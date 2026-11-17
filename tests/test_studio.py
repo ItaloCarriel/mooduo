@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from mooduo import views as V
 from mooduo.addons.mooduo_studio import actions as A
+from mooduo.addons.mooduo_studio import automacao as AU
 from mooduo.addons.mooduo_studio import models as S
 from mooduo.orm import AccessError, Environment, registry
 from mooduo.orm.safe_eval import SandboxError, safe_eval, safe_exec
@@ -351,10 +352,13 @@ def test_acoes_manuais_e_automaticas(make_env):
         after = env.conn.execute("SELECT count(*) FROM sync_outbox WHERE aggregate_id=%s", (p1.id,)).fetchone()[0]
         assert after == before + 1
         # automáticas: ao criar e ao alterar (com filtro)
-        A.save_action(env, module=m, name="Nota ao criar", model="core.produto", kind="atualizar", trigger="ao_criar",
-                      binding=False, assignments="x_nota = 'novo'")
-        A.save_action(env, module=m, name="Caro", model="core.produto", kind="atualizar", trigger="ao_alterar",
-                      binding=False, assignments="x_nota = 'caro'", domain=[["preco_base", ">=", 100]])
+        a_novo = A.save_action(env, module=m, name="Nota ao criar", model="core.produto", kind="atualizar",
+                               binding=False, assignments="x_nota = 'novo'")
+        a_caro = A.save_action(env, module=m, name="Caro", model="core.produto", kind="atualizar",
+                               binding=False, assignments="x_nota = 'caro'")
+        AU.save_automation(env, module=m, name="Nota ao criar", model="core.produto", trigger="ao_criar", action_ids=[a_novo])
+        AU.save_automation(env, module=m, name="Caro", model="core.produto", trigger="ao_alterar", action_ids=[a_caro],
+                           domain=[["preco_base", ">=", 100]])
         p3 = _produto(env, "ACT-3", preco_base="2")
         assert env["core.produto"].browse([p3.id]).x_nota == "novo"
         p3.write({"preco_base": "50"})
@@ -369,8 +373,9 @@ def test_acao_que_dispara_a_si_mesma_nao_entra_em_ciclo(make_env):
     with make_env("A") as env:
         m = _module(env)
         S.add_field(env, module=m, model="core.produto", label="Contador", ttype="integer")
-        A.save_action(env, module=m, name="Loop", model="core.produto", kind="atualizar", trigger="ao_alterar",
-                      assignments="x_contador = (record.x_contador or 0) + 1")
+        a_loop = A.save_action(env, module=m, name="Loop", model="core.produto", kind="atualizar", binding=False,
+                               assignments="x_contador = (record.x_contador or 0) + 1")
+        AU.save_automation(env, module=m, name="Loop", model="core.produto", trigger="ao_alterar", action_ids=[a_loop])
         p = _produto(env, "LOOP-1")
         p.write({"nome": "mudou"})
         assert env["core.produto"].browse([p.id]).x_contador == 1
@@ -412,6 +417,9 @@ def _cleanup_web(conn):
         for (name,) in conn.execute("SELECT name FROM studio_module WHERE name LIKE 'mooduo_x_tela%'").fetchall():
             S.uninstall_module(env, name)
             conn.execute("DELETE FROM studio_view WHERE module=%s", (name,))
+            conn.execute("DELETE FROM studio_cron WHERE module=%s", (name,))
+            conn.execute("DELETE FROM studio_automation WHERE module=%s", (name,))
+            conn.execute("DELETE FROM studio_action_child WHERE action_id IN (SELECT id FROM studio_action WHERE module=%s)", (name,))
             conn.execute("DELETE FROM studio_action WHERE module=%s", (name,))
             conn.execute("DELETE FROM studio_field WHERE module=%s", (name,))
             conn.execute("DELETE FROM studio_model WHERE module=%s", (name,))
@@ -462,10 +470,49 @@ def test_studio_pela_tela(web, conn):
         r = web.post("/produtos", data={"nome": "Caixa", "sku": "TELA-1", "preco_base": "3,00", "ncm_id": ncm,
                                         "x_cor_da_embalagem": "azul"})
         assert 'value="azul"' in r.text
-        r = web.post("/studio/acoes/nova", data={"__passo": "2", "__ir": "concluir", "module": "mooduo_x_tela",
-                                                 "name": "Pintar de verde", "model": "core.produto", "kind": "atualizar",
-                                                 "assignments": "x_cor_da_embalagem = 'verde'", "trigger": "manual",
-                                                 "__has_binding": "1", "binding": "1"})
+        for pagina in ("/studio/acoes", "/studio/agendadas", "/studio/automacoes", "/studio/acoes/nova"):
+            assert web.get(pagina).status_code == 200, pagina
+        r = web.post("/studio/acoes/nova", data={"module": "mooduo_x_tela", "name": "Pintar de verde",
+                                                 "model": "core.produto", "kind": "atualizar",
+                                                 "assignments": "x_cor_da_embalagem = 'verde'",
+                                                 "__has_binding": "1", "binding": "1", "__has_active": "1", "active": "1",
+                                                 "__has_domain": "1"})
+        assert "/studio/acoes/" in str(r.url) and "Ação salva" in r.text
+        aid_acao = re.search(r"/studio/acoes/([0-9a-f-]{36})", str(r.url)).group(1)
+        # mudar o modelo recarrega o formulário (campos do filtro passam a ser do novo modelo)
+        r = web.post("/studio/acoes/nova", data={"__recarregar": "1", "model": "core.parceiro", "kind": "atualizar",
+                                                 "module": "mooduo_x_tela", "name": "Rascunho"})
+        assert r.status_code == 200 and "Rascunho" in r.text and "Nome (nome)" in r.text
+        # regra de automação ligada à ação, com filtro "Aplicar em"
+        r = web.post("/studio/automacoes/nova", data={
+            "module": "mooduo_x_tela", "name": "Pintar ao criar", "model": "core.produto", "trigger": "ao_criar",
+            "__has_active": "1", "active": "1", "__has_action_ids": "1", f"action_ids__{aid_acao}": "1",
+            f"action_ids__ord__{aid_acao}": "1", "__has_domain": "1", "domain__0__campo": "preco_base",
+            "domain__0__op": ">", "domain__0__valor": "0"})
+        assert "Regra salva" in r.text and "/studio/automacoes/" in str(r.url)
+        r = web.post("/studio/automacoes/nova", data={"module": "mooduo_x_tela", "name": "Sem ação",
+                                                      "model": "core.produto", "trigger": "ao_criar", "__has_action_ids": "1"})
+        assert "Preencha: Ações do servidor" in r.text
+        # ação programada: salva, executa agora e aparece na lista
+        prog = {"module": "mooduo_x_tela", "name": "Pintar de hora em hora", "action_id": aid_acao,
+                "interval_number": "1", "interval_type": "horas", "next_run": "2030-01-01T08:00", "priority": "5",
+                "__has_active": "1", "active": "1"}
+        assert "Preencha: Empresa" in web.post("/studio/agendadas/nova", data={**prog, "company_id": ""}).text
+        empresa = str(conn.execute("SELECT id FROM core_company ORDER BY cnpj LIMIT 1").fetchone()[0])
+        r = web.post("/studio/agendadas/nova", data={**prog, "company_id": empresa})
+        assert "Ação programada salva" in r.text and "/studio/agendadas/" in str(r.url)
+        cid_prog = re.search(r"/studio/agendadas/([0-9a-f-]{36})", str(r.url)).group(1)
+        r = web.post(f"/studio/agendadas/{cid_prog}/executar", follow_redirects=True)
+        assert "Executada" in r.text and "Pintar de hora em hora" in web.get("/studio/agendadas").text
+        r = web.post(f"/studio/agendadas/{cid_prog}", data={**prog, "company_id": empresa, "interval_number": "0"})
+        assert "maior que zero" in r.text
+        assert "Pintar de verde" in web.get("/studio/acoes").text and "Pintar ao criar" in web.get("/studio/automacoes").text
+        r = web.post(f"/studio/acoes/{aid_acao}/remover", follow_redirects=True)
+        assert "usada por: Pintar ao criar" in r.text
+        r = web.post("/studio/acoes/nova", data={"module": "mooduo_x_tela", "name": "Pintar de verde",
+                                                 "model": "core.produto", "kind": "atualizar",
+                                                 "assignments": "x_cor_da_embalagem = 'verde'", "__has_binding": "1",
+                                                 "binding": "1", "__has_active": "1", "active": "1", "__has_domain": "1"})
         assert "/studio/acoes/" in str(r.url)
         lst = web.get("/produtos?q=TELA-1&view=list").text
         assert "Pintar de verde" in lst

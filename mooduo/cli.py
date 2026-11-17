@@ -73,6 +73,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--port", type=int, default=8080)
     sub.add_parser("migrate", help="cria banco/papel e instala módulos")
     sub.add_parser("relay", help="envia um lote da outbox para a nuvem")
+    sub.add_parser("cron", help="roda as ações programadas vencidas e as regras de automação por tempo")
     sub.add_parser("dfe", help="busca na SEFAZ as NF-e/CT-e recebidas (empresas com certificado configurado)")
     lg = sub.add_parser("logs", help="erros recentes (tabela mooduo_log_erro e arquivos em logs/)")
     lg.add_argument("--since", default="6h", help="6h, 30m, 2d, 1w ou 2026-11-17T08:00 (padrão 6h)")
@@ -103,6 +104,17 @@ def main(argv: list[str] | None = None) -> int:
         with db.connect(settings) as conn:
             cfg = sync_config(conn)  # Configurações › Sincronização (ou a instalação)
             print(relay_once(conn, cfg["cloud_url"], batch_size=cfg["lote"]))
+    elif a.cmd == "cron":
+        from .modules.installer import import_models
+
+        import_models(["mooduo_core", "mooduo_sync", "mooduo_settings", "mooduo_catalogo", "mooduo_clientes",
+                       "mooduo_studio"])
+        from .addons.mooduo_studio.automacao import tick
+        from .addons.mooduo_studio.models import load
+
+        with db.connect(settings) as conn:
+            load(conn)
+            print(tick(conn))
     elif a.cmd == "dfe":
         from .modules.installer import import_models
 

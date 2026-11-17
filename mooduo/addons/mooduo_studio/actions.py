@@ -1,12 +1,13 @@
 """Ações do servidor (``ir.actions.server``) e automações (``base.automation``).
 
 Tipos: ``atualizar`` campos do registro, ``criar`` um registro (em qualquer modelo
-liberado), ``codigo`` (avaliador seguro, com ``record``/``records``/``env``/``log``) e
-``enviar`` (gera de novo o evento na outbox para a nuvem).
+liberado), ``codigo`` (avaliador seguro, com ``record``/``records``/``env``/``log``),
+``enviar`` (gera de novo o evento na outbox para a nuvem) e ``varias`` (roda outras ações
+em ordem, como "Executar várias ações" do Odoo).
 
-Gatilhos: ``manual`` (menu "Ação" da lista/formulário), ``ao_criar``, ``ao_alterar``,
-``ao_arquivar``, com filtro tipado opcional. Tudo roda com o ``env`` de quem fez a
-ação, então valem as mesmas regras de empresa (ORM + RLS).
+Uma ação roda manualmente (menu "Ação" da lista/formulário), por uma **regra de automação**
+(``automacao.py``: criar, alterar, arquivar, por tempo) ou por uma **ação programada**. Tudo roda
+com o ``env`` de quem fez a ação, então valem as mesmas regras de empresa (ORM + RLS).
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from typing import Any
 
 from psycopg.types.json import Jsonb
 
-from mooduo.orm import Filter, post_write_hooks, registry
+from mooduo.orm import Filter, registry
 from mooduo.orm.safe_api import OP_LABELS, SafeRecords, names_for, parse_domain
 from mooduo.orm.safe_eval import SandboxError, safe_eval, safe_exec, validate as validate_code
 from mooduo.uuid7 import uuid7
@@ -26,11 +27,8 @@ from mooduo.uuid7 import uuid7
 from .models import StudioError, _bump, _module_row, _need_installed, _rows, audit, installed_set, model_owner, \
     require_admin, _closure, on_reload
 
-KINDS = {"atualizar": "Atualizar campos do registro", "criar": "Criar um registro", "codigo": "Executar código",
-         "enviar": "Enviar de novo para a nuvem"}
-TRIGGERS = {"manual": "Só quando alguém escolher no menu Ação", "ao_criar": "Ao criar um registro",
-            "ao_alterar": "Ao alterar um registro", "ao_arquivar": "Ao arquivar um registro"}
-HOOK_ACTION = {"criado": "ao_criar", "alterado": "ao_alterar", "arquivado": "ao_arquivar"}
+KINDS = {"atualizar": "Atualizar o registro", "criar": "Criar um registro", "codigo": "Executar código",
+         "varias": "Executar várias ações", "enviar": "Enviar de novo para a nuvem"}
 ACTION_MODELS = {"core.produto", "core.parceiro"}  # + modelos x_ do Studio
 
 _running: contextvars.ContextVar[tuple] = contextvars.ContextVar("studio_actions_running", default=())
@@ -95,8 +93,6 @@ def _validate(conn, row: dict) -> None:
         raise StudioError("Escolha um modelo válido para a ação.")
     if row["kind"] not in KINDS:
         raise StudioError("Escolha o que a ação faz.")
-    if row["trigger"] not in TRIGGERS:
-        raise StudioError("Escolha quando a ação roda.")
     cls = registry.get(row["model"])
     target = registry.get(row["target_model"]) if row["kind"] == "criar" else cls
     if row["kind"] == "criar" and not _allowed_model(row["target_model"] or ""):
@@ -127,14 +123,39 @@ def _validate(conn, row: dict) -> None:
         parse_domain(row["domain"], fake, cls)
     except Exception as e:  # noqa: BLE001
         raise StudioError(f"Filtro inválido: {e}") from None
-    for f in row["trigger_fields"]:
-        if f not in cls._fields:
-            raise StudioError(f"O campo {f} (gatilho) não existe.")
+    if row["kind"] == "varias":
+        _validate_children(conn, row)
+
+
+def _validate_children(conn, row: dict) -> None:
+    kids = row.get("child_ids") or []
+    if not kids:
+        raise StudioError("Escolha as ações que serão executadas, em ordem.")
+    by_id = {a["id"]: a for a in _rows(conn, "SELECT id, name, model, kind FROM studio_action")}
+    me = row.get("id")
+    for k in kids:
+        c = by_id.get(k)
+        if c is None:
+            raise StudioError("Uma das ações escolhidas não existe mais.")
+        if c["model"] != row["model"]:
+            raise StudioError(f"A ação {c['name']} é de outro cadastro: todas precisam ser do mesmo modelo.")
+        if k == me:
+            raise StudioError("Uma ação não pode executar a si mesma.")
+    if me:  # ciclo: A executa B, que executa A
+        seen, stack = set(), list(kids)
+        while stack:
+            cur = stack.pop()
+            if cur == me:
+                raise StudioError("Estas ações se executariam em círculo.")
+            if cur in seen:
+                continue
+            seen.add(cur)
+            stack += [r[0] for r in conn.execute("SELECT child_id FROM studio_action_child WHERE action_id=%s", (cur,))]
 
 
 def save_action(env, *, module: str, name: str, model: str, kind: str, target_model: str | None = None,
-                assignments=None, code: str | None = None, binding: bool = True, trigger: str = "manual",
-                domain=None, trigger_fields=None, active: bool = True, action_id=None) -> uuid.UUID:
+                assignments=None, code: str | None = None, binding: bool = True, domain=None,
+                child_ids=None, active: bool = True, action_id=None) -> uuid.UUID:
     require_admin(env)
     conn = env.conn
     _module_row(conn, module)
@@ -144,24 +165,29 @@ def save_action(env, *, module: str, name: str, model: str, kind: str, target_mo
         raise StudioError(f"O módulo precisa depender de {owner} para ter ações em {model}.")
     row = {"name": (name or "").strip(), "model": model, "kind": kind, "target_model": target_model or None,
            "assignments": parse_assignments(assignments or []), "code": code or None, "binding": bool(binding),
-           "trigger": trigger or "manual", "domain": domain or [], "trigger_fields": list(trigger_fields or []),
-           "active": bool(active)}
+           "domain": domain or [], "child_ids": [uuid.UUID(str(x)) for x in (child_ids or [])],
+           "id": action_id, "active": bool(active)}
     _validate(conn, row)
     if action_id:
         conn.execute(
             """UPDATE studio_action SET module=%s, name=%s, model=%s, kind=%s, target_model=%s, assignments=%s, code=%s,
-                 binding=%s, trigger=%s, domain=%s, trigger_fields=%s, active=%s WHERE id=%s""",
+                 binding=%s, domain=%s, active=%s WHERE id=%s""",
             (module, row["name"], model, kind, row["target_model"], Jsonb(row["assignments"]), row["code"],
-             row["binding"], row["trigger"], Jsonb(row["domain"]), Jsonb(row["trigger_fields"]), row["active"], action_id))
-        audit(env, "ação alterada", row["name"], {"modelo": model, "tipo": kind, "gatilho": row["trigger"]})
+             row["binding"], Jsonb(row["domain"]), row["active"], action_id))
+        audit(env, "ação alterada", row["name"], {"modelo": model, "tipo": kind})
     else:
         action_id = uuid7()
         conn.execute(
             """INSERT INTO studio_action (id, module, name, model, kind, target_model, assignments, code, binding,
-                 trigger, domain, trigger_fields, active) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                 domain, active) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
             (action_id, module, row["name"], model, kind, row["target_model"], Jsonb(row["assignments"]), row["code"],
-             row["binding"], row["trigger"], Jsonb(row["domain"]), Jsonb(row["trigger_fields"]), row["active"]))
-        audit(env, "ação criada", row["name"], {"modelo": model, "tipo": kind, "gatilho": row["trigger"]})
+             row["binding"], Jsonb(row["domain"]), row["active"]))
+        audit(env, "ação criada", row["name"], {"modelo": model, "tipo": kind})
+    conn.execute("DELETE FROM studio_action_child WHERE action_id=%s", (action_id,))
+    if kind == "varias":
+        for i, k in enumerate(row["child_ids"], start=1):
+            conn.execute("INSERT INTO studio_action_child (action_id, child_id, sequence) VALUES (%s,%s,%s)",
+                         (action_id, k, i * 10))
     _bump(conn)
     _cache["rows"] = None
     return action_id
@@ -172,6 +198,13 @@ def delete_action(env, action_id) -> None:
     rows = _rows(env.conn, "SELECT name FROM studio_action WHERE id=%s", (action_id,))
     if not rows:
         raise StudioError("Ação não encontrada.")
+    usos = [r[0] for r in env.conn.execute(
+        """SELECT name FROM studio_automation WHERE id IN (SELECT automation_id FROM studio_automation_action WHERE action_id=%s)
+           UNION SELECT name FROM studio_cron WHERE action_id=%s
+           UNION SELECT name FROM studio_action WHERE id IN (SELECT action_id FROM studio_action_child WHERE child_id=%s)""",
+        (action_id, action_id, action_id))]
+    if usos:
+        raise StudioError("Esta ação é usada por: " + ", ".join(usos) + ". Tire-a de lá antes de removê-la.")
     env.conn.execute("DELETE FROM studio_action WHERE id=%s", (action_id,))
     audit(env, "ação removida", rows[0]["name"])
     _bump(env.conn)
@@ -181,8 +214,10 @@ def delete_action(env, action_id) -> None:
 def actions(conn) -> list[dict]:
     if _cache["rows"] is None:
         inst = installed_set(conn)
-        _cache["rows"] = [a for a in _rows(conn, "SELECT * FROM studio_action ORDER BY sequence, created_at")
-                          if a["module"] in inst]
+        _cache["rows"] = [a for a in _rows(
+            conn, """SELECT a.*, coalesce((SELECT array_agg(c.child_id ORDER BY c.sequence) FROM studio_action_child c
+                                           WHERE c.action_id = a.id), '{}') AS child_ids
+                       FROM studio_action a ORDER BY a.sequence, a.created_at""") if a["module"] in inst]
     return _cache["rows"]
 
 
@@ -198,8 +233,12 @@ def _matching(env, action: dict, records):
     return records.search(Filter.and_(Filter.in_("id", records.ids), dom))
 
 
-def run_action(env, action: dict, records, *, manual: bool = False) -> dict:
-    """Executa uma ação nos registros (filtrados pelo domínio). Devolve resumo + mensagens."""
+def run_action(env, action: dict, records, *, manual: bool = False, once: bool = False,
+               origem: str | None = None) -> dict:
+    """Executa uma ação nos registros (filtrados pelo domínio). Devolve resumo + mensagens.
+
+    ``once``: ação programada. O código roda uma vez mesmo sem registros (``records`` vazio).
+    """
     if manual and not action["active"]:
         raise StudioError("Esta ação está desativada.")
     if type(records)._name != action["model"]:
@@ -229,8 +268,16 @@ def run_action(env, action: dict, records, *, manual: bool = False) -> dict:
                 else:
                     target.create(vals)
         elif kind == "codigo":
-            if recs:
+            if recs or once:
                 safe_exec(action["code"], names_for(env, recs, writable=True, log=log))
+        elif kind == "varias":
+            by_id = {a["id"]: a for a in actions(env.conn)}
+            for cid in action["child_ids"]:
+                child = by_id.get(cid)
+                if child is None or not child["active"]:
+                    continue
+                recs = recs.browse(recs.ids)  # cada ação filha lê os registros como a anterior os deixou
+                log += run_action(env, child, recs, once=once, origem=origem)["log"]
         elif kind == "enviar":
             if not getattr(type(recs), "_sync_publish", False):
                 raise StudioError("Este cadastro não é enviado para a nuvem.")
@@ -242,28 +289,6 @@ def run_action(env, action: dict, records, *, manual: bool = False) -> dict:
         _running.reset(token)
     if manual or n:
         audit(env, "ação executada", action["name"], {"modelo": action["model"], "registros": n,
-                                                      "gatilho": "manual" if manual else action["trigger"],
+                                                      "origem": origem or ("manual" if manual else "automática"),
                                                       "mensagens": log[:10]})
     return {"n": n, "log": log}
-
-
-def _automation_hook(records, action: str) -> None:
-    trig = HOOK_ACTION.get(action)
-    if trig is None or not records or "id" not in type(records)._fields:
-        return
-    conn = records.env.conn
-    try:
-        rows = actions(conn)
-    except Exception:  # noqa: BLE001 — Studio ainda não instalado neste banco
-        return
-    touched = getattr(records, "_touched", None)
-    for a in rows:
-        if a["model"] == records._name and a["active"] and a["trigger"] == trig:
-            if trig == "ao_alterar" and a["trigger_fields"] and touched is not None \
-                    and not set(a["trigger_fields"]) & touched:
-                continue
-            run_action(records.env, a, records)
-
-
-if _automation_hook not in post_write_hooks:
-    post_write_hooks.append(_automation_hook)

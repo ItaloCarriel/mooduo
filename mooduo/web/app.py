@@ -110,6 +110,18 @@ def _relay_loop(interval: int, stop: threading.Event) -> None:
         run_relay(relay_once)
 
 
+def _scheduler_loop(interval: int, stop: threading.Event) -> None:
+    """Agendador: ações programadas vencidas e regras de automação por tempo (como o cron do Odoo)."""
+    from ..addons.mooduo_studio.automacao import tick
+
+    while not stop.wait(interval):
+        try:
+            with db.init_pool().connection() as conn:
+                tick(conn)
+        except Exception:  # noqa: BLE001 — o agendador nunca derruba o servidor
+            log.exception("agendador falhou")
+
+
 def run_relay(relay_once=None) -> dict:
     if relay_once is None:
         from ..addons.mooduo_sync.models import relay_once
@@ -153,6 +165,8 @@ async def lifespan(app: FastAPI):
     except Exception:  # noqa: BLE001 — banco sem o Studio
         log.warning("Studio não carregado", exc_info=True)
     stop = threading.Event()
+    if settings.scheduler_interval_seconds > 0:
+        threading.Thread(target=_scheduler_loop, args=(settings.scheduler_interval_seconds, stop), daemon=True).start()
     if settings.relay_interval_seconds > 0:
         threading.Thread(target=_relay_loop, args=(settings.relay_interval_seconds, stop), daemon=True).start()
     yield
@@ -494,14 +508,16 @@ APPS: list[dict] = [
          ("Configurações Gerais", "/configuracoes"),
          ("Usuários e Empresas", [("Usuários", "/configuracoes/usuarios"), ("Empresas", "/configuracoes/empresas")]),
          ("Técnico", [("Modelos", "/configuracoes/tecnico/modelos"), ("Campos", "/configuracoes/tecnico/campos"),
-                      ("Visões", "/studio/visoes"), ("Ações do servidor", "/studio/acoes"),
+                      ("Visões", "/studio/visoes"),
                       ("Regras de registro", "/configuracoes/tecnico/regras"),
                       ("Direitos de acesso", "/configuracoes/tecnico/direitos"),
                       ("Módulos (Apps)", "/modulos"), ("Auditoria", "/studio/auditoria"),
-                      ("Logs de erro", "/configuracoes/tecnico/logs")])]},
+                      ("Logs de erro", "/configuracoes/tecnico/logs")]),
+         ("Automação", [("Ações do servidor", "/studio/acoes"), ("Ações programadas", "/studio/agendadas"),
+                        ("Regras de automação", "/studio/automacoes")])]},
 ]
 # Menus que só administradores veem (as telas também recusam quem não é).
-ADMIN_MENUS = {"Usuários e Empresas", "Técnico"}
+ADMIN_MENUS = {"Usuários e Empresas", "Técnico", "Automação"}
 MODULE_APP = {a["module"]: a["key"] for a in APPS if not a.get("href")}
 MODULE_APP.update({"mooduo_core": "catalogo", "mooduo_sync": "sincronizacao", "mooduo_pos_base": "pdv",
                    "mooduo_settings": "configuracoes"})
@@ -1115,11 +1131,13 @@ from .tecnico_web import router as _tecnico_router  # noqa: E402
 from .clientes_web import router as _clientes_router  # noqa: E402
 from .br_api import router as _br_router  # noqa: E402
 from .dfe_web import router as _dfe_router  # noqa: E402
+from .automacao_web import router as _automacao_router  # noqa: E402
 from .logs_web import router as _logs_router  # noqa: E402
 
 app.include_router(_clientes_router)
 app.include_router(_records_router)
 app.include_router(_studio_router)
+app.include_router(_automacao_router)
 app.include_router(_tecnico_router)
 app.include_router(_br_router)
 app.include_router(_dfe_router)

@@ -27,7 +27,7 @@
       </div>
     </div>
 
-    {% set tabs = [('modelos', 'Modelos', models|length), ('campos', 'Campos', flds|length), ('visoes', 'Visões', vws|length), ('acoes', 'Ações', acts|length), ('migracoes', 'Migrações', migs|length), ('editar', 'Editar', none)] %}
+    {% set tabs = [('modelos', 'Modelos', models|length), ('campos', 'Campos', flds|length), ('visoes', 'Visões', vws|length), ('acoes', 'Automação', acts|length + regras|length + progs|length), ('migracoes', 'Migrações', migs|length), ('editar', 'Editar', none)] %}
     <div class="o-notebook" data-tabs>
       <div class="o-notebook-headers" role="tablist">
         {% for key, label, n in tabs %}<button type="button" role="tab" data-tab="{{ key }}" class="{% if tab == key %}active{% endif %}">{{ label }}{% if n is not none %} <span class="o-count">{{ n }}</span>{% endif %}</button>{% endfor %}
@@ -53,9 +53,20 @@
         </tbody></table>
       </div>
       <div class="o-notebook-page" data-tab-page="acoes" {% if tab != 'acoes' %}hidden{% endif %}>
-        <table class="o-list"><thead><tr><th>Ação</th><th>Em</th><th>Faz</th><th>Quando</th></tr></thead><tbody>
-        {% for a in acts %}<tr data-href="/studio/acoes/{{ a.id }}"><td class="o-strong">{{ a.name }}</td><td class="mono">{{ a.model }}</td><td>{{ KINDS.get(a.kind) }}</td><td>{{ TRIGGERS.get(a.trigger) }}</td></tr>
+        <div class="o-group-title">Ações do servidor</div>
+        <table class="o-list"><thead><tr><th>Ação</th><th>Modelo</th><th>Tipo de ação</th><th>Ativa</th></tr></thead><tbody>
+        {% for a in acts %}<tr data-href="/studio/acoes/{{ a.id }}"><td class="o-strong">{{ a.name }}</td><td class="mono">{{ a.model }}</td><td>{{ KINDS.get(a.kind) }}</td><td>{{ 'Sim' if a.active else 'Não' }}</td></tr>
         {% else %}<tr><td colspan="4" class="o-muted">Nenhuma ação ainda.</td></tr>{% endfor %}
+        </tbody></table>
+        <div class="o-group-title">Regras de automação</div>
+        <table class="o-list"><thead><tr><th>Regra</th><th>Modelo</th><th>Gatilho</th><th>Ativa</th></tr></thead><tbody>
+        {% for r in regras %}<tr data-href="/studio/automacoes/{{ r.id }}"><td class="o-strong">{{ r.name }}</td><td class="mono">{{ r.model }}</td><td>{{ TRIGGERS.get(r.trigger) }}</td><td>{{ 'Sim' if r.active else 'Não' }}</td></tr>
+        {% else %}<tr><td colspan="4" class="o-muted">Nenhuma regra ainda.</td></tr>{% endfor %}
+        </tbody></table>
+        <div class="o-group-title">Ações programadas</div>
+        <table class="o-list"><thead><tr><th>Nome</th><th>Repete a cada</th><th>Ativa</th></tr></thead><tbody>
+        {% for c in progs %}<tr data-href="/studio/agendadas/{{ c.id }}"><td class="o-strong">{{ c.name }}</td><td>{{ c.interval_number }} {{ c.interval_type }}</td><td>{{ 'Sim' if c.active else 'Não' }}</td></tr>
+        {% else %}<tr><td colspan="3" class="o-muted">Nenhuma ação programada ainda.</td></tr>{% endfor %}
         </tbody></table>
       </div>
       <div class="o-notebook-page" data-tab-page="migracoes" {% if tab != 'migracoes' %}hidden{% endif %}>

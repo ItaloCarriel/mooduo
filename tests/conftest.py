@@ -41,6 +41,7 @@ os.environ["MOODUO_CLOUD_DB_NAME"] = TEST_DB + "_cloud"
 os.environ.setdefault("MOODUO_CLOUD_DB_USER", "mooduo_cloud_test")
 os.environ["MOODUO_SEED_DEMO"] = "1"
 os.environ["MOODUO_RELAY_INTERVAL_SECONDS"] = "0"
+os.environ["MOODUO_SCHEDULER_INTERVAL_SECONDS"] = "0"
 # Logs dos testes numa pasta temporária (não suja ./logs do projeto)
 import tempfile  # noqa: E402
 

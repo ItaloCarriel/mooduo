@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% block title %}{{ F.title }}{% endblock %}
+{% block content %}
+{% macro showif(item) %}{% if item.show_if %} data-showif="{{ item.show_if[0] }}={{ item.show_if[1]|join('|') }}"{% endif %}{% endmacro %}
+
+{% macro campo(f) -%}
+{% set v = values.get(f.name) %}
+{% if f.type == 'note' %}
+<div class="o-alert o-alert-info"{{ showif(f) }}>{{ ui.icon('check') }}<div><b>{{ f.label }}.</b> {{ f.help }}</div></div>
+{% elif f.type == 'checkbox' %}
+<div class="o-field o-field-check"{{ showif(f) }}><input type="hidden" name="__has_{{ f.name }}" value="1">
+  <label class="o-switch"><input type="checkbox" name="{{ f.name }}" value="1" {% if v %}checked{% endif %}><span class="o-switch-ui" aria-hidden="true"></span>
+    <span>{{ f.label }}{% if f.help %}<small>{{ f.help }}</small>{% endif %}</span></label></div>
+{% elif f.type == 'checklist' %}
+<div class="o-field o-field-top"{{ showif(f) }}>
+  <span class="o-label">{{ f.label }}{% if f.required %} <span class="o-req" aria-hidden="true">*</span>{% endif %}</span>
+  <div class="o-field-widget">
+    <input type="hidden" name="__has_{{ f.name }}" value="1">
+    {% set sel = v or [] %}
+    <table class="o-grid-table o-checklist"><thead><tr><th></th><th>{{ f.item_label or 'Item' }}</th><th class="num">Ordem</th></tr></thead><tbody>
+    {% for key, label in f.options %}{% set pos = sel.index(key|string) + 1 if (key|string) in sel else '' %}
+      <tr><td><input type="checkbox" name="{{ f.name }}__{{ key }}" value="1" {% if pos %}checked{% endif %} aria-label="{{ label }}"></td>
+          <td>{{ label }}</td><td class="num"><input name="{{ f.name }}__ord__{{ key }}" value="{{ pos }}" inputmode="numeric" size="3" aria-label="Ordem de {{ label }}"></td></tr>
+    {% else %}<tr class="o-grid-empty"><td colspan="3">{{ f.empty or 'Nada para escolher.' }}</td></tr>{% endfor %}
+    </tbody></table>
+    {% if f.help %}<small class="o-field-help">{{ f.help }}</small>{% endif %}
+  </div>
+</div>
+{% elif f.type == 'domain' %}
+{% set rows = v or [] %}{% set total = [rows|length + 1, 8]|min %}
+<div class="o-field o-field-top"{{ showif(f) }}>
+  <span class="o-label">{{ f.label }}</span>
+  <div class="o-field-widget">
+    <input type="hidden" name="__has_{{ f.name }}" value="1">
+    <table class="o-grid-table o-domain"><thead><tr><th>Campo</th><th>Condição</th><th>Valor</th></tr></thead><tbody>
+    {% for i in range(total) %}{% set r = rows[i] if i < rows|length else {} %}
+      <tr>
+        <td><select name="{{ f.name }}__{{ i }}__campo" aria-label="Campo"><option value="">—</option>
+          {% for key, label in f.fields %}<option value="{{ key }}" {% if r.campo == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></td>
+        <td><select name="{{ f.name }}__{{ i }}__op" aria-label="Condição">
+          {% for key, label in f.ops %}<option value="{{ key }}" {% if r.op == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></td>
+        <td><input name="{{ f.name }}__{{ i }}__valor" value="{{ r.valor or '' }}" aria-label="Valor" placeholder="ex.: 100, texto, sim/não, $empresa"></td>
+      </tr>
+    {% endfor %}
+    </tbody></table>
+    <small class="o-field-help">{{ f.help or 'Todas as condições precisam ser verdadeiras. Deixe em branco para valer para todos.' }} Uma linha nova aparece depois de salvar.</small>
+  </div>
+</div>
+{% else %}
+<div class="o-field {{ 'o-field-top' if f.type in ('textarea', 'code') }}"{{ showif(f) }}>
+  <label for="f-{{ f.name }}">{{ f.label }}{% if f.required %} <span class="o-req" aria-hidden="true">*</span>{% endif %}</label>
+  <div class="o-field-widget">
+  {% if f.type == 'select' %}
+    <select id="f-{{ f.name }}" name="{{ f.name }}" {% if f.required %}required{% endif %} {% if f.reload %}data-reload{% endif %}>
+      {% if not f.required %}<option value="">—</option>{% endif %}
+      {% for key, label in f.options %}<option value="{{ key }}" {% if (v|string) == (key|string) %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  {% elif f.type in ('textarea', 'code') %}
+    <textarea id="f-{{ f.name }}" name="{{ f.name }}" rows="{{ f.rows or (10 if f.type == 'code' else 3) }}" class="{{ 'mono o-code' if f.type == 'code' }}" placeholder="{{ f.placeholder or '' }}" spellcheck="false">{{ v or '' }}</textarea>
+  {% elif f.type == 'number' %}
+    <input id="f-{{ f.name }}" name="{{ f.name }}" value="{{ v if v is not none else '' }}" inputmode="numeric" {% if f.required %}required{% endif %} class="num" autocomplete="off">
+  {% elif f.type == 'datetime' %}
+    <input id="f-{{ f.name }}" name="{{ f.name }}" type="datetime-local" value="{{ v or '' }}" {% if f.required %}required{% endif %}>
+  {% else %}
+    <input id="f-{{ f.name }}" name="{{ f.name }}" value="{{ v or '' }}" placeholder="{{ f.placeholder or '' }}" {% if f.required %}required{% endif %} autocomplete="off">
+  {% endif %}
+  {% if f.help %}<small class="o-field-help">{{ f.help }}</small>{% endif %}
+  </div>
+</div>
+{% endif %}
+{%- endmacro %}
+
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs(F.crumbs) }}
+    <div class="o-form-buttons" data-form-buttons>
+      <button type="submit" form="studio-form" class="o-btn o-btn-primary" data-loading-text="Salvando…">Salvar</button>
+      <a class="o-btn o-btn-secondary" href="{{ F.crumbs[-2][1] if F.crumbs|length > 1 else '/studio' }}">Descartar</a>
+    </div>
+  </div>
+  <div class="o-cp-right"></div>
+</div>
+
+<div class="o-content o-form-view">
+  <div class="o-form-renderer o-form-wide">
+    {% if F.buttons or F.statusbar %}
+    <div class="o-form-statusbar">
+      <div class="o-statusbar-buttons">
+        {% for label, url, texto in F.statusbar %}
+        <form method="post" action="{{ url }}" data-loading><button class="o-btn o-btn-primary" type="submit" data-loading-text="Executando…">{{ label }}</button></form>
+        {% endfor %}
+        {% for label, url, texto, perigo in F.buttons %}
+        <form method="post" action="{{ url }}" {% if texto %}data-confirm="{{ texto }}" data-confirm-title="{{ label }}?" data-confirm-ok="{{ label }}"{% endif %}>
+          <button class="o-btn o-btn-secondary" type="submit">{{ label }}</button></form>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+    {% if error %}<div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }}<div><b>Não foi salvo.</b> {{ error }}</div></div>{% endif %}
+    {% for tipo, texto in F.alerts %}<div class="o-alert o-alert-{{ tipo }}" role="status">{{ ui.icon('alert' if tipo in ('danger', 'warning') else 'check') }}<div>{{ texto }}</div></div>{% endfor %}
+
+    <form id="studio-form" class="o-form-sheet" method="post" action="{{ F.action }}" data-loading data-showif-form>
+      {% set t = F.spec.title %}
+      <div class="o-title"><div>
+        <label for="f-{{ t.name }}" class="o-title-label">{{ t.label }}</label>
+        <h1><input id="f-{{ t.name }}" name="{{ t.name }}" value="{{ values.get(t.name) or '' }}" placeholder="{{ t.placeholder or '' }}" required {% if F.new %}autofocus{% endif %} autocomplete="off"></h1>
+      </div></div>
+
+      {% if F.spec.groups %}
+      <div class="o-inner-group">
+        {% for g in F.spec.groups %}
+        <div class="o-group">
+          {% if g.title %}<div class="o-group-title">{{ g.title }}</div>{% endif %}
+          {% for f in g.fields %}{{ campo(f) }}{% endfor %}
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      {% if F.spec.pages %}
+      <div class="o-notebook" data-tabs>
+        <div class="o-notebook-headers" role="tablist">
+          {% for p in F.spec.pages %}<button type="button" role="tab" data-tab="{{ p.key }}"{{ showif(p) }} class="{{ 'active' if loop.first }}">{{ p.label }}</button>{% endfor %}
+        </div>
+        {% for p in F.spec.pages %}
+        <div class="o-notebook-page" data-tab-page="{{ p.key }}"{{ showif(p) }} role="tabpanel">
+          {% for f in p.fields %}{{ campo(f) }}{% endfor %}
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </form>
+  </div>
+</div>
+{% endblock %}

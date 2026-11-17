@@ -765,3 +765,40 @@ code.o-domain { font-family: var(--mooduo-font-mono); font-size: 12px; backgroun
 .o-log-pre { background: #0f172a; color: #e2e8f0; padding: 12px 14px; border-radius: 8px; overflow: auto; max-height: 520px; font-size: 12px; line-height: 1.45; white-space: pre-wrap; }
 .o-log-filters { padding: 0 16px; }
 .o-content.o-log-detail { padding: 16px 24px; }
+
+/* Ficha de documento fiscal (Notas recebidas): faixa de situação, emitente em destaque e aviso amarelo */
+.o-form-sheet.o-has-ribbon { position: relative; overflow: hidden; }
+.o-ribbon { position: absolute; top: 22px; right: -46px; width: 190px; padding: 5px 0; text-align: center; transform: rotate(45deg);
+  font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #fff; background: var(--mooduo-text-muted); pointer-events: none; }
+.o-ribbon-ok { background: var(--mooduo-success); }
+.o-ribbon-err { background: var(--mooduo-danger); }
+.o-title-big h1 { font-size: 2rem; font-weight: 600; }
+.o-title-partner { display: block; margin-top: 4px; font-size: 1.25rem; font-weight: 500; color: var(--mooduo-primary); }
+.o-alert-warning { background: var(--mooduo-offline-soft); color: var(--mooduo-offline); }
+.o-alert-warning div { color: var(--mooduo-text); }
+.o-field .o-readonly.o-box { display: block; padding: 6px 10px; border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md); background: var(--mooduo-bg); }
+.o-msg-text { margin: 4px 0 0; color: var(--mooduo-text-muted); font-size: var(--o-fs-sm); }
+
+/* Ficha larga (Notas recebidas): a folha ocupa o espaço entre a borda e o histórico, alinhada ao cabeçalho */
+.o-form-renderer.o-form-wide > * { max-width: none; margin-left: 0; margin-right: 0; }
+.o-form-wide .o-form-statusbar { margin-bottom: 14px; }
+.o-notebook-headers { overflow-x: auto; scrollbar-width: thin; }
+.o-notebook-headers button { white-space: nowrap; }
+
+/* Janela "Manifestar": opções em cartões; a justificativa só aparece em "Operação não realizada" */
+.o-manifest { width: min(560px, calc(100vw - 32px)); }
+.o-choices { display: grid; gap: 8px; margin: 12px 0; }
+.o-choice { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md); cursor: pointer; }
+.o-choice:hover { border-color: var(--mooduo-border-strong); }
+.o-choice:has(input:checked) { border-color: var(--mooduo-primary); background: var(--mooduo-primary-tint); }
+.o-choice input { margin-top: 3px; accent-color: var(--mooduo-primary); }
+.o-choice small { display: block; margin-top: 2px; color: var(--mooduo-text-muted); }
+.o-manifest .o-just { display: none; margin-bottom: 12px; }
+.o-manifest:has(input[value=nao_realizada]:checked) .o-just { display: grid; }
+
+/* Formulários do Studio: elementos escondidos por dependência de outro campo */
+[hidden] { display: none !important; }
+.o-field-top { align-items: flex-start; }
+.o-checklist td input[type=checkbox] { width: auto; }
+.o-checklist td input:not([type=checkbox]) { width: 56px; text-align: right; }
+.o-domain select, .o-domain input { width: 100%; height: 32px; }

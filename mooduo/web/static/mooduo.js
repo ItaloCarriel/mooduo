@@ -180,6 +180,41 @@
     tabs.forEach(function (t) { t.addEventListener("click", function () { show(t.dataset.tab); }); });
   });
 
+  // Formulários do Studio: campos e abas que dependem de outro campo (data-showif="campo=a|b") e
+  // selects que recarregam o formulário ao mudar (data-reload: ex.: trocar o modelo muda os campos do filtro).
+  $$("form[data-showif-form]").forEach(function (f) {
+    var els = $$("[data-showif]", f);
+    var value = function (name) {
+      var c = f.elements[name];
+      if (!c) return "";
+      if (c.type === "checkbox") return c.checked ? "1" : "0";
+      return c.value;
+    };
+    var apply = function () {
+      els.forEach(function (el) {
+        var p = el.dataset.showif.split("=");
+        el.hidden = p[1].split("|").indexOf(value(p[0])) < 0;
+      });
+      $$("[data-tabs]", f).forEach(function (nb) {
+        var act = $("[data-tab].active", nb);
+        if (act && act.hidden) {
+          var first = $$("[data-tab]", nb).filter(function (t) { return !t.hidden; })[0];
+          if (first) first.click();
+        }
+      });
+    };
+    f.addEventListener("change", apply);
+    apply();
+    $$("[data-reload]", f).forEach(function (sel) {
+      sel.addEventListener("change", function () {
+        var h = document.createElement("input");
+        h.type = "hidden"; h.name = "__recarregar"; h.value = "1";
+        f.appendChild(h);
+        f.submit();
+      });
+    });
+  });
+
   // Aba ativa vai junto no POST (volta na mesma aba depois de salvar).
   $$("[data-tab]").forEach(function (t) {
     t.addEventListener("click", function () { var i = $("input[name='_tab']"); if (i) i.value = t.dataset.tab; });

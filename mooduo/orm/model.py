@@ -24,7 +24,7 @@ from ..uuid7 import uuid7
 from . import fields as F
 from .domain import Filter, Node, Raw, compile_domain
 from .env import AccessError, Environment
-from .registry import post_write_hooks, registry
+from .registry import post_write_hooks, pre_write_hooks, registry
 
 _SYNC_COLUMNS = ("origin_node_id", "version", "hlc", "sync_status", "local_created_at", "local_updated_at")
 
@@ -589,6 +589,9 @@ class Model:
         if "company_id" in vals:
             for rec in self:
                 rec._check_company({**rec._records[0], "company_id": vals["company_id"]})
+        if action == "alterado":
+            for hook in pre_write_hooks:
+                hook(self, vals)
         m2m = {k: vals.pop(k) for k in list(vals) if isinstance(self._fields.get(k), F.Many2many)}
         o2m = {k: vals.pop(k) for k in list(vals) if isinstance(self._fields.get(k), F.One2many)}
         for k, cmds in o2m.items():

@@ -214,10 +214,13 @@ def modulo_abrir(request: Request, name: str):
         flds = S._rows(conn, "SELECT * FROM studio_field WHERE module=%s ORDER BY model, sequence", (name,))
         vws = S._rows(conn, "SELECT * FROM studio_view WHERE module=%s ORDER BY model, vtype", (name,))
         acts = S._rows(conn, "SELECT * FROM studio_action WHERE module=%s ORDER BY sequence, created_at", (name,))
+        regras = S._rows(conn, "SELECT id, name, model, trigger, active FROM studio_automation WHERE module=%s ORDER BY created_at", (name,))
+        progs = S._rows(conn, "SELECT id, name, interval_number, interval_type, active FROM studio_cron WHERE module=%s ORDER BY created_at", (name,))
         migs = S._rows(conn, "SELECT * FROM studio_migration WHERE module=%s ORDER BY id DESC LIMIT 30", (name,))
         deps = S.dependents(conn, name)
-    return render(request, "studio_module.html", ctx, m=m, models=models, flds=flds, vws=vws, acts=acts, migs=migs,
-                  dependents=deps, FIELD_TYPES=S.FIELD_TYPES, KINDS=_A().KINDS, TRIGGERS=_A().TRIGGERS,
+    return render(request, "studio_module.html", ctx, m=m, models=models, flds=flds, vws=vws, acts=acts, migs=migs, regras=regras, progs=progs,
+                  dependents=deps, FIELD_TYPES=S.FIELD_TYPES, KINDS=_A().KINDS,
+                  TRIGGERS=__import__("mooduo.addons.mooduo_studio.automacao", fromlist=["TRIGGERS"]).TRIGGERS,
                   VIEW_TYPES=V.VIEW_TYPES, tab=request.query_params.get("tab", "modelos"))
 
 
@@ -725,134 +728,6 @@ def visao_remover(request: Request, xml_id: str):
         return RedirectResponse(f"/studio/visoes/{xml_id}", status_code=303)
     toast(request, "success", "Visão removida.")
     return RedirectResponse("/studio/visoes", status_code=303)
-
-
-# --------------------------------------------------------------------------- ações do servidor
-@router.get("/studio/acoes", response_class=HTMLResponse)
-def acoes(request: Request):
-    try:
-        ctx = admin_ctx(request)
-    except NotAdmin:
-        return _deny()
-    S, A = _S(), _A()
-    with db.init_pool().connection() as conn:
-        rows = S._rows(conn, "SELECT a.*, s.state FROM studio_action a LEFT JOIN mooduo_module_state s ON s.name=a.module"
-                             " ORDER BY a.model, a.sequence, a.created_at")
-    return render(request, "studio_actions.html", ctx, rows=rows, KINDS=A.KINDS, TRIGGERS=A.TRIGGERS)
-
-
-def _action_wizard(conn, action_url: str, title: str, crumbs: list) -> Wizard:
-    S, A = _S(), _A()
-    models = [(m["model"], m["label"]) for m in S.editable_models(conn) if m.get("installed", True)]
-    from ..orm.safe_api import OP_LABELS
-
-    return Wizard("acao", title, crumbs, action_url, [
-        {"title": "O básico", "help": "Uma ação faz algo com os registros escolhidos.", "fields": [
-            {"name": "module", "label": "Módulo", "type": "select", "options": _modules_for(conn), "required": True},
-            {"name": "name", "label": "Nome da ação", "type": "text", "required": True,
-             "placeholder": "ex.: Marcar como revisado"},
-            {"name": "model", "label": "Em qual cadastro", "type": "select", "options": models, "required": True},
-            {"name": "kind", "label": "O que faz", "type": "select", "options": list(A.KINDS.items()), "required": True},
-        ]},
-        {"title": "O que a ação faz", "help": "Use record para ler o registro (ex.: record.preco_base * 1.1).", "fields": [
-            {"name": "target_model", "label": "Criar em", "type": "select", "options": models,
-             "show_if": ("kind", ("criar",))},
-            {"name": "assignments", "label": "Campos e valores", "type": "code", "show_if": ("kind", ("atualizar", "criar")),
-             "placeholder": "x_revisado = True\nx_nota = 'Revisado por ' + env.company.razao_social",
-             "help": "Um por linha: campo = expressão."},
-            {"name": "code", "label": "Código", "type": "code", "show_if": ("kind", ("codigo",)),
-             "placeholder": "for r in records:\n    r.x_contador = (r.x_contador or 0) + 1\nlog('feito')",
-             "help": "Sem import e sem nomes com _. Use log('texto') para mostrar uma mensagem."},
-            {"name": "note_enviar", "label": "Sem configuração", "type": "note", "show_if": ("kind", ("enviar",)),
-             "help": "Gera de novo o evento de cada registro na fila de envio para a nuvem."},
-        ]},
-        {"title": "Quando roda", "help": "Manual (menu Ação) ou automático ao criar, alterar ou arquivar.", "fields": [
-            {"name": "trigger", "label": "Quando", "type": "select", "options": list(A.TRIGGERS.items()), "required": True},
-            {"name": "binding", "label": "Mostrar no menu Ação", "type": "checkbox",
-             "help": "Aparece na lista e no formulário do cadastro."},
-            {"name": "cond_field", "label": "Só se o campo", "type": "text", "placeholder": "preco_base",
-             "help": "Opcional. Nome técnico do campo."},
-            {"name": "cond_op", "label": "Condição", "type": "select", "options": [("", "—")] + list(OP_LABELS.items())},
-            {"name": "cond_value", "label": "Valor", "type": "text", "placeholder": "100",
-             "help": "Números, textos, sim/não. Use $empresa para a empresa ativa."},
-        ]},
-    ], "Salvar ação")
-
-
-def _action_done(request, ctx, action_id=None):
-    A = _A()
-
-    def done(v):
-        domain = A.parse_conditions([(v.get("cond_field") or "", v.get("cond_op") or "", v.get("cond_value") or "")]) \
-            if v.get("cond_field") else []
-        with env_of(ctx) as env:
-            aid = A.save_action(env, module=v["module"], name=v.get("name") or "", model=v["model"], kind=v["kind"],
-                                target_model=v.get("target_model"), assignments=v.get("assignments") or "",
-                                code=v.get("code"), binding=bool(v.get("binding")), trigger=v.get("trigger") or "manual",
-                                domain=domain, action_id=action_id)
-        toast(request, "success", "Ação salva.")
-        return RedirectResponse(f"/studio/acoes/{aid}", status_code=303)
-    return done
-
-
-@router.get("/studio/acoes/nova", response_class=HTMLResponse)
-@router.post("/studio/acoes/nova", response_class=HTMLResponse)
-async def acao_nova(request: Request):
-    try:
-        ctx = admin_ctx(request)
-    except NotAdmin:
-        return _deny()
-    with db.init_pool().connection() as conn:
-        if not _modules_for(conn):
-            toast(request, "error", "Crie e instale um módulo antes de criar ações.")
-            return RedirectResponse("/studio/modulos/novo", status_code=303)
-        W = _action_wizard(conn, "/studio/acoes/nova", "Nova ação do servidor",
-                           [("Ações do servidor", "/studio/acoes"), ("Nova ação", None)])
-        defaults = {"kind": "atualizar", "trigger": "manual", "binding": True,
-                    "model": request.query_params.get("model") or "core.produto", "module": _modules_for(conn)[0][0]}
-    return await run_wizard(request, ctx, W, defaults, _action_done(request, ctx))
-
-
-@router.get("/studio/acoes/{aid:uuid}", response_class=HTMLResponse)
-@router.post("/studio/acoes/{aid:uuid}", response_class=HTMLResponse)
-async def acao_editar(request: Request, aid: uuid.UUID):
-    try:
-        ctx = admin_ctx(request)
-    except NotAdmin:
-        return _deny()
-    S = _S()
-    with db.init_pool().connection() as conn:
-        rows = S._rows(conn, "SELECT * FROM studio_action WHERE id=%s", (aid,))
-        if not rows:
-            toast(request, "error", "Ação não encontrada.")
-            return RedirectResponse("/studio/acoes", status_code=303)
-        a = rows[0]
-        W = _action_wizard(conn, f"/studio/acoes/{aid}", a["name"], [("Ações do servidor", "/studio/acoes"), (a["name"], None)])
-    cond = (a["domain"] or [[None, None, None]])[0] if a["domain"] and isinstance(a["domain"][0], list) else [None, None, None]
-    defaults = {"module": a["module"], "name": a["name"], "model": a["model"], "kind": a["kind"],
-                "target_model": a["target_model"], "code": a["code"] or "",
-                "assignments": "\n".join(f"{x['campo']} = {x['valor'] if x.get('tipo') == 'expressao' else json.dumps(x['valor'])}"
-                                         for x in a["assignments"]),
-                "trigger": a["trigger"], "binding": a["binding"], "cond_field": cond[0] or "", "cond_op": cond[1] or "",
-                "cond_value": "" if cond[2] is None else (cond[2] if isinstance(cond[2], str) else json.dumps(cond[2]))}
-    W.extra_buttons = [("Remover ação", f"/studio/acoes/{aid}/remover")]
-    return await run_wizard(request, ctx, W, defaults, _action_done(request, ctx, aid))
-
-
-@router.post("/studio/acoes/{aid:uuid}/remover")
-def acao_remover(request: Request, aid: uuid.UUID):
-    try:
-        ctx = admin_ctx(request)
-    except NotAdmin:
-        return _deny()
-    try:
-        with env_of(ctx) as env:
-            _A().delete_action(env, aid)
-    except Exception as exc:  # noqa: BLE001
-        toast(request, "error", friendly_error(exc))
-        return RedirectResponse(f"/studio/acoes/{aid}", status_code=303)
-    toast(request, "success", "Ação removida.")
-    return RedirectResponse("/studio/acoes", status_code=303)
 
 
 # --------------------------------------------------------------------------- auditoria

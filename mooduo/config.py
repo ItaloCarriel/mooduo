@@ -34,6 +34,10 @@ class Settings:
     relay_interval_seconds: int = field(
         default_factory=lambda: int(os.getenv("MOODUO_RELAY_INTERVAL_SECONDS", "0"))
     )
+    # Agendador de ações programadas e regras por tempo (0 desliga). Roda dentro do servidor web.
+    scheduler_interval_seconds: int = field(
+        default_factory=lambda: int(os.getenv("MOODUO_SCHEDULER_INTERVAL_SECONDS", "30"))
+    )
     seed_demo: bool = field(default_factory=lambda: _bool("MOODUO_SEED_DEMO", True))
     addons_path: Path = field(
         default_factory=lambda: Path(os.getenv("MOODUO_ADDONS_PATH", str(Path(__file__).parent / "addons")))

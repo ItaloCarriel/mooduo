@@ -1,11 +1,11 @@
 name: mooduo_studio
 display_name: "Studio"
-version: "0.2.0"
+version: "0.3.0"
 mooduo_api: ">=0.1,<1.0"
 license: "Proprietary"
 author: "Mooduo"
 category: "Técnico"
-summary: "Personalização técnica pela tela: módulos, modelos, campos (com cálculo), visões e ações do servidor"
+summary: "Personalização técnica pela tela: módulos, modelos, campos (com cálculo), visões, ações do servidor, ações programadas e regras de automação"
 application: false
 runtime: both
 depends: [mooduo_core, mooduo_sync, mooduo_settings]

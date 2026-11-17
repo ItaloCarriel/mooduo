@@ -18,7 +18,7 @@ from .. import views as V
 from ..orm import AccessError, Filter, fields as F, registry
 from .app import (PAGE_SIZE, company_label, company_setting, env_of, friendly_error, load_context, neighbours,
                   only_digits, pick_view, plural, record_log, render, templates, toast, url_with)
-from .renderer import FormHelper, ListHelper, SearchSpec
+from .renderer import FormHelper, ListHelper, SearchSpec, nested_fields
 
 router = APIRouter()
 
@@ -28,23 +28,35 @@ def _clean_produto(env, vals: dict, rec=None) -> dict:
     nome = (vals.get("nome") if "nome" in vals else (rec.nome if rec else "")) or ""
     sku = (vals.get("sku") if "sku" in vals else (rec.sku if rec else "")) or ""
     if not nome.strip() or not sku.strip():
-        raise ValueError("Preencha o nome e o SKU do produto.")
+        raise ValueError("Preencha o nome e o código do produto.")
     if "sku" in vals:
         vals["sku"] = sku.strip().upper()
-    for k in ("ncm", "gtin"):
+    for k in ("gtin", "cfop_saida", "cfop_entrada", "natureza_receita", "imposto_seletivo_cst",
+              "imposto_seletivo_classe_tributaria", "codigo_barras_abatimento"):
         if k in vals:
             vals[k] = only_digits(vals[k])
     if "uom" in vals:
         vals["uom"] = (vals["uom"] or "un").strip()
     if "preco_base" in vals and vals["preco_base"] is None:
         vals["preco_base"] = Decimal("0.00")
-    ncm = vals["ncm"] if "ncm" in vals else (rec.ncm if rec else None)
+    field = "ncm_id" if "ncm_id" in registry.get("core.produto")._fields else "ncm"
+    ncm = vals[field] if field in vals else (getattr(rec, field) if rec else None)
     if not ncm:
         from ..addons.mooduo_settings.models import get_value
 
         if get_value(env, "catalogo.exigir_ncm"):
-            raise ValueError("Preencha o NCM (aba Fiscal): esta empresa exige NCM nos produtos.")
+            raise ValueError("Preencha o NCM (aba Cadastro): esta empresa exige NCM nos produtos.")
     return vals
+
+
+def _clean_codigo(n: int, label: str):
+    def clean(env, vals: dict, rec=None) -> dict:
+        if "codigo" in vals:
+            vals["codigo"] = only_digits(vals["codigo"])
+            if not vals["codigo"] or len(vals["codigo"]) != n:
+                raise ValueError(f"{label} precisa ter {n} números, sem pontos.")
+        return vals
+    return clean
 
 
 def _clean_parceiro(env, vals: dict, rec=None) -> dict:
@@ -85,6 +97,33 @@ CONFIG = {
         "share_setting": "contatos.compartilhar_padrao",
     },
 }
+
+
+def _aux(base, title, one, plural, new_label, clean=None, empty_text="", female=False):
+    art = "a" if female else "o"
+    return {"base": base, "title": title, "one": one, "plural": plural, "app": "catalogo",
+            "new_title": f"Nov{art} {one}", "new_label": new_label,
+            "empty_title": f"Nenhum{'a' if female else ''} {one} cadastrad{art} ainda.",
+            "empty_text": empty_text or f"Cadastre {'a' if female else 'o'} primeir{art} {one}.",
+            "archive_one": "some das buscas do cadastro de produto; os produtos que já usam continuam iguais.",
+            "archive_many": "Os registros selecionados somem das buscas; os produtos que já usam continuam iguais.",
+            "default_view": "list", "view_key": base.strip("/").replace("/", "_"), "clean": clean, "share_setting": None}
+
+
+CONFIG.update({
+    "fiscal.ncm": _aux("/catalogo/ncm", "NCM", "NCM", "NCMs", "Cadastrar NCM", _clean_codigo(8, "O NCM"),
+                       "Os produtos só escolhem NCMs cadastrados aqui."),
+    "fiscal.cest": _aux("/catalogo/cest", "CEST", "CEST", "CESTs", "Cadastrar CEST", _clean_codigo(7, "O CEST")),
+    "fiscal.grupo_tributacao": _aux("/catalogo/grupos-tributacao", "Grupos de tributação", "grupo de tributação",
+                                    "grupos de tributação", "Cadastrar grupo",
+                                    empty_text="O grupo leva a tributação da reforma (IBS/CBS) para os produtos."),
+    "catalogo.fabricante": _aux("/catalogo/fabricantes", "Fabricantes", "fabricante", "fabricantes",
+                                "Cadastrar fabricante"),
+    "catalogo.marca": _aux("/catalogo/marcas", "Marcas", "marca", "marcas", "Cadastrar marca", female=True),
+    "catalogo.linha": _aux("/catalogo/linhas", "Linhas", "linha", "linhas", "Cadastrar linha", female=True),
+    "catalogo.sublinha": _aux("/catalogo/sublinhas", "Sublinhas", "sublinha", "sublinhas", "Cadastrar sublinha",
+                              female=True),
+})
 
 
 def config_for(model: str) -> dict:
@@ -175,8 +214,22 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
 
 
 # --------------------------------------------------------------------------- formulário
-def _tab_for_error(msg: str | None) -> str | None:
-    return "fiscal" if msg and ("NCM" in msg or "código de barras" in msg.lower()) else None
+def _tab_for_error(msg: str | None, root=None, cls=None) -> str | None:
+    """Aba que tem o campo citado na mensagem de erro (para abrir direto nela)."""
+    if not msg:
+        return None
+    if root is not None and cls is not None:
+        low = msg.lower()
+        best, size = None, 0  # o rótulo mais longo citado na mensagem decide a aba
+        for page in root.iter("page"):
+            for fe in page.iter("field"):
+                fld = cls._fields.get(fe.get("name") or "")
+                for lb in (fe.get("string"), fld.string if fld is not None else None):
+                    if lb and len(lb) > 2 and lb.lower() in low and len(lb) > size:
+                        best, size = page.get("name"), len(lb)
+        if best:
+            return best
+    return "fiscal" if ("NCM" in msg or "código de barras" in msg.lower()) else None
 
 
 def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None, defaults=None) -> dict:
@@ -186,10 +239,20 @@ def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None
     root, _p, _e = V.resolve(env.conn, model, "form")
     row = dict(rec._records[0]) if rec else dict(defaults or {})
     R = FormHelper(env, cls, root, row=row, submitted=submitted, names=names, active_company=ctx["active_company"],
-                   tab=tab or _tab_for_error(error), error=error)
+                   tab=tab or _tab_for_error(error, root, cls), error=error)
     # pré-carrega opções e rótulos (a transação fecha antes de desenhar)
+    nested = nested_fields(root)
     for el in root.iter("field"):
+        if el in nested:
+            continue
         fld = cls._fields.get(el.get("name"))
+        if R.is_grid(el):
+            G = R.grid(el)
+            G.rows()
+            for c in G.columns:
+                if G.meta(c).ttype == "many2one":
+                    G.options(c)
+            continue
         if isinstance(fld, (F.Many2one, F.Many2many)) and not R.readonly(el):
             R.options(el.get("name"))
         if fld is not None:
@@ -290,7 +353,12 @@ async def form_create(request: Request, model: str):
             data = _form_ctx(env, ctx, model, None, submitted=submitted, error=msg, defaults={})
             return render(request, "record_form.html", ctx, **data)
     toast(request, "success", f"{cfg['one'].capitalize()} {label} salvo.")
-    return RedirectResponse(f"{cfg['base']}/{rid}", status_code=303)
+    return RedirectResponse(f"{cfg['base']}/{rid}{_tab_qs(form)}", status_code=303)
+
+
+def _tab_qs(form) -> str:
+    tab = (form.get("_tab") or "").strip()
+    return f"?tab={tab}" if tab and tab.replace("_", "").isalnum() else ""
 
 
 def _same(old, new) -> bool:
@@ -326,7 +394,10 @@ async def form_save(request: Request, model: str, rid: uuid.UUID):
                 want = vals.pop("shared")
                 if bool(want) != bool(rec._records[0].get("shared")):
                     vals["company_id"] = None if want else ctx["company_id"]
-            changed = {k: v for k, v in vals.items() if not _same(rec._records[0].get(k), v)}
+            cls = registry.get(model)
+            changed = {k: v for k, v in vals.items()
+                       if (isinstance(cls._fields.get(k), F.One2many) and v)
+                       or (not isinstance(cls._fields.get(k), F.One2many) and not _same(rec._records[0].get(k), v))}
             if changed:
                 rec.write(changed)
             label = rec.display_name
@@ -340,7 +411,7 @@ async def form_save(request: Request, model: str, rid: uuid.UUID):
             data = _form_ctx(env, ctx, model, rec, submitted=submitted, error=msg)
             return render(request, "record_form.html", ctx, **data)
     toast(request, "success", f"{label} salvo." if changed else f"Nada mudou: o {cfg['one']} já estava assim.")
-    return RedirectResponse(f"{cfg['base']}/{rid}", status_code=303)
+    return RedirectResponse(f"{cfg['base']}/{rid}{_tab_qs(form)}", status_code=303)
 
 
 def bulk_archive(request: Request, model: str, ids: list[str], back: str):
@@ -488,3 +559,6 @@ async def acao_executar(request: Request, aid: uuid.UUID):
 
 _routes("core.produto", "/produtos")
 _routes("core.parceiro", "/clientes")
+for _model in ("fiscal.ncm", "fiscal.cest", "fiscal.grupo_tributacao", "catalogo.fabricante", "catalogo.marca",
+               "catalogo.linha", "catalogo.sublinha"):
+    _routes(_model, CONFIG[_model]["base"])

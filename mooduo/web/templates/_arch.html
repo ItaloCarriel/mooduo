@@ -22,6 +22,14 @@
     {% if el.get('avatar') %}<span class="o-avatar o-avatar-photo" aria-hidden="true">{{ (R.raw(el.get('avatar')) or '?')|initials }}</span>{% endif %}
   </div>
   {% endif %}
+{% elif el.tag == 'group' and el.get('collapsible') in ('1', 'True') %}
+  <details class="o-collapsible" {% if not R.collapsed(el) %}open{% endif %} data-block="{{ el.get('name') or '' }}">
+    <summary>{{ ui.icon('chev-right') }}<span>{{ el.get('string') or 'Mais informações' }}</span></summary>
+    <div class="o-collapsible-body">
+    {% if R.subgroups(el) %}<div class="o-inner-group">{% for c in el %}{% if c.tag == 'group' %}{{ group_col(c, R) }}{% else %}<div class="o-inner-full">{{ form_el(c, R) }}</div>{% endif %}{% endfor %}</div>
+    {% else %}{{ form_children(el, R) }}{% endif %}
+    </div>
+  </details>
 {% elif el.tag == 'group' %}
   {% if R.subgroups(el) %}
   <div class="o-inner-group">{% for c in el %}{% if c.tag == 'group' %}{{ group_col(c, R) }}{% else %}{{ form_el(c, R) }}{% endif %}{% endfor %}</div>
@@ -38,6 +46,7 @@
     {% endfor %}
   </div>
   {% endif %}
+{% elif el.tag == 'field' and R.is_grid(el) %}{{ grid(el, R) }}
 {% elif el.tag == 'field' %}{{ field_row(el, R) }}
 {% elif el.tag == 'separator' %}<div class="o-group-title">{{ el.get('string') or '' }}</div>
 {% elif el.tag == 'button' %}
@@ -47,10 +56,60 @@
 {%- endmacro %}
 
 {% macro group_col(el, R) -%}
+{% if not R.hidden(el) %}
 <div class="o-group {{ el.get('class') or '' }}">
   {% if el.get('string') %}<div class="o-group-title">{{ el.get('string') }}</div>{% endif %}
   {{ form_children(el, R) }}
 </div>
+{% endif %}
+{%- endmacro %}
+
+{# ----------------------------------------------------------------- grade (one2many) #}
+{% macro grid_cell(G, c, row, i) -%}
+{% set m = G.meta(c) %}{% set n = G.name ~ '.' ~ i ~ '.' ~ c.get('name') %}{% set v = row['values'][c.get('name')] if row else '' %}
+{% if m.ttype == 'boolean' %}<input type="checkbox" name="{{ n }}" value="1" aria-label="{{ G.label(c) }}" {% if v %}checked{% endif %}>
+{% elif m.ttype == 'selection' %}<select name="{{ n }}" aria-label="{{ G.label(c) }}"><option value="">—</option>{% for k, lbl in m.selection %}<option value="{{ k }}" {% if v == k %}selected{% endif %}>{{ lbl }}</option>{% endfor %}</select>
+{% elif m.ttype == 'many2one' %}<select name="{{ n }}" aria-label="{{ G.label(c) }}"><option value="">—</option>{% for rid, lbl in G.options(c) %}<option value="{{ rid }}" {% if v and v|string == rid|string %}selected{% endif %}>{{ lbl }}</option>{% endfor %}</select>
+{% else %}<input name="{{ n }}" value="{{ v or '' }}" aria-label="{{ G.label(c) }}" {% if m.ttype in ('monetary','numeric','float','integer') %}inputmode="decimal" class="num"{% endif %}>{% endif %}
+{%- endmacro %}
+
+{% macro grid_table(G) -%}
+{% set rows = G.rows() %}
+<div class="o-grid" data-grid="{{ G.name }}" data-next="{{ G.next_index() }}">
+  <table class="o-grid-table">
+    <thead><tr>{% for c in G.columns %}<th class="{% if G.meta(c).ttype in ('monetary','numeric','float','integer') %}num{% endif %}">{{ G.label(c) }}</th>{% endfor %}{% if not G.readonly %}<th class="o-grid-del"><span class="sr-only">Remover</span></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for row in rows %}
+      {% if G.readonly %}<tr>{% for c in G.columns %}<td>{{ G.display(c, row) or '—' }}</td>{% endfor %}</tr>
+      {% else %}<tr class="{% if row.deleted %}is-deleted{% endif %}">
+        {% for c in G.columns %}<td>{% if loop.first %}<input type="hidden" name="{{ G.name }}.{{ row.idx }}.id" value="{{ row.id }}">{% endif %}{{ grid_cell(G, c, row, row.idx) }}</td>{% endfor %}
+        <td class="o-grid-del"><label title="Remover esta linha"><input type="checkbox" name="{{ G.name }}.{{ row.idx }}.__del" value="1" {% if row.deleted %}checked{% endif %} data-grid-del>{{ ui.icon('trash') }}<span class="sr-only">Remover</span></label></td>
+      </tr>{% endif %}
+    {% endfor %}
+    {% if not rows %}<tr class="o-grid-empty"><td colspan="{{ G.columns|length + 1 }}">Nenhuma linha ainda.</td></tr>{% endif %}
+    </tbody>
+  </table>
+  {% if not G.readonly %}
+  <template data-grid-template><tr>{% for c in G.columns %}<td>{% if loop.first %}<input type="hidden" name="{{ G.name }}.__IDX__.id" value="">{% endif %}{{ grid_cell(G, c, none, '__IDX__') }}</td>{% endfor %}<td class="o-grid-del"><label title="Remover esta linha"><input type="checkbox" name="{{ G.name }}.__IDX__.__del" value="1" data-grid-del>{{ ui.icon('trash') }}<span class="sr-only">Remover</span></label></td></tr></template>
+  <button type="button" class="o-btn o-btn-link o-grid-add" data-grid-add>{{ ui.icon('plus') }} Adicionar linha</button>
+  {% endif %}
+</div>
+{%- endmacro %}
+
+{% macro grid(el, R) -%}
+{% set G = R.grid(el) %}
+{% if el.get('widget') == 'grid_dialog' %}
+  {% set n = G.rows()|length %}
+  <div class="o-grid-dialog-launch">
+    <button type="button" class="o-btn o-btn-secondary" data-dialog-open="dlg-{{ G.name }}">{{ ui.icon('list') }} {{ el.get('string') or G.field.string }} <span class="o-badge">{{ n }}</span></button>
+    <small class="o-muted">{{ 'Nenhuma cadastrada.' if not n else (n ~ (' referência cadastrada.' if n == 1 else ' referências cadastradas.')) }}</small>
+  </div>
+  <dialog class="o-modal o-modal-wide" id="dlg-{{ G.name }}" aria-label="{{ el.get('string') or G.field.string }}">
+    <header><h2>{{ el.get('string') or G.field.string }}</h2></header>
+    <div class="o-modal-body">{{ grid_table(G) }}</div>
+    <footer><button type="button" class="o-btn o-btn-primary" data-dialog-close>Pronto</button><small class="o-muted">As mudanças valem quando você salvar.</small></footer>
+  </dialog>
+{% else %}{{ grid_table(G) }}{% endif %}
 {%- endmacro %}
 
 {% macro field_row(el, R) -%}

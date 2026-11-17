@@ -492,7 +492,12 @@ def _view_page(request, ctx, *, view: V.ViewDef, error=None, ok=None, preview_ro
         flds = S.fields_of(env.conn, view.model)
         anchors = []
         if resolved is not None:
+            from .renderer import nested_fields
+
+            skip = nested_fields(resolved)  # colunas de grade não são âncoras do formulário
             for el in resolved.iter():
+                if el in skip:
+                    continue
                 if el.tag == "field" and el.get("name"):
                     anchors.append((f"field:{el.get('name')}", f"Campo {el.get('string') or el.get('name')}"))
                 elif el.tag in ("group", "page") and el.get("name"):

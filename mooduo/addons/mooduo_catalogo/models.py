@@ -1,0 +1,490 @@
+"""Cadastro de Produto: tabelas de apoio, grades e os campos novos do ``core.produto``.
+
+* Tabelas de apoio (NCM, CEST, grupo de tributação, fabricante, marca, linha,
+  sublinha): cadastros compartilháveis entre empresas, com eventos na outbox.
+* Grades do produto: modelos de linha (``_embedded``) gravados junto com o
+  produto e enviados dentro do evento ``core.produto.alterado``.
+* ``core.produto`` ganha os campos da especificação (``campos.CAMPOS``) e um
+  gancho que mantém margens, preços, promoção e datas de auditoria coerentes.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from decimal import Decimal
+
+from mooduo import clock
+from mooduo.orm import Model, computed, fields, registry
+from mooduo.orm.domain import Filter, Raw
+
+from . import tabelas as T
+from .campos import CAMPOS, CUSTO_DEPENDS, PRICE_FIELDS, calc_custo
+
+
+# --------------------------------------------------------------------------- tabelas de apoio
+class _Cadastro(Model):
+    """Base das tabelas de apoio: compartilháveis, sincronizadas, arquiváveis."""
+
+    _company_shareable = True
+    _sync_columns = True
+    _sync_publish = True
+    _order = "nome"
+
+    company_id = fields.Many2one("core.company", "Empresa")
+    shared = fields.Boolean("Compartilhado", generated=True)
+    origin_node_id = fields.UUID(readonly=True)
+    version = fields.Integer(readonly=True)
+    cloud_version = fields.Integer(readonly=True)
+    hlc = fields.Char(readonly=True)
+    sync_status = fields.Char(readonly=True)
+    local_created_at = fields.Datetime("Cadastrado em", readonly=True)
+    local_updated_at = fields.Datetime("Última alteração", readonly=True)
+    cloud_synced_at = fields.Datetime(readonly=True)
+    deleted_at = fields.Datetime(readonly=True)
+
+
+def fmt_ncm(c: str | None) -> str:
+    c = c or ""
+    return f"{c[:4]}.{c[4:6]}.{c[6:]}" if len(c) == 8 else c
+
+
+def fmt_cest(c: str | None) -> str:
+    c = c or ""
+    return f"{c[:2]}.{c[2:5]}.{c[5:]}" if len(c) == 7 else c
+
+
+class Ncm(_Cadastro):
+    _name = "fiscal.ncm"
+    _description = "NCM"
+    _order = "codigo"
+    _rec_name = "codigo"
+
+    codigo = fields.Char("Código NCM", required=True, help="8 números, sem pontos. Ex.: 09012100.")
+    descricao = fields.Char("Descrição", required=True)
+    ibpt_aliquota_nacional = fields.Numeric("IBPT nacional (%)", digits=(9, 4),
+                                            help="Sugerido nos produtos novos com este NCM.")
+    ibpt_aliquota_importada = fields.Numeric("IBPT importado (%)", digits=(9, 4))
+
+    @computed("codigo", "descricao")
+    def _compute_display_name(self):
+        for r in self:
+            r.display_name = f"{fmt_ncm(r.codigo)} — {r.descricao}"
+
+
+class Cest(_Cadastro):
+    _name = "fiscal.cest"
+    _description = "CEST"
+    _order = "codigo"
+    _rec_name = "codigo"
+
+    codigo = fields.Char("Código CEST", required=True, help="7 números, sem pontos. Ex.: 0302100.")
+    descricao = fields.Char("Descrição", required=True)
+    segmento = fields.Char("Segmento", help="Ex.: Bebidas, Medicamentos, Combustíveis.")
+    ncm_id = fields.Many2one("fiscal.ncm", "NCM relacionado", check_company=True)
+
+    @computed("codigo", "descricao")
+    def _compute_display_name(self):
+        for r in self:
+            r.display_name = f"{fmt_cest(r.codigo)} — {r.descricao}"
+
+
+class GrupoTributacao(_Cadastro):
+    _name = "fiscal.grupo_tributacao"
+    _description = "Grupo de tributação"
+
+    nome = fields.Char("Nome do grupo", required=True)
+    padrao = fields.Boolean("Grupo padrão", default=False,
+                            help="Usado nos produtos com \"Usar o grupo de tributação padrão\" ligado.")
+    ibs_cbs_cst = fields.Selection(T.CST_IBS_CBS, "CST do IBS/CBS")
+    ibs_cbs_classe_tributaria = fields.Char("Classificação tributária (cClassTrib)", help="6 números.")
+    cbs_percentual = fields.Numeric("CBS (%)", digits=(9, 4))
+    cbs_reducao_percentual = fields.Numeric("Redução da CBS (%)", digits=(9, 4))
+    ibs_uf_reducao_percentual = fields.Numeric("Redução do IBS estadual (%)", digits=(9, 4))
+    ibs_municipio_reducao_percentual = fields.Numeric("Redução do IBS municipal (%)", digits=(9, 4))
+    observacao = fields.Text("Observação")
+
+
+class Fabricante(_Cadastro):
+    _name = "catalogo.fabricante"
+    _description = "Fabricante"
+
+    nome = fields.Char("Nome do fabricante", required=True)
+    cnpj = fields.Char("CNPJ")
+
+
+class Marca(_Cadastro):
+    _name = "catalogo.marca"
+    _description = "Marca"
+
+    nome = fields.Char("Nome da marca", required=True)
+    fabricante_id = fields.Many2one("catalogo.fabricante", "Fabricante", check_company=True)
+
+
+class Linha(_Cadastro):
+    _name = "catalogo.linha"
+    _description = "Linha de produtos"
+
+    nome = fields.Char("Nome da linha", required=True)
+
+
+class Sublinha(_Cadastro):
+    _name = "catalogo.sublinha"
+    _description = "Sublinha de produtos"
+
+    nome = fields.Char("Nome da sublinha", required=True)
+    linha_id = fields.Many2one("catalogo.linha", "Linha", required=True, check_company=True)
+
+    @computed("nome", "linha_id")
+    def _compute_display_name(self):
+        for r in self:
+            r.display_name = r.nome
+
+
+def _clean_digits(n: int, label: str, key: str = "codigo"):
+    def hook(model, vals, rec):
+        if key in vals and vals[key] is not None:
+            d = "".join(ch for ch in str(vals[key]) if ch.isdigit())
+            if len(d) != n:
+                raise ValueError(f"{label} precisa ter {n} números, sem pontos.")
+            vals[key] = d
+        return vals
+    return hook
+
+
+Ncm._vals_hooks.append(_clean_digits(8, "O NCM"))
+Cest._vals_hooks.append(_clean_digits(7, "O CEST"))
+
+
+def _grupo_hook(model, vals, rec):
+    if vals.get("ibs_cbs_classe_tributaria"):
+        d = "".join(ch for ch in str(vals["ibs_cbs_classe_tributaria"]) if ch.isdigit())
+        if len(d) != 6:
+            raise ValueError("A classificação tributária (cClassTrib) tem 6 números.")
+        vals["ibs_cbs_classe_tributaria"] = d
+    return vals
+
+
+GrupoTributacao._vals_hooks.append(_grupo_hook)
+
+
+# --------------------------------------------------------------------------- grades do produto
+class _Linha(Model):
+    """Linha de grade do produto. Visível só quando o produto é visível (RLS + regra)."""
+
+    _embedded = True
+    _order = "id"
+
+    produto_id = fields.Many2one("core.produto", "Produto", required=True)
+
+    def _rule_domain(self):
+        return Raw("EXISTS (SELECT 1 FROM core_produto p WHERE p.id = t.produto_id AND p.deleted_at IS NULL)", ())
+
+
+class ReducaoUf(_Linha):
+    _name = "catalogo.produto_reducao_uf"
+    _description = "Redução de ICMS por UF"
+    _rec_name = "uf"
+
+    uf = fields.Selection(T.UFS, "UF", required=True)
+    reducao_icms_percentual = fields.Numeric("Redução do ICMS (%)", digits=(9, 4))
+    reducao_st_percentual = fields.Numeric("Redução da ST (%)", digits=(9, 4))
+    aplica_consumidor = fields.Boolean("Consumidor", default=False)
+    aplica_contribuinte = fields.Boolean("Contribuinte", default=False)
+    aplica_produtor_rural = fields.Boolean("Produtor rural", default=False)
+
+
+class OrigemCombustivel(_Linha):
+    _name = "catalogo.produto_origem_combustivel"
+    _description = "Origem do combustível"
+    _rec_name = "uf"
+
+    indicador_importacao = fields.Selection(T.INDICADOR_IMPORTACAO, "Indicador", required=True)
+    uf = fields.Selection(T.UFS, "UF de origem", required=True)
+    percentual_originario_uf = fields.Numeric("Percentual (%)", digits=(9, 4), required=True)
+
+
+class EspeciePagamento(_Linha):
+    _name = "catalogo.produto_especie_pagamento"
+    _description = "Espécie de pagamento aceita"
+    _rec_name = "especie"
+
+    especie = fields.Selection(T.ESPECIES_PAGAMENTO, "Forma de pagamento", required=True)
+
+
+class Semelhante(_Linha):
+    _name = "catalogo.produto_semelhante"
+    _description = "Produto semelhante"
+    _rec_name = "descricao"
+
+    codigo_barras = fields.Char("Código de barras", required=True)
+    descricao = fields.Char("Descrição")
+    quantidade = fields.Numeric("Quantidade", digits=(14, 3), default=Decimal("1"))
+    valor_unitario = fields.Monetary("Valor unitário")
+    principal = fields.Boolean("Principal", default=False)
+
+
+class PrecoFilial(_Linha):
+    _name = "catalogo.produto_preco_filial"
+    _description = "Replicação de preço por filial"
+    _rec_name = "filial_id"
+
+    filial_id = fields.Many2one("core.company", "Filial", required=True)
+    varejo_percentual = fields.Numeric("Varejo (%)", digits=(9, 4))
+    varejo_valor = fields.Monetary("Varejo (R$)")
+    atacado_percentual = fields.Numeric("Atacado (%)", digits=(9, 4))
+    atacado_valor = fields.Monetary("Atacado (R$)")
+
+
+class ReferenciaFornecedor(_Linha):
+    _name = "catalogo.produto_referencia_fornecedor"
+    _description = "Referência do fornecedor"
+    _rec_name = "referencia"
+
+    fornecedor_id = fields.Many2one("core.parceiro", "Fornecedor", required=True)
+    referencia = fields.Char("Código no fornecedor", required=True)
+    descricao = fields.Char("Descrição no fornecedor")
+    unidade_compra = fields.Char("Unidade de compra")
+    fator_conversao = fields.Numeric("Fator de conversão", digits=(14, 4), default=Decimal("1"),
+                                     help="Quantas unidades de venda vêm em 1 unidade de compra.")
+
+
+def _digits_hook(model, vals, rec):
+    if vals.get("codigo_barras"):
+        vals["codigo_barras"] = "".join(ch for ch in str(vals["codigo_barras"]) if ch.isdigit()) or None
+        if not vals["codigo_barras"]:
+            raise ValueError("Semelhantes: o código de barras tem só números.")
+    return vals
+
+
+Semelhante._vals_hooks.append(_digits_hook)
+
+
+# --------------------------------------------------------------------------- core.produto
+Produto = registry.get("core.produto")
+if "ncm" in Produto._fields:  # o NCM em texto virou a busca ncm_id (migração 0001)
+    Produto._remove_field("ncm")
+
+for _aba, _bloco, _item, _nome, _fld in CAMPOS:
+    if _fld is not None and _nome not in Produto._fields:
+        Produto._add_field(_nome, _fld)
+
+
+def promocao_vigente(row: dict, hoje: dt.date | None = None) -> bool:
+    if not row.get("em_promocao") or not row.get("preco_promocao"):
+        return False
+    hoje = hoje or clock.now().date()
+    ini, fim = row.get("promocao_inicio"), row.get("promocao_fim")
+    return (ini is None or ini <= hoje) and (fim is None or hoje <= fim)
+
+
+def preco_venda_atual(row: dict, hoje: dt.date | None = None) -> Decimal:
+    if promocao_vigente(row, hoje):
+        return Decimal(str(row["preco_promocao"]))
+    return Decimal(str(row.get("preco_base") or 0))
+
+
+Produto._add_field("promocao_vigente", fields.Boolean(
+    "Promoção valendo hoje", compute=lambda rec: promocao_vigente(rec._records[0]),
+    depends=("em_promocao", "preco_promocao", "promocao_inicio", "promocao_fim")))
+Produto._add_field("preco_venda_atual", fields.Monetary(
+    "Preço de venda hoje", compute=lambda rec: preco_venda_atual(rec._records[0]),
+    depends=("preco_base", "em_promocao", "preco_promocao", "promocao_inicio", "promocao_fim")))
+
+
+def _dec(v) -> Decimal | None:
+    if v in (None, ""):
+        return None
+    try:
+        return Decimal(str(v).replace(",", "."))
+    except Exception:  # noqa: BLE001
+        raise ValueError(f"Valor inválido: {v}") from None
+
+
+Q2 = Decimal("0.01")
+Q4 = Decimal("0.0001")
+
+
+def produto_vals_hook(model, vals: dict, rec) -> dict:
+    """Regras do Cadastro de Produto aplicadas antes de gravar (criação e alteração).
+
+    * inativo ↔ ativo, com a data em que ficou inativo;
+    * "usar tributação padrão" escolhe o grupo marcado como padrão;
+    * sublinha precisa ser da linha escolhida (e preenche a linha se faltar);
+    * preço ↔ margem: margem mudou sozinha → preço = custo × (1 + margem/100);
+      preço ou custo mudou → margem = (preço ÷ custo − 1) × 100;
+    * percentual de atacado → preço de atacado = varejo × (1 − %/100);
+    * promoção: percentual ↔ valor, datas coerentes;
+    * datas de auditoria: última alteração de preço, empresa que cadastrou.
+    """
+    env = model.env
+    cur = dict(rec._records[0]) if rec else {}
+    for k in list(vals):
+        f = Produto._fields.get(k)
+        if isinstance(f, fields.Numeric) and isinstance(vals[k], str):
+            vals[k] = f.convert(vals[k].replace(",", ".")) if vals[k].strip() else None
+    m = {**cur, **vals}
+    now = clock.now()
+
+    # situação
+    if "inativo" in vals and vals["inativo"] is not None:
+        vals["ativo"] = not vals["inativo"]
+    elif "ativo" in vals and vals["ativo"] is not None:
+        vals["inativo"] = not vals["ativo"]
+    if "inativo" in vals:
+        if vals["inativo"] and not cur.get("inativo"):
+            vals["inativo_desde"] = now
+        elif not vals["inativo"] and cur.get("inativo"):
+            vals["inativo_desde"] = None
+
+    # grupo de tributação padrão
+    if m.get("usar_tributacao_padrao") and ("usar_tributacao_padrao" in vals or "grupo_tributacao_id" in vals or not rec):
+        g = env["fiscal.grupo_tributacao"].search(Filter.eq("padrao", True), order="company_id, nome", limit=1)
+        if not g:
+            raise ValueError("Nenhum grupo de tributação está marcado como padrão. Marque um em "
+                             "Catálogo › Tabelas › Grupos de tributação.")
+        vals["grupo_tributacao_id"] = g.id
+
+    # linha × sublinha
+    if m.get("sublinha_id") and ("sublinha_id" in vals or "linha_id" in vals):
+        sub = env["catalogo.sublinha"].browse([m["sublinha_id"]])
+        if not sub:
+            raise ValueError("Sublinha: escolha uma opção da lista.")
+        if not m.get("linha_id"):
+            vals["linha_id"] = sub.linha_id
+        elif sub.linha_id != m["linha_id"]:
+            raise ValueError("A sublinha escolhida não pertence à linha do produto. Troque a linha ou a sublinha.")
+
+    # sugestão de IBPT pelo NCM
+    if vals.get("ncm_id") and m.get("ibpt_aliquota_nacional") is None:
+        n = env["fiscal.ncm"].browse([vals["ncm_id"]])
+        if n and n.ibpt_aliquota_nacional is not None:
+            vals.setdefault("ibpt_aliquota_nacional", n.ibpt_aliquota_nacional)
+            if m.get("ibpt_aliquota_importada") is None and n.ibpt_aliquota_importada is not None:
+                vals.setdefault("ibpt_aliquota_importada", n.ibpt_aliquota_importada)
+
+    # preços e margens
+    cost_changed = any(k in vals for k in CUSTO_DEPENDS)
+
+    def price_margin(preco_k, margem_k, tipo):
+        mm = {**cur, **vals}
+        custo = calc_custo(mm, tipo)
+        if not custo:
+            return
+        if margem_k in vals and preco_k not in vals and vals[margem_k] is not None:
+            vals[preco_k] = (custo * (1 + _dec(vals[margem_k]) / 100)).quantize(Q2)
+        elif (preco_k in vals or cost_changed) and mm.get(preco_k):
+            vals[margem_k] = ((_dec(mm[preco_k]) / custo - 1) * 100).quantize(Q2)
+
+    price_margin("preco_base", "margem_varejo", "varejo")
+    mm = {**cur, **vals}
+    pct = _dec(mm.get("percentual_atacado"))
+    if pct and "preco_atacado" not in vals and ("percentual_atacado" in vals or "preco_base" in vals):
+        vals["preco_atacado"] = (_dec(mm.get("preco_base") or 0) * (1 - pct / 100)).quantize(Q2)
+    price_margin("preco_atacado", "margem_atacado", "atacado")
+    price_margin("preco_revendedor", "margem_revenda", "varejo")
+
+    # promoção
+    mm = {**cur, **vals}
+    varejo = _dec(mm.get("preco_base")) or Decimal(0)
+    if "percentual_promocao" in vals and "preco_promocao" not in vals and vals["percentual_promocao"] is not None:
+        vals["preco_promocao"] = (varejo * (1 - _dec(vals["percentual_promocao"]) / 100)).quantize(Q2)
+    elif ("preco_promocao" in vals or "preco_base" in vals) and mm.get("preco_promocao") and varejo:
+        vals["percentual_promocao"] = ((1 - _dec(mm["preco_promocao"]) / varejo) * 100).quantize(Q2)
+    mm = {**cur, **vals}
+    if mm.get("em_promocao") and not mm.get("preco_promocao"):
+        raise ValueError("Informe o preço promocional (ou o desconto da promoção) para ligar a promoção.")
+    ini, fim = mm.get("promocao_inicio"), mm.get("promocao_fim")
+    if ini and fim and fields.Date().convert(fim) < fields.Date().convert(ini):
+        raise ValueError("A promoção termina antes de começar. Confira as datas.")
+
+    # auditoria
+    if not rec:
+        vals["preco_alterado_em"] = now
+        vals.setdefault("empresa_cadastro_id", env.company_id)
+        if vals.get("inativo"):
+            vals["inativo_desde"] = now
+    elif any(k in vals and _dec(vals[k]) != _dec(cur.get(k)) for k in PRICE_FIELDS):
+        vals["preco_alterado_em"] = now
+    return vals
+
+
+Produto._vals_hooks.append(produto_vals_hook)
+
+
+def registrar_estoque(env, quantidades: dict) -> int:
+    """Importação de estoque (ex.: inventário ou PDV): grava estoque atual e a data da importação."""
+    P = env["core.produto"]
+    now = clock.now()
+    n = 0
+    for pid, qtd in quantidades.items():
+        rec = P.browse([pid])
+        if rec:
+            rec._do_write({"estoque_atual": Decimal(str(qtd)), "estoque_importado_em": now}, "alterado")
+            n += 1
+    return n
+
+
+# --------------------------------------------------------------------------- leitura para o PDV
+def pdv_record(env, rec, hoje: dt.date | None = None) -> dict:
+    """Visão compacta do produto para o caixa (PDV): só o que a venda usa."""
+    r = rec._records[0]
+
+    def s(v):
+        return None if v is None else str(v)
+
+    ncm = env["fiscal.ncm"].browse([r["ncm_id"]]) if r.get("ncm_id") else None
+    cest = env["fiscal.cest"].browse([r["cest_id"]]) if r.get("cest_id") else None
+    barras = [r["gtin"]] if r.get("gtin") else []
+    for ln in env["catalogo.produto_semelhante"].search(Filter.eq("produto_id", r["id"])):
+        if ln.codigo_barras and ln.codigo_barras not in barras:
+            barras.append(ln.codigo_barras)
+    vig = promocao_vigente(r, hoje)
+    return {
+        "id": str(r["id"]),
+        "codigo_interno": r.get("codigo_interno"),
+        "codigo": r["sku"],
+        "codigo_barras": r.get("gtin"),
+        "codigos_barras": barras,
+        "nome": r["nome"],
+        "unidade": r.get("uom"),
+        "ativo": not r.get("inativo"),
+        "precos": {
+            "varejo": s(r.get("preco_base")), "atacado": s(r.get("preco_atacado")),
+            "quantidade_minima_atacado": s(r.get("quantidade_minima_atacado")),
+            "prazo": s(r.get("preco_prazo")), "caixa": s(r.get("preco_caixa")),
+            "revendedor": s(r.get("preco_revendedor")), "venda_atual": s(preco_venda_atual(r, hoje)),
+        },
+        "promocao": {
+            "vigente": vig, "preco": s(r.get("preco_promocao")), "percentual": s(r.get("percentual_promocao")),
+            "inicio": r["promocao_inicio"].isoformat() if r.get("promocao_inicio") else None,
+            "fim": r["promocao_fim"].isoformat() if r.get("promocao_fim") else None,
+        },
+        "estoque": {"atual": s(r.get("estoque_atual")), "valida": not r.get("nao_valida_estoque")},
+        "venda": {
+            "balanca": bool(r.get("balanca")), "por_peso": bool(r.get("balanca_por_peso")),
+            "fracionado": bool(r.get("fracionado")), "permite_desconto": not r.get("nao_permite_desconto"),
+            "desconto_maximo": s(r.get("desconto_maximo_percentual")),
+            "permite_alterar_descricao": bool(r.get("permite_alterar_descricao")),
+        },
+        "ncm": ncm.codigo if ncm else None,
+        "cest": cest.codigo if cest else None,
+        "cfop": r.get("cfop_saida"),
+        "tributacao": {
+            "origem": r.get("origem_mercadoria"), "cst_csosn": r.get("icms_cst_csosn"),
+            "icms_aliquota": s(r.get("icms_aliquota")), "fecoep": s(r.get("icms_fecoep_percentual")),
+            "reducoes_uf": [
+                {"uf": ln.uf, "reducao_icms": s(ln.reducao_icms_percentual), "reducao_st": s(ln.reducao_st_percentual)}
+                for ln in env["catalogo.produto_reducao_uf"].search(Filter.eq("produto_id", r["id"]))],
+            "pis": {"cst": r.get("pis_cst_saida"), "aliquota": s(r.get("pis_percentual_saida"))},
+            "cofins": {"cst": r.get("cofins_cst_saida"), "aliquota": s(r.get("cofins_percentual_saida"))},
+            "ibpt": {"nacional": s(r.get("ibpt_aliquota_nacional")), "importada": s(r.get("ibpt_aliquota_importada"))},
+            "ibs_cbs": {"cst": r.get("ibs_cbs_cst"), "classe": r.get("ibs_cbs_classe_tributaria"),
+                        "cbs": s(r.get("cbs_percentual")), "reducao_cbs": s(r.get("cbs_reducao_percentual")),
+                        "reducao_ibs_uf": s(r.get("ibs_uf_reducao_percentual")),
+                        "reducao_ibs_municipio": s(r.get("ibs_municipio_reducao_percentual"))},
+            "imposto_seletivo": {"cst": r.get("imposto_seletivo_cst"),
+                                 "classe": r.get("imposto_seletivo_classe_tributaria")},
+        },
+        "versao": r.get("version"),
+        "alterado_em": r["local_updated_at"].isoformat() if r.get("local_updated_at") else None,
+    }

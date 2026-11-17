@@ -1,0 +1,673 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cadastro de Produto (docs/specs/Cadastro_Produto.md): 8 abas, no máximo 5 campos por bloco,
+     o essencial primeiro e os blocos extras recolhíveis (abrem sozinhos quando têm valor).
+     Estende a visão do núcleo por herança: Studio continua podendo acrescentar campos. -->
+<mooduo>
+  <!-- ============================================================ Produto -->
+  <view id="mooduo_catalogo.produto_form" model="core.produto" type="form" priority="5"
+        inherit="mooduo_core.produto_form" name="Cadastro de Produto completo">
+    <xpath expr="//sheet" position="replace">
+      <sheet>
+        <div class="oe_title" name="title">
+          <h1><field name="nome" string="Nome do produto" placeholder="ex.: Café 250g" required="1"/></h1>
+        </div>
+        <group name="main">
+          <group name="venda" string="Essencial">
+            <field name="sku" string="Código" class="mono" placeholder="ex.: CAFE-250" required="1"/>
+            <field name="gtin" string="Código de barras" class="mono" widget="digits"/>
+            <field name="preco_base" string="Preço de varejo"/>
+            <field name="uom"/>
+            <field name="codigo_interno" invisible="not id" class="mono"/>
+          </group>
+          <group name="empresa" string="Empresa">
+            <field name="company_id" widget="company_label" string="Pertence a"/>
+            <field name="shared" widget="share_toggle" string="Compartilhar com todas as empresas do grupo"
+                   help="Ideal para itens vendidos em todas as lojas."/>
+          </group>
+        </group>
+        <notebook>
+          <page name="cadastro" string="Cadastro">
+            <group name="cadastro_main">
+              <group name="cadastro_fiscal" string="Fiscal">
+                <field name="ncm_id"/>
+                <field name="cest_id"/>
+                <field name="grupo_tributacao_id" readonly="usar_tributacao_padrao"/>
+                <field name="tipo_produto"/>
+              </group>
+              <group name="cadastro_classificacao" string="Classificação">
+                <field name="categoria"/>
+                <field name="fabricante_id"/>
+                <field name="marca_id"/>
+                <field name="linha_id"/>
+                <field name="sublinha_id"/>
+              </group>
+            </group>
+            <group name="cadastro_embalagem" string="Embalagem e peso" collapsible="1" collapsed="1">
+              <group name="cadastro_embalagem_a">
+                <field name="embalagem"/>
+                <field name="quantidade_embalagem"/>
+                <field name="grade"/>
+              </group>
+              <group name="cadastro_embalagem_b">
+                <field name="peso_liquido"/>
+                <field name="peso_bruto"/>
+              </group>
+            </group>
+            <group name="cadastro_codigos" string="Códigos alternativos" collapsible="1" collapsed="1">
+              <group name="cadastro_codigos_a">
+                <field name="codigo_empresa" class="mono"/>
+                <field name="codigo_original" class="mono"/>
+              </group>
+              <group name="cadastro_codigos_b">
+                <field name="codigo_fornecedor" class="mono"/>
+                <field name="referencia_fornecedor" class="mono"/>
+              </group>
+            </group>
+            <group name="cadastro_outros" string="Outros dados" collapsible="1" collapsed="1">
+              <group name="cadastro_outros_a">
+                <field name="cor"/>
+                <field name="localizacao"/>
+              </group>
+              <group name="cadastro_outros_b">
+                <field name="classe_desconto"/>
+                <field name="classe_comissao"/>
+              </group>
+            </group>
+            <group name="cadastro_obs" string="Observação" collapsible="1" collapsed="1">
+              <group name="cadastro_obs_a">
+                <field name="observacao" nolabel="1"/>
+              </group>
+            </group>
+          </page>
+          <page name="preco" string="Formação de Preço">
+            <group name="preco_main">
+              <group name="preco_precos" string="Preços">
+                <field name="preco_atacado"/>
+                <field name="preco_prazo"/>
+                <field name="preco_caixa"/>
+                <field name="preco_revendedor"/>
+                <field name="desconto_avista_percentual"/>
+              </group>
+              <group name="preco_margens" string="Margens">
+                <field name="margem_varejo"/>
+                <field name="margem_atacado"/>
+                <field name="margem_revenda"/>
+                <field name="percentual_atacado"/>
+                <field name="quantidade_minima_atacado"/>
+              </group>
+            </group>
+            <group name="preco_custo">
+              <group name="preco_compra" string="Compra">
+                <field name="valor_compra"/>
+                <field name="custo_medio_compra"/>
+                <field name="valor_compra_anterior"/>
+                <field name="icms_st_compra_valor"/>
+              </group>
+              <group name="preco_custos" string="Custo calculado">
+                <field name="custo_varejo"/>
+                <field name="custo_atacado"/>
+                <div class="o-help"><p>Mude a margem e o preço é recalculado ao salvar; mude o preço e a margem acompanha.</p></div>
+              </group>
+            </group>
+            <group name="preco_promo">
+              <group name="preco_promocao" string="Promoção">
+                <field name="em_promocao"/>
+                <field name="preco_promocao"/>
+                <field name="percentual_promocao"/>
+                <field name="promocao_inicio"/>
+                <field name="promocao_fim"/>
+              </group>
+              <group name="preco_promocao_info" invisible="not id">
+                <field name="promocao_vigente"/>
+                <field name="preco_venda_atual"/>
+              </group>
+            </group>
+            <group name="preco_percentuais" string="Percentuais de custo" collapsible="1" collapsed="1">
+              <group name="preco_pct_impostos" string="Impostos e frete">
+                <field name="ipi_compra_percentual"/>
+                <field name="icms_compra_percentual"/>
+                <field name="icms_venda_percentual"/>
+                <field name="fecoep_percentual"/>
+                <field name="frete_percentual"/>
+              </group>
+              <group name="preco_pct_custos" string="Custos e comissões">
+                <field name="custo_fixo_percentual"/>
+                <field name="custo_variavel_percentual"/>
+                <field name="comissao_varejo_percentual"/>
+                <field name="comissao_atacado_percentual"/>
+                <field name="comissao_geral_percentual"/>
+              </group>
+            </group>
+            <group name="preco_extras" string="Preços extras" collapsible="1" collapsed="1">
+              <group name="preco_extras_varejo" string="Varejo">
+                <field name="preco_varejo_extra_1"/>
+                <field name="preco_varejo_extra_2"/>
+              </group>
+              <group name="preco_extras_atacado" string="Atacado">
+                <field name="preco_atacado_extra_1"/>
+                <field name="preco_atacado_extra_2"/>
+              </group>
+            </group>
+          </page>
+          <page name="tributacao" string="Tributação de Saída">
+            <group name="trib_icms">
+              <group name="trib_icms_a" string="ICMS">
+                <field name="origem_mercadoria"/>
+                <field name="icms_cst_csosn"/>
+                <field name="icms_aliquota"/>
+                <field name="icms_aliquota_credito"/>
+                <field name="icms_fecoep_percentual"/>
+              </group>
+              <group name="trib_icms_b" string="Classificação">
+                <field name="classificacao_fiscal"/>
+                <field name="codigo_selo"/>
+                <field name="ipi_enquadramento"/>
+              </group>
+            </group>
+            <group name="trib_reforma" string="Reforma tributária (IBS/CBS e Imposto Seletivo)" collapsible="1" collapsed="0">
+              <group name="trib_reforma_a" string="Vem do grupo de tributação">
+                <field name="ibs_cbs_cst"/>
+                <field name="ibs_cbs_classe_tributaria"/>
+                <field name="cbs_percentual"/>
+                <field name="cbs_reducao_percentual"/>
+                <field name="ibs_uf_reducao_percentual"/>
+              </group>
+              <group name="trib_reforma_b">
+                <field name="ibs_municipio_reducao_percentual"/>
+                <field name="usar_tributacao_padrao"/>
+                <field name="imposto_seletivo_cst" class="mono"/>
+                <field name="imposto_seletivo_classe_tributaria" class="mono"/>
+              </group>
+            </group>
+            <group name="trib_st" string="ICMS próprio e substituição tributária" collapsible="1" collapsed="1">
+              <group name="trib_st_a">
+                <field name="icms_modalidade_bc"/>
+                <field name="icms_st_modalidade_bc"/>
+              </group>
+              <group name="trib_st_b">
+                <field name="icms_st_mva_percentual"/>
+                <field name="icms_st_aliquota"/>
+              </group>
+            </group>
+            <group name="trib_reducao" string="Redução por UF" collapsible="1" collapsed="1">
+              <field name="reducoes_uf_ids" widget="grid" nolabel="1">
+                <list>
+                  <field name="uf"/>
+                  <field name="reducao_icms_percentual"/>
+                  <field name="reducao_st_percentual"/>
+                  <field name="aplica_consumidor"/>
+                  <field name="aplica_contribuinte"/>
+                  <field name="aplica_produtor_rural"/>
+                </list>
+              </field>
+            </group>
+            <group name="trib_combustivel" string="Monofásico e combustível" collapsible="1" collapsed="1">
+              <group name="trib_comb_a">
+                <field name="combustivel_ad_rem_icms_retido"/>
+                <field name="biodiesel_percentual"/>
+              </group>
+              <field name="origens_combustivel_ids" widget="grid" nolabel="1">
+                <list>
+                  <field name="indicador_importacao"/>
+                  <field name="uf"/>
+                  <field name="percentual_originario_uf"/>
+                </list>
+              </field>
+            </group>
+            <group name="trib_desoneracao" string="Desoneração e IBPT" collapsible="1" collapsed="1">
+              <group name="trib_deson" string="Desoneração">
+                <field name="desoneracao_motivo"/>
+                <field name="desoneracao_aliquota"/>
+                <field name="deduz_icms_desonerado"/>
+              </group>
+              <group name="trib_ibpt" string="IBPT (impostos aproximados)">
+                <field name="ibpt_aliquota_nacional"/>
+                <field name="ibpt_aliquota_importada"/>
+              </group>
+            </group>
+          </page>
+          <page name="pis_cofins" string="PIS/COFINS/IPI">
+            <group name="pc_saida">
+              <group name="pc_saida_a" string="Saída">
+                <field name="cfop_saida" class="mono"/>
+                <field name="pis_cst_saida"/>
+                <field name="pis_percentual_saida"/>
+                <field name="cofins_cst_saida"/>
+                <field name="cofins_percentual_saida"/>
+              </group>
+              <group name="pc_saida_b" string="IPI na saída">
+                <field name="ipi_cst_saida"/>
+                <field name="ipi_tipo_aliquota_saida"/>
+                <field name="natureza_receita" class="mono"/>
+              </group>
+            </group>
+            <group name="pc_entrada">
+              <group name="pc_entrada_a" string="Entrada">
+                <field name="cfop_entrada" class="mono"/>
+                <field name="pis_cst_entrada"/>
+                <field name="pis_percentual_entrada"/>
+                <field name="cofins_cst_entrada"/>
+                <field name="cofins_percentual_entrada"/>
+              </group>
+              <group name="pc_entrada_b" string="IPI na entrada">
+                <field name="ipi_cst_entrada"/>
+                <field name="ipi_tipo_aliquota_entrada"/>
+                <field name="ipi_percentual_entrada"/>
+              </group>
+            </group>
+          </page>
+          <page name="outros" string="Outros">
+            <group name="outros_estoque">
+              <group name="outros_estoque_a" string="Estoque">
+                <field name="estoque_minimo"/>
+                <field name="estoque_maximo"/>
+                <field name="ultima_compra_data"/>
+                <field name="ultima_compra_quantidade"/>
+                <field name="desconto_maximo_percentual"/>
+              </group>
+              <group name="outros_prazos" string="Prazos">
+                <field name="dias_venda"/>
+                <field name="dias_reposicao"/>
+                <field name="dias_periodo"/>
+                <field name="saidas_periodo"/>
+                <field name="dias_validade_balanca"/>
+              </group>
+            </group>
+            <group name="outros_anvisa" string="Anvisa, ANP e GLP" collapsible="1" collapsed="1">
+              <group name="outros_anp_a">
+                <field name="registro_anvisa"/>
+                <field name="anp_descricao"/>
+                <field name="glp_valor_kg"/>
+              </group>
+              <group name="outros_anp_b">
+                <field name="glp_percentual"/>
+                <field name="gas_natural_nacional_percentual"/>
+                <field name="gas_natural_importado_percentual"/>
+              </group>
+            </group>
+            <group name="outros_especies" string="Formas de pagamento aceitas" collapsible="1" collapsed="1">
+              <div class="o-help"><p>Deixe vazio para aceitar todas.</p></div>
+              <field name="especies_pagamento_ids" widget="grid" nolabel="1">
+                <list>
+                  <field name="especie"/>
+                </list>
+              </field>
+            </group>
+          </page>
+          <page name="opcoes" string="Opções Sim/Não">
+            <group name="op_main">
+              <group name="op_situacao" string="Situação">
+                <field name="inativo"/>
+                <field name="inativo_desde" invisible="not inativo"/>
+              </group>
+              <group name="op_venda" string="Venda">
+                <field name="permite_alterar_descricao"/>
+                <field name="nao_valida_estoque"/>
+                <field name="nao_valida_gtin"/>
+                <field name="nao_permite_desconto"/>
+                <field name="codigo_barras_abatimento"/>
+              </group>
+            </group>
+            <group name="op_tipo">
+              <group name="op_tipo_a" string="Tipo">
+                <field name="mao_de_obra"/>
+                <field name="combustivel"/>
+                <field name="de_terceiros"/>
+                <field name="diversos"/>
+              </group>
+              <group name="op_balanca" string="Balança">
+                <field name="balanca"/>
+                <field name="balanca_checkout"/>
+                <field name="balanca_por_peso"/>
+                <field name="fracionado"/>
+              </group>
+            </group>
+            <group name="op_comissao" string="Comissão" collapsible="1" collapsed="1">
+              <group name="op_comissao_a">
+                <field name="nao_gera_comissao"/>
+                <field name="nao_gera_comissao_promocao"/>
+                <field name="nao_gera_comissao_farmacia_popular"/>
+              </group>
+              <group name="op_comissao_b">
+                <field name="usa_comissao_variavel"/>
+                <field name="usa_comissao_produto"/>
+              </group>
+            </group>
+            <group name="op_farmacia" string="Farmácia e controles" collapsible="1" collapsed="1">
+              <group name="op_farmacia_a" string="Farmácia">
+                <field name="controlado"/>
+                <field name="antibiotico"/>
+                <field name="farmacia_popular"/>
+                <field name="codigo_guia_farmacia"/>
+              </group>
+              <group name="op_controles" string="Controles">
+                <field name="controla_validade"/>
+                <field name="controla_serie"/>
+                <field name="agrotoxico"/>
+                <field name="nao_desconta_ordem_servico"/>
+                <field name="quantidade_producao"/>
+              </group>
+            </group>
+            <group name="op_paf" string="Caixa (PAF) e curva ABC" collapsible="1" collapsed="1">
+              <group name="op_paf_a">
+                <field name="ippt"/>
+                <field name="iat"/>
+                <field name="situacao_abc"/>
+              </group>
+            </group>
+          </page>
+          <page name="grades" string="Grades do Produto">
+            <group name="grades_semelhantes" string="Semelhantes (outros códigos de barras)" collapsible="1" collapsed="0">
+              <field name="semelhantes_ids" widget="grid" nolabel="1">
+                <list>
+                  <field name="codigo_barras"/>
+                  <field name="descricao"/>
+                  <field name="quantidade"/>
+                  <field name="valor_unitario"/>
+                  <field name="principal"/>
+                </list>
+              </field>
+            </group>
+            <group name="grades_filial" string="Replicação de preço por filial" collapsible="1" collapsed="0">
+              <field name="precos_filial_ids" widget="grid" nolabel="1">
+                <list>
+                  <field name="filial_id"/>
+                  <field name="varejo_percentual"/>
+                  <field name="varejo_valor"/>
+                  <field name="atacado_percentual"/>
+                  <field name="atacado_valor"/>
+                </list>
+              </field>
+            </group>
+            <group name="grades_fornecedor" string="Referência de fornecedor" collapsible="1" collapsed="0">
+              <field name="referencias_fornecedor_ids" widget="grid_dialog" nolabel="1">
+                <list>
+                  <field name="fornecedor_id"/>
+                  <field name="referencia"/>
+                  <field name="descricao"/>
+                  <field name="unidade_compra"/>
+                  <field name="fator_conversao"/>
+                </list>
+              </field>
+            </group>
+          </page>
+          <page name="somente_leitura" string="Somente Leitura">
+            <group name="ro_main">
+              <group name="ro_registro" string="Registro">
+                <field name="codigo_interno"/>
+                <field name="local_created_at"/>
+                <field name="empresa_cadastro_id"/>
+                <field name="local_updated_at"/>
+                <field name="preco_alterado_em"/>
+              </group>
+              <group name="ro_estoque" string="Estoque e replicação">
+                <field name="estoque_atual"/>
+                <field name="estoque_importado_em"/>
+                <field name="enviado_replicacao"/>
+                <field name="sync_status" widget="cloud_state" string="Situação na nuvem"/>
+                <field name="version" string="Versão"/>
+              </group>
+            </group>
+          </page>
+        </notebook>
+      </sheet>
+    </xpath>
+  </view>
+
+  <!-- ============================================================ NCM -->
+  <view id="mooduo_catalogo.ncm_list" model="fiscal.ncm" type="list" priority="10">
+    <list string="NCM">
+      <field name="codigo" widget="link" class="mono"/>
+      <field name="descricao"/>
+      <field name="company_id" string="Empresa" widget="company_label"/>
+    </list>
+  </view>
+  <view id="mooduo_catalogo.ncm_form" model="fiscal.ncm" type="form" priority="10">
+    <form string="NCM">
+      <sheet>
+        <group name="main">
+          <group name="dados" string="NCM">
+            <field name="codigo" class="mono" placeholder="8 números" widget="digits"/>
+            <field name="descricao"/>
+          </group>
+          <group name="ibpt" string="IBPT sugerido">
+            <field name="ibpt_aliquota_nacional"/>
+            <field name="ibpt_aliquota_importada"/>
+          </group>
+        </group>
+        <group name="empresa_box">
+          <group name="empresa" string="Empresa">
+            <field name="company_id" widget="company_label" string="Pertence a"/>
+            <field name="shared" widget="share_toggle" string="Vale para todas as empresas do grupo"/>
+          </group>
+        </group>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_catalogo.ncm_search" model="fiscal.ncm" type="search" priority="10">
+    <search string="Buscar…">
+      <field name="codigo"/>
+      <field name="descricao"/>
+    </search>
+  </view>
+
+  <!-- ============================================================ CEST -->
+  <view id="mooduo_catalogo.cest_list" model="fiscal.cest" type="list" priority="10">
+    <list string="CEST">
+      <field name="codigo" widget="link" class="mono"/>
+      <field name="descricao"/>
+      <field name="segmento"/>
+      <field name="company_id" string="Empresa" widget="company_label"/>
+    </list>
+  </view>
+  <view id="mooduo_catalogo.cest_form" model="fiscal.cest" type="form" priority="10">
+    <form string="CEST">
+      <sheet>
+        <group name="main">
+          <group name="dados" string="CEST">
+            <field name="codigo" class="mono" placeholder="7 números" widget="digits"/>
+            <field name="descricao"/>
+            <field name="segmento"/>
+          </group>
+          <group name="rel" string="Relacionado">
+            <field name="ncm_id"/>
+          </group>
+        </group>
+        <group name="empresa_box">
+          <group name="empresa" string="Empresa">
+            <field name="company_id" widget="company_label" string="Pertence a"/>
+            <field name="shared" widget="share_toggle" string="Vale para todas as empresas do grupo"/>
+          </group>
+        </group>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_catalogo.cest_search" model="fiscal.cest" type="search" priority="10">
+    <search string="Buscar…">
+      <field name="codigo"/>
+      <field name="descricao"/>
+      <field name="segmento"/>
+    </search>
+  </view>
+
+  <!-- ============================================================ Grupos de tributação -->
+  <view id="mooduo_catalogo.grupo_tributacao_list" model="fiscal.grupo_tributacao" type="list" priority="10">
+    <list string="Grupos de tributação">
+      <field name="nome" widget="link"/>
+      <field name="ibs_cbs_cst"/>
+      <field name="ibs_cbs_classe_tributaria" class="mono"/>
+      <field name="padrao"/>
+      <field name="company_id" string="Empresa" widget="company_label"/>
+    </list>
+  </view>
+  <view id="mooduo_catalogo.grupo_tributacao_form" model="fiscal.grupo_tributacao" type="form" priority="10">
+    <form string="Grupos de tributação">
+      <sheet>
+        <div class="oe_title" name="title">
+          <h1><field name="nome" string="Nome do grupo" placeholder="ex.: Alimentos — redução de 60%" required="1"/></h1>
+        </div>
+        <group name="main">
+          <group name="reforma" string="IBS e CBS">
+            <field name="ibs_cbs_cst"/>
+            <field name="ibs_cbs_classe_tributaria" class="mono"/>
+            <field name="cbs_percentual"/>
+            <field name="padrao"/>
+          </group>
+          <group name="reducoes" string="Reduções">
+            <field name="cbs_reducao_percentual"/>
+            <field name="ibs_uf_reducao_percentual"/>
+            <field name="ibs_municipio_reducao_percentual"/>
+          </group>
+        </group>
+        <group name="obs" string="Observação" collapsible="1" collapsed="1">
+          <group name="obs_a">
+            <field name="observacao" nolabel="1"/>
+          </group>
+        </group>
+        <group name="empresa_box">
+          <group name="empresa" string="Empresa">
+            <field name="company_id" widget="company_label" string="Pertence a"/>
+            <field name="shared" widget="share_toggle" string="Vale para todas as empresas do grupo"/>
+          </group>
+        </group>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_catalogo.grupo_tributacao_search" model="fiscal.grupo_tributacao" type="search" priority="10">
+    <search string="Buscar…">
+      <field name="nome"/>
+      <field name="ibs_cbs_classe_tributaria"/>
+    </search>
+  </view>
+
+  <!-- ============================================================ Fabricantes -->
+  <view id="mooduo_catalogo.fabricante_list" model="catalogo.fabricante" type="list" priority="10">
+    <list string="Fabricantes">
+      <field name="nome" widget="link"/>
+      <field name="cnpj" widget="document"/>
+      <field name="company_id" string="Empresa" widget="company_label"/>
+    </list>
+  </view>
+  <view id="mooduo_catalogo.fabricante_form" model="catalogo.fabricante" type="form" priority="10">
+    <form string="Fabricantes">
+      <sheet>
+        <div class="oe_title" name="title">
+          <h1><field name="nome" string="Nome do fabricante" placeholder="" required="1"/></h1>
+        </div>
+        <group name="main">
+          <group name="dados" string="Dados">
+            <field name="cnpj" widget="digits" class="mono"/>
+          </group>
+        </group>
+        <group name="empresa_box">
+          <group name="empresa" string="Empresa">
+            <field name="company_id" widget="company_label" string="Pertence a"/>
+            <field name="shared" widget="share_toggle" string="Vale para todas as empresas do grupo"/>
+          </group>
+        </group>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_catalogo.fabricante_search" model="catalogo.fabricante" type="search" priority="10">
+    <search string="Buscar…">
+      <field name="nome"/>
+      <field name="cnpj"/>
+    </search>
+  </view>
+
+  <!-- ============================================================ Marcas -->
+  <view id="mooduo_catalogo.marca_list" model="catalogo.marca" type="list" priority="10">
+    <list string="Marcas">
+      <field name="nome" widget="link"/>
+      <field name="fabricante_id"/>
+      <field name="company_id" string="Empresa" widget="company_label"/>
+    </list>
+  </view>
+  <view id="mooduo_catalogo.marca_form" model="catalogo.marca" type="form" priority="10">
+    <form string="Marcas">
+      <sheet>
+        <div class="oe_title" name="title">
+          <h1><field name="nome" string="Nome da marca" placeholder="" required="1"/></h1>
+        </div>
+        <group name="main">
+          <group name="dados" string="Dados">
+            <field name="fabricante_id"/>
+          </group>
+        </group>
+        <group name="empresa_box">
+          <group name="empresa" string="Empresa">
+            <field name="company_id" widget="company_label" string="Pertence a"/>
+            <field name="shared" widget="share_toggle" string="Vale para todas as empresas do grupo"/>
+          </group>
+        </group>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_catalogo.marca_search" model="catalogo.marca" type="search" priority="10">
+    <search string="Buscar…">
+      <field name="nome"/>
+    </search>
+  </view>
+
+  <!-- ============================================================ Linhas -->
+  <view id="mooduo_catalogo.linha_list" model="catalogo.linha" type="list" priority="10">
+    <list string="Linhas">
+      <field name="nome" widget="link"/>
+      <field name="company_id" string="Empresa" widget="company_label"/>
+    </list>
+  </view>
+  <view id="mooduo_catalogo.linha_form" model="catalogo.linha" type="form" priority="10">
+    <form string="Linhas">
+      <sheet>
+        <div class="oe_title" name="title">
+          <h1><field name="nome" string="Nome da linha" placeholder="" required="1"/></h1>
+        </div>
+        <group name="empresa_box">
+          <group name="empresa" string="Empresa">
+            <field name="company_id" widget="company_label" string="Pertence a"/>
+            <field name="shared" widget="share_toggle" string="Vale para todas as empresas do grupo"/>
+          </group>
+        </group>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_catalogo.linha_search" model="catalogo.linha" type="search" priority="10">
+    <search string="Buscar…">
+      <field name="nome"/>
+    </search>
+  </view>
+
+  <!-- ============================================================ Sublinhas -->
+  <view id="mooduo_catalogo.sublinha_list" model="catalogo.sublinha" type="list" priority="10">
+    <list string="Sublinhas">
+      <field name="nome" widget="link"/>
+      <field name="linha_id"/>
+      <field name="company_id" string="Empresa" widget="company_label"/>
+    </list>
+  </view>
+  <view id="mooduo_catalogo.sublinha_form" model="catalogo.sublinha" type="form" priority="10">
+    <form string="Sublinhas">
+      <sheet>
+        <div class="oe_title" name="title">
+          <h1><field name="nome" string="Nome da sublinha" placeholder="" required="1"/></h1>
+        </div>
+        <group name="main">
+          <group name="dados" string="Dados">
+            <field name="linha_id"/>
+          </group>
+        </group>
+        <group name="empresa_box">
+          <group name="empresa" string="Empresa">
+            <field name="company_id" widget="company_label" string="Pertence a"/>
+            <field name="shared" widget="share_toggle" string="Vale para todas as empresas do grupo"/>
+          </group>
+        </group>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_catalogo.sublinha_search" model="catalogo.sublinha" type="search" priority="10">
+    <search string="Buscar…">
+      <field name="nome"/>
+    </search>
+  </view>
+</mooduo>

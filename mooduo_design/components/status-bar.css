@@ -4,7 +4,7 @@
   position: relative; display: inline-flex; align-items: center; gap: 6px;
   min-height: var(--mooduo-control-md); padding: 0 var(--mooduo-space-md) 0 calc(var(--mooduo-space-md) + 8px);
   background: var(--mooduo-bg); color: var(--mooduo-text-muted);
-  font: var(--mooduo-weight-semibold) var(--mooduo-fs-small)/1 var(--mooduo-font-body);
+  font: var(--mooduo-weight-semibold) var(--mooduo-fs-control)/1 var(--mooduo-font-body);
   border: 1px solid var(--mooduo-border); margin-left: -1px;
   clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 0 100%, 10px 50%);
 }

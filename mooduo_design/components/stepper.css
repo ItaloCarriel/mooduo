@@ -1,7 +1,7 @@
 /* components/stepper.css — fluxos complexos em passos (ex.: Finalizar venda → Pagamento → NFC-e).
    Regra de usabilidade: uma tarefa por tela; ≤ 5 campos por seção visível. */
 .mo-stepper { display: flex; gap: var(--mooduo-space-sm); list-style: none; margin: 0; padding: 0; counter-reset: mo-step; }
-.mo-stepper__item { flex: 1; display: flex; align-items: center; gap: var(--mooduo-space-sm); min-width: 0; padding-bottom: var(--mooduo-space-sm); border-bottom: 3px solid var(--mooduo-border); font: var(--mooduo-weight-semibold) var(--mooduo-fs-small)/1.2 var(--mooduo-font-body); color: var(--mooduo-text-muted); counter-increment: mo-step; }
+.mo-stepper__item { flex: 1; display: flex; align-items: center; gap: var(--mooduo-space-sm); min-width: 0; padding-bottom: var(--mooduo-space-sm); border-bottom: 3px solid var(--mooduo-border); font: var(--mooduo-weight-semibold) var(--mooduo-fs-control)/1.2 var(--mooduo-font-body); color: var(--mooduo-text-muted); counter-increment: mo-step; }
 .mo-stepper__item::before { content: counter(mo-step); flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--mooduo-bg); border: 1px solid var(--mooduo-border-strong); color: var(--mooduo-text-muted); font-variant-numeric: tabular-nums; }
 .mo-stepper__item--done { color: var(--mooduo-primary); border-bottom-color: var(--mooduo-primary); }
 .mo-stepper__item--done::before { content: "✓"; background: var(--mooduo-primary-soft); border-color: var(--mooduo-primary); color: var(--mooduo-primary); }

@@ -1,0 +1,10 @@
+[project]
+name = "mooduo"
+version = "0.1.0"
+description = "Mooduo — ERP + PDV híbrido (local-first + nuvem), multi-empresa"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+filterwarnings = ["ignore::DeprecationWarning"]

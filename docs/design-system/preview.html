@@ -1,0 +1,521 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mooduo Design System — Preview</title>
+<!-- Preview apenas: em produção as fontes são servidas localmente (local-first). -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Sora:wght@600;700&display=swap">
+<link rel="stylesheet" href="../../mooduo_design/mooduo.css">
+<style>
+  .pv-section { max-width: 1240px; margin: 0 auto; padding: 32px 24px; }
+  .pv-section > h2 { margin: 0 0 4px; }
+  .pv-section > p { margin: 0 0 20px; color: var(--mooduo-text-muted); font-size: 14px; max-width: 760px; }
+  .pv-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 16px; }
+  .pv-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+  .pv-swatch { border: 1px solid var(--mooduo-border); border-radius: 12px; overflow: hidden; background: var(--mooduo-surface); font-size: 13px; }
+  .pv-swatch div { height: 64px; }
+  .pv-swatch p { margin: 0; padding: 8px 10px; line-height: 1.35; }
+  .pv-swatch code { font-size: 11px; color: var(--mooduo-text-muted); }
+  .pv-frame { border: 1px solid var(--mooduo-border); border-radius: 12px; overflow: hidden; background: var(--mooduo-bg); }
+  .pv-hero { background: var(--mooduo-surface-dark); color: #fff; }
+  .pv-hero .pv-section { display: flex; align-items: center; gap: 20px; padding-block: 28px; }
+  .pv-hero h1 { margin: 0; color: #fff; }
+  .pv-hero p { margin: 4px 0 0; color: #BFC3C9; }
+  .pv-toc { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .pv-toc a { color: #fff; font-size: 13px; text-decoration: none; padding: 4px 10px; border: 1px solid #3A3D44; border-radius: 999px; }
+  .pv-toc a:hover { background: #2A2D33; }
+  .pv-type > * { margin: 0 0 8px; }
+  .pv-pos { display: grid; grid-template-columns: 1fr 360px; min-height: 380px; background: var(--mooduo-surface); }
+  .pv-pos__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; padding: 16px; background: var(--mooduo-bg); align-content: start; }
+  .pv-pos__item { min-height: 88px; padding: 12px; border: 1px solid var(--mooduo-border); border-radius: 12px; background: var(--mooduo-surface); font-size: 16px; cursor: pointer; text-align: left; }
+  .pv-pos__item strong { display: block; margin-top: 8px; font-size: 20px; font-variant-numeric: tabular-nums; }
+  .pv-pos__ticket { padding: 16px; border-left: 1px solid var(--mooduo-border); display: flex; flex-direction: column; gap: 8px; }
+  .pv-pos__line { display: flex; justify-content: space-between; font-size: 16px; font-variant-numeric: tabular-nums; }
+  .pv-pos__total { display: flex; justify-content: space-between; align-items: baseline; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--mooduo-border); }
+  .pv-pos__total strong { font: 700 var(--mooduo-fs-numeric-pos)/1 var(--mooduo-font-body); font-variant-numeric: tabular-nums; }
+  .pv-pos__pay { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .pv-pos__pay .mo-btn--primary { grid-column: 1 / -1; }
+  .pv-pos__bar { display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; background: var(--mooduo-surface); border-bottom: 1px solid var(--mooduo-border); }
+  @media (max-width: 900px) { .pv-pos { grid-template-columns: 1fr; } .pv-pos__ticket { border-left: 0; border-top: 1px solid var(--mooduo-border); } }
+  .pv-modal-demo { position: relative; inset: auto; min-height: 360px; border-radius: 12px; }
+</style>
+</head>
+<body class="mo-app">
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true"><!-- Lucide (ISC) -->
+  
+  <symbol id="cloud-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 15-5.5 5.5L9 18"/><path d="M5 17.743A7 7 0 1 1 15.71 10h1.79a4.5 4.5 0 0 1 1.5 8.742"/></symbol>
+  <symbol id="refresh-cw" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+  <symbol id="cloud-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 20 20"/><path d="M5.782 5.782A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.307-.193"/><path d="M21.532 16.5A4.5 4.5 0 0 0 17.5 10h-1.79A7.008 7.008 0 0 0 10 5.07"/></symbol>
+  <symbol id="triangle-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></symbol>
+  <symbol id="kanban" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 5v11"/><path d="M12 5v6"/><path d="M18 5v14"/></symbol>
+  <symbol id="file-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol>
+  <symbol id="pencil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></symbol>
+  <symbol id="trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></symbol>
+  <symbol id="star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></symbol>
+  <symbol id="filter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z"/></symbol>
+  <symbol id="layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></symbol>
+  <symbol id="qr-code" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/></symbol>
+  <symbol id="credit-card" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></symbol>
+  <symbol id="banknote" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/></symbol>
+  <symbol id="percent" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" x2="5" y1="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="arrow-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></symbol>
+  <symbol id="menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol>
+</svg>
+
+
+<header class="pv-hero">
+  <div class="pv-section">
+    <img src="../../mooduo_design/assets/mooduo-symbol-negative.svg" width="54" height="24" alt="">
+    <div>
+      <h1>Mooduo Design System</h1>
+      <p>Estrutura Odoo 19 · Marca Mooduo (Brand Book v1.0). Página de referência de componentes — dados fictícios.</p>
+      <nav class="pv-toc" aria-label="Seções">
+        <a href="#cores">Cores</a><a href="#tipografia">Tipografia</a><a href="#botoes">Botões</a><a href="#badges">Badges</a>
+        <a href="#statusbar">Status bar</a><a href="#sync">Status híbrido</a><a href="#control-panel">Control panel</a>
+        <a href="#list">List</a><a href="#form">Form</a><a href="#kanban">Kanban</a><a href="#modal">Modais</a>
+        <a href="#stepper">Stepper</a><a href="#pdv">PDV + tour</a>
+      </nav>
+    </div>
+  </div>
+</header>
+
+<!-- CORES -->
+<section class="pv-section" id="cores">
+  <h2>Cores</h2>
+  <p>Valores do Brand Book v1.0 §05 (Paleta). Proporção: 60% Papel/Branco · 25% Grafite · 10% Verde Mooduo · 5% Azul Nuvem e status.</p>
+  <div class="pv-swatches">
+    <div class="pv-swatch"><div style="background:var(--mooduo-primary)"></div><p><b>Verde Mooduo</b><br><code>--mooduo-primary · #0B6B57</code></p></div>
+    <div class="pv-swatch"><div style="background:var(--mooduo-secondary)"></div><p><b>Azul Nuvem</b><br><code>--mooduo-secondary · #2F5BD3</code></p></div>
+    <div class="pv-swatch"><div style="background:var(--mooduo-text)"></div><p><b>Grafite</b><br><code>--mooduo-text · #1B1D21</code></p></div>
+    <div class="pv-swatch"><div style="background:var(--mooduo-bg)"></div><p><b>Papel</b><br><code>--mooduo-bg · #F6F5F1</code></p></div>
+    <div class="pv-swatch"><div style="background:var(--mooduo-text-muted)"></div><p><b>Cinza Médio</b><br><code>--mooduo-text-muted · #5B5F66</code></p></div>
+    <div class="pv-swatch"><div style="background:var(--mooduo-border)"></div><p><b>Linha</b><br><code>--mooduo-border · #E3E1DA</code></p></div>
+    <div class="pv-swatch"><div style="background:var(--mooduo-success)"></div><p><b>Sincronizado</b><br><code>--mooduo-success · #14703F</code></p></div>
+    <div class="pv-swatch"><div style="background:var(--mooduo-syncing)"></div><p><b>Sincronizando</b><br><code>--mooduo-syncing · #2F5BD3</code></p></div>
+    <div class="pv-swatch"><div style="background:var(--mooduo-offline)"></div><p><b>Operando local</b><br><code>--mooduo-offline · #8A5300</code></p></div>
+    <div class="pv-swatch"><div style="background:var(--mooduo-danger)"></div><p><b>Erro</b><br><code>--mooduo-danger · #B42318</code></p></div>
+  </div>
+</section>
+
+<!-- TIPOGRAFIA -->
+<section class="pv-section pv-type" id="tipografia">
+  <h2>Tipografia</h2>
+  <p>Sora 600/700 em títulos · IBM Plex Sans no corpo e na interface (números tabulares) · JetBrains Mono para código e chaves fiscais.</p>
+  <h1>H1 · Venda #4821</h1>
+  <h2>H2 · Dados fiscais</h2>
+  <h3>H3 · Cliente</h3>
+  <p style="font-size:16px">Body 16px — Venda, estoque e nota fiscal no mesmo lugar, mesmo sem internet.</p>
+  <p style="font-size:14px;color:var(--mooduo-text-muted)">Body Small 14px — Atualizado às 09:41 pelo Caixa 02.</p>
+  <p class="mo-caps">Caption · Dados fiscais</p>
+  <p class="mo-money" style="font:600 20px/1 var(--mooduo-font-body)">R$ 1.234,50 · R$ 88,30</p>
+  <p class="mo-mono" style="font-size:13px">Chave NFC-e: 1326 1112 3456 7800 0190 6500 1000 0048 2110 0000 4821</p>
+</section>
+
+<!-- BOTÕES -->
+<section class="pv-section" id="botoes">
+  <h2>Botões</h2>
+  <p>Uma ação primária por tela. Tamanhos sm 28 · md 36 · lg 44 · xl 56 (PDV toque, BB §06).</p>
+  <div class="pv-row">
+    <button class="mo-btn mo-btn--primary">Confirmar</button>
+    <button class="mo-btn mo-btn--secondary">Voltar</button>
+    <button class="mo-btn mo-btn--tertiary">Editar</button>
+    <button class="mo-btn mo-btn--danger">Cancelar venda</button>
+    <button class="mo-btn mo-btn--primary" disabled>Desabilitado</button>
+    <button class="mo-btn mo-btn--primary" aria-busy="true">Salvando</button>
+  </div>
+  <div class="pv-row">
+    <button class="mo-btn mo-btn--primary mo-btn--sm">sm 28</button>
+    <button class="mo-btn mo-btn--primary">md 36</button>
+    <button class="mo-btn mo-btn--primary mo-btn--lg">lg 44</button>
+    <button class="mo-btn mo-btn--primary mo-btn--xl"><svg class="mo-icon"><use href="#qr-code"/></svg>Pagar com Pix</button>
+    <details class="mo-dropdown">
+      <summary class="mo-btn mo-btn--secondary" style="list-style:none">Mais ações ▾</summary>
+      <div class="mo-dropdown__menu">
+        <button class="mo-dropdown__item">Duplicar</button>
+        <button class="mo-dropdown__item">Imprimir</button>
+        <button class="mo-dropdown__item mo-dropdown__item--danger">Excluir</button>
+      </div>
+    </details>
+  </div>
+</section>
+
+<!-- BADGES -->
+<section class="pv-section" id="badges">
+  <h2>Badges e tags</h2>
+  <p>Sempre cor + ponto/ícone + texto. Nunca só cor.</p>
+  <div class="pv-row">
+    <span class="mo-badge mo-badge--synced">Sincronizado</span>
+    <span class="mo-badge mo-badge--syncing">Sincronizando</span>
+    <span class="mo-badge mo-badge--pending">Pendente</span>
+    <span class="mo-badge mo-badge--conflict">Conflito</span>
+    <span class="mo-badge mo-badge--draft">Rascunho</span>
+  </div>
+  <div class="pv-row">
+    <span class="mo-badge mo-badge--authorized">NFC-e autorizada</span>
+    <span class="mo-badge mo-badge--contingency">Em contingência</span>
+    <span class="mo-badge mo-badge--rejected">Rejeitada</span>
+  </div>
+  <div class="pv-row">
+    <span class="mo-tag mo-tag--retail">Varejo</span>
+    <span class="mo-tag mo-tag--restaurant">Restaurantes</span>
+    <span class="mo-tag mo-tag--service">Serviços</span>
+  </div>
+</section>
+
+<!-- STATUS BAR -->
+<section class="pv-section" id="statusbar">
+  <h2>Status bar</h2>
+  <p>Equivalente a <code>&lt;field name="state" widget="statusbar"/&gt;</code>. Concluído = verde suave com ✓; atual = verde sólido; futuro = cinza.</p>
+  <div class="mo-statusbar" role="list" aria-label="Etapa da venda">
+    <span class="mo-statusbar__step mo-statusbar__step--done" role="listitem">Rascunho</span>
+    <span class="mo-statusbar__step" role="listitem" aria-current="step">Confirmado</span>
+    <span class="mo-statusbar__step" role="listitem">Faturado</span>
+  </div>
+</section>
+
+<!-- SYNC -->
+<section class="pv-section" id="sync">
+  <h2>Indicador de status híbrido</h2>
+  <p>Sempre visível no canto superior direito do control panel. Clique abre o painel da fila. Offline = “operando local”, em âmbar — nunca “erro”.</p>
+  <div class="pv-row">
+    <button class="mo-sync" data-state="synced"><svg class="mo-icon"><use href="#cloud-check"/></svg>Sincronizado <span class="mo-sync__meta">· há 1 min</span></button>
+    <button class="mo-sync" data-state="syncing"><svg class="mo-icon"><use href="#refresh-cw"/></svg>Sincronizando… <span class="mo-sync__meta">12 de 48</span></button>
+    <button class="mo-sync" data-state="offline"><svg class="mo-icon"><use href="#cloud-off"/></svg>Sem internet · operando local <span class="mo-sync__count">7</span></button>
+    <button class="mo-sync" data-state="conflict"><svg class="mo-icon"><use href="#triangle-alert"/></svg>Conflito — revisar <span class="mo-sync__count">2</span></button>
+  </div>
+  <div class="pv-frame" style="margin-top:12px">
+    <div class="mo-banner"><svg class="mo-icon"><use href="#cloud-off"/></svg><span><strong>Sem internet.</strong> Pode continuar vendendo — 7 vendas serão enviadas quando a conexão voltar.</span></div>
+    <div class="mo-banner mo-banner--conflict"><svg class="mo-icon"><use href="#triangle-alert"/></svg><span><strong>2 cadastros precisam de revisão.</strong> O preço foi alterado na nuvem e neste caixa. <a href="#">Revisar agora</a></span></div>
+  </div>
+  <div class="pv-row" style="margin-top:12px">
+    <div class="mo-toast mo-toast--static" role="status"><svg class="mo-icon"><use href="#check"/></svg>148 vendas enviadas para a nuvem.</div>
+  </div>
+</section>
+
+<!-- CONTROL PANEL -->
+<section class="pv-section" id="control-panel">
+  <h2>Control panel</h2>
+  <p>Breadcrumb + ação “Novo” (esq.) · busca com facets (centro) · empresa + status híbrido (dir.) · view switcher + pager (dir., 2ª linha).</p>
+  <div class="pv-frame">
+    <div class="mo-control-panel">
+      <div class="mo-control-panel__crumbs">
+        <ol class="mo-breadcrumb"><li><a href="#">Vendas</a></li><li aria-current="page">Pedidos</li></ol>
+      </div>
+      <div class="mo-control-panel__search">
+        <div class="mo-search">
+          <svg class="mo-icon"><use href="#search"/></svg>
+          <span class="mo-facet"><svg class="mo-icon" style="width:14px;height:14px"><use href="#filter"/></svg>Pendentes de sincronizar<button aria-label="Remover filtro">×</button></span>
+          <span class="mo-facet"><span class="mo-facet__label">Agrupar:</span>Empresa<button aria-label="Remover agrupamento">×</button></span>
+          <input type="search" placeholder="Buscar por nome, código ou documento..." aria-label="Buscar">
+          <button class="mo-search__toggle" aria-label="Filtros, agrupar e favoritos" onclick="document.getElementById('pvsp').hidden=!document.getElementById('pvsp').hidden">▾</button>
+        </div>
+      </div>
+      <div class="mo-control-panel__status">
+        <button class="mo-company-switch">Empório Central <small>12.345.678/0001-90</small> ▾</button>
+        <button class="mo-sync mo-sync--compact" data-state="synced"><svg class="mo-icon"><use href="#cloud-check"/></svg>Sincronizado <span class="mo-sync__meta">· há 1 min</span></button>
+      </div>
+      <div class="mo-control-panel__actions">
+        <button class="mo-btn mo-btn--primary">Novo</button>
+      </div>
+      <div class="mo-control-panel__filters"></div>
+      <div class="mo-control-panel__nav">
+        <span class="mo-pager">1–80 / 312 <button aria-label="Anterior">‹</button><button aria-label="Próxima">›</button></span>
+        <div class="mo-view-switcher" role="group" aria-label="Tipo de visualização">
+          <button aria-pressed="true" aria-label="Lista"><svg class="mo-icon"><use href="#list"/></svg></button>
+          <button aria-pressed="false" aria-label="Kanban"><svg class="mo-icon"><use href="#kanban"/></svg></button>
+        </div>
+      </div>
+    </div>
+    <div id="pvsp" style="padding:12px 24px" hidden>
+      <div class="mo-search-panel">
+        <div><h4><svg class="mo-icon" style="width:14px;height:14px"><use href="#filter"/></svg>Filtros</h4><ul><li aria-checked="true">Pendentes de sincronizar</li><li>Com conflito</li><hr><li>Hoje</li><li>Este mês</li></ul></div>
+        <div><h4><svg class="mo-icon" style="width:14px;height:14px"><use href="#layers"/></svg>Agrupar por</h4><ul><li aria-checked="true">Empresa</li><li>Data</li><li>Status</li></ul></div>
+        <div><h4><svg class="mo-icon" style="width:14px;height:14px"><use href="#star"/></svg>Favoritos</h4><ul><li>Vendas do caixa 02</li><li>Salvar busca atual…</li></ul></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- LIST -->
+<section class="pv-section" id="list">
+  <h2>List view</h2>
+  <p>Selecione linhas para ver a barra de ações em lote. Decorações: conflito (erro) e pendente (âmbar), sempre com badge.</p>
+  <div class="pv-frame" id="pvlist">
+    <div class="mo-list-wrap" style="margin:16px">
+      <table class="mo-list">
+        <thead><tr>
+          <th class="mo-col-select"><input type="checkbox" class="mo-checkbox" aria-label="Selecionar todos" data-all></th>
+          <th aria-sort="descending">Número</th><th>Cliente</th><th>Empresa</th><th data-optional="hide">Data</th><th class="mo-num">Total</th><th>Sincronização</th><th></th>
+        </tr></thead>
+        <tbody>
+          <tr><td class="mo-col-select"><input type="checkbox" class="mo-checkbox" aria-label="Selecionar"></td><td class="mo-mono">V-4821</td><td>Consumidor final</td><td>Empório Central</td><td data-optional="hide">17/11/2026 09:41</td><td class="mo-num">R$ 88,30</td><td><span class="mo-badge mo-badge--synced">Sincronizado</span></td><td><span class="mo-row-actions"><button class="mo-btn mo-btn--tertiary mo-btn--sm mo-btn--icon" aria-label="Editar"><svg class="mo-icon" style="width:16px;height:16px"><use href="#pencil"/></svg></button></span></td></tr>
+          <tr class="decoration-warning"><td class="mo-col-select"><input type="checkbox" class="mo-checkbox" aria-label="Selecionar"></td><td class="mo-mono">V-4822</td><td>Marina Duarte</td><td>Empório Central</td><td data-optional="hide">17/11/2026 09:44</td><td class="mo-num">R$ 142,00</td><td><span class="mo-badge mo-badge--pending">Pendente</span></td><td><span class="mo-row-actions"><button class="mo-btn mo-btn--tertiary mo-btn--sm mo-btn--icon" aria-label="Editar"><svg class="mo-icon" style="width:16px;height:16px"><use href="#pencil"/></svg></button></span></td></tr>
+          <tr class="decoration-danger"><td class="mo-col-select"><input type="checkbox" class="mo-checkbox" aria-label="Selecionar"></td><td class="mo-mono">V-4823</td><td>Bistrô Vila</td><td>Bistrô Vila</td><td data-optional="hide">17/11/2026 09:45</td><td class="mo-num">R$ 37,50</td><td><span class="mo-badge mo-badge--conflict">Conflito</span></td><td><span class="mo-row-actions"><button class="mo-btn mo-btn--tertiary mo-btn--sm mo-btn--icon" aria-label="Editar"><svg class="mo-icon" style="width:16px;height:16px"><use href="#pencil"/></svg></button></span></td></tr>
+          <tr><td class="mo-col-select"><input type="checkbox" class="mo-checkbox" aria-label="Selecionar"></td><td class="mo-mono">V-4824</td><td>Oficina Sul</td><td>Oficina Sul</td><td data-optional="hide">17/11/2026 09:47</td><td class="mo-num">R$ 1.250,00</td><td><span class="mo-badge mo-badge--syncing">Sincronizando</span></td><td><span class="mo-row-actions"><button class="mo-btn mo-btn--tertiary mo-btn--sm mo-btn--icon" aria-label="Editar"><svg class="mo-icon" style="width:16px;height:16px"><use href="#pencil"/></svg></button></span></td></tr>
+        </tbody>
+        <tfoot><tr><td></td><td colspan="4">Total</td><td class="mo-num">R$ 1.517,80</td><td colspan="2"></td></tr></tfoot>
+      </table>
+    </div>
+    <div class="mo-bulkbar" hidden>
+      <span class="mo-bulkbar__count"><span data-count>0</span> selecionados</span>
+      <button class="mo-btn mo-btn--tertiary mo-btn--sm"><svg class="mo-icon" style="width:16px;height:16px"><use href="#refresh-cw"/></svg>Sincronizar</button>
+      <button class="mo-btn mo-btn--tertiary mo-btn--sm">Exportar</button>
+      <button class="mo-btn mo-btn--tertiary mo-btn--sm">Imprimir</button>
+      <button class="mo-btn mo-btn--tertiary mo-btn--sm">Arquivar</button>
+      <button class="mo-btn mo-btn--tertiary mo-btn--sm" data-clear aria-label="Limpar seleção">×</button>
+    </div>
+    <div class="mo-list-footer"><span>4 registros</span><span class="mo-pager">1–4 / 4</span></div>
+  </div>
+</section>
+
+<!-- FORM -->
+<section class="pv-section" id="form">
+  <h2>Form view</h2>
+  <p>Retaguarda: sheet + chatter à direita. No PDV o chatter fica oculto (<code>.mo-form--operational</code>). Máximo de 5 campos por seção visível.</p>
+  <div class="pv-frame">
+    <div class="mo-form mo-form--with-chatter">
+      <div>
+        <div class="mo-form__header" style="margin-bottom:16px">
+          <div class="mo-statusbar" role="list" aria-label="Etapa">
+            <span class="mo-statusbar__step mo-statusbar__step--done" role="listitem">Rascunho</span>
+            <span class="mo-statusbar__step" role="listitem" aria-current="step">Confirmado</span>
+            <span class="mo-statusbar__step" role="listitem">Faturado</span>
+          </div>
+          <div class="mo-form__header-actions">
+            <details class="mo-dropdown"><summary class="mo-btn mo-btn--secondary" style="list-style:none">Mais ▾</summary>
+              <div class="mo-dropdown__menu"><button class="mo-dropdown__item">Duplicar</button><button class="mo-dropdown__item">Imprimir DANFE NFC-e</button><button class="mo-dropdown__item mo-dropdown__item--danger" data-open="pvdanger">Cancelar NFC-e</button></div>
+            </details>
+            <button class="mo-btn mo-btn--primary">Faturar</button>
+          </div>
+        </div>
+        <div class="mo-sheet">
+          <div class="mo-sheet__title">
+            <div><h1>Venda V-4822</h1><div class="mo-sheet__subtitle">Caixa 02 · Empório Central · 17/11/2026 09:44</div></div>
+            <div class="mo-button-box"><button class="mo-smart-btn"><svg class="mo-icon"><use href="#file-text"/></svg><span><strong>1</strong> NFC-e</span></button></div>
+          </div>
+          <div class="mo-group">
+            <div class="mo-inner-group">
+              <h3>Cliente</h3>
+              <div class="mo-field"><label for="f1">Cliente</label><input id="f1" class="mo-input" value="Marina Duarte"></div>
+              <div class="mo-field"><label>Empresa</label><div class="mo-field__value">Empório Central</div></div>
+              <div class="mo-field"><label for="f3">CPF na nota</label><input id="f3" class="mo-input mo-input--mono" value="123.456.789-09"></div>
+            </div>
+            <div class="mo-inner-group">
+              <h3>Dados fiscais</h3>
+              <div class="mo-field"><label>Situação</label><div class="mo-field__value"><span class="mo-badge mo-badge--contingency">Em contingência</span></div></div>
+              <div class="mo-field"><label>Chave de acesso</label><div class="mo-field__value mo-field__value--mono">1326 1112 3456 7800 0190 6500 1000 0048 2210 0000 4822</div></div>
+              <div class="mo-field"><label>Sincronização</label><div class="mo-field__value"><span class="mo-badge mo-badge--pending">Pendente</span></div></div>
+            </div>
+          </div>
+          <div class="mo-notebook">
+            <div class="mo-notebook__tabs" role="tablist"><button class="mo-notebook__tab" role="tab" aria-selected="true">Itens</button><button class="mo-notebook__tab" role="tab" aria-selected="false">Pagamentos</button></div>
+            <div class="mo-notebook__panel">
+              <table class="mo-list"><thead><tr><th>Produto</th><th class="mo-num">Qtd</th><th class="mo-num">Preço</th><th class="mo-num">Subtotal</th></tr></thead>
+              <tbody><tr><td>Café 250g</td><td class="mo-num">2</td><td class="mo-num">R$ 29,90</td><td class="mo-num">R$ 59,80</td></tr><tr><td>Queijo minas</td><td class="mo-num">1</td><td class="mo-num">R$ 42,00</td><td class="mo-num">R$ 42,00</td></tr><tr><td>Azeite 500ml</td><td class="mo-num">1</td><td class="mo-num">R$ 38,90</td><td class="mo-num">R$ 38,90</td></tr></tbody></table>
+              <div class="mo-totals"><div><span>Subtotal</span><span>R$ 140,70</span></div><div><span>Desconto</span><span>R$ 0,00</span></div><div class="mo-totals__grand"><span>Total</span><span>R$ 142,00</span></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <aside class="mo-chatter" aria-label="Histórico">
+        <div class="mo-chatter__actions"><button class="mo-btn mo-btn--secondary mo-btn--sm">Enviar mensagem</button><button class="mo-btn mo-btn--tertiary mo-btn--sm">Registrar nota</button><button class="mo-btn mo-btn--tertiary mo-btn--sm">Atividade</button></div>
+        <div class="mo-chatter__msg"><div class="mo-chatter__avatar">CX</div><div><b>Caixa 02</b> <span class="mo-chatter__meta">· 09:44</span><br>NFC-e emitida em contingência. Será transmitida quando a internet voltar.</div></div>
+        <div class="mo-chatter__msg"><div class="mo-chatter__avatar">MD</div><div><b>Marina Duarte</b> <span class="mo-chatter__meta">· 09:44</span><br>Status: Rascunho → Confirmado</div></div>
+      </aside>
+    </div>
+  </div>
+</section>
+
+<!-- KANBAN -->
+<section class="pv-section" id="kanban">
+  <h2>Kanban view</h2>
+  <p>Arraste um card entre colunas (retaguarda/OS). No PDV Restaurante, mesas são tocadas — sem drag-and-drop.</p>
+  <div class="pv-frame">
+    <div class="mo-kanban" id="pvkanban">
+      <div class="mo-kanban__column" data-col>
+        <div class="mo-kanban__header"><h3>Agendada</h3><span class="mo-kanban__counter">2</span></div>
+        <div class="mo-kanban__progress"><span style="width:50%;background:var(--mooduo-success)"></span><span style="width:50%;background:var(--mooduo-warning)"></span></div>
+        <article class="mo-card" draggable="true" tabindex="0"><div class="mo-card__head"><h4 class="mo-card__title">OS-0193 · Troca de rolamento</h4><span class="mo-card__value">R$ 380,00</span></div><div class="mo-card__meta">Oficina Sul · 18/11 08:00 · Carlos</div><div class="mo-card__foot"><span class="mo-badge mo-badge--synced">Sincronizado</span><span class="mo-card__quick"><button aria-label="Editar"><svg class="mo-icon"><use href="#pencil"/></svg></button></span></div></article>
+        <article class="mo-card" draggable="true" tabindex="0"><div class="mo-card__head"><h4 class="mo-card__title">OS-0194 · Revisão geral</h4><span class="mo-card__value">R$ 920,00</span></div><div class="mo-card__meta">Oficina Sul · 18/11 10:30 · Ana</div><div class="mo-card__foot"><span class="mo-badge mo-badge--pending">Pendente</span><span class="mo-card__quick"><button aria-label="Editar"><svg class="mo-icon"><use href="#pencil"/></svg></button></span></div></article>
+      </div>
+      <div class="mo-kanban__column" data-col>
+        <div class="mo-kanban__header"><h3>Em execução</h3><span class="mo-kanban__counter">1</span></div>
+        <div class="mo-kanban__progress"><span style="width:100%;background:var(--mooduo-success)"></span></div>
+        <article class="mo-card" draggable="true" tabindex="0"><div class="mo-card__head"><h4 class="mo-card__title">OS-0190 · Instalação de balança</h4><span class="mo-card__value">R$ 250,00</span></div><div class="mo-card__meta">Oficina Sul · hoje 09:00 · Carlos</div><div class="mo-card__foot"><span class="mo-badge mo-badge--synced">Sincronizado</span><span class="mo-card__quick"><button aria-label="Editar"><svg class="mo-icon"><use href="#pencil"/></svg></button></span></div></article>
+      </div>
+      <div class="mo-kanban__column" data-col>
+        <div class="mo-kanban__header"><h3>Concluída</h3><span class="mo-kanban__counter">0</span></div>
+      </div>
+      <div class="mo-kanban__column" data-col>
+        <div class="mo-kanban__header"><h3>Faturada</h3><span class="mo-kanban__counter">0</span></div>
+      </div>
+    </div>
+    <h3 style="margin:8px 24px 0">PDV Restaurante — mesas</h3>
+    <div class="mo-kanban mo-kanban--ungrouped">
+      <article class="mo-card mo-table-card" data-status="free" tabindex="0"><h4 class="mo-card__title">01</h4><div class="mo-card__foot"><span class="mo-badge mo-badge--synced">Livre</span><span class="mo-card__meta">4 lugares</span></div></article>
+      <article class="mo-card mo-table-card" data-status="occupied" tabindex="0"><h4 class="mo-card__title">02</h4><div class="mo-card__meta">3 pessoas · 42 min</div><div class="mo-card__foot"><span class="mo-badge mo-badge--info">Ocupada</span><span class="mo-card__value">R$ 186,50</span></div></article>
+      <article class="mo-card mo-table-card" data-status="payment" tabindex="0"><h4 class="mo-card__title">03</h4><div class="mo-card__meta">2 pessoas · 1h10</div><div class="mo-card__foot"><span class="mo-badge mo-badge--pending">Aguardando pagamento</span></div></article>
+      <article class="mo-card mo-table-card" data-status="free" tabindex="0"><h4 class="mo-card__title">04</h4><div class="mo-card__foot"><span class="mo-badge mo-badge--synced">Livre</span><span class="mo-card__meta">2 lugares</span></div></article>
+    </div>
+  </div>
+</section>
+
+<!-- MODAIS -->
+<section class="pv-section" id="modal">
+  <h2>Modais e wizards</h2>
+  <p>Wizard (<code>target="new"</code>) com foco no campo de ação e primário desabilitado até preencher. Confirmação só para ações destrutivas.</p>
+  <div class="pv-row">
+    <button class="mo-btn mo-btn--primary" data-open="pvwizard">Abrir wizard: Aplicar desconto</button>
+    <button class="mo-btn mo-btn--danger" data-open="pvdanger">Abrir confirmação: Cancelar NFC-e</button>
+  </div>
+  <div class="mo-modal-backdrop pv-modal-demo" aria-hidden="true">
+    <div class="mo-modal">
+      <div class="mo-modal__header"><h3 class="mo-modal__title">Aplicar desconto</h3><button class="mo-modal__close" aria-label="Fechar">×</button></div>
+      <div class="mo-modal__body"><div class="mo-field"><label class="mo-required">Desconto (%)</label><input class="mo-input" value="10"></div><div class="mo-field-hint">Total passa de R$ 142,00 para R$ 127,80.</div></div>
+      <div class="mo-modal__footer"><button class="mo-btn mo-btn--secondary">Cancelar</button><button class="mo-btn mo-btn--primary">Aplicar</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- STEPPER -->
+<section class="pv-section" id="stepper">
+  <h2>Stepper — Finalizar venda</h2>
+  <p>Fluxos com mais de uma decisão viram passos. Uma tarefa por tela.</p>
+  <div class="pv-frame" style="background:var(--mooduo-surface);padding:24px">
+    <ol class="mo-stepper">
+      <li class="mo-stepper__item mo-stepper__item--done"><span>Itens</span></li>
+      <li class="mo-stepper__item" aria-current="step"><span>Pagamento</span></li>
+      <li class="mo-stepper__item"><span>Nota fiscal</span></li>
+    </ol>
+    <div class="mo-step-panel">
+      <h3 style="margin:0">Como o cliente vai pagar?</h3>
+      <div class="pv-row">
+        <button class="mo-btn mo-btn--primary mo-btn--xl"><svg class="mo-icon"><use href="#qr-code"/></svg>Pix</button>
+        <button class="mo-btn mo-btn--neutral mo-btn--xl"><svg class="mo-icon"><use href="#credit-card"/></svg>Cartão (TEF)</button>
+        <button class="mo-btn mo-btn--neutral mo-btn--xl"><svg class="mo-icon"><use href="#banknote"/></svg>Dinheiro</button>
+      </div>
+    </div>
+    <div class="mo-step-actions"><button class="mo-btn mo-btn--secondary mo-btn--lg"><svg class="mo-icon"><use href="#arrow-left"/></svg>Voltar</button><span class="mo-money" style="font:600 20px/44px var(--mooduo-font-body)">Total R$ 88,30</span></div>
+  </div>
+</section>
+
+<!-- PDV -->
+<section class="pv-section" id="pdv">
+  <h2>PDV Varejo + tour da primeira venda</h2>
+  <p>Logo só como símbolo; status sempre visível; alvos de toque ≥ 56px; total em Plex tabular (BB §06-A).</p>
+  <div class="pv-frame mo-pos" style="border:12px solid var(--mooduo-surface-dark)">
+    <div class="pv-pos__bar">
+      <span style="display:flex;gap:10px;align-items:center;font-weight:600"><img src="../../mooduo_design/assets/mooduo-symbol.svg" width="36" height="16" alt="Mooduo">Caixa 02 · Empório Central</span>
+      <button class="mo-sync" data-state="offline" id="pvpossync"><svg class="mo-icon"><use href="#cloud-off"/></svg>Sem internet · operando local</button>
+    </div>
+    <div class="pv-pos">
+      <div class="pv-pos__grid">
+        <button class="pv-pos__item" id="pvtourtarget">Café 250g<strong>R$ 29,90</strong></button>
+        <button class="pv-pos__item">Pão de fermentação<strong>R$ 18,00</strong></button>
+        <button class="pv-pos__item">Água 500ml<strong>R$ 3,50</strong></button>
+        <button class="pv-pos__item">Queijo minas<strong>R$ 42,00</strong></button>
+        <button class="pv-pos__item">Azeite 500ml<strong>R$ 38,90</strong></button>
+        <button class="pv-pos__item">Granola<strong>R$ 24,50</strong></button>
+        <div class="mo-tour" role="dialog" aria-label="Tour da primeira venda" id="pvtour" style="grid-column:1/-1">
+          <div class="mo-tour__step">Passo <span data-n>1</span> de 3</div>
+          <div class="mo-tour__title" data-t>Toque no produto</div>
+          <div data-d>Cada toque adiciona 1 unidade à venda.</div>
+          <div class="mo-tour__actions"><button class="mo-btn mo-btn--tertiary mo-btn--sm" data-skip>Pular</button><span class="mo-tour__dots"><i aria-current="true"></i><i></i><i></i></span><button class="mo-btn mo-btn--primary mo-btn--sm" data-next>Próximo</button></div>
+        </div>
+      </div>
+      <div class="pv-pos__ticket">
+        <span class="mo-caps">Venda #4821</span>
+        <div class="pv-pos__line"><span>2× Café 250g</span><span>R$ 59,80</span></div>
+        <div class="pv-pos__line"><span>1× Pão de fermentação</span><span>R$ 18,00</span></div>
+        <div class="pv-pos__line"><span>3× Água 500ml</span><span>R$ 10,50</span></div>
+        <div class="pv-pos__total"><span>Total</span><strong id="pvtotal">R$ 88,30</strong></div>
+        <div class="pv-pos__pay">
+          <button class="mo-btn mo-btn--neutral mo-btn--xl"><svg class="mo-icon"><use href="#banknote"/></svg>Dinheiro</button>
+          <button class="mo-btn mo-btn--neutral mo-btn--xl"><svg class="mo-icon"><use href="#credit-card"/></svg>Cartão</button>
+          <button class="mo-btn mo-btn--primary mo-btn--xl" id="pvpay"><svg class="mo-icon"><use href="#qr-code"/></svg>Pagar com Pix</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="pv-row" style="margin-top:12px">
+    <span class="mo-caps">Simular status:</span>
+    <button class="mo-btn mo-btn--secondary mo-btn--sm" data-sim="synced">Sincronizado</button>
+    <button class="mo-btn mo-btn--secondary mo-btn--sm" data-sim="syncing">Sincronizando</button>
+    <button class="mo-btn mo-btn--secondary mo-btn--sm" data-sim="offline">Operando local</button>
+    <button class="mo-btn mo-btn--secondary mo-btn--sm" data-sim="conflict">Conflito</button>
+  </div>
+</section>
+
+<!-- Modais reais -->
+<div class="mo-modal-backdrop" id="pvwizard" hidden>
+  <div class="mo-modal" role="dialog" aria-modal="true" aria-labelledby="pvw-t">
+    <div class="mo-modal__header"><h3 class="mo-modal__title" id="pvw-t">Aplicar desconto</h3><button class="mo-modal__close" data-close aria-label="Fechar">×</button></div>
+    <div class="mo-modal__body"><div class="mo-field"><label class="mo-required" for="pvw-v">Desconto (%)</label><input class="mo-input" id="pvw-v" inputmode="decimal" placeholder="Ex.: 10" data-default-focus></div><div class="mo-field-hint">Máximo permitido para seu perfil: 15%.</div></div>
+    <div class="mo-modal__footer"><button class="mo-btn mo-btn--secondary" data-close>Cancelar</button><button class="mo-btn mo-btn--primary" id="pvw-ok" disabled data-close>Aplicar</button></div>
+  </div>
+</div>
+<div class="mo-modal-backdrop" id="pvdanger" hidden>
+  <div class="mo-modal mo-modal--sm mo-modal--danger" role="alertdialog" aria-modal="true" aria-labelledby="pvd-t">
+    <div class="mo-modal__header"><h3 class="mo-modal__title" id="pvd-t">Cancelar a NFC-e da venda V-4822?</h3><button class="mo-modal__close" data-close aria-label="Fechar">×</button></div>
+    <div class="mo-modal__body" style="display:grid;gap:12px">
+      <div class="mo-modal__consequence"><svg class="mo-icon"><use href="#triangle-alert"/></svg><span>A nota será cancelada na SEFAZ e a venda volta para “Confirmado”. Não dá para desfazer.</span></div>
+      <div class="mo-field" style="grid-template-columns:1fr"><label class="mo-required" for="pvd-j">Motivo (mín. 15 caracteres)</label><textarea class="mo-textarea" id="pvd-j" data-default-focus></textarea></div>
+    </div>
+    <div class="mo-modal__footer"><button class="mo-btn mo-btn--secondary" data-close>Manter nota</button><button class="mo-btn mo-btn--danger" id="pvd-ok" disabled data-close>Cancelar NFC-e</button></div>
+  </div>
+</div>
+<div class="mo-toast-region" aria-live="polite" id="pvtoasts"></div>
+
+<script>
+(() => {
+  const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const toast = (msg) => { const t = document.createElement('div'); t.className = 'mo-toast'; t.innerHTML = '<svg class="mo-icon"><use href="#check"/></svg>' + msg; $('#pvtoasts').append(t); setTimeout(() => t.remove(), 4000); };
+  // Lista: seleção + barra em lote
+  const list = $('#pvlist'), bar = $('.mo-bulkbar', list);
+  const sync = () => { const boxes = $$('tbody .mo-checkbox', list); let n = 0;
+    boxes.forEach(b => { b.closest('tr').setAttribute('aria-selected', b.checked); n += b.checked; });
+    bar.hidden = !n; $('[data-count]', bar).textContent = n; $('[data-all]', list).checked = n === boxes.length; };
+  list.addEventListener('change', e => { if (e.target.matches('[data-all]')) $$('tbody .mo-checkbox', list).forEach(b => b.checked = e.target.checked); sync(); });
+  $('[data-clear]', bar).onclick = () => { $$('.mo-checkbox', list).forEach(b => b.checked = false); sync(); };
+  $$('.mo-btn', bar).forEach(b => { if (!b.hasAttribute('data-clear')) b.addEventListener('click', () => toast(b.textContent.trim() + ': ' + $('[data-count]', bar).textContent + ' registros.')); });
+  // Modais
+  let last;
+  const open = id => { last = document.activeElement; const m = document.getElementById(id); m.hidden = false; ($('[data-default-focus]', m) || $('button', m)).focus(); };
+  const close = m => { m.hidden = true; last && last.focus(); };
+  document.addEventListener('click', e => { const o = e.target.closest('[data-open]'); if (o) { e.preventDefault(); open(o.dataset.open); }
+    const c = e.target.closest('[data-close]'); if (c && !c.disabled) close(c.closest('.mo-modal-backdrop'));
+    if (e.target.classList.contains('mo-modal-backdrop') && !e.target.classList.contains('pv-modal-demo')) close(e.target); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') $$('.mo-modal-backdrop:not([hidden]):not(.pv-modal-demo)').forEach(close); });
+  $('#pvw-v').addEventListener('input', e => $('#pvw-ok').disabled = !e.target.value.trim());
+  $('#pvd-j').addEventListener('input', e => $('#pvd-ok').disabled = e.target.value.trim().length < 15);
+  $('#pvw-ok').addEventListener('click', () => toast('Desconto aplicado.'));
+  $('#pvd-ok').addEventListener('click', () => toast('NFC-e cancelada.'));
+  // Kanban drag-and-drop
+  let drag;
+  $$('#pvkanban .mo-card').forEach(c => { c.addEventListener('dragstart', () => { drag = c; c.classList.add('is-dragging'); }); c.addEventListener('dragend', () => { c.classList.remove('is-dragging'); $$('#pvkanban [data-col]').forEach(k => k.classList.remove('is-drop-target')); }); });
+  $$('#pvkanban [data-col]').forEach(col => {
+    col.addEventListener('dragover', e => { e.preventDefault(); col.classList.add('is-drop-target'); });
+    col.addEventListener('dragleave', () => col.classList.remove('is-drop-target'));
+    col.addEventListener('drop', e => { e.preventDefault(); col.append(drag); col.classList.remove('is-drop-target');
+      $$('#pvkanban [data-col]').forEach(k => $('.mo-kanban__counter', k).textContent = $$('.mo-card', k).length); });
+  });
+  // Simulador de status híbrido
+  const states = { synced: ['#cloud-check', 'Sincronizado', '<span class="mo-sync__meta">· há 1 min</span>'], syncing: ['#refresh-cw', 'Sincronizando…', '<span class="mo-sync__meta">12 de 48</span>'], offline: ['#cloud-off', 'Sem internet · operando local', ''], conflict: ['#triangle-alert', 'Conflito — revisar', '<span class="mo-sync__count">2</span>'] };
+  $$('[data-sim]').forEach(b => b.onclick = () => { const s = b.dataset.sim, [ic, tx, ex] = states[s], el = $('#pvpossync'); el.dataset.state = s; el.innerHTML = `<svg class="mo-icon"><use href="${ic}"/></svg>${tx} ${ex}`; if (s === 'synced') toast('Tudo em dia com a nuvem.'); });
+  // Tour de 3 passos
+  const steps = [ ['#pvtourtarget', 'Toque no produto', 'Cada toque adiciona 1 unidade à venda.'], ['#pvtotal', 'Confira o total', 'O total aparece grande aqui, sempre à direita.'], ['#pvpay', 'Escolha o pagamento', 'Pix, cartão ou dinheiro. A nota sai sozinha — mesmo sem internet.'] ];
+  let i = 0; const tour = $('#pvtour');
+  const show = () => { $$('.mo-tour-target').forEach(x => x.classList.remove('mo-tour-target')); if (i >= steps.length) { tour.remove(); toast('Pronto! Você já sabe fazer uma venda.'); return; }
+    const [t, ti, d] = steps[i]; $(t).classList.add('mo-tour-target'); $('[data-n]', tour).textContent = i + 1; $('[data-t]', tour).textContent = ti; $('[data-d]', tour).textContent = d;
+    $$('.mo-tour__dots i', tour).forEach((x, k) => x.setAttribute('aria-current', k === i)); $('[data-next]', tour).textContent = i === steps.length - 1 ? 'Concluir' : 'Próximo'; };
+  $('[data-next]', tour).onclick = () => { i++; show(); }; $('[data-skip]', tour).onclick = () => { i = steps.length; show(); }; show();
+})();
+</script>
+</body>
+</html>

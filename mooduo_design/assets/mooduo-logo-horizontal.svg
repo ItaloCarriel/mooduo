@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 40" width="220" height="40" role="img" aria-label="Mooduo">
+  <!-- Reconstrução do logotipo horizontal (BB §05): símbolo + "Mooduo" em Sora Bold, tracking −4,5%. Requer a fonte Sora; substituir pelo arquivo oficial com texto convertido em curvas. -->
+  <g transform="translate(0 8)">
+    <rect x="0" y="0" width="24" height="24" rx="6" fill="#0B6B57"/>
+    <rect x="32" y="2" width="20" height="20" rx="4.5" fill="none" stroke="#0B6B57" stroke-width="4"/>
+  </g>
+  <text x="64" y="30" font-family="Sora, 'IBM Plex Sans', sans-serif" font-weight="700" font-size="28" letter-spacing="-1.26" fill="#1B1D21">Mooduo</text>
+</svg>

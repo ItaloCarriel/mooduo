@@ -34,4 +34,4 @@
 
 /* Mesa (PDV Restaurante): card quadrado tocável */
 .mo-table-card { aspect-ratio: 1 / 1; min-height: 120px; justify-content: space-between; }
-.mo-table-card .mo-card__title { font: var(--mooduo-weight-bold) var(--mooduo-fs-h2)/1 var(--mooduo-font-heading); }
+.mo-table-card .mo-card__title { font: var(--mooduo-weight-semibold) var(--mooduo-fs-h2)/1 var(--mooduo-font-heading); }

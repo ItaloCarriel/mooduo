@@ -12,7 +12,7 @@
 /* <sheet> */
 .mo-sheet { max-width: var(--mooduo-sheet-max); width: 100%; margin: 0 auto; background: var(--mooduo-surface); border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-lg); box-shadow: var(--mooduo-shadow-sm); padding: var(--mooduo-space-lg) var(--mooduo-space-xl); }
 .mo-sheet__title { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--mooduo-space-md); margin-bottom: var(--mooduo-space-lg); }
-.mo-sheet__title h1 { margin: 0; font: var(--mooduo-weight-bold) var(--mooduo-fs-h1)/var(--mooduo-lh-heading) var(--mooduo-font-heading); letter-spacing: var(--mooduo-tracking-heading); color: var(--mooduo-text); }
+.mo-sheet__title h1 { margin: 0; font: var(--mooduo-weight-semibold) var(--mooduo-fs-h1)/var(--mooduo-lh-heading) var(--mooduo-font-heading); letter-spacing: var(--mooduo-tracking-heading); color: var(--mooduo-text); }
 .mo-sheet__subtitle { margin-top: 4px; font-size: var(--mooduo-fs-small); color: var(--mooduo-text-muted); }
 
 /* button_box (smart buttons) */
@@ -28,7 +28,7 @@
 .mo-inner-group { display: grid; gap: var(--mooduo-space-sm); align-content: start; }
 .mo-inner-group > h3 { margin: 0 0 var(--mooduo-space-xs); padding-bottom: var(--mooduo-space-xs); border-bottom: 1px solid var(--mooduo-border); font: var(--mooduo-weight-semibold) var(--mooduo-fs-caption)/1 var(--mooduo-font-body); letter-spacing: var(--mooduo-tracking-caps); text-transform: uppercase; color: var(--mooduo-text-muted); }
 .mo-field { display: grid; grid-template-columns: 40% 1fr; align-items: center; gap: var(--mooduo-space-sm); min-height: var(--mooduo-control-md); }
-.mo-field > label { font: var(--mooduo-weight-semibold) var(--mooduo-fs-small)/1.3 var(--mooduo-font-body); color: var(--mooduo-text); }
+.mo-field > label { font: var(--mooduo-weight-medium) var(--mooduo-fs-label)/1.3 var(--mooduo-font-body); color: var(--mooduo-text); }
 .mo-field__value { font-size: var(--mooduo-fs-body); color: var(--mooduo-text); min-width: 0; overflow-wrap: anywhere; }
 .mo-field__value--mono { font-family: var(--mooduo-font-mono); font-size: var(--mooduo-fs-small); }
 @media (max-width: 767px) { .mo-field { grid-template-columns: 1fr; gap: 4px; } }
@@ -36,7 +36,7 @@
 /* <notebook> */
 .mo-notebook { margin-top: var(--mooduo-space-lg); }
 .mo-notebook__tabs { display: flex; gap: var(--mooduo-space-xs); border-bottom: 1px solid var(--mooduo-border); overflow-x: auto; scrollbar-width: none; }
-.mo-notebook__tab { padding: var(--mooduo-space-sm) var(--mooduo-space-md); border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; font: var(--mooduo-weight-semibold) var(--mooduo-fs-small)/1 var(--mooduo-font-body); color: var(--mooduo-text-muted); cursor: pointer; white-space: nowrap; }
+.mo-notebook__tab { padding: var(--mooduo-space-sm) var(--mooduo-space-md); border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; font: var(--mooduo-weight-semibold) var(--mooduo-fs-control)/1 var(--mooduo-font-body); color: var(--mooduo-text-muted); cursor: pointer; white-space: nowrap; }
 .mo-notebook__tab:hover { color: var(--mooduo-text); }
 .mo-notebook__tab[aria-selected="true"] { color: var(--mooduo-primary); border-bottom-color: var(--mooduo-primary); }
 .mo-notebook__panel { padding-top: var(--mooduo-space-md); }
@@ -44,7 +44,7 @@
 /* Totais (subtotal/total à direita, números tabulares) */
 .mo-totals { margin-left: auto; width: min(360px, 100%); display: grid; gap: 6px; padding-top: var(--mooduo-space-md); font-variant-numeric: tabular-nums; }
 .mo-totals div { display: flex; justify-content: space-between; font-size: var(--mooduo-fs-small); color: var(--mooduo-text-muted); }
-.mo-totals .mo-totals__grand { padding-top: var(--mooduo-space-sm); border-top: 1px solid var(--mooduo-border); font: var(--mooduo-weight-semibold) var(--mooduo-fs-numeric)/1 var(--mooduo-font-body); color: var(--mooduo-text); }
+.mo-totals .mo-totals__grand { padding-top: var(--mooduo-space-sm); border-top: 1px solid var(--mooduo-border); font: var(--mooduo-weight-semibold) var(--mooduo-fs-h2)/1 var(--mooduo-font-body); color: var(--mooduo-text); }
 
 /* <chatter/> — só retaguarda; oculto em formulários operacionais (PDV) */
 .mo-chatter { background: var(--mooduo-surface); border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-lg); padding: var(--mooduo-space-md); align-self: start; }

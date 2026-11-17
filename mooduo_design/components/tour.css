@@ -1,7 +1,7 @@
 /* components/tour.css — tour guiado de 3 passos na primeira venda (pulável, nunca bloqueia o caixa). */
 .mo-tour { position: relative; max-width: 320px; padding: var(--mooduo-space-md); border-radius: var(--mooduo-radius-lg); background: var(--mooduo-surface-dark); color: var(--mooduo-text-inverse); box-shadow: var(--mooduo-shadow-lg); font: var(--mooduo-weight-regular) var(--mooduo-fs-small)/1.45 var(--mooduo-font-body); }
 .mo-tour::after { content: ""; position: absolute; top: -8px; left: 24px; border: 8px solid transparent; border-top: 0; border-bottom-color: var(--mooduo-surface-dark); }
-.mo-tour__step { font: var(--mooduo-weight-semibold) var(--mooduo-fs-caption)/1 var(--mooduo-font-mono); letter-spacing: var(--mooduo-tracking-caps); text-transform: uppercase; color: #BFC3C9; }
+.mo-tour__step { font: var(--mooduo-weight-semibold) var(--mooduo-fs-caption)/1 var(--mooduo-font-body); letter-spacing: var(--mooduo-tracking-caps); text-transform: uppercase; color: #BFC3C9; }
 .mo-tour__title { margin: 6px 0 4px; font: var(--mooduo-weight-semibold) var(--mooduo-fs-body)/1.25 var(--mooduo-font-heading); color: var(--mooduo-text-inverse); }
 .mo-tour__actions { display: flex; justify-content: space-between; align-items: center; margin-top: var(--mooduo-space-md); }
 .mo-tour__actions .mo-btn--tertiary { color: #BFC3C9; }

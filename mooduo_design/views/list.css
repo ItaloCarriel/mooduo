@@ -2,7 +2,7 @@
    views/list.css — List View (Odoo 19 <list>; decoration-*; seleção; ações em lote)
    ========================================================================== */
 .mo-list-wrap { margin: var(--mooduo-space-md) var(--mooduo-grid-margin); background: var(--mooduo-surface); border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-lg); overflow: auto; }
-.mo-list { width: 100%; border-collapse: separate; border-spacing: 0; font: var(--mooduo-weight-regular) var(--mooduo-fs-small)/1.3 var(--mooduo-font-body); color: var(--mooduo-text); }
+.mo-list { width: 100%; border-collapse: separate; border-spacing: 0; font: var(--mooduo-weight-regular) var(--mooduo-fs-control)/1.3 var(--mooduo-font-body); color: var(--mooduo-text); }
 .mo-list thead th { position: sticky; top: 0; z-index: 1; height: 40px; padding: 0 var(--mooduo-space-sm); background: var(--mooduo-surface); border-bottom: 1px solid var(--mooduo-border); text-align: left; white-space: nowrap; font: var(--mooduo-weight-semibold) var(--mooduo-fs-caption)/1 var(--mooduo-font-body); letter-spacing: var(--mooduo-tracking-caps); text-transform: uppercase; color: var(--mooduo-text-muted); }
 .mo-list thead th[aria-sort] { cursor: pointer; }
 .mo-list thead th[aria-sort="ascending"]::after { content: " ▲"; font-size: 9px; }

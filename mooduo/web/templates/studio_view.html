@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% import "_arch.html" as arch %}
+{% block title %}{{ v.name or v.xml_id }}{% endblock %}
+{% block content %}
+{% set editable = v.source == 'studio' %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Visões', '/studio/visoes'), (v.name or v.xml_id, None)]) }}</div>
+  <div class="o-cp-right">
+    {% if not editable %}<a class="o-btn o-btn-primary" href="/studio/visoes/nova?model={{ v.model }}&vtype={{ v.vtype }}&inherit={{ v.xml_id }}">Herdar e mudar</a>{% endif %}
+    {% if editable and not is_new %}
+    <form method="post" action="/studio/visoes/{{ v.xml_id }}/remover" data-confirm="A tela volta a ser como era antes desta visão." data-confirm-title="Remover esta visão?" data-confirm-ok="Remover"><button class="o-btn o-btn-secondary" type="submit">Remover</button></form>
+    {% endif %}
+  </div>
+</div>
+<div class="o-content o-studio-view">
+  <div class="o-studio-cols">
+    <section class="o-form-sheet">
+      {% if error %}<div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }}<div><b>Não foi salvo.</b> {{ error }}</div></div>{% endif %}
+      {% if ok %}<div class="o-alert o-alert-info" role="status">{{ ui.icon('check') }}<div>{{ ok }}</div></div>{% endif %}
+      {% if editable %}
+      <form method="post" action="/studio/visoes/salvar" data-loading>
+        <input type="hidden" name="is_new" value="{{ '1' if is_new else '0' }}">
+        <input type="hidden" name="xml_id" value="{{ v.xml_id }}"><input type="hidden" name="model" value="{{ v.model }}">
+        <input type="hidden" name="vtype" value="{{ v.vtype }}"><input type="hidden" name="inherit" value="{{ v.inherit or '' }}">
+        <div class="o-inner-group">
+          <div class="o-group">
+            <div class="o-field"><label for="v-name">Nome</label><input id="v-name" name="name" value="{{ v.name }}" required></div>
+            <div class="o-field"><label for="v-mod">Módulo</label>
+              {% if is_new %}<select id="v-mod" name="module">{% for k, l in mods %}<option value="{{ k }}" {% if k == v.module %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+              {% else %}<input type="hidden" name="module" value="{{ v.module }}"><span class="mono">{{ v.module }}</span>{% endif %}</div>
+          </div>
+          <div class="o-group">
+            <div class="o-field"><label>Modelo · tipo</label><span><span class="mono">{{ v.model }}</span> · {{ VIEW_TYPES.get(v.vtype) }}</span></div>
+            <div class="o-field"><label for="v-pr">Prioridade</label><input id="v-pr" name="priority" value="{{ v.priority }}" inputmode="numeric"></div>
+          </div>
+        </div>
+        <p class="o-muted small">{% if v.inherit %}Herda de <span class="mono">{{ v.inherit }}</span>. Use <span class="mono">&lt;xpath expr="//field[@name='nome']" position="after"&gt;</span> — posições: inside, after, before, replace, attributes.{% else %}Visão principal: a raiz é <span class="mono">&lt;{{ v.vtype }}&gt;</span>.{% endif %}</p>
+        <textarea name="arch" class="mono o-code o-arch-editor" rows="18" spellcheck="false" aria-label="Arquitetura XML">{{ v.arch }}</textarea>
+        <div class="o-wizard-foot">
+          <button type="submit" name="acao" value="validar" class="o-btn o-btn-secondary" formnovalidate>Validar e ver prévia</button>
+          <button type="submit" name="acao" value="salvar" class="o-btn o-btn-primary" data-loading-text="Salvando…">Salvar</button>
+        </div>
+      </form>
+      {% else %}
+      <p class="o-muted">Visão do arquivo do módulo <span class="mono">{{ v.module }}</span> (somente leitura). Para mudar, clique em <b>Herdar e mudar</b>.</p>
+      <pre class="o-code o-arch-editor">{{ v.arch }}</pre>
+      {% endif %}
+
+      {% if exts %}<h3 class="o-section-title">Visões que herdam desta</h3>
+      <ul>{% for e in exts %}<li><a href="/studio/visoes/{{ e.xml_id }}" class="mono">{{ e.xml_id }}</a> <small class="o-muted">prioridade {{ e.priority }}</small></li>{% endfor %}</ul>{% endif %}
+
+      {% if v.vtype != 'search' and mods %}
+      <h3 class="o-section-title">Adicionar campo à visão</h3>
+      <form class="o-inline-form" method="post" action="/studio/visoes/adicionar-campo" data-loading>
+        <input type="hidden" name="model" value="{{ v.model }}"><input type="hidden" name="vtype" value="{{ v.vtype }}">
+        <input type="hidden" name="back" value="/studio/visoes/{{ v.xml_id }}">
+        <label>Campo <select name="field">{% for f in flds %}<option value="{{ f.name }}">{{ f.label }}{% if f.custom %} (Studio){% endif %}</option>{% endfor %}</select></label>
+        <label>Onde <select name="position"><option value="after">depois de</option><option value="before">antes de</option><option value="inside">dentro de</option></select></label>
+        <label>… <select name="anchor"><option value="">fim da tela</option>{% for k, l in anchors %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></label>
+        <label>Módulo <select name="module">{% for k, l in mods %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></label>
+        <button class="o-btn o-btn-secondary" type="submit">Adicionar</button>
+      </form>
+      {% endif %}
+    </section>
+
+    <section class="o-studio-preview" aria-label="Prévia">
+      <h3 class="o-section-title">Prévia {% if preview_root is not none %}<small class="o-muted">(resultado final, com as heranças)</small>{% endif %}</h3>
+      {% if preview_root is none %}<p class="o-muted">Não foi possível montar a prévia.</p>
+      {% elif v.vtype == 'form' %}
+        <div class="o-form-sheet o-preview-sheet" inert>{{ arch.form_children(preview_root, R) }}</div>
+      {% elif v.vtype == 'list' %}
+        {% set cols = L.columns(preview_root) %}
+        <table class="o-list" inert><thead><tr>{% for c in cols %}<th>{{ L.label(c) }}</th>{% endfor %}</tr></thead>
+        <tbody>{% for r in sample %}<tr>{% for c in cols %}<td>{{ arch.cell(c, r._records[0], L) }}</td>{% endfor %}</tr>{% else %}<tr><td colspan="{{ cols|length }}" class="o-muted">Sem registros para mostrar.</td></tr>{% endfor %}</tbody></table>
+      {% elif v.vtype == 'kanban' %}
+        <div class="o-kanban" inert>{% for r in sample %}{{ arch.kanban_card(preview_root, r._records[0], L, '#') }}{% else %}<p class="o-muted">Sem registros para mostrar.</p>{% endfor %}</div>
+      {% endif %}
+      <details class="o-arch-final"><summary>Ver XML final</summary><pre class="o-code">{{ resolved }}</pre></details>
+    </section>
+  </div>
+</div>
+{% endblock %}

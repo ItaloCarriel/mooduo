@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}{{ info.label }}{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left"><a class="o-btn o-btn-primary" href="/studio/campos/novo?model={{ model }}">Adicionar campo</a>{{ ui.breadcrumbs([('Modelos e campos', '/studio/modelos'), (info.label, None)]) }}</div>
+  <div class="o-cp-right">
+    <a class="o-btn o-btn-secondary" href="{{ base }}">Abrir cadastro</a>
+    <a class="o-btn o-btn-secondary" href="/studio/acoes/nova?model={{ model }}">Nova ação</a>
+  </div>
+</div>
+<div class="o-content">
+  <p class="o-muted o-intro"><span class="mono">{{ model }}</span>{% if info.module %} · módulo <span class="mono">{{ info.module }}</span>{% endif %}. Campo novo só aparece na tela depois de entrar numa visão (use “Colocar na tela”).</p>
+  <table class="o-list">
+    <thead><tr><th>Campo</th><th>Nome técnico</th><th>Tipo</th><th>Regras</th><th>Cálculo</th><th></th></tr></thead>
+    <tbody>
+    {% for f in flds %}
+    <tr>
+      <td class="o-strong">{{ f.label }} {% if f.custom %}<span class="o-tag">Studio</span>{% endif %}{% if f.help %}<br><small class="o-muted">{{ f.help }}</small>{% endif %}</td>
+      <td class="mono">{{ f.name }}</td>
+      <td>{{ f.type_label }}{% if f.relation %} <small class="mono o-muted">→ {{ f.relation }}</small>{% endif %}</td>
+      <td class="small">{% if f.required %}<span class="o-tag">obrigatório</span> {% endif %}{% if f.readonly %}<span class="o-tag">só leitura</span> {% endif %}{% if f.company_dependent %}<span class="o-tag o-tag-shared">por empresa</span>{% endif %}</td>
+      <td class="mono small">{% if f.related %}= {{ f.related }}{% elif f.compute %}{{ f.compute|truncate(48) }} {% if f.store %}<span class="o-tag">guardado</span>{% endif %}{% else %}—{% endif %}</td>
+      <td class="o-row-actions">{% if f.custom %}
+        <form method="post" action="/studio/campos/{{ f.id }}/remover" data-confirm="A coluna {{ f.name }} é apagada do banco, com os dados. Não dá para desfazer." data-confirm-title="Remover {{ f.label }}?" data-confirm-ok="Remover"><button class="o-btn o-btn-link" type="submit">Remover</button></form>
+      {% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  <h3 class="o-section-title">Colocar um campo na tela</h3>
+  <form class="o-inline-form" method="post" action="/studio/visoes/adicionar-campo" data-loading>
+    <input type="hidden" name="model" value="{{ model }}"><input type="hidden" name="back" value="/studio/modelos/{{ model }}">
+    <input type="hidden" name="position" value="inside"><input type="hidden" name="anchor" value="">
+    {% if not mods %}<p class="o-muted">Crie e instale um módulo para mudar as telas.</p>{% endif %}
+    <label>Campo <select name="field">{% for f in flds if f.custom %}<option value="{{ f.name }}">{{ f.label }}</option>{% endfor %}</select></label>
+    <label>Visão <select name="vtype">{% for k, l in VIEW_TYPES.items() if k != 'search' %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></label>
+    <label>Módulo <select name="module">{% for k, l in mods %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></label>
+    <button class="o-btn o-btn-secondary" type="submit">Colocar no fim</button>
+    <small class="o-muted">Para escolher o lugar exato, abra a visão em Visões.</small>
+  </form>
+
+  <h3 class="o-section-title">Visões</h3>
+  <table class="o-list"><thead><tr><th>Visão</th><th>Tipo</th><th>Herda de</th><th>Origem</th></tr></thead><tbody>
+  {% for v in views %}<tr data-href="/studio/visoes/{{ v.xml_id }}"><td class="o-strong">{{ v.name or v.xml_id }}<br><small class="mono o-muted">{{ v.xml_id }}</small></td><td>{{ VIEW_TYPES.get(v.vtype) }}</td><td class="mono small">{{ v.inherit or '—' }}</td><td>{{ 'Studio' if v.source == 'studio' else 'Arquivo do módulo' }}</td></tr>
+  {% else %}<tr><td colspan="4" class="o-muted">Sem visões: a tela usa uma visão automática. <a href="/studio/visoes/nova?model={{ model }}&vtype=form">Criar formulário</a></td></tr>{% endfor %}
+  </tbody></table>
+
+  {% if acts %}<h3 class="o-section-title">Ações</h3>
+  <table class="o-list"><tbody>{% for a in acts %}<tr data-href="/studio/acoes/{{ a.id }}"><td class="o-strong">{{ a.name }}</td><td>{{ a.kind }}</td><td>{{ a.trigger }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+</div>
+{% endblock %}

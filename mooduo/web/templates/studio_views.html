@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Visões{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    <details class="o-dropdown"><summary class="o-btn o-btn-primary">Nova visão</summary>
+      <div class="o-dropdown-menu">
+        {% for model, label in [('core.produto', 'Produto'), ('core.parceiro', 'Cliente / parceiro')] + extra_models|default([]) %}
+          <div class="o-dropdown-header">{{ label }}</div>
+          {% for k, l in VIEW_TYPES.items() %}<a class="o-dropdown-item" href="/studio/visoes/nova?model={{ model }}&vtype={{ k }}">Mudar {{ l|lower }}</a>{% endfor %}
+        {% endfor %}
+      </div>
+    </details>
+    {{ ui.breadcrumbs([('Visões', None)]) }}
+  </div>
+  <div class="o-cp-right"><span class="o-pager-value">{{ plural(views|length, 'visão', 'visões') }}</span></div>
+</div>
+<div class="o-content">
+  <p class="o-muted o-intro">Cada tela é desenhada por uma visão em XML. Visões de arquivo não mudam: para alterar, crie uma visão que herda dela.</p>
+  <table class="o-list">
+    <thead><tr><th>Visão</th><th>Modelo</th><th>Tipo</th><th>Herda de</th><th class="num">Prioridade</th><th>Origem</th></tr></thead>
+    <tbody>
+    {% for v in views %}
+    <tr data-href="/studio/visoes/{{ v.xml_id }}">
+      <td>{% if v.inherit %}<span class="o-muted">↳</span> {% endif %}<span class="o-strong">{{ v.name or v.xml_id }}</span><br><small class="mono o-muted">{{ v.xml_id }}</small></td>
+      <td class="mono">{{ v.model }}</td><td>{{ VIEW_TYPES.get(v.vtype) }}</td>
+      <td class="mono small">{{ v.inherit or '—' }}</td><td class="num">{{ v.priority }}</td>
+      <td>{% if v.source == 'studio' %}<span class="o-tag">Studio</span>{% else %}<span class="o-muted">Arquivo · {{ v.module }}</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

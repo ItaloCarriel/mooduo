@@ -74,8 +74,10 @@ def seed(conn: psycopg.Connection) -> bool:
             parent = ids["A"] if k == "B" else None  # Cantina é filial do Empório (mesma raiz de CNPJ)
             conn.execute(
                 """INSERT INTO core_company (id, group_id, parent_id, cnpj, razao_social, nome_fantasia,
-                       segmento, uf, municipio_ibge, crt) VALUES (%s,%s,%s,%s,%s,%s,%s,'AM','1302603',%s)""",
-                (ids[k], group_id, parent, cnpj_com_dv(base), razao, fantasia, seg, crt),
+                       segmento, uf, municipio_ibge, municipio, regime_tributario)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,'AM','1302603','Manaus',%s)""",
+                (ids[k], group_id, parent, cnpj_com_dv(base), razao, fantasia, seg,
+                 {1: "simples", 2: "simples_excesso", 4: "mei"}.get(crt, "normal")),
             )
             conn.execute("INSERT INTO sync_node_company (node_id, company_id) VALUES (%s,%s)", (node_id, ids[k]))
         for login, nome, emps, padrao in USUARIOS:

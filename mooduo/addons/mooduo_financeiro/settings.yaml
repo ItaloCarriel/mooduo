@@ -1,0 +1,21 @@
+sections:
+  - key: financeiro
+    label: Financeiro
+    icon: financeiro
+    order: 90
+    groups:
+      - key: caixa
+        label: Caixa e pagamentos
+        settings:
+          - key: financeiro.aceitar_pix
+            label: Aceitar Pix
+            help: Mostra Pix como forma de pagamento no caixa.
+            type: bool
+            scope: company
+            default: true
+          - key: financeiro.troco_maximo
+            label: Troco máximo em dinheiro
+            help: Acima desse valor o caixa pede confirmação do gerente.
+            type: money
+            scope: company
+            default: "200.00"

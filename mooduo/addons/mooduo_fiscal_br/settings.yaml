@@ -1,0 +1,26 @@
+sections:
+  - key: fiscal
+    label: Fiscal
+    icon: fiscal
+    order: 80
+    groups:
+      - key: nfce
+        label: NFC-e
+        settings:
+          - key: fiscal.ambiente
+            label: Ambiente da SEFAZ
+            help: Use Homologação para testar. Só notas em Produção valem de verdade.
+            type: select
+            scope: company
+            default: homologacao
+            options:
+              - [homologacao, Homologação (testes)]
+              - [producao, Produção]
+          - key: fiscal.serie_nfce
+            label: Série da NFC-e
+            help: Número da série usado nas notas deste CNPJ.
+            type: int
+            scope: company
+            default: 1
+            min: 1
+            max: 999

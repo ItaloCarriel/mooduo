@@ -1,0 +1,23 @@
+sections:
+  - key: restaurante
+    label: Restaurante
+    icon: restaurante
+    order: 60
+    groups:
+      - key: salao
+        label: Salão e conta
+        settings:
+          - key: restaurante.taxa_servico
+            label: Taxa de serviço (%)
+            help: Sugerida no fechamento da conta. O cliente pode recusar.
+            type: int
+            scope: company
+            default: 10
+            min: 0
+            max: 30
+          - key: restaurante.dividir_conta
+            label: Permitir dividir a conta
+            help: Mostra o botão "Dividir" no fechamento da mesa.
+            type: bool
+            scope: company
+            default: true

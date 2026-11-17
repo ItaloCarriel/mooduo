@@ -1,0 +1,17 @@
+sections:
+  - key: servicos
+    label: Serviços
+    icon: servicos
+    order: 70
+    groups:
+      - key: os
+        label: Ordens de serviço
+        settings:
+          - key: servicos.prazo_padrao
+            label: Prazo padrão (dias)
+            help: Prazo sugerido ao abrir uma nova ordem de serviço.
+            type: int
+            scope: company
+            default: 3
+            min: 0
+            max: 365

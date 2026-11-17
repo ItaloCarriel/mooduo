@@ -1,0 +1,20 @@
+{% extends "_fragment.html" %}
+{% macro qtd(v) -%}{% if v is not none %}{{ '{:f}'.format(v.normalize()).replace('.', ',') }}{% endif %}{%- endmacro %}
+{% block content %}
+{% set base = '/entrada/' ~ n.id ~ '/item/' ~ it.n %}
+<form method="post" action="{{ base }}/preco" data-loading>
+  <input type="hidden" name="_volta" value="{{ volta }}">
+  <header><h2>Formação de preço</h2></header>
+  <div class="o-modal-body">
+    {% if not produto %}<p class="o-muted">Vincule o item a um produto primeiro.</p>{% else %}
+    <div class="o-grid"><table class="o-grid-table"><thead><tr><th></th><th class="num">Atual</th><th class="num">Sugerido</th></tr></thead><tbody>
+      <tr><td>Custo</td><td></td><td class="num">{{ it.custo_unitario|float|brl if it.custo_unitario is not none else '—' }}</td></tr>
+      <tr><td>Varejo</td><td class="num">{{ it.varejo_atual|float|brl if it.varejo_atual is not none else '—' }}</td><td class="num">{{ it.varejo_sugerido|float|brl if it.varejo_sugerido is not none else '—' }}</td></tr>
+      <tr><td>Atacado</td><td class="num">{{ it.atacado_atual|float|brl if it.atacado_atual is not none else '—' }}</td><td class="num">{{ it.atacado_sugerido|float|brl if it.atacado_sugerido is not none else '—' }}</td></tr>
+    </tbody></table></div>
+    {% if it.preco_recalculado %}<p><span class="o-badge o-badge-ok">Preço marcado para aplicar</span></p>{% endif %}
+    {% endif %}
+  </div>
+  <footer>{% if editavel and produto and not it.preco_recalculado %}<button class="o-btn o-btn-primary" type="submit">Formar preço</button>{% endif %}<button class="o-btn o-btn-secondary" type="button" data-dialog-close>Fechar</button></footer>
+</form>
+{% endblock %}

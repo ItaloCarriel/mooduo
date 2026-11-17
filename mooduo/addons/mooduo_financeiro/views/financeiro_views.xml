@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="utf-8"?>
+<mooduo>
+  <view id="mooduo_financeiro.grupo_form" model="fin.grupo_conta" type="form" priority="10">
+    <form string="Grupo de contas">
+      <sheet>
+        <div class="oe_title" name="title">
+          <h1><field name="nome" string="Nome do grupo" placeholder="ex.: Ativo" required="1"/></h1>
+        </div>
+        <group name="main">
+          <group name="prefixo" string="Prefixo do código">
+            <field name="prefixo_inicial" placeholder="1"/>
+            <field name="prefixo_final" placeholder="1"/>
+            <field name="grupo_pai_id"/>
+          </group>
+          <group name="empresa" string="Empresa">
+            <field name="company_id" widget="company_label" string="Pertence a"/>
+            <field name="shared" widget="share_toggle" string="Vale para todas as empresas do grupo"/>
+          </group>
+        </group>
+        <group name="contas" string="Contas deste grupo">
+          <group name="contas_a">
+            <field name="contas_ids">
+              <list>
+                <field name="codigo"/>
+                <field name="nome"/>
+                <field name="tipo"/>
+              </list>
+            </field>
+          </group>
+        </group>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_financeiro.grupo_list" model="fin.grupo_conta" type="list" priority="10">
+    <list string="Grupos de contas">
+      <field name="prefixo_inicial" string="Prefixo"/>
+      <field name="prefixo_final" string="Até"/>
+      <field name="nome" widget="link"/>
+      <field name="grupo_pai_id" string="Grupo pai"/>
+      <field name="company_id" string="Empresa" widget="company_label"/>
+    </list>
+  </view>
+  <view id="mooduo_financeiro.grupo_search" model="fin.grupo_conta" type="search" priority="10">
+    <search string="Buscar grupo de contas…">
+      <field name="nome"/>
+      <field name="prefixo_inicial"/>
+      <filter name="minha" string="Desta empresa" domain='[["company_id", "=", "$empresa"]]'/>
+    </search>
+  </view>
+
+  <view id="mooduo_financeiro.conta_form" model="fin.conta" type="form" priority="10">
+    <form string="Conta">
+      <sheet>
+        <div class="oe_title" name="title">
+          <h1><field name="nome" string="Nome da conta" placeholder="ex.: Caixa" required="1"/></h1>
+        </div>
+        <group name="main">
+          <group name="codigo" string="Conta">
+            <field name="codigo" class="mono" placeholder="1.01.001" required="1"/>
+            <field name="tipo"/>
+            <field name="conciliavel"/>
+            <field name="obsoleta"/>
+            <field name="nao_comercial"/>
+          </group>
+          <group name="empresa" string="Empresa">
+            <field name="company_id" widget="company_label" string="Pertence a"/>
+            <field name="shared" widget="share_toggle" string="Vale para todas as empresas do grupo"/>
+          </group>
+        </group>
+        <group name="classe">
+          <group name="classe_a" string="Classificação">
+            <field name="grupo_id"/>
+            <field name="grupo_interno"/>
+            <field name="traz_saldo_inicial"/>
+          </group>
+        </group>
+        <group name="notas" string="Notas internas">
+          <group name="notas_a"><field name="observacao" nolabel="1"/></group>
+        </group>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_financeiro.conta_list" model="fin.conta" type="list" priority="10">
+    <list string="Plano de contas">
+      <field name="codigo" class="mono" widget="link"/>
+      <field name="nome"/>
+      <field name="tipo"/>
+      <field name="grupo_interno"/>
+      <field name="grupo_id" string="Grupo"/>
+      <field name="conciliavel"/>
+      <field name="obsoleta"/>
+      <field name="company_id" string="Empresa" widget="company_label"/>
+    </list>
+  </view>
+  <view id="mooduo_financeiro.conta_search" model="fin.conta" type="search" priority="10">
+    <search string="Buscar por código ou nome…">
+      <field name="codigo"/>
+      <field name="nome"/>
+      <filter name="em_uso" string="Em uso" domain='[["obsoleta", "=", false]]'/>
+      <separator/>
+      <filter name="ativo" string="Ativo" domain='[["grupo_interno", "=", "ativo"]]'/>
+      <filter name="passivo" string="Passivo" domain='[["grupo_interno", "=", "passivo"]]'/>
+      <filter name="patrimonio" string="Patrimônio" domain='[["grupo_interno", "=", "patrimonio"]]'/>
+      <filter name="receita" string="Receita" domain='[["grupo_interno", "=", "receita"]]'/>
+      <filter name="despesa" string="Despesa" domain='[["grupo_interno", "=", "despesa"]]'/>
+      <filter name="minha" string="Desta empresa" domain='[["company_id", "=", "$empresa"]]'/>
+    </search>
+  </view>
+</mooduo>

@@ -164,7 +164,7 @@ def run_relay(relay_once=None) -> dict:
 async def lifespan(app: FastAPI):
     setup_logging("app")
     import_models(["mooduo_core", "mooduo_sync", "mooduo_settings", "mooduo_catalogo", "mooduo_clientes",
-                    "mooduo_studio"])
+                    "mooduo_financeiro", "mooduo_studio"])
     db.init_pool()
     try:
         from ..addons.mooduo_studio.models import load as studio_load
@@ -365,6 +365,8 @@ def _friendly_error(exc: Exception) -> str | None:
             return "Já existe um produto com esse código nesta empresa. Use outro código."
         if "parceiro" in d:
             return "Já existe um cliente com esse CPF/CNPJ. Procure-o na lista."
+        if "fin_conta" in d and "codigo" in d:
+            return "Já existe uma conta com esse código nesta empresa."
         if d == "core_company_cnpj_key":
             return "Já existe uma empresa com esse CNPJ. Procure-a na lista (pode estar arquivada)."
         if d == "core_user_login_key":
@@ -517,7 +519,10 @@ APPS: list[dict] = [
     {"key": "restaurante", "name": "Restaurante", "module": "mooduo_pos_restaurant"},
     {"key": "servicos", "name": "Serviços", "module": "mooduo_service"},
     {"key": "fiscal", "name": "Fiscal", "module": "mooduo_fiscal_br"},
-    {"key": "financeiro", "name": "Financeiro", "module": "mooduo_financeiro"},
+    {"key": "financeiro", "name": "Financeiro", "href": "/financeiro/contas", "module": "mooduo_financeiro",
+     "prefixes": ("/financeiro",), "menus": [
+         ("Configurações", [("Grupo de Contas", "/financeiro/grupos"),
+                            ("Plano de Contas", "/financeiro/contas")])]},
     {"key": "apps", "name": "Apps", "href": "/modulos", "module": "mooduo_core",
      "prefixes": ("/modulos",), "menus": [("Módulos", "/modulos"), ("Técnico", "/configuracoes/tecnico/modelos")]},
     # Como Configurações do Odoo: Configurações Gerais, Usuários e Empresas e Técnico (o Studio mora em Técnico).

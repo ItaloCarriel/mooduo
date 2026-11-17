@@ -16,80 +16,59 @@
 {% else %}<div class="o-item-modal">
   <header class="o-field-editor-head"><h2>Item {{ it.n }} · NF-e {{ n.numero }}</h2><button type="button" class="o-btn o-btn-secondary" data-dialog-close>Fechar</button></header>
 {% endif %}
-  <div class="o-title"><div>
-    <h1><span class="o-readonly">{{ it.descricao }}</span></h1>
-    <span class="o-title-partner">{{ it.codigo_fornecedor }} <span class="o-badge o-badge-{{ {'sem_produto': 'err', 'vinculado': 'ok'}.get(estado[0], 'wait') }}">{{ estado[1] }}</span></span>
-  </div></div>
-  {% if not editavel %}<div class="o-alert o-alert-info">{{ ui.icon('lock') }}<div>Esta nota já foi confirmada: o item só pode ser consultado.</div></div>{% endif %}
+  <div class="o-item-title"><b>{{ it.descricao }}</b> <span class="o-muted mono">{{ it.codigo_fornecedor }}</span> <span class="o-badge o-badge-{{ {'sem_produto': 'err', 'vinculado': 'ok'}.get(estado[0], 'wait') }}">{{ estado[1] }}</span></div>
+  {% if not editavel %}<div class="o-alert o-alert-info">{{ ui.icon('lock') }}<div>Nota confirmada: só consulta.</div></div>{% endif %}
 
   <div class="o-inner-group">
     <div class="o-group">
-      <div class="o-group-title">Na nota</div>
-      {{ campo('Quantidade comprada', qtd(it.qtd_comprada) ~ ' ' ~ (it.unidade or '')) }}
-      {{ campo('Valor de compra (unitário)', it.valor_unitario|float|brl) }}
+      <div class="o-group-title">Da nota (não muda)</div>
+      {{ campo('Quantidade', qtd(it.qtd_comprada) ~ ' ' ~ (it.unidade or '')) }}
+      {{ campo('Valor unitário', it.valor_unitario|float|brl) }}
       {{ campo('Desconto', it.desconto|float|brl) }}
-      {{ campo('Código de barras', it.gtin, 'mono') }}
-      {{ campo('NCM · CEST', (it.ncm or '') ~ ' · ' ~ (it.cest or '—')) }}
-      {{ campo('CFOP do fornecedor · de entrada', (it.cfop_xml or '') ~ ' · ' ~ (it.cfop_entrada or '—')) }}
+      {{ campo('CFOP do fornecedor', it.cfop_xml, 'mono') }}
     </div>
     <div class="o-group">
       <div class="o-group-title">Para o estoque</div>
-      {{ campo('Quantidade que entra', qtd(it.qtd_estoque)) }}
+      {{ campo('Entra no estoque', qtd(it.qtd_estoque)) }}
       {{ campo('Custo unitário', it.custo_unitario|float|brl if it.custo_unitario is not none else '') }}
-      {{ campo('Frete rateado', it.frete_rateado|float|brl) }}{{ campo('Outras despesas rateadas', it.outras_rateado|float|brl) }}
-      {% if produto %}{{ campo('Saldo no ponto de estoque', qtd(saldo)) }}{% endif %}
+      {% if produto %}{{ campo('Saldo atual', qtd(saldo)) }}{% endif %}
+      <div class="o-item-botoes">
+        <button type="button" class="o-btn o-btn-secondary" data-sub-url="{{ base }}/converter" {% if not editavel %}disabled{% endif %}>Converter unidade</button>
+        <button type="button" class="o-btn o-btn-secondary" data-sub-url="{{ base }}/preco" {% if not produto %}disabled{% endif %}>Formar preço</button>
+      </div>
     </div>
   </div>
+
+  <form method="post" action="{{ base }}/dados" data-loading><fieldset {% if not editavel %}disabled{% endif %} style="border:0;padding:0;margin:0">
+    <div class="o-group-title">Cadastro do item</div>
+    <div class="o-inner-group"><div class="o-group">
+      <div class="o-field"><label for="d-cfop">CFOP de entrada</label><div class="o-field-widget"><input id="d-cfop" name="cfop_entrada" value="{{ it.cfop_entrada or '' }}" class="mono" inputmode="numeric" maxlength="4"></div></div>
+      <div class="o-field"><label for="d-gtin">Código de barras</label><div class="o-field-widget"><input id="d-gtin" name="gtin" value="{{ it.gtin or '' }}" class="mono" inputmode="numeric"></div></div>
+    </div><div class="o-group">
+      <div class="o-field"><label for="d-ncm">NCM</label><div class="o-field-widget"><input id="d-ncm" name="ncm" value="{{ it.ncm or '' }}" class="mono" inputmode="numeric" maxlength="10"></div></div>
+      <div class="o-field"><label for="d-cest">CEST</label><div class="o-field-widget"><input id="d-cest" name="cest" value="{{ it.cest or '' }}" class="mono" inputmode="numeric" maxlength="9"></div></div>
+    </div></div>
+    {% if editavel %}<div class="o-wizard-foot"><button class="o-btn o-btn-primary" type="submit">Salvar</button></div>{% endif %}
+  </fieldset></form>
 
   <div class="o-notebook" data-tabs>
     <div class="o-notebook-headers" role="tablist">
       <button type="button" role="tab" data-tab="produto" class="active">Produto</button>
-      <button type="button" role="tab" data-tab="conversao">Conversão de unidade</button>
-      <button type="button" role="tab" data-tab="preco">Formação de preço</button>
       <button type="button" role="tab" data-tab="adicionais">Dados adicionais</button>
       <button type="button" role="tab" data-tab="outros">Grade e convênio</button>
     </div>
 
     <div class="o-notebook-page" data-tab-page="produto" role="tabpanel">
       {% if produto %}
-      <div class="o-alert o-alert-info">{{ ui.icon('check') }}<div>Vinculado a <b>{{ produto }}</b>. O vínculo guarda o código do fornecedor e a conversão para a próxima nota chegar pronta.</div></div>
+      <div class="o-alert o-alert-info">{{ ui.icon('check') }}<div>Vinculado a <b>{{ produto }}</b>.</div></div>
       {% if editavel %}<form method="post" action="{{ base }}/desvincular" data-confirm="O item volta a ficar sem produto." data-confirm-title="Desfazer o vínculo?" data-confirm-ok="Desfazer"><button class="o-btn o-btn-secondary" type="submit">Desfazer vínculo</button></form>{% endif %}
       {% elif editavel %}
-      <p>Este item ainda não tem produto. Procure um produto da casa para vincular, ou cadastre um a partir do item.</p>
-      <form method="get" action="/entrada/{{ n.id }}" style="display:flex;gap:6px;margin:8px 0"><input type="hidden" name="item" value="{{ it.n }}"><input name="q" value="{{ q }}" placeholder="Nome, código ou código de barras do produto" style="flex:1"><button class="o-btn o-btn-secondary" type="submit">Procurar</button></form>
+      <form method="get" action="/entrada/{{ n.id }}" style="display:flex;gap:6px;margin:0 0 8px"><input type="hidden" name="item" value="{{ it.n }}"><input name="q" value="{{ q }}" placeholder="Procurar produto (nome, código ou barras)" style="flex:1"><button class="o-btn o-btn-secondary" type="submit">Procurar</button></form>
       {% for pid, nome, preco in achados %}
       <form method="post" action="{{ base }}/vincular" style="display:flex;gap:8px;align-items:center;margin:2px 0"><input type="hidden" name="produto_id" value="{{ pid }}"><span style="flex:1">{{ nome }}</span><span class="o-muted">{{ preco|float|brl if preco is not none else '' }}</span><button class="o-btn o-btn-secondary" type="submit">Vincular</button></form>
-      {% else %}{% if q %}<p class="o-muted">Nenhum produto encontrado para "{{ q }}".</p>{% endif %}{% endfor %}
-      <form method="post" action="{{ base }}/cadastrar" style="margin-top:12px;display:flex;gap:6px;align-items:center">
-        <input name="sku" placeholder="Código do novo produto (opcional)" value="{{ it.codigo_fornecedor }}"><button class="o-btn o-btn-primary" type="submit">Cadastrar produto a partir do item</button></form>
-      {% endif %}
-    </div>
-
-    <div class="o-notebook-page" data-tab-page="conversao" role="tabpanel">
-      <p class="o-muted">Quando o fornecedor vende em caixa e você estoca em unidade: informe quantas unidades vêm em cada embalagem. A quantidade que entra e o custo unitário são recalculados.</p>
-      <div class="o-inner-group"><div class="o-group">
-        {{ campo('Quantidade comprada', qtd(it.qtd_comprada) ~ ' ' ~ (it.unidade or '')) }}
-        {{ campo('Valor de compra', it.valor_unitario|float|brl) }}
-      </div><div class="o-group">
-        {{ campo('Quantidade da embalagem', qtd(it.qtd_embalagem)) }}
-        {{ campo('Quantidade que entra no estoque', qtd(it.qtd_estoque)) }}
-      </div></div>
-      {% if editavel %}
-      <form method="post" action="{{ base }}/converter" style="display:flex;gap:6px;align-items:center">
-        <label for="qe">Quantidade da embalagem</label><input id="qe" name="qtd_embalagem" value="{{ qtd(it.qtd_embalagem) if it.conversao == 'multiplicar' else '' }}" inputmode="decimal" class="num" placeholder="ex.: 12 (vazio = sem conversão)">
-        <button class="o-btn o-btn-primary" type="submit">Converter</button></form>{% endif %}
-    </div>
-
-    <div class="o-notebook-page" data-tab-page="preco" role="tabpanel">
-      {% if not produto %}<p class="o-muted">Vincule o item a um produto para ver o preço atual e o sugerido.</p>{% else %}
-      <p class="o-muted">A formação de preço usa o valor da nota (com IPI, ST e rateios) como compra e recalcula custo e venda. Veja o atual ao lado do sugerido antes de aplicar.</p>
-      <div class="o-grid"><table class="o-grid-table"><thead><tr><th></th><th class="num">Atual</th><th class="num">Sugerido</th><th class="num">Diferença</th></tr></thead><tbody>
-        <tr><td>Custo unitário desta nota</td><td></td><td class="num">{{ it.custo_unitario|float|brl if it.custo_unitario is not none else '—' }}</td><td></td></tr>
-        <tr><td>Varejo</td><td class="num">{{ it.varejo_atual|float|brl if it.varejo_atual is not none else '—' }}</td><td class="num">{{ it.varejo_sugerido|float|brl if it.varejo_sugerido is not none else '—' }}</td><td class="num">{{ (it.varejo_sugerido - it.varejo_atual)|float|brl if it.varejo_sugerido is not none and it.varejo_atual is not none else '' }}</td></tr>
-        <tr><td>Atacado</td><td class="num">{{ it.atacado_atual|float|brl if it.atacado_atual is not none else '—' }}</td><td class="num">{{ it.atacado_sugerido|float|brl if it.atacado_sugerido is not none else '—' }}</td><td class="num">{{ (it.atacado_sugerido - it.atacado_atual)|float|brl if it.atacado_sugerido is not none and it.atacado_atual is not none else '' }}</td></tr>
-      </tbody></table></div>
-      {% if it.preco_recalculado %}<div class="o-alert o-alert-info">{{ ui.icon('check') }}<div>Preço marcado como recalculado. Ele entra no produto na confirmação, se "Custo e preço" estiver marcado nas opções da entrada.</div></div>
-      {% elif editavel %}<form method="post" action="{{ base }}/preco"><button class="o-btn o-btn-primary" type="submit">Formar preço de venda</button></form>{% endif %}
+      {% else %}{% if q %}<p class="o-muted">Nenhum produto para "{{ q }}".</p>{% endif %}{% endfor %}
+      <form method="post" action="{{ base }}/cadastrar" style="margin-top:10px;display:flex;gap:6px;align-items:center">
+        <input name="sku" placeholder="Código do novo produto" value="{{ it.codigo_fornecedor }}"><button class="o-btn o-btn-primary" type="submit">Cadastrar produto</button></form>
       {% endif %}
     </div>
 
@@ -105,12 +84,12 @@
           <div class="o-field"><label for="a-glp">GLP</label><input id="a-glp" name="glp" value="{{ ad.get('glp', '') }}"></div>
           {% if ad.get('veiculo') %}{{ campo('Veículo', ad.veiculo.chassi ~ ' · ' ~ ad.veiculo.cor ~ ' · ' ~ ad.veiculo.ano_modelo) }}{% endif %}
         </div></div></fieldset>
-        {% if editavel %}<div class="o-wizard-foot"><button class="o-btn o-btn-primary" type="submit">Salvar dados adicionais</button></div>{% endif %}
+        {% if editavel %}<div class="o-wizard-foot"><button class="o-btn o-btn-primary" type="submit">Salvar</button></div>{% endif %}
       </form>
     </div>
 
     <div class="o-notebook-page" data-tab-page="outros" role="tabpanel">
-      <div class="o-alert o-alert-info">{{ ui.icon('lock') }}<div><b>Ainda não disponível.</b> O lançamento de grade e a ligação do item a um convênio dependem de cadastros (grade de tamanhos/cores e convênios) que o Mooduo ainda não tem.</div></div>
+      <p class="o-muted">Grade e convênio ainda não existem no Mooduo.</p>
     </div>
   </div>
 {% if not fragment %}</div></div></div>{% else %}</div>{% endif %}

@@ -108,6 +108,14 @@ def _cli(base, title, one, plural, new_label, *, female=False, empty_text=""):
     return cfg
 
 
+def _fin(base, title, one, plural, new_label, *, female=False, empty_text=""):
+    cfg = _aux(base, title, one, plural, new_label, empty_text=empty_text, female=female)
+    cfg["app"] = "financeiro"
+    cfg["archive_one"] = "some das listas. O histórico que já usou este cadastro continua salvo."
+    cfg["archive_many"] = "Os registros selecionados somem das listas. O histórico continua salvo."
+    return cfg
+
+
 CONFIG.update({
     "fiscal.ncm": _aux("/catalogo/ncm", "NCM", "NCM", "NCMs", "Cadastrar NCM", _clean_codigo(8, "O NCM"),
                        "Os produtos só escolhem NCMs cadastrados aqui."),
@@ -131,6 +139,11 @@ CONFIG.update({
     "clientes.avulso": _cli("/clientes/avulsos", "Clientes avulsos", "cliente avulso", "clientes avulsos",
                             "Cadastrar avulso",
                             empty_text="No cupom: nome, endereço, documento e e-mail. No posto, também inscrição, placa e km."),
+    "fin.grupo_conta": _fin("/financeiro/grupos", "Grupo de Contas", "grupo de contas", "grupos de contas",
+                            "Cadastrar grupo",
+                            empty_text="O grupo cobre um intervalo de códigos. A conta entra sozinha, pelo prefixo."),
+    "fin.conta": _fin("/financeiro/contas", "Plano de Contas", "conta", "contas", "Cadastrar conta", female=True,
+                      empty_text="Código, nome e tipo. O grupo é calculado pelo prefixo do código."),
 })
 
 
@@ -738,5 +751,5 @@ _routes("core.company", "/configuracoes/empresas")
 _routes("core.user", "/configuracoes/usuarios")
 for _model in ("fiscal.ncm", "fiscal.cest", "fiscal.grupo_tributacao", "catalogo.fabricante", "catalogo.marca",
                "catalogo.linha", "catalogo.sublinha", "clientes.classe", "clientes.grupo",
-               "clientes.classe_fiscal", "clientes.avulso"):
+               "clientes.classe_fiscal", "clientes.avulso", "fin.grupo_conta", "fin.conta"):
     _routes(_model, CONFIG[_model]["base"])

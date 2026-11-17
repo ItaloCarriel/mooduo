@@ -51,6 +51,13 @@ def test_fluxo_pelas_telas(web, conn, companies):
         frag = web.get(f"{base}/item/1?modal=1").text
         assert "Cadastrar produto" in frag and "<html" not in frag and "o-item-modal" in frag
         assert 'data-modal-url="' in nota and "Cadastrar todos os produtos" in nota
+        # janelas pequenas de converter e de preço, e o cadastro do item editável (sem mexer nos valores da nota)
+        assert "Unidades por" in web.get(f"{base}/item/1/converter?modal=1&volta=nota").text
+        assert "Formação de preço" in web.get(f"{base}/item/1/preco?modal=1").text
+        assert 'data-sub-url' in nota
+        r3 = web.post(f"{base}/item/1/dados", data={"cfop_entrada": "1102", "gtin": "7891000100103", "ncm": "23091000", "cest": "", "_volta": "nota"}, follow_redirects=False)
+        assert r3.status_code == 303 and r3.headers["location"] == base
+        assert "1102" in web.get(f"{base}/item/1?modal=1").text
         # fornecedor cadastrado sozinho ao abrir a entrada; sem CNPJ/IE/endereço na tela
         assert "Cadastrado" in nota and "Cadastrar este fornecedor" not in nota
         # um clique cadastra todos os produtos; não cria duplicado se repetir

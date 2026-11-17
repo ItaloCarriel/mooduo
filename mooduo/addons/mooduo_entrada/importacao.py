@@ -304,6 +304,21 @@ def formar_preco(env, nota, item):
     return item
 
 
+def editar_item(env, nota, item, *, cfop_entrada=None, gtin=None, ncm=None, cest=None):
+    """Cadastro do item: o que não é valor da nota. Quantidades, valores e descontos da NF-e não mudam aqui."""
+    _so_rascunho(nota)
+
+    def so_digitos(v, n, rotulo):
+        d = "".join(c for c in str(v or "") if c.isdigit())
+        if d and n and len(d) != n:
+            raise EntradaErro(f"{rotulo} precisa ter {n} números.")
+        return d or None
+
+    item.write({"cfop_entrada": so_digitos(cfop_entrada, 4, "O CFOP"), "gtin": so_digitos(gtin, 0, "O código de barras"),
+                "ncm": so_digitos(ncm, 8, "O NCM") or item.ncm, "cest": so_digitos(cest, 7, "O CEST")})
+    return item
+
+
 def estado_item(item) -> tuple[str, str]:
     """(chave, rótulo) do estado visível da linha."""
     if not item.produto_id:

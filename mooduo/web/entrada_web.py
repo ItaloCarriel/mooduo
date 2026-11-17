@@ -279,6 +279,30 @@ def item(request: Request, nid: uuid.UUID, n: int):
                   editavel=nota_d["estado"] == "rascunho", fragment=request.query_params.get("modal") == "1")
 
 
+def _destino_item(nid, n, f) -> str:
+    return f"/entrada/{nid}" if (f.get("_volta") or "") == "nota" else f"/entrada/{nid}?item={n}"
+
+
+def _pequena(template: str):
+    def rota(request: Request, nid: uuid.UUID, n: int):
+        ctx = load_context(request)
+        with env_of(ctx) as env:
+            nota_, it = _item(env, nid, n)
+            if it is None:
+                return HTMLResponse("Item não encontrado.", status_code=404)
+            d = dict(it._records[0])
+            nota_d = dict(nota_._records[0])
+            prod = env["core.produto"].browse([it.produto_id]) if it.produto_id else None
+            produto = prod.display_name if prod else None
+        return render(request, template, ctx, n=nota_d, it=d, produto=produto, editavel=nota_d["estado"] == "rascunho",
+                      volta=request.query_params.get("volta") or "item", fragment=True)
+    return rota
+
+
+router.add_api_route("/entrada/{nid}/item/{n}/converter", _pequena("entrada_conv.html"), methods=["GET"], response_class=HTMLResponse)
+router.add_api_route("/entrada/{nid}/item/{n}/preco", _pequena("entrada_preco.html"), methods=["GET"], response_class=HTMLResponse)
+
+
 def _acao_item(nid, n, fn, ok: str):
     async def handler(request: Request):
         ctx = load_context(request)
@@ -289,8 +313,8 @@ def _acao_item(nid, n, fn, ok: str):
                 fn(env, nota_, it, f)
             toast(request, "success", ok)
         except Exception as exc:  # noqa: BLE001
-            return _erro(request, exc, f"/entrada/{nid}?item={n}")
-        return _voltar(request, f"/entrada/{nid}?item={n}")
+            return _erro(request, exc, _destino_item(nid, n, f))
+        return _voltar(request, _destino_item(nid, n, f))
     return handler
 
 
@@ -303,6 +327,9 @@ def _registrar_acoes():
         "converter": (lambda env, nota_, it, f: I.converter_unidade(env, nota_, it, qtd_embalagem=_dec(f.get("qtd_embalagem"))),
                       "Conversão aplicada: quantidade e custo recalculados."),
         "preco": (lambda env, nota_, it, f: I.formar_preco(env, nota_, it), "Preço sugerido marcado para aplicar na confirmação."),
+        "dados": (lambda env, nota_, it, f: I.editar_item(
+            env, nota_, it, cfop_entrada=f.get("cfop_entrada"), gtin=f.get("gtin"), ncm=f.get("ncm"), cest=f.get("cest")),
+            "Dados do item salvos."),
         "adicionais": (lambda env, nota_, it, f: I.informar_adicionais(
             env, nota_, it, **{k: (f.get(k) or "").strip() for k in ("lote", "fabricacao", "validade", "anvisa", "anp", "glp")}),
             "Dados adicionais salvos."),

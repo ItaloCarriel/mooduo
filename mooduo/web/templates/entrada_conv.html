@@ -1,0 +1,16 @@
+{% extends "_fragment.html" %}
+{% macro qtd(v) -%}{% if v is not none %}{{ '{:f}'.format(v.normalize()).replace('.', ',') }}{% endif %}{%- endmacro %}
+{% block content %}
+{% set base = '/entrada/' ~ n.id ~ '/item/' ~ it.n %}
+<form method="post" action="{{ base }}/converter" data-loading>
+  <input type="hidden" name="_volta" value="{{ volta }}">
+  <header><h2>Converter unidade</h2></header>
+  <div class="o-modal-body">
+    <div class="o-field"><span class="o-label">Comprado</span><div class="o-field-widget"><span class="o-readonly">{{ qtd(it.qtd_comprada) }} {{ it.unidade or '' }}</span></div></div>
+    <div class="o-field"><label for="cv-q">Unidades por {{ it.unidade or 'embalagem' }}</label><div class="o-field-widget"><input id="cv-q" name="qtd_embalagem" value="{{ qtd(it.qtd_embalagem) if it.conversao == 'multiplicar' else '' }}" inputmode="decimal" class="num" placeholder="vazio = sem conversão" {% if not editavel %}disabled{% endif %} autofocus></div></div>
+    <div class="o-field"><span class="o-label">Entra no estoque</span><div class="o-field-widget"><span class="o-readonly">{{ qtd(it.qtd_estoque) }}</span></div></div>
+    <div class="o-field"><span class="o-label">Custo unitário</span><div class="o-field-widget"><span class="o-readonly">{{ it.custo_unitario|float|brl if it.custo_unitario is not none else '—' }}</span></div></div>
+  </div>
+  <footer>{% if editavel %}<button class="o-btn o-btn-primary" type="submit">Converter</button>{% endif %}<button class="o-btn o-btn-secondary" type="button" data-dialog-close>Fechar</button></footer>
+</form>
+{% endblock %}

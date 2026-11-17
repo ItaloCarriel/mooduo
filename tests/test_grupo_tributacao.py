@@ -19,7 +19,7 @@ def test_ncm_escolhido_puxa_grupo_e_tributacao(make_env):
     with make_env("A") as env:
         g = _grupo(env, "Ração")
         env["catalogo.grupo_reducao_uf"].create({"grupo_id": g.id, "uf": "RO", "reducao_icms_percentual": Decimal("12")})
-        ncm = env["fiscal.ncm"].create({"codigo": "23091000", "descricao": "Ração"})
+        ncm = env["fiscal.ncm"].create({"codigo": "99999991", "descricao": "Ração"})
         env["catalogo.grupo_vinculo"].create({"grupo_id": g.id, "ncm_id": ncm.id})
         p = env["core.produto"].create({"sku": "GT-1", "nome": "Racao", "ncm_id": ncm.id})
         assert p.grupo_tributacao_id == g.id

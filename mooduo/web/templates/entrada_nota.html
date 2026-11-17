@@ -104,11 +104,13 @@
                 <td class="num o-col-fiscal">{{ i.frete_rateado|float|brl if i.frete_rateado else '' }}</td>
                 <td class="num">{% if i.varejo_atual is not none %}{{ i.varejo_atual|float|brl }} → {{ i.varejo_sugerido|float|brl if i.varejo_sugerido is not none else '—' }}{% if i.dif_varejo %} <small class="o-muted">({{ '+' if i.dif_varejo > 0 }}{{ i.dif_varejo|float|brl }})</small>{% endif %}{% endif %}</td>
                 <td class="num">{% if i.atacado_atual is not none %}{{ i.atacado_atual|float|brl }} → {{ i.atacado_sugerido|float|brl if i.atacado_sugerido is not none else '—' }}{% if i.dif_atacado %} <small class="o-muted">({{ '+' if i.dif_atacado > 0 }}{{ i.dif_atacado|float|brl }})</small>{% endif %}{% endif %}</td>
-                <td><a class="o-btn o-btn-secondary" href="/entrada/{{ n.id }}/item/{{ i.n }}" data-modal-url="/entrada/{{ n.id }}/item/{{ i.n }}">Abrir</a></td>
+                <td class="o-row-acoes"><a class="o-btn o-btn-secondary" href="/entrada/{{ n.id }}/item/{{ i.n }}" data-modal-url="/entrada/{{ n.id }}/item/{{ i.n }}">Abrir</a>
+                  {% if rascunho %}<button type="button" class="o-btn o-btn-secondary" data-sub-url="/entrada/{{ n.id }}/item/{{ i.n }}/converter?volta=nota">Converter</button>
+                  <button type="button" class="o-btn o-btn-secondary" data-sub-url="/entrada/{{ n.id }}/item/{{ i.n }}/preco?volta=nota" {% if not i.produto_id %}disabled{% endif %}>Preço</button>{% endif %}</td>
               </tr>
             {% endfor %}
             </tbody></table></div>
-          <p class="o-muted small">Clique na linha para abrir o item e vincular o produto, converter a unidade, formar o preço ou informar lote, validade e outros dados.</p>
+          <p class="o-muted small">Clique na linha para abrir o item.</p>
         </div>
 
         <div class="o-notebook-page" data-tab-page="opcoes" role="tabpanel">
@@ -201,6 +203,7 @@
   </div>
 </div>
 
+<dialog class="o-modal" id="sub-modal" aria-label="Item da nota"><div data-sub-body></div></dialog>
 <dialog class="o-modal o-modal-wide o-field-modal" id="item-modal" aria-label="Item da nota"><div data-item-modal-body></div></dialog>
 {% if item_auto %}<span hidden data-modal-autoopen="{{ item_auto }}"></span>{% endif %}
 {% endblock %}

@@ -868,3 +868,9 @@ code.o-domain { font-family: var(--mooduo-font-mono); font-size: 12px; backgroun
 .o-picker .o-grid-table td, .o-picker .o-grid-table th { padding: 6px 10px; }
 .o-picker .o-pk-more { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
 .o-grid[data-grid] [data-pick-label] { display: inline-block; min-height: 1.4em; }
+
+/* Item da entrada: janela enxuta */
+.o-item-modal .o-item-title { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 0 0 10px; font-size: 1rem; }
+.o-item-botoes { display: flex; gap: 8px; margin-top: 8px; }
+.o-row-acoes { white-space: nowrap; }
+.o-row-acoes .o-btn { padding: 2px 10px; }

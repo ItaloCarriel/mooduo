@@ -440,10 +440,31 @@
         body.innerHTML = html;
         initTabs(body);
         $$("[data-dialog-close]", body).forEach(function (b) { b.addEventListener("click", function () { idlg.close(); }); });
+        bindSub(body);
         if (!idlg.open) idlg.showModal();
       })
       .catch(function () { window.location = url; });
   }
+  // janela pequena (converter, preço) por cima da nota ou da janela do item
+  var sdlg = document.getElementById("sub-modal");
+  function openSub(url) {
+    if (!sdlg || !sdlg.showModal || !window.fetch) { window.location = url; return; }
+    fetch(url + (url.indexOf("?") < 0 ? "?" : "&") + "modal=1", { credentials: "same-origin" })
+      .then(function (r) { return r.text(); })
+      .then(function (html) {
+        var body = $("[data-sub-body]", sdlg);
+        body.innerHTML = html;
+        $$("[data-dialog-close]", body).forEach(function (b) { b.addEventListener("click", function () { sdlg.close(); }); });
+        if (!sdlg.open) sdlg.showModal();
+        var f = $("input:not([type=hidden])", body); if (f) f.focus();
+      });
+  }
+  function bindSub(root) {
+    $$("[data-sub-url]", root).forEach(function (el) {
+      el.addEventListener("click", function (ev) { ev.preventDefault(); ev.stopPropagation(); openSub(el.dataset.subUrl); });
+    });
+  }
+  bindSub(document);
   $$("[data-modal-url]").forEach(function (el) {
     el.addEventListener("click", function (ev) {
       if (el.tagName === "TR" && ev.target.closest("a,button,input,select,textarea,label")) return;

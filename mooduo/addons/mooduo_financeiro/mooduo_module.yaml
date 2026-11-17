@@ -1,12 +1,27 @@
 name: mooduo_financeiro
-display_name: "Financeiro / Caixa"
-version: "0.0.1"
+display_name: "Financeiro"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
 license: "Proprietary"
 author: "Mooduo"
 category: "Financeiro"
-summary: "Sessões de caixa, movimentos append-only, formas de pagamento — planejado"
+summary: "Plano de contas e grupo de contas. A conta entra no grupo pelo prefixo do código."
+application: false
+countries: [br]
 runtime: both
-installable: false
 depends: [mooduo_core, mooduo_sync]
+auto_install: false
+models:
+  - fin.grupo_conta
+  - fin.conta
 multi_company:
-  transactional_models: [fin.sessao_caixa, fin.movimento_caixa]
+  shared_models_allowed: [fin.grupo_conta, fin.conta]
+  company_field: company_id
+sync:
+  contract_version: 1
+  publish:
+    - fin.grupo_conta.criado@v1
+    - fin.grupo_conta.alterado@v1
+    - fin.conta.criado@v1
+    - fin.conta.alterado@v1
+  conflict_policy: cloud_wins_audited

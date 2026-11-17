@@ -1,0 +1,37 @@
+/* ==========================================================================
+   views/kanban.css — Kanban View (Odoo 19 <kanban default_group_by> + <t t-name="card">)
+   ========================================================================== */
+.mo-kanban { display: flex; gap: var(--mooduo-space-md); padding: var(--mooduo-space-md) var(--mooduo-grid-margin); overflow-x: auto; align-items: flex-start; }
+.mo-kanban--ungrouped { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.mo-kanban__column { flex: 0 0 300px; display: flex; flex-direction: column; gap: var(--mooduo-space-sm); padding: var(--mooduo-space-sm); border-radius: var(--mooduo-radius-lg); background: color-mix(in srgb, var(--mooduo-line) 45%, var(--mooduo-bg)); min-height: 200px; transition: background-color var(--mooduo-motion-base), outline-color var(--mooduo-motion-base); outline: 2px dashed transparent; outline-offset: -2px; }
+.mo-kanban__column.is-drop-target { background: var(--mooduo-primary-tint); outline-color: var(--mooduo-primary); }
+.mo-kanban__header { display: flex; align-items: center; justify-content: space-between; gap: var(--mooduo-space-sm); padding: var(--mooduo-space-xs) var(--mooduo-space-xs) 0; }
+.mo-kanban__header h3 { margin: 0; font: var(--mooduo-weight-semibold) var(--mooduo-fs-body)/1.2 var(--mooduo-font-heading); color: var(--mooduo-text); }
+.mo-kanban__counter { font: var(--mooduo-weight-semibold) var(--mooduo-fs-caption)/1 var(--mooduo-font-body); color: var(--mooduo-text-muted); font-variant-numeric: tabular-nums; }
+.mo-kanban__progress { display: flex; height: 4px; border-radius: 2px; overflow: hidden; background: var(--mooduo-border); margin: 0 var(--mooduo-space-xs); }
+.mo-kanban__progress span { display: block; }
+
+.mo-card { position: relative; display: flex; flex-direction: column; gap: var(--mooduo-space-sm); padding: var(--mooduo-space-md); background: var(--mooduo-surface); border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-lg); box-shadow: var(--mooduo-shadow-sm); cursor: pointer; transition: box-shadow var(--mooduo-motion-fast), transform var(--mooduo-motion-fast), border-color var(--mooduo-motion-fast); }
+.mo-card:hover { box-shadow: var(--mooduo-shadow-md); border-color: var(--mooduo-border-strong); }
+.mo-card:focus-visible { outline: none; box-shadow: var(--mooduo-focus-ring); }
+.mo-card.is-dragging { transform: rotate(2deg); box-shadow: var(--mooduo-shadow-lg); opacity: .92; }
+.mo-card__head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--mooduo-space-sm); }
+.mo-card__title { margin: 0; font: var(--mooduo-weight-semibold) var(--mooduo-fs-body)/1.25 var(--mooduo-font-body); color: var(--mooduo-text); }
+.mo-card__value { font: var(--mooduo-weight-semibold) var(--mooduo-fs-body)/1 var(--mooduo-font-body); font-variant-numeric: tabular-nums; color: var(--mooduo-text); white-space: nowrap; }
+.mo-card__meta { font-size: var(--mooduo-fs-small); color: var(--mooduo-text-muted); }
+.mo-card__foot { display: flex; justify-content: space-between; align-items: center; gap: var(--mooduo-space-sm); padding-top: var(--mooduo-space-sm); border-top: 1px solid var(--mooduo-border); }
+.mo-card__quick { display: inline-flex; gap: 2px; }
+.mo-card__quick button { width: 32px; height: 32px; border: 0; border-radius: var(--mooduo-radius-sm); background: transparent; color: var(--mooduo-text-muted); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.mo-card__quick button:hover { background: var(--mooduo-bg); color: var(--mooduo-text); }
+.mo-card__quick svg { width: 18px; height: 18px; }
+
+/* Faixa de status do card (cor + rótulo no badge do rodapé) */
+.mo-card[data-status]::before { content: ""; position: absolute; left: -1px; top: 12px; bottom: 12px; width: 4px; border-radius: 0 2px 2px 0; background: var(--_st, transparent); }
+.mo-card[data-status="free"]      { --_st: var(--mooduo-success); }
+.mo-card[data-status="occupied"]  { --_st: var(--mooduo-secondary); }
+.mo-card[data-status="payment"]   { --_st: var(--mooduo-warning); }
+.mo-card[data-status="conflict"]  { --_st: var(--mooduo-danger); }
+
+/* Mesa (PDV Restaurante): card quadrado tocável */
+.mo-table-card { aspect-ratio: 1 / 1; min-height: 120px; justify-content: space-between; }
+.mo-table-card .mo-card__title { font: var(--mooduo-weight-bold) var(--mooduo-fs-h2)/1 var(--mooduo-font-heading); }

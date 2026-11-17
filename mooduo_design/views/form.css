@@ -1,0 +1,55 @@
+/* ==========================================================================
+   views/form.css — Form View (Odoo 19: <form><header/><sheet/><chatter/></form>)
+   ========================================================================== */
+.mo-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--mooduo-space-lg); padding: var(--mooduo-space-lg) var(--mooduo-grid-margin); }
+.mo-form--with-chatter { grid-template-columns: minmax(0, 1fr) 380px; }
+@media (max-width: 1279px) { .mo-form--with-chatter { grid-template-columns: minmax(0, 1fr); } }
+
+/* <header>: botões à esquerda (Odoo) → Mooduo: statusbar à esquerda, ação primária à direita */
+.mo-form__header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--mooduo-space-sm); max-width: var(--mooduo-sheet-max); margin: 0 auto; width: 100%; }
+.mo-form__header-actions { display: flex; gap: var(--mooduo-space-sm); align-items: center; }
+
+/* <sheet> */
+.mo-sheet { max-width: var(--mooduo-sheet-max); width: 100%; margin: 0 auto; background: var(--mooduo-surface); border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-lg); box-shadow: var(--mooduo-shadow-sm); padding: var(--mooduo-space-lg) var(--mooduo-space-xl); }
+.mo-sheet__title { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--mooduo-space-md); margin-bottom: var(--mooduo-space-lg); }
+.mo-sheet__title h1 { margin: 0; font: var(--mooduo-weight-bold) var(--mooduo-fs-h1)/var(--mooduo-lh-heading) var(--mooduo-font-heading); letter-spacing: var(--mooduo-tracking-heading); color: var(--mooduo-text); }
+.mo-sheet__subtitle { margin-top: 4px; font-size: var(--mooduo-fs-small); color: var(--mooduo-text-muted); }
+
+/* button_box (smart buttons) */
+.mo-button-box { display: flex; flex-wrap: wrap; gap: var(--mooduo-space-sm); justify-content: flex-end; }
+.mo-smart-btn { display: inline-flex; align-items: center; gap: var(--mooduo-space-sm); height: 44px; padding: 0 var(--mooduo-space-md); border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md); background: var(--mooduo-surface); color: var(--mooduo-text); font-size: var(--mooduo-fs-small); cursor: pointer; }
+.mo-smart-btn strong { font-variant-numeric: tabular-nums; }
+.mo-smart-btn:hover { background: var(--mooduo-primary-tint); }
+
+/* <group> externo = 2 colunas; <group string> = seção com label em CAPS */
+.mo-group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--mooduo-space-lg) var(--mooduo-space-xl); }
+@media (max-width: 767px) { .mo-group { grid-template-columns: 1fr; } }
+.mo-group__section-title { grid-column: 1 / -1; margin: 0; padding-bottom: var(--mooduo-space-xs); border-bottom: 1px solid var(--mooduo-border); font: var(--mooduo-weight-semibold) var(--mooduo-fs-caption)/1 var(--mooduo-font-body); letter-spacing: var(--mooduo-tracking-caps); text-transform: uppercase; color: var(--mooduo-text-muted); }
+.mo-inner-group { display: grid; gap: var(--mooduo-space-sm); align-content: start; }
+.mo-inner-group > h3 { margin: 0 0 var(--mooduo-space-xs); padding-bottom: var(--mooduo-space-xs); border-bottom: 1px solid var(--mooduo-border); font: var(--mooduo-weight-semibold) var(--mooduo-fs-caption)/1 var(--mooduo-font-body); letter-spacing: var(--mooduo-tracking-caps); text-transform: uppercase; color: var(--mooduo-text-muted); }
+.mo-field { display: grid; grid-template-columns: 40% 1fr; align-items: center; gap: var(--mooduo-space-sm); min-height: var(--mooduo-control-md); }
+.mo-field > label { font: var(--mooduo-weight-semibold) var(--mooduo-fs-small)/1.3 var(--mooduo-font-body); color: var(--mooduo-text); }
+.mo-field__value { font-size: var(--mooduo-fs-body); color: var(--mooduo-text); min-width: 0; overflow-wrap: anywhere; }
+.mo-field__value--mono { font-family: var(--mooduo-font-mono); font-size: var(--mooduo-fs-small); }
+@media (max-width: 767px) { .mo-field { grid-template-columns: 1fr; gap: 4px; } }
+
+/* <notebook> */
+.mo-notebook { margin-top: var(--mooduo-space-lg); }
+.mo-notebook__tabs { display: flex; gap: var(--mooduo-space-xs); border-bottom: 1px solid var(--mooduo-border); overflow-x: auto; scrollbar-width: none; }
+.mo-notebook__tab { padding: var(--mooduo-space-sm) var(--mooduo-space-md); border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; font: var(--mooduo-weight-semibold) var(--mooduo-fs-small)/1 var(--mooduo-font-body); color: var(--mooduo-text-muted); cursor: pointer; white-space: nowrap; }
+.mo-notebook__tab:hover { color: var(--mooduo-text); }
+.mo-notebook__tab[aria-selected="true"] { color: var(--mooduo-primary); border-bottom-color: var(--mooduo-primary); }
+.mo-notebook__panel { padding-top: var(--mooduo-space-md); }
+
+/* Totais (subtotal/total à direita, números tabulares) */
+.mo-totals { margin-left: auto; width: min(360px, 100%); display: grid; gap: 6px; padding-top: var(--mooduo-space-md); font-variant-numeric: tabular-nums; }
+.mo-totals div { display: flex; justify-content: space-between; font-size: var(--mooduo-fs-small); color: var(--mooduo-text-muted); }
+.mo-totals .mo-totals__grand { padding-top: var(--mooduo-space-sm); border-top: 1px solid var(--mooduo-border); font: var(--mooduo-weight-semibold) var(--mooduo-fs-numeric)/1 var(--mooduo-font-body); color: var(--mooduo-text); }
+
+/* <chatter/> — só retaguarda; oculto em formulários operacionais (PDV) */
+.mo-chatter { background: var(--mooduo-surface); border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-lg); padding: var(--mooduo-space-md); align-self: start; }
+.mo-chatter__actions { display: flex; gap: var(--mooduo-space-xs); margin-bottom: var(--mooduo-space-md); flex-wrap: wrap; }
+.mo-chatter__msg { display: grid; grid-template-columns: 32px 1fr; gap: var(--mooduo-space-sm); padding: var(--mooduo-space-sm) 0; border-top: 1px solid var(--mooduo-border); font-size: var(--mooduo-fs-small); }
+.mo-chatter__avatar { width: 32px; height: 32px; border-radius: var(--mooduo-radius-md); background: var(--mooduo-primary-soft); color: var(--mooduo-primary); display: grid; place-items: center; font-weight: 600; font-size: 12px; }
+.mo-chatter__meta { color: var(--mooduo-text-muted); font-size: var(--mooduo-fs-caption); }
+.mo-pos .mo-chatter, .mo-form--operational .mo-chatter { display: none; }

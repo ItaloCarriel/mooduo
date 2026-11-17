@@ -52,7 +52,7 @@ Assets (reconstruções vetoriais a partir do BB; substituir pelos arquivos ofic
 | P3 | **Consistência modular** | Todo módulo parece parte do mesmo sistema. | Mesmos 4 view types, mesmo control panel, mesmos tokens. Módulo novo não cria componente sem RFC no DS. |
 | P4 | **Híbrido visível, sem alarme** | O usuário sabe se está sincronizado, sincronizando, operando local ou com conflito. | Indicador persistente; offline comunicado com calma ("operando local", âmbar); vermelho só quando o usuário precisa agir. |
 | P5 | **Brasileiro na essência** | Fiscal, pagamento e linguagem da realidade local. | NFC-e, NF-e, NFS-e, Pix e TEF pelo nome; vocabulário do balcão (seção 12.4); formatos `R$ 1.234,56`, `dd/mm/aaaa`, CPF/CNPJ mascarados. |
-| P6 | **Simples e direto** | Menos decisões por tela, menos campos, menos texto. | Regras da seção 12: ≤ 5 campos por seção visível, stepper para fluxos complexos, confirmação só no que é destrutivo. |
+| P6 | **Simples e direto** | Fácil de usar antes de ser completo ([brief de usabilidade](Mooduo_Usabilidade.md)). | Regras U1–U10 da seção 12: uma tarefa por tela, ≤ 5 campos por seção visível, passo a passo com progresso, feedback < 1s, confirmação só no que é destrutivo. |
 | P7 | **Status nunca só por cor** | Cor + ícone + texto em todo status. | Badges com ponto/ícone; decorações de lista sempre acompanhadas de badge [BB §05, §08]. |
 
 ---
@@ -676,7 +676,7 @@ O sprite `mooduo_design/assets/icons.svg` contém esses símbolos; uso: `<svg cl
 | Pagamento | `xl` 56px: **Pagar com Pix** (primário, largura total) · Dinheiro · Cartão (neutros) [BB §06-A] |
 | Finalizar | Stepper Itens → Pagamento → Nota fiscal (3.6); NFC-e sai sozinha, inclusive em contingência |
 | Cores | Indicador híbrido no topo; estoque negativo = badge âmbar "Sem estoque" (não vermelho, não bloqueia) |
-| Primeira venda | Tour de 3 passos (12.3) |
+| Primeira venda | Tour de 3 passos (4.7, 12.3) |
 | Teclado | F2 buscar produto, F4 pagar, Esc voltar — atalhos exibidos no rótulo em tooltip |
 
 ### 10.2 PDV Restaurante (`mooduo_pos_restaurant`)
@@ -792,55 +792,62 @@ Mapeamento de classes Odoo → Mooduo (para o renderer de views do Mooduo):
 
 ## 12. Usabilidade (Simples e Direto)
 
-> Consolidado a partir do brief complementar de usabilidade enviado pelo usuário (mensagem t7u). Texto integral do brief: `docs/Mooduo_Usabilidade.md` (**pendente** — será adicionado com o texto literal do brief). Em caso de divergência, o brief integral prevalece; as regras U9 e U10 são complementos deste Design System a confirmar contra o brief.
+> Fonte: brief complementar de usabilidade do usuário, texto integral em [`docs/Mooduo_Usabilidade.md`](Mooduo_Usabilidade.md). Regras, checklist e exemplos abaixo são **literais do brief**; a coluna "Aplicação no Design System" e a seção 12.4 são deste DS. Em caso de divergência, o brief prevalece.
+>
+> **Instrução principal:** o Mooduo deve ser **fácil de usar antes de ser completo**. A interface prioriza a clareza sobre a densidade de informação. O usuário não deve precisar de treinamento para realizar as tarefas do dia a dia.
 
-### 12.1 As 10 regras obrigatórias
+### 12.1 Regras de usabilidade (obrigatórias)
 
-| # | Regra | Aplicação no Design System |
+| # | Regra (brief) | Aplicação no Design System |
 |---|---|---|
-| U1 | **Uma tarefa por tela** | Cada tela/modal resolve uma coisa (vender, cobrar, emitir). Telas com duas tarefas são divididas ou viram stepper |
-| U2 | **Máximo de 5 campos por seção visível** | `<group string>` com ≤ 5 campos; excedentes vão para aba do notebook ou "Mais detalhes" recolhido |
-| U3 | **Stepper para fluxos complexos** | Finalizar venda/NFC-e, fechar conta, abrir OS usam `.mo-stepper` (3.6), máx. 4 passos, Voltar sempre disponível |
-| U4 | **Mensagens curtas e acionáveis** | Até 2 frases: o que aconteceu + o que fazer. Botão com verbo. Ex.: "Pix não confirmado. Peça para o cliente mostrar o comprovante." |
-| U5 | **Sem jargão** | Vocabulário do balcão (12.4); termos técnicos só na documentação [BB §04] |
-| U6 | **Confirmação só para ações destrutivas** | Tabela 9.3; o resto executa direto com "Desfazer" quando reversível |
-| U7 | **Tour guiado de 3 passos na primeira venda** | `.mo-tour`: (1) Toque no produto → (2) Confira o total → (3) Escolha o pagamento. Pulável, aparece uma vez por operador, nunca bloqueia o caixa |
-| U8 | **Status híbrido sempre visível, sem alarmismo** | `.mo-sync` em toda tela; offline em âmbar "operando local"; vermelho só com ação |
-| U9 | **Uma ação primária, sempre no mesmo lugar** | Retaguarda: topo direito do header; PDV/wizard: rodapé direito; demais ações em secundário ou "Mais ▾" |
-| U10 | **Padrões inteligentes, menos digitação** | Empresa, data, caixa e "Consumidor final" pré-preenchidos; último método de pagamento sugerido; busca aceita CPF/CNPJ com ou sem máscara |
+| U1 | **Uma tarefa por tela.** Cada tela tem um objetivo claro. Se houver mais de uma ação principal, a tela está errada. | Um único `.mo-btn--primary` por tela/modal (lint, 11.3). Retaguarda: topo direito do header; PDV/wizard: rodapé direito |
+| U2 | **Pouca informação visível.** Mostre apenas o essencial para a tarefa. Informações secundárias ficam em abas, seções recolhidas ou telas de detalhe. | Secundário vai para `<notebook>`/`<page>`, seção recolhida ou form de detalhe; chatter oculto no PDV (3.1) |
+| U3 | **Passo a passo didático.** Fluxos complexos (ex: fechar venda, emitir NFC-e) são divididos em etapas visíveis, com indicador de progresso. | `.mo-stepper` (3.6, 4.7): finalizar venda/NFC-e, fechar conta, abrir OS; máx. 4 passos; "Voltar" sempre disponível |
+| U4 | **Feedback imediato e curto.** Toda ação tem resposta visual em menos de 1 segundo: **Sucesso** — mensagem verde curta ("Venda finalizada"); **Erro** — mensagem vermelha clara, dizendo **o que fazer** (não apenas o que falhou); **Processando** — spinner ou botão em estado de loading. | Sucesso: toast com ícone ✓ verde (`.mo-toast`) ou badge `--synced`; Erro: `.mo-field-error` / banner `--conflict` em `--mooduo-danger` + ação; Processando: `aria-busy="true"` no botão (4.1). Resposta otimista local < 1s (latência PDV < 500ms da arquitetura) |
+| U5 | **Sem jargão técnico.** Use palavras do dia a dia do lojista/restaurante/prestador. "Salvar" em vez de "Persistir". "Sincronizar" em vez de "Replicar". | Vocabulário 12.4 [BB §04] em rótulos, mensagens e estados |
+| U6 | **Botões grandes e claros.** Ação principal sempre destacada (cor primária, tamanho grande). Ações secundárias discretas. | Primário Verde Mooduo; PDV `xl` 56px, tablet/wizard `lg` 44px; secundárias em `--secondary`/`--tertiary` ou "Mais ▾" |
+| U7 | **Nunca esconda o status híbrido.** O usuário sempre sabe se está online, offline ou sincronizando — mas sem alarmismo. | `.mo-sync` em toda tela (4.3); offline em âmbar "operando local", sem modal/som; vermelho só em conflito com ação |
+| U8 | **Confirmação só para ações destrutivas.** Não peça confirmação para salvar, avançar ou adicionar item. | Tabela 9.3; reversíveis executam direto com "Desfazer" no toast |
+| U9 | **Máximo de 5 campos por seção visível.** Se precisar de mais, agrupe em blocos ou abas. | `<group string>` com ≤ 5 campos (3.1); excedentes em novo bloco ou `<page>`; modais idem (4.6) |
+| U10 | **Mensagens curtas e acionáveis.** Ex: "Internet caiu. O sistema continua funcionando e sincroniza depois." (não: "Erro de conexão com o servidor remoto.") | Até 2 frases: o que aconteceu + o que acontece/fazer; botão com verbo; textos do banner/toast em 9.4 |
 
-### 12.2 Checklist de validação (por tela)
+**Recomendações extras deste Design System (não fazem parte do brief):**
 
-- [ ] A tela tem **uma** tarefa e **um** botão primário.
-- [ ] Nenhuma seção visível passa de **5 campos**.
-- [ ] Fluxo com mais de uma decisão usa **stepper**.
-- [ ] Toda mensagem tem ≤ 2 frases e diz **o que fazer**.
-- [ ] Nenhum termo da coluna "Evita" (12.4) aparece na UI.
-- [ ] Só ações destrutivas pedem confirmação; o resto tem "Desfazer" quando possível.
-- [ ] O **indicador híbrido** está visível sem abrir menu; offline não usa vermelho nem "erro".
-- [ ] Status sempre com cor + ícone + texto.
-- [ ] Alvos de toque ≥ 56px no PDV; total legível a 1 m (36px).
-- [ ] A primeira venda do operador mostra o **tour de 3 passos** (pulável).
-- [ ] Campos com padrão óbvio vêm pré-preenchidos.
-
-### 12.3 Exemplos (evitar × Mooduo)
-
-| Situação | Evitar | Mooduo |
+| # | Recomendação | Motivo |
 |---|---|---|
-| Internet caiu | "Erro de conexão com o servidor (ECONNREFUSED)." | "Sem internet · operando local. Pode continuar vendendo." |
-| Voltou a internet | Modal "Sincronização concluída" com OK | Toast: "148 vendas enviadas para a nuvem." |
-| Conflito de cadastro | "Conflict detected on product.template id 8812" | "O preço do Café 250g mudou na nuvem e neste caixa. Revisar" |
-| NFC-e em contingência | "Falha na transmissão SEFAZ — rejeição 108" | Badge "Em contingência" + "A nota será enviada quando a SEFAZ responder." |
-| Remover item | "Tem certeza que deseja remover?" | Remove e mostra "Item removido. Desfazer" |
-| Cancelar NFC-e | Botão "OK" | "Cancelar a NFC-e da venda V-4822?" + consequência + "Cancelar NFC-e" / "Manter nota" |
-| Finalizar venda | Form com 14 campos | Stepper Itens → Pagamento → Nota fiscal |
-| Pagamento recusado | "Transação negada código 05" | "Cartão recusado. Tente outro cartão ou Pix." |
-| Primeira venda | Manual em PDF | Tour: "Toque no produto" → "Confira o total" → "Escolha o pagamento" |
+| R1 | Ação primária sempre no mesmo lugar (topo direito na retaguarda; rodapé direito no PDV e wizards) | Reforça U1/U6 com memória muscular |
+| R2 | Padrões inteligentes: empresa, data, caixa e "Consumidor final" pré-preenchidos; último método de pagamento sugerido; busca aceita CPF/CNPJ com ou sem máscara | Menos digitação; reforça U2 |
+
+### 12.2 Checklist de validação (antes de entregar uma tela)
+
+- [ ] Qual é a **única tarefa principal** desta tela?
+- [ ] Um usuário novo consegue realizar essa tarefa **sem treinamento**?
+- [ ] Há **mais de 5 informações** competindo por atenção? Se sim, o que pode ser ocultado?
+- [ ] Toda ação tem **feedback visual** claro e curto?
+- [ ] As mensagens de erro dizem **o que fazer**, não apenas o que falhou?
+- [ ] O **status híbrido** (online/offline/sincronizando) está visível sem precisar clicar?
+- [ ] Os botões de ação principal estão **grandes e destacados**?
+- [ ] A linguagem é **do dia a dia do cliente**, sem jargão técnico?
+
+### 12.3 Exemplos práticos
+
+| Situação | ❌ Errado | ✅ Certo |
+|----------|----------|----------|
+| Erro ao emitir NFC-e | "Falha na comunicação com SEFAZ. Código 539." | "Não foi possível emitir a nota agora. A venda foi salva e será enviada automaticamente quando a conexão voltar." |
+| Tela de venda | 20 campos fiscais visíveis | Apenas produto, quantidade, total e botão "Finalizar". Dados fiscais em aba separada. |
+| Sincronização | "Sync status: pending (3 items)" | "3 vendas aguardando envio. Sincronizando..." |
+| Ação destrutiva | Botão "Excluir" sem confirmação | Modal: "Excluir esta venda? Essa ação não pode ser desfeita." [Cancelar] [Excluir] |
+| Onboarding | Manual de 50 páginas | Tour guiado de 3 passos na primeira venda. |
+
+Componentes que implementam os exemplos: NFC-e → badge `--contingency` + mensagem U10; tela de venda → form operacional (3.1) com aba "Dados fiscais"; sincronização → `.mo-sync[data-state="syncing"]` com meta "3 vendas aguardando envio"; ação destrutiva → `.mo-modal--danger` (4.6, 9.3); onboarding → `.mo-tour` (4.7): (1) Toque no produto → (2) Confira o total → (3) Escolha o pagamento, pulável, uma vez por operador.
+
+> **Resumo (brief):** *Construa menos, com mais clareza.* Cada tela deve ser óbvia para um usuário de primeira viagem. Esconda o complexo, mostre o essencial, dê feedback curto e claro, e nunca deixe o usuário sem saber o que aconteceu ou o que fazer em seguida.
 
 ### 12.4 Vocabulário de interface [BB §04]
 
 | Usa | Evita |
 |---|---|
+| Salvar | Persistir |
 | Operação, venda | Transação |
 | Loja, restaurante, oficina | Unidade de negócio |
 | Sincronizar | Replicar |
@@ -858,6 +865,7 @@ Mapeamento de classes Odoo → Mooduo (para o renderer de views do Mooduo):
 
 | Referência | O que confirma |
 |---|---|
+| [Brief de usabilidade — `docs/Mooduo_Usabilidade.md`](Mooduo_Usabilidade.md) | Regras U1–U10, checklist e exemplos da seção 12 |
 | Mooduo Brand Book v1.0 (PDF anexado pelo usuário, nov/2026, página única) — §01 a §08 | Paleta, tipografia, iconografia, tom de voz, arquitetura de marca, regras Faça/Não faça, aplicações de PDV e dashboard |
 | [Odoo 19.0 — View architectures](https://www.odoo.com/documentation/19.0/developer/reference/user_interface/view_architectures.html) | `<form>`/`<header>`/`<sheet>`/`<footer>`/`button_box`/`oe_title`/`<chatter/>`; `statusbar_visible`, `clickable`; `default_focus`; `<list>` com `decoration-*`, `editable`, `multi_edit`, `optional`; `<kanban>` com `t-name="card"`, `quick_create`, `highlight_color`; `<search>` com `filter`, `group_by`, `searchpanel` |
 | [Odoo 19.0 — Window actions (`target="new"`)](https://www.odoo.com/documentation/19.0/developer/reference/backend/actions.html) | Abertura de form em diálogo |

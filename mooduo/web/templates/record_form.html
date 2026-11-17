@@ -44,6 +44,7 @@
     </div>
 
     <form id="record-form" class="o-form-sheet" method="post" action="{{ cfg.base if is_new else cfg.base ~ '/' ~ record.id }}" data-loading data-dirty-track {% if R.multipart %}enctype="multipart/form-data"{% endif %}>
+      <input type="hidden" name="_tab" value="{{ R.tab or '' }}">
       {{ arch.form_children(form_arch, R) }}
     </form>
   </div>

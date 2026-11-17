@@ -73,6 +73,17 @@ button, input, select, textarea { font: inherit; color: inherit; }
   border-bottom: 2px solid transparent; margin-bottom: -1px;
 }
 .o-menu-sections a:hover { background: var(--mooduo-bg); text-decoration: none; }
+.o-menu-sections:has(.o-menu-drop) { overflow: visible; }
+.o-menu-drop > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 4px; height: 100%; padding: 0 12px;
+  border-bottom: 2px solid transparent; color: var(--mooduo-text); }
+.o-menu-drop > summary::-webkit-details-marker { display: none; }
+.o-menu-drop > summary .o-icon { width: 14px; height: 14px; }
+.o-menu-drop > summary:hover { background: var(--mooduo-bg); }
+.o-menu-drop.active > summary { border-bottom-color: var(--mooduo-primary); font-weight: 600; color: var(--mooduo-primary); }
+.o-menu-drop { display: flex; }
+.o-menu-drop .o-dropdown-menu { top: 100%; min-width: 220px; }
+.o-menu-sections .o-menu-drop .o-dropdown-menu a { padding: 8px 10px; border-bottom: 0; margin: 0; }
+.o-menu-drop .o-dropdown-item.active { font-weight: 600; color: var(--mooduo-primary); }
 .o-menu-sections a.active { border-bottom-color: var(--mooduo-primary); font-weight: 600; color: var(--mooduo-primary); }
 
 .o-systray { margin-left: auto; display: flex; align-items: center; gap: 6px; }
@@ -466,6 +477,38 @@ a.o-kanban-record:hover { text-decoration: none; border-color: color-mix(in srgb
 .o-modal h2 { font-size: 1.25rem; }
 .o-modal p { padding: 0 20px; color: var(--mooduo-text-muted); }
 .o-modal footer { display: flex; gap: 8px; padding: 14px 20px; border-top: 1px solid var(--mooduo-border); background: var(--mooduo-bg); }
+
+/* ---------------------------------------------------------------- Blocos recolhíveis e grades (Cadastro de Produto) */
+.o-collapsible { border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius); margin: 14px 0 0; background: var(--mooduo-surface); }
+.o-collapsible > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 10px 14px;
+  font: 600 12px/1 var(--mooduo-font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--mooduo-text-muted); }
+.o-collapsible > summary::-webkit-details-marker { display: none; }
+.o-collapsible > summary .o-icon { width: 14px; height: 14px; transition: transform .15s; }
+.o-collapsible[open] > summary .o-icon { transform: rotate(90deg); }
+.o-collapsible > summary:hover { color: var(--mooduo-text); }
+.o-collapsible > summary:focus-visible { outline: 2px solid var(--mooduo-primary); outline-offset: -2px; }
+.o-collapsible-body { padding: 0 14px 12px; }
+.o-collapsible-body .o-group-title:empty { display: none; }
+.o-inner-full { grid-column: 1 / -1; }
+.o-grid { margin: 6px 0 4px; overflow-x: auto; }
+.o-grid-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.o-grid-table th { text-align: left; font-weight: 600; color: var(--mooduo-text-muted); padding: 6px 6px; border-bottom: 1px solid var(--mooduo-border); white-space: nowrap; }
+.o-grid-table th.num { text-align: right; }
+.o-grid-table td { padding: 4px 6px; border-bottom: 1px solid var(--mooduo-border); vertical-align: middle; }
+.o-grid-table td input:not([type=checkbox]), .o-grid-table td select { width: 100%; min-width: 80px; height: 32px; padding: 4px 8px; }
+.o-grid-table td input.num { text-align: right; }
+.o-grid-table tr.is-deleted td { opacity: .45; text-decoration: line-through; }
+.o-grid-table .o-grid-del { width: 36px; text-align: center; }
+.o-grid-table .o-grid-del label { cursor: pointer; display: inline-flex; color: var(--mooduo-text-muted); }
+.o-grid-table .o-grid-del input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.o-grid-table .o-grid-del label:hover, .o-grid-table tr.is-deleted .o-grid-del label { color: var(--mooduo-danger); }
+.o-grid-table .o-grid-del input:focus-visible + .o-icon { outline: 2px solid var(--mooduo-primary); }
+.o-grid-empty td { color: var(--mooduo-text-muted); text-align: center; padding: 12px; }
+.o-grid-add { margin-top: 6px; display: inline-flex; align-items: center; gap: 4px; }
+.o-grid-dialog-launch { display: flex; align-items: center; gap: 12px; padding: 6px 0; }
+.o-modal.o-modal-wide { width: min(920px, calc(100vw - 32px)); }
+.o-modal-body { padding: 8px 20px 12px; }
+.o-modal footer small { align-self: center; }
 
 /* ---------------------------------------------------------------- Login */
 body.o-login-page { background: var(--mooduo-bg); }

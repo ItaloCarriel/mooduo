@@ -22,7 +22,14 @@
   {% set act = active_menu(request, current_app.menus) %}
   <nav class="o-menu-sections" aria-label="Menu do app">
     {% for label, href in current_app.menus %}
-    <a href="{{ href }}" class="{% if href == act %}active{% endif %}">{{ label }}</a>
+    {% if href is string %}<a href="{{ href }}" class="{% if href == act %}active{% endif %}">{{ label }}</a>
+    {% else %}{% set sub_active = act in (href|map('last')|list) %}
+    <details class="o-dropdown o-menu-drop {% if sub_active %}active{% endif %}" data-dropdown>
+      <summary>{{ label }} {{ ui.icon('chev-down') }}</summary>
+      <div class="o-dropdown-menu" role="menu">
+        {% for sl, sh in href %}<a class="o-dropdown-item {% if sh == act %}active{% endif %}" role="menuitem" href="{{ sh }}">{{ sl }}</a>{% endfor %}
+      </div>
+    </details>{% endif %}
     {% endfor %}
   </nav>
   {% endif %}

@@ -1,0 +1,382 @@
+"""Entrada de mercadoria por NF-e: lista das entradas, a nota (itens, fornecedor, opções e confirmação), o item
+(vínculo, conversão, preço e dados adicionais), a conferência e as contas a pagar."""
+
+from __future__ import annotations
+
+import uuid
+from decimal import Decimal, InvalidOperation
+
+from fastapi import APIRouter, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+
+from ..addons.mooduo_entrada import conferencia as C
+from ..addons.mooduo_entrada import importacao as I
+from ..addons.mooduo_entrada.models import ESTADOS_CONFERENCIA, ESTADOS_NOTA
+from ..orm import Filter
+from .app import env_of, friendly_error, load_context, plural, render, toast
+from .busca import Busca
+
+router = APIRouter()
+ROTULO_ESTADO = dict(ESTADOS_NOTA)
+TONS = {"rascunho": "wait", "confirmada": "ok", "estornada": "err", "cancelada": "muted"}
+TONS_CONF = {"aberta": "wait", "conferida": "ok", "devolvida": "err", "estornada": "err", "cancelada": "muted"}
+
+
+def _dec(v, omissao=None):
+    try:
+        return Decimal(str(v).replace(".", "").replace(",", ".")) if "," in str(v) else Decimal(str(v))
+    except (InvalidOperation, ValueError):
+        return omissao
+
+
+def _voltar(request, destino: str):
+    return RedirectResponse(destino, status_code=303)
+
+
+def _erro(request, exc, destino: str):
+    toast(request, "error", friendly_error(exc) if not isinstance(exc, (I.EntradaErro, C.ConferenciaErro)) else str(exc))
+    return RedirectResponse(destino, status_code=303)
+
+
+def _nota_ou_none(env, nid):
+    nota = env["entrada.nota"].browse([nid])
+    return nota or None
+
+
+# =========================================================================== lista
+@router.get("/entrada", response_class=HTMLResponse)
+def lista(request: Request):
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        rows = [dict(n._records[0]) for n in env["entrada.nota"].search(Filter.TRUE, limit=2000)]
+    desde, ate = request.query_params.get("desde") or "", request.query_params.get("ate") or ""
+    if desde:
+        rows = [r for r in rows if r["emissao"] and r["emissao"].date().isoformat() >= desde]
+    if ate:
+        rows = [r for r in rows if r["emissao"] and r["emissao"].date().isoformat() <= ate]
+    filtros = [(f"est_{k}", "Situação", rot, (lambda r, k=k: r["estado"] == k)) for k, rot in ESTADOS_NOTA]
+    grupos = [("fornecedor", "Fornecedor", lambda r: r["emit_nome"]), ("estado", "Situação", lambda r: ROTULO_ESTADO.get(r["estado"])),
+              ("mes", "Mês de emissão", lambda r: r["emissao"].strftime("%m/%Y") if r["emissao"] else "")]
+    busca = Busca(request, rows, textos=lambda r: f"{r['numero']} {r['chave']} {r['emit_nome']} {r['emit_fantasia']} {r['emit_cnpj']}",
+                  filtros=filtros, grupos=grupos)
+
+    def linha(r):
+        return {"href": f"/entrada/{r['id']}", "muted": r["estado"] in ("cancelada", "estornada"),
+                "cells": [r["emissao"], r["serie"], r["numero"], r["emit_nome"], (r["totais"] or {}).get("nota"),
+                          {"text": ROTULO_ESTADO.get(r["estado"], r["estado"]), "badge": TONS.get(r["estado"], "muted")},
+                          r["chave"]]}
+    from .app import fmt_dt
+
+    def fmt(r):
+        l = linha(r)
+        l["cells"][0] = fmt_dt(r["emissao"]) if r["emissao"] else ""
+        t = (r["totais"] or {}).get("nota")
+        l["cells"][4] = f"R$ {Decimal(t):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".") if t else ""
+        return l
+    cols = [{"label": "Emissão"}, {"label": "Série"}, {"label": "Número"}, {"label": "Fornecedor"},
+            {"label": "Total da nota", "num": True}, {"label": "Situação"}, {"label": "Chave de acesso"}]
+    rows_ = [fmt(r) for r in busca.rows]
+    grupos_ = [(lbl, [fmt(r) for r in rs]) for lbl, rs in busca.groups] if busca.groups else None
+    return render(request, "studio_list.html", ctx, title="Entradas de NF-e", base_url="/entrada", new_url="/dfe?aba=nfe",
+                  new_label="Dar entrada", columns=cols, rows=rows_, grupos=grupos_, busca=busca,
+                  empty_title="Nenhuma entrada ainda.",
+                  empty_text="Abra uma NF-e em Notas recebidas e use \"Dar entrada\" para importar.", plural=plural)
+
+
+@router.post("/entrada/iniciar")
+async def iniciar(request: Request):
+    ctx = load_context(request)
+    form = await request.form()
+    try:
+        with env_of(ctx) as env:
+            nota = I.abrir_de_documento(env, uuid.UUID(form.get("documento_id") or ""))
+            nid = nota.id
+    except I.NotaJaLancada as exc:
+        toast(request, "error", f"{exc} Abrindo a entrada que já existe.")
+        return _voltar(request, f"/entrada/{exc.nota.id}")
+    except Exception as exc:  # noqa: BLE001
+        return _erro(request, exc, "/dfe?aba=nfe")
+    return _voltar(request, f"/entrada/{nid}")
+
+
+# =========================================================================== a nota
+def _linhas(env, nota):
+    out = []
+    for it in env["entrada.item"].search(Filter.eq("nota_id", nota.id), order="n"):
+        r = dict(it._records[0])
+        chave, rotulo = I.estado_item(it)
+        prod = env["core.produto"].browse([it.produto_id]) if it.produto_id else None
+        r.update(estado_chave=chave, estado_rotulo=rotulo, produto_nome=prod.display_name if prod else "",
+                 dif_varejo=(it.varejo_sugerido - it.varejo_atual) if it.varejo_sugerido is not None and it.varejo_atual is not None else None,
+                 dif_atacado=(it.atacado_sugerido - it.atacado_atual) if it.atacado_sugerido is not None and it.atacado_atual is not None else None)
+        out.append(r)
+    return out
+
+
+@router.get("/entrada/{nid}", response_class=HTMLResponse)
+def nota(request: Request, nid: uuid.UUID):
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        n = _nota_ou_none(env, nid)
+        if n is None:
+            toast(request, "error", "Entrada não encontrada.")
+            return _voltar(request, "/entrada")
+        dados = dict(n._records[0])
+        itens = _linhas(env, n)
+        faltas = I.pendencias(env, n) if n.estado == "rascunho" else []
+        forn = env["core.parceiro"].browse([n.fornecedor_id]) if n.fornecedor_id else None
+        forn_nome = forn.display_name if forn else None
+        pontos = [(str(p.id), p.nome) for p in env["estoque.ponto"].search(Filter.eq("ativo", True))]
+        conf = env["entrada.conferencia"].search(Filter.eq("nota_id", n.id), limit=1)
+        conf_d = dict(conf._records[0]) if conf else None
+        conf_itens = C.itens(env, conf) if conf else []
+        parcelas = [dict(p._records[0]) for p in env["entrada.parcela"].search(Filter.eq("chave", n.chave), order="numero")]
+        busca_forn = []
+        q = (request.query_params.get("qf") or "").strip()
+        if q and not n.fornecedor_id:
+            busca_forn = [(str(p.id), p.display_name) for p in env["core.parceiro"].search(Filter.or_(
+                Filter.ilike("nome", q), Filter.ilike("cpf_cnpj", q)), limit=15)]
+    return render(request, "entrada_nota.html", ctx, n=dados, itens=itens, faltas=faltas, forn_nome=forn_nome, pontos=pontos,
+                  conf=conf_d, conf_itens=conf_itens, parcelas=parcelas, busca_forn=busca_forn, qf=q,
+                  rotulo_estado=ROTULO_ESTADO, tom=TONS.get(dados["estado"], "muted"), tons_conf=TONS_CONF,
+                  rotulo_conf=dict(ESTADOS_CONFERENCIA), plural=plural)
+
+
+@router.post("/entrada/{nid}/opcoes")
+async def opcoes(request: Request, nid: uuid.UUID):
+    ctx = load_context(request)
+    f = await request.form()
+    txt = lambda k: (f.get(k) or "").strip() or None  # noqa: E731
+    vals = {"cfop_entrada": txt("cfop_entrada"), "natureza_entrada": txt("natureza_entrada"), "tipo_nota": txt("tipo_nota"),
+            "forma_pgto_sped": txt("forma_pgto_sped"), "responsavel": txt("responsavel"), "tipo_conta": txt("tipo_conta"),
+            "grupo_despesa": txt("grupo_despesa"), "subgrupo_despesa": txt("subgrupo_despesa"),
+            "data_entrega": txt("data_entrega"), "ponto_id": uuid.UUID(f["ponto_id"]) if f.get("ponto_id") else None,
+            "rateio_frete_modo": f.get("rateio_frete_modo") or "valor", "rateio_frete": _dec(f.get("rateio_frete"), Decimal("0")),
+            "rateio_outras_modo": f.get("rateio_outras_modo") or "valor", "rateio_outras": _dec(f.get("rateio_outras"), Decimal("0")),
+            "atualizar_cadastro": bool(f.get("atualizar_cadastro")), "atualizar_ncm": bool(f.get("atualizar_ncm")),
+            "atualizar_cest": bool(f.get("atualizar_cest")), "atualizar_precos": bool(f.get("atualizar_precos")),
+            "fatura_adiada": bool(f.get("fatura_adiada"))}
+    try:
+        with env_of(ctx) as env:
+            I.configurar(env, _nota_ou_none(env, nid), **vals)
+        toast(request, "success", "Opções salvas. Custos e preços foram recalculados.")
+    except Exception as exc:  # noqa: BLE001
+        return _erro(request, exc, f"/entrada/{nid}")
+    return _voltar(request, f"/entrada/{nid}")
+
+
+@router.post("/entrada/{nid}/confirmar")
+def confirmar(request: Request, nid: uuid.UUID):
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            I.confirmar(env, _nota_ou_none(env, nid))
+        toast(request, "success", "Entrada confirmada: estoque lançado, conferência criada e contas a pagar geradas.")
+    except Exception as exc:  # noqa: BLE001
+        return _erro(request, exc, f"/entrada/{nid}")
+    return _voltar(request, f"/entrada/{nid}")
+
+
+@router.post("/entrada/{nid}/estornar")
+def estornar(request: Request, nid: uuid.UUID):
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            I.estornar(env, _nota_ou_none(env, nid))
+        toast(request, "success", "Entrada estornada: o estoque voltou, as parcelas abertas foram canceladas e a chave está liberada.")
+    except Exception as exc:  # noqa: BLE001
+        return _erro(request, exc, f"/entrada/{nid}")
+    return _voltar(request, f"/entrada/{nid}")
+
+
+@router.post("/entrada/{nid}/fatura")
+def fatura(request: Request, nid: uuid.UUID):
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            ps = I.gerar_fatura_adiada(env, _nota_ou_none(env, nid))
+        toast(request, "success", f"Fatura gerada: {plural(len(ps), 'parcela', 'parcelas')}.")
+    except Exception as exc:  # noqa: BLE001
+        return _erro(request, exc, f"/entrada/{nid}")
+    return _voltar(request, f"/entrada/{nid}")
+
+
+@router.post("/entrada/{nid}/fornecedor/cadastrar")
+def fornecedor_cadastrar(request: Request, nid: uuid.UUID):
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            I.criar_fornecedor(env, _nota_ou_none(env, nid))
+        toast(request, "success", "Fornecedor cadastrado e vinculado à nota.")
+    except Exception as exc:  # noqa: BLE001
+        return _erro(request, exc, f"/entrada/{nid}")
+    return _voltar(request, f"/entrada/{nid}")
+
+
+@router.post("/entrada/{nid}/fornecedor/vincular")
+async def fornecedor_vincular(request: Request, nid: uuid.UUID):
+    ctx = load_context(request)
+    f = await request.form()
+    try:
+        with env_of(ctx) as env:
+            I.vincular_fornecedor(env, _nota_ou_none(env, nid), uuid.UUID(f.get("parceiro_id") or ""))
+        toast(request, "success", "Fornecedor vinculado. Os itens sem produto foram procurados de novo.")
+    except Exception as exc:  # noqa: BLE001
+        return _erro(request, exc, f"/entrada/{nid}")
+    return _voltar(request, f"/entrada/{nid}")
+
+
+# =========================================================================== o item
+def _item(env, nid, n):
+    nota_ = _nota_ou_none(env, nid)
+    it = env["entrada.item"].search(Filter.and_(Filter.eq("nota_id", nid), Filter.eq("n", n)), limit=1) if nota_ else None
+    return nota_, (it or None)
+
+
+@router.get("/entrada/{nid}/item/{n}", response_class=HTMLResponse)
+def item(request: Request, nid: uuid.UUID, n: int):
+    ctx = load_context(request)
+    q = (request.query_params.get("q") or "").strip()
+    with env_of(ctx) as env:
+        nota_, it = _item(env, nid, n)
+        if it is None:
+            toast(request, "error", "Item não encontrado.")
+            return _voltar(request, f"/entrada/{nid}")
+        d = dict(it._records[0])
+        chave, rotulo = I.estado_item(it)
+        prod = env["core.produto"].browse([it.produto_id]) if it.produto_id else None
+        achados = []
+        if q and not prod:
+            achados = [(str(p.id), p.display_name, p.preco_base) for p in env["core.produto"].search(Filter.or_(
+                Filter.ilike("nome", q), Filter.ilike("sku", q), Filter.ilike("gtin", q)), limit=15)]
+        nota_d = dict(nota_._records[0])
+        saldo = I.saldo(env, it.produto_id, nota_.ponto_id) if prod else None
+    return render(request, "entrada_item.html", ctx, n=nota_d, it=d, estado=(chave, rotulo),
+                  produto=(prod.display_name if prod else None), achados=achados, q=q, saldo=saldo,
+                  editavel=nota_d["estado"] == "rascunho")
+
+
+def _acao_item(nid, n, fn, ok: str):
+    async def handler(request: Request):
+        ctx = load_context(request)
+        f = await request.form()
+        try:
+            with env_of(ctx) as env:
+                nota_, it = _item(env, nid, n)
+                fn(env, nota_, it, f)
+            toast(request, "success", ok)
+        except Exception as exc:  # noqa: BLE001
+            return _erro(request, exc, f"/entrada/{nid}/item/{n}")
+        return _voltar(request, f"/entrada/{nid}/item/{n}")
+    return handler
+
+
+def _registrar_acoes():
+    acoes = {
+        "vincular": (lambda env, nota_, it, f: I.vincular_produto(env, nota_, it, uuid.UUID(f["produto_id"])), "Produto vinculado."),
+        "desvincular": (lambda env, nota_, it, f: I.desfazer_vinculo(env, nota_, it), "Vínculo desfeito."),
+        "cadastrar": (lambda env, nota_, it, f: I.cadastrar_produto_do_item(env, nota_, it, sku=(f.get("sku") or "").strip() or None),
+                      "Produto cadastrado a partir do item e vinculado."),
+        "converter": (lambda env, nota_, it, f: I.converter_unidade(env, nota_, it, qtd_embalagem=_dec(f.get("qtd_embalagem"))),
+                      "Conversão aplicada: quantidade e custo recalculados."),
+        "preco": (lambda env, nota_, it, f: I.formar_preco(env, nota_, it), "Preço sugerido marcado para aplicar na confirmação."),
+        "adicionais": (lambda env, nota_, it, f: I.informar_adicionais(
+            env, nota_, it, **{k: (f.get(k) or "").strip() for k in ("lote", "fabricacao", "validade", "anvisa", "anp", "glp")}),
+            "Dados adicionais salvos."),
+    }
+    for nome, (fn, ok) in acoes.items():
+        async def h(request: Request, nid: uuid.UUID, n: int, _fn=fn, _ok=ok):
+            return await _acao_item(nid, n, _fn, _ok)(request)
+        router.add_api_route(f"/entrada/{{nid}}/item/{{n}}/{nome}", h, methods=["POST"])
+
+
+_registrar_acoes()
+
+
+# =========================================================================== conferência
+@router.get("/entrada/{nid}/conferencia", response_class=HTMLResponse)
+def conferencia(request: Request, nid: uuid.UUID):
+    return _voltar(request, f"/entrada/{nid}#conferencia")
+
+
+@router.post("/entrada/{nid}/conferencia/contar")
+async def conferencia_contar(request: Request, nid: uuid.UUID):
+    ctx = load_context(request)
+    f = await request.form()
+    try:
+        with env_of(ctx) as env:
+            conf = env["entrada.conferencia"].search(Filter.eq("nota_id", nid), limit=1)
+            contagens = {uuid.UUID(k[2:]): v for k, v in f.items() if k.startswith("c_") and str(v).strip() != ""}
+            C.registrar_contagem(env, conf, contagens, responsavel=(f.get("responsavel") or "").strip() or None)
+        toast(request, "success", "Contagem salva.")
+    except Exception as exc:  # noqa: BLE001
+        return _erro(request, exc, f"/entrada/{nid}")
+    return _voltar(request, f"/entrada/{nid}")
+
+
+@router.post("/entrada/{nid}/conferencia/{acao}")
+def conferencia_acao(request: Request, nid: uuid.UUID, acao: str):
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            conf = env["entrada.conferencia"].search(Filter.eq("nota_id", nid), limit=1)
+            if acao == "devolver":
+                C.devolver(env, conf)
+            elif acao == "cancelar":
+                C.cancelar(env, conf)
+            else:
+                raise C.ConferenciaErro("Ação desconhecida.")
+        toast(request, "success", "Conferência devolvida." if acao == "devolver" else "Conferência cancelada.")
+    except Exception as exc:  # noqa: BLE001
+        return _erro(request, exc, f"/entrada/{nid}")
+    return _voltar(request, f"/entrada/{nid}")
+
+
+# =========================================================================== conferências e contas a pagar (consultas)
+@router.get("/entrada/conferencias/lista", response_class=HTMLResponse)
+def conferencias(request: Request):
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        rows = [dict(c._records[0]) for c in env["entrada.conferencia"].search(Filter.TRUE, limit=2000)]
+    filtros = [(f"est_{k}", "Situação", rot, (lambda r, k=k: r["estado"] == k)) for k, rot in ESTADOS_CONFERENCIA]
+    busca = Busca(request, rows, textos=lambda r: f"{r['numero']} {r['chave']} {r['fornecedor_nome']} {r['responsavel']}",
+                  filtros=filtros, grupos=[("estado", "Situação", lambda r: dict(ESTADOS_CONFERENCIA).get(r["estado"]))])
+    from .app import fmt_dt
+
+    def linha(r):
+        return {"href": f"/entrada/{r['nota_id']}", "cells": [fmt_dt(r["criado_em"]), r["numero"], r["fornecedor_nome"], r["responsavel"],
+                {"text": dict(ESTADOS_CONFERENCIA)[r["estado"]], "badge": TONS_CONF.get(r["estado"], "muted")}, r["chave"]]}
+    return render(request, "studio_list.html", ctx, title="Conferências", base_url="/entrada/conferencias/lista",
+                  new_url="/dfe?aba=nfe", new_label="Dar entrada",
+                  columns=[{"label": "Criada em"}, {"label": "Número"}, {"label": "Fornecedor"}, {"label": "Responsável"},
+                           {"label": "Situação"}, {"label": "Chave"}],
+                  rows=[linha(r) for r in busca.rows],
+                  grupos=[(l, [linha(r) for r in rs]) for l, rs in busca.groups] if busca.groups else None, busca=busca,
+                  empty_title="Nenhuma conferência ainda.", empty_text="A conferência nasce quando a entrada é confirmada.",
+                  plural=plural)
+
+
+@router.get("/entrada/parcelas/lista", response_class=HTMLResponse)
+def parcelas(request: Request):
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        rows = [dict(p._records[0]) for p in env["entrada.parcela"].search(Filter.TRUE, limit=5000)]
+        nomes = {p.id: p.display_name for p in env["core.parceiro"].browse(list({r["fornecedor_id"] for r in rows if r["fornecedor_id"]}))}
+    estados = {"aberta": "Aberta", "paga": "Paga", "cancelada": "Cancelada"}
+    busca = Busca(request, rows, textos=lambda r: f"{r['chave']} {r['numero']} {nomes.get(r['fornecedor_id'], '')}",
+                  filtros=[(f"s_{k}", "Situação", v, (lambda r, k=k: r["situacao"] == k)) for k, v in estados.items()],
+                  grupos=[("fornecedor", "Fornecedor", lambda r: nomes.get(r["fornecedor_id"])), ("situacao", "Situação", lambda r: estados[r["situacao"]])])
+
+    def linha(r):
+        v = f"R$ {Decimal(r['valor']):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+        return {"href": f"/entrada/{r['nota_id']}" if r["nota_id"] else "#", "muted": r["situacao"] == "cancelada",
+                "cells": [str(r["vencimento"] or ""), r["numero"], nomes.get(r["fornecedor_id"], ""), v, r["grupo_despesa"],
+                          {"text": estados[r["situacao"]], "badge": {"aberta": "wait", "paga": "ok", "cancelada": "muted"}[r["situacao"]]}, r["chave"]]}
+    return render(request, "studio_list.html", ctx, title="Contas a pagar", base_url="/entrada/parcelas/lista",
+                  new_url="/dfe?aba=nfe", new_label="Dar entrada",
+                  columns=[{"label": "Vencimento"}, {"label": "Parcela"}, {"label": "Fornecedor"}, {"label": "Valor", "num": True},
+                           {"label": "Grupo de despesa"}, {"label": "Situação"}, {"label": "Chave"}],
+                  rows=[linha(r) for r in busca.rows],
+                  grupos=[(l, [linha(r) for r in rs]) for l, rs in busca.groups] if busca.groups else None, busca=busca,
+                  empty_title="Nenhuma parcela ainda.", empty_text="As parcelas vêm das duplicatas do XML ao confirmar a entrada.",
+                  plural=plural)

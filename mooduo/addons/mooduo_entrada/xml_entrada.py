@@ -113,7 +113,9 @@ def _item(det) -> dict:
 def _parte(bloco) -> dict:
     if bloco is None:
         return {}
-    end = _f(bloco, "enderEmit") or _f(bloco, "enderDest")
+    end = _f(bloco, "enderEmit")
+    if end is None:
+        end = _f(bloco, "enderDest")
     return {"documento": _digitos(_t(bloco, "CNPJ") or _t(bloco, "CPF")), "nome": _t(bloco, "xNome"),
             "fantasia": _t(bloco, "xFant"), "ie": _t(bloco, "IE"), "fone": _digitos(_t(end, "fone")),
             "logradouro": _t(end, "xLgr"), "numero": _t(end, "nro"), "bairro": _t(end, "xBairro"),

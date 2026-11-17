@@ -1,0 +1,57 @@
+"""mooduo_entrada: telas — lista, nota (ficha), item, confirmação, conferência e contas a pagar."""
+
+from __future__ import annotations
+
+import pytest
+from fastapi.testclient import TestClient
+
+from mooduo import db
+from mooduo.addons.mooduo_dfe import servico as S
+from mooduo.addons.mooduo_dfe.sefaz import resposta
+from tests.test_entrada import CHAVE, nfe_xml
+
+
+@pytest.fixture(scope="module")
+def web():
+    from mooduo.web.app import app
+
+    with TestClient(app) as c:
+        yield c
+
+
+def _env(conn, companies):
+    return db.env_transaction(conn, user_id=None, company_id=companies["A"], company_ids=[companies["A"]])
+
+
+def test_fluxo_pelas_telas(web, conn, companies):
+    web.post("/login", data={"login": "ana", "senha": "mooduo"})
+    with _env(conn, companies) as env:
+        S.gravar_documento(env, "nfe", resposta.Documento("000000000009001", "procNFe_v4.00.xsd", nfe_xml().encode()))
+        did = env.conn.execute("SELECT id FROM dfe_documento WHERE nsu = %s", ("000000000009001",)).fetchone()[0]
+    try:
+        # o app aparece na grade e a lista abre vazia, com o botão de entrar pela nota recebida
+        assert "Entrada de mercadoria" in web.get("/").text
+        t = web.get("/entrada").text
+        assert "Dar entrada" in t and "/dfe?aba=nfe" in t
+
+        r = web.post("/entrada/iniciar", data={"documento_id": str(did)}, follow_redirects=False)
+        assert r.status_code in (302, 303)
+        nota = web.get(r.headers["location"]).text
+        for esperado in (f"NF-e 1234", "FORNECEDOR LTDA", CHAVE, "Racao Premium 25kg", "Sem produto", "Falta resolver para confirmar",
+                         "Opções da entrada", "Conferência", "Contas a pagar"):
+            assert esperado in nota, esperado
+        assert "disabled" in nota  # confirmar bloqueado por pendências
+
+        # chave já em rascunho: iniciar de novo reabre a mesma nota
+        assert web.post("/entrada/iniciar", data={"documento_id": str(did)}, follow_redirects=False).headers["location"] == r.headers["location"]
+
+        base = r.headers["location"]
+        assert "Cadastrar produto" in web.get(f"{base}/item/1").text
+        assert web.get(f"{base}/item/99", follow_redirects=False).status_code in (404, 303, 302)
+        assert "Entradas de NF-e" in web.get("/entrada").text
+        assert web.get("/entrada/conferencias/lista").status_code == 200
+        assert web.get("/entrada/parcelas/lista").status_code == 200
+    finally:
+        with _env(conn, companies) as env:
+            env.conn.execute("DELETE FROM entrada_nota WHERE chave = %s", (CHAVE,))
+            env.conn.execute("DELETE FROM dfe_documento WHERE nsu = %s", ("000000000009001",))

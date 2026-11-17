@@ -1,0 +1,205 @@
+{% extends "base.html" %}
+{% block title %}Entrada NF-e {{ n.numero }}{% endblock %}
+{% block content %}
+{% macro qtd(v) -%}{% if v is not none %}{{ '{:f}'.format(v.normalize()).replace('.', ',') }}{% endif %}{%- endmacro %}
+{% macro campo(rotulo, valor, cls='') -%}
+<div class="o-field"><span class="o-label">{{ rotulo }}</span><div class="o-field-widget"><span class="o-readonly {{ cls }}">{{ valor if valor not in (none, '') else '—' }}</span></div></div>
+{%- endmacro %}
+{% set rascunho = n.estado == 'rascunho' %}
+{% set tot = n.totais or {} %}
+
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Entradas de NF-e', '/entrada'), ('NF-e ' ~ n.numero ~ (' / ' ~ n.serie if n.serie else ''), None)]) }}
+  </div>
+  <div class="o-cp-right">{% if n.documento_id %}<a class="o-btn o-btn-secondary" href="/dfe/{{ n.documento_id }}">Ver nota recebida</a>{% endif %}</div>
+</div>
+
+<div class="o-content o-form-view">
+  <div class="o-form-renderer o-form-wide">
+    <div class="o-form-statusbar">
+      <div class="o-statusbar-buttons">
+        {% if rascunho %}
+        <form method="post" action="/entrada/{{ n.id }}/confirmar" data-loading
+              data-confirm="Entra o estoque, atualiza o que você marcou, guarda a chave, cria a conferência e gera as contas a pagar (se a fatura não foi adiada)."
+              data-confirm-title="Confirmar a entrada?" data-confirm-ok="Confirmar entrada">
+          <button class="o-btn o-btn-primary" type="submit" {% if faltas %}disabled title="Resolva as pendências abaixo"{% endif %} data-loading-text="Gravando…">Confirmar entrada</button>
+        </form>
+        {% elif n.estado == 'confirmada' %}
+        {% if n.fatura_adiada and not parcelas %}
+        <form method="post" action="/entrada/{{ n.id }}/fatura" data-loading><button class="o-btn o-btn-primary" type="submit">Gerar fatura</button></form>
+        {% endif %}
+        <form method="post" action="/entrada/{{ n.id }}/estornar" data-confirm="O estoque desta nota volta, as parcelas abertas são canceladas e a chave pode ser lançada de novo."
+              data-confirm-title="Estornar a entrada?" data-confirm-ok="Estornar"><button class="o-btn o-btn-secondary" type="submit">Estornar entrada</button></form>
+        {% endif %}
+      </div>
+      {{ ui.statusbar([('rascunho', 'Conferindo os itens'), ('confirmada', 'Confirmada')], n.estado if n.estado in ('rascunho', 'confirmada') else 'confirmada') }}
+    </div>
+
+    <div class="o-form-sheet o-has-ribbon">
+      <div class="o-ribbon o-ribbon-{{ 'ok' if n.estado == 'confirmada' else ('err' if n.estado in ('estornada', 'cancelada') else '') }}">{{ rotulo_estado[n.estado] }}</div>
+      <div class="o-title o-title-big"><div>
+        <h1><span class="o-readonly">NF-e {{ n.numero }}{% if n.serie %} / {{ n.serie }}{% endif %}</span></h1>
+        <span class="o-title-partner">{{ forn_nome or n.emit_nome or '—' }}</span>
+      </div></div>
+
+      {% if faltas %}
+      <div class="o-alert o-alert-warning" role="alert">{{ ui.icon('alert') }}<div><b>Falta resolver para confirmar:</b>
+        <ul style="margin:6px 0 0 18px">{% for f in faltas %}<li>{{ f }}</li>{% endfor %}</ul></div></div>
+      {% elif rascunho %}
+      <div class="o-alert o-alert-info" role="status">{{ ui.icon('check') }}<div>Tudo certo para confirmar a entrada.</div></div>
+      {% endif %}
+
+      <div class="o-inner-group">
+        <div class="o-group">
+          <div class="o-group-title">Nota do fornecedor (só consulta)</div>
+          {{ campo('Chave de acesso', n.chave, 'mono') }}
+          {{ campo('Série / número', (n.serie or '') ~ ' / ' ~ (n.numero or '')) }}
+          {{ campo('Emissão', (n.emissao|dt) if n.emissao else '') }}
+          {{ campo('Natureza (XML)', n.natureza_xml) }}
+          {{ campo('CFOP do fornecedor', n.cfop_xml, 'mono') }}
+        </div>
+        <div class="o-group">
+          <div class="o-group-title">Fornecedor (emitente do XML)</div>
+          {{ campo('Razão social', n.emit_nome) }}{{ campo('Fantasia', n.emit_fantasia) }}
+          {{ campo('CNPJ / CPF', n.emit_cnpj, 'mono') }}{{ campo('Inscrição estadual', n.emit_ie, 'mono') }}
+          {{ campo('Endereço', n.emit_endereco) }}{{ campo('Telefone', n.emit_fone) }}
+          <div class="o-field"><span class="o-label">Cadastro</span><div class="o-field-widget">
+            {% if n.fornecedor_id %}<span class="o-badge o-badge-ok">Vinculado</span> <span class="o-readonly">{{ forn_nome }}</span>
+            {% else %}<span class="o-badge o-badge-wait">Sem vínculo</span>{% endif %}</div></div>
+          {% if rascunho and not n.fornecedor_id %}
+          <form method="post" action="/entrada/{{ n.id }}/fornecedor/cadastrar" style="margin:6px 0"><button class="o-btn o-btn-primary" type="submit">Cadastrar este fornecedor</button></form>
+          <form method="get" action="/entrada/{{ n.id }}" style="display:flex;gap:6px;margin:6px 0"><input name="qf" value="{{ qf }}" placeholder="Procurar fornecedor já cadastrado (nome ou CNPJ)" style="flex:1"><button class="o-btn o-btn-secondary" type="submit">Procurar</button></form>
+          {% for pid, nome in busca_forn %}
+          <form method="post" action="/entrada/{{ n.id }}/fornecedor/vincular" style="display:flex;gap:6px;align-items:center;margin:2px 0"><input type="hidden" name="parceiro_id" value="{{ pid }}"><span style="flex:1">{{ nome }}</span><button class="o-btn o-btn-secondary" type="submit">Vincular</button></form>
+          {% else %}{% if qf %}<p class="o-muted small">Nenhum fornecedor com esse nome ou CNPJ.</p>{% endif %}{% endfor %}
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="o-group-title">Totais da nota</div>
+      <div class="o-inner-group">
+        <div class="o-group">
+          {% for k, r in [('produtos', 'Produtos'), ('frete', 'Frete'), ('seguro', 'Seguro'), ('outras', 'Outras despesas'), ('desconto', 'Desconto'), ('nota', 'Total da nota')] %}{{ campo(r, (tot.get(k)|float|brl) if tot.get(k) is not none else '', 'num') }}{% endfor %}
+        </div>
+        <div class="o-group">
+          {% for k, r in [('icms_base', 'Base do ICMS'), ('icms', 'ICMS'), ('icms_st', 'ICMS ST'), ('ipi', 'IPI'), ('pis', 'PIS'), ('cofins', 'COFINS'), ('icms_desonerado', 'ICMS desonerado'), ('icms_monofasico_retido', 'ICMS monofásico retido')] %}{{ campo(r, (tot.get(k)|float|brl) if tot.get(k) is not none else '', 'num') }}{% endfor %}
+        </div>
+      </div>
+
+      <div class="o-notebook" data-tabs>
+        <div class="o-notebook-headers" role="tablist">
+          <button type="button" role="tab" data-tab="itens" class="active">Itens <span class="o-count">{{ itens|length }}</span></button>
+          <button type="button" role="tab" data-tab="opcoes">Opções da entrada</button>
+          <button type="button" role="tab" data-tab="conferencia">Conferência</button>
+          <button type="button" role="tab" data-tab="contas">Contas a pagar</button>
+          <button type="button" role="tab" data-tab="pagamento">Duplicatas e pagamento (XML)</button>
+        </div>
+
+        <div class="o-notebook-page" data-tab-page="itens" role="tabpanel">
+          <div class="o-grid" style="overflow-x:auto"><table class="o-grid-table">
+            <thead><tr><th>#</th><th>Código no fornecedor</th><th>Descrição</th><th>Produto</th><th>Situação do item</th><th class="num">Qtd. NF-e</th><th>Un.</th><th class="num">Qtd. estoque</th>
+              <th class="num">Valor compra</th><th class="num">Desc.</th><th class="num">Custo</th><th>NCM</th><th>CEST</th><th>CFOP ent.</th><th>Orig.</th><th>CST ICMS</th><th class="num">ICMS</th><th class="num">ST</th><th class="num">PIS</th><th class="num">COFINS</th><th class="num">IPI</th>
+              <th class="num">Frete rat.</th><th class="num">Varejo atual → sugerido</th><th class="num">Atacado atual → sugerido</th><th></th></tr></thead>
+            <tbody>
+            {% for i in itens %}{% set imp = i.impostos or {} %}
+              <tr data-href="/entrada/{{ n.id }}/item/{{ i.n }}">
+                <td>{{ i.n }}</td><td class="mono">{{ i.codigo_fornecedor }}</td><td>{{ i.descricao }}</td>
+                <td>{% if i.produto_nome %}{{ i.produto_nome }}{% else %}<span class="o-muted">—</span>{% endif %}</td>
+                <td><span class="o-badge o-badge-{{ {'sem_produto': 'err', 'vinculado': 'ok', 'conversao': 'wait', 'preco': 'wait', 'conversao_preco': 'wait'}[i.estado_chave] }}">{{ i.estado_rotulo }}</span></td>
+                <td class="num">{{ qtd(i.qtd_comprada) }}</td><td>{{ i.unidade }}</td><td class="num">{{ qtd(i.qtd_estoque) }}</td>
+                <td class="num">{{ i.valor_unitario|float|brl }}</td><td class="num">{{ i.desconto|float|brl if i.desconto else '' }}</td>
+                <td class="num">{{ i.custo_unitario|float|brl if i.custo_unitario is not none else '' }}</td>
+                <td class="mono">{{ i.ncm }}</td><td class="mono">{{ i.cest or '' }}</td><td class="mono">{{ i.cfop_entrada or '' }}</td><td>{{ i.origem or '' }}</td>
+                <td>{{ (imp.get('icms') or {}).get('cst', '') }}</td><td class="num">{{ (imp.get('icms') or {}).get('valor', '') }}</td><td class="num">{{ (imp.get('icms') or {}).get('st_valor', '') }}</td>
+                <td class="num">{{ (imp.get('pis') or {}).get('valor', '') }}</td><td class="num">{{ (imp.get('cofins') or {}).get('valor', '') }}</td><td class="num">{{ (imp.get('ipi') or {}).get('valor', '') }}</td>
+                <td class="num">{{ i.frete_rateado|float|brl if i.frete_rateado else '' }}</td>
+                <td class="num">{% if i.varejo_atual is not none %}{{ i.varejo_atual|float|brl }} → {{ i.varejo_sugerido|float|brl if i.varejo_sugerido is not none else '—' }}{% if i.dif_varejo %} <small class="o-muted">({{ '+' if i.dif_varejo > 0 }}{{ i.dif_varejo|float|brl }})</small>{% endif %}{% endif %}</td>
+                <td class="num">{% if i.atacado_atual is not none %}{{ i.atacado_atual|float|brl }} → {{ i.atacado_sugerido|float|brl if i.atacado_sugerido is not none else '—' }}{% if i.dif_atacado %} <small class="o-muted">({{ '+' if i.dif_atacado > 0 }}{{ i.dif_atacado|float|brl }})</small>{% endif %}{% endif %}</td>
+                <td><a class="o-btn o-btn-secondary" href="/entrada/{{ n.id }}/item/{{ i.n }}">Abrir</a></td>
+              </tr>
+            {% endfor %}
+            </tbody></table></div>
+          <p class="o-muted small">Clique na linha para vincular o produto, converter a unidade, formar o preço ou informar lote, validade e outros dados.</p>
+        </div>
+
+        <div class="o-notebook-page" data-tab-page="opcoes" role="tabpanel">
+          <form method="post" action="/entrada/{{ n.id }}/opcoes" data-loading>
+            <fieldset {% if not rascunho %}disabled{% endif %} style="border:0;padding:0;margin:0">
+            <div class="o-inner-group">
+              <div class="o-group">
+                <div class="o-group-title">Como a empresa lança a entrada</div>
+                <div class="o-field"><label for="o-cfop">CFOP de entrada</label><input id="o-cfop" name="cfop_entrada" value="{{ n.cfop_entrada or '' }}" class="mono" placeholder="ex.: 1102 (o do XML é {{ n.cfop_xml }})"></div>
+                <div class="o-field"><label for="o-nat">Natureza da entrada</label><input id="o-nat" name="natureza_entrada" value="{{ n.natureza_entrada or '' }}"></div>
+                <div class="o-field"><label for="o-tipo">Tipo da NF-e</label><input id="o-tipo" name="tipo_nota" value="{{ n.tipo_nota or '' }}"></div>
+                <div class="o-field"><label for="o-sped">Forma de pagamento (SPED)</label><input id="o-sped" name="forma_pgto_sped" value="{{ n.forma_pgto_sped or '' }}"></div>
+                <div class="o-field"><label for="o-ent">Data de entrega</label><input id="o-ent" name="data_entrega" type="date" value="{{ n.data_entrega or '' }}"></div>
+                <div class="o-field"><label for="o-resp">Responsável</label><input id="o-resp" name="responsavel" value="{{ n.responsavel or '' }}"></div>
+                <div class="o-field"><label for="o-pto">Ponto de estoque</label><select id="o-pto" name="ponto_id">{% for pid, nome in pontos %}<option value="{{ pid }}" {% if pid == n.ponto_id|string %}selected{% endif %}>{{ nome }}</option>{% endfor %}</select></div>
+              </div>
+              <div class="o-group">
+                <div class="o-group-title">Contas a pagar</div>
+                <div class="o-field"><label for="o-tc">Tipo da conta</label><input id="o-tc" name="tipo_conta" value="{{ n.tipo_conta or '' }}"></div>
+                <div class="o-field"><label for="o-gd">Grupo de despesa</label><input id="o-gd" name="grupo_despesa" value="{{ n.grupo_despesa or '' }}"></div>
+                <div class="o-field"><label for="o-sd">Subgrupo de despesa</label><input id="o-sd" name="subgrupo_despesa" value="{{ n.subgrupo_despesa or '' }}"></div>
+                <div class="o-field o-field-check"><label class="o-switch"><input type="checkbox" name="fatura_adiada" value="1" {% if n.fatura_adiada %}checked{% endif %}><span class="o-switch-ui"></span><span>Deixar a fatura para depois<small>Dá entrada no estoque agora e gera as parcelas quando você quiser.</small></span></label></div>
+                <div class="o-group-title">Rateio entre os itens</div>
+                <div class="o-field"><label for="o-rf">Frete</label><span style="display:flex;gap:6px"><input id="o-rf" name="rateio_frete" value="{{ n.rateio_frete }}" class="num"><select name="rateio_frete_modo"><option value="valor" {% if n.rateio_frete_modo == 'valor' %}selected{% endif %}>em valor (R$)</option><option value="percentual" {% if n.rateio_frete_modo == 'percentual' %}selected{% endif %}>em percentual (%)</option></select></span></div>
+                <div class="o-field"><label for="o-ro">Outras despesas</label><span style="display:flex;gap:6px"><input id="o-ro" name="rateio_outras" value="{{ n.rateio_outras }}" class="num"><select name="rateio_outras_modo"><option value="valor" {% if n.rateio_outras_modo == 'valor' %}selected{% endif %}>em valor (R$)</option><option value="percentual" {% if n.rateio_outras_modo == 'percentual' %}selected{% endif %}>em percentual (%)</option></select></span></div>
+              </div>
+            </div>
+            <div class="o-group-title">Atualizar nos produtos vinculados</div>
+            <div class="o-inner-group"><div class="o-group">
+              {% for k, r, a in [('atualizar_precos', 'Custo e preço', 'O custo desta nota e o preço sugerido dos itens com "preço recalculado".'), ('atualizar_cadastro', 'Cadastro', 'Preenche o código de barras que faltar.'), ('atualizar_ncm', 'NCM', 'Usa o NCM da nota.'), ('atualizar_cest', 'CEST', 'Usa o CEST da nota.')] %}
+              <div class="o-field o-field-check"><label class="o-switch"><input type="checkbox" name="{{ k }}" value="1" {% if n[k] %}checked{% endif %}><span class="o-switch-ui"></span><span>{{ r }}<small>{{ a }}</small></span></label></div>
+              {% endfor %}
+            </div></div>
+            </fieldset>
+            {% if rascunho %}<div class="o-wizard-foot"><button class="o-btn o-btn-primary" type="submit" data-loading-text="Salvando…">Salvar opções e recalcular</button></div>{% endif %}
+          </form>
+        </div>
+
+        <div class="o-notebook-page" data-tab-page="conferencia" role="tabpanel">
+          {% if conf %}
+          <div class="o-alert o-alert-info">{{ ui.icon('check') }}<div>Conferência <span class="o-badge o-badge-{{ tons_conf.get(conf.estado, 'muted') }}">{{ rotulo_conf[conf.estado] }}</span>{% if conf.responsavel %} · responsável {{ conf.responsavel }}{% endif %}</div></div>
+          <form method="post" action="/entrada/{{ n.id }}/conferencia/contar" data-loading>
+            <div class="o-field"><label for="c-resp">Responsável</label><input id="c-resp" name="responsavel" value="{{ conf.responsavel or '' }}"></div>
+            <div class="o-grid"><table class="o-grid-table">
+              <thead><tr><th>Código</th><th>Descrição</th><th>Un.</th><th class="num">Qtd. da NF-e</th><th class="num">Qtd. contada</th><th class="num">Diferença</th></tr></thead>
+              <tbody>{% for l in conf_itens %}
+                <tr><td class="mono">{{ l.codigo }}</td><td>{{ l.descricao }}</td><td>{{ l.unidade }}</td><td class="num">{{ qtd(l.qtd_nota) }}</td>
+                  <td class="num"><input name="c_{{ l.id }}" value="{{ qtd(l.qtd_contada) }}" class="num" inputmode="decimal" aria-label="Quantidade contada" {% if conf.estado in ('estornada', 'cancelada') %}disabled{% endif %}></td>
+                  <td class="num">{% if l.diferenca is not none %}<span class="{{ 'o-strong' if l.diferenca != 0 }}" style="{{ 'color:var(--mooduo-danger)' if l.diferenca != 0 }}">{{ '+' if l.diferenca > 0 }}{{ qtd(l.diferenca) }}</span>{% endif %}</td></tr>
+              {% endfor %}</tbody></table></div>
+            {% if conf.estado not in ('estornada', 'cancelada') %}<div class="o-wizard-foot"><button class="o-btn o-btn-primary" type="submit">Salvar contagem</button></div>{% endif %}
+          </form>
+          {% if conf.estado not in ('estornada', 'cancelada') %}
+          <div class="o-statusbar-buttons" style="margin-top:8px">
+            <form method="post" action="/entrada/{{ n.id }}/conferencia/devolver" data-confirm="As quantidades contadas são apagadas e a conferência volta para quem confere." data-confirm-title="Devolver a conferência?" data-confirm-ok="Devolver"><button class="o-btn o-btn-secondary" type="submit">Devolver</button></form>
+            <form method="post" action="/entrada/{{ n.id }}/conferencia/cancelar" data-confirm="A conferência é cancelada. A entrada no estoque continua." data-confirm-title="Cancelar a conferência?" data-confirm-ok="Cancelar conferência"><button class="o-btn o-btn-secondary" type="submit">Cancelar conferência</button></form>
+          </div>{% endif %}
+          {% else %}<p class="o-muted">A conferência nasce quando a entrada é confirmada.</p>{% endif %}
+        </div>
+
+        <div class="o-notebook-page" data-tab-page="contas" role="tabpanel">
+          {% if parcelas %}
+          <div class="o-grid"><table class="o-grid-table"><thead><tr><th>Parcela</th><th>Vencimento</th><th class="num">Valor</th><th>Grupo</th><th>Subgrupo</th><th>Tipo da conta</th><th>Situação</th></tr></thead>
+            <tbody>{% for p in parcelas %}<tr><td>{{ p.numero }}</td><td>{{ p.vencimento or '' }}</td><td class="num">{{ p.valor|float|brl }}</td><td>{{ p.grupo_despesa or '' }}</td><td>{{ p.subgrupo_despesa or '' }}</td><td>{{ p.tipo_conta or '' }}</td><td>{{ {'aberta': 'Aberta', 'paga': 'Paga', 'cancelada': 'Cancelada'}[p.situacao] }}</td></tr>{% endfor %}</tbody></table></div>
+          {% else %}<p class="o-muted">{% if n.fatura_adiada %}A fatura foi deixada para depois.{% elif rascunho %}As parcelas são geradas ao confirmar a entrada, a partir das duplicatas do XML.{% else %}Esta nota não trouxe duplicatas.{% endif %}</p>{% endif %}
+        </div>
+
+        <div class="o-notebook-page" data-tab-page="pagamento" role="tabpanel">
+          <div class="o-inner-group">
+            <div class="o-group"><div class="o-group-title">Duplicatas do XML</div>
+              {% for d in n.duplicatas or [] %}{{ campo((d.numero or 'Parcela') ~ ' · vence ' ~ d.vencimento, d.valor|float|brl, 'num') }}{% else %}<p class="o-muted">Sem duplicatas.</p>{% endfor %}</div>
+            <div class="o-group"><div class="o-group-title">Pagamento do XML</div>
+              {% for p in n.pagamentos or [] %}{{ campo('Forma ' ~ p.forma, p.valor|float|brl, 'num') }}{% else %}<p class="o-muted">Sem forma de pagamento.</p>{% endfor %}
+              <div class="o-group-title">Transporte</div>
+              {{ campo('Transportadora', (n.transporte or {}).get('transportadora')) }}{{ campo('Volumes', (n.transporte or {}).get('volumes')) }}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

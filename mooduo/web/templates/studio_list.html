@@ -2,7 +2,7 @@
 {% block title %}{{ title }}{% endblock %}
 {% block content %}
 <div class="o-control-panel">
-  <div class="o-cp-left"><a class="o-btn o-btn-primary" href="{{ new_url }}">Novo</a>{{ ui.breadcrumbs([(title, None)]) }}</div>
+  <div class="o-cp-left"><a class="o-btn o-btn-primary" href="{{ new_url }}">{{ new_label or 'Novo' }}</a>{{ ui.breadcrumbs([(title, None)]) }}</div>
   <div class="o-cp-center">
     {{ ui.searchview(base_url, busca.q, busca.facets, busca.filter_options, busca.f, busca.group_options, busca.g, busca.hidden, 'Buscar…') }}
   </div>

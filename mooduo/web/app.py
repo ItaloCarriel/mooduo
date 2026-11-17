@@ -509,6 +509,10 @@ APPS: list[dict] = [
     {"key": "dfe", "name": "Notas recebidas", "href": "/dfe", "module": "mooduo_dfe", "prefixes": ("/dfe",),
      "menus": [("NF-e recebidas", "/dfe?aba=nfe"), ("CT-e tomados", "/dfe?aba=cte"),
                ("Resumos e eventos", "/dfe?aba=resumos"), ("Erros", "/dfe?aba=erros")]},
+    {"key": "entrada", "name": "Entrada de mercadoria", "href": "/entrada", "module": "mooduo_entrada",
+     "prefixes": ("/entrada",),
+     "menus": [("Notas de entrada", "/entrada"), ("Conferências", "/entrada/conferencias/lista"),
+               ("Contas a pagar", "/entrada/parcelas/lista")]},
     {"key": "pdv", "name": "PDV Varejo", "module": "mooduo_pos_retail"},
     {"key": "restaurante", "name": "Restaurante", "module": "mooduo_pos_restaurant"},
     {"key": "servicos", "name": "Serviços", "module": "mooduo_service"},
@@ -1145,6 +1149,7 @@ from .tecnico_web import router as _tecnico_router  # noqa: E402
 from .clientes_web import router as _clientes_router  # noqa: E402
 from .br_api import router as _br_router  # noqa: E402
 from .dfe_web import router as _dfe_router  # noqa: E402
+from .entrada_web import router as _entrada_router  # noqa: E402
 from .automacao_web import router as _automacao_router  # noqa: E402
 from .logs_web import router as _logs_router  # noqa: E402
 
@@ -1155,5 +1160,6 @@ app.include_router(_automacao_router)
 app.include_router(_tecnico_router)
 app.include_router(_br_router)
 app.include_router(_dfe_router)
+app.include_router(_entrada_router)
 app.include_router(_logs_router)
 app.include_router(_pdv_router)

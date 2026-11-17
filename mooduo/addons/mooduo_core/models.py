@@ -53,6 +53,7 @@ class User(Model):
     password_hash = fields.Char(required=True)
     company_id = fields.Many2one("core.company", "Empresa padrão", required=True)
     ativo = fields.Boolean(default=True)
+    is_admin = fields.Boolean("Administrador", default=False)
 
 
 class Produto(Model):

@@ -84,6 +84,8 @@ def seed(conn: psycopg.Connection) -> bool:
             )
             for e in emps:
                 conn.execute("INSERT INTO core_user_company (user_id, company_id) VALUES (%s,%s)", (uid, ids[e]))
+        # Só o administrador do grupo altera as Configurações
+        conn.execute("UPDATE core_user SET is_admin = (login = 'admin')")
 
     def env_for(k):
         return db.env_transaction(conn, user_id=None, company_id=ids[k], company_ids=list(ids.values()))

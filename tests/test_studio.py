@@ -267,13 +267,13 @@ def test_heranca_de_visoes(make_env):
                   inherit="mooduo_core.produto_form", priority=20,
                   arch="""<data><xpath expr="//field[@name='sku']" position="after"><field name="x_cor"/></xpath>
                           <field name="uom" position="attributes"><attribute name="string">Unidade de venda</attribute></field>
-                          <xpath expr="//field[@name='ncm']" position="before"><field name="cest" position="replace"/></xpath>
+                          <xpath expr="//field[@name='gtin']" position="before"><field name="cest" position="replace"/></xpath>
                           </data>""".replace('<field name="cest" position="replace"/>', ''))
         root, prim, exts = V.resolve(env.conn, "core.produto", "form")
         names = [e.get("name") for e in root.iter("field")]
         assert names[names.index("sku") + 1] == "x_cor"
         assert root.find(".//field[@name='uom']").get("string") == "Unidade de venda"
-        assert prim.xml_id == "mooduo_core.produto_form" and [e.xml_id for e in exts] == [f"{m}.produto_form_a"]
+        assert prim.xml_id == "mooduo_core.produto_form" and [e.xml_id for e in exts] == ["mooduo_catalogo.produto_form", f"{m}.produto_form_a"]
         # replace e inside, e extensão de extensão (prioridade decide a ordem)
         save_view(env, xml_id=f"{m}.produto_form_b", module=m, name="B", model="core.produto", vtype="form",
                   inherit=f"{m}.produto_form_a", priority=30,
@@ -458,7 +458,8 @@ def test_studio_pela_tela(web, conn):
                                                     "arch": "<data><xpath expr=\"//field[@name='zzz']\" position='after'/></data>"})
         assert "Não achei" in r.text
         # produto pela tela grava o campo novo; ação no menu Ação
-        r = web.post("/produtos", data={"nome": "Caixa", "sku": "TELA-1", "preco_base": "3,00", "ncm": "48191000",
+        ncm = re.findall(r"/catalogo/ncm/([0-9a-f-]{36})", web.get("/catalogo/ncm?q=19059090").text)[0]
+        r = web.post("/produtos", data={"nome": "Caixa", "sku": "TELA-1", "preco_base": "3,00", "ncm_id": ncm,
                                         "x_cor_da_embalagem": "azul"})
         assert 'value="azul"' in r.text
         r = web.post("/studio/acoes/nova", data={"__passo": "2", "__ir": "concluir", "module": "mooduo_x_tela",

@@ -1,0 +1,189 @@
+"""Logs de erro: recebe os erros do navegador e mostra Configurações › Técnico › Logs de erro.
+
+* ``POST /api/log/client``  — erros de JavaScript (window.onerror, promessas, fetch que falhou)
+* ``GET  /api/log/erros?since=6h``  — exporta em JSON (só administradores)
+* ``/configuracoes/tecnico/logs``    — lista com filtros, detalhe e "marcar como corrigido"
+"""
+
+from __future__ import annotations
+
+import logging
+import time
+from collections import defaultdict, deque
+
+from fastapi import APIRouter, Request
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+
+from ..applog import file_entries, parse_since, record_error, recent_errors, request_ctx
+from .app import NotLogged, db, load_context, render, toast
+
+router = APIRouter()
+BASE = "/configuracoes/tecnico/logs"
+PAGE = 80
+clog = logging.getLogger("mooduo.client")
+
+# Limite simples por IP: um navegador em laço de erro não enche o banco.
+_HITS: dict[str, deque] = defaultdict(deque)
+MAX_PER_MIN = 30
+
+
+def _rate_ok(ip: str) -> bool:
+    now = time.monotonic()
+    q = _HITS[ip]
+    while q and now - q[0] > 60:
+        q.popleft()
+    if len(q) >= MAX_PER_MIN:
+        return False
+    q.append(now)
+    return True
+
+
+def _s(v, n: int) -> str | None:
+    if v is None:
+        return None
+    return str(v)[:n]
+
+
+@router.post("/api/log/client")
+async def log_client(request: Request):
+    ip = request.client.host if request.client else "?"
+    if not _rate_ok(ip):
+        return JSONResponse({"ok": False, "detail": "muitos erros"}, status_code=429)
+    try:
+        data = await request.json()
+        if not isinstance(data, dict):
+            raise ValueError
+    except Exception:  # noqa: BLE001
+        return JSONResponse({"ok": False, "detail": "JSON inválido"}, status_code=400)
+    rc = request_ctx.get() or {}
+    uid = request.session.get("uid")
+    kind = _s(data.get("kind"), 40) or "error"
+    msg = _s(data.get("message"), 2000) or "(sem mensagem)"
+    stack = _s(data.get("stack"), 20000)
+    page = _s(data.get("url"), 1000) or request.headers.get("referer")
+    from urllib.parse import urlsplit
+
+    path = urlsplit(page).path if page else None
+    detalhe = {"tipo": kind, "pagina": page, "arquivo": _s(data.get("source"), 500), "linha": data.get("line"),
+               "coluna": data.get("col"), "navegador": _s(request.headers.get("user-agent"), 300),
+               "fetch": data.get("fetch") if isinstance(data.get("fetch"), dict) else None}
+    clog.error("erro no navegador (%s): %s", kind, msg,
+               extra={"event": "client", "page": page, "stack": stack, "detalhe": detalhe})
+    rid = record_error(origem="client", nivel="error", mensagem=f"[{kind}] {msg}", traceback=stack, caminho=path,
+                       request_id=rc.get("request_id"), user_id=uid, company_id=request.session.get("company_id"),
+                       detalhe=detalhe)
+    return {"ok": True, "id": rid, "request_id": rc.get("request_id")}
+
+
+# --------------------------------------------------------------------------- administração
+def _admin(request: Request) -> dict | None:
+    ctx = load_context(request)
+    if not ctx["user"]["is_admin"]:
+        toast(request, "error", "Só administradores veem os logs de erro.")
+        return None
+    return ctx
+
+
+@router.get("/api/log/erros")
+def api_erros(request: Request, since: str = "6h", situacao: str = "nova", nivel: str = "", origem: str = "",
+              arquivos: int = 0):
+    try:
+        ctx = load_context(request)
+    except NotLogged:
+        return JSONResponse({"ok": False, "detail": "faça login"}, status_code=401)
+    if not ctx["user"]["is_admin"]:
+        return JSONResponse({"ok": False, "detail": "só administradores"}, status_code=403)
+    try:
+        t = parse_since(since)
+    except ValueError as exc:
+        return JSONResponse({"ok": False, "detail": str(exc)}, status_code=400)
+    with db.init_pool().connection() as conn:
+        errs = recent_errors(conn, t, situacao=None if situacao == "todas" else situacao, nivel=nivel or None,
+                             origem=origem or None)
+    out = {"ok": True, "desde": t.isoformat(timespec="seconds"), "erros": errs}
+    if arquivos:
+        out["linhas"] = file_entries(t)
+    return JSONResponse(out)
+
+
+FILTROS = {"nova": "Novos", "corrigida": "Corrigidos", "todas": "Todos"}
+PERIODOS = [("1h", "Última hora"), ("6h", "Últimas 6 horas"), ("24h", "Últimas 24 horas"), ("7d", "Últimos 7 dias"),
+            ("30d", "Últimos 30 dias"), ("3650d", "Tudo")]
+
+
+@router.get(BASE, response_class=HTMLResponse)
+def logs(request: Request, situacao: str = "nova", nivel: str = "", origem: str = "", since: str = "7d",
+         q: str = ""):
+    ctx = _admin(request)
+    if ctx is None:
+        return RedirectResponse("/configuracoes", status_code=303)
+    try:
+        t = parse_since(since)
+    except ValueError:
+        since, t = "7d", parse_since("7d")
+    with db.init_pool().connection() as conn:
+        items = recent_errors(conn, t, situacao=None if situacao == "todas" else situacao, nivel=nivel or None,
+                              origem=origem or None, limit=2000)
+        counts = dict(conn.execute("SELECT situacao, count(*) FROM mooduo_log_erro GROUP BY 1").fetchall())
+    ql = q.strip().lower()
+    if ql:
+        items = [e for e in items if ql in (e["mensagem"] or "").lower() or ql in (e["caminho"] or "").lower()
+                 or ql in (e["request_id"] or "").lower() or ql in (e["user_login"] or "").lower()]
+    try:
+        off = max(0, int(request.query_params.get("offset") or 0))
+    except ValueError:
+        off = 0
+    return render(request, "tecnico_logs.html", ctx, items=items[off:off + PAGE], total=len(items), offset=off,
+                  limit=PAGE, q=q, situacao=situacao, nivel=nivel, origem=origem, since=since, counts=counts,
+                  FILTROS=FILTROS, PERIODOS=PERIODOS, BASE=BASE)
+
+
+@router.get(BASE + "/{eid:int}", response_class=HTMLResponse)
+def log_detalhe(request: Request, eid: int):
+    ctx = _admin(request)
+    if ctx is None:
+        return RedirectResponse("/configuracoes", status_code=303)
+    from ..applog import COLS
+
+    with db.init_pool().connection() as conn:
+        row = conn.execute(f"SELECT {', '.join(COLS)}, corrigida_em, corrigida_por, fingerprint "
+                           "FROM mooduo_log_erro WHERE id=%s", (eid,)).fetchone()
+    if not row:
+        toast(request, "error", "Esse erro não existe mais.")
+        return RedirectResponse(BASE, status_code=303)
+    e = dict(zip((*COLS, "corrigida_em", "corrigida_por", "fingerprint"), row))
+    return render(request, "tecnico_log.html", ctx, e=e, BASE=BASE)
+
+
+@router.post(BASE + "/corrigir")
+async def log_corrigir(request: Request):
+    ctx = _admin(request)
+    if ctx is None:
+        return RedirectResponse("/configuracoes", status_code=303)
+    form = await request.form()
+    ids = [int(x) for x in form.getlist("ids") if str(x).isdigit()]
+    reabrir = form.get("reabrir") == "1"
+    nxt = form.get("next") or BASE
+    if not nxt.startswith("/"):
+        nxt = BASE
+    if not ids:
+        toast(request, "error", "Selecione ao menos um erro.")
+        return RedirectResponse(nxt, status_code=303)
+    with db.init_pool().connection() as conn:
+        if reabrir:
+            # reabrir só se não houver outro "novo" igual (o índice único não deixa dois)
+            n = conn.execute(
+                """UPDATE mooduo_log_erro e SET situacao='nova', corrigida_em=NULL, corrigida_por=NULL
+                    WHERE id = ANY(%s) AND situacao='corrigida' AND NOT EXISTS (
+                      SELECT 1 FROM mooduo_log_erro o WHERE o.fingerprint = e.fingerprint AND o.situacao='nova')""",
+                (ids,)).rowcount
+        else:
+            n = conn.execute(
+                """UPDATE mooduo_log_erro SET situacao='corrigida', corrigida_em=now(), corrigida_por=%s
+                    WHERE id = ANY(%s) AND situacao='nova'""", (ctx["user"]["login"], ids)).rowcount
+        conn.commit()
+    if reabrir:
+        toast(request, "success", f"{n} erro(s) reaberto(s).")
+    else:
+        toast(request, "success", f"{n} erro(s) marcado(s) como corrigido(s). Se voltar a acontecer, aparece de novo.")
+    return RedirectResponse(nxt, status_code=303)

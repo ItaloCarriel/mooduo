@@ -44,6 +44,10 @@ services:
       MOODUO_CLOUD_URL: http://cloud:8090
       MOODUO_RELAY_INTERVAL_SECONDS: ${MOODUO_RELAY_INTERVAL_SECONDS:-20}
       MOODUO_SEED_DEMO: ${MOODUO_SEED_DEMO:-1}
+      MOODUO_LOG_DIR: /app/logs
+    volumes:
+      # Logs persistentes (JSON-lines, 10 MB × 10): app.log, errors.log, cloud.log, cloud-errors.log
+      - ./logs:/app/logs
     ports:
       - "${MOODUO_PORT:-8080}:8080"
 
@@ -61,6 +65,9 @@ services:
       MOODUO_CLOUD_DB_NAME: mooduo_cloud
       MOODUO_CLOUD_DB_USER: mooduo_cloud
       MOODUO_CLOUD_DB_PASSWORD: ${MOODUO_CLOUD_DB_PASSWORD:-mooduo_cloud}
+      MOODUO_LOG_DIR: /app/logs
+    volumes:
+      - ./logs:/app/logs
     command: ["uvicorn", "cloud_stub.app:app", "--host", "0.0.0.0", "--port", "8090"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=2)"]

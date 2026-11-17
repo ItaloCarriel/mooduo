@@ -527,8 +527,10 @@ def visao_nova(request: Request, model: str = "", vtype: str = "form", inherit: 
         mods = _modules_for(conn, model)
         prim = V.primary_view(views, model, vtype)
     if not mods:
-        toast(request, "error", "Crie e instale um módulo antes de mudar visões.")
-        return RedirectResponse("/studio/visoes", status_code=303)
+        # Antes voltava para a lista de visões sem caminho (o botão "Herdar" parecia não fazer nada).
+        toast(request, "error", "Para mudar uma visão, crie primeiro um módulo seu (ou reinstale em Apps o que "
+                                "você desinstalou). A mudança fica guardada nele.")
+        return RedirectResponse("/studio/modulos/novo", status_code=303)
     inherit = inherit or (prim.xml_id if prim else "")
     if inherit:
         arch = ('<data>\n  <!-- Exemplo: coloca um campo depois do NCM -->\n  <xpath expr="//field[@name=\'nome\']" '

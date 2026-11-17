@@ -1,4 +1,11 @@
-"""Linha de comando: ``python -m mooduo {serve,migrate,seed,relay}``."""
+"""Linha de comando: ``python -m mooduo {serve,migrate,relay,logs}``.
+
+Erros recentes (no Docker)::
+
+    docker compose exec app python -m mooduo logs --since 6h            # texto
+    docker compose exec app python -m mooduo logs --since 6h --json     # JSON
+    docker compose exec app python -m mooduo logs --since 2026-11-17T08:00 --json --arquivos
+"""
 
 from __future__ import annotations
 
@@ -24,8 +31,41 @@ def migrate() -> list[str]:
     return order
 
 
+def logs_cmd(a) -> int:
+    import json
+
+    from .applog import file_entries, format_text, parse_since, recent_errors
+
+    try:
+        since = parse_since(a.since)
+    except ValueError as exc:
+        print(exc, file=sys.stderr)
+        return 2
+    errs: list = []
+    db_error = None
+    try:
+        with db.connect(settings) as conn:
+            errs = recent_errors(conn, since, situacao=None if a.todas else "nova", nivel=a.nivel, origem=a.origem,
+                                 limit=a.limite)
+    except Exception as exc:  # noqa: BLE001 — banco fora do ar: ainda dá para ler os arquivos
+        db_error = f"{type(exc).__name__}: {exc}"
+    lines = file_entries(since, min_level=a.nivel_arquivo) if (a.arquivos or db_error) else []
+    if a.json:
+        out = {"desde": since.isoformat(timespec="seconds"), "erros": errs}
+        if a.arquivos or db_error:
+            out["linhas"] = lines
+        if db_error:
+            out["erro_banco"] = db_error
+        print(json.dumps(out, ensure_ascii=False, indent=2, default=str))
+    else:
+        if db_error:
+            print(f"(banco indisponível: {db_error}; mostrando só os arquivos)")
+        print(f"desde {since.isoformat(timespec='seconds')}")
+        print(format_text(errs, lines))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     p = argparse.ArgumentParser(prog="mooduo")
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("serve", help="migra, popula e sobe o servidor web")
@@ -34,7 +74,22 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("migrate", help="cria banco/papel e instala módulos")
     sub.add_parser("relay", help="envia um lote da outbox para a nuvem")
     sub.add_parser("dfe", help="busca na SEFAZ as NF-e/CT-e recebidas (empresas com certificado configurado)")
+    lg = sub.add_parser("logs", help="erros recentes (tabela mooduo_log_erro e arquivos em logs/)")
+    lg.add_argument("--since", default="6h", help="6h, 30m, 2d, 1w ou 2026-11-17T08:00 (padrão 6h)")
+    lg.add_argument("--json", action="store_true", help="saída em JSON")
+    lg.add_argument("--todas", action="store_true", help="inclui os já marcados como corrigidos")
+    lg.add_argument("--nivel", choices=["error", "warning"], help="só erros ou só avisos")
+    lg.add_argument("--origem", choices=["server", "client", "relay", "cloud"])
+    lg.add_argument("--arquivos", action="store_true", help="inclui as linhas WARNING+ dos arquivos de log")
+    lg.add_argument("--nivel-arquivo", default="WARNING", choices=["INFO", "WARNING", "ERROR"])
+    lg.add_argument("--limite", type=int, default=500)
     a = p.parse_args(argv)
+    if a.cmd == "logs":
+        logging.basicConfig(level=logging.WARNING)
+        return logs_cmd(a)
+    from .applog import setup_logging
+
+    setup_logging("relay" if a.cmd == "relay" else "app")
     if a.cmd == "migrate":
         print("ordem de instalação:", " → ".join(migrate()))
     elif a.cmd == "relay":

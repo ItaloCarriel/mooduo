@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Logs de erro{% endblock %}
+{% block content %}
+{% set facets = [] %}
+{% if q %}{% set facets = facets + [{'kind': 'field', 'label': 'Busca: ' ~ q, 'remove': url_with(request, q=None)}] %}{% endif %}
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Técnico', '/configuracoes/tecnico/modelos'), ('Logs de erro', None)]) }}
+  </div>
+  <div class="o-cp-center">
+    {{ ui.searchview(BASE, q, facets, hidden={'situacao': situacao, 'nivel': nivel, 'origem': origem, 'since': since}, placeholder='Buscar mensagem, caminho, código ou usuário…', custom_filters='<div class="o-search-col"><p class="o-muted">Busque pela mensagem, pelo endereço, pelo código da requisição ou pelo login.</p></div>'|safe) }}
+    <div class="o-cp-selection" hidden data-selection-bar>
+      <span class="o-selection-count"><b data-selection-count>0</b> selecionado(s)</span>
+      <button type="button" class="o-btn o-btn-link" data-selection-clear>Limpar seleção</button>
+      {% if situacao == 'corrigida' %}
+      <button type="submit" form="logs-form" name="reabrir" value="1" class="o-btn o-btn-secondary" data-no-confirm>Reabrir</button>
+      {% else %}
+      <button type="submit" form="logs-form" class="o-btn o-btn-primary" data-no-confirm>{{ ui.icon('check') }} Marcar como corrigido</button>
+      {% endif %}
+    </div>
+  </div>
+  <div class="o-cp-right">{{ ui.pager(offset, limit, total) }}{% if not total %}<span class="o-pager-value">0 / 0</span>{% endif %}</div>
+</div>
+<div class="o-content">
+  <form class="o-log-filters" method="get" action="{{ BASE }}">
+    {% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}
+    <div class="o-segmented" role="group" aria-label="Situação">
+      {% for k, label in FILTROS.items() %}
+      <a class="o-seg {% if situacao == k %}on{% endif %}" href="{{ url_with(request, situacao=k, offset=None) }}">{{ label }}{% if k in counts %} <span class="o-muted">{{ counts[k] }}</span>{% endif %}</a>
+      {% endfor %}
+    </div>
+    <label>Nível <select name="nivel" onchange="this.form.submit()">
+      <option value="" {% if not nivel %}selected{% endif %}>Todos</option>
+      <option value="error" {% if nivel == 'error' %}selected{% endif %}>Erro</option>
+      <option value="warning" {% if nivel == 'warning' %}selected{% endif %}>Aviso</option></select></label>
+    <label>Origem <select name="origem" onchange="this.form.submit()">
+      <option value="" {% if not origem %}selected{% endif %}>Todas</option>
+      {% for k, label in [('server', 'Servidor'), ('client', 'Navegador'), ('relay', 'Sincronização (relay)'), ('cloud', 'Nuvem')] %}
+      <option value="{{ k }}" {% if origem == k %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <label>Período <select name="since" onchange="this.form.submit()">
+      {% for k, label in PERIODOS %}<option value="{{ k }}" {% if since == k %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <input type="hidden" name="situacao" value="{{ situacao }}">
+    <noscript><button class="o-btn o-btn-secondary">Filtrar</button></noscript>
+  </form>
+  <p class="o-muted o-intro">Erros do servidor, do navegador e da sincronização. Erros iguais somam ocorrências.
+    Para exportar: <code>docker compose exec app python -m mooduo logs --since 6h</code></p>
+  <form id="logs-form" data-bulk method="post" action="{{ BASE }}/corrigir">
+    <input type="hidden" name="next" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}">
+    <table class="o-list o-list-tecnico o-list-logs">
+      <thead><tr>
+        <th class="o-list-select"><input type="checkbox" data-select-all aria-label="Selecionar todos"></th>
+        <th>Última vez</th><th>Nível</th><th>Origem</th><th>Mensagem</th><th>Caminho</th><th class="o-num">Vezes</th><th>Usuário</th><th>Código</th><th>Situação</th>
+      </tr></thead>
+      <tbody>
+      {% for e in items %}
+      <tr data-href="{{ BASE }}/{{ e.id }}">
+        <td class="o-list-select"><input type="checkbox" name="ids" value="{{ e.id }}" aria-label="Selecionar erro {{ e.id }}"></td>
+        <td class="o-nowrap">{{ e.ultima_vez[:16]|replace('T', ' ') }}</td>
+        <td>{% if e.nivel == 'error' %}<span class="o-badge o-badge-err">Erro</span>{% else %}<span class="o-badge o-badge-wait">Aviso</span>{% endif %}</td>
+        <td>{{ {'server': 'Servidor', 'client': 'Navegador', 'relay': 'Relay', 'cloud': 'Nuvem'}[e.origem] }}</td>
+        <td class="o-log-msg">{{ e.mensagem|truncate(140) }}</td>
+        <td class="mono o-muted">{{ e.metodo or '' }} {{ (e.caminho or '')|truncate(48) }}</td>
+        <td class="o-num">{{ e.ocorrencias }}</td>
+        <td>{{ e.user_login or '—' }}</td>
+        <td class="mono">{{ e.request_id or '—' }}</td>
+        <td>{% if e.situacao == 'nova' %}<span class="o-badge o-badge-wait">Nova</span>{% else %}<span class="o-badge o-badge-ok">Corrigida</span>{% endif %}</td>
+      </tr>
+      {% else %}<tr><td colspan="10" class="o-muted">Nenhum erro neste filtro. {% if situacao == 'nova' %}Tudo em ordem.{% endif %}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </form>
+</div>
+{% endblock %}

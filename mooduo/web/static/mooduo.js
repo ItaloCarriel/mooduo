@@ -1,4 +1,64 @@
 // Mooduo — comportamentos do cliente web (sem framework)
+
+// Erros do navegador → POST /api/log/client (Configurações › Técnico › Logs de erro).
+// Fica num bloco à parte, antes de tudo, para pegar inclusive erros do resto deste arquivo.
+(function () {
+  "use strict";
+  if (window.__mooduoErrors) return;
+  window.__mooduoErrors = true;
+  var sent = 0, seen = {}, LIMIT = 15, origFetch = window.fetch ? window.fetch.bind(window) : null;
+  function report(p) {
+    try {
+      var key = (p.kind || "") + "|" + (p.message || "") + "|" + (p.line || "");
+      if (seen[key] || sent >= LIMIT) return;
+      seen[key] = 1; sent++;
+      p.url = location.href;
+      var body = JSON.stringify(p);
+      if (origFetch) {
+        origFetch("/api/log/client", { method: "POST", headers: { "Content-Type": "application/json" }, body: body,
+          credentials: "same-origin", keepalive: true }).catch(function () {});
+      } else if (navigator.sendBeacon) {
+        navigator.sendBeacon("/api/log/client", new Blob([body], { type: "application/json" }));
+      }
+    } catch (e) { /* nunca quebra a página por causa do log */ }
+  }
+  window.__mooduoReport = report;
+  window.addEventListener("error", function (ev) {
+    if (ev.target && ev.target !== window && (ev.target.src || ev.target.href)) {
+      report({ kind: "resource", message: "não carregou: " + (ev.target.src || ev.target.href) });
+      return;
+    }
+    report({ kind: "error", message: ev.message || String(ev.error), source: ev.filename, line: ev.lineno,
+             col: ev.colno, stack: ev.error && ev.error.stack });
+  }, true);
+  window.addEventListener("unhandledrejection", function (ev) {
+    var r = ev.reason || {};
+    report({ kind: "unhandledrejection", message: (r && r.message) || String(r), stack: r && r.stack });
+  });
+  if (origFetch) {
+    window.fetch = function (input, init) {
+      var url = typeof input === "string" ? input : (input && input.url) || "";
+      var method = (init && init.method) || (input && input.method) || "GET";
+      var isLog = url.indexOf("/api/log/client") !== -1;
+      return origFetch(input, init).then(function (resp) {
+        if (!isLog && resp.status >= 500) {
+          report({ kind: "fetch", message: method + " " + url + " → HTTP " + resp.status,
+                   fetch: { url: url, method: method, status: resp.status,
+                            request_id: resp.headers.get("x-request-id") } });
+        }
+        return resp;
+      }, function (err) {
+        // offline é normal no Mooduo (opera local): só registra se o navegador acha que está online
+        if (!isLog && navigator.onLine !== false && !(err && err.name === "AbortError")) {
+          report({ kind: "fetch", message: method + " " + url + " falhou: " + (err && err.message || err),
+                   fetch: { url: url, method: method, status: 0 } });
+        }
+        throw err;
+      });
+    };
+  }
+})();
+
 (function () {
   "use strict";
   var $ = function (sel, root) { return (root || document).querySelector(sel); };
@@ -94,7 +154,7 @@
       if (bar) bar.hidden = n === 0;
       cp.classList.toggle("has-selection", n > 0);
       if (all) { all.checked = n > 0 && n === boxes.length; all.indeterminate = n > 0 && n < boxes.length; }
-      bulk.dataset.confirmTitle = bulk.dataset.confirmTitle.replace(/^Arquivar( \d+)?/, "Arquivar " + n);
+      if (bulk.dataset.confirmTitle) bulk.dataset.confirmTitle = bulk.dataset.confirmTitle.replace(/^Arquivar( \d+)?/, "Arquivar " + n);
     };
     boxes.forEach(function (b) { b.addEventListener("change", refresh); });
     if (all) all.addEventListener("change", function () { boxes.forEach(function (b) { b.checked = all.checked; }); refresh(); });

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Auditoria do Studio{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Auditoria do Studio', None)]) }}</div>
+  <div class="o-cp-right"><span class="o-pager-value">{{ plural(rows|length, 'registro', 'registros') }} (últimos 200)</span></div>
+</div>
+<div class="o-content">
+  <p class="o-muted o-intro">Tudo o que foi mudado no Studio: quem, quando e o quê.</p>
+  <table class="o-list">
+    <thead><tr><th>Quando</th><th>Quem</th><th>O quê</th><th>Em</th><th>Detalhes</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+    <tr><td class="small">{{ r.at|dt }}</td><td>{{ r.user_name or '—' }}</td><td class="o-strong">{{ r.action }}</td>
+      <td class="mono small">{{ r.target }}</td><td class="mono small">{% if r.detail %}{{ r.detail|tojson|truncate(90) }}{% endif %}</td></tr>
+    {% else %}<tr><td colspan="5" class="o-muted">Nada registrado ainda.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

@@ -77,7 +77,7 @@
   });
 
   // List view: clique na linha abre o registro; seleção com checkbox mostra a barra de ações em lote.
-  $$("tr[data-href]").forEach(function (tr) {
+  $$("tr[data-href], article[data-href]").forEach(function (tr) {
     tr.addEventListener("click", function (ev) {
       if (ev.target.closest("input, a, button, label, details")) return;
       window.location.href = tr.dataset.href;
@@ -135,6 +135,7 @@
   $$("form[data-confirm]").forEach(function (f) {
     f.addEventListener("submit", function (ev) {
       if (f.dataset.confirmed === "1" || !dlg || !dlg.showModal) return;
+      if (ev.submitter && ev.submitter.hasAttribute("data-no-confirm")) return;
       ev.preventDefault(); ev.stopImmediatePropagation();
       document.getElementById("confirm-title").textContent = f.dataset.confirmTitle || "Tem certeza?";
       document.getElementById("confirm-text").textContent = f.dataset.confirm;

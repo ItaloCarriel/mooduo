@@ -335,6 +335,29 @@
   $$("[data-field-modal]").forEach(function (a) {
     a.addEventListener("click", function (ev) { ev.preventDefault(); ev.stopPropagation(); openField(a.getAttribute("href")); });
   });
+  // Grupo de tributação: antes de gravar, mostra os produtos que vão mudar.
+  var affForm = $("form[data-affect-url]"), affDlg = document.getElementById("affect-modal");
+  if (affForm && affDlg && affDlg.showModal && window.fetch) {
+    affForm.addEventListener("submit", function (ev) {
+      if (affForm.dataset.affectOk === "1") return;
+      ev.preventDefault(); ev.stopImmediatePropagation();
+      fetch(affForm.dataset.affectUrl, { credentials: "same-origin" }).then(function (r) { return r.json(); }).then(function (d) {
+        if (!d.total) { affForm.dataset.affectOk = "1"; HTMLFormElement.prototype.submit.call(affForm); return; }
+        var tb = $("[data-affect-lista]", affDlg); tb.innerHTML = "";
+        d.itens.forEach(function (i) {
+          var tr = document.createElement("tr"), a = document.createElement("td"), b = document.createElement("td");
+          a.className = "mono"; a.textContent = i.codigo || ""; b.textContent = i.nome || ""; tr.appendChild(a); tr.appendChild(b); tb.appendChild(tr);
+        });
+        $("[data-affect-resumo]", affDlg).textContent = d.total + (d.total === 1 ? " produto usa" : " produtos usam") +
+          " este grupo e " + (d.total === 1 ? "receberá" : "receberão") + " a tributação gravada." + (d.total > d.itens.length ? " Mostrando os primeiros " + d.itens.length + "." : "");
+        affDlg.showModal();
+      }).catch(function () { affForm.dataset.affectOk = "1"; HTMLFormElement.prototype.submit.call(affForm); });
+    }, true);
+    $("[data-affect-ok]", affDlg).addEventListener("click", function () {
+      var b = this; b.disabled = true; b.textContent = "Aguarde…";
+      affForm.dataset.affectOk = "1"; HTMLFormElement.prototype.submit.call(affForm);
+    });
+  }
   // Entrada de NF-e: o item abre numa janela (modal) em cima da nota.
   var idlg = document.getElementById("item-modal");
   function openItem(url) {

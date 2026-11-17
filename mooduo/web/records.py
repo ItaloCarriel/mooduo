@@ -11,7 +11,7 @@ import uuid
 from decimal import Decimal
 
 from fastapi import APIRouter, Query, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from markupsafe import Markup
 
 from .. import views as V
@@ -607,6 +607,17 @@ def _routes(model: str, base: str):
     router.add_api_route(base + "/{rid:uuid}", abrir, methods=["GET"], response_class=HTMLResponse)
     router.add_api_route(base + "/{rid:uuid}", salvar, methods=["POST"])
     router.add_api_route(base + "/{rid:uuid}/arquivar", arquivar, methods=["POST"])
+
+
+@router.get("/catalogo/grupos-tributacao/{rid:uuid}/produtos")
+def grupo_produtos_afetados(request: Request, rid: uuid.UUID):
+    """Produtos que mudam quando o grupo é gravado (a janela de confirmação do formulário do grupo)."""
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        ps = env["core.produto"].search(Filter.eq("grupo_tributacao_id", rid), order="nome", limit=300)
+        total = env["core.produto"].search_count(Filter.eq("grupo_tributacao_id", rid))
+        itens = [{"codigo": p.sku, "nome": p.nome} for p in ps]
+    return JSONResponse({"total": total, "itens": itens})
 
 
 # --------------------------------------------------------------------------- rotas: modelos do Studio (/x/<modelo>)

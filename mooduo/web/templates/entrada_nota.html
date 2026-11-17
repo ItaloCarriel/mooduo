@@ -66,16 +66,6 @@
         </div>
       </div>
 
-      <div class="o-group-title">Totais da nota</div>
-      <div class="o-stats">
-        {% for k, r in [('produtos', 'Produtos'), ('frete', 'Frete'), ('seguro', 'Seguro'), ('outras', 'Outras despesas'), ('desconto', 'Desconto'), ('nota', 'Total da nota')] %}
-        <div class="o-stat {{ 'o-stat-main' if k == 'nota' }}"><span>{{ r }}</span><b>{{ (tot.get(k)|float|brl) if tot.get(k) is not none else '—' }}</b></div>{% endfor %}
-      </div>
-      <div class="o-stats o-stats-sub">
-        {% for k, r in [('icms_base', 'Base do ICMS'), ('icms', 'ICMS'), ('icms_st', 'ICMS ST'), ('ipi', 'IPI'), ('pis', 'PIS'), ('cofins', 'COFINS'), ('icms_desonerado', 'ICMS desonerado'), ('icms_monofasico_retido', 'ICMS monofásico')] %}
-        <div class="o-stat"><span>{{ r }}</span><b>{{ (tot.get(k)|float|brl) if tot.get(k) is not none else '—' }}</b></div>{% endfor %}
-      </div>
-
       <div class="o-notebook" data-tabs>
         <div class="o-notebook-headers" role="tablist">
           <button type="button" role="tab" data-tab="itens" class="active">Itens <span class="o-count">{{ itens|length }}</span></button>
@@ -196,6 +186,16 @@
               {{ campo('Transportadora', (n.transporte or {}).get('transportadora')) }}{{ campo('Volumes', (n.transporte or {}).get('volumes')) }}</div>
           </div>
         </div>
+      </div>
+
+      <div class="o-group-title">Totais da nota</div>
+      <div class="o-stats">
+        {% for k, r in [('produtos', 'Produtos'), ('frete', 'Frete'), ('seguro', 'Seguro'), ('outras', 'Outras despesas'), ('desconto', 'Desconto'), ('nota', 'Total da nota')] %}
+        <div class="o-stat {{ 'o-stat-main' if k == 'nota' }}"><span>{{ r }}</span><b>{{ (tot.get(k)|float|brl) if tot.get(k) is not none else '—' }}</b></div>{% endfor %}
+      </div>
+      <div class="o-stats o-stats-sub">
+        {% for k, r in [('icms_base', 'Base do ICMS'), ('icms', 'ICMS'), ('icms_st', 'ICMS ST'), ('ipi', 'IPI'), ('pis', 'PIS'), ('cofins', 'COFINS'), ('icms_desonerado', 'ICMS desonerado'), ('icms_monofasico_retido', 'ICMS monofásico')] %}
+        <div class="o-stat"><span>{{ r }}</span><b>{{ (tot.get(k)|float|brl) if tot.get(k) is not none else '—' }}</b></div>{% endfor %}
       </div>
     </div>
   </div>

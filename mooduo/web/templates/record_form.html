@@ -43,11 +43,24 @@
       {% if has_sync %}{{ ui.statusbar([('novo', 'Novo'), ('pending', 'Aguardando envio'), ('synced', 'Na nuvem')], 'novo' if is_new else ('synced' if record.sync_status == 'synced' else 'pending')) }}{% endif %}
     </div>
 
-    <form id="record-form" class="o-form-sheet" method="post" action="{{ form_action }}" data-loading data-dirty-track {% if R.multipart %}enctype="multipart/form-data"{% endif %}>
+    <form id="record-form" class="o-form-sheet" method="post" action="{{ form_action }}" data-loading data-dirty-track {% if not is_new and cfg.base == '/catalogo/grupos-tributacao' %}data-affect-url="{{ cfg.base }}/{{ record.id }}/produtos"{% endif %} {% if R.multipart %}enctype="multipart/form-data"{% endif %}>
       <input type="hidden" name="_tab" value="{{ R.tab or '' }}">
       {{ arch.form_children(form_arch, R) }}
     </form>
   </div>
   {{ ui.chatter(log, 'O histórico aparece aqui depois que você salvar.') }}
 </div>
+{% if not is_new and cfg.base == '/catalogo/grupos-tributacao' %}
+<dialog class="o-modal o-modal-wide" id="affect-modal" aria-label="Produtos que serão alterados">
+  <header><h2>Lista de produtos que sofrerão alteração</h2></header>
+  <div class="o-modal-body">
+    <p class="o-muted" data-affect-resumo></p>
+    <div class="o-grid" style="max-height:50vh;overflow:auto"><table class="o-grid-table"><thead><tr><th>Código</th><th>Produto</th></tr></thead><tbody data-affect-lista></tbody></table></div>
+  </div>
+  <footer>
+    <button class="o-btn o-btn-primary" type="button" data-affect-ok>Gravar e atualizar os produtos</button>
+    <button class="o-btn o-btn-secondary" type="button" data-dialog-close>Cancelar</button>
+  </footer>
+</dialog>
+{% endif %}
 {% endblock %}

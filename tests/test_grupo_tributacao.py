@@ -47,3 +47,28 @@ def test_gravar_o_grupo_atualiza_os_produtos_dele(make_env):
         g.write({"icms_aliquota": Decimal("20"), "cfop_saida": "5405"})
         p = env["core.produto"].browse([p.id])
         assert p.icms_aliquota == Decimal("20") and p.cfop_saida == "5405"
+
+
+def test_janela_dos_produtos_afetados_pelo_grupo(conn, companies):
+    from fastapi.testclient import TestClient
+
+    from mooduo import db
+    from mooduo.web.app import app
+    with TestClient(app) as web:
+        _janela(web, conn, companies, db)
+
+
+def _janela(web, conn, companies, db):
+    web.post("/login", data={"login": "ana", "senha": "mooduo"})
+    with db.env_transaction(conn, user_id=None, company_id=companies["A"], company_ids=[companies["A"]]) as env:
+        g = _grupo(env, "Grupo da janela")
+        env["core.produto"].create({"sku": "GJ-1", "nome": "Produto da janela", "grupo_tributacao_id": g.id})
+        gid = str(g.id)
+    conn.commit()
+    d = web.get(f"/catalogo/grupos-tributacao/{gid}/produtos").json()
+    assert d["total"] == 1 and d["itens"][0]["nome"] == "Produto da janela"
+    pag = web.get(f"/catalogo/grupos-tributacao/{gid}").text
+    assert "data-affect-url" in pag and "sofrerão alteração" in pag
+    with db.env_transaction(conn, user_id=None, company_id=companies["A"], company_ids=[companies["A"]]) as env:
+        env.conn.execute("DELETE FROM core_produto WHERE sku = 'GJ-1'")
+        env.conn.execute("DELETE FROM fiscal_grupo_tributacao WHERE nome = 'Grupo da janela'")

@@ -433,8 +433,16 @@
           <group name="ibpt" string="IBPT sugerido">
             <field name="ibpt_aliquota_nacional"/>
             <field name="ibpt_aliquota_importada"/>
-            <field name="grupo_tributacao_id"/>
           </group>
+        </group>
+        <group name="cests" string="CESTs deste NCM">
+          <field name="cest_ids" widget="grid" nolabel="1">
+            <list>
+              <field name="codigo"/>
+              <field name="descricao"/>
+              <field name="segmento"/>
+            </list>
+          </field>
         </group>
         <group name="empresa_box">
           <group name="empresa" string="Empresa">
@@ -472,7 +480,6 @@
           </group>
           <group name="rel" string="Relacionado">
             <field name="ncm_id"/>
-            <field name="grupo_tributacao_id"/>
           </group>
         </group>
         <group name="empresa_box">
@@ -569,6 +576,16 @@
                   <field name="aplica_consumidor"/>
                   <field name="aplica_contribuinte"/>
                   <field name="aplica_produtor_rural"/>
+                </list>
+              </field>
+            </group>
+          </page>
+          <page name="vinculos" string="NCMs e CESTs">
+            <group name="vinculos_g" string="Produtos que usam este grupo (pelo CEST ou NCM)">
+              <field name="vinculos_ids" widget="grid" nolabel="1">
+                <list>
+                  <field name="cest_id"/>
+                  <field name="ncm_id"/>
                 </list>
               </field>
             </group>

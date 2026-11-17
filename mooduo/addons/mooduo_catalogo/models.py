@@ -66,8 +66,7 @@ class Ncm(_Cadastro):
     ibpt_aliquota_nacional = fields.Numeric("IBPT nacional (%)", digits=(9, 4),
                                             help="Sugerido nos produtos novos com este NCM.")
     ibpt_aliquota_importada = fields.Numeric("IBPT importado (%)", digits=(9, 4))
-    grupo_tributacao_id = fields.Many2one("fiscal.grupo_tributacao", "Grupo de tributação", check_company=True,
-                                          help="Ao escolher este NCM no produto, o grupo (e a tributação dele) vem junto.")
+    cest_ids = fields.One2many("fiscal.cest", "ncm_id", "CESTs deste NCM", editable=True)
 
     @computed("codigo", "descricao")
     def _compute_display_name(self):
@@ -85,9 +84,10 @@ class Cest(_Cadastro):
     descricao = fields.Char("Descrição", required=True)
     segmento = fields.Char("Segmento", help="Ex.: Bebidas, Medicamentos, Combustíveis.")
     ncm_id = fields.Many2one("fiscal.ncm", "NCM relacionado", check_company=True)
-    grupo_tributacao_id = fields.Many2one("fiscal.grupo_tributacao", "Grupo de tributação", check_company=True,
-                                          help="Ao escolher este CEST no produto, o grupo (e a tributação dele) vem junto. "
-                                               "Vale mais que o grupo do NCM.")
+
+    def unlink(self):
+        """Tirar o CEST da lista do NCM arquiva o cadastro (cadastros não são apagados)."""
+        return self.archive()
 
     @computed("codigo", "descricao")
     def _compute_display_name(self):
@@ -110,11 +110,59 @@ class GrupoTributacao(_Cadastro):
     ibs_municipio_reducao_percentual = fields.Numeric("Redução do IBS municipal (%)", digits=(9, 4))
     observacao = fields.Text("Observação")
     reducoes_uf_ids = fields.One2many("catalogo.grupo_reducao_uf", "grupo_id", "Redução da base por estado", editable=True)
+    vinculos_ids = fields.One2many("catalogo.grupo_vinculo", "grupo_id", "NCMs e CESTs do grupo", editable=True)
 
 
 for _aba, _bloco, _item, _nome, _fld in CAMPOS:
     if _nome in GRUPO_COPIA and _nome not in GrupoTributacao._fields:
         GrupoTributacao._add_field(_nome, copy.deepcopy(_fld))
+
+
+class GrupoVinculo(Model):
+    """NCM e/ou CEST do grupo. Escolher o CEST traz o NCM a que ele pertence (o cadastro do NCM lista os CESTs dele)."""
+
+    _name = "catalogo.grupo_vinculo"
+    _description = "NCM/CEST do grupo de tributação"
+    _embedded = True
+    _order = "id"
+    _rec_name = "cest_id"
+
+    grupo_id = fields.Many2one("fiscal.grupo_tributacao", "Grupo", required=True)
+    cest_id = fields.Many2one("fiscal.cest", "CEST", check_company=True)
+    ncm_id = fields.Many2one("fiscal.ncm", "NCM", check_company=True,
+                             help="Vem do CEST escolhido. Sozinho, vale para todos os produtos com este NCM.")
+
+    def _rule_domain(self):
+        return Raw("EXISTS (SELECT 1 FROM fiscal_grupo_tributacao g WHERE g.id = t.grupo_id AND g.deleted_at IS NULL)", ())
+
+
+def _vinculo_hook(model, vals, rec):
+    env = model.env
+    cur = dict(rec._records[0]) if rec else {}
+    m = {**cur, **vals}
+    cest_id, ncm_id = m.get("cest_id"), m.get("ncm_id")
+    if cest_id:
+        cest = env["fiscal.cest"].browse([cest_id])
+        if cest and cest.ncm_id:
+            trocou = rec is not None and "cest_id" in vals and "ncm_id" not in vals and str(cur.get("cest_id") or "") != str(cest_id)
+            if trocou or not ncm_id:
+                vals["ncm_id"] = ncm_id = cest.ncm_id           # trocou o CEST: o NCM acompanha
+            elif str(cest.ncm_id) != str(ncm_id):
+                raise ValueError("Esse CEST pertence a outro NCM. Escolha o CEST e o NCM vem sozinho.")
+    if not cest_id and not ncm_id:
+        raise ValueError("Escolha o CEST (ou ao menos o NCM) da linha.")
+    outro = [(Filter.eq("cest_id", cest_id),)] if cest_id else [(Filter.eq("ncm_id", ncm_id), Filter.eq("cest_id", None))]
+    gid = m.get("grupo_id")
+    for conds in outro:
+        for ln in env["catalogo.grupo_vinculo"].search(Filter.and_(*conds), limit=5):
+            if str(ln.grupo_id) != str(gid) and (not rec or ln.id != rec.id):
+                g = env["fiscal.grupo_tributacao"].browse([ln.grupo_id])
+                raise ValueError(f"Esse {'CEST' if cest_id else 'NCM'} já está no grupo \"{g.nome}\". "
+                                 "Tire de lá antes de vincular a este.")
+    return vals
+
+
+GrupoVinculo._vals_hooks.append(_vinculo_hook)
 
 
 class GrupoReducaoUf(Model):
@@ -231,13 +279,15 @@ _LINHA_REDUCAO = ("uf", "reducao_icms_percentual", "reducao_st_percentual", "apl
 
 
 def grupo_do_ncm_cest(env, ncm_id, cest_id):
-    """O CEST manda mais que o NCM: o grupo do CEST escolhido; se não tiver, o do NCM."""
-    for modelo, rid in (("fiscal.cest", cest_id), ("fiscal.ncm", ncm_id)):
-        if rid:
-            r = env[modelo].browse([rid])
-            if r and r.grupo_tributacao_id:
-                return env["fiscal.grupo_tributacao"].browse([r.grupo_tributacao_id])
-    return None
+    """O CEST manda mais que o NCM: o grupo que tem o CEST; senão o que tem o NCM (sozinho ou com outro CEST)."""
+    V = env["catalogo.grupo_vinculo"]
+    achado = None
+    if cest_id:
+        achado = V.search(Filter.eq("cest_id", cest_id), limit=1)
+    if not achado and ncm_id:
+        achado = (V.search(Filter.and_(Filter.eq("ncm_id", ncm_id), Filter.eq("cest_id", None)), limit=1)
+                  or V.search(Filter.eq("ncm_id", ncm_id), limit=1))
+    return env["fiscal.grupo_tributacao"].browse([achado.grupo_id]) if achado else None
 
 
 def valores_do_grupo(env, grupo_id, produto=None) -> dict:

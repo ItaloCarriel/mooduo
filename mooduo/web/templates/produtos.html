@@ -1,43 +1,88 @@
 {% extends "base.html" %}
 {% block title %}Produtos{% endblock %}
 {% block content %}
-<div class="page-head">
-  <h1>Produtos</h1>
-  <div class="head-actions">
-    <a class="btn btn-ghost" href="/produtos/lote">Cadastrar vários</a>
-    <a class="btn btn-primary btn-lg" href="/produtos/novo">Novo produto</a>
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">
+    <a class="o-btn o-btn-primary" href="/produtos/novo">Novo</a>
+    {{ ui.breadcrumbs([('Produtos', None)]) }}
+  </div>
+  <div class="o-cp-center">
+    {{ ui.searchview('/produtos', q, facets, filter_options, f, group_options, g, {'f': f, 'g': g}, 'Buscar por nome ou SKU…') }}
+    <div class="o-cp-selection" hidden data-selection-bar>
+      <span class="o-selection-count"><b data-selection-count>0</b> selecionado(s)</span>
+      <button type="button" class="o-btn o-btn-link" data-selection-clear>Limpar seleção</button>
+      <button type="submit" form="bulk-form" class="o-btn o-btn-secondary">{{ ui.icon('archive') }} Arquivar</button>
+    </div>
+  </div>
+  <div class="o-cp-right">
+    {% if not groups %}{{ ui.pager(offset, limit, total) }}{% endif %}
+    {{ ui.view_switcher(view) }}
   </div>
 </div>
 
-<form class="search" method="get" action="/produtos" role="search">
-  <input type="search" name="q" value="{{ q }}" placeholder="Buscar por nome ou SKU" aria-label="Buscar produtos">
-  <button class="btn btn-ghost" type="submit">Buscar</button>
-</form>
-
-{% if produtos %}
-<table class="list">
-  <thead><tr><th>Produto</th><th>Preço</th><th>Empresa</th><th>Nuvem</th><th><span class="sr-only">Ações</span></th></tr></thead>
-  <tbody>
-  {% for p in produtos %}
-    <tr>
-      <td><span class="strong">{{ p.nome }}</span><br><small class="mono">{{ p.sku }}{% if p.ncm %} · NCM {{ p.ncm }}{% endif %}</small></td>
-      <td class="num">{{ p.preco_base|brl }}<small> / {{ p.uom }}</small></td>
-      <td>{% if p.shared %}<span class="badge badge-shared">Todas as empresas</span>{% elif p.company_id in names %}{{ names[p.company_id] }}{% else %}<span class="badge">Compartilhado com você</span>{% endif %}</td>
-      <td>{% if p.sync_status == 'synced' %}<span class="state state-ok">✓ Na nuvem</span>{% else %}<span class="state state-wait">◷ Aguardando envio</span>{% endif %}</td>
-      <td class="row-actions">
-        <form method="post" action="/produtos/{{ p.id }}/arquivar" data-confirm="Arquivar {{ p.nome }}? Ele some das listas e do caixa, mas o histórico continua salvo." data-confirm-title="Arquivar produto" data-confirm-ok="Arquivar">
-          <button class="btn btn-link-danger btn-sm" type="submit">Arquivar</button>
-        </form>
-      </td>
-    </tr>
-  {% endfor %}
-  </tbody>
-</table>
-<p class="muted">{{ plural(produtos|length, 'produto', 'produtos') }}.</p>
+<div class="o-content">
+{% if records %}
+  {% if view == 'kanban' %}
+  {% macro kcard(p) %}
+    <a class="o-kanban-record" href="/produtos/{{ p.id }}">
+      <div class="o-k-title">{{ p.nome }}</div>
+      <div class="o-k-sub mono">{{ p.sku }}{% if p.ncm %} · NCM {{ p.ncm }}{% endif %}</div>
+      <div class="o-k-price num">{{ p.preco_base|brl }} <small>/ {{ p.uom }}</small></div>
+      <div class="o-k-foot">
+        <span class="o-tag {% if p.shared %}o-tag-shared{% endif %}">{% if p.shared %}Todas as empresas{% elif p.company_id in names %}{{ names[p.company_id] }}{% else %}Compartilhado com você{% endif %}</span>
+        <span class="o-dot {{ 'ok' if p.sync_status == 'synced' else 'wait' }}" title="{{ 'Na nuvem' if p.sync_status == 'synced' else 'Aguardando envio' }}"></span>
+      </div>
+    </a>
+  {% endmacro %}
+    {% if groups %}
+      <div class="o-kanban-grouped">
+      {% for label, recs in groups %}
+        <section class="o-kanban-group"><header><b>{{ label }}</b> <span class="o-count">{{ recs|length }}</span></header>
+          {% for p in recs %}{{ kcard(p) }}{% endfor %}</section>
+      {% endfor %}
+      </div>
+    {% else %}
+      <div class="o-kanban">{% for p in records %}{{ kcard(p) }}{% endfor %}</div>
+    {% endif %}
+  {% else %}
+  <form id="bulk-form" method="post" action="/produtos/arquivar" data-bulk
+        data-confirm="Os produtos selecionados somem das listas e do caixa, mas o histórico continua salvo." data-confirm-title="Arquivar produtos?" data-confirm-ok="Arquivar">
+    <input type="hidden" name="back" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}">
+    <table class="o-list">
+      <thead><tr>
+        <th class="o-list-select"><input type="checkbox" data-select-all aria-label="Selecionar todos"></th>
+        <th>Produto</th><th>SKU</th><th class="num">Preço</th><th>Empresa</th><th>Nuvem</th>
+      </tr></thead>
+      {% macro row(p) %}
+        <tr data-href="/produtos/{{ p.id }}">
+          <td class="o-list-select"><input type="checkbox" name="ids" value="{{ p.id }}" aria-label="Selecionar {{ p.nome }}"></td>
+          <td><a class="o-row-link" href="/produtos/{{ p.id }}">{{ p.nome }}</a></td>
+          <td class="mono o-muted">{{ p.sku }}</td>
+          <td class="num">{{ p.preco_base|brl }}<small class="o-muted"> / {{ p.uom }}</small></td>
+          <td>{% if p.shared %}<span class="o-tag o-tag-shared">Todas as empresas</span>{% elif p.company_id in names %}{{ names[p.company_id] }}{% else %}<span class="o-tag">Compartilhado com você</span>{% endif %}</td>
+          <td>{{ ui.cloud_state(p.sync_status) }}</td>
+        </tr>
+      {% endmacro %}
+      {% if groups %}
+        {% for label, recs in groups %}
+        <tbody class="o-list-group" data-group>
+          <tr class="o-group-header" data-group-toggle><th colspan="6">{{ ui.icon('chev-down', 'o-group-caret') }} {{ label }} <span class="o-count">{{ recs|length }}</span></th></tr>
+          {% for p in recs %}{{ row(p) }}{% endfor %}
+        </tbody>
+        {% endfor %}
+      {% else %}
+        <tbody>{% for p in records %}{{ row(p) }}{% endfor %}</tbody>
+      {% endif %}
+    </table>
+  </form>
+  {% endif %}
 {% else %}
-<div class="empty card">
-  <p>{% if q %}Nenhum produto encontrado para “{{ q }}”.{% else %}Nenhum produto ainda nesta empresa.{% endif %}</p>
-  <a class="btn btn-primary btn-lg" href="/produtos/novo">Cadastrar o primeiro</a>
-</div>
+  <div class="o-nocontent">
+    {{ ui.app_icon('catalogo', 64) }}
+    <p class="o-nocontent-title">{% if q or f %}Nenhum produto encontrado{% if q %} para “{{ q }}”{% endif %}.{% else %}Nenhum produto ainda nesta empresa.{% endif %}</p>
+    <p>{% if q or f %}Tente outra palavra ou remova os filtros da busca.{% else %}Cadastre o primeiro produto para começar a vender.{% endif %}</p>
+    <a class="o-btn o-btn-primary o-btn-lg" href="/produtos/novo">Cadastrar produto</a>
+  </div>
 {% endif %}
+</div>
 {% endblock %}

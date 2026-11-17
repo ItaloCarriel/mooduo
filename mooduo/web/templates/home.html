@@ -1,26 +1,28 @@
 {% extends "base.html" %}
 {% block title %}Início{% endblock %}
+{% block body_class %}o-home{% endblock %}
 {% block content %}
-<h1>Olá, {{ ctx.user.nome.split(' ')[0] }}</h1>
-<p class="lead">Você está em <b>{{ ctx.active_company }}</b>{% if ctx.show_all %}, vendo todas as suas empresas{% endif %}.</p>
-
-<div class="status-card sync-{{ sync.kind }}">
-  <span class="dot" aria-hidden="true"></span>
-  <div>
-    <strong>{{ sync.title }}</strong>
-    <p>{{ sync.detail }}</p>
+<section class="o-home-menu" aria-label="Apps">
+  <h1 class="sr-only">Olá, {{ ctx.user.nome.split(' ')[0] }}. Escolha um app.</h1>
+  <div class="o-apps">
+    {% for a in apps %}
+      {% if a.ready %}
+      <a class="o-app" href="{{ a.href }}" data-app="{{ a.key }}">
+        {{ ui.app_icon(a.key, 72) }}
+        <span class="o-caption">{{ a.name }}</span>
+      </a>
+      {% else %}
+      <a class="o-app is-soon" href="/modulos?f=em_breve" title="{{ a.name }}: em breve. Veja o que está planejado em Apps." data-app="{{ a.key }}">
+        {{ ui.app_icon(a.key, 72) }}
+        <span class="o-caption">{{ a.name }}</span>
+        <span class="o-soon">Em breve</span>
+      </a>
+      {% endif %}
+    {% endfor %}
   </div>
-  <a class="btn btn-ghost" href="/sincronizacao">Ver sincronização</a>
-</div>
-
-<div class="cards">
-  <a class="stat card" href="/produtos"><span class="num">{{ n_prod }}</span><span>produtos visíveis</span><small>{{ n_shared }} compartilhados com todas as empresas</small></a>
-  <a class="stat card" href="/clientes"><span class="num">{{ n_cli }}</span><span>clientes visíveis</span><small>inclui os compartilhados do grupo</small></a>
-  <a class="stat card" href="/modulos"><span class="num">{{ mods|length }}</span><span>módulos ativos</span><small class="mono">{{ mods|join(", ") }}</small></a>
-</div>
-
-<div class="actions-row">
-  <a class="btn btn-primary btn-lg" href="/produtos/novo">Cadastrar produto</a>
-  <a class="btn btn-ghost btn-lg" href="/clientes/novo">Cadastrar cliente</a>
-</div>
+  <p class="o-home-foot">
+    Você está em <b>{{ ctx.active_company }}</b>{% if ctx.show_all %}, vendo todas as suas empresas{% endif %}
+    · {{ plural(n_prod, 'produto', 'produtos') }} · {{ plural(n_cli, 'cliente', 'clientes') }}
+  </p>
+</section>
 {% endblock %}

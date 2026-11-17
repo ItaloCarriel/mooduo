@@ -1,0 +1,58 @@
+name: mooduo_catalogo
+display_name: "Cadastro de Produto"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
+license: "Proprietary"
+author: "Mooduo"
+category: "Vendas"
+summary: "Cadastro de produto completo: preço, tributação (ICMS, PIS/COFINS/IPI, reforma IBS/CBS), opções e grades; tabelas NCM, CEST, marcas e grupos de tributação"
+application: false
+countries: [br]
+runtime: both
+depends: [mooduo_core, mooduo_sync, mooduo_settings]
+auto_install: false
+models:
+  - fiscal.ncm
+  - fiscal.cest
+  - fiscal.grupo_tributacao
+  - catalogo.fabricante
+  - catalogo.marca
+  - catalogo.linha
+  - catalogo.sublinha
+  - catalogo.produto_reducao_uf
+  - catalogo.produto_origem_combustivel
+  - catalogo.produto_especie_pagamento
+  - catalogo.produto_semelhante
+  - catalogo.produto_preco_filial
+  - catalogo.produto_referencia_fornecedor
+multi_company:
+  transactional_models: []
+  shared_models_allowed: [fiscal.ncm, fiscal.cest, fiscal.grupo_tributacao, catalogo.fabricante,
+                          catalogo.marca, catalogo.linha, catalogo.sublinha]
+  company_field: company_id
+sync:
+  contract_version: 1
+  publish:
+    - fiscal.ncm.criado@v1
+    - fiscal.ncm.alterado@v1
+    - fiscal.cest.criado@v1
+    - fiscal.cest.alterado@v1
+    - fiscal.grupo_tributacao.criado@v1
+    - fiscal.grupo_tributacao.alterado@v1
+    - catalogo.fabricante.criado@v1
+    - catalogo.fabricante.alterado@v1
+    - catalogo.marca.criado@v1
+    - catalogo.marca.alterado@v1
+    - catalogo.linha.criado@v1
+    - catalogo.linha.alterado@v1
+    - catalogo.sublinha.criado@v1
+    - catalogo.sublinha.alterado@v1
+    # as grades do produto vão dentro do evento core.produto.alterado (campos *_ids)
+  conflict_policy:
+    fiscal.ncm: cloud_wins_audited
+    fiscal.cest: cloud_wins_audited
+    fiscal.grupo_tributacao: cloud_wins_audited
+    catalogo.fabricante: cloud_wins_audited
+    catalogo.marca: cloud_wins_audited
+    catalogo.linha: cloud_wins_audited
+    catalogo.sublinha: cloud_wins_audited

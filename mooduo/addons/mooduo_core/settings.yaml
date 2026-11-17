@@ -27,7 +27,7 @@ sections:
             scope: company
             default: false
   - key: contatos
-    label: Contatos
+    label: Clientes
     icon: contatos
     order: 30
     groups:

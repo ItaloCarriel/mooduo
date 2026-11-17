@@ -39,7 +39,8 @@ def main(argv: list[str] | None = None) -> int:
     elif a.cmd == "relay":
         from .modules.installer import import_models
 
-        import_models(["mooduo_core", "mooduo_sync", "mooduo_settings", "mooduo_catalogo", "mooduo_studio"])
+        import_models(["mooduo_core", "mooduo_sync", "mooduo_settings", "mooduo_catalogo", "mooduo_clientes",
+                        "mooduo_studio"])
         from .addons.mooduo_settings.models import sync_config
         from .addons.mooduo_sync.models import relay_once
 

@@ -60,21 +60,9 @@ def _clean_codigo(n: int, label: str):
 
 
 def _clean_parceiro(env, vals: dict, rec=None) -> dict:
-    nome = (vals.get("nome") if "nome" in vals else (rec.nome if rec else "")) or ""
-    if not nome.strip():
-        raise ValueError("Preencha o nome do cliente.")
-    if "cpf_cnpj" in vals:
-        vals["cpf_cnpj"] = only_digits(vals["cpf_cnpj"])
-    doc = vals["cpf_cnpj"] if "cpf_cnpj" in vals else (rec.cpf_cnpj if rec else None)
-    if not doc:
-        from ..addons.mooduo_settings.models import get_value
+    from ..addons.mooduo_clientes.models import preparar_pessoa
 
-        if get_value(env, "contatos.exigir_documento"):
-            raise ValueError("Preencha o CPF ou CNPJ: esta empresa exige o documento dos clientes.")
-    for k in ("telefone", "email"):
-        if k in vals:
-            vals[k] = (vals[k] or "").strip() or None
-    return vals
+    return preparar_pessoa(env, vals, rec)
 
 
 CONFIG = {
@@ -95,6 +83,8 @@ CONFIG = {
         "archive_many": "Os clientes selecionados somem das listas, mas o histórico continua salvo.",
         "default_view": "kanban", "view_key": "clientes", "clean": _clean_parceiro,
         "share_setting": "contatos.compartilhar_padrao",
+        "create_choices": [("Pessoa física", "/clientes/novo?tipo=fisica"),
+                           ("Pessoa jurídica", "/clientes/novo?tipo=juridica")],
     },
 }
 
@@ -110,6 +100,14 @@ def _aux(base, title, one, plural, new_label, clean=None, empty_text="", female=
             "default_view": "list", "view_key": base.strip("/").replace("/", "_"), "clean": clean, "share_setting": None}
 
 
+def _cli(base, title, one, plural, new_label, *, female=False, empty_text=""):
+    cfg = _aux(base, title, one, plural, new_label, empty_text=empty_text, female=female)
+    cfg["app"] = "contatos"
+    cfg["archive_one"] = "some das listas, mas o histórico continua salvo."
+    cfg["archive_many"] = "Os registros selecionados somem das listas, mas o histórico continua salvo."
+    return cfg
+
+
 CONFIG.update({
     "fiscal.ncm": _aux("/catalogo/ncm", "NCM", "NCM", "NCMs", "Cadastrar NCM", _clean_codigo(8, "O NCM"),
                        "Os produtos só escolhem NCMs cadastrados aqui."),
@@ -123,6 +121,16 @@ CONFIG.update({
     "catalogo.linha": _aux("/catalogo/linhas", "Linhas", "linha", "linhas", "Cadastrar linha", female=True),
     "catalogo.sublinha": _aux("/catalogo/sublinhas", "Sublinhas", "sublinha", "sublinhas", "Cadastrar sublinha",
                               female=True),
+    "clientes.classe": _cli("/clientes/classes", "Classes de cliente", "classe de cliente", "classes de cliente",
+                            "Cadastrar classe", female=True,
+                            empty_text="A classe define a negociação por produto e lista os clientes dela."),
+    "clientes.grupo": _cli("/clientes/grupos", "Grupos de clientes", "grupo de clientes", "grupos de clientes",
+                           "Cadastrar grupo"),
+    "clientes.classe_fiscal": _cli("/clientes/classes-fiscais", "Classes fiscais", "classe fiscal", "classes fiscais",
+                                   "Cadastrar classe fiscal", female=True),
+    "clientes.avulso": _cli("/clientes/avulsos", "Clientes avulsos", "cliente avulso", "clientes avulsos",
+                            "Cadastrar avulso",
+                            empty_text="No cupom: nome, endereço, documento e e-mail. No posto, também inscrição, placa e km."),
 })
 
 
@@ -305,11 +313,30 @@ def _tab_for_error(msg: str | None, root=None, cls=None) -> str | None:
     return "fiscal" if ("NCM" in msg or "código de barras" in msg.lower()) else None
 
 
-def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None, defaults=None) -> dict:
+def _pessoa_tela(request: Request, model: str, rec=None):
+    """Tela, tipo e action. Pessoa jurídica é outra visão; o restante do cadastro tem uma só."""
+    if model != "core.parceiro":
+        return None, None, None
+    cfg = config_for(model)
+    if rec is not None:
+        tipo = rec._records[0].get("tipo_pessoa") or "fisica"
+        action = f"{cfg['base']}/{rec.id}"
+    else:
+        q = request.query_params.get("tipo")
+        tipo = q if q in ("fisica", "juridica") else "fisica"
+        action = f"{cfg['base']}?tipo={tipo}"
+    xml_id = "mooduo_clientes.pessoa_juridica_form" if tipo == "juridica" else None
+    return xml_id, tipo, action
+
+
+def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None, defaults=None,
+              xml_id=None, form_action=None) -> dict:
     cfg = config_for(model)
     cls = registry.get(model)
     names = {c["id"]: c["nome"] for c in ctx["companies"]}
-    root, _p, _e = V.resolve(env.conn, model, "form")
+    root, _p, _e = V.resolve(env.conn, model, "form", xml_id=xml_id)
+    if form_action is None:
+        form_action = cfg["base"] if rec is None else f"{cfg['base']}/{rec.id}"
     row = dict(rec._records[0]) if rec else dict(defaults or {})
     if cfg.get("row_extra"):
         row = {**cfg["row_extra"](env, rec), **row}
@@ -344,7 +371,8 @@ def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None
                 header.append({"id": b.get("name"), "string": b.get("string") or acts[b.get("name")]["name"],
                                "primary": "btn-primary" in (b.get("class") or "")})
     data = {"cfg": cfg, "R": R, "form_arch": root, "record": rec, "error": error, "header_buttons": header,
-            "bound_actions": _bound(env, model), "has_sync": "sync_status" in cls._fields, "log": []}
+            "bound_actions": _bound(env, model), "has_sync": "sync_status" in cls._fields, "log": [],
+            "form_action": form_action}
     if rec:
         data["log"] = record_log(env, model, rec.id, names)
         data["nav"] = neighbours(env, model, rec.id)
@@ -372,8 +400,12 @@ def form_new(request: Request, model: str):
     blocked = _admin_block(request, ctx, config_for(model))
     if blocked:
         return blocked
+    xml_id, tipo, action = _pessoa_tela(request, model)
     with env_of(ctx) as env:
-        data = _form_ctx(env, ctx, model, None, defaults=_defaults(ctx, env, model))
+        defaults = _defaults(ctx, env, model)
+        if tipo:
+            defaults["tipo_pessoa"] = tipo
+        data = _form_ctx(env, ctx, model, None, defaults=defaults, xml_id=xml_id, form_action=action)
         return render(request, "record_form.html", ctx, **data)
 
 
@@ -388,7 +420,8 @@ def form_open(request: Request, model: str, rid: uuid.UUID):
         if not rec:
             toast(request, "error", f"Esse {cfg['one']} não está disponível nesta empresa. Troque a empresa no topo.")
             return RedirectResponse(cfg["base"], status_code=303)
-        data = _form_ctx(env, ctx, model, rec, tab=request.query_params.get("tab"))
+        xml_id, _tipo, action = _pessoa_tela(request, model, rec)
+        data = _form_ctx(env, ctx, model, rec, tab=request.query_params.get("tab"), xml_id=xml_id, form_action=action)
         return render(request, "record_form.html", ctx, **data)
 
 
@@ -422,10 +455,13 @@ async def form_create(request: Request, model: str):
     submitted = _submitted(form)
     try:
         files = await _files(form)
+        xml_id, tipo, action = _pessoa_tela(request, model)
         with env_of(ctx) as env:
-            root, _p, _e = V.resolve(env.conn, model, "form")
+            root, _p, _e = V.resolve(env.conn, model, "form", xml_id=xml_id)
             R = FormHelper(env, registry.get(model), root, row={}, submitted=None, names={}, active_company="")
             vals = R.parse(form, files)
+            if tipo:
+                vals["tipo_pessoa"] = tipo
             if cfg["clean"]:
                 vals = cfg["clean"](env, vals)
             vals = {k: v for k, v in vals.items() if not (v is None and k not in ("shared",))}
@@ -433,8 +469,10 @@ async def form_create(request: Request, model: str):
             label, rid = rec.display_name, rec.id
     except Exception as exc:  # noqa: BLE001
         msg = friendly_error(exc)
+        xml_id, _tipo, action = _pessoa_tela(request, model)
         with env_of(ctx) as env:
-            data = _form_ctx(env, ctx, model, None, submitted=submitted, error=msg, defaults={})
+            data = _form_ctx(env, ctx, model, None, submitted=submitted, error=msg, defaults={},
+                             xml_id=xml_id, form_action=action)
             return render(request, "record_form.html", ctx, **data)
     toast(request, "success", f"{cfg['one'].capitalize()} {label} salvo.")
     return RedirectResponse(f"{cfg['base']}/{rid}{_tab_qs(form)}", status_code=303)
@@ -471,7 +509,8 @@ async def form_save(request: Request, model: str, rid: uuid.UUID):
             rec = env[model].browse([rid])
             if not rec:
                 raise AccessError(f"{cfg['one']} inacessível")
-            root, _p, _e = V.resolve(env.conn, model, "form")
+            xml_id, _tipo, action = _pessoa_tela(request, model, rec)
+            root, _p, _e = V.resolve(env.conn, model, "form", xml_id=xml_id)
             R = FormHelper(env, registry.get(model), root, row=dict(rec._records[0]), submitted=None, names={},
                            active_company="")
             vals = R.parse(form, files)
@@ -498,7 +537,8 @@ async def form_save(request: Request, model: str, rid: uuid.UUID):
             if not rec:
                 toast(request, "error", msg)
                 return RedirectResponse(cfg["base"], status_code=303)
-            data = _form_ctx(env, ctx, model, rec, submitted=submitted, error=msg)
+            xml_id, _tipo, action = _pessoa_tela(request, model, rec)
+            data = _form_ctx(env, ctx, model, rec, submitted=submitted, error=msg, xml_id=xml_id, form_action=action)
             return render(request, "record_form.html", ctx, **data)
     toast(request, "success", f"{label} salvo." if changed else f"Nada mudou: o {cfg['one']} já estava assim.")
     return RedirectResponse(f"{cfg['base']}/{rid}{_tab_qs(form)}", status_code=303)
@@ -656,5 +696,6 @@ _routes("core.parceiro", "/clientes")
 _routes("core.company", "/configuracoes/empresas")
 _routes("core.user", "/configuracoes/usuarios")
 for _model in ("fiscal.ncm", "fiscal.cest", "fiscal.grupo_tributacao", "catalogo.fabricante", "catalogo.marca",
-               "catalogo.linha", "catalogo.sublinha"):
+               "catalogo.linha", "catalogo.sublinha", "clientes.classe", "clientes.grupo",
+               "clientes.classe_fiscal", "clientes.avulso"):
     _routes(_model, CONFIG[_model]["base"])

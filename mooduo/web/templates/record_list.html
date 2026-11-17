@@ -4,7 +4,13 @@
 {% block content %}
 <div class="o-control-panel" data-control-panel>
   <div class="o-cp-left">
+    {% if cfg.create_choices %}
+      {% for label, href in cfg.create_choices %}
+      <a class="o-btn {{ 'o-btn-primary' if loop.first else 'o-btn-secondary' }}" href="{{ href }}">{{ label }}</a>
+      {% endfor %}
+    {% else %}
     <a class="o-btn o-btn-primary" href="{{ cfg.base }}/novo">Novo</a>
+    {% endif %}
     {{ ui.breadcrumbs([(cfg.title, None)]) }}
   </div>
   <div class="o-cp-center">

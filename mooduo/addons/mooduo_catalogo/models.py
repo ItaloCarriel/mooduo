@@ -441,6 +441,7 @@ def preco_venda_atual(row: dict, hoje: dt.date | None = None) -> Decimal:
     return Decimal(str(row.get("preco_base") or 0))
 
 
+Produto._add_field("imagem", fields.Binary("Imagem"))
 Produto._add_field("promocao_vigente", fields.Boolean(
     "Promoção valendo hoje", compute=lambda rec: promocao_vigente(rec._records[0]),
     depends=("em_promocao", "preco_promocao", "promocao_inicio", "promocao_fim")))

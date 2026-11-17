@@ -676,8 +676,8 @@ class Model:
                     lines = self.env[f.comodel].search(Filter.eq(f.inverse, r["id"]), order="id")
                     out[k] = [{kk: vv for kk, vv in ln._sync_payload().items() if kk != f.inverse} for ln in lines]
                 continue
-            if k not in r or (f.compute is not None and not f.store):
-                continue
+            if k not in r or (f.compute is not None and not f.store) or isinstance(f, F.Binary):
+                continue  # arquivo/foto não viaja no evento: sem chave, o outro lado não apaga o que tem
             v = raw.get(k, r.get(k))
             out[k] = None if isinstance(v, (bytes, memoryview)) else v
         return out

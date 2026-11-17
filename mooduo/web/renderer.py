@@ -132,6 +132,19 @@ def field_meta(cls, name: str) -> FieldMeta:
                      company_dependent=f.company_dependent, computed=f.compute is not None, column=f.column)
 
 
+def image_type(data: bytes) -> str | None:
+    """Tipo pela assinatura do arquivo (não pelo nome): PNG, JPEG, WEBP ou GIF."""
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if data[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    return None
+
+
 class ViewHelper:
     """Base comum de form/list/kanban."""
 
@@ -198,6 +211,8 @@ class ViewHelper:
             return f"{v:.2f}".replace(".", ",")
         if isinstance(f, F.Numeric):
             txt = fmt_input(f, v)
+            if name.startswith("margem"):  # margem com 2 casas na leitura (o campo guarda mais)
+                txt = f"{Decimal(str(v)):.2f}".replace(".", ",")
             return txt + (" %" if name.endswith("percentual") or "percentual_" in name or name.startswith("margem")
                           or name.endswith("_aliquota") or name.startswith("aliquota") else "")
         if isinstance(f, F.Selection):
@@ -349,6 +364,11 @@ class FormHelper(ViewHelper):
             elif isinstance(f, F.Binary):
                 up = (files or {}).get(name)
                 if up:
+                    if widget == "image":
+                        if not image_type(up):
+                            raise ValueError(f"{f.string}: envie uma imagem PNG, JPG, WEBP ou GIF.")
+                        if len(up) > 2 * 1024 * 1024:
+                            raise ValueError(f"{f.string}: imagem grande demais (máximo 2 MB).")
                     vals[name] = up
             else:
                 raw = form.get(name)

@@ -258,9 +258,33 @@ def load(conn) -> None:
             continue
         registry.get(r["model"])._add_field(r["name"], fld)
         _state["attached"].setdefault(r["model"], set()).add(r["name"])
+    _apply_overrides(conn)
     _state["gen"] = conn.execute("SELECT n FROM studio_generation").fetchone()[0]
     for fn in _state["listeners"]:
         fn()
+
+
+def _apply_overrides(conn) -> None:
+    """Rótulo/ajuda próprios dos campos de base (Configurações › Técnico › Campos)."""
+    orig = _state.setdefault("orig", {})
+    for (model, name), (string, help_) in list(orig.items()):
+        cls = registry.get(model) if model in registry else None
+        fld = cls._fields.get(name) if cls is not None else None
+        if fld is not None:
+            fld.string, fld.help = string, help_
+    orig.clear()
+    if conn.execute("SELECT to_regclass('studio_field_override')").fetchone()[0] is None:
+        return
+    for r in _rows(conn, "SELECT model, name, label, help FROM studio_field_override"):
+        cls = registry.get(r["model"]) if r["model"] in registry else None
+        fld = cls._fields.get(r["name"]) if cls is not None else None
+        if fld is None or getattr(fld, "custom", False):
+            continue
+        orig[(r["model"], r["name"])] = (fld.string, fld.help)
+        if r["label"]:
+            fld.string = r["label"]
+        if r["help"] is not None:
+            fld.help = r["help"]
 
 
 def ensure_loaded(conn) -> None:

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% import "_tecnico.html" as tk with context %}
+{% block title %}Regras de registro{% endblock %}
+{% block content %}
+{{ tk.control('Regras de registro', q, total, offset, limit, BASE ~ '/regras', None, 'Buscar regra ou modelo…') }}
+<div class="o-content">
+  <p class="o-muted o-intro">Quem enxerga cada registro. A regra de empresa vale para todos (global) e é reforçada no banco (RLS FORCE).</p>
+  <table class="o-list o-list-tecnico">
+    <thead><tr><th>Nome</th><th>Modelo</th><th>Domínio</th><th>Origem</th><th>Global</th></tr></thead>
+    <tbody>
+    {% for r in items %}
+    <tr data-href="{{ BASE }}/modelos/{{ r.model }}?aba=regras">
+      <td class="o-strong">{{ r.name }}</td><td class="mono o-muted">{{ r.model }}</td>
+      <td><code class="o-domain">{{ r.domain }}</code></td><td>{{ r.source }}</td><td>{{ tk.yes(r.global) }}</td>
+    </tr>
+    {% else %}<tr><td colspan="5" class="o-muted">Nenhuma regra encontrada.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

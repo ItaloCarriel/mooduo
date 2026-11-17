@@ -1,0 +1,19 @@
+/* components/input.css — campos base (adição à estrutura 11.1: "Componentes base … inputs") */
+.mo-input, .mo-select, .mo-textarea {
+  width: 100%; min-height: var(--mooduo-control-md); padding: 0 var(--mooduo-space-sm);
+  font: var(--mooduo-weight-regular) var(--mooduo-fs-body)/1.3 var(--mooduo-font-body); color: var(--mooduo-text);
+  background: var(--mooduo-surface); border: 1px solid var(--mooduo-border-strong); border-radius: var(--mooduo-radius-md);
+  transition: border-color var(--mooduo-motion-fast), box-shadow var(--mooduo-motion-fast);
+}
+.mo-textarea { padding: var(--mooduo-space-sm); min-height: 88px; resize: vertical; }
+.mo-input::placeholder, .mo-textarea::placeholder { color: var(--mooduo-text-muted); }
+.mo-input:hover, .mo-select:hover { border-color: var(--mooduo-text-muted); }
+.mo-input:focus, .mo-select:focus, .mo-textarea:focus { outline: none; border-color: var(--mooduo-focus); box-shadow: var(--mooduo-focus-ring); }
+.mo-input[readonly] { background: var(--mooduo-bg); border-color: var(--mooduo-border); }
+.mo-input[aria-invalid="true"] { border-color: var(--mooduo-danger); }
+.mo-input--mono { font-family: var(--mooduo-font-mono); font-size: var(--mooduo-fs-small); letter-spacing: .02em; }
+.mo-input--lg { min-height: var(--mooduo-control-xl); font-size: var(--mooduo-fs-body-touch); }
+.mo-field-hint { font-size: var(--mooduo-fs-caption); color: var(--mooduo-text-muted); margin-top: 4px; }
+.mo-field-error { font-size: var(--mooduo-fs-caption); color: var(--mooduo-danger); margin-top: 4px; }
+.mo-required::after { content: " *"; color: var(--mooduo-danger); }
+.mo-checkbox { width: 18px; height: 18px; accent-color: var(--mooduo-primary); cursor: pointer; }

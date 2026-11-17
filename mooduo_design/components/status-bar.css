@@ -1,0 +1,23 @@
+/* components/status-bar.css — equivalente ao widget="statusbar" do Odoo 19 (web/views/fields/statusbar) */
+.mo-statusbar { display: inline-flex; align-items: stretch; flex-wrap: wrap; gap: 0; }
+.mo-statusbar__step {
+  position: relative; display: inline-flex; align-items: center; gap: 6px;
+  min-height: var(--mooduo-control-md); padding: 0 var(--mooduo-space-md) 0 calc(var(--mooduo-space-md) + 8px);
+  background: var(--mooduo-bg); color: var(--mooduo-text-muted);
+  font: var(--mooduo-weight-semibold) var(--mooduo-fs-small)/1 var(--mooduo-font-body);
+  border: 1px solid var(--mooduo-border); margin-left: -1px;
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 0 100%, 10px 50%);
+}
+.mo-statusbar__step:first-child { padding-left: var(--mooduo-space-md); border-radius: var(--mooduo-radius-pill) 0 0 var(--mooduo-radius-pill); clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 0 100%); }
+.mo-statusbar__step:last-child { padding-right: var(--mooduo-space-md); border-radius: 0 var(--mooduo-radius-pill) var(--mooduo-radius-pill) 0; clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 10px 50%); }
+.mo-statusbar__step--done { background: var(--mooduo-primary-soft); color: var(--mooduo-primary); }
+.mo-statusbar__step--done::before { content: "✓"; font-size: 12px; }
+.mo-statusbar__step[aria-current="step"] { background: var(--mooduo-primary); color: var(--mooduo-on-primary); border-color: var(--mooduo-primary); }
+button.mo-statusbar__step { cursor: pointer; }
+button.mo-statusbar__step:not([aria-current]):hover { background: var(--mooduo-primary-tint); }
+.mo-statusbar__step:focus-visible { outline: 2px solid var(--mooduo-focus); outline-offset: 2px; }
+/* Telas estreitas: mostra só o estado atual + contador */
+@media (max-width: 767px) {
+  .mo-statusbar__step:not([aria-current="step"]) { display: none; }
+  .mo-statusbar__step[aria-current="step"] { border-radius: var(--mooduo-radius-pill); clip-path: none; }
+}

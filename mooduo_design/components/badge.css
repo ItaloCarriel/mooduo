@@ -1,0 +1,27 @@
+/* components/badge.css — .mo-badge: fundo suave + texto na cor do status + ícone/ponto (nunca só cor) */
+.mo-badge {
+  display: inline-flex; align-items: center; gap: var(--mooduo-space-xs);
+  height: 24px; padding: 0 var(--mooduo-space-sm); border-radius: var(--mooduo-radius-pill);
+  font: var(--mooduo-weight-semibold) var(--mooduo-fs-caption)/1 var(--mooduo-font-body);
+  background: var(--mooduo-bg); color: var(--mooduo-text-muted); white-space: nowrap;
+}
+.mo-badge::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
+.mo-badge--no-dot::before { display: none; }
+.mo-badge svg { width: 14px; height: 14px; }
+.mo-badge:has(svg)::before { display: none; }
+
+/* Sincronização */
+.mo-badge--synced,   .mo-badge--authorized  { background: var(--mooduo-success-soft); color: var(--mooduo-success); }
+.mo-badge--syncing                           { background: var(--mooduo-syncing-soft); color: var(--mooduo-syncing); }
+.mo-badge--pending,  .mo-badge--contingency, .mo-badge--offline { background: var(--mooduo-warning-soft); color: var(--mooduo-warning); }
+.mo-badge--conflict, .mo-badge--rejected     { background: var(--mooduo-danger-soft); color: var(--mooduo-danger); }
+.mo-badge--draft, .mo-badge--muted           { background: var(--mooduo-bg); color: var(--mooduo-text-muted); }
+.mo-badge--info                              { background: var(--mooduo-secondary-soft); color: var(--mooduo-secondary); }
+.mo-badge--primary                           { background: var(--mooduo-primary-soft); color: var(--mooduo-primary); }
+
+/* Tags de segmento (BB §07: segmentos sem logo próprio, cor só em tag) */
+.mo-tag { display: inline-flex; align-items: center; gap: 6px; font: var(--mooduo-weight-semibold) var(--mooduo-fs-caption)/1 var(--mooduo-font-mono); letter-spacing: var(--mooduo-tracking-caps); text-transform: uppercase; color: var(--mooduo-text); }
+.mo-tag::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: var(--_seg, var(--mooduo-text-muted)); }
+.mo-tag--retail { --_seg: var(--mooduo-segment-retail); }
+.mo-tag--restaurant { --_seg: var(--mooduo-segment-restaurant); }
+.mo-tag--service { --_seg: var(--mooduo-segment-service); }

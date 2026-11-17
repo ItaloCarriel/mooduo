@@ -1,0 +1,59 @@
+/* components/button.css — .mo-btn + variantes primary | secondary | tertiary | danger; tamanhos sm|md|lg|xl */
+.mo-btn {
+  --_h: var(--mooduo-control-md);
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--mooduo-space-sm);
+  min-height: var(--_h); padding: 0 var(--mooduo-space-md);
+  font: var(--mooduo-weight-semibold) var(--mooduo-fs-small)/1 var(--mooduo-font-body);
+  border: var(--mooduo-border-width) solid transparent; border-radius: var(--mooduo-radius-md);
+  cursor: pointer; text-decoration: none; white-space: nowrap; user-select: none;
+  transition: background-color var(--mooduo-motion-fast) var(--mooduo-ease), border-color var(--mooduo-motion-fast), color var(--mooduo-motion-fast);
+}
+.mo-btn:focus-visible { outline: none; box-shadow: var(--mooduo-focus-ring); }
+.mo-btn svg { width: var(--mooduo-icon-button); height: var(--mooduo-icon-button); flex: none; }
+
+.mo-btn--primary { background: var(--mooduo-primary); color: var(--mooduo-on-primary); }
+.mo-btn--primary:hover { background: var(--mooduo-primary-hover); }
+.mo-btn--primary:active { background: var(--mooduo-primary-active); }
+
+.mo-btn--secondary { background: var(--mooduo-surface); color: var(--mooduo-primary); border-color: var(--mooduo-primary); }
+.mo-btn--secondary:hover { background: var(--mooduo-primary-tint); }
+
+.mo-btn--tertiary { background: transparent; color: var(--mooduo-primary); padding-inline: var(--mooduo-space-sm); }
+.mo-btn--tertiary:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.mo-btn--danger { background: var(--mooduo-danger); color: var(--mooduo-text-inverse); }
+.mo-btn--danger:hover { background: var(--mooduo-danger-hover); }
+
+/* Neutro: ações de pagamento alternativas no PDV (BB §06-A "Dinheiro", "Cartão") */
+.mo-btn--neutral { background: var(--mooduo-surface); color: var(--mooduo-text); border-color: var(--mooduo-text); }
+.mo-btn--neutral:hover { background: var(--mooduo-bg); }
+
+.mo-btn--sm { --_h: var(--mooduo-control-sm); padding: 0 var(--mooduo-space-sm); font-size: var(--mooduo-fs-caption); }
+.mo-btn--lg { --_h: var(--mooduo-control-lg); padding: 0 var(--mooduo-space-lg); font-size: var(--mooduo-fs-body); }
+.mo-btn--xl { --_h: var(--mooduo-control-xl); padding: 0 var(--mooduo-space-lg); font-size: var(--mooduo-fs-body-touch); border-radius: var(--mooduo-radius-lg); }
+.mo-btn--block { width: 100%; }
+.mo-btn--icon { padding: 0; width: var(--_h); }
+
+.mo-btn:disabled, .mo-btn[aria-disabled="true"] { opacity: .5; cursor: not-allowed; pointer-events: none; }
+.mo-btn[aria-busy="true"] { position: relative; color: transparent !important; pointer-events: none; }
+.mo-btn[aria-busy="true"]::after {
+  content: ""; position: absolute; width: 1em; height: 1em; border-radius: 50%;
+  border: 2px solid currentColor; border-color: var(--mooduo-on-primary) transparent var(--mooduo-on-primary) transparent;
+  animation: mo-spin .8s linear infinite;
+}
+.mo-btn--secondary[aria-busy="true"]::after, .mo-btn--tertiary[aria-busy="true"]::after { border-color: var(--mooduo-primary) transparent var(--mooduo-primary) transparent; }
+@keyframes mo-spin { to { transform: rotate(360deg); } }
+
+.mo-btn-group { display: inline-flex; gap: var(--mooduo-space-sm); align-items: center; flex-wrap: wrap; }
+
+/* Dropdown de ações secundárias */
+.mo-dropdown { position: relative; display: inline-block; }
+.mo-dropdown__menu {
+  position: absolute; right: 0; top: calc(100% + 4px); min-width: 200px; z-index: var(--mooduo-z-dropdown);
+  background: var(--mooduo-surface); border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md);
+  box-shadow: var(--mooduo-shadow-md); padding: var(--mooduo-space-xs) 0; display: none;
+}
+.mo-dropdown[open] .mo-dropdown__menu, .mo-dropdown.is-open .mo-dropdown__menu { display: block; }
+.mo-dropdown__item { display: flex; gap: var(--mooduo-space-sm); align-items: center; width: 100%; padding: var(--mooduo-space-sm) var(--mooduo-space-md); background: none; border: 0; text-align: left; font: inherit; color: var(--mooduo-text); cursor: pointer; }
+.mo-dropdown__item:hover { background: var(--mooduo-primary-tint); }
+.mo-dropdown__item--danger { color: var(--mooduo-danger); }

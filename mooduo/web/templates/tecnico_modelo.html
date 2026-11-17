@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% import "_tecnico.html" as tk with context %}
+{% block title %}{{ info.label }} · Modelos{% endblock %}
+{% block content %}
+{% set editable_grid = true %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Técnico', BASE ~ '/modelos'), ('Modelos', BASE ~ '/modelos'), (info.label, None)]) }}
+    <div class="o-form-buttons" data-form-buttons>
+      <button type="submit" form="campos-form" class="o-btn o-btn-primary" data-loading-text="Salvando…">Salvar</button>
+      <a class="o-btn o-btn-secondary" href="{{ BASE }}/modelos/{{ info.model }}">Descartar</a>
+    </div>
+  </div>
+  <div class="o-cp-right"><span class="o-pager-value">ID {{ info.id }}</span></div>
+</div>
+
+<div class="o-content o-form-view">
+  <div class="o-form-renderer">
+    {% if error %}<div class="o-alert o-alert-danger o-tecnico-wide" role="alert">{{ ui.icon('alert') }}<div><b>Não foi salvo.</b> {{ error }}</div></div>{% endif %}
+    <div class="o-form-statusbar o-tecnico-wide">
+      <div class="o-statusbar-buttons">
+        {% if info.kind == 'personalizado' %}
+        <form method="post" action="{{ BASE }}/modelos/{{ info.model }}/menu">
+          <button class="o-btn o-btn-secondary" type="submit" {% if menu_on %}title="O modelo já aparece na grade de apps"{% endif %}>{{ ui.icon('apps') }} {{ 'Abrir o menu' if menu_on else 'Criar um menu' }}</button>
+        </form>
+        <a class="o-btn o-btn-secondary" href="/x/{{ info.model }}">{{ ui.icon('list') }} Ver registros</a>
+        {% else %}
+        <button class="o-btn o-btn-secondary" type="button" disabled title="Modelos de base já têm menu no app deles">{{ ui.icon('apps') }} Criar um menu</button>
+        {% endif %}
+        {% if info.accepts_fields %}<a class="o-btn o-btn-secondary" href="/studio/campos/novo?model={{ info.model }}" title="Campo calculado, lista de opções ou ligação, passo a passo">{{ ui.icon('plus') }} Assistente de campo</a>{% endif %}
+        <a class="o-btn o-btn-secondary" href="/studio/visoes/nova?model={{ info.model }}">{{ ui.icon('kanban') }} Nova visão</a>
+      </div>
+    </div>
+
+    <div class="o-form-sheet o-tecnico-sheet o-tecnico-wide">
+      <div class="o-title"><small class="o-muted">Descrição do modelo</small><h1>{{ info.label }}</h1></div>
+      <div class="o-inner-group o-group-cols-2">
+        <div class="o-group">
+          <div class="o-field"><span class="o-label">ID</span><span class="o-readonly">{{ info.id }}</span></div>
+          <div class="o-field"><span class="o-label">Descrição</span><span class="o-readonly">{{ info.label }}</span></div>
+          <div class="o-field"><span class="o-label">Modelo</span><span class="o-readonly mono">{{ info.model }}</span></div>
+        </div>
+        <div class="o-group">
+          <div class="o-field"><span class="o-label">Ordem</span><span class="o-readonly mono">{{ info.order }}</span></div>
+          <div class="o-field"><span class="o-label">Tipo</span><span class="o-readonly">{% if info.kind == 'personalizado' %}<span class="o-tag o-tag-custom">{{ info.kind_label }}</span>{% else %}{{ info.kind_label }}{% endif %}</span></div>
+          <div class="o-field"><span class="o-label">Em aplicativos</span><span class="o-readonly mono">{{ info.module }}</span></div>
+        </div>
+      </div>
+
+      <div class="o-notebook" data-tabs>
+        <div class="o-notebook-headers" role="tablist">
+          {% for k, lbl in TABS %}<button type="button" role="tab" data-tab="{{ k }}" class="{% if k == tab %}active{% endif %}">{{ lbl }}{% if k == 'campos' %} <span class="o-badge">{{ flds|length }}</span>{% endif %}</button>{% endfor %}
+        </div>
+
+        {# ------------------------------------------------------------ Campos #}
+        <div class="o-notebook-page" data-tab-page="campos" role="tabpanel">
+          <form id="campos-form" method="post" action="{{ BASE }}/modelos/{{ info.model }}/campos" data-loading data-dirty-track>
+            {% if info.accepts_fields and info.kind == 'base' %}
+            <div class="o-field o-field-inline"><label for="f-module">Campos novos vão para</label>
+              <select id="f-module" name="module">{% if not mods %}<option value="">Crie um módulo no Studio primeiro</option>{% endif %}{% for k, lbl in mods %}<option value="{{ k }}">{{ lbl }} ({{ k }})</option>{% endfor %}</select></div>
+            {% endif %}
+            {% set n_tech = flds|selectattr('technical')|list|length %}
+            <div class="o-grid o-grid-fields" data-grid="l" data-next="{{ flds|length }}" id="grid-campos">
+              <table class="o-grid-table">
+                <thead><tr><th>Nome do campo</th><th>Rótulo</th><th>Tipo de campo</th><th>Obrigatório</th><th>Somente leitura</th><th>Armazenado</th><th>Indexado</th><th>Modelo relacionado</th><th>Tipo</th><th class="o-grid-del"><span class="sr-only">Remover</span></th></tr></thead>
+                <tbody>
+                {% for f in flds %}{% set i = loop.index0 %}{% set lock = not f.custom %}
+                <tr class="{% if f.technical %}o-row-technical{% endif %}" data-field="{{ f.name }}">
+                  <td><input type="hidden" name="l.{{ i }}.name" value="{{ f.name }}">
+                    <a class="mono o-field-open" href="{{ BASE }}/modelos/{{ info.model }}/campos/{{ f.name }}" data-field-modal title="Abrir o campo">{{ f.name }}</a></td>
+                  <td><input name="l.{{ i }}.label" value="{{ f.label }}" aria-label="Rótulo de {{ f.name }}" {% if f.name == 'id' %}readonly{% endif %}></td>
+                  <td class="o-nowrap">{{ f.type_label }}</td>
+                  <td class="c"><input type="checkbox" name="l.{{ i }}.required" value="1" aria-label="Obrigatório" {% if f.required %}checked{% endif %} {% if lock %}disabled{% endif %}></td>
+                  <td class="c"><input type="checkbox" name="l.{{ i }}.readonly" value="1" aria-label="Somente leitura" {% if f.readonly %}checked{% endif %} {% if lock or f.computed or f.related %}disabled{% endif %}></td>
+                  <td class="c"><input type="checkbox" aria-label="Armazenado" {% if f.store %}checked{% endif %} disabled></td>
+                  <td class="c"><input type="checkbox" name="l.{{ i }}.indexed" value="1" aria-label="Indexado" {% if f.indexed %}checked{% endif %} {% if lock or not f.store %}disabled{% endif %}></td>
+                  <td class="mono o-muted">{{ f.relation or '' }}</td>
+                  <td>{% if f.custom %}<span class="o-tag o-tag-custom">Personalizado</span>{% else %}<span class="o-muted">Base</span>{% endif %}</td>
+                  <td class="o-grid-del">{% if f.custom %}<label title="Remover este campo"><input type="checkbox" name="l.{{ i }}.__del" value="1" data-grid-del>{{ ui.icon('trash') }}<span class="sr-only">Remover</span></label>{% endif %}</td>
+                </tr>
+                {% endfor %}
+                </tbody>
+              </table>
+              {% if n_tech %}<button type="button" class="o-btn o-btn-link o-tech-toggle" data-toggle-class="show-tech" data-toggle-target="grid-campos">{{ ui.icon('settings') }} Mostrar/ocultar {{ n_tech }} campos técnicos (sincronização)</button>{% endif %}
+              {% if info.accepts_fields %}
+              <template data-grid-template><tr class="o-row-new">
+                <td><input type="hidden" name="l.__IDX__.new" value="1"><input name="l.__IDX__.name" placeholder="x_nome" aria-label="Nome do campo" class="mono"></td>
+                <td><input name="l.__IDX__.label" placeholder="Rótulo" aria-label="Rótulo"></td>
+                <td><select name="l.__IDX__.ttype" aria-label="Tipo de campo">{% for k, lbl in FIELD_TYPES.items() if k not in ('one2many',) %}<option value="{{ k }}">{{ lbl }}</option>{% endfor %}</select></td>
+                <td class="c"><input type="checkbox" name="l.__IDX__.required" value="1" aria-label="Obrigatório"></td>
+                <td class="c"><input type="checkbox" name="l.__IDX__.readonly" value="1" aria-label="Somente leitura"></td>
+                <td class="c"><input type="checkbox" checked disabled aria-label="Armazenado"></td>
+                <td class="c"><input type="checkbox" name="l.__IDX__.indexed" value="1" aria-label="Indexado"></td>
+                <td><select name="l.__IDX__.relation" aria-label="Modelo relacionado"><option value="">—</option>{% for k, lbl in rel_opts %}<option value="{{ k }}">{{ lbl }} ({{ k }})</option>{% endfor %}</select></td>
+                <td><span class="o-tag o-tag-custom">Personalizado</span></td>
+                <td class="o-grid-del"><label title="Remover esta linha"><input type="checkbox" name="l.__IDX__.__del" value="1" data-grid-del>{{ ui.icon('trash') }}<span class="sr-only">Remover</span></label></td>
+              </tr></template>
+              <button type="button" class="o-btn o-btn-link o-grid-add" data-grid-add>{{ ui.icon('plus') }} Adicionar uma linha</button>
+              {% else %}
+              <p class="o-muted small">Este modelo é interno e não aceita campos novos. Clique num campo para ver os detalhes ou mudar o rótulo.</p>
+              {% endif %}
+            </div>
+          </form>
+        </div>
+
+        {# ------------------------------------------------------------ Direitos #}
+        <div class="o-notebook-page" data-tab-page="direitos" role="tabpanel">
+          <table class="o-list">
+            <thead><tr><th>Nome</th><th>Grupo</th><th class="c">Ler</th><th class="c">Alterar</th><th class="c">Criar</th><th class="c">Excluir</th></tr></thead>
+            <tbody>{% for r in rights %}<tr><td class="o-strong">{{ r.name }}</td><td>{{ r.group_label }}</td><td class="c">{{ tk.yes(r.read) }}</td><td class="c">{{ tk.yes(r.write) }}</td><td class="c">{{ tk.yes(r.create) }}</td><td class="c">{{ tk.yes(r.unlink) }}{% if r.unlink %} <small class="o-muted">({{ r.unlink_label|lower }})</small>{% endif %}</td></tr>{% endfor %}</tbody>
+          </table>
+          <p class="o-muted small">Definidos no código do módulo. Administradores podem tudo; telas de administração recusam usuários comuns.</p>
+        </div>
+
+        {# ------------------------------------------------------------ Regras #}
+        <div class="o-notebook-page" data-tab-page="regras" role="tabpanel">
+          {% if rules %}
+          <table class="o-list">
+            <thead><tr><th>Nome</th><th>Domínio</th><th>Origem</th><th class="c">Global</th></tr></thead>
+            <tbody>{% for r in rules %}<tr><td class="o-strong">{{ r.name }}<small class="o-muted o-block">{{ r.help }}</small></td><td><code class="o-domain">{{ r.domain }}</code>{% if r.check and r.check != r.domain %}<small class="o-muted o-block">Ao gravar: <code class="o-domain">{{ r.check }}</code></small>{% endif %}</td><td>{{ r.source }}</td><td class="c">{{ tk.yes(r.global) }}</td></tr>{% endfor %}</tbody>
+          </table>
+          {% else %}<p class="o-muted">Sem regras: todos com acesso ao modelo veem todos os registros.</p>{% endif %}
+        </div>
+
+        {# ------------------------------------------------------------ Visualizações #}
+        <div class="o-notebook-page" data-tab-page="visoes" role="tabpanel">
+          {% if views %}
+          <table class="o-list">
+            <thead><tr><th>Nome</th><th>Tipo</th><th>ID externo</th><th>Herda de</th><th>Origem</th></tr></thead>
+            <tbody>{% for v in views %}<tr data-href="/studio/visoes/{{ v.xml_id }}"><td class="o-strong">{{ v.name or v.xml_id }}</td><td>{{ VIEW_TYPES.get(v.vtype, v.vtype) }}</td><td class="mono o-muted">{{ v.xml_id }}</td><td class="mono o-muted">{{ v.inherit or '' }}</td><td>{{ 'Studio' if v.source == 'studio' else 'Arquivo do módulo' }}</td></tr>{% endfor %}</tbody>
+          </table>
+          {% else %}<p class="o-muted">Nenhuma visão própria: as telas usam a visão padrão gerada a partir dos campos.</p>{% endif %}
+          <a class="o-btn o-btn-link" href="/studio/visoes/nova?model={{ info.model }}">{{ ui.icon('plus') }} Nova visão</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<dialog class="o-modal o-modal-wide o-field-modal" id="field-modal" aria-label="Abrir: Campos"><div data-field-modal-body></div></dialog>
+{% if campo %}<span hidden data-field-autoopen="{{ BASE }}/modelos/{{ info.model }}/campos/{{ campo }}"></span>{% endif %}
+{% endblock %}

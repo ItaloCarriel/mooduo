@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% import "_tecnico.html" as tk with context %}
+{% block title %}Direitos de acesso{% endblock %}
+{% block content %}
+{{ tk.control('Direitos de acesso', q, total, offset, limit, BASE ~ '/direitos', None, 'Buscar modelo ou grupo…') }}
+<div class="o-content">
+  <p class="o-muted o-intro">O que cada grupo pode fazer em cada modelo. Hoje há dois grupos: usuário interno e administrador.</p>
+  <table class="o-list o-list-tecnico">
+    <thead><tr><th>Nome</th><th>Modelo</th><th>Grupo</th><th>Ler</th><th>Alterar</th><th>Criar</th><th>Excluir</th></tr></thead>
+    <tbody>
+    {% for r in items %}
+    <tr data-href="{{ BASE }}/modelos/{{ r.model }}?aba=direitos">
+      <td class="o-strong">{{ r.name }}</td><td class="mono o-muted">{{ r.model }}</td><td>{{ r.group_label }}</td>
+      <td>{{ tk.yes(r.read) }}</td><td>{{ tk.yes(r.write) }}</td><td>{{ tk.yes(r.create) }}</td><td>{{ tk.yes(r.unlink) }}</td>
+    </tr>
+    {% else %}<tr><td colspan="7" class="o-muted">Nada encontrado.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

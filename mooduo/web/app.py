@@ -39,6 +39,8 @@ EVENT_LABELS = {
     "core.parceiro.criado": "Cliente cadastrado",
     "core.parceiro.alterado": "Cliente alterado",
 }
+ACTION_LABELS = {"criado": "Registro criado", "alterado": "Registro alterado", "arquivado": "Registro arquivado",
+                 "reenviado": "Enviado de novo para a nuvem"}
 STATUS_LABELS = {
     "pending": "Aguardando envio",
     "sending": "Enviando",
@@ -122,8 +124,15 @@ def run_relay(relay_once=None) -> dict:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    import_models(["mooduo_core", "mooduo_sync", "mooduo_settings"])
+    import_models(["mooduo_core", "mooduo_sync", "mooduo_settings", "mooduo_studio"])
     db.init_pool()
+    try:
+        from ..addons.mooduo_studio.models import load as studio_load
+
+        with db.init_pool().connection() as conn:
+            studio_load(conn)
+    except Exception:  # noqa: BLE001 — banco sem o Studio
+        log.warning("Studio não carregado", exc_info=True)
     stop = threading.Event()
     if settings.relay_interval_seconds > 0:
         threading.Thread(target=_relay_loop, args=(settings.relay_interval_seconds, stop), daemon=True).start()
@@ -224,8 +233,8 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
         data["sync"] = sync_status(ctx)
         _tz.set(company_setting(ctx, "geral.fuso") or "America/Manaus")
         with db.init_pool().connection() as conn:
-            data["apps"] = apps_for(installed_modules(conn))
-        data["current_app"] = current_app(request.url.path)
+            data["apps"] = apps_for(installed_modules(conn), conn)
+        data["current_app"] = current_app(request.url.path, data["apps"])
     return templates.TemplateResponse(request, name, data)
 
 
@@ -350,7 +359,9 @@ APPS: list[dict] = [
     {"key": "fiscal", "name": "Fiscal", "module": "mooduo_fiscal_br"},
     {"key": "financeiro", "name": "Financeiro", "module": "mooduo_financeiro"},
     {"key": "apps", "name": "Apps", "href": "/modulos", "module": "mooduo_core",
-     "prefixes": ("/modulos",), "menus": [("Módulos", "/modulos")]},
+     "prefixes": ("/modulos", "/studio"), "menus": [("Módulos", "/modulos"), ("Modelos e campos", "/studio/modelos"),
+                                                   ("Visões", "/studio/visoes"), ("Ações do servidor", "/studio/acoes"),
+                                                   ("Auditoria", "/studio/auditoria")]},
     {"key": "configuracoes", "name": "Configurações", "href": "/configuracoes", "module": "mooduo_settings",
      "prefixes": ("/configuracoes",), "menus": [("Configurações", "/configuracoes")]},
 ]
@@ -363,16 +374,41 @@ def installed_modules(conn) -> set[str]:
     return {r[0] for r in conn.execute("SELECT name FROM mooduo_module_state WHERE state='installed'")}
 
 
-def apps_for(installed: set[str]) -> list[dict]:
+def custom_apps(conn) -> list[dict]:
+    """Apps dos módulos criados no Studio (instalados e marcados como aplicativo)."""
+    try:
+        rows = conn.execute(
+            """SELECT m.name, m.display_name, m.icon, m.color,
+                      (SELECT array_agg(sm.model || '|' || sm.label ORDER BY sm.sequence, sm.created_at)
+                         FROM studio_model sm WHERE sm.module = m.name)
+                 FROM studio_module m JOIN mooduo_module_state s ON s.name = m.name AND s.state = 'installed'
+                WHERE m.application ORDER BY m.created_at""").fetchall()
+    except psycopg.Error:
+        return []
+    out = []
+    for name, label, icon, color, models in rows:
+        models = [x.split("|", 1) for x in (models or [])]
+        menus = [(lbl, f"/x/{mdl}") for mdl, lbl in models]
+        out.append({"key": name, "name": label, "href": menus[0][1] if menus else f"/studio/modulos/{name}",
+                    "module": name, "custom": True, "icon": icon, "color": color, "ready": True,
+                    "prefixes": tuple(f"/x/{mdl}" for mdl, _l in models), "menus": menus or [("Módulo", f"/studio/modulos/{name}")]})
+    return out
+
+
+def apps_for(installed: set[str], conn=None) -> list[dict]:
     out = []
     for a in APPS:
         ready = bool(a.get("href")) and a["module"] in installed
         out.append({**a, "ready": ready})
+    if conn is not None:
+        custom = custom_apps(conn)
+        idx = next((i for i, a in enumerate(out) if a["key"] == "apps"), len(out))
+        out[idx:idx] = custom
     return out
 
 
-def current_app(path: str) -> dict | None:
-    for a in APPS:
+def current_app(path: str, apps: list[dict] | None = None) -> dict | None:
+    for a in apps or APPS:
         if any(path.startswith(p) for p in a.get("prefixes", ())):
             return a
     return None
@@ -514,6 +550,17 @@ TRACKED = {
 }
 
 
+def tracked_fields(model: str) -> list[tuple[str, str]]:
+    from ..orm import registry
+
+    base = list(TRACKED.get(model, []))
+    cls = registry.get(model)
+    if model not in TRACKED and "x_name" in cls._fields:
+        base.append(("x_name", "Nome"))
+    base += [(n, f.string) for n, f in cls._fields.items() if f.custom and f.column]
+    return base
+
+
 def record_log(env, model: str, rid: uuid.UUID, names: dict) -> list[dict]:
     events = env["sync.outbox"].search(Filter.eq("aggregate_id", rid), order="seq", limit=200)
     out, prev = [], None
@@ -521,8 +568,12 @@ def record_log(env, model: str, rid: uuid.UUID, names: dict) -> list[dict]:
         pl = e.payload or {}
         changes = []
         if prev is not None:
-            for fld, label in TRACKED.get(model, []):
+            for fld, label in tracked_fields(model):
                 old, new = prev.get(fld), pl.get(fld)
+                if isinstance(old, dict) or isinstance(new, dict):  # valor por empresa
+                    key = str(env.company_id)
+                    old, new = (old or {}).get(key) if isinstance(old, dict) else old, \
+                        (new or {}).get(key) if isinstance(new, dict) else new
                 if str(old or "") != str(new or ""):
                     if fld == "preco_base":
                         old, new = brl(old or 0), brl(new or 0)
@@ -530,7 +581,8 @@ def record_log(env, model: str, rid: uuid.UUID, names: dict) -> list[dict]:
                         old = "Todas as empresas" if not old else names.get(uuid.UUID(old), "Outra empresa")
                         new = "Todas as empresas" if not new else names.get(uuid.UUID(new), "Outra empresa")
                     changes.append({"label": label, "old": old or "—", "new": new or "—"})
-        out.append({"title": EVENT_LABELS.get(e.event_type, e.event_type), "when": e.created_at,
+        suffix = e.event_type.rsplit(".", 1)[-1]
+        out.append({"title": EVENT_LABELS.get(e.event_type) or ACTION_LABELS.get(suffix, e.event_type), "when": e.created_at,
                     "status": e.status, "version": e.aggregate_version, "changes": changes,
                     "action": e.event_type.rsplit(".", 1)[-1]})
         prev = pl
@@ -565,71 +617,6 @@ def home(request: Request):
 # ---------------------------------------------------------------------------
 # Produtos (app Catálogo)
 # ---------------------------------------------------------------------------
-@app.get("/produtos", response_class=HTMLResponse)
-def produtos(request: Request, q: str = "", f: list[str] = Query(default=[]), g: str = "",
-             view: str | None = None, offset: int = 0):
-    ctx = load_context(request)
-    q = q.strip()
-    with env_of(ctx) as env:
-        text = Filter.or_(Filter.ilike("nome", q), Filter.ilike("sku", q)) if q else None
-        res = run_search(ctx, env, "core.produto", text, request, q, f, g, offset)
-    return render(request, "produtos.html", ctx, view=pick_view(request, view, "produtos"), **res)
-
-
-def _produto_form_ctx(env, ctx, rec, form=None, **kw):
-    names = {c["id"]: c["nome"] for c in ctx["companies"]}
-    data = {"record": rec, "names": names, "form": form or {}, **kw}
-    if rec:
-        data["log"] = record_log(env, "core.produto", rec.id, names)
-        data["nav"] = neighbours(env, "core.produto", rec.id)
-        data["company_label"] = company_label(rec, names)
-    return data
-
-
-def _tab_for_error(msg: str | None) -> str:
-    return "fiscal" if msg and ("NCM" in msg or "código de barras" in msg.lower()) else "geral"
-
-
-@app.get("/produtos/novo", response_class=HTMLResponse)
-def produto_novo(request: Request):
-    ctx = load_context(request)
-    form = {"uom": company_setting(ctx, "catalogo.unidade_padrao") or "un"}
-    if company_setting(ctx, "catalogo.compartilhar_padrao"):
-        form["compartilhar"] = "1"
-    return render(request, "produto_form.html", ctx, record=None, form=form, log=[], tab="geral")
-
-
-def _produto_vals(nome, sku, preco, ncm, gtin, uom, env=None) -> dict:
-    if not nome.strip() or not sku.strip():
-        raise ValueError("Preencha o nome e o SKU do produto.")
-    if env is not None and not only_digits(ncm):
-        from ..addons.mooduo_settings.models import get_value
-
-        if get_value(env, "catalogo.exigir_ncm"):
-            raise ValueError("Preencha o NCM (aba Fiscal): esta empresa exige NCM nos produtos.")
-    return {"nome": nome.strip(), "sku": sku.strip().upper(), "preco_base": parse_price(preco),
-            "ncm": only_digits(ncm), "gtin": only_digits(gtin), "uom": (uom or "un").strip()}
-
-
-@app.post("/produtos")
-def produto_criar(request: Request, nome: str = Form(""), sku: str = Form(""), preco: str = Form(""),
-                  ncm: str = Form(""), compartilhar: str | None = Form(None), gtin: str = Form(""),
-                  uom: str = Form("un")):
-    ctx = load_context(request)
-    form = dict(nome=nome, sku=sku, preco=preco, ncm=ncm, compartilhar=compartilhar, gtin=gtin, uom=uom)
-    try:
-        with env_of(ctx) as env:
-            vals = _produto_vals(nome, sku, preco, ncm, gtin, uom, env)
-            p = env["core.produto"].create({**vals, "shared": bool(compartilhar)})
-            label, pid = p.display_name, p.id
-    except Exception as exc:  # noqa: BLE001
-        msg = friendly_error(exc)
-        return render(request, "produto_form.html", ctx, record=None, form=form, log=[], error=msg,
-                      tab=_tab_for_error(msg))
-    toast(request, "success", f"Produto {label} salvo.")
-    return RedirectResponse(f"/produtos/{pid}", status_code=303)
-
-
 @app.get("/produtos/lote", response_class=HTMLResponse)
 def produto_lote_page(request: Request):
     ctx = load_context(request)
@@ -657,205 +644,6 @@ def produto_lote(request: Request, texto: str = Form("")):
     toast(request, "success", f"{plural(len(rows), 'produto salvo', 'produtos salvos')} de uma vez.")
     return RedirectResponse("/produtos", status_code=303)
 
-
-def _bulk_archive(request: Request, model: str, ids: list[str], back: str, um: str, varios: str):
-    ctx = load_context(request)
-    try:
-        if not ids:
-            raise ValueError("Selecione pelo menos um registro na lista.")
-        with env_of(ctx) as env:
-            recs = env[model].browse(ids)
-            if len(recs) != len(set(ids)):
-                raise AccessError("registro inacessível")
-            n = len(recs)
-            recs.archive()
-    except Exception as exc:  # noqa: BLE001
-        toast(request, "error", friendly_error(exc))
-        return RedirectResponse(back, status_code=303)
-    toast(request, "success", f"{plural(n, um, varios)}.")
-    return RedirectResponse(back, status_code=303)
-
-
-@app.post("/produtos/arquivar")
-def produtos_arquivar_lote(request: Request, ids: list[str] = Form(default=[]), back: str = Form("/produtos")):
-    back = back if back.startswith("/produtos") else "/produtos"
-    return _bulk_archive(request, "core.produto", ids, back, "produto arquivado", "produtos arquivados")
-
-
-@app.get("/produtos/{pid:uuid}", response_class=HTMLResponse)
-def produto_abrir(request: Request, pid: uuid.UUID):
-    ctx = load_context(request)
-    with env_of(ctx) as env:
-        rec = env["core.produto"].browse([pid])
-        if not rec:
-            toast(request, "error", "Esse produto não está disponível nesta empresa. Troque a empresa no topo.")
-            return RedirectResponse("/produtos", status_code=303)
-        data = _produto_form_ctx(env, ctx, rec, tab=request.query_params.get("tab", "geral"))
-    return render(request, "produto_form.html", ctx, **data)
-
-
-@app.post("/produtos/{pid:uuid}")
-def produto_salvar(request: Request, pid: uuid.UUID, nome: str = Form(""), sku: str = Form(""),
-                   preco: str = Form(""), ncm: str = Form(""), compartilhar: str | None = Form(None),
-                   gtin: str = Form(""), uom: str = Form("un")):
-    ctx = load_context(request)
-    form = dict(nome=nome, sku=sku, preco=preco, ncm=ncm, compartilhar=compartilhar, gtin=gtin, uom=uom)
-    try:
-        with env_of(ctx) as env:
-            rec = env["core.produto"].browse([pid])
-            if not rec:
-                raise AccessError("produto inacessível")
-            vals = _produto_vals(nome, sku, preco, ncm, gtin, uom, env)
-            if bool(compartilhar) != bool(rec.shared):
-                vals["company_id"] = None if compartilhar else ctx["company_id"]
-            changed = {k: v for k, v in vals.items() if (rec._records[0].get(k) or None) != (v or None)
-                       and not (k == "preco_base" and Decimal(rec.preco_base or 0) == v)}
-            if changed:
-                rec.write(changed)
-            label = rec.display_name
-    except Exception as exc:  # noqa: BLE001
-        msg = friendly_error(exc)
-        with env_of(ctx) as env:
-            rec = env["core.produto"].browse([pid])
-            if not rec:
-                toast(request, "error", msg)
-                return RedirectResponse("/produtos", status_code=303)
-            data = _produto_form_ctx(env, ctx, rec, form=form, error=msg, tab=_tab_for_error(msg))
-        return render(request, "produto_form.html", ctx, **data)
-    toast(request, "success", f"{label} salvo." if changed else "Nada mudou: o produto já estava assim.")
-    return RedirectResponse(f"/produtos/{pid}", status_code=303)
-
-
-@app.post("/produtos/{pid:uuid}/arquivar")
-def produto_arquivar(request: Request, pid: uuid.UUID):
-    ctx = load_context(request)
-    try:
-        with env_of(ctx) as env:
-            p = env["core.produto"].browse([pid])
-            if not p:
-                raise AccessError("produto inacessível")
-            nome = p.nome
-            p.archive()
-    except Exception as exc:  # noqa: BLE001
-        toast(request, "error", friendly_error(exc))
-        return RedirectResponse("/produtos", status_code=303)
-    toast(request, "success", f"{nome} foi arquivado.")
-    return RedirectResponse("/produtos", status_code=303)
-
-
-# ---------------------------------------------------------------------------
-# Clientes (app Contatos)
-# ---------------------------------------------------------------------------
-@app.get("/clientes", response_class=HTMLResponse)
-def clientes(request: Request, q: str = "", f: list[str] = Query(default=[]), g: str = "",
-             view: str | None = None, offset: int = 0):
-    ctx = load_context(request)
-    q = q.strip()
-    with env_of(ctx) as env:
-        text = Filter.or_(Filter.ilike("nome", q), Filter.ilike("cpf_cnpj", only_digits(q) or q),
-                          Filter.ilike("email", q)) if q else None
-        res = run_search(ctx, env, "core.parceiro", text, request, q, f, g, offset)
-    return render(request, "clientes.html", ctx, view=pick_view(request, view, "clientes", "kanban"), **res)
-
-
-def _cliente_form_ctx(env, ctx, rec, form=None, **kw):
-    names = {c["id"]: c["nome"] for c in ctx["companies"]}
-    data = {"record": rec, "names": names, "form": form or {}, **kw}
-    if rec:
-        data["log"] = record_log(env, "core.parceiro", rec.id, names)
-        data["nav"] = neighbours(env, "core.parceiro", rec.id)
-        data["company_label"] = company_label(rec, names)
-    return data
-
-
-def _cliente_vals(nome, cpf_cnpj, telefone, email, env=None) -> dict:
-    if not nome.strip():
-        raise ValueError("Preencha o nome do cliente.")
-    if env is not None and not only_digits(cpf_cnpj):
-        from ..addons.mooduo_settings.models import get_value
-
-        if get_value(env, "contatos.exigir_documento"):
-            raise ValueError("Preencha o CPF ou CNPJ: esta empresa exige o documento dos clientes.")
-    return {"nome": nome.strip(), "cpf_cnpj": only_digits(cpf_cnpj), "telefone": telefone.strip() or None,
-            "email": email.strip() or None}
-
-
-@app.get("/clientes/novo", response_class=HTMLResponse)
-def cliente_novo(request: Request):
-    ctx = load_context(request)
-    form = {"compartilhar": "1"} if company_setting(ctx, "contatos.compartilhar_padrao") else {}
-    return render(request, "cliente_form.html", ctx, record=None, form=form, log=[], tab="contato")
-
-
-@app.post("/clientes")
-def cliente_criar(request: Request, nome: str = Form(""), cpf_cnpj: str = Form(""), telefone: str = Form(""),
-                  email: str = Form(""), compartilhar: str | None = Form(None)):
-    ctx = load_context(request)
-    form = dict(nome=nome, cpf_cnpj=cpf_cnpj, telefone=telefone, email=email, compartilhar=compartilhar)
-    try:
-        with env_of(ctx) as env:
-            c = env["core.parceiro"].create({**_cliente_vals(nome, cpf_cnpj, telefone, email, env),
-                                             "shared": bool(compartilhar)})
-            label, cid = c.display_name, c.id
-    except Exception as exc:  # noqa: BLE001
-        return render(request, "cliente_form.html", ctx, record=None, form=form, log=[],
-                      error=friendly_error(exc), tab="contato")
-    toast(request, "success", f"Cliente {label} salvo.")
-    return RedirectResponse(f"/clientes/{cid}", status_code=303)
-
-
-@app.post("/clientes/arquivar")
-def clientes_arquivar_lote(request: Request, ids: list[str] = Form(default=[]), back: str = Form("/clientes")):
-    back = back if back.startswith("/clientes") else "/clientes"
-    return _bulk_archive(request, "core.parceiro", ids, back, "cliente arquivado", "clientes arquivados")
-
-
-@app.get("/clientes/{cid:uuid}", response_class=HTMLResponse)
-def cliente_abrir(request: Request, cid: uuid.UUID):
-    ctx = load_context(request)
-    with env_of(ctx) as env:
-        rec = env["core.parceiro"].browse([cid])
-        if not rec:
-            toast(request, "error", "Esse cliente não está disponível nesta empresa. Troque a empresa no topo.")
-            return RedirectResponse("/clientes", status_code=303)
-        data = _cliente_form_ctx(env, ctx, rec, tab=request.query_params.get("tab", "contato"))
-    return render(request, "cliente_form.html", ctx, **data)
-
-
-@app.post("/clientes/{cid:uuid}")
-def cliente_salvar(request: Request, cid: uuid.UUID, nome: str = Form(""), cpf_cnpj: str = Form(""),
-                   telefone: str = Form(""), email: str = Form(""), compartilhar: str | None = Form(None)):
-    ctx = load_context(request)
-    form = dict(nome=nome, cpf_cnpj=cpf_cnpj, telefone=telefone, email=email, compartilhar=compartilhar)
-    try:
-        with env_of(ctx) as env:
-            rec = env["core.parceiro"].browse([cid])
-            if not rec:
-                raise AccessError("cliente inacessível")
-            vals = _cliente_vals(nome, cpf_cnpj, telefone, email, env)
-            if bool(compartilhar) != bool(rec.shared):
-                vals["company_id"] = None if compartilhar else ctx["company_id"]
-            changed = {k: v for k, v in vals.items() if (rec._records[0].get(k) or None) != (v or None)}
-            if changed:
-                rec.write(changed)
-            label = rec.display_name
-    except Exception as exc:  # noqa: BLE001
-        msg = friendly_error(exc)
-        with env_of(ctx) as env:
-            rec = env["core.parceiro"].browse([cid])
-            if not rec:
-                toast(request, "error", msg)
-                return RedirectResponse("/clientes", status_code=303)
-            data = _cliente_form_ctx(env, ctx, rec, form=form, error=msg, tab="contato")
-        return render(request, "cliente_form.html", ctx, **data)
-    toast(request, "success", f"{label} salvo." if changed else "Nada mudou: o cliente já estava assim.")
-    return RedirectResponse(f"/clientes/{cid}", status_code=303)
-
-
-@app.post("/clientes/{cid:uuid}/arquivar")
-def cliente_arquivar(request: Request, cid: uuid.UUID):
-    return _bulk_archive(request, "core.parceiro", [str(cid)], "/clientes", "cliente arquivado",
-                         "clientes arquivados")
 
 
 # ---------------------------------------------------------------------------
@@ -927,7 +715,17 @@ def sincronizar_agora(request: Request):
 def modulos(request: Request, view: str | None = None, f: str = "", q: str = ""):
     ctx = load_context(request)
     with db.init_pool().connection() as conn:
-        mods = module_overview(conn, settings.addons_path)
+        try:
+            from ..addons.mooduo_studio.models import data_manifests, data_modules
+
+            extra = data_manifests(conn)
+            meta = {m["name"]: m for m in data_modules(conn)}
+        except Exception:  # noqa: BLE001
+            extra, meta = {}, {}
+        mods = module_overview(conn, settings.addons_path, extra)
+        for m in mods:
+            if m["name"] in meta:
+                m.update(data=True, icon=meta[m["name"]]["icon"], color=meta[m["name"]]["color"])
     q = q.strip()
     if f == "ativos":
         mods_v = [m for m in mods if m["state"] == "installed"]
@@ -1106,3 +904,13 @@ async def api_produtos_criar(request: Request):
 def api_modulos():
     with db.init_pool().connection() as conn:
         return {"modulos": module_overview(conn, settings.addons_path)}
+
+
+# ---------------------------------------------------------------------------
+# Telas genéricas (Produtos, Clientes, modelos do Studio) e o Studio
+# ---------------------------------------------------------------------------
+from .records import router as _records_router  # noqa: E402
+from .studio_web import router as _studio_router  # noqa: E402
+
+app.include_router(_records_router)
+app.include_router(_studio_router)

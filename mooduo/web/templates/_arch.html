@@ -1,0 +1,146 @@
+{# Renderizador genérico: percorre a arquitetura (XML) já resolvida com herança. #}
+{% import "_ui.html" as ui %}
+
+{# ----------------------------------------------------------------- formulário #}
+{% macro form_children(el, R) -%}
+{% for c in el %}{{ form_el(c, R) }}{% endfor %}
+{%- endmacro %}
+
+{% macro form_el(el, R) -%}
+{% if el.tag is string and not R.hidden(el) %}
+{% set cls = el.get('class') or '' %}
+{% if el.tag == 'sheet' %}{{ form_children(el, R) }}
+{% elif el.tag == 'header' %}
+{% elif el.tag == 'div' and 'oe_title' in cls %}
+  {% set h = el.find('h1') %}{% set fe = h.find('field') if h is not none else el.find('.//field') %}
+  {% if fe is not none %}{% set f = R.f(fe.get('name')) %}
+  <div class="o-title {% if el.get('avatar') %}o-title-with-avatar{% endif %}">
+    <div>
+      <label for="f-{{ f.name }}" class="o-title-label">{{ fe.get('string') or f.string }}</label>
+      <h1>{% if R.readonly(fe) %}<span class="o-readonly">{{ R.display(R.values, f.name) }}</span>{% else %}<input id="f-{{ f.name }}" name="{{ f.name }}" value="{{ R.input(f.name) }}" {% if R.required(fe) %}required{% endif %} {% if R.is_new %}autofocus{% endif %} placeholder="{{ fe.get('placeholder') or '' }}">{% endif %}</h1>
+    </div>
+    {% if el.get('avatar') %}<span class="o-avatar o-avatar-photo" aria-hidden="true">{{ (R.raw(el.get('avatar')) or '?')|initials }}</span>{% endif %}
+  </div>
+  {% endif %}
+{% elif el.tag == 'group' %}
+  {% if R.subgroups(el) %}
+  <div class="o-inner-group">{% for c in el %}{% if c.tag == 'group' %}{{ group_col(c, R) }}{% else %}{{ form_el(c, R) }}{% endif %}{% endfor %}</div>
+  {% else %}<div class="o-inner-group">{{ group_col(el, R) }}</div>{% endif %}
+{% elif el.tag == 'notebook' %}
+  {% set pages = R.pages(el) %}{% set act = R.active_page(el) %}
+  {% if pages %}
+  <div class="o-notebook" data-tabs>
+    <div class="o-notebook-headers" role="tablist">
+      {% for p in pages %}<button type="button" role="tab" data-tab="{{ R.page_key(el, p) }}" class="{% if R.page_key(el, p) == act %}active{% endif %}">{{ p.get('string') or p.get('name') }}</button>{% endfor %}
+    </div>
+    {% for p in pages %}
+    <div class="o-notebook-page" data-tab-page="{{ R.page_key(el, p) }}" role="tabpanel">{{ form_children(p, R) }}</div>
+    {% endfor %}
+  </div>
+  {% endif %}
+{% elif el.tag == 'field' %}{{ field_row(el, R) }}
+{% elif el.tag == 'separator' %}<div class="o-group-title">{{ el.get('string') or '' }}</div>
+{% elif el.tag == 'button' %}
+{% elif el.tag in ('div', 'p', 'span', 'b', 'small', 'h2', 'label') %}<{{ el.tag }}{% if cls %} class="{{ cls }}"{% endif %}>{{ el.text or '' }}{{ form_children(el, R) }}</{{ el.tag }}>{{ el.tail or '' }}
+{% endif %}
+{% endif %}
+{%- endmacro %}
+
+{% macro group_col(el, R) -%}
+<div class="o-group {{ el.get('class') or '' }}">
+  {% if el.get('string') %}<div class="o-group-title">{{ el.get('string') }}</div>{% endif %}
+  {{ form_children(el, R) }}
+</div>
+{%- endmacro %}
+
+{% macro field_row(el, R) -%}
+{% set f = R.f(el.get('name')) %}{% set w = el.get('widget') %}{% set label = el.get('string') or f.string %}
+{% set help = el.get('help') or f.help %}
+{% if w == 'share_toggle' %}
+  <div class="o-field o-field-check">
+    <label class="o-switch"><input type="checkbox" name="shared" value="1" {% if R.checked('shared') %}checked{% endif %} {% if eval_ro(el, R) %}disabled{% endif %}><span class="o-switch-ui" aria-hidden="true"></span>
+      <span>{{ label }}{% if help %}<small>{{ help }}</small>{% endif %}</span></label>
+  </div>
+{% elif f.ttype == 'boolean' and not R.readonly(el) %}
+  <div class="o-field o-field-check">
+    <label class="o-switch"><input type="checkbox" id="f-{{ f.name }}" name="{{ f.name }}" value="1" {% if R.checked(f.name) %}checked{% endif %}><span class="o-switch-ui" aria-hidden="true"></span>
+      <span>{{ label }}{% if help %}<small>{{ help }}</small>{% endif %}</span></label>
+  </div>
+{% else %}
+  <div class="o-field">
+    {% if el.get('nolabel') != '1' %}{% if R.readonly(el) %}<span class="o-label">{{ label }}</span>{% else %}<label for="f-{{ f.name }}">{{ label }}{% if f.company_dependent %} <small class="o-scope" title="Cada empresa tem o seu valor">por empresa</small>{% endif %}</label>{% endif %}{% endif %}
+    <div class="o-field-widget">{{ widget(el, f, R) }}{% if help and not R.readonly(el) %}<small class="o-field-help">{{ help }}</small>{% endif %}</div>
+  </div>
+{% endif %}
+{%- endmacro %}
+
+{% macro eval_ro(el, R) %}{{ '1' if R.readonly(el) and el.get('widget') != 'share_toggle' else '' }}{% endmacro %}
+
+{% macro widget(el, f, R) -%}
+{% set w = el.get('widget') %}{% set cls = el.get('class') or '' %}{% set ph = el.get('placeholder') or '' %}
+{% if R.readonly(el) %}
+  {% if w == 'cloud_state' %}<span class="o-readonly">{{ ui.cloud_state(R.raw(f.name)) }}</span>
+  {% elif w == 'company_label' %}<span class="o-readonly">{{ R.company_label(R.values) }}</span>
+  {% elif f.ttype == 'datetime' %}<span class="o-readonly">{{ R.raw(f.name)|dt or '—' }}</span>
+  {% elif f.ttype in ('one2many', 'many2many') %}<span class="o-readonly">{% for rid in (R.raw(f.name) or []) %}<span class="o-tag">{{ R.ref_label(f.comodel, rid) }}</span> {% else %}—{% endfor %}</span>
+  {% else %}<span class="o-readonly {{ cls }} {% if f.ttype in ('integer','float','monetary','numeric') %}num{% endif %}">{{ R.display(R.values, f.name, w) or '—' }}</span>{% endif %}
+{% elif f.ttype == 'selection' %}
+  <select id="f-{{ f.name }}" name="{{ f.name }}" {% if R.required(el) %}required{% endif %}>
+    <option value="">—</option>
+    {% for k, lbl in f.selection %}<option value="{{ k }}" {% if R.selected(f.name, k) %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+  </select>
+{% elif f.ttype == 'many2one' %}
+  <select id="f-{{ f.name }}" name="{{ f.name }}" {% if R.required(el) %}required{% endif %}>
+    <option value="">—</option>
+    {% for rid, lbl in R.options(f.name) %}<option value="{{ rid }}" {% if R.selected(f.name, rid) %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+  </select>
+{% elif f.ttype == 'many2many' %}
+  <select id="f-{{ f.name }}" name="{{ f.name }}" multiple size="4">
+    {% for rid, lbl in R.options(f.name) %}<option value="{{ rid }}" {% if R.selected(f.name, rid) %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+  </select>
+{% elif f.ttype in ('text', 'html') %}
+  <textarea id="f-{{ f.name }}" name="{{ f.name }}" rows="3" placeholder="{{ ph }}" {% if R.required(el) %}required{% endif %}>{{ R.input(f.name) }}</textarea>
+{% elif f.ttype == 'binary' %}
+  <input type="file" id="f-{{ f.name }}" name="{{ f.name }}">{% if R.raw(f.name) %}<small class="o-field-help">{{ R.display(R.values, f.name) }} guardado. Envie outro para trocar.</small>{% endif %}
+{% else %}
+  {% set t = {'date': 'date', 'datetime': 'datetime-local'}.get(f.ttype, 'email' if w == 'email' else ('tel' if w == 'phone' else 'text')) %}
+  {% set im = 'decimal' if f.ttype in ('monetary', 'float', 'numeric') else ('numeric' if f.ttype == 'integer' or w == 'digits' else ('tel' if w == 'phone' else '')) %}
+  <input id="f-{{ f.name }}" name="{{ f.name }}" type="{{ t }}" value="{{ R.input(f.name) }}" class="{{ cls }} {% if im in ('decimal','numeric') and w != 'digits' %}num{% endif %}" {% if im %}inputmode="{{ im }}"{% endif %} placeholder="{{ ph or ('0,00' if f.ttype == 'monetary' or f.name.startswith('preco') else '') }}" {% if R.required(el) %}required{% endif %}>
+{% endif %}
+{%- endmacro %}
+
+{# ----------------------------------------------------------------- lista / kanban #}
+{% macro cell(el, row, L) -%}
+{% set w = el.get('widget') %}{% set n = el.get('name') %}{% set cls = el.get('class') or '' %}
+{% if w == 'link' %}<a class="o-row-link" href="{{ L.base }}/{{ row.id }}">{{ L.display(row, n) or '—' }}</a>
+{% elif w == 'cloud_state' %}{{ ui.cloud_state(row[n]) }}
+{% elif w == 'company_label' %}{% set lbl = L.company_label(row) %}{% if lbl == 'Todas as empresas' %}<span class="o-tag o-tag-shared">{{ lbl }}</span>{% elif lbl == 'Compartilhado com você' %}<span class="o-tag">{{ lbl }}</span>{% else %}{{ lbl }}{% endif %}
+{% elif w == 'price_uom' %}{{ L.display(row, n) }}{% if row.uom %}<small class="o-muted"> / {{ row.uom }}</small>{% endif %}
+{% else %}<span class="{{ cls }}">{{ L.display(row, n, w) }}</span>{% endif %}
+{%- endmacro %}
+
+{% macro kanban_card(root, row, L, href) -%}
+{% set items = L.card(root) %}{% set avatar = L.has_avatar(root) %}
+<a class="o-kanban-record {{ root.get('class') or '' }}" href="{{ href }}">
+  {% for c in items if c.get('widget') == 'avatar' %}<span class="o-avatar o-avatar-xl o-avatar-tone-{{ ((row[c.get('name')] or '')|length) % 4 }}">{{ (row[c.get('name')] or '?')|initials }}</span>{% endfor %}
+  {% if avatar %}<div class="o-k-main">{% endif %}
+  {% for c in items if c.get('widget') != 'avatar' %}{{ kanban_el(c, row, L) }}{% endfor %}
+  {% if avatar %}</div>{% endif %}
+</a>
+{%- endmacro %}
+
+{% macro kanban_el(c, row, L) -%}
+{% if c.tag == 'footer' %}<div class="o-k-foot">{% for x in c %}{{ kanban_el(x, row, L) }}{% endfor %}</div>
+{% elif c.tag == 'field' %}
+  {% set n = c.get('name') %}{% set w = c.get('widget') %}{% set cls = c.get('class') or 'o-k-sub' %}{% set txt = L.display(row, n, w) %}
+  {% if w == 'company_tag' %}<span class="o-tag {% if txt == 'Todas as empresas' %}o-tag-shared{% endif %}">{{ txt }}</span>
+  {% elif w == 'cloud_dot' %}<span class="o-dot {{ 'ok' if row[n] == 'synced' else 'wait' }}" title="{{ 'Na nuvem' if row[n] == 'synced' else 'Aguardando envio' }}"></span>
+  {% elif txt %}
+    {% if w == 'price_uom' %}<div class="{{ cls }}">{{ txt }}{% if row.uom %} <small>/ {{ row.uom }}</small>{% endif %}</div>
+    {% elif w == 'phone' %}<div class="{{ cls }}">{{ ui.icon('phone') }} {{ txt }}</div>
+    {% elif w == 'email' %}<div class="{{ cls }}">{{ ui.icon('mail') }} {{ txt }}</div>
+    {% else %}<div class="{{ cls }}">{{ txt }}</div>{% endif %}
+  {% endif %}
+{% elif c.tag in ('div', 'span', 'b', 'small') %}<{{ c.tag }} class="{{ c.get('class') or '' }}">{{ c.text or '' }}{% for x in c %}{{ kanban_el(x, row, L) }}{% endfor %}</{{ c.tag }}>
+{% endif %}
+{%- endmacro %}

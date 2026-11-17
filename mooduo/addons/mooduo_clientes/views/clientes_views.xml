@@ -57,7 +57,7 @@
             </group>
             <group name="cli_end" string="Endereço (vale para cliente e fornecedor)">
               <group name="cli_end_a">
-                <field name="cep" widget="digits" class="mono"/>
+                <field name="cep" widget="cep_lookup" class="mono" lookup_map="municipio:cidade,uf:estado" lookup_focus="numero"/>
                 <field name="logradouro"/>
                 <field name="numero"/>
                 <field name="bairro"/>
@@ -311,7 +311,8 @@
             <group name="pj_id">
               <group name="pj_doc" string="Documento">
                 <field name="nome_fantasia"/>
-                <field name="cnpj" widget="digits" class="mono"/>
+                <field name="cnpj" widget="cnpj_lookup" class="mono" lookup_map="municipio:cidade,uf:estado,regime_tributario:-,municipio_ibge:-"
+                       help="Digite o CNPJ: os dados da Receita preenchem a ficha."/>
                 <field name="inscricao_estadual" class="mono"/>
                 <field name="inscricao_municipal" class="mono"/>
                 <field name="suframa" class="mono"/>
@@ -326,7 +327,7 @@
             </group>
             <group name="pj_end" string="Endereço (vale para cliente e fornecedor)">
               <group name="pj_end_a">
-                <field name="cep" widget="digits" class="mono"/>
+                <field name="cep" widget="cep_lookup" class="mono" lookup_map="municipio:cidade,uf:estado" lookup_focus="numero"/>
                 <field name="logradouro"/>
                 <field name="numero"/>
                 <field name="bairro"/>

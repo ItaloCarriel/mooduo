@@ -22,7 +22,8 @@
         <group name="main">
           <group name="identificacao" string="Identificação">
             <field name="razao_social" required="1"/>
-            <field name="cnpj" class="mono" widget="digits" placeholder="Só os 14 números" required="1"/>
+            <field name="cnpj" class="mono" widget="cnpj_lookup" placeholder="Só os 14 números" required="1"
+                   help="Digite o CNPJ: os dados da Receita preenchem o cadastro."/>
             <field name="parent_id"/>
             <field name="segmento" required="1"/>
             <field name="regime_tributario" required="1"/>
@@ -38,7 +39,7 @@
           <page name="endereco" string="Endereço">
             <group name="endereco_main">
               <group name="endereco_rua" string="Rua">
-                <field name="cep" class="mono" widget="digits" placeholder="69005010"/>
+                <field name="cep" class="mono" widget="cep_lookup" placeholder="69005010" lookup_focus="numero"/>
                 <field name="logradouro"/>
                 <field name="numero"/>
                 <field name="complemento"/>

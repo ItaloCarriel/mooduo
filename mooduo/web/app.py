@@ -58,8 +58,17 @@ def plural(n: int, um: str, varios: str) -> str:
     return f"{n} {um if n == 1 else varios}"
 
 
+def _asset_version() -> str:
+    """Versão dos arquivos estáticos: muda quando qualquer um muda, para o navegador não ficar com JS/CSS velho."""
+    try:
+        stamp = int(max(p.stat().st_mtime for p in (HERE / "static").rglob("*") if p.is_file()))
+    except (OSError, ValueError):
+        stamp = 0
+    return f"{__version__}.{stamp}"
+
+
 templates.env.globals.update(EVENT_LABELS=EVENT_LABELS, STATUS_LABELS=STATUS_LABELS, plural=plural,
-                             version=__version__)
+                             version=_asset_version())
 
 
 def brl(v) -> str:

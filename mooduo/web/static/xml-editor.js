@@ -71,7 +71,9 @@
   }
 
   function translate(msg) {
+    msg = msg.replace(/\s*Below is a rendering of the page up to the first error\.?/i, "").trim();
     var rules = [
+      [/Unexpected closing tag: (\S+) != (\S+)/i, "a tag <$2> está aberta e foi fechada como </$1>"],
       [/Opening and ending tag mismatch: (\S+) line \d+ and (\S+)/i, "tag aberta <$1> e fechada como </$2>"],
       [/mismatched tag/i, "tag fechada que não corresponde à aberta"],
       [/Extra content at the end of the document|junk after document element/i, "só pode haver um elemento na raiz (use <data> para vários)"],

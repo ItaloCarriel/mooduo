@@ -836,3 +836,7 @@ code.o-domain { font-family: var(--mooduo-font-mono); font-size: 12px; backgroun
 .o-xml-status { grid-column: 1 / -1; padding: 6px 12px; font-size: var(--o-fs-sm); border-top: 1px solid var(--mooduo-border); background: var(--mooduo-surface); min-height: 30px; }
 .o-xml-status.ok { color: var(--mooduo-success); }
 .o-xml-status.err { color: var(--mooduo-danger); background: var(--mooduo-danger-soft); font-weight: 500; }
+
+/* Paginação padrão das listas dentro de formulários */
+.o-inline-pager { display: flex; justify-content: flex-end; align-items: center; gap: 6px; margin: 4px 0 6px; }
+.o-inline-pager .o-btn-icon { font-size: 18px; line-height: 1; }

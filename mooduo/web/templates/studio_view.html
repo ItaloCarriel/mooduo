@@ -1,7 +1,6 @@
 {% extends "base.html" %}
 {% import "_arch.html" as arch %}
-{% block title %}{{ v.name or v.xml_id }}<script src="/static/xml-editor.js" defer></script>
-{% endblock %}
+{% block title %}{{ v.name or v.xml_id }}{% endblock %}
 {% block content %}
 {% set direct = v.source != 'studio' %}{# visão de arquivo: edição direta (guardada à parte) #}
 {% set editable = true %}
@@ -85,4 +84,5 @@
     </section>
   </div>
 </div>
+<script src="/static/xml-editor.js?v={{ version }}" defer></script>
 {% endblock %}

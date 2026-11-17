@@ -215,6 +215,68 @@
     });
   });
 
+  // Listas dentro de formulários (grades, aba Campos…): no máximo 40 linhas por vez, com "1-40 / N" e setas como no Odoo.
+  // Vale para toda tabela de lista dentro de um formulário; use data-limit="N" para mudar ou data-nopaginate para desligar.
+  var PAGE_LIMIT = 40;
+  function paginate(table) {
+    var body = table.tBodies[0];
+    if (!body || table.hasAttribute("data-nopaginate") || table.querySelector("tbody.o-list-group")) return;
+    var limit = parseInt(table.dataset.limit || PAGE_LIMIT, 10), page = 0, bar = null;
+    var rows = function () {
+      return Array.prototype.filter.call(body.rows, function (r) { return !r.classList.contains("o-grid-empty") && !r.classList.contains("o-group-header"); });
+    };
+    var render = function (goLast) {
+      var all = rows(), pages = Math.max(1, Math.ceil(all.length / limit));
+      if (all.length <= limit) {
+        all.forEach(function (r) { r.hidden = false; });
+        if (bar) { bar.remove(); bar = null; }
+        return;
+      }
+      if (goLast) page = pages - 1;
+      page = Math.min(page, pages - 1);
+      if (!bar) {
+        bar = document.createElement("nav");
+        bar.className = "o-pager o-inline-pager";
+        bar.setAttribute("aria-label", "Paginação da lista");
+        bar.innerHTML = '<span class="o-pager-value"></span>' +
+          '<button type="button" class="o-btn-icon" data-pg="-1" aria-label="Página anterior">&#8249;</button>' +
+          '<button type="button" class="o-btn-icon" data-pg="1" aria-label="Próxima página">&#8250;</button>';
+        var host = table.closest(".o-grid") || table;
+        host.parentNode.insertBefore(bar, host);
+        bar.addEventListener("click", function (e) {
+          var b = e.target.closest("[data-pg]");
+          if (!b) return;
+          var total = Math.max(1, Math.ceil(rows().length / limit));
+          page = (page + parseInt(b.dataset.pg, 10) + total) % total;   // dá a volta, como o paginador do Odoo
+          render(false);
+        });
+      }
+      all.forEach(function (r, i) { r.hidden = Math.floor(i / limit) !== page; });
+      var from = page * limit + 1, to = Math.min(all.length, (page + 1) * limit);
+      bar.querySelector(".o-pager-value").innerHTML = "<b>" + from + "-" + to + "</b> / " + all.length;
+    };
+    var count = rows().length;
+    new MutationObserver(function () {
+      var n = rows().length;
+      var added = n > count;
+      count = n;
+      render(added);                    // linha nova: mostra a última página, onde ela está
+    }).observe(body, { childList: true });
+    table.__goToRow = function (tr) {   // campo inválido numa página escondida: mostra a página dele
+      var i = rows().indexOf(tr);
+      if (i >= 0) { page = Math.floor(i / limit); render(false); }
+    };
+    render(false);
+  }
+  $$(".o-form-sheet table.o-list, .o-form-sheet table.o-grid-table, .o-notebook-page table.o-list, .o-notebook-page table.o-grid-table")
+    .filter(function (t) { return !t.closest("[inert]") && !t.classList.contains("o-checklist") && !t.classList.contains("o-domain"); })
+    .forEach(paginate);
+  document.addEventListener("invalid", function (e) {
+    var tr = e.target.closest && e.target.closest("tr[hidden]");
+    var t = tr && tr.closest("table");
+    if (t && t.__goToRow) t.__goToRow(tr);
+  }, true);
+
   // Aba ativa vai junto no POST (volta na mesma aba depois de salvar).
   $$("[data-tab]").forEach(function (t) {
     t.addEventListener("click", function () { var i = $("input[name='_tab']"); if (i) i.value = t.dataset.tab; });

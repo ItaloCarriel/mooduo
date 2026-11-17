@@ -146,7 +146,7 @@ def test_tela_de_configuracoes_e_permissoes(web):
     web.post("/login", data={"login": "admin", "senha": "mooduo"})
     assert "Configurações" in web.get("/").text
     page = web.get("/configuracoes").text
-    for label in ["Geral", "Catálogo", "Contatos", "Sincronização", "Fiscal", "Em breve", "Usuários e acesso",
+    for label in ["Geral", "Catálogo", "Clientes", "Sincronização", "Fiscal", "Em breve", "Usuários e acesso",
                   "Exigir CPF ou CNPJ", "Série da NFC-e"]:
         assert label in page, label
     assert 'name="fiscal.serie_nfce"' in page and "disabled" in page      # planejado: só leitura

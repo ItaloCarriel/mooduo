@@ -124,7 +124,8 @@ def run_relay(relay_once=None) -> dict:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    import_models(["mooduo_core", "mooduo_sync", "mooduo_settings", "mooduo_catalogo", "mooduo_studio"])
+    import_models(["mooduo_core", "mooduo_sync", "mooduo_settings", "mooduo_catalogo", "mooduo_clientes",
+                    "mooduo_studio"])
     db.init_pool()
     try:
         from ..addons.mooduo_studio.models import load as studio_load
@@ -416,8 +417,13 @@ APPS: list[dict] = [
                       ("Grupos de tributação", "/catalogo/grupos-tributacao"), ("Fabricantes", "/catalogo/fabricantes"),
                       ("Marcas", "/catalogo/marcas"), ("Linhas", "/catalogo/linhas"),
                       ("Sublinhas", "/catalogo/sublinhas")])]},
-    {"key": "contatos", "name": "Contatos", "href": "/clientes", "module": "mooduo_core",
-     "prefixes": ("/clientes",), "menus": [("Clientes", "/clientes")]},
+    {"key": "contatos", "name": "Clientes", "href": "/clientes", "module": "mooduo_core",
+     "prefixes": ("/clientes",), "menus": [
+         ("Clientes", "/clientes"),
+         ("Tabelas", [("Classes de cliente", "/clientes/classes"), ("Grupos de clientes", "/clientes/grupos"),
+                      ("Classes fiscais", "/clientes/classes-fiscais")]),
+         ("Consulta na venda", "/clientes/consulta"),
+         ("Atalhos", [("Pagamento à vista", "/clientes/a-vista"), ("Clientes avulsos", "/clientes/avulsos")])]},
     {"key": "sincronizacao", "name": "Sincronização", "href": "/sincronizacao", "module": "mooduo_sync",
      "prefixes": ("/sincronizacao",),
      "menus": [("Aguardando envio", "/sincronizacao?ver=pendentes"), ("Histórico", "/sincronizacao?ver=todos")]},
@@ -1051,7 +1057,9 @@ from .records import router as _records_router  # noqa: E402
 from .studio_web import router as _studio_router  # noqa: E402
 from .pdv_api import router as _pdv_router  # noqa: E402
 from .tecnico_web import router as _tecnico_router  # noqa: E402
+from .clientes_web import router as _clientes_router  # noqa: E402
 
+app.include_router(_clientes_router)
 app.include_router(_records_router)
 app.include_router(_studio_router)
 app.include_router(_tecnico_router)

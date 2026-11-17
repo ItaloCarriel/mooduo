@@ -8,7 +8,7 @@
     {% for a in apps %}
       {% if a.ready %}
       <a class="o-app" href="{{ a.href }}" data-app="{{ a.key }}">
-        {{ ui.app_icon(a.key, 72) }}
+        {% if a.custom %}{{ ui.custom_icon(a.icon, a.color, 72) }}{% else %}{{ ui.app_icon(a.key, 72) }}{% endif %}
         <span class="o-caption">{{ a.name }}</span>
       </a>
       {% else %}

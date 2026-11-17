@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% import "_arch.html" as arch %}
+{% block title %}{{ cfg.new_title if R.is_new else record.display_name }}{% endblock %}
+{% block content %}
+{% set is_new = R.is_new %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([(cfg.title, cfg.base), ('Novo' if is_new else record.display_name, None)]) }}
+    <div class="o-form-buttons" data-form-buttons>
+      <button type="submit" form="record-form" class="o-btn o-btn-primary" data-loading-text="Salvando…">Salvar</button>
+      <a class="o-btn o-btn-secondary" href="{{ cfg.base if is_new else cfg.base ~ '/' ~ record.id }}">Descartar</a>
+    </div>
+    {% if not is_new and bound_actions %}
+    <details class="o-dropdown o-action-menu">
+      <summary class="o-btn o-btn-secondary">{{ ui.icon('settings') }} Ação</summary>
+      <div class="o-dropdown-menu">
+        {% for a in bound_actions %}
+        <form method="post" action="/acoes/{{ a.id }}/executar"><input type="hidden" name="ids" value="{{ record.id }}"><input type="hidden" name="back" value="{{ cfg.base }}/{{ record.id }}"><button class="o-dropdown-item" type="submit">{{ a.name }}</button></form>
+        {% endfor %}
+      </div>
+    </details>
+    {% endif %}
+  </div>
+  <div class="o-cp-right">{% if not is_new %}{{ ui.record_pager(nav, cfg.base) }}{% endif %}</div>
+</div>
+
+<div class="o-content o-form-view">
+  <div class="o-form-renderer">
+    {% if error %}<div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }}<div><b>Não foi salvo.</b> {{ error }}</div></div>{% endif %}
+    <div class="o-form-statusbar">
+      <div class="o-statusbar-buttons">
+        {% if not is_new %}
+        {% for b in header_buttons %}
+        <form method="post" action="/acoes/{{ b.id }}/executar"><input type="hidden" name="ids" value="{{ record.id }}"><input type="hidden" name="back" value="{{ cfg.base }}/{{ record.id }}"><button class="o-btn {{ 'o-btn-primary' if b.primary else 'o-btn-secondary' }}" type="submit">{{ b.string }}</button></form>
+        {% endfor %}
+        <form method="post" action="{{ cfg.base }}/{{ record.id }}/arquivar" data-confirm="{{ record.display_name }} {{ cfg.archive_one }}" data-confirm-title="Arquivar este {{ cfg.one }}?" data-confirm-ok="Arquivar">
+          <button class="o-btn o-btn-secondary" type="submit">{{ ui.icon('archive') }} Arquivar</button>
+        </form>
+        {% else %}
+        <span class="o-muted small">Será criado em <b>{{ ctx.active_company }}</b>.</span>
+        {% endif %}
+      </div>
+      {% if has_sync %}{{ ui.statusbar([('novo', 'Novo'), ('pending', 'Aguardando envio'), ('synced', 'Na nuvem')], 'novo' if is_new else ('synced' if record.sync_status == 'synced' else 'pending')) }}{% endif %}
+    </div>
+
+    <form id="record-form" class="o-form-sheet" method="post" action="{{ cfg.base if is_new else cfg.base ~ '/' ~ record.id }}" data-loading data-dirty-track {% if R.multipart %}enctype="multipart/form-data"{% endif %}>
+      {{ arch.form_children(form_arch, R) }}
+    </form>
+  </div>
+  {{ ui.chatter(log, 'O histórico aparece aqui depois que você salvar.') }}
+</div>
+{% endblock %}

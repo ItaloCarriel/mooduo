@@ -69,6 +69,15 @@
 </svg>
 {%- endmacro %}
 
+{# Ícone de app criado no Studio: cor escolhida + pictograma de linha branco #}
+{% macro custom_icon(icon, color, size=64, cls='') -%}
+<svg class="o-app-icon {{ cls }}" width="{{ size }}" height="{{ size }}" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+  <rect width="64" height="64" rx="16" fill="{{ color or '#0B6B57' }}"/>
+  <path d="M0 16A16 16 0 0 1 16 0h32a16 16 0 0 1 16 16v6C44 30 22 30 0 24Z" fill="#fff" opacity=".12"/>
+  <g transform="translate(14 14) scale(1.5)" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">{{ ICONS.get(icon, ICONS['layers'])|safe }}</g>
+</svg>
+{%- endmacro %}
+
 {# Control panel: barra sob o navbar com trilha, ação principal, busca, paginação e troca de visão #}
 {% macro breadcrumbs(items) -%}
 <ol class="o-breadcrumb">

@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% import "_arch.html" as arch %}
+{% block title %}{{ cfg.title }}{% endblock %}
+{% block content %}
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">
+    <a class="o-btn o-btn-primary" href="{{ cfg.base }}/novo">Novo</a>
+    {{ ui.breadcrumbs([(cfg.title, None)]) }}
+  </div>
+  <div class="o-cp-center">
+    {{ ui.searchview(cfg.base, q, facets, filter_options, f, group_options, g, {'f': f, 'g': g}, search_placeholder) }}
+    <div class="o-cp-selection" hidden data-selection-bar>
+      <span class="o-selection-count"><b data-selection-count>0</b> selecionado(s)</span>
+      <button type="button" class="o-btn o-btn-link" data-selection-clear>Limpar seleção</button>
+      {% if bound_actions %}
+      <details class="o-dropdown o-action-menu">
+        <summary class="o-btn o-btn-secondary">{{ ui.icon('settings') }} Ação</summary>
+        <div class="o-dropdown-menu">
+          {% for a in bound_actions %}<button type="submit" form="bulk-form" formaction="/acoes/{{ a.id }}/executar" class="o-dropdown-item" data-no-confirm>{{ a.name }}</button>{% endfor %}
+        </div>
+      </details>
+      {% endif %}
+      <button type="submit" form="bulk-form" class="o-btn o-btn-secondary">{{ ui.icon('archive') }} Arquivar</button>
+    </div>
+  </div>
+  <div class="o-cp-right">
+    {% if not groups %}{{ ui.pager(offset, limit, total) }}{% endif %}
+    {{ ui.view_switcher(view) }}
+  </div>
+</div>
+
+<div class="o-content">
+{% if records %}
+  {% if view == 'kanban' %}
+    {% if groups %}
+      <div class="o-kanban-grouped">
+      {% for label, recs in groups %}
+        <section class="o-kanban-group"><header><b>{{ label }}</b> <span class="o-count">{{ recs|length }}</span></header>
+          {% for r in recs %}{{ arch.kanban_card(kanban_arch, r._records[0], L, cfg.base ~ '/' ~ r.id) }}{% endfor %}</section>
+      {% endfor %}
+      </div>
+    {% else %}
+      <div class="o-kanban">{% for r in records %}{{ arch.kanban_card(kanban_arch, r._records[0], L, cfg.base ~ '/' ~ r.id) }}{% endfor %}</div>
+    {% endif %}
+  {% else %}
+  {% set cols = L.columns(list_arch) %}
+  <form id="bulk-form" method="post" action="{{ cfg.base }}/arquivar" data-bulk
+        data-confirm="{{ cfg.archive_many }}" data-confirm-title="Arquivar {{ cfg.plural }}?" data-confirm-ok="Arquivar">
+    <input type="hidden" name="back" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}">
+    <table class="o-list">
+      <thead><tr>
+        <th class="o-list-select"><input type="checkbox" data-select-all aria-label="Selecionar todos"></th>
+        {% for c in cols %}<th class="{% if L.is_num(c) %}num{% endif %}">{{ L.label(c) }}</th>{% endfor %}
+      </tr></thead>
+      {% macro row(r) %}{% set d = r._records[0] %}
+        <tr data-href="{{ cfg.base }}/{{ r.id }}">
+          <td class="o-list-select"><input type="checkbox" name="ids" value="{{ r.id }}" aria-label="Selecionar {{ r.display_name }}"></td>
+          {% for c in cols %}<td class="{% if L.is_num(c) %}num{% endif %}">{{ arch.cell(c, d, L) }}</td>{% endfor %}
+        </tr>
+      {% endmacro %}
+      {% if groups %}
+        {% for label, recs in groups %}
+        <tbody class="o-list-group" data-group>
+          <tr class="o-group-header" data-group-toggle><th colspan="{{ cols|length + 1 }}">{{ ui.icon('chev-down', 'o-group-caret') }} {{ label }} <span class="o-count">{{ recs|length }}</span></th></tr>
+          {% for r in recs %}{{ row(r) }}{% endfor %}
+        </tbody>
+        {% endfor %}
+      {% else %}
+        <tbody>{% for r in records %}{{ row(r) }}{% endfor %}</tbody>
+      {% endif %}
+    </table>
+  </form>
+  {% endif %}
+{% else %}
+  <div class="o-nocontent">
+    {{ app_icon_html }}
+    <p class="o-nocontent-title">{% if q or f %}Nenhum {{ cfg.one }} encontrado{% if q %} para “{{ q }}”{% endif %}.{% else %}{{ cfg.empty_title }}{% endif %}</p>
+    <p>{% if q or f %}Tente outra palavra ou remova os filtros da busca.{% else %}{{ cfg.empty_text }}{% endif %}</p>
+    <a class="o-btn o-btn-primary o-btn-lg" href="{{ cfg.base }}/novo">{{ cfg.new_label }}</a>
+  </div>
+{% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,46 @@
+/* ==========================================================================
+   Mooduo Design System v1.0 — ponto de entrada
+   Ordem: tokens → componentes → views. Prefixo de classe: .mo-
+   Marca: Mooduo Brand Book v1.0 (Nov/2026).
+   ========================================================================== */
+@import url("./tokens/colors.css");
+@import url("./tokens/typography.css");
+@import url("./tokens/spacing.css");
+@import url("./tokens/radius.css");
+
+@import url("./components/button.css");
+@import url("./components/badge.css");
+@import url("./components/input.css");
+@import url("./components/status-bar.css");
+@import url("./components/sync-indicator.css");
+@import url("./components/control-panel.css");
+@import url("./components/modal.css");
+@import url("./components/stepper.css");
+@import url("./components/tour.css");
+
+@import url("./views/list.css");
+@import url("./views/form.css");
+@import url("./views/kanban.css");
+
+/* Base mínima */
+*, *::before, *::after { box-sizing: border-box; }
+.mo-app, body.mo-app {
+  margin: 0; min-height: 100vh; background: var(--mooduo-bg); color: var(--mooduo-text);
+  font: var(--mooduo-weight-regular) var(--mooduo-fs-body)/var(--mooduo-lh-body) var(--mooduo-font-body);
+  -webkit-font-smoothing: antialiased; font-feature-settings: "tnum" 0;
+}
+:where(.mo-app) :where(h1, h2, h3) { font-family: var(--mooduo-font-heading); line-height: var(--mooduo-lh-heading); letter-spacing: var(--mooduo-tracking-heading); }
+:where(.mo-app) :where(h1) { font-size: var(--mooduo-fs-h1); font-weight: var(--mooduo-weight-bold); }
+:where(.mo-app) :where(h2) { font-size: var(--mooduo-fs-h2); font-weight: var(--mooduo-weight-semibold); }
+:where(.mo-app) :where(h3) { font-size: var(--mooduo-fs-h3); font-weight: var(--mooduo-weight-semibold); }
+:where(.mo-app) :where(button, input, select, textarea) { font: inherit; color: inherit; }
+:where(.mo-app) :where(a) { color: var(--mooduo-link); }
+.mo-app code, .mo-app kbd, .mo-mono { font-family: var(--mooduo-font-mono); }
+.mo-money, .mo-num { font-variant-numeric: tabular-nums; }
+.mo-caps { font: var(--mooduo-weight-semibold) var(--mooduo-fs-caption)/1 var(--mooduo-font-mono); letter-spacing: var(--mooduo-tracking-caps); text-transform: uppercase; color: var(--mooduo-text-muted); }
+.mo-icon { width: var(--mooduo-icon-button); height: var(--mooduo-icon-button); stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.mo-visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+:focus-visible { outline-color: var(--mooduo-focus); }
+
+/* Contexto PDV: aplica escala de toque */
+.mo-pos { --mooduo-fs-body: var(--mooduo-fs-body-touch); --mooduo-row-height: var(--mooduo-row-height-touch); }

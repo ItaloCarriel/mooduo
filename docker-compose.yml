@@ -1,0 +1,74 @@
+# Mooduo — ambiente de desenvolvimento
+#   docker compose up --build        → http://localhost:8080 (app)  e  http://localhost:8090 (nuvem simulada)
+# As variáveis podem ser sobrescritas num arquivo .env (copie de .env.example).
+name: mooduo
+
+x-db-env: &db-env
+  MOODUO_ADMIN_DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/postgres
+  MOODUO_DB_HOST: db
+  MOODUO_DB_PORT: "5432"
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: postgres
+      TZ: America/Manaus
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "${MOODUO_DB_PUBLISHED_PORT:-5433}:5432"   # 5433 no Windows para não colidir com outro Postgres
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  app:
+    build: .
+    image: mooduo:dev
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      <<: *db-env
+      MOODUO_DB_NAME: ${MOODUO_DB_NAME:-mooduo}
+      MOODUO_DB_USER: ${MOODUO_DB_USER:-mooduo_app}
+      MOODUO_DB_PASSWORD: ${MOODUO_DB_PASSWORD:-mooduo_app}
+      MOODUO_SECRET_KEY: ${MOODUO_SECRET_KEY:-troque-esta-chave-em-producao}
+      MOODUO_NODE_NAME: ${MOODUO_NODE_NAME:-Nó local (Docker)}
+      MOODUO_CLOUD_URL: http://cloud:8090
+      MOODUO_RELAY_INTERVAL_SECONDS: ${MOODUO_RELAY_INTERVAL_SECONDS:-20}
+      MOODUO_SEED_DEMO: ${MOODUO_SEED_DEMO:-1}
+    ports:
+      - "${MOODUO_PORT:-8080}:8080"
+
+  cloud:
+    build: .
+    image: mooduo:dev
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      app:
+        condition: service_started
+    environment:
+      <<: *db-env
+      MOODUO_CLOUD_DB_NAME: mooduo_cloud
+      MOODUO_CLOUD_DB_USER: mooduo_cloud
+      MOODUO_CLOUD_DB_PASSWORD: ${MOODUO_CLOUD_DB_PASSWORD:-mooduo_cloud}
+    command: ["uvicorn", "cloud_stub.app:app", "--host", "0.0.0.0", "--port", "8090"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=2)"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+    ports:
+      - "${MOODUO_CLOUD_PORT:-8090}:8090"
+
+volumes:
+  pgdata:

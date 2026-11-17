@@ -746,3 +746,22 @@ code.o-domain { font-family: var(--mooduo-font-mono); font-size: 12px; backgroun
 .o-lookup-error { color: var(--mooduo-danger); background: var(--mooduo-danger-soft); }
 .o-lookup-over { padding: 0; height: auto; font-size: inherit; }
 .o-lookup-filled { box-shadow: 0 0 0 3px var(--mooduo-primary-tint) !important; transition: box-shadow .4s ease; }
+
+/* Configurações › Técnico › Logs de erro */
+.o-log-filters { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; margin: 4px 0 12px; }
+.o-log-filters label { display: inline-flex; gap: 6px; align-items: center; color: var(--mooduo-muted, #6b7280); font-size: 13px; }
+.o-log-filters select { padding: 4px 8px; border: 1px solid var(--mooduo-border, #d0d5dd); border-radius: 6px; background: #fff; }
+.o-segmented { display: inline-flex; border: 1px solid var(--mooduo-border, #d0d5dd); border-radius: 8px; overflow: hidden; }
+.o-segmented .o-seg { padding: 5px 12px; text-decoration: none; color: inherit; font-size: 13px; }
+.o-segmented .o-seg + .o-seg { border-left: 1px solid var(--mooduo-border, #d0d5dd); }
+.o-segmented .o-seg.on { background: var(--mooduo-primary, #714b67); color: #fff; }
+.o-segmented .o-seg.on .o-muted { color: rgba(255,255,255,.8); }
+.o-list-logs .o-log-msg { max-width: 460px; overflow-wrap: anywhere; }
+.o-list-logs .o-nowrap { white-space: nowrap; }
+.o-log-detail h2 { font-size: 18px; display: flex; gap: 10px; align-items: baseline; overflow-wrap: anywhere; }
+.o-log-meta { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; margin: 12px 0 20px; }
+.o-log-meta dt { color: var(--mooduo-muted, #6b7280); }
+.o-log-meta dd { margin: 0; }
+.o-log-pre { background: #0f172a; color: #e2e8f0; padding: 12px 14px; border-radius: 8px; overflow: auto; max-height: 520px; font-size: 12px; line-height: 1.45; white-space: pre-wrap; }
+.o-log-filters { padding: 0 16px; }
+.o-content.o-log-detail { padding: 16px 24px; }

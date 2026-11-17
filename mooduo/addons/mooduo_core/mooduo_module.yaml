@@ -1,6 +1,6 @@
 name: mooduo_core
 display_name: "Núcleo"
-version: "0.3.0"
+version: "0.4.0"
 mooduo_api: ">=0.1,<1.0"
 license: "Proprietary"
 author: "Mooduo"

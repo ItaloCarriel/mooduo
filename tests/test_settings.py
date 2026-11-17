@@ -1,0 +1,184 @@
+"""Configurações (mooduo_settings): registro, isolamento por empresa, permissões e relay."""
+
+import pytest
+from fastapi.testclient import TestClient
+
+from mooduo.addons.mooduo_settings import models as S
+from mooduo.config import settings
+from mooduo.modules.manifest import ManifestError
+from mooduo.orm import AccessError, Filter
+
+
+# --------------------------------------------------------------------------- registro
+def test_registro_junta_secoes_de_todos_os_modulos():
+    secs = S.load_registry(settings.addons_path, {"mooduo_core", "mooduo_sync", "mooduo_settings"})
+    keys = [s.key for s in secs]
+    assert keys[:4] == ["geral", "catalogo", "contatos", "sincronizacao"]
+    assert {"pdv", "restaurante", "servicos", "fiscal", "financeiro"} <= set(keys)
+    by = {s.key: s for s in secs}
+    assert by["catalogo"].installed and by["sincronizacao"].installed
+    assert not by["fiscal"].installed and not by["pdv"].installed   # aparecem como "Em breve"
+    defs = S.definitions(secs)
+    assert defs["fiscal.ambiente"].options[0][0] == "homologacao"
+    assert defs["sync.lote"].scope == "global" and defs["catalogo.compartilhar_padrao"].scope == "company"
+    assert all(len(g.settings) <= S.MAX_PER_GROUP for s in secs for g in s.groups)
+
+
+def test_registro_valida_tipo_e_limite_por_bloco(tmp_path):
+    f = tmp_path / "settings.yaml"
+    f.write_text("sections:\n- {key: x, label: X, groups: [{key: g, label: G, settings: [{key: x.a, label: A, type: cor, scope: global}]}]}\n")
+    with pytest.raises(ManifestError, match="tipo inválido"):
+        S._parse_file(f, "mooduo_x")
+    many = ", ".join(f"{{key: x.k{i}, label: K, type: bool, scope: global}}" for i in range(6))
+    f.write_text(f"sections:\n- {{key: x, label: X, groups: [{{key: g, label: G, settings: [{many}]}}]}}\n")
+    with pytest.raises(ManifestError, match="máximo é 5"):
+        S._parse_file(f, "mooduo_x")
+
+
+def test_conversao_de_valores_com_mensagens_claras():
+    assert S.definition("sync.lote").parse("50") == 50
+    with pytest.raises(ValueError, match="entre 1 e 500"):
+        S.definition("sync.lote").parse("9999")
+    with pytest.raises(ValueError, match="número inteiro"):
+        S.definition("sync.lote").parse("muitos")
+    assert S.definition("financeiro.troco_maximo").parse("1.250,5") == "1250.50"
+    assert S.definition("catalogo.compartilhar_padrao").parse(None) is False
+    d = S.definition("sync.intervalo")
+    assert d.min <= d.default_value() <= d.max      # padrão herdado da instalação cabe na faixa
+    with pytest.raises(ValueError, match="opções"):
+        S.definition("fiscal.ambiente").parse("teste")
+
+
+# --------------------------------------------------------------------------- valores e isolamento
+def test_valor_por_empresa_nao_vaza_para_outra(make_env):
+    with make_env("A", allowed="AB") as env:
+        assert S.get_value(env, "catalogo.exigir_ncm") is False          # padrão
+        assert S.set_values(env, {"catalogo.exigir_ncm": True, "catalogo.unidade_padrao": "kg"}) == [
+            "catalogo.exigir_ncm", "catalogo.unidade_padrao"]
+        assert S.get_value(env, "catalogo.exigir_ncm") is True
+        assert S.set_values(env, {"catalogo.exigir_ncm": True}) == []   # nada mudou: sem evento novo
+        ev = env["sync.outbox"].search(Filter.eq("aggregate_type", "settings.value"))
+        assert len(ev) == 2 and {e.company_id for e in ev} == {env.company_id}
+        # Mesmo vendo A e B, a empresa ativa B continua com o padrão
+    with make_env("B", allowed="B") as env:
+        assert S.get_value(env, "catalogo.exigir_ncm") is False
+        assert env["settings.value"].search_count() == 0
+
+
+def test_rls_esconde_configuracao_de_outra_empresa(make_env, conn):
+    with make_env("A", rollback=False) as env:
+        S.set_values(env, {"contatos.exigir_documento": True})
+    try:
+        with make_env("B") as env:
+            n = env.conn.execute("SELECT count(*) FROM settings_value WHERE key='contatos.exigir_documento'").fetchone()[0]
+            assert n == 0
+        with make_env("A") as env:
+            n = env.conn.execute("SELECT count(*) FROM settings_value WHERE key='contatos.exigir_documento'").fetchone()[0]
+            assert n == 1
+    finally:
+        with make_env("A", rollback=False) as env:
+            env.conn.execute("DELETE FROM settings_value WHERE key='contatos.exigir_documento'")
+
+
+def test_global_vale_para_todas_as_empresas(make_env):
+    with make_env("A") as env:
+        S.set_values(env, {"sync.lote": 7})
+        row = env["settings.value"].search(Filter.eq("key", "sync.lote"))
+        assert row.company_id is None and row.shared
+        assert S.read_global(env.conn, "sync.lote") == 7
+
+
+def test_so_administrador_altera(make_env, conn):
+    ana = conn.execute("SELECT id FROM core_user WHERE login='ana'").fetchone()[0]
+    admin = conn.execute("SELECT id, is_admin FROM core_user WHERE login='admin'").fetchone()
+    assert admin[1] is True
+    with make_env("A") as env:
+        env.user_id = ana
+        with pytest.raises(AccessError, match="administradores"):
+            S.set_values(env, {"catalogo.exigir_ncm": True})
+        env.user_id = admin[0]
+        assert S.set_values(env, {"catalogo.exigir_ncm": True})
+
+
+# --------------------------------------------------------------------------- relay usa as configurações
+def test_relay_usa_endereco_e_lote_configurados(make_env, monkeypatch):
+    from mooduo.addons.mooduo_sync import models as sync
+    from mooduo.web import app as webapp
+
+    calls = []
+
+    def fake_post(url, content, headers, timeout):
+        import json
+
+        import httpx
+
+        calls.append((url, len(json.loads(content)["events"])))
+        return httpx.Response(503, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(sync.httpx, "post", fake_post)
+    with make_env("A", rollback=False) as env:
+        S.set_values(env, {"sync.cloud_url": "http://nuvem-configurada:9000", "sync.lote": 1, "sync.intervalo": 30})
+        env["core.produto"].create({"sku": "CFG-1", "nome": "Teste config"})
+    try:
+        cfg = webapp.relay_config()
+        assert cfg == {"cloud_url": "http://nuvem-configurada:9000", "lote": 1, "intervalo": 30}
+        res = webapp.run_relay()
+        assert res["erro"] and calls
+        assert calls[0][0] == "http://nuvem-configurada:9000/sync/v1/events:batch" and calls[0][1] == 1
+    finally:
+        with make_env("A", rollback=False) as env:
+            env.conn.execute("DELETE FROM settings_value WHERE key LIKE 'sync.%'")
+    assert webapp.relay_config()["cloud_url"] == settings.cloud_url  # volta ao endereço da instalação
+
+
+# --------------------------------------------------------------------------- tela
+@pytest.fixture(scope="module")
+def web():
+    from mooduo.web.app import app
+
+    with TestClient(app) as c:
+        yield c
+
+
+def test_tela_de_configuracoes_e_permissoes(web):
+    web.post("/login", data={"login": "admin", "senha": "mooduo"})
+    assert "Configurações" in web.get("/").text
+    page = web.get("/configuracoes").text
+    for label in ["Geral", "Catálogo", "Contatos", "Sincronização", "Fiscal", "Em breve", "Usuários e acesso",
+                  "Exigir CPF ou CNPJ", "Série da NFC-e"]:
+        assert label in page, label
+    assert 'name="fiscal.serie_nfce"' in page and "disabled" in page      # planejado: só leitura
+    r = web.post("/configuracoes", data={"__keys": ["sync.lote"], "sync.lote": "0"})
+    assert "entre 1 e 500" in r.text and "Não foi salvo" in r.text
+    r = web.post("/configuracoes", data={"__keys": ["contatos.compartilhar_padrao", "catalogo.unidade_padrao",
+                                                    "fiscal.serie_nfce"],
+                                         "contatos.compartilhar_padrao": "1", "catalogo.unidade_padrao": "cx",
+                                         "fiscal.serie_nfce": "5"})
+    assert "Configurações salvas (2 alterações)" in r.text            # o planejado foi ignorado
+    novo = web.get("/clientes/novo").text
+    assert 'name="compartilhar" value="1" checked' in novo
+    assert 'name="uom" value="cx"' in web.get("/produtos/novo").text
+    # desfaz para não afetar outros testes
+    web.post("/configuracoes", data={"__keys": ["contatos.compartilhar_padrao", "catalogo.unidade_padrao"],
+                                     "catalogo.unidade_padrao": "un"})
+
+    web.post("/login", data={"login": "ana", "senha": "mooduo"})
+    page = web.get("/configuracoes").text
+    assert "Somente leitura" in page and 'form="settings-form"' not in page
+    r = web.post("/configuracoes", data={"__keys": ["catalogo.exigir_ncm"], "catalogo.exigir_ncm": "1"})
+    assert "Só administradores" in r.text
+
+
+def test_exigencias_configuradas_valem_nos_cadastros(web):
+    web.post("/login", data={"login": "admin", "senha": "mooduo"})
+    web.post("/configuracoes", data={"__keys": ["contatos.exigir_documento", "catalogo.exigir_ncm"],
+                                     "contatos.exigir_documento": "1", "catalogo.exigir_ncm": "1"})
+    try:
+        r = web.post("/clientes", data={"nome": "Sem documento"})
+        assert "exige o documento" in r.text
+        r = web.post("/produtos", data={"nome": "Sem NCM", "sku": "SEM-NCM"})
+        assert "exige NCM" in r.text
+        r = web.post("/produtos", data={"nome": "Com NCM", "sku": "COM-NCM", "ncm": "19059090"})
+        assert "salvo" in r.text
+    finally:
+        web.post("/configuracoes", data={"__keys": ["contatos.exigir_documento", "catalogo.exigir_ncm"]})

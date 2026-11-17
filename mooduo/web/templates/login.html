@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Entrar{% endblock %}
+{% block content %}
+<section class="login">
+  <div class="login-brand">
+    <svg viewBox="0 0 56 24" class="login-mark" aria-hidden="true"><rect x="1" y="1" width="22" height="22" rx="3" fill="currentColor"/><rect x="32" y="2" width="20" height="20" rx="3" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
+    <h1>Mooduo</h1>
+    <p class="tagline">Onde o seu negócio estiver, o Mooduo está.</p>
+  </div>
+  <form method="post" action="/login" class="card form" data-loading>
+    <h2>Entrar</h2>
+    <label>Usuário
+      <input name="login" autocomplete="username" required autofocus placeholder="ex.: admin">
+    </label>
+    <label>Senha
+      <input name="senha" type="password" autocomplete="current-password" required>
+    </label>
+    <button class="btn btn-primary btn-lg" type="submit" data-loading-text="Entrando…">Entrar</button>
+    <p class="hint">Demonstração: <b>admin</b>, <b>ana</b>, <b>bruno</b> ou <b>carla</b>, senha <b>mooduo</b>.</p>
+  </form>
+</section>
+{% endblock %}

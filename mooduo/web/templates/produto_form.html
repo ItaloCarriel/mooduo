@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Novo produto{% endblock %}
+{% block content %}
+<a class="back" href="/produtos">← Produtos</a>
+<h1>Novo produto</h1>
+<p class="lead">Será criado em <b>{{ ctx.active_company }}</b>.</p>
+{% if error %}<div class="alert alert-error" role="alert"><b>Não foi salvo.</b> {{ error }}</div>{% endif %}
+<form method="post" action="/produtos" class="card form" data-loading>
+  <fieldset>
+    <legend>O essencial</legend>
+    <label>Nome do produto
+      <input name="nome" value="{{ form.nome or '' }}" required autofocus placeholder="ex.: Café 250g">
+    </label>
+    <div class="grid-2">
+      <label>SKU (código interno)
+        <input name="sku" value="{{ form.sku or '' }}" required placeholder="ex.: CAFE-250" class="mono">
+      </label>
+      <label>Preço de venda
+        <input name="preco" value="{{ form.preco or '' }}" inputmode="decimal" placeholder="0,00" class="num">
+      </label>
+    </div>
+    <label class="check">
+      <input type="checkbox" name="compartilhar" value="1" {% if form.compartilhar %}checked{% endif %}>
+      <span>Compartilhar com todas as empresas do grupo<small>Ideal para itens vendidos em todas as lojas.</small></span>
+    </label>
+  </fieldset>
+  <details>
+    <summary>Mais detalhes (opcional)</summary>
+    <fieldset>
+      <div class="grid-3">
+        <label>NCM<input name="ncm" value="{{ form.ncm or '' }}" inputmode="numeric" placeholder="8 números" class="mono"></label>
+        <label>Código de barras<input name="gtin" value="{{ form.gtin or '' }}" inputmode="numeric" class="mono"></label>
+        <label>Unidade<input name="uom" value="{{ form.uom or 'un' }}"></label>
+      </div>
+    </fieldset>
+  </details>
+  <div class="form-actions">
+    <a class="btn btn-ghost" href="/produtos">Cancelar</a>
+    <button class="btn btn-primary btn-lg" type="submit" data-loading-text="Salvando…">Salvar produto</button>
+  </div>
+</form>
+{% endblock %}

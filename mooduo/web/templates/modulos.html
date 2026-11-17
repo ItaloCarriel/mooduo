@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Módulos{% endblock %}
+{% block content %}
+<h1>Módulos</h1>
+<p class="lead">Na ordem em que são instalados. Cada módulo só entra depois de tudo de que ele depende.</p>
+<table class="list">
+  <thead><tr><th>#</th><th>Módulo</th><th>Depende de</th><th>Onde roda</th><th>Situação</th></tr></thead>
+  <tbody>
+  {% set where = {'both': 'Balcão e nuvem', 'node_first': 'Balcão primeiro', 'node_only': 'Só no balcão', 'cloud_only': 'Só na nuvem'} %}
+  {% for m in mods %}
+  <tr>
+    <td class="num">{{ m.ordem }}</td>
+    <td><span class="strong">{{ m.display_name }}</span> <small class="mono">{{ m.name }} {{ m.version }}</small><br><small>{{ m.summary }}</small></td>
+    <td>{% for d in m.depends %}<span class="badge mono">{{ d }}</span> {% else %}<small>—</small>{% endfor %}</td>
+    <td>{{ where.get(m.runtime, m.runtime) }}</td>
+    <td>{% if m.state == 'installed' %}<span class="state state-ok">✓ Ativo</span>{% elif not m.installable %}<span class="state state-muted">Em breve</span>{% else %}<span class="state state-wait">{{ m.state }}</span>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

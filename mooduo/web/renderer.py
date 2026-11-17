@@ -153,8 +153,18 @@ class ViewHelper:
     def options(self, name: str) -> list[tuple]:
         if name not in self._opts:
             f = self.cls._fields[name]
-            recs = self.env[f.comodel].search(limit=300)
-            self._opts[name] = [(r.id, r.display_name) for r in recs]
+            co = self.env[f.comodel]
+            act = co._active_field
+            if "deleted_at" not in co._fields and isinstance(co._fields.get(act), F.Boolean):
+                recs = co.search(Filter.eq(act, True), limit=300)   # arquivados não aparecem para escolher
+            else:
+                recs = co.search(limit=300)
+            opts = [(r.id, r.display_name) for r in recs]
+            cur = (getattr(self, "values", None) or {}).get(name)
+            for rid in (cur if isinstance(cur, list) else [cur] if cur else []):
+                if rid not in {o[0] for o in opts}:
+                    opts.append((rid, self.ref_label(f.comodel, rid) + " (arquivado)"))
+            self._opts[name] = opts
         return self._opts[name]
 
     def ref_label(self, comodel: str, rid) -> str:
@@ -497,6 +507,9 @@ def registry_get(model: str):
 
 
 class ListHelper(ViewHelper):
+    parents: set = set()
+    depth: dict = {}  # nível de cada registro na árvore (empresas: matriz › filiais)
+
     def columns(self, root: ET.Element) -> list[ET.Element]:
         return [c for c in root if c.tag == "field" and c.get("invisible") not in ("1", "True")]
 

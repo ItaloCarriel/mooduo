@@ -126,6 +126,69 @@ CONFIG.update({
 })
 
 
+def _company_extra(env, rec) -> dict:
+    """Fuso e moeda da empresa (configurações dela, com herança da matriz) para a tela."""
+    try:
+        from ..addons.mooduo_settings.models import company_form_values
+
+        vals = company_form_values(env, rec.id if rec else None)
+    except Exception:  # noqa: BLE001 — módulo de configurações ausente
+        return {}
+    vals.pop("__herdado__", None)
+    return vals
+
+
+def _admin_cfg(base, title, one, plural_, new_label, female=False, **kw):
+    art = "a" if female else "o"
+    return {"base": base, "title": title, "one": one, "plural": plural_, "app": "configuracoes",
+            "new_title": f"Nov{art} {one}", "new_label": new_label,
+            "empty_title": f"Nenhum{'a' if female else ''} {one} ainda.", "empty_text": "",
+            "default_view": "list", "view_key": base.strip("/").replace("/", "_"), "clean": None,
+            "share_setting": None, "admin_only": True, "active_field": "ativo", "female": female,
+            "breadcrumb_root": ("Configurações Gerais", "/configuracoes"), **kw}
+
+
+CONFIG.update({
+    "core.company": _admin_cfg(
+        "/configuracoes/empresas", "Empresas", "empresa", "empresas", "Cadastrar empresa", female=True,
+        tree="parent_id", row_extra=_company_extra,
+        archive_one="sai do seletor de empresas e das listas; os dados dela continuam guardados.",
+        archive_many="As empresas selecionadas saem do seletor e das listas; os dados continuam guardados."),
+    "core.user": _admin_cfg(
+        "/configuracoes/usuarios", "Usuários", "usuário", "usuários", "Cadastrar usuário",
+        archive_one="não consegue mais entrar; o histórico do que ele fez continua salvo.",
+        archive_many="Os usuários selecionados não conseguem mais entrar; o histórico continua salvo."),
+})
+
+
+def _admin_block(request: Request, ctx: dict, cfg: dict):
+    """Telas de Configurações Gerais: só administradores."""
+    if cfg.get("admin_only") and not ctx["user"]["is_admin"]:
+        toast(request, "error", f"Só administradores podem gerenciar {cfg['plural']}. Peça a um deles.")
+        return RedirectResponse("/configuracoes", status_code=303)
+    return None
+
+
+def _tree_order(env, recs, field: str) -> tuple[list, dict]:
+    """Registros em ordem de árvore (matriz e logo abaixo as filiais) e o nível de cada um."""
+    by = {r.id: r for r in recs}
+    kids: dict = {}
+    for r in recs:
+        p = r._records[0].get(field)
+        kids.setdefault(p if p in by else None, []).append(r)
+    out, depth = [], {}
+
+    def walk(pid, d, seen):
+        for r in sorted(kids.get(pid, []), key=lambda x: (x.display_name or "").lower()):
+            if r.id in seen:
+                continue
+            out.append(r)
+            depth[r.id] = d
+            walk(r.id, d + 1, seen | {r.id})
+    walk(None, 0, set())
+    return out, depth
+
+
 def config_for(model: str) -> dict:
     if model in CONFIG:
         return CONFIG[model]
@@ -164,12 +227,17 @@ def _app_icon(cfg: dict, model: str) -> Markup:
 def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: str | None, offset: int):
     ctx = load_context(request)
     cfg = config_for(model)
+    blocked = _admin_block(request, ctx, cfg)
+    if blocked:
+        return blocked
     q = q.strip()
     with env_of(ctx) as env:
         cls = registry.get(model)
         search_root, _p, _e = V.resolve(env.conn, model, "search")
         spec = SearchSpec(search_root, cls)
         dom = spec.filter_domain(env, f)
+        if cfg.get("active_field") and "arquivados" not in f:
+            dom = Filter.and_(dom, Filter.eq(cfg["active_field"], True))
         text = spec.text_domain(q)
         if text is not None:
             dom = Filter.and_(dom, text)
@@ -193,6 +261,11 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
                 groups.setdefault(key, []).append(r)
             groups = sorted(groups.items())
             offset = 0
+        elif cfg.get("tree"):
+            offset = max(0, min(offset, max(total - 1, 0)))
+            recs, L.depth = _tree_order(env, M.search(dom, limit=1000), cfg["tree"])
+            L.parents = {r._records[0].get(cfg["tree"]) for r in recs} - {None}
+            recs = recs[offset:offset + PAGE_SIZE]
         else:
             offset = max(0, min(offset, max(total - 1, 0)))
             recs = M.search(dom, limit=PAGE_SIZE, offset=offset)
@@ -238,6 +311,8 @@ def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None
     names = {c["id"]: c["nome"] for c in ctx["companies"]}
     root, _p, _e = V.resolve(env.conn, model, "form")
     row = dict(rec._records[0]) if rec else dict(defaults or {})
+    if cfg.get("row_extra"):
+        row = {**cfg["row_extra"](env, rec), **row}
     R = FormHelper(env, cls, root, row=row, submitted=submitted, names=names, active_company=ctx["active_company"],
                    tab=tab or _tab_for_error(error, root, cls), error=error)
     # pré-carrega opções e rótulos (a transação fecha antes de desenhar)
@@ -294,6 +369,9 @@ def _defaults(ctx, env, model: str) -> dict:
 
 def form_new(request: Request, model: str):
     ctx = load_context(request)
+    blocked = _admin_block(request, ctx, config_for(model))
+    if blocked:
+        return blocked
     with env_of(ctx) as env:
         data = _form_ctx(env, ctx, model, None, defaults=_defaults(ctx, env, model))
         return render(request, "record_form.html", ctx, **data)
@@ -302,6 +380,9 @@ def form_new(request: Request, model: str):
 def form_open(request: Request, model: str, rid: uuid.UUID):
     ctx = load_context(request)
     cfg = config_for(model)
+    blocked = _admin_block(request, ctx, cfg)
+    if blocked:
+        return blocked
     with env_of(ctx) as env:
         rec = env[model].browse([rid])
         if not rec:
@@ -334,6 +415,9 @@ async def _files(form) -> dict:
 async def form_create(request: Request, model: str):
     ctx = load_context(request)
     cfg = config_for(model)
+    blocked = _admin_block(request, ctx, cfg)
+    if blocked:
+        return blocked
     form = await request.form()
     submitted = _submitted(form)
     try:
@@ -375,6 +459,9 @@ def _same(old, new) -> bool:
 async def form_save(request: Request, model: str, rid: uuid.UUID):
     ctx = load_context(request)
     cfg = config_for(model)
+    blocked = _admin_block(request, ctx, cfg)
+    if blocked:
+        return blocked
     form = await request.form()
     submitted = _submitted(form)
     changed = {}
@@ -395,9 +482,12 @@ async def form_save(request: Request, model: str, rid: uuid.UUID):
                 if bool(want) != bool(rec._records[0].get("shared")):
                     vals["company_id"] = None if want else ctx["company_id"]
             cls = registry.get(model)
+            old = dict(rec._records[0])
+            if cfg.get("row_extra"):
+                old = {**cfg["row_extra"](env, rec), **old}
             changed = {k: v for k, v in vals.items()
                        if (isinstance(cls._fields.get(k), F.One2many) and v)
-                       or (not isinstance(cls._fields.get(k), F.One2many) and not _same(rec._records[0].get(k), v))}
+                       or (not isinstance(cls._fields.get(k), F.One2many) and not _same(old.get(k), v))}
             if changed:
                 rec.write(changed)
             label = rec.display_name
@@ -417,6 +507,9 @@ async def form_save(request: Request, model: str, rid: uuid.UUID):
 def bulk_archive(request: Request, model: str, ids: list[str], back: str):
     ctx = load_context(request)
     cfg = config_for(model)
+    blocked = _admin_block(request, ctx, cfg)
+    if blocked:
+        return blocked
     back = back if back.startswith(cfg["base"]) else cfg["base"]
     try:
         if not ids:
@@ -430,7 +523,8 @@ def bulk_archive(request: Request, model: str, ids: list[str], back: str):
     except Exception as exc:  # noqa: BLE001
         toast(request, "error", friendly_error(exc))
         return RedirectResponse(back, status_code=303)
-    toast(request, "success", f"{plural(n, cfg['one'] + ' arquivado', cfg['plural'] + ' arquivados')}.")
+    a = "a" if cfg.get("female") else "o"
+    toast(request, "success", f"{plural(n, cfg['one'] + ' arquivad' + a, cfg['plural'] + ' arquivad' + a + 's')}.")
     return RedirectResponse(back, status_code=303)
 
 
@@ -559,6 +653,8 @@ async def acao_executar(request: Request, aid: uuid.UUID):
 
 _routes("core.produto", "/produtos")
 _routes("core.parceiro", "/clientes")
+_routes("core.company", "/configuracoes/empresas")
+_routes("core.user", "/configuracoes/usuarios")
 for _model in ("fiscal.ncm", "fiscal.cest", "fiscal.grupo_tributacao", "catalogo.fabricante", "catalogo.marca",
                "catalogo.linha", "catalogo.sublinha"):
     _routes(_model, CONFIG[_model]["base"])

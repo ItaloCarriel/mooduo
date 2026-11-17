@@ -181,21 +181,39 @@ def load_context(request: Request) -> dict:
                 WHERE uc.user_id = %s AND c.ativo ORDER BY 2""",
             (uid,),
         ).fetchall()
-    allowed = [c[0] for c in companies]
-    active = request.session.get("company_id")
-    active = uuid.UUID(active) if active else user[3]
-    if active not in allowed:
-        active = user[3] if user[3] in allowed else allowed[0]
-    show_all = bool(request.session.get("show_all")) and len(allowed) > 1
-    visible = allowed if show_all else [active]
+        from ..addons.mooduo_core.models import company_tree, descendants
+
+        allowed = [c[0] for c in companies]
+        tree = company_tree(conn, allowed, only_active=True)
+        active = request.session.get("company_id")
+        active = uuid.UUID(active) if active else user[3]
+        if active not in allowed:
+            active = user[3] if user[3] in allowed else allowed[0]
+        branches = [c for c in descendants(conn, active) if c in allowed]
+    # Modo de visão (seletor de empresas, como o do Odoo): só a ativa, a ativa e as filiais,
+    # escolhidas uma a uma, ou todas. Ter acesso à matriz não dá acesso às filiais.
+    modo = request.session.get("modo") or ("todas" if request.session.get("show_all") else "")
+    if modo == "todas" and len(allowed) > 1:
+        visible = list(allowed)
+    elif modo == "filiais":
+        visible = [active, *branches]
+    elif modo == "escolhidas":
+        extra = {uuid.UUID(x) for x in request.session.get("visiveis") or []}
+        visible = [active, *[c for c in allowed if c in extra and c != active]]
+    else:
+        modo, visible = "", [active]
+    info = {c[0]: c for c in companies}
     return {
         "user": {"id": user[0], "login": user[1], "nome": user[2], "is_admin": bool(user[4])},
-        "companies": [{"id": c[0], "nome": c[1], "cnpj": c[2], "segmento": c[3]} for c in companies],
+        "companies": [{"id": cid, "nome": info[cid][1], "cnpj": info[cid][2], "segmento": info[cid][3],
+                       "nivel": nivel, "visivel": cid in visible} for cid, _n, nivel, _p in tree],
         "company_id": active,
         "company_ids": visible,
         "all_company_ids": allowed,
-        "show_all": show_all,
-        "active_company": next(c for c in companies if c[0] == active)[1],
+        "show_all": len(visible) > 1,
+        "modo": modo,
+        "filiais": branches,
+        "active_company": info[active][1],
     }
 
 
@@ -266,6 +284,10 @@ def friendly_error(exc: Exception) -> str:
             return "Já existe um produto com esse código nesta empresa. Use outro código."
         if "parceiro" in d:
             return "Já existe um cliente com esse CPF/CNPJ. Procure-o na lista."
+        if d == "core_company_cnpj_key":
+            return "Já existe uma empresa com esse CNPJ. Procure-a na lista (pode estar arquivada)."
+        if d == "core_user_login_key":
+            return "Já existe um usuário com esse login. Escolha outro."
         return "Esse registro já existe."
     if isinstance(exc, pgerr.CheckViolation):
         d = str(exc.diag.constraint_name or "")
@@ -279,6 +301,12 @@ def friendly_error(exc: Exception) -> str:
             return "A natureza da receita tem 3 números."
         if "imposto_seletivo" in d or "classe_tributaria" in d:
             return "Confira o Imposto Seletivo: CST com 3 números e classificação com 6 números."
+        if d.startswith("core_company_"):
+            return {"core_company_cep_check": "CEP: use os 8 números.",
+                    "core_company_inscricao_estadual_check": "Inscrição estadual: só números (até 14) ou ISENTO.",
+                    "core_company_inscricao_municipal_check": "Inscrição municipal: use letras e números.",
+                    "core_company_cnpj_check": "O CNPJ precisa ter 14 números."}.get(
+                d, "Algum dado da empresa está com formato inválido. Confira e tente de novo.")
         if "cpf_cnpj" in d:
             return "CPF precisa ter 11 números e CNPJ 14 números, sem pontos ou traços."
         if "preco" in d:
@@ -286,6 +314,8 @@ def friendly_error(exc: Exception) -> str:
         return "Algum campo está com formato inválido. Confira e tente de novo."
     if isinstance(exc, pgerr.InsufficientPrivilege):
         return "Você não tem acesso a essa empresa."
+    if isinstance(exc, AccessError) and str(exc).startswith("Só administradores"):
+        return str(exc)
     if isinstance(exc, AccessError):
         return "Você não tem acesso a essa empresa. Troque a empresa no topo da tela."
     if isinstance(exc, (ValueError, DomainError)):
@@ -337,17 +367,38 @@ def logout(request: Request):
 
 
 @app.post("/empresa")
-def switch_company(request: Request, company_id: str = Form(...), show_all: str | None = Form(None),
-                   next: str = Form("/")):
+def switch_company(request: Request, company_id: str = Form(""), show_all: str | None = Form(None),
+                   modo: str | None = Form(None), alternar: str | None = Form(None), next: str = Form("/")):
+    """Troca a empresa ativa e/ou o que se vê (só a ativa, com filiais, escolhidas ou todas)."""
     ctx = load_context(request)
-    cid = uuid.UUID(company_id)
+    try:
+        cid = uuid.UUID(company_id) if company_id else ctx["company_id"]
+    except ValueError:
+        raise HTTPException(400, "empresa inválida") from None
     if cid not in ctx["all_company_ids"]:
         raise HTTPException(403, "empresa não permitida")
-    request.session["company_id"] = str(cid)
-    request.session["show_all"] = bool(show_all)
-    nome = [c["nome"] for c in ctx["companies"] if c["id"] == cid][0]
-    toast(request, "success", f"Agora você está em {nome}." if not show_all else
-          f"Criando em {nome} e vendo todas as suas empresas.")
+    nomes = {c["id"]: c["nome"] for c in ctx["companies"]}
+    request.session.pop("show_all", None)
+    if alternar:  # caixinha ao lado da empresa: inclui/tira da visão sem trocar a ativa
+        alvo = uuid.UUID(alternar)
+        if alvo not in ctx["all_company_ids"]:
+            raise HTTPException(403, "empresa não permitida")
+        vis = [c for c in ctx["company_ids"] if c != ctx["company_id"]]
+        vis = [c for c in vis if c != alvo] if alvo in vis else [*vis, alvo]
+        request.session.update({"company_id": str(ctx["company_id"]), "modo": "escolhidas" if vis else "",
+                                "visiveis": [str(c) for c in vis]})
+        n = len(vis) + 1
+        toast(request, "success", f"Vendo dados de {plural(n, 'empresa', 'empresas')}. "
+                                  f"Cadastros novos continuam em {ctx['active_company']}.")
+    else:
+        if show_all:
+            modo = "todas"
+        modo = modo if modo in ("", "filiais", "todas") else ""
+        request.session.update({"company_id": str(cid), "modo": modo, "visiveis": []})
+        nome = nomes[cid]
+        toast(request, "success", {"": f"Agora você está em {nome}.",
+                                   "todas": f"Criando em {nome} e vendo todas as suas empresas.",
+                                   "filiais": f"Criando em {nome} e vendo também as filiais."}[modo])
     target = next if next.startswith("/") and not next.startswith("//") else "/"
     return RedirectResponse(target, status_code=303)
 
@@ -380,7 +431,9 @@ APPS: list[dict] = [
                                                    ("Visões", "/studio/visoes"), ("Ações do servidor", "/studio/acoes"),
                                                    ("Auditoria", "/studio/auditoria")]},
     {"key": "configuracoes", "name": "Configurações", "href": "/configuracoes", "module": "mooduo_settings",
-     "prefixes": ("/configuracoes",), "menus": [("Configurações", "/configuracoes")]},
+     "prefixes": ("/configuracoes",), "menus": [
+         ("Configurações", "/configuracoes"),
+         ("Configurações Gerais", [("Empresas", "/configuracoes/empresas"), ("Usuários", "/configuracoes/usuarios")])]},
 ]
 MODULE_APP = {a["module"]: a["key"] for a in APPS if not a.get("href")}
 MODULE_APP.update({"mooduo_core": "catalogo", "mooduo_sync": "sincronizacao", "mooduo_pos_base": "pdv",
@@ -829,14 +882,16 @@ SEGMENTOS = {"varejo": "Varejo", "restaurante": "Restaurante", "servicos": "Serv
 
 
 def _settings_page(request: Request, ctx: dict, submitted: dict | None = None, errors: dict | None = None):
-    from ..addons.mooduo_settings.models import get_values, load_registry
+    from ..addons.mooduo_settings.models import get_values_info, load_registry
 
     with db.init_pool().connection() as conn:
         installed = installed_modules(conn)
     sections = load_registry(settings.addons_path, installed)
     keys = [d.key for s in sections if s.installed for g in s.groups for d in g.settings]
     with env_of(ctx) as env:
-        values = get_values(env, keys)
+        info = get_values_info(env, keys)
+        values = {k: v["value"] for k, v in info.items()}
+        herdados = {k: v["from"] for k, v in info.items() if v["source"] == "herdado"}
         comp = env.conn.execute(
             "SELECT razao_social, coalesce(nome_fantasia, razao_social), cnpj, segmento, uf FROM core_company WHERE id=%s",
             (ctx["company_id"],)).fetchone()
@@ -859,7 +914,7 @@ def _settings_page(request: Request, ctx: dict, submitted: dict | None = None, e
                "segmento": SEGMENTOS.get(comp[3], comp[3]), "uf": comp[4]}
     return render(request, "configuracoes.html", ctx, sections=sections, values=values, company=company,
                   users=[{"nome": u[0], "login": u[1], "is_admin": u[2], "empresas": u[3]} for u in users],
-                  can_edit=ctx["user"]["is_admin"], errors=errors or {})
+                  herdados=herdados, can_edit=ctx["user"]["is_admin"], errors=errors or {})
 
 
 @app.get("/configuracoes", response_class=HTMLResponse)

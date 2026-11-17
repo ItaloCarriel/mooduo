@@ -1,0 +1,13 @@
+name: mooduo_service
+display_name: "Serviços / OS"
+version: "0.0.1"
+license: "Proprietary"
+author: "Mooduo"
+category: "Serviços"
+summary: "Ordem de serviço com posse transferível nuvem → nó, apontamentos, NFS-e — planejado"
+application: true
+runtime: both
+installable: false
+depends: [mooduo_core, mooduo_sync, mooduo_fiscal_br, mooduo_financeiro]
+multi_company:
+  transactional_models: [svc.ordem_servico, svc.apontamento]

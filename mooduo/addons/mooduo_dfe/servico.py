@@ -48,7 +48,7 @@ PAUSA_MANIFESTACAO = 1.0
 PRAZO_MANIFESTACAO_DIAS = 90
 SERVICOS = ("nfe", "cte")
 ZERO = "0" * 15
-CHAVES = ("dfe.ambiente", "dfe.cert_caminho", "dfe.intervalo", "dfe.ciencia_automatica")
+CHAVES = ("dfe.ambiente", "dfe.intervalo", "dfe.ciencia_automatica")
 
 Abrir = Callable[[], ContextManager]
 
@@ -79,15 +79,36 @@ class Resumo:
 # --------------------------------------------------------------------------- configuração
 def configuracao(env) -> dict:
     v = get_values(env, list(CHAVES))
-    return {"ambiente": int(v["dfe.ambiente"] or 1), "cert_caminho": v["dfe.cert_caminho"] or "",
-            "intervalo": max(ESPERA_MINIMA, int(v["dfe.intervalo"] or 70) * 60),
+    return {"ambiente": int(v["dfe.ambiente"] or 1), "intervalo": max(ESPERA_MINIMA, int(v["dfe.intervalo"] or 70) * 60),
             "ciencia_automatica": bool(v["dfe.ciencia_automatica"])}
 
 
-def carregar_certificado(cfg: dict, cnpj: str) -> Certificado:
-    """Abre o .pfx da empresa e confere se a raiz do CNPJ bate (a SEFAZ valida a raiz)."""
-    cert = Certificado(cfg["cert_caminho"], os.environ.get("MOODUO_DFE_CERT_SENHA", ""))
+def _certificado_guardado(env):
+    """``(pfx, senha_cifrada)`` da empresa ativa ou da matriz mais próxima que tenha certificado (sem RLS: core_company)."""
+    from mooduo.addons.mooduo_core.models import ancestors
+
+    for cid in [env.company_id, *[a for a, _n in ancestors(env.conn, env.company_id)]]:
+        row = env.conn.execute("SELECT cert_pfx, cert_senha_enc FROM core_company WHERE id=%s", (cid,)).fetchone()
+        if row and row[0] and row[1]:
+            return bytes(row[0]), row[1]
+    return None
+
+
+def tem_certificado(env) -> bool:
+    return _certificado_guardado(env) is not None
+
+
+def carregar_certificado(env) -> Certificado:
+    """Abre o certificado do cadastro da empresa (ou da matriz) e confere se a raiz do CNPJ bate (a SEFAZ valida a raiz)."""
+    from . import cripto
+
+    guardado = _certificado_guardado(env)
+    if guardado is None:
+        raise ErroCertificado("Esta empresa ainda não tem certificado digital. Envie o arquivo .pfx na aba "
+                              "Certificado digital do cadastro da empresa.")
+    cert = Certificado("", cripto.decifrar(guardado[1]), bruto=guardado[0])
     cert.validar()
+    cnpj = env.company.cnpj
     if cert.cnpj and cert.cnpj[:8] != cnpj[:8]:
         raise ErroCertificado(f"o certificado é do CNPJ {cert.cnpj}, que não tem a mesma raiz de {cnpj}")
     return cert
@@ -404,10 +425,11 @@ def executar(conn, *, empresas=None, sessao_para=None) -> list[Resumo]:
         with abrir() as env:
             cfg = configuracao(env)
             cnpj, nome = env.company.cnpj, env.company.nome_fantasia or env.company.razao_social
-        if not cfg["cert_caminho"]:
-            continue
+            if not tem_certificado(env):
+                continue
         try:
-            cert = carregar_certificado(cfg, cnpj)
+            with abrir() as env:
+                cert = carregar_certificado(env)
         except ErroCertificado as erro:
             with abrir() as env:
                 registrar_erro(env, "consulta", str(erro))

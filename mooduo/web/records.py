@@ -525,8 +525,9 @@ async def form_save(request: Request, model: str, rid: uuid.UUID):
             if cfg.get("row_extra"):
                 old = {**cfg["row_extra"](env, rec), **old}
             changed = {k: v for k, v in vals.items()
-                       if (isinstance(cls._fields.get(k), F.One2many) and v)
-                       or (not isinstance(cls._fields.get(k), F.One2many) and not _same(old.get(k), v))}
+                       if not (not v and k in cls._fields and not cls._fields[k].store)
+                       and ((isinstance(cls._fields.get(k), F.One2many) and v)
+                       or (not isinstance(cls._fields.get(k), F.One2many) and not _same(old.get(k), v)))}
             if changed:
                 rec.write(changed)
             label = rec.display_name

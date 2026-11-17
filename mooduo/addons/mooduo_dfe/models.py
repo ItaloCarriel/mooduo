@@ -82,3 +82,59 @@ class Erro(Model):
     detalhe = fields.Text("Detalhe")
     conteudo = fields.Text("Conteúdo guardado")
     resolvido = fields.Boolean("Resolvido")
+
+
+# --------------------------------------------------------------------------- certificado no cadastro da empresa
+# Colunas criadas pela migração 0002 em core_company; a tela da empresa ganha a aba "Certificado digital".
+from mooduo.addons.mooduo_core.models import Company  # noqa: E402
+
+
+def _hook_certificado(model, vals: dict, rec) -> dict:
+    """Confere o .pfx e a senha na hora de salvar a empresa e guarda só o que a tela precisa mostrar."""
+    from . import cripto
+    from .sefaz.certificado import Certificado, ErroCertificado
+
+    senha = vals.pop("cert_senha", None)
+    remover = vals.pop("cert_remover", False)
+    if remover:
+        vals.update(cert_pfx=None, cert_senha_enc=None, cert_titular=None, cert_cnpj=None, cert_validade=None)
+        return vals
+    pfx = vals.get("cert_pfx")
+    if not pfx and not senha:
+        return vals
+    cur = dict(rec._records[0]) if rec else {}
+    if not pfx:
+        pfx = cur.get("cert_pfx")
+        if not pfx:
+            raise ValueError("Certificado digital: envie o arquivo .pfx junto com a senha.")
+        pfx = bytes(pfx)
+    if not senha:
+        if not vals.get("cert_pfx") and cur.get("cert_senha_enc"):
+            senha = cripto.decifrar(cur["cert_senha_enc"])
+        else:
+            raise ValueError("Certificado digital: informe a senha do certificado.")
+    try:
+        cert = Certificado("", senha, bruto=bytes(pfx))
+        cert.validar(avisar_dias_antes=-1)
+    except ErroCertificado as erro:
+        raise ValueError(f"Certificado digital: {erro}") from None
+    cnpj = "".join(c for c in str(vals.get("cnpj") or cur.get("cnpj") or "") if c.isdigit())
+    if cert.cnpj and cnpj and cert.cnpj[:8] != cnpj[:8]:
+        raise ValueError(f"Certificado digital: o certificado é do CNPJ {cert.cnpj}, que não é da mesma empresa "
+                         f"(raiz {cnpj[:8]}). Use o certificado desta empresa ou da matriz.")
+    vals.update(cert_pfx=bytes(pfx), cert_senha_enc=cripto.cifrar(senha), cert_cnpj=cert.cnpj or None,
+                cert_titular=cert.nome_comum or None, cert_validade=cert.validade)
+    return vals
+
+
+if "cert_pfx" not in Company._fields:
+    Company._add_field("cert_pfx", fields.Binary("Certificado digital (.pfx)", help="Arquivo do certificado A1 da empresa. "
+                       "Uma filial sem certificado próprio usa o da matriz."))
+    Company._add_field("cert_senha", fields.Char("Senha do certificado", store=False,
+                       help="Só é pedida ao enviar ou trocar o certificado. Fica guardada cifrada."))
+    Company._add_field("cert_remover", fields.Boolean("Remover certificado", store=False))
+    Company._add_field("cert_senha_enc", fields.Char(readonly=True))
+    Company._add_field("cert_titular", fields.Char("Titular", readonly=True))
+    Company._add_field("cert_cnpj", fields.Char("CNPJ do certificado", readonly=True))
+    Company._add_field("cert_validade", fields.Datetime("Válido até", readonly=True))
+    Company._vals_hooks.append(_hook_certificado)

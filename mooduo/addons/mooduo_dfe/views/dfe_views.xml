@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cadastro da empresa › aba "Certificado digital" (A1). Serve às notas recebidas e à manifestação do destinatário. -->
+<mooduo>
+  <view id="mooduo_dfe.empresa_form" model="core.company" type="form" priority="20"
+        inherit="mooduo_settings.empresa_form" name="Empresa com certificado digital">
+    <xpath expr="//notebook" position="inside">
+      <page name="certificado" string="Certificado digital">
+        <group name="cert_main">
+          <group name="cert_enviar" string="Enviar certificado">
+            <field name="cert_pfx" help="Arquivo .pfx ou .p12 do certificado A1. Uma filial sem certificado próprio usa o da matriz."/>
+            <field name="cert_senha" widget="secret" placeholder="Só ao enviar ou trocar o certificado"/>
+          </group>
+          <group name="cert_atual" string="Certificado atual" invisible="not cert_titular">
+            <field name="cert_titular" readonly="1"/>
+            <field name="cert_cnpj" class="mono" readonly="1"/>
+            <field name="cert_validade" readonly="1"/>
+            <field name="cert_remover"/>
+          </group>
+        </group>
+      </page>
+    </xpath>
+  </view>
+</mooduo>

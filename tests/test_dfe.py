@@ -292,7 +292,7 @@ def test_certificado_le_titular_cnpj_e_validade(tmp_path):
 def test_certificado_erros_dizem_o_que_fazer(tmp_path):
     with pytest.raises(ErroCertificado, match="não encontrado"):
         Certificado(str(tmp_path / "nao-existe.pfx"), "x")
-    with pytest.raises(ErroCertificado, match="MOODUO_DFE_CERT_SENHA"):
+    with pytest.raises(ErroCertificado, match="senha"):
         Certificado(gerar_pfx(tmp_path), "")
     with pytest.raises(ErroCertificado, match="senha"):
         Certificado(gerar_pfx(tmp_path), "errada")
@@ -311,12 +311,71 @@ def test_certificado_monta_contexto_tls_e_nao_deixa_a_chave_em_disco(tmp_path, m
     assert not os.path.exists(pastas[0])
 
 
-def test_carregar_certificado_confere_a_raiz_do_cnpj(tmp_path, monkeypatch):
-    monkeypatch.setenv("MOODUO_DFE_CERT_SENHA", "senha")
-    cfg = {"cert_caminho": gerar_pfx(tmp_path)}
-    assert S.carregar_certificado(cfg, "12345678000300")           # filial: mesma raiz
-    with pytest.raises(ErroCertificado, match="mesma raiz"):
-        S.carregar_certificado(cfg, "99999999000100")
+def _pfx_da_empresa(env, tmp_path, **kw):
+    return gerar_pfx(tmp_path, cn=f"EMPRESA TESTE LTDA:{env.company.cnpj}", **kw)
+
+
+def _guardar(env, tmp_path, senha="senha", **kw):
+    caminho = _pfx_da_empresa(env, tmp_path, **kw)
+    with open(caminho, "rb") as f:
+        env.company.write({"cert_pfx": f.read(), "cert_senha": senha})
+    return caminho
+
+
+def test_certificado_no_cadastro_da_empresa_guarda_dados_e_cifra_a_senha(make_env, tmp_path):
+    with make_env("A") as env:
+        assert not S.tem_certificado(env)
+        _guardar(env, tmp_path)
+        c = env.company
+        assert c.cert_cnpj == c.cnpj and c.cert_titular.startswith("EMPRESA TESTE") and c.cert_validade
+        bruto = env.conn.execute("SELECT cert_senha_enc FROM core_company WHERE id=%s", (c.id,)).fetchone()[0]
+        assert bruto and "senha" != bruto and "senha" not in bruto      # nunca em texto puro
+        assert S.tem_certificado(env) and S.carregar_certificado(env).cnpj == c.cnpj
+
+
+def test_filial_usa_o_certificado_da_matriz(make_env, companies, tmp_path):
+    with make_env("A", allowed="AB") as env:   # a Cantina (B) é filial do Empório (A): mesma raiz de CNPJ
+        _guardar(env, tmp_path)
+        filial = env.with_company(companies["B"])
+        assert S.tem_certificado(filial)
+        assert S.carregar_certificado(filial).cnpj == env.company.cnpj
+
+
+def test_certificado_recusado_com_senha_errada_outro_cnpj_ou_expirado(make_env, tmp_path):
+    with make_env("A") as env:
+        with pytest.raises(ValueError, match="Certificado digital"):
+            _guardar(env, tmp_path, senha="errada")
+        with pytest.raises(ValueError, match="não é da mesma empresa"):
+            env.company.write({"cert_pfx": open(gerar_pfx(tmp_path, cn="OUTRA:99999999000100"), "rb").read(),
+                               "cert_senha": "senha"})
+        with pytest.raises(ValueError, match="expirou"):
+            _guardar(env, tmp_path, dias=-5)
+        with pytest.raises(ValueError, match="informe a senha"):
+            env.company.write({"cert_pfx": open(_pfx_da_empresa(env, tmp_path), "rb").read()})
+        assert not S.tem_certificado(env)
+
+
+def test_remover_certificado_e_trocar_so_a_senha(make_env, tmp_path):
+    with make_env("A") as env:
+        _guardar(env, tmp_path)
+        env.company.write({"cert_senha": "senha"})          # só reconfirma a senha: continua válido
+        assert S.tem_certificado(env)
+        env.company.write({"cert_remover": True})
+        assert not S.tem_certificado(env) and env.company.cert_titular is None
+        with pytest.raises(ErroCertificado, match="aba Certificado digital"):
+            S.carregar_certificado(env)
+
+
+def test_tela_da_empresa_tem_a_aba_do_certificado(web):
+    web.post("/login", data={"login": "admin", "senha": "mooduo"})
+    r = web.get("/configuracoes/empresas")
+    assert r.status_code == 200
+    from mooduo import db
+
+    with db.init_pool().connection() as conn:
+        rid = conn.execute("SELECT id FROM core_company ORDER BY cnpj LIMIT 1").fetchone()[0]
+    t = web.get(f"/configuracoes/empresas/{rid}").text
+    assert "Certificado digital" in t and 'name="cert_pfx"' in t and 'name="cert_senha"' in t
 
 
 # --------------------------------------------------------------------------- manifestação
@@ -451,9 +510,9 @@ def web():
 def test_tela_de_notas_recebidas(web, conn, companies):
     r = web.post("/login", data={"login": "ana", "senha": "mooduo"})
     assert r.status_code == 200
-    # sem documentos: avisa que falta certificado e explica como começar
     t = web.get("/dfe").text
-    assert "Falta o certificado digital" in t and "Notas recebidas" in t
+    assert "Nenhum documento baixado ainda" in t and "Falta o certificado" not in t   # sem aviso nem abas repetidas
+    assert 'role="tab"' not in t
     for aba in ("nfe", "cte", "resumos", "erros"):
         assert web.get(f"/dfe?aba={aba}").status_code == 200
     # com um documento gravado (transação real, limpa no final)

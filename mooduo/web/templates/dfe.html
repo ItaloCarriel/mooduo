@@ -6,7 +6,7 @@
     <form method="post" action="/dfe/buscar" data-loading>
       <button class="o-btn o-btn-primary" type="submit" data-loading-text="Buscando na SEFAZ…">{{ ui.icon('refresh-cw') }} Buscar agora</button>
     </form>
-    {{ ui.breadcrumbs([('Notas recebidas', None)]) }}
+    {{ ui.breadcrumbs([('Erros' if aba == 'erros' else abas[aba][0], None)]) }}
   </div>
   <div class="o-cp-center">
     {{ ui.searchview('/dfe', q, ([{'label': q, 'kind': 'text', 'remove': url_with(request, q=None)}] if q else []), [], [], [], '', {'aba': aba}, 'Buscar por chave, número, emitente ou CNPJ…') }}
@@ -15,19 +15,6 @@
 </div>
 
 <div class="o-content">
-  {% if not tem_certificado %}
-  <div class="o-alert o-alert-info" role="status">{{ ui.icon('lock') }}<div><b>Falta o certificado digital desta empresa.</b>
-    Informe o arquivo .pfx em <a href="/configuracoes">Configurações › Notas recebidas</a> e a senha na variável <span class="mono">MOODUO_DFE_CERT_SENHA</span> do servidor.
-    Sem ele a SEFAZ não entrega as notas.</div></div>
-  {% endif %}
-
-  <div class="o-statusbar" role="tablist" aria-label="Tipo de documento">
-    {% for key, (rotulo, _t) in abas.items() %}
-    <a class="o-stage {% if key == aba %}current{% endif %}" role="tab" href="/dfe?aba={{ key }}">{{ rotulo }} <span class="o-count">{{ contagens[key] }}</span></a>
-    {% endfor %}
-    <a class="o-stage {% if aba == 'erros' %}current{% endif %}" role="tab" href="/dfe?aba=erros">Erros <span class="o-count">{{ contagens['erros'] }}</span></a>
-  </div>
-
   {% if ponteiros and aba != 'erros' %}
   <p class="o-muted small">
     {% for p in ponteiros %}{{ 'NF-e' if p.servico == 'nfe' else 'CT-e' }}: último NSU <span class="mono">{{ p.ult_nsu }}</span>{% if p.ultima_consulta %}, consultado em {{ p.ultima_consulta|dt }}{% endif %}{% if p.ultimo_motivo %} ({{ p.ultimo_motivo }}){% endif %}{% if not loop.last %} · {% endif %}{% endfor %}

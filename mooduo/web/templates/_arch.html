@@ -163,6 +163,8 @@
   </select>
 {% elif w == 'password' %}
   <input id="f-{{ f.name }}" name="{{ f.name }}" type="password" value="" autocomplete="new-password" placeholder="{{ ph }}" minlength="6">
+{% elif w == 'secret' %}
+  <input id="f-{{ f.name }}" name="{{ f.name }}" type="password" value="" autocomplete="new-password" placeholder="{{ ph }}">
 {% elif f.ttype in ('text', 'html') %}
   <textarea id="f-{{ f.name }}" name="{{ f.name }}" rows="3" placeholder="{{ ph }}" {% if R.required(el) %}required{% endif %}>{{ R.input(f.name) }}</textarea>
 {% elif f.ttype == 'binary' %}

@@ -38,11 +38,10 @@ def lista(request: Request, aba: str = "nfe", q: str = "", offset: int = 0):
     q = q.strip()
     with env_of(ctx) as env:
         ponteiros = list(env["dfe.ponteiro"].search(Filter.TRUE))
-        contagens = {k: env["dfe.documento"].search_count(Filter.in_("tipo", t)) for k, (_r, t) in ABAS.items()}
-        contagens["erros"] = env["dfe.erro"].search_count(Filter.eq("resolvido", False))
+        total_erros = env["dfe.erro"].search_count(Filter.eq("resolvido", False))
         if aba == "erros":
             linhas = list(env["dfe.erro"].search(Filter.eq("resolvido", False), limit=PAGINA, offset=offset))
-            total, soma = contagens["erros"], None
+            total, soma = total_erros, None
         else:
             dom = Filter.in_("tipo", ABAS[aba][1])
             if q:
@@ -51,11 +50,10 @@ def lista(request: Request, aba: str = "nfe", q: str = "", offset: int = 0):
             total = env["dfe.documento"].search_count(dom)
             linhas = list(env["dfe.documento"].search(dom, limit=PAGINA, offset=offset))
             soma = sum((r.valor or 0 for r in env["dfe.documento"].search(dom, limit=100000)), 0)  # total do filtro
-        cfg = S.configuracao(env)
     nomes = {c["id"]: c["nome"] for c in ctx["companies"]}
-    return render(request, "dfe.html", ctx, aba=aba, abas=ABAS, contagens=contagens, linhas=linhas, total=total,
+    return render(request, "dfe.html", ctx, aba=aba, abas=ABAS, linhas=linhas, total=total,
                   soma=soma, q=q, offset=offset, pagina=PAGINA, ponteiros=ponteiros, nomes=nomes,
-                  tem_certificado=bool(cfg["cert_caminho"]), rotulo_tipo=ROTULO_TIPO, tipos_manifestacao=TIPOS,
+                  rotulo_tipo=ROTULO_TIPO, tipos_manifestacao=TIPOS,
                   irreversiveis=IRREVERSIVEIS, prazo_dias=S.PRAZO_MANIFESTACAO_DIAS, plural=plural)
 
 
@@ -69,8 +67,8 @@ def buscar(request: Request):
         toast(request, "error", friendly_error(exc))
         return RedirectResponse("/dfe", status_code=303)
     if not resumos:
-        toast(request, "error", "Esta empresa ainda não tem certificado digital. Informe o arquivo em "
-                                "Configurações › Notas recebidas.")
+        toast(request, "error", "Esta empresa ainda não tem certificado digital. Envie o arquivo .pfx na aba "
+                                "Certificado digital do cadastro da empresa.")
     elif any(r.erros for r in resumos):
         toast(request, "error", " · ".join(str(r) for r in resumos))
     else:
@@ -91,8 +89,7 @@ def manifestar(request: Request, ids: list[str] = Form(default=[]), tipo: str = 
     ultimo = ""
     try:
         with env_of(ctx) as env:
-            cfg, cnpj = S.configuracao(env), env.company.cnpj
-        cert = S.carregar_certificado(cfg, cnpj)
+            cert = S.carregar_certificado(env)
         cid = ctx["company_id"]
 
         def abrir():

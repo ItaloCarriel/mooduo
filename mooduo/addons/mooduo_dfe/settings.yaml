@@ -16,12 +16,6 @@ sections:
             options:
               - ["1", "Produção"]
               - ["2", "Homologação (teste)"]
-          - key: dfe.cert_caminho
-            label: Certificado digital (arquivo .pfx)
-            help: "Caminho do certificado A1 da empresa neste computador. A senha vem da variável MOODUO_DFE_CERT_SENHA. A matriz serve às filiais com o mesmo CNPJ raiz."
-            type: str
-            scope: company
-            placeholder: C:\certificados\empresa.pfx
           - key: dfe.intervalo
             label: Esperar entre consultas (minutos)
             help: "A SEFAZ bloqueia o CNPJ por 1 hora se perguntar demais. Não use menos de 60."

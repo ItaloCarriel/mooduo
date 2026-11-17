@@ -31,30 +31,33 @@ class ErroCertificado(Exception):
 
 
 class Certificado:
-    def __init__(self, caminho: str, senha: str):
-        if not caminho:
-            raise ErroCertificado("o caminho do certificado não está configurado (Configurações › Notas recebidas)")
-        if not os.path.exists(caminho):
-            raise ErroCertificado(f"certificado não encontrado em {caminho}")
+    def __init__(self, caminho: str, senha: str, *, bruto: bytes | None = None):
+        """Abre o .pfx de um arquivo (``caminho``) ou dos ``bruto`` bytes já lidos (cadastro da empresa)."""
+        if bruto is None:
+            if not caminho:
+                raise ErroCertificado("o certificado digital não está informado (cadastro da empresa)")
+            if not os.path.exists(caminho):
+                raise ErroCertificado(f"certificado não encontrado em {caminho}")
         if not senha:
-            raise ErroCertificado("a senha do certificado não está configurada (variável MOODUO_DFE_CERT_SENHA)")
-        self.caminho = caminho
+            raise ErroCertificado("a senha do certificado não está informada (cadastro da empresa)")
+        self.caminho = caminho or "certificado.pfx"
         self.avisos_leitura: list[str] = []
         try:
-            with open(caminho, "rb") as f:
-                bruto = f.read()
+            if bruto is None:
+                with open(caminho, "rb") as f:
+                    bruto = f.read()
             # Muitos .pfx da ICP-Brasil vêm em BER e não em DER estrito; o aviso vai para o log, não para a tela.
             with warnings.catch_warnings(record=True) as apanhados:
                 warnings.simplefilter("always")
                 self._chave, self._cert, self._cadeia = pkcs12.load_key_and_certificates(bruto, senha.encode("utf-8"))
             self.avisos_leitura = [str(a.message) for a in apanhados]
             for m in self.avisos_leitura:
-                log.info("aviso ao ler %s: %s", os.path.basename(caminho), m)
+                log.info("aviso ao ler %s: %s", os.path.basename(self.caminho), m)
         except (ValueError, TypeError) as erro:
-            raise ErroCertificado(f"não consegui abrir {os.path.basename(caminho)}: {erro}. "
+            raise ErroCertificado(f"não consegui abrir {os.path.basename(self.caminho)}: {erro}. "
                                   "Confira a senha e se o arquivo é mesmo um .pfx/.p12 A1.") from erro
         if self._chave is None or self._cert is None:
-            raise ErroCertificado(f"{os.path.basename(caminho)} não tem par chave/certificado: "
+            raise ErroCertificado(f"{os.path.basename(self.caminho)} não tem par chave/certificado: "
                                   "certificado A3 (token/cartão) não serve, é preciso o A1.")
 
     @property

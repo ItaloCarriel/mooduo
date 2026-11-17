@@ -6,10 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Mooduo{% endblock %} · Mooduo</title>
   <link rel="icon" href="/static/mooduo-icon.svg" type="image/svg+xml">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
-  {% if has_design %}<link rel="stylesheet" href="/design/mooduo.css?v={{ version }}">{% endif %}
+  {# Inter (variável, OFL) é servida localmente: funciona offline, sem CDN. #}
+  {% if has_design %}<link rel="preload" href="/design/assets/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/design/mooduo.css?v={{ version }}">{% endif %}
   <link rel="stylesheet" href="/static/mooduo.css?v={{ version }}">
   <script src="/static/mooduo.js?v={{ version }}" defer></script>
 </head>

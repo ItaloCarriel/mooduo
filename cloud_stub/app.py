@@ -193,8 +193,8 @@ def home():
     evs = "".join(f"<tr><td>{t:%d/%m %H:%M:%S}</td><td class=m>{c}</td><td>{e}</td><td>{nm or ''}</td><td>{s}</td></tr>"
                   for t, c, e, nm, s in last)
     return f"""<!doctype html><html lang=pt-BR><meta charset=utf-8><title>Mooduo Nuvem (simulada)</title>
-<style>body{{font-family:'IBM Plex Sans',system-ui,sans-serif;background:#F6F5F1;color:#1B1D21;max-width:1000px;margin:2rem auto;padding:0 1rem}}
-h1{{font-family:Sora,system-ui;letter-spacing:-.02em}} table{{border-collapse:collapse;width:100%;background:#fff;margin-bottom:2rem}}
+<style>body{{font-family:Inter,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:#F6F5F1;color:#1B1D21;max-width:1000px;margin:2rem auto;padding:0 1rem}}
+h1{{font-weight:600;letter-spacing:-.01em}} table{{border-collapse:collapse;width:100%;background:#fff;margin-bottom:2rem}}
 td,th{{border-bottom:1px solid #E3E1DA;padding:.5rem;text-align:left}} .m{{font-family:'JetBrains Mono',monospace;font-size:.85em}}
 .tag{{display:inline-block;background:#E6ECFB;color:#2F5BD3;padding:.2rem .6rem;border-radius:999px}}</style>
 <h1>Mooduo · Nuvem <span class=tag>simulada</span></h1>

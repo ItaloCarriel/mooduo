@@ -93,9 +93,10 @@ outbox explícito e testável. Jinja2 renderizado no servidor mantém a primeira
 - Avisos rápidos: verde para sucesso, vermelho com o que fazer em caso de erro, âmbar calmo quando estiver sem internet.
 - Botões mostram "Salvando…" enquanto processam. Só ações destrutivas (Arquivar) pedem confirmação.
 - O indicador de sincronização fica sempre visível no topo (cor, ponto e texto) e se atualiza a cada 10 s.
-- As cores e fontes seguem o Brand Book: Verde Mooduo `#0B6B57`, Azul Nuvem `#2F5BD3`, Grafite, Papel, Sora,
-  IBM Plex Sans e JetBrains Mono. As variáveis `--mooduo-*` ficam em `mooduo/web/static/mooduo.css`. As fontes vêm do
-  Google Fonts e, sem internet, a tela usa fontes do sistema.
+- As cores seguem o Brand Book: Verde Mooduo `#0B6B57`, Azul Nuvem `#2F5BD3`, Grafite e Papel. A tipografia é **Inter**
+  (única fonte da interface, servida localmente em `mooduo_design/assets/fonts/`, licença OFL, funciona sem internet) e
+  JetBrains Mono só para código e chaves fiscais. As variáveis `--mooduo-*` ficam em `mooduo_design/tokens/` (reserva em
+  `mooduo/web/static/mooduo.css`). Valores em R$ e números usam algarismos tabulares.
 
 ## Estrutura
 

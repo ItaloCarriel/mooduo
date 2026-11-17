@@ -1,5 +1,6 @@
 """Configurações (mooduo_settings): registro, isolamento por empresa, permissões e relay."""
 
+import re
 import pytest
 from fastapi.testclient import TestClient
 
@@ -156,8 +157,8 @@ def test_tela_de_configuracoes_e_permissoes(web):
                                          "fiscal.serie_nfce": "5"})
     assert "Configurações salvas (2 alterações)" in r.text            # o planejado foi ignorado
     novo = web.get("/clientes/novo").text
-    assert 'name="compartilhar" value="1" checked' in novo
-    assert 'name="uom" value="cx"' in web.get("/produtos/novo").text
+    assert 'name="shared" value="1" checked' in novo
+    assert re.search(r'name="uom"[^>]*value="cx"', web.get("/produtos/novo").text)
     # desfaz para não afetar outros testes
     web.post("/configuracoes", data={"__keys": ["contatos.compartilhar_padrao", "catalogo.unidade_padrao"],
                                      "catalogo.unidade_padrao": "un"})

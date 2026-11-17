@@ -270,7 +270,7 @@ def test_configuracoes_da_filial_mostram_heranca(web, companies):
         page = web.get("/configuracoes").text
         assert "Herdado da matriz (Empresa A · Empório Central)" in page
         assert re.search(r'name="catalogo.unidade_padrao" value="pct"', page)
-        assert re.search(r'name="uom"[^>]*value="pct"', web.get("/produtos/novo").text)   # vale nos cadastros
+        assert re.search(r'<option value="pct"\s+selected', web.get("/produtos/novo").text)   # vale nos cadastros
     finally:
         web.post("/empresa", data={"company_id": str(companies["A"])})
         web.post("/configuracoes", data={"__keys": ["catalogo.unidade_padrao"], "catalogo.unidade_padrao": "un"})

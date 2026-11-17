@@ -119,6 +119,8 @@ def fields(conn, model: str) -> list[dict]:
             "ondelete": _ondelete(f), "domain": _domain(f), "overridden": name in over,
             "company_dependent": bool(f.company_dependent),
             "selection": list(getattr(f, "selection", []) or []) if ttype == "selection" else [],
+            "selection_text": "\n".join(f"{a};{b}" for a, b in (getattr(f, "selection", []) or [])) if ttype == "selection" else "",
+            "convertible": (type(f) is F.Char or isinstance(f, F.Selection)) and c is None,
         })
     out.sort(key=lambda x: x["technical"])  # campos de sincronização por último (a tela recolhe)
     return out
@@ -219,8 +221,25 @@ def update_field(env, field_id, **data) -> None:
         S._backfill(env, field_ids=[field_id])
 
 
-def set_field_override(env, model: str, name: str, *, label: str | None, help: str | None) -> None:
-    """Rótulo/ajuda de um campo de base. Vazio volta ao texto do código."""
+def parse_options(text) -> list[list[str]]:
+    """"chave;Rótulo" por linha (ou só o texto, que vira a chave) → [[chave, rótulo], ...]."""
+    if isinstance(text, list):
+        return [[str(a).strip(), str(b).strip()] for a, b in text]
+    out = []
+    for ln in (text or "").splitlines():
+        if not ln.strip():
+            continue
+        a, b = ln.split(";", 1) if ";" in ln else (S.slug(ln) or ln, ln)
+        out.append([a.strip(), b.strip()])
+    return out
+
+
+def set_field_override(env, model: str, name: str, *, label: str | None = None, help: str | None = None,
+                       required: bool | None = None, readonly: bool | None = None, selection=None) -> None:
+    """Ajusta um campo de base sem mexer no código: rótulo, ajuda, obrigatório, somente leitura e lista de opções.
+
+    ``None`` mantém o que já estava; texto vazio (rótulo/ajuda) ou ``selection=""`` volta ao do código.
+    """
     S.require_admin(env)
     conn = env.conn
     cls = registry.get(model) if model in registry else None
@@ -229,20 +248,72 @@ def set_field_override(env, model: str, name: str, *, label: str | None, help: s
         raise S.StudioError("Campo não encontrado.")
     if getattr(fld, "custom", False):
         raise S.StudioError("Este campo é personalizado: edite pelo formulário completo.")
-    orig = S._state.get("orig", {}).get((model, name), (fld.string, fld.help))
-    label = (label or "").strip() or None
-    help_ = (help or "").strip()
-    if label == orig[0]:
-        label = None
-    help_val = None if help_ == (orig[1] or "") else help_
-    if label is None and help_val is None:
+    o = S._state.get("orig", {}).get((model, name))
+    base = o or {"obj": fld, "string": fld.string, "help": fld.help, "required": fld.required,
+                 "readonly": fld.readonly, "selection": list(fld.selection) if isinstance(fld, F.Selection) else None}
+    cur = (S._rows(conn, "SELECT * FROM studio_field_override WHERE model=%s AND name=%s", (model, name)) or [{}])[0]
+    orig_fld = base["obj"]
+
+    new_label = cur.get("label") if label is None else ((label or "").strip() or None)
+    if new_label == base["string"]:
+        new_label = None
+    help_ = (cur.get("help") if help is None else (help or "").strip())
+    if help_ is not None and help_ == (base["help"] or ""):
+        help_ = None
+    new_req = cur.get("required") if required is None else bool(required)
+    if new_req is not None and new_req == bool(base["required"]):
+        new_req = None
+    new_ro = cur.get("readonly") if readonly is None else bool(readonly)
+    if new_ro is not None and new_ro == bool(base["readonly"]):
+        new_ro = None
+    new_sel = cur.get("selection")
+    if selection is not None:
+        opts = parse_options(selection) if selection != "" else []
+        if not opts:
+            new_sel = None
+        else:
+            if not (type(orig_fld) is F.Char or isinstance(orig_fld, F.Selection)):
+                raise S.StudioError("Só campos de texto curto ou de lista de opções podem ter opções.")
+            keys = [a for a, _b in opts]
+            if len(set(keys)) != len(keys) or "" in keys:
+                raise S.StudioError("As opções precisam ter valores diferentes e não vazios (use chave;Rótulo).")
+            new_sel = None if (base["selection"] is not None and [tuple(x) for x in opts] == [tuple(x) for x in base["selection"]]) else opts
+
+    # o que já está gravado precisa caber na regra nova (vale para os dados que esta empresa enxerga)
+    table = _table(cls, model)
+    if orig_fld.column and not orig_fld.company_dependent and table:
+        col = sql.Identifier(name)
+        tab = sql.Identifier(table)
+        if new_req and not base["required"]:
+            n = conn.execute(sql.SQL("SELECT count(*) FROM {} WHERE {} IS NULL OR {}::text = ''").format(tab, col, col)).fetchone()[0]
+            if n:
+                raise S.StudioError(f"{n} registro(s) estão sem valor em {new_label or base['string']}. "
+                                    "Preencha antes de tornar obrigatório.")
+        if new_sel:
+            valores = [r[0] for r in conn.execute(sql.SQL(
+                "SELECT DISTINCT {}::text FROM {} WHERE {} IS NOT NULL AND {}::text <> ''").format(col, tab, col, col))]
+            faltam = sorted(v for v in valores if v not in {a for a, _b in new_sel})
+            if faltam:
+                raise S.StudioError("Já existem registros com valores que não estão na lista: "
+                                    + ", ".join(faltam[:6]) + (" …" if len(faltam) > 6 else "")
+                                    + ". Inclua essas opções (chave;Rótulo).")
+
+    if all(v is None for v in (new_label, help_, new_req, new_ro, new_sel)):
         conn.execute("DELETE FROM studio_field_override WHERE model=%s AND name=%s", (model, name))
     else:
+        from psycopg.types.json import Jsonb
+
         conn.execute(
-            """INSERT INTO studio_field_override (model, name, label, help) VALUES (%s,%s,%s,%s)
-               ON CONFLICT (model, name) DO UPDATE SET label=EXCLUDED.label, help=EXCLUDED.help, updated_at=now()""",
-            (model, name, label, help_val))
-    S.audit(env, "rótulo alterado", f"{model}.{name}", {"rótulo": label or orig[0], "ajuda": help_val or ""})
+            """INSERT INTO studio_field_override (model, name, label, help, required, readonly, selection)
+               VALUES (%s,%s,%s,%s,%s,%s,%s)
+               ON CONFLICT (model, name) DO UPDATE SET label=EXCLUDED.label, help=EXCLUDED.help,
+                 required=EXCLUDED.required, readonly=EXCLUDED.readonly, selection=EXCLUDED.selection, updated_at=now()""",
+            (model, name, new_label, help_, new_req, new_ro, Jsonb(new_sel) if new_sel else None))
+    S.audit(env, "campo alterado", f"{model}.{name}",
+            {"rótulo": new_label or base["string"], "ajuda": help_ or "",
+             "obrigatório": str(new_req if new_req is not None else bool(base["required"])),
+             "somente leitura": str(new_ro if new_ro is not None else bool(base["readonly"])),
+             "opções": ", ".join(a for a, _b in (new_sel or []))})
     S._bump(conn)
     S.load(conn)
 
@@ -261,7 +332,7 @@ def save_grid(env, model: str, rows: list[dict], module: str | None = None) -> d
                 continue  # linha nova em branco: ignora
             mod = module or S.model_owner(conn, model)
             if not mod or mod.startswith("mooduo_") and not mod.startswith("mooduo_x_"):
-                raise S.StudioError("Escolha o módulo onde os campos novos vão ficar.")
+                mod = S.ensure_default_module(env, model)  # sem módulo escolhido: Personalizações
             S.add_field(env, module=mod, model=model, name=name, label=r.get("label") or "", ttype=r.get("ttype") or "char",
                         relation=r.get("relation") or "", required=r.get("required"), readonly=r.get("readonly"),
                         indexed=r.get("indexed"))
@@ -283,9 +354,18 @@ def save_grid(env, model: str, rows: list[dict], module: str | None = None) -> d
             if any(ch[k] != f[k] for k in ch):
                 update_field(env, f["id"], **ch)
                 out["alterados"] += 1
-        elif label and label != f["label"]:
-            set_field_override(env, model, name, label=label, help=f["help"])
-            out["alterados"] += 1
+        else:
+            kw = {}
+            if label and label != f["label"]:
+                kw["label"] = label
+            if r.get("flags"):  # a linha trouxe as caixas (Obrigatório / Somente leitura)
+                if bool(r.get("required")) != f["required"]:
+                    kw["required"] = bool(r.get("required"))
+                if not f["computed"] and not f["related"] and bool(r.get("readonly")) != f["readonly"]:
+                    kw["readonly"] = bool(r.get("readonly"))
+            if kw:
+                set_field_override(env, model, name, **kw)
+                out["alterados"] += 1
     return out
 
 

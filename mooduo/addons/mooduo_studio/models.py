@@ -265,26 +265,46 @@ def load(conn) -> None:
 
 
 def _apply_overrides(conn) -> None:
-    """Rótulo/ajuda próprios dos campos de base (Configurações › Técnico › Campos)."""
+    """Ajustes próprios dos campos de base (Configurações › Técnico › Campos): rótulo, ajuda, obrigatório,
+    somente leitura e lista de opções. O campo do código é guardado e volta ao que era quando o ajuste some."""
     orig = _state.setdefault("orig", {})
-    for (model, name), (string, help_) in list(orig.items()):
+    for (model, name), o in list(orig.items()):
         cls = registry.get(model) if model in registry else None
-        fld = cls._fields.get(name) if cls is not None else None
-        if fld is not None:
-            fld.string, fld.help = string, help_
+        if cls is None:
+            continue
+        if cls._fields.get(name) is not o["obj"]:
+            cls._add_field(name, o["obj"])      # tinha virado "seleção": volta ao campo do código
+        fld = o["obj"]
+        fld.string, fld.help, fld.required, fld.readonly = o["string"], o["help"], o["required"], o["readonly"]
+        if o.get("selection") is not None:
+            fld.selection = o["selection"]
     orig.clear()
     if conn.execute("SELECT to_regclass('studio_field_override')").fetchone()[0] is None:
         return
-    for r in _rows(conn, "SELECT model, name, label, help FROM studio_field_override"):
+    for r in _rows(conn, "SELECT model, name, label, help, required, readonly, selection FROM studio_field_override"):
         cls = registry.get(r["model"]) if r["model"] in registry else None
         fld = cls._fields.get(r["name"]) if cls is not None else None
         if fld is None or getattr(fld, "custom", False):
             continue
-        orig[(r["model"], r["name"])] = (fld.string, fld.help)
+        orig[(r["model"], r["name"])] = {
+            "obj": fld, "string": fld.string, "help": fld.help, "required": fld.required, "readonly": fld.readonly,
+            "selection": list(fld.selection) if isinstance(fld, F.Selection) else None}
         if r["label"]:
             fld.string = r["label"]
         if r["help"] is not None:
             fld.help = r["help"]
+        if r["required"] is not None:
+            fld.required = bool(r["required"])
+        if r["readonly"] is not None:
+            fld.readonly = bool(r["readonly"])
+        if r["selection"]:
+            opts = [tuple(x) for x in r["selection"]]
+            if isinstance(fld, F.Selection):
+                fld.selection = opts
+            elif type(fld) is F.Char:               # texto curto vira lista de opções
+                novo = F.Selection(opts, fld.string, required=fld.required, default=fld.default, readonly=fld.readonly,
+                                   index=fld.index, help=fld.help, company_dependent=fld.company_dependent)
+                cls._add_field(r["name"], novo)
 
 
 def ensure_loaded(conn) -> None:

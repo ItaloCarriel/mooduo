@@ -132,8 +132,9 @@ def test_grade_de_campos(make_env):
         assert res["removidos"] == 1 and T.get_field(env.conn, "x_veiculo", "x_placa") is None
         with pytest.raises(S.StudioError, match="campo de base"):
             T.save_grid(env, "x_veiculo", [{"name": "x_name", "delete": True}])
-        with pytest.raises(S.StudioError, match="módulo"):            # campo novo em modelo de base pede o módulo
-            T.save_grid(env, "core.produto", [{"new": True, "name": "x_peso", "label": "Peso"}])
+        # sem módulo escolhido, o campo novo vai para o módulo padrão "Personalizações"
+        T.save_grid(env, "core.produto", [{"new": True, "name": "x_sem_modulo", "label": "Sem módulo", "ttype": "char"}])
+        assert T.get_field(env.conn, "core.produto", "x_sem_modulo")["module"] == S.DEFAULT_MODULE
         T.save_grid(env, "core.produto", [{"new": True, "name": "x_peso", "label": "Peso", "ttype": "float"}], module=m)
         assert "x_peso" in registry.get("core.produto")._fields
 
@@ -201,7 +202,7 @@ def test_telas_do_tecnico(web, conn):
             assert t in page, t
         modal = web.get("/configuracoes/tecnico/modelos/core.produto/campos/nome?modal=1").text
         assert "Abrir: Campos" in modal and "<html" not in modal and "Como definir um campo calculado" in modal
-        assert "só o <b>rótulo</b> e a <b>ajuda</b>" in modal and "Ao excluir" in modal and "Domínio" in modal
+        assert "<b>rótulo</b>, <b>ajuda</b>, <b>obrigatório</b>" in modal and "Ao excluir" in modal and "Domínio" in modal
         cheio = web.get("/configuracoes/tecnico/modelos/core.produto/campos/nome").text
         assert "<html" in cheio and "Abrir: Campos" in cheio
         r = web.post("/configuracoes/tecnico/modelos/core.produto/campos/sku",

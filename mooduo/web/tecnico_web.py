@@ -103,7 +103,8 @@ def _model_page(request, ctx, model: str, *, tab: str = "campos", error: str | N
         if info["accepts_fields"]:
             from .studio_web import _modules_for
 
-            mods = _modules_for(conn, model)
+            mods = [("", "Personalizações (padrão)")] + [m for m in _modules_for(conn, model)
+                                                          if m[0] != _S().DEFAULT_MODULE]
         menu_on = True
         if info["kind"] == T.CUSTOM:
             row = conn.execute("SELECT m.application FROM studio_model sm JOIN studio_module m ON m.name = sm.module"
@@ -144,7 +145,7 @@ def _grid_rows(form) -> list[dict]:
         out.append({"name": r.get("name", ""), "label": r.get("label", ""), "ttype": r.get("ttype", ""),
                     "relation": r.get("relation", ""), "new": r.get("new") == "1", "delete": r.get("__del") == "1",
                     "required": r.get("required") == "1", "readonly": r.get("readonly") == "1",
-                    "indexed": r.get("indexed") == "1"})
+                    "indexed": r.get("indexed") == "1", "flags": r.get("flags") == "1"})
     return out
 
 
@@ -237,7 +238,14 @@ async def campo_salvar(request: Request, model: str, name: str):
                     data.update(compute=form.get("compute") or "", depends=form.get("depends") or "")
                 T.update_field(env, f["id"], **data)
             else:
-                T.set_field_override(env, model, name, label=data["label"], help=data["help"])
+                modo = form.get("opcoes_modo") or "codigo"
+                if modo == "selecao" and not (form.get("opcoes") or "").strip():
+                    raise ValueError("Liste as opções, uma por linha (ex.: un;Unidade).")
+                T.set_field_override(
+                    env, model, name, label=data["label"], help=data["help"],
+                    required=form.get("required") == "1" if form.get("__flags") else None,
+                    readonly=form.get("readonly") == "1" if form.get("__flags") and not (f["computed"] or f["related"]) else None,
+                    selection=(form.get("opcoes") or "") if modo == "selecao" else ("" if f["convertible"] or f["ttype"] == "selection" else None))
     except Exception as e:  # noqa: BLE001
         vals = {"label": data["label"], "help": data["help"]}
         if f["custom"] and f["computed"]:

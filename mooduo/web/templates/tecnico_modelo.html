@@ -57,7 +57,7 @@
           <form id="campos-form" method="post" action="{{ BASE }}/modelos/{{ info.model }}/campos" data-loading data-dirty-track>
             {% if info.accepts_fields and info.kind == 'base' %}
             <div class="o-field o-field-inline"><label for="f-module">Campos novos vão para</label>
-              <select id="f-module" name="module">{% if not mods %}<option value="">Crie um módulo no Studio primeiro</option>{% endif %}{% for k, lbl in mods %}<option value="{{ k }}">{{ lbl }} ({{ k }})</option>{% endfor %}</select></div>
+              <select id="f-module" name="module">{% for k, lbl in mods %}<option value="{{ k }}">{{ lbl }}{% if k %} ({{ k }}){% endif %}</option>{% endfor %}</select></div>
             {% endif %}
             {% set n_tech = flds|selectattr('technical')|list|length %}
             <div class="o-grid o-grid-fields" data-grid="l" data-next="{{ flds|length }}" id="grid-campos">
@@ -70,8 +70,8 @@
                     <a class="mono o-field-open" href="{{ BASE }}/modelos/{{ info.model }}/campos/{{ f.name }}" data-field-modal title="Abrir o campo">{{ f.name }}</a></td>
                   <td><input name="l.{{ i }}.label" value="{{ f.label }}" aria-label="Rótulo de {{ f.name }}" {% if f.name == 'id' %}readonly{% endif %}></td>
                   <td class="o-nowrap">{{ f.type_label }}</td>
-                  <td class="c"><input type="checkbox" name="l.{{ i }}.required" value="1" aria-label="Obrigatório" {% if f.required %}checked{% endif %} {% if lock %}disabled{% endif %}></td>
-                  <td class="c"><input type="checkbox" name="l.{{ i }}.readonly" value="1" aria-label="Somente leitura" {% if f.readonly %}checked{% endif %} {% if lock or f.computed or f.related %}disabled{% endif %}></td>
+                  <td class="c">{% if lock %}<input type="hidden" name="l.{{ i }}.flags" value="1">{% endif %}<input type="checkbox" name="l.{{ i }}.required" value="1" aria-label="Obrigatório" {% if f.required %}checked{% endif %} {% if f.name == 'id' %}disabled{% endif %}></td>
+                  <td class="c"><input type="checkbox" name="l.{{ i }}.readonly" value="1" aria-label="Somente leitura" {% if f.readonly %}checked{% endif %} {% if f.name == 'id' or f.computed or f.related %}disabled{% endif %}></td>
                   <td class="c"><input type="checkbox" aria-label="Armazenado" {% if f.store %}checked{% endif %} disabled></td>
                   <td class="c"><input type="checkbox" name="l.{{ i }}.indexed" value="1" aria-label="Indexado" {% if f.indexed %}checked{% endif %} {% if lock or not f.store %}disabled{% endif %}></td>
                   <td class="mono o-muted">{{ f.relation or '' }}</td>

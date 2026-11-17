@@ -11,12 +11,21 @@
   <header class="o-field-editor-head"><h2>Abrir: Campos</h2><span class="o-muted mono">{{ info.model }}.{{ f.name }}</span></header>
   <div class="o-modal-body">
     {% if error %}<div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }}<div><b>Não foi salvo.</b> {{ error }}</div></div>{% endif %}
-    {% if lock %}<div class="o-alert o-alert-info">{{ ui.icon('info') }}<div>Campo de base (vem do código de <span class="mono">{{ f.module }}</span>): só o <b>rótulo</b> e a <b>ajuda</b> podem mudar.</div></div>{% endif %}
+    {% if lock %}<div class="o-alert o-alert-info">{{ ui.icon('info') }}<div>Campo de base (vem do código de <span class="mono">{{ f.module }}</span>). Você pode mudar <b>rótulo</b>, <b>ajuda</b>, <b>obrigatório</b>, <b>somente leitura</b> e, em campos de texto, transformar em <b>lista de opções</b>. O ajuste fica guardado à parte e o código não muda.</div></div>{% endif %}
+    {% if lock %}<input type="hidden" name="__flags" value="1">{% endif %}
     <div class="o-inner-group o-group-cols-2">
       <div class="o-group">
         <div class="o-field"><span class="o-label">Nome do campo</span><span class="o-readonly mono">{{ f.name }}</span></div>
         <div class="o-field"><label for="fe-label">Rótulo</label><input id="fe-label" name="label" value="{{ f.label }}" required></div>
+        {% if lock and (f.convertible or f.ttype == 'selection') %}
+        <div class="o-field"><label for="fe-modo">Tipo de campo</label>
+          <select id="fe-modo" name="opcoes_modo">
+            <option value="codigo" {% if f.ttype != 'selection' %}selected{% endif %}>{{ 'Texto curto (como no código)' if f.ttype != 'selection' else 'Como no código' }}</option>
+            <option value="selecao" {% if f.ttype == 'selection' %}selected{% endif %}>Lista de opções (select)</option>
+          </select></div>
+        {% else %}
         <div class="o-field"><span class="o-label">Tipo de campo</span><span class="o-readonly">{{ f.type_label }} <small class="o-muted mono">({{ f.ttype }})</small></span></div>
+        {% endif %}
       </div>
       <div class="o-group">
         <div class="o-field o-field-top"><label for="fe-help">Ajuda</label><textarea id="fe-help" name="help" rows="3" placeholder="Texto que aparece embaixo do campo">{{ f.help }}</textarea></div>
@@ -32,7 +41,7 @@
       <div class="o-notebook-page" data-tab-page="prop" role="tabpanel">
         <div class="o-inner-group o-group-cols-2">
           <div class="o-group"><div class="o-group-title">Propriedades básicas</div>
-            {% for key, lbl, en in [('required', 'Obrigatório', not lock), ('readonly', 'Somente leitura', not lock and not f.computed and not f.related), ('store', 'Armazenado', false), ('indexed', 'Indexado', not lock and f.store), ('copied', 'Copiado', false)] %}
+            {% for key, lbl, en in [('required', 'Obrigatório', f.name != 'id'), ('readonly', 'Somente leitura', f.name != 'id' and not f.computed and not f.related), ('store', 'Armazenado', false), ('indexed', 'Indexado', not lock and f.store), ('copied', 'Copiado', false)] %}
             <div class="o-field o-field-check"><label class="o-switch"><input type="checkbox" name="{{ key }}" value="1" {% if f[key] %}checked{% endif %} {% if not en %}disabled{% endif %}><span class="o-switch-ui" aria-hidden="true"></span><span>{{ lbl }}</span></label></div>
             {% endfor %}
           </div>
@@ -40,7 +49,11 @@
             <div class="o-field"><span class="o-label">Modelo relacionado</span><span class="o-readonly mono">{{ f.relation or '—' }}</span></div>
             <div class="o-field"><span class="o-label">Ao excluir</span><span class="o-readonly">{{ f.ondelete or '—' }}</span></div>
             <div class="o-field"><span class="o-label">Domínio</span><span class="o-readonly"><code class="o-domain">{{ f.domain or '[]' }}</code></span></div>
-            {% if f.selection %}<div class="o-field"><span class="o-label">Opções</span><span class="o-readonly">{% for k, l in f.selection %}<span class="o-tag">{{ l }}</span> {% endfor %}</span></div>{% endif %}
+            {% if lock and (f.convertible or f.ttype == 'selection') %}
+            <div class="o-field o-field-top"><label for="fe-opcoes">Opções</label>
+              <div><textarea id="fe-opcoes" name="opcoes" class="o-code" rows="6" spellcheck="false" placeholder="un;Unidade&#10;kg;Quilograma">{{ f.selection_text }}</textarea>
+                <small class="o-field-help">Só vale com o tipo "Lista de opções". Uma por linha: valor;Rótulo. Os valores já gravados precisam estar na lista.</small></div></div>
+            {% elif f.selection %}<div class="o-field"><span class="o-label">Opções</span><span class="o-readonly">{% for k, l in f.selection %}<span class="o-tag">{{ l }}</span> {% endfor %}</span></div>{% endif %}
           </div>
         </div>
         <div class="o-group o-group-advanced"><div class="o-group-title">Propriedades avançadas</div>

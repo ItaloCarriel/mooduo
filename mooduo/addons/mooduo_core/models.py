@@ -195,6 +195,15 @@ def _company_hook(model, vals: dict, rec) -> dict:
     return vals
 
 
+UNIDADES = [
+    ("un", "Unidade (un)"), ("kg", "Quilograma (kg)"), ("g", "Grama (g)"), ("ton", "Tonelada (ton)"),
+    ("l", "Litro (l)"), ("ml", "Mililitro (ml)"), ("m", "Metro (m)"), ("cm", "Centímetro (cm)"),
+    ("m2", "Metro quadrado (m²)"), ("m3", "Metro cúbico (m³)"), ("cx", "Caixa (cx)"), ("pc", "Peça (pç)"),
+    ("pct", "Pacote (pct)"), ("fd", "Fardo (fd)"), ("sc", "Saco (sc)"), ("dz", "Dúzia (dz)"), ("par", "Par (par)"),
+    ("rl", "Rolo (rl)"), ("kit", "Kit (kit)"), ("h", "Hora (h)"),
+]
+
+
 class Company(Model):
     _name = "core.company"
     _description = "Empresa (CNPJ)"
@@ -357,7 +366,8 @@ class Produto(Model):
     sku = fields.Char("Código (SKU)", required=True, help="Código que o operador vê e digita.")
     gtin = fields.Char("Código de barras")
     nome = fields.Char("Nome", required=True)
-    uom = fields.Char("Unidade", default="un")
+    uom = fields.Selection(UNIDADES, "Unidade", default="un",
+                           help="Unidade de venda do produto. Dá para incluir outras em Configurações › Técnico › Campos.")
     preco_base = fields.Numeric("Preço de varejo", default=0)
     ativo = fields.Boolean(default=True)
     origin_node_id = fields.UUID(readonly=True)

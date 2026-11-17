@@ -36,7 +36,7 @@ def _clean_produto(env, vals: dict, rec=None) -> dict:
         if k in vals:
             vals[k] = only_digits(vals[k])
     if "uom" in vals:
-        vals["uom"] = (vals["uom"] or "un").strip()
+        vals["uom"] = (vals["uom"] or "un").strip().lower()
     if "preco_base" in vals and vals["preco_base"] is None:
         vals["preco_base"] = Decimal("0.00")
     field = "ncm_id" if "ncm_id" in registry.get("core.produto")._fields else "ncm"

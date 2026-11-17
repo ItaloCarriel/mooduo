@@ -1,0 +1,19 @@
+name: mooduo_studio
+display_name: "Studio"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
+license: "Proprietary"
+author: "Mooduo"
+category: "Técnico"
+summary: "Personalização técnica pela tela: módulos, modelos, campos (com cálculo), visões e ações do servidor"
+application: false
+runtime: both
+depends: [mooduo_core, mooduo_sync, mooduo_settings]
+auto_install: false
+models: []
+multi_company:
+  transactional_models: []
+  company_field: company_id
+sync:
+  contract_version: 1
+  publish: []          # metadados do Studio ficam no nó; os dados dos modelos novos publicam normalmente

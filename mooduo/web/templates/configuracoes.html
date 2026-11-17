@@ -71,6 +71,7 @@
               <div class="o-setting-label">{{ company.nome }}</div>
               <div class="o-setting-help">{{ company.razao_social }}<br><span class="mono">CNPJ {{ company.cnpj }}</span> · {{ company.segmento }} · {{ company.uf }}</div>
               <div class="o-setting-help">Para configurar outra empresa, troque a empresa no topo da tela.</div>
+              {% if can_edit %}<div class="o-setting-control"><a class="o-btn o-btn-link" href="/configuracoes/empresas/{{ ctx.company_id }}">{{ ui.icon('edit') }} Editar dados da empresa</a></div>{% endif %}
             </div>
           </div>
         </div>
@@ -90,6 +91,7 @@
                 <span class="o-scope" title="{{ 'Vale só para ' ~ ctx.active_company if d.scope == 'company' else 'Vale para todas as empresas deste balcão' }}">{{ ui.icon('building' if d.scope == 'company' else 'layers') }}{{ 'Esta empresa' if d.scope == 'company' else 'Todas as empresas' }}</span>
               </div>
               {% if d.help %}<div class="o-setting-help">{{ d.help }}</div>{% endif %}
+              {% if d.key in herdados %}<div class="o-setting-help"><span class="o-badge o-badge-muted o-inherited" title="Esta filial ainda não tem valor próprio: usa o da matriz. Mude e salve para ter um valor só desta empresa.">{{ ui.icon('layers') }} Herdado da matriz ({{ herdados[d.key] }})</span></div>{% endif %}
               {% if d.type != 'bool' %}<div class="o-setting-control">{{ control(d, values[d.key], enabled) }}</div>{% endif %}
               {% if d.key in errors %}<div class="o-field-error">{{ errors[d.key] }}</div>{% endif %}
             </div>
@@ -114,7 +116,14 @@
           </div>
           {% endfor %}
         </div>
-        <p class="o-muted small">{{ plural(users|length, 'usuário tem', 'usuários têm') }} acesso às suas empresas. Convidar e editar usuários chega numa próxima versão.</p>
+        <p class="o-muted small">{{ plural(users|length, 'usuário tem', 'usuários têm') }} acesso às suas empresas.</p>
+        <div class="o-settings-links" data-search="usuários empresas gerenciar convidar filial matriz">
+          {% if can_edit %}
+          <a class="o-btn o-btn-secondary" href="/configuracoes/usuarios">{{ ui.icon('users') }} Gerenciar usuários</a>
+          <a class="o-btn o-btn-secondary" href="/configuracoes/empresas">{{ ui.icon('building') }} Gerenciar empresas</a>
+          <a class="o-btn o-btn-link" href="/configuracoes/usuarios/novo">{{ ui.icon('plus') }} Cadastrar usuário</a>
+          {% else %}<span class="o-muted small">Para cadastrar usuários ou empresas, peça a um administrador.</span>{% endif %}
+        </div>
       </div>
       {% endif %}
     </section>

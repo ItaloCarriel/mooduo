@@ -153,10 +153,16 @@
     <option value="">—</option>
     {% for rid, lbl in R.options(f.name) %}<option value="{{ rid }}" {% if R.selected(f.name, rid) %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
   </select>
+{% elif f.ttype == 'many2many' and w == 'many2many_checkboxes' %}
+  <div class="o-check-list" id="f-{{ f.name }}" role="group" aria-label="{{ f.string }}">
+    {% for rid, lbl in R.options(f.name) %}<label class="o-check-item"><input type="checkbox" name="{{ f.name }}" value="{{ rid }}" {% if R.selected(f.name, rid) %}checked{% endif %}> <span>{{ lbl }}</span></label>{% endfor %}
+  </div>
 {% elif f.ttype == 'many2many' %}
   <select id="f-{{ f.name }}" name="{{ f.name }}" multiple size="4">
     {% for rid, lbl in R.options(f.name) %}<option value="{{ rid }}" {% if R.selected(f.name, rid) %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
   </select>
+{% elif w == 'password' %}
+  <input id="f-{{ f.name }}" name="{{ f.name }}" type="password" value="" autocomplete="new-password" placeholder="{{ ph }}" minlength="6">
 {% elif f.ttype in ('text', 'html') %}
   <textarea id="f-{{ f.name }}" name="{{ f.name }}" rows="3" placeholder="{{ ph }}" {% if R.required(el) %}required{% endif %}>{{ R.input(f.name) }}</textarea>
 {% elif f.ttype == 'binary' %}
@@ -172,6 +178,7 @@
 {% macro cell(el, row, L) -%}
 {% set w = el.get('widget') %}{% set n = el.get('name') %}{% set cls = el.get('class') or '' %}
 {% if w == 'link' %}<a class="o-row-link" href="{{ L.base }}/{{ row.id }}">{{ L.display(row, n) or '—' }}</a>
+{% elif w == 'tree_link' %}{% set d = L.depth.get(row.id, 0) %}<a class="o-row-link o-tree-name" style="--nivel: {{ d }}" href="{{ L.base }}/{{ row.id }}">{% if d %}<span class="o-tree-branch" aria-hidden="true">↳</span>{% endif %}{{ L.display(row, n) or '—' }}</a>{% if d %} <span class="o-tag">Filial</span>{% elif row.id in L.parents %} <span class="o-tag o-tag-shared">Matriz</span>{% endif %}
 {% elif w == 'cloud_state' %}{{ ui.cloud_state(row[n]) }}
 {% elif w == 'company_label' %}{% set lbl = L.company_label(row) %}{% if lbl == 'Todas as empresas' %}<span class="o-tag o-tag-shared">{{ lbl }}</span>{% elif lbl == 'Compartilhado com você' %}<span class="o-tag">{{ lbl }}</span>{% else %}{{ lbl }}{% endif %}
 {% elif w == 'price_uom' %}{{ L.display(row, n) }}{% if row.uom %}<small class="o-muted"> / {{ row.uom }}</small>{% endif %}

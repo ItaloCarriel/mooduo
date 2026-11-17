@@ -41,32 +41,54 @@
 
     <details class="o-dropdown o-company" data-dropdown>
       <summary title="Empresa ativa: é nela que os cadastros novos são criados">
-        {{ ui.icon('building') }}<span class="o-company-name">{{ ctx.active_company }}</span>{% if ctx.show_all %}<span class="o-company-more">+{{ ctx.companies|length - 1 }}</span>{% endif %}
+        {{ ui.icon('building') }}<span class="o-company-name">{{ ctx.active_company }}</span>{% if ctx.show_all %}<span class="o-company-more">+{{ ctx.company_ids|length - 1 }}</span>{% endif %}
       </summary>
-      <div class="o-dropdown-menu o-dropdown-end" role="menu">
+      <div class="o-dropdown-menu o-dropdown-end o-company-menu" role="menu">
         <div class="o-dropdown-header">Empresa ativa</div>
         <form method="post" action="/empresa">
           <input type="hidden" name="next" value="{{ request.url.path }}">
-          {% if ctx.show_all %}<input type="hidden" name="show_all" value="1">{% endif %}
+          <input type="hidden" name="modo" value="{{ ctx.modo if ctx.modo != 'escolhidas' else '' }}">
           {% for c in ctx.companies %}
-          <button class="o-dropdown-item {% if c.id == ctx.company_id %}selected{% endif %}" name="company_id" value="{{ c.id }}" role="menuitemradio" aria-checked="{{ 'true' if c.id == ctx.company_id else 'false' }}">
-            <span class="o-check">{% if c.id == ctx.company_id %}{{ ui.icon('check') }}{% endif %}</span>
-            <span>{{ c.nome }}<small>{{ {'varejo': 'Varejo', 'restaurante': 'Restaurante', 'servicos': 'Serviços'}.get(c.segmento, c.segmento) }}</small></span>
-          </button>
+          <div class="o-company-row" style="--nivel: {{ c.nivel }}">
+            {% if ctx.companies|length > 1 %}
+            <button class="o-company-check" name="alternar" value="{{ c.id }}" formnovalidate
+                    {% if c.id == ctx.company_id %}disabled title="Empresa ativa: sempre visível"{% else %}title="{{ 'Parar de ver' if c.visivel else 'Ver também' }} os dados de {{ c.nome }}"{% endif %}
+                    role="menuitemcheckbox" aria-checked="{{ 'true' if c.visivel else 'false' }}" aria-label="Ver dados de {{ c.nome }}">
+              <span class="o-checkbox {% if c.visivel %}checked{% endif %}">{% if c.visivel %}{{ ui.icon('check') }}{% endif %}</span>
+            </button>
+            {% endif %}
+            <button class="o-dropdown-item {% if c.id == ctx.company_id %}selected{% endif %}" name="company_id" value="{{ c.id }}" role="menuitemradio" aria-checked="{{ 'true' if c.id == ctx.company_id else 'false' }}">
+              {% if c.nivel %}<span class="o-tree-branch" aria-hidden="true">↳</span>{% endif %}
+              <span>{{ c.nome }}<small>{% if c.nivel %}Filial · {% endif %}{{ {'varejo': 'Varejo', 'restaurante': 'Restaurante', 'servicos': 'Serviços'}.get(c.segmento, c.segmento) }}</small></span>
+              {% if c.id == ctx.company_id %}<span class="o-badge o-badge-ok">Ativa</span>{% endif %}
+            </button>
+          </div>
           {% endfor %}
         </form>
         {% if ctx.companies|length > 1 %}
         <hr>
+        {% if ctx.filiais %}
         <form method="post" action="/empresa">
           <input type="hidden" name="next" value="{{ request.url.path }}">
           <input type="hidden" name="company_id" value="{{ ctx.company_id }}">
-          {% if not ctx.show_all %}<input type="hidden" name="show_all" value="1">{% endif %}
-          <button class="o-dropdown-item" role="menuitemcheckbox" aria-checked="{{ 'true' if ctx.show_all else 'false' }}">
-            <span class="o-check">{% if ctx.show_all %}{{ ui.icon('check') }}{% endif %}</span>
+          <input type="hidden" name="modo" value="{{ '' if ctx.modo == 'filiais' else 'filiais' }}">
+          <button class="o-dropdown-item" role="menuitemcheckbox" aria-checked="{{ 'true' if ctx.modo == 'filiais' else 'false' }}">
+            <span class="o-check">{% if ctx.modo == 'filiais' %}{{ ui.icon('check') }}{% endif %}</span>
+            <span>Incluir filiais<small>Ver também os dados das {{ plural(ctx.filiais|length, 'filial', 'filiais') }} de {{ ctx.active_company }}</small></span>
+          </button>
+        </form>
+        {% endif %}
+        <form method="post" action="/empresa">
+          <input type="hidden" name="next" value="{{ request.url.path }}">
+          <input type="hidden" name="company_id" value="{{ ctx.company_id }}">
+          <input type="hidden" name="modo" value="{{ '' if ctx.modo == 'todas' else 'todas' }}">
+          <button class="o-dropdown-item" role="menuitemcheckbox" aria-checked="{{ 'true' if ctx.modo == 'todas' else 'false' }}">
+            <span class="o-check">{% if ctx.modo == 'todas' %}{{ ui.icon('check') }}{% endif %}</span>
             <span>Ver dados de todas as empresas<small>Cadastros novos continuam na empresa ativa</small></span>
           </button>
         </form>
         {% endif %}
+        {% if ctx.user.is_admin %}<hr><a class="o-dropdown-item" href="/configuracoes/empresas" role="menuitem"><span class="o-check">{{ ui.icon('settings') }}</span><span>Gerenciar empresas</span></a>{% endif %}
       </div>
     </details>
 

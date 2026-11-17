@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextvars
 import logging
 import threading
 import time
@@ -66,22 +67,40 @@ def brl(v) -> str:
 templates.env.filters["brl"] = brl
 
 
+# Fuso da empresa ativa (Configurações › Geral), definido a cada página renderizada.
+_tz: contextvars.ContextVar[str] = contextvars.ContextVar("mooduo_tz", default="America/Manaus")
+
+
 def fmt_dt(v) -> str:
     if not v:
         return ""
     from zoneinfo import ZoneInfo
 
-    return v.astimezone(ZoneInfo("America/Manaus")).strftime("%d/%m/%Y %H:%M")
+    return v.astimezone(ZoneInfo(_tz.get())).strftime("%d/%m/%Y %H:%M")
 
 
 templates.env.filters["dt"] = fmt_dt
 
 
 # ---------------------------------------------------------------------------
+def relay_config() -> dict:
+    """Endereço, intervalo e lote do envio: Configurações › Sincronização (ou a instalação)."""
+    from ..addons.mooduo_settings.models import sync_config
+
+    try:
+        with db.init_pool().connection() as conn:
+            cfg = sync_config(conn)
+    except Exception:  # noqa: BLE001
+        cfg = {"cloud_url": settings.cloud_url, "intervalo": settings.relay_interval_seconds, "lote": 500}
+    cfg["intervalo"] = max(2, int(cfg["intervalo"] or settings.relay_interval_seconds or 10))
+    return cfg
+
+
 def _relay_loop(interval: int, stop: threading.Event) -> None:
     from ..addons.mooduo_sync.models import relay_once
 
-    while not stop.wait(interval):
+    # O intervalo é relido a cada volta: mudar em Configurações vale sem reiniciar.
+    while not stop.wait(relay_config()["intervalo"]):
         run_relay(relay_once)
 
 
@@ -89,8 +108,9 @@ def run_relay(relay_once=None) -> dict:
     if relay_once is None:
         from ..addons.mooduo_sync.models import relay_once
     try:
+        cfg = relay_config()
         with db.init_pool().connection() as conn:
-            res = relay_once(conn, settings.cloud_url)
+            res = relay_once(conn, cfg["cloud_url"], batch_size=cfg["lote"])
     except Exception as exc:  # noqa: BLE001
         res = {"enviados": 0, "acked": 0, "duplicate": 0, "rejected": 0, "erro": str(exc)}
     relay_state["last_run"] = time.time()
@@ -102,7 +122,7 @@ def run_relay(relay_once=None) -> dict:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    import_models(["mooduo_core", "mooduo_sync"])
+    import_models(["mooduo_core", "mooduo_sync", "mooduo_settings"])
     db.init_pool()
     stop = threading.Event()
     if settings.relay_interval_seconds > 0:
@@ -141,7 +161,7 @@ def load_context(request: Request) -> dict:
     if not uid:
         raise NotLogged()
     with db.init_pool().connection() as conn:
-        user = conn.execute("SELECT id, login, nome, company_id FROM core_user WHERE id=%s AND ativo",
+        user = conn.execute("SELECT id, login, nome, company_id, is_admin FROM core_user WHERE id=%s AND ativo",
                             (uid,)).fetchone()
         if not user:
             request.session.clear()
@@ -160,7 +180,7 @@ def load_context(request: Request) -> dict:
     show_all = bool(request.session.get("show_all")) and len(allowed) > 1
     visible = allowed if show_all else [active]
     return {
-        "user": {"id": user[0], "login": user[1], "nome": user[2]},
+        "user": {"id": user[0], "login": user[1], "nome": user[2], "is_admin": bool(user[4])},
         "companies": [{"id": c[0], "nome": c[1], "cnpj": c[2], "segmento": c[3]} for c in companies],
         "company_id": active,
         "company_ids": visible,
@@ -202,10 +222,24 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
     data = {"request": request, "ctx": ctx, "toast": toast, **kw}
     if ctx:
         data["sync"] = sync_status(ctx)
+        _tz.set(company_setting(ctx, "geral.fuso") or "America/Manaus")
         with db.init_pool().connection() as conn:
             data["apps"] = apps_for(installed_modules(conn))
         data["current_app"] = current_app(request.url.path)
     return templates.TemplateResponse(request, name, data)
+
+
+def company_setting(ctx: dict, key: str):
+    """Valor efetivo de uma configuração para a empresa ativa (ou o padrão)."""
+    from ..addons.mooduo_settings.models import get_value
+
+    try:
+        with env_of(ctx) as env:
+            return get_value(env, key)
+    except Exception:  # noqa: BLE001 — banco sem o módulo de configurações
+        from ..addons.mooduo_settings.models import definition
+
+        return definition(key).default_value()
 
 
 def toast(request: Request, kind: str, text: str) -> None:
@@ -317,9 +351,12 @@ APPS: list[dict] = [
     {"key": "financeiro", "name": "Financeiro", "module": "mooduo_financeiro"},
     {"key": "apps", "name": "Apps", "href": "/modulos", "module": "mooduo_core",
      "prefixes": ("/modulos",), "menus": [("Módulos", "/modulos")]},
+    {"key": "configuracoes", "name": "Configurações", "href": "/configuracoes", "module": "mooduo_settings",
+     "prefixes": ("/configuracoes",), "menus": [("Configurações", "/configuracoes")]},
 ]
 MODULE_APP = {a["module"]: a["key"] for a in APPS if not a.get("href")}
-MODULE_APP.update({"mooduo_core": "catalogo", "mooduo_sync": "sincronizacao", "mooduo_pos_base": "pdv"})
+MODULE_APP.update({"mooduo_core": "catalogo", "mooduo_sync": "sincronizacao", "mooduo_pos_base": "pdv",
+                   "mooduo_settings": "configuracoes"})
 
 
 def installed_modules(conn) -> set[str]:
@@ -556,12 +593,20 @@ def _tab_for_error(msg: str | None) -> str:
 @app.get("/produtos/novo", response_class=HTMLResponse)
 def produto_novo(request: Request):
     ctx = load_context(request)
-    return render(request, "produto_form.html", ctx, record=None, form={"uom": "un"}, log=[], tab="geral")
+    form = {"uom": company_setting(ctx, "catalogo.unidade_padrao") or "un"}
+    if company_setting(ctx, "catalogo.compartilhar_padrao"):
+        form["compartilhar"] = "1"
+    return render(request, "produto_form.html", ctx, record=None, form=form, log=[], tab="geral")
 
 
-def _produto_vals(nome, sku, preco, ncm, gtin, uom) -> dict:
+def _produto_vals(nome, sku, preco, ncm, gtin, uom, env=None) -> dict:
     if not nome.strip() or not sku.strip():
         raise ValueError("Preencha o nome e o SKU do produto.")
+    if env is not None and not only_digits(ncm):
+        from ..addons.mooduo_settings.models import get_value
+
+        if get_value(env, "catalogo.exigir_ncm"):
+            raise ValueError("Preencha o NCM (aba Fiscal): esta empresa exige NCM nos produtos.")
     return {"nome": nome.strip(), "sku": sku.strip().upper(), "preco_base": parse_price(preco),
             "ncm": only_digits(ncm), "gtin": only_digits(gtin), "uom": (uom or "un").strip()}
 
@@ -574,7 +619,7 @@ def produto_criar(request: Request, nome: str = Form(""), sku: str = Form(""), p
     form = dict(nome=nome, sku=sku, preco=preco, ncm=ncm, compartilhar=compartilhar, gtin=gtin, uom=uom)
     try:
         with env_of(ctx) as env:
-            vals = _produto_vals(nome, sku, preco, ncm, gtin, uom)
+            vals = _produto_vals(nome, sku, preco, ncm, gtin, uom, env)
             p = env["core.produto"].create({**vals, "shared": bool(compartilhar)})
             label, pid = p.display_name, p.id
     except Exception as exc:  # noqa: BLE001
@@ -660,7 +705,7 @@ def produto_salvar(request: Request, pid: uuid.UUID, nome: str = Form(""), sku: 
             rec = env["core.produto"].browse([pid])
             if not rec:
                 raise AccessError("produto inacessível")
-            vals = _produto_vals(nome, sku, preco, ncm, gtin, uom)
+            vals = _produto_vals(nome, sku, preco, ncm, gtin, uom, env)
             if bool(compartilhar) != bool(rec.shared):
                 vals["company_id"] = None if compartilhar else ctx["company_id"]
             changed = {k: v for k, v in vals.items() if (rec._records[0].get(k) or None) != (v or None)
@@ -723,9 +768,14 @@ def _cliente_form_ctx(env, ctx, rec, form=None, **kw):
     return data
 
 
-def _cliente_vals(nome, cpf_cnpj, telefone, email) -> dict:
+def _cliente_vals(nome, cpf_cnpj, telefone, email, env=None) -> dict:
     if not nome.strip():
         raise ValueError("Preencha o nome do cliente.")
+    if env is not None and not only_digits(cpf_cnpj):
+        from ..addons.mooduo_settings.models import get_value
+
+        if get_value(env, "contatos.exigir_documento"):
+            raise ValueError("Preencha o CPF ou CNPJ: esta empresa exige o documento dos clientes.")
     return {"nome": nome.strip(), "cpf_cnpj": only_digits(cpf_cnpj), "telefone": telefone.strip() or None,
             "email": email.strip() or None}
 
@@ -733,7 +783,8 @@ def _cliente_vals(nome, cpf_cnpj, telefone, email) -> dict:
 @app.get("/clientes/novo", response_class=HTMLResponse)
 def cliente_novo(request: Request):
     ctx = load_context(request)
-    return render(request, "cliente_form.html", ctx, record=None, form={}, log=[], tab="contato")
+    form = {"compartilhar": "1"} if company_setting(ctx, "contatos.compartilhar_padrao") else {}
+    return render(request, "cliente_form.html", ctx, record=None, form=form, log=[], tab="contato")
 
 
 @app.post("/clientes")
@@ -743,7 +794,7 @@ def cliente_criar(request: Request, nome: str = Form(""), cpf_cnpj: str = Form("
     form = dict(nome=nome, cpf_cnpj=cpf_cnpj, telefone=telefone, email=email, compartilhar=compartilhar)
     try:
         with env_of(ctx) as env:
-            c = env["core.parceiro"].create({**_cliente_vals(nome, cpf_cnpj, telefone, email),
+            c = env["core.parceiro"].create({**_cliente_vals(nome, cpf_cnpj, telefone, email, env),
                                              "shared": bool(compartilhar)})
             label, cid = c.display_name, c.id
     except Exception as exc:  # noqa: BLE001
@@ -781,7 +832,7 @@ def cliente_salvar(request: Request, cid: uuid.UUID, nome: str = Form(""), cpf_c
             rec = env["core.parceiro"].browse([cid])
             if not rec:
                 raise AccessError("cliente inacessível")
-            vals = _cliente_vals(nome, cpf_cnpj, telefone, email)
+            vals = _cliente_vals(nome, cpf_cnpj, telefone, email, env)
             if bool(compartilhar) != bool(rec.shared):
                 vals["company_id"] = None if compartilhar else ctx["company_id"]
             changed = {k: v for k, v in vals.items() if (rec._records[0].get(k) or None) != (v or None)}
@@ -846,7 +897,7 @@ def sincronizacao(request: Request, ver: str = "pendentes", g: str = "", q: str 
     if g in SYNC_GROUPS:
         facets.append({"label": SYNC_GROUPS[g], "kind": "group", "remove": url_with(request, g=None)})
     return render(request, "sincronizacao.html", ctx, events=events, groups=groups, ver=ver, names=names,
-                  relay=relay_state, cloud_url=settings.cloud_url, facets=facets, q=q, g=g,
+                  relay=relay_state, cloud_url=relay_config()["cloud_url"], facets=facets, q=q, g=g,
                   group_options=list(SYNC_GROUPS.items()), total=len(events))
 
 
@@ -894,6 +945,91 @@ def modulos(request: Request, view: str | None = None, f: str = "", q: str = "")
                        "remove": url_with(request, f=None)})
     return render(request, "modulos.html", ctx, mods=mods_v, all_mods=mods, view=pick_view(request, view, "modulos", "kanban"),
                   facets=facets, f=f, q=q, module_app=MODULE_APP)
+
+
+# ---------------------------------------------------------------------------
+# Configurações (app Configurações — padrão res.config.settings)
+# ---------------------------------------------------------------------------
+SEGMENTOS = {"varejo": "Varejo", "restaurante": "Restaurante", "servicos": "Serviços"}
+
+
+def _settings_page(request: Request, ctx: dict, submitted: dict | None = None, errors: dict | None = None):
+    from ..addons.mooduo_settings.models import get_values, load_registry
+
+    with db.init_pool().connection() as conn:
+        installed = installed_modules(conn)
+    sections = load_registry(settings.addons_path, installed)
+    keys = [d.key for s in sections if s.installed for g in s.groups for d in g.settings]
+    with env_of(ctx) as env:
+        values = get_values(env, keys)
+        comp = env.conn.execute(
+            "SELECT razao_social, coalesce(nome_fantasia, razao_social), cnpj, segmento, uf FROM core_company WHERE id=%s",
+            (ctx["company_id"],)).fetchone()
+        users = env.conn.execute(
+            """SELECT u.nome, u.login, u.is_admin, array_agg(coalesce(c.nome_fantasia, c.razao_social) ORDER BY c.razao_social)
+                 FROM core_user u JOIN core_user_company uc ON uc.user_id = u.id JOIN core_company c ON c.id = uc.company_id
+                WHERE u.ativo AND u.id IN (SELECT user_id FROM core_user_company WHERE company_id = ANY(%s))
+                GROUP BY u.id ORDER BY u.is_admin DESC, u.nome""",
+            (list(ctx["all_company_ids"]),)).fetchall()
+    for s in sections:
+        for g in s.groups:
+            for d in g.settings:
+                if not s.installed:
+                    values[d.key] = d.default_value()
+                if submitted and d.key in submitted:
+                    values[d.key] = submitted[d.key]
+    from ..addons.mooduo_core.models import format_cnpj
+
+    company = {"razao_social": comp[0], "nome": comp[1], "cnpj": format_cnpj(comp[2]),
+               "segmento": SEGMENTOS.get(comp[3], comp[3]), "uf": comp[4]}
+    return render(request, "configuracoes.html", ctx, sections=sections, values=values, company=company,
+                  users=[{"nome": u[0], "login": u[1], "is_admin": u[2], "empresas": u[3]} for u in users],
+                  can_edit=ctx["user"]["is_admin"], errors=errors or {})
+
+
+@app.get("/configuracoes", response_class=HTMLResponse)
+def configuracoes(request: Request):
+    ctx = load_context(request)
+    return _settings_page(request, ctx)
+
+
+@app.post("/configuracoes")
+async def configuracoes_salvar(request: Request):
+    from ..addons.mooduo_settings.models import load_registry, set_values
+
+    ctx = load_context(request)
+    if not ctx["user"]["is_admin"]:
+        toast(request, "error", "Só administradores podem alterar as configurações. Peça a um deles.")
+        return RedirectResponse("/configuracoes", status_code=303)
+    form = await request.form()
+    with db.init_pool().connection() as conn:
+        installed = installed_modules(conn)
+    defs = {d.key: d for s in load_registry(settings.addons_path, installed) if s.installed
+            for g in s.groups for d in g.settings}
+    parsed, errors, raw = {}, {}, {}
+    for key in form.getlist("__keys"):
+        d = defs.get(key)
+        if d is None:
+            continue
+        val = form.get(key)
+        raw[key] = d.parse(val) if d.type == "bool" else val
+        try:
+            parsed[key] = d.parse(val)
+        except ValueError as exc:
+            errors[key] = str(exc)
+    if errors:
+        return _settings_page(request, ctx, submitted=raw, errors=errors)
+    try:
+        with env_of(ctx) as env:
+            changed = set_values(env, parsed)
+    except Exception as exc:  # noqa: BLE001
+        toast(request, "error", friendly_error(exc))
+        return RedirectResponse("/configuracoes", status_code=303)
+    if changed:
+        toast(request, "success", f"Configurações salvas ({plural(len(changed), 'alteração', 'alterações')}).")
+    else:
+        toast(request, "success", "Nada mudou: as configurações já estavam assim.")
+    return RedirectResponse("/configuracoes", status_code=303)
 
 
 # ---------------------------------------------------------------------------

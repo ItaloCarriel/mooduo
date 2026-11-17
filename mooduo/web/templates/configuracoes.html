@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block title %}Configurações{% endblock %}
+{% macro control(d, val, enabled) -%}
+  {% set name = d.key %}
+  {% if d.type == 'bool' %}
+    <label class="o-switch o-switch-only"><input type="checkbox" name="{{ name }}" value="1" {% if val %}checked{% endif %} {% if not enabled %}disabled{% endif %} aria-label="{{ d.label }}"><span class="o-switch-ui" aria-hidden="true"></span></label>
+  {% elif d.type == 'select' %}
+    <select name="{{ name }}" {% if not enabled %}disabled{% endif %} aria-label="{{ d.label }}">
+      {% for v, label in d.options %}<option value="{{ v }}" {% if v == val %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  {% elif d.type == 'int' %}
+    <input type="number" name="{{ name }}" value="{{ val if val is not none else '' }}" {% if d.min is not none %}min="{{ d.min }}"{% endif %} {% if d.max is not none %}max="{{ d.max }}"{% endif %} class="num o-input-short" {% if not enabled %}disabled{% endif %} aria-label="{{ d.label }}">
+  {% elif d.type == 'money' %}
+    <span class="o-money"><span>R$</span><input name="{{ name }}" inputmode="decimal" value="{{ (val|string).replace('.', ',') if val is not none else '' }}" class="num o-input-short" {% if not enabled %}disabled{% endif %} aria-label="{{ d.label }}"></span>
+  {% else %}
+    <input name="{{ name }}" value="{{ val if val is not none else '' }}" placeholder="{{ d.placeholder }}" {% if d.max_length %}maxlength="{{ d.max_length }}"{% endif %} {% if not enabled %}disabled{% endif %} aria-label="{{ d.label }}" class="{% if d.max_length and d.max_length < 12 %}o-input-short{% endif %}">
+  {% endif %}
+{%- endmacro %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Configurações', None)]) }}
+    {% if can_edit %}
+    <div class="o-form-buttons" data-form-buttons>
+      <button type="submit" form="settings-form" class="o-btn o-btn-primary" data-loading-text="Salvando…">Salvar</button>
+      <a class="o-btn o-btn-secondary" href="/configuracoes">Descartar</a>
+    </div>
+    {% endif %}
+  </div>
+  <div class="o-cp-center">
+    <div class="o-searchview">
+      <div class="o-search-input">{{ ui.icon('search', 'o-search-ico') }}
+        <input type="search" placeholder="Buscar configuração…" aria-label="Buscar configuração" data-settings-search autocomplete="off">
+      </div>
+    </div>
+  </div>
+  <div class="o-cp-right"></div>
+</div>
+
+<div class="o-content o-settings">
+  <nav class="o-settings-tabs" aria-label="Seções">
+    {% for s in sections %}
+    <a href="#sec-{{ s.key }}" data-settings-tab="{{ s.key }}" class="{% if loop.first %}active{% endif %} {% if not s.installed %}is-soon{% endif %}">
+      {{ ui.app_icon(s.icon, 28) }}<span>{{ s.label }}</span>{% if not s.installed %}<small>Em breve</small>{% endif %}
+    </a>
+    {% endfor %}
+  </nav>
+
+  <form id="settings-form" class="o-settings-pages" method="post" action="/configuracoes" data-loading data-dirty-track>
+    {% if not can_edit %}
+    <div class="o-alert o-alert-info" role="status">{{ ui.icon('lock') }}<div><b>Somente leitura.</b> Você pode ver as configurações; para alterar, peça a um administrador.</div></div>
+    {% endif %}
+    {% if errors %}
+    <div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }}<div><b>Não foi salvo.</b> Corrija {{ 'o campo marcado' if errors|length == 1 else 'os campos marcados' }} abaixo e salve de novo.</div></div>
+    {% endif %}
+    <p class="o-settings-empty" hidden data-settings-empty>Nenhuma configuração encontrada. Tente outra palavra.</p>
+
+    {% for s in sections %}
+    <section class="o-settings-section {% if not s.installed %}is-soon{% endif %}" id="sec-{{ s.key }}" data-settings-section="{{ s.key }}">
+      <header class="o-settings-head">
+        {{ ui.app_icon(s.icon, 32) }}<h2>{{ s.label }}</h2>
+        {% if not s.installed %}<span class="o-badge o-badge-muted">Em breve</span><span class="o-muted small">O módulo ainda não está ativo. Estas opções valem quando ele chegar.</span>{% endif %}
+      </header>
+
+      {% if s.key == 'geral' %}
+      <div class="o-setting-group" data-settings-group>
+        <h3>Empresa ativa</h3>
+        <div class="o-settings-grid">
+          <div class="o-setting-box" data-search="empresa razão social cnpj {{ company.razao_social }} {{ company.cnpj }}">
+            <div class="o-setting-right">
+              <div class="o-setting-label">{{ company.nome }}</div>
+              <div class="o-setting-help">{{ company.razao_social }}<br><span class="mono">CNPJ {{ company.cnpj }}</span> · {{ company.segmento }} · {{ company.uf }}</div>
+              <div class="o-setting-help">Para configurar outra empresa, troque a empresa no topo da tela.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      {% endif %}
+
+      {% for g in s.groups %}
+      <div class="o-setting-group" data-settings-group>
+        <h3>{{ g.label }}</h3>
+        <div class="o-settings-grid">
+          {% for d in g.settings %}
+          {% set enabled = can_edit and s.installed %}
+          <div class="o-setting-box {% if d.type == 'bool' %}o-setting-bool{% endif %} {% if d.key in errors %}has-error{% endif %}" data-search="{{ d.label }} {{ d.help }} {{ s.label }} {{ g.label }}">
+            {% if d.type == 'bool' %}<div class="o-setting-left">{{ control(d, values[d.key], enabled) }}</div>{% endif %}
+            <div class="o-setting-right">
+              <div class="o-setting-label">{{ d.label }}
+                <span class="o-scope" title="{{ 'Vale só para ' ~ ctx.active_company if d.scope == 'company' else 'Vale para todas as empresas deste balcão' }}">{{ ui.icon('building' if d.scope == 'company' else 'layers') }}{{ 'Esta empresa' if d.scope == 'company' else 'Todas as empresas' }}</span>
+              </div>
+              {% if d.help %}<div class="o-setting-help">{{ d.help }}</div>{% endif %}
+              {% if d.type != 'bool' %}<div class="o-setting-control">{{ control(d, values[d.key], enabled) }}</div>{% endif %}
+              {% if d.key in errors %}<div class="o-field-error">{{ errors[d.key] }}</div>{% endif %}
+            </div>
+            {% if enabled %}<input type="hidden" name="__keys" value="{{ d.key }}">{% endif %}
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+
+      {% if s.key == 'geral' %}
+      <div class="o-setting-group" data-settings-group>
+        <h3>Usuários e acesso às empresas</h3>
+        <div class="o-settings-grid">
+          {% for u in users[:5] %}
+          <div class="o-setting-box o-user-row" data-search="usuário acesso {{ u.nome }} {{ u.login }} {{ u.empresas|join(' ') }}">
+            <div class="o-setting-left"><span class="o-avatar">{{ u.nome|initials }}</span></div>
+            <div class="o-setting-right">
+              <div class="o-setting-label">{{ u.nome }} {% if u.is_admin %}<span class="o-badge o-badge-ok">Administrador</span>{% endif %}</div>
+              <div class="o-setting-help"><span class="mono">{{ u.login }}</span> · {{ plural(u.empresas|length, 'empresa', 'empresas') }}: {{ u.empresas|join(', ') }}</div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        <p class="o-muted small">{{ plural(users|length, 'usuário tem', 'usuários têm') }} acesso às suas empresas. Convidar e editar usuários chega numa próxima versão.</p>
+      </div>
+      {% endif %}
+    </section>
+    {% endfor %}
+  </form>
+</div>
+{% endblock %}

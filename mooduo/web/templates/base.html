@@ -72,6 +72,7 @@
           <div><b>{{ ctx.user.nome }}</b><small>{{ ctx.user.login }}</small></div>
         </div>
         <hr>
+        <a class="o-dropdown-item" href="/configuracoes" role="menuitem">{{ ui.icon('settings') }}<span>Configurações{% if not ctx.user.is_admin %}<small>Somente leitura</small>{% endif %}</span></a>
         <form method="post" action="/logout">
           <button class="o-dropdown-item" type="submit" role="menuitem">{{ ui.icon('logout') }}<span>Sair</span></button>
         </form>

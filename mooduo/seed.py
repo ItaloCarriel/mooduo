@@ -6,6 +6,7 @@ na outbox, como aconteceria numa loja de verdade.
 
 from __future__ import annotations
 
+import datetime as dt
 import logging
 from decimal import Decimal
 
@@ -13,6 +14,7 @@ import psycopg
 
 from . import db
 from .config import settings
+from .orm import Filter
 from .security import hash_password
 from .uuid7 import uuid7
 
@@ -90,20 +92,30 @@ def seed(conn: psycopg.Connection) -> bool:
     def env_for(k):
         return db.env_transaction(conn, user_id=None, company_id=ids[k], company_ids=list(ids.values()))
 
+    def ncm_lookup(env):
+        def N(code):  # o produto só escolhe NCM já cadastrado (tabela de referência)
+            r = env["fiscal.ncm"].search(Filter.eq("codigo", code), limit=1)
+            return r.id if r else None
+        return N
+
+    with env_for("A") as env:
+        aux = seed_catalogo(env)
+
     # Catálogo global (shared) — criado pela matriz
     with env_for("A") as env:
+        N = ncm_lookup(env)
         P = env["core.produto"]
         P.create_batch([
-            {"shared": True, "sku": "CAFE-250", "nome": "Café 250g", "ncm": "09012100", "preco_base": Decimal("29.90"), "gtin": "7890000000017"},
-            {"shared": True, "sku": "AGUA-500", "nome": "Água mineral 500ml", "ncm": "22011000", "preco_base": Decimal("3.50"), "gtin": "7890000000024"},
-            {"shared": True, "sku": "SUCO-INT", "nome": "Suco integral 300ml", "ncm": "20098990", "preco_base": Decimal("12.90")},
+            {"shared": True, "sku": "CAFE-250", "nome": "Café 250g", "ncm_id": N("09012100"), "preco_base": Decimal("29.90"), "gtin": "7890000000017"},
+            {"shared": True, "sku": "AGUA-500", "nome": "Água mineral 500ml", "ncm_id": N("22011000"), "preco_base": Decimal("3.50"), "gtin": "7890000000024"},
+            {"shared": True, "sku": "SUCO-INT", "nome": "Suco integral 300ml", "ncm_id": N("20098990"), "preco_base": Decimal("12.90")},
         ])
         a = P.create_batch([
-            {"sku": "PAO-FERM", "nome": "Pão de fermentação natural", "ncm": "19059090", "preco_base": Decimal("18.00")},
-            {"sku": "QJO-MINAS", "nome": "Queijo minas frescal", "ncm": "04061010", "preco_base": Decimal("42.00"), "uom": "kg"},
-            {"sku": "AZEITE-500", "nome": "Azeite extravirgem 500ml", "ncm": "15091000", "preco_base": Decimal("38.90")},
-            {"sku": "GRANOLA", "nome": "Granola artesanal", "ncm": "19042000", "preco_base": Decimal("24.50")},
-            {"sku": "MEL-300", "nome": "Mel 300g", "ncm": "04090000", "preco_base": Decimal("27.00")},
+            {"sku": "PAO-FERM", "nome": "Pão de fermentação natural", "ncm_id": N("19059090"), "preco_base": Decimal("18.00")},
+            {"sku": "QJO-MINAS", "nome": "Queijo minas frescal", "ncm_id": N("04061010"), "preco_base": Decimal("42.00"), "uom": "kg"},
+            {"sku": "AZEITE-500", "nome": "Azeite extravirgem 500ml", "ncm_id": N("15092000"), "preco_base": Decimal("38.90")},
+            {"sku": "GRANOLA", "nome": "Granola artesanal", "ncm_id": N("19042000"), "preco_base": Decimal("24.50")},
+            {"sku": "MEL-300", "nome": "Mel 300g", "ncm_id": N("04090000"), "preco_base": Decimal("27.00")},
         ])
         granola = [p for p in a if p.sku == "GRANOLA"][0]
         env.conn.execute(
@@ -116,24 +128,120 @@ def seed(conn: psycopg.Connection) -> bool:
             {"nome": "José Lima", "cpf_cnpj": "11144477735", "telefone": "(92) 98444-5566"},
         ])
     with env_for("B") as env:
+        N = ncm_lookup(env)
         env["core.produto"].create_batch([
-            {"sku": "PF-FRANGO", "nome": "Prato feito de frango", "preco_base": Decimal("32.00"), "ncm": "21069090"},
-            {"sku": "TAMBAQUI", "nome": "Tambaqui assado (porção)", "preco_base": Decimal("89.00"), "ncm": "03028990"},
-            {"sku": "PIZZA-M", "nome": "Pizza média margherita", "preco_base": Decimal("54.00"), "ncm": "19059090"},
-            {"sku": "CHOPP-300", "nome": "Chopp 300ml", "preco_base": Decimal("12.00"), "ncm": "22030000"},
+            {"sku": "PF-FRANGO", "nome": "Prato feito de frango", "preco_base": Decimal("32.00"), "ncm_id": N("21069090")},
+            {"sku": "TAMBAQUI", "nome": "Tambaqui assado (porção)", "preco_base": Decimal("89.00"), "ncm_id": N("03028990")},
+            {"sku": "PIZZA-M", "nome": "Pizza média margherita", "preco_base": Decimal("54.00"), "ncm_id": N("19059090")},
+            {"sku": "CHOPP-300", "nome": "Chopp 300ml", "preco_base": Decimal("12.00"), "ncm_id": N("22030000")},
         ])
         env["core.parceiro"].create_batch([
             {"nome": "Restaurante cliente fiel — Paula Reis", "cpf_cnpj": "39053344705", "telefone": "(92) 99222-1100"},
         ])
     with env_for("C") as env:
+        N = ncm_lookup(env)
         env["core.produto"].create_batch([
             {"sku": "SRV-HORA", "nome": "Hora técnica", "preco_base": Decimal("150.00"), "uom": "h"},
             {"sku": "SRV-VISITA", "nome": "Visita técnica", "preco_base": Decimal("90.00"), "uom": "un"},
-            {"sku": "PEC-FILTRO", "nome": "Filtro de ar (peça)", "preco_base": Decimal("65.00"), "ncm": "84213990"},
+            {"sku": "PEC-FILTRO", "nome": "Filtro de ar (peça)", "preco_base": Decimal("65.00"), "ncm_id": N("84213100")},
         ])
         env["core.parceiro"].create_batch([
             {"nome": "Empresa D Indústria Ltda", "cpf_cnpj": cnpj_com_dv("778889990001"), "email": "compras@empresa-d.example"},
             {"nome": "Condomínio Rio Negro", "cpf_cnpj": cnpj_com_dv("998887770001")},
         ])
+    with env_for("A") as env:
+        enrich_produtos(env, aux, ids)
     log.info("dados de demonstração criados")
     return True
+
+
+# ---------------------------------------------------------------------------
+# Cadastro de Produto: tabelas de apoio e um produto bem preenchido
+# ---------------------------------------------------------------------------
+def seed_catalogo(env) -> dict:
+    """Grupos de tributação, fabricantes, marcas, linhas e sublinhas (todas as empresas)."""
+    G = env["fiscal.grupo_tributacao"]
+    grupos = G.create_batch([
+        {"shared": True, "nome": "Tributação integral (IBS/CBS)", "padrao": True, "ibs_cbs_cst": "000",
+         "ibs_cbs_classe_tributaria": "000001", "cbs_percentual": Decimal("0.9"),
+         "observacao": "Exemplo para o período de teste de 2026 (CBS 0,9%). Confirme os códigos com o contador."},
+        {"shared": True, "nome": "Alimentos — redução de 60%", "ibs_cbs_cst": "200",
+         "ibs_cbs_classe_tributaria": "200034", "cbs_percentual": Decimal("0.9"),
+         "cbs_reducao_percentual": Decimal("60"), "ibs_uf_reducao_percentual": Decimal("60"),
+         "ibs_municipio_reducao_percentual": Decimal("60"),
+         "observacao": "Exemplo de alíquota reduzida. Confirme a classificação tributária com o contador."},
+        {"shared": True, "nome": "Cesta básica — alíquota zero", "ibs_cbs_cst": "200",
+         "ibs_cbs_classe_tributaria": "200003", "cbs_percentual": Decimal("0.9"),
+         "cbs_reducao_percentual": Decimal("100"), "ibs_uf_reducao_percentual": Decimal("100"),
+         "ibs_municipio_reducao_percentual": Decimal("100")},
+    ])
+    fab = env["catalogo.fabricante"].create_batch([
+        {"shared": True, "nome": "Torrefação Amazônia Ltda", "cnpj": "11222333000181"},
+        {"shared": True, "nome": "Laticínios Rio Negro"},
+        {"shared": True, "nome": "Águas da Serra"},
+    ])
+    f = list(fab)
+    marcas = env["catalogo.marca"].create_batch([
+        {"shared": True, "nome": "Café Manaus", "fabricante_id": f[0].id},
+        {"shared": True, "nome": "Rio Negro", "fabricante_id": f[1].id},
+        {"shared": True, "nome": "Serra Pura", "fabricante_id": f[2].id},
+    ])
+    linhas = env["catalogo.linha"].create_batch([
+        {"shared": True, "nome": "Mercearia"}, {"shared": True, "nome": "Bebidas"},
+        {"shared": True, "nome": "Frios e laticínios"},
+    ])
+    L = {r.nome: r.id for r in linhas}
+    subs = env["catalogo.sublinha"].create_batch([
+        {"shared": True, "nome": "Cafés", "linha_id": L["Mercearia"]},
+        {"shared": True, "nome": "Mel e doces", "linha_id": L["Mercearia"]},
+        {"shared": True, "nome": "Águas", "linha_id": L["Bebidas"]},
+        {"shared": True, "nome": "Sucos", "linha_id": L["Bebidas"]},
+        {"shared": True, "nome": "Queijos", "linha_id": L["Frios e laticínios"]},
+    ])
+    return {"grupos": {g.nome: g.id for g in grupos}, "marcas": {m.nome: m.id for m in marcas},
+            "fabricantes": {f.nome: f.id for f in fab}, "linhas": L, "sublinhas": {x.nome: x.id for x in subs}}
+
+
+def enrich_produtos(env, aux: dict, ids: dict) -> None:
+    """O Café 250g fica com todas as abas preenchidas (bom para ver a tela inteira)."""
+    P = env["core.produto"]
+    cafe = P.search(Filter.eq("sku", "CAFE-250"), limit=1)
+    if cafe:
+        forn = env["core.parceiro"].create({"shared": True, "nome": "Distribuidora Norte Café (fornecedor)",
+                                            "cpf_cnpj": "11222333000181"})
+        cafe.write({
+            "grupo_tributacao_id": aux["grupos"]["Alimentos — redução de 60%"],
+            "fabricante_id": aux["fabricantes"]["Torrefação Amazônia Ltda"], "marca_id": aux["marcas"]["Café Manaus"],
+            "linha_id": aux["linhas"]["Mercearia"], "sublinha_id": aux["sublinhas"]["Cafés"], "categoria": "Café",
+            "embalagem": "FD", "quantidade_embalagem": Decimal("20"), "peso_liquido": Decimal("0.25"),
+            "peso_bruto": Decimal("0.27"), "codigo_original": "TA-250", "localizacao": "Corredor 3, prateleira B",
+            "valor_compra": Decimal("15.00"), "custo_medio_compra": Decimal("14.80"),
+            "valor_compra_anterior": Decimal("14.50"), "frete_percentual": Decimal("3"),
+            "custo_fixo_percentual": Decimal("8"), "comissao_varejo_percentual": Decimal("2"),
+            "comissao_atacado_percentual": Decimal("1"), "icms_venda_percentual": Decimal("7"),
+            "icms_compra_percentual": Decimal("7"),
+            "preco_atacado": Decimal("26.90"), "quantidade_minima_atacado": Decimal("10"),
+            "preco_prazo": Decimal("31.40"), "em_promocao": True, "preco_promocao": Decimal("27.90"),
+            "promocao_inicio": dt.date(2026, 11, 1), "promocao_fim": dt.date(2026, 12, 31),
+            "origem_mercadoria": "0", "icms_cst_csosn": "102", "icms_aliquota": Decimal("20"),
+            "icms_fecoep_percentual": Decimal("2"), "ibpt_aliquota_nacional": Decimal("12.5"),
+            "pis_cst_saida": "01", "pis_percentual_saida": Decimal("1.65"), "cofins_cst_saida": "01",
+            "cofins_percentual_saida": Decimal("7.6"), "cfop_saida": "5102",
+            "pis_cst_entrada": "50", "cofins_cst_entrada": "50", "cfop_entrada": "1102",
+            "estoque_minimo": Decimal("12"), "estoque_maximo": Decimal("120"), "dias_reposicao": 7,
+            "controla_validade": True, "situacao_abc": "A",
+            "reducoes_uf_ids": [{"uf": "PA", "reducao_icms_percentual": Decimal("41.67"), "aplica_consumidor": True}],
+            "especies_pagamento_ids": [{"especie": "01"}, {"especie": "17"}, {"especie": "03"}],
+            "semelhantes_ids": [{"codigo_barras": "17890000000014", "descricao": "Fardo com 20", "principal": False,
+                                 "quantidade": Decimal("20"), "valor_unitario": Decimal("26.90")}],
+            "precos_filial_ids": [{"filial_id": ids["B"], "varejo_valor": Decimal("31.90")}],
+            "referencias_fornecedor_ids": [{"fornecedor_id": forn.id, "referencia": "NC-250-TRAD",
+                                            "descricao": "Café trad. 250g", "unidade_compra": "FD",
+                                            "fator_conversao": Decimal("20")}],
+        })
+    agua = P.search(Filter.eq("sku", "AGUA-500"), limit=1)
+    if agua:
+        agua.write({"grupo_tributacao_id": aux["grupos"]["Tributação integral (IBS/CBS)"],
+                    "marca_id": aux["marcas"]["Serra Pura"], "linha_id": aux["linhas"]["Bebidas"],
+                    "sublinha_id": aux["sublinhas"]["Águas"], "valor_compra": Decimal("1.20"),
+                    "margem_varejo": Decimal("150"), "cfop_saida": "5405", "icms_cst_csosn": "500"})

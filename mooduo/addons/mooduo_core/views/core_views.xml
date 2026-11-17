@@ -25,11 +25,10 @@
           <page name="fiscal" string="Fiscal">
             <group name="fiscal_main">
               <group name="fiscal_codes">
-                <field name="ncm" class="mono" placeholder="8 números" widget="digits"/>
                 <field name="gtin" string="Código de barras" class="mono" widget="digits"/>
               </group>
               <group name="fiscal_help">
-                <div class="o-help"><p>O NCM é usado na nota fiscal (NFC-e). Se não souber, peça ao seu contador; dá para preencher depois.</p></div>
+                <div class="o-help"><p>O código de barras agiliza a venda no caixa. Dá para preencher depois.</p></div>
               </group>
             </group>
           </page>

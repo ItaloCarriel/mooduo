@@ -124,7 +124,7 @@ def run_relay(relay_once=None) -> dict:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    import_models(["mooduo_core", "mooduo_sync", "mooduo_settings", "mooduo_studio"])
+    import_models(["mooduo_core", "mooduo_sync", "mooduo_settings", "mooduo_catalogo", "mooduo_studio"])
     db.init_pool()
     try:
         from ..addons.mooduo_studio.models import load as studio_load
@@ -258,8 +258,12 @@ def toast(request: Request, kind: str, text: str) -> None:
 def friendly_error(exc: Exception) -> str:
     if isinstance(exc, pgerr.UniqueViolation):
         d = str(exc.diag.constraint_name or "")
-        if "sku" in d or "produto" in d:
-            return "Já existe um produto com esse SKU nesta empresa. Use outro SKU."
+        if "sku" in d or d == "core_produto_company_id_sku_key":
+            return "Já existe um produto com esse código nesta empresa. Use outro código."
+        if d.startswith(("fiscal_ncm", "fiscal_cest")):
+            return "Esse código já está cadastrado. Procure-o na lista."
+        if "produto" in d:
+            return "Já existe um produto com esse código nesta empresa. Use outro código."
         if "parceiro" in d:
             return "Já existe um cliente com esse CPF/CNPJ. Procure-o na lista."
         return "Esse registro já existe."
@@ -267,6 +271,14 @@ def friendly_error(exc: Exception) -> str:
         d = str(exc.diag.constraint_name or "")
         if "ncm" in d:
             return "O NCM precisa ter 8 números, sem pontos. Ex.: 09012100."
+        if "cest" in d:
+            return "O CEST precisa ter 7 números, sem pontos. Ex.: 0302100."
+        if "cfop" in d:
+            return "O CFOP tem 4 números. Ex.: 5102."
+        if "natureza_receita" in d:
+            return "A natureza da receita tem 3 números."
+        if "imposto_seletivo" in d or "classe_tributaria" in d:
+            return "Confira o Imposto Seletivo: CST com 3 números e classificação com 6 números."
         if "cpf_cnpj" in d:
             return "CPF precisa ter 11 números e CNPJ 14 números, sem pontos ou traços."
         if "preco" in d:
@@ -347,7 +359,12 @@ def switch_company(request: Request, company_id: str = Form(...), show_all: str 
 # Apps de módulos ainda não instalados aparecem na grade como "Em breve".
 APPS: list[dict] = [
     {"key": "catalogo", "name": "Catálogo", "href": "/produtos", "module": "mooduo_core",
-     "prefixes": ("/produtos",), "menus": [("Produtos", "/produtos"), ("Cadastrar vários", "/produtos/lote")]},
+     "prefixes": ("/produtos", "/catalogo"), "menus": [
+         ("Produtos", "/produtos"), ("Cadastrar vários", "/produtos/lote"),
+         ("Tabelas", [("NCM", "/catalogo/ncm"), ("CEST", "/catalogo/cest"),
+                      ("Grupos de tributação", "/catalogo/grupos-tributacao"), ("Fabricantes", "/catalogo/fabricantes"),
+                      ("Marcas", "/catalogo/marcas"), ("Linhas", "/catalogo/linhas"),
+                      ("Sublinhas", "/catalogo/sublinhas")])]},
     {"key": "contatos", "name": "Contatos", "href": "/clientes", "module": "mooduo_core",
      "prefixes": ("/clientes",), "menus": [("Clientes", "/clientes")]},
     {"key": "sincronizacao", "name": "Sincronização", "href": "/sincronizacao", "module": "mooduo_sync",
@@ -434,8 +451,20 @@ def url_with(request: Request, **changes) -> str:
     return request.url.path + ("?" + qs if qs else "")
 
 
+def flat_menus(menus: list) -> list[tuple[str, str]]:
+    """Menus com submenus (label, [(label, href)…]) viram uma lista simples."""
+    out = []
+    for label, href in menus:
+        if isinstance(href, (list, tuple)):
+            out += list(href)
+        else:
+            out.append((label, href))
+    return out
+
+
 def active_menu(request: Request, menus: list) -> str | None:
     """Item de menu do app que corresponde à página atual."""
+    menus = flat_menus(menus)
     path, query = request.url.path, request.url.query
     best = None
     for _label, href in menus:
@@ -543,8 +572,10 @@ def pick_view(request: Request, view: str | None, key: str, default: str = "list
 # Histórico do registro (chatter): eventos da outbox com o que mudou
 # ---------------------------------------------------------------------------
 TRACKED = {
-    "core.produto": [("nome", "Nome"), ("sku", "SKU"), ("preco_base", "Preço"), ("uom", "Unidade"),
-                     ("ncm", "NCM"), ("gtin", "Código de barras"), ("company_id", "Empresa")],
+    "core.produto": [("nome", "Nome"), ("sku", "Código"), ("preco_base", "Preço de varejo"), ("uom", "Unidade"),
+                     ("ncm_id", "NCM"), ("gtin", "Código de barras"), ("preco_atacado", "Preço de atacado"),
+                     ("preco_promocao", "Preço promocional"), ("em_promocao", "Em promoção"),
+                     ("grupo_tributacao_id", "Grupo de tributação"), ("inativo", "Inativo"), ("company_id", "Empresa")],
     "core.parceiro": [("nome", "Nome"), ("cpf_cnpj", "CPF/CNPJ"), ("telefone", "Telefone"),
                       ("email", "E-mail"), ("company_id", "Empresa")],
 }
@@ -561,6 +592,37 @@ def tracked_fields(model: str) -> list[tuple[str, str]]:
     return base
 
 
+def _model_field(model: str, fld: str):
+    from ..orm import registry
+
+    return registry.get(model)._fields.get(fld) if model in registry else None
+
+
+def _log_value(env, model: str, fld: str, v):
+    """Valor do histórico em português: R$, Sim/Não, rótulo da opção, nome do registro."""
+    from ..orm import fields as F, registry
+
+    f = registry.get(model)._fields.get(fld)
+    if v in (None, "") or f is None:
+        return v
+    try:
+        if isinstance(f, F.Boolean):
+            return "Sim" if v else "Não"
+        if isinstance(f, F.Monetary) or (isinstance(f, F.Numeric) and fld.startswith("preco")):
+            return brl(v)
+        if isinstance(f, F.Numeric):
+            txt = format(Decimal(str(v)), "f")
+            return (txt.rstrip("0").rstrip(".") if "." in txt else txt).replace(".", ",")
+        if isinstance(f, F.Selection):
+            return dict(f.selection).get(v, v)
+        if isinstance(f, F.Many2one):
+            rec = env[f.comodel].browse([v])
+            return rec.display_name if rec else "(sem acesso)"
+    except Exception:  # noqa: BLE001
+        return v
+    return v
+
+
 def record_log(env, model: str, rid: uuid.UUID, names: dict) -> list[dict]:
     events = env["sync.outbox"].search(Filter.eq("aggregate_id", rid), order="seq", limit=200)
     out, prev = [], None
@@ -575,12 +637,19 @@ def record_log(env, model: str, rid: uuid.UUID, names: dict) -> list[dict]:
                     old, new = (old or {}).get(key) if isinstance(old, dict) else old, \
                         (new or {}).get(key) if isinstance(new, dict) else new
                 if str(old or "") != str(new or ""):
-                    if fld == "preco_base":
-                        old, new = brl(old or 0), brl(new or 0)
-                    elif fld == "company_id":
+                    if fld == "company_id":
                         old = "Todas as empresas" if not old else names.get(uuid.UUID(old), "Outra empresa")
                         new = "Todas as empresas" if not new else names.get(uuid.UUID(new), "Outra empresa")
+                    else:
+                        old, new = _log_value(env, model, fld, old), _log_value(env, model, fld, new)
                     changes.append({"label": label, "old": old or "—", "new": new or "—"})
+            for fld, val in pl.items():  # grades: quantas linhas e se mudaram
+                if isinstance(val, list) and val != prev.get(fld) and isinstance(prev.get(fld, []), list):
+                    f = _model_field(model, fld)
+                    if f is not None and f.ttype == "one2many":
+                        n0, n1 = len(prev.get(fld) or []), len(val)
+                        changes.append({"label": f.string, "old": plural(n0, "linha", "linhas") if n0 else "—",
+                                        "new": plural(n1, "linha", "linhas") + ("" if n0 != n1 else " (alteradas)")})
         suffix = e.event_type.rsplit(".", 1)[-1]
         out.append({"title": EVENT_LABELS.get(e.event_type) or ACTION_LABELS.get(suffix, e.event_type), "when": e.created_at,
                     "status": e.status, "version": e.aggregate_version, "changes": changes,
@@ -633,10 +702,18 @@ def produto_lote(request: Request, texto: str = Form("")):
             if len(parts) < 3:
                 raise ValueError(f"Linha {i}: use o formato SKU; Nome; Preço.")
             rows.append({"sku": parts[0].upper(), "nome": parts[1], "preco_base": parse_price(parts[2]),
-                         "ncm": only_digits(parts[3]) if len(parts) > 3 else None})
+                         "_ncm": only_digits(parts[3]) if len(parts) > 3 else None, "_linha": i})
         if not rows:
             raise ValueError("Cole pelo menos uma linha no formato SKU; Nome; Preço.")
         with env_of(ctx) as env:
+            for r in rows:  # o NCM só pode ser um código já cadastrado na tabela NCM
+                code, linha = r.pop("_ncm"), r.pop("_linha")
+                if code:
+                    ncm = env["fiscal.ncm"].search(Filter.eq("codigo", code), limit=1)
+                    if not ncm:
+                        raise ValueError(f"Linha {linha}: o NCM {code} não está cadastrado. "
+                                         "Cadastre em Catálogo › Tabelas › NCM.")
+                    r["ncm_id"] = ncm.id
             env["core.produto"].create_batch(rows)
     except Exception as exc:  # noqa: BLE001
         return render(request, "produto_lote.html", ctx, texto=texto,
@@ -911,6 +988,8 @@ def api_modulos():
 # ---------------------------------------------------------------------------
 from .records import router as _records_router  # noqa: E402
 from .studio_web import router as _studio_router  # noqa: E402
+from .pdv_api import router as _pdv_router  # noqa: E402
 
 app.include_router(_records_router)
 app.include_router(_studio_router)
+app.include_router(_pdv_router)

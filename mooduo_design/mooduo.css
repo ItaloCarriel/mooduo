@@ -27,20 +27,31 @@
 .mo-app, body.mo-app {
   margin: 0; min-height: 100vh; background: var(--mooduo-bg); color: var(--mooduo-text);
   font: var(--mooduo-weight-regular) var(--mooduo-fs-body)/var(--mooduo-lh-body) var(--mooduo-font-body);
-  -webkit-font-smoothing: antialiased; font-feature-settings: "tnum" 0;
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+  font-optical-sizing: auto; font-feature-settings: "kern" 1, "calt" 1; text-rendering: optimizeLegibility;
 }
 :where(.mo-app) :where(h1, h2, h3) { font-family: var(--mooduo-font-heading); line-height: var(--mooduo-lh-heading); letter-spacing: var(--mooduo-tracking-heading); }
-:where(.mo-app) :where(h1) { font-size: var(--mooduo-fs-h1); font-weight: var(--mooduo-weight-bold); }
+:where(.mo-app) :where(h1) { font-size: var(--mooduo-fs-h1); font-weight: var(--mooduo-weight-semibold); }
 :where(.mo-app) :where(h2) { font-size: var(--mooduo-fs-h2); font-weight: var(--mooduo-weight-semibold); }
 :where(.mo-app) :where(h3) { font-size: var(--mooduo-fs-h3); font-weight: var(--mooduo-weight-semibold); }
 :where(.mo-app) :where(button, input, select, textarea) { font: inherit; color: inherit; }
 :where(.mo-app) :where(a) { color: var(--mooduo-link); }
 .mo-app code, .mo-app kbd, .mo-mono { font-family: var(--mooduo-font-mono); }
-.mo-money, .mo-num { font-variant-numeric: tabular-nums; }
-.mo-caps { font: var(--mooduo-weight-semibold) var(--mooduo-fs-caption)/1 var(--mooduo-font-mono); letter-spacing: var(--mooduo-tracking-caps); text-transform: uppercase; color: var(--mooduo-text-muted); }
+/* Valores monetários e números: algarismos tabulares (alinhamento perfeito em colunas e totais) */
+.mo-money, .mo-num, .mo-total, .mo-count, .mo-qty, .mo-price,
+.mo-input--money, .mo-input--number, input[type="number"], input[inputmode="decimal"], input[inputmode="numeric"],
+.mo-badge--count, .mo-sync__count, .mo-kanban__counter, .mo-card__value, .mo-pager, .mo-totals, .mo-bulkbar__count,
+.mo-list td.mo-num, .mo-list th.mo-num, .mo-list tfoot td { font-variant-numeric: tabular-nums; }
+.mo-money, .mo-total { font-weight: var(--mooduo-weight-semibold); }
+.mo-caps { font: var(--mooduo-weight-semibold) var(--mooduo-fs-caption)/1 var(--mooduo-font-body); letter-spacing: var(--mooduo-tracking-caps); text-transform: uppercase; color: var(--mooduo-text-muted); }
 .mo-icon { width: var(--mooduo-icon-button); height: var(--mooduo-icon-button); stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .mo-visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 :focus-visible { outline-color: var(--mooduo-focus); }
 
 /* Contexto PDV: aplica escala de toque */
-.mo-pos { --mooduo-fs-body: var(--mooduo-fs-body-touch); --mooduo-row-height: var(--mooduo-row-height-touch); }
+/* Contexto PDV: escala de toque (corpo 20px; controles e metadados também maiores) */
+.mo-pos {
+  --mooduo-fs-body: var(--mooduo-fs-body-touch); --mooduo-row-height: var(--mooduo-row-height-touch);
+  --mooduo-fs-control: 1rem; --mooduo-fs-label: 0.875rem; --mooduo-fs-small: 0.875rem; --mooduo-fs-caption: 0.75rem;
+  --mooduo-fs-numeric: var(--mooduo-fs-numeric-touch);
+}

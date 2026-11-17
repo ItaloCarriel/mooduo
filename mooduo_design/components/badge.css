@@ -4,6 +4,7 @@
   height: 24px; padding: 0 var(--mooduo-space-sm); border-radius: var(--mooduo-radius-pill);
   font: var(--mooduo-weight-semibold) var(--mooduo-fs-caption)/1 var(--mooduo-font-body);
   background: var(--mooduo-bg); color: var(--mooduo-text-muted); white-space: nowrap;
+  font-variant-numeric: tabular-nums;   /* badges com contagem ("3 pendentes") */
 }
 .mo-badge::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
 .mo-badge--no-dot::before { display: none; }
@@ -20,7 +21,7 @@
 .mo-badge--primary                           { background: var(--mooduo-primary-soft); color: var(--mooduo-primary); }
 
 /* Tags de segmento (BB §07: segmentos sem logo próprio, cor só em tag) */
-.mo-tag { display: inline-flex; align-items: center; gap: 6px; font: var(--mooduo-weight-semibold) var(--mooduo-fs-caption)/1 var(--mooduo-font-mono); letter-spacing: var(--mooduo-tracking-caps); text-transform: uppercase; color: var(--mooduo-text); }
+.mo-tag { display: inline-flex; align-items: center; gap: 6px; font: var(--mooduo-weight-semibold) var(--mooduo-fs-caption)/1 var(--mooduo-font-body); letter-spacing: var(--mooduo-tracking-caps); text-transform: uppercase; color: var(--mooduo-text); }
 .mo-tag::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: var(--_seg, var(--mooduo-text-muted)); }
 .mo-tag--retail { --_seg: var(--mooduo-segment-retail); }
 .mo-tag--restaurant { --_seg: var(--mooduo-segment-restaurant); }

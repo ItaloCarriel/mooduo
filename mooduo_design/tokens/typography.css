@@ -1,34 +1,49 @@
 /* ==========================================================================
-   tokens/typography.css — Fonte: Brand Book v1.0 §05 (Tipografia) e §08.
-   Sora 600/700 = títulos · IBM Plex Sans = corpo/interface (números tabulares)
-   JetBrains Mono = código, logs e chaves fiscais.
-   Local-first: as fontes devem ser servidas localmente (assets/fonts/, OFL),
-   nunca dependentes de CDN em produção.
+   tokens/typography.css — Tipografia do Mooduo.
+   Fonte única: Inter (neo-grotesca, sem serifa) — títulos, corpo, botões, tabelas e labels.
+   Por quê: desenhada para interfaces de tela, legível em 11–13px em listas e formulários densos
+   e traz algarismos tabulares nativos (alinhamento perfeito de valores em R$).
+   JetBrains Mono = apenas código, logs e chaves fiscais.
+   Local-first: Inter é servida de assets/fonts/ (variável, licença OFL) — funciona offline.
    ========================================================================== */
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 100 900;           /* fonte variável: 400/500/600/700 usados */
+  font-display: swap;
+  src: url("../assets/fonts/InterVariable.woff2") format("woff2"),
+       local("Inter Variable"), local("InterVariable");
+}
+
 :root {
-  --mooduo-font-heading: "Sora", "IBM Plex Sans", system-ui, sans-serif;
-  --mooduo-font-body:    "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --mooduo-font-mono:    "JetBrains Mono", ui-monospace, "Cascadia Mono", monospace;
+  /* Família única. --mooduo-font-heading e --mooduo-font-body são apelidos (compatibilidade). */
+  --mooduo-font-family:  "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mooduo-font-heading: var(--mooduo-font-family);
+  --mooduo-font-body:    var(--mooduo-font-family);
+  --mooduo-font-mono:    "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
 
   --mooduo-weight-regular:  400;
   --mooduo-weight-medium:   500;
   --mooduo-weight-semibold: 600;
   --mooduo-weight-bold:     700;
 
-  /* Escala (px) — corpo mínimo 16px (BB §05) */
-  --mooduo-fs-h1: 1.75rem;      /* 28px  Sora 700 */
-  --mooduo-fs-h2: 1.375rem;     /* 22px  Sora 600 */
-  --mooduo-fs-h3: 1.125rem;     /* 18px  Sora 600 */
-  --mooduo-fs-body: 1rem;       /* 16px  Plex 400 */
-  --mooduo-fs-body-touch: 1.25rem; /* 20px  Plex 400 (PDV toque) */
-  --mooduo-fs-small: 0.875rem;  /* 14px  Plex 400 (labels, metadados, retaguarda densa) */
-  --mooduo-fs-caption: 0.75rem; /* 12px  Plex 600 caps (badges, cabeçalho de coluna) */
-  --mooduo-fs-numeric: 1.25rem; /* 20px  Plex 600 tabular */
-  --mooduo-fs-numeric-pos: 2.25rem; /* 36px  total do PDV */
+  /* Escala (px) */
+  --mooduo-fs-h1: 1.5rem;          /* 24px  600 */
+  --mooduo-fs-h2: 1.125rem;        /* 18px  600 */
+  --mooduo-fs-h3: 0.9375rem;       /* 15px  600 */
+  --mooduo-fs-body: 0.8125rem;     /* 13px  400 — corpo da retaguarda */
+  --mooduo-fs-body-touch: 1.25rem; /* 20px  400 — PDV (toque) */
+  --mooduo-fs-control: 0.8125rem;  /* 13px  botões, células de lista, busca (não escala no PDV) */
+  --mooduo-fs-label: 0.75rem;      /* 12px  500 — labels de campo */
+  --mooduo-fs-small: 0.75rem;      /* 12px  400 — metadados, ajudas */
+  --mooduo-fs-caption: 0.6875rem;  /* 11px  600 caps (badges, cabeçalho de seção) */
+  --mooduo-fs-numeric: 0.8125rem;  /* 13px  600 tabular */
+  --mooduo-fs-numeric-touch: 1.25rem; /* 20px  valores no PDV */
+  --mooduo-fs-numeric-pos: 2.25rem;   /* 36px  total do PDV */
 
   --mooduo-lh-body: 1.5;
-  --mooduo-lh-heading: 1.2;
-  --mooduo-tracking-heading: -0.02em;  /* tracking negativo em tamanhos grandes */
+  --mooduo-lh-heading: 1.25;
+  --mooduo-tracking-heading: -0.01em;  /* Inter já é compacta; leve ajuste só nos títulos */
   --mooduo-tracking-logo: -0.045em;    /* BB: logotipo −4,5% */
   --mooduo-tracking-caps: 0.06em;
 }

@@ -1,0 +1,191 @@
+{# Mooduo — macros da interface (estrutura do cliente web do Odoo 19, marca Mooduo) #}
+
+{% set ICONS = {
+  'apps': '<rect x="3" y="3" width="4.5" height="4.5" rx="1.2"/><rect x="9.75" y="3" width="4.5" height="4.5" rx="1.2"/><rect x="16.5" y="3" width="4.5" height="4.5" rx="1.2"/><rect x="3" y="9.75" width="4.5" height="4.5" rx="1.2"/><rect x="9.75" y="9.75" width="4.5" height="4.5" rx="1.2"/><rect x="16.5" y="9.75" width="4.5" height="4.5" rx="1.2"/><rect x="3" y="16.5" width="4.5" height="4.5" rx="1.2"/><rect x="9.75" y="16.5" width="4.5" height="4.5" rx="1.2"/><rect x="16.5" y="16.5" width="4.5" height="4.5" rx="1.2"/>',
+  'search': '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  'list': '<path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/>',
+  'kanban': '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
+  'cloud-check': '<path d="m17 15-5.5 5.5L9 18"/><path d="M5 17.743A7 7 0 1 1 15.71 10h1.79a4.5 4.5 0 0 1 1.5 8.742"/>',
+  'refresh-cw': '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+  'cloud-off': '<path d="m2 2 20 20"/><path d="M5.782 5.782A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.307-.193"/><path d="M21.532 16.5A4.5 4.5 0 0 0 17.5 10h-1.79A7.008 7.008 0 0 0 10 5.07"/>',
+  'alert': '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+  'chev-left': '<path d="m15 18-6-6 6-6"/>',
+  'chev-right': '<path d="m9 18 6-6-6-6"/>',
+  'chev-down': '<path d="m6 9 6 6 6-6"/>',
+  'x': '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  'filter': '<path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z"/>',
+  'layers': '<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
+  'building': '<path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/>',
+  'logout': '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
+  'check': '<path d="M20 6 9 17l-5-5"/>',
+  'archive': '<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>',
+  'upload': '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
+  'history': '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+  'send': '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
+  'users': '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  'phone': '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/>',
+  'mail': '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
+  'clock': '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>'
+} %}
+
+{% macro icon(name, cls='') -%}
+<svg class="o-icon {{ cls }}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">{{ ICONS.get(name, '')|safe }}</svg>
+{%- endmacro %}
+
+{# Ícones de app: quadrado arredondado com degradê + pictograma branco em duas camadas.
+   Desenho original Mooduo (grade 64, raio 16, traço/forma geométrica). #}
+{% set APP_ART = {
+  'catalogo': ('#0B6B57', '#1A9C7B',
+    '<path d="M14 33.5 30.5 17H45a2 2 0 0 1 2 2v14.5L30.5 50a2.6 2.6 0 0 1-3.7 0L14 37.2a2.6 2.6 0 0 1 0-3.7Z" fill="#fff" opacity=".32" transform="translate(4 -4)"/><path d="M12 35.5 28.5 19H43a2 2 0 0 1 2 2v14.5L28.5 52a2.6 2.6 0 0 1-3.7 0L12 39.2a2.6 2.6 0 0 1 0-3.7Z" fill="#fff"/><circle cx="37.5" cy="26.5" r="3.4" fill="#0E7A62"/>'),
+  'contatos': ('#2F5BD3', '#5E86EC',
+    '<circle cx="41" cy="24" r="6.5" fill="#fff" opacity=".4"/><path d="M31 47c0-7.5 4.5-12.5 10-12.5S51 39.5 51 47Z" fill="#fff" opacity=".4"/><circle cx="27" cy="25" r="8" fill="#fff"/><path d="M13 49c0-9 6.3-14.5 14-14.5S41 40 41 49Z" fill="#fff"/>'),
+  'sincronizacao': ('#0D7F86', '#2BB3B1',
+    '<path d="M19 46h27a9.5 9.5 0 0 0 1.4-18.9A13 13 0 0 0 22.2 25 10.5 10.5 0 0 0 19 46Z" fill="#fff"/><path d="M32 42.5V31" fill="none" stroke="#11868A" stroke-width="3.4" stroke-linecap="round"/><path d="m26.8 35.6 5.2-5.2 5.2 5.2" fill="none" stroke="#11868A" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>'),
+  'pdv': ('#C46A00', '#F2A53A',
+    '<path d="M24 25v-3a8 8 0 0 1 16 0v3" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" opacity=".55"/><path d="M15.5 25h33l-2.3 21.2a3.5 3.5 0 0 1-3.5 3.1H21.3a3.5 3.5 0 0 1-3.5-3.1Z" fill="#fff"/><rect x="24" y="33" width="16" height="3.4" rx="1.7" fill="#D27C10"/>'),
+  'restaurante': ('#C2410C', '#F07848',
+    '<rect x="12" y="43" width="40" height="5" rx="2.5" fill="#fff" opacity=".55"/><path d="M14.5 41a17.5 17.5 0 0 1 35 0Z" fill="#fff"/><circle cx="32" cy="20.5" r="3" fill="#fff"/><path d="M23 35a10 10 0 0 1 6-7" fill="none" stroke="#D2551F" stroke-width="2.6" stroke-linecap="round"/>'),
+  'servicos': ('#5145B8', '#7E72E2',
+    '<rect x="17" y="15" width="30" height="37" rx="5" fill="#fff"/><rect x="24" y="11" width="16" height="8" rx="3" fill="#fff" opacity=".55"/><path d="m24.5 34.5 5 5 10-11" fill="none" stroke="#5B4FC4" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>'),
+  'fiscal': ('#23262B', '#4D535C',
+    '<path d="M19 13h26v38l-4.3-3-4.4 3-4.3-3-4.3 3-4.4-3-4.3 3Z" fill="#fff"/><rect x="24" y="21" width="16" height="3.2" rx="1.6" fill="#3A3F46" opacity=".55"/><rect x="24" y="28" width="11" height="3.2" rx="1.6" fill="#3A3F46" opacity=".55"/><rect x="24" y="36" width="16" height="4" rx="2" fill="#0B6B57"/>'),
+  'financeiro': ('#14703F', '#35A866',
+    '<path d="M18 22 39.5 14.6a2.5 2.5 0 0 1 3.3 2.4V22Z" fill="#fff" opacity=".5"/><rect x="13" y="22" width="38" height="27" rx="5" fill="#fff"/><rect x="37" y="30.5" width="14" height="10" rx="3.5" fill="#1F8A4D"/><circle cx="42.5" cy="35.5" r="2" fill="#fff"/>'),
+  'apps': ('#FFFFFF', '#E9EEF0',
+    '<rect x="13" y="13" width="16.5" height="16.5" rx="4" fill="#0B6B57"/><rect x="34.5" y="13" width="16.5" height="16.5" rx="4" fill="#2F5BD3"/><rect x="13" y="34.5" width="16.5" height="16.5" rx="4" fill="#F2A53A"/><rect x="36" y="36" width="13.5" height="13.5" rx="3" fill="none" stroke="#0B6B57" stroke-width="3"/>')
+} %}
+
+{% macro app_icon(key, size=64, cls='') -%}
+{% set art = APP_ART.get(key, APP_ART['apps']) %}
+<svg class="o-app-icon {{ cls }}" width="{{ size }}" height="{{ size }}" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+  <defs><linearGradient id="g-{{ key }}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{{ art[1] }}"/><stop offset="1" stop-color="{{ art[0] }}"/></linearGradient></defs>
+  <rect width="64" height="64" rx="16" fill="url(#g-{{ key }})"/>
+  <path d="M0 16A16 16 0 0 1 16 0h32a16 16 0 0 1 16 16v6C44 30 22 30 0 24Z" fill="#fff" opacity=".08"/>
+  {{ art[2]|safe }}
+</svg>
+{%- endmacro %}
+
+{# Control panel: barra sob o navbar com trilha, ação principal, busca, paginação e troca de visão #}
+{% macro breadcrumbs(items) -%}
+<ol class="o-breadcrumb">
+  {% for label, href in items %}
+    {% if loop.last %}<li class="active" aria-current="page">{{ label }}</li>
+    {% else %}<li><a href="{{ href }}">{{ label }}</a></li>{% endif %}
+  {% endfor %}
+</ol>
+{%- endmacro %}
+
+{% macro searchview(action, q, facets, filter_options=[], selected=[], group_options=[], group='', hidden={}, placeholder='Buscar…', custom_filters=None) -%}
+<div class="o-searchview" data-searchview>
+  <form class="o-search-input" method="get" action="{{ action }}" role="search">
+    {{ icon('search', 'o-search-ico') }}
+    {% for f in facets %}
+      <span class="o-facet o-facet-{{ f.kind }}">
+        <span class="o-facet-kind" aria-hidden="true">{{ icon('filter' if f.kind == 'filter' else ('layers' if f.kind == 'group' else 'search')) }}</span>
+        <span class="o-facet-label">{{ f.label }}</span>
+        <a class="o-facet-remove" href="{{ f.remove }}" aria-label="Remover {{ f.label }}">{{ icon('x') }}</a>
+      </span>
+    {% endfor %}
+    {% for k, v in hidden.items() %}{% if v is string %}{% if v %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% else %}{% for x in v %}<input type="hidden" name="{{ k }}" value="{{ x }}">{% endfor %}{% endif %}{% endfor %}
+    <input type="search" name="q" value="" data-q="{{ q or '' }}" placeholder="{{ placeholder if not facets else '' }}" aria-label="{{ placeholder }}" autocomplete="off">
+    <button type="button" class="o-search-toggle" aria-label="Filtros e agrupamentos" aria-expanded="false" data-search-toggle>{{ icon('chev-down') }}</button>
+  </form>
+  <div class="o-search-panel" hidden data-search-panel>
+    {% if custom_filters %}{{ custom_filters }}{% elif filter_options %}
+    <div class="o-search-col">
+      <h3>{{ icon('filter') }} Filtros</h3>
+      {% set ns = namespace(last=None) %}
+      {% for key, grp, label in filter_options %}
+        {% if ns.last is not none and ns.last != grp %}<hr>{% endif %}{% set ns.last = grp %}
+        {% set on = key in selected %}
+        <a class="o-search-opt {% if on %}on{% endif %}" href="{{ url_with(request, f=(selected|reject('equalto', key)|list) if on else (selected + [key])) }}">
+          <span class="o-check">{% if on %}{{ icon('check') }}{% endif %}</span>{{ label }}</a>
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% if group_options %}
+    <div class="o-search-col">
+      <h3>{{ icon('layers') }} Agrupar por</h3>
+      {% for key, label in group_options %}
+        {% set on = key == group %}
+        <a class="o-search-opt {% if on %}on{% endif %}" href="{{ url_with(request, g=None if on else key) }}">
+          <span class="o-check">{% if on %}{{ icon('check') }}{% endif %}</span>{{ label }}</a>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+</div>
+{%- endmacro %}
+
+{% macro pager(offset, limit, total) -%}
+{% if total %}
+<nav class="o-pager" aria-label="Paginação">
+  {% set end = [offset + limit, total]|min %}
+  <span class="o-pager-value"><b>{{ offset + 1 }}-{{ end }}</b> / {{ total }}</span>
+  {% set prev = offset - limit if offset - limit >= 0 else ((total - 1) // limit) * limit %}
+  {% set nxt = offset + limit if offset + limit < total else 0 %}
+  <a class="o-btn-icon {% if total <= limit %}disabled{% endif %}" href="{{ url_with(request, offset=prev) }}" aria-label="Anterior">{{ icon('chev-left') }}</a>
+  <a class="o-btn-icon {% if total <= limit %}disabled{% endif %}" href="{{ url_with(request, offset=nxt) }}" aria-label="Próxima">{{ icon('chev-right') }}</a>
+</nav>
+{% endif %}
+{%- endmacro %}
+
+{% macro record_pager(nav, base) -%}
+{% if nav and nav.total %}
+<nav class="o-pager" aria-label="Registros">
+  <span class="o-pager-value"><b>{{ nav.index }}</b> / {{ nav.total }}</span>
+  <a class="o-btn-icon {% if nav.total < 2 %}disabled{% endif %}" href="{{ base }}/{{ nav.prev }}" aria-label="Anterior">{{ icon('chev-left') }}</a>
+  <a class="o-btn-icon {% if nav.total < 2 %}disabled{% endif %}" href="{{ base }}/{{ nav.next }}" aria-label="Próximo">{{ icon('chev-right') }}</a>
+</nav>
+{% endif %}
+{%- endmacro %}
+
+{% macro view_switcher(current, views=('list', 'kanban')) -%}
+<div class="o-switch-view" role="group" aria-label="Visão">
+  {% for v in views %}
+  <a class="o-btn-icon {% if v == current %}active{% endif %}" href="{{ url_with(request, view=v) }}" title="{{ 'Lista' if v == 'list' else 'Kanban' }}" aria-label="Ver como {{ 'lista' if v == 'list' else 'kanban' }}" {% if v == current %}aria-pressed="true"{% endif %}>{{ icon(v) }}</a>
+  {% endfor %}
+</div>
+{%- endmacro %}
+
+{% macro cloud_state(status) -%}
+{% if status == 'synced' or status == 'acked' %}<span class="o-badge o-badge-ok">{{ icon('cloud-check') }} Na nuvem</span>
+{% elif status in ('rejected', 'dead') %}<span class="o-badge o-badge-err">{{ icon('alert') }} {{ STATUS_LABELS.get(status, status) }}</span>
+{% else %}<span class="o-badge o-badge-wait">{{ icon('clock') }} Aguardando envio</span>{% endif %}
+{%- endmacro %}
+
+{% macro statusbar(stages, current) -%}
+<div class="o-statusbar" role="list" aria-label="Etapa">
+  {% set ns = namespace(passed=true) %}
+  {% for key, label in stages %}
+    {% if key == current %}{% set ns.passed = false %}<span class="o-stage current" role="listitem" aria-current="step">{{ label }}</span>
+    {% else %}<span class="o-stage {% if ns.passed %}done{% endif %}" role="listitem">{{ label }}</span>{% endif %}
+  {% endfor %}
+</div>
+{%- endmacro %}
+
+{% macro chatter(log, empty_text) -%}
+<aside class="o-chatter" aria-label="Histórico">
+  <div class="o-chatter-head">{{ icon('history') }}<h2>Histórico</h2></div>
+  {% if log %}
+  <ol class="o-thread">
+    {% for m in log %}
+    <li class="o-message">
+      <span class="o-msg-avatar o-msg-{{ m.action }}" aria-hidden="true"><svg viewBox="0 0 56 24"><rect x="2" y="3" width="18" height="18" rx="3" fill="currentColor"/><rect x="33" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="3"/></svg></span>
+      <div class="o-msg-body">
+        <div class="o-msg-head"><b>{{ m.title }}</b><time>{{ m.when|dt }}</time></div>
+        {% if m.changes %}
+        <ul class="o-tracking">
+          {% for c in m.changes %}<li><span class="o-track-old">{{ c.old }}</span> → <span class="o-track-new">{{ c.new }}</span> <small>({{ c.label }})</small></li>{% endfor %}
+        </ul>
+        {% endif %}
+        <div class="o-msg-foot">{{ cloud_state(m.status) }} <small class="o-muted">versão {{ m.version }}</small></div>
+      </div>
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p class="o-chatter-empty">{{ empty_text }}</p>
+  {% endif %}
+</aside>
+{%- endmacro %}

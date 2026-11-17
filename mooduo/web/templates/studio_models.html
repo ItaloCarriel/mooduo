@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Modelos e campos{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left"><a class="o-btn o-btn-primary" href="/studio/modelos/novo">Novo modelo</a>{{ ui.breadcrumbs([('Modelos e campos', None)]) }}</div>
+  <div class="o-cp-right"><span class="o-pager-value">{{ plural(items|length, 'modelo', 'modelos') }}</span></div>
+</div>
+<div class="o-content">
+  <p class="o-muted o-intro">Cadastros que aceitam campos novos. Os campos criados aqui começam com <span class="mono">x_</span>.</p>
+  <table class="o-list">
+    <thead><tr><th>Modelo</th><th>Nome técnico</th><th>Módulo</th><th class="num">Campos</th><th class="num">Criados no Studio</th></tr></thead>
+    <tbody>
+    {% for it in items %}
+    <tr data-href="/studio/modelos/{{ it.model }}" class="{% if it.installed is defined and not it.installed %}o-muted{% endif %}">
+      <td class="o-strong">{{ it.label }} {% if it.custom %}<span class="o-tag">Studio</span>{% endif %}{% if it.installed is defined and not it.installed %} <span class="o-badge o-badge-muted">módulo desinstalado</span>{% endif %}</td>
+      <td class="mono">{{ it.model }}</td><td class="mono">{{ it.module }}</td>
+      <td class="num">{{ it.n_fields }}</td><td class="num">{{ it.n_custom }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

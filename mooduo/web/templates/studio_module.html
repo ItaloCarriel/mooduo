@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}{{ m.display_name }}{% endblock %}
+{% block content %}
+{% set installed = m.state == 'installed' %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Módulos', '/modulos'), (m.display_name, None)]) }}</div>
+  <div class="o-cp-right">
+    <a class="o-btn o-btn-secondary" href="/studio/modulos/{{ m.name }}/exportar">{{ ui.icon('upload') }} Exportar YAML</a>
+    {% if installed %}
+    <form method="post" action="/studio/modulos/{{ m.name }}/desinstalar" data-confirm="{% if dependents %}Também saem: {{ dependents|join(', ') }}. {% endif %}As tabelas e os campos deste módulo são apagados, com os dados. Não dá para desfazer." data-confirm-title="Desinstalar {{ m.display_name }}?" data-confirm-ok="Desinstalar">
+      <button class="o-btn o-btn-danger" type="submit">Desinstalar</button></form>
+    {% else %}
+    <form method="post" action="/studio/modulos/{{ m.name }}/instalar" data-loading><button class="o-btn o-btn-primary" type="submit" data-loading-text="Instalando…">Instalar</button></form>
+    {% endif %}
+  </div>
+</div>
+<div class="o-content">
+  <div class="o-form-sheet">
+    <div class="o-title-with-avatar">
+      {{ ui.custom_icon(m.icon, m.color, 72) }}
+      <div class="o-title">
+        <span class="o-title-label">Módulo criado no Studio · <span class="mono">{{ m.name }}</span> {{ m.version }}</span>
+        <h1>{{ m.display_name }}</h1>
+        <p class="o-muted">{{ m.summary or 'Sem descrição.' }}</p>
+        <p>{% if installed %}<span class="o-badge o-badge-ok">{{ ui.icon('check') }} Instalado</span>{% else %}<span class="o-badge o-badge-muted">Não instalado</span>{% endif %}
+          {% for d in m.depends %}<span class="o-tag mono">{{ d }}</span> {% endfor %}</p>
+      </div>
+    </div>
+
+    {% set tabs = [('modelos', 'Modelos', models|length), ('campos', 'Campos', flds|length), ('visoes', 'Visões', vws|length), ('acoes', 'Ações', acts|length), ('migracoes', 'Migrações', migs|length), ('editar', 'Editar', none)] %}
+    <div class="o-notebook" data-tabs>
+      <div class="o-notebook-headers" role="tablist">
+        {% for key, label, n in tabs %}<button type="button" role="tab" data-tab="{{ key }}" class="{% if tab == key %}active{% endif %}">{{ label }}{% if n is not none %} <span class="o-count">{{ n }}</span>{% endif %}</button>{% endfor %}
+      </div>
+      <div class="o-notebook-page" data-tab-page="modelos" {% if tab != 'modelos' %}hidden{% endif %}>
+        {% if installed %}<p><a class="o-btn o-btn-primary" href="/studio/modelos/novo?module={{ m.name }}">Novo modelo</a></p>{% endif %}
+        <table class="o-list"><thead><tr><th>Modelo</th><th>Nome técnico</th><th>Empresas</th></tr></thead><tbody>
+        {% for r in models %}<tr data-href="/studio/modelos/{{ r.model }}"><td class="o-strong">{{ r.label }}</td><td class="mono">{{ r.model }}</td><td>{{ 'Só da empresa' if r.scope == 'empresa' else 'Compartilhável' }}</td></tr>
+        {% else %}<tr><td colspan="3" class="o-muted">Nenhum modelo. Um módulo também pode só adicionar campos a Produtos ou Clientes.</td></tr>{% endfor %}
+        </tbody></table>
+      </div>
+      <div class="o-notebook-page" data-tab-page="campos" {% if tab != 'campos' %}hidden{% endif %}>
+        <table class="o-list"><thead><tr><th>Campo</th><th>Nome técnico</th><th>Em</th><th>Tipo</th><th>Cálculo</th></tr></thead><tbody>
+        {% for f in flds %}<tr data-href="/studio/modelos/{{ f.model }}"><td class="o-strong">{{ f.label }}</td><td class="mono">{{ f.name }}</td><td class="mono">{{ f.model }}</td><td>{{ FIELD_TYPES.get(f.ttype, f.ttype) }}</td>
+          <td class="mono small">{% if f.related %}= {{ f.related }}{% elif f.compute %}{{ f.compute|truncate(40) }}{% else %}—{% endif %}</td></tr>
+        {% else %}<tr><td colspan="5" class="o-muted">Nenhum campo ainda.</td></tr>{% endfor %}
+        </tbody></table>
+      </div>
+      <div class="o-notebook-page" data-tab-page="visoes" {% if tab != 'visoes' %}hidden{% endif %}>
+        <table class="o-list"><thead><tr><th>Visão</th><th>Modelo</th><th>Tipo</th><th>Herda de</th></tr></thead><tbody>
+        {% for v in vws %}<tr data-href="/studio/visoes/{{ v.xml_id }}"><td class="o-strong">{{ v.name }}<br><small class="mono o-muted">{{ v.xml_id }}</small></td><td class="mono">{{ v.model }}</td><td>{{ VIEW_TYPES.get(v.vtype) }}</td><td class="mono small">{{ v.inherit_xml_id or '—' }}</td></tr>
+        {% else %}<tr><td colspan="4" class="o-muted">Nenhuma visão ainda.</td></tr>{% endfor %}
+        </tbody></table>
+      </div>
+      <div class="o-notebook-page" data-tab-page="acoes" {% if tab != 'acoes' %}hidden{% endif %}>
+        <table class="o-list"><thead><tr><th>Ação</th><th>Em</th><th>Faz</th><th>Quando</th></tr></thead><tbody>
+        {% for a in acts %}<tr data-href="/studio/acoes/{{ a.id }}"><td class="o-strong">{{ a.name }}</td><td class="mono">{{ a.model }}</td><td>{{ KINDS.get(a.kind) }}</td><td>{{ TRIGGERS.get(a.trigger) }}</td></tr>
+        {% else %}<tr><td colspan="4" class="o-muted">Nenhuma ação ainda.</td></tr>{% endfor %}
+        </tbody></table>
+      </div>
+      <div class="o-notebook-page" data-tab-page="migracoes" {% if tab != 'migracoes' %}hidden{% endif %}>
+        <p class="o-muted">Mudanças reais no banco feitas por este módulo (as 30 mais recentes).</p>
+        <table class="o-list"><thead><tr><th>Quando</th><th>O quê</th><th>SQL</th></tr></thead><tbody>
+        {% for g in migs %}<tr><td class="small">{{ g.applied_at|dt }}</td><td>{{ g.description }} {% if g.direction == 'down' %}<span class="o-badge o-badge-muted">desfeita</span>{% endif %}</td><td><code class="o-sql">{{ g.up_sql|truncate(140) }}</code></td></tr>
+        {% else %}<tr><td colspan="3" class="o-muted">Nada ainda.</td></tr>{% endfor %}
+        </tbody></table>
+      </div>
+      <div class="o-notebook-page" data-tab-page="editar" {% if tab != 'editar' %}hidden{% endif %}>
+        <form method="post" action="/studio/modulos/{{ m.name }}/editar" data-loading class="o-wizard-fields">
+          <div class="o-field"><label for="e-dn">Nome do módulo</label><input id="e-dn" name="display_name" value="{{ m.display_name }}" required></div>
+          <div class="o-field"><label for="e-sm">Descrição</label><input id="e-sm" name="summary" value="{{ m.summary or '' }}"></div>
+          <div class="o-field"><label>Ícone</label><div class="o-icon-grid">{% for i in ['layers','archive','users','building','clock','mail','phone','send','history','settings','kanban','list','check','upload'] %}<label class="o-icon-opt"><input type="radio" name="icon" value="{{ i }}" {% if m.icon == i %}checked{% endif %}>{{ ui.custom_icon(i, m.color, 36) }}</label>{% endfor %}</div></div>
+          <div class="o-field"><label>Cor</label><div class="o-swatches">{% for c in ['#0B6B57','#2F5BD3','#0D7F86','#C46A00','#C2410C','#5145B8','#14703F','#3F4A5A','#B4235A'] %}<label class="o-swatch" style="--sw: {{ c }}"><input type="radio" name="color" value="{{ c }}" {% if m.color == c %}checked{% endif %}><span></span></label>{% endfor %}</div></div>
+          <p><button class="o-btn o-btn-primary" type="submit">Salvar</button></p>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

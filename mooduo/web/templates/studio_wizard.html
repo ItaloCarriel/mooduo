@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}{{ W.title }}{% endblock %}
+{% block content %}
+{% set st = W.steps[step] %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs(W.crumbs) }}</div>
+  <div class="o-cp-right">
+    {% for label, href in (W.extra_buttons or []) %}
+    <button type="submit" form="wiz-extra-{{ loop.index }}" class="o-btn o-btn-secondary">{{ label }}</button>
+    {% endfor %}
+  </div>
+</div>
+<div class="o-content">
+  <form class="o-form-sheet o-wizard" method="post" action="{{ W.action }}" data-loading>
+    <ol class="o-wizard-steps" aria-label="Passos">
+      {% for j in visible_steps %}
+      <li class="{% if j == step %}current{% elif j < step %}done{% endif %}"><span>{{ loop.index }}</span>{{ W.steps[j].title }}</li>
+      {% endfor %}
+    </ol>
+    <h2 class="o-wizard-title">{{ st.title }}</h2>
+    {% if st.help %}<p class="o-muted">{{ st.help }}</p>{% endif %}
+    {% if error %}<div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }}<div><b>Ainda não deu.</b> {{ error }}</div></div>{% endif %}
+
+    <input type="hidden" name="__passo" value="{{ step }}">
+    <button type="submit" name="__ir" value="{{ 'concluir' if last else 'avancar' }}" class="o-default-submit" tabindex="-1" aria-hidden="true"></button>
+    {# valores dos outros passos #}
+    {% set here = fields|map(attribute='name')|list %}
+    {% for s in W.steps %}{% for f in s.fields %}{% if f.name not in here and f.type != 'note' %}
+      {% set v = values.get(f.name) %}
+      {% if f.type == 'checkboxes' %}<input type="hidden" name="__has_{{ f.name }}" value="1">{% for x in (v or []) %}<input type="hidden" name="{{ f.name }}" value="{{ x }}">{% endfor %}
+      {% elif f.type == 'checkbox' %}<input type="hidden" name="__has_{{ f.name }}" value="1">{% if v %}<input type="hidden" name="{{ f.name }}" value="1">{% endif %}
+      {% elif v is not none %}<input type="hidden" name="{{ f.name }}" value="{{ v }}">{% endif %}
+    {% endif %}{% endfor %}{% endfor %}
+
+    <div class="o-wizard-fields">
+    {% for f in fields %}{% set v = values.get(f.name) %}
+      {% if f.type == 'note' %}
+      <div class="o-alert o-alert-info">{{ ui.icon('send') }}<div><b>{{ f.label }}.</b> {{ f.help }}</div></div>
+      {% elif f.type == 'checkbox' %}
+      <div class="o-field o-field-check"><input type="hidden" name="__has_{{ f.name }}" value="1">
+        <label class="o-switch"><input type="checkbox" name="{{ f.name }}" value="1" {% if v %}checked{% endif %}><span class="o-switch-ui"></span>
+          <span>{{ f.label }}{% if f.help %}<small>{{ f.help }}</small>{% endif %}</span></label></div>
+      {% else %}
+      <div class="o-field o-field-top">
+        <label for="w-{{ f.name }}">{{ f.label }}{% if f.required %} <span class="o-req" aria-hidden="true">*</span>{% endif %}</label>
+        <div class="o-field-widget">
+        {% if f.type == 'text' %}
+          <input id="w-{{ f.name }}" name="{{ f.name }}" value="{{ v or '' }}" placeholder="{{ f.placeholder or '' }}" {% if f.required %}required{% endif %} {% if loop.first %}autofocus{% endif %} autocomplete="off">
+        {% elif f.type in ('textarea', 'code') %}
+          <textarea id="w-{{ f.name }}" name="{{ f.name }}" rows="{{ 6 if f.type == 'code' else 3 }}" class="{% if f.type == 'code' %}mono o-code{% endif %}" placeholder="{{ f.placeholder or '' }}" spellcheck="false">{{ v or '' }}</textarea>
+        {% elif f.type == 'select' %}
+          <select id="w-{{ f.name }}" name="{{ f.name }}" {% if f.required %}required{% endif %}>
+            {% for key, label in f.options %}<option value="{{ key }}" {% if v == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+        {% elif f.type == 'checkboxes' %}
+          <input type="hidden" name="__has_{{ f.name }}" value="1">
+          <div class="o-checks">{% for key, label in f.options %}
+            <label class="o-check-opt"><input type="checkbox" name="{{ f.name }}" value="{{ key }}" {% if key in (v or []) %}checked{% endif %}> {{ label }} <small class="mono o-muted">{{ key }}</small></label>
+          {% else %}<small class="o-muted">Nenhum módulo disponível.</small>{% endfor %}</div>
+        {% elif f.type == 'icon' %}
+          <div class="o-icon-grid" role="radiogroup">{% for key, _l in f.options %}
+            <label class="o-icon-opt" title="{{ key }}"><input type="radio" name="{{ f.name }}" value="{{ key }}" {% if v == key %}checked{% endif %}>{{ ui.custom_icon(key, values.get('color'), 40) }}</label>
+          {% endfor %}</div>
+        {% elif f.type == 'color' %}
+          <div class="o-swatches" role="radiogroup">{% for key, _l in f.options %}
+            <label class="o-swatch" style="--sw: {{ key }}" title="{{ key }}"><input type="radio" name="{{ f.name }}" value="{{ key }}" {% if v == key %}checked{% endif %}><span></span></label>
+          {% endfor %}</div>
+        {% endif %}
+        {% if f.help %}<small class="o-field-help">{{ f.help }}</small>{% endif %}
+        </div>
+      </div>
+      {% endif %}
+    {% endfor %}
+    </div>
+
+    <div class="o-wizard-foot">
+      {% if step > visible_steps[0] %}<button type="submit" name="__ir" value="voltar" class="o-btn o-btn-secondary" formnovalidate>Voltar</button>{% endif %}
+      <span class="o-muted small">Passo {{ visible_steps.index(step) + 1 }} de {{ visible_steps|length }}</span>
+      {% if last %}<button type="submit" name="__ir" value="concluir" class="o-btn o-btn-primary" data-loading-text="Salvando…">{{ W.finish }}</button>
+      {% else %}<button type="submit" name="__ir" value="avancar" class="o-btn o-btn-primary">Continuar</button>{% endif %}
+    </div>
+  </form>
+  {% for label, href in (W.extra_buttons or []) %}
+  <form id="wiz-extra-{{ loop.index }}" method="post" action="{{ href }}" data-confirm="Esta ação deixa de existir. Os registros não mudam." data-confirm-title="{{ label }}?" data-confirm-ok="Remover"></form>
+  {% endfor %}
+</div>
+{% endblock %}

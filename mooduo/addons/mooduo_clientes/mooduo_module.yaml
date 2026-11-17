@@ -1,0 +1,52 @@
+name: mooduo_clientes
+display_name: "Clientes"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
+license: "Proprietary"
+author: "Mooduo"
+category: "Vendas"
+summary: "Cadastro único de pessoas: a mesma ficha pode ser cliente, fornecedor, funcionário, transportador ou representante"
+application: false
+countries: [br]
+runtime: both
+depends: [mooduo_core, mooduo_sync, mooduo_settings]
+auto_install: false
+models:
+  - clientes.classe_fiscal
+  - clientes.grupo
+  - clientes.classe
+  - clientes.classe_item
+  - clientes.avulso
+  - clientes.referencia_comercial
+  - clientes.pessoa_autorizada
+  - clientes.referencia_pessoal
+  - clientes.avalista_referencia
+  - clientes.propriedade_rural
+  - clientes.prescricao
+  - clientes.pessoa_senha
+  - clientes.observacao_livre
+  - clientes.email_envio
+  - clientes.referencia_colaborador
+  - clientes.conta_bancaria
+  - clientes.tanque_leite
+multi_company:
+  transactional_models: [clientes.avulso]
+  shared_models_allowed: [clientes.classe_fiscal, clientes.grupo, clientes.classe]
+  company_field: company_id
+sync:
+  contract_version: 1
+  publish:
+    - clientes.classe_fiscal.criado@v1
+    - clientes.classe_fiscal.alterado@v1
+    - clientes.grupo.criado@v1
+    - clientes.grupo.alterado@v1
+    - clientes.classe.criado@v1
+    - clientes.classe.alterado@v1
+    - clientes.avulso.criado@v1
+    - clientes.avulso.alterado@v1
+    # grades e ligações vão dentro do evento core.parceiro.alterado
+  conflict_policy:
+    clientes.classe_fiscal: cloud_wins_audited
+    clientes.grupo: cloud_wins_audited
+    clientes.classe: cloud_wins_audited
+    clientes.avulso: cloud_wins_audited

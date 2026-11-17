@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Consulta na venda{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Clientes', '/clientes'), ('Consulta na venda', None)]) }}
+  </div>
+</div>
+<div class="o-content">
+  <form class="o-form-sheet" method="get" action="/clientes/consulta">
+    <div class="o-field">
+      <label for="q">Nome ou código</label>
+      <div class="o-field-widget">
+        <input id="q" name="q" value="{{ q }}" placeholder="Nome, apelido, razão social ou código" autofocus>
+      </div>
+    </div>
+    <button class="o-btn o-btn-primary" type="submit">Consultar</button>
+  </form>
+  {% if q and not rows %}
+  <p class="o-nocontent-title">Nenhuma pessoa encontrada para “{{ q }}”.</p>
+  {% elif rows %}
+  <table class="o-list-table">
+    <thead>
+      <tr>
+        <th>Código</th><th>Nome</th><th class="num">Limite</th><th class="num">Duplicata em aberto</th>
+        <th class="num">Duplicata vencida</th><th class="num">Débito em cheque</th>
+        <th class="num">Cheque e duplicata</th><th class="num">Cheque sem saldo</th>
+        <th class="num">Crédito restante</th><th class="num">Documento de crédito</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in rows %}
+      <tr>
+        <td class="mono">{{ r.codigo }}</td>
+        <td><a href="/clientes/{{ r.id }}">{{ r.nome }}</a></td>
+        <td class="num">{{ r.limite_credito|brl }}</td>
+        <td class="num">{{ r.duplicata_em_aberto|brl }}</td>
+        <td class="num">{{ r.duplicata_vencida|brl }}</td>
+        <td class="num">{{ r.debito_cheque|brl }}</td>
+        <td class="num">{{ r.debito_cheque_e_duplicata|brl }}</td>
+        <td class="num">{{ r.cheque_sem_saldo|brl }}</td>
+        <td class="num">{{ r.credito_restante|brl }}</td>
+        <td class="num">{{ r.saldo_documento_credito|brl }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="o-muted">Informe o nome ou o código para ver limite, duplicatas, cheques e o crédito que ainda pode ser usado.</p>
+  {% endif %}
+</div>
+{% endblock %}

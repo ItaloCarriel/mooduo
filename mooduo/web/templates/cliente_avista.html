@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Pagamento à vista{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Clientes', '/clientes'), ('Pagamento à vista', None)]) }}
+    <div class="o-form-buttons">
+      <button type="submit" form="avista-form" class="o-btn o-btn-primary">Salvar</button>
+      <a class="o-btn o-btn-secondary" href="/clientes">Descartar</a>
+    </div>
+  </div>
+</div>
+<div class="o-content o-form-view">
+  <div class="o-form-renderer">
+    {% if error %}<div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }}<div><b>Não foi salvo.</b> {{ error }}</div></div>{% endif %}
+    <form id="avista-form" class="o-form-sheet" method="post" action="/clientes/a-vista">
+      <div class="o-title"><h1>Quem paga à vista</h1></div>
+      <p class="o-muted">Só o necessário para vender à vista. O restante da ficha fica para depois.</p>
+      <div class="o-group">
+        <div class="o-field">
+          <label for="nome">Nome</label>
+          <div class="o-field-widget"><input id="nome" name="nome" required value="{{ submitted.nome or '' }}"></div>
+        </div>
+        <div class="o-field">
+          <label for="rg">RG</label>
+          <div class="o-field-widget"><input id="rg" name="rg" class="mono" value="{{ submitted.rg or '' }}"></div>
+        </div>
+        <div class="o-field">
+          <label for="orgao_expedidor">Órgão expedidor</label>
+          <div class="o-field-widget"><input id="orgao_expedidor" name="orgao_expedidor" value="{{ submitted.orgao_expedidor or '' }}"></div>
+        </div>
+        <div class="o-field">
+          <label for="uf_documento">UF</label>
+          <div class="o-field-widget">
+            <select id="uf_documento" name="uf_documento">
+              <option value="">—</option>
+              {% for k, lbl in ufs %}<option value="{{ k }}" {% if submitted.uf_documento == k %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+            </select>
+          </div>
+        </div>
+        <div class="o-field">
+          <label for="cpf">CPF</label>
+          <div class="o-field-widget"><input id="cpf" name="cpf" class="mono" inputmode="numeric" value="{{ submitted.cpf or '' }}" placeholder="11 números"></div>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

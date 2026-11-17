@@ -427,14 +427,20 @@ APPS: list[dict] = [
     {"key": "fiscal", "name": "Fiscal", "module": "mooduo_fiscal_br"},
     {"key": "financeiro", "name": "Financeiro", "module": "mooduo_financeiro"},
     {"key": "apps", "name": "Apps", "href": "/modulos", "module": "mooduo_core",
-     "prefixes": ("/modulos", "/studio"), "menus": [("Módulos", "/modulos"), ("Modelos e campos", "/studio/modelos"),
-                                                   ("Visões", "/studio/visoes"), ("Ações do servidor", "/studio/acoes"),
-                                                   ("Auditoria", "/studio/auditoria")]},
+     "prefixes": ("/modulos",), "menus": [("Módulos", "/modulos"), ("Técnico", "/configuracoes/tecnico/modelos")]},
+    # Como Configurações do Odoo: Configurações Gerais, Usuários e Empresas e Técnico (o Studio mora em Técnico).
     {"key": "configuracoes", "name": "Configurações", "href": "/configuracoes", "module": "mooduo_settings",
-     "prefixes": ("/configuracoes",), "menus": [
-         ("Configurações", "/configuracoes"),
-         ("Configurações Gerais", [("Empresas", "/configuracoes/empresas"), ("Usuários", "/configuracoes/usuarios")])]},
+     "prefixes": ("/configuracoes", "/studio"), "menus": [
+         ("Configurações Gerais", "/configuracoes"),
+         ("Usuários e Empresas", [("Usuários", "/configuracoes/usuarios"), ("Empresas", "/configuracoes/empresas")]),
+         ("Técnico", [("Modelos", "/configuracoes/tecnico/modelos"), ("Campos", "/configuracoes/tecnico/campos"),
+                      ("Visões", "/studio/visoes"), ("Ações do servidor", "/studio/acoes"),
+                      ("Regras de registro", "/configuracoes/tecnico/regras"),
+                      ("Direitos de acesso", "/configuracoes/tecnico/direitos"),
+                      ("Módulos (Apps)", "/modulos"), ("Auditoria", "/studio/auditoria")])]},
 ]
+# Menus que só administradores veem (as telas também recusam quem não é).
+ADMIN_MENUS = {"Usuários e Empresas", "Técnico"}
 MODULE_APP = {a["module"]: a["key"] for a in APPS if not a.get("href")}
 MODULE_APP.update({"mooduo_core": "catalogo", "mooduo_sync": "sincronizacao", "mooduo_pos_base": "pdv",
                    "mooduo_settings": "configuracoes"})
@@ -532,7 +538,7 @@ def active_menu(request: Request, menus: list) -> str | None:
     return max(prefixes, key=len) if prefixes else (menus[0][1] if menus else None)
 
 
-templates.env.globals.update(url_with=url_with, active_menu=active_menu)
+templates.env.globals.update(url_with=url_with, active_menu=active_menu, ADMIN_MENUS=ADMIN_MENUS)
 
 
 def initials(nome: str) -> str:
@@ -1044,7 +1050,9 @@ def api_modulos():
 from .records import router as _records_router  # noqa: E402
 from .studio_web import router as _studio_router  # noqa: E402
 from .pdv_api import router as _pdv_router  # noqa: E402
+from .tecnico_web import router as _tecnico_router  # noqa: E402
 
 app.include_router(_records_router)
 app.include_router(_studio_router)
+app.include_router(_tecnico_router)
 app.include_router(_pdv_router)

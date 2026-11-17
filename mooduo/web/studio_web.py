@@ -283,6 +283,8 @@ def modelos(request: Request):
         ctx = admin_ctx(request)
     except NotAdmin:
         return _deny()
+    if request.query_params.get("studio") != "1":  # a lista agora fica em Configurações › Técnico › Modelos
+        return RedirectResponse("/configuracoes/tecnico/modelos", status_code=303)
     S = _S()
     with db.init_pool().connection() as conn:
         items = S.editable_models(conn)
@@ -306,7 +308,7 @@ async def modelo_novo(request: Request):
     if not mods:
         toast(request, "error", "Crie e instale um módulo antes de criar modelos.")
         return RedirectResponse("/studio/modulos/novo", status_code=303)
-    W = Wizard("modelo", "Novo modelo", [("Modelos e campos", "/studio/modelos"), ("Novo modelo", None)],
+    W = Wizard("modelo", "Novo modelo", [("Modelos", "/configuracoes/tecnico/modelos"), ("Novo modelo", None)],
                "/studio/modelos/novo", [
         {"title": "O que vai ser cadastrado", "help": "Um modelo é um tipo de cadastro novo, como Veículo ou Contrato.",
          "fields": [
@@ -376,7 +378,7 @@ async def campo_novo(request: Request):
         return RedirectResponse(f"/studio/modelos/{model}", status_code=303)
     label = registry.get(model)._description or model
     rel_types = ("many2one", "one2many", "many2many")
-    W = Wizard("campo", f"Novo campo em {label}", [("Modelos e campos", "/studio/modelos"), (label, f"/studio/modelos/{model}"),
+    W = Wizard("campo", f"Novo campo em {label}", [("Modelos", "/configuracoes/tecnico/modelos"), (label, f"/studio/modelos/{model}"),
                                                    ("Novo campo", None)], f"/studio/campos/novo?model={model}", [
         {"title": "O básico", "help": "O que o campo guarda.", "fields": [
             {"name": "module", "label": "Módulo", "type": "select", "options": mods, "required": True,

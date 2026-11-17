@@ -20,7 +20,6 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from psycopg.types.json import Jsonb
 
 from mooduo.addons.mooduo_core.models import Company, ancestors, is_admin  # noqa: F401  (is_admin reexportado)
 from mooduo.modules.manifest import ManifestError, load_manifests

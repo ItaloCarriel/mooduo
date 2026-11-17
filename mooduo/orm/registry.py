@@ -1,0 +1,20 @@
+"""Registro global de modelos e ganchos pós-escrita."""
+
+from __future__ import annotations
+
+from typing import Callable
+
+
+class Registry(dict):
+    def get(self, name):  # type: ignore[override]
+        try:
+            return self[name]
+        except KeyError:
+            raise KeyError(f"modelo {name!r} não está registrado (módulo instalado?)") from None
+
+
+registry: Registry = Registry()
+
+# Ganchos chamados na MESMA transação após create/write: fn(recordset, action)
+# O mooduo_sync registra aqui o gravador da outbox.
+post_write_hooks: list[Callable] = []

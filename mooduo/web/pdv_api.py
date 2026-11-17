@@ -71,3 +71,29 @@ def pdv_produto(request: Request, codigo: str):
         if not rec:
             raise HTTPException(404, "Produto não encontrado nesta loja.")
         return pdv_record(env, rec)
+
+
+@router.get("/api/pdv/clientes")
+def pdv_clientes(request: Request, q: str = "", limit: int = 50):
+    """Pessoas da loja para o caixa: nome, documento, endereço, limite, classe, preço e senha."""
+    from ..addons.mooduo_clientes.models import buscar_pessoas, pdv_pessoa
+
+    ctx = load_context(request)
+    with _pdv_env(ctx) as env:
+        recs = buscar_pessoas(env, q, limit=max(1, min(limit, 200)))
+        return {"empresa_id": str(ctx["company_id"]), "clientes": [pdv_pessoa(env, r) for r in recs]}
+
+
+@router.get("/api/pdv/clientes/{codigo}")
+def pdv_cliente(request: Request, codigo: str):
+    """Uma pessoa pelo código gerado no cadastro."""
+    from ..addons.mooduo_clientes.models import pdv_pessoa
+
+    ctx = load_context(request)
+    if not codigo.isdigit() or len(codigo) > 18:
+        raise HTTPException(404, "Cliente não encontrado nesta loja.")
+    with _pdv_env(ctx) as env:
+        rec = env["core.parceiro"].search(Filter.eq("codigo", int(codigo)), limit=1)
+        if not rec:
+            raise HTTPException(404, "Cliente não encontrado nesta loja.")
+        return pdv_pessoa(env, rec)

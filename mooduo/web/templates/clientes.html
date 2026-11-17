@@ -1,30 +1,93 @@
 {% extends "base.html" %}
 {% block title %}Clientes{% endblock %}
 {% block content %}
-<div class="page-head">
-  <h1>Clientes</h1>
-  <div class="head-actions"><a class="btn btn-primary btn-lg" href="/clientes/novo">Novo cliente</a></div>
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">
+    <a class="o-btn o-btn-primary" href="/clientes/novo">Novo</a>
+    {{ ui.breadcrumbs([('Clientes', None)]) }}
+  </div>
+  <div class="o-cp-center">
+    {{ ui.searchview('/clientes', q, facets, filter_options, f, group_options, g, {'f': f, 'g': g}, 'Buscar por nome, CPF, CNPJ ou e-mail…') }}
+    <div class="o-cp-selection" hidden data-selection-bar>
+      <span class="o-selection-count"><b data-selection-count>0</b> selecionado(s)</span>
+      <button type="button" class="o-btn o-btn-link" data-selection-clear>Limpar seleção</button>
+      <button type="submit" form="bulk-form" class="o-btn o-btn-secondary">{{ ui.icon('archive') }} Arquivar</button>
+    </div>
+  </div>
+  <div class="o-cp-right">
+    {% if not groups %}{{ ui.pager(offset, limit, total) }}{% endif %}
+    {{ ui.view_switcher(view) }}
+  </div>
 </div>
-<form class="search" method="get" action="/clientes" role="search">
-  <input type="search" name="q" value="{{ q }}" placeholder="Buscar por nome, CPF ou CNPJ" aria-label="Buscar clientes">
-  <button class="btn btn-ghost" type="submit">Buscar</button>
-</form>
-{% if clientes %}
-<table class="list">
-  <thead><tr><th>Cliente</th><th>Contato</th><th>Empresa</th><th>Nuvem</th></tr></thead>
-  <tbody>
-  {% for c in clientes %}
-  <tr>
-    <td><span class="strong">{{ c.display_name }}</span></td>
-    <td>{{ c.telefone or '' }}{% if c.email %}<br><small>{{ c.email }}</small>{% endif %}</td>
-    <td>{% if c.shared %}<span class="badge badge-shared">Todas as empresas</span>{% elif c.company_id in names %}{{ names[c.company_id] }}{% else %}<span class="badge">Compartilhado com você</span>{% endif %}</td>
-    <td>{% if c.sync_status == 'synced' %}<span class="state state-ok">✓ Na nuvem</span>{% else %}<span class="state state-wait">◷ Aguardando envio</span>{% endif %}</td>
-  </tr>
-  {% endfor %}
-  </tbody>
-</table>
-<p class="muted">{{ plural(clientes|length, 'cliente', 'clientes') }}.</p>
+
+<div class="o-content">
+{% if records %}
+  {% if view == 'kanban' %}
+  {% macro kcard(c) %}
+    <a class="o-kanban-record o-kanban-contact" href="/clientes/{{ c.id }}">
+      <span class="o-avatar o-avatar-xl o-avatar-tone-{{ (c.nome|length) % 4 }}">{{ c.nome|initials }}</span>
+      <div class="o-k-main">
+        <div class="o-k-title">{{ c.nome }}</div>
+        {% if c.cpf_cnpj %}<div class="o-k-sub mono">{{ c.display_name.split(' — ')[-1] }}</div>{% endif %}
+        {% if c.telefone %}<div class="o-k-line">{{ ui.icon('phone') }} {{ c.telefone }}</div>{% endif %}
+        {% if c.email %}<div class="o-k-line">{{ ui.icon('mail') }} {{ c.email }}</div>{% endif %}
+        <div class="o-k-foot">
+          <span class="o-tag {% if c.shared %}o-tag-shared{% endif %}">{% if c.shared %}Todas as empresas{% elif c.company_id in names %}{{ names[c.company_id] }}{% else %}Compartilhado com você{% endif %}</span>
+          <span class="o-dot {{ 'ok' if c.sync_status == 'synced' else 'wait' }}" title="{{ 'Na nuvem' if c.sync_status == 'synced' else 'Aguardando envio' }}"></span>
+        </div>
+      </div>
+    </a>
+  {% endmacro %}
+    {% if groups %}
+      <div class="o-kanban-grouped">
+      {% for label, recs in groups %}
+        <section class="o-kanban-group"><header><b>{{ label }}</b> <span class="o-count">{{ recs|length }}</span></header>
+          {% for c in recs %}{{ kcard(c) }}{% endfor %}</section>
+      {% endfor %}
+      </div>
+    {% else %}
+      <div class="o-kanban">{% for c in records %}{{ kcard(c) }}{% endfor %}</div>
+    {% endif %}
+  {% else %}
+  <form id="bulk-form" method="post" action="/clientes/arquivar" data-bulk
+        data-confirm="Os clientes selecionados somem das listas, mas o histórico continua salvo." data-confirm-title="Arquivar clientes?" data-confirm-ok="Arquivar">
+    <input type="hidden" name="back" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}">
+    <table class="o-list">
+      <thead><tr>
+        <th class="o-list-select"><input type="checkbox" data-select-all aria-label="Selecionar todos"></th>
+        <th>Cliente</th><th>CPF/CNPJ</th><th>Telefone</th><th>E-mail</th><th>Empresa</th><th>Nuvem</th>
+      </tr></thead>
+      {% macro row(c) %}
+        <tr data-href="/clientes/{{ c.id }}">
+          <td class="o-list-select"><input type="checkbox" name="ids" value="{{ c.id }}" aria-label="Selecionar {{ c.nome }}"></td>
+          <td><a class="o-row-link" href="/clientes/{{ c.id }}">{{ c.nome }}</a></td>
+          <td class="mono o-muted">{% if c.cpf_cnpj %}{{ c.display_name.split(' — ')[-1] }}{% endif %}</td>
+          <td>{{ c.telefone or '' }}</td>
+          <td class="o-muted">{{ c.email or '' }}</td>
+          <td>{% if c.shared %}<span class="o-tag o-tag-shared">Todas as empresas</span>{% elif c.company_id in names %}{{ names[c.company_id] }}{% else %}<span class="o-tag">Compartilhado com você</span>{% endif %}</td>
+          <td>{{ ui.cloud_state(c.sync_status) }}</td>
+        </tr>
+      {% endmacro %}
+      {% if groups %}
+        {% for label, recs in groups %}
+        <tbody class="o-list-group" data-group>
+          <tr class="o-group-header" data-group-toggle><th colspan="7">{{ ui.icon('chev-down', 'o-group-caret') }} {{ label }} <span class="o-count">{{ recs|length }}</span></th></tr>
+          {% for c in recs %}{{ row(c) }}{% endfor %}
+        </tbody>
+        {% endfor %}
+      {% else %}
+        <tbody>{% for c in records %}{{ row(c) }}{% endfor %}</tbody>
+      {% endif %}
+    </table>
+  </form>
+  {% endif %}
 {% else %}
-<div class="empty card"><p>Nenhum cliente encontrado.</p><a class="btn btn-primary btn-lg" href="/clientes/novo">Cadastrar cliente</a></div>
+  <div class="o-nocontent">
+    {{ ui.app_icon('contatos', 64) }}
+    <p class="o-nocontent-title">{% if q or f %}Nenhum cliente encontrado{% if q %} para “{{ q }}”{% endif %}.{% else %}Nenhum cliente encontrado.{% endif %}</p>
+    <p>{% if q or f %}Tente outra palavra ou remova os filtros da busca.{% else %}Cadastre clientes para emitir notas com CPF e acompanhar quem compra.{% endif %}</p>
+    <a class="o-btn o-btn-primary o-btn-lg" href="/clientes/novo">Cadastrar cliente</a>
+  </div>
 {% endif %}
+</div>
 {% endblock %}

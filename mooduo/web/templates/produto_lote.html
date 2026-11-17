@@ -1,17 +1,29 @@
 {% extends "base.html" %}
 {% block title %}Cadastrar vários produtos{% endblock %}
 {% block content %}
-<a class="back" href="/produtos">← Produtos</a>
-<h1>Cadastrar vários produtos</h1>
-<p class="lead">Uma linha por produto: <span class="mono">SKU; Nome; Preço; NCM (opcional)</span>. Ou entram todos, ou nenhum.</p>
-{% if error %}<div class="alert alert-error" role="alert"><b>Não foi salvo.</b> {{ error }}</div>{% endif %}
-<form method="post" action="/produtos/lote" class="card form" data-loading>
-  <label>Produtos
-    <textarea name="texto" rows="8" class="mono" placeholder="BOLO-FUBA; Bolo de fubá; 15,00&#10;CAFE-COAR; Café coado 200ml; 6,50; 21011110" required>{{ texto }}</textarea>
-  </label>
-  <div class="form-actions">
-    <a class="btn btn-ghost" href="/produtos">Cancelar</a>
-    <button class="btn btn-primary btn-lg" type="submit" data-loading-text="Salvando…">Salvar todos</button>
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Produtos', '/produtos'), ('Cadastrar vários', None)]) }}
+    <div class="o-form-buttons">
+      <button type="submit" form="lote-form" class="o-btn o-btn-primary" data-loading-text="Salvando…">Salvar todos</button>
+      <a class="o-btn o-btn-secondary" href="/produtos">Descartar</a>
+    </div>
   </div>
-</form>
+</div>
+<div class="o-content o-form-view o-form-single">
+  <div class="o-form-renderer">
+    {% if error %}<div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }}<div><b>Não foi salvo.</b> {{ error }}</div></div>{% endif %}
+    <form id="lote-form" method="post" action="/produtos/lote" class="o-form-sheet" data-loading>
+      <div class="o-title"><h1 class="o-title-static">Cadastrar vários produtos</h1>
+        <p class="o-muted">Serão criados em <b>{{ ctx.active_company }}</b>. Ou entram todos, ou nenhum.</p></div>
+      <ol class="o-steps">
+        <li><b>1</b> Uma linha por produto</li>
+        <li><b>2</b> Separe com ponto e vírgula: <span class="mono">SKU; Nome; Preço; NCM (opcional)</span></li>
+        <li><b>3</b> Clique em <b>Salvar todos</b></li>
+      </ol>
+      <label class="o-label" for="f-texto">Produtos</label>
+      <textarea id="f-texto" name="texto" rows="9" class="mono" placeholder="BOLO-FUBA; Bolo de fubá; 15,00&#10;CAFE-COAR; Café coado 200ml; 6,50; 21011110" required autofocus>{{ texto }}</textarea>
+    </form>
+  </div>
+</div>
 {% endblock %}

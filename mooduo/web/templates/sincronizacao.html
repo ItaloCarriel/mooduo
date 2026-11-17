@@ -1,34 +1,43 @@
 {% extends "base.html" %}
 {% block title %}Sincronização{% endblock %}
 {% block content %}
-<div class="page-head">
-  <h1>Sincronização</h1>
-  <form method="post" action="/sincronizacao/enviar" data-loading class="head-actions">
-    <button class="btn btn-primary btn-lg" type="submit" data-loading-text="Enviando…">Enviar agora</button>
-  </form>
+{% set filter_panel %}
+<div class="o-search-col">
+  <h3>{{ ui.icon('filter') }} Filtros</h3>
+  <a class="o-search-opt {% if ver == 'pendentes' %}on{% endif %}" href="{{ url_with(request, ver='todos' if ver == 'pendentes' else 'pendentes') }}"><span class="o-check">{% if ver == 'pendentes' %}{{ ui.icon('check') }}{% endif %}</span>Aguardando envio</a>
+</div>
+<div class="o-search-col">
+  <h3>{{ ui.icon('layers') }} Agrupar por</h3>
+  {% for key, label in group_options %}
+  <a class="o-search-opt {% if key == g %}on{% endif %}" href="{{ url_with(request, g=None if key == g else key) }}"><span class="o-check">{% if key == g %}{{ ui.icon('check') }}{% endif %}</span>{{ label }}</a>
+  {% endfor %}
+</div>
+{% endset %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    <form method="post" action="/sincronizacao/enviar" data-loading>
+      <button class="o-btn o-btn-primary" type="submit" data-loading-text="Enviando…">{{ ui.icon('send') }} Enviar agora</button>
+    </form>
+    {{ ui.breadcrumbs([('Sincronização', None)]) }}
+  </div>
+  <div class="o-cp-center">
+    {{ ui.searchview('/sincronizacao', q, facets, [], [], [], g, {'ver': ver, 'g': g}, 'Buscar por produto, cliente ou SKU…', custom_filters=filter_panel) }}
+  </div>
+  <div class="o-cp-right"><span class="o-pager-value">{{ plural(total, 'registro', 'registros') }}</span></div>
 </div>
 
-<div class="status-card sync-{{ sync.kind }}">
-  <span class="dot" aria-hidden="true"></span>
-  <div><strong>{{ sync.title }}</strong><p>{{ sync.detail }}</p></div>
-</div>
-<p class="muted">Tudo o que você cadastra fica salvo primeiro aqui no balcão e é enviado para a nuvem em segundo plano. Se a internet cair, nada se perde.</p>
+<div class="o-content">
+  <div class="o-sync-banner o-sync-{{ sync.kind }}">
+    <span class="o-sync-ico" aria-hidden="true">{{ ui.icon({'ok': 'cloud-check', 'syncing': 'refresh-cw', 'local': 'cloud-off'}.get(sync.kind, 'alert')) }}</span>
+    <div><strong>{{ sync.title }}</strong><p>{{ sync.detail }} Tudo o que você cadastra fica salvo primeiro aqui no balcão; se a internet cair, nada se perde.</p></div>
+  </div>
 
-<div class="segmented" role="tablist">
-  <a href="/sincronizacao?ver=pendentes" class="{% if ver == 'pendentes' %}active{% endif %}">Aguardando envio</a>
-  <a href="/sincronizacao?ver=todos" class="{% if ver != 'pendentes' %}active{% endif %}">Histórico</a>
-</div>
-
-{% if events %}
-<table class="list">
-  <thead><tr><th>O quê</th><th>Empresa</th><th>Quando</th><th>Situação</th></tr></thead>
-  <tbody>
-  {% for e in events %}
+{% macro row(e) %}
   <tr>
     <td>
-      <span class="strong">{{ EVENT_LABELS.get(e.event_type, e.event_type) }}</span>
-      <br><small>{{ e.payload.get('nome') or e.payload.get('sku') or '' }}</small>
-      <details class="tech"><summary>Detalhes técnicos</summary>
+      <span class="o-strong">{{ EVENT_LABELS.get(e.event_type, e.event_type) }}</span>
+      <span class="o-muted"> · {{ e.payload.get('nome') or e.payload.get('sku') or '' }}</span>
+      <details class="o-tech"><summary>Detalhes técnicos</summary>
         <dl class="mono">
           <dt>Evento</dt><dd>{{ e.event_type }}@v{{ e.schema_version }} · #{{ e.seq }}</dd>
           <dt>Chave de idempotência</dt><dd>{{ e.idempotency_key }}</dd>
@@ -39,18 +48,33 @@
       </details>
     </td>
     <td>{{ names.get(e.company_id, e.company_id) }}</td>
-    <td>{{ e.created_at|dt }}</td>
+    <td class="o-muted">{{ e.created_at|dt }}</td>
     <td>
-      {% if e.status == 'acked' %}<span class="state state-ok">✓ Na nuvem</span>
-      {% elif e.status in ('rejected','dead') %}<span class="state state-err">! {{ STATUS_LABELS[e.status] }}</span>
-      {% else %}<span class="state state-wait">◷ {{ STATUS_LABELS[e.status] }}{% if e.attempts %} · {{ plural(e.attempts, 'tentativa', 'tentativas') }}{% endif %}</span>{% endif %}
+      {{ ui.cloud_state(e.status) }}{% if e.status in ('pending', 'sending') and e.attempts %} <small class="o-muted">{{ plural(e.attempts, 'tentativa', 'tentativas') }}</small>{% endif %}
     </td>
   </tr>
-  {% endfor %}
-  </tbody>
-</table>
+{% endmacro %}
+{% if events %}
+  <table class="o-list">
+    <thead><tr><th>O quê</th><th>Empresa</th><th>Quando</th><th>Situação</th></tr></thead>
+    {% if groups %}
+      {% for label, evs in groups %}
+      <tbody class="o-list-group" data-group>
+        <tr class="o-group-header" data-group-toggle><th colspan="4">{{ ui.icon('chev-down', 'o-group-caret') }} {{ label }} <span class="o-count">{{ evs|length }}</span></th></tr>
+        {% for e in evs %}{{ row(e) }}{% endfor %}
+      </tbody>
+      {% endfor %}
+    {% else %}
+      <tbody>{% for e in events %}{{ row(e) }}{% endfor %}</tbody>
+    {% endif %}
+  </table>
 {% else %}
-<div class="empty card"><p>{% if ver == 'pendentes' %}✓ Nada aguardando envio. Tudo já está na nuvem.{% else %}Nenhum registro ainda.{% endif %}</p></div>
+  <div class="o-nocontent">
+    {{ ui.app_icon('sincronizacao', 64) }}
+    <p class="o-nocontent-title">{% if ver == 'pendentes' %}Nada aguardando envio. Tudo já está na nuvem.{% else %}Nenhum registro ainda.{% endif %}</p>
+    {% if ver == 'pendentes' %}<p><a href="{{ url_with(request, ver='todos') }}">Ver o histórico de envios</a></p>{% endif %}
+  </div>
 {% endif %}
-<p class="muted small">Nuvem configurada: <span class="mono">{{ cloud_url }}</span></p>
+  <p class="o-muted small o-foot-note">Nuvem configurada: <span class="mono">{{ cloud_url }}</span></p>
+</div>
 {% endblock %}

@@ -209,7 +209,7 @@ def relay_once(conn, cloud_url: str, *, batch_size: int = 500, timeout: float = 
                         (r["seq"],),
                     )
                     tbl = r["aggregate_type"].replace(".", "_")
-                    if tbl in ("core_produto", "core_parceiro"):
+                    if tbl in ("core_produto", "core_parceiro", "settings_value"):
                         conn.execute(
                             f"UPDATE {tbl} SET sync_status='synced', cloud_synced_at=now() "
                             "WHERE id=%s AND version=%s",

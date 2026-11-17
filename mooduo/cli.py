@@ -39,11 +39,13 @@ def main(argv: list[str] | None = None) -> int:
     elif a.cmd == "relay":
         from .modules.installer import import_models
 
-        import_models(["mooduo_core", "mooduo_sync"])
+        import_models(["mooduo_core", "mooduo_sync", "mooduo_settings"])
+        from .addons.mooduo_settings.models import sync_config
         from .addons.mooduo_sync.models import relay_once
 
         with db.connect(settings) as conn:
-            print(relay_once(conn, settings.cloud_url))
+            cfg = sync_config(conn)  # Configurações › Sincronização (ou a instalação)
+            print(relay_once(conn, cfg["cloud_url"], batch_size=cfg["lote"]))
     elif a.cmd == "serve":
         import uvicorn
 

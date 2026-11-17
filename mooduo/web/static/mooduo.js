@@ -148,6 +148,33 @@
     }, true);
   });
 
+  // Configurações: busca instantânea e destaque da seção visível na barra lateral.
+  var sSearch = $("[data-settings-search]");
+  if (sSearch) {
+    var norm = function (t) { return (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); };
+    var boxes = $$(".o-setting-box");
+    sSearch.addEventListener("input", function () {
+      var q = norm(sSearch.value.trim()), any = false;
+      boxes.forEach(function (b) { b.hidden = !!q && norm(b.dataset.search).indexOf(q) < 0; });
+      $$("[data-settings-group]").forEach(function (g) { g.hidden = !$$(".o-setting-box", g).some(function (b) { return !b.hidden; }); });
+      $$("[data-settings-section]").forEach(function (s) {
+        var vis = $$("[data-settings-group]", s).some(function (g) { return !g.hidden; });
+        s.hidden = !vis; any = any || vis;
+        var tab = $("[data-settings-tab='" + s.dataset.settingsSection + "']"); if (tab) tab.hidden = !vis;
+      });
+      var empty = $("[data-settings-empty]"); if (empty) empty.hidden = any;
+    });
+    var tabs = $$("[data-settings-tab]");
+    var setActive = function (key) { tabs.forEach(function (t) { t.classList.toggle("active", t.dataset.settingsTab === key); }); };
+    tabs.forEach(function (t) { t.addEventListener("click", function () { setActive(t.dataset.settingsTab); }); });
+    if ("IntersectionObserver" in window) {
+      var io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (e) { if (e.isIntersecting) setActive(e.target.dataset.settingsSection); });
+      }, { rootMargin: "-120px 0px -60% 0px" });
+      $$("[data-settings-section]").forEach(function (s) { io.observe(s); });
+    }
+  }
+
   // Indicador de sincronização: atualiza a cada 10 s, sem recarregar a página.
   var pill = document.getElementById("sync-pill");
   var ICON = { ok: "cloud-check", syncing: "refresh-cw", local: "cloud-off", error: "alert" };

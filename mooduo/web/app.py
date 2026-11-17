@@ -11,7 +11,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 import psycopg
-from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi import FastAPI, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -115,6 +115,11 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Mooduo", version=__version__, lifespan=lifespan)
 app.add_middleware(SessionMiddleware, secret_key=settings.secret_key, same_site="lax", max_age=60 * 60 * 12)
 app.mount("/static", StaticFiles(directory=str(HERE / "static")), name="static")
+# Design System (mooduo_design/: tokens, componentes e ícones do Brand Book)
+DESIGN_DIR = HERE.parent.parent / "mooduo_design"
+if DESIGN_DIR.is_dir():
+    app.mount("/design", StaticFiles(directory=str(DESIGN_DIR)), name="design")
+templates.env.globals["has_design"] = DESIGN_DIR.is_dir()
 
 
 # ---------------------------------------------------------------------------
@@ -197,6 +202,9 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
     data = {"request": request, "ctx": ctx, "toast": toast, **kw}
     if ctx:
         data["sync"] = sync_status(ctx)
+        with db.init_pool().connection() as conn:
+            data["apps"] = apps_for(installed_modules(conn))
+        data["current_app"] = current_app(request.url.path)
     return templates.TemplateResponse(request, name, data)
 
 
@@ -290,7 +298,220 @@ def switch_company(request: Request, company_id: str = Form(...), show_all: str 
 
 
 # ---------------------------------------------------------------------------
-# Início
+# Apps (menu principal, no estilo do cliente web do Odoo 19)
+# ---------------------------------------------------------------------------
+# Cada app tem: chave, nome, rota inicial, módulo que o habilita e menus próprios.
+# Apps de módulos ainda não instalados aparecem na grade como "Em breve".
+APPS: list[dict] = [
+    {"key": "catalogo", "name": "Catálogo", "href": "/produtos", "module": "mooduo_core",
+     "prefixes": ("/produtos",), "menus": [("Produtos", "/produtos"), ("Cadastrar vários", "/produtos/lote")]},
+    {"key": "contatos", "name": "Contatos", "href": "/clientes", "module": "mooduo_core",
+     "prefixes": ("/clientes",), "menus": [("Clientes", "/clientes")]},
+    {"key": "sincronizacao", "name": "Sincronização", "href": "/sincronizacao", "module": "mooduo_sync",
+     "prefixes": ("/sincronizacao",),
+     "menus": [("Aguardando envio", "/sincronizacao?ver=pendentes"), ("Histórico", "/sincronizacao?ver=todos")]},
+    {"key": "pdv", "name": "PDV Varejo", "module": "mooduo_pos_retail"},
+    {"key": "restaurante", "name": "Restaurante", "module": "mooduo_pos_restaurant"},
+    {"key": "servicos", "name": "Serviços", "module": "mooduo_service"},
+    {"key": "fiscal", "name": "Fiscal", "module": "mooduo_fiscal_br"},
+    {"key": "financeiro", "name": "Financeiro", "module": "mooduo_financeiro"},
+    {"key": "apps", "name": "Apps", "href": "/modulos", "module": "mooduo_core",
+     "prefixes": ("/modulos",), "menus": [("Módulos", "/modulos")]},
+]
+MODULE_APP = {a["module"]: a["key"] for a in APPS if not a.get("href")}
+MODULE_APP.update({"mooduo_core": "catalogo", "mooduo_sync": "sincronizacao", "mooduo_pos_base": "pdv"})
+
+
+def installed_modules(conn) -> set[str]:
+    return {r[0] for r in conn.execute("SELECT name FROM mooduo_module_state WHERE state='installed'")}
+
+
+def apps_for(installed: set[str]) -> list[dict]:
+    out = []
+    for a in APPS:
+        ready = bool(a.get("href")) and a["module"] in installed
+        out.append({**a, "ready": ready})
+    return out
+
+
+def current_app(path: str) -> dict | None:
+    for a in APPS:
+        if any(path.startswith(p) for p in a.get("prefixes", ())):
+            return a
+    return None
+
+
+def url_with(request: Request, **changes) -> str:
+    """URL da página atual trocando parâmetros (None remove; listas viram repetidos)."""
+    params: dict[str, list[str]] = {}
+    for k, v in request.query_params.multi_items():
+        params.setdefault(k, []).append(v)
+    for k, v in changes.items():
+        if v is None or v == [] or v == "":
+            params.pop(k, None)
+        elif isinstance(v, (list, tuple, set)):
+            params[k] = [str(x) for x in v]
+        else:
+            params[k] = [str(v)]
+    if "offset" not in changes and any(k in changes for k in ("q", "f", "g")):
+        params.pop("offset", None)
+    from urllib.parse import urlencode
+
+    qs = urlencode([(k, x) for k, vs in params.items() for x in vs])
+    return request.url.path + ("?" + qs if qs else "")
+
+
+def active_menu(request: Request, menus: list) -> str | None:
+    """Item de menu do app que corresponde à página atual."""
+    path, query = request.url.path, request.url.query
+    best = None
+    for _label, href in menus:
+        hpath, _, hq = href.partition("?")
+        if hpath == path and hq and hq in query:
+            return href
+        if hpath == path and best is None:
+            best = href
+    if best:
+        return best
+    prefixes = [h for _l, h in menus if path.startswith(h.partition("?")[0])]
+    return max(prefixes, key=len) if prefixes else (menus[0][1] if menus else None)
+
+
+templates.env.globals.update(url_with=url_with, active_menu=active_menu)
+
+
+def initials(nome: str) -> str:
+    parts = [p for p in (nome or "?").split("(")[0].split() if p] or ["?"]
+    return (parts[0][0] + (parts[-1][0] if len(parts) > 1 else "")).upper()
+
+
+templates.env.filters["initials"] = initials
+
+
+# ---------------------------------------------------------------------------
+# Busca (search view): filtros, agrupamento, paginação
+# ---------------------------------------------------------------------------
+PAGE_SIZE = 80
+
+# Filtros do mesmo grupo se somam com OU; grupos diferentes, com E (como no Odoo).
+CADASTRO_FILTERS = {
+    "minha": ("empresa", "Desta empresa", lambda ctx: Filter.eq("company_id", ctx["company_id"])),
+    "compartilhados": ("empresa", "Compartilhados", lambda ctx: Filter.is_null("company_id")),
+    "pendentes": ("nuvem", "Aguardando envio", lambda ctx: Filter.ne("sync_status", "synced")),
+    "na_nuvem": ("nuvem", "Na nuvem", lambda ctx: Filter.eq("sync_status", "synced")),
+}
+CADASTRO_GROUPS = {"empresa": "Empresa", "nuvem": "Situação na nuvem"}
+
+
+def build_filter(ctx: dict, selected: list[str], spec: dict):
+    groups: dict[str, list] = {}
+    for key in selected:
+        if key in spec:
+            g, _label, fn = spec[key]
+            groups.setdefault(g, []).append(fn(ctx))
+    nodes = [Filter.or_(*items) if len(items) > 1 else items[0] for items in groups.values()]
+    return Filter.and_(*nodes) if nodes else Filter.TRUE
+
+
+def company_label(rec, names: dict) -> str:
+    if rec.shared:
+        return "Todas as empresas"
+    return names.get(rec.company_id, "Compartilhado com você")
+
+
+def cadastro_group_key(rec, group: str, names: dict) -> str:
+    if group == "empresa":
+        return company_label(rec, names)
+    return "Na nuvem" if rec.sync_status == "synced" else "Aguardando envio"
+
+
+def run_search(ctx, env, model: str, text_filter, request: Request, q: str, f: list[str], g: str,
+               offset: int) -> dict:
+    dom = build_filter(ctx, f, CADASTRO_FILTERS)
+    if text_filter is not None:
+        dom = Filter.and_(dom, text_filter)
+    Model_ = env[model]
+    total = Model_.search_count(dom)
+    names = {c["id"]: c["nome"] for c in ctx["companies"]}
+    groups = None
+    if g in CADASTRO_GROUPS:
+        recs = Model_.search(dom, limit=1000)
+        groups = {}
+        for r in recs:
+            groups.setdefault(cadastro_group_key(r, g, names), []).append(r)
+        groups = sorted(groups.items())
+        offset = 0
+    else:
+        offset = max(0, min(offset, max(total - 1, 0)))
+        recs = Model_.search(dom, limit=PAGE_SIZE, offset=offset)
+    facets = [{"label": CADASTRO_FILTERS[k][1], "kind": "filter", "remove": url_with(request, f=[x for x in f if x != k])}
+              for k in f if k in CADASTRO_FILTERS]
+    if g in CADASTRO_GROUPS:
+        facets.append({"label": CADASTRO_GROUPS[g], "kind": "group", "remove": url_with(request, g=None)})
+    if q:
+        facets.insert(0, {"label": q, "kind": "text", "remove": url_with(request, q=None)})
+    return {"records": recs, "groups": groups, "total": total, "offset": offset, "limit": PAGE_SIZE,
+            "names": names, "facets": facets, "q": q, "f": f, "g": g,
+            "filter_options": [(k, v[0], v[1]) for k, v in CADASTRO_FILTERS.items()],
+            "group_options": list(CADASTRO_GROUPS.items())}
+
+
+def pick_view(request: Request, view: str | None, key: str, default: str = "list") -> str:
+    """Lembra a última visão escolhida (lista/kanban) por app, na sessão."""
+    views = request.session.setdefault("views", {})
+    if view in ("list", "kanban"):
+        views[key] = view
+        request.session["views"] = views
+        return view
+    return views.get(key, default)
+
+
+# ---------------------------------------------------------------------------
+# Histórico do registro (chatter): eventos da outbox com o que mudou
+# ---------------------------------------------------------------------------
+TRACKED = {
+    "core.produto": [("nome", "Nome"), ("sku", "SKU"), ("preco_base", "Preço"), ("uom", "Unidade"),
+                     ("ncm", "NCM"), ("gtin", "Código de barras"), ("company_id", "Empresa")],
+    "core.parceiro": [("nome", "Nome"), ("cpf_cnpj", "CPF/CNPJ"), ("telefone", "Telefone"),
+                      ("email", "E-mail"), ("company_id", "Empresa")],
+}
+
+
+def record_log(env, model: str, rid: uuid.UUID, names: dict) -> list[dict]:
+    events = env["sync.outbox"].search(Filter.eq("aggregate_id", rid), order="seq", limit=200)
+    out, prev = [], None
+    for e in events:
+        pl = e.payload or {}
+        changes = []
+        if prev is not None:
+            for fld, label in TRACKED.get(model, []):
+                old, new = prev.get(fld), pl.get(fld)
+                if str(old or "") != str(new or ""):
+                    if fld == "preco_base":
+                        old, new = brl(old or 0), brl(new or 0)
+                    elif fld == "company_id":
+                        old = "Todas as empresas" if not old else names.get(uuid.UUID(old), "Outra empresa")
+                        new = "Todas as empresas" if not new else names.get(uuid.UUID(new), "Outra empresa")
+                    changes.append({"label": label, "old": old or "—", "new": new or "—"})
+        out.append({"title": EVENT_LABELS.get(e.event_type, e.event_type), "when": e.created_at,
+                    "status": e.status, "version": e.aggregate_version, "changes": changes,
+                    "action": e.event_type.rsplit(".", 1)[-1]})
+        prev = pl
+    out.reverse()
+    return out
+
+
+def neighbours(env, model: str, rid: uuid.UUID) -> dict:
+    ids = env[model].search(limit=1000).ids
+    if rid not in ids:
+        return {"index": 0, "total": len(ids), "prev": None, "next": None}
+    i = ids.index(rid)
+    return {"index": i + 1, "total": len(ids), "prev": ids[i - 1] if i > 0 else ids[-1],
+            "next": ids[i + 1] if i + 1 < len(ids) else ids[0]}
+
+
+# ---------------------------------------------------------------------------
+# Início (grade de apps)
 # ---------------------------------------------------------------------------
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request):
@@ -305,24 +526,44 @@ def home(request: Request):
 
 
 # ---------------------------------------------------------------------------
-# Produtos
+# Produtos (app Catálogo)
 # ---------------------------------------------------------------------------
 @app.get("/produtos", response_class=HTMLResponse)
-def produtos(request: Request, q: str = ""):
+def produtos(request: Request, q: str = "", f: list[str] = Query(default=[]), g: str = "",
+             view: str | None = None, offset: int = 0):
     ctx = load_context(request)
+    q = q.strip()
     with env_of(ctx) as env:
-        dom = Filter.TRUE
-        if q.strip():
-            dom = Filter.or_(Filter.ilike("nome", q.strip()), Filter.ilike("sku", q.strip()))
-        prods = env["core.produto"].search(dom, limit=500)
-        names = {c["id"]: c["nome"] for c in ctx["companies"]}
-    return render(request, "produtos.html", ctx, produtos=prods, q=q, names=names)
+        text = Filter.or_(Filter.ilike("nome", q), Filter.ilike("sku", q)) if q else None
+        res = run_search(ctx, env, "core.produto", text, request, q, f, g, offset)
+    return render(request, "produtos.html", ctx, view=pick_view(request, view, "produtos"), **res)
+
+
+def _produto_form_ctx(env, ctx, rec, form=None, **kw):
+    names = {c["id"]: c["nome"] for c in ctx["companies"]}
+    data = {"record": rec, "names": names, "form": form or {}, **kw}
+    if rec:
+        data["log"] = record_log(env, "core.produto", rec.id, names)
+        data["nav"] = neighbours(env, "core.produto", rec.id)
+        data["company_label"] = company_label(rec, names)
+    return data
+
+
+def _tab_for_error(msg: str | None) -> str:
+    return "fiscal" if msg and ("NCM" in msg or "código de barras" in msg.lower()) else "geral"
 
 
 @app.get("/produtos/novo", response_class=HTMLResponse)
 def produto_novo(request: Request):
     ctx = load_context(request)
-    return render(request, "produto_form.html", ctx, form={})
+    return render(request, "produto_form.html", ctx, record=None, form={"uom": "un"}, log=[], tab="geral")
+
+
+def _produto_vals(nome, sku, preco, ncm, gtin, uom) -> dict:
+    if not nome.strip() or not sku.strip():
+        raise ValueError("Preencha o nome e o SKU do produto.")
+    return {"nome": nome.strip(), "sku": sku.strip().upper(), "preco_base": parse_price(preco),
+            "ncm": only_digits(ncm), "gtin": only_digits(gtin), "uom": (uom or "un").strip()}
 
 
 @app.post("/produtos")
@@ -332,19 +573,16 @@ def produto_criar(request: Request, nome: str = Form(""), sku: str = Form(""), p
     ctx = load_context(request)
     form = dict(nome=nome, sku=sku, preco=preco, ncm=ncm, compartilhar=compartilhar, gtin=gtin, uom=uom)
     try:
-        if not nome.strip() or not sku.strip():
-            raise ValueError("Preencha o nome e o SKU do produto.")
         with env_of(ctx) as env:
-            p = env["core.produto"].create({
-                "nome": nome.strip(), "sku": sku.strip().upper(), "preco_base": parse_price(preco),
-                "ncm": only_digits(ncm), "gtin": only_digits(gtin), "uom": (uom or "un").strip(),
-                "shared": bool(compartilhar),
-            })
-            label = p.display_name
+            vals = _produto_vals(nome, sku, preco, ncm, gtin, uom)
+            p = env["core.produto"].create({**vals, "shared": bool(compartilhar)})
+            label, pid = p.display_name, p.id
     except Exception as exc:  # noqa: BLE001
-        return render(request, "produto_form.html", ctx, form=form, error=friendly_error(exc))
+        msg = friendly_error(exc)
+        return render(request, "produto_form.html", ctx, record=None, form=form, log=[], error=msg,
+                      tab=_tab_for_error(msg))
     toast(request, "success", f"Produto {label} salvo.")
-    return RedirectResponse("/produtos", status_code=303)
+    return RedirectResponse(f"/produtos/{pid}", status_code=303)
 
 
 @app.get("/produtos/lote", response_class=HTMLResponse)
@@ -375,7 +613,75 @@ def produto_lote(request: Request, texto: str = Form("")):
     return RedirectResponse("/produtos", status_code=303)
 
 
-@app.post("/produtos/{pid}/arquivar")
+def _bulk_archive(request: Request, model: str, ids: list[str], back: str, um: str, varios: str):
+    ctx = load_context(request)
+    try:
+        if not ids:
+            raise ValueError("Selecione pelo menos um registro na lista.")
+        with env_of(ctx) as env:
+            recs = env[model].browse(ids)
+            if len(recs) != len(set(ids)):
+                raise AccessError("registro inacessível")
+            n = len(recs)
+            recs.archive()
+    except Exception as exc:  # noqa: BLE001
+        toast(request, "error", friendly_error(exc))
+        return RedirectResponse(back, status_code=303)
+    toast(request, "success", f"{plural(n, um, varios)}.")
+    return RedirectResponse(back, status_code=303)
+
+
+@app.post("/produtos/arquivar")
+def produtos_arquivar_lote(request: Request, ids: list[str] = Form(default=[]), back: str = Form("/produtos")):
+    back = back if back.startswith("/produtos") else "/produtos"
+    return _bulk_archive(request, "core.produto", ids, back, "produto arquivado", "produtos arquivados")
+
+
+@app.get("/produtos/{pid:uuid}", response_class=HTMLResponse)
+def produto_abrir(request: Request, pid: uuid.UUID):
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        rec = env["core.produto"].browse([pid])
+        if not rec:
+            toast(request, "error", "Esse produto não está disponível nesta empresa. Troque a empresa no topo.")
+            return RedirectResponse("/produtos", status_code=303)
+        data = _produto_form_ctx(env, ctx, rec, tab=request.query_params.get("tab", "geral"))
+    return render(request, "produto_form.html", ctx, **data)
+
+
+@app.post("/produtos/{pid:uuid}")
+def produto_salvar(request: Request, pid: uuid.UUID, nome: str = Form(""), sku: str = Form(""),
+                   preco: str = Form(""), ncm: str = Form(""), compartilhar: str | None = Form(None),
+                   gtin: str = Form(""), uom: str = Form("un")):
+    ctx = load_context(request)
+    form = dict(nome=nome, sku=sku, preco=preco, ncm=ncm, compartilhar=compartilhar, gtin=gtin, uom=uom)
+    try:
+        with env_of(ctx) as env:
+            rec = env["core.produto"].browse([pid])
+            if not rec:
+                raise AccessError("produto inacessível")
+            vals = _produto_vals(nome, sku, preco, ncm, gtin, uom)
+            if bool(compartilhar) != bool(rec.shared):
+                vals["company_id"] = None if compartilhar else ctx["company_id"]
+            changed = {k: v for k, v in vals.items() if (rec._records[0].get(k) or None) != (v or None)
+                       and not (k == "preco_base" and Decimal(rec.preco_base or 0) == v)}
+            if changed:
+                rec.write(changed)
+            label = rec.display_name
+    except Exception as exc:  # noqa: BLE001
+        msg = friendly_error(exc)
+        with env_of(ctx) as env:
+            rec = env["core.produto"].browse([pid])
+            if not rec:
+                toast(request, "error", msg)
+                return RedirectResponse("/produtos", status_code=303)
+            data = _produto_form_ctx(env, ctx, rec, form=form, error=msg, tab=_tab_for_error(msg))
+        return render(request, "produto_form.html", ctx, **data)
+    toast(request, "success", f"{label} salvo." if changed else "Nada mudou: o produto já estava assim.")
+    return RedirectResponse(f"/produtos/{pid}", status_code=303)
+
+
+@app.post("/produtos/{pid:uuid}/arquivar")
 def produto_arquivar(request: Request, pid: uuid.UUID):
     ctx = load_context(request)
     try:
@@ -393,24 +699,41 @@ def produto_arquivar(request: Request, pid: uuid.UUID):
 
 
 # ---------------------------------------------------------------------------
-# Clientes
+# Clientes (app Contatos)
 # ---------------------------------------------------------------------------
 @app.get("/clientes", response_class=HTMLResponse)
-def clientes(request: Request, q: str = ""):
+def clientes(request: Request, q: str = "", f: list[str] = Query(default=[]), g: str = "",
+             view: str | None = None, offset: int = 0):
     ctx = load_context(request)
+    q = q.strip()
     with env_of(ctx) as env:
-        dom = Filter.TRUE
-        if q.strip():
-            dom = Filter.or_(Filter.ilike("nome", q.strip()), Filter.ilike("cpf_cnpj", only_digits(q) or q.strip()))
-        cli = env["core.parceiro"].search(dom, limit=500)
+        text = Filter.or_(Filter.ilike("nome", q), Filter.ilike("cpf_cnpj", only_digits(q) or q),
+                          Filter.ilike("email", q)) if q else None
+        res = run_search(ctx, env, "core.parceiro", text, request, q, f, g, offset)
+    return render(request, "clientes.html", ctx, view=pick_view(request, view, "clientes", "kanban"), **res)
+
+
+def _cliente_form_ctx(env, ctx, rec, form=None, **kw):
     names = {c["id"]: c["nome"] for c in ctx["companies"]}
-    return render(request, "clientes.html", ctx, clientes=cli, q=q, names=names)
+    data = {"record": rec, "names": names, "form": form or {}, **kw}
+    if rec:
+        data["log"] = record_log(env, "core.parceiro", rec.id, names)
+        data["nav"] = neighbours(env, "core.parceiro", rec.id)
+        data["company_label"] = company_label(rec, names)
+    return data
+
+
+def _cliente_vals(nome, cpf_cnpj, telefone, email) -> dict:
+    if not nome.strip():
+        raise ValueError("Preencha o nome do cliente.")
+    return {"nome": nome.strip(), "cpf_cnpj": only_digits(cpf_cnpj), "telefone": telefone.strip() or None,
+            "email": email.strip() or None}
 
 
 @app.get("/clientes/novo", response_class=HTMLResponse)
 def cliente_novo(request: Request):
     ctx = load_context(request)
-    return render(request, "cliente_form.html", ctx, form={})
+    return render(request, "cliente_form.html", ctx, record=None, form={}, log=[], tab="contato")
 
 
 @app.post("/clientes")
@@ -419,32 +742,112 @@ def cliente_criar(request: Request, nome: str = Form(""), cpf_cnpj: str = Form("
     ctx = load_context(request)
     form = dict(nome=nome, cpf_cnpj=cpf_cnpj, telefone=telefone, email=email, compartilhar=compartilhar)
     try:
-        if not nome.strip():
-            raise ValueError("Preencha o nome do cliente.")
         with env_of(ctx) as env:
-            c = env["core.parceiro"].create({
-                "nome": nome.strip(), "cpf_cnpj": only_digits(cpf_cnpj), "telefone": telefone.strip() or None,
-                "email": email.strip() or None, "shared": bool(compartilhar),
-            })
-            label = c.display_name
+            c = env["core.parceiro"].create({**_cliente_vals(nome, cpf_cnpj, telefone, email),
+                                             "shared": bool(compartilhar)})
+            label, cid = c.display_name, c.id
     except Exception as exc:  # noqa: BLE001
-        return render(request, "cliente_form.html", ctx, form=form, error=friendly_error(exc))
+        return render(request, "cliente_form.html", ctx, record=None, form=form, log=[],
+                      error=friendly_error(exc), tab="contato")
     toast(request, "success", f"Cliente {label} salvo.")
-    return RedirectResponse("/clientes", status_code=303)
+    return RedirectResponse(f"/clientes/{cid}", status_code=303)
+
+
+@app.post("/clientes/arquivar")
+def clientes_arquivar_lote(request: Request, ids: list[str] = Form(default=[]), back: str = Form("/clientes")):
+    back = back if back.startswith("/clientes") else "/clientes"
+    return _bulk_archive(request, "core.parceiro", ids, back, "cliente arquivado", "clientes arquivados")
+
+
+@app.get("/clientes/{cid:uuid}", response_class=HTMLResponse)
+def cliente_abrir(request: Request, cid: uuid.UUID):
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        rec = env["core.parceiro"].browse([cid])
+        if not rec:
+            toast(request, "error", "Esse cliente não está disponível nesta empresa. Troque a empresa no topo.")
+            return RedirectResponse("/clientes", status_code=303)
+        data = _cliente_form_ctx(env, ctx, rec, tab=request.query_params.get("tab", "contato"))
+    return render(request, "cliente_form.html", ctx, **data)
+
+
+@app.post("/clientes/{cid:uuid}")
+def cliente_salvar(request: Request, cid: uuid.UUID, nome: str = Form(""), cpf_cnpj: str = Form(""),
+                   telefone: str = Form(""), email: str = Form(""), compartilhar: str | None = Form(None)):
+    ctx = load_context(request)
+    form = dict(nome=nome, cpf_cnpj=cpf_cnpj, telefone=telefone, email=email, compartilhar=compartilhar)
+    try:
+        with env_of(ctx) as env:
+            rec = env["core.parceiro"].browse([cid])
+            if not rec:
+                raise AccessError("cliente inacessível")
+            vals = _cliente_vals(nome, cpf_cnpj, telefone, email)
+            if bool(compartilhar) != bool(rec.shared):
+                vals["company_id"] = None if compartilhar else ctx["company_id"]
+            changed = {k: v for k, v in vals.items() if (rec._records[0].get(k) or None) != (v or None)}
+            if changed:
+                rec.write(changed)
+            label = rec.display_name
+    except Exception as exc:  # noqa: BLE001
+        msg = friendly_error(exc)
+        with env_of(ctx) as env:
+            rec = env["core.parceiro"].browse([cid])
+            if not rec:
+                toast(request, "error", msg)
+                return RedirectResponse("/clientes", status_code=303)
+            data = _cliente_form_ctx(env, ctx, rec, form=form, error=msg, tab="contato")
+        return render(request, "cliente_form.html", ctx, **data)
+    toast(request, "success", f"{label} salvo." if changed else "Nada mudou: o cliente já estava assim.")
+    return RedirectResponse(f"/clientes/{cid}", status_code=303)
+
+
+@app.post("/clientes/{cid:uuid}/arquivar")
+def cliente_arquivar(request: Request, cid: uuid.UUID):
+    return _bulk_archive(request, "core.parceiro", [str(cid)], "/clientes", "cliente arquivado",
+                         "clientes arquivados")
 
 
 # ---------------------------------------------------------------------------
 # Sincronização (outbox)
 # ---------------------------------------------------------------------------
+SYNC_GROUPS = {"empresa": "Empresa", "situacao": "Situação", "tipo": "Tipo de registro"}
+
+
 @app.get("/sincronizacao", response_class=HTMLResponse)
-def sincronizacao(request: Request, ver: str = "pendentes"):
+def sincronizacao(request: Request, ver: str = "pendentes", g: str = "", q: str = ""):
     ctx = load_context(request)
+    q = q.strip()
     with env_of(ctx) as env:
         dom = Filter.in_("status", ["pending", "sending"]) if ver == "pendentes" else Filter.TRUE
-        events = env["sync.outbox"].search(dom, limit=200)
+        events = list(env["sync.outbox"].search(dom, limit=200))
     names = {c["id"]: c["nome"] for c in ctx["companies"]}
-    return render(request, "sincronizacao.html", ctx, events=events, ver=ver, names=names,
-                  relay=relay_state, cloud_url=settings.cloud_url)
+    if q:
+        ql = q.lower()
+        events = [e for e in events if ql in str((e.payload or {}).get("nome", "")).lower()
+                  or ql in str((e.payload or {}).get("sku", "")).lower()
+                  or ql in EVENT_LABELS.get(e.event_type, e.event_type).lower()]
+    groups = None
+    if g in SYNC_GROUPS:
+        groups = {}
+        for e in events:
+            if g == "empresa":
+                k = names.get(e.company_id, str(e.company_id))
+            elif g == "situacao":
+                k = STATUS_LABELS.get(e.status, e.status)
+            else:
+                k = "Produtos" if e.aggregate_type == "core.produto" else "Clientes"
+            groups.setdefault(k, []).append(e)
+        groups = sorted(groups.items())
+    facets = []
+    if q:
+        facets.append({"label": q, "kind": "text", "remove": url_with(request, q=None)})
+    if ver == "pendentes":
+        facets.append({"label": "Aguardando envio", "kind": "filter", "remove": url_with(request, ver="todos")})
+    if g in SYNC_GROUPS:
+        facets.append({"label": SYNC_GROUPS[g], "kind": "group", "remove": url_with(request, g=None)})
+    return render(request, "sincronizacao.html", ctx, events=events, groups=groups, ver=ver, names=names,
+                  relay=relay_state, cloud_url=settings.cloud_url, facets=facets, q=q, g=g,
+                  group_options=list(SYNC_GROUPS.items()), total=len(events))
 
 
 @app.post("/sincronizacao/enviar")
@@ -467,14 +870,30 @@ def sincronizar_agora(request: Request):
 
 
 # ---------------------------------------------------------------------------
-# Módulos
+# Módulos (app Apps)
 # ---------------------------------------------------------------------------
 @app.get("/modulos", response_class=HTMLResponse)
-def modulos(request: Request):
+def modulos(request: Request, view: str | None = None, f: str = "", q: str = ""):
     ctx = load_context(request)
     with db.init_pool().connection() as conn:
         mods = module_overview(conn, settings.addons_path)
-    return render(request, "modulos.html", ctx, mods=mods)
+    q = q.strip()
+    if f == "ativos":
+        mods_v = [m for m in mods if m["state"] == "installed"]
+    elif f == "em_breve":
+        mods_v = [m for m in mods if m["state"] != "installed"]
+    else:
+        mods_v = mods
+    if q:
+        mods_v = [m for m in mods_v if q.lower() in (m["display_name"] + " " + m["name"] + " " + (m["summary"] or "")).lower()]
+    facets = []
+    if q:
+        facets.append({"label": q, "kind": "text", "remove": url_with(request, q=None)})
+    if f in ("ativos", "em_breve"):
+        facets.append({"label": "Ativos" if f == "ativos" else "Em breve", "kind": "filter",
+                       "remove": url_with(request, f=None)})
+    return render(request, "modulos.html", ctx, mods=mods_v, all_mods=mods, view=pick_view(request, view, "modulos", "kanban"),
+                  facets=facets, f=f, q=q, module_app=MODULE_APP)
 
 
 # ---------------------------------------------------------------------------

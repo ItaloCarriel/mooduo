@@ -1,21 +1,57 @@
 {% extends "base.html" %}
-{% block title %}Módulos{% endblock %}
+{% block title %}Apps{% endblock %}
 {% block content %}
-<h1>Módulos</h1>
-<p class="lead">Na ordem em que são instalados. Cada módulo só entra depois de tudo de que ele depende.</p>
-<table class="list">
-  <thead><tr><th>#</th><th>Módulo</th><th>Depende de</th><th>Onde roda</th><th>Situação</th></tr></thead>
-  <tbody>
-  {% set where = {'both': 'Balcão e nuvem', 'node_first': 'Balcão primeiro', 'node_only': 'Só no balcão', 'cloud_only': 'Só na nuvem'} %}
-  {% for m in mods %}
-  <tr>
-    <td class="num">{{ m.ordem }}</td>
-    <td><span class="strong">{{ m.display_name }}</span> <small class="mono">{{ m.name }} {{ m.version }}</small><br><small>{{ m.summary }}</small></td>
-    <td>{% for d in m.depends %}<span class="badge mono">{{ d }}</span> {% else %}<small>—</small>{% endfor %}</td>
-    <td>{{ where.get(m.runtime, m.runtime) }}</td>
-    <td>{% if m.state == 'installed' %}<span class="state state-ok">✓ Ativo</span>{% elif not m.installable %}<span class="state state-muted">Em breve</span>{% else %}<span class="state state-wait">{{ m.state }}</span>{% endif %}</td>
-  </tr>
+{% set filter_panel %}
+<div class="o-search-col">
+  <h3>{{ ui.icon('filter') }} Filtros</h3>
+  {% for key, label in [('ativos', 'Ativos'), ('em_breve', 'Em breve')] %}
+  <a class="o-search-opt {% if f == key %}on{% endif %}" href="{{ url_with(request, f=None if f == key else key) }}"><span class="o-check">{% if f == key %}{{ ui.icon('check') }}{% endif %}</span>{{ label }}</a>
   {% endfor %}
-  </tbody>
-</table>
+</div>
+{% endset %}
+{% set where = {'both': 'Balcão e nuvem', 'node_first': 'Balcão primeiro', 'node_only': 'Só no balcão', 'cloud_only': 'Só na nuvem'} %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Módulos', None)]) }}</div>
+  <div class="o-cp-center">{{ ui.searchview('/modulos', q, facets, hidden={'f': f}, placeholder='Buscar módulo…', custom_filters=filter_panel) }}</div>
+  <div class="o-cp-right"><span class="o-pager-value">{{ plural(mods|length, 'módulo', 'módulos') }}</span>{{ ui.view_switcher(view) }}</div>
+</div>
+
+<div class="o-content">
+  <p class="o-muted o-intro">Na ordem em que são instalados. Cada módulo só entra depois de tudo de que ele depende.</p>
+{% if view == 'kanban' %}
+  <div class="o-kanban o-kanban-apps">
+  {% for m in mods %}
+    <article class="o-kanban-record o-module {% if m.state != 'installed' %}is-soon{% endif %}">
+      {{ ui.app_icon(module_app.get(m.name, 'apps'), 48) }}
+      <div class="o-k-main">
+        <div class="o-k-title">{{ m.display_name }}</div>
+        <div class="o-k-sub mono">{{ m.name }} {{ m.version }}</div>
+        <p class="o-k-desc">{{ m.summary }}</p>
+        <div class="o-k-foot">
+          <span class="o-muted small">{{ where.get(m.runtime, m.runtime) }}</span>
+          {% if m.state == 'installed' %}<span class="o-badge o-badge-ok">{{ ui.icon('check') }} Ativo</span>
+          {% elif not m.installable %}<span class="o-badge o-badge-muted">Em breve</span>
+          {% else %}<span class="o-badge o-badge-wait">{{ m.state }}</span>{% endif %}
+        </div>
+      </div>
+    </article>
+  {% endfor %}
+  </div>
+{% else %}
+  <table class="o-list">
+    <thead><tr><th class="num">#</th><th>Módulo</th><th>Depende de</th><th>Onde roda</th><th>Situação</th></tr></thead>
+    <tbody>
+    {% for m in mods %}
+    <tr>
+      <td class="num o-muted">{{ m.ordem }}</td>
+      <td><span class="o-strong">{{ m.display_name }}</span> <small class="mono o-muted">{{ m.name }} {{ m.version }}</small><br><small class="o-muted">{{ m.summary }}</small></td>
+      <td>{% for d in m.depends %}<span class="o-tag mono">{{ d }}</span> {% else %}<small class="o-muted">—</small>{% endfor %}</td>
+      <td>{{ where.get(m.runtime, m.runtime) }}</td>
+      <td>{% if m.state == 'installed' %}<span class="o-badge o-badge-ok">{{ ui.icon('check') }} Ativo</span>{% elif not m.installable %}<span class="o-badge o-badge-muted">Em breve</span>{% else %}<span class="o-badge o-badge-wait">{{ m.state }}</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+{% endif %}
+</div>
 {% endblock %}

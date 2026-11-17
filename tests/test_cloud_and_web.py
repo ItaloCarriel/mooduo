@@ -113,3 +113,90 @@ def test_criar_produto_pela_tela_e_lote(web):
     assert "Nenhum produto encontrado" in web.get("/produtos?q=L3").text
     pend = web.get("/api/outbox?status=pending").json()["events"]
     assert any(e["payload"]["sku"] == "BOLO-FUBA" for e in pend)
+
+
+# ---------------------------------------------------------------------------
+# Cliente web no estilo Odoo 19: grade de apps, control panel, list/kanban, form
+# ---------------------------------------------------------------------------
+def _ids_from(html: str, prefix: str) -> list[str]:
+    import re
+
+    return list(dict.fromkeys(re.findall(prefix + r"/([0-9a-f-]{36})", html)))
+
+
+def test_grade_de_apps_e_navbar(web):
+    web.post("/login", data={"login": "admin", "senha": "mooduo"})
+    home = web.get("/").text
+    for app_name in ["Catálogo", "Contatos", "Sincronização", "Apps", "PDV Varejo", "Restaurante", "Serviços"]:
+        assert app_name in home, app_name
+    assert home.count("Em breve") >= 5          # apps planejados aparecem discretos
+    assert 'href="/produtos"' in home and "o-systray" in home and "Sair" in home
+    lista = web.get("/produtos").text
+    assert "o-menu-brand" in lista and "Catálogo" in lista and "Cadastrar vários" in lista
+    assert "o-control-panel" in lista and "Novo" in lista and "o-switch-view" in lista
+    assert "/design/mooduo.css" in lista and web.get("/design/tokens/colors.css").status_code == 200
+
+
+def test_busca_filtros_agrupamento_e_kanban(web):
+    web.post("/login", data={"login": "admin", "senha": "mooduo"})
+    r = web.get("/produtos?f=compartilhados")
+    assert r.status_code == 200 and "Compartilhados" in r.text
+    assert "Todas as empresas" in r.text
+    r = web.get("/produtos?g=empresa")
+    assert "o-group-header" in r.text
+    r = web.get("/produtos?view=kanban")
+    assert "o-kanban-record" in r.text
+    assert "o-kanban-record" in web.get("/produtos").text   # a visão escolhida fica lembrada
+    web.get("/produtos?view=list")
+    r = web.get("/clientes?view=kanban&g=nuvem")
+    assert r.status_code == 200 and "o-kanban-group" in r.text
+    assert web.get("/sincronizacao?ver=todos&g=situacao").status_code == 200
+    assert "o-kanban-record" in web.get("/modulos?view=kanban").text
+    assert "Em breve" in web.get("/modulos?f=em_breve").text
+
+
+def test_form_edita_produto_e_mostra_historico(web):
+    web.post("/login", data={"login": "ana", "senha": "mooduo"})
+    r = web.post("/produtos", data={"nome": "Pão de queijo", "sku": "PQ-1", "preco": "4,50", "uom": "un"})
+    assert r.status_code == 200 and "Pão de queijo" in r.text and "o-form-sheet" in r.text
+    pid = str(r.url).rsplit("/", 1)[-1]
+    r = web.post(f"/produtos/{pid}", data={"nome": "Pão de queijo grande", "sku": "PQ-1", "preco": "6,00",
+                                           "uom": "un", "ncm": "19059090"})
+    assert "salvo" in r.text
+    assert "Pão de queijo grande" in r.text and "R$ 6,00" in r.text and "Produto alterado" in r.text
+    # salvar sem mudanças não gera evento novo
+    before = len(web.get("/api/outbox?status=pending").json()["events"])
+    r = web.post(f"/produtos/{pid}", data={"nome": "Pão de queijo grande", "sku": "PQ-1", "preco": "6,00",
+                                           "uom": "un", "ncm": "19059090"})
+    assert "Nada mudou" in r.text
+    assert len(web.get("/api/outbox?status=pending").json()["events"]) == before
+    r = web.post(f"/produtos/{pid}", data={"nome": "x", "sku": "PQ-1", "ncm": "123"})
+    assert "NCM precisa ter 8 números" in r.text and "Não foi salvo" in r.text
+
+
+def test_form_de_outra_empresa_nao_abre(web):
+    web.post("/login", data={"login": "bruno", "senha": "mooduo"})
+    ids_b = _ids_from(web.get("/produtos?f=minha&view=list").text, "/produtos")
+    assert ids_b
+    web.post("/login", data={"login": "ana", "senha": "mooduo"})
+    r = web.get(f"/produtos/{ids_b[0]}")
+    assert "não está disponível nesta empresa" in r.text
+    r = web.post(f"/produtos/{ids_b[0]}", data={"nome": "invasão", "sku": "X"})
+    assert "Você não tem acesso" in r.text
+
+
+def test_arquivar_em_lote_e_editar_cliente(web):
+    web.post("/login", data={"login": "ana", "senha": "mooduo"})
+    web.post("/produtos/lote", data={"texto": "ARQ-1; Arquivar um; 1\nARQ-2; Arquivar dois; 2"})
+    ids = _ids_from(web.get("/produtos?q=ARQ-&view=list").text, "/produtos")
+    assert len(ids) == 2
+    r = web.post("/produtos/arquivar", data={"ids": ids, "back": "/produtos"})
+    assert "2 produtos arquivados" in r.text
+    assert "Nenhum produto encontrado" in web.get("/produtos?q=ARQ-").text
+    r = web.post("/clientes", data={"nome": "Maria Teste", "telefone": "(92) 98888-0000"})
+    cid = str(r.url).rsplit("/", 1)[-1]
+    r = web.post(f"/clientes/{cid}", data={"nome": "Maria Teste", "telefone": "(92) 97777-0000",
+                                           "email": "maria@example.com"})
+    assert "salvo" in r.text and "97777" in r.text and "Cliente alterado" in r.text
+    r = web.post(f"/clientes/{cid}/arquivar")
+    assert "1 cliente arquivado" in r.text

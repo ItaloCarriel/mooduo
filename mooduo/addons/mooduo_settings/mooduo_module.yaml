@@ -1,0 +1,25 @@
+name: mooduo_settings
+display_name: "Configurações"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
+license: "Proprietary"
+author: "Mooduo"
+category: "Técnico"
+summary: "Página única de configurações: cada módulo declara as suas em settings.yaml (global ou por empresa)"
+application: true
+runtime: both
+depends: [mooduo_core]
+auto_install: false
+models:
+  - settings.value
+multi_company:
+  transactional_models: []
+  shared_models_allowed: [settings.value]   # company_id NULL = vale para todas as empresas
+  company_field: company_id
+sync:
+  contract_version: 1
+  publish:
+    - settings.value.criado@v1
+    - settings.value.alterado@v1
+  conflict_policy:
+    settings.value: cloud_wins_audited      # configuração é cadastro: a nuvem vence depois

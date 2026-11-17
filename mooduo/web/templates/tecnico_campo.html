@@ -1,0 +1,78 @@
+{% extends "_fragment.html" if fragment else "base.html" %}
+{% import "_tecnico.html" as tk with context %}
+{% block title %}{{ f.label }} · Campos{% endblock %}
+{% block content %}
+{% set lock = not f.custom %}
+{% if not fragment %}
+<div class="o-control-panel"><div class="o-cp-left">{{ ui.breadcrumbs([('Modelos', BASE ~ '/modelos'), (info.label, BASE ~ '/modelos/' ~ info.model), (f.label, None)]) }}</div></div>
+<div class="o-content o-form-view"><div class="o-form-renderer"><div class="o-form-sheet">
+{% endif %}
+<form class="o-field-editor" method="post" action="{{ BASE }}/modelos/{{ info.model }}/campos/{{ f.name }}" data-loading>
+  <header class="o-field-editor-head"><h2>Abrir: Campos</h2><span class="o-muted mono">{{ info.model }}.{{ f.name }}</span></header>
+  <div class="o-modal-body">
+    {% if error %}<div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }}<div><b>Não foi salvo.</b> {{ error }}</div></div>{% endif %}
+    {% if lock %}<div class="o-alert o-alert-info">{{ ui.icon('info') }}<div>Campo de base (vem do código de <span class="mono">{{ f.module }}</span>): só o <b>rótulo</b> e a <b>ajuda</b> podem mudar.</div></div>{% endif %}
+    <div class="o-inner-group o-group-cols-2">
+      <div class="o-group">
+        <div class="o-field"><span class="o-label">Nome do campo</span><span class="o-readonly mono">{{ f.name }}</span></div>
+        <div class="o-field"><label for="fe-label">Rótulo</label><input id="fe-label" name="label" value="{{ f.label }}" required></div>
+        <div class="o-field"><span class="o-label">Tipo de campo</span><span class="o-readonly">{{ f.type_label }} <small class="o-muted mono">({{ f.ttype }})</small></span></div>
+      </div>
+      <div class="o-group">
+        <div class="o-field o-field-top"><label for="fe-help">Ajuda</label><textarea id="fe-help" name="help" rows="3" placeholder="Texto que aparece embaixo do campo">{{ f.help }}</textarea></div>
+      </div>
+    </div>
+
+    <div class="o-notebook" data-tabs>
+      <div class="o-notebook-headers" role="tablist">
+        <button type="button" role="tab" data-tab="prop" class="active">Propriedades</button>
+        <button type="button" role="tab" data-tab="direitos">Direitos de acesso</button>
+        <button type="button" role="tab" data-tab="diversos">Diversos</button>
+      </div>
+      <div class="o-notebook-page" data-tab-page="prop" role="tabpanel">
+        <div class="o-inner-group o-group-cols-2">
+          <div class="o-group"><div class="o-group-title">Propriedades básicas</div>
+            {% for key, lbl, en in [('required', 'Obrigatório', not lock), ('readonly', 'Somente leitura', not lock and not f.computed and not f.related), ('store', 'Armazenado', false), ('indexed', 'Indexado', not lock and f.store), ('copied', 'Copiado', false)] %}
+            <div class="o-field o-field-check"><label class="o-switch"><input type="checkbox" name="{{ key }}" value="1" {% if f[key] %}checked{% endif %} {% if not en %}disabled{% endif %}><span class="o-switch-ui" aria-hidden="true"></span><span>{{ lbl }}</span></label></div>
+            {% endfor %}
+          </div>
+          <div class="o-group"><div class="o-group-title">Ligação</div>
+            <div class="o-field"><span class="o-label">Modelo relacionado</span><span class="o-readonly mono">{{ f.relation or '—' }}</span></div>
+            <div class="o-field"><span class="o-label">Ao excluir</span><span class="o-readonly">{{ f.ondelete or '—' }}</span></div>
+            <div class="o-field"><span class="o-label">Domínio</span><span class="o-readonly"><code class="o-domain">{{ f.domain or '[]' }}</code></span></div>
+            {% if f.selection %}<div class="o-field"><span class="o-label">Opções</span><span class="o-readonly">{% for k, l in f.selection %}<span class="o-tag">{{ l }}</span> {% endfor %}</span></div>{% endif %}
+          </div>
+        </div>
+        <div class="o-group o-group-advanced"><div class="o-group-title">Propriedades avançadas</div>
+          <div class="o-field"><span class="o-label">Definição de campo relacionado</span><span class="o-readonly mono">{{ f.related or '—' }}</span></div>
+          <div class="o-field"><label for="fe-deps">Dependências</label><input id="fe-deps" name="depends" class="mono" value="{{ f.depends|join(', ') }}" placeholder="ex.: preco_venda, x_largura" {% if lock or not f.computed %}disabled{% endif %}></div>
+          <div class="o-field o-field-top"><label for="fe-compute">Calcular</label>
+            <div><textarea id="fe-compute" name="compute" class="o-code" rows="5" spellcheck="false" placeholder="record.preco_venda * 0.9" {% if lock or not f.computed %}disabled{% endif %}>{{ f.compute or '' }}</textarea>
+            <details class="o-help-box"><summary>{{ ui.icon('info') }} Como definir um campo calculado</summary><p>{{ COMPUTE_HELP }}</p>{% if not f.computed %}<p class="o-muted">Este campo não é calculado. Para ter um cálculo, crie um campo novo marcado como calculado no Studio.</p>{% endif %}</details></div>
+          </div>
+        </div>
+      </div>
+      <div class="o-notebook-page" data-tab-page="direitos" role="tabpanel">
+        <p class="o-muted small">Grupos que podem ver e mudar este campo: os mesmos do modelo.</p>
+        <table class="o-list"><thead><tr><th>Grupo</th><th class="c">Ler</th><th class="c">Alterar</th></tr></thead>
+          <tbody>{% for r in rights %}<tr><td>{{ r.group_label }}</td><td class="c">{{ tk.yes(r.read) }}</td><td class="c">{{ tk.yes(r.write and not f.readonly) }}</td></tr>{% endfor %}</tbody></table>
+      </div>
+      <div class="o-notebook-page" data-tab-page="diversos" role="tabpanel">
+        <div class="o-group">
+          <div class="o-field"><span class="o-label">Tipo</span><span class="o-readonly">{{ f.kind_label }}</span></div>
+          <div class="o-field"><span class="o-label">Em aplicativos</span><span class="o-readonly mono">{{ f.module }}</span></div>
+          <div class="o-field"><span class="o-label">Modelo</span><span class="o-readonly mono">{{ info.model }} ({{ info.label }})</span></div>
+          <div class="o-field"><span class="o-label">Valor por empresa</span><span class="o-readonly">{{ 'Sim' if f.company_dependent else 'Não' }}</span></div>
+          <div class="o-field"><span class="o-label">Rótulo próprio</span><span class="o-readonly">{{ 'Sim (o código tem outro texto)' if f.overridden else 'Não' }}</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <footer>
+    <button type="submit" class="o-btn o-btn-primary" data-loading-text="Salvando…">Salvar</button>
+    {% if fragment %}<button type="button" class="o-btn o-btn-secondary" data-dialog-close>Descartar</button>
+    {% else %}<a class="o-btn o-btn-secondary" href="{{ BASE }}/modelos/{{ info.model }}">Descartar</a>{% endif %}
+  </footer>
+</form>
+{% if not fragment %}</div></div></div>{% endif %}
+{% endblock %}

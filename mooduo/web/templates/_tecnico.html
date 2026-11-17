@@ -1,0 +1,14 @@
+{# Configurações › Técnico — peças comuns das listas #}
+{% import "_ui.html" as ui with context %}
+{% macro control(title, q, total, offset, limit, action, new_href=None, placeholder='Buscar…') -%}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {% if new_href %}<a class="o-btn o-btn-primary" href="{{ new_href }}">Novo</a>{% endif %}
+    {{ ui.breadcrumbs([('Técnico', '/configuracoes/tecnico/modelos'), (title, None)]) }}
+  </div>
+  <div class="o-cp-center">{{ ui.searchview(action, q, ([{'kind': 'field', 'label': 'Busca: ' ~ q, 'remove': url_with(request, q=None)}] if q else []), placeholder=placeholder, custom_filters='<div class="o-search-col"><p class="o-muted">Busque pelo nome técnico, pela descrição ou pelo módulo.</p></div>'|safe) }}</div>
+  <div class="o-cp-right">{{ ui.pager(offset, limit, total) }}{% if not total %}<span class="o-pager-value">0 / 0</span>{% endif %}</div>
+</div>
+{%- endmacro %}
+
+{% macro yes(v) -%}{% if v %}<span class="o-check-on" title="Sim">{{ ui.icon('check') }}</span>{% else %}<span class="o-muted" title="Não">—</span>{% endif %}{%- endmacro %}

@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Produtos{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Produtos</h1>
+  <div class="head-actions">
+    <a class="btn btn-ghost" href="/produtos/lote">Cadastrar vários</a>
+    <a class="btn btn-primary btn-lg" href="/produtos/novo">Novo produto</a>
+  </div>
+</div>
+
+<form class="search" method="get" action="/produtos" role="search">
+  <input type="search" name="q" value="{{ q }}" placeholder="Buscar por nome ou SKU" aria-label="Buscar produtos">
+  <button class="btn btn-ghost" type="submit">Buscar</button>
+</form>
+
+{% if produtos %}
+<table class="list">
+  <thead><tr><th>Produto</th><th>Preço</th><th>Empresa</th><th>Nuvem</th><th><span class="sr-only">Ações</span></th></tr></thead>
+  <tbody>
+  {% for p in produtos %}
+    <tr>
+      <td><span class="strong">{{ p.nome }}</span><br><small class="mono">{{ p.sku }}{% if p.ncm %} · NCM {{ p.ncm }}{% endif %}</small></td>
+      <td class="num">{{ p.preco_base|brl }}<small> / {{ p.uom }}</small></td>
+      <td>{% if p.shared %}<span class="badge badge-shared">Todas as empresas</span>{% elif p.company_id in names %}{{ names[p.company_id] }}{% else %}<span class="badge">Compartilhado com você</span>{% endif %}</td>
+      <td>{% if p.sync_status == 'synced' %}<span class="state state-ok">✓ Na nuvem</span>{% else %}<span class="state state-wait">◷ Aguardando envio</span>{% endif %}</td>
+      <td class="row-actions">
+        <form method="post" action="/produtos/{{ p.id }}/arquivar" data-confirm="Arquivar {{ p.nome }}? Ele some das listas e do caixa, mas o histórico continua salvo." data-confirm-title="Arquivar produto" data-confirm-ok="Arquivar">
+          <button class="btn btn-link-danger btn-sm" type="submit">Arquivar</button>
+        </form>
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p class="muted">{{ plural(produtos|length, 'produto', 'produtos') }}.</p>
+{% else %}
+<div class="empty card">
+  <p>{% if q %}Nenhum produto encontrado para “{{ q }}”.{% else %}Nenhum produto ainda nesta empresa.{% endif %}</p>
+  <a class="btn btn-primary btn-lg" href="/produtos/novo">Cadastrar o primeiro</a>
+</div>
+{% endif %}
+{% endblock %}

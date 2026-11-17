@@ -1,0 +1,99 @@
+"""Fixtures: um banco PostgreSQL de teste, recriado a cada sessão.
+
+Ordem de busca do servidor:
+1. ``MOODUO_TEST_ADMIN_DATABASE_URL`` (ex.: o Postgres do docker compose);
+2. pacote ``pgserver`` (PostgreSQL embutido, útil fora do Docker).
+"""
+
+from __future__ import annotations
+
+import contextlib
+import os
+import urllib.parse
+
+import pytest
+
+TEST_DB = os.environ.get("MOODUO_TEST_DB_NAME", "mooduo_test")
+
+
+def _admin_url() -> str:
+    url = os.environ.get("MOODUO_TEST_ADMIN_DATABASE_URL")
+    if url:
+        return url
+    try:
+        import pgserver  # type: ignore
+    except ImportError:  # pragma: no cover
+        pytest.exit("Defina MOODUO_TEST_ADMIN_DATABASE_URL ou instale 'pgserver'", returncode=2)
+    srv = pgserver.get_server(os.environ.get("MOODUO_PGSERVER_DIR", "/tmp/mooduo_pgserver_test"), cleanup_mode=None)
+    return srv.get_uri()
+
+
+ADMIN_URL = _admin_url()
+_parsed = urllib.parse.urlparse(ADMIN_URL)
+_q = urllib.parse.parse_qs(_parsed.query)
+os.environ["MOODUO_ADMIN_DATABASE_URL"] = ADMIN_URL
+os.environ["MOODUO_DB_HOST"] = _q.get("host", [_parsed.hostname or "localhost"])[0]
+os.environ["MOODUO_DB_PORT"] = str(_parsed.port or 5432)
+os.environ["MOODUO_DB_NAME"] = TEST_DB
+os.environ.setdefault("MOODUO_DB_USER", "mooduo_app_test")
+os.environ.setdefault("MOODUO_DB_PASSWORD", "mooduo_app_test")
+os.environ["MOODUO_CLOUD_DB_NAME"] = TEST_DB + "_cloud"
+os.environ.setdefault("MOODUO_CLOUD_DB_USER", "mooduo_cloud_test")
+os.environ["MOODUO_SEED_DEMO"] = "1"
+os.environ["MOODUO_RELAY_INTERVAL_SECONDS"] = "0"
+os.environ["PGTZ"] = "UTC"
+
+import psycopg  # noqa: E402
+from psycopg import sql  # noqa: E402
+
+from mooduo import db  # noqa: E402
+from mooduo.config import settings  # noqa: E402
+
+
+def _drop(name: str) -> None:
+    with psycopg.connect(ADMIN_URL, autocommit=True) as c:
+        c.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name)))
+
+
+@pytest.fixture(scope="session", autouse=True)
+def database():
+    _drop(TEST_DB)
+    _drop(TEST_DB + "_cloud")
+    from mooduo.cli import migrate
+
+    order = migrate()
+    yield order
+    db.close_pool()
+
+
+@pytest.fixture()
+def conn(database):
+    c = db.connect(settings)
+    yield c
+    c.close()
+
+
+@pytest.fixture()
+def companies(conn) -> dict[str, "uuid.UUID"]:  # noqa: F821
+    rows = conn.execute("SELECT id, nome_fantasia FROM core_company").fetchall()
+    return {name.split(" ")[1]: cid for cid, name in rows}  # 'Empresa A · …' → 'A'
+
+
+@pytest.fixture()
+def make_env(conn, companies):
+    """``with make_env("A", allowed="AB") as env:`` — transação sempre desfeita no final."""
+
+    @contextlib.contextmanager
+    def _make(active: str | None, allowed: str = "", *, rollback: bool = True):
+        allowed = allowed or (active or "")
+        cids = [companies[k] for k in allowed]
+        node_id, tag = db.node_identity(conn)
+        from mooduo.orm import Environment
+
+        with conn.transaction(force_rollback=rollback):
+            env = Environment(conn, user_id=None, company_id=companies[active] if active else None,
+                              company_ids=cids, node_id=node_id, node_tag=tag)
+            env.apply_db_context()
+            yield env
+
+    return _make

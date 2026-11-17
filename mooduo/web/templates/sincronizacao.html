@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Sincronização{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Sincronização</h1>
+  <form method="post" action="/sincronizacao/enviar" data-loading class="head-actions">
+    <button class="btn btn-primary btn-lg" type="submit" data-loading-text="Enviando…">Enviar agora</button>
+  </form>
+</div>
+
+<div class="status-card sync-{{ sync.kind }}">
+  <span class="dot" aria-hidden="true"></span>
+  <div><strong>{{ sync.title }}</strong><p>{{ sync.detail }}</p></div>
+</div>
+<p class="muted">Tudo o que você cadastra fica salvo primeiro aqui no balcão e é enviado para a nuvem em segundo plano. Se a internet cair, nada se perde.</p>
+
+<div class="segmented" role="tablist">
+  <a href="/sincronizacao?ver=pendentes" class="{% if ver == 'pendentes' %}active{% endif %}">Aguardando envio</a>
+  <a href="/sincronizacao?ver=todos" class="{% if ver != 'pendentes' %}active{% endif %}">Histórico</a>
+</div>
+
+{% if events %}
+<table class="list">
+  <thead><tr><th>O quê</th><th>Empresa</th><th>Quando</th><th>Situação</th></tr></thead>
+  <tbody>
+  {% for e in events %}
+  <tr>
+    <td>
+      <span class="strong">{{ EVENT_LABELS.get(e.event_type, e.event_type) }}</span>
+      <br><small>{{ e.payload.get('nome') or e.payload.get('sku') or '' }}</small>
+      <details class="tech"><summary>Detalhes técnicos</summary>
+        <dl class="mono">
+          <dt>Evento</dt><dd>{{ e.event_type }}@v{{ e.schema_version }} · #{{ e.seq }}</dd>
+          <dt>Chave de idempotência</dt><dd>{{ e.idempotency_key }}</dd>
+          <dt>ID do evento</dt><dd>{{ e.event_id }}</dd>
+          <dt>HLC</dt><dd>{{ e.hlc }}</dd>
+          {% if e.last_error %}<dt>Último erro</dt><dd>{{ e.last_error }}</dd>{% endif %}
+        </dl>
+      </details>
+    </td>
+    <td>{{ names.get(e.company_id, e.company_id) }}</td>
+    <td>{{ e.created_at|dt }}</td>
+    <td>
+      {% if e.status == 'acked' %}<span class="state state-ok">✓ Na nuvem</span>
+      {% elif e.status in ('rejected','dead') %}<span class="state state-err">! {{ STATUS_LABELS[e.status] }}</span>
+      {% else %}<span class="state state-wait">◷ {{ STATUS_LABELS[e.status] }}{% if e.attempts %} · {{ plural(e.attempts, 'tentativa', 'tentativas') }}{% endif %}</span>{% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<div class="empty card"><p>{% if ver == 'pendentes' %}✓ Nada aguardando envio. Tudo já está na nuvem.{% else %}Nenhum registro ainda.{% endif %}</p></div>
+{% endif %}
+<p class="muted small">Nuvem configurada: <span class="mono">{{ cloud_url }}</span></p>
+{% endblock %}

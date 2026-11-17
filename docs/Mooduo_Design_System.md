@@ -19,10 +19,10 @@
 | Tema | Briefing | Brand Book | Decisão Mooduo |
 |---|---|---|---|
 | Texto do offline | "Modo offline", cinza/laranja, ícone nuvem com X | "Operando local", âmbar `#8A5300` sobre `#FCEFD6`; nunca "erro" nem vermelho para falta de internet [BB §03, §05, §08] | **"Sem internet · operando local"**, âmbar, ícone `cloud-off` |
-| Corpo de texto | 14px | Plex mínimo 16px; 20px+ em toque [BB §05] | Body **16px**; 14px só em *Body Small* e células de lista densa da retaguarda; 20px no PDV |
+| Corpo de texto | 14px | Plex mínimo 16px; 20px+ em toque [BB §05] | **Decisão do dono (nov/2026): fonte única Inter.** Body **13px** na retaguarda (labels 12px, caption 11px); **20px+ no PDV** (toque) |
 | Alvo de toque | `lg` 44px | ≥ 56px no PDV [BB §06-A] | Novo tamanho **`xl` 56px** para PDV; `lg` 44px para tablet/retaguarda |
 | Ícones no PDV | 16/20/24px | 28–32px, sempre com rótulo [BB §05] | Token `--mooduo-icon-pos: 28px` |
-| Hierarquia H1/H2/H3 | 24/18/16px | (não define tamanhos) | **28/22/18px** — escala subiu junto com o corpo de 16px [DS] |
+| Hierarquia H1/H2/H3 | 24/18/16px | (não define tamanhos) | **24/18/15px** (peso 600) — escala ajustada ao corpo de 13px [DS] |
 | Sub-marcas | — | Marca única; segmentos = "Mooduo para …"; Local/Nuvem são *modos*, não produtos [BB §07] | Sem logos por módulo; cor de segmento só em tags |
 
 ---
@@ -33,7 +33,7 @@
 |---|---|---|
 | Nome | Sempre **Mooduo** (uma palavra, inicial maiúscula). Nunca "Moo", "MooDuo", MOODUO em texto corrido | [BB §01, §08] |
 | Símbolo | Dois módulos quadrados de mesmo tamanho: **sólido = local**, **contorno = nuvem**. Sólido sempre à esquerda | [BB §05] |
-| Logotipo | Sora Bold, tracking −4,5%; respiro = largura de 1 módulo; mínimo 80px (horizontal), símbolo a partir de 16px | [BB §05] |
+| Logotipo | Sora Bold no Brand Book (a UI usa Inter; o SVG reconstruído usa Inter Bold como reserva até o arquivo oficial em curvas), tracking −4,5%; respiro = largura de 1 módulo; mínimo 80px (horizontal), símbolo a partir de 16px | [BB §05] |
 | Logo na UI | Só o símbolo, discreto no canto (PDV); horizontal na barra lateral da retaguarda | [BB §06-A/B] |
 | Cores do logo | Verde Mooduo, Grafite ou Papel. **Nunca** Azul Nuvem ou cores de status | [BB §08] |
 | Tom de voz | Profissional e próximo, trata por "você", sem gíria; humor leve, **nunca** em erro ou cobrança | [BB §04] |
@@ -78,10 +78,10 @@ Mapa geral:
 | Elemento | Especificação |
 |---|---|
 | Sheet | `--mooduo-surface`, borda 1px `--mooduo-border`, raio `--mooduo-radius-lg` (12px), sombra `--mooduo-shadow-sm`, padding 24/32px, largura máx. 1140px |
-| Título | H1 Sora 700 28px; subtítulo 14px `--mooduo-text-muted` (caixa · empresa · data/hora) |
+| Título | H1 Inter 600 24px; subtítulo 14px `--mooduo-text-muted` (caixa · empresa · data/hora) |
 | Header | Status bar à **esquerda**; ação primária + "Mais ▾" (ações secundárias em dropdown) à **direita** |
-| Agrupamento | `<group>` externo = 2 colunas (1 coluna < 768px); cada `<group string>` vira seção com título CAPS 12px Plex 600, tracking 0,06em, divisor 1px. **Máx. 5 campos visíveis por seção** (seção 12) |
-| Label/valor | Grid 40%/60%; label Plex 600 14px; valor 16px; chaves fiscais em JetBrains Mono 14px |
+| Agrupamento | `<group>` externo = 2 colunas (1 coluna < 768px); cada `<group string>` vira seção com título CAPS 11px Inter 600, tracking 0,06em, divisor 1px. **Máx. 5 campos visíveis por seção** (seção 12) |
+| Label/valor | Grid 40%/60%; label Inter 500 12px; valor 13px; chaves fiscais em JetBrains Mono 12px |
 | Notebook | Abas com sublinhado 2px `--mooduo-primary` na ativa |
 | Chatter | `<chatter/>` **visível** em retaguarda (OS, cliente, venda, NF); **oculto** em forms operacionais do PDV (`.mo-form--operational`). Coluna de 380px à direita ≥ 1280px; abaixo da sheet em telas menores |
 | Wizard | Ver 3.5 |
@@ -168,7 +168,7 @@ Mapa geral:
 
 | Elemento | Especificação |
 |---|---|
-| Cabeçalho | CAPS 12px Plex 600, tracking 0,06em, `--mooduo-text-muted`, sticky, ordenação ▲▼ |
+| Cabeçalho | CAPS 11px Inter 600, tracking 0,06em, `--mooduo-text-muted`, sticky, ordenação ▲▼ |
 | Linha | 40px (retaguarda), 32px (densa), **56px** (PDV/toque); borda inferior 1px `--mooduo-border` |
 | Hover / seleção | Hover `--mooduo-primary-tint` (#EEF5F2); selecionada `--mooduo-primary-soft` (#E2F0EC); checkbox 18px à esquerda |
 | Números | Alinhados à direita, `font-variant-numeric: tabular-nums` |
@@ -205,11 +205,11 @@ Mapa geral:
 
 | Elemento | Especificação |
 |---|---|
-| Coluna | 300px, fundo Linha 45% sobre Papel, raio 12px, título Sora 600 16px + contador tabular, barra de progresso 4px |
+| Coluna | 300px, fundo Linha 45% sobre Papel, raio 12px, título Inter 600 15px + contador tabular, barra de progresso 4px |
 | Card | Branco, borda 1px, raio 12px, sombra sm → md no hover; header título + valor; rodapé badge de status + ações rápidas (ícones 18px em botões 32px) |
 | Faixa de status | Barra 4px à esquerda (equivalente ao `highlight_color`) + badge com texto |
 | Drag-and-drop | Retaguarda e OS: card inclina 2° com sombra lg; coluna destino com contorno tracejado 2px `--mooduo-primary` e fundo tint. **PDV Restaurante: sem drag-and-drop** — toque abre a mesa |
-| Mesa (restaurante) | Card quadrado ≥ 120px, número em Sora 700 22px; status livre/ocupada/aguardando pagamento |
+| Mesa (restaurante) | Card quadrado ≥ 120px, número em Inter 600 22px; status livre/ocupada/aguardando pagamento |
 
 ```xml
 <kanban default_group_by="stage_id" quick_create="0" highlight_color="color">
@@ -344,8 +344,8 @@ Prefixo de classe: **`.mo-`**. Todos os valores vêm de tokens (seção 11).
 | Tamanho | Classe | Altura | Fonte | Uso |
 |---|---|---|---|---|
 | sm | `.mo-btn--sm` | 28px | 12px | Barras densas, chatter |
-| md | (padrão) | 36px | 14px | Retaguarda |
-| lg | `.mo-btn--lg` | 44px | 16px | Tablet, wizards |
+| md | (padrão) | 36px | 13px | Retaguarda |
+| lg | `.mo-btn--lg` | 44px | 15px | Tablet, wizards |
 | xl | `.mo-btn--xl` | **56px** | 20px | **PDV toque** [BB §06-A] |
 
 Regras: foco visível = anel 3px Azul Nuvem 35%; ícone 20px à esquerda do rótulo; rótulo é verbo no infinitivo ("Pagar com Pix", não "Pix").
@@ -362,7 +362,7 @@ Regras: foco visível = anel 3px Azul Nuvem 35%; ícone 20px à esquerda do rót
 | Clicável (`options="{'clickable': 1}"`) | `<button>` com hover tint |
 | < 768px | Mostra só a etapa atual |
 
-**Badges**: altura 24px, pílula, Plex 600 12px, ponto 8px (ou ícone 14px) + texto.
+**Badges**: altura 24px, pílula, Inter 600 11px, tabular, ponto 8px (ou ícone 14px) + texto.
 
 | Domínio | Valor | Classe | Fundo / Texto | Rótulo |
 |---|---|---|---|---|
@@ -410,7 +410,7 @@ Odoo 19 [ODOO19]: `o_control_panel_breadcrumbs` · `o_control_panel_actions` · 
 
 | Área | Conteúdo | Regra |
 |---|---|---|
-| Esquerda, linha 1 | Breadcrumb (links Azul Nuvem; atual em Sora 600 18px) | Trunca com reticências |
+| Esquerda, linha 1 | Breadcrumb (links Azul Nuvem; atual em Inter 600 15px) | Trunca com reticências |
 | Esquerda, linha 2 | Ação primária "Novo" | Uma só |
 | Centro | Search bar + facets | Ocupa 2fr |
 | Direita, linha 1 | Seletor de empresa (nome + CNPJ em mono) + **indicador híbrido** | Sempre visíveis |
@@ -433,7 +433,7 @@ Odoo 19 [ODOO19]: `o_control_panel_breadcrumbs` · `o_control_panel_actions` · 
 |---|---|
 | Overlay | Grafite 48% + `backdrop-filter: blur(4px)` |
 | Card | Largura máx. 600px (`--sm` 440px para confirmações), raio 12px, sombra lg; < 768px vira *bottom sheet* |
-| Header | Título Sora 600 18px + botão fechar 36px (×) |
+| Header | Título Inter 600 15px + botão fechar 36px (×) |
 | Corpo | Padding 24px; **máx. 5 campos** (seção 12) |
 | Footer | Fundo Papel; botões à direita: Secundário, Primário |
 | Foco | `default_focus` no campo de ação; Esc fecha; foco volta ao gatilho |
@@ -503,35 +503,42 @@ PDV: sem menu lateral; barra superior 56px (símbolo + caixa · empresa + indica
 
 ## 6. Tipografia — `tokens/typography.css`
 
-### 6.1 Fontes [BB §05, §08]
+> **Fonte escolhida: Inter** — neo-grotesca sem serifa, desenhada para interfaces de tela: fica legível em 11–13px nas listas e formulários densos, tem algarismos tabulares nativos (valores em R$ alinhados) e boa leitura em tela de toque do PDV. Substitui Sora e IBM Plex Sans (decisão do dono em nov/2026).
+
+### 6.1 Fontes
 
 | Papel | Família | Pesos | Regra |
 |---|---|---|---|
-| Títulos (H1–H3, títulos de card/coluna) | **Sora** | 600 / 700 | Nunca em texto corrido; tracking −0,02em |
-| Corpo e interface | **IBM Plex Sans** | 400 / 600 (500 só em badge) | Números tabulares; "1/l/I" distintos |
-| Código, logs, chaves fiscais, CNPJ | **JetBrains Mono** | 400 / 600 | Chave NF-e/NFC-e agrupada de 4 em 4 |
+| Títulos, corpo, botões, tabelas, labels, badges | **Inter** (token `--mooduo-font-family`) | 400 regular · 500 medium (labels) · 600 semibold (títulos, botões, cabeçalhos) · 700 só em destaque raro | Fonte única de toda a interface; `--mooduo-font-heading` e `--mooduo-font-body` são apelidos dela |
+| Código, logs, chaves fiscais, CNPJ | **JetBrains Mono** (`--mooduo-font-mono`) | 400 | Só onde o conteúdo é código/chave; chave NF-e/NFC-e agrupada de 4 em 4 |
 
-Local-first: as três famílias (licença OFL) são **empacotadas no instalador** (`mooduo_design/assets/fonts/`), sem CDN. A vitrine usa Google Fonts só por conveniência.
+Local-first: Inter é **auto-hospedada** em `mooduo_design/assets/fonts/InterVariable.woff2` (fonte variável, licença OFL — texto em `Inter-LICENSE.txt`), carregada por `@font-face` em `tokens/typography.css`; não depende de CDN nem de internet. Pilha de reserva: `system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`. JetBrains Mono usa a fonte do sistema se instalada e, senão, `ui-monospace`/Consolas.
 
 ### 6.2 Hierarquia
 
-| Nível | Token | Tamanho | Família/Peso | Line-height | Cor |
+| Nível | Token | Tamanho | Peso | Line-height | Cor |
 |---|---|---|---|---|---|
-| H1 | `--mooduo-fs-h1` | 28px | Sora 700 | 1.2 | `--mooduo-text` |
-| H2 | `--mooduo-fs-h2` | 22px | Sora 600 | 1.2 | `--mooduo-text` |
-| H3 | `--mooduo-fs-h3` | 18px | Sora 600 | 1.2 | `--mooduo-text` |
-| Body | `--mooduo-fs-body` | 16px | Plex 400 | 1.5 | `--mooduo-text` |
-| Body touch (PDV) | `--mooduo-fs-body-touch` | 20px | Plex 400 | 1.5 | `--mooduo-text` |
-| Body Small | `--mooduo-fs-small` | 14px | Plex 400 | 1.4 | `--mooduo-text-muted` |
-| Caption / CAPS | `--mooduo-fs-caption` | 12px | Plex 600, tracking 0,06em | 1 | `--mooduo-text-muted` |
-| Numeric | `--mooduo-fs-numeric` | 20px | Plex 600 tabular | 1 | `--mooduo-text` |
-| Total do PDV | `--mooduo-fs-numeric-pos` | 36px | Plex 700 tabular | 1 | `--mooduo-text` |
+| H1 | `--mooduo-fs-h1` | 24px | 600 | 1.25 | `--mooduo-text` |
+| H2 | `--mooduo-fs-h2` | 18px | 600 | 1.25 | `--mooduo-text` |
+| H3 | `--mooduo-fs-h3` | 15px | 600 | 1.25 | `--mooduo-text` |
+| Body | `--mooduo-fs-body` | 13px | 400 | 1.5 | `--mooduo-text` |
+| Body touch (PDV) | `--mooduo-fs-body-touch` | 20px | 400 | 1.5 | `--mooduo-text` |
+| Controle (botão, célula de lista, busca) | `--mooduo-fs-control` | 13px (16px no PDV) | 600 botões · 400 células | 1 / 1.3 | `--mooduo-text` |
+| Label de campo | `--mooduo-fs-label` | 12px | 500 | 1.3 | `--mooduo-text` |
+| Small (metadados, ajuda) | `--mooduo-fs-small` | 12px | 400 | 1.4 | `--mooduo-text-muted` |
+| Caption / CAPS | `--mooduo-fs-caption` | 11px | 600, tracking 0,06em | 1 | `--mooduo-text-muted` |
+| Numeric | `--mooduo-fs-numeric` | 13px | 600 tabular | 1 | `--mooduo-text` |
+| Numeric touch (PDV) | `--mooduo-fs-numeric-touch` | 20px | 600 tabular | 1 | `--mooduo-text` |
+| Total do PDV | `--mooduo-fs-numeric-pos` | 36px | 600 tabular | 1 | `--mooduo-text` |
+
+Tracking dos títulos: `--mooduo-tracking-heading` = −0,01em (Inter já é compacta). No contexto `.mo-pos` os tokens de controle, label, small, caption e numeric sobem (16 / 14 / 14 / 12 / 20px) para alvos de toque.
 
 ### 6.3 Regras
 
-- No máximo **2 pesos por família** na mesma tela (Sora 600/700 · Plex 400/600).
-- Valores monetários: `tabular-nums`, alinhados à direita, formato `R$ 1.234,56`.
-- Line-height 1.5 no corpo e 1.2 nos títulos.
+- **Números tabulares**: `font-variant-numeric: tabular-nums` em `.mo-money`, `.mo-num`, `.mo-total`, `.mo-count`, inputs numéricos/monetários (`type=number`, `inputmode=decimal|numeric`), células numéricas e rodapé de totais da lista, contadores e badges com contagem, pager e totais do form. Alinhados à direita, formato `R$ 1.234,56`.
+- Peso: título 600, label 500, corpo 400. No máximo **3 pesos** na mesma tela (400/500/600).
+- Tamanho mínimo: 11px (só caption/CAPS em badge e cabeçalho de seção); texto corrido nunca abaixo de 12px.
+- Line-height 1.5 no corpo e 1.25 nos títulos.
 - CAPS só em rótulos curtos (seção de form, cabeçalho de coluna, caption), nunca em frases.
 - "Mooduo" nunca em CAPS em texto corrido [BB §08].
 
@@ -672,7 +679,7 @@ O sprite `mooduo_design/assets/icons.svg` contém esses símbolos; uso: `<svg cl
 | Aspecto | Especificação |
 |---|---|
 | Tela | Barra superior (símbolo + "Caixa 02 · Empório Central" + indicador) · grade de produtos (cards ≥ 88px, nome 16–20px, preço 20px tabular) · comanda à direita 360px |
-| Comanda | Linhas "2× Café 250g … R$ 59,80" em 16–20px; total "R$ 88,30" em 36px Plex 700 tabular |
+| Comanda | Linhas "2× Café 250g … R$ 59,80" em 16–20px; total "R$ 88,30" em 36px Inter 600 tabular |
 | Pagamento | `xl` 56px: **Pagar com Pix** (primário, largura total) · Dinheiro · Cartão (neutros) [BB §06-A] |
 | Finalizar | Stepper Itens → Pagamento → Nota fiscal (3.6); NFC-e sai sozinha, inclusive em contingência |
 | Cores | Indicador híbrido no topo; estoque negativo = badge âmbar "Sem estoque" (não vermelho, não bloqueia) |
@@ -707,8 +714,8 @@ O sprite `mooduo_design/assets/icons.svg` contém esses símbolos; uso: `<svg cl
 |---|---|
 | Telas | Form com chatter, list com filtros/agrupamentos, dashboards |
 | Navegação | Menu lateral Grafite com logo horizontal negativo; seletor de empresa + indicador no control panel |
-| Densidade | Linhas 40px (32px opcional), corpo 16px, células 14px permitidas |
-| Dashboard | KPIs em cards (valor 28px tabular, rótulo 14px muted); "Visão geral · 3 empresas"; "● 7 de 7 caixas sincronizados" [BB §06-B] |
+| Densidade | Linhas 40px (32px opcional), corpo 13px, células 13px (metadados 12px) |
+| Dashboard | KPIs em cards (valor 24px tabular, rótulo 12px muted); "Visão geral · 3 empresas"; "● 7 de 7 caixas sincronizados" [BB §06-B] |
 | Gráficos | Ordem Verde → Azul → Cinza; status nunca como série de dados [BB §06-B] |
 | Multi-company | Coluna/grupo "Empresa" disponível em todas as listas transacionais; facet de empresa sempre removível |
 
@@ -722,7 +729,7 @@ O sprite `mooduo_design/assets/icons.svg` contém esses símbolos; uso: `<svg cl
 mooduo_design/
 ├── tokens/
 │   ├── colors.css          # paleta BB + semânticos + dark provisório
-│   ├── typography.css      # Sora · IBM Plex Sans · JetBrains Mono
+│   ├── typography.css      # Inter (@font-face local) · JetBrains Mono
 │   ├── spacing.css         # base 4px, grid 12/8/4, alturas de controle, ícones
 │   └── radius.css          # raios, anel de foco, motion
 ├── components/
@@ -784,7 +791,7 @@ Mapeamento de classes Odoo → Mooduo (para o renderer de views do Mooduo):
 | Responsividade | PDV utilizável em 10" (1280×800) e 15" (1366×768 / 1920×1080) sem rolagem horizontal; alvos ≥ 56px |
 | Híbrido visível | Indicador presente em 100% das telas (teste E2E); offline nunca exibe vermelho nem "erro" |
 | Odoo-like | Usuário de Odoo identifica form/list/kanban/search em teste de 5 minutos sem instrução |
-| Marca | Só fontes Sora/Plex/Mono; logo nunca em Azul ou cor de status; "Mooduo" grafado corretamente |
+| Marca | Só Inter (UI) e JetBrains Mono (código); logo nunca em Azul ou cor de status; "Mooduo" grafado corretamente |
 | Simples e direto | Checklist da seção 12.2 aprovado para cada tela nova |
 | Offline | Fontes e ícones carregam sem internet (sem CDN) |
 

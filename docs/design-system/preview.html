@@ -4,9 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mooduo Design System — Preview</title>
-<!-- Preview apenas: em produção as fontes são servidas localmente (local-first). -->
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Sora:wght@600;700&display=swap">
+<!-- Inter é servida localmente (mooduo_design/assets/fonts/InterVariable.woff2, OFL): sem CDN, funciona offline. -->
 <link rel="stylesheet" href="../../mooduo_design/mooduo.css">
 <style>
   .pv-section { max-width: 1240px; margin: 0 auto; padding: 32px 24px; }
@@ -34,7 +32,7 @@
   .pv-pos__ticket { padding: 16px; border-left: 1px solid var(--mooduo-border); display: flex; flex-direction: column; gap: 8px; }
   .pv-pos__line { display: flex; justify-content: space-between; font-size: 16px; font-variant-numeric: tabular-nums; }
   .pv-pos__total { display: flex; justify-content: space-between; align-items: baseline; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--mooduo-border); }
-  .pv-pos__total strong { font: 700 var(--mooduo-fs-numeric-pos)/1 var(--mooduo-font-body); font-variant-numeric: tabular-nums; }
+  .pv-pos__total strong { font: 600 var(--mooduo-fs-numeric-pos)/1 var(--mooduo-font-body); font-variant-numeric: tabular-nums; }
   .pv-pos__pay { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .pv-pos__pay .mo-btn--primary { grid-column: 1 / -1; }
   .pv-pos__bar { display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; background: var(--mooduo-surface); border-bottom: 1px solid var(--mooduo-border); }
@@ -106,15 +104,17 @@
 <!-- TIPOGRAFIA -->
 <section class="pv-section pv-type" id="tipografia">
   <h2>Tipografia</h2>
-  <p>Sora 600/700 em títulos · IBM Plex Sans no corpo e na interface (números tabulares) · JetBrains Mono para código e chaves fiscais.</p>
-  <h1>H1 · Venda #4821</h1>
-  <h2>H2 · Dados fiscais</h2>
-  <h3>H3 · Cliente</h3>
-  <p style="font-size:16px">Body 16px — Venda, estoque e nota fiscal no mesmo lugar, mesmo sem internet.</p>
-  <p style="font-size:14px;color:var(--mooduo-text-muted)">Body Small 14px — Atualizado às 09:41 pelo Caixa 02.</p>
-  <p class="mo-caps">Caption · Dados fiscais</p>
-  <p class="mo-money" style="font:600 20px/1 var(--mooduo-font-body)">R$ 1.234,50 · R$ 88,30</p>
-  <p class="mo-mono" style="font-size:13px">Chave NFC-e: 1326 1112 3456 7800 0190 6500 1000 0048 2110 0000 4821</p>
+  <p>Inter (única família) em títulos, corpo, botões, tabelas e labels · números e valores em R$ com algarismos tabulares · JetBrains Mono só para código e chaves fiscais.</p>
+  <h1>H1 · Venda #4821 <small style="font:400 12px var(--mooduo-font-body);color:var(--mooduo-text-muted)">24px · 600</small></h1>
+  <h2>H2 · Dados fiscais <small style="font:400 12px var(--mooduo-font-body);color:var(--mooduo-text-muted)">18px · 600</small></h2>
+  <h3>H3 · Cliente <small style="font:400 12px var(--mooduo-font-body);color:var(--mooduo-text-muted)">15px · 600</small></h3>
+  <p>Body 13px · 400 — Venda, estoque e nota fiscal no mesmo lugar, mesmo sem internet.</p>
+  <p style="font:var(--mooduo-weight-medium) var(--mooduo-fs-label)/1.3 var(--mooduo-font-body)">Label 12px · 500 — Nome do cliente</p>
+  <p style="font-size:var(--mooduo-fs-small);color:var(--mooduo-text-muted)">Small 12px · 400 — Atualizado às 09:41 pelo Caixa 02.</p>
+  <p class="mo-caps">Caption 11px · 600 · Dados fiscais</p>
+  <p class="mo-money" style="font:600 var(--mooduo-fs-numeric)/1.4 var(--mooduo-font-body)">Numérico 13px: R$ 1.234,50 · R$ 88,30 · R$ 1.111,11</p>
+  <p class="mo-money" style="font:600 var(--mooduo-fs-numeric-touch)/1.2 var(--mooduo-font-body)">PDV 20px: R$ 1.234,50 · R$ 88,30 · R$ 1.111,11</p>
+  <p class="mo-mono" style="font-size:12px">Chave NFC-e: 1326 1112 3456 7800 0190 6500 1000 0048 2110 0000 4821</p>
 </section>
 
 <!-- BOTÕES -->
@@ -401,14 +401,14 @@
         <button class="mo-btn mo-btn--neutral mo-btn--xl"><svg class="mo-icon"><use href="#banknote"/></svg>Dinheiro</button>
       </div>
     </div>
-    <div class="mo-step-actions"><button class="mo-btn mo-btn--secondary mo-btn--lg"><svg class="mo-icon"><use href="#arrow-left"/></svg>Voltar</button><span class="mo-money" style="font:600 20px/44px var(--mooduo-font-body)">Total R$ 88,30</span></div>
+    <div class="mo-step-actions"><button class="mo-btn mo-btn--secondary mo-btn--lg"><svg class="mo-icon"><use href="#arrow-left"/></svg>Voltar</button><span class="mo-money" style="font:600 var(--mooduo-fs-numeric-touch)/44px var(--mooduo-font-body)">Total R$ 88,30</span></div>
   </div>
 </section>
 
 <!-- PDV -->
 <section class="pv-section" id="pdv">
   <h2>PDV Varejo + tour da primeira venda</h2>
-  <p>Logo só como símbolo; status sempre visível; alvos de toque ≥ 56px; total em Plex tabular (BB §06-A).</p>
+  <p>Logo só como símbolo; status sempre visível; alvos de toque ≥ 56px; total em Inter tabular (BB §06-A).</p>
   <div class="pv-frame mo-pos" style="border:12px solid var(--mooduo-surface-dark)">
     <div class="pv-pos__bar">
       <span style="display:flex;gap:10px;align-items:center;font-weight:600"><img src="../../mooduo_design/assets/mooduo-symbol.svg" width="36" height="16" alt="Mooduo">Caixa 02 · Empório Central</span>

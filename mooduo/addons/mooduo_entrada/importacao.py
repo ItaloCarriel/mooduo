@@ -167,6 +167,29 @@ def desfazer_vinculo(env, nota, item):
     return item
 
 
+def _achar_ou_criar_ncm(env, codigo):
+    """O NCM da nota vira cadastro na hora se ainda não existir (a descrição se completa depois)."""
+    cod = "".join(c for c in str(codigo or "") if c.isdigit())
+    if len(cod) != 8:
+        return None
+    N = env["fiscal.ncm"]
+    return N.search(Filter.eq("codigo", cod), limit=1) or N.create({"codigo": cod, "descricao": "Importado da NF-e (completar)"})
+
+
+def _achar_ou_criar_cest(env, codigo, ncm=None):
+    cod = "".join(c for c in str(codigo or "") if c.isdigit())
+    if len(cod) != 7:
+        return None
+    C = env["fiscal.cest"]
+    achado = C.search(Filter.eq("codigo", cod), limit=1)
+    if achado:
+        return achado
+    vals = {"codigo": cod, "descricao": "Importado da NF-e (completar)"}
+    if ncm:
+        vals["ncm_id"] = ncm.id
+    return C.create(vals)
+
+
 def cadastrar_produto_do_item(env, nota, item, *, sku: str | None = None):
     """Cria o produto a partir do item da nota e já liga."""
     _so_rascunho(nota)
@@ -176,10 +199,15 @@ def cadastrar_produto_do_item(env, nota, item, *, sku: str | None = None):
     un = (item.unidade or "").strip().lower()
     if un and _tem(P, "uom") and un in {k for k, _ in P._fields["uom"].selection}:
         vals["uom"] = un
+    ncm = None
     if item.ncm and _tem(P, "ncm_id") and "fiscal.ncm" in env:
-        n = env["fiscal.ncm"].search(Filter.eq("codigo", item.ncm), limit=1)
-        if n:
-            vals["ncm_id"] = n.id
+        ncm = _achar_ou_criar_ncm(env, item.ncm)
+        if ncm:
+            vals["ncm_id"] = ncm.id
+    if item.cest and _tem(P, "cest_id") and "fiscal.cest" in env:
+        cest = _achar_ou_criar_cest(env, item.cest, ncm)
+        if cest:
+            vals["cest_id"] = cest.id
     vals = {k: v for k, v in vals.items() if v is not None and k in P._fields}
     prod = P.create(vals)
     return vincular_produto(env, nota, item, prod.id)

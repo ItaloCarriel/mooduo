@@ -433,6 +433,7 @@
           <group name="ibpt" string="IBPT sugerido">
             <field name="ibpt_aliquota_nacional"/>
             <field name="ibpt_aliquota_importada"/>
+            <field name="grupo_tributacao_id"/>
           </group>
         </group>
         <group name="empresa_box">
@@ -471,6 +472,7 @@
           </group>
           <group name="rel" string="Relacionado">
             <field name="ncm_id"/>
+            <field name="grupo_tributacao_id"/>
           </group>
         </group>
         <group name="empresa_box">
@@ -504,21 +506,88 @@
     <form string="Grupos de tributação">
       <sheet>
         <div class="oe_title" name="title">
-          <h1><field name="nome" string="Nome do grupo" placeholder="ex.: Alimentos — redução de 60%" required="1"/></h1>
+          <h1><field name="nome" string="Nome do grupo" placeholder="ex.: Ração — PIS/COFINS monofásico" required="1"/></h1>
         </div>
         <group name="main">
-          <group name="reforma" string="IBS e CBS">
-            <field name="ibs_cbs_cst"/>
-            <field name="ibs_cbs_classe_tributaria" class="mono"/>
-            <field name="cbs_percentual"/>
-            <field name="padrao"/>
-          </group>
-          <group name="reducoes" string="Reduções">
-            <field name="cbs_reducao_percentual"/>
-            <field name="ibs_uf_reducao_percentual"/>
-            <field name="ibs_municipio_reducao_percentual"/>
-          </group>
+          <group name="geral"><field name="padrao"/></group>
         </group>
+        <notebook>
+          <page name="entrada" string="Tributação de entrada">
+            <group name="entrada_g">
+              <group name="entrada_a" string="Compra">
+                <field name="cfop_entrada" class="mono"/>
+                <field name="pis_cst_entrada"/>
+                <field name="cofins_cst_entrada"/>
+                <field name="pis_percentual_entrada"/>
+                <field name="cofins_percentual_entrada"/>
+              </group>
+              <group name="entrada_b" string="IPI">
+                <field name="ipi_cst_entrada"/>
+                <field name="ipi_percentual_entrada"/>
+                <field name="ipi_tipo_aliquota_entrada"/>
+              </group>
+            </group>
+          </page>
+          <page name="saida" string="Tributação de saída">
+            <group name="saida_g">
+              <group name="saida_a" string="Venda">
+                <field name="origem_mercadoria"/>
+                <field name="cfop_saida" class="mono"/>
+                <field name="pis_cst_saida"/>
+                <field name="cofins_cst_saida"/>
+                <field name="pis_percentual_saida"/>
+                <field name="cofins_percentual_saida"/>
+                <field name="ipi_cst_saida"/>
+                <field name="ipi_tipo_aliquota_saida"/>
+              </group>
+              <group name="saida_b" string="ICMS">
+                <field name="icms_aliquota"/>
+                <field name="icms_cst_csosn"/>
+                <field name="classificacao_fiscal"/>
+                <field name="icms_aliquota_credito"/>
+                <field name="icms_fecoep_percentual"/>
+              </group>
+            </group>
+          </page>
+          <page name="adicional" string="Tributação adicional">
+            <group name="adic_g">
+              <group name="adic_a" string="ICMS de substituição tributária">
+                <field name="icms_st_mva_percentual"/>
+                <field name="icms_st_modalidade_bc"/>
+                <field name="icms_st_aliquota"/>
+              </group>
+              <group name="adic_b" string="ICMS próprio">
+                <field name="icms_modalidade_bc"/>
+              </group>
+            </group>
+            <group name="adic_reducao" string="Redução da base de cálculo por estado">
+              <field name="reducoes_uf_ids" widget="grid" nolabel="1">
+                <list>
+                  <field name="uf"/>
+                  <field name="reducao_icms_percentual"/>
+                  <field name="reducao_st_percentual"/>
+                  <field name="aplica_consumidor"/>
+                  <field name="aplica_contribuinte"/>
+                  <field name="aplica_produtor_rural"/>
+                </list>
+              </field>
+            </group>
+          </page>
+          <page name="reforma" string="Reforma tributária">
+            <group name="reforma_g">
+              <group name="reforma_a" string="IBS e CBS">
+                <field name="ibs_cbs_classe_tributaria" class="mono"/>
+                <field name="ibs_cbs_cst"/>
+                <field name="cbs_percentual"/>
+              </group>
+              <group name="reforma_b" string="Reduções">
+                <field name="cbs_reducao_percentual"/>
+                <field name="ibs_uf_reducao_percentual"/>
+                <field name="ibs_municipio_reducao_percentual"/>
+              </group>
+            </group>
+          </page>
+        </notebook>
         <group name="obs" string="Observação" collapsible="1" collapsed="1">
           <group name="obs_a">
             <field name="observacao" nolabel="1"/>

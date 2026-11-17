@@ -10,7 +10,9 @@
 
 from __future__ import annotations
 
+import copy
 import datetime as dt
+import uuid
 from decimal import Decimal
 
 from mooduo import clock
@@ -18,7 +20,7 @@ from mooduo.orm import Model, computed, fields, registry
 from mooduo.orm.domain import Filter, Raw
 
 from . import tabelas as T
-from .campos import CAMPOS, CUSTO_DEPENDS, PRICE_FIELDS, calc_custo
+from .campos import CAMPOS, CUSTO_DEPENDS, GRUPO_COPIA, PRICE_FIELDS, calc_custo
 
 
 # --------------------------------------------------------------------------- tabelas de apoio
@@ -64,6 +66,8 @@ class Ncm(_Cadastro):
     ibpt_aliquota_nacional = fields.Numeric("IBPT nacional (%)", digits=(9, 4),
                                             help="Sugerido nos produtos novos com este NCM.")
     ibpt_aliquota_importada = fields.Numeric("IBPT importado (%)", digits=(9, 4))
+    grupo_tributacao_id = fields.Many2one("fiscal.grupo_tributacao", "Grupo de tributação", check_company=True,
+                                          help="Ao escolher este NCM no produto, o grupo (e a tributação dele) vem junto.")
 
     @computed("codigo", "descricao")
     def _compute_display_name(self):
@@ -81,6 +85,9 @@ class Cest(_Cadastro):
     descricao = fields.Char("Descrição", required=True)
     segmento = fields.Char("Segmento", help="Ex.: Bebidas, Medicamentos, Combustíveis.")
     ncm_id = fields.Many2one("fiscal.ncm", "NCM relacionado", check_company=True)
+    grupo_tributacao_id = fields.Many2one("fiscal.grupo_tributacao", "Grupo de tributação", check_company=True,
+                                          help="Ao escolher este CEST no produto, o grupo (e a tributação dele) vem junto. "
+                                               "Vale mais que o grupo do NCM.")
 
     @computed("codigo", "descricao")
     def _compute_display_name(self):
@@ -102,6 +109,33 @@ class GrupoTributacao(_Cadastro):
     ibs_uf_reducao_percentual = fields.Numeric("Redução do IBS estadual (%)", digits=(9, 4))
     ibs_municipio_reducao_percentual = fields.Numeric("Redução do IBS municipal (%)", digits=(9, 4))
     observacao = fields.Text("Observação")
+    reducoes_uf_ids = fields.One2many("catalogo.grupo_reducao_uf", "grupo_id", "Redução da base por estado", editable=True)
+
+
+for _aba, _bloco, _item, _nome, _fld in CAMPOS:
+    if _nome in GRUPO_COPIA and _nome not in GrupoTributacao._fields:
+        GrupoTributacao._add_field(_nome, copy.deepcopy(_fld))
+
+
+class GrupoReducaoUf(Model):
+    """Redução de ICMS e de ST por estado, no grupo de tributação (vai para o produto junto com o grupo)."""
+
+    _name = "catalogo.grupo_reducao_uf"
+    _description = "Redução da base do grupo por UF"
+    _embedded = True
+    _order = "uf"
+    _rec_name = "uf"
+
+    grupo_id = fields.Many2one("fiscal.grupo_tributacao", "Grupo", required=True)
+    uf = fields.Selection(T.UFS, "UF", required=True)
+    reducao_icms_percentual = fields.Numeric("Redução do ICMS (%)", digits=(9, 4))
+    reducao_st_percentual = fields.Numeric("Redução da ST (%)", digits=(9, 4))
+    aplica_consumidor = fields.Boolean("Consumidor final", default=False)
+    aplica_contribuinte = fields.Boolean("Contribuinte de ICMS", default=False)
+    aplica_produtor_rural = fields.Boolean("Produtor rural", default=False)
+
+    def _rule_domain(self):
+        return Raw("EXISTS (SELECT 1 FROM fiscal_grupo_tributacao g WHERE g.id = t.grupo_id AND g.deleted_at IS NULL)", ())
 
 
 class Fabricante(_Cadastro):
@@ -165,6 +199,55 @@ def _grupo_hook(model, vals, rec):
 
 
 GrupoTributacao._vals_hooks.append(_grupo_hook)
+
+
+_LINHA_REDUCAO = ("uf", "reducao_icms_percentual", "reducao_st_percentual", "aplica_consumidor",
+                  "aplica_contribuinte", "aplica_produtor_rural")
+
+
+def grupo_do_ncm_cest(env, ncm_id, cest_id):
+    """O CEST manda mais que o NCM: o grupo do CEST escolhido; se não tiver, o do NCM."""
+    for modelo, rid in (("fiscal.cest", cest_id), ("fiscal.ncm", ncm_id)):
+        if rid:
+            r = env[modelo].browse([rid])
+            if r and r.grupo_tributacao_id:
+                return env["fiscal.grupo_tributacao"].browse([r.grupo_tributacao_id])
+    return None
+
+
+def valores_do_grupo(env, grupo_id, produto=None) -> dict:
+    """Tributação que o grupo leva para o produto (só o que o grupo preencheu) e as linhas de redução por UF."""
+    g = env["fiscal.grupo_tributacao"].browse([grupo_id])
+    if not g:
+        return {}
+    row = g._records[0]
+    out = {k: row[k] for k in GRUPO_COPIA if row.get(k) is not None}
+    linhas = list(env["catalogo.grupo_reducao_uf"].search(Filter.eq("grupo_id", grupo_id), order="uf"))
+    if linhas:
+        cmds = []
+        if produto:
+            cmds += [("delete", ln.id) for ln in env["catalogo.produto_reducao_uf"].search(Filter.eq("produto_id", produto.id))]
+        cmds += [{k: ln._records[0][k] for k in _LINHA_REDUCAO} for ln in linhas]
+        out["reducoes_uf_ids"] = cmds
+    return out
+
+
+def _grupo_write(self, vals):
+    # (definida antes da troca abaixo: _grupo_write_orig é o write original)
+    res = _grupo_write_orig(self, vals)
+    tocou = set(vals) & (set(GRUPO_COPIA) | {"reducoes_uf_ids"})
+    if tocou and "core.produto" in self.env:
+        P = self.env["core.produto"]
+        for g in self:
+            for p in P.search(Filter.eq("grupo_tributacao_id", g.id), limit=100000):
+                novos = valores_do_grupo(self.env, g.id, p)
+                if novos:
+                    p.write(novos)
+    return res
+
+
+_grupo_write_orig = GrupoTributacao.write
+GrupoTributacao.write = _grupo_write
 
 
 # --------------------------------------------------------------------------- grades do produto
@@ -343,6 +426,17 @@ def produto_vals_hook(model, vals: dict, rec) -> dict:
             raise ValueError("Nenhum grupo de tributação está marcado como padrão. Marque um em "
                              "Catálogo › Tabelas › Grupos de tributação.")
         vals["grupo_tributacao_id"] = g.id
+
+    # NCM/CEST escolhidos apontam para um grupo; o grupo escolhido preenche a tributação do produto
+    mudou = any(k in vals and str(vals[k] or "") != str(cur.get(k) or "") for k in ("ncm_id", "cest_id"))
+    grupo_explicito = "grupo_tributacao_id" in vals and str(vals["grupo_tributacao_id"] or "") != str(cur.get("grupo_tributacao_id") or "")
+    if mudou and not grupo_explicito and not m.get("usar_tributacao_padrao"):
+        g = grupo_do_ncm_cest(env, m.get("ncm_id"), m.get("cest_id"))
+        if g:
+            vals["grupo_tributacao_id"] = g.id
+    novo = vals.get("grupo_tributacao_id")
+    if novo and str(novo) != str(cur.get("grupo_tributacao_id") or ""):
+        vals.update(valores_do_grupo(env, novo if not isinstance(novo, str) else uuid.UUID(novo), rec if rec else None))
 
     # linha × sublinha
     if m.get("sublinha_id") and ("sublinha_id" in vals or "linha_id" in vals):

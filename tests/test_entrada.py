@@ -119,9 +119,8 @@ def test_codigo_de_barras_do_grupo_tambem_acha_o_produto(make_env):
 def test_fornecedor_novo_e_cadastrado_sem_sair_da_importacao(make_env):
     with make_env("A") as env:
         nota = I.abrir_de_xml(env, nfe_xml())
-        assert not nota.fornecedor_id
-        assert any("Fornecedor sem vínculo" in p for p in I.pendencias(env, nota))
-        I.criar_fornecedor(env, nota)
+        assert nota.fornecedor_id                                   # cadastrado sozinho ao abrir a entrada
+        assert not any("Fornecedor" in p for p in I.pendencias(env, nota))
         nota = env["entrada.nota"].browse([nota.id])
         forn = env["core.parceiro"].browse([nota.fornecedor_id])
         assert forn.cpf_cnpj == CNPJ and forn.eh_fornecedor and forn.nome == "FORNECEDOR LTDA"
@@ -194,7 +193,7 @@ def test_confirmacao_bloqueada_ate_resolver_cada_pendencia(make_env):
     with make_env("A") as env:
         nota = I.abrir_de_xml(env, nfe_xml())
         faltas = I.pendencias(env, nota)
-        assert any("Fornecedor sem vínculo" in f for f in faltas)
+        assert not any("Fornecedor sem vínculo" in f for f in faltas)
         assert any("CFOP de entrada vazio" in f for f in faltas)
         assert sum("produto sem vínculo" in f for f in faltas) == 2
         with pytest.raises(I.EntradaErro, match="Falta resolver"):
@@ -315,3 +314,22 @@ def test_entrada_e_isolada_por_empresa(make_env):
     with make_env("B") as env:
         assert env["entrada.nota"].search_count(Filter.TRUE) == 0
         assert I.abrir_de_xml(env, nfe_xml()).company_id == env.company_id         # a outra empresa pode lançar a mesma chave
+
+
+def test_fornecedor_existente_nao_e_cadastrado_de_novo(make_env):
+    with make_env("A") as env:
+        forn = _fornecedor(env)
+        nota = I.abrir_de_xml(env, nfe_xml())
+        assert nota.fornecedor_id == forn.id
+        assert env["core.parceiro"].search_count(Filter.eq("cpf_cnpj", CNPJ)) == 1
+
+
+def test_cadastrar_produto_da_nota_traz_ncm_e_cest(make_env):
+    with make_env("A") as env:
+        nota = I.abrir_de_xml(env, nfe_xml())
+        it = _itens(env, nota)[1]
+        it.write({"ncm": "23091000", "cest": "2200100"})
+        I.cadastrar_produto_do_item(env, nota, _itens(env, nota)[1])
+        p = env["core.produto"].browse([_itens(env, nota)[1].produto_id])
+        assert env["fiscal.ncm"].browse([p.ncm_id]).codigo == "23091000"
+        assert env["fiscal.cest"].browse([p.cest_id]).codigo == "2200100"

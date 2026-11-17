@@ -335,3 +335,15 @@ CAMPOS: list[tuple] = [
 PRICE_FIELDS = ("preco_base", "preco_atacado", "preco_prazo", "preco_caixa", "preco_revendedor",
                 "preco_varejo_extra_1", "preco_varejo_extra_2", "preco_atacado_extra_1", "preco_atacado_extra_2",
                 "preco_promocao")
+
+
+# Campos de tributação que o grupo de tributação também tem: ao escolher o grupo no produto (ou ao escolher
+# NCM/CEST que apontam para um grupo), o produto recebe estes valores; ao gravar o grupo, os produtos dele
+# são atualizados. (Os da reforma tributária já vêm do grupo por campo calculado.)
+GRUPO_ENTRADA = ("cfop_entrada", "pis_cst_entrada", "cofins_cst_entrada", "pis_percentual_entrada",
+                 "cofins_percentual_entrada", "ipi_cst_entrada", "ipi_tipo_aliquota_entrada", "ipi_percentual_entrada")
+GRUPO_SAIDA = ("origem_mercadoria", "cfop_saida", "pis_cst_saida", "cofins_cst_saida", "pis_percentual_saida",
+               "cofins_percentual_saida", "ipi_cst_saida", "ipi_tipo_aliquota_saida", "icms_aliquota", "icms_cst_csosn",
+               "classificacao_fiscal", "icms_aliquota_credito", "icms_fecoep_percentual")
+GRUPO_ADICIONAL = ("icms_modalidade_bc", "icms_st_modalidade_bc", "icms_st_mva_percentual", "icms_st_aliquota")
+GRUPO_COPIA = GRUPO_ENTRADA + GRUPO_SAIDA + GRUPO_ADICIONAL

@@ -20,6 +20,7 @@ models:
   - catalogo.linha
   - catalogo.sublinha
   - catalogo.produto_reducao_uf
+  - catalogo.grupo_reducao_uf
   - catalogo.produto_origem_combustivel
   - catalogo.produto_especie_pagamento
   - catalogo.produto_semelhante

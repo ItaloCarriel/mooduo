@@ -696,3 +696,37 @@ pre.o-code { padding: 12px; border: 1px solid var(--mooduo-border); border-radiu
 .o-check-list { display: flex; flex-direction: column; gap: 6px; padding: 4px 0; }
 .o-check-item { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
 .o-check-item input { width: 16px; height: 16px; accent-color: var(--mo-primary, #0f6e56); }
+
+/* Configurações › Técnico (Modelos, Campos, Regras, Direitos) */
+.o-list-tecnico td.mono a { color: var(--mooduo-primary); text-decoration: none; }
+.o-tag-custom { color: var(--mooduo-primary); background: var(--mooduo-primary-tint); border-color: transparent; }
+.o-check-on { color: var(--mooduo-primary); display: inline-flex; }
+.o-check-on .o-icon { width: 16px; height: 16px; }
+code.o-domain { font-family: var(--mooduo-font-mono); font-size: 12px; background: var(--mooduo-bg); border: 1px solid var(--mooduo-border); border-radius: 4px; padding: 1px 6px; white-space: pre-wrap; word-break: break-word; }
+.o-block { display: block; margin-top: 2px; }
+.o-tecnico-sheet .o-notebook { margin-top: 16px; }
+.o-group-cols-2 { margin-bottom: 4px; }
+.o-grid-fields .o-grid-table td.c, .o-list th.c, .o-list td.c { text-align: center; }
+.o-grid-fields .o-grid-table td input[type=checkbox] { width: 16px; height: 16px; }
+.o-grid-fields .o-grid-table td input:not([type=checkbox]), .o-grid-fields .o-grid-table td select { min-width: 120px; }
+.o-form-renderer > .o-tecnico-wide, .o-form-renderer > .o-form-statusbar.o-tecnico-wide { max-width: 1320px; }
+.o-grid-fields .o-grid-table th { white-space: normal; }
+.o-grid-fields .o-row-technical td { color: var(--mooduo-text-muted); }
+.o-grid-fields .o-row-new td { background: var(--mooduo-primary-tint); }
+.o-field-open { color: var(--mooduo-primary); text-decoration: none; white-space: nowrap; }
+.o-field-open:hover { text-decoration: underline; }
+.o-nowrap { white-space: nowrap; }
+.o-field-inline { grid-template-columns: 180px minmax(0, 360px); margin-bottom: 8px; }
+.o-field-modal { width: min(980px, calc(100vw - 32px)); }
+.o-field-editor-head { display: flex; align-items: baseline; gap: 12px; padding: 18px 20px 4px; }
+.o-field-editor-head h2 { font-size: 1.125rem; }
+.o-field-editor footer { display: flex; gap: 8px; padding: 14px 20px; border-top: 1px solid var(--mooduo-border); background: var(--mooduo-bg); }
+.o-field-editor .o-modal-body { max-height: calc(100vh - 220px); overflow: auto; }
+.o-field-editor textarea { width: 100%; padding: 8px; border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius); font: inherit; }
+.o-field-editor textarea.o-code { font-family: var(--mooduo-font-mono); }
+.o-group-advanced { margin-top: 12px; }
+.o-help-box { margin-top: 6px; font-size: var(--o-fs-sm); }
+.o-help-box summary { cursor: pointer; color: var(--mooduo-secondary); display: inline-flex; gap: 6px; align-items: center; }
+.o-help-box p { margin: 6px 0 0; color: var(--mooduo-text-muted); }
+.o-grid-fields:not(.show-tech) .o-row-technical { display: none; }
+.o-tech-toggle { margin-right: 8px; color: var(--mooduo-text-muted); }

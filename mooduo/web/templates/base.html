@@ -20,7 +20,7 @@
   <a class="o-menu-brand" href="{{ current_app.href }}">{{ current_app.name }}</a>
   {% set act = active_menu(request, current_app.menus) %}
   <nav class="o-menu-sections" aria-label="Menu do app">
-    {% for label, href in current_app.menus %}
+    {% for label, href in current_app.menus if ctx.user.is_admin or label not in ADMIN_MENUS %}
     {% if href is string %}<a href="{{ href }}" class="{% if href == act %}active{% endif %}">{{ label }}</a>
     {% else %}{% set sub_active = act in (href|map('last')|list) %}
     <details class="o-dropdown o-menu-drop {% if sub_active %}active{% endif %}" data-dropdown>

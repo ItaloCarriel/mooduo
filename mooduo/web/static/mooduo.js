@@ -148,6 +148,42 @@
     b.addEventListener("click", function () { var d = b.closest("dialog"); if (d) d.close(); });
   });
 
+  // Técnico › Modelos: clicar num campo abre a janela "Abrir: Campos" (carregada do servidor).
+  var fdlg = document.getElementById("field-modal");
+  function initTabs(root) {
+    $$("[data-tabs]", root).forEach(function (nb) {
+      var tabs = $$("[data-tab]", nb), pages = $$("[data-tab-page]", nb);
+      var show = function (key) {
+        tabs.forEach(function (t) { var on = t.dataset.tab === key; t.classList.toggle("active", on); t.setAttribute("aria-selected", on); });
+        pages.forEach(function (p) { p.hidden = p.dataset.tabPage !== key; });
+      };
+      if (tabs[0]) show(tabs[0].dataset.tab);
+      tabs.forEach(function (t) { t.addEventListener("click", function () { show(t.dataset.tab); }); });
+    });
+  }
+  function openField(url) {
+    if (!fdlg || !fdlg.showModal || !window.fetch) { window.location = url; return; }
+    fetch(url + (url.indexOf("?") < 0 ? "?" : "&") + "modal=1", { credentials: "same-origin" })
+      .then(function (r) { return r.text(); })
+      .then(function (html) {
+        var body = $("[data-field-modal-body]", fdlg);
+        body.innerHTML = html;
+        initTabs(body);
+        $$("[data-dialog-close]", body).forEach(function (b) { b.addEventListener("click", function () { fdlg.close(); }); });
+        fdlg.showModal();
+        var first = $("input[name=label]", body); if (first) first.focus();
+      })
+      .catch(function () { window.location = url; });
+  }
+  $$("[data-field-modal]").forEach(function (a) {
+    a.addEventListener("click", function (ev) { ev.preventDefault(); ev.stopPropagation(); openField(a.getAttribute("href")); });
+  });
+  $$("[data-toggle-class]").forEach(function (b) {
+    b.addEventListener("click", function () { var t = document.getElementById(b.dataset.toggleTarget); if (t) t.classList.toggle(b.dataset.toggleClass); });
+  });
+  var auto = $("[data-field-autoopen]");
+  if (auto) openField(auto.dataset.fieldAutoopen);
+
   // Formulário: avisa antes de sair com alterações não salvas.
   $$("form[data-dirty-track]").forEach(function (f) {
     var dirty = false, buttons = $("[data-form-buttons]");

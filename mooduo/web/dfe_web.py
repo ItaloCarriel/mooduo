@@ -220,12 +220,16 @@ def ficha(request: Request, rid: uuid.UUID):
     etapa = ("completa" if (reg["tipo"] == "nfe" or reg["completa_id"]) else
              "manifestada" if manifestacao else "resumo")
     imprimivel = reg["tipo"] in impressao.IMPRIMIVEIS
+    with db.init_pool().connection() as conn:     # "Dar entrada" só existe com o módulo de entrada instalado
+        from .app import installed_modules
+
+        entrada_ok = reg["tipo"] == "nfe" and "mooduo_entrada" in installed_modules(conn)
     R.extra = {"d": reg, "dados": dados, "resumo": resumo, "tipos_manifestacao": TIPOS, "imprimivel": imprimivel,
                "empresa_cnpj": empresa}
     return render(request, "dfe_form.html", ctx, d=reg, dados=dados, resumo=resumo, rotulo_tipo=ROTULO_TIPO,
                   abas=ABAS, aba=aba, tipos_manifestacao=TIPOS, irreversiveis=IRREVERSIVEIS, log=log, nav=nav,
                   situacao_fiscal=situacao_fiscal, tom=tom, pode_manifestar=pode_manifestar, etapa=etapa,
-                  imprimivel=imprimivel, empresa_cnpj=empresa, R=R, form_arch=form_root, devtools=dev,
+                  imprimivel=imprimivel, entrada_ok=entrada_ok, empresa_cnpj=empresa, R=R, form_arch=form_root, devtools=dev,
                   nomes=names)
 
 

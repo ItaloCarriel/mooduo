@@ -203,3 +203,15 @@ def test_lista_e_ficha_sao_desenhadas_por_visoes_editaveis(web, conn, companies)
     finally:
         conn.commit()
         _limpar(conn, companies, 71, 72)
+
+
+def test_ficha_da_nota_completa_tem_o_botao_dar_entrada(web, conn, companies):
+    web.post("/login", data={"login": "admin", "senha": "mooduo"})
+    _gravar(conn, companies, (73, "procNFe_v4.00.xsd", proc_completa(73)), (74, "resNFe_v1.01.xsd", res_nfe(74)))
+    try:
+        completa = web.get(f"/dfe/{_id(conn, companies, 73)}").text
+        assert 'action="/entrada/iniciar"' in completa and "Dar entrada" in completa
+        assert 'name="documento_id"' in completa
+        assert "Dar entrada" not in web.get(f"/dfe/{_id(conn, companies, 74)}").text   # resumo não dá entrada
+    finally:
+        _limpar(conn, companies, 73, 74)

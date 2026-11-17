@@ -26,6 +26,12 @@
       <div class="o-statusbar-buttons">
         {% if imprimivel %}<a class="o-btn o-btn-secondary" href="/dfe/{{ d.id }}/pdf?baixar=1">{{ 'Dacte CT-e' if cte else 'Danfe NF-e' }}</a>{% endif %}
         <a class="o-btn o-btn-secondary" href="/dfe/{{ d.id }}/xml">XML</a>
+        {% if entrada_ok %}
+        <form method="post" action="/entrada/iniciar" data-loading>
+          <input type="hidden" name="documento_id" value="{{ d.id }}">
+          <button class="o-btn o-btn-primary" type="submit" data-loading-text="Abrindo…">Dar entrada</button>
+        </form>
+        {% endif %}
         {% if pode_manifestar and d.manifestacao not in irreversiveis %}
         <button class="o-btn o-btn-primary" type="button" data-dialog-open="dlg-manifestar">Manifestar</button>
         {% endif %}

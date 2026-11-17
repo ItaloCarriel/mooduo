@@ -1,0 +1,20 @@
+name: mooduo_sync
+display_name: "Sincronização"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
+license: "Proprietary"
+author: "Mooduo"
+category: "Técnico"
+summary: "Outbox transacional, relay idempotente para a nuvem, inbox e conflitos"
+runtime: both
+depends: [mooduo_core]
+auto_install: false
+multi_company:
+  transactional_models: [sync.outbox]
+  company_field: company_id
+sync:
+  contract_version: 1
+  publish: []
+  subscribe: []
+hooks:
+  uninstall: hooks.uninstall   # recusa se houver outbox pendente (não implementado no MVP)

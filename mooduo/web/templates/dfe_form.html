@@ -1,0 +1,254 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Nota ' ~ d.numero if d.numero else 'Documento' }}{% endblock %}
+{% block content %}
+{% macro campo(rotulo, valor, cls='') -%}
+<div class="o-field"><span class="o-label">{{ rotulo }}</span><div class="o-field-widget"><span class="o-readonly {{ cls }}">{{ valor if valor not in (none, '') else '—' }}</span></div></div>
+{%- endmacro %}
+{% macro parte(p) -%}
+{{ campo('Nome', p.nome) }}{{ campo('CNPJ / CPF', p.documento, 'mono') }}{{ campo('Inscrição estadual', p.ie, 'mono') }}
+{{ campo('Endereço', p.endereco) }}{{ campo('Cidade', p.cidade) }}{{ campo('Telefone', p.telefone) }}
+{%- endmacro %}
+{% set cte = d.servico == 'cte' %}
+{% set titulo = (d.numero ~ (' / ' ~ d.serie if d.serie else '')) if d.numero else (d.chave or d.nsu) %}
+{% set completa = dados and not dados.erro %}
+
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([(abas[aba][0], '/dfe?aba=' ~ aba), (d.chave or d.nsu, None)]) }}
+  </div>
+  <div class="o-cp-right">{% if nav %}{{ ui.record_pager(nav, '/dfe') }}{% endif %}</div>
+</div>
+
+<div class="o-content o-form-view">
+  <div class="o-form-renderer o-form-wide">
+    <div class="o-form-statusbar">
+      <div class="o-statusbar-buttons">
+        {% if imprimivel %}<a class="o-btn o-btn-secondary" href="/dfe/{{ d.id }}/pdf?baixar=1">{{ 'Dacte CT-e' if cte else 'Danfe NF-e' }}</a>{% endif %}
+        <a class="o-btn o-btn-secondary" href="/dfe/{{ d.id }}/xml">XML</a>
+        {% if pode_manifestar and d.manifestacao not in irreversiveis %}
+        <button class="o-btn o-btn-primary" type="button" data-dialog-open="dlg-manifestar">Manifestar</button>
+        {% endif %}
+      </div>
+      {% if pode_manifestar %}{{ ui.statusbar([('resumo', 'Resumo'), ('manifestada', 'Manifestada'), ('completa', 'XML completo')], etapa) }}{% endif %}
+    </div>
+
+    <div class="o-form-sheet {{ 'o-has-ribbon' if situacao_fiscal }}">
+      {% if situacao_fiscal %}<div class="o-ribbon o-ribbon-{{ tom }}" aria-label="Situação na SEFAZ">{{ situacao_fiscal }}</div>{% endif %}
+
+      <div class="o-title o-title-big">
+        <div>
+          <h1><span class="o-readonly">{{ titulo }}</span></h1>
+          <span class="o-title-partner">{{ (dados.emitente.nome if completa and dados.emitente else d.nome_emitente) or '—' }}</span>
+        </div>
+      </div>
+
+      {% if pode_manifestar and not d.manifestacao %}
+      <div class="o-alert o-alert-warning" role="status">{{ ui.icon('alert') }}<div>Nota ainda não manifestada.{% if d.tipo == 'resumo_nfe' and not d.completa_id %} Enquanto isso a SEFAZ entrega só o resumo: itens, impostos e DANFE chegam depois da ciência da operação.{% endif %}</div></div>
+      {% elif d.manifestacao in irreversiveis %}
+      <div class="o-alert o-alert-info" role="status">{{ ui.icon('lock') }}<div><b>{{ tipos_manifestacao[d.manifestacao].rotulo }}</b> registrada{% if d.manifestado_em %} em {{ d.manifestado_em|dt }}{% endif %}. Esta manifestação é definitiva.</div></div>
+      {% endif %}
+      {% if d.completa_id and d.tipo not in ('nfe', 'cte') %}
+      <div class="o-alert o-alert-info" role="status">{{ ui.icon('check') }}<div>A nota completa já foi baixada. <a href="/dfe/{{ d.completa_id }}">Abrir a nota completa</a>.</div></div>
+      {% endif %}
+      {% if dados.erro and d.tipo in ('nfe', 'cte') %}<div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }}<div>{{ dados.erro }}</div></div>{% endif %}
+
+      <div class="o-group-title">Identificação da {{ 'CT-e' if cte else 'NF-e' }}</div>
+      <div class="o-inner-group">
+        <div class="o-group">
+          {{ campo('Número', d.numero) }}
+          {{ campo('Série', d.serie) }}
+          {{ campo('Situação fiscal', situacao_fiscal or '—') }}
+          {{ campo('Tipo', rotulo_tipo.get(d.tipo, d.tipo)) }}
+          {{ campo('Empresa', nomes.get(d.company_id, '')) }}
+        </div>
+        <div class="o-group">
+          {{ campo('Chave de acesso', d.chave, 'mono') }}
+          {{ campo('Total da ' ~ ('prestação' if cte else 'NF-e'), (d.valor|brl) if d.valor is not none else '', 'num') }}
+          {{ campo('Emissão', (d.data_documento|dt) if d.data_documento else '') }}
+          {{ campo('Tipo NF', dados.tipo_operacao) }}
+          {{ campo('Manifestado', 'Sim · ' ~ tipos_manifestacao[d.manifestacao].rotulo if d.manifestacao else 'Não') }}
+        </div>
+      </div>
+
+      <div class="o-notebook" data-tabs>
+        <div class="o-notebook-headers" role="tablist">
+          <button type="button" role="tab" data-tab="principais" class="active">Dados principais</button>
+          <button type="button" role="tab" data-tab="participantes">Participantes</button>
+          {% if completa %}
+          <button type="button" role="tab" data-tab="itens">{{ 'Componentes' if cte else 'Itens' }}</button>
+          <button type="button" role="tab" data-tab="totais">Totais</button>
+          <button type="button" role="tab" data-tab="transporte">Transporte</button>
+          {% if not cte %}<button type="button" role="tab" data-tab="cobranca">Cobrança e pagamento</button>{% endif %}
+          <button type="button" role="tab" data-tab="adicional">Informações adicionais</button>
+          <button type="button" role="tab" data-tab="protocolo">Protocolo</button>
+          {% endif %}
+          <button type="button" role="tab" data-tab="danfe">{{ 'DACTE (PDF)' if cte else 'DANFE (PDF)' }}</button>
+        </div>
+
+        <div class="o-notebook-page" data-tab-page="principais" role="tabpanel">
+          <div class="o-inner-group">
+            <div class="o-group">
+              <div class="o-group-title">Identificação</div>
+              {{ campo('XML', d.xml_kb ~ ' KB') }}
+              {{ campo('Natureza da operação', dados.natureza) }}
+              {{ campo('Finalidade', dados.finalidade) }}
+              {{ campo('NSU', d.nsu, 'mono') }}
+            </div>
+            <div class="o-group">
+              <div class="o-group-title">Datas</div>
+              {{ campo('Emissão', (d.data_documento|dt) if d.data_documento else '') }}
+              {{ campo('Saída / entrada', (dados.saida|dt) if dados.saida else '') }}
+              {{ campo('Baixada em', (d.baixado_em|dt) if d.baixado_em else '') }}
+              {{ campo('Manifestada em', (d.manifestado_em|dt) if d.manifestado_em else '') }}
+            </div>
+          </div>
+        </div>
+
+        <div class="o-notebook-page" data-tab-page="participantes" role="tabpanel">
+          <div class="o-inner-group">
+            <div class="o-group">
+              <div class="o-group-title">Emitente</div>
+              {% if completa and dados.emitente %}{{ parte(dados.emitente) }}{% else %}{{ campo('Nome', d.nome_emitente) }}{{ campo('CNPJ', d.cnpj_emitente, 'mono') }}{% endif %}
+            </div>
+            <div class="o-group">
+              <div class="o-group-title">{{ 'Destinatário' }}</div>
+              {% if completa and dados.destinatario %}{{ parte(dados.destinatario) }}{% else %}{{ campo('CNPJ', empresa_cnpj, 'mono') }}{% endif %}
+            </div>
+          </div>
+          {% if cte and completa %}
+          <div class="o-inner-group">
+            <div class="o-group"><div class="o-group-title">Remetente</div>{% if dados.remetente %}{{ parte(dados.remetente) }}{% else %}<p class="o-muted">Não informado.</p>{% endif %}</div>
+            <div class="o-group"><div class="o-group-title">Tomador</div>{% if dados.tomador %}{{ parte(dados.tomador) }}{% else %}<p class="o-muted">Não informado.</p>{% endif %}</div>
+          </div>
+          {% endif %}
+        </div>
+
+        {% if completa %}
+        <div class="o-notebook-page" data-tab-page="itens" role="tabpanel">
+          {% if cte %}
+          <div class="o-grid"><table class="o-grid-table">
+            <thead><tr><th>Descrição</th><th class="num">Valor</th></tr></thead>
+            <tbody>{% for c in dados.componentes %}<tr><td>{{ c.descricao }}</td><td class="num">{{ c.total|brl if c.total is not none else '' }}</td></tr>{% else %}<tr class="o-grid-empty"><td colspan="2">Nenhum componente informado.</td></tr>{% endfor %}</tbody>
+          </table></div>
+          {% else %}
+          <div class="o-grid"><table class="o-grid-table">
+            <thead><tr><th>#</th><th>Código</th><th>Descrição</th><th>NCM</th><th>CFOP</th><th>Un.</th><th class="num">Qtd.</th><th class="num">Unitário</th><th class="num">Total</th></tr></thead>
+            <tbody>{% for i in dados.itens %}
+              <tr><td>{{ i.n }}</td><td class="mono">{{ i.codigo }}</td><td>{{ i.descricao }}</td><td class="mono">{{ i.ncm }}</td><td class="mono">{{ i.cfop }}</td><td>{{ i.unidade }}</td>
+                  <td class="num">{{ '{:f}'.format(i.quantidade.normalize()).replace('.', ',') if i.quantidade is not none else '' }}</td>
+                  <td class="num">{{ i.unitario|brl if i.unitario is not none else '' }}</td><td class="num">{{ i.total|brl if i.total is not none else '' }}</td></tr>
+            {% else %}<tr class="o-grid-empty"><td colspan="9">Nenhum item.</td></tr>{% endfor %}</tbody>
+          </table></div>
+          {% endif %}
+        </div>
+
+        <div class="o-notebook-page" data-tab-page="totais" role="tabpanel">
+          <div class="o-inner-group">
+            <div class="o-group">{% for rotulo, v in dados.totais.items() %}{% if loop.index0 < 6 %}{{ campo(rotulo, v|brl if v is not none else '', 'num') }}{% endif %}{% endfor %}</div>
+            <div class="o-group">{% for rotulo, v in dados.totais.items() %}{% if loop.index0 >= 6 %}{{ campo(rotulo, v|brl if v is not none else '', 'num') }}{% endif %}{% endfor %}</div>
+          </div>
+        </div>
+
+        <div class="o-notebook-page" data-tab-page="transporte" role="tabpanel">
+          {% if cte %}
+          {{ campo('Percurso', dados.percurso) }}
+          <div class="o-group-title">Notas ligadas</div>
+          {% for c in dados.notas_ligadas %}<p class="mono">{{ c }}</p>{% else %}<p class="o-muted">Nenhuma nota ligada.</p>{% endfor %}
+          {% else %}
+          <div class="o-group">{{ campo('Frete', dados.frete) }}{{ campo('Transportadora', dados.transportadora) }}{{ campo('Volumes', dados.volumes) }}</div>
+          {% endif %}
+        </div>
+
+        {% if not cte %}
+        <div class="o-notebook-page" data-tab-page="cobranca" role="tabpanel">
+          <div class="o-inner-group">
+            <div class="o-group">
+              <div class="o-group-title">Duplicatas</div>
+              {% for p in dados.duplicatas %}{{ campo((p.numero or 'Parcela') ~ ' · vence ' ~ p.vencimento, p.valor|brl if p.valor is not none else '', 'num') }}{% else %}<p class="o-muted">Sem duplicatas.</p>{% endfor %}
+            </div>
+            <div class="o-group">
+              <div class="o-group-title">Pagamento</div>
+              {% for p in dados.pagamentos %}{{ campo(p.forma, p.valor|brl if p.valor is not none else '', 'num') }}{% else %}<p class="o-muted">Sem forma de pagamento informada.</p>{% endfor %}
+            </div>
+          </div>
+        </div>
+        {% endif %}
+
+        <div class="o-notebook-page" data-tab-page="adicional" role="tabpanel">
+          <p style="white-space:pre-wrap">{{ dados.informacoes or 'Sem informações adicionais.' }}</p>
+        </div>
+
+        <div class="o-notebook-page" data-tab-page="protocolo" role="tabpanel">
+          <div class="o-group">
+            {{ campo('Protocolo de autorização', dados.protocolo.numero, 'mono') }}
+            {{ campo('Código da situação', dados.protocolo.cstat, 'mono') }}
+            {{ campo('Situação na SEFAZ', dados.protocolo.motivo) }}
+            {{ campo('Recebido em', (dados.protocolo.recebido_em|dt) if dados.protocolo.recebido_em else '') }}
+          </div>
+        </div>
+        {% endif %}
+
+        <div class="o-notebook-page" data-tab-page="danfe" role="tabpanel">
+          {% if imprimivel %}
+          <iframe src="/dfe/{{ d.id }}/pdf" title="{{ 'DACTE' if cte else 'DANFE' }}" style="width:100%;height:80vh;border:1px solid var(--mooduo-border);border-radius:6px"></iframe>
+          {% else %}
+          <div class="o-nocontent">
+            {{ ui.icon('lock') }}
+            <p class="o-nocontent-title">Sem DANFE ainda.</p>
+            <p>Um resumo não tem itens nem totais para imprimir. O PDF aparece aqui assim que a nota completa for baixada.</p>
+          </div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <aside class="o-chatter" aria-label="Histórico">
+    <div class="o-chatter-head">{{ ui.icon('history') }}<h2>Histórico</h2></div>
+    {% if log %}
+    <ol class="o-thread">
+      {% for m in log %}
+      <li class="o-message">
+        <span class="o-msg-avatar o-msg-{{ m.action }}" aria-hidden="true"><svg viewBox="0 0 56 24"><rect x="2" y="3" width="18" height="18" rx="3" fill="currentColor"/><rect x="33" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="3"/></svg></span>
+        <div class="o-msg-body">
+          <div class="o-msg-head"><b>{{ m.title }}</b><time>{{ m.when|dt }}</time></div>
+          {% if m.texto %}<p class="o-msg-text">{{ m.texto }}</p>{% endif %}
+          {% if m.changes %}<ul class="o-tracking">{% for c in m.changes %}<li><span class="o-track-old">{{ c.old }}</span> → <span class="o-track-new">{{ c.new }}</span> <small>({{ c.label }})</small></li>{% endfor %}</ul>{% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ol>
+    {% else %}<p class="o-chatter-empty">O histórico da nota aparece aqui.</p>{% endif %}
+  </aside>
+</div>
+
+{% if pode_manifestar and d.manifestacao not in irreversiveis %}
+<dialog class="o-modal o-manifest" id="dlg-manifestar" aria-label="Manifestar a nota">
+  <form method="post" action="/dfe/{{ d.id }}/manifestar" data-loading>
+    <header><h2>Manifestar a nota {{ titulo }}</h2></header>
+    <div class="o-modal-body">
+      <p class="o-muted">Escolha o que a empresa declara à SEFAZ sobre esta nota.</p>
+      {% set padrao = 'confirmar' if d.manifestacao else 'ciencia' %}
+      {% set opcoes = [
+        ('ciencia', 'Ciência da operação', 'A empresa tomou conhecimento da nota. Libera o XML completo e o DANFE. Não confirma a operação.'),
+        ('confirmar', 'Confirmar a operação', 'A operação aconteceu como descrito na nota.'),
+        ('desconhecer', 'Desconhecer a operação', 'A empresa não reconhece esta operação (erro ou possível fraude).'),
+        ('nao_realizada', 'Operação não realizada', 'A operação foi desfeita ou a mercadoria não chegou. Exige justificativa.')] %}
+      <div class="o-choices" role="radiogroup">
+        {% for k, rotulo, ajuda in opcoes %}{% if not (k == 'ciencia' and d.manifestacao) %}
+        <label class="o-choice"><input type="radio" name="tipo" value="{{ k }}" {% if k == padrao %}checked{% endif %}>
+          <span><b>{{ rotulo }}</b><small>{{ ajuda }}</small></span></label>
+        {% endif %}{% endfor %}
+      </div>
+      <div class="o-field o-just"><label for="just">Justificativa (15 a 255 letras)</label>
+        <div class="o-field-widget"><textarea id="just" name="justificativa" rows="3" minlength="15" maxlength="255"></textarea></div></div>
+      <div class="o-alert o-alert-warning">{{ ui.icon('alert') }}<div>É registrado na SEFAZ em nome da empresa e <b>não pode ser desfeito</b>. Confirmar, desconhecer e "não realizada" encerram o assunto desta nota.</div></div>
+    </div>
+    <footer>
+      <button class="o-btn o-btn-primary" type="submit" data-loading-text="Enviando…">Manifestar</button>
+      <button class="o-btn o-btn-secondary" type="button" data-dialog-close>Cancelar</button>
+    </footer>
+  </form>
+</dialog>
+{% endif %}
+{% endblock %}

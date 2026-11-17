@@ -182,14 +182,43 @@ def gravar_documento(env, servico: str, doc) -> str:
     """Grava um documento. Devolve ``novo`` ou ``duplicado``."""
     if _ja_existe(env, servico, doc):
         return "duplicado"
+    pdf = _pdf_ou_nada(doc.tipo, doc.xml, doc.chave)
     env["dfe.documento"].create({
         "servico": servico, "nsu": doc.nsu, "schema": doc.schema, "tipo": doc.tipo, "chave": doc.chave or "",
         "cnpj_emitente": doc.cnpj_emitente, "nome_emitente": doc.nome_emitente, "numero": doc.numero,
         "serie": doc.serie, "valor": doc.valor, "data_documento": doc.data, "tp_evento": doc.tp_evento or "",
         "n_seq_evento": doc.n_seq_evento or "", "situacao": doc.situacao, "xml": doc.xml.decode("utf-8", "replace"),
-        "sha256": doc.sha256, "baixado_em": _agora(),
+        "sha256": doc.sha256, "baixado_em": _agora(), "pdf": pdf, "pdf_em": _agora() if pdf else None,
     })
     return "novo"
+
+
+def _pdf_ou_nada(tipo: str, xml: bytes | str, chave: str = "") -> bytes | None:
+    """DANFE/DACTE junto com o XML. Se a biblioteca não cobrir esta variação, a nota entra sem PDF:
+    um PDF não pode impedir a nota de chegar (a ficha tenta de novo quando for aberta)."""
+    from . import impressao
+
+    if tipo not in impressao.IMPRIMIVEIS:
+        return None
+    try:
+        return impressao.gerar(tipo, xml)
+    except impressao.ErroImpressao as erro:
+        log.warning("sem PDF para %s: %s", chave or tipo, erro)
+        return None
+
+
+def pdf_do_documento(env, rid) -> tuple[bytes, str]:
+    """PDF guardado no documento; se ainda não existe, gera agora e guarda. Levanta ``ErroImpressao``."""
+    from . import impressao
+
+    doc = env["dfe.documento"].browse([rid])
+    if not doc:
+        raise impressao.ErroImpressao("documento não encontrado")
+    if doc.pdf:
+        return bytes(doc.pdf), impressao.nome_arquivo(doc.tipo, doc.chave or doc.nsu)
+    pdf = impressao.gerar(doc.tipo, doc.xml)
+    doc.write({"pdf": pdf, "pdf_em": _agora()})
+    return pdf, impressao.nome_arquivo(doc.tipo, doc.chave or doc.nsu)
 
 
 # --------------------------------------------------------------------------- ciclo de busca

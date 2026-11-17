@@ -4,7 +4,7 @@
 <div class="o-control-panel">
   <div class="o-cp-left">
     <form method="post" action="/dfe/buscar" data-loading>
-      <button class="o-btn o-btn-primary" type="submit" data-loading-text="Buscando na SEFAZ…">{{ ui.icon('refresh-cw') }} Buscar agora</button>
+      <button class="o-btn o-btn-primary" type="submit" data-loading-text="Buscando na SEFAZ…" title="{% for p in ponteiros %}{{ 'NF-e' if p.servico == 'nfe' else 'CT-e' }}: último NSU {{ p.ult_nsu|int }}{% if p.ultima_consulta %}, consultado em {{ p.ultima_consulta|dt }}{% endif %}{% if not loop.last %} · {% endif %}{% else %}Ainda não consultou a SEFAZ{% endfor %}">{{ ui.icon('refresh-cw') }} Buscar agora</button>
     </form>
     {{ ui.breadcrumbs([('Erros' if aba == 'erros' else abas[aba][0], None)]) }}
   </div>
@@ -15,12 +15,6 @@
 </div>
 
 <div class="o-content">
-  {% if ponteiros and aba != 'erros' %}
-  <p class="o-muted small">
-    {% for p in ponteiros %}{{ 'NF-e' if p.servico == 'nfe' else 'CT-e' }}: último NSU <span class="mono">{{ p.ult_nsu }}</span>{% if p.ultima_consulta %}, consultado em {{ p.ultima_consulta|dt }}{% endif %}{% if p.ultimo_motivo %} ({{ p.ultimo_motivo }}){% endif %}{% if not loop.last %} · {% endif %}{% endfor %}
-  </p>
-  {% endif %}
-
   {% if aba == 'erros' %}
     {% if linhas %}
     <table class="o-list">
@@ -34,43 +28,32 @@
     <div class="o-nocontent">{{ ui.app_icon('dfe', 64) }}<p class="o-nocontent-title">Nenhum erro pendente.</p></div>
     {% endif %}
   {% elif linhas %}
-  <form method="post" action="/dfe/manifestar" id="manifestar"
-        data-confirm="A manifestação é registrada na SEFAZ em nome da empresa e não pode ser desfeita. Confirmar, desconhecer ou informar operação não realizada encerra o assunto desta nota."
-        data-confirm-title="Manifestar as notas escolhidas?" data-confirm-ok="Manifestar">
-    {% if aba == 'nfe' or aba == 'resumos' %}
-    <div class="o-cp-left" style="gap:8px;margin:8px 0;flex-wrap:wrap">
-      <select name="tipo" aria-label="Tipo de manifestação">
-        {% for k, t in tipos_manifestacao.items() %}<option value="{{ k }}">{{ t.rotulo }}{% if k in irreversiveis %} (definitiva){% endif %}</option>{% endfor %}
-      </select>
-      <input type="text" name="justificativa" placeholder="Justificativa (só para Operação não realizada, 15 a 255 letras)" size="48" maxlength="255">
-      <button class="o-btn o-btn-secondary" type="submit" data-loading-text="Enviando…">Manifestar as notas marcadas</button>
-    </div>
-    {% endif %}
     <table class="o-list">
       <thead><tr>
         <th class="o-list-select"><input type="checkbox" data-select-all aria-label="Selecionar todos"></th>
-        <th>Emissão</th><th>Emitente</th><th>Número</th><th class="o-num">Valor</th><th>Tipo</th><th>Manifestação</th>
-        {% if show_all %}<th>Empresa</th>{% endif %}<th></th>
+        <th>Emissão</th><th>Série</th><th class="num">Número</th><th>Situação fiscal</th>
+        {% if show_all %}<th>Empresa</th>{% endif %}<th>{{ 'Transportadora' if aba == 'cte' else 'Fornecedor' }}</th>
+        <th class="num">Valor</th>{% if aba == 'resumos' %}<th>Tipo</th>{% endif %}<th>Manifestação</th>
       </tr></thead>
       <tbody>
-      {% for d in linhas %}
-        <tr>
+      {% for d in linhas %}{% set sit = situacoes[d.id] %}
+        <tr data-href="/dfe/{{ d.id }}">
           <td class="o-list-select"><input type="checkbox" name="ids" value="{{ d.id }}" aria-label="Selecionar"></td>
-          <td class="o-muted">{{ d.data_documento|dt }}</td>
-          <td><span class="o-strong">{{ d.nome_emitente or '—' }}</span><br><span class="o-muted small mono">{{ d.cnpj_emitente or '' }}</span></td>
-          <td>{{ d.numero or '' }}{% if d.serie %}<span class="o-muted"> / {{ d.serie }}</span>{% endif %}<br><span class="o-muted small mono">{{ d.chave }}</span></td>
-          <td class="o-num">{{ d.valor|brl if d.valor is not none else '' }}</td>
-          <td><span class="o-badge o-badge-muted">{{ rotulo_tipo.get(d.tipo, d.tipo) }}</span></td>
+          <td>{{ d.data_documento|dt }}</td>
+          <td>{{ d.serie or '' }}</td>
+          <td class="num">{{ d.numero or '' }}</td>
+          <td>{% if sit[0] %}<span class="o-badge {{ 'o-badge-ok' if sit[1] == 'ok' else ('o-badge-err' if sit[1] == 'err' else 'o-badge-muted') }}">{{ sit[0] }}</span>{% endif %}</td>
+          {% if show_all %}<td>{{ nomes.get(d.company_id, '') }}</td>{% endif %}
+          <td>{{ d.nome_emitente or '—' }}</td>
+          <td class="num">{{ d.valor|brl if d.valor is not none else '' }}</td>
+          {% if aba == 'resumos' %}<td><span class="o-badge o-badge-muted">{{ rotulo_tipo.get(d.tipo, d.tipo) }}</span></td>{% endif %}
           <td>{% if d.manifestacao %}<span class="o-badge o-badge-ok">{{ tipos_manifestacao[d.manifestacao].rotulo }}</span>
               {% elif d.tipo == 'resumo_nfe' %}<span class="o-badge o-badge-wait">Falta manifestar</span>{% endif %}</td>
-          {% if show_all %}<td>{{ nomes.get(d.company_id, '') }}</td>{% endif %}
-          <td><a href="/dfe/{{ d.id }}/xml" class="o-btn-link">XML</a></td>
         </tr>
       {% endfor %}
       </tbody>
-      {% if soma is not none %}<tfoot><tr><td colspan="4" class="o-muted">{{ plural(total, 'documento', 'documentos') }}</td><td class="o-num o-strong">{{ soma|brl }}</td><td colspan="4"></td></tr></tfoot>{% endif %}
+      {% if soma is not none %}<tfoot><tr><td></td><td colspan="{{ 5 + (1 if show_all else 0) }}" class="o-muted">{{ plural(total, 'documento', 'documentos') }}</td><td class="num o-strong">{{ soma|brl }}</td><td colspan="{{ 2 if aba == 'resumos' else 1 }}"></td></tr></tfoot>{% endif %}
     </table>
-  </form>
   {% else %}
   <div class="o-nocontent">
     {{ ui.app_icon('dfe', 64) }}

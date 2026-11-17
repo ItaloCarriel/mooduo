@@ -64,6 +64,8 @@ class Documento(Model):
     baixado_em = fields.Datetime("Baixado em")
     manifestado_em = fields.Datetime("Manifestado em")
     manifestacao = fields.Char("Manifestação")
+    pdf = fields.Binary("DANFE / DACTE (PDF)")
+    pdf_em = fields.Datetime("PDF gerado em")
 
 
 class Erro(Model):

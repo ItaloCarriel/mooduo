@@ -523,7 +523,7 @@ def test_tela_de_notas_recebidas(web, conn, companies):
         S.gravar_documento(env, "nfe", resposta.Documento("000000000000042", "procNFe_v4.00.xsd", proc_nfe(42)))
     try:
         t = web.get("/dfe").text
-        assert "FORNECEDOR LTDA" in t and "R$ 150,50" in t and chave(42) in t
+        assert "FORNECEDOR LTDA" in t and "R$ 150,50" in t and "Autorizada" in t and "data-href" in t
         assert "FORNECEDOR" in web.get("/dfe?q=fornecedor").text
         assert "Nenhum documento encontrado" in web.get("/dfe?q=nao-existe").text
         rid = conn.execute("SELECT id FROM dfe_documento WHERE chave=%s", (chave(42),)).fetchone() or None

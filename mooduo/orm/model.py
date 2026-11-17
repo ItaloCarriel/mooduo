@@ -66,10 +66,36 @@ class Model:
                 if isinstance(v, F.Field):
                     flds[k] = v
         cls._fields = flds
+        cls._setup_fields()
         if cls._name:
             if not cls._table:
                 cls._table = cls._name.replace(".", "_")
             registry[cls._name] = cls
+
+    @classmethod
+    def _setup_fields(cls) -> None:
+        """Listas por tipo de recurso (recalculadas quando o Studio muda campos)."""
+        fl = cls._fields.values()
+        cls._f_computed = [f for f in fl if f.compute is not None and not f.store]
+        cls._f_stored_computed = [f for f in fl if f.compute is not None and f.store]
+        cls._f_company_dep = [f for f in fl if f.company_dependent]
+        cls._f_m2m = [f for f in fl if isinstance(f, F.Many2many)]
+        cls._f_o2m = [f for f in fl if isinstance(f, F.One2many)]
+        cls._f_custom_typed = [f for f in fl if f.custom or isinstance(f, F.Selection)]
+
+    @classmethod
+    def _add_field(cls, name: str, fld: F.Field) -> None:
+        fld.__set_name__(cls, name)
+        setattr(cls, name, fld)
+        cls._fields = {**cls._fields, name: fld}
+        cls._setup_fields()
+
+    @classmethod
+    def _remove_field(cls, name: str) -> None:
+        if name in vars(cls):
+            delattr(cls, name)
+        cls._fields = {k: v for k, v in cls._fields.items() if k != name}
+        cls._setup_fields()
 
     # -- recordset ---------------------------------------------------------------
     def __init__(self, env: Environment, records: list[dict]):
@@ -128,7 +154,7 @@ class Model:
     # -- metadados -------------------------------------------------------------
     @classmethod
     def _column_types(cls) -> dict[str, str]:
-        return {n: f.sql_type for n, f in cls._fields.items()}
+        return {n: f.column_sql_type for n, f in cls._fields.items() if f.column}
 
     def _rule_domain(self) -> Node:
         """Regra de registro global por empresa (semântica de ``ir.rule``)."""
@@ -186,8 +212,127 @@ class Model:
 
     def _wrap(self, rows: list[dict]) -> "Model":
         rs = type(self)(self.env, rows)
+        if rows:
+            self._load_extras(rows)
         rs._compute_display_name()
         return rs
+
+    # -- campos especiais: por empresa, relações N, calculados ------------------
+    def _load_extras(self, rows: list[dict]) -> None:
+        cls, env = type(self), self.env
+        for f in cls._f_company_dep:
+            key = str(env.company_id) if env.company_id else None
+            for r in rows:
+                raw = r.get(f.name)
+                if isinstance(raw, dict):
+                    r.setdefault("__raw__", {})[f.name] = raw
+                    val = raw.get(key) if key else None
+                    if val is None:
+                        val = f.get_default(env)
+                    try:
+                        r[f.name] = f.convert(val)
+                    except ValueError:
+                        r[f.name] = None
+        ids = [r["id"] for r in rows if r.get("id")]
+        for f in cls._f_m2m:
+            with env.conn.cursor() as cur:
+                cur.execute(sql.SQL("SELECT a, b FROM {} WHERE a = ANY(%s)").format(sql.Identifier(f.relation)), (ids,))
+                pairs = cur.fetchall()
+            visible = set(env[f.comodel].browse({b for _a, b in pairs}).ids) if pairs else set()
+            by: dict = {}
+            for a, b in pairs:
+                if b in visible:
+                    by.setdefault(a, []).append(b)
+            for r in rows:
+                r[f.name] = by.get(r.get("id"), [])
+        for f in cls._f_o2m:
+            by = {}
+            for child in env[f.comodel].search(Filter.in_(f.inverse, ids), limit=5000) if ids else []:
+                by.setdefault(child._records[0].get(f.inverse), []).append(child.id)
+            for r in rows:
+                r[f.name] = by.get(r.get("id"), [])
+        for f in cls._f_computed:
+            for r in rows:
+                if f.name not in r:
+                    try:
+                        r[f.name] = self._compute_value(f, r)
+                    except ValueError:
+                        r[f.name] = None
+
+    def _compute_value(self, fld: F.Field, row: dict):
+        """Calcula um campo para uma linha (expressão segura ou função Python)."""
+        busy = row.setdefault("__computing__", set())
+        if fld.name in busy:
+            raise ValueError(f"{fld.string}: o cálculo depende dele mesmo")
+        busy.add(fld.name)
+        try:
+            one = type(self)(self.env, [row])
+            if callable(fld.compute):
+                v = fld.compute(one)
+            else:
+                from .safe_api import SafeRecords, names_for
+                from .safe_eval import SandboxError, safe_eval
+
+                try:
+                    v = safe_eval(fld.compute, names_for(self.env, one, writable=False))
+                except SandboxError as e:
+                    raise ValueError(f"{fld.string}: o cálculo falhou ({e}).") from None
+                if isinstance(v, SafeRecords):
+                    ids = [r.get("id") for r in v._rows]
+                    v = ids if isinstance(fld, F.Many2many) else (ids[0] if ids else None)
+            return fld.convert(v)
+        finally:
+            busy.discard(fld.name)
+            if not busy:
+                row.pop("__computing__", None)
+
+    def _store_computed(self, flds: list, rows: list[dict]) -> None:
+        """Recalcula campos calculados guardados e grava só o que mudou (sem novo evento)."""
+        for r in rows:
+            changes = {}
+            for f in flds:
+                v = self._compute_value(f, r)
+                if v != r.get(f.name):
+                    changes[f.name] = v
+            if changes:
+                sets = sql.SQL(", ").join(sql.SQL("{} = %s").format(sql.Identifier(k)) for k in changes)
+                self.env.conn.execute(sql.SQL("UPDATE {} SET {} WHERE id = %s").format(
+                    sql.Identifier(self._table), sets), [*changes.values(), r["id"]])
+                r.update(changes)
+
+    def _recompute_dependents(self, ids: list, _depth: int = 0) -> None:
+        """Campos guardados de OUTROS modelos que dependem deste via many2one (``parceiro_id.nome``)."""
+        if _depth > 3 or not ids:
+            return
+        for cls in list(registry.values()):
+            for f in cls._f_stored_computed:
+                for dep in f.depends:
+                    head, _, rest = dep.partition(".")
+                    m2o = cls._fields.get(head)
+                    if rest and isinstance(m2o, F.Many2one) and m2o.comodel == self._name:
+                        recs = self.env[cls._name].search(Filter.in_(head, ids), limit=5000)
+                        if recs:
+                            recs._store_computed([f], recs._records)
+                            recs._recompute_dependents(recs.ids, _depth + 1)
+
+    def _json_value(self, v):
+        import datetime as _dt
+        from decimal import Decimal as _D
+
+        if isinstance(v, (_D, uuid.UUID)):
+            return str(v)
+        if isinstance(v, (_dt.date, _dt.datetime)):
+            return v.isoformat()
+        return v
+
+    def _set_m2m(self, fld: F.Many2many, rid, ids: list) -> None:
+        ids = fld.convert(ids)
+        if ids and len(self.env[fld.comodel].browse(ids)) != len(set(ids)):
+            raise AccessError(f"{self._name}.{fld.name}: registro relacionado inacessível")
+        conn = self.env.conn
+        conn.execute(sql.SQL("DELETE FROM {} WHERE a = %s").format(sql.Identifier(fld.relation)), (rid,))
+        for b in dict.fromkeys(ids):
+            conn.execute(sql.SQL("INSERT INTO {} (a, b) VALUES (%s, %s)").format(sql.Identifier(fld.relation)), (rid, b))
 
     def search(self, domain: Node = Filter.TRUE, *, order: str | None = None, limit: int | None = None,
                offset: int | None = None) -> "Model":
@@ -250,10 +395,38 @@ class Model:
                 if fname in row:
                     raise ValueError(f"{self._name}.{fname} é calculado pelo banco")
                 continue
-            if fname not in row and fld.default is not None:
+            if not fld.column:
+                if fname in row:
+                    raise ValueError(f"{self._name}.{fname} não é gravado diretamente")
+                continue
+            if fname not in row and fld.default is not None and fld.compute is None:
                 row[fname] = fld.get_default(env)
-            if fld.required and row.get(fname) in (None, ""):
-                raise ValueError(f"{self._name}: campo obrigatório {fname!r}")
+            if fname in row and fld in self._f_custom_typed:
+                row[fname] = fld.convert(row[fname])
+        if self._f_stored_computed:
+            typed = dict(row)  # o cálculo enxerga os valores já convertidos (ex.: "10,00" → Decimal)
+            for fname, v in row.items():
+                fld = self._fields.get(fname)
+                if (fld is not None and fld.column and fld not in self._f_custom_typed and isinstance(v, str)
+                        and fld.ttype in ("integer", "float", "numeric", "monetary", "date", "datetime")):
+                    try:
+                        typed[fname] = fld.convert(v)
+                    except (ValueError, ArithmeticError, TypeError):
+                        pass
+            for fld in self._f_stored_computed:
+                row[fld.name] = typed[fld.name] = self._compute_value(fld, typed)
+        for fname, fld in self._fields.items():
+            if fld.column and not fld.generated and fld.required and fld.compute is None and row.get(fname) in (None, ""):
+                raise ValueError(f"{self._name}: campo obrigatório {fname!r}" if not fld.custom
+                                 else f"Preencha o campo {fld.string}.")
+        row.pop("__computing__", None)
+        for fld in self._f_company_dep:
+            if fld.name in row:
+                if env.company_id is None:
+                    raise AccessError(f"{fld.string}: escolha uma empresa ativa para gravar este valor")
+                from psycopg.types.json import Jsonb
+
+                row[fld.name] = Jsonb({str(env.company_id): self._json_value(row[fld.name])})
         for k, v in list(row.items()):
             if isinstance(self._fields.get(k), F.Json) and v is not None:
                 from psycopg.types.json import Jsonb
@@ -278,6 +451,9 @@ class Model:
                    and not (k == "shared" and self._company_shareable)]
             if bad:
                 raise ValueError(f"{self._name}: campos somente leitura {sorted(bad)}")
+        m2m_names = {f.name for f in self._f_m2m}
+        m2m_vals = [{k: v for k, v in r.items() if k in m2m_names} for r in rows]
+        rows = [{k: v for k, v in r.items() if k not in m2m_names} for r in rows]
         prepared = [self._prepare_row(r) for r in rows]
         cols = sorted({c for r in prepared for c in r})
         params: list = []
@@ -299,9 +475,13 @@ class Model:
         with self.env.conn.cursor(row_factory=dict_row) as cur:
             cur.execute(q, params)
             created = cur.fetchall()
+        for row, extra in zip(created, m2m_vals):
+            for k, v in extra.items():
+                self._set_m2m(self._fields[k], row["id"], v)
         rs = self._wrap(created)
         for hook in post_write_hooks:
             hook(rs, "criado")
+        rs._recompute_dependents([r.get('id') for r in rs._records if r.get('id')])
         return rs
 
     def create(self, row: dict) -> "Model":
@@ -315,6 +495,11 @@ class Model:
         for k in vals:
             if k not in self._fields or self._fields[k].readonly or k == "id":
                 raise ValueError(f"{self._name}: campo {k!r} não pode ser alterado")
+            fld = self._fields[k]
+            if fld in self._f_custom_typed:
+                vals[k] = fld.convert(vals[k])
+                if fld.required and vals[k] in (None, "") and not isinstance(fld, F.Boolean):
+                    raise ValueError(f"Preencha o campo {fld.string}.")
         return self._do_write(vals, "alterado")
 
     def archive(self) -> "Model":
@@ -329,8 +514,25 @@ class Model:
         if "company_id" in vals:
             for rec in self:
                 rec._check_company({**rec._records[0], "company_id": vals["company_id"]})
-        sets = [sql.SQL("{} = %s").format(sql.Identifier(k)) for k in vals]
-        params: list = list(vals.values())
+        m2m = {k: vals.pop(k) for k in list(vals) if isinstance(self._fields.get(k), F.Many2many)}
+        sets, params = [], []
+        for k, v in vals.items():
+            fld = self._fields.get(k)
+            if fld is not None and fld.company_dependent:
+                if self.env.company_id is None:
+                    raise AccessError(f"{fld.string}: escolha uma empresa ativa para gravar este valor")
+                from psycopg.types.json import Jsonb
+
+                sets.append(sql.SQL("{0} = coalesce({0}, '{{}}'::jsonb) || jsonb_build_object(%s::text, %s::jsonb)")
+                            .format(sql.Identifier(k)))
+                params += [str(self.env.company_id), Jsonb(self._json_value(v))]
+            else:
+                if isinstance(fld, F.Json) and v is not None:
+                    from psycopg.types.json import Jsonb
+
+                    v = Jsonb(v)
+                sets.append(sql.SQL("{} = %s").format(sql.Identifier(k)))
+                params.append(v)
         if self._sync_columns:
             sets += [
                 sql.SQL("version = version + 1"),
@@ -339,6 +541,8 @@ class Model:
                 sql.SQL("sync_status = 'pending'"),
             ]
             params += [clock.hlc(self.env.node_tag), clock.now()]
+        if not sets:
+            sets = [sql.SQL("id = id")]
         rule_sql, rule_params = compile_domain(
             Filter.and_(self._rule_domain(), Filter.in_("id", self.ids)), self._column_types()
         )
@@ -350,14 +554,32 @@ class Model:
             updated = cur.fetchall()
         if len(updated) != len(self._records):
             raise AccessError(f"{self._name}: registros inacessíveis para alteração")
+        for k, v in m2m.items():
+            for r in updated:
+                self._set_m2m(self._fields[k], r["id"], v)
         rs = self._wrap(updated)
+        touched = set(vals) | set(m2m)
+        todo = [f for f in self._f_stored_computed
+                if not f.depends or any(d.partition(".")[0] in touched for d in f.depends)]
+        if todo and touched:
+            rs._store_computed(todo, rs._records)
+            rs._compute_display_name()
+        object.__setattr__(rs, "_touched", touched)
         for hook in post_write_hooks:
             hook(rs, action)
         object.__setattr__(self, "_records", rs._records)
+        rs._recompute_dependents([r.get('id') for r in rs._records if r.get('id')])
         return self
 
     # -- payload de sincronização ------------------------------------------------
     def _sync_payload(self) -> dict:
         self.ensure_one()
         r = self._records[0]
-        return {k: r.get(k) for k in self._fields if k in r}
+        raw = r.get("__raw__", {})
+        out = {}
+        for k, f in self._fields.items():
+            if k not in r or isinstance(f, F.One2many) or (f.compute is not None and not f.store):
+                continue
+            v = raw.get(k, r.get(k))
+            out[k] = None if isinstance(v, (bytes, memoryview)) else v
+        return out

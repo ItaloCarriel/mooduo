@@ -1,12 +1,26 @@
-"""Campos declarativos do ORM Mooduo (equivalente a ``odoo.fields``)."""
+"""Campos declarativos do ORM Mooduo (equivalente a ``odoo.fields``).
+
+Além dos campos simples, há os recursos que o Studio usa (``ir.model.fields``):
+
+* ``compute`` — expressão (texto, roda no avaliador seguro) ou função Python;
+  ``depends`` lista o que dispara o recálculo; ``store`` decide se vira coluna;
+* ``related`` — caminho com pontos (``parceiro_id.nome``), um ``compute`` pronto;
+* ``company_dependent`` — um valor por empresa, guardado em jsonb ``{empresa: valor}``;
+* ``One2many``/``Many2many`` — relações sem coluna na tabela do modelo.
+"""
 
 from __future__ import annotations
 
+import datetime as dt
+from decimal import Decimal, InvalidOperation
 from typing import Any, Callable
+
+TYPES: dict[str, type] = {}
 
 
 class Field:
     sql_type = "text"
+    ttype = "char"
 
     def __init__(
         self,
@@ -17,14 +31,44 @@ class Field:
         readonly: bool = False,
         generated: bool = False,
         index: bool = False,
+        help: str = "",
+        compute: str | Callable | None = None,
+        depends: tuple | list = (),
+        store: bool | None = None,
+        related: str | None = None,
+        company_dependent: bool = False,
+        custom: bool = False,
     ):
         self.string = string
         self.required = required
         self.default = default
-        self.readonly = readonly or generated
         self.generated = generated  # coluna GENERATED no banco: nunca é escrita
         self.index = index
+        self.help = help
+        self.related = related
+        self.compute = compute
+        if related and not compute:
+            self.compute = "record." + related  # caminho com pontos vira a expressão record.a.b
+        self.depends = tuple(depends) or ((related,) if related else ())
+        self.store = (self.compute is None) if store is None else bool(store)
+        self.company_dependent = company_dependent
+        self.custom = custom
+        self.readonly = readonly or generated or bool(self.compute)
         self.name: str = ""
+
+    def __init_subclass__(cls, **kw):
+        super().__init_subclass__(**kw)
+        TYPES.setdefault(cls.ttype, cls)
+
+    # -- coluna -------------------------------------------------------------
+    @property
+    def column(self) -> bool:
+        """Tem coluna própria na tabela do modelo."""
+        return self.store
+
+    @property
+    def column_sql_type(self) -> str:
+        return "jsonb" if self.company_dependent else self.sql_type
 
     def __set_name__(self, owner, name):
         self.name = name
@@ -48,46 +92,206 @@ class Field:
         d = self.default
         return d(env) if callable(d) else d
 
+    def convert(self, v):
+        """Valor vindo de cálculo/tela → tipo do campo (erro claro se não der)."""
+        return v
+
     def __repr__(self):
         return f"<{type(self).__name__} {self.name}>"
 
 
 class UUID(Field):
     sql_type = "uuid"
+    ttype = "uuid"
 
 
 class Char(Field):
     sql_type = "text"
+    ttype = "char"
+
+    def convert(self, v):
+        return None if v is None else str(v)
 
 
-class Text(Field):
-    sql_type = "text"
+class Text(Char):
+    ttype = "text"
+
+
+class Html(Char):
+    ttype = "html"
+
+
+class Selection(Char):
+    ttype = "selection"
+
+    def __init__(self, selection: list | tuple = (), string: str | None = None, **kw):
+        super().__init__(string, **kw)
+        self.selection = [tuple(x) for x in selection]
+
+    def convert(self, v):
+        if v in (None, ""):
+            return None
+        keys = [k for k, _ in self.selection]
+        if v not in keys:
+            raise ValueError(f"{self.string}: escolha uma das opções ({', '.join(keys)}).")
+        return v
 
 
 class Boolean(Field):
     sql_type = "boolean"
+    ttype = "boolean"
+
+    def convert(self, v):
+        return bool(v)
 
 
 class Integer(Field):
     sql_type = "bigint"
+    ttype = "integer"
+
+    def convert(self, v):
+        if v in (None, ""):
+            return None
+        try:
+            return int(Decimal(str(v)))
+        except (InvalidOperation, ValueError):
+            raise ValueError(f"{self.string}: use um número inteiro.") from None
+
+
+class Float(Field):
+    sql_type = "double precision"
+    ttype = "float"
+
+    def convert(self, v):
+        if v in (None, ""):
+            return None
+        try:
+            return float(str(v).replace(",", "."))
+        except ValueError:
+            raise ValueError(f"{self.string}: use um número.") from None
 
 
 class Numeric(Field):
     sql_type = "numeric"
+    ttype = "numeric"
+
+    def convert(self, v):
+        if v in (None, ""):
+            return None
+        try:
+            return Decimal(str(v))
+        except InvalidOperation:
+            raise ValueError(f"{self.string}: use um número.") from None
+
+
+class Monetary(Numeric):
+    sql_type = "numeric(14,2)"
+    ttype = "monetary"
+
+    def convert(self, v):
+        d = super().convert(v)
+        return None if d is None else d.quantize(Decimal("0.01"))
+
+
+class Date(Field):
+    sql_type = "date"
+    ttype = "date"
+
+    def convert(self, v):
+        if v in (None, ""):
+            return None
+        if isinstance(v, dt.datetime):
+            return v.date()
+        if isinstance(v, dt.date):
+            return v
+        try:
+            return dt.date.fromisoformat(str(v))
+        except ValueError:
+            raise ValueError(f"{self.string}: use uma data válida.") from None
 
 
 class Datetime(Field):
     sql_type = "timestamptz"
+    ttype = "datetime"
+
+    def convert(self, v):
+        if v in (None, ""):
+            return None
+        if isinstance(v, dt.datetime):
+            return v
+        try:
+            return dt.datetime.fromisoformat(str(v))
+        except ValueError:
+            raise ValueError(f"{self.string}: use data e hora válidas.") from None
 
 
 class Json(Field):
     sql_type = "jsonb"
+    ttype = "json"
+
+
+class Binary(Field):
+    sql_type = "bytea"
+    ttype = "binary"
 
 
 class Many2one(Field):
     sql_type = "uuid"
+    ttype = "many2one"
 
     def __init__(self, comodel: str, string: str | None = None, *, check_company: bool = False, **kw):
         super().__init__(string, **kw)
         self.comodel = comodel
         self.check_company = check_company
+
+    def convert(self, v):
+        import uuid as _u
+
+        if v in (None, ""):
+            return None
+        if hasattr(v, "ids"):
+            return v.ids[0] if v.ids else None
+        return v if isinstance(v, _u.UUID) else _u.UUID(str(v))
+
+
+class One2many(Field):
+    """Lista dos registros de ``comodel`` cujo ``inverse`` aponta para este. Sem coluna."""
+
+    sql_type = ""
+    ttype = "one2many"
+
+    def __init__(self, comodel: str, inverse: str, string: str | None = None, **kw):
+        kw.setdefault("store", False)
+        super().__init__(string, **kw)
+        self.comodel, self.inverse = comodel, inverse
+        self.readonly = True
+
+    @property
+    def column(self) -> bool:
+        return False
+
+
+class Many2many(Field):
+    """Relação N:N numa tabela própria (``relation``: col1 → este, col2 → comodel)."""
+
+    sql_type = ""
+    ttype = "many2many"
+
+    def __init__(self, comodel: str, relation: str, string: str | None = None, **kw):
+        kw.setdefault("store", False)
+        super().__init__(string, **kw)
+        self.comodel, self.relation = comodel, relation
+        self.readonly = kw.get("readonly", False)
+
+    @property
+    def column(self) -> bool:
+        return False
+
+    def convert(self, v):
+        import uuid as _u
+
+        if v in (None, ""):
+            return []
+        if hasattr(v, "ids"):
+            return list(v.ids)
+        return [x if isinstance(x, _u.UUID) else _u.UUID(str(x)) for x in v]

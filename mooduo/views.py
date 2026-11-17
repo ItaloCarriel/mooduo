@@ -217,12 +217,22 @@ def apply_inheritance(base: ET.Element, ext: ET.Element) -> ET.Element:
 
 
 def resolve(conn, model: str, vtype: str, *, views: list[ViewDef] | None = None,
-            override: ViewDef | None = None) -> tuple[ET.Element, ViewDef | None, list[ViewDef]]:
-    """Arquitetura final (base + extensões). ``override`` troca/insere uma visão (prévia)."""
+            override: ViewDef | None = None, xml_id: str | None = None) -> tuple[ET.Element, ViewDef | None, list[ViewDef]]:
+    """Arquitetura final (base + extensões). ``override`` troca/insere uma visão (prévia).
+
+    ``xml_id`` escolhe outra visão primária do mesmo modelo (a pessoa jurídica
+    não herda a tela da pessoa física).
+    """
     views = list(views if views is not None else all_views(conn))
     if override is not None:
         views = [v for v in views if v.xml_id != override.xml_id] + [override]
-    prim = primary_view(views, model, vtype)
+    prim = None
+    if xml_id:
+        chosen = find_view(views, xml_id)
+        if chosen is not None and chosen.model == model and chosen.vtype == vtype and not chosen.inherit:
+            prim = chosen
+    if prim is None:
+        prim = primary_view(views, model, vtype)
     if prim is None:
         return parse_arch(default_arch(model, vtype)), None, []
     root = parse_arch(prim.arch)

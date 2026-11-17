@@ -378,7 +378,7 @@ class Produto(Model):
 
 class Parceiro(Model):
     _name = "core.parceiro"
-    _description = "Cliente / Parceiro"
+    _description = "Cliente"
     _order = "nome"
     _company_shareable = True
     _sync_columns = True
@@ -405,4 +405,10 @@ class Parceiro(Model):
     @computed("nome", "cpf_cnpj")
     def _compute_display_name(self):
         for p in self:
-            p.display_name = f"{p.nome} — {format_doc(p.cpf_cnpj)}" if p.cpf_cnpj else p.nome
+            row = p._records[0]
+            if row.get("tipo_pessoa") == "juridica":
+                nome = row.get("razao_social") or row.get("nome_fantasia") or row.get("nome")
+            else:
+                nome = row.get("nome")
+            doc = row.get("cnpj") or row.get("cpf") or row.get("cpf_cnpj")
+            p.display_name = f"{nome} — {format_doc(doc)}" if doc else nome

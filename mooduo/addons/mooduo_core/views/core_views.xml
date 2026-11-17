@@ -1,0 +1,182 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Visões dos cadastros do núcleo. As telas de Produtos e Clientes são desenhadas a
+     partir daqui pelo renderizador genérico; módulos do Studio estendem com herança. -->
+<mooduo>
+  <!-- ============================================================ Produto -->
+  <view id="mooduo_core.produto_form" model="core.produto" type="form" priority="10">
+    <form string="Produto">
+      <sheet>
+        <div class="oe_title" name="title">
+          <h1><field name="nome" string="Nome do produto" placeholder="ex.: Café 250g" required="1"/></h1>
+        </div>
+        <group name="main">
+          <group name="venda" string="Venda">
+            <field name="sku" class="mono" placeholder="ex.: CAFE-250" required="1"/>
+            <field name="preco_base" string="Preço de venda"/>
+            <field name="uom"/>
+          </group>
+          <group name="empresa" string="Empresa">
+            <field name="company_id" widget="company_label" string="Pertence a"/>
+            <field name="shared" widget="share_toggle" string="Compartilhar com todas as empresas do grupo"
+                   help="Ideal para itens vendidos em todas as lojas."/>
+          </group>
+        </group>
+        <notebook>
+          <page name="fiscal" string="Fiscal">
+            <group name="fiscal_main">
+              <group name="fiscal_codes">
+                <field name="ncm" class="mono" placeholder="8 números" widget="digits"/>
+                <field name="gtin" string="Código de barras" class="mono" widget="digits"/>
+              </group>
+              <group name="fiscal_help">
+                <div class="o-help"><p>O NCM é usado na nota fiscal (NFC-e). Se não souber, peça ao seu contador; dá para preencher depois.</p></div>
+              </group>
+            </group>
+          </page>
+          <page name="nuvem" string="Sincronização" invisible="not id">
+            <group name="sync">
+              <group name="sync_left">
+                <field name="sync_status" widget="cloud_state" string="Situação"/>
+                <field name="version" string="Versão"/>
+                <field name="local_updated_at" string="Última alteração"/>
+              </group>
+              <group name="sync_right">
+                <field name="cloud_synced_at" string="Enviado à nuvem"/>
+                <field name="hlc" string="Relógio (HLC)" class="mono small"/>
+              </group>
+            </group>
+          </page>
+        </notebook>
+      </sheet>
+    </form>
+  </view>
+
+  <view id="mooduo_core.produto_list" model="core.produto" type="list" priority="10">
+    <list string="Produtos">
+      <field name="nome" string="Produto" widget="link"/>
+      <field name="sku" class="mono o-muted"/>
+      <field name="preco_base" string="Preço" widget="price_uom"/>
+      <field name="company_id" string="Empresa" widget="company_label"/>
+      <field name="sync_status" string="Nuvem" widget="cloud_state"/>
+    </list>
+  </view>
+
+  <view id="mooduo_core.produto_kanban" model="core.produto" type="kanban" priority="10">
+    <kanban>
+      <templates>
+        <t t-name="card">
+          <field name="nome" class="o-k-title"/>
+          <field name="sku" class="o-k-sub mono"/>
+          <field name="preco_base" widget="price_uom" class="o-k-price num"/>
+          <footer>
+            <field name="company_id" widget="company_tag"/>
+            <field name="sync_status" widget="cloud_dot"/>
+          </footer>
+        </t>
+      </templates>
+    </kanban>
+  </view>
+
+  <view id="mooduo_core.produto_search" model="core.produto" type="search" priority="10">
+    <search string="Buscar por nome ou SKU…">
+      <field name="nome"/>
+      <field name="sku"/>
+      <filter name="minha" string="Desta empresa" domain='[["company_id", "=", "$empresa"]]'/>
+      <filter name="compartilhados" string="Compartilhados" domain='[["company_id", "vazio", null]]'/>
+      <separator/>
+      <filter name="pendentes" string="Aguardando envio" domain='[["sync_status", "!=", "synced"]]'/>
+      <filter name="na_nuvem" string="Na nuvem" domain='[["sync_status", "=", "synced"]]'/>
+      <group>
+        <filter name="empresa" string="Empresa" group_by="empresa"/>
+        <filter name="nuvem" string="Situação na nuvem" group_by="nuvem"/>
+      </group>
+    </search>
+  </view>
+
+  <!-- ============================================================ Cliente -->
+  <view id="mooduo_core.parceiro_form" model="core.parceiro" type="form" priority="10">
+    <form string="Cliente">
+      <sheet>
+        <div class="oe_title" name="title" avatar="nome">
+          <h1><field name="nome" string="Nome do cliente" placeholder="ex.: Maria da Silva" required="1"/></h1>
+        </div>
+        <group name="main">
+          <group name="contato" string="Contato">
+            <field name="telefone" placeholder="(92) 99999-0000" widget="phone"/>
+            <field name="email" widget="email"/>
+          </group>
+          <group name="identificacao" string="Identificação">
+            <field name="cpf_cnpj" string="CPF ou CNPJ" class="mono" placeholder="só números" widget="digits"/>
+            <field name="company_id" widget="company_label" string="Pertence a"/>
+            <field name="shared" widget="share_toggle" string="Compartilhar com todas as empresas do grupo"
+                   help="O cliente aparece em todas as lojas."/>
+          </group>
+        </group>
+        <notebook>
+          <page name="vendas" string="Vendas">
+            <div class="o-help"><p>As compras deste cliente vão aparecer aqui quando o PDV estiver ativo.</p></div>
+          </page>
+          <page name="nuvem" string="Sincronização" invisible="not id">
+            <group name="sync">
+              <group name="sync_left">
+                <field name="sync_status" widget="cloud_state" string="Situação"/>
+                <field name="version" string="Versão"/>
+                <field name="local_updated_at" string="Última alteração"/>
+              </group>
+              <group name="sync_right">
+                <field name="cloud_synced_at" string="Enviado à nuvem"/>
+                <field name="hlc" string="Relógio (HLC)" class="mono small"/>
+              </group>
+            </group>
+          </page>
+        </notebook>
+      </sheet>
+    </form>
+  </view>
+
+  <view id="mooduo_core.parceiro_list" model="core.parceiro" type="list" priority="10">
+    <list string="Clientes">
+      <field name="nome" string="Cliente" widget="link"/>
+      <field name="cpf_cnpj" string="CPF/CNPJ" widget="document" class="mono o-muted"/>
+      <field name="telefone"/>
+      <field name="email" string="E-mail"/>
+      <field name="company_id" string="Empresa" widget="company_label"/>
+      <field name="sync_status" string="Nuvem" widget="cloud_state"/>
+    </list>
+  </view>
+
+  <view id="mooduo_core.parceiro_kanban" model="core.parceiro" type="kanban" priority="10">
+    <kanban class="o-kanban-contact">
+      <templates>
+        <t t-name="card">
+          <field name="nome" widget="avatar"/>
+          <field name="nome" class="o-k-title"/>
+          <field name="cpf_cnpj" widget="document" class="o-k-sub mono"/>
+          <field name="telefone" widget="phone" class="o-k-line"/>
+          <field name="email" widget="email" class="o-k-line"/>
+          <footer>
+            <field name="company_id" widget="company_tag"/>
+            <field name="sync_status" widget="cloud_dot"/>
+          </footer>
+        </t>
+      </templates>
+    </kanban>
+  </view>
+
+  <view id="mooduo_core.parceiro_search" model="core.parceiro" type="search" priority="10">
+    <search string="Buscar por nome, CPF/CNPJ ou e-mail…">
+      <field name="nome"/>
+      <field name="cpf_cnpj" digits="1"/>
+      <field name="email"/>
+      <filter name="minha" string="Desta empresa" domain='[["company_id", "=", "$empresa"]]'/>
+      <filter name="compartilhados" string="Compartilhados" domain='[["company_id", "vazio", null]]'/>
+      <separator/>
+      <filter name="pendentes" string="Aguardando envio" domain='[["sync_status", "!=", "synced"]]'/>
+      <filter name="na_nuvem" string="Na nuvem" domain='[["sync_status", "=", "synced"]]'/>
+      <group>
+        <filter name="empresa" string="Empresa" group_by="empresa"/>
+        <filter name="nuvem" string="Situação na nuvem" group_by="nuvem"/>
+      </group>
+    </search>
+  </view>
+</mooduo>

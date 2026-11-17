@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import copy
+import dataclasses
 import json
 import re
 import xml.etree.ElementTree as ET
@@ -52,6 +53,7 @@ class ViewDef:
     source: str = "arquivo"  # arquivo | studio
     id: object = None
     active: bool = True
+    modified: bool = False  # visão de arquivo com edição direta guardada no Studio
 
 
 # --------------------------------------------------------------------------- leitura
@@ -102,6 +104,12 @@ def all_views(conn, installed: set[str] | None = None) -> list[ViewDef]:
     if installed is None:
         installed = {r[0] for r in conn.execute("SELECT name FROM mooduo_module_state WHERE state='installed'")}
     out = [v for v in file_views(settings.addons_path) if v.module in installed]
+    try:
+        over = dict(conn.execute("SELECT xml_id, arch FROM studio_view_override").fetchall())
+    except Exception:  # noqa: BLE001 — Studio não instalado
+        over = {}
+    if over:
+        out = [dataclasses.replace(v, arch=over[v.xml_id], modified=True) if v.xml_id in over else v for v in out]
     try:
         rows = conn.execute(
             "SELECT id, module, xml_id, name, model, vtype, inherit_xml_id, priority, arch, active FROM studio_view"
@@ -349,7 +357,7 @@ def validate_tree(model: str, vtype: str, root: ET.Element) -> list[str]:
 
 
 def validate_view(conn, *, model: str, vtype: str, arch: str, inherit: str | None = None,
-                  xml_id: str = "__previa__", module: str = "") -> ET.Element:
+                  xml_id: str = "__previa__", module: str = "", priority: int | None = None) -> ET.Element:
     """Valida e devolve a arquitetura FINAL do modelo com esta visão aplicada."""
     if vtype not in VIEW_TYPES:
         raise ViewError("Tipo de visão inválido.")
@@ -366,7 +374,7 @@ def validate_view(conn, *, model: str, vtype: str, arch: str, inherit: str | Non
     elif el.tag != vtype:
         raise ViewError(f"A raiz deve ser <{vtype}>.")
     override = ViewDef(xml_id=xml_id, model=model, vtype=vtype, arch=arch, module=module, inherit=inherit,
-                       priority=99 if inherit else 1, source="studio")
+                       priority=priority if priority is not None else (99 if inherit else 1), source="studio")
     root, _p, _e = resolve(conn, model, vtype, views=views, override=override)
     errors = validate_tree(model, vtype, root)
     if errors:

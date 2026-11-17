@@ -499,7 +499,8 @@ def _view_page(request, ctx, *, view: V.ViewDef, error=None, ok=None, preview_ro
     S = _S()
     with env_of(ctx) as env:
         views = V.all_views(env.conn)
-        mods = _modules_for(env.conn, view.model)
+        mods = [m for m in _modules_for(env.conn, view.model) if m[0] != _S().DEFAULT_MODULE] \
+            or [(_S().DEFAULT_MODULE, "Personalizações")]
         resolved = preview_root
         if resolved is None:
             try:
@@ -540,13 +541,9 @@ def visao_nova(request: Request, model: str = "", vtype: str = "form", inherit: 
         return RedirectResponse("/studio/visoes", status_code=303)
     with db.init_pool().connection() as conn:
         views = V.all_views(conn)
-        mods = _modules_for(conn, model)
+        mods = [m for m in _modules_for(conn, model) if m[0] != _S().DEFAULT_MODULE]
         prim = V.primary_view(views, model, vtype)
-    if not mods:
-        # Antes voltava para a lista de visões sem caminho (o botão "Herdar" parecia não fazer nada).
-        toast(request, "error", "Para mudar uma visão, crie primeiro um módulo seu (ou reinstale em Apps o que "
-                                "você desinstalou). A mudança fica guardada nele.")
-        return RedirectResponse("/studio/modulos/novo", status_code=303)
+    mods = mods or [(_S().DEFAULT_MODULE, "Personalizações")]  # sem módulo próprio: usa o padrão, criado ao salvar
     inherit = inherit or (prim.xml_id if prim else "")
     if inherit:
         arch = ('<data>\n  <!-- Exemplo: coloca um campo depois do NCM -->\n  <xpath expr="//field[@name=\'nome\']" '
@@ -616,7 +613,9 @@ async def visao_salvar(request: Request):
         priority = 16
     v = V.ViewDef(xml_id=form.get("xml_id") or "", model=form.get("model") or "", vtype=form.get("vtype") or "form",
                   arch=form.get("arch") or "", module=form.get("module") or "", inherit=form.get("inherit") or None,
-                  priority=priority, name=form.get("name") or "", source="studio")
+                  priority=priority, name=form.get("name") or "",
+                  source="arquivo" if form.get("override") == "1" else "studio",
+                  modified=form.get("override") == "1")
     is_new = form.get("is_new") == "1"
     if v.model not in registry:
         toast(request, "error", "Modelo não encontrado.")
@@ -625,19 +624,42 @@ async def visao_salvar(request: Request):
         try:
             with env_of(ctx) as env:
                 root = V.validate_view(env.conn, model=v.model, vtype=v.vtype, arch=v.arch, inherit=v.inherit,
-                                       xml_id=v.xml_id, module=v.module)
+                                       xml_id=v.xml_id, module=v.module,
+                                       priority=priority if form.get("override") == "1" else None)
         except V.ViewError as e:
             return _view_page(request, ctx, view=v, error=str(e), is_new=is_new)
         return _view_page(request, ctx, view=v, ok="Tudo certo. Veja a prévia abaixo; clique em Salvar para aplicar.",
                           preview_root=root, is_new=is_new)
     try:
         with env_of(ctx) as env:
-            save_view(env, xml_id=v.xml_id, module=v.module, name=v.name, model=v.model, vtype=v.vtype,
-                      inherit=v.inherit, priority=priority, arch=v.arch)
+            if form.get("override") == "1":
+                _S().save_view_override(env, v.xml_id, v.arch)
+            else:
+                module = v.module
+                if module == _S().DEFAULT_MODULE:
+                    module = _S().ensure_default_module(env, v.model)
+                save_view(env, xml_id=v.xml_id, module=module, name=v.name, model=v.model, vtype=v.vtype,
+                          inherit=v.inherit, priority=priority, arch=v.arch)
     except Exception as exc:  # noqa: BLE001
         return _view_page(request, ctx, view=v, error=friendly_error(exc), is_new=is_new)
     toast(request, "success", "Visão salva. A tela já usa a nova arquitetura.")
     return RedirectResponse(f"/studio/visoes/{v.xml_id}", status_code=303)
+
+
+@router.post("/studio/visoes/{xml_id}/restaurar")
+def visao_restaurar(request: Request, xml_id: str):
+    try:
+        ctx = admin_ctx(request)
+    except NotAdmin:
+        return _deny()
+    try:
+        with env_of(ctx) as env:
+            _S().restore_view_override(env, xml_id)
+    except Exception as exc:  # noqa: BLE001
+        toast(request, "error", friendly_error(exc))
+    else:
+        toast(request, "success", "Visão restaurada: voltou a ser como no arquivo do módulo.")
+    return RedirectResponse(f"/studio/visoes/{xml_id}", status_code=303)
 
 
 def add_field_to_view(env, *, module: str, model: str, vtype: str, field: str, position: str, anchor: str) -> str:
@@ -709,7 +731,10 @@ async def visao_adicionar_campo(request: Request):
     back = back if back.startswith("/studio/") else "/studio/visoes"
     try:
         with env_of(ctx) as env:
-            xml_id = add_field_to_view(env, module=form.get("module") or "", model=form.get("model") or "",
+            modulo = form.get("module") or ""
+            if not modulo or modulo == _S().DEFAULT_MODULE:
+                modulo = _S().ensure_default_module(env, form.get("model") or "")
+            xml_id = add_field_to_view(env, module=modulo, model=form.get("model") or "",
                                        vtype=form.get("vtype") or "form", field=form.get("field") or "",
                                        position=form.get("position") or "after", anchor=form.get("anchor") or "")
     except Exception as exc:  # noqa: BLE001

@@ -802,3 +802,14 @@ code.o-domain { font-family: var(--mooduo-font-mono); font-size: 12px; backgroun
 .o-checklist td input[type=checkbox] { width: auto; }
 .o-checklist td input:not([type=checkbox]) { width: 56px; text-align: right; }
 .o-domain select, .o-domain input { width: 100%; height: 32px; }
+
+/* Modo desenvolvedor: baratinha na barra e menu técnico */
+.o-debug-btn { list-style: none; display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: var(--mooduo-radius-md);
+  cursor: pointer; color: var(--mooduo-text-muted); }
+.o-debug-btn::-webkit-details-marker { display: none; }
+.o-debug-btn:hover, .o-debug[open] .o-debug-btn { background: var(--mooduo-primary-tint); color: var(--mooduo-primary); }
+.o-debug-btn .o-icon { width: 20px; height: 20px; }
+.o-debug-menu { min-width: 260px; max-height: 75vh; overflow-y: auto; }
+.o-dev-meta { display: grid; grid-template-columns: 180px 1fr; gap: 6px 12px; margin: 0; }
+.o-dev-meta dt { font-weight: 500; color: var(--mooduo-text-muted); }
+.o-dev-meta dd { margin: 0; word-break: break-all; }

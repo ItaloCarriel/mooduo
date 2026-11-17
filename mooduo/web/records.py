@@ -277,8 +277,11 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
         else:
             offset = max(0, min(offset, max(total - 1, 0)))
             recs = M.search(dom, limit=PAGE_SIZE, offset=offset)
-        list_root, _p, _e = V.resolve(env.conn, model, "list")
+        list_root, _lp, _e = V.resolve(env.conn, model, "list")
         kanban_root, _p, _e = V.resolve(env.conn, model, "kanban")
+        from . import devtools
+
+        dev = devtools.contexto(model, view=_lp, vtype="list")
         bound = _bound(env, model)
         facets = [{"label": spec.filters[k][1], "kind": "filter", "remove": url_with(request, f=[x for x in f if x != k])}
                   for k in f if k in spec.filters]
@@ -291,7 +294,7 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
                       kanban_arch=kanban_root, bound_actions=bound, search_placeholder=spec.placeholder,
                       filter_options=[(k, v[0], v[1]) for k, v in spec.filters.items()],
                       group_options=list(spec.groups.items()), app_icon_html=_app_icon(cfg, model),
-                      view=pick_view(request, view, cfg["view_key"], cfg["default_view"]))
+                      view=pick_view(request, view, cfg["view_key"], cfg["default_view"]), devtools=dev)
 
 
 # --------------------------------------------------------------------------- formulário
@@ -370,9 +373,11 @@ def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None
             if b.get("type", "action") == "action" and b.get("name") in acts:
                 header.append({"id": b.get("name"), "string": b.get("string") or acts[b.get("name")]["name"],
                                "primary": "btn-primary" in (b.get("class") or "")})
+    from . import devtools
+
     data = {"cfg": cfg, "R": R, "form_arch": root, "record": rec, "error": error, "header_buttons": header,
             "bound_actions": _bound(env, model), "has_sync": "sync_status" in cls._fields, "log": [],
-            "form_action": form_action}
+            "form_action": form_action, "devtools": devtools.contexto(model, rec=rec, view=_p, vtype="form")}
     if rec:
         data["log"] = record_log(env, model, rec.id, names)
         data["nav"] = neighbours(env, model, rec.id)

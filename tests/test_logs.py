@@ -245,12 +245,12 @@ def test_arquivos_rotativos(tmp_path):
         applog._configured.discard(f"teste:{Path(tmp_path).resolve()}")
 
 
-def test_visao_nova_sem_modulo_vai_criar_modulo(web, monkeypatch):
-    """Bug visto no log do usuário: "Herdar visão" sem módulo instalado voltava para a lista sem explicar."""
+def test_visao_nova_sem_modulo_usa_o_modulo_padrao(web, monkeypatch):
+    """Herdar visão sem módulo próprio não manda mais criar módulo: abre o editor com o módulo Personalizações."""
     from mooduo.web import studio_web
 
     monkeypatch.setattr(studio_web, "_modules_for", lambda conn, model=None: [])
     web.post("/login", data={"login": "admin", "senha": "mooduo"})
     r = web.get("/studio/visoes/nova?model=catalogo.fabricante&vtype=form&inherit=mooduo_catalogo.fabricante_form",
                 follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"] == "/studio/modulos/novo"
+    assert r.status_code == 200 and "mooduo_x_personalizacoes" in r.text

@@ -34,6 +34,41 @@
   {% endif %}
 
   <div class="o-systray">
+    {% if debug %}
+    <details class="o-dropdown o-debug" data-dropdown>
+      <summary class="o-debug-btn" title="Modo desenvolvedor ({{ debug_value }})" aria-label="Modo desenvolvedor">{{ ui.icon('bug') }}</summary>
+      <div class="o-dropdown-menu o-dropdown-end o-debug-menu" role="menu">
+        {% if devtools %}
+        {% if devtools.meta %}
+        <div class="o-dropdown-header">Registro</div>
+        <button type="button" class="o-dropdown-item" data-dialog-open="dlg-dev-meta">Metadados</button>
+        <button type="button" class="o-dropdown-item" data-dialog-open="dlg-dev-dados">Dados</button>
+        {% endif %}
+        <div class="o-dropdown-header">Interface do usuário</div>
+        <a class="o-dropdown-item" href="/configuracoes/tecnico/modelos/{{ devtools.model }}">Modelo: {{ devtools.model }}</a>
+        <a class="o-dropdown-item" href="/configuracoes/tecnico/campos?q={{ devtools.model }}">Campos</a>
+        {% if devtools.view %}
+        <a class="o-dropdown-item" href="/studio/visoes/{{ devtools.view }}">Editar visão: {{ {'form': 'Formulário', 'list': 'Lista', 'kanban': 'Kanban', 'search': 'Busca'}.get(devtools.vtype, devtools.vtype) }}</a>
+        <a class="o-dropdown-item" href="/studio/visoes/nova?model={{ devtools.model }}&vtype={{ devtools.vtype }}&inherit={{ devtools.view }}">Criar visão herdada</a>
+        {% endif %}
+        <a class="o-dropdown-item" href="/studio/visoes?q={{ devtools.model }}">Todas as visões do modelo</a>
+        <div class="o-dropdown-header">Automação</div>
+        <a class="o-dropdown-item" href="/studio/acoes?q={{ devtools.model }}">Ações do servidor</a>
+        <a class="o-dropdown-item" href="/studio/automacoes?q={{ devtools.model }}">Regras de automação</a>
+        <div class="o-dropdown-header">Segurança</div>
+        <a class="o-dropdown-item" href="/configuracoes/tecnico/direitos">Permissões de acesso</a>
+        <a class="o-dropdown-item" href="/configuracoes/tecnico/regras">Regras de registro</a>
+        {% endif %}
+        <div class="o-dropdown-header">Técnico</div>
+        <a class="o-dropdown-item" href="/configuracoes/tecnico/modelos">Modelos</a>
+        <a class="o-dropdown-item" href="/studio/agendadas">Ações programadas</a>
+        <a class="o-dropdown-item" href="/configuracoes/tecnico/logs">Logs de erro</a>
+        <a class="o-dropdown-item" href="/studio/auditoria">Auditoria</a>
+        <hr>
+        <a class="o-dropdown-item" href="{{ url_with(request, debug='0') }}">Sair do modo desenvolvedor</a>
+      </div>
+    </details>
+    {% endif %}
     <a class="o-sync o-sync-{{ sync.kind }}" href="/sincronizacao" id="sync-pill" title="{{ sync.detail }}" aria-live="polite">
       <span class="o-sync-ico" aria-hidden="true">{{ ui.icon({'ok': 'cloud-check', 'syncing': 'refresh-cw', 'local': 'cloud-off'}.get(sync.kind, 'alert')) }}</span>
       <span class="sync-text">{{ sync.title }}</span>
@@ -124,6 +159,18 @@
   {% endif %}
 </div>
 
+{% if debug and devtools and devtools.meta %}
+<dialog id="dlg-dev-meta" class="o-modal" aria-label="Metadados">
+  <header><h2>Metadados · {{ devtools.label }}</h2></header>
+  <div class="o-modal-body"><dl class="o-dev-meta">{% for k, v in devtools.meta %}<dt>{{ k }}</dt><dd class="mono">{{ v }}</dd>{% endfor %}</dl></div>
+  <footer><button type="button" class="o-btn o-btn-primary" data-dialog-close>Fechar</button></footer>
+</dialog>
+<dialog id="dlg-dev-dados" class="o-modal o-modal-wide" aria-label="Dados">
+  <header><h2>Dados · {{ devtools.label }}</h2></header>
+  <div class="o-modal-body"><pre class="o-code" style="max-height:60vh;overflow:auto">{{ devtools.data_json }}</pre></div>
+  <footer><button type="button" class="o-btn o-btn-primary" data-dialog-close>Fechar</button></footer>
+</dialog>
+{% endif %}
 <dialog id="confirm-dialog" class="o-modal">
   <form method="dialog">
     <header><h2 id="confirm-title">Tem certeza?</h2></header>

@@ -287,3 +287,29 @@ def test_modulo_padrao_e_criado_sozinho_e_acompanha_o_modelo(make_env):
         a = A.save_action(env, module=nome, name="Padrão", model=modelo, kind="codigo", code="log('ok')", binding=False)
         AU.save_automation(env, module=nome, name="Regra padrão", model=modelo, trigger="ao_criar", action_ids=[a])
         AU.save_cron(env, module=nome, name="Cron padrão", action_id=a, company_id=env.company_id)
+
+
+# --------------------------------------------------------------------------- visões: edição direta e herdada sem exigir módulo
+def test_edicao_direta_de_visao_de_arquivo_e_restaurar(make_env):
+    from mooduo import views as V
+
+    xml_id = "mooduo_clientes.grupo_form"
+    with make_env("A") as env:
+        original = next(v for v in V.all_views(env.conn) if v.xml_id == xml_id)
+        assert not original.modified
+        nova = original.arch.replace("<form", "<form data-editado=\"1\"", 1) if "<form" in original.arch else None
+        assert nova is not None
+        S.save_view_override(env, xml_id, nova)
+        editada = next(v for v in V.all_views(env.conn) if v.xml_id == xml_id)
+        assert editada.modified and editada.source == "arquivo" and "data-editado" in editada.arch
+        assert "data-editado" in V.to_string(V.resolve(env.conn, "clientes.grupo", "form")[0])  # a tela usa a edição
+        # a edição é validada como qualquer visão: campo inexistente é recusado e nada é gravado
+        with pytest.raises(V.ViewError, match="nao_existe|não existe"):
+            S.save_view_override(env, xml_id, original.arch.replace("</sheet>", "<field name='nao_existe'/></sheet>", 1))
+        assert "data-editado" in next(v for v in V.all_views(env.conn) if v.xml_id == xml_id).arch
+        S.restore_view_override(env, xml_id)
+        assert next(v for v in V.all_views(env.conn) if v.xml_id == xml_id).arch == original.arch
+        with pytest.raises(S.StudioError, match="não foi editada"):
+            S.restore_view_override(env, xml_id)
+        with pytest.raises(S.StudioError, match="visões de arquivo"):
+            S.save_view_override(env, "mooduo_x_nao_existe.form", "<form/>")

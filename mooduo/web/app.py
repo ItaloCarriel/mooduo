@@ -302,6 +302,11 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
     toast = request.session.pop("toast", None)
     data = {"request": request, "ctx": ctx, "toast": toast, **kw}
     if ctx:
+        from . import devtools
+
+        devtools.atualizar_sessao(request)
+        data["debug"] = devtools.ligado(request, ctx)
+        data["debug_value"] = request.session.get("debug")
         data["sync"] = sync_status(ctx)
         _tz.set(company_setting(ctx, "geral.fuso") or "America/Manaus")
         with db.init_pool().connection() as conn:

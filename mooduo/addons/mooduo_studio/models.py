@@ -348,6 +348,42 @@ def create_module(env, *, name: str, display_name: str, summary: str = "", icon:
     return name
 
 
+def save_view_override(env, xml_id: str, arch: str) -> None:
+    """Edita diretamente uma visão de arquivo: a nova arquitetura fica no Studio e vale no lugar da original."""
+    from mooduo import views as V
+
+    require_admin(env)
+    conn = env.conn
+    base = next((v for v in V.file_views(_addons_path()) if v.xml_id == xml_id), None)
+    if base is None:
+        raise StudioError("Só visões de arquivo de módulo têm edição direta.")
+    if base.module not in installed_set(conn):
+        raise StudioError("O módulo desta visão não está instalado.")
+    V.validate_view(conn, model=base.model, vtype=base.vtype, arch=arch, inherit=base.inherit, xml_id=xml_id,
+                    module=base.module, priority=base.priority)
+    conn.execute("""INSERT INTO studio_view_override (xml_id, arch, updated_by) VALUES (%s,%s,%s)
+                    ON CONFLICT (xml_id) DO UPDATE SET arch=EXCLUDED.arch, updated_at=now(), updated_by=EXCLUDED.updated_by""",
+                 (xml_id, arch, env.user_id))
+    audit(env, "visão editada", xml_id, {"modelo": base.model, "tipo": base.vtype, "origem": "arquivo"})
+    _bump(conn)
+
+
+def restore_view_override(env, xml_id: str) -> None:
+    """Volta a visão de arquivo ao original (apaga a edição direta)."""
+    require_admin(env)
+    n = env.conn.execute("DELETE FROM studio_view_override WHERE xml_id=%s", (xml_id,)).rowcount
+    if not n:
+        raise StudioError("Esta visão não foi editada: já está como no arquivo do módulo.")
+    audit(env, "visão restaurada", xml_id)
+    _bump(env.conn)
+
+
+def _addons_path():
+    from mooduo.config import settings
+
+    return settings.addons_path
+
+
 DEFAULT_MODULE = "mooduo_x_personalizacoes"
 
 

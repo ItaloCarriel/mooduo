@@ -298,6 +298,77 @@
       if (ev.target.matches("[data-grid-del]")) ev.target.closest("tr").classList.toggle("is-deleted", ev.target.checked);
     });
   });
+  // Grades com busca: "Adicionar linha" abre uma janela para filtrar e marcar vários registros de uma vez.
+  var pickDlg = null;
+  function pickerDialog() {
+    if (pickDlg) return pickDlg;
+    pickDlg = document.createElement("dialog");
+    pickDlg.className = "o-modal o-modal-wide o-picker";
+    pickDlg.innerHTML = '<header><h2 data-pk-title></h2></header><div class="o-modal-body">' +
+      '<input type="search" data-pk-q placeholder="Buscar por código ou descrição" aria-label="Buscar" style="width:100%;margin-bottom:8px">' +
+      '<div class="o-grid" style="max-height:48vh;overflow:auto"><table class="o-grid-table"><thead><tr><th style="width:32px"><input type="checkbox" data-pk-all aria-label="Marcar todos"></th><th>Registro</th><th data-pk-subh></th></tr></thead><tbody data-pk-body></tbody></table></div>' +
+      '<div class="o-pk-more"><button type="button" class="o-btn o-btn-link" data-pk-more hidden>Carregar mais</button> <small class="o-muted" data-pk-count></small></div></div>' +
+      '<footer><button type="button" class="o-btn o-btn-primary" data-pk-ok>Selecionar</button><button type="button" class="o-btn o-btn-secondary" data-pk-cancel>Cancelar</button></footer>';
+    document.body.appendChild(pickDlg);
+    return pickDlg;
+  }
+  $$("[data-grid-pick]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var g = btn.closest("[data-grid]"), tpl = $("template[data-grid-template]", g), body = $("tbody", g);
+      var col = btn.dataset.gridPick, model = btn.dataset.pickModel, sub = btn.dataset.pickSub || "";
+      var dlg = pickerDialog(), tb = $("[data-pk-body]", dlg), q = $("[data-pk-q]", dlg), more = $("[data-pk-more]", dlg);
+      var offset = 0, picked = {}, timer = null;
+      $("[data-pk-title]", dlg).textContent = "Adicionar: " + (btn.dataset.pickTitle || "registros");
+      $("[data-pk-subh]", dlg).textContent = sub ? "NCM" : "";
+      q.value = ""; tb.innerHTML = ""; $("[data-pk-all]", dlg).checked = false;
+      function jaNaGrade() {
+        var s = {}; $$("input[data-col=" + col + "]", g).forEach(function (i) {
+          var del = i.closest("tr").querySelector("[data-grid-del]"); if (i.value && !(del && del.checked)) s[i.value] = 1; });
+        return s;
+      }
+      function carregar(zerar) {
+        if (zerar) { offset = 0; tb.innerHTML = ""; }
+        var url = "/selecionar/" + model + "?q=" + encodeURIComponent(q.value) + "&offset=" + offset + (sub ? "&sub=" + sub : "");
+        fetch(url, { credentials: "same-origin" }).then(function (r) { return r.json(); }).then(function (d) {
+          var ja = jaNaGrade();
+          d.itens.forEach(function (it) {
+            var tr = document.createElement("tr"), c1 = document.createElement("td"), c2 = document.createElement("td"), c3 = document.createElement("td");
+            var cb = document.createElement("input"); cb.type = "checkbox"; cb.value = it.id;
+            if (ja[it.id]) { cb.checked = true; cb.disabled = true; } else if (picked[it.id]) cb.checked = true;
+            cb.addEventListener("change", function () { if (cb.checked) picked[it.id] = it; else delete picked[it.id]; });
+            c1.appendChild(cb); c2.textContent = it.label + (ja[it.id] ? "  (já está na lista)" : ""); c3.textContent = it.sub || "";
+            tr.appendChild(c1); tr.appendChild(c2); tr.appendChild(c3); tr.style.cursor = "pointer";
+            tr.addEventListener("click", function (ev) { if (ev.target !== cb && !cb.disabled) { cb.checked = !cb.checked; cb.dispatchEvent(new Event("change")); } });
+            tb.appendChild(tr);
+          });
+          offset += d.itens.length; more.hidden = offset >= d.total;
+          $("[data-pk-count]", dlg).textContent = d.total ? (Math.min(offset, d.total) + " de " + d.total) : "Nada encontrado.";
+        });
+      }
+      q.oninput = function () { clearTimeout(timer); timer = setTimeout(function () { carregar(true); }, 250); };
+      more.onclick = function () { carregar(false); };
+      $("[data-pk-all]", dlg).onchange = function () {
+        var on = this.checked; $$("input[type=checkbox]", tb).forEach(function (cb) { if (!cb.disabled && cb.checked !== on) { cb.checked = on; cb.dispatchEvent(new Event("change")); } });
+      };
+      $("[data-pk-cancel]", dlg).onclick = function () { dlg.close(); };
+      $("[data-pk-ok]", dlg).onclick = function () {
+        var ids = Object.keys(picked); var empty = $(".o-grid-empty", g); if (empty && ids.length) empty.remove();
+        ids.forEach(function (id) {
+          var i = parseInt(g.dataset.next || "0", 10); g.dataset.next = i + 1;
+          var holder = document.createElement("tbody"); holder.innerHTML = tpl.innerHTML.split("__IDX__").join(String(i));
+          var tr = holder.firstElementChild;
+          $("input[data-col=" + col + "]", tr).value = id;
+          $("[data-pick-label=" + col + "]", tr).textContent = picked[id].label;
+          var other = $$("[data-pick-label]", tr).filter(function (s) { return s.dataset.pickLabel !== col; })[0];
+          if (other) other.textContent = picked[id].sub || "—";
+          body.appendChild(tr);
+        });
+        var f = g.closest("form"); if (f) f.dispatchEvent(new Event("change"));
+        dlg.close();
+      };
+      dlg.showModal(); carregar(true); q.focus();
+    });
+  });
   $$("[data-dialog-open]").forEach(function (b) {
     b.addEventListener("click", function () { var d = document.getElementById(b.dataset.dialogOpen); if (d && d.showModal) d.showModal(); });
   });

@@ -862,3 +862,9 @@ code.o-domain { font-family: var(--mooduo-font-mono); font-size: 12px; backgroun
 .o-itens-bar .o-fiscal-switch { margin: 0; }
 .o-item-modal { padding: 0 20px 16px; }
 .o-item-modal .o-field-editor-head { display: flex; justify-content: space-between; align-items: center; margin: 0 -20px 12px; padding: 12px 20px; }
+
+/* Janela "Adicionar linha" das grades com busca */
+.o-picker .o-modal-body { padding-top: 12px; }
+.o-picker .o-grid-table td, .o-picker .o-grid-table th { padding: 6px 10px; }
+.o-picker .o-pk-more { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
+.o-grid[data-grid] [data-pick-label] { display: inline-block; min-height: 1.4em; }

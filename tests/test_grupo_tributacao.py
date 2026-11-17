@@ -73,6 +73,9 @@ def _janela(web, conn, companies, db):
     assert d["total"] == 1 and d["itens"][0]["nome"] == "Produto da janela"
     pag = web.get(f"/catalogo/grupos-tributacao/{gid}").text
     assert "data-affect-url" in pag and "sofrerão alteração" in pag and "NCMs e CESTs" in pag
+    assert "data-grid-pick=\"cest_id\"" in pag and "data-grid-pick=\"ncm_id\"" in pag
+    busca = web.get("/selecionar/fiscal.cest?q=&sub=ncm_id")
+    assert busca.status_code == 200 and "itens" in busca.json() and web.get("/selecionar/nao.existe").status_code == 404
     with db.env_transaction(conn, user_id=None, company_id=companies["A"], company_ids=[companies["A"]]) as env:
         nid = str(env["fiscal.ncm"].search(Filter.TRUE, limit=1).id)
     r = web.get(f"/catalogo/ncm/{nid}")

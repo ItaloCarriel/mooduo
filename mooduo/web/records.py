@@ -609,6 +609,29 @@ def _routes(model: str, base: str):
     router.add_api_route(base + "/{rid:uuid}/arquivar", arquivar, methods=["POST"])
 
 
+@router.get("/selecionar/{model}")
+def selecionar_registros(request: Request, model: str, q: str = "", offset: int = 0, sub: str = ""):
+    """Busca da janela "Adicionar linha" das grades: filtra por texto e devolve de 40 em 40."""
+    ctx = load_context(request)
+    try:
+        cls = registry.get(model)
+    except KeyError:
+        return JSONResponse({"total": 0, "itens": []}, status_code=404)
+    with env_of(ctx) as env:
+        co = env[model]
+        txt = [Filter.ilike(n, q.strip()) for n in ("codigo", "nome", "descricao", "sku") if n in cls._fields]
+        dom = Filter.or_(*txt) if (q.strip() and txt) else Filter.TRUE
+        total = co.search_count(dom)
+        recs = co.search(dom, order=cls._order if getattr(cls, "_order", None) else None, limit=40, offset=max(offset, 0))
+        itens = []
+        for r in recs:
+            extra = ""
+            if sub and sub in cls._fields and isinstance(cls._fields[sub], F.Many2one) and r._records[0].get(sub):
+                extra = env[cls._fields[sub].comodel].browse([r._records[0][sub]]).display_name
+            itens.append({"id": str(r.id), "label": r.display_name, "sub": extra})
+    return JSONResponse({"total": total, "itens": itens})
+
+
 @router.get("/catalogo/grupos-tributacao/{rid:uuid}/produtos")
 def grupo_produtos_afetados(request: Request, rid: uuid.UUID):
     """Produtos que mudam quando o grupo é gravado (a janela de confirmação do formulário do grupo)."""

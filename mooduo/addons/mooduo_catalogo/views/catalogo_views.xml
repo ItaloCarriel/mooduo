@@ -582,7 +582,7 @@
           </page>
           <page name="vinculos" string="NCMs e CESTs">
             <group name="vinculos_g" string="Produtos que usam este grupo (pelo CEST ou NCM)">
-              <field name="vinculos_ids" widget="grid" nolabel="1">
+              <field name="vinculos_ids" widget="grid" nolabel="1" picker="cest_id" picker_sub="ncm_id" picker_alt="ncm_id">
                 <list>
                   <field name="cest_id"/>
                   <field name="ncm_id"/>

@@ -391,6 +391,12 @@ class GridHelper:
     def label(self, c) -> str:
         return c.get("string") or self.child._fields[c.get("name")].string
 
+    def col_label(self, name: str) -> str:
+        for c in self.columns:
+            if c.get("name") == name:
+                return self.label(c)
+        return name
+
     def meta(self, c) -> FieldMeta:
         return field_meta(self.child, c.get("name"))
 

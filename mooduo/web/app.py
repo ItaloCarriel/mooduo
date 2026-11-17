@@ -1058,9 +1058,11 @@ from .studio_web import router as _studio_router  # noqa: E402
 from .pdv_api import router as _pdv_router  # noqa: E402
 from .tecnico_web import router as _tecnico_router  # noqa: E402
 from .clientes_web import router as _clientes_router  # noqa: E402
+from .br_api import router as _br_router  # noqa: E402
 
 app.include_router(_clientes_router)
 app.include_router(_records_router)
 app.include_router(_studio_router)
 app.include_router(_tecnico_router)
+app.include_router(_br_router)
 app.include_router(_pdv_router)

@@ -730,3 +730,19 @@ code.o-domain { font-family: var(--mooduo-font-mono); font-size: 12px; backgroun
 .o-help-box p { margin: 6px 0 0; color: var(--mooduo-text-muted); }
 .o-grid-fields:not(.show-tech) .o-row-technical { display: none; }
 .o-tech-toggle { margin-right: 8px; color: var(--mooduo-text-muted); }
+
+/* Consulta de CNPJ (Receita) e CEP — widget cnpj_lookup / cep_lookup */
+.o-lookup { display: flex; align-items: center; gap: 4px; }
+.o-lookup input { flex: 1; min-width: 0; }
+.o-lookup-btn { flex: none; color: var(--mooduo-text-muted); }
+.o-lookup-btn:hover { color: var(--mooduo-primary); }
+.o-lookup-status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 6px; padding: 6px 10px; border-radius: var(--mooduo-radius); font-size: var(--o-fs-sm); line-height: 1.4; }
+.o-lookup-status[hidden] { display: none; }
+.o-lookup-busy { color: var(--mooduo-syncing); background: var(--mooduo-syncing-soft); }
+.o-lookup-ok { color: var(--mooduo-success); }
+.o-lookup-status.o-lookup-ok { background: var(--mooduo-success-soft); }
+.o-lookup-status.o-lookup-ok .o-lookup-ok { color: inherit; }
+.o-lookup-warn { color: var(--mooduo-offline); background: var(--mooduo-offline-soft); }
+.o-lookup-error { color: var(--mooduo-danger); background: var(--mooduo-danger-soft); }
+.o-lookup-over { padding: 0; height: auto; font-size: inherit; }
+.o-lookup-filled { box-shadow: 0 0 0 3px var(--mooduo-primary-tint) !important; transition: box-shadow .4s ease; }

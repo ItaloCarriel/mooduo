@@ -169,8 +169,13 @@
   <input type="file" id="f-{{ f.name }}" name="{{ f.name }}">{% if R.raw(f.name) %}<small class="o-field-help">{{ R.display(R.values, f.name) }} guardado. Envie outro para trocar.</small>{% endif %}
 {% else %}
   {% set t = {'date': 'date', 'datetime': 'datetime-local'}.get(f.ttype, 'email' if w == 'email' else ('tel' if w == 'phone' else 'text')) %}
-  {% set im = 'decimal' if f.ttype in ('monetary', 'float', 'numeric') else ('numeric' if f.ttype == 'integer' or w == 'digits' else ('tel' if w == 'phone' else '')) %}
-  <input id="f-{{ f.name }}" name="{{ f.name }}" type="{{ t }}" value="{{ R.input(f.name) }}" class="{{ cls }} {% if im in ('decimal','numeric') and w != 'digits' %}num{% endif %}" {% if im %}inputmode="{{ im }}"{% endif %} placeholder="{{ ph or ('0,00' if f.ttype == 'monetary' or f.name.startswith('preco') else '') }}" {% if R.required(el) %}required{% endif %}>
+  {% set lk = {'cnpj_lookup': 'cnpj', 'cep_lookup': 'cep'}.get(w) %}
+  {% set im = 'decimal' if f.ttype in ('monetary', 'float', 'numeric') else ('numeric' if f.ttype == 'integer' or w == 'digits' or lk else ('tel' if w == 'phone' else '')) %}
+  {% if lk %}<div class="o-lookup">{% endif %}
+  <input id="f-{{ f.name }}" name="{{ f.name }}" type="{{ t }}" value="{{ R.input(f.name) }}" class="{{ cls }} {% if im in ('decimal','numeric') and w != 'digits' and not lk %}num{% endif %}" {% if im %}inputmode="{{ im }}"{% endif %} placeholder="{{ ph or ('0,00' if f.ttype == 'monetary' or f.name.startswith('preco') else '') }}" {% if R.required(el) %}required{% endif %}
+    {% if lk %}data-lookup="{{ lk }}" {% if R.is_new %}data-lookup-new="1"{% endif %} data-lookup-map="{{ el.get('lookup_map') or '' }}" {% if el.get('lookup_focus') %}data-lookup-focus="{{ el.get('lookup_focus') }}"{% endif %} autocomplete="off" aria-describedby="lk-{{ f.name }}"{% endif %}>
+  {% if lk %}<button type="button" class="o-btn-icon o-lookup-btn" data-lookup-run title="{{ 'Buscar dados na Receita' if lk == 'cnpj' else 'Buscar endereço pelo CEP' }}" aria-label="{{ 'Buscar dados na Receita' if lk == 'cnpj' else 'Buscar endereço pelo CEP' }}">{{ ui.icon('search') }}</button></div>
+  <div class="o-lookup-status" id="lk-{{ f.name }}" data-lookup-status aria-live="polite" hidden></div>{% endif %}
 {% endif %}
 {%- endmacro %}
 

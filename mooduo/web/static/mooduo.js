@@ -184,6 +184,114 @@
   var auto = $("[data-field-autoopen]");
   if (auto) openField(auto.dataset.fieldAutoopen);
 
+  // Consulta de CNPJ (Receita) e CEP: widget="cnpj_lookup" / widget="cep_lookup" no arch.
+  // Preenche só os campos vazios do formulário; se algum já tinha outro valor, oferece
+  // "Atualizar com dados da Receita". lookup_map="chave_da_api:campo_do_form,…" troca nomes.
+  var LK_KEYS = {
+    cnpj: ["razao_social", "nome_fantasia", "cep", "logradouro", "numero", "complemento", "bairro", "municipio", "uf",
+           "municipio_ibge", "telefone", "email", "regime_tributario"],
+    cep: ["logradouro", "bairro", "municipio", "uf", "municipio_ibge", "complemento"]
+  };
+  var LK_TEXT = {
+    cnpj: { busy: "Buscando dados na Receita…", ok: "Dados da Receita preenchidos", none: "Dados da Receita conferidos: nada para preencher.", over: "Atualizar com dados da Receita" },
+    cep: { busy: "Buscando endereço…", ok: "Endereço preenchido", none: "Endereço conferido: nada para preencher.", over: "Usar o endereço do CEP" }
+  };
+  function lkMap(input) {
+    var m = {};
+    (input.dataset.lookupMap || "").split(",").forEach(function (p) {
+      var kv = p.split(":"); if (kv.length === 2 && kv[0].trim()) m[kv[0].trim()] = kv[1].trim();
+    });
+    return m;
+  }
+  function lkDigits(v) { return (v || "").replace(/\D/g, ""); }
+  function lkSet(el, val) {
+    if (el.tagName === "SELECT") {
+      var opt = Array.prototype.filter.call(el.options, function (o) {
+        return o.value === val || o.value.toUpperCase() === String(val).toUpperCase();
+      })[0];
+      if (!opt) return false;
+      el.value = opt.value;
+    } else {
+      el.value = val;
+      if (el.dataset.lookup) el.dataset.lookupSkip = lkDigits(val);  // preenchido por outra consulta: não consulta de novo
+    }
+    el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true }));
+    el.classList.add("o-lookup-filled"); setTimeout(function () { el.classList.remove("o-lookup-filled"); }, 1600);
+    return true;
+  }
+  function lkUntouched(el) {  // valor ainda é o que veio com a página (padrão de um cadastro novo)
+    if (el.tagName === "SELECT") {
+      var d = Array.prototype.filter.call(el.options, function (o) { return o.defaultSelected; })[0];
+      return el.value === (d ? d.value : (el.options[0] && el.options[0].value));
+    }
+    return el.value === el.defaultValue;
+  }
+  function lkStatus(box, kind, html) {
+    box.hidden = false; box.className = "o-lookup-status o-lookup-" + kind; box.innerHTML = html;
+  }
+  function lkEsc(t) { var d = document.createElement("div"); d.textContent = t == null ? "" : String(t); return d.innerHTML; }
+  $$("input[data-lookup]").forEach(function (input) {
+    var kind = input.dataset.lookup, need = kind === "cnpj" ? 14 : 8, form = input.form;
+    var field = input.closest(".o-field-widget") || input.parentNode;
+    var box = $("[data-lookup-status]", field), btn = $("[data-lookup-run]", field);
+    var last = lkDigits(input.value), T = LK_TEXT[kind];
+    function target(key, map) {
+      var name = map[key] || key; if (name === "-" || !form) return null;
+      var el = form.elements[name];
+      return el && el.tagName && !el.disabled && !el.readOnly && el.type !== "hidden" ? el : null;
+    }
+    function run(force) {
+      var v = lkDigits(input.value);
+      if (v.length !== need) { if (force) lkStatus(box, "warn", lkEsc(kind === "cnpj" ? "Digite os 14 números do CNPJ." : "Digite os 8 números do CEP.")); return; }
+      last = v;
+      lkStatus(box, "busy", '<span class="spinner" aria-hidden="true"></span>' + lkEsc(T.busy));
+      fetch("/api/br/" + kind + "/" + v, { credentials: "same-origin", headers: { Accept: "application/json" } })
+        .then(function (r) { return r.json().catch(function () { return { ok: false, tipo: "offline", mensagem: "" }; }); })
+        .then(function (res) {
+          if (lkDigits(input.value) !== v) return;
+          if (!res.ok) {
+            var msg = res.mensagem || (kind === "cnpj" ? "Sem internet ou a Receita não respondeu. Preencha os dados manualmente." : "Sem internet ou o serviço de CEP não respondeu. Preencha o endereço manualmente.");
+            lkStatus(box, res.tipo === "invalido" ? "error" : "warn", lkEsc(msg)); return;
+          }
+          var d = res.dados, map = lkMap(input), filled = 0, diff = [];
+          LK_KEYS[kind].forEach(function (k) {
+            var val = d[k]; if (val === undefined || val === null || val === "") return;
+            var el = target(k, map); if (!el) return;
+            var cur = (el.value || "").trim();
+            if (!cur || (input.dataset.lookupNew && lkUntouched(el))) { if (cur.toUpperCase() !== String(val).toUpperCase() && lkSet(el, val)) filled++; }
+            else if (cur.toUpperCase() !== String(val).toUpperCase() && !(k === "cep" && lkDigits(cur) === lkDigits(val))) diff.push([el, val]);
+          });
+          var html = '<span class="o-lookup-ok">' + lkEsc(filled ? T.ok + " (" + filled + (filled === 1 ? " campo)." : " campos).") : T.none) + "</span>";
+          if (kind === "cnpj" && d.situacao && !d.ativa) html += ' <span class="o-badge o-badge-wait">Situação na Receita: ' + lkEsc(d.situacao) + "</span>";
+          if (kind === "cnpj" && d.matriz_filial) html += ' <span class="o-tag">' + lkEsc(d.matriz_filial) + "</span>";
+          if (diff.length) html += ' <button type="button" class="o-btn o-btn-link o-lookup-over">' + lkEsc(T.over) + " (" + diff.length + ")</button>";
+          lkStatus(box, d.situacao && !d.ativa ? "warn" : "ok", html);
+          var over = $(".o-lookup-over", box);
+          if (over) over.addEventListener("click", function () {
+            diff.forEach(function (p) { lkSet(p[0], p[1]); });
+            lkStatus(box, "ok", '<span class="o-lookup-ok">' + lkEsc(T.ok + " (" + diff.length + (diff.length === 1 ? " campo atualizado)." : " campos atualizados).")) + "</span>");
+          });
+          var foc = input.dataset.lookupFocus && form && form.elements[input.dataset.lookupFocus];
+          if (foc && foc.focus && filled) { foc.focus(); }
+        })
+        .catch(function () {
+          lkStatus(box, "warn", lkEsc(kind === "cnpj" ? "Sem internet ou a Receita não respondeu. Preencha os dados manualmente." : "Sem internet ou o serviço de CEP não respondeu. Preencha o endereço manualmente."));
+        });
+    }
+    input.addEventListener("input", function () {
+      var v = lkDigits(input.value);
+      if (input.dataset.lookupSkip !== undefined) {
+        var skip = input.dataset.lookupSkip; delete input.dataset.lookupSkip;
+        if (skip === v) { last = v; if (box) box.hidden = true; return; }
+      }
+      if (v.length === need && v !== last) run(false);
+      else if (v.length !== need && box) box.hidden = true;
+    });
+    input.addEventListener("blur", function () { var v = lkDigits(input.value); if (v.length === need && v !== last) run(false); });
+    input.addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); run(true); } });
+    if (btn) btn.addEventListener("click", function () { run(true); });
+  });
+
   // Formulário: avisa antes de sair com alterações não salvas.
   $$("form[data-dirty-track]").forEach(function (f) {
     var dirty = false, buttons = $("[data-form-buttons]");

@@ -47,9 +47,13 @@
         <div class="o-dropdown-header">Interface do usuário</div>
         <a class="o-dropdown-item" href="/configuracoes/tecnico/modelos/{{ devtools.model }}">Modelo: {{ devtools.model }}</a>
         <a class="o-dropdown-item" href="/configuracoes/tecnico/campos?q={{ devtools.model }}">Campos</a>
+        {% set dev_volta = (request.url.path ~ ('?' ~ request.url.query if request.url.query else ''))|urlencode %}
+        {% set tipo_visao = {'form': 'formulário', 'list': 'lista', 'kanban': 'kanban', 'search': 'busca'}.get(devtools.vtype, devtools.vtype) %}
+        {% for xid, rotulo, prio in devtools.chain %}
+        <a class="o-dropdown-item" href="/studio/visoes/{{ xid }}?voltar={{ dev_volta }}" title="{{ xid }}">Editar {{ tipo_visao }}: {{ rotulo|lower }}<small class="mono o-muted"> {{ xid }}{% if prio %} · prioridade {{ prio }}{% endif %}</small></a>
+        {% endfor %}
         {% if devtools.view %}
-        <a class="o-dropdown-item" href="/studio/visoes/{{ devtools.view }}">Editar visão: {{ {'form': 'Formulário', 'list': 'Lista', 'kanban': 'Kanban', 'search': 'Busca'}.get(devtools.vtype, devtools.vtype) }}</a>
-        <a class="o-dropdown-item" href="/studio/visoes/nova?model={{ devtools.model }}&vtype={{ devtools.vtype }}&inherit={{ devtools.view }}">Criar visão herdada</a>
+        <a class="o-dropdown-item" href="/studio/visoes/nova?model={{ devtools.model }}&vtype={{ devtools.vtype }}&inherit={{ devtools.view }}&voltar={{ dev_volta }}">Criar visão herdada</a>
         {% endif %}
         <a class="o-dropdown-item" href="/studio/visoes?q={{ devtools.model }}">Todas as visões do modelo</a>
         <div class="o-dropdown-header">Automação</div>

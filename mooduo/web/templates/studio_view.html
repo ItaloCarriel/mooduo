@@ -1,13 +1,14 @@
 {% extends "base.html" %}
 {% import "_arch.html" as arch %}
-{% block title %}{{ v.name or v.xml_id }}{% endblock %}
+{% block title %}{{ v.name or v.xml_id }}<script src="/static/xml-editor.js" defer></script>
+{% endblock %}
 {% block content %}
 {% set direct = v.source != 'studio' %}{# visão de arquivo: edição direta (guardada à parte) #}
 {% set editable = true %}
 <div class="o-control-panel">
-  <div class="o-cp-left">{{ ui.breadcrumbs([('Visões', '/studio/visoes'), (v.name or v.xml_id, None)]) }}</div>
+  <div class="o-cp-left">{{ ui.breadcrumbs(([('Tela de origem', voltar)] if voltar else []) + [('Visões', '/studio/visoes'), (v.name or v.xml_id, None)]) }}</div>
   <div class="o-cp-right">
-    {% if not is_new %}<a class="o-btn o-btn-secondary" href="/studio/visoes/nova?model={{ v.model }}&vtype={{ v.vtype }}&inherit={{ v.xml_id }}">Criar visão herdada</a>{% endif %}
+    {% if not is_new %}<a class="o-btn o-btn-secondary" href="/studio/visoes/nova?model={{ v.model }}&vtype={{ v.vtype }}&inherit={{ v.xml_id }}{% if voltar %}&voltar={{ voltar|urlencode }}{% endif %}">Criar visão herdada</a>{% endif %}
     {% if direct and v.modified %}
     <form method="post" action="/studio/visoes/{{ v.xml_id }}/restaurar" data-confirm="A visão volta a ser como está no arquivo do módulo e a sua edição é descartada." data-confirm-title="Restaurar o original?" data-confirm-ok="Restaurar"><button class="o-btn o-btn-secondary" type="submit">Restaurar original</button></form>
     {% endif %}
@@ -25,6 +26,7 @@
       {% if editable %}
       <form method="post" action="/studio/visoes/salvar" data-loading>
         {% if direct %}<input type="hidden" name="override" value="1">{% endif %}
+        {% if voltar %}<input type="hidden" name="voltar" value="{{ voltar }}">{% endif %}
         <input type="hidden" name="is_new" value="{{ '1' if is_new else '0' }}">
         <input type="hidden" name="xml_id" value="{{ v.xml_id }}"><input type="hidden" name="model" value="{{ v.model }}">
         <input type="hidden" name="vtype" value="{{ v.vtype }}"><input type="hidden" name="inherit" value="{{ v.inherit or '' }}">
@@ -41,8 +43,9 @@
           </div>
         </div>
         <p class="o-muted small">{% if v.inherit %}Herda de <span class="mono">{{ v.inherit }}</span>. Use <span class="mono">&lt;xpath expr="//field[@name='nome']" position="after"&gt;</span> — posições: inside, after, before, replace, attributes.{% else %}Visão principal: a raiz é <span class="mono">&lt;{{ v.vtype }}&gt;</span>.{% endif %}</p>
-        <textarea name="arch" class="mono o-code o-arch-editor" rows="18" spellcheck="false" aria-label="Arquitetura XML">{{ v.arch }}</textarea>
+        <textarea name="arch" class="mono o-code o-arch-editor" data-xml-editor rows="18" spellcheck="false" aria-label="Arquitetura XML">{{ v.arch }}</textarea>
         <div class="o-wizard-foot">
+          <button type="button" class="o-btn o-btn-secondary" data-xml-format title="Reindenta o XML (2 espaços)">Formatar</button>
           <button type="submit" name="acao" value="validar" class="o-btn o-btn-secondary" formnovalidate>Validar e ver prévia</button>
           <button type="submit" name="acao" value="salvar" class="o-btn o-btn-primary" data-loading-text="Salvando…">Salvar</button>
         </div>

@@ -277,11 +277,11 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
         else:
             offset = max(0, min(offset, max(total - 1, 0)))
             recs = M.search(dom, limit=PAGE_SIZE, offset=offset)
-        list_root, _lp, _e = V.resolve(env.conn, model, "list")
+        list_root, _lp, _le = V.resolve(env.conn, model, "list")
         kanban_root, _p, _e = V.resolve(env.conn, model, "kanban")
         from . import devtools
 
-        dev = devtools.contexto(model, view=_lp, vtype="list")
+        dev = devtools.contexto(model, view=_lp, vtype="list", exts=_le)
         bound = _bound(env, model)
         facets = [{"label": spec.filters[k][1], "kind": "filter", "remove": url_with(request, f=[x for x in f if x != k])}
                   for k in f if k in spec.filters]
@@ -377,7 +377,8 @@ def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None
 
     data = {"cfg": cfg, "R": R, "form_arch": root, "record": rec, "error": error, "header_buttons": header,
             "bound_actions": _bound(env, model), "has_sync": "sync_status" in cls._fields, "log": [],
-            "form_action": form_action, "devtools": devtools.contexto(model, rec=rec, view=_p, vtype="form")}
+            "form_action": form_action,
+            "devtools": devtools.contexto(model, rec=rec, view=_p, vtype="form", exts=_e)}
     if rec:
         data["log"] = record_log(env, model, rec.id, names)
         data["nav"] = neighbours(env, model, rec.id)

@@ -813,3 +813,26 @@ code.o-domain { font-family: var(--mooduo-font-mono); font-size: 12px; backgroun
 .o-dev-meta { display: grid; grid-template-columns: 180px 1fr; gap: 6px 12px; margin: 0; }
 .o-dev-meta dt { font-weight: 500; color: var(--mooduo-text-muted); }
 .o-dev-meta dd { margin: 0; word-break: break-all; }
+
+/* Editor de XML das visões: numeração de linhas, cores e barra de validação (xml-editor.js) */
+.o-xml-editor { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 440px auto; border: 1px solid var(--mooduo-border);
+  border-radius: var(--mooduo-radius); overflow: hidden; background: #FAFBFB; resize: vertical; min-height: 200px; }
+.o-xml-editor, .o-xml-gutter, .o-xml-hl, .o-xml-input { font-family: var(--mooduo-font-mono); font-size: 13px; line-height: 20px; tab-size: 2; }
+.o-xml-gutter { overflow: hidden; padding: 10px 8px 10px 12px; text-align: right; color: var(--mooduo-text-muted); background: var(--mooduo-bg);
+  border-right: 1px solid var(--mooduo-border); user-select: none; min-width: 44px; }
+.o-xml-gutter > div { white-space: pre; }
+.o-xml-gutter .err { color: #fff; background: var(--mooduo-danger); border-radius: 3px; padding: 0 5px; margin-right: -5px; }
+.o-xml-body { position: relative; overflow: hidden; }
+.o-xml-hl { position: absolute; top: 0; left: 0; margin: 0; padding: 10px 14px; white-space: pre; pointer-events: none; color: var(--mooduo-text); will-change: transform; }
+.o-xml-body textarea.o-xml-input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 10px 14px !important; border: 0 !important;
+  background: transparent !important; color: transparent !important; caret-color: var(--mooduo-text); white-space: pre !important; overflow: auto;
+  resize: none; outline: 0; min-height: 0 !important; line-height: 20px !important; }
+.o-xml-body textarea.o-xml-input::selection { background: rgba(47, 91, 211, .25); color: transparent; }
+.o-xml-hl .x-t { color: #0B6B57; font-weight: 600; }
+.o-xml-hl .x-a { color: #8A5300; }
+.o-xml-hl .x-v { color: #2F5BD3; }
+.o-xml-hl .x-p { color: var(--mooduo-text-muted); }
+.o-xml-hl .x-c { color: #7B8794; font-style: italic; }
+.o-xml-status { grid-column: 1 / -1; padding: 6px 12px; font-size: var(--o-fs-sm); border-top: 1px solid var(--mooduo-border); background: var(--mooduo-surface); min-height: 30px; }
+.o-xml-status.ok { color: var(--mooduo-success); }
+.o-xml-status.err { color: var(--mooduo-danger); background: var(--mooduo-danger-soft); font-weight: 500; }

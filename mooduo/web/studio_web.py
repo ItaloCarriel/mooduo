@@ -495,7 +495,12 @@ def _preview(env, ctx, model: str, vtype: str, root):
     return {"L": L, "sample": env[model].search(limit=3)}
 
 
-def _view_page(request, ctx, *, view: V.ViewDef, error=None, ok=None, preview_root=None, is_new=False):
+def _voltar(url: str | None) -> str:
+    """Endereço da tela de origem (de onde a pessoa veio pela baratinha); só caminhos internos."""
+    return url if url and url.startswith("/") and not url.startswith("//") else ""
+
+
+def _view_page(request, ctx, *, view: V.ViewDef, error=None, ok=None, preview_root=None, is_new=False, voltar=""):
     S = _S()
     with env_of(ctx) as env:
         views = V.all_views(env.conn)
@@ -524,14 +529,14 @@ def _view_page(request, ctx, *, view: V.ViewDef, error=None, ok=None, preview_ro
                                     f"{'Bloco' if el.tag == 'group' else 'Aba'} {el.get('string') or el.get('name')}"))
         parents = [v for v in views if v.model == view.model and v.vtype == view.vtype and v.xml_id != view.xml_id]
         exts = V.extensions_of(views, view.xml_id) if not view.inherit else []
-        return render(request, "studio_view.html", ctx, v=view, error=error, ok=ok, mods=mods, flds=flds,
+        return render(request, "studio_view.html", ctx, v=view, error=error, ok=ok, mods=mods, flds=flds, voltar=voltar,
                       anchors=list(dict.fromkeys(anchors)), parents=parents, exts=exts, is_new=is_new,
                       resolved=V.to_string(resolved) if resolved is not None else "", preview_root=resolved,
                       VIEW_TYPES=V.VIEW_TYPES, **prev)
 
 
 @router.get("/studio/visoes/nova", response_class=HTMLResponse)
-def visao_nova(request: Request, model: str = "", vtype: str = "form", inherit: str = ""):
+def visao_nova(request: Request, model: str = "", vtype: str = "form", inherit: str = "", voltar: str = ""):
     try:
         ctx = admin_ctx(request)
     except NotAdmin:
@@ -554,11 +559,11 @@ def visao_nova(request: Request, model: str = "", vtype: str = "form", inherit: 
     xml_id = f"{mods[0][0]}.{model.replace('.', '_')}_{vtype}_{uuid.uuid4().hex[:6]}"
     v = V.ViewDef(xml_id=xml_id, model=model, vtype=vtype, arch=arch, module=mods[0][0], inherit=inherit or None,
                   priority=16, name=f"{registry.get(model)._description} ({V.VIEW_TYPES[vtype].lower()})", source="studio")
-    return _view_page(request, ctx, view=v, is_new=True)
+    return _view_page(request, ctx, view=v, is_new=True, voltar=_voltar(voltar))
 
 
 @router.get("/studio/visoes/{xml_id}", response_class=HTMLResponse)
-def visao_abrir(request: Request, xml_id: str):
+def visao_abrir(request: Request, xml_id: str, voltar: str = ""):
     try:
         ctx = admin_ctx(request)
     except NotAdmin:
@@ -568,7 +573,7 @@ def visao_abrir(request: Request, xml_id: str):
     if v is None:
         toast(request, "error", "Visão não encontrada.")
         return RedirectResponse("/studio/visoes", status_code=303)
-    return _view_page(request, ctx, view=v)
+    return _view_page(request, ctx, view=v, voltar=_voltar(voltar))
 
 
 def save_view(env, *, xml_id: str, module: str, name: str, model: str, vtype: str, inherit: str | None,
@@ -617,6 +622,7 @@ async def visao_salvar(request: Request):
                   source="arquivo" if form.get("override") == "1" else "studio",
                   modified=form.get("override") == "1")
     is_new = form.get("is_new") == "1"
+    voltar = _voltar(form.get("voltar"))
     if v.model not in registry:
         toast(request, "error", "Modelo não encontrado.")
         return RedirectResponse("/studio/visoes", status_code=303)
@@ -627,9 +633,9 @@ async def visao_salvar(request: Request):
                                        xml_id=v.xml_id, module=v.module,
                                        priority=priority if form.get("override") == "1" else None)
         except V.ViewError as e:
-            return _view_page(request, ctx, view=v, error=str(e), is_new=is_new)
+            return _view_page(request, ctx, view=v, error=str(e), is_new=is_new, voltar=voltar)
         return _view_page(request, ctx, view=v, ok="Tudo certo. Veja a prévia abaixo; clique em Salvar para aplicar.",
-                          preview_root=root, is_new=is_new)
+                          preview_root=root, is_new=is_new, voltar=voltar)
     try:
         with env_of(ctx) as env:
             if form.get("override") == "1":
@@ -641,9 +647,12 @@ async def visao_salvar(request: Request):
                 save_view(env, xml_id=v.xml_id, module=module, name=v.name, model=v.model, vtype=v.vtype,
                           inherit=v.inherit, priority=priority, arch=v.arch)
     except Exception as exc:  # noqa: BLE001
-        return _view_page(request, ctx, view=v, error=friendly_error(exc), is_new=is_new)
+        return _view_page(request, ctx, view=v, error=friendly_error(exc), is_new=is_new, voltar=voltar)
     toast(request, "success", "Visão salva. A tela já usa a nova arquitetura.")
-    return RedirectResponse(f"/studio/visoes/{v.xml_id}", status_code=303)
+    from urllib.parse import quote
+
+    return RedirectResponse(f"/studio/visoes/{v.xml_id}" + (f"?voltar={quote(voltar, safe='')}" if voltar else ""),
+                            status_code=303)
 
 
 @router.post("/studio/visoes/{xml_id}/restaurar")

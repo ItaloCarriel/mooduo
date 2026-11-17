@@ -42,13 +42,16 @@ def _json(v):
     return str(v)
 
 
-def contexto(model: str, *, rec=None, view=None, vtype: str | None = None) -> dict:
+def contexto(model: str, *, rec=None, view=None, vtype: str | None = None, exts=()) -> dict:
     """Dados do menu de desenvolvedor para a tela atual. ``rec`` é um recordset de um registro."""
     from ..orm import registry
 
     cls = registry.get(model) if model in registry else None
     out = {"model": model, "label": (cls._description if cls else "") or model, "table": getattr(cls, "_table", ""),
            "vtype": vtype, "view": getattr(view, "xml_id", None), "view_source": getattr(view, "source", None),
+           # visão principal + as extensões aplicadas: é o que de fato desenha a tela em que a pessoa está
+           "chain": ([(view.xml_id, "Visão principal", None)] if view is not None else [])
+           + [(e.xml_id, "Herdada", e.priority) for e in exts],
            "rid": None, "meta": None, "data_json": None}
     if rec is not None and getattr(rec, "_records", None):
         row = {k: v for k, v in rec._records[0].items() if k not in _OCULTOS}

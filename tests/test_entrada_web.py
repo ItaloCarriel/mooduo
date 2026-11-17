@@ -47,6 +47,17 @@ def test_fluxo_pelas_telas(web, conn, companies):
 
         base = r.headers["location"]
         assert "Cadastrar produto" in web.get(f"{base}/item/1").text
+        # o item vem como fragmento para a modal, sem a moldura da página
+        frag = web.get(f"{base}/item/1?modal=1").text
+        assert "Cadastrar produto" in frag and "<html" not in frag and "o-item-modal" in frag
+        assert 'data-modal-url="' in nota and "Cadastrar todos os produtos" in nota
+        # fornecedor cadastrado sozinho ao abrir a entrada; sem CNPJ/IE/endereço na tela
+        assert "Cadastrado" in nota and "Cadastrar este fornecedor" not in nota
+        # um clique cadastra todos os produtos; não cria duplicado se repetir
+        r2 = web.post(f"{base}/produtos/cadastrar-todos", follow_redirects=False)
+        assert r2.status_code in (302, 303)
+        assert "Cadastrar todos os produtos" not in web.get(base).text
+        web.post(f"{base}/produtos/cadastrar-todos", follow_redirects=False)
         assert web.get(f"{base}/item/99", follow_redirects=False).status_code in (404, 303, 302)
         assert "Entradas de NF-e" in web.get("/entrada").text
         assert web.get("/entrada/conferencias/lista").status_code == 200

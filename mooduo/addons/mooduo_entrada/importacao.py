@@ -67,7 +67,12 @@ def achar_fornecedor(env, documento: str):
     doc = "".join(c for c in (documento or "") if c.isdigit())
     if not doc:
         return env["core.parceiro"].browse([])
-    return env["core.parceiro"].search(Filter.eq("cpf_cnpj", doc), limit=1)
+    P = env["core.parceiro"]
+    achado = P.search(Filter.eq("cpf_cnpj", doc), limit=1)
+    if not achado and len(doc) == 14:
+        mascarado = f"{doc[:2]}.{doc[2:5]}.{doc[5:8]}/{doc[8:12]}-{doc[12:]}"
+        achado = P.search(Filter.eq("cpf_cnpj", mascarado), limit=1)
+    return achado
 
 
 def criar_fornecedor(env, nota):
@@ -178,6 +183,34 @@ def cadastrar_produto_do_item(env, nota, item, *, sku: str | None = None):
     vals = {k: v for k, v in vals.items() if v is not None and k in P._fields}
     prod = P.create(vals)
     return vincular_produto(env, nota, item, prod.id)
+
+
+def cadastrar_todos_os_produtos(env, nota) -> dict:
+    """Cadastra de uma vez todos os itens sem produto. Devolve {criados, vinculados, erros}."""
+    _so_rascunho(nota)
+    P = env["core.produto"]
+    res = {"criados": 0, "vinculados": 0, "erros": []}
+    for it in list(env["entrada.item"].search(Filter.eq("nota_id", nota.id), order="n")):
+        if it.produto_id:
+            continue
+        try:
+            pid, ref = procurar_produto(env, nota.fornecedor_id, it)
+            if pid:
+                vincular_produto(env, nota, it, pid, ref)
+                res["vinculados"] += 1
+                continue
+            sku = (it.codigo_fornecedor or f"NFE-{nota.numero}-{it.n}").strip().upper()
+            if P.search(Filter.eq("sku", sku), limit=1):
+                sku = f"NFE-{nota.numero}-{it.n}"
+            if P.search(Filter.eq("sku", sku), limit=1):
+                res["erros"].append(f"Item {it.n}: já existe um produto com o código {sku}.")
+                continue
+            cadastrar_produto_do_item(env, nota, it, sku=sku)
+            res["criados"] += 1
+        except EntradaErro as e:
+            res["erros"].append(f"Item {it.n}: {e}")
+    recalcular_nota(env, env["entrada.nota"].browse([nota.id]))
+    return res
 
 
 # --------------------------------------------------------------------------- conversão, custo, preço
@@ -349,9 +382,16 @@ def abrir_de_xml(env, xml, *, documento_id=None):
                "qtd_estoque": it["qtd"], "impostos": _json(it["impostos"]), "adicionais": it["adicionais"]}
               for it in d["itens"]]
     itens = env["entrada.item"].create_batch(linhas) if linhas else env["entrada.item"].browse([])
-    for it in itens:
-        _ligar_automatico(env, nota, it)
-    recalcular_nota(env, nota)
+    if forn:
+        for it in itens:
+            _ligar_automatico(env, nota, it)
+        recalcular_nota(env, nota)
+    else:
+        # o fornecedor é cadastrado na hora (sem duplicar: criar_fornecedor procura pelo CNPJ antes)
+        try:
+            criar_fornecedor(env, env["entrada.nota"].browse([nota.id]))
+        except EntradaErro:
+            recalcular_nota(env, nota)
     return env["entrada.nota"].browse([nota.id])
 
 

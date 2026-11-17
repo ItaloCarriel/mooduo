@@ -131,13 +131,16 @@ def nota(request: Request, nid: uuid.UUID):
         conf_d = dict(conf._records[0]) if conf else None
         conf_itens = C.itens(env, conf) if conf else []
         parcelas = [dict(p._records[0]) for p in env["entrada.parcela"].search(Filter.eq("chave", n.chave), order="numero")]
-        busca_forn = []
-        q = (request.query_params.get("qf") or "").strip()
-        if q and not n.fornecedor_id:
-            busca_forn = [(str(p.id), p.display_name) for p in env["core.parceiro"].search(Filter.or_(
-                Filter.ilike("nome", q), Filter.ilike("cpf_cnpj", q)), limit=15)]
+        sem_produto = sum(1 for i in itens if not i["produto_id"])
+    item_auto = None
+    if (request.query_params.get("item") or "").isdigit():
+        item_auto = f"/entrada/{nid}/item/{int(request.query_params['item'])}"
+        q = (request.query_params.get("q") or "").strip()
+        if q:
+            from urllib.parse import quote
+            item_auto += f"?q={quote(q)}"
     return render(request, "entrada_nota.html", ctx, n=dados, itens=itens, faltas=faltas, forn_nome=forn_nome, pontos=pontos,
-                  conf=conf_d, conf_itens=conf_itens, parcelas=parcelas, busca_forn=busca_forn, qf=q,
+                  conf=conf_d, conf_itens=conf_itens, parcelas=parcelas, sem_produto=sem_produto, item_auto=item_auto,
                   rotulo_estado=ROTULO_ESTADO, tom=TONS.get(dados["estado"], "muted"), tons_conf=TONS_CONF,
                   rotulo_conf=dict(ESTADOS_CONFERENCIA), plural=plural)
 
@@ -201,6 +204,26 @@ def fatura(request: Request, nid: uuid.UUID):
     return _voltar(request, f"/entrada/{nid}")
 
 
+@router.post("/entrada/{nid}/produtos/cadastrar-todos")
+def produtos_cadastrar_todos(request: Request, nid: uuid.UUID):
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            r = I.cadastrar_todos_os_produtos(env, _nota_ou_none(env, nid))
+        partes = []
+        if r["criados"]:
+            partes.append(plural(r["criados"], "produto cadastrado", "produtos cadastrados"))
+        if r["vinculados"]:
+            partes.append(plural(r["vinculados"], "item vinculado a produto existente", "itens vinculados a produtos existentes"))
+        msg = " · ".join(partes) or "Nenhum item sem produto."
+        if r["erros"]:
+            msg += " Com problema: " + " ".join(r["erros"])
+        toast(request, "error" if r["erros"] else "success", msg)
+    except Exception as exc:  # noqa: BLE001
+        return _erro(request, exc, f"/entrada/{nid}")
+    return _voltar(request, f"/entrada/{nid}")
+
+
 @router.post("/entrada/{nid}/fornecedor/cadastrar")
 def fornecedor_cadastrar(request: Request, nid: uuid.UUID):
     ctx = load_context(request)
@@ -253,7 +276,7 @@ def item(request: Request, nid: uuid.UUID, n: int):
         saldo = I.saldo(env, it.produto_id, nota_.ponto_id) if prod else None
     return render(request, "entrada_item.html", ctx, n=nota_d, it=d, estado=(chave, rotulo),
                   produto=(prod.display_name if prod else None), achados=achados, q=q, saldo=saldo,
-                  editavel=nota_d["estado"] == "rascunho")
+                  editavel=nota_d["estado"] == "rascunho", fragment=request.query_params.get("modal") == "1")
 
 
 def _acao_item(nid, n, fn, ok: str):
@@ -266,8 +289,8 @@ def _acao_item(nid, n, fn, ok: str):
                 fn(env, nota_, it, f)
             toast(request, "success", ok)
         except Exception as exc:  # noqa: BLE001
-            return _erro(request, exc, f"/entrada/{nid}/item/{n}")
-        return _voltar(request, f"/entrada/{nid}/item/{n}")
+            return _erro(request, exc, f"/entrada/{nid}?item={n}")
+        return _voltar(request, f"/entrada/{nid}?item={n}")
     return handler
 
 

@@ -59,20 +59,10 @@
           {{ campo('CFOP do fornecedor', n.cfop_xml, 'mono') }}
         </div>
         <div class="o-group">
-          <div class="o-group-title">Fornecedor (emitente do XML)</div>
-          {{ campo('Razão social', n.emit_nome) }}{{ campo('Fantasia', n.emit_fantasia) }}
-          {{ campo('CNPJ / CPF', n.emit_cnpj, 'mono') }}{{ campo('Inscrição estadual', n.emit_ie, 'mono') }}
-          {{ campo('Endereço', n.emit_endereco ~ (' · ' ~ n.emit_fone if n.emit_fone else '')) }}
+          <div class="o-group-title">Fornecedor</div>
+          {{ campo('Razão social', n.emit_nome) }}{{ campo('Nome fantasia', n.emit_fantasia) }}
           <div class="o-field"><span class="o-label">Cadastro</span><div class="o-field-widget">
-            {% if n.fornecedor_id %}<span class="o-badge o-badge-ok">Vinculado</span> <span class="o-readonly">{{ forn_nome }}</span>
-            {% else %}<span class="o-badge o-badge-wait">Sem vínculo</span>{% endif %}</div></div>
-          {% if rascunho and not n.fornecedor_id %}
-          <form method="post" action="/entrada/{{ n.id }}/fornecedor/cadastrar" style="margin:6px 0"><button class="o-btn o-btn-primary" type="submit">Cadastrar este fornecedor</button></form>
-          <form method="get" action="/entrada/{{ n.id }}" style="display:flex;gap:6px;margin:6px 0"><input name="qf" value="{{ qf }}" placeholder="Procurar fornecedor já cadastrado (nome ou CNPJ)" style="flex:1"><button class="o-btn o-btn-secondary" type="submit">Procurar</button></form>
-          {% for pid, nome in busca_forn %}
-          <form method="post" action="/entrada/{{ n.id }}/fornecedor/vincular" style="display:flex;gap:6px;align-items:center;margin:2px 0"><input type="hidden" name="parceiro_id" value="{{ pid }}"><span style="flex:1">{{ nome }}</span><button class="o-btn o-btn-secondary" type="submit">Vincular</button></form>
-          {% else %}{% if qf %}<p class="o-muted small">Nenhum fornecedor com esse nome ou CNPJ.</p>{% endif %}{% endfor %}
-          {% endif %}
+            {% if n.fornecedor_id %}<span class="o-badge o-badge-ok">Cadastrado</span>{% else %}<span class="o-badge o-badge-err">Sem cadastro</span> <span class="o-muted small">O XML não trouxe CNPJ/CPF.</span>{% endif %}</div></div>
         </div>
       </div>
 
@@ -96,14 +86,22 @@
         </div>
 
         <div class="o-notebook-page" data-tab-page="itens" role="tabpanel">
+          <div class="o-itens-bar">
+            {% if rascunho and sem_produto %}
+            <form method="post" action="/entrada/{{ n.id }}/produtos/cadastrar-todos" data-loading
+                  data-confirm="Os {{ sem_produto }} itens sem produto são procurados (código do fornecedor e código de barras) e, se não existirem, cadastrados e vinculados."
+                  data-confirm-title="Cadastrar todos os produtos?" data-confirm-ok="Cadastrar todos">
+              <button class="o-btn o-btn-primary" type="submit" data-loading-text="Cadastrando…">Cadastrar todos os produtos ({{ sem_produto }})</button></form>
+            {% endif %}
           <label class="o-switch o-fiscal-switch"><input type="checkbox" id="mostrar-fiscal" class="o-fiscal-toggle"><span class="o-switch-ui" aria-hidden="true"></span><span>Mostrar dados fiscais (NCM, CEST, CFOP, CST, impostos, frete e desconto)</span></label>
+          </div>
           <div class="o-grid" style="overflow-x:auto"><table class="o-grid-table">
             <thead><tr><th>#</th><th>Código no fornecedor</th><th>Descrição</th><th>Produto</th><th>Situação do item</th><th class="num">Qtd. NF-e</th><th>Un.</th><th class="num">Qtd. estoque</th>
               <th class="num">Valor compra</th><th class="num o-col-fiscal">Desc.</th><th class="num">Custo</th><th class="o-col-fiscal">NCM</th><th class="o-col-fiscal">CEST</th><th class="o-col-fiscal">CFOP ent.</th><th class="o-col-fiscal">Orig.</th><th class="o-col-fiscal">CST ICMS</th><th class="num o-col-fiscal">ICMS</th><th class="num o-col-fiscal">ST</th><th class="num o-col-fiscal">PIS</th><th class="num o-col-fiscal">COFINS</th><th class="num o-col-fiscal">IPI</th>
               <th class="num o-col-fiscal">Frete rat.</th><th class="num">Varejo atual → sugerido</th><th class="num">Atacado atual → sugerido</th><th></th></tr></thead>
             <tbody>
             {% for i in itens %}{% set imp = i.impostos or {} %}
-              <tr data-href="/entrada/{{ n.id }}/item/{{ i.n }}">
+              <tr data-modal-url="/entrada/{{ n.id }}/item/{{ i.n }}" class="o-row-open">
                 <td>{{ i.n }}</td><td class="mono">{{ i.codigo_fornecedor }}</td><td>{{ i.descricao }}</td>
                 <td>{% if i.produto_nome %}{{ i.produto_nome }}{% else %}<span class="o-muted">—</span>{% endif %}</td>
                 <td><span class="o-badge o-badge-{{ {'sem_produto': 'err', 'vinculado': 'ok', 'conversao': 'wait', 'preco': 'wait', 'conversao_preco': 'wait'}[i.estado_chave] }}">{{ i.estado_rotulo }}</span></td>
@@ -116,11 +114,11 @@
                 <td class="num o-col-fiscal">{{ i.frete_rateado|float|brl if i.frete_rateado else '' }}</td>
                 <td class="num">{% if i.varejo_atual is not none %}{{ i.varejo_atual|float|brl }} → {{ i.varejo_sugerido|float|brl if i.varejo_sugerido is not none else '—' }}{% if i.dif_varejo %} <small class="o-muted">({{ '+' if i.dif_varejo > 0 }}{{ i.dif_varejo|float|brl }})</small>{% endif %}{% endif %}</td>
                 <td class="num">{% if i.atacado_atual is not none %}{{ i.atacado_atual|float|brl }} → {{ i.atacado_sugerido|float|brl if i.atacado_sugerido is not none else '—' }}{% if i.dif_atacado %} <small class="o-muted">({{ '+' if i.dif_atacado > 0 }}{{ i.dif_atacado|float|brl }})</small>{% endif %}{% endif %}</td>
-                <td><a class="o-btn o-btn-secondary" href="/entrada/{{ n.id }}/item/{{ i.n }}">Abrir</a></td>
+                <td><a class="o-btn o-btn-secondary" href="/entrada/{{ n.id }}/item/{{ i.n }}" data-modal-url="/entrada/{{ n.id }}/item/{{ i.n }}">Abrir</a></td>
               </tr>
             {% endfor %}
             </tbody></table></div>
-          <p class="o-muted small">Clique na linha para vincular o produto, converter a unidade, formar o preço ou informar lote, validade e outros dados.</p>
+          <p class="o-muted small">Clique na linha para abrir o item e vincular o produto, converter a unidade, formar o preço ou informar lote, validade e outros dados.</p>
         </div>
 
         <div class="o-notebook-page" data-tab-page="opcoes" role="tabpanel">
@@ -202,4 +200,7 @@
     </div>
   </div>
 </div>
+
+<dialog class="o-modal o-modal-wide o-field-modal" id="item-modal" aria-label="Item da nota"><div data-item-modal-body></div></dialog>
+{% if item_auto %}<span hidden data-modal-autoopen="{{ item_auto }}"></span>{% endif %}
 {% endblock %}

@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "_fragment.html" if fragment else "base.html" %}
 {% block title %}Item {{ it.n }} · NF-e {{ n.numero }}{% endblock %}
 {% block content %}
 {% macro qtd(v) -%}{% if v is not none %}{{ '{:f}'.format(v.normalize()).replace('.', ',') }}{% endif %}{%- endmacro %}
@@ -7,14 +7,18 @@
 {%- endmacro %}
 {% set base = '/entrada/' ~ n.id ~ '/item/' ~ it.n %}
 {% set ad = it.adicionais or {} %}
+{% if not fragment %}
 <div class="o-control-panel">
   <div class="o-cp-left">{{ ui.breadcrumbs([('Entradas de NF-e', '/entrada'), ('NF-e ' ~ n.numero, '/entrada/' ~ n.id), ('Item ' ~ it.n, None)]) }}</div>
   <div class="o-cp-right"><a class="o-btn o-btn-secondary" href="/entrada/{{ n.id }}">Voltar para a nota</a></div>
 </div>
 <div class="o-content o-form-view"><div class="o-form-renderer o-form-wide"><div class="o-form-sheet">
-  <div class="o-title o-title-big"><div>
+{% else %}<div class="o-item-modal">
+  <header class="o-field-editor-head"><h2>Item {{ it.n }} · NF-e {{ n.numero }}</h2><button type="button" class="o-btn o-btn-secondary" data-dialog-close>Fechar</button></header>
+{% endif %}
+  <div class="o-title"><div>
     <h1><span class="o-readonly">{{ it.descricao }}</span></h1>
-    <span class="o-title-partner">Item {{ it.n }} · {{ it.codigo_fornecedor }} <span class="o-badge o-badge-{{ {'sem_produto': 'err', 'vinculado': 'ok'}.get(estado[0], 'wait') }}">{{ estado[1] }}</span></span>
+    <span class="o-title-partner">{{ it.codigo_fornecedor }} <span class="o-badge o-badge-{{ {'sem_produto': 'err', 'vinculado': 'ok'}.get(estado[0], 'wait') }}">{{ estado[1] }}</span></span>
   </div></div>
   {% if not editavel %}<div class="o-alert o-alert-info">{{ ui.icon('lock') }}<div>Esta nota já foi confirmada: o item só pode ser consultado.</div></div>{% endif %}
 
@@ -52,7 +56,7 @@
       {% if editavel %}<form method="post" action="{{ base }}/desvincular" data-confirm="O item volta a ficar sem produto." data-confirm-title="Desfazer o vínculo?" data-confirm-ok="Desfazer"><button class="o-btn o-btn-secondary" type="submit">Desfazer vínculo</button></form>{% endif %}
       {% elif editavel %}
       <p>Este item ainda não tem produto. Procure um produto da casa para vincular, ou cadastre um a partir do item.</p>
-      <form method="get" action="{{ base }}" style="display:flex;gap:6px;margin:8px 0"><input name="q" value="{{ q }}" placeholder="Nome, código ou código de barras do produto" style="flex:1"><button class="o-btn o-btn-secondary" type="submit">Procurar</button></form>
+      <form method="get" action="/entrada/{{ n.id }}" style="display:flex;gap:6px;margin:8px 0"><input type="hidden" name="item" value="{{ it.n }}"><input name="q" value="{{ q }}" placeholder="Nome, código ou código de barras do produto" style="flex:1"><button class="o-btn o-btn-secondary" type="submit">Procurar</button></form>
       {% for pid, nome, preco in achados %}
       <form method="post" action="{{ base }}/vincular" style="display:flex;gap:8px;align-items:center;margin:2px 0"><input type="hidden" name="produto_id" value="{{ pid }}"><span style="flex:1">{{ nome }}</span><span class="o-muted">{{ preco|float|brl if preco is not none else '' }}</span><button class="o-btn o-btn-secondary" type="submit">Vincular</button></form>
       {% else %}{% if q %}<p class="o-muted">Nenhum produto encontrado para "{{ q }}".</p>{% endif %}{% endfor %}
@@ -109,5 +113,5 @@
       <div class="o-alert o-alert-info">{{ ui.icon('lock') }}<div><b>Ainda não disponível.</b> O lançamento de grade e a ligação do item a um convênio dependem de cadastros (grade de tamanhos/cores e convênios) que o Mooduo ainda não tem.</div></div>
     </div>
   </div>
-</div></div></div>
+{% if not fragment %}</div></div></div>{% else %}</div>{% endif %}
 {% endblock %}

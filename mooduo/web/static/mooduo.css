@@ -855,3 +855,10 @@ code.o-domain { font-family: var(--mooduo-font-mono); font-size: 12px; backgroun
 .o-fiscal-switch { margin: 0 0 8px; }
 .o-grid-table .o-col-fiscal { display: none; }
 .o-notebook-page:has(.o-fiscal-toggle:checked) .o-col-fiscal { display: table-cell; }
+
+/* Entrada de NF-e: linha do item abre a modal; barra acima da grade de itens */
+.o-grid-table tr.o-row-open { cursor: pointer; }
+.o-itens-bar { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin: 0 0 8px; }
+.o-itens-bar .o-fiscal-switch { margin: 0; }
+.o-item-modal { padding: 0 20px 16px; }
+.o-item-modal .o-field-editor-head { display: flex; justify-content: space-between; align-items: center; margin: 0 -20px 12px; padding: 12px 20px; }

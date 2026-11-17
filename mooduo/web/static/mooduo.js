@@ -335,6 +335,29 @@
   $$("[data-field-modal]").forEach(function (a) {
     a.addEventListener("click", function (ev) { ev.preventDefault(); ev.stopPropagation(); openField(a.getAttribute("href")); });
   });
+  // Entrada de NF-e: o item abre numa janela (modal) em cima da nota.
+  var idlg = document.getElementById("item-modal");
+  function openItem(url) {
+    if (!idlg || !idlg.showModal || !window.fetch) { window.location = url; return; }
+    fetch(url + (url.indexOf("?") < 0 ? "?" : "&") + "modal=1", { credentials: "same-origin" })
+      .then(function (r) { return r.text(); })
+      .then(function (html) {
+        var body = $("[data-item-modal-body]", idlg);
+        body.innerHTML = html;
+        initTabs(body);
+        $$("[data-dialog-close]", body).forEach(function (b) { b.addEventListener("click", function () { idlg.close(); }); });
+        if (!idlg.open) idlg.showModal();
+      })
+      .catch(function () { window.location = url; });
+  }
+  $$("[data-modal-url]").forEach(function (el) {
+    el.addEventListener("click", function (ev) {
+      if (el.tagName === "TR" && ev.target.closest("a,button,input,select,textarea,label")) return;
+      ev.preventDefault(); ev.stopPropagation(); openItem(el.dataset.modalUrl);
+    });
+  });
+  var autoItem = $("[data-modal-autoopen]");
+  if (autoItem) openItem(autoItem.dataset.modalAutoopen);
   $$("[data-toggle-class]").forEach(function (b) {
     b.addEventListener("click", function () { var t = document.getElementById(b.dataset.toggleTarget); if (t) t.classList.toggle(b.dataset.toggleClass); });
   });

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Mooduo{% endblock %} · Mooduo</title>
+  <link rel="icon" href="/static/mooduo-icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/mooduo.css?v={{ version }}">
+  <script src="/static/mooduo.js?v={{ version }}" defer></script>
+</head>
+<body>
+{% if ctx %}
+<header class="topbar">
+  <a class="brand" href="/" aria-label="Mooduo — início">
+    <svg class="brand-mark" viewBox="0 0 56 24" aria-hidden="true"><rect x="1" y="1" width="22" height="22" rx="3" fill="currentColor"/><rect x="32" y="2" width="20" height="20" rx="3" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
+    <span>Mooduo</span>
+  </a>
+
+  <form class="company-switch" method="post" action="/empresa" data-autosubmit>
+    <input type="hidden" name="next" value="{{ request.url.path }}">
+    <label for="company_id" class="sr-only">Empresa ativa</label>
+    <select id="company_id" name="company_id" title="Empresa ativa (é nela que os cadastros são criados)">
+      {% for c in ctx.companies %}
+      <option value="{{ c.id }}" {% if c.id == ctx.company_id %}selected{% endif %}>{{ c.nome }}</option>
+      {% endfor %}
+    </select>
+    {% if ctx.companies|length > 1 %}
+    <label class="check-inline" title="Mostra dados de todas as empresas que você acessa">
+      <input type="checkbox" name="show_all" value="1" {% if ctx.show_all %}checked{% endif %}> Ver todas
+    </label>
+    {% endif %}
+  </form>
+
+  <a class="sync-pill sync-{{ sync.kind }}" href="/sincronizacao" id="sync-pill" title="{{ sync.detail }}" aria-live="polite">
+    <span class="dot" aria-hidden="true"></span><span class="sync-text">{{ sync.title }}</span>
+  </a>
+
+  <form method="post" action="/logout" class="logout">
+    <span class="user">{{ ctx.user.nome }}</span>
+    <button class="btn btn-ghost btn-sm" type="submit">Sair</button>
+  </form>
+</header>
+
+<nav class="tabs" aria-label="Menu principal">
+  {% set p = request.url.path %}
+  <a href="/" class="{% if p == '/' %}active{% endif %}">Início</a>
+  <a href="/produtos" class="{% if p.startswith('/produtos') %}active{% endif %}">Produtos</a>
+  <a href="/clientes" class="{% if p.startswith('/clientes') %}active{% endif %}">Clientes</a>
+  <a href="/sincronizacao" class="{% if p.startswith('/sincronizacao') %}active{% endif %}">Sincronização</a>
+  <a href="/modulos" class="{% if p.startswith('/modulos') %}active{% endif %}">Módulos</a>
+</nav>
+{% endif %}
+
+<main class="page">
+  {% block content %}{% endblock %}
+</main>
+
+<div class="toasts" id="toasts" aria-live="assertive">
+  {% if toast %}
+  <div class="toast toast-{{ toast.kind }}" role="{{ 'alert' if toast.kind == 'error' else 'status' }}">
+    <span class="toast-icon" aria-hidden="true">{{ '✓' if toast.kind == 'success' else ('◷' if toast.kind == 'info' else '!') }}</span>
+    <span>{{ toast.text }}</span>
+    <button type="button" class="toast-close" aria-label="Fechar">×</button>
+  </div>
+  {% endif %}
+</div>
+
+<dialog id="confirm-dialog" class="modal">
+  <form method="dialog">
+    <h2 id="confirm-title">Tem certeza?</h2>
+    <p id="confirm-text"></p>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" value="cancel">Cancelar</button>
+      <button class="btn btn-danger" value="ok" id="confirm-ok">Confirmar</button>
+    </div>
+  </form>
+</dialog>
+</body>
+</html>

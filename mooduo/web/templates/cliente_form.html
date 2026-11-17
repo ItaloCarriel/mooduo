@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Novo cliente{% endblock %}
+{% block content %}
+<a class="back" href="/clientes">← Clientes</a>
+<h1>Novo cliente</h1>
+<p class="lead">Será criado em <b>{{ ctx.active_company }}</b>.</p>
+{% if error %}<div class="alert alert-error" role="alert"><b>Não foi salvo.</b> {{ error }}</div>{% endif %}
+<form method="post" action="/clientes" class="card form" data-loading>
+  <fieldset>
+    <legend>Dados do cliente</legend>
+    <label>Nome<input name="nome" value="{{ form.nome or '' }}" required autofocus></label>
+    <div class="grid-2">
+      <label>CPF ou CNPJ<input name="cpf_cnpj" value="{{ form.cpf_cnpj or '' }}" inputmode="numeric" class="mono" placeholder="só números"></label>
+      <label>Telefone<input name="telefone" value="{{ form.telefone or '' }}" inputmode="tel" placeholder="(92) 99999-0000"></label>
+    </div>
+    <label>E-mail<input name="email" type="email" value="{{ form.email or '' }}"></label>
+    <label class="check">
+      <input type="checkbox" name="compartilhar" value="1" {% if form.compartilhar %}checked{% endif %}>
+      <span>Compartilhar com todas as empresas do grupo<small>O cliente aparece em todas as lojas.</small></span>
+    </label>
+  </fieldset>
+  <div class="form-actions">
+    <a class="btn btn-ghost" href="/clientes">Cancelar</a>
+    <button class="btn btn-primary btn-lg" type="submit" data-loading-text="Salvando…">Salvar cliente</button>
+  </div>
+</form>
+{% endblock %}

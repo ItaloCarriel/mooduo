@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Início{% endblock %}
+{% block content %}
+<h1>Olá, {{ ctx.user.nome.split(' ')[0] }}</h1>
+<p class="lead">Você está em <b>{{ ctx.active_company }}</b>{% if ctx.show_all %}, vendo todas as suas empresas{% endif %}.</p>
+
+<div class="status-card sync-{{ sync.kind }}">
+  <span class="dot" aria-hidden="true"></span>
+  <div>
+    <strong>{{ sync.title }}</strong>
+    <p>{{ sync.detail }}</p>
+  </div>
+  <a class="btn btn-ghost" href="/sincronizacao">Ver sincronização</a>
+</div>
+
+<div class="cards">
+  <a class="stat card" href="/produtos"><span class="num">{{ n_prod }}</span><span>produtos visíveis</span><small>{{ n_shared }} compartilhados com todas as empresas</small></a>
+  <a class="stat card" href="/clientes"><span class="num">{{ n_cli }}</span><span>clientes visíveis</span><small>inclui os compartilhados do grupo</small></a>
+  <a class="stat card" href="/modulos"><span class="num">{{ mods|length }}</span><span>módulos ativos</span><small class="mono">{{ mods|join(", ") }}</small></a>
+</div>
+
+<div class="actions-row">
+  <a class="btn btn-primary btn-lg" href="/produtos/novo">Cadastrar produto</a>
+  <a class="btn btn-ghost btn-lg" href="/clientes/novo">Cadastrar cliente</a>
+</div>
+{% endblock %}

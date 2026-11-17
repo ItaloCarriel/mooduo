@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Clientes{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Clientes</h1>
+  <div class="head-actions"><a class="btn btn-primary btn-lg" href="/clientes/novo">Novo cliente</a></div>
+</div>
+<form class="search" method="get" action="/clientes" role="search">
+  <input type="search" name="q" value="{{ q }}" placeholder="Buscar por nome, CPF ou CNPJ" aria-label="Buscar clientes">
+  <button class="btn btn-ghost" type="submit">Buscar</button>
+</form>
+{% if clientes %}
+<table class="list">
+  <thead><tr><th>Cliente</th><th>Contato</th><th>Empresa</th><th>Nuvem</th></tr></thead>
+  <tbody>
+  {% for c in clientes %}
+  <tr>
+    <td><span class="strong">{{ c.display_name }}</span></td>
+    <td>{{ c.telefone or '' }}{% if c.email %}<br><small>{{ c.email }}</small>{% endif %}</td>
+    <td>{% if c.shared %}<span class="badge badge-shared">Todas as empresas</span>{% elif c.company_id in names %}{{ names[c.company_id] }}{% else %}<span class="badge">Compartilhado com você</span>{% endif %}</td>
+    <td>{% if c.sync_status == 'synced' %}<span class="state state-ok">✓ Na nuvem</span>{% else %}<span class="state state-wait">◷ Aguardando envio</span>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p class="muted">{{ plural(clientes|length, 'cliente', 'clientes') }}.</p>
+{% else %}
+<div class="empty card"><p>Nenhum cliente encontrado.</p><a class="btn btn-primary btn-lg" href="/clientes/novo">Cadastrar cliente</a></div>
+{% endif %}
+{% endblock %}

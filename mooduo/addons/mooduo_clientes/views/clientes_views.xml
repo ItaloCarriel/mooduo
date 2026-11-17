@@ -6,157 +6,173 @@
         inherit="mooduo_core.parceiro_form" name="Cadastro de Pessoas Físicas">
     <xpath expr="//sheet" position="replace">
       <sheet>
-        <div class="oe_title" name="title" avatar="nome">
-          <h1><field name="nome" string="Nome" placeholder="ex.: Maria da Silva" required="1"/></h1>
+        <div class="oe_button_box" name="button_box" invisible="not id">
+          <field name="duplicata_aberta" widget="statinfo" string="Em aberto" icon="wallet" />
+          <field name="duplicata_vencida" widget="statinfo" string="Vencido" icon="alert" />
+          <field name="credito_restante" widget="statinfo" string="Crédito disponível" icon="check" />
+          <field name="situacao_credito" widget="statinfo" string="Situação" icon="shield" />
+        </div>
+        <div class="oe_title" name="title">
+          <h1>
+            <field name="nome" string="Nome" placeholder="ex.: Maria da Silva" required="1" />
+          </h1>
+          <div name="subtitle">
+            <span class="o-badge o-badge-muted">Pessoa física</span>
+          </div>
+          <field name="foto" widget="image" />
         </div>
         <group name="main">
-          <group name="codigo" string="Pessoa">
-            <field name="codigo" invisible="not id"/>
-            <field name="tipo_pessoa" readonly="1"/>
+          <group name="contato" string="Contato">
+            <field name="cpf" widget="digits" class="mono" string="CPF" />
+            <field name="telefone" widget="phone" string="Telefone" />
+            <field name="telefone_2" widget="phone" string="WhatsApp" />
+            <field name="email" widget="email" string="E-mail" />
+            <field name="apelido" />
           </group>
-          <group name="empresa" string="Empresa">
-            <field name="company_id" widget="company_label" string="Pertence a"/>
-            <field name="shared" widget="share_toggle" string="Compartilhar com todas as empresas do grupo"
-                   help="A pessoa aparece em todas as lojas."/>
+          <group name="comercial" string="Crédito e venda">
+            <field name="cidade_uf" invisible="not id" />
+            <field name="vendedor_id" />
+            <field name="limite_credito" string="Limite de crédito" />
+            <field name="credito_autorizado" string="Vende a prazo" />
+            <field name="solicitar_autorizacao_venda" string="Bloqueado (pede autorização)" />
           </group>
         </group>
+        <group name="papeis" string="Papéis" class="o-flags">
+          <field name="eh_cliente" string="Cliente" />
+          <field name="eh_fornecedor" string="Fornecedor" />
+          <field name="eh_funcionario" string="Funcionário" />
+          <field name="eh_transporte" string="Transportadora" />
+          <field name="eh_representante" string="Representante" />
+        </group>
         <notebook>
-          <page name="cliente" string="Cliente">
-            <group name="cli_id">
-              <group name="cli_doc" string="Documento">
-                <field name="apelido"/>
-                <field name="cpf" widget="digits" class="mono"/>
-                <field name="rg" class="mono"/>
-                <field name="orgao_expedidor"/>
-                <field name="uf_documento"/>
-              </group>
-              <group name="cli_pessoa" string="Pessoa">
-                <field name="data_expedicao"/>
-                <field name="inscricao_estadual" class="mono"/>
-                <field name="sexo"/>
-                <field name="estado_civil"/>
-                <field name="nascimento"/>
-              </group>
-            </group>
-            <group name="cli_familia" string="Família">
-              <group name="cli_familia_a">
-                <field name="local_nascimento"/>
-                <field name="uf_nascimento"/>
-              </group>
-              <group name="cli_familia_b">
-                <field name="pai"/>
-                <field name="mae"/>
-              </group>
-            </group>
-            <group name="cli_contato" string="Contato">
-              <group name="cli_contato_a">
-                <field name="telefone" widget="phone"/>
-                <field name="telefone_2" widget="phone"/>
-                <field name="email" widget="email"/>
-              </group>
-            </group>
-            <group name="cli_end" string="Endereço (vale para cliente e fornecedor)">
+          <page name="endereco" string="Endereço">
+            <group name="cli_end" string="Endereço">
               <group name="cli_end_a">
-                <field name="cep" widget="cep_lookup" class="mono" lookup_map="municipio:cidade,uf:estado" lookup_focus="numero"/>
-                <field name="logradouro"/>
-                <field name="numero"/>
-                <field name="bairro"/>
-                <field name="cidade"/>
+                <field name="cep" widget="cep_lookup" class="mono" lookup_map="municipio:cidade,uf:estado" lookup_focus="numero" />
+                <field name="logradouro" />
+                <field name="numero" />
+                <field name="bairro" />
+                <field name="cidade" />
               </group>
               <group name="cli_end_b">
-                <field name="estado"/>
-                <field name="endereco_anterior"/>
-              </group>
-            </group>
-            <group name="cli_cad" string="Cadastro">
-              <group name="cli_cad_a">
-                <field name="local_created_at" string="Data de cadastro" invisible="not id"/>
-                <field name="cadastro_vence"/>
-                <field name="data_vencimento_cadastro"/>
-              </group>
-              <group name="cli_cad_b" string="Classificação">
-                <field name="vendedor_id"/>
-                <field name="classe_fiscal_id"/>
-                <field name="classe_cliente_id"/>
-                <field name="grupo_cliente_id"/>
-                <field name="documento_padrao"/>
-              </group>
-            </group>
-            <group name="cli_obs" string="Observação">
-              <group name="cli_obs_a"><field name="observacao" nolabel="1"/></group>
-            </group>
-          </page>
-          <page name="tipo" string="Tipo">
-            <group name="tipo_papel" string="Papel">
-              <group name="tipo_papel_a">
-                <field name="eh_cliente"/>
-                <field name="eh_funcionario"/>
-                <field name="eh_fornecedor"/>
-                <field name="eh_transporte"/>
-                <field name="eh_representante"/>
-              </group>
-              <group name="tipo_papel_b" string="Também">
-                <field name="cobrador"/>
-                <field name="tecnico"/>
-                <field name="comissionado"/>
-                <field name="trabalha_para_empresa"/>
-              </group>
-            </group>
-            <group name="tipo_fiscal" string="Enquadramento">
-              <group name="tipo_fiscal_a"><field name="enquadramento_fiscal"/></group>
-            </group>
-          </page>
-          <page name="trabalho" string="Trabalho">
-            <group name="trab_a">
-              <group name="trab_local" string="Onde trabalha">
-                <field name="renda_extra"/>
-                <field name="local_trabalho"/>
-                <field name="endereco_trabalho"/>
-                <field name="cargo"/>
-                <field name="salario"/>
-              </group>
-              <group name="trab_vinc" string="Vínculo">
-                <field name="profissao"/>
-                <field name="codigo_funcionario" class="mono"/>
-                <field name="data_admissao"/>
-                <field name="comissao_extra_venda"/>
-                <field name="comissao_extra_servico"/>
-              </group>
-            </group>
-            <group name="trab_exp" string="Expediente">
-              <group name="trab_exp_a">
-                <field name="expediente"/>
-                <field name="entrada"/>
-                <field name="saida"/>
-              </group>
-              <group name="trab_exp_b">
-                <field name="primeiro_turno"/>
-                <field name="segundo_turno"/>
-              </group>
-            </group>
-            <group name="trab_func" string="Funcionário">
-              <group name="trab_func_a">
-                <field name="foto"/>
-                <field name="classe_pontuacao"/>
-                <field name="antt"/>
-                <field name="placa" class="mono"/>
-                <field name="usuario"/>
-              </group>
-              <group name="trab_func_b">
-                <field name="cota"/>
-                <field name="identificador_posto"/>
-                <field name="meta_comissao"/>
+                <field name="estado" />
+                <field name="endereco_anterior" />
               </group>
             </group>
           </page>
-          <page name="conjuge" string="Cônjuge">
-            <group name="conj">
+          <page name="pessoais" string="Dados pessoais">
+            <group name="cli_id">
+              <group name="cli_doc" string="Documento">
+                <field name="rg" class="mono" />
+                <field name="orgao_expedidor" />
+                <field name="uf_documento" />
+                <field name="data_expedicao" />
+              </group>
+              <group name="cli_pessoa" string="Pessoa">
+                <field name="inscricao_estadual" class="mono" />
+                <field name="sexo" />
+                <field name="estado_civil" />
+                <field name="nascimento" />
+              </group>
+            </group>
+            <group name="cli_familia" string="Família" collapsible="1" collapsed="1">
+              <group name="cli_familia_a">
+                <field name="local_nascimento" />
+                <field name="uf_nascimento" />
+              </group>
+              <group name="cli_familia_b">
+                <field name="pai" />
+                <field name="mae" />
+              </group>
+            </group>
+            <group name="conj" collapsible="1" collapsed="1" string="Cônjuge">
               <group name="conj_a" string="Cônjuge">
-                <field name="conjuge_nome"/>
-                <field name="conjuge_cpf" widget="digits" class="mono"/>
-                <field name="conjuge_rg" class="mono"/>
-                <field name="conjuge_salario"/>
-                <field name="quantidade_filhos"/>
+                <field name="conjuge_nome" />
+                <field name="conjuge_cpf" widget="digits" class="mono" />
+                <field name="conjuge_rg" class="mono" />
+                <field name="conjuge_salario" />
+                <field name="quantidade_filhos" />
+              </group>
+            </group>
+            <group name="moradia" string="Moradia e veículo" collapsible="1" collapsed="1">
+              <group name="mov_casa" string="Moradia">
+                <field name="casa_propria" />
+                <field name="tipo_casa" />
+                <field name="valor_aluguel" />
+                <field name="possui_veiculo" />
+              </group>
+              <group name="mov_veic_a">
+                <field name="veiculo_marca" />
+                <field name="veiculo_modelo" />
+              </group>
+            </group>
+          </page>
+          <page name="financeiro" string="Financeiro">
+            <group name="fin_main">
+              <group name="fin_saldos" string="Saldos (vêm do financeiro)">
+                <field name="debito_cheque" readonly="1" />
+                <field name="cheque_sem_saldo" readonly="1" />
+                <field name="saldo_documento_credito" readonly="1" />
+                <field name="pagamento_avista" />
+              </group>
+              <group name="mov_cred_a" string="Prazo">
+                <field name="usa_requisicao" />
+                <field name="dia_pagamento" />
+              </group>
+            </group>
+            <group name="mov_venda" string="Venda a prazo e PDV" collapsible="1" collapsed="1">
+              <group name="mov_venda_a">
+                <field name="senha_venda_prazo" />
+                <field name="acrescimo_forma_pagamento_percentual" />
+                <field name="acrescimo_prazo_pdv_percentual" />
+                <field name="documento_padrao_pdv" />
+                <field name="tipo_preco" />
+              </group>
+              <group name="mov_venda_b">
+                <field name="emissor_cheque" />
+                <field name="carencia_dias" />
+                <field name="dias_atualizar_cadastro" />
+                <field name="exigir_placa_venda" />
+              </group>
+            </group>
+            <group name="cartao" string="Cartão de crédito" collapsible="1" collapsed="1">
+              <group name="mov_cart">
+                <field name="cartao_credito" />
+                <field name="cartao_bandeira" />
+                <field name="cartao_codigo_barras" class="mono" />
+                <field name="administradora" />
+                <field name="dia_vencimento" />
+              </group>
+            </group>
+            <group name="mov_banco" string="Conta bancária" collapsible="1" collapsed="1">
+              <group name="mov_banco_a">
+                <field name="banco" />
+                <field name="agencia" class="mono" />
+                <field name="conta" class="mono" />
+                <field name="digitos" class="mono" />
+                <field name="documento_favorecido" widget="digits" class="mono" />
+              </group>
+              <group name="mov_banco_b">
+                <field name="favorecido_proprio" />
+              </group>
+            </group>
+            <group name="avalista" string="Avalista" collapsible="1" collapsed="1">
+              <group name="av_a" string="Avalista">
+                <field name="avalista_nome" />
+                <field name="avalista_pai" />
+                <field name="avalista_mae" />
+              </group>
+              <group name="av_ref_a">
+                <field name="avalista_referencias_ids">
+                  <list>
+                    <field name="nome" />
+                    <field name="telefone" />
+                    <field name="observacao" />
+                  </list>
+                </field>
+              </group>
+              <group name="av_obs_a">
+                <field name="avalista_observacao" nolabel="1" />
               </group>
             </group>
           </page>
@@ -165,9 +181,9 @@
               <group name="ref_com_a">
                 <field name="referencias_comerciais_ids">
                   <list>
-                    <field name="nome"/>
-                    <field name="telefone"/>
-                    <field name="observacao"/>
+                    <field name="nome" />
+                    <field name="telefone" />
+                    <field name="observacao" />
                   </list>
                 </field>
               </group>
@@ -176,9 +192,9 @@
               <group name="ref_aut_a">
                 <field name="pessoas_autorizadas_ids">
                   <list>
-                    <field name="nome"/>
-                    <field name="grau_parentesco"/>
-                    <field name="telefone"/>
+                    <field name="nome" />
+                    <field name="grau_parentesco" />
+                    <field name="telefone" />
                   </list>
                 </field>
               </group>
@@ -187,103 +203,176 @@
               <group name="ref_pes_a">
                 <field name="referencias_pessoais_ids">
                   <list>
-                    <field name="nome"/>
-                    <field name="telefone"/>
-                    <field name="observacao"/>
+                    <field name="nome" />
+                    <field name="telefone" />
+                    <field name="observacao" />
                   </list>
                 </field>
               </group>
             </group>
           </page>
-          <page name="movimento" string="Movimento">
-            <group name="mov_cred">
-              <group name="mov_cred_a" string="Crédito">
-                <field name="credito_autorizado"/>
-                <field name="limite_credito"/>
-                <field name="usa_requisicao"/>
-                <field name="dia_pagamento"/>
+          <page name="trabalho" string="Trabalho">
+            <group name="trab_a">
+              <group name="trab_local" string="Onde trabalha">
+                <field name="renda_extra" />
+                <field name="local_trabalho" />
+                <field name="endereco_trabalho" />
+                <field name="cargo" />
+                <field name="salario" />
               </group>
-              <group name="mov_casa" string="Moradia">
-                <field name="casa_propria"/>
-                <field name="tipo_casa"/>
-                <field name="valor_aluguel"/>
-                <field name="possui_veiculo"/>
-              </group>
-            </group>
-            <group name="mov_veic" string="Veículo e cartão">
-              <group name="mov_veic_a">
-                <field name="veiculo_marca"/>
-                <field name="veiculo_modelo"/>
-              </group>
-              <group name="mov_cart">
-                <field name="cartao_credito"/>
-                <field name="cartao_bandeira"/>
-                <field name="cartao_codigo_barras" class="mono"/>
-                <field name="administradora"/>
-                <field name="dia_vencimento"/>
+              <group name="trab_vinc" string="Vínculo">
+                <field name="profissao" />
+                <field name="codigo_funcionario" class="mono" />
+                <field name="data_admissao" />
+                <field name="comissao_extra_venda" />
+                <field name="comissao_extra_servico" />
               </group>
             </group>
-            <group name="mov_venda" string="Venda">
-              <group name="mov_venda_a">
-                <field name="senha_venda_prazo"/>
-                <field name="acrescimo_forma_pagamento_percentual"/>
-                <field name="acrescimo_prazo_pdv_percentual"/>
-                <field name="documento_padrao_pdv"/>
-                <field name="tipo_preco"/>
+            <group name="trab_exp" string="Expediente" collapsible="1" collapsed="1">
+              <group name="trab_exp_a">
+                <field name="expediente" />
+                <field name="entrada" />
+                <field name="saida" />
               </group>
-              <group name="mov_venda_b">
-                <field name="emissor_cheque"/>
-                <field name="carencia_dias"/>
-                <field name="dias_atualizar_cadastro"/>
-                <field name="exigir_placa_venda"/>
-                <field name="solicitar_autorizacao_venda"/>
+              <group name="trab_exp_b">
+                <field name="primeiro_turno" />
+                <field name="segundo_turno" />
               </group>
             </group>
-            <group name="mov_banco" string="Conta bancária">
-              <group name="mov_banco_a">
-                <field name="banco"/>
-                <field name="agencia" class="mono"/>
-                <field name="conta" class="mono"/>
-                <field name="digitos" class="mono"/>
-                <field name="documento_favorecido" widget="digits" class="mono"/>
+            <group name="trab_func" string="Funcionário" collapsible="1" collapsed="1">
+              <group name="trab_func_a">
+                <field name="classe_pontuacao" />
+                <field name="antt" />
+                <field name="placa" class="mono" />
+                <field name="usuario" />
               </group>
-              <group name="mov_banco_b">
-                <field name="favorecido_proprio"/>
+              <group name="trab_func_b">
+                <field name="cota" />
+                <field name="identificador_posto" />
+                <field name="meta_comissao" />
               </group>
             </group>
           </page>
-          <page name="avalista" string="Avalista">
-            <group name="av">
-              <group name="av_a" string="Avalista">
-                <field name="avalista_nome"/>
-                <field name="avalista_pai"/>
-                <field name="avalista_mae"/>
+          <page name="outros" string="Outros">
+            <group name="cli_cad">
+              <group name="cli_cad_b" string="Classificação">
+                <field name="classe_fiscal_id" />
+                <field name="classe_cliente_id" />
+                <field name="grupo_cliente_id" />
+                <field name="documento_padrao" />
+              </group>
+              <group name="tipo_papel_b" string="Também">
+                <field name="cobrador" />
+                <field name="tecnico" />
+                <field name="comissionado" />
+                <field name="trabalha_para_empresa" />
+                <field name="enquadramento_fiscal" />
               </group>
             </group>
-            <group name="av_ref" string="Referências comerciais">
-              <group name="av_ref_a">
-                <field name="avalista_referencias_ids">
+            <group name="cli_reg">
+              <group name="cli_cad_a">
+                <field name="local_created_at" string="Data de cadastro" invisible="not id" />
+                <field name="cadastro_vence" />
+                <field name="data_vencimento_cadastro" />
+              </group>
+              <group name="empresa" string="Empresa">
+                <field name="codigo" invisible="not id" readonly="1" />
+                <field name="company_id" widget="company_label" string="Pertence a" />
+                <field name="shared" widget="share_toggle" string="Todas as empresas" help="A pessoa aparece em todas as lojas." />
+              </group>
+            </group>
+            <group name="cli_obs" string="Observação" collapsible="1" collapsed="0">
+              <group name="cli_obs_a">
+                <field name="observacao" nolabel="1" />
+              </group>
+            </group>
+            <group name="lig_prop" string="Propriedade rural" collapsible="1" collapsed="1">
+              <group name="lig_prop_a">
+                <field name="propriedades_rurais_ids">
                   <list>
-                    <field name="nome"/>
-                    <field name="telefone"/>
-                    <field name="observacao"/>
+                    <field name="nome" />
+                    <field name="municipio" />
+                    <field name="uf" />
+                    <field name="area_hectares" />
                   </list>
                 </field>
               </group>
             </group>
-            <group name="av_obs" string="Observações">
-              <group name="av_obs_a"><field name="avalista_observacao" nolabel="1"/></group>
+            <group name="lig_pres" string="Prescrição" collapsible="1" collapsed="1">
+              <group name="lig_pres_a">
+                <field name="prescricoes_ids">
+                  <list>
+                    <field name="descricao" />
+                    <field name="medico" />
+                    <field name="data" />
+                  </list>
+                </field>
+              </group>
             </group>
-          </page>
-          <page name="ligacoes" string="Ligações">
-            <group name="lig_prop" string="Propriedade rural"><group name="lig_prop_a"><field name="propriedades_rurais_ids"><list><field name="nome"/><field name="municipio"/><field name="uf"/><field name="area_hectares"/></list></field></group></group>
-            <group name="lig_pres" string="Prescrição"><group name="lig_pres_a"><field name="prescricoes_ids"><list><field name="descricao"/><field name="medico"/><field name="data"/></list></field></group></group>
-            <group name="lig_senha" string="Senha"><group name="lig_senha_a"><field name="senhas_ids"><list><field name="descricao"/><field name="senha"/></list></field></group></group>
-            <group name="lig_obs" string="Observação livre"><group name="lig_obs_a"><field name="observacoes_livres_ids"><list><field name="texto"/><field name="data"/></list></field></group></group>
-            <group name="lig_mail" string="Envio de e-mail"><group name="lig_mail_a"><field name="emails_ids"><list><field name="destinatario"/><field name="assunto"/><field name="enviado_em"/></list></field></group></group>
-            <group name="lig_colab" string="Referência com colaborador"><group name="lig_colab_a"><field name="referencias_colaborador_ids"><list><field name="colaborador_id"/><field name="descricao"/></list></field></group></group>
-            <group name="lig_conta" string="Conta bancária"><group name="lig_conta_a"><field name="contas_bancarias_ids"><list><field name="banco"/><field name="agencia"/><field name="conta"/><field name="digitos"/><field name="documento_favorecido"/></list></field></group></group>
-            <group name="lig_tanque" string="Tanque de leite"><group name="lig_tanque_a"><field name="tanques_leite_ids"><list><field name="identificacao"/><field name="capacidade_litros"/></list></field></group></group>
+            <group name="lig_senha" string="Senha" collapsible="1" collapsed="1">
+              <group name="lig_senha_a">
+                <field name="senhas_ids">
+                  <list>
+                    <field name="descricao" />
+                    <field name="senha" />
+                  </list>
+                </field>
+              </group>
+            </group>
+            <group name="lig_obs" string="Observação livre" collapsible="1" collapsed="1">
+              <group name="lig_obs_a">
+                <field name="observacoes_livres_ids">
+                  <list>
+                    <field name="texto" />
+                    <field name="data" />
+                  </list>
+                </field>
+              </group>
+            </group>
+            <group name="lig_mail" string="Envio de e-mail" collapsible="1" collapsed="1">
+              <group name="lig_mail_a">
+                <field name="emails_ids">
+                  <list>
+                    <field name="destinatario" />
+                    <field name="assunto" />
+                    <field name="enviado_em" />
+                  </list>
+                </field>
+              </group>
+            </group>
+            <group name="lig_colab" string="Referência com colaborador" collapsible="1" collapsed="1">
+              <group name="lig_colab_a">
+                <field name="referencias_colaborador_ids">
+                  <list>
+                    <field name="colaborador_id" />
+                    <field name="descricao" />
+                  </list>
+                </field>
+              </group>
+            </group>
+            <group name="lig_conta" string="Conta bancária" collapsible="1" collapsed="1">
+              <group name="lig_conta_a">
+                <field name="contas_bancarias_ids">
+                  <list>
+                    <field name="banco" />
+                    <field name="agencia" />
+                    <field name="conta" />
+                    <field name="digitos" />
+                    <field name="documento_favorecido" />
+                  </list>
+                </field>
+              </group>
+            </group>
+            <group name="lig_tanque" string="Tanque de leite" collapsible="1" collapsed="1">
+              <group name="lig_tanque_a">
+                <field name="tanques_leite_ids">
+                  <list>
+                    <field name="identificacao" />
+                    <field name="capacidade_litros" />
+                  </list>
+                </field>
+              </group>
+            </group>
           </page>
         </notebook>
       </sheet>
@@ -293,146 +382,264 @@
   <view id="mooduo_clientes.pessoa_juridica_form" model="core.parceiro" type="form" priority="20">
     <form string="Pessoa jurídica">
       <sheet>
+        <div class="oe_button_box" name="button_box" invisible="not id">
+          <field name="duplicata_aberta" widget="statinfo" string="Em aberto" icon="wallet" />
+          <field name="duplicata_vencida" widget="statinfo" string="Vencido" icon="alert" />
+          <field name="credito_restante" widget="statinfo" string="Crédito disponível" icon="check" />
+          <field name="situacao_credito" widget="statinfo" string="Situação" icon="shield" />
+        </div>
         <div class="oe_title" name="title">
-          <h1><field name="razao_social" string="Razão social" placeholder="ex.: Empório Central Ltda" required="1"/></h1>
+          <h1>
+            <field name="razao_social" string="Razão social" placeholder="ex.: Empório Central Ltda" required="1" />
+          </h1>
+          <div name="subtitle">
+            <span class="o-badge o-badge-muted">Pessoa jurídica</span>
+          </div>
+          <field name="foto" widget="image" />
         </div>
         <group name="main">
-          <group name="codigo" string="Pessoa">
-            <field name="codigo" invisible="not id"/>
-            <field name="tipo_pessoa" readonly="1"/>
+          <group name="contato" string="Contato">
+            <field name="cnpj" widget="cnpj_lookup" class="mono" lookup_map="municipio:cidade,uf:estado,regime_tributario:-,municipio_ibge:-" help="Digite o CNPJ: os dados da Receita preenchem a ficha." string="CNPJ" />
+            <field name="nome_fantasia" />
+            <field name="telefone" widget="phone" string="Telefone" />
+            <field name="telefone_2" widget="phone" string="WhatsApp" />
+            <field name="email" widget="email" string="E-mail" />
           </group>
-          <group name="empresa" string="Empresa">
-            <field name="company_id" widget="company_label" string="Pertence a"/>
-            <field name="shared" widget="share_toggle" string="Compartilhar com todas as empresas do grupo"/>
+          <group name="comercial" string="Crédito e venda">
+            <field name="cidade_uf" invisible="not id" />
+            <field name="vendedor_id" />
+            <field name="limite_credito" string="Limite de crédito" />
+            <field name="credito_autorizado" string="Vende a prazo" />
+            <field name="solicitar_autorizacao_venda" string="Bloqueado (pede autorização)" />
           </group>
         </group>
+        <group name="papeis" string="Papéis" class="o-flags">
+          <field name="eh_cliente" string="Cliente" />
+          <field name="eh_fornecedor" string="Fornecedor" />
+          <field name="eh_funcionario" string="Funcionário" />
+          <field name="eh_transporte" string="Transportadora" />
+          <field name="eh_representante" string="Representante" />
+        </group>
         <notebook>
-          <page name="cadastro" string="Cadastro">
-            <group name="pj_id">
-              <group name="pj_doc" string="Documento">
-                <field name="nome_fantasia"/>
-                <field name="cnpj" widget="cnpj_lookup" class="mono" lookup_map="municipio:cidade,uf:estado,regime_tributario:-,municipio_ibge:-"
-                       help="Digite o CNPJ: os dados da Receita preenchem a ficha."/>
-                <field name="inscricao_estadual" class="mono"/>
-                <field name="inscricao_municipal" class="mono"/>
-                <field name="suframa" class="mono"/>
-              </group>
-              <group name="pj_cont" string="Contato">
-                <field name="telefone" widget="phone"/>
-                <field name="telefone_2" widget="phone"/>
-                <field name="fax"/>
-                <field name="site"/>
-                <field name="email" widget="email"/>
-              </group>
-            </group>
-            <group name="pj_end" string="Endereço (vale para cliente e fornecedor)">
+          <page name="endereco" string="Endereço">
+            <group name="pj_end" string="Endereço">
               <group name="pj_end_a">
-                <field name="cep" widget="cep_lookup" class="mono" lookup_map="municipio:cidade,uf:estado" lookup_focus="numero"/>
-                <field name="logradouro"/>
-                <field name="numero"/>
-                <field name="bairro"/>
-                <field name="cidade"/>
+                <field name="cep" widget="cep_lookup" class="mono" lookup_map="municipio:cidade,uf:estado" lookup_focus="numero" />
+                <field name="logradouro" />
+                <field name="numero" />
+                <field name="bairro" />
+                <field name="cidade" />
               </group>
               <group name="pj_end_b">
-                <field name="estado"/>
-                <field name="local_created_at" string="Data de cadastro" invisible="not id"/>
+                <field name="estado" />
               </group>
-            </group>
-            <group name="pj_rep">
-              <group name="pj_rep_a" string="Representação">
-                <field name="representante_1_id"/>
-                <field name="representante_2_id"/>
-                <field name="tipo_representacao"/>
-                <field name="ramo_atividade"/>
-                <field name="regime_tributacao_especial"/>
-              </group>
-              <group name="pj_rep_b" string="Enquadramento">
-                <field name="empresa_matriz_id"/>
-                <field name="enquadramento_fiscal" help="Pessoa jurídica: consumidor final ou contribuinte de ICMS."/>
-                <field name="trabalha_para_empresa"/>
-              </group>
-            </group>
-            <group name="pj_class">
-              <group name="pj_class_a" string="Classificação">
-                <field name="vendedor_id"/>
-                <field name="classe_fiscal_id"/>
-                <field name="classe_cliente_id"/>
-                <field name="grupo_cliente_id"/>
-                <field name="documento_padrao"/>
-              </group>
-              <group name="pj_cred" string="Crédito">
-                <field name="limite_credito"/>
-                <field name="credito_autorizado"/>
-                <field name="usa_requisicao"/>
-                <field name="dia_pagamento"/>
-                <field name="dia_vencimento"/>
-              </group>
-            </group>
-            <group name="pj_op">
-              <group name="pj_op_a" string="Operação">
-                <field name="classe_pontuacao"/>
-                <field name="antt"/>
-                <field name="placa" class="mono"/>
-                <field name="placa_uf"/>
-                <field name="senha_venda_prazo"/>
-              </group>
-              <group name="pj_op_b" string="Comissão">
-                <field name="codigo_funcionario" class="mono"/>
-                <field name="percentual_comissao"/>
-              </group>
-            </group>
-            <group name="pj_obs" string="Observações">
-              <group name="pj_obs_a"><field name="observacao" nolabel="1"/></group>
             </group>
           </page>
-          <page name="outros" string="Outros dados">
-            <group name="out_pdv">
+          <page name="fiscal" string="Fiscal">
+            <group name="pj_id">
+              <group name="pj_doc" string="Inscrições">
+                <field name="inscricao_estadual" class="mono" />
+                <field name="inscricao_municipal" class="mono" />
+                <field name="suframa" class="mono" />
+                <field name="enquadramento_fiscal" help="Pessoa jurídica: consumidor final ou contribuinte de ICMS." />
+                <field name="regime_tributacao_especial" />
+              </group>
+              <group name="pj_empresa" string="Empresa">
+                <field name="empresa_matriz_id" />
+                <field name="ramo_atividade" />
+                <field name="site" />
+                <field name="fax" />
+              </group>
+            </group>
+          </page>
+          <page name="financeiro" string="Financeiro">
+            <group name="fin_main">
+              <group name="fin_saldos" string="Saldos (vêm do financeiro)">
+                <field name="debito_cheque" readonly="1" />
+                <field name="cheque_sem_saldo" readonly="1" />
+                <field name="saldo_documento_credito" readonly="1" />
+                <field name="pagamento_avista" />
+              </group>
+              <group name="pj_cred" string="Prazo">
+                <field name="usa_requisicao" />
+                <field name="dia_pagamento" />
+                <field name="dia_vencimento" />
+                <field name="senha_venda_prazo" />
+              </group>
+            </group>
+            <group name="out_pdv" collapsible="1" collapsed="1" string="Venda a prazo e PDV">
               <group name="out_pdv_a" string="PDV">
-                <field name="documento_padrao_pdv"/>
-                <field name="administradora"/>
-                <field name="acrescimo_forma_pagamento_percentual"/>
-                <field name="acrescimo_prazo_pdv_percentual"/>
-                <field name="tipo_preco"/>
+                <field name="documento_padrao_pdv" />
+                <field name="administradora" />
+                <field name="acrescimo_forma_pagamento_percentual" />
+                <field name="acrescimo_prazo_pdv_percentual" />
+                <field name="tipo_preco" />
               </group>
               <group name="out_pdv_b" string="Prazo">
-                <field name="emissor_cheque"/>
-                <field name="carencia_dias"/>
-                <field name="dias_atualizar_cadastro"/>
-                <field name="exigir_placa_venda"/>
-                <field name="solicitar_autorizacao_venda"/>
+                <field name="emissor_cheque" />
+                <field name="carencia_dias" />
+                <field name="dias_atualizar_cadastro" />
+                <field name="exigir_placa_venda" />
               </group>
             </group>
-            <group name="out_banco" string="Conta bancária">
+            <group name="out_banco" string="Conta bancária" collapsible="1" collapsed="1">
               <group name="out_banco_a">
-                <field name="banco"/>
-                <field name="agencia" class="mono"/>
-                <field name="conta" class="mono"/>
-                <field name="digitos" class="mono"/>
-                <field name="documento_favorecido" widget="digits" class="mono"/>
+                <field name="banco" />
+                <field name="agencia" class="mono" />
+                <field name="conta" class="mono" />
+                <field name="digitos" class="mono" />
+                <field name="documento_favorecido" widget="digits" class="mono" />
               </group>
-              <group name="out_banco_b"><field name="favorecido_proprio"/></group>
+              <group name="out_banco_b">
+                <field name="favorecido_proprio" />
+              </group>
             </group>
           </page>
-          <page name="ligacoes" string="Ligações">
-            <group name="pj_lig_prop" string="Propriedade rural"><group name="pj_lig_prop_a"><field name="propriedades_rurais_ids"><list><field name="nome"/><field name="municipio"/><field name="uf"/></list></field></group></group>
-            <group name="pj_lig_pres" string="Prescrição"><group name="pj_lig_pres_a"><field name="prescricoes_ids"><list><field name="descricao"/><field name="medico"/><field name="data"/></list></field></group></group>
-            <group name="pj_lig_senha" string="Senha"><group name="pj_lig_senha_a"><field name="senhas_ids"><list><field name="descricao"/><field name="senha"/></list></field></group></group>
-            <group name="pj_lig_obs" string="Observação livre"><group name="pj_lig_obs_a"><field name="observacoes_livres_ids"><list><field name="texto"/><field name="data"/></list></field></group></group>
-            <group name="pj_lig_mail" string="Envio de e-mail"><group name="pj_lig_mail_a"><field name="emails_ids"><list><field name="destinatario"/><field name="assunto"/></list></field></group></group>
-            <group name="pj_lig_colab" string="Referência com colaborador"><group name="pj_lig_colab_a"><field name="referencias_colaborador_ids"><list><field name="colaborador_id"/><field name="descricao"/></list></field></group></group>
-            <group name="pj_lig_conta" string="Conta bancária"><group name="pj_lig_conta_a"><field name="contas_bancarias_ids"><list><field name="banco"/><field name="agencia"/><field name="conta"/></list></field></group></group>
-            <group name="pj_lig_tanque" string="Tanque de leite"><group name="pj_lig_tanque_a"><field name="tanques_leite_ids"><list><field name="identificacao"/><field name="capacidade_litros"/></list></field></group></group>
+          <page name="representacao" string="Representação">
+            <group name="pj_rep">
+              <group name="pj_rep_a" string="Representação">
+                <field name="representante_1_id" />
+                <field name="representante_2_id" />
+                <field name="tipo_representacao" />
+              </group>
+            </group>
+            <group name="pj_op" collapsible="1" collapsed="1" string="Operação e comissão">
+              <group name="pj_op_a" string="Operação">
+                <field name="classe_pontuacao" />
+                <field name="antt" />
+                <field name="placa" class="mono" />
+                <field name="placa_uf" />
+              </group>
+              <group name="pj_op_b" string="Comissão">
+                <field name="codigo_funcionario" class="mono" />
+                <field name="percentual_comissao" />
+              </group>
+            </group>
+          </page>
+          <page name="outros" string="Outros">
+            <group name="pj_class">
+              <group name="pj_class_a" string="Classificação">
+                <field name="classe_fiscal_id" />
+                <field name="classe_cliente_id" />
+                <field name="grupo_cliente_id" />
+                <field name="documento_padrao" />
+              </group>
+              <group name="pj_registro" string="Cadastro">
+                <field name="local_created_at" string="Data de cadastro" invisible="not id" />
+                <field name="trabalha_para_empresa" />
+              </group>
+            </group>
+            <group name="pj_emp_reg">
+              <group name="empresa" string="Empresa">
+                <field name="codigo" invisible="not id" readonly="1" />
+                <field name="company_id" widget="company_label" string="Pertence a" />
+                <field name="shared" widget="share_toggle" string="Todas as empresas" />
+              </group>
+            </group>
+            <group name="pj_obs" string="Observações" collapsible="1" collapsed="0">
+              <group name="pj_obs_a">
+                <field name="observacao" nolabel="1" />
+              </group>
+            </group>
+            <group name="pj_lig_prop" string="Propriedade rural" collapsible="1" collapsed="1">
+              <group name="pj_lig_prop_a">
+                <field name="propriedades_rurais_ids">
+                  <list>
+                    <field name="nome" />
+                    <field name="municipio" />
+                    <field name="uf" />
+                  </list>
+                </field>
+              </group>
+            </group>
+            <group name="pj_lig_pres" string="Prescrição" collapsible="1" collapsed="1">
+              <group name="pj_lig_pres_a">
+                <field name="prescricoes_ids">
+                  <list>
+                    <field name="descricao" />
+                    <field name="medico" />
+                    <field name="data" />
+                  </list>
+                </field>
+              </group>
+            </group>
+            <group name="pj_lig_senha" string="Senha" collapsible="1" collapsed="1">
+              <group name="pj_lig_senha_a">
+                <field name="senhas_ids">
+                  <list>
+                    <field name="descricao" />
+                    <field name="senha" />
+                  </list>
+                </field>
+              </group>
+            </group>
+            <group name="pj_lig_obs" string="Observação livre" collapsible="1" collapsed="1">
+              <group name="pj_lig_obs_a">
+                <field name="observacoes_livres_ids">
+                  <list>
+                    <field name="texto" />
+                    <field name="data" />
+                  </list>
+                </field>
+              </group>
+            </group>
+            <group name="pj_lig_mail" string="Envio de e-mail" collapsible="1" collapsed="1">
+              <group name="pj_lig_mail_a">
+                <field name="emails_ids">
+                  <list>
+                    <field name="destinatario" />
+                    <field name="assunto" />
+                  </list>
+                </field>
+              </group>
+            </group>
+            <group name="pj_lig_colab" string="Referência com colaborador" collapsible="1" collapsed="1">
+              <group name="pj_lig_colab_a">
+                <field name="referencias_colaborador_ids">
+                  <list>
+                    <field name="colaborador_id" />
+                    <field name="descricao" />
+                  </list>
+                </field>
+              </group>
+            </group>
+            <group name="pj_lig_conta" string="Conta bancária" collapsible="1" collapsed="1">
+              <group name="pj_lig_conta_a">
+                <field name="contas_bancarias_ids">
+                  <list>
+                    <field name="banco" />
+                    <field name="agencia" />
+                    <field name="conta" />
+                  </list>
+                </field>
+              </group>
+            </group>
+            <group name="pj_lig_tanque" string="Tanque de leite" collapsible="1" collapsed="1">
+              <group name="pj_lig_tanque_a">
+                <field name="tanques_leite_ids">
+                  <list>
+                    <field name="identificacao" />
+                    <field name="capacidade_litros" />
+                  </list>
+                </field>
+              </group>
+            </group>
           </page>
         </notebook>
       </sheet>
     </form>
   </view>
 
+  <!-- Lista: quem é, como falar e quanto deve. E-mail e "Pessoa" saíram da lista (estão na ficha). -->
   <view id="mooduo_clientes.parceiro_list" model="core.parceiro" type="list" inherit="mooduo_core.parceiro_list" priority="5">
     <data>
       <field name="nome" position="after">
-        <field name="codigo" string="Código"/>
-        <field name="tipo_pessoa" string="Pessoa"/>
+        <field name="codigo" string="Código" class="mono o-muted"/>
+      </field>
+      <field name="email" position="replace">
+        <field name="cidade" string="Cidade"/>
+        <field name="limite_credito" string="Limite"/>
+        <field name="duplicata_aberta" string="Em aberto"/>
       </field>
     </data>
   </view>

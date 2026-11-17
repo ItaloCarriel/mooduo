@@ -288,6 +288,44 @@ for _saldo, _rotulo in (
     Pessoa._add_field(_saldo, fields.Monetary(_rotulo, default=Decimal("0.00")))
 
 
+# Campos calculados (sem coluna) para o topo da ficha: o que o vendedor precisa ver de relance.
+def _cidade_uf(rec) -> str | None:
+    r = rec._records[0]
+    cid, uf = (r.get("cidade") or "").strip(), (r.get("estado") or "").strip()
+    return f"{cid}/{uf}" if cid and uf else (cid or uf or None)
+
+
+def credito_restante(r: dict) -> Decimal:
+    if not r.get("credito_autorizado"):
+        return Decimal("0.00")
+    resto = Decimal(str(r.get("limite_credito") or 0)) - Decimal(str(r.get("duplicata_aberta") or 0)) \
+        - Decimal(str(r.get("debito_cheque") or 0))
+    return max(resto, Decimal("0.00"))
+
+
+def situacao_credito(r: dict) -> str:
+    """Bloqueado / Com vencidos / Limite usado / Liberado / Só à vista."""
+    if r.get("solicitar_autorizacao_venda"):
+        return "Bloqueado: pede autorização"
+    if Decimal(str(r.get("duplicata_vencida") or 0)) > 0 or Decimal(str(r.get("cheque_sem_saldo") or 0)) > 0:
+        return "Com vencidos"
+    if not r.get("credito_autorizado"):
+        return "Só à vista"
+    if credito_restante(r) <= 0:
+        return "Limite usado"
+    return "Liberado"
+
+
+Pessoa._add_field("cidade_uf", fields.Char("Cidade/UF", compute=_cidade_uf, depends=("cidade", "estado")))
+Pessoa._add_field("credito_restante", fields.Monetary(
+    "Crédito disponível", compute=lambda rec: credito_restante(rec._records[0]),
+    depends=("credito_autorizado", "limite_credito", "duplicata_aberta", "debito_cheque")))
+Pessoa._add_field("situacao_credito", fields.Char(
+    "Situação", compute=lambda rec: situacao_credito(rec._records[0]),
+    depends=("solicitar_autorizacao_venda", "duplicata_vencida", "cheque_sem_saldo", "credito_autorizado",
+             "limite_credito", "duplicata_aberta", "debito_cheque")))
+
+
 def _dia(vals, key, label):
     if key not in vals or vals[key] in (None, ""):
         return

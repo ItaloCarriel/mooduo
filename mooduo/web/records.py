@@ -18,7 +18,7 @@ from .. import views as V
 from ..orm import AccessError, Filter, fields as F, registry
 from .app import (PAGE_SIZE, company_label, company_setting, env_of, friendly_error, load_context, neighbours,
                   only_digits, pick_view, plural, record_log, render, templates, toast, url_with)
-from .renderer import FormHelper, ListHelper, SearchSpec, nested_fields
+from .renderer import FormHelper, ListHelper, SearchSpec, image_type, nested_fields
 
 router = APIRouter()
 
@@ -753,3 +753,29 @@ for _model in ("fiscal.ncm", "fiscal.cest", "fiscal.grupo_tributacao", "catalogo
                "catalogo.linha", "catalogo.sublinha", "clientes.classe", "clientes.grupo",
                "clientes.classe_fiscal", "clientes.avulso", "fin.grupo_conta", "fin.conta"):
     _routes(_model, CONFIG[_model]["base"])
+
+
+# --------------------------------------------------------------------------- imagem do registro
+IMAGE_FIELDS = {("core.produto", "imagem"), ("core.parceiro", "foto")}
+
+
+@router.get("/imagem/{model}/{rid}/{field}")
+def imagem(request: Request, model: str, rid: str, field: str):
+    from fastapi.responses import Response
+
+    if (model, field) not in IMAGE_FIELDS:
+        return Response(status_code=404)
+    ctx = load_context(request)
+    try:
+        rid_u = uuid.UUID(rid)
+    except ValueError:
+        return Response(status_code=404)
+    with env_of(ctx) as env:  # RLS: só a empresa que o usuário enxerga
+        rec = env[model].browse([rid_u])
+        data = rec._records[0].get(field) if rec else None
+    data = bytes(data) if data else b""
+    ctype = image_type(data)
+    if not ctype:
+        return Response(status_code=404)
+    return Response(data, media_type=ctype, headers={"Cache-Control": "private, max-age=86400",
+                                                      "X-Content-Type-Options": "nosniff"})

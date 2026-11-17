@@ -26,6 +26,9 @@ from psycopg import sql
 from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
+from mooduo.applog import setup_logging
+from mooduo.web.errors import ErrorMiddleware
+
 log = logging.getLogger("mooduo.cloud")
 
 ADMIN_URL = os.getenv("MOODUO_ADMIN_DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/postgres")
@@ -102,6 +105,7 @@ def pool() -> ConnectionPool:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    setup_logging("cloud")  # logs/cloud.log e logs/cloud-errors.log
     bootstrap()
     pool()
     yield
@@ -112,6 +116,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Mooduo Cloud (stub)", lifespan=lifespan)
+app.add_middleware(ErrorMiddleware, service="cloud", record_db=False, capture_body=False)
 
 
 def canonical(obj) -> str:
@@ -171,6 +176,11 @@ async def events_batch(request: Request):
         return {"results": [{"event_id": e.get("event_id"), "status": "rejected", "reason": "lote > 500"} for e in events]}
     with pool().connection() as conn:
         results = [ingest_one(conn, body.get("company_id"), body.get("node_id"), ev) for ev in events]
+    bad = [r for r in results if r["status"] == "rejected"]
+    if bad:
+        log.warning("%s evento(s) recusado(s) de %s", len(bad), len(results),
+                    extra={"event": "rejected", "node_id": body.get("node_id"), "company_id": body.get("company_id"),
+                           "recusados": bad[:20]})
     return {"results": results}
 
 

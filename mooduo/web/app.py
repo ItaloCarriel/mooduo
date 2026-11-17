@@ -17,7 +17,11 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from psycopg import errors as pgerr
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
+
+from ..applog import record_error, request_ctx, setup_logging
+from .errors import ErrorMiddleware
 
 from .. import __version__, db
 from ..config import settings
@@ -114,7 +118,20 @@ def run_relay(relay_once=None) -> dict:
         with db.init_pool().connection() as conn:
             res = relay_once(conn, cfg["cloud_url"], batch_size=cfg["lote"])
     except Exception as exc:  # noqa: BLE001
-        res = {"enviados": 0, "acked": 0, "duplicate": 0, "rejected": 0, "erro": str(exc)}
+        import traceback
+
+        log.exception("relay falhou")
+        record_error(origem="relay", nivel="error", mensagem=f"relay falhou: {type(exc).__name__}: {exc}",
+                     traceback=traceback.format_exc(), caminho="relay", exc_type=type(exc).__name__)
+        res = {"enviados": 0, "acked": 0, "duplicate": 0, "rejected": 0, "erro": str(exc), "_registrado": True}
+    if res.get("erro") and not res.pop("_registrado", False):
+        # sem internet / nuvem fora do ar: aviso (soma ocorrências na mesma linha)
+        log.warning("relay sem envio: %s", res["erro"], extra={"event": "relay"})
+        record_error(origem="relay", nivel="warning", mensagem=f"relay sem envio: {res['erro']}", caminho="relay")
+    if res.get("rejected"):
+        log.warning("nuvem recusou %s evento(s)", res["rejected"], extra={"event": "relay", "resultado": res})
+        record_error(origem="relay", nivel="warning", mensagem=f"nuvem recusou {res['rejected']} evento(s)",
+                     caminho="relay", detalhe={"resultado": res})
     relay_state["last_run"] = time.time()
     relay_state["last_error"] = res.get("erro")
     if not res.get("erro"):
@@ -124,6 +141,7 @@ def run_relay(relay_once=None) -> dict:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    setup_logging("app")
     import_models(["mooduo_core", "mooduo_sync", "mooduo_settings", "mooduo_catalogo", "mooduo_clientes",
                     "mooduo_studio"])
     db.init_pool()
@@ -143,6 +161,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Mooduo", version=__version__, lifespan=lifespan)
+# Erros: fica dentro da sessão (sabe quem é o usuário); o SessionMiddleware é o de fora.
+app.add_middleware(ErrorMiddleware, service="app")
 app.add_middleware(SessionMiddleware, secret_key=settings.secret_key, same_site="lax", max_age=60 * 60 * 12)
 app.mount("/static", StaticFiles(directory=str(HERE / "static")), name="static")
 # Design System (mooduo_design/: tokens, componentes e ícones do Brand Book)
@@ -157,6 +177,20 @@ templates.env.globals["has_design"] = DESIGN_DIR.is_dir()
 # ---------------------------------------------------------------------------
 class NotLogged(Exception):
     pass
+
+
+@app.exception_handler(StarletteHTTPException)
+async def _http_error(request: Request, exc: StarletteHTTPException):
+    """404/403 nas telas: página amigável com o código (a API continua em JSON)."""
+    from fastapi.exception_handlers import http_exception_handler
+
+    from .errors import error_page, wants_json
+
+    rc = request_ctx.get() or {}
+    if exc.status_code not in (403, 404) or wants_json(request.scope) or not rc.get("request_id"):
+        return await http_exception_handler(request, exc)
+    return HTMLResponse(error_page(rc["request_id"], exc.status_code), status_code=exc.status_code,
+                        headers=getattr(exc, "headers", None))
 
 
 @app.exception_handler(NotLogged)
@@ -176,6 +210,9 @@ def load_context(request: Request) -> dict:
         if not user:
             request.session.clear()
             raise NotLogged()
+        rc = request_ctx.get()
+        if rc is not None:
+            rc["user"], rc["user_id"] = user[1], str(user[0])
         companies = conn.execute(
             """SELECT c.id, coalesce(c.nome_fantasia, c.razao_social), c.cnpj, c.segmento
                  FROM core_user_company uc JOIN core_company c ON c.id = uc.company_id
@@ -191,6 +228,8 @@ def load_context(request: Request) -> dict:
         if active not in allowed:
             active = user[3] if user[3] in allowed else allowed[0]
         branches = [c for c in descendants(conn, active) if c in allowed]
+        if rc is not None:
+            rc["company"] = str(active)
     # Modo de visão (seletor de empresas, como o do Odoo): só a ativa, a ativa e as filiais,
     # escolhidas uma a uma, ou todas. Ter acesso à matriz não dá acesso às filiais.
     modo = request.session.get("modo") or ("todas" if request.session.get("show_all") else "")
@@ -275,6 +314,19 @@ def toast(request: Request, kind: str, text: str) -> None:
 
 
 def friendly_error(exc: Exception) -> str:
+    """Mensagem para o usuário. Também registra o erro (log + Logs de erro)."""
+    from .errors import note_handled_error
+
+    msg = _friendly_error(exc)
+    if msg is None:
+        rid = note_handled_error(exc, "erro inesperado ao salvar", nivel="error")
+        return "Não foi possível salvar. Tente de novo; se continuar, fale com o suporte." + (
+            f" Código: {rid}" if rid else "")
+    note_handled_error(exc, msg)
+    return msg
+
+
+def _friendly_error(exc: Exception) -> str | None:
     if isinstance(exc, pgerr.UniqueViolation):
         d = str(exc.diag.constraint_name or "")
         if "sku" in d or d == "core_produto_company_id_sku_key":
@@ -321,8 +373,7 @@ def friendly_error(exc: Exception) -> str:
         return "Você não tem acesso a essa empresa. Troque a empresa no topo da tela."
     if isinstance(exc, (ValueError, DomainError)):
         return str(exc)
-    log.exception("erro inesperado")
-    return "Não foi possível salvar. Tente de novo; se continuar, fale com o suporte."
+    return None
 
 
 def only_digits(s: str | None) -> str | None:
@@ -443,7 +494,8 @@ APPS: list[dict] = [
                       ("Visões", "/studio/visoes"), ("Ações do servidor", "/studio/acoes"),
                       ("Regras de registro", "/configuracoes/tecnico/regras"),
                       ("Direitos de acesso", "/configuracoes/tecnico/direitos"),
-                      ("Módulos (Apps)", "/modulos"), ("Auditoria", "/studio/auditoria")])]},
+                      ("Módulos (Apps)", "/modulos"), ("Auditoria", "/studio/auditoria"),
+                      ("Logs de erro", "/configuracoes/tecnico/logs")])]},
 ]
 # Menus que só administradores veem (as telas também recusam quem não é).
 ADMIN_MENUS = {"Usuários e Empresas", "Técnico"}
@@ -1059,10 +1111,12 @@ from .pdv_api import router as _pdv_router  # noqa: E402
 from .tecnico_web import router as _tecnico_router  # noqa: E402
 from .clientes_web import router as _clientes_router  # noqa: E402
 from .br_api import router as _br_router  # noqa: E402
+from .logs_web import router as _logs_router  # noqa: E402
 
 app.include_router(_clientes_router)
 app.include_router(_records_router)
 app.include_router(_studio_router)
 app.include_router(_tecnico_router)
 app.include_router(_br_router)
+app.include_router(_logs_router)
 app.include_router(_pdv_router)

@@ -349,6 +349,16 @@ class Model:
                offset: int | None = None) -> "Model":
         return self._wrap(self._select(domain, order, limit, offset))
 
+    def sum_of(self, field: str, domain: Node = Filter.TRUE):
+        """Soma de um campo numérico no banco, respeitando as regras de empresa (sem carregar os registros)."""
+        if field not in self._fields or not self._fields[field].column:
+            raise ValueError(f"somar por campo desconhecido: {field}")
+        full = Filter.and_(self._rule_domain(), self._base_domain(), domain)
+        where, params = compile_domain(full, self._column_types())
+        q = sql.SQL("SELECT coalesce(sum(t.{}), 0) FROM {} t WHERE ").format(
+            sql.Identifier(field), sql.Identifier(self._table)) + sql.SQL(where)
+        return self.env.conn.execute(q, params).fetchone()[0]
+
     def search_count(self, domain: Node = Filter.TRUE) -> int:
         return self._select(domain, None, None, None, count=True)[0]["n"]
 

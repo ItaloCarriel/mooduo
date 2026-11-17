@@ -187,10 +187,19 @@ def gravar_documento(env, servico: str, doc) -> str:
         "servico": servico, "nsu": doc.nsu, "schema": doc.schema, "tipo": doc.tipo, "chave": doc.chave or "",
         "cnpj_emitente": doc.cnpj_emitente, "nome_emitente": doc.nome_emitente, "numero": doc.numero,
         "serie": doc.serie, "valor": doc.valor, "data_documento": doc.data, "tp_evento": doc.tp_evento or "",
-        "n_seq_evento": doc.n_seq_evento or "", "situacao": doc.situacao, "xml": doc.xml.decode("utf-8", "replace"),
+        "n_seq_evento": doc.n_seq_evento or "", "situacao": _situacao(doc), "xml": doc.xml.decode("utf-8", "replace"),
         "sha256": doc.sha256, "baixado_em": _agora(), "pdf": pdf, "pdf_em": _agora() if pdf else None,
     })
     return "novo"
+
+
+def _situacao(doc) -> str:
+    from . import leitura
+
+    try:
+        return leitura.situacao_fiscal(doc.tipo, doc.xml) or (doc.situacao or "")
+    except Exception:  # noqa: BLE001 — XML fora do padrão: guarda o que veio
+        return doc.situacao or ""
 
 
 def _pdf_ou_nada(tipo: str, xml: bytes | str, chave: str = "") -> bytes | None:

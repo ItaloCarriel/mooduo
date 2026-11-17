@@ -840,3 +840,5 @@ code.o-domain { font-family: var(--mooduo-font-mono); font-size: 12px; backgroun
 /* Paginação padrão das listas dentro de formulários */
 .o-inline-pager { display: flex; justify-content: flex-end; align-items: center; gap: 6px; margin: 4px 0 6px; }
 .o-inline-pager .o-btn-icon { font-size: 18px; line-height: 1; }
+
+.o-field.o-field-full { grid-template-columns: minmax(0, 1fr); }

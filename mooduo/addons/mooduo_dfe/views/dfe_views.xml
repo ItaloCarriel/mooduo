@@ -20,4 +20,88 @@
       </page>
     </xpath>
   </view>
+
+  <!-- ============================================================ Nota recebida (lista, busca e ficha) -->
+  <view id="mooduo_dfe.documento_list" model="dfe.documento" type="list" priority="10">
+    <list string="Notas recebidas">
+      <field name="data_documento" string="Emissão"/>
+      <field name="serie"/>
+      <field name="numero"/>
+      <field name="situacao" string="Situação fiscal" widget="situacao"/>
+      <field name="nome_emitente" string="Fornecedor"/>
+      <field name="valor" string="Valor"/>
+      <field name="manifestacao" widget="manifestacao"/>
+    </list>
+  </view>
+
+  <view id="mooduo_dfe.documento_search" model="dfe.documento" type="search" priority="10">
+    <search string="Buscar por chave, número, emitente ou CNPJ…">
+      <field name="chave"/>
+      <field name="numero"/>
+      <field name="nome_emitente"/>
+      <field name="cnpj_emitente" digits="1"/>
+      <filter name="sem_manifestar" string="Sem manifestar" domain='[["manifestado_em", "vazio", null]]'/>
+      <filter name="manifestadas" string="Manifestadas" domain='[["manifestado_em", "preenchido", null]]'/>
+      <separator/>
+      <filter name="autorizadas" string="Autorizadas" domain='[["situacao", "=", "Autorizada"]]'/>
+      <filter name="canceladas" string="Canceladas" domain='[["situacao", "=", "Cancelada"]]'/>
+      <filter name="denegadas" string="Denegadas" domain='[["situacao", "=", "Denegada"]]'/>
+      <group>
+        <filter name="fornecedor" string="Fornecedor" group_by="nome_emitente"/>
+        <filter name="situacao" string="Situação fiscal" group_by="situacao"/>
+        <filter name="manifestacao" string="Manifestação" group_by="manifestacao"/>
+      </group>
+    </search>
+  </view>
+
+  <view id="mooduo_dfe.documento_form" model="dfe.documento" type="form" priority="10">
+    <form string="Nota recebida">
+      <sheet>
+        <group name="identificacao" string="Identificação">
+          <group name="id_a">
+            <field name="numero" readonly="1"/>
+            <field name="serie" readonly="1"/>
+            <field name="situacao" string="Situação fiscal" widget="situacao" readonly="1"/>
+            <field name="tipo" readonly="1"/>
+            <field name="company_id" string="Empresa" widget="company_label" readonly="1"/>
+          </group>
+          <group name="id_b">
+            <field name="chave" class="mono" readonly="1"/>
+            <field name="valor" string="Total" readonly="1"/>
+            <field name="data_documento" string="Emissão" readonly="1"/>
+            <field name="manifestacao" readonly="1"/>
+          </group>
+        </group>
+        <notebook>
+          <page name="principais" string="Dados principais">
+            <field name="xml" widget="dfe_principais" nolabel="1" readonly="1"/>
+          </page>
+          <page name="participantes" string="Participantes">
+            <field name="xml" widget="dfe_participantes" nolabel="1" readonly="1"/>
+          </page>
+          <page name="itens" string="Itens" invisible="tipo != 'nfe' and tipo != 'cte'">
+            <field name="xml" widget="dfe_itens" nolabel="1" readonly="1"/>
+          </page>
+          <page name="totais" string="Totais" invisible="tipo != 'nfe' and tipo != 'cte'">
+            <field name="xml" widget="dfe_totais" nolabel="1" readonly="1"/>
+          </page>
+          <page name="transporte" string="Transporte" invisible="tipo != 'nfe' and tipo != 'cte'">
+            <field name="xml" widget="dfe_transporte" nolabel="1" readonly="1"/>
+          </page>
+          <page name="cobranca" string="Cobrança e pagamento" invisible="tipo != 'nfe'">
+            <field name="xml" widget="dfe_cobranca" nolabel="1" readonly="1"/>
+          </page>
+          <page name="adicional" string="Informações adicionais" invisible="tipo != 'nfe' and tipo != 'cte'">
+            <field name="xml" widget="dfe_adicional" nolabel="1" readonly="1"/>
+          </page>
+          <page name="protocolo" string="Protocolo" invisible="tipo != 'nfe' and tipo != 'cte'">
+            <field name="xml" widget="dfe_protocolo" nolabel="1" readonly="1"/>
+          </page>
+          <page name="danfe" string="DANFE (PDF)">
+            <field name="xml" widget="dfe_danfe" nolabel="1" readonly="1"/>
+          </page>
+        </notebook>
+      </sheet>
+    </form>
+  </view>
 </mooduo>

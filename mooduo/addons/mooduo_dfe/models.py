@@ -18,6 +18,8 @@ TIPOS_DOCUMENTO = [
     ("desconhecido", "Desconhecido"),
 ]
 SERVICOS = [("nfe", "NF-e"), ("cte", "CT-e")]
+MANIFESTACOES = [("ciencia", "Ciência da operação"), ("confirmar", "Confirmação da operação"),
+                 ("desconhecer", "Desconhecimento da operação"), ("nao_realizada", "Operação não realizada")]
 
 
 class Ponteiro(Model):
@@ -63,7 +65,7 @@ class Documento(Model):
     sha256 = fields.Char("SHA-256", required=True)
     baixado_em = fields.Datetime("Baixado em")
     manifestado_em = fields.Datetime("Manifestado em")
-    manifestacao = fields.Char("Manifestação")
+    manifestacao = fields.Selection(MANIFESTACOES, "Manifestação")
     pdf = fields.Binary("DANFE / DACTE (PDF)")
     pdf_em = fields.Datetime("PDF gerado em")
 

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "_arch.html" as arch %}
 {% block title %}Notas recebidas{% endblock %}
 {% block content %}
 <div class="o-control-panel">
@@ -9,17 +10,17 @@
     {{ ui.breadcrumbs([('Erros' if aba == 'erros' else abas[aba][0], None)]) }}
   </div>
   <div class="o-cp-center">
-    {{ ui.searchview('/dfe', q, ([{'label': q, 'kind': 'text', 'remove': url_with(request, q=None)}] if q else []), [], [], [], '', {'aba': aba}, 'Buscar por chave, número, emitente ou CNPJ…') }}
+    {{ ui.searchview('/dfe', q, facets, filter_options, f, group_options, g, {'aba': aba, 'f': f, 'g': g}, placeholder or 'Buscar…') }}
   </div>
-  <div class="o-cp-right">{{ ui.pager(offset, pagina, total) }}</div>
+  <div class="o-cp-right">{% if not g %}{{ ui.pager(offset, pagina, total) }}{% endif %}</div>
 </div>
 
 <div class="o-content">
   {% if aba == 'erros' %}
-    {% if linhas %}
+    {% if erros %}
     <table class="o-list">
       <thead><tr><th>Quando</th><th>Etapa</th><th>O que aconteceu</th><th>NSU / chave</th></tr></thead>
-      <tbody>{% for e in linhas %}
+      <tbody>{% for e in erros %}
         <tr><td class="o-muted">{{ e.momento|dt }}</td><td>{{ e.etapa }}</td><td>{{ e.mensagem }}</td>
             <td class="mono small">{{ e.nsu or '' }} {{ e.chave or '' }}</td></tr>{% endfor %}
       </tbody>
@@ -27,32 +28,30 @@
     {% else %}
     <div class="o-nocontent">{{ ui.app_icon('dfe', 64) }}<p class="o-nocontent-title">Nenhum erro pendente.</p></div>
     {% endif %}
-  {% elif linhas %}
+  {% elif total %}
+    {% set cols = L.columns(list_arch) %}
+    {% macro fila(r) %}{% set row = r._records[0] %}
+      <tr data-href="/dfe/{{ r.id }}">
+        <td class="o-list-select"><input type="checkbox" aria-label="Selecionar"></td>
+        {% for c in cols %}<td class="{{ 'num' if L.is_num(c) }}">{{ arch.cell(c, row, L) }}</td>{% endfor %}
+      </tr>
+    {% endmacro %}
     <table class="o-list">
       <thead><tr>
         <th class="o-list-select"><input type="checkbox" data-select-all aria-label="Selecionar todos"></th>
-        <th>Emissão</th><th>Série</th><th class="num">Número</th><th>Situação fiscal</th>
-        {% if show_all %}<th>Empresa</th>{% endif %}<th>{{ 'Transportadora' if aba == 'cte' else 'Fornecedor' }}</th>
-        <th class="num">Valor</th>{% if aba == 'resumos' %}<th>Tipo</th>{% endif %}<th>Manifestação</th>
+        {% for c in cols %}<th class="{{ 'num' if L.is_num(c) }}">{{ 'Transportadora' if aba == 'cte' and c.get('name') == 'nome_emitente' else L.label(c) }}</th>{% endfor %}
       </tr></thead>
-      <tbody>
-      {% for d in linhas %}{% set sit = situacoes[d.id] %}
-        <tr data-href="/dfe/{{ d.id }}">
-          <td class="o-list-select"><input type="checkbox" name="ids" value="{{ d.id }}" aria-label="Selecionar"></td>
-          <td>{{ d.data_documento|dt }}</td>
-          <td>{{ d.serie or '' }}</td>
-          <td class="num">{{ d.numero or '' }}</td>
-          <td>{% if sit[0] %}<span class="o-badge {{ 'o-badge-ok' if sit[1] == 'ok' else ('o-badge-err' if sit[1] == 'err' else 'o-badge-muted') }}">{{ sit[0] }}</span>{% endif %}</td>
-          {% if show_all %}<td>{{ nomes.get(d.company_id, '') }}</td>{% endif %}
-          <td>{{ d.nome_emitente or '—' }}</td>
-          <td class="num">{{ d.valor|brl if d.valor is not none else '' }}</td>
-          {% if aba == 'resumos' %}<td><span class="o-badge o-badge-muted">{{ rotulo_tipo.get(d.tipo, d.tipo) }}</span></td>{% endif %}
-          <td>{% if d.manifestacao %}<span class="o-badge o-badge-ok">{{ tipos_manifestacao[d.manifestacao].rotulo }}</span>
-              {% elif d.tipo == 'resumo_nfe' %}<span class="o-badge o-badge-wait">Falta manifestar</span>{% endif %}</td>
-        </tr>
-      {% endfor %}
-      </tbody>
-      {% if soma is not none %}<tfoot><tr><td></td><td colspan="{{ 5 + (1 if show_all else 0) }}" class="o-muted">{{ plural(total, 'documento', 'documentos') }}</td><td class="num o-strong">{{ soma|brl }}</td><td colspan="{{ 2 if aba == 'resumos' else 1 }}"></td></tr></tfoot>{% endif %}
+      {% if grupos %}
+        {% for label, rs in grupos %}
+        <tbody class="o-list-group" data-group>
+          <tr class="o-group-header" data-group-toggle><th colspan="{{ cols|length + 1 }}">{{ ui.icon('chev-down', 'o-group-caret') }} {{ label }} <span class="o-count">{{ rs|length }}</span></th></tr>
+          {% for r in rs %}{{ fila(r) }}{% endfor %}
+        </tbody>
+        {% endfor %}
+      {% else %}
+      <tbody>{% for r in linhas %}{{ fila(r) }}{% endfor %}</tbody>
+      {% endif %}
+      {% if soma is not none %}<tfoot><tr><td></td><td colspan="{{ cols|length - 3 }}" class="o-muted">{{ plural(total, 'documento', 'documentos') }}</td><td class="num o-strong">{{ soma|brl }}</td><td></td><td></td></tr></tfoot>{% endif %}
     </table>
   {% else %}
   <div class="o-nocontent">

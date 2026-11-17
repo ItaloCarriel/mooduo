@@ -1,5 +1,6 @@
 {# Renderizador genérico: percorre a arquitetura (XML) já resolvida com herança. #}
 {% import "_ui.html" as ui %}
+{% import "_dfe_parts.html" as dfe %}
 
 {# ----------------------------------------------------------------- formulário #}
 {% macro form_children(el, R) -%}
@@ -126,7 +127,7 @@
       <span>{{ label }}{% if help %}<small>{{ help }}</small>{% endif %}</span></label>
   </div>
 {% else %}
-  <div class="o-field">
+  <div class="o-field {% if el.get('nolabel') == '1' %}o-field-full{% endif %}">
     {% if el.get('nolabel') != '1' %}{% if R.readonly(el) %}<span class="o-label">{{ label }}</span>{% else %}<label for="f-{{ f.name }}">{{ label }}{% if f.company_dependent %} <small class="o-scope" title="Cada empresa tem o seu valor">por empresa</small>{% endif %}</label>{% endif %}{% endif %}
     <div class="o-field-widget">{{ widget(el, f, R) }}{% if help and not R.readonly(el) %}<small class="o-field-help">{{ help }}</small>{% endif %}</div>
   </div>
@@ -138,7 +139,9 @@
 {% macro widget(el, f, R) -%}
 {% set w = el.get('widget') %}{% set cls = el.get('class') or '' %}{% set ph = el.get('placeholder') or '' %}
 {% if R.readonly(el) %}
-  {% if w == 'cloud_state' %}<span class="o-readonly">{{ ui.cloud_state(R.raw(f.name)) }}</span>
+  {% if w and w.startswith('dfe_') %}{{ dfe.parte(w, R) }}
+  {% elif w == 'situacao' %}{% set v = R.raw(f.name) %}{% if v %}<span class="o-badge o-badge-{{ 'ok' if v == 'Autorizada' else ('err' if v in ('Cancelada', 'Denegada') else 'muted') }}">{{ v }}</span>{% else %}—{% endif %}
+  {% elif w == 'cloud_state' %}<span class="o-readonly">{{ ui.cloud_state(R.raw(f.name)) }}</span>
   {% elif w == 'company_label' %}<span class="o-readonly">{{ R.company_label(R.values) }}</span>
   {% elif f.ttype == 'datetime' %}<span class="o-readonly">{{ R.raw(f.name)|dt or '—' }}</span>
   {% elif f.ttype in ('one2many', 'many2many') %}<span class="o-readonly">{% for rid in (R.raw(f.name) or []) %}<span class="o-tag">{{ R.ref_label(f.comodel, rid) }}</span> {% else %}—{% endfor %}</span>
@@ -187,6 +190,8 @@
 {% if w == 'link' %}<a class="o-row-link" href="{{ L.base }}/{{ row.id }}">{{ L.display(row, n) or '—' }}</a>
 {% elif w == 'tree_link' %}{% set d = L.depth.get(row.id, 0) %}<a class="o-row-link o-tree-name" style="--nivel: {{ d }}" href="{{ L.base }}/{{ row.id }}">{% if d %}<span class="o-tree-branch" aria-hidden="true">↳</span>{% endif %}{{ L.display(row, n) or '—' }}</a>{% if d %} <span class="o-tag">Filial</span>{% elif row.id in L.parents %} <span class="o-tag o-tag-shared">Matriz</span>{% endif %}
 {% elif w == 'cloud_state' %}{{ ui.cloud_state(row[n]) }}
+{% elif w == 'situacao' %}{% if row[n] %}<span class="o-badge o-badge-{{ 'ok' if row[n] == 'Autorizada' else ('err' if row[n] in ('Cancelada', 'Denegada') else 'muted') }}">{{ row[n] }}</span>{% endif %}
+{% elif w == 'manifestacao' %}{% if row[n] %}<span class="o-badge o-badge-ok">{{ L.display(row, n) }}</span>{% elif row.tipo == 'resumo_nfe' %}<span class="o-badge o-badge-wait">Falta manifestar</span>{% endif %}
 {% elif w == 'company_label' %}{% set lbl = L.company_label(row) %}{% if lbl == 'Todas as empresas' %}<span class="o-tag o-tag-shared">{{ lbl }}</span>{% elif lbl == 'Compartilhado com você' %}<span class="o-tag">{{ lbl }}</span>{% else %}{{ lbl }}{% endif %}
 {% elif w == 'price_uom' %}{{ L.display(row, n) }}{% if row.uom %}<small class="o-muted"> / {{ row.uom }}</small>{% endif %}
 {% else %}<span class="{{ cls }}">{{ L.display(row, n, w) }}</span>{% endif %}

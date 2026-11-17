@@ -88,7 +88,7 @@ def test_ficha_da_nota_completa_com_pdf_anexado(web, conn, companies, monkeypatc
         rid = _id(conn, companies, 61)
         assert _sql(conn, companies, "SELECT pdf IS NOT NULL FROM dfe_documento WHERE id=%s", (rid,))[0][0]  # anexado ao baixar
         t = web.get(f"/dfe/{rid}").text
-        for esperado in ("61 / 1", "Identificação da NF-e", "o-ribbon-ok", "Autorizada", "Documento baixado da SEFAZ", "PDF do DANFE anexado", "Danfe NF-e", "Dados principais", "Participantes", "Cobrança e pagamento", "Protocolo", "FORNECEDOR LTDA", "Racao 25kg", "23099090", "Venda de mercadoria", "111222333",
+        for esperado in ("61 / 1", "Identificação", "o-ribbon-ok", "Autorizada", "Documento baixado da SEFAZ", "PDF do DANFE anexado", "Danfe NF-e", "Dados principais", "Participantes", "Cobrança e pagamento", "Protocolo", "FORNECEDOR LTDA", "Racao 25kg", "23099090", "Venda de mercadoria", "111222333",
                          "TRANSPORTES RAPIDO", "Boleto bancário", "Pedido 77", "DANFE (PDF)", f'src="/dfe/{rid}/pdf"',
                          "Ciência da operação", "Manifestar", "Confirmar a operação", "Desconhecer a operação", "Operação não realizada", "R$ 150,50"):
             assert esperado in t, esperado
@@ -163,3 +163,43 @@ def test_manifestar_sem_certificado_avisa_e_volta_para_a_ficha(web, conn, compan
         assert "Escolha o tipo" in web.post(f"/dfe/{rid}/manifestar", data={"tipo": "nada"}, follow_redirects=True).text
     finally:
         _limpar(conn, companies, 64)
+
+
+def test_lista_e_ficha_sao_desenhadas_por_visoes_editaveis(web, conn, companies):
+    web.post("/login", data={"login": "admin", "senha": "mooduo"})
+    _gravar(conn, companies, (71, "procNFe_v4.00.xsd", proc_completa(71)), (72, "resNFe_v1.01.xsd", res_nfe(72)))
+    try:
+        rid = _id(conn, companies, 71)
+        # a baratinha mostra as visões que desenham a lista e a ficha, para editar
+        lista = web.get("/dfe?debug=1").text
+        assert "mooduo_dfe.documento_list" in lista and "Editar lista: visão principal" in lista
+        ficha = web.get(f"/dfe/{rid}").text
+        assert "mooduo_dfe.documento_form" in ficha and "Editar formulário: visão principal" in ficha and "Metadados" in ficha
+        # busca por filtros e agrupar por, vindos da visão de busca
+        assert "Sem manifestar" in lista and "Fornecedor" in lista
+        sem = web.get("/dfe?aba=resumos&f=sem_manifestar").text
+        assert "FORNECEDOR LTDA" in sem and "o-facet-filter" in sem
+        assert "o-list-group" in web.get("/dfe?aba=resumos&g=situacao").text
+        assert "o-list-group" not in web.get("/dfe?aba=resumos").text
+        # editar a visão da lista muda a tela: tirar a coluna Série
+        from mooduo import db
+        from mooduo.addons.mooduo_studio import models as S
+        from mooduo import views as V
+
+        base = next(v for v in V.all_views(conn) if v.xml_id == "mooduo_dfe.documento_list")
+        novo = __import__("re").sub(r'<field name="serie"\s*/>', "", base.arch)
+        assert novo != base.arch
+        conn.commit()  # a conexão do teste já abriu transação ao ler; sem isso a edição não chega ao servidor web
+        with db.env_transaction(conn, user_id=None, company_id=companies["A"], company_ids=[companies["A"]]) as env:
+            S.save_view_override(env, "mooduo_dfe.documento_list", novo)
+        try:
+            assert ">Série</th>" not in web.get("/dfe").text
+        finally:
+            conn.commit()
+            with db.env_transaction(conn, user_id=None, company_id=companies["A"], company_ids=[companies["A"]]) as env:
+                S.restore_view_override(env, "mooduo_dfe.documento_list")
+        conn.commit()
+        assert ">Série</th>" in web.get("/dfe").text
+    finally:
+        conn.commit()
+        _limpar(conn, companies, 71, 72)

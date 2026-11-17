@@ -1,0 +1,101 @@
+{# Peças da ficha da nota (NF-e/CT-e) usadas como widgets nas visões de mooduo_dfe: <field name="xml" widget="dfe_itens"/> etc.
+   Os dados vêm de R.extra (montado em web/dfe_web.py). Sem R.extra (prévia do Studio) mostram um aviso. #}
+{% macro campo(rotulo, valor, cls='') -%}
+<div class="o-field"><span class="o-label">{{ rotulo }}</span><div class="o-field-widget"><span class="o-readonly {{ cls }}">{{ valor if valor not in (none, '') else '—' }}</span></div></div>
+{%- endmacro %}
+
+{% macro pessoa(p) -%}
+{{ campo('Nome', p.nome) }}{{ campo('CNPJ / CPF', p.documento, 'mono') }}{{ campo('Inscrição estadual', p.ie, 'mono') }}
+{{ campo('Endereço', p.endereco) }}{{ campo('Cidade', p.cidade) }}{{ campo('Telefone', p.telefone) }}
+{%- endmacro %}
+
+{% macro parte(w, R) -%}
+{% set x = R.extra or {} %}{% set dados = x.dados or {} %}{% set d = x.d or {} %}{% set cte = d.servico == 'cte' %}
+{% set completa = dados and not dados.erro %}{% set tipos = x.tipos_manifestacao or {} %}
+{% if not d %}
+  <p class="o-muted">Prévia: aqui aparece {{ {'dfe_principais': 'o resumo dos dados principais', 'dfe_participantes': 'o emitente e o destinatário', 'dfe_itens': 'a lista de itens', 'dfe_totais': 'os totais e impostos', 'dfe_transporte': 'o transporte', 'dfe_cobranca': 'a cobrança e o pagamento', 'dfe_adicional': 'as informações adicionais', 'dfe_protocolo': 'o protocolo de autorização', 'dfe_danfe': 'o DANFE em PDF'}.get(w, 'o conteúdo') }} da nota aberta.</p>
+{% elif w == 'dfe_principais' %}
+  <div class="o-inner-group">
+    <div class="o-group">
+      <div class="o-group-title">Identificação</div>
+      {{ campo('XML', d.xml_kb ~ ' KB') }}
+      {{ campo('Natureza da operação', dados.natureza) }}
+      {{ campo('Operação', dados.tipo_operacao) }}
+      {{ campo('Finalidade', dados.finalidade) }}
+      {{ campo('NSU', d.nsu, 'mono') }}
+    </div>
+    <div class="o-group">
+      <div class="o-group-title">Datas</div>
+      {{ campo('Emissão', (d.data_documento|dt) if d.data_documento else '') }}
+      {{ campo('Saída / entrada', (dados.saida|dt) if dados.saida else '') }}
+      {{ campo('Baixada em', (d.baixado_em|dt) if d.baixado_em else '') }}
+      {{ campo('Manifestada em', (d.manifestado_em|dt) if d.manifestado_em else '') }}
+    </div>
+  </div>
+{% elif w == 'dfe_participantes' %}
+  <div class="o-inner-group">
+    <div class="o-group"><div class="o-group-title">Emitente</div>
+      {% if completa and dados.emitente %}{{ pessoa(dados.emitente) }}{% else %}{{ campo('Nome', d.nome_emitente) }}{{ campo('CNPJ', d.cnpj_emitente, 'mono') }}{% endif %}</div>
+    <div class="o-group"><div class="o-group-title">Destinatário</div>
+      {% if completa and dados.destinatario %}{{ pessoa(dados.destinatario) }}{% else %}{{ campo('CNPJ', x.empresa_cnpj, 'mono') }}{% endif %}</div>
+  </div>
+  {% if cte and completa %}
+  <div class="o-inner-group">
+    <div class="o-group"><div class="o-group-title">Remetente</div>{% if dados.remetente %}{{ pessoa(dados.remetente) }}{% else %}<p class="o-muted">Não informado.</p>{% endif %}</div>
+    <div class="o-group"><div class="o-group-title">Tomador</div>{% if dados.tomador %}{{ pessoa(dados.tomador) }}{% else %}<p class="o-muted">Não informado.</p>{% endif %}</div>
+  </div>
+  {% endif %}
+{% elif w == 'dfe_itens' %}
+  {% if cte %}
+  <div class="o-grid"><table class="o-grid-table">
+    <thead><tr><th>Descrição</th><th class="num">Valor</th></tr></thead>
+    <tbody>{% for c in dados.componentes or [] %}<tr><td>{{ c.descricao }}</td><td class="num">{{ c.total|brl if c.total is not none else '' }}</td></tr>{% else %}<tr class="o-grid-empty"><td colspan="2">Nenhum componente informado.</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}
+  <div class="o-grid"><table class="o-grid-table">
+    <thead><tr><th>#</th><th>Código</th><th>Descrição</th><th>NCM</th><th>CFOP</th><th>Un.</th><th class="num">Qtd.</th><th class="num">Unitário</th><th class="num">Total</th></tr></thead>
+    <tbody>{% for i in dados.itens or [] %}
+      <tr><td>{{ i.n }}</td><td class="mono">{{ i.codigo }}</td><td>{{ i.descricao }}</td><td class="mono">{{ i.ncm }}</td><td class="mono">{{ i.cfop }}</td><td>{{ i.unidade }}</td>
+          <td class="num">{{ '{:f}'.format(i.quantidade.normalize()).replace('.', ',') if i.quantidade is not none else '' }}</td>
+          <td class="num">{{ i.unitario|brl if i.unitario is not none else '' }}</td><td class="num">{{ i.total|brl if i.total is not none else '' }}</td></tr>
+    {% else %}<tr class="o-grid-empty"><td colspan="9">Nenhum item.</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% endif %}
+{% elif w == 'dfe_totais' %}
+  <div class="o-inner-group">
+    <div class="o-group">{% for rotulo, v in (dados.totais or {}).items() %}{% if loop.index0 < 6 %}{{ campo(rotulo, v|brl if v is not none else '', 'num') }}{% endif %}{% endfor %}</div>
+    <div class="o-group">{% for rotulo, v in (dados.totais or {}).items() %}{% if loop.index0 >= 6 %}{{ campo(rotulo, v|brl if v is not none else '', 'num') }}{% endif %}{% endfor %}</div>
+  </div>
+{% elif w == 'dfe_transporte' %}
+  {% if cte %}
+    {{ campo('Percurso', dados.percurso) }}
+    <div class="o-group-title">Notas ligadas</div>
+    {% for c in dados.notas_ligadas or [] %}<p class="mono">{{ c }}</p>{% else %}<p class="o-muted">Nenhuma nota ligada.</p>{% endfor %}
+  {% else %}
+  <div class="o-group">{{ campo('Frete', dados.frete) }}{{ campo('Transportadora', dados.transportadora) }}{{ campo('Volumes', dados.volumes) }}</div>
+  {% endif %}
+{% elif w == 'dfe_cobranca' %}
+  <div class="o-inner-group">
+    <div class="o-group"><div class="o-group-title">Duplicatas</div>
+      {% for p in dados.duplicatas or [] %}{{ campo((p.numero or 'Parcela') ~ ' · vence ' ~ p.vencimento, p.valor|brl if p.valor is not none else '', 'num') }}{% else %}<p class="o-muted">Sem duplicatas.</p>{% endfor %}</div>
+    <div class="o-group"><div class="o-group-title">Pagamento</div>
+      {% for p in dados.pagamentos or [] %}{{ campo(p.forma, p.valor|brl if p.valor is not none else '', 'num') }}{% else %}<p class="o-muted">Sem forma de pagamento informada.</p>{% endfor %}</div>
+  </div>
+{% elif w == 'dfe_adicional' %}
+  <p style="white-space:pre-wrap">{{ dados.informacoes or 'Sem informações adicionais.' }}</p>
+{% elif w == 'dfe_protocolo' %}
+  <div class="o-group">
+    {{ campo('Protocolo de autorização', (dados.protocolo or {}).numero, 'mono') }}
+    {{ campo('Código da situação', (dados.protocolo or {}).cstat, 'mono') }}
+    {{ campo('Situação na SEFAZ', (dados.protocolo or {}).motivo) }}
+    {{ campo('Recebido em', ((dados.protocolo or {}).recebido_em|dt) if (dados.protocolo or {}).recebido_em else '') }}
+  </div>
+{% elif w == 'dfe_danfe' %}
+  {% if x.imprimivel %}
+  <iframe src="/dfe/{{ d.id }}/pdf" title="{{ 'DACTE' if cte else 'DANFE' }}" style="width:100%;height:80vh;border:1px solid var(--mooduo-border);border-radius:6px"></iframe>
+  {% else %}
+  <div class="o-nocontent"><p class="o-nocontent-title">Sem DANFE ainda.</p>
+    <p>Um resumo não tem itens nem totais para imprimir. O PDF aparece aqui assim que a nota completa for baixada.</p></div>
+  {% endif %}
+{% endif %}
+{%- endmacro %}

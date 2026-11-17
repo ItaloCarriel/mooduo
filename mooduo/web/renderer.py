@@ -224,6 +224,7 @@ class FormHelper(ViewHelper):
         self.root, self.row, self.submitted = root, row or {}, submitted
         self.is_new = not self.row.get("id")
         self.tab, self.error = tab, error
+        self.extra: dict = {}  # dados de widgets próprios de um módulo (ex.: a ficha da nota em mooduo_dfe)
         self.values = dict(self.row)
         self.multipart = any(isinstance(cls._fields.get(el.get("name")), F.Binary) for el in root.iter("field"))
 

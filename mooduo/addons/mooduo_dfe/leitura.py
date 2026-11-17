@@ -153,6 +153,21 @@ def _cte(inf, arvore) -> dict:
     }
 
 
+SITUACAO_POR_CSTAT = {"100": "Autorizada", "150": "Autorizada", "101": "Cancelada", "151": "Cancelada",
+                      "155": "Cancelada", "110": "Denegada", "301": "Denegada", "302": "Denegada"}
+
+
+def situacao_fiscal(tipo: str, xml: str | bytes) -> str:
+    """Situação na SEFAZ em texto: nota/CT-e completo pelo protocolo; resumo pela situação que ele traz."""
+    if tipo in ("nfe", "cte"):
+        d = ler(xml)
+        cstat = (d.get("protocolo") or {}).get("cstat", "")
+        return SITUACAO_POR_CSTAT.get(cstat, "Autorizada")
+    if tipo == "resumo_nfe":
+        return ler_resumo(xml).get("situacao") or ""
+    return ""
+
+
 def ler(xml: str | bytes) -> dict:
     """Dados da ficha. Devolve ``{"erro": …}`` se o XML não for uma NF-e/CT-e completa."""
     try:

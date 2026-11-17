@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Form, Request
+from fastapi import APIRouter, Form, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from .. import db
@@ -16,8 +16,11 @@ from ..addons.mooduo_dfe import impressao, leitura, servico as S
 from ..addons.mooduo_dfe.models import TIPOS_DOCUMENTO
 from ..addons.mooduo_dfe.sefaz.certificado import ErroCertificado
 from ..addons.mooduo_dfe.sefaz.manifestacao import IRREVERSIVEIS, TIPOS, ErroManifestacao
-from ..orm import Filter
-from .app import env_of, friendly_error, load_context, plural, render, toast
+from .. import views as V
+from ..orm import Filter, registry
+from . import devtools
+from .app import env_of, friendly_error, load_context, plural, render, toast, url_with
+from .renderer import FormHelper, ListHelper, SearchSpec
 
 router = APIRouter()
 
@@ -31,43 +34,57 @@ ROTULO_TIPO = dict(TIPOS_DOCUMENTO)
 PAGINA = 100
 
 
-SITUACAO_RESUMO = {"1": ("Autorizada", "ok"), "2": ("Denegada", "err"), "3": ("Cancelada", "err")}
-
-
-def _situacao_lista(d) -> tuple[str, str]:
-    """Situação fiscal para a lista, sem abrir o XML: resumo traz cSitNFe; nota completa é, por definição, autorizada."""
-    if d.tipo in ("nfe", "cte"):
-        return SITUACAO_RESUMO.get(d.situacao or "1", ("Autorizada", "ok"))
-    if d.tipo == "resumo_nfe":
-        return SITUACAO_RESUMO.get(d.situacao or "", ("", ""))
-    return ("", "")
-
-
 @router.get("/dfe", response_class=HTMLResponse)
-def lista(request: Request, aba: str = "nfe", q: str = "", offset: int = 0):
+def lista(request: Request, aba: str = "nfe", q: str = "", f: list[str] = Query(default=[]), g: str = "",
+          offset: int = 0):
     ctx = load_context(request)
     aba = aba if aba in ABAS or aba == "erros" else "nfe"
     q = q.strip()
     with env_of(ctx) as env:
         ponteiros = list(env["dfe.ponteiro"].search(Filter.TRUE))
-        total_erros = env["dfe.erro"].search_count(Filter.eq("resolvido", False))
         if aba == "erros":
             linhas = list(env["dfe.erro"].search(Filter.eq("resolvido", False), limit=PAGINA, offset=offset))
-            total, soma = total_erros, None
+            total = env["dfe.erro"].search_count(Filter.eq("resolvido", False))
+            return render(request, "dfe.html", ctx, aba=aba, abas=ABAS, erros=linhas, total=total, offset=offset,
+                          pagina=PAGINA, ponteiros=ponteiros, q="", f=[], g="", facets=[], filter_options=[],
+                          group_options=[], list_arch=None, L=None, linhas=[], devtools=None,
+                          nomes={c["id"]: c["nome"] for c in ctx["companies"]}, plural=plural)
+        cls = registry.get("dfe.documento")
+        busca_root, _p, _e = V.resolve(env.conn, "dfe.documento", "search")
+        spec = SearchSpec(busca_root, cls)
+        dom = Filter.and_(Filter.in_("tipo", ABAS[aba][1]), spec.filter_domain(env, f))
+        texto = spec.text_domain(q)
+        if texto is not None:
+            dom = Filter.and_(dom, texto)
+        M = env["dfe.documento"]
+        total = M.search_count(dom)
+        soma = M.sum_of("valor", dom)                      # no banco: não carrega os XML só para somar
+        names = {c["id"]: c["nome"] for c in ctx["companies"]}
+        L = ListHelper(env, cls, names=names, active_company=ctx["active_company"])
+        L.base = "/dfe"
+        grupos = None
+        if g in spec.groups:
+            grupos, offset = {}, 0
+            for r in M.search(dom, limit=1000):
+                grupos.setdefault(L.display(r._records[0], g) or "Sem valor", []).append(r)
+            grupos = sorted(grupos.items())
+            linhas = []
         else:
-            dom = Filter.in_("tipo", ABAS[aba][1])
-            if q:
-                dom = Filter.and_(dom, Filter.or_(Filter.ilike("chave", q), Filter.ilike("nome_emitente", q),
-                                                  Filter.ilike("numero", q), Filter.ilike("cnpj_emitente", q)))
-            total = env["dfe.documento"].search_count(dom)
-            linhas = list(env["dfe.documento"].search(dom, limit=PAGINA, offset=offset))
-            soma = sum((r.valor or 0 for r in env["dfe.documento"].search(dom, limit=100000)), 0)  # total do filtro
-    nomes = {c["id"]: c["nome"] for c in ctx["companies"]}
-    situacoes = {d.id: _situacao_lista(d) for d in linhas} if aba != "erros" else {}
-    return render(request, "dfe.html", ctx, aba=aba, abas=ABAS, linhas=linhas, total=total,
-                  soma=soma, situacoes=situacoes, q=q, offset=offset, pagina=PAGINA, ponteiros=ponteiros, nomes=nomes,
-                  rotulo_tipo=ROTULO_TIPO,
-                  tipos_manifestacao=TIPOS, plural=plural)
+            offset = max(0, min(offset, max(total - 1, 0)))
+            linhas = list(M.search(dom, limit=PAGINA, offset=offset))
+        list_root, prim, exts = V.resolve(env.conn, "dfe.documento", "list")
+        facets = [{"label": spec.filters[k][1], "kind": "filter", "remove": url_with(request, f=[x for x in f if x != k])}
+                  for k in f if k in spec.filters]
+        if g in spec.groups:
+            facets.append({"label": spec.groups[g], "kind": "group", "remove": url_with(request, g=None)})
+        if q:
+            facets.insert(0, {"label": q, "kind": "text", "remove": url_with(request, q=None)})
+        dev = devtools.contexto("dfe.documento", view=prim, vtype="list", exts=exts)
+    return render(request, "dfe.html", ctx, aba=aba, abas=ABAS, linhas=linhas, grupos=grupos, total=total, soma=soma,
+                  q=q, f=f, g=g, offset=offset, pagina=PAGINA, ponteiros=ponteiros, L=L, list_arch=list_root,
+                  facets=facets, filter_options=[(k, v[0], v[1]) for k, v in spec.filters.items()],
+                  group_options=list(spec.groups.items()), placeholder=spec.placeholder, erros=[], devtools=dev,
+                  nomes=names, plural=plural)
 
 
 @router.post("/dfe/buscar")
@@ -135,9 +152,6 @@ def manifestar(request: Request, rid: uuid.UUID, tipo: str = Form("ciencia"), ju
     return destino
 
 
-SITUACAO_POR_CSTAT = {"100": ("Autorizada", "ok"), "150": ("Autorizada", "ok"), "101": ("Cancelada", "err"),
-                      "151": ("Cancelada", "err"), "155": ("Cancelada", "err"), "110": ("Denegada", "err"),
-                      "301": ("Denegada", "err"), "302": ("Denegada", "err")}
 TONS = {"Autorizada": "ok", "Cancelada": "err", "Denegada": "err"}
 
 
@@ -188,19 +202,31 @@ def ficha(request: Request, rid: uuid.UUID):
         aba = next((k for k, (_r, t) in ABAS.items() if doc.tipo in t), "nfe")
         ids = env["dfe.documento"].search(Filter.in_("tipo", ABAS[aba][1]), limit=1000).ids
         empresa = env.company.cnpj
+        # a ficha é desenhada pela visão de formulário (editável no Studio); os blocos da nota entram como widgets
+        cls = registry.get("dfe.documento")
+        form_root, prim, exts = V.resolve(env.conn, "dfe.documento", "form")
+        names = {c["id"]: c["nome"] for c in ctx["companies"]}
+        row = dict(doc._records[0])
+        row["manifestacao"] = manifestacao or row.get("manifestacao")
+        R = FormHelper(env, cls, form_root, row=row, submitted=None, names=names, active_company=ctx["active_company"])
+        dev = devtools.contexto("dfe.documento", rec=doc, view=prim, vtype="form", exts=exts)
     i = ids.index(rid) if rid in ids else None
     nav = ({"index": i + 1, "total": len(ids), "prev": ids[i - 1], "next": ids[(i + 1) % len(ids)]}
            if i is not None else None)
     cstat = (dados.get("protocolo") or {}).get("cstat", "")
-    situacao_fiscal, tom = SITUACAO_POR_CSTAT.get(cstat) or ((resumo.get("situacao") or "", TONS.get(resumo.get("situacao"), "")))
+    situacao_fiscal = leitura.SITUACAO_POR_CSTAT.get(cstat) or resumo.get("situacao") or reg["situacao"] or ""
+    tom = TONS.get(situacao_fiscal, "")
     pode_manifestar = reg["servico"] == "nfe" and reg["tipo"] in ("nfe", "resumo_nfe")
     etapa = ("completa" if (reg["tipo"] == "nfe" or reg["completa_id"]) else
              "manifestada" if manifestacao else "resumo")
+    imprimivel = reg["tipo"] in impressao.IMPRIMIVEIS
+    R.extra = {"d": reg, "dados": dados, "resumo": resumo, "tipos_manifestacao": TIPOS, "imprimivel": imprimivel,
+               "empresa_cnpj": empresa}
     return render(request, "dfe_form.html", ctx, d=reg, dados=dados, resumo=resumo, rotulo_tipo=ROTULO_TIPO,
                   abas=ABAS, aba=aba, tipos_manifestacao=TIPOS, irreversiveis=IRREVERSIVEIS, log=log, nav=nav,
                   situacao_fiscal=situacao_fiscal, tom=tom, pode_manifestar=pode_manifestar, etapa=etapa,
-                  imprimivel=reg["tipo"] in impressao.IMPRIMIVEIS, empresa_cnpj=empresa,
-                  nomes={c["id"]: c["nome"] for c in ctx["companies"]})
+                  imprimivel=imprimivel, empresa_cnpj=empresa, R=R, form_arch=form_root, devtools=dev,
+                  nomes=names)
 
 
 @router.get("/dfe/{rid}/pdf")

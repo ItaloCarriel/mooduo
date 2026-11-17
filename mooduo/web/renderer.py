@@ -46,6 +46,58 @@ def parse_money(s) -> Decimal | None:
     return d.quantize(Decimal("0.01"))
 
 
+def fmt_input(f, v) -> str:
+    """Valor de um campo como texto para um <input> (pt-BR)."""
+    if v is None:
+        return ""
+    if isinstance(f, F.Monetary) or (isinstance(f, F.Numeric) and (f.name or "").startswith("preco")):
+        return brl(v)[3:]
+    if isinstance(f, F.Numeric):
+        txt = format(Decimal(str(v)), "f")
+        if "." in txt:
+            txt = txt.rstrip("0").rstrip(".")
+        return txt.replace(".", ",")
+    if isinstance(f, F.Datetime) and isinstance(v, dt.datetime):
+        return v.strftime("%Y-%m-%dT%H:%M")
+    if isinstance(f, F.Date) and isinstance(v, dt.date):
+        return v.isoformat()
+    if isinstance(f, F.Float):
+        return f"{v:g}".replace(".", ",")
+    return str(v)
+
+
+def parse_input(f, raw):
+    """Texto do formulário → valor do campo (mesmas regras do formulário principal)."""
+    if isinstance(f, F.Boolean):
+        return bool(raw)
+    raw = raw.strip() if isinstance(raw, str) else raw
+    if raw in (None, ""):
+        return None
+    if isinstance(f, F.Monetary) or (isinstance(f, F.Numeric) and (f.name or "").startswith("preco")):
+        return parse_money(raw)
+    if isinstance(f, F.Many2one):
+        try:
+            return uuid.UUID(raw)
+        except ValueError:
+            raise ValueError(f"{f.string}: escolha uma opção da lista.") from None
+    if isinstance(f, (F.Float, F.Numeric)):
+        raw = raw.replace(".", "").replace(",", ".") if "," in raw else raw
+        return f.convert(raw)
+    if isinstance(f, (F.Integer, F.Date, F.Datetime, F.Selection)):
+        return f.convert(raw)
+    return raw
+
+
+def nested_fields(root: ET.Element) -> set:
+    """Elementos <field> que são colunas de uma grade (não são campos do modelo principal)."""
+    out = set()
+    for fel in root.iter("field"):
+        for sub in fel:
+            if sub.tag == "list":
+                out.update(x for x in sub.iter() if x is not sub)
+    return out
+
+
 def _plain_names(values: dict) -> dict:
     out = {}
     for k, v in values.items():
@@ -134,6 +186,10 @@ class ViewHelper:
             return brl(v)
         if isinstance(f, F.Float):
             return f"{v:.2f}".replace(".", ",")
+        if isinstance(f, F.Numeric):
+            txt = fmt_input(f, v)
+            return txt + (" %" if name.endswith("percentual") or "percentual_" in name or name.startswith("margem")
+                          or name.endswith("_aliquota") or name.startswith("aliquota") else "")
         if isinstance(f, F.Selection):
             return dict(f.selection).get(v, v)
         if isinstance(f, F.Many2one):
@@ -171,7 +227,9 @@ class FormHelper(ViewHelper):
         f = self.cls._fields.get(el.get("name"))
         if f is None or f.readonly or el.get("widget") in ("company_label", "cloud_state"):
             return True
-        if isinstance(f, F.One2many) or el.get("name") in SYNC_FIELDS:
+        if isinstance(f, F.One2many) and not (f.editable and el.find("list") is not None):
+            return True
+        if el.get("name") in SYNC_FIELDS:
             return True
         return eval_attr(el, "readonly", self.values)
 
@@ -202,19 +260,7 @@ class FormHelper(ViewHelper):
         if self.submitted is not None and name in self.submitted:
             v = self.submitted[name]
             return v if isinstance(v, str) else ""
-        f = self.cls._fields.get(name)
-        v = self.values.get(name)
-        if v is None:
-            return ""
-        if isinstance(f, F.Monetary) or (isinstance(f, F.Numeric) and name.startswith("preco")):
-            return brl(v)[3:]
-        if isinstance(f, F.Datetime) and isinstance(v, dt.datetime):
-            return v.strftime("%Y-%m-%dT%H:%M")
-        if isinstance(f, F.Date) and isinstance(v, dt.date):
-            return v.isoformat()
-        if isinstance(f, F.Float):
-            return f"{v:g}".replace(".", ",")
-        return str(v)
+        return fmt_input(self.cls._fields.get(name), self.values.get(name))
 
     def checked(self, name: str) -> bool:
         if self.submitted is not None:
@@ -230,6 +276,32 @@ class FormHelper(ViewHelper):
             return value in v
         return v is not None and str(v) == str(value)
 
+    # grades (one2many editável)
+    def grid(self, el) -> "GridHelper":
+        name = el.get("name")
+        cache = self.__dict__.setdefault("_grids", {})
+        if name not in cache:
+            cache[name] = GridHelper(self, el)
+        return cache[name]
+
+    def is_grid(self, el) -> bool:
+        f = self.cls._fields.get(el.get("name"))
+        return isinstance(f, F.One2many) and el.find("list") is not None
+
+    def collapsed(self, el) -> bool:
+        """Bloco recolhível: abre sozinho quando já tem algum valor preenchido ou houve erro."""
+        if el.get("collapsed") not in ("1", "True"):
+            return False
+        for fe in el.iter("field"):
+            n = fe.get("name")
+            if self.submitted is not None and self.error:
+                return False
+            v = self.values.get(n)
+            f = self.cls._fields.get(n)
+            if v not in (None, "", [], False) and not (isinstance(f, F.Numeric) and not v):
+                return False
+        return True
+
     # POST
     def editable_fields(self) -> list[ET.Element]:
         out, seen = [], set()
@@ -240,7 +312,8 @@ class FormHelper(ViewHelper):
                 if c.tag == "field" and not h and not self.readonly(c) and c.get("name") not in seen:
                     seen.add(c.get("name"))
                     out.append(c)
-                walk(c, h)
+                if c.tag != "field":
+                    walk(c, h)
         walk(self.root)
         return out
 
@@ -252,6 +325,11 @@ class FormHelper(ViewHelper):
             widget = el.get("widget")
             if widget == "share_toggle":
                 vals["shared"] = bool(form.get("shared"))
+                continue
+            if isinstance(f, F.One2many):
+                cmds = self.grid(el).commands(form)
+                if cmds:
+                    vals[name] = cmds
                 continue
             if isinstance(f, F.Boolean):
                 vals[name] = bool(form.get(name))
@@ -274,10 +352,148 @@ class FormHelper(ViewHelper):
                     except ValueError:
                         raise ValueError(f"{f.string}: escolha uma opção da lista.") from None
                 elif isinstance(f, (F.Integer, F.Float, F.Numeric, F.Date, F.Datetime, F.Selection)):
-                    vals[name] = f.convert(raw.replace(",", ".") if isinstance(f, (F.Float, F.Numeric)) else raw)
+                    vals[name] = parse_input(f, raw)
                 else:
                     vals[name] = raw
         return vals
+
+
+class GridHelper:
+    """Grade editável de um campo one2many: linhas, colunas e leitura do POST.
+
+    Nomes dos inputs: ``{campo}.{n}.{coluna}``, ``{campo}.{n}.id`` (linha existente)
+    e ``{campo}.{n}.__del`` (marcar para remover). Linhas novas vêm de um <template>.
+    """
+
+    def __init__(self, R: FormHelper, el: ET.Element):
+        self.R, self.el = R, el
+        self.name = el.get("name")
+        self.field = R.cls._fields[self.name]
+        self.child = registry_get(self.field.comodel)
+        lst = el.find("list")
+        self.columns = [c for c in lst if c.tag == "field" and c.get("name") in self.child._fields
+                        and c.get("name") != self.field.inverse]
+        self.readonly = R.readonly(el)
+        self._lines = None
+        self._opts: dict[str, list] = {}
+
+    def label(self, c) -> str:
+        return c.get("string") or self.child._fields[c.get("name")].string
+
+    def meta(self, c) -> FieldMeta:
+        return field_meta(self.child, c.get("name"))
+
+    def options(self, c) -> list[tuple]:
+        n = c.get("name")
+        if n not in self._opts:
+            f = self.child._fields[n]
+            self._opts[n] = [(r.id, r.display_name) for r in self.R.env[f.comodel].search(limit=300)]
+        return self._opts[n]
+
+    def lines(self) -> list[dict]:
+        if self._lines is None:
+            ids = self.R.values.get(self.name) or []
+            recs = self.R.env[self.field.comodel].browse(ids) if ids else []
+            self._lines = [dict(r._records[0]) for r in recs] if recs else []
+        return self._lines
+
+    def rows(self) -> list[dict]:
+        """Linhas para desenhar: as enviadas (se o POST falhou) ou as gravadas."""
+        sub = self.R.submitted
+        if sub is not None:
+            out = []
+            for i in self._indexes(sub):
+                p = f"{self.name}.{i}."
+                out.append({"idx": i, "id": sub.get(p + "id") or "", "deleted": bool(sub.get(p + "__del")),
+                            "values": {c.get("name"): sub.get(p + c.get("name"), "") for c in self.columns}})
+            return out
+        out = []
+        for i, ln in enumerate(self.lines()):
+            vals = {}
+            for c in self.columns:
+                f = self.child._fields[c.get("name")]
+                v = ln.get(c.get("name"))
+                vals[c.get("name")] = v if isinstance(f, F.Boolean) else (
+                    str(v) if isinstance(f, F.Many2one) and v else fmt_input(f, v))
+            out.append({"idx": i, "id": str(ln["id"]), "deleted": False, "values": vals})
+        return out
+
+    def display(self, c, row) -> str:
+        f = self.child._fields[c.get("name")]
+        v = row["values"].get(c.get("name"))
+        if isinstance(f, F.Boolean):
+            return "Sim" if v else "Não"
+        if isinstance(f, F.Selection):
+            return dict(f.selection).get(v, v or "")
+        if isinstance(f, F.Many2one):
+            return dict((str(k), lbl) for k, lbl in self.options(c)).get(str(v), "") if v else ""
+        return v or ""
+
+    def next_index(self) -> int:
+        rows = self.rows()
+        return (max(r["idx"] for r in rows) + 1) if rows else 0
+
+    def _indexes(self, form) -> list[int]:
+        pre = self.name + "."
+        idx = set()
+        for k in form.keys():
+            if k.startswith(pre):
+                part = k[len(pre):].split(".", 1)[0]
+                if part.isdigit():
+                    idx.add(int(part))
+        return sorted(idx)
+
+    def commands(self, form) -> list:
+        """Só o que mudou: ("create", vals), ("update", id, vals), ("delete", id)."""
+        current = {str(ln["id"]): ln for ln in self.lines()}
+        cmds: list = []
+        n = 0
+        for i in self._indexes(form):
+            p = f"{self.name}.{i}."
+            rid = (form.get(p + "id") or "").strip()
+            if form.get(p + "__del"):
+                if rid:
+                    if rid not in current:
+                        raise ValueError(f"{self.field.string}: linha não encontrada. Recarregue a página.")
+                    cmds.append(("delete", rid))
+                continue
+            vals = {}
+            for c in self.columns:
+                cn = c.get("name")
+                vals[cn] = parse_input(self.child._fields[cn], form.get(p + cn))
+            if not rid and all(v in (None, False, "") for v in vals.values()):
+                continue  # linha nova deixada em branco
+            n += 1
+            for c in self.columns:
+                f = self.child._fields[c.get("name")]
+                if f.required and vals.get(c.get("name")) in (None, ""):
+                    raise ValueError(f"{self.field.string}, linha {n}: preencha {self.label(c)}.")
+            if not rid:
+                cmds.append(("create", {k: v for k, v in vals.items() if v is not None}))
+                continue
+            if rid not in current:
+                raise ValueError(f"{self.field.string}: linha não encontrada. Recarregue a página.")
+            old = current[rid]
+            diff = {k: v for k, v in vals.items() if not _same_value(old.get(k), v)}
+            if diff:
+                cmds.append(("update", rid, diff))
+        return cmds
+
+
+def _same_value(old, new) -> bool:
+    if isinstance(old, Decimal) or isinstance(new, Decimal):
+        try:
+            return Decimal(str(old if old is not None else 0)) == Decimal(str(new if new is not None else 0)) \
+                and (old is None) == (new is None)
+        except InvalidOperation:
+            return False
+    return (old if old not in ("", None) else None) == (new if new not in ("", None) else None)
+
+
+def registry_get(model: str):
+    from ..orm import registry
+
+    return registry.get(model)
 
 
 class ListHelper(ViewHelper):

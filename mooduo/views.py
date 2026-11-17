@@ -292,8 +292,26 @@ def validate_tree(model: str, vtype: str, root: ET.Element) -> list[str]:
     if root.tag != vtype:
         errors.append(f"A raiz deve ser <{vtype}>, não <{root.tag}>.")
     allowed = ALLOWED_TAGS.get(vtype, set())
+    # grades: <field name="linhas_ids"><list>…</list></field> valida as colunas no modelo da linha
+    nested: dict = {}
+    if vtype == "form":
+        for fel in root.iter("field"):
+            fld = cls._fields.get(fel.get("name") or "")
+            for sub in fel:
+                if sub.tag == "list" and fld is not None and getattr(fld, "comodel", None) in registry:
+                    for x in sub.iter():
+                        nested[x] = (registry.get(fld.comodel), x is sub)
+                elif sub.tag == "list":
+                    errors.append(f"<list> só cabe dentro de um campo de linhas (one2many): {fel.get('name')}.")
     for el in root.iter():
         if el.tag is ET.Comment:
+            continue
+        if el in nested:
+            ncls, _top = nested[el]
+            if el.tag not in ("list", "field"):
+                errors.append(f"<{el.tag}> não é permitido dentro de uma grade.")
+            elif el.tag == "field" and el.get("name") not in ncls._fields:
+                errors.append(f"O campo {el.get('name')} não existe em {ncls._description or ncls._name}.")
             continue
         if el.tag not in allowed:
             errors.append(f"<{el.tag}> não é permitido numa visão de {VIEW_TYPES.get(vtype, vtype).lower()}.")

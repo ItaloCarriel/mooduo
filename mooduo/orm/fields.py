@@ -175,6 +175,12 @@ class Numeric(Field):
     sql_type = "numeric"
     ttype = "numeric"
 
+    def __init__(self, string: str | None = None, *, digits: tuple[int, int] | None = None, **kw):
+        super().__init__(string, **kw)
+        self.digits = digits
+        if digits:
+            self.sql_type = f"numeric({digits[0]},{digits[1]})"
+
     def convert(self, v):
         if v in (None, ""):
             return None
@@ -260,11 +266,13 @@ class One2many(Field):
     sql_type = ""
     ttype = "one2many"
 
-    def __init__(self, comodel: str, inverse: str, string: str | None = None, **kw):
+    def __init__(self, comodel: str, inverse: str, string: str | None = None, *, editable: bool = False, **kw):
         kw.setdefault("store", False)
         super().__init__(string, **kw)
         self.comodel, self.inverse = comodel, inverse
-        self.readonly = True
+        # editable=True: grade editável no formulário (comandos create/update/delete na escrita)
+        self.editable = editable
+        self.readonly = not editable
 
     @property
     def column(self) -> bool:

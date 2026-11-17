@@ -53,6 +53,11 @@ class Model:
     _sync_columns: bool = False
     # Escritas geram eventos na outbox (se mooduo_sync estiver instalado).
     _sync_publish: bool = False
+    # Linhas de grade (one2many editável): apagadas de verdade e enviadas dentro do
+    # evento do registro pai (não têm evento próprio).
+    _embedded: bool = False
+    # Ganchos fn(model, vals, rec) -> vals, chamados antes de gravar (rec=None na criação).
+    _vals_hooks: list = []
 
     _fields: dict[str, F.Field] = {}
 
@@ -66,6 +71,8 @@ class Model:
                 if isinstance(v, F.Field):
                     flds[k] = v
         cls._fields = flds
+        if "_vals_hooks" not in vars(cls):
+            cls._vals_hooks = list(getattr(cls, "_vals_hooks", []))
         cls._setup_fields()
         if cls._name:
             if not cls._table:
@@ -451,7 +458,9 @@ class Model:
                    and not (k == "shared" and self._company_shareable)]
             if bad:
                 raise ValueError(f"{self._name}: campos somente leitura {sorted(bad)}")
-        m2m_names = {f.name for f in self._f_m2m}
+        if self._vals_hooks:
+            rows = [self._run_vals_hooks(dict(r), None) for r in rows]
+        m2m_names = {f.name for f in self._f_m2m} | {f.name for f in self._f_o2m}
         m2m_vals = [{k: v for k, v in r.items() if k in m2m_names} for r in rows]
         rows = [{k: v for k, v in r.items() if k not in m2m_names} for r in rows]
         prepared = [self._prepare_row(r) for r in rows]
@@ -477,7 +486,10 @@ class Model:
             created = cur.fetchall()
         for row, extra in zip(created, m2m_vals):
             for k, v in extra.items():
-                self._set_m2m(self._fields[k], row["id"], v)
+                if isinstance(self._fields[k], F.One2many):
+                    self._apply_o2m(self._fields[k], row["id"], v)
+                else:
+                    self._set_m2m(self._fields[k], row["id"], v)
         rs = self._wrap(created)
         for hook in post_write_hooks:
             hook(rs, "criado")
@@ -500,7 +512,61 @@ class Model:
                 vals[k] = fld.convert(vals[k])
                 if fld.required and vals[k] in (None, "") and not isinstance(fld, F.Boolean):
                     raise ValueError(f"Preencha o campo {fld.string}.")
+        if self._vals_hooks:
+            if len(self._records) > 1:
+                for rec in self:
+                    rec.write(vals)
+                object.__setattr__(self, "_records", self.browse(self.ids)._records)
+                return self
+            vals = self._run_vals_hooks(vals, self)
+        refs = [k for k in vals if isinstance(self._fields.get(k), F.Many2one) and self._fields[k].check_company]
+        if refs and "company_id" not in vals:
+            for rec in self:  # a busca só escolhe registros que existem e que esta empresa enxerga
+                rec._check_company({**rec._records[0], **{k: vals[k] for k in refs}})
         return self._do_write(vals, "alterado")
+
+    def _run_vals_hooks(self, vals: dict, rec) -> dict:
+        for hook in self._vals_hooks:
+            vals = hook(self, vals, rec)
+        return vals
+
+    # -- grades (one2many editável) ----------------------------------------------
+    def _apply_o2m(self, fld: F.One2many, parent_id, cmds) -> None:
+        """Comandos: dict ou ("create", vals), ("update", id, vals), ("delete", id)."""
+        child = self.env[fld.comodel]
+        for cmd in cmds or []:
+            if isinstance(cmd, dict):
+                cmd = ("create", cmd)
+            op = cmd[0]
+            if op == "create":
+                vals = dict(cmd[1])
+                vals[fld.inverse] = parent_id
+                child.create(vals)
+                continue
+            line = child.search(Filter.and_(Filter.eq("id", uuid.UUID(str(cmd[1]))), Filter.eq(fld.inverse, parent_id)))
+            if not line:
+                raise AccessError(f"{fld.string}: linha inexistente ou de outro registro")
+            if op == "update":
+                vals = {k: v for k, v in dict(cmd[2]).items() if k != fld.inverse}
+                if vals:
+                    line.write(vals)
+            elif op == "delete":
+                line.unlink()
+            else:
+                raise ValueError(f"{fld.string}: comando desconhecido {op!r}")
+
+    def unlink(self) -> None:
+        """Só linhas de grade são apagadas fisicamente; cadastros são arquivados."""
+        if not self._embedded:
+            raise ValueError(f"{self._name}: cadastros não são apagados; use arquivar")
+        if not self._records:
+            return
+        rule_sql, rule_params = compile_domain(
+            Filter.and_(self._rule_domain(), Filter.in_("id", self.ids)), self._column_types())
+        q = sql.SQL("DELETE FROM {} t WHERE ").format(sql.Identifier(self._table)) + sql.SQL(rule_sql)
+        cur = self.env.conn.execute(q, rule_params)
+        if cur.rowcount != len(self._records):
+            raise AccessError(f"{self._name}: linhas inacessíveis para exclusão")
 
     def archive(self) -> "Model":
         """Arquivamento (*soft delete*): cadastros nunca são apagados fisicamente."""
@@ -515,6 +581,10 @@ class Model:
             for rec in self:
                 rec._check_company({**rec._records[0], "company_id": vals["company_id"]})
         m2m = {k: vals.pop(k) for k in list(vals) if isinstance(self._fields.get(k), F.Many2many)}
+        o2m = {k: vals.pop(k) for k in list(vals) if isinstance(self._fields.get(k), F.One2many)}
+        for k, cmds in o2m.items():
+            for rec in self:
+                self._apply_o2m(self._fields[k], rec.id, cmds)
         sets, params = [], []
         for k, v in vals.items():
             fld = self._fields.get(k)
@@ -558,7 +628,7 @@ class Model:
             for r in updated:
                 self._set_m2m(self._fields[k], r["id"], v)
         rs = self._wrap(updated)
-        touched = set(vals) | set(m2m)
+        touched = set(vals) | set(m2m) | set(o2m)
         todo = [f for f in self._f_stored_computed
                 if not f.depends or any(d.partition(".")[0] in touched for d in f.depends)]
         if todo and touched:
@@ -578,7 +648,13 @@ class Model:
         raw = r.get("__raw__", {})
         out = {}
         for k, f in self._fields.items():
-            if k not in r or isinstance(f, F.One2many) or (f.compute is not None and not f.store):
+            if isinstance(f, F.One2many):
+                child = registry.get(f.comodel)
+                if child is not None and child._embedded and r.get("id"):
+                    lines = self.env[f.comodel].search(Filter.eq(f.inverse, r["id"]), order="id")
+                    out[k] = [{kk: vv for kk, vv in ln._sync_payload().items() if kk != f.inverse} for ln in lines]
+                continue
+            if k not in r or (f.compute is not None and not f.store):
                 continue
             v = raw.get(k, r.get(k))
             out[k] = None if isinstance(v, (bytes, memoryview)) else v

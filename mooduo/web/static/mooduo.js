@@ -659,3 +659,15 @@
     }, 10000);
   }
 })();
+
+// Foto/imagem do registro: mostra a escolhida na hora (vai para o servidor ao salvar).
+document.addEventListener('change', (ev) => {
+  const inp = ev.target.closest && ev.target.closest('[data-image-input]');
+  if (!inp || !inp.files || !inp.files[0]) return;
+  const box = inp.closest('.o-image');
+  let img = box.querySelector('img');
+  if (!img) { img = document.createElement('img'); img.alt = ''; box.prepend(img); }
+  img.src = URL.createObjectURL(inp.files[0]);
+  box.classList.add('has-image');
+  const empty = box.querySelector('.o-image-empty'); if (empty) empty.remove();
+});

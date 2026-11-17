@@ -12,15 +12,31 @@
 {% set cls = el.get('class') or '' %}
 {% if el.tag == 'sheet' %}{{ form_children(el, R) }}
 {% elif el.tag == 'header' %}
+{% elif el.tag == 'div' and 'oe_button_box' in cls %}
+  {# Botões inteligentes (Odoo): números-chave do registro, só leitura. Some quando não há o que mostrar. #}
+  {% set stats = el.findall('field') %}
+  <div class="o-button-box" role="list">
+  {% for fe in stats %}{% if not R.hidden(fe) %}{% set f = R.f(fe.get('name')) %}{% set v = R.raw(f.name) %}
+    {% set href = fe.get('href') %}
+    <{{ 'a' if href else 'div' }} class="o-smart {{ fe.get('class') or '' }}" role="listitem" {% if href %}href="{{ href|replace('{id}', R.values.get('id')|string) }}"{% endif %}>
+      {% if fe.get('icon') %}<span class="o-smart-ico" aria-hidden="true">{{ ui.icon(fe.get('icon')) }}</span>{% endif %}
+      {% set disp = R.display(R.values, f.name, fe.get('widget')) %}
+      <span class="o-smart-text"><b class="num">{{ disp or '—' }}{% if disp and fe.get('suffix') %} <small>{{ R.raw(fe.get('suffix')) or '' }}</small>{% endif %}</b><span>{{ fe.get('string') or f.string }}</span></span>
+    </{{ 'a' if href else 'div' }}>
+  {% endif %}{% endfor %}
+  </div>
 {% elif el.tag == 'div' and 'oe_title' in cls %}
   {% set h = el.find('h1') %}{% set fe = h.find('field') if h is not none else el.find('.//field') %}
+  {% set img = el.find("field[@widget='image']") %}
   {% if fe is not none %}{% set f = R.f(fe.get('name')) %}
-  <div class="o-title {% if el.get('avatar') %}o-title-with-avatar{% endif %}">
+  <div class="o-title {% if el.get('avatar') or img is not none %}o-title-with-avatar{% endif %}">
     <div>
       <label for="f-{{ f.name }}" class="o-title-label">{{ fe.get('string') or f.string }}</label>
       <h1>{% if R.readonly(fe) %}<span class="o-readonly">{{ R.display(R.values, f.name) }}</span>{% else %}<input id="f-{{ f.name }}" name="{{ f.name }}" value="{{ R.input(f.name) }}" {% if R.required(fe) %}required{% endif %} {% if R.is_new %}autofocus{% endif %} placeholder="{{ fe.get('placeholder') or '' }}">{% endif %}</h1>
+      {% set sub = el.find("div[@name='subtitle']") %}{% if sub is not none %}<div class="o-title-sub">{{ form_children(sub, R) }}</div>{% endif %}
     </div>
-    {% if el.get('avatar') %}<span class="o-avatar o-avatar-photo" aria-hidden="true">{{ (R.raw(el.get('avatar')) or '?')|initials }}</span>{% endif %}
+    {% if img is not none and not R.hidden(img) %}{{ image_widget(img, R) }}
+    {% elif el.get('avatar') %}<span class="o-avatar o-avatar-photo" aria-hidden="true">{{ (R.raw(el.get('avatar')) or '?')|initials }}</span>{% endif %}
   </div>
   {% endif %}
 {% elif el.tag == 'group' and el.get('collapsible') in ('1', 'True') %}
@@ -33,7 +49,8 @@
   </details>
 {% elif el.tag == 'group' %}
   {% if R.subgroups(el) %}
-  <div class="o-inner-group">{% for c in el %}{% if c.tag == 'group' %}{{ group_col(c, R) }}{% else %}{{ form_el(c, R) }}{% endif %}{% endfor %}</div>
+  {% if el.get('string') %}<div class="o-group-title o-section-title">{{ el.get('string') }}</div>{% endif %}
+  <div class="o-inner-group {{ el.get('class') or '' }}">{% for c in el %}{% if c.tag == 'group' %}{{ group_col(c, R) }}{% else %}{{ form_el(c, R) }}{% endif %}{% endfor %}</div>
   {% else %}<div class="o-inner-group">{{ group_col(el, R) }}</div>{% endif %}
 {% elif el.tag == 'notebook' %}
   {% set pages = R.pages(el) %}{% set act = R.active_page(el) %}
@@ -54,6 +71,16 @@
 {% elif el.tag in ('div', 'p', 'span', 'b', 'small', 'h2', 'label') %}<{{ el.tag }}{% if cls %} class="{{ cls }}"{% endif %}>{{ el.text or '' }}{{ form_children(el, R) }}</{{ el.tag }}>{{ el.tail or '' }}
 {% endif %}
 {% endif %}
+{%- endmacro %}
+
+{% macro image_widget(el, R) -%}
+{% set f = R.f(el.get('name')) %}{% set has = R.raw(f.name) and R.values.get('id') %}
+<label class="o-image {% if has %}has-image{% endif %}" title="{{ 'Trocar imagem' if has else 'Enviar imagem' }}">
+  {% if has %}<img src="/imagem/{{ R.cls._name }}/{{ R.values.get('id') }}/{{ f.name }}?v={{ R.values.get('version') or '' }}" alt="{{ f.string }}">
+  {% else %}<span class="o-image-empty" aria-hidden="true">{{ ui.icon('image') }}</span>{% endif %}
+  {% if not R.readonly(el) %}<input type="file" name="{{ f.name }}" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="{{ f.string }}" data-image-input>
+  <span class="o-image-hint">{{ 'Trocar' if has else 'Imagem' }}</span>{% endif %}
+</label>
 {%- endmacro %}
 
 {% macro group_col(el, R) -%}

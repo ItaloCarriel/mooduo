@@ -869,6 +869,38 @@ code.o-domain { font-family: var(--mooduo-font-mono); font-size: 12px; backgroun
 .o-picker .o-pk-more { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
 .o-grid[data-grid] [data-pick-label] { display: inline-block; min-height: 1.4em; }
 
+/* ---------------------------------------------------------------- ficha: topo estratégico (Odoo) */
+.o-form-sheet input, .o-form-sheet .o-readonly, .o-smart b { font-variant-numeric: tabular-nums; }
+.o-button-box { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0; margin: -6px 0 14px;
+  border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md); overflow: hidden; width: fit-content; margin-left: auto; }
+.o-smart { display: flex; align-items: center; gap: 10px; min-width: 150px; padding: 8px 16px; color: var(--mooduo-text);
+  text-decoration: none; background: var(--mooduo-surface); border-left: 1px solid var(--mooduo-border); }
+.o-smart:first-child { border-left: 0; }
+a.o-smart:hover { background: var(--mooduo-primary-tint); }
+.o-smart-ico .o-icon { width: 20px; height: 20px; color: var(--mooduo-primary); }
+.o-smart-text { display: flex; flex-direction: column; line-height: 1.15; }
+.o-smart-text b { font-size: 15px; font-weight: 600; white-space: nowrap; }
+.o-smart-text b small { font-size: 11px; font-weight: 500; color: var(--mooduo-text-muted); text-transform: uppercase; }
+.o-smart-text > span { font-size: 12px; color: var(--mooduo-text-muted); white-space: nowrap; }
+.o-title-sub { margin-top: 6px; display: flex; gap: 8px; align-items: center; }
+.o-section-title { margin-top: 8px; }
+/* foto/imagem do registro: miniatura que vira botão de envio */
+.o-image { position: relative; flex: none; width: 96px; height: 96px; border-radius: var(--mooduo-radius-lg); cursor: pointer;
+  border: 1px dashed var(--mooduo-border-strong); background: var(--mooduo-bg); display: grid; place-items: center; overflow: hidden; }
+.o-image.has-image { border-style: solid; border-color: var(--mooduo-border); background: var(--mooduo-surface); }
+.o-image img { width: 100%; height: 100%; object-fit: contain; }
+.o-image-empty .o-icon { width: 32px; height: 32px; color: var(--mooduo-text-muted); }
+.o-image input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.o-image-hint { position: absolute; bottom: 0; left: 0; right: 0; font-size: 11px; text-align: center; padding: 2px 0;
+  background: rgba(27, 29, 33, .55); color: #fff; opacity: 0; transition: opacity .15s; }
+.o-image:hover .o-image-hint, .o-image:focus-within .o-image-hint { opacity: 1; }
+.o-image:focus-within { outline: 2px solid var(--mooduo-primary); outline-offset: 2px; }
+/* papéis (cliente, fornecedor…): caixas lado a lado em uma linha */
+.o-inner-group:has(> .o-flags) { grid-template-columns: 1fr; }
+.o-group.o-flags { flex-direction: row; flex-wrap: wrap; gap: 6px 22px; align-items: center; }
+.o-group.o-flags > .o-group-title { flex-basis: 100%; }
+.o-group.o-flags > .o-field-check { min-height: 0; padding-top: 0; }
+@media (max-width: 760px) { .o-button-box { width: 100%; } .o-smart { flex: 1 1 45%; } .o-image { width: 72px; height: 72px; } }
 /* Item da entrada: janela enxuta */
 .o-item-modal .o-item-title { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 0 0 10px; font-size: 1rem; }
 .o-item-botoes { display: flex; gap: 8px; margin-top: 8px; }

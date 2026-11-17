@@ -1,0 +1,32 @@
+name: mooduo_core
+display_name: "Núcleo"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
+license: "Proprietary"
+author: "Mooduo"
+category: "Técnico"
+summary: "ORM, empresas (CNPJ), usuários, produtos e clientes com regras multi-empresa e RLS"
+application: false
+countries: [br]
+runtime: both
+depends: []
+auto_install: false
+models:
+  - core.company
+  - core.user
+  - core.produto
+  - core.parceiro
+multi_company:
+  transactional_models: []
+  shared_models_allowed: [core.produto, core.parceiro]
+  company_field: company_id
+sync:
+  contract_version: 1
+  publish:
+    - core.produto.criado@v1
+    - core.produto.alterado@v1
+    - core.parceiro.criado@v1
+    - core.parceiro.alterado@v1
+  conflict_policy:
+    core.produto: cloud_wins_audited
+    core.parceiro: field_merge

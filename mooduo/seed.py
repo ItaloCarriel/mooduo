@@ -225,7 +225,7 @@ def enrich_produtos(env, aux: dict, ids: dict) -> None:
             "preco_atacado": Decimal("26.90"), "quantidade_minima_atacado": Decimal("10"),
             "preco_prazo": Decimal("31.40"), "em_promocao": True, "preco_promocao": Decimal("27.90"),
             "promocao_inicio": dt.date(2026, 11, 1), "promocao_fim": dt.date(2026, 12, 31),
-            "origem_mercadoria": "0", "icms_cst_csosn": "102", "icms_aliquota": Decimal("20"),
+            "origem_mercadoria": "0", "icms_cst_csosn": "102", "icms_aliquota": "20",
             "icms_fecoep_percentual": Decimal("2"), "ibpt_aliquota_nacional": Decimal("12.5"),
             "pis_cst_saida": "01", "pis_percentual_saida": Decimal("1.65"), "cofins_cst_saida": "01",
             "cofins_percentual_saida": Decimal("7.6"), "cfop_saida": "5102",

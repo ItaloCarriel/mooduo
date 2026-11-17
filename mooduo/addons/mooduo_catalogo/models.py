@@ -189,7 +189,32 @@ Ncm._vals_hooks.append(_clean_digits(8, "O NCM"))
 Cest._vals_hooks.append(_clean_digits(7, "O CEST"))
 
 
+SIGLAS_ICMS = {"FF", "II", "NN"}
+
+
+def limpar_aliquota_icms(vals: dict) -> None:
+    """Percentual (19; 19,5; 20) ou sigla FF/II/NN; guarda como texto com vírgula."""
+    if "icms_aliquota" not in vals:
+        return
+    v = vals["icms_aliquota"]
+    if v is None or str(v).strip() == "":
+        vals["icms_aliquota"] = None
+        return
+    t = str(v).strip().upper().replace("%", "").strip()
+    if t in SIGLAS_ICMS:
+        vals["icms_aliquota"] = t
+        return
+    try:
+        n = Decimal(t.replace(",", "."))
+    except Exception:  # noqa: BLE001
+        raise ValueError("Alíquota de ICMS: informe um percentual (19, 19,5, 20…) ou FF, II ou NN.") from None
+    if n < 0 or n > 100:
+        raise ValueError("Alíquota de ICMS: o percentual vai de 0 a 100.")
+    vals["icms_aliquota"] = f"{n.normalize():f}".replace(".", ",")
+
+
 def _grupo_hook(model, vals, rec):
+    limpar_aliquota_icms(vals)
     if vals.get("ibs_cbs_classe_tributaria"):
         d = "".join(ch for ch in str(vals["ibs_cbs_classe_tributaria"]) if ch.isdigit())
         if len(d) != 6:
@@ -400,6 +425,7 @@ def produto_vals_hook(model, vals: dict, rec) -> dict:
     * datas de auditoria: última alteração de preço, empresa que cadastrou.
     """
     env = model.env
+    limpar_aliquota_icms(vals)
     cur = dict(rec._records[0]) if rec else {}
     for k in list(vals):
         f = Produto._fields.get(k)

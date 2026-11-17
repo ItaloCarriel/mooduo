@@ -186,7 +186,7 @@ CAMPOS: list[tuple] = [
     ("Tributação de Saída", "ICMS", "Origem", "origem_mercadoria", S(T.ORIGEM, "Origem da mercadoria", default="0")),
     ("Tributação de Saída", "ICMS", "CST/CSOSN", "icms_cst_csosn", S(T.CST_CSOSN, "CST / CSOSN do ICMS")),
     ("Tributação de Saída", "ICMS", "Classificação fiscal", "classificacao_fiscal", C("Classificação fiscal")),
-    ("Tributação de Saída", "ICMS", "Alíquota", "icms_aliquota", P("Alíquota de ICMS (%)")),
+    ("Tributação de Saída", "ICMS", "Alíquota", "icms_aliquota", C("Alíquota de ICMS", help="Um percentual (19, 19,5, 20…) ou a sigla FF (substituição tributária), II (isento) ou NN (não tributado).")),
     ("Tributação de Saída", "ICMS", "Alíquota de crédito", "icms_aliquota_credito",
      P("Alíquota de crédito (%)", help="Crédito de ICMS informado ao cliente do Simples Nacional.")),
     ("Tributação de Saída", "ICMS", "FECOEP", "icms_fecoep_percentual", P("FECOEP na venda (%)")),

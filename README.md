@@ -1,2 +1,126 @@
-# mooduo
-Mooduo — ERP/PDV modular híbrido (local-first + cloud) para o mercado brasileiro
+# Mooduo
+
+ERP + PDV híbrido (local-first + nuvem) e multi-empresa para varejo, restaurantes e prestadores de serviço.
+A arquitetura completa está em [`docs/Mooduo_Arquitetura_Hibrida.md`](docs/Mooduo_Arquitetura_Hibrida.md).
+
+> **Situação:** primeira fatia executável (v0.1.0): `mooduo_core` + `mooduo_sync` (lado do nó) + nuvem simulada.
+> PDV, fiscal, restaurante e OS ainda são só manifestos ("Em breve" na tela de Módulos).
+
+## Rodar no Windows (Docker Desktop)
+
+Pré-requisito: [Docker Desktop](https://www.docker.com/products/docker-desktop/) instalado e aberto.
+
+```powershell
+cd C:\PROJETOS
+git clone https://github.com/ItaloCarriel/mooduo.git
+cd mooduo
+copy .env.example .env        # opcional: tudo tem valor padrão
+docker compose up --build
+```
+
+Quando aparecer `Uvicorn running on http://0.0.0.0:8080`, abra:
+
+| O quê | Endereço |
+|---|---|
+| **Mooduo (nó local)** | http://localhost:8080 |
+| Nuvem simulada (eventos recebidos por empresa) | http://localhost:8090 |
+| Saúde (JSON) | http://localhost:8080/health |
+| PostgreSQL 16 (opcional, p/ DBeaver/pgAdmin) | `localhost:5433`, usuário `postgres`, senha `postgres` |
+
+A porta 8069 **não** é usada de propósito, para não confundir com o Odoo.
+
+**Logins de demonstração** (senha de todos: `mooduo`):
+
+| Usuário | Empresas que acessa |
+|---|---|
+| `admin` | A, B e C (use o seletor no topo e "Ver todas") |
+| `ana` | Empresa A · Empório Central (varejo) |
+| `bruno` | Empresa B · Cantina da Praça (restaurante, filial da A) |
+| `carla` | Empresa C · Oficina Técnica Norte (serviços) |
+
+Parar: `Ctrl+C` e depois `docker compose down`. Zerar o banco e recriar a demonstração: `docker compose down -v`.
+
+### Ver o "híbrido" funcionando
+
+1. Cadastre um produto: o indicador no topo mostra **"1 registro aguardando envio"**.
+2. Em até 20 s (ou clicando em **Sincronização → Enviar agora**) ele vai para a nuvem e o indicador volta a **"Tudo sincronizado"**. Confira em http://localhost:8090.
+3. Simule a internet caindo: `docker compose stop cloud`. Continue cadastrando: tudo é salvo e o topo mostra **"Operando local"**.
+4. `docker compose start cloud`: os registros pendentes são enviados sozinhos, sem duplicar.
+
+### Testes
+
+```powershell
+.\scripts\test.ps1            # roda o pytest dentro do container, contra o Postgres do compose
+```
+
+Linux/macOS/WSL: `make test` (ou `./scripts/test.sh`). Sem Docker: `pip install -r requirements-dev.txt pgserver` e `python -m pytest` (sobe um PostgreSQL embutido), ou defina `MOODUO_TEST_ADMIN_DATABASE_URL`.
+
+## O que já existe
+
+| Item | Onde |
+|---|---|
+| Manifesto de módulo `mooduo_module.yaml`, dependência implícita do núcleo, ordem topológica determinística, ciclo/ausência detectados, `auto_install`, propagação de desinstalação | `mooduo/modules/manifest.py` |
+| Ciclo de vida: estado por módulo (`mooduo_module_state`), migrações SQL versionadas por módulo (`mooduo_migration`) | `mooduo/modules/installer.py` |
+| ORM próprio fino: `create_batch` (API primária), `create`, `write` com versão, `archive` (soft delete), `search` com **filtros tipados** (`Filter.eq/in_/ilike/and_/or_…`, strings recusadas), `_compute_display_name`, recordsets | `mooduo/orm/` |
+| `clock.now()` com fuso (nunca `utcnow()`), HLC, **UUIDv7** gerado no nó | `mooduo/clock.py`, `mooduo/uuid7.py` |
+| Empresas (CNPJ, matriz `parent_id`, grupo), usuários com empresas permitidas + empresa ativa | `mooduo_core` |
+| Produto e Cliente com `company_id` nulo = **compartilhado** (`shared` gerado), compartilhamento seletivo (`core_compartilhamento`) | `mooduo_core` |
+| Regras por empresa no **ORM** e no **PostgreSQL** (RLS `FORCE` lendo `mooduo.allowed_company_ids`, definido por transação) | `mooduo_core/migrations/0001_core.sql` |
+| Outbox gravada **na mesma transação** do cadastro, com `idempotency_key`, `company_id`, `payload_sha256`, HLC | `mooduo_sync` |
+| Relay idempotente (`FOR UPDATE SKIP LOCKED`, lotes por empresa, backoff exponencial quando sem internet) | `mooduo_sync/models.py` |
+| Nuvem simulada: inbox com `ON CONFLICT DO NOTHING`, rejeição de `company_mismatch`, conferência de SHA-256, versão monotônica | `cloud_stub/app.py` |
+| Interface pt-BR com a identidade do Brand Book | `mooduo/web/` |
+
+### Por que esta stack
+
+Python 3.12 + FastAPI + **psycopg 3** (sem SQLAlchemy): o documento pede um ORM próprio e fino sobre SQL, com os padrões do
+Odoo 19 (lote, domínios tipados, regras de registro). Usar o psycopg direto deixa o SQL de RLS, `FOR UPDATE SKIP LOCKED` e
+outbox explícito e testável. Jinja2 renderizado no servidor mantém a primeira fatia sem build de front-end. PostgreSQL 16.
+
+### Segurança multi-empresa (duas barreiras)
+
+1. O ORM aplica a regra de registro: transacionais exigem `company_id ∈ empresas permitidas`; cadastros aceitam
+   global (`NULL`), da empresa ou compartilhado com ela.
+2. O banco repete a regra com **RLS FORCE**. A aplicação conecta como `mooduo_app` (`NOSUPERUSER NOBYPASSRLS`, dono
+   das tabelas), e cada transação faz `set_config('mooduo.allowed_company_ids', …, true)`. Mesmo um SQL escrito à mão
+   não enxerga nem grava em outra empresa. Só o *bootstrap* usa o superusuário, para criar o papel e o banco.
+
+## Interface
+
+- Uma tarefa principal por tela, com botão primário grande (≥ 56 px).
+- No máximo 5 campos por seção visível; o opcional fica em "Mais detalhes".
+- Palavras simples: "3 registros aguardando envio", "Operando local", "Na nuvem".
+- Avisos rápidos: verde para sucesso, vermelho com o que fazer em caso de erro, âmbar calmo quando estiver sem internet.
+- Botões mostram "Salvando…" enquanto processam. Só ações destrutivas (Arquivar) pedem confirmação.
+- O indicador de sincronização fica sempre visível no topo (cor, ponto e texto) e se atualiza a cada 10 s.
+- As cores e fontes seguem o Brand Book: Verde Mooduo `#0B6B57`, Azul Nuvem `#2F5BD3`, Grafite, Papel, Sora,
+  IBM Plex Sans e JetBrains Mono. As variáveis `--mooduo-*` ficam em `mooduo/web/static/mooduo.css`. As fontes vêm do
+  Google Fonts e, sem internet, a tela usa fontes do sistema.
+
+## Estrutura
+
+```
+docker-compose.yml   Dockerfile   .env.example   Makefile   scripts/test.ps1
+mooduo/
+  orm/               fields, domain (Filter), env (empresa ativa/permitidas), model (create_batch…)
+  modules/           manifest (dependências), installer (estado + migrações)
+  addons/
+    mooduo_core/     mooduo_module.yaml · migrations/0001_core.sql · models.py
+    mooduo_sync/     mooduo_module.yaml · migrations/0001_sync.sql · models.py (outbox + relay)
+    mooduo_fiscal_br, mooduo_financeiro, mooduo_pos_base, mooduo_pos_retail,
+    mooduo_pos_restaurant, mooduo_service      (só manifestos — planejados)
+  web/               app.py (FastAPI), templates/, static/
+  seed.py            3 empresas, 4 usuários, produtos e clientes de demonstração
+cloud_stub/          receptor de nuvem simulado (porta 8090)
+tests/               pytest: manifestos, ORM, isolamento entre empresas, outbox, relay, telas
+docs/                documento de arquitetura
+```
+
+## Ainda não feito (próximas fatias)
+
+- PDV varejo/restaurante, fiscal (NFC-e/NF-e/NFS-e), financeiro e OS: só existem como manifestos.
+- Listas de preço por empresa (`core_lista_preco_item`): hoje há um `preco_base` no produto.
+- Lado nuvem → nó (inbox aplicada, cursor por stream, conflitos "nuvem vence" auditados).
+- mTLS/assinatura Ed25519 entre nó e nuvem; verificação de assinatura de empresas por nó na nuvem.
+- Migrações com `down` (rollback), desinstalação bloqueada por outbox pendente, criptografia em repouso e backup agendado.
+- Edição de produto/cliente pela tela (a API do ORM já tem `write`).

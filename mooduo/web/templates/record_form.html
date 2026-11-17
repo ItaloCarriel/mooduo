@@ -33,11 +33,11 @@
         {% for b in header_buttons %}
         <form method="post" action="/acoes/{{ b.id }}/executar"><input type="hidden" name="ids" value="{{ record.id }}"><input type="hidden" name="back" value="{{ cfg.base }}/{{ record.id }}"><button class="o-btn {{ 'o-btn-primary' if b.primary else 'o-btn-secondary' }}" type="submit">{{ b.string }}</button></form>
         {% endfor %}
-        <form method="post" action="{{ cfg.base }}/{{ record.id }}/arquivar" data-confirm="{{ record.display_name }} {{ cfg.archive_one }}" data-confirm-title="Arquivar este {{ cfg.one }}?" data-confirm-ok="Arquivar">
+        <form method="post" action="{{ cfg.base }}/{{ record.id }}/arquivar" data-confirm="{{ record.display_name }} {{ cfg.archive_one }}" data-confirm-title="Arquivar {{ 'esta' if cfg.female else 'este' }} {{ cfg.one }}?" data-confirm-ok="Arquivar">
           <button class="o-btn o-btn-secondary" type="submit">{{ ui.icon('archive') }} Arquivar</button>
         </form>
         {% else %}
-        <span class="o-muted small">Será criado em <b>{{ ctx.active_company }}</b>.</span>
+        {% if not cfg.admin_only %}<span class="o-muted small">Será criado em <b>{{ ctx.active_company }}</b>.</span>{% endif %}
         {% endif %}
       </div>
       {% if has_sync %}{{ ui.statusbar([('novo', 'Novo'), ('pending', 'Aguardando envio'), ('synced', 'Na nuvem')], 'novo' if is_new else ('synced' if record.sync_status == 'synced' else 'pending')) }}{% endif %}

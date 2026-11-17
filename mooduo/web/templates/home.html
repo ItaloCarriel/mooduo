@@ -21,7 +21,7 @@
     {% endfor %}
   </div>
   <p class="o-home-foot">
-    Você está em <b>{{ ctx.active_company }}</b>{% if ctx.show_all %}, vendo todas as suas empresas{% endif %}
+    Você está em <b>{{ ctx.active_company }}</b>{% if ctx.modo == 'todas' %}, vendo todas as suas empresas{% elif ctx.modo == 'filiais' %}, vendo também as filiais{% elif ctx.show_all %}, vendo dados de {{ ctx.company_ids|length }} empresas{% endif %}
     · {{ plural(n_prod, 'produto', 'produtos') }} · {{ plural(n_cli, 'cliente', 'clientes') }}
   </p>
 </section>

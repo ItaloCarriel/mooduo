@@ -53,12 +53,13 @@ def test_conversao_de_valores_com_mensagens_claras():
 # --------------------------------------------------------------------------- valores e isolamento
 def test_valor_por_empresa_nao_vaza_para_outra(make_env):
     with make_env("A", allowed="AB") as env:
+        antes = {e.event_id for e in env["sync.outbox"].search(Filter.eq("aggregate_type", "settings.value"))}
         assert S.get_value(env, "catalogo.exigir_ncm") is False          # padrão
         assert S.set_values(env, {"catalogo.exigir_ncm": True, "catalogo.unidade_padrao": "kg"}) == [
             "catalogo.exigir_ncm", "catalogo.unidade_padrao"]
         assert S.get_value(env, "catalogo.exigir_ncm") is True
         assert S.set_values(env, {"catalogo.exigir_ncm": True}) == []   # nada mudou: sem evento novo
-        ev = env["sync.outbox"].search(Filter.eq("aggregate_type", "settings.value"))
+        ev = [e for e in env["sync.outbox"].search(Filter.eq("aggregate_type", "settings.value")) if e.event_id not in antes]
         assert len(ev) == 2 and {e.company_id for e in ev} == {env.company_id}
         # Mesmo vendo A e B, a empresa ativa B continua com o padrão
     with make_env("B", allowed="B") as env:

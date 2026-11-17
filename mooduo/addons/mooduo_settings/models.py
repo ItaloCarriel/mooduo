@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import uuid
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -21,6 +22,7 @@ from typing import Any
 import yaml
 from psycopg.types.json import Jsonb
 
+from mooduo.addons.mooduo_core.models import Company, ancestors, is_admin  # noqa: F401  (is_admin reexportado)
 from mooduo.modules.manifest import ManifestError, load_manifests
 from mooduo.orm import AccessError, Filter, Model, computed, fields
 
@@ -214,12 +216,6 @@ class SettingValue(Model):
             r.display_name = f"{r.key} ({'global' if r.company_id is None else 'empresa'})"
 
 
-def is_admin(env) -> bool:
-    """Usuário de sistema (sem user_id: seed, testes, relay) é tratado como administrador."""
-    if env.user_id is None:
-        return True
-    row = env.conn.execute("SELECT is_admin FROM core_user WHERE id=%s AND ativo", (env.user_id,)).fetchone()
-    return bool(row and row[0])
 
 
 def _scope_filter(env, d: SettingDef):
@@ -230,12 +226,35 @@ def _scope_filter(env, d: SettingDef):
     return Filter.eq("company_id", env.company_id)
 
 
-def get_values(env, keys: list[str]) -> dict[str, Any]:
-    """Valor efetivo de cada chave: o gravado (da empresa ativa ou global) ou o padrão."""
-    out: dict[str, Any] = {}
-    defs = {k: definition(k) for k in keys}
+@contextmanager
+def for_company(env, company_id):
+    """Ambiente na empresa ``company_id`` (e matrizes dela), para ler/gravar as configurações dela.
+
+    Usado pela herança (a filial lê o valor da matriz) e pela tela da empresa (administrador).
+    O contexto do banco volta ao do ambiente original no final.
+    """
+    from mooduo.orm import Environment
+
+    ids = list(dict.fromkeys([*env.company_ids, company_id, *[a for a, _n in ancestors(env.conn, company_id)]]))
+    e2 = Environment(env.conn, user_id=env.user_id, company_id=company_id, company_ids=ids,
+                     node_id=env.node_id, node_tag=env.node_tag)
+    e2.apply_db_context()
+    try:
+        yield e2
+    finally:
+        env.apply_db_context()
+
+
+def get_values_info(env, keys: list[str]) -> dict[str, dict]:
+    """Valor efetivo de cada chave e de onde ele vem.
+
+    ``source``: ``empresa`` (gravado nesta empresa), ``herdado`` (da matriz; ``from`` = nome),
+    ``global`` (vale para todas) ou ``padrao`` (ninguém mudou).
+    """
+    out: dict[str, dict] = {}
     if not keys:
         return out
+    defs = {k: definition(k) for k in keys}
     rows = env["settings.value"].search(Filter.and_(
         Filter.in_("key", keys),
         Filter.or_(Filter.is_null("company_id"),
@@ -244,11 +263,38 @@ def get_values(env, keys: list[str]) -> dict[str, Any]:
     stored: dict[str, Any] = {}
     for r in rows:
         d = defs[r.key]
-        if (d.scope == "global") == (r.company_id is None):
+        if (d.scope == "global") == (r.company_id is None) and r.value is not None:
             stored[r.key] = r.value
+    inherited: dict[str, tuple] = {}
+    missing = [k for k, d in defs.items() if d.scope == "company" and k not in stored]
+    if missing and env.company_id:
+        chain = ancestors(env.conn, env.company_id)
+        if chain:
+            # a filial sem valor próprio usa o da matriz mais próxima que tiver (herança)
+            with for_company(env, env.company_id) as e2:
+                found = e2.conn.execute(
+                    "SELECT company_id, key, value FROM settings_value WHERE deleted_at IS NULL"
+                    " AND key = ANY(%s) AND company_id = ANY(%s) AND value IS NOT NULL",
+                    (missing, [a for a, _n in chain])).fetchall()
+            by = {(c, k): v for c, k, v in found}
+            for k in missing:
+                for cid, nome in chain:
+                    if (cid, k) in by:
+                        inherited[k] = (by[(cid, k)], nome)
+                        break
     for k, d in defs.items():
-        out[k] = stored[k] if stored.get(k) is not None else d.default_value()
+        if k in stored:
+            out[k] = {"value": stored[k], "source": "global" if d.scope == "global" else "empresa", "from": None}
+        elif k in inherited:
+            out[k] = {"value": inherited[k][0], "source": "herdado", "from": inherited[k][1]}
+        else:
+            out[k] = {"value": d.default_value(), "source": "padrao", "from": None}
     return out
+
+
+def get_values(env, keys: list[str]) -> dict[str, Any]:
+    """Valor efetivo de cada chave: o da empresa ativa, o herdado da matriz, o global ou o padrão."""
+    return {k: v["value"] for k, v in get_values_info(env, keys).items()}
 
 
 def get_value(env, key: str) -> Any:
@@ -268,7 +314,7 @@ def set_values(env, values: dict[str, Any]) -> list[str]:
             continue
         rec = Model_.search(Filter.and_(Filter.eq("key", key), _scope_filter(env, d)))
         if rec:
-            rec.write({"value": Jsonb(val)})
+            rec.write({"value": val})
         else:
             row = {"key": key, "value": val}
             if d.scope == "global":
@@ -278,6 +324,48 @@ def set_values(env, values: dict[str, Any]) -> list[str]:
             Model_.create(row)
         changed.append(key)
     return changed
+
+
+def set_company_values(env, company_id, values: dict[str, Any]) -> list[str]:
+    """Grava configurações de uma empresa (tela da empresa), mesmo que não seja a ativa."""
+    parsed = {k: definition(k).parse(v) for k, v in values.items() if v not in (None, "")}
+    if not parsed:
+        return []
+    with for_company(env, company_id) as e2:
+        return set_values(e2, parsed)
+
+
+# Campos de configuração que aparecem no cadastro da empresa (Configurações Gerais › Empresas)
+COMPANY_SETTINGS = {"fuso": "geral.fuso", "moeda": "geral.moeda"}
+
+
+def _company_settings_fields() -> None:
+    try:
+        for name, key in COMPANY_SETTINGS.items():
+            if name in Company._fields:
+                continue
+            d = definition(key)
+            Company._add_field(name, fields.Selection(d.options, d.label, store=False, help=d.help))
+    except Exception:  # noqa: BLE001 — definições indisponíveis (instalação parcial)
+        return
+    Company._virtual_settings = dict(COMPANY_SETTINGS)
+    Company._virtual_apply = staticmethod(set_company_values)
+
+
+def company_form_values(env, company_id) -> dict:
+    """Valores de fuso/moeda de uma empresa para a tela (com herança da matriz)."""
+    keys = list(COMPANY_SETTINGS.values())
+    if company_id is None:
+        info = get_values_info(env, keys)
+    else:
+        with for_company(env, company_id) as e2:
+            info = get_values_info(e2, keys)
+    return {name: info[key]["value"] for name, key in COMPANY_SETTINGS.items()} | {
+        "__herdado__": {name: info[key]["from"] for name, key in COMPANY_SETTINGS.items()
+                        if info[key]["source"] == "herdado"}}
+
+
+_company_settings_fields()
 
 
 # ---------------------------------------------------------------------------

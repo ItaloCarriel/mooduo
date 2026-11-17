@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Configurações Gerais › Empresas e Usuários (como Configurações › Usuários e Empresas do Odoo).
+     Só administradores. No máximo 5 campos por bloco; o essencial primeiro. -->
+<mooduo>
+  <!-- ============================================================ Empresas -->
+  <view id="mooduo_settings.empresa_list" model="core.company" type="list" priority="10">
+    <list string="Empresas">
+      <field name="razao_social" widget="tree_link"/>
+      <field name="nome_fantasia"/>
+      <field name="cnpj" widget="document" class="mono"/>
+      <field name="municipio"/>
+      <field name="uf"/>
+      <field name="regime_tributario"/>
+    </list>
+  </view>
+  <view id="mooduo_settings.empresa_form" model="core.company" type="form" priority="10">
+    <form string="Empresa">
+      <sheet>
+        <div class="oe_title">
+          <h1><field name="nome_fantasia" placeholder="Nome fantasia (ex.: Loja Centro)"/></h1>
+        </div>
+        <group name="main">
+          <group name="identificacao" string="Identificação">
+            <field name="razao_social" required="1"/>
+            <field name="cnpj" class="mono" widget="digits" placeholder="Só os 14 números" required="1"/>
+            <field name="parent_id"/>
+            <field name="segmento" required="1"/>
+            <field name="regime_tributario" required="1"/>
+          </group>
+          <group name="fiscal" string="Inscrições e região">
+            <field name="inscricao_estadual" class="mono" placeholder="Números ou ISENTO"/>
+            <field name="inscricao_municipal" class="mono"/>
+            <field name="fuso"/>
+            <field name="moeda"/>
+          </group>
+        </group>
+        <notebook>
+          <page name="endereco" string="Endereço">
+            <group name="endereco_main">
+              <group name="endereco_rua" string="Rua">
+                <field name="cep" class="mono" widget="digits" placeholder="69005010"/>
+                <field name="logradouro"/>
+                <field name="numero"/>
+                <field name="complemento"/>
+                <field name="bairro"/>
+              </group>
+              <group name="endereco_cidade" string="Cidade">
+                <field name="municipio"/>
+                <field name="uf" required="1"/>
+                <field name="municipio_ibge" class="mono" widget="digits" required="1"/>
+              </group>
+            </group>
+          </page>
+          <page name="contato" string="Contato e logo">
+            <group name="contato_main">
+              <group name="contato_dados" string="Contato">
+                <field name="telefone" widget="phone"/>
+                <field name="email" widget="email"/>
+              </group>
+              <group name="contato_logo" string="Logo (opcional)">
+                <field name="logo" help="PNG ou JPG, até 5 MB."/>
+              </group>
+            </group>
+          </page>
+        </notebook>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_settings.empresa_search" model="core.company" type="search" priority="10">
+    <search string="Buscar empresa, CNPJ…">
+      <field name="razao_social"/>
+      <field name="nome_fantasia"/>
+      <field name="cnpj" digits="1"/>
+      <field name="municipio"/>
+      <separator/>
+      <filter name="arquivados" string="Arquivadas" domain='[["ativo", "=", false]]'/>
+    </search>
+  </view>
+
+  <!-- ============================================================ Usuários -->
+  <view id="mooduo_settings.usuario_list" model="core.user" type="list" priority="10">
+    <list string="Usuários">
+      <field name="nome" widget="link"/>
+      <field name="login" class="mono"/>
+      <field name="company_id"/>
+      <field name="company_ids"/>
+      <field name="is_admin"/>
+    </list>
+  </view>
+  <view id="mooduo_settings.usuario_form" model="core.user" type="form" priority="10">
+    <form string="Usuário">
+      <sheet>
+        <div class="oe_title">
+          <h1><field name="nome" placeholder="Nome da pessoa" required="1"/></h1>
+        </div>
+        <group name="main">
+          <group name="acesso" string="Acesso">
+            <field name="login" class="mono" placeholder="ex.: ana.souza" required="1"/>
+            <field name="nova_senha" widget="password" string="Senha" placeholder="Mínimo de 6 caracteres"/>
+            <field name="is_admin"/>
+            <field name="ativo"/>
+          </group>
+          <group name="empresas" string="Empresas">
+            <field name="company_ids" widget="many2many_checkboxes" required="1"/>
+            <field name="company_id" required="1"/>
+          </group>
+        </group>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_settings.usuario_search" model="core.user" type="search" priority="10">
+    <search string="Buscar usuário ou login…">
+      <field name="nome"/>
+      <field name="login"/>
+      <separator/>
+      <filter name="administradores" string="Administradores" domain='[["is_admin", "=", true]]'/>
+      <separator/>
+      <filter name="arquivados" string="Arquivados" domain='[["ativo", "=", false]]'/>
+    </search>
+  </view>
+</mooduo>

@@ -58,6 +58,8 @@ class Model:
     _embedded: bool = False
     # Ganchos fn(model, vals, rec) -> vals, chamados antes de gravar (rec=None na criação).
     _vals_hooks: list = []
+    # Modelos sem deleted_at arquivam desligando este campo booleano.
+    _active_field: str = "ativo"
 
     _fields: dict[str, F.Field] = {}
 
@@ -243,7 +245,8 @@ class Model:
         ids = [r["id"] for r in rows if r.get("id")]
         for f in cls._f_m2m:
             with env.conn.cursor() as cur:
-                cur.execute(sql.SQL("SELECT a, b FROM {} WHERE a = ANY(%s)").format(sql.Identifier(f.relation)), (ids,))
+                cur.execute(sql.SQL("SELECT {a}, {b} FROM {t} WHERE {a} = ANY(%s)").format(
+                    a=sql.Identifier(f.column1), b=sql.Identifier(f.column2), t=sql.Identifier(f.relation)), (ids,))
                 pairs = cur.fetchall()
             visible = set(env[f.comodel].browse({b for _a, b in pairs}).ids) if pairs else set()
             by: dict = {}
@@ -337,9 +340,10 @@ class Model:
         if ids and len(self.env[fld.comodel].browse(ids)) != len(set(ids)):
             raise AccessError(f"{self._name}.{fld.name}: registro relacionado inacessível")
         conn = self.env.conn
-        conn.execute(sql.SQL("DELETE FROM {} WHERE a = %s").format(sql.Identifier(fld.relation)), (rid,))
+        t, a, b_ = sql.Identifier(fld.relation), sql.Identifier(fld.column1), sql.Identifier(fld.column2)
+        conn.execute(sql.SQL("DELETE FROM {} WHERE {} = %s").format(t, a), (rid,))
         for b in dict.fromkeys(ids):
-            conn.execute(sql.SQL("INSERT INTO {} (a, b) VALUES (%s, %s)").format(sql.Identifier(fld.relation)), (rid, b))
+            conn.execute(sql.SQL("INSERT INTO {} ({}, {}) VALUES (%s, %s)").format(t, a, b_), (rid, b))
 
     def search(self, domain: Node = Filter.TRUE, *, order: str | None = None, limit: int | None = None,
                offset: int | None = None) -> "Model":
@@ -570,6 +574,11 @@ class Model:
 
     def archive(self) -> "Model":
         """Arquivamento (*soft delete*): cadastros nunca são apagados fisicamente."""
+        if "deleted_at" not in self._fields and isinstance(self._fields.get(self._active_field), F.Boolean):
+            for rec in self:  # empresas e usuários: "ativo" desligado, passando pelas regras do modelo
+                rec.write({self._active_field: False})
+            object.__setattr__(self, "_records", self.browse(self.ids)._records)
+            return self
         if "deleted_at" not in self._fields:
             raise ValueError(f"{self._name} não suporta arquivamento")
         return self._do_write({"deleted_at": clock.now()}, "arquivado")

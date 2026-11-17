@@ -285,10 +285,12 @@ class Many2many(Field):
     sql_type = ""
     ttype = "many2many"
 
-    def __init__(self, comodel: str, relation: str, string: str | None = None, **kw):
+    def __init__(self, comodel: str, relation: str, string: str | None = None, *, column1: str = "a",
+                 column2: str = "b", **kw):
         kw.setdefault("store", False)
         super().__init__(string, **kw)
         self.comodel, self.relation = comodel, relation
+        self.column1, self.column2 = column1, column2  # colunas da tabela de relação (este, comodel)
         self.readonly = kw.get("readonly", False)
 
     @property

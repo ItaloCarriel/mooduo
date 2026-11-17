@@ -1,0 +1,34 @@
+/* ==========================================================================
+   tokens/typography.css — Fonte: Brand Book v1.0 §05 (Tipografia) e §08.
+   Sora 600/700 = títulos · IBM Plex Sans = corpo/interface (números tabulares)
+   JetBrains Mono = código, logs e chaves fiscais.
+   Local-first: as fontes devem ser servidas localmente (assets/fonts/, OFL),
+   nunca dependentes de CDN em produção.
+   ========================================================================== */
+:root {
+  --mooduo-font-heading: "Sora", "IBM Plex Sans", system-ui, sans-serif;
+  --mooduo-font-body:    "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mooduo-font-mono:    "JetBrains Mono", ui-monospace, "Cascadia Mono", monospace;
+
+  --mooduo-weight-regular:  400;
+  --mooduo-weight-medium:   500;
+  --mooduo-weight-semibold: 600;
+  --mooduo-weight-bold:     700;
+
+  /* Escala (px) — corpo mínimo 16px (BB §05) */
+  --mooduo-fs-h1: 1.75rem;      /* 28px  Sora 700 */
+  --mooduo-fs-h2: 1.375rem;     /* 22px  Sora 600 */
+  --mooduo-fs-h3: 1.125rem;     /* 18px  Sora 600 */
+  --mooduo-fs-body: 1rem;       /* 16px  Plex 400 */
+  --mooduo-fs-body-touch: 1.25rem; /* 20px  Plex 400 (PDV toque) */
+  --mooduo-fs-small: 0.875rem;  /* 14px  Plex 400 (labels, metadados, retaguarda densa) */
+  --mooduo-fs-caption: 0.75rem; /* 12px  Plex 600 caps (badges, cabeçalho de coluna) */
+  --mooduo-fs-numeric: 1.25rem; /* 20px  Plex 600 tabular */
+  --mooduo-fs-numeric-pos: 2.25rem; /* 36px  total do PDV */
+
+  --mooduo-lh-body: 1.5;
+  --mooduo-lh-heading: 1.2;
+  --mooduo-tracking-heading: -0.02em;  /* tracking negativo em tamanhos grandes */
+  --mooduo-tracking-logo: -0.045em;    /* BB: logotipo −4,5% */
+  --mooduo-tracking-caps: 0.06em;
+}

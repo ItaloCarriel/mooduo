@@ -1,0 +1,38 @@
+/* ==========================================================================
+   tokens/spacing.css — base 4px; grid responsivo; alvos de toque.
+   Alvo de toque PDV ≥ 56px (Brand Book §06-A).
+   ========================================================================== */
+:root {
+  --mooduo-space-2xs: 2px;
+  --mooduo-space-xs: 4px;
+  --mooduo-space-sm: 8px;
+  --mooduo-space-md: 16px;
+  --mooduo-space-lg: 24px;
+  --mooduo-space-xl: 32px;
+  --mooduo-space-2xl: 48px;
+
+  /* Grid — desktop ≥ 1280px */
+  --mooduo-grid-columns: 12;
+  --mooduo-grid-gutter: 16px;
+  --mooduo-grid-margin: 24px;
+
+  /* Alturas de controle */
+  --mooduo-control-sm: 28px;
+  --mooduo-control-md: 36px;
+  --mooduo-control-lg: 44px;
+  --mooduo-control-xl: 56px;   /* PDV toque */
+  --mooduo-row-height: 40px;   /* retaguarda */
+  --mooduo-row-height-touch: 56px;
+
+  --mooduo-icon-inline: 16px;
+  --mooduo-icon-button: 20px;
+  --mooduo-icon-nav: 24px;
+  --mooduo-icon-pos: 28px;     /* BB §05: PDV 28–32px, sempre com rótulo */
+
+  --mooduo-sheet-max: 1140px;
+  --mooduo-modal-max: 600px;
+  --mooduo-control-panel-h: 56px;
+  --mooduo-z-dropdown: 100; --mooduo-z-sticky: 200; --mooduo-z-overlay: 900; --mooduo-z-toast: 1000;
+}
+@media (max-width: 1279px) { :root { --mooduo-grid-columns: 8; --mooduo-grid-gutter: 12px; --mooduo-grid-margin: 16px; } }
+@media (max-width: 767px)  { :root { --mooduo-grid-columns: 4; --mooduo-grid-gutter: 8px;  --mooduo-grid-margin: 12px; } }

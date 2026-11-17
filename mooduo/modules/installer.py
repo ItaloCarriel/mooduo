@@ -105,9 +105,12 @@ def install_all(conn: psycopg.Connection, addons_path: Path) -> list[str]:
     return order
 
 
-def module_overview(conn: psycopg.Connection, addons_path: Path) -> list[dict]:
-    """Lista para a tela de Módulos: ordem resolvida, profundidade, estado."""
-    manifests = load_manifests(addons_path)
+def module_overview(conn: psycopg.Connection, addons_path: Path, extra: dict | None = None) -> list[dict]:
+    """Lista para a tela de Módulos: ordem resolvida, profundidade, estado.
+
+    ``extra``: manifestos guardados no banco (módulos criados no Studio).
+    """
+    manifests = {**load_manifests(addons_path), **(extra or {})}
     states = {r[0]: r[1] for r in conn.execute("SELECT name, state FROM mooduo_module_state")}
     memo: dict = {}
     out = []
@@ -127,5 +130,6 @@ def module_overview(conn: psycopg.Connection, addons_path: Path) -> list[dict]:
             "state": states.get(name, "uninstalled"),
             "transactional_models": (m.multi_company or {}).get("transactional_models", []),
             "publish": (m.sync or {}).get("publish", []),
+            "data": m.path is None,
         })
     return out

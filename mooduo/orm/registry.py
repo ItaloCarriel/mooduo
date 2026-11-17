@@ -18,3 +18,7 @@ registry: Registry = Registry()
 # Ganchos chamados na MESMA transação após create/write: fn(recordset, action)
 # O mooduo_sync registra aqui o gravador da outbox.
 post_write_hooks: list[Callable] = []
+
+# Chamados ao abrir cada transação de ambiente: fn(conn). O mooduo_studio usa para
+# recarregar campos/modelos criados pela interface em outro processo.
+env_open_hooks: list[Callable] = []

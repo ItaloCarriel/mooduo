@@ -1,0 +1,51 @@
+/* ==========================================================================
+   components/sync-indicator.css — Indicador de Status Híbrido (exclusivo Mooduo)
+   Estados: synced | syncing | offline | conflict. Sempre ícone + texto (BB §05/§08).
+   Offline = "operando local", âmbar, NUNCA vermelho/"erro" (BB §03, §08).
+   ========================================================================== */
+.mo-sync {
+  --_fg: var(--mooduo-success); --_bg: var(--mooduo-success-soft);
+  display: inline-flex; align-items: center; gap: var(--mooduo-space-sm);
+  min-height: var(--mooduo-control-md); padding: 0 var(--mooduo-space-md) 0 var(--mooduo-space-sm);
+  border-radius: var(--mooduo-radius-pill); border: 0; background: var(--_bg); color: var(--_fg);
+  font: var(--mooduo-weight-semibold) var(--mooduo-fs-small)/1 var(--mooduo-font-body);
+  cursor: pointer; white-space: nowrap; transition: background-color var(--mooduo-motion-base);
+}
+.mo-sync:focus-visible { outline: none; box-shadow: var(--mooduo-focus-ring); }
+.mo-sync svg { width: var(--mooduo-icon-button); height: var(--mooduo-icon-button); flex: none; }
+.mo-sync__meta { font-weight: var(--mooduo-weight-regular); opacity: .9; }
+.mo-sync__count { min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--mooduo-radius-pill); background: var(--_fg); color: var(--mooduo-surface); font-size: var(--mooduo-fs-caption); display: inline-flex; align-items: center; justify-content: center; }
+
+.mo-sync[data-state="synced"]   { --_fg: var(--mooduo-success); --_bg: var(--mooduo-success-soft); }
+.mo-sync[data-state="syncing"]  { --_fg: var(--mooduo-syncing); --_bg: var(--mooduo-syncing-soft); }
+.mo-sync[data-state="syncing"] svg { animation: mo-sync-spin 1.2s linear infinite; }
+.mo-sync[data-state="offline"]  { --_fg: var(--mooduo-offline); --_bg: var(--mooduo-offline-soft); }
+.mo-sync[data-state="conflict"] { --_fg: var(--mooduo-danger);  --_bg: var(--mooduo-danger-soft); }
+@keyframes mo-sync-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .mo-sync[data-state="syncing"] svg { animation: none; } }
+/* Compacto (PDV com pouco espaço): oculta meta, mantém ícone + rótulo curto */
+.mo-sync--compact .mo-sync__meta { display: none; }
+
+/* Banner persistente quando offline (abaixo do control panel) */
+.mo-banner {
+  display: flex; align-items: center; gap: var(--mooduo-space-sm);
+  padding: var(--mooduo-space-sm) var(--mooduo-grid-margin);
+  background: var(--mooduo-offline-soft); color: var(--mooduo-text);
+  font: var(--mooduo-weight-regular) var(--mooduo-fs-small)/1.4 var(--mooduo-font-body);
+  border-bottom: 1px solid color-mix(in srgb, var(--mooduo-offline) 25%, transparent);
+}
+.mo-banner svg { width: var(--mooduo-icon-button); height: var(--mooduo-icon-button); color: var(--mooduo-offline); flex: none; }
+.mo-banner strong { color: var(--mooduo-offline); }
+.mo-banner--conflict { background: var(--mooduo-danger-soft); border-bottom-color: color-mix(in srgb, var(--mooduo-danger) 25%, transparent); }
+.mo-banner--conflict svg, .mo-banner--conflict strong { color: var(--mooduo-danger); }
+
+/* Toast não intrusivo (canto inferior direito, 4s) */
+.mo-toast-region { position: fixed; right: var(--mooduo-space-lg); bottom: var(--mooduo-space-lg); display: grid; gap: var(--mooduo-space-sm); z-index: var(--mooduo-z-toast); }
+.mo-toast {
+  display: flex; align-items: center; gap: var(--mooduo-space-sm); min-width: 280px; max-width: 420px;
+  padding: var(--mooduo-space-sm) var(--mooduo-space-md); border-radius: var(--mooduo-radius-md);
+  background: var(--mooduo-surface-dark); color: var(--mooduo-text-inverse); box-shadow: var(--mooduo-shadow-lg);
+  font: var(--mooduo-weight-regular) var(--mooduo-fs-small)/1.4 var(--mooduo-font-body);
+}
+.mo-toast svg { width: 18px; height: 18px; flex: none; color: #7FD3A6; }
+.mo-toast--static { position: static; }

@@ -1,0 +1,16 @@
+/* components/modal.css — wizards target="new" e confirmações destrutivas (Odoo 19 Dialog) */
+.mo-modal-backdrop { position: fixed; inset: 0; z-index: var(--mooduo-z-overlay); display: grid; place-items: center; padding: var(--mooduo-space-md); background: var(--mooduo-overlay); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.mo-modal-backdrop[hidden] { display: none; }
+.mo-modal { width: 100%; max-width: var(--mooduo-modal-max); max-height: calc(100vh - 2 * var(--mooduo-space-xl)); display: flex; flex-direction: column; background: var(--mooduo-surface); border-radius: var(--mooduo-radius-lg); box-shadow: var(--mooduo-shadow-lg); overflow: hidden; }
+.mo-modal--sm { max-width: 440px; }
+.mo-modal__header { display: flex; align-items: center; justify-content: space-between; gap: var(--mooduo-space-md); padding: var(--mooduo-space-md) var(--mooduo-space-lg); border-bottom: 1px solid var(--mooduo-border); }
+.mo-modal__title { margin: 0; font: var(--mooduo-weight-semibold) var(--mooduo-fs-h3)/var(--mooduo-lh-heading) var(--mooduo-font-heading); color: var(--mooduo-text); }
+.mo-modal__close { width: 36px; height: 36px; border: 0; border-radius: var(--mooduo-radius-md); background: transparent; color: var(--mooduo-text-muted); cursor: pointer; font-size: 20px; }
+.mo-modal__close:hover { background: var(--mooduo-bg); color: var(--mooduo-text); }
+.mo-modal__body { padding: var(--mooduo-space-lg); overflow: auto; font: var(--mooduo-weight-regular) var(--mooduo-fs-body)/var(--mooduo-lh-body) var(--mooduo-font-body); color: var(--mooduo-text); }
+.mo-modal__footer { display: flex; justify-content: flex-end; gap: var(--mooduo-space-sm); padding: var(--mooduo-space-md) var(--mooduo-space-lg); border-top: 1px solid var(--mooduo-border); background: var(--mooduo-bg); }
+/* Confirmação destrutiva: faixa de perigo + texto de consequência */
+.mo-modal--danger .mo-modal__header { border-top: 4px solid var(--mooduo-danger); }
+.mo-modal__consequence { display: flex; gap: var(--mooduo-space-sm); padding: var(--mooduo-space-sm) var(--mooduo-space-md); border-radius: var(--mooduo-radius-md); background: var(--mooduo-danger-soft); color: var(--mooduo-text); font-size: var(--mooduo-fs-small); }
+.mo-modal__consequence svg { width: 20px; height: 20px; color: var(--mooduo-danger); flex: none; }
+@media (max-width: 767px) { .mo-modal { max-width: none; align-self: end; border-radius: var(--mooduo-radius-lg) var(--mooduo-radius-lg) 0 0; } }

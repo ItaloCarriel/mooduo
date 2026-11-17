@@ -1,0 +1,41 @@
+sections:
+  - key: dfe
+    label: Notas recebidas
+    icon: dfe
+    order: 45
+    groups:
+      - key: sefaz
+        label: Consulta à SEFAZ
+        settings:
+          - key: dfe.ambiente
+            label: Ambiente
+            help: "Produção traz as notas de verdade. Homologação serve só para teste."
+            type: select
+            scope: global
+            default: "1"
+            options:
+              - ["1", "Produção"]
+              - ["2", "Homologação (teste)"]
+          - key: dfe.cert_caminho
+            label: Certificado digital (arquivo .pfx)
+            help: "Caminho do certificado A1 da empresa neste computador. A senha vem da variável MOODUO_DFE_CERT_SENHA. A matriz serve às filiais com o mesmo CNPJ raiz."
+            type: str
+            scope: company
+            placeholder: C:\certificados\empresa.pfx
+          - key: dfe.intervalo
+            label: Esperar entre consultas (minutos)
+            help: "A SEFAZ bloqueia o CNPJ por 1 hora se perguntar demais. Não use menos de 60."
+            type: int
+            scope: global
+            default: 70
+            min: 60
+            max: 1440
+      - key: manifestacao
+        label: Manifestação do destinatário
+        settings:
+          - key: dfe.ciencia_automatica
+            label: Dar ciência automaticamente
+            help: "Liberta o XML completo das notas. É um ato em nome da empresa e não se desfaz. Deixe desligado se não tiver certeza."
+            type: bool
+            scope: company
+            default: false

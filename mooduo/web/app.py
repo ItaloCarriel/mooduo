@@ -427,6 +427,9 @@ APPS: list[dict] = [
     {"key": "sincronizacao", "name": "Sincronização", "href": "/sincronizacao", "module": "mooduo_sync",
      "prefixes": ("/sincronizacao",),
      "menus": [("Aguardando envio", "/sincronizacao?ver=pendentes"), ("Histórico", "/sincronizacao?ver=todos")]},
+    {"key": "dfe", "name": "Notas recebidas", "href": "/dfe", "module": "mooduo_dfe", "prefixes": ("/dfe",),
+     "menus": [("NF-e recebidas", "/dfe?aba=nfe"), ("CT-e tomados", "/dfe?aba=cte"),
+               ("Resumos e eventos", "/dfe?aba=resumos"), ("Erros", "/dfe?aba=erros")]},
     {"key": "pdv", "name": "PDV Varejo", "module": "mooduo_pos_retail"},
     {"key": "restaurante", "name": "Restaurante", "module": "mooduo_pos_restaurant"},
     {"key": "servicos", "name": "Serviços", "module": "mooduo_service"},
@@ -1059,10 +1062,12 @@ from .pdv_api import router as _pdv_router  # noqa: E402
 from .tecnico_web import router as _tecnico_router  # noqa: E402
 from .clientes_web import router as _clientes_router  # noqa: E402
 from .br_api import router as _br_router  # noqa: E402
+from .dfe_web import router as _dfe_router  # noqa: E402
 
 app.include_router(_clientes_router)
 app.include_router(_records_router)
 app.include_router(_studio_router)
 app.include_router(_tecnico_router)
 app.include_router(_br_router)
+app.include_router(_dfe_router)
 app.include_router(_pdv_router)

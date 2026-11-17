@@ -70,6 +70,7 @@ Linux/macOS/WSL: `make test` (ou `./scripts/test.sh`). Sem Docker: `pip install 
 | Relay idempotente (`FOR UPDATE SKIP LOCKED`, lotes por empresa, backoff exponencial quando sem internet) | `mooduo_sync/models.py` |
 | Nuvem simulada: inbox com `ON CONFLICT DO NOTHING`, rejeição de `company_mismatch`, conferência de SHA-256, versão monotônica | `cloud_stub/app.py` |
 | Interface pt-BR com a identidade do Brand Book | `mooduo/web/` |
+| **Notas recebidas (DF-e)**: busca NF-e e CT-e na SEFAZ por NSU (ponteiro por empresa e serviço, sem duplicar), XML guardado no banco com RLS, docZip ilegível em quarentena, bloqueio 656 respeitado, certificado A1 (TLS mútuo) e manifestação do destinatário assinada. Tela em `/dfe`; `python -m mooduo dfe` para rodar por agendador | `mooduo/addons/mooduo_dfe/` |
 
 ### Por que esta stack
 

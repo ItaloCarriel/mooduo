@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}Notas recebidas{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    <form method="post" action="/dfe/buscar" data-loading>
+      <button class="o-btn o-btn-primary" type="submit" data-loading-text="Buscando na SEFAZ…">{{ ui.icon('refresh-cw') }} Buscar agora</button>
+    </form>
+    {{ ui.breadcrumbs([('Notas recebidas', None)]) }}
+  </div>
+  <div class="o-cp-center">
+    {{ ui.searchview('/dfe', q, ([{'label': q, 'kind': 'text', 'remove': url_with(request, q=None)}] if q else []), [], [], [], '', {'aba': aba}, 'Buscar por chave, número, emitente ou CNPJ…') }}
+  </div>
+  <div class="o-cp-right">{{ ui.pager(offset, pagina, total) }}</div>
+</div>
+
+<div class="o-content">
+  {% if not tem_certificado %}
+  <div class="o-alert o-alert-info" role="status">{{ ui.icon('lock') }}<div><b>Falta o certificado digital desta empresa.</b>
+    Informe o arquivo .pfx em <a href="/configuracoes">Configurações › Notas recebidas</a> e a senha na variável <span class="mono">MOODUO_DFE_CERT_SENHA</span> do servidor.
+    Sem ele a SEFAZ não entrega as notas.</div></div>
+  {% endif %}
+
+  <div class="o-statusbar" role="tablist" aria-label="Tipo de documento">
+    {% for key, (rotulo, _t) in abas.items() %}
+    <a class="o-stage {% if key == aba %}current{% endif %}" role="tab" href="/dfe?aba={{ key }}">{{ rotulo }} <span class="o-count">{{ contagens[key] }}</span></a>
+    {% endfor %}
+    <a class="o-stage {% if aba == 'erros' %}current{% endif %}" role="tab" href="/dfe?aba=erros">Erros <span class="o-count">{{ contagens['erros'] }}</span></a>
+  </div>
+
+  {% if ponteiros and aba != 'erros' %}
+  <p class="o-muted small">
+    {% for p in ponteiros %}{{ 'NF-e' if p.servico == 'nfe' else 'CT-e' }}: último NSU <span class="mono">{{ p.ult_nsu }}</span>{% if p.ultima_consulta %}, consultado em {{ p.ultima_consulta|dt }}{% endif %}{% if p.ultimo_motivo %} ({{ p.ultimo_motivo }}){% endif %}{% if not loop.last %} · {% endif %}{% endfor %}
+  </p>
+  {% endif %}
+
+  {% if aba == 'erros' %}
+    {% if linhas %}
+    <table class="o-list">
+      <thead><tr><th>Quando</th><th>Etapa</th><th>O que aconteceu</th><th>NSU / chave</th></tr></thead>
+      <tbody>{% for e in linhas %}
+        <tr><td class="o-muted">{{ e.momento|dt }}</td><td>{{ e.etapa }}</td><td>{{ e.mensagem }}</td>
+            <td class="mono small">{{ e.nsu or '' }} {{ e.chave or '' }}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="o-nocontent">{{ ui.app_icon('dfe', 64) }}<p class="o-nocontent-title">Nenhum erro pendente.</p></div>
+    {% endif %}
+  {% elif linhas %}
+  <form method="post" action="/dfe/manifestar" id="manifestar"
+        data-confirm="A manifestação é registrada na SEFAZ em nome da empresa e não pode ser desfeita. Confirmar, desconhecer ou informar operação não realizada encerra o assunto desta nota."
+        data-confirm-title="Manifestar as notas escolhidas?" data-confirm-ok="Manifestar">
+    {% if aba == 'nfe' or aba == 'resumos' %}
+    <div class="o-cp-left" style="gap:8px;margin:8px 0;flex-wrap:wrap">
+      <select name="tipo" aria-label="Tipo de manifestação">
+        {% for k, t in tipos_manifestacao.items() %}<option value="{{ k }}">{{ t.rotulo }}{% if k in irreversiveis %} (definitiva){% endif %}</option>{% endfor %}
+      </select>
+      <input type="text" name="justificativa" placeholder="Justificativa (só para Operação não realizada, 15 a 255 letras)" size="48" maxlength="255">
+      <button class="o-btn o-btn-secondary" type="submit" data-loading-text="Enviando…">Manifestar as notas marcadas</button>
+    </div>
+    {% endif %}
+    <table class="o-list">
+      <thead><tr>
+        <th class="o-list-select"><input type="checkbox" data-select-all aria-label="Selecionar todos"></th>
+        <th>Emissão</th><th>Emitente</th><th>Número</th><th class="o-num">Valor</th><th>Tipo</th><th>Manifestação</th>
+        {% if show_all %}<th>Empresa</th>{% endif %}<th></th>
+      </tr></thead>
+      <tbody>
+      {% for d in linhas %}
+        <tr>
+          <td class="o-list-select"><input type="checkbox" name="ids" value="{{ d.id }}" aria-label="Selecionar"></td>
+          <td class="o-muted">{{ d.data_documento|dt }}</td>
+          <td><span class="o-strong">{{ d.nome_emitente or '—' }}</span><br><span class="o-muted small mono">{{ d.cnpj_emitente or '' }}</span></td>
+          <td>{{ d.numero or '' }}{% if d.serie %}<span class="o-muted"> / {{ d.serie }}</span>{% endif %}<br><span class="o-muted small mono">{{ d.chave }}</span></td>
+          <td class="o-num">{{ d.valor|brl if d.valor is not none else '' }}</td>
+          <td><span class="o-badge o-badge-muted">{{ rotulo_tipo.get(d.tipo, d.tipo) }}</span></td>
+          <td>{% if d.manifestacao %}<span class="o-badge o-badge-ok">{{ tipos_manifestacao[d.manifestacao].rotulo }}</span>
+              {% elif d.tipo == 'resumo_nfe' %}<span class="o-badge o-badge-wait">Falta manifestar</span>{% endif %}</td>
+          {% if show_all %}<td>{{ nomes.get(d.company_id, '') }}</td>{% endif %}
+          <td><a href="/dfe/{{ d.id }}/xml" class="o-btn-link">XML</a></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+      {% if soma is not none %}<tfoot><tr><td colspan="4" class="o-muted">{{ plural(total, 'documento', 'documentos') }}</td><td class="o-num o-strong">{{ soma|brl }}</td><td colspan="4"></td></tr></tfoot>{% endif %}
+    </table>
+  </form>
+  {% else %}
+  <div class="o-nocontent">
+    {{ ui.app_icon('dfe', 64) }}
+    <p class="o-nocontent-title">{% if q %}Nenhum documento encontrado para essa busca.{% else %}Nenhum documento baixado ainda.{% endif %}</p>
+    {% if not q %}<p>Clique em <b>Buscar agora</b> para consultar a SEFAZ. A primeira busca traz o que existir contra o CNPJ desta empresa.</p>{% endif %}
+  </div>
+  {% endif %}
+  <p class="o-muted small o-foot-note">A SEFAZ só aceita uma consulta por hora para cada CNPJ. Notas em que a empresa é destinatária chegam como resumo até a ciência da operação.</p>
+</div>
+{% endblock %}

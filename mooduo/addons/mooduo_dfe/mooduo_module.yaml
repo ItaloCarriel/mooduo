@@ -1,0 +1,23 @@
+name: mooduo_dfe
+display_name: "Notas recebidas (DF-e)"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
+license: "Proprietary"
+author: "Mooduo"
+category: "Fiscal"
+summary: "Busca na SEFAZ as NF-e e CT-e emitidas contra o CNPJ de cada empresa, guarda o XML sem duplicar e permite manifestar o destinatário"
+application: false
+countries: [br]
+runtime: node_only        # o certificado A1 e o ponteiro NSU ficam neste balcão; nada disso viaja para a nuvem
+depends: [mooduo_core, mooduo_settings]
+auto_install: false
+models:
+  - dfe.ponteiro
+  - dfe.documento
+  - dfe.erro
+multi_company:
+  transactional_models: [dfe.ponteiro, dfe.documento, dfe.erro]
+  company_field: company_id
+sync:
+  contract_version: 1
+  publish: []

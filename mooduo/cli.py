@@ -33,6 +33,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--port", type=int, default=8080)
     sub.add_parser("migrate", help="cria banco/papel e instala módulos")
     sub.add_parser("relay", help="envia um lote da outbox para a nuvem")
+    sub.add_parser("dfe", help="busca na SEFAZ as NF-e/CT-e recebidas (empresas com certificado configurado)")
     a = p.parse_args(argv)
     if a.cmd == "migrate":
         print("ordem de instalação:", " → ".join(migrate()))
@@ -47,6 +48,15 @@ def main(argv: list[str] | None = None) -> int:
         with db.connect(settings) as conn:
             cfg = sync_config(conn)  # Configurações › Sincronização (ou a instalação)
             print(relay_once(conn, cfg["cloud_url"], batch_size=cfg["lote"]))
+    elif a.cmd == "dfe":
+        from .modules.installer import import_models
+
+        import_models(["mooduo_core", "mooduo_sync", "mooduo_settings", "mooduo_dfe"])
+        from .addons.mooduo_dfe.servico import executar
+
+        with db.connect(settings) as conn:
+            resumos = executar(conn)
+        print(chr(10).join(str(r) for r in resumos) or "nenhuma empresa com certificado configurado")
     elif a.cmd == "serve":
         import uvicorn
 

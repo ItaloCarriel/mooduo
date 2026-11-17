@@ -120,6 +120,34 @@
     tabs.forEach(function (t) { t.addEventListener("click", function () { show(t.dataset.tab); }); });
   });
 
+  // Aba ativa vai junto no POST (volta na mesma aba depois de salvar).
+  $$("[data-tab]").forEach(function (t) {
+    t.addEventListener("click", function () { var i = $("input[name='_tab']"); if (i) i.value = t.dataset.tab; });
+  });
+
+  // Grades (one2many): adicionar linha a partir do <template>, marcar para remover.
+  $$("[data-grid]").forEach(function (g) {
+    var add = $("[data-grid-add]", g), tpl = $("template[data-grid-template]", g), body = $("tbody", g);
+    if (add && tpl) add.addEventListener("click", function () {
+      var i = parseInt(g.dataset.next || "0", 10); g.dataset.next = i + 1;
+      var empty = $(".o-grid-empty", g); if (empty) empty.remove();
+      var holder = document.createElement("tbody");
+      holder.innerHTML = tpl.innerHTML.split("__IDX__").join(String(i));
+      var tr = holder.firstElementChild; body.appendChild(tr);
+      var first = $("input:not([type=hidden]), select", tr); if (first) first.focus();
+      var f = g.closest("form"); if (f) f.dispatchEvent(new Event("change"));
+    });
+    g.addEventListener("change", function (ev) {
+      if (ev.target.matches("[data-grid-del]")) ev.target.closest("tr").classList.toggle("is-deleted", ev.target.checked);
+    });
+  });
+  $$("[data-dialog-open]").forEach(function (b) {
+    b.addEventListener("click", function () { var d = document.getElementById(b.dataset.dialogOpen); if (d && d.showModal) d.showModal(); });
+  });
+  $$("[data-dialog-close]").forEach(function (b) {
+    b.addEventListener("click", function () { var d = b.closest("dialog"); if (d) d.close(); });
+  });
+
   // Formulário: avisa antes de sair com alterações não salvas.
   $$("form[data-dirty-track]").forEach(function (f) {
     var dirty = false, buttons = $("[data-form-buttons]");

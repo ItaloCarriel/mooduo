@@ -80,7 +80,7 @@ def web():
 
 def test_health(web):
     h = web.get("/health").json()
-    assert h["status"] == "ok" and h["modules_installed"] == 4
+    assert h["status"] == "ok" and h["modules_installed"] == 5
 
 
 def test_login_troca_de_empresa_e_paginas(web):
@@ -98,7 +98,7 @@ def test_login_troca_de_empresa_e_paginas(web):
     assert status["kind"] in {"ok", "syncing", "local", "error"}
     mods = web.get("/api/modulos").json()["modulos"]
     assert mods[0]["name"] == "mooduo_core"
-    assert {m["name"] for m in mods if m["state"] == "installed"} == {"mooduo_core", "mooduo_settings", "mooduo_studio", "mooduo_sync"}
+    assert {m["name"] for m in mods if m["state"] == "installed"} == {"mooduo_core", "mooduo_settings", "mooduo_studio", "mooduo_sync", "mooduo_catalogo"}
 
 
 def test_criar_produto_pela_tela_e_lote(web):
@@ -106,7 +106,7 @@ def test_criar_produto_pela_tela_e_lote(web):
     r = web.post("/produtos", data={"nome": "Bolo de fubá", "sku": "bolo-fuba", "preco_base": "15,00"})
     assert "Bolo de fubá" in r.text and "salvo" in r.text
     r = web.post("/produtos", data={"nome": "Outro", "sku": "BOLO-FUBA"})
-    assert "Já existe um produto com esse SKU" in r.text
+    assert "Já existe um produto com esse código" in r.text
     r = web.post("/produtos/lote", data={"texto": "L1; Lote um; 1,00\nL2; Lote dois; 2,50; 19059090"})
     assert "2 produtos salvos" in r.text
     r = web.post("/produtos/lote", data={"texto": "L3; ok; 1\nL1; repetido; 1"})
@@ -161,18 +161,19 @@ def test_form_edita_produto_e_mostra_historico(web):
     r = web.post("/produtos", data={"nome": "Pão de queijo", "sku": "PQ-1", "preco_base": "4,50", "uom": "un"})
     assert r.status_code == 200 and "Pão de queijo" in r.text and "o-form-sheet" in r.text
     pid = str(r.url).rsplit("/", 1)[-1]
+    ncm = _ids_from(web.get("/catalogo/ncm?q=19059090").text, "/catalogo/ncm")[0]
     r = web.post(f"/produtos/{pid}", data={"nome": "Pão de queijo grande", "sku": "PQ-1", "preco_base": "6,00",
-                                           "uom": "un", "ncm": "19059090"})
+                                           "uom": "un", "ncm_id": ncm})
     assert "salvo" in r.text
     assert "Pão de queijo grande" in r.text and "R$ 6,00" in r.text and "Produto alterado" in r.text
     # salvar sem mudanças não gera evento novo
     before = len(web.get("/api/outbox?status=pending").json()["events"])
     r = web.post(f"/produtos/{pid}", data={"nome": "Pão de queijo grande", "sku": "PQ-1", "preco_base": "6,00",
-                                           "uom": "un", "ncm": "19059090"})
+                                           "uom": "un", "ncm_id": ncm})
     assert "Nada mudou" in r.text
     assert len(web.get("/api/outbox?status=pending").json()["events"]) == before
-    r = web.post(f"/produtos/{pid}", data={"nome": "x", "sku": "PQ-1", "ncm": "123"})
-    assert "NCM precisa ter 8 números" in r.text and "Não foi salvo" in r.text
+    r = web.post(f"/produtos/{pid}", data={"nome": "x", "sku": "PQ-1", "ncm_id": "123"})
+    assert "NCM: escolha uma opção da lista" in r.text and "Não foi salvo" in r.text
 
 
 def test_form_de_outra_empresa_nao_abre(web):

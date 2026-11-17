@@ -179,7 +179,10 @@ def test_exigencias_configuradas_valem_nos_cadastros(web):
         assert "exige o documento" in r.text
         r = web.post("/produtos", data={"nome": "Sem NCM", "sku": "SEM-NCM"})
         assert "exige NCM" in r.text
-        r = web.post("/produtos", data={"nome": "Com NCM", "sku": "COM-NCM", "ncm": "19059090"})
+        import re
+
+        ncm = re.findall(r"/catalogo/ncm/([0-9a-f-]{36})", web.get("/catalogo/ncm?q=19059090").text)[0]
+        r = web.post("/produtos", data={"nome": "Com NCM", "sku": "COM-NCM", "ncm_id": ncm})
         assert "salvo" in r.text
     finally:
         web.post("/configuracoes", data={"__keys": ["contatos.exigir_documento", "catalogo.exigir_ncm"]})

@@ -71,11 +71,20 @@ def modelos(request: Request, q: str = ""):
         ctx = _ctx(request)
     except _NotAdmin:
         return _deny()
+    from .busca import Busca
+
     with db.init_pool().connection() as conn:
-        items = _T().search_models(conn, q)
+        todos = _T().all_models(conn)
+    filtros = [("base", "Tipo", "Base", lambda m: m["kind"] != "personalizado"),
+               ("personalizado", "Tipo", "Personalizado", lambda m: m["kind"] == "personalizado"),
+               ("aceita", "Campos", "Aceitam campos novos", lambda m: m["accepts_fields"])]
+    grupos = [("modulo", "Módulo", lambda m: m["module"]), ("tipo", "Tipo", lambda m: m["kind_label"])]
+    busca = Busca(request, todos, textos=lambda m: f"{m['model']} {m['label']} {m['module']}", filtros=filtros,
+                  grupos=grupos)
     off = _offset(request)
-    return render(request, "tecnico_modelos.html", ctx, items=items[off:off + PAGE], total=len(items), offset=off,
-                  limit=PAGE, q=q)
+    items = busca.rows if busca.groups else busca.rows[off:off + PAGE]
+    return render(request, "tecnico_modelos.html", ctx, items=items, grupos=busca.groups, busca=busca,
+                  total=busca.total, offset=off, limit=PAGE, q=busca.q)
 
 
 @router.get(BASE + "/modelos/novo")
@@ -245,11 +254,22 @@ def campos(request: Request, q: str = ""):
         ctx = _ctx(request)
     except _NotAdmin:
         return _deny()
+    from .busca import Busca
+
     with db.init_pool().connection() as conn:
-        items = _T().all_fields(conn, q)
+        todos = _T().all_fields(conn)
+    filtros = [("base", "Tipo", "Base", lambda f: not f["custom"]),
+               ("personalizado", "Tipo", "Personalizado", lambda f: f["custom"]),
+               ("obrigatorio", "Atributos", "Obrigatórios", lambda f: f["required"]),
+               ("armazenado", "Atributos", "Armazenados", lambda f: f["store"]),
+               ("calculado", "Atributos", "Não armazenados", lambda f: not f["store"])]
+    grupos = [("modelo", "Modelo", lambda f: f["model"]), ("tipo_campo", "Tipo de campo", lambda f: f["type_label"]),
+              ("tipo", "Tipo", lambda f: "Personalizado" if f["custom"] else "Base")]
+    busca = Busca(request, todos, textos=lambda f: f"{f['name']} {f['label']} {f['model']}", filtros=filtros, grupos=grupos)
     off = _offset(request)
-    return render(request, "tecnico_campos.html", ctx, items=items[off:off + PAGE], total=len(items), offset=off,
-                  limit=PAGE, q=q, BASE=BASE)
+    items = busca.rows if busca.groups else busca.rows[off:off + PAGE]
+    return render(request, "tecnico_campos.html", ctx, items=items, grupos=busca.groups, busca=busca,
+                  total=busca.total, offset=off, limit=PAGE, q=busca.q, BASE=BASE)
 
 
 @router.get(BASE + "/regras", response_class=HTMLResponse)

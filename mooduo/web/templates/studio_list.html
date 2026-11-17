@@ -4,28 +4,38 @@
 <div class="o-control-panel">
   <div class="o-cp-left"><a class="o-btn o-btn-primary" href="{{ new_url }}">Novo</a>{{ ui.breadcrumbs([(title, None)]) }}</div>
   <div class="o-cp-center">
-    {{ ui.searchview(base_url, q, ([{'label': q, 'kind': 'text', 'remove': base_url}] if q else []), [], [], [], '', {}, 'Buscar…') }}
+    {{ ui.searchview(base_url, busca.q, busca.facets, busca.filter_options, busca.f, busca.group_options, busca.g, busca.hidden, 'Buscar…') }}
   </div>
-  <div class="o-cp-right"><span class="o-pager-value">{{ plural(rows|length, 'registro', 'registros') }}</span></div>
+  <div class="o-cp-right"><span class="o-pager-value">{{ plural(busca.total, 'registro', 'registros') }}</span></div>
 </div>
 <div class="o-content">
-  {% if rows %}
-  <table class="o-list">
-    <thead><tr><th class="o-list-select"><input type="checkbox" data-select-all aria-label="Selecionar todos"></th>
-      {% for c in columns %}<th class="{{ 'num' if c.num }}">{{ c.label }}</th>{% endfor %}</tr></thead>
-    <tbody>
-    {% for r in rows %}
+  {% macro fila(r) %}
     <tr data-href="{{ r.href }}" class="{{ 'o-muted' if r.muted }}">
       <td class="o-list-select"><input type="checkbox" aria-label="Selecionar"></td>
       {% for cell in r.cells %}
       <td class="{{ 'num' if columns[loop.index0].num }}">{% if cell is mapping %}<span class="o-badge o-badge-{{ cell.badge }}">{{ cell.text }}</span>{% else %}{{ cell if cell not in (none, '') else '' }}{% endif %}</td>
       {% endfor %}
     </tr>
-    {% endfor %}
-    </tbody>
+  {% endmacro %}
+  {% if busca.total %}
+  <table class="o-list">
+    <thead><tr><th class="o-list-select"><input type="checkbox" data-select-all aria-label="Selecionar todos"></th>
+      {% for c in columns %}<th class="{{ 'num' if c.num }}">{{ c.label }}</th>{% endfor %}</tr></thead>
+    {% if grupos %}
+      {% for label, rs in grupos %}
+      <tbody class="o-list-group" data-group>
+        <tr class="o-group-header" data-group-toggle><th colspan="{{ columns|length + 1 }}">{{ ui.icon('chev-down', 'o-group-caret') }} {{ label }} <span class="o-count">{{ rs|length }}</span></th></tr>
+        {% for r in rs %}{{ fila(r) }}{% endfor %}
+      </tbody>
+      {% endfor %}
+    {% else %}
+    <tbody>{% for r in rows %}{{ fila(r) }}{% endfor %}</tbody>
+    {% endif %}
   </table>
   {% else %}
-  <div class="o-nocontent">{{ ui.app_icon('configuracoes', 64) }}<p class="o-nocontent-title">{{ empty_title }}</p><p>{{ empty_text }}</p></div>
+  <div class="o-nocontent">{{ ui.app_icon('configuracoes', 64) }}
+    <p class="o-nocontent-title">{% if busca.q or busca.f %}Nenhum registro encontrado.{% else %}{{ empty_title }}{% endif %}</p>
+    <p>{% if busca.q or busca.f %}Tente outra palavra ou remova os filtros da busca.{% else %}{{ empty_text }}{% endif %}</p></div>
   {% endif %}
 </div>
 {% endblock %}

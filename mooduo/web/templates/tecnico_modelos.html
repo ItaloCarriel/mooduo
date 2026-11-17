@@ -2,12 +2,11 @@
 {% import "_tecnico.html" as tk with context %}
 {% block title %}Modelos{% endblock %}
 {% block content %}
-{{ tk.control('Modelos', q, total, offset, limit, '/configuracoes/tecnico/modelos', '/configuracoes/tecnico/modelos/novo', 'Buscar modelo…') }}
+{{ tk.control('Modelos', q, total, offset, limit, '/configuracoes/tecnico/modelos', '/configuracoes/tecnico/modelos/novo', 'Buscar modelo…', busca) }}
 <div class="o-content">
   <table class="o-list o-list-tecnico">
     <thead><tr><th>Modelo</th><th>Descrição do modelo</th><th>Tipo</th><th>Módulo</th><th class="num">Campos</th></tr></thead>
-    <tbody>
-    {% for m in items %}
+    {% macro fila(m) %}
     <tr data-href="/configuracoes/tecnico/modelos/{{ m.model }}">
       <td class="mono"><a href="/configuracoes/tecnico/modelos/{{ m.model }}">{{ m.model }}</a></td>
       <td class="o-strong">{{ m.label }}</td>
@@ -15,10 +14,22 @@
       <td class="mono o-muted">{{ m.module }}</td>
       <td class="num">{{ m.n_fields }}</td>
     </tr>
+    {% endmacro %}
+    {% if grupos %}
+      {% for label, ms in grupos %}
+      <tbody class="o-list-group" data-group>
+        <tr class="o-group-header" data-group-toggle><th colspan="5">{{ ui.icon('chev-down', 'o-group-caret') }} {{ label }} <span class="o-count">{{ ms|length }}</span></th></tr>
+        {% for m in ms %}{{ fila(m) }}{% endfor %}
+      </tbody>
+      {% endfor %}
+    {% else %}
+    <tbody>
+    {% for m in items %}{{ fila(m) }}
     {% else %}
     <tr><td colspan="5" class="o-muted">Nenhum modelo encontrado{% if q %} para “{{ q }}”{% endif %}.</td></tr>
     {% endfor %}
     </tbody>
+    {% endif %}
   </table>
 </div>
 {% endblock %}

@@ -2,12 +2,11 @@
 {% import "_tecnico.html" as tk with context %}
 {% block title %}Campos{% endblock %}
 {% block content %}
-{{ tk.control('Campos', q, total, offset, limit, BASE ~ '/campos', None, 'Buscar campo ou modelo…') }}
+{{ tk.control('Campos', q, total, offset, limit, BASE ~ '/campos', None, 'Buscar campo ou modelo…', busca) }}
 <div class="o-content">
   <table class="o-list o-list-tecnico">
     <thead><tr><th>Nome do campo</th><th>Rótulo</th><th>Modelo</th><th>Tipo de campo</th><th>Tipo</th><th>Obrigatório</th><th>Armazenado</th></tr></thead>
-    <tbody>
-    {% for f in items %}
+    {% macro fila(f) %}
     <tr data-href="{{ BASE }}/modelos/{{ f.model }}?campo={{ f.name }}">
       <td class="mono"><a href="{{ BASE }}/modelos/{{ f.model }}?campo={{ f.name }}">{{ f.name }}</a></td>
       <td class="o-strong">{{ f.label }}</td>
@@ -16,8 +15,20 @@
       <td>{% if f.custom %}<span class="o-tag o-tag-custom">Personalizado</span>{% else %}Base{% endif %}</td>
       <td>{{ tk.yes(f.required) }}</td><td>{{ tk.yes(f.store) }}</td>
     </tr>
+    {% endmacro %}
+    {% if grupos %}
+      {% for label, fs in grupos %}
+      <tbody class="o-list-group" data-group>
+        <tr class="o-group-header" data-group-toggle><th colspan="7">{{ ui.icon('chev-down', 'o-group-caret') }} {{ label }} <span class="o-count">{{ fs|length }}</span></th></tr>
+        {% for f in fs %}{{ fila(f) }}{% endfor %}
+      </tbody>
+      {% endfor %}
+    {% else %}
+    <tbody>
+    {% for f in items %}{{ fila(f) }}
     {% else %}<tr><td colspan="7" class="o-muted">Nenhum campo encontrado.</td></tr>{% endfor %}
     </tbody>
+    {% endif %}
   </table>
 </div>
 {% endblock %}

@@ -13,22 +13,40 @@
     </details>
     {{ ui.breadcrumbs([('Visões', None)]) }}
   </div>
-  <div class="o-cp-right"><span class="o-pager-value">{{ plural(views|length, 'visão', 'visões') }}</span></div>
+  <div class="o-cp-center">
+    {{ ui.searchview('/studio/visoes', busca.q, busca.facets, busca.filter_options, busca.f, busca.group_options, busca.g, busca.hidden, 'Buscar visão, modelo ou módulo…') }}
+  </div>
+  <div class="o-cp-right"><span class="o-pager-value">{{ plural(busca.total, 'visão', 'visões') }}</span></div>
 </div>
 <div class="o-content">
-  <p class="o-muted o-intro">Cada tela é desenhada por uma visão em XML. Visões de arquivo não mudam: para alterar, crie uma visão que herda dela.</p>
-  <table class="o-list">
-    <thead><tr><th>Visão</th><th>Modelo</th><th>Tipo</th><th>Herda de</th><th class="num">Prioridade</th><th>Origem</th></tr></thead>
-    <tbody>
-    {% for v in views %}
+  {% macro fila(v) %}
     <tr data-href="/studio/visoes/{{ v.xml_id }}">
+      <td class="o-list-select"><input type="checkbox" aria-label="Selecionar"></td>
       <td>{% if v.inherit %}<span class="o-muted">↳</span> {% endif %}<span class="o-strong">{{ v.name or v.xml_id }}</span><br><small class="mono o-muted">{{ v.xml_id }}</small></td>
       <td class="mono">{{ v.model }}</td><td>{{ VIEW_TYPES.get(v.vtype) }}</td>
       <td class="mono small">{{ v.inherit or '—' }}</td><td class="num">{{ v.priority }}</td>
       <td>{% if v.source == 'studio' %}<span class="o-tag">Studio</span>{% else %}<span class="o-muted">Arquivo · {{ v.module }}</span>{% endif %}</td>
     </tr>
-    {% endfor %}
-    </tbody>
+  {% endmacro %}
+  {% if busca.total %}
+  <table class="o-list">
+    <thead><tr><th class="o-list-select"><input type="checkbox" data-select-all aria-label="Selecionar todas"></th>
+      <th>Visão</th><th>Modelo</th><th>Tipo</th><th>Herda de</th><th class="num">Prioridade</th><th>Origem</th></tr></thead>
+    {% if grupos %}
+      {% for label, vs in grupos %}
+      <tbody class="o-list-group" data-group>
+        <tr class="o-group-header" data-group-toggle><th colspan="7">{{ ui.icon('chev-down', 'o-group-caret') }} {{ label }} <span class="o-count">{{ vs|length }}</span></th></tr>
+        {% for v in vs %}{{ fila(v) }}{% endfor %}
+      </tbody>
+      {% endfor %}
+    {% else %}
+    <tbody>{% for v in views %}{{ fila(v) }}{% endfor %}</tbody>
+    {% endif %}
   </table>
+  {% else %}
+  <div class="o-nocontent">{{ ui.app_icon('configuracoes', 64) }}
+    <p class="o-nocontent-title">Nenhuma visão encontrada.</p><p>Tente outra palavra ou remova os filtros da busca.</p></div>
+  {% endif %}
+  <p class="o-muted o-foot-note">Cada tela é desenhada por uma visão em XML. Visões de arquivo não mudam: para alterar, crie uma visão que herda dela.</p>
 </div>
 {% endblock %}

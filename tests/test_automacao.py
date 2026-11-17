@@ -270,3 +270,20 @@ def test_acao_programada_valida_e_exige_admin(make_env):
             AU.save_cron(env, module=m, name=" ", action_id=a, company_id=env.company_id)
         with pytest.raises(S.StudioError, match="Escolha a ação"):
             AU.save_cron(env, module=m, name="Sem ação", action_id=None, company_id=env.company_id)
+
+
+# --------------------------------------------------------------------------- módulo padrão (sem exigir "criar módulo")
+def test_modulo_padrao_e_criado_sozinho_e_acompanha_o_modelo(make_env):
+    with make_env("A") as env:
+        nome = S.ensure_default_module(env, "core.produto")
+        assert nome == S.DEFAULT_MODULE and nome in S.installed_set(env.conn)
+        assert S.ensure_default_module(env, "core.produto") == nome                     # idempotente
+        frota = _module(env)                                                             # outro módulo, dono de um modelo
+        modelo = S.create_model(env, module=frota, label="Veículo")
+        assert frota not in S._closure(env.conn, nome)
+        S.ensure_default_module(env, modelo)                                             # passa a depender do dono do modelo
+        assert frota in S._closure(env.conn, nome)
+        # dá para criar ação, regra e programada neste módulo sem ter criado nenhum módulo antes
+        a = A.save_action(env, module=nome, name="Padrão", model=modelo, kind="codigo", code="log('ok')", binding=False)
+        AU.save_automation(env, module=nome, name="Regra padrão", model=modelo, trigger="ao_criar", action_ids=[a])
+        AU.save_cron(env, module=nome, name="Cron padrão", action_id=a, company_id=env.company_id)

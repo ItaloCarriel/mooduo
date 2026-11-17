@@ -348,6 +348,34 @@ def create_module(env, *, name: str, display_name: str, summary: str = "", icon:
     return name
 
 
+DEFAULT_MODULE = "mooduo_x_personalizacoes"
+
+
+def ensure_default_module(env, model: str | None = None) -> str:
+    """Módulo padrão "Personalizações" (como o ``studio_customization`` do Odoo): ações, regras e ações
+    programadas não exigem escolher módulo. É criado na primeira vez e passa a depender do módulo dono do
+    modelo usado, se ainda não depender."""
+    require_admin(env)
+    conn = env.conn
+    row = conn.execute("SELECT depends FROM studio_module WHERE name=%s", (DEFAULT_MODULE,)).fetchone()
+    owner = model_owner(conn, model) if model else None
+    owner = owner if owner and owner != CORE else None
+    if row is None:
+        return create_module(env, name=DEFAULT_MODULE, display_name="Personalizações",
+                             summary="Ações, regras e ajustes criados pela tela, sem módulo próprio",
+                             depends=[owner] if owner else [])
+    depends = list(row[0] or [])
+    if owner and owner not in _closure(conn, DEFAULT_MODULE):
+        depends.append(owner)
+        conn.execute("UPDATE studio_module SET depends=%s WHERE name=%s", (Jsonb(depends), DEFAULT_MODULE))
+        conn.execute("UPDATE mooduo_module_state SET depends=%s, updated_at=now() WHERE name=%s",
+                     (Jsonb([CORE, *[d for d in depends if d != CORE]]), DEFAULT_MODULE))
+        _bump(conn)
+    if DEFAULT_MODULE not in installed_set(conn):
+        install_module(env, DEFAULT_MODULE)
+    return DEFAULT_MODULE
+
+
 def update_module(env, name: str, *, display_name: str, summary: str, icon: str, color: str) -> None:
     require_admin(env)
     _module_row(env.conn, name)

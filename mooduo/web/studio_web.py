@@ -464,9 +464,22 @@ def visoes(request: Request):
         ctx = admin_ctx(request)
     except NotAdmin:
         return _deny()
+    from .busca import Busca
+
     with db.init_pool().connection() as conn:
         vs = sorted(V.all_views(conn), key=lambda v: (v.model, v.vtype, bool(v.inherit), v.priority))
-    return render(request, "studio_views.html", ctx, views=vs, VIEW_TYPES=V.VIEW_TYPES)
+    filtros = [(f"tipo_{k}", "Tipo de visão", rot, (lambda v, k=k: v.vtype == k)) for k, rot in V.VIEW_TYPES.items()]
+    filtros += [("base", "Herança", "Visões base", lambda v: not v.inherit),
+                ("herda", "Herança", "Herdam de outra", lambda v: bool(v.inherit)),
+                ("studio", "Origem", "Criadas no Studio", lambda v: v.source == "studio"),
+                ("arquivo", "Origem", "De arquivo de módulo", lambda v: v.source != "studio"),
+                ("ativas", "Situação", "Ativas", lambda v: v.active), ("inativas", "Situação", "Desativadas", lambda v: not v.active)]
+    grupos = [("modelo", "Modelo", lambda v: v.model), ("tipo", "Tipo de visão", lambda v: V.VIEW_TYPES.get(v.vtype)),
+              ("modulo", "Módulo", lambda v: v.module)]
+    busca = Busca(request, vs, textos=lambda v: f"{v.xml_id} {v.name} {v.model} {v.module} {v.inherit or ''}",
+                  filtros=filtros, grupos=grupos)
+    return render(request, "studio_views.html", ctx, views=busca.rows, grupos=busca.groups, busca=busca,
+                  VIEW_TYPES=V.VIEW_TYPES)
 
 
 def _preview(env, ctx, model: str, vtype: str, root):

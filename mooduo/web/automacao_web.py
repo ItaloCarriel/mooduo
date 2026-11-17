@@ -19,6 +19,7 @@ from ..orm import fields as F
 from ..orm import registry
 from ..orm.safe_api import OP_LABELS
 from .app import _tz, db, env_of, friendly_error, plural, render, toast
+from .busca import Busca
 from .studio_form import MAX_DOMAIN_ROWS, Ficha, domain_rows, domain_tuples
 from .studio_web import NotAdmin, _A, _S, _deny, _modules_for, admin_ctx
 
@@ -78,6 +79,15 @@ def _fmt(v: dt.datetime | None) -> str:
     return fmt_dt(v) if v else ""
 
 
+def _com_padrao(conn, model: str | None = None) -> list[tuple]:
+    """Módulos para escolher; vazio = Personalizações (criado sozinho)."""
+    return [("", "Personalizações (padrão)")] + [m for m in _modules_for(conn, model) if m[0] != _S().DEFAULT_MODULE]
+
+
+def _modulo(env, v: dict, model: str | None) -> str:
+    return v.get("module") or _S().ensure_default_module(env, model)
+
+
 def _actions_of(conn, model: str, exclude=None) -> list[tuple]:
     return [(str(a["id"]), a["name"]) for a in _A().actions(conn) if a["model"] == model and a["id"] != exclude]
 
@@ -105,14 +115,12 @@ async def _tela(request: Request, ctx: dict, build, defaults: dict, salvar):
         return ficha.page(request, ctx, values, friendly_error(exc))
 
 
-def _busca(rows: list[dict], q: str, *chaves: str) -> list[dict]:
-    q = (q or "").strip().lower()
-    return [r for r in rows if not q or any(q in str(r.get(c) or "").lower() for c in chaves)]
-
-
-def _lista(request, ctx, *, title, base_url, new_url, columns, rows, q, empty_title, empty_text):
+def _lista(request, ctx, *, title, base_url, new_url, columns, busca, linha, empty_title, empty_text):
+    """Lista no padrão Odoo: ``busca`` filtra e agrupa as linhas cruas; ``linha(raw)`` monta a linha da tabela."""
+    rows = [linha(r) for r in busca.rows]
+    grupos = [(label, [linha(r) for r in rs]) for label, rs in busca.groups] if busca.groups else None
     return render(request, "studio_list.html", ctx, title=title, base_url=base_url, new_url=new_url, columns=columns,
-                  rows=rows, q=q, empty_title=empty_title, empty_text=empty_text, plural=plural)
+                  rows=rows, grupos=grupos, busca=busca, empty_title=empty_title, empty_text=empty_text, plural=plural)
 
 
 def _sim_nao(v) -> dict:
@@ -132,8 +140,8 @@ def _ficha_acao(conn, values: dict, aid=None) -> Ficha:
                 {"name": "model", "label": "Modelo", "type": "select", "options": models, "required": True, "reload": True},
                 {"name": "kind", "label": "Tipo de ação", "type": "select", "options": list(A.KINDS.items()),
                  "required": True},
-                {"name": "module", "label": "Módulo", "type": "select", "options": _modules_for(conn, model),
-                 "required": True},
+                {"name": "module", "label": "Módulo", "type": "select", "options": _com_padrao(conn, model),
+                 "help": "Em branco usa o módulo Personalizações."},
             ]},
             {"title": "Opções", "fields": [
                 {"name": "active", "label": "Ativa", "type": "checkbox"},
@@ -169,9 +177,8 @@ def _ficha_acao(conn, values: dict, aid=None) -> Ficha:
 
 
 def _defaults_acao(conn, model=None) -> dict:
-    mods = _modules_for(conn)
     return {"model": model or "core.produto", "kind": "atualizar", "active": True, "binding": True,
-            "module": mods[0][0] if mods else "", "domain": [], "child_ids": []}
+            "module": "", "domain": [], "child_ids": []}
 
 
 def _salvar_acao(request, ctx, aid=None):
@@ -180,7 +187,7 @@ def _salvar_acao(request, ctx, aid=None):
     def salvar(v):
         domain = A.parse_conditions(domain_tuples(v.get("domain")))
         with env_of(ctx) as env:
-            novo = A.save_action(env, module=v["module"], name=v.get("name") or "", model=v["model"], kind=v["kind"],
+            novo = A.save_action(env, module=_modulo(env, v, v["model"]), name=v.get("name") or "", model=v["model"], kind=v["kind"],
                                  target_model=v.get("target_model") or None, assignments=v.get("assignments") or "",
                                  code=v.get("code"), binding=bool(v.get("binding")), domain=domain,
                                  child_ids=v.get("child_ids") or [], active=bool(v.get("active")), action_id=aid)
@@ -190,7 +197,7 @@ def _salvar_acao(request, ctx, aid=None):
 
 
 @router.get("/studio/acoes", response_class=HTMLResponse)
-def acoes(request: Request, q: str = ""):
+def acoes(request: Request):
     try:
         ctx = admin_ctx(request)
     except NotAdmin:
@@ -199,15 +206,22 @@ def acoes(request: Request, q: str = ""):
     with db.init_pool().connection() as conn:
         rows = S._rows(conn, "SELECT a.*, s.state FROM studio_action a LEFT JOIN mooduo_module_state s ON s.name=a.module"
                              " ORDER BY a.model, a.sequence, a.created_at")
-    rows = _busca(rows, q, "name", "model")
-    linhas = [{"href": f"/studio/acoes/{a['id']}", "muted": a["state"] != "installed" or not a["active"],
-               "cells": [a["name"], a["model"], A.KINDS.get(a["kind"], a["kind"]), a["module"],
-                         {"text": "Contextual", "badge": "ok"} if a["binding"] else "", _sim_nao(a["active"])]}
-              for a in rows]
+    filtros = [(f"tipo_{k}", "Tipo de ação", rot, (lambda r, k=k: r["kind"] == k)) for k, rot in A.KINDS.items()]
+    filtros += [("ativas", "Situação", "Ativas", lambda r: r["active"]),
+                ("inativas", "Situação", "Desativadas", lambda r: not r["active"]),
+                ("contextual", "Menu Ação", "Ação contextual", lambda r: r["binding"])]
+    grupos = [("modelo", "Modelo", lambda r: r["model"]), ("tipo", "Tipo de ação", lambda r: A.KINDS.get(r["kind"])),
+              ("modulo", "Módulo", lambda r: r["module"])]
+    busca = Busca(request, rows, textos=lambda r: f"{r['name']} {r['model']} {r['module']}", filtros=filtros, grupos=grupos)
+
+    def linha(a):
+        return {"href": f"/studio/acoes/{a['id']}", "muted": a["state"] != "installed" or not a["active"],
+                "cells": [a["name"], a["model"], A.KINDS.get(a["kind"], a["kind"]), a["module"],
+                          {"text": "Contextual", "badge": "ok"} if a["binding"] else "", _sim_nao(a["active"])]}
     cols = [{"label": "Nome da ação"}, {"label": "Modelo"}, {"label": "Tipo de ação"}, {"label": "Módulo"},
             {"label": "Menu Ação"}, {"label": "Ativa"}]
     return _lista(request, ctx, title="Ações do servidor", base_url="/studio/acoes", new_url="/studio/acoes/nova",
-                  columns=cols, rows=linhas, q=q, empty_title="Nenhuma ação do servidor ainda.",
+                  columns=cols, busca=busca, linha=linha, empty_title="Nenhuma ação do servidor ainda.",
                   empty_text="Crie uma ação para atualizar campos, criar registros, rodar código ou reenviar dados para a nuvem.")
 
 
@@ -219,9 +233,6 @@ async def acao_nova(request: Request):
     except NotAdmin:
         return _deny()
     with db.init_pool().connection() as conn:
-        if not _modules_for(conn):
-            toast(request, "error", "Crie e instale um módulo antes de criar ações.")
-            return RedirectResponse("/studio/modulos/novo", status_code=303)
         defaults = _defaults_acao(conn, request.query_params.get("model"))
 
         def build(values):
@@ -290,7 +301,8 @@ def _ficha_cron(conn, ctx, values: dict, cid=None) -> Ficha:
                  "required": True, "help": "Roda nos registros do modelo que passarem no filtro da ação."},
                 {"name": "company_id", "label": "Empresa", "type": "select", "required": True,
                  "options": [(str(c["id"]), c["nome"]) for c in ctx["companies"]]},
-                {"name": "module", "label": "Módulo", "type": "select", "options": _modules_for(conn), "required": True},
+                {"name": "module", "label": "Módulo", "type": "select", "options": _com_padrao(conn),
+                 "help": "Em branco usa o módulo Personalizações."},
             ]},
             {"title": "Quando roda", "fields": [
                 {"name": "interval_number", "label": "Repetir a cada", "type": "number", "required": True},
@@ -309,7 +321,8 @@ def _ficha_cron(conn, ctx, values: dict, cid=None) -> Ficha:
 def _salvar_cron(request, ctx, cid=None):
     def salvar(v):
         with env_of(ctx) as env:
-            novo = _AU().save_cron(env, module=v["module"], name=v.get("name") or "", action_id=v.get("action_id"),
+            modelo = next((a["model"] for a in _A().actions(env.conn) if str(a["id"]) == str(v.get("action_id"))), None)
+            novo = _AU().save_cron(env, module=_modulo(env, v, modelo), name=v.get("name") or "", action_id=v.get("action_id"),
                                    company_id=v.get("company_id"), interval_number=int(v.get("interval_number") or 0),
                                    interval_type=v.get("interval_type"), next_run=_parse_local(v.get("next_run")),
                                    active=bool(v.get("active")), priority=int(v.get("priority") or 5), cron_id=cid)
@@ -319,7 +332,7 @@ def _salvar_cron(request, ctx, cid=None):
 
 
 @router.get("/studio/agendadas", response_class=HTMLResponse)
-def agendadas(request: Request, q: str = ""):
+def agendadas(request: Request):
     try:
         ctx = admin_ctx(request)
     except NotAdmin:
@@ -329,19 +342,26 @@ def agendadas(request: Request, q: str = ""):
         rows = S._rows(conn, """SELECT c.*, a.name AS acao, coalesce(e.nome_fantasia, e.razao_social) AS empresa
                                   FROM studio_cron c JOIN studio_action a ON a.id=c.action_id
                                   JOIN core_company e ON e.id=c.company_id ORDER BY c.priority, c.next_run""")
-    rows = _busca(rows, q, "name", "acao", "empresa")
-    linhas = []
-    for c in rows:
+    filtros = [("ativas", "Situação", "Ativas", lambda r: r["active"]),
+               ("inativas", "Situação", "Desativadas", lambda r: not r["active"]),
+               ("erro", "Execução", "Com erro na última", lambda r: r["last_status"] == "erro"),
+               ("ok", "Execução", "Última sem erro", lambda r: r["last_status"] == "ok"),
+               ("nunca", "Execução", "Nunca rodou", lambda r: not r["last_run"])]
+    grupos = [("empresa", "Empresa", lambda r: r["empresa"]), ("acao", "Ação do servidor", lambda r: r["acao"]),
+              ("unidade", "Unidade", lambda r: AU.UNITS.get(r["interval_type"]))]
+    busca = Busca(request, rows, textos=lambda r: f"{r['name']} {r['acao']} {r['empresa']}", filtros=filtros, grupos=grupos)
+
+    def linha(c):
         ultima = {"text": "Erro", "badge": "err"} if c["last_status"] == "erro" else \
             ({"text": _fmt(c["last_run"]), "badge": "ok"} if c["last_run"] else "")
-        linhas.append({"href": f"/studio/agendadas/{c['id']}", "muted": not c["active"],
-                       "cells": [c["name"], c["acao"], c["empresa"],
-                                 f"{c['interval_number']} {AU.UNITS[c['interval_type']].lower()}", _fmt(c["next_run"]),
-                                 ultima, _sim_nao(c["active"])]})
+        return {"href": f"/studio/agendadas/{c['id']}", "muted": not c["active"],
+                "cells": [c["name"], c["acao"], c["empresa"],
+                          f"{c['interval_number']} {AU.UNITS[c['interval_type']].lower()}", _fmt(c["next_run"]),
+                          ultima, _sim_nao(c["active"])]}
     cols = [{"label": "Nome"}, {"label": "Ação do servidor"}, {"label": "Empresa"}, {"label": "Repete a cada"},
             {"label": "Próxima execução"}, {"label": "Última execução"}, {"label": "Ativa"}]
     return _lista(request, ctx, title="Ações programadas", base_url="/studio/agendadas", new_url="/studio/agendadas/nova",
-                  columns=cols, rows=linhas, q=q, empty_title="Nenhuma ação programada ainda.",
+                  columns=cols, busca=busca, linha=linha, empty_title="Nenhuma ação programada ainda.",
                   empty_text="Programe uma ação do servidor para rodar sozinha de tempos em tempos.")
 
 
@@ -356,8 +376,7 @@ async def agendada_nova(request: Request):
         if not _all_actions(conn):
             toast(request, "error", "Crie uma ação do servidor antes de programá-la.")
             return RedirectResponse("/studio/acoes/nova", status_code=303)
-        mods = _modules_for(conn)
-        defaults = {"module": mods[0][0] if mods else "", "company_id": str(ctx["company_id"]), "interval_number": 1,
+        defaults = {"module": "", "company_id": str(ctx["company_id"]), "interval_number": 1,
                     "interval_type": "horas", "active": True, "priority": 5, "next_run": _local(clock.now())}
 
         def build(values):
@@ -445,8 +464,8 @@ def _ficha_regra(conn, values: dict, rid=None) -> Ficha:
                 {"name": "model", "label": "Modelo", "type": "select", "options": models, "required": True, "reload": True},
                 {"name": "trigger", "label": "Gatilho", "type": "select", "options": list(AU.TRIGGERS.items()),
                  "required": True},
-                {"name": "module", "label": "Módulo", "type": "select", "options": _modules_for(conn, model),
-                 "required": True},
+                {"name": "module", "label": "Módulo", "type": "select", "options": _com_padrao(conn, model),
+                 "help": "Em branco usa o módulo Personalizações."},
             ]},
             {"title": "Opções", "fields": [{"name": "active", "label": "Ativa", "type": "checkbox"}]},
         ],
@@ -481,7 +500,7 @@ def _salvar_regra(request, ctx, rid=None):
     def salvar(v):
         with env_of(ctx) as env:
             novo = _AU().save_automation(
-                env, module=v["module"], name=v.get("name") or "", model=v["model"], trigger=v["trigger"],
+                env, module=_modulo(env, v, v["model"]), name=v.get("name") or "", model=v["model"], trigger=v["trigger"],
                 action_ids=v.get("action_ids") or [], domain=A.parse_conditions(domain_tuples(v.get("domain"))),
                 pre_domain=A.parse_conditions(domain_tuples(v.get("pre_domain"))),
                 trigger_fields=v.get("trigger_fields") or [], time_field=v.get("time_field") or None,
@@ -493,7 +512,7 @@ def _salvar_regra(request, ctx, rid=None):
 
 
 @router.get("/studio/automacoes", response_class=HTMLResponse)
-def regras(request: Request, q: str = ""):
+def regras(request: Request):
     try:
         ctx = admin_ctx(request)
     except NotAdmin:
@@ -505,14 +524,22 @@ def regras(request: Request, q: str = ""):
                               JOIN studio_action x ON x.id=y.action_id WHERE y.automation_id=a.id), '') AS acoes
                   FROM studio_automation a LEFT JOIN mooduo_module_state s ON s.name=a.module
                  ORDER BY a.model, a.sequence, a.created_at""")
-    rows = _busca(rows, q, "name", "model", "acoes")
-    linhas = [{"href": f"/studio/automacoes/{a['id']}", "muted": a["state"] != "installed" or not a["active"],
-               "cells": [a["name"], a["model"], AU.TRIGGERS.get(a["trigger"], a["trigger"]), a["acoes"], a["module"],
-                         _sim_nao(a["active"])]} for a in rows]
+    filtros = [(f"gat_{k}", "Gatilho", rot, (lambda r, k=k: r["trigger"] == k)) for k, rot in AU.TRIGGERS.items()]
+    filtros += [("ativas", "Situação", "Ativas", lambda r: r["active"]),
+                ("inativas", "Situação", "Desativadas", lambda r: not r["active"])]
+    grupos = [("modelo", "Modelo", lambda r: r["model"]), ("gatilho", "Gatilho", lambda r: AU.TRIGGERS.get(r["trigger"])),
+              ("modulo", "Módulo", lambda r: r["module"])]
+    busca = Busca(request, rows, textos=lambda r: f"{r['name']} {r['model']} {r['acoes']} {r['module']}",
+                  filtros=filtros, grupos=grupos)
+
+    def linha(a):
+        return {"href": f"/studio/automacoes/{a['id']}", "muted": a["state"] != "installed" or not a["active"],
+                "cells": [a["name"], a["model"], AU.TRIGGERS.get(a["trigger"], a["trigger"]), a["acoes"], a["module"],
+                          _sim_nao(a["active"])]}
     cols = [{"label": "Nome da regra"}, {"label": "Modelo"}, {"label": "Gatilho"}, {"label": "Ações"},
             {"label": "Módulo"}, {"label": "Ativa"}]
     return _lista(request, ctx, title="Regras de automação", base_url="/studio/automacoes",
-                  new_url="/studio/automacoes/nova", columns=cols, rows=linhas, q=q,
+                  new_url="/studio/automacoes/nova", columns=cols, busca=busca, linha=linha,
                   empty_title="Nenhuma regra de automação ainda.",
                   empty_text="Uma regra roda ações do servidor sozinha ao criar, alterar ou arquivar um registro, ou quando uma data chega.")
 
@@ -528,9 +555,8 @@ async def regra_nova(request: Request):
         if not _all_actions(conn):
             toast(request, "error", "Crie uma ação do servidor antes de criar a regra.")
             return RedirectResponse("/studio/acoes/nova", status_code=303)
-        mods = _modules_for(conn)
         defaults = {"model": request.query_params.get("model") or "core.produto", "trigger": "ao_criar", "active": True,
-                    "module": mods[0][0] if mods else "", "action_ids": [], "domain": [], "pre_domain": [],
+                    "module": "", "action_ids": [], "domain": [], "pre_domain": [],
                     "trigger_fields": [], "delay_number": 0, "delay_unit": "dias", "delay_direction": "depois"}
 
         def build(values):

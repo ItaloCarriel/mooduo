@@ -1,0 +1,13 @@
+name: mooduo_pos_restaurant
+display_name: "PDV Restaurante"
+version: "0.0.1"
+license: "Proprietary"
+author: "Mooduo"
+category: "Vendas/PDV"
+summary: "Mesas, comandas, divisão de conta, salão/retirada/delivery — planejado"
+application: true
+runtime: node_first
+installable: false
+depends: [mooduo_pos_base]
+multi_company:
+  transactional_models: [rest.comanda, rest.comanda_item, rest.divisao_conta]

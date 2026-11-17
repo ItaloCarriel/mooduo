@@ -1,0 +1,11 @@
+name: mooduo_pos_retail
+display_name: "PDV Varejo"
+version: "0.0.1"
+license: "Proprietary"
+author: "Mooduo"
+category: "Vendas/PDV"
+summary: "Balcão, leitor de código de barras, NFC-e em contingência — planejado"
+application: true
+runtime: node_first
+installable: false
+depends: [mooduo_pos_base]

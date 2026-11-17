@@ -1,0 +1,12 @@
+name: mooduo_fiscal_br
+display_name: "Fiscal Brasil"
+version: "0.0.1"
+license: "Proprietary"
+author: "Mooduo"
+category: "Fiscal"
+summary: "NF-e/NFC-e/NFS-e, CFOP, NCM, contingência offline e reforma tributária (IBS/CBS) — planejado"
+runtime: both
+installable: false
+depends: [mooduo_core, mooduo_sync]
+multi_company:
+  transactional_models: [fiscal.documento]

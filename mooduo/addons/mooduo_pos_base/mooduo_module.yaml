@@ -1,0 +1,12 @@
+name: mooduo_pos_base
+display_name: "PDV (base)"
+version: "0.0.1"
+license: "Proprietary"
+author: "Mooduo"
+category: "Vendas/PDV"
+summary: "Venda, terminal e sessão de caixa local-first — planejado"
+runtime: node_first
+installable: false
+depends: [mooduo_core, mooduo_sync, mooduo_fiscal_br, mooduo_financeiro]
+multi_company:
+  transactional_models: [pos.venda, pos.venda_item]

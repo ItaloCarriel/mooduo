@@ -58,6 +58,15 @@ ESPEC = {
     "Somente Leitura": ["Data de cadastro", "Firma", "Data da última alteração", "Data da última alteração de preço",
                         "Estoque atual", "Marca de enviado na replicação", "Data da última importação de estoque"],
 }
+# Ficha redesenhada: abas por tarefa (a especificação continua sendo a lista de itens acima).
+ABAS_FORM = ["Preços", "Fiscal", "Estoque e logística", "Classificação", "Grades", "Venda e PDV", "Outros"]
+TOPO = {"nome", "imagem", "sku", "gtin", "preco_base", "valor_compra", "margem_varejo", "uom", "categoria", "ativo",
+        "company_id", "shared", "estoque_atual", "saidas_periodo", "preco_venda_atual"}
+# Fora da ficha de propósito (a coluna continua no banco): redundantes ou de controle interno.
+REMOVIDOS = {"inativo": "o 'Ativo' do topo grava inativo e a data",
+             "enviado_replicacao": "marca interna da replicação antiga",
+             "sync_status": "a barra de status da ficha já mostra a nuvem",
+             "version": "contador técnico de concorrência"}
 GRADES = {  # campo one2many → colunas exigidas pela especificação
     "reducoes_uf_ids": ["uf", "reducao_icms_percentual", "reducao_st_percentual", "aplica_consumidor",
                         "aplica_contribuinte", "aplica_produtor_rural"],
@@ -104,29 +113,36 @@ def test_checklist_cobre_cada_item_da_especificacao(conn):
     assert len({c[3] for c in CAMPOS}) == len(CAMPOS)  # um campo por item
 
 
-def test_formulario_tem_as_8_abas_todos_os_campos_e_blocos_de_ate_5(conn):
+def test_formulario_tem_topo_estrategico_abas_por_tarefa_e_blocos_de_ate_5(conn):
     root = _form(conn)
     pages = root.findall(".//notebook/page")
-    assert [p.get("string") for p in pages] == ABAS
+    assert [p.get("string") for p in pages] == ABAS_FORM
     assert V.validate_tree("core.produto", "form", root) == []
-    nomes_form = {fe.get("name") for fe in root.iter("field")}
-    for aba, _b, item, nome, _f in CAMPOS:
-        assert nome in nomes_form, f"{item} ({nome}) não aparece no formulário"
-    # campo na aba certa
-    for page in pages:
-        aba = page.get("string")
-        names = {fe.get("name") for fe in page.iter("field")}
-        for a, _b, _i, nome, _f in CAMPOS:
-            if a == aba and nome not in ("sku", "nome", "gtin", "uom", "preco_base", "codigo_interno"):
-                assert nome in names, f"{nome} deveria estar na aba {aba}"
+    todos = [fe.get("name") for fe in root.iter("field") if fe.get("name")]
+    nomes_form = set(todos)
+    for _aba, _b, item, nome, _f in CAMPOS:
+        if nome in REMOVIDOS:
+            assert nome not in nomes_form, f"{nome} saiu da ficha ({REMOVIDOS[nome]})"
+        else:
+            assert nome in nomes_form, f"{item} ({nome}) não aparece no formulário"
+    # cada campo uma vez só (fora as colunas das grades)
+    grade_cols = {c.get("name") for g in root.iter("list") for c in g}
+    simples = [n for n in todos if n not in grade_cols]
+    assert len(simples) == len(set(simples)), sorted({n for n in simples if simples.count(n) > 1})
+    # topo: só o estratégico, fora das abas
+    nb = root.find(".//notebook")
+    nas_abas = {fe.get("name") for fe in nb.iter("field")}
+    assert TOPO <= nomes_form and not (TOPO & nas_abas)
+    box = root.find(".//div[@name='button_box']")
+    assert [f.get("name") for f in box] == ["estoque_atual", "saidas_periodo", "preco_venda_atual"]
+    assert root.find(".//div[@name='title']/field[@name='imagem']").get("widget") == "image"
     # no máximo 5 campos por bloco visível
     for g in root.iter("group"):
         if any(c.tag == "group" for c in g):
             continue
         assert len([c for c in g if c.tag == "field"]) <= 5, g.get("name")
     # a aba principal começa pelo essencial e os extras ficam recolhidos
-    cad = pages[0]
-    assert cad.find("./group[@collapsible='1']") is not None
+    assert pages[0].find("./group[@collapsible='1']") is not None
     assert root.find(".//group[@name='venda']/field[@name='sku']") is not None
     # grades com as colunas da especificação
     for fname, cols in GRADES.items():
@@ -372,7 +388,7 @@ def _rid(r):
 def test_cadastro_pela_tela_com_grades(web):
     web.post("/login", data={"login": "ana", "senha": "mooduo"})
     page = web.get("/produtos/novo").text
-    for aba in ABAS:
+    for aba in ABAS_FORM:
         assert aba in page
     assert "data-grid-template" in page and "data-dialog-open" in page and "o-collapsible" in page
     ncm = re.findall(r"/catalogo/ncm/([0-9a-f-]{36})", web.get("/catalogo/ncm?q=09012100").text)[0]

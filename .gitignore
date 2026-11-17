@@ -4,3 +4,6 @@ __pycache__/
 .pytest_cache/
 .env
 *.egg-info/
+
+# logs persistentes (docker compose: ./logs:/app/logs)
+logs/

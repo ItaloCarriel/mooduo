@@ -47,6 +47,30 @@ Parar: `Ctrl+C` e depois `docker compose down`. Zerar o banco e recriar a demons
 3. Simule a internet caindo: `docker compose stop cloud`. Continue cadastrando: tudo é salvo e o topo mostra **"Operando local"**.
 4. `docker compose start cloud`: os registros pendentes são enviados sozinhos, sem duplicar.
 
+### Logs de erro
+
+Tudo fica salvo para revisar depois:
+
+* **Arquivos** em `./logs` (montado em `/app/logs`), JSON-lines, rotação 10 MB × 10:
+  `app.log` (INFO+, inclui cada requisição com o código), `errors.log` (ERROR com traceback completo),
+  `cloud.log` / `cloud-errors.log` (stub de nuvem).
+* **Banco**: tabela `mooduo_log_erro` (erros iguais somam ocorrências) — tela
+  **Configurações › Técnico › Logs de erro** (só administradores), com filtros e "Marcar como corrigido".
+* Erro inesperado mostra "Algo deu errado. Código: XXXX" — o código é o `request_id` da linha do log.
+* Erros do navegador (JavaScript, promessas, `fetch` que falhou) chegam por `POST /api/log/client`.
+* Senhas, tokens e segredos dos formulários aparecem como `***`.
+
+Exportar os erros recentes:
+
+```powershell
+docker compose exec app python -m mooduo logs --since 6h            # texto
+docker compose exec app python -m mooduo logs --since 6h --json     # JSON (só os novos)
+docker compose exec app python -m mooduo logs --since 2026-11-17T08:00 --json --arquivos --todas
+```
+
+`--since` aceita `30m`, `6h`, `2d`, `1w` ou data/hora (sem fuso = fuso do servidor). Também há
+`GET /api/log/erros?since=6h` (admin, JSON).
+
 ### Testes
 
 ```powershell

@@ -842,3 +842,16 @@ code.o-domain { font-family: var(--mooduo-font-mono); font-size: 12px; backgroun
 .o-inline-pager .o-btn-icon { font-size: 18px; line-height: 1; }
 
 .o-field.o-field-full { grid-template-columns: minmax(0, 1fr); }
+
+/* Entrada de mercadoria: totais em cartões e colunas fiscais sob demanda */
+.o-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 4px 0 12px; }
+.o-stat { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md); background: var(--mooduo-surface); }
+.o-stat span { font-size: var(--o-fs-sm); color: var(--mooduo-text-muted); }
+.o-stat b { font-size: 1rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.o-stat-main { background: var(--mooduo-primary-tint); border-color: var(--mooduo-primary); }
+.o-stat-main b { color: var(--mooduo-primary); font-size: 1.125rem; }
+.o-stats-sub .o-stat { background: var(--mooduo-bg); padding: 8px 12px; }
+.o-stats-sub .o-stat b { font-weight: 500; font-size: .9375rem; }
+.o-fiscal-switch { margin: 0 0 8px; }
+.o-grid-table .o-col-fiscal { display: none; }
+.o-notebook-page:has(.o-fiscal-toggle:checked) .o-col-fiscal { display: table-cell; }

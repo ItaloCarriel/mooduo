@@ -37,7 +37,7 @@
     </div>
 
     <div class="o-form-sheet o-has-ribbon">
-      <div class="o-ribbon o-ribbon-{{ 'ok' if n.estado == 'confirmada' else ('err' if n.estado in ('estornada', 'cancelada') else '') }}">{{ rotulo_estado[n.estado] }}</div>
+      <div class="o-ribbon o-ribbon-{{ 'ok' if n.estado == 'confirmada' else ('err' if n.estado in ('estornada', 'cancelada') else '') }}" title="{{ rotulo_estado[n.estado] }}">{{ {'rascunho': 'Em conferência'}.get(n.estado, rotulo_estado[n.estado]) }}</div>
       <div class="o-title o-title-big"><div>
         <h1><span class="o-readonly">NF-e {{ n.numero }}{% if n.serie %} / {{ n.serie }}{% endif %}</span></h1>
         <span class="o-title-partner">{{ forn_nome or n.emit_nome or '—' }}</span>
@@ -54,7 +54,6 @@
         <div class="o-group">
           <div class="o-group-title">Nota do fornecedor (só consulta)</div>
           {{ campo('Chave de acesso', n.chave, 'mono') }}
-          {{ campo('Série / número', (n.serie or '') ~ ' / ' ~ (n.numero or '')) }}
           {{ campo('Emissão', (n.emissao|dt) if n.emissao else '') }}
           {{ campo('Natureza (XML)', n.natureza_xml) }}
           {{ campo('CFOP do fornecedor', n.cfop_xml, 'mono') }}
@@ -63,7 +62,7 @@
           <div class="o-group-title">Fornecedor (emitente do XML)</div>
           {{ campo('Razão social', n.emit_nome) }}{{ campo('Fantasia', n.emit_fantasia) }}
           {{ campo('CNPJ / CPF', n.emit_cnpj, 'mono') }}{{ campo('Inscrição estadual', n.emit_ie, 'mono') }}
-          {{ campo('Endereço', n.emit_endereco) }}{{ campo('Telefone', n.emit_fone) }}
+          {{ campo('Endereço', n.emit_endereco ~ (' · ' ~ n.emit_fone if n.emit_fone else '')) }}
           <div class="o-field"><span class="o-label">Cadastro</span><div class="o-field-widget">
             {% if n.fornecedor_id %}<span class="o-badge o-badge-ok">Vinculado</span> <span class="o-readonly">{{ forn_nome }}</span>
             {% else %}<span class="o-badge o-badge-wait">Sem vínculo</span>{% endif %}</div></div>
@@ -78,13 +77,13 @@
       </div>
 
       <div class="o-group-title">Totais da nota</div>
-      <div class="o-inner-group">
-        <div class="o-group">
-          {% for k, r in [('produtos', 'Produtos'), ('frete', 'Frete'), ('seguro', 'Seguro'), ('outras', 'Outras despesas'), ('desconto', 'Desconto'), ('nota', 'Total da nota')] %}{{ campo(r, (tot.get(k)|float|brl) if tot.get(k) is not none else '', 'num') }}{% endfor %}
-        </div>
-        <div class="o-group">
-          {% for k, r in [('icms_base', 'Base do ICMS'), ('icms', 'ICMS'), ('icms_st', 'ICMS ST'), ('ipi', 'IPI'), ('pis', 'PIS'), ('cofins', 'COFINS'), ('icms_desonerado', 'ICMS desonerado'), ('icms_monofasico_retido', 'ICMS monofásico retido')] %}{{ campo(r, (tot.get(k)|float|brl) if tot.get(k) is not none else '', 'num') }}{% endfor %}
-        </div>
+      <div class="o-stats">
+        {% for k, r in [('produtos', 'Produtos'), ('frete', 'Frete'), ('seguro', 'Seguro'), ('outras', 'Outras despesas'), ('desconto', 'Desconto'), ('nota', 'Total da nota')] %}
+        <div class="o-stat {{ 'o-stat-main' if k == 'nota' }}"><span>{{ r }}</span><b>{{ (tot.get(k)|float|brl) if tot.get(k) is not none else '—' }}</b></div>{% endfor %}
+      </div>
+      <div class="o-stats o-stats-sub">
+        {% for k, r in [('icms_base', 'Base do ICMS'), ('icms', 'ICMS'), ('icms_st', 'ICMS ST'), ('ipi', 'IPI'), ('pis', 'PIS'), ('cofins', 'COFINS'), ('icms_desonerado', 'ICMS desonerado'), ('icms_monofasico_retido', 'ICMS monofásico')] %}
+        <div class="o-stat"><span>{{ r }}</span><b>{{ (tot.get(k)|float|brl) if tot.get(k) is not none else '—' }}</b></div>{% endfor %}
       </div>
 
       <div class="o-notebook" data-tabs>
@@ -97,10 +96,11 @@
         </div>
 
         <div class="o-notebook-page" data-tab-page="itens" role="tabpanel">
+          <label class="o-switch o-fiscal-switch"><input type="checkbox" id="mostrar-fiscal" class="o-fiscal-toggle"><span class="o-switch-ui" aria-hidden="true"></span><span>Mostrar dados fiscais (NCM, CEST, CFOP, CST, impostos, frete e desconto)</span></label>
           <div class="o-grid" style="overflow-x:auto"><table class="o-grid-table">
             <thead><tr><th>#</th><th>Código no fornecedor</th><th>Descrição</th><th>Produto</th><th>Situação do item</th><th class="num">Qtd. NF-e</th><th>Un.</th><th class="num">Qtd. estoque</th>
-              <th class="num">Valor compra</th><th class="num">Desc.</th><th class="num">Custo</th><th>NCM</th><th>CEST</th><th>CFOP ent.</th><th>Orig.</th><th>CST ICMS</th><th class="num">ICMS</th><th class="num">ST</th><th class="num">PIS</th><th class="num">COFINS</th><th class="num">IPI</th>
-              <th class="num">Frete rat.</th><th class="num">Varejo atual → sugerido</th><th class="num">Atacado atual → sugerido</th><th></th></tr></thead>
+              <th class="num">Valor compra</th><th class="num o-col-fiscal">Desc.</th><th class="num">Custo</th><th class="o-col-fiscal">NCM</th><th class="o-col-fiscal">CEST</th><th class="o-col-fiscal">CFOP ent.</th><th class="o-col-fiscal">Orig.</th><th class="o-col-fiscal">CST ICMS</th><th class="num o-col-fiscal">ICMS</th><th class="num o-col-fiscal">ST</th><th class="num o-col-fiscal">PIS</th><th class="num o-col-fiscal">COFINS</th><th class="num o-col-fiscal">IPI</th>
+              <th class="num o-col-fiscal">Frete rat.</th><th class="num">Varejo atual → sugerido</th><th class="num">Atacado atual → sugerido</th><th></th></tr></thead>
             <tbody>
             {% for i in itens %}{% set imp = i.impostos or {} %}
               <tr data-href="/entrada/{{ n.id }}/item/{{ i.n }}">
@@ -108,12 +108,12 @@
                 <td>{% if i.produto_nome %}{{ i.produto_nome }}{% else %}<span class="o-muted">—</span>{% endif %}</td>
                 <td><span class="o-badge o-badge-{{ {'sem_produto': 'err', 'vinculado': 'ok', 'conversao': 'wait', 'preco': 'wait', 'conversao_preco': 'wait'}[i.estado_chave] }}">{{ i.estado_rotulo }}</span></td>
                 <td class="num">{{ qtd(i.qtd_comprada) }}</td><td>{{ i.unidade }}</td><td class="num">{{ qtd(i.qtd_estoque) }}</td>
-                <td class="num">{{ i.valor_unitario|float|brl }}</td><td class="num">{{ i.desconto|float|brl if i.desconto else '' }}</td>
+                <td class="num">{{ i.valor_unitario|float|brl }}</td><td class="num o-col-fiscal">{{ i.desconto|float|brl if i.desconto else '' }}</td>
                 <td class="num">{{ i.custo_unitario|float|brl if i.custo_unitario is not none else '' }}</td>
-                <td class="mono">{{ i.ncm }}</td><td class="mono">{{ i.cest or '' }}</td><td class="mono">{{ i.cfop_entrada or '' }}</td><td>{{ i.origem or '' }}</td>
-                <td>{{ (imp.get('icms') or {}).get('cst', '') }}</td><td class="num">{{ (imp.get('icms') or {}).get('valor', '') }}</td><td class="num">{{ (imp.get('icms') or {}).get('st_valor', '') }}</td>
-                <td class="num">{{ (imp.get('pis') or {}).get('valor', '') }}</td><td class="num">{{ (imp.get('cofins') or {}).get('valor', '') }}</td><td class="num">{{ (imp.get('ipi') or {}).get('valor', '') }}</td>
-                <td class="num">{{ i.frete_rateado|float|brl if i.frete_rateado else '' }}</td>
+                <td class="mono o-col-fiscal">{{ i.ncm }}</td><td class="mono o-col-fiscal">{{ i.cest or '' }}</td><td class="mono o-col-fiscal">{{ i.cfop_entrada or '' }}</td><td class="o-col-fiscal">{{ i.origem or '' }}</td>
+                <td class="o-col-fiscal">{{ (imp.get('icms') or {}).get('cst', '') }}</td><td class="num o-col-fiscal">{{ (imp.get('icms') or {}).get('valor', '') }}</td><td class="num o-col-fiscal">{{ (imp.get('icms') or {}).get('st_valor', '') }}</td>
+                <td class="num o-col-fiscal">{{ (imp.get('pis') or {}).get('valor', '') }}</td><td class="num o-col-fiscal">{{ (imp.get('cofins') or {}).get('valor', '') }}</td><td class="num o-col-fiscal">{{ (imp.get('ipi') or {}).get('valor', '') }}</td>
+                <td class="num o-col-fiscal">{{ i.frete_rateado|float|brl if i.frete_rateado else '' }}</td>
                 <td class="num">{% if i.varejo_atual is not none %}{{ i.varejo_atual|float|brl }} → {{ i.varejo_sugerido|float|brl if i.varejo_sugerido is not none else '—' }}{% if i.dif_varejo %} <small class="o-muted">({{ '+' if i.dif_varejo > 0 }}{{ i.dif_varejo|float|brl }})</small>{% endif %}{% endif %}</td>
                 <td class="num">{% if i.atacado_atual is not none %}{{ i.atacado_atual|float|brl }} → {{ i.atacado_sugerido|float|brl if i.atacado_sugerido is not none else '—' }}{% if i.dif_atacado %} <small class="o-muted">({{ '+' if i.dif_atacado > 0 }}{{ i.dif_atacado|float|brl }})</small>{% endif %}{% endif %}</td>
                 <td><a class="o-btn o-btn-secondary" href="/entrada/{{ n.id }}/item/{{ i.n }}">Abrir</a></td>

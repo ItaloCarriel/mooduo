@@ -1,0 +1,48 @@
+sections:
+  - key: catalogo
+    label: Catálogo
+    icon: catalogo
+    order: 20
+    groups:
+      - key: cadastro
+        label: Produtos novos
+        settings:
+          - key: catalogo.compartilhar_padrao
+            label: Compartilhar produtos novos com todas as empresas
+            help: O cadastro de produto já abre com "Compartilhar" ligado. Dá para desligar em cada produto.
+            type: bool
+            scope: company
+            default: false
+          - key: catalogo.unidade_padrao
+            label: Unidade padrão
+            help: "Unidade sugerida em produtos novos (ex.: un, kg, l, cx)."
+            type: str
+            scope: company
+            default: un
+            max_length: 6
+          - key: catalogo.exigir_ncm
+            label: Exigir NCM no cadastro
+            help: Não deixa salvar produto sem NCM. Ajuda a evitar nota fiscal recusada.
+            type: bool
+            scope: company
+            default: false
+  - key: contatos
+    label: Contatos
+    icon: contatos
+    order: 30
+    groups:
+      - key: cadastro
+        label: Clientes novos
+        settings:
+          - key: contatos.exigir_documento
+            label: Exigir CPF ou CNPJ
+            help: Não deixa salvar cliente sem CPF ou CNPJ.
+            type: bool
+            scope: company
+            default: false
+          - key: contatos.compartilhar_padrao
+            label: Compartilhar clientes novos com todas as empresas
+            help: O cadastro de cliente já abre com "Compartilhar" ligado.
+            type: bool
+            scope: company
+            default: false

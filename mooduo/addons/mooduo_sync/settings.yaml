@@ -1,0 +1,32 @@
+sections:
+  - key: sincronizacao
+    label: Sincronização
+    icon: sincronizacao
+    order: 40
+    groups:
+      - key: envio
+        label: Envio para a nuvem
+        settings:
+          - key: sync.cloud_url
+            label: Endereço da nuvem
+            help: Para onde o balcão envia os dados. Deixe em branco para usar o endereço da instalação.
+            type: str
+            scope: global
+            default_from: cloud_url
+            placeholder: https://nuvem.mooduo.com.br
+          - key: sync.intervalo
+            label: Enviar a cada (segundos)
+            help: De quanto em quanto tempo o balcão tenta enviar o que está pendente.
+            type: int
+            scope: global
+            default_from: relay_interval_seconds
+            min: 2
+            max: 3600
+          - key: sync.lote
+            label: Registros por envio
+            help: Quantos registros vão em cada envio. Diminua se a internet for fraca.
+            type: int
+            scope: global
+            default: 500
+            min: 1
+            max: 500

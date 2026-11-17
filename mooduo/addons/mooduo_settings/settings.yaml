@@ -1,0 +1,32 @@
+# Configurações do próprio app Configurações (seção Geral).
+# A seção Geral também mostra os dados da empresa ativa e os usuários (montados pela tela).
+sections:
+  - key: geral
+    label: Geral
+    icon: configuracoes
+    order: 10
+    groups:
+      - key: regional
+        label: Região e moeda
+        settings:
+          - key: geral.fuso
+            label: Fuso horário
+            help: Usado para mostrar datas e horas nas telas desta empresa.
+            type: select
+            scope: company
+            default: America/Manaus
+            options:
+              - [America/Manaus, "Manaus (UTC−4)"]
+              - [America/Sao_Paulo, "Brasília (UTC−3)"]
+              - [America/Cuiaba, "Cuiabá (UTC−4)"]
+              - [America/Porto_Velho, "Porto Velho (UTC−4)"]
+              - [America/Rio_Branco, "Rio Branco (UTC−5)"]
+              - [America/Noronha, "Fernando de Noronha (UTC−2)"]
+          - key: geral.moeda
+            label: Moeda
+            help: Moeda dos preços e das vendas.
+            type: select
+            scope: company
+            default: BRL
+            options:
+              - [BRL, "Real (R$)"]

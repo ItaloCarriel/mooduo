@@ -1,0 +1,21 @@
+sections:
+  - key: pdv
+    label: PDV Varejo
+    icon: pdv
+    order: 50
+    groups:
+      - key: caixa
+        label: Caixa
+        settings:
+          - key: pdv.venda_offline
+            label: Permitir venda sem internet
+            help: O caixa continua vendendo e emite a nota em contingência.
+            type: bool
+            scope: company
+            default: true
+          - key: pdv.pedir_cpf
+            label: Perguntar CPF na nota
+            help: Mostra o campo de CPF antes de finalizar a venda.
+            type: bool
+            scope: company
+            default: true

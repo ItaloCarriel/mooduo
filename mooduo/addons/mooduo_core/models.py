@@ -22,6 +22,11 @@ def format_doc(d: str | None) -> str:
 UFS = [(u, u) for u in ("AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT", "PA", "PB",
                        "PE", "PI", "PR", "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO")]
 SEGMENTOS = [("varejo", "Varejo"), ("restaurante", "Restaurante"), ("servicos", "Serviços")]
+# Cabeçalhos de relatório (o mesmo papel do external layout do Odoo).
+LAYOUTS_DOCUMENTO = [
+    ("light", "Claro"), ("boxed", "Caixa"), ("bold", "Forte"), ("striped", "Listrado"),
+    ("bubble", "Bolhas"), ("wave", "Onda"), ("folder", "Pasta"),
+]
 REGIMES = [("simples", "Simples Nacional"), ("simples_excesso", "Simples Nacional – excesso de sublimite"),
            ("normal", "Regime normal (Lucro Presumido ou Real)"), ("mei", "MEI")]
 
@@ -234,6 +239,13 @@ class Company(Model):
     telefone = fields.Char("Telefone")
     email = fields.Char("E-mail")
     logo = fields.Binary("Logo")
+    report_layout = fields.Selection(
+        LAYOUTS_DOCUMENTO, "Layout dos documentos",
+        help="Cabeçalho usado na impressão dos relatórios desta empresa.")
+    report_cor_primaria = fields.Char("Cor principal dos documentos")
+    report_cor_secundaria = fields.Char("Cor de apoio dos documentos")
+    report_slogan = fields.Char("Frase do cabeçalho")
+    report_rodape = fields.Text("Texto do rodapé")
     ativo = fields.Boolean("Ativa", default=True)
 
     @computed("nome_fantasia", "razao_social", "cnpj")

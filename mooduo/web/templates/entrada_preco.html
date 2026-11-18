@@ -1,20 +1,39 @@
 {% extends "_fragment.html" %}
-{% macro qtd(v) -%}{% if v is not none %}{{ '{:f}'.format(v.normalize()).replace('.', ',') }}{% endif %}{%- endmacro %}
+{% macro br(v) -%}{% if v is not none %}{{ '{:.2f}'.format(v).replace('.', ',') }}{% endif %}{%- endmacro %}
 {% block content %}
 {% set base = '/entrada/' ~ n.id ~ '/item/' ~ it.n %}
-<form method="post" action="{{ base }}/preco" data-loading>
+{% set fv = formacao.varejo if formacao else none %}
+{% set fa = formacao.atacado if formacao else none %}
+<form method="post" action="{{ base }}/preco" data-loading data-preco-form
+      data-custo-varejo="{{ fv.base if fv else '' }}" data-custo-atacado="{{ fa.base if fa else '' }}">
   <input type="hidden" name="_volta" value="{{ volta }}">
+  <input type="hidden" name="ancora_varejo" value="">
+  <input type="hidden" name="ancora_atacado" value="">
   <header><h2>Formação de preço</h2></header>
   <div class="o-modal-body">
-    {% if not produto %}<p class="o-muted">Vincule o item a um produto primeiro.</p>{% else %}
-    <div class="o-grid"><table class="o-grid-table"><thead><tr><th></th><th class="num">Atual</th><th class="num">Sugerido</th></tr></thead><tbody>
-      <tr><td>Custo</td><td></td><td class="num">{{ it.custo_unitario|float|brl if it.custo_unitario is not none else '—' }}</td></tr>
-      <tr><td>Varejo</td><td class="num">{{ it.varejo_atual|float|brl if it.varejo_atual is not none else '—' }}</td><td class="num">{{ it.varejo_sugerido|float|brl if it.varejo_sugerido is not none else '—' }}</td></tr>
-      <tr><td>Atacado</td><td class="num">{{ it.atacado_atual|float|brl if it.atacado_atual is not none else '—' }}</td><td class="num">{{ it.atacado_sugerido|float|brl if it.atacado_sugerido is not none else '—' }}</td></tr>
-    </tbody></table></div>
-    {% if it.preco_recalculado %}<p><span class="o-badge o-badge-ok">Preço marcado para aplicar</span></p>{% endif %}
+    {% if not produto %}<p class="o-muted">Vincule o item a um produto primeiro.</p>
+    {% elif not formacao %}<p class="o-muted">O item ainda não tem custo.</p>
+    {% else %}
+    <p class="o-muted small">A margem incide sobre o custo de formação. Mudou a margem, o preço recalcula. Mudou o preço, a margem recalcula.</p>
+    <div class="o-inner-group">
+      <div class="o-group">
+        <div class="o-group-title">Varejo</div>
+        <div class="o-field"><span class="o-label">Preço atual</span><div class="o-field-widget"><span class="o-readonly">{{ it.varejo_atual|float|brl if it.varejo_atual is not none else '—' }}</span></div></div>
+        <div class="o-field"><span class="o-label">Custo de formação</span><div class="o-field-widget"><span class="o-readonly">{{ fv.base|float|brl }}</span></div></div>
+        <div class="o-field"><label for="pv-margem">Margem (%)</label><div class="o-field-widget"><input id="pv-margem" name="margem_varejo" value="{{ br(fv.margem) }}" inputmode="decimal" class="num" data-preco-lado="varejo" data-preco-papel="margem" {% if not editavel %}disabled{% endif %}></div></div>
+        <div class="o-field"><label for="pv-preco">Preço de varejo</label><div class="o-field-widget"><input id="pv-preco" name="varejo" value="{{ br(fv.preco) }}" inputmode="decimal" class="num" data-preco-lado="varejo" data-preco-papel="preco" {% if not editavel %}disabled{% endif %}></div></div>
+      </div>
+      <div class="o-group">
+        <div class="o-group-title">Atacado</div>
+        <div class="o-field"><span class="o-label">Preço atual</span><div class="o-field-widget"><span class="o-readonly">{{ it.atacado_atual|float|brl if it.atacado_atual is not none else '—' }}</span></div></div>
+        <div class="o-field"><span class="o-label">Custo de formação</span><div class="o-field-widget"><span class="o-readonly">{{ fa.base|float|brl }}</span></div></div>
+        <div class="o-field"><label for="pa-margem">Margem (%)</label><div class="o-field-widget"><input id="pa-margem" name="margem_atacado" value="{{ br(fa.margem) }}" inputmode="decimal" class="num" data-preco-lado="atacado" data-preco-papel="margem" {% if not editavel %}disabled{% endif %}></div></div>
+        <div class="o-field"><label for="pa-preco">Preço de atacado</label><div class="o-field-widget"><input id="pa-preco" name="atacado" value="{{ br(fa.preco) }}" inputmode="decimal" class="num" data-preco-lado="atacado" data-preco-papel="preco" {% if not editavel %}disabled{% endif %}></div></div>
+      </div>
+    </div>
+    {% if it.preco_recalculado %}<p><span class="o-badge o-badge-ok">Preço marcado para aplicar na confirmação</span></p>{% endif %}
     {% endif %}
   </div>
-  <footer>{% if editavel and produto and not it.preco_recalculado %}<button class="o-btn o-btn-primary" type="submit">Formar preço</button>{% endif %}<button class="o-btn o-btn-secondary" type="button" data-dialog-close>Fechar</button></footer>
+  <footer>{% if editavel and produto and formacao %}<button class="o-btn o-btn-primary" type="submit">Aplicar</button>{% endif %}<button class="o-btn o-btn-secondary" type="button" data-dialog-close>Fechar</button></footer>
 </form>
 {% endblock %}

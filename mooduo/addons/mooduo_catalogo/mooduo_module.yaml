@@ -9,7 +9,7 @@ summary: "Cadastro de produto completo: preço, tributação (ICMS, PIS/COFINS/I
 application: false
 countries: [br]
 runtime: both
-depends: [mooduo_core, mooduo_sync, mooduo_settings]
+depends: [mooduo_core, mooduo_sync, mooduo_settings, mooduo_financeiro]
 auto_install: false
 models:
   - fiscal.ncm
@@ -19,6 +19,7 @@ models:
   - catalogo.marca
   - catalogo.linha
   - catalogo.sublinha
+  - catalogo.tipo_produto
   - catalogo.produto_reducao_uf
   - catalogo.grupo_reducao_uf
   - catalogo.grupo_vinculo
@@ -30,7 +31,7 @@ models:
 multi_company:
   transactional_models: []
   shared_models_allowed: [fiscal.ncm, fiscal.cest, fiscal.grupo_tributacao, catalogo.fabricante,
-                          catalogo.marca, catalogo.linha, catalogo.sublinha]
+                          catalogo.marca, catalogo.linha, catalogo.sublinha, catalogo.tipo_produto]
   company_field: company_id
 sync:
   contract_version: 1
@@ -49,6 +50,8 @@ sync:
     - catalogo.linha.alterado@v1
     - catalogo.sublinha.criado@v1
     - catalogo.sublinha.alterado@v1
+    - catalogo.tipo_produto.criado@v1
+    - catalogo.tipo_produto.alterado@v1
     # as grades do produto vão dentro do evento core.produto.alterado (campos *_ids)
   conflict_policy:
     fiscal.ncm: cloud_wins_audited
@@ -58,3 +61,4 @@ sync:
     catalogo.marca: cloud_wins_audited
     catalogo.linha: cloud_wins_audited
     catalogo.sublinha: cloud_wins_audited
+    catalogo.tipo_produto: cloud_wins_audited

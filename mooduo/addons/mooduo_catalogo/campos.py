@@ -134,7 +134,9 @@ CAMPOS: list[tuple] = [
     ("Cadastro", "Classificação", "Sublinha", "sublinha_id", lookup("catalogo.sublinha", "Sublinha")),
     ("Cadastro", "Outros dados", "Cor", "cor", C("Cor")),
     ("Cadastro", "Outros dados", "Localização", "localizacao", C("Localização", help="Onde fica na loja ou no estoque.")),
-    ("Cadastro", "Fiscal", "Tipo de produto", "tipo_produto", S(T.TIPO_PRODUTO, "Tipo de produto", default="00")),
+    ("Cadastro", "Fiscal", "Tipo de produto", "tipo_produto", lookup(
+        "catalogo.tipo_produto", "Tipo de produto",
+        help="Cadastro em Catálogo › Tabelas › Tipos de produto. As contas desse tipo entram na fatura.")),
     ("Cadastro", "Outros dados", "Classe de desconto", "classe_desconto", C("Classe de desconto")),
     ("Cadastro", "Outros dados", "Classe de comissão", "classe_comissao", C("Classe de comissão")),
     ("Cadastro", "Classificação", "Categoria", "categoria", C("Categoria")),

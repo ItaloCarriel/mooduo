@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% block head_extra %}{% if v.vtype == 'report' %}<link rel="stylesheet" href="/static/relatorio.css?v={{ version }}">{% endif %}{% endblock %}
 {% import "_arch.html" as arch %}
 {% block title %}{{ v.name or v.xml_id }}{% endblock %}
 {% block content %}
@@ -41,6 +42,46 @@
             <div class="o-field"><label for="v-pr">Prioridade</label>{% if direct %}<input type="hidden" name="priority" value="{{ v.priority }}"><span>{{ v.priority }}</span>{% else %}<input id="v-pr" name="priority" value="{{ v.priority }}" inputmode="numeric">{% endif %}</div>
           </div>
         </div>
+        {% if folha %}
+        <fieldset class="o-paper">
+          <legend>Folha</legend>
+          <div class="o-group">
+            <div class="o-field"><label for="paper">Tipo</label>
+              <select id="paper" name="paper" data-paper>
+                {% for key, rotulo, _w, _h in papeis %}
+                <option value="{{ key }}" {% if folha.paper == key %}selected{% endif %}>{{ rotulo }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="o-field" data-paper-ori {% if folha.paper == 'custom' %}hidden{% endif %}>
+              <label for="orientation">Orientação</label>
+              <select id="orientation" name="orientation">
+                <option value="portrait" {% if folha.orientation == 'portrait' %}selected{% endif %}>Retrato</option>
+                <option value="landscape" {% if folha.orientation == 'landscape' %}selected{% endif %}>Paisagem</option>
+              </select>
+            </div>
+          </div>
+          <div class="o-group" data-paper-custom {% if folha.paper != 'custom' %}hidden{% endif %}>
+            <div class="o-field"><label for="page-width">Largura (mm)</label>
+              <input id="page-width" name="page_width" inputmode="decimal" value="{{ folha.width }}" class="num o-input-short"></div>
+            <div class="o-field"><label for="page-height">Altura (mm)</label>
+              <input id="page-height" name="page_height" inputmode="decimal" value="{{ folha.height }}" class="num o-input-short"></div>
+          </div>
+          <div class="o-group">
+            <div class="o-field"><label for="margin-top">Margem superior (mm)</label>
+              <input id="margin-top" name="margin_top" inputmode="decimal" value="{{ folha.margins.top }}" class="num o-input-short"></div>
+            <div class="o-field"><label for="margin-right">Margem direita (mm)</label>
+              <input id="margin-right" name="margin_right" inputmode="decimal" value="{{ folha.margins.right }}" class="num o-input-short"></div>
+          </div>
+          <div class="o-group">
+            <div class="o-field"><label for="margin-bottom">Margem inferior (mm)</label>
+              <input id="margin-bottom" name="margin_bottom" inputmode="decimal" value="{{ folha.margins.bottom }}" class="num o-input-short"></div>
+            <div class="o-field"><label for="margin-left">Margem esquerda (mm)</label>
+              <input id="margin-left" name="margin_left" inputmode="decimal" value="{{ folha.margins.left }}" class="num o-input-short"></div>
+          </div>
+          <p class="o-muted small">{{ folha.resumo }}. A impressão usa esse tamanho. No tipo Personalizado, a largura e a altura são em milímetros.</p>
+        </fieldset>
+        {% endif %}
         <p class="o-muted small">{% if v.inherit %}Herda de <span class="mono">{{ v.inherit }}</span>. Use <span class="mono">&lt;xpath expr="//field[@name='nome']" position="after"&gt;</span> — posições: inside, after, before, replace, attributes.{% else %}Visão principal: a raiz é <span class="mono">&lt;{{ v.vtype }}&gt;</span>.{% endif %}</p>
         <textarea name="arch" class="mono o-code o-arch-editor" data-xml-editor rows="18" spellcheck="false" aria-label="Arquitetura XML">{{ v.arch }}</textarea>
         <div class="o-wizard-foot">
@@ -79,10 +120,26 @@
         <tbody>{% for r in sample %}<tr>{% for c in cols %}<td>{{ arch.cell(c, r._records[0], L) }}</td>{% endfor %}</tr>{% else %}<tr><td colspan="{{ cols|length }}" class="o-muted">Sem registros para mostrar.</td></tr>{% endfor %}</tbody></table>
       {% elif v.vtype == 'kanban' %}
         <div class="o-kanban" inert>{% for r in sample %}{{ arch.kanban_card(preview_root, r._records[0], L, '#') }}{% else %}<p class="o-muted">Sem registros para mostrar.</p>{% endfor %}</div>
+      {% elif v.vtype == 'report' %}
+        <div class="r-preview-frame" inert>{{ report_html|safe }}</div>
       {% endif %}
       <details class="o-arch-final"><summary>Ver XML final</summary><pre class="o-code">{{ resolved }}</pre></details>
     </section>
   </div>
 </div>
 <script src="/static/xml-editor.js?v={{ version }}" defer></script>
+{% if folha %}
+<script>
+(function () {
+  var tipo = document.querySelector("[data-paper]");
+  if (!tipo) return;
+  function alternar() {
+    var personalizado = tipo.value === "custom";
+    document.querySelector("[data-paper-ori]").hidden = personalizado;
+    document.querySelector("[data-paper-custom]").hidden = !personalizado;
+  }
+  tipo.addEventListener("change", alternar);
+})();
+</script>
+{% endif %}
 {% endblock %}

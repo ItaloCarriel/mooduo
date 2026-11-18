@@ -9,7 +9,7 @@
       <a class="o-btn {{ 'o-btn-primary' if loop.first else 'o-btn-secondary' }}" href="{{ href }}">{{ label }}</a>
       {% endfor %}
     {% else %}
-    <a class="o-btn o-btn-primary" href="{{ cfg.base }}/novo">Novo</a>
+    <a class="o-btn o-btn-primary" href="{{ cfg.base }}/novo{% if f %}?filtro={{ f[0] }}{% endif %}">Novo</a>
     {% endif %}
     {{ ui.breadcrumbs([(cfg.title, None)]) }}
   </div>
@@ -55,12 +55,12 @@
     <input type="hidden" name="back" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}">
     <table class="o-list">
       <thead><tr>
-        <th class="o-list-select"><input type="checkbox" data-select-all aria-label="Selecionar todos"></th>
+        {% if not cfg.no_archive %}<th class="o-list-select"><input type="checkbox" data-select-all aria-label="Selecionar todos"></th>{% endif %}
         {% for c in cols %}<th class="{% if L.is_num(c) %}num{% endif %}">{{ L.label(c) }}</th>{% endfor %}
       </tr></thead>
       {% macro row(r) %}{% set d = r._records[0] %}
         <tr data-href="{{ cfg.base }}/{{ r.id }}">
-          <td class="o-list-select"><input type="checkbox" name="ids" value="{{ r.id }}" aria-label="Selecionar {{ r.display_name }}"></td>
+          {% if not cfg.no_archive %}<td class="o-list-select"><input type="checkbox" name="ids" value="{{ r.id }}" aria-label="Selecionar {{ r.display_name }}"></td>{% endif %}
           {% for c in cols %}<td class="{% if L.is_num(c) %}num{% endif %}">{{ arch.cell(c, d, L) }}</td>{% endfor %}
         </tr>
       {% endmacro %}
@@ -82,7 +82,7 @@
     {{ app_icon_html }}
     <p class="o-nocontent-title">{% if q or f %}Nenhum {{ cfg.one }} encontrado{% if q %} para “{{ q }}”{% endif %}.{% else %}{{ cfg.empty_title }}{% endif %}</p>
     <p>{% if q or f %}Tente outra palavra ou remova os filtros da busca.{% else %}{{ cfg.empty_text }}{% endif %}</p>
-    <a class="o-btn o-btn-primary o-btn-lg" href="{{ cfg.base }}/novo">{{ cfg.new_label }}</a>
+    <a class="o-btn o-btn-primary o-btn-lg" href="{{ cfg.base }}/novo{% if f %}?filtro={{ f[0] }}{% endif %}">{{ cfg.new_label }}</a>
   </div>
 {% endif %}
 </div>

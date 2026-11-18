@@ -46,6 +46,12 @@ def grid(model, s):
 
 UF = lambda s: S(T.UFS, s)  # noqa: E731
 
+# Listas novas: ativo e com a marca. Funcionário entra junto porque consultas antigas ainda leem esse texto.
+DOMINIO_VENDEDOR = [["ativo", "=", True], ["eh_funcionario", "=", True], ["eh_vendedor", "=", True]]
+DOMINIO_COBRADOR = [["ativo", "=", True], ["eh_funcionario", "=", True], ["cobrador", "=", True]]
+DOMINIO_REPRESENTANTE = [["eh_representante", "=", True]]
+DOMINIO_TRANSPORTE = [["eh_transporte", "=", True]]
+
 # (item, campo, definição, aba pessoa física, aba pessoa jurídica)
 CAMPOS: list[tuple] = [
     ("Código", "codigo", F.Integer("Código", generated=True, help="Número gerado pelo sistema. A consulta na venda busca por ele."),
@@ -74,13 +80,14 @@ CAMPOS: list[tuple] = [
     ("Logradouro", "logradouro", C("Logradouro"), "Cliente", "Cadastro"),
     ("Número", "numero", C("Número"), "Cliente", "Cadastro"),
     ("Bairro", "bairro", C("Bairro"), "Cliente", "Cadastro"),
-    ("Cidade", "cidade", C("Cidade"), "Cliente", "Cadastro"),
+    ("Cidade", "cidade", C("Cidade"), None, None),
+    ("Cidade", "cidade_id", lookup("clientes.cidade", "Cidade"), "Cliente", "Cadastro"),
     ("Estado", "estado", UF("Estado"), "Cliente", "Cadastro"),
     ("Endereço anterior", "endereco_anterior", C("Endereço anterior"), "Cliente", None),
     ("Data de cadastro", "local_created_at", None, "Cliente", "Cadastro"),
     ("Cadastro vence", "cadastro_vence", B("O cadastro vence"), "Cliente", None),
     ("Data de vencimento", "data_vencimento_cadastro", F.Date("Data de vencimento"), "Cliente", None),
-    ("Vendedor", "vendedor_id", lookup("core.parceiro", "Vendedor"), "Cliente", "Cadastro"),
+    ("Vendedor", "vendedor_id", lookup("core.parceiro", "Vendedor", domain=DOMINIO_VENDEDOR), "Cliente", "Cadastro"),
     ("Classe fiscal", "classe_fiscal_id", lookup("clientes.classe_fiscal", "Classe fiscal"), "Cliente", "Cadastro"),
     ("Classe de cliente", "classe_cliente_id", lookup("clientes.classe", "Classe de cliente"), "Cliente", "Cadastro"),
     ("Grupo de cliente", "grupo_cliente_id", lookup("clientes.grupo", "Grupo de cliente"), "Cliente", "Cadastro"),
@@ -88,15 +95,24 @@ CAMPOS: list[tuple] = [
     ("Observação", "observacao", F.Text("Observação"), "Cliente", "Cadastro"),
     # ---------------------------------------------------------------- Tipo
     ("Cliente", "eh_cliente", B("Cliente", default=True), "Tipo", None),
-    ("Funcionário", "eh_funcionario", B("Funcionário"), "Tipo", None),
+    ("Funcionário", "eh_funcionario", B(
+        "Funcionário", help="Só na pessoa física. Vendedor e cobrador só entram na lista se também tiverem esta marca."),
+     "Tipo", None),
     ("Fornecedor", "eh_fornecedor", B("Fornecedor"), "Tipo", None),
     ("Transporte", "eh_transporte", B("Transporte"), "Tipo", None),
     ("Representante", "eh_representante", B("Representante"), "Tipo", None),
-    ("Cobrador", "cobrador", B("Cobrador"), "Tipo", None),
-    ("Técnico", "tecnico", B("Técnico"), "Tipo", None),
-    ("Comissionado", "comissionado", B("Comissionado"), "Tipo", None),
-    ("Trabalha para a empresa", "trabalha_para_empresa", B("Trabalha para a empresa"), "Tipo", "Cadastro"),
-    ("Enquadramento fiscal", "enquadramento_fiscal", S(T.ENQUADRAMENTO, "Enquadramento fiscal"), "Tipo", "Cadastro"),
+    ("Vendedor", "eh_vendedor", B("Vendedor", help="A pessoa vende. A lista de vendedores pede esta marca, a de funcionário e o cadastro ativo."),
+     "Trabalho", None),
+    ("Cobrador", "cobrador", B("Cobrador"), "Trabalho", None),
+    ("Técnico", "tecnico", B("Técnico"), "Trabalho", None),
+    ("Comissionado", "comissionado", B("Comissionado"), "Trabalho", None),
+    ("Trabalha para a empresa", "trabalha_para_empresa", B("Trabalha para a empresa"), "Trabalho", "Cadastro"),
+    ("Ativo", "ativo", B("Ativo", default=True), "Trabalho", None),
+    ("Enquadramento fiscal", "enquadramento_fiscal", S(
+        T.ENQUADRAMENTO, "Enquadramento fiscal",
+        help="Contribuinte é quem tem a inscrição estadual conferida, quando a validação está ligada. "
+             "Produtor rural só na pessoa física e usa a redução de base do grupo de tributação."),
+     "Tipo", "Cadastro"),
     # ---------------------------------------------------------------- Trabalho
     ("Renda extra", "renda_extra", M("Renda extra"), "Trabalho", None),
     ("Local de trabalho", "local_trabalho", C("Local de trabalho"), "Trabalho", None),
@@ -135,6 +151,14 @@ CAMPOS: list[tuple] = [
     ("Referências pessoais", "referencias_pessoais_ids", grid("clientes.referencia_pessoal", "Referências pessoais"),
      "Referências", None),
     # ---------------------------------------------------------------- Movimento / Outros dados
+    ("Conta de recebimento", "conta_recebimento_id", lookup(
+        "fin.conta", "Conta de recebimento",
+        domain=[["codigo", "contém", "1.1.02.001."], ["tipo", "=", "asset_receivable"]],
+        help="Só contas de cliente desta empresa, no grupo Clientes a receber."), "Movimento", "Cadastro"),
+    ("Conta de pagamento", "conta_pagamento_id", lookup(
+        "fin.conta", "Conta de pagamento",
+        domain=[["codigo", "contém", "2.1.01.001."], ["tipo", "=", "liability_payable"]],
+        help="Só contas de fornecedor desta empresa, no grupo Fornecedores."), "Movimento", "Cadastro"),
     ("Crédito autorizado", "credito_autorizado", B("Crédito autorizado"), "Movimento", "Cadastro"),
     ("Limite de crédito", "limite_credito", M("Limite de crédito"), "Movimento", "Cadastro"),
     ("Usa requisição", "usa_requisicao", B("Usa requisição"), "Movimento", "Cadastro"),
@@ -185,14 +209,14 @@ CAMPOS: list[tuple] = [
     ("SUFRAMA", "suframa", C("SUFRAMA"), None, "Cadastro"),
     ("Fax", "fax", C("Fax"), None, "Cadastro"),
     ("Site", "site", C("Site"), None, "Cadastro"),
-    ("Representante 1", "representante_1_id", lookup("core.parceiro", "Representante 1"), None, "Cadastro"),
-    ("Representante 2", "representante_2_id", lookup("core.parceiro", "Representante 2"), None, "Cadastro"),
+    ("Representante 1", "representante_1_id", lookup("core.parceiro", "Representante 1", domain=DOMINIO_REPRESENTANTE), None, "Cadastro"),
+    ("Representante 2", "representante_2_id", lookup("core.parceiro", "Representante 2", domain=DOMINIO_REPRESENTANTE), None, "Cadastro"),
     ("Tipo de representação", "tipo_representacao", C("Tipo de representação"), None, "Cadastro"),
     ("Ramo de atividade", "ramo_atividade", C("Ramo de atividade"), None, "Cadastro"),
     ("Regime de tributação especial", "regime_tributacao_especial", C("Regime de tributação especial"), None, "Cadastro"),
     ("Empresa matriz", "empresa_matriz_id", lookup("core.parceiro", "Empresa matriz", help="Outra pessoa jurídica, a matriz deste CNPJ."),
      None, "Cadastro"),
-    ("UF da placa", "placa_uf", UF("UF"), None, "Cadastro"),
+    ("UF da placa", "placa_uf", UF("UF"), "Trabalho", "Cadastro"),
     ("Percentual de comissão", "percentual_comissao", P("Percentual de comissão (%)"), None, "Cadastro"),
     # ---------------------------------------------------------------- ligações (as duas telas)
     ("Propriedade rural", "propriedades_rurais_ids", grid("clientes.propriedade_rural", "Propriedades rurais"), "Ligações", "Ligações"),

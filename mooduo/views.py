@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+import html
 import json
 import re
 import xml.etree.ElementTree as ET
@@ -22,7 +23,7 @@ from .orm import fields as F
 from .orm import registry
 from .orm.safe_eval import SandboxError, validate as validate_code
 
-VIEW_TYPES = {"form": "Formulário", "list": "Lista", "kanban": "Kanban", "search": "Busca"}
+VIEW_TYPES = {"form": "Formulário", "list": "Lista", "kanban": "Kanban", "search": "Busca", "report": "Relatório"}
 POSITIONS = ("inside", "after", "before", "replace", "attributes")
 MAX_ARCH = 100_000
 
@@ -32,7 +33,21 @@ ALLOWED_TAGS = {
     "list": {"list", "field"},
     "kanban": {"kanban", "templates", "t", "field", "footer", "div", "span", "b", "small"},
     "search": {"search", "field", "filter", "separator", "group"},
+    # Relatório: o corpo do documento. O cabeçalho e as cores vêm do layout da empresa.
+    "report": {"report", "t", "page", "div", "p", "span", "h1", "h2", "h3", "table", "thead", "tbody", "tfoot",
+               "tr", "th", "td", "field", "ul", "ol", "li", "br", "hr", "b", "strong", "small", "em"},
 }
+_LAYOUT_CALLS = {"external_layout", "web.external_layout", "mooduo.external_layout"}
+# (chave, rótulo, largura mm, altura mm). custom usa page-width e page-height.
+PAPER_FORMATS = (
+    ("A4", "A4", 210, 297),
+    ("A3", "A3", 297, 420),
+    ("A5", "A5", 148, 210),
+    ("letter", "Carta", 216, 279),
+    ("legal", "Ofício", 216, 356),
+    ("custom", "Personalizado", None, None),
+)
+_PAPER = {k: (w, h, rot) for k, rot, w, h in PAPER_FORMATS}
 EXPR_ATTRS = ("invisible", "readonly", "required")
 
 
@@ -283,6 +298,13 @@ def default_arch(model: str, vtype: str) -> str:
         foot = '<footer><field name="company_id" widget="company_tag"/><field name="sync_status" widget="cloud_dot"/></footer>' \
             if "sync_status" in cls._fields else ""
         return f'<kanban><templates><t t-name="card">{inner}{foot}</t></templates></kanban>'
+    if vtype == "report":
+        rows = "".join(
+            f'<tr><th>{html.escape(cls._fields[n].string or n)}</th><td><field name="{n}"/></td></tr>'
+            for n in (([rec] if rec else []) + names[:6]))
+        title = html.escape(cls._description or model)
+        return (f'<report string="{title}"><t t-call="external_layout"><div class="page"><h2>{title}</h2>'
+                f'<table class="r-grid"><tbody>{rows}</tbody></table></div></t></report>')
     flds = f'<field name="{rec}"/>' if rec else ""
     company = ""
     if "company_id" in cls._fields:
@@ -301,6 +323,67 @@ def _check_expr(el: ET.Element, attr: str) -> None:
         raise ViewError(f'{attr}="{v}" em <{el.tag}>: {e}.') from None
 
 
+def _mm(valor, padrao: float, nome: str, minimo: float, maximo: float) -> float:
+    if valor is None or str(valor).strip() == "":
+        return padrao
+    try:
+        n = float(str(valor).strip().replace(",", "."))
+    except ValueError:
+        raise ViewError(f"{nome}: use um número em milímetros.") from None
+    if n < minimo or n > maximo:
+        raise ViewError(f"{nome}: use entre {minimo:g} e {maximo:g} mm.")
+    return int(n) if n == int(n) else round(n, 1)
+
+
+def ler_folha(el: ET.Element | None) -> dict:
+    """Tamanho da folha de um <report>: tipo, orientação e margens, em milímetros."""
+    paper = (el.get("paper") if el is not None else None) or "A4"
+    if paper not in _PAPER:
+        raise ViewError(f'paper="{paper}": use A4, A3, A5, letter, legal ou custom.')
+    ori = (el.get("orientation") if el is not None else None) or "portrait"
+    if ori not in ("portrait", "landscape"):
+        raise ViewError("orientation precisa ser portrait (retrato) ou landscape (paisagem).")
+    largura, altura, rotulo = _PAPER[paper]
+    if paper == "custom":
+        largura = _mm(el.get("page-width") if el is not None else None, 210, "Largura", 20, 2000)
+        altura = _mm(el.get("page-height") if el is not None else None, 297, "Altura", 20, 2000)
+        sentido = ""
+    else:
+        if ori == "landscape":
+            largura, altura = altura, largura
+        sentido = "Paisagem" if ori == "landscape" else "Retrato"
+    margens = {
+        lado: _mm(el.get(f"margin-{lado}") if el is not None else None, 10, nome, 0, 80)
+        for lado, nome in (("top", "Margem superior"), ("right", "Margem direita"),
+                           ("bottom", "Margem inferior"), ("left", "Margem esquerda"))
+    }
+    medida = f"{largura:g} × {altura:g} mm"
+    resumo = f"{rotulo} · {medida}" if paper == "custom" else f"{rotulo} · {sentido} · {medida}"
+    return {"paper": paper, "orientation": ori, "width": largura, "height": altura,
+            "margins": margens, "resumo": resumo}
+
+
+def aplicar_folha(arch: str, *, paper: str, orientation: str, width, height,
+                  margin_top, margin_right, margin_bottom, margin_left) -> str:
+    """Grava o tamanho da folha nos atributos do <report>."""
+    root = parse_arch(arch)
+    if root.tag != "report":
+        return arch
+    root.set("paper", (paper or "A4").strip())
+    if root.get("paper") == "custom":
+        root.attrib.pop("orientation", None)
+        root.set("page-width", str(width if width not in (None, "") else 210).replace(",", "."))
+        root.set("page-height", str(height if height not in (None, "") else 297).replace(",", "."))
+    else:
+        root.attrib.pop("page-width", None)
+        root.attrib.pop("page-height", None)
+        root.set("orientation", (orientation or "portrait").strip())
+    for lado, valor in (("top", margin_top), ("right", margin_right), ("bottom", margin_bottom), ("left", margin_left)):
+        root.set(f"margin-{lado}", str(valor if valor not in (None, "") else 10).replace(",", "."))
+    ler_folha(root)
+    return to_string(root)
+
+
 def validate_tree(model: str, vtype: str, root: ET.Element) -> list[str]:
     """Erros de estrutura/campos da arquitetura final. Lista vazia = ok."""
     errors: list[str] = []
@@ -310,23 +393,34 @@ def validate_tree(model: str, vtype: str, root: ET.Element) -> list[str]:
     if root.tag != vtype:
         errors.append(f"A raiz deve ser <{vtype}>, não <{root.tag}>.")
     allowed = ALLOWED_TAGS.get(vtype, set())
-    # grades: <field name="linhas_ids"><list>…</list></field> valida as colunas no modelo da linha
+    # grades e linhas de relatório: o conteúdo de um one2many vale no modelo da linha
     nested: dict = {}
-    if vtype == "form":
+    if vtype in ("form", "report"):
         for fel in root.iter("field"):
             fld = cls._fields.get(fel.get("name") or "")
-            for sub in fel:
-                if sub.tag == "list" and fld is not None and getattr(fld, "comodel", None) in registry:
-                    for x in sub.iter():
-                        nested[x] = (registry.get(fld.comodel), x is sub)
-                elif sub.tag == "list":
-                    errors.append(f"<list> só cabe dentro de um campo de linhas (one2many): {fel.get('name')}.")
+            kids = [c for c in fel if c.tag is not ET.Comment]
+            if vtype == "form":
+                for sub in kids:
+                    if sub.tag == "list" and fld is not None and getattr(fld, "comodel", None) in registry:
+                        for x in sub.iter():
+                            nested[x] = (registry.get(fld.comodel), x is sub)
+                    elif sub.tag == "list":
+                        errors.append(f"<list> só cabe dentro de um campo de linhas (one2many): {fel.get('name')}.")
+            elif kids:
+                if fld is not None and isinstance(fld, F.One2many) and fld.comodel in registry:
+                    line = registry.get(fld.comodel)
+                    for sub in kids:
+                        for x in sub.iter():
+                            nested[x] = (line, False)
+                else:
+                    errors.append(f"Só um campo de linhas pode ter conteúdo dentro: {fel.get('name')}.")
     for el in root.iter():
         if el.tag is ET.Comment:
             continue
         if el in nested:
             ncls, _top = nested[el]
-            if el.tag not in ("list", "field"):
+            grade_ok = ALLOWED_TAGS["report"] if vtype == "report" else {"list", "field"}
+            if el.tag not in grade_ok:
                 errors.append(f"<{el.tag}> não é permitido dentro de uma grade.")
             elif el.tag == "field" and el.get("name") not in ncls._fields:
                 errors.append(f"O campo {el.get('name')} não existe em {ncls._description or ncls._name}.")
@@ -340,6 +434,18 @@ def validate_tree(model: str, vtype: str, root: ET.Element) -> list[str]:
                 errors.append("Há um <field> sem name.")
             elif name not in cls._fields:
                 errors.append(f"O campo {name} não existe em {cls._description or model}.")
+        if el.tag == "report" and el is root:
+            try:
+                ler_folha(el)
+            except ViewError as e:
+                errors.append(str(e))
+        if el.tag == "t" and vtype == "report":
+            call = el.get("t-call")
+            if call and call not in _LAYOUT_CALLS:
+                errors.append(f't-call="{call}" não é um layout. Use external_layout.')
+            extra = [k for k in el.attrib if k not in ("t-call", "class")]
+            if extra:
+                errors.append("No relatório, <t> aceita t-call=\"external_layout\".")
         for attr in EXPR_ATTRS:
             try:
                 _check_expr(el, attr)

@@ -85,7 +85,8 @@ def test_abrir_liga_fornecedor_e_produto_por_codigo_de_barras(make_env):
         forn, prod = _fornecedor(env), _produto(env, "RC-25", gtin="7891000100103")
         nota = I.abrir_de_xml(env, nfe_xml())
         assert nota.estado == "rascunho" and nota.fornecedor_id == forn.id and nota.numero == "1234"
-        assert nota.cfop_xml == "5102" and nota.cfop_entrada is None            # CFOP do XML é só consulta
+        assert nota.cfop_xml == "5102" and nota.cfop_entrada == "1102"         # 5102 do fornecedor entra como 1102
+        assert _itens(env, nota)[1].cfop_entrada == "1102"
         it = _itens(env, nota)
         assert it[1].produto_id == prod.id and I.estado_item(it[1]) == ("vinculado", "Vinculado")
         assert it[2].produto_id is None and I.estado_item(it[2])[0] == "sem_produto"
@@ -188,13 +189,45 @@ def test_preco_sugerido_aparece_ao_lado_do_atual_e_e_aplicado_so_se_marcado(make
         assert env["core.produto"].browse([prod.id]).preco_base == D("200")
 
 
+def test_margem_recalcula_o_preco_e_o_preco_recalcula_a_margem(make_env):
+    with make_env("A") as env:
+        _fornecedor(env)
+        prod = _produto(env, "MARGEM-1", gtin="7891000100103", margem_varejo=D("10"),
+                        preco_atacado=D("150"), margem_atacado=D("5"))
+        nota = I.abrir_de_xml(env, nfe_xml())
+        i1 = _itens(env, nota)[1]
+        base = I.formacao_preco(env, i1)["varejo"]["base"]
+        i1 = I.formar_preco(env, nota, i1, margem_varejo="40", varejo="1", ancora_varejo="margem",
+                            margem_atacado="8", atacado="1", ancora_atacado="margem")
+        assert i1.margem_varejo == D("40.00")
+        assert i1.varejo_sugerido == (base * D("1.40")).quantize(D("0.01"))
+        i1 = I.formar_preco(env, nota, i1, varejo="30,00", margem_varejo="40", ancora_varejo="preco")
+        assert i1.varejo_sugerido == D("30.00")
+        assert i1.margem_varejo == ((D("30") / base - 1) * 100).quantize(D("0.01"))
+        I.cadastrar_produto_do_item(env, nota, _itens(env, nota)[2], sku="SAL-MARGEM")
+        I.configurar(env, nota, atualizar_precos=True)
+        I.confirmar(env, nota)
+        assert env["core.produto"].browse([prod.id]).preco_base == D("30.00")
+
+
+def test_regra_de_cfop_substitui_o_digito(make_env):
+    with make_env("A") as env:
+        assert I.cfop_de_entrada(env, "5102") == "1102"
+        assert I.cfop_de_entrada(env, "5405") == "1403"   # substituição tributária não vira 1405
+        assert I.cfop_de_entrada(env, "5949") == "1949"   # sem regra, 5 vira 1
+        env["entrada.cfop_regra"].create({"cfop_saida": "5102", "cfop_entrada": "1910", "nome": "Bonificação"})
+        _fornecedor(env)
+        nota = I.abrir_de_xml(env, nfe_xml())
+        assert nota.cfop_entrada == "1910" and _itens(env, nota)[1].cfop_entrada == "1910"
+
+
 # --------------------------------------------------------------------------- pendências e confirmação
 def test_confirmacao_bloqueada_ate_resolver_cada_pendencia(make_env):
     with make_env("A") as env:
         nota = I.abrir_de_xml(env, nfe_xml())
         faltas = I.pendencias(env, nota)
         assert not any("Fornecedor sem vínculo" in f for f in faltas)
-        assert any("CFOP de entrada vazio" in f for f in faltas)
+        assert not any("CFOP de entrada vazio" in f for f in faltas)          # 5102 já virou 1102
         assert sum("produto sem vínculo" in f for f in faltas) == 2
         with pytest.raises(I.EntradaErro, match="Falta resolver"):
             I.confirmar(env, nota)

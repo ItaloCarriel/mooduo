@@ -29,7 +29,7 @@ from .models import StudioError, _bump, _module_row, _need_installed, _rows, aud
 
 KINDS = {"atualizar": "Atualizar o registro", "criar": "Criar um registro", "codigo": "Executar código",
          "varias": "Executar várias ações", "enviar": "Enviar de novo para a nuvem"}
-ACTION_MODELS = {"core.produto", "core.parceiro"}  # + modelos x_ do Studio
+ACTION_MODELS = {"core.produto", "core.parceiro", "entrada.item"}  # + modelos x_ do Studio
 
 _running: contextvars.ContextVar[tuple] = contextvars.ContextVar("studio_actions_running", default=())
 _cache: dict[str, Any] = {"rows": None}

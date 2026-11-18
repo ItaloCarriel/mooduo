@@ -44,14 +44,14 @@
           <page name="endereco" string="Endereço">
             <group name="cli_end" string="Endereço">
               <group name="cli_end_a">
-                <field name="cep" widget="cep_lookup" class="mono" lookup_map="municipio:cidade,uf:estado" lookup_focus="numero" />
+                <field name="cep" widget="cep_lookup" class="mono" lookup_map="municipio:cidade_id,uf:estado" lookup_focus="numero" />
                 <field name="logradouro" />
                 <field name="numero" />
                 <field name="bairro" />
-                <field name="cidade" />
               </group>
               <group name="cli_end_b">
                 <field name="estado" />
+                <field name="cidade_id" widget="cidades_do_estado" estado="estado" />
                 <field name="endereco_anterior" />
               </group>
             </group>
@@ -103,7 +103,7 @@
               </group>
             </group>
           </page>
-          <page name="financeiro" string="Financeiro">
+          <page name="financeiro" string="Movimento">
             <group name="fin_main">
               <group name="fin_saldos" string="Saldos (vêm do financeiro)">
                 <field name="debito_cheque" readonly="1" />
@@ -114,6 +114,10 @@
               <group name="mov_cred_a" string="Prazo">
                 <field name="usa_requisicao" />
                 <field name="dia_pagamento" />
+              </group>
+              <group name="fin_contas" string="Contas">
+                <field name="conta_recebimento_id" />
+                <field name="conta_pagamento_id" />
               </group>
             </group>
             <group name="mov_venda" string="Venda a prazo e PDV" collapsible="1" collapsed="1">
@@ -208,44 +212,53 @@
             </group>
           </page>
           <page name="trabalho" string="Trabalho">
-            <group name="trab_a">
-              <group name="trab_local" string="Onde trabalha">
-                <field name="renda_extra" />
-                <field name="local_trabalho" />
+            <group name="trab_credito" string="Análise de crédito">
+              <group name="trab_credito_a">
+                <field name="renda_extra" string="Renda" />
+                <field name="local_trabalho" string="Local" />
                 <field name="endereco_trabalho" />
                 <field name="cargo" />
                 <field name="salario" />
               </group>
-              <group name="trab_vinc" string="Vínculo">
+              <group name="trab_credito_b">
                 <field name="profissao" />
+              </group>
+            </group>
+            <group name="trab_marcas" string="Marcas" class="o-flags">
+              <group name="trab_marcas_a">
+                <field name="eh_vendedor" />
+                <field name="cobrador" />
+                <field name="tecnico" />
+                <field name="comissionado" />
+                <field name="trabalha_para_empresa" />
+              </group>
+            </group>
+            <group name="trab_func" string="Informações do funcionário">
+              <group name="trab_func_a">
                 <field name="codigo_funcionario" class="mono" />
                 <field name="data_admissao" />
-                <field name="comissao_extra_venda" />
-                <field name="comissao_extra_servico" />
-              </group>
-            </group>
-            <group name="trab_exp" string="Expediente" collapsible="1" collapsed="1">
-              <group name="trab_exp_a">
-                <field name="expediente" />
-                <field name="entrada" />
-                <field name="saida" />
-              </group>
-              <group name="trab_exp_b">
-                <field name="primeiro_turno" />
-                <field name="segundo_turno" />
-              </group>
-            </group>
-            <group name="trab_func" string="Funcionário" collapsible="1" collapsed="1">
-              <group name="trab_func_a">
                 <field name="classe_pontuacao" />
                 <field name="antt" />
                 <field name="placa" class="mono" />
-                <field name="usuario" />
               </group>
               <group name="trab_func_b">
+                <field name="placa_uf" />
+                <field name="usuario" />
                 <field name="cota" />
                 <field name="identificador_posto" />
                 <field name="meta_comissao" />
+              </group>
+              <group name="trab_exp_a" string="Expediente">
+                <field name="expediente" />
+                <field name="entrada" />
+                <field name="saida" />
+                <field name="primeiro_turno" />
+                <field name="segundo_turno" />
+              </group>
+              <group name="trab_comissao" string="Comissão">
+                <field name="comissao_extra_venda" />
+                <field name="comissao_extra_servico" />
+                <field name="ativo" />
               </group>
             </group>
           </page>
@@ -254,22 +267,18 @@
               <group name="cont_extra_a" string="Contato e venda">
                 <field name="telefone_2" widget="phone" string="WhatsApp" />
                 <field name="apelido" />
-                <field name="vendedor_id" />
                 <field name="cidade_uf" invisible="not id" />
               </group>
             </group>
             <group name="cli_cad">
-              <group name="cli_cad_b" string="Classificação">
-                <field name="classe_fiscal_id" />
+              <group name="cli_cad_b" string="Cliente">
+                <field name="vendedor_id" />
                 <field name="classe_cliente_id" />
-                <field name="grupo_cliente_id" />
                 <field name="documento_padrao" />
+                <field name="classe_fiscal_id" />
+                <field name="grupo_cliente_id" />
               </group>
-              <group name="tipo_papel_b" string="Também">
-                <field name="cobrador" />
-                <field name="tecnico" />
-                <field name="comissionado" />
-                <field name="trabalha_para_empresa" />
+              <group name="tipo_papel_b" string="Fiscal">
                 <field name="enquadramento_fiscal" />
               </group>
             </group>
@@ -403,7 +412,7 @@
         </div>
         <group name="main" class="o-cols-3">
           <group name="contato" string="Contato">
-            <field name="cnpj" widget="cnpj_lookup" class="mono" lookup_map="municipio:cidade,uf:estado,regime_tributario:-,municipio_ibge:-" help="Digite o CNPJ: os dados da Receita preenchem a ficha." string="CNPJ" />
+            <field name="cnpj" widget="cnpj_lookup" class="mono" lookup_map="municipio:cidade_id,uf:estado,regime_tributario:-,municipio_ibge:-" help="Digite o CNPJ: os dados da Receita preenchem a ficha." string="CNPJ" />
             <field name="nome_fantasia" />
             <field name="inscricao_estadual" class="mono" />
             <field name="telefone" widget="phone" string="Telefone" />
@@ -417,7 +426,6 @@
           <group name="papeis" string="Papéis" class="o-flags">
             <field name="eh_cliente" string="Cliente" />
             <field name="eh_fornecedor" string="Fornecedor" />
-            <field name="eh_funcionario" string="Funcionário" />
             <field name="eh_transporte" string="Transportadora" />
             <field name="eh_representante" string="Representante" />
           </group>
@@ -426,14 +434,14 @@
           <page name="endereco" string="Endereço">
             <group name="pj_end" string="Endereço">
               <group name="pj_end_a">
-                <field name="cep" widget="cep_lookup" class="mono" lookup_map="municipio:cidade,uf:estado" lookup_focus="numero" />
+                <field name="cep" widget="cep_lookup" class="mono" lookup_map="municipio:cidade_id,uf:estado" lookup_focus="numero" />
                 <field name="logradouro" />
                 <field name="numero" />
                 <field name="bairro" />
-                <field name="cidade" />
               </group>
               <group name="pj_end_b">
                 <field name="estado" />
+                <field name="cidade_id" widget="cidades_do_estado" estado="estado" />
               </group>
             </group>
           </page>
@@ -453,7 +461,7 @@
               </group>
             </group>
           </page>
-          <page name="financeiro" string="Financeiro">
+          <page name="financeiro" string="Movimento">
             <group name="fin_main">
               <group name="fin_saldos" string="Saldos (vêm do financeiro)">
                 <field name="debito_cheque" readonly="1" />
@@ -466,6 +474,10 @@
                 <field name="dia_pagamento" />
                 <field name="dia_vencimento" />
                 <field name="senha_venda_prazo" />
+              </group>
+              <group name="pj_fin_contas" string="Contas">
+                <field name="conta_recebimento_id" />
+                <field name="conta_pagamento_id" />
               </group>
             </group>
             <group name="out_pdv" collapsible="1" collapsed="1" string="Venda a prazo e PDV">

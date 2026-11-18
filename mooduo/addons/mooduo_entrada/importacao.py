@@ -2,7 +2,8 @@
 
 Fluxo: ``abrir_de_documento`` (lê a nota, acha o fornecedor e liga os itens aos produtos) → o operador acerta vínculos,
 conversões, preços e rateios (``recalcular_nota``) → ``pendencias`` lista o que falta → ``confirmar`` grava tudo numa
-única transação (quem chama controla a transação). Nada aqui usa SQL de outro módulo, só o ORM e os modelos do próprio.
+única transação (quem chama controla a transação). A confirmação também gera o pedido de compra e, se a fatura não
+foi adiada, a fatura de fornecedor ligada a ele.
 """
 
 from __future__ import annotations
@@ -156,13 +157,15 @@ def vincular_produto(env, nota, item, produto_id, ref=None):
     item.write(vals)
     _atualizar_precos_atuais(item, prod)
     recalcular_item(env, nota, item)
+    _preencher_cfop_item(env, env["entrada.item"].browse([item.id]))
     return item
 
 
 def desfazer_vinculo(env, nota, item):
     _so_rascunho(nota)
     item.write({"produto_id": None, "conversao": "nenhuma", "qtd_embalagem": Decimal("1"), "preco_recalculado": False,
-                "varejo_atual": None, "varejo_sugerido": None, "atacado_atual": None, "atacado_sugerido": None})
+                "varejo_atual": None, "varejo_sugerido": None, "margem_varejo": None,
+                "atacado_atual": None, "atacado_sugerido": None, "margem_atacado": None})
     recalcular_item(env, nota, item)
     return item
 
@@ -271,37 +274,177 @@ def recalcular_item(env, nota, item) -> None:
     vals = {"qtd_estoque": qtd, "custo_unitario": custo}
     prod = env["core.produto"].browse([item.produto_id]) if item.produto_id else None
     if prod and custo is not None:
-        vals.update(_sugerir(prod, custo))
+        if item.preco_recalculado and (item.margem_varejo is not None or item.margem_atacado is not None):
+            vals.update(_precos_pelas_margens(prod, custo, item.margem_varejo, item.margem_atacado))
+        else:
+            vals.update(_sugerir(prod, custo))
     elif not prod:
-        vals.update(varejo_sugerido=None, atacado_sugerido=None)
+        vals.update(varejo_sugerido=None, atacado_sugerido=None, margem_varejo=None, margem_atacado=None)
     item.write(vals)
 
 
-def _sugerir(prod, custo: Decimal) -> dict:
-    """Preço de venda sugerido: custo × (1 + margem). Sem margem cadastrada, mantém o preço de hoje."""
+def _base_custo(prod, custo: Decimal, tipo: str) -> Decimal:
+    """Custo de formação (compra + percentuais do produto). É a base da margem."""
     from mooduo.addons.mooduo_catalogo.campos import calc_custo
 
     row = dict(prod._records[0])
     row["valor_compra"] = custo
+    try:
+        return calc_custo(row, tipo)
+    except Exception:  # noqa: BLE001 — produto sem os campos de custo
+        return _q2(custo)
+
+
+def _sugerir(prod, custo: Decimal) -> dict:
+    """Preço de venda sugerido: custo × (1 + margem). Sem margem cadastrada, mantém o preço de hoje."""
+    row = prod._records[0]
     out = {}
     for tipo, margem_campo, atual, alvo in (("varejo", "margem_varejo", "preco_base", "varejo_sugerido"),
                                             ("atacado", "margem_atacado", "preco_atacado", "atacado_sugerido")):
         margem = _d(row.get(margem_campo))
-        try:
-            base = calc_custo(row, tipo)
-        except Exception:  # noqa: BLE001 — produto sem os campos de custo
-            base = custo
+        base = _base_custo(prod, custo, tipo)
         out[alvo] = _q2(base * (1 + margem / 100)) if margem > 0 else (_d(row.get(atual)) if row.get(atual) is not None else None)
     return out
 
 
-def formar_preco(env, nota, item):
-    """Aplica o preço sugerido ao item (o operador viu atual × sugerido antes)."""
+def _num(v) -> Decimal | None:
+    if v in (None, ""):
+        return None
+    t = str(v).strip().replace(" ", "")
+    if not t:
+        return None
+    if "," in t:
+        t = t.replace(".", "").replace(",", ".")
+    try:
+        return Decimal(t)
+    except Exception as exc:  # noqa: BLE001
+        raise EntradaErro("Informe a margem e o preço com números. Ex.: 35,00 ou 12,90.") from exc
+
+
+def formacao_preco(env, item) -> dict | None:
+    """O que a tela de formação mostra: base, margem e preço de varejo e de atacado."""
+    if not item.produto_id or item.custo_unitario is None:
+        return None
+    prod = env["core.produto"].browse([item.produto_id])
+    if not prod:
+        return None
+    row = item._records[0]
+    prod_row = prod._records[0]
+    out = {}
+    for tipo, margem_item, preco_item, margem_prod in (
+            ("varejo", "margem_varejo", "varejo_sugerido", "margem_varejo"),
+            ("atacado", "margem_atacado", "atacado_sugerido", "margem_atacado")):
+        margem = row.get(margem_item)
+        if margem is None:
+            margem = prod_row.get(margem_prod)
+        out[tipo] = {"base": _base_custo(prod, item.custo_unitario, tipo),
+                     "margem": margem, "preco": row.get(preco_item)}
+    return out
+
+
+def _precos_pelas_margens(prod, custo, margem_varejo, margem_atacado) -> dict:
+    """Mantém a margem escolhida e refaz o preço quando o custo muda (frete, conversão)."""
+    out = {}
+    for tipo, margem, campo in (("varejo", margem_varejo, "varejo_sugerido"),
+                                ("atacado", margem_atacado, "atacado_sugerido")):
+        if margem is None:
+            continue
+        base = _base_custo(prod, custo, tipo)
+        if base > 0:
+            out[campo] = _q2(base * (1 + _d(margem) / 100))
+    return out
+
+
+def _cfop4(v) -> str | None:
+    d = "".join(c for c in str(v or "") if c.isdigit())
+    return d if len(d) == 4 else None
+
+
+def cfop_de_entrada(env, cfop_xml) -> str | None:
+    """CFOP de entrada do CFOP do fornecedor: a regra cadastrada, ou 5→1, 6→2, 7→3."""
+    codigo = _cfop4(cfop_xml)
+    if not codigo:
+        return None
+    if "entrada.cfop_regra" in env:
+        regras = [r for r in env["entrada.cfop_regra"].search(Filter.and_(
+            Filter.eq("cfop_saida", codigo), Filter.eq("ativo", True))) if r.cfop_entrada]
+        propria = next((r for r in regras if r.company_id == env.company_id), None)
+        compartilhada = next((r for r in regras if r.company_id is None), None)
+        escolha = propria or compartilhada
+        if escolha:
+            return _cfop4(escolha.cfop_entrada)
+    troca = {"5": "1", "6": "2", "7": "3"}
+    if codigo[0] in troca:
+        return troca[codigo[0]] + codigo[1:]
+    return None
+
+
+def _preencher_cfop_item(env, item) -> None:
+    item = env["entrada.item"].browse([item.id])
+    if not item or (item.cfop_entrada or "").strip():
+        return
+    destino = None
+    if item.produto_id:
+        prod = env["core.produto"].browse([item.produto_id])
+        if prod and _tem(prod, "cfop_entrada"):
+            destino = _cfop4(prod.cfop_entrada)
+    if not destino:
+        destino = cfop_de_entrada(env, item.cfop_xml)
+    if destino:
+        item.write({"cfop_entrada": destino})
+
+
+def aplicar_cfop(env, nota) -> None:
+    """Preenche o CFOP de entrada da nota e dos itens que ainda estão vazios."""
+    nota = env["entrada.nota"].browse([nota.id])
+    if not nota or nota.estado != "rascunho":
+        return
+    for it in env["entrada.item"].search(Filter.eq("nota_id", nota.id), order="n"):
+        _preencher_cfop_item(env, it)
+    nota = env["entrada.nota"].browse([nota.id])
+    if (nota.cfop_entrada or "").strip():
+        return
+    primeiro = next((it.cfop_entrada for it in env["entrada.item"].search(
+        Filter.eq("nota_id", nota.id), order="n") if it.cfop_entrada), None)
+    if primeiro:
+        nota.write({"cfop_entrada": primeiro})
+
+
+def formar_preco(env, nota, item, **dados):
+    """Grava margem e preço. Margem recalcula o preço; preço recalcula a margem. A confirmação leva os dois ao produto."""
     _so_rascunho(nota)
     if not item.produto_id:
         raise EntradaErro("Ligue o item a um produto antes de formar o preço.")
-    item.write({"preco_recalculado": True})
-    return item
+    prod = env["core.produto"].browse([item.produto_id])
+    custo = item.custo_unitario
+    if custo is None:
+        raise EntradaErro("O item ainda não tem custo. Confira a quantidade.")
+    vals = {"preco_recalculado": True}
+    for tipo, margem_nome, preco_nome, campo_preco, campo_margem in (
+            ("varejo", "margem_varejo", "varejo", "varejo_sugerido", "margem_varejo"),
+            ("atacado", "margem_atacado", "atacado", "atacado_sugerido", "margem_atacado")):
+        if margem_nome not in dados and preco_nome not in dados:
+            continue
+        margem = _num(dados.get(margem_nome))
+        preco = _num(dados.get(preco_nome))
+        if margem is None and preco is None:
+            continue
+        base = _base_custo(prod, custo, tipo)
+        if base <= 0:
+            raise EntradaErro("O custo de formação está zerado. Não dá para calcular a margem.")
+        if (dados.get(f"ancora_{tipo}") or "").strip() == "margem" and margem is not None:
+            preco = _q2(base * (1 + margem / 100))
+        elif preco is not None:
+            margem = _q2((preco / base - 1) * 100)
+            preco = _q2(preco)
+        else:
+            preco = _q2(base * (1 + margem / 100))
+        if preco < 0:
+            raise EntradaErro("O preço não pode ser negativo.")
+        vals[campo_preco] = preco
+        vals[campo_margem] = _q2(margem)
+    item.write(vals)
+    return env["entrada.item"].browse([item.id])
 
 
 def editar_item(env, nota, item, *, cfop_entrada=None, gtin=None, ncm=None, cest=None):
@@ -376,8 +519,9 @@ def configurar(env, nota, **opcoes):
     ruim = set(opcoes) - permitido
     if ruim:
         raise EntradaErro(f"Opção desconhecida: {', '.join(sorted(ruim))}")
+    antes = nota.cfop_entrada or None
     nota.write(opcoes)
-    if "cfop_entrada" in opcoes:
+    if "cfop_entrada" in opcoes and (opcoes["cfop_entrada"] or None) != antes:
         env["entrada.item"].search(Filter.eq("nota_id", nota.id)).write({"cfop_entrada": opcoes["cfop_entrada"] or None})
     recalcular_nota(env, nota)
     return env["entrada.nota"].browse([nota.id])
@@ -435,6 +579,7 @@ def abrir_de_xml(env, xml, *, documento_id=None):
             criar_fornecedor(env, env["entrada.nota"].browse([nota.id]))
         except EntradaErro:
             recalcular_nota(env, nota)
+    aplicar_cfop(env, env["entrada.nota"].browse([nota.id]))
     return env["entrada.nota"].browse([nota.id])
 
 
@@ -486,8 +631,12 @@ def confirmar(env, nota):
     from . import conferencia
 
     conferencia.criar(env, nota)
-    if not nota.fatura_adiada:
+    adiada = bool(nota.fatura_adiada)
+    if not adiada:
         gerar_parcelas(env, nota)
+    from mooduo.addons.mooduo_fatura.servico import vincular_entrada
+
+    vincular_entrada(env, nota, lancar_fatura=not adiada)
     return env["entrada.nota"].browse([nota.id])
 
 
@@ -509,8 +658,12 @@ def _atualizar_produto(env, nota, it) -> None:
         if it.preco_recalculado:
             if it.varejo_sugerido is not None:
                 vals["preco_base"] = it.varejo_sugerido
+            if it.margem_varejo is not None and _tem(prod, "margem_varejo"):
+                vals["margem_varejo"] = it.margem_varejo
             if it.atacado_sugerido is not None and _tem(prod, "preco_atacado"):
                 vals["preco_atacado"] = it.atacado_sugerido
+            if it.margem_atacado is not None and _tem(prod, "margem_atacado"):
+                vals["margem_atacado"] = it.margem_atacado
     if nota.atualizar_ncm and it.ncm and _tem(prod, "ncm_id") and "fiscal.ncm" in env:
         n = env["fiscal.ncm"].search(Filter.eq("codigo", it.ncm), limit=1)
         if n:
@@ -565,6 +718,9 @@ def gerar_fatura_adiada(env, nota):
     nota = env["entrada.nota"].browse([nota.id])
     if nota.estado != "confirmada":
         raise EntradaErro("Só uma nota confirmada gera a fatura.")
+    from mooduo.addons.mooduo_fatura.servico import vincular_entrada
+
+    vincular_entrada(env, nota, lancar_fatura=True)
     nota.write({"fatura_adiada": False})
     return gerar_parcelas(env, nota)
 
@@ -584,6 +740,9 @@ def estornar(env, nota):
          "criado_em": agora} for m in originais])
     env["entrada.parcela"].search(Filter.and_(Filter.eq("nota_id", nota.id), Filter.eq("situacao", "aberta"))).write(
         {"situacao": "cancelada"})
+    from mooduo.addons.mooduo_fatura.servico import desfazer_entrada
+
+    desfazer_entrada(env, nota)
     nota.write({"estado": "estornada"})
     from . import conferencia
 

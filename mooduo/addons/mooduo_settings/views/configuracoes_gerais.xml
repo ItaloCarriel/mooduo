@@ -39,15 +39,15 @@
           <page name="endereco" string="Endereço">
             <group name="endereco_main">
               <group name="endereco_rua" string="Rua">
-                <field name="cep" class="mono" widget="cep_lookup" placeholder="69005010" lookup_focus="numero"/>
+                <field name="cep" class="mono" widget="cep_lookup" placeholder="69005010" lookup_focus="numero" lookup_map="municipio:cidade_id,uf:uf"/>
                 <field name="logradouro"/>
                 <field name="numero"/>
                 <field name="complemento"/>
                 <field name="bairro"/>
               </group>
               <group name="endereco_cidade" string="Cidade">
-                <field name="municipio"/>
                 <field name="uf" required="1"/>
+                <field name="cidade_id" widget="cidades_do_estado" estado="uf" required="1"/>
                 <field name="municipio_ibge" class="mono" widget="digits" required="1"/>
               </group>
             </group>

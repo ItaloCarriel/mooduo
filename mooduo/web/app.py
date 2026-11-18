@@ -164,7 +164,7 @@ def run_relay(relay_once=None) -> dict:
 async def lifespan(app: FastAPI):
     setup_logging("app")
     import_models(["mooduo_core", "mooduo_sync", "mooduo_settings", "mooduo_catalogo", "mooduo_clientes",
-                    "mooduo_financeiro", "mooduo_studio"])
+                    "mooduo_financeiro", "mooduo_fatura", "mooduo_studio"])
     db.init_pool()
     try:
         from ..addons.mooduo_studio.models import load as studio_load
@@ -173,6 +173,14 @@ async def lifespan(app: FastAPI):
             studio_load(conn)
     except Exception:  # noqa: BLE001 — banco sem o Studio
         log.warning("Studio não carregado", exc_info=True)
+    from ..addons.mooduo_financeiro.plano_padrao import garantir
+    from ..addons.mooduo_studio.regras_contas import garantir as garantir_contas_cliente
+    from ..addons.mooduo_clientes.localidades import garantir as garantir_localidades
+
+    with db.init_pool().connection() as conn:
+        garantir(conn)
+        garantir_contas_cliente(conn)
+        garantir_localidades(conn)
     stop = threading.Event()
     if settings.scheduler_interval_seconds > 0:
         threading.Thread(target=_scheduler_loop, args=(settings.scheduler_interval_seconds, stop), daemon=True).start()
@@ -380,6 +388,12 @@ def _friendly_error(exc: Exception) -> str | None:
             return "Já existe um cliente com esse CPF/CNPJ. Procure-o na lista."
         if "fin_conta" in d and "codigo" in d:
             return "Já existe uma conta com esse código nesta empresa."
+        if d.startswith("clientes_pais"):
+            return "Já existe um país com essa sigla."
+        if d.startswith("clientes_estado"):
+            return "Já existe um estado com essa sigla neste país."
+        if d.startswith("clientes_cidade"):
+            return "Já existe uma cidade com esse código IBGE."
         if d == "core_company_cnpj_key":
             return "Já existe uma empresa com esse CNPJ. Procure-a na lista (pode estar arquivada)."
         if d == "core_user_login_key":
@@ -403,6 +417,8 @@ def _friendly_error(exc: Exception) -> str | None:
                     "core_company_inscricao_municipal_check": "Inscrição municipal: use letras e números.",
                     "core_company_cnpj_check": "O CNPJ precisa ter 14 números."}.get(
                 d, "Algum dado da empresa está com formato inválido. Confira e tente de novo.")
+        if d.startswith("clientes_estado_aliquota"):
+            return "A alíquota vai de 0 a 100."
         if "cpf_cnpj" in d:
             return "CPF precisa ter 11 números e CNPJ 14 números, sem pontos ou traços."
         if "preco" in d:
@@ -507,7 +523,8 @@ APPS: list[dict] = [
     {"key": "catalogo", "name": "Catálogo", "href": "/produtos", "module": "mooduo_core",
      "prefixes": ("/produtos", "/catalogo"), "menus": [
          ("Produtos", "/produtos"), ("Cadastrar vários", "/produtos/lote"),
-         ("Tabelas", [("NCM", "/catalogo/ncm"), ("CEST", "/catalogo/cest"),
+         ("Tabelas", [("Tipos de produto", "/catalogo/tipos-produto"),
+                      ("NCM", "/catalogo/ncm"), ("CEST", "/catalogo/cest"),
                       ("Grupos de tributação", "/catalogo/grupos-tributacao"), ("Fabricantes", "/catalogo/fabricantes"),
                       ("Marcas", "/catalogo/marcas"), ("Linhas", "/catalogo/linhas"),
                       ("Sublinhas", "/catalogo/sublinhas")])]},
@@ -515,7 +532,9 @@ APPS: list[dict] = [
      "prefixes": ("/clientes",), "menus": [
          ("Clientes", "/clientes"),
          ("Tabelas", [("Classes de cliente", "/clientes/classes"), ("Grupos de clientes", "/clientes/grupos"),
-                      ("Classes fiscais", "/clientes/classes-fiscais")]),
+                      ("Classes fiscais", "/clientes/classes-fiscais"),
+                      ("Países", "/clientes/paises"), ("Estados", "/clientes/estados"),
+                      ("Cidades", "/clientes/cidades")]),
          ("Consulta na venda", "/clientes/consulta"),
          ("Atalhos", [("Pagamento à vista", "/clientes/a-vista"), ("Clientes avulsos", "/clientes/avulsos")])]},
     {"key": "sincronizacao", "name": "Sincronização", "href": "/sincronizacao", "module": "mooduo_sync",
@@ -527,36 +546,49 @@ APPS: list[dict] = [
     {"key": "entrada", "name": "Entrada de mercadoria", "href": "/entrada", "module": "mooduo_entrada",
      "prefixes": ("/entrada",),
      "menus": [("Notas de entrada", "/entrada"), ("Conferências", "/entrada/conferencias/lista"),
-               ("Contas a pagar", "/entrada/parcelas/lista")]},
+               ("Contas a pagar", "/entrada/parcelas/lista"),
+               ("Tabelas", [("CFOP", "/entrada/tabelas/cfops"),
+                            ("CFOP de entrada", "/entrada/tabelas/cfop")])]},
     {"key": "pdv", "name": "PDV Varejo", "module": "mooduo_pos_retail"},
     {"key": "restaurante", "name": "Restaurante", "module": "mooduo_pos_restaurant"},
     {"key": "servicos", "name": "Serviços", "module": "mooduo_service"},
     {"key": "fiscal", "name": "Fiscal", "module": "mooduo_fiscal_br"},
+    {"key": "vendas", "name": "Vendas", "href": "/vendas", "module": "mooduo_fatura",
+     "prefixes": ("/vendas",), "menus": [("Pedidos de venda", "/vendas")]},
+    {"key": "compras", "name": "Compras", "href": "/compras", "module": "mooduo_fatura",
+     "prefixes": ("/compras",), "menus": [("Pedidos de compra", "/compras")]},
     {"key": "financeiro", "name": "Financeiro", "href": "/financeiro/contas", "module": "mooduo_financeiro",
      "prefixes": ("/financeiro",), "menus": [
+         ("Operação", [("Faturas de cliente", "/financeiro/movimentos?f=vendas"),
+                       ("Faturas de fornecedor", "/financeiro/movimentos?f=compras"),
+                       ("Lançamentos", "/financeiro/movimentos?f=lancamentos")]),
          ("Configurações", [("Grupo de Contas", "/financeiro/grupos"),
                             ("Plano de Contas", "/financeiro/contas")])]},
     {"key": "apps", "name": "Apps", "href": "/modulos", "module": "mooduo_core",
      "prefixes": ("/modulos",), "menus": [("Módulos", "/modulos"), ("Técnico", "/configuracoes/tecnico/modelos")]},
-    # Como Configurações do Odoo: Configurações Gerais, Usuários e Empresas e Técnico (o Studio mora em Técnico).
+    # Como Definições do Odoo: poucos itens na barra; o resto abre em lista sob o item.
     {"key": "configuracoes", "name": "Configurações", "href": "/configuracoes", "module": "mooduo_settings",
      "prefixes": ("/configuracoes", "/studio"), "menus": [
          ("Configurações Gerais", "/configuracoes"),
          ("Usuários e Empresas", [("Usuários", "/configuracoes/usuarios"), ("Empresas", "/configuracoes/empresas")]),
-         ("Sequências", "/configuracoes/sequencias"),
          ("Pagamentos", [("Formas de pagamento", "/configuracoes/formas-pagamento"),
                          ("Condições de pagamento", "/configuracoes/condicoes-pagamento")]),
-         ("Técnico", [("Modelos", "/configuracoes/tecnico/modelos"), ("Campos", "/configuracoes/tecnico/campos"),
+         ("Técnico", [("Sequências", "/configuracoes/sequencias"),
+                      ("Layout de documentos", "/configuracoes/layout"),
+                      ("Modelos", "/configuracoes/tecnico/modelos"),
+                      ("Campos", "/configuracoes/tecnico/campos"),
                       ("Visões", "/studio/visoes"),
                       ("Regras de registro", "/configuracoes/tecnico/regras"),
                       ("Direitos de acesso", "/configuracoes/tecnico/direitos"),
-                      ("Módulos (Apps)", "/modulos"), ("Auditoria", "/studio/auditoria"),
-                      ("Logs de erro", "/configuracoes/tecnico/logs")]),
-         ("Automação", [("Ações do servidor", "/studio/acoes"), ("Ações programadas", "/studio/agendadas"),
-                        ("Regras de automação", "/studio/automacoes")])]},
+                      ("Ações do servidor", "/studio/acoes"),
+                      ("Ações programadas", "/studio/agendadas"),
+                      ("Regras de automação", "/studio/automacoes"),
+                      ("Módulos (Apps)", "/modulos"),
+                      ("Auditoria", "/studio/auditoria"),
+                      ("Logs de erro", "/configuracoes/tecnico/logs")])]},
 ]
 # Menus que só administradores veem (as telas também recusam quem não é).
-ADMIN_MENUS = {"Usuários e Empresas", "Técnico", "Automação"}
+ADMIN_MENUS = {"Usuários e Empresas", "Técnico"}
 MODULE_APP = {a["module"]: a["key"] for a in APPS if not a.get("href")}
 MODULE_APP.update({"mooduo_core": "catalogo", "mooduo_sync": "sincronizacao", "mooduo_pos_base": "pdv",
                    "mooduo_settings": "configuracoes"})
@@ -1084,6 +1116,54 @@ async def configuracoes_salvar(request: Request):
     return RedirectResponse("/configuracoes", status_code=303)
 
 
+@app.get("/configuracoes/layout", response_class=HTMLResponse)
+def layout_documento(request: Request):
+    ctx = load_context(request)
+    if not ctx["user"]["is_admin"]:
+        toast(request, "error", "Só administradores podem alterar o layout dos documentos. Peça a um deles.")
+        return RedirectResponse("/configuracoes", status_code=303)
+    from ..addons.mooduo_settings.relatorio import PREVIA_CORPO, artigo, layout_efetivo, layouts
+
+    with env_of(ctx) as env:
+        lay = layout_efetivo(env)
+    return render(request, "layout_documento.html", ctx, lay=lay, layouts=layouts(), previa=artigo(lay, PREVIA_CORPO))
+
+
+@app.post("/configuracoes/layout")
+async def layout_documento_salvar(request: Request):
+    ctx = load_context(request)
+    if not ctx["user"]["is_admin"]:
+        toast(request, "error", "Só administradores podem alterar o layout dos documentos. Peça a um deles.")
+        return RedirectResponse("/configuracoes", status_code=303)
+    form = await request.form()
+    vals = {
+        "report_layout": form.get("report_layout") or None,
+        "report_cor_primaria": form.get("report_cor_primaria"),
+        "report_cor_secundaria": form.get("report_cor_secundaria"),
+        "report_slogan": form.get("report_slogan") or "",
+        "report_rodape": form.get("report_rodape") or "",
+    }
+    try:
+        with env_of(ctx) as env:
+            env["core.company"].browse([ctx["company_id"]]).write(vals)
+    except Exception as exc:  # noqa: BLE001
+        from ..addons.mooduo_settings.relatorio import PREVIA_CORPO, artigo, layout_efetivo, layouts
+
+        with env_of(ctx) as env:
+            lay = layout_efetivo(env)
+        for k, attr in (("report_layout", "layout"), ("report_cor_primaria", "cor_primaria"),
+                        ("report_cor_secundaria", "cor_secundaria"), ("report_slogan", "slogan"),
+                        ("report_rodape", "rodape")):
+            if vals.get(k) not in (None, ""):
+                lay[attr] = vals[k]
+        if vals.get("report_layout"):
+            lay["layout"] = vals["report_layout"]
+        return render(request, "layout_documento.html", ctx, lay=lay, layouts=layouts(),
+                      previa=artigo(lay, PREVIA_CORPO), erro=friendly_error(exc))
+    toast(request, "success", "Layout dos documentos salvo.")
+    return RedirectResponse("/configuracoes/layout", status_code=303)
+
+
 # ---------------------------------------------------------------------------
 # Saúde e API JSON
 # ---------------------------------------------------------------------------
@@ -1171,6 +1251,7 @@ from .clientes_web import router as _clientes_router  # noqa: E402
 from .br_api import router as _br_router  # noqa: E402
 from .dfe_web import router as _dfe_router  # noqa: E402
 from .entrada_web import router as _entrada_router  # noqa: E402
+from .fatura_web import router as _fatura_router  # noqa: E402
 from .automacao_web import router as _automacao_router  # noqa: E402
 from .logs_web import router as _logs_router  # noqa: E402
 
@@ -1182,5 +1263,6 @@ app.include_router(_tecnico_router)
 app.include_router(_br_router)
 app.include_router(_dfe_router)
 app.include_router(_entrada_router)
+app.include_router(_fatura_router)
 app.include_router(_logs_router)
 app.include_router(_pdv_router)

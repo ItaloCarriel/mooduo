@@ -26,8 +26,14 @@ def migrate() -> list[str]:
         from .seed import ensure_node, seed
 
         ensure_node(conn)
+        from .addons.mooduo_studio.regras_contas import garantir as garantir_contas_cliente
+
+        garantir_contas_cliente(conn)
         if settings.seed_demo:
             seed(conn)
+        from .addons.mooduo_clientes.localidades import garantir as garantir_localidades
+
+        garantir_localidades(conn)
     return order
 
 

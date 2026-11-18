@@ -17,7 +17,7 @@ PNG = (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08
 REMOVIDOS = {"tipo_pessoa": "a ficha já é de pessoa física ou jurídica (aparece como selo no título)"}
 TOPO = {"duplicata_aberta", "duplicata_vencida", "credito_restante", "situacao_credito", "foto", "telefone",
         "email", "limite_credito", "credito_autorizado",
-        "solicitar_autorizacao_venda", "eh_cliente", "eh_fornecedor", "eh_funcionario", "eh_transporte",
+        "solicitar_autorizacao_venda", "eh_cliente", "eh_fornecedor", "eh_transporte",
         "eh_representante"}
 
 
@@ -43,7 +43,8 @@ def test_ficha_do_cliente_tem_topo_estrategico_e_cada_campo_uma_vez(conn, tipo, 
     assert nomes.count("tipo_pessoa") == 1                      # radio Pessoa física x jurídica na ficha
     nb = root.find(".//notebook")
     nas_abas = {fe.get("name") for fe in nb.iter("field") if id(fe) not in dentro_de_grade}
-    assert TOPO | {doc, titulo} <= set(nomes) and not ((TOPO | {doc, titulo}) & nas_abas)
+    topo = TOPO | ({"eh_funcionario"} if tipo == "pf" else set())
+    assert topo | {doc, titulo} <= set(nomes) and not ((topo | {doc, titulo}) & nas_abas)
     assert [p.get("string") for p in nb.findall("page")][0] == "Endereço"
     assert root.find(f".//group[@name='contato']/field[@name='{doc}']") is not None
     assert root.find(".//div[@name='title']/field[@name='foto']").get("widget") == "image"
@@ -136,5 +137,58 @@ def test_ficha_pf_pela_tela_mostra_situacao_e_papeis(web):
                                     "cidade": "Manaus", "estado": "AM", "credito_autorizado": "1",
                                     "limite_credito": "500,00"})
     assert "Não foi salvo" not in r.text and re.search(r"/clientes/[0-9a-f-]{36}", str(r.url))
-    assert "Manaus/AM" in r.text and "Crédito disponível" in r.text and "Liberado" in r.text
+    assert "Crédito disponível" in r.text and "Liberado" in r.text
     assert "R$ 500,00" in r.text
+
+
+def test_trabalho_separa_analise_de_credito_do_funcionario(conn):
+    pf = _form(conn, None)
+    assert pf.find(".//group[@name='trab_credito']").get("string") == "Análise de crédito"
+    assert pf.find(".//group[@name='trab_func']").get("string") == "Informações do funcionário"
+    assert pf.find(".//field[@name='eh_funcionario']") is not None
+    assert pf.find(".//page[@name='financeiro']").get("string") == "Movimento"
+    pj = _form(conn, "mooduo_clientes.pessoa_juridica_form")
+    assert pj.find(".//field[@name='eh_funcionario']") is None
+    assert pj.find(".//field[@name='eh_fornecedor']") is not None
+    assert pj.find(".//group[@name='trab_func']") is None
+
+
+def test_vendedor_ativo_e_contribuinte_sem_campo_obrigatorio(make_env):
+    from mooduo.addons.mooduo_clientes.models import reducao_vale
+    from mooduo.addons.mooduo_settings import models as S
+    from mooduo.web.records import buscar_relacao
+
+    assert reducao_vale({"aplica_produtor_rural": True}, "produtor_rural", tipo_pessoa="fisica")
+    assert not reducao_vale({"aplica_produtor_rural": True}, "produtor_rural", tipo_pessoa="juridica")
+    assert not reducao_vale({"aplica_consumidor": True}, "produtor_rural", tipo_pessoa="fisica")
+    assert reducao_vale({"aplica_contribuinte": True}, "contribuinte_icms", tipo_pessoa="juridica")
+
+    with make_env("A") as env:
+        with pytest.raises(ValueError, match="pessoa física"):
+            env["core.parceiro"].create({
+                "nome": "Empresa Func", "razao_social": "Empresa Func", "tipo_pessoa": "juridica",
+                "eh_funcionario": True,
+            })
+        env["core.parceiro"].create({
+            "nome": "Vera Vende", "tipo_pessoa": "fisica", "eh_cliente": False,
+            "eh_funcionario": True, "eh_vendedor": True, "ativo": True,
+        })
+        env["core.parceiro"].create({
+            "nome": "Inativo Vende", "tipo_pessoa": "fisica", "eh_cliente": False,
+            "eh_funcionario": True, "eh_vendedor": True, "ativo": False,
+        })
+        env["core.parceiro"].create({"nome": "Carlos Cliente", "tipo_pessoa": "fisica", "eh_cliente": True})
+        nomes = [i["label"] for i in buscar_relacao(
+            env, "core.parceiro", source="core.parceiro", field="vendedor_id", limit=40)["itens"]]
+        assert any(n.startswith("Vera Vende") for n in nomes)
+        assert not any(n.startswith("Inativo Vende") or n.startswith("Carlos Cliente") for n in nomes)
+        S.set_values(env, {"contatos.validar_inscricao_estadual": True})
+        with pytest.raises(ValueError, match="inscrição estadual"):
+            env["core.parceiro"].create({
+                "nome": "Sem inscrição", "tipo_pessoa": "fisica", "enquadramento_fiscal": "contribuinte_icms",
+            })
+        salvo = env["core.parceiro"].create({
+            "nome": "Com inscrição", "tipo_pessoa": "fisica", "enquadramento_fiscal": "contribuinte_icms",
+            "inscricao_estadual": "123456789",
+        })
+        assert salvo.enquadramento_fiscal == "contribuinte_icms"

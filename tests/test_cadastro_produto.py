@@ -453,7 +453,8 @@ def test_api_pdv_compacta_e_isolada_por_loja(web):
 
 def test_telas_das_tabelas_de_apoio(web):
     web.post("/login", data={"login": "ana", "senha": "mooduo"})
-    for path in ("/catalogo/ncm", "/catalogo/cest", "/catalogo/grupos-tributacao", "/catalogo/fabricantes",
+    for path in ("/catalogo/tipos-produto", "/catalogo/ncm", "/catalogo/cest", "/catalogo/grupos-tributacao",
+                 "/catalogo/fabricantes",
                  "/catalogo/marcas", "/catalogo/linhas", "/catalogo/sublinhas"):
         r = web.get(path)
         assert r.status_code == 200 and "Tabelas" in r.text, path

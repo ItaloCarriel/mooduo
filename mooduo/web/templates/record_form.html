@@ -33,14 +33,26 @@
         {% for b in header_buttons %}
         <form method="post" action="/acoes/{{ b.id }}/executar"><input type="hidden" name="ids" value="{{ record.id }}"><input type="hidden" name="back" value="{{ cfg.base }}/{{ record.id }}"><button class="o-btn {{ 'o-btn-primary' if b.primary else 'o-btn-secondary' }}" type="submit">{{ b.string }}</button></form>
         {% endfor %}
+        {% for b in flow_buttons or [] %}
+          {% if b.method == 'get' %}
+          <a class="o-btn {{ 'o-btn-primary' if b.primary else 'o-btn-secondary' }}" href="{{ b.url }}">{{ b.label }}</a>
+          {% else %}
+          <form method="post" action="{{ b.url }}" {% if b.confirm %}data-confirm="{{ b.confirm }}" data-confirm-title="{{ b.confirm_title or b.label }}" data-confirm-ok="{{ b.label }}"{% endif %}>
+            <button class="o-btn {{ 'o-btn-primary' if b.primary else 'o-btn-secondary' }}" type="submit">{{ b.label }}</button>
+          </form>
+          {% endif %}
+        {% endfor %}
+        {% if not cfg.no_archive %}
         <form method="post" action="{{ cfg.base }}/{{ record.id }}/arquivar" data-confirm="{{ record.display_name }} {{ cfg.archive_one }}" data-confirm-title="Arquivar {{ 'esta' if cfg.female else 'este' }} {{ cfg.one }}?" data-confirm-ok="Arquivar">
           <button class="o-btn o-btn-secondary" type="submit">{{ ui.icon('archive') }} Arquivar</button>
         </form>
+        {% endif %}
         {% else %}
         {% if not cfg.admin_only %}<span class="o-muted small">Será criado em <b>{{ ctx.active_company }}</b>.</span>{% endif %}
         {% endif %}
       </div>
-      {% if has_sync %}{{ ui.statusbar([('novo', 'Novo'), ('pending', 'Aguardando envio'), ('synced', 'Na nuvem')], 'novo' if is_new else ('synced' if record.sync_status == 'synced' else 'pending')) }}{% endif %}
+      {% if not is_new and cfg.stages %}{{ ui.statusbar(cfg.stages, record.estado) }}
+      {% elif has_sync %}{{ ui.statusbar([('novo', 'Novo'), ('pending', 'Aguardando envio'), ('synced', 'Na nuvem')], 'novo' if is_new else ('synced' if record.sync_status == 'synced' else 'pending')) }}{% endif %}
     </div>
 
     <form id="record-form" class="o-form-sheet" method="post" action="{{ form_action }}" data-loading data-dirty-track {% if not is_new and cfg.base == '/catalogo/grupos-tributacao' %}data-affect-url="{{ cfg.base }}/{{ record.id }}/produtos"{% endif %} {% if R.multipart %}enctype="multipart/form-data"{% endif %}>

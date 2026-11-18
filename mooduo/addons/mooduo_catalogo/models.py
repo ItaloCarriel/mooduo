@@ -216,6 +216,38 @@ class Sublinha(_Cadastro):
     nome = fields.Char("Nome da sublinha", required=True)
     linha_id = fields.Many2one("catalogo.linha", "Linha", required=True, check_company=True)
 
+
+class TipoProduto(_Cadastro):
+    """Tipo do produto com as contas da fatura. A lista deixa de ser fixa.
+
+    Não há conta de estoque provisório (entrada ou saída): só despesa, receita, CMV e estoque.
+    """
+
+    _name = "catalogo.tipo_produto"
+    _description = "Tipo de produto"
+    _order = "codigo, nome"
+    _rec_name = "nome"
+
+    codigo = fields.Char("Código", help="Código do SPED, registro 0200 (00, 01…). Opcional no tipo que você criar.")
+    nome = fields.Char("Nome", required=True)
+    conta_despesa_id = fields.Many2one(
+        "fin.conta", "Conta de despesa", check_company=True,
+        help="Compra que não entra no estoque. Ex.: material de uso e consumo.")
+    conta_receita_id = fields.Many2one(
+        "fin.conta", "Conta de receita", check_company=True,
+        help="Crédito da fatura de cliente.")
+    conta_cmv_id = fields.Many2one(
+        "fin.conta", "Conta de CMV", check_company=True,
+        help="Custo da mercadoria vendida, na fatura de cliente.")
+    conta_estoque_id = fields.Many2one(
+        "fin.conta", "Conta de estoque", check_company=True,
+        help="Débito da compra e crédito da baixa na venda.")
+
+    @computed("codigo", "nome")
+    def _compute_display_name(self):
+        for r in self:
+            r.display_name = f"{r.codigo} – {r.nome}" if r.codigo else r.nome
+
     @computed("nome", "linha_id")
     def _compute_display_name(self):
         for r in self:
@@ -233,6 +265,43 @@ def _clean_digits(n: int, label: str, key: str = "codigo"):
     return hook
 
 
+_CONTAS_TIPO = ("conta_despesa_id", "conta_receita_id", "conta_cmv_id", "conta_estoque_id")
+
+
+def _tipo_produto_hook(model, vals, rec):
+    if "nome" in vals:
+        vals["nome"] = str(vals.get("nome") or "").strip()
+        if not vals["nome"]:
+            raise ValueError("Informe o nome do tipo de produto.")
+    if "codigo" in vals:
+        bruto = str(vals.get("codigo") or "").strip()
+        vals["codigo"] = bruto or None
+    if vals.get("shared"):
+        empresa = None
+    elif "company_id" in vals:
+        empresa = vals["company_id"]
+    elif rec is not None:
+        empresa = rec.company_id
+    else:
+        empresa = model.env.company_id
+    atual = rec._records[0] if rec else {}
+    for campo in _CONTAS_TIPO:
+        aid = vals[campo] if campo in vals else atual.get(campo)
+        if not aid:
+            continue
+        conta = model.env["fin.conta"].browse([aid])
+        if not conta:
+            raise ValueError("Conta não encontrada.")
+        if conta.company_id is None:
+            continue
+        if empresa is None:
+            raise ValueError("Esta conta é de uma empresa. Tire “vale para todas” deste tipo, ou escolha uma conta compartilhada.")
+        if conta.company_id != empresa:
+            raise ValueError("A conta é de outra empresa.")
+    return vals
+
+
+TipoProduto._vals_hooks.append(_tipo_produto_hook)
 Ncm._vals_hooks.append(_clean_digits(8, "O NCM"))
 Cest._vals_hooks.append(_clean_digits(7, "O CEST"))
 
@@ -425,6 +494,18 @@ if "ncm" in Produto._fields:  # o NCM em texto virou a busca ncm_id (migração 
 for _aba, _bloco, _item, _nome, _fld in CAMPOS:
     if _fld is not None and _nome not in Produto._fields:
         Produto._add_field(_nome, _fld)
+
+
+def _tipo_padrao(env):
+    if "catalogo.tipo_produto" not in env:
+        return None
+    achou = env["catalogo.tipo_produto"].search(Filter.and_(
+        Filter.eq("codigo", "00"), Filter.is_null("company_id")), limit=1)
+    return achou.id if achou else None
+
+
+if "tipo_produto" in Produto._fields:
+    Produto._fields["tipo_produto"].default = _tipo_padrao
 
 
 def promocao_vigente(row: dict, hoje: dt.date | None = None) -> bool:

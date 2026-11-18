@@ -485,6 +485,13 @@ def visoes(request: Request):
 def _preview(env, ctx, model: str, vtype: str, root):
     cls = registry.get(model)
     names = {c["id"]: c["nome"] for c in ctx["companies"]}
+    if vtype == "report":
+        from ..addons.mooduo_settings.relatorio import PREVIA_CORPO, artigo, layout_efetivo, render_corpo
+
+        lay = layout_efetivo(env)
+        sample = env[model].search(limit=1)
+        corpo = render_corpo(env, model, sample, root) if sample else PREVIA_CORPO
+        return {"report_html": artigo(lay, corpo, V.ler_folha(root))}
     if vtype == "form":
         R = FormHelper(env, cls, root, row={}, submitted=None, names=names, active_company=ctx["active_company"])
         return {"R": R}
@@ -529,10 +536,17 @@ def _view_page(request, ctx, *, view: V.ViewDef, error=None, ok=None, preview_ro
                                     f"{'Bloco' if el.tag == 'group' else 'Aba'} {el.get('string') or el.get('name')}"))
         parents = [v for v in views if v.model == view.model and v.vtype == view.vtype and v.xml_id != view.xml_id]
         exts = V.extensions_of(views, view.xml_id) if not view.inherit else []
+        folha = None
+        if view.vtype == "report" and not view.inherit:
+            try:
+                raiz = V.parse_arch(view.arch)
+            except V.ViewError:
+                raiz = None
+            folha = V.ler_folha(raiz if raiz is not None and raiz.tag == "report" else None)
         return render(request, "studio_view.html", ctx, v=view, error=error, ok=ok, mods=mods, flds=flds, voltar=voltar,
                       anchors=list(dict.fromkeys(anchors)), parents=parents, exts=exts, is_new=is_new,
                       resolved=V.to_string(resolved) if resolved is not None else "", preview_root=resolved,
-                      VIEW_TYPES=V.VIEW_TYPES, **prev)
+                      VIEW_TYPES=V.VIEW_TYPES, folha=folha, papeis=V.PAPER_FORMATS, **prev)
 
 
 @router.get("/studio/visoes/nova", response_class=HTMLResponse)
@@ -621,6 +635,16 @@ async def visao_salvar(request: Request):
                   priority=priority, name=form.get("name") or "",
                   source="arquivo" if form.get("override") == "1" else "studio",
                   modified=form.get("override") == "1")
+    if v.vtype == "report" and not v.inherit and form.get("paper"):
+        try:
+            v.arch = V.aplicar_folha(
+                v.arch, paper=form.get("paper") or "A4", orientation=form.get("orientation") or "portrait",
+                width=form.get("page_width"), height=form.get("page_height"),
+                margin_top=form.get("margin_top"), margin_right=form.get("margin_right"),
+                margin_bottom=form.get("margin_bottom"), margin_left=form.get("margin_left"))
+        except V.ViewError as exc:
+            return _view_page(request, ctx, view=v, error=str(exc), is_new=form.get("is_new") == "1",
+                              voltar=_voltar(form.get("voltar")))
     is_new = form.get("is_new") == "1"
     voltar = _voltar(form.get("voltar"))
     if v.model not in registry:

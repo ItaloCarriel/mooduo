@@ -121,6 +121,9 @@ def nota(request: Request, nid: uuid.UUID):
         if n is None:
             toast(request, "error", "Entrada não encontrada.")
             return _voltar(request, "/entrada")
+        if n.estado == "rascunho":
+            I.aplicar_cfop(env, n)
+            n = env["entrada.nota"].browse([n.id])
         dados = dict(n._records[0])
         itens = _linhas(env, n)
         faltas = I.pendencias(env, n) if n.estado == "rascunho" else []
@@ -173,8 +176,13 @@ def confirmar(request: Request, nid: uuid.UUID):
     ctx = load_context(request)
     try:
         with env_of(ctx) as env:
-            I.confirmar(env, _nota_ou_none(env, nid))
-        toast(request, "success", "Entrada confirmada: estoque lançado, conferência criada e contas a pagar geradas.")
+            nota = I.confirmar(env, _nota_ou_none(env, nid))
+            adiada = bool(nota.fatura_adiada)
+        if adiada:
+            msg = "Entrada confirmada. O pedido de compra foi gerado. A fatura do fornecedor ficou para depois."
+        else:
+            msg = "Entrada confirmada. O pedido de compra foi gerado e a fatura do fornecedor foi lançada."
+        toast(request, "success", msg)
     except Exception as exc:  # noqa: BLE001
         return _erro(request, exc, f"/entrada/{nid}")
     return _voltar(request, f"/entrada/{nid}")
@@ -300,7 +308,22 @@ def _pequena(template: str):
 
 
 router.add_api_route("/entrada/{nid}/item/{n}/converter", _pequena("entrada_conv.html"), methods=["GET"], response_class=HTMLResponse)
-router.add_api_route("/entrada/{nid}/item/{n}/preco", _pequena("entrada_preco.html"), methods=["GET"], response_class=HTMLResponse)
+
+
+@router.get("/entrada/{nid}/item/{n}/preco", response_class=HTMLResponse)
+def preco_form(request: Request, nid: uuid.UUID, n: int):
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        nota_, it = _item(env, nid, n)
+        if it is None:
+            return HTMLResponse("Item não encontrado.", status_code=404)
+        d = dict(it._records[0])
+        nota_d = dict(nota_._records[0])
+        prod = env["core.produto"].browse([it.produto_id]) if it.produto_id else None
+        formacao = I.formacao_preco(env, it)
+    return render(request, "entrada_preco.html", ctx, n=nota_d, it=d, produto=prod.display_name if prod else None,
+                  formacao=formacao, editavel=nota_d["estado"] == "rascunho",
+                  volta=request.query_params.get("volta") or "item", fragment=True)
 
 
 def _acao_item(nid, n, fn, ok: str):
@@ -326,7 +349,11 @@ def _registrar_acoes():
                       "Produto cadastrado a partir do item e vinculado."),
         "converter": (lambda env, nota_, it, f: I.converter_unidade(env, nota_, it, qtd_embalagem=_dec(f.get("qtd_embalagem"))),
                       "Conversão aplicada: quantidade e custo recalculados."),
-        "preco": (lambda env, nota_, it, f: I.formar_preco(env, nota_, it), "Preço sugerido marcado para aplicar na confirmação."),
+        "preco": (lambda env, nota_, it, f: I.formar_preco(
+            env, nota_, it, margem_varejo=f.get("margem_varejo"), varejo=f.get("varejo"),
+            ancora_varejo=f.get("ancora_varejo"), margem_atacado=f.get("margem_atacado"),
+            atacado=f.get("atacado"), ancora_atacado=f.get("ancora_atacado")),
+            "Preço formado. Na confirmação, ele entra no produto se “atualizar custo e preço” estiver marcado."),
         "dados": (lambda env, nota_, it, f: I.editar_item(
             env, nota_, it, cfop_entrada=f.get("cfop_entrada"), gtin=f.get("gtin"), ncm=f.get("ncm"), cest=f.get("cest")),
             "Dados do item salvos."),

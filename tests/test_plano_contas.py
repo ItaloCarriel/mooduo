@@ -6,7 +6,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from mooduo.addons.mooduo_financeiro.models import cabe_no_prefixo
+from mooduo.addons.mooduo_financeiro.plano_padrao import aplicar, entra_no_padrao
 from mooduo.addons.mooduo_financeiro.tabelas import grupo_interno, traz_saldo_inicial
+from mooduo.orm import Filter
 
 
 def test_prefixo_como_no_odoo():
@@ -45,7 +47,7 @@ def test_grupo_pelo_prefixo_pai_e_conciliacao(make_env):
         receber = env["fin.conta"].create({
             "codigo": "1.01.002", "nome": "Clientes", "tipo": "asset_receivable", "conciliavel": False})
         assert receber.conciliavel
-        receita = env["fin.conta"].create({"codigo": "3.01.001", "nome": "Vendas", "tipo": "income"})
+        receita = env["fin.conta"].create({"codigo": "9.01.001", "nome": "Vendas", "tipo": "income"})
         assert not receita.traz_saldo_inicial and receita.grupo_interno == "receita" and not receita.grupo_id
         with pytest.raises(ValueError, match="código"):
             env["fin.conta"].create({"nome": "Sem código", "tipo": "expense"})
@@ -59,14 +61,41 @@ def web():
         yield c
 
 
+def test_plano_padrao_deixa_clientes_e_bancos_de_fora(make_env):
+    assert not entra_no_padrao("1.1.02.001.001")
+    assert not entra_no_padrao("1.1.01.002.002")
+    assert not entra_no_padrao("2.1.01.001.0001")
+    assert entra_no_padrao("1.1.02.008.001")
+    with make_env("A") as env:
+        aplicar(env)
+        estoque = env["fin.conta"].search(Filter.eq("codigo", "1.1.02.008.001"))
+        assert estoque.nome == "ESTOQUE DE MERCADORIA PARA REVENDA"
+        assert estoque.grupo_id
+        assert not env["fin.conta"].search(Filter.eq("codigo", "1.1.02.001.001"))
+        assert not env["fin.conta"].search(Filter.eq("codigo", "1.1.01.002.001"))
+        capital = env["fin.conta"].search(Filter.eq("codigo", "2.5.01.001.001"))
+        assert capital.tipo == "equity" and capital.grupo_interno == "patrimonio"
+        apuracao = env["fin.conta"].search(Filter.eq("codigo", "2.5.03.001.003"))
+        assert apuracao.tipo == "equity_unaffected"
+        veiculo = env["fin.conta"].search(Filter.eq("codigo", "1.2.01.003.001"))
+        assert veiculo.tipo == "asset_fixed"
+        ativo = env["fin.grupo_conta"].search(Filter.eq("prefixo_inicial", "1"))
+        circulante = env["fin.grupo_conta"].search(Filter.eq("prefixo_inicial", "1.1"))
+        assert circulante.grupo_pai_id == ativo.id
+        nomes = " ".join(r.nome for r in env["fin.conta"].search())
+        assert "DENISIANE" not in nomes and "SICOOB" not in nomes
+
+
 def test_menu_e_telas(web):
     web.post("/login", data={"login": "ana", "senha": "mooduo"})
     home = web.get("/").text
     assert 'href="/financeiro/contas"' in home and "Financeiro" in home
     grupos = web.get("/financeiro/grupos").text
     assert grupos and "Grupo de Contas" in grupos and "Plano de Contas" in grupos
-    contas = web.get("/financeiro/contas").text
-    assert "Plano de Contas" in contas and "Cadastrar conta" in contas
+    contas = web.get("/financeiro/contas?q=ESTOQUE").text
+    assert "Plano de Contas" in contas and "ESTOQUE DE MERCADORIA PARA REVENDA" in contas
+    assert "Nenhum conta encontrado" in web.get("/financeiro/contas?q=SICOOB").text
+    assert "FORNECEDORES" in web.get("/financeiro/grupos?q=FORNECEDORES").text
     novo = web.get("/financeiro/contas/novo").text
     assert "Tipo" in novo and "Permite conciliação" in novo and "Grupo interno" in novo
     r = web.post("/financeiro/grupos", data={"nome": "Passivo", "prefixo_inicial": "2"})

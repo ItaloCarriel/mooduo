@@ -12,6 +12,7 @@ Variáveis aceitas no prefixo e no sufixo: ``{ano}`` (2026), ``{ano2}`` (26), ``
 from __future__ import annotations
 
 import datetime as dt
+import re
 from typing import Callable
 
 from mooduo import clock
@@ -23,9 +24,13 @@ PADROES: dict[str, dict] = {}
 
 
 def registrar_padrao(codigo: str, nome: str, prefixo: str = "", *, digitos: int = 5, reiniciar: str = "ano",
-                     sufixo: str = "") -> None:
-    """O módulo diz como o número dele nasce enquanto o administrador não mudar."""
-    PADROES[codigo] = {"nome": nome, "prefixo": prefixo, "sufixo": sufixo, "digitos": digitos, "reiniciar": reiniciar}
+                     sufixo: str = "", modelo: str | None = None, campo: str = "nome") -> None:
+    """O módulo diz como o número dele nasce enquanto o administrador não mudar.
+
+    ``modelo``/``campo`` dizem onde o número é gravado: assim a sequência nunca entrega um número que já existe
+    (por exemplo, quando ela é criada depois de já haver documentos numerados)."""
+    PADROES[codigo] = {"nome": nome, "prefixo": prefixo, "sufixo": sufixo, "digitos": digitos, "reiniciar": reiniciar,
+                       "modelo": modelo, "campo": campo}
 
 
 def _vars(texto: str, dia: dt.date) -> str:
@@ -66,6 +71,34 @@ def garantir_padroes(env) -> None:
         obter(env, codigo)
 
 
+def _livre(env, codigo: str, seq, prox: int, inc: int, dia: dt.date) -> int:
+    """Primeiro número a partir de ``prox`` que ainda não está gravado no documento."""
+    pad = PADROES.get(codigo) or {}
+    modelo, campo = pad.get("modelo"), pad.get("campo", "nome")
+    if not modelo or modelo not in env:
+        return prox
+    M = env[modelo]
+
+    def usado(n: int) -> bool:
+        return M.search_count(Filter.and_(Filter.eq("company_id", env.company_id),
+                                          Filter.eq(campo, formatar(seq.prefixo, seq.sufixo, seq.digitos, n, dia)))) > 0
+
+    if not usado(prox):
+        return prox
+    # já existe: salta para depois do maior número gravado com esse prefixo
+    pref, suf = _vars(seq.prefixo, dia), _vars(seq.sufixo, dia)
+    rx = re.compile("^" + re.escape(pref) + r"(\d+)" + re.escape(suf) + "$")
+    maior = prox
+    for r in M.search(Filter.and_(Filter.eq("company_id", env.company_id), Filter.ilike(campo, pref)), limit=20000):
+        m = rx.match(getattr(r, campo) or "")
+        if m:
+            maior = max(maior, int(m.group(1)))
+    prox = maior + max(inc, 1)
+    while usado(prox):
+        prox += max(inc, 1)
+    return prox
+
+
 def proximo(env, codigo: str, dia: dt.date | None = None, inicio: Callable[[], int] | None = None) -> str:
     """Próximo número do documento. Atômico: a linha da sequência fica travada até o fim da transação."""
     dia = dia or clock.now().date()
@@ -76,6 +109,7 @@ def proximo(env, codigo: str, dia: dt.date | None = None, inicio: Callable[[], i
     chave = periodo(seq.reiniciar, dia)
     if seq.reiniciar != "nunca" and per and per != chave:
         prox = 1                                   # virou o ano (ou o mês): recomeça
+    prox = _livre(env, codigo, seq, prox, inc, dia)
     env.conn.execute("UPDATE settings_sequencia SET proximo = %s, periodo_atual = %s WHERE id = %s",
                      (prox + max(inc, 1), chave, seq.id))
     return formatar(seq.prefixo, seq.sufixo, seq.digitos, prox, dia)

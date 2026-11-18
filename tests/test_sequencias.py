@@ -43,3 +43,14 @@ def test_tela_de_sequencias_do_administrador():
         assert r.status_code == 200 and "Sequências" in r.text
         assert "Sequências" in web.get("/configuracoes").text
         assert web.get("/configuracoes/sequencias/novo").status_code == 200
+
+
+def test_sequencia_criada_depois_dos_documentos_nao_repete_numero(make_env):
+    from mooduo.addons.mooduo_settings import sequencia as S
+
+    S.registrar_padrao("teste.col", "Teste", "COL-", digitos=3, reiniciar="nunca", modelo="core.produto", campo="sku")
+    with make_env("A") as env:
+        for n in (1, 2, 5):
+            env["core.produto"].create({"sku": f"COL-{n:03d}", "nome": f"x{n}"})
+        assert S.proximo(env, "teste.col") == "COL-006"          # pula o que já existe
+        assert S.proximo(env, "teste.col") == "COL-007"

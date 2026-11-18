@@ -167,7 +167,18 @@ def _admin_cfg(base, title, one, plural_, new_label, female=False, **kw):
             "breadcrumb_root": ("Configurações Gerais", "/configuracoes"), **kw}
 
 
+def _garantir_sequencias(env):
+    from ..addons.mooduo_settings import sequencia
+
+    sequencia.garantir_padroes(env)
+
+
 CONFIG.update({
+    "settings.sequencia": _admin_cfg(
+        "/configuracoes/sequencias", "Sequências", "sequência", "sequências", "Cadastrar sequência", female=True,
+        antes_lista=_garantir_sequencias, empty_text="Os documentos criam a sequência deles no primeiro número.",
+        archive_one="deixa de aparecer; o documento volta a usar o padrão do módulo.",
+        archive_many="As sequências selecionadas deixam de aparecer."),
     "core.company": _admin_cfg(
         "/configuracoes/empresas", "Empresas", "empresa", "empresas", "Cadastrar empresa", female=True,
         tree="parent_id", row_extra=_company_extra,
@@ -251,6 +262,8 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
         return blocked
     q = q.strip()
     with env_of(ctx) as env:
+        if cfg.get("antes_lista"):
+            cfg["antes_lista"](env)
         cls = registry.get(model)
         search_root, _p, _e = V.resolve(env.conn, model, "search")
         spec = SearchSpec(search_root, cls)
@@ -747,6 +760,7 @@ _routes("core.produto", "/produtos")
 _routes("core.parceiro", "/clientes")
 _routes("core.company", "/configuracoes/empresas")
 _routes("core.user", "/configuracoes/usuarios")
+_routes("settings.sequencia", "/configuracoes/sequencias")
 for _model in ("fiscal.ncm", "fiscal.cest", "fiscal.grupo_tributacao", "catalogo.fabricante", "catalogo.marca",
                "catalogo.linha", "catalogo.sublinha", "clientes.classe", "clientes.grupo",
                "clientes.classe_fiscal", "clientes.avulso", "fin.grupo_conta", "fin.conta"):

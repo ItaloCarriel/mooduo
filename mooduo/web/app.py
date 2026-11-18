@@ -530,6 +530,7 @@ APPS: list[dict] = [
      "prefixes": ("/configuracoes", "/studio"), "menus": [
          ("Configurações Gerais", "/configuracoes"),
          ("Usuários e Empresas", [("Usuários", "/configuracoes/usuarios"), ("Empresas", "/configuracoes/empresas")]),
+         ("Sequências", "/configuracoes/sequencias"),
          ("Técnico", [("Modelos", "/configuracoes/tecnico/modelos"), ("Campos", "/configuracoes/tecnico/campos"),
                       ("Visões", "/studio/visoes"),
                       ("Regras de registro", "/configuracoes/tecnico/regras"),

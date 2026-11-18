@@ -12,8 +12,9 @@ depends: [mooduo_core]
 auto_install: false
 models:
   - settings.value
+  - settings.sequencia
 multi_company:
-  transactional_models: []
+  transactional_models: [settings.sequencia]
   shared_models_allowed: [settings.value]   # company_id NULL = vale para todas as empresas
   company_field: company_id
 sync:

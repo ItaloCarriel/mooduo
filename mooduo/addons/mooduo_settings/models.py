@@ -25,6 +25,8 @@ from mooduo.addons.mooduo_core.models import Company, ancestors, is_admin  # noq
 from mooduo.modules.manifest import ManifestError, load_manifests
 from mooduo.orm import AccessError, Filter, Model, computed, fields
 
+from . import sequencia as _seq
+
 SETTINGS_FILE = "settings.yaml"
 TYPES = {"bool", "int", "str", "select", "money"}
 SCOPES = {"global", "company"}
@@ -386,3 +388,52 @@ def sync_config(conn) -> dict:
     return {"cloud_url": url, "intervalo": int(read_global(conn, "sync.intervalo") or 0),
             "lote": int(read_global(conn, "sync.lote") or 500)}
 
+
+
+# ---------------------------------------------------------------------------
+# Sequências de numeração (Configurações › Sequências)
+# ---------------------------------------------------------------------------
+class Sequencia(Model):
+    """Como o número de cada documento nasce: prefixo, dígitos, próximo número e quando recomeça."""
+
+    _name = "settings.sequencia"
+    _table = "settings_sequencia"
+    _description = "Sequência de numeração"
+    _order = "codigo"
+    _rec_name = "nome"
+    _company_scoped = True
+
+    company_id = fields.Many2one("core.company", "Empresa", required=True)
+    codigo = fields.Char("Documento", required=True,
+                         help="Identifica o documento que usa esta sequência. Ex.: venda.pedido.")
+    nome = fields.Char("Nome", required=True)
+    prefixo = fields.Char("Prefixo", help="Aceita {ano}, {ano2}, {mes} e {dia}. Ex.: PED/{ano}/")
+    sufixo = fields.Char("Sufixo", help="Aceita as mesmas variáveis do prefixo.")
+    digitos = fields.Integer("Dígitos", default=5, help="Quantos dígitos tem o número, com zeros à esquerda.")
+    proximo = fields.Integer("Próximo número", default=1)
+    incremento = fields.Integer("Incremento", default=1)
+    reiniciar = fields.Selection(_seq.REINICIAR, "Recomeçar", default="ano", required=True)
+    periodo_atual = fields.Char("Período em uso")
+    ativo = fields.Boolean("Ativo", default=True)
+    exemplo = fields.Char("Próximo número gerado", readonly=True, compute=lambda rec: _seq.previa(rec),
+                          depends=("prefixo", "sufixo", "digitos", "proximo"))
+
+
+def _sequencia_hook(model, vals, rec):
+    for k, minimo, rotulo in (("digitos", 1, "Dígitos"), ("proximo", 1, "Próximo número"), ("incremento", 1, "Incremento")):
+        if k in vals and vals[k] not in (None, ""):
+            try:
+                n = int(vals[k])
+            except (TypeError, ValueError):
+                raise ValueError(f"{rotulo}: use um número inteiro.") from None
+            if n < minimo:
+                raise ValueError(f"{rotulo}: o mínimo é {minimo}.")
+            if k == "digitos" and n > 12:
+                raise ValueError("Dígitos: o máximo é 12.")
+            vals[k] = n
+    if vals.get("codigo"):
+        vals["codigo"] = str(vals["codigo"]).strip().lower()
+    return vals
+
+
+Sequencia._vals_hooks.append(_sequencia_hook)

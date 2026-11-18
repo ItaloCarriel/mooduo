@@ -406,6 +406,28 @@
   $$("[data-field-modal]").forEach(function (a) {
     a.addEventListener("click", function (ev) { ev.preventDefault(); ev.stopPropagation(); openField(a.getAttribute("href")); });
   });
+  // Pedidos: subtotal da linha e totais (subtotal, desconto, valor final) recalculados enquanto digita.
+  $$("form").forEach(function (f) {
+    var grid = f.querySelector("[data-grid='item_ids']");
+    if (!grid || !grid.querySelector("[data-grid-ro='subtotal']") && !f.querySelector("[data-field-name='total']")) return;
+    var num = function (v) { var n = parseFloat(String(v || "0").replace(/\./g, "").replace(",", ".")); return isNaN(n) ? 0 : n; };
+    var brl = function (n) { return n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }); };
+    var put = function (name, v) { var el = f.querySelector("[data-field-name='" + name + "']"); if (el) el.textContent = brl(v); };
+    var calc = function () {
+      var bruto = 0, descItens = 0;
+      $$("tbody tr", grid).forEach(function (tr) {
+        if (tr.classList.contains("is-deleted") || tr.classList.contains("o-grid-empty")) return;
+        var q = tr.querySelector("input[name$='.quantidade']"), p = tr.querySelector("input[name$='.preco_unitario']"), d = tr.querySelector("input[name$='.desconto']");
+        if (!q || !p) return;
+        var b = num(q.value) * num(p.value), dd = b * num(d && d.value) / 100;
+        bruto += b; descItens += dd;
+        var ro = tr.querySelector("[data-grid-ro='subtotal']"); if (ro) ro.textContent = brl(b - dd);
+      });
+      var dp = f.querySelector("input[name='desconto_percentual']"), base = bruto - descItens, descPed = base * num(dp && dp.value) / 100;
+      put("subtotal", bruto); put("desconto_valor", descItens + descPed); put("total", base - descPed);
+    };
+    f.addEventListener("input", calc); f.addEventListener("change", calc);
+  });
   // radio que troca de tela (ex.: Pessoa física x jurídica no cadastro de cliente)
   $$("[data-radio-goto]").forEach(function (r) {
     r.addEventListener("change", function () { if (r.checked) { window.__mooduoLeaving = true; window.location = r.dataset.radioGoto + encodeURIComponent(r.value); }

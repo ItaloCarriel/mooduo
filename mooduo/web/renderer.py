@@ -408,6 +408,11 @@ class GridHelper:
         self._lines = None
         self._opts: dict[str, list] = {}
 
+    @property
+    def editable_columns(self):
+        """Colunas que o usuário edita: as marcadas readonly="1" na visão só mostram o valor."""
+        return [c for c in self.columns if c.get("readonly") not in ("1", "True")]
+
     def label(self, c) -> str:
         return c.get("string") or self.child._fields[c.get("name")].string
 
@@ -464,6 +469,8 @@ class GridHelper:
             return dict(f.selection).get(v, v or "")
         if isinstance(f, F.Many2one):
             return dict((str(k), lbl) for k, lbl in self.options(c)).get(str(v), "") if v else ""
+        if isinstance(f, F.Monetary) and v not in (None, ""):
+            return "R$ " + str(v)
         return v or ""
 
     def next_index(self) -> int:
@@ -495,13 +502,13 @@ class GridHelper:
                     cmds.append(("delete", rid))
                 continue
             vals = {}
-            for c in self.columns:
+            for c in self.editable_columns:
                 cn = c.get("name")
                 vals[cn] = parse_input(self.child._fields[cn], form.get(p + cn))
             if not rid and all(v in (None, False, "") for v in vals.values()):
                 continue  # linha nova deixada em branco
             n += 1
-            for c in self.columns:
+            for c in self.editable_columns:
                 f = self.child._fields[c.get("name")]
                 if f.required and vals.get(c.get("name")) in (None, ""):
                     raise ValueError(f"{self.field.string}, linha {n}: preencha {self.label(c)}.")

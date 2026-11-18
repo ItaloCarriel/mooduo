@@ -95,7 +95,8 @@
 {# ----------------------------------------------------------------- grade (one2many) #}
 {% macro grid_cell(G, c, row, i) -%}
 {% set m = G.meta(c) %}{% set n = G.name ~ '.' ~ i ~ '.' ~ c.get('name') %}{% set v = row['values'][c.get('name')] if row else '' %}
-{% if m.ttype == 'boolean' %}<input type="checkbox" name="{{ n }}" value="1" aria-label="{{ G.label(c) }}" {% if v %}checked{% endif %}>
+{% if c.get('readonly') in ('1', 'True') %}<span class="num o-grid-ro" data-grid-ro="{{ c.get('name') }}">{{ (G.display(c, row) if row else '') or '—' }}</span>
+{% elif m.ttype == 'boolean' %}<input type="checkbox" name="{{ n }}" value="1" aria-label="{{ G.label(c) }}" {% if v %}checked{% endif %}>
 {% elif m.ttype == 'selection' %}<select name="{{ n }}" aria-label="{{ G.label(c) }}"><option value="">—</option>{% for k, lbl in m.selection %}<option value="{{ k }}" {% if v == k %}selected{% endif %}>{{ lbl }}</option>{% endfor %}</select>
 {% elif m.ttype == 'many2one' %}<select name="{{ n }}" aria-label="{{ G.label(c) }}"><option value="">—</option>{% for rid, lbl in G.options(c) %}<option value="{{ rid }}" {% if v and v|string == rid|string %}selected{% endif %}>{{ lbl }}</option>{% endfor %}</select>
 {% else %}<input name="{{ n }}" value="{{ v or '' }}" aria-label="{{ G.label(c) }}" {% if m.ttype in ('monetary','numeric','float','integer') %}inputmode="decimal" class="num"{% endif %}>{% endif %}
@@ -181,7 +182,7 @@
   {% elif w == 'company_label' %}<span class="o-readonly">{{ R.company_label(R.values) }}</span>
   {% elif f.ttype == 'datetime' %}<span class="o-readonly">{{ R.raw(f.name)|dt or '—' }}</span>
   {% elif f.ttype in ('one2many', 'many2many') %}<span class="o-readonly">{% for rid in (R.raw(f.name) or []) %}<span class="o-tag">{{ R.ref_label(f.comodel, rid) }}</span> {% else %}—{% endfor %}</span>
-  {% else %}<span class="o-readonly {{ cls }} {% if f.ttype in ('integer','float','monetary','numeric') %}num{% endif %}">{{ R.display(R.values, f.name, w) or '—' }}</span>{% endif %}
+  {% else %}<span class="o-readonly {{ cls }} {% if f.ttype in ('integer','float','monetary','numeric') %}num{% endif %}" data-field-name="{{ f.name }}">{{ R.display(R.values, f.name, w) or '—' }}</span>{% endif %}
 {% elif f.ttype == 'selection' and w == 'radio' %}
   <div class="o-radio-row" role="radiogroup" aria-label="{{ el.get('string') or f.string }}">
     {% for k, lbl in f.selection %}<label class="o-radio"><input type="radio" name="{{ f.name }}" value="{{ k }}" {% if R.selected(f.name, k) %}checked{% endif %} {% if el.get('radio_goto') %}data-radio-goto="{{ el.get('radio_goto') }}"{% endif %}><span>{{ lbl }}</span></label>{% endfor %}

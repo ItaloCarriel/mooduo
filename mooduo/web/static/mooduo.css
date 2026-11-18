@@ -924,3 +924,11 @@ a.o-smart:hover { background: var(--mooduo-primary-tint); }
 .o-form-sheet:has(.o-cols-3) .o-field input:not([type=checkbox]) { height: 30px; }
 .o-form-sheet:has(.o-cols-3) .o-group-title { padding: 6px 0 4px; margin-bottom: 2px; }
 .o-form-sheet:has(.o-cols-3) .o-title { margin-bottom: 4px; }
+
+/* totais do pedido: bloco à direita */
+.o-inner-group.o-totais { grid-template-columns: 1fr minmax(280px, 360px); margin-top: 8px; }
+.o-inner-group.o-totais > .o-group { grid-column: 2; }
+.o-totais .o-field:last-child { border-top: 1px solid var(--mooduo-border); font-weight: 600; }
+.o-totais .o-field:last-child .o-readonly { font-size: 1.125rem; color: var(--mooduo-primary); }
+.o-totais .o-readonly { text-align: right; width: 100%; display: block; }
+.o-grid-ro { display: inline-block; min-width: 80px; text-align: right; }

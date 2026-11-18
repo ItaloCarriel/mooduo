@@ -40,7 +40,7 @@ def test_ficha_do_cliente_tem_topo_estrategico_e_cada_campo_uma_vez(conn, tipo, 
     for _item, nome, _f, pf, pj in CAMPOS:
         if (pf if tipo == "pf" else pj) and nome not in REMOVIDOS:
             assert nome in nomes, f"{nome} sumiu da ficha {tipo}"
-    assert "tipo_pessoa" not in nomes
+    assert nomes.count("tipo_pessoa") == 1                      # radio Pessoa física x jurídica na ficha
     nb = root.find(".//notebook")
     nas_abas = {fe.get("name") for fe in nb.iter("field") if id(fe) not in dentro_de_grade}
     assert TOPO | {doc, titulo} <= set(nomes) and not ((TOPO | {doc, titulo}) & nas_abas)

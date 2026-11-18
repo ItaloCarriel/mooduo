@@ -182,6 +182,10 @@
   {% elif f.ttype == 'datetime' %}<span class="o-readonly">{{ R.raw(f.name)|dt or '—' }}</span>
   {% elif f.ttype in ('one2many', 'many2many') %}<span class="o-readonly">{% for rid in (R.raw(f.name) or []) %}<span class="o-tag">{{ R.ref_label(f.comodel, rid) }}</span> {% else %}—{% endfor %}</span>
   {% else %}<span class="o-readonly {{ cls }} {% if f.ttype in ('integer','float','monetary','numeric') %}num{% endif %}">{{ R.display(R.values, f.name, w) or '—' }}</span>{% endif %}
+{% elif f.ttype == 'selection' and w == 'radio' %}
+  <div class="o-radio-row" role="radiogroup" aria-label="{{ el.get('string') or f.string }}">
+    {% for k, lbl in f.selection %}<label class="o-radio"><input type="radio" name="{{ f.name }}" value="{{ k }}" {% if R.selected(f.name, k) %}checked{% endif %} {% if el.get('radio_goto') %}data-radio-goto="{{ el.get('radio_goto') }}"{% endif %}><span>{{ lbl }}</span></label>{% endfor %}
+  </div>
 {% elif f.ttype == 'selection' %}
   <select id="f-{{ f.name }}" name="{{ f.name }}" {% if R.required(el) %}required{% endif %}>
     <option value="">—</option>

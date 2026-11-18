@@ -406,6 +406,10 @@
   $$("[data-field-modal]").forEach(function (a) {
     a.addEventListener("click", function (ev) { ev.preventDefault(); ev.stopPropagation(); openField(a.getAttribute("href")); });
   });
+  // radio que troca de tela (ex.: Pessoa física x jurídica no cadastro de cliente)
+  $$("[data-radio-goto]").forEach(function (r) {
+    r.addEventListener("change", function () { if (r.checked) window.location = r.dataset.radioGoto + encodeURIComponent(r.value); });
+  });
   // Grupo de tributação: antes de gravar, mostra os produtos que vão mudar.
   var affForm = $("form[data-affect-url]"), affDlg = document.getElementById("affect-modal");
   if (affForm && affDlg && affDlg.showModal && window.fetch) {

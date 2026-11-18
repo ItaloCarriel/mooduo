@@ -17,7 +17,7 @@
             <field name="nome" string="Nome" placeholder="ex.: Maria da Silva" required="1" />
           </h1>
           <div name="subtitle">
-            <span class="o-badge o-badge-muted">Pessoa física</span>
+            <field name="tipo_pessoa" widget="radio" radio_goto="/clientes/novo?tipo=" readonly="id" />
           </div>
           <field name="foto" widget="image" />
         </div>
@@ -393,7 +393,7 @@
             <field name="razao_social" string="Razão social" placeholder="ex.: Empório Central Ltda" required="1" />
           </h1>
           <div name="subtitle">
-            <span class="o-badge o-badge-muted">Pessoa jurídica</span>
+            <field name="tipo_pessoa" widget="radio" radio_goto="/clientes/novo?tipo=" readonly="id" />
           </div>
           <field name="foto" widget="image" />
         </div>

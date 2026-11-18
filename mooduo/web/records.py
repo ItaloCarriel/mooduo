@@ -83,8 +83,6 @@ CONFIG = {
         "archive_many": "Os clientes selecionados somem das listas, mas o histórico continua salvo.",
         "default_view": "kanban", "view_key": "clientes", "clean": _clean_parceiro,
         "share_setting": "contatos.compartilhar_padrao",
-        "create_choices": [("Pessoa física", "/clientes/novo?tipo=fisica"),
-                           ("Pessoa jurídica", "/clientes/novo?tipo=juridica")],
     },
 }
 

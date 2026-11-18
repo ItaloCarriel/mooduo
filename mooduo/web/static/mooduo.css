@@ -906,3 +906,7 @@ a.o-smart:hover { background: var(--mooduo-primary-tint); }
 .o-item-botoes { display: flex; gap: 8px; margin-top: 8px; }
 .o-row-acoes { white-space: nowrap; }
 .o-row-acoes .o-btn { padding: 2px 10px; }
+
+.o-radio-row { display: flex; gap: 20px; flex-wrap: wrap; padding: 4px 0; }
+.o-radio { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.o-radio input { accent-color: var(--mooduo-primary); width: 16px; height: 16px; }

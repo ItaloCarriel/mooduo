@@ -4,7 +4,7 @@
    Marca: Mooduo Brand Book v1.0 (Nov/2026).
    ========================================================================== */
 @import url("./tokens/colors.css");
-@import url("./tokens/typography.css");
+@import url("./tokens/typography.css?v=3");
 @import url("./tokens/spacing.css");
 @import url("./tokens/radius.css");
 

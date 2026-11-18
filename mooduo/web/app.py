@@ -193,6 +193,8 @@ class _EstaticosComCache(StaticFiles):
     def file_response(self, full_path, stat_result, scope, status_code=200):
         resp = super().file_response(full_path, stat_result, scope, status_code)
         nome = str(full_path).lower()
+        if nome.endswith(".css"):
+            resp.headers["Cache-Control"] = "no-cache"
         if nome.endswith((".woff2", ".woff", ".ttf")):
             resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
             if nome.endswith(".woff2"):

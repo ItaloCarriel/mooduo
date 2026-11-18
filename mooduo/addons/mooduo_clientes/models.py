@@ -7,7 +7,7 @@ duplicata e cheque ficam na ficha, zerados, até existir o financeiro.
 
 from __future__ import annotations
 
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from mooduo.orm import Model, fields, registry
 from mooduo.orm.domain import Filter, Raw
@@ -58,6 +58,166 @@ class Grupo(_Cadastro):
     _rec_name = "descricao"
 
     descricao = fields.Char("Descrição", required=True)
+
+
+class Pais(_Cadastro):
+    """País, no papel de res.country: nome, sigla e código usado na nota."""
+
+    _name = "clientes.pais"
+    _description = "País"
+    _rec_name = "nome"
+    _sync_publish = False
+
+    nome = fields.Char("Nome", required=True)
+    codigo = fields.Char("Sigla", required=True, help="Duas letras. Brasil é BR.")
+    codigo_telefone = fields.Integer("Código de telefone", help="Código para ligar. Brasil é 55.")
+    codigo_ibge = fields.Char("Código IBGE", help="Código do país na nota fiscal. Brasil é 1058.")
+
+
+class Estado(_Cadastro):
+    """Estado, no papel de res.country.state: a sigla só vale dentro de um país."""
+
+    _name = "clientes.estado"
+    _description = "Estado"
+    _order = "codigo"
+    _rec_name = "nome"
+    _sync_publish = False
+
+    nome = fields.Char("Nome", required=True)
+    codigo = fields.Char("Sigla", required=True, help="Sigla da UF. Ex.: RO.")
+    pais_id = fields.Many2one("clientes.pais", "País", required=True, check_company=True,
+                              help="O estado pertence a este país.")
+    codigo_ibge = fields.Char("Código IBGE", help="Código da UF no IBGE. Rondônia é 11.")
+    aliquota_interestadual = fields.Numeric(
+        "Alíquota interestadual", digits=(5, 2),
+        help="ICMS de uma venda para outro estado, em percentual. Ex.: 7 ou 12.")
+    aliquota_interna = fields.Numeric(
+        "Alíquota interna", digits=(5, 2),
+        help="ICMS de uma venda dentro do estado, em percentual. Ex.: 17,5.")
+
+
+class Cidade(_Cadastro):
+    """Município, no papel de res.city: nome, estado, país e código IBGE."""
+
+    _name = "clientes.cidade"
+    _description = "Cidade"
+    _order = "nome"
+    _rec_name = "nome"
+    _sync_publish = False
+
+    nome = fields.Char("Nome", required=True)
+    pais_id = fields.Many2one("clientes.pais", "País", required=True, check_company=True)
+    estado_id = fields.Many2one("clientes.estado", "Estado", required=True, check_company=True,
+                                help="A cidade fica neste estado, do mesmo país.")
+    codigo_ibge = fields.Char("Código IBGE", required=True, help="Sete números do município no IBGE.")
+
+
+# Enquanto o padrão do Brasil é gravado, a conferência de país/estado fica para o lote.
+_carregando_localidades = False
+
+
+def _texto(vals, rec, campo, *, upper=False, digitos=False):
+    if campo in vals:
+        bruto = vals.get(campo)
+    elif rec is not None:
+        bruto = rec._records[0].get(campo)
+    else:
+        bruto = None
+    texto = "" if bruto is None else str(bruto).strip()
+    if digitos:
+        texto = "".join(ch for ch in texto if ch.isdigit())
+    if upper:
+        texto = texto.upper()
+    return texto
+
+
+def _aliquota(vals, campo, rotulo) -> None:
+    """Percentual de 0 a 100, como no cadastro de estado do Odoo (7, 12, 17,5)."""
+    if campo not in vals:
+        return
+    bruto = vals.get(campo)
+    if bruto in (None, ""):
+        vals[campo] = None
+        return
+    texto = str(bruto).strip().replace("%", "").strip()
+    if "," in texto:
+        texto = texto.replace(".", "").replace(",", ".")
+    try:
+        n = Decimal(texto)
+    except InvalidOperation:
+        raise ValueError(f"{rotulo} é um percentual. Ex.: 7 ou 17,5.") from None
+    if n < 0 or n > 100:
+        raise ValueError(f"{rotulo} vai de 0 a 100.")
+    vals[campo] = n
+
+
+def _local_hook(model, vals, rec):
+    """País, estado e cidade são do cadastro geral. O estado exige o país; a cidade segue os dois."""
+    if _carregando_localidades:
+        return vals
+    if rec is None:
+        vals["shared"] = True
+    if model._name == "clientes.pais":
+        nome = _texto(vals, rec, "nome")
+        codigo = _texto(vals, rec, "codigo", upper=True)
+        if "nome" in vals or rec is None:
+            vals["nome"] = nome or None
+        if "codigo" in vals or rec is None:
+            vals["codigo"] = codigo or None
+        if not nome:
+            raise ValueError("Preencha o nome do país.")
+        if len(codigo) != 2:
+            raise ValueError("A sigla do país tem 2 letras. Brasil é BR.")
+        if "codigo_ibge" in vals and vals.get("codigo_ibge"):
+            vals["codigo_ibge"] = _texto(vals, rec, "codigo_ibge", digitos=True) or None
+        return vals
+    if model._name == "clientes.estado":
+        nome = _texto(vals, rec, "nome")
+        codigo = _texto(vals, rec, "codigo", upper=True)
+        if "nome" in vals or rec is None:
+            vals["nome"] = nome or None
+        if "codigo" in vals or rec is None:
+            vals["codigo"] = codigo or None
+        if not nome:
+            raise ValueError("Preencha o nome do estado.")
+        if not codigo:
+            raise ValueError("Preencha a sigla do estado.")
+        pais_id = vals.get("pais_id") if "pais_id" in vals else (rec._records[0].get("pais_id") if rec else None)
+        if not pais_id:
+            raise ValueError("Escolha o país do estado.")
+        if "codigo_ibge" in vals and vals.get("codigo_ibge"):
+            vals["codigo_ibge"] = _texto(vals, rec, "codigo_ibge", digitos=True) or None
+        _aliquota(vals, "aliquota_interestadual", "A alíquota interestadual")
+        _aliquota(vals, "aliquota_interna", "A alíquota interna")
+        return vals
+    nome = _texto(vals, rec, "nome")
+    ibge = _texto(vals, rec, "codigo_ibge", digitos=True)
+    if "nome" in vals or rec is None:
+        vals["nome"] = nome or None
+    if "codigo_ibge" in vals or rec is None:
+        vals["codigo_ibge"] = ibge or None
+    if not nome:
+        raise ValueError("Preencha o nome da cidade.")
+    if not ibge:
+        raise ValueError("Preencha o código IBGE da cidade.")
+    estado_id = vals.get("estado_id") if "estado_id" in vals else (rec._records[0].get("estado_id") if rec else None)
+    pais_id = vals.get("pais_id") if "pais_id" in vals else (rec._records[0].get("pais_id") if rec else None)
+    if not estado_id:
+        raise ValueError("Escolha o estado da cidade.")
+    estado = model.env["clientes.estado"].browse([estado_id])
+    if not estado:
+        raise ValueError("Escolha um estado cadastrado.")
+    do_pais = estado._records[0].get("pais_id")
+    if pais_id and pais_id != do_pais:
+        raise ValueError("O estado não pertence ao país escolhido.")
+    if not pais_id:
+        vals["pais_id"] = do_pais
+    return vals
+
+
+Pais._vals_hooks.append(_local_hook)
+Estado._vals_hooks.append(_local_hook)
+Cidade._vals_hooks.append(_local_hook)
 
 
 class Classe(_Cadastro):
@@ -374,10 +534,22 @@ def preparar_pessoa(env, vals: dict, rec=None) -> dict:
     if not doc and get_value(env, "contatos.exigir_documento"):
         raise ValueError("Preencha o CPF ou CNPJ: esta empresa exige o documento dos clientes.")
     _checar_grades(env, cur.get("id"), vals)
+    _vincular_cidade(env, vals, rec, estado="estado", nome="cidade")
+    _conta_do_grupo(env, vals, "conta_recebimento_id", "1.1.02.001", "conta de recebimento")
+    _conta_do_grupo(env, vals, "conta_pagamento_id", "2.1.01.001", "conta de pagamento")
     for k in ("telefone", "telefone_2", "email"):
         if k in vals and isinstance(vals[k], str):
             vals[k] = vals[k].strip() or None
     return vals
+
+
+def _conta_do_grupo(env, vals, campo, prefixo, rotulo) -> None:
+    """A lista do cadastro só oferece a conta do grupo certo; a gravação recusa as outras."""
+    if campo not in vals or not vals.get(campo):
+        return
+    conta = env["fin.conta"].browse([vals[campo]])
+    if not conta or not str(conta.codigo or "").startswith(prefixo + "."):
+        raise ValueError(f"A {rotulo} precisa ser uma conta do grupo {prefixo}, desta empresa.")
 
 
 def _pessoa_hook(model, vals, rec):
@@ -385,6 +557,47 @@ def _pessoa_hook(model, vals, rec):
 
 
 Pessoa._vals_hooks.append(_pessoa_hook)
+
+
+def _vincular_cidade(env, vals, rec, *, estado: str, nome: str, ibge: str | None = None) -> None:
+    """A cidade escolhida precisa ser do estado do formulário. O nome (e o IBGE) acompanham."""
+    if "cidade_id" not in vals:
+        return
+    cur = dict(rec._records[0]) if rec else {}
+    cid = vals.get("cidade_id")
+    if not cid:
+        if cur.get("cidade_id") and not vals.get(nome):
+            vals[nome] = None
+        return
+    cidade = env["clientes.cidade"].browse([cid])
+    if not cidade:
+        raise ValueError("Escolha uma cidade da lista.")
+    row = cidade._records[0]
+    est = env["clientes.estado"].browse([row["estado_id"]])
+    if not est:
+        raise ValueError("Escolha uma cidade da lista.")
+    codigo = (est._records[0].get("codigo") or "").strip().upper()
+    escolhido = vals.get(estado) if estado in vals else cur.get(estado)
+    escolhido = (escolhido or "").strip().upper()
+    if escolhido and escolhido != codigo:
+        raise ValueError("A cidade não é do estado selecionado.")
+    if not escolhido:
+        vals[estado] = codigo
+    vals[nome] = row.get("nome")
+    if ibge:
+        vals[ibge] = row.get("codigo_ibge")
+
+
+def _empresa_cidade_hook(model, vals, rec):
+    _vincular_cidade(model.env, vals, rec, estado="uf", nome="municipio", ibge="municipio_ibge")
+    return vals
+
+
+Empresa = registry.get("core.company")
+if "cidade_id" not in Empresa._fields:
+    Empresa._add_field("cidade_id", fields.Many2one("clientes.cidade", "Cidade", check_company=True))
+if _empresa_cidade_hook not in Empresa._vals_hooks:
+    Empresa._vals_hooks.insert(0, _empresa_cidade_hook)
 
 
 def _money(v) -> Decimal:

@@ -2,7 +2,8 @@
 
 Fluxo: ``abrir_de_documento`` (lê a nota, acha o fornecedor e liga os itens aos produtos) → o operador acerta vínculos,
 conversões, preços e rateios (``recalcular_nota``) → ``pendencias`` lista o que falta → ``confirmar`` grava tudo numa
-única transação (quem chama controla a transação). Nada aqui usa SQL de outro módulo, só o ORM e os modelos do próprio.
+única transação (quem chama controla a transação). A confirmação também gera o pedido de compra e, se a fatura não
+foi adiada, a fatura de fornecedor ligada a ele.
 """
 
 from __future__ import annotations
@@ -486,8 +487,12 @@ def confirmar(env, nota):
     from . import conferencia
 
     conferencia.criar(env, nota)
-    if not nota.fatura_adiada:
+    adiada = bool(nota.fatura_adiada)
+    if not adiada:
         gerar_parcelas(env, nota)
+    from mooduo.addons.mooduo_fatura.servico import vincular_entrada
+
+    vincular_entrada(env, nota, lancar_fatura=not adiada)
     return env["entrada.nota"].browse([nota.id])
 
 
@@ -565,6 +570,9 @@ def gerar_fatura_adiada(env, nota):
     nota = env["entrada.nota"].browse([nota.id])
     if nota.estado != "confirmada":
         raise EntradaErro("Só uma nota confirmada gera a fatura.")
+    from mooduo.addons.mooduo_fatura.servico import vincular_entrada
+
+    vincular_entrada(env, nota, lancar_fatura=True)
     nota.write({"fatura_adiada": False})
     return gerar_parcelas(env, nota)
 
@@ -584,6 +592,9 @@ def estornar(env, nota):
          "criado_em": agora} for m in originais])
     env["entrada.parcela"].search(Filter.and_(Filter.eq("nota_id", nota.id), Filter.eq("situacao", "aberta"))).write(
         {"situacao": "cancelada"})
+    from mooduo.addons.mooduo_fatura.servico import desfazer_entrada
+
+    desfazer_entrada(env, nota)
     nota.write({"estado": "estornada"})
     from . import conferencia
 

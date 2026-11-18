@@ -33,8 +33,8 @@
   </details>
 {% elif el.tag == 'group' %}
   {% if R.subgroups(el) %}
-  <div class="o-inner-group">{% for c in el %}{% if c.tag == 'group' %}{{ group_col(c, R) }}{% else %}{{ form_el(c, R) }}{% endif %}{% endfor %}</div>
-  {% else %}<div class="o-inner-group">{{ group_col(el, R) }}</div>{% endif %}
+  <div class="o-inner-group {{ el.get('class') or '' }}">{% for c in el %}{% if c.tag == 'group' %}{{ group_col(c, R) }}{% else %}{{ form_el(c, R) }}{% endif %}{% endfor %}</div>
+  {% else %}<div class="o-inner-group {{ el.get('class') or '' }}">{{ group_col(el, R) }}</div>{% endif %}
 {% elif el.tag == 'notebook' %}
   {% set pages = R.pages(el) %}{% set act = R.active_page(el) %}
   {% if pages %}
@@ -65,12 +65,37 @@
 {% endif %}
 {%- endmacro %}
 
+{# many2one e many2many: digitar filtra, etiqueta sai com ×, e a lista abre em Pesquisar mais. #}
+{% macro rel_box(R, kind, model, source, field, input_name, pairs, required, uf_field, input_id, placeholder, title) %}
+{% set info = R.rel_meta(model) %}
+<div class="o-rel" data-rel="{{ kind }}" data-model="{{ model }}" data-source="{{ source }}" data-field="{{ field }}"
+     data-input-name="{{ input_name }}" data-title="{{ title or field }}"
+     {% if uf_field %}data-uf-field="{{ uf_field }}"{% endif %}
+     {% if required %}data-need="1"{% endif %}
+     {% if info.criar %}data-create="1"{% endif %}
+     {% if info.novo %}data-novo="{{ info.novo }}"{% endif %}>
+  <div class="o-rel-control">
+    {% if kind == 'many2many' %}
+      {% for rid, lbl in pairs %}
+      <span class="o-rel-tag">{{ lbl }}<button type="button" class="o-rel-x" data-rel-remove aria-label="Remover {{ lbl }}">×</button><input type="hidden" name="{{ input_name }}" value="{{ rid }}"></span>
+      {% endfor %}
+    {% endif %}
+    <input type="text" class="o-rel-input" {% if input_id %}id="{{ input_id }}"{% endif %}
+           {% if kind == 'many2one' %}value="{{ pairs[0][1] if pairs else '' }}"{% endif %}
+           autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list"
+           {% if required %}required{% endif %} placeholder="{{ placeholder or '' }}" aria-label="{{ title or field }}">
+    {% if kind == 'many2one' %}<input type="hidden" name="{{ input_name }}" value="{{ pairs[0][0] if pairs else '' }}">{% endif %}
+    <button type="button" class="o-rel-caret" tabindex="-1" aria-label="Abrir a lista">{{ ui.icon('chev-down') }}</button>
+  </div>
+</div>
+{% endmacro %}
+
 {# ----------------------------------------------------------------- grade (one2many) #}
 {% macro grid_cell(G, c, row, i) -%}
 {% set m = G.meta(c) %}{% set n = G.name ~ '.' ~ i ~ '.' ~ c.get('name') %}{% set v = row['values'][c.get('name')] if row else '' %}
 {% if m.ttype == 'boolean' %}<input type="checkbox" name="{{ n }}" value="1" aria-label="{{ G.label(c) }}" {% if v %}checked{% endif %}>
 {% elif m.ttype == 'selection' %}<select name="{{ n }}" aria-label="{{ G.label(c) }}"><option value="">—</option>{% for k, lbl in m.selection %}<option value="{{ k }}" {% if v == k %}selected{% endif %}>{{ lbl }}</option>{% endfor %}</select>
-{% elif m.ttype == 'many2one' %}<select name="{{ n }}" aria-label="{{ G.label(c) }}"><option value="">—</option>{% for rid, lbl in G.options(c) %}<option value="{{ rid }}" {% if v and v|string == rid|string %}selected{% endif %}>{{ lbl }}</option>{% endfor %}</select>
+{% elif m.ttype == 'many2one' %}{{ rel_box(G.R, 'many2one', m.comodel, G.child._name, c.get('name'), n, [(v, G.display(c, row))] if v else [], false, '', '', '', G.label(c)) }}
 {% else %}<input name="{{ n }}" value="{{ v or '' }}" aria-label="{{ G.label(c) }}" {% if m.ttype in ('monetary','numeric','float','integer') %}inputmode="decimal" class="num"{% endif %}>{% endif %}
 {%- endmacro %}
 
@@ -99,8 +124,8 @@
   {% if not G.readonly %}
   <template data-grid-template><tr>{% for c in G.columns %}<td>{% if loop.first %}<input type="hidden" name="{{ G.name }}.__IDX__.id" value="">{% endif %}{% if pick %}{{ pick_cell(G, c, '__IDX__', none) }}{% else %}{{ grid_cell(G, c, none, '__IDX__') }}{% endif %}</td>{% endfor %}<td class="o-grid-del"><label title="Remover esta linha"><input type="checkbox" name="{{ G.name }}.__IDX__.__del" value="1" data-grid-del>{{ ui.icon('trash') }}<span class="sr-only">Remover</span></label></td></tr></template>
   {% if pick %}
-  <button type="button" class="o-btn o-btn-link o-grid-add" data-grid-pick="{{ pick }}" data-pick-model="{{ G.child._fields[pick].comodel }}" data-pick-sub="{{ G.el.get('picker_sub') or '' }}" data-pick-title="{{ G.col_label(pick) }}">{{ ui.icon('plus') }} Adicionar linha</button>
-  {% if G.el.get('picker_alt') %}{% set alt = G.el.get('picker_alt') %}<button type="button" class="o-btn o-btn-link o-grid-add" data-grid-pick="{{ alt }}" data-pick-model="{{ G.child._fields[alt].comodel }}" data-pick-title="{{ G.col_label(alt) }}">{{ ui.icon('plus') }} Adicionar {{ G.col_label(alt) }} (todos os CESTs dele)</button>{% endif %}
+  <button type="button" class="o-btn o-btn-link o-grid-add" data-grid-pick="{{ pick }}" data-pick-model="{{ G.child._fields[pick].comodel }}" data-pick-sub="{{ G.el.get('picker_sub') or '' }}" data-pick-title="{{ G.col_label(pick) }}" data-pick-novo="{{ G.R.rel_meta(G.child._fields[pick].comodel).novo }}">{{ ui.icon('plus') }} Adicionar linha</button>
+  {% if G.el.get('picker_alt') %}{% set alt = G.el.get('picker_alt') %}<button type="button" class="o-btn o-btn-link o-grid-add" data-grid-pick="{{ alt }}" data-pick-model="{{ G.child._fields[alt].comodel }}" data-pick-title="{{ G.col_label(alt) }}" data-pick-novo="{{ G.R.rel_meta(G.child._fields[alt].comodel).novo }}">{{ ui.icon('plus') }} Adicionar {{ G.col_label(alt) }} (todos os CESTs dele)</button>{% endif %}
   {% else %}<button type="button" class="o-btn o-btn-link o-grid-add" data-grid-add>{{ ui.icon('plus') }} Adicionar linha</button>{% endif %}
   {% endif %}
 </div>
@@ -127,18 +152,18 @@
 {% set help = el.get('help') or f.help %}
 {% if w == 'share_toggle' %}
   <div class="o-field o-field-check">
-    <label class="o-switch"><input type="checkbox" name="shared" value="1" {% if R.checked('shared') %}checked{% endif %} {% if eval_ro(el, R) %}disabled{% endif %}><span class="o-switch-ui" aria-hidden="true"></span>
-      <span>{{ label }}{% if help %}<small>{{ help }}</small>{% endif %}</span></label>
+    <label class="o-switch"{% if help %} title="{{ help }}"{% endif %}><input type="checkbox" name="shared" value="1" {% if R.checked('shared') %}checked{% endif %} {% if eval_ro(el, R) %}disabled{% endif %}><span class="o-switch-ui" aria-hidden="true"></span>
+      <span{% if help %} class="o-has-legend"{% endif %}>{{ label }}</span></label>
   </div>
 {% elif f.ttype == 'boolean' and not R.readonly(el) %}
   <div class="o-field o-field-check">
-    <label class="o-switch"><input type="checkbox" id="f-{{ f.name }}" name="{{ f.name }}" value="1" {% if R.checked(f.name) %}checked{% endif %}><span class="o-switch-ui" aria-hidden="true"></span>
-      <span>{{ label }}{% if help %}<small>{{ help }}</small>{% endif %}</span></label>
+    <label class="o-switch"{% if help %} title="{{ help }}"{% endif %}><input type="checkbox" id="f-{{ f.name }}" name="{{ f.name }}" value="1" {% if R.checked(f.name) %}checked{% endif %}><span class="o-switch-ui" aria-hidden="true"></span>
+      <span{% if help %} class="o-has-legend"{% endif %}>{{ label }}</span></label>
   </div>
 {% else %}
   <div class="o-field {% if el.get('nolabel') == '1' %}o-field-full{% endif %}">
-    {% if el.get('nolabel') != '1' %}{% if R.readonly(el) %}<span class="o-label">{{ label }}</span>{% else %}<label for="f-{{ f.name }}">{{ label }}{% if f.company_dependent %} <small class="o-scope" title="Cada empresa tem o seu valor">por empresa</small>{% endif %}</label>{% endif %}{% endif %}
-    <div class="o-field-widget">{{ widget(el, f, R) }}{% if help and not R.readonly(el) %}<small class="o-field-help">{{ help }}</small>{% endif %}</div>
+    {% if el.get('nolabel') != '1' %}{% if R.readonly(el) %}<span class="o-label{% if help %} o-has-legend{% endif %}"{% if help %} title="{{ help }}"{% endif %}>{{ label }}</span>{% else %}<label for="f-{{ f.name }}"{% if help %} title="{{ help }}"{% endif %}>{% if help %}<span class="o-has-legend">{{ label }}</span>{% else %}{{ label }}{% endif %}{% if f.company_dependent %} <small class="o-scope" title="Cada empresa tem o seu valor">por empresa</small>{% endif %}</label>{% endif %}{% endif %}
+    <div class="o-field-widget">{{ widget(el, f, R) }}</div>
   </div>
 {% endif %}
 {%- endmacro %}
@@ -161,18 +186,13 @@
     {% for k, lbl in f.selection %}<option value="{{ k }}" {% if R.selected(f.name, k) %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
   </select>
 {% elif f.ttype == 'many2one' %}
-  <select id="f-{{ f.name }}" name="{{ f.name }}" {% if R.required(el) %}required{% endif %}>
-    <option value="">—</option>
-    {% for rid, lbl in R.options(f.name) %}<option value="{{ rid }}" {% if R.selected(f.name, rid) %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
-  </select>
+  {{ rel_box(R, 'many2one', f.comodel, R.cls._name, f.name, f.name, R.rel_pairs(f.name), R.required(el), (el.get('estado') or 'estado') if w == 'cidades_do_estado' else '', 'f-' ~ f.name, ph, el.get('string') or f.string) }}
 {% elif f.ttype == 'many2many' and w == 'many2many_checkboxes' %}
   <div class="o-check-list" id="f-{{ f.name }}" role="group" aria-label="{{ f.string }}">
     {% for rid, lbl in R.options(f.name) %}<label class="o-check-item"><input type="checkbox" name="{{ f.name }}" value="{{ rid }}" {% if R.selected(f.name, rid) %}checked{% endif %}> <span>{{ lbl }}</span></label>{% endfor %}
   </div>
 {% elif f.ttype == 'many2many' %}
-  <select id="f-{{ f.name }}" name="{{ f.name }}" multiple size="4">
-    {% for rid, lbl in R.options(f.name) %}<option value="{{ rid }}" {% if R.selected(f.name, rid) %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
-  </select>
+  {{ rel_box(R, 'many2many', f.comodel, R.cls._name, f.name, f.name, R.rel_pairs(f.name), false, '', 'f-' ~ f.name, ph, el.get('string') or f.string) }}
 {% elif w == 'password' %}
   <input id="f-{{ f.name }}" name="{{ f.name }}" type="password" value="" autocomplete="new-password" placeholder="{{ ph }}" minlength="6">
 {% elif w == 'secret' %}

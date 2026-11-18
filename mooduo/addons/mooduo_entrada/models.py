@@ -91,6 +91,8 @@ class Nota(_Empresa):
     atualizar_cest = fields.Boolean("Atualizar o CEST")
     atualizar_precos = fields.Boolean("Atualizar custo e preço")
     fatura_adiada = fields.Boolean("Deixar a fatura para depois")
+    compra_id = fields.Many2one("compra.pedido", "Pedido de compra", check_company=True)
+    movimento_id = fields.Many2one("fin.movimento", "Fatura", check_company=True)
     estado = fields.Selection(ESTADOS_NOTA, "Situação", default="rascunho")
     criado_em = fields.Datetime("Criado em")
     confirmado_em = fields.Datetime("Confirmado em")

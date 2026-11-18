@@ -16,7 +16,7 @@ PNG = (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08
 # Fora da ficha de propósito (a coluna continua no banco)
 REMOVIDOS = {"tipo_pessoa": "a ficha já é de pessoa física ou jurídica (aparece como selo no título)"}
 TOPO = {"duplicata_aberta", "duplicata_vencida", "credito_restante", "situacao_credito", "foto", "telefone",
-        "telefone_2", "email", "cidade_uf", "vendedor_id", "limite_credito", "credito_autorizado",
+        "email", "limite_credito", "credito_autorizado",
         "solicitar_autorizacao_venda", "eh_cliente", "eh_fornecedor", "eh_funcionario", "eh_transporte",
         "eh_representante"}
 

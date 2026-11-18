@@ -21,28 +21,24 @@
           </div>
           <field name="foto" widget="image" />
         </div>
-        <group name="main">
+        <group name="main" class="o-cols-3">
           <group name="contato" string="Contato">
             <field name="cpf" widget="digits" class="mono" string="CPF" />
             <field name="telefone" widget="phone" string="Telefone" />
-            <field name="telefone_2" widget="phone" string="WhatsApp" />
             <field name="email" widget="email" string="E-mail" />
-            <field name="apelido" />
           </group>
           <group name="comercial" string="Crédito e venda">
-            <field name="cidade_uf" invisible="not id" />
-            <field name="vendedor_id" />
             <field name="limite_credito" string="Limite de crédito" />
             <field name="credito_autorizado" string="Vende a prazo" />
             <field name="solicitar_autorizacao_venda" string="Bloqueado (pede autorização)" />
           </group>
-        </group>
-        <group name="papeis" string="Papéis" class="o-flags">
-          <field name="eh_cliente" string="Cliente" />
-          <field name="eh_fornecedor" string="Fornecedor" />
-          <field name="eh_funcionario" string="Funcionário" />
-          <field name="eh_transporte" string="Transportadora" />
-          <field name="eh_representante" string="Representante" />
+          <group name="papeis" string="Papéis" class="o-flags">
+            <field name="eh_cliente" string="Cliente" />
+            <field name="eh_fornecedor" string="Fornecedor" />
+            <field name="eh_funcionario" string="Funcionário" />
+            <field name="eh_transporte" string="Transportadora" />
+            <field name="eh_representante" string="Representante" />
+          </group>
         </group>
         <notebook>
           <page name="endereco" string="Endereço">
@@ -254,6 +250,14 @@
             </group>
           </page>
           <page name="outros" string="Outros">
+            <group name="cont_extra">
+              <group name="cont_extra_a" string="Contato e venda">
+                <field name="telefone_2" widget="phone" string="WhatsApp" />
+                <field name="apelido" />
+                <field name="vendedor_id" />
+                <field name="cidade_uf" invisible="not id" />
+              </group>
+            </group>
             <group name="cli_cad">
               <group name="cli_cad_b" string="Classificação">
                 <field name="classe_fiscal_id" />
@@ -397,28 +401,25 @@
           </div>
           <field name="foto" widget="image" />
         </div>
-        <group name="main">
+        <group name="main" class="o-cols-3">
           <group name="contato" string="Contato">
             <field name="cnpj" widget="cnpj_lookup" class="mono" lookup_map="municipio:cidade,uf:estado,regime_tributario:-,municipio_ibge:-" help="Digite o CNPJ: os dados da Receita preenchem a ficha." string="CNPJ" />
             <field name="nome_fantasia" />
             <field name="telefone" widget="phone" string="Telefone" />
-            <field name="telefone_2" widget="phone" string="WhatsApp" />
             <field name="email" widget="email" string="E-mail" />
           </group>
           <group name="comercial" string="Crédito e venda">
-            <field name="cidade_uf" invisible="not id" />
-            <field name="vendedor_id" />
             <field name="limite_credito" string="Limite de crédito" />
             <field name="credito_autorizado" string="Vende a prazo" />
             <field name="solicitar_autorizacao_venda" string="Bloqueado (pede autorização)" />
           </group>
-        </group>
-        <group name="papeis" string="Papéis" class="o-flags">
-          <field name="eh_cliente" string="Cliente" />
-          <field name="eh_fornecedor" string="Fornecedor" />
-          <field name="eh_funcionario" string="Funcionário" />
-          <field name="eh_transporte" string="Transportadora" />
-          <field name="eh_representante" string="Representante" />
+          <group name="papeis" string="Papéis" class="o-flags">
+            <field name="eh_cliente" string="Cliente" />
+            <field name="eh_fornecedor" string="Fornecedor" />
+            <field name="eh_funcionario" string="Funcionário" />
+            <field name="eh_transporte" string="Transportadora" />
+            <field name="eh_representante" string="Representante" />
+          </group>
         </group>
         <notebook>
           <page name="endereco" string="Endereço">
@@ -517,6 +518,13 @@
             </group>
           </page>
           <page name="outros" string="Outros">
+            <group name="cont_extra">
+              <group name="cont_extra_a" string="Contato e venda">
+                <field name="telefone_2" widget="phone" string="WhatsApp" />
+                <field name="vendedor_id" />
+                <field name="cidade_uf" invisible="not id" />
+              </group>
+            </group>
             <group name="pj_class">
               <group name="pj_class_a" string="Classificação">
                 <field name="classe_fiscal_id" />
@@ -665,7 +673,7 @@
         <div class="oe_title" name="title">
           <h1><field name="nome" string="Nome da classe" required="1"/></h1>
         </div>
-        <group name="main">
+        <group name="main" class="o-cols-3">
           <group name="dados" string="Classe">
             <field name="tipo"/>
             <field name="inativo"/>

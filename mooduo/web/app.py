@@ -164,7 +164,7 @@ def run_relay(relay_once=None) -> dict:
 async def lifespan(app: FastAPI):
     setup_logging("app")
     import_models(["mooduo_core", "mooduo_sync", "mooduo_settings", "mooduo_catalogo", "mooduo_clientes",
-                    "mooduo_financeiro", "mooduo_studio"])
+                    "mooduo_financeiro", "mooduo_fatura", "mooduo_studio"])
     db.init_pool()
     try:
         from ..addons.mooduo_studio.models import load as studio_load
@@ -173,6 +173,14 @@ async def lifespan(app: FastAPI):
             studio_load(conn)
     except Exception:  # noqa: BLE001 — banco sem o Studio
         log.warning("Studio não carregado", exc_info=True)
+    from ..addons.mooduo_financeiro.plano_padrao import garantir
+    from ..addons.mooduo_studio.regras_contas import garantir as garantir_contas_cliente
+    from ..addons.mooduo_clientes.localidades import garantir as garantir_localidades
+
+    with db.init_pool().connection() as conn:
+        garantir(conn)
+        garantir_contas_cliente(conn)
+        garantir_localidades(conn)
     stop = threading.Event()
     if settings.scheduler_interval_seconds > 0:
         threading.Thread(target=_scheduler_loop, args=(settings.scheduler_interval_seconds, stop), daemon=True).start()
@@ -367,6 +375,12 @@ def _friendly_error(exc: Exception) -> str | None:
             return "Já existe um cliente com esse CPF/CNPJ. Procure-o na lista."
         if "fin_conta" in d and "codigo" in d:
             return "Já existe uma conta com esse código nesta empresa."
+        if d.startswith("clientes_pais"):
+            return "Já existe um país com essa sigla."
+        if d.startswith("clientes_estado"):
+            return "Já existe um estado com essa sigla neste país."
+        if d.startswith("clientes_cidade"):
+            return "Já existe uma cidade com esse código IBGE."
         if d == "core_company_cnpj_key":
             return "Já existe uma empresa com esse CNPJ. Procure-a na lista (pode estar arquivada)."
         if d == "core_user_login_key":
@@ -390,6 +404,8 @@ def _friendly_error(exc: Exception) -> str | None:
                     "core_company_inscricao_municipal_check": "Inscrição municipal: use letras e números.",
                     "core_company_cnpj_check": "O CNPJ precisa ter 14 números."}.get(
                 d, "Algum dado da empresa está com formato inválido. Confira e tente de novo.")
+        if d.startswith("clientes_estado_aliquota"):
+            return "A alíquota vai de 0 a 100."
         if "cpf_cnpj" in d:
             return "CPF precisa ter 11 números e CNPJ 14 números, sem pontos ou traços."
         if "preco" in d:
@@ -502,7 +518,9 @@ APPS: list[dict] = [
      "prefixes": ("/clientes",), "menus": [
          ("Clientes", "/clientes"),
          ("Tabelas", [("Classes de cliente", "/clientes/classes"), ("Grupos de clientes", "/clientes/grupos"),
-                      ("Classes fiscais", "/clientes/classes-fiscais")]),
+                      ("Classes fiscais", "/clientes/classes-fiscais"),
+                      ("Países", "/clientes/paises"), ("Estados", "/clientes/estados"),
+                      ("Cidades", "/clientes/cidades")]),
          ("Consulta na venda", "/clientes/consulta"),
          ("Atalhos", [("Pagamento à vista", "/clientes/a-vista"), ("Clientes avulsos", "/clientes/avulsos")])]},
     {"key": "sincronizacao", "name": "Sincronização", "href": "/sincronizacao", "module": "mooduo_sync",
@@ -519,8 +537,15 @@ APPS: list[dict] = [
     {"key": "restaurante", "name": "Restaurante", "module": "mooduo_pos_restaurant"},
     {"key": "servicos", "name": "Serviços", "module": "mooduo_service"},
     {"key": "fiscal", "name": "Fiscal", "module": "mooduo_fiscal_br"},
+    {"key": "vendas", "name": "Vendas", "href": "/vendas", "module": "mooduo_fatura",
+     "prefixes": ("/vendas",), "menus": [("Pedidos de venda", "/vendas")]},
+    {"key": "compras", "name": "Compras", "href": "/compras", "module": "mooduo_fatura",
+     "prefixes": ("/compras",), "menus": [("Pedidos de compra", "/compras")]},
     {"key": "financeiro", "name": "Financeiro", "href": "/financeiro/contas", "module": "mooduo_financeiro",
      "prefixes": ("/financeiro",), "menus": [
+         ("Operação", [("Faturas de cliente", "/financeiro/movimentos?f=vendas"),
+                       ("Faturas de fornecedor", "/financeiro/movimentos?f=compras"),
+                       ("Lançamentos", "/financeiro/movimentos?f=lancamentos")]),
          ("Configurações", [("Grupo de Contas", "/financeiro/grupos"),
                             ("Plano de Contas", "/financeiro/contas")])]},
     {"key": "apps", "name": "Apps", "href": "/modulos", "module": "mooduo_core",
@@ -1156,6 +1181,7 @@ from .clientes_web import router as _clientes_router  # noqa: E402
 from .br_api import router as _br_router  # noqa: E402
 from .dfe_web import router as _dfe_router  # noqa: E402
 from .entrada_web import router as _entrada_router  # noqa: E402
+from .fatura_web import router as _fatura_router  # noqa: E402
 from .automacao_web import router as _automacao_router  # noqa: E402
 from .logs_web import router as _logs_router  # noqa: E402
 
@@ -1167,5 +1193,6 @@ app.include_router(_tecnico_router)
 app.include_router(_br_router)
 app.include_router(_dfe_router)
 app.include_router(_entrada_router)
+app.include_router(_fatura_router)
 app.include_router(_logs_router)
 app.include_router(_pdv_router)

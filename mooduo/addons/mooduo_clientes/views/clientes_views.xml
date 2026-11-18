@@ -44,14 +44,14 @@
           <page name="endereco" string="Endereço">
             <group name="cli_end" string="Endereço">
               <group name="cli_end_a">
-                <field name="cep" widget="cep_lookup" class="mono" lookup_map="municipio:cidade,uf:estado" lookup_focus="numero" />
+                <field name="cep" widget="cep_lookup" class="mono" lookup_map="municipio:cidade_id,uf:estado" lookup_focus="numero" />
                 <field name="logradouro" />
                 <field name="numero" />
                 <field name="bairro" />
-                <field name="cidade" />
               </group>
               <group name="cli_end_b">
                 <field name="estado" />
+                <field name="cidade_id" widget="cidades_do_estado" estado="estado" />
                 <field name="endereco_anterior" />
               </group>
             </group>
@@ -403,7 +403,7 @@
         </div>
         <group name="main" class="o-cols-3">
           <group name="contato" string="Contato">
-            <field name="cnpj" widget="cnpj_lookup" class="mono" lookup_map="municipio:cidade,uf:estado,regime_tributario:-,municipio_ibge:-" help="Digite o CNPJ: os dados da Receita preenchem a ficha." string="CNPJ" />
+            <field name="cnpj" widget="cnpj_lookup" class="mono" lookup_map="municipio:cidade_id,uf:estado,regime_tributario:-,municipio_ibge:-" help="Digite o CNPJ: os dados da Receita preenchem a ficha." string="CNPJ" />
             <field name="nome_fantasia" />
             <field name="inscricao_estadual" class="mono" />
             <field name="telefone" widget="phone" string="Telefone" />
@@ -426,14 +426,14 @@
           <page name="endereco" string="Endereço">
             <group name="pj_end" string="Endereço">
               <group name="pj_end_a">
-                <field name="cep" widget="cep_lookup" class="mono" lookup_map="municipio:cidade,uf:estado" lookup_focus="numero" />
+                <field name="cep" widget="cep_lookup" class="mono" lookup_map="municipio:cidade_id,uf:estado" lookup_focus="numero" />
                 <field name="logradouro" />
                 <field name="numero" />
                 <field name="bairro" />
-                <field name="cidade" />
               </group>
               <group name="pj_end_b">
                 <field name="estado" />
+                <field name="cidade_id" widget="cidades_do_estado" estado="estado" />
               </group>
             </group>
           </page>

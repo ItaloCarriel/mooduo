@@ -188,6 +188,12 @@ class SafeRecords(Proxy):
             real = self._real().write(clean)
         except (ValueError, PermissionError) as e:
             raise SandboxError(str(e)) from None
+        # O create() que disparou a regra ainda segura a linha antiga: atualiza ela também.
+        origem = {r.get("id"): r for r in self._recs._records}
+        for new in real._records:
+            src = origem.get(new.get("id"))
+            if src is not None and src is not new:
+                src.update(new)
         for r, new in zip(self._rows, real._records):
             r.update(new)
         return True

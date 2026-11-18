@@ -245,10 +245,13 @@ class Many2one(Field):
     sql_type = "uuid"
     ttype = "many2one"
 
-    def __init__(self, comodel: str, string: str | None = None, *, check_company: bool = False, **kw):
+    def __init__(self, comodel: str, string: str | None = None, *, check_company: bool = False,
+                 domain=None, **kw):
         super().__init__(string, **kw)
         self.comodel = comodel
         self.check_company = check_company
+        # Filtro da lista de escolha: [["campo", "op", valor], ...] (mesmo formato dos filtros da tela).
+        self.domain = domain
 
     def convert(self, v):
         import uuid as _u

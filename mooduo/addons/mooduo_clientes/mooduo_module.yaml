@@ -9,9 +9,12 @@ summary: "Cadastro único de pessoas: a mesma ficha pode ser cliente, fornecedor
 application: false
 countries: [br]
 runtime: both
-depends: [mooduo_core, mooduo_sync, mooduo_settings]
+depends: [mooduo_core, mooduo_sync, mooduo_settings, mooduo_financeiro]
 auto_install: false
 models:
+  - clientes.pais
+  - clientes.estado
+  - clientes.cidade
   - clientes.classe_fiscal
   - clientes.grupo
   - clientes.classe
@@ -31,7 +34,7 @@ models:
   - clientes.tanque_leite
 multi_company:
   transactional_models: [clientes.avulso]
-  shared_models_allowed: [clientes.classe_fiscal, clientes.grupo, clientes.classe]
+  shared_models_allowed: [clientes.pais, clientes.estado, clientes.cidade, clientes.classe_fiscal, clientes.grupo, clientes.classe]
   company_field: company_id
 sync:
   contract_version: 1

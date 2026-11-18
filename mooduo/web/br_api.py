@@ -34,3 +34,16 @@ def api_cnpj(request: Request, cnpj: str):
 def api_cep(request: Request, cep: str):
     load_context(request)
     return _resposta(B.consultar_cep, cep)
+
+
+@router.get("/api/cidades")
+def api_cidades(request: Request, uf: str = ""):
+    """Cidades da UF, para o select do cadastro. Sem estado, a lista vem vazia."""
+    ctx = load_context(request)
+    from mooduo.addons.mooduo_clientes.localidades import cidades_da_uf
+
+    from .app import env_of
+
+    with env_of(ctx) as env:
+        linhas = cidades_da_uf(env, uf)
+    return JSONResponse([{"id": str(i), "nome": nome, "ibge": ibge} for i, nome, ibge in linhas])

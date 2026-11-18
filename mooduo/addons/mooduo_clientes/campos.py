@@ -75,6 +75,7 @@ CAMPOS: list[tuple] = [
     ("Número", "numero", C("Número"), "Cliente", "Cadastro"),
     ("Bairro", "bairro", C("Bairro"), "Cliente", "Cadastro"),
     ("Cidade", "cidade", C("Cidade"), "Cliente", "Cadastro"),
+    ("Cidade", "cidade_id", lookup("clientes.cidade", "Cidade"), "Cliente", "Cadastro"),
     ("Estado", "estado", UF("Estado"), "Cliente", "Cadastro"),
     ("Endereço anterior", "endereco_anterior", C("Endereço anterior"), "Cliente", None),
     ("Data de cadastro", "local_created_at", None, "Cliente", "Cadastro"),
@@ -135,6 +136,14 @@ CAMPOS: list[tuple] = [
     ("Referências pessoais", "referencias_pessoais_ids", grid("clientes.referencia_pessoal", "Referências pessoais"),
      "Referências", None),
     # ---------------------------------------------------------------- Movimento / Outros dados
+    ("Conta de recebimento", "conta_recebimento_id", lookup(
+        "fin.conta", "Conta de recebimento",
+        domain=[["codigo", "contém", "1.1.02.001."], ["tipo", "=", "asset_receivable"]],
+        help="Só contas de cliente desta empresa, no grupo Clientes a receber."), "Movimento", "Cadastro"),
+    ("Conta de pagamento", "conta_pagamento_id", lookup(
+        "fin.conta", "Conta de pagamento",
+        domain=[["codigo", "contém", "2.1.01.001."], ["tipo", "=", "liability_payable"]],
+        help="Só contas de fornecedor desta empresa, no grupo Fornecedores."), "Movimento", "Cadastro"),
     ("Crédito autorizado", "credito_autorizado", B("Crédito autorizado"), "Movimento", "Cadastro"),
     ("Limite de crédito", "limite_credito", M("Limite de crédito"), "Movimento", "Cadastro"),
     ("Usa requisição", "usa_requisicao", B("Usa requisição"), "Movimento", "Cadastro"),

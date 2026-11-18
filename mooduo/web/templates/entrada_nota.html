@@ -21,7 +21,7 @@
       <div class="o-statusbar-buttons">
         {% if rascunho %}
         <form method="post" action="/entrada/{{ n.id }}/confirmar" data-loading
-              data-confirm="Entra o estoque, atualiza o que você marcou, guarda a chave, cria a conferência e gera as contas a pagar (se a fatura não foi adiada)."
+              data-confirm="Entra o estoque, atualiza o que você marcou, guarda a chave, cria a conferência, gera o pedido de compra e a fatura ligada a ele, e as contas a pagar (se a fatura não foi adiada)."
               data-confirm-title="Confirmar a entrada?" data-confirm-ok="Confirmar entrada">
           <button class="o-btn o-btn-primary" type="submit" {% if faltas %}disabled title="Resolva as pendências abaixo"{% endif %} data-loading-text="Gravando…">Confirmar entrada</button>
         </form>
@@ -29,7 +29,7 @@
         {% if n.fatura_adiada and not parcelas %}
         <form method="post" action="/entrada/{{ n.id }}/fatura" data-loading><button class="o-btn o-btn-primary" type="submit">Gerar fatura</button></form>
         {% endif %}
-        <form method="post" action="/entrada/{{ n.id }}/estornar" data-confirm="O estoque desta nota volta, as parcelas abertas são canceladas e a chave pode ser lançada de novo."
+        <form method="post" action="/entrada/{{ n.id }}/estornar" data-confirm="O estoque desta nota volta, a fatura é estornada, o pedido de compra é cancelado, as parcelas abertas são canceladas e a chave pode ser lançada de novo."
               data-confirm-title="Estornar a entrada?" data-confirm-ok="Estornar"><button class="o-btn o-btn-secondary" type="submit">Estornar entrada</button></form>
         {% endif %}
       </div>
@@ -41,6 +41,12 @@
       <div class="o-title o-title-big"><div>
         <h1><span class="o-readonly">NF-e {{ n.numero }}{% if n.serie %} / {{ n.serie }}{% endif %}</span></h1>
         <span class="o-title-partner">{{ forn_nome or n.emit_nome or '—' }}</span>
+        {% if n.compra_id or n.movimento_id %}
+        <span class="o-title-partner">
+          {% if n.compra_id %}<a href="/compras/{{ n.compra_id }}">Pedido de compra</a>{% endif %}
+          {% if n.movimento_id %} · <a href="/financeiro/movimentos/{{ n.movimento_id }}">Fatura</a>{% endif %}
+        </span>
+        {% endif %}
       </div></div>
 
       {% if faltas %}

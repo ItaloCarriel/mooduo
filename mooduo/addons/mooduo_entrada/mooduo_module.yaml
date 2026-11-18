@@ -1,15 +1,15 @@
 name: mooduo_entrada
 display_name: "Entrada de mercadoria"
-version: "0.1.0"
+version: "0.2.0"
 mooduo_api: ">=0.1,<1.0"
 license: "Proprietary"
 author: "Mooduo"
 category: "Compras"
-summary: "Importa a NF-e do fornecedor: vincula fornecedor e produtos, converte unidade, forma preço, dá entrada no estoque, gera a conferência e as contas a pagar"
+summary: "Importa a NF-e do fornecedor: vincula fornecedor e produtos, converte unidade, forma preço, dá entrada no estoque, gera a compra, a fatura, a conferência e as contas a pagar"
 application: false
 countries: [br]
 runtime: node_only        # estoque, conferência e parcelas ficam neste balcão
-depends: [mooduo_core, mooduo_settings, mooduo_catalogo, mooduo_clientes, mooduo_dfe]
+depends: [mooduo_core, mooduo_settings, mooduo_catalogo, mooduo_clientes, mooduo_dfe, mooduo_fatura]
 auto_install: false
 models:
   - estoque.ponto

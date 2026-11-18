@@ -73,3 +73,8 @@ def test_fluxo_pelas_telas(web, conn, companies):
         with _env(conn, companies) as env:
             env.conn.execute("DELETE FROM entrada_nota WHERE chave = %s", (CHAVE,))
             env.conn.execute("DELETE FROM dfe_documento WHERE nsu = %s", ("000000000009001",))
+            # o fornecedor e os produtos cadastrados sozinhos pela entrada não podem vazar para os outros testes
+            env.conn.execute("DELETE FROM core_parceiro WHERE cpf_cnpj IN ('12345678000195', '12.345.678/0001-95')")
+            env.conn.execute("DELETE FROM core_produto WHERE sku IN ('RC25', 'SAL1')")
+            env.conn.execute("DELETE FROM fiscal_cest WHERE codigo = '1700100'")
+            env.conn.execute("DELETE FROM fiscal_ncm WHERE codigo IN ('23099090', '25010020')")

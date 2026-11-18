@@ -116,7 +116,7 @@
     {% for row in rows %}
       {% if G.readonly %}<tr>{% for c in G.columns %}<td>{{ G.display(c, row) or '—' }}</td>{% endfor %}</tr>
       {% else %}<tr class="{% if row.deleted %}is-deleted{% endif %}">
-        {% for c in G.columns %}<td>{% if loop.first %}<input type="hidden" name="{{ G.name }}.{{ row.idx }}.id" value="{{ row.id }}">{% endif %}{% if pick %}{{ pick_cell(G, c, row.idx, row) }}{% else %}{{ grid_cell(G, c, row, row.idx) }}{% endif %}</td>{% endfor %}
+        {% for c in G.columns %}<td>{% if loop.first %}<input type="hidden" name="{{ G.name }}.{{ row.idx }}.id" value="{{ row.id }}">{% endif %}{% if pick and G.meta(c).ttype == 'many2one' %}{{ pick_cell(G, c, row.idx, row) }}{% else %}{{ grid_cell(G, c, row, row.idx) }}{% endif %}</td>{% endfor %}
         <td class="o-grid-del"><label title="Remover esta linha"><input type="checkbox" name="{{ G.name }}.{{ row.idx }}.__del" value="1" {% if row.deleted %}checked{% endif %} data-grid-del>{{ ui.icon('trash') }}<span class="sr-only">Remover</span></label></td>
       </tr>{% endif %}
     {% endfor %}
@@ -124,7 +124,7 @@
     </tbody>
   </table>
   {% if not G.readonly %}
-  <template data-grid-template><tr>{% for c in G.columns %}<td>{% if loop.first %}<input type="hidden" name="{{ G.name }}.__IDX__.id" value="">{% endif %}{% if pick %}{{ pick_cell(G, c, '__IDX__', none) }}{% else %}{{ grid_cell(G, c, none, '__IDX__') }}{% endif %}</td>{% endfor %}<td class="o-grid-del"><label title="Remover esta linha"><input type="checkbox" name="{{ G.name }}.__IDX__.__del" value="1" data-grid-del>{{ ui.icon('trash') }}<span class="sr-only">Remover</span></label></td></tr></template>
+  <template data-grid-template><tr>{% for c in G.columns %}<td>{% if loop.first %}<input type="hidden" name="{{ G.name }}.__IDX__.id" value="">{% endif %}{% if pick and G.meta(c).ttype == 'many2one' %}{{ pick_cell(G, c, '__IDX__', none) }}{% else %}{{ grid_cell(G, c, none, '__IDX__') }}{% endif %}</td>{% endfor %}<td class="o-grid-del"><label title="Remover esta linha"><input type="checkbox" name="{{ G.name }}.__IDX__.__del" value="1" data-grid-del>{{ ui.icon('trash') }}<span class="sr-only">Remover</span></label></td></tr></template>
   {% if pick %}
   <button type="button" class="o-btn o-btn-link o-grid-add" data-grid-pick="{{ pick }}" data-pick-model="{{ G.child._fields[pick].comodel }}" data-pick-sub="{{ G.el.get('picker_sub') or '' }}" data-pick-title="{{ G.col_label(pick) }}">{{ ui.icon('plus') }} Adicionar linha</button>
   {% if G.el.get('picker_alt') %}{% set alt = G.el.get('picker_alt') %}<button type="button" class="o-btn o-btn-link o-grid-add" data-grid-pick="{{ alt }}" data-pick-model="{{ G.child._fields[alt].comodel }}" data-pick-title="{{ G.col_label(alt) }}">{{ ui.icon('plus') }} Adicionar {{ G.col_label(alt) }} (todos os CESTs dele)</button>{% endif %}

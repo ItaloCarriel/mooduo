@@ -471,6 +471,11 @@ class GridHelper:
             return dict((str(k), lbl) for k, lbl in self.options(c)).get(str(v), "") if v else ""
         if isinstance(f, F.Monetary) and v not in (None, ""):
             return "R$ " + str(v)
+        if isinstance(f, F.Date) and v:
+            try:
+                return dt.date.fromisoformat(str(v)).strftime("%d/%m/%Y")
+            except ValueError:
+                return str(v)
         return v or ""
 
     def next_index(self) -> int:

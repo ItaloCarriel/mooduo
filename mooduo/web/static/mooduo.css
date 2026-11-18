@@ -932,3 +932,10 @@ a.o-smart:hover { background: var(--mooduo-primary-tint); }
 .o-totais .o-field:last-child .o-readonly { font-size: 1.125rem; color: var(--mooduo-primary); }
 .o-totais .o-readonly { text-align: right; width: 100%; display: block; }
 .o-grid-ro { display: inline-block; min-width: 80px; text-align: right; }
+
+/* linha da grade aberta em janela (lápis) */
+.o-grid-open { width: 34px; text-align: center; }
+.o-grid-open .o-btn-icon { width: 28px; height: 28px; opacity: .55; }
+.o-grid-table tr:hover .o-grid-open .o-btn-icon { opacity: 1; }
+.o-linha { width: min(520px, calc(100vw - 32px)); }
+.o-linha .o-linha-campos { display: grid; gap: 4px; }

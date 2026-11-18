@@ -371,6 +371,54 @@
       dlg.showModal(); carregar(true); q.focus();
     });
   });
+  // Grades com row_modal: o lápis da linha abre uma janela com todos os campos dela (editáveis se a fatura é rascunho).
+  var linhaDlg = null;
+  function abrirLinha(g, tr) {
+    if (!linhaDlg) {
+      linhaDlg = document.createElement("dialog");
+      linhaDlg.className = "o-modal o-linha";
+      linhaDlg.innerHTML = '<header><h2 data-l-title></h2></header><div class="o-modal-body"><div class="o-linha-campos" data-l-campos></div></div>' +
+        '<footer><button type="button" class="o-btn o-btn-primary" data-l-ok>Salvar</button><button type="button" class="o-btn o-btn-secondary" data-l-fechar>Fechar</button></footer>';
+      document.body.appendChild(linhaDlg);
+      $("[data-l-fechar]", linhaDlg).onclick = function () { linhaDlg.close(); };
+    }
+    var heads = $$("thead th", g), box = $("[data-l-campos]", linhaDlg), pares = [];
+    box.innerHTML = "";
+    $("[data-l-title]", linhaDlg).textContent = (g.dataset.gridTitle || "Linha");
+    Array.prototype.forEach.call(tr.children, function (td, i) {
+      if (td.classList.contains("o-grid-del") || td.classList.contains("o-grid-open")) return;
+      var rotulo = (heads[i] && heads[i].textContent.trim()) || "";
+      var campo = document.createElement("div"); campo.className = "o-field";
+      var lb = document.createElement("label"); lb.textContent = rotulo; campo.appendChild(lb);
+      var wrap = document.createElement("div"); wrap.className = "o-field-widget";
+      var ctrl = td.querySelector("input:not([type=hidden]),select,textarea");
+      if (ctrl) {
+        var c;
+        if (ctrl.tagName === "SELECT") { c = ctrl.cloneNode(true); c.removeAttribute("name"); c.value = ctrl.value; }
+        else { c = document.createElement("input"); c.type = ctrl.type; c.value = ctrl.value; if (ctrl.inputMode) c.inputMode = ctrl.inputMode; if (ctrl.type === "checkbox") c.checked = ctrl.checked; }
+        c.disabled = ctrl.disabled; wrap.appendChild(c); pares.push([ctrl, c]);
+      } else {
+        var sp = document.createElement("span"); sp.className = "o-readonly"; sp.textContent = td.textContent.trim() || "—"; wrap.appendChild(sp);
+      }
+      campo.appendChild(wrap); box.appendChild(campo);
+    });
+    $("[data-l-ok]", linhaDlg).hidden = !pares.length;
+    $("[data-l-ok]", linhaDlg).onclick = function () {
+      pares.forEach(function (p) {
+        if (p[0].type === "checkbox") p[0].checked = p[1].checked; else p[0].value = p[1].value;
+        p[0].dispatchEvent(new Event("input", { bubbles: true })); p[0].dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      linhaDlg.close();
+    };
+    linhaDlg.showModal();
+    var f1 = $("input:not([disabled]),select:not([disabled])", box); if (f1) f1.focus();
+  }
+  document.addEventListener("click", function (ev) {
+    var b = ev.target.closest && ev.target.closest("[data-row-open]");
+    if (!b) return;
+    ev.preventDefault();
+    abrirLinha(b.closest("[data-grid]"), b.closest("tr"));
+  });
   $$("[data-dialog-open]").forEach(function (b) {
     b.addEventListener("click", function () { var d = document.getElementById(b.dataset.dialogOpen); if (d && d.showModal) d.showModal(); });
   });

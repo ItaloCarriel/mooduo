@@ -33,6 +33,8 @@
   }, true);
   window.addEventListener("unhandledrejection", function (ev) {
     var r = ev.reason || {};
+    // a transição suave entre páginas é opcional: se o navegador a cancela, não é erro do sistema
+    if (/Transition was aborted|ViewTransition/i.test((r && r.message) || String(r))) { ev.preventDefault(); return; }
     report({ kind: "unhandledrejection", message: (r && r.message) || String(r), stack: r && r.stack });
   });
   if (origFetch) {

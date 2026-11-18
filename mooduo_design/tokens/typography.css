@@ -10,7 +10,7 @@
   font-family: "Inter";
   font-style: normal;
   font-weight: 100 900;           /* fonte variável: 400/500/600/700 usados */
-  font-display: swap;
+  font-display: block;
   src: url("../assets/fonts/InterVariable.woff2") format("woff2"),
        local("Inter Variable"), local("InterVariable");
 }

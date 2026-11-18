@@ -187,11 +187,24 @@ app = FastAPI(title="Mooduo", version=__version__, lifespan=lifespan)
 # Erros: fica dentro da sessão (sabe quem é o usuário); o SessionMiddleware é o de fora.
 app.add_middleware(ErrorMiddleware, service="app")
 app.add_middleware(SessionMiddleware, secret_key=settings.secret_key, same_site="lax", max_age=60 * 60 * 12)
+class _EstaticosComCache(StaticFiles):
+    """Fontes e ícones quase nunca mudam: o navegador guarda por um ano (a letra não pisca ao trocar de página)."""
+
+    def file_response(self, full_path, stat_result, scope, status_code=200):
+        resp = super().file_response(full_path, stat_result, scope, status_code)
+        nome = str(full_path).lower()
+        if nome.endswith((".woff2", ".woff", ".ttf")):
+            resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+            if nome.endswith(".woff2"):
+                resp.headers["Content-Type"] = "font/woff2"
+        return resp
+
+
 app.mount("/static", StaticFiles(directory=str(HERE / "static")), name="static")
 # Design System (mooduo_design/: tokens, componentes e ícones do Brand Book)
 DESIGN_DIR = HERE.parent.parent / "mooduo_design"
 if DESIGN_DIR.is_dir():
-    app.mount("/design", StaticFiles(directory=str(DESIGN_DIR)), name="design")
+    app.mount("/design", _EstaticosComCache(directory=str(DESIGN_DIR)), name="design")
 templates.env.globals["has_design"] = DESIGN_DIR.is_dir()
 
 

@@ -913,3 +913,14 @@ a.o-smart:hover { background: var(--mooduo-primary-tint); }
 
 .o-inner-group.o-cols-3 { grid-template-columns: 1.5fr 1fr 1fr; }
 @media (max-width: 1100px) { .o-inner-group.o-cols-3 { grid-template-columns: 1fr; } }
+
+/* navegação sem piscar: a página nova entra em fade sobre a antiga (Chrome/Edge) */
+@view-transition { navigation: auto; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 90ms; }
+/* o radio não herda o estilo dos campos de texto */
+.o-field .o-radio input[type=radio] { width: 14px; height: 14px; padding: 0; border: 0; flex: none; margin: 0; }
+/* ficha de cliente mais enxuta */
+.o-form-sheet:has(.o-cols-3) .o-field { min-height: 32px; }
+.o-form-sheet:has(.o-cols-3) .o-field input:not([type=checkbox]) { height: 30px; }
+.o-form-sheet:has(.o-cols-3) .o-group-title { padding: 6px 0 4px; margin-bottom: 2px; }
+.o-form-sheet:has(.o-cols-3) .o-title { margin-bottom: 4px; }

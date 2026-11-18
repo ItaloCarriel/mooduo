@@ -17,7 +17,7 @@
             <field name="nome" string="Nome" placeholder="ex.: Maria da Silva" required="1" />
           </h1>
           <div name="subtitle">
-            <field name="tipo_pessoa" widget="radio" radio_goto="/clientes/novo?tipo=" readonly="id" />
+            <field name="tipo_pessoa" widget="radio" radio_goto="/clientes/novo?tipo=" readonly="id" nolabel="1" />
           </div>
           <field name="foto" widget="image" />
         </div>
@@ -397,7 +397,7 @@
             <field name="razao_social" string="Razão social" placeholder="ex.: Empório Central Ltda" required="1" />
           </h1>
           <div name="subtitle">
-            <field name="tipo_pessoa" widget="radio" radio_goto="/clientes/novo?tipo=" readonly="id" />
+            <field name="tipo_pessoa" widget="radio" radio_goto="/clientes/novo?tipo=" readonly="id" nolabel="1" />
           </div>
           <field name="foto" widget="image" />
         </div>
@@ -405,6 +405,7 @@
           <group name="contato" string="Contato">
             <field name="cnpj" widget="cnpj_lookup" class="mono" lookup_map="municipio:cidade,uf:estado,regime_tributario:-,municipio_ibge:-" help="Digite o CNPJ: os dados da Receita preenchem a ficha." string="CNPJ" />
             <field name="nome_fantasia" />
+            <field name="inscricao_estadual" class="mono" />
             <field name="telefone" widget="phone" string="Telefone" />
             <field name="email" widget="email" string="E-mail" />
           </group>
@@ -439,7 +440,6 @@
           <page name="fiscal" string="Fiscal">
             <group name="pj_id">
               <group name="pj_doc" string="Inscrições">
-                <field name="inscricao_estadual" class="mono" />
                 <field name="inscricao_municipal" class="mono" />
                 <field name="suframa" class="mono" />
                 <field name="enquadramento_fiscal" help="Pessoa jurídica: consumidor final ou contribuinte de ICMS." />

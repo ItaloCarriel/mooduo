@@ -25,6 +25,7 @@ from mooduo.addons.mooduo_core.models import Company, ancestors, is_admin  # noq
 from mooduo.modules.manifest import ManifestError, load_manifests
 from mooduo.orm import AccessError, Filter, Model, computed, fields
 
+from . import pagamento as _pg
 from . import sequencia as _seq
 
 SETTINGS_FILE = "settings.yaml"
@@ -437,3 +438,93 @@ def _sequencia_hook(model, vals, rec):
 
 
 Sequencia._vals_hooks.append(_sequencia_hook)
+
+
+# ---------------------------------------------------------------------------
+# Pagamentos (Configurações › Pagamentos): formas e condições (parcelas)
+# ---------------------------------------------------------------------------
+class FormaPagamento(Model):
+    _name = "pgto.forma"
+    _table = "pgto_forma"
+    _description = "Forma de pagamento"
+    _order = "nome"
+    _rec_name = "nome"
+    _company_scoped = True
+
+    company_id = fields.Many2one("core.company", "Empresa", required=True)
+    nome = fields.Char("Nome", required=True)
+    tipo = fields.Selection(_pg.TIPOS_FORMA, "Tipo", required=True, default="outros",
+                            help="Decide o código da forma de pagamento na NF-e.")
+    ativo = fields.Boolean("Ativo", default=True)
+
+
+class CondicaoPagamento(Model):
+    _name = "pgto.condicao"
+    _table = "pgto_condicao"
+    _description = "Condição de pagamento"
+    _order = "nome"
+    _rec_name = "nome"
+    _company_scoped = True
+
+    company_id = fields.Many2one("core.company", "Empresa", required=True)
+    nome = fields.Char("Nome", required=True)
+    ativo = fields.Boolean("Ativo", default=True)
+    linha_ids = fields.One2many("pgto.condicao_linha", "condicao_id", "Parcelas", editable=True)
+    resumo = fields.Char("Resumo", readonly=True, compute=lambda rec: _resumo_condicao(rec), depends=("linha_ids",))
+
+    def _conferir(self):
+        for r in self:
+            ls = list(self.env["pgto.condicao_linha"].search(Filter.eq("condicao_id", r.id)))
+            if not ls:
+                raise ValueError(f"{r.nome}: inclua ao menos uma parcela.")
+            soma = sum((Decimal(str(ln.percentual or 0)) for ln in ls), Decimal("0"))
+            if soma != Decimal("100"):
+                raise ValueError(f"{r.nome}: as parcelas somam {str(soma.normalize())}%. Elas precisam somar 100%.")
+
+    def create(self, vals):
+        rs = super().create(vals)
+        rs._conferir()
+        return rs
+
+    def write(self, vals):
+        res = super().write(vals)
+        if "linha_ids" in vals:
+            self._conferir()
+        return res
+
+
+def _resumo_condicao(rec):
+    ls = [dict(ln._records[0]) for ln in rec.env["pgto.condicao_linha"].search(Filter.eq("condicao_id", rec.id))]
+    return _pg.resumo(ls)
+
+
+class CondicaoLinha(Model):
+    _name = "pgto.condicao_linha"
+    _table = "pgto_condicao_linha"
+    _description = "Parcela da condição de pagamento"
+    _order = "ordem, dias"
+    _rec_name = "dias"
+    _embedded = True
+    _company_scoped = True
+
+    company_id = fields.Many2one("core.company", "Empresa", required=True)
+    condicao_id = fields.Many2one("pgto.condicao", "Condição", required=True)
+    ordem = fields.Integer("Parcela", default=1)
+    dias = fields.Integer("Dias", default=0, help="Dias depois da data do documento. 0 = no ato.")
+    percentual = fields.Numeric("% do total", digits=(8, 4), default=0)
+
+
+def _linha_hook(model, vals, rec):
+    for k, rot, lim in (("dias", "Dias", None), ("percentual", "% do total", 100)):
+        if k in vals and vals[k] not in (None, ""):
+            try:
+                n = Decimal(str(vals[k]).replace(",", "."))
+            except Exception:  # noqa: BLE001
+                raise ValueError(f"{rot}: use um número.") from None
+            if n < 0 or (lim and n > lim):
+                raise ValueError(f"{rot}: informe um valor entre 0 e {lim or 'o prazo desejado'}.")
+            vals[k] = int(n) if k == "dias" else n
+    return vals
+
+
+CondicaoLinha._vals_hooks.append(_linha_hook)

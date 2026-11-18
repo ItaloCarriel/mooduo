@@ -531,6 +531,8 @@ APPS: list[dict] = [
          ("Configurações Gerais", "/configuracoes"),
          ("Usuários e Empresas", [("Usuários", "/configuracoes/usuarios"), ("Empresas", "/configuracoes/empresas")]),
          ("Sequências", "/configuracoes/sequencias"),
+         ("Pagamentos", [("Formas de pagamento", "/configuracoes/formas-pagamento"),
+                         ("Condições de pagamento", "/configuracoes/condicoes-pagamento")]),
          ("Técnico", [("Modelos", "/configuracoes/tecnico/modelos"), ("Campos", "/configuracoes/tecnico/campos"),
                       ("Visões", "/studio/visoes"),
                       ("Regras de registro", "/configuracoes/tecnico/regras"),

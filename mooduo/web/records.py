@@ -167,6 +167,12 @@ def _admin_cfg(base, title, one, plural_, new_label, female=False, **kw):
             "breadcrumb_root": ("Configurações Gerais", "/configuracoes"), **kw}
 
 
+def _garantir_pagamentos(env):
+    from ..addons.mooduo_settings import pagamento
+
+    pagamento.garantir_padroes(env)
+
+
 def _garantir_sequencias(env):
     from ..addons.mooduo_settings import sequencia
 
@@ -174,6 +180,16 @@ def _garantir_sequencias(env):
 
 
 CONFIG.update({
+    "pgto.forma": _admin_cfg(
+        "/configuracoes/formas-pagamento", "Formas de pagamento", "forma de pagamento", "formas de pagamento",
+        "Cadastrar forma", female=True, antes_lista=_garantir_pagamentos,
+        archive_one="deixa de aparecer nas escolhas; os documentos antigos continuam iguais.",
+        archive_many="As formas selecionadas deixam de aparecer nas escolhas."),
+    "pgto.condicao": _admin_cfg(
+        "/configuracoes/condicoes-pagamento", "Condições de pagamento", "condição de pagamento", "condições de pagamento",
+        "Cadastrar condição", female=True, antes_lista=_garantir_pagamentos,
+        archive_one="deixa de aparecer nas escolhas; os documentos antigos continuam iguais.",
+        archive_many="As condições selecionadas deixam de aparecer nas escolhas."),
     "settings.sequencia": _admin_cfg(
         "/configuracoes/sequencias", "Sequências", "sequência", "sequências", "Cadastrar sequência", female=True,
         antes_lista=_garantir_sequencias, empty_text="Os documentos criam a sequência deles no primeiro número.",
@@ -432,6 +448,8 @@ def form_new(request: Request, model: str):
         return blocked
     xml_id, tipo, action = _pessoa_tela(request, model)
     with env_of(ctx) as env:
+        if config_for(model).get("antes_form"):
+            config_for(model)["antes_form"](env)
         defaults = _defaults(ctx, env, model)
         if tipo:
             defaults["tipo_pessoa"] = tipo
@@ -450,6 +468,8 @@ def form_open(request: Request, model: str, rid: uuid.UUID):
         if not rec:
             toast(request, "error", f"Esse {cfg['one']} não está disponível nesta empresa. Troque a empresa no topo.")
             return RedirectResponse(cfg["base"], status_code=303)
+        if cfg.get("antes_form"):
+            cfg["antes_form"](env)
         xml_id, _tipo, action = _pessoa_tela(request, model, rec)
         data = _form_ctx(env, ctx, model, rec, tab=request.query_params.get("tab"), xml_id=xml_id, form_action=action)
         return render(request, "record_form.html", ctx, **data)
@@ -761,6 +781,8 @@ _routes("core.parceiro", "/clientes")
 _routes("core.company", "/configuracoes/empresas")
 _routes("core.user", "/configuracoes/usuarios")
 _routes("settings.sequencia", "/configuracoes/sequencias")
+_routes("pgto.forma", "/configuracoes/formas-pagamento")
+_routes("pgto.condicao", "/configuracoes/condicoes-pagamento")
 for _model in ("fiscal.ncm", "fiscal.cest", "fiscal.grupo_tributacao", "catalogo.fabricante", "catalogo.marca",
                "catalogo.linha", "catalogo.sublinha", "clientes.classe", "clientes.grupo",
                "clientes.classe_fiscal", "clientes.avulso", "fin.grupo_conta", "fin.conta"):

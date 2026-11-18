@@ -408,7 +408,8 @@
   });
   // radio que troca de tela (ex.: Pessoa física x jurídica no cadastro de cliente)
   $$("[data-radio-goto]").forEach(function (r) {
-    r.addEventListener("change", function () { if (r.checked) window.location = r.dataset.radioGoto + encodeURIComponent(r.value); });
+    r.addEventListener("change", function () { if (r.checked) { window.__mooduoLeaving = true; window.location = r.dataset.radioGoto + encodeURIComponent(r.value); }
+    });
   });
   // Grupo de tributação: antes de gravar, mostra os produtos que vão mudar.
   var affForm = $("form[data-affect-url]"), affDlg = document.getElementById("affect-modal");
@@ -597,7 +598,7 @@
     var mark = function () { dirty = true; if (buttons) buttons.classList.add("is-dirty"); };
     f.addEventListener("input", mark); f.addEventListener("change", mark);
     f.addEventListener("submit", function () { dirty = false; });
-    window.addEventListener("beforeunload", function (ev) { if (dirty) { ev.preventDefault(); ev.returnValue = ""; } });
+    window.addEventListener("beforeunload", function (ev) { if (dirty && !window.__mooduoLeaving) { ev.preventDefault(); ev.returnValue = ""; } });
     $$("a", buttons || document.createElement("div")).forEach(function (a) { a.addEventListener("click", function () { dirty = false; }); });
   });
 

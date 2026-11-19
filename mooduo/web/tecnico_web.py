@@ -114,7 +114,8 @@ def _model_page(request, ctx, model: str, *, tab: str = "campos", error: str | N
     rel_opts = sorted((m, registry.get(m)._description or m) for m in registry.keys()
                       if m in S.LINKABLE_BASE or m.startswith("x_"))
     tab = tab if tab in dict(TABS) else "campos"
-    return render(request, "tecnico_modelo.html", ctx, info=info, flds=flds, rights=T.access_rights(model), rules=rules,
+    return render(request, "tecnico_modelo.html", ctx, info=info, flds=flds, ordem_opcoes=T.order_options(registry.get(model)),
+                  ordem_atual=T.order_parts(info["order"]), rights=T.access_rights(model), rules=rules,
                   views=views, mods=mods, TABS=TABS, tab=tab, error=error, campo=campo, menu_on=menu_on,
                   FIELD_TYPES=S.FIELD_TYPES, rel_opts=rel_opts, VIEW_TYPES=V.VIEW_TYPES, KIND=T.KIND_LABEL,
                   BASE=BASE)
@@ -130,6 +131,34 @@ def modelo(request: Request, model: str, aba: str = "campos", campo: str = ""):
         toast(request, "error", "Modelo não encontrado (o módulo dele está instalado?).")
         return RedirectResponse(BASE + "/modelos", status_code=303)
     return _model_page(request, ctx, model, tab=aba, campo=campo)
+
+
+@router.post(BASE + "/modelos/{model}/ordem")
+async def modelo_ordem(request: Request, model: str):
+    """Ordenação padrão das listas do modelo (campo e direção; até duas chaves)."""
+    try:
+        ctx = _ctx(request)
+    except _NotAdmin:
+        return _deny()
+    if model not in registry:
+        toast(request, "error", "Modelo não encontrado.")
+        return RedirectResponse(BASE + "/modelos", status_code=303)
+    form = await request.form()
+    cls = registry.get(model)
+    if form.get("restaurar"):
+        partes = None
+    elif form.get("atalho") == "recentes":              # mais recentes primeiro
+        partes = [("local_created_at" if "local_created_at" in cls._fields else "id", "desc")]
+    else:
+        partes = [(form.get("campo1") or "", form.get("dir1") or "asc"), (form.get("campo2") or "", form.get("dir2") or "asc")]
+    try:
+        with env_of(ctx) as env:
+            ordem = _T().set_model_order(env, model, partes)
+    except Exception as e:  # noqa: BLE001
+        toast(request, "error", _err(e))
+        return RedirectResponse(f"{BASE}/modelos/{model}", status_code=303)
+    toast(request, "success", f"Ordenação das listas: {ordem}." if partes else f"Ordenação padrão do código restaurada ({ordem}).")
+    return RedirectResponse(f"{BASE}/modelos/{model}", status_code=303)
 
 
 def _grid_rows(form) -> list[dict]:

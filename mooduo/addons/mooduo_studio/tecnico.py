@@ -66,10 +66,81 @@ def all_models(conn) -> list[dict]:
             "id": i, "model": name, "label": (c["label"] if c else cls._description) or name,
             "kind": CUSTOM if c else BASE, "kind_label": KIND_LABEL[CUSTOM if c else BASE],
             "module": c["module"] if c else module_of(cls), "order": cls._order, "table": _table(cls, name),
+            "order_base": S._state.get("orig_order", {}).get(name, cls._order),
+            "order_custom": name in S._state.get("orig_order", {}),
             "n_fields": sum(1 for n in cls._fields if n not in _HIDDEN_FIELDS),
             "accepts_fields": S.model_owner(conn, name) is not None,
         })
     return out
+
+
+# --------------------------------------------------------------------------- ordenação das listas
+ORDEM_ROTULOS = {"id": "ID (ordem de criação)", "local_created_at": "Data de criação",
+                 "local_updated_at": "Última alteração"}
+_ORDEM_FORA = {"one2many", "many2many", "json", "binary", "text", "many2one"}
+
+
+def order_options(cls) -> list[tuple[str, str]]:
+    """Campos pelos quais a lista pode ser ordenada: guardados no banco e comparáveis (sem relações nem arquivos)."""
+    out = []
+    for name, f in cls._fields.items():
+        if name in _HIDDEN_FIELDS or name == "shared" or not f.column or f.ttype in _ORDEM_FORA:
+            continue
+        out.append((name, ORDEM_ROTULOS.get(name) or f.string or name))
+    primeiros = [n for n in ("local_created_at", "local_updated_at", "id") if any(o[0] == n for o in out)]
+    resto = sorted((o for o in out if o[0] not in primeiros), key=lambda o: o[1].lower())
+    return [(n, ORDEM_ROTULOS[n]) for n in primeiros] + resto
+
+
+def order_parts(ordem: str) -> list[tuple[str, str]]:
+    """'nome, data desc' -> [('nome', 'asc'), ('data', 'desc')]."""
+    out = []
+    for chunk in (ordem or "").split(","):
+        bits = chunk.split()
+        if bits:
+            out.append((bits[0], "desc" if len(bits) > 1 and bits[1].lower() == "desc" else "asc"))
+    return out
+
+
+def normalize_order(cls, partes: list[tuple[str, str]]) -> str:
+    """Valida até duas chaves (campo e direção) e devolve o texto do `_order`."""
+    validos = {n for n, _l in order_options(cls)}
+    chaves = []
+    for campo, direcao in partes:
+        campo = (campo or "").strip()
+        if not campo:
+            continue
+        if campo not in validos:
+            raise S.StudioError(f"Não dá para ordenar por «{campo}»: escolha um campo da lista.")
+        if campo in {c for c, _d in chaves}:
+            raise S.StudioError("Cada campo entra uma vez só na ordenação.")
+        chaves.append((campo, "desc" if (direcao or "").lower() == "desc" else "asc"))
+    if not chaves:
+        raise S.StudioError("Escolha o campo da ordenação.")
+    if len(chaves) > 2:
+        raise S.StudioError("Use no máximo duas chaves de ordenação.")
+    return ", ".join(f"{c} desc" if d == "desc" else c for c, d in chaves)
+
+
+def set_model_order(env, model: str, partes: list[tuple[str, str]] | None) -> str:
+    """Define a ordenação padrão das listas do modelo. `None` (ou vazio) volta à do código. Devolve a ordem em vigor."""
+    S.require_admin(env)
+    conn = env.conn
+    cls = registry.get(model) if model in registry else None
+    if cls is None:
+        raise S.StudioError("Modelo não encontrado.")
+    base = S._state.get("orig_order", {}).get(model, cls._order)
+    texto = normalize_order(cls, partes) if partes else None
+    if texto is None or texto == base:
+        conn.execute("DELETE FROM studio_model_order WHERE model=%s", (model,))
+        texto = None
+    else:
+        conn.execute("""INSERT INTO studio_model_order (model, ordem) VALUES (%s,%s)
+                        ON CONFLICT (model) DO UPDATE SET ordem=EXCLUDED.ordem, updated_at=now()""", (model, texto))
+    S.audit(env, "ordem alterada", model, {"ordem": texto or base})
+    S._bump(conn)
+    S.load(conn)
+    return texto or base
 
 
 def _table(cls, name: str) -> str:

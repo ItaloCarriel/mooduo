@@ -1,0 +1,9 @@
+.tk-ordem { margin: 4px 0 20px; padding: 14px 16px; border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md);
+  background: var(--mooduo-bg); }
+.tk-ordem-titulo { font-weight: 600; margin-bottom: 10px; }
+.tk-ordem-titulo small { font-weight: 400; margin-left: 8px; }
+.tk-ordem-linha { display: flex; flex-wrap: wrap; gap: 10px; }
+.tk-f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; }
+.tk-f select { height: 32px; min-width: 190px; padding: 0 8px; font-size: 13px; font-weight: 400; background: var(--mooduo-surface);
+  border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md); }
+.tk-ordem-acoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }

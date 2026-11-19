@@ -41,11 +41,44 @@
           <div class="o-field"><span class="o-label">Modelo</span><span class="o-readonly mono">{{ info.model }}</span></div>
         </div>
         <div class="o-group">
-          <div class="o-field"><span class="o-label">Ordem</span><span class="o-readonly mono">{{ info.order }}</span></div>
+          <div class="o-field"><span class="o-label">Ordem das listas</span><span class="o-readonly mono">{{ info.order }}{% if info.order_custom %} <span class="o-tag o-tag-custom">ajustada</span>{% endif %}</span></div>
           <div class="o-field"><span class="o-label">Tipo</span><span class="o-readonly">{% if info.kind == 'personalizado' %}<span class="o-tag o-tag-custom">{{ info.kind_label }}</span>{% else %}{{ info.kind_label }}{% endif %}</span></div>
           <div class="o-field"><span class="o-label">Em aplicativos</span><span class="o-readonly mono">{{ info.module }}</span></div>
         </div>
       </div>
+
+      <form class="tk-ordem" method="post" action="{{ BASE }}/modelos/{{ info.model }}/ordem">
+        <link rel="stylesheet" href="/static/tecnico-ordem.css?v={{ version }}">
+        <div class="tk-ordem-titulo">Ordenação padrão das listas <small class="o-muted">vale para as telas de lista, a exportação e as buscas deste modelo</small></div>
+        {% set a1 = ordem_atual[0] if ordem_atual|length > 0 else ('', 'asc') %}
+        {% set a2 = ordem_atual[1] if ordem_atual|length > 1 else ('', 'asc') %}
+        <div class="tk-ordem-linha">
+          <label class="tk-f"><span>Ordenar por</span>
+            <select name="campo1" aria-label="Ordenar por">
+              {% for n, rot in ordem_opcoes %}<option value="{{ n }}" {% if n == a1[0] %}selected{% endif %}>{{ rot }}</option>{% endfor %}
+            </select></label>
+          <label class="tk-f"><span>Direção</span>
+            <select name="dir1" aria-label="Direção">
+              <option value="asc" {% if a1[1] == 'asc' %}selected{% endif %}>Crescente (A–Z, mais antigo primeiro)</option>
+              <option value="desc" {% if a1[1] == 'desc' %}selected{% endif %}>Decrescente (Z–A, mais recente primeiro)</option>
+            </select></label>
+          <label class="tk-f"><span>Depois por</span>
+            <select name="campo2" aria-label="Depois por">
+              <option value="">—</option>
+              {% for n, rot in ordem_opcoes %}<option value="{{ n }}" {% if n == a2[0] %}selected{% endif %}>{{ rot }}</option>{% endfor %}
+            </select></label>
+          <label class="tk-f"><span>Direção</span>
+            <select name="dir2" aria-label="Direção do segundo campo">
+              <option value="asc" {% if a2[1] == 'asc' %}selected{% endif %}>Crescente</option>
+              <option value="desc" {% if a2[1] == 'desc' %}selected{% endif %}>Decrescente</option>
+            </select></label>
+        </div>
+        <div class="tk-ordem-acoes">
+          <button class="o-btn o-btn-primary" type="submit">Salvar ordenação</button>
+          <button class="o-btn o-btn-secondary" type="submit" name="atalho" value="recentes" title="Data de criação decrescente (ou ID, se o modelo não guarda a data)">Mais recentes primeiro</button>
+          {% if info.order_custom %}<button class="o-btn o-btn-secondary" type="submit" name="restaurar" value="1">Restaurar o padrão do código ({{ info.order_base }})</button>{% endif %}
+        </div>
+      </form>
 
       <div class="o-notebook" data-tabs>
         <div class="o-notebook-headers" role="tablist">

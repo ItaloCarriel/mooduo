@@ -259,6 +259,7 @@ def load(conn) -> None:
         registry.get(r["model"])._add_field(r["name"], fld)
         _state["attached"].setdefault(r["model"], set()).add(r["name"])
     _apply_overrides(conn)
+    _apply_orders(conn)
     _state["gen"] = conn.execute("SELECT n FROM studio_generation").fetchone()[0]
     for fn in _state["listeners"]:
         fn()
@@ -305,6 +306,28 @@ def _apply_overrides(conn) -> None:
                 novo = F.Selection(opts, fld.string, required=fld.required, default=fld.default, readonly=fld.readonly,
                                    index=fld.index, help=fld.help, company_dependent=fld.company_dependent)
                 cls._add_field(r["name"], novo)
+
+
+def _apply_orders(conn) -> None:
+    """Ordenação padrão das listas por modelo (Configurações › Técnico › Modelos). O `_order` do código é guardado
+    e volta quando o ajuste some."""
+    orig = _state.setdefault("orig_order", {})
+    for model, ordem in list(orig.items()):
+        cls = registry.get(model) if model in registry else None
+        if cls is not None:
+            cls._order = ordem
+    orig.clear()
+    if conn.execute("SELECT to_regclass('studio_model_order')").fetchone()[0] is None:
+        return
+    for r in _rows(conn, "SELECT model, ordem FROM studio_model_order"):
+        cls = registry.get(r["model"]) if r["model"] in registry else None
+        if cls is None:
+            continue
+        nomes = [c.split()[0] for c in r["ordem"].split(",") if c.split()]
+        if not nomes or any(n not in cls._fields for n in nomes):      # campo que sumiu: fica a ordem do código
+            continue
+        orig[r["model"]] = cls._order
+        cls._order = r["ordem"]
 
 
 def ensure_loaded(conn) -> None:

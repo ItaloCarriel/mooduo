@@ -1,0 +1,80 @@
+"""Validação local contra os XSD OFICIAIS, antes de qualquer envio.
+
+Os pacotes ficam em ``emissor/xsd/<documento>/<pacote>/`` (ou onde ``MOODUO_FISCAL_XSD`` apontar), exatamente
+como a SEFAZ/Portal os distribui. Aqui não existe nenhum schema escrito à mão: se o arquivo oficial não
+está lá, :class:`ErroArtefatoAusente` diz o que baixar e onde pôr.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from functools import lru_cache
+from pathlib import Path
+
+from lxml import etree
+
+from .assinatura import NS_DSIG
+from .erros import ErroArtefatoAusente, ErroConfiguracao, ErroSchema
+from .matriz import Pacote, pacote_vigente
+
+
+def _instrucao(p: Pacote, arquivo: str) -> str:
+    return (f"Falta o XSD oficial {arquivo!r} do pacote {p.id} ({p.rotulo}). Coloque o pacote extraído em "
+            f"{p.pasta} (rode scripts/fiscal_baixar_artefatos.py ou veja emissor/xsd/LEIAME.md).")
+
+
+def tem_assinatura(raiz) -> bool:
+    return raiz.find(f".//{{{NS_DSIG}}}Signature") is not None or raiz.tag == f"{{{NS_DSIG}}}Signature"
+
+
+def arquivo_xsd(p: Pacote, papel: str, *, assinado: bool) -> Path:
+    """Arquivo de entrada do XSD para o ``papel`` (nfe, envio, proc, evento, ...), escolhido pela matriz."""
+    entrada = p.xsd.get(papel)
+    if entrada is None:
+        raise ErroConfiguracao(f"{p.documento}/{p.id}: a matriz não define o papel {papel!r} (há: {sorted(p.xsd)})")
+    if isinstance(entrada, dict):
+        entrada = entrada["assinado" if assinado else "sem_assinatura"]
+    caminho = p.pasta / entrada
+    if not caminho.is_file():
+        raise ErroArtefatoAusente(_instrucao(p, entrada))
+    return caminho
+
+
+@lru_cache(maxsize=32)
+def _schema(caminho: str) -> etree.XMLSchema:
+    try:
+        return etree.XMLSchema(etree.parse(caminho))
+    except etree.XMLSchemaParseError as erro:
+        raise ErroArtefatoAusente(f"XSD oficial ilegível ou incompleto em {caminho}: {erro}. Confira se o pacote "
+                                  "foi extraído inteiro (os XSD se incluem entre si).") from erro
+
+
+def validar(xml: bytes | str | etree._Element, documento: str, papel: str, *, em: dt.date | None = None,
+            pacote: str | None = None) -> Pacote:
+    """Valida ``xml`` no XSD do ``papel``. Devolve o pacote usado; levanta :class:`ErroSchema` com todas as
+    violações (linha e texto do próprio validador)."""
+    p = pacote_vigente(documento, em, forcar=pacote)
+    if isinstance(xml, (bytes, str)):
+        raiz = etree.fromstring(xml.encode() if isinstance(xml, str) else xml)
+    else:
+        raiz = xml
+    schema = _schema(str(arquivo_xsd(p, papel, assinado=tem_assinatura(raiz))))
+    if not schema.validate(raiz):
+        erros = [(e.line, e.message) for e in schema.error_log]
+        raise ErroSchema(f"{p.rotulo}: o XML não passou no XSD oficial {p.id} ({len(erros)} problema(s)): "
+                         f"{erros[0][1]}", erros)
+    return p
+
+
+def faltando(documento: str | None = None) -> list[str]:
+    """Arquivos de entrada de XSD que a matriz espera e ainda não estão em ``emissor/xsd`` (para o --conferir)."""
+    from .matriz import documentos, pacotes
+
+    out = []
+    for doc in ([documento] if documento else documentos()):
+        for p in pacotes(doc):
+            for papel, entrada in p.xsd.items():
+                for nome in (entrada.values() if isinstance(entrada, dict) else [entrada]):
+                    if not (p.pasta / nome).is_file():
+                        out.append(f"{doc}/{p.id}/{nome}")
+    return sorted(set(out))

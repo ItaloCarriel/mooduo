@@ -1,0 +1,71 @@
+"""Roteamento por UF: documento + UF + serviço + ambiente -> URL do autorizador.
+
+Lê ``config/autorizadores.yaml``. Palpite nunca: UF sem entrada levanta ``ErroConfiguracao``; URL ainda não
+conferida (``verificado: false``) só é entregue em homologação e é recusada em produção.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from functools import lru_cache
+
+import yaml
+
+from .erros import ErroConfiguracao
+from .matriz import PASTA_CONFIG
+
+PRODUCAO, HOMOLOGACAO = 1, 2
+
+
+@dataclass(frozen=True)
+class Destino:
+    url: str
+    autorizador: str
+    verificado: bool
+
+
+@lru_cache(maxsize=4)
+def _tabela(caminho: str) -> dict:
+    with open(caminho, encoding="utf-8") as f:
+        return yaml.safe_load(f) or {}
+
+
+def tabela() -> dict:
+    return _tabela(os.getenv("MOODUO_FISCAL_AUTORIZADORES", str(PASTA_CONFIG / "autorizadores.yaml")))
+
+
+def autorizador_da_uf(documento: str, uf: str) -> tuple[str, bool]:
+    """``(autorizador, verificado)`` da UF. ``verificado`` é falso se a própria UF ou o endereço está por conferir."""
+    entrada = (tabela().get("uf_autorizador") or {}).get(documento, {}).get(uf.upper())
+    if not entrada:
+        raise ErroConfiguracao(f"{documento}: nenhum autorizador configurado para a UF {uf.upper()}. Preencha "
+                               "uf_autorizador em emissor/config/autorizadores.yaml a partir da Relação de "
+                               "Webservices oficial.")
+    return entrada["autorizador"], not entrada.get("verificar", False)
+
+
+def destino(documento: str, uf: str, servico: str, ambiente: int, *, autorizador: str | None = None) -> Destino:
+    """URL do ``servico`` (autorizacao, retautorizacao, consulta, status, evento, inutilizacao...)."""
+    if ambiente not in (PRODUCAO, HOMOLOGACAO):
+        raise ErroConfiguracao(f"ambiente inválido: {ambiente!r} (1 = produção, 2 = homologação)")
+    uf_ok = True
+    if autorizador is None:
+        autorizador, uf_ok = autorizador_da_uf(documento, uf)
+    bloco = ((tabela().get("autorizadores") or {}).get(autorizador) or {}).get(documento)
+    if not bloco or not bloco.get(ambiente):
+        raise ErroConfiguracao(f"{documento}: o autorizador {autorizador} não tem URLs configuradas para o "
+                               f"ambiente {ambiente}.")
+    url = bloco[ambiente].get(servico)
+    if not url:
+        raise ErroConfiguracao(f"{documento}: o autorizador {autorizador} não tem o serviço {servico!r}.")
+    verificado = bool(bloco.get("verificado")) and uf_ok
+    if ambiente == PRODUCAO and not verificado:
+        raise ErroConfiguracao(f"{documento}/{autorizador}/{servico}: URL ainda não conferida na Relação de "
+                               "Webservices oficial; produção bloqueada. Confira e marque verificado: true em "
+                               "emissor/config/autorizadores.yaml.")
+    return Destino(url=url, autorizador=autorizador, verificado=verificado)
+
+
+def contingencias(documento: str) -> list[str]:
+    return list((tabela().get("contingencia") or {}).get(documento, []))

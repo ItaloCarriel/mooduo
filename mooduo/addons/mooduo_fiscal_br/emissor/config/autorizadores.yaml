@@ -1,0 +1,74 @@
+# Autorizadores e URLs dos webservices — DADO DE CONFIGURAÇÃO, não código.
+#
+# FONTE OFICIAL: "Relação de Webservices" do Portal Nacional da NF-e / NFC-e / CT-e / MDF-e (e do SVRS). As URLs
+# mudam de tempos em tempos; esta tabela só vale depois de conferida com a relação vigente.
+#
+#   verificado: false  -> o emissor RECUSA usar a URL em PRODUÇÃO e só a usa em homologação (e avisa).
+#   Quando conferir uma entrada na relação oficial, troque para `verificado: true` e anote a data em `conferido_em`.
+#
+# O mapa uf_autorizador diz qual autorizador atende cada UF por documento. UF ausente = erro explícito
+# (ErroConfiguracao), nunca um palpite.
+
+ambientes: {producao: 1, homologacao: 2}
+
+autorizadores:
+  SVRS:
+    nfe:
+      verificado: false
+      1:
+        autorizacao: https://nfe.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx
+        retautorizacao: https://nfe.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx
+        consulta: https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx
+        status: https://nfe.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx
+        evento: https://nfe.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx
+        inutilizacao: https://nfe.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx
+      2:
+        autorizacao: https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx
+        retautorizacao: https://nfe-homologacao.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx
+        consulta: https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx
+        status: https://nfe-homologacao.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx
+        evento: https://nfe-homologacao.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx
+        inutilizacao: https://nfe-homologacao.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx
+    nfce:
+      verificado: false
+      1:
+        autorizacao: https://nfce.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx
+        retautorizacao: https://nfce.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx
+        consulta: https://nfce.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx
+        status: https://nfce.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx
+        evento: https://nfce.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx
+      2:
+        autorizacao: https://nfce-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx
+        retautorizacao: https://nfce-homologacao.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx
+        consulta: https://nfce-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx
+        status: https://nfce-homologacao.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx
+        evento: https://nfce-homologacao.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx
+  SVC-AN:
+    nfe:
+      verificado: false
+      1:
+        autorizacao: https://www.svc.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx
+        retautorizacao: https://www.svc.fazenda.gov.br/NFeRetAutorizacao4/NFeRetAutorizacao4.asmx
+        consulta: https://www.svc.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx
+        status: https://www.svc.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx
+        evento: https://www.svc.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx
+      2:
+        autorizacao: https://hom.svc.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx
+        retautorizacao: https://hom.svc.fazenda.gov.br/NFeRetAutorizacao4/NFeRetAutorizacao4.asmx
+        consulta: https://hom.svc.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx
+        status: https://hom.svc.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx
+        evento: https://hom.svc.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx
+
+# UF -> autorizador por documento. Preencher/conferir com a Relação de Webservices oficial.
+# Rondônia entrou como SVRS para NF-e/NFC-e por conhecimento do desenvolvedor, NÃO conferido (por isso
+# `verificar`): produção só depois de confirmar na relação oficial.
+uf_autorizador:
+  nfe:
+    RO: {autorizador: SVRS, verificar: true}
+  nfce:
+    RO: {autorizador: SVRS, verificar: true}
+  # cte / mdfe / nfse_nacional: preencher na fase do documento, a partir das relações oficiais.
+
+# Contingência (o que cada modalidade usa quando a UF não responde). SVC-AN/SVC-RS são autorizadores próprios.
+contingencia:
+  nfe: [SVC-AN, SVC-RS]

@@ -70,12 +70,16 @@ def _uuid(valor: str | None) -> uuid.UUID | None:
 def _filtros(request: Request, chave: str) -> dict:
     """Filtros da tela. O atalho de período (mês, trimestre, ano…) manda nas datas; sem atalho nem datas, ano até hoje."""
     q = request.query_params
-    periodo = q.get("periodo") or ("personalizado" if (q.get("de") or q.get("ate")) else "ano_hoje")
-    datas = R.periodo_por_atalho(periodo)
-    if datas is None:
-        periodo = "personalizado"
-        datas = R.periodo(_data(q.get("de")), _data(q.get("ate")))
-    de, ate = datas
+    if chave == "balanco":                      # posição numa data: não há período
+        periodo, ate = "personalizado", _data(q.get("ate")) or dt.date.today()
+        de = dt.date(ate.year, 1, 1)
+    else:
+        periodo = q.get("periodo") or ("personalizado" if (q.get("de") or q.get("ate")) else "ano_hoje")
+        datas = R.periodo_por_atalho(periodo)
+        if datas is None:
+            periodo = "personalizado"
+            datas = R.periodo(_data(q.get("de")), _data(q.get("ate")))
+        de, ate = datas
     f = {
         "periodo": periodo, "de": de, "ate": ate,
         "comparar": q.get("comparar") if q.get("comparar") in ("anterior", "ano", "mensal") else "",
@@ -85,7 +89,20 @@ def _filtros(request: Request, chave: str) -> dict:
         "conta": _uuid(q.get("conta")) if chave == "razao" else None,
     }
     f["av"] = (q.get("av") != "nao") if not f["comparar"] else (q.get("av") == "sim")
+    if chave == "balanco":
+        f["posicoes"] = _posicoes(f)
     return f
+
+
+def _posicoes(f: dict) -> list[tuple[str, str, bool]]:
+    """Atalhos de data do balanço: hoje e o fim do mês, do trimestre e do ano anteriores."""
+    hoje = dt.date.today()
+    mes = R.periodo_por_atalho("mes_anterior", hoje)[1]
+    tri = R.periodo_por_atalho("trimestre_anterior", hoje)[1]
+    ano = R.periodo_por_atalho("ano_anterior", hoje)[1]
+    extra = ("&rascunho=1" if f["rascunho"] else "") + "".join(f"&diario={d}" for d in f["diarios"])
+    itens = [("Hoje", hoje), ("Fim do mês anterior", mes), ("Fim do trimestre anterior", tri), ("Fim do ano anterior", ano)]
+    return [(nome, f"/financeiro/relatorios/balanco?ate={d.isoformat()}{extra}", d == f["ate"]) for nome, d in itens]
 
 
 def _doc(request: Request, chave: str):

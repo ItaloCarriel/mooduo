@@ -1,27 +1,34 @@
-{# Barra de filtros dos relatórios contábeis: o essencial na linha, o resto em "Mais filtros". #}
+{# Barra de filtros dos relatórios contábeis: controles compactos (rótulo dentro do campo), aplicam sozinhos. #}
 {% macro barra(doc, f) %}
 {% set chave = doc.chave %}
 {% set mais_n = (1 if f.diarios else 0) + (1 if f.rascunho else 0) + ((1 if f.detalhe != 'grupos' else 0) + (1 if ((f.av and f.comparar) or (not f.av and not f.comparar)) else 0) if chave == 'dre' else 0) %}
 <form class="fin-rel-filtros" method="get" action="/financeiro/relatorios/{{ chave }}" data-fin-filtros>
-  <label>Período
+  {% if chave == 'balanco' %}
+  <div class="fin-chips" role="group" aria-label="Atalhos de data">
+    {% for nome, url, ativo in f.posicoes %}<a class="fin-chip {% if ativo %}on{% endif %}" href="{{ url }}">{{ nome }}</a>{% endfor %}
+  </div>
+  <label class="fin-f"><span>Posição em</span><input type="date" name="ate" value="{{ f.ate.isoformat() }}"></label>
+  {% else %}
+  <label class="fin-f"><span>Período</span>
     <select name="periodo" data-fin-periodo>
       {% for k, nome in f.periodos %}<option value="{{ k }}" {% if k == f.periodo %}selected{% endif %}>{{ nome }}</option>{% endfor %}
     </select>
   </label>
-  {% if chave != 'balanco' %}<label>De <input type="date" name="de" value="{{ f.de.isoformat() }}" data-fin-data></label>{% endif %}
-  <label>{{ 'Posição em' if chave == 'balanco' else 'Até' }} <input type="date" name="ate" value="{{ f.ate.isoformat() }}" data-fin-data></label>
+  <label class="fin-f"><span>De</span><input type="date" name="de" value="{{ f.de.isoformat() }}" data-fin-data></label>
+  <label class="fin-f"><span>Até</span><input type="date" name="ate" value="{{ f.ate.isoformat() }}" data-fin-data></label>
+  {% endif %}
   {% if chave == 'dre' %}
-  <label>Colunas
-    <select name="comparar" data-fin-auto>
+  <label class="fin-f"><span>Colunas</span>
+    <select name="comparar">
       <option value="" {% if not f.comparar %}selected{% endif %}>Só o período</option>
       <option value="anterior" {% if f.comparar == 'anterior' %}selected{% endif %}>Comparar com o período anterior</option>
-      <option value="ano" {% if f.comparar == 'ano' %}selected{% endif %}>Comparar com o mesmo período do ano anterior</option>
+      <option value="ano" {% if f.comparar == 'ano' %}selected{% endif %}>Comparar com o ano anterior</option>
       <option value="mensal" {% if f.comparar == 'mensal' %}selected{% endif %}>Mês a mês</option>
     </select>
   </label>
   {% endif %}
   {% if chave == 'razao' %}
-  <label class="fin-rel-conta">Conta
+  <label class="fin-rel-conta" data-fin-sem-auto>Conta
     <div class="o-rel{% if doc.conta %} has-value{% endif %}" data-rel="many2one" data-model="fin.conta" data-source="" data-field="conta_id" data-input-name="conta" data-title="Conta">
       <div class="o-rel-control">
         <input type="text" class="o-rel-input" value="{{ doc.conta.nome if doc.conta else '' }}" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" placeholder="Todas as contas" aria-label="Conta">
@@ -50,7 +57,7 @@
           <option value="contas" {% if f.detalhe == 'contas' %}selected{% endif %}>Por conta</option>
         </select>
       </label>
-      {% if chave == 'dre' and f.comparar != 'mensal' %}
+      {% if f.comparar != 'mensal' %}
       <label>Análise
         <select name="av">
           <option value="sim" {% if f.av %}selected{% endif %}>Mostrar % da receita líquida</option>
@@ -62,6 +69,7 @@
       <label class="fin-rel-check"><input type="checkbox" name="rascunho" value="1" {% if f.rascunho %}checked{% endif %}> Incluir lançamentos em rascunho</label>
     </div>
   </details>
-  <button class="o-btn o-btn-primary" type="submit">Aplicar</button>
+  {% if chave == 'razao' %}<button class="o-btn o-btn-primary" type="submit">Aplicar</button>{% endif %}
+  <noscript><button class="o-btn o-btn-primary" type="submit">Aplicar</button></noscript>
 </form>
 {% endmacro %}

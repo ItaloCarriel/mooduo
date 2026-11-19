@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="/static/financeiro-rel.css?v={{ version }}">
 <div class="o-content fin-rel">
   {{ filtros.barra(doc, f) }}
-  <p class="fin-rel-nota">{{ doc.nota }} Valores em reais, de {{ doc.de.strftime('%d/%m/%Y') }} a {{ doc.ate.strftime('%d/%m/%Y') }}{% if f.rascunho %}, com lançamentos em rascunho{% endif %}.</p>
+  <p class="fin-rel-nota">{{ doc.nota }} Valores em reais, {% if doc.chave == 'balanco' %}posição em {{ doc.ate.strftime('%d/%m/%Y') }}{% else %}de {{ doc.de.strftime('%d/%m/%Y') }} a {{ doc.ate.strftime('%d/%m/%Y') }}{% endif %}{% if f.rascunho %}, com lançamentos em rascunho{% endif %}.</p>
   {% if doc.linhas %}
   <table class="o-list fin-rel-tabela">
     <thead>

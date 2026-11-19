@@ -13,8 +13,10 @@
         i.addEventListener("input", function () { periodo.value = "personalizado"; });
       });
     }
-    Array.prototype.forEach.call(form.querySelectorAll("[data-fin-auto]"), function (s) {
-      s.addEventListener("change", function () { form.submit(); });
+    form.addEventListener("change", function (ev) {
+      if (periodo && ev.target === periodo && periodo.value === "personalizado") return;   // espera as datas
+      if (ev.target.closest("[data-fin-sem-auto]")) return;                                 // a conta do razão usa o botão
+      form.submit();
     });
   }
 

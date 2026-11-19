@@ -96,11 +96,11 @@ def test_compativel_com_a_assinatura_da_manifestacao(par):
 
 # --------------------------------------------------------------------------- matriz de versões
 def test_matriz_escolhe_pacote_pela_vigencia():
-    assert matriz.pacote_vigente("nfe", dt.date(2026, 8, 2)).id == "PL_009_V4"
-    assert matriz.pacote_vigente("nfe", dt.date(2026, 8, 3)).id == "PL_010"
-    assert matriz.pacote_vigente("nfe", dt.date(2026, 8, 3)).nt == "2025.002-RTC"
+    assert matriz.pacote_vigente("nfe", dt.date(2026, 8, 2)).id == "PL_009g"
+    assert matriz.pacote_vigente("nfe", dt.date(2026, 8, 3)).id == "PL_010h"
+    assert "2025.002" in matriz.pacote_vigente("nfe", dt.date(2026, 8, 3)).nt
     # homologar o leiaute novo antes da vigência
-    assert matriz.pacote_vigente("nfe", dt.date(2026, 1, 1), forcar="PL_010").id == "PL_010"
+    assert matriz.pacote_vigente("nfe", dt.date(2026, 1, 1), forcar="PL_010h").id == "PL_010h"
     with pytest.raises(ErroConfiguracao):
         matriz.pacote_vigente("nfe", forcar="PL_999")
     with pytest.raises(ErroConfiguracao):
@@ -132,12 +132,12 @@ def pasta_xsd(tmp_path, monkeypatch):
 def test_xsd_ausente_explica_onde_colocar(pasta_xsd):
     with pytest.raises(ErroArtefatoAusente) as e:
         xsd.validar(nfe_xml(), "nfe", "nfe", em=dt.date(2026, 1, 1))
-    assert "PL_009_V4" in str(e.value) and str(pasta_xsd) in str(e.value)
-    assert "nfe/PL_009_V4/nfe_v4.00.xsd" in xsd.faltando("nfe")
+    assert "PL_009g" in str(e.value) and str(pasta_xsd) in str(e.value)
+    assert "nfe/PL_009g/nfe_v4.00.xsd" in xsd.faltando("nfe")
 
 
 def test_xsd_valida_e_aponta_erro(pasta_xsd, par):
-    pasta = pasta_xsd / "nfe" / "PL_009_V4"
+    pasta = pasta_xsd / "nfe" / "PL_009g"
     pasta.mkdir(parents=True)
     (pasta / "nfe_v4.00.xsd").write_text(XSD_SEM)
     xsd.validar(nfe_xml(), "nfe", "nfe", em=dt.date(2026, 1, 1))
@@ -148,18 +148,72 @@ def test_xsd_valida_e_aponta_erro(pasta_xsd, par):
 
 
 def test_xsd_escolhido_pela_presenca_de_assinatura(pasta_xsd, par):
-    """CT-e: o papel 'cte' tem um XSD para o XML sem assinatura e outro para o assinado."""
-    p = matriz.pacote_vigente("cte")
+    """Papel com dois XSD ({assinado, sem_assinatura}): o validador escolhe pela presença de <ds:Signature>."""
+    import dataclasses
+
+    p = dataclasses.replace(matriz.pacote_vigente("cte"), xsd={"cte": {"sem_assinatura": "a.xsd", "assinado": "b.xsd"}})
     assert xsd.tem_assinatura(nfe_xml()) is False
     assinado = nfe_xml()
     assinatura.assinar(assinado, id_referencia=f"NFe{CHAVE}", assinador=assinatura.AssinadorA1(*par), algoritmo="sha1")
     assert xsd.tem_assinatura(assinado) is True
-    pasta = pasta_xsd / "cte" / p.id
-    pasta.mkdir(parents=True)
-    with pytest.raises(ErroArtefatoAusente, match="cte_v4.00.xsd"):
-        xsd.arquivo_xsd(p, "cte", assinado=False)
-    with pytest.raises(ErroArtefatoAusente, match="procCTe_v4.00.xsd"):
+    p.pasta.mkdir(parents=True)
+    (p.pasta / "a.xsd").write_text(XSD_SEM)
+    (p.pasta / "b.xsd").write_text(XSD_SEM)
+    assert xsd.arquivo_xsd(p, "cte", assinado=False).name == "a.xsd"
+    assert xsd.arquivo_xsd(p, "cte", assinado=True).name == "b.xsd"
+    (p.pasta / "b.xsd").unlink()
+    with pytest.raises(ErroArtefatoAusente, match="b.xsd"):
         xsd.arquivo_xsd(p, "cte", assinado=True)
+
+
+# --------------------------------------------------------------------------- contrato com os XSD OFICIAIS instalados
+@pytest.fixture
+def xsd_oficial():
+    xsd._schema.cache_clear()
+    if xsd.faltando():
+        pytest.skip("pacotes XSD oficiais não instalados (scripts/fiscal_baixar_artefatos.py --instalar-todos)")
+
+
+def test_todos_os_xsd_da_matriz_existem_e_compilam(xsd_oficial):
+    from lxml import etree as et
+
+    for doc in matriz.documentos():
+        for p in matriz.pacotes(doc):
+            for papel in p.xsd:
+                for assinado in (False, True):
+                    et.XMLSchema(et.parse(str(xsd.arquivo_xsd(p, papel, assinado=assinado))))
+
+
+def test_todos_os_xsd_instalados_compilam(xsd_oficial):
+    """Todo .xsd das pastas oficiais compila (pega mistura de pacotes de eventos, includes quebrados)."""
+    from lxml import etree as et
+
+    n = 0
+    for pasta in {p.pasta for d in matriz.documentos() for p in matriz.pacotes(d)}:
+        for f in pasta.rglob("*.xsd"):
+            et.XMLSchema(et.parse(str(f)))
+            n += 1
+    assert n > 150
+
+
+def test_valida_mensagem_real_contra_o_xsd_oficial(xsd_oficial):
+    ok = f'<consStatServ xmlns="{NS}" versao="4.00"><tpAmb>2</tpAmb><cUF>11</cUF><xServ>STATUS</xServ></consStatServ>'
+    xsd.validar(ok, "nfe", "status_servico", em=dt.date(2026, 11, 19))
+    xsd.validar(ok, "nfce", "status_servico", em=dt.date(2026, 11, 19))     # NFC-e usa a pasta da NF-e
+    ruim = ok.replace("<tpAmb>2</tpAmb>", "<tpAmb>9</tpAmb>")
+    with pytest.raises(ErroSchema) as e:
+        xsd.validar(ruim, "nfe", "status_servico", em=dt.date(2026, 11, 19))
+    assert "tpAmb" in e.value.erros[0][1]
+
+
+def test_xsd_de_eventos_por_tipo(xsd_oficial):
+    p = matriz.pacote_vigente("nfe", dt.date(2026, 11, 19))
+    assert p.id == "PL_010h"
+    assert xsd.arquivo_evento(p, "110111").parent.name == "evento_cancelamento"
+    assert xsd.arquivo_evento(p, "110110").parent.name == "evento_cce"
+    assert xsd.arquivo_evento(p, "112110").parent.name == "evento_rtc"          # evento da Reforma Tributária
+    with pytest.raises(ErroArtefatoAusente):
+        xsd.arquivo_evento(p, "999999")
 
 
 # --------------------------------------------------------------------------- roteamento

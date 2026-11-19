@@ -1,60 +1,73 @@
 # Matriz de versões do emissor fiscal: leiaute x pacote XSD x NT x vigência.
 #
-# É CONFIGURAÇÃO, não código: trocar de pacote (ex.: entrada de uma NT) é editar este arquivo e colocar o
-# pacote oficial em emissor/xsd/<documento>/<pacote>/. Nada aqui valida nada sozinho; quem valida é o XSD oficial.
+# É CONFIGURAÇÃO, não código: trocar de pacote (entrada de uma NT) é editar este arquivo, ajustar
+# fontes_xsd.yaml e rodar scripts/fiscal_baixar_artefatos.py --instalar <doc>/<pacote>. Nada aqui valida nada
+# sozinho; quem valida é o XSD oficial.
 #
-# Campos de cada pacote
-#   id                 nome da pasta em emissor/xsd/<documento>/ (o do pacote oficial, ex.: PL_009_V4)
-#   nt                 nota técnica que o introduziu (texto livre; "base" = leiaute original do MOC)
+# Pacote
+#   id                 pasta em emissor/xsd/<documento>/ (a mesma chave de fontes_xsd.yaml)
+#   nt                 nota(s) técnica(s) que o introduziram
 #   vigencia_inicio    primeiro dia em que o pacote vale para quem EMITE; null = já vigente
 #   vigencia_fim       último dia; null = sem fim definido
-#   xsd                papel -> arquivo de entrada do XSD (dentro da pasta do pacote). Se o papel for um mapa
-#                      {assinado: x, sem_assinatura: y}, o validador escolhe pela presença de <ds:Signature>.
-#   verificar          true = o dado foi informado sem conferência no pacote/NT oficial; o script
-#                      scripts/fiscal_baixar_artefatos.py --conferir lista o que sobrou por conferir.
-#
-# Campos do documento
-#   algoritmo_assinatura   sha1 | sha256, conforme o MOC do documento (verificar = ainda por conferir no MOC)
+#   xsd                papel -> arquivo de entrada (caminho relativo à pasta do pacote; eventos ficam em subpastas)
+#                      Se o papel for {assinado:, sem_assinatura:}, o validador escolhe pela presença de <ds:Signature>.
+#   verificar          true = vigência/dado ainda por conferir na NT oficial (os ARQUIVOS já foram conferidos na
+#                      instalação: scripts/fiscal_baixar_artefatos.py --conferir)
+# Documento
+#   algoritmo_assinatura   sha1 | sha256, conforme o MOC do documento
 #   elemento_assinado      tag com o atributo Id que recebe a assinatura
-#   namespace              namespace do leiaute
+#   pasta_documento        (opcional) pasta de xsd/ quando o documento usa o pacote de outro (NFC-e usa o da NF-e)
 
 documentos:
   nfe:
     rotulo: NF-e (modelo 55)
     namespace: http://www.portalfiscal.inf.br/nfe
     versao_leiaute: "4.00"
-    algoritmo_assinatura: sha1          # MOC NF-e 4.00 (mesmo que mooduo_dfe usa na manifestação)
+    algoritmo_assinatura: sha1          # MOC NF-e 4.00 (o mesmo que mooduo_dfe usa na manifestação)
     elemento_assinado: infNFe
     pacotes:
-      - id: PL_009_V4
-        nt: base
+      - id: PL_009g
+        nt: "2020.005 v1.20 (leiaute 4.00 sem IBS/CBS)"
         vigencia_inicio: null
-        xsd: {nfe: nfe_v4.00.xsd, envio: enviNFe_v4.00.xsd, proc: procNFe_v4.00.xsd, evento: envEvento_v1.00.xsd,
-              consulta_situacao: consSitNFe_v4.00.xsd}
-        verificar: true                 # nomes dos arquivos de entrada conforme o pacote; conferir ao baixar
-      - id: PL_010                      # "PL_010 ou equivalente" da NT 2025.002-RTC (IBS, CBS, IS)
-        nt: "2025.002-RTC"
-        vigencia_inicio: "2026-08-03"   # informado: IBS/CBS obrigatórios em produção para CRT=3 a partir desta data
-        xsd: {nfe: nfe_v4.00.xsd, envio: enviNFe_v4.00.xsd, proc: procNFe_v4.00.xsd, evento: envEvento_v1.00.xsd,
-              consulta_situacao: consSitNFe_v4.00.xsd}
-        verificar: true                 # nome real do pacote, vigência e leiaute dos grupos UB/VB: conferir na NT oficial
+        vigencia_fim: "2026-08-02"
+        xsd: &xsd_nfe
+          nfe: nfe_v4.00.xsd
+          envio: enviNFe_v4.00.xsd
+          retorno_envio: retEnviNFe_v4.00.xsd
+          proc: procNFe_v4.00.xsd
+          consulta_recibo: consReciNFe_v4.00.xsd
+          consulta_situacao: consSitNFe_v4.00.xsd
+          status_servico: consStatServ_v4.00.xsd
+          inutilizacao: inutNFe_v4.00.xsd
+          evento: evento/envEvento_v1.00.xsd
+          evento_cancelamento: evento_cancelamento/envEventoCancNFe_v1.00.xsd
+          evento_cce: evento_cce/envCCe_v1.00.xsd
+          evento_epec: evento_epec/envEPEC_v1.00.xsd
+        verificar: false
+      - id: PL_010h
+        nt: "2025.002 v1.50 (RTC: IBS/CBS/IS); NT 2026.005, 2026.006, 2026.008; publicado em 13/11/2026"
+        vigencia_inicio: "2026-08-03"   # informado pelo usuário: IBS/CBS obrigatórios em produção p/ CRT=3; conferir na NT
+        xsd: *xsd_nfe
+        verificar: true
 
   nfce:
     rotulo: NFC-e (modelo 65)
+    pasta_documento: nfe                # o leiaute é o da NF-e: mesmo pacote, mesma pasta
     namespace: http://www.portalfiscal.inf.br/nfe
     versao_leiaute: "4.00"
     algoritmo_assinatura: sha1
     elemento_assinado: infNFe
     pacotes:
-      - id: PL_009_V4
-        nt: base
+      - id: PL_009g
+        nt: "2020.005 v1.20"
         vigencia_inicio: null
-        xsd: {nfe: nfe_v4.00.xsd, envio: enviNFe_v4.00.xsd, proc: procNFe_v4.00.xsd, evento: envEvento_v1.00.xsd}
-        verificar: true
-      - id: PL_010
-        nt: "2025.002-RTC"
+        vigencia_fim: "2026-08-02"
+        xsd: *xsd_nfe
+        verificar: false
+      - id: PL_010h
+        nt: "2025.002 v1.50 (RTC)"
         vigencia_inicio: "2026-08-03"
-        xsd: {nfe: nfe_v4.00.xsd, envio: enviNFe_v4.00.xsd, proc: procNFe_v4.00.xsd, evento: envEvento_v1.00.xsd}
+        xsd: *xsd_nfe
         verificar: true
 
   cte:
@@ -65,15 +78,23 @@ documentos:
     elemento_assinado: infCte
     pacotes:
       - id: PL_CTe_400
-        nt: base
+        nt: "MOC 4.00 + NT 2026.005 (Simples Nacional/RTC) v1.00 corr; cumulativo"
         vigencia_inicio: null
         xsd:
-          cte: {sem_assinatura: cte_v4.00.xsd, assinado: procCTe_v4.00.xsd}   # escolha pela presença de ds:Signature
+          cte: cte_v4.00.xsd
           cte_os: cteOS_v4.00.xsd
+          cte_simplificado: cteSimp_v4.00.xsd
           gtve: GTVe_v4.00.xsd
           proc: procCTe_v4.00.xsd
-          evento: eventoCte_v1.00.xsd
-        verificar: true
+          proc_os: procCTeOS_v4.00.xsd
+          proc_simplificado: procCTeSimp_v4.00.xsd
+          proc_gtve: procGTVe_v4.00.xsd
+          retorno: retCTe_v4.00.xsd
+          consulta_situacao: consSitCTe_v4.00.xsd
+          status_servico: consStatServCTe_v4.00.xsd
+          evento: eventoCTe_v4.00.xsd
+          proc_evento: procEventoCTe_v4.00.xsd
+        verificar: true                 # vigência de cada NT do pacote por conferir; algoritmo de assinatura por conferir no MOC
 
   mdfe:
     rotulo: MDF-e
@@ -83,20 +104,32 @@ documentos:
     elemento_assinado: infMDFe
     pacotes:
       - id: PL_MDFe_300b
-        nt: base
+        nt: "MOC 3.00b + NT 2025.001 (cumulativo)"
         vigencia_inicio: null
-        xsd: {mdfe: mdfe_v3.00.xsd, proc: procMDFe_v3.00.xsd, evento: eventoMDFe_v3.00.xsd}
+        xsd:
+          mdfe: mdfe_v3.00.xsd
+          envio: enviMDFe_v3.00.xsd
+          retorno_envio: retEnviMDFe_v3.00.xsd
+          proc: procMDFe_v3.00.xsd
+          consulta_situacao: consSitMDFe_v3.00.xsd
+          status_servico: consStatServMDFe_v3.00.xsd
+          nao_encerrados: consMDFeNaoEnc_v3.00.xsd
+          evento: eventoMDFe_v3.00.xsd
+          proc_evento: procEventoMDFe_v3.00.xsd
         verificar: true
 
   nfse_nacional:
     rotulo: NFS-e Nacional (DPS / ADN)
     namespace: http://www.sped.fazenda.gov.br/nfse
-    versao_leiaute: "1.00"
-    algoritmo_assinatura: sha256        # verificar no leiaute da DPS (Portal da NFS-e Nacional)
+    versao_leiaute: "1.01"
+    algoritmo_assinatura: sha256        # por conferir no Anexo I / manual do contribuinte
     elemento_assinado: infDPS
     pacotes:
-      - id: DPS_NACIONAL_V1
-        nt: base
+      - id: SNNFSe_1.01
+        nt: "NFSe-ESQUEMAS_XSD v1.01 (09/02/2026)"
         vigencia_inicio: null
-        xsd: {dps: DPS_v1.00.xsd, nfse: NFSe_v1.00.xsd}
+        xsd:
+          dps: DPS_v1.01.xsd
+          nfse: NFSe_v1.01.xsd
+          evento: pedRegEvento_v1.01.xsd
         verificar: true

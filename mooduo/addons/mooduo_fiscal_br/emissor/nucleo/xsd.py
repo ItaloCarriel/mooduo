@@ -66,6 +66,16 @@ def validar(xml: bytes | str | etree._Element, documento: str, papel: str, *, em
     return p
 
 
+def arquivo_evento(p: Pacote, tp_evento: str) -> Path:
+    """XSD do ``detEvento`` de um tipo de evento (ex.: 110111 cancelamento, 112110 da RTC). Cada pacote de evento
+    mora em sua subpasta (``evento_*/``) com o seu ``tiposBasico``; o arquivo se chama ``e<tpEvento>_v*.xsd``."""
+    achados = sorted(p.pasta.glob(f"evento*/e{tp_evento}_v*.xsd"))
+    if not achados:
+        raise ErroArtefatoAusente(f"Não há XSD oficial do evento {tp_evento} no pacote {p.id} ({p.rotulo}). Confira "
+                                  f"se o pacote de eventos foi instalado em {p.pasta} (fontes_xsd.yaml).")
+    return achados[-1]   # RTC por último: evento_rtc/ traz a versão mais nova quando houver sobreposição
+
+
 def faltando(documento: str | None = None) -> list[str]:
     """Arquivos de entrada de XSD que a matriz espera e ainda não estão em ``emissor/xsd`` (para o --conferir)."""
     from .matriz import documentos, pacotes

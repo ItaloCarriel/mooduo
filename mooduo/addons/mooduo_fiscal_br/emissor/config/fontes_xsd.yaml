@@ -1,0 +1,51 @@
+# Origem OFICIAL de cada pacote XSD (consultada nos portais em 19/11/2026).
+# Cada fonte é um zip. As fontes de uma mesma `subpasta` são achatadas juntas, NA ORDEM (o arquivo posterior
+# substitui o de mesmo nome): é assim que a SEFAZ distribui, o pacote novo traz só o que mudou sobre o anterior.
+# Pacotes de EVENTO ficam em subpastas próprias porque cada um traz o seu tiposBasico_v1.03 (conteúdos diferentes
+# que não podem ser misturados). `somente_pasta` pega só uma pasta de dentro do zip.
+#
+#   Portal NF-e : https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=BMPFMBoln3w=  (Esquemas XML)
+#   Portal CT-e : https://dfe-portal.svrs.rs.gov.br/Cte/Documentos
+#   Portal MDF-e: https://dfe-portal.svrs.rs.gov.br/Mdfe/Documentos
+#   NFS-e Nac.  : https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual
+#
+# Para atualizar (nova NT): acrescente/troque a fonte, ajuste matriz_versoes.yaml e rode
+#   python scripts/fiscal_baixar_artefatos.py --instalar nfe/<pacote>
+
+pacotes:
+  nfe/PL_009g:
+    descricao: "PL 009g (leiaute 4.00 sem a Reforma Tributária) — NT 2020.005 v1.20"
+    fontes:
+      - {nome: PL_009g_V4_00_NT_2020_005_v120.zip, url: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=5YV2ASx7f0A="}
+      - {nome: Evento_Generico_PL_v1.01.zip, subpasta: evento, url: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=zHyCKC788y8="}
+      - {nome: Evento_Canc_PL_v1.01_NT_2018_004.zip, subpasta: evento_cancelamento, url: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=0Yynu2Ck%20bM="}
+      - {nome: Evento_CCe_PL_v1.01.zip, subpasta: evento_cce, url: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=%200MSTVshMl8="}
+      - {nome: Evento_EPEC_PL_v1.01.zip, subpasta: evento_epec, url: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=OPt9hJUGOv0="}
+
+  nfe/PL_010h:
+    descricao: "PL 010h v1.03 (Reforma Tributária: IBS/CBS/IS) — NT 2025.002 v1.50, NT 2026.005/.006/.008; publicado em 13/11/2026"
+    fontes:
+      - {nome: PL_009g_V4_00_NT_2020_005_v120.zip, url: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=5YV2ASx7f0A="}
+      - {nome: Evento_Generico_PL_v1.01.zip, subpasta: evento, url: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=zHyCKC788y8="}
+      - {nome: Evento_Canc_PL_v1.01_NT_2018_004.zip, subpasta: evento_cancelamento, url: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=0Yynu2Ck%20bM="}
+      - {nome: Evento_CCe_PL_v1.01.zip, subpasta: evento_cce, url: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=%200MSTVshMl8="}
+      - {nome: Evento_EPEC_PL_v1.01.zip, subpasta: evento_epec, url: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=OPt9hJUGOv0="}
+      - {nome: PL_010h_v1.03.zip, somente_pasta: "PL_010h_v1.03/NFe/", url: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=YhWikFoTxUo="}
+      # eventos da RTC: o zip de julho/2026 e, por cima, o que o PL 010h trouxe na pasta Evento
+      - {nome: Eventos_RTC.zip, subpasta: evento_rtc, url: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=kp0SXLu%20ZdI="}
+      - {nome: PL_010h_v1.03.zip, subpasta: evento_rtc, somente_pasta: "PL_010h_v1.03/Evento/", url: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=YhWikFoTxUo="}
+
+  cte/PL_CTe_400:
+    descricao: "PL CT-e 4.00 — NT 2026.005 (Simples Nacional/RTC) v1.00 corr; pacote cumulativo"
+    fontes:
+      - {nome: "PL_CTe_400_NT2026.005 RTC SN_1.00_corr.zip", url: "https://dfe-portal.svrs.rs.gov.br/Cte/DownloadArquivoEstatico/?sistema=CTE&tipoArquivo=2&nomeArquivo=PL_CTe_400_NT2026.005%20RTC%20SN_1.00_corr.zip"}
+
+  mdfe/PL_MDFe_300b:
+    descricao: "PL MDF-e 3.00b — NT 2025.001 (pacote cumulativo, pasta interna 1.05)"
+    fontes:
+      - {nome: PL_MDFe_300b_NT012025_1.04.zip, url: "https://dfe-portal.svrs.rs.gov.br/Mdfe/DownloadArquivoEstatico/?sistema=MDFE&tipoArquivo=2&nomeArquivo=PL_MDFe_300b_NT012025_1.04.zip"}
+
+  nfse_nacional/SNNFSe_1.01:
+    descricao: "NFS-e Nacional — esquemas XSD v1.01 (20260209); só a pasta Schemas/1.01 é usada"
+    fontes:
+      - {nome: nfse-esquemas_xsd-v1-01-20260209.zip, somente_pasta: "Schemas/1.01/", url: "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual/nfse-esquemas_xsd-v1-01-20260209.zip"}

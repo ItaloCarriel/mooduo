@@ -34,11 +34,12 @@ class Pacote:
     elemento_assinado: str
     namespace: str
     rotulo: str = ""
+    pasta_documento: str = ""
     extra: dict = field(default_factory=dict)
 
     @property
     def pasta(self) -> Path:
-        return PASTA_XSD / self.documento / self.id
+        return PASTA_XSD / (self.pasta_documento or self.documento) / self.id
 
     def vigente_em(self, dia: dt.date) -> bool:
         return ((self.vigencia_inicio is None or self.vigencia_inicio <= dia)
@@ -61,7 +62,8 @@ def _carregar(caminho: str) -> dict[str, list[Pacote]]:
                           vigencia_fim=_data(p.get("vigencia_fim")), xsd=p.get("xsd") or {},
                           verificar=bool(p.get("verificar")), versao_leiaute=str(d["versao_leiaute"]),
                           algoritmo_assinatura=d["algoritmo_assinatura"], elemento_assinado=d["elemento_assinado"],
-                          namespace=d["namespace"], rotulo=d.get("rotulo", doc))
+                          namespace=d["namespace"], rotulo=d.get("rotulo", doc),
+                          pasta_documento=d.get("pasta_documento", ""))
                    for p in d.get("pacotes") or []]
         # mais recente primeiro: a vigência com início mais tarde que já começou é a que vale
         saida[doc] = sorted(pacotes, key=lambda p: p.vigencia_inicio or dt.date.min, reverse=True)

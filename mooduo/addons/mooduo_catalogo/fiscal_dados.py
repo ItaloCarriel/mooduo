@@ -244,6 +244,29 @@ def limpar_zeros(conn) -> int:
     return n
 
 
+def vincular_cest_ncm(conn) -> int:
+    """Liga cada CEST a todos os NCMs em que aparece (regras do Odoo e Anexo VI da SEFIN-RO). Só roda se ainda não há
+    CEST com mais de um NCM."""
+    if conn.execute("SELECT 1 FROM fiscal_cest_ncm GROUP BY cest_id HAVING count(*) > 1 LIMIT 1").fetchone():
+        return 0
+    ncm_id = {r[0]: r[1] for r in conn.execute("SELECT codigo, id FROM fiscal_ncm WHERE company_id IS NULL").fetchall()}
+    cest_id = {r[0]: r[1] for r in conn.execute("SELECT codigo, id FROM fiscal_cest WHERE company_id IS NULL").fetchall()}
+    todos = sorted(ncm_id)
+    pares = set()
+    for r in _linhas("regras_odoo.csv"):
+        cest, ncm = _cod_cest(r.get("cest")), _cod_ncm(r.get("ncm"))
+        if cest in cest_id and ncm in ncm_id:
+            pares.add((cest_id[cest], ncm_id[ncm]))
+    for r in _linhas("sefin_st.csv"):
+        cest = _cod_cest(r.get("cest"))
+        if cest in cest_id:
+            pares.update((cest_id[cest], ncm_id[n]) for n in _ncms_de(r.get("ncm"), todos))
+    with conn.cursor() as cur:
+        for lote in _lotes(sorted(pares, key=str)):
+            cur.executemany("INSERT INTO fiscal_cest_ncm (cest_id, ncm_id) VALUES (%s, %s) ON CONFLICT DO NOTHING", lote)
+    return len(pares)
+
+
 def completar_segmentos(conn) -> int:
     """Segmento do CEST pelos 2 primeiros dígitos do código (segmentos do Anexo VI da SEFIN-RO), onde está em branco."""
     n = 0
@@ -290,6 +313,7 @@ def garantir(conn) -> None:
         novos = aplicar_ncms(c)
         r = aplicar_tributacao(c)
         sefin = aplicar_sefin(c)
+        pares = vincular_cest_ncm(c)
         segmentos = completar_segmentos(c)
         zeros = limpar_zeros(c)
     if zeros:
@@ -304,3 +328,5 @@ def garantir(conn) -> None:
         log.info("tributação do NCM e do CEST (Odoo): %s", r)
     if sefin:
         log.info("anexos da SEFIN-RO: %s", sefin)
+    if pares:
+        log.info("%s ligações CEST × NCM", pares)

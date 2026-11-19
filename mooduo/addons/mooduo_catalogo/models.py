@@ -66,7 +66,8 @@ class Ncm(_Cadastro):
     ibpt_aliquota_nacional = fields.Numeric("IBPT nacional (%)", digits=(9, 4),
                                             help="Sugerido nos produtos novos com este NCM.")
     ibpt_aliquota_importada = fields.Numeric("IBPT importado (%)", digits=(9, 4))
-    cest_ids = fields.One2many("fiscal.cest", "ncm_id", "CESTs deste NCM", editable=True)
+    cest_ids = fields.Many2many("fiscal.cest", "fiscal_cest_ncm", "CESTs deste NCM", column1="ncm_id", column2="cest_id",
+                                help="Um NCM pode ter vários CESTs, e um CEST vale para vários NCMs.")
     tributacao_ids = fields.One2many("fiscal.tributacao", "ncm_id", "Tributação por estado", editable=True)
     # reforma tributária: CBS é federal; IBS é estadual e municipal (as alíquotas de cada ente entram aqui)
     ibs_cbs_cst = fields.Selection(T.CST_IBS_CBS, "CST do IBS/CBS")
@@ -94,7 +95,9 @@ class Cest(_Cadastro):
     codigo = fields.Char("Código CEST", required=True, help="7 números, sem pontos. Ex.: 0302100.")
     descricao = fields.Char("Descrição", required=True)
     segmento = fields.Char("Segmento", help="Ex.: Bebidas, Medicamentos, Combustíveis.")
-    ncm_id = fields.Many2one("fiscal.ncm", "NCM relacionado", check_company=True)
+    ncm_id = fields.Many2one("fiscal.ncm", "NCM principal", check_company=True)
+    ncm_ids = fields.Many2many("fiscal.ncm", "fiscal_cest_ncm", "NCMs deste CEST", column1="cest_id", column2="ncm_id",
+                               help="Um CEST pode valer para vários NCMs.")
     tributacao_ids = fields.One2many("fiscal.tributacao", "cest_id", "Tributação por estado", editable=True)
 
     def unlink(self):
@@ -225,11 +228,12 @@ def _vinculo_hook(model, vals, rec):
     cest_id, ncm_id = m.get("cest_id"), m.get("ncm_id")
     if cest_id:
         cest = env["fiscal.cest"].browse([cest_id])
-        if cest and cest.ncm_id:
+        ncms = list(cest.ncm_ids) if cest else []
+        if ncms:
             trocou = rec is not None and "cest_id" in vals and "ncm_id" not in vals and str(cur.get("cest_id") or "") != str(cest_id)
-            if trocou or not ncm_id:
-                vals["ncm_id"] = ncm_id = cest.ncm_id           # trocou o CEST: o NCM acompanha
-            elif str(cest.ncm_id) != str(ncm_id):
+            if (trocou or not ncm_id) and len(ncms) == 1:
+                vals["ncm_id"] = ncm_id = ncms[0]               # CEST de um NCM só: o NCM acompanha
+            elif ncm_id and str(ncm_id) not in {str(n) for n in ncms}:
                 raise ValueError("Esse CEST pertence a outro NCM. Escolha o CEST e o NCM vem sozinho.")
     if not cest_id and not ncm_id:
         raise ValueError("Escolha o CEST (ou ao menos o NCM) da linha.")
@@ -607,6 +611,16 @@ def _classe_tributaria(model, vals, rec):
     return vals
 
 
+def _cest_ncm_principal(model, vals, rec):
+    """O NCM informado no CEST entra também na lista de NCMs dele."""
+    if vals.get("ncm_id") and "ncm_ids" not in vals:
+        atuais = list(rec.ncm_ids) if rec else []
+        if vals["ncm_id"] not in atuais:
+            vals["ncm_ids"] = atuais + [vals["ncm_id"]]
+    return vals
+
+
+Cest._vals_hooks.append(_cest_ncm_principal)
 Ncm._vals_hooks.append(_classe_tributaria)
 Ncm._vals_hooks.append(_zero_vira_vazio)
 Cest._vals_hooks.append(_zero_vira_vazio)

@@ -248,7 +248,9 @@ class Model:
                 cur.execute(sql.SQL("SELECT {a}, {b} FROM {t} WHERE {a} = ANY(%s)").format(
                     a=sql.Identifier(f.column1), b=sql.Identifier(f.column2), t=sql.Identifier(f.relation)), (ids,))
                 pairs = cur.fetchall()
-            visible = set(env[f.comodel].browse({b for _a, b in pairs}).ids) if pairs else set()
+            # só os ids visíveis: sem carregar os extras do outro lado (N:N nos dois lados não pode recursar)
+            visible = ({r["id"] for r in env[f.comodel]._select(Filter.in_("id", list({b for _a, b in pairs})), None, None, None)}
+                       if pairs else set())
             by: dict = {}
             for a, b in pairs:
                 if b in visible:

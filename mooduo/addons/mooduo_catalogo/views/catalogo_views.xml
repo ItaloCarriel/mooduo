@@ -516,13 +516,8 @@
             <p class="o-muted small">Cadastro preparado para a reforma tributária: a CBS é federal; o IBS é estadual e municipal. Ainda não entra no cálculo da entrada.</p>
           </page>
           <page name="cests" string="CESTs deste NCM">
-            <field name="cest_ids" widget="grid" nolabel="1" row_modal="1" modal_add="1" linha_regra="cest">
-              <list>
-                <field name="codigo"/>
-                <field name="descricao"/>
-                <field name="segmento"/>
-              </list>
-            </field>
+            <p class="o-muted small">Um NCM pode ter vários CESTs, e um CEST vale para vários NCMs. Escolha pela descrição ou pelo código.</p>
+            <field name="cest_ids" nolabel="1"/>
           </page>
         </notebook>
       </sheet>
@@ -553,11 +548,12 @@
             <field name="descricao"/>
             <field name="segmento"/>
           </group>
-          <group name="rel" string="Relacionado">
-            <field name="ncm_id"/>
-          </group>
         </group>
         <notebook>
+          <page name="ncms" string="NCMs deste CEST">
+            <p class="o-muted small">Um CEST vale para vários NCMs. Escolha pela descrição ou pelo código.</p>
+            <field name="ncm_ids" nolabel="1"/>
+          </page>
           <page name="federais" string="PIS, COFINS e IPI">
             <group name="fed_g">
               <group name="fed_sai" string="Venda">

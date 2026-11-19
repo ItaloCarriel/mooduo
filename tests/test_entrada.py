@@ -724,3 +724,14 @@ def test_percentual_zero_nao_e_guardado(make_env):
         assert n.pis_percentual_saida is None and n.cofins_percentual_saida == D("3")
         t = env["fiscal.tributacao"].create({"ncm_id": n.id, "uf": "RO", "mva_original": D("0")})
         assert env["fiscal.tributacao"].browse([t.id]).mva_original is None
+
+
+def test_um_cest_vale_para_varios_ncms(make_env):
+    with make_env("A") as env:
+        a = env["fiscal.ncm"].create({"codigo": "23099090", "descricao": "a"})
+        b = env["fiscal.ncm"].create({"codigo": "25010020", "descricao": "b"})
+        cest = env["fiscal.cest"].create({"codigo": "1700100", "descricao": "y", "ncm_id": a.id})
+        cest.write({"ncm_ids": [a.id, b.id]})
+        cest = env["fiscal.cest"].browse([cest.id])
+        assert set(cest.ncm_ids) == {a.id, b.id}
+        assert set(env["fiscal.ncm"].browse([b.id]).cest_ids) == {cest.id}

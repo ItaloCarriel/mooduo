@@ -225,6 +225,15 @@ def aplicar_sefin(conn) -> dict:
     return {"ncms_isentos": len(isentos), "cests_novos": len(cests), "mva_completado": len(completar)}
 
 
+def completar_segmentos(conn) -> int:
+    """Segmento do CEST pelos 2 primeiros dígitos do código (segmentos do Anexo VI da SEFIN-RO), onde está em branco."""
+    n = 0
+    for r in _linhas("cest_segmentos.csv"):
+        n += conn.execute("UPDATE fiscal_cest SET segmento = %s WHERE codigo LIKE %s AND COALESCE(btrim(segmento), '') = ''",
+                          (r["segmento"], r["prefixo"] + "%")).rowcount
+    return n
+
+
 def migrar_federais(conn) -> int:
     """PIS, COFINS e IPI saem das linhas por estado e vão para o NCM e o CEST (são federais). Roda até não haver mais coluna."""
     existe = {r[0] for r in conn.execute(
@@ -262,6 +271,9 @@ def garantir(conn) -> None:
         novos = aplicar_ncms(c)
         r = aplicar_tributacao(c)
         sefin = aplicar_sefin(c)
+        segmentos = completar_segmentos(c)
+    if segmentos:
+        log.info("%s CESTs receberam o segmento", segmentos)
     if movidos:
         log.info("PIS, COFINS e IPI levados das linhas por estado para o NCM e o CEST (%s valores)", movidos)
     if novos:

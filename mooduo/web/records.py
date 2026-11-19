@@ -963,6 +963,38 @@ def selecionar_registros(request: Request, model: str, q: str = "", offset: int 
     return JSONResponse({"total": total, "itens": itens, "colunas": colunas, "novo": _novo_de(model)})
 
 
+@router.get("/catalogo/api/icms-uf")
+def api_icms_uf(request: Request, uf: str = "", cest: int = 0):
+    """Padrão do ICMS de um estado para a empresa ativa: alíquota interna, CST (00; 102 no Simples), origem e CFOP."""
+    from ..addons.mooduo_catalogo.models import contexto_fiscal
+
+    ctx = load_context(request)
+    sigla = "".join(ch for ch in uf if ch.isalpha()).upper()
+    with env_of(ctx) as env:
+        est = env["clientes.estado"].search(Filter.eq("codigo", sigla), limit=1) if sigla and "clientes.estado" in env else None
+        aliq = est.aliquota_interna if est else None
+        _uf, regime = contexto_fiscal(env)
+    if cest:
+        cst, texto, ce, cs = "60", "FF", "1403", "5405"
+    else:
+        cst = "102" if regime == "simples" else "00"
+        texto = "" if aliq is None else f"{aliq.normalize():f}".replace(".", ",")
+        ce, cs = "1102", "5102"
+    return JSONResponse({"aliquota": texto, "cst": cst, "origem": "0", "cfop_entrada": ce, "cfop_saida": cs})
+
+
+@router.get("/catalogo/api/cests")
+def api_cests(request: Request):
+    """Lista de CESTs para escolher pela descrição (código e segmento vêm junto)."""
+    from ..addons.mooduo_catalogo.models import fmt_cest
+
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        itens = [{"id": str(r.id), "codigo": r.codigo, "codigo_fmt": fmt_cest(r.codigo), "descricao": r.descricao or "",
+                  "segmento": r.segmento or ""} for r in env["fiscal.cest"].search(Filter.TRUE, order="descricao", limit=5000)]
+    return JSONResponse(itens)
+
+
 @router.get("/catalogo/grupos-tributacao/{rid:uuid}/produtos")
 def grupo_produtos_afetados(request: Request, rid: uuid.UUID):
     """Produtos que mudam quando o grupo é gravado (a janela de confirmação do formulário do grupo)."""

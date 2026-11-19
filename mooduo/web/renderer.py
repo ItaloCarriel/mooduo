@@ -496,6 +496,28 @@ class GridHelper:
             self._opts[n] = [(r.id, r.display_name) for r in self.R.env[f.comodel].search(limit=300)]
         return self._opts[n]
 
+    def db_options(self, c) -> list[tuple]:
+        """Opções de um campo de texto que escolhe numa tabela: options_from="modelo" option_value="campo"
+        option_filter="campo:1,2" (ex.: CFOP, pelo código). Sem o modelo instalado, a lista vem vazia."""
+        key = "db:" + c.get("name")
+        if key not in self._opts:
+            campo = c.get("option_value") or "codigo"
+            out: list[tuple] = []
+            try:
+                cond = Filter.TRUE
+                filtro = c.get("option_filter")
+                if filtro and ":" in filtro:
+                    f, vs = filtro.split(":", 1)
+                    cond = Filter.in_(f, vs.split(","))
+                for r in self.R.env[c.get("options_from")].search(cond, order=campo, limit=3000):
+                    row = r._records[0]
+                    desc = (row.get("descricao") or "").strip()
+                    out.append((row[campo], f"{row[campo]} — {desc[:90]}" if desc else str(row[campo])))
+            except Exception:  # noqa: BLE001 — módulo da tabela não instalado: o campo fica sem lista
+                out = []
+            self._opts[key] = out
+        return self._opts[key]
+
     def lines(self) -> list[dict]:
         if self._lines is None:
             ids = self.R.values.get(self.name) or []
@@ -583,6 +605,9 @@ class GridHelper:
             for c in self.editable_columns:
                 cn = c.get("name")
                 vals[cn] = parse_input(self.child._fields[cn], form.get(p + cn))
+            if rid and form.get(p + "__link") and rid not in current:      # escolheu um registro que já existe
+                cmds.append(("link", rid, {k: v for k, v in vals.items() if v is not None}))
+                continue
             if not rid and all(v in (None, False, "") for v in vals.values()):
                 continue  # linha nova deixada em branco
             n += 1

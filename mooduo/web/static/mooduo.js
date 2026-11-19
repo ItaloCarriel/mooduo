@@ -352,6 +352,7 @@
       var tr = holder.firstElementChild; body.appendChild(tr);
       var first = $("input:not([type=hidden]), select", tr); if (first) first.focus();
       var f = g.closest("form"); if (f) f.dispatchEvent(new Event("change"));
+      if (g.dataset.modalAdd && g.abrirLinha) g.abrirLinha(tr, true);     // linha nova: preenche na janela, não na grade
     });
     g.addEventListener("change", function (ev) {
       if (ev.target.matches("[data-grid-del]")) ev.target.closest("tr").classList.toggle("is-deleted", ev.target.checked);
@@ -807,8 +808,51 @@
     });
   });
   // Grades com row_modal: o lápis da linha abre uma janela com todos os campos dela (editáveis se a fatura é rascunho).
-  var linhaDlg = null;
-  function abrirLinha(g, tr) {
+  var linhaDlg = null, linhaNova = null;
+  function setCampo(el, v, forcar) { if (el && v != null && v !== "" && (forcar || !el.value)) el.value = v; }
+  var regrasLinha = {
+    // UF escolhida: alíquota interna do estado, CST (00; 102 no Simples), origem 0 e CFOP padrão
+    icms_uf: function (ctx) {
+      var m = ctx.map; if (!m.uf) return;
+      m.uf.addEventListener("change", function () {
+        if (!m.uf.value || !window.fetch) return;
+        fetch("/catalogo/api/icms-uf?uf=" + encodeURIComponent(m.uf.value) + (ctx.cest ? "&cest=1" : ""), { credentials: "same-origin" })
+          .then(function (r) { return r.json(); }).then(function (d) {
+            setCampo(m.icms_aliquota, d.aliquota, true); setCampo(m.icms_cst_csosn, d.cst, true); setCampo(m.origem_mercadoria, d.origem);
+            setCampo(m.cfop_entrada, d.cfop_entrada); setCampo(m.cfop_saida, d.cfop_saida);
+            if (ctx.cest) setCampo(m.apuracao_icms, "st");
+          });
+      });
+    },
+    // CEST: escolhe pela descrição e o código e o segmento vêm sozinhos
+    cest: function (ctx) {
+      if (!ctx.nova || !window.fetch) return;
+      var m = ctx.map, box = ctx.box;
+      var campo = document.createElement("div"); campo.className = "o-field";
+      campo.innerHTML = '<label>Buscar o CEST pela descrição</label><div class="o-field-widget"><input type="text" list="o-lista-cest" placeholder="Digite a descrição ou o código" autocomplete="off"></div>';
+      box.insertBefore(campo, box.firstChild);
+      var inp = $("input", campo), dl = document.getElementById("o-lista-cest");
+      if (!dl) { dl = document.createElement("datalist"); dl.id = "o-lista-cest"; document.body.appendChild(dl); }
+      var porRotulo = {};
+      var carregar = window.__cestLista ? Promise.resolve(window.__cestLista) :
+        fetch("/catalogo/api/cests", { credentials: "same-origin" }).then(function (r) { return r.json(); }).then(function (l) { window.__cestLista = l; return l; });
+      carregar.then(function (lista) {
+        dl.innerHTML = "";
+        lista.forEach(function (c) { var o = document.createElement("option"); var rot = c.descricao + " — " + c.codigo_fmt; o.value = rot; dl.appendChild(o); porRotulo[rot] = c; });
+      });
+      inp.addEventListener("change", function () {
+        var c = porRotulo[inp.value]; if (!c) return;
+        setCampo(m.codigo, c.codigo, true); setCampo(m.descricao, c.descricao, true); setCampo(m.segmento, c.segmento, true);
+        var idIn = $("input[type=hidden][name$='.id']", ctx.tr);
+        if (idIn) {
+          idIn.value = c.id;
+          var lk = $("input[name$='.__link']", ctx.tr) || document.createElement("input");
+          lk.type = "hidden"; lk.name = idIn.name.replace(/\.id$/, ".__link"); lk.value = "1"; idIn.parentNode.appendChild(lk);
+        }
+      });
+    }
+  };
+  function abrirLinha(g, tr, nova) {
     if (!linhaDlg) {
       linhaDlg = document.createElement("dialog");
       linhaDlg.className = "o-modal o-linha";
@@ -818,6 +862,7 @@
       $("[data-l-fechar]", linhaDlg).onclick = function () { linhaDlg.close(); };
     }
     var heads = $$("thead th", g), box = $("[data-l-campos]", linhaDlg), pares = [];
+    linhaNova = nova ? { tr: tr, salvo: false, form: g.closest("form") } : null;
     box.innerHTML = "";
     $("[data-l-title]", linhaDlg).textContent = (g.dataset.gridTitle || "Linha");
     Array.prototype.forEach.call(tr.children, function (td, i) {
@@ -838,12 +883,23 @@
       campo.appendChild(wrap); box.appendChild(campo);
     });
     $("[data-l-ok]", linhaDlg).hidden = !pares.length;
+    var regra = regrasLinha[(g.dataset.linhaRegra || "").replace(/_cest$/, "")];
+    if (regra) {
+      var mapa = {};
+      pares.forEach(function (p) { mapa[(p[0].name || "").split(".").pop()] = p[1]; });
+      regra({ map: mapa, box: box, tr: tr, nova: !!nova, cest: /cest/.test(g.dataset.grid || "") || g.dataset.linhaRegra === "icms_uf_cest" });
+    }
     $("[data-l-ok]", linhaDlg).onclick = function () {
+      if (linhaNova) linhaNova.salvo = true;
       pares.forEach(function (p) {
         if (p[0].type === "checkbox") p[0].checked = p[1].checked; else p[0].value = p[1].value;
         p[0].dispatchEvent(new Event("input", { bubbles: true })); p[0].dispatchEvent(new Event("change", { bubbles: true }));
       });
       linhaDlg.close();
+    };
+    linhaDlg.onclose = function () {                       // fechou uma linha nova sem salvar: ela some
+      if (linhaNova && !linhaNova.salvo && linhaNova.tr.parentNode) { linhaNova.tr.remove(); if (linhaNova.form) linhaNova.form.dispatchEvent(new Event("change")); }
+      linhaNova = null;
     };
     linhaDlg.showModal();
     var f1 = $("input:not([disabled]),select:not([disabled])", box); if (f1) f1.focus();
@@ -852,7 +908,17 @@
     var b = ev.target.closest && ev.target.closest("[data-row-open]");
     if (!b) return;
     ev.preventDefault();
-    abrirLinha(b.closest("[data-grid]"), b.closest("tr"));
+    abrirLinha(b.closest("[data-grid]"), b.closest("tr"), false);
+  });
+  $$("[data-grid][data-modal-add]").forEach(function (g) { g.abrirLinha = function (tr, nova) { abrirLinha(g, tr, nova); }; });
+  // PIS e COFINS têm o mesmo CST (um preenche o outro) e o CST de saída sugere o de entrada
+  var CST_ENTRADA = { "01": "50", "02": "50", "03": "50", "04": "70", "05": "70", "06": "70", "07": "70", "08": "70", "09": "70", "49": "98", "99": "99" };
+  document.addEventListener("change", function (ev) {
+    var t = ev.target, m = t && t.name && /^(.*?)(pis|cofins)_cst_(saida|entrada)$/.exec(t.name);
+    if (!m || !t.form) return;
+    var get = function (n) { return t.form.elements[m[1] + n]; }, outro = get((m[2] === "pis" ? "cofins" : "pis") + "_cst_" + m[3]);
+    if (outro) outro.value = t.value;
+    if (m[3] === "saida" && CST_ENTRADA[t.value]) ["pis", "cofins"].forEach(function (x) { var e = get(x + "_cst_entrada"); if (e) e.value = CST_ENTRADA[t.value]; });
   });
   $$("[data-dialog-open]").forEach(function (b) {
     b.addEventListener("click", function () { var d = document.getElementById(b.dataset.dialogOpen); if (d && d.showModal) d.showModal(); });

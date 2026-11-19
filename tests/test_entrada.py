@@ -705,3 +705,13 @@ def test_grupo_so_vale_para_o_regime_e_o_estado_da_empresa(make_env):
         assert grupo_do_ncm_cest(env, ncm.id, None).id == g.id
         env["core.company"].browse([env.company_id]).write({"uf": "AM"})
         assert grupo_do_ncm_cest(env, ncm.id, None) is None                     # outro estado
+
+
+def test_cst_de_pis_e_cofins_se_espelham_e_o_de_saida_sugere_o_de_entrada(make_env):
+    with make_env("A") as env:
+        n = env["fiscal.ncm"].create({"codigo": "23099090", "descricao": "x", "pis_cst_saida": "04"})
+        n = env["fiscal.ncm"].browse([n.id])
+        assert n.cofins_cst_saida == "04" and n.pis_cst_entrada == "70" and n.cofins_cst_entrada == "70"
+        c = env["fiscal.cest"].create({"codigo": "1700100", "descricao": "y", "cofins_cst_saida": "01"})
+        c = env["fiscal.cest"].browse([c.id])
+        assert c.pis_cst_saida == "01" and c.pis_cst_entrada == "50"

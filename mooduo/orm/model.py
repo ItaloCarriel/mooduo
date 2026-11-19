@@ -557,6 +557,12 @@ class Model:
                 vals[fld.inverse] = parent_id
                 child.create(vals)
                 continue
+            if op == "link":                       # liga um registro que já existe (ex.: um CEST) a este pai
+                outro = child.search(Filter.eq("id", uuid.UUID(str(cmd[1]))))
+                if not outro:
+                    raise AccessError(f"{fld.string}: registro inexistente ou de outra empresa")
+                outro.write({fld.inverse: parent_id})
+                continue
             line = child.search(Filter.and_(Filter.eq("id", uuid.UUID(str(cmd[1]))), Filter.eq(fld.inverse, parent_id)))
             if not line:
                 raise AccessError(f"{fld.string}: linha inexistente ou de outro registro")

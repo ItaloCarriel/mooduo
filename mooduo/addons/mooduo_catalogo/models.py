@@ -141,7 +141,7 @@ class Tributacao(Model):
 
     ncm_id = fields.Many2one("fiscal.ncm", "NCM")
     cest_id = fields.Many2one("fiscal.cest", "CEST")
-    uf = fields.Char("UF", required=True, help="Estado da empresa a que esta tributação vale. Ex.: RO.")
+    uf = fields.Selection(T.UFS, "UF", required=True, help="Estado da empresa a que esta tributação vale.")
     apuracao_icms = fields.Selection(
         [("st", "ICMS ST"), ("antecipacao", "Antecipação tributária (AT)")], "Apuração do ICMS na entrada",
         help="Quando a compra vem sem ST e a empresa apura (Configurações › Entrada de NF-e).")
@@ -549,6 +549,28 @@ def _ao_mudar_tributacao(orig):
     return write
 
 
+# PIS e COFINS têm o mesmo CST; o da saída sugere o da entrada (50 com crédito, 70 sem, 98/99 outras)
+CST_ENTRADA_DA_SAIDA = {"01": "50", "02": "50", "03": "50", "04": "70", "05": "70", "06": "70", "07": "70", "08": "70",
+                        "09": "70", "49": "98", "99": "99"}
+
+
+def _espelhar_cst(model, vals, rec):
+    cur = dict(rec._records[0]) if rec else {}
+    for lado in ("saida", "entrada"):
+        p, c = f"pis_cst_{lado}", f"cofins_cst_{lado}"
+        if vals.get(p) and not vals.get(c) and (c in vals or not cur.get(c)):
+            vals[c] = vals[p]
+        elif vals.get(c) and not vals.get(p) and (p in vals or not cur.get(p)):
+            vals[p] = vals[c]
+    if vals.get("pis_cst_saida") and not cur.get("pis_cst_entrada") and "pis_cst_entrada" not in vals:
+        entrada = CST_ENTRADA_DA_SAIDA.get(vals["pis_cst_saida"])
+        if entrada:
+            vals["pis_cst_entrada"] = vals["cofins_cst_entrada"] = entrada
+    return vals
+
+
+Ncm._vals_hooks.append(_espelhar_cst)
+Cest._vals_hooks.append(_espelhar_cst)
 Ncm.write = _ao_mudar_tributacao(Ncm.write)
 Cest.write = _ao_mudar_tributacao(Cest.write)
 Tributacao.write = _ao_mudar_tributacao(Tributacao.write)

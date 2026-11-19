@@ -446,55 +446,63 @@
             <field name="codigo" class="mono" placeholder="8 números" widget="digits"/>
             <field name="descricao"/>
           </group>
-          <group name="ibpt" string="IBPT sugerido">
-            <field name="ibpt_aliquota_nacional"/>
-            <field name="ibpt_aliquota_importada"/>
-          </group>
         </group>
-                <group name="federais" string="PIS, COFINS e IPI (tributos federais, valem em todo o país)">
-          <group name="fed_ent" string="Compra">
-            <field name="pis_cst_entrada"/>
-            <field name="cofins_cst_entrada"/>
-            <field name="pis_percentual_entrada"/>
-            <field name="cofins_percentual_entrada"/>
-            <field name="ipi_cst_entrada"/>
-            <field name="ipi_percentual_entrada"/>
-          </group>
-          <group name="fed_sai" string="Venda">
-            <field name="pis_cst_saida"/>
-            <field name="cofins_cst_saida"/>
-            <field name="pis_percentual_saida"/>
-            <field name="cofins_percentual_saida"/>
-            <field name="ipi_cst_saida"/>
-          </group>
-        </group>
-        <group name="trib" string="ICMS por estado (o NCM é tributado por padrão)">
-          <field name="tributacao_ids" widget="grid" nolabel="1" row_modal="1">
-            <list>
-              <field name="uf"/>
-              <field name="icms_cst_csosn"/>
-              <field name="icms_aliquota"/>
-              <field name="origem_mercadoria"/>
-              <field name="cfop_entrada"/>
-              <field name="cfop_saida"/>
-            </list>
-          </field>
-        </group>
-        <group name="cests" string="CESTs deste NCM">
-          <field name="cest_ids" widget="grid" nolabel="1">
-            <list>
-              <field name="codigo"/>
-              <field name="descricao"/>
-              <field name="segmento"/>
-            </list>
-          </field>
-        </group>
-        <group name="empresa_box">
-          <group name="empresa" string="Empresa">
-            <field name="company_id" widget="company_label" string="Pertence a"/>
-            <field name="shared" widget="share_toggle" string="Vale para todas as empresas do grupo"/>
-          </group>
-        </group>
+        <notebook>
+          <page name="geral" string="Geral">
+            <group name="geral_g">
+              <group name="ibpt" string="IBPT sugerido">
+                <field name="ibpt_aliquota_nacional"/>
+                <field name="ibpt_aliquota_importada"/>
+              </group>
+              <group name="empresa" string="Empresa">
+                <field name="company_id" widget="company_label" string="Pertence a"/>
+                <field name="shared" widget="share_toggle" string="Vale para todas as empresas do grupo"/>
+              </group>
+            </group>
+          </page>
+          <page name="federais" string="PIS, COFINS e IPI">
+            <group name="fed_g">
+              <group name="fed_sai" string="Venda">
+                <field name="pis_cst_saida"/>
+                <field name="cofins_cst_saida"/>
+                <field name="pis_percentual_saida"/>
+                <field name="cofins_percentual_saida"/>
+                <field name="ipi_cst_saida"/>
+              </group>
+              <group name="fed_ent" string="Compra (o CST de saída sugere o de entrada)">
+                <field name="pis_cst_entrada"/>
+                <field name="cofins_cst_entrada"/>
+                <field name="pis_percentual_entrada"/>
+                <field name="cofins_percentual_entrada"/>
+                <field name="ipi_cst_entrada"/>
+                <field name="ipi_percentual_entrada"/>
+              </group>
+            </group>
+            <p class="o-muted small">PIS, COFINS e IPI são tributos federais: valem em todo o país. O CEST pode ter os dele, que valem por cima dos do NCM.</p>
+          </page>
+          <page name="icms" string="ICMS por estado">
+            <p class="o-muted small">O NCM é tributado por padrão. Escolha o estado e a alíquota interna vem sozinha. Use <b>Adicionar linha</b>: ela abre uma janela para preencher.</p>
+            <field name="tributacao_ids" widget="grid" nolabel="1" row_modal="1" modal_add="1" linha_regra="icms_uf">
+              <list>
+                <field name="uf"/>
+                <field name="icms_cst_csosn"/>
+                <field name="icms_aliquota"/>
+                <field name="origem_mercadoria"/>
+                <field name="cfop_entrada" options_from="entrada.cfop" option_filter="grupo:1,2,3"/>
+                <field name="cfop_saida" options_from="entrada.cfop" option_filter="grupo:5,6,7"/>
+              </list>
+            </field>
+          </page>
+          <page name="cests" string="CESTs deste NCM">
+            <field name="cest_ids" widget="grid" nolabel="1" row_modal="1" modal_add="1" linha_regra="cest">
+              <list>
+                <field name="codigo"/>
+                <field name="descricao"/>
+                <field name="segmento"/>
+              </list>
+            </field>
+          </page>
+        </notebook>
       </sheet>
     </form>
   </view>
@@ -527,46 +535,54 @@
             <field name="ncm_id"/>
           </group>
         </group>
-                <group name="federais" string="PIS, COFINS e IPI (federais; no CEST valem por cima dos do NCM)">
-          <group name="fed_ent" string="Compra">
-            <field name="pis_cst_entrada"/>
-            <field name="cofins_cst_entrada"/>
-            <field name="pis_percentual_entrada"/>
-            <field name="cofins_percentual_entrada"/>
-            <field name="ipi_cst_entrada"/>
-            <field name="ipi_percentual_entrada"/>
-          </group>
-          <group name="fed_sai" string="Venda">
-            <field name="pis_cst_saida"/>
-            <field name="cofins_cst_saida"/>
-            <field name="pis_percentual_saida"/>
-            <field name="cofins_percentual_saida"/>
-            <field name="ipi_cst_saida"/>
-          </group>
-        </group>
-        <group name="trib" string="ICMS por estado (ST, MVA e CFOP próprios do CEST)">
-          <field name="tributacao_ids" widget="grid" nolabel="1" row_modal="1">
-            <list>
-              <field name="uf"/>
-              <field name="icms_cst_csosn"/>
-              <field name="icms_aliquota"/>
+        <notebook>
+          <page name="federais" string="PIS, COFINS e IPI">
+            <group name="fed_g">
+              <group name="fed_sai" string="Venda">
+                <field name="pis_cst_saida"/>
+                <field name="cofins_cst_saida"/>
+                <field name="pis_percentual_saida"/>
+                <field name="cofins_percentual_saida"/>
+                <field name="ipi_cst_saida"/>
+              </group>
+              <group name="fed_ent" string="Compra (o CST de saída sugere o de entrada)">
+                <field name="pis_cst_entrada"/>
+                <field name="cofins_cst_entrada"/>
+                <field name="pis_percentual_entrada"/>
+                <field name="cofins_percentual_entrada"/>
+                <field name="ipi_cst_entrada"/>
+                <field name="ipi_percentual_entrada"/>
+              </group>
+            </group>
+            <p class="o-muted small">Valem por cima dos do NCM. PIS, COFINS e IPI são tributos federais: valem em todo o país.</p>
+          </page>
+          <page name="icms" string="ICMS por estado">
+            <p class="o-muted small">ICMS ST, MVA e CFOP do CEST em cada estado. Use <b>Adicionar linha</b>: ela abre uma janela para preencher.</p>
+            <field name="tributacao_ids" widget="grid" nolabel="1" row_modal="1" modal_add="1" linha_regra="icms_uf_cest">
+              <list>
+                <field name="uf"/>
+                <field name="icms_cst_csosn"/>
+                <field name="icms_aliquota"/>
               <field name="apuracao_icms"/>
               <field name="mva_original"/>
               <field name="mva_4"/>
               <field name="mva_7"/>
               <field name="mva_12"/>
-              <field name="origem_mercadoria"/>
-              <field name="cfop_entrada"/>
-              <field name="cfop_saida"/>
-            </list>
-          </field>
-        </group>
-        <group name="empresa_box">
-          <group name="empresa" string="Empresa">
-            <field name="company_id" widget="company_label" string="Pertence a"/>
-            <field name="shared" widget="share_toggle" string="Vale para todas as empresas do grupo"/>
-          </group>
-        </group>
+                <field name="origem_mercadoria"/>
+                <field name="cfop_entrada" options_from="entrada.cfop" option_filter="grupo:1,2,3"/>
+                <field name="cfop_saida" options_from="entrada.cfop" option_filter="grupo:5,6,7"/>
+              </list>
+            </field>
+          </page>
+          <page name="empresa_pg" string="Empresa">
+            <group name="empresa_box">
+              <group name="empresa" string="Empresa">
+                <field name="company_id" widget="company_label" string="Pertence a"/>
+                <field name="shared" widget="share_toggle" string="Vale para todas as empresas do grupo"/>
+              </group>
+            </group>
+          </page>
+        </notebook>
       </sheet>
     </form>
   </view>

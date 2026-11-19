@@ -21,6 +21,8 @@
 .fin-rel-mais[open] > summary { border-color: var(--mooduo-primary); }
 .fin-rel-mais-caixa { position: absolute; z-index: 41; top: 40px; left: 0; min-width: 260px; display: grid; gap: 10px; padding: 12px;
   background: var(--mooduo-surface); border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md); box-shadow: var(--mooduo-shadow-md); }
+.fin-valor { color: inherit; text-decoration: none; border-bottom: 1px dotted transparent; }
+.fin-valor:hover { color: var(--mooduo-primary); border-bottom-color: var(--mooduo-primary); text-decoration: none; }
 .fin-rel-n { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; margin-left: 6px; padding: 0 5px;
   border-radius: 9px; background: var(--mooduo-primary); color: #fff; font-size: 11px; }
 .fin-rel-mais-caixa select { width: 100%; height: 32px; padding: 0 8px; font-size: 13px; font-weight: 400; color: var(--mooduo-text);

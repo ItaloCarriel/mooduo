@@ -1,4 +1,13 @@
 {# Barra de filtros dos relatórios contábeis: controles compactos (rótulo dentro do campo), aplicam sozinhos. #}
+{# Valor do relatório que abre os itens de diário (mesma conta, mesmas datas, mesmo diário e rascunho). #}
+{% macro celula(doc, f, ln, v, k) %}
+{%- set j = doc.janelas[k] if doc.janelas and k < doc.janelas|length else none -%}
+{%- set ids = ln.contas or [] -%}
+{%- if j and ids and ids|length <= 150 and v is not none and v != 0 -%}
+<a class="fin-valor" href="/financeiro/lancamentos?{% for c in ids %}conta={{ c }}&{% endfor %}{% if j[0] %}de={{ j[0].isoformat() }}&{% endif %}ate={{ j[1].isoformat() }}{% if f.rascunho %}&rascunho=1{% endif %}{% for d in f.diarios %}&diario={{ d }}{% endfor %}" title="Ver os itens do diário deste valor">{{ v|num_cont if doc.chave == 'dre' else v|brl_cont }}</a>
+{%- else -%}{{ (v|num_cont if doc.chave == 'dre' else v|brl_cont) if v is not none else '' }}{%- endif -%}
+{% endmacro %}
+
 {% macro barra(doc, f) %}
 {% set chave = doc.chave %}
 {% set mais_n = (1 if f.diarios else 0) + (1 if f.rascunho else 0) + ((1 if f.detalhe != 'grupos' else 0) + (1 if ((f.av and f.comparar) or (not f.av and not f.comparar)) else 0) if chave == 'dre' else 0) %}

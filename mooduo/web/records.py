@@ -17,6 +17,7 @@ from markupsafe import Markup
 
 from .. import views as V
 from ..orm import AccessError, Filter, fields as F, registry
+from ..orm.domain import Raw
 from ..orm.safe_api import parse_domain
 from .app import (PAGE_SIZE, company_label, company_setting, env_of, friendly_error, load_context, neighbours,
                   only_digits, pick_view, plural, record_log, render, templates, toast, url_with)
@@ -359,6 +360,51 @@ def _novo_de(model: str) -> str:
     return config_for(model)["base"] + "/novo"
 
 
+def recorte_do_relatorio(request: Request) -> dict | None:
+    """Itens de diário abertos a partir de um valor de relatório: conta ou grupo (prefixo), datas, diário e rascunho."""
+    import datetime as dt
+
+    qp = request.query_params
+
+    def uid(v):
+        try:
+            return uuid.UUID((v or "").strip())
+        except ValueError:
+            return None
+
+    def data(v):
+        try:
+            return dt.date.fromisoformat((v or "").strip()[:10])
+        except ValueError:
+            return None
+
+    contas = [c for c in (uid(x) for x in qp.getlist("conta")) if c]
+    de, ate = data(qp.get("de")), data(qp.get("ate"))
+    if not (contas or de or ate):
+        return None
+    return {"contas": contas, "de": de, "ate": ate, "rascunho": qp.get("rascunho") == "1",
+            "diarios": [d for d in (uid(x) for x in qp.getlist("diario")) if d]}
+
+
+def _dominio_do_recorte(r: dict):
+    """Só lançamento confirmado (com rascunho, se pedido) e a mesma data do relatório: o valor clicado fecha com a lista."""
+    sql = "m.id = t.movimento_id AND m.estado = ANY(%s)"
+    params: list = [["lancado", "rascunho"] if r["rascunho"] else ["lancado"]]
+    if r["diarios"]:
+        sql += " AND m.diario_id = ANY(%s)"
+        params.append(r["diarios"])
+    if r["de"]:
+        sql += " AND COALESCE(t.data, m.data) >= %s"
+        params.append(r["de"])
+    if r["ate"]:
+        sql += " AND COALESCE(t.data, m.data) <= %s"
+        params.append(r["ate"])
+    dom = Filter.and_(Raw(f"EXISTS (SELECT 1 FROM fin_movimento m WHERE {sql})", tuple(params)))
+    if r["contas"]:
+        dom = Filter.and_(dom, Filter.in_("conta_id", r["contas"]))
+    return dom
+
+
 def _extra_linhas(env, recs, groups) -> dict:
     """Itens de diário: só a linha a pagar/a receber tem parceiro, residual e botão Pagar/Receber (None nas demais)."""
     from ..addons.mooduo_fatura.servico import acao_da_linha, residual_da_linha
@@ -515,6 +561,10 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
                 ids.update(contas_em_aberto(env)[papel]["movimentos"])
             dom = Filter.and_(dom, Filter.in_("movimento_id", [uuid.UUID(i) for i in ids]) if ids
                               else Filter.in_("movimento_id", []))
+        if model == "fin.movimento_linha":
+            recorte = recorte_do_relatorio(request)
+            if recorte:
+                dom = Filter.and_(dom, _dominio_do_recorte(recorte))
         M = env[model]
         total = M.search_count(dom)
         names = {c["id"]: c["nome"] for c in ctx["companies"]}
@@ -570,6 +620,29 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
                 search_hidden["qual"] = qual
                 facets.append({"label": f"Período {de or '…'} – {ate or '…'}", "kind": "filter",
                                "remove": url_with(request, de=None, ate=None, qual=None)})
+        if model == "fin.movimento_linha":
+            recorte = recorte_do_relatorio(request)
+            if recorte:
+                partes = []
+                if len(recorte["contas"]) == 1:
+                    achou = env["fin.conta"].browse(recorte["contas"])
+                    partes.append(f"Conta {achou.codigo} {achou.nome}" if achou else "Conta")
+                elif recorte["contas"]:
+                    partes.append(f"{len(recorte['contas'])} contas")
+                if recorte["de"] or recorte["ate"]:
+                    partes.append("Período " + (f"{recorte['de']:%d/%m/%Y} a " if recorte["de"] else "até ")
+                                  + (f"{recorte['ate']:%d/%m/%Y}" if recorte["ate"] else "…"))
+                if recorte["rascunho"]:
+                    partes.append("com rascunhos")
+                facets.append({"label": " · ".join(partes), "kind": "filter",
+                               "remove": url_with(request, conta=None, de=None, ate=None,
+                                                  rascunho=None, diario=None)})
+                for chave in ("de", "ate", "rascunho"):
+                    if request.query_params.get(chave):
+                        search_hidden[chave] = request.query_params.get(chave)
+                for chave in ("conta", "diario"):
+                    if request.query_params.getlist(chave):
+                        search_hidden[chave] = request.query_params.getlist(chave)
         extra = _extra_linhas(env, recs, groups) if model == "fin.movimento_linha" else None
         return render(request, "record_list.html", ctx, cfg=cfg, records=recs, groups=groups, total=total, offset=offset,
                       extra=extra, limit=PAGE_SIZE, names=names, facets=facets, q=q, f=f, g=g, L=L, list_arch=list_root,

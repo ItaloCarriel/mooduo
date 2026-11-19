@@ -25,7 +25,7 @@
       {% for ln in doc.linhas %}
       <tr class="fin-{{ ln.classe }}">
         <td style="padding-left: {{ 12 + ln.nivel * 16 }}px">{% if ln.codigo %}<span class="fin-cod">{{ ln.codigo }}</span> {% endif %}{{ ln.nome }}</td>
-        {% for v in ln.valores %}<td class="num">{{ v|brl_cont }}</td>{% endfor %}
+        {% for v in ln.valores %}<td class="num">{{ filtros.celula(doc, f, ln, v, loop.index0) }}</td>{% endfor %}
       </tr>
       {% endfor %}
     </tbody>

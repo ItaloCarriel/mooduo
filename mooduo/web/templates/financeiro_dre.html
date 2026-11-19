@@ -37,7 +37,7 @@
             {%- if ln.codigo %}<span class="fin-cod">{{ ln.codigo }}</span> {% endif %}
             {%- if ln.conta_id %}<a class="o-rel-link" href="/financeiro/relatorios/razao?conta={{ ln.conta_id }}&de={{ doc.de.isoformat() }}&ate={{ doc.periodos[-1].ate.isoformat() if doc.mensal else doc.ate.isoformat() }}{{ query_extra }}" title="Ver o razão desta conta">{{ ln.nome }}</a>{% else %}{{ ln.nome }}{% endif %}
           </td>
-          {% for v in ln.valores %}<td class="num {% if v < 0 and ln.tipo == 'subtotal' %}fin-neg{% endif %}">{{ v|num_cont }}</td>{% endfor %}
+          {% for v in ln.valores %}<td class="num {% if v < 0 and ln.tipo == 'subtotal' %}fin-neg{% endif %}">{{ filtros.celula(doc, f, ln, v, loop.index0) }}</td>{% endfor %}
           {% if doc.av %}{% for a in ln.avs %}<td class="num fin-av">{{ a|pct_cont }}</td>{% endfor %}{% endif %}
           {% if doc.variacao %}<td class="num fin-var">{{ ln.var|num_cont }}</td><td class="num fin-var">{{ ln.var_pct|pct_cont }}</td>{% endif %}
         </tr>

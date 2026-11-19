@@ -180,3 +180,40 @@ def test_mesmo_periodo_do_ano_anterior_e_atalhos():
     assert R.periodo_por_atalho("ano_hoje", hoje) == (dt.date(2026, 1, 1), hoje)
     assert R.periodo_por_atalho("mes_anterior", dt.date(2026, 1, 20)) == (dt.date(2025, 12, 1), dt.date(2025, 12, 31))
     assert R.periodo_por_atalho("personalizado", hoje) is None
+
+
+def test_valor_clicado_fecha_com_os_itens_de_diario(make_env):
+    """O valor do relatório abre os itens de diário e a soma deles é o próprio valor (por coluna, conta e grupo)."""
+    import mooduo.web.app  # noqa: F401  (carrega o app antes das telas, por causa da importação circular)
+    from mooduo.web.records import _dominio_do_recorte
+
+    def soma(env, contas, de, ate, rascunho=False, natureza="credora"):
+        dom = _dominio_do_recorte({"contas": contas, "de": de, "ate": ate, "rascunho": rascunho, "diarios": []})
+        itens = env["fin.movimento_linha"].search(dom, limit=1000)
+        return sum((i.credito - i.debito if natureza == "credora" else i.debito - i.credito for i in itens), D("0"))
+
+    with make_env("A") as env:
+        c = _contas(env)
+        _lanca(env, FEV, c["caixa"], c["venda"], "800")
+        _lanca(env, MAR, c["caixa"], c["venda"], "1000")
+        _lanca(env, MAR, c["adm"], c["caixa"], "150")
+        _lanca(env, MAR, c["caixa"], c["venda"], "50", rascunho=True)
+        de, ate = dt.date(2020, 3, 1), dt.date(2020, 3, 31)
+        doc = R.montar_dre(env, de, ate, comparar="anterior")
+        receita = _linha(doc, "Receita operacional bruta")
+        assert receita["contas"] == [c["venda"].id]
+        for k, (j_de, j_ate) in enumerate(doc["janelas"]):                       # uma janela por coluna
+            assert soma(env, receita["contas"], j_de, j_ate) == receita["valores"][k]
+        despesa = _linha(doc, "(−) Despesas operacionais")
+        assert soma(env, despesa["contas"], de, ate, natureza="devedora") == despesa["valores"][0] == D("150.00")
+        # com rascunho, o relatório e a lista continuam iguais
+        com = R.montar_dre(env, de, ate, rascunho=True)
+        assert soma(env, receita["contas"], de, ate, rascunho=True) == _linha(com, "Receita operacional bruta")["valores"][0] == D("1050.00")
+        # balanço: saldo acumulado até a data (sem data inicial)
+        balanco = R.montar_balanco(env, de, ate)
+        assert balanco["janelas"] == [(None, ate)]
+        caixa = next(ln for ln in balanco["linhas"] if ln.get("conta_id") == c["caixa"].id)
+        assert soma(env, caixa["contas"], None, ate, natureza="devedora") == caixa["valores"][0]
+        # o balancete tem uma janela por coluna: anterior, débito, crédito e saldo
+        balancete = R.montar_balancete(env, de, ate)
+        assert balancete["janelas"][0] == (None, dt.date(2020, 2, 29)) and balancete["janelas"][3] == (None, ate)

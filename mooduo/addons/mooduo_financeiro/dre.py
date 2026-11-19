@@ -176,6 +176,13 @@ def _arvore(itens: list[dict], grupos: list[dict], n: int) -> dict:
     return raiz
 
 
+def _ids(no: dict) -> list:
+    achados = [c["id"] for c in no["contas"]]
+    for filho in no["filhos"].values():
+        achados.extend(_ids(filho))
+    return achados
+
+
 def _totais(no: dict, n: int) -> list[Decimal]:
     tot = [ZERO] * n
     for conta in no["contas"]:
@@ -235,10 +242,12 @@ def montar(env, de: dt.date, ate: dt.date, comparar: str = "", detalhe: str = "g
 
     linhas: list[dict] = []
 
-    def linha(classe, tipo, nivel, nome, valores, *, codigo="", id_=None, pai=None, conta_id=None, filhos=False):
+    def linha(classe, tipo, nivel, nome, valores, *, codigo="", id_=None, pai=None, conta_id=None, filhos=False,
+              contas=None):
         row = {
             "classe": classe, "tipo": tipo, "nivel": nivel, "nome": nome, "codigo": codigo, "grupo": "",
             "valores": list(valores), "id": id_, "pai": pai, "conta_id": conta_id, "tem_filhos": filhos,
+            "contas": contas or [],
         }
         if av:
             row["avs"] = [(v / liquida[k] * 100).quantize(Decimal("0.1")) if liquida[k] != ZERO else None
@@ -261,11 +270,11 @@ def montar(env, de: dt.date, ate: dt.date, comparar: str = "", detalhe: str = "g
         for (prefixo, nome), filho in sorted(no["filhos"].items(), key=lambda kv: kv[0][0]):
             gid = f"g:{bloco}:{prefixo}"
             linha("grupo", "grupo", nivel, nome, filho["tot"], codigo=prefixo, id_=gid, pai=pai,
-                  filhos=bool(filho["filhos"] or filho["contas"]))
+                  filhos=bool(filho["filhos"] or filho["contas"]), contas=_ids(filho))
             emitir(filho, nivel + 1, gid, bloco)
         for conta in sorted(no["contas"], key=lambda c: (c["codigo"], c["nome"])):
             linha("conta", "conta", nivel, conta["nome"], conta["valores"], codigo=conta["codigo"],
-                  id_=f"c:{conta['id']}", pai=pai, conta_id=conta["id"])
+                  id_=f"c:{conta['id']}", pai=pai, conta_id=conta["id"], contas=[conta["id"]])
 
     def bloco(bid: str) -> None:
         if bid not in SEMPRE and not tem(tot[bid]):
@@ -273,7 +282,7 @@ def montar(env, de: dt.date, ate: dt.date, comparar: str = "", detalhe: str = "g
         titulo = META[bid][0]
         itens = por_bloco[bid]
         raiz = _arvore(itens, grupos, n)
-        linha("total", "bloco", 0, titulo, tot[bid], id_=f"b:{bid}", filhos=bool(itens))
+        linha("total", "bloco", 0, titulo, tot[bid], id_=f"b:{bid}", filhos=bool(itens), contas=[c["id"] for c in itens])
         emitir(raiz, 1, f"b:{bid}", bid)
 
     def subtotal(chave: str, titulo: str) -> None:
@@ -308,5 +317,6 @@ def montar(env, de: dt.date, ate: dt.date, comparar: str = "", detalhe: str = "g
     doc.update({
         "periodos": colunas, "variacao": variacao, "av": av, "detalhe": detalhe, "comparar": comparar,
         "mensal": mensal, "rascunho": rascunho, "diarios": list(diarios or []),
+        "janelas": [(c["de"], c["ate"]) for c in colunas],
     })
     return doc

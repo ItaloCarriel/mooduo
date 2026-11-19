@@ -199,6 +199,14 @@ def _tem_detalhe(no: dict, campos: tuple[str, ...]) -> bool:
     return any(_tem_detalhe(filho, campos) for filho in no["filhos"].values())
 
 
+def _ids(no: dict, campos: tuple[str, ...]) -> list:
+    """Contas com valor neste grupo (para abrir os itens de diário do valor clicado)."""
+    achados = [c["id"] for c in no["contas"] if c.get("id") and not _zerado({k: c[k] for k in campos})]
+    for filho in no["filhos"].values():
+        achados.extend(_ids(filho, campos))
+    return achados
+
+
 def _emitir(no: dict, nivel: int, campos: tuple[str, ...], linhas: list[dict]) -> None:
     for conta in sorted(no["contas"], key=lambda c: (c["codigo"], c["nome"])):
         if _zerado({k: conta[k] for k in campos}):
@@ -206,7 +214,7 @@ def _emitir(no: dict, nivel: int, campos: tuple[str, ...], linhas: list[dict]) -
         linhas.append({
             "nivel": nivel, "classe": "conta", "codigo": conta["codigo"], "nome": conta["nome"],
             "grupo": conta.get("grupo") or "", "valores": [conta[k] for k in campos],
-            "conta_id": conta.get("id"),
+            "conta_id": conta.get("id"), "contas": [conta["id"]] if conta.get("id") else [],
         })
     for chave, filho in sorted(no["filhos"].items(), key=lambda kv: kv[0][0]):
         if not _tem_detalhe(filho, campos):
@@ -214,7 +222,7 @@ def _emitir(no: dict, nivel: int, campos: tuple[str, ...], linhas: list[dict]) -
         prefixo, nome = chave
         linhas.append({
             "nivel": nivel, "classe": "grupo", "codigo": prefixo, "nome": nome, "grupo": "",
-            "valores": [filho["tot"][k] for k in campos],
+            "valores": [filho["tot"][k] for k in campos], "contas": _ids(filho, campos),
         })
         _emitir(filho, nivel + 1, campos, linhas)
 
@@ -296,7 +304,9 @@ def montar_balanco(env, de: dt.date, ate: dt.date, diarios=None, rascunho: bool 
     if diferenca != ZERO:
         linhas.append(_total("Diferença de balanço", [diferenca]))
         nota = "A diferença é ativo menos passivo e patrimônio. Um lançamento que não fecha deixa saldo aqui."
-    return _pacote("Balanço patrimonial", "balanco", de, ate, ("Saldo",), linhas, nota=nota)
+    doc = _pacote("Balanço patrimonial", "balanco", de, ate, ("Saldo",), linhas, nota=nota)
+    doc["janelas"] = [(None, ate)]                        # saldo acumulado até a data
+    return doc
 
 
 def montar_balancete(env, de: dt.date, ate: dt.date, diarios=None, rascunho: bool = False) -> dict:
@@ -317,8 +327,10 @@ def montar_balancete(env, de: dt.date, ate: dt.date, diarios=None, rascunho: boo
     linhas.append(_total("Total do período", [None, deb, cred, None]))
     fecha = "Débitos e créditos do período conferem." if deb == cred else "Os débitos do período não fecham com os créditos."
     nota = fecha + " Saldo devedor é positivo. Saldo credor aparece entre parênteses."
-    return _pacote("Balancete de verificação", "balancete", de, ate,
-                   ("Anterior", "Débito", "Crédito", "Saldo"), linhas, nota=nota)
+    doc = _pacote("Balancete de verificação", "balancete", de, ate,
+                  ("Anterior", "Débito", "Crédito", "Saldo"), linhas, nota=nota)
+    doc["janelas"] = [(None, de - dt.timedelta(days=1)), (de, ate), (de, ate), (None, ate)]
+    return doc
 
 
 def _eh_caixa(conta: dict) -> bool:

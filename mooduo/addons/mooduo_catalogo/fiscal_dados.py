@@ -78,12 +78,17 @@ def _cod_cest(v) -> str:
 
 
 def _valores(r: dict, cst: str) -> dict:
-    """Campos de tributação de uma linha do Odoo. Com ST (CST 10, 30, 60, 70) o CFOP é 1403/5405; senão 1102/5102."""
+    """(ICMS por estado, federais) de uma linha do Odoo. Com ST (CST 10, 30, 60, 70) o CFOP é 1403/5405; senão 1102/5102."""
     st = cst in _ST
     dec = lambda k: _num(r.get(k))  # noqa: E731
-    return {
+    icms = {
         "icms_cst_csosn": cst or None, "icms_aliquota": _aliq(r.get("aliquotaicms")),
         "origem_mercadoria": "0", "cfop_entrada": "1403" if st else "1102", "cfop_saida": "5405" if st else "5102",
+        "apuracao_icms": "st" if st else None,
+        "mva_original": dec("mvaOriginal"), "mva_4": dec("mvaAliquota4"),
+        "mva_7": dec("mvaAliquota7"), "mva_12": dec("mvaAliquota12"),
+    }
+    federais = {
         "pis_cst_entrada": (r.get("cstpiscofinsEntrada") or "").strip() or None,
         "cofins_cst_entrada": (r.get("cstpiscofinsEntrada") or "").strip() or None,
         "pis_percentual_entrada": dec("aliquotapisEntrada"), "cofins_percentual_entrada": dec("aliquotacofinsEntrada"),
@@ -92,10 +97,8 @@ def _valores(r: dict, cst: str) -> dict:
         "pis_percentual_saida": dec("aliquotapisSaida"), "cofins_percentual_saida": dec("aliquotacofinsSaida"),
         "ipi_cst_entrada": "49", "ipi_cst_saida": (r.get("cstIPI") or "").strip() or None,
         "ipi_percentual_entrada": dec("aliquotaIPI"),
-        "apuracao_icms": "st" if st else None,
-        "mva_original": dec("mvaOriginal"), "mva_4": dec("mvaAliquota4"),
-        "mva_7": dec("mvaAliquota7"), "mva_12": dec("mvaAliquota12"),
     }
+    return icms, federais
 
 
 def aplicar_tributacao(conn) -> dict:
@@ -111,7 +114,7 @@ def aplicar_tributacao(conn) -> dict:
         "AND NOT EXISTS (SELECT 1 FROM core_produto p WHERE p.grupo_tributacao_id = g.id)")
     ncm_id = {r[0]: r[1] for r in conn.execute("SELECT codigo, id FROM fiscal_ncm WHERE company_id IS NULL").fetchall()}
     cest_id = {r[0]: r[1] for r in conn.execute("SELECT codigo, id FROM fiscal_cest WHERE company_id IS NULL").fetchall()}
-    cests, trib, vistos = {}, [], set()
+    cests, trib, vistos, federais = {}, [], set(), []
     repetidas = sem_ncm = 0
     for r in linhas:
         ncm, cest, uf = _cod_ncm(r.get("ncm")), _cod_cest(r.get("cest")), (r.get("uf") or "").strip().upper()
@@ -126,7 +129,9 @@ def aplicar_tributacao(conn) -> dict:
         if cest and cest not in cest_id and cest not in cests:
             cests[cest] = (_id("cest", cest), cest, (r.get("descricao") or cest).strip()[:200], ncm_id[ncm])
         dono = (None, cest_id.get(cest) or cests[cest][0]) if cest else (ncm_id[ncm], None)
-        trib.append((_id("trib", *chave), dono[0], dono[1], uf, _valores(r, (r.get("cst") or "").strip())))
+        icms, fed = _valores(r, (r.get("cst") or "").strip())
+        trib.append((_id("trib", *chave), dono[0], dono[1], uf, icms))
+        federais.append((dono, fed))
 
     if not trib:
         return {}
@@ -139,6 +144,11 @@ def aplicar_tributacao(conn) -> dict:
             "VALUES (%s, NULL, %s, %s, %s, 'migracao', 'synced') ON CONFLICT DO NOTHING", list(cests.values()))
         for lote in _lotes(trib):
             cur.executemany(sql, [(i, n, c, u, *[v[k] for k in colunas]) for i, n, c, u, v in lote])
+        for (ncm_, cest_), fed in federais:                 # PIS, COFINS e IPI são federais: vão para o NCM/CEST
+            tabela, quem = ("fiscal_ncm", ncm_) if ncm_ else ("fiscal_cest", cest_)
+            cols = list(fed)
+            cur.execute(f"UPDATE {tabela} SET " + ", ".join(f"{c} = %s" for c in cols) + " WHERE id = %s",
+                        (*[fed[c] for c in cols], quem))
     por_cest = sum(1 for t in trib if t[2])
     return {"cests_novos": len(cests), "tributacao_cest": por_cest, "tributacao_ncm": len(trib) - por_cest,
             "repetidas": repetidas, "sem_ncm": sem_ncm}
@@ -170,7 +180,7 @@ def aplicar_sefin(conn) -> dict:
 
     cests, linhas, completar, isentos, st_novos = {}, [], [], set(), set()
     base_iso = {"icms_cst_csosn": "40", "icms_aliquota": "II", "origem_mercadoria": "0", "cfop_entrada": "1102",
-                "cfop_saida": "5102", "ipi_cst_entrada": "49"}
+                "cfop_saida": "5102"}
     for r in _linhas("sefin_isentos.csv"):
         if "vencid" in (r.get("observacao") or "").lower():
             continue
@@ -195,7 +205,7 @@ def aplicar_sefin(conn) -> dict:
         cid = cest_id.get(cest) or cests[cest][0]
         linhas.append((_id("trib-st", cest), None, cid, "RO",
                        {"icms_cst_csosn": "60", "icms_aliquota": "FF", "origem_mercadoria": "0", "cfop_entrada": "1403",
-                        "cfop_saida": "5405", "ipi_cst_entrada": "49", "apuracao_icms": "st", **mva}))
+                        "cfop_saida": "5405", "apuracao_icms": "st", **mva}))
     with conn.cursor() as cur:
         cur.executemany(
             "INSERT INTO fiscal_cest (id, company_id, codigo, descricao, ncm_id, hlc, sync_status) "
@@ -215,6 +225,29 @@ def aplicar_sefin(conn) -> dict:
     return {"ncms_isentos": len(isentos), "cests_novos": len(cests), "mva_completado": len(completar)}
 
 
+def migrar_federais(conn) -> int:
+    """PIS, COFINS e IPI saem das linhas por estado e vão para o NCM e o CEST (são federais). Roda até não haver mais coluna."""
+    existe = {r[0] for r in conn.execute(
+        "SELECT column_name FROM information_schema.columns WHERE table_name = 'fiscal_tributacao'").fetchall()}
+    cols = [c for c in _FEDERAIS if c in existe]
+    if not cols:
+        return 0
+    n = 0
+    for c in cols:
+        for dono, tabela in (("ncm_id", "fiscal_ncm"), ("cest_id", "fiscal_cest")):
+            n += conn.execute(
+                f"UPDATE {tabela} d SET {c} = t.{c} FROM (SELECT DISTINCT ON ({dono}) {dono} AS dono, {c} FROM fiscal_tributacao "
+                f"WHERE {dono} IS NOT NULL AND {c} IS NOT NULL ORDER BY {dono}, uf) t "
+                f"WHERE t.dono = d.id AND d.{c} IS NULL").rowcount
+        conn.execute(f"ALTER TABLE fiscal_tributacao DROP COLUMN {c}")
+    return n
+
+
+_FEDERAIS = ("pis_cst_entrada", "cofins_cst_entrada", "pis_percentual_entrada", "cofins_percentual_entrada",
+             "ipi_cst_entrada", "ipi_tipo_aliquota_entrada", "ipi_percentual_entrada", "pis_cst_saida", "cofins_cst_saida",
+             "pis_percentual_saida", "cofins_percentual_saida", "ipi_cst_saida", "ipi_tipo_aliquota_saida")
+
+
 def garantir(conn) -> None:
     from mooduo.db import env_transaction
 
@@ -225,9 +258,12 @@ def garantir(conn) -> None:
         if "fiscal.ncm" not in env or "fiscal.tributacao" not in env:
             return
         c = env.conn
+        movidos = migrar_federais(c)
         novos = aplicar_ncms(c)
         r = aplicar_tributacao(c)
         sefin = aplicar_sefin(c)
+    if movidos:
+        log.info("PIS, COFINS e IPI levados das linhas por estado para o NCM e o CEST (%s valores)", movidos)
     if novos:
         log.info("%s NCMs cadastrados", novos)
     if r:

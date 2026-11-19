@@ -641,7 +641,7 @@ def test_st_apurada_usa_o_mva_do_ncm_pela_aliquota_interestadual_e_guarda_o_pass
         I.recalcular_nota(env, env["entrada.nota"].browse([nota.id]))
         it = _itens(env, env["entrada.nota"].browse([nota.id]))[1]
         c = it.calculo
-        assert it.apuracao == "st" and c["grupo"].startswith("NCM") and D(c["mva"]) == D("58.62") and D(c["aliq_interna"]) == D("19.5")
+        assert it.apuracao == "st" and "NCM" in c["grupo"] and D(c["mva"]) == D("58.62") and D(c["aliq_interna"]) == D("19.5")
         esperado = (D(c["base"]) * (1 + D("58.62") / 100) * D("19.5") / 100 - D(c["icms_proprio"])).quantize(D("0.01"))
         assert it.icms_apurado == esperado == D(c["devido"]) and it.custo_adicional == esperado
         ncm = env["fiscal.ncm"].search(Filter.eq("codigo", "23099090"), limit=1)
@@ -653,14 +653,12 @@ def test_cest_tem_tributacao_propria_por_cima_da_do_ncm_e_o_regime_ajusta_pis_co
 
     with make_env("A") as env:
         env["core.company"].browse([env.company_id]).write({"uf": "RO"})
-        ncm = env["fiscal.ncm"].create({"codigo": "23099090", "descricao": "x"})
-        cest = env["fiscal.cest"].create({"codigo": "1700100", "descricao": "y", "ncm_id": ncm.id})
-        env["fiscal.tributacao"].create({"ncm_id": ncm.id, "uf": "RO", "icms_cst_csosn": "00", "icms_aliquota": "19,5",
-                                         "pis_cst_saida": "01", "pis_percentual_saida": D("0.65"),
-                                         "cofins_cst_saida": "01", "cofins_percentual_saida": D("3")})
-        env["fiscal.tributacao"].create({"cest_id": cest.id, "uf": "RO", "icms_cst_csosn": "60", "icms_aliquota": "FF",
-                                         "pis_cst_saida": "04", "pis_percentual_saida": D("0"),
-                                         "cofins_cst_saida": "04", "cofins_percentual_saida": D("0")})
+        ncm = env["fiscal.ncm"].create({"codigo": "23099090", "descricao": "x", "pis_cst_saida": "01", "pis_percentual_saida": D("0.65"),
+                                        "cofins_cst_saida": "01", "cofins_percentual_saida": D("3")})
+        cest = env["fiscal.cest"].create({"codigo": "1700100", "descricao": "y", "ncm_id": ncm.id, "pis_cst_saida": "04",
+                                          "pis_percentual_saida": D("0"), "cofins_cst_saida": "04", "cofins_percentual_saida": D("0")})
+        env["fiscal.tributacao"].create({"ncm_id": ncm.id, "uf": "RO", "icms_cst_csosn": "00", "icms_aliquota": "19,5"})
+        env["fiscal.tributacao"].create({"cest_id": cest.id, "uf": "RO", "icms_cst_csosn": "60", "icms_aliquota": "FF"})
         _regime(env, "normal")
         so_ncm = tributacao_do_ncm_cest(env, ncm.id, None)
         assert so_ncm["icms_cst_csosn"] == "00" and so_ncm["pis_cst_saida"] == "01" and so_ncm["pis_percentual_saida"] == D("0.65")
@@ -671,7 +669,24 @@ def test_cest_tem_tributacao_propria_por_cima_da_do_ncm_e_o_regime_ajusta_pis_co
         assert tributacao_do_ncm_cest(env, ncm.id, None)["pis_percentual_saida"] == D("0")
         assert tributacao_do_ncm_cest(env, ncm.id, cest.id)["pis_cst_saida"] == "04"       # monofásico fica
         env["core.company"].browse([env.company_id]).write({"uf": "AM"})
-        assert tributacao_do_ncm_cest(env, ncm.id, cest.id) == {}                          # outro estado: sem tributação
+        fora = tributacao_do_ncm_cest(env, ncm.id, cest.id)
+        assert "icms_cst_csosn" not in fora and fora["pis_cst_saida"] == "04"              # ICMS é do estado; PIS/COFINS são federais
+
+
+def test_mudou_a_tributacao_do_ncm_o_produto_acompanha(make_env):
+    with make_env("A") as env:
+        env["core.company"].browse([env.company_id]).write({"uf": "RO"})
+        _regime(env, "normal")
+        ncm = env["fiscal.ncm"].create({"codigo": "23099090", "descricao": "x", "pis_cst_saida": "01", "pis_percentual_saida": D("0.65")})
+        linha = env["fiscal.tributacao"].create({"ncm_id": ncm.id, "uf": "RO", "icms_cst_csosn": "00", "icms_aliquota": "19,5"})
+        prod = _produto(env, "RC1")
+        prod.write({"ncm_id": ncm.id})
+        prod = env["core.produto"].browse([prod.id])
+        assert prod.icms_cst_csosn == "00" and prod.pis_percentual_saida == D("0.65")
+        ncm.write({"pis_percentual_saida": D("1.65")})                                      # federal: muda o NCM
+        assert env["core.produto"].browse([prod.id]).pis_percentual_saida == D("1.65")
+        linha.write({"icms_aliquota": "17"})                                                 # estadual: muda a linha do estado
+        assert env["core.produto"].browse([prod.id]).icms_aliquota == "17"
 
 
 def test_grupo_so_vale_para_o_regime_e_o_estado_da_empresa(make_env):

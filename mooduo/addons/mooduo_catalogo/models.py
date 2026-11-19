@@ -155,8 +155,17 @@ class Tributacao(Model):
                    "OR EXISTS (SELECT 1 FROM fiscal_cest c WHERE c.id = t.cest_id AND c.deleted_at IS NULL))", ())
 
 
+# PIS, COFINS e IPI são federais (lei própria): ficam no NCM e no CEST, sem estado. ICMS, CFOP e MVA são por estado.
+FEDERAIS = ("pis_cst_entrada", "cofins_cst_entrada", "pis_percentual_entrada", "cofins_percentual_entrada",
+            "ipi_cst_entrada", "ipi_tipo_aliquota_entrada", "ipi_percentual_entrada", "pis_cst_saida", "cofins_cst_saida",
+            "pis_percentual_saida", "cofins_percentual_saida", "ipi_cst_saida", "ipi_tipo_aliquota_saida")
+
 for _aba, _bloco, _item, _nome, _fld in CAMPOS:
-    if _nome in GRUPO_COPIA and _nome not in Tributacao._fields:
+    if _nome in GRUPO_COPIA and _nome in FEDERAIS:
+        for _cls in (Ncm, Cest):
+            if _nome not in _cls._fields:
+                _cls._add_field(_nome, copy.deepcopy(_fld))
+    elif _nome in GRUPO_COPIA and _nome not in Tributacao._fields:
         Tributacao._add_field(_nome, copy.deepcopy(_fld))
 
 
@@ -435,9 +444,10 @@ def grupo_do_ncm_cest(env, ncm_id, cest_id):
     return G.browse([achado.grupo_id]) if achado else None
 
 
-def contexto_fiscal(env) -> tuple[str, str]:
+def contexto_fiscal(env, company_id=None) -> tuple[str, str]:
     """(UF, regime do grupo) da empresa ativa: 'simples' vale para Simples Nacional e MEI, 'normal' para o resto."""
-    emp = env["core.company"].browse([env.company_id]) if env.company_id else None
+    cid = company_id or env.company_id
+    emp = env["core.company"].browse([cid]) if cid else None
     uf = (getattr(emp, "uf", "") or "").strip().upper()
     reg = getattr(emp, "regime_tributario", "") or ""
     return uf, ("simples" if reg in ("simples", "simples_excesso", "mei") else "normal")
@@ -465,29 +475,83 @@ def ajustar_ao_regime(vals: dict, regime: str) -> dict:
     return out
 
 
-def linhas_de_tributacao(env, ncm_id, cest_id) -> list:
-    """Tributação do estado da empresa: [(rótulo, linha do NCM), (rótulo, linha do CEST)] só do que existe."""
-    uf, _reg = contexto_fiscal(env)
-    out = []
-    T = env["fiscal.tributacao"]
-    if not uf:
-        return out
-    for campo, ref, nome in (("ncm_id", ncm_id, "NCM"), ("cest_id", cest_id, "CEST")):
-        if ref:
-            ln = T.search(Filter.and_(Filter.eq(campo, ref), Filter.eq("uf", uf)), limit=1)
+def dados_fiscais(env, ncm_id, cest_id, company_id=None) -> tuple[dict, bool]:
+    """(valores, achou): tributação do NCM e, por cima, a do CEST.
+
+    PIS, COFINS e IPI (federais) vêm do próprio NCM/CEST; ICMS, CFOP e MVA, da linha do estado da empresa.
+    Já ajustada ao regime da empresa. ``achou`` é falso quando nada está cadastrado."""
+    uf, regime = contexto_fiscal(env, company_id)
+    out: dict = {}
+    achou = False
+    for campo, ref, modelo in (("ncm_id", ncm_id, "fiscal.ncm"), ("cest_id", cest_id, "fiscal.cest")):
+        if not ref:
+            continue
+        rec = env[modelo].browse([ref])
+        if rec:
+            fed = {k: rec._records[0][k] for k in FEDERAIS if rec._records[0].get(k) is not None}
+            if fed:
+                out.update(fed)
+                achou = True
+        if uf:
+            ln = env["fiscal.tributacao"].search(Filter.and_(Filter.eq(campo, ref), Filter.eq("uf", uf)), limit=1)
             if ln:
-                out.append((nome, ln))
-    return out
+                out.update({k: v for k, v in ln._records[0].items() if v is not None and k not in ("id", "ncm_id", "cest_id")})
+                achou = True
+    return (ajustar_ao_regime(out, regime) if out else {}), achou
 
 
 def tributacao_do_ncm_cest(env, ncm_id, cest_id) -> dict:
     """Valores de tributação que o produto recebe: os do NCM (tributado por padrão) e, por cima, os do CEST."""
-    _uf, regime = contexto_fiscal(env)
-    out: dict = {}
-    for _nome, ln in linhas_de_tributacao(env, ncm_id, cest_id):
-        row = ln._records[0]
-        out.update({k: row[k] for k in GRUPO_COPIA if row.get(k) is not None})
-    return ajustar_ao_regime(out, regime) if out else {}
+    dados, _ = dados_fiscais(env, ncm_id, cest_id)
+    return {k: v for k, v in dados.items() if k in GRUPO_COPIA}
+
+
+def reaplicar_em_produtos(env, ncm_ids=(), cest_ids=()) -> int:
+    """Mudou a tributação de um NCM ou CEST: os produtos que o usam recebem os valores novos (no estado de cada empresa).
+
+    Não mexe em produto com grupo de tributação escolhido nem em quem usa a tributação padrão."""
+    if "core.produto" not in env or not (ncm_ids or cest_ids):
+        return 0
+    P = env["core.produto"]
+    conds = []
+    if ncm_ids:
+        conds.append(Filter.in_("ncm_id", list(ncm_ids)))
+    if cest_ids:
+        conds.append(Filter.in_("cest_id", list(cest_ids)))
+    n = 0
+    for p in P.search(Filter.and_(Filter.or_(*conds), Filter.is_null("grupo_tributacao_id")), limit=100000):
+        if p.usar_tributacao_padrao:
+            continue
+        dados, achou = dados_fiscais(env, p.ncm_id, p.cest_id, p.company_id)
+        vals = {k: v for k, v in dados.items() if k in GRUPO_COPIA}
+        if achou and vals:
+            p.write(vals)
+            n += 1
+    return n
+
+
+def _ao_mudar_tributacao(orig):
+    def write(self, vals):
+        res = orig(self, vals)
+        if set(vals) & (set(FEDERAIS) | {"tributacao_ids"} | set(GRUPO_COPIA) | {"uf", "mva_original", "mva_4", "mva_7", "mva_12"}):
+            ncms, cests = set(), set()
+            for r in self:
+                row = r._records[0]
+                if self._name == "fiscal.ncm":
+                    ncms.add(row["id"])
+                elif self._name == "fiscal.cest":
+                    cests.add(row["id"])
+                else:
+                    ncms.add(row.get("ncm_id"))
+                    cests.add(row.get("cest_id"))
+            reaplicar_em_produtos(self.env, [i for i in ncms if i], [i for i in cests if i])
+        return res
+    return write
+
+
+Ncm.write = _ao_mudar_tributacao(Ncm.write)
+Cest.write = _ao_mudar_tributacao(Cest.write)
+Tributacao.write = _ao_mudar_tributacao(Tributacao.write)
 
 
 def valores_do_grupo(env, grupo_id, produto=None) -> dict:

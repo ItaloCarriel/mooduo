@@ -346,21 +346,17 @@ def fonte_ncm_cest(env, item):
     Devolve um objeto com os campos de tributação (CST, alíquotas, PIS/COFINS, MVA, apuração) já ajustados ao regime."""
     from types import SimpleNamespace
 
-    from mooduo.addons.mooduo_catalogo.models import ajustar_ao_regime, contexto_fiscal, fmt_cest, fmt_ncm, linhas_de_tributacao
+    from mooduo.addons.mooduo_catalogo.models import dados_fiscais, fmt_cest, fmt_ncm
 
     if "fiscal.tributacao" not in env:
         return None
     ncm = env["fiscal.ncm"].search(Filter.eq("codigo", item.ncm), limit=1) if item.ncm else None
     cest = env["fiscal.cest"].search(Filter.eq("codigo", item.cest), limit=1) if item.cest else None
-    linhas = linhas_de_tributacao(env, ncm.id if ncm else None, cest.id if cest else None)
-    if not linhas:
+    dados, achou = dados_fiscais(env, ncm.id if ncm else None, cest.id if cest else None)
+    if not achou:
         return None
-    dados: dict = {}
-    for _nome, ln in linhas:
-        dados.update({k: v for k, v in ln._records[0].items() if v is not None and k not in ("id", "ncm_id", "cest_id")})
-    dados = ajustar_ao_regime(dados, contexto_fiscal(env)[1])
-    rotulo = " + ".join(f"{n} {fmt_cest(item.cest) if n == 'CEST' else fmt_ncm(item.ncm)}" for n, _l in reversed(linhas))
-    return SimpleNamespace(id=None, nome=rotulo, **dados)
+    partes = ([f"CEST {fmt_cest(item.cest)}"] if cest else []) + ([f"NCM {fmt_ncm(item.ncm)}"] if ncm else [])
+    return SimpleNamespace(id=None, nome=" + ".join(partes), **dados)
 
 
 def grupo_do_item(env, item, prod):

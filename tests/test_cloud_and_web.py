@@ -80,7 +80,7 @@ def web():
 
 def test_health(web):
     h = web.get("/health").json()
-    assert h["status"] == "ok" and h["modules_installed"] == 12
+    assert h["status"] == "ok" and h["modules_installed"] == 13
 
 
 def test_login_troca_de_empresa_e_paginas(web):
@@ -100,7 +100,7 @@ def test_login_troca_de_empresa_e_paginas(web):
     assert mods[0]["name"] == "mooduo_core"
     assert {m["name"] for m in mods if m["state"] == "installed"} == {
         "mooduo_core", "mooduo_settings", "mooduo_studio", "mooduo_sync", "mooduo_catalogo", "mooduo_clientes",
-        "mooduo_dfe", "mooduo_entrada", "mooduo_financeiro", "mooduo_fatura"}
+        "mooduo_dfe", "mooduo_entrada", "mooduo_financeiro", "mooduo_fatura", "mooduo_fiscal_br"}
 
 
 def test_criar_produto_pela_tela_e_lote(web):
@@ -132,7 +132,7 @@ def test_grade_de_apps_e_navbar(web):
     home = web.get("/").text
     for app_name in ["Catálogo", "Clientes", "Sincronização", "Apps", "PDV Varejo", "Restaurante", "Serviços"]:
         assert app_name in home, app_name
-    assert home.count("Em breve") >= 4          # apps planejados aparecem discretos
+    assert home.count("Em breve") >= 3          # apps planejados aparecem discretos
     assert 'href="/produtos"' in home and "o-systray" in home and "Sair" in home
     lista = web.get("/produtos").text
     assert "o-menu-brand" in lista and "Catálogo" in lista and "Cadastrar vários" in lista

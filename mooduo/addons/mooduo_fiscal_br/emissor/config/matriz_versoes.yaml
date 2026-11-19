@@ -17,6 +17,8 @@
 #   algoritmo_assinatura   sha1 | sha256, conforme o MOC do documento
 #   elemento_assinado      tag com o atributo Id que recebe a assinatura
 #   pasta_documento        (opcional) pasta de xsd/ quando o documento usa o pacote de outro (NFC-e usa o da NF-e)
+#   normalizar_regex       true = o XSD oficial usa ^...$ em xs:pattern (válido para validadores .NET, mas literal para
+#                          o libxml2); o validador usa uma cópia em memória sem ^ e $. O arquivo oficial NÃO é alterado.
 
 documentos:
   nfe:
@@ -122,6 +124,7 @@ documentos:
     rotulo: NFS-e Nacional (DPS / ADN)
     namespace: http://www.sped.fazenda.gov.br/nfse
     versao_leiaute: "1.01"
+    normalizar_regex: true
     algoritmo_assinatura: sha256        # por conferir no Anexo I / manual do contribuinte
     elemento_assinado: infDPS
     pacotes:

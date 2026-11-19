@@ -611,7 +611,10 @@ APPS: list[dict] = [
                      ("Fabricantes de veículo", "/servicos/veiculos/fabricantes"),
                       ("Equipamentos", "/servicos/equipamentos"),
                       ("Checklist", "/servicos/checklist")])]},
-    {"key": "fiscal", "name": "Fiscal", "module": "mooduo_fiscal_br"},
+    {"key": "fiscal", "name": "Fiscal", "href": "/fiscal", "module": "mooduo_fiscal_br", "prefixes": ("/fiscal",),
+     "menus": [("Documentos emitidos", "/fiscal?aba=documentos"), ("Eventos", "/fiscal?aba=eventos"),
+               ("Tentativas e rejeições", "/fiscal?aba=tentativas"),
+               ("Habilitação das empresas", "/fiscal?aba=habilitacao")]},
     {"key": "vendas", "name": "Vendas", "href": "/vendas", "module": "mooduo_fatura",
      "prefixes": ("/vendas", "/carrinhos"), "menus": [("Pedidos de venda", "/vendas"),
                                                     ("Entregas", "/carrinhos?f=entrega&app=vendas")]},
@@ -1330,6 +1333,7 @@ from .tecnico_web import router as _tecnico_router  # noqa: E402
 from .clientes_web import router as _clientes_router  # noqa: E402
 from .br_api import router as _br_router  # noqa: E402
 from .dfe_web import router as _dfe_router  # noqa: E402
+from .fiscal_web import router as _fiscal_router  # noqa: E402
 from .entrada_web import router as _entrada_router  # noqa: E402
 from .fatura_web import router as _fatura_router  # noqa: E402
 from .financeiro_web import router as _financeiro_router  # noqa: E402
@@ -1346,6 +1350,7 @@ app.include_router(_automacao_router)
 app.include_router(_tecnico_router)
 app.include_router(_br_router)
 app.include_router(_dfe_router)
+app.include_router(_fiscal_router)
 app.include_router(_entrada_router)
 app.include_router(_fatura_router)
 app.include_router(_financeiro_router)

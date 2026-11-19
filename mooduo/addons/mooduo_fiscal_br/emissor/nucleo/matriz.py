@@ -35,6 +35,7 @@ class Pacote:
     namespace: str
     rotulo: str = ""
     pasta_documento: str = ""
+    normalizar_regex: bool = False
     extra: dict = field(default_factory=dict)
 
     @property
@@ -63,7 +64,8 @@ def _carregar(caminho: str) -> dict[str, list[Pacote]]:
                           verificar=bool(p.get("verificar")), versao_leiaute=str(d["versao_leiaute"]),
                           algoritmo_assinatura=d["algoritmo_assinatura"], elemento_assinado=d["elemento_assinado"],
                           namespace=d["namespace"], rotulo=d.get("rotulo", doc),
-                          pasta_documento=d.get("pasta_documento", ""))
+                          pasta_documento=d.get("pasta_documento", ""),
+                          normalizar_regex=bool(d.get("normalizar_regex")))
                    for p in d.get("pacotes") or []]
         # mais recente primeiro: a vigência com início mais tarde que já começou é a que vale
         saida[doc] = sorted(pacotes, key=lambda p: p.vigencia_inicio or dt.date.min, reverse=True)

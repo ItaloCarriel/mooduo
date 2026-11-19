@@ -69,3 +69,15 @@ def destino(documento: str, uf: str, servico: str, ambiente: int, *, autorizador
 
 def contingencias(documento: str) -> list[str]:
     return list((tabela().get("contingencia") or {}).get(documento, []))
+
+
+def base_rest(documento: str, ambiente: int) -> Destino:
+    """URL-base da API REST do documento (NFS-e Nacional). Produção só com URL conferida."""
+    if ambiente not in (PRODUCAO, HOMOLOGACAO):
+        raise ErroConfiguracao(f"ambiente inválido: {ambiente!r} (1 = produção, 2 = homologação)")
+    e = ((tabela().get("rest") or {}).get(documento) or {}).get(ambiente)
+    if not e:
+        raise ErroConfiguracao(f"{documento}: sem URL REST configurada para o ambiente {ambiente}")
+    if ambiente == PRODUCAO and not e.get("verificado"):
+        raise ErroConfiguracao(f"{documento}: URL REST de produção ainda não conferida no swagger oficial; bloqueada.")
+    return Destino(url=e["url"], autorizador="ADN/SEFIN", verificado=bool(e.get("verificado")))

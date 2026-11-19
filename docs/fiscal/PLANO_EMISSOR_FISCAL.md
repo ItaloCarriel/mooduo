@@ -1,7 +1,7 @@
 # Emissor fiscal unificado — plano, arquitetura e estado
 
-Módulo: `mooduo/addons/mooduo_fiscal_br/emissor/` (hoje manifesto `installable: false`; vira instalável na fase 2,
-quando ganha tabelas). Regra principal: **nenhum schema ou regra é inventado** — tudo vem dos pacotes oficiais
+Módulo ÚNICO: `mooduo_fiscal_br` (menu **Fiscal**, em `/fiscal`): motor em `emissor/`, tabelas, telas e travas no mesmo módulo.
+A empresa só emite o documento marcado na aba **Fiscal** do cadastro dela (e só com o certificado digital do cadastro válido). Regra principal: **nenhum schema ou regra é inventado** — tudo vem dos pacotes oficiais
 (MOC, NT, XSD); se o artefato não está no ambiente, o código falha com a mensagem de onde colocá-lo.
 
 ## Por que Python (e quais bibliotecas)
@@ -37,7 +37,7 @@ fatura de venda/compra e `_fiscal_da_linha` (origem dos dados dos itens), cadast
 | 2a | NF-e 55: builder (ICMS 00/40/60/SN, PIS/COFINS, IBS/CBS por item e IBSCBSTot), chave+DV (CNPJ alfanumérico), assinatura, validação no XSD oficial, envio SOAP, protocolo, procNFe, idempotência (204→consulta), rejeição registrada | **feita** (testes com SEFAZ simulada; não houve homologação real) |
 | 2b | Eventos (cancelamento, CC-e, inutilização), QR Code e infNFeSupl da NFC-e, contingência (tpEmis/dhCont/xJust), persistência (módulo mooduo_fiscal_emissor: documentos, eventos, tentativas, RLS, idempotência por chave) | **feita** (SEFAZ simulada) |
 | 2c | Ligação com a fatura de venda, cálculo de IBS/CBS pelo cadastro e cClassTrib, ICMS ST/DIFAL, EPEC/offline completos, URLs e CSC por UF, telas | pendente |
-| 3 | NFS-e Nacional: DPS assinada → GZip+Base64 → `{"dpsXmlGZipB64": ...}`; emissão, consulta, cancelamento, distribuição; ABRASF 2.03 | pendente — XSD instalados; falta swagger do ADN e credenciais |
+| 3 | NFS-e Nacional: DPS 1.01 validada no XSD oficial, assinada, GZip+Base64 `{"dpsXmlGZipB64": ...}`, `POST /nfse`, idempotência pelo Id da DPS (`GET /dps/{id}`), rejeição com código do ADN, NFS-e validada no XSD, cancelamento (evento 101101) | **feita** (ADN simulado; swagger oficial exige certificado) — falta: ABRASF 2.03, IBSCBS da RTC, consulta/distribuição DF-e |
 | 4 | CT-e 4.00 (builder/transmitter/eventos) | pendente — XSD instalados |
 | 5 | MDF-e 3.00b (builder/transmitter/eventos, encerramento, CIOT) | pendente — XSD instalados |
 | 6 | DANFE/DACTE/DAMDFE/DANFSe, telas, fluxogramas e guias | pendente |
@@ -65,3 +65,11 @@ erro com linha, escolha por assinatura; **com schemas-fixture de teste, não ofi
 bloqueada, UF sem autorizador), SOAP/REST (backoff 2s/4s, 4xx e SOAP Fault sem repetir, 422 do ADN devolvido).
 
 `python scripts/fiscal_baixar_artefatos.py --conferir` lista o que falta instalar.
+
+## Habilitação e telas
+
+* Cadastro da empresa › aba **Fiscal**: `fiscal_emite_nfe/nfce/cte/mdfe/nfse` (padrão: desligado). `servico.exigir_habilitado`
+  recusa a emissão de documento não habilitado; `servico.contexto_emissao` ainda exige certificado A1 válido (aba
+  Certificado digital) e CNPJ de mesma raiz. O emitente/prestador vem do cadastro da empresa.
+* O ambiente (homologação/produção) vem de `fiscal.ambiente` (Configurações › Fiscal); produção exige também `permitir_producao=True`.
+* Menu **Fiscal** (`/fiscal`): documentos emitidos, eventos, tentativas/rejeições e a habilitação de cada empresa.

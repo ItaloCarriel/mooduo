@@ -8,6 +8,7 @@ está lá, :class:`ErroArtefatoAusente` diz o que baixar e onde pôr.
 from __future__ import annotations
 
 import datetime as dt
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -40,6 +41,29 @@ def arquivo_xsd(p: Pacote, papel: str, *, assinado: bool) -> Path:
     return caminho
 
 
+_PATTERN = re.compile(r'(<(?:xs|xsd):pattern\s+value=")([^"]*)(")')
+
+
+@lru_cache(maxsize=8)
+def _pasta_normalizada(pasta: str) -> str:
+    """Cópia temporária do pacote com ``^`` e ``$`` removidos das bordas de ``xs:pattern`` (em XSD o padrão já é
+    ancorado; o libxml2 os trata como literais e recusa valores válidos). O pacote oficial não é tocado."""
+    import shutil
+    import tempfile
+
+    destino = Path(tempfile.mkdtemp(prefix="mooduo_xsd_"))
+    for f in Path(pasta).rglob("*.xsd"):
+        alvo = destino / f.relative_to(pasta)
+        alvo.parent.mkdir(parents=True, exist_ok=True)
+        texto = f.read_text(encoding="utf-8")
+        texto = _PATTERN.sub(lambda m: m.group(1) + m.group(2).removeprefix("^").removesuffix("$") + m.group(3), texto)
+        alvo.write_text(texto, encoding="utf-8")
+    import atexit
+
+    atexit.register(shutil.rmtree, destino, ignore_errors=True)
+    return str(destino)
+
+
 @lru_cache(maxsize=32)
 def _schema(caminho: str) -> etree.XMLSchema:
     try:
@@ -58,7 +82,10 @@ def validar(xml: bytes | str | etree._Element, documento: str, papel: str, *, em
         raiz = etree.fromstring(xml.encode() if isinstance(xml, str) else xml)
     else:
         raiz = xml
-    schema = _schema(str(arquivo_xsd(p, papel, assinado=tem_assinatura(raiz))))
+    arquivo = arquivo_xsd(p, papel, assinado=tem_assinatura(raiz))
+    if p.normalizar_regex:
+        arquivo = Path(_pasta_normalizada(str(p.pasta))) / arquivo.relative_to(p.pasta)
+    schema = _schema(str(arquivo))
     if not schema.validate(raiz):
         erros = [(e.line, e.message) for e in schema.error_log]
         raise ErroSchema(f"{p.rotulo}: o XML não passou no XSD oficial {p.id} ({len(erros)} problema(s)): "

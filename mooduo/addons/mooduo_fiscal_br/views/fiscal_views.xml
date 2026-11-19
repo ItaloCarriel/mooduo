@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cadastro da empresa › aba "Fiscal": quais documentos a empresa pode emitir. Sem a marca, o Mooduo recusa emitir.
+     O certificado digital continua na aba "Certificado digital" (mooduo_dfe). -->
+<mooduo>
+  <view id="mooduo_fiscal_br.empresa_form" model="core.company" type="form" priority="21"
+        inherit="mooduo_settings.empresa_form" name="Empresa com habilitação fiscal">
+    <xpath expr="//notebook" position="inside">
+      <page name="fiscal" string="Fiscal">
+        <group name="fiscal_main">
+          <group name="fiscal_docs" string="Documentos que esta empresa emite">
+            <field name="fiscal_emite_nfe"/>
+            <field name="fiscal_emite_nfce"/>
+            <field name="fiscal_emite_cte"/>
+            <field name="fiscal_emite_mdfe"/>
+            <field name="fiscal_emite_nfse"/>
+          </group>
+        </group>
+      </page>
+    </xpath>
+  </view>
+</mooduo>

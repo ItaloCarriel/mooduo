@@ -8,7 +8,7 @@ from lxml import etree
 
 from mooduo.addons.mooduo_fiscal_br.emissor.nfe import transmitter as T
 from mooduo.addons.mooduo_fiscal_br.emissor.nucleo import xsd
-from mooduo.addons.mooduo_fiscal_emissor.repositorio import RepositorioBanco
+from mooduo.addons.mooduo_fiscal_br.repositorio import RepositorioBanco
 from mooduo.orm import Filter
 
 from .test_fiscal_nfe import HOJE, assinador, nota, resposta_soap, lote, sefaz  # noqa: F401
@@ -60,3 +60,50 @@ def test_emissao_ponta_a_ponta_com_repositorio_do_banco(make_env, assinador):
         guardado = repo.buscar(r1.chave)
         assert guardado["situacao"] == "autorizada" and etree.fromstring(guardado["xml_autorizado"]) is not None
         assert env["fiscal.tentativa"].search_count(Filter.eq("chave", r1.chave)) == 1
+
+
+# --------------------------------------------------------------------------- habilitação no cadastro da empresa
+def test_emissao_exige_empresa_habilitada(make_env, assinador):
+    from mooduo.addons.mooduo_fiscal_br import servico as FS
+
+    with make_env("A") as env:
+        assert FS.habilitado(env, "nfe") is False                          # padrão: ninguém emite sem habilitar
+        with pytest.raises(FS.EmissaoNaoHabilitada, match="aba Fiscal"):
+            FS.exigir_habilitado(env, "nfe")
+        with pytest.raises(FS.EmissaoNaoHabilitada):
+            FS.emitir_nfe(env, nota(), em=HOJE)                            # a trava vem antes de tudo
+        env.conn.execute("UPDATE core_company SET fiscal_emite_nfe = true WHERE id = %s", (env.company_id,))
+        assert FS.habilitado(env, "nfe") is True and FS.habilitado(env, "cte") is False   # por documento
+        FS.exigir_habilitado(env, "nfe")
+
+
+def test_habilitada_sem_certificado_e_recusada(make_env):
+    from mooduo.addons.mooduo_dfe.sefaz.certificado import ErroCertificado
+    from mooduo.addons.mooduo_fiscal_br import servico as FS
+
+    with make_env("A") as env:
+        env.conn.execute("UPDATE core_company SET fiscal_emite_nfe = true WHERE id = %s", (env.company_id,))
+        with pytest.raises(ErroCertificado):
+            FS.contexto_emissao(env, "nfe")                                 # habilitada, mas sem certificado
+
+
+def test_emitente_vem_do_cadastro_da_empresa(make_env):
+    from mooduo.addons.mooduo_fiscal_br import servico as FS
+
+    with make_env("A") as env:
+        e = FS.emitente_da_empresa(env)
+        assert e.cnpj == "".join(c for c in env.company.cnpj if c.isalnum()) and e.razao_social == env.company.razao_social
+        assert e.endereco.uf == env.company.uf
+
+
+def test_pagina_fiscal_e_habilitacao_na_tela():
+    from fastapi.testclient import TestClient
+
+    from mooduo.web.app import app
+
+    with TestClient(app) as c:
+        r = c.post("/login", data={"login": "ana", "senha": "mooduo"})
+        for aba in ("documentos", "eventos", "tentativas", "habilitacao"):
+            r = c.get(f"/fiscal?aba={aba}")
+            assert r.status_code == 200 and "Fiscal" in r.text, aba
+        assert "Habilitado" in c.get("/fiscal?aba=habilitacao").text or "Empresa" in c.get("/fiscal?aba=habilitacao").text

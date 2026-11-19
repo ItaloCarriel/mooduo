@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Fiscal{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Fiscal', None), (abas[aba], None)]) }}</div>
+  <div class="o-cp-center">
+    <form method="get" action="/fiscal" class="o-searchbar">
+      <input type="hidden" name="aba" value="{{ aba }}">
+      {% if aba != 'habilitacao' %}
+      <input class="o-input" type="search" name="q" value="{{ q }}" placeholder="Buscar pela chave de acesso…" aria-label="Buscar pela chave">
+      <select class="o-input" name="doc" onchange="this.form.submit()" aria-label="Documento">
+        <option value="">Todos os documentos</option>
+        {% for k, r in documentos %}<option value="{{ k }}" {% if k == doc %}selected{% endif %}>{{ r }}</option>{% endfor %}
+      </select>
+      {% if aba == 'documentos' %}
+      <select class="o-input" name="situacao" onchange="this.form.submit()" aria-label="Situação">
+        <option value="">Todas as situações</option>
+        {% for k, r in situacoes %}<option value="{{ k }}" {% if k == situacao %}selected{% endif %}>{{ r }}</option>{% endfor %}
+      </select>
+      {% endif %}
+      {% endif %}
+    </form>
+  </div>
+  <div class="o-cp-right"><span class="o-pager-value">{% if aba == 'habilitacao' %}{{ habil|length }} empresa(s){% else %}{{ plural(total, 'registro', 'registros') }}{% endif %}</span></div>
+</div>
+
+<div class="o-content">
+  <nav class="o-tabs" aria-label="Fiscal">
+    {% for k, r in abas.items() %}<a class="o-tab {% if k == aba %}on{% endif %}" href="/fiscal?aba={{ k }}">{{ r }}</a>{% endfor %}
+  </nav>
+
+  {% if aba == 'habilitacao' %}
+  <p class="o-muted">A empresa só emite o documento marcado aqui <strong>e</strong> com certificado digital válido. Para mudar, abra o cadastro da empresa (Configurações › Empresas › aba Fiscal).</p>
+  <table class="o-list">
+    <thead><tr><th>Empresa</th><th>Certificado</th>{% for d, c, r in habilitacoes %}<th>{{ r }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for h in habil %}
+      <tr>
+        <td><span class="o-strong">{{ h.nome }}</span><br><span class="o-muted mono">{{ h.cnpj }}</span></td>
+        <td>{% if h.cert %}{{ h.cert }}<br><span class="o-muted">válido até {{ h.validade|dt }}</span>{% else %}<span class="o-muted">sem certificado próprio (usa o da matriz, se houver)</span>{% endif %}</td>
+        {% for d, c, r in habilitacoes %}<td>{% if h.docs[d] %}<span class="o-badge o-badge-ok">Habilitado</span>{% else %}<span class="o-muted">—</span>{% endif %}</td>{% endfor %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  {% elif not linhas %}
+  <div class="o-empty"><h3>Nada por aqui ainda.</h3><p class="o-muted">Os documentos emitidos, os eventos e cada tentativa de comunicação com a SEFAZ/ADN aparecem aqui.</p></div>
+
+  {% elif aba == 'documentos' %}
+  <table class="o-list">
+    <thead><tr><th>Criado em</th><th>Documento</th><th>Número</th><th>Situação</th><th>cStat / motivo</th><th>Protocolo</th><th>Chave</th></tr></thead>
+    <tbody>
+    {% for r in linhas %}
+      <tr>
+        <td class="o-muted">{{ r.criado_em|dt }}</td>
+        <td>{{ rotulo_doc.get(r.documento, r.documento) }}{% if r.ambiente == 2 %} <span class="o-badge">Homologação</span>{% endif %}</td>
+        <td>{{ r.serie or '' }}{% if r.numero %}/{{ r.numero }}{% endif %}</td>
+        <td><span class="o-strong">{{ rotulo_sit.get(r.situacao, r.situacao) }}</span></td>
+        <td>{% if r.cstat %}{{ r.cstat }} · {% endif %}{{ r.motivo or '' }}</td>
+        <td class="mono">{{ r.protocolo or '' }}</td>
+        <td class="mono o-muted">{{ r.chave }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  {% elif aba == 'eventos' %}
+  <table class="o-list">
+    <thead><tr><th>Quando</th><th>Documento</th><th>Evento</th><th>Seq.</th><th>cStat / motivo</th><th>Protocolo</th><th>Chave</th></tr></thead>
+    <tbody>
+    {% for r in linhas %}
+      <tr>
+        <td class="o-muted">{{ r.momento|dt }}</td><td>{{ rotulo_doc.get(r.documento, r.documento) }}</td>
+        <td class="mono">{{ r.tp_evento }}</td><td>{{ r.n_seq }}</td>
+        <td>{% if r.cstat %}{{ r.cstat }} · {% endif %}{{ r.motivo or '' }}</td><td class="mono">{{ r.protocolo or '' }}</td>
+        <td class="mono o-muted">{{ r.chave }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  {% else %}
+  <table class="o-list">
+    <thead><tr><th>Quando</th><th>Documento</th><th>Etapa</th><th>cStat / motivo</th><th>Chamadas HTTP</th><th>Chave</th></tr></thead>
+    <tbody>
+    {% for r in linhas %}
+      <tr>
+        <td class="o-muted">{{ r.momento|dt }}</td><td>{{ rotulo_doc.get(r.documento, r.documento) }}</td><td>{{ r.etapa }}</td>
+        <td>{% if r.cstat %}{{ r.cstat }} · {% endif %}{{ r.motivo or '' }}</td><td>{{ r.http or '' }}</td>
+        <td class="mono o-muted">{{ r.chave }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,7 +1,7 @@
--- mooduo_fiscal_emissor 0.1.0 — documentos fiscais EMITIDOS, eventos e tentativas.
+-- mooduo_fiscal_br 0.1.0 (idempotente: criada antes sob o nome mooduo_fiscal_emissor, já aplicada em bancos de desenvolvimento) — documentos fiscais EMITIDOS, eventos e tentativas.
 -- Estado local do nó: nada daqui é publicado na outbox. XML autorizado nunca é apagado.
 
-CREATE TABLE fiscal_emitido (
+CREATE TABLE IF NOT EXISTS fiscal_emitido (
   id              uuid PRIMARY KEY,
   company_id      uuid NOT NULL REFERENCES core_company(id),
   documento       text NOT NULL CHECK (documento IN ('nfe','nfce','cte','mdfe','nfse_nacional')),
@@ -25,10 +25,10 @@ CREATE TABLE fiscal_emitido (
   atualizado_em   timestamptz NOT NULL DEFAULT now(),
   UNIQUE (company_id, documento, chave)         -- idempotência: a mesma chave nunca vira dois registros
 );
-CREATE INDEX fiscal_emitido_situacao ON fiscal_emitido (company_id, situacao, criado_em DESC);
-CREATE INDEX fiscal_emitido_origem ON fiscal_emitido (origem_modelo, origem_id);
+CREATE INDEX IF NOT EXISTS fiscal_emitido_situacao ON fiscal_emitido (company_id, situacao, criado_em DESC);
+CREATE INDEX IF NOT EXISTS fiscal_emitido_origem ON fiscal_emitido (origem_modelo, origem_id);
 
-CREATE TABLE fiscal_evento (
+CREATE TABLE IF NOT EXISTS fiscal_evento (
   id           uuid PRIMARY KEY,
   company_id   uuid NOT NULL REFERENCES core_company(id),
   documento    text NOT NULL,
@@ -43,7 +43,7 @@ CREATE TABLE fiscal_evento (
   UNIQUE (company_id, documento, chave, tp_evento, n_seq)
 );
 
-CREATE TABLE fiscal_tentativa (
+CREATE TABLE IF NOT EXISTS fiscal_tentativa (
   id          uuid PRIMARY KEY,
   company_id  uuid NOT NULL REFERENCES core_company(id),
   documento   text NOT NULL,
@@ -54,7 +54,7 @@ CREATE TABLE fiscal_tentativa (
   http        integer,                          -- quantas chamadas HTTP (retentativas incluídas)
   momento     timestamptz NOT NULL DEFAULT now()
 );
-CREATE INDEX fiscal_tentativa_chave ON fiscal_tentativa (company_id, chave, momento DESC);
+CREATE INDEX IF NOT EXISTS fiscal_tentativa_chave ON fiscal_tentativa (company_id, chave, momento DESC);
 
 DO $$
 DECLARE t text;
@@ -62,6 +62,7 @@ BEGIN
   FOREACH t IN ARRAY ARRAY['fiscal_emitido','fiscal_evento','fiscal_tentativa'] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
+    EXECUTE format('DROP POLICY IF EXISTS %I ON %I', t || '_company', t);
     EXECUTE format('CREATE POLICY %I ON %I USING (company_id = ANY (mooduo_allowed_companies()))
                     WITH CHECK (company_id = ANY (mooduo_allowed_companies()))', t || '_company', t);
   END LOOP;

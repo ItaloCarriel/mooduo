@@ -1,4 +1,5 @@
-"""mooduo_fiscal_emissor — documentos fiscais emitidos, eventos e tentativas (estado local do nó)."""
+"""mooduo_fiscal_br — documentos fiscais emitidos, eventos e tentativas (estado local do nó) e a habilitação
+de emissão no cadastro da empresa."""
 
 from __future__ import annotations
 
@@ -18,7 +19,8 @@ class Emitido(Model):
 
     company_id = fields.Many2one("core.company", "Empresa", required=True)
     documento = fields.Selection(DOCUMENTOS, "Documento", required=True)
-    chave = fields.Char("Chave de acesso", required=True)
+    chave = fields.Char("Chave de acesso / Id da DPS", required=True)
+    chave_acesso = fields.Char("Chave de acesso da NFS-e")
     modelo = fields.Integer("Modelo")
     ambiente = fields.Integer("Ambiente", required=True)
     serie = fields.Integer("Série")
@@ -71,3 +73,17 @@ class Tentativa(Model):
     motivo = fields.Char("Motivo")
     http = fields.Integer("Chamadas HTTP")
     momento = fields.Datetime("Momento")
+
+
+# --------------------------------------------------------------------------- habilitação no cadastro da empresa
+# Colunas criadas pela migração 0002 em core_company; a tela da empresa ganha a aba "Fiscal".
+from mooduo.addons.mooduo_core.models import Company  # noqa: E402
+
+HABILITACOES = [("nfe", "fiscal_emite_nfe", "NF-e (modelo 55)"), ("nfce", "fiscal_emite_nfce", "NFC-e (modelo 65)"),
+                ("cte", "fiscal_emite_cte", "CT-e (modelo 57)"), ("mdfe", "fiscal_emite_mdfe", "MDF-e"),
+                ("nfse_nacional", "fiscal_emite_nfse", "NFS-e Nacional")]
+
+if "fiscal_emite_nfe" not in Company._fields:
+    for _doc, _campo, _rotulo in HABILITACOES:
+        Company._add_field(_campo, fields.Boolean(f"Emite {_rotulo}", default=False,
+                           help="Sem isto marcado o Mooduo recusa emitir este documento para a empresa."))

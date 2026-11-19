@@ -149,20 +149,21 @@ def test_tela_de_configuracoes_e_permissoes(web):
     for label in ["Geral", "Catálogo", "Clientes", "Sincronização", "Fiscal", "Em breve", "Usuários e acesso",
                   "Exigir CPF ou CNPJ", "Série da NFC-e"]:
         assert label in page, label
-    assert 'name="fiscal.serie_nfce"' in page and "disabled" in page      # planejado: só leitura
+    assert 'name="fiscal.serie_nfce"' in page and "disabled" in page      # Fiscal agora é módulo instalado; "disabled" vem dos planejados (PDV etc.)
     r = web.post("/configuracoes", data={"__keys": ["sync.lote"], "sync.lote": "0"})
     assert "entre 1 e 500" in r.text and "Não foi salvo" in r.text
     r = web.post("/configuracoes", data={"__keys": ["contatos.compartilhar_padrao", "catalogo.unidade_padrao",
                                                     "fiscal.serie_nfce"],
                                          "contatos.compartilhar_padrao": "1", "catalogo.unidade_padrao": "cx",
                                          "fiscal.serie_nfce": "5"})
-    assert "Configurações salvas (2 alterações)" in r.text            # o planejado foi ignorado
+    assert "Configurações salvas (3 alterações)" in r.text            # o Fiscal é instalado: a série da NFC-e agora salva
     novo = web.get("/clientes/novo").text
     assert 'name="shared" value="1" checked' in novo
     assert re.search(r'<option value="cx"\s+selected', web.get("/produtos/novo").text)
     # desfaz para não afetar outros testes
-    web.post("/configuracoes", data={"__keys": ["contatos.compartilhar_padrao", "catalogo.unidade_padrao"],
-                                     "catalogo.unidade_padrao": "un"})
+    web.post("/configuracoes", data={"__keys": ["contatos.compartilhar_padrao", "catalogo.unidade_padrao",
+                                                "fiscal.serie_nfce"],
+                                     "catalogo.unidade_padrao": "un", "fiscal.serie_nfce": "1"})
 
     web.post("/login", data={"login": "ana", "senha": "mooduo"})
     page = web.get("/configuracoes").text

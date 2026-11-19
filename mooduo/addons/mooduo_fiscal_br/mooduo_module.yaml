@@ -1,12 +1,23 @@
 name: mooduo_fiscal_br
-display_name: "Fiscal Brasil"
-version: "0.0.1"
+display_name: "Fiscal"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
 license: "Proprietary"
 author: "Mooduo"
 category: "Fiscal"
-summary: "NF-e/NFC-e/NFS-e, CFOP, NCM, contingência offline e reforma tributária (IBS/CBS) — planejado"
-runtime: both
-installable: false
-depends: [mooduo_core, mooduo_sync]
+summary: "Emissor fiscal unificado (NF-e, NFC-e, CT-e, MDF-e, NFS-e Nacional) com Reforma Tributária (IBS/CBS). Só emite para a empresa habilitada no cadastro e com certificado válido"
+application: false
+countries: [br]
+runtime: node_only        # certificado A1 e XMLs ficam neste balcão
+depends: [mooduo_core, mooduo_sync, mooduo_settings, mooduo_dfe]
+auto_install: false
+models:
+  - fiscal.emitido
+  - fiscal.evento
+  - fiscal.tentativa
 multi_company:
-  transactional_models: [fiscal.documento]
+  transactional_models: [fiscal.emitido, fiscal.evento, fiscal.tentativa]
+  company_field: company_id
+sync:
+  contract_version: 1
+  publish: []

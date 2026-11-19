@@ -312,6 +312,15 @@ def test_pagar_a_mais_lanca_a_diferenca_na_conta_de_despesa_e_a_menos_pode_virar
         assert sum(d for _c, d, _k, _t in pc) == sum(k for _c, _d, k, _t in pc) == D("160.00")
         assert [k for c, _d, k, _t in pc if c == receita.codigo] == [D("10.00")]
         assert F.residual_da_linha(env, env["fin.movimento_linha"].browse([contra.id])) == D("0")
+        # conta padrão nas Configurações: dispensa a escolha na hora
+        from mooduo.addons.mooduo_settings.models import set_values
+
+        set_values(env, {"financeiro.conta_juros_recebidos": str(receita.id)})
+        assert F.conta_padrao_da_diferenca(env, True, True).id == receita.id
+        assert F.conta_padrao_da_diferenca(env, True, False) is None
+        fat, contra = _fatura_a_receber(env, "DIF-0")
+        pag = F.pagar_ou_receber(env, contra.id, dia.id, valor=D("155"))                 # sem escolher: usa a padrão
+        assert [k for c, _d, k, _t in _partidas(env, pag) if c == receita.codigo] == [D("5.00")]
         # paga R$ 100 de R$ 150 e dá baixa total: R$ 50 de desconto concedido vão para a conta escolhida (débito)
         fat, contra = _fatura_a_receber(env, "DIF-2")
         pag = F.pagar_ou_receber(env, contra.id, dia.id, valor=D("100"), diferenca="baixar", conta_diferenca_id=despesa.id)
@@ -337,6 +346,27 @@ def test_boleto_da_parcela_guarda_codigo_e_pdf_em_tabela_propria(make_env):
         assert b == {"codigo": "23790.12345 60000.000003", "pdf_nome": "boleto-1.pdf", "tem_pdf": True}
         F.salvar_boleto(env, pid, "outro", None, None)                 # trocar só o código mantém o PDF
         assert F.boleto_da_parcela(env, pid)["tem_pdf"] and F.boleto_da_parcela(env, pid)["codigo"] == "outro"
+
+
+def test_financeiro_vai_para_a_nuvem_com_parcelas_pagas_e_pdf_do_boleto(make_env):
+    import base64
+
+    from mooduo.addons.mooduo_fatura import sincronizacao as S
+
+    with make_env("A") as env:
+        fat, contra = _fatura_a_receber(env, "NUV-1")
+        pid = env["fin.movimento_linha"].browse([contra.id]).parcela_id
+        F.salvar_boleto(env, pid, "23790 12345", b"%PDF-1.4 conteudo", "b.pdf")
+        F.pagar_ou_receber(env, contra.id, F.diarios_de_pagamento(env)[0].id, valor=D("50"))
+        S._publicar_faturas(env)                                    # o que roda no fim da transação
+        evs = list(env["sync.outbox"].search(Filter.eq("aggregate_id", fat.id), order="seq"))
+        assert evs and evs[-1].event_type == "fin.movimento.alterado"
+        parcela = evs[-1].payload["parcela_ids"][0]                 # a parcela viaja dentro da fatura, com o pago e o código
+        assert str(parcela["pago"]).startswith("50") and parcela["boleto_codigo"] == "23790 12345"
+        assert evs[-1].payload["linha_ids"]
+        boletos = list(env["sync.outbox"].search(Filter.eq("aggregate_type", "fin.parcela_boleto")))
+        assert boletos and base64.b64decode(boletos[-1].payload["pdf_base64"]) == b"%PDF-1.4 conteudo"
+        assert boletos[-1].payload["nome"] == "b.pdf"
 
 
 def test_confirmar_pedido_gera_o_carrinho_que_controla_entrega_e_recebimento(make_env):

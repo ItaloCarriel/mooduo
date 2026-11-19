@@ -32,4 +32,14 @@ multi_company:
   company_field: company_id
 sync:
   contract_version: 1
-  publish: []
+  publish:
+    - fin.banco.criado@v1
+    - fin.banco.alterado@v1
+    - fin.conta_bancaria.criado@v1
+    - fin.conta_bancaria.alterado@v1
+    - fin.diario.criado@v1
+    - fin.diario.alterado@v1
+    - fin.movimento.criado@v1
+    - fin.movimento.alterado@v1
+    - fin.parcela_boleto.criado@v1
+    - fin.parcela_boleto.alterado@v1

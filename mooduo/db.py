@@ -91,7 +91,7 @@ def env_transaction(
     company_ids,
 ) -> Iterator[Environment]:
     """Abre uma transação, aplica o contexto de empresas (SET LOCAL) e entrega o env."""
-    from .orm.registry import env_open_hooks
+    from .orm.registry import env_close_hooks, env_open_hooks
 
     node_id, tag = node_identity(conn)
     with conn.transaction():
@@ -101,6 +101,8 @@ def env_transaction(
                           node_id=node_id, node_tag=tag)
         env.apply_db_context()
         yield env
+        for hook in env_close_hooks:
+            hook(env)
 
 
 @contextlib.contextmanager

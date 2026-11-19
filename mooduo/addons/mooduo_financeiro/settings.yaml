@@ -4,6 +4,33 @@ sections:
     icon: financeiro
     order: 90
     groups:
+      - key: diferenca_baixa
+        label: Diferença na baixa (juros, multa e desconto)
+        settings:
+          - key: financeiro.conta_juros_pagos
+            label: Conta de juros e multas pagos
+            help: Ao pagar mais que o residual, a diferença é lançada nesta conta de despesa. A janela de pagamento já vem com ela escolhida.
+            type: conta
+            tipos: [expense, expense_direct_cost]
+            scope: company
+          - key: financeiro.conta_desconto_obtido
+            label: Conta de descontos obtidos
+            help: Ao pagar menos e dar baixa total, o desconto que o fornecedor deu é lançado nesta conta de receita.
+            type: conta
+            tipos: [income, income_other]
+            scope: company
+          - key: financeiro.conta_juros_recebidos
+            label: Conta de juros e multas recebidos
+            help: Ao receber mais que o residual, a diferença é lançada nesta conta de receita.
+            type: conta
+            tipos: [income, income_other]
+            scope: company
+          - key: financeiro.conta_desconto_concedido
+            label: Conta de descontos concedidos
+            help: Ao receber menos e dar baixa total, o desconto dado ao cliente é lançado nesta conta de despesa.
+            type: conta
+            tipos: [expense, expense_direct_cost]
+            scope: company
       - key: caixa
         label: Caixa e pagamentos
         settings:

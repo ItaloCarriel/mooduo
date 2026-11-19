@@ -19,7 +19,7 @@
 {% endif %}
     {% if error %}<div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }}<div><b>Não foi feito.</b> {{ error }}</div></div>{% endif %}
     <form id="pagamento-form" class="{{ '' if fragment else 'o-form-sheet' }}" method="post" action="{{ action }}" enctype="multipart/form-data"
-          data-pay-form data-residual="{{ residual_num }}" data-receber="{{ 1 if receber else 0 }}" {% if fragment %}data-modal="1"{% endif %}>
+          data-pay-form data-conta-mais="{{ conta_mais }}" data-conta-menos="{{ conta_menos }}" data-residual="{{ residual_num }}" data-receber="{{ 1 if receber else 0 }}" {% if fragment %}data-modal="1"{% endif %}>
       {% if not fragment %}<div class="o-title"><h1>{{ acao_titulo }}</h1></div>{% endif %}
       <p class="o-muted">{{ fatura_nome }} · {{ parceiro_nome }}{% if parcela_txt %} · {{ parcela_txt }}{% endif %}</p>
 

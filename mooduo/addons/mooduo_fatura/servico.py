@@ -9,6 +9,7 @@ adiada, a fatura ligada a esse pedido.
 from __future__ import annotations
 
 import datetime as dt
+import uuid
 from decimal import ROUND_HALF_UP, Decimal
 
 from mooduo import clock
@@ -409,6 +410,20 @@ def contas_da_diferenca(env) -> list:
     return [c for c in cs if not c.obsoleta]
 
 
+def conta_padrao_da_diferenca(env, receber: bool, a_mais: bool):
+    """Conta escolhida em Configurações para a diferença da baixa: juros/multa (a mais) ou desconto (a menos)."""
+    from mooduo.addons.mooduo_settings.models import get_value
+
+    chave = {(False, True): "financeiro.conta_juros_pagos", (False, False): "financeiro.conta_desconto_obtido",
+             (True, True): "financeiro.conta_juros_recebidos", (True, False): "financeiro.conta_desconto_concedido"}[(receber, a_mais)]
+    try:
+        cid = get_value(env, chave)
+        conta = env["fin.conta"].browse([uuid.UUID(str(cid))]) if cid else None
+    except Exception:  # noqa: BLE001
+        return None
+    return conta or None
+
+
 def boleto_da_parcela(env, parcela_id) -> dict:
     """Código de barras e nome do PDF do boleto da parcela (o arquivo só é lido no download)."""
     if not parcela_id:
@@ -461,9 +476,12 @@ def pagar_ou_receber(env, linha_id, diario_id, data=None, valor=None, diferenca=
         raise FaturaErro("Informe um valor maior que zero.")
     # o que sai do saldo da parcela (aplicado) e o que sobra para a conta da diferença
     if valor > residual or (valor < residual and diferenca == "baixar"):
-        conta_dif = env["fin.conta"].browse([conta_diferenca_id]) if conta_diferenca_id else None
+        receber_ = acao_da_linha(mov.tipo) == "receber"
+        conta_dif = (env["fin.conta"].browse([conta_diferenca_id]) if conta_diferenca_id
+                     else conta_padrao_da_diferenca(env, receber_, valor > residual))     # sem escolha: a padrão das Configurações
         if not conta_dif:
-            raise FaturaErro("Escolha a conta da diferença (juros, multa ou desconto).")
+            raise FaturaErro("Escolha a conta da diferença (juros, multa ou desconto) ou defina uma padrão em "
+                             "Configurações › Financeiro.")
         aplicado = residual
     else:
         conta_dif, aplicado = None, valor

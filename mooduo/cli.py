@@ -43,6 +43,9 @@ def migrate() -> list[str]:
         from .addons.mooduo_catalogo.fiscal_dados import garantir as garantir_fiscal
 
         garantir_fiscal(conn)
+        from .addons.mooduo_fatura.sincronizacao import garantir as garantir_sincronizacao_financeiro
+
+        garantir_sincronizacao_financeiro(conn)
     return order
 
 

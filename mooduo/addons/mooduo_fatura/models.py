@@ -63,6 +63,22 @@ class _Empresa(Model):
     company_id = fields.Many2one("core.company", "Empresa", required=True)
 
 
+class _Sincronizado(_Empresa):
+    """Registro do financeiro que vai para a nuvem (linhas e parcelas viajam dentro da fatura)."""
+
+    _sync_columns = True
+    _sync_publish = True
+
+    origin_node_id = fields.UUID(readonly=True)
+    version = fields.Integer(readonly=True)
+    cloud_version = fields.Integer(readonly=True)
+    hlc = fields.Char(readonly=True)
+    sync_status = fields.Char(readonly=True)
+    local_created_at = fields.Datetime("Cadastrado em", readonly=True)
+    local_updated_at = fields.Datetime("Última alteração", readonly=True)
+    cloud_synced_at = fields.Datetime(readonly=True)
+
+
 TIPOS_CONTA_BANCARIA = [
     ("corrente", "Conta corrente"),
     ("poupanca", "Poupança"),
@@ -71,7 +87,7 @@ TIPOS_CONTA_BANCARIA = [
 ]
 
 
-class Banco(_Empresa):
+class Banco(_Sincronizado):
     """Instituição financeira (código COMPE + nome)."""
 
     _name = "fin.banco"
@@ -89,7 +105,7 @@ class Banco(_Empresa):
             r.display_name = f"{r.codigo} — {r.nome}" if r.codigo else r.nome
 
 
-class ContaBancaria(_Empresa):
+class ContaBancaria(_Sincronizado):
     """Conta da empresa num banco (ou o caixa). Liga o banco à conta contábil que recebe os lançamentos."""
 
     _name = "fin.conta_bancaria"
@@ -115,7 +131,7 @@ class ContaBancaria(_Empresa):
             r.display_name = r.nome
 
 
-class Diario(_Empresa):
+class Diario(_Sincronizado):
     """account.journal — onde o documento é numerado."""
 
     _name = "fin.diario"
@@ -320,7 +336,7 @@ class ItemCompra(_Empresa):
     entrada_item_id = fields.UUID("Item da nota de entrada")
 
 
-class Movimento(_Empresa):
+class Movimento(_Sincronizado):
     """account.move — fatura ou lançamento, conforme o tipo."""
 
     _name = "fin.movimento"
@@ -392,16 +408,25 @@ class Parcela(_Empresa):
     boleto_codigo = fields.Char("Código de barras do boleto", help="Linha digitável ou código de barras do boleto desta parcela.")
 
 
-class ParcelaBoleto(_Empresa):
-    """PDF do boleto da parcela. Fica em tabela própria para a parcela não carregar o arquivo a cada leitura."""
+class ParcelaBoleto(_Sincronizado):
+    """PDF do boleto da parcela. Fica em tabela própria para a parcela não carregar o arquivo a cada leitura
+    e para o arquivo só ir para a nuvem quando mudar."""
 
     _name = "fin.parcela_boleto"
     _description = "PDF do boleto da parcela"
-    _embedded = True
 
     parcela_id = fields.Many2one("fin.parcela", "Parcela", required=True, check_company=True)
     nome = fields.Char("Arquivo")
     pdf = fields.Binary("PDF do boleto")
+
+    def _sync_payload(self) -> dict:
+        """O arquivo viaja em base64 (os demais binários do sistema ficam de fora do evento)."""
+        import base64
+
+        out = super()._sync_payload()
+        pdf = self._records[0].get("pdf")
+        out["pdf_base64"] = base64.b64encode(bytes(pdf)).decode() if pdf else None
+        return out
 
 
 class Linha(_Empresa):

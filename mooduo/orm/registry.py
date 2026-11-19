@@ -26,3 +26,5 @@ pre_write_hooks: list[Callable] = []
 # Chamados ao abrir cada transação de ambiente: fn(conn). O mooduo_studio usa para
 # recarregar campos/modelos criados pela interface em outro processo.
 env_open_hooks: list[Callable] = []
+# Rodam no fim da transação, antes do commit (só se não houve erro): ex. publicar a fatura de linhas alteradas.
+env_close_hooks: list[Callable] = []

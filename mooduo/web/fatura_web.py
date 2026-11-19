@@ -230,8 +230,8 @@ def _txt(v) -> str:
 
 
 def _pagamento_ctx(env, rid, **extra):
-    from ..addons.mooduo_fatura.servico import (acao_da_linha, boleto_da_parcela, contas_da_diferenca, diarios_de_pagamento,
-                                                residual_da_linha, _hoje)
+    from ..addons.mooduo_fatura.servico import (acao_da_linha, boleto_da_parcela, conta_padrao_da_diferenca, contas_da_diferenca,
+                                                diarios_de_pagamento, residual_da_linha, _hoje)
 
     ln = env["fin.movimento_linha"].browse([rid])
     if not ln or ln.tipo_linha != "contrapartida":
@@ -251,7 +251,9 @@ def _pagamento_ctx(env, rid, **extra):
                 f"Parcela {parcela.numero} · vence em {parcela.vencimento.strftime('%d/%m/%Y')}" if parcela else ""),
             "boleto": boleto_da_parcela(env, ln.parcela_id), "contas_dif": [(str(c.id), f"{c.codigo} {c.nome}")
                                                                            for c in contas_da_diferenca(env)],
-            "conta_dif_sel": "", "diferenca_sel": "aberto", "fragment": False, "action": f"/financeiro/lancamentos/{rid}/pagamento"}
+            "conta_dif_sel": "", "diferenca_sel": "aberto",
+            "conta_mais": str(getattr(conta_padrao_da_diferenca(env, receber, True), "id", "") or ""),
+            "conta_menos": str(getattr(conta_padrao_da_diferenca(env, receber, False), "id", "") or ""), "fragment": False, "action": f"/financeiro/lancamentos/{rid}/pagamento"}
     data.update(extra)
     return data
 

@@ -35,6 +35,9 @@
       conta.hidden = !precisa;
       sel.required = precisa;
       if (precisa) {
+        // a conta padrão das Configurações, enquanto a pessoa não escolheu outra
+        var padrao = mais ? form.dataset.contaMais : form.dataset.contaMenos;
+        if (padrao && (!sel.value || sel.dataset.auto === "1")) { sel.value = padrao; sel.dataset.auto = "1"; }
         if (mais) {
           rotulo.textContent = receber ? "Conta de receita (juros recebidos)" : "Conta de despesa (juros, multa)";
           ajuda.textContent = brl(dif) + " a mais que o residual: " + (receber
@@ -45,6 +48,7 @@
         }
       }
     }
+    sel.addEventListener("change", function () { sel.dataset.auto = "0"; });
     valor.addEventListener("input", atualizar);
     form.addEventListener("change", atualizar);
     atualizar();

@@ -29,7 +29,7 @@ from . import pagamento as _pg
 from . import sequencia as _seq
 
 SETTINGS_FILE = "settings.yaml"
-TYPES = {"bool", "int", "str", "select", "money"}
+TYPES = {"bool", "int", "str", "select", "money", "conta"}
 SCOPES = {"global", "company"}
 MAX_PER_GROUP = 5  # regra de usabilidade: no máximo 5 campos por bloco visível
 
@@ -47,6 +47,7 @@ class SettingDef:
     default: Any = None
     default_from: str | None = None   # atributo de mooduo.config.settings usado como padrão
     options: list[tuple[str, str]] = field(default_factory=list)
+    tipos: list[str] = field(default_factory=list)   # tipo "conta": tipos de conta contábil que a lista mostra
     min: int | None = None
     max: int | None = None
     max_length: int | None = None
@@ -92,6 +93,15 @@ class SettingDef:
             if v < 0:
                 raise ValueError(f"{self.label}: o valor não pode ser negativo.")
             return str(v)
+        if t == "conta":
+            if not s:
+                return None
+            try:
+                import uuid as _uuid
+
+                return str(_uuid.UUID(s))
+            except ValueError:
+                raise ValueError(f"{self.label}: escolha uma conta da lista.") from None
         if t == "select":
             if s not in {o[0] for o in self.options}:
                 raise ValueError(f"{self.label}: escolha uma das opções da lista.")

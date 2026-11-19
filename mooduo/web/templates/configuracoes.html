@@ -8,6 +8,11 @@
     <select name="{{ name }}" {% if not enabled %}disabled{% endif %} aria-label="{{ d.label }}">
       {% for v, label in d.options %}<option value="{{ v }}" {% if v == val %}selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
+  {% elif d.type == 'conta' %}
+    <select name="{{ name }}" {% if not enabled %}disabled{% endif %} aria-label="{{ d.label }}">
+      <option value="">— Escolher a cada pagamento —</option>
+      {% for v, label in conta_opcoes.get(d.key, []) %}<option value="{{ v }}" {% if v == val %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
   {% elif d.type == 'int' %}
     <input type="number" name="{{ name }}" value="{{ val if val is not none else '' }}" {% if d.min is not none %}min="{{ d.min }}"{% endif %} {% if d.max is not none %}max="{{ d.max }}"{% endif %} class="num o-input-short" {% if not enabled %}disabled{% endif %} aria-label="{{ d.label }}">
   {% elif d.type == 'money' %}

@@ -1,0 +1,66 @@
+"""Financeiro na nuvem.
+
+* A fatura publica o conjunto (linhas e parcelas dentro do evento). Quando só uma linha ou parcela muda, a fatura é
+  marcada e publicada uma vez no fim da transação, em vez de uma vez por linha.
+* O PDF do boleto é um registro à parte (só vai quando muda) e viaja em base64.
+* Registro antigo (sem hlc) é reenviado uma vez na subida.
+"""
+
+from __future__ import annotations
+
+import logging
+
+from mooduo.orm import Filter
+from mooduo.orm.registry import env_close_hooks, post_write_hooks
+
+log = logging.getLogger("mooduo.fatura.sync")
+
+FILHOS = {"fin.movimento_linha": "movimento_id", "fin.parcela": "movimento_id"}
+PUBLICADOS = ("fin.banco", "fin.conta_bancaria", "fin.diario", "fin.movimento", "fin.parcela_boleto")
+
+
+def _marcar_fatura(records, action) -> None:
+    campo = FILHOS.get(records._name)
+    if not campo or not records:
+        return
+    pendentes = records.env.__dict__.setdefault("_sync_faturas", set())
+    for r in records._records:
+        if r.get(campo):
+            pendentes.add(r[campo])
+
+
+def _publicar_faturas(env) -> None:
+    pendentes = env.__dict__.get("_sync_faturas")
+    while pendentes:
+        ids = sorted(pendentes, key=str)
+        pendentes.clear()
+        for mid in ids:
+            mov = env["fin.movimento"].browse([mid])
+            if mov:
+                mov.write({})            # sobe a versão e enfileira o evento com as linhas e parcelas atuais
+
+
+if _marcar_fatura not in post_write_hooks:
+    post_write_hooks.append(_marcar_fatura)
+if _publicar_faturas not in env_close_hooks:
+    env_close_hooks.append(_publicar_faturas)
+
+
+def garantir(conn) -> None:
+    """Reenvia uma vez o que já existia antes da sincronização do financeiro (hlc ainda vazio)."""
+    from mooduo.db import env_transaction
+    from mooduo.orm.registry import registry
+
+    if "fin.movimento" not in registry:
+        return
+    ids = [r[0] for r in conn.execute("SELECT id FROM core_company").fetchall()]
+    if not ids:
+        return
+    total = 0
+    with env_transaction(conn, user_id=None, company_id=ids[0], company_ids=ids) as env:
+        for modelo in PUBLICADOS:
+            for rec in env[modelo].search(Filter.eq("hlc", ""), limit=1_000_000):
+                rec.write({})
+                total += 1
+    if total:
+        log.info("financeiro: %s registros antigos enfileirados para a nuvem", total)

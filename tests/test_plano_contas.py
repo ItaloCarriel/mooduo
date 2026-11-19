@@ -89,7 +89,7 @@ def test_plano_padrao_deixa_clientes_e_bancos_de_fora(make_env):
 def test_menu_e_telas(web):
     web.post("/login", data={"login": "ana", "senha": "mooduo"})
     home = web.get("/").text
-    assert 'href="/financeiro/contas"' in home and "Financeiro" in home
+    assert 'href="/financeiro/painel"' in home and "Financeiro" in home      # o app abre no painel
     grupos = web.get("/financeiro/grupos").text
     assert grupos and "Grupo de Contas" in grupos and "Plano de Contas" in grupos
     contas = web.get("/financeiro/contas?q=ESTOQUE").text

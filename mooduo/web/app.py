@@ -193,6 +193,7 @@ async def lifespan(app: FastAPI):
     from ..addons.mooduo_clientes.localidades import garantir as garantir_localidades
     from ..addons.mooduo_clientes.aliquotas_estado import garantir as garantir_aliquotas
     from ..addons.mooduo_catalogo.fiscal_dados import garantir as garantir_fiscal
+    from ..addons.mooduo_fatura.sincronizacao import garantir as garantir_sincronizacao_financeiro
 
     with db.init_pool().connection() as conn:
         garantir(conn)
@@ -201,6 +202,7 @@ async def lifespan(app: FastAPI):
         garantir_localidades(conn)
         garantir_aliquotas(conn)
         garantir_fiscal(conn)
+        garantir_sincronizacao_financeiro(conn)
     stop = threading.Event()
     if settings.scheduler_interval_seconds > 0:
         threading.Thread(target=_scheduler_loop, args=(settings.scheduler_interval_seconds, stop), daemon=True).start()
@@ -1136,7 +1138,15 @@ def _settings_page(request: Request, ctx: dict, submitted: dict | None = None, e
 
     company = {"razao_social": comp[0], "nome": comp[1], "cnpj": format_cnpj(comp[2]),
                "segmento": SEGMENTOS.get(comp[3], comp[3]), "uf": comp[4]}
-    return render(request, "configuracoes.html", ctx, sections=sections, values=values, company=company,
+    conta_opcoes = {}
+    tipos = {t for s in sections if s.installed for g in s.groups for d in g.settings if d.type == "conta" for t in d.tipos}
+    if tipos:
+        with env_of(ctx) as env:
+            contas = [c for c in env["fin.conta"].search(Filter.in_("tipo", sorted(tipos)), order="codigo", limit=3000)
+                      if not c.obsoleta]
+        conta_opcoes = {d.key: [(str(c.id), f"{c.codigo} {c.nome}") for c in contas if c.tipo in d.tipos]
+                        for s in sections if s.installed for g in s.groups for d in g.settings if d.type == "conta"}
+    return render(request, "configuracoes.html", ctx, sections=sections, values=values, company=company, conta_opcoes=conta_opcoes,
                   users=[{"nome": u[0], "login": u[1], "is_admin": u[2], "empresas": u[3]} for u in users],
                   herdados=herdados, can_edit=ctx["user"]["is_admin"], errors=errors or {})
 

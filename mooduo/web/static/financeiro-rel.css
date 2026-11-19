@@ -14,15 +14,18 @@
 .fin-chip:hover { border-color: var(--mooduo-primary); text-decoration: none; }
 .fin-chip.on { background: var(--mooduo-primary-tint); border-color: var(--mooduo-primary); font-weight: 600; }
 .fin-rel-conta { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; }
-.fin-rel-mais { position: relative; }
+.fin-rel-mais { position: relative; z-index: 40; }
 .fin-rel-mais > summary { list-style: none; cursor: pointer; height: 34px; display: inline-flex; align-items: center; padding: 0 12px;
   border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md); font-size: 13px; background: var(--mooduo-surface); }
 .fin-rel-mais > summary::-webkit-details-marker { display: none; }
 .fin-rel-mais[open] > summary { border-color: var(--mooduo-primary); }
-.fin-rel-mais-caixa { position: absolute; z-index: 5; top: 40px; left: 0; min-width: 260px; display: grid; gap: 10px; padding: 12px;
+.fin-rel-mais-caixa { position: absolute; z-index: 41; top: 40px; left: 0; min-width: 260px; display: grid; gap: 10px; padding: 12px;
   background: var(--mooduo-surface); border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md); box-shadow: var(--mooduo-shadow-md); }
 .fin-rel-n { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; margin-left: 6px; padding: 0 5px;
   border-radius: 9px; background: var(--mooduo-primary); color: #fff; font-size: 11px; }
+.fin-rel-mais-caixa select { width: 100%; height: 32px; padding: 0 8px; font-size: 13px; font-weight: 400; color: var(--mooduo-text);
+  background: var(--mooduo-surface); border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md); }
+.fin-rel-mais-caixa select:focus { border-color: var(--mooduo-primary); outline: none; }
 .fin-rel-mais-caixa label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; }
 .fin-rel-check { flex-direction: row !important; align-items: center; font-weight: 400 !important; gap: 8px !important; }
 .fin-rel-nota { margin: 0 0 12px; color: var(--mooduo-text-muted); font-size: 13px; }

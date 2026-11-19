@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}{{ doc.titulo }}{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    <a class="o-btn o-btn-primary" href="{{ pdf }}">Imprimir</a>
+    {{ ui.breadcrumbs([('Financeiro', '/financeiro/contas'), (doc.titulo, None)]) }}
+  </div>
+</div>
+<div class="o-content fin-rel">
+  <form class="fin-rel-filtros" method="get" action="/financeiro/relatorios/{{ doc.chave }}">
+    <label>De <input type="date" name="de" value="{{ doc.de.isoformat() }}"></label>
+    <label>Até <input type="date" name="ate" value="{{ doc.ate.isoformat() }}"></label>
+    {% if doc.chave == 'razao' %}
+    <label class="fin-rel-conta">Conta
+      <div class="o-rel{% if doc.conta %} has-value{% endif %}" data-rel="many2one" data-model="fin.conta" data-source="" data-field="conta_id" data-input-name="conta" data-title="Conta">
+        <div class="o-rel-control">
+          <input type="text" class="o-rel-input" value="{{ doc.conta.nome if doc.conta else '' }}" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" placeholder="Todas as contas" aria-label="Conta">
+          <input type="hidden" name="conta" value="{{ doc.conta.id if doc.conta else '' }}">
+          <button type="button" class="o-rel-caret" tabindex="-1" aria-label="Abrir a lista">{{ ui.icon('chev-down') }}</button>
+        </div>
+      </div>
+    </label>
+    {% endif %}
+    <button class="o-btn o-btn-secondary" type="submit">Atualizar</button>
+  </form>
+  <p class="fin-rel-nota">{{ doc.nota }} Valores em reais, de {{ doc.de.strftime('%d/%m/%Y') }} a {{ doc.ate.strftime('%d/%m/%Y') }}.</p>
+  {% if doc.linhas %}
+  <table class="o-list fin-rel-tabela">
+    <thead>
+      <tr>
+        <th>Conta</th>
+        <th>Grupo</th>
+        {% for col in doc.colunas %}<th class="num">{{ col }}</th>{% endfor %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for ln in doc.linhas %}
+      <tr class="fin-{{ ln.classe }}">
+        <td style="padding-left: {{ 12 + ln.nivel * 16 }}px">{% if ln.codigo %}<span class="fin-cod">{{ ln.codigo }}</span> {% endif %}{{ ln.nome }}</td>
+        <td class="fin-grupo">{{ ln.grupo }}</td>
+        {% for v in ln.valores %}<td class="num">{{ v|brl_cont }}</td>{% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  {% for livro in doc.livros %}
+  <section class="fin-livro">
+    <h2><span class="fin-cod">{{ livro.codigo }}</span> {{ livro.nome }}</h2>
+    {% if livro.grupo %}<p class="fin-rel-nota">Grupo {{ livro.grupo }}</p>{% endif %}
+    <table class="o-list fin-rel-tabela">
+      <thead>
+        <tr>
+          <th>Data</th><th>Documento</th><th>Histórico</th>
+          <th class="num">Débito</th><th class="num">Crédito</th><th class="num">Saldo</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr class="fin-total">
+          <td colspan="3">Saldo anterior</td>
+          <td class="num"></td><td class="num"></td><td class="num">{{ livro.anterior|brl_cont }}</td>
+        </tr>
+        {% for ln in livro.linhas %}
+        <tr>
+          <td>{{ ln.data.strftime('%d/%m/%Y') if ln.data else '' }}</td>
+          <td>{% if ln.movimento_id %}<a href="/financeiro/movimentos/{{ ln.movimento_id }}">{{ ln.documento or 'Lançamento' }}</a>{% else %}{{ ln.documento }}{% endif %}</td>
+          <td>{{ ln.historico }}</td>
+          <td class="num">{{ ln.debito|brl_cont }}</td>
+          <td class="num">{{ ln.credito|brl_cont }}</td>
+          <td class="num">{{ ln.saldo|brl_cont }}</td>
+        </tr>
+        {% endfor %}
+        <tr class="fin-total">
+          <td colspan="3">Saldo final</td>
+          <td class="num"></td><td class="num"></td><td class="num">{{ livro.final|brl_cont }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+  {% endfor %}
+  {% if not doc.linhas and not doc.livros %}
+  <p class="o-intro">Nenhum lançamento confirmado neste período.</p>
+  {% endif %}
+</div>
+{% endblock %}

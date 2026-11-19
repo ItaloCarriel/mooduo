@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}{{ nome }}{% endblock %}
+{% block head_extra %}
+<link rel="stylesheet" href="/static/relatorio.css?v={{ version }}">
+<style>{{ css_pagina|safe }}</style>
+{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    <a class="o-btn o-btn-primary" href="{{ pdf }}">Imprimir</a>
+    {{ ui.breadcrumbs([(rotulo, base), (nome, None)]) }}
+  </div>
+</div>
+<div class="o-content o-report">
+  {{ corpo|safe }}
+</div>
+{% endblock %}

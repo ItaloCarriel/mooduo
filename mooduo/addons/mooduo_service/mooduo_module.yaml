@@ -1,13 +1,31 @@
 name: mooduo_service
-display_name: "Serviços / OS"
-version: "0.0.1"
+display_name: "Serviços"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
 license: "Proprietary"
 author: "Mooduo"
 category: "Serviços"
-summary: "Ordem de serviço com posse transferível nuvem → nó, apontamentos, NFS-e — planejado"
+summary: "Ordem de serviço da oficina: consulta, orçamento de peças e mão de obra, e recebimento pela fatura de cliente."
 application: true
+countries: [br]
 runtime: both
-installable: false
-depends: [mooduo_core, mooduo_sync, mooduo_fiscal_br, mooduo_financeiro]
+depends: [mooduo_core, mooduo_sync, mooduo_settings, mooduo_financeiro, mooduo_fatura, mooduo_clientes, mooduo_catalogo]
+auto_install: false
+models:
+  - svc.situacao
+  - svc.equipamento
+  - svc.veiculo
+  - svc.veiculo_km
+  - svc.veiculo_fabricante
+  - svc.veiculo_marca
+  - svc.veiculo_modelo
+  - svc.checklist
+  - svc.ordem
+  - svc.item
+  - svc.ordem_check
 multi_company:
-  transactional_models: [svc.ordem_servico, svc.apontamento]
+  transactional_models: [svc.situacao, svc.equipamento, svc.veiculo, svc.veiculo_km, svc.veiculo_fabricante, svc.veiculo_marca, svc.veiculo_modelo, svc.checklist, svc.ordem, svc.item, svc.ordem_check]
+  company_field: company_id
+sync:
+  contract_version: 1
+  publish: []

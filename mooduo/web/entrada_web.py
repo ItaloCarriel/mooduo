@@ -22,6 +22,37 @@ TONS = {"rascunho": "wait", "confirmada": "ok", "estornada": "err", "cancelada":
 TONS_CONF = {"aberta": "wait", "conferida": "ok", "devolvida": "err", "estornada": "err", "cancelada": "muted"}
 
 
+def _historico(n: dict, ctes: list) -> list[dict]:
+    """Histórico lateral da entrada: o que já aconteceu com a nota, do mais novo para o mais antigo."""
+    out = []
+    if n.get("confirmado_em"):
+        out.append({"titulo": "Entrada confirmada", "quando": n["confirmado_em"], "tom": "ok",
+                    "detalhe": "Estoque, custo, conferência e parcelas gravados."})
+    if n.get("estado") in ("estornada", "cancelada"):
+        out.append({"titulo": "Entrada estornada" if n["estado"] == "estornada" else "Entrada cancelada",
+                    "quando": n.get("confirmado_em") or n.get("criado_em"), "tom": "err", "detalhe": ""})
+    if n.get("frete_conferido") and ctes:
+        total = sum((c["valor"] for c in ctes), Decimal("0"))
+        out.append({"titulo": "Frete do CT-e conferido", "quando": None, "tom": "", "detalhe": f"R$ {total:,.2f}"
+                    .replace(",", "X").replace(".", ",").replace("X", ".")})
+    if n.get("criado_em"):
+        out.append({"titulo": "Entrada aberta a partir da NF-e", "quando": n["criado_em"], "tom": "", "detalhe": ""})
+    return out
+
+
+REGIMES_ROTULO = [("simples", "Simples Nacional"), ("simples_excesso", "Simples Nacional (excesso de sublimite)"),
+                  ("normal", "Lucro presumido ou real"), ("mei", "MEI")]
+
+
+class _RelMeta:
+    """O que o campo de busca (many2one) pede ao formulário: se cria na hora e o endereço do cadastro."""
+
+    def rel_meta(self, model: str) -> dict:
+        from .records import meta_relacao
+
+        return meta_relacao(model)
+
+
 def _dec(v, omissao=None):
     try:
         return Decimal(str(v).replace(".", "").replace(",", ".")) if "," in str(v) else Decimal(str(v))
@@ -106,7 +137,40 @@ def _linhas(env, nota):
         r = dict(it._records[0])
         chave, rotulo = I.estado_item(it)
         prod = env["core.produto"].browse([it.produto_id]) if it.produto_id else None
-        r.update(estado_chave=chave, estado_rotulo=rotulo, produto_nome=prod.display_name if prod else "",
+        imp = r.get("impostos") or {}
+        _ipi = I._d((imp.get("ipi") or {}).get("valor"))
+        _st = I._d((imp.get("icms") or {}).get("st_valor"))
+        r["ipi_valor"], r["icms_st_nota"] = _ipi, _st
+        r["pis_valor"] = I._d(((imp.get("pis") or {}).get("valor")))
+        r["cofins_valor"] = I._d(((imp.get("cofins") or {}).get("valor")))
+        # total do item = o que entra no custo: o que a nota cobra, menos os créditos, mais o que a empresa apura
+        r["total_item"] = (I._d(r.get("valor_total")) - I._d(r.get("desconto")) + _ipi + _st
+                           + I._d(r.get("frete_rateado")) + I._d(r.get("outras_rateado"))
+                           - I._d(r.get("icms_credito")) - I._d(r.get("pis_credito")) - I._d(r.get("cofins_credito"))
+                           + I._d(r.get("custo_adicional")))
+        if r.get("grupo_tributacao_id") and "fiscal.grupo_tributacao" in env:
+            g = env["fiscal.grupo_tributacao"].browse([r["grupo_tributacao_id"]])
+            r["grupo_nome"] = g.nome if g else ""
+        r["credito_pis_cofins"] = I._d(r.get("pis_credito")) + I._d(r.get("cofins_credito"))
+        icms = ((r.get("impostos") or {}).get("icms") or {}) if isinstance(r.get("impostos"), dict) else {}
+        r["icms_cst"] = icms.get("cst") or ""
+        r["aliq_nf"] = I._d(icms.get("aliquota"))
+        r["icms_base"] = I._d(icms.get("base"))
+        r["icms_destacado"] = I._d(icms.get("valor"))
+        r["st_na_nota"] = I._d(icms.get("st_valor"))
+        if prod is not None and prod:
+            cst, aliq = getattr(prod, "icms_cst_csosn", None), str(getattr(prod, "icms_aliquota", "") or "").strip().upper()
+            if I.produto_tributado_no_estado(prod):
+                r["tributacao"] = f"Tributado ({cst} · {aliq}%)"
+            elif aliq in ("FF", "II", "NN"):
+                r["tributacao"] = {"FF": "Substituição tributária", "II": "Isento", "NN": "Não tributado"}[aliq]
+            else:
+                r["tributacao"] = "Sem tributação no cadastro"
+        else:
+            r["tributacao"] = "Produto sem vínculo"
+        if not r.get("grupo_tributacao_id"):
+            r["tributacao"] = "Sem imposto cadastrado (NCM/CEST)"
+        r.update(estado_chave=chave, estado_rotulo=rotulo, produto_nome=prod.display_name if prod else "", produto_codigo=(getattr(prod, "codigo_interno", None) or prod.sku) if prod else "",
                  dif_varejo=(it.varejo_sugerido - it.varejo_atual) if it.varejo_sugerido is not None and it.varejo_atual is not None else None,
                  dif_atacado=(it.atacado_sugerido - it.atacado_atual) if it.atacado_sugerido is not None and it.atacado_atual is not None else None)
         out.append(r)
@@ -121,6 +185,12 @@ def nota(request: Request, nid: uuid.UUID):
         if n is None:
             toast(request, "error", "Entrada não encontrada.")
             return _voltar(request, "/entrada")
+        if n.estado == "rascunho":
+            I.aplicar_cfop(env, n)
+            I.garantir_ponto(env, n)
+            n = env["entrada.nota"].browse([n.id])
+            if any(i.calculo is None for i in env["entrada.item"].search(Filter.eq("nota_id", n.id), limit=2000)):
+                I.recalcular_nota(env, n)                        # nota aberta antes do cálculo ser guardado
         dados = dict(n._records[0])
         itens = _linhas(env, n)
         faltas = I.pendencias(env, n) if n.estado == "rascunho" else []
@@ -132,6 +202,11 @@ def nota(request: Request, nid: uuid.UUID):
         conf_itens = C.itens(env, conf) if conf else []
         parcelas = [dict(p._records[0]) for p in env["entrada.parcela"].search(Filter.eq("chave", n.chave), order="numero")]
         sem_produto = sum(1 for i in itens if not i["produto_id"])
+        ctes = I.ctes_da_nota(env, n)
+        _emp = env["core.company"].browse([env.company_id]) if env.company_id else None
+        uf_empresa = getattr(_emp, "uf", "") or ""
+        aliq_interna = I._aliquota_interna(env, uf_empresa)
+        regime_empresa = dict(REGIMES_ROTULO).get(getattr(_emp, "regime_tributario", ""), "")
     item_auto = None
     if (request.query_params.get("item") or "").isdigit():
         item_auto = f"/entrada/{nid}/item/{int(request.query_params['item'])}"
@@ -142,7 +217,24 @@ def nota(request: Request, nid: uuid.UUID):
     return render(request, "entrada_nota.html", ctx, n=dados, itens=itens, faltas=faltas, forn_nome=forn_nome, pontos=pontos,
                   conf=conf_d, conf_itens=conf_itens, parcelas=parcelas, sem_produto=sem_produto, item_auto=item_auto,
                   rotulo_estado=ROTULO_ESTADO, tom=TONS.get(dados["estado"], "muted"), tons_conf=TONS_CONF,
-                  rotulo_conf=dict(ESTADOS_CONFERENCIA), plural=plural)
+                  rotulo_conf=dict(ESTADOS_CONFERENCIA), plural=plural, ctes=ctes, rel_r=_RelMeta(), historico=_historico(dados, ctes), conferencia_ativa=I.conferencia_habilitada(env),
+                  uf_empresa=uf_empresa, aliq_interna=aliq_interna, regime_empresa=regime_empresa)
+
+
+@router.post("/entrada/{nid}/frete-cte")
+async def frete_cte(request: Request, nid: uuid.UUID):
+    """NF-e com CT-e: leva o valor do frete para o rateio, ou confirma que não há frete."""
+    ctx = load_context(request)
+    f = await request.form()
+    acao = "sem_frete" if f.get("acao") == "sem_frete" else "usar"
+    try:
+        with env_of(ctx) as env:
+            I.indicar_frete_cte(env, _nota_ou_none(env, nid), acao)
+        toast(request, "success", "Frete confirmado: sem frete a ratear." if acao == "sem_frete"
+              else "Frete do CT-e indicado e rateado entre os itens.")
+    except Exception as exc:  # noqa: BLE001
+        return _erro(request, exc, f"/entrada/{nid}")
+    return _voltar(request, f"/entrada/{nid}")
 
 
 @router.post("/entrada/{nid}/opcoes")
@@ -150,15 +242,22 @@ async def opcoes(request: Request, nid: uuid.UUID):
     ctx = load_context(request)
     f = await request.form()
     txt = lambda k: (f.get(k) or "").strip() or None  # noqa: E731
-    vals = {"cfop_entrada": txt("cfop_entrada"), "natureza_entrada": txt("natureza_entrada"), "tipo_nota": txt("tipo_nota"),
-            "forma_pgto_sped": txt("forma_pgto_sped"), "responsavel": txt("responsavel"), "tipo_conta": txt("tipo_conta"),
-            "grupo_despesa": txt("grupo_despesa"), "subgrupo_despesa": txt("subgrupo_despesa"),
-            "data_entrega": txt("data_entrega"), "ponto_id": uuid.UUID(f["ponto_id"]) if f.get("ponto_id") else None,
+    # só entra o que veio no formulário: o responsável do cabeçalho manda só o próprio campo, e os campos que
+    # saíram da tela (CFOP, natureza, ponto de estoque, conta a pagar) não são apagados
+    vals = {k: txt(k) for k in ("cfop_entrada", "natureza_entrada", "tipo_nota", "forma_pgto_sped", "responsavel", "tipo_conta",
+                                "grupo_despesa", "subgrupo_despesa", "data_entrega") if k in f}
+    if f.get("ponto_id"):
+        vals["ponto_id"] = uuid.UUID(f["ponto_id"])
+    if "responsavel_id" in f:
+        vals["responsavel_id"] = uuid.UUID(f["responsavel_id"]) if f.get("responsavel_id") else None
+        vals.pop("responsavel", None)
+    if f.get("_completo"):
+        vals.update({
             "rateio_frete_modo": f.get("rateio_frete_modo") or "valor", "rateio_frete": _dec(f.get("rateio_frete"), Decimal("0")),
             "rateio_outras_modo": f.get("rateio_outras_modo") or "valor", "rateio_outras": _dec(f.get("rateio_outras"), Decimal("0")),
             "atualizar_cadastro": bool(f.get("atualizar_cadastro")), "atualizar_ncm": bool(f.get("atualizar_ncm")),
             "atualizar_cest": bool(f.get("atualizar_cest")), "atualizar_precos": bool(f.get("atualizar_precos")),
-            "fatura_adiada": bool(f.get("fatura_adiada"))}
+            "fatura_adiada": bool(f.get("fatura_adiada"))})
     try:
         with env_of(ctx) as env:
             I.configurar(env, _nota_ou_none(env, nid), **vals)
@@ -173,8 +272,13 @@ def confirmar(request: Request, nid: uuid.UUID):
     ctx = load_context(request)
     try:
         with env_of(ctx) as env:
-            I.confirmar(env, _nota_ou_none(env, nid))
-        toast(request, "success", "Entrada confirmada: estoque lançado, conferência criada e contas a pagar geradas.")
+            nota = I.confirmar(env, _nota_ou_none(env, nid))
+            adiada = bool(nota.fatura_adiada)
+        if adiada:
+            msg = "Entrada confirmada. O pedido de compra foi gerado. A fatura do fornecedor ficou para depois."
+        else:
+            msg = "Entrada confirmada. O pedido de compra foi gerado e a fatura do fornecedor foi lançada."
+        toast(request, "success", msg)
     except Exception as exc:  # noqa: BLE001
         return _erro(request, exc, f"/entrada/{nid}")
     return _voltar(request, f"/entrada/{nid}")
@@ -300,7 +404,22 @@ def _pequena(template: str):
 
 
 router.add_api_route("/entrada/{nid}/item/{n}/converter", _pequena("entrada_conv.html"), methods=["GET"], response_class=HTMLResponse)
-router.add_api_route("/entrada/{nid}/item/{n}/preco", _pequena("entrada_preco.html"), methods=["GET"], response_class=HTMLResponse)
+
+
+@router.get("/entrada/{nid}/item/{n}/preco", response_class=HTMLResponse)
+def preco_form(request: Request, nid: uuid.UUID, n: int):
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        nota_, it = _item(env, nid, n)
+        if it is None:
+            return HTMLResponse("Item não encontrado.", status_code=404)
+        d = dict(it._records[0])
+        nota_d = dict(nota_._records[0])
+        prod = env["core.produto"].browse([it.produto_id]) if it.produto_id else None
+        formacao = I.formacao_preco(env, it)
+    return render(request, "entrada_preco.html", ctx, n=nota_d, it=d, produto=prod.display_name if prod else None,
+                  formacao=formacao, editavel=nota_d["estado"] == "rascunho",
+                  volta=request.query_params.get("volta") or "item", fragment=True)
 
 
 def _acao_item(nid, n, fn, ok: str):
@@ -326,7 +445,11 @@ def _registrar_acoes():
                       "Produto cadastrado a partir do item e vinculado."),
         "converter": (lambda env, nota_, it, f: I.converter_unidade(env, nota_, it, qtd_embalagem=_dec(f.get("qtd_embalagem"))),
                       "Conversão aplicada: quantidade e custo recalculados."),
-        "preco": (lambda env, nota_, it, f: I.formar_preco(env, nota_, it), "Preço sugerido marcado para aplicar na confirmação."),
+        "preco": (lambda env, nota_, it, f: I.formar_preco(
+            env, nota_, it, margem_varejo=f.get("margem_varejo"), varejo=f.get("varejo"),
+            ancora_varejo=f.get("ancora_varejo"), margem_atacado=f.get("margem_atacado"),
+            atacado=f.get("atacado"), ancora_atacado=f.get("ancora_atacado")),
+            "Preço formado. Na confirmação, ele entra no produto se “atualizar custo e preço” estiver marcado."),
         "dados": (lambda env, nota_, it, f: I.editar_item(
             env, nota_, it, cfop_entrada=f.get("cfop_entrada"), gtin=f.get("gtin"), ncm=f.get("ncm"), cest=f.get("cest")),
             "Dados do item salvos."),

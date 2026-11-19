@@ -1,0 +1,545 @@
+<?xml version="1.0" encoding="utf-8"?>
+<mooduo>
+  <view id="mooduo_fatura.venda_form" model="venda.pedido" type="form" priority="10">
+    <form string="Pedido de venda">
+      <sheet>
+        <div class="oe_button_box" name="button_box" invisible="not id">
+          <field name="faturas_qtd" widget="statinfo" string="Faturas" icon="wallet" href="/vendas/{id}/faturas"/>
+          <field name="carrinhos_qtd" widget="statinfo" string="Carrinho" icon="box" href="/vendas/{id}/carrinho"/>
+        </div>
+        <div class="oe_title"><h1><field name="nome" readonly="1" placeholder="Número ao confirmar"/></h1></div>
+        <group name="main">
+          <group name="quem">
+            <field name="parceiro_id" string="Cliente" readonly="estado and estado != 'rascunho'"/>
+            <field name="vendedor_id" readonly="estado and estado != 'rascunho'"/>
+            <field name="ref" string="Referência" readonly="estado and estado != 'rascunho'"/>
+          </group>
+          <group name="quando">
+            <field name="data" readonly="estado and estado != 'rascunho'"/>
+            <field name="condicao_id" readonly="estado and estado != 'rascunho'"/>
+            <field name="forma_pagamento_id" readonly="estado and estado != 'rascunho'"/>
+          </group>
+        </group>
+        <notebook>
+          <page name="linhas" string="Linhas do pedido">
+            <field name="item_ids" readonly="estado and estado != 'rascunho'" picker="produto_id" picker_preco="preco_base" row_modal="1">
+              <list>
+                <field name="produto_id"/>
+                <field name="descricao"/>
+                <field name="quantidade"/>
+                <field name="preco_unitario"/>
+                <field name="desconto"/>
+                <field name="subtotal" readonly="1"/>
+              </list>
+            </field>
+            <group name="totais" class="o-totais">
+              <group name="totais_a">
+                <field name="subtotal" readonly="1"/>
+                <field name="desconto_percentual" readonly="estado and estado != 'rascunho'"/>
+                <field name="desconto_valor" readonly="1"/>
+                <field name="total" readonly="1"/>
+              </group>
+            </group>
+          </page>
+          <page name="outros" string="Outras informações">
+            <group name="outros_g">
+              <group name="comissao" string="Comissão do vendedor">
+                <field name="comissao_percentual" readonly="estado and estado != 'rascunho'"/>
+                <field name="comissao_valor" readonly="1"/>
+              </group>
+            </group>
+          </page>
+          <page name="notas" string="Notas">
+            <field name="observacao" nolabel="1" readonly="estado == 'cancelado'"/>
+          </page>
+        </notebook>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_fatura.venda_list" model="venda.pedido" type="list" priority="10">
+    <list string="Pedidos de venda">
+      <field name="nome" widget="link"/>
+      <field name="data"/>
+      <field name="parceiro_id" string="Cliente"/>
+      <field name="vendedor_id"/>
+      <field name="ref"/>
+      <field name="estado"/>
+    </list>
+  </view>
+  <view id="mooduo_fatura.venda_search" model="venda.pedido" type="search" priority="10">
+    <search string="Buscar pedido de venda…">
+      <field name="nome"/>
+      <field name="ref"/>
+      <filter name="rascunho" string="Rascunhos" domain='[["estado","=","rascunho"]]'/>
+      <filter name="confirmado" string="Confirmados" domain='[["estado","=","confirmado"]]'/>
+      <filter name="group_estado" string="Situação" group_by="estado"/>
+      <filter name="group_vendedor" string="Vendedor" group_by="vendedor_id"/>
+    </search>
+  </view>
+
+  <view id="mooduo_fatura.compra_form" model="compra.pedido" type="form" priority="10">
+    <form string="Pedido de compra">
+      <sheet>
+        <div class="oe_button_box" name="button_box" invisible="not id">
+          <field name="faturas_qtd" widget="statinfo" string="Faturas" icon="wallet" href="/compras/{id}/faturas"/>
+          <field name="carrinhos_qtd" widget="statinfo" string="Carrinho" icon="box" href="/compras/{id}/carrinho"/>
+        </div>
+        <div class="oe_title"><h1><field name="nome" readonly="1" placeholder="Número ao confirmar"/></h1></div>
+        <group name="main">
+          <group name="quem">
+            <field name="parceiro_id" string="Fornecedor" readonly="estado and estado != 'rascunho'"/>
+            <field name="comprador_id" readonly="estado and estado != 'rascunho'"/>
+            <field name="comissao_percentual" readonly="estado and estado != 'rascunho'"/>
+            <field name="ref" string="Referência" readonly="estado and estado != 'rascunho'"/>
+          </group>
+          <group name="quando">
+            <field name="data" readonly="estado and estado != 'rascunho'"/>
+            <field name="condicao_id" readonly="estado and estado != 'rascunho'"/>
+            <field name="forma_pagamento_id" readonly="estado and estado != 'rascunho'"/>
+          </group>
+        </group>
+        <notebook>
+          <page name="linhas" string="Linhas do pedido">
+            <field name="item_ids" readonly="estado and estado != 'rascunho'" picker="produto_id" picker_preco="valor_compra" row_modal="1">
+              <list>
+                <field name="produto_id"/>
+                <field name="descricao"/>
+                <field name="quantidade"/>
+                <field name="preco_unitario"/>
+                <field name="desconto"/>
+                <field name="subtotal" readonly="1"/>
+              </list>
+            </field>
+            <group name="totais" class="o-totais">
+              <group name="totais_a">
+                <field name="subtotal" readonly="1"/>
+                <field name="desconto_percentual" readonly="estado and estado != 'rascunho'"/>
+                <field name="desconto_valor" readonly="1"/>
+                <field name="total" readonly="1"/>
+              </group>
+            </group>
+          </page>
+          <page name="outros" string="Outras informações">
+            <group name="outros_g">
+              <group name="origem_g" string="Origem">
+                <field name="origem" readonly="1"/>
+              </group>
+            </group>
+          </page>
+          <page name="notas" string="Notas">
+            <field name="observacao" nolabel="1" readonly="estado == 'cancelado'"/>
+          </page>
+        </notebook>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_fatura.compra_list" model="compra.pedido" type="list" priority="10">
+    <list string="Pedidos de compra">
+      <field name="nome" widget="link"/>
+      <field name="data"/>
+      <field name="parceiro_id" string="Fornecedor"/>
+      <field name="origem"/>
+      <field name="ref"/>
+      <field name="estado"/>
+    </list>
+  </view>
+  <view id="mooduo_fatura.compra_search" model="compra.pedido" type="search" priority="10">
+    <search string="Buscar pedido de compra…">
+      <field name="nome"/>
+      <field name="ref"/>
+      <field name="origem"/>
+      <field name="chave"/>
+      <filter name="rascunho" string="Rascunhos" domain='[["estado","=","rascunho"]]'/>
+      <filter name="confirmado" string="Confirmados" domain='[["estado","=","confirmado"]]'/>
+      <filter name="group_estado" string="Situação" group_by="estado"/>
+    </search>
+  </view>
+
+  <view id="mooduo_fatura.movimento_form" model="fin.movimento" type="form" priority="10">
+    <form string="Fatura ou lançamento">
+      <sheet>
+        <div class="oe_title"><h1><field name="nome" readonly="1" placeholder="Número ao lançar"/></h1></div>
+        <group name="main">
+          <group name="quem">
+            <field name="tipo" readonly="estado and estado != 'rascunho'"/>
+            <field name="parceiro_id" readonly="estado and estado != 'rascunho'"/>
+            <field name="vendedor_id" invisible="tipo != 'venda'" readonly="estado and estado != 'rascunho'"/>
+            <field name="comprador_id" invisible="tipo != 'compra'" readonly="estado and estado != 'rascunho'"/>
+            <field name="diario_id" readonly="estado and estado != 'rascunho'"/>
+            <field name="ref" readonly="estado and estado != 'rascunho'"/>
+          </group>
+          <group name="quando">
+            <field name="data" readonly="estado and estado != 'rascunho'"/>
+            <field name="data_vencimento" readonly="estado and estado != 'rascunho'"/>
+            <field name="comissao_percentual" invisible="tipo not in ('venda', 'compra')" readonly="1"/>
+            <field name="comissao_valor" invisible="tipo not in ('venda', 'compra')" readonly="1"/>
+            <field name="condicao_id" readonly="estado and estado != 'rascunho'"/>
+            <field name="forma_pagamento_id" readonly="estado and estado != 'rascunho'"/>
+          </group>
+        </group>
+        <notebook>
+          <page name="itens" string="Produtos/Serviços">
+            <field name="item_ids" where="tipo_linha=produto" readonly="tipo == 'lancamento' or (estado and estado != 'rascunho')" row_href="/financeiro/lancamentos">
+              <list>
+                <field name="codigo" readonly="1"/>
+                <field name="nome" string="Descrição"/>
+                <field name="quantidade"/>
+                <field name="preco_unitario" string="Valor venda un"/>
+                <field name="subtotal" readonly="1"/>
+                <field name="desconto" string="Desconto" widget="percent"/>
+                <field name="valor_desconto" readonly="1"/>
+                <field name="total" readonly="1"/>
+              </list>
+            </field>
+          </page>
+          <page name="partidas" string="Contabilizações">
+            <field name="linha_ids" readonly="tipo != 'lancamento' or (estado and estado != 'rascunho')" row_href="/financeiro/lancamentos" row_pay="1">
+              <list>
+                <field name="conta_id"/>
+                <field name="nome" string="Descrição"/>
+                <field name="debito"/>
+                <field name="credito"/>
+                <field name="saldo" readonly="1"/>
+              </list>
+            </field>
+            <group name="contab_totais" class="o-totais">
+              <group name="contab_totais_a">
+                <field name="total_debito" readonly="1"/>
+                <field name="total_credito" readonly="1"/>
+                <field name="diferenca" readonly="1"/>
+              </group>
+            </group>
+          </page>
+          <page name="parcelas" string="Parcelamento">
+            <field name="parcela_ids" readonly="estado and estado != 'rascunho'" row_href="/financeiro/parcelas">
+              <list>
+                <field name="parceiro_id" readonly="1"/>
+                <field name="valor" string="Valor da parcela"/>
+                <field name="vencimento"/>
+                <field name="forma_id"/>
+                <field name="situacao" widget="badge" readonly="1"/>
+              </list>
+            </field>
+          </page>
+          <page name="outros" string="Outras informações">
+            <group name="outros_g">
+              <group name="comissao" string="Comissão do vendedor">
+                <field name="comissao_percentual" readonly="estado and estado != 'rascunho'"/>
+                <field name="comissao_valor" readonly="1"/>
+              </group>
+            </group>
+          </page>
+          <page name="notas" string="Notas">
+            <field name="observacao" nolabel="1" readonly="estado == 'cancelado'"/>
+          </page>
+        </notebook>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_fatura.diario_list" model="fin.diario" type="list" priority="10">
+    <list string="Diários">
+      <field name="codigo" widget="link"/>
+      <field name="nome"/>
+      <field name="tipo"/>
+      <field name="conta_bancaria_id"/>
+      <field name="conta_padrao_id" string="Conta contábil"/>
+    </list>
+  </view>
+  <view id="mooduo_fatura.diario_form" model="fin.diario" type="form" priority="10">
+    <form string="Diário">
+      <sheet>
+        <div class="oe_title"><h1><field name="nome" placeholder="ex.: Banco Sicoob"/></h1></div>
+        <group name="a">
+          <group name="a1">
+            <field name="codigo"/>
+            <field name="tipo"/>
+            <field name="conta_bancaria_id"/>
+            <field name="conta_padrao_id" string="Conta contábil"/>
+          </group>
+        </group>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_fatura.banco_list" model="fin.banco" type="list" priority="10">
+    <list string="Bancos"><field name="codigo" widget="link"/><field name="nome"/><field name="ativo"/></list>
+  </view>
+  <view id="mooduo_fatura.banco_form" model="fin.banco" type="form" priority="10">
+    <form string="Banco"><sheet>
+      <div class="oe_title"><h1><field name="nome" placeholder="ex.: Sicoob"/></h1></div>
+      <group name="a"><group name="a1"><field name="codigo"/><field name="ativo"/></group></group>
+    </sheet></form>
+  </view>
+  <view id="mooduo_fatura.banco_search" model="fin.banco" type="search" priority="10">
+    <search string="Buscar banco…"><field name="nome"/><field name="codigo"/></search>
+  </view>
+  <view id="mooduo_fatura.cb_list" model="fin.conta_bancaria" type="list" priority="10">
+    <list string="Contas bancárias">
+      <field name="nome" widget="link"/><field name="banco_id"/><field name="agencia"/><field name="numero_conta"/>
+      <field name="tipo_conta"/><field name="conta_id"/><field name="ativo"/>
+    </list>
+  </view>
+  <view id="mooduo_fatura.cb_form" model="fin.conta_bancaria" type="form" priority="10">
+    <form string="Conta bancária"><sheet>
+      <div class="oe_title"><h1><field name="nome" readonly="1" placeholder="Banco + agência + conta"/></h1></div>
+      <group name="a">
+        <group name="a1" string="Banco">
+          <field name="banco_id"/><field name="agencia"/><field name="numero_conta"/><field name="digito"/>
+          <field name="tipo_conta"/>
+        </group>
+        <group name="a2" string="Titular e contabilidade">
+          <field name="titular"/><field name="conta_id" readonly="1"/><field name="ativo"/>
+        </group>
+      </group>
+    </sheet></form>
+  </view>
+  <view id="mooduo_fatura.cb_search" model="fin.conta_bancaria" type="search" priority="10">
+    <search string="Buscar conta bancária…"><field name="nome"/><field name="numero_conta"/></search>
+  </view>
+  <view id="mooduo_fatura.diario_search" model="fin.diario" type="search" priority="10">
+    <search string="Buscar diário…">
+      <field name="nome"/>
+      <field name="codigo"/>
+    </search>
+  </view>
+  <view id="mooduo_fatura.carrinho_list" model="ped.carrinho" type="list" priority="10">
+    <list string="Carrinhos">
+      <field name="nome" widget="link"/>
+      <field name="tipo"/>
+      <field name="parceiro_id" string="Cliente ou fornecedor"/>
+      <field name="data"/>
+      <field name="estado" widget="badge"/>
+    </list>
+  </view>
+  <view id="mooduo_fatura.carrinho_form" model="ped.carrinho" type="form" priority="10">
+    <form string="Carrinho">
+      <sheet>
+        <div class="oe_title"><h1><field name="nome" readonly="1" placeholder="Número ao confirmar o pedido"/></h1></div>
+        <group name="main">
+          <group name="quem">
+            <field name="tipo" readonly="1"/>
+            <field name="parceiro_id" readonly="1"/>
+            <field name="venda_id" readonly="1" invisible="tipo != 'entrega'"/>
+            <field name="compra_id" readonly="1" invisible="tipo != 'recebimento'"/>
+          </group>
+          <group name="quando">
+            <field name="data" readonly="1"/>
+          </group>
+        </group>
+        <notebook>
+          <page name="itens" string="Itens">
+            <field name="item_ids" readonly="estado == 'cancelado'">
+              <list>
+                <field name="produto_id" readonly="1"/>
+                <field name="descricao" string="Descrição" readonly="1"/>
+                <field name="quantidade" readonly="1"/>
+                <field name="quantidade_feita" string="Entregue / recebido"/>
+                <field name="pendente" string="Falta" readonly="1"/>
+              </list>
+            </field>
+          </page>
+          <page name="notas" string="Notas">
+            <field name="observacao" nolabel="1"/>
+          </page>
+        </notebook>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_fatura.carrinho_search" model="ped.carrinho" type="search" priority="10">
+    <search string="Buscar carrinho…">
+      <field name="nome"/>
+      <field name="parceiro_id"/>
+      <filter name="entrega" string="Entregas" domain='[["tipo","=","entrega"]]'/>
+      <filter name="recebimento" string="Recebimentos" domain='[["tipo","=","recebimento"]]'/>
+      <filter name="pendente" string="Em aberto" domain='[["estado","in",["pendente","parcial"]]]'/>
+    </search>
+  </view>
+  <view id="mooduo_fatura.linha_list" model="fin.movimento_linha" type="list" priority="10">
+    <list string="Lançamentos contábeis">
+      <field name="movimento_id"/>
+      <field name="conta_id"/>
+      <field name="nome" string="Descrição"/>
+      <field name="debito"/>
+      <field name="credito"/>
+      <field name="saldo"/>
+    </list>
+  </view>
+  <view id="mooduo_fatura.linha_form" model="fin.movimento_linha" type="form" priority="10">
+    <form string="Lançamento contábil">
+      <sheet>
+        <div class="oe_title"><h1><field name="nome" placeholder="Descrição do lançamento"/></h1></div>
+        <group name="a">
+          <group name="a1">
+            <field name="movimento_id" readonly="1"/>
+            <field name="conta_id"/>
+            <field name="parceiro_id"/>
+            <field name="tipo_linha" readonly="1"/>
+            <field name="data"/>
+            <field name="vencimento"/>
+          </group>
+          <group name="a2">
+            <field name="debito"/>
+            <field name="credito"/>
+            <field name="saldo" readonly="1"/>
+          </group>
+        </group>
+        <group name="b" string="Produto">
+          <group name="b1">
+            <field name="produto_id"/>
+            <field name="codigo" readonly="1"/>
+            <field name="quantidade"/>
+            <field name="preco_unitario"/>
+          </group>
+          <group name="b2">
+            <field name="subtotal" readonly="1"/>
+            <field name="desconto"/>
+            <field name="valor_desconto" readonly="1"/>
+            <field name="total" readonly="1"/>
+          </group>
+        </group>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_fatura.linha_search" model="fin.movimento_linha" type="search" priority="10">
+    <search string="Buscar lançamento…">
+      <field name="nome"/>
+      <field name="codigo"/>
+      <filter name="comissao" string="Comissões a faturar" domain='[["tipo_linha","=","comissao"],["credito",">",0],["comissao_fatura_id","vazio",null]]'/>
+      <filter name="provisoes" string="Comissões" domain='[["tipo_linha","=","comissao"]]'/>
+    </search>
+  </view>
+
+  <view id="mooduo_fatura.parcela_list" model="fin.parcela" type="list" priority="10">
+    <list string="Parcelas">
+      <field name="movimento_id"/>
+      <field name="parceiro_id"/>
+      <field name="valor"/>
+      <field name="vencimento"/>
+      <field name="forma_id"/>
+      <field name="situacao" widget="badge"/>
+    </list>
+  </view>
+  <view id="mooduo_fatura.parcela_form" model="fin.parcela" type="form" priority="10">
+    <form string="Parcela">
+      <sheet>
+        <group name="a">
+          <group name="a1">
+            <field name="movimento_id" readonly="1"/>
+            <field name="parceiro_id" readonly="1"/>
+            <field name="conta_id" readonly="1"/>
+            <field name="numero"/>
+          </group>
+          <group name="a2">
+            <field name="valor"/>
+            <field name="saldo" readonly="1"/>
+            <field name="vencimento"/>
+            <field name="forma_id"/>
+            <field name="situacao" readonly="1"/>
+          </group>
+        </group>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_fatura.parcela_search" model="fin.parcela" type="search" priority="10">
+    <search string="Buscar parcela…">
+      <field name="parceiro_id"/>
+    </search>
+  </view>
+
+  <view id="mooduo_fatura.movimento_list" model="fin.movimento" type="list" priority="10">
+    <list string="Faturas e lançamentos">
+      <field name="nome" widget="link"/>
+      <field name="data"/>
+      <field name="tipo"/>
+      <field name="parceiro_id"/>
+      <field name="origem"/>
+      <field name="ref"/>
+      <field name="valor_total"/>
+      <field name="estado"/>
+    </list>
+  </view>
+  <view id="mooduo_fatura.movimento_search" model="fin.movimento" type="search" priority="10">
+    <search string="Buscar fatura ou lançamento…">
+      <field name="nome"/>
+      <field name="ref"/>
+      <field name="origem"/>
+      <filter name="vendas" string="Faturas de cliente" domain='[["tipo","=","venda"]]'/>
+      <filter name="compras" string="Faturas de fornecedor" domain='[["tipo","=","compra"]]'/>
+      <filter name="lancamentos" string="Lançamentos" domain='[["tipo","=","lancamento"]]'/>
+      <filter name="rascunho" string="Rascunhos" domain='[["estado","=","rascunho"]]'/>
+      <filter name="group_tipo" string="Tipo" group_by="tipo"/>
+      <filter name="group_estado" string="Situação" group_by="estado"/>
+    </search>
+  </view>
+  <!-- Relatórios: o corpo é a visão; o cabeçalho e as cores vêm de Configurações › Layout de documentos. -->
+  <view id="mooduo_fatura.venda_report" model="venda.pedido" type="report" priority="10">
+    <report string="Pedido de venda">
+      <t t-call="external_layout">
+        <div class="page">
+          <h2>Pedido de venda <field name="nome"/></h2>
+          <p><strong>Cliente</strong> <field name="parceiro_id"/></p>
+          <p><strong>Data</strong> <field name="data"/>
+            <span class="r-muted"> · Referência </span><field name="ref"/>
+            <span class="r-muted"> · </span><field name="estado"/></p>
+          <p><strong>Vendedor</strong> <field name="vendedor_id"/></p>
+          <table class="r-grid">
+            <thead><tr>
+              <th>Descrição</th><th class="num">Qtd.</th><th class="num">Preço</th>
+              <th class="num">Desc. %</th><th class="num">Subtotal</th>
+            </tr></thead>
+            <tbody>
+              <field name="item_ids">
+                <tr>
+                  <td><field name="descricao"/></td>
+                  <td class="num"><field name="quantidade"/></td>
+                  <td class="num"><field name="preco_unitario"/></td>
+                  <td class="num"><field name="desconto"/></td>
+                  <td class="num"><field name="subtotal"/></td>
+                </tr>
+              </field>
+            </tbody>
+          </table>
+          <div class="r-totals">
+            <div><span>Subtotal</span><span><field name="subtotal"/></span></div>
+            <div><span>Desconto</span><span><field name="desconto_valor"/></span></div>
+            <div class="r-total-final"><span>Valor final</span><span><field name="total"/></span></div>
+          </div>
+        </div>
+      </t>
+    </report>
+  </view>
+  <view id="mooduo_fatura.compra_report" model="compra.pedido" type="report" priority="10">
+    <report string="Pedido de compra">
+      <t t-call="external_layout">
+        <div class="page">
+          <h2>Pedido de compra <field name="nome"/></h2>
+          <p><strong>Fornecedor</strong> <field name="parceiro_id"/></p>
+          <p><strong>Data</strong> <field name="data"/>
+            <span class="r-muted"> · Referência </span><field name="ref"/>
+            <span class="r-muted"> · </span><field name="estado"/></p>
+          <table class="r-grid">
+            <thead><tr>
+              <th>Descrição</th><th class="num">Qtd.</th><th class="num">Preço</th>
+              <th class="num">Desc. %</th><th class="num">Subtotal</th>
+            </tr></thead>
+            <tbody>
+              <field name="item_ids">
+                <tr>
+                  <td><field name="descricao"/></td>
+                  <td class="num"><field name="quantidade"/></td>
+                  <td class="num"><field name="preco_unitario"/></td>
+                  <td class="num"><field name="desconto"/></td>
+                  <td class="num"><field name="subtotal"/></td>
+                </tr>
+              </field>
+            </tbody>
+          </table>
+          <div class="r-totals">
+            <div><span>Subtotal</span><span><field name="subtotal"/></span></div>
+            <div><span>Desconto</span><span><field name="desconto_valor"/></span></div>
+            <div class="r-total-final"><span>Valor final</span><span><field name="total"/></span></div>
+          </div>
+        </div>
+      </t>
+    </report>
+  </view>
+</mooduo>

@@ -8,6 +8,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     TZ=America/Manaus \
     PGTZ=UTC
 
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b libffi8 \
+        shared-mime-info fonts-liberation \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 COPY requirements.txt requirements-dev.txt ./
 RUN pip install -r requirements-dev.txt

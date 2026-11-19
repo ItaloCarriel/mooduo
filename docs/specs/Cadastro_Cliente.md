@@ -6,6 +6,18 @@ Não use os nomes físicos do banco antigo. Nomeie cada campo pelo que ele repre
 
 A tela do app chama-se Clientes (o nome antigo, Contatos, não aparece mais).
 
+## Papéis
+
+Cliente traz limite, crédito autorizado, prazo, classe de cliente, vendedor, documento padrão, referências, cônjuge, avalista e a aba Movimento.
+
+A aba Trabalho, na parte de cima, é análise de crédito: renda, local, cargo, salário e profissão. Não é o cadastro de funcionário da empresa.
+
+Funcionário só existe na pessoa física. Além do texto do tipo, a ficha tem a marca de funcionário. As listas de vendedor e de cobrador usam essa marca junto com a marca de cada um, e só entram ativos. Na aba Trabalho, o bloco Informações do funcionário reúne código, admissão, expediente em dois turnos, classe de pontuação, ANTT, placa e UF, usuário, cota, identificador do posto e meta de comissão. A foto fica no topo da ficha. Em cima do bloco podem ser marcados juntos: Vendedor, Cobrador, Técnico, Comissionado e Trabalha para a empresa. A comissão sai desse bloco.
+
+Fornecedor, transporte e representante não têm bloco exclusivo. Ficam identificados pelo tipo. Transporte entra como transportador na nota. Representante aparece pelo nome na venda e na cotação.
+
+Classe fiscal: contribuinte é quem tem a inscrição estadual conferida, se a validação estiver ligada. Produtor rural só existe na pessoa física e entra na redução de base do grupo de tributação. Isso não acrescenta campo obrigatório no cadastro.
+
 ## Pessoa física
 
 Aba Cliente: nome, apelido, CPF, RG, órgão expedidor, UF do documento, data de expedição, inscrição estadual, sexo, estado civil, nascimento, local de nascimento, UF de nascimento, pai, mãe, telefone, segundo telefone, e-mail, CEP, logradouro, número, bairro, cidade, estado, endereço anterior, data de cadastro, se o cadastro vence, data de vencimento, vendedor, classe fiscal, classe de cliente, grupo de cliente, documento padrão e observação.

@@ -1,0 +1,1106 @@
+"""Regras da fatura, do pedido e do lançamento.
+
+Confirmar a compra gera a fatura de fornecedor. Faturar a venda gera a fatura
+de cliente. Lançar posta as partidas: débito e crédito fecham, como no Odoo.
+A nota de entrada confirmada vira um pedido de compra e, se a fatura não foi
+adiada, a fatura ligada a esse pedido.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from decimal import ROUND_HALF_UP, Decimal
+
+from mooduo import clock
+from mooduo.orm import Filter, Model
+
+from .models import CarrinhoItem, ItemCompra, ItemVenda, Linha, Movimento, Parcela, PedidoCompra, PedidoVenda
+
+ZERO = Decimal("0")
+CENT = Decimal("0.01")
+PRECO = Decimal("0.000001")
+
+# Código, nome e tipo. Se a conta já existe no plano, ela é reaproveitada.
+CONTAS = {
+    "receber": ("1.1.02.001.001", "CLIENTES", "asset_receivable"),
+    "pagar": ("2.1.01.002.003", "DUPLICATA A PAGAR", "liability_payable"),
+    "receita": ("3.1.01.001.001", "RECEITA COM VENDAS DE MERCADORIAS", "income"),
+    "estoque": ("1.1.02.008.001", "ESTOQUE DE MERCADORIA PARA REVENDA", "asset_current"),
+    "cmv": ("4.1.01.001.001", "(-) CMV - VENDA DE MERCADORIA", "expense_direct_cost"),
+    "provisao_comissao_venda": ("2.1.04.001.001", "PROVISAO COMISSAO DE VENDAS", "liability_current"),
+    "provisao_comissao_compra": ("2.1.04.001.002", "PROVISAO COMISSAO DE COMPRAS", "liability_current"),
+    "despesa_comissao": ("4.2.01.001.001", "DESPESA COMISSAO", "expense"),
+    "banco": ("1.1.01.002.001", "BANCO", "asset_cash"),
+    "icms_recuperar": ("1.1.05.001.001", "ICMS A RECUPERAR", "asset_current"),
+    "pis_recuperar": ("1.1.05.002.001", "PIS A RECUPERAR", "asset_current"),
+    "cofins_recuperar": ("1.1.05.003.001", "COFINS A RECUPERAR", "asset_current"),
+    "prov_icms_st": ("2.1.04.002.001", "PROVISAO ICMS ST", "liability_current"),
+    "prov_icms_at": ("2.1.04.002.002", "PROVISAO ICMS AT", "liability_current"),
+    "prov_icms_difal": ("2.1.04.002.003", "PROVISAO ICMS DIFAL", "liability_current"),
+}
+
+DIARIOS = {"venda": ("VEN", "Vendas"), "compra": ("COM", "Compras"), "geral": ("DIV", "Diversos")}
+PREFIXO = {
+    "venda.pedido": "PED",
+    "compra.pedido": "COM",
+    "venda": "FAT",
+    "compra": "FAC",
+    "lancamento": "LCT",
+    "devolucao_venda": "DEV",
+    "devolucao_compra": "DEC",
+}
+try:  # o padrão de cada número; o administrador ajusta em Configurações › Sequências
+    from ..mooduo_settings import sequencia as _seq
+
+    _seq.registrar_padrao("venda.pedido", "Pedido de venda", "PED/{ano}/", modelo="venda.pedido")
+    _seq.registrar_padrao("compra.pedido", "Pedido de compra", "COM/{ano}/", modelo="compra.pedido")
+    _seq.registrar_padrao("ped.carrinho", "Carrinho", "CAR/{ano}/", modelo="ped.carrinho")
+    for _tipo, _nome in (("venda", "Fatura de cliente"), ("compra", "Fatura de fornecedor"), ("lancamento", "Lançamento"),
+                         ("devolucao_venda", "Devolução de venda"), ("devolucao_compra", "Devolução de compra")):
+        _seq.registrar_padrao(f"fin.movimento.{_tipo}", _nome, f"{PREFIXO[_tipo]}/{{ano}}/", modelo="fin.movimento")
+except Exception:  # noqa: BLE001 — sem o módulo de configurações a numeração usa o formato fixo
+    pass
+
+ESTORNO = {"venda": "devolucao_venda", "compra": "devolucao_compra", "devolucao_venda": "venda",
+           "devolucao_compra": "compra", "lancamento": "lancamento"}
+
+
+class FaturaErro(ValueError):
+    pass
+
+
+def _d(v) -> Decimal:
+    if v in (None, ""):
+        return ZERO
+    return Decimal(str(v))
+
+
+def _dinheiro(v) -> Decimal:
+    return _d(v).quantize(CENT, ROUND_HALF_UP)
+
+
+def _data(v):
+    if v in (None, ""):
+        return None
+    if isinstance(v, dt.datetime):
+        return v.date()
+    if isinstance(v, dt.date):
+        return v
+    try:
+        return dt.date.fromisoformat(str(v)[:10])
+    except ValueError:
+        return None
+
+
+def _hoje(env) -> dt.date:
+    return clock.now().date()
+
+
+def _um(rs):
+    for r in rs:
+        return r
+    return None
+
+
+def _conta_do_tipo(env, produto_id, papel: str):
+    """Conta gravada no tipo de produto (despesa, receita, cmv, estoque). Nada se o tipo não definir."""
+    if not produto_id or "catalogo.tipo_produto" not in env:
+        return None
+    prod = env["core.produto"].browse([produto_id])
+    if not prod or not prod.tipo_produto:
+        return None
+    tipo = env["catalogo.tipo_produto"].browse([prod.tipo_produto])
+    if not tipo:
+        return None
+    cid = tipo._records[0].get(f"conta_{papel}_id")
+    if not cid:
+        return None
+    return env["fin.conta"].browse([cid]) or None
+
+
+def conta_do_item(env, tipo_mov: str, produto_id):
+    """Conta da linha: a do tipo de produto; se faltar, a padrão do papel."""
+    if tipo_mov in ("compra", "devolucao_compra"):
+        return (_conta_do_tipo(env, produto_id, "estoque")
+                or _conta_do_tipo(env, produto_id, "despesa")
+                or conta(env, "estoque"))
+    return _conta_do_tipo(env, produto_id, "receita") or conta(env, "receita")
+
+
+def conta(env, papel: str):
+    """Conta do papel (clientes, fornecedores, receita, estoque, CMV). Cria se faltar."""
+    codigo, nome, tipo = CONTAS[papel]
+    achou = env["fin.conta"].search(Filter.eq("codigo", codigo), limit=10)
+    propria = None
+    for r in achou:
+        if r.company_id == env.company_id:
+            return r
+        if r.company_id is None and propria is None:
+            propria = r
+    if propria:
+        return propria
+    return env["fin.conta"].create({"codigo": codigo, "nome": nome, "tipo": tipo, "company_id": None})
+
+
+def _empresa(env):
+    if env.company_id is None:
+        raise FaturaErro("Escolha a empresa antes de lançar.")
+    return env.company_id
+
+
+def diario(env, tipo_mov: str):
+    tipo = "venda" if tipo_mov in ("venda", "devolucao_venda") else (
+        "compra" if tipo_mov in ("compra", "devolucao_compra") else "geral")
+    achou = _um(env["fin.diario"].search(Filter.and_(
+        Filter.eq("tipo", tipo), Filter.eq("company_id", _empresa(env))), order="codigo", limit=1))
+    if achou:
+        return achou
+    codigo, nome = DIARIOS[tipo]
+    return env["fin.diario"].create({"tipo": tipo, "codigo": codigo, "nome": nome})
+
+
+def _maior_numero(env, modelo: str, prefixo: str, data) -> int:
+    """Maior número já gravado com ``PREFIXO/ANO/`` (ponto de partida da sequência criada agora)."""
+    base = f"{prefixo}/{data.year}/"
+    maior = 0
+    for r in env[modelo].search(Filter.and_(
+            Filter.eq("company_id", _empresa(env)), Filter.ilike("nome", base)), limit=5000):
+        nome = r.nome or ""
+        if nome.startswith(base):
+            try:
+                maior = max(maior, int(nome.rsplit("/", 1)[-1]))
+            except ValueError:
+                pass
+    return maior
+
+
+def _proximo(env, modelo: str, prefixo: str, data=None, codigo: str | None = None) -> str:
+    """Número do documento pela sequência configurada (Configurações › Sequências)."""
+    data = data or _hoje(env)
+    if "settings.sequencia" in env:
+        from ..mooduo_settings import sequencia as seq
+
+        return seq.proximo(env, codigo or modelo, data, inicio=lambda: _maior_numero(env, modelo, prefixo, data) + 1)
+    return f"{prefixo}/{data.year}/{_maior_numero(env, modelo, prefixo, data) + 1:05d}"
+
+
+def _subtotal(quantidade, preco, desconto) -> Decimal:
+    desc = _d(desconto)
+    if desc < 0 or desc > 100:
+        raise FaturaErro("O desconto fica entre 0 e 100%.")
+    bruto = _d(quantidade) * _d(preco) * (Decimal("1") - desc / Decimal("100"))
+    return bruto.quantize(CENT, ROUND_HALF_UP)
+
+
+def _desconto_efetivo(desc_item, desc_pedido) -> Decimal:
+    """Desconto do item e do pedido juntos, em % da linha."""
+    um = Decimal("1")
+    d = um - (um - _d(desc_item) / Decimal("100")) * (um - _d(desc_pedido) / Decimal("100"))
+    return (d * Decimal("100")).quantize(Decimal("0.0001"), ROUND_HALF_UP)
+
+
+def _gerar_parcelas(env, mov, pedido) -> None:
+    """Parcelas da fatura pela condição de pagamento do pedido; a primeira vencimento vira o vencimento da fatura."""
+    if not pedido.condicao_id or "pgto.condicao" not in env:
+        return
+    from ..mooduo_settings import pagamento
+
+    data = mov.data or _hoje(env)
+    ps = pagamento.gerar_parcelas(env, pedido.condicao_id, mov.valor_total, data)
+    env["fin.parcela"].create_batch([
+        {"movimento_id": mov.id, "numero": p["numero"], "vencimento": p["vencimento"], "valor": p["valor"],
+         "forma_id": pedido.forma_pagamento_id} for p in ps])
+    mov.write({"condicao_id": pedido.condicao_id, "forma_pagamento_id": pedido.forma_pagamento_id,
+               "data_vencimento": ps[0]["vencimento"]})
+
+
+def _parcela_hook(model, vals, rec):
+    """A parcela guarda a conta do parceiro (a receber ou a pagar) e o saldo: o valor enquanto está aberta, zero depois."""
+    env = model.env
+    mid = vals.get("movimento_id") or (rec.movimento_id if rec else None)
+    mov = env["fin.movimento"].browse([mid]) if mid else None
+    if mov and not vals.get("conta_id"):
+        papel = "pagar" if mov.tipo in ("compra", "devolucao_compra") else "receber"
+        vals["conta_id"] = conta_do_parceiro(env, mov.parceiro_id, papel).id
+    if mov:
+        vals["parceiro_id"] = mov.parceiro_id
+    situacao = vals.get("situacao") or (rec.situacao if rec else None) or "aberta"
+    valor = vals["valor"] if "valor" in vals else (rec.valor if rec else 0)
+    vals["saldo"] = _d(valor) if situacao == "aberta" else ZERO
+    return vals
+
+
+def _conferir_parcelas(env, mov, total) -> None:
+    ps = list(env["fin.parcela"].search(Filter.eq("movimento_id", mov.id)))
+    if not ps:
+        return
+    soma = sum((_d(p.valor) for p in ps if p.situacao != "cancelada"), ZERO)
+    if soma != _dinheiro(total):
+        raise FaturaErro(f"As parcelas somam R$ {soma:,.2f}, mas a fatura é de R$ {_dinheiro(total):,.2f}. "
+                         "Ajuste os valores das parcelas.".replace(",", "X").replace(".", ",").replace("X", "."))
+
+
+def conta_do_parceiro(env, parceiro_id, papel: str):
+    """Contrapartida da fatura: a conta de pagamento (compra) ou de recebimento (venda) do próprio parceiro.
+
+    Se o cadastro dele ainda não tem a conta, cai na conta padrão do plano (a abertura automática das contas
+    do cliente costuma preencher as duas)."""
+    campo = "conta_pagamento_id" if papel == "pagar" else "conta_recebimento_id"
+    if parceiro_id:
+        p = env["core.parceiro"].browse([parceiro_id])
+        cid = getattr(p, campo, None) if p else None
+        if cid:
+            achada = env["fin.conta"].browse([cid])
+            if achada:
+                return achada
+    return conta(env, papel)
+
+
+def _fatura_aberta(env, campo: str, pedido_id):
+    return _um(env["fin.movimento"].search(Filter.and_(
+        Filter.eq(campo, pedido_id), Filter.is_null("estorno_de"), Filter.not_in("estado", ["cancelado"])), limit=1))
+
+
+def _tem_fatura(env, pedido) -> bool:
+    campo = "venda_id" if pedido._name == "venda.pedido" else "compra_id"
+    return _fatura_aberta(env, campo, pedido.id) is not None
+
+
+# --------------------------------------------------------------------------- lançar
+def _linhas(env, mov) -> list:
+    return list(env["fin.movimento_linha"].search(Filter.eq("movimento_id", mov.id), order="sequencia, id"))
+
+
+def _exigir_balanceadas(linhas) -> Decimal:
+    debito = credito = ZERO
+    uteis = 0
+    for ln in linhas:
+        if (ln.tipo_linha or "") in ("secao", "nota"):
+            continue
+        d, c = _dinheiro(ln.debito), _dinheiro(ln.credito)
+        if not ln.conta_id and d == 0 and c == 0:
+            continue
+        if not ln.conta_id:
+            raise FaturaErro("Toda partida precisa de uma conta.")
+        if d and c:
+            raise FaturaErro("A linha tem débito ou crédito, não os dois.")
+        debito += d
+        credito += c
+        if d or c:
+            uteis += 1
+    if uteis < 2:
+        raise FaturaErro("O lançamento precisa de pelo menos duas partidas.")
+    if debito != credito:
+        raise FaturaErro(f"Débito ({debito}) e crédito ({credito}) não fecham.")
+    if debito == 0:
+        raise FaturaErro("O lançamento está zerado.")
+    return debito
+
+
+def _completar_fatura(env, mov) -> None:
+    """Itens com quantidade e preço viram partidas, mais a contrapartida a receber ou a pagar."""
+    if mov.tipo not in ("venda", "compra", "devolucao_venda", "devolucao_compra"):
+        raise FaturaErro("Informe o débito e o crédito de cada partida.")
+    produtos = [ln for ln in _linhas(env, mov) if (ln.tipo_linha or "produto") == "produto"]
+    if not produtos:
+        raise FaturaErro("Inclua pelo menos um item.")
+    debita_item = mov.tipo in ("compra", "devolucao_venda")
+    credita_contra = mov.tipo in ("compra", "devolucao_venda")
+    conta_contra = conta_do_parceiro(env, mov.parceiro_id, "pagar" if mov.tipo in ("compra", "devolucao_compra") else "receber")
+    total = ZERO
+    for i, ln in enumerate(produtos, start=1):
+        sub = _subtotal(ln.quantidade, ln.preco_unitario, ln.desconto)
+        if sub <= 0:
+            raise FaturaErro(f"Item {i}: informe quantidade e preço.")
+        vals = {"debito": sub if debita_item else ZERO, "credito": ZERO if debita_item else sub}
+        if not ln.conta_id:
+            vals["conta_id"] = conta_do_item(env, mov.tipo, ln.produto_id).id
+        ln.write(vals)
+        total += sub
+    if not any(ln.tipo_linha == "contrapartida" for ln in _linhas(env, mov)):
+        env["fin.movimento_linha"].create({
+            "movimento_id": mov.id, "sequencia": 9000, "tipo_linha": "contrapartida",
+            "conta_id": conta_contra.id, "parceiro_id": mov.parceiro_id, "nome": conta_contra.nome,
+            "debito": ZERO if credita_contra else total, "credito": total if credita_contra else ZERO,
+            "vencimento": mov.data_vencimento,
+        })
+    if mov.tipo in ("venda", "devolucao_venda"):
+        _cmv(env, mov, produtos)
+    if mov.tipo in ("venda", "compra"):
+        _provisionar_comissao(env, mov, total)
+
+
+def _provisionar_comissao(env, mov, total) -> None:
+    """Fatura com comissão: despesa de comissão a débito e provisão a crédito, em nome do vendedor (venda) ou comprador (compra)."""
+    pessoa = mov.vendedor_id if mov.tipo == "venda" else mov.comprador_id
+    pct = _d(mov.comissao_percentual)
+    if not pessoa or pct <= 0 or total <= 0:
+        return
+    if any(ln.tipo_linha == "comissao" for ln in _linhas(env, mov)):
+        return
+    valor = (_d(total) * pct / Decimal("100")).quantize(CENT, ROUND_HALF_UP)
+    if valor <= 0:
+        return
+    papel = "provisao_comissao_venda" if mov.tipo == "venda" else "provisao_comissao_compra"
+    rotulo = "VENDAS" if mov.tipo == "venda" else "COMPRAS"
+    L = env["fin.movimento_linha"]
+    L.create({"movimento_id": mov.id, "sequencia": 9500, "tipo_linha": "comissao", "conta_id": conta(env, "despesa_comissao").id,
+              "parceiro_id": pessoa, "nome": "DESPESA COMISSAO", "debito": valor, "credito": ZERO})
+    L.create({"movimento_id": mov.id, "sequencia": 9501, "tipo_linha": "comissao", "conta_id": conta(env, papel).id,
+              "parceiro_id": pessoa, "nome": f"PROVISAO COMISSAO DE {rotulo}", "debito": ZERO, "credito": valor})
+    mov.write({"comissao_valor": valor})
+
+
+def acao_da_linha(mov_tipo: str) -> str:
+    """O que a linha de contrapartida pede: receber (venda, devolução de compra) ou pagar (compra, devolução de venda)."""
+    return "receber" if mov_tipo in ("venda", "devolucao_compra") else "pagar"
+
+
+def diarios_de_pagamento(env) -> list:
+    """Diários de banco e caixa (Banco Sicoob, Caixa…) para escolher no pagamento. Cria o diário Banco se não houver nenhum."""
+    achados = [d for d in env["fin.diario"].search(Filter.TRUE, order="codigo", limit=500) if d.tipo in ("banco", "caixa")]
+    if not achados:
+        cb = env["fin.conta_bancaria"].create({"nome": "Banco", "tipo_conta": "corrente", "conta_id": conta(env, "banco").id})
+        achados = [env["fin.diario"].create({"tipo": "banco", "codigo": "BNK", "nome": "Banco", "conta_bancaria_id": cb.id})]
+    return achados
+
+
+def pagar_ou_receber(env, linha_id, diario_id, data=None):
+    """Baixa a linha a pagar ou a receber da fatura com um diário de banco ou caixa, como no Odoo:
+    lança no diário a conta do banco contra a conta do parceiro e fecha as parcelas."""
+    ln = env["fin.movimento_linha"].browse([linha_id])
+    if not ln or ln.tipo_linha != "contrapartida":
+        raise FaturaErro("Só a linha a pagar ou a receber da fatura pode ser baixada.")
+    mov = env["fin.movimento"].browse([ln.movimento_id])
+    if mov.estado != "lancado":
+        raise FaturaErro("Lance a fatura antes de pagar ou receber.")
+    if ln.pagamento_id:
+        raise FaturaErro("Esta linha já foi baixada.")
+    dia = env["fin.diario"].browse([diario_id]) if diario_id else None
+    if not dia or dia.tipo not in ("banco", "caixa"):
+        raise FaturaErro("Escolha o diário de banco ou caixa.")
+    conta_id = None
+    if dia.conta_bancaria_id:
+        conta_id = env["fin.conta_bancaria"].browse([dia.conta_bancaria_id]).conta_id
+    conta_id = conta_id or dia.conta_padrao_id
+    if not conta_id:
+        raise FaturaErro(f"O diário {dia.display_name} não tem conta bancária. Escolha a conta bancária no cadastro do diário.")
+    banco = env["fin.conta"].browse([conta_id])
+    valor = _d(ln.debito) or _d(ln.credito)
+    receber = acao_da_linha(mov.tipo) == "receber"
+    nome = mov.nome or ""
+    pag = env["fin.movimento"].create({
+        "tipo": "lancamento", "parceiro_id": ln.parceiro_id, "data": data or _hoje(env), "diario_id": dia.id,
+        "origem": nome, "ref": f"{'Recebimento' if receber else 'Pagamento'} — {nome}", "valor_total": valor,
+    })
+    parceiro = {"tipo_linha": "lancamento", "conta_id": ln.conta_id, "parceiro_id": ln.parceiro_id,
+                "nome": ln.nome, "debito": ZERO if receber else valor, "credito": valor if receber else ZERO}
+    bancaria = {"tipo_linha": "lancamento", "conta_id": banco.id, "parceiro_id": ln.parceiro_id,
+                "nome": dia.nome, "debito": valor if receber else ZERO, "credito": ZERO if receber else valor}
+    pag.write({"linha_ids": [("create", bancaria if receber else parceiro), ("create", parceiro if receber else bancaria)]})
+    pag = lancar(env, env["fin.movimento"].browse([pag.id]))
+    ln.write({"pagamento_id": pag.id})
+    for p in env["fin.parcela"].search(Filter.eq("movimento_id", mov.id)):
+        if p.situacao == "aberta":
+            p.write({"situacao": "paga"})
+    return pag
+
+
+def comissoes_a_faturar(env, ids) -> list:
+    """Provisões de comissão (crédito) escolhidas nos itens do diário que ainda não viraram fatura."""
+    out = []
+    for i in ids:
+        ln = env["fin.movimento_linha"].browse([i])
+        if not ln:
+            continue
+        if ln.tipo_linha != "comissao" or _d(ln.credito) <= 0:
+            raise FaturaErro("Selecione só as provisões de comissão (as linhas de crédito de comissão).")
+        mov = env["fin.movimento"].browse([ln.movimento_id])
+        if not mov or mov.estado != "lancado":
+            raise FaturaErro(f"A fatura {mov.nome if mov else ''} ainda não foi lançada: lance antes de pagar a comissão.")
+        if ln.comissao_fatura_id:
+            raise FaturaErro("Uma das comissões escolhidas já foi faturada.")
+        if not ln.parceiro_id:
+            raise FaturaErro("A comissão está sem vendedor ou comprador.")
+        out.append(ln)
+    if not out:
+        raise FaturaErro("Escolha pelo menos uma comissão.")
+    return out
+
+
+def gerar_fatura_comissao(env, ids) -> list:
+    """Uma fatura por vendedor/comprador: baixa a provisão (débito) e passa o saldo para a conta de pagamento dele (crédito)."""
+    por_pessoa: dict = {}
+    for ln in comissoes_a_faturar(env, ids):
+        por_pessoa.setdefault(ln.parceiro_id, []).append(ln)
+    faturas = []
+    for pessoa, linhas in por_pessoa.items():
+        total = sum((_d(ln.credito) for ln in linhas), ZERO)
+        contra = conta_do_parceiro(env, pessoa, "pagar")
+        nome = env["core.parceiro"].browse([pessoa]).display_name
+        mov = env["fin.movimento"].create({
+            "tipo": "lancamento", "parceiro_id": pessoa, "data": _hoje(env), "origem": "Comissão",
+            "ref": f"Comissão — {nome}", "valor_total": total,
+        })
+        partidas = []
+        for ln in linhas:
+            origem = env["fin.movimento"].browse([ln.movimento_id])
+            partidas.append({"tipo_linha": "lancamento", "conta_id": ln.conta_id, "parceiro_id": pessoa,
+                             "nome": f"Baixa da provisão — {origem.nome}", "debito": _d(ln.credito), "credito": ZERO})
+        partidas.append({"tipo_linha": "lancamento", "conta_id": contra.id, "parceiro_id": pessoa,
+                         "nome": f"Comissão a pagar — {nome}", "debito": ZERO, "credito": total})
+        mov.write({"linha_ids": [("create", p) for p in partidas]})
+        for ln in linhas:
+            ln.write({"comissao_fatura_id": mov.id})
+        faturas.append(env["fin.movimento"].browse([mov.id]))
+    return faturas
+
+
+def _cmv(env, mov, produtos) -> None:
+    """Na venda, baixa o estoque pelo custo do produto e lança o CMV. Na devolução, o inverso."""
+    if "valor_compra" not in env["core.produto"]._fields:
+        return
+    saida = mov.tipo == "venda"
+    seq = 8000
+    for ln in produtos:
+        if not ln.produto_id:
+            continue
+        prod = env["core.produto"].browse([ln.produto_id])
+        valor = (_d(ln.quantidade) * _d(prod.valor_compra)).quantize(CENT, ROUND_HALF_UP)
+        if not prod or valor <= 0:
+            continue
+        cmv = _conta_do_tipo(env, ln.produto_id, "cmv") or conta(env, "cmv")
+        estoque = _conta_do_tipo(env, ln.produto_id, "estoque") or conta(env, "estoque")
+        nome = f"Custo {prod.display_name}"
+        env["fin.movimento_linha"].create({
+            "movimento_id": mov.id, "sequencia": seq, "tipo_linha": "custo", "conta_id": cmv.id,
+            "produto_id": ln.produto_id, "quantidade": ln.quantidade, "nome": nome,
+            "debito": valor if saida else ZERO, "credito": ZERO if saida else valor,
+        })
+        env["fin.movimento_linha"].create({
+            "movimento_id": mov.id, "sequencia": seq + 1, "tipo_linha": "custo", "conta_id": estoque.id,
+            "produto_id": ln.produto_id, "quantidade": ln.quantidade, "nome": nome,
+            "debito": ZERO if saida else valor, "credito": valor if saida else ZERO,
+        })
+        seq += 2
+
+
+def _total_comercial(linhas) -> Decimal:
+    total = ZERO
+    for ln in linhas:
+        if (ln.tipo_linha or "produto") != "produto":
+            continue
+        total += _dinheiro(ln.debito) or _dinheiro(ln.credito)
+    return total
+
+
+def lancar(env, mov):
+    """Posta o documento. Fatura sem partidas é completada; lançamento manual só confere o balanço."""
+    mov = env["fin.movimento"].browse([mov.id])
+    if not mov:
+        raise FaturaErro("Lançamento não encontrado.")
+    if mov.estado != "rascunho":
+        raise FaturaErro("Só um rascunho pode ser lançado.")
+    if mov.tipo != "lancamento" and not mov.parceiro_id:
+        raise FaturaErro("Informe o cliente ou o fornecedor.")
+    linhas = _linhas(env, mov)
+    tem_valor = any(_dinheiro(ln.debito) or _dinheiro(ln.credito) for ln in linhas)
+    if mov.tipo == "lancamento" or tem_valor:
+        total = _exigir_balanceadas(linhas)
+        comercial = _total_comercial(linhas)
+    else:
+        _completar_fatura(env, mov)
+        linhas = _linhas(env, mov)
+        total = _exigir_balanceadas(linhas)
+        comercial = _total_comercial(linhas)
+    data = mov.data or _hoje(env)
+    for ln in linhas:
+        if not ln.data:
+            ln.write({"data": data})
+    nome = mov.nome or _proximo(env, "fin.movimento", PREFIXO[mov.tipo], data, codigo=f"fin.movimento.{mov.tipo}")
+    _conferir_parcelas(env, mov, comercial or total)
+    mov.write({"estado": "lancado", "nome": nome, "data": data, "valor_total": comercial or total})
+    for campo, modelo in (("compra_id", "compra.pedido"), ("venda_id", "venda.pedido")):
+        pid = getattr(mov, campo)
+        if not pid:
+            continue
+        ped = env[modelo].browse([pid])
+        if ped and ped.estado == "confirmado":
+            ped.write({"estado": "faturado"})
+    return env["fin.movimento"].browse([mov.id])
+
+
+def cancelar(env, mov):
+    mov = env["fin.movimento"].browse([mov.id])
+    if not mov or mov.estado != "rascunho":
+        raise FaturaErro("Só um rascunho pode ser cancelado. Lançamento confirmado se estorna.")
+    mov.write({"estado": "cancelado"})
+    return mov
+
+
+def estornar_movimento(env, mov):
+    """Rascunho é cancelado. Lançado ganha um documento invertido e fica marcado como estornado."""
+    mov = env["fin.movimento"].browse([mov.id])
+    if not mov or mov.estado == "cancelado" or mov.estornado:
+        return None
+    if mov.estado == "rascunho":
+        mov.write({"estado": "cancelado"})
+        return None
+    linhas = []
+    for ln in _linhas(env, mov):
+        if (ln.tipo_linha or "") in ("secao", "nota"):
+            continue
+        if not (_dinheiro(ln.debito) or _dinheiro(ln.credito)):
+            continue
+        linhas.append({
+            "conta_id": ln.conta_id, "parceiro_id": ln.parceiro_id, "produto_id": ln.produto_id,
+            "nome": f"Estorno {ln.nome or ''}".strip(), "quantidade": ln.quantidade,
+            "debito": _dinheiro(ln.credito), "credito": _dinheiro(ln.debito),
+            "tipo_linha": "lancamento", "sequencia": ln.sequencia or 10,
+        })
+    if not linhas:
+        raise FaturaErro("Não há partidas para estornar.")
+    rev = env["fin.movimento"].create({
+        "tipo": ESTORNO.get(mov.tipo, "lancamento"), "parceiro_id": mov.parceiro_id,
+        "diario_id": mov.diario_id, "data": _hoje(env), "ref": mov.nome, "origem": mov.nome,
+        "venda_id": mov.venda_id, "compra_id": mov.compra_id, "estorno_de": mov.id,
+        "narracao": f"Estorno de {mov.nome}",
+    })
+    rev.write({"linha_ids": [("create", ln) for ln in linhas]})
+    lancar(env, rev)
+    mov.write({"estornado": True})
+    return env["fin.movimento"].browse([rev.id])
+
+
+# --------------------------------------------------------------------------- pedidos
+def _conferir_itens(itens) -> None:
+    if not itens:
+        raise FaturaErro("Inclua pelo menos um item.")
+    for it in itens:
+        if not it.produto_id and not (it.descricao or "").strip():
+            raise FaturaErro("Cada item precisa de produto ou descrição.")
+        if _d(it.quantidade) <= 0:
+            raise FaturaErro("A quantidade do item tem de ser maior que zero.")
+        if _subtotal(it.quantidade, it.preco_unitario, it.desconto) < 0:
+            raise FaturaErro("O total do item não pode ser negativo.")
+
+
+def confirmar_venda(env, pedido):
+    pedido = env["venda.pedido"].browse([pedido.id])
+    if not pedido or pedido.estado != "rascunho":
+        raise FaturaErro("Só um pedido em rascunho pode ser confirmado.")
+    if not pedido.parceiro_id:
+        raise FaturaErro("Informe o cliente.")
+    cliente = env["core.parceiro"].browse([pedido.parceiro_id])
+    if cliente and getattr(cliente, "solicitar_autorizacao_venda", False):
+        raise FaturaErro("Este cliente está bloqueado (pede autorização para vender). Libere o cadastro dele antes de confirmar.")
+    itens = list(env["venda.item"].search(Filter.eq("pedido_id", pedido.id), order="sequencia"))
+    _conferir_itens(itens)
+    data = pedido.data or _hoje(env)
+    pedido.write({"estado": "confirmado", "data": data, "nome": pedido.nome or _proximo(env, "venda.pedido", "PED", data)})
+    gerar_carrinho(env, env["venda.pedido"].browse([pedido.id]))
+    return env["venda.pedido"].browse([pedido.id])
+
+
+def faturar_venda(env, pedido):
+    pedido = env["venda.pedido"].browse([pedido.id])
+    if not pedido or pedido.estado not in ("confirmado", "faturado"):
+        raise FaturaErro("Confirme o pedido antes de faturar.")
+    aberta = _fatura_aberta(env, "venda_id", pedido.id)
+    if aberta:
+        return aberta
+    itens = list(env["venda.item"].search(Filter.eq("pedido_id", pedido.id), order="sequencia"))
+    _conferir_itens(itens)
+    linhas = []
+    total = ZERO
+    for it in itens:
+        desc = _desconto_efetivo(it.desconto, pedido.desconto_percentual)
+        sub = _subtotal(it.quantidade, it.preco_unitario, desc)
+        total += sub
+        linhas.append({
+            "sequencia": it.sequencia or 10, "tipo_linha": "produto", "produto_id": it.produto_id,
+            "conta_id": it.conta_id, "nome": it.descricao or None, "quantidade": it.quantidade,
+            "preco_unitario": it.preco_unitario, "desconto": desc, "venda_item_id": it.id,
+        })
+    mov = env["fin.movimento"].create({
+        "tipo": "venda", "parceiro_id": pedido.parceiro_id, "data": pedido.data or _hoje(env),
+        "ref": pedido.ref, "origem": pedido.nome, "venda_id": pedido.id, "valor_total": total,
+        "vendedor_id": pedido.vendedor_id, "comissao_percentual": pedido.comissao_percentual or 0,
+    })
+    mov.write({"linha_ids": [("create", ln) for ln in linhas]})
+    mov = env["fin.movimento"].browse([mov.id])
+    _gerar_parcelas(env, mov, pedido)
+    return env["fin.movimento"].browse([mov.id])
+
+
+def confirmar_compra(env, pedido, *, gerar_fatura=True):
+    pedido = env["compra.pedido"].browse([pedido.id])
+    if not pedido:
+        raise FaturaErro("Pedido não encontrado.")
+    if pedido.estado == "confirmado":
+        return faturar_compra(env, pedido) if gerar_fatura else None
+    if pedido.estado != "rascunho":
+        raise FaturaErro("Só um pedido em rascunho pode ser confirmado.")
+    if not pedido.parceiro_id:
+        raise FaturaErro("Informe o fornecedor.")
+    itens = list(env["compra.item"].search(Filter.eq("pedido_id", pedido.id), order="sequencia"))
+    _conferir_itens(itens)
+    data = pedido.data or _hoje(env)
+    pedido.write({"estado": "confirmado", "data": data,
+                  "nome": pedido.nome or _proximo(env, "compra.pedido", "COM", data)})
+    gerar_carrinho(env, env["compra.pedido"].browse([pedido.id]))
+    if gerar_fatura:
+        return faturar_compra(env, env["compra.pedido"].browse([pedido.id]))
+    return None
+
+
+def faturar_compra(env, pedido):
+    pedido = env["compra.pedido"].browse([pedido.id])
+    if not pedido or pedido.estado not in ("confirmado", "faturado"):
+        raise FaturaErro("Confirme o pedido antes de faturar.")
+    aberta = _fatura_aberta(env, "compra_id", pedido.id)
+    if aberta:
+        return aberta
+    if pedido.nota_entrada_id:
+        return _fatura_da_nota(env, pedido)
+    itens = list(env["compra.item"].search(Filter.eq("pedido_id", pedido.id), order="sequencia"))
+    _conferir_itens(itens)
+    total = sum((_subtotal(it.quantidade, it.preco_unitario, _desconto_efetivo(it.desconto, pedido.desconto_percentual)) for it in itens), ZERO)
+    mov = env["fin.movimento"].create({
+        "tipo": "compra", "parceiro_id": pedido.parceiro_id, "data": pedido.data or _hoje(env),
+        "ref": pedido.ref, "origem": pedido.nome, "compra_id": pedido.id, "valor_total": total,
+        "comprador_id": pedido.comprador_id, "comissao_percentual": pedido.comissao_percentual or 0,
+    })
+    mov.write({"linha_ids": [("create", {
+        "sequencia": it.sequencia or 10, "tipo_linha": "produto", "produto_id": it.produto_id,
+        "conta_id": it.conta_id, "nome": it.descricao or None, "quantidade": it.quantidade,
+        "preco_unitario": it.preco_unitario, "desconto": _desconto_efetivo(it.desconto, pedido.desconto_percentual), "compra_item_id": it.id,
+    }) for it in itens]})
+    mov = env["fin.movimento"].browse([mov.id])
+    _gerar_parcelas(env, mov, pedido)
+    return env["fin.movimento"].browse([mov.id])
+
+
+def _valor_item(it) -> Decimal:
+    imp = it.impostos or {}
+    ipi = st = ZERO
+    if isinstance(imp, dict):
+        bloco = imp.get("ipi") or {}
+        if isinstance(bloco, dict):
+            ipi = _d(bloco.get("valor"))
+        icms = imp.get("icms") or {}
+        if isinstance(icms, dict):
+            st = _d(icms.get("st_valor"))                # ICMS ST que veio na nota: faz parte do valor da mercadoria
+    return _dinheiro(_d(it.valor_total) - _d(it.desconto) + _d(it.frete_rateado) + _d(it.outras_rateado) + ipi + st)
+
+
+def _valores_nota(env, nota):
+    brutos = []
+    for it in env["entrada.item"].search(Filter.eq("nota_id", nota.id), order="n"):
+        total = _valor_item(it)
+        if total > 0:
+            brutos.append((it, total))
+    if not brutos:
+        raise FaturaErro("A nota não tem valor para faturar.")
+    dups = []
+    for dup in nota.duplicatas or []:
+        valor = _dinheiro(dup.get("valor"))
+        if valor > 0:
+            dups.append((dup, valor))
+    alvo = sum((v for _, v in dups), ZERO) if dups else sum((v for _, v in brutos), ZERO)
+    soma = sum((v for _, v in brutos), ZERO)
+    if soma != alvo:
+        it, valor = brutos[-1]
+        novo = valor + (alvo - soma)
+        if novo <= 0:
+            raise FaturaErro("O total dos itens não fecha com as duplicatas da nota.")
+        brutos[-1] = (it, novo)
+    return brutos, dups, alvo
+
+
+def _preco(qtd: Decimal, total: Decimal) -> tuple[Decimal, Decimal]:
+    if qtd <= 0:
+        return Decimal("1"), total
+    preco = (total / qtd).quantize(PRECO, ROUND_HALF_UP)
+    if (qtd * preco).quantize(CENT, ROUND_HALF_UP) == total:
+        return qtd, preco
+    return Decimal("1"), total
+
+
+def _fiscal_da_linha(it) -> dict:
+    """Tudo o que o SPED vai precisar do item, gravado na linha da fatura."""
+    imp = it.impostos if isinstance(it.impostos, dict) else {}
+    icms = imp.get("icms") or {}
+    return {
+        "ncm": it.ncm, "cest": it.cest, "grupo_tributacao_id": it.grupo_tributacao_id, "cfop": it.cfop_entrada,
+        "cst_icms": icms.get("cst") or None, "icms_base": _d(icms.get("base")), "icms_aliquota": _d(icms.get("aliquota")),
+        "icms_valor": _d(icms.get("valor")), "icms_st_valor": _d(icms.get("st_valor")),
+        "ipi_valor": _d((imp.get("ipi") or {}).get("valor")), "pis_valor": _d((imp.get("pis") or {}).get("valor")),
+        "cofins_valor": _d((imp.get("cofins") or {}).get("valor")), "icms_credito": _d(it.icms_credito),
+        "pis_credito": _d(it.pis_credito), "cofins_credito": _d(it.cofins_credito), "icms_apurado": _d(it.icms_apurado), "custo_adicional": _d(it.custo_adicional), "apuracao": it.apuracao,
+    }
+
+
+def _partidas_fiscais(env, it, conta_item) -> list[dict]:
+    """Lançamentos de ICMS do item (o valor da mercadoria já está no débito do estoque):
+
+    * crédito aproveitado: débito em ICMS a recuperar, crédito no estoque (o custo cai);
+    * ICMS ST ou DIFAL apurado: débito no estoque (o custo sobe), crédito na provisão;
+    * antecipação (AT): débito em ICMS a recuperar, crédito na provisão de AT."""
+    out = []
+    seq = 8000 + (it.n or 1) * 10
+    nome = it.descricao or ""
+
+    def par(conta_d, conta_c, valor, rotulo, k):
+        out.append({"sequencia": seq + k, "tipo_linha": "imposto", "conta_id": conta_d.id, "nome": f"{rotulo} — {nome}",
+                    "debito": valor, "credito": ZERO})
+        out.append({"sequencia": seq + k + 1, "tipo_linha": "imposto", "conta_id": conta_c.id, "nome": f"{rotulo} — {nome}",
+                    "debito": ZERO, "credito": valor})
+
+    cred = _dinheiro(it.icms_credito)
+    if cred > 0:
+        par(conta(env, "icms_recuperar"), conta_item, cred, "Crédito de ICMS", 0)
+    pis = _dinheiro(it.pis_credito)
+    if pis > 0:
+        par(conta(env, "pis_recuperar"), conta_item, pis, "Crédito de PIS", 4)
+    cofins = _dinheiro(it.cofins_credito)
+    if cofins > 0:
+        par(conta(env, "cofins_recuperar"), conta_item, cofins, "Crédito de COFINS", 6)
+    apurado = _dinheiro(it.icms_apurado)
+    if apurado > 0:
+        if it.apuracao == "antecipacao":
+            par(conta(env, "icms_recuperar"), conta(env, "prov_icms_at"), apurado, "Antecipação de ICMS (AT)", 2)
+        elif it.apuracao == "difal":
+            par(conta_item, conta(env, "prov_icms_difal"), apurado, "Diferencial de alíquota", 2)
+        else:
+            par(conta_item, conta(env, "prov_icms_st"), apurado, "ICMS ST apurado", 2)
+    return out
+
+
+def _fatura_da_nota(env, pedido):
+    nota = env["entrada.nota"].browse([pedido.nota_entrada_id])
+    if not nota:
+        raise FaturaErro("A nota de entrada desta compra não está mais disponível.")
+    brutos, dups, alvo = _valores_nota(env, nota)
+    pagar = conta_do_parceiro(env, pedido.parceiro_id, "pagar")
+    linhas = []
+    for it, total in brutos:
+        qtd, preco = _preco(_d(it.qtd_comprada), total)
+        conta_item = conta_do_item(env, "compra", it.produto_id)
+        linhas.append({
+            "sequencia": (it.n or 1) * 10, "tipo_linha": "produto", "produto_id": it.produto_id,
+            "conta_id": conta_item.id,
+            "nome": it.descricao, "quantidade": qtd, "preco_unitario": preco,
+            "debito": total, "credito": ZERO, **_fiscal_da_linha(it),
+        })
+        linhas.extend(_partidas_fiscais(env, it, conta_item))
+    if dups:
+        for i, (dup, valor) in enumerate(dups, start=1):
+            linhas.append({
+                "sequencia": 9000 + i, "tipo_linha": "contrapartida", "conta_id": pagar.id,
+                "parceiro_id": pedido.parceiro_id, "nome": f"Duplicata {dup.get('numero') or i}",
+                "credito": valor, "debito": ZERO, "vencimento": _data(dup.get("vencimento")),
+            })
+    else:
+        linhas.append({
+            "sequencia": 9000, "tipo_linha": "contrapartida", "conta_id": pagar.id,
+            "parceiro_id": pedido.parceiro_id, "nome": pagar.nome, "credito": alvo, "debito": ZERO,
+            "vencimento": _data(nota.data_entrega) or _data(nota.emissao),
+        })
+    mov = env["fin.movimento"].create({
+        "tipo": "compra", "parceiro_id": pedido.parceiro_id,
+        "data": _data(nota.emissao) or pedido.data or _hoje(env),
+        "data_vencimento": _data((nota.duplicatas or [{}])[0].get("vencimento")) or _data(nota.data_entrega),
+        "ref": nota.numero, "origem": pedido.nome, "compra_id": pedido.id, "valor_total": alvo,
+        "forma_pagamento_id": pedido.forma_pagamento_id,
+    })
+    mov.write({"linha_ids": [("create", ln) for ln in linhas]})
+    mov = env["fin.movimento"].browse([mov.id])
+    _parcelas_da_nota(env, mov, nota, pedido.forma_pagamento_id)
+    return env["fin.movimento"].browse([mov.id])
+
+
+def _forma_da_nota(env, nota):
+    """Forma de pagamento da empresa que corresponde ao tPag da NF-e. Cria as formas padrão se faltarem."""
+    if "pgto.forma" not in env:
+        return None
+    codigo = ""
+    for pag in nota.pagamentos or []:
+        bruto = str((pag or {}).get("forma") or "").strip()
+        if bruto:
+            codigo = bruto.zfill(2) if bruto.isdigit() else bruto
+            break
+    if not codigo:
+        return None
+    from mooduo.addons.mooduo_settings.pagamento import CODIGO_NFE, garantir_padroes
+
+    tipo = next((nome for nome, tpag in CODIGO_NFE.items() if tpag == codigo), None)
+    if not tipo:
+        return None
+    garantir_padroes(env)
+    achou = _um(env["pgto.forma"].search(Filter.and_(
+        Filter.eq("tipo", tipo), Filter.eq("company_id", env.company_id), Filter.eq("ativo", True)), limit=1))
+    return achou.id if achou else None
+
+
+def _parcelas_da_nota(env, mov, nota, forma_id) -> None:
+    """Duplicatas da NF-e viram as parcelas da fatura. Sem duplicata, uma parcela no valor da nota."""
+    if "fin.parcela" not in env or env["fin.parcela"].search_count(Filter.eq("movimento_id", mov.id)):
+        return
+    linhas = []
+    for i, dup in enumerate(nota.duplicatas or [], start=1):
+        valor = _dinheiro((dup or {}).get("valor"))
+        if valor <= 0:
+            continue
+        bruto = str((dup or {}).get("numero") or "").strip()
+        numero = int(bruto) if bruto.isdigit() else i
+        linhas.append({"numero": numero, "vencimento": _data(dup.get("vencimento")) or mov.data_vencimento or mov.data,
+                       "valor": valor})
+    if not linhas:
+        linhas.append({"numero": 1, "vencimento": mov.data_vencimento or mov.data, "valor": _dinheiro(mov.valor_total)})
+    env["fin.parcela"].create_batch([
+        {"movimento_id": mov.id, "forma_id": forma_id, "situacao": "aberta", **ln} for ln in linhas if ln["vencimento"]])
+
+
+def garantir_compra(env, nota):
+    """Pedido confirmado para a NF-e. Não gera a fatura: quem chama decide."""
+    ped = _um(env["compra.pedido"].search(Filter.and_(
+        Filter.eq("nota_entrada_id", nota.id), Filter.not_in("estado", ["cancelado"])), limit=1))
+    if ped:
+        return ped
+    brutos, _dups, _alvo = _valores_nota(env, nota)
+    ped = env["compra.pedido"].create({
+        "parceiro_id": nota.fornecedor_id, "data": _data(nota.emissao) or _hoje(env),
+        "ref": nota.numero, "origem": f"NF-e {nota.numero or ''}".strip(), "chave": nota.chave,
+        "nota_entrada_id": nota.id, "forma_pagamento_id": _forma_da_nota(env, nota),
+    })
+    ped.write({"item_ids": [("create", {
+        "sequencia": (it.n or 1) * 10, "produto_id": it.produto_id, "descricao": it.descricao,
+        "quantidade": qtd, "preco_unitario": preco, "entrada_item_id": it.id,
+    }) for it, total in brutos for qtd, preco in [_preco(_d(it.qtd_comprada), total)]]})
+    confirmar_compra(env, ped, gerar_fatura=False)
+    return env["compra.pedido"].browse([ped.id])
+
+
+def vincular_entrada(env, nota, *, lancar_fatura: bool):
+    """Gera a compra da nota e, quando a fatura não fica para depois, lança a fatura ligada a ela."""
+    ped = garantir_compra(env, nota)
+    mov = None
+    if lancar_fatura:
+        mov = faturar_compra(env, ped)
+        if mov.estado == "rascunho":
+            mov = lancar(env, mov)
+    vals = {}
+    if nota.compra_id != ped.id:
+        vals["compra_id"] = ped.id
+    if mov and nota.movimento_id != mov.id:
+        vals["movimento_id"] = mov.id
+    if vals:
+        nota.write(vals)
+    return ped, mov
+
+
+def desfazer_entrada(env, nota) -> None:
+    if nota.movimento_id:
+        mov = env["fin.movimento"].browse([nota.movimento_id])
+        if mov:
+            estornar_movimento(env, mov)
+    if nota.compra_id:
+        ped = env["compra.pedido"].browse([nota.compra_id])
+        if ped and ped.estado != "cancelado":
+            ped.write({"estado": "cancelado"})
+
+
+# --------------------------------------------------------------------------- ganchos de gravação
+def _movimento_vals(model, vals, rec):
+    if rec and rec.estado == "cancelado":
+        raise FaturaErro("Lançamento cancelado não pode ser alterado.")
+    if rec and rec.estado == "lancado" and set(vals) - {"estornado"}:
+        raise FaturaErro("Lançamento já confirmado. Para corrigir, estorne.")
+    tipo = vals.get("tipo") or (rec.tipo if rec else None) or "lancamento"
+    if rec is None:
+        vals.setdefault("tipo", tipo)
+        vals.setdefault("estado", "rascunho")
+    if "diario_id" not in vals and (rec is None or not rec.diario_id):
+        vals["diario_id"] = diario(model.env, tipo).id
+    if rec is None and not vals.get("data"):
+        vals["data"] = _hoje(model.env)
+    return vals
+
+
+def _linha_vals(model, vals, rec):
+    mov_id = vals.get("movimento_id") or (rec.movimento_id if rec else None)
+    mov = model.env["fin.movimento"].browse([mov_id]) if mov_id else None
+    if mov and mov.estado == "lancado" and set(vals) - {"comissao_fatura_id", "pagamento_id"}:
+        raise FaturaErro("Lançamento já confirmado. Para corrigir, estorne.")
+    if mov and mov.tipo == "lancamento" and rec is None and vals.get("tipo_linha") in (None, "produto"):
+        vals["tipo_linha"] = "lancamento"
+    debito = _d(vals.get("debito", rec.debito if rec else 0))
+    credito = _d(vals.get("credito", rec.credito if rec else 0))
+    if debito > 0 and credito > 0:
+        raise FaturaErro("A linha tem débito ou crédito, não os dois.")
+    desconto = _d(vals.get("desconto", rec.desconto if rec else 0))
+    if desconto > 100:
+        raise FaturaErro("O desconto fica entre 0 e 100%.")
+    # dados comerciais e saldo da linha (a tela mostra código, subtotal, desconto e total)
+    prod_id = vals.get("produto_id") or (rec.produto_id if rec else None)
+    if prod_id and (vals.get("produto_id") or not (rec and rec.codigo)):
+        prod = model.env["core.produto"].browse([prod_id])
+        if prod:
+            vals["codigo"] = getattr(prod, "gtin", None) or prod.sku
+    tipo_linha = vals.get("tipo_linha") or (rec.tipo_linha if rec else "produto")
+    if tipo_linha == "produto":
+        sub = (_d(vals.get("quantidade", rec.quantidade if rec else 0))
+               * _d(vals.get("preco_unitario", rec.preco_unitario if rec else 0))).quantize(CENT, ROUND_HALF_UP)
+        vd = (sub * desconto / Decimal("100")).quantize(CENT, ROUND_HALF_UP)
+        vals["subtotal"], vals["valor_desconto"], vals["total"] = sub, vd, sub - vd
+    vals["saldo"] = debito - credito
+    return vals
+
+
+def _pedido_vals(model, vals, rec):
+    if rec and rec.estado == "cancelado":
+        raise FaturaErro("Pedido cancelado não pode ser alterado.")
+    if (rec and rec._name == "compra.pedido" and rec.nota_entrada_id and rec.estado != "rascunho"
+            and set(vals) - {"estado"}):
+        raise FaturaErro("Compra gerada pela nota de entrada. O valor segue a nota.")
+    if rec and set(vals) - {"estado"} and _tem_fatura(model.env, rec):
+        raise FaturaErro("Já existe fatura para este pedido. Altere a fatura.")
+    if rec is None and not vals.get("data"):
+        vals["data"] = _hoje(model.env)
+    return vals
+
+
+def _item_pedido_vals(model, vals, rec):
+    ped_id = vals.get("pedido_id") or (rec.pedido_id if rec else None)
+    if not ped_id:
+        return vals
+    ped = model.env[model._fields["pedido_id"].comodel].browse([ped_id])
+    if ped and ped.estado in ("faturado", "cancelado"):
+        raise FaturaErro("Pedido já fechado.")
+    if ped and ped._name == "compra.pedido" and ped.nota_entrada_id and ped.estado != "rascunho":
+        raise FaturaErro("Compra gerada pela nota de entrada. O valor segue a nota.")
+    if ped and _tem_fatura(model.env, ped):
+        raise FaturaErro("Já existe fatura para este pedido. Altere a fatura.")
+    return vals
+
+
+for _modelo, _gancho in (
+    (Movimento, _movimento_vals), (Linha, _linha_vals), (PedidoVenda, _pedido_vals),
+    (PedidoCompra, _pedido_vals), (ItemVenda, _item_pedido_vals), (ItemCompra, _item_pedido_vals),
+    (Parcela, _parcela_hook),
+):
+    if _gancho not in _modelo._vals_hooks:
+        _modelo._vals_hooks.append(_gancho)
+
+
+
+# --------------------------------------------------------------------------- carrinho (entregas e recebimentos)
+def gerar_carrinho(env, pedido):
+    """Pedido confirmado: abre o carrinho que os setores usam para controlar a entrega (venda) ou o recebimento (compra).
+
+    A compra que nasce da entrada de NF-e já chegou, então não precisa de carrinho. Devolve o carrinho ou None."""
+    venda = pedido._name == "venda.pedido"
+    campo, tipo = ("venda_id", "entrega") if venda else ("compra_id", "recebimento")
+    if not venda and getattr(pedido, "nota_entrada_id", None):
+        return None
+    achado = _um(env["ped.carrinho"].search(Filter.eq(campo, pedido.id), limit=1))
+    if achado:
+        return achado
+    itens = list(env["venda.item" if venda else "compra.item"].search(Filter.eq("pedido_id", pedido.id), order="sequencia"))
+    if not itens:
+        return None
+    data = pedido.data or _hoje(env)
+    car = env["ped.carrinho"].create({
+        "nome": _proximo(env, "ped.carrinho", "CAR", data), "tipo": tipo, "parceiro_id": pedido.parceiro_id,
+        campo: pedido.id, "data": data})
+    env["ped.carrinho_item"].create_batch([
+        {"carrinho_id": car.id, "sequencia": it.sequencia or 10, "produto_id": it.produto_id, "descricao": it.descricao,
+         "quantidade": _d(it.quantidade), "quantidade_feita": ZERO} for it in itens])
+    return env["ped.carrinho"].browse([car.id])
+
+
+def atualizar_estado_carrinho(env, carrinho) -> None:
+    """Pendente, parcial ou concluído conforme o que já foi entregue ou recebido. Cancelado fica cancelado."""
+    car = env["ped.carrinho"].browse([carrinho.id])
+    if not car or car.estado == "cancelado":
+        return
+    itens = list(env["ped.carrinho_item"].search(Filter.eq("carrinho_id", car.id)))
+    if not itens:
+        novo = "pendente"
+    elif all(_d(i.quantidade_feita) >= _d(i.quantidade) for i in itens):
+        novo = "concluido"
+    elif any(_d(i.quantidade_feita) > 0 for i in itens):
+        novo = "parcial"
+    else:
+        novo = "pendente"
+    if novo != car.estado:
+        Model.write(car, {"estado": novo})
+
+
+def registrar_no_carrinho(env, carrinho, quantidades: dict) -> None:
+    """Soma o que o setor entregou ou recebeu em cada item ({id do item: quantidade})."""
+    car = env["ped.carrinho"].browse([carrinho.id])
+    if car.estado == "cancelado":
+        raise FaturaErro("Carrinho cancelado. Reabra antes de registrar.")
+    for iid, qtd in quantidades.items():
+        it = env["ped.carrinho_item"].browse([iid])
+        if it and _d(qtd) != 0:
+            it.write({"quantidade_feita": _d(it.quantidade_feita) + _d(qtd)})
+    atualizar_estado_carrinho(env, car)
+
+
+def concluir_carrinho(env, carrinho):
+    """Marca tudo como entregue/recebido."""
+    car = env["ped.carrinho"].browse([carrinho.id])
+    if car.estado == "cancelado":
+        raise FaturaErro("Carrinho cancelado. Reabra antes de concluir.")
+    for it in env["ped.carrinho_item"].search(Filter.eq("carrinho_id", car.id)):
+        it.write({"quantidade_feita": _d(it.quantidade)})
+    atualizar_estado_carrinho(env, car)
+    return env["ped.carrinho"].browse([car.id])
+
+
+def cancelar_carrinho(env, carrinho):
+    car = env["ped.carrinho"].browse([carrinho.id])
+    Model.write(car, {"estado": "cancelado"})
+    return env["ped.carrinho"].browse([car.id])
+
+
+def reabrir_carrinho(env, carrinho):
+    car = env["ped.carrinho"].browse([carrinho.id])
+    Model.write(car, {"estado": "pendente"})
+    atualizar_estado_carrinho(env, car)
+    return env["ped.carrinho"].browse([car.id])
+
+
+def _item_carrinho_hook(model, vals, rec):
+    qtd = _d(vals.get("quantidade", rec.quantidade if rec else 0))
+    feita = _d(vals.get("quantidade_feita", rec.quantidade_feita if rec else 0))
+    if feita < 0:
+        raise FaturaErro("A quantidade entregue ou recebida não pode ser negativa.")
+    if feita > qtd:
+        raise FaturaErro(f"A quantidade ({feita}) passa do que o pedido tem ({qtd}).")
+    vals["pendente"] = qtd - feita
+    return vals
+
+
+CarrinhoItem._vals_hooks.append(_item_carrinho_hook)
+
+
+def aviso_de_credito(env, pedido) -> str | None:
+    """Texto de alerta quando o pedido passa do crédito que sobra ao cliente (só avisa; não bloqueia)."""
+    cliente = env["core.parceiro"].browse([pedido.parceiro_id]) if pedido.parceiro_id else None
+    if not cliente or not getattr(cliente, "credito_autorizado", False):
+        return None
+    total = _d(env["venda.pedido"].browse([pedido.id]).total)
+    resta = _d(getattr(cliente, "credito_restante", 0))
+    if total > resta:
+        return f"O pedido (R$ {total:,.2f}) passa do crédito disponível do cliente (R$ {resta:,.2f}).".replace(",", "X").replace(".", ",").replace("X", ".")
+    return None
+
+
+def confirmar_e_faturar_venda(env, pedido):
+    """Confirma o pedido e já gera a fatura em rascunho."""
+    ped = confirmar_venda(env, pedido)
+    return faturar_venda(env, ped)

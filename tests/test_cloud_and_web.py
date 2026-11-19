@@ -80,7 +80,7 @@ def web():
 
 def test_health(web):
     h = web.get("/health").json()
-    assert h["status"] == "ok" and h["modules_installed"] == 9
+    assert h["status"] == "ok" and h["modules_installed"] == 12
 
 
 def test_login_troca_de_empresa_e_paginas(web):
@@ -100,7 +100,7 @@ def test_login_troca_de_empresa_e_paginas(web):
     assert mods[0]["name"] == "mooduo_core"
     assert {m["name"] for m in mods if m["state"] == "installed"} == {
         "mooduo_core", "mooduo_settings", "mooduo_studio", "mooduo_sync", "mooduo_catalogo", "mooduo_clientes",
-        "mooduo_dfe", "mooduo_entrada", "mooduo_financeiro"}
+        "mooduo_dfe", "mooduo_entrada", "mooduo_financeiro", "mooduo_fatura"}
 
 
 def test_criar_produto_pela_tela_e_lote(web):

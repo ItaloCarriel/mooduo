@@ -7,6 +7,7 @@ Cada modelo pode ter uma limpeza própria (``CLEAN``) com as regras do negócio.
 
 from __future__ import annotations
 
+import json
 import uuid
 from decimal import Decimal
 
@@ -16,6 +17,7 @@ from markupsafe import Markup
 
 from .. import views as V
 from ..orm import AccessError, Filter, fields as F, registry
+from ..orm.safe_api import parse_domain
 from .app import (PAGE_SIZE, company_label, company_setting, env_of, friendly_error, load_context, neighbours,
                   only_digits, pick_view, plural, record_log, render, templates, toast, url_with)
 from .renderer import FormHelper, ListHelper, SearchSpec, image_type, nested_fields
@@ -106,11 +108,12 @@ def _cli(base, title, one, plural, new_label, *, female=False, empty_text=""):
     return cfg
 
 
-def _fin(base, title, one, plural, new_label, *, female=False, empty_text=""):
+def _fin(base, title, one, plural, new_label, *, female=False, empty_text="", **extra):
     cfg = _aux(base, title, one, plural, new_label, empty_text=empty_text, female=female)
     cfg["app"] = "financeiro"
     cfg["archive_one"] = "some das listas. O histórico que já usou este cadastro continua salvo."
     cfg["archive_many"] = "Os registros selecionados somem das listas. O histórico continua salvo."
+    cfg.update(extra)
     return cfg
 
 
@@ -127,6 +130,16 @@ CONFIG.update({
     "catalogo.linha": _aux("/catalogo/linhas", "Linhas", "linha", "linhas", "Cadastrar linha", female=True),
     "catalogo.sublinha": _aux("/catalogo/sublinhas", "Sublinhas", "sublinha", "sublinhas", "Cadastrar sublinha",
                               female=True),
+    "entrada.cfop": dict(_aux("/entrada/tabelas/cfops", "CFOP", "CFOP", "CFOP", "Cadastrar CFOP",
+                             empty_text="Tabela vigente de CFOP, com 4 números como na NF-e. A ação automática lê o de-para em CFOP de entrada."),
+                        app="entrada"),
+    "entrada.cfop_regra": dict(_aux("/entrada/tabelas/cfop", "CFOP de entrada", "regra de CFOP",
+                                  "regras de CFOP", "Cadastrar regra", female=True,
+                                  empty_text="A ação automática lê esta tabela quando a nota traz um CFOP de saída. Ex.: 5102 entra como 1102. Sem regra, 5 vira 1, 6 vira 2 e 7 vira 3."),
+                              app="entrada"),
+    "catalogo.tipo_produto": _aux("/catalogo/tipos-produto", "Tipos de produto", "tipo de produto",
+                                 "tipos de produto", "Cadastrar tipo",
+                                 empty_text="Cada tipo leva a conta de despesa, de receita, de CMV e de estoque. O produto escolhe um deles."),
     "clientes.classe": _cli("/clientes/classes", "Classes de cliente", "classe de cliente", "classes de cliente",
                             "Cadastrar classe", female=True,
                             empty_text="A classe define a negociação por produto e lista os clientes dela."),
@@ -134,6 +147,12 @@ CONFIG.update({
                            "Cadastrar grupo"),
     "clientes.classe_fiscal": _cli("/clientes/classes-fiscais", "Classes fiscais", "classe fiscal", "classes fiscais",
                                    "Cadastrar classe fiscal", female=True),
+    "clientes.pais": _cli("/clientes/paises", "Países", "país", "países", "Cadastrar país",
+                          empty_text="O país reúne os estados. O Brasil já vem cadastrado."),
+    "clientes.estado": _cli("/clientes/estados", "Estados", "estado", "estados", "Cadastrar estado",
+                            empty_text="Cada estado pertence a um país. As UFs do Brasil já vêm cadastradas."),
+    "clientes.cidade": _cli("/clientes/cidades", "Cidades", "cidade", "cidades", "Cadastrar cidade", female=True,
+                            empty_text="Municípios do IBGE, cada um no seu estado e país."),
     "clientes.avulso": _cli("/clientes/avulsos", "Clientes avulsos", "cliente avulso", "clientes avulsos",
                             "Cadastrar avulso",
                             empty_text="No cupom: nome, endereço, documento e e-mail. No posto, também inscrição, placa e km."),
@@ -142,6 +161,70 @@ CONFIG.update({
                             empty_text="O grupo cobre um intervalo de códigos. A conta entra sozinha, pelo prefixo."),
     "fin.conta": _fin("/financeiro/contas", "Plano de Contas", "conta", "contas", "Cadastrar conta", female=True,
                       empty_text="Código, nome e tipo. O grupo é calculado pelo prefixo do código."),
+    "venda.pedido": _fin("/vendas", "Pedidos de venda", "pedido de venda", "pedidos de venda",
+                         "Novo pedido", empty_text="Confirme o pedido e depois gere a fatura de cliente.",
+                         no_archive=True, app="vendas",
+                         stages=[("rascunho", "Rascunho"), ("confirmado", "Confirmado"), ("faturado", "Faturado")]),
+    "compra.pedido": _fin("/compras", "Pedidos de compra", "pedido de compra", "pedidos de compra",
+                          "Novo pedido", empty_text="Ao confirmar, nasce a fatura de fornecedor ligada a este pedido.",
+                          no_archive=True, app="compras",
+                          stages=[("rascunho", "Rascunho"), ("confirmado", "Confirmado"), ("faturado", "Faturado")]),
+    "fin.movimento": _fin("/financeiro/movimentos", "Faturas e lançamentos", "lançamento", "lançamentos",
+                          "Novo lançamento",
+                          empty_text="Fatura de cliente, fatura de fornecedor ou lançamento de débito e crédito.",
+                          no_archive=True, stages=[("rascunho", "Rascunho"), ("lancado", "Lançado")]),
+    "ped.carrinho": _fin("/carrinhos", "Carrinhos", "carrinho", "carrinhos", "Novo carrinho", no_archive=True, app="vendas",
+                         empty_text="O carrinho nasce quando um pedido de venda ou de compra é confirmado.",
+                         stages=[("pendente", "Pendente"), ("parcial", "Parcial"), ("concluido", "Concluído")]),
+    "fin.banco": _fin("/financeiro/bancos", "Bancos", "banco", "bancos", "Novo banco",
+                      empty_text="Os principais bancos do Brasil já vêm cadastrados.", no_archive=True),
+    "fin.conta_bancaria": _fin("/financeiro/contas-bancarias", "Contas bancárias", "conta bancária", "contas bancárias",
+                               "Nova conta bancária", female=True, no_archive=True,
+                               empty_text="Cadastre a conta do banco e escolha ela no diário (ex.: Banco Sicoob)."),
+    "fin.diario": _fin("/financeiro/diarios", "Diários", "diário", "diários", "Novo diário",
+                       empty_text="Banco Sicoob, Caixa, Vendas, Compras… O pagamento escolhe o diário e usa a conta padrão dele.",
+                       no_archive=True),
+    "fin.movimento_linha": _fin("/financeiro/lancamentos", "Itens de diário", "lançamento contábil", "lançamentos contábeis",
+                                "Novo lançamento", no_archive=True, select=True,
+                                bulk_buttons=[("Gerar fatura de comissão", "/financeiro/lancamentos/gerar-comissao")],
+                                empty_text="Os lançamentos nascem das faturas e dos lançamentos manuais."),
+    "fin.parcela": _fin("/financeiro/parcelas", "Parcelas", "parcela", "parcelas", "Nova parcela", female=True, no_archive=True,
+                        empty_text="As parcelas nascem da condição de pagamento da fatura."),
+    "svc.ordem": _fin(
+        "/servicos", "Ordens de serviço", "ordem de serviço", "ordens de serviço", "Nova OS", female=True,
+        empty_text="Abra a OS, monte o orçamento de peças e mão de obra e receba pela fatura de cliente.",
+        no_archive=True, app="servicos", periodo=True,
+        list_links=[("Lista simples", "/servicos/listas/simples"),
+                    ("Lista agrupada", "/servicos/listas/cliente"),
+                    ("Lista por funcionário", "/servicos/listas/funcionario")],
+        stages=[("aberta", "Aberta"), ("fechada", "Fechada"), ("cancelada", "Cancelada")]),
+    "svc.situacao": _fin(
+        "/servicos/situacoes", "Situações", "situação", "situações", "Cadastrar situação", female=True,
+        app="servicos", active_field="ativo",
+        empty_text="A cor e a fase de cada situação da consulta. Aberta, em execução, fechada e cancelada já vêm prontas."),
+    "svc.veiculo": _fin(
+        "/servicos/veiculos", "Veículos", "veículo", "veículos", "Cadastrar veículo",
+        app="servicos", active_field="ativo",
+        empty_text="Cliente, modelo, placa, Renavam, marca e ano. A quilometragem fica no histórico de cada visita."),
+    "svc.veiculo_modelo": _fin(
+        "/servicos/veiculos/modelos", "Modelos de veículo", "modelo de veículo", "modelos de veículo", "Cadastrar modelo",
+        app="servicos", active_field="ativo",
+        empty_text="O modelo sabe a marca e o fabricante: ao escolher o modelo no veículo, os dois vêm junto."),
+    "svc.veiculo_marca": _fin(
+        "/servicos/veiculos/marcas", "Marcas de veículo", "marca de veículo", "marcas de veículo", "Cadastrar marca",
+        app="servicos", active_field="ativo", female=True,
+        empty_text="A marca sabe o fabricante."),
+    "svc.veiculo_fabricante": _fin(
+        "/servicos/veiculos/fabricantes", "Fabricantes de veículo", "fabricante de veículo", "fabricantes de veículo",
+        "Cadastrar fabricante", app="servicos", active_field="ativo"),
+    "svc.equipamento": _fin(
+        "/servicos/equipamentos", "Equipamentos", "equipamento", "equipamentos", "Cadastrar equipamento",
+        app="servicos", active_field="ativo",
+        empty_text="Cliente, modelo, série ou placa, Renavam, marca, fabricante e ano. A OS sugere estes dados."),
+    "svc.checklist": _fin(
+        "/servicos/checklist", "Checklist", "item de checklist", "itens de checklist", "Cadastrar item",
+        app="servicos", active_field="ativo",
+        empty_text="Descrição e grupo. Item inativo não entra numa OS nova."),
 })
 
 
@@ -247,6 +330,115 @@ def config_for(model: str) -> dict:
             "default_view": "list", "view_key": model, "clean": None, "share_setting": None}
 
 
+def _nome_campo(cls) -> str | None:
+    """Campo de texto que dá nome ao registro, quando ele pode ser preenchido sozinho."""
+    nome = getattr(cls, "_rec_name", None) or "nome"
+    f = cls._fields.get(nome)
+    if isinstance(f, F.Char) and f.ttype in ("char", "text") and f.column and not f.readonly:
+        return nome
+    return None
+
+
+def _pode_criar(cls) -> bool:
+    """Criar na hora só quando o nome basta: o resto obrigatório já tem valor padrão."""
+    nome = _nome_campo(cls)
+    if not nome:
+        return False
+    for n, f in cls._fields.items():
+        if n == nome or not f.required or not f.column or f.readonly:
+            continue
+        if f.default is None or callable(f.default):
+            return False
+    return True
+
+
+def _novo_de(model: str) -> str:
+    """Endereço do formulário novo. Modelo sem tela própria fica sem o atalho."""
+    if model not in registry or not (model.startswith("x_") or model in CONFIG):
+        return ""
+    return config_for(model)["base"] + "/novo"
+
+
+def meta_relacao(model: str) -> dict:
+    if model not in registry:
+        return {"criar": False, "novo": ""}
+    return {"criar": _pode_criar(registry.get(model)), "novo": _novo_de(model)}
+
+
+def buscar_relacao(env, model: str, q: str = "", offset: int = 0, limit: int = 8,
+                   source: str = "", field: str = "", uf: str = "") -> dict:
+    """Página da busca de um many2one, many2many ou da janela Pesquisar mais.
+
+    Cidade só entra se a UF foi escolhida. O domínio do campo de origem também vale.
+    """
+    cls = registry.get(model)
+    nome = _nome_campo(cls) or getattr(cls, "_rec_name", "nome")
+    extras = []
+    for n in ("codigo", "sku", "codigo_ibge", "sigla"):
+        f = cls._fields.get(n)
+        if f and f.column and n != nome and isinstance(f, F.Char) and f.ttype == "char":
+            extras.append(n)
+    colunas = ["Nome"] + [cls._fields[n].string or n for n in extras]
+    base = {"total": 0, "itens": [], "colunas": colunas, "criar": _pode_criar(cls), "novo": _novo_de(model)}
+    dom = Filter.TRUE
+    if model == "clientes.cidade":
+        sigla = "".join(ch for ch in (uf or "") if ch.isalpha()).upper()
+        if len(sigla) != 2:
+            return base
+        estados = env["clientes.estado"].search(Filter.eq("codigo", sigla), limit=5)
+        if not estados:
+            return base
+        dom = Filter.in_("estado_id", list(estados.ids))
+    if source and field and source in registry:
+        fld = registry.get(source)._fields.get(field)
+        if fld is not None and getattr(fld, "comodel", None) == model and getattr(fld, "domain", None):
+            dom = Filter.and_(dom, parse_domain(fld.domain, env, cls))
+    act = cls._active_field
+    if "deleted_at" not in cls._fields and isinstance(cls._fields.get(act), F.Boolean):
+        dom = Filter.and_(dom, Filter.eq(act, True))
+    texto = (q or "").strip()
+    if texto:
+        partes = [Filter.ilike(n, texto) for n in
+                  ("nome", "razao_social", "name", "codigo", "sku", "codigo_ibge", "login", "descricao",
+                   "gtin", "codigo_empresa", "codigo_original", "codigo_fornecedor", "placa", "numero_serie")
+                  if (f := cls._fields.get(n)) and f.column and isinstance(f, F.Char)]
+        digitos = "".join(ch for ch in texto if ch.isdigit())
+        if digitos and digitos != texto and (f := cls._fields.get("codigo")) and f.column and isinstance(f, F.Char):
+            partes.append(Filter.ilike("codigo", digitos))
+        if partes:
+            dom = Filter.and_(dom, Filter.or_(*partes))
+    co = env[model]
+    limite = max(1, min(int(limit or 8), 80))
+    recs = co.search(dom, order=cls._order, limit=limite, offset=max(int(offset or 0), 0))
+    itens = []
+    for r in recs:
+        row = r._records[0]
+        item = {"id": str(r.id), "label": r.display_name}
+        if "codigo_ibge" in cls._fields:
+            item["ibge"] = row.get("codigo_ibge") or ""
+        if extras:
+            item["extra"] = ["" if row.get(n) is None else str(row.get(n)) for n in extras]
+        itens.append(item)
+    base["total"] = co.search_count(dom)
+    base["itens"] = itens
+    return base
+
+
+def criar_relacao(env, model: str, name: str) -> dict:
+    """Cria o registro só com o nome. Quem precisa de mais campos abre o formulário."""
+    if model not in registry:
+        raise ValueError("Esse cadastro não existe.")
+    cls = registry.get(model)
+    campo = _nome_campo(cls)
+    if not campo or not _pode_criar(cls):
+        raise ValueError("Abra o cadastro para preencher os outros campos.")
+    nome = (name or "").strip()
+    if not nome:
+        raise ValueError("Preencha o nome.")
+    rec = env[model].create({campo: nome[:200]})
+    return {"id": str(rec.id), "label": rec.display_name}
+
+
 def _custom_model_or_404(model: str):
     if not model.startswith("x_") or model not in registry:
         raise LookupError("Este cadastro não existe ou o módulo dele não está instalado.")
@@ -289,6 +481,8 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
         text = spec.text_domain(q)
         if text is not None:
             dom = Filter.and_(dom, text)
+        if cfg.get("extra_domain"):
+            dom = Filter.and_(dom, cfg["extra_domain"](request, env))
         M = env[model]
         total = M.search_count(dom)
         names = {c["id"]: c["nome"] for c in ctx["companies"]}
@@ -329,12 +523,28 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
             facets.append({"label": spec.groups[g], "kind": "group", "remove": url_with(request, g=None)})
         if q:
             facets.insert(0, {"label": q, "kind": "text", "remove": url_with(request, q=None)})
+        de = ate = ""
+        qual = "entrada"
+        search_hidden = {"f": f, "g": g}
+        if cfg.get("periodo"):
+            de = request.query_params.get("de") or ""
+            ate = request.query_params.get("ate") or ""
+            qual = request.query_params.get("qual") or "entrada"
+            if de:
+                search_hidden["de"] = de
+            if ate:
+                search_hidden["ate"] = ate
+            if de or ate:
+                search_hidden["qual"] = qual
+                facets.append({"label": f"Período {de or '…'} – {ate or '…'}", "kind": "filter",
+                               "remove": url_with(request, de=None, ate=None, qual=None)})
         return render(request, "record_list.html", ctx, cfg=cfg, records=recs, groups=groups, total=total, offset=offset,
                       limit=PAGE_SIZE, names=names, facets=facets, q=q, f=f, g=g, L=L, list_arch=list_root,
                       kanban_arch=kanban_root, bound_actions=bound, search_placeholder=spec.placeholder,
                       filter_options=[(k, v[0], v[1]) for k, v in spec.filters.items()],
                       group_options=list(spec.groups.items()), app_icon_html=_app_icon(cfg, model),
-                      view=pick_view(request, view, cfg["view_key"], cfg["default_view"]), devtools=dev)
+                      view=pick_view(request, view, cfg["view_key"], cfg["default_view"]), devtools=dev,
+                      search_hidden=search_hidden, de=de, ate=ate, qual=qual)
 
 
 # --------------------------------------------------------------------------- formulário
@@ -393,13 +603,15 @@ def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None
         fld = cls._fields.get(el.get("name"))
         if R.is_grid(el):
             G = R.grid(el)
-            G.rows()
-            for c in G.columns:
-                if G.meta(c).ttype == "many2one":
-                    G.options(c)
+            for row in G.rows():
+                for c in G.columns:
+                    if G.meta(c).ttype == "many2one" and row["values"].get(c.get("name")):
+                        G.display(c, row)
             continue
-        if isinstance(fld, (F.Many2one, F.Many2many)) and not R.readonly(el):
+        if isinstance(fld, F.Many2many) and el.get("widget") == "many2many_checkboxes" and not R.readonly(el):
             R.options(el.get("name"))
+        elif isinstance(fld, (F.Many2one, F.Many2many)) and not R.readonly(el):
+            R.rel_pairs(el.get("name"))
         if fld is not None:
             R.display(row, el.get("name"), el.get("widget"))
             if isinstance(fld, (F.One2many, F.Many2many)):
@@ -415,8 +627,9 @@ def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None
                                "primary": "btn-primary" in (b.get("class") or "")})
     from . import devtools
 
+    flow = cfg["flow_buttons"](rec) if rec and cfg.get("flow_buttons") else []
     data = {"cfg": cfg, "R": R, "form_arch": root, "record": rec, "error": error, "header_buttons": header,
-            "bound_actions": _bound(env, model), "has_sync": "sync_status" in cls._fields, "log": [],
+            "flow_buttons": flow, "bound_actions": _bound(env, model), "has_sync": "sync_status" in cls._fields, "log": [],
             "form_action": form_action,
             "devtools": devtools.contexto(model, rec=rec, view=_p, vtype="form", exts=_e)}
     if rec:
@@ -441,19 +654,45 @@ def _defaults(ctx, env, model: str) -> dict:
     return out
 
 
+def _com_embed(url: str | None, embed: bool) -> str | None:
+    if not embed or not url or "embed=1" in url:
+        return url
+    return url + ("&" if "?" in url else "?") + "embed=1"
+
+
+def _resposta_embed(rid, label) -> HTMLResponse:
+    payload = json.dumps({"id": str(rid), "label": label or ""}).replace("<", "\\u003c")
+    return HTMLResponse(
+        "<!doctype html><meta charset='utf-8'><title>Salvo</title><script>"
+        f"parent.postMessage({{mooduoRel:{payload}}}, location.origin);</script>")
+
+
 def form_new(request: Request, model: str):
     ctx = load_context(request)
     blocked = _admin_block(request, ctx, config_for(model))
     if blocked:
         return blocked
     xml_id, tipo, action = _pessoa_tela(request, model)
+    embed = request.query_params.get("embed") == "1"
     with env_of(ctx) as env:
         if config_for(model).get("antes_form"):
             config_for(model)["antes_form"](env)
         defaults = _defaults(ctx, env, model)
         if tipo:
             defaults["tipo_pessoa"] = tipo
+        if model == "fin.movimento":
+            papel = {"vendas": "venda", "compras": "compra", "lancamentos": "lancamento"}.get(
+                request.query_params.get("filtro") or "")
+            defaults["tipo"] = papel or "lancamento"
+        if embed:
+            nome_q = (request.query_params.get("nome") or "").strip()
+            campo = _nome_campo(registry.get(model)) if nome_q else None
+            if campo:
+                defaults[campo] = nome_q[:200]
         data = _form_ctx(env, ctx, model, None, defaults=defaults, xml_id=xml_id, form_action=action)
+        if embed:
+            data["form_action"] = _com_embed(data["form_action"], True)
+            return render(request, "rel_embed.html", ctx, **data)
         return render(request, "record_form.html", ctx, **data)
 
 
@@ -472,6 +711,9 @@ def form_open(request: Request, model: str, rid: uuid.UUID):
             cfg["antes_form"](env)
         xml_id, _tipo, action = _pessoa_tela(request, model, rec)
         data = _form_ctx(env, ctx, model, rec, tab=request.query_params.get("tab"), xml_id=xml_id, form_action=action)
+        if request.query_params.get("embed") == "1":     # aberto pela seta de um campo: só o formulário, numa janela
+            data["form_action"] = _com_embed(data["form_action"], True)
+            return render(request, "rel_embed.html", ctx, **data)
         return render(request, "record_form.html", ctx, **data)
 
 
@@ -503,6 +745,7 @@ async def form_create(request: Request, model: str):
         return blocked
     form = await request.form()
     submitted = _submitted(form)
+    embed = form.get("_embed") == "1" or request.query_params.get("embed") == "1"
     try:
         files = await _files(form)
         xml_id, tipo, action = _pessoa_tela(request, model)
@@ -523,7 +766,12 @@ async def form_create(request: Request, model: str):
         with env_of(ctx) as env:
             data = _form_ctx(env, ctx, model, None, submitted=submitted, error=msg, defaults={},
                              xml_id=xml_id, form_action=action)
+            if embed:
+                data["form_action"] = _com_embed(data["form_action"], True)
+                return render(request, "rel_embed.html", ctx, **data)
             return render(request, "record_form.html", ctx, **data)
+    if embed:
+        return _resposta_embed(rid, label)
     toast(request, "success", f"{cfg['one'].capitalize()} {label} salvo.")
     return RedirectResponse(f"{cfg['base']}/{rid}{_tab_qs(form)}", status_code=303)
 
@@ -552,6 +800,7 @@ async def form_save(request: Request, model: str, rid: uuid.UUID):
         return blocked
     form = await request.form()
     submitted = _submitted(form)
+    embed = form.get("_embed") == "1" or request.query_params.get("embed") == "1"   # aberto pela seta, numa janela
     changed = {}
     try:
         files = await _files(form)
@@ -590,7 +839,12 @@ async def form_save(request: Request, model: str, rid: uuid.UUID):
                 return RedirectResponse(cfg["base"], status_code=303)
             xml_id, _tipo, action = _pessoa_tela(request, model, rec)
             data = _form_ctx(env, ctx, model, rec, submitted=submitted, error=msg, xml_id=xml_id, form_action=action)
+            if embed:
+                data["form_action"] = _com_embed(data["form_action"], True)
+                return render(request, "rel_embed.html", ctx, **data)
             return render(request, "record_form.html", ctx, **data)
+    if embed:                                           # na janela: avisa a tela de trás e fecha, sem recarregar a página
+        return _resposta_embed(rid, label)
     toast(request, "success", f"{label} salvo." if changed else f"Nada mudou: o {cfg['one']} já estava assim.")
     return RedirectResponse(f"{cfg['base']}/{rid}{_tab_qs(form)}", status_code=303)
 
@@ -653,17 +907,44 @@ def _routes(model: str, base: str):
     router.add_api_route(base + "/{rid:uuid}/arquivar", arquivar, methods=["POST"])
 
 
+@router.get("/api/relacao")
+def api_relacao(request: Request, model: str = "", q: str = "", offset: int = 0, limit: int = 8,
+                source: str = "", field: str = "", uf: str = ""):
+    """Busca ao digitar e janela Pesquisar mais de many2one, many2many e one2many."""
+    ctx = load_context(request)
+    if model not in registry:
+        return JSONResponse({"total": 0, "itens": [], "colunas": ["Nome"], "criar": False, "novo": ""}, status_code=404)
+    with env_of(ctx) as env:
+        return JSONResponse(buscar_relacao(env, model, q=q, offset=offset, limit=limit,
+                                            source=source, field=field, uf=uf))
+
+
+@router.post("/api/relacao")
+async def api_relacao_criar(request: Request):
+    """Cria o registro com o texto digitado, quando o nome sozinho basta."""
+    ctx = load_context(request)
+    body = await request.json()
+    try:
+        with env_of(ctx) as env:
+            feito = criar_relacao(env, str(body.get("model") or ""), str(body.get("name") or ""))
+    except Exception as exc:  # noqa: BLE001
+        return JSONResponse({"ok": False, "mensagem": friendly_error(exc)}, status_code=422)
+    return JSONResponse({"ok": True, **feito})
+
+
 @router.get("/selecionar/{model}")
-def selecionar_registros(request: Request, model: str, q: str = "", offset: int = 0, sub: str = ""):
+def selecionar_registros(request: Request, model: str, q: str = "", offset: int = 0, sub: str = "", preco: str = ""):
     """Busca da janela "Adicionar linha" das grades: filtra por texto e devolve de 40 em 40."""
     ctx = load_context(request)
     try:
         cls = registry.get(model)
     except KeyError:
-        return JSONResponse({"total": 0, "itens": []}, status_code=404)
+        return JSONResponse({"total": 0, "itens": [], "colunas": ["Nome"], "novo": ""}, status_code=404)
     with env_of(ctx) as env:
         co = env[model]
-        txt = [Filter.ilike(n, q.strip()) for n in ("codigo", "nome", "descricao", "sku") if n in cls._fields]
+        txt = [Filter.ilike(n, q.strip()) for n in (
+            "codigo", "nome", "descricao", "sku", "gtin", "codigo_empresa", "codigo_original", "codigo_fornecedor")
+               if n in cls._fields]
         dom = Filter.or_(*txt) if (q.strip() and txt) else Filter.TRUE
         total = co.search_count(dom)
         recs = co.search(dom, order=cls._order if getattr(cls, "_order", None) else None, limit=40, offset=max(offset, 0))
@@ -672,8 +953,14 @@ def selecionar_registros(request: Request, model: str, q: str = "", offset: int 
             extra = ""
             if sub and sub in cls._fields and isinstance(cls._fields[sub], F.Many2one) and r._records[0].get(sub):
                 extra = env[cls._fields[sub].comodel].browse([r._records[0][sub]]).display_name
-            itens.append({"id": str(r.id), "label": r.display_name, "sub": extra})
-    return JSONResponse({"total": total, "itens": itens})
+            item = {"id": str(r.id), "label": r.display_name, "sub": extra}
+            if preco and preco in cls._fields and r._records[0].get(preco) is not None:
+                from .renderer import brl
+                item["preco"] = brl(r._records[0][preco])[3:]
+                item["nome"] = r._records[0].get("nome") or ""
+            itens.append(item)
+        colunas = ["Nome"] + ([cls._fields[sub].string or sub] if sub and sub in cls._fields else [])
+    return JSONResponse({"total": total, "itens": itens, "colunas": colunas, "novo": _novo_de(model)})
 
 
 @router.get("/catalogo/grupos-tributacao/{rid:uuid}/produtos")
@@ -784,9 +1071,59 @@ _routes("settings.sequencia", "/configuracoes/sequencias")
 _routes("pgto.forma", "/configuracoes/formas-pagamento")
 _routes("pgto.condicao", "/configuracoes/condicoes-pagamento")
 for _model in ("fiscal.ncm", "fiscal.cest", "fiscal.grupo_tributacao", "catalogo.fabricante", "catalogo.marca",
-               "catalogo.linha", "catalogo.sublinha", "clientes.classe", "clientes.grupo",
-               "clientes.classe_fiscal", "clientes.avulso", "fin.grupo_conta", "fin.conta"):
+               "catalogo.linha", "catalogo.sublinha", "catalogo.tipo_produto", "entrada.cfop",
+               "entrada.cfop_regra",
+               "clientes.classe", "clientes.grupo",
+               "clientes.classe_fiscal", "clientes.avulso", "clientes.pais", "clientes.estado",
+               "clientes.cidade", "fin.grupo_conta", "fin.conta", "venda.pedido", "compra.pedido",
+               "fin.movimento", "ped.carrinho", "fin.banco", "fin.conta_bancaria", "fin.diario", "fin.movimento_linha", "fin.parcela", "svc.ordem", "svc.situacao", "svc.veiculo", "svc.veiculo_modelo", "svc.veiculo_marca", "svc.veiculo_fabricante", "svc.equipamento", "svc.checklist"):
     _routes(_model, CONFIG[_model]["base"])
+
+
+# Cadastro padrão de veículo (fabricantes, marcas e modelos): nasce na primeira vez que uma tela de veículo abre
+def _garantir_veiculos(env):
+    from ..addons.mooduo_service import veiculo_dados
+
+    veiculo_dados.garantir_padroes(env)
+
+
+for _m in ("svc.veiculo", "svc.veiculo_modelo", "svc.veiculo_marca", "svc.veiculo_fabricante"):
+    if _m in CONFIG:
+        CONFIG[_m]["antes_form"] = _garantir_veiculos
+        CONFIG[_m]["antes_lista"] = _garantir_veiculos
+
+
+def _garantir_bancos(env):
+    from ..addons.mooduo_fatura import bancos_dados
+
+    bancos_dados.garantir_padroes(env)
+
+
+for _m in ("fin.banco", "fin.conta_bancaria", "fin.diario"):
+    if _m in CONFIG:
+        CONFIG[_m]["antes_form"] = _garantir_bancos
+        CONFIG[_m]["antes_lista"] = _garantir_bancos
+
+
+def _garantir_checklist(env):
+    from ..addons.mooduo_service import checklist_dados
+
+    checklist_dados.garantir_padroes(env)
+
+
+def _garantir_servicos(env):
+    from ..addons.mooduo_service.servico import garantir_servico_padrao
+
+    garantir_servico_padrao(env)
+
+
+if "svc.ordem" in CONFIG:
+    CONFIG["svc.ordem"]["antes_form"] = _garantir_servicos
+    CONFIG["svc.ordem"]["antes_lista"] = _garantir_servicos
+
+if "svc.checklist" in CONFIG:
+    CONFIG["svc.checklist"]["antes_form"] = _garantir_checklist
+    CONFIG["svc.checklist"]["antes_lista"] = _garantir_checklist
 
 
 # --------------------------------------------------------------------------- imagem do registro

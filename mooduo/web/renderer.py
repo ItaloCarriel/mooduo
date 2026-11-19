@@ -22,6 +22,19 @@ from ..orm.safe_eval import _PLAIN, SandboxError, safe_eval
 SYNC_FIELDS = {"sync_status", "version", "local_updated_at", "cloud_synced_at", "hlc", "local_created_at"}
 
 
+def _id_ok(v) -> bool:
+    """Id de relação que o banco aceita. Valor digitado à toa não entra no browse."""
+    if isinstance(v, uuid.UUID):
+        return True
+    if v in (None, "", []):
+        return False
+    try:
+        uuid.UUID(str(v))
+    except (ValueError, TypeError, AttributeError):
+        return False
+    return True
+
+
 def brl(v) -> str:
     try:
         d = Decimal(str(v or 0)).quantize(Decimal("0.01"))
@@ -167,11 +180,15 @@ class ViewHelper:
         if name not in self._opts:
             f = self.cls._fields[name]
             co = self.env[f.comodel]
+            extra = Filter.TRUE
+            if getattr(f, "domain", None):
+                extra = parse_domain(f.domain, self.env, type(co))
             act = co._active_field
             if "deleted_at" not in co._fields and isinstance(co._fields.get(act), F.Boolean):
-                recs = co.search(Filter.eq(act, True), limit=300)   # arquivados não aparecem para escolher
+                base = Filter.eq(act, True)  # arquivados não aparecem para escolher
             else:
-                recs = co.search(limit=300)
+                base = Filter.TRUE
+            recs = co.search(Filter.and_(base, extra), limit=300)
             opts = [(r.id, r.display_name) for r in recs]
             cur = (getattr(self, "values", None) or {}).get(name)
             for rid in (cur if isinstance(cur, list) else [cur] if cur else []):
@@ -181,7 +198,7 @@ class ViewHelper:
         return self._opts[name]
 
     def ref_label(self, comodel: str, rid) -> str:
-        if not rid:
+        if not _id_ok(rid):
             return ""
         key = (comodel, rid)
         if key not in self._labels:
@@ -280,6 +297,53 @@ class FormHelper(ViewHelper):
 
     def raw(self, name: str):
         return self.values.get(name)
+
+    def atual(self, name: str):
+        """Valor que a tela está mostrando: o que foi enviado, ou o que está gravado."""
+        if self.submitted is not None and name in self.submitted:
+            v = self.submitted[name]
+            if isinstance(v, list):
+                v = v[0] if v else None
+            if isinstance(v, str):
+                v = v.strip()
+            return v or None
+        return self.values.get(name) or None
+
+    def cidades(self, uf_field: str) -> list[tuple]:
+        """Cidades só da UF escolhida no formulário. Sem estado, a lista fica vazia."""
+        cache = self.__dict__.setdefault("_cidades", {})
+        uf = str(self.atual(uf_field) or "")
+        if uf not in cache:
+            from mooduo.addons.mooduo_clientes.localidades import cidades_da_uf
+
+            cache[uf] = cidades_da_uf(self.env, uf)
+        return cache[uf]
+
+    def rel_ids(self, name: str) -> list:
+        """Ids marcados no many2one/many2many: o que foi enviado, ou o que está gravado."""
+        if self.submitted is not None and name in self.submitted:
+            v = self.submitted[name]
+        else:
+            v = self.values.get(name)
+        seq = v if isinstance(v, list) else ([v] if v else [])
+        return [x for x in seq if _id_ok(x)]
+
+    def rel_pairs(self, name: str) -> list[tuple]:
+        """(id, rótulo) dos registros já escolhidos. A busca em si vai pelo /api/relacao."""
+        cache = self.__dict__.setdefault("_rel_pairs", {})
+        if name not in cache:
+            f = self.cls._fields[name]
+            cache[name] = [(i, self.ref_label(f.comodel, i)) for i in self.rel_ids(name)]
+        return cache[name]
+
+    def rel_meta(self, model: str) -> dict:
+        """Se o campo pode criar na hora e qual é o endereço do cadastro novo."""
+        cache = self.__dict__.setdefault("_rel_meta", {})
+        if model not in cache:
+            from mooduo.web.records import meta_relacao
+
+            cache[model] = meta_relacao(model)
+        return cache[model]
 
     def input(self, name: str) -> str:
         """Valor para o atributo value do campo editável."""
@@ -437,6 +501,10 @@ class GridHelper:
             ids = self.R.values.get(self.name) or []
             recs = self.R.env[self.field.comodel].browse(ids) if ids else []
             self._lines = [dict(r._records[0]) for r in recs] if recs else []
+            where = self.el.get("where")
+            if where and "=" in where:
+                campo, valor = where.split("=", 1)
+                self._lines = [ln for ln in self._lines if str(ln.get(campo) or "") == valor]
         return self._lines
 
     def rows(self) -> list[dict]:
@@ -457,7 +525,7 @@ class GridHelper:
                 v = ln.get(c.get("name"))
                 vals[c.get("name")] = v if isinstance(f, F.Boolean) else (
                     str(v) if isinstance(f, F.Many2one) and v else fmt_input(f, v))
-            out.append({"idx": i, "id": str(ln["id"]), "deleted": False, "values": vals})
+            out.append({"idx": i, "id": str(ln["id"]), "deleted": False, "values": vals, "raw": ln})
         return out
 
     def display(self, c, row) -> str:
@@ -468,9 +536,14 @@ class GridHelper:
         if isinstance(f, F.Selection):
             return dict(f.selection).get(v, v or "")
         if isinstance(f, F.Many2one):
-            return dict((str(k), lbl) for k, lbl in self.options(c)).get(str(v), "") if v else ""
+            return self.R.ref_label(f.comodel, v) if v else ""
         if isinstance(f, F.Monetary) and v not in (None, ""):
             return "R$ " + str(v)
+        if c.get("widget") == "percent" and v not in (None, ""):          # 2 → "2,00 %"
+            try:
+                return f"{float(str(v).replace(',', '.')):.2f}".replace(".", ",") + " %"
+            except ValueError:
+                return str(v)
         if isinstance(f, F.Date) and v:
             try:
                 return dt.date.fromisoformat(str(v)).strftime("%d/%m/%Y")

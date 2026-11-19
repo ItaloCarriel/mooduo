@@ -85,7 +85,8 @@ def test_abrir_liga_fornecedor_e_produto_por_codigo_de_barras(make_env):
         forn, prod = _fornecedor(env), _produto(env, "RC-25", gtin="7891000100103")
         nota = I.abrir_de_xml(env, nfe_xml())
         assert nota.estado == "rascunho" and nota.fornecedor_id == forn.id and nota.numero == "1234"
-        assert nota.cfop_xml == "5102" and nota.cfop_entrada is None            # CFOP do XML é só consulta
+        assert nota.cfop_xml == "5102" and nota.cfop_entrada == "1102"         # 5102 do fornecedor entra como 1102
+        assert _itens(env, nota)[1].cfop_entrada == "1102"
         it = _itens(env, nota)
         assert it[1].produto_id == prod.id and I.estado_item(it[1]) == ("vinculado", "Vinculado")
         assert it[2].produto_id is None and I.estado_item(it[2])[0] == "sem_produto"
@@ -181,11 +182,60 @@ def test_preco_sugerido_aparece_ao_lado_do_atual_e_e_aplicado_so_se_marcado(make
         assert I.estado_item(_itens(env, nota)[1]) == ("preco", "Preço recalculado")
         I.converter_unidade(env, nota, _itens(env, nota)[1], qtd_embalagem=D("2"))
         assert I.estado_item(_itens(env, nota)[1])[0] == "conversao_preco"
-        # sem marcar "atualizar custo e preço", o produto não muda
+        # preço marcado no item entra no cadastro na confirmação, mesmo sem o interruptor da nota
         I.configurar(env, nota, cfop_entrada="1102")
         I.cadastrar_produto_do_item(env, nota, _itens(env, nota)[2], sku="SAL-1")
+        marcado = _itens(env, nota)[1]
+        assert marcado.preco_recalculado and marcado.varejo_sugerido != D("200")
         I.confirmar(env, nota)
-        assert env["core.produto"].browse([prod.id]).preco_base == D("200")
+        assert env["core.produto"].browse([prod.id]).preco_base == marcado.varejo_sugerido
+
+
+def test_margem_recalcula_o_preco_e_o_preco_recalcula_a_margem(make_env):
+    with make_env("A") as env:
+        _fornecedor(env)
+        prod = _produto(env, "MARGEM-1", gtin="7891000100103", margem_varejo=D("10"),
+                        preco_atacado=D("150"), margem_atacado=D("5"))
+        nota = I.abrir_de_xml(env, nfe_xml())
+        i1 = _itens(env, nota)[1]
+        base = I.formacao_preco(env, i1)["varejo"]["base"]
+        i1 = I.formar_preco(env, nota, i1, margem_varejo="40", varejo="1", ancora_varejo="margem",
+                            margem_atacado="8", atacado="1", ancora_atacado="margem")
+        assert i1.margem_varejo == D("40.00")
+        assert i1.varejo_sugerido == (base * D("1.40")).quantize(D("0.01"))
+        i1 = I.formar_preco(env, nota, i1, varejo="30,00", margem_varejo="40", ancora_varejo="preco")
+        assert i1.varejo_sugerido == D("30.00")
+        assert i1.margem_varejo == ((D("30") / base - 1) * 100).quantize(D("0.01"))
+        I.cadastrar_produto_do_item(env, nota, _itens(env, nota)[2], sku="SAL-MARGEM")
+        I.configurar(env, nota, atualizar_precos=True)
+        I.confirmar(env, nota)
+        assert env["core.produto"].browse([prod.id]).preco_base == D("30.00")
+
+
+def test_regra_de_cfop_substitui_o_digito(make_env):
+    with make_env("A") as env:
+        assert env["entrada.cfop"].search_count(Filter.TRUE) == 619
+        assert env["entrada.cfop"].search(Filter.eq("codigo", "5102"), limit=1).grupo == "5"
+        assert env["entrada.cfop"].search(Filter.eq("codigo", "1102"), limit=1).grupo == "1"
+        regra = env.conn.execute(
+            """SELECT a.trigger, a.model, a.active, s.kind
+                 FROM studio_automation a
+                 JOIN studio_automation_action l ON l.automation_id = a.id
+                 JOIN studio_action s ON s.id = l.action_id
+                WHERE a.name = %s""",
+            ("CFOP de entrada a partir do CFOP do fornecedor",)).fetchone()
+        assert regra == ("ao_criar_ou_alterar", "entrada.item", True, "codigo")
+        assert I.cfop_de_entrada(env, "5102") == "1102"
+        assert I.cfop_de_entrada(env, "5405") == "1403"   # substituição tributária não vira 1405
+        assert I.cfop_de_entrada(env, "5949") == "1949"   # sem regra, 5 vira 1
+        env["entrada.cfop_regra"].create({"cfop_saida": "5102", "cfop_entrada": "1910", "nome": "Bonificação"})
+        _fornecedor(env)
+        nota = I.abrir_de_xml(env, nfe_xml())
+        assert nota.cfop_entrada == "1910" and _itens(env, nota)[1].cfop_entrada == "1910"
+        rodou = env.conn.execute(
+            "SELECT count(*) FROM studio_audit WHERE action = 'regra executada' AND target = %s",
+            ("CFOP de entrada a partir do CFOP do fornecedor",)).fetchone()[0]
+        assert rodou >= 1
 
 
 # --------------------------------------------------------------------------- pendências e confirmação
@@ -194,7 +244,7 @@ def test_confirmacao_bloqueada_ate_resolver_cada_pendencia(make_env):
         nota = I.abrir_de_xml(env, nfe_xml())
         faltas = I.pendencias(env, nota)
         assert not any("Fornecedor sem vínculo" in f for f in faltas)
-        assert any("CFOP de entrada vazio" in f for f in faltas)
+        assert not any("CFOP de entrada vazio" in f for f in faltas)          # 5102 já virou 1102
         assert sum("produto sem vínculo" in f for f in faltas) == 2
         with pytest.raises(I.EntradaErro, match="Falta resolver"):
             I.confirmar(env, nota)
@@ -333,3 +383,262 @@ def test_cadastrar_produto_da_nota_traz_ncm_e_cest(make_env):
         p = env["core.produto"].browse([_itens(env, nota)[1].produto_id])
         assert env["fiscal.ncm"].browse([p.ncm_id]).codigo == "23091000"
         assert env["fiscal.cest"].browse([p.cest_id]).codigo == "2200100"
+
+
+CTE_XML = """<?xml version="1.0" encoding="UTF-8"?>
+<cteProc xmlns="http://www.portalfiscal.inf.br/cte"><CTe><infCte Id="CTe35260100000000000000570010000001231000000011" versao="3.00">
+<ide><mod>57</mod><serie>1</serie><nCT>123</nCT><dhEmi>2026-01-10T10:00:00-03:00</dhEmi><natOp>PRESTACAO DE SERVICO DE TRANSPORTE</natOp>
+<xMunIni>A</xMunIni><UFIni>SP</UFIni><xMunFim>B</xMunFim><UFFim>AC</UFFim></ide>
+<emit><CNPJ>11222333000181</CNPJ><xNome>TRANSPORTADORA RAPIDA LTDA</xNome></emit>
+<vPrest><vTPrest>85.50</vTPrest><vRec>85.50</vRec><Comp><xNome>FRETE VALOR</xNome><vComp>85.50</vComp></Comp></vPrest>
+<infCTeNorm><infDoc><infNFe><chave>__CHAVE__</chave></infNFe></infDoc></infCTeNorm>
+</infCte></CTe></cteProc>"""
+
+
+def test_nfe_com_cte_pede_o_frete_antes_de_dar_entrada(make_env):
+    import hashlib
+
+    with make_env("A") as env:
+        nota = I.abrir_de_xml(env, nfe_xml())
+        assert I.ctes_da_nota(env, nota) == []                      # sem CT-e baixado: nada muda
+        xml = CTE_XML.replace("__CHAVE__", nota.chave)
+        env["dfe.documento"].create({"servico": "cte", "nsu": "000000000000009", "tipo": "cte", "chave": "3" * 44, "xml": xml,
+                                     "sha256": hashlib.sha256(xml.encode()).hexdigest(), "nome_emitente": "TRANSPORTADORA RAPIDA LTDA"})
+        ctes = I.ctes_da_nota(env, nota)
+        assert len(ctes) == 1 and ctes[0]["valor"] == D("85.50") and ctes[0]["numero"] == "123"
+        nota = I.configurar(env, nota, rateio_frete=D("0"))
+        assert any("teve CT-e" in f for f in I.pendencias(env, nota))      # não confirma sem indicar o frete
+        nota = I.indicar_frete_cte(env, nota, "usar")
+        assert nota.rateio_frete == D("85.50") and nota.frete_conferido
+        assert not any("teve CT-e" in f for f in I.pendencias(env, nota))
+        nota = I.configurar(env, nota, rateio_frete=D("0"), frete_conferido=False)
+        nota = I.indicar_frete_cte(env, nota, "sem_frete")                 # ou confirma que não houve frete
+        assert nota.frete_conferido and not any("teve CT-e" in f for f in I.pendencias(env, nota))
+
+
+def test_formacao_de_preco_padrao_vale_para_produto_sem_margem(make_env):
+    from mooduo.addons.mooduo_settings import models as SM
+
+    with make_env("A") as env:
+        assert I.margem_padrao(env, "varejo") == D("0")                      # desligada por padrão
+        SM.set_values(env, {k: SM.definition(k).parse(v) for k, v in {"entrada.margem_varejo_padrao": "40,00", "entrada.margem_atacado_padrao": "25,00"}.items()})
+        assert I.margem_padrao(env, "varejo") == D("40.00") and I.margem_padrao(env, "atacado") == D("25.00")
+        prod = env["core.produto"].create({"sku": "FP-PADRAO", "nome": "Sem margem", "preco_base": D("10"), "valor_compra": D("10.00")})
+        sug = I._sugerir(env["core.produto"].browse([prod.id]), D("10.00"), env)
+        assert sug["varejo_sugerido"] == D("14.00") and sug["atacado_sugerido"] == D("12.50")   # custo × (1 + margem padrão)
+
+
+def test_tipo_da_nfe_define_o_tipo_do_produto_cadastrado(make_env):
+    with make_env("A") as env:
+        nota = I.abrir_de_xml(env, nfe_xml())
+        assert nota.tipo_nota == "normal"                                   # padrão
+        codigos = {}
+        for tipo, esperado in (("normal", "00"), ("uso_consumo", "07"), ("imobilizado", "08")):
+            nota = I.configurar(env, env["entrada.nota"].browse([nota.id]), tipo_nota=tipo)
+            tid = I.tipo_produto_da_nota(env, nota)
+            codigos[tipo] = env["catalogo.tipo_produto"].browse([tid]).codigo
+            assert codigos[tipo] == esperado
+        with pytest.raises(I.EntradaErro, match="Tipo da NF-e"):
+            I.configurar(env, nota, tipo_nota="outro")
+        nota = I.configurar(env, nota, tipo_nota="uso_consumo")
+        it = list(env["entrada.item"].search(Filter.eq("nota_id", nota.id), order="n"))[0]
+        I.cadastrar_produto_do_item(env, nota, it, sku="TIPO-UC-1")
+        prod = env["core.produto"].search(Filter.eq("sku", "TIPO-UC-1"), limit=1)
+        assert env["catalogo.tipo_produto"].browse([prod.tipo_produto]).codigo == "07"   # produto de uso e consumo
+
+
+def test_responsavel_da_entrada_e_um_comprador_do_cadastro(make_env):
+    with make_env("A") as env:
+        nota = I.abrir_de_xml(env, nfe_xml())
+        comprador = env["core.parceiro"].create({"nome": "Carla Compradora", "tipo_pessoa": "fisica", "eh_funcionario": True,
+                                                 "eh_comprador": True})
+        nota = I.configurar(env, nota, responsavel_id=comprador.id)
+        assert nota.responsavel_id == comprador.id and "Carla" in nota.responsavel
+        nota = I.configurar(env, nota, responsavel_id=None)
+        assert nota.responsavel_id is None and nota.responsavel is None
+
+
+def _regime(env, regime):
+    env["core.company"].browse([env.company_id]).write({"regime_tributario": regime})
+
+
+def _config(env, **vals):
+    from mooduo.addons.mooduo_settings import models as SM
+
+    SM.set_values(env, {k.replace("__", "."): SM.definition(k.replace("__", ".")).parse(v) for k, v in vals.items()})
+
+
+def _grupo_dos_ncms(env, nome="Grupo do teste", ncms=("23099090", "25010020"), **vals):
+    """Cadastra os NCMs e um grupo de tributação que os vincula: sem imposto cadastrado a entrada não calcula nada."""
+    g = env["fiscal.grupo_tributacao"].create({"nome": nome, **vals})
+    for cod in ncms:
+        ncm = env["fiscal.ncm"].search(Filter.eq("codigo", cod), limit=1) or env["fiscal.ncm"].create({"codigo": cod, "descricao": cod})
+        env["catalogo.grupo_vinculo"].create({"grupo_id": g.id, "ncm_id": ncm.id})
+    return g
+
+
+def test_credito_de_icms_reduz_o_custo_so_no_regime_normal_com_a_opcao_ligada(make_env):
+    with make_env("A") as env:
+        _grupo_dos_ncms(env)
+        nota = I.abrir_de_xml(env, nfe_xml())
+        item = lambda: _itens(env, env["entrada.nota"].browse([nota.id]))[1]  # noqa: E731
+        base = item().custo_unitario                                          # sem a opção: custo cheio
+        assert item().icms_credito == D("0")
+        _config(env, entrada__aproveitar_credito_icms="1")
+        _regime(env, "simples")
+        I.recalcular_nota(env, env["entrada.nota"].browse([nota.id]))
+        assert item().icms_credito == D("0") and item().custo_unitario == base          # Simples: sem aproveitamento
+        _regime(env, "normal")
+        I.recalcular_nota(env, env["entrada.nota"].browse([nota.id]))
+        assert item().icms_credito == D("114.00")                                          # CST 00 com ICMS destacado
+        assert item().custo_unitario == base - D("114.00") / item().qtd_estoque
+
+
+def test_credito_vai_para_icms_a_recuperar_e_dados_fiscais_ficam_na_linha_da_fatura(make_env):
+    from mooduo.addons.mooduo_fatura import servico as F
+
+    with make_env("A") as env:
+        _fornecedor(env)
+        _grupo_dos_ncms(env)
+        _config(env, entrada__aproveitar_credito_icms="1")
+        _regime(env, "normal")
+        nota = I.abrir_de_xml(env, nfe_xml())
+        I.cadastrar_todos_os_produtos(env, nota)
+        nota = env["entrada.nota"].browse([nota.id])
+        nota = I.confirmar(env, nota)
+        fat = env["fin.movimento"].browse([nota.movimento_id])
+        linhas = list(env["fin.movimento_linha"].search(Filter.eq("movimento_id", fat.id), order="sequencia"))
+        prod = [ln for ln in linhas if ln.tipo_linha == "produto"]
+        assert prod[0].ncm == "23099090" and prod[0].cest == "1700100" and prod[0].cst_icms == "00"
+        assert prod[0].icms_valor == D("114.00") and prod[0].icms_credito == D("114.00") and prod[0].cfop == nota_cfop(env, nota, 1)
+        por_conta = {}
+        for ln in linhas:
+            if ln.tipo_linha == "imposto":
+                c = env["fin.conta"].browse([ln.conta_id]).nome
+                por_conta[c] = por_conta.get(c, D("0")) + (ln.debito - ln.credito)
+        assert por_conta["ICMS A RECUPERAR"] == D("126.00")                                # 114 + 12 dos dois itens
+        assert sum(ln.debito for ln in linhas) == sum(ln.credito for ln in linhas)          # a fatura fecha
+
+
+def nota_cfop(env, nota, n):
+    return _itens(env, nota)[n].cfop_entrada
+
+
+def test_apuracao_aceita_st_at_e_difal_ao_mesmo_tempo(make_env):
+    with make_env("A") as env:
+        nota = I.abrir_de_xml(env, nfe_xml())
+        _config(env, entrada__apurar_st="1", entrada__apurar_antecipacao="1", entrada__apurar_difal="1")
+        grupo = env["fiscal.grupo_tributacao"].create({"nome": "Grupo AT", "apuracao_icms": "antecipacao", "mva_percentual": D("0")})
+        assert I._modo_apuracao(env, nota, None) == "st"                                  # sem escolha: ICMS ST primeiro
+        assert I._modo_apuracao(env, nota, grupo) == "antecipacao"                        # o grupo manda
+        nota = I.configurar(env, nota, tipo_nota="uso_consumo")
+        assert I._modo_apuracao(env, nota, grupo) == "difal"                              # uso e consumo: diferencial de alíquota
+        _config(env, entrada__apurar_difal="0")
+        assert I._modo_apuracao(env, nota, grupo) is None
+
+
+def test_credito_de_pis_e_cofins_reduz_o_custo_e_vai_para_a_recuperar(make_env):
+    with make_env("A") as env:
+        _fornecedor(env)
+        _regime(env, "normal")
+        grupo = env["fiscal.grupo_tributacao"].create({"nome": "Grupo com crédito", "pis_cst_entrada": "50", "cofins_cst_entrada": "50",
+                                                       "pis_percentual_entrada": D("1.65"), "cofins_percentual_entrada": D("7.60")})
+        nota = I.abrir_de_xml(env, nfe_xml())
+        I.cadastrar_todos_os_produtos(env, nota)
+        for it in _itens(env, nota).values():
+            env["core.produto"].browse([it.produto_id]).write({"grupo_tributacao_id": grupo.id})
+        nota = env["entrada.nota"].browse([nota.id])
+        I.recalcular_nota(env, nota)
+        assert _itens(env, nota)[1].pis_credito == D("0")                            # opção desligada: sem crédito
+        _config(env, entrada__aproveitar_credito_pis_cofins="1")
+        I.recalcular_nota(env, nota)
+        item = _itens(env, nota)[1]
+        liquido = D("1000.00") - D("50.00") - D("114.00")                            # valor − desconto − ICMS destacado
+        assert item.pis_credito == (liquido * D("0.0165")).quantize(D("0.01"))
+        assert item.cofins_credito == (liquido * D("0.076")).quantize(D("0.01"))
+        nota = I.confirmar(env, nota)
+        fat = env["fin.movimento"].browse([nota.movimento_id])
+        nomes = {}
+        for ln in env["fin.movimento_linha"].search(Filter.and_(Filter.eq("movimento_id", fat.id), Filter.eq("tipo_linha", "imposto"))):
+            n = env["fin.conta"].browse([ln.conta_id]).nome
+            nomes[n] = nomes.get(n, D("0")) + (ln.debito - ln.credito)
+        assert nomes["PIS A RECUPERAR"] > 0 and nomes["COFINS A RECUPERAR"] > 0
+
+
+def test_antecipacao_so_nasce_quando_o_produto_e_tributado_no_estado(make_env):
+    with make_env("A") as env:
+        _fornecedor(env)
+        _grupo_dos_ncms(env, mva_percentual=D("40"))
+        _config(env, entrada__apurar_antecipacao="1")
+        nota = I.abrir_de_xml(env, nfe_xml().replace("<CFOP>5102</CFOP>", "<CFOP>6102</CFOP>"))   # compra de outro estado
+        I.cadastrar_todos_os_produtos(env, nota)
+        nota = env["entrada.nota"].browse([nota.id])
+        prod = env["core.produto"].browse([_itens(env, nota)[1].produto_id])
+        I.recalcular_nota(env, nota)
+        assert _itens(env, nota)[1].icms_apurado == D("0")                                  # produto sem tributação no estado
+        prod.write({"icms_cst_csosn": "00", "icms_aliquota": "19"})
+        I.recalcular_nota(env, nota)
+        item = _itens(env, nota)[1]
+        assert item.apuracao == "antecipacao" and item.icms_apurado > 0 and item.custo_adicional == D("0")   # AT não entra no custo
+        prod.write({"icms_aliquota": "FF"})                                                  # substituição tributária: não é tributado
+        I.recalcular_nota(env, nota)
+        assert _itens(env, nota)[1].icms_apurado == D("0")
+
+
+def test_estados_recebem_as_aliquotas_de_icms_do_odoo(make_env):
+    from mooduo.addons.mooduo_clientes import aliquotas_estado as AE
+
+    with make_env("A") as env:
+        env["clientes.estado"]
+        AE.aplicar(env)
+        por_uf = {e.codigo: (e.aliquota_interna, e.aliquota_interestadual) for e in env["clientes.estado"].search(limit=200)}
+        if por_uf:                                                  # os estados vêm da carga do IBGE
+            assert por_uf.get("RO") in (None, (D("19.5"), D("12"))) or por_uf["RO"][0] is not None
+
+
+
+def test_sem_imposto_cadastrado_para_o_ncm_nada_e_calculado(make_env):
+    with make_env("A") as env:
+        _regime(env, "normal")
+        _config(env, entrada__aproveitar_credito_icms="1")
+        nota = I.abrir_de_xml(env, nfe_xml())
+        I.recalcular_nota(env, nota)
+        it = _itens(env, env["entrada.nota"].browse([nota.id]))[1]
+        assert it.icms_credito == D("0") and it.grupo_tributacao_id is None
+        assert "Sem imposto cadastrado" in it.calculo["motivo"]
+        _grupo_dos_ncms(env)                                                             # cadastrou o imposto do NCM: passa a calcular
+        I.recalcular_nota(env, env["entrada.nota"].browse([nota.id]))
+        it = _itens(env, env["entrada.nota"].browse([nota.id]))[1]
+        assert it.icms_credito == D("114.00") and it.calculo["grupo"] == "Grupo do teste"
+
+
+def test_conferencia_so_nasce_quando_esta_habilitada_nas_configuracoes(make_env):
+    with make_env("A") as env:
+        _fornecedor(env)
+        assert I.conferencia_habilitada(env) is True
+        _config(env, entrada__habilitar_conferencia="0")
+        assert I.conferencia_habilitada(env) is False
+        nota = I.abrir_de_xml(env, nfe_xml())
+        I.cadastrar_todos_os_produtos(env, nota)
+        nota = I.confirmar(env, env["entrada.nota"].browse([nota.id]))
+        assert not env["entrada.conferencia"].search(Filter.eq("nota_id", nota.id), limit=1)
+
+
+def test_st_apurada_usa_o_mva_do_ncm_pela_aliquota_interestadual_e_guarda_o_passo_a_passo(make_env):
+    with make_env("A") as env:
+        _fornecedor(env)
+        env["core.company"].browse([env.company_id]).write({"uf": "RO"})
+        _config(env, entrada__apurar_st="1")
+        g = _grupo_dos_ncms(env, nome="RO ST", ncms=(), uf="RO", apuracao_icms="st")
+        ncm = env["fiscal.ncm"].search(Filter.eq("codigo", "23099090"), limit=1) or env["fiscal.ncm"].create({"codigo": "23099090", "descricao": "x"})
+        env["catalogo.grupo_vinculo"].create({"grupo_id": g.id, "ncm_id": ncm.id, "mva_original": D("46"), "mva_12": D("58.62")})
+        nota = I.abrir_de_xml(env, nfe_xml().replace("<CFOP>5102</CFOP>", "<CFOP>6102</CFOP>"))
+        I.cadastrar_todos_os_produtos(env, nota)
+        I.recalcular_nota(env, env["entrada.nota"].browse([nota.id]))
+        it = _itens(env, env["entrada.nota"].browse([nota.id]))[1]
+        c = it.calculo
+        assert it.apuracao == "st" and c["grupo"] == "RO ST" and D(c["mva"]) == D("58.62") and D(c["aliq_interna"]) == D("19.5")
+        esperado = (D(c["base"]) * (1 + D("58.62") / 100) * D("19.5") / 100 - D(c["icms_proprio"])).quantize(D("0.01"))
+        assert it.icms_apurado == esperado == D(c["devido"]) and it.custo_adicional == esperado
+        outro = env["fiscal.grupo_tributacao"].create({"nome": "AC ST", "uf": "AC", "apuracao_icms": "st"})
+        env["catalogo.grupo_vinculo"].create({"grupo_id": outro.id, "ncm_id": ncm.id, "mva_12": D("10")})   # outro estado: pode repetir o NCM

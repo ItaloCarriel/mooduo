@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block title %}Layout de documentos{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/relatorio.css?v={{ version }}">{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Configurações', '/configuracoes'), ('Layout de documentos', None)]) }}
+    <div class="o-form-buttons">
+      <button type="submit" form="layout-form" class="o-btn o-btn-primary" data-loading-text="Salvando…">Salvar</button>
+      <a class="o-btn o-btn-secondary" href="/configuracoes/layout">Descartar</a>
+    </div>
+  </div>
+</div>
+<div class="o-content o-layout-page">
+  <form id="layout-form" method="post" action="/configuracoes/layout" data-loading data-layout-form>
+    {% if erro %}
+    <div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }}<div><b>Não foi salvo.</b> {{ erro }}</div></div>
+    {% endif %}
+    <p class="o-muted">O layout padrão deixa o logotipo e o endereço à esquerda. A cor principal pinta o título e o cabeçalho da tabela.</p>
+    {% if lay.origem == 'herdado' %}
+    <p><span class="o-badge o-badge-muted">{{ ui.icon('layers') }} Herdado da matriz ({{ lay.origem_nome }})</span> Salvar grava um layout só desta empresa.</p>
+    {% elif lay.origem == 'padrao' %}
+    <p><span class="o-badge o-badge-muted">Padrão do Mooduo</span> Esta empresa ainda não escolheu um layout.</p>
+    {% endif %}
+
+    <fieldset class="o-layout-choices">
+      <legend>Cabeçalho</legend>
+      {% for item in layouts %}
+      <label class="o-layout-choice">
+        <input type="radio" name="report_layout" value="{{ item.key }}" {% if item.key == lay.layout %}checked{% endif %} data-layout-pick>
+        <span class="o-layout-swatch r-layout-{{ item.key }}" aria-hidden="true"></span>
+        <span><b>{{ item.label }}</b><small>{{ item.help }}</small></span>
+      </label>
+      {% endfor %}
+    </fieldset>
+
+    <div class="o-layout-colors">
+      <label>Cor principal
+        <span class="o-color">
+          <input type="color" name="report_cor_primaria" value="{{ lay.cor_primaria }}" data-color="primary" aria-label="Cor principal">
+          <input type="text" class="mono" value="{{ lay.cor_primaria }}" data-color-text="primary" maxlength="7" spellcheck="false" aria-label="Cor principal em hexadecimal">
+        </span>
+      </label>
+      <label>Cor de apoio
+        <span class="o-color">
+          <input type="color" name="report_cor_secundaria" value="{{ lay.cor_secundaria }}" data-color="secondary" aria-label="Cor de apoio">
+          <input type="text" class="mono" value="{{ lay.cor_secundaria }}" data-color-text="secondary" maxlength="7" spellcheck="false" aria-label="Cor de apoio em hexadecimal">
+        </span>
+      </label>
+    </div>
+    <label class="o-layout-text">Frase do cabeçalho
+      <input name="report_slogan" value="{{ lay.slogan }}" maxlength="120" placeholder="ex.: Entrega no mesmo dia" data-slogan-input>
+    </label>
+    <label class="o-layout-text">Texto do rodapé
+      <textarea name="report_rodape" maxlength="300" rows="2" placeholder="ex.: Obrigado pela preferência." data-footer-input>{{ lay.rodape }}</textarea>
+    </label>
+  </form>
+
+  <div class="r-preview-frame" data-layout-preview>
+    {{ previa|safe }}
+  </div>
+</div>
+<script>
+(function () {
+  var root = document.querySelector("[data-layout-preview] .r-sheet");
+  if (!root) return;
+  function tinta(hex) {
+    var n = (hex || "").replace("#", "");
+    if (!/^[0-9a-fA-F]{6}$/.test(n)) return "#ffffff";
+    var y = (parseInt(n.slice(0, 2), 16) * 299 + parseInt(n.slice(2, 4), 16) * 587 + parseInt(n.slice(4, 6), 16) * 114) / 1000;
+    return y > 160 ? "#1c1c1c" : "#ffffff";
+  }
+  function aplicar() {
+    var layout = (document.querySelector("[data-layout-pick]:checked") || {}).value || "light";
+    root.className = "r-sheet r-layout-" + layout;
+    var p = document.querySelector("[data-color='primary']").value;
+    var s = document.querySelector("[data-color='secondary']").value;
+    root.style.setProperty("--r-primary", p);
+    root.style.setProperty("--r-secondary", s);
+    root.style.setProperty("--r-on-primary", tinta(p));
+    var slogan = document.querySelector("[data-slogan]");
+    var frase = document.querySelector("[data-slogan-input]").value;
+    if (slogan) slogan.textContent = frase;
+    var rodape = document.querySelector("[data-footer]");
+    if (rodape) rodape.textContent = document.querySelector("[data-footer-input]").value;
+  }
+  document.querySelectorAll("[data-layout-pick], [data-color], [data-slogan-input], [data-footer-input]").forEach(function (el) {
+    el.addEventListener("input", aplicar);
+    el.addEventListener("change", aplicar);
+  });
+  document.querySelectorAll("[data-color]").forEach(function (cor) {
+    var texto = document.querySelector("[data-color-text='" + cor.dataset.color + "']");
+    cor.addEventListener("input", function () { texto.value = cor.value; });
+    texto.addEventListener("input", function () {
+      if (/^#[0-9a-fA-F]{6}$/.test(texto.value)) { cor.value = texto.value; aplicar(); }
+    });
+  });
+})();
+</script>
+{% endblock %}

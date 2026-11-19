@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>{{ doc.titulo }}</title>
+  <style>
+    body { font: 12px/1.4 Arial, sans-serif; color: #212529; margin: 0; }
+    h1 { font-size: 18px; margin: 0 0 4px; }
+    p { margin: 0 0 12px; color: #444; }
+    table { width: 100%; border-collapse: collapse; margin: 0 0 16px; }
+    th, td { padding: 4px 6px; text-align: left; border-bottom: 1px solid #e5e5e5; vertical-align: top; }
+    th { background: {{ cor }}; color: {{ tinta }}; font-weight: 600; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .grupo td { font-weight: 700; background: #f4f7f6; }
+    .total td { font-weight: 700; border-top: 2px solid #212529; }
+    .cod { color: #555; }
+    h2 { font-size: 14px; margin: 16px 0 2px; }
+  </style>
+</head>
+<body>
+  <h1>{{ doc.titulo }}</h1>
+  <p>{{ doc.nota }} De {{ doc.de.strftime('%d/%m/%Y') }} a {{ doc.ate.strftime('%d/%m/%Y') }}.</p>
+  {% if doc.linhas %}
+  <table>
+    <thead>
+      <tr>
+        <th>Conta</th><th>Grupo</th>
+        {% for col in doc.colunas %}<th class="num">{{ col }}</th>{% endfor %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for ln in doc.linhas %}
+      <tr class="{{ ln.classe }}">
+        <td style="padding-left: {{ 6 + ln.nivel * 12 }}px">{% if ln.codigo %}<span class="cod">{{ ln.codigo }}</span> {% endif %}{{ ln.nome }}</td>
+        <td>{{ ln.grupo }}</td>
+        {% for v in ln.valores %}<td class="num">{% if v is not none %}{{ v|brl_cont }}{% endif %}</td>{% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  {% for livro in doc.livros %}
+  <h2><span class="cod">{{ livro.codigo }}</span> {{ livro.nome }}</h2>
+  {% if livro.grupo %}<p>Grupo {{ livro.grupo }}</p>{% endif %}
+  <table>
+    <thead>
+      <tr><th>Data</th><th>Documento</th><th>Histórico</th><th class="num">Débito</th><th class="num">Crédito</th><th class="num">Saldo</th></tr>
+    </thead>
+    <tbody>
+      <tr class="total"><td colspan="5">Saldo anterior</td><td class="num">{{ livro.anterior|brl_cont }}</td></tr>
+      {% for ln in livro.linhas %}
+      <tr>
+        <td>{{ ln.data.strftime('%d/%m/%Y') if ln.data else '' }}</td>
+        <td>{{ ln.documento }}</td>
+        <td>{{ ln.historico }}</td>
+        <td class="num">{{ ln.debito|brl_cont }}</td>
+        <td class="num">{{ ln.credito|brl_cont }}</td>
+        <td class="num">{{ ln.saldo|brl_cont }}</td>
+      </tr>
+      {% endfor %}
+      <tr class="total"><td colspan="5">Saldo final</td><td class="num">{{ livro.final|brl_cont }}</td></tr>
+    </tbody>
+  </table>
+  {% endfor %}
+</body>
+</html>

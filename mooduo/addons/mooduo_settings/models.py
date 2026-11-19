@@ -369,6 +369,10 @@ def company_form_values(env, company_id) -> dict:
 
 _company_settings_fields()
 
+from . import relatorio as _relatorio  # noqa: E402
+
+_relatorio.registrar(Company)
+
 
 # ---------------------------------------------------------------------------
 # Leitura sem ambiente (relay em segundo plano): só configurações globais

@@ -174,12 +174,12 @@ def ler(xml: str | bytes) -> dict:
         arvore = etree.fromstring(xml.encode("utf-8") if isinstance(xml, str) else xml)
     except etree.XMLSyntaxError as erro:
         return {"erro": f"o XML não pôde ser lido: {erro}"}
+    inf = _desc(arvore, "infCte") or _desc(arvore, "infCTe")     # primeiro o CT-e: ele também traz <infNFe> (as notas que leva)
+    if inf is not None:
+        return _cte(inf, arvore)
     inf = _desc(arvore, "infNFe")
     if inf is not None:
         return _nfe(inf, arvore)
-    inf = _desc(arvore, "infCte") or _desc(arvore, "infCTe")
-    if inf is not None:
-        return _cte(inf, arvore)
     return {"erro": "este documento não é uma NF-e ou CT-e completa (resumos e eventos não têm itens nem totais)."}
 
 

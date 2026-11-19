@@ -34,7 +34,13 @@ def _AU():
 
 # --------------------------------------------------------------------------- apoio
 def _models(conn) -> list[tuple]:
-    return [(m["model"], m["label"]) for m in _S().editable_models(conn) if m.get("installed", True)]
+    """Cadastros que uma ação pode usar: os editáveis no Studio e os liberados para automação."""
+    out = [(m["model"], m["label"]) for m in _S().editable_models(conn) if m.get("installed", True)]
+    ja = {m for m, _ in out}
+    for nome in sorted(_A().ACTION_MODELS):
+        if nome not in ja and nome in registry:
+            out.append((nome, registry.get(nome)._description or nome))
+    return out
 
 
 def _model_fields(model: str, only=None) -> list[tuple]:

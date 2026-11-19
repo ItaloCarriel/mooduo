@@ -4,14 +4,51 @@ sections:
     icon: servicos
     order: 70
     groups:
-      - key: os
-        label: Ordens de serviço
+      - key: abertura
+        label: Abertura da OS
         settings:
           - key: servicos.prazo_padrao
             label: Prazo padrão (dias)
-            help: Prazo sugerido ao abrir uma nova ordem de serviço.
+            help: Dias somados à entrada para sugerir a previsão. A OS pode ajustar a data.
             type: int
             scope: company
-            default: 3
+            default: 5
             min: 0
             max: 365
+          - key: servicos.permite_precadastro
+            label: Pré-cadastro entra na OS e nas formas especiais
+            help: Cliente sem CPF/CNPJ pode abrir OS e usar crediário, cheque, boleto ou cartão de crédito.
+            type: bool
+            scope: company
+            default: true
+          - key: servicos.equipamento_do_cadastro
+            label: Equipamento sai do cadastro da OS
+            help: A OS exige um equipamento cadastrado. No recebimento ele é inativado.
+            type: bool
+            scope: company
+            default: false
+          - key: servicos.baixar_estoque_equipamento
+            label: Baixar o estoque do equipamento
+            help: No recebimento, o produto ligado ao equipamento sai do estoque.
+            type: bool
+            scope: company
+            default: false
+      - key: orcamento
+        label: Orçamento
+        settings:
+          - key: servicos.desconto_max_peca
+            label: Desconto máximo de peça (%)
+            help: Teto do desconto da peça, somando a linha e o desconto do orçamento.
+            type: int
+            scope: company
+            default: 100
+            min: 0
+            max: 100
+          - key: servicos.desconto_max_servico
+            label: Desconto máximo de serviço (%)
+            help: Teto do desconto da mão de obra, somando a linha e o desconto do orçamento.
+            type: int
+            scope: company
+            default: 100
+            min: 0
+            max: 100

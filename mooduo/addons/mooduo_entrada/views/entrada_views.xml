@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<mooduo>
+  <view id="mooduo_entrada.cfop_list" model="entrada.cfop" type="list" priority="10">
+    <list string="CFOP">
+      <field name="codigo" widget="link"/>
+      <field name="descricao"/>
+      <field name="grupo"/>
+      <field name="ambito"/>
+    </list>
+  </view>
+  <view id="mooduo_entrada.cfop_form" model="entrada.cfop" type="form" priority="10">
+    <form string="CFOP">
+      <sheet>
+        <group name="main">
+          <group name="dados" string="CFOP">
+            <field name="codigo" class="mono" placeholder="1102" widget="digits"/>
+            <field name="descricao"/>
+            <field name="grupo"/>
+            <field name="ambito"/>
+            <field name="ativo"/>
+          </group>
+        </group>
+        <group name="empresa_box">
+          <group name="empresa" string="Empresa">
+            <field name="company_id" widget="company_label" string="Pertence a"/>
+            <field name="shared" widget="share_toggle" string="Vale para todas as empresas do grupo"/>
+          </group>
+        </group>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_entrada.cfop_search" model="entrada.cfop" type="search" priority="10">
+    <search string="Buscar CFOP…">
+      <field name="codigo" digits="1"/>
+      <field name="descricao"/>
+      <separator/>
+      <filter name="entradas" string="Entradas" domain='[["grupo","in",["1","2","3"]]]'/>
+      <filter name="saidas" string="Saídas" domain='[["grupo","in",["5","6","7"]]]'/>
+    </search>
+  </view>
+  <view id="mooduo_entrada.cfop_regra_list" model="entrada.cfop_regra" type="list" priority="10">
+    <list string="CFOP de entrada">
+      <field name="cfop_saida" widget="link"/>
+      <field name="cfop_entrada"/>
+      <field name="nome"/>
+      <field name="company_id" string="Empresa" widget="company_label"/>
+    </list>
+  </view>
+  <view id="mooduo_entrada.cfop_regra_form" model="entrada.cfop_regra" type="form" priority="10">
+    <form string="CFOP de entrada">
+      <sheet>
+        <div class="oe_title" name="title">
+          <h1><field name="nome" placeholder="Compra para comercialização"/></h1>
+        </div>
+        <group name="main">
+          <group name="dados" string="De-para">
+            <field name="cfop_saida_id"/>
+            <field name="cfop_entrada_id"/>
+            <field name="ativo"/>
+          </group>
+        </group>
+        <group name="empresa_box">
+          <group name="empresa" string="Empresa">
+            <field name="company_id" widget="company_label" string="Pertence a"/>
+            <field name="shared" widget="share_toggle" string="Vale para todas as empresas do grupo"/>
+          </group>
+        </group>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_entrada.cfop_regra_search" model="entrada.cfop_regra" type="search" priority="10">
+    <search string="Buscar…">
+      <field name="cfop_saida" digits="1"/>
+      <field name="cfop_entrada" digits="1"/>
+      <field name="nome"/>
+    </search>
+  </view>
+</mooduo>

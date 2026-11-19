@@ -1,0 +1,30 @@
+{% import "_ui.html" as ui with context %}
+{% import "_arch.html" as arch %}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ cfg.new_title }}</title>
+  {% if has_design %}<link rel="stylesheet" href="/design/mooduo.css?v={{ version }}">{% endif %}
+  <link rel="stylesheet" href="/static/mooduo.css?v={{ version }}">
+  <script src="/static/mooduo.js?v={{ version }}" defer></script>
+</head>
+<body class="o-embed-body">
+  {% if error %}<div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }}<div><b>Não foi salvo.</b> {{ error }}</div></div>{% endif %}
+  <form id="record-form" class="o-form-sheet" method="post" action="{{ form_action }}" data-loading {% if R.multipart %}enctype="multipart/form-data"{% endif %}>
+    <input type="hidden" name="_embed" value="1">
+    <input type="hidden" name="_tab" value="">
+    {{ arch.form_children(form_arch, R) }}
+    <div class="o-embed-actions">
+      <button type="submit" class="o-btn o-btn-primary" data-loading-text="Salvando…">Salvar</button>
+      <button type="button" class="o-btn o-btn-secondary" data-embed-close>Descartar</button>
+    </div>
+  </form>
+  <script>
+    document.querySelector("[data-embed-close]").addEventListener("click", function () {
+      parent.postMessage({mooduoRel: null}, location.origin);
+    });
+  </script>
+</body>
+</html>

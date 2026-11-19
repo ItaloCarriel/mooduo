@@ -71,7 +71,12 @@
               <div class="o-setting-label">{{ company.nome }}</div>
               <div class="o-setting-help">{{ company.razao_social }}<br><span class="mono">CNPJ {{ company.cnpj }}</span> · {{ company.segmento }} · {{ company.uf }}</div>
               <div class="o-setting-help">Para configurar outra empresa, troque a empresa no topo da tela.</div>
-              {% if can_edit %}<div class="o-setting-control"><a class="o-btn o-btn-link" href="/configuracoes/empresas/{{ ctx.company_id }}">{{ ui.icon('edit') }} Editar dados da empresa</a></div>{% endif %}
+              {% if can_edit %}
+              <div class="o-setting-control">
+                <a class="o-btn o-btn-link" href="/configuracoes/empresas/{{ ctx.company_id }}">{{ ui.icon('edit') }} Editar dados da empresa</a>
+                <a class="o-btn o-btn-link" href="/configuracoes/layout">Configurar layout dos documentos</a>
+              </div>
+              {% endif %}
             </div>
           </div>
         </div>

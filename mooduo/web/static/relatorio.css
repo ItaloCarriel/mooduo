@@ -1,0 +1,52 @@
+/* O layout padrão (Claro) segue o relatório do Odoo. Os outros layouts só mudam o cabeçalho. */
+.o-report { background: #fff; padding: 12px 16px 40px; }
+.r-sheet { width: 100%; margin: 0; background: #fff; box-shadow: none; color: #212529;
+  font: 13px/1.45 Inter, Arial, sans-serif;
+  padding: calc(var(--r-m-top, 10) * 1px) calc(var(--r-m-right, 10) * 1px) calc(var(--r-m-bottom, 10) * 1px) calc(var(--r-m-left, 10) * 1px); }
+.r-head { display: flex; gap: 12px; align-items: flex-start; margin: 0 0 16px; }
+.r-mark { flex: none; }
+.r-mark img, .r-mono { width: 64px; height: 64px; object-fit: contain; }
+.r-mono { display: grid; place-items: center; background: var(--r-primary); color: var(--r-on-primary); font-weight: 700; font-size: 18px; }
+.r-name { font-size: 14px; font-weight: 700; line-height: 1.3; }
+.r-slogan:empty, .r-foot-text:empty, .r-meta:empty, .r-addr:empty { display: none; }
+.r-slogan, .r-addr, .r-meta { font-size: 13px; line-height: 1.35; }
+.r-body h2 { color: var(--r-primary); font-size: 1.7rem; font-weight: 600; margin: 8px 0 12px; line-height: 1.2; }
+.r-body p { margin: 1px 0; }
+.r-muted { color: #666; }
+.r-grid { width: 100%; border-collapse: collapse; margin-top: 14px; }
+.r-grid th, .r-grid td { padding: 6px 8px; text-align: left; }
+.r-grid th { background: var(--r-primary); color: var(--r-on-primary, #fff); font-weight: 600; font-size: 13px; border: 0; }
+.r-grid td { border-bottom: 1px solid #e5e5e5; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.r-totals { margin: 14px 0 0 auto; width: 280px; }
+.r-totals div { display: flex; justify-content: space-between; padding: 3px 0; }
+.r-total-final { border-top: 1px solid #212529; font-weight: 700; margin-top: 4px; padding-top: 6px; }
+.r-foot { margin-top: 12px; }
+.r-foot-text { font-size: 12px; color: #555; }
+.r-foot:has(.r-foot-text:empty) { display: none; }
+
+.r-layout-bold .r-name { color: var(--r-primary); font-size: 16px; }
+
+.r-layout-boxed .r-head { border: 2px solid var(--r-primary); border-radius: 8px; padding: 12px; }
+.r-layout-boxed .r-name { color: var(--r-primary); }
+
+.r-layout-striped .r-head { background: repeating-linear-gradient(-45deg, var(--r-primary) 0 10px, var(--r-secondary) 10px 20px); padding: 12px; }
+.r-layout-striped .r-id { background: #fff; color: #1c1c1c; padding: 10px 12px; border-radius: 8px; flex: 1; }
+.r-layout-striped .r-name { color: var(--r-primary); }
+
+.r-layout-bubble .r-head { position: relative; overflow: hidden; min-height: 88px; }
+.r-layout-bubble .r-head::before, .r-layout-bubble .r-head::after { content: ""; position: absolute; border-radius: 50%; }
+.r-layout-bubble .r-head::before { width: 120px; height: 120px; background: var(--r-primary); opacity: .15; right: -30px; top: -40px; }
+.r-layout-bubble .r-head::after { width: 64px; height: 64px; background: var(--r-secondary); opacity: .25; left: 40%; bottom: -24px; }
+.r-layout-bubble .r-mark, .r-layout-bubble .r-id { position: relative; z-index: 1; }
+
+.r-layout-folder .r-head { display: block; padding: 0; }
+.r-layout-folder .r-name { display: inline-block; background: var(--r-primary); color: var(--r-on-primary); padding: 6px 14px; border-radius: 10px 10px 0 0; }
+.r-layout-folder .r-id { border: 2px solid var(--r-primary); border-radius: 0 10px 10px 10px; padding: 10px 12px; }
+.r-layout-folder .r-mark { margin-bottom: 8px; }
+
+@media print {
+  .o-navbar, .o-control-panel, .o-notifications { display: none !important; }
+  .o-report, .r-sheet { padding: 0; background: #fff; }
+  body { background: #fff !important; }
+}

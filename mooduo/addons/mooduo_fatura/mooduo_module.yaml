@@ -1,0 +1,34 @@
+name: mooduo_fatura
+display_name: "Faturas"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
+license: "Proprietary"
+author: "Mooduo"
+category: "Financeiro"
+summary: "Fatura de cliente, fatura de fornecedor e lançamento contábil no mesmo documento, com pedido de venda e de compra. Igual ao account.move do Odoo."
+application: false
+countries: [br]
+runtime: both
+depends: [mooduo_core, mooduo_sync, mooduo_financeiro, mooduo_settings]
+auto_install: false
+models:
+  - fin.diario
+  - fin.banco
+  - fin.conta_bancaria
+  - venda.pedido
+  - venda.item
+  - compra.pedido
+  - compra.item
+  - fin.movimento
+  - fin.movimento_linha
+  - fin.parcela
+  - ped.carrinho
+  - ped.carrinho_item
+multi_company:
+  transactional_models: [fin.diario, fin.banco, fin.conta_bancaria, venda.pedido, venda.item, compra.pedido, compra.item,
+                         fin.movimento, fin.movimento_linha, fin.parcela,
+                         ped.carrinho, ped.carrinho_item]
+  company_field: company_id
+sync:
+  contract_version: 1
+  publish: []

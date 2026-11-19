@@ -10,9 +10,11 @@
   {% if has_design %}<link rel="preload" href="/design/assets/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/design/mooduo.css?v={{ version }}">{% endif %}
   <link rel="stylesheet" href="/static/mooduo.css?v={{ version }}">
+  {% block head_extra %}{% endblock %}
+  <script src="/static/spa.js?v={{ version }}" defer></script>
   <script src="/static/mooduo.js?v={{ version }}" defer></script>
 </head>
-<body class="mo-app o-webclient {% block body_class %}{% endblock %}">
+<body class="mo-app o-webclient {% block body_class %}{% endblock %}"{% if current_app %} data-app="{{ current_app.key }}"{% endif %}>
 {% if ctx %}
 <header class="o-navbar">
   <a class="o-menu-toggle" href="/" title="Todos os apps" aria-label="Abrir a grade de apps">{{ ui.icon('apps') }}</a>
@@ -48,7 +50,7 @@
         <a class="o-dropdown-item" href="/configuracoes/tecnico/modelos/{{ devtools.model }}">Modelo: {{ devtools.model }}</a>
         <a class="o-dropdown-item" href="/configuracoes/tecnico/campos?q={{ devtools.model }}">Campos</a>
         {% set dev_volta = (request.url.path ~ ('?' ~ request.url.query if request.url.query else ''))|urlencode %}
-        {% set tipo_visao = {'form': 'formulário', 'list': 'lista', 'kanban': 'kanban', 'search': 'busca'}.get(devtools.vtype, devtools.vtype) %}
+        {% set tipo_visao = {'form': 'formulário', 'list': 'lista', 'kanban': 'kanban', 'search': 'busca', 'report': 'relatório'}.get(devtools.vtype, devtools.vtype) %}
         {% for xid, rotulo, prio in devtools.chain %}
         <a class="o-dropdown-item" href="/studio/visoes/{{ xid }}?voltar={{ dev_volta }}" title="{{ xid }}">Editar {{ tipo_visao }}: {{ rotulo|lower }}<small class="mono o-muted"> {{ xid }}{% if prio %} · prioridade {{ prio }}{% endif %}</small></a>
         {% endfor %}

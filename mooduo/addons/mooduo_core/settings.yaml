@@ -46,3 +46,9 @@ sections:
             type: bool
             scope: company
             default: false
+          - key: contatos.validar_inscricao_estadual
+            label: Conferir a inscrição estadual do contribuinte
+            help: Com isto ligado, quem está como contribuinte de ICMS precisa da inscrição estadual conferida. Não torna o campo obrigatório para os outros.
+            type: bool
+            scope: company
+            default: false

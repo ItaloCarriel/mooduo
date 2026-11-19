@@ -51,16 +51,16 @@
   {% if R.subgroups(el) %}
   {% if el.get('string') %}<div class="o-group-title o-section-title">{{ el.get('string') }}</div>{% endif %}
   <div class="o-inner-group {{ el.get('class') or '' }}">{% for c in el %}{% if c.tag == 'group' %}{{ group_col(c, R) }}{% else %}{{ form_el(c, R) }}{% endif %}{% endfor %}</div>
-  {% else %}<div class="o-inner-group">{{ group_col(el, R) }}</div>{% endif %}
+  {% else %}<div class="o-inner-group {{ el.get('class') or '' }}">{{ group_col(el, R) }}</div>{% endif %}
 {% elif el.tag == 'notebook' %}
   {% set pages = R.pages(el) %}{% set act = R.active_page(el) %}
   {% if pages %}
   <div class="o-notebook" data-tabs>
     <div class="o-notebook-headers" role="tablist">
-      {% for p in pages %}<button type="button" role="tab" data-tab="{{ R.page_key(el, p) }}" class="{% if R.page_key(el, p) == act %}active{% endif %}">{{ p.get('string') or p.get('name') }}</button>{% endfor %}
+      {% for p in pages %}<button type="button" role="tab" data-tab="{{ R.page_key(el, p) }}" class="{% if R.page_key(el, p) == act %}active{% endif %}" {% if p.get('showif') %}data-showif="{{ p.get('showif') }}"{% endif %}>{{ p.get('string') or p.get('name') }}</button>{% endfor %}
     </div>
     {% for p in pages %}
-    <div class="o-notebook-page" data-tab-page="{{ R.page_key(el, p) }}" role="tabpanel">{{ form_children(p, R) }}</div>
+    <div class="o-notebook-page" data-tab-page="{{ R.page_key(el, p) }}" role="tabpanel" {% if p.get('showif') %}data-showif="{{ p.get('showif') }}"{% endif %}>{{ form_children(p, R) }}</div>
     {% endfor %}
   </div>
   {% endif %}
@@ -92,19 +92,64 @@
 {% endif %}
 {%- endmacro %}
 
+{# many2one e many2many: digitar filtra, etiqueta sai com ×, e a lista abre em Pesquisar mais. #}
+{% macro rel_box(R, kind, model, source, field, input_name, pairs, required, uf_field, input_id, placeholder, title) %}
+{% set info = R.rel_meta(model) %}
+<div class="o-rel{% if kind == 'many2one' and pairs and pairs[0][0] %} has-value{% endif %}" data-rel="{{ kind }}" data-model="{{ model }}" data-source="{{ source }}" data-field="{{ field }}"
+     data-input-name="{{ input_name }}" data-title="{{ title or field }}"
+     {% if uf_field %}data-uf-field="{{ uf_field }}"{% endif %}
+     {% if required %}data-need="1"{% endif %}
+     {% if info.criar %}data-create="1"{% endif %}
+     {% if info.novo %}data-novo="{{ info.novo }}"{% endif %}>
+  <div class="o-rel-control">
+    {% if kind == 'many2many' %}
+      {% for rid, lbl in pairs %}
+      <span class="o-rel-tag">{% if info.novo %}<a class="o-rel-tag-link" href="{{ info.novo.replace('/novo', '') }}/{{ rid }}" title="Abrir o registro">{{ lbl }}</a>{% else %}{{ lbl }}{% endif %}<button type="button" class="o-rel-x" data-rel-remove aria-label="Remover {{ lbl }}">×</button><input type="hidden" name="{{ input_name }}" value="{{ rid }}"></span>
+      {% endfor %}
+    {% endif %}
+    <input type="text" class="o-rel-input" {% if input_id %}id="{{ input_id }}"{% endif %}
+           {% if kind == 'many2one' %}value="{{ pairs[0][1] if pairs else '' }}"{% endif %}
+           autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list"
+           {% if required %}required{% endif %} placeholder="{{ placeholder or '' }}" aria-label="{{ title or field }}">
+    {% if kind == 'many2one' %}<input type="hidden" name="{{ input_name }}" value="{{ pairs[0][0] if pairs else '' }}">{% endif %}
+    <button type="button" class="o-rel-caret" tabindex="-1" aria-label="Abrir a lista">{{ ui.icon('chev-down') }}</button>
+    {% if kind == 'many2one' and info.novo %}<button type="button" class="o-rel-go" tabindex="-1" data-rel-go aria-label="Abrir o registro" title="Abrir o registro"><svg class="o-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></button>{% endif %}
+  </div>
+</div>
+{% endmacro %}
+
 {# ----------------------------------------------------------------- grade (one2many) #}
+{# rótulo da coluna many2one com link para o registro (mesma tela da seta do campo) #}
+{% macro rel_label(G, c, row) -%}
+{% set m = G.meta(c) %}{% set v = row['values'][c.get('name')] if row else '' %}{% set txt = (G.display(c, row) if row else '') or '—' %}
+{%- if m.ttype == 'selection' and c.get('widget') == 'badge' and v %}<span class="o-badge o-badge-{{ {'aberta': 'wait', 'paga': 'ok', 'cancelada': 'err', 'lancado': 'ok', 'rascunho': 'wait'}.get(v, 'muted') }}">{{ txt }}</span>
+{%- elif m.ttype == 'many2one' and v and G.R.rel_meta(m.comodel).novo %}<a class="o-rel-link" href="{{ G.R.rel_meta(m.comodel).novo.replace('/novo', '') }}/{{ v }}" title="Abrir o registro">{{ txt }}</a>{% else %}{{ txt }}{% endif %}
+{%- endmacro %}
+
+{# seta que abre a própria linha da grade (one2many) na tela cheia do modelo filho #}
+{% macro row_go(G, row) -%}
+{%- if row and row.id and G.R.rel_meta(G.child._name).novo %}<a class="o-grid-go" href="{{ G.R.rel_meta(G.child._name).novo.replace('/novo', '') }}/{{ row.id }}" title="Abrir o registro" aria-label="Abrir o registro"><svg class="o-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></a>{% endif %}
+{%- endmacro %}
+
 {% macro grid_cell(G, c, row, i) -%}
 {% set m = G.meta(c) %}{% set n = G.name ~ '.' ~ i ~ '.' ~ c.get('name') %}{% set v = row['values'][c.get('name')] if row else '' %}
-{% if c.get('readonly') in ('1', 'True') %}<span class="num o-grid-ro" data-grid-ro="{{ c.get('name') }}">{{ (G.display(c, row) if row else '') or '—' }}</span>
+{% if c.get('readonly') in ('1', 'True') %}<span class="num o-grid-ro" data-grid-ro="{{ c.get('name') }}">{{ rel_label(G, c, row) }}</span>
 {% elif m.ttype == 'boolean' %}<input type="checkbox" name="{{ n }}" value="1" aria-label="{{ G.label(c) }}" {% if v %}checked{% endif %}>
 {% elif m.ttype == 'selection' %}<select name="{{ n }}" aria-label="{{ G.label(c) }}"><option value="">—</option>{% for k, lbl in m.selection %}<option value="{{ k }}" {% if v == k %}selected{% endif %}>{{ lbl }}</option>{% endfor %}</select>
-{% elif m.ttype == 'many2one' %}<select name="{{ n }}" aria-label="{{ G.label(c) }}"><option value="">—</option>{% for rid, lbl in G.options(c) %}<option value="{{ rid }}" {% if v and v|string == rid|string %}selected{% endif %}>{{ lbl }}</option>{% endfor %}</select>
+{% elif m.ttype == 'many2one' %}{{ rel_box(G.R, 'many2one', m.comodel, G.child._name, c.get('name'), n, [(v, G.display(c, row))] if v else [], false, '', '', '', G.label(c)) }}
 {% else %}<input name="{{ n }}" value="{{ v or '' }}" aria-label="{{ G.label(c) }}" {% if m.ttype in ('monetary','numeric','float','integer') %}inputmode="decimal" class="num"{% endif %}>{% endif %}
 {%- endmacro %}
 
 {% macro pick_cell(G, c, i, row) -%}
 {% set n = G.name ~ '.' ~ i ~ '.' ~ c.get('name') %}{% set v = row['values'][c.get('name')] if row else '' %}
-<span data-pick-label="{{ c.get('name') }}">{{ (G.display(c, row) if row else '') or '—' }}</span><input type="hidden" name="{{ n }}" value="{{ v or '' }}" data-col="{{ c.get('name') }}">
+<span data-pick-label="{{ c.get('name') }}">{{ rel_label(G, c, row) }}</span><input type="hidden" name="{{ n }}" value="{{ v or '' }}" data-col="{{ c.get('name') }}">
+{%- endmacro %}
+
+{% macro pay_cell(G, row) -%}
+{%- if row and row.raw and row.raw.tipo_linha == 'contrapartida' and G.R.values.estado == 'lancado' -%}
+  {%- if row.raw.pagamento_id -%}<a class="o-badge o-badge-ok" href="/financeiro/movimentos/{{ row.raw.pagamento_id }}">Pago</a>
+  {%- else -%}<a class="o-btn o-btn-primary o-btn-sm o-pay-btn" href="/financeiro/lancamentos/{{ row.id }}/pagamento">{{ 'Receber' if G.R.values.tipo in ('venda', 'devolucao_compra') else 'Pagar' }}</a>{%- endif -%}
+{%- endif -%}
 {%- endmacro %}
 
 {% macro grid_table(G) -%}
@@ -112,12 +157,13 @@
 {% set pick = G.el.get('picker') %}
 <div class="o-grid" data-grid="{{ G.name }}" data-next="{{ G.next_index() }}"{% if G.el.get('row_modal') %} data-row-modal="1" data-grid-title="{{ G.field.string }}"{% endif %}>
   <table class="o-grid-table">
-    <thead><tr>{% for c in G.columns %}<th class="{% if G.meta(c).ttype in ('monetary','numeric','float','integer') %}num{% endif %}">{{ G.label(c) }}</th>{% endfor %}{% if G.el.get('row_modal') %}<th class="o-grid-open"><span class="sr-only">Abrir</span></th>{% endif %}{% if not G.readonly %}<th class="o-grid-del"><span class="sr-only">Remover</span></th>{% endif %}</tr></thead>
+    <thead><tr>{% for c in G.columns %}<th class="{% if G.meta(c).ttype in ('monetary','numeric','float','integer') %}num{% endif %}">{{ G.label(c) }}</th>{% endfor %}{% if G.el.get('row_pay') %}<th class="o-grid-act"><span class="sr-only">Pagar ou receber</span></th>{% endif %}{% if G.el.get('row_modal') %}<th class="o-grid-open"><span class="sr-only">Abrir</span></th>{% endif %}{% if not G.readonly %}<th class="o-grid-del"><span class="sr-only">Remover</span></th>{% endif %}</tr></thead>
     <tbody>
     {% for row in rows %}
-      {% if G.readonly %}<tr>{% for c in G.columns %}<td>{{ G.display(c, row) or '—' }}</td>{% endfor %}{% if G.el.get('row_modal') %}<td class="o-grid-open"><button type="button" class="o-btn-icon" data-row-open title="Abrir a linha" aria-label="Abrir a linha"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></button></td>{% endif %}</tr>
-      {% else %}<tr class="{% if row.deleted %}is-deleted{% endif %}">
-        {% for c in G.columns %}<td>{% if loop.first %}<input type="hidden" name="{{ G.name }}.{{ row.idx }}.id" value="{{ row.id }}">{% endif %}{% if pick and G.meta(c).ttype == 'many2one' %}{{ pick_cell(G, c, row.idx, row) }}{% else %}{{ grid_cell(G, c, row, row.idx) }}{% endif %}</td>{% endfor %}
+      {% if G.readonly %}<tr{% if G.el.get('row_href') and row.id %} class="o-row-link" data-row-href="{{ G.el.get('row_href') }}/{{ row.id }}"{% endif %}>{% for c in G.columns %}<td{% if G.meta(c).ttype in ('monetary','numeric','float','integer') %} class="num"{% endif %}>{{ rel_label(G, c, row) }}{% if loop.first %}{{ row_go(G, row) }}{% endif %}</td>{% endfor %}{% if G.el.get('row_pay') %}<td class="o-grid-act">{{ pay_cell(G, row) }}</td>{% endif %}{% if G.el.get('row_modal') %}<td class="o-grid-open"><button type="button" class="o-btn-icon" data-row-open title="Abrir a linha" aria-label="Abrir a linha"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></button></td>{% endif %}</tr>
+      {% else %}<tr class="{% if row.deleted %}is-deleted{% endif %}{% if G.el.get('row_href') and row.id %} o-row-link{% endif %}"{% if G.el.get('row_href') and row.id %} data-row-href="{{ G.el.get('row_href') }}/{{ row.id }}"{% endif %}>
+        {% for c in G.columns %}<td{% if G.meta(c).ttype in ('monetary','numeric','float','integer') %} class="num"{% endif %}>{% if loop.first %}<input type="hidden" name="{{ G.name }}.{{ row.idx }}.id" value="{{ row.id }}">{% endif %}{% if pick and G.meta(c).ttype == 'many2one' %}{{ pick_cell(G, c, row.idx, row) }}{% else %}{{ grid_cell(G, c, row, row.idx) }}{% endif %}{% if loop.first %}{{ row_go(G, row) }}{% endif %}</td>{% endfor %}
+        {% if G.el.get('row_pay') %}<td class="o-grid-act"></td>{% endif %}
         {% if G.el.get('row_modal') %}<td class="o-grid-open"><button type="button" class="o-btn-icon" data-row-open title="Abrir a linha" aria-label="Abrir a linha"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></button></td>{% endif %}
         <td class="o-grid-del"><label title="Remover esta linha"><input type="checkbox" name="{{ G.name }}.{{ row.idx }}.__del" value="1" {% if row.deleted %}checked{% endif %} data-grid-del>{{ ui.icon('trash') }}<span class="sr-only">Remover</span></label></td>
       </tr>{% endif %}
@@ -126,10 +172,10 @@
     </tbody>
   </table>
   {% if not G.readonly %}
-  <template data-grid-template><tr>{% for c in G.columns %}<td>{% if loop.first %}<input type="hidden" name="{{ G.name }}.__IDX__.id" value="">{% endif %}{% if pick and G.meta(c).ttype == 'many2one' %}{{ pick_cell(G, c, '__IDX__', none) }}{% else %}{{ grid_cell(G, c, none, '__IDX__') }}{% endif %}</td>{% endfor %}{% if G.el.get('row_modal') %}<td class="o-grid-open"><button type="button" class="o-btn-icon" data-row-open title="Abrir a linha" aria-label="Abrir a linha"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></button></td>{% endif %}<td class="o-grid-del"><label title="Remover esta linha"><input type="checkbox" name="{{ G.name }}.__IDX__.__del" value="1" data-grid-del>{{ ui.icon('trash') }}<span class="sr-only">Remover</span></label></td></tr></template>
+  <template data-grid-template><tr>{% for c in G.columns %}<td>{% if loop.first %}<input type="hidden" name="{{ G.name }}.__IDX__.id" value="">{% endif %}{% if pick and G.meta(c).ttype == 'many2one' %}{{ pick_cell(G, c, '__IDX__', none) }}{% else %}{{ grid_cell(G, c, none, '__IDX__') }}{% endif %}</td>{% endfor %}{% if G.el.get('row_pay') %}<td class="o-grid-act"></td>{% endif %}{% if G.el.get('row_modal') %}<td class="o-grid-open"><button type="button" class="o-btn-icon" data-row-open title="Abrir a linha" aria-label="Abrir a linha"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></button></td>{% endif %}<td class="o-grid-del"><label title="Remover esta linha"><input type="checkbox" name="{{ G.name }}.__IDX__.__del" value="1" data-grid-del>{{ ui.icon('trash') }}<span class="sr-only">Remover</span></label></td></tr></template>
   {% if pick %}
-  <button type="button" class="o-btn o-btn-link o-grid-add" data-grid-pick="{{ pick }}" data-pick-model="{{ G.child._fields[pick].comodel }}" data-pick-sub="{{ G.el.get('picker_sub') or '' }}" data-pick-title="{{ G.col_label(pick) }}">{{ ui.icon('plus') }} Adicionar linha</button>
-  {% if G.el.get('picker_alt') %}{% set alt = G.el.get('picker_alt') %}<button type="button" class="o-btn o-btn-link o-grid-add" data-grid-pick="{{ alt }}" data-pick-model="{{ G.child._fields[alt].comodel }}" data-pick-title="{{ G.col_label(alt) }}">{{ ui.icon('plus') }} Adicionar {{ G.col_label(alt) }} (todos os CESTs dele)</button>{% endif %}
+  <button type="button" class="o-btn o-btn-link o-grid-add" data-grid-pick="{{ pick }}" data-pick-model="{{ G.child._fields[pick].comodel }}" data-pick-sub="{{ G.el.get('picker_sub') or '' }}" data-pick-preco="{{ G.el.get('picker_preco') or '' }}" data-pick-title="{{ G.col_label(pick) }}" data-pick-novo="{{ G.R.rel_meta(G.child._fields[pick].comodel).novo }}">{{ ui.icon('plus') }} Adicionar linha</button>
+  {% if G.el.get('picker_alt') %}{% set alt = G.el.get('picker_alt') %}<button type="button" class="o-btn o-btn-link o-grid-add" data-grid-pick="{{ alt }}" data-pick-model="{{ G.child._fields[alt].comodel }}" data-pick-title="{{ G.col_label(alt) }}" data-pick-novo="{{ G.R.rel_meta(G.child._fields[alt].comodel).novo }}">{{ ui.icon('plus') }} Adicionar {{ G.col_label(alt) }} (todos os CESTs dele)</button>{% endif %}
   {% else %}<button type="button" class="o-btn o-btn-link o-grid-add" data-grid-add>{{ ui.icon('plus') }} Adicionar linha</button>{% endif %}
   {% endif %}
 </div>
@@ -156,18 +202,18 @@
 {% set help = el.get('help') or f.help %}
 {% if w == 'share_toggle' %}
   <div class="o-field o-field-check">
-    <label class="o-switch"><input type="checkbox" name="shared" value="1" {% if R.checked('shared') %}checked{% endif %} {% if eval_ro(el, R) %}disabled{% endif %}><span class="o-switch-ui" aria-hidden="true"></span>
-      <span>{{ label }}{% if help %}<small>{{ help }}</small>{% endif %}</span></label>
+    <label class="o-switch"{% if help %} title="{{ help }}"{% endif %}><input type="checkbox" name="shared" value="1" {% if R.checked('shared') %}checked{% endif %} {% if eval_ro(el, R) %}disabled{% endif %}><span class="o-switch-ui" aria-hidden="true"></span>
+      <span{% if help %} class="o-has-legend"{% endif %}>{{ label }}</span></label>
   </div>
 {% elif f.ttype == 'boolean' and not R.readonly(el) %}
   <div class="o-field o-field-check">
-    <label class="o-switch"><input type="checkbox" id="f-{{ f.name }}" name="{{ f.name }}" value="1" {% if R.checked(f.name) %}checked{% endif %}><span class="o-switch-ui" aria-hidden="true"></span>
-      <span>{{ label }}{% if help %}<small>{{ help }}</small>{% endif %}</span></label>
+    <label class="o-switch"{% if help %} title="{{ help }}"{% endif %}><input type="checkbox" id="f-{{ f.name }}" name="{{ f.name }}" value="1" {% if R.checked(f.name) %}checked{% endif %}><span class="o-switch-ui" aria-hidden="true"></span>
+      <span{% if help %} class="o-has-legend"{% endif %}>{{ label }}</span></label>
   </div>
 {% else %}
   <div class="o-field {% if el.get('nolabel') == '1' %}o-field-full{% endif %}">
-    {% if el.get('nolabel') != '1' %}{% if R.readonly(el) %}<span class="o-label">{{ label }}</span>{% else %}<label for="f-{{ f.name }}">{{ label }}{% if f.company_dependent %} <small class="o-scope" title="Cada empresa tem o seu valor">por empresa</small>{% endif %}</label>{% endif %}{% endif %}
-    <div class="o-field-widget">{{ widget(el, f, R) }}{% if help and not R.readonly(el) %}<small class="o-field-help">{{ help }}</small>{% endif %}</div>
+    {% if el.get('nolabel') != '1' %}{% if R.readonly(el) %}<span class="o-label{% if help %} o-has-legend{% endif %}"{% if help %} title="{{ help }}"{% endif %}>{{ label }}</span>{% else %}<label for="f-{{ f.name }}"{% if help %} title="{{ help }}"{% endif %}>{% if help %}<span class="o-has-legend">{{ label }}</span>{% else %}{{ label }}{% endif %}{% if f.company_dependent %} <small class="o-scope" title="Cada empresa tem o seu valor">por empresa</small>{% endif %}</label>{% endif %}{% endif %}
+    <div class="o-field-widget">{{ widget(el, f, R) }}</div>
   </div>
 {% endif %}
 {%- endmacro %}
@@ -194,18 +240,13 @@
     {% for k, lbl in f.selection %}<option value="{{ k }}" {% if R.selected(f.name, k) %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
   </select>
 {% elif f.ttype == 'many2one' %}
-  <select id="f-{{ f.name }}" name="{{ f.name }}" {% if R.required(el) %}required{% endif %}>
-    <option value="">—</option>
-    {% for rid, lbl in R.options(f.name) %}<option value="{{ rid }}" {% if R.selected(f.name, rid) %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
-  </select>
+  {{ rel_box(R, 'many2one', f.comodel, R.cls._name, f.name, f.name, R.rel_pairs(f.name), R.required(el), (el.get('estado') or 'estado') if w == 'cidades_do_estado' else '', 'f-' ~ f.name, ph, el.get('string') or f.string) }}
 {% elif f.ttype == 'many2many' and w == 'many2many_checkboxes' %}
   <div class="o-check-list" id="f-{{ f.name }}" role="group" aria-label="{{ f.string }}">
     {% for rid, lbl in R.options(f.name) %}<label class="o-check-item"><input type="checkbox" name="{{ f.name }}" value="{{ rid }}" {% if R.selected(f.name, rid) %}checked{% endif %}> <span>{{ lbl }}</span></label>{% endfor %}
   </div>
 {% elif f.ttype == 'many2many' %}
-  <select id="f-{{ f.name }}" name="{{ f.name }}" multiple size="4">
-    {% for rid, lbl in R.options(f.name) %}<option value="{{ rid }}" {% if R.selected(f.name, rid) %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
-  </select>
+  {{ rel_box(R, 'many2many', f.comodel, R.cls._name, f.name, f.name, R.rel_pairs(f.name), false, '', 'f-' ~ f.name, ph, el.get('string') or f.string) }}
 {% elif w == 'password' %}
   <input id="f-{{ f.name }}" name="{{ f.name }}" type="password" value="" autocomplete="new-password" placeholder="{{ ph }}" minlength="6">
 {% elif w == 'secret' %}

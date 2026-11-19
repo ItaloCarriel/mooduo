@@ -2,7 +2,8 @@
 
 Fluxo: ``abrir_de_documento`` (lê a nota, acha o fornecedor e liga os itens aos produtos) → o operador acerta vínculos,
 conversões, preços e rateios (``recalcular_nota``) → ``pendencias`` lista o que falta → ``confirmar`` grava tudo numa
-única transação (quem chama controla a transação). Nada aqui usa SQL de outro módulo, só o ORM e os modelos do próprio.
+única transação (quem chama controla a transação). A confirmação também gera o pedido de compra e, se a fatura não
+foi adiada, a fatura de fornecedor ligada a ele.
 """
 
 from __future__ import annotations
@@ -156,13 +157,44 @@ def vincular_produto(env, nota, item, produto_id, ref=None):
     item.write(vals)
     _atualizar_precos_atuais(item, prod)
     recalcular_item(env, nota, item)
+    _preencher_cfop_item(env, env["entrada.item"].browse([item.id]))
+    sincronizar_cadastro(env, nota, env["entrada.item"].browse([item.id]), prod)
     return item
+
+
+def sincronizar_cadastro(env, nota, item, prod) -> None:
+    """Ao ligar o item ao produto, o cadastro aprende o que a nota trouxe:
+
+    * o código de barras: vira o do produto se ele não tem; se tem outro, entra como código de barras semelhante;
+    * o código do fornecedor: vira a referência do produto naquele fornecedor, com a conversão da embalagem."""
+    gtin = "".join(c for c in (item.gtin or "") if c.isdigit())
+    if len(gtin) in (8, 12, 13, 14):
+        if not prod.gtin:
+            prod.write({"gtin": gtin})
+        elif prod.gtin != gtin and "catalogo.produto_semelhante" in env:
+            S = env["catalogo.produto_semelhante"]
+            if not S.search(Filter.and_(Filter.eq("produto_id", prod.id), Filter.eq("codigo_barras", gtin)), limit=1):
+                S.create({"produto_id": prod.id, "codigo_barras": gtin, "descricao": item.descricao})
+    if nota.fornecedor_id and item.codigo_fornecedor:
+        _gravar_vinculo_fornecedor(env, nota, env["entrada.item"].browse([item.id]))
+
+
+def dessincronizar_cadastro(env, nota, item) -> None:
+    """Ao desligar o item do produto, a referência do fornecedor que esta nota criou sai do cadastro do produto."""
+    if "catalogo.produto_referencia_fornecedor" not in env or not item.produto_id or not nota.fornecedor_id             or not item.codigo_fornecedor:
+        return
+    for ref in env["catalogo.produto_referencia_fornecedor"].search(Filter.and_(
+            Filter.eq("produto_id", item.produto_id), Filter.eq("fornecedor_id", nota.fornecedor_id),
+            Filter.eq("referencia", item.codigo_fornecedor))):
+        ref.unlink()
 
 
 def desfazer_vinculo(env, nota, item):
     _so_rascunho(nota)
+    dessincronizar_cadastro(env, nota, item)
     item.write({"produto_id": None, "conversao": "nenhuma", "qtd_embalagem": Decimal("1"), "preco_recalculado": False,
-                "varejo_atual": None, "varejo_sugerido": None, "atacado_atual": None, "atacado_sugerido": None})
+                "varejo_atual": None, "varejo_sugerido": None, "margem_varejo": None,
+                "atacado_atual": None, "atacado_sugerido": None, "margem_atacado": None})
     recalcular_item(env, nota, item)
     return item
 
@@ -190,11 +222,24 @@ def _achar_ou_criar_cest(env, codigo, ncm=None):
     return C.create(vals)
 
 
+def tipo_produto_da_nota(env, nota):
+    """Tipo de produto do cadastro conforme o tipo da NF-e: Normal = revenda (00), Uso e Consumo (07), Imobilizado (08)."""
+    from .models import TIPO_PRODUTO_POR_NOTA
+
+    if "catalogo.tipo_produto" not in env:
+        return None
+    codigo = TIPO_PRODUTO_POR_NOTA.get(nota.tipo_nota or "normal", "00")
+    achado = env["catalogo.tipo_produto"].search(Filter.and_(Filter.eq("codigo", codigo), Filter.is_null("company_id")), limit=1)
+    return achado.id if achado else None
+
+
 def cadastrar_produto_do_item(env, nota, item, *, sku: str | None = None):
     """Cria o produto a partir do item da nota e já liga."""
     _so_rascunho(nota)
     P = env["core.produto"]
-    vals = {"sku": (sku or item.codigo_fornecedor or f"NFE-{nota.numero}-{item.n}").strip().upper(),
+    # o SKU não é o código do fornecedor: nasce provisório e vira o código interno (a nossa sequência) logo abaixo;
+    # o código do fornecedor fica na referência do produto naquele fornecedor
+    vals = {"sku": (sku or f"TMP-{uuid.uuid4().hex[:10]}").strip().upper(),
             "nome": (item.descricao or "").strip() or f"Item {item.n}", "gtin": item.gtin or None}
     un = (item.unidade or "").strip().lower()
     if un and _tem(P, "uom") and un in {k for k, _ in P._fields["uom"].selection}:
@@ -208,8 +253,12 @@ def cadastrar_produto_do_item(env, nota, item, *, sku: str | None = None):
         cest = _achar_ou_criar_cest(env, item.cest, ncm)
         if cest:
             vals["cest_id"] = cest.id
+    if _tem(P, "tipo_produto"):
+        vals["tipo_produto"] = tipo_produto_da_nota(env, nota)
     vals = {k: v for k, v in vals.items() if v is not None and k in P._fields}
     prod = P.create(vals)
+    if not sku and getattr(prod, "codigo_interno", None):
+        prod.write({"sku": str(prod.codigo_interno)})
     return vincular_produto(env, nota, item, prod.id)
 
 
@@ -227,13 +276,7 @@ def cadastrar_todos_os_produtos(env, nota) -> dict:
                 vincular_produto(env, nota, it, pid, ref)
                 res["vinculados"] += 1
                 continue
-            sku = (it.codigo_fornecedor or f"NFE-{nota.numero}-{it.n}").strip().upper()
-            if P.search(Filter.eq("sku", sku), limit=1):
-                sku = f"NFE-{nota.numero}-{it.n}"
-            if P.search(Filter.eq("sku", sku), limit=1):
-                res["erros"].append(f"Item {it.n}: já existe um produto com o código {sku}.")
-                continue
-            cadastrar_produto_do_item(env, nota, it, sku=sku)
+            cadastrar_produto_do_item(env, nota, it)
             res["criados"] += 1
         except EntradaErro as e:
             res["erros"].append(f"Item {it.n}: {e}")
@@ -255,7 +298,207 @@ def converter_unidade(env, nota, item, *, qtd_embalagem: Decimal | None):
     else:
         item.write({"conversao": "multiplicar", "qtd_embalagem": _d(qtd_embalagem)})
     recalcular_item(env, nota, item)
+    if item.produto_id and nota.fornecedor_id and item.codigo_fornecedor:
+        _gravar_vinculo_fornecedor(env, nota, env["entrada.item"].browse([item.id]))
     return item
+
+
+CST_CREDITO = ("00", "10", "20", "70")      # CST em que o ICMS próprio destacado gera crédito
+CST_CREDITO_PIS_COFINS = ("50", "51", "52", "53", "56", "60")      # CST de entrada de PIS/COFINS com direito a crédito
+# alíquota interna de ICMS por UF (modelo geral; a da tabela Estados, quando preenchida, vale mais)
+ALIQUOTA_INTERNA_PADRAO = {
+    "AC": 19, "AL": 19, "AM": 20, "AP": 18, "BA": 20.5, "CE": 20, "DF": 20, "ES": 17, "GO": 19, "MA": 22, "MG": 18,
+    "MS": 17, "MT": 17, "PA": 19, "PB": 20, "PE": 20.5, "PI": 21, "PR": 19.5, "RJ": 20, "RN": 18, "RO": 19.5,
+    "RR": 20, "RS": 17, "SC": 17, "SE": 19, "SP": 18, "TO": 20,
+}
+
+
+def _aliquota_interna(env, uf: str) -> Decimal:
+    uf = (uf or "").upper()
+    if "clientes.estado" in env:
+        est = env["clientes.estado"].search(Filter.eq("codigo", uf), limit=5)
+        for e in est:
+            if e.aliquota_interna is not None and _d(e.aliquota_interna) > 0:
+                return _d(e.aliquota_interna)
+    return _d(ALIQUOTA_INTERNA_PADRAO.get(uf, 0))
+
+
+def conferencia_habilitada(env) -> bool:
+    from mooduo.addons.mooduo_settings.models import get_value
+
+    try:
+        return bool(get_value(env, "entrada.habilitar_conferencia"))
+    except Exception:  # noqa: BLE001
+        return True
+
+
+def conferencia_habilitada_ctx(ctx) -> bool:
+    """Mesma pergunta, para quem tem só o contexto da tela."""
+    from mooduo.web.app import env_of
+
+    with env_of(ctx) as env:
+        return conferencia_habilitada(env)
+
+
+def grupo_do_item(env, item, prod):
+    """(grupo, vínculo) de tributação do item: o grupo do produto; senão o que vincula o CEST ou o NCM da nota.
+
+    O grupo vale para a UF da empresa (ou para qualquer UF, se não tem UF). Sem nenhum, não há imposto cadastrado."""
+    if "fiscal.grupo_tributacao" not in env:
+        return None, None
+    gid = getattr(prod, "grupo_tributacao_id", None) if prod else None
+    if "catalogo.grupo_vinculo" not in env:
+        return (env["fiscal.grupo_tributacao"].browse([gid]), None) if gid else (None, None)
+    empresa = env["core.company"].browse([env.company_id]) if env.company_id else None
+    uf = (getattr(empresa, "uf", "") or "").upper()
+    for campo, modelo, cod in (("cest_id", "fiscal.cest", item.cest), ("ncm_id", "fiscal.ncm", item.ncm)):
+        if not cod or modelo not in env:
+            continue
+        ref = env[modelo].search(Filter.eq("codigo", cod), limit=1)
+        if not ref:
+            continue
+        conds = [Filter.eq(campo, ref.id)] + ([Filter.is_null("cest_id")] if campo == "ncm_id" else [])
+        if gid:                                              # grupo do produto: só o vínculo dele (traz o MVA)
+            achou = env["catalogo.grupo_vinculo"].search(Filter.and_(Filter.eq("grupo_id", gid), *conds), limit=1)
+            if achou:
+                return env["fiscal.grupo_tributacao"].browse([gid]), achou
+            continue
+        for v in env["catalogo.grupo_vinculo"].search(Filter.and_(*conds), limit=10):
+            g = env["fiscal.grupo_tributacao"].browse([v.grupo_id])
+            if g and (g.uf or "").upper() in ("", uf):
+                return g, v
+    if gid:
+        return env["fiscal.grupo_tributacao"].browse([gid]), None
+    return None, None
+
+
+def mva_do_item(vinculo, grupo, aliq_nf) -> Decimal:
+    """MVA que vale para a compra: a do NCM/CEST pela alíquota interestadual da nota (4, 7 ou 12), ou a original."""
+    if vinculo is not None:
+        campo = {4: "mva_4", 7: "mva_7", 12: "mva_12"}.get(int(round(float(aliq_nf or 0))), "mva_original")
+        v = _d(getattr(vinculo, campo, None))
+        if v <= 0:
+            v = _d(getattr(vinculo, "mva_original", None))
+        if v > 0:
+            return v
+    return _d(getattr(grupo, "mva_percentual", 0)) if grupo else Decimal("0")
+
+
+def produto_tributado_no_estado(prod) -> bool:
+    """Produto tributado no estado: CST de saída 00, 20 ou 51 e alíquota numérica maior que zero.
+
+    FF (substituição tributária), II (isento) e NN (não tributado) não contam. A antecipação (AT) só vale para ele."""
+    if not prod:
+        return False
+    cst = str(getattr(prod, "icms_cst_csosn", "") or "").strip()
+    aliq = str(getattr(prod, "icms_aliquota", "") or "").strip().replace(",", ".")
+    try:
+        return cst in ("00", "20", "51") and float(aliq) > 0
+    except ValueError:
+        return False
+
+
+def _modo_apuracao(env, nota, grupo) -> str | None:
+    """Qual apuração vale para o item: a empresa pode apurar ST, AT e DIFAL ao mesmo tempo.
+
+    * nota de uso e consumo ou imobilizado → DIFAL (se ligado);
+    * nota normal (revenda) → o que o grupo de tributação manda (ST ou AT), se a empresa apura aquele;
+      grupo sem escolha: vale o único ligado, ou o ICMS ST quando os dois estão ligados."""
+    from mooduo.addons.mooduo_settings.models import get_value
+
+    ligado = {k: bool(get_value(env, f"entrada.apurar_{k_}")) for k, k_ in
+              (("st", "st"), ("antecipacao", "antecipacao"), ("difal", "difal"))}
+    if (nota.tipo_nota or "normal") != "normal":
+        return "difal" if ligado["difal"] else None
+    escolha = getattr(grupo, "apuracao_icms", None) if grupo else None
+    if escolha:
+        return escolha if ligado.get(escolha) else None
+    if ligado["st"]:
+        return "st"
+    return "antecipacao" if ligado["antecipacao"] else None
+
+
+def fiscal_do_item(env, nota, item, prod) -> dict:
+    """Grupo, créditos e ICMS apurado do item, conforme o regime da empresa e as configurações.
+
+    Sem imposto cadastrado para o NCM/CEST (nenhum grupo de tributação) nada é calculado.
+    Crédito de ICMS: regime normal + opção ligada + CST 00/10/20/70 com ICMS destacado → o custo cai no ICMS.
+    Simples Nacional e MEI nunca aproveitam. ICMS ST que veio na nota já está no valor da mercadoria.
+    Apuração (ST, AT ou DIFAL) só em compra interestadual sem ST na nota. O passo a passo vai em ``calculo``."""
+    from mooduo.addons.mooduo_settings.models import get_value
+
+    imp = item.impostos or {}
+    icms = (imp.get("icms") if isinstance(imp, dict) else None) or {}
+    cst = str(icms.get("cst") or "")
+    base = _d(icms.get("base")) or (_d(item.valor_total) - _d(item.desconto))
+    aliq = _d(icms.get("aliquota"))
+    proprio = _d(icms.get("valor"))
+    st = _d(icms.get("st_valor"))
+    zero = Decimal("0")
+    grupo, vinculo = grupo_do_item(env, item, prod)
+    out = {"grupo_tributacao_id": grupo.id if grupo else None, "icms_credito": zero, "icms_apurado": zero,
+           "custo_adicional": zero, "apuracao": None, "pis_credito": zero, "cofins_credito": zero}
+    calc = {"grupo": grupo.nome if grupo else None, "modo": None, "base": str(base), "aliq_nf": str(aliq), "icms_proprio": str(proprio),
+            "interestadual": str(item.cfop_xml or "").startswith("6"), "motivo": ""}
+    out["calculo"] = calc
+    if not grupo:
+        calc["motivo"] = "Sem imposto cadastrado para o NCM/CEST deste item: nada é calculado."
+        return out
+    empresa = env["core.company"].browse([env.company_id]) if env.company_id else None
+    regime = getattr(empresa, "regime_tributario", "simples") if empresa else "simples"
+    if get_value(env, "entrada.aproveitar_credito_icms") and regime == "normal" and cst in CST_CREDITO and proprio > 0:
+        out["icms_credito"] = proprio
+    if get_value(env, "entrada.aproveitar_credito_pis_cofins") and regime == "normal":
+        liquido = _d(item.valor_total) - _d(item.desconto) - proprio            # sem o ICMS destacado na base
+        if liquido > 0:
+            if str(getattr(grupo, "pis_cst_entrada", "") or "") in CST_CREDITO_PIS_COFINS:
+                out["pis_credito"] = (liquido * _d(getattr(grupo, "pis_percentual_entrada", 0)) / 100).quantize(
+                    Decimal("0.01"), ROUND_HALF_UP)
+            if str(getattr(grupo, "cofins_cst_entrada", "") or "") in CST_CREDITO_PIS_COFINS:
+                out["cofins_credito"] = (liquido * _d(getattr(grupo, "cofins_percentual_entrada", 0)) / 100).quantize(
+                    Decimal("0.01"), ROUND_HALF_UP)
+    if not calc["interestadual"]:
+        calc["motivo"] = "Compra do mesmo estado: não há ICMS ST, AT nem DIFAL a apurar."
+        return out
+    if st > 0:
+        calc["motivo"] = "O ICMS ST veio na nota: já está no valor da mercadoria, nada a apurar."
+        return out
+    modo = _modo_apuracao(env, nota, grupo)
+    if not modo:
+        calc["motivo"] = "Apuração desligada para este tipo de nota (Configurações › Entrada de NF-e)."
+        return out
+    if modo == "antecipacao":
+        fonte = grupo if getattr(grupo, "icms_cst_csosn", None) else prod
+        if not produto_tributado_no_estado(fonte):
+            calc["modo"], calc["motivo"] = modo, "Produto não tributado no estado: a antecipação (AT) não se aplica."
+            return out
+    if base <= 0 or not empresa:
+        return out
+    interna = _aliquota_interna(env, getattr(empresa, "uf", ""))
+    if interna <= 0:
+        calc["motivo"] = "Sem alíquota interna cadastrada para o estado da empresa."
+        return out
+    mva = mva_do_item(vinculo, grupo, aliq) if modo in ("st", "antecipacao") else zero
+    if modo in ("st", "antecipacao") and mva <= 0:
+        calc["modo"], calc["motivo"] = modo, "Sem MVA cadastrado para o NCM/CEST (grupo de tributação): a apuração não é calculada."
+        return out
+    base_mva = base * (1 + mva / 100)
+    if modo in ("st", "antecipacao"):
+        cheio = base_mva * interna / 100
+        devido = cheio - proprio
+    else:                                                      # difal
+        cheio = base * interna / 100
+        devido = cheio - base * aliq / 100
+    calc.update(modo=modo, mva=str(mva), base_mva=str(base_mva.quantize(Decimal("0.01"))), aliq_interna=str(interna),
+                icms_cheio=str(cheio.quantize(Decimal("0.01"))))
+    devido = max(devido, zero).quantize(Decimal("0.01"), ROUND_HALF_UP)
+    calc["devido"] = str(devido)
+    if devido > 0:
+        out["icms_apurado"], out["apuracao"] = devido, modo
+        out["custo_adicional"] = devido if modo in ("st", "difal") else zero
+    else:
+        calc["motivo"] = "O ICMS próprio da nota já cobre o ICMS devido: nada a apurar."
+    return out
 
 
 def recalcular_item(env, nota, item) -> None:
@@ -266,42 +509,209 @@ def recalcular_item(env, nota, item) -> None:
     imp = item.impostos or {}
     ipi = _d(((imp.get("ipi") or {}).get("valor")))
     st = _d(((imp.get("icms") or {}).get("st_valor")))
-    total = _d(item.valor_total) - _d(item.desconto) + ipi + st + _d(item.frete_rateado) + _d(item.outras_rateado)
-    custo = (total / qtd) if qtd > 0 else None
-    vals = {"qtd_estoque": qtd, "custo_unitario": custo}
     prod = env["core.produto"].browse([item.produto_id]) if item.produto_id else None
+    fisc = fiscal_do_item(env, nota, item, prod)
+    total = (_d(item.valor_total) - _d(item.desconto) + ipi + st + _d(item.frete_rateado) + _d(item.outras_rateado)
+             - fisc["icms_credito"] - fisc["pis_credito"] - fisc["cofins_credito"]
+             + fisc["custo_adicional"])               # crédito reduz o custo; ST/DIFAL apurados aumentam
+    custo = (total / qtd) if qtd > 0 else None
+    vals = {"qtd_estoque": qtd, "custo_unitario": custo, **fisc}
     if prod and custo is not None:
-        vals.update(_sugerir(prod, custo))
+        if item.preco_recalculado and (item.margem_varejo is not None or item.margem_atacado is not None):
+            vals.update(_precos_pelas_margens(prod, custo, item.margem_varejo, item.margem_atacado))
+        else:
+            vals.update(_sugerir(prod, custo, env))
     elif not prod:
-        vals.update(varejo_sugerido=None, atacado_sugerido=None)
+        vals.update(varejo_sugerido=None, atacado_sugerido=None, margem_varejo=None, margem_atacado=None)
     item.write(vals)
 
 
-def _sugerir(prod, custo: Decimal) -> dict:
-    """Preço de venda sugerido: custo × (1 + margem). Sem margem cadastrada, mantém o preço de hoje."""
+def _base_custo(prod, custo: Decimal, tipo: str) -> Decimal:
+    """Custo de formação (compra + percentuais do produto). É a base da margem."""
     from mooduo.addons.mooduo_catalogo.campos import calc_custo
 
     row = dict(prod._records[0])
     row["valor_compra"] = custo
+    try:
+        return calc_custo(row, tipo)
+    except Exception:  # noqa: BLE001 — produto sem os campos de custo
+        return _q2(custo)
+
+
+def margem_padrao(env, tipo: str) -> Decimal:
+    """Formação de preço padrão da empresa (Configurações › Entrada de NF-e): margem de varejo ou de atacado."""
+    try:
+        from mooduo.addons.mooduo_settings.models import get_value
+
+        return _d(get_value(env, f"entrada.margem_{tipo}_padrao"))
+    except Exception:  # noqa: BLE001 — sem a configuração, vale só a margem do produto
+        return Decimal("0")
+
+
+def _sugerir(prod, custo: Decimal, env=None) -> dict:
+    """Preço de venda sugerido: custo × (1 + margem). Sem margem no produto vale a margem padrão da empresa;
+    sem nenhuma das duas, mantém o preço de hoje."""
+    row = prod._records[0]
     out = {}
     for tipo, margem_campo, atual, alvo in (("varejo", "margem_varejo", "preco_base", "varejo_sugerido"),
                                             ("atacado", "margem_atacado", "preco_atacado", "atacado_sugerido")):
         margem = _d(row.get(margem_campo))
-        try:
-            base = calc_custo(row, tipo)
-        except Exception:  # noqa: BLE001 — produto sem os campos de custo
-            base = custo
+        if margem <= 0 and env is not None:
+            margem = margem_padrao(env, tipo)
+        base = _base_custo(prod, custo, tipo)
         out[alvo] = _q2(base * (1 + margem / 100)) if margem > 0 else (_d(row.get(atual)) if row.get(atual) is not None else None)
     return out
 
 
-def formar_preco(env, nota, item):
-    """Aplica o preço sugerido ao item (o operador viu atual × sugerido antes)."""
+def _num(v) -> Decimal | None:
+    if v in (None, ""):
+        return None
+    t = str(v).strip().replace(" ", "")
+    if not t:
+        return None
+    if "," in t:
+        t = t.replace(".", "").replace(",", ".")
+    try:
+        return Decimal(t)
+    except Exception as exc:  # noqa: BLE001
+        raise EntradaErro("Informe a margem e o preço com números. Ex.: 35,00 ou 12,90.") from exc
+
+
+def formacao_preco(env, item) -> dict | None:
+    """O que a tela de formação mostra: base, margem e preço de varejo e de atacado."""
+    if not item.produto_id or item.custo_unitario is None:
+        return None
+    prod = env["core.produto"].browse([item.produto_id])
+    if not prod:
+        return None
+    row = item._records[0]
+    prod_row = prod._records[0]
+    out = {}
+    for tipo, margem_item, preco_item, margem_prod in (
+            ("varejo", "margem_varejo", "varejo_sugerido", "margem_varejo"),
+            ("atacado", "margem_atacado", "atacado_sugerido", "margem_atacado")):
+        margem = row.get(margem_item)
+        if margem is None:
+            margem = prod_row.get(margem_prod)
+        if not margem or _d(margem) <= 0:                     # sem margem no produto: vale a formação de preço padrão
+            padrao = margem_padrao(env, tipo)
+            margem = padrao if padrao > 0 else margem
+        out[tipo] = {"base": _base_custo(prod, item.custo_unitario, tipo),
+                     "margem": margem, "preco": row.get(preco_item)}
+    return out
+
+
+def _precos_pelas_margens(prod, custo, margem_varejo, margem_atacado) -> dict:
+    """Mantém a margem escolhida e refaz o preço quando o custo muda (frete, conversão)."""
+    out = {}
+    for tipo, margem, campo in (("varejo", margem_varejo, "varejo_sugerido"),
+                                ("atacado", margem_atacado, "atacado_sugerido")):
+        if margem is None:
+            continue
+        base = _base_custo(prod, custo, tipo)
+        if base > 0:
+            out[campo] = _q2(base * (1 + _d(margem) / 100))
+    return out
+
+
+def _cfop4(v) -> str | None:
+    d = "".join(c for c in str(v or "") if c.isdigit())
+    return d if len(d) == 4 else None
+
+
+def cfop_de_entrada(env, cfop_xml) -> str | None:
+    """CFOP de entrada do CFOP do fornecedor: a regra cadastrada, ou 5→1, 6→2, 7→3."""
+    codigo = _cfop4(cfop_xml)
+    if not codigo:
+        return None
+    if "entrada.cfop_regra" in env:
+        regras = [r for r in env["entrada.cfop_regra"].search(Filter.and_(
+            Filter.eq("cfop_saida", codigo), Filter.eq("ativo", True))) if r.cfop_entrada]
+        propria = next((r for r in regras if r.company_id == env.company_id), None)
+        compartilhada = next((r for r in regras if r.company_id is None), None)
+        escolha = propria or compartilhada
+        if escolha:
+            return _cfop4(escolha.cfop_entrada)
+    troca = {"5": "1", "6": "2", "7": "3"}
+    if codigo[0] in troca:
+        return troca[codigo[0]] + codigo[1:]
+    return None
+
+
+def _preencher_cfop_item(env, item) -> None:
+    """Completa o que a ação automática não preencheu.
+
+    O produto manda quando ele tem CFOP de entrada. Senão, se o item ainda está vazio,
+    vale a regra (ou 5→1, 6→2, 7→3). A ação do Studio roda antes e usa a mesma regra.
+    """
+    item = env["entrada.item"].browse([item.id])
+    if not item:
+        return
+    if item.produto_id:
+        prod = env["core.produto"].browse([item.produto_id])
+        do_produto = _cfop4(prod.cfop_entrada) if prod and _tem(prod, "cfop_entrada") else None
+        if do_produto:
+            if (item.cfop_entrada or "").strip() != do_produto:
+                item.write({"cfop_entrada": do_produto})
+            return
+    if (item.cfop_entrada or "").strip():
+        return
+    destino = cfop_de_entrada(env, item.cfop_xml)
+    if destino:
+        item.write({"cfop_entrada": destino})
+
+
+def aplicar_cfop(env, nota) -> None:
+    """Preenche o CFOP de entrada da nota e dos itens que a ação automática deixou vazios."""
+    nota = env["entrada.nota"].browse([nota.id])
+    if not nota or nota.estado != "rascunho":
+        return
+    for it in env["entrada.item"].search(Filter.eq("nota_id", nota.id), order="n"):
+        _preencher_cfop_item(env, it)
+    nota = env["entrada.nota"].browse([nota.id])
+    if (nota.cfop_entrada or "").strip():
+        return
+    primeiro = next((it.cfop_entrada for it in env["entrada.item"].search(
+        Filter.eq("nota_id", nota.id), order="n") if it.cfop_entrada), None)
+    if primeiro:
+        nota.write({"cfop_entrada": primeiro})
+
+
+def formar_preco(env, nota, item, **dados):
+    """Grava margem e preço. Margem recalcula o preço; preço recalcula a margem. A confirmação leva os dois ao produto."""
     _so_rascunho(nota)
     if not item.produto_id:
         raise EntradaErro("Ligue o item a um produto antes de formar o preço.")
-    item.write({"preco_recalculado": True})
-    return item
+    prod = env["core.produto"].browse([item.produto_id])
+    custo = item.custo_unitario
+    if custo is None:
+        raise EntradaErro("O item ainda não tem custo. Confira a quantidade.")
+    vals = {"preco_recalculado": True}
+    for tipo, margem_nome, preco_nome, campo_preco, campo_margem in (
+            ("varejo", "margem_varejo", "varejo", "varejo_sugerido", "margem_varejo"),
+            ("atacado", "margem_atacado", "atacado", "atacado_sugerido", "margem_atacado")):
+        if margem_nome not in dados and preco_nome not in dados:
+            continue
+        margem = _num(dados.get(margem_nome))
+        preco = _num(dados.get(preco_nome))
+        if margem is None and preco is None:
+            continue
+        base = _base_custo(prod, custo, tipo)
+        if base <= 0:
+            raise EntradaErro("O custo de formação está zerado. Não dá para calcular a margem.")
+        if (dados.get(f"ancora_{tipo}") or "").strip() == "margem" and margem is not None:
+            preco = _q2(base * (1 + margem / 100))
+        elif preco is not None:
+            margem = _q2((preco / base - 1) * 100)
+            preco = _q2(preco)
+        else:
+            preco = _q2(base * (1 + margem / 100))
+        if preco < 0:
+            raise EntradaErro("O preço não pode ser negativo.")
+        vals[campo_preco] = preco
+        vals[campo_margem] = _q2(margem)
+    item.write(vals)
+    return env["entrada.item"].browse([item.id])
 
 
 def editar_item(env, nota, item, *, cfop_entrada=None, gtin=None, ncm=None, cest=None):
@@ -370,14 +780,25 @@ def configurar(env, nota, **opcoes):
     """Grava as escolhas da tela (rateios, o que atualizar, CFOP/natureza, ponto…) e recalcula."""
     _so_rascunho(nota)
     permitido = {"cfop_entrada", "natureza_entrada", "tipo_nota", "forma_pgto_sped", "data_entrega", "responsavel",
-                 "tipo_conta", "grupo_despesa", "subgrupo_despesa", "ponto_id", "rateio_frete_modo", "rateio_frete",
+                 "tipo_conta", "grupo_despesa", "subgrupo_despesa", "ponto_id", "responsavel_id", "rateio_frete_modo", "rateio_frete",
                  "rateio_outras_modo", "rateio_outras", "atualizar_cadastro", "atualizar_ncm", "atualizar_cest",
-                 "atualizar_precos", "fatura_adiada"}
+                 "atualizar_precos", "fatura_adiada", "frete_conferido"}
     ruim = set(opcoes) - permitido
+    if "tipo_nota" in opcoes:
+        tn = (opcoes["tipo_nota"] or "normal").strip().lower().replace(" e ", "_").replace(" ", "_")
+        if tn not in ("normal", "uso_consumo", "imobilizado"):
+            raise EntradaErro("Tipo da NF-e: escolha Normal, Uso e Consumo ou Imobilizado.")
+        opcoes["tipo_nota"] = tn
     if ruim:
         raise EntradaErro(f"Opção desconhecida: {', '.join(sorted(ruim))}")
+    antes = nota.cfop_entrada or None
+    if "responsavel_id" in opcoes:                           # o texto acompanha o comprador escolhido
+        comprador = env["core.parceiro"].browse([opcoes["responsavel_id"]]) if opcoes["responsavel_id"] else None
+        if comprador is not None and not comprador:
+            raise EntradaErro("Comprador não encontrado.")
+        opcoes["responsavel"] = comprador.display_name if comprador else None
     nota.write(opcoes)
-    if "cfop_entrada" in opcoes:
+    if "cfop_entrada" in opcoes and (opcoes["cfop_entrada"] or None) != antes:
         env["entrada.item"].search(Filter.eq("nota_id", nota.id)).write({"cfop_entrada": opcoes["cfop_entrada"] or None})
     recalcular_nota(env, nota)
     return env["entrada.nota"].browse([nota.id])
@@ -435,6 +856,7 @@ def abrir_de_xml(env, xml, *, documento_id=None):
             criar_fornecedor(env, env["entrada.nota"].browse([nota.id]))
         except EntradaErro:
             recalcular_nota(env, nota)
+    aplicar_cfop(env, env["entrada.nota"].browse([nota.id]))
     return env["entrada.nota"].browse([nota.id])
 
 
@@ -443,6 +865,61 @@ def _json(v):
 
 
 # --------------------------------------------------------------------------- pendências e confirmação
+def ctes_da_nota(env, nota) -> list[dict]:
+    """CT-e (frete) já baixados em Notas recebidas que citam a chave desta NF-e.
+
+    Cada item: chave, número, transportadora, emissão, valor da prestação e quantas NF-e o CT-e leva."""
+    if "dfe.documento" not in env or not (nota.chave or "").strip():
+        return []
+    from mooduo.addons.mooduo_dfe import leitura
+
+    out = []
+    docs = env["dfe.documento"].search(Filter.and_(Filter.eq("tipo", "cte"), Filter.ilike("xml", nota.chave)), limit=20)
+    for d in docs:
+        ficha = leitura.ler(d.xml)
+        if ficha.get("erro") or nota.chave not in (ficha.get("notas_ligadas") or []):
+            continue
+        if (d.situacao or "").lower().startswith("cancel"):
+            continue
+        valor = _d((ficha.get("totais") or {}).get("Valor da prestação"))
+        emit = ficha.get("emitente") or {}
+        out.append({"id": d.id, "chave": d.chave, "numero": ficha.get("numero") or d.numero, "serie": ficha.get("serie") or d.serie,
+                    "transportadora": (emit.get("nome") if isinstance(emit, dict) else None) or d.nome_emitente or "",
+                    "emissao": d.data_documento, "valor": valor, "notas": len(ficha.get("notas_ligadas") or [])})
+    return out
+
+
+def frete_pendente(env, nota) -> list[dict]:
+    """CT-e da NF-e quando o frete ainda não foi indicado (nem conferido como sem frete). Vazio se está tudo certo."""
+    ctes = ctes_da_nota(env, nota)
+    if ctes and _d(nota.rateio_frete) <= 0 and not nota.frete_conferido:
+        return ctes
+    return []
+
+
+def indicar_frete_cte(env, nota, acao: str = "usar"):
+    """Resolve o frete do CT-e: ``usar`` leva a soma dos CT-e para o frete a ratear; ``sem_frete`` confirma que não há frete."""
+    _so_rascunho(nota)
+    ctes = ctes_da_nota(env, nota)
+    if not ctes:
+        raise EntradaErro("Esta NF-e não tem CT-e baixado em Notas recebidas.")
+    if acao == "sem_frete":
+        return configurar(env, nota, frete_conferido=True)
+    total = sum((c["valor"] for c in ctes), Decimal("0"))
+    if total <= 0:
+        raise EntradaErro("O CT-e não trouxe o valor do frete. Digite o valor em Opções da entrada.")
+    return configurar(env, nota, rateio_frete=total, rateio_frete_modo="valor", frete_conferido=True)
+
+
+def garantir_ponto(env, nota) -> None:
+    """O ponto de estoque não é mais uma escolha na tela: a entrada usa o primeiro ponto ativo (o Principal)."""
+    if nota.ponto_id or nota.estado != "rascunho" or "estoque.ponto" not in env:
+        return
+    ponto = next(iter(env["estoque.ponto"].search(Filter.eq("ativo", True), order="nome", limit=1)), None)
+    if ponto is not None:
+        nota.write({"ponto_id": ponto.id})
+
+
 def pendencias(env, nota) -> list[str]:
     out = []
     if not nota.fornecedor_id:
@@ -451,6 +928,11 @@ def pendencias(env, nota) -> list[str]:
         out.append("CFOP de entrada vazio: informe o CFOP com que a empresa lança esta nota.")
     if not nota.ponto_id:
         out.append("Ponto de estoque não escolhido.")
+    cte = frete_pendente(env, nota)
+    if cte:
+        total = sum((c["valor"] for c in cte), Decimal("0"))
+        out.append(f"Esta NF-e teve CT-e (frete de R$ {total:,.2f}): indique o frete ou confirme que não há frete."
+                   .replace(",", "X").replace(".", ",").replace("X", "."))
     for it in env["entrada.item"].search(Filter.eq("nota_id", nota.id), order="n"):
         rotulo = f"Item {it.n} ({it.descricao or it.codigo_fornecedor})"
         if not it.produto_id:
@@ -466,6 +948,8 @@ def confirmar(env, nota):
     """Grava a entrada numa única transação: estoque, custo e preço, vínculo do fornecedor, conferência e parcelas."""
     nota = env["entrada.nota"].browse([nota.id])
     _so_rascunho(nota)
+    garantir_ponto(env, nota)
+    nota = env["entrada.nota"].browse([nota.id])
     faltas = pendencias(env, nota)
     if faltas:
         raise EntradaErro("Falta resolver antes de confirmar:\n- " + "\n- ".join(faltas))
@@ -483,11 +967,16 @@ def confirmar(env, nota):
         _atualizar_produto(env, nota, it)
         _gravar_vinculo_fornecedor(env, nota, it)
     nota.write({"estado": "confirmada", "confirmado_em": agora})
-    from . import conferencia
+    if conferencia_habilitada(env):
+        from . import conferencia
 
-    conferencia.criar(env, nota)
-    if not nota.fatura_adiada:
+        conferencia.criar(env, nota)
+    adiada = bool(nota.fatura_adiada)
+    if not adiada:
         gerar_parcelas(env, nota)
+    from mooduo.addons.mooduo_fatura.servico import vincular_entrada
+
+    vincular_entrada(env, nota, lancar_fatura=not adiada)
     return env["entrada.nota"].browse([nota.id])
 
 
@@ -499,9 +988,14 @@ def _date(v):
 
 
 def _atualizar_produto(env, nota, it) -> None:
+    """Custo e preço vão para o produto quando o item foi marcado na formação, ou quando a nota pede.
+
+    O interruptor da nota cobre o custo de todo item. O preço sugerido entra junto quando a formação
+    marcou o item — a tela diz que isso vale na confirmação, mesmo com o interruptor desligado.
+    """
     prod = env["core.produto"].browse([it.produto_id])
     vals = {}
-    if nota.atualizar_precos and it.custo_unitario is not None:
+    if (nota.atualizar_precos or it.preco_recalculado) and it.custo_unitario is not None:
         if _tem(prod, "valor_compra_anterior") and _tem(prod, "valor_compra"):
             vals["valor_compra_anterior"] = prod.valor_compra
         if _tem(prod, "valor_compra"):
@@ -509,8 +1003,12 @@ def _atualizar_produto(env, nota, it) -> None:
         if it.preco_recalculado:
             if it.varejo_sugerido is not None:
                 vals["preco_base"] = it.varejo_sugerido
+            if it.margem_varejo is not None and _tem(prod, "margem_varejo"):
+                vals["margem_varejo"] = it.margem_varejo
             if it.atacado_sugerido is not None and _tem(prod, "preco_atacado"):
                 vals["preco_atacado"] = it.atacado_sugerido
+            if it.margem_atacado is not None and _tem(prod, "margem_atacado"):
+                vals["margem_atacado"] = it.margem_atacado
     if nota.atualizar_ncm and it.ncm and _tem(prod, "ncm_id") and "fiscal.ncm" in env:
         n = env["fiscal.ncm"].search(Filter.eq("codigo", it.ncm), limit=1)
         if n:
@@ -565,6 +1063,9 @@ def gerar_fatura_adiada(env, nota):
     nota = env["entrada.nota"].browse([nota.id])
     if nota.estado != "confirmada":
         raise EntradaErro("Só uma nota confirmada gera a fatura.")
+    from mooduo.addons.mooduo_fatura.servico import vincular_entrada
+
+    vincular_entrada(env, nota, lancar_fatura=True)
     nota.write({"fatura_adiada": False})
     return gerar_parcelas(env, nota)
 
@@ -584,6 +1085,9 @@ def estornar(env, nota):
          "criado_em": agora} for m in originais])
     env["entrada.parcela"].search(Filter.and_(Filter.eq("nota_id", nota.id), Filter.eq("situacao", "aberta"))).write(
         {"situacao": "cancelada"})
+    from mooduo.addons.mooduo_fatura.servico import desfazer_entrada
+
+    desfazer_entrada(env, nota)
     nota.write({"estado": "estornada"})
     from . import conferencia
 

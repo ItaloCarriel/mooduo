@@ -31,6 +31,8 @@ def test_fluxo_pelas_telas(web, conn, companies):
     try:
         # o app aparece na grade e a lista abre vazia, com o botão de entrar pela nota recebida
         assert "Entrada de mercadoria" in web.get("/").text
+        tabela = web.get("/entrada/tabelas/cfops?q=1.102").text
+        assert "1102" in tabela and "Compra para comercialização" in tabela
         t = web.get("/entrada").text
         assert "Dar entrada" in t and "/dfe?aba=nfe" in t
 
@@ -59,7 +61,7 @@ def test_fluxo_pelas_telas(web, conn, companies):
         assert r3.status_code == 303 and r3.headers["location"] == base
         assert "1102" in web.get(f"{base}/item/1?modal=1").text
         # fornecedor cadastrado sozinho ao abrir a entrada; sem CNPJ/IE/endereço na tela
-        assert "Cadastrado" in nota and "Cadastrar este fornecedor" not in nota
+        assert "Sem cadastro" not in nota and "/clientes/" in nota and "Cadastrar este fornecedor" not in nota
         # um clique cadastra todos os produtos; não cria duplicado se repetir
         r2 = web.post(f"{base}/produtos/cadastrar-todos", follow_redirects=False)
         assert r2.status_code in (302, 303)
@@ -74,7 +76,9 @@ def test_fluxo_pelas_telas(web, conn, companies):
             env.conn.execute("DELETE FROM entrada_nota WHERE chave = %s", (CHAVE,))
             env.conn.execute("DELETE FROM dfe_documento WHERE nsu = %s", ("000000000009001",))
             # o fornecedor e os produtos cadastrados sozinhos pela entrada não podem vazar para os outros testes
+            env.conn.execute("WITH r AS (DELETE FROM catalogo_produto_referencia_fornecedor WHERE referencia IN ('RC25', 'SAL1') "
+                             "RETURNING produto_id) DELETE FROM core_produto WHERE id IN (SELECT produto_id FROM r) "
+                             "OR sku IN ('RC25', 'SAL1')")
             env.conn.execute("DELETE FROM core_parceiro WHERE cpf_cnpj IN ('12345678000195', '12.345.678/0001-95')")
-            env.conn.execute("DELETE FROM core_produto WHERE sku IN ('RC25', 'SAL1')")
             env.conn.execute("DELETE FROM fiscal_cest WHERE codigo = '1700100'")
             env.conn.execute("DELETE FROM fiscal_ncm WHERE codigo IN ('23099090', '25010020')")

@@ -96,7 +96,8 @@
   document.addEventListener("click", function (ev) {
     drops.forEach(function (d) { if (d.open && !d.contains(ev.target)) d.open = false; });
     $$("[data-searchview]").forEach(function (sv) {
-      if (!sv.contains(ev.target)) togglePanel(sv, false);
+      var foco = document.activeElement;
+      if (!sv.contains(ev.target) && !(foco && sv.contains(foco) && /^(date|select-one)$/.test(foco.type))) togglePanel(sv, false);
     });
   });
   document.addEventListener("keydown", function (ev) {
@@ -170,6 +171,47 @@
     h.addEventListener("click", function () { h.closest("[data-group]").classList.toggle("collapsed"); });
   });
 
+  // Link para o registro de outro módulo mantém o módulo atual (como no Odoo): leva ?app=<módulo> na URL.
+  function comApp(url) {
+    var app = document.body.dataset.app;
+    if (!app || /[?&]app=/.test(url)) return url;
+    return url + (url.indexOf("?") < 0 ? "?" : "&") + "app=" + encodeURIComponent(app);
+  }
+  // Migalhas encadeadas (como no Odoo): quem abre um registro a partir de outro vê o caminho inteiro, cada parte com link.
+  function lerTrilha() { try { return JSON.parse(sessionStorage.getItem("mooduoTrail") || "null"); } catch (e) { return null; } }
+  function gravarTrilha(t) { try { if (t && t.length) sessionStorage.setItem("mooduoTrail", JSON.stringify(t)); else sessionStorage.removeItem("mooduoTrail"); } catch (e) { /* sem storage */ } }
+  function migalhasAtuais() {
+    var ol = $(".o-breadcrumb");
+    return ol ? $$("li", ol).map(function (li) { var l = $("a", li); return { t: li.textContent.trim(), u: l ? l.getAttribute("href") : location.pathname + location.search }; }) : [];
+  }
+  document.addEventListener("click", function (ev) {
+    var a = ev.target.closest && ev.target.closest("a.o-rel-link, a.o-rel-tag-link, a.o-grid-go, .o-button-box a[href], a[data-trail]");
+    if (a) { gravarTrilha(migalhasAtuais()); a.setAttribute("href", comApp(a.getAttribute("href"))); }
+  }, true);
+  // Linha de lista/grade com data-row-href: clicar abre o registro dela (tela cheia), como no Odoo.
+  document.addEventListener("click", function (ev) {
+    var tr = ev.target.closest && ev.target.closest("tr[data-row-href]");
+    if (!tr || ev.defaultPrevented || ev.target.closest("a, button, input, select, textarea, label, .o-rel")) return;
+    gravarTrilha(migalhasAtuais());
+    var ir = document.createElement("a");                 // passa pela navegação sem recarregar (spa.js)
+    ir.href = comApp(tr.dataset.rowHref); document.body.appendChild(ir); ir.click(); ir.remove();
+  });
+  (function montarMigalhas() {
+    var ol = $(".o-breadcrumb"), tr = lerTrilha();
+    if (!ol) return;
+    if (!tr || !/[?&]app=/.test(location.search)) { gravarTrilha(null); return; }
+    var atual = migalhasAtuais(); atual = atual[atual.length - 1];
+    while (ol.firstChild) ol.removeChild(ol.firstChild);
+    tr.forEach(function (m, i) {
+      var li = document.createElement("li"), l = document.createElement("a");
+      l.href = m.u; l.textContent = m.t;
+      l.addEventListener("click", function () { gravarTrilha(tr.slice(0, i)); });
+      li.appendChild(l); ol.appendChild(li);
+    });
+    var fim = document.createElement("li"); fim.className = "active"; fim.setAttribute("aria-current", "page");
+    fim.textContent = atual ? atual.t : ""; ol.appendChild(fim);
+  })();
+
   // Notebook (abas). Sem JS, todas as páginas ficam visíveis.
   $$("[data-tabs]").forEach(function (nb) {
     var tabs = $$("[data-tab]", nb), pages = $$("[data-tab-page]", nb);
@@ -195,7 +237,22 @@
     var apply = function () {
       els.forEach(function (el) {
         var p = el.dataset.showif.split("=");
-        el.hidden = p[1].split("|").indexOf(value(p[0])) < 0;
+        var hide = p[1].split("|").indexOf(value(p[0])) < 0;
+        el.hidden = hide;
+        if (!hide && el.hasAttribute("data-tab-page")) {      // página de aba: só aparece se for a aba ativa (não volta para a primeira)
+          var nbk = el.closest("[data-tabs]"), atv = nbk && $("[data-tab].active", nbk);
+          if (atv && atv.dataset.tab !== el.dataset.tabPage) el.hidden = true;
+        }
+        $$("input, select, textarea", el).forEach(function (inp) {
+          inp.disabled = hide;
+          if (!inp.id) return;
+          if (!inp.dataset.showifId) inp.dataset.showifId = inp.id;
+          inp.id = hide ? inp.dataset.showifId + "-off" : inp.dataset.showifId;
+        });
+        $$("label[for]", el).forEach(function (lb) {
+          if (!lb.dataset.showifFor) lb.dataset.showifFor = lb.getAttribute("for");
+          lb.setAttribute("for", hide ? lb.dataset.showifFor + "-off" : lb.dataset.showifFor);
+        });
       });
       $$("[data-tabs]", f).forEach(function (nb) {
         var act = $("[data-tab].active", nb);
@@ -300,75 +357,453 @@
       if (ev.target.matches("[data-grid-del]")) ev.target.closest("tr").classList.toggle("is-deleted", ev.target.checked);
     });
   });
-  // Grades com busca: "Adicionar linha" abre uma janela para filtrar e marcar vários registros de uma vez.
-  var pickDlg = null;
-  function pickerDialog() {
-    if (pickDlg) return pickDlg;
-    pickDlg = document.createElement("dialog");
-    pickDlg.className = "o-modal o-modal-wide o-picker";
-    pickDlg.innerHTML = '<header><h2 data-pk-title></h2></header><div class="o-modal-body">' +
-      '<input type="search" data-pk-q placeholder="Buscar por código ou descrição" aria-label="Buscar" style="width:100%;margin-bottom:8px">' +
-      '<div class="o-grid" style="max-height:48vh;overflow:auto"><table class="o-grid-table"><thead><tr><th style="width:32px"><input type="checkbox" data-pk-all aria-label="Marcar todos"></th><th>Registro</th><th data-pk-subh></th></tr></thead><tbody data-pk-body></tbody></table></div>' +
-      '<div class="o-pk-more"><button type="button" class="o-btn o-btn-link" data-pk-more hidden>Carregar mais</button> <small class="o-muted" data-pk-count></small></div></div>' +
-      '<footer><button type="button" class="o-btn o-btn-primary" data-pk-ok>Selecionar</button><button type="button" class="o-btn o-btn-secondary" data-pk-cancel>Cancelar</button></footer>';
-    document.body.appendChild(pickDlg);
-    return pickDlg;
+  // many2one, many2many e a janela do one2many: digitar filtra, etiqueta sai com ×,
+  // e "Pesquisar mais" abre a busca com paginação. Vale para todo campo desses tipos.
+  var menu = null, menuBox = null, menuSeq = 0, buscaDlg = null, embedDlg = null, embedOnSave = null;
+  function relMenu() {
+    if (menu) return menu;
+    menu = document.createElement("div");
+    menu.className = "o-rel-menu"; menu.setAttribute("role", "listbox"); menu.hidden = true;
+    document.body.appendChild(menu);
+    return menu;
   }
+  function relFechar() {
+    if (!menu) return;
+    menu.hidden = true; menuBox = null;
+    $$(".o-rel-input[aria-expanded=true]").forEach(function (i) { i.setAttribute("aria-expanded", "false"); });
+  }
+  function relIds(box) {
+    return $$("input[type=hidden]", box).map(function (h) { return h.value; }).filter(Boolean);
+  }
+  function relUf(box) {
+    if (!box.dataset.ufField) return null;
+    var form = box.closest("form"), el = form && form.elements[box.dataset.ufField];
+    return el ? (el.value || "") : "";
+  }
+  function relUrl(box, q, offset, limit) {
+    var p = new URLSearchParams();
+    p.set("model", box.dataset.model || ""); p.set("q", q || "");
+    p.set("offset", String(offset || 0)); p.set("limit", String(limit || 8));
+    p.set("source", box.dataset.source || ""); p.set("field", box.dataset.field || "");
+    var uf = relUf(box); p.set("uf", uf == null ? "" : uf);
+    return "/api/relacao?" + p.toString();
+  }
+  function relIbge(box, ibge) {
+    if (!ibge) return;
+    var form = box.closest("form"), el = form && form.elements.municipio_ibge;
+    if (el && !el.disabled && !el.readOnly) el.value = ibge;
+  }
+  function relDefinir(box, id, label, ibge) {
+    var input = $(".o-rel-input", box);
+    if (box.dataset.rel === "many2many") {
+      if (relIds(box).indexOf(String(id)) >= 0) { if (input) input.value = ""; relFechar(); return; }
+      var tag = document.createElement("span"); tag.className = "o-rel-tag";
+      if (box.dataset.novo) {
+        var a = document.createElement("a");
+        a.className = "o-rel-tag-link"; a.title = "Abrir o registro";
+        a.href = box.dataset.novo.replace(/\/novo$/, "") + "/" + id; a.textContent = label || "";
+        tag.appendChild(a);
+      } else tag.appendChild(document.createTextNode(label || ""));
+      var x = document.createElement("button");
+      x.type = "button"; x.className = "o-rel-x"; x.dataset.relRemove = "1"; x.textContent = "×";
+      x.setAttribute("aria-label", "Remover " + (label || ""));
+      var h = document.createElement("input");
+      h.type = "hidden"; h.name = box.dataset.inputName || ""; h.value = id;
+      tag.appendChild(x); tag.appendChild(h);
+      input.parentNode.insertBefore(tag, input);
+      input.value = "";
+    } else {
+      input.value = label || "";
+      var hid = box.querySelector("input[type=hidden]");
+      if (hid) hid.value = id || "";
+      box.classList.toggle("has-value", !!id);
+      relIbge(box, ibge);
+    }
+    if (box.dataset.pendingNome) input.classList.add("o-lookup-filled");
+    input.setCustomValidity("");
+    var f = box.closest("form"); if (f) f.dispatchEvent(new Event("change", { bubbles: true }));
+    relFechar();
+    setTimeout(function () { input.classList.remove("o-lookup-filled"); }, 1600);
+  }
+  function relLimpar(box) {
+    var input = $(".o-rel-input", box), hid = box.querySelector("input[type=hidden]");
+    if (input) input.value = "";
+    if (hid && box.dataset.rel !== "many2many") hid.value = "";
+    delete box.dataset.pendingNome;
+  }
+  function relEscolherNome(box, name) {
+    var seq = (box._relSeq = (box._relSeq || 0) + 1);
+    box.dataset.pendingNome = name;
+    var input = $(".o-rel-input", box);
+    if (input) input.value = name;
+    if (box.dataset.rel !== "many2many") {
+      var hid = box.querySelector("input[type=hidden]"); if (hid) hid.value = "";
+    }
+    if (box.dataset.ufField && !relUf(box)) return;
+    fetch(relUrl(box, name, 0, 8), { credentials: "same-origin", headers: { Accept: "application/json" } })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (box._relSeq !== seq) return;
+        var want = semAcento(name);
+        var hit = (d.itens || []).filter(function (it) { return semAcento(it.label) === want; })[0];
+        if (hit) { relDefinir(box, hit.id, hit.label, hit.ibge); delete box.dataset.pendingNome; }
+      }).catch(function () {});
+  }
+  function relPosicionar(box) {
+    var ctrl = $(".o-rel-control", box) || box, r = ctrl.getBoundingClientRect();
+    var width = Math.max(r.width, 260);
+    menu.style.width = width + "px";
+    menu.style.left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8)) + "px";
+    menu.style.top = (r.bottom + 2) + "px";
+    if (r.bottom + 8 + menu.offsetHeight > window.innerHeight && r.top > menu.offsetHeight + 8) {
+      menu.style.top = (r.top - menu.offsetHeight - 2) + "px";
+    }
+  }
+  function relMarcar(el, label, q) {
+    el.textContent = "";
+    var j = q ? label.toLowerCase().indexOf(q.toLowerCase()) : -1;
+    if (!q || j < 0) { el.textContent = label; return; }
+    el.appendChild(document.createTextNode(label.slice(0, j)));
+    var b = document.createElement("b"); b.textContent = label.slice(j, j + q.length); el.appendChild(b);
+    el.appendChild(document.createTextNode(label.slice(j + q.length)));
+  }
+  function relMover(dir) {
+    var opts = $$("[data-rel-pick], [data-rel-action]", menu);
+    if (!opts.length) return;
+    var i = -1; opts.forEach(function (o, n) { if (o.classList.contains("is-active")) i = n; });
+    if (i >= 0) opts[i].classList.remove("is-active");
+    i = i < 0 ? (dir > 0 ? 0 : opts.length - 1) : (i + dir + opts.length) % opts.length;
+    opts[i].classList.add("is-active");
+    if (opts[i].scrollIntoView) opts[i].scrollIntoView({ block: "nearest" });
+  }
+  function relAcao(texto, acao) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "o-rel-action"; b.dataset.relAction = acao; b.textContent = texto;
+    return b;
+  }
+  function relAbrir(box, q) {
+    menuBox = box;
+    var m = relMenu(); m.hidden = false; m.innerHTML = "";
+    var input = $(".o-rel-input", box); if (input) input.setAttribute("aria-expanded", "true");
+    if (box.dataset.ufField && !relUf(box)) {
+      var aviso = document.createElement("div"); aviso.className = "o-rel-hint";
+      aviso.textContent = "Escolha o estado primeiro."; m.appendChild(aviso); relPosicionar(box); return;
+    }
+    var seq = ++menuSeq;
+    fetch(relUrl(box, q, 0, 8), { credentials: "same-origin", headers: { Accept: "application/json" } })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (seq !== menuSeq || menuBox !== box) return;
+        m.innerHTML = "";
+        var ja = box.dataset.rel === "many2many" ? relIds(box) : [];
+        var itens = (d.itens || []).filter(function (it) { return ja.indexOf(String(it.id)) < 0; });
+        var exato = q && itens.some(function (it) { return semAcento(it.label) === semAcento(q); });
+        itens.forEach(function (it) {
+          var b = document.createElement("button");
+          b.type = "button"; b.className = "o-rel-item"; b.dataset.relPick = it.id;
+          b.dataset.label = it.label || ""; if (it.ibge) b.dataset.ibge = it.ibge;
+          relMarcar(b, it.label || "", q); m.appendChild(b);
+        });
+        if (q && box.dataset.create && !exato) m.appendChild(relAcao("Criar \"" + q + "\"", "criar"));
+        if (q && box.dataset.novo) m.appendChild(relAcao("Criar e editar...", "editar"));
+        if ((d.total || 0) > 0) m.appendChild(relAcao("Pesquisar mais...", "mais"));
+        if (!m.childElementCount) {
+          var vazio = document.createElement("div"); vazio.className = "o-rel-hint";
+          vazio.textContent = "Nada encontrado."; m.appendChild(vazio);
+        }
+        var primeiro = $("[data-rel-pick], [data-rel-action]", m); if (primeiro) primeiro.classList.add("is-active");
+        relPosicionar(box);
+      }).catch(function () {
+        if (seq !== menuSeq) return;
+        m.innerHTML = ""; var vazio = document.createElement("div"); vazio.className = "o-rel-hint";
+        vazio.textContent = "Não foi possível buscar agora."; m.appendChild(vazio);
+      });
+    relPosicionar(box);
+  }
+  function relCriar(box, nome) {
+    fetch("/api/relacao", { method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ model: box.dataset.model, name: nome }) })
+      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+      .then(function (res) {
+        if (!res.ok || !res.d.id) { window.alert((res.d && res.d.mensagem) || "Não foi possível criar."); return; }
+        relDefinir(box, res.d.id, res.d.label, res.d.ibge);
+      }).catch(function () { window.alert("Não foi possível criar agora."); });
+  }
+  function abrirNovo(url, nome, onSave, titulo) {
+    if (!url) return;
+    embedOnSave = onSave || null;
+    if (!embedDlg) {
+      embedDlg = document.createElement("dialog");
+      embedDlg.className = "o-modal o-rel-embed";
+      embedDlg.innerHTML = '<header class="o-busca-head"><h2>Novo</h2><button type="button" class="o-busca-x" data-embed-x aria-label="Fechar">×</button></header><iframe data-embed-frame title="Novo cadastro"></iframe>';
+      document.body.appendChild(embedDlg);
+      $("[data-embed-x]", embedDlg).addEventListener("click", function () { embedDlg.close(); });
+    }
+    var h2 = $("h2", embedDlg); if (h2) h2.textContent = titulo || "Novo";
+    var sep = url.indexOf("?") >= 0 ? "&" : "?";
+    $("[data-embed-frame]", embedDlg).src = url + sep + "embed=1" + (nome ? "&nome=" + encodeURIComponent(nome) : "") + "&_=" + Date.now();
+    embedDlg.showModal();
+  }
+  // seta ao lado do campo: abre o registro escolhido numa janela, como a seta do Odoo
+  document.addEventListener("click", function (ev) {
+    var go = ev.target.closest && ev.target.closest("[data-rel-go]");
+    if (!go) return;
+    ev.preventDefault();
+    var box = go.closest(".o-rel"), hid = box && box.querySelector("input[type=hidden]");
+    if (!hid || !hid.value || !box.dataset.novo) return;
+    var base = box.dataset.novo.replace(/\/novo.*$/, "");
+    gravarTrilha(migalhasAtuais());
+    window.location = comApp(base + "/" + hid.value);    // a seta abre a tela toda do registro (não uma janela)
+  });
+  window.addEventListener("message", function (ev) {
+    if (ev.origin !== location.origin || !ev.data || typeof ev.data !== "object" || !("mooduoRel" in ev.data)) return;
+    if (!embedDlg || !embedDlg.open) return;
+    var rec = ev.data.mooduoRel, salvar = embedOnSave;
+    embedDlg.close(); embedOnSave = null;
+    if (rec && rec.id && salvar) salvar(rec);
+  });
+  function buscaDialog() {
+    if (buscaDlg) return buscaDlg;
+    buscaDlg = document.createElement("dialog");
+    buscaDlg.className = "o-modal o-busca";
+    buscaDlg.innerHTML = '<header class="o-busca-head"><h2 data-b-title>Busca</h2><button type="button" class="o-busca-x" data-b-x aria-label="Fechar">×</button></header>' +
+      '<div class="o-busca-bar"><div class="o-busca-search"><svg class="o-busca-lupa" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><input type="search" data-b-q placeholder="Buscar..." aria-label="Buscar"></div>' +
+      '<div class="o-busca-pager"><span data-b-range></span><button type="button" class="o-btn-icon" data-b-prev aria-label="Anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" class="o-btn-icon" data-b-next aria-label="Próxima"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div></div>' +
+      '<div class="o-busca-scroll"><table class="o-busca-table"><thead><tr data-b-head></tr></thead><tbody data-b-body></tbody></table><p class="o-busca-vazio" data-b-empty hidden>Nada encontrado.</p></div>' +
+      '<footer><button type="button" class="o-btn o-btn-primary" data-b-ok>Selecionar</button><button type="button" class="o-btn o-btn-secondary" data-b-novo hidden>Novo</button><button type="button" class="o-btn o-btn-secondary" data-b-fechar>Fechar</button></footer>';
+    document.body.appendChild(buscaDlg);
+    return buscaDlg;
+  }
+  function abrirBusca(cfg) {
+    var dlg = buscaDialog(), q = $("[data-b-q]", dlg), body = $("[data-b-body]", dlg), head = $("[data-b-head]", dlg);
+    var page = 0, timer = null, picked = {}, size = cfg.pageSize || 40;
+    $("[data-b-title]", dlg).textContent = "Busca: " + (cfg.titulo || "registros");
+    q.value = cfg.q || "";
+    $("[data-b-novo]", dlg).hidden = !cfg.novo;
+    function desenharHead(cols) {
+      head.innerHTML = "";
+      var th0 = document.createElement("th"); th0.className = "o-busca-check";
+      if (cfg.multi) {
+        var all = document.createElement("input"); all.type = "checkbox"; all.setAttribute("aria-label", "Marcar todos desta página");
+        all.addEventListener("change", function () {
+          $$("input[type=checkbox]", body).forEach(function (cb) {
+            if (cb.disabled || cb.checked === all.checked) return;
+            cb.checked = all.checked; cb.dispatchEvent(new Event("change"));
+          });
+        });
+        th0.appendChild(all);
+      }
+      head.appendChild(th0);
+      (cols || ["Nome"]).forEach(function (c) { var th = document.createElement("th"); th.textContent = c; head.appendChild(th); });
+    }
+    function carregar() {
+      fetch(cfg.url(q.value, page * size), { credentials: "same-origin", headers: { Accept: "application/json" } })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (d.novo && !cfg.novo) { cfg.novo = d.novo; $("[data-b-novo]", dlg).hidden = false; }
+          var cols = d.colunas && d.colunas.length ? d.colunas : ["Nome"];
+          desenharHead(cols); body.innerHTML = "";
+          (d.itens || []).forEach(function (it) {
+            var tr = document.createElement("tr"), td0 = document.createElement("td"), cb = document.createElement("input");
+            cb.type = "checkbox"; cb.value = it.id; cb._item = it;
+            if (cfg.ja && cfg.ja(it.id)) { cb.checked = true; cb.disabled = true; tr.classList.add("is-off"); }
+            else if (picked[it.id]) { cb.checked = true; tr.classList.add("is-picked"); }
+            cb.addEventListener("change", function () {
+              if (!cfg.multi && cb.checked) {
+                $$("input[type=checkbox]", body).forEach(function (o) {
+                  if (o !== cb && !o.disabled) { o.checked = false; o.closest("tr").classList.remove("is-picked"); }
+                });
+                picked = {};
+              }
+              if (cb.checked && !cb.disabled) { picked[it.id] = it; tr.classList.add("is-picked"); }
+              else { delete picked[it.id]; tr.classList.remove("is-picked"); }
+            });
+            td0.className = "o-busca-check"; td0.appendChild(cb); tr.appendChild(td0);
+            var td1 = document.createElement("td"); td1.className = "o-busca-nome";
+            td1.textContent = (it.label || "") + (cb.disabled ? " (já está na lista)" : "");
+            tr.appendChild(td1);
+            var extras = it.extra || ((!it.extra && it.sub && cols.length > 1) ? [it.sub] : []);
+            extras.forEach(function (x) { var td = document.createElement("td"); td.className = "o-busca-extra"; td.textContent = x || ""; tr.appendChild(td); });
+            tr.addEventListener("click", function (ev) {
+              if (ev.target === cb || cb.disabled) return;
+              cb.checked = cfg.multi ? !cb.checked : true;
+              cb.dispatchEvent(new Event("change"));
+            });
+            tr.addEventListener("dblclick", function () {
+              if (cb.disabled) return;
+              if (!picked[it.id]) { cb.checked = true; cb.dispatchEvent(new Event("change")); }
+              confirmar();
+            });
+            body.appendChild(tr);
+          });
+          var tem = !!(d.itens || []).length;
+          $("[data-b-empty]", dlg).hidden = tem;
+          $(".o-busca-table", dlg).hidden = !tem;
+          var ini = d.total ? page * size + 1 : 0, fim = page * size + (d.itens || []).length;
+          $("[data-b-range]", dlg).textContent = d.total ? (ini + "-" + fim + " / " + d.total) : "0 / 0";
+          $("[data-b-prev]", dlg).disabled = page <= 0;
+          $("[data-b-next]", dlg).disabled = fim >= (d.total || 0);
+        });
+    }
+    function confirmar() {
+      var lista = Object.keys(picked).map(function (id) { return picked[id]; });
+      if (!lista.length) return;
+      cfg.onOk(lista); dlg.close();
+    }
+    q.oninput = function () { clearTimeout(timer); timer = setTimeout(function () { page = 0; picked = {}; carregar(); }, 250); };
+    q.onkeydown = function (ev) {
+      if (ev.key !== "Enter") return;
+      ev.preventDefault();
+      if (Object.keys(picked).length) { confirmar(); return; }
+      var linhas = $$("tr", body), livre = linhas.filter(function (tr) { return !tr.classList.contains("is-off"); })[0];
+      if (linhas.length === 1 && livre) { var cb = $("input[type=checkbox]", livre); if (cb && cb._item) { picked[cb._item.id] = cb._item; confirmar(); } }
+    };
+    $("[data-b-prev]", dlg).onclick = function () { if (page > 0) { page--; carregar(); } };
+    $("[data-b-next]", dlg).onclick = function () { page++; carregar(); };
+    $("[data-b-x]", dlg).onclick = $("[data-b-fechar]", dlg).onclick = function () { dlg.close(); };
+    $("[data-b-ok]", dlg).onclick = confirmar;
+    $("[data-b-novo]", dlg).onclick = function () {
+      if (!cfg.novo) return;
+      var nome = q.value.trim(); dlg.close();
+      abrirNovo(cfg.novo, nome, function (rec) {
+        if (cfg.onNovo) cfg.onNovo(rec); else cfg.onOk([rec]);
+      });
+    };
+    if (dlg.open) dlg.close();
+    dlg.showModal(); carregar(); q.focus();
+  }
+  function relPesquisar(box, q) {
+    relFechar();
+    var input = $(".o-rel-input", box), hid = box.querySelector("input[type=hidden]");
+    var texto = (q || "").trim();
+    if (box.dataset.rel !== "many2many" && hid && hid.value && input && input.value.trim() === texto) texto = "";
+    abrirBusca({
+      titulo: box.dataset.title || "registros", multi: box.dataset.rel === "many2many", q: texto, novo: box.dataset.novo || "",
+      url: function (texto, offset) { return relUrl(box, texto, offset, 40); },
+      ja: function (id) { return box.dataset.rel === "many2many" && relIds(box).indexOf(String(id)) >= 0; },
+      onOk: function (lista) {
+        if (box.dataset.rel === "many2many") lista.forEach(function (it) { relDefinir(box, it.id, it.label, it.ibge); });
+        else if (lista[0]) relDefinir(box, lista[0].id, lista[0].label, lista[0].ibge);
+      }
+    });
+  }
+  function relValidar(box) {
+    var txt = $(".o-rel-input", box);
+    if (!txt || box.dataset.rel === "many2many") return;
+    var hid = box.querySelector("input[type=hidden]"), vazio = !(hid && hid.value);
+    if ((txt.required || box.dataset.need) && vazio) txt.setCustomValidity("Escolha uma opção da lista.");
+    else if (txt.value.trim() && vazio) txt.setCustomValidity("Escolha uma opção da lista.");
+    else txt.setCustomValidity("");
+  }
+  document.addEventListener("focusin", function (ev) {
+    if (!ev.target.classList || !ev.target.classList.contains("o-rel-input")) return;
+    relAbrir(ev.target.closest(".o-rel"), (ev.target.value || "").trim());
+  });
+  document.addEventListener("input", function (ev) {
+    if (!ev.target.classList || !ev.target.classList.contains("o-rel-input")) return;
+    var box = ev.target.closest(".o-rel");
+    if (box.dataset.rel !== "many2many") { var h = box.querySelector("input[type=hidden]"); if (h) h.value = ""; box.classList.remove("has-value"); }
+    ev.target.setCustomValidity("");
+    clearTimeout(box._relTimer);
+    box._relTimer = setTimeout(function () { relAbrir(box, (ev.target.value || "").trim()); }, 180);
+  });
+  document.addEventListener("keydown", function (ev) {
+    if (!ev.target.classList || !ev.target.classList.contains("o-rel-input")) return;
+    var box = ev.target.closest(".o-rel");
+    if (ev.key === "Escape") { relFechar(); return; }
+    if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+      ev.preventDefault();
+      if (!menu || menu.hidden || menuBox !== box) relAbrir(box, (ev.target.value || "").trim());
+      else relMover(ev.key === "ArrowDown" ? 1 : -1);
+      return;
+    }
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      var ativo = menu && !menu.hidden && $(".is-active", menu);
+      if (ativo) ativo.click();
+    }
+    if (ev.key === "Backspace" && box.dataset.rel === "many2many" && !ev.target.value) {
+      var tags = box.querySelectorAll(".o-rel-tag"); if (tags.length) tags[tags.length - 1].remove();
+    }
+  }, true);
+  document.addEventListener("mousedown", function (ev) {
+    var caret = ev.target.closest && ev.target.closest(".o-rel-caret");
+    var inMenu = ev.target.closest && ev.target.closest(".o-rel-menu");
+    if (caret || inMenu) ev.preventDefault();
+    if (!caret && !inMenu && !(ev.target.closest && ev.target.closest(".o-rel"))) relFechar();
+    if (!caret) return;
+    var box = caret.closest(".o-rel"), input = $(".o-rel-input", box);
+    if (menu && !menu.hidden && menuBox === box) relFechar();
+    else relAbrir(box, ((input && input.value) || "").trim());
+  });
+  document.addEventListener("click", function (ev) {
+    var rm = ev.target.closest && ev.target.closest("[data-rel-remove]");
+    if (rm) {
+      var box = rm.closest(".o-rel"); rm.closest(".o-rel-tag").remove();
+      var f = box && box.closest("form"); if (f) f.dispatchEvent(new Event("change", { bubbles: true }));
+      return;
+    }
+    var hit = ev.target.closest && ev.target.closest(".o-rel-menu [data-rel-pick], .o-rel-menu [data-rel-action]");
+    if (!hit || !menuBox) return;
+    var alvo = menuBox, q = (($(".o-rel-input", alvo) || {}).value || "").trim();
+    if (hit.dataset.relPick) relDefinir(alvo, hit.dataset.relPick, hit.dataset.label || "", hit.dataset.ibge || "");
+    else if (hit.dataset.relAction === "criar") relCriar(alvo, q);
+    else if (hit.dataset.relAction === "editar") { relFechar(); abrirNovo(alvo.dataset.novo, q, function (rec) { relDefinir(alvo, rec.id, rec.label, rec.ibge); }); }
+    else if (hit.dataset.relAction === "mais") relPesquisar(alvo, q);
+  });
+  document.addEventListener("change", function (ev) {
+    var name = ev.target && ev.target.name; if (!name) return;
+    $$(".o-rel[data-uf-field]").forEach(function (box) {
+      if (box.dataset.ufField !== name) return;
+      if (box.dataset.pendingNome) relEscolherNome(box, box.dataset.pendingNome);
+      else relLimpar(box);
+    });
+  });
+  document.addEventListener("click", function (ev) {
+    var btn = ev.target.closest && ev.target.closest("button[type=submit], input[type=submit]");
+    if (!btn) return;
+    var form = btn.form || (btn.getAttribute("form") && document.getElementById(btn.getAttribute("form")));
+    if (form) $$(".o-rel", form).forEach(relValidar);
+  }, true);
+  window.addEventListener("scroll", function (ev) { if (menu && !menu.hidden && ev.target !== menu) relFechar(); }, true);
   $$("[data-grid-pick]").forEach(function (btn) {
     btn.addEventListener("click", function () {
       var g = btn.closest("[data-grid]"), tpl = $("template[data-grid-template]", g), body = $("tbody", g);
-      var col = btn.dataset.gridPick, model = btn.dataset.pickModel, sub = btn.dataset.pickSub || "";
-      var dlg = pickerDialog(), tb = $("[data-pk-body]", dlg), q = $("[data-pk-q]", dlg), more = $("[data-pk-more]", dlg);
-      var offset = 0, picked = {}, timer = null;
-      $("[data-pk-title]", dlg).textContent = "Adicionar: " + (btn.dataset.pickTitle || "registros");
-      $("[data-pk-subh]", dlg).textContent = sub ? "NCM" : "";
-      q.value = ""; tb.innerHTML = ""; $("[data-pk-all]", dlg).checked = false;
-      function jaNaGrade() {
-        var s = {}; $$("input[data-col=" + col + "]", g).forEach(function (i) {
-          var del = i.closest("tr").querySelector("[data-grid-del]"); if (i.value && !(del && del.checked)) s[i.value] = 1; });
-        return s;
-      }
-      function carregar(zerar) {
-        if (zerar) { offset = 0; tb.innerHTML = ""; }
-        var url = "/selecionar/" + model + "?q=" + encodeURIComponent(q.value) + "&offset=" + offset + (sub ? "&sub=" + sub : "");
-        fetch(url, { credentials: "same-origin" }).then(function (r) { return r.json(); }).then(function (d) {
-          var ja = jaNaGrade();
-          d.itens.forEach(function (it) {
-            var tr = document.createElement("tr"), c1 = document.createElement("td"), c2 = document.createElement("td"), c3 = document.createElement("td");
-            var cb = document.createElement("input"); cb.type = "checkbox"; cb.value = it.id;
-            if (ja[it.id]) { cb.checked = true; cb.disabled = true; } else if (picked[it.id]) cb.checked = true;
-            cb.addEventListener("change", function () { if (cb.checked) picked[it.id] = it; else delete picked[it.id]; });
-            c1.appendChild(cb); c2.textContent = it.label + (ja[it.id] ? "  (já está na lista)" : ""); c3.textContent = it.sub || "";
-            tr.appendChild(c1); tr.appendChild(c2); tr.appendChild(c3); tr.style.cursor = "pointer";
-            tr.addEventListener("click", function (ev) { if (ev.target !== cb && !cb.disabled) { cb.checked = !cb.checked; cb.dispatchEvent(new Event("change")); } });
-            tb.appendChild(tr);
-          });
-          offset += d.itens.length; more.hidden = offset >= d.total;
-          $("[data-pk-count]", dlg).textContent = d.total ? (Math.min(offset, d.total) + " de " + d.total) : "Nada encontrado.";
+      var col = btn.dataset.gridPick, model = btn.dataset.pickModel, sub = btn.dataset.pickSub || "", precoCampo = btn.dataset.pickPreco || "";
+      function jaNaGrade(id) {
+        var achou = false;
+        $$("input[data-col='" + col + "']", g).forEach(function (i) {
+          var del = i.closest("tr").querySelector("[data-grid-del]");
+          if (i.value === id && !(del && del.checked)) achou = true;
         });
+        return achou;
       }
-      q.oninput = function () { clearTimeout(timer); timer = setTimeout(function () { carregar(true); }, 250); };
-      more.onclick = function () { carregar(false); };
-      $("[data-pk-all]", dlg).onchange = function () {
-        var on = this.checked; $$("input[type=checkbox]", tb).forEach(function (cb) { if (!cb.disabled && cb.checked !== on) { cb.checked = on; cb.dispatchEvent(new Event("change")); } });
-      };
-      $("[data-pk-cancel]", dlg).onclick = function () { dlg.close(); };
-      $("[data-pk-ok]", dlg).onclick = function () {
-        var ids = Object.keys(picked); var empty = $(".o-grid-empty", g); if (empty && ids.length) empty.remove();
-        ids.forEach(function (id) {
-          var i = parseInt(g.dataset.next || "0", 10); g.dataset.next = i + 1;
-          var holder = document.createElement("tbody"); holder.innerHTML = tpl.innerHTML.split("__IDX__").join(String(i));
-          var tr = holder.firstElementChild;
-          $("input[data-col=" + col + "]", tr).value = id;
-          $("[data-pick-label=" + col + "]", tr).textContent = picked[id].label;
-          var other = $$("[data-pick-label]", tr).filter(function (s) { return s.dataset.pickLabel !== col; })[0];
-          if (other) other.textContent = picked[id].sub || "—";
-          body.appendChild(tr);
-        });
-        var f = g.closest("form"); if (f) f.dispatchEvent(new Event("change"));
-        dlg.close();
-      };
-      dlg.showModal(); carregar(true); q.focus();
+      function adicionar(it) {
+        if (!tpl || jaNaGrade(it.id)) return;
+        var empty = $(".o-grid-empty", g); if (empty) empty.remove();
+        var i = parseInt(g.dataset.next || "0", 10); g.dataset.next = String(i + 1);
+        var holder = document.createElement("tbody");
+        holder.innerHTML = tpl.innerHTML.split("__IDX__").join(String(i));
+        var tr = holder.firstElementChild;
+        var hid = $("input[data-col='" + col + "']", tr); if (hid) hid.value = it.id;
+        var lab = $("[data-pick-label='" + col + "']", tr); if (lab) lab.textContent = it.label || "";
+        var other = $$("[data-pick-label]", tr).filter(function (s) { return s.dataset.pickLabel !== col; })[0];
+        if (other) other.textContent = it.sub || "—";
+        var qtd = $("input[name$='.quantidade']", tr); if (qtd && !qtd.value) qtd.value = "1";
+        var prc = $("input[name$='.preco_unitario']", tr); if (prc && !prc.value && it.preco) prc.value = it.preco;
+        var dsc = $("input[name$='.descricao']", tr); if (dsc && !dsc.value && it.nome) dsc.value = it.nome;
+        body.appendChild(tr);
+      }
+      abrirBusca({
+        titulo: btn.dataset.pickTitle || "registros", multi: true, novo: btn.dataset.pickNovo || "",
+        url: function (texto, offset) {
+          return "/selecionar/" + model + "?q=" + encodeURIComponent(texto) + "&offset=" + offset + (sub ? "&sub=" + encodeURIComponent(sub) : "") + (precoCampo ? "&preco=" + encodeURIComponent(precoCampo) : "");
+        },
+        ja: jaNaGrade,
+        onOk: function (lista) { lista.forEach(adicionar); var f = g.closest("form"); if (f) f.dispatchEvent(new Event("change", { bubbles: true })); },
+        onNovo: function (rec) { adicionar(rec); var f = g.closest("form"); if (f) f.dispatchEvent(new Event("change", { bubbles: true })); }
+      });
     });
   });
   // Grades com row_modal: o lápis da linha abre uma janela com todos os campos dela (editáveis se a fatura é rascunho).
@@ -522,6 +957,40 @@
       })
       .catch(function () { window.location = url; });
   }
+  // Formação de preço: margem e preço se recalculam. O último campo editado manda.
+  function bindPreco(root) {
+    var form = $("[data-preco-form]", root);
+    if (!form) return;
+    function num(s) {
+      s = (s || "").trim();
+      if (!s) return null;
+      if (s.indexOf(",") >= 0) s = s.replace(/\./g, "").replace(",", ".");
+      var n = Number(s);
+      return isFinite(n) ? n : null;
+    }
+    function fmt(n) { return n.toFixed(2).replace(".", ","); }
+    ["varejo", "atacado"].forEach(function (lado) {
+      var custo = Number(form.getAttribute("data-custo-" + lado));
+      var margem = $("[data-preco-lado='" + lado + "'][data-preco-papel='margem']", form);
+      var preco = $("[data-preco-lado='" + lado + "'][data-preco-papel='preco']", form);
+      var ancora = $("[name='ancora_" + lado + "']", form);
+      if (!margem || !preco || !ancora || !custo) return;
+      function recalc(papel) {
+        ancora.value = papel;
+        if (papel === "margem") {
+          var m = num(margem.value);
+          if (m === null) return;
+          preco.value = fmt(custo * (1 + m / 100));
+        } else {
+          var p = num(preco.value);
+          if (p === null) return;
+          margem.value = fmt((p / custo - 1) * 100);
+        }
+      }
+      margem.addEventListener("input", function () { recalc("margem"); });
+      preco.addEventListener("input", function () { recalc("preco"); });
+    });
+  }
   // janela pequena (converter, preço) por cima da nota ou da janela do item
   var sdlg = document.getElementById("sub-modal");
   function openSub(url) {
@@ -531,6 +1000,7 @@
       .then(function (html) {
         var body = $("[data-sub-body]", sdlg);
         body.innerHTML = html;
+        bindPreco(body);
         $$("[data-dialog-close]", body).forEach(function (b) { b.addEventListener("click", function () { sdlg.close(); }); });
         if (!sdlg.open) sdlg.showModal();
         var f = $("input:not([type=hidden])", body); if (f) f.focus();
@@ -576,7 +1046,14 @@
     return m;
   }
   function lkDigits(v) { return (v || "").replace(/\D/g, ""); }
+  function semAcento(t) {
+    return (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/gi, "").toLowerCase();
+  }
   function lkSet(el, val) {
+    if (el.classList && el.classList.contains("o-rel")) {
+      relEscolherNome(el, String(val));
+      return true;
+    }
     if (el.tagName === "SELECT") {
       var opt = Array.prototype.filter.call(el.options, function (o) {
         return o.value === val || o.value.toUpperCase() === String(val).toUpperCase();
@@ -592,6 +1069,10 @@
     return true;
   }
   function lkUntouched(el) {  // valor ainda é o que veio com a página (padrão de um cadastro novo)
+    if (el.classList && el.classList.contains("o-rel")) {
+      var txt = $(".o-rel-input", el), hid = el.querySelector("input[type=hidden]");
+      return !!txt && txt.value === txt.defaultValue && !!hid && hid.value === hid.defaultValue;
+    }
     if (el.tagName === "SELECT") {
       var d = Array.prototype.filter.call(el.options, function (o) { return o.defaultSelected; })[0];
       return el.value === (d ? d.value : (el.options[0] && el.options[0].value));
@@ -610,7 +1091,10 @@
     function target(key, map) {
       var name = map[key] || key; if (name === "-" || !form) return null;
       var el = form.elements[name];
-      return el && el.tagName && !el.disabled && !el.readOnly && el.type !== "hidden" ? el : null;
+      if (el && !el.tagName && el.length) el = el[0];
+      if (!el || el.disabled || el.readOnly) return null;
+      if (el.closest && el.closest(".o-rel")) return el.closest(".o-rel");
+      return el.type !== "hidden" ? el : null;
     }
     function run(force) {
       var v = lkDigits(input.value);
@@ -625,14 +1109,22 @@
             var msg = res.mensagem || (kind === "cnpj" ? "Sem internet ou a Receita não respondeu. Preencha os dados manualmente." : "Sem internet ou o serviço de CEP não respondeu. Preencha o endereço manualmente.");
             lkStatus(box, res.tipo === "invalido" ? "error" : "warn", lkEsc(msg)); return;
           }
-          var d = res.dados, map = lkMap(input), filled = 0, diff = [];
+          var d = res.dados, map = lkMap(input), filled = 0, diff = [], cidades = [];
+          function lkApply(el, val) {
+            var rel = el.classList && el.classList.contains("o-rel");
+            var cur = (rel ? (($(".o-rel-input", el) || {}).value || "") : (el.value || "")).trim();
+            var shown = rel ? cur : (el.tagName === "SELECT" && el.selectedIndex > 0 ? (el.options[el.selectedIndex].textContent || "").trim() : cur);
+            if (shown.toUpperCase() === String(val).toUpperCase() || cur.toUpperCase() === String(val).toUpperCase()) return;
+            if (!cur || (input.dataset.lookupNew && lkUntouched(el))) { if (lkSet(el, val)) filled++; }
+            else if (!(el.name === "cep" && lkDigits(cur) === lkDigits(val))) diff.push([el, val]);
+          }
           LK_KEYS[kind].forEach(function (k) {
             var val = d[k]; if (val === undefined || val === null || val === "") return;
             var el = target(k, map); if (!el) return;
-            var cur = (el.value || "").trim();
-            if (!cur || (input.dataset.lookupNew && lkUntouched(el))) { if (cur.toUpperCase() !== String(val).toUpperCase() && lkSet(el, val)) filled++; }
-            else if (cur.toUpperCase() !== String(val).toUpperCase() && !(k === "cep" && lkDigits(cur) === lkDigits(val))) diff.push([el, val]);
+            if (el.classList && el.classList.contains("o-rel")) { cidades.push([el, val]); return; }
+            lkApply(el, val);
           });
+          cidades.forEach(function (p) { lkApply(p[0], p[1]); });
           var html = '<span class="o-lookup-ok">' + lkEsc(filled ? T.ok + " (" + filled + (filled === 1 ? " campo)." : " campos).") : T.none) + "</span>";
           if (kind === "cnpj" && d.situacao && !d.ativa) html += ' <span class="o-badge o-badge-wait">Situação na Receita: ' + lkEsc(d.situacao) + "</span>";
           if (kind === "cnpj" && d.matriz_filial) html += ' <span class="o-tag">' + lkEsc(d.matriz_filial) + "</span>";
@@ -735,6 +1227,73 @@
         }).catch(function () {});
     }, 10000);
   }
+
+  // Colunas opcionais (como no Odoo): o botão no fim do cabeçalho de toda lista e grade escolhe quais colunas aparecem.
+  // A escolha fica guardada neste navegador, por tela.
+  var COLPICK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10"/><path d="M18 7h2"/><circle cx="16" cy="7" r="2"/><path d="M4 17h2"/><path d="M10 17h10"/><circle cx="8" cy="17" r="2"/></svg>';
+  var colPanel = null;
+  function colStoreKey(table, i) {
+    var g = table.closest("[data-grid]");
+    return "mooduoCols:" + location.pathname.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, "id") + ":" + (g ? g.dataset.grid : "lista" + i);
+  }
+  function colFechar() { if (colPanel) { colPanel.remove(); colPanel = null; } }
+  function colAplicar(table, ocultas) {
+    Array.prototype.forEach.call(table.rows, function (tr) {
+      if (tr.classList.contains("o-grid-empty") || tr.classList.contains("o-group-header")) return;
+      Array.prototype.forEach.call(tr.cells, function (c, i) { c.style.display = ocultas[i] ? "none" : ""; });
+    });
+  }
+  $$("table.o-list, table.o-grid-table").forEach(function (table, ti) {
+    var head = table.tHead && table.tHead.rows[0];
+    if (!head || head.cells.length < 3 || head.querySelector(".o-colpick")) return;
+    var cols = [];
+    Array.prototype.forEach.call(head.cells, function (th, i) {
+      var nome = th.textContent.trim();
+      if (!nome || th.classList.contains("o-list-select") || th.classList.contains("o-grid-del") || th.classList.contains("o-grid-open")) return;
+      cols.push({ i: i, nome: nome });
+    });
+    if (cols.length < 2) return;
+    var key = colStoreKey(table, ti), ocultas = {};
+    var guardado = null;
+    try { guardado = localStorage.getItem(key); } catch (e) { /* sem storage */ }
+    if (guardado === null) {                                // primeira vez: colunas opcionais (fiscais) começam escondidas
+      cols.forEach(function (c) { if (head.cells[c.i].classList.contains("o-col-fiscal")) ocultas[c.i] = true; });
+    } else {
+      try { (JSON.parse(guardado) || []).forEach(function (n) { cols.forEach(function (c) { if (c.nome === n) ocultas[c.i] = true; }); }); } catch (e) { /* ignora */ }
+    }
+    var host = head.cells[head.cells.length - 1];
+    var btn = document.createElement("button");
+    btn.type = "button"; btn.className = "o-colpick"; btn.title = "Colunas opcionais"; btn.setAttribute("aria-label", "Colunas opcionais");
+    btn.innerHTML = COLPICK_ICON;
+    host.classList.add("o-colpick-host"); host.appendChild(btn);
+    colAplicar(table, ocultas);
+    var body = table.tBodies[0];
+    if (body && window.MutationObserver) new MutationObserver(function () { colAplicar(table, ocultas); }).observe(body, { childList: true });
+    btn.addEventListener("click", function (ev) {
+      ev.preventDefault(); ev.stopPropagation();
+      var abriu = colPanel && colPanel.__btn === btn;
+      colFechar();
+      if (abriu) return;
+      colPanel = document.createElement("div");
+      colPanel.className = "o-colpick-panel"; colPanel.__btn = btn;
+      cols.forEach(function (c) {
+        var lb = document.createElement("label"), cb = document.createElement("input");
+        cb.type = "checkbox"; cb.checked = !ocultas[c.i];
+        cb.addEventListener("change", function () {
+          if (cb.checked) delete ocultas[c.i]; else ocultas[c.i] = true;
+          colAplicar(table, ocultas);
+          try { localStorage.setItem(key, JSON.stringify(cols.filter(function (x) { return ocultas[x.i]; }).map(function (x) { return x.nome; }))); } catch (e) { /* sem storage */ }
+        });
+        lb.appendChild(cb); lb.appendChild(document.createTextNode(" " + c.nome)); colPanel.appendChild(lb);
+      });
+      document.body.appendChild(colPanel);
+      var r = btn.getBoundingClientRect();
+      colPanel.style.top = (r.bottom + 4) + "px";
+      colPanel.style.left = Math.max(8, Math.min(window.innerWidth - colPanel.offsetWidth - 8, r.right - colPanel.offsetWidth)) + "px";
+    });
+  });
+  document.addEventListener("click", function (ev) { if (colPanel && !ev.target.closest(".o-colpick-panel")) colFechar(); });
+  document.addEventListener("keydown", function (ev) { if (ev.key === "Escape") colFechar(); });
 })();
 
 // Foto/imagem do registro: mostra a escolhida na hora (vai para o servidor ao salvar).

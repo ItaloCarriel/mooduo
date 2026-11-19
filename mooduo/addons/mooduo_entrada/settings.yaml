@@ -1,0 +1,63 @@
+sections:
+  - key: entrada
+    label: Entrada de NF-e
+    icon: entrada
+    order: 65
+    groups:
+      - key: preco
+        label: Formação de preço padrão
+        settings:
+          - key: entrada.margem_varejo_padrao
+            label: Margem de varejo padrão (%)
+            help: Usada na entrada quando o produto não tem margem de varejo própria. Zero desliga e o preço de hoje fica como está.
+            type: money
+            scope: company
+            default: "0.00"
+          - key: entrada.margem_atacado_padrao
+            label: Margem de atacado padrão (%)
+            help: Usada na entrada quando o produto não tem margem de atacado própria. Zero desliga.
+            type: money
+            scope: company
+            default: "0.00"
+      - key: icms
+        label: Crédito e apuração de ICMS
+        settings:
+          - key: entrada.aproveitar_credito_icms
+            label: Aproveitar crédito de ICMS (reduzir o valor de compra na entrada da mercadoria)
+            help: Só vale no regime normal (lucro presumido ou real) e para item tributado (CST 00, 10, 20 ou 70). No Simples Nacional não há aproveitamento. O custo cai no ICMS e a fatura lança ICMS a recuperar contra o estoque.
+            type: bool
+            scope: company
+            default: false
+          - key: entrada.aproveitar_credito_pis_cofins
+            label: Aproveitar crédito de PIS e COFINS (lucro real, não cumulativo)
+            help: Só vale no regime normal e para o produto cujo grupo de tributação tem CST de entrada com crédito (50, 51, 52, 53, 56 ou 60). A base é o valor da mercadoria menos o desconto e o ICMS destacado; a alíquota é a do grupo. O custo cai no crédito e a fatura lança PIS e COFINS a recuperar contra o estoque. Lucro presumido e Simples não aproveitam.
+            type: bool
+            scope: company
+            default: false
+          - key: entrada.apurar_st
+            label: Apurar ICMS ST na entrada
+            help: ICMS ST que a empresa mesma recolhe. Entra no custo da mercadoria contra a provisão de ICMS ST. O ICMS ST que já vem na nota entra no valor da mercadoria sem apurar nada.
+            type: bool
+            scope: company
+            default: false
+          - key: entrada.apurar_antecipacao
+            label: Apurar antecipação tributária (AT) na entrada
+            help: Vai para ICMS a recuperar (ativo) contra a provisão de ICMS AT.
+            type: bool
+            scope: company
+            default: false
+          - key: entrada.apurar_difal
+            label: Apurar diferencial de alíquota (DIFAL) na entrada
+            help: Só em compra interestadual de uso e consumo ou imobilizado. Entra no custo do bem contra a provisão de DIFAL.
+            type: bool
+            scope: company
+            default: false
+      - key: conferencia
+        label: Conferência
+        settings:
+          - key: entrada.habilitar_conferencia
+            label: Habilitar a conferência da mercadoria
+            help: Desligada, a conferência some da entrada de mercadoria (aba, menu e contagem) e a entrada confirma sem abrir conferência.
+            type: bool
+            scope: company
+            default: true

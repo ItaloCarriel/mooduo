@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}{{ acao_titulo }}{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Faturas e lançamentos', '/financeiro/movimentos'), (fatura_nome, fatura_url), (acao_titulo, None)]) }}
+    <div class="o-form-buttons">
+      <button type="submit" form="pagamento-form" class="o-btn o-btn-primary">{{ acao_titulo }}</button>
+      <a class="o-btn o-btn-secondary" href="{{ fatura_url }}">Descartar</a>
+    </div>
+  </div>
+</div>
+<div class="o-content o-form-view">
+  <div class="o-form-renderer">
+    {% if error %}<div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }}<div><b>Não foi feito.</b> {{ error }}</div></div>{% endif %}
+    <form id="pagamento-form" class="o-form-sheet" method="post" action="">
+      <div class="o-title"><h1>{{ acao_titulo }}</h1></div>
+      <p class="o-muted">{{ fatura_nome }} · {{ parceiro_nome }}</p>
+      <div class="o-group">
+        <div class="o-field">
+          <label for="diario_id">Diário</label>
+          <div class="o-field-widget">
+            <select id="diario_id" name="diario_id" required>
+              {% for d in diarios %}<option value="{{ d.id }}" {% if d.id|string == diario_sel %}selected{% endif %}>{{ d.codigo }} {{ d.nome }}</option>{% endfor %}
+            </select>
+          </div>
+        </div>
+        <div class="o-field">
+          <label for="data">Data</label>
+          <div class="o-field-widget"><input id="data" name="data" type="date" value="{{ data }}" required></div>
+        </div>
+        <div class="o-field">
+          <label>Valor</label>
+          <div class="o-field-widget"><span class="o-readonly">R$ {{ valor }}</span></div>
+        </div>
+        <div class="o-field">
+          <label>Conta do parceiro</label>
+          <div class="o-field-widget"><span class="o-readonly">{{ conta_nome }}</span></div>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

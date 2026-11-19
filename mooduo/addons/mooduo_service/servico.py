@@ -1,0 +1,637 @@
+"""Regras da OS: abertura, orçamento e recebimento.
+
+Receber confirma um pedido de venda e lança a fatura de cliente. Peça vai para
+a receita de mercadoria; mão de obra, para a receita de serviço. O estorno
+desfaz a fatura e devolve o estoque.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from decimal import ROUND_HALF_UP, Decimal
+
+from mooduo import clock
+from mooduo.orm import Filter
+
+from ..mooduo_fatura.servico import (
+    _desconto_efetivo, _hoje, _proximo, aviso_de_credito, confirmar_venda, estornar_movimento, faturar_venda, lancar,
+)
+from ..mooduo_settings.models import get_value
+from .models import _COPIA_EQUIPAMENTO, _COPIA_VEICULO, _dinheiro
+
+ZERO = Decimal("0")
+CENT = Decimal("0.01")
+ESPECIAIS = {"crediario", "cheque", "boleto", "cartao_credito"}
+SITUACOES = (
+    ("aberta", "Aberta", "aberta", "#245c9a", 10),
+    ("execucao", "Em execução", "aberta", "#9a6b00", 20),
+    ("fechada", "Fechada", "fechada", "#0b6b57", 30),
+    ("cancelada", "Cancelada", "cancelada", "#5c6570", 40),
+)
+CONTA_SERVICO = ("3.1.01.002.001", "RECEITA COM PRESTAÇÃO DE SERVIÇOS", "income")
+
+try:
+    from ..mooduo_settings import sequencia as _seq
+
+    _seq.registrar_padrao("svc.ordem", "Ordem de serviço", "OS/{ano}/", modelo="svc.ordem")
+except Exception:  # noqa: BLE001 — sem configurações a numeração usa o formato fixo
+    pass
+
+
+class OsErro(ValueError):
+    pass
+
+
+def _cfg_bool(env, chave: str, padrao: bool) -> bool:
+    try:
+        v = get_value(env, chave)
+    except Exception:  # noqa: BLE001 — configuração ainda não carregada
+        return padrao
+    if v is None:
+        return padrao
+    return bool(v)
+
+
+def _teto(env, tipo: str) -> Decimal:
+    chave = "servicos.desconto_max_peca" if tipo == "peca" else "servicos.desconto_max_servico"
+    try:
+        v = get_value(env, chave)
+    except Exception:  # noqa: BLE001
+        v = 100
+    if v in (None, ""):
+        v = 100
+    return Decimal(str(v))
+
+
+def _pct(v) -> Decimal:
+    return Decimal(str(v or 0))
+
+
+def garantir_situacoes(env) -> None:
+    """As quatro situações da consulta. A cor pode ser trocada no cadastro."""
+    Situacao = env["svc.situacao"]
+    for codigo, nome, fase, cor, seq in SITUACOES:
+        achou = Situacao.search(Filter.eq("codigo", codigo), limit=1)
+        if not achou:
+            Situacao.create({"codigo": codigo, "nome": nome, "fase": fase, "cor": cor, "sequencia": seq})
+
+
+def situacao(env, codigo: str):
+    garantir_situacoes(env)
+    rec = env["svc.situacao"].search(Filter.eq("codigo", codigo), limit=1)
+    if not rec:
+        raise OsErro("A situação da OS não está cadastrada.")
+    return rec
+
+
+def _documento(pessoa) -> str:
+    for campo in ("cpf_cnpj", "cnpj", "cpf"):
+        doc = getattr(pessoa, campo, None) or ""
+        if str(doc).strip():
+            return str(doc).strip()
+    return ""
+
+
+def _precadastro(pessoa) -> bool:
+    return not _documento(pessoa)
+
+
+def _conferir_cliente(env, pessoa) -> None:
+    if not pessoa:
+        raise OsErro("Informe o cliente.")
+    if _precadastro(pessoa) and not _cfg_bool(env, "servicos.permite_precadastro", True):
+        raise OsErro("Pré-cadastro não entra na OS. Complete o CPF ou o CNPJ, ou ligue essa opção em Serviços.")
+
+
+def _conferir_forma(env, pessoa, forma_id) -> None:
+    if not forma_id or not pessoa or not _precadastro(pessoa):
+        return
+    if _cfg_bool(env, "servicos.permite_precadastro", True):
+        return
+    forma = env["pgto.forma"].browse([forma_id])
+    if forma and (forma.tipo or "") in ESPECIAIS:
+        raise OsErro("Pré-cadastro não usa crediário, cheque, boleto nem cartão de crédito.")
+
+
+def _endereco(pessoa) -> str:
+    rua = " ".join(x for x in (getattr(pessoa, "logradouro", None), getattr(pessoa, "numero", None)) if x)
+    return " · ".join(x for x in (rua, getattr(pessoa, "bairro", None), getattr(pessoa, "cidade", None),
+                                  getattr(pessoa, "estado", None)) if x)
+
+
+def _data(v):
+    if v in (None, ""):
+        return None
+    if isinstance(v, dt.datetime):
+        return v.date()
+    if isinstance(v, dt.date):
+        return v
+    try:
+        return dt.date.fromisoformat(str(v)[:10])
+    except ValueError:
+        return None
+
+
+def periodo(request, env):
+    """Período da consulta: data de entrada ou data da situação. env entra para a mesma assinatura dos outros domínios."""
+    del env
+    de = _data(request.query_params.get("de"))
+    ate = _data(request.query_params.get("ate"))
+    campo = "data_situacao" if request.query_params.get("qual") == "situacao" else "data_entrada"
+    nodes = []
+    if de:
+        nodes.append(Filter.ge(campo, de))
+    if ate:
+        nodes.append(Filter.le(campo, ate))
+    return Filter.and_(*nodes) if nodes else Filter.TRUE
+
+
+def preparar_ordem(model, vals, rec):
+    """Número, prazos, cliente, equipamento e o teto de desconto. OS fechada só muda pelo recebimento."""
+    env = model.env
+    if rec and rec.estado != "aberta" and not set(vals) <= {
+            "estado", "situacao_id", "data_situacao", "venda_id", "movimento_id", "estoque_baixado",
+            "equipamento_inativado", "orcamento_enviado", "tem_peca", "tem_servico"}:
+        raise OsErro("Esta OS está fechada ou cancelada. Reabra para alterar.")
+    if rec and rec.estado != "aberta":
+        return vals
+
+    hoje = _hoje(env)
+    if not rec and not vals.get("nome"):
+        vals["nome"] = _proximo(env, "svc.ordem", "OS", hoje, codigo="svc.ordem")
+    if not vals.get("data_entrada") and not (rec and rec.data_entrada):
+        vals["data_entrada"] = hoje
+    entrada = _data(vals.get("data_entrada")) or (_data(rec.data_entrada) if rec else None) or hoje
+    if "previsao_entrega" not in vals and not (rec and rec.previsao_entrega):
+        try:
+            dias = int(get_value(env, "servicos.prazo_padrao") or 0)
+        except Exception:  # noqa: BLE001
+            dias = 3
+        vals["previsao_entrega"] = entrada + dt.timedelta(days=max(dias, 0))
+    if not rec and not vals.get("data_situacao"):
+        vals["data_situacao"] = hoje
+
+    equip_id = vals.get("equipamento_id", rec.equipamento_id if rec else None)
+    veiculo_id = vals.get("veiculo_id", rec.veiculo_id if rec else None)
+    if vals.get("veiculo_id"):
+        veiculo = env["svc.veiculo"].browse([vals["veiculo_id"]])
+        if veiculo:
+            for origem, destino in _COPIA_VEICULO:
+                if not vals.get(destino) and not (rec and getattr(rec, destino, None)):
+                    valor = getattr(veiculo, origem, None)
+                    if valor not in (None, ""):
+                        vals[destino] = valor
+            if not vals.get("parceiro_id") and not (rec and rec.parceiro_id) and veiculo.cliente_id:
+                vals["parceiro_id"] = veiculo.cliente_id
+    if vals.get("equipamento_id"):
+        equip = env["svc.equipamento"].browse([vals["equipamento_id"]])
+        if equip:
+            for origem, destino in _COPIA_EQUIPAMENTO:
+                if not vals.get(destino) and not (rec and getattr(rec, destino, None)):
+                    valor = getattr(equip, origem, None)
+                    if valor not in (None, ""):
+                        vals[destino] = valor
+            if not vals.get("parceiro_id") and not (rec and rec.parceiro_id) and equip.cliente_id:
+                vals["parceiro_id"] = equip.cliente_id
+
+    parceiro_id = vals.get("parceiro_id", rec.parceiro_id if rec else None)
+    if not rec and not parceiro_id:
+        raise OsErro("Informe o cliente.")
+    if not rec and not (vals.get("defeito") or "").strip():
+        raise OsErro("Informe o defeito reclamado.")
+    if parceiro_id and ("parceiro_id" in vals or not rec):
+        pessoa = env["core.parceiro"].browse([parceiro_id])
+        _conferir_cliente(env, pessoa)
+        if pessoa:
+            vals["cliente_nome"] = pessoa.display_name
+            vals["endereco"] = _endereco(pessoa) or None
+    _conferir_forma(env, env["core.parceiro"].browse([parceiro_id]) if parceiro_id else None,
+                    vals.get("forma_pagamento_id", rec.forma_pagamento_id if rec else None))
+
+    if not vals.get("situacao_id") and not (rec and rec.situacao_id):
+        vals["situacao_id"] = situacao(env, "aberta").id
+    if vals.get("situacao_id") and (not rec or rec.situacao_id != vals["situacao_id"]):
+        sit = env["svc.situacao"].browse([vals["situacao_id"]])
+        if sit and sit.fase != "aberta" and "estado" not in vals:
+            raise OsErro("Fechar ou cancelar a OS é pelo recebimento ou pelo cancelamento.")
+        if sit and "estado" not in vals:
+            vals["estado"] = sit.fase
+        vals["data_situacao"] = hoje
+
+    atende = vals.get("atende", rec.atende if rec else None) or "veiculo"
+    if atende == "veiculo" and not veiculo_id and (not rec or "veiculo_id" in vals or "atende" in vals or not rec.veiculo_id):
+        raise OsErro("Na oficina, informe o veículo.")
+    if _cfg_bool(env, "servicos.equipamento_do_cadastro", False) and atende == "equipamento" and not equip_id and (not rec or "equipamento_id" in vals):
+        raise OsErro("Escolha o equipamento no cadastro da ordem de serviço.")
+    if vals.get("funcionario_id"):
+        func = env["core.parceiro"].browse([vals["funcionario_id"]])
+        if not func or not func.ativo or not func.eh_funcionario:
+            raise OsErro("O funcionário precisa estar ativo e com a marca de funcionário.")
+
+    for tipo, campo in (("peca", "desconto_peca"), ("servico", "desconto_servico")):
+        if campo in vals:
+            pct = _pct(vals.get(campo))
+            teto = _teto(env, tipo)
+            if pct > teto:
+                nome = "peça" if tipo == "peca" else "serviço"
+                raise OsErro(f"O desconto de {nome} passa do máximo configurado ({teto}%).")
+    return vals
+
+
+def _produto_por_codigo(env, codigo):
+    texto = (codigo or "").strip()
+    if not texto or "core.produto" not in env:
+        return None
+    campos = [c for c in ("sku", "gtin", "codigo_empresa", "codigo_original", "codigo_fornecedor")
+              if c in env["core.produto"]._fields]
+    if not campos:
+        return None
+    dom = Filter.or_(*[Filter.ilike(c, texto) for c in campos])
+    for prod in env["core.produto"].search(dom, limit=20):
+        row = prod._records[0]
+        if any(str(row.get(c) or "").casefold() == texto.casefold() for c in campos):
+            return prod
+    return None
+
+
+def _tipo_do_produto(env, prod) -> str:
+    """Tipo do item da OS conforme o tipo do cadastro do produto: 09 é serviço, 00 e os demais são peça."""
+    if getattr(prod, "mao_de_obra", False):
+        return "servico"
+    tid = getattr(prod, "tipo_produto", None)
+    if tid and "catalogo.tipo_produto" in env:
+        t = env["catalogo.tipo_produto"].browse([tid])
+        if t and t.codigo == "09":
+            return "servico"
+    return "peca"
+
+
+def garantir_servico_padrao(env) -> None:
+    """Cadastro padrão "Serviços" (tipo 09), pronto para usar nos itens de serviço da OS. Criado uma vez por empresa."""
+    if env.company_id is None or "core.produto" not in env:
+        return
+    P = env["core.produto"]
+    if P.search_count(Filter.eq("sku", "SERVICOS")) > 0:
+        return
+    vals = {"sku": "SERVICOS", "nome": "Serviços", "preco_base": 0}
+    if "mao_de_obra" in P._fields:
+        vals["mao_de_obra"] = True
+    if "catalogo.tipo_produto" in env and "tipo_produto" in P._fields:
+        t = env["catalogo.tipo_produto"].search(Filter.and_(Filter.eq("codigo", "09"), Filter.is_null("company_id")), limit=1)
+        if t:
+            vals["tipo_produto"] = t.id
+    P.create(vals)
+
+
+def _subtotal_item(quantidade, preco, desconto) -> Decimal:
+    desc = _pct(desconto)
+    bruto = _pct(quantidade) * _pct(preco) * (Decimal("1") - desc / Decimal("100"))
+    return bruto.quantize(CENT, ROUND_HALF_UP)
+
+
+def preparar_item(model, vals, rec):
+    env = model.env
+    ordem_id = vals.get("ordem_id") or (rec.ordem_id if rec else None)
+    ordem = env["svc.ordem"].browse([ordem_id]) if ordem_id else None
+    if ordem and ordem.estado != "aberta":
+        raise OsErro("A OS fechada ou cancelada não aceita alteração de item. Reabra primeiro.")
+
+    if not vals.get("produto_id") and vals.get("codigo"):
+        achou = _produto_por_codigo(env, vals["codigo"])
+        if achou:
+            vals["produto_id"] = achou.id
+    prod = None
+    if vals.get("produto_id"):
+        prod = env["core.produto"].browse([vals["produto_id"]])
+    if prod:
+        if not vals.get("descricao") and not (rec and rec.descricao):
+            vals["descricao"] = prod.nome
+        trocou = bool(vals.get("produto_id")) and (not rec or str(vals["produto_id"]) != str(rec.produto_id or ""))
+        if trocou and "codigo" in vals and not str(vals.get("codigo") or "").strip():
+            vals.pop("codigo")                                  # campo em branco vindo da tela: o produto preenche
+        if not vals.get("codigo") and (trocou or not (rec and rec.codigo)):
+            vals["codigo"] = getattr(prod, "gtin", None) or prod.sku    # código de barras; sem ele, o código do sistema
+        if not vals.get("preco_unitario") and not (rec and rec.preco_unitario):
+            vals["preco_unitario"] = getattr(prod, "preco_base", None) or 0
+        if not vals.get("quantidade") and not (rec and rec.quantidade):
+            vals["quantidade"] = 1
+        if not vals.get("localizacao") and not (rec and rec.localizacao):
+            vals["localizacao"] = getattr(prod, "localizacao", None)
+        if trocou or (not rec and "tipo" not in vals):
+            vals["tipo"] = _tipo_do_produto(env, prod)           # cadastro 09 (Serviço) é serviço; o resto é peça
+    if not vals.get("tipo") and not (rec and rec.tipo):
+        vals["tipo"] = "peca"
+
+    tipo = vals.get("tipo") or (rec.tipo if rec else "peca")
+    qtd = vals.get("quantidade", rec.quantidade if rec else 0)
+    preco = vals.get("preco_unitario", rec.preco_unitario if rec else 0)
+    desc = vals.get("desconto", rec.desconto if rec else 0)
+    header = _pct(getattr(ordem, "desconto_peca" if tipo != "servico" else "desconto_servico", 0) if ordem else 0)
+    efetivo = _desconto_efetivo(desc, header)
+    teto = _teto(env, "servico" if tipo == "servico" else "peca")
+    if efetivo > teto:
+        nome = "serviço" if tipo == "servico" else "peça"
+        raise OsErro(f"O desconto de {nome} passa do máximo configurado ({teto}%).")
+    vals["subtotal"] = _subtotal_item(qtd, preco, desc)
+    if "comissao_percentual" in vals or "subtotal" in vals:
+        pct = _pct(vals.get("comissao_percentual", rec.comissao_percentual if rec else 0))
+        vals["comissao_valor"] = _dinheiro(_pct(vals["subtotal"]) * pct / Decimal("100"))
+    return vals
+
+
+def registrar_km(env, ordem_id) -> None:
+    """Cada visita com quilometragem vira uma linha. Vazio não gera linha e não apaga as anteriores de outra OS."""
+    ordem = env["svc.ordem"].browse([ordem_id])
+    if not ordem or not ordem.veiculo_id:
+        return
+    Km = env["svc.veiculo_km"]
+    achou = Km.search(Filter.eq("ordem_id", ordem.id), limit=1)
+    km = ordem.quilometragem
+    if km in (None, ""):
+        if achou:
+            achou.unlink()
+        return
+    vals = {"veiculo_id": ordem.veiculo_id, "data": ordem.data_entrada or _hoje(env), "quilometragem": int(km)}
+    if achou:
+        achou.write(vals)
+    else:
+        Km.create({**vals, "ordem_id": ordem.id})
+
+
+def _exigir_aberta(ordem) -> None:
+    if not ordem:
+        raise OsErro("OS não encontrada nesta empresa.")
+    if ordem.estado != "aberta":
+        raise OsErro("Esta OS já está fechada ou cancelada.")
+
+
+def _itens(env, ordem):
+    return list(env["svc.item"].search(Filter.eq("ordem_id", ordem.id), order="sequencia, id"))
+
+
+def enviar(env, ordem):
+    """Fecha a tela de orçamento: a OS segue aberta, em execução."""
+    ordem = env["svc.ordem"].browse([ordem.id])
+    _exigir_aberta(ordem)
+    if not _itens(env, ordem):
+        raise OsErro("Inclua peça ou serviço antes de enviar a OS.")
+    ordem.write({"orcamento_enviado": True, "situacao_id": situacao(env, "execucao").id, "estado": "aberta"})
+    return env["svc.ordem"].browse([ordem.id])
+
+
+def abrir_checklist(env, ordem):
+    ordem = env["svc.ordem"].browse([ordem.id])
+    _exigir_aberta(ordem)
+    from .checklist_dados import garantir_padroes
+
+    garantir_padroes(env)                                  # empresa nova: traz o checklist padrão
+    ja = {c.checklist_id for c in env["svc.ordem_check"].search(Filter.eq("ordem_id", ordem.id)) if c.checklist_id}
+    novos = []
+    for item in env["svc.checklist"].search(Filter.eq("ativo", True), order="grupo, descricao", limit=500):
+        if item.id in ja:
+            continue
+        novos.append({"ordem_id": ordem.id, "checklist_id": item.id, "descricao": item.descricao, "grupo": item.grupo})
+    if not novos:
+        raise OsErro("Não há item de checklist ativo para incluir. Cadastre em Checklist.")
+    env["svc.ordem_check"].create_batch(novos)
+    return env["svc.ordem"].browse([ordem.id])
+
+
+def lancar_comissao(env, ordem):
+    """Copia a comissão do funcionário: venda na peça, serviço na mão de obra."""
+    ordem = env["svc.ordem"].browse([ordem.id])
+    _exigir_aberta(ordem)
+    if not ordem.funcionario_id:
+        raise OsErro("Informe o funcionário para lançar a comissão.")
+    func = env["core.parceiro"].browse([ordem.funcionario_id])
+    peca = _pct(getattr(func, "comissao_extra_venda", 0))
+    serv = _pct(getattr(func, "comissao_extra_servico", 0))
+    if peca <= 0 and serv <= 0:
+        raise OsErro("Este funcionário não tem comissão de venda nem de serviço no cadastro.")
+    linhas = _itens(env, ordem)
+    if not linhas:
+        raise OsErro("Inclua os itens antes de lançar a comissão.")
+    for it in linhas:
+        pct = serv if it.tipo == "servico" else peca
+        if pct <= 0 or _pct(it.comissao_percentual) > 0:
+            continue
+        it.write({"comissao_percentual": pct})
+    return env["svc.ordem"].browse([ordem.id])
+
+
+def _conta_servico(env):
+    codigo, nome, tipo = CONTA_SERVICO
+    achou = env["fin.conta"].search(Filter.eq("codigo", codigo), limit=10)
+    for r in achou:
+        if r.company_id == env.company_id or r.company_id is None:
+            return r
+    return env["fin.conta"].create({"codigo": codigo, "nome": nome, "tipo": tipo, "company_id": None})
+
+
+def _conta_receita(env, produto_id):
+    from ..mooduo_fatura.servico import conta_do_item
+
+    return conta_do_item(env, "venda", produto_id)
+
+
+def _desconto_da_linha(env, ordem, it) -> Decimal:
+    header = ordem.desconto_servico if it.tipo == "servico" else ordem.desconto_peca
+    return _desconto_efetivo(it.desconto, header)
+
+
+def _comissao_percentual(itens, total: Decimal) -> Decimal:
+    if total <= 0:
+        return ZERO
+    comissao = sum((_dinheiro(it.comissao_valor) for it in itens), ZERO)
+    pct = (comissao / total * Decimal("100")).quantize(Decimal("0.0001"), ROUND_HALF_UP)
+    return min(pct, Decimal("100"))
+
+
+def _narracao(ordem) -> str:
+    partes = []
+    if _dinheiro(ordem.valor_entrada) > 0:
+        partes.append(f"Entrada {_dinheiro(ordem.valor_entrada)}")
+    if (ordem.recado_caixa or "").strip():
+        partes.append(ordem.recado_caixa.strip())
+    if (ordem.situacao_credito or "").strip():
+        partes.append(ordem.situacao_credito.strip())
+    return " · ".join(partes)
+
+
+def _ponto_existente(env):
+    if "estoque.ponto" not in env:
+        return None
+    p = env["estoque.ponto"].search(Filter.and_(Filter.eq("padrao", True), Filter.eq("ativo", True)), limit=1)
+    return p or env["estoque.ponto"].search(Filter.eq("ativo", True), limit=1) or None
+
+
+def _garantir_estoque(env):
+    try:
+        from ..mooduo_entrada.importacao import ponto_padrao
+        from ..mooduo_entrada import models as _modelos  # noqa: F401
+    except Exception:  # noqa: BLE001 — entrada não instalada
+        return None
+    if "estoque.ponto" not in env:
+        return None
+    return ponto_padrao(env)
+
+
+def _nao_desconta(env, produto_id) -> bool:
+    if not produto_id:
+        return True
+    prod = env["core.produto"].browse([produto_id])
+    return bool(prod and getattr(prod, "nao_desconta_ordem_servico", False))
+
+
+def _baixar_estoque(env, ordem) -> None:
+    if ordem.estoque_baixado or "estoque.movimento" not in env:
+        return
+    ponto = _ponto_existente(env)
+    movs = []
+    agora = clock.now()
+    if ponto:
+        for it in _itens(env, ordem):
+            if it.tipo == "servico" or not it.produto_id or _pct(it.quantidade) <= 0:
+                continue
+            if _nao_desconta(env, it.produto_id):
+                continue
+            movs.append({"ponto_id": ponto.id, "produto_id": it.produto_id, "tipo": "saida",
+                         "quantidade": -_pct(it.quantidade), "origem": "ordem_servico", "origem_id": ordem.id,
+                         "criado_em": agora})
+    if _cfg_bool(env, "servicos.baixar_estoque_equipamento", False) and ordem.equipamento_id:
+        equip = env["svc.equipamento"].browse([ordem.equipamento_id])
+        if equip and equip.produto_id and not _nao_desconta(env, equip.produto_id):
+            deposito = ponto or _garantir_estoque(env)
+            if deposito:
+                movs.append({"ponto_id": deposito.id, "produto_id": equip.produto_id, "tipo": "saida",
+                             "quantidade": Decimal("-1"), "origem": "ordem_servico", "origem_id": ordem.id,
+                             "criado_em": agora})
+    if movs:
+        env["estoque.movimento"].create_batch(movs)
+    extra = {"estoque_baixado": True}
+    if _cfg_bool(env, "servicos.equipamento_do_cadastro", False) and ordem.equipamento_id:
+        env["svc.equipamento"].browse([ordem.equipamento_id]).write({"ativo": False})
+        extra["equipamento_inativado"] = True
+    env["svc.ordem"].browse([ordem.id]).write(extra)
+
+
+def _devolver_estoque(env, ordem) -> None:
+    if "estoque.movimento" not in env:
+        return
+    originais = env["estoque.movimento"].search(Filter.and_(
+        Filter.eq("origem_id", ordem.id), Filter.eq("origem", "ordem_servico"), Filter.eq("tipo", "saida")), limit=1000)
+    if originais:
+        agora = clock.now()
+        env["estoque.movimento"].create_batch([
+            {"ponto_id": m.ponto_id, "produto_id": m.produto_id, "tipo": "estorno", "quantidade": -_pct(m.quantidade),
+             "origem": "ordem_servico_estorno", "origem_id": ordem.id, "estornado_de": m.id, "criado_em": agora}
+            for m in originais])
+    if ordem.equipamento_inativado and ordem.equipamento_id:
+        env["svc.equipamento"].browse([ordem.equipamento_id]).write({"ativo": True})
+
+
+def receber(env, ordem):
+    """Gera o pedido, a fatura de cliente e lança. Peça e serviço saem em contas diferentes."""
+    ordem = env["svc.ordem"].browse([ordem.id])
+    _exigir_aberta(ordem)
+    if not ordem.parceiro_id:
+        raise OsErro("Informe o cliente.")
+    pessoa = env["core.parceiro"].browse([ordem.parceiro_id])
+    _conferir_cliente(env, pessoa)
+    _conferir_forma(env, pessoa, ordem.forma_pagamento_id)
+    itens = _itens(env, ordem)
+    if not itens:
+        raise OsErro("Inclua pelo menos uma peça ou um serviço.")
+    conta_serv = _conta_servico(env)
+    linhas = []
+    for i, it in enumerate(itens, start=1):
+        if not it.produto_id and not (it.descricao or "").strip():
+            raise OsErro(f"Item {i}: informe o produto ou a descrição.")
+        if _pct(it.quantidade) <= 0 or _pct(it.preco_unitario) <= 0:
+            raise OsErro(f"Item {i}: informe quantidade e valor.")
+        desc = _desconto_da_linha(env, ordem, it)
+        linha = {
+            "sequencia": it.sequencia or i * 10,
+            "produto_id": it.produto_id,
+            "descricao": it.descricao or it.codigo,
+            "quantidade": it.quantidade,
+            "preco_unitario": it.preco_unitario,
+            "desconto": desc,
+        }
+        if it.tipo == "servico":
+            linha["conta_id"] = (it.conta_id or conta_serv.id)
+        elif it.conta_id:
+            linha["conta_id"] = it.conta_id
+        linhas.append(linha)
+    total = sum((_subtotal_item(ln["quantidade"], ln["preco_unitario"], ln["desconto"]) for ln in linhas), ZERO)
+    func = env["core.parceiro"].browse([ordem.funcionario_id]) if ordem.funcionario_id else None
+    vendedor = func.id if func and func.ativo and func.eh_funcionario and func.eh_vendedor else None
+    pedido = env["venda.pedido"].create({
+        "parceiro_id": ordem.parceiro_id,
+        "data": _hoje(env),
+        "ref": ordem.nome,
+        "vendedor_id": vendedor,
+        "forma_pagamento_id": ordem.forma_pagamento_id,
+        "condicao_id": ordem.condicao_id,
+        "comissao_percentual": _comissao_percentual(itens, total),
+        "item_ids": [("create", ln) for ln in linhas],
+    })
+    pedido = confirmar_venda(env, pedido)
+    mov = faturar_venda(env, pedido)
+    nota = _narracao(env["svc.ordem"].browse([ordem.id]))
+    if nota:
+        mov.write({"narracao": nota, "origem": ordem.nome, "ref": ordem.nome})
+    else:
+        mov.write({"origem": ordem.nome, "ref": ordem.nome})
+    mov = lancar(env, mov)
+    _baixar_estoque(env, ordem)
+    env["svc.ordem"].browse([ordem.id]).write({
+        "estado": "fechada", "situacao_id": situacao(env, "fechada").id,
+        "venda_id": pedido.id, "movimento_id": mov.id, "orcamento_enviado": True,
+    })
+    return env["fin.movimento"].browse([mov.id])
+
+
+def aviso(env, ordem) -> str | None:
+    ordem = env["svc.ordem"].browse([ordem.id])
+    if not ordem.venda_id:
+        return None
+    ped = env["venda.pedido"].browse([ordem.venda_id])
+    return aviso_de_credito(env, ped) if ped else None
+
+
+def cancelar(env, ordem):
+    ordem = env["svc.ordem"].browse([ordem.id])
+    _exigir_aberta(ordem)
+    if ordem.movimento_id:
+        raise OsErro("Esta OS já tem fatura. Estorne o recebimento em vez de cancelar.")
+    ordem.write({"estado": "cancelada", "situacao_id": situacao(env, "cancelada").id})
+    return env["svc.ordem"].browse([ordem.id])
+
+
+def estornar(env, ordem):
+    """Estorna a fatura lançada, devolve o estoque e reabre a OS."""
+    ordem = env["svc.ordem"].browse([ordem.id])
+    if not ordem or ordem.estado != "fechada":
+        raise OsErro("Só uma OS fechada pode ser estornada.")
+    if not ordem.movimento_id:
+        raise OsErro("Esta OS não tem fatura para estornar.")
+    mov = env["fin.movimento"].browse([ordem.movimento_id])
+    if mov and mov.estado == "lancado" and not mov.estornado:
+        estornar_movimento(env, mov)
+    elif mov and mov.estado == "rascunho":
+        mov.write({"estado": "cancelado"})
+    _devolver_estoque(env, ordem)
+    ordem.write({
+        "estado": "aberta", "situacao_id": situacao(env, "aberta").id,
+        "venda_id": None, "movimento_id": None, "estoque_baixado": False, "equipamento_inativado": False,
+    })
+    return env["svc.ordem"].browse([ordem.id])
+
+
+def reabrir(env, ordem):
+    ordem = env["svc.ordem"].browse([ordem.id])
+    if not ordem or ordem.estado != "cancelada":
+        raise OsErro("Só uma OS cancelada reabre por aqui. OS fechada se estorna.")
+    ordem.write({"estado": "aberta", "situacao_id": situacao(env, "aberta").id})
+    return env["svc.ordem"].browse([ordem.id])

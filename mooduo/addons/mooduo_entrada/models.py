@@ -4,7 +4,11 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from mooduo.orm import Model, fields
+from mooduo.orm import Filter, Model, computed, fields
+
+TIPOS_NOTA = [("normal", "Normal"), ("uso_consumo", "Uso e Consumo"), ("imobilizado", "Imobilizado")]
+# tipo do produto (SPED, registro 0200) que cada tipo de NF-e dá aos produtos cadastrados pela entrada
+TIPO_PRODUTO_POR_NOTA = {"normal": "00", "uso_consumo": "07", "imobilizado": "08"}
 
 ESTADOS_NOTA = [("rascunho", "Em conferência dos itens"), ("confirmada", "Confirmada"), ("estornada", "Estornada"),
                 ("cancelada", "Cancelada")]
@@ -72,10 +76,13 @@ class Nota(_Empresa):
     xml = fields.Text("XML")
     cfop_entrada = fields.Char("CFOP de entrada")
     natureza_entrada = fields.Char("Natureza da entrada")
-    tipo_nota = fields.Char("Tipo da NF-e")
+    tipo_nota = fields.Selection(TIPOS_NOTA, "Tipo da NF-e", default="normal",
+                                 help="Normal: mercadoria para revenda. Uso e Consumo e Imobilizado definem o tipo do produto cadastrado pela entrada.")
     forma_pgto_sped = fields.Char("Forma de pagamento (SPED)")
     data_entrega = fields.Date("Data de entrega")
     responsavel = fields.Char("Responsável")
+    responsavel_id = fields.Many2one("core.parceiro", "Responsável (comprador)", check_company=True,
+                                     domain=[["ativo", "=", True], ["eh_funcionario", "=", True], ["eh_comprador", "=", True]])
     tipo_conta = fields.Char("Tipo da conta a pagar")
     grupo_despesa = fields.Char("Grupo de despesa")
     subgrupo_despesa = fields.Char("Subgrupo de despesa")
@@ -83,6 +90,8 @@ class Nota(_Empresa):
     rateio_frete_modo = fields.Selection([("valor", "Em valor"), ("percentual", "Em percentual")], "Rateio do frete",
                                          default="valor")
     rateio_frete = fields.Numeric("Frete a ratear", digits=(14, 4), default=Decimal("0"))
+    frete_conferido = fields.Boolean("Frete conferido", default=False,
+                                     help="NF-e com CT-e: marcado quando o frete foi indicado ou confirmado como sem frete.")
     rateio_outras_modo = fields.Selection([("valor", "Em valor"), ("percentual", "Em percentual")],
                                           "Rateio de outras despesas", default="valor")
     rateio_outras = fields.Numeric("Outras despesas a ratear", digits=(14, 4), default=Decimal("0"))
@@ -91,6 +100,8 @@ class Nota(_Empresa):
     atualizar_cest = fields.Boolean("Atualizar o CEST")
     atualizar_precos = fields.Boolean("Atualizar custo e preço")
     fatura_adiada = fields.Boolean("Deixar a fatura para depois")
+    compra_id = fields.Many2one("compra.pedido", "Pedido de compra", check_company=True)
+    movimento_id = fields.Many2one("fin.movimento", "Fatura", check_company=True)
     estado = fields.Selection(ESTADOS_NOTA, "Situação", default="rascunho")
     criado_em = fields.Datetime("Criado em")
     confirmado_em = fields.Datetime("Confirmado em")
@@ -125,12 +136,159 @@ class Item(_Empresa):
     custo_unitario = fields.Numeric("Custo unitário", digits=(18, 6))
     varejo_atual = fields.Numeric("Varejo atual", digits=(14, 2))
     varejo_sugerido = fields.Numeric("Varejo sugerido", digits=(14, 2))
+    margem_varejo = fields.Numeric("Margem de varejo (%)", digits=(9, 2))
     atacado_atual = fields.Numeric("Atacado atual", digits=(14, 2))
     atacado_sugerido = fields.Numeric("Atacado sugerido", digits=(14, 2))
+    margem_atacado = fields.Numeric("Margem de atacado (%)", digits=(9, 2))
     frete_rateado = fields.Numeric("Frete rateado", digits=(14, 2), default=Decimal("0"))
     outras_rateado = fields.Numeric("Outras despesas rateadas", digits=(14, 2), default=Decimal("0"))
+    grupo_tributacao_id = fields.Many2one("fiscal.grupo_tributacao", "Grupo de tributação")
+    icms_credito = fields.Numeric("Crédito de ICMS aproveitado", digits=(14, 2), default=Decimal("0"))
+    pis_credito = fields.Numeric("Crédito de PIS", digits=(14, 2), default=Decimal("0"))
+    cofins_credito = fields.Numeric("Crédito de COFINS", digits=(14, 2), default=Decimal("0"))
+    icms_apurado = fields.Numeric("ICMS apurado na entrada", digits=(14, 2), default=Decimal("0"))
+    custo_adicional = fields.Numeric("Custo adicional (ST/DIFAL)", digits=(14, 2), default=Decimal("0"))
+    apuracao = fields.Char("Apuração")
+    calculo = fields.Json("Cálculo do ICMS")
     impostos = fields.Json("Impostos")
     adicionais = fields.Json("Dados adicionais")
+
+
+GRUPOS_CFOP = [
+    ("1", "1 · Entrada interna"),
+    ("2", "2 · Entrada de outro estado"),
+    ("3", "3 · Entrada do exterior"),
+    ("5", "5 · Saída interna"),
+    ("6", "6 · Saída para outro estado"),
+    ("7", "7 · Saída para o exterior"),
+]
+AMBITOS_CFOP = [
+    ("Entradas · interna", "Entrada no estado"),
+    ("Entradas · interestadual", "Entrada de outro estado"),
+    ("Entradas · exterior", "Entrada do exterior"),
+    ("Saídas · interna", "Saída no estado"),
+    ("Saídas · interestadual", "Saída para outro estado"),
+    ("Saídas · exterior", "Saída para o exterior"),
+]
+SAIDA_CFOP = {"5", "6", "7"}
+ENTRADA_CFOP = {"1", "2", "3"}
+
+
+class Cfop(Model):
+    """Tabela vigente de CFOP. O código fica com 4 números, como na NF-e."""
+
+    _name = "entrada.cfop"
+    _description = "CFOP"
+    _company_shareable = True
+    _order = "codigo"
+    _rec_name = "codigo"
+
+    company_id = fields.Many2one("core.company", "Empresa")
+    shared = fields.Boolean("Compartilhado", generated=True)
+    ativo = fields.Boolean("Ativo", default=True)
+    codigo = fields.Char("Código", required=True, help="4 números, como na NF-e. Ex.: 1102.")
+    descricao = fields.Char("Descrição", required=True)
+    grupo = fields.Selection(GRUPOS_CFOP, "Grupo", required=True)
+    ambito = fields.Selection(AMBITOS_CFOP, "Âmbito", required=True)
+
+    @computed("codigo", "descricao")
+    def _compute_display_name(self):
+        for r in self:
+            c = r.codigo or ""
+            bonito = f"{c[0]}.{c[1:]}" if len(c) == 4 else c
+            texto = (r.descricao or "").strip()
+            if len(texto) > 90:
+                texto = texto[:87] + "..."
+            r.display_name = f"{bonito} — {texto}" if texto else bonito
+
+
+def _cfop_hook(model, vals, rec):
+    if "codigo" in vals:
+        d = "".join(c for c in str(vals.get("codigo") or "") if c.isdigit())
+        if len(d) != 4:
+            raise ValueError("O CFOP precisa ter 4 números.")
+        vals["codigo"] = d
+    if "descricao" in vals:
+        vals["descricao"] = " ".join(str(vals.get("descricao") or "").split())
+        if not vals["descricao"]:
+            raise ValueError("Informe a descrição do CFOP.")
+    return vals
+
+
+Cfop._vals_hooks.append(_cfop_hook)
+
+
+class CfopRegra(Model):
+    """De-para do CFOP do fornecedor para o CFOP de entrada. 5102 vira 1102; a exceção fica aqui."""
+
+    _name = "entrada.cfop_regra"
+    _description = "CFOP de entrada"
+    _company_shareable = True
+    _order = "cfop_saida"
+    _rec_name = "cfop_saida"
+
+    company_id = fields.Many2one("core.company", "Empresa")
+    shared = fields.Boolean("Compartilhado", generated=True)
+    ativo = fields.Boolean("Ativo", default=True)
+    cfop_saida_id = fields.Many2one(
+        "entrada.cfop", "CFOP do fornecedor", required=True,
+        domain=[["grupo", "in", ["5", "6", "7"]]],
+        help="CFOP de saída que vem no XML. Ex.: 5102.")
+    cfop_entrada_id = fields.Many2one(
+        "entrada.cfop", "CFOP de entrada", required=True,
+        domain=[["grupo", "in", ["1", "2", "3"]]],
+        help="CFOP com que a empresa lança a entrada. Ex.: 1102.")
+    cfop_saida = fields.Char("CFOP do fornecedor", required=True, help="4 números, preenchidos a partir do CFOP escolhido.")
+    cfop_entrada = fields.Char("CFOP de entrada", required=True, help="4 números, preenchidos a partir do CFOP escolhido.")
+    nome = fields.Char("Quando usar", help="Ex.: venda de mercadoria, substituição tributária.")
+
+    @computed("cfop_saida", "cfop_entrada")
+    def _compute_display_name(self):
+        for r in self:
+            r.display_name = f"{r.cfop_saida} → {r.cfop_entrada}"
+
+
+def _cfop_da_tabela(model, codigo, grupos, rotulo, lado):
+    achados = model.env["entrada.cfop"].search(Filter.and_(
+        Filter.eq("codigo", codigo), Filter.eq("ativo", True)))
+    propria = next((r for r in achados if r.company_id == model.env.company_id), None)
+    geral = next((r for r in achados if r.company_id is None), None)
+    escolhido = propria or geral
+    if not escolhido:
+        raise ValueError(f"{rotulo} {codigo} não está na tabela de CFOP vigente.")
+    if (escolhido.grupo or "") not in grupos:
+        raise ValueError(f"{rotulo} precisa ser um CFOP de {lado}.")
+    if not escolhido.ativo:
+        raise ValueError(f"{rotulo} {codigo} está inativo na tabela de CFOP.")
+    return escolhido
+
+
+def _cfop_regra_hook(model, vals, rec):
+    def lado(campo_id, campo, grupos, rotulo, lado_nome):
+        if vals.get(campo_id):
+            cf = model.env["entrada.cfop"].browse([vals[campo_id]])
+            if not cf:
+                raise ValueError(f"{rotulo} não encontrado na tabela de CFOP.")
+            if (cf.grupo or "") not in grupos:
+                raise ValueError(f"{rotulo} precisa ser um CFOP de {lado_nome}.")
+            if not cf.ativo:
+                raise ValueError(f"{rotulo} está inativo na tabela de CFOP.")
+            vals[campo] = cf.codigo
+        elif campo in vals or rec is None:
+            d = "".join(c for c in str(vals.get(campo) or "") if c.isdigit())
+            if len(d) != 4:
+                raise ValueError(f"Escolha o {rotulo.lower()} na tabela de CFOP.")
+            vals[campo] = d
+            vals[campo_id] = _cfop_da_tabela(model, d, grupos, rotulo, lado_nome).id
+
+    lado("cfop_saida_id", "cfop_saida", SAIDA_CFOP, "CFOP do fornecedor", "saída")
+    lado("cfop_entrada_id", "cfop_entrada", ENTRADA_CFOP, "CFOP de entrada", "entrada")
+    if "nome" in vals:
+        vals["nome"] = str(vals.get("nome") or "").strip() or None
+    return vals
+
+
+CfopRegra._vals_hooks.append(_cfop_regra_hook)
 
 
 class Parcela(_Empresa):

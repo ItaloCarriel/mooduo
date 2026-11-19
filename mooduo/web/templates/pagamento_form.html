@@ -30,8 +30,9 @@
           <div class="o-field-widget"><input id="data" name="data" type="date" value="{{ data }}" required></div>
         </div>
         <div class="o-field">
-          <label>Valor</label>
-          <div class="o-field-widget"><span class="o-readonly">R$ {{ valor }}</span></div>
+          <label for="valor">Valor</label>
+          <div class="o-field-widget"><input id="valor" name="valor" inputmode="decimal" class="num" value="{{ valor }}" required></div>
+          <p class="o-muted small">Residual da parcela: R$ {{ residual }}. Para pagar só uma parte, informe um valor menor; o resto fica em aberto.</p>
         </div>
         <div class="o-field">
           <label>Conta do parceiro</label>

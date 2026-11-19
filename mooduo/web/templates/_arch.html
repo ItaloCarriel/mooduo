@@ -286,6 +286,8 @@
 <a class="o-kanban-record {{ root.get('class') or '' }}" href="{{ href }}">
   {% for c in items if c.get('widget') == 'avatar' %}<span class="o-avatar o-avatar-xl o-avatar-tone-{{ ((row[c.get('name')] or '')|length) % 4 }}">{{ (row[c.get('name')] or '?')|initials }}</span>{% endfor %}
   {% if avatar %}<div class="o-k-main">{% endif %}
+{% elif w == 'many2many_tags' %}{% set pares, extra = L.tag_pairs(row, n) %}{% if pares %}<span class="o-m2m-tags">{{ m2m_tags(pares, extra) }}</span>{% else %}<span class="{{ cls }}">{{ L.display(row, n, w) }}</span>{% endif %}
+{% elif L.f(n).ttype == 'many2one' and row[n] and L.rel_base(L.f(n).comodel) %}<a class="o-rel-link {{ cls }}" href="{{ L.rel_base(L.f(n).comodel) }}/{{ row[n] }}" title="Abrir o registro">{{ (L.display(row, n, w) or '').split(' — ')[0] if el.get('short') else L.display(row, n, w) }}</a>
   {% for c in items if c.get('widget') != 'avatar' %}{{ kanban_el(c, row, L) }}{% endfor %}
   {% if avatar %}</div>{% endif %}
 </a>

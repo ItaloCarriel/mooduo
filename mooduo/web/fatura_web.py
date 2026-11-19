@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from decimal import Decimal
 from urllib.parse import quote
 
 from fastapi import APIRouter, Request
@@ -213,7 +214,7 @@ async def gerar_comissao(request: Request):
 
 
 def _pagamento_ctx(env, rid, **extra):
-    from ..addons.mooduo_fatura.servico import acao_da_linha, diarios_de_pagamento, _hoje
+    from ..addons.mooduo_fatura.servico import acao_da_linha, diarios_de_pagamento, residual_da_linha, _hoje
 
     ln = env["fin.movimento_linha"].browse([rid])
     if not ln or ln.tipo_linha != "contrapartida":
@@ -222,10 +223,10 @@ def _pagamento_ctx(env, rid, **extra):
     receber = acao_da_linha(mov.tipo) == "receber"
     conta = env["fin.conta"].browse([ln.conta_id]) if ln.conta_id else None
     parceiro = env["core.parceiro"].browse([ln.parceiro_id]) if ln.parceiro_id else None
-    valor = ln.debito or ln.credito
+    valor = residual_da_linha(env, ln, mov)
     data = {"acao_titulo": "Receber" if receber else "Pagar", "receber": receber, "fatura_nome": mov.nome or "Fatura",
             "fatura_url": f"/financeiro/movimentos/{mov.id}", "parceiro_nome": parceiro.display_name if parceiro else "",
-            "diarios": diarios_de_pagamento(env), "valor": f"{valor:,.2f}".replace(",", "X").replace(".", ",").replace("X", "."),
+            "diarios": diarios_de_pagamento(env), "valor": f"{valor:,.2f}".replace(",", "X").replace(".", ",").replace("X", "."), "residual": brl(valor)[3:] if brl(valor).startswith("R$ ") else brl(valor),
             "conta_nome": f"{conta.codigo} {conta.nome}" if conta else "", "data": str(_hoje(env)), "diario_sel": "", "error": None}
     data.update(extra)
     return data
@@ -268,15 +269,18 @@ async def pagamento_salvar(request: Request, rid: uuid.UUID):
             dia = dt.date.fromisoformat(form.get("data") or "")
             ln = env["fin.movimento_linha"].browse([rid])
             volta = f"/financeiro/movimentos/{ln.movimento_id}" if ln else "/financeiro/movimentos"
-            pagar_ou_receber(env, rid, diario, dia)
+            bruto = (form.get("valor") or "").strip()
+            valor = Decimal(bruto.replace(".", "").replace(",", ".")) if bruto else None
+            pagar_ou_receber(env, rid, diario, dia, valor)
     except Exception as exc:  # noqa: BLE001
         with env_of(ctx) as env:
             data = _pagamento_ctx(env, rid, error=str(exc) if isinstance(exc, FaturaErro) else friendly_error(exc),
-                                  diario_sel=form.get("diario_id") or "", data=form.get("data") or "")
+                                  diario_sel=form.get("diario_id") or "", data=form.get("data") or "",
+                                  valor=form.get("valor") or "")
             if data is None:
                 return RedirectResponse("/financeiro/movimentos", status_code=303)
             return render(request, "pagamento_form.html", ctx, **data)
-    toast(request, "success", "Baixa feita: o lançamento de banco foi criado e as parcelas ficaram pagas.")
+    toast(request, "success", "Baixa feita: o lançamento de banco foi criado e o saldo da parcela foi atualizado.")
     return RedirectResponse(volta, status_code=303)
 
 

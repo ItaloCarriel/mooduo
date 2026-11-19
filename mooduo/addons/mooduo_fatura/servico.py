@@ -226,7 +226,8 @@ def _parcela_hook(model, vals, rec):
         vals["parceiro_id"] = mov.parceiro_id
     situacao = vals.get("situacao") or (rec.situacao if rec else None) or "aberta"
     valor = vals["valor"] if "valor" in vals else (rec.valor if rec else 0)
-    vals["saldo"] = _d(valor) if situacao == "aberta" else ZERO
+    pago = _d(vals["pago"]) if "pago" in vals else (_d(rec.pago) if rec else ZERO)
+    vals["saldo"] = max(_d(valor) - pago, ZERO) if situacao == "aberta" else ZERO     # valor menos o já pago
     return vals
 
 
@@ -365,17 +366,61 @@ def diarios_de_pagamento(env) -> list:
     return achados
 
 
-def pagar_ou_receber(env, linha_id, diario_id, data=None):
+def _ligar_parcelas(env, mov) -> None:
+    """Fatura com uma linha a pagar/receber por parcela: liga uma a uma, pela ordem (a baixa parcial usa esse vínculo)."""
+    if "fin.parcela" not in env:
+        return
+    mov = env["fin.movimento"].browse([mov.id])
+    if mov.tipo in ("venda", "compra", "devolucao_venda", "devolucao_compra") and not env["fin.parcela"].search_count(
+            Filter.eq("movimento_id", mov.id)) and _d(mov.valor_total) > 0:
+        env["fin.parcela"].create({"movimento_id": mov.id, "numero": 1, "situacao": "aberta", "valor": _d(mov.valor_total),
+                                   "vencimento": mov.data_vencimento or mov.data or _hoje(env)})   # sem condição: uma parcela só
+    contras = [ln for ln in _linhas(env, mov) if ln.tipo_linha == "contrapartida"]
+    parcelas = sorted(env["fin.parcela"].search(Filter.eq("movimento_id", mov.id), limit=1000),
+                      key=lambda p: (p.numero or 0, str(p.vencimento), str(p.id)))
+    if contras and len(contras) == len(parcelas):
+        for ln, p in zip(contras, parcelas):
+            if not ln.parcela_id:
+                ln.write({"parcela_id": p.id})
+
+
+def _parcelas_abertas(env, mov) -> list:
+    ps = env["fin.parcela"].search(Filter.and_(Filter.eq("movimento_id", mov.id), Filter.eq("situacao", "aberta")), limit=1000)
+    return sorted(ps, key=lambda p: (p.numero or 0, str(p.vencimento), str(p.id)))
+
+
+def residual_da_linha(env, ln, mov=None) -> Decimal:
+    """Quanto ainda falta pagar ou receber nesta linha: o saldo da parcela dela (ou, sem parcela ligada, o das parcelas abertas)."""
+    if ln.tipo_linha != "contrapartida":
+        return ZERO
+    if ln.parcela_id:
+        p = env["fin.parcela"].browse([ln.parcela_id])
+        return _d(p.saldo) if p and p.situacao == "aberta" else ZERO
+    mov = mov or env["fin.movimento"].browse([ln.movimento_id])
+    abertas = _parcelas_abertas(env, mov)
+    if abertas:
+        return sum((_d(p.saldo) for p in abertas), ZERO)
+    return ZERO if ln.pagamento_id else (_d(ln.debito) or _d(ln.credito))
+
+
+def pagar_ou_receber(env, linha_id, diario_id, data=None, valor=None):
     """Baixa a linha a pagar ou a receber da fatura com um diário de banco ou caixa, como no Odoo:
-    lança no diário a conta do banco contra a conta do parceiro e fecha as parcelas."""
+    lança no diário a conta do banco contra a conta do parceiro e desconta do saldo da parcela.
+    Sem `valor`, baixa o residual inteiro; com valor menor, a parcela fica aberta com o que sobrou."""
     ln = env["fin.movimento_linha"].browse([linha_id])
     if not ln or ln.tipo_linha != "contrapartida":
         raise FaturaErro("Só a linha a pagar ou a receber da fatura pode ser baixada.")
     mov = env["fin.movimento"].browse([ln.movimento_id])
     if mov.estado != "lancado":
         raise FaturaErro("Lance a fatura antes de pagar ou receber.")
-    if ln.pagamento_id:
+    residual = residual_da_linha(env, ln, mov)
+    if residual <= 0:
         raise FaturaErro("Esta linha já foi baixada.")
+    valor = _d(valor) if valor not in (None, "") else residual
+    if valor <= 0:
+        raise FaturaErro("Informe um valor maior que zero.")
+    if valor > residual:
+        raise FaturaErro(f"O valor passa do residual (R$ {residual:,.2f}).".replace(",", "X").replace(".", ",").replace("X", "."))
     dia = env["fin.diario"].browse([diario_id]) if diario_id else None
     if not dia or dia.tipo not in ("banco", "caixa"):
         raise FaturaErro("Escolha o diário de banco ou caixa.")
@@ -386,7 +431,6 @@ def pagar_ou_receber(env, linha_id, diario_id, data=None):
     if not conta_id:
         raise FaturaErro(f"O diário {dia.display_name} não tem conta bancária. Escolha a conta bancária no cadastro do diário.")
     banco = env["fin.conta"].browse([conta_id])
-    valor = _d(ln.debito) or _d(ln.credito)
     receber = acao_da_linha(mov.tipo) == "receber"
     nome = mov.nome or ""
     pag = env["fin.movimento"].create({
@@ -399,10 +443,19 @@ def pagar_ou_receber(env, linha_id, diario_id, data=None):
                 "nome": dia.nome, "debito": valor if receber else ZERO, "credito": ZERO if receber else valor}
     pag.write({"linha_ids": [("create", bancaria if receber else parceiro), ("create", parceiro if receber else bancaria)]})
     pag = lancar(env, env["fin.movimento"].browse([pag.id]))
-    ln.write({"pagamento_id": pag.id})
-    for p in env["fin.parcela"].search(Filter.eq("movimento_id", mov.id)):
-        if p.situacao == "aberta":
-            p.write({"situacao": "paga"})
+    # desconta da parcela da linha; sem parcela ligada, das parcelas abertas na ordem
+    alvo = [env["fin.parcela"].browse([ln.parcela_id])] if ln.parcela_id else _parcelas_abertas(env, mov)
+    sobra = valor
+    for p in alvo:
+        if sobra <= 0:
+            break
+        usado = min(sobra, _d(p.saldo))
+        resto = _d(p.saldo) - usado
+        novo_pago = _d(p.pago) + usado
+        p.write({"pago": novo_pago, "situacao": "paga"} if resto <= 0 else {"pago": novo_pago})
+        sobra -= usado
+    if residual_da_linha(env, env["fin.movimento_linha"].browse([linha_id]), mov) <= 0:
+        ln.write({"pagamento_id": pag.id})
     return pag
 
 
@@ -520,6 +573,7 @@ def lancar(env, mov):
     nome = mov.nome or _proximo(env, "fin.movimento", PREFIXO[mov.tipo], data, codigo=f"fin.movimento.{mov.tipo}")
     _conferir_parcelas(env, mov, comercial or total)
     mov.write({"estado": "lancado", "nome": nome, "data": data, "valor_total": comercial or total})
+    _ligar_parcelas(env, mov)
     for campo, modelo in (("compra_id", "compra.pedido"), ("venda_id", "venda.pedido")):
         pid = getattr(mov, campo)
         if not pid:
@@ -931,7 +985,7 @@ def _movimento_vals(model, vals, rec):
 def _linha_vals(model, vals, rec):
     mov_id = vals.get("movimento_id") or (rec.movimento_id if rec else None)
     mov = model.env["fin.movimento"].browse([mov_id]) if mov_id else None
-    if mov and mov.estado == "lancado" and set(vals) - {"comissao_fatura_id", "pagamento_id"}:
+    if mov and mov.estado == "lancado" and set(vals) - {"comissao_fatura_id", "pagamento_id", "parcela_id"}:
         raise FaturaErro("Lançamento já confirmado. Para corrigir, estorne.")
     if mov and mov.tipo == "lancamento" and rec is None and vals.get("tipo_linha") in (None, "produto"):
         vals["tipo_linha"] = "lancamento"

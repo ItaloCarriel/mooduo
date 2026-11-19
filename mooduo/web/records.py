@@ -359,6 +359,29 @@ def _novo_de(model: str) -> str:
     return config_for(model)["base"] + "/novo"
 
 
+def _extra_linhas(env, recs, groups) -> dict:
+    """Itens de diário: só a linha a pagar/a receber tem parceiro, residual e botão Pagar/Receber (None nas demais)."""
+    from ..addons.mooduo_fatura.servico import acao_da_linha, residual_da_linha
+    from .app import brl
+
+    todos = list(recs or [])
+    for _rot, rs in (groups.items() if isinstance(groups, dict) else (groups or [])):
+        todos.extend(rs)
+    movs, out = {}, {}
+    for ln in todos:
+        if ln.tipo_linha != "contrapartida":
+            out[str(ln.id)] = None
+            continue
+        mov = movs.get(ln.movimento_id)
+        if mov is None:
+            mov = movs[ln.movimento_id] = env["fin.movimento"].browse([ln.movimento_id])
+        res = residual_da_linha(env, ln, mov)
+        out[str(ln.id)] = {"acao": "Receber" if acao_da_linha(mov.tipo) == "receber" else "Pagar",
+                           "residual": brl(res), "aberto": res > 0 and mov.estado == "lancado",
+                           "pagamento_id": ln.pagamento_id}
+    return out
+
+
 def meta_relacao(model: str) -> dict:
     if model not in registry:
         return {"criar": False, "novo": ""}
@@ -547,8 +570,9 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
                 search_hidden["qual"] = qual
                 facets.append({"label": f"Período {de or '…'} – {ate or '…'}", "kind": "filter",
                                "remove": url_with(request, de=None, ate=None, qual=None)})
+        extra = _extra_linhas(env, recs, groups) if model == "fin.movimento_linha" else None
         return render(request, "record_list.html", ctx, cfg=cfg, records=recs, groups=groups, total=total, offset=offset,
-                      limit=PAGE_SIZE, names=names, facets=facets, q=q, f=f, g=g, L=L, list_arch=list_root,
+                      extra=extra, limit=PAGE_SIZE, names=names, facets=facets, q=q, f=f, g=g, L=L, list_arch=list_root,
                       kanban_arch=kanban_root, bound_actions=bound, search_placeholder=spec.placeholder,
                       filter_options=[(k, v[0], v[1]) for k, v in spec.filters.items()],
                       group_options=list(spec.groups.items()), app_icon_html=_app_icon(cfg, model),

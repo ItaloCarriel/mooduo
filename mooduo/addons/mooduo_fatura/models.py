@@ -387,6 +387,7 @@ class Parcela(_Empresa):
     parceiro_id = fields.Many2one("core.parceiro", "Parceiro", check_company=True, readonly=True)
     conta_id = fields.Many2one("fin.conta", "Conta", check_company=True, readonly=True,
                                help="Conta do parceiro: a receber (venda) ou a pagar (compra).")
+    pago = fields.Monetary("Pago", default=0, help="Quanto desta parcela já foi pago ou recebido (baixa parcial).")
     saldo = fields.Monetary("Saldo", default=0, readonly=True, help="O que ainda falta receber ou pagar nesta parcela.")
 
 
@@ -440,6 +441,8 @@ class Linha(_Empresa):
                                    help="Lançamento de pagamento ou recebimento que baixou esta linha.")
     comissao_fatura_id = fields.Many2one("fin.movimento", "Fatura da comissão", check_company=True,
                                          help="Fatura que baixou esta provisão de comissão.")
+    parcela_id = fields.Many2one("fin.parcela", "Parcela", check_company=True,
+                                 help="Parcela que esta linha a pagar/a receber representa; a baixa parcial desconta do saldo dela.")
     venda_item_id = fields.Many2one("venda.item", "Item da venda")
     compra_item_id = fields.Many2one("compra.item", "Item da compra")
 

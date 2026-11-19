@@ -265,6 +265,29 @@ def test_pagar_e_receber_baixam_a_linha_da_fatura_com_banco_e_fecham_parcelas(ma
             F.pagar_ou_receber(env, contra.id, sicoob.id)
 
 
+def test_baixa_parcial_desconta_do_residual_e_so_fecha_quando_zera(make_env):
+    with make_env("A") as env:
+        cli = _cliente(env)
+        prod = _produto(env, "PARC-1", valor_compra=D("4.00"))
+        ped = env["venda.pedido"].create({"parceiro_id": cli.id, "item_ids": [("create", {
+            "produto_id": prod.id, "descricao": "Item", "quantidade": D("1"), "preco_unitario": D("150")})]})
+        fat = F.lancar(env, F.faturar_venda(env, F.confirmar_venda(env, ped)))
+        busca = Filter.and_(Filter.eq("movimento_id", fat.id), Filter.eq("tipo_linha", "contrapartida"))
+        contra = list(env["fin.movimento_linha"].search(busca, limit=1))[0]
+        dia = F.diarios_de_pagamento(env)[0]
+        assert F.residual_da_linha(env, contra) == D("150.00")
+        F.pagar_ou_receber(env, contra.id, dia.id, valor=D("50"))
+        contra = env["fin.movimento_linha"].browse([contra.id])
+        assert F.residual_da_linha(env, contra) == D("100.00") and not contra.pagamento_id     # sobrou 100 em aberto
+        assert F.contas_em_aberto(env)["receber"]["total"] == D("100.00")
+        with pytest.raises(F.FaturaErro, match="passa do residual"):
+            F.pagar_ou_receber(env, contra.id, dia.id, valor=D("101"))
+        F.pagar_ou_receber(env, contra.id, dia.id)                                              # o resto
+        contra = env["fin.movimento_linha"].browse([contra.id])
+        assert F.residual_da_linha(env, contra) == D("0") and contra.pagamento_id
+        assert all(p.situacao == "paga" for p in env["fin.parcela"].search(Filter.eq("movimento_id", fat.id)))
+
+
 def test_confirmar_pedido_gera_o_carrinho_que_controla_entrega_e_recebimento(make_env):
     with make_env("A") as env:
         cli = _cliente(env)

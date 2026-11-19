@@ -357,6 +357,7 @@
     <list string="Lançamentos contábeis">
       <field name="movimento_id"/>
       <field name="conta_id"/>
+      <field name="parceiro_id" string="Parceiro" short="1"/>
       <field name="nome" string="Descrição"/>
       <field name="debito"/>
       <field name="credito"/>

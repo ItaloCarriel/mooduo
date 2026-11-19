@@ -708,3 +708,10 @@ class SearchSpec:
                 groups.setdefault(g, []).append(parse_domain(dom, env, self.cls))
         nodes = [Filter.or_(*items) if len(items) > 1 else items[0] for items in groups.values()]
         return Filter.and_(*nodes) if nodes else Filter.TRUE
+    def rel_base(self, comodel: str) -> str:
+        """Endereço do cadastro do many2one (vazio se o modelo não tem tela própria)."""
+        from mooduo.web.records import meta_relacao
+
+        novo = meta_relacao(comodel).get("novo") or ""
+        return novo.replace("/novo", "") if novo else ""
+

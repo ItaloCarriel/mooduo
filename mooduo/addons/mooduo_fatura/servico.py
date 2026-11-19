@@ -1104,3 +1104,21 @@ def confirmar_e_faturar_venda(env, pedido):
     """Confirma o pedido e já gera a fatura em rascunho."""
     ped = confirmar_venda(env, pedido)
     return faturar_venda(env, ped)
+
+
+# --------------------------------------------------------------------------- contas a pagar e a receber (cards do Financeiro)
+def contas_em_aberto(env) -> dict:
+    """Parcelas em aberto de fatura de compra (a pagar) e de venda (a receber): total do saldo e quantidade.
+
+    É a mesma regra dos filtros de "Contas a pagar" e "Contas a receber" na lista de itens de diário, assim o card e
+    a lista sempre mostram o mesmo número."""
+    out = {}
+    for papel, tipos in (("pagar", ("compra", "devolucao_compra")), ("receber", ("venda", "devolucao_venda"))):
+        movs = env["fin.movimento"].search(Filter.in_("tipo", list(tipos)), limit=100000)
+        ids = [m.id for m in movs]
+        parcelas = env["fin.parcela"].search(
+            Filter.and_(Filter.in_("movimento_id", ids), Filter.eq("situacao", "aberta")), limit=100000) if ids else []
+        total = sum((_d(p.saldo) for p in parcelas), ZERO)
+        out[papel] = {"total": total, "quantidade": len(parcelas),
+                      "movimentos": sorted({str(p.movimento_id) for p in parcelas})}
+    return out

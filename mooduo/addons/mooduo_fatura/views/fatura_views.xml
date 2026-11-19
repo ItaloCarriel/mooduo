@@ -405,6 +405,8 @@
       <field name="codigo"/>
       <filter name="comissao" string="Comissões a faturar" domain='[["tipo_linha","=","comissao"],["credito",">",0],["comissao_fatura_id","vazio",null]]'/>
       <filter name="provisoes" string="Comissões" domain='[["tipo_linha","=","comissao"]]'/>
+      <filter name="contas_pagar" string="Contas a pagar" domain='[["tipo_linha","=","contrapartida"]]'/>
+      <filter name="contas_receber" string="Contas a receber" domain='[["tipo_linha","=","contrapartida"]]'/>
     </search>
   </view>
 

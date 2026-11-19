@@ -616,8 +616,9 @@ APPS: list[dict] = [
     {"key": "compras", "name": "Compras", "href": "/compras", "module": "mooduo_fatura",
      "prefixes": ("/compras",), "menus": [("Pedidos de compra", "/compras"),
                                         ("Recebimentos", "/carrinhos?f=recebimento&app=compras")]},
-    {"key": "financeiro", "name": "Financeiro", "href": "/financeiro/contas", "module": "mooduo_financeiro",
+    {"key": "financeiro", "name": "Financeiro", "href": "/financeiro/painel", "module": "mooduo_financeiro",
      "prefixes": ("/financeiro",), "menus": [
+         ("Painel", "/financeiro/painel"),
          ("Operação", [("Faturas de cliente", "/financeiro/movimentos?f=vendas"),
                        ("Faturas de fornecedor", "/financeiro/movimentos?f=compras"),
                        ("Lançamentos", "/financeiro/movimentos?f=lancamentos"),

@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Financeiro · Mooduo{% endblock %}
+{% block content %}
+<div class="o-page">
+  <div class="o-header">
+    <h1>Financeiro</h1>
+    <p class="o-muted small">Clique num card para ver os lançamentos dele na lista de itens de diário.</p>
+  </div>
+
+  <div class="o-stats o-fin-cards">
+    <a class="o-stat o-stat-link" href="/financeiro/lancamentos?f=contas_pagar" data-fin-card="pagar">
+      <span>Contas a pagar</span>
+      <b>{{ pagar.total }}</b>
+      <small class="o-muted">{{ pagar.quantidade }} {{ 'parcela aberta' if pagar.quantidade == 1 else 'parcelas abertas' }}</small>
+    </a>
+    <a class="o-stat o-stat-link" href="/financeiro/lancamentos?f=contas_receber" data-fin-card="receber">
+      <span>Contas a receber</span>
+      <b>{{ receber.total }}</b>
+      <small class="o-muted">{{ receber.quantidade }} {{ 'parcela aberta' if receber.quantidade == 1 else 'parcelas abertas' }}</small>
+    </a>
+  </div>
+
+  <div class="o-stats o-stats-sub">
+    <a class="o-stat o-stat-link" href="/financeiro/diarios"><span>Diários</span><b>Configurar</b></a>
+    <a class="o-stat o-stat-link" href="/financeiro/lancamentos"><span>Itens de diário</span><b>Todos</b></a>
+    <a class="o-stat o-stat-link" href="/financeiro/movimentos"><span>Faturas e lançamentos</span><b>Ver</b></a>
+  </div>
+</div>
+{% endblock %}

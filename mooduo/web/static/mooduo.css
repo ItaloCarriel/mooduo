@@ -943,6 +943,9 @@ code.o-domain { font-family: var(--mooduo-font-mono); font-size: 12px; backgroun
 .o-stat span { font-size: var(--o-fs-sm); color: var(--mooduo-text-muted); }
 .o-stat b { font-size: 1rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .o-stat-main { background: var(--mooduo-primary-tint); border-color: var(--mooduo-primary); }
+.o-stat-link { text-decoration: none; color: inherit; cursor: pointer; }
+.o-stat-link:hover { border-color: var(--mooduo-primary); }
+.o-stat-link small { font-size: var(--o-fs-sm); }
 .o-stat-main b { color: var(--mooduo-primary); font-size: 1.125rem; }
 .o-stats-sub .o-stat { background: var(--mooduo-bg); padding: 8px 12px; }
 .o-stats-sub .o-stat b { font-weight: 500; font-size: .9375rem; }

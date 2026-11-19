@@ -12,7 +12,7 @@ from ..addons.mooduo_fatura.servico import (FaturaErro, cancelar, confirmar_comp
                                             faturar_venda, lancar)
 from ..addons.mooduo_fatura.servico import aviso_de_credito, confirmar_e_faturar_venda
 from ..orm import Filter
-from .app import env_of, friendly_error, load_context, render, toast
+from .app import brl, env_of, friendly_error, load_context, render, toast
 from .records import CONFIG
 
 router = APIRouter()
@@ -229,6 +229,18 @@ def _pagamento_ctx(env, rid, **extra):
             "conta_nome": f"{conta.codigo} {conta.nome}" if conta else "", "data": str(_hoje(env)), "diario_sel": "", "error": None}
     data.update(extra)
     return data
+
+
+@router.get("/financeiro/painel", response_class=HTMLResponse)
+def painel_financeiro(request: Request):
+    """Tela inicial do Financeiro: contas a pagar e a receber em aberto, com o total de cada uma."""
+    from ..addons.mooduo_fatura.servico import contas_em_aberto
+
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        n = contas_em_aberto(env)
+        dados = {k: {"total": brl(v["total"]), "quantidade": v["quantidade"]} for k, v in n.items()}
+    return render(request, "financeiro_painel.html", ctx, pagar=dados["pagar"], receber=dados["receber"])
 
 
 @router.get("/financeiro/lancamentos/{rid}/pagamento", response_class=HTMLResponse)

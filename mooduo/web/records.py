@@ -483,6 +483,15 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
             dom = Filter.and_(dom, text)
         if cfg.get("extra_domain"):
             dom = Filter.and_(dom, cfg["extra_domain"](request, env))
+        if model == "fin.movimento_linha" and ({"contas_pagar", "contas_receber"} & set(f)):
+            from ..addons.mooduo_fatura.servico import contas_em_aberto
+
+            papeis = [p for p, k in (("pagar", "contas_pagar"), ("receber", "contas_receber")) if k in f]
+            ids = set()
+            for papel in papeis:
+                ids.update(contas_em_aberto(env)[papel]["movimentos"])
+            dom = Filter.and_(dom, Filter.in_("movimento_id", [uuid.UUID(i) for i in ids]) if ids
+                              else Filter.in_("movimento_id", []))
         M = env[model]
         total = M.search_count(dom)
         names = {c["id"]: c["nome"] for c in ctx["companies"]}

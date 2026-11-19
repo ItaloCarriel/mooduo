@@ -715,3 +715,12 @@ def test_cst_de_pis_e_cofins_se_espelham_e_o_de_saida_sugere_o_de_entrada(make_e
         c = env["fiscal.cest"].create({"codigo": "1700100", "descricao": "y", "cofins_cst_saida": "01"})
         c = env["fiscal.cest"].browse([c.id])
         assert c.pis_cst_saida == "01" and c.pis_cst_entrada == "50"
+
+
+def test_percentual_zero_nao_e_guardado(make_env):
+    with make_env("A") as env:
+        n = env["fiscal.ncm"].create({"codigo": "23099090", "descricao": "x", "pis_percentual_saida": D("0.00"), "cofins_percentual_saida": D("3")})
+        n = env["fiscal.ncm"].browse([n.id])
+        assert n.pis_percentual_saida is None and n.cofins_percentual_saida == D("3")
+        t = env["fiscal.tributacao"].create({"ncm_id": n.id, "uf": "RO", "mva_original": D("0")})
+        assert env["fiscal.tributacao"].browse([t.id]).mva_original is None

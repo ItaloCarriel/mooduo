@@ -569,6 +569,27 @@ def _espelhar_cst(model, vals, rec):
     return vals
 
 
+PERCENTUAIS = ("ibpt_aliquota_nacional", "ibpt_aliquota_importada", "pis_percentual_entrada", "cofins_percentual_entrada",
+               "ipi_percentual_entrada", "pis_percentual_saida", "cofins_percentual_saida", "icms_aliquota_credito",
+               "icms_fecoep_percentual", "icms_st_mva_percentual", "icms_st_aliquota", "mva_original", "mva_4", "mva_7", "mva_12")
+
+
+def _zero_vira_vazio(model, vals, rec):
+    """Percentual zero (0 ou 0,00) não se guarda: fica em branco. Em branco já vale como zero nas contas."""
+    for k in PERCENTUAIS:
+        v = vals.get(k)
+        if v is not None and v != "":
+            try:
+                if Decimal(str(v).replace(",", ".")) == 0:
+                    vals[k] = None
+            except Exception:  # noqa: BLE001 — texto inválido: quem converte reclama
+                pass
+    return vals
+
+
+Ncm._vals_hooks.append(_zero_vira_vazio)
+Cest._vals_hooks.append(_zero_vira_vazio)
+Tributacao._vals_hooks.append(_zero_vira_vazio)
 Ncm._vals_hooks.append(_espelhar_cst)
 Cest._vals_hooks.append(_espelhar_cst)
 Ncm.write = _ao_mudar_tributacao(Ncm.write)

@@ -80,7 +80,7 @@ def _cod_cest(v) -> str:
 def _valores(r: dict, cst: str) -> dict:
     """(ICMS por estado, federais) de uma linha do Odoo. Com ST (CST 10, 30, 60, 70) o CFOP é 1403/5405; senão 1102/5102."""
     st = cst in _ST
-    dec = lambda k: _num(r.get(k))  # noqa: E731
+    dec = lambda k: _num(r.get(k)) or None  # noqa: E731 — percentual zero fica em branco
     icms = {
         "icms_cst_csosn": cst or None, "icms_aliquota": _aliq(r.get("aliquotaicms")),
         "origem_mercadoria": "0", "cfop_entrada": "1403" if st else "1102", "cfop_saida": "5405" if st else "5102",
@@ -225,6 +225,25 @@ def aplicar_sefin(conn) -> dict:
     return {"ncms_isentos": len(isentos), "cests_novos": len(cests), "mva_completado": len(completar)}
 
 
+_PERCENTUAIS = {
+    "fiscal_ncm": ("ibpt_aliquota_nacional", "ibpt_aliquota_importada", "pis_percentual_entrada", "cofins_percentual_entrada",
+                   "ipi_percentual_entrada", "pis_percentual_saida", "cofins_percentual_saida"),
+    "fiscal_cest": ("pis_percentual_entrada", "cofins_percentual_entrada", "ipi_percentual_entrada",
+                    "pis_percentual_saida", "cofins_percentual_saida"),
+    "fiscal_tributacao": ("icms_aliquota_credito", "icms_fecoep_percentual", "icms_st_mva_percentual", "icms_st_aliquota",
+                          "mva_original", "mva_4", "mva_7", "mva_12"),
+}
+
+
+def limpar_zeros(conn) -> int:
+    """Percentual 0 ou 0,00 não se guarda: vira vazio (nas contas, vazio vale zero)."""
+    n = 0
+    for tabela, cols in _PERCENTUAIS.items():
+        for c in cols:
+            n += conn.execute(f"UPDATE {tabela} SET {c} = NULL WHERE {c} = 0").rowcount
+    return n
+
+
 def completar_segmentos(conn) -> int:
     """Segmento do CEST pelos 2 primeiros dígitos do código (segmentos do Anexo VI da SEFIN-RO), onde está em branco."""
     n = 0
@@ -272,6 +291,9 @@ def garantir(conn) -> None:
         r = aplicar_tributacao(c)
         sefin = aplicar_sefin(c)
         segmentos = completar_segmentos(c)
+        zeros = limpar_zeros(c)
+    if zeros:
+        log.info("%s percentuais zerados ficaram em branco", zeros)
     if segmentos:
         log.info("%s CESTs receberam o segmento", segmentos)
     if movidos:

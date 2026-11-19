@@ -11,6 +11,7 @@ redução da receita, pelo saldo devedor do período.
 
 from __future__ import annotations
 
+import calendar
 import datetime as dt
 import uuid
 from decimal import Decimal
@@ -21,23 +22,6 @@ from .tabelas import grupo_interno
 ZERO = Decimal("0.00")
 CENT = Decimal("0.01")
 
-# Blocos da DRE na ordem da demonstração. O prefixo é o do grupo no plano.
-# natureza "credora": o valor do bloco é crédito − débito (receita).
-# natureza "devedora": débito − crédito, e entra subtraindo na fórmula.
-_DRE = [
-    {"id": "bruta", "titulo": "Receita operacional bruta", "prefixos": ("3.1",), "natureza": "credora"},
-    {"id": "deducao", "titulo": "(−) Deduções da receita", "prefixos": ("3.2",), "natureza": "devedora"},
-    {"id": "liquida", "titulo": "Receita operacional líquida", "formula": ("bruta", "-", "deducao")},
-    {"id": "custo", "titulo": "(−) Custo das mercadorias e dos serviços", "prefixos": ("4",), "natureza": "devedora"},
-    {"id": "bruto", "titulo": "Lucro bruto", "formula": ("liquida", "-", "custo")},
-    {"id": "desp_op", "titulo": "(−) Despesas operacionais",
-     "prefixos": ("5.1.01", "5.1.02", "5.1.03", "5.1.05"), "natureza": "devedora"},
-    {"id": "outras", "titulo": "Outras receitas operacionais", "prefixos": ("3.3",), "natureza": "credora"},
-    {"id": "operacional", "titulo": "Resultado operacional", "formula": ("bruto", "-", "desp_op", "+", "outras")},
-    {"id": "rec_fin", "titulo": "Receitas financeiras", "prefixos": ("3.4",), "natureza": "credora"},
-    {"id": "desp_fin", "titulo": "(−) Despesas financeiras", "prefixos": ("5.1.04",), "natureza": "devedora"},
-    {"id": "nao_op", "titulo": "Receitas não operacionais", "prefixos": ("3.5",), "natureza": "credora"},
-]
 def periodo(de: dt.date | None, ate: dt.date | None, hoje: dt.date | None = None) -> tuple[dt.date, dt.date]:
     """Ano corrente até hoje, quando as datas não vêm preenchidas."""
     hoje = hoje or dt.date.today()
@@ -46,6 +30,45 @@ def periodo(de: dt.date | None, ate: dt.date | None, hoje: dt.date | None = None
     if de > ate:
         de, ate = ate, de
     return de, ate
+
+
+PERIODOS = [
+    ("ano_hoje", "Ano até hoje"),
+    ("mes", "Mês atual"),
+    ("mes_anterior", "Mês anterior"),
+    ("trimestre", "Trimestre atual"),
+    ("trimestre_anterior", "Trimestre anterior"),
+    ("ano", "Ano atual"),
+    ("ano_anterior", "Ano anterior"),
+    ("personalizado", "Personalizado"),
+]
+
+
+def _fim_do_mes(ano: int, mes: int) -> dt.date:
+    return dt.date(ano, mes, calendar.monthrange(ano, mes)[1])
+
+
+def periodo_por_atalho(chave: str, hoje: dt.date | None = None) -> tuple[dt.date, dt.date] | None:
+    """Datas de um atalho de período (Odoo: este mês, mês passado, trimestre, ano). None se for personalizado."""
+    hoje = hoje or dt.date.today()
+    if chave == "ano_hoje":
+        return dt.date(hoje.year, 1, 1), hoje
+    if chave == "mes":
+        return dt.date(hoje.year, hoje.month, 1), _fim_do_mes(hoje.year, hoje.month)
+    if chave == "mes_anterior":
+        ano, mes = (hoje.year - 1, 12) if hoje.month == 1 else (hoje.year, hoje.month - 1)
+        return dt.date(ano, mes, 1), _fim_do_mes(ano, mes)
+    if chave in ("trimestre", "trimestre_anterior"):
+        tri = (hoje.month - 1) // 3
+        ano = hoje.year
+        if chave == "trimestre_anterior":
+            tri, ano = (3, ano - 1) if tri == 0 else (tri - 1, ano)
+        return dt.date(ano, tri * 3 + 1, 1), _fim_do_mes(ano, tri * 3 + 3)
+    if chave == "ano":
+        return dt.date(hoje.year, 1, 1), dt.date(hoje.year, 12, 31)
+    if chave == "ano_anterior":
+        return dt.date(hoje.year - 1, 1, 1), dt.date(hoje.year - 1, 12, 31)
+    return None
 
 
 def _q(valor) -> Decimal:
@@ -91,10 +114,21 @@ def _contas(env) -> list[dict]:
     return out
 
 
-def _saldos(env, de: dt.date, ate: dt.date) -> dict:
+def _filtro_mov(diarios=None, rascunho: bool = False) -> tuple[str, list]:
+    """Condição SQL sobre o lançamento: só os confirmados (com rascunhos, se pedido) e, se houver, só dos diários."""
+    estados = ["lancado", "rascunho"] if rascunho else ["lancado"]
+    sql, params = "m.estado = ANY(%s)", [estados]
+    if diarios:
+        sql += " AND m.diario_id = ANY(%s)"
+        params.append(list(diarios))
+    return sql, params
+
+
+def _saldos(env, de: dt.date, ate: dt.date, diarios=None, rascunho: bool = False) -> dict:
     """Débito e crédito anteriores ao período e os do próprio período, por conta."""
+    cond, extra = _filtro_mov(diarios, rascunho)
     rows = env.conn.execute(
-        """
+        f"""
         SELECT l.conta_id,
                COALESCE(SUM(l.debito)  FILTER (WHERE COALESCE(l.data, m.data) < %s), 0),
                COALESCE(SUM(l.credito) FILTER (WHERE COALESCE(l.data, m.data) < %s), 0),
@@ -102,12 +136,12 @@ def _saldos(env, de: dt.date, ate: dt.date) -> dict:
                COALESCE(SUM(l.credito) FILTER (WHERE COALESCE(l.data, m.data) >= %s), 0)
           FROM fin_movimento_linha l
           JOIN fin_movimento m ON m.id = l.movimento_id
-         WHERE m.estado = 'lancado'
+         WHERE {cond}
            AND l.conta_id IS NOT NULL
            AND COALESCE(l.data, m.data) <= %s
          GROUP BY l.conta_id
         """,
-        (de, de, de, de, ate),
+        (de, de, de, de, *extra, ate),
     ).fetchall()
     return {r[0]: {"deb_ant": _q(r[1]), "cred_ant": _q(r[2]), "deb": _q(r[3]), "cred": _q(r[4])} for r in rows}
 
@@ -185,10 +219,10 @@ def _emitir(no: dict, nivel: int, campos: tuple[str, ...], linhas: list[dict]) -
         _emitir(filho, nivel + 1, campos, linhas)
 
 
-def _base(env, de, ate) -> tuple[list[dict], list[dict], dict]:
+def _base(env, de, ate, diarios=None, rascunho: bool = False) -> tuple[list[dict], list[dict], dict]:
     grupos = _grupos(env)
     contas = _contas(env)
-    saldos = _saldos(env, de, ate)
+    saldos = _saldos(env, de, ate, diarios, rascunho)
     for conta in contas:
         s = saldos.get(conta["id"], {"deb_ant": ZERO, "cred_ant": ZERO, "deb": ZERO, "cred": ZERO})
         conta.update(s)
@@ -213,56 +247,11 @@ def _total(titulo: str, valores: list[Decimal], nivel: int = 0) -> dict:
     return {"nivel": nivel, "classe": "total", "codigo": "", "nome": titulo, "grupo": "", "valores": valores}
 
 
-def montar_dre(env, de: dt.date, ate: dt.date) -> dict:
-    grupos, contas, _saldos_map = _base(env, de, ate)
-    usados: set[uuid.UUID] = set()
-    linhas: list[dict] = []
-    acc: dict[str, Decimal] = {}
+def montar_dre(env, de: dt.date, ate: dt.date, **filtros) -> dict:
+    """DRE do período. Filtros: comparar, detalhe, av, diarios, rascunho (ver dre.montar)."""
+    from . import dre
 
-    def valor_bloco(conta, natureza: str) -> Decimal:
-        return _sinal(conta["deb"], conta["cred"], natureza)
-
-    for bloco in _DRE:
-        if "formula" in bloco:
-            valor = ZERO
-            op = "+"
-            for parte in bloco["formula"]:
-                if parte in {"+", "-"}:
-                    op = parte
-                    continue
-                valor = valor + acc[parte] if op == "+" else valor - acc[parte]
-            acc[bloco["id"]] = valor
-            linhas.append(_total(bloco["titulo"], [valor]))
-            continue
-        natureza = bloco["natureza"]
-        itens = []
-        for conta in contas:
-            if conta["id"] in usados or not any(_casa(p, conta["codigo"]) for p in bloco["prefixos"]):
-                continue
-            usados.add(conta["id"])
-            item = dict(conta)
-            item["valor"] = valor_bloco(conta, natureza)
-            itens.append(item)
-        total = sum((i["valor"] for i in itens), ZERO)
-        acc[bloco["id"]] = total
-        linhas.append(_total(bloco["titulo"], [total]))
-        linhas.extend(_linhas_da_arvore(itens, grupos, ("valor",), nivel=1))
-
-    outras = []
-    for conta in contas:
-        if conta["id"] in usados or grupo_interno(conta["tipo"]) not in {"receita", "despesa"}:
-            continue
-        item = dict(conta)
-        item["valor"] = _sinal(conta["deb"], conta["cred"], "credora")
-        outras.append(item)
-    extra = sum((i["valor"] for i in outras if i["valor"] != ZERO), ZERO)
-    if extra != ZERO:
-        linhas.append(_total("Outras contas de resultado", [extra]))
-        linhas.extend(_linhas_da_arvore(outras, grupos, ("valor",), nivel=1))
-    resultado = (acc["operacional"] + acc["rec_fin"] - acc["desp_fin"] + acc["nao_op"] + extra)
-    linhas.append(_total("Resultado do exercício", [resultado]))
-    return _pacote("DRE", "dre", de, ate, ("Valor",), linhas,
-                   nota="Receitas pelo saldo credor do período. Deduções, custos e despesas pelo saldo devedor.")
+    return dre.montar(env, de, ate, **filtros)
 
 
 def _secao_balanco(conta: dict) -> str | None:
@@ -277,8 +266,8 @@ def _secao_balanco(conta: dict) -> str | None:
     return None
 
 
-def montar_balanco(env, de: dt.date, ate: dt.date) -> dict:
-    grupos, contas, _saldos_map = _base(env, de, ate)
+def montar_balanco(env, de: dt.date, ate: dt.date, diarios=None, rascunho: bool = False) -> dict:
+    grupos, contas, _saldos_map = _base(env, de, ate, diarios, rascunho)
     linhas: list[dict] = []
     totais = {}
     for secao, titulo in (("ativo", "Ativo"), ("passivo", "Passivo"), ("pl", "Patrimônio líquido")):
@@ -310,8 +299,8 @@ def montar_balanco(env, de: dt.date, ate: dt.date) -> dict:
     return _pacote("Balanço patrimonial", "balanco", de, ate, ("Saldo",), linhas, nota=nota)
 
 
-def montar_balancete(env, de: dt.date, ate: dt.date) -> dict:
-    grupos, contas, _saldos_map = _base(env, de, ate)
+def montar_balancete(env, de: dt.date, ate: dt.date, diarios=None, rascunho: bool = False) -> dict:
+    grupos, contas, _saldos_map = _base(env, de, ate, diarios, rascunho)
     campos = ("anterior", "deb", "cred", "saldo")
     itens = []
     for conta in contas:
@@ -336,22 +325,23 @@ def _eh_caixa(conta: dict) -> bool:
     return conta["tipo"] == "asset_cash" or conta["codigo"].startswith("1.1.01")
 
 
-def _lancamentos(env, de, ate, ids: list) -> list[dict]:
+def _lancamentos(env, de, ate, ids: list, diarios=None, rascunho: bool = False) -> list[dict]:
     if not ids:
         return []
+    cond, extra = _filtro_mov(diarios, rascunho)
     rows = env.conn.execute(
-        """
+        f"""
         SELECT l.conta_id, COALESCE(l.data, m.data), m.id, m.nome, COALESCE(l.nome, m.ref, ''),
                COALESCE(l.debito, 0), COALESCE(l.credito, 0)
           FROM fin_movimento_linha l
           JOIN fin_movimento m ON m.id = l.movimento_id
-         WHERE m.estado = 'lancado'
+         WHERE {cond}
            AND l.conta_id = ANY(%s)
            AND COALESCE(l.data, m.data) >= %s
            AND COALESCE(l.data, m.data) <= %s
          ORDER BY COALESCE(l.data, m.data), m.nome, l.sequencia, l.id
         """,
-        (ids, de, ate),
+        (*extra, ids, de, ate),
     ).fetchall()
     return [{
         "conta_id": r[0], "data": r[1], "movimento_id": r[2], "documento": r[3] or "",
@@ -381,21 +371,22 @@ def _livros(contas: list[dict], linhas: list[dict]) -> list[dict]:
     return livros
 
 
-def montar_caixa(env, de: dt.date, ate: dt.date) -> dict:
-    _grupos_lista, contas, _saldos_map = _base(env, de, ate)
+def montar_caixa(env, de: dt.date, ate: dt.date, diarios=None, rascunho: bool = False) -> dict:
+    _grupos_lista, contas, _saldos_map = _base(env, de, ate, diarios, rascunho)
     caixas = [c for c in contas if _eh_caixa(c)]
-    livros = _livros(caixas, _lancamentos(env, de, ate, [c["id"] for c in caixas]))
+    livros = _livros(caixas, _lancamentos(env, de, ate, [c["id"] for c in caixas], diarios, rascunho))
     return _pacote("Livro de caixa", "caixa", de, ate, (), [], livros=livros,
                    nota="Contas de banco e caixa, e as do grupo Disponibilidades (1.1.01). Saldo em natureza devedora.")
 
 
-def montar_razao(env, de: dt.date, ate: dt.date, conta_id: uuid.UUID | None = None) -> dict:
-    _grupos_lista, contas, _saldos_map = _base(env, de, ate)
+def montar_razao(env, de: dt.date, ate: dt.date, conta_id: uuid.UUID | None = None, diarios=None,
+                 rascunho: bool = False) -> dict:
+    _grupos_lista, contas, _saldos_map = _base(env, de, ate, diarios, rascunho)
     if conta_id:
         contas = [c for c in contas if c["id"] == conta_id]
     else:
         contas = [c for c in contas if c["anterior"] != ZERO or c["deb"] != ZERO or c["cred"] != ZERO]
-    livros = _livros(contas, _lancamentos(env, de, ate, [c["id"] for c in contas]))
+    livros = _livros(contas, _lancamentos(env, de, ate, [c["id"] for c in contas], diarios, rascunho))
     escolhida = None
     if conta_id:
         achou = env["fin.conta"].browse([conta_id])

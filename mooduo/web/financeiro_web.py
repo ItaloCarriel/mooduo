@@ -5,15 +5,38 @@ from __future__ import annotations
 import datetime as dt
 import re
 import uuid
-from urllib.parse import urlencode
+from decimal import Decimal, InvalidOperation
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from ..addons.mooduo_financeiro import relatorios as R
-from .app import env_of, load_context, render, toast
+from .app import env_of, load_context, render, templates, toast
 
 router = APIRouter()
+
+
+def num_cont(v) -> str:
+    """Número do relatório sem o R$ (a coluna já diz que é em reais). Negativo fica entre parênteses."""
+    if v is None or v == "":
+        return ""
+    try:
+        n = Decimal(v)
+    except (InvalidOperation, TypeError, ValueError):
+        return str(v)
+    txt = f"{abs(n):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    return f"({txt})" if n < 0 else txt
+
+
+def pct_cont(v) -> str:
+    if v is None:
+        return "—"
+    txt = f"{abs(Decimal(v)):,.1f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    return f"({txt}%)" if Decimal(v) < 0 else f"{txt}%"
+
+
+templates.env.filters["num_cont"] = num_cont
+templates.env.filters["pct_cont"] = pct_cont
 
 _MONTAR = {
     "dre": R.montar_dre,
@@ -34,7 +57,7 @@ def _data(valor: str | None) -> dt.date | None:
         return None
 
 
-def _conta_id(valor: str | None) -> uuid.UUID | None:
+def _uuid(valor: str | None) -> uuid.UUID | None:
     texto = (valor or "").strip()
     if not texto:
         return None
@@ -44,36 +67,57 @@ def _conta_id(valor: str | None) -> uuid.UUID | None:
         return None
 
 
+def _filtros(request: Request, chave: str) -> dict:
+    """Filtros da tela. O atalho de período (mês, trimestre, ano…) manda nas datas; sem atalho nem datas, ano até hoje."""
+    q = request.query_params
+    periodo = q.get("periodo") or ("personalizado" if (q.get("de") or q.get("ate")) else "ano_hoje")
+    datas = R.periodo_por_atalho(periodo)
+    if datas is None:
+        periodo = "personalizado"
+        datas = R.periodo(_data(q.get("de")), _data(q.get("ate")))
+    de, ate = datas
+    f = {
+        "periodo": periodo, "de": de, "ate": ate,
+        "comparar": q.get("comparar") if q.get("comparar") in ("anterior", "ano", "mensal") else "",
+        "detalhe": q.get("detalhe") if q.get("detalhe") in ("resumo", "grupos", "contas") else "grupos",
+        "rascunho": q.get("rascunho") == "1",
+        "diarios": [d for d in (_uuid(x) for x in q.getlist("diario")) if d],
+        "conta": _uuid(q.get("conta")) if chave == "razao" else None,
+    }
+    f["av"] = (q.get("av") != "nao") if not f["comparar"] else (q.get("av") == "sim")
+    return f
+
+
 def _doc(request: Request, chave: str):
-    de = _data(request.query_params.get("de"))
-    ate = _data(request.query_params.get("ate"))
-    de, ate = R.periodo(de, ate)
-    conta = _conta_id(request.query_params.get("conta")) if chave == "razao" else None
+    f = _filtros(request, chave)
     ctx = load_context(request)
     with env_of(ctx) as env:
+        comum = {"diarios": f["diarios"] or None, "rascunho": f["rascunho"]}
         if chave == "razao":
-            doc = R.montar_razao(env, de, ate, conta)
+            doc = R.montar_razao(env, f["de"], f["ate"], f["conta"], **comum)
+        elif chave == "dre":
+            doc = R.montar_dre(env, f["de"], f["ate"], comparar=f["comparar"], detalhe=f["detalhe"], av=f["av"], **comum)
         else:
-            doc = _MONTAR[chave](env, de, ate)
-    return ctx, doc
+            doc = _MONTAR[chave](env, f["de"], f["ate"], **comum)
+        f["diarios_opcoes"] = [(str(d.id), f"{d.codigo} {d.nome}".strip())
+                               for d in env["fin.diario"].search(order="codigo", limit=500)]
+    f["periodos"] = R.PERIODOS
+    return ctx, doc, f
 
 
-def _pdf_url(doc: dict) -> str:
-    q = {"de": doc["de"].isoformat(), "ate": doc["ate"].isoformat()}
-    if doc.get("conta"):
-        q["conta"] = str(doc["conta"]["id"])
-    return f"/financeiro/relatorios/{doc['chave']}.pdf?{urlencode(q)}"
+def _pdf_url(request: Request, doc: dict) -> str:
+    return f"/financeiro/relatorios/{doc['chave']}.pdf" + (f"?{request.url.query}" if request.url.query else "")
 
 
 def _pagina(request: Request, chave: str):
-    ctx, doc = _doc(request, chave)
-    return render(request, "financeiro_relatorio.html", ctx, doc=doc, pdf=_pdf_url(doc))
+    ctx, doc, f = _doc(request, chave)
+    modelo = "financeiro_dre.html" if chave == "dre" else "financeiro_relatorio.html"
+    return render(request, modelo, ctx, doc=doc, f=f, pdf=_pdf_url(request, doc))
 
 
 def _pdf(request: Request, chave: str):
-    ctx, doc = _doc(request, chave)
+    ctx, doc, _f = _doc(request, chave)
     from ..addons.mooduo_settings.relatorio import COR_PRIMARIA, layout_efetivo, tinta
-    from .app import templates
 
     with env_of(ctx) as env:
         cor = layout_efetivo(env).get("cor_primaria") or COR_PRIMARIA

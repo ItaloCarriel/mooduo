@@ -24,16 +24,19 @@
   <table>
     <thead>
       <tr>
-        <th>Conta</th><th>Grupo</th>
+        <th>{{ 'Demonstração do resultado' if doc.chave == 'dre' else 'Conta' }}</th>
         {% for col in doc.colunas %}<th class="num">{{ col }}</th>{% endfor %}
+        {% if doc.av %}{% for col in doc.colunas %}<th class="num">{{ '% rec. líq.' if doc.colunas|length == 1 else '% ' ~ col }}</th>{% endfor %}{% endif %}
+        {% if doc.variacao %}<th class="num">Variação</th><th class="num">%</th>{% endif %}
       </tr>
     </thead>
     <tbody>
-      {% for ln in doc.linhas %}
+      {% for ln in doc.linhas if not ln.oculto %}
       <tr class="{{ ln.classe }}">
         <td style="padding-left: {{ 6 + ln.nivel * 12 }}px">{% if ln.codigo %}<span class="cod">{{ ln.codigo }}</span> {% endif %}{{ ln.nome }}</td>
-        <td>{{ ln.grupo }}</td>
-        {% for v in ln.valores %}<td class="num">{% if v is not none %}{{ v|brl_cont }}{% endif %}</td>{% endfor %}
+        {% for v in ln.valores %}<td class="num">{% if v is not none %}{{ v|num_cont if doc.chave == 'dre' else v|brl_cont }}{% endif %}</td>{% endfor %}
+        {% if doc.av %}{% for a in ln.avs %}<td class="num">{{ a|pct_cont }}</td>{% endfor %}{% endif %}
+        {% if doc.variacao %}<td class="num">{{ ln.var|num_cont }}</td><td class="num">{{ ln.var_pct|pct_cont }}</td>{% endif %}
       </tr>
       {% endfor %}
     </tbody>

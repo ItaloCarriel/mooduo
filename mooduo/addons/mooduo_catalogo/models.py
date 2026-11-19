@@ -67,6 +67,7 @@ class Ncm(_Cadastro):
                                             help="Sugerido nos produtos novos com este NCM.")
     ibpt_aliquota_importada = fields.Numeric("IBPT importado (%)", digits=(9, 4))
     cest_ids = fields.One2many("fiscal.cest", "ncm_id", "CESTs deste NCM", editable=True)
+    tributacao_ids = fields.One2many("fiscal.tributacao", "ncm_id", "Tributação por estado", editable=True)
 
     @computed("codigo", "descricao")
     def _compute_display_name(self):
@@ -84,6 +85,7 @@ class Cest(_Cadastro):
     descricao = fields.Char("Descrição", required=True)
     segmento = fields.Char("Segmento", help="Ex.: Bebidas, Medicamentos, Combustíveis.")
     ncm_id = fields.Many2one("fiscal.ncm", "NCM relacionado", check_company=True)
+    tributacao_ids = fields.One2many("fiscal.tributacao", "cest_id", "Tributação por estado", editable=True)
 
     def unlink(self):
         """Tirar o CEST da lista do NCM arquiva o cadastro (cadastros não são apagados)."""
@@ -125,6 +127,54 @@ class GrupoTributacao(_Cadastro):
 for _aba, _bloco, _item, _nome, _fld in CAMPOS:
     if _nome in GRUPO_COPIA and _nome not in GrupoTributacao._fields:
         GrupoTributacao._add_field(_nome, copy.deepcopy(_fld))
+
+
+class Tributacao(Model):
+    """Tributação do NCM ou do CEST num estado. O NCM é tributado por padrão; o CEST (ICMS ST) pode ter a dele, com
+    PIS/COFINS próprios. O produto recebe a do NCM e, por cima, a do CEST, no estado da empresa."""
+
+    _name = "fiscal.tributacao"
+    _description = "Tributação por estado"
+    _embedded = True
+    _order = "uf"
+    _rec_name = "uf"
+
+    ncm_id = fields.Many2one("fiscal.ncm", "NCM")
+    cest_id = fields.Many2one("fiscal.cest", "CEST")
+    uf = fields.Char("UF", required=True, help="Estado da empresa a que esta tributação vale. Ex.: RO.")
+    apuracao_icms = fields.Selection(
+        [("st", "ICMS ST"), ("antecipacao", "Antecipação tributária (AT)")], "Apuração do ICMS na entrada",
+        help="Quando a compra vem sem ST e a empresa apura (Configurações › Entrada de NF-e).")
+    mva_original = fields.Numeric("MVA original (%)", digits=(9, 4))
+    mva_4 = fields.Numeric("MVA com alíquota de 4% (%)", digits=(9, 4))
+    mva_7 = fields.Numeric("MVA com alíquota de 7% (%)", digits=(9, 4))
+    mva_12 = fields.Numeric("MVA com alíquota de 12% (%)", digits=(9, 4))
+
+    def _rule_domain(self):
+        return Raw("(EXISTS (SELECT 1 FROM fiscal_ncm n WHERE n.id = t.ncm_id AND n.deleted_at IS NULL) "
+                   "OR EXISTS (SELECT 1 FROM fiscal_cest c WHERE c.id = t.cest_id AND c.deleted_at IS NULL))", ())
+
+
+for _aba, _bloco, _item, _nome, _fld in CAMPOS:
+    if _nome in GRUPO_COPIA and _nome not in Tributacao._fields:
+        Tributacao._add_field(_nome, copy.deepcopy(_fld))
+
+
+def _tributacao_hook(model, vals, rec):
+    cur = dict(rec._records[0]) if rec else {}
+    m = {**cur, **vals}
+    if "uf" in vals:
+        vals["uf"] = "".join(ch for ch in str(vals["uf"] or "") if ch.isalpha()).upper()
+        m["uf"] = vals["uf"]
+    limpar_aliquota_icms(vals)
+    if len(m.get("uf") or "") != 2:
+        raise ValueError("Informe a UF com 2 letras (ex.: RO).")
+    if bool(m.get("ncm_id")) == bool(m.get("cest_id")):
+        raise ValueError("A tributação é do NCM ou do CEST, não dos dois.")
+    return vals
+
+
+Tributacao._vals_hooks.append(_tributacao_hook)
 
 
 class GrupoVinculo(Model):
@@ -393,6 +443,53 @@ def contexto_fiscal(env) -> tuple[str, str]:
     return uf, ("simples" if reg in ("simples", "simples_excesso", "mei") else "normal")
 
 
+def ajustar_ao_regime(vals: dict, regime: str) -> dict:
+    """PIS/COFINS conforme o regime da empresa. Alíquota zero vira CST 05. Simples e MEI: o que era tributado (01) vira
+    99 sem alíquota, e a entrada não gera crédito (CST 70, sem alíquota). Lucro presumido/real: as alíquotas ficam."""
+    out = dict(vals)
+
+    def nulo(v):
+        return v in (None, "") or Decimal(str(v)) == 0
+
+    for pre in ("pis", "cofins"):
+        cst, pct = out.get(f"{pre}_cst_saida"), out.get(f"{pre}_percentual_saida")
+        if cst == "06" or (cst == "01" and nulo(pct)):
+            out[f"{pre}_cst_saida"] = cst = "05"
+        if regime == "simples":
+            if cst == "01":
+                out[f"{pre}_cst_saida"], out[f"{pre}_percentual_saida"] = "99", Decimal("0")
+            if (out.get(f"{pre}_cst_entrada") or "") in ("50", "51", "52", "53", "54", "55", "56", "60", "61", "62", "63", "64", "65", "66"):
+                out[f"{pre}_cst_entrada"] = "70"
+            if f"{pre}_percentual_entrada" in out:
+                out[f"{pre}_percentual_entrada"] = Decimal("0")
+    return out
+
+
+def linhas_de_tributacao(env, ncm_id, cest_id) -> list:
+    """Tributação do estado da empresa: [(rótulo, linha do NCM), (rótulo, linha do CEST)] só do que existe."""
+    uf, _reg = contexto_fiscal(env)
+    out = []
+    T = env["fiscal.tributacao"]
+    if not uf:
+        return out
+    for campo, ref, nome in (("ncm_id", ncm_id, "NCM"), ("cest_id", cest_id, "CEST")):
+        if ref:
+            ln = T.search(Filter.and_(Filter.eq(campo, ref), Filter.eq("uf", uf)), limit=1)
+            if ln:
+                out.append((nome, ln))
+    return out
+
+
+def tributacao_do_ncm_cest(env, ncm_id, cest_id) -> dict:
+    """Valores de tributação que o produto recebe: os do NCM (tributado por padrão) e, por cima, os do CEST."""
+    _uf, regime = contexto_fiscal(env)
+    out: dict = {}
+    for _nome, ln in linhas_de_tributacao(env, ncm_id, cest_id):
+        row = ln._records[0]
+        out.update({k: row[k] for k in GRUPO_COPIA if row.get(k) is not None})
+    return ajustar_ao_regime(out, regime) if out else {}
+
+
 def valores_do_grupo(env, grupo_id, produto=None) -> dict:
     """Tributação que o grupo leva para o produto (só o que o grupo preencheu) e as linhas de redução por UF."""
     g = env["fiscal.grupo_tributacao"].browse([grupo_id])
@@ -623,9 +720,15 @@ def produto_vals_hook(model, vals: dict, rec) -> dict:
     mudou = any(k in vals and str(vals[k] or "") != str(cur.get(k) or "") for k in ("ncm_id", "cest_id"))
     grupo_explicito = "grupo_tributacao_id" in vals and str(vals["grupo_tributacao_id"] or "") != str(cur.get("grupo_tributacao_id") or "")
     if mudou and not grupo_explicito and not m.get("usar_tributacao_padrao"):
-        g = grupo_do_ncm_cest(env, m.get("ncm_id"), m.get("cest_id"))
-        if g:
-            vals["grupo_tributacao_id"] = g.id
+        trib = tributacao_do_ncm_cest(env, m.get("ncm_id"), m.get("cest_id"))
+        if trib:                                       # a tributação do NCM/CEST do estado da empresa
+            vals.update(trib)
+            if cur.get("grupo_tributacao_id"):
+                vals["grupo_tributacao_id"] = None
+        else:                                          # sem ela: o grupo de tributação ligado ao NCM/CEST, se houver
+            g = grupo_do_ncm_cest(env, m.get("ncm_id"), m.get("cest_id"))
+            if g:
+                vals["grupo_tributacao_id"] = g.id
     novo = vals.get("grupo_tributacao_id")
     if novo and str(novo) != str(cur.get("grupo_tributacao_id") or ""):
         vals.update(valores_do_grupo(env, novo if not isinstance(novo, str) else uuid.UUID(novo), rec if rec else None))

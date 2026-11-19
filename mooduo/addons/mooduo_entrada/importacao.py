@@ -340,10 +340,37 @@ def conferencia_habilitada_ctx(ctx) -> bool:
         return conferencia_habilitada(env)
 
 
-def grupo_do_item(env, item, prod):
-    """(grupo, vínculo) de tributação do item: o grupo do produto; senão o que vincula o CEST ou o NCM da nota.
+def fonte_ncm_cest(env, item):
+    """Tributação do NCM e do CEST do item no estado da empresa (a do CEST por cima da do NCM), ou None.
 
-    O grupo vale para a UF da empresa (ou para qualquer UF, se não tem UF). Sem nenhum, não há imposto cadastrado."""
+    Devolve um objeto com os campos de tributação (CST, alíquotas, PIS/COFINS, MVA, apuração) já ajustados ao regime."""
+    from types import SimpleNamespace
+
+    from mooduo.addons.mooduo_catalogo.models import ajustar_ao_regime, contexto_fiscal, fmt_cest, fmt_ncm, linhas_de_tributacao
+
+    if "fiscal.tributacao" not in env:
+        return None
+    ncm = env["fiscal.ncm"].search(Filter.eq("codigo", item.ncm), limit=1) if item.ncm else None
+    cest = env["fiscal.cest"].search(Filter.eq("codigo", item.cest), limit=1) if item.cest else None
+    linhas = linhas_de_tributacao(env, ncm.id if ncm else None, cest.id if cest else None)
+    if not linhas:
+        return None
+    dados: dict = {}
+    for _nome, ln in linhas:
+        dados.update({k: v for k, v in ln._records[0].items() if v is not None and k not in ("id", "ncm_id", "cest_id")})
+    dados = ajustar_ao_regime(dados, contexto_fiscal(env)[1])
+    rotulo = " + ".join(f"{n} {fmt_cest(item.cest) if n == 'CEST' else fmt_ncm(item.ncm)}" for n, _l in reversed(linhas))
+    return SimpleNamespace(id=None, nome=rotulo, **dados)
+
+
+def grupo_do_item(env, item, prod):
+    """(fonte, vínculo) de tributação do item: a do NCM/CEST no estado da empresa; senão o grupo de tributação.
+
+    Grupo: o do produto, ou o que vincula o CEST ou o NCM da nota (vale para a UF e o regime da empresa).
+    Sem nenhum, não há imposto cadastrado."""
+    fonte = fonte_ncm_cest(env, item)
+    if fonte is not None:
+        return fonte, fonte
     if "fiscal.grupo_tributacao" not in env:
         return None, None
     gid = getattr(prod, "grupo_tributacao_id", None) if prod else None

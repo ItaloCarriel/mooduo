@@ -451,6 +451,29 @@
             <field name="ibpt_aliquota_importada"/>
           </group>
         </group>
+        <group name="trib" string="Tributação por estado (o NCM é tributado por padrão)">
+          <field name="tributacao_ids" widget="grid" nolabel="1" row_modal="1">
+            <list>
+              <field name="uf"/>
+              <field name="icms_cst_csosn"/>
+              <field name="icms_aliquota"/>
+              <field name="origem_mercadoria"/>
+              <field name="cfop_entrada"/>
+              <field name="cfop_saida"/>
+              <field name="pis_cst_entrada"/>
+              <field name="cofins_cst_entrada"/>
+              <field name="pis_percentual_entrada"/>
+              <field name="cofins_percentual_entrada"/>
+              <field name="pis_cst_saida"/>
+              <field name="cofins_cst_saida"/>
+              <field name="pis_percentual_saida"/>
+              <field name="cofins_percentual_saida"/>
+              <field name="ipi_cst_entrada"/>
+              <field name="ipi_percentual_entrada"/>
+              <field name="ipi_cst_saida"/>
+            </list>
+          </field>
+        </group>
         <group name="cests" string="CESTs deste NCM">
           <field name="cest_ids" widget="grid" nolabel="1">
             <list>
@@ -497,6 +520,34 @@
           <group name="rel" string="Relacionado">
             <field name="ncm_id"/>
           </group>
+        </group>
+        <group name="trib" string="Tributação por estado (ICMS ST e PIS/COFINS próprios do CEST)">
+          <field name="tributacao_ids" widget="grid" nolabel="1" row_modal="1">
+            <list>
+              <field name="uf"/>
+              <field name="icms_cst_csosn"/>
+              <field name="icms_aliquota"/>
+              <field name="apuracao_icms"/>
+              <field name="mva_original"/>
+              <field name="mva_4"/>
+              <field name="mva_7"/>
+              <field name="mva_12"/>
+              <field name="origem_mercadoria"/>
+              <field name="cfop_entrada"/>
+              <field name="cfop_saida"/>
+              <field name="pis_cst_entrada"/>
+              <field name="cofins_cst_entrada"/>
+              <field name="pis_percentual_entrada"/>
+              <field name="cofins_percentual_entrada"/>
+              <field name="pis_cst_saida"/>
+              <field name="cofins_cst_saida"/>
+              <field name="pis_percentual_saida"/>
+              <field name="cofins_percentual_saida"/>
+              <field name="ipi_cst_entrada"/>
+              <field name="ipi_percentual_entrada"/>
+              <field name="ipi_cst_saida"/>
+            </list>
+          </field>
         </group>
         <group name="empresa_box">
           <group name="empresa" string="Empresa">

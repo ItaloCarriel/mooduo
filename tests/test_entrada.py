@@ -468,13 +468,19 @@ def _config(env, **vals):
     SM.set_values(env, {k.replace("__", "."): SM.definition(k.replace("__", ".")).parse(v) for k, v in vals.items()})
 
 
-def _grupo_dos_ncms(env, nome="Grupo do teste", ncms=("23099090", "25010020"), **vals):
-    """Cadastra os NCMs e um grupo de tributação que os vincula: sem imposto cadastrado a entrada não calcula nada."""
-    g = env["fiscal.grupo_tributacao"].create({"nome": nome, **vals})
+def _grupo_dos_ncms(env, nome="Tributação do teste", ncms=("23099090", "25010020"), **vals):
+    """Cadastra os NCMs com tributação no estado da empresa: sem imposto cadastrado a entrada não calcula nada."""
+    empresa = env["core.company"].browse([env.company_id])
+    if not empresa.uf:
+        empresa.write({"uf": "RO"})
+        empresa = env["core.company"].browse([env.company_id])
+    if "mva_percentual" in vals:
+        vals["mva_original"] = vals.pop("mva_percentual")
+    out = []
     for cod in ncms:
         ncm = env["fiscal.ncm"].search(Filter.eq("codigo", cod), limit=1) or env["fiscal.ncm"].create({"codigo": cod, "descricao": cod})
-        env["catalogo.grupo_vinculo"].create({"grupo_id": g.id, "ncm_id": ncm.id})
-    return g
+        out.append(env["fiscal.tributacao"].create({"ncm_id": ncm.id, "uf": empresa.uf, **vals}))
+    return out[0] if out else None
 
 
 def test_credito_de_icms_reduz_o_custo_so_no_regime_normal_com_a_opcao_ligada(make_env):
@@ -609,7 +615,7 @@ def test_sem_imposto_cadastrado_para_o_ncm_nada_e_calculado(make_env):
         _grupo_dos_ncms(env)                                                             # cadastrou o imposto do NCM: passa a calcular
         I.recalcular_nota(env, env["entrada.nota"].browse([nota.id]))
         it = _itens(env, env["entrada.nota"].browse([nota.id]))[1]
-        assert it.icms_credito == D("114.00") and it.calculo["grupo"] == "Grupo do teste"
+        assert it.icms_credito == D("114.00") and it.calculo["grupo"].startswith("NCM")
 
 
 def test_conferencia_so_nasce_quando_esta_habilitada_nas_configuracoes(make_env):
@@ -629,19 +635,43 @@ def test_st_apurada_usa_o_mva_do_ncm_pela_aliquota_interestadual_e_guarda_o_pass
         _fornecedor(env)
         env["core.company"].browse([env.company_id]).write({"uf": "RO"})
         _config(env, entrada__apurar_st="1")
-        g = _grupo_dos_ncms(env, nome="RO ST", ncms=(), uf="RO", apuracao_icms="st")
-        ncm = env["fiscal.ncm"].search(Filter.eq("codigo", "23099090"), limit=1) or env["fiscal.ncm"].create({"codigo": "23099090", "descricao": "x"})
-        env["catalogo.grupo_vinculo"].create({"grupo_id": g.id, "ncm_id": ncm.id, "mva_original": D("46"), "mva_12": D("58.62")})
+        _grupo_dos_ncms(env, ncms=("23099090",), apuracao_icms="st", mva_original=D("46"), mva_12=D("58.62"))
         nota = I.abrir_de_xml(env, nfe_xml().replace("<CFOP>5102</CFOP>", "<CFOP>6102</CFOP>"))
         I.cadastrar_todos_os_produtos(env, nota)
         I.recalcular_nota(env, env["entrada.nota"].browse([nota.id]))
         it = _itens(env, env["entrada.nota"].browse([nota.id]))[1]
         c = it.calculo
-        assert it.apuracao == "st" and c["grupo"] == "RO ST" and D(c["mva"]) == D("58.62") and D(c["aliq_interna"]) == D("19.5")
+        assert it.apuracao == "st" and c["grupo"].startswith("NCM") and D(c["mva"]) == D("58.62") and D(c["aliq_interna"]) == D("19.5")
         esperado = (D(c["base"]) * (1 + D("58.62") / 100) * D("19.5") / 100 - D(c["icms_proprio"])).quantize(D("0.01"))
         assert it.icms_apurado == esperado == D(c["devido"]) and it.custo_adicional == esperado
-        outro = env["fiscal.grupo_tributacao"].create({"nome": "AC ST", "uf": "AC", "apuracao_icms": "st"})
-        env["catalogo.grupo_vinculo"].create({"grupo_id": outro.id, "ncm_id": ncm.id, "mva_12": D("10")})   # outro estado: pode repetir o NCM
+        ncm = env["fiscal.ncm"].search(Filter.eq("codigo", "23099090"), limit=1)
+        env["fiscal.tributacao"].create({"ncm_id": ncm.id, "uf": "AC", "mva_12": D("10")})     # outro estado: não vale para esta empresa
+
+
+def test_cest_tem_tributacao_propria_por_cima_da_do_ncm_e_o_regime_ajusta_pis_cofins(make_env):
+    from mooduo.addons.mooduo_catalogo.models import tributacao_do_ncm_cest
+
+    with make_env("A") as env:
+        env["core.company"].browse([env.company_id]).write({"uf": "RO"})
+        ncm = env["fiscal.ncm"].create({"codigo": "23099090", "descricao": "x"})
+        cest = env["fiscal.cest"].create({"codigo": "1700100", "descricao": "y", "ncm_id": ncm.id})
+        env["fiscal.tributacao"].create({"ncm_id": ncm.id, "uf": "RO", "icms_cst_csosn": "00", "icms_aliquota": "19,5",
+                                         "pis_cst_saida": "01", "pis_percentual_saida": D("0.65"),
+                                         "cofins_cst_saida": "01", "cofins_percentual_saida": D("3")})
+        env["fiscal.tributacao"].create({"cest_id": cest.id, "uf": "RO", "icms_cst_csosn": "60", "icms_aliquota": "FF",
+                                         "pis_cst_saida": "04", "pis_percentual_saida": D("0"),
+                                         "cofins_cst_saida": "04", "cofins_percentual_saida": D("0")})
+        _regime(env, "normal")
+        so_ncm = tributacao_do_ncm_cest(env, ncm.id, None)
+        assert so_ncm["icms_cst_csosn"] == "00" and so_ncm["pis_cst_saida"] == "01" and so_ncm["pis_percentual_saida"] == D("0.65")
+        com_cest = tributacao_do_ncm_cest(env, ncm.id, cest.id)
+        assert com_cest["icms_cst_csosn"] == "60" and com_cest["icms_aliquota"] == "FF" and com_cest["pis_cst_saida"] == "04"
+        _regime(env, "simples")
+        assert tributacao_do_ncm_cest(env, ncm.id, None)["pis_cst_saida"] == "99"          # Simples: 01 vira 99, sem alíquota
+        assert tributacao_do_ncm_cest(env, ncm.id, None)["pis_percentual_saida"] == D("0")
+        assert tributacao_do_ncm_cest(env, ncm.id, cest.id)["pis_cst_saida"] == "04"       # monofásico fica
+        env["core.company"].browse([env.company_id]).write({"uf": "AM"})
+        assert tributacao_do_ncm_cest(env, ncm.id, cest.id) == {}                          # outro estado: sem tributação
 
 
 def test_grupo_so_vale_para_o_regime_e_o_estado_da_empresa(make_env):

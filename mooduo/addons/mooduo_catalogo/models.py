@@ -68,6 +68,16 @@ class Ncm(_Cadastro):
     ibpt_aliquota_importada = fields.Numeric("IBPT importado (%)", digits=(9, 4))
     cest_ids = fields.One2many("fiscal.cest", "ncm_id", "CESTs deste NCM", editable=True)
     tributacao_ids = fields.One2many("fiscal.tributacao", "ncm_id", "Tributação por estado", editable=True)
+    # reforma tributária: CBS é federal; IBS é estadual e municipal (as alíquotas de cada ente entram aqui)
+    ibs_cbs_cst = fields.Selection(T.CST_IBS_CBS, "CST do IBS/CBS")
+    ibs_cbs_classe_tributaria = fields.Char("Classificação tributária (cClassTrib)", help="6 números.")
+    cbs_percentual = fields.Numeric("CBS – alíquota (%)", digits=(9, 4))
+    cbs_reducao_percentual = fields.Numeric("CBS – redução (%)", digits=(9, 4))
+    ibs_uf_percentual = fields.Numeric("IBS estadual – alíquota (%)", digits=(9, 4))
+    ibs_uf_reducao_percentual = fields.Numeric("IBS estadual – redução (%)", digits=(9, 4))
+    ibs_municipio_percentual = fields.Numeric("IBS municipal – alíquota (%)", digits=(9, 4))
+    ibs_municipio_reducao_percentual = fields.Numeric("IBS municipal – redução (%)", digits=(9, 4))
+    ibs_observacao = fields.Text("Observação")
 
     @computed("codigo", "descricao")
     def _compute_display_name(self):
@@ -569,7 +579,8 @@ def _espelhar_cst(model, vals, rec):
     return vals
 
 
-PERCENTUAIS = ("ibpt_aliquota_nacional", "ibpt_aliquota_importada", "pis_percentual_entrada", "cofins_percentual_entrada",
+PERCENTUAIS = ("cbs_percentual", "cbs_reducao_percentual", "ibs_uf_percentual", "ibs_uf_reducao_percentual",
+               "ibs_municipio_percentual", "ibs_municipio_reducao_percentual", "ibpt_aliquota_nacional", "ibpt_aliquota_importada", "pis_percentual_entrada", "cofins_percentual_entrada",
                "ipi_percentual_entrada", "pis_percentual_saida", "cofins_percentual_saida", "icms_aliquota_credito",
                "icms_fecoep_percentual", "icms_st_mva_percentual", "icms_st_aliquota", "mva_original", "mva_4", "mva_7", "mva_12")
 
@@ -587,6 +598,16 @@ def _zero_vira_vazio(model, vals, rec):
     return vals
 
 
+def _classe_tributaria(model, vals, rec):
+    if vals.get("ibs_cbs_classe_tributaria"):
+        d = "".join(ch for ch in str(vals["ibs_cbs_classe_tributaria"]) if ch.isdigit())
+        if len(d) != 6:
+            raise ValueError("A classificação tributária (cClassTrib) tem 6 números.")
+        vals["ibs_cbs_classe_tributaria"] = d
+    return vals
+
+
+Ncm._vals_hooks.append(_classe_tributaria)
 Ncm._vals_hooks.append(_zero_vira_vazio)
 Cest._vals_hooks.append(_zero_vira_vazio)
 Tributacao._vals_hooks.append(_zero_vira_vazio)

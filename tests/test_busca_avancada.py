@@ -182,3 +182,15 @@ def test_buscas_em_memoria_tem_filtro_e_grupo_personalizados():
     assert len(Busca(Req("c=qtd|maior|x"), linhas, textos=lambda r: r["nome"]).rows) == 2        # condição inválida: ignora
     d = Busca(Req(""), linhas, textos=lambda r: r["nome"], filtros=[("k", "G", "K", lambda r: r["qtd"] > 5)], padroes=["k"])
     assert [r["nome"] for r in d.rows] == ["beta"] and d.pd
+
+
+def test_modulos_sincronizacao_e_logs_tem_filtro_personalizado():
+    with _client() as c:
+        _login(c, "admin")
+        for url in ("/modulos", "/sincronizacao?ver=todos", "/configuracoes/tecnico/logs?situacao=todas"):
+            assert "Adicionar filtro personalizado" in c.get(url).text, url
+        h = c.get("/modulos?c=" + "nome|contem|zzz-nao-existe-9").text
+        assert "contém zzz-nao-existe-9" in h
+        assert c.get("/sincronizacao?ver=todos&c=empresa|contem|zzz-nao-existe-9").status_code == 200
+        assert c.get("/sincronizacao?ver=todos&g=tipo").status_code == 200
+        assert c.get("/configuracoes/tecnico/logs?situacao=todas&c=mensagem|contem|zzz").status_code == 200

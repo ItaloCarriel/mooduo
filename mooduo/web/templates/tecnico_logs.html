@@ -4,6 +4,7 @@
 {% block content %}
 {% set facets = [] %}
 {% if q %}{% set facets = facets + [{'kind': 'field', 'label': 'Busca: ' ~ q, 'remove': url_with(request, q=None)}] %}{% endif %}
+{% set facets = facets + (cond_facets or []) %}
 <div class="o-control-panel" data-control-panel>
   <div class="o-cp-left">
     {{ ui.breadcrumbs([('Técnico', '/configuracoes/tecnico/modelos'), ('Logs de erro', None)]) }}

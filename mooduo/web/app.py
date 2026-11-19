@@ -1024,7 +1024,16 @@ def sincronizacao(request: Request, ver: str = "pendentes", g: str = "", q: str 
         events = [e for e in events if ql in str((e.payload or {}).get("nome", "")).lower()
                   or ql in str((e.payload or {}).get("sku", "")).lower()
                   or ql in EVENT_LABELS.get(e.event_type, e.event_type).lower()]
-    groups = None
+    from .busca import Busca
+
+    bc = Busca(request, events, textos=lambda e: "", livre=True, reservados=list(SYNC_GROUPS),
+               extrator=lambda e: {"empresa": names.get(e.company_id, str(e.company_id)),
+                                   "situacao": STATUS_LABELS.get(e.status, e.status),
+                                   "tipo": EVENT_LABELS.get(e.event_type, e.event_type),
+                                   "produto": (e.payload or {}).get("nome"), "sku": (e.payload or {}).get("sku"),
+                                   "tentativas": e.attempts})
+    events = bc.rows
+    groups = bc.groups if (g and g not in SYNC_GROUPS) else None
     if g in SYNC_GROUPS:
         groups = {}
         for e in events:
@@ -1043,7 +1052,8 @@ def sincronizacao(request: Request, ver: str = "pendentes", g: str = "", q: str 
         facets.append({"label": "Aguardando envio", "kind": "filter", "remove": url_with(request, ver="todos")})
     if g in SYNC_GROUPS:
         facets.append({"label": SYNC_GROUPS[g], "kind": "group", "remove": url_with(request, g=None)})
-    return render(request, "sincronizacao.html", ctx, events=events, groups=groups, ver=ver, names=names,
+    facets.extend(bc.facets)
+    return render(request, "sincronizacao.html", ctx, busca=bc, events=events, groups=groups, ver=ver, names=names,
                   relay=relay_state, cloud_url=relay_config()["cloud_url"], facets=facets, q=q, g=g,
                   group_options=list(SYNC_GROUPS.items()), total=len(events))
 
@@ -1094,13 +1104,20 @@ def modulos(request: Request, view: str | None = None, f: str = "", q: str = "")
         mods_v = mods
     if q:
         mods_v = [m for m in mods_v if q.lower() in (m["display_name"] + " " + m["name"] + " " + (m["summary"] or "")).lower()]
-    facets = []
+    from .busca import Busca
+
+    bc = Busca(request, mods_v, textos=lambda m: "", livre=True, reservados=["_"],
+               extrator=lambda m: {"nome": m.get("display_name"), "modulo": m.get("name"), "resumo": m.get("summary"),
+                                   "estado": m.get("state")})
+    bc.grupo_campos = []                                       # kanban de módulos não agrupa
+    mods_v = bc.rows
+    facets = list(bc.facets)
     if q:
         facets.append({"label": q, "kind": "text", "remove": url_with(request, q=None)})
     if f in ("ativos", "em_breve"):
         facets.append({"label": "Ativos" if f == "ativos" else "Em breve", "kind": "filter",
                        "remove": url_with(request, f=None)})
-    return render(request, "modulos.html", ctx, mods=mods_v, all_mods=mods, view=pick_view(request, view, "modulos", "kanban"),
+    return render(request, "modulos.html", ctx, busca=bc, mods=mods_v, all_mods=mods, view=pick_view(request, view, "modulos", "kanban"),
                   facets=facets, f=f, q=q, module_app=MODULE_APP)
 
 

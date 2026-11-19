@@ -22,12 +22,16 @@ from . import busca_avancada as BA
 
 class Busca:
     def __init__(self, request: Request, rows: Iterable, *, textos: Callable, filtros: Iterable[tuple] = (),
-                 grupos: Iterable[tuple] = (), padroes: Iterable[str] = ()):
+                 grupos: Iterable[tuple] = (), padroes: Iterable[str] = (), extrator: Callable | None = None,
+                 livre: bool = False, reservados: Iterable[str] = ()):
+        """``livre``: a tela já trata ``q``/``f``/``g`` por conta própria; aqui só entram o filtro (``c``) e o grupo
+        personalizados (``g`` fora de ``reservados``). ``extrator(linha)`` devolve os campos da linha como dicionário."""
+        self._ext = extrator
         qp = request.query_params
         self.q = (qp.get("q") or "").strip()
         self.filtros, self.grupos = list(filtros), list(grupos)
         rows = list(rows)
-        self.campos = _campos(rows)                       # campos oferecidos ao filtro e ao grupo personalizados
+        self.campos = _campos(rows, extrator)                       # campos oferecidos ao filtro e ao grupo personalizados
         known = {f[0] for f in self.filtros}
         self.f = [x for x in qp.getlist("f") if x in known]
         self.pd = qp.get("pd") == "1"
@@ -35,13 +39,15 @@ class Busca:
             self.f = [x for x in padroes if x in known]
             self.pd = True
         self.g = qp.get("g") or ""
+        if livre and self.g in set(reservados):
+            self.g = ""
         self.g_custom = self.g in self.campos and self.g not in {g[0] for g in self.grupos}
         if self.g not in {g[0] for g in self.grupos} and not self.g_custom:
             self.g = ""
         self.conds = _parse_c(qp.getlist("c"), self.campos)
         for c in self.conds:
-            rows = [r for r in rows if _confere(r, c)]
-        if self.q:
+            rows = [r for r in rows if _confere(r, c, extrator)]
+        if self.q and not livre:
             words = self.q.lower().split()
             rows = [r for r in rows if all(w in textos(r).lower() for w in words)]
         por_grupo: dict[str, list[Callable]] = {}
@@ -54,14 +60,14 @@ class Busca:
 
         self.groups: list[tuple[str, list]] | None = None
         if self.g:
-            fn = (lambda r, k=self.g: _valor(r, k)) if self.g_custom else next(g[2] for g in self.grupos if g[0] == self.g)
+            fn = (lambda r, k=self.g: _valor(r, k, extrator)) if self.g_custom else next(g[2] for g in self.grupos if g[0] == self.g)
             ordem: dict[str, list] = {}
             for r in rows:
                 ordem.setdefault(str(fn(r) or "Sem valor"), []).append(r)
             self.groups = sorted(ordem.items(), key=lambda kv: kv[0].lower())
 
         self.facets = []
-        if self.q:
+        if self.q and not livre:
             self.facets.append({"label": self.q, "kind": "text", "remove": url_with(request, q=None)})
         for key, _grupo, rotulo, _pred in self.filtros:
             if key in self.f:
@@ -80,6 +86,8 @@ class Busca:
         self.hidden = {"f": self.f, "g": self.g, "c": [c["bruto"] for c in self.conds]}
         if self.pd:
             self.hidden["pd"] = "1"
+        self.livre = livre
+        self.hidden_c = self.hidden["c"]
         # alimentam "Adicionar filtro personalizado" e "Adicionar grupo personalizado" da busca
         self.filtro_dados = json.dumps({"campos": sorted(self.campos.values(), key=lambda c: c["l"].lower()),
                                         "ops": {k: [list(o) for o in v] for k, v in BA.OPERADORES.items()}},
@@ -92,11 +100,11 @@ class Busca:
         return len(self.rows)
 
 
-def _campos(rows: list) -> dict[str, dict]:
+def _campos(rows: list, extrator=None) -> dict[str, dict]:
     """Campos de valor simples das linhas (dicionários): chave -> {n, l, t}."""
     out: dict[str, dict] = {}
     for r in rows[:50]:
-        for k, v in _item(r).items():
+        for k, v in _item(r, extrator).items():
             if k in out or k.startswith("_") or isinstance(v, (dict, list, tuple, set, bytes)):
                 continue
             tipo = "booleano" if isinstance(v, bool) else "numero" if isinstance(v, (int, float)) else "texto" if isinstance(v, str) else None
@@ -105,8 +113,10 @@ def _campos(rows: list) -> dict[str, dict]:
     return out
 
 
-def _item(r) -> dict:
+def _item(r, extrator=None) -> dict:
     """A linha como dicionário: aceita dicionários, dataclasses e objetos simples."""
+    if extrator is not None:
+        return extrator(r)
     if isinstance(r, dict):
         return r
     if dataclasses.is_dataclass(r) and not isinstance(r, type):
@@ -114,8 +124,8 @@ def _item(r) -> dict:
     return dict(vars(r)) if hasattr(r, "__dict__") else {}
 
 
-def _valor(r, k):
-    v = _item(r).get(k)
+def _valor(r, k, extrator=None):
+    v = _item(r, extrator).get(k)
     return "Sim" if v is True else "Não" if v is False else v
 
 
@@ -139,8 +149,8 @@ def _parse_c(valores: list[str], campos: dict) -> list[dict]:
     return out
 
 
-def _confere(r, c: dict) -> bool:
-    v, op = _item(r).get(c["campo"]), c["op"]
+def _confere(r, c: dict, extrator=None) -> bool:
+    v, op = _item(r, extrator).get(c["campo"]), c["op"]
     vazio = v is None or v == ""
     if op == "definido":
         return not vazio

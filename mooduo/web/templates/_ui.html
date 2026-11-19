@@ -121,12 +121,13 @@
       </span>
     {% endfor %}
     {% for k, v in hidden.items() %}{% if v is string %}{% if v %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% else %}{% for x in v %}<input type="hidden" name="{{ k }}" value="{{ x }}">{% endfor %}{% endif %}{% endfor %}
+    {% if busca is defined and busca and busca.livre %}{% for x in busca.hidden_c %}<input type="hidden" name="c" value="{{ x }}">{% endfor %}{% endif %}
     <input type="search" name="q" value="" data-q="{{ q or '' }}" placeholder="{{ placeholder if not facets else '' }}" aria-label="{{ placeholder }}" autocomplete="off">
     <ul class="o-search-sug" data-sug role="listbox" hidden></ul>
     <button type="button" class="o-search-toggle" aria-label="Filtros e agrupamentos" aria-expanded="false" data-search-toggle>{{ icon('chev-down') }}</button>
   </form>
   <div class="o-search-panel" hidden data-search-panel>
-    {% if custom_filters %}{{ custom_filters }}{% elif filter_options or period or links %}
+    {% if custom_filters %}{{ custom_filters }}{% if filtro_dados %}<div class="o-search-col"><a class="o-search-opt" href="#" data-filtro-abrir data-filtro="{{ filtro_dados|forceescape }}"><span class="o-check"></span>Adicionar filtro personalizado</a></div>{% endif %}{% elif filter_options or period or links %}
     <div class="o-search-col">
       {% if filter_options %}
       <h3>{{ icon('filter') }} Filtros</h3>

@@ -129,11 +129,18 @@ def logs(request: Request, situacao: str = "nova", nivel: str = "", origem: str 
     if ql:
         items = [e for e in items if ql in (e["mensagem"] or "").lower() or ql in (e["caminho"] or "").lower()
                  or ql in (e["request_id"] or "").lower() or ql in (e["user_login"] or "").lower()]
+    from .busca import Busca
+
+    bc = Busca(request, items, textos=lambda e: "", livre=True, reservados=["_"],
+               extrator=lambda e: {k: e.get(k) for k in ("mensagem", "caminho", "metodo", "nivel", "origem", "situacao",
+                                                         "http_status", "ocorrencias", "user_login", "request_id")})
+    bc.grupo_campos = []
+    items = bc.rows
     try:
         off = max(0, int(request.query_params.get("offset") or 0))
     except ValueError:
         off = 0
-    return render(request, "tecnico_logs.html", ctx, items=items[off:off + PAGE], total=len(items), offset=off,
+    return render(request, "tecnico_logs.html", ctx, busca=bc, cond_facets=bc.facets, items=items[off:off + PAGE], total=len(items), offset=off,
                   limit=PAGE, q=q, situacao=situacao, nivel=nivel, origem=origem, since=since, counts=counts,
                   FILTROS=FILTROS, PERIODOS=PERIODOS, BASE=BASE)
 

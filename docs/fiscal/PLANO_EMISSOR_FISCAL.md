@@ -36,7 +36,7 @@ fatura de venda/compra e `_fiscal_da_linha` (origem dos dados dos itens), cadast
 | 1b | XSD OFICIAIS instalados e versionados (19/11/2026): NF-e/NFC-e PL_010h (RTC) e PL_009g, CT-e 4.00 (NT 2026.005), MDF-e 3.00b (NT 2025.001), NFS-e Nacional 1.01; 218 XSD compilam | **feita** |
 | 2a | NF-e 55: builder (ICMS 00/40/60/SN, PIS/COFINS, IBS/CBS por item e IBSCBSTot), chave+DV (CNPJ alfanumérico), assinatura, validação no XSD oficial, envio SOAP, protocolo, procNFe, idempotência (204→consulta), rejeição registrada | **feita** (testes com SEFAZ simulada; não houve homologação real) |
 | 2b | NFC-e (QR Code, CSC, infNFeSupl), eventos (cancelamento, CC-e, inutilização), contingência SVC/EPEC/offline, persistência no banco, ligação com a fatura de venda, ICMS ST/DIFAL, cálculo de IBS/CBS a partir do cadastro e do cClassTrib | pendente |
-| 3 | NFS-e Nacional: DPS assinada → GZip+Base64 → ; emissão, consulta, cancelamento, distribuição; ABRASF 2.03 | pendente — XSD instalados; falta swagger do ADN e credenciais |
+| 3 | NFS-e Nacional: DPS assinada → GZip+Base64 → `{"dpsXmlGZipB64": ...}`; emissão, consulta, cancelamento, distribuição; ABRASF 2.03 | pendente — XSD instalados; falta swagger do ADN e credenciais |
 | 4 | CT-e 4.00 (builder/transmitter/eventos) | pendente — XSD instalados |
 | 5 | MDF-e 3.00b (builder/transmitter/eventos, encerramento, CIOT) | pendente — XSD instalados |
 | 6 | DANFE/DACTE/DAMDFE/DANFSe, telas, fluxogramas e guias | pendente |

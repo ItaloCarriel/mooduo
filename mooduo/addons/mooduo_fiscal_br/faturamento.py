@@ -1,4 +1,4 @@
-"""Do pedido de venda à NF-e: monta a nota com os dados fiscais do cadastro e calcula IBS/CBS.
+"""Da fatura de cliente (ou do pedido de venda) à NF-e: monta a nota com os dados fiscais do cadastro e calcula IBS/CBS.
 
 Fontes (nada digitado de novo):
 * emitente: cadastro da empresa; destinatário: cadastro do cliente (``core.parceiro``);
@@ -13,7 +13,8 @@ Regras desta versão (levantam erro explícito quando não cobertas, em vez de a
 * O destino do IBS é o município do cliente (``municipio_ibge``); sem isso, o da empresa.
 * Venda interestadual: CFOP 5xxx vira 6xxx, ``idDest`` 2 e ICMS 00 usa a alíquota interestadual do estado de destino;
   consumidor final não contribuinte (DIFAL) NÃO é suportado.
-* Desconto do pedido é rateado nos itens (compõe com o desconto do item).
+* Fatura: só as linhas de produto entram na NF-e (o desconto já é o efetivo da linha). Pedido: o desconto do pedido
+  compõe com o do item, como na fatura.
 """
 
 from __future__ import annotations
@@ -164,13 +165,43 @@ def _pis_cofins(prod: dict, base: Decimal, tributo: str) -> dict:
     return {"cst": cst}
 
 
-def montar_nota_da_venda(env, pedido_id, *, serie: int = 1, modelo: int = 55, emissao: dt.datetime | None = None,
-                         numero: int | None = None) -> B.NotaFiscal:
-    from .servico import emitente_da_empresa
+def _desconto_efetivo(item_pct, pedido_pct) -> Decimal:
+    """Desconto do item composto com o do pedido (como a fatura faz)."""
+    return (CEM * (1 - (1 - _d(item_pct) / CEM) * (1 - _d(pedido_pct) / CEM))).quantize(Decimal("0.0001"))
 
+
+def montar_nota_da_venda(env, pedido_id, **kw) -> B.NotaFiscal:
+    """NF-e a partir do pedido de venda (sem passar pela fatura)."""
     pedido = _reg(env, "venda.pedido", pedido_id)
     if not pedido:
         raise DadoFiscalAusente("Pedido de venda não encontrado.")
+    linhas = []
+    for it in env["venda.item"].search(Filter.eq("pedido_id", pedido_id), order="sequencia"):
+        i = dict(it._records[0])
+        linhas.append({"produto_id": i.get("produto_id"), "descricao": i.get("descricao"),
+                       "quantidade": i.get("quantidade"), "preco_unitario": i.get("preco_unitario"),
+                       "desconto": _desconto_efetivo(i.get("desconto"), pedido.get("desconto_percentual"))})
+    return _montar(env, pedido.get("parceiro_id"), pedido.get("forma_pagamento_id"), linhas, pedido.get("observacao"), **kw)
+
+
+def montar_nota_da_fatura(env, movimento_id, **kw) -> B.NotaFiscal:
+    """NF-e a partir da fatura de cliente: só as linhas de produto entram (serviço é NFS-e)."""
+    mov = _reg(env, "fin.movimento", movimento_id)
+    if not mov or mov.get("tipo") != "venda":
+        raise DadoFiscalAusente("A NF-e sai de uma fatura de cliente (venda).")
+    linhas = []
+    for ln in env["fin.movimento_linha"].search(Filter.and_(Filter.eq("movimento_id", movimento_id),
+                                                            Filter.eq("tipo_linha", "produto")), order="sequencia"):
+        i = dict(ln._records[0])
+        linhas.append({"produto_id": i.get("produto_id"), "descricao": i.get("nome"), "quantidade": i.get("quantidade"),
+                       "preco_unitario": i.get("preco_unitario"), "desconto": i.get("desconto")})
+    return _montar(env, mov.get("parceiro_id"), mov.get("forma_pagamento_id"), linhas, mov.get("narracao"), **kw)
+
+
+def _montar(env, parceiro_id, forma_id, linhas: list[dict], observacao, *, serie: int = 1, modelo: int = 55,
+            emissao: dt.datetime | None = None, numero: int | None = None) -> B.NotaFiscal:
+    from .servico import emitente_da_empresa
+
     emissao = emissao or dt.datetime.now().astimezone()
     emit = emitente_da_empresa(env)
     faltam = [r for r, v in (("Endereço", emit.endereco.logradouro), ("Bairro", emit.endereco.bairro),
@@ -180,7 +211,7 @@ def montar_nota_da_venda(env, pedido_id, *, serie: int = 1, modelo: int = 55, em
         raise DadoFiscalAusente("O cadastro da empresa está incompleto para a NF-e: falta " + ", ".join(faltam)
                                 + " (Configurações › Empresas).")
     emit_uf = emit.endereco.uf
-    parceiro = _reg(env, "core.parceiro", pedido.get("parceiro_id"))
+    parceiro = _reg(env, "core.parceiro", parceiro_id)
     dest, uf_dest, mun_dest = _destinatario(parceiro, emit_uf)
     interestadual = uf_dest != emit_uf
     mun_dest = mun_dest or emit.endereco.cod_municipio
@@ -198,13 +229,10 @@ def montar_nota_da_venda(env, pedido_id, *, serie: int = 1, modelo: int = 55, em
         if dest and dest.ind_ie == 9:
             raise NotImplementedError("venda interestadual a consumidor final não contribuinte (DIFAL) ainda não é suportada")
 
-    itens = list(env["venda.item"].search(Filter.eq("pedido_id", pedido_id), order="sequencia"))
-    if not itens:
-        raise DadoFiscalAusente("O pedido não tem itens.")
-    desc_pedido = _d(pedido.get("desconto_percentual"))
+    if not linhas:
+        raise DadoFiscalAusente("Não há itens de produto para a NF-e.")
     out: list[B.Item] = []
-    for it in itens:
-        i = dict(it._records[0])
+    for i in linhas:
         prod = _reg(env, "core.produto", i.get("produto_id"))
         if not prod:
             raise DadoFiscalAusente(f"O item {i.get('descricao')!r} não tem produto cadastrado: a NF-e exige NCM e CFOP.")
@@ -219,7 +247,7 @@ def montar_nota_da_venda(env, pedido_id, *, serie: int = 1, modelo: int = 55, em
             cfop = "6" + cfop[1:]
         qtd, preco = _d(i.get("quantidade")), _d(i.get("preco_unitario"))
         bruto = (qtd * preco).quantize(CENT, ROUND_HALF_UP)
-        fator = (1 - _d(i.get("desconto")) / CEM) * (1 - desc_pedido / CEM)
+        fator = 1 - _d(i.get("desconto")) / CEM
         liquido = (bruto * fator).quantize(CENT, ROUND_HALF_UP)
         desconto = bruto - liquido
         cest = _reg(env, "fiscal.cest", prod.get("cest_id")).get("codigo") or ""
@@ -243,32 +271,42 @@ def montar_nota_da_venda(env, pedido_id, *, serie: int = 1, modelo: int = 55, em
             pis=_pis_cofins(prod, liquido, "pis"), cofins=_pis_cofins(prod, liquido, "cofins"), ibscbs=ib))
 
     total = sum((it.valor_produto - it.desconto for it in out), ZERO)
-    forma = _reg(env, "pgto.forma", pedido.get("forma_pagamento_id"))
+    forma = _reg(env, "pgto.forma", forma_id)
     t_pag = CODIGO_NFE.get(forma.get("tipo") or "outros", "99")
     return B.NotaFiscal(
         emitente=emit, itens=out, pagamentos=[B.Pagamento(t_pag, total, "OUTROS" if t_pag == "99" else "")],
         numero=numero or proximo_numero(env, "nfce" if modelo == 65 else "nfe", serie), serie=serie, modelo=modelo,
         destinatario=dest, emissao=emissao, id_dest=2 if interestadual else 1,
         ind_final=1 if (not dest or dest.ind_ie == 9) else 0, cod_municipio_ibs=mun_dest if gera_ibscbs else "",
-        informacao_complementar=(pedido.get("observacao") or "")[:2000])
+        informacao_complementar=(observacao or "")[:2000])
 
 
-def emitir_venda(env, pedido_id, *, serie: int = 1, permitir_producao: bool = False, em=None):
-    """Emite a NF-e do pedido de venda (habilitação, certificado e ambiente pelas travas do ``servico``).
-
-    Não emite duas vezes o mesmo pedido: se já há NF-e autorizada ligada a ele, devolve a existente."""
+def _emitir(env, origem: tuple[str, str], montar, *, serie: int, permitir_producao: bool, em):
     from . import servico
-    from .repositorio import RepositorioBanco
 
     servico.exigir_habilitado(env, "nfe")
-    existente = env["fiscal.emitido"].search(Filter.and_(Filter.eq("origem_modelo", "venda.pedido"),
-                                                         Filter.eq("origem_id", str(pedido_id)),
+    existente = env["fiscal.emitido"].search(Filter.and_(Filter.eq("origem_modelo", origem[0]),
+                                                         Filter.eq("origem_id", origem[1]),
                                                          Filter.eq("situacao", "autorizada")), limit=1)
     if existente:
         r = dict(existente._records[0])
-        raise ErroFiscal(f"O pedido já tem a NF-e {r['serie']}/{r['numero']} autorizada (chave {r['chave']}).")
-    nf = montar_nota_da_venda(env, pedido_id, serie=serie, modelo=55,
-                              emissao=dt.datetime.combine(em, dt.time(12), tzinfo=dt.timezone.utc) if em else None)
-    resultado = servico.emitir_nfe(env, nf, permitir_producao=permitir_producao, em=em,
-                                   origem=("venda.pedido", str(pedido_id)))
-    return resultado
+        raise ErroFiscal(f"Já existe a NF-e {r['serie']}/{r['numero']} autorizada para este documento (chave {r['chave']}).")
+    nf = montar(env, serie=serie, modelo=55,
+                emissao=dt.datetime.combine(em, dt.time(12), tzinfo=dt.timezone.utc) if em else None)
+    return servico.emitir_nfe(env, nf, permitir_producao=permitir_producao, em=em, origem=origem)
+
+
+def emitir_fatura(env, movimento_id, *, serie: int = 1, permitir_producao: bool = False, em=None):
+    """Emite a NF-e da fatura de cliente (o caminho da tela). Habilitação, certificado e ambiente pelas travas do
+    ``servico``; a nota fica ligada à fatura e a fatura não gera duas NF-e autorizadas.
+
+    ``em`` só serve para os testes (data de referência da vigência/leiaute)."""
+    return _emitir(env, ("fin.movimento", str(movimento_id)),
+                   lambda e, **kw: montar_nota_da_fatura(e, movimento_id, **kw),
+                   serie=serie, permitir_producao=permitir_producao, em=em)
+
+
+def emitir_venda(env, pedido_id, *, serie: int = 1, permitir_producao: bool = False, em=None):
+    """Emite a NF-e direto do pedido de venda (sem fatura). A tela usa :func:`emitir_fatura`."""
+    return _emitir(env, ("venda.pedido", str(pedido_id)), lambda e, **kw: montar_nota_da_venda(e, pedido_id, **kw),
+                   serie=serie, permitir_producao=permitir_producao, em=em)

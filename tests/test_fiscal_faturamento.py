@@ -139,7 +139,7 @@ def test_emite_a_venda_ligada_ao_pedido_e_nao_duplica(make_env, monkeypatch, ass
         assert etree.fromstring(linha["xml_autorizado"].encode()) is not None
         from mooduo.addons.mooduo_fiscal_br.emissor.nucleo.erros import ErroFiscal
 
-        with pytest.raises(ErroFiscal, match="já tem a NF-e"):
+        with pytest.raises(ErroFiscal, match="Já existe a NF-e"):
             FT.emitir_venda(env, ped.id, em=HOJE)                      # o mesmo pedido não vira duas notas
         assert chamadas == ["autorizacao"]
 
@@ -150,3 +150,77 @@ def test_cadastro_da_empresa_incompleto_e_explicado(make_env):
         env.conn.execute("UPDATE core_company SET logradouro=NULL, cep=NULL WHERE id=%s", (env.company_id,))
         with pytest.raises(FT.DadoFiscalAusente, match="falta Endereço, CEP"):
             FT.montar_nota_da_venda(env, ped.id, emissao=dt.datetime(2026, 11, 19, 10, tzinfo=dt.timezone.utc))
+
+
+# --------------------------------------------------------------------------- NF-e a partir da FATURA de cliente
+def _fatura(env):
+    from mooduo.addons.mooduo_fatura import servico as F
+
+    ped, prod = preparar(env)
+    ped = F.confirmar_venda(env, ped)
+    return ped, F.faturar_venda(env, ped)
+
+
+def test_nota_montada_da_fatura_igual_a_do_pedido(make_env):
+    with make_env("A") as env:
+        ped, fat = _fatura(env)
+        emissao = dt.datetime(2026, 11, 19, 10, tzinfo=dt.timezone(dt.timedelta(hours=-4)))
+        da_fatura = FT.montar_nota_da_fatura(env, fat.id, emissao=emissao, numero=1)
+        do_pedido = FT.montar_nota_da_venda(env, ped.id, emissao=emissao, numero=1)
+        assert da_fatura.itens[0].ibscbs["cbs"]["v"] == do_pedido.itens[0].ibscbs["cbs"]["v"] == D("0.90")
+        assert da_fatura.pagamentos[0].valor == D("100.00") and da_fatura.destinatario.documento == "98765432000110"
+        with pytest.raises(FT.DadoFiscalAusente, match="fatura de cliente"):
+            FT.montar_nota_da_fatura(env, ped.id)                      # um pedido não é fatura
+
+
+def _rotulos(rec):
+    import mooduo.web.app  # noqa: F401  (carrega o app antes: fatura_web importa o router)
+    from mooduo.web.fatura_web import botoes_movimento
+
+    return {b["label"]: b for b in botoes_movimento(rec)}
+
+
+def test_botao_emitir_nfe_fica_na_fatura_so_se_habilitada(make_env):
+    with make_env("A") as env:
+        ped, fat = _fatura(env)
+        assert "Emitir NF-e" not in _rotulos(fat)                                # empresa não habilitada
+        env.conn.execute("UPDATE core_company SET fiscal_emite_nfe = true WHERE id=%s", (env.company_id,))
+        b = _rotulos(env["fin.movimento"].browse([fat.id]))["Emitir NF-e"]
+        assert b["url"] == f"/financeiro/movimentos/{fat.id}/emitir-nfe" and "HOMOLOGAÇÃO" in b["confirm"]
+        assert "Emitir NF-e" not in {x["label"] for x in __import__("mooduo.web.fatura_web", fromlist=["x"]).botoes_venda(ped)}
+        env["fiscal.emitido"].create({"documento": "nfe", "chave": "8" * 44, "ambiente": 2, "situacao": "autorizada",
+                                      "origem_modelo": "fin.movimento", "origem_id": str(fat.id)})
+        r = _rotulos(env["fin.movimento"].browse([fat.id]))
+        assert "Emitir NF-e" not in r and r["Ver NF-e"]["method"] == "get" and "8" * 44 in r["Ver NF-e"]["url"]
+
+
+def test_emite_a_fatura_ligada_a_ela_e_nao_duplica(make_env, monkeypatch, assinador):
+    from mooduo.addons.mooduo_fiscal_br.emissor.nucleo.erros import ErroFiscal
+
+    soap_falso, chamadas = sefaz(lambda s, ch: resposta_soap(lote(ch)))
+    monkeypatch.setattr(FS, "contexto_emissao", lambda env, doc: FS.Contexto(assinador, soap_falso.sessao, 2, None))
+    with make_env("A") as env:
+        ped, fat = _fatura(env)
+        with pytest.raises(FS.EmissaoNaoHabilitada):
+            FT.emitir_fatura(env, fat.id, em=HOJE)
+        env.conn.execute("UPDATE core_company SET fiscal_emite_nfe = true WHERE id=%s", (env.company_id,))
+        r = FT.emitir_fatura(env, fat.id, em=HOJE)
+        assert r.situacao == "autorizada" and chamadas == ["autorizacao"]
+        linha = dict(env["fiscal.emitido"].search(Filter.eq("origem_id", str(fat.id)), limit=1)._records[0])
+        assert linha["origem_modelo"] == "fin.movimento" and linha["numero"] == 1 and linha["pacote_xsd"] == "PL_010h"
+        with pytest.raises(ErroFiscal, match="Já existe a NF-e"):
+            FT.emitir_fatura(env, fat.id, em=HOJE)
+        assert chamadas == ["autorizacao"]
+
+
+def test_rota_emitir_nfe_responde_erro_amigavel_para_fatura_inexistente():
+    import uuid
+
+    from fastapi.testclient import TestClient
+
+    from mooduo.web.app import app
+
+    with TestClient(app) as c:
+        c.post("/login", data={"login": "admin", "senha": "19980618"})
+        r = c.post(f"/financeiro/movimentos/{uuid.uuid4()}/emitir-nfe", follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"].startswith("/financeiro/movimentos/")

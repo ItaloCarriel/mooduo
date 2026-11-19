@@ -45,6 +45,32 @@ def botoes_venda(rec) -> list[dict]:
     return out
 
 
+def _botoes_nfe(rec) -> list[dict]:
+    """"Emitir NF-e" na fatura de cliente: só com o Fiscal instalado, a empresa habilitada e a fatura em rascunho ou
+    lançada (não estornada nem cancelada)."""
+    from .app import installed_modules
+
+    env = rec.env
+    if (rec.tipo != "venda" or rec.estado not in ("rascunho", "lancado") or rec.estornado or rec.estorno_de
+            or "mooduo_fiscal_br" not in installed_modules(env.conn)):
+        return []
+    from ..addons.mooduo_fiscal_br import servico as fiscal
+
+    if not fiscal.habilitado(env, "nfe"):
+        return []
+    emitida = env["fiscal.emitido"].search(Filter.and_(
+        Filter.eq("origem_modelo", "fin.movimento"), Filter.eq("origem_id", str(rec.id)),
+        Filter.eq("situacao", "autorizada")), limit=1)
+    if emitida:
+        return [{"url": f"/fiscal?aba=documentos&q={emitida._records[0]['chave']}", "label": "Ver NF-e", "method": "get"}]
+    producao = fiscal.ambiente_configurado(env) == 1
+    texto = ("Será emitida a NF-e desta fatura em PRODUÇÃO, com valor fiscal. Depois de autorizada, só se desfaz "
+             "cancelando a nota." if producao else
+             "Será emitida a NF-e desta fatura em HOMOLOGAÇÃO (teste, sem valor fiscal).")
+    return [{"url": f"/financeiro/movimentos/{rec.id}/emitir-nfe", "label": "Emitir NF-e",
+             "primary": rec.estado == "lancado", "confirm": texto, "confirm_title": "Emitir a NF-e?"}]
+
+
 def botoes_compra(rec) -> list[dict]:
     base = f"/compras/{rec.id}"
     out = []
@@ -65,11 +91,13 @@ def botoes_movimento(rec) -> list[dict]:
     if rec.estado == "rascunho":
         return [
             {"url": base + "/lancar", "label": "Lançar", "primary": True},
+            *_botoes_nfe(rec),
             {"url": base + "/cancelar", "label": "Cancelar",
              "confirm": "O rascunho será cancelado.", "confirm_title": "Cancelar este lançamento?"},
         ]
     if rec.estado == "lancado" and not rec.estornado and not rec.estorno_de:
-        return [{"url": base + "/estornar", "label": "Estornar",
+        return [*_botoes_nfe(rec),
+                {"url": base + "/estornar", "label": "Estornar",
                  "confirm": "Será criado um lançamento invertido. O original permanece no histórico.",
                  "confirm_title": "Estornar o lançamento?"}]
     if rec.estorno_de:
@@ -146,6 +174,36 @@ def _acao(request, model: str, rid: uuid.UUID, fn, ok: str, *, destino=None):
 @router.post("/vendas/{rid}/confirmar")
 def venda_confirmar(request: Request, rid: uuid.UUID):
     return _acao(request, "venda.pedido", rid, confirmar_venda, "Pedido confirmado.")
+
+
+@router.post("/financeiro/movimentos/{rid}/emitir-nfe")
+def fatura_emitir_nfe(request: Request, rid: uuid.UUID):
+    """Emite a NF-e da fatura de cliente. A confirmação do botão é a decisão explícita do responsável (inclusive em produção).
+
+    O erro é capturado DENTRO da transação: assim a rejeição, a tentativa e o XML assinado ficam gravados."""
+    from ..addons.mooduo_fiscal_br import faturamento
+    from ..addons.mooduo_fiscal_br import servico as fiscal
+    from ..addons.mooduo_fiscal_br.emissor.nucleo.erros import ErroFiscal
+    from ..addons.mooduo_dfe.sefaz.certificado import ErroCertificado
+
+    ctx = load_context(request)
+    resultado = erro = None
+    with env_of(ctx) as env:
+        if not env["fin.movimento"].browse([rid]):
+            erro = "Registro não encontrado nesta empresa."
+        else:
+            try:
+                producao = fiscal.ambiente_configurado(env) == 1
+                resultado = faturamento.emitir_fatura(env, rid, permitir_producao=producao)
+            except (ErroFiscal, ErroCertificado, NotImplementedError) as exc:
+                codigo = getattr(exc, "cstat", None)
+                erro = f"NF-e não emitida{f' (rejeição {codigo})' if codigo else ''}: {getattr(exc, 'motivo', None) or exc}"
+    if erro:
+        toast(request, "error", erro)
+    else:
+        toast(request, "success", f"NF-e autorizada ({resultado.protocolo})." if resultado.situacao == "autorizada"
+              else f"NF-e {resultado.situacao}.")
+    return RedirectResponse(f"/financeiro/movimentos/{rid}", status_code=303)
 
 
 @router.post("/vendas/{rid}/confirmar-faturar")

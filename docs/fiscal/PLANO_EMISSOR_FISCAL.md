@@ -32,20 +32,22 @@ fatura de venda/compra e `_fiscal_da_linha` (origem dos dados dos itens), cadast
 
 | Fase | Entrega | Estado |
 |---|---|---|
-| 1 | Núcleo: assinatura+verificação, matriz de versões, validador XSD, roteamento, SOAP/REST com mTLS e retentativa, script de artefatos | **feita** (17 testes) |
-| 2 | NF-e/NFC-e 4.00: persistência (documento, evento, tentativa/erro), montagem a partir da fatura, validar→assinar→enviar→consultar recibo, idempotência por chave, eventos (cancelamento, CC-e, inutilização), QR Code/CSC, contingência SVC/EPEC/offline, grupos IBS/CBS/IS (NT 2025.002-RTC) | pendente — **precisa dos XSD PL_009_V4/PL_010** |
-| 3 | NFS-e Nacional: DPS assinada → GZip+Base64 → `{"dpsXmlGZipB64"}`; emissão, consulta, cancelamento, distribuição; adaptação ABRASF 2.03 | pendente — precisa XSD da DPS + swagger do ADN + credenciais |
-| 4 | CT-e 4.00 (`cte`, `cteOS`, `GTVe`, modal rodoviário; cancelamento, CC-e, manifestação do tomador) | pendente — precisa PL_CTe_400 |
-| 5 | MDF-e 3.00b (encerramento, cancelamento, inclusão de DF-e, passagem, CIOT NT 2026.001) | pendente — precisa PL_MDFe_300b |
-| 6 | DANFE/DACTE/DAMDFE/DANFSe (reimpressão), telas, documentação final (fluxogramas, guia de certificado/CSC) | pendente |
+| 1 | Núcleo: assinatura+verificação, matriz de versões, validador XSD, roteamento, SOAP/REST com mTLS e retentativa, instalador de artefatos | **feita** |
+| 1b | XSD OFICIAIS instalados e versionados (19/11/2026): NF-e/NFC-e PL_010h (RTC) e PL_009g, CT-e 4.00 (NT 2026.005), MDF-e 3.00b (NT 2025.001), NFS-e Nacional 1.01; 218 XSD compilam | **feita** |
+| 2a | NF-e 55: builder (ICMS 00/40/60/SN, PIS/COFINS, IBS/CBS por item e IBSCBSTot), chave+DV (CNPJ alfanumérico), assinatura, validação no XSD oficial, envio SOAP, protocolo, procNFe, idempotência (204→consulta), rejeição registrada | **feita** (testes com SEFAZ simulada; não houve homologação real) |
+| 2b | NFC-e (QR Code, CSC, infNFeSupl), eventos (cancelamento, CC-e, inutilização), contingência SVC/EPEC/offline, persistência no banco, ligação com a fatura de venda, ICMS ST/DIFAL, cálculo de IBS/CBS a partir do cadastro e do cClassTrib | pendente |
+| 3 | NFS-e Nacional: DPS assinada → GZip+Base64 → ; emissão, consulta, cancelamento, distribuição; ABRASF 2.03 | pendente — XSD instalados; falta swagger do ADN e credenciais |
+| 4 | CT-e 4.00 (builder/transmitter/eventos) | pendente — XSD instalados |
+| 5 | MDF-e 3.00b (builder/transmitter/eventos, encerramento, CIOT) | pendente — XSD instalados |
+| 6 | DANFE/DACTE/DAMDFE/DANFSe, telas, fluxogramas e guias | pendente |
 
 Cada fase fecha com testes passando e commit no `main`. Fases 2–5 só entram em homologação real com certificado
 de teste e, **para produção, só com confirmação explícita**.
 
 ## Riscos
 
-1. **Artefatos oficiais ausentes.** Sem os XSD, o validador falha explicitamente; a montagem de XML pode ser
-   escrita, mas não pode ser declarada “sem rejeição de schema” até validar contra o pacote.
+1. **Homologação real não executada.** O XML da NF-e passa no XSD oficial e a assinatura é verificável, mas só a
+   SEFAZ de homologação (com certificado de teste) prova a aceitação; o dublê dos testes não prova isso.
 2. **Nomes/vigências na matriz** foram informados sem conferência (marcados `verificar: true`), em especial
    o pacote da NT 2025.002-RTC e a data 03/08/2026; `--conferir` lista o que sobrou.
 3. **URLs de autorizadores**: `verificado: false`; o roteamento **bloqueia produção** até serem conferidas na

@@ -542,6 +542,7 @@
       $("[data-embed-x]", embedDlg).addEventListener("click", function () { embedDlg.close(); });
     }
     var h2 = $("h2", embedDlg); if (h2) h2.textContent = titulo || "Novo";
+    embedDlg.dataset.devPath = url.split("?")[0]; embedDlg.dataset.devVtype = "form";
     var sep = url.indexOf("?") >= 0 ? "&" : "?";
     $("[data-embed-frame]", embedDlg).src = url + sep + "embed=1" + (nome ? "&nome=" + encodeURIComponent(nome) : "") + "&_=" + Date.now();
     embedDlg.showModal();
@@ -564,6 +565,9 @@
     embedDlg.close(); embedOnSave = null;
     if (rec && rec.id && salvar) salvar(rec);
   });
+  if (document.querySelector(".o-debug-btn")) {       // modo desenvolvedor: baratinha também nas janelas
+    var devModal = document.createElement("script"); devModal.src = "/static/devmodal.js"; document.head.appendChild(devModal);
+  }
   function buscaDialog() {
     if (buscaDlg) return buscaDlg;
     buscaDlg = document.createElement("dialog");
@@ -578,6 +582,7 @@
   }
   function abrirBusca(cfg) {
     var dlg = buscaDialog(), q = $("[data-b-q]", dlg), body = $("[data-b-body]", dlg), head = $("[data-b-head]", dlg);
+    dlg.dataset.devModel = cfg.model || ""; dlg.dataset.devVtype = "list";     // a baratinha da janela sabe o que ela mostra
     var page = 0, timer = null, picked = {}, size = cfg.pageSize || 40;
     $("[data-b-title]", dlg).textContent = "Busca: " + (cfg.titulo || "registros");
     q.value = cfg.q || "";
@@ -680,7 +685,7 @@
     var texto = (q || "").trim();
     if (box.dataset.rel !== "many2many" && hid && hid.value && input && input.value.trim() === texto) texto = "";
     abrirBusca({
-      titulo: box.dataset.title || "registros", multi: box.dataset.rel === "many2many", q: texto, novo: box.dataset.novo || "",
+      model: box.dataset.model || "", titulo: box.dataset.title || "registros", multi: box.dataset.rel === "many2many", q: texto, novo: box.dataset.novo || "",
       url: function (texto, offset) { return relUrl(box, texto, offset, 40); },
       ja: function (id) { return box.dataset.rel === "many2many" && relIds(box).indexOf(String(id)) >= 0; },
       onOk: function (lista) {
@@ -797,7 +802,7 @@
         body.appendChild(tr);
       }
       abrirBusca({
-        titulo: btn.dataset.pickTitle || "registros", multi: true, novo: btn.dataset.pickNovo || "",
+        model: model, titulo: btn.dataset.pickTitle || "registros", multi: true, novo: btn.dataset.pickNovo || "",
         url: function (texto, offset) {
           return "/selecionar/" + model + "?q=" + encodeURIComponent(texto) + "&offset=" + offset + (sub ? "&sub=" + encodeURIComponent(sub) : "") + (precoCampo ? "&preco=" + encodeURIComponent(precoCampo) : "");
         },
@@ -865,6 +870,7 @@
     linhaNova = nova ? { tr: tr, salvo: false, form: g.closest("form") } : null;
     box.innerHTML = "";
     $("[data-l-title]", linhaDlg).textContent = (g.dataset.gridTitle || "Linha");
+    linhaDlg.dataset.devModel = g.dataset.childModel || ""; linhaDlg.dataset.devVtype = "form";
     Array.prototype.forEach.call(tr.children, function (td, i) {
       if (td.classList.contains("o-grid-del") || td.classList.contains("o-grid-open")) return;
       var rotulo = (heads[i] && heads[i].textContent.trim()) || "";

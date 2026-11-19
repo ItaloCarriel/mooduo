@@ -1,0 +1,15 @@
+/* Baratinha nas janelas (modais). */
+dialog.o-linha > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.o-dev-modal { position: relative; display: inline-flex; margin-left: auto; margin-right: 4px; }
+.o-dev-modal-btn { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; cursor: pointer;
+  color: var(--mooduo-text-muted); background: none; border: 0; border-radius: var(--mooduo-radius-md); }
+.o-dev-modal-btn:hover { color: var(--mooduo-text); background: var(--mooduo-bg); }
+.o-dev-modal-btn svg { width: 18px; height: 18px; }
+.o-dev-modal-menu { position: absolute; z-index: 60; top: 36px; right: 0; width: max-content; min-width: 260px; max-width: 360px; max-height: 60vh; overflow: auto;
+  padding: 6px; background: var(--mooduo-surface); border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md);
+  box-shadow: var(--mooduo-shadow-md); font-size: 13px; text-align: left; }
+.o-dev-modal-menu[hidden] { display: none; }
+.o-dev-modal-cab { padding: 8px 8px 4px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--mooduo-text-muted); }
+.o-dev-modal-menu a { display: block; padding: 6px 8px; color: var(--mooduo-text); text-decoration: none; border-radius: 6px; }
+.o-dev-modal-menu a:hover { background: var(--mooduo-bg); }
+.o-dev-modal-menu a small { display: block; color: var(--mooduo-text-muted); font-family: ui-monospace, monospace; font-size: 11px; }

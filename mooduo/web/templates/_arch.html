@@ -156,7 +156,7 @@
 {% macro grid_table(G) -%}
 {% set rows = G.rows() %}
 {% set pick = G.el.get('picker') %}
-<div class="o-grid" data-grid="{{ G.name }}" data-next="{{ G.next_index() }}"{% if G.el.get('row_modal') %} data-row-modal="1" data-grid-title="{{ G.field.string }}"{% endif %}{% if G.el.get('modal_add') %} data-modal-add="1"{% endif %}{% if G.el.get('linha_regra') %} data-linha-regra="{{ G.el.get('linha_regra') }}"{% endif %}>
+<div class="o-grid" data-grid="{{ G.name }}" data-child-model="{{ G.child._name }}" data-next="{{ G.next_index() }}"{% if G.el.get('row_modal') %} data-row-modal="1" data-grid-title="{{ G.field.string }}"{% endif %}{% if G.el.get('modal_add') %} data-modal-add="1"{% endif %}{% if G.el.get('linha_regra') %} data-linha-regra="{{ G.el.get('linha_regra') }}"{% endif %}>
   <table class="o-grid-table">
     <thead><tr>{% for c in G.columns %}<th class="{% if G.meta(c).ttype in ('monetary','numeric','float','integer') %}num{% endif %}">{{ G.label(c) }}</th>{% endfor %}{% if G.el.get('row_pay') %}<th class="o-grid-act"><span class="sr-only">Pagar ou receber</span></th>{% endif %}{% if G.el.get('row_modal') %}<th class="o-grid-open"><span class="sr-only">Abrir</span></th>{% endif %}{% if not G.readonly %}<th class="o-grid-del"><span class="sr-only">Remover</span></th>{% endif %}</tr></thead>
     <tbody>

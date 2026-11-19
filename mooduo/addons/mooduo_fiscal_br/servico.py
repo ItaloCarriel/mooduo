@@ -84,7 +84,7 @@ def emitente_da_empresa(env) -> nfe_builder.Emitente:
                                 im=c.inscricao_municipal or "")
 
 
-def emitir_nfe(env, nf: nfe_builder.NotaFiscal, *, permitir_producao: bool = False, em=None):
+def emitir_nfe(env, nf: nfe_builder.NotaFiscal, *, permitir_producao: bool = False, em=None, origem=None):
     """NF-e/NFC-e: trava de habilitação + certificado, ambiente da configuração, gravação no banco."""
     documento = "nfce" if nf.modelo == 65 else "nfe"
     ctx = contexto_emissao(env, documento)
@@ -92,7 +92,7 @@ def emitir_nfe(env, nf: nfe_builder.NotaFiscal, *, permitir_producao: bool = Fal
     if nf.emitente.cnpj != cnpj_empresa:
         raise ErroFiscal(f"o emitente da nota ({nf.emitente.cnpj}) não é a empresa ativa ({cnpj_empresa})")
     nf.ambiente = ctx.ambiente                       # o ambiente é da configuração, não de quem monta a nota
-    repo = RepositorioBanco(env, documento)
+    repo = RepositorioBanco(env, documento, origem=origem)
     soap = ClienteSoap(ctx.sessao)
     return nfe_transmitter.emitir(nf, ctx.assinador, soap, repo, permitir_producao=permitir_producao, em=em)
 

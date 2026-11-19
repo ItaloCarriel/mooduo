@@ -17,9 +17,10 @@ def _texto(v):
 
 
 class RepositorioBanco:
-    def __init__(self, env, documento: str = "nfe"):
+    def __init__(self, env, documento: str = "nfe", origem: tuple[str, str] | None = None):
         self.env = env
         self.documento = documento
+        self.origem = origem            # (modelo, id) do registro que originou o documento, ex.: venda.pedido
 
     def _achar(self, chave: str):
         return self.env["fiscal.emitido"].search(
@@ -38,6 +39,8 @@ class RepositorioBanco:
     def gravar(self, chave: str, **campos) -> None:
         vals = {k: _texto(v) for k, v in campos.items()}
         vals["atualizado_em"] = clock.now()
+        if self.origem:
+            vals["origem_modelo"], vals["origem_id"] = self.origem
         rec = self._achar(chave)
         if rec:
             atual = dict(rec._records[0])

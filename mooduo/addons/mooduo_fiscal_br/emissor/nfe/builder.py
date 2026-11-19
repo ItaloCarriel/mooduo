@@ -264,23 +264,22 @@ def _pis_cofins(pai, nome: str, g: dict):
 
 
 def calcular_ibscbs(base: Decimal, p_ibs_uf: Decimal, p_ibs_mun: Decimal, p_cbs: Decimal, *, cst: str,
-                    c_class_trib: str, red_aliq: Decimal | None = None) -> dict:
-    """Valores do grupo ``gIBSCBS`` para o caso base: alíquota cheia, ou com redução de alíquota (``gRed``).
+                    c_class_trib: str, red_aliq: Decimal | None = None, red_uf: Decimal | None = None,
+                    red_mun: Decimal | None = None, red_cbs: Decimal | None = None) -> dict:
+    """Valores do grupo ``gIBSCBS`` para o caso base: alíquota cheia, ou com redução de alíquota (``gRed``) —
+    ``red_aliq`` vale para os três entes; ``red_uf``/``red_mun``/``red_cbs`` valem para um só.
 
     NÃO calcula diferimento, devolução tributária, regimes especiais nem monofasia: essas regras são do
     ``cClassTrib`` (tabela IT 2025.002) e o chamador informa os valores já apurados em ``ibscbs`` do item."""
     base = d(base)
-    fator = (Decimal(1) - d(red_aliq) / 100) if red_aliq else Decimal(1)
-
-    def valor(p):
-        return (base * d(p) * fator / 100).quantize(CENT, ROUND_HALF_UP)
-
-    g = {"cst": cst, "c_class_trib": c_class_trib, "base": base,
-         "ibs_uf": {"p": d(p_ibs_uf), "v": valor(p_ibs_uf)}, "ibs_mun": {"p": d(p_ibs_mun), "v": valor(p_ibs_mun)},
-         "cbs": {"p": d(p_cbs), "v": valor(p_cbs)}}
-    if red_aliq:
-        for k, p in (("ibs_uf", p_ibs_uf), ("ibs_mun", p_ibs_mun), ("cbs", p_cbs)):
-            g[k]["red"] = {"p_red": d(red_aliq), "p_efet": (d(p) * fator).quantize(Decimal("0.0001"), ROUND_HALF_UP)}
+    g = {"cst": cst, "c_class_trib": c_class_trib, "base": base}
+    for chave, p, red in (("ibs_uf", p_ibs_uf, red_uf if red_uf is not None else red_aliq),
+                          ("ibs_mun", p_ibs_mun, red_mun if red_mun is not None else red_aliq),
+                          ("cbs", p_cbs, red_cbs if red_cbs is not None else red_aliq)):
+        fator = (Decimal(1) - d(red) / 100) if red else Decimal(1)
+        g[chave] = {"p": d(p), "v": (base * d(p) * fator / 100).quantize(CENT, ROUND_HALF_UP)}
+        if red:
+            g[chave]["red"] = {"p_red": d(red), "p_efet": (d(p) * fator).quantize(Decimal("0.0001"), ROUND_HALF_UP)}
     g["v_ibs"] = g["ibs_uf"]["v"] + g["ibs_mun"]["v"]
     return g
 

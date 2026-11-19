@@ -148,8 +148,9 @@ def emitir(nf: builder.NotaFiscal, assinador: assinatura.Assinador, soap: Client
                          anterior.get("xml_autorizado", b""), adotado_da_consulta=True)
     assinar_nfe(nfe, assinador, modelo=nf.modelo, em=em)
     envi = montar_envio(nfe, id_lote=id_lote or dt.datetime.now().strftime("%Y%m%d%H%M%S"))
-    validator.validar_envio(envi, modelo=nf.modelo, em=em)          # sem rede se o XSD recusar
-    repo.gravar(chave, situacao="assinada", xml_assinado=etree.tostring(nfe), ambiente=nf.ambiente, modelo=nf.modelo)
+    pacote = validator.validar_envio(envi, modelo=nf.modelo, em=em)  # sem rede se o XSD recusar
+    repo.gravar(chave, situacao="assinada", xml_assinado=etree.tostring(nfe), ambiente=nf.ambiente, modelo=nf.modelo,
+                serie=nf.serie, numero=nf.numero, tp_emis=nf.tp_emis, pacote_xsd=pacote.id)
 
     resp = _chamar(soap, doc, nf.emitente.endereco.uf, "autorizacao", nf.ambiente, envi, autorizador=autorizador)
     ret = resp.corpo

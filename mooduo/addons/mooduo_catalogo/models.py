@@ -103,6 +103,9 @@ class GrupoTributacao(_Cadastro):
     padrao = fields.Boolean("Grupo padrão", default=False,
                             help="Usado nos produtos com \"Usar o grupo de tributação padrão\" ligado.")
     uf = fields.Char("UF", help="Estado a que o grupo vale (RO, AC…). Em branco, vale para qualquer estado.")
+    regime = fields.Selection(
+        [("normal", "Lucro presumido ou real"), ("simples", "Simples Nacional e MEI")], "Regime tributário",
+        help="Só aparece para empresas deste regime. Em branco, vale para qualquer regime.")
     apuracao_icms = fields.Selection(
         [("st", "ICMS ST"), ("antecipacao", "Antecipação tributária (AT)")], "Apuração do ICMS na entrada",
         help="Quando a empresa apura mais de um (Configurações › Entrada de NF-e), diz qual vale para os produtos deste grupo.")
@@ -363,13 +366,31 @@ _LINHA_REDUCAO = ("uf", "reducao_icms_percentual", "reducao_st_percentual", "apl
 def grupo_do_ncm_cest(env, ncm_id, cest_id):
     """O CEST manda mais que o NCM: o grupo que tem o CEST; senão o que tem o NCM (sozinho ou com outro CEST)."""
     V = env["catalogo.grupo_vinculo"]
+    G = env["fiscal.grupo_tributacao"]
+    uf, regime = contexto_fiscal(env)
+
+    def vale(v):                                     # só o grupo do estado e do regime da empresa
+        g = G.browse([v.grupo_id])
+        return bool(g) and (g.uf or "").upper() in ("", uf) and (g.regime or "") in ("", regime)
+
+    def primeiro(cond):
+        return next((v for v in V.search(cond, limit=50) if vale(v)), None)
+
     achado = None
     if cest_id:
-        achado = V.search(Filter.eq("cest_id", cest_id), limit=1)
+        achado = primeiro(Filter.eq("cest_id", cest_id))
     if not achado and ncm_id:
-        achado = (V.search(Filter.and_(Filter.eq("ncm_id", ncm_id), Filter.eq("cest_id", None)), limit=1)
-                  or V.search(Filter.eq("ncm_id", ncm_id), limit=1))
-    return env["fiscal.grupo_tributacao"].browse([achado.grupo_id]) if achado else None
+        achado = (primeiro(Filter.and_(Filter.eq("ncm_id", ncm_id), Filter.is_null("cest_id")))
+                  or primeiro(Filter.eq("ncm_id", ncm_id)))
+    return G.browse([achado.grupo_id]) if achado else None
+
+
+def contexto_fiscal(env) -> tuple[str, str]:
+    """(UF, regime do grupo) da empresa ativa: 'simples' vale para Simples Nacional e MEI, 'normal' para o resto."""
+    emp = env["core.company"].browse([env.company_id]) if env.company_id else None
+    uf = (getattr(emp, "uf", "") or "").strip().upper()
+    reg = getattr(emp, "regime_tributario", "") or ""
+    return uf, ("simples" if reg in ("simples", "simples_excesso", "mei") else "normal")
 
 
 def valores_do_grupo(env, grupo_id, produto=None) -> dict:

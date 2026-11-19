@@ -1070,6 +1070,14 @@ _routes("core.user", "/configuracoes/usuarios")
 _routes("settings.sequencia", "/configuracoes/sequencias")
 _routes("pgto.forma", "/configuracoes/formas-pagamento")
 _routes("pgto.condicao", "/configuracoes/condicoes-pagamento")
+def _grupos_da_empresa(request, env):
+    """A lista de grupos mostra só os do estado e do regime da empresa ativa."""
+    return parse_domain([{"ou": [["uf", "vazio", None], ["uf", "=", "$uf_empresa"]]},
+         {"ou": [["regime", "vazio", None], ["regime", "=", "$regime_grupo"]]}], env)
+
+
+CONFIG["fiscal.grupo_tributacao"]["extra_domain"] = _grupos_da_empresa
+
 for _model in ("fiscal.ncm", "fiscal.cest", "fiscal.grupo_tributacao", "catalogo.fabricante", "catalogo.marca",
                "catalogo.linha", "catalogo.sublinha", "catalogo.tipo_produto", "entrada.cfop",
                "entrada.cfop_regra",

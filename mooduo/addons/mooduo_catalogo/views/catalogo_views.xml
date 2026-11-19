@@ -520,6 +520,7 @@
     <list string="Grupos de tributação">
       <field name="nome" widget="link"/>
       <field name="uf"/>
+      <field name="regime"/>
       <field name="ibs_cbs_cst"/>
       <field name="ibs_cbs_classe_tributaria" class="mono"/>
       <field name="padrao"/>
@@ -533,7 +534,7 @@
           <h1><field name="nome" string="Nome do grupo" placeholder="ex.: Ração — PIS/COFINS monofásico" required="1"/></h1>
         </div>
         <group name="main">
-          <group name="geral"><field name="uf" placeholder="RO, AC… (em branco: qualquer estado)"/><field name="padrao"/></group>
+          <group name="geral"><field name="uf" placeholder="RO, AC… (em branco: qualquer estado)"/><field name="regime"/><field name="padrao"/></group>
         </group>
         <notebook>
           <page name="entrada" string="Tributação de entrada">

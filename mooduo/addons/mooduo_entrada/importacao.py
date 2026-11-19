@@ -349,8 +349,9 @@ def grupo_do_item(env, item, prod):
     gid = getattr(prod, "grupo_tributacao_id", None) if prod else None
     if "catalogo.grupo_vinculo" not in env:
         return (env["fiscal.grupo_tributacao"].browse([gid]), None) if gid else (None, None)
-    empresa = env["core.company"].browse([env.company_id]) if env.company_id else None
-    uf = (getattr(empresa, "uf", "") or "").upper()
+    from mooduo.addons.mooduo_catalogo.models import contexto_fiscal
+
+    uf, regime_grupo = contexto_fiscal(env)
     for campo, modelo, cod in (("cest_id", "fiscal.cest", item.cest), ("ncm_id", "fiscal.ncm", item.ncm)):
         if not cod or modelo not in env:
             continue
@@ -365,7 +366,7 @@ def grupo_do_item(env, item, prod):
             continue
         for v in env["catalogo.grupo_vinculo"].search(Filter.and_(*conds), limit=10):
             g = env["fiscal.grupo_tributacao"].browse([v.grupo_id])
-            if g and (g.uf or "").upper() in ("", uf):
+            if g and (g.uf or "").upper() in ("", uf) and (g.regime or "") in ("", regime_grupo):
                 return g, v
     if gid:
         return env["fiscal.grupo_tributacao"].browse([gid]), None

@@ -40,6 +40,11 @@ def _placeholder(v, env):
         return env.company_id
     if v == "$hoje":
         return dt.date.today()
+    if v in ("$uf_empresa", "$regime_grupo"):
+        from mooduo.addons.mooduo_catalogo.models import contexto_fiscal
+
+        uf, reg = contexto_fiscal(env)
+        return uf if v == "$uf_empresa" else reg
     return v
 
 

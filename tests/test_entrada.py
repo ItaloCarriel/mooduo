@@ -642,3 +642,21 @@ def test_st_apurada_usa_o_mva_do_ncm_pela_aliquota_interestadual_e_guarda_o_pass
         assert it.icms_apurado == esperado == D(c["devido"]) and it.custo_adicional == esperado
         outro = env["fiscal.grupo_tributacao"].create({"nome": "AC ST", "uf": "AC", "apuracao_icms": "st"})
         env["catalogo.grupo_vinculo"].create({"grupo_id": outro.id, "ncm_id": ncm.id, "mva_12": D("10")})   # outro estado: pode repetir o NCM
+
+
+def test_grupo_so_vale_para_o_regime_e_o_estado_da_empresa(make_env):
+    from mooduo.addons.mooduo_catalogo.models import grupo_do_ncm_cest
+
+    with make_env("A") as env:
+        env["core.company"].browse([env.company_id]).write({"uf": "RO"})
+        ncm = env["fiscal.ncm"].search(Filter.eq("codigo", "23099090"), limit=1) or env["fiscal.ncm"].create({"codigo": "23099090", "descricao": "x"})
+        g = env["fiscal.grupo_tributacao"].create({"nome": "RO normal", "uf": "RO", "regime": "normal"})
+        env["catalogo.grupo_vinculo"].create({"grupo_id": g.id, "ncm_id": ncm.id})
+        _regime(env, "simples")
+        assert grupo_do_ncm_cest(env, ncm.id, None) is None                     # grupo do regime normal: não aparece no Simples
+        _regime(env, "mei")
+        assert grupo_do_ncm_cest(env, ncm.id, None) is None
+        _regime(env, "normal")
+        assert grupo_do_ncm_cest(env, ncm.id, None).id == g.id
+        env["core.company"].browse([env.company_id]).write({"uf": "AM"})
+        assert grupo_do_ncm_cest(env, ncm.id, None) is None                     # outro estado

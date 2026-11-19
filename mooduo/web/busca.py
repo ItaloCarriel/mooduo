@@ -10,26 +10,37 @@ Estado na URL: ``q`` (texto), ``f`` (filtros, repetido) e ``g`` (agrupar por), o
 
 from __future__ import annotations
 
+import dataclasses
+import json
 from typing import Callable, Iterable
 
 from fastapi import Request
 
 from .app import url_with
+from . import busca_avancada as BA
 
 
 class Busca:
     def __init__(self, request: Request, rows: Iterable, *, textos: Callable, filtros: Iterable[tuple] = (),
-                 grupos: Iterable[tuple] = ()):
+                 grupos: Iterable[tuple] = (), padroes: Iterable[str] = ()):
         qp = request.query_params
         self.q = (qp.get("q") or "").strip()
         self.filtros, self.grupos = list(filtros), list(grupos)
+        rows = list(rows)
+        self.campos = _campos(rows)                       # campos oferecidos ao filtro e ao grupo personalizados
         known = {f[0] for f in self.filtros}
         self.f = [x for x in qp.getlist("f") if x in known]
+        self.pd = qp.get("pd") == "1"
+        if not any(k in qp for k in ("f", "q", "c", "g", "pd")) and padroes:    # filtro padrão: ligado ao abrir a tela
+            self.f = [x for x in padroes if x in known]
+            self.pd = True
         self.g = qp.get("g") or ""
-        if self.g not in {g[0] for g in self.grupos}:
+        self.g_custom = self.g in self.campos and self.g not in {g[0] for g in self.grupos}
+        if self.g not in {g[0] for g in self.grupos} and not self.g_custom:
             self.g = ""
-
-        rows = list(rows)
+        self.conds = _parse_c(qp.getlist("c"), self.campos)
+        for c in self.conds:
+            rows = [r for r in rows if _confere(r, c)]
         if self.q:
             words = self.q.lower().split()
             rows = [r for r in rows if all(w in textos(r).lower() for w in words)]
@@ -43,7 +54,7 @@ class Busca:
 
         self.groups: list[tuple[str, list]] | None = None
         if self.g:
-            fn = next(g[2] for g in self.grupos if g[0] == self.g)
+            fn = (lambda r, k=self.g: _valor(r, k)) if self.g_custom else next(g[2] for g in self.grupos if g[0] == self.g)
             ordem: dict[str, list] = {}
             for r in rows:
                 ordem.setdefault(str(fn(r) or "Sem valor"), []).append(r)
@@ -54,15 +65,96 @@ class Busca:
             self.facets.append({"label": self.q, "kind": "text", "remove": url_with(request, q=None)})
         for key, _grupo, rotulo, _pred in self.filtros:
             if key in self.f:
-                self.facets.append({"label": rotulo, "kind": "filter",
-                                    "remove": url_with(request, f=[x for x in self.f if x != key])})
+                resto = {"f": [x for x in self.f if x != key]}
+                if self.pd:
+                    resto["pd"] = "1"                      # tirou o filtro padrão: não volta sozinho
+                self.facets.append({"label": rotulo, "kind": "filter", "remove": url_with(request, **resto)})
+        for c in self.conds:
+            self.facets.append({"label": BA.rotulo_condicao(c), "kind": "filter",
+                                "remove": url_with(request, c=[x for x in qp.getlist("c") if x != c["bruto"]])})
         if self.g:
-            rot = next(g[1] for g in self.grupos if g[0] == self.g)
+            rot = self.campos[self.g]["l"] if self.g_custom else next(g[1] for g in self.grupos if g[0] == self.g)
             self.facets.append({"label": rot, "kind": "group", "remove": url_with(request, g=None)})
         self.filter_options = [(k, grupo, rotulo) for k, grupo, rotulo, _p in self.filtros]
         self.group_options = [(k, rotulo) for k, rotulo, _fn in self.grupos]
-        self.hidden = {"f": self.f, "g": self.g}
+        self.hidden = {"f": self.f, "g": self.g, "c": [c["bruto"] for c in self.conds]}
+        if self.pd:
+            self.hidden["pd"] = "1"
+        # alimentam "Adicionar filtro personalizado" e "Adicionar grupo personalizado" da busca
+        self.filtro_dados = json.dumps({"campos": sorted(self.campos.values(), key=lambda c: c["l"].lower()),
+                                        "ops": {k: [list(o) for o in v] for k, v in BA.OPERADORES.items()}},
+                                       ensure_ascii=False) if self.campos else ""
+        self.grupo_campos = [{"n": n, "l": c["l"]} for n, c in sorted(self.campos.items(), key=lambda kv: kv[1]["l"].lower())
+                             if n not in {g[0] for g in self.grupos}]
 
     @property
     def total(self) -> int:
         return len(self.rows)
+
+
+def _campos(rows: list) -> dict[str, dict]:
+    """Campos de valor simples das linhas (dicionários): chave -> {n, l, t}."""
+    out: dict[str, dict] = {}
+    for r in rows[:50]:
+        for k, v in _item(r).items():
+            if k in out or k.startswith("_") or isinstance(v, (dict, list, tuple, set, bytes)):
+                continue
+            tipo = "booleano" if isinstance(v, bool) else "numero" if isinstance(v, (int, float)) else "texto" if isinstance(v, str) else None
+            if tipo:
+                out[k] = {"n": k, "l": k.replace("_", " ").capitalize(), "t": tipo}
+    return out
+
+
+def _item(r) -> dict:
+    """A linha como dicionário: aceita dicionários, dataclasses e objetos simples."""
+    if isinstance(r, dict):
+        return r
+    if dataclasses.is_dataclass(r) and not isinstance(r, type):
+        return {f.name: getattr(r, f.name, None) for f in dataclasses.fields(r)}
+    return dict(vars(r)) if hasattr(r, "__dict__") else {}
+
+
+def _valor(r, k):
+    v = _item(r).get(k)
+    return "Sim" if v is True else "Não" if v is False else v
+
+
+def _parse_c(valores: list[str], campos: dict) -> list[dict]:
+    out = []
+    for bruto in valores:
+        partes = (bruto or "").split("|", 2)
+        if len(partes) < 2 or partes[0] not in campos:
+            continue
+        item = campos[partes[0]]
+        op, texto = partes[1], partes[2] if len(partes) > 2 else ""
+        if op not in {o for o, _l in BA.OPERADORES[item["t"]]}:
+            continue
+        cond = {"campo": item["n"], "op": op, "tipo": item["t"], "bruto": bruto, "rotulo": item["l"], "texto": texto, "item": item}
+        if op not in BA.SEM_VALOR:
+            try:
+                cond["valor"] = float(texto.replace(",", ".")) if item["t"] == "numero" else texto
+            except ValueError:
+                continue
+        out.append(cond)
+    return out
+
+
+def _confere(r, c: dict) -> bool:
+    v, op = _item(r).get(c["campo"]), c["op"]
+    vazio = v is None or v == ""
+    if op == "definido":
+        return not vazio
+    if op == "nao_definido":
+        return vazio
+    if op == "verdadeiro":
+        return v is True
+    if op == "falso":
+        return v is not True
+    if vazio:
+        return False
+    alvo = c["valor"]
+    if c["tipo"] == "texto":
+        a, b = str(v).lower(), str(alvo).lower()
+        return {"contem": b in a, "nao_contem": b not in a, "igual": a == b, "diferente": a != b}.get(op, True)
+    return {"igual": v == alvo, "diferente": v != alvo, "maior": v > alvo, "menor": v < alvo,
+            "maior_igual": v >= alvo, "menor_igual": v <= alvo}.get(op, True)

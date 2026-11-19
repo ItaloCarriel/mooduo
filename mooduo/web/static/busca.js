@@ -139,6 +139,11 @@
     abrirFiltro(a);
   }, true);
 
+  // ---------------------------------------------------------------- agrupamento personalizado
+  $$("[data-grupo-sel]").forEach(function (sel) {
+    sel.addEventListener("change", function () { if (sel.value) window.location.href = sel.value; });
+  });
+
   // ---------------------------------------------------------------- favoritos
   $$("[data-fav]").forEach(function (box) {
     var form = $("[data-fav-form]", box), erro = $("[data-fav-erro]", box), nome = $("[data-fav-nome]", box);

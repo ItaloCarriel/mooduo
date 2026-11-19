@@ -10,7 +10,7 @@
     {{ ui.breadcrumbs([('Erros' if aba == 'erros' else abas[aba][0], None)]) }}
   </div>
   <div class="o-cp-center">
-    {{ ui.searchview('/dfe', q, facets, filter_options, f, group_options, g, {'aba': aba, 'f': f, 'g': g}, placeholder or 'Buscar…') }}
+    {{ ui.searchview('/dfe', q, facets, filter_options, f, group_options, g, (search_hidden or {'aba': aba, 'f': f, 'g': g}), placeholder or 'Buscar…') }}
   </div>
   <div class="o-cp-right">{% if not g %}{{ ui.pager(offset, pagina, total) }}{% endif %}</div>
 </div>

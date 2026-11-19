@@ -116,7 +116,9 @@ def test_listas_mostram_colunas_estrategicas(web):
     cli = web.get("/clientes?view=list").text
     for col in ("Código", "CPF/CNPJ", "Cidade", "Limite", "Em aberto"):
         assert f">{col}<" in cli, col
-    assert ">E-mail<" not in cli
+    import re
+
+    assert ">E-mail<" not in re.sub(r"<select.*?</select>", "", cli, flags=re.S)   # fora a lista de grupos personalizados
 
 
 def _cpf() -> str:

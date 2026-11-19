@@ -29,6 +29,7 @@
   'check': '<path d="M20 6 9 17l-5-5"/>',
   'archive': '<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>',
   'upload': '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
+  'download': '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
   'history': '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
   'send': '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
   'users': '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
@@ -108,6 +109,7 @@
 {%- endmacro %}
 
 {% macro searchview(action, q, facets, filter_options=[], selected=[], group_options=[], group='', hidden={}, placeholder='Buscar…', custom_filters=None, period=None, links=None) -%}
+{% if busca is defined and busca and busca.filtro_dados is defined %}{% set filtro_dados = busca.filtro_dados %}{% set grupo_campos = busca.grupo_campos %}{% endif %}
 <div class="o-searchview" data-searchview>
   <form class="o-search-input" method="get" action="{{ action }}" role="search"{% if busca_campos %} data-campos="{{ busca_campos|tojson|forceescape }}"{% endif %}>
     {{ icon('search', 'o-search-ico') }}
@@ -169,7 +171,7 @@
       <a class="o-search-opt" href="#" data-filtro-abrir data-filtro="{{ filtro_dados|forceescape }}"><span class="o-check"></span>Adicionar filtro personalizado</a>
     </div>
     {% endif %}
-    {% if group_options %}
+    {% if group_options or grupo_campos %}
     <div class="o-search-col">
       <h3>{{ icon('layers') }} Agrupar por</h3>
       {% for key, label in group_options %}
@@ -177,6 +179,13 @@
         <a class="o-search-opt {% if on %}on{% endif %}" href="{{ url_with(request, g=None if on else key) }}">
           <span class="o-check">{% if on %}{{ icon('check') }}{% endif %}</span>{{ label }}</a>
       {% endfor %}
+      {% if grupo_campos %}
+      {% if group_options %}<hr>{% endif %}
+      <select class="o-grupo-sel" data-grupo-sel aria-label="Adicionar grupo personalizado">
+        <option value="">Adicionar grupo personalizado</option>
+        {% for c in grupo_campos %}<option value="{{ url_with(request, g=c.n) }}"{% if c.n == group %} selected{% endif %}>{{ c.l }}</option>{% endfor %}
+      </select>
+      {% endif %}
     </div>
     {% endif %}
     {% if favoritos is defined and busca_modelo %}

@@ -20,6 +20,7 @@ from .. import views as V
 from ..orm import Filter, registry
 from . import devtools
 from .app import env_of, friendly_error, load_context, plural, render, toast, url_with
+from . import busca_avancada as BUSCA
 from .renderer import FormHelper, ListHelper, SearchSpec
 
 router = APIRouter()
@@ -52,10 +53,17 @@ def lista(request: Request, aba: str = "nfe", q: str = "", f: list[str] = Query(
         cls = registry.get("dfe.documento")
         busca_root, _p, _e = V.resolve(env.conn, "dfe.documento", "search")
         spec = SearchSpec(busca_root, cls)
+        BUSCA.completar_campos(env, spec, "dfe.documento")
         dom = Filter.and_(Filter.in_("tipo", ABAS[aba][1]), spec.filter_domain(env, f))
         texto = spec.text_domain(q)
         if texto is not None:
             dom = Filter.and_(dom, texto)
+        pares_s = BUSCA.parse_s(request.query_params.getlist("s"), spec)
+        conds_c = BUSCA.parse_c(request.query_params.getlist("c"), cls)
+        if pares_s:
+            dom = Filter.and_(dom, BUSCA.dominio_campos(spec, pares_s))
+        if conds_c:
+            dom = Filter.and_(dom, BUSCA.dominio_condicoes(cls, conds_c))
         M = env["dfe.documento"]
         total = M.search_count(dom)
         soma = M.sum_of("valor", dom)                      # no banco: não carrega os XML só para somar
@@ -63,7 +71,7 @@ def lista(request: Request, aba: str = "nfe", q: str = "", f: list[str] = Query(
         L = ListHelper(env, cls, names=names, active_company=ctx["active_company"])
         L.base = "/dfe"
         grupos = None
-        if g in spec.groups:
+        if g in spec.groups or BUSCA.grupo_valido(spec, g):
             grupos, offset = {}, 0
             for r in M.search(dom, limit=1000):
                 grupos.setdefault(L.display(r._records[0], g) or "Sem valor", []).append(r)
@@ -75,12 +83,24 @@ def lista(request: Request, aba: str = "nfe", q: str = "", f: list[str] = Query(
         list_root, prim, exts = V.resolve(env.conn, "dfe.documento", "list")
         facets = [{"label": spec.filters[k][1], "kind": "filter", "remove": url_with(request, f=[x for x in f if x != k])}
                   for k in f if k in spec.filters]
-        if g in spec.groups:
-            facets.append({"label": spec.groups[g], "kind": "group", "remove": url_with(request, g=None)})
+        if g in spec.groups or BUSCA.grupo_valido(spec, g):
+            facets.append({"label": spec.groups.get(g) or BUSCA.rotulo_campo(spec, g), "kind": "group",
+                           "remove": url_with(request, g=None)})
         if q:
             facets.insert(0, {"label": q, "kind": "text", "remove": url_with(request, q=None)})
-        dev = devtools.contexto("dfe.documento", view=prim, vtype="list", exts=exts)
-    return render(request, "dfe.html", ctx, aba=aba, abas=ABAS, linhas=linhas, grupos=grupos, total=total, soma=soma,
+        for campo, texto_s in pares_s:
+            facets.append({"label": f"{BUSCA.rotulo_campo(spec, campo)}: {texto_s}", "kind": "text",
+                           "remove": url_with(request, s=[x for x in request.query_params.getlist("s") if x != f"{campo}:{texto_s}"])})
+        for c in conds_c:
+            facets.append({"label": BUSCA.rotulo_condicao(c), "kind": "filter",
+                           "remove": url_with(request, c=[x for x in request.query_params.getlist("c") if x != c["bruto"]])})
+        busca_ctx = {"busca_campos": [{"n": n, "l": rot} for n, rot, _d in spec.campos], "filtro_dados": BUSCA.dados_filtro(cls),
+                     "favoritos": BUSCA.listar_favoritos(env, ctx["user"]["id"], "dfe.documento"), "busca_modelo": "dfe.documento",
+                     "grupo_campos": [{"n": n, "l": rot} for n, rot, _d in spec.campos if n not in spec.groups],
+                     "search_hidden": {"aba": aba, "f": f, "g": g, "s": [f"{c}:{t}" for c, t in pares_s],
+                                       "c": [c["bruto"] for c in conds_c]}}
+        dev = devtools.contexto("dfe.documento", view=prim, vtype="list", exts=exts, conn=env.conn)
+    return render(request, "dfe.html", ctx, **busca_ctx, aba=aba, abas=ABAS, linhas=linhas, grupos=grupos, total=total, soma=soma,
                   q=q, f=f, g=g, offset=offset, pagina=PAGINA, ponteiros=ponteiros, L=L, list_arch=list_root,
                   facets=facets, filter_options=[(k, v[0], v[1]) for k, v in spec.filters.items()],
                   group_options=list(spec.groups.items()), placeholder=spec.placeholder, erros=[], devtools=dev,
@@ -209,7 +229,7 @@ def ficha(request: Request, rid: uuid.UUID):
         row = dict(doc._records[0])
         row["manifestacao"] = manifestacao or row.get("manifestacao")
         R = FormHelper(env, cls, form_root, row=row, submitted=None, names=names, active_company=ctx["active_company"])
-        dev = devtools.contexto("dfe.documento", rec=doc, view=prim, vtype="form", exts=exts)
+        dev = devtools.contexto("dfe.documento", rec=doc, view=prim, vtype="form", exts=exts, conn=env.conn)
     i = ids.index(rid) if rid in ids else None
     nav = ({"index": i + 1, "total": len(ids), "prev": ids[i - 1], "next": ids[(i + 1) % len(ids)]}
            if i is not None else None)

@@ -268,3 +268,8 @@ def favorito_padrao(env, user_id, model: str) -> str:
     r = env.conn.execute("SELECT consulta FROM settings_busca_favorita WHERE user_id = %s AND model = %s AND padrao LIMIT 1",
                          (user_id, model)).fetchone()
     return r[0] if r else ""
+
+
+def grupo_valido(spec, campo: str) -> bool:
+    """Agrupamento personalizado: qualquer campo de texto da busca (além dos grupos da visão)."""
+    return bool(campo) and any(n == campo for n, _l, _d in spec.campos)

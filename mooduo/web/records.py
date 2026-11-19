@@ -598,8 +598,13 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
         if not request.query_params and request.method == "GET":     # sem parâmetro algum: abre na busca favorita padrão
             padrao = BUSCA.favorito_padrao(env, ctx["user"]["id"], model)
             if padrao:
-                return RedirectResponse(f"{cfg['base']}?{padrao}", status_code=303)
+                return RedirectResponse(f"{cfg['base']}?{padrao}&pd=1", status_code=303)
         cls = registry.get(model)
+        if request.method == "GET" and not any(k in request.query_params for k in ("f", "q", "s", "c", "g", "pd")):
+            raiz_busca, _bp, _be = V.resolve(env.conn, model, "search")
+            padroes = SearchSpec(raiz_busca, cls).padroes
+            if padroes:                                            # filtro padrão da visão de busca (default="1")
+                return RedirectResponse(f"{cfg['base']}?" + "&".join(f"f={k}" for k in padroes) + "&pd=1", status_code=303)
         search_root, _p, _e = V.resolve(env.conn, model, "search")
         spec = SearchSpec(search_root, cls)
         BUSCA.completar_campos(env, spec, model)
@@ -636,7 +641,7 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
         L = ListHelper(env, cls, names=names, active_company=ctx["active_company"])
         L.base = cfg["base"]
         groups = None
-        if g in spec.groups:
+        if g in spec.groups or BUSCA.grupo_valido(spec, g):
             recs = M.search(dom, limit=1000)
             groups = {}
             for r in recs:
@@ -666,8 +671,9 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
         bound = _bound(env, model)
         facets = [{"label": spec.filters[k][1], "kind": "filter", "remove": url_with(request, f=[x for x in f if x != k])}
                   for k in f if k in spec.filters]
-        if g in spec.groups:
-            facets.append({"label": spec.groups[g], "kind": "group", "remove": url_with(request, g=None)})
+        if g in spec.groups or BUSCA.grupo_valido(spec, g):
+            facets.append({"label": spec.groups.get(g) or BUSCA.rotulo_campo(spec, g), "kind": "group",
+                           "remove": url_with(request, g=None)})
         if q:
             facets.insert(0, {"label": q, "kind": "text", "remove": url_with(request, q=None)})
         de = ate = ""
@@ -719,7 +725,8 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
                     if request.query_params.getlist(chave):
                         search_hidden[chave] = request.query_params.getlist(chave)
         busca_ctx = {"busca_campos": [{"n": n, "l": rot} for n, rot, _d in spec.campos], "filtro_dados": BUSCA.dados_filtro(cls),
-                     "favoritos": BUSCA.listar_favoritos(env, ctx["user"]["id"], model), "busca_modelo": model}
+                     "favoritos": BUSCA.listar_favoritos(env, ctx["user"]["id"], model), "busca_modelo": model,
+                     "grupo_campos": [{"n": n, "l": rot} for n, rot, _d in spec.campos if n not in spec.groups]}
         extra = _extra_linhas(env, recs, groups) if model == "fin.movimento_linha" else None
         return render(request, "record_list.html", ctx, **busca_ctx, cfg=cfg, records=recs, groups=groups, total=total, offset=offset,
                       extra=extra, limit=PAGE_SIZE, names=names, facets=facets, q=q, f=f, g=g, L=L, list_arch=list_root,

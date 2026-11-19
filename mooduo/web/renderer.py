@@ -684,6 +684,7 @@ class SearchSpec:
         self.campos: list[tuple[str, str, bool]] = []       # (campo, rótulo, só dígitos): as opções "Buscar <campo> para: x"
         self.filters: dict[str, tuple[str, str, Any]] = {}
         self.groups: dict[str, str] = {}
+        self.padroes: list[str] = []                         # filtros marcados default="1": ligados ao abrir a lista
         gi = 0
         for el in root:
             if el.tag == "field" and el.get("name") in cls._fields and cls._fields[el.get("name")].column:
@@ -698,6 +699,8 @@ class SearchSpec:
                 else:
                     self.filters[el.get("name")] = (f"g{gi}", el.get("string") or el.get("name"),
                                                     json.loads(el.get("domain") or "[]"))
+                    if el.get("default") in ("1", "true"):
+                        self.padroes.append(el.get("name"))
             elif el.tag == "group":
                 for g in el:
                     if g.tag == "filter" and g.get("group_by"):

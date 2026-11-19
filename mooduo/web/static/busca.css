@@ -40,3 +40,4 @@ dialog.o-filtro .o-busca-x:hover { color: var(--mooduo-text); background: var(--
 .o-modal.o-busca .o-busca-search input { flex: 1 1 90px; width: auto; min-width: 90px; height: 32px; border: 0; padding: 0; background: transparent; box-shadow: none; }
 .o-modal.o-busca .o-busca-search input:focus { box-shadow: none; border: 0; }
 .o-busca-facets { display: contents; }
+.o-grupo-sel { width: 100%; margin-top: 4px; height: 30px; font-size: 13px; }

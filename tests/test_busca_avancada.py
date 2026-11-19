@@ -110,7 +110,7 @@ def test_favoritos_salvar_listar_padrao_compartilhar_e_excluir():
         assert meu["consulta"] == "s=sku%3Azzz" and meu["padrao"] and meu["compartilhada"] and meu["meu"]   # só o que a lista entende
         # sem nenhum parâmetro, a lista abre na busca padrão
         r = c.get("/produtos", follow_redirects=False)
-        assert r.status_code == 303 and r.headers["location"] == "/produtos?s=sku%3Azzz"
+        assert r.status_code == 303 and r.headers["location"] == "/produtos?s=sku%3Azzz&pd=1"
         assert c.get("/produtos?view=list", follow_redirects=False).status_code == 200          # com parâmetro, não redireciona
         assert "Meu teste" in c.get("/produtos?view=list").text
         # outra pessoa vê a compartilhada, não a tem como padrão e não consegue excluir
@@ -147,3 +147,38 @@ def test_boleto_fica_no_item_do_diario_e_nao_na_janela_de_pagamento():
         assert c.get(f"/financeiro/lancamentos/{outro}/boleto", follow_redirects=False).status_code == 303   # linha que não existe
         assert c.post(f"/financeiro/lancamentos/{outro}/boleto?modal=1", data={"boleto_codigo": "1"},
                       follow_redirects=False).status_code == 303
+
+
+def test_grupo_personalizado_e_filtro_padrao_nas_listas():
+    from mooduo.web.renderer import SearchSpec
+    from xml.etree import ElementTree as ET
+    from mooduo.orm import registry
+
+    spec = SearchSpec(ET.fromstring('<search><field name="nome"/><filter name="a" string="A" domain="[]" default="1"/>'
+                                    '<filter name="b" string="B" domain="[]"/></search>'), registry.get("core.produto"))
+    assert spec.padroes == ["a"]
+    with _client() as c:
+        _login(c, "admin")
+        h = c.get("/produtos?g=sku").text                                       # grupo personalizado: um campo qualquer
+        assert "Adicionar grupo personalizado" in h and "o-facet-group" in h
+        assert "o-facet-group" not in c.get("/produtos?g=campo_falso").text
+
+
+def test_buscas_em_memoria_tem_filtro_e_grupo_personalizados():
+    from mooduo.web.busca import Busca
+
+    class Req:
+        def __init__(self, qs):
+            from starlette.datastructures import QueryParams
+            self.query_params = QueryParams(qs)
+            self.url = type("U", (), {"path": "/x", "query": qs})()
+
+    linhas = [{"nome": "alfa", "qtd": 3, "ativo": True}, {"nome": "beta", "qtd": 9, "ativo": False}]
+    b = Busca(Req("c=qtd|maior|5"), linhas, textos=lambda r: r["nome"])
+    assert [r["nome"] for r in b.rows] == ["beta"] and b.facets and "Adicionar" not in b.filtro_dados and b.filtro_dados
+    assert [r["nome"] for r in Busca(Req("c=nome|contem|AL"), linhas, textos=lambda r: r["nome"]).rows] == ["alfa"]
+    g = Busca(Req("g=ativo"), linhas, textos=lambda r: r["nome"])
+    assert [k for k, _ in g.groups] == ["Não", "Sim"]
+    assert len(Busca(Req("c=qtd|maior|x"), linhas, textos=lambda r: r["nome"]).rows) == 2        # condição inválida: ignora
+    d = Busca(Req(""), linhas, textos=lambda r: r["nome"], filtros=[("k", "G", "K", lambda r: r["qtd"] > 5)], padroes=["k"])
+    assert [r["nome"] for r in d.rows] == ["beta"] and d.pd

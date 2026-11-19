@@ -1,0 +1,23 @@
+name: mooduo_fiscal_emissor
+display_name: "Emissor fiscal (NF-e, NFC-e, CT-e, MDF-e, NFS-e)"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
+license: "Proprietary"
+author: "Mooduo"
+category: "Fiscal"
+summary: "Guarda documentos emitidos, protocolos, eventos e cada tentativa de comunicação com a SEFAZ/ADN; o motor de emissão fica em mooduo_fiscal_br/emissor"
+application: false
+countries: [br]
+runtime: node_only        # certificado A1 e XMLs ficam neste balcão
+depends: [mooduo_core, mooduo_dfe]
+auto_install: false
+models:
+  - fiscal.emitido
+  - fiscal.evento
+  - fiscal.tentativa
+multi_company:
+  transactional_models: [fiscal.emitido, fiscal.evento, fiscal.tentativa]
+  company_field: company_id
+sync:
+  contract_version: 1
+  publish: []

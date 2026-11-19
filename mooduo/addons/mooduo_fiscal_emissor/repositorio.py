@@ -1,0 +1,63 @@
+"""Repositório do emissor sobre o banco (implementa ``emissor.nfe.transmitter.Repositorio``).
+
+Idempotência: ``fiscal_emitido`` é único por (empresa, documento, chave). ``gravar`` atualiza o registro da
+chave; o XML autorizado, uma vez gravado, nunca é sobrescrito por um valor vazio.
+"""
+
+from __future__ import annotations
+
+from mooduo import clock
+from mooduo.orm import Filter
+
+CAMPOS_XML = ("xml_assinado", "xml_autorizado")
+
+
+def _texto(v):
+    return v.decode("utf-8") if isinstance(v, (bytes, bytearray)) else v
+
+
+class RepositorioBanco:
+    def __init__(self, env, documento: str = "nfe"):
+        self.env = env
+        self.documento = documento
+
+    def _achar(self, chave: str):
+        return self.env["fiscal.emitido"].search(
+            Filter.and_(Filter.eq("documento", self.documento), Filter.eq("chave", chave)), limit=1)
+
+    def buscar(self, chave: str) -> dict | None:
+        rec = self._achar(chave)
+        if not rec:
+            return None
+        r = dict(rec._records[0])
+        for k in CAMPOS_XML:
+            if r.get(k):
+                r[k] = r[k].encode("utf-8")
+        return r
+
+    def gravar(self, chave: str, **campos) -> None:
+        vals = {k: _texto(v) for k, v in campos.items()}
+        vals["atualizado_em"] = clock.now()
+        rec = self._achar(chave)
+        if rec:
+            atual = dict(rec._records[0])
+            for k in CAMPOS_XML:                      # nunca apaga o XML já guardado
+                if not vals.get(k):
+                    vals.pop(k, None)
+            if atual.get("situacao") in ("autorizada", "cancelada") and vals.get("situacao") in ("assinada", "rejeitada"):
+                vals.pop("situacao", None)            # não rebaixa um documento já autorizado
+            rec.write(vals)
+        else:
+            self.env["fiscal.emitido"].create({"documento": self.documento, "chave": chave, "criado_em": clock.now(),
+                                               **vals})
+
+    def registrar_tentativa(self, chave: str, etapa: str, **campos) -> None:
+        self.env["fiscal.tentativa"].create({
+            "documento": self.documento, "chave": chave, "etapa": etapa, "momento": clock.now(),
+            "cstat": campos.get("cstat"), "motivo": campos.get("motivo"), "http": campos.get("http")})
+
+    def registrar_evento(self, chave: str, tp_evento: str, *, n_seq: int = 1, cstat=None, motivo=None, protocolo=None,
+                         xml=None) -> None:
+        self.env["fiscal.evento"].create({
+            "documento": self.documento, "chave": chave, "tp_evento": tp_evento, "n_seq": n_seq, "cstat": cstat,
+            "motivo": motivo, "protocolo": protocolo, "xml": _texto(xml), "momento": clock.now()})

@@ -234,3 +234,19 @@ def test_lista_de_uma_vez_tudo_o_que_falta_nos_produtos(make_env):
             FT.montar_nota_da_venda(env, ped.id, emissao=dt.datetime(2026, 11, 19, 10, tzinfo=dt.timezone.utc))
         m = str(e.value)
         assert "Notebook" in m and "CFOP de saída" in m and "CST/CSOSN do ICMS" in m and "CST do PIS" in m
+
+
+def test_municipio_do_cliente_vem_da_relacao_cidade_e_endereco_e_obrigatorio(make_env):
+    with make_env("A") as env:
+        ped, _ = preparar(env)
+        cli = env["core.parceiro"].browse([ped.parceiro_id])
+        cid = env["clientes.cidade"].search(Filter.eq("codigo_ibge", "1100205"), limit=1)
+        cli.write({"municipio_ibge": None, "cidade_id": cid.id})                   # como no cadastro real: só a relação
+        nf = FT.montar_nota_da_venda(env, ped.id, emissao=dt.datetime(2026, 11, 19, 10, tzinfo=dt.timezone.utc))
+        assert nf.destinatario.endereco.cod_municipio == "1100205" and nf.cod_municipio_ibs == "1100205"
+        cli.write({"cidade_id": None, "cidade": "Porto Velho"})                        # sem relação: acha pelo nome + UF
+        nf = FT.montar_nota_da_venda(env, ped.id, emissao=dt.datetime(2026, 11, 19, 10, tzinfo=dt.timezone.utc))
+        assert nf.destinatario.endereco.cod_municipio == "1100205"
+        cli.write({"logradouro": None, "cep": None})
+        with pytest.raises(FT.DadoFiscalAusente, match="falta Endereço, CEP"):
+            FT.montar_nota_da_venda(env, ped.id, emissao=dt.datetime(2026, 11, 19, 10, tzinfo=dt.timezone.utc))

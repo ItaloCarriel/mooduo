@@ -113,14 +113,43 @@ def proximo_numero(env, documento: str, serie: int) -> int:
     return int(row[0]) + 1
 
 
-def _destinatario(parceiro: dict, empresa_uf: str) -> tuple[B.Destinatario | None, str, str]:
-    """(destinatário, UF de destino, município IBGE de destino)."""
+def _ibge_do_cliente(env, parceiro: dict, uf: str) -> str:
+    """Código IBGE da cidade do cliente: campo próprio; senão a relação Cidade; senão a cidade escrita + UF (só se for única)."""
+    ibge = _digitos(parceiro.get("municipio_ibge"))
+    if len(ibge) == 7:
+        return ibge
+    if parceiro.get("cidade_id"):
+        c = _reg(env, "clientes.cidade", parceiro["cidade_id"])
+        if len(_digitos(c.get("codigo_ibge"))) == 7:
+            return _digitos(c["codigo_ibge"])
+    nome = (parceiro.get("cidade") or "").strip()
+    if nome and uf:
+        est = env["clientes.estado"].search(Filter.eq("codigo", uf), limit=1)
+        if est:
+            achadas = list(env["clientes.cidade"].search(Filter.and_(Filter.eq("estado_id", est._records[0]["id"]),
+                                                                      Filter.ilike("nome", nome))))
+            exatas = [c for c in achadas if str(dict(c._records[0])["nome"]).strip().lower() == nome.lower()]
+            if len(exatas) == 1:
+                return _digitos(dict(exatas[0]._records[0]).get("codigo_ibge"))
+    return ""
+
+
+def _destinatario(env, parceiro: dict, empresa_uf: str) -> tuple[B.Destinatario | None, str, str]:
+    """(destinatário, UF de destino, município IBGE de destino). O endereço é OBRIGATÓRIO na NF-e (rejeição 726)."""
     if not parceiro:
         return None, empresa_uf, ""
+    nome = parceiro.get("nome")
     doc = _digitos(parceiro.get("cpf_cnpj"))
     if len(doc) not in (11, 14):
-        raise DadoFiscalAusente(f"O cliente {parceiro.get('nome')} precisa de CPF ou CNPJ válido para a NF-e.")
-    uf = (parceiro.get("estado") or empresa_uf or "").upper()
+        raise DadoFiscalAusente(f"O cliente {nome} precisa de CPF ou CNPJ válido para a NF-e.")
+    uf = (parceiro.get("estado") or "").upper()
+    mun = _ibge_do_cliente(env, parceiro, uf)
+    cep = _digitos(parceiro.get("cep"))
+    faltam = [r for r, v in (("Endereço", parceiro.get("logradouro")), ("Bairro", parceiro.get("bairro")),
+                             ("Estado", uf), ("Cidade (com código IBGE)", mun), ("CEP", cep)) if not v]
+    if faltam:
+        raise DadoFiscalAusente(f"O cadastro do cliente {nome} está incompleto para a NF-e: falta " + ", ".join(faltam)
+                                + " (Clientes › aba Endereço).")
     ie = (parceiro.get("inscricao_estadual") or "").strip().upper()
     if len(doc) == 14 and ie and ie != "ISENTO":
         ind, ie_num = 1, _digitos(ie)
@@ -128,13 +157,9 @@ def _destinatario(parceiro: dict, empresa_uf: str) -> tuple[B.Destinatario | Non
         ind, ie_num = 2, ""
     else:
         ind, ie_num = 9, ""
-    mun = _digitos(parceiro.get("municipio_ibge"))
-    end = None
-    if parceiro.get("logradouro") and mun:
-        end = B.Endereco(parceiro["logradouro"], parceiro.get("numero") or "S/N", parceiro.get("bairro") or "",
-                         mun, parceiro.get("cidade") or "", uf, _digitos(parceiro.get("cep")),
-                         parceiro.get("complemento") or "")
-    return B.Destinatario(doc, parceiro["nome"], end, ind_ie=ind, ie=ie_num, email=parceiro.get("email") or ""), uf, mun
+    end = B.Endereco(parceiro["logradouro"], parceiro.get("numero") or "S/N", parceiro["bairro"], mun,
+                     parceiro.get("cidade") or "", uf, cep, parceiro.get("complemento") or "")
+    return B.Destinatario(doc, nome, end, ind_ie=ind, ie=ie_num, email=parceiro.get("email") or ""), uf, mun
 
 
 def _icms(prod: dict, base: Decimal, crt: int, interestadual: bool, aliq_inter: Decimal | None) -> dict:
@@ -246,7 +271,7 @@ def _montar(env, parceiro_id, forma_id, linhas: list[dict], observacao, *, serie
                                 + " (Configurações › Empresas).")
     emit_uf = emit.endereco.uf
     parceiro = _reg(env, "core.parceiro", parceiro_id)
-    dest, uf_dest, mun_dest = _destinatario(parceiro, emit_uf)
+    dest, uf_dest, mun_dest = _destinatario(env, parceiro, emit_uf)
     interestadual = uf_dest != emit_uf
     mun_dest = mun_dest or emit.endereco.cod_municipio
 

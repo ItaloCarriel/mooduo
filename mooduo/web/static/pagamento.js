@@ -13,7 +13,42 @@
   function brl(n) { return n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }); }
   function q(root, sel) { return root.querySelector(sel); }
 
+  function ligarComum(form, root) {
+    var copiar = q(form, "[data-copy-barcode]");
+    if (copiar) copiar.addEventListener("click", function () {
+      var cod = q(form, "[name=boleto_codigo]");
+      if (!cod || !cod.value) return;
+      var feito = function () { var t = copiar.textContent; copiar.textContent = "Copiado"; setTimeout(function () { copiar.textContent = t; }, 1200); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(cod.value).then(feito);
+      else { cod.select(); try { document.execCommand("copy"); feito(); } catch (e) { /* sem área de transferência */ } }
+    });
+    Array.prototype.forEach.call(root.querySelectorAll("[data-dialog-close]"), function (b) {
+      b.addEventListener("click", function () { if (dlg) dlg.close(); });
+    });
+    if (form.dataset.modal === "1") {
+      form.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        var fd = new FormData(form);
+        if (ev.submitter && ev.submitter.name) fd.set(ev.submitter.name, ev.submitter.value);
+        var botoes = form.querySelectorAll("button[type=submit]");
+        Array.prototype.forEach.call(botoes, function (b) { b.disabled = true; });
+        fetch(form.getAttribute("action"), { method: "POST", body: fd, credentials: "same-origin" })
+          .then(function (r) {
+            if (r.ok) { window.__mooduoLeaving = true; window.location.reload(); return; }
+            return r.text().then(function (html) {
+              var corpo = dlg.querySelector("[data-pay-body]");
+              corpo.innerHTML = html;
+              bind(corpo);
+            });
+          })
+          .catch(function () { Array.prototype.forEach.call(botoes, function (b) { b.disabled = false; }); });
+      });
+    }
+  }
+
   function bind(root) {
+    var boleto = q(root, "[data-boleto-form]");
+    if (boleto && !boleto.dataset.bound) { boleto.dataset.bound = "1"; ligarComum(boleto, root); return; }
     var form = q(root, "[data-pay-form]");
     if (!form || form.dataset.bound) return;
     form.dataset.bound = "1";
@@ -53,38 +88,7 @@
     form.addEventListener("change", atualizar);
     atualizar();
 
-    var copiar = q(form, "[data-copy-barcode]");
-    if (copiar) copiar.addEventListener("click", function () {
-      var cod = q(form, "[name=boleto_codigo]");
-      if (!cod || !cod.value) return;
-      var feito = function () { var t = copiar.textContent; copiar.textContent = "Copiado"; setTimeout(function () { copiar.textContent = t; }, 1200); };
-      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(cod.value).then(feito);
-      else { cod.select(); try { document.execCommand("copy"); feito(); } catch (e) { /* sem área de transferência */ } }
-    });
-
-    Array.prototype.forEach.call(root.querySelectorAll("[data-dialog-close]"), function (b) {
-      b.addEventListener("click", function () { if (dlg) dlg.close(); });
-    });
-
-    if (form.dataset.modal === "1") {
-      form.addEventListener("submit", function (ev) {
-        ev.preventDefault();
-        var fd = new FormData(form);
-        if (ev.submitter && ev.submitter.name) fd.set(ev.submitter.name, ev.submitter.value);
-        var botoes = form.querySelectorAll("button[type=submit]");
-        Array.prototype.forEach.call(botoes, function (b) { b.disabled = true; });
-        fetch(form.getAttribute("action"), { method: "POST", body: fd, credentials: "same-origin" })
-          .then(function (r) {
-            if (r.ok) { window.__mooduoLeaving = true; window.location.reload(); return; }
-            return r.text().then(function (html) {
-              var corpo = dlg.querySelector("[data-pay-body]");
-              corpo.innerHTML = html;
-              bind(corpo);
-            });
-          })
-          .catch(function () { Array.prototype.forEach.call(botoes, function (b) { b.disabled = false; }); });
-      });
-    }
+    ligarComum(form, root);
   }
 
   function abrir(url) {

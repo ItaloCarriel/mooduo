@@ -327,6 +327,68 @@ async def pagamento_salvar(request: Request, rid: uuid.UUID):
     return JSONResponse({"ok": True}) if modal else RedirectResponse(volta, status_code=303)
 
 
+def _boleto_ctx(env, rid, **extra):
+    """Código de barras e PDF do boleto da parcela da linha a pagar/receber (o boleto mora no item do diário)."""
+    from ..addons.mooduo_fatura.servico import boleto_da_parcela
+
+    ln = env["fin.movimento_linha"].browse([rid])
+    if not ln or ln.tipo_linha != "contrapartida" or not ln.parcela_id:
+        return None
+    mov = env["fin.movimento"].browse([ln.movimento_id])
+    parceiro = env["core.parceiro"].browse([ln.parceiro_id]) if ln.parceiro_id else None
+    parcela = env["fin.parcela"].browse([ln.parcela_id])
+    data = {"fatura_nome": mov.nome or "Fatura", "fatura_url": f"/financeiro/movimentos/{mov.id}",
+            "parceiro_nome": parceiro.display_name if parceiro else "", "parcela_id": str(parcela.id),
+            "parcela_txt": f"Parcela {parcela.numero} · vence em {parcela.vencimento.strftime('%d/%m/%Y')}",
+            "boleto": boleto_da_parcela(env, ln.parcela_id), "error": None, "fragment": False,
+            "action": f"/financeiro/lancamentos/{rid}/boleto"}
+    data.update(extra)
+    return data
+
+
+@router.get("/financeiro/lancamentos/{rid}/boleto", response_class=HTMLResponse)
+def boleto_form(request: Request, rid: uuid.UUID):
+    ctx = load_context(request)
+    modal = request.query_params.get("modal") == "1"
+    with env_of(ctx) as env:
+        data = _boleto_ctx(env, rid, fragment=modal, action=f"/financeiro/lancamentos/{rid}/boleto" + ("?modal=1" if modal else ""))
+        if data is None:
+            toast(request, "error", "Só a linha a pagar ou a receber de uma fatura tem boleto.")
+            return RedirectResponse("/financeiro/lancamentos", status_code=303)
+        return render(request, "boleto_form.html", ctx, **data)
+
+
+@router.post("/financeiro/lancamentos/{rid}/boleto")
+async def boleto_salvar(request: Request, rid: uuid.UUID):
+    from ..addons.mooduo_fatura.servico import salvar_boleto
+
+    ctx = load_context(request)
+    modal = request.query_params.get("modal") == "1"
+    form = await request.form()
+    volta = "/financeiro/lancamentos"
+    try:
+        arquivo = form.get("boleto_pdf")
+        conteudo = await arquivo.read() if arquivo is not None and getattr(arquivo, "filename", "") else b""
+        with env_of(ctx) as env:
+            ln = env["fin.movimento_linha"].browse([rid])
+            if not ln or not ln.parcela_id:
+                raise FaturaErro("Só a linha a pagar ou a receber de uma fatura tem boleto.")
+            volta = f"/financeiro/movimentos/{ln.movimento_id}"
+            salvar_boleto(env, ln.parcela_id, form.get("boleto_codigo"), conteudo, getattr(arquivo, "filename", None))
+    except Exception as exc:  # noqa: BLE001
+        with env_of(ctx) as env:
+            data = _boleto_ctx(env, rid, error=str(exc) if isinstance(exc, FaturaErro) else friendly_error(exc), fragment=modal,
+                               action=f"/financeiro/lancamentos/{rid}/boleto" + ("?modal=1" if modal else ""))
+            if data is None:
+                return RedirectResponse("/financeiro/lancamentos", status_code=303)
+            data["boleto"] = {**data["boleto"], "codigo": form.get("boleto_codigo") or ""}
+            resp = render(request, "boleto_form.html", ctx, **data)
+            resp.status_code = 422
+            return resp
+    toast(request, "success", "Boleto salvo.")
+    return JSONResponse({"ok": True}) if modal else RedirectResponse(volta, status_code=303)
+
+
 @router.get("/financeiro/parcelas/{pid}/boleto")
 def boleto_pdf(request: Request, pid: uuid.UUID):
     """Abre o PDF do boleto guardado na parcela."""

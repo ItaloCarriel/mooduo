@@ -408,7 +408,7 @@ def _dominio_do_recorte(r: dict):
 
 def _extra_linhas(env, recs, groups) -> dict:
     """Itens de diário: só a linha a pagar/a receber tem parceiro, residual e botão Pagar/Receber (None nas demais)."""
-    from ..addons.mooduo_fatura.servico import acao_da_linha, residual_da_linha
+    from ..addons.mooduo_fatura.servico import acao_da_linha, boleto_da_parcela, residual_da_linha
     from .app import brl
 
     todos = list(recs or [])
@@ -423,9 +423,11 @@ def _extra_linhas(env, recs, groups) -> dict:
         if mov is None:
             mov = movs[ln.movimento_id] = env["fin.movimento"].browse([ln.movimento_id])
         res = residual_da_linha(env, ln, mov)
+        bol = boleto_da_parcela(env, ln.parcela_id) if ln.parcela_id else None
         out[str(ln.id)] = {"acao": "Receber" if acao_da_linha(mov.tipo) == "receber" else "Pagar",
                            "residual": brl(res), "aberto": res > 0 and mov.estado == "lancado",
-                           "pagamento_id": ln.pagamento_id}
+                           "pagamento_id": ln.pagamento_id, "parcela": bool(ln.parcela_id),
+                           "boleto": bool(bol and (bol["codigo"] or bol["tem_pdf"]))}
     return out
 
 
@@ -444,6 +446,22 @@ def campos_busca_relacao(cls) -> list[dict]:
     """Campos de texto em que a janela de busca pode procurar (as opções "Buscar <campo> para: x")."""
     return [{"n": n, "l": cls._fields[n].string or n} for n in BUSCA_RELACAO_CAMPOS
             if (f := cls._fields.get(n)) and f.column and isinstance(f, F.Char)]
+
+
+def dominio_busca_relacao(cls, q: str, gerais, pares):
+    """Texto digitado e facetas da janela de busca: cada texto geral procura em todos os campos (OU entre campos);
+    cada ``campo:texto`` restringe aquele campo. Tudo se soma (E), como as facetas de uma lista."""
+    nomes = [c["n"] for c in campos_busca_relacao(cls)]
+    nos = []
+    for texto in [q] + list(gerais or []):
+        texto = (texto or "").strip()
+        if texto and nomes:
+            nos.append(Filter.or_(*[Filter.ilike(n, texto) for n in nomes]))
+    for par in pares or []:
+        campo, _, texto = (par or "").partition(":")
+        if campo in nomes and texto.strip():
+            nos.append(Filter.ilike(campo, texto.strip()))
+    return Filter.and_(*nos) if nos else Filter.TRUE
 
 
 def extras_busca_produto(row: dict) -> list[str]:
@@ -465,7 +483,7 @@ def extras_busca_produto(row: dict) -> list[str]:
 
 
 def buscar_relacao(env, model: str, q: str = "", offset: int = 0, limit: int = 8,
-                   source: str = "", field: str = "", uf: str = "", campo: str = "") -> dict:
+                   source: str = "", field: str = "", uf: str = "", s=None, g=None) -> dict:
     """Página da busca de um many2one, many2many ou da janela Pesquisar mais.
 
     Cidade só entra se a UF foi escolhida. O domínio do campo de origem também vale.
@@ -504,13 +522,12 @@ def buscar_relacao(env, model: str, q: str = "", offset: int = 0, limit: int = 8
                   ("nome", "razao_social", "name", "codigo", "sku", "codigo_ibge", "login", "descricao",
                    "gtin", "codigo_empresa", "codigo_original", "codigo_fornecedor", "placa", "numero_serie")
                   if (f := cls._fields.get(n)) and f.column and isinstance(f, F.Char)]
-        if campo and campo in BUSCA_RELACAO_CAMPOS and (f := cls._fields.get(campo)) and f.column and isinstance(f, F.Char):
-            partes = [Filter.ilike(campo, texto)]                      # só o campo escolhido na janela
         digitos = "".join(ch for ch in texto if ch.isdigit())
-        if not campo and digitos and digitos != texto and (f := cls._fields.get("codigo")) and f.column and isinstance(f, F.Char):
+        if digitos and digitos != texto and (f := cls._fields.get("codigo")) and f.column and isinstance(f, F.Char):
             partes.append(Filter.ilike("codigo", digitos))
         if partes:
             dom = Filter.and_(dom, Filter.or_(*partes))
+    dom = Filter.and_(dom, dominio_busca_relacao(cls, "", g, s))      # facetas da janela de busca
     co = env[model]
     limite = max(1, min(int(limit or 8), 80))
     recs = co.search(dom, order=cls._order, limit=limite, offset=max(int(offset or 0), 0))
@@ -1075,14 +1092,15 @@ def _routes(model: str, base: str):
 
 @router.get("/api/relacao")
 def api_relacao(request: Request, model: str = "", q: str = "", offset: int = 0, limit: int = 8,
-                source: str = "", field: str = "", uf: str = "", campo: str = ""):
+                source: str = "", field: str = "", uf: str = "", s: list[str] = Query(default=[]),
+                g: list[str] = Query(default=[])):
     """Busca ao digitar e janela Pesquisar mais de many2one, many2many e one2many."""
     ctx = load_context(request)
     if model not in registry:
         return JSONResponse({"total": 0, "itens": [], "colunas": ["Nome"], "criar": False, "novo": ""}, status_code=404)
     with env_of(ctx) as env:
         return JSONResponse(buscar_relacao(env, model, q=q, offset=offset, limit=limit,
-                                            source=source, field=field, uf=uf, campo=campo))
+                                            source=source, field=field, uf=uf, s=s, g=g))
 
 
 @router.post("/api/relacao")
@@ -1100,7 +1118,7 @@ async def api_relacao_criar(request: Request):
 
 @router.get("/selecionar/{model}")
 def selecionar_registros(request: Request, model: str, q: str = "", offset: int = 0, sub: str = "", preco: str = "",
-                         campo: str = ""):
+                         s: list[str] = Query(default=[]), g: list[str] = Query(default=[])):
     """Busca da janela "Adicionar linha" das grades: filtra por texto e devolve de 40 em 40."""
     ctx = load_context(request)
     try:
@@ -1109,11 +1127,7 @@ def selecionar_registros(request: Request, model: str, q: str = "", offset: int 
         return JSONResponse({"total": 0, "itens": [], "colunas": ["Nome"], "novo": ""}, status_code=404)
     with env_of(ctx) as env:
         co = env[model]
-        nomes_busca = [c["n"] for c in campos_busca_relacao(cls)]
-        if campo in nomes_busca:
-            nomes_busca = [campo]                                     # só o campo escolhido na janela
-        txt = [Filter.ilike(n, q.strip()) for n in nomes_busca]
-        dom = Filter.or_(*txt) if (q.strip() and txt) else Filter.TRUE
+        dom = dominio_busca_relacao(cls, q, g, s)
         total = co.search_count(dom)
         recs = co.search(dom, order=cls._order if getattr(cls, "_order", None) else None, limit=40, offset=max(offset, 0))
         itens = []

@@ -1,0 +1,53 @@
+{% extends "_fragment.html" if fragment else "base.html" %}
+{% block title %}Boleto{% endblock %}
+{% block content %}
+{% if not fragment %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Itens de diário', '/financeiro/lancamentos'), (fatura_nome, fatura_url), ('Boleto', None)]) }}
+    <div class="o-form-buttons">
+      <button type="submit" form="boleto-form" class="o-btn o-btn-primary">Salvar</button>
+      <a class="o-btn o-btn-secondary" href="{{ fatura_url }}">Descartar</a>
+    </div>
+  </div>
+</div>
+<div class="o-content o-form-view">
+  <div class="o-form-renderer">
+{% else %}<div class="o-item-modal o-pay-modal">
+  <header class="o-field-editor-head"><h2>Boleto · {{ fatura_nome }}</h2><button type="button" class="o-btn o-btn-secondary" data-dialog-close>Fechar</button></header>
+{% endif %}
+    {% if error %}<div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }}<div><b>Não foi feito.</b> {{ error }}</div></div>{% endif %}
+    <form id="boleto-form" class="{{ '' if fragment else 'o-form-sheet' }}" method="post" action="{{ action }}" enctype="multipart/form-data"
+          data-boleto-form {% if fragment %}data-modal="1"{% endif %}>
+      {% if not fragment %}<div class="o-title"><h1>Boleto</h1></div>{% endif %}
+      <p class="o-muted">{{ fatura_nome }} · {{ parceiro_nome }}{% if parcela_txt %} · {{ parcela_txt }}{% endif %}</p>
+      <div class="o-group">
+        <div class="o-field">
+          <label for="boleto_codigo">Código de barras</label>
+          <div class="o-field-widget o-pay-barcode">
+            <input id="boleto_codigo" name="boleto_codigo" class="mono" value="{{ boleto.codigo }}" inputmode="numeric" autocomplete="off" placeholder="Linha digitável ou código de barras do boleto">
+            <button type="button" class="o-btn o-btn-secondary" data-copy-barcode>Copiar</button>
+          </div>
+        </div>
+        <div class="o-field">
+          <label for="boleto_pdf">PDF do boleto</label>
+          <div class="o-field-widget">
+            <input id="boleto_pdf" name="boleto_pdf" type="file" accept="application/pdf,.pdf">
+            {% if boleto.tem_pdf %}<small class="o-field-help"><a class="o-rel-link" href="/financeiro/parcelas/{{ parcela_id }}/boleto" target="_blank" rel="noopener">Abrir o PDF guardado ({{ boleto.pdf_nome }})</a>. Envie outro para trocar.</small>{% endif %}
+          </div>
+        </div>
+      </div>
+      {% if fragment %}
+      <footer>
+        <button type="submit" class="o-btn o-btn-primary" data-loading-text="Gravando…">Salvar</button>
+        <button type="button" class="o-btn o-btn-secondary" data-dialog-close>Descartar</button>
+      </footer>
+      {% endif %}
+    </form>
+{% if not fragment %}
+  </div>
+</div>
+<link rel="stylesheet" href="/static/pagamento.css?v={{ version }}">
+<script src="/static/pagamento.js?v={{ version }}" defer></script>
+{% else %}</div>{% endif %}
+{% endblock %}

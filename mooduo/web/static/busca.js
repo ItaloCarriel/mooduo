@@ -170,14 +170,16 @@
   });
 
   // ---------------------------------------------------------------- janela de busca (modal de produto, cliente…)
-  // A resposta das buscas traz "campos"; a escolha de um deles vai junto nas próximas buscas (?campo=).
+  // Como na lista: Enter ou a escolha de uma opção vira uma faceta dentro do campo ("Nome: azeite ×"). As facetas vão junto
+  // nas buscas da janela (s=campo:texto para um campo, g=texto para a busca geral) e a resposta traz os "campos" das opções.
   var fetchOriginal = window.fetch;
   window.fetch = function (url, opts) {
     var u = typeof url === "string" ? url : (url && url.url) || "";
     var janela = document.querySelector("dialog.o-busca[open]");
     if (janela && /\/selecionar\/|\/api\/relacao\?/.test(u)) {
-      var campo = janela.dataset.buscaCampo;
-      if (campo && u.indexOf("campo=") < 0) u += (u.indexOf("?") < 0 ? "?" : "&") + "campo=" + encodeURIComponent(campo);
+      (janela._chips || []).forEach(function (c) {
+        u += (u.indexOf("?") < 0 ? "?" : "&") + (c.n ? "s=" + encodeURIComponent(c.n + ":" + c.t) : "g=" + encodeURIComponent(c.t));
+      });
       return fetchOriginal.call(this, u, opts).then(function (r) {
         r.clone().json().then(function (d) { if (d && d.campos) janela._campos = d.campos; }).catch(function () { /* sem corpo JSON */ });
         return r;
@@ -186,30 +188,48 @@
     return fetchOriginal.apply(this, arguments);
   };
 
+  var LUPA = '<svg class="o-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/></svg>';
+  var XIS = '<svg class="o-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+
   function prepararJanela(dlg) {
     if (dlg.dataset.buscaPronta) return;
-    var input = $("[data-b-q]", dlg), caixa = $(".o-busca-search", dlg), barra = $(".o-busca-bar", dlg);
-    if (!input || !caixa || !barra) return;
+    var input = $("[data-b-q]", dlg), caixa = $(".o-busca-search", dlg);
+    if (!input || !caixa) return;
     dlg.dataset.buscaPronta = "1";
+    dlg._chips = [];
+    var facetas = document.createElement("span");
+    facetas.className = "o-busca-facets";
+    caixa.insertBefore(facetas, input);
     var ul = document.createElement("ul");
     ul.className = "o-search-sug"; ul.hidden = true; ul.setAttribute("role", "listbox");
     caixa.appendChild(ul);
-    var aviso = document.createElement("div");
-    aviso.className = "o-busca-campo"; aviso.hidden = true;
-    aviso.innerHTML = 'Buscando só em <b></b> <button type="button" aria-label="Buscar em todos os campos">×</button>';
-    barra.insertAdjacentElement("afterend", aviso);
     var ativo = 0, suprimir = false;
     function fechar() { ul.hidden = true; ul.innerHTML = ""; }
     function marcar(i) { $$("li", ul).forEach(function (li, k) { li.classList.toggle("on", k === i); }); ativo = i; }
     function recarregar() { suprimir = true; input.dispatchEvent(new Event("input")); suprimir = false; }
-    function definirCampo(c) {
-      dlg.dataset.buscaCampo = c ? c.n : "";
-      aviso.hidden = !c;
-      if (c) $("b", aviso).textContent = c.l;
-      fechar();
-      recarregar();
+    function desenharFacetas() {
+      facetas.innerHTML = "";
+      dlg._chips.forEach(function (c, i) {
+        var f = document.createElement("span");
+        f.className = "o-facet o-facet-text";
+        f.innerHTML = '<span class="o-facet-kind" aria-hidden="true">' + LUPA + '</span><span class="o-facet-label"></span>' +
+          '<a class="o-facet-remove" href="#" aria-label="Remover">' + XIS + '</a>';
+        $(".o-facet-label", f).textContent = (c.n ? c.l + ": " : "") + c.t;
+        $(".o-facet-remove", f).addEventListener("click", function (ev) {
+          ev.preventDefault();
+          dlg._chips.splice(i, 1);
+          desenharFacetas(); recarregar(); input.focus();
+        });
+        facetas.appendChild(f);
+      });
     }
-    $("button", aviso).addEventListener("click", function () { definirCampo(null); });
+    function adicionar(c) {
+      var texto = input.value.trim();
+      if (!texto) return;
+      dlg._chips.push({ n: c ? c.n : "", l: c ? c.l : "Busca geral", t: texto });
+      input.value = "";
+      fechar(); desenharFacetas(); recarregar();
+    }
     function desenhar() {
       var texto = input.value.trim(), campos = dlg._campos || [];
       ul.innerHTML = "";
@@ -219,7 +239,7 @@
         li.innerHTML = "Buscar <b></b> para: <i></i>";
         li.querySelector("b").textContent = c.l;
         li.querySelector("i").textContent = texto;
-        li.addEventListener("mousedown", function (ev) { ev.preventDefault(); definirCampo(i ? campos[i - 1] : null); });
+        li.addEventListener("mousedown", function (ev) { ev.preventDefault(); adicionar(i ? campos[i - 1] : null); });
         li.addEventListener("mouseenter", function () { marcar(i); });
         ul.appendChild(li);
       });
@@ -228,18 +248,23 @@
     }
     input.addEventListener("input", desenhar);
     input.addEventListener("keydown", function (ev) {
+      if (ev.key === "Backspace" && !input.value && dlg._chips.length) {          // Backspace no campo vazio tira a última faceta
+        ev.preventDefault(); ev.stopImmediatePropagation();
+        dlg._chips.pop(); desenharFacetas(); recarregar();
+        return;
+      }
       if (ul.hidden) return;
       var n = ul.children.length;
       if (ev.key === "ArrowDown") { ev.preventDefault(); ev.stopImmediatePropagation(); marcar((ativo + 1) % n); }
       else if (ev.key === "ArrowUp") { ev.preventDefault(); ev.stopImmediatePropagation(); marcar((ativo - 1 + n) % n); }
-      else if (ev.key === "Enter" && ativo > 0) {
+      else if (ev.key === "Enter") {
         ev.preventDefault(); ev.stopImmediatePropagation();
-        definirCampo((dlg._campos || [])[ativo - 1]);
-      } else if (ev.key === "Enter") { fechar(); }
+        adicionar(ativo > 0 ? (dlg._campos || [])[ativo - 1] : null);
+      }
     }, true);
     input.addEventListener("blur", function () { setTimeout(fechar, 120); });
-    new MutationObserver(function () {                    // cada vez que a janela abre, volta a buscar em todos os campos
-      if (dlg.open) { dlg.dataset.buscaCampo = ""; aviso.hidden = true; fechar(); }
+    new MutationObserver(function () {                    // cada vez que a janela abre, começa sem facetas
+      if (dlg.open) { dlg._chips = []; desenharFacetas(); fechar(); }
     }).observe(dlg, { attributes: true, attributeFilter: ["open"] });
   }
   $$("dialog.o-busca").forEach(prepararJanela);

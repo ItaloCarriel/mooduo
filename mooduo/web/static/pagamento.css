@@ -9,3 +9,7 @@
 .o-field-widget .o-pay-radio { display: flex; flex-direction: row; align-items: center; gap: 8px; margin: 2px 0; font-weight: 400; text-align: left; }
 .o-field-widget .o-pay-radio input { width: 16px; height: 16px; flex: 0 0 auto; margin: 0; }
 .o-pay-modal footer { display: flex; gap: 8px; padding-top: 12px; border-top: 1px solid var(--mooduo-border); }
+.o-boleto-link { display: inline-block; margin-right: 6px; padding: 3px 10px; font-size: 12px; text-decoration: none; color: var(--mooduo-text-muted);
+  border: 1px solid var(--mooduo-border); border-radius: 12px; background: var(--mooduo-surface); }
+.o-boleto-link:hover { color: var(--mooduo-primary); border-color: var(--mooduo-primary); text-decoration: none; }
+.o-boleto-link.tem { color: var(--mooduo-primary); border-color: var(--mooduo-primary); background: var(--mooduo-primary-tint); font-weight: 600; }

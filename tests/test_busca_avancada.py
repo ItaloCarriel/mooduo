@@ -124,11 +124,26 @@ def test_favoritos_salvar_listar_padrao_compartilhar_e_excluir():
         assert c.get("/produtos", follow_redirects=False).status_code == 200
 
 
-def test_janela_de_busca_aceita_um_campo():
+def test_janela_de_busca_aceita_facetas_de_campo_e_busca_geral():
     with _client() as c:
         _login(c, "admin")
-        d = c.get("/selecionar/core.produto?q=zzz-nao-existe&campo=gtin").json()
+        d = c.get("/selecionar/core.produto?q=&s=gtin:zzz-nao-existe").json()
         assert d["total"] == 0 and {"nome", "sku", "gtin"} <= {x["n"] for x in d["campos"]}
-        assert c.get("/selecionar/core.produto?q=&campo=nao_existe").json()["total"] > 0          # campo desconhecido: busca em todos
-        d = c.get("/api/relacao?model=core.produto&q=zzz-nao-existe&campo=sku").json()
+        assert c.get("/selecionar/core.produto?q=&s=campo_falso:x").json()["total"] > 0              # campo desconhecido: ignora
+        todos = c.get("/selecionar/core.produto?q=").json()["total"]
+        assert c.get("/selecionar/core.produto?q=&g=zzz-nao-existe-9").json()["total"] == 0           # busca geral como faceta
+        assert c.get("/selecionar/core.produto?q=&g=a&g=e").json()["total"] <= todos                  # facetas se somam (E)
+        d = c.get("/api/relacao?model=core.produto&q=&s=sku:zzz-nao-existe").json()
         assert d["total"] == 0 and any(x["n"] == "sku" for x in d["campos"])
+        assert c.get("/api/relacao?model=core.produto&q=&g=zzz-nao-existe-9").json()["total"] == 0
+
+
+def test_boleto_fica_no_item_do_diario_e_nao_na_janela_de_pagamento():
+    import uuid
+
+    with _client() as c:
+        _login(c, "admin")
+        outro = uuid.uuid4()
+        assert c.get(f"/financeiro/lancamentos/{outro}/boleto", follow_redirects=False).status_code == 303   # linha que não existe
+        assert c.post(f"/financeiro/lancamentos/{outro}/boleto?modal=1", data={"boleto_codigo": "1"},
+                      follow_redirects=False).status_code == 303

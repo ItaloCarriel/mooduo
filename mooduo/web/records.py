@@ -434,6 +434,27 @@ def meta_relacao(model: str) -> dict:
     return {"criar": _pode_criar(registry.get(model)), "novo": _novo_de(model)}
 
 
+COLUNAS_BUSCA_PRODUTO = ["Produto", "Un.", "Cód. barras", "Preço de venda", "Estoque"]
+
+
+def extras_busca_produto(row: dict) -> list[str]:
+    """Unidade, código de barras, preço de venda (com a promoção, se valendo) e estoque do produto, já formatados."""
+    from ..addons.mooduo_catalogo.models import preco_venda_atual
+    from .renderer import brl
+
+    try:
+        preco = brl(preco_venda_atual(row))
+    except Exception:  # noqa: BLE001 — produto sem preço legível
+        preco = ""
+    estoque = row.get("estoque_atual")
+    if estoque is None:
+        qtd = "—"
+    else:
+        txt = f"{Decimal(str(estoque)):,.3f}".rstrip("0").rstrip(".")
+        qtd = txt.replace(",", "X").replace(".", ",").replace("X", ".")
+    return [(row.get("uom") or "").upper(), row.get("gtin") or "", preco, qtd]
+
+
 def buscar_relacao(env, model: str, q: str = "", offset: int = 0, limit: int = 8,
                    source: str = "", field: str = "", uf: str = "") -> dict:
     """Página da busca de um many2one, many2many ou da janela Pesquisar mais.
@@ -448,6 +469,8 @@ def buscar_relacao(env, model: str, q: str = "", offset: int = 0, limit: int = 8
         if f and f.column and n != nome and isinstance(f, F.Char) and f.ttype == "char":
             extras.append(n)
     colunas = ["Nome"] + [cls._fields[n].string or n for n in extras]
+    if model == "core.produto":
+        colunas = list(COLUNAS_BUSCA_PRODUTO)
     base = {"total": 0, "itens": [], "colunas": colunas, "criar": _pode_criar(cls), "novo": _novo_de(model)}
     dom = Filter.TRUE
     if model == "clientes.cidade":
@@ -485,7 +508,9 @@ def buscar_relacao(env, model: str, q: str = "", offset: int = 0, limit: int = 8
         item = {"id": str(r.id), "label": r.display_name}
         if "codigo_ibge" in cls._fields:
             item["ibge"] = row.get("codigo_ibge") or ""
-        if extras:
+        if model == "core.produto":
+            item["extra"] = extras_busca_produto(row)
+        elif extras:
             item["extra"] = ["" if row.get(n) is None else str(row.get(n)) for n in extras]
         itens.append(item)
     base["total"] = co.search_count(dom)
@@ -1060,12 +1085,16 @@ def selecionar_registros(request: Request, model: str, q: str = "", offset: int 
             if sub and sub in cls._fields and isinstance(cls._fields[sub], F.Many2one) and r._records[0].get(sub):
                 extra = env[cls._fields[sub].comodel].browse([r._records[0][sub]]).display_name
             item = {"id": str(r.id), "label": r.display_name, "sub": extra}
+            if model == "core.produto":
+                item["extra"] = extras_busca_produto(r._records[0])
             if preco and preco in cls._fields and r._records[0].get(preco) is not None:
                 from .renderer import brl
                 item["preco"] = brl(r._records[0][preco])[3:]
                 item["nome"] = r._records[0].get("nome") or ""
             itens.append(item)
         colunas = ["Nome"] + ([cls._fields[sub].string or sub] if sub and sub in cls._fields else [])
+        if model == "core.produto":
+            colunas = list(COLUNAS_BUSCA_PRODUTO)
     return JSONResponse({"total": total, "itens": itens, "colunas": colunas, "novo": _novo_de(model)})
 
 

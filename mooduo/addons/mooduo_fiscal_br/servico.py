@@ -16,12 +16,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+import httpx
+
 from mooduo.addons.mooduo_dfe import servico as dfe_servico
 from mooduo.addons.mooduo_settings.models import get_values
 
 from .emissor.nfe import builder as nfe_builder
 from .emissor.nfe import transmitter as nfe_transmitter
-from .emissor.nucleo import assinatura
+from .emissor.nucleo import assinatura, confianca
 from .emissor.nucleo.erros import ErroFiscal
 from .emissor.nfse_nacional import builder as nfse_builder
 from .emissor.nfse_nacional import transmitter as nfse_transmitter
@@ -68,7 +70,9 @@ def contexto_emissao(env, documento: str) -> Contexto:
     """Aplica as travas 1 a 3 e devolve o que o motor precisa (assinador, sessão mTLS, ambiente)."""
     exigir_habilitado(env, documento)
     cert = dfe_servico.carregar_certificado(env)       # ErroCertificado: ausente, senha errada, vencido, raiz diferente
-    return Contexto(assinatura.AssinadorA1.de_certificado(cert), cert.sessao(), ambiente_configurado(env), cert)
+    # mTLS com o certificado da empresa + cadeias ICP-Brasil dos autorizadores (o servidor continua sendo verificado)
+    sessao = httpx.Client(verify=confianca.aplicar(cert.contexto_ssl()), headers={"User-Agent": "mooduo-fiscal/0.1"})
+    return Contexto(assinatura.AssinadorA1.de_certificado(cert), sessao, ambiente_configurado(env), cert)
 
 
 def emitente_da_empresa(env) -> nfe_builder.Emitente:

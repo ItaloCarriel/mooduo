@@ -313,3 +313,24 @@ def test_rest_devolve_corpo_de_rejeicao_4xx_e_repete_5xx():
     n.clear()
     status, corpo, tent = rest.post_json("/nfse", {"dpsXmlGZipB64": "xx"})
     assert status == 201 and tent == 2 and pausas == [2.0]
+
+
+# --------------------------------------------------------------------------- cadeias ICP-Brasil (TLS da SEFAZ)
+def test_cadeias_icp_embutidas_conferem_com_o_sha256_registrado():
+    import hashlib
+    import ssl
+
+    from cryptography.hazmat.primitives.serialization import Encoding
+
+    from mooduo.addons.mooduo_fiscal_br.emissor.nucleo import confianca
+
+    esperado = {"ICP-Brasil_Raiz_v10.pem": "6e0bff069a26994c15de2c4888cc54af84882e5495b7fbf66be9ccffec7489f6",
+                "SERPRO_SSLv1.pem": "08fc942d5176e568acbef9c595f36a20de6acf9ea30c6f5fcedd48216ed5b070"}
+    for nome, sha in esperado.items():
+        cert = x509.load_pem_x509_certificate((confianca.PASTA / nome).read_bytes())
+        assert hashlib.sha256(cert.public_bytes(Encoding.DER)).hexdigest() == sha
+        assert sha in (confianca.PASTA / "LEIAME.md").read_text(encoding="utf-8")
+    raiz = x509.load_pem_x509_certificate((confianca.PASTA / "ICP-Brasil_Raiz_v10.pem").read_bytes())
+    assert raiz.subject == raiz.issuer                                       # raiz autoassinada
+    ctx = confianca.aplicar(ssl.create_default_context())
+    assert ctx.verify_mode == ssl.CERT_REQUIRED and ctx.check_hostname      # a verificação do servidor segue ligada

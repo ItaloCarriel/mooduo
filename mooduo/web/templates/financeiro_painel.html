@@ -1,29 +1,41 @@
 {% extends "base.html" %}
 {% block title %}Financeiro · Mooduo{% endblock %}
 {% block content %}
-<div class="o-page">
-  <div class="o-header">
-    <h1>Financeiro</h1>
-    <p class="o-muted small">Clique num card para ver os lançamentos dele na lista de itens de diário.</p>
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Painel', None)]) }}
   </div>
+  <div class="o-cp-right"><span class="o-pager-value">Clique num card para ver os lançamentos</span></div>
+</div>
 
-  <div class="o-stats o-fin-cards">
-    <a class="o-stat o-stat-link" href="/financeiro/lancamentos?f=contas_pagar" data-fin-card="pagar">
-      <span>Contas a pagar</span>
-      <b>{{ pagar.total }}</b>
-      <small class="o-muted">{{ pagar.quantidade }} {{ 'parcela aberta' if pagar.quantidade == 1 else 'parcelas abertas' }}</small>
+<div class="o-content">
+  <div class="o-kanban">
+    <a class="o-kanban-record" href="/financeiro/lancamentos?f=contas_pagar" data-fin-card="pagar">
+      <span class="o-k-title">Contas a pagar</span>
+      <span class="o-k-price">{{ pagar.total }}</span>
+      <div class="o-k-foot">
+        <span class="o-k-sub">{{ pagar.quantidade }} {{ 'parcela aberta' if pagar.quantidade == 1 else 'parcelas abertas' }}</span>
+      </div>
     </a>
-    <a class="o-stat o-stat-link" href="/financeiro/lancamentos?f=contas_receber" data-fin-card="receber">
-      <span>Contas a receber</span>
-      <b>{{ receber.total }}</b>
-      <small class="o-muted">{{ receber.quantidade }} {{ 'parcela aberta' if receber.quantidade == 1 else 'parcelas abertas' }}</small>
+    <a class="o-kanban-record" href="/financeiro/lancamentos?f=contas_receber" data-fin-card="receber">
+      <span class="o-k-title">Contas a receber</span>
+      <span class="o-k-price">{{ receber.total }}</span>
+      <div class="o-k-foot">
+        <span class="o-k-sub">{{ receber.quantidade }} {{ 'parcela aberta' if receber.quantidade == 1 else 'parcelas abertas' }}</span>
+      </div>
     </a>
-  </div>
-
-  <div class="o-stats o-stats-sub">
-    <a class="o-stat o-stat-link" href="/financeiro/diarios"><span>Diários</span><b>Configurar</b></a>
-    <a class="o-stat o-stat-link" href="/financeiro/lancamentos"><span>Itens de diário</span><b>Todos</b></a>
-    <a class="o-stat o-stat-link" href="/financeiro/movimentos"><span>Faturas e lançamentos</span><b>Ver</b></a>
+    <a class="o-kanban-record" href="/financeiro/diarios">
+      <span class="o-k-title">Diários</span>
+      <span class="o-k-sub">Configurar contas e diários</span>
+    </a>
+    <a class="o-kanban-record" href="/financeiro/lancamentos">
+      <span class="o-k-title">Itens de diário</span>
+      <span class="o-k-sub">Ver todos os lançamentos</span>
+    </a>
+    <a class="o-kanban-record" href="/financeiro/movimentos">
+      <span class="o-k-title">Faturas e lançamentos</span>
+      <span class="o-k-sub">Ver faturas e lançamentos</span>
+    </a>
   </div>
 </div>
 {% endblock %}

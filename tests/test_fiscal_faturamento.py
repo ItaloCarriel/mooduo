@@ -78,7 +78,7 @@ def test_reducao_do_produto_vira_gred(make_env):
 def test_ibscbs_obrigatorio_bloqueia_item_sem_dados(make_env):
     with make_env("A") as env:
         ped, _ = preparar(env, cst_ibs=None, cbs=False)
-        with pytest.raises(FT.DadoFiscalAusente, match="CST, cClassTrib"):
+        with pytest.raises(FT.DadoFiscalAusente, match="IBS/CBS"):
             FT.montar_nota_da_venda(env, ped.id, emissao=dt.datetime(2026, 11, 19, 10, tzinfo=dt.timezone.utc))
 
 
@@ -109,7 +109,7 @@ def test_produto_sem_ncm_ou_cst_icms_explica_onde_corrigir(make_env):
     with make_env("A") as env:
         ped, prod = preparar(env)
         env["core.produto"].browse([prod.id]).write({"icms_cst_csosn": None})
-        with pytest.raises(FT.DadoFiscalAusente, match="CST/CSOSN do ICMS"):
+        with pytest.raises(FT.DadoFiscalAusente, match="Tributação de Saída.*CST/CSOSN do ICMS"):
             FT.montar_nota_da_venda(env, ped.id, emissao=dt.datetime(2026, 11, 19, 10, tzinfo=dt.timezone.utc))
         env["core.produto"].browse([prod.id]).write({"icms_cst_csosn": "10"})
         with pytest.raises(NotImplementedError, match="CST/CSOSN 10"):
@@ -224,3 +224,13 @@ def test_rota_emitir_nfe_responde_erro_amigavel_para_fatura_inexistente():
         c.post("/login", data={"login": "admin", "senha": "19980618"})
         r = c.post(f"/financeiro/movimentos/{uuid.uuid4()}/emitir-nfe", follow_redirects=False)
         assert r.status_code == 303 and r.headers["location"].startswith("/financeiro/movimentos/")
+
+
+def test_lista_de_uma_vez_tudo_o_que_falta_nos_produtos(make_env):
+    with make_env("A") as env:
+        ped, prod = preparar(env)
+        env["core.produto"].browse([prod.id]).write({"cfop_saida": None, "icms_cst_csosn": None, "pis_cst_saida": None})
+        with pytest.raises(FT.DadoFiscalAusente) as e:
+            FT.montar_nota_da_venda(env, ped.id, emissao=dt.datetime(2026, 11, 19, 10, tzinfo=dt.timezone.utc))
+        m = str(e.value)
+        assert "Notebook" in m and "CFOP de saída" in m and "CST/CSOSN do ICMS" in m and "CST do PIS" in m

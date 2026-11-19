@@ -198,6 +198,40 @@ def montar_nota_da_fatura(env, movimento_id, **kw) -> B.NotaFiscal:
     return _montar(env, mov.get("parceiro_id"), mov.get("forma_pagamento_id"), linhas, mov.get("narracao"), **kw)
 
 
+def _pendencias(env, linhas: list[dict], exige_ibscbs: bool) -> list[str]:
+    """Tudo o que falta no cadastro dos produtos da nota, de uma vez (um item por linha da lista devolvida)."""
+    out, vistos = [], set()
+    for i in linhas:
+        prod = _reg(env, "core.produto", i.get("produto_id"))
+        if not prod:
+            out.append(f"{i.get('descricao') or 'item'}: sem produto cadastrado")
+            continue
+        if prod["id"] in vistos:
+            continue
+        vistos.add(prod["id"])
+        f = []
+        if not _reg(env, "fiscal.ncm", prod.get("ncm_id")).get("codigo"):
+            f.append("NCM")
+        if not prod.get("cfop_saida"):
+            f.append("CFOP de saída")
+        cst = str(prod.get("icms_cst_csosn") or "")
+        if not cst:
+            f.append("CST/CSOSN do ICMS")
+        elif cst == "00" and _d(prod.get("icms_aliquota"), None) is None:
+            f.append("alíquota do ICMS")
+        if not prod.get("pis_cst_saida"):
+            f.append("CST do PIS")
+        if not prod.get("cofins_cst_saida"):
+            f.append("CST da COFINS")
+        if exige_ibscbs:
+            ib = _ibs_cbs_do_produto(env, prod)
+            if not (ib["cst"] and ib["classe"]) or ib["cbs"] is None:
+                f.append("IBS/CBS (CST, cClassTrib e CBS)")
+        if f:
+            out.append(f"{prod.get('nome')}: " + ", ".join(f))
+    return out
+
+
 def _montar(env, parceiro_id, forma_id, linhas: list[dict], observacao, *, serie: int = 1, modelo: int = 55,
             emissao: dt.datetime | None = None, numero: int | None = None) -> B.NotaFiscal:
     from .servico import emitente_da_empresa
@@ -231,6 +265,11 @@ def _montar(env, parceiro_id, forma_id, linhas: list[dict], observacao, *, serie
 
     if not linhas:
         raise DadoFiscalAusente("Não há itens de produto para a NF-e.")
+    pend = _pendencias(env, linhas, gera_ibscbs and obrigatorio)
+    if pend:
+        raise DadoFiscalAusente(
+            "Faltam dados fiscais no cadastro dos produtos. Complete em Produto › Tributação de Saída (ou vincule um "
+            "Grupo de tributação): " + " | ".join(pend))
     out: list[B.Item] = []
     for i in linhas:
         prod = _reg(env, "core.produto", i.get("produto_id"))

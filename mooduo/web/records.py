@@ -22,6 +22,7 @@ from ..orm.safe_api import parse_domain
 from .app import (PAGE_SIZE, company_label, company_setting, env_of, friendly_error, load_context, neighbours,
                   only_digits, pick_view, plural, record_log, render, templates, toast, url_with)
 from .renderer import FormHelper, ListHelper, SearchSpec, image_type, nested_fields
+from . import busca_avancada as BUSCA
 
 router = APIRouter()
 
@@ -435,6 +436,14 @@ def meta_relacao(model: str) -> dict:
 
 
 COLUNAS_BUSCA_PRODUTO = ["Produto", "Un.", "Cód. barras", "Preço de venda", "Estoque"]
+BUSCA_RELACAO_CAMPOS = ("nome", "razao_social", "name", "codigo", "sku", "gtin", "codigo_ibge", "descricao", "codigo_empresa",
+                        "codigo_original", "codigo_fornecedor", "placa", "numero_serie")
+
+
+def campos_busca_relacao(cls) -> list[dict]:
+    """Campos de texto em que a janela de busca pode procurar (as opções "Buscar <campo> para: x")."""
+    return [{"n": n, "l": cls._fields[n].string or n} for n in BUSCA_RELACAO_CAMPOS
+            if (f := cls._fields.get(n)) and f.column and isinstance(f, F.Char)]
 
 
 def extras_busca_produto(row: dict) -> list[str]:
@@ -456,7 +465,7 @@ def extras_busca_produto(row: dict) -> list[str]:
 
 
 def buscar_relacao(env, model: str, q: str = "", offset: int = 0, limit: int = 8,
-                   source: str = "", field: str = "", uf: str = "") -> dict:
+                   source: str = "", field: str = "", uf: str = "", campo: str = "") -> dict:
     """Página da busca de um many2one, many2many ou da janela Pesquisar mais.
 
     Cidade só entra se a UF foi escolhida. O domínio do campo de origem também vale.
@@ -471,7 +480,8 @@ def buscar_relacao(env, model: str, q: str = "", offset: int = 0, limit: int = 8
     colunas = ["Nome"] + [cls._fields[n].string or n for n in extras]
     if model == "core.produto":
         colunas = list(COLUNAS_BUSCA_PRODUTO)
-    base = {"total": 0, "itens": [], "colunas": colunas, "criar": _pode_criar(cls), "novo": _novo_de(model)}
+    base = {"total": 0, "itens": [], "colunas": colunas, "criar": _pode_criar(cls), "novo": _novo_de(model),
+            "campos": campos_busca_relacao(cls)}
     dom = Filter.TRUE
     if model == "clientes.cidade":
         sigla = "".join(ch for ch in (uf or "") if ch.isalpha()).upper()
@@ -494,8 +504,10 @@ def buscar_relacao(env, model: str, q: str = "", offset: int = 0, limit: int = 8
                   ("nome", "razao_social", "name", "codigo", "sku", "codigo_ibge", "login", "descricao",
                    "gtin", "codigo_empresa", "codigo_original", "codigo_fornecedor", "placa", "numero_serie")
                   if (f := cls._fields.get(n)) and f.column and isinstance(f, F.Char)]
+        if campo and campo in BUSCA_RELACAO_CAMPOS and (f := cls._fields.get(campo)) and f.column and isinstance(f, F.Char):
+            partes = [Filter.ilike(campo, texto)]                      # só o campo escolhido na janela
         digitos = "".join(ch for ch in texto if ch.isdigit())
-        if digitos and digitos != texto and (f := cls._fields.get("codigo")) and f.column and isinstance(f, F.Char):
+        if not campo and digitos and digitos != texto and (f := cls._fields.get("codigo")) and f.column and isinstance(f, F.Char):
             partes.append(Filter.ilike("codigo", digitos))
         if partes:
             dom = Filter.and_(dom, Filter.or_(*partes))
@@ -566,15 +578,26 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
     with env_of(ctx) as env:
         if cfg.get("antes_lista"):
             cfg["antes_lista"](env)
+        if not request.query_params and request.method == "GET":     # sem parâmetro algum: abre na busca favorita padrão
+            padrao = BUSCA.favorito_padrao(env, ctx["user"]["id"], model)
+            if padrao:
+                return RedirectResponse(f"{cfg['base']}?{padrao}", status_code=303)
         cls = registry.get(model)
         search_root, _p, _e = V.resolve(env.conn, model, "search")
         spec = SearchSpec(search_root, cls)
+        BUSCA.completar_campos(env, spec, model)
         dom = spec.filter_domain(env, f)
         if cfg.get("active_field") and "arquivados" not in f:
             dom = Filter.and_(dom, Filter.eq(cfg["active_field"], True))
         text = spec.text_domain(q)
         if text is not None:
             dom = Filter.and_(dom, text)
+        pares_s = BUSCA.parse_s(request.query_params.getlist("s"), spec)
+        if pares_s:
+            dom = Filter.and_(dom, BUSCA.dominio_campos(spec, pares_s))
+        conds_c = BUSCA.parse_c(request.query_params.getlist("c"), cls)
+        if conds_c:
+            dom = Filter.and_(dom, BUSCA.dominio_condicoes(cls, conds_c))
         if cfg.get("extra_domain"):
             dom = Filter.and_(dom, cfg["extra_domain"](request, env))
         if model == "fin.movimento_linha" and ({"contas_pagar", "contas_receber"} & set(f)):
@@ -633,6 +656,16 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
         de = ate = ""
         qual = "entrada"
         search_hidden = {"f": f, "g": g}
+        pares_s = BUSCA.parse_s(request.query_params.getlist("s"), spec)
+        conds_c = BUSCA.parse_c(request.query_params.getlist("c"), cls)
+        for campo, texto in pares_s:                                  # "Nome: azeite" (cada uma sai com um clique)
+            facets.append({"label": f"{BUSCA.rotulo_campo(spec, campo)}: {texto}", "kind": "text",
+                           "remove": url_with(request, s=[x for x in request.query_params.getlist("s") if x != f"{campo}:{texto}"])})
+        for c in conds_c:                                             # condições do filtro personalizado
+            facets.append({"label": BUSCA.rotulo_condicao(c), "kind": "filter",
+                           "remove": url_with(request, c=[x for x in request.query_params.getlist("c") if x != c["bruto"]])})
+        search_hidden["s"] = [f"{c}:{t}" for c, t in pares_s]
+        search_hidden["c"] = [c["bruto"] for c in conds_c]
         if cfg.get("periodo"):
             de = request.query_params.get("de") or ""
             ate = request.query_params.get("ate") or ""
@@ -668,8 +701,10 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
                 for chave in ("conta", "diario"):
                     if request.query_params.getlist(chave):
                         search_hidden[chave] = request.query_params.getlist(chave)
+        busca_ctx = {"busca_campos": [{"n": n, "l": rot} for n, rot, _d in spec.campos], "filtro_dados": BUSCA.dados_filtro(cls),
+                     "favoritos": BUSCA.listar_favoritos(env, ctx["user"]["id"], model), "busca_modelo": model}
         extra = _extra_linhas(env, recs, groups) if model == "fin.movimento_linha" else None
-        return render(request, "record_list.html", ctx, cfg=cfg, records=recs, groups=groups, total=total, offset=offset,
+        return render(request, "record_list.html", ctx, **busca_ctx, cfg=cfg, records=recs, groups=groups, total=total, offset=offset,
                       extra=extra, limit=PAGE_SIZE, names=names, facets=facets, q=q, f=f, g=g, L=L, list_arch=list_root,
                       kanban_arch=kanban_root, bound_actions=bound, search_placeholder=spec.placeholder,
                       filter_options=[(k, v[0], v[1]) for k, v in spec.filters.items()],
@@ -1040,14 +1075,14 @@ def _routes(model: str, base: str):
 
 @router.get("/api/relacao")
 def api_relacao(request: Request, model: str = "", q: str = "", offset: int = 0, limit: int = 8,
-                source: str = "", field: str = "", uf: str = ""):
+                source: str = "", field: str = "", uf: str = "", campo: str = ""):
     """Busca ao digitar e janela Pesquisar mais de many2one, many2many e one2many."""
     ctx = load_context(request)
     if model not in registry:
         return JSONResponse({"total": 0, "itens": [], "colunas": ["Nome"], "criar": False, "novo": ""}, status_code=404)
     with env_of(ctx) as env:
         return JSONResponse(buscar_relacao(env, model, q=q, offset=offset, limit=limit,
-                                            source=source, field=field, uf=uf))
+                                            source=source, field=field, uf=uf, campo=campo))
 
 
 @router.post("/api/relacao")
@@ -1064,7 +1099,8 @@ async def api_relacao_criar(request: Request):
 
 
 @router.get("/selecionar/{model}")
-def selecionar_registros(request: Request, model: str, q: str = "", offset: int = 0, sub: str = "", preco: str = ""):
+def selecionar_registros(request: Request, model: str, q: str = "", offset: int = 0, sub: str = "", preco: str = "",
+                         campo: str = ""):
     """Busca da janela "Adicionar linha" das grades: filtra por texto e devolve de 40 em 40."""
     ctx = load_context(request)
     try:
@@ -1073,9 +1109,10 @@ def selecionar_registros(request: Request, model: str, q: str = "", offset: int 
         return JSONResponse({"total": 0, "itens": [], "colunas": ["Nome"], "novo": ""}, status_code=404)
     with env_of(ctx) as env:
         co = env[model]
-        txt = [Filter.ilike(n, q.strip()) for n in (
-            "codigo", "nome", "descricao", "sku", "gtin", "codigo_empresa", "codigo_original", "codigo_fornecedor")
-               if n in cls._fields]
+        nomes_busca = [c["n"] for c in campos_busca_relacao(cls)]
+        if campo in nomes_busca:
+            nomes_busca = [campo]                                     # só o campo escolhido na janela
+        txt = [Filter.ilike(n, q.strip()) for n in nomes_busca]
         dom = Filter.or_(*txt) if (q.strip() and txt) else Filter.TRUE
         total = co.search_count(dom)
         recs = co.search(dom, order=cls._order if getattr(cls, "_order", None) else None, limit=40, offset=max(offset, 0))
@@ -1095,7 +1132,8 @@ def selecionar_registros(request: Request, model: str, q: str = "", offset: int 
         colunas = ["Nome"] + ([cls._fields[sub].string or sub] if sub and sub in cls._fields else [])
         if model == "core.produto":
             colunas = list(COLUNAS_BUSCA_PRODUTO)
-    return JSONResponse({"total": total, "itens": itens, "colunas": colunas, "novo": _novo_de(model)})
+    return JSONResponse({"total": total, "itens": itens, "colunas": colunas, "novo": _novo_de(model),
+                         "campos": campos_busca_relacao(cls)})
 
 
 @router.get("/catalogo/api/icms-uf")

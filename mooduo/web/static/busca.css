@@ -1,0 +1,41 @@
+/* Busca no padrão do Odoo: sugestões, filtro personalizado e favoritos. */
+.o-search-input { position: relative; }
+.o-search-sug { position: absolute; z-index: 50; top: calc(100% + 4px); left: 0; right: 0; margin: 0; padding: 4px; list-style: none;
+  background: var(--mooduo-surface); border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md); box-shadow: var(--mooduo-shadow-md);
+  max-height: 60vh; overflow: auto; font-size: 14px; }
+.o-search-sug[hidden] { display: none; }
+.o-search-sug li { padding: 7px 10px; border-radius: 6px; cursor: pointer; }
+.o-search-sug li.on { background: var(--mooduo-bg); }
+.o-search-sug li i { color: var(--mooduo-primary); font-style: italic; font-weight: 600; }
+
+.o-fav-star { color: #e0a800; }
+.o-fav-item { display: flex; align-items: center; }
+.o-fav-item .o-search-opt { flex: 1; min-width: 0; }
+.o-fav-del { border: 0; background: none; cursor: pointer; color: var(--mooduo-text-muted); font-size: 18px; line-height: 1; padding: 2px 8px; border-radius: 6px; }
+.o-fav-del:hover { color: var(--mooduo-danger, #b42318); background: var(--mooduo-bg); }
+.o-fav-form { display: grid; gap: 8px; padding: 8px 4px 4px; }
+.o-fav-form input[type="text"] { height: 32px; padding: 0 8px; border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md); }
+.o-fav-form label { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.o-fav-erro { margin: 0; color: var(--mooduo-danger, #b42318); font-size: 13px; }
+
+dialog.o-filtro { width: min(720px, 94vw); padding: 0; }
+.o-filtro-corpo { padding: 12px 20px 8px; }
+.o-filtro-regra { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
+.o-filtro-regra select, .o-filtro-regra input { height: 34px; padding: 0 8px; font-size: 13px; background: var(--mooduo-surface);
+  border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md); }
+.o-filtro-regra > select:first-child { flex: 1 1 200px; min-width: 0; }
+.o-filtro-regra > select:nth-child(2) { flex: 0 0 170px; }
+.o-filtro-valor { flex: 1 1 200px; display: flex; min-width: 0; }
+.o-filtro-valor select, .o-filtro-valor input { width: 100%; }
+.o-filtro-x { border: 0; background: none; cursor: pointer; color: var(--mooduo-text-muted); font-size: 20px; padding: 0 6px; }
+.o-filtro-x:hover { color: var(--mooduo-danger, #b42318); }
+dialog.o-filtro footer { display: flex; gap: 8px; padding: 12px 20px 16px; }
+dialog.o-filtro > header { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px 4px; }
+dialog.o-filtro > header h2 { margin: 0; font-size: 1.15rem; font-weight: 600; }
+dialog.o-filtro .o-busca-x { border: 0; background: none; width: 36px; height: 36px; border-radius: var(--mooduo-radius-md); font-size: 22px; line-height: 1; cursor: pointer; color: var(--mooduo-text-muted); }
+dialog.o-filtro .o-busca-x:hover { color: var(--mooduo-text); background: var(--mooduo-bg); }
+.o-busca-campo { padding: 6px 20px; font-size: 13px; color: var(--mooduo-text-muted); background: var(--mooduo-bg); border-bottom: 1px solid var(--mooduo-border); }
+.o-busca-campo b { color: var(--mooduo-text); }
+.o-busca-campo button { border: 0; background: none; cursor: pointer; color: var(--mooduo-text-muted); font-size: 16px; padding: 0 4px; }
+.o-busca-campo button:hover { color: var(--mooduo-danger, #b42318); }
+.o-busca-campo[hidden] { display: none; }

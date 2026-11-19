@@ -1337,6 +1337,7 @@ from .servico_web import router as _servico_router  # noqa: E402
 from .automacao_web import router as _automacao_router  # noqa: E402
 from .logs_web import router as _logs_router  # noqa: E402
 from .devmenu_web import router as _devmenu_router  # noqa: E402
+from .busca_web import router as _busca_router  # noqa: E402
 
 app.include_router(_clientes_router)
 app.include_router(_records_router)
@@ -1351,4 +1352,5 @@ app.include_router(_financeiro_router)
 app.include_router(_servico_router)
 app.include_router(_logs_router)
 app.include_router(_devmenu_router)
+app.include_router(_busca_router)
 app.include_router(_pdv_router)

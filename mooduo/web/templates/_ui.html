@@ -109,7 +109,7 @@
 
 {% macro searchview(action, q, facets, filter_options=[], selected=[], group_options=[], group='', hidden={}, placeholder='Buscar…', custom_filters=None, period=None, links=None) -%}
 <div class="o-searchview" data-searchview>
-  <form class="o-search-input" method="get" action="{{ action }}" role="search">
+  <form class="o-search-input" method="get" action="{{ action }}" role="search"{% if busca_campos %} data-campos="{{ busca_campos|tojson|forceescape }}"{% endif %}>
     {{ icon('search', 'o-search-ico') }}
     {% for f in facets %}
       <span class="o-facet o-facet-{{ f.kind }}">
@@ -120,6 +120,7 @@
     {% endfor %}
     {% for k, v in hidden.items() %}{% if v is string %}{% if v %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% else %}{% for x in v %}<input type="hidden" name="{{ k }}" value="{{ x }}">{% endfor %}{% endif %}{% endfor %}
     <input type="search" name="q" value="" data-q="{{ q or '' }}" placeholder="{{ placeholder if not facets else '' }}" aria-label="{{ placeholder }}" autocomplete="off">
+    <ul class="o-search-sug" data-sug role="listbox" hidden></ul>
     <button type="button" class="o-search-toggle" aria-label="Filtros e agrupamentos" aria-expanded="false" data-search-toggle>{{ icon('chev-down') }}</button>
   </form>
   <div class="o-search-panel" hidden data-search-panel>
@@ -160,6 +161,12 @@
         <span class="o-check"></span>{{ label }}</a>
       {% endfor %}
       {% endif %}
+      {% if filtro_dados %}<hr><a class="o-search-opt" href="#" data-filtro-abrir data-filtro="{{ filtro_dados|forceescape }}"><span class="o-check"></span>Adicionar filtro personalizado</a>{% endif %}
+    </div>
+    {% elif filtro_dados %}
+    <div class="o-search-col">
+      <h3>{{ icon('filter') }} Filtros</h3>
+      <a class="o-search-opt" href="#" data-filtro-abrir data-filtro="{{ filtro_dados|forceescape }}"><span class="o-check"></span>Adicionar filtro personalizado</a>
     </div>
     {% endif %}
     {% if group_options %}
@@ -170,6 +177,26 @@
         <a class="o-search-opt {% if on %}on{% endif %}" href="{{ url_with(request, g=None if on else key) }}">
           <span class="o-check">{% if on %}{{ icon('check') }}{% endif %}</span>{{ label }}</a>
       {% endfor %}
+    </div>
+    {% endif %}
+    {% if favoritos is defined and busca_modelo %}
+    <div class="o-search-col o-search-fav" data-fav data-model="{{ busca_modelo }}">
+      <h3><span class="o-fav-star" aria-hidden="true">★</span> Favoritos</h3>
+      {% for fav in favoritos %}
+      <div class="o-fav-item">
+        <a class="o-search-opt" href="{{ action }}?{{ fav.consulta }}"><span class="o-check"></span>{{ fav.nome }}{% if fav.padrao %} <small class="o-muted">· padrão</small>{% elif fav.compartilhada and not fav.meu %} <small class="o-muted">· compartilhada</small>{% endif %}</a>
+        {% if fav.meu %}<button type="button" class="o-fav-del" data-fav-del="{{ fav.id }}" aria-label="Excluir {{ fav.nome }}" title="Excluir">×</button>{% endif %}
+      </div>
+      {% endfor %}
+      {% if favoritos %}<hr>{% endif %}
+      <button type="button" class="o-search-opt" data-fav-abrir><span class="o-check"></span>Salvar busca atual</button>
+      <div class="o-fav-form" data-fav-form hidden>
+        <input type="text" placeholder="Nome da busca" maxlength="80" data-fav-nome aria-label="Nome da busca">
+        <label><input type="checkbox" data-fav-padrao> Usar por padrão</label>
+        <label><input type="checkbox" data-fav-comp> Compartilhar com todos</label>
+        <button type="button" class="o-btn o-btn-primary" data-fav-salvar>Salvar</button>
+        <p class="o-fav-erro" data-fav-erro hidden></p>
+      </div>
     </div>
     {% endif %}
   </div>

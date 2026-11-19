@@ -568,6 +568,7 @@
   if (document.querySelector(".o-debug-btn")) {       // modo desenvolvedor: baratinha também nas janelas
     var devModal = document.createElement("script"); devModal.src = "/static/devmodal.js"; document.head.appendChild(devModal);
   }
+  var buscaJs = document.createElement("script"); buscaJs.src = "/static/busca.js"; document.head.appendChild(buscaJs);   // busca no padrão do Odoo
   function buscaDialog() {
     if (buscaDlg) return buscaDlg;
     buscaDlg = document.createElement("dialog");

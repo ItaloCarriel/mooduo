@@ -74,10 +74,8 @@ class Ncm(_Cadastro):
     ibs_cbs_classe_tributaria = fields.Char("Classificação tributária (cClassTrib)", help="6 números.")
     cbs_percentual = fields.Numeric("CBS – alíquota (%)", digits=(9, 4))
     cbs_reducao_percentual = fields.Numeric("CBS – redução (%)", digits=(9, 4))
-    ibs_uf_percentual = fields.Numeric("IBS estadual – alíquota (%)", digits=(9, 4))
-    ibs_uf_reducao_percentual = fields.Numeric("IBS estadual – redução (%)", digits=(9, 4))
-    ibs_municipio_percentual = fields.Numeric("IBS municipal – alíquota (%)", digits=(9, 4))
-    ibs_municipio_reducao_percentual = fields.Numeric("IBS municipal – redução (%)", digits=(9, 4))
+    ibs_reducao_percentual = fields.Numeric("IBS – redução (%)", digits=(9, 4),
+                                            help="Redução do IBS para este produto. A alíquota é do cadastro do estado e do município.")
     ibs_observacao = fields.Text("Observação")
 
     @computed("codigo", "descricao")
@@ -583,8 +581,7 @@ def _espelhar_cst(model, vals, rec):
     return vals
 
 
-PERCENTUAIS = ("cbs_percentual", "cbs_reducao_percentual", "ibs_uf_percentual", "ibs_uf_reducao_percentual",
-               "ibs_municipio_percentual", "ibs_municipio_reducao_percentual", "ibpt_aliquota_nacional", "ibpt_aliquota_importada", "pis_percentual_entrada", "cofins_percentual_entrada",
+PERCENTUAIS = ("cbs_percentual", "cbs_reducao_percentual", "ibs_reducao_percentual", "ibpt_aliquota_nacional", "ibpt_aliquota_importada", "pis_percentual_entrada", "cofins_percentual_entrada",
                "ipi_percentual_entrada", "pis_percentual_saida", "cofins_percentual_saida", "icms_aliquota_credito",
                "icms_fecoep_percentual", "icms_st_mva_percentual", "icms_st_aliquota", "mva_original", "mva_4", "mva_7", "mva_12")
 
@@ -625,6 +622,7 @@ Ncm._vals_hooks.append(_classe_tributaria)
 Ncm._vals_hooks.append(_zero_vira_vazio)
 Cest._vals_hooks.append(_zero_vira_vazio)
 Tributacao._vals_hooks.append(_zero_vira_vazio)
+
 Ncm._vals_hooks.append(_espelhar_cst)
 Cest._vals_hooks.append(_espelhar_cst)
 Ncm.write = _ao_mudar_tributacao(Ncm.write)

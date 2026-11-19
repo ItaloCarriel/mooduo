@@ -137,7 +137,7 @@
 {% elif m.ttype == 'boolean' %}<input type="checkbox" name="{{ n }}" value="1" aria-label="{{ G.label(c) }}" {% if v %}checked{% endif %}>
 {% elif c.get('options_from') %}<select name="{{ n }}" aria-label="{{ G.label(c) }}"><option value="">—</option>{% set _ops = G.db_options(c) %}{% for k, lbl in _ops %}<option value="{{ k }}" {% if v == k %}selected{% endif %}>{{ lbl }}</option>{% endfor %}{% if v and v not in (_ops | map('first') | list) %}<option value="{{ v }}" selected>{{ v }}</option>{% endif %}</select>
 {% elif m.ttype == 'selection' %}<select name="{{ n }}" aria-label="{{ G.label(c) }}"><option value="">—</option>{% for k, lbl in m.selection %}<option value="{{ k }}" {% if v == k %}selected{% endif %}>{{ lbl }}</option>{% endfor %}</select>
-{% elif m.ttype == 'many2one' %}{{ rel_box(G.R, 'many2one', m.comodel, G.child._name, c.get('name'), n, [(v, G.display(c, row))] if v else [], false, '', '', '', G.label(c)) }}
+{% elif m.ttype == 'many2one' %}{{ rel_box(G.R, 'many2one', m.comodel, G.child._name, c.get('name'), n, [(v, G.display(c, row))] if v else [], false, (G.name ~ '.' ~ i ~ '.' ~ c.get('uf_field')) if c.get('uf_field') else '', '', '', G.label(c)) }}
 {% else %}<input name="{{ n }}" value="{{ v or '' }}" aria-label="{{ G.label(c) }}" {% if m.ttype in ('monetary','numeric','float','integer') %}inputmode="decimal" class="num"{% endif %}>{% endif %}
 {%- endmacro %}
 

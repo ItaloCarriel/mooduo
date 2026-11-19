@@ -94,6 +94,9 @@ class Estado(_Cadastro):
     aliquota_interna = fields.Numeric(
         "Alíquota interna", digits=(5, 2),
         help="ICMS de uma venda dentro do estado, em percentual. Ex.: 17,5.")
+    ibs_aliquota = fields.Numeric(
+        "Alíquota do IBS estadual (%)", digits=(9, 4),
+        help="Parte estadual do IBS (reforma tributária), definida por cada estado.")
 
 
 class Cidade(_Cadastro):
@@ -110,6 +113,9 @@ class Cidade(_Cadastro):
     estado_id = fields.Many2one("clientes.estado", "Estado", required=True, check_company=True,
                                 help="A cidade fica neste estado, do mesmo país.")
     codigo_ibge = fields.Char("Código IBGE", required=True, help="Sete números do município no IBGE.")
+    ibs_aliquota = fields.Numeric(
+        "Alíquota do IBS municipal (%)", digits=(9, 4),
+        help="Parte municipal do IBS (reforma tributária), definida por cada município.")
 
 
 # Enquanto o padrão do Brasil é gravado, a conferência de país/estado fica para o lote.

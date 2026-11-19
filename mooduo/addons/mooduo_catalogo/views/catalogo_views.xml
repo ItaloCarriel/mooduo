@@ -493,7 +493,7 @@
               </list>
             </field>
           </page>
-          <page name="reforma" string="IBS e CBS">
+                    <page name="reforma" string="IBS e CBS">
             <group name="reforma_g">
               <group name="reforma_a" string="Classificação">
                 <field name="ibs_cbs_cst"/>
@@ -503,17 +503,12 @@
                 <field name="cbs_percentual"/>
                 <field name="cbs_reducao_percentual"/>
               </group>
-              <group name="reforma_ibs_uf" string="IBS estadual">
-                <field name="ibs_uf_percentual"/>
-                <field name="ibs_uf_reducao_percentual"/>
-              </group>
-              <group name="reforma_ibs_mun" string="IBS municipal">
-                <field name="ibs_municipio_percentual"/>
-                <field name="ibs_municipio_reducao_percentual"/>
+              <group name="reforma_ibs" string="IBS (estadual e municipal)">
+                <field name="ibs_reducao_percentual"/>
               </group>
             </group>
             <group name="reforma_obs"><field name="ibs_observacao" placeholder="Base legal, regime específico, notas…"/></group>
-            <p class="o-muted small">Cadastro preparado para a reforma tributária: a CBS é federal; o IBS é estadual e municipal. Ainda não entra no cálculo da entrada.</p>
+            <p class="o-muted small">Preparado para a reforma tributária: a CBS é federal; o IBS é estadual e municipal: a alíquota fica no cadastro do estado e do município, e aqui a redução do produto. Ainda não entra no cálculo da entrada.</p>
           </page>
           <page name="cests" string="CESTs deste NCM">
             <p class="o-muted small">Um NCM pode ter vários CESTs, e um CEST vale para vários NCMs. Escolha pela descrição ou pelo código.</p>

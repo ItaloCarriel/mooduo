@@ -1,0 +1,11 @@
+/* Janela de pagamento (Pagar / Receber) */
+.o-pay-dialog { width: min(640px, 94vw); }
+.o-pay-modal { padding: 0 20px 16px; }
+.o-pay-modal .o-field-editor-head { display: flex; justify-content: space-between; align-items: center; margin: 0 -20px 12px; padding: 12px 20px; }
+.o-pay-modal .o-group { margin-bottom: 14px; }
+.o-field-widget.o-pay-barcode { display: flex; flex-direction: row; gap: 8px; align-items: center; }
+.o-pay-barcode input { flex: 1; min-width: 0; width: auto; }
+.o-pay-barcode .o-btn { flex: 0 0 auto; }
+.o-field-widget .o-pay-radio { display: flex; flex-direction: row; align-items: center; gap: 8px; margin: 2px 0; font-weight: 400; text-align: left; }
+.o-field-widget .o-pay-radio input { width: 16px; height: 16px; flex: 0 0 auto; margin: 0; }
+.o-pay-modal footer { display: flex; gap: 8px; padding-top: 12px; border-top: 1px solid var(--mooduo-border); }

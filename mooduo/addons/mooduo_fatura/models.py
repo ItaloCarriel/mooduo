@@ -389,6 +389,19 @@ class Parcela(_Empresa):
                                help="Conta do parceiro: a receber (venda) ou a pagar (compra).")
     pago = fields.Monetary("Pago", default=0, help="Quanto desta parcela já foi pago ou recebido (baixa parcial).")
     saldo = fields.Monetary("Saldo", default=0, readonly=True, help="O que ainda falta receber ou pagar nesta parcela.")
+    boleto_codigo = fields.Char("Código de barras do boleto", help="Linha digitável ou código de barras do boleto desta parcela.")
+
+
+class ParcelaBoleto(_Empresa):
+    """PDF do boleto da parcela. Fica em tabela própria para a parcela não carregar o arquivo a cada leitura."""
+
+    _name = "fin.parcela_boleto"
+    _description = "PDF do boleto da parcela"
+    _embedded = True
+
+    parcela_id = fields.Many2one("fin.parcela", "Parcela", required=True, check_company=True)
+    nome = fields.Char("Arquivo")
+    pdf = fields.Binary("PDF do boleto")
 
 
 class Linha(_Empresa):

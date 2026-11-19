@@ -22,11 +22,12 @@ models:
   - fin.movimento
   - fin.movimento_linha
   - fin.parcela
+  - fin.parcela_boleto
   - ped.carrinho
   - ped.carrinho_item
 multi_company:
   transactional_models: [fin.diario, fin.banco, fin.conta_bancaria, venda.pedido, venda.item, compra.pedido, compra.item,
-                         fin.movimento, fin.movimento_linha, fin.parcela,
+                         fin.movimento, fin.movimento_linha, fin.parcela, fin.parcela_boleto,
                          ped.carrinho, ped.carrinho_item]
   company_field: company_id
 sync:

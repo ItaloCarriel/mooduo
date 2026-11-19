@@ -280,12 +280,63 @@ def test_baixa_parcial_desconta_do_residual_e_so_fecha_quando_zera(make_env):
         contra = env["fin.movimento_linha"].browse([contra.id])
         assert F.residual_da_linha(env, contra) == D("100.00") and not contra.pagamento_id     # sobrou 100 em aberto
         assert F.contas_em_aberto(env)["receber"]["total"] == D("100.00")
-        with pytest.raises(F.FaturaErro, match="passa do residual"):
+        with pytest.raises(F.FaturaErro, match="conta da diferença"):             # a mais pede a conta de juros/multa
             F.pagar_ou_receber(env, contra.id, dia.id, valor=D("101"))
         F.pagar_ou_receber(env, contra.id, dia.id)                                              # o resto
         contra = env["fin.movimento_linha"].browse([contra.id])
         assert F.residual_da_linha(env, contra) == D("0") and contra.pagamento_id
         assert all(p.situacao == "paga" for p in env["fin.parcela"].search(Filter.eq("movimento_id", fat.id)))
+
+
+def _fatura_a_receber(env, codigo, preco="150"):
+    cli = _cliente(env)
+    prod = _produto(env, codigo, valor_compra=D("4.00"))
+    ped = env["venda.pedido"].create({"parceiro_id": cli.id, "item_ids": [("create", {
+        "produto_id": prod.id, "descricao": "Item", "quantidade": D("1"), "preco_unitario": D(preco)})]})
+    fat = F.lancar(env, F.faturar_venda(env, F.confirmar_venda(env, ped)))
+    busca = Filter.and_(Filter.eq("movimento_id", fat.id), Filter.eq("tipo_linha", "contrapartida"))
+    return fat, list(env["fin.movimento_linha"].search(busca, limit=1))[0]
+
+
+def test_pagar_a_mais_lanca_a_diferenca_na_conta_de_despesa_e_a_menos_pode_virar_desconto(make_env):
+    with make_env("A") as env:
+        dia = F.diarios_de_pagamento(env)[0]
+        despesa = list(env["fin.conta"].search(Filter.eq("tipo", "expense"), limit=1))[0]
+        receita = list(env["fin.conta"].search(Filter.eq("tipo", "income"), limit=1))[0]
+        # recebe R$ 160 de uma parcela de R$ 150: R$ 10 de juros recebidos vão para a conta escolhida (crédito)
+        fat, contra = _fatura_a_receber(env, "DIF-1")
+        with pytest.raises(F.FaturaErro, match="conta da diferença"):
+            F.pagar_ou_receber(env, contra.id, dia.id, valor=D("160"))
+        pag = F.pagar_ou_receber(env, contra.id, dia.id, valor=D("160"), conta_diferenca_id=receita.id)
+        pc = _partidas(env, pag)
+        assert sum(d for _c, d, _k, _t in pc) == sum(k for _c, _d, k, _t in pc) == D("160.00")
+        assert [k for c, _d, k, _t in pc if c == receita.codigo] == [D("10.00")]
+        assert F.residual_da_linha(env, env["fin.movimento_linha"].browse([contra.id])) == D("0")
+        # paga R$ 100 de R$ 150 e dá baixa total: R$ 50 de desconto concedido vão para a conta escolhida (débito)
+        fat, contra = _fatura_a_receber(env, "DIF-2")
+        pag = F.pagar_ou_receber(env, contra.id, dia.id, valor=D("100"), diferenca="baixar", conta_diferenca_id=despesa.id)
+        pc = _partidas(env, pag)
+        assert sum(d for _c, d, _k, _t in pc) == sum(k for _c, _d, k, _t in pc) == D("150.00")
+        assert [d for c, d, _k, _t in pc if c == despesa.codigo] == [D("50.00")]
+        assert all(p.situacao == "paga" for p in env["fin.parcela"].search(Filter.eq("movimento_id", fat.id)))
+        # manter em aberto: só o pago sai do saldo
+        fat, contra = _fatura_a_receber(env, "DIF-3")
+        F.pagar_ou_receber(env, contra.id, dia.id, valor=D("100"))
+        assert F.residual_da_linha(env, env["fin.movimento_linha"].browse([contra.id])) == D("50.00")
+
+
+def test_boleto_da_parcela_guarda_codigo_e_pdf_em_tabela_propria(make_env):
+    with make_env("A") as env:
+        fat, contra = _fatura_a_receber(env, "BOL-1")
+        pid = env["fin.movimento_linha"].browse([contra.id]).parcela_id
+        assert pid and F.boleto_da_parcela(env, pid) == {"codigo": "", "pdf_nome": "", "tem_pdf": False}
+        with pytest.raises(F.FaturaErro, match="PDF"):
+            F.salvar_boleto(env, pid, "123", b"nao e pdf", "x.pdf")
+        F.salvar_boleto(env, pid, "23790.12345  60000.000003", b"%PDF-1.4 teste", "boleto-1.pdf")
+        b = F.boleto_da_parcela(env, pid)
+        assert b == {"codigo": "23790.12345 60000.000003", "pdf_nome": "boleto-1.pdf", "tem_pdf": True}
+        F.salvar_boleto(env, pid, "outro", None, None)                 # trocar só o código mantém o PDF
+        assert F.boleto_da_parcela(env, pid)["tem_pdf"] and F.boleto_da_parcela(env, pid)["codigo"] == "outro"
 
 
 def test_confirmar_pedido_gera_o_carrinho_que_controla_entrega_e_recebimento(make_env):

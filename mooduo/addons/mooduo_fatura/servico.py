@@ -403,10 +403,50 @@ def residual_da_linha(env, ln, mov=None) -> Decimal:
     return ZERO if ln.pagamento_id else (_d(ln.debito) or _d(ln.credito))
 
 
-def pagar_ou_receber(env, linha_id, diario_id, data=None, valor=None):
+def contas_da_diferenca(env) -> list:
+    """Contas de despesa e de receita para lançar a diferença da baixa (juros, multa, desconto…)."""
+    cs = env["fin.conta"].search(Filter.in_("tipo", ["expense", "expense_direct_cost", "income"]), order="codigo", limit=2000)
+    return [c for c in cs if not c.obsoleta]
+
+
+def boleto_da_parcela(env, parcela_id) -> dict:
+    """Código de barras e nome do PDF do boleto da parcela (o arquivo só é lido no download)."""
+    if not parcela_id:
+        return {"codigo": "", "pdf_nome": "", "tem_pdf": False}
+    p = env["fin.parcela"].browse([parcela_id])
+    b = _um(env["fin.parcela_boleto"].search(Filter.eq("parcela_id", parcela_id), limit=1))
+    return {"codigo": (p.boleto_codigo or "") if p else "", "pdf_nome": (b.nome or "boleto.pdf") if b else "",
+            "tem_pdf": bool(b)}
+
+
+def salvar_boleto(env, parcela_id, codigo=None, arquivo=None, nome=None) -> None:
+    """Grava o código de barras e/ou o PDF do boleto na parcela. Sem arquivo novo, o PDF antigo continua."""
+    if not parcela_id:
+        return
+    p = env["fin.parcela"].browse([parcela_id])
+    if not p:
+        raise FaturaErro("Parcela não encontrada.")
+    codigo = " ".join((codigo or "").split())
+    if codigo != (p.boleto_codigo or ""):
+        p.write({"boleto_codigo": codigo or None})
+    if arquivo:
+        if not bytes(arquivo[:5]).startswith(b"%PDF"):
+            raise FaturaErro("O boleto precisa ser um arquivo PDF.")
+        b = _um(env["fin.parcela_boleto"].search(Filter.eq("parcela_id", parcela_id), limit=1))
+        dados = {"nome": (nome or "boleto.pdf")[:120], "pdf": bytes(arquivo)}
+        if b:
+            b.write(dados)
+        else:
+            env["fin.parcela_boleto"].create({"parcela_id": parcela_id, **dados})
+
+
+def pagar_ou_receber(env, linha_id, diario_id, data=None, valor=None, diferenca="aberto", conta_diferenca_id=None):
     """Baixa a linha a pagar ou a receber da fatura com um diário de banco ou caixa, como no Odoo:
     lança no diário a conta do banco contra a conta do parceiro e desconta do saldo da parcela.
-    Sem `valor`, baixa o residual inteiro; com valor menor, a parcela fica aberta com o que sobrou."""
+
+    Sem `valor`, baixa o residual inteiro. Com valor menor, a parcela fica aberta com o que sobrou
+    (`diferenca="aberto"`) ou é baixada por inteiro e a diferença vai para uma conta (`diferenca="baixar"`, desconto).
+    Valor maior que o residual é juros, multa ou acréscimo: a diferença vai para a conta de despesa escolhida."""
     ln = env["fin.movimento_linha"].browse([linha_id])
     if not ln or ln.tipo_linha != "contrapartida":
         raise FaturaErro("Só a linha a pagar ou a receber da fatura pode ser baixada.")
@@ -419,8 +459,15 @@ def pagar_ou_receber(env, linha_id, diario_id, data=None, valor=None):
     valor = _d(valor) if valor not in (None, "") else residual
     if valor <= 0:
         raise FaturaErro("Informe um valor maior que zero.")
-    if valor > residual:
-        raise FaturaErro(f"O valor passa do residual (R$ {residual:,.2f}).".replace(",", "X").replace(".", ",").replace("X", "."))
+    # o que sai do saldo da parcela (aplicado) e o que sobra para a conta da diferença
+    if valor > residual or (valor < residual and diferenca == "baixar"):
+        conta_dif = env["fin.conta"].browse([conta_diferenca_id]) if conta_diferenca_id else None
+        if not conta_dif:
+            raise FaturaErro("Escolha a conta da diferença (juros, multa ou desconto).")
+        aplicado = residual
+    else:
+        conta_dif, aplicado = None, valor
+    dif = valor - aplicado                                  # > 0 acréscimo (juros); < 0 desconto
     dia = env["fin.diario"].browse([diario_id]) if diario_id else None
     if not dia or dia.tipo not in ("banco", "caixa"):
         raise FaturaErro("Escolha o diário de banco ou caixa.")
@@ -438,14 +485,21 @@ def pagar_ou_receber(env, linha_id, diario_id, data=None, valor=None):
         "origem": nome, "ref": f"{'Recebimento' if receber else 'Pagamento'} — {nome}", "valor_total": valor,
     })
     parceiro = {"tipo_linha": "lancamento", "conta_id": ln.conta_id, "parceiro_id": ln.parceiro_id,
-                "nome": ln.nome, "debito": ZERO if receber else valor, "credito": valor if receber else ZERO}
+                "nome": ln.nome, "debito": ZERO if receber else aplicado, "credito": aplicado if receber else ZERO}
     bancaria = {"tipo_linha": "lancamento", "conta_id": banco.id, "parceiro_id": ln.parceiro_id,
                 "nome": dia.nome, "debito": valor if receber else ZERO, "credito": ZERO if receber else valor}
-    pag.write({"linha_ids": [("create", bancaria if receber else parceiro), ("create", parceiro if receber else bancaria)]})
+    novas = [bancaria, parceiro] if receber else [parceiro, bancaria]
+    if conta_dif and dif:
+        # pagar: acréscimo é débito de despesa e desconto é crédito; receber: o contrário
+        no_debito = (dif > 0) != receber
+        novas.append({"tipo_linha": "lancamento", "conta_id": conta_dif.id, "parceiro_id": ln.parceiro_id,
+                      "nome": ("Juros e acréscimos — " if dif > 0 else "Desconto — ") + nome,
+                      "debito": abs(dif) if no_debito else ZERO, "credito": ZERO if no_debito else abs(dif)})
+    pag.write({"linha_ids": [("create", n) for n in novas]})
     pag = lancar(env, env["fin.movimento"].browse([pag.id]))
     # desconta da parcela da linha; sem parcela ligada, das parcelas abertas na ordem
     alvo = [env["fin.parcela"].browse([ln.parcela_id])] if ln.parcela_id else _parcelas_abertas(env, mov)
-    sobra = valor
+    sobra = aplicado
     for p in alvo:
         if sobra <= 0:
             break

@@ -66,7 +66,7 @@
           {% for c in cols %}<td class="{% if L.is_num(c) %}num{% endif %}"{% if extra is not none and L.is_num(c) %} style="white-space: nowrap"{% endif %}>{% if extra is not none and c.get('name') == 'parceiro_id' and not x %}{% else %}{{ arch.cell(c, d, L) }}{% endif %}</td>{% endfor %}
           {% if extra is not none %}
           <td class="num" style="white-space: nowrap">{% if x %}{{ x.residual }}{% endif %}</td>
-          <td class="o-grid-act">{% if x %}{% if x.aberto %}<a class="o-btn o-btn-primary o-btn-sm o-pay-btn" href="{{ cfg.base }}/{{ r.id }}/pagamento">{{ x.acao }}</a>{% elif x.pagamento_id %}<a class="o-badge o-badge-ok" href="/financeiro/movimentos/{{ x.pagamento_id }}">{{ 'Recebido' if x.acao == 'Receber' else 'Pago' }}</a>{% endif %}{% endif %}</td>
+          <td class="o-grid-act">{% if x %}{% if x.aberto %}<a class="o-btn o-btn-primary o-btn-sm o-pay-btn" data-pay-modal href="{{ cfg.base }}/{{ r.id }}/pagamento">{{ x.acao }}</a>{% elif x.pagamento_id %}<a class="o-badge o-badge-ok" href="/financeiro/movimentos/{{ x.pagamento_id }}">{{ 'Recebido' if x.acao == 'Receber' else 'Pago' }}</a>{% endif %}{% endif %}</td>
           {% endif %}
         </tr>
       {% endmacro %}
@@ -92,4 +92,7 @@
   </div>
 {% endif %}
 </div>
+{% if extra is not none %}<dialog class="o-modal o-pay-dialog" id="pay-modal" aria-label="Pagamento"><div data-pay-body></div></dialog>
+<link rel="stylesheet" href="/static/pagamento.css?v={{ version }}">
+<script src="/static/pagamento.js?v={{ version }}" defer></script>{% endif %}
 {% endblock %}

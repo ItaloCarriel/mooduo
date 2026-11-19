@@ -437,6 +437,7 @@
             <field name="vencimento"/>
             <field name="forma_id"/>
             <field name="situacao" readonly="1"/>
+            <field name="boleto_codigo" class="mono"/>
           </group>
         </group>
       </sheet>

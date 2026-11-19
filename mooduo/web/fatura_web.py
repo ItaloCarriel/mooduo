@@ -7,7 +7,7 @@ from decimal import Decimal
 from urllib.parse import quote
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from ..addons.mooduo_fatura.servico import (FaturaErro, cancelar, confirmar_compra, confirmar_venda, estornar_movimento,
                                             faturar_venda, lancar)
@@ -213,8 +213,25 @@ async def gerar_comissao(request: Request):
     return RedirectResponse(destino, status_code=303)
 
 
+def _dec(txt):
+    """Número digitado: aceita 1.234,56 e 1234.56."""
+    t = (txt or "").strip().replace("R$", "").replace(" ", "")
+    if not t:
+        return None
+    t = t.replace(".", "").replace(",", ".") if "," in t else t
+    try:
+        return Decimal(t)
+    except Exception:  # noqa: BLE001
+        raise FaturaErro("Valor inválido.") from None
+
+
+def _txt(v) -> str:
+    return f"{Decimal(v):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
 def _pagamento_ctx(env, rid, **extra):
-    from ..addons.mooduo_fatura.servico import acao_da_linha, diarios_de_pagamento, residual_da_linha, _hoje
+    from ..addons.mooduo_fatura.servico import (acao_da_linha, boleto_da_parcela, contas_da_diferenca, diarios_de_pagamento,
+                                                residual_da_linha, _hoje)
 
     ln = env["fin.movimento_linha"].browse([rid])
     if not ln or ln.tipo_linha != "contrapartida":
@@ -223,11 +240,18 @@ def _pagamento_ctx(env, rid, **extra):
     receber = acao_da_linha(mov.tipo) == "receber"
     conta = env["fin.conta"].browse([ln.conta_id]) if ln.conta_id else None
     parceiro = env["core.parceiro"].browse([ln.parceiro_id]) if ln.parceiro_id else None
-    valor = residual_da_linha(env, ln, mov)
+    parcela = env["fin.parcela"].browse([ln.parcela_id]) if ln.parcela_id else None
+    residual = residual_da_linha(env, ln, mov)
     data = {"acao_titulo": "Receber" if receber else "Pagar", "receber": receber, "fatura_nome": mov.nome or "Fatura",
             "fatura_url": f"/financeiro/movimentos/{mov.id}", "parceiro_nome": parceiro.display_name if parceiro else "",
-            "diarios": diarios_de_pagamento(env), "valor": f"{valor:,.2f}".replace(",", "X").replace(".", ",").replace("X", "."), "residual": brl(valor)[3:] if brl(valor).startswith("R$ ") else brl(valor),
-            "conta_nome": f"{conta.codigo} {conta.nome}" if conta else "", "data": str(_hoje(env)), "diario_sel": "", "error": None}
+            "diarios": diarios_de_pagamento(env), "valor": _txt(residual), "residual": _txt(residual),
+            "residual_num": str(residual), "conta_nome": f"{conta.codigo} {conta.nome}" if conta else "",
+            "data": str(_hoje(env)), "diario_sel": "", "error": None,
+            "parcela_id": str(parcela.id) if parcela else "", "parcela_txt": (
+                f"Parcela {parcela.numero} · vence em {parcela.vencimento.strftime('%d/%m/%Y')}" if parcela else ""),
+            "boleto": boleto_da_parcela(env, ln.parcela_id), "contas_dif": [(str(c.id), f"{c.codigo} {c.nome}")
+                                                                           for c in contas_da_diferenca(env)],
+            "conta_dif_sel": "", "diferenca_sel": "aberto", "fragment": False, "action": f"/financeiro/lancamentos/{rid}/pagamento"}
     data.update(extra)
     return data
 
@@ -247,8 +271,10 @@ def painel_financeiro(request: Request):
 @router.get("/financeiro/lancamentos/{rid}/pagamento", response_class=HTMLResponse)
 def pagamento_form(request: Request, rid: uuid.UUID):
     ctx = load_context(request)
+    modal = request.query_params.get("modal") == "1"
     with env_of(ctx) as env:
-        data = _pagamento_ctx(env, rid)
+        data = _pagamento_ctx(env, rid, fragment=modal,
+                              action=f"/financeiro/lancamentos/{rid}/pagamento" + ("?modal=1" if modal else ""))
         if data is None:
             toast(request, "error", "Só a linha a pagar ou a receber da fatura tem pagamento.")
             return RedirectResponse("/financeiro/movimentos", status_code=303)
@@ -259,29 +285,56 @@ def pagamento_form(request: Request, rid: uuid.UUID):
 async def pagamento_salvar(request: Request, rid: uuid.UUID):
     import datetime as dt
 
-    from ..addons.mooduo_fatura.servico import pagar_ou_receber
+    from ..addons.mooduo_fatura.servico import pagar_ou_receber, salvar_boleto
 
     ctx = load_context(request)
+    modal = request.query_params.get("modal") == "1"
     form = await request.form()
+    so_boleto = form.get("acao") == "boleto"
+    volta = "/financeiro/movimentos"
     try:
+        arquivo = form.get("boleto_pdf")
+        conteudo = await arquivo.read() if arquivo is not None and getattr(arquivo, "filename", "") else b""
         with env_of(ctx) as env:
-            diario = uuid.UUID(form.get("diario_id") or "")
-            dia = dt.date.fromisoformat(form.get("data") or "")
             ln = env["fin.movimento_linha"].browse([rid])
-            volta = f"/financeiro/movimentos/{ln.movimento_id}" if ln else "/financeiro/movimentos"
-            bruto = (form.get("valor") or "").strip()
-            valor = Decimal(bruto.replace(".", "").replace(",", ".")) if bruto else None
-            pagar_ou_receber(env, rid, diario, dia, valor)
+            volta = f"/financeiro/movimentos/{ln.movimento_id}" if ln else volta
+            if ln and ln.parcela_id and ("boleto_codigo" in form or conteudo):     # o boleto fica mesmo se a baixa falhar
+                salvar_boleto(env, ln.parcela_id, form.get("boleto_codigo"), conteudo, getattr(arquivo, "filename", None))
+        if not so_boleto:
+            with env_of(ctx) as env:
+                conta_dif = form.get("conta_diferenca_id") or ""
+                pagar_ou_receber(env, rid, uuid.UUID(form.get("diario_id") or ""), dt.date.fromisoformat(form.get("data") or ""),
+                                 _dec(form.get("valor")), form.get("diferenca") or "aberto",
+                                 uuid.UUID(conta_dif) if conta_dif else None)
     except Exception as exc:  # noqa: BLE001
         with env_of(ctx) as env:
             data = _pagamento_ctx(env, rid, error=str(exc) if isinstance(exc, FaturaErro) else friendly_error(exc),
                                   diario_sel=form.get("diario_id") or "", data=form.get("data") or "",
-                                  valor=form.get("valor") or "")
+                                  valor=form.get("valor") or "", conta_dif_sel=form.get("conta_diferenca_id") or "",
+                                  diferenca_sel=form.get("diferenca") or "aberto", fragment=modal,
+                                  action=f"/financeiro/lancamentos/{rid}/pagamento" + ("?modal=1" if modal else ""))
             if data is None:
                 return RedirectResponse("/financeiro/movimentos", status_code=303)
-            return render(request, "pagamento_form.html", ctx, **data)
-    toast(request, "success", "Baixa feita: o lançamento de banco foi criado e o saldo da parcela foi atualizado.")
-    return RedirectResponse(volta, status_code=303)
+            if form.get("boleto_codigo") is not None:
+                data["boleto"] = {**data["boleto"], "codigo": form.get("boleto_codigo") or ""}
+            resp = render(request, "pagamento_form.html", ctx, **data)
+            resp.status_code = 422
+            return resp
+    toast(request, "success", "Boleto salvo." if so_boleto else
+          "Baixa feita: o lançamento de banco foi criado e o saldo da parcela foi atualizado.")
+    return JSONResponse({"ok": True}) if modal else RedirectResponse(volta, status_code=303)
+
+
+@router.get("/financeiro/parcelas/{pid}/boleto")
+def boleto_pdf(request: Request, pid: uuid.UUID):
+    """Abre o PDF do boleto guardado na parcela."""
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        b = next(iter(env["fin.parcela_boleto"].search(Filter.eq("parcela_id", pid), limit=1)), None)
+        if b is None or not b.pdf:
+            return Response("Esta parcela não tem PDF de boleto.", status_code=404)
+        conteudo, nome = bytes(b.pdf), (b.nome or "boleto.pdf").replace('"', "")
+    return Response(conteudo, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{nome}"'})
 
 
 @router.post("/carrinhos/{rid}/concluir")

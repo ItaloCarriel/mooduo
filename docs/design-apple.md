@@ -91,8 +91,8 @@ Receitas:
 Sem JS novo além de 8 linhas no `spa.js`; sem biblioteca. O CSS (~20 KB somados) vem com cache por versão (`?v=`).
 Nenhum handler novo; nada lê layout.
 
-## Escolha de tema pelo usuário
+## Tema do usuário
 
-Em **Configurações → Geral → Aparência** a pessoa escolhe Automático (segue o sistema), Claro ou Escuro.
-A escolha fica em `localStorage["mooduo-theme"]` (por navegador) e vira `data-theme` no `<html>`.
-`static/tema.js` é um script pequeno e síncrono no `<head>`: aplica o tema antes da primeira pintura (sem piscar) e cuida dos botões da tela de Configurações. Os ouvintes ficam no `<html>` para sobreviver à troca de tela do `spa.js`.
+No **cadastro do usuário** (Configurações → Usuários e Empresas → Usuários) o campo **Tema** tem Automático (segue o sistema),
+Claro e Escuro. Fica em `core_user.tema` e o servidor escreve `data-theme` no `<html>` já na resposta, então não há flash.
+O `spa.js` copia o atributo ao trocar de tela, para valer logo depois de salvar. Sem o atributo, vale `prefers-color-scheme`.

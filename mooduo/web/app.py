@@ -273,7 +273,7 @@ def load_context(request: Request) -> dict:
     if not uid:
         raise NotLogged()
     with db.init_pool().connection() as conn:
-        user = conn.execute("SELECT id, login, nome, company_id, is_admin FROM core_user WHERE id=%s AND ativo",
+        user = conn.execute("SELECT id, login, nome, company_id, is_admin, tema FROM core_user WHERE id=%s AND ativo",
                             (uid,)).fetchone()
         if not user:
             request.session.clear()
@@ -312,7 +312,7 @@ def load_context(request: Request) -> dict:
         modo, visible = "", [active]
     info = {c[0]: c for c in companies}
     return {
-        "user": {"id": user[0], "login": user[1], "nome": user[2], "is_admin": bool(user[4])},
+        "user": {"id": user[0], "login": user[1], "nome": user[2], "is_admin": bool(user[4]), "tema": user[5] or "system"},
         "companies": [{"id": cid, "nome": info[cid][1], "cnpj": info[cid][2], "segmento": info[cid][3],
                        "nivel": nivel, "visivel": cid in visible} for cid, _n, nivel, _p in tree],
         "company_id": active,

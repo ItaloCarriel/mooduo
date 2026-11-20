@@ -358,6 +358,8 @@ class User(Model):
     ativo = fields.Boolean("Ativo", default=True)
     is_admin = fields.Boolean("Administrador", default=False,
                               help="Pode mudar Configurações, empresas e usuários.")
+    tema = fields.Selection([("system", "Automático (segue o sistema)"), ("light", "Claro"), ("dark", "Escuro")],
+                            "Tema", default="system", help="Aparência do Mooduo para este usuário.")
 
     @computed("nome", "login")
     def _compute_display_name(self):

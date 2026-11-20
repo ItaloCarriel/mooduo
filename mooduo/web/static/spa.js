@@ -94,6 +94,8 @@
         teardown();
         var novo = document.importNode(doc.body, true);
         document.title = doc.title;
+        var tema = doc.documentElement.getAttribute("data-theme");     // o tema do usuário pode mudar ao salvar o cadastro
+        if (tema) document.documentElement.setAttribute("data-theme", tema); else document.documentElement.removeAttribute("data-theme");
         document.body.replaceWith(novo);
         if (push === true) history.pushState({ y: 0 }, "", res[0]);
         else if (res[0] !== location.href) history.replaceState(history.state, "", res[0]);

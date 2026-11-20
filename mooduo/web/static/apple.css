@@ -202,21 +202,3 @@ dialog.o-modal::backdrop { background: var(--mooduo-overlay); }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
   .o-sync-syncing .o-sync-ico .o-icon, .spinner { animation-duration: 1.6s !important; animation-iteration-count: infinite !important; }
 }
-
-/* ---------------------------------------------------------------- Configurações: escolha de aparência */
-.o-theme-choice { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
-.o-theme-choice label { cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 8px; font-weight: 500; }
-.o-theme-choice input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.o-theme-swatch { width: 112px; height: 72px; border-radius: var(--radius-l); border: 2px solid var(--mooduo-border); overflow: hidden; display: grid; grid-template-rows: 14px 1fr; background: #F5F5F7; transition: transform var(--dur-tap) var(--ease-standard); }
-.o-theme-swatch::before { content: ""; background: #FFFFFF; border-bottom: 1px solid #E1E1E6; }
-.o-theme-swatch i { display: block; margin: 8px; border-radius: var(--radius-s); background: #FFFFFF; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
-.o-theme-dark { background: #121214; border-color: #38383A; }
-.o-theme-dark::before { background: #1C1C1E; border-bottom-color: #38383A; }
-.o-theme-dark i { background: #2C2C2E; box-shadow: none; }
-.o-theme-system { background: linear-gradient(115deg, #F5F5F7 50%, #121214 50%); }
-.o-theme-system::before { background: linear-gradient(115deg, #FFFFFF 50%, #1C1C1E 50%); }
-.o-theme-system i { background: linear-gradient(115deg, #FFFFFF 50%, #2C2C2E 50%); }
-.o-theme-choice label:active .o-theme-swatch { transform: scale(var(--press-scale)); }
-.o-theme-choice input:checked + .o-theme-swatch { border-color: var(--mooduo-primary); box-shadow: var(--focus-ring); }
-.o-theme-choice input:checked ~ span { color: var(--mooduo-primary); font-weight: 600; }
-.o-theme-choice input:focus-visible + .o-theme-swatch { border-color: var(--mooduo-focus); }

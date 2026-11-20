@@ -69,23 +69,6 @@
 
       {% if s.key == 'geral' %}
       <div class="o-setting-group" data-settings-group>
-        <h3>Aparência</h3>
-        <div class="o-settings-grid">
-          <div class="o-setting-box o-setting-theme" style="grid-column: 1 / -1; border-right: 0" data-search="aparência tema modo claro escuro sistema automático noite">
-            <div class="o-setting-right">
-              <div class="o-setting-label">Tema</div>
-              <div class="o-setting-help">Escolha como o Mooduo aparece. “Automático” acompanha o claro e o escuro do seu aparelho. A escolha vale só neste navegador e é aplicada na hora.</div>
-              <div class="o-theme-choice" role="radiogroup" aria-label="Tema">
-                <label><input type="radio" name="mooduo-theme" value="system" form="sem-form"><span class="o-theme-swatch o-theme-system" aria-hidden="true"><i></i></span><span>Automático</span></label>
-                <label><input type="radio" name="mooduo-theme" value="light" form="sem-form"><span class="o-theme-swatch" aria-hidden="true"><i></i></span><span>Claro</span></label>
-                <label><input type="radio" name="mooduo-theme" value="dark" form="sem-form"><span class="o-theme-swatch o-theme-dark" aria-hidden="true"><i></i></span><span>Escuro</span></label>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="o-setting-group" data-settings-group>
         <h3>Empresa ativa</h3>
         <div class="o-settings-grid">
           <div class="o-setting-box" data-search="empresa razão social cnpj {{ company.razao_social }} {{ company.cnpj }}">

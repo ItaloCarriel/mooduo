@@ -1,0 +1,233 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Frete: frota, condutores e viagens. A viagem é o que o MDF-e manifesta; o MDF-e sai pelo emissor fiscal. -->
+<mooduo>
+  <!-- ===================================================================== Viagem -->
+  <view id="mooduo_frete.viagem_form" model="frete.viagem" type="form" priority="10">
+    <form string="Viagem">
+      <sheet>
+        <div class="oe_title"><h1><field name="nome" readonly="1" placeholder="Número ao salvar"/></h1></div>
+        <group name="topo">
+          <group name="quem" string="Operação">
+            <field name="tp_emit" readonly="estado and estado != 'rascunho'"/>
+            <field name="tp_transp" readonly="estado and estado != 'rascunho'" showif="tp_emit!=2"/>
+            <field name="estado" readonly="1"/>
+            <field name="inicio_viagem" readonly="estado and estado != 'rascunho'"/>
+          </group>
+          <group name="rota" string="Rota">
+            <field name="uf_ini" readonly="estado and estado != 'rascunho'"/>
+            <field name="cidade_carga_id" readonly="estado and estado != 'rascunho'"/>
+            <field name="uf_fim" readonly="estado and estado != 'rascunho'"/>
+          </group>
+        </group>
+        <notebook>
+          <page name="docs" string="Documentos">
+            <field name="doc_ids" readonly="estado and estado != 'rascunho'" row_modal="1">
+              <list>
+                <field name="emitido_id"/>
+                <field name="tipo"/>
+                <field name="chave"/>
+                <field name="municipio"/>
+                <field name="cod_municipio"/>
+                <field name="valor"/>
+                <field name="peso"/>
+              </list>
+            </field>
+            <group name="carga" string="Carga">
+              <group name="carga_a">
+                <field name="valor_carga" readonly="estado and estado != 'rascunho'"/>
+                <field name="peso_carga" readonly="estado and estado != 'rascunho'"/>
+                <field name="unidade" readonly="estado and estado != 'rascunho'"/>
+              </group>
+              <group name="carga_b">
+                <field name="produto" readonly="estado and estado != 'rascunho'"/>
+                <field name="tp_carga" readonly="estado and estado != 'rascunho'"/>
+                <field name="ncm" readonly="estado and estado != 'rascunho'"/>
+              </group>
+            </group>
+          </page>
+          <page name="veiculos" string="Veículo e condutor">
+            <group name="veic">
+              <group name="veic_a" string="Veículos">
+                <field name="veiculo_id" readonly="estado and estado != 'rascunho'"/>
+                <field name="reboque_id" readonly="estado and estado != 'rascunho'"/>
+                <field name="reboque2_id" readonly="estado and estado != 'rascunho'"/>
+                <field name="reboque3_id" readonly="estado and estado != 'rascunho'"/>
+              </group>
+              <group name="veic_b" string="Condutores">
+                <field name="condutor_id" readonly="estado and estado != 'rascunho'"/>
+                <field name="condutor2_id" readonly="estado and estado != 'rascunho'"/>
+              </group>
+            </group>
+          </page>
+          <page name="contrato" string="Frete, CIOT e pedágio" showif="tp_emit!=2">
+            <group name="ct">
+              <group name="ct_a" string="Transportador">
+                <field name="rntrc" readonly="estado and estado != 'rascunho'"/>
+                <field name="ciot" readonly="estado and estado != 'rascunho'"/>
+                <field name="ciot_responsavel" readonly="estado and estado != 'rascunho'"/>
+                <field name="ciot_dispensado" readonly="estado and estado != 'rascunho'"/>
+                <field name="contratante_id" readonly="estado and estado != 'rascunho'"/>
+              </group>
+              <group name="ct_b" string="Pagamento do frete">
+                <field name="contratado_id" readonly="estado and estado != 'rascunho'"/>
+                <field name="valor_frete" readonly="estado and estado != 'rascunho'"/>
+                <field name="pix" readonly="estado and estado != 'rascunho'"/>
+                <field name="a_prazo" readonly="estado and estado != 'rascunho'"/>
+                <field name="vencimento" readonly="estado and estado != 'rascunho'" showif="a_prazo=true"/>
+                <field name="adiantamento" readonly="estado and estado != 'rascunho'"/>
+              </group>
+            </group>
+            <group name="vp">
+              <group name="vp_a" string="Vale-pedágio">
+                <field name="vale_fornecedor" readonly="estado and estado != 'rascunho'"/>
+                <field name="vale_valor" readonly="estado and estado != 'rascunho'"/>
+                <field name="vale_numero" readonly="estado and estado != 'rascunho'"/>
+                <field name="vale_tipo" readonly="estado and estado != 'rascunho'"/>
+              </group>
+            </group>
+          </page>
+          <page name="seguro" string="Seguro">
+            <group name="sg">
+              <group name="sg_a">
+                <field name="seguradora" readonly="estado and estado != 'rascunho'"/>
+                <field name="seguradora_cnpj" readonly="estado and estado != 'rascunho'"/>
+                <field name="apolice" readonly="estado and estado != 'rascunho'"/>
+                <field name="averbacao" readonly="estado and estado != 'rascunho'"/>
+              </group>
+            </group>
+          </page>
+          <page name="mdfe" string="MDF-e">
+            <group name="md">
+              <group name="md_a">
+                <field name="mdfe_situacao" readonly="1"/>
+                <field name="mdfe_chave" readonly="1" class="mono"/>
+                <field name="mdfe_protocolo" readonly="1"/>
+                <field name="mdfe_motivo" readonly="1"/>
+              </group>
+            </group>
+            <group name="obs">
+              <field name="observacao" readonly="estado and estado != 'rascunho'"/>
+            </group>
+          </page>
+        </notebook>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_frete.viagem_list" model="frete.viagem" type="list" priority="10">
+    <list string="Viagens">
+      <field name="nome" widget="link"/>
+      <field name="tp_emit"/>
+      <field name="uf_ini"/>
+      <field name="uf_fim"/>
+      <field name="veiculo_id"/>
+      <field name="condutor_id"/>
+      <field name="estado"/>
+      <field name="mdfe_situacao"/>
+    </list>
+  </view>
+  <view id="mooduo_frete.viagem_search" model="frete.viagem" type="search" priority="10">
+    <search string="Viagem, veículo ou condutor">
+      <field name="nome"/>
+      <field name="mdfe_chave"/>
+      <filter name="rascunho" string="Rascunho" domain='[["estado","=","rascunho"]]'/>
+      <filter name="emitida" string="Em viagem" domain='[["estado","=","emitida"]]'/>
+      <filter name="encerrada" string="Encerradas" domain='[["estado","=","encerrada"]]'/>
+      <separator/>
+      <filter name="propria" string="Carga própria" domain='[["tp_emit","=","2"]]'/>
+      <filter name="terceiros" string="Frete a terceiros" domain='[["tp_emit","in",["1","3"]]]'/>
+      <separator/>
+      <filter name="group_estado" string="Situação" group_by="estado"/>
+      <filter name="group_veiculo" string="Veículo" group_by="veiculo_id"/>
+      <filter name="group_condutor" string="Condutor" group_by="condutor_id"/>
+    </search>
+  </view>
+
+  <!-- ===================================================================== Veículo -->
+  <view id="mooduo_frete.veiculo_form" model="frete.veiculo" type="form" priority="10">
+    <form string="Veículo da frota">
+      <sheet>
+        <div class="oe_title"><h1><field name="placa" class="mono" placeholder="ABC1D23"/></h1></div>
+        <group name="ve">
+          <group name="ve_a" string="Identificação">
+            <field name="tipo"/>
+            <field name="renavam"/>
+            <field name="uf"/>
+            <field name="interno"/>
+            <field name="ativo"/>
+          </group>
+          <group name="ve_b" string="Características">
+            <field name="tara"/>
+            <field name="cap_kg"/>
+            <field name="cap_m3"/>
+            <field name="tp_rod" showif="tipo=tracao"/>
+            <field name="tp_car"/>
+            <field name="eixos"/>
+          </group>
+        </group>
+        <group name="prop">
+          <group name="prop_a" string="Proprietário">
+            <field name="proprio"/>
+            <field name="prop_parceiro_id" showif="proprio=false"/>
+            <field name="prop_rntrc" showif="proprio=false"/>
+            <field name="prop_tipo" showif="proprio=false"/>
+          </group>
+          <group name="prop_b" string="Observação">
+            <field name="observacao"/>
+          </group>
+        </group>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_frete.veiculo_list" model="frete.veiculo" type="list" priority="10">
+    <list string="Frota">
+      <field name="placa" widget="link"/>
+      <field name="tipo"/>
+      <field name="tp_car"/>
+      <field name="tara"/>
+      <field name="cap_kg"/>
+      <field name="proprio"/>
+      <field name="ativo"/>
+    </list>
+  </view>
+  <view id="mooduo_frete.veiculo_search" model="frete.veiculo" type="search" priority="10">
+    <search string="Placa ou Renavam">
+      <field name="placa"/>
+      <field name="renavam"/>
+      <filter name="tracao" string="Tração" domain='[["tipo","=","tracao"]]'/>
+      <filter name="reboque" string="Reboques" domain='[["tipo","=","reboque"]]'/>
+      <filter name="terceiros" string="De terceiros" domain='[["proprio","=",false]]'/>
+      <filter name="arquivados" string="Inativos" domain='[["ativo","=",false]]'/>
+    </search>
+  </view>
+
+  <!-- ===================================================================== Condutor -->
+  <view id="mooduo_frete.condutor_form" model="frete.condutor" type="form" priority="10">
+    <form string="Condutor">
+      <sheet>
+        <div class="oe_title"><h1><field name="nome" placeholder="Nome completo"/></h1></div>
+        <group name="co">
+          <group name="co_a">
+            <field name="cpf"/>
+            <field name="telefone"/>
+            <field name="ativo"/>
+          </group>
+        </group>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_frete.condutor_list" model="frete.condutor" type="list" priority="10">
+    <list string="Condutores">
+      <field name="nome" widget="link"/>
+      <field name="cpf"/>
+      <field name="telefone"/>
+      <field name="ativo"/>
+    </list>
+  </view>
+  <view id="mooduo_frete.condutor_search" model="frete.condutor" type="search" priority="10">
+    <search string="Nome ou CPF">
+      <field name="nome"/>
+      <field name="cpf"/>
+      <filter name="arquivados" string="Inativos" domain='[["ativo","=",false]]'/>
+    </search>
+  </view>
+</mooduo>

@@ -112,12 +112,19 @@ documentos:
           mdfe: mdfe_v3.00.xsd
           envio: enviMDFe_v3.00.xsd
           retorno_envio: retEnviMDFe_v3.00.xsd
+          retorno: retMDFe_v3.00.xsd                  # recepção síncrona (MDFeRecepcaoSinc)
           proc: procMDFe_v3.00.xsd
           consulta_situacao: consSitMDFe_v3.00.xsd
           status_servico: consStatServMDFe_v3.00.xsd
           nao_encerrados: consMDFeNaoEnc_v3.00.xsd
           evento: eventoMDFe_v3.00.xsd
           proc_evento: procEventoMDFe_v3.00.xsd
+          retorno_evento: retEventoMDFe_v3.00.xsd
+          # detEvento é xs:any (skip) no envelope: o conteúdo de cada evento é validado no seu próprio XSD
+          ev_cancelamento: evCancMDFe_v3.00.xsd
+          ev_encerramento: evEncMDFe_v3.00.xsd
+          ev_inclusao_condutor: evIncCondutorMDFe_v3.00.xsd
+          ev_inclusao_dfe: evInclusaoDFeMDFe_v3.00.xsd
         verificar: true
 
   nfse_nacional:

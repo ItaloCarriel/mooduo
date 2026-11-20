@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}{{ titulo }}{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Frete', '/frete/viagens'), ('Viagens', '/frete/viagens'), (viagem or 'Viagem', '/frete/viagens/' ~ rid), (titulo, None)]) }}</div>
+</div>
+
+<div class="o-content o-form-view">
+  <form class="o-form-renderer o-form-wide" method="post" action="/frete/viagens/{{ rid }}/{{ acao }}"
+        data-confirm="{{ aviso }}" data-confirm-title="{{ rotulo }}?" data-confirm-ok="{{ rotulo }}">
+    <div class="o-form-statusbar">
+      <div class="o-statusbar-buttons">
+        <button class="o-btn o-btn-primary" type="submit">{{ rotulo }}</button>
+        <a class="o-btn o-btn-secondary" href="/frete/viagens/{{ rid }}">Voltar à viagem</a>
+      </div>
+    </div>
+    <div class="o-form-sheet">
+      <div class="o-title o-title-big"><div>
+        <h1><span class="o-readonly">{{ titulo }}</span></h1>
+        <span class="o-title-partner">{{ viagem }}{% if chave %} · <span class="mono">{{ chave }}</span>{% endif %}</span>
+      </div></div>
+      {% if aviso %}<div class="o-alert o-alert-danger" role="status">{{ ui.icon('alert') }}<div>{{ aviso }}</div></div>{% endif %}
+      <div class="o-inner-group">
+        {% for c in campos %}
+        <div class="o-field">
+          <label class="o-label" for="f-{{ c.nome }}">{{ c.rotulo }}</label>
+          <div class="o-field-widget">
+            {% if c.tipo == 'textarea' %}
+            <textarea class="o-input" id="f-{{ c.nome }}" name="{{ c.nome }}" rows="3" maxlength="255" {{ 'required' if c.obrigatorio }}></textarea>
+            {% else %}
+            <input class="o-input" id="f-{{ c.nome }}" name="{{ c.nome }}" type="text" placeholder="{{ c.dica or '' }}" {{ 'required' if c.obrigatorio }}>
+            {% endif %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </form>
+</div>
+{% endblock %}

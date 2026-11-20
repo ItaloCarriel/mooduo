@@ -1,0 +1,24 @@
+name: mooduo_frete
+display_name: "Frete"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
+license: "Proprietary"
+author: "Mooduo"
+category: "Logística"
+summary: "Frete a terceiros e carga própria: frota, condutores e viagens, com emissão e encerramento do MDF-e. O frete recebido (CT-e tomado) fica nas Notas recebidas."
+application: true
+countries: [br]
+runtime: node_only        # certificado A1 e XMLs ficam neste balcão
+depends: [mooduo_core, mooduo_sync, mooduo_settings, mooduo_clientes, mooduo_fiscal_br]
+auto_install: false
+models:
+  - frete.veiculo
+  - frete.condutor
+  - frete.viagem
+  - frete.viagem_doc
+multi_company:
+  transactional_models: [frete.veiculo, frete.condutor, frete.viagem, frete.viagem_doc]
+  company_field: company_id
+sync:
+  contract_version: 1
+  publish: []

@@ -59,6 +59,26 @@ autorizadores:
         status: https://hom.svc.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx
         evento: https://hom.svc.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx
 
+  # MDF-e: autorizador ÚNICO (SVRS, Ambiente Nacional) para todas as UFs. URLs copiadas da Relação de Serviços Web do
+  # Portal do MDF-e (https://dfe-portal.svrs.rs.gov.br/Mdfe/Servicos), conferidas em 20/11/2026.
+  SVRS-MDFE:
+    mdfe:
+      verificado: true
+      conferido_em: "2026-11-20"
+      qrcode: https://dfe-portal.svrs.rs.gov.br/mdfe/qrCode
+      1:
+        autorizacao: https://mdfe.svrs.rs.gov.br/ws/MDFeRecepcaoSinc/MDFeRecepcaoSinc.asmx
+        evento: https://mdfe.svrs.rs.gov.br/ws/MDFeRecepcaoEvento/MDFeRecepcaoEvento.asmx
+        consulta: https://mdfe.svrs.rs.gov.br/ws/MDFeConsulta/MDFeConsulta.asmx
+        status: https://mdfe.svrs.rs.gov.br/ws/MDFeStatusServico/MDFeStatusServico.asmx
+        nao_encerrados: https://mdfe.svrs.rs.gov.br/ws/MDFeConsNaoEnc/MDFeConsNaoEnc.asmx
+      2:
+        autorizacao: https://mdfe-homologacao.svrs.rs.gov.br/ws/MDFeRecepcaoSinc/MDFeRecepcaoSinc.asmx
+        evento: https://mdfe-homologacao.svrs.rs.gov.br/ws/MDFeRecepcaoEvento/MDFeRecepcaoEvento.asmx
+        consulta: https://mdfe-homologacao.svrs.rs.gov.br/ws/MDFeConsulta/MDFeConsulta.asmx
+        status: https://mdfe-homologacao.svrs.rs.gov.br/ws/MDFeStatusServico/MDFeStatusServico.asmx
+        nao_encerrados: https://mdfe-homologacao.svrs.rs.gov.br/ws/MDFeConsNaoEnc/MDFeConsNaoEnc.asmx
+
 # UF -> autorizador por documento. Preencher/conferir com a Relação de Webservices oficial.
 # Rondônia entrou como SVRS para NF-e/NFC-e por conhecimento do desenvolvedor, NÃO conferido (por isso
 # `verificar`): produção só depois de confirmar na relação oficial.

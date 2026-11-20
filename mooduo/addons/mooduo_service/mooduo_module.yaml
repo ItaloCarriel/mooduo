@@ -13,6 +13,10 @@ depends: [mooduo_core, mooduo_sync, mooduo_settings, mooduo_financeiro, mooduo_f
 auto_install: false
 models:
   - svc.situacao
+  - svc.ativo_tipo
+  - svc.ativo_atributo
+  - svc.ativo
+  - svc.tipo
   - svc.equipamento
   - svc.veiculo
   - svc.veiculo_km
@@ -24,7 +28,7 @@ models:
   - svc.item
   - svc.ordem_check
 multi_company:
-  transactional_models: [svc.situacao, svc.equipamento, svc.veiculo, svc.veiculo_km, svc.veiculo_fabricante, svc.veiculo_marca, svc.veiculo_modelo, svc.checklist, svc.ordem, svc.item, svc.ordem_check]
+  transactional_models: [svc.ativo_tipo, svc.ativo_atributo, svc.ativo, svc.tipo, svc.situacao, svc.equipamento, svc.veiculo, svc.veiculo_km, svc.veiculo_fabricante, svc.veiculo_marca, svc.veiculo_modelo, svc.checklist, svc.ordem, svc.item, svc.ordem_check]
   company_field: company_id
 sync:
   contract_version: 1

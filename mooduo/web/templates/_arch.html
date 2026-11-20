@@ -221,9 +221,23 @@
 
 {% macro eval_ro(el, R) %}{{ '1' if R.readonly(el) and el.get('widget') != 'share_toggle' else '' }}{% endmacro %}
 
+{% macro svc_atributos(R, f, editavel) -%}
+{% set defs = R.atributos_defs() %}
+{% if not defs %}<span class="o-readonly o-muted">{{ 'Escolha o tipo, salve e preencha os atributos.' if editavel else '—' }}</span>
+{% else %}<div class="o-attrs">{% for d in defs %}{% set v = R.atributo_valor(d.chave) %}
+  <div class="o-field"><label class="o-label" for="attr-{{ d.chave }}">{{ d.rotulo }}</label><div class="o-field-widget">
+  {% if not editavel %}<span class="o-readonly">{% if d.tipo == 'sim_nao' %}{{ 'Sim' if v else ('Não' if v is not none else '—') }}{% else %}{{ v if v not in (none, '') else '—' }}{% endif %}</span>
+  {% elif d.tipo == 'selecao' %}<select id="attr-{{ d.chave }}" name="attr__{{ d.chave }}" {% if d.obrigatorio %}required{% endif %}><option value="">—</option>{% for o in d.opcoes %}<option value="{{ o }}" {% if v == o %}selected{% endif %}>{{ o }}</option>{% endfor %}</select>
+  {% elif d.tipo == 'sim_nao' %}<input id="attr-{{ d.chave }}" type="checkbox" name="attr__{{ d.chave }}" value="1" {% if v %}checked{% endif %}>
+  {% else %}<input id="attr-{{ d.chave }}" name="attr__{{ d.chave }}" type="{{ 'date' if d.tipo == 'data' else 'text' }}" value="{{ v if v is not none else '' }}"{% if d.tipo == 'numero' %} inputmode="decimal"{% endif %}{% if d.obrigatorio %} required{% endif %}>
+  {% endif %}
+  </div></div>{% endfor %}</div>{% endif %}
+{%- endmacro %}
+
 {% macro widget(el, f, R) -%}
 {% set w = el.get('widget') %}{% set cls = el.get('class') or '' %}{% set ph = el.get('placeholder') or '' %}
-{% if R.readonly(el) %}
+{% if w == 'svc_atributos' %}{{ svc_atributos(R, f, not R.readonly(el)) }}
+{% elif R.readonly(el) %}
   {% if w and w.startswith('dfe_') %}{{ dfe.parte(w, R) }}
   {% elif w == 'situacao' %}{% set v = R.raw(f.name) %}{% if v %}<span class="o-badge o-badge-{{ 'ok' if v == 'Autorizada' else ('err' if v in ('Cancelada', 'Denegada') else 'muted') }}">{{ v }}</span>{% else %}—{% endif %}
   {% elif w == 'cloud_state' %}<span class="o-readonly">{{ ui.cloud_state(R.raw(f.name)) }}</span>

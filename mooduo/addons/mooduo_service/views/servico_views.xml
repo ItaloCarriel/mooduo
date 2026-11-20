@@ -9,6 +9,7 @@
             <field name="parceiro_id" readonly="estado and estado != 'aberta'"/>
             <field name="funcionario_id" readonly="estado and estado != 'aberta'"/>
             <field name="tipo" readonly="estado and estado != 'aberta'"/>
+            <field name="tipo_id" readonly="estado and estado != 'aberta'"/>
             <field name="situacao_id" readonly="1"/>
             <field name="servico_campo" readonly="estado and estado != 'aberta'"/>
           </group>
@@ -22,6 +23,23 @@
           <field name="defeito" readonly="estado and estado != 'aberta'"/>
         </group>
         <notebook>
+          <page name="ativo" string="Ativo" showif="atende=ativo">
+            <group name="at">
+              <group name="at_a" string="Ativo do cliente">
+                <field name="ativo_id" readonly="estado and estado != 'aberta'"/>
+                <field name="equipamento" string="Nome" readonly="estado and estado != 'aberta'"/>
+                <field name="marca" readonly="estado and estado != 'aberta'"/>
+                <field name="modelo" readonly="estado and estado != 'aberta'"/>
+              </group>
+              <group name="at_b" string="Identificação">
+                <field name="numero_serie" string="Identificador" readonly="estado and estado != 'aberta'"/>
+                <field name="ano" readonly="estado and estado != 'aberta'"/>
+              </group>
+            </group>
+            <group name="at_attr" string="Atributos do ativo" class="o-span">
+              <field name="atributos" widget="svc_atributos" nolabel="1" readonly="1"/>
+            </group>
+          </page>
           <page name="veiculo" string="Veículo" showif="atende=veiculo">
             <group name="ve">
               <group name="ve_a" string="Identificação">
@@ -249,6 +267,142 @@
         </div>
       </t>
     </report>
+  </view>
+
+  <view id="mooduo_service.tipo_form" model="svc.tipo" type="form" priority="10">
+    <form string="Tipo de atendimento">
+      <sheet>
+        <group name="tp">
+          <group name="tp_a" string="Identificação">
+            <field name="nome"/>
+            <field name="codigo"/>
+            <field name="tipo_ativo_id"/>
+            <field name="prazo_dias"/>
+            <field name="ativo"/>
+          </group>
+          <group name="tp_b" string="O que este tipo liga">
+            <field name="exige_ativo"/>
+            <field name="exige_checklist"/>
+            <field name="exige_aprovacao"/>
+            <field name="validade_orcamento_dias" showif="exige_aprovacao=1"/>
+            <field name="baixa_estoque"/>
+            <field name="usa_comissao"/>
+          </group>
+        </group>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_service.tipo_list" model="svc.tipo" type="list" priority="10">
+    <list string="Tipos de atendimento">
+      <field name="nome" widget="link"/>
+      <field name="codigo"/>
+      <field name="tipo_ativo_id"/>
+      <field name="exige_ativo"/>
+      <field name="exige_aprovacao"/>
+      <field name="exige_checklist"/>
+      <field name="ativo"/>
+    </list>
+  </view>
+  <view id="mooduo_service.tipo_search" model="svc.tipo" type="search" priority="10">
+    <search string="Buscar tipo de atendimento…">
+      <field name="nome"/>
+      <field name="codigo"/>
+      <filter name="arquivados" string="Inativos" domain='[["ativo","=",false]]'/>
+    </search>
+  </view>
+
+  <view id="mooduo_service.ativo_tipo_form" model="svc.ativo_tipo" type="form" priority="10">
+    <form string="Tipo de ativo">
+      <sheet>
+        <group name="at">
+          <group name="at_a">
+            <field name="nome"/>
+            <field name="codigo"/>
+            <field name="identificador_rotulo"/>
+            <field name="ativo"/>
+          </group>
+        </group>
+        <notebook>
+          <page name="atributos" string="Atributos">
+            <field name="atributo_ids">
+              <list>
+                <field name="sequencia"/>
+                <field name="rotulo"/>
+                <field name="chave"/>
+                <field name="tipo"/>
+                <field name="obrigatorio"/>
+                <field name="opcoes"/>
+              </list>
+            </field>
+          </page>
+        </notebook>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_service.ativo_tipo_list" model="svc.ativo_tipo" type="list" priority="10">
+    <list string="Tipos de ativo">
+      <field name="nome" widget="link"/>
+      <field name="codigo"/>
+      <field name="identificador_rotulo"/>
+      <field name="ativo"/>
+    </list>
+  </view>
+  <view id="mooduo_service.ativo_tipo_search" model="svc.ativo_tipo" type="search" priority="10">
+    <search string="Buscar tipo de ativo…">
+      <field name="nome"/>
+      <field name="codigo"/>
+      <filter name="arquivados" string="Inativos" domain='[["ativo","=",false]]'/>
+    </search>
+  </view>
+
+  <view id="mooduo_service.ativo_form" model="svc.ativo" type="form" priority="10">
+    <form string="Ativo do cliente">
+      <sheet>
+        <group name="av">
+          <group name="av_a" string="Identificação">
+            <field name="nome"/>
+            <field name="cliente_id"/>
+            <field name="tipo_id"/>
+            <field name="identificador" class="mono"/>
+            <field name="ativo"/>
+          </group>
+          <group name="av_b" string="Dados">
+            <field name="marca"/>
+            <field name="modelo"/>
+            <field name="ano"/>
+          </group>
+        </group>
+        <group name="av_attr" string="Atributos do tipo" class="o-span">
+          <field name="atributos" widget="svc_atributos" nolabel="1"/>
+        </group>
+        <group name="av_obs" class="o-span">
+          <field name="observacao"/>
+        </group>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_service.ativo_list" model="svc.ativo" type="list" priority="10">
+    <list string="Ativos dos clientes">
+      <field name="nome" widget="link"/>
+      <field name="cliente_id"/>
+      <field name="tipo_id"/>
+      <field name="identificador"/>
+      <field name="marca"/>
+      <field name="modelo"/>
+    </list>
+  </view>
+  <view id="mooduo_service.ativo_search" model="svc.ativo" type="search" priority="10">
+    <search string="Buscar ativo…">
+      <field name="nome"/>
+      <field name="identificador"/>
+      <field name="marca"/>
+      <field name="modelo"/>
+      <filter name="arquivados" string="Inativos" domain='[["ativo","=",false]]'/>
+      <group>
+        <filter name="por_tipo" string="Tipo de ativo" group_by="tipo_id"/>
+        <filter name="por_cliente" string="Cliente" group_by="cliente_id"/>
+      </group>
+    </search>
   </view>
 
   <view id="mooduo_service.situacao_form" model="svc.situacao" type="form" priority="10">

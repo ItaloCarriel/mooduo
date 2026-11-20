@@ -67,6 +67,118 @@ def _pct(v) -> Decimal:
     return Decimal(str(v or 0))
 
 
+# ---------------------------------------------------------------------------- tipo de atendimento e ativo
+PRESETS_ATIVO = (
+    ("veiculo", "Veículo", "Placa", (
+        ("combustivel", "Combustível", "selecao", False, "Gasolina, Etanol, Flex, Diesel, Elétrico"),
+        ("cor", "Cor", "texto", False, ""),
+        ("quilometragem", "Quilometragem", "numero", False, ""),
+    )),
+    ("aparelho", "Aparelho", "IMEI ou série", (
+        ("acessorios", "Acessórios que acompanham", "texto", False, ""),
+        ("estado_fisico", "Estado físico", "texto", False, ""),
+        ("liga", "Liga", "sim_nao", False, ""),
+    )),
+    ("pet", "Pet", "Microchip", (
+        ("especie", "Espécie", "selecao", True, "Cão, Gato, Outro"),
+        ("raca", "Raça", "texto", False, ""),
+        ("porte", "Porte", "selecao", False, "Pequeno, Médio, Grande"),
+        ("nascimento", "Nascimento", "data", False, ""),
+        ("alergias", "Alergias ou cuidados", "texto", False, ""),
+    )),
+)
+# (código, nome, tipo de ativo, exige ativo, checklist, aprovação, validade, baixa estoque, comissão, prazo)
+PRESETS_TIPO = (
+    ("oficina", "Oficina", "veiculo", True, False, True, 15, True, True, 5),
+    ("assistencia", "Assistência técnica", "aparelho", True, False, True, 7, True, True, 7),
+    ("petshop", "Banho e tosa", "pet", True, False, False, None, True, True, 0),
+)
+
+
+def garantir_tipos(env) -> None:
+    """Tipos de ativo e de atendimento prontos (Oficina, Assistência técnica, Banho e tosa). O usuário edita ou desativa."""
+    if env.company_id is None:
+        return
+    Tipo, Ativo, Atr = env["svc.tipo"], env["svc.ativo_tipo"], env["svc.ativo_atributo"]
+    if Tipo.search_count(Filter.TRUE) or Ativo.search_count(Filter.TRUE):
+        return                                             # já existe cadastro: não recria o que foi apagado
+    por_codigo = {}
+    for codigo, nome, rotulo, atributos in PRESETS_ATIVO:
+        t = Ativo.create({"codigo": codigo, "nome": nome, "identificador_rotulo": rotulo})
+        por_codigo[codigo] = t
+        for i, (chave, rot, tipo, obrig, opcoes) in enumerate(atributos, start=1):
+            Atr.create({"tipo_id": t.id, "sequencia": i * 10, "chave": chave, "rotulo": rot, "tipo": tipo,
+                        "obrigatorio": obrig, "opcoes": opcoes or None})
+    for codigo, nome, ativo_cod, exige, check, aprov, validade, baixa, comis, prazo in PRESETS_TIPO:
+        Tipo.create({"codigo": codigo, "nome": nome, "tipo_ativo_id": por_codigo[ativo_cod].id, "exige_ativo": exige,
+                     "exige_checklist": check, "exige_aprovacao": aprov, "validade_orcamento_dias": validade,
+                     "baixa_estoque": baixa, "usa_comissao": comis, "prazo_dias": prazo})
+
+
+def definicoes_do_tipo(env, tipo_id) -> list[dict]:
+    """Atributos do tipo de ativo, na ordem, prontos para a tela e para validar."""
+    if not tipo_id:
+        return []
+    out = []
+    for a in env["svc.ativo_atributo"].search(Filter.eq("tipo_id", tipo_id), order="sequencia, id", limit=200):
+        opcoes = [x.strip() for x in (a.opcoes or "").split(",") if x.strip()] if a.tipo == "selecao" else []
+        out.append({"chave": a.chave, "rotulo": a.rotulo, "tipo": a.tipo, "obrigatorio": bool(a.obrigatorio), "opcoes": opcoes})
+    return out
+
+
+def _valor_atributo(d: dict, bruto):
+    """Valor do atributo conforme o tipo; vazio vira None. Erro de formato vira OsErro."""
+    if bruto in (None, ""):
+        return None
+    if d["tipo"] == "sim_nao":
+        return bool(bruto) and str(bruto).lower() not in ("0", "false", "nao", "não")
+    texto = str(bruto).strip()
+    if d["tipo"] == "numero":
+        try:
+            return str(Decimal(texto.replace(",", ".")))
+        except Exception:  # noqa: BLE001
+            raise OsErro(f"{d['rotulo']}: informe um número.") from None
+    if d["tipo"] == "data":
+        try:
+            return dt.date.fromisoformat(texto).isoformat()
+        except ValueError:
+            raise OsErro(f"{d['rotulo']}: informe uma data válida.") from None
+    if d["tipo"] == "selecao" and texto not in d["opcoes"]:
+        raise OsErro(f"{d['rotulo']}: escolha uma das opções ({', '.join(d['opcoes'])}).")
+    return texto
+
+
+def validar_atributos(defs: list[dict], bruto: dict | None, exigir: bool = True) -> dict:
+    """Só as chaves que o tipo declara, no formato certo. Obrigatórios faltando viram erro quando ``exigir``."""
+    bruto = bruto or {}
+    out = {}
+    for d in defs:
+        v = _valor_atributo(d, bruto.get(d["chave"]))
+        if v is None or v is False and d["tipo"] != "sim_nao":
+            if exigir and d["obrigatorio"]:
+                raise OsErro(f"{d['rotulo']}: preencha este campo.")
+            continue
+        out[d["chave"]] = v
+    return out
+
+
+def preparar_ativo(model, vals, rec):
+    """O identificador e os atributos seguem o tipo de ativo escolhido."""
+    env = model.env
+    tipo_id = vals.get("tipo_id", rec.tipo_id if rec else None)
+    if "atributos" in vals or ("tipo_id" in vals and rec is None):
+        defs = definicoes_do_tipo(env, tipo_id)
+        bruto = vals.get("atributos") if isinstance(vals.get("atributos"), dict) else (rec.atributos if rec else None)
+        # na criação pela tela os atributos só aparecem depois de salvar o tipo: obrigatório vale ao editar
+        vals["atributos"] = validar_atributos(defs, bruto, exigir=bool(rec) or bool(bruto))
+    return vals
+
+
+def tipo_da_os(env, vals, rec):
+    tid = vals.get("tipo_id", rec.tipo_id if rec else None)
+    return env["svc.tipo"].browse([tid]) if tid else None
+
+
 def garantir_situacoes(env) -> None:
     """As quatro situações da consulta. A cor pode ser trocada no cadastro."""
     Situacao = env["svc.situacao"]
@@ -157,6 +269,9 @@ def preparar_ordem(model, vals, rec):
         return vals
 
     hoje = _hoje(env)
+    tipo = tipo_da_os(env, vals, rec)
+    if tipo and not rec and "atende" not in vals:          # o tipo define o que a OS atende
+        vals["atende"] = "ativo" if (tipo.tipo_ativo_id or vals.get("ativo_id")) else "nenhum"
     if not rec and not vals.get("nome"):
         vals["nome"] = _proximo(env, "svc.ordem", "OS", hoje, codigo="svc.ordem")
     if not vals.get("data_entrada") and not (rec and rec.data_entrada):
@@ -167,6 +282,8 @@ def preparar_ordem(model, vals, rec):
             dias = int(get_value(env, "servicos.prazo_padrao") or 0)
         except Exception:  # noqa: BLE001
             dias = 3
+        if tipo and tipo.prazo_dias is not None:
+            dias = int(tipo.prazo_dias)
         vals["previsao_entrega"] = entrada + dt.timedelta(days=max(dias, 0))
     if not rec and not vals.get("data_situacao"):
         vals["data_situacao"] = hoje
@@ -183,6 +300,19 @@ def preparar_ordem(model, vals, rec):
                         vals[destino] = valor
             if not vals.get("parceiro_id") and not (rec and rec.parceiro_id) and veiculo.cliente_id:
                 vals["parceiro_id"] = veiculo.cliente_id
+    if vals.get("ativo_id"):
+        ativo = env["svc.ativo"].browse([vals["ativo_id"]])
+        if ativo:
+            for origem, destino in (("nome", "equipamento"), ("modelo", "modelo"), ("marca", "marca"), ("ano", "ano"),
+                                    ("identificador", "numero_serie"), ("observacao", "dados_adicionais")):
+                if not vals.get(destino) and not (rec and getattr(rec, destino, None)):
+                    valor = getattr(ativo, origem, None)
+                    if valor not in (None, ""):
+                        vals[destino] = valor
+            if "atributos" not in vals:
+                vals["atributos"] = dict(ativo.atributos or {})
+            if not vals.get("parceiro_id") and not (rec and rec.parceiro_id) and ativo.cliente_id:
+                vals["parceiro_id"] = ativo.cliente_id
     if vals.get("equipamento_id"):
         equip = env["svc.equipamento"].browse([vals["equipamento_id"]])
         if equip:
@@ -219,6 +349,10 @@ def preparar_ordem(model, vals, rec):
         vals["data_situacao"] = hoje
 
     atende = vals.get("atende", rec.atende if rec else None) or "veiculo"
+    ativo_os = vals.get("ativo_id", rec.ativo_id if rec else None)
+    if atende == "ativo" and tipo and tipo.exige_ativo and not ativo_os and (not rec or "ativo_id" in vals or "atende" in vals):
+        nome_ativo = (tipo.tipo_ativo_id and env["svc.ativo_tipo"].browse([tipo.tipo_ativo_id]).nome) or "ativo"
+        raise OsErro(f"Neste tipo de atendimento, informe o {nome_ativo.lower()}.")
     if atende == "veiculo" and not veiculo_id and (not rec or "veiculo_id" in vals or "atende" in vals or not rec.veiculo_id):
         raise OsErro("Na oficina, informe o veículo.")
     if _cfg_bool(env, "servicos.equipamento_do_cadastro", False) and atende == "equipamento" and not equip_id and (not rec or "equipamento_id" in vals):
@@ -397,10 +531,17 @@ def abrir_checklist(env, ordem):
     return env["svc.ordem"].browse([ordem.id])
 
 
+def _tipo_da_ordem(env, ordem):
+    return env["svc.tipo"].browse([ordem.tipo_id]) if getattr(ordem, "tipo_id", None) else None
+
+
 def lancar_comissao(env, ordem):
     """Copia a comissão do funcionário: venda na peça, serviço na mão de obra."""
     ordem = env["svc.ordem"].browse([ordem.id])
     _exigir_aberta(ordem)
+    tipo = _tipo_da_ordem(env, ordem)
+    if tipo and not tipo.usa_comissao:
+        raise OsErro("Este tipo de atendimento não paga comissão ao técnico.")
     if not ordem.funcionario_id:
         raise OsErro("Informe o funcionário para lançar a comissão.")
     func = env["core.parceiro"].browse([ordem.funcionario_id])
@@ -486,6 +627,9 @@ def _nao_desconta(env, produto_id) -> bool:
 def _baixar_estoque(env, ordem) -> None:
     if ordem.estoque_baixado or "estoque.movimento" not in env:
         return
+    tipo = _tipo_da_ordem(env, ordem)
+    if tipo and not tipo.baixa_estoque:
+        return                                             # este tipo de atendimento não mexe no estoque
     ponto = _ponto_existente(env)
     movs = []
     agora = clock.now()
@@ -542,6 +686,11 @@ def receber(env, ordem):
     itens = _itens(env, ordem)
     if not itens:
         raise OsErro("Inclua pelo menos uma peça ou um serviço.")
+    tipo = _tipo_da_ordem(env, ordem)
+    if tipo and tipo.exige_checklist:
+        marcas = list(env["svc.ordem_check"].search(Filter.eq("ordem_id", ordem.id), limit=500))
+        if not marcas or any(not m.feito for m in marcas):
+            raise OsErro("Este tipo de atendimento exige o checklist todo marcado antes de receber.")
     conta_serv = _conta_servico(env)
     linhas = []
     for i, it in enumerate(itens, start=1):

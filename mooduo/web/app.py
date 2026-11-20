@@ -618,7 +618,10 @@ APPS: list[dict] = [
     {"key": "servicos", "name": "Serviços", "href": "/servicos", "module": "mooduo_service",
      "prefixes": ("/servicos",), "menus": [
          ("Ordens de serviço", "/servicos"),
-         ("Tabelas", [("Situações", "/servicos/situacoes"),
+         ("Tabelas", [("Tipos de atendimento", "/servicos/tipos"),
+                      ("Tipos de ativo", "/servicos/tipos-ativo"),
+                      ("Ativos dos clientes", "/servicos/ativos"),
+                      ("Situações", "/servicos/situacoes"),
                       ("Veículos", "/servicos/veiculos"),
                      ("Modelos de veículo", "/servicos/veiculos/modelos"),
                      ("Marcas de veículo", "/servicos/veiculos/marcas"),

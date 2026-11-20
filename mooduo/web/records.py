@@ -200,6 +200,18 @@ CONFIG.update({
                     ("Lista agrupada", "/servicos/listas/cliente"),
                     ("Lista por funcionário", "/servicos/listas/funcionario")],
         stages=[("aberta", "Aberta"), ("fechada", "Fechada"), ("cancelada", "Cancelada")]),
+    "svc.tipo": _fin(
+        "/servicos/tipos", "Tipos de atendimento", "tipo de atendimento", "tipos de atendimento", "Cadastrar tipo",
+        app="servicos", active_field="ativo",
+        empty_text="Cada tipo (oficina, assistência técnica, banho e tosa…) liga ou desliga o que a OS exige."),
+    "svc.ativo_tipo": _fin(
+        "/servicos/tipos-ativo", "Tipos de ativo", "tipo de ativo", "tipos de ativo", "Cadastrar tipo de ativo",
+        app="servicos", active_field="ativo",
+        empty_text="Veículo, aparelho, pet… cada tipo tem o seu identificador e os seus atributos."),
+    "svc.ativo": _fin(
+        "/servicos/ativos", "Ativos dos clientes", "ativo do cliente", "ativos dos clientes", "Cadastrar ativo",
+        app="servicos", active_field="ativo",
+        empty_text="O que o cliente traz para atendimento: veículo, aparelho, pet…"),
     "svc.situacao": _fin(
         "/servicos/situacoes", "Situações", "situação", "situações", "Cadastrar situação", female=True,
         app="servicos", active_field="ativo",
@@ -1310,7 +1322,7 @@ for _model in ("fiscal.ncm", "fiscal.cest", "fiscal.grupo_tributacao", "catalogo
                "clientes.classe", "clientes.grupo",
                "clientes.classe_fiscal", "clientes.avulso", "clientes.pais", "clientes.estado",
                "clientes.cidade", "fin.grupo_conta", "fin.conta", "venda.pedido", "compra.pedido",
-               "fin.movimento", "ped.carrinho", "fin.banco", "fin.conta_bancaria", "fin.diario", "fin.movimento_linha", "fin.parcela", "svc.ordem", "svc.situacao", "svc.veiculo", "svc.veiculo_modelo", "svc.veiculo_marca", "svc.veiculo_fabricante", "svc.equipamento", "svc.checklist"):
+               "fin.movimento", "ped.carrinho", "fin.banco", "fin.conta_bancaria", "fin.diario", "fin.movimento_linha", "fin.parcela", "svc.ordem", "svc.tipo", "svc.ativo_tipo", "svc.ativo", "svc.situacao", "svc.veiculo", "svc.veiculo_modelo", "svc.veiculo_marca", "svc.veiculo_fabricante", "svc.equipamento", "svc.checklist"):
     _routes(_model, CONFIG[_model]["base"])
 
 
@@ -1346,9 +1358,16 @@ def _garantir_checklist(env):
 
 
 def _garantir_servicos(env):
-    from ..addons.mooduo_service.servico import garantir_servico_padrao
+    from ..addons.mooduo_service.servico import garantir_servico_padrao, garantir_tipos
 
     garantir_servico_padrao(env)
+    garantir_tipos(env)
+
+
+for _m in ("svc.tipo", "svc.ativo_tipo", "svc.ativo"):
+    if _m in CONFIG:
+        CONFIG[_m]["antes_form"] = _garantir_servicos
+        CONFIG[_m]["antes_lista"] = _garantir_servicos
 
 
 if "svc.ordem" in CONFIG:

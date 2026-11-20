@@ -14,7 +14,10 @@ from mooduo.orm import Filter, Model, computed, fields, post_write_hooks
 
 FASES = [("aberta", "Aberta"), ("fechada", "Fechada"), ("cancelada", "Cancelada")]
 TIPOS_OS = [("servico", "Serviço"), ("orcamento", "Orçamento"), ("garantia", "Garantia")]
-ATENDE = [("veiculo", "Veículo"), ("equipamento", "Equipamento")]
+ATENDE = [("veiculo", "Veículo"), ("equipamento", "Equipamento"), ("ativo", "Ativo do cliente"),
+          ("nenhum", "Sem ativo")]
+TIPOS_ATRIBUTO = [("texto", "Texto"), ("numero", "Número"), ("data", "Data"), ("selecao", "Lista de opções"),
+                  ("sim_nao", "Sim ou não")]
 TIPOS_ITEM = [("peca", "Peça"), ("servico", "Serviço")]
 DOMINIO_FUNCIONARIO = [["ativo", "=", True], ["eh_funcionario", "=", True]]
 _LIBERA = {
@@ -243,6 +246,88 @@ class VeiculoKm(_Empresa):
     quilometragem = fields.Integer("Quilometragem", required=True)
 
 
+class AtivoTipo(_Empresa):
+    """Tipo de ativo atendido (Veículo, Aparelho, Pet…): define o rótulo do identificador e os atributos próprios."""
+
+    _name = "svc.ativo_tipo"
+    _description = "Tipo de ativo"
+    _order = "nome"
+    _rec_name = "nome"
+
+    codigo = fields.Char("Código", required=True)
+    nome = fields.Char("Tipo de ativo", required=True)
+    identificador_rotulo = fields.Char("Rótulo do identificador", help="Ex.: Placa, IMEI, Microchip.")
+    ativo = fields.Boolean("Ativo", default=True)
+    atributo_ids = fields.One2many("svc.ativo_atributo", "tipo_id", "Atributos", editable=True)
+
+
+class AtivoAtributo(_Empresa):
+    """Um atributo próprio do tipo de ativo (ex.: Espécie do pet, Cor do veículo)."""
+
+    _name = "svc.ativo_atributo"
+    _description = "Atributo do tipo de ativo"
+    _order = "sequencia, id"
+    _embedded = True
+
+    tipo_id = fields.Many2one("svc.ativo_tipo", "Tipo de ativo", required=True)
+    sequencia = fields.Integer("Ordem", default=10)
+    chave = fields.Char("Chave", required=True, help="Nome interno, sem espaço. Ex.: especie.")
+    rotulo = fields.Char("Rótulo", required=True)
+    tipo = fields.Selection(TIPOS_ATRIBUTO, "Tipo de dado", required=True, default="texto")
+    obrigatorio = fields.Boolean("Obrigatório")
+    opcoes = fields.Char("Opções", help="Para lista de opções: separe por vírgula. Ex.: Cão, Gato, Outro.")
+
+
+class Ativo(_Empresa):
+    """O que o cliente traz para atendimento: veículo, aparelho, pet… Os atributos extras seguem o tipo."""
+
+    _name = "svc.ativo"
+    _description = "Ativo do cliente"
+    _order = "nome"
+    _rec_name = "nome"
+
+    cliente_id = fields.Many2one("core.parceiro", "Cliente", check_company=True)
+    tipo_id = fields.Many2one("svc.ativo_tipo", "Tipo de ativo", check_company=True, domain=[["ativo", "=", True]])
+    nome = fields.Char("Nome", required=True)
+    identificador = fields.Char("Identificador", help="Placa, IMEI, microchip… O rótulo vem do tipo de ativo.")
+    marca = fields.Char("Marca")
+    modelo = fields.Char("Modelo")
+    ano = fields.Integer("Ano")
+    observacao = fields.Text("Observação")
+    atributos = fields.Json("Atributos")
+    ativo = fields.Boolean("Ativo", default=True)
+
+    @staticmethod
+    def atributos_defs(env, values):
+        from .servico import definicoes_do_tipo
+
+        return definicoes_do_tipo(env, values.get("tipo_id"))
+
+
+class Tipo(_Empresa):
+    """Tipo de atendimento: o perfil do negócio (oficina, assistência técnica, banho e tosa…) e o que ele liga."""
+
+    _name = "svc.tipo"
+    _description = "Tipo de atendimento"
+    _order = "nome"
+    _rec_name = "nome"
+
+    codigo = fields.Char("Código", required=True)
+    nome = fields.Char("Tipo de atendimento", required=True)
+    ativo = fields.Boolean("Ativo", default=True)
+    tipo_ativo_id = fields.Many2one("svc.ativo_tipo", "Tipo de ativo atendido", check_company=True,
+                                    help="O que o cliente traz: veículo, aparelho, pet. Vazio: a OS não leva ativo.")
+    exige_ativo = fields.Boolean("Exige o ativo na OS", help="A OS só abre com o ativo do cliente escolhido.")
+    exige_checklist = fields.Boolean(
+        "Checklist obrigatório", help="Para receber, o checklist precisa existir e estar todo marcado.")
+    exige_aprovacao = fields.Boolean(
+        "Orçamento com aprovação do cliente", help="Para executar, o cliente precisa aprovar o orçamento.")
+    validade_orcamento_dias = fields.Integer("Validade do orçamento (dias)")
+    baixa_estoque = fields.Boolean("Baixa o estoque das peças", default=True)
+    usa_comissao = fields.Boolean("Comissão do técnico", default=True)
+    prazo_dias = fields.Integer("Prazo padrão (dias)", help="Vazio: vale o prazo da configuração de Serviços.")
+
+
 class Checklist(_Empresa):
     """Item de checklist: descrição e grupo. Inativo não entra em OS nova."""
 
@@ -277,6 +362,9 @@ class Ordem(_Empresa):
         help="Na oficina a OS é do veículo. Equipamento fica para aparelho.")
     veiculo_id = fields.Many2one(
         "svc.veiculo", "Veículo cadastrado", check_company=True, domain=[["ativo", "=", True]])
+    tipo_id = fields.Many2one("svc.tipo", "Tipo de atendimento", check_company=True, domain=[["ativo", "=", True]])
+    ativo_id = fields.Many2one("svc.ativo", "Ativo do cliente", check_company=True, domain=[["ativo", "=", True]])
+    atributos = fields.Json("Atributos do ativo")
     estado = fields.Selection(FASES, "Fase", required=True, default="aberta")
     situacao_id = fields.Many2one(
         "svc.situacao", "Situação", check_company=True,
@@ -343,6 +431,13 @@ class Ordem(_Empresa):
                                        compute=lambda rec: _credito(rec, "credito_restante"), depends=("parceiro_id",))
     situacao_credito = fields.Char("Situação do crédito", readonly=True, compute=lambda rec: _situacao_credito(rec),
                                    depends=("parceiro_id",))
+
+    @staticmethod
+    def atributos_defs(env, values):
+        from .servico import definicoes_do_tipo
+
+        ativo = env["svc.ativo"].browse([values["ativo_id"]]) if values.get("ativo_id") else None
+        return definicoes_do_tipo(env, ativo.tipo_id if ativo else None)
 
     @computed("nome")
     def _compute_display_name(self):
@@ -474,7 +569,14 @@ def _item_hook(model, vals, rec):
     return preparar_item(model, vals, rec)
 
 
+def _ativo_hook(model, vals, rec):
+    from .servico import preparar_ativo
+
+    return preparar_ativo(model, vals, rec)
+
+
 Ordem._vals_hooks.append(_ordem_hook)
+Ativo._vals_hooks.append(_ativo_hook)
 Item._vals_hooks.append(_item_hook)
 VeiculoKm._vals_hooks.append(_km_hook)
 

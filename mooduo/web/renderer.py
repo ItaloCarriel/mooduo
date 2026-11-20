@@ -407,12 +407,25 @@ class FormHelper(ViewHelper):
         walk(self.root)
         return out
 
+    def atributos_defs(self) -> list:
+        """Atributos do tipo escolhido (campo com widget svc_atributos); o modelo diz como achá-los."""
+        fn = getattr(self.cls, "atributos_defs", None)
+        return fn(self.env, self.values) if fn else []
+
+    def atributo_valor(self, chave: str):
+        if self.submitted is not None and ("attr__" + chave) in self.submitted:
+            return self.submitted["attr__" + chave]
+        return (self.values.get("atributos") or {}).get(chave)
+
     def parse(self, form, files: dict | None = None) -> dict:
         vals: dict[str, Any] = {}
         for el in self.editable_fields():
             name = el.get("name")
             f = self.cls._fields[name]
             widget = el.get("widget")
+            if widget == "svc_atributos":
+                vals[name] = {k[6:]: v for k, v in form.items() if k.startswith("attr__") and v not in ("", None)}
+                continue
             if widget == "share_toggle":
                 vals["shared"] = bool(form.get("shared"))
                 continue

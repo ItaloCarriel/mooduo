@@ -205,7 +205,10 @@
   (function montarMigalhas() {
     var ol = $(".o-breadcrumb"), tr = lerTrilha();
     if (!ol) return;
-    if (!tr || !/[?&]app=/.test(location.search)) { gravarTrilha(null); return; }
+    var mesma = false;                                     // salvar recarrega a mesma tela sem ?app=: a trilha continua
+    try { mesma = sessionStorage.getItem("mooduoTrailPath") === location.pathname; } catch (e) { /* sem storage */ }
+    if (!tr || !(/[?&]app=/.test(location.search) || mesma)) { gravarTrilha(null); return; }
+    try { sessionStorage.setItem("mooduoTrailPath", location.pathname); } catch (e) { /* sem storage */ }
     var atual = migalhasAtuais(); atual = atual[atual.length - 1];
     while (ol.firstChild) ol.removeChild(ol.firstChild);
     tr.forEach(function (m, i) {

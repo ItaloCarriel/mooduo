@@ -201,3 +201,130 @@ def test_pagina_publica_de_aprovacao_funciona_sem_login():
         assert r.status_code == 200 and "Orçamento aprovado" in r.text
         r = c.post(f"/aprovar/{cid}/{token}", data={"acao": "recusar"})
         assert "já foi aprovado" in r.text                                       # não responde duas vezes
+
+
+# ---------------------------------------------------------------- incremento 3: agenda
+def _recurso(env, nome="Box 1"):
+    return env["svc.recurso"].create({"codigo": nome.lower().replace(" ", ""), "nome": nome})
+
+
+def _hora(h, m=0):
+    import datetime as dt
+
+    return dt.datetime(2030, 3, 4, h, m)
+
+
+def test_agendamento_barra_choque_de_recurso_e_de_tecnico(make_env):
+    with make_env("A") as env:
+        box1, box2 = _recurso(env, "Box 1"), _recurso(env, "Box 2")
+        cli = _cliente(env, "Cliente agenda")
+        tec = env["core.parceiro"].create({"nome": "Técnico Zé", "tipo_pessoa": "fisica", "eh_funcionario": True})
+        a = env["svc.agendamento"].create({"cliente_id": cli.id, "recurso_id": box1.id, "tecnico_id": tec.id,
+                                           "inicio": _hora(9), "fim": _hora(10)})
+        assert env["svc.agendamento"].browse([a.id]).titulo.endswith("Cliente agenda")      # título nasce do cliente
+        with pytest.raises(S.OsErro, match="o recurso já está ocupado"):
+            env["svc.agendamento"].create({"recurso_id": box1.id, "inicio": _hora(9, 30), "fim": _hora(10, 30)})
+        with pytest.raises(S.OsErro, match="o técnico já está ocupado"):
+            env["svc.agendamento"].create({"recurso_id": box2.id, "tecnico_id": tec.id, "inicio": _hora(9, 30),
+                                           "fim": _hora(10, 30)})
+        env["svc.agendamento"].create({"recurso_id": box1.id, "inicio": _hora(10), "fim": _hora(11)})   # encostar não é choque
+        env["svc.agendamento"].create({"recurso_id": box2.id, "inicio": _hora(9), "fim": _hora(10)})    # outro recurso
+        with pytest.raises(S.OsErro, match="depois do início"):
+            env["svc.agendamento"].create({"recurso_id": box2.id, "inicio": _hora(15), "fim": _hora(14)})
+        from mooduo.addons.mooduo_service import agenda as AG
+
+        AG.mudar_estado(env, a, "cancelado")                                                   # cancelado libera o horário
+        env["svc.agendamento"].create({"recurso_id": box1.id, "inicio": _hora(9), "fim": _hora(10)})
+
+
+def test_fim_vem_da_duracao_do_tipo_e_gerar_os_liga_tudo(make_env):
+    with make_env("A") as env:
+        from mooduo.addons.mooduo_service import agenda as AG
+
+        t, cli = _tipo(env, "petshop"), _cliente(env, "Dona do Totó")
+        t.write({"duracao_min": 45})
+        pet = env["svc.ativo_tipo"].search(Filter.eq("codigo", "pet"), limit=1)
+        ativo = env["svc.ativo"].create({"nome": "Totó", "tipo_id": pet.id, "cliente_id": cli.id})
+        ag = env["svc.agendamento"].create({"cliente_id": cli.id, "ativo_id": ativo.id, "tipo_id": t.id,
+                                            "inicio": _hora(14)})
+        ag = env["svc.agendamento"].browse([ag.id])
+        assert (ag.fim - ag.inicio).total_seconds() == 45 * 60
+        os_ = AG.gerar_os(env, ag)
+        ag = env["svc.agendamento"].browse([ag.id])
+        assert ag.ordem_id == os_.id and ag.estado == "chegou"
+        assert os_.tipo_id == t.id and os_.ativo_id == ativo.id and os_.parceiro_id == cli.id
+        with pytest.raises(S.OsErro, match="já tem uma OS"):
+            AG.gerar_os(env, ag)
+        with pytest.raises(S.OsErro, match="sem cliente|cliente"):
+            AG.gerar_os(env, env["svc.agendamento"].browse([env["svc.agendamento"].create(
+                {"recurso_id": _recurso(env, "Box 9").id, "inicio": _hora(18), "fim": _hora(19)}).id]))
+
+
+def test_quadro_da_agenda_e_prefill_do_formulario():
+    import datetime as dt
+
+    from mooduo.seed import ADMIN_PASSWORD
+    from mooduo.web.app import app
+
+    with TestClient(app) as c:
+        assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
+        for url in ("/servicos/agenda", "/servicos/agenda?modo=semana&dia=2030-03-04", "/servicos/agendamentos",
+                    "/servicos/recursos", "/servicos/agenda?recurso=nao-e-uuid&dia=lixo"):
+            assert c.get(url).status_code == 200, url
+        h = c.get("/servicos/agenda?dia=2030-03-04").text
+        assert "ag-quadro" in h and "agendamentos/novo?inicio=2030-03-04T07:00" in h
+        h = c.get("/servicos/agendamentos/novo?inicio=2030-03-04T09:30").text
+        assert 'value="2030-03-04T09:30"' in h                                                   # clique no horário pré-preenche
+        assert "Agenda" in c.get("/servicos").text                                               # menu
+
+
+# ---------------------------------------------------------------- ramo definido nas configurações da empresa
+def test_ramo_da_empresa_cria_so_o_tipo_dele_e_vira_o_tipo_padrao(make_env):
+    from mooduo.addons.mooduo_settings.models import set_values
+
+    with make_env("A") as env:
+        set_values(env, {"servicos.tipo_padrao": "petshop"})
+        S.garantir_tipos(env)
+        assert S.ramo(env) == "petshop"
+        assert S.tipo_do_ramo(env).codigo == "petshop"                                         # o tipo do ramo existe
+        cli = _cliente(env, "Dona do pet ramo")
+        pet = env["svc.ativo_tipo"].search(Filter.eq("codigo", "pet"), limit=1)
+        ativo = env["svc.ativo"].create({"nome": "Rex", "tipo_id": pet.id, "cliente_id": cli.id})
+        os_ = env["svc.ordem"].browse([env["svc.ordem"].create(
+            {"parceiro_id": cli.id, "defeito": "Banho", "ativo_id": ativo.id}).id])           # sem tipo na OS
+        assert os_.tipo_id == env["svc.tipo"].search(Filter.eq("codigo", "petshop"), limit=1).id
+        assert os_.ramo == "petshop"
+        ag = env["svc.agendamento"].create({"cliente_id": cli.id, "inicio": _hora(8)})
+        assert env["svc.agendamento"].browse([ag.id]).tipo_id == os_.tipo_id
+        set_values(env, {"servicos.tipo_padrao": ""})
+        assert S.ramo(env) == ""
+
+
+def test_menus_somem_conforme_o_ramo():
+    base = [("Ordens de serviço", "/servicos"), ("Agenda", "/servicos/agenda"),
+            ("Tabelas", [("Veículos", "/servicos/veiculos"), ("Equipamentos", "/servicos/equipamentos"),
+                         ("Checklist", "/servicos/checklist"), ("Recursos da agenda", "/servicos/recursos")])]
+
+    def rotulos(ms):
+        return [m[0] for m in ms] + [x[0] for m in ms if isinstance(m[1], list) for x in m[1]]
+
+    assert rotulos(S.menus_do_ramo(base, "")) == rotulos(base)                                  # sem ramo: tudo
+    pet = rotulos(S.menus_do_ramo(base, "petshop"))
+    assert "Veículos" not in pet and "Equipamentos" not in pet and "Agenda" in pet and "Checklist" in pet
+    ass = rotulos(S.menus_do_ramo(base, "assistencia"))
+    assert "Agenda" not in ass and "Recursos da agenda" not in ass and "Equipamentos" in ass and "Veículos" not in ass
+    ofi = rotulos(S.menus_do_ramo(base, "oficina"))
+    assert "Veículos" in ofi and "Equipamentos" not in ofi and "Agenda" in ofi
+
+
+def test_abas_da_os_dependem_do_ramo():
+    from mooduo.seed import ADMIN_PASSWORD
+    from mooduo.web.app import app
+
+    with TestClient(app) as c:
+        assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
+        h = c.get("/servicos/novo").text
+        for aba in ("Veículo", "Equipamento", "Selo e Inmetro", "Nota fiscal"):
+            assert f">{aba}<" in h or aba in h                                                 # sem ramo: tudo aparece
+        assert c.get("/servicos/novo").status_code == 200
+        assert "Tipo de atendimento" in c.get("/configuracoes").text                          # configuração da empresa

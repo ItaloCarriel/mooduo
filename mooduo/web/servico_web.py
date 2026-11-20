@@ -71,6 +71,16 @@ def botoes(rec) -> list[dict]:
 
 
 CONFIG["svc.ordem"]["flow_buttons"] = botoes
+
+
+def _valores_do_ramo(env, rec):
+    """O ramo da empresa entra nos valores da tela para as abas e campos que dependem dele."""
+    from ..addons.mooduo_service.servico import ramo
+
+    return {"ramo": ramo(env)}
+
+
+CONFIG["svc.ordem"]["row_extra"] = _valores_do_ramo
 CONFIG["svc.ordem"]["antes_form"] = _garantir
 CONFIG["svc.ordem"]["antes_lista"] = _garantir
 CONFIG["svc.ordem"]["extra_domain"] = periodo

@@ -4,6 +4,20 @@ sections:
     icon: servicos
     order: 70
     groups:
+      - key: ramo
+        label: Tipo de atendimento da empresa
+        settings:
+          - key: servicos.tipo_padrao
+            label: Tipo de atendimento
+            help: Define o ramo desta empresa. Ele vira o tipo das novas OS e dos agendamentos, e o menu, as abas e os campos mostram só o que o ramo usa.
+            type: select
+            scope: company
+            default: ""
+            options:
+              - ["", "Não definido (mostra tudo)"]
+              - [oficina, "Oficina mecânica"]
+              - [assistencia, "Assistência técnica (celular e eletrônicos)"]
+              - [petshop, "Banho e tosa (petshop)"]
       - key: abertura
         label: Abertura da OS
         settings:

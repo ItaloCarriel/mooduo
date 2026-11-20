@@ -200,6 +200,15 @@ CONFIG.update({
                     ("Lista agrupada", "/servicos/listas/cliente"),
                     ("Lista por funcionário", "/servicos/listas/funcionario")],
         stages=[("aberta", "Aberta"), ("fechada", "Fechada"), ("cancelada", "Cancelada")]),
+    "svc.recurso": _fin(
+        "/servicos/recursos", "Recursos da agenda", "recurso", "recursos", "Cadastrar recurso",
+        app="servicos", active_field="ativo",
+        empty_text="Box, bancada, banhista… cada recurso vira uma coluna da agenda."),
+    "svc.agendamento": _fin(
+        "/servicos/agendamentos", "Agendamentos", "agendamento", "agendamentos", "Novo agendamento",
+        app="servicos", no_archive=True,
+        empty_text="Reserve o horário do cliente; no dia, gere a OS pelo botão do agendamento.",
+        stages=[("agendado", "Agendado"), ("chegou", "Chegou"), ("concluido", "Concluído")]),
     "svc.tipo": _fin(
         "/servicos/tipos", "Tipos de atendimento", "tipo de atendimento", "tipos de atendimento", "Cadastrar tipo",
         app="servicos", active_field="ativo",
@@ -886,6 +895,15 @@ def form_new(request: Request, model: str):
             papel = {"vendas": "venda", "compras": "compra", "lancamentos": "lancamento"}.get(
                 request.query_params.get("filtro") or "")
             defaults["tipo"] = papel or "lancamento"
+        for campo in config_for(model).get("prefill", ()):      # ex.: clicar num horário da agenda
+            valor = (request.query_params.get(campo) or "").strip()
+            fld = registry.get(model)._fields.get(campo)
+            if valor and fld is not None:
+                try:
+                    defaults[campo] = (uuid.UUID(valor) if isinstance(fld, F.Many2one)
+                                       else __import__("datetime").datetime.fromisoformat(valor) if isinstance(fld, F.Datetime) else valor)
+                except ValueError:
+                    pass
         if embed:
             nome_q = (request.query_params.get("nome") or "").strip()
             campo = _nome_campo(registry.get(model)) if nome_q else None
@@ -1322,7 +1340,7 @@ for _model in ("fiscal.ncm", "fiscal.cest", "fiscal.grupo_tributacao", "catalogo
                "clientes.classe", "clientes.grupo",
                "clientes.classe_fiscal", "clientes.avulso", "clientes.pais", "clientes.estado",
                "clientes.cidade", "fin.grupo_conta", "fin.conta", "venda.pedido", "compra.pedido",
-               "fin.movimento", "ped.carrinho", "fin.banco", "fin.conta_bancaria", "fin.diario", "fin.movimento_linha", "fin.parcela", "svc.ordem", "svc.tipo", "svc.ativo_tipo", "svc.ativo", "svc.situacao", "svc.veiculo", "svc.veiculo_modelo", "svc.veiculo_marca", "svc.veiculo_fabricante", "svc.equipamento", "svc.checklist"):
+               "fin.movimento", "ped.carrinho", "fin.banco", "fin.conta_bancaria", "fin.diario", "fin.movimento_linha", "fin.parcela", "svc.ordem", "svc.recurso", "svc.agendamento", "svc.tipo", "svc.ativo_tipo", "svc.ativo", "svc.situacao", "svc.veiculo", "svc.veiculo_modelo", "svc.veiculo_marca", "svc.veiculo_fabricante", "svc.equipamento", "svc.checklist"):
     _routes(_model, CONFIG[_model]["base"])
 
 

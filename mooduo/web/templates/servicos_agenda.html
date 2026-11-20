@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Agenda{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/static/agenda.css">
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    <a class="o-btn o-btn-primary" href="/servicos/agendamentos/novo">Novo</a>
+    {{ ui.breadcrumbs([('Agenda', None)]) }}
+  </div>
+  <div class="o-cp-center">
+    <form class="ag-filtros" method="get" action="/servicos/agenda">
+      <input type="hidden" name="modo" value="{{ modo if modo == 'semana' else '' }}">
+      <input type="date" name="dia" value="{{ dia.isoformat() }}" aria-label="Dia" onchange="this.form.submit()">
+      <select name="recurso" aria-label="Recurso" onchange="this.form.submit()">
+        <option value="">Todos os recursos</option>
+        {% for r in recursos %}<option value="{{ r.id }}" {% if recurso_sel == r.id|string %}selected{% endif %}>{{ r.nome }}</option>{% endfor %}
+      </select>
+    </form>
+  </div>
+  <div class="o-cp-right ag-nav">
+    <a class="o-btn o-btn-secondary" href="{{ anterior }}" aria-label="Anterior">‹</a>
+    <a class="o-btn o-btn-secondary" href="{{ hoje_url }}">Hoje</a>
+    <a class="o-btn o-btn-secondary" href="{{ proximo }}" aria-label="Próximo">›</a>
+    <span class="ag-modo" role="group" aria-label="Visão">
+      <a class="o-btn {{ 'o-btn-primary' if modo == 'dia' else 'o-btn-secondary' }}" href="{{ url_dia }}">Dia</a>
+      <a class="o-btn {{ 'o-btn-primary' if modo == 'semana' else 'o-btn-secondary' }}" href="{{ url_semana }}">Semana</a>
+    </span>
+  </div>
+</div>
+
+<div class="o-content">
+  <p class="ag-periodo">{{ titulo_periodo }}</p>
+  <div class="ag-quadro" style="--hpx: {{ hpx }}px; --cols: {{ colunas|length }}">
+    <div class="ag-horas" aria-hidden="true">
+      <div class="ag-cabeca"></div>
+      {% for h in horas %}<div class="ag-hora" style="height: {{ hpx }}px">{{ '%02d' % h }}:00</div>{% endfor %}
+    </div>
+    {% for c in colunas %}
+    <div class="ag-coluna{% if c.hoje %} ag-hoje{% endif %}">
+      <div class="ag-cabeca">{{ c.titulo }}</div>
+      <div class="ag-corpo" style="height: {{ hpx * horas|length }}px">
+        {% for h in horas %}
+          {% for m in (0, 30) %}
+          <a class="ag-slot" style="top: {{ ((h - horas[0]) * 60 + m) * hpx // 60 }}px; height: {{ hpx // 2 }}px"
+             href="/servicos/agendamentos/novo?inicio={{ c.dia.isoformat() }}T{{ '%02d' % h }}:{{ '%02d' % m }}{% if c.recurso_id %}&recurso_id={{ c.recurso_id }}{% endif %}"
+             aria-label="Agendar {{ '%02d' % h }}:{{ '%02d' % m }}"></a>
+          {% endfor %}
+        {% endfor %}
+        {% for e in c.eventos %}
+        <a class="ag-evento ag-est-{{ e.estado }}" href="/servicos/agendamentos/{{ e.id }}"
+           style="top: {{ e.top }}px; height: {{ e.altura }}px; left: calc({{ e.faixa }} * 100% / {{ e.faixas }} + 2px); width: calc(100% / {{ e.faixas }} - 4px)"
+           title="{{ e.titulo }} · {{ e.hora }}{% if e.tecnico %} · {{ e.tecnico }}{% endif %} · {{ estados[e.estado] }}">
+          <b>{{ e.hora }}</b> {{ e.titulo }}{% if e.tecnico %}<small>{{ e.tecnico }}</small>{% endif %}
+        </a>
+        {% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% if not colunas or not recursos %}
+  <p class="o-muted">Cadastre os recursos (box, bancada, banhista…) em Serviços → Tabelas → Recursos para ver uma coluna para cada um.</p>
+  {% endif %}
+</div>
+{% endblock %}

@@ -136,30 +136,90 @@ def _criar_fluxo(env, tipo) -> None:
         T_.create({"origem_id": ids[a], "destino_id": ids[b]})
 
 
+PRESET_AGENDA = {"oficina": (True, 60), "assistencia": (False, None), "petshop": (True, 45)}
+
+
+def ramo(env) -> str:
+    """Ramo de serviços da empresa (configuração Tipo de atendimento): oficina, assistencia, petshop ou vazio."""
+    try:
+        v = get_value(env, "servicos.tipo_padrao")
+    except Exception:  # noqa: BLE001 — configuração ainda não carregada
+        return ""
+    v = (v or "").strip()
+    return v if v in PRESETS_FLUXO else ""
+
+
+def tipo_do_ramo(env):
+    """O tipo de atendimento que o ramo da empresa usa por padrão, ou nada."""
+    codigo = ramo(env)
+    if not codigo:
+        return None
+    return env["svc.tipo"].search(Filter.and_(Filter.eq("codigo", codigo), Filter.eq("ativo", True)), limit=1) or None
+
+
+# Menus que cada ramo não usa (o ramo vazio mostra tudo, como antes da configuração).
+MENUS_FORA = {
+    "oficina": {"Equipamentos"},
+    "assistencia": {"Veículos", "Modelos de veículo", "Marcas de veículo", "Fabricantes de veículo", "Agenda",
+                    "Agendamentos", "Recursos da agenda"},
+    "petshop": {"Veículos", "Modelos de veículo", "Marcas de veículo", "Fabricantes de veículo", "Equipamentos"},
+}
+
+
+def menus_do_ramo(menus: list, codigo: str) -> list:
+    fora = MENUS_FORA.get(codigo)
+    if not fora:
+        return menus
+    out = []
+    for label, href in menus:
+        if isinstance(href, (list, tuple)):
+            sub = [m for m in href if m[0] not in fora]
+            if sub:
+                out.append((label, sub))
+        elif label not in fora:
+            out.append((label, href))
+    return out
+
+
+def _criar_preset(env, codigo: str) -> None:
+    """Cria o tipo de ativo, o tipo de atendimento e o fluxo do ramo, se ainda não existirem."""
+    Tipo, Ativo, Atr = env["svc.tipo"], env["svc.ativo_tipo"], env["svc.ativo_atributo"]
+    linha = next((x for x in PRESETS_TIPO if x[0] == codigo), None)
+    if linha is None or Tipo.search_count(Filter.eq("codigo", codigo)):
+        return
+    _cod, nome, ativo_cod, exige, check, aprov, validade, baixa, comis, prazo = linha
+    ativo_tipo = Ativo.search(Filter.eq("codigo", ativo_cod), limit=1)
+    if not ativo_tipo:
+        _c, a_nome, rotulo, atributos = next(x for x in PRESETS_ATIVO if x[0] == ativo_cod)
+        ativo_tipo = Ativo.create({"codigo": ativo_cod, "nome": a_nome, "identificador_rotulo": rotulo})
+        for i, (chave, rot, tipo, obrig, opcoes) in enumerate(atributos, start=1):
+            Atr.create({"tipo_id": ativo_tipo.id, "sequencia": i * 10, "chave": chave, "rotulo": rot, "tipo": tipo,
+                        "obrigatorio": obrig, "opcoes": opcoes or None})
+    tipo = Tipo.create({"codigo": codigo, "nome": nome, "tipo_ativo_id": ativo_tipo.id, "exige_ativo": exige,
+                        "exige_checklist": check, "exige_aprovacao": aprov, "validade_orcamento_dias": validade,
+                        "baixa_estoque": baixa, "usa_comissao": comis, "prazo_dias": prazo,
+                        "usa_agenda": PRESET_AGENDA[codigo][0], "duracao_min": PRESET_AGENDA[codigo][1]})
+    _criar_fluxo(env, tipo)
+
+
 def garantir_tipos(env) -> None:
-    """Tipos de ativo e de atendimento prontos (Oficina, Assistência técnica, Banho e tosa). O usuário edita ou desativa."""
+    """Cria o tipo de atendimento do ramo da empresa (ou os três, enquanto o ramo não estiver definido).
+
+    O usuário edita ou desativa depois. Quem já tinha tipo pronto sem as situações recebe o fluxo dele.
+    """
     if env.company_id is None:
         return
-    Tipo, Ativo, Atr = env["svc.tipo"], env["svc.ativo_tipo"], env["svc.ativo_atributo"]
-    if Tipo.search_count(Filter.TRUE) or Ativo.search_count(Filter.TRUE):
-        for codigo in PRESETS_FLUXO:                       # tipo pronto de antes do fluxo: traz as situações dele
-            tipo = Tipo.search(Filter.eq("codigo", codigo), limit=1)
-            if tipo and not env["svc.situacao"].search_count(Filter.eq("tipo_id", tipo.id)):
-                _criar_fluxo(env, tipo)
-        return                                             # já existe cadastro: não recria o que foi apagado
-    por_codigo = {}
-    for codigo, nome, rotulo, atributos in PRESETS_ATIVO:
-        t = Ativo.create({"codigo": codigo, "nome": nome, "identificador_rotulo": rotulo})
-        por_codigo[codigo] = t
-        for i, (chave, rot, tipo, obrig, opcoes) in enumerate(atributos, start=1):
-            Atr.create({"tipo_id": t.id, "sequencia": i * 10, "chave": chave, "rotulo": rot, "tipo": tipo,
-                        "obrigatorio": obrig, "opcoes": opcoes or None})
-    for codigo, nome, ativo_cod, exige, check, aprov, validade, baixa, comis, prazo in PRESETS_TIPO:
-        tipo = Tipo.create({"codigo": codigo, "nome": nome, "tipo_ativo_id": por_codigo[ativo_cod].id,
-                            "exige_ativo": exige, "exige_checklist": check, "exige_aprovacao": aprov,
-                            "validade_orcamento_dias": validade, "baixa_estoque": baixa, "usa_comissao": comis,
-                            "prazo_dias": prazo})
-        _criar_fluxo(env, tipo)
+    escolhido = ramo(env)
+    vazio = not env["svc.tipo"].search_count(Filter.TRUE) and not env["svc.ativo_tipo"].search_count(Filter.TRUE)
+    if escolhido:
+        _criar_preset(env, escolhido)                      # a escolha da empresa vale mesmo com outros cadastros
+    elif vazio:
+        for codigo in PRESETS_FLUXO:
+            _criar_preset(env, codigo)
+    for codigo in PRESETS_FLUXO:                           # tipo pronto de antes do fluxo: traz as situações dele
+        tipo = env["svc.tipo"].search(Filter.eq("codigo", codigo), limit=1)
+        if tipo and not env["svc.situacao"].search_count(Filter.eq("tipo_id", tipo.id)):
+            _criar_fluxo(env, tipo)
 
 
 def definicoes_do_tipo(env, tipo_id) -> list[dict]:
@@ -223,6 +283,11 @@ def preparar_ativo(model, vals, rec):
 
 def tipo_da_os(env, vals, rec):
     tid = vals.get("tipo_id", rec.tipo_id if rec else None)
+    if not tid and not rec:                                # OS nova sem tipo: vale o ramo da empresa
+        padrao = tipo_do_ramo(env)
+        if padrao:
+            vals["tipo_id"] = padrao.id
+            return padrao
     return env["svc.tipo"].browse([tid]) if tid else None
 
 

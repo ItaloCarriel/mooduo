@@ -1,0 +1,30 @@
+/* Agenda de serviços: quadro do dia/semana. Só transform/posicionamento absoluto, cores pelos tokens do sistema. */
+.ag-filtros { display: flex; gap: 8px; align-items: center; }
+.ag-filtros input, .ag-filtros select { height: 32px; }
+.ag-nav { display: flex; gap: 6px; align-items: center; }
+.ag-modo { display: inline-flex; gap: 4px; margin-left: 8px; }
+.ag-periodo { margin: 0 0 8px; font-weight: 600; text-transform: capitalize; color: var(--mooduo-text); }
+
+.ag-quadro { display: flex; overflow-x: auto; border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md);
+  background: var(--mooduo-surface); }
+.ag-horas { flex: 0 0 52px; border-right: 1px solid var(--mooduo-border); }
+.ag-hora { font-size: 11px; color: var(--mooduo-text-muted); text-align: right; padding: 2px 6px 0 0; box-sizing: border-box;
+  border-top: 1px solid var(--mooduo-border); }
+.ag-coluna { flex: 1 1 0; min-width: 140px; border-right: 1px solid var(--mooduo-border); }
+.ag-coluna:last-child { border-right: 0; }
+.ag-cabeca { height: 32px; line-height: 32px; text-align: center; font-weight: 600; font-size: 0.875rem;
+  border-bottom: 1px solid var(--mooduo-border); position: sticky; top: 0; background: var(--mooduo-surface); z-index: 3; }
+.ag-hoje .ag-cabeca { color: var(--mooduo-primary); }
+.ag-corpo { position: relative; background-image: repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--hpx) - 1px),
+  var(--mooduo-border) calc(var(--hpx) - 1px), var(--mooduo-border) var(--hpx)); }
+.ag-slot { position: absolute; left: 0; right: 0; display: block; }
+.ag-slot:hover { background: color-mix(in srgb, var(--mooduo-primary) 10%, transparent); }
+.ag-evento { position: absolute; z-index: 2; box-sizing: border-box; overflow: hidden; padding: 3px 6px; font-size: 12px; line-height: 1.25;
+  border-radius: 8px; border-left: 4px solid var(--mooduo-primary); color: var(--mooduo-text); text-decoration: none;
+  background: color-mix(in srgb, var(--mooduo-primary) 16%, var(--mooduo-surface)); }
+.ag-evento b { display: block; font-weight: 600; }
+.ag-evento small { display: block; color: var(--mooduo-text-muted); }
+.ag-est-chegou { border-left-color: #9a6b00; background: color-mix(in srgb, #9a6b00 18%, var(--mooduo-surface)); }
+.ag-est-concluido { border-left-color: #0b6b57; background: color-mix(in srgb, #0b6b57 18%, var(--mooduo-surface)); }
+.ag-est-cancelado, .ag-est-faltou { border-left-color: #6b7280; background: color-mix(in srgb, #6b7280 14%, var(--mooduo-surface));
+  text-decoration: line-through; opacity: 0.75; }

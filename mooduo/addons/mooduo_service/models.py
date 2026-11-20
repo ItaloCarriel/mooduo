@@ -16,6 +16,8 @@ FASES = [("aberta", "Aberta"), ("fechada", "Fechada"), ("cancelada", "Cancelada"
 TIPOS_OS = [("servico", "Serviço"), ("orcamento", "Orçamento"), ("garantia", "Garantia")]
 ATENDE = [("veiculo", "Veículo"), ("equipamento", "Equipamento"), ("ativo", "Ativo do cliente"),
           ("nenhum", "Sem ativo")]
+ESTADOS_AGENDA = [("agendado", "Agendado"), ("chegou", "Chegou"), ("concluido", "Concluído"), ("cancelado", "Cancelado"),
+                  ("faltou", "Faltou")]
 ESTADOS_APROVACAO = [("pendente", "Pendente"), ("aprovado", "Aprovado"), ("recusado", "Recusado"),
                      ("cancelado", "Cancelado")]
 TIPOS_ATRIBUTO = [("texto", "Texto"), ("numero", "Número"), ("data", "Data"), ("selecao", "Lista de opções"),
@@ -346,6 +348,8 @@ class Tipo(_Empresa):
     baixa_estoque = fields.Boolean("Baixa o estoque das peças", default=True)
     usa_comissao = fields.Boolean("Comissão do técnico", default=True)
     prazo_dias = fields.Integer("Prazo padrão (dias)", help="Vazio: vale o prazo da configuração de Serviços.")
+    usa_agenda = fields.Boolean("Usa agenda", help="Este tipo de atendimento é marcado por horário.")
+    duracao_min = fields.Integer("Duração padrão (min)", help="Sugere o fim do agendamento a partir do início.")
 
 
 class Aprovacao(_Empresa):
@@ -382,6 +386,41 @@ class Evento(_Empresa):
     tipo = fields.Char("Tipo", required=True)
     descricao = fields.Char("O que aconteceu", required=True)
     usuario = fields.Char("Quem")
+
+
+class Recurso(_Empresa):
+    """O que o horário ocupa: um box, uma bancada, o banhista…"""
+
+    _name = "svc.recurso"
+    _description = "Recurso da agenda"
+    _order = "nome"
+    _rec_name = "nome"
+
+    codigo = fields.Char("Código", required=True)
+    nome = fields.Char("Recurso", required=True)
+    observacao = fields.Text("Observação")
+    ativo = fields.Boolean("Ativo", default=True)
+
+
+class Agendamento(_Empresa):
+    """Um horário reservado. Sem choque no mesmo recurso nem no mesmo técnico."""
+
+    _name = "svc.agendamento"
+    _description = "Agendamento"
+    _order = "inicio, id"
+    _rec_name = "titulo"
+
+    titulo = fields.Char("Título", help="Vazio: nasce do ativo e do cliente.")
+    cliente_id = fields.Many2one("core.parceiro", "Cliente", check_company=True)
+    ativo_id = fields.Many2one("svc.ativo", "Ativo do cliente", check_company=True, domain=[["ativo", "=", True]])
+    tipo_id = fields.Many2one("svc.tipo", "Tipo de atendimento", check_company=True, domain=[["ativo", "=", True]])
+    recurso_id = fields.Many2one("svc.recurso", "Recurso", check_company=True, domain=[["ativo", "=", True]])
+    tecnico_id = fields.Many2one("core.parceiro", "Técnico", check_company=True, domain=DOMINIO_FUNCIONARIO)
+    inicio = fields.Datetime("Início", required=True)
+    fim = fields.Datetime("Fim", help="Vazio: o início mais a duração padrão do tipo.")
+    estado = fields.Selection(ESTADOS_AGENDA, "Situação", required=True, default="agendado")
+    ordem_id = fields.Many2one("svc.ordem", "OS", check_company=True)
+    observacao = fields.Text("Observação")
 
 
 class Checklist(_Empresa):
@@ -421,6 +460,8 @@ class Ordem(_Empresa):
     tipo_id = fields.Many2one("svc.tipo", "Tipo de atendimento", check_company=True, domain=[["ativo", "=", True]])
     ativo_id = fields.Many2one("svc.ativo", "Ativo do cliente", check_company=True, domain=[["ativo", "=", True]])
     atributos = fields.Json("Atributos do ativo")
+    ramo = fields.Char("Ramo", readonly=True, compute=lambda rec: _ramo_da_empresa(rec.env), depends=("tipo_id",),
+                       help="Ramo definido nas configurações da empresa; as telas escondem o que ele não usa.")
     estado = fields.Selection(FASES, "Fase", required=True, default="aberta")
     situacao_id = fields.Many2one(
         "svc.situacao", "Situação", check_company=True,
@@ -607,6 +648,12 @@ def marcar_movimento(env, ordem_id) -> None:
     ordem.write({"tem_peca": peca, "tem_servico": servico})
 
 
+def _ramo_da_empresa(env) -> str:
+    from .servico import ramo
+
+    return ramo(env)
+
+
 def _km_hook(model, vals, rec):
     if not vals.get("data") and not (rec and rec.data):
         import datetime as dt
@@ -633,7 +680,14 @@ def _ativo_hook(model, vals, rec):
     return preparar_ativo(model, vals, rec)
 
 
+def _agenda_hook(model, vals, rec):
+    from .agenda import preparar_agendamento
+
+    return preparar_agendamento(model, vals, rec)
+
+
 Ordem._vals_hooks.append(_ordem_hook)
+Agendamento._vals_hooks.append(_agenda_hook)
 Ativo._vals_hooks.append(_ativo_hook)
 Item._vals_hooks.append(_item_hook)
 VeiculoKm._vals_hooks.append(_km_hook)

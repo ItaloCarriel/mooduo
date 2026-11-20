@@ -220,6 +220,7 @@ class Conhecimento(_Empresa):
     nome = fields.Char("Ficha")
     estado = fields.Selection(ESTADOS_CTE, "Situação", required=True, default="rascunho")
     movimento_id = fields.Many2one("fin.movimento", "Fatura de cliente", check_company=True)
+    carrinho_id = fields.Many2one("ped.carrinho", "Carrinho (pedido de frete)", check_company=True)
     remetente_id = fields.Many2one("core.parceiro", "Remetente", check_company=True)
     destinatario_id = fields.Many2one("core.parceiro", "Destinatário", check_company=True)
     tomador = fields.Selection(TOMADORES, "Quem paga o frete (tomador)", required=True, default="0")

@@ -333,3 +333,47 @@ def test_botao_ficha_de_frete_na_fatura_so_se_habilitada(make_env):
         assert "Ficha de frete (CT-e)" not in [b["label"] for b in fn(rec)]
         env.conn.execute("UPDATE core_company SET fiscal_emite_cte=true WHERE id=%s", (env.company_id,))
         assert "Ficha de frete (CT-e)" in [b["label"] for b in fn(env["fin.movimento"].browse([fat.id]))]
+
+
+# --------------------------------------------------------------------------- carrinho = pedido de frete
+def test_carrinho_e_o_pedido_de_frete_e_gera_a_ficha_do_cte(make_env):
+    from mooduo.addons.mooduo_fatura import servico as F
+
+    from .test_fatura import _cliente, _produto
+
+    with make_env("A") as env:
+        cli, prod = _cliente(env), _produto(env, "FRT-1")
+        transp = env["core.parceiro"].create({"nome": "Transportadora Rapida", "tipo_pessoa": "juridica"})
+        ped = F.confirmar_venda(env, env["venda.pedido"].create({"parceiro_id": cli.id, "item_ids": [
+            ("create", {"produto_id": prod.id, "descricao": "A", "quantidade": D("4"), "preco_unitario": D("10")})]}))
+        car = env["ped.carrinho"].search(Filter.eq("venda_id", ped.id), limit=1)
+        assert car.frete_modalidade == "9" and car.frete_valor is None       # nasce sem frete
+        car.write({"frete_modalidade": "0", "transportadora_id": transp.id, "frete_valor": D("85.50"),
+                   "frete_previsao": HOJE, "frete_rastreio": "BR123"})
+        car = env["ped.carrinho"].browse([car.id])
+        assert car.transportadora_id == transp.id and car.frete_valor == D("85.50") and car.frete_rastreio == "BR123"
+
+        ficha = FR.ficha_do_carrinho(env, car.id)
+        assert ficha.carrinho_id == car.id and ficha.destinatario_id == cli.id and ficha.valor_frete == D("85.50")
+        assert ficha.nome.startswith("FR/") and ficha.estado == "rascunho"
+        assert FR.ficha_do_carrinho(env, car.id).id == ficha.id                # reabre a mesma
+        ficha.write({"estado": "cancelado"})
+        assert FR.ficha_do_carrinho(env, car.id).id != ficha.id                # cancelada: nasce outra
+
+
+def test_ficha_so_sai_do_carrinho_de_entrega_nao_cancelado(make_env):
+    from mooduo.addons.mooduo_fatura import servico as F
+
+    from .test_fatura import _cliente, _produto
+
+    with make_env("A") as env:
+        cli, prod = _cliente(env), _produto(env, "FRT-2")
+        ped = F.confirmar_venda(env, env["venda.pedido"].create({"parceiro_id": cli.id, "item_ids": [
+            ("create", {"produto_id": prod.id, "descricao": "A", "quantidade": D("1"), "preco_unitario": D("10")})]}))
+        car = env["ped.carrinho"].search(Filter.eq("venda_id", ped.id), limit=1)
+        F.cancelar_carrinho(env, car)
+        with pytest.raises(FR.FreteErro, match="cancelado"):
+            FR.ficha_do_carrinho(env, car.id)
+        car.write({"tipo": "recebimento"})
+        with pytest.raises(FR.FreteErro, match="venda"):
+            FR.ficha_do_carrinho(env, car.id)

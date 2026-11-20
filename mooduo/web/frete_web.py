@@ -180,6 +180,8 @@ def botoes_ficha(rec) -> list[dict]:
         out.append({"url": base + "/cancelar", "label": "Cancelar CT-e", "method": "get"})
     if rec.movimento_id:
         out.append({"url": f"/financeiro/movimentos/{rec.movimento_id}", "label": "Abrir fatura", "method": "get"})
+    if getattr(rec, "carrinho_id", None):
+        out.append({"url": f"/carrinhos/{rec.carrinho_id}", "label": "Abrir carrinho", "method": "get"})
     if getattr(rec, "cte_chave", None):
         out.append({"url": f"/fiscal?aba=documentos&q={rec.cte_chave}", "label": "Ver no Fiscal", "method": "get"})
     return out
@@ -202,6 +204,23 @@ def ficha_da_fatura(request: Request, rid: uuid.UUID):
     except FreteErro as exc:
         toast(request, "error", str(exc))
         destino = f"/financeiro/movimentos/{rid}"
+    return RedirectResponse(destino, status_code=303)
+
+
+@router.get("/frete/carrinho/{rid}")
+def ficha_do_carrinho(request: Request, rid: uuid.UUID):
+    """Abre (ou cria, já com os dados do carrinho) a ficha de frete do CT-e."""
+    from ..addons.mooduo_frete.servico import FreteErro, ficha_do_carrinho as abrir
+
+    env_of, _fe, load_context, _render, toast = _web()
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            ficha = abrir(env, rid)
+            destino = f"/frete/conhecimentos/{ficha.id}"
+    except FreteErro as exc:
+        toast(request, "error", str(exc))
+        destino = f"/carrinhos/{rid}"
     return RedirectResponse(destino, status_code=303)
 
 
@@ -278,3 +297,23 @@ def declarar_ciot(request: Request, rid: uuid.UUID):
 @router.post("/frete/viagens/{rid}/encerrar-ciot")
 def encerrar_ciot(request: Request, rid: uuid.UUID):
     return _ciot_acao(request, rid, "encerrar_ciot", "CIOT encerrado na ANTT.")
+
+
+# Botão no carrinho (pedido de frete) de uma venda: abre a ficha de frete do CT-e
+_botoes_carrinho = CONFIG["ped.carrinho"].get("flow_buttons")
+
+
+def _botoes_carrinho_com_cte(rec):
+    out = list(_botoes_carrinho(rec)) if _botoes_carrinho else []
+    try:
+        if rec and rec.id and rec.tipo == "entrega" and rec.estado != "cancelado" and rec.frete_modalidade != "9":
+            from ..addons.mooduo_fiscal_br import servico as fiscal
+
+            if fiscal.habilitado(rec.env, "cte"):
+                out.append({"url": f"/frete/carrinho/{rec.id}", "label": "Ficha de frete (CT-e)", "method": "get"})
+    except Exception:  # noqa: BLE001 — o botão extra nunca derruba o carrinho
+        pass
+    return out
+
+
+CONFIG["ped.carrinho"]["flow_buttons"] = _botoes_carrinho_com_cte

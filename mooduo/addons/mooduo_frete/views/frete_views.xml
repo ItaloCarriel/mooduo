@@ -253,6 +253,7 @@
         <group name="topo">
           <group name="partes" string="Partes">
             <field name="movimento_id" readonly="1"/>
+            <field name="carrinho_id" readonly="1" invisible="not carrinho_id"/>
             <field name="remetente_id" readonly="estado and estado != 'rascunho'"/>
             <field name="destinatario_id" readonly="estado and estado != 'rascunho'"/>
             <field name="tomador" readonly="estado and estado != 'rascunho'"/>

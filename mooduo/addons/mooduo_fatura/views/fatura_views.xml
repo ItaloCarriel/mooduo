@@ -307,6 +307,8 @@
       <field name="tipo"/>
       <field name="parceiro_id" string="Cliente ou fornecedor"/>
       <field name="data"/>
+      <field name="transportadora_id"/>
+      <field name="frete_previsao"/>
       <field name="estado" widget="badge"/>
     </list>
   </view>
@@ -323,6 +325,17 @@
           </group>
           <group name="quando">
             <field name="data" readonly="1"/>
+          </group>
+        </group>
+        <group name="frete" string="Frete">
+          <group name="frete_a">
+            <field name="frete_modalidade" readonly="estado == 'cancelado'"/>
+            <field name="transportadora_id" readonly="estado == 'cancelado'" invisible="frete_modalidade in ['9', '3', '4']"/>
+            <field name="frete_valor" readonly="estado == 'cancelado'" invisible="frete_modalidade == '9'"/>
+          </group>
+          <group name="frete_b">
+            <field name="frete_previsao" readonly="estado == 'cancelado'" invisible="frete_modalidade == '9'"/>
+            <field name="frete_rastreio" readonly="estado == 'cancelado'" invisible="frete_modalidade == '9'"/>
           </group>
         </group>
         <notebook>

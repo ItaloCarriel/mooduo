@@ -487,6 +487,10 @@ class Linha(_Empresa):
 
 TIPOS_CARRINHO = [("entrega", "Entrega"), ("recebimento", "Recebimento")]
 ESTADOS_CARRINHO = [("pendente", "Pendente"), ("parcial", "Parcial"), ("concluido", "Concluído"), ("cancelado", "Cancelado")]
+# Quem paga e quem leva (mesmos códigos da modalidade de frete da NF-e)
+MODALIDADES_FRETE = [("9", "Sem frete"), ("0", "Por conta do remetente (CIF)"), ("1", "Por conta do destinatário (FOB)"),
+                     ("2", "Por conta de terceiros"), ("3", "Transporte próprio do remetente"),
+                     ("4", "Transporte próprio do destinatário")]
 
 
 class Carrinho(_Empresa):
@@ -507,6 +511,12 @@ class Carrinho(_Empresa):
     compra_id = fields.Many2one("compra.pedido", "Pedido de compra", check_company=True)
     data = fields.Date("Data")
     observacao = fields.Text("Notas")
+    frete_modalidade = fields.Selection(MODALIDADES_FRETE, "Frete", required=True, default="9",
+                                        help="Quem paga e quem leva a mercadoria.")
+    transportadora_id = fields.Many2one("core.parceiro", "Transportadora", check_company=True)
+    frete_valor = fields.Numeric("Valor do frete", digits=(16, 2))
+    frete_previsao = fields.Date("Previsão de chegada")
+    frete_rastreio = fields.Char("Rastreio / conhecimento")
     item_ids = fields.One2many("ped.carrinho_item", "carrinho_id", "Itens", editable=True)
 
     def write(self, vals):

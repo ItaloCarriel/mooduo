@@ -362,6 +362,32 @@ def ficha_da_fatura(env, movimento_id):
         "valor_frete": mov.get("valor_total"), "natureza": "PRESTACAO DE SERVICO DE TRANSPORTE"})
 
 
+def ficha_do_carrinho(env, carrinho_id):
+    """A ficha de frete (CT-e) do carrinho de uma venda: a existente (não cancelada) ou uma nova.
+
+    Já nasce com o cliente como destinatário, o valor do frete do carrinho e a fatura mais recente do pedido."""
+    car = _reg(env, "ped.carrinho", carrinho_id)
+    if not car or car.get("tipo") != "entrega":
+        raise FreteErro("O CT-e sai do carrinho de uma venda (entrega).")
+    if car.get("estado") == "cancelado":
+        raise FreteErro("Carrinho cancelado. Reabra antes de abrir a ficha de frete.")
+    achadas = [dict(r._records[0]) for r in env["frete.conhecimento"].search(Filter.eq("carrinho_id", carrinho_id),
+                                                                              order="nome desc")]
+    vivas = [a for a in achadas if a["estado"] != "cancelado"]
+    if vivas:
+        return env["frete.conhecimento"].browse([vivas[0]["id"]])
+    mov = None
+    if car.get("venda_id"):
+        faturas = [dict(r._records[0]) for r in env["fin.movimento"].search(
+            Filter.and_(Filter.eq("venda_id", car["venda_id"]), Filter.not_in("estado", ["cancelado"])), order="data desc")]
+        mov = faturas[0] if faturas else None
+    return env["frete.conhecimento"].create({
+        "carrinho_id": carrinho_id, "movimento_id": mov["id"] if mov else None,
+        "destinatario_id": car.get("parceiro_id"), "tomador": "0",
+        "valor_frete": car.get("frete_valor") or (mov or {}).get("valor_total"),
+        "natureza": "PRESTACAO DE SERVICO DE TRANSPORTE"})
+
+
 def _parte(env, parceiro_id, rotulo: str):
     from mooduo.addons.mooduo_fiscal_br import faturamento
     from mooduo.addons.mooduo_fiscal_br.emissor.cte import builder as B

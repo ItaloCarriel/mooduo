@@ -631,6 +631,7 @@ APPS: list[dict] = [
                ("Habilitação das empresas", "/fiscal?aba=habilitacao")]},
     {"key": "frete", "name": "Frete", "href": "/frete/viagens", "module": "mooduo_frete", "prefixes": ("/frete",),
      "menus": [("Viagens (MDF-e)", "/frete/viagens"),
+               ("Fichas de frete (CT-e)", "/frete/conhecimentos"),
                ("Cadastros", [("Frota", "/frete/veiculos"), ("Condutores", "/frete/condutores")]),
                ("Frete recebido (CT-e)", "/dfe?aba=cte"), ("Documentos fiscais emitidos", "/fiscal?aba=documentos")]},
     {"key": "vendas", "name": "Vendas", "href": "/vendas", "module": "mooduo_fatura",

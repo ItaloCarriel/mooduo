@@ -230,4 +230,81 @@
       <filter name="arquivados" string="Inativos" domain='[["ativo","=",false]]'/>
     </search>
   </view>
+  <!-- ===================================================================== Ficha de frete (CT-e) -->
+  <view id="mooduo_frete.conhecimento_form" model="frete.conhecimento" type="form" priority="10">
+    <form string="Ficha de frete">
+      <sheet>
+        <div class="oe_title"><h1><field name="nome" readonly="1" placeholder="Número ao salvar"/></h1></div>
+        <group name="topo">
+          <group name="partes" string="Partes">
+            <field name="movimento_id" readonly="1"/>
+            <field name="remetente_id" readonly="estado and estado != 'rascunho'"/>
+            <field name="destinatario_id" readonly="estado and estado != 'rascunho'"/>
+            <field name="tomador" readonly="estado and estado != 'rascunho'"/>
+            <field name="estado" readonly="1"/>
+          </group>
+          <group name="frete" string="Frete e imposto">
+            <field name="cfop" readonly="estado and estado != 'rascunho'"/>
+            <field name="valor_frete" readonly="estado and estado != 'rascunho'"/>
+            <field name="pedagio" readonly="estado and estado != 'rascunho'"/>
+            <field name="icms_cst" readonly="estado and estado != 'rascunho'"/>
+            <field name="icms_aliquota" readonly="estado and estado != 'rascunho'" showif="icms_cst=00"/>
+            <field name="rntrc" readonly="estado and estado != 'rascunho'"/>
+          </group>
+        </group>
+        <notebook>
+          <page name="docs" string="NF-e transportadas">
+            <field name="doc_ids" readonly="estado and estado != 'rascunho'" row_modal="1">
+              <list>
+                <field name="emitido_id"/>
+                <field name="chave"/>
+                <field name="valor"/>
+                <field name="peso"/>
+              </list>
+            </field>
+            <group name="carga" string="Carga">
+              <group name="carga_a">
+                <field name="produto" readonly="estado and estado != 'rascunho'"/>
+                <field name="carga_valor" readonly="estado and estado != 'rascunho'"/>
+                <field name="carga_peso" readonly="estado and estado != 'rascunho'"/>
+                <field name="unidade" readonly="estado and estado != 'rascunho'"/>
+              </group>
+            </group>
+          </page>
+          <page name="cte" string="CT-e">
+            <group name="ct">
+              <group name="ct_a">
+                <field name="cte_situacao" readonly="1"/>
+                <field name="cte_chave" readonly="1" class="mono"/>
+                <field name="cte_protocolo" readonly="1"/>
+                <field name="cte_motivo" readonly="1"/>
+                <field name="natureza" readonly="estado and estado != 'rascunho'"/>
+                <field name="observacao" readonly="estado and estado != 'rascunho'"/>
+              </group>
+            </group>
+          </page>
+        </notebook>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_frete.conhecimento_list" model="frete.conhecimento" type="list" priority="10">
+    <list string="Fichas de frete">
+      <field name="nome" widget="link"/>
+      <field name="remetente_id"/>
+      <field name="destinatario_id"/>
+      <field name="valor_frete"/>
+      <field name="estado"/>
+      <field name="cte_situacao"/>
+    </list>
+  </view>
+  <view id="mooduo_frete.conhecimento_search" model="frete.conhecimento" type="search" priority="10">
+    <search string="Ficha, remetente ou chave">
+      <field name="nome"/>
+      <field name="cte_chave"/>
+      <filter name="rascunho" string="Rascunho" domain='[["estado","=","rascunho"]]'/>
+      <filter name="emitido" string="CT-e emitido" domain='[["estado","=","emitido"]]'/>
+      <separator/>
+      <filter name="group_estado" string="Situação" group_by="estado"/>
+    </search>
+  </view>
 </mooduo>

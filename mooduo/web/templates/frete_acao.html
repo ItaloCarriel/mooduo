@@ -2,16 +2,16 @@
 {% block title %}{{ titulo }}{% endblock %}
 {% block content %}
 <div class="o-control-panel">
-  <div class="o-cp-left">{{ ui.breadcrumbs([('Frete', '/frete/viagens'), ('Viagens', '/frete/viagens'), (viagem or 'Viagem', '/frete/viagens/' ~ rid), (titulo, None)]) }}</div>
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Frete', '/frete/viagens'), (lista or 'Viagens', base_lista or '/frete/viagens'), (viagem or 'Registro', base ~ '/' ~ rid), (titulo, None)]) }}</div>
 </div>
 
 <div class="o-content o-form-view">
-  <form class="o-form-renderer o-form-wide" method="post" action="/frete/viagens/{{ rid }}/{{ acao }}"
+  <form class="o-form-renderer o-form-wide" method="post" action="{{ base }}/{{ rid }}/{{ acao }}"
         data-confirm="{{ aviso }}" data-confirm-title="{{ rotulo }}?" data-confirm-ok="{{ rotulo }}">
     <div class="o-form-statusbar">
       <div class="o-statusbar-buttons">
         <button class="o-btn o-btn-primary" type="submit">{{ rotulo }}</button>
-        <a class="o-btn o-btn-secondary" href="/frete/viagens/{{ rid }}">Voltar à viagem</a>
+        <a class="o-btn o-btn-secondary" href="{{ base }}/{{ rid }}">Voltar</a>
       </div>
     </div>
     <div class="o-form-sheet">

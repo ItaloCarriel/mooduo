@@ -58,7 +58,8 @@ def botoes(rec) -> list[dict]:
 CONFIG["frete.viagem"]["flow_buttons"] = botoes
 
 
-def _executar(request: Request, rid, fn, ok: str, *, volta: str | None = None):
+def _executar(request: Request, rid, fn, ok: str, *, volta: str | None = None, modelo: str = "frete.viagem",
+              base: str = "/frete/viagens"):
     """Roda ``fn(env)``; erro de negócio vira aviso e a transação (com a rejeição gravada) é confirmada."""
     from ..addons.mooduo_dfe.sefaz.certificado import ErroCertificado
     from ..addons.mooduo_fiscal_br.emissor.nucleo.erros import ErroFiscal
@@ -66,11 +67,11 @@ def _executar(request: Request, rid, fn, ok: str, *, volta: str | None = None):
 
     env_of, friendly_error, load_context, _render, toast = _web()
     ctx = load_context(request)
-    destino = volta or f"/frete/viagens/{rid}"
+    destino = volta or f"{base}/{rid}"
     erro = None
     with env_of(ctx) as env:
-        if not env["frete.viagem"].browse([rid]):
-            erro = "Viagem não encontrada nesta empresa."
+        if not env[modelo].browse([rid]):
+            erro = "Registro não encontrado nesta empresa."
         else:
             try:
                 fn(env)
@@ -95,18 +96,21 @@ def emitir_mdfe(request: Request, rid: uuid.UUID):
     return _executar(request, rid, fn, "MDF-e autorizado. A viagem está em andamento.")
 
 
-def _pagina(request: Request, rid, *, titulo: str, rotulo: str, acao: str, campos: list[dict], aviso: str = ""):
+def _pagina(request: Request, rid, *, titulo: str, rotulo: str, acao: str, campos: list[dict], aviso: str = "",
+            cte: bool = False):
     env_of, _fe, load_context, render, _toast = _web()
     ctx = load_context(request)
+    base = "/frete/conhecimentos" if cte else "/frete/viagens"
     with env_of(ctx) as env:
-        v = env["frete.viagem"].browse([rid])
+        v = env["frete.conhecimento" if cte else "frete.viagem"].browse([rid])
         if not v:
-            return RedirectResponse("/frete/viagens", status_code=303)
-        nome, chave, estado = v.nome, v.mdfe_chave, v.estado
-    if estado != "emitida":
-        return RedirectResponse(f"/frete/viagens/{rid}", status_code=303)
+            return RedirectResponse(base, status_code=303)
+        nome, chave, estado = v.nome, (v.cte_chave if cte else v.mdfe_chave), v.estado
+    if estado != ("emitido" if cte else "emitida"):
+        return RedirectResponse(f"{base}/{rid}", status_code=303)
     return render(request, "frete_acao.html", ctx, titulo=titulo, rotulo=rotulo, acao=acao, campos=campos,
-                  aviso=aviso, rid=rid, viagem=nome, chave=chave)
+                  aviso=aviso, rid=rid, viagem=nome, chave=chave, base=base, base_lista=base,
+                  lista="Fichas de frete (CT-e)" if cte else "Viagens")
 
 
 @router.get("/frete/viagens/{rid}/encerrar", response_class=HTMLResponse)
@@ -144,3 +148,104 @@ async def cancelar(request: Request, rid: uuid.UUID):
     form = await request.form()
     just = str(form.get("justificativa") or "")
     return _executar(request, rid, lambda env: frete.cancelar_viagem(env, rid, just), "MDF-e cancelado.")
+
+
+# --------------------------------------------------------------------------- CT-e: ficha de frete da fatura
+CONFIG["frete.conhecimento"] = _fin(
+    "/frete/conhecimentos", "Fichas de frete (CT-e)", "ficha de frete", "fichas de frete", "Nova ficha", female=True,
+    app="frete", no_archive=True,
+    empty_text="O CT-e sai da fatura de cliente: abra a fatura e use Ficha de frete (CT-e).",
+    stages=[("rascunho", "Rascunho"), ("emitido", "CT-e emitido"), ("cancelado", "Cancelado")])
+_routes("frete.conhecimento", "/frete/conhecimentos")
+
+
+def botoes_ficha(rec) -> list[dict]:
+    if not rec or not rec.id:
+        return []
+    base = f"/frete/conhecimentos/{rec.id}"
+    out = []
+    if rec.estado == "rascunho":
+        out.append({"url": base + "/emitir-cte", "label": "Emitir CT-e", "primary": True,
+                    "confirm": "Assina e envia o CT-e à SEFAZ. Confira partes, carga, NF-e, ICMS e RNTRC.",
+                    "confirm_title": "Emitir o CT-e?"})
+    elif rec.estado == "emitido":
+        out.append({"url": base + "/cancelar", "label": "Cancelar CT-e", "method": "get"})
+    if rec.movimento_id:
+        out.append({"url": f"/financeiro/movimentos/{rec.movimento_id}", "label": "Abrir fatura", "method": "get"})
+    if getattr(rec, "cte_chave", None):
+        out.append({"url": f"/fiscal?aba=documentos&q={rec.cte_chave}", "label": "Ver no Fiscal", "method": "get"})
+    return out
+
+
+CONFIG["frete.conhecimento"]["flow_buttons"] = botoes_ficha
+
+
+@router.get("/frete/fatura/{rid}")
+def ficha_da_fatura(request: Request, rid: uuid.UUID):
+    """Abre (ou cria, já com os dados da fatura) a ficha de frete do CT-e."""
+    from ..addons.mooduo_frete.servico import FreteErro, ficha_da_fatura as abrir
+
+    env_of, _fe, load_context, _render, toast = _web()
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            ficha = abrir(env, rid)
+            destino = f"/frete/conhecimentos/{ficha.id}"
+    except FreteErro as exc:
+        toast(request, "error", str(exc))
+        destino = f"/financeiro/movimentos/{rid}"
+    return RedirectResponse(destino, status_code=303)
+
+
+@router.post("/frete/conhecimentos/{rid}/emitir-cte")
+def emitir_cte(request: Request, rid: uuid.UUID):
+    from ..addons.mooduo_fiscal_br import servico as fiscal
+    from ..addons.mooduo_frete import servico as frete
+
+    def fn(env):
+        frete.emitir_conhecimento(env, rid, permitir_producao=fiscal.ambiente_configurado(env) == 1)
+
+    return _executar(request, rid, fn, "CT-e autorizado.", modelo="frete.conhecimento", base="/frete/conhecimentos")
+
+
+@router.get("/frete/conhecimentos/{rid}/cancelar", response_class=HTMLResponse)
+def cancelar_cte_form(request: Request, rid: uuid.UUID):
+    return _pagina(request, rid, titulo="Cancelar o CT-e", rotulo="Cancelar CT-e", acao="cancelar", cte=True,
+                   aviso="O cancelamento só é aceito pela SEFAZ no prazo e nas condições legais. Não dá para desfazer.",
+                   campos=[{"nome": "justificativa", "rotulo": "Justificativa (15 a 255 caracteres)", "tipo": "textarea",
+                            "obrigatorio": True}])
+
+
+@router.post("/frete/conhecimentos/{rid}/cancelar")
+async def cancelar_cte(request: Request, rid: uuid.UUID):
+    from ..addons.mooduo_frete import servico as frete
+
+    form = await request.form()
+    just = str(form.get("justificativa") or "")
+    return _executar(request, rid, lambda env: frete.cancelar_conhecimento(env, rid, just), "CT-e cancelado.",
+                     modelo="frete.conhecimento", base="/frete/conhecimentos")
+
+
+# Botão na fatura de cliente: abre a ficha de frete do CT-e (empresa habilitada e módulo instalado)
+from . import fatura_web as _fatura_web  # noqa: E402,F401
+
+_botoes_fatura = CONFIG["fin.movimento"].get("flow_buttons")
+
+
+def _botoes_fatura_com_cte(rec):
+    out = list(_botoes_fatura(rec)) if _botoes_fatura else []
+    try:
+        from .app import installed_modules
+
+        if (rec.tipo == "venda" and rec.estado in ("rascunho", "lancado") and not rec.estornado and not rec.estorno_de
+                and "mooduo_frete" in installed_modules(rec.env.conn)):
+            from ..addons.mooduo_fiscal_br import servico as fiscal
+
+            if fiscal.habilitado(rec.env, "cte"):
+                out.append({"url": f"/frete/fatura/{rec.id}", "label": "Ficha de frete (CT-e)", "method": "get"})
+    except Exception:  # noqa: BLE001 — o botão extra nunca derruba a fatura
+        pass
+    return out
+
+
+CONFIG["fin.movimento"]["flow_buttons"] = _botoes_fatura_com_cte

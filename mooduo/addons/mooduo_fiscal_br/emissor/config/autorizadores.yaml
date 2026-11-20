@@ -79,6 +79,25 @@ autorizadores:
         status: https://mdfe-homologacao.svrs.rs.gov.br/ws/MDFeStatusServico/MDFeStatusServico.asmx
         nao_encerrados: https://mdfe-homologacao.svrs.rs.gov.br/ws/MDFeConsNaoEnc/MDFeConsNaoEnc.asmx
 
+  # CT-e 4.00: SVRS. URLs copiadas da Relação de Serviços Web do Portal do CT-e
+  # (https://dfe-portal.svrs.rs.gov.br/Cte/Servicos), conferidas em 20/11/2026. MG, MS, MT, PR e SP têm autorizador
+  # próprio (fora do escopo). O mapa de UFs atendidas pelo SVRS NÃO consta da página: ver uf_autorizador (verificar).
+  SVRS-CTE:
+    cte:
+      verificado: true
+      conferido_em: "2026-11-20"
+      qrcode: {1: "https://dfe-portal.svrs.rs.gov.br/cte/qrCode", 2: "https://dfe-portal.svrs.rs.gov.br/cte/qrCode"}
+      1:
+        autorizacao: https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSincV4/CTeRecepcaoSincV4.asmx
+        evento: https://cte.svrs.rs.gov.br/ws/CTeRecepcaoEventoV4/CTeRecepcaoEventoV4.asmx
+        consulta: https://cte.svrs.rs.gov.br/ws/CTeConsultaV4/CTeConsultaV4.asmx
+        status: https://cte.svrs.rs.gov.br/ws/CTeStatusServicoV4/CTeStatusServicoV4.asmx
+      2:
+        autorizacao: https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSincV4/CTeRecepcaoSincV4.asmx
+        evento: https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoEventoV4/CTeRecepcaoEventoV4.asmx
+        consulta: https://cte-homologacao.svrs.rs.gov.br/ws/CTeConsultaV4/CTeConsultaV4.asmx
+        status: https://cte-homologacao.svrs.rs.gov.br/ws/CTeStatusServicoV4/CTeStatusServicoV4.asmx
+
 # UF -> autorizador por documento. Preencher/conferir com a Relação de Webservices oficial.
 # Rondônia entrou como SVRS para NF-e/NFC-e por conhecimento do desenvolvedor, NÃO conferido (por isso
 # `verificar`): produção só depois de confirmar na relação oficial.
@@ -87,7 +106,10 @@ uf_autorizador:
     RO: {autorizador: SVRS, verificar: true}
   nfce:
     RO: {autorizador: SVRS, verificar: true}
-  # cte / mdfe / nfse_nacional: preencher na fase do documento, a partir das relações oficiais.
+  # CT-e: Rondônia no SVRS por conhecimento do desenvolvedor, NÃO conferido (a página não lista as UFs): `verificar`.
+  cte:
+    RO: {autorizador: SVRS-CTE, verificar: true}
+  # nfse_nacional: preencher na fase do documento, a partir das relações oficiais.
 
 # Contingência (o que cada modalidade usa quando a UF não responde). SVC-AN/SVC-RS são autorizadores próprios.
 contingencia:

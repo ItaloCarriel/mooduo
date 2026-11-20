@@ -186,3 +186,74 @@ def _veiculo_hook(model, vals, rec):
 Viagem._vals_hooks.append(_viagem_hook)
 ViagemDoc._vals_hooks.append(_doc_hook)
 Veiculo._vals_hooks.append(_veiculo_hook)
+
+
+TOMADORES = [("0", "Remetente"), ("3", "Destinatário")]
+ICMS_CST = [("00", "00 - Tributado"), ("40", "40 - Isento"), ("41", "41 - Não tributado"), ("51", "51 - Diferido")]
+ESTADOS_CTE = [("rascunho", "Rascunho"), ("emitido", "CT-e emitido"), ("cancelado", "Cancelado")]
+
+try:
+    _seq.registrar_padrao("frete.conhecimento", "Ficha de frete (CT-e)", "FR/{ano}/", modelo="frete.conhecimento")
+except Exception:  # noqa: BLE001
+    pass
+
+
+class Conhecimento(_Empresa):
+    """Ficha de frete: o que o CT-e precisa além da fatura de cliente (partes, carga e documentos)."""
+
+    _name = "frete.conhecimento"
+    _description = "Ficha de frete (CT-e)"
+    _order = "nome desc"
+    _rec_name = "nome"
+
+    nome = fields.Char("Ficha")
+    estado = fields.Selection(ESTADOS_CTE, "Situação", required=True, default="rascunho")
+    movimento_id = fields.Many2one("fin.movimento", "Fatura de cliente", check_company=True)
+    remetente_id = fields.Many2one("core.parceiro", "Remetente", check_company=True)
+    destinatario_id = fields.Many2one("core.parceiro", "Destinatário", check_company=True)
+    tomador = fields.Selection(TOMADORES, "Quem paga o frete (tomador)", required=True, default="0")
+    cfop = fields.Char("CFOP do frete", help="Ex.: 5353 dentro do estado, 6353 para outro estado.")
+    natureza = fields.Char("Natureza da operação", default="PRESTACAO DE SERVICO DE TRANSPORTE")
+    valor_frete = fields.Numeric("Valor do frete", digits=(16, 2), help="Em branco: total da fatura.")
+    pedagio = fields.Numeric("Pedágio (dentro do frete)", digits=(16, 2))
+    icms_cst = fields.Selection(ICMS_CST, "ICMS", required=True, default="00",
+                                help="No Simples Nacional o CT-e sai pelo grupo do Simples, sem estes campos.")
+    icms_aliquota = fields.Numeric("Alíquota do ICMS (%)", digits=(8, 4))
+    rntrc = fields.Char("RNTRC do transportador")
+    produto = fields.Char("Produto predominante")
+    carga_valor = fields.Numeric("Valor da carga", digits=(16, 2), help="Em branco: soma dos documentos.")
+    carga_peso = fields.Numeric("Peso da carga", digits=(16, 4), help="Em branco: soma dos documentos.")
+    unidade = fields.Selection(UNIDADES, "Unidade do peso", default="01")
+    doc_ids = fields.One2many("frete.conhecimento_doc", "conhecimento_id", "NF-e transportadas", editable=True)
+    observacao = fields.Text("Observações")
+    cte_chave = fields.Char("Chave do CT-e")
+    cte_protocolo = fields.Char("Protocolo")
+    cte_situacao = fields.Char("Situação na SEFAZ")
+    cte_motivo = fields.Char("Retorno da SEFAZ")
+
+
+class ConhecimentoDoc(_Empresa):
+    _name = "frete.conhecimento_doc"
+    _description = "NF-e do CT-e"
+    _order = "sequencia, id"
+    _rec_name = "chave"
+
+    conhecimento_id = fields.Many2one("frete.conhecimento", "Ficha", required=True, check_company=True)
+    sequencia = fields.Integer("Ordem", default=10)
+    emitido_id = fields.Many2one("fiscal.emitido", "NF-e emitida", check_company=True,
+                                 domain=[["situacao", "=", "autorizada"], ["documento", "=", "nfe"]],
+                                 help="Escolha a NF-e autorizada: chave, valor e peso vêm dela.")
+    tipo = fields.Selection(TP_DOC, "Tipo", default="nfe")
+    chave = fields.Char("Chave de acesso")
+    valor = fields.Numeric("Valor", digits=(16, 2))
+    peso = fields.Numeric("Peso", digits=(16, 4))
+
+
+def _conhecimento_hook(model, vals, rec):
+    from .servico import preparar_conhecimento
+
+    return preparar_conhecimento(model, vals, rec)
+
+
+Conhecimento._vals_hooks.append(_conhecimento_hook)
+ConhecimentoDoc._vals_hooks.append(_doc_hook)

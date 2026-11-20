@@ -93,7 +93,7 @@ def preparar_doc(model, vals, rec):
                 raise FreteErro("O MDF-e manifesta NF-e (modelo 55) e CT-e. Escolha um destes documentos autorizados.")
             vals["chave"], vals["tipo"] = e["chave"], e["documento"]
             for campo, valor in dados_do_documento(e.get("xml_autorizado"), e["documento"]).items():
-                if valor not in (None, "") and not vals.get(campo):
+                if valor not in (None, "") and not vals.get(campo) and campo in model._fields:
                     vals[campo] = valor
     if vals.get("chave"):
         chave = _digitos(vals["chave"])
@@ -330,4 +330,159 @@ def incluir_condutor(env, viagem_id, condutor_id, *, em=None):
                                                    documento=_digitos(env.company.cnpj), chave=v["mdfe_chave"],
                                                    nome=cd["nome"], cpf=cd["cpf"], seq=n, em=em)
     repo.registrar_evento(v["mdfe_chave"], E.TP_INCLUSAO_CONDUTOR, n_seq=n, cstat=cstat, motivo=motivo, protocolo=nprot, xml=xml)
+    return cstat, motivo
+
+
+# --------------------------------------------------------------------------- CT-e (ficha de frete da fatura)
+def preparar_conhecimento(model, vals, rec):
+    env = model.env
+    if rec and getattr(rec, "estado", "rascunho") != "rascunho" and not set(vals) <= {
+            "estado", "cte_chave", "cte_protocolo", "cte_situacao", "cte_motivo"}:
+        raise FreteErro("Este CT-e já foi emitido: a ficha não pode mais ser alterada. Cancele o CT-e para refazer.")
+    if not rec and not vals.get("nome"):
+        from mooduo.addons.mooduo_settings import sequencia as _seq
+
+        vals["nome"] = _seq.proximo(env, "frete.conhecimento")
+    return vals
+
+
+def ficha_da_fatura(env, movimento_id):
+    """A ficha de frete da fatura de cliente: a existente (não cancelada) ou uma nova, já com os dados da fatura."""
+    mov = _reg(env, "fin.movimento", movimento_id)
+    if not mov or mov.get("tipo") != "venda":
+        raise FreteErro("O CT-e sai de uma fatura de cliente (venda).")
+    achadas = [dict(r._records[0]) for r in env["frete.conhecimento"].search(Filter.eq("movimento_id", movimento_id),
+                                                                              order="nome desc")]
+    vivas = [a for a in achadas if a["estado"] != "cancelado"]
+    if vivas:
+        return env["frete.conhecimento"].browse([vivas[0]["id"]])
+    return env["frete.conhecimento"].create({
+        "movimento_id": movimento_id, "remetente_id": mov.get("parceiro_id"), "tomador": "0",
+        "valor_frete": mov.get("valor_total"), "natureza": "PRESTACAO DE SERVICO DE TRANSPORTE"})
+
+
+def _parte(env, parceiro_id, rotulo: str):
+    from mooduo.addons.mooduo_fiscal_br import faturamento
+    from mooduo.addons.mooduo_fiscal_br.emissor.cte import builder as B
+
+    p = _reg(env, "core.parceiro", parceiro_id)
+    if not p:
+        raise FreteErro(f"Informe o {rotulo}.")
+    uf = (p.get("estado") or "").upper()
+    ibge = faturamento._ibge_do_cliente(env, p, uf)
+    doc = _digitos(p.get("cpf_cnpj"))
+    faltam = [n for n, ok in (("CPF/CNPJ", len(doc) in (11, 14)), ("logradouro", bool(p.get("logradouro"))),
+                              ("bairro", bool(p.get("bairro"))), ("UF", bool(uf)), ("cidade (código IBGE)", len(ibge) == 7))
+              if not ok]
+    if faltam:
+        raise FreteErro(f"O cadastro do {rotulo} ({p['nome']}) está incompleto para o CT-e: {', '.join(faltam)}.")
+    cidade = p.get("cidade") or ibge
+    ie = "" if (p.get("inscricao_estadual") or "").strip().upper() in ("", "ISENTO") else _digitos(p.get("inscricao_estadual"))
+    end = B.Endereco(p["logradouro"], p.get("numero") or "S/N", p["bairro"], ibge, cidade, uf, _digitos(p.get("cep")),
+                     p.get("complemento") or "")
+    return B.Parte(doc, p["nome"], end, ie=ie, fone=_digitos(p.get("telefone")), email=p.get("email") or ""), (ibge, cidade, uf)
+
+
+def montar_cte(env, conhecimento_id, *, emissao: dt.datetime | None = None):
+    from mooduo.addons.mooduo_fiscal_br import faturamento
+    from mooduo.addons.mooduo_fiscal_br.emissor.cte import builder as B
+
+    f = _reg(env, "frete.conhecimento", conhecimento_id)
+    if not f:
+        raise FreteErro("Ficha de frete não encontrada nesta empresa.")
+    if f["estado"] != "rascunho":
+        raise FreteErro("Este CT-e já foi emitido.")
+    rem, loc_rem = _parte(env, f.get("remetente_id"), "remetente")
+    dest, loc_dest = _parte(env, f.get("destinatario_id"), "destinatário")
+    docs = [dict(x._records[0]) for x in env["frete.conhecimento_doc"].search(Filter.eq("conhecimento_id", conhecimento_id),
+                                                                               order="sequencia, id")]
+    if not docs:
+        raise FreteErro("Inclua ao menos uma NF-e transportada.")
+    mov = _reg(env, "fin.movimento", f.get("movimento_id"))
+    valor = _d(f.get("valor_frete")) or _d(mov.get("valor_total"))
+    carga_valor = _d(f.get("carga_valor")) or sum((_d(x.get("valor")) for x in docs), ZERO)
+    carga_peso = _d(f.get("carga_peso")) or sum((_d(x.get("peso")) for x in docs), ZERO)
+    if valor <= 0:
+        raise FreteErro("Informe o valor do frete (ou use uma fatura com total).")
+    if carga_valor <= 0 or carga_peso <= 0:
+        raise FreteErro("Informe o valor e o peso da carga (ou o valor e o peso em cada NF-e).")
+    if len(_digitos(f.get("rntrc"))) != 8:
+        raise FreteErro("Informe o RNTRC do transportador (8 números).")
+    if len(_digitos(f.get("cfop"))) != 4:
+        raise FreteErro("Informe o CFOP do frete (4 números): 5353 dentro do estado, 6353 para outro estado.")
+    c = env.company
+    end = B.Endereco(c.logradouro or "", c.numero or "S/N", c.bairro or "", c.municipio_ibge or "", c.municipio or "",
+                     c.uf, _digitos(c.cep), c.complemento or "", _digitos(c.telefone))
+    if not (end.logradouro and end.bairro and len(_digitos(end.cod_municipio)) == 7):
+        raise FreteErro("O cadastro da empresa está incompleto para o CT-e (endereço, bairro e código IBGE da cidade).")
+    emitente = B.EmitenteCTe(_digitos(c.cnpj), c.razao_social, end, _digitos(c.inscricao_estadual),
+                             crt=int(c.crt or 3), fantasia=c.nome_fantasia or "")
+    tomador = int(f.get("tomador") or 0)
+    parte_toma = rem if tomador == 0 else dest
+    if (c.regime_tributario or "") == "simples":
+        icms = {"simples": True}
+    elif f["icms_cst"] == "00":
+        if _d(f.get("icms_aliquota")) <= 0:
+            raise FreteErro("Informe a alíquota do ICMS do frete (ou escolha isento/não tributado).")
+        icms = {"cst": "00", "base": valor, "aliquota": _d(f["icms_aliquota"]),
+                "valor": (valor * _d(f["icms_aliquota"]) / CEM).quantize(Decimal("0.01"))}
+    else:
+        icms = {"cst": f["icms_cst"]}
+    comps = [("Frete valor", valor - _d(f.get("pedagio")))]
+    if _d(f.get("pedagio")) > 0:
+        comps.append(("Pedagio", _d(f["pedagio"])))
+    cte = B.CTe(emitente=emitente, numero=0, cfop=_digitos(f["cfop"]),
+                natureza=f.get("natureza") or "PRESTACAO DE SERVICO DE TRANSPORTE", remetente=rem, destinatario=dest,
+                valor_prestacao=valor, carga_valor=carga_valor, carga_peso=carga_peso,
+                produto=f.get("produto") or "CARGA GERAL", chaves_nfe=[x["chave"] for x in docs],
+                mun_ini=(loc_rem[0], loc_rem[1], loc_rem[2]), mun_fim=(loc_dest[0], loc_dest[1], loc_dest[2]),
+                rntrc=f["rntrc"], tomador=tomador, icms=icms, componentes=comps, unidade=f.get("unidade") or "01",
+                observacao=f.get("observacao") or "", emissao=emissao, ind_ie_toma=1 if parte_toma.ie else 9,
+                codigo_numerico=uuid.UUID(str(conhecimento_id)).int % 100_000_000)
+    cte.numero, cte.serie = faturamento.numero_da_origem(env, ("frete.conhecimento", str(conhecimento_id)), "cte", 1)
+    return cte
+
+
+def emitir_conhecimento(env, conhecimento_id, *, permitir_producao: bool = False, em=None):
+    from mooduo.addons.mooduo_fiscal_br import servico as fiscal
+    from mooduo.addons.mooduo_fiscal_br.emissor.cte import transmitter as T
+    from mooduo.addons.mooduo_fiscal_br.emissor.nucleo.erros import ErroFiscal, ErroRejeicao
+    from mooduo.addons.mooduo_fiscal_br.emissor.nucleo.transporte import ClienteSoap
+    from mooduo.addons.mooduo_fiscal_br.repositorio import RepositorioBanco
+
+    ctx = fiscal.contexto_emissao(env, "cte")
+    c = montar_cte(env, conhecimento_id)
+    if c.emitente.cnpj != _digitos(env.company.cnpj):
+        raise ErroFiscal("o emitente do CT-e não é a empresa ativa")
+    c.ambiente = ctx.ambiente
+    repo = RepositorioBanco(env, "cte", origem=("frete.conhecimento", str(conhecimento_id)))
+    ficha = env["frete.conhecimento"].browse([conhecimento_id])
+    try:
+        r = T.emitir(c, ctx.assinador, ClienteSoap(ctx.sessao), repo, permitir_producao=permitir_producao, em=em)
+    except ErroRejeicao as erro:
+        ficha.write({"cte_situacao": "rejeitada", "cte_motivo": f"{erro.cstat}: {erro.motivo}"[:500]})
+        raise
+    ficha.write({"estado": "emitido", "cte_chave": r.chave, "cte_protocolo": r.protocolo, "cte_situacao": r.situacao,
+                 "cte_motivo": f"{r.cstat}: {r.motivo}"[:500]})
+    return r
+
+
+def cancelar_conhecimento(env, conhecimento_id, justificativa: str, *, em=None):
+    from mooduo.addons.mooduo_fiscal_br import servico as fiscal
+    from mooduo.addons.mooduo_fiscal_br.emissor.cte import transmitter as T
+    from mooduo.addons.mooduo_fiscal_br.emissor.nucleo.transporte import ClienteSoap
+    from mooduo.addons.mooduo_fiscal_br.repositorio import RepositorioBanco
+
+    f = _reg(env, "frete.conhecimento", conhecimento_id)
+    if not f or f["estado"] != "emitido" or not f.get("cte_chave"):
+        raise FreteErro("Só um CT-e autorizado pode ser cancelado.")
+    ctx = fiscal.contexto_emissao(env, "cte")
+    repo = RepositorioBanco(env, "cte", origem=("frete.conhecimento", str(conhecimento_id)))
+    cstat, motivo, nprot, xml = T.cancelar(ClienteSoap(ctx.sessao), ctx.assinador, uf=env.company.uf, ambiente=ctx.ambiente,
+                                           documento=_digitos(env.company.cnpj), chave=f["cte_chave"],
+                                           protocolo=f["cte_protocolo"], justificativa=justificativa, confirmado=True, em=em)
+    repo.registrar_evento(f["cte_chave"], T.TP_CANCELAMENTO, cstat=cstat, motivo=motivo, protocolo=nprot, xml=xml)
+    repo.gravar(f["cte_chave"], situacao="cancelada", cstat=cstat, motivo=motivo)
+    env["frete.conhecimento"].browse([conhecimento_id]).write(
+        {"estado": "cancelado", "cte_situacao": "cancelada", "cte_motivo": f"{cstat}: {motivo}"[:500]})
     return cstat, motivo

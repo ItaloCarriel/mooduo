@@ -235,5 +235,101 @@ def test_telas_do_frete_respondem():
 
     with TestClient(app) as c:
         c.post("/login", data={"login": "admin", "senha": "19980618"})
-        for url in ("/frete/viagens", "/frete/veiculos", "/frete/condutores", "/frete/viagens/novo", "/frete/veiculos/novo"):
+        for url in ("/frete/conhecimentos", "/frete/conhecimentos/novo", "/frete/viagens", "/frete/veiculos", "/frete/condutores", "/frete/viagens/novo", "/frete/veiculos/novo"):
             assert c.get(url).status_code == 200, url
+
+
+# --------------------------------------------------------------------------- CT-e pela fatura
+def _ficha_pronta(env):
+    """Fatura de cliente (remetente = cliente) + destinatário em Rio Branco/AC e uma NF-e transportada."""
+    from .test_fiscal_faturamento import _fatura
+
+    ped, fat = _fatura(env)
+    env.conn.execute("UPDATE core_company SET fiscal_emite_cte=true WHERE id=%s", (env.company_id,))
+    ac = env["clientes.cidade"].search(Filter.eq("codigo_ibge", "1200401"), limit=1)
+    dest = env["core.parceiro"].create({
+        "nome": "Destinatario AC", "cpf_cnpj": "11222333000181", "tipo_pessoa": "juridica", "inscricao_estadual": "123456",
+        "estado": "AC", "municipio_ibge": "1200401", "logradouro": "RUA C", "numero": "9", "bairro": "CENTRO",
+        "cidade": "Rio Branco", "cep": "69900000"})
+    ficha = FR.ficha_da_fatura(env, fat.id)
+    ficha.write({"destinatario_id": dest.id, "cfop": "6353", "rntrc": "12345678", "icms_aliquota": D("12"),
+                 "produto": "Carga geral", "carga_peso": D("100")})
+    env["frete.conhecimento_doc"].create({"conhecimento_id": ficha.id, "chave": CH_NFE, "valor": D("500")})
+    return fat, ficha
+
+
+def test_ficha_nasce_da_fatura_e_reabre_a_mesma(make_env):
+    with make_env("A") as env:
+        fat, ficha = _ficha_pronta(env)
+        assert ficha.nome.startswith("FR/") and ficha.movimento_id == fat.id and ficha.remetente_id == fat.parceiro_id
+        assert FR.ficha_da_fatura(env, fat.id).id == ficha.id
+
+
+def test_cte_da_ficha_passa_no_xsd_oficial(make_env, assinador):
+    from mooduo.addons.mooduo_fiscal_br.emissor.cte import builder as CB
+    from mooduo.addons.mooduo_fiscal_br.emissor.cte import transmitter as CT
+
+    with make_env("A") as env:
+        _, ficha = _ficha_pronta(env)
+        c = FR.montar_cte(env, ficha.id, emissao=dt.datetime(2026, 11, 20, 9, tzinfo=dt.timezone(dt.timedelta(hours=-4))))
+        assert c.tomador == 0 and c.mun_fim[0] == "1200401" and c.mun_ini[0] == "1100205" and c.icms["valor"] == D("12.00")
+        assert c.valor_prestacao == D("100.00") and c.carga_valor == D("500") and c.numero == 1
+        raiz, chave = CB.montar(c)
+        CB.inf_cte_supl(raiz, "https://dfe-portal.svrs.rs.gov.br/cte/qrCode", chave, 2)
+        CT.assinar_cte(raiz, assinador, em=HOJE)
+        xsd.validar(raiz, "cte", "cte", em=HOJE)
+
+
+@pytest.mark.parametrize("campo, valor, trecho", [("rntrc", "1", "RNTRC"), ("cfop", "", "CFOP"),
+                                                  ("icms_aliquota", None, "alíquota")])
+def test_ficha_incompleta_vira_mensagem(make_env, campo, valor, trecho):
+    with make_env("A") as env:
+        _, ficha = _ficha_pronta(env)
+        ficha.write({campo: valor})
+        with pytest.raises(FR.FreteErro, match=trecho):
+            FR.montar_cte(env, ficha.id)
+
+
+def test_destinatario_sem_endereco_e_barrado(make_env):
+    with make_env("A") as env:
+        _, ficha = _ficha_pronta(env)
+        pobre = env["core.parceiro"].create({"nome": "Sem endereco", "cpf_cnpj": "55666777000199", "tipo_pessoa": "juridica"})
+        ficha.write({"destinatario_id": pobre.id})
+        with pytest.raises(FR.FreteErro, match="incompleto"):
+            FR.montar_cte(env, ficha.id)
+
+
+def test_emite_cancela_o_cte_e_o_botao_aparece_na_fatura(make_env, monkeypatch, assinador):
+    from .test_fiscal_cte import _ret as cte_ret, _ret_evento as cte_ev, _soap as cte_soap, sefaz as cte_sefaz
+
+    soap, chamadas = cte_sefaz(lambda s, ch: cte_soap(cte_ev(ch) if s == "evento" else cte_ret(ch)))
+    _ctx(monkeypatch, assinador, soap.sessao)
+    with make_env("A") as env:
+        fat, ficha = _ficha_pronta(env)
+        r = FR.emitir_conhecimento(env, ficha.id, em=HOJE)
+        ficha = env["frete.conhecimento"].browse([ficha.id])
+        assert r.situacao == "autorizada" and ficha.estado == "emitido" and ficha.cte_chave == r.chave
+        doc = env["fiscal.emitido"].search(Filter.eq("chave", r.chave), limit=1)
+        assert doc.documento == "cte" and str(doc.origem_id) == str(ficha.id)
+        with pytest.raises(FR.FreteErro, match="não pode mais ser alterada"):
+            ficha.write({"cfop": "5353"})
+        FR.cancelar_conhecimento(env, ficha.id, "Frete lancado em duplicidade", em=HOJE)
+        assert env["frete.conhecimento"].browse([ficha.id]).estado == "cancelado" and chamadas == ["autorizacao", "evento"]
+        assert dict(env["fiscal.emitido"].search(Filter.eq("chave", r.chave), limit=1)._records[0])["situacao"] == "cancelada"
+        # ficha cancelada: a fatura ganha uma nova
+        assert FR.ficha_da_fatura(env, fat.id).id != ficha.id
+
+
+def test_botao_ficha_de_frete_na_fatura_so_se_habilitada(make_env):
+    import mooduo.web.app  # noqa: F401
+    import mooduo.web.frete_web  # noqa: F401
+    from mooduo.web.records import CONFIG
+
+    with make_env("A") as env:
+        fat, _ = _ficha_pronta(env)
+        env.conn.execute("UPDATE core_company SET fiscal_emite_cte=false WHERE id=%s", (env.company_id,))
+        fn = CONFIG["fin.movimento"]["flow_buttons"]
+        rec = env["fin.movimento"].browse([fat.id])
+        assert "Ficha de frete (CT-e)" not in [b["label"] for b in fn(rec)]
+        env.conn.execute("UPDATE core_company SET fiscal_emite_cte=true WHERE id=%s", (env.company_id,))
+        assert "Ficha de frete (CT-e)" in [b["label"] for b in fn(env["fin.movimento"].browse([fat.id]))]

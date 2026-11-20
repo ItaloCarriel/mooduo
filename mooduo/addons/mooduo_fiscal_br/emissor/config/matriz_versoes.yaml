@@ -96,6 +96,7 @@ documentos:
           status_servico: consStatServCTe_v4.00.xsd
           evento: eventoCTe_v4.00.xsd
           proc_evento: procEventoCTe_v4.00.xsd
+          ev_cancelamento: evCancCTe_v4.00.xsd    # detEvento é xs:any: o evento é validado no próprio XSD
         verificar: true                 # vigência de cada NT do pacote por conferir; algoritmo de assinatura por conferir no MOC
 
   mdfe:

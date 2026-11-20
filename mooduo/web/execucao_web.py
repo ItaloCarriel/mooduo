@@ -23,6 +23,16 @@ def _web():
     return env_of, friendly_error, load_context, render, toast
 
 
+def _conferir_acesso(env, ordem_id) -> None:
+    """O técnico só mexe nas OS dele; atendente e gerente, em todas."""
+    from ..addons.mooduo_service.acesso import tecnico_pode
+    from .servico_web import papel_do_env
+
+    papel, tecnico_id = papel_do_env(env)
+    if papel == "tecnico" and not tecnico_pode(env, tecnico_id, ordem_id):
+        raise OsErro("Esta OS não é sua.")
+
+
 def _erro(friendly_error, exc) -> str:
     return str(exc) if isinstance(exc, OsErro) else friendly_error(exc)
 
@@ -36,6 +46,7 @@ def _acao(request: Request, rid: uuid.UUID, fn, ok: str, volta: str | None = Non
             ordem = env["svc.ordem"].browse([rid])
             if not ordem:
                 raise OsErro("OS não encontrada nesta empresa.")
+            _conferir_acesso(env, rid)
             fn(env, ordem)
     except Exception as exc:  # noqa: BLE001
         toast(request, "error", _erro(friendly_error, exc))
@@ -63,6 +74,11 @@ def anexos_pagina(request: Request, rid: uuid.UUID):
         if not ordem:
             toast(request, "error", "OS não encontrada nesta empresa.")
             return RedirectResponse("/servicos", status_code=303)
+        try:
+            _conferir_acesso(env, rid)
+        except OsErro as exc:
+            toast(request, "error", str(exc))
+            return RedirectResponse("/servicos", status_code=303)
         itens = [{"id": a.id, "tipo": a.tipo, "legenda": a.legenda or a.nome or "", "mime": a.mime or "",
                   "quem": a.usuario or "", "quando": a.criado_em}
                  for a in env["svc.anexo"].search(Filter.eq("ordem_id", rid), order="criado_em, id", limit=300)]
@@ -86,6 +102,7 @@ async def anexos_enviar(request: Request, rid: uuid.UUID):
             ordem = env["svc.ordem"].browse([rid])
             if not ordem:
                 raise OsErro("OS não encontrada nesta empresa.")
+            _conferir_acesso(env, rid)
             for f in arquivos:
                 if not getattr(f, "filename", ""):
                     continue
@@ -114,6 +131,7 @@ async def assinatura(request: Request, rid: uuid.UUID):
             ordem = env["svc.ordem"].browse([rid])
             if not ordem:
                 raise OsErro("OS não encontrada nesta empresa.")
+            _conferir_acesso(env, rid)
             EX.registrar_assinatura(env, ordem, png, form.get("nome") or "")
     except Exception as exc:  # noqa: BLE001
         toast(request, "error", _erro(friendly_error, exc))
@@ -128,6 +146,11 @@ def anexo_arquivo(request: Request, aid: uuid.UUID):
     ctx = load_context(request)
     with env_of(ctx) as env:                              # RLS: só a empresa que o usuário enxerga
         a = env["svc.anexo"].browse([aid])
+        try:
+            if a:
+                _conferir_acesso(env, a.ordem_id)
+        except OsErro:
+            return Response(status_code=404)
         row = a._records[0] if a else None
         dados = bytes(row.get("arquivo") or b"") if row else b""
         mime = (row or {}).get("mime") or "application/octet-stream"
@@ -150,6 +173,7 @@ def anexo_excluir(request: Request, aid: uuid.UUID):
             if not a:
                 raise OsErro("Anexo não encontrado.")
             volta = f"/servicos/{a.ordem_id}/anexos"
+            _conferir_acesso(env, a.ordem_id)
             EX.remover_anexo(env, a)
     except Exception as exc:  # noqa: BLE001
         toast(request, "error", _erro(friendly_error, exc))

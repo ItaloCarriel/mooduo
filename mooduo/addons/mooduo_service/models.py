@@ -19,6 +19,7 @@ ATENDE = [("veiculo", "Veículo"), ("equipamento", "Equipamento"), ("ativo", "At
 ESTADOS_AGENDA = [("agendado", "Agendado"), ("chegou", "Chegou"), ("concluido", "Concluído"), ("cancelado", "Cancelado"),
                   ("faltou", "Faltou")]
 TIPOS_ANEXO = [("foto", "Foto"), ("documento", "Documento"), ("assinatura", "Assinatura")]
+PAPEIS_SERVICO = [("atendente", "Atendente"), ("tecnico", "Técnico"), ("gerente", "Gerente")]
 ESTADOS_APROVACAO = [("pendente", "Pendente"), ("aprovado", "Aprovado"), ("recusado", "Recusado"),
                      ("cancelado", "Cancelado")]
 TIPOS_ATRIBUTO = [("texto", "Texto"), ("numero", "Número"), ("data", "Data"), ("selecao", "Lista de opções"),
@@ -473,6 +474,22 @@ class Anexo(_Empresa):
     usuario = fields.Char("Quem enviou")
 
 
+class Papel(_Empresa):
+    """Acesso de um usuário aos serviços: atendente, técnico (só as OS dele) ou gerente."""
+
+    _name = "svc.papel"
+    _description = "Acesso aos serviços"
+    _order = "id"
+    _rec_name = "id"
+
+    user_id = fields.Many2one("core.user", "Usuário", required=True)
+    papel = fields.Selection(PAPEIS_SERVICO, "Papel", required=True, default="atendente",
+                             help="Técnico vê e age só nas OS dele. Gerente também cuida dos acessos.")
+    tecnico_id = fields.Many2one("core.parceiro", "Funcionário (técnico)", check_company=True, domain=DOMINIO_FUNCIONARIO,
+                                 help="Obrigatório para o técnico: as OS dele são as deste funcionário.")
+    ativo = fields.Boolean("Ativo", default=True)
+
+
 class Checklist(_Empresa):
     """Item de checklist: descrição e grupo. Inativo não entra em OS nova."""
 
@@ -751,7 +768,14 @@ def _apontamento_hook(model, vals, rec):
     return preparar_apontamento(model, vals, rec)
 
 
+def _papel_hook(model, vals, rec):
+    from .acesso import preparar_papel
+
+    return preparar_papel(model, vals, rec)
+
+
 Ordem._vals_hooks.append(_ordem_hook)
+Papel._vals_hooks.append(_papel_hook)
 OrdemTecnico._vals_hooks.append(_tecnico_hook)
 Apontamento._vals_hooks.append(_apontamento_hook)
 Agendamento._vals_hooks.append(_agenda_hook)

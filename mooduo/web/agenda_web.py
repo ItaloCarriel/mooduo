@@ -103,6 +103,11 @@ def agenda(request: Request):
         else:
             inicio, dias, fim_periodo = dia, [dia], dia + dt.timedelta(days=1)
         ags = AG.do_periodo(env, inicio, fim_periodo, recurso_id)
+        from .servico_web import papel_do_env
+
+        papel, tecnico_logado = papel_do_env(env)
+        if papel == "tecnico":                                   # o técnico só enxerga os horários dele
+            ags = [a for a in ags if a.tecnico_id == tecnico_logado]
         blocos = [_bloco(a, nomes_rec, nomes_tec) for a in ags]
 
     colunas = []

@@ -200,6 +200,10 @@ CONFIG.update({
                     ("Lista agrupada", "/servicos/listas/cliente"),
                     ("Lista por funcionário", "/servicos/listas/funcionario")],
         stages=[("aberta", "Aberta"), ("fechada", "Fechada"), ("cancelada", "Cancelada")]),
+    "svc.papel": _fin(
+        "/servicos/acessos", "Acesso aos serviços", "acesso", "acessos", "Cadastrar acesso", app="servicos",
+        active_field="ativo",
+        empty_text="Escolha o papel de cada usuário: atendente, técnico (só as OS dele) ou gerente."),
     "svc.apontamento": _fin(
         "/servicos/apontamentos", "Apontamentos de horas", "apontamento", "apontamentos", "Novo apontamento",
         app="servicos", no_archive=True,
@@ -322,6 +326,8 @@ def _admin_block(request: Request, ctx: dict, cfg: dict):
     if cfg.get("admin_only") and not ctx["user"]["is_admin"]:
         toast(request, "error", f"Só administradores podem gerenciar {cfg['plural']}. Peça a um deles.")
         return RedirectResponse("/configuracoes", status_code=303)
+    if cfg.get("bloqueio"):                      # regra própria do módulo (ex.: papéis do serviço)
+        return cfg["bloqueio"](request, ctx)
     return None
 
 
@@ -1344,7 +1350,7 @@ for _model in ("fiscal.ncm", "fiscal.cest", "fiscal.grupo_tributacao", "catalogo
                "clientes.classe", "clientes.grupo",
                "clientes.classe_fiscal", "clientes.avulso", "clientes.pais", "clientes.estado",
                "clientes.cidade", "fin.grupo_conta", "fin.conta", "venda.pedido", "compra.pedido",
-               "fin.movimento", "ped.carrinho", "fin.banco", "fin.conta_bancaria", "fin.diario", "fin.movimento_linha", "fin.parcela", "svc.ordem", "svc.apontamento", "svc.recurso", "svc.agendamento", "svc.tipo", "svc.ativo_tipo", "svc.ativo", "svc.situacao", "svc.veiculo", "svc.veiculo_modelo", "svc.veiculo_marca", "svc.veiculo_fabricante", "svc.equipamento", "svc.checklist"):
+               "fin.movimento", "ped.carrinho", "fin.banco", "fin.conta_bancaria", "fin.diario", "fin.movimento_linha", "fin.parcela", "svc.ordem", "svc.papel", "svc.apontamento", "svc.recurso", "svc.agendamento", "svc.tipo", "svc.ativo_tipo", "svc.ativo", "svc.situacao", "svc.veiculo", "svc.veiculo_modelo", "svc.veiculo_marca", "svc.veiculo_fabricante", "svc.equipamento", "svc.checklist"):
     _routes(_model, CONFIG[_model]["base"])
 
 

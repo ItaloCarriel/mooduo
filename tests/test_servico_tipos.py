@@ -453,3 +453,146 @@ def test_telas_de_execucao_funcionam():
         r = c.post(f"/servicos/anexos/{aid}/excluir")
         assert "Anexo removido" in r.text
         assert c.get(f"/servicos/anexos/{aid}/arquivo").status_code == 404
+
+
+# ---------------------------------------------------------------- incremento 5: papéis e API do técnico
+def _usuario(env, login, empresa_id, senha="seg123456", admin=False):
+    from mooduo.security import hash_password
+
+    env.conn.execute(
+        """INSERT INTO core_user (id, login, nome, password_hash, company_id, is_admin, ativo)
+           VALUES (gen_random_uuid(), %s, %s, %s, %s, %s, true)""",
+        (login, login.title(), hash_password(senha), empresa_id, admin))
+    uid = env.conn.execute("SELECT id FROM core_user WHERE login = %s", (login,)).fetchone()[0]
+    env.conn.execute("INSERT INTO core_user_company (user_id, company_id) VALUES (%s, %s)", (uid, empresa_id))
+    return uid
+
+
+def _uuid_outro():
+    import uuid
+
+    return uuid.uuid4()
+
+
+def test_papel_tecnico_exige_funcionario_e_menus_e_filtro_seguem_o_papel(make_env):
+    from mooduo.addons.mooduo_service import acesso as AC
+
+    with make_env("A") as env:
+        uid = _usuario(env, "tecnico.um", env.company_id)
+        with pytest.raises(S.OsErro, match="escolha o funcionário"):
+            env["svc.papel"].create({"user_id": uid, "papel": "tecnico"})
+        func = _tec(env, "Técnico Um")
+        p = env["svc.papel"].create({"user_id": uid, "papel": "tecnico", "tecnico_id": func.id})
+        with pytest.raises(S.OsErro, match="já tem acesso"):
+            env["svc.papel"].create({"user_id": uid, "papel": "gerente"})
+        assert AC.papel_do_usuario(env.conn, uid, env.company_id) == ("tecnico", func.id)
+        assert AC.papel_do_usuario(env.conn, uid, env.company_id, is_admin=True)[0] == "gerente"        # admin vale gerente
+        assert AC.papel_do_usuario(env.conn, _uuid_outro(), env.company_id)[0] == "atendente"           # sem linha: atendente
+        menus = [("Ordens de serviço", "/servicos"), ("Agenda", "/servicos/agenda"),
+                 ("Tabelas", [("Acesso aos serviços", "/servicos/acessos"), ("Recursos da agenda", "/servicos/recursos")])]
+        assert [m[0] for m in AC.menus_do_papel(menus, "tecnico")] == ["Ordens de serviço", "Agenda"]
+        ate = AC.menus_do_papel(menus, "atendente")
+        assert [x[0] for x in ate[-1][1]] == ["Recursos da agenda"]
+        assert AC.menus_do_papel(menus, "gerente") == menus
+        t, cli = _tipo(env, "oficina"), _cliente(env, "Cliente do técnico")
+        t.write({"exige_ativo": False})
+        minha = env["svc.ordem"].create({"parceiro_id": cli.id, "defeito": "Minha", "tipo_id": t.id, "atende": "nenhum",
+                                         "funcionario_id": func.id})
+        outra = env["svc.ordem"].create({"parceiro_id": cli.id, "defeito": "Outra", "tipo_id": t.id, "atende": "nenhum"})
+        achadas = {o.id for o in env["svc.ordem"].search(AC.ordens_do_tecnico(env, func.id), limit=50)}
+        assert minha.id in achadas and outra.id not in achadas
+        assert AC.tecnico_pode(env, func.id, minha.id) and not AC.tecnico_pode(env, func.id, outra.id)
+        p.write({"ativo": False})
+        assert AC.papel_do_usuario(env.conn, uid, env.company_id)[0] == "atendente"                      # acesso inativo
+
+
+def test_api_do_tecnico_login_escopo_idempotencia_e_logout():
+    import base64
+    import datetime as dt
+
+    from mooduo import db
+    from mooduo.web.app import app
+
+    with db.init_pool().connection() as conn:
+        cid = conn.execute("SELECT company_id FROM core_user WHERE login = 'admin'").fetchone()[0]
+    suf = dt.datetime.now().strftime("%H%M%S%f")
+    login = f"api.tec.{suf}"
+    with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
+        uid = _usuario(env, login, cid)
+        func = _tec(env, f"Técnico API {suf}")
+        env["svc.papel"].create({"user_id": uid, "papel": "tecnico", "tecnico_id": func.id})
+        S.garantir_tipos(env)
+        t = env["svc.tipo"].search(Filter.eq("codigo", "oficina"), limit=1)
+        t.write({"exige_ativo": False, "usa_apontamento": True, "multi_tecnico": True})
+        cli = _cliente(env, f"Cliente API {suf}")
+        minha = env["svc.ordem"].create({
+            "parceiro_id": cli.id, "defeito": "API", "tipo_id": t.id, "atende": "nenhum", "funcionario_id": func.id,
+            "item_ids": [("create", {"descricao": "Peça", "tipo": "peca", "quantidade": D("1"), "preco_unitario": D("99")})]})
+        outra = env["svc.ordem"].create({"parceiro_id": cli.id, "defeito": "De outro", "tipo_id": t.id, "atende": "nenhum"})
+        env["svc.ordem_check"].create({"ordem_id": minha.id, "descricao": "Freios", "grupo": "Segurança"})
+        mid, oid = str(minha.id), str(outra.id)
+    with TestClient(app) as c:
+        assert c.get("/api/v1/servicos/minhas-os").status_code == 401                                 # sem token
+        assert c.post("/api/v1/servicos/login", json={"login": login, "senha": "errada"}).status_code == 401
+        r = c.post("/api/v1/servicos/login", json={"login": login, "senha": "seg123456", "dispositivo": "teste"})
+        assert r.status_code == 200 and r.json()["papel"] == "tecnico"
+        h = {"Authorization": "Bearer " + r.json()["token"]}
+        lista = c.get("/api/v1/servicos/minhas-os", headers=h).json()["os"]
+        assert [o["id"] for o in lista] == [mid]                                                      # só a OS dele
+        assert c.get(f"/api/v1/servicos/os/{oid}", headers=h).status_code == 404                     # a de outro não existe para ele
+        det = c.get(f"/api/v1/servicos/os/{mid}", headers=h).json()["os"]
+        assert det["itens"][0]["descricao"] == "Peça" and "preco" not in det["itens"][0]               # técnico não vê valores
+        item = det["checklist"][0]["id"]
+        r = c.post(f"/api/v1/servicos/os/{mid}/checklist/{item}", headers={**h, "Idempotency-Key": "k1"}, json={"feito": True})
+        assert r.status_code == 200 and r.json()["os"]["checklist"][0]["feito"] is True
+        r2 = c.post(f"/api/v1/servicos/os/{mid}/checklist/{item}", headers={**h, "Idempotency-Key": "k1"}, json={"feito": False})
+        assert r2.headers.get("Idempotent-Replay") == "true" and r2.json()["os"]["checklist"][0]["feito"] is True
+        r = c.post(f"/api/v1/servicos/os/{mid}/apontamentos/iniciar", headers=h)
+        assert r.status_code == 200 and r.json()["os"]["apontamentos"][0]["fim"] is None
+        assert c.post(f"/api/v1/servicos/os/{mid}/apontamentos/iniciar", headers=h).status_code == 422
+        assert c.post(f"/api/v1/servicos/os/{mid}/apontamentos/parar", headers=h).status_code == 200
+        r = c.post(f"/api/v1/servicos/os/{mid}/anexos", headers=h, files={"arquivo": ("f.png", _png(), "image/png")},
+                   data={"tipo": "foto", "legenda": "API"})
+        assert r.status_code == 200 and r.json()["os"]["anexos"][0]["legenda"] == "API"
+        dataurl = "data:image/png;base64," + base64.b64encode(_png()).decode()
+        assert c.post(f"/api/v1/servicos/os/{mid}/assinatura", headers=h,
+                      json={"nome": "Cliente", "imagem": dataurl}).status_code == 200
+        assert c.post(f"/api/v1/servicos/os/{oid}/apontamentos/iniciar", headers=h).status_code == 404
+        assert c.post("/api/v1/servicos/logout", headers=h).status_code == 200
+        assert c.get("/api/v1/servicos/minhas-os", headers=h).status_code == 401                       # token revogado
+
+
+def test_telas_respeitam_o_papel_do_tecnico():
+    import datetime as dt
+
+    from mooduo import db
+    from mooduo.seed import ADMIN_PASSWORD
+    from mooduo.web.app import app
+
+    with db.init_pool().connection() as conn:
+        cid = conn.execute("SELECT company_id FROM core_user WHERE login = 'admin'").fetchone()[0]
+    suf = dt.datetime.now().strftime("%H%M%S%f")
+    login = f"web.tec.{suf}"
+    with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
+        uid = _usuario(env, login, cid)
+        func = _tec(env, f"Técnico Web {suf}")
+        env["svc.papel"].create({"user_id": uid, "papel": "tecnico", "tecnico_id": func.id})
+        S.garantir_tipos(env)
+        t = env["svc.tipo"].search(Filter.eq("codigo", "oficina"), limit=1)
+        t.write({"exige_ativo": False})
+        cli = _cliente(env, f"Cliente Web {suf}")
+        minha = env["svc.ordem"].create({"parceiro_id": cli.id, "defeito": "M", "tipo_id": t.id, "atende": "nenhum",
+                                         "funcionario_id": func.id})
+        outra = env["svc.ordem"].create({"parceiro_id": cli.id, "defeito": "O", "tipo_id": t.id, "atende": "nenhum"})
+        mid, oid = minha.id, outra.id
+    with TestClient(app) as c:
+        assert c.post("/login", data={"login": login, "senha": "seg123456"}).status_code == 200
+        assert c.get(f"/servicos/{mid}").status_code == 200
+        assert "Esta OS não é sua" in c.get(f"/servicos/{oid}").text                                  # outra OS: bloqueada
+        assert "O técnico acessa só as ordens de serviço dele" in c.get("/servicos/tipos").text
+        assert "Esta ação é do atendente ou do gerente" in c.post(f"/servicos/{mid}/cancelar").text
+        menu = c.get("/servicos").text
+        assert "Acesso aos serviços" not in menu and "Tipos de ativo" not in menu
+    with TestClient(app) as c:                                                                         # o gerente (admin) vê tudo
+        assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
+        assert c.get("/servicos/acessos").status_code == 200 and "Acesso aos serviços" in c.get("/servicos").text

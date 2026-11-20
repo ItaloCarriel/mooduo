@@ -611,6 +611,36 @@
     </search>
   </view>
 
+  <view id="mooduo_service.papel_form" model="svc.papel" type="form" priority="10">
+    <form string="Acesso aos serviços">
+      <sheet>
+        <group name="pp">
+          <group name="pp_a">
+            <field name="user_id"/>
+            <field name="papel"/>
+            <field name="tecnico_id" showif="papel=tecnico"/>
+            <field name="ativo"/>
+          </group>
+        </group>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_service.papel_list" model="svc.papel" type="list" priority="10">
+    <list string="Acesso aos serviços">
+      <field name="user_id" widget="link"/>
+      <field name="papel" widget="badge"/>
+      <field name="tecnico_id"/>
+      <field name="ativo"/>
+    </list>
+  </view>
+  <view id="mooduo_service.papel_search" model="svc.papel" type="search" priority="10">
+    <search string="Buscar acesso…">
+      <filter name="tecnicos" string="Técnicos" domain='[["papel","=","tecnico"]]'/>
+      <filter name="gerentes" string="Gerentes" domain='[["papel","=","gerente"]]'/>
+      <filter name="arquivados" string="Inativos" domain='[["ativo","=",false]]'/>
+    </search>
+  </view>
+
   <view id="mooduo_service.situacao_form" model="svc.situacao" type="form" priority="10">
     <form string="Situação">
       <sheet>

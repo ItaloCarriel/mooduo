@@ -376,6 +376,13 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
             for a in data["apps"]:
                 if a["key"] == "servicos":
                     a["menus"] = menus_do_ramo(a["menus"], ramo_servicos)
+        for a in data["apps"]:                 # o papel (atendente, técnico, gerente) também recorta o menu de Serviços
+            if a["key"] == "servicos":
+                from ..addons.mooduo_service.acesso import menus_do_papel, papel_do_usuario
+
+                with db.init_pool().connection() as conn:
+                    papel_servicos, _tec = papel_do_usuario(conn, ctx["user"]["id"], ctx["company_id"], ctx["user"]["is_admin"])
+                a["menus"] = menus_do_papel(a["menus"], papel_servicos)
         data["current_app"] = current_app(request.url.path, data["apps"])
         # a fatura aberta a partir do pedido continua dentro do módulo de origem (Vendas/Compras), como no Odoo
         # e quem segue um link para um registro de outro módulo (produto, cliente…) também fica onde está: o link
@@ -626,7 +633,8 @@ APPS: list[dict] = [
      "prefixes": ("/servicos",), "menus": [
          ("Ordens de serviço", "/servicos"),
          ("Agenda", "/servicos/agenda"),
-         ("Tabelas", [("Apontamentos de horas", "/servicos/apontamentos"),
+         ("Tabelas", [("Acesso aos serviços", "/servicos/acessos"),
+                      ("Apontamentos de horas", "/servicos/apontamentos"),
                       ("Agendamentos", "/servicos/agendamentos"),
                       ("Recursos da agenda", "/servicos/recursos"),
                       ("Tipos de atendimento", "/servicos/tipos"),
@@ -1392,6 +1400,7 @@ from .servico_web import router as _servico_router  # noqa: E402
 from .aprovacao_web import router as _aprovacao_router  # noqa: E402
 from .agenda_web import router as _agenda_router  # noqa: E402
 from .execucao_web import router as _execucao_router  # noqa: E402
+from .api_servicos import router as _api_servicos_router  # noqa: E402
 from .automacao_web import router as _automacao_router  # noqa: E402
 from .logs_web import router as _logs_router  # noqa: E402
 from .devmenu_web import router as _devmenu_router  # noqa: E402
@@ -1413,6 +1422,7 @@ app.include_router(_servico_router)
 app.include_router(_aprovacao_router)
 app.include_router(_agenda_router)
 app.include_router(_execucao_router)
+app.include_router(_api_servicos_router)
 app.include_router(_logs_router)
 app.include_router(_devmenu_router)
 app.include_router(_busca_router)

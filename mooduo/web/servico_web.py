@@ -26,6 +26,43 @@ def _web():
     return env_of, friendly_error, load_context, toast
 
 
+def papel_do_env(env):
+    """(papel, tecnico_id) de quem está logado, na empresa ativa."""
+    from ..addons.mooduo_service.acesso import papel_do_usuario
+
+    linha = env.conn.execute("SELECT is_admin FROM core_user WHERE id = %s", (env.user_id,)).fetchone()
+    return papel_do_usuario(env.conn, env.user_id, env.company_id, bool(linha and linha[0]))
+
+
+def bloqueio(request, ctx, modelo: str):
+    """Quem não é gerente não entra em tudo: o atendente fica sem os acessos, e o técnico só vê as OS dele."""
+    from fastapi.responses import RedirectResponse as _R
+
+    from ..addons.mooduo_service.acesso import tecnico_pode
+    from .app import env_of, toast
+
+    with env_of(ctx) as env:
+        papel, tecnico_id = papel_do_env(env)
+        if papel == "gerente":
+            return None
+        negado = None
+        if papel == "atendente":
+            if modelo == "svc.papel":
+                negado = "Só o gerente cuida dos acessos aos serviços."
+        else:                                                     # técnico
+            rid = request.path_params.get("rid")
+            if modelo != "svc.ordem":
+                negado = "O técnico acessa só as ordens de serviço dele."
+            elif request.method != "GET":
+                negado = "O técnico age na OS pelos botões (situação, horas, fotos e assinatura), sem editar a ficha."
+            elif rid is not None and not tecnico_pode(env, tecnico_id, rid):
+                negado = "Esta OS não é sua."
+    if negado:
+        toast(request, "error", negado)
+        return _R("/servicos", status_code=303)
+    return None
+
+
 def _garantir(env):
     from ..addons.mooduo_service.servico import garantir_situacoes, garantir_tipos
     from ..addons.mooduo_settings import pagamento
@@ -38,6 +75,15 @@ def _garantir(env):
 def botoes(rec) -> list[dict]:
     if not rec or not rec.id:
         return []
+    papel, _t = papel_do_env(rec.env)
+    out = _botoes_todos(rec)
+    if papel == "tecnico":                                         # só o que é do trabalho dele
+        ok = ("/situacao/", "/apontamento/", "/anexos", "/imprimir")
+        out = [b for b in out if any(k in b["url"] for k in ok)]
+    return out
+
+
+def _botoes_todos(rec) -> list[dict]:
     base = f"/servicos/{rec.id}"
     out = []
     if rec.estado == "aberta":
@@ -101,10 +147,31 @@ def _valores_do_ramo(env, rec):
 CONFIG["svc.ordem"]["row_extra"] = _valores_do_ramo
 CONFIG["svc.ordem"]["antes_form"] = _garantir
 CONFIG["svc.ordem"]["antes_lista"] = _garantir
-CONFIG["svc.ordem"]["extra_domain"] = periodo
+def _dominio_ordens(request, env):
+    """Período da consulta e, para o técnico, só as OS dele."""
+    from ..addons.mooduo_service.acesso import ordens_do_tecnico
+
+    dom = periodo(request, env)
+    papel, tecnico_id = papel_do_env(env)
+    return Filter.and_(dom, ordens_do_tecnico(env, tecnico_id)) if papel == "tecnico" else dom
 
 
-def _acao(request, rid, fn, ok: str, *, destino=None):
+CONFIG["svc.ordem"]["extra_domain"] = _dominio_ordens
+
+
+def _ligar_bloqueio():
+    from functools import partial
+
+    for modelo in [m for m in CONFIG if m.startswith("svc.")]:
+        CONFIG[modelo]["bloqueio"] = partial(bloqueio, modelo=modelo)
+
+
+_ligar_bloqueio()
+
+
+def _acao(request, rid, fn, ok: str, *, destino=None, tecnico_ok: bool = False):
+    from ..addons.mooduo_service.acesso import tecnico_pode
+
     env_of, friendly_error, load_context, toast = _web()
     ctx = load_context(request)
     volta = f"/servicos/{rid}"
@@ -113,6 +180,9 @@ def _acao(request, rid, fn, ok: str, *, destino=None):
             rec = env["svc.ordem"].browse([rid])
             if not rec:
                 raise OsErro("OS não encontrada nesta empresa.")
+            papel, tecnico_id = papel_do_env(env)
+            if papel == "tecnico" and (not tecnico_ok or not tecnico_pode(env, tecnico_id, rid)):
+                raise OsErro("Esta ação é do atendente ou do gerente.")
             res = fn(env, rec)
             if destino and res:
                 novo = destino(res)
@@ -152,7 +222,8 @@ def os_aprovacao(request: Request, rid: uuid.UUID):
 
 @router.post("/servicos/{rid}/situacao/{sid}")
 def os_situacao(request: Request, rid: uuid.UUID, sid: uuid.UUID):
-    return _acao(request, rid, lambda env, ordem: mudar_situacao(env, ordem, sid), "Situação atualizada.")
+    return _acao(request, rid, lambda env, ordem: mudar_situacao(env, ordem, sid), "Situação atualizada.",
+                 tecnico_ok=True)
 
 
 @router.post("/servicos/{rid}/checklist")
@@ -229,6 +300,9 @@ def os_credito(request: Request, rid: uuid.UUID):
     env_of, _friendly, load_context, toast = _web()
     ctx = load_context(request)
     with env_of(ctx) as env:
+        if papel_do_env(env)[0] == "tecnico":                    # crédito do cliente é do atendente e do gerente
+            toast(request, "error", "O crédito do cliente é do atendente ou do gerente.")
+            return RedirectResponse("/servicos", status_code=303)
         rec = env["svc.ordem"].browse([rid])
         if not rec:
             toast(request, "error", "OS não encontrada nesta empresa.")
@@ -288,6 +362,9 @@ def os_lista(request: Request, modo: str):
     ctx = load_context(request)
     titulos = {"simples": "Lista simples", "cliente": "Lista agrupada", "funcionario": "Lista por funcionário"}
     with env_of(ctx) as env:
+        if papel_do_env(env)[0] == "tecnico":                    # as listas gerais são do atendente e do gerente
+            _toast(request, "error", "As listas gerais são do atendente ou do gerente.")
+            return RedirectResponse("/servicos", status_code=303)
         recs = _consulta(env, request)
         if modo == "simples":
             corpo = f"<div class='page'><h2>{titulos[modo]}</h2>{_tabela(recs)}</div>"

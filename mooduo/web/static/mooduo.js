@@ -192,6 +192,15 @@
       return;
     }
     var a = ev.target.closest && ev.target.closest("a.o-rel-link, a.o-rel-tag-link, a.o-grid-go, .o-button-box a[href], a[data-trail]");
+    if (!a) {                                             // qualquer link de registro no corpo da tela (de qualquer módulo)
+      var l = ev.target.closest && ev.target.closest("main.o-action-manager a[href]");
+      if (l && !l.closest(".o-breadcrumb, .o-pager, nav.o-menu-sections") && !l.target && !l.hasAttribute("download")
+          && !ev.defaultPrevented && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey && ev.button === 0) {
+        var u; try { u = new URL(l.getAttribute("href"), location.href); } catch (e) { u = null; }
+        if (u && u.origin === location.origin && u.pathname !== location.pathname
+            && /\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f-]+\/?$/.test(u.pathname)) a = l;
+      }
+    }
     if (a) { gravarTrilha(migalhasAtuais()); a.setAttribute("href", comApp(a.getAttribute("href"))); }
   }, true);
   // Linha de lista/grade com data-row-href: clicar abre o registro dela (tela cheia), como no Odoo.

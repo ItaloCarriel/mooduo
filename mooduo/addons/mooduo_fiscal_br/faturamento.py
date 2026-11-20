@@ -22,6 +22,7 @@ from __future__ import annotations
 import datetime as dt
 from decimal import ROUND_HALF_UP, Decimal
 
+from mooduo.addons.mooduo_settings.models import get_values
 from mooduo.addons.mooduo_settings.pagamento import CODIGO_NFE
 from mooduo.orm import Filter
 
@@ -113,6 +114,38 @@ def proximo_numero(env, documento: str, serie: int) -> int:
     return int(row[0]) + 1
 
 
+def serie_padrao(env, documento: str) -> int:
+    if documento == "nfce":
+        from mooduo.addons.mooduo_settings.models import get_values
+
+        return int(get_values(env, ["fiscal.serie_nfce"])["fiscal.serie_nfce"] or 1)
+    return 1
+
+
+def numero_da_origem(env, origem: tuple[str, str], documento: str, serie: int) -> tuple[int, int]:
+    """Uma fatura (ou pedido) guarda o número na primeira tentativa; rejeição reutiliza, não pega o próximo.
+
+    Como no Odoo: o documento fiscal nasce com a sequência e o erro não consome outro número. NF-e e NFC-e
+    têm séries independentes."""
+    from .models import DOCUMENTOS
+
+    recs = env["fiscal.emitido"].search(Filter.and_(
+        Filter.eq("origem_modelo", origem[0]), Filter.eq("origem_id", origem[1]),
+        Filter.eq("documento", documento)))
+    reservado = None
+    for rec in recs:
+        d = dict(rec._records[0])
+        if d["situacao"] == "autorizada":
+            nome = dict(DOCUMENTOS).get(documento, documento)
+            raise ErroFiscal(
+                f"Já existe a {nome} {d['serie']}/{d['numero']} autorizada para este documento (chave {d['chave']}).")
+        if d.get("numero") and reservado is None:
+            reservado = d
+    if reservado:
+        return int(reservado["numero"]), int(reservado.get("serie") or serie)
+    return proximo_numero(env, documento, serie), serie
+
+
 def _ibge_do_cliente(env, parceiro: dict, uf: str) -> str:
     """Código IBGE da cidade do cliente: campo próprio; senão a relação Cidade; senão a cidade escrita + UF (só se for única)."""
     ibge = _digitos(parceiro.get("municipio_ibge"))
@@ -134,8 +167,14 @@ def _ibge_do_cliente(env, parceiro: dict, uf: str) -> str:
     return ""
 
 
-def _destinatario(env, parceiro: dict, empresa_uf: str) -> tuple[B.Destinatario | None, str, str]:
-    """(destinatário, UF de destino, município IBGE de destino). O endereço é OBRIGATÓRIO na NF-e (rejeição 726)."""
+def _destinatario(env, parceiro: dict, empresa_uf: str, modelo: int = 55) -> tuple[B.Destinatario | None, str, str]:
+    """(destinatário, UF de destino, município IBGE de destino). Na NF-e o endereço é OBRIGATÓRIO (rejeição 726); na
+    NFC-e o consumidor é opcional e só identifica CPF/CNPJ e nome."""
+    if modelo == 65:
+        doc = _digitos((parceiro or {}).get("cpf_cnpj"))
+        if len(doc) in (11, 14):
+            return B.Destinatario(doc, parceiro["nome"], None, ind_ie=9), empresa_uf, ""
+        return None, empresa_uf, ""
     if not parceiro:
         return None, empresa_uf, ""
     nome = parceiro.get("nome")
@@ -209,17 +248,31 @@ def montar_nota_da_venda(env, pedido_id, **kw) -> B.NotaFiscal:
     return _montar(env, pedido.get("parceiro_id"), pedido.get("forma_pagamento_id"), linhas, pedido.get("observacao"), **kw)
 
 
-def montar_nota_da_fatura(env, movimento_id, **kw) -> B.NotaFiscal:
-    """NF-e a partir da fatura de cliente: só as linhas de produto entram (serviço é NFS-e)."""
-    mov = _reg(env, "fin.movimento", movimento_id)
-    if not mov or mov.get("tipo") != "venda":
-        raise DadoFiscalAusente("A NF-e sai de uma fatura de cliente (venda).")
-    linhas = []
+def _eh_servico(env, produto_id) -> bool:
+    """Produto de tipo "Serviço" (código 09 do SPED): vai para a NFS-e, não para a NF-e/NFC-e."""
+    prod = _reg(env, "core.produto", produto_id)
+    return _reg(env, "catalogo.tipo_produto", prod.get("tipo_produto")).get("codigo") == "09" if prod else False
+
+
+def _linhas_da_fatura(env, movimento_id, *, servicos: bool) -> list[dict]:
+    out = []
     for ln in env["fin.movimento_linha"].search(Filter.and_(Filter.eq("movimento_id", movimento_id),
                                                             Filter.eq("tipo_linha", "produto")), order="sequencia"):
         i = dict(ln._records[0])
-        linhas.append({"produto_id": i.get("produto_id"), "descricao": i.get("nome"), "quantidade": i.get("quantidade"),
-                       "preco_unitario": i.get("preco_unitario"), "desconto": i.get("desconto")})
+        if _eh_servico(env, i.get("produto_id")) == servicos:
+            out.append({"produto_id": i.get("produto_id"), "descricao": i.get("nome"), "quantidade": i.get("quantidade"),
+                        "preco_unitario": i.get("preco_unitario"), "desconto": i.get("desconto")})
+    return out
+
+
+def montar_nota_da_fatura(env, movimento_id, **kw) -> B.NotaFiscal:
+    """NF-e/NFC-e a partir da fatura de cliente: só as linhas de PRODUTO entram (serviço é NFS-e)."""
+    mov = _reg(env, "fin.movimento", movimento_id)
+    if not mov or mov.get("tipo") != "venda":
+        raise DadoFiscalAusente("A NF-e sai de uma fatura de cliente (venda).")
+    linhas = _linhas_da_fatura(env, movimento_id, servicos=False)
+    if not linhas:
+        raise DadoFiscalAusente("A fatura não tem produto (só serviço?): para serviço emita a NFS-e.")
     return _montar(env, mov.get("parceiro_id"), mov.get("forma_pagamento_id"), linhas, mov.get("narracao"), **kw)
 
 
@@ -271,7 +324,7 @@ def _montar(env, parceiro_id, forma_id, linhas: list[dict], observacao, *, serie
                                 + " (Configurações › Empresas).")
     emit_uf = emit.endereco.uf
     parceiro = _reg(env, "core.parceiro", parceiro_id)
-    dest, uf_dest, mun_dest = _destinatario(env, parceiro, emit_uf)
+    dest, uf_dest, mun_dest = _destinatario(env, parceiro, emit_uf, modelo)
     interestadual = uf_dest != emit_uf
     mun_dest = mun_dest or emit.endereco.cod_municipio
 
@@ -337,40 +390,141 @@ def _montar(env, parceiro_id, forma_id, linhas: list[dict], observacao, *, serie
     total = sum((it.valor_produto - it.desconto for it in out), ZERO)
     forma = _reg(env, "pgto.forma", forma_id)
     t_pag = CODIGO_NFE.get(forma.get("tipo") or "outros", "99")
+    nfce = modelo == 65
     return B.NotaFiscal(
         emitente=emit, itens=out, pagamentos=[B.Pagamento(t_pag, total, "OUTROS" if t_pag == "99" else "")],
-        numero=numero or proximo_numero(env, "nfce" if modelo == 65 else "nfe", serie), serie=serie, modelo=modelo,
+        numero=numero or proximo_numero(env, "nfce" if nfce else "nfe", serie), serie=serie, modelo=modelo,
         destinatario=dest, emissao=emissao, id_dest=2 if interestadual else 1,
-        ind_final=1 if (not dest or dest.ind_ie == 9) else 0, cod_municipio_ibs=mun_dest if gera_ibscbs else "",
+        natureza="VENDA AO CONSUMIDOR" if nfce else "VENDA DE MERCADORIA",
+        ind_final=1 if nfce or not dest or dest.ind_ie == 9 else 0, ind_pres=1,
+        cod_municipio_ibs=mun_dest if gera_ibscbs else "",
         informacao_complementar=(observacao or "")[:2000])
 
 
-def _emitir(env, origem: tuple[str, str], montar, *, serie: int, permitir_producao: bool, em):
+def aplicar_ajustes(nf: B.NotaFiscal, ajustes: dict | None) -> B.NotaFiscal:
+    """O que a pessoa alterou na tela da NF-e, antes de autorizar. Natureza, informação complementar,
+    descrição e CFOP de cada item. O resto continua vindo do cadastro e da fatura."""
+    if not ajustes:
+        return nf
+    natureza = (ajustes.get("natureza") or "").strip()
+    if natureza:
+        nf.natureza = natureza[:60]
+    if ajustes.get("informacao") is not None:
+        nf.informacao_complementar = str(ajustes.get("informacao") or "").strip()[:2000]
+    itens = ajustes.get("itens") or []
+    for i, item in enumerate(nf.itens):
+        if i >= len(itens) or not itens[i]:
+            continue
+        cfop = "".join(c for c in str(itens[i].get("cfop") or "") if c.isdigit())
+        if cfop and len(cfop) != 4:
+            raise DadoFiscalAusente(f"O CFOP do item {i + 1} precisa ter 4 dígitos.")
+    for i, item in enumerate(nf.itens):
+        if i >= len(itens) or not itens[i]:
+            continue
+        desc = (itens[i].get("descricao") or "").strip()
+        if desc:
+            item.descricao = desc[:120]
+        cfop = "".join(c for c in str(itens[i].get("cfop") or "") if c.isdigit())
+        if cfop:
+            item.cfop = cfop
+    return nf
+
+
+def _emitir(env, documento: str, origem: tuple[str, str], montar, emitir, *, permitir_producao: bool):
     from . import servico
 
-    servico.exigir_habilitado(env, "nfe")
-    existente = env["fiscal.emitido"].search(Filter.and_(Filter.eq("origem_modelo", origem[0]),
-                                                         Filter.eq("origem_id", origem[1]),
-                                                         Filter.eq("situacao", "autorizada")), limit=1)
+    servico.exigir_habilitado(env, documento)
+    existente = env["fiscal.emitido"].search(Filter.and_(
+        Filter.eq("documento", documento), Filter.eq("origem_modelo", origem[0]), Filter.eq("origem_id", origem[1]),
+        Filter.eq("situacao", "autorizada")), limit=1)
     if existente:
         r = dict(existente._records[0])
-        raise ErroFiscal(f"Já existe a NF-e {r['serie']}/{r['numero']} autorizada para este documento (chave {r['chave']}).")
-    nf = montar(env, serie=serie, modelo=55,
-                emissao=dt.datetime.combine(em, dt.time(12), tzinfo=dt.timezone.utc) if em else None)
-    return servico.emitir_nfe(env, nf, permitir_producao=permitir_producao, em=em, origem=origem)
+        raise ErroFiscal(f"Já existe a {servico.ROTULO[documento]} {r['serie']}/{r['numero']} autorizada para este "
+                         f"documento (chave {r['chave']}).")
+    return emitir(env, montar(env), origem=origem, permitir_producao=permitir_producao)
 
 
-def emitir_fatura(env, movimento_id, *, serie: int = 1, permitir_producao: bool = False, em=None):
-    """Emite a NF-e da fatura de cliente (o caminho da tela). Habilitação, certificado e ambiente pelas travas do
-    ``servico``; a nota fica ligada à fatura e a fatura não gera duas NF-e autorizadas.
+def emitir_fatura(env, movimento_id, *, documento: str = "nfe", serie: int | None = None, permitir_producao: bool = False,
+                  em=None, ajustes: dict | None = None):
+    """Emite o documento fiscal da fatura de cliente. TODA emissão é por fatura. ``documento``: ``nfe``, ``nfce`` ou
+    ``nfse_nacional``. Habilitação, certificado e ambiente pelas travas do ``servico``; o documento fica ligado à fatura
+    e a fatura não gera dois autorizados do mesmo tipo. ``ajustes`` são as alterações feitas na tela de conferência
+    (natureza, informação complementar, descrição e CFOP dos itens). ``em`` só serve para os testes."""
+    from . import servico
 
-    ``em`` só serve para os testes (data de referência da vigência/leiaute)."""
-    return _emitir(env, ("fin.movimento", str(movimento_id)),
-                   lambda e, **kw: montar_nota_da_fatura(e, movimento_id, **kw),
-                   serie=serie, permitir_producao=permitir_producao, em=em)
+    origem = ("fin.movimento", str(movimento_id))
+    emissao = dt.datetime.combine(em, dt.time(12), tzinfo=dt.timezone.utc) if em else None
+    if documento in ("nfe", "nfce"):
+        modelo = 65 if documento == "nfce" else 55
+
+        def montar(e):
+            s = serie or serie_padrao(e, documento)
+            numero, s = numero_da_origem(e, origem, documento, s)      # a rejeição reaproveita o número reservado
+            return aplicar_ajustes(montar_nota_da_fatura(e, movimento_id, serie=s, modelo=modelo, emissao=emissao,
+                                                        numero=numero), ajustes)
+
+        return _emitir(env, documento, origem, montar,
+                       lambda e, nf, origem, permitir_producao: servico.emitir_nfe(
+                           e, nf, permitir_producao=permitir_producao, em=em, origem=origem),
+                       permitir_producao=permitir_producao)
+    if documento == "nfse_nacional":
+        return _emitir(env, documento, origem,
+                       lambda e: montar_dps_da_fatura(e, movimento_id, serie=serie, emissao=emissao),
+                       lambda e, dps, origem, permitir_producao: servico.emitir_nfse(
+                           e, dps, permitir_producao=permitir_producao, em=em, origem=origem),
+                       permitir_producao=permitir_producao)
+    raise ErroFiscal(f"documento fiscal desconhecido: {documento!r}")
+
+
+def montar_dps_da_fatura(env, movimento_id, *, serie: int | None = None, emissao: dt.datetime | None = None):
+    """DPS da NFS-e Nacional a partir das linhas de SERVIÇO da fatura (a soma vira um só serviço da nota)."""
+    from .emissor.nfse_nacional import builder as N
+    from .servico import prestador_da_empresa
+
+    mov = _reg(env, "fin.movimento", movimento_id)
+    if not mov or mov.get("tipo") != "venda":
+        raise DadoFiscalAusente("A NFS-e sai de uma fatura de cliente (venda).")
+    linhas = _linhas_da_fatura(env, movimento_id, servicos=True)
+    if not linhas:
+        raise DadoFiscalAusente("A fatura não tem serviço: marque o tipo do produto como Serviço para emitir NFS-e.")
+    cfg = get_values(env, ["fiscal.nfse_serie", "fiscal.nfse_ctribnac", "fiscal.nfse_aliquota_iss"])
+    ctrib = _digitos(cfg["fiscal.nfse_ctribnac"])
+    if len(ctrib) != 6:
+        raise DadoFiscalAusente("Informe o código de tributação nacional do serviço (6 números) em Configurações › Fiscal › "
+                                "NFS-e Nacional.")
+    c = env.company
+    if not (c.municipio_ibge and c.cep and c.logradouro):
+        raise DadoFiscalAusente("O cadastro da empresa está incompleto para a NFS-e (endereço, CEP e código IBGE da cidade).")
+    total = ZERO
+    for i in linhas:
+        total += (_d(i["quantidade"]) * _d(i["preco_unitario"]) * (1 - _d(i["desconto"]) / CEM)).quantize(CENT, ROUND_HALF_UP)
+    descricao = "; ".join(f"{i['descricao'] or 'Serviço'} (x{_d(i['quantidade']).normalize():f})" for i in linhas)[:2000]
+    parceiro = _reg(env, "core.parceiro", mov.get("parceiro_id"))
+    tomador = None
+    doc = _digitos(parceiro.get("cpf_cnpj"))
+    if parceiro and len(doc) in (11, 14):
+        ibge = _ibge_do_cliente(env, parceiro, (parceiro.get("estado") or "").upper())
+        cep = _digitos(parceiro.get("cep"))
+        completo = bool(parceiro.get("logradouro") and parceiro.get("bairro") and ibge and cep)
+        tomador = N.Pessoa(doc, parceiro["nome"], ibge if completo else "", cep if completo else "",
+                           parceiro.get("logradouro") if completo else "", parceiro.get("numero") or "S/N",
+                           parceiro.get("bairro") or "", parceiro.get("complemento") or "", "", "",
+                           parceiro.get("email") or "")
+    simples = (c.regime_tributario or "") == "simples"
+    serie_dps = int(serie or cfg["fiscal.nfse_serie"] or 1)
+    return N.DPS(prestador=prestador_da_empresa(env), servico=N.Servico(ctrib, descricao, total, c.municipio_ibge),
+                 numero=proximo_numero(env, "nfse_nacional", serie_dps), serie=serie_dps, tomador=tomador,
+                 emissao=emissao, op_simp_nac=3 if simples else 1, reg_ap_trib_sn=1 if simples else None,
+                 aliquota_issqn=_d(cfg["fiscal.nfse_aliquota_iss"], None))
 
 
 def emitir_venda(env, pedido_id, *, serie: int = 1, permitir_producao: bool = False, em=None):
-    """Emite a NF-e direto do pedido de venda (sem fatura). A tela usa :func:`emitir_fatura`."""
-    return _emitir(env, ("venda.pedido", str(pedido_id)), lambda e, **kw: montar_nota_da_venda(e, pedido_id, **kw),
-                   serie=serie, permitir_producao=permitir_producao, em=em)
+    """Emite a NF-e direto do pedido de venda (sem fatura): só para uso por código; a tela emite pela fatura."""
+    from . import servico
+
+    emissao = dt.datetime.combine(em, dt.time(12), tzinfo=dt.timezone.utc) if em else None
+    return _emitir(env, "nfe", ("venda.pedido", str(pedido_id)),
+                   lambda e: montar_nota_da_venda(e, pedido_id, serie=serie, modelo=55, emissao=emissao),
+                   lambda e, nf, origem, permitir_producao: servico.emitir_nfe(
+                       e, nf, permitir_producao=permitir_producao, em=em, origem=origem),
+                   permitir_producao=permitir_producao)

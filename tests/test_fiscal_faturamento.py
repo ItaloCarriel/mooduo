@@ -185,13 +185,16 @@ def test_botao_emitir_nfe_fica_na_fatura_so_se_habilitada(make_env):
         ped, fat = _fatura(env)
         assert "Emitir NF-e" not in _rotulos(fat)                                # empresa não habilitada
         env.conn.execute("UPDATE core_company SET fiscal_emite_nfe = true WHERE id=%s", (env.company_id,))
-        b = _rotulos(env["fin.movimento"].browse([fat.id]))["Emitir NF-e"]
-        assert b["url"] == f"/financeiro/movimentos/{fat.id}/emitir-nfe" and "HOMOLOGAÇÃO" in b["confirm"]
+        b = _rotulos(env["fin.movimento"].browse([fat.id]))["Abrir NF-e"]
+        assert b["url"] == f"/fiscal/fatura/{fat.id}" and b["method"] == "get" and "confirm" not in b
         assert "Emitir NF-e" not in {x["label"] for x in __import__("mooduo.web.fatura_web", fromlist=["x"]).botoes_venda(ped)}
-        env["fiscal.emitido"].create({"documento": "nfe", "chave": "8" * 44, "ambiente": 2, "situacao": "autorizada",
-                                      "origem_modelo": "fin.movimento", "origem_id": str(fat.id)})
+        doc = env["fiscal.emitido"].create({"documento": "nfe", "chave": "8" * 44, "ambiente": 2, "situacao": "autorizada",
+                                            "origem_modelo": "fin.movimento", "origem_id": str(fat.id)})
         r = _rotulos(env["fin.movimento"].browse([fat.id]))
-        assert "Emitir NF-e" not in r and r["Ver NF-e"]["method"] == "get" and "8" * 44 in r["Ver NF-e"]["url"]
+        assert "Abrir NF-e" not in r and r["Ver NF-e"]["url"] == f"/fiscal/{doc.id}" and r["DANFE"]["target"] == "_blank"
+        env.conn.execute("UPDATE core_company SET fiscal_emite_nfce = true WHERE id=%s", (env.company_id,))
+        r = _rotulos(env["fin.movimento"].browse([fat.id]))
+        assert r["Abrir cupom"]["url"] == f"/fiscal/fatura/{fat.id}?documento=nfce" and r["Ver NF-e"]
 
 
 def test_emite_a_fatura_ligada_a_ela_e_nao_duplica(make_env, monkeypatch, assinador):
@@ -213,6 +216,66 @@ def test_emite_a_fatura_ligada_a_ela_e_nao_duplica(make_env, monkeypatch, assina
         assert chamadas == ["autorizacao"]
 
 
+def test_rejeicao_reutiliza_o_numero_da_fatura(make_env, monkeypatch, assinador):
+    from mooduo.addons.mooduo_fiscal_br.emissor.nucleo.erros import ErroRejeicao
+
+    n = {"i": 0}
+
+    def comp(s, ch):
+        n["i"] += 1
+        if n["i"] == 1:
+            return resposta_soap(lote(ch, 215, "Falha Schema XML"))
+        return resposta_soap(lote(ch))
+
+    soap_falso, chamadas = sefaz(comp)
+    monkeypatch.setattr(FS, "contexto_emissao", lambda env, doc: FS.Contexto(assinador, soap_falso.sessao, 2, None))
+    with make_env("A") as env:
+        _ped, fat = _fatura(env)
+        env.conn.execute("UPDATE core_company SET fiscal_emite_nfe = true WHERE id=%s", (env.company_id,))
+        with pytest.raises(ErroRejeicao) as e:
+            FT.emitir_fatura(env, fat.id, em=HOJE)
+        assert e.value.cstat == 215
+        r = FT.emitir_fatura(env, fat.id, em=HOJE)
+        assert r.situacao == "autorizada"
+        nums = [dict(x._records[0])["numero"] for x in env["fiscal.emitido"].search(Filter.eq("origem_id", str(fat.id)))]
+        assert nums == [1, 1]
+
+
+def test_emite_cupom_nfc_e_da_fatura(make_env, monkeypatch, assinador):
+    soap_falso, chamadas = sefaz(lambda s, ch: resposta_soap(lote(ch)))
+    monkeypatch.setattr(FS, "contexto_emissao", lambda env, doc: FS.Contexto(assinador, soap_falso.sessao, 2, None))
+    monkeypatch.setattr(FS, "credenciais_nfce", lambda env, uf, amb: (
+        "CSC-DE-TESTE", "1", "https://exemplo.sefaz.test/nfce/qrcode", "https://exemplo.sefaz.test/nfce/consulta"))
+    with make_env("A") as env:
+        _ped, fat = _fatura(env)
+        with pytest.raises(FS.EmissaoNaoHabilitada):
+            FT.emitir_fatura(env, fat.id, em=HOJE, documento="nfce")
+        env.conn.execute("UPDATE core_company SET fiscal_emite_nfce = true WHERE id=%s", (env.company_id,))
+        r = FT.emitir_fatura(env, fat.id, em=HOJE, documento="nfce")
+        assert r.situacao == "autorizada" and chamadas == ["autorizacao"]
+        linha = dict(env["fiscal.emitido"].search(Filter.eq("origem_id", str(fat.id)), limit=1)._records[0])
+        assert linha["documento"] == "nfce" and linha["modelo"] == 65 and linha["numero"] == 1
+        xml = linha["xml_autorizado"]
+        assert ">65<" in xml and "qrCode" in xml and "VENDA AO CONSUMIDOR" in xml
+
+
+def test_ajuste_manual_entra_no_xml_e_cfop_invalido_nao_emite(make_env, monkeypatch, assinador):
+    soap_falso, chamadas = sefaz(lambda s, ch: resposta_soap(lote(ch)))
+    monkeypatch.setattr(FS, "contexto_emissao", lambda env, doc: FS.Contexto(assinador, soap_falso.sessao, 2, None))
+    with make_env("A") as env:
+        _ped, fat = _fatura(env)
+        env.conn.execute("UPDATE core_company SET fiscal_emite_nfe = true WHERE id=%s", (env.company_id,))
+        with pytest.raises(FT.DadoFiscalAusente, match="4 dígitos"):
+            FT.emitir_fatura(env, fat.id, em=HOJE, ajustes={"itens": [{"cfop": "51"}]})
+        assert chamadas == []
+        r = FT.emitir_fatura(env, fat.id, em=HOJE, ajustes={
+            "natureza": "VENDA PELO BALCAO", "informacao": "Ajuste do balcao",
+            "itens": [{"descricao": "Notebook especial", "cfop": "5102"}]})
+        assert r.situacao == "autorizada" and chamadas == ["autorizacao"]
+        xml = dict(env["fiscal.emitido"].search(Filter.eq("origem_id", str(fat.id)), limit=1)._records[0])["xml_autorizado"]
+        assert "VENDA PELO BALCAO" in xml and ">5102<" in xml and "Ajuste do balcao" in xml
+
+
 def test_rota_emitir_nfe_responde_erro_amigavel_para_fatura_inexistente():
     import uuid
 
@@ -222,8 +285,10 @@ def test_rota_emitir_nfe_responde_erro_amigavel_para_fatura_inexistente():
 
     with TestClient(app) as c:
         c.post("/login", data={"login": "admin", "senha": "19980618"})
-        r = c.post(f"/financeiro/movimentos/{uuid.uuid4()}/emitir-nfe", follow_redirects=False)
-        assert r.status_code == 303 and r.headers["location"].startswith("/financeiro/movimentos/")
+        alvo = uuid.uuid4()
+        r = c.post(f"/financeiro/movimentos/{alvo}/emitir-nfe", follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"] == f"/fiscal/fatura/{alvo}"
+        assert c.get(f"/fiscal/fatura/{alvo}", follow_redirects=False).headers["location"] == "/fiscal"
 
 
 def test_lista_de_uma_vez_tudo_o_que_falta_nos_produtos(make_env):
@@ -250,3 +315,73 @@ def test_municipio_do_cliente_vem_da_relacao_cidade_e_endereco_e_obrigatorio(mak
         cli.write({"logradouro": None, "cep": None})
         with pytest.raises(FT.DadoFiscalAusente, match="falta Endereço, CEP"):
             FT.montar_nota_da_venda(env, ped.id, emissao=dt.datetime(2026, 11, 19, 10, tzinfo=dt.timezone.utc))
+
+
+# --------------------------------------------------------------------------- NFS-e Nacional PELA FATURA (linhas de serviço)
+def _fatura_com_servico(env):
+    from mooduo.addons.mooduo_fatura import servico as F
+
+    ped, prod = preparar(env)
+    tipo = env["catalogo.tipo_produto"].search(Filter.eq("codigo", "09"), limit=1)
+    serv = env["core.produto"].create({"sku": "SERV-1", "nome": "Manutencao de equipamento", "uom": "un",
+                                       "tipo_produto": tipo.id, "preco_base": D("80")})
+    env["venda.item"].create({"pedido_id": ped.id, "produto_id": serv.id, "descricao": "Manutencao de equipamento",
+                              "quantidade": D("1"), "preco_unitario": D("80")})
+    ped = F.confirmar_venda(env, env["venda.pedido"].browse([ped.id]))
+    return ped, F.faturar_venda(env, ped)
+
+
+CFG_NFSE = {"fiscal.nfse_serie": 1, "fiscal.nfse_ctribnac": "010101", "fiscal.nfse_aliquota_iss": None}
+
+
+def test_servico_vai_para_a_nfse_e_produto_para_a_nfe(make_env, monkeypatch):
+    monkeypatch.setattr(FT, "get_values", lambda env, chaves: dict(CFG_NFSE))
+    with make_env("A") as env:
+        ped, fat = _fatura_com_servico(env)
+        nf = FT.montar_nota_da_fatura(env, fat.id, emissao=dt.datetime(2026, 11, 19, 10, tzinfo=dt.timezone.utc), numero=1)
+        assert [i.descricao for i in nf.itens] == ["Notebook"]                  # o serviço NÃO entra na NF-e
+        dps = FT.montar_dps_da_fatura(env, fat.id, emissao=dt.datetime(2026, 11, 19, 10, tzinfo=dt.timezone(dt.timedelta(hours=-4))))
+        assert dps.servico.valor == D("80.00") and dps.servico.codigo_tributacao_nacional == "010101"
+        assert "Manutencao" in dps.servico.descricao and dps.tomador.documento == "98765432000110" and dps.numero == 1
+
+
+def test_nfse_exige_codigo_de_tributacao_e_servico_na_fatura(make_env, monkeypatch):
+    with make_env("A") as env:
+        ped, fat = _fatura_com_servico(env)
+        monkeypatch.setattr(FT, "get_values", lambda env, chaves: {**CFG_NFSE, "fiscal.nfse_ctribnac": ""})
+        with pytest.raises(FT.DadoFiscalAusente, match="código de tributação nacional"):
+            FT.montar_dps_da_fatura(env, fat.id)
+
+
+def test_nfse_recusa_fatura_so_de_produto(make_env, monkeypatch):
+    monkeypatch.setattr(FT, "get_values", lambda env, chaves: dict(CFG_NFSE))
+    with make_env("A") as env:
+        ped, fat = _fatura(env)                                                 # fatura só de produto
+        with pytest.raises(FT.DadoFiscalAusente, match="não tem serviço"):
+            FT.montar_dps_da_fatura(env, fat.id)
+
+
+def test_emite_nfse_da_fatura_com_adn_simulado_e_nao_duplica(make_env, monkeypatch, assinador):
+    import httpx
+
+    from mooduo.addons.mooduo_fiscal_br.emissor.nucleo.erros import ErroFiscal
+
+    from .test_fiscal_nfse import ADN_ASSINADOR, sucesso
+
+    ADN_ASSINADOR[:] = [assinador]
+    chamadas = []
+    sessao = httpx.Client(transport=httpx.MockTransport(lambda req: (chamadas.append((req.method, req.url.path)), sucesso(req))[1]))
+    monkeypatch.setattr(FT, "get_values", lambda env, chaves: dict(CFG_NFSE))
+    monkeypatch.setattr(FS, "contexto_emissao", lambda env, doc: FS.Contexto(assinador, sessao, 2, None))
+    with make_env("A") as env:
+        ped, fat = _fatura_com_servico(env)
+        with pytest.raises(FS.EmissaoNaoHabilitada, match="NFS-e Nacional"):
+            FT.emitir_fatura(env, fat.id, documento="nfse_nacional", em=HOJE)
+        env.conn.execute("UPDATE core_company SET fiscal_emite_nfse = true WHERE id=%s", (env.company_id,))
+        r = FT.emitir_fatura(env, fat.id, documento="nfse_nacional", em=HOJE)
+        assert r.situacao == "autorizada" and ("POST", "/API/SefinNacional/nfse") in chamadas
+        linha = dict(env["fiscal.emitido"].search(Filter.and_(Filter.eq("documento", "nfse_nacional"),
+                                                              Filter.eq("origem_id", str(fat.id))), limit=1)._records[0])
+        assert linha["origem_modelo"] == "fin.movimento" and linha["situacao"] == "autorizada" and linha["chave_acesso"]
+        with pytest.raises(ErroFiscal, match="Já existe a NFS-e"):
+            FT.emitir_fatura(env, fat.id, documento="nfse_nacional", em=HOJE)

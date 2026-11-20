@@ -24,3 +24,27 @@ sections:
             default: 1
             min: 1
             max: 999
+      - key: nfse
+        label: NFS-e Nacional
+        settings:
+          - key: fiscal.nfse_serie
+            label: Série da DPS (NFS-e)
+            help: Série usada nas NFS-e deste CNPJ.
+            type: int
+            scope: company
+            default: 1
+            min: 1
+            max: 99999
+          - key: fiscal.nfse_ctribnac
+            label: Código de tributação nacional padrão (cTribNac)
+            help: "6 números: item, subitem e desdobro da lista de serviços (LC 116). Usado nos serviços da fatura. Ex.: 010101."
+            type: str
+            scope: company
+            max_length: 6
+            placeholder: "010101"
+          - key: fiscal.nfse_aliquota_iss
+            label: Alíquota do ISS (%)
+            help: Alíquota do ISSQN do seu município para este serviço. Deixe em branco para o município aplicar a dele.
+            type: str
+            scope: company
+            max_length: 8

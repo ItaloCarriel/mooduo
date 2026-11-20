@@ -7,7 +7,9 @@ desfaz a fatura e devolve o estoque.
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
+import secrets
 from decimal import ROUND_HALF_UP, Decimal
 
 from mooduo import clock
@@ -95,12 +97,55 @@ PRESETS_TIPO = (
 )
 
 
+# Situações de cada tipo e para onde cada uma pode ir. Flag: aguarda (espera o cliente), aprova/recusa (resposta dele).
+PRESETS_FLUXO = {
+    "oficina": (
+        (("orcamento", "Orçamento", "#245c9a", ""), ("aguardando", "Aguardando aprovação", "#9a6b00", "aguarda"),
+         ("aprovada", "Aprovada", "#0b6b57", "aprova"), ("execucao", "Em execução", "#245c9a", ""),
+         ("peca", "Aguardando peça", "#9a6b00", ""), ("pronta", "Pronta", "#0b6b57", ""),
+         ("recusada", "Recusada", "#9b2c2c", "recusa")),
+        (("orcamento", "aguardando"), ("aguardando", "aprovada"), ("aguardando", "recusada"), ("recusada", "orcamento"),
+         ("aprovada", "execucao"), ("execucao", "peca"), ("peca", "execucao"), ("execucao", "pronta")),
+    ),
+    "assistencia": (
+        (("recebido", "Recebido", "#245c9a", ""), ("diagnostico", "Em diagnóstico", "#245c9a", ""),
+         ("aguardando", "Aguardando aprovação", "#9a6b00", "aguarda"), ("aprovada", "Aprovada", "#0b6b57", "aprova"),
+         ("reparo", "Em reparo", "#245c9a", ""), ("pronta", "Pronta para retirada", "#0b6b57", ""),
+         ("recusada", "Recusada", "#9b2c2c", "recusa")),
+        (("recebido", "diagnostico"), ("diagnostico", "aguardando"), ("aguardando", "aprovada"),
+         ("aguardando", "recusada"), ("recusada", "diagnostico"), ("aprovada", "reparo"), ("reparo", "pronta")),
+    ),
+    "petshop": (
+        (("agendado", "Agendado", "#245c9a", ""), ("chegou", "Chegou", "#9a6b00", ""),
+         ("atendimento", "Em atendimento", "#245c9a", ""), ("pronto", "Pronto", "#0b6b57", "")),
+        (("agendado", "chegou"), ("chegou", "atendimento"), ("atendimento", "pronto")),
+    ),
+}
+
+
+def _criar_fluxo(env, tipo) -> None:
+    situacoes, transicoes = PRESETS_FLUXO.get(tipo.codigo, ((), ()))
+    S_, T_ = env["svc.situacao"], env["svc.transicao"]
+    ids = {}
+    for i, (curto, nome, cor, flag) in enumerate(situacoes, start=1):
+        sit = S_.create({"codigo": f"{tipo.codigo}_{curto}", "nome": nome, "fase": "aberta", "cor": cor, "sequencia": i * 10,
+                         "tipo_id": tipo.id, "aguarda_aprovacao": flag == "aguarda", "ao_aprovar": flag == "aprova",
+                         "ao_recusar": flag == "recusa"})
+        ids[curto] = sit.id
+    for a, b in transicoes:
+        T_.create({"origem_id": ids[a], "destino_id": ids[b]})
+
+
 def garantir_tipos(env) -> None:
     """Tipos de ativo e de atendimento prontos (Oficina, Assistência técnica, Banho e tosa). O usuário edita ou desativa."""
     if env.company_id is None:
         return
     Tipo, Ativo, Atr = env["svc.tipo"], env["svc.ativo_tipo"], env["svc.ativo_atributo"]
     if Tipo.search_count(Filter.TRUE) or Ativo.search_count(Filter.TRUE):
+        for codigo in PRESETS_FLUXO:                       # tipo pronto de antes do fluxo: traz as situações dele
+            tipo = Tipo.search(Filter.eq("codigo", codigo), limit=1)
+            if tipo and not env["svc.situacao"].search_count(Filter.eq("tipo_id", tipo.id)):
+                _criar_fluxo(env, tipo)
         return                                             # já existe cadastro: não recria o que foi apagado
     por_codigo = {}
     for codigo, nome, rotulo, atributos in PRESETS_ATIVO:
@@ -110,9 +155,11 @@ def garantir_tipos(env) -> None:
             Atr.create({"tipo_id": t.id, "sequencia": i * 10, "chave": chave, "rotulo": rot, "tipo": tipo,
                         "obrigatorio": obrig, "opcoes": opcoes or None})
     for codigo, nome, ativo_cod, exige, check, aprov, validade, baixa, comis, prazo in PRESETS_TIPO:
-        Tipo.create({"codigo": codigo, "nome": nome, "tipo_ativo_id": por_codigo[ativo_cod].id, "exige_ativo": exige,
-                     "exige_checklist": check, "exige_aprovacao": aprov, "validade_orcamento_dias": validade,
-                     "baixa_estoque": baixa, "usa_comissao": comis, "prazo_dias": prazo})
+        tipo = Tipo.create({"codigo": codigo, "nome": nome, "tipo_ativo_id": por_codigo[ativo_cod].id,
+                            "exige_ativo": exige, "exige_checklist": check, "exige_aprovacao": aprov,
+                            "validade_orcamento_dias": validade, "baixa_estoque": baixa, "usa_comissao": comis,
+                            "prazo_dias": prazo})
+        _criar_fluxo(env, tipo)
 
 
 def definicoes_do_tipo(env, tipo_id) -> list[dict]:
@@ -177,6 +224,143 @@ def preparar_ativo(model, vals, rec):
 def tipo_da_os(env, vals, rec):
     tid = vals.get("tipo_id", rec.tipo_id if rec else None)
     return env["svc.tipo"].browse([tid]) if tid else None
+
+
+_LIVRE = {"ligado": False}
+
+
+@contextlib.contextmanager
+def _transicao_livre():
+    """Mudanças feitas pelo sistema (aprovação do cliente) não passam pela tabela de transições."""
+    antes = _LIVRE["ligado"]
+    _LIVRE["ligado"] = True
+    try:
+        yield
+    finally:
+        _LIVRE["ligado"] = antes
+
+
+def registrar_evento(env, ordem_id, tipo: str, descricao: str) -> None:
+    usuario = None
+    try:
+        if env.user_id:
+            linha = env.conn.execute("SELECT nome FROM core_user WHERE id = %s", (env.user_id,)).fetchone()
+            usuario = linha[0] if linha else None
+    except Exception:  # noqa: BLE001 — a linha do tempo nunca derruba a OS
+        usuario = None
+    env["svc.evento"].create({"ordem_id": ordem_id, "quando": clock.now(), "tipo": tipo, "descricao": descricao,
+                              "usuario": usuario})
+
+
+def destinos(env, situacao_id) -> list:
+    """Situações para onde a atual pode ir (vazio: sem restrição)."""
+    if not situacao_id:
+        return []
+    ids = [t.destino_id for t in env["svc.transicao"].search(Filter.eq("origem_id", situacao_id), limit=100)]
+    if not ids:
+        return []
+    return [x for x in env["svc.situacao"].search(Filter.in_("id", ids), order="sequencia, nome", limit=100) if x.ativo]
+
+
+def _conferir_transicao(env, rec, nova_id) -> None:
+    if _LIVRE["ligado"] or not rec or not rec.situacao_id or rec.situacao_id == nova_id:
+        return
+    permitidas = destinos(env, rec.situacao_id)
+    if permitidas and nova_id not in {x.id for x in permitidas}:
+        atual = env["svc.situacao"].browse([rec.situacao_id]).nome
+        raise OsErro(f"Da situação {atual} a OS só pode ir para: {', '.join(x.nome for x in permitidas)}.")
+
+
+def situacao_inicial(env, tipo):
+    """Primeira situação do tipo (a de menor ordem), ou a "aberta" padrão."""
+    if tipo:
+        achou = env["svc.situacao"].search(Filter.and_(Filter.eq("tipo_id", tipo.id), Filter.eq("ativo", True)),
+                                           order="sequencia, nome", limit=1)
+        if achou:
+            return achou
+    return situacao(env, "aberta")
+
+
+def _situacao_com_marca(env, tipo, marca: str):
+    if not tipo:
+        return None
+    return env["svc.situacao"].search(
+        Filter.and_(Filter.eq("tipo_id", tipo.id), Filter.eq("ativo", True), Filter.eq(marca, True)), limit=1) or None
+
+
+def mudar_situacao(env, ordem, situacao_id):
+    ordem = env["svc.ordem"].browse([ordem.id])
+    _exigir_aberta(ordem)
+    nova = env["svc.situacao"].browse([situacao_id])
+    if not nova or not nova.ativo:
+        raise OsErro("Situação não encontrada.")
+    ordem.write({"situacao_id": nova.id})
+    return env["svc.ordem"].browse([ordem.id])
+
+
+def aprovada(env, ordem) -> bool:
+    """O cliente aprovou o orçamento neste valor? Se a OS mudou de valor depois, precisa aprovar de novo."""
+    for a in env["svc.aprovacao"].search(Filter.and_(Filter.eq("ordem_id", ordem.id), Filter.eq("estado", "aprovado")),
+                                         limit=20):
+        if a.total is None or Decimal(str(a.total)) == Decimal(str(ordem.total or 0)):
+            return True
+    return False
+
+
+def pedir_aprovacao(env, ordem):
+    """Gera o link do orçamento para o cliente aprovar e leva a OS para "Aguardando aprovação"."""
+    ordem = env["svc.ordem"].browse([ordem.id])
+    _exigir_aberta(ordem)
+    tipo = _tipo_da_ordem(env, ordem)
+    if not tipo or not tipo.exige_aprovacao:
+        raise OsErro("Este tipo de atendimento não pede aprovação do cliente.")
+    if not _itens(env, ordem):
+        raise OsErro("Inclua peça ou serviço antes de pedir a aprovação.")
+    for a in env["svc.aprovacao"].search(Filter.and_(Filter.eq("ordem_id", ordem.id), Filter.eq("estado", "pendente")),
+                                         limit=50):
+        a.write({"estado": "cancelado"})
+    hoje = _hoje(env)
+    validade = hoje + dt.timedelta(days=int(tipo.validade_orcamento_dias)) if tipo.validade_orcamento_dias else None
+    ap = env["svc.aprovacao"].create({
+        "ordem_id": ordem.id, "token": secrets.token_urlsafe(24), "estado": "pendente", "criada_em": clock.now(),
+        "validade": validade, "total": ordem.total})
+    vals = {"orcamento_enviado": True}
+    sit = _situacao_com_marca(env, tipo, "aguarda_aprovacao")
+    if sit:
+        vals["situacao_id"] = sit.id
+    with _transicao_livre():
+        ordem.write(vals)
+    registrar_evento(env, ordem.id, "aprovacao", "Orçamento enviado ao cliente para aprovação"
+                     + (f" (vale até {validade:%d/%m/%Y})" if validade else ""))
+    return env["svc.aprovacao"].browse([ap.id])
+
+
+def responder_aprovacao(env, token: str, aprovar: bool, nome: str = "", obs: str = ""):
+    """Resposta do cliente pelo link público. Erros viram mensagem para ele."""
+    ap = env["svc.aprovacao"].search(Filter.eq("token", token), limit=1)
+    if not ap:
+        raise OsErro("Este link não existe mais.")
+    if ap.estado != "pendente":
+        raise OsErro({"aprovado": "Este orçamento já foi aprovado.", "recusado": "Este orçamento já foi recusado.",
+                      "cancelado": "Este link foi substituído por um mais novo. Peça o link atual ao atendente."}[ap.estado])
+    ordem = env["svc.ordem"].browse([ap.ordem_id])
+    if ap.validade and _hoje(env) > ap.validade:
+        raise OsErro("O prazo para responder este orçamento terminou. Peça um novo ao atendente.")
+    if ap.total is not None and Decimal(str(ap.total)) != Decimal(str(ordem.total or 0)):
+        raise OsErro("O orçamento mudou depois do envio. Peça o link atualizado ao atendente.")
+    nome = (nome or "").strip()
+    if aprovar and not nome:
+        raise OsErro("Informe o seu nome para aprovar.")
+    ap.write({"estado": "aprovado" if aprovar else "recusado", "respondido_em": clock.now(),
+              "resposta_nome": nome or None, "resposta_obs": (obs or "").strip() or None})
+    tipo = _tipo_da_ordem(env, ordem)
+    sit = _situacao_com_marca(env, tipo, "ao_aprovar" if aprovar else "ao_recusar")
+    if sit and ordem.estado == "aberta":
+        with _transicao_livre():
+            ordem.write({"situacao_id": sit.id})
+    registrar_evento(env, ordem.id, "aprovacao", ("Orçamento aprovado" if aprovar else "Orçamento recusado")
+                     + (f" por {nome}" if nome else ""))
+    return env["svc.aprovacao"].browse([ap.id])
 
 
 def garantir_situacoes(env) -> None:
@@ -339,8 +523,9 @@ def preparar_ordem(model, vals, rec):
                     vals.get("forma_pagamento_id", rec.forma_pagamento_id if rec else None))
 
     if not vals.get("situacao_id") and not (rec and rec.situacao_id):
-        vals["situacao_id"] = situacao(env, "aberta").id
+        vals["situacao_id"] = situacao_inicial(env, tipo).id
     if vals.get("situacao_id") and (not rec or rec.situacao_id != vals["situacao_id"]):
+        _conferir_transicao(env, rec, vals["situacao_id"])
         sit = env["svc.situacao"].browse([vals["situacao_id"]])
         if sit and sit.fase != "aberta" and "estado" not in vals:
             raise OsErro("Fechar ou cancelar a OS é pelo recebimento ou pelo cancelamento.")
@@ -509,7 +694,11 @@ def enviar(env, ordem):
     _exigir_aberta(ordem)
     if not _itens(env, ordem):
         raise OsErro("Inclua peça ou serviço antes de enviar a OS.")
-    ordem.write({"orcamento_enviado": True, "situacao_id": situacao(env, "execucao").id, "estado": "aberta"})
+    if ordem.tipo_id:                                      # o fluxo do tipo manda na situação
+        ordem.write({"orcamento_enviado": True})
+        registrar_evento(env, ordem.id, "orcamento", "Orçamento enviado")
+    else:
+        ordem.write({"orcamento_enviado": True, "situacao_id": situacao(env, "execucao").id, "estado": "aberta"})
     return env["svc.ordem"].browse([ordem.id])
 
 
@@ -687,6 +876,8 @@ def receber(env, ordem):
     if not itens:
         raise OsErro("Inclua pelo menos uma peça ou um serviço.")
     tipo = _tipo_da_ordem(env, ordem)
+    if tipo and tipo.exige_aprovacao and not aprovada(env, ordem):
+        raise OsErro("Este tipo de atendimento exige o orçamento aprovado pelo cliente antes de receber.")
     if tipo and tipo.exige_checklist:
         marcas = list(env["svc.ordem_check"].search(Filter.eq("ordem_id", ordem.id), limit=500))
         if not marcas or any(not m.feito for m in marcas):

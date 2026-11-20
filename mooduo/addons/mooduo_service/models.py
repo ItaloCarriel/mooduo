@@ -16,6 +16,8 @@ FASES = [("aberta", "Aberta"), ("fechada", "Fechada"), ("cancelada", "Cancelada"
 TIPOS_OS = [("servico", "Serviço"), ("orcamento", "Orçamento"), ("garantia", "Garantia")]
 ATENDE = [("veiculo", "Veículo"), ("equipamento", "Equipamento"), ("ativo", "Ativo do cliente"),
           ("nenhum", "Sem ativo")]
+ESTADOS_APROVACAO = [("pendente", "Pendente"), ("aprovado", "Aprovado"), ("recusado", "Recusado"),
+                     ("cancelado", "Cancelado")]
 TIPOS_ATRIBUTO = [("texto", "Texto"), ("numero", "Número"), ("data", "Data"), ("selecao", "Lista de opções"),
                   ("sim_nao", "Sim ou não")]
 TIPOS_ITEM = [("peca", "Peça"), ("servico", "Serviço")]
@@ -55,6 +57,24 @@ class Situacao(_Empresa):
     cor = fields.Char("Cor", help="Cor da situação na consulta. Ex.: #245c9a.")
     sequencia = fields.Integer("Ordem", default=10)
     ativo = fields.Boolean("Ativo", default=True)
+    tipo_id = fields.Many2one("svc.tipo", "Tipo de atendimento", check_company=True,
+                              help="Vazio: vale para todos os tipos. Preenchido: só aparece nas OS desse tipo.")
+    aguarda_aprovacao = fields.Boolean("Aguarda aprovação", help="A OS entra aqui quando o orçamento é enviado ao cliente.")
+    ao_aprovar = fields.Boolean("Ao aprovar", help="A OS vai para esta situação quando o cliente aprova o orçamento.")
+    ao_recusar = fields.Boolean("Ao recusar", help="A OS vai para esta situação quando o cliente recusa o orçamento.")
+    destino_ids = fields.One2many("svc.transicao", "origem_id", "Pode ir para", editable=True)
+
+
+class Transicao(_Empresa):
+    """Para onde uma situação pode ir. Sem nenhuma linha, a situação não restringe (como era antes)."""
+
+    _name = "svc.transicao"
+    _description = "Transição de situação"
+    _embedded = True
+
+    origem_id = fields.Many2one("svc.situacao", "Situação de origem", required=True)
+    destino_id = fields.Many2one("svc.situacao", "Pode ir para", required=True, check_company=True,
+                                 domain=[["ativo", "=", True]])
 
 
 class Equipamento(_Empresa):
@@ -328,6 +348,42 @@ class Tipo(_Empresa):
     prazo_dias = fields.Integer("Prazo padrão (dias)", help="Vazio: vale o prazo da configuração de Serviços.")
 
 
+class Aprovacao(_Empresa):
+    """Pedido de aprovação do orçamento: o cliente responde por um link, sem entrar no sistema."""
+
+    _name = "svc.aprovacao"
+    _description = "Aprovação do orçamento"
+    _order = "criada_em desc, id"
+    _embedded = True
+
+    ordem_id = fields.Many2one("svc.ordem", "OS", required=True)
+    token = fields.Char("Código do link", required=True)
+    estado = fields.Selection(ESTADOS_APROVACAO, "Situação", required=True, default="pendente")
+    criada_em = fields.Datetime("Enviado em")
+    validade = fields.Date("Vale até")
+    total = fields.Monetary("Total do orçamento")
+    respondido_em = fields.Datetime("Respondido em")
+    resposta_nome = fields.Char("Quem respondeu")
+    resposta_obs = fields.Text("Observação do cliente")
+    link = fields.Char("Link", readonly=True, compute=lambda rec: f"/aprovar/{rec.company_id}/{rec.token}",
+                       depends=("token",))
+
+
+class Evento(_Empresa):
+    """Linha do tempo da OS: situação que mudou, orçamento enviado, aprovado ou recusado."""
+
+    _name = "svc.evento"
+    _description = "Evento da OS"
+    _order = "quando, id"
+    _embedded = True
+
+    ordem_id = fields.Many2one("svc.ordem", "OS", required=True)
+    quando = fields.Datetime("Quando")
+    tipo = fields.Char("Tipo", required=True)
+    descricao = fields.Char("O que aconteceu", required=True)
+    usuario = fields.Char("Quem")
+
+
 class Checklist(_Empresa):
     """Item de checklist: descrição e grupo. Inativo não entra em OS nova."""
 
@@ -399,6 +455,8 @@ class Ordem(_Empresa):
     laudo = fields.Text("Laudo técnico")
     item_ids = fields.One2many("svc.item", "ordem_id", "Itens", editable=True)
     check_ids = fields.One2many("svc.ordem_check", "ordem_id", "Checklist", editable=True)
+    aprovacao_ids = fields.One2many("svc.aprovacao", "ordem_id", "Aprovações", editable=True)
+    evento_ids = fields.One2many("svc.evento", "ordem_id", "Linha do tempo", editable=True)
     desconto_peca = fields.Numeric("Desconto de peças (%)", digits=(8, 4), default=0)
     desconto_servico = fields.Numeric("Desconto de serviços (%)", digits=(8, 4), default=0)
     observacao_pecas = fields.Text("Observação das peças e serviços")
@@ -615,3 +673,25 @@ def _apos_gravar(records, action) -> None:
 
 if _apos_gravar not in post_write_hooks:
     post_write_hooks.append(_apos_gravar)
+
+
+def _apos_eventos(records, action) -> None:
+    """Linha do tempo: a abertura e cada troca de situação da OS."""
+    if not records or records._name != "svc.ordem":
+        return
+    from .servico import registrar_evento
+
+    mudou = "situacao_id" in getattr(records, "_touched", ())
+    if action != "criado" and not mudou:
+        return
+    for r in records:
+        if action == "criado":
+            registrar_evento(records.env, r.id, "abertura", f"OS {r.nome or ''} aberta".replace("  ", " "))
+        if mudou or (action == "criado" and r.situacao_id):
+            sit = records.env["svc.situacao"].browse([r.situacao_id]) if r.situacao_id else None
+            if sit:
+                registrar_evento(records.env, r.id, "situacao", f"Situação: {sit.nome}")
+
+
+if _apos_eventos not in post_write_hooks:
+    post_write_hooks.append(_apos_eventos)

@@ -79,7 +79,7 @@ def test_ordem_sem_tipo_continua_como_antes(make_env):
 def test_tipo_com_checklist_obrigatorio_barra_o_recebimento(make_env):
     with make_env("A") as env:
         t, cli = _tipo(env, "oficina"), _cliente(env, "Cliente oficina")
-        t.write({"exige_checklist": True, "exige_ativo": False})
+        t.write({"exige_checklist": True, "exige_ativo": False, "exige_aprovacao": False})
         os_ = env["svc.ordem"].create({
             "parceiro_id": cli.id, "defeito": "Barulho", "tipo_id": t.id, "atende": "nenhum",
             "item_ids": [("create", {"descricao": "Revisão", "tipo": "servico", "quantidade": D("1"), "preco_unitario": D("50")})]})
@@ -106,3 +106,98 @@ def test_telas_de_tipos_e_ativos_abrem_e_salvam_atributos():
             assert c.get(url).status_code == 200, url
         assert "Banho e tosa" in c.get("/servicos/tipos").text
         assert "Tipos de atendimento" in c.get("/servicos").text                  # menu Tabelas
+
+
+# ---------------------------------------------------------------- incremento 2: situações, transições e aprovação
+def _os_com_item(env, tipo, cliente, valor="50"):
+    return env["svc.ordem"].create({
+        "parceiro_id": cliente.id, "defeito": "Teste", "tipo_id": tipo.id, "atende": "nenhum",
+        "item_ids": [("create", {"descricao": "Serviço", "tipo": "servico", "quantidade": D("1"),
+                                 "preco_unitario": D(valor)})]})
+
+
+def test_os_do_tipo_comeca_na_primeira_situacao_e_so_segue_as_transicoes(make_env):
+    with make_env("A") as env:
+        t, cli = _tipo(env, "oficina"), _cliente(env, "Cliente fluxo")
+        t.write({"exige_ativo": False})
+        os_ = env["svc.ordem"].browse([_os_com_item(env, t, cli).id])
+        assert env["svc.situacao"].browse([os_.situacao_id]).nome == "Orçamento"
+        with pytest.raises(S.OsErro, match="só pode ir para"):                 # Orçamento -> Em execução não existe
+            S.mudar_situacao(env, os_, env["svc.situacao"].search(Filter.eq("codigo", "oficina_execucao"), limit=1).id)
+        ag = env["svc.situacao"].search(Filter.eq("codigo", "oficina_aguardando"), limit=1)
+        os_ = S.mudar_situacao(env, os_, ag.id)
+        assert env["svc.situacao"].browse([os_.situacao_id]).nome == "Aguardando aprovação"
+        textos = [e.descricao for e in env["svc.evento"].search(Filter.eq("ordem_id", os_.id), order="quando, id")]
+        assert textos[0].startswith("OS ") and "Situação: Orçamento" in textos and "Situação: Aguardando aprovação" in textos
+
+
+def test_aprovacao_do_cliente_libera_o_recebimento(make_env):
+    with make_env("A") as env:
+        t, cli = _tipo(env, "oficina"), _cliente(env, "Cliente aprova")
+        t.write({"exige_ativo": False})
+        os_ = env["svc.ordem"].browse([_os_com_item(env, t, cli).id])
+        with pytest.raises(S.OsErro, match="aprovado pelo cliente"):
+            S.receber(env, os_)
+        ap = S.pedir_aprovacao(env, os_)
+        os_ = env["svc.ordem"].browse([os_.id])
+        assert ap.estado == "pendente" and ap.link.endswith(ap.token) and ap.validade
+        assert env["svc.situacao"].browse([os_.situacao_id]).nome == "Aguardando aprovação"
+        with pytest.raises(S.OsErro, match="nome"):
+            S.responder_aprovacao(env, ap.token, True, "")
+        S.responder_aprovacao(env, ap.token, True, "Maria", "ok")
+        os_ = env["svc.ordem"].browse([os_.id])
+        assert S.aprovada(env, os_) and env["svc.situacao"].browse([os_.situacao_id]).nome == "Aprovada"
+        with pytest.raises(S.OsErro, match="já foi aprovado"):
+            S.responder_aprovacao(env, ap.token, False)
+        os_.write({"item_ids": [("create", {"descricao": "Extra", "tipo": "servico", "quantidade": D("1"),
+                                            "preco_unitario": D("10")})]})
+        assert not S.aprovada(env, env["svc.ordem"].browse([os_.id]))          # valor mudou: aprovar de novo
+
+
+def test_aprovacao_recusa_expira_e_link_antigo_deixa_de_valer(make_env):
+    with make_env("A") as env:
+        t, cli = _tipo(env, "assistencia"), _cliente(env, "Cliente recusa")
+        t.write({"exige_ativo": False})
+        os_ = env["svc.ordem"].browse([_os_com_item(env, t, cli).id])
+        velho = S.pedir_aprovacao(env, os_)
+        novo = S.pedir_aprovacao(env, os_)
+        with pytest.raises(S.OsErro, match="substituído"):
+            S.responder_aprovacao(env, velho.token, True, "João")
+        S.responder_aprovacao(env, novo.token, False, "", "caro")
+        os_ = env["svc.ordem"].browse([os_.id])
+        assert env["svc.situacao"].browse([os_.situacao_id]).nome == "Recusada" and not S.aprovada(env, os_)
+        ex = S.pedir_aprovacao(env, os_)
+        import datetime as dt
+
+        ex.write({"validade": dt.date.today() - dt.timedelta(days=1)})
+        with pytest.raises(S.OsErro, match="prazo"):
+            S.responder_aprovacao(env, ex.token, True, "Ana")
+        with pytest.raises(S.OsErro, match="não existe"):
+            S.responder_aprovacao(env, "token-que-nao-existe", True, "Ana")
+
+
+def test_pagina_publica_de_aprovacao_funciona_sem_login():
+    from mooduo import db
+    from mooduo.web.app import app
+
+    with db.init_pool().connection() as conn:
+        cid = conn.execute("SELECT id FROM core_company LIMIT 1").fetchone()[0]
+    with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
+        S.garantir_tipos(env)
+        t = env["svc.tipo"].search(Filter.eq("codigo", "oficina"), limit=1)
+        t.write({"exige_ativo": False})
+        cli = env["core.parceiro"].create({"nome": "Cliente do link", "tipo_pessoa": "fisica", "eh_cliente": True})
+        os_ = env["svc.ordem"].create({
+            "parceiro_id": cli.id, "defeito": "Link", "tipo_id": t.id, "atende": "nenhum",
+            "item_ids": [("create", {"descricao": "Troca de óleo", "tipo": "servico", "quantidade": D("1"),
+                                     "preco_unitario": D("80")})]})
+        ap = S.pedir_aprovacao(env, env["svc.ordem"].browse([os_.id]))
+        token = ap.token
+    with TestClient(app) as c:                                                  # sem login
+        r = c.get(f"/aprovar/{cid}/{token}")
+        assert r.status_code == 200 and "Troca de óleo" in r.text and "Aprovar orçamento" in r.text
+        assert c.get(f"/aprovar/{cid}/nao-existe").status_code == 404
+        r = c.post(f"/aprovar/{cid}/{token}", data={"acao": "aprovar", "nome": "Cliente do link"})
+        assert r.status_code == 200 and "Orçamento aprovado" in r.text
+        r = c.post(f"/aprovar/{cid}/{token}", data={"acao": "recusar"})
+        assert "já foi aprovado" in r.text                                       # não responde duas vezes

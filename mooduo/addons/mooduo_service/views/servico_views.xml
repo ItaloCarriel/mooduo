@@ -9,7 +9,6 @@
             <field name="parceiro_id" readonly="estado and estado != 'aberta'"/>
             <field name="funcionario_id" readonly="estado and estado != 'aberta'"/>
             <field name="tipo" readonly="estado and estado != 'aberta'"/>
-            <field name="tipo_id" readonly="estado and estado != 'aberta'"/>
             <field name="situacao_id" readonly="1"/>
             <field name="servico_campo" readonly="estado and estado != 'aberta'"/>
           </group>
@@ -23,23 +22,6 @@
           <field name="defeito" readonly="estado and estado != 'aberta'"/>
         </group>
         <notebook>
-          <page name="ativo" string="Ativo" showif="atende=ativo">
-            <group name="at">
-              <group name="at_a" string="Ativo do cliente">
-                <field name="ativo_id" readonly="estado and estado != 'aberta'"/>
-                <field name="equipamento" string="Nome" readonly="estado and estado != 'aberta'"/>
-                <field name="marca" readonly="estado and estado != 'aberta'"/>
-                <field name="modelo" readonly="estado and estado != 'aberta'"/>
-              </group>
-              <group name="at_b" string="Identificação">
-                <field name="numero_serie" string="Identificador" readonly="estado and estado != 'aberta'"/>
-                <field name="ano" readonly="estado and estado != 'aberta'"/>
-              </group>
-            </group>
-            <group name="at_attr" string="Atributos do ativo" class="o-span">
-              <field name="atributos" widget="svc_atributos" nolabel="1" readonly="1"/>
-            </group>
-          </page>
           <page name="veiculo" string="Veículo" showif="atende=veiculo">
             <group name="ve">
               <group name="ve_a" string="Identificação">
@@ -175,6 +157,57 @@
     </form>
   </view>
 
+  <view id="mooduo_service.ordem_form_tipos" model="svc.ordem" type="form" inherit="mooduo_service.ordem_form" priority="20"
+        name="Tipo de atendimento, ativo, aprovação e linha do tempo">
+    <data>
+    <field name="tipo" position="after">
+      <field name="tipo_id" readonly="estado and estado != 'aberta'"/>
+    </field>
+    <page name="veiculo" position="before">
+          <page name="ativo" string="Ativo" showif="atende=ativo">
+            <group name="at">
+              <group name="at_a" string="Ativo do cliente">
+                <field name="ativo_id" readonly="estado and estado != 'aberta'"/>
+                <field name="equipamento" string="Nome" readonly="estado and estado != 'aberta'"/>
+                <field name="marca" readonly="estado and estado != 'aberta'"/>
+                <field name="modelo" readonly="estado and estado != 'aberta'"/>
+              </group>
+              <group name="at_b" string="Identificação">
+                <field name="numero_serie" string="Identificador" readonly="estado and estado != 'aberta'"/>
+                <field name="ano" readonly="estado and estado != 'aberta'"/>
+              </group>
+            </group>
+            <group name="at_attr" string="Atributos do ativo" class="o-span">
+              <field name="atributos" widget="svc_atributos" nolabel="1" readonly="1"/>
+            </group>
+          </page>
+    </page>
+    <page name="checklist" position="before">
+          <page name="aprovacao" string="Aprovação do cliente">
+            <field name="aprovacao_ids" readonly="1">
+              <list>
+                <field name="criada_em"/>
+                <field name="estado"/>
+                <field name="validade"/>
+                <field name="total"/>
+                <field name="respondido_em"/>
+                <field name="resposta_nome"/>
+                <field name="link"/>
+              </list>
+            </field>
+          </page>
+          <page name="linha_tempo" string="Linha do tempo">
+            <field name="evento_ids" readonly="1">
+              <list>
+                <field name="quando"/>
+                <field name="descricao"/>
+                <field name="usuario"/>
+              </list>
+            </field>
+          </page>
+    </page>
+    </data>
+  </view>
   <view id="mooduo_service.ordem_list" model="svc.ordem" type="list" priority="10">
     <list string="Ordens de serviço">
       <field name="nome" widget="link"/>
@@ -417,9 +450,22 @@
             <field name="sequencia"/>
           </group>
           <group name="sit_b">
+            <field name="tipo_id"/>
+            <field name="aguarda_aprovacao"/>
+            <field name="ao_aprovar"/>
+            <field name="ao_recusar"/>
             <field name="ativo"/>
           </group>
         </group>
+        <notebook>
+          <page name="destinos" string="Pode ir para">
+            <field name="destino_ids">
+              <list>
+                <field name="destino_id"/>
+              </list>
+            </field>
+          </page>
+        </notebook>
       </sheet>
     </form>
   </view>
@@ -427,6 +473,7 @@
     <list string="Situações">
       <field name="sequencia"/>
       <field name="nome" widget="link"/>
+      <field name="tipo_id"/>
       <field name="fase"/>
       <field name="cor"/>
       <field name="ativo"/>

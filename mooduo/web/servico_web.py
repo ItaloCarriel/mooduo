@@ -10,7 +10,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from ..addons.mooduo_service.servico import (
-    OsErro, abrir_checklist, aviso, cancelar, enviar, estornar, lancar_comissao, periodo, reabrir, receber,
+    OsErro, abrir_checklist, aviso, cancelar, destinos, enviar, estornar, lancar_comissao, mudar_situacao, pedir_aprovacao, periodo, reabrir, receber,
 )
 from ..addons.mooduo_settings.relatorio import _brl, layout_efetivo, pagina
 from ..orm import Filter
@@ -27,11 +27,12 @@ def _web():
 
 
 def _garantir(env):
-    from ..addons.mooduo_service.servico import garantir_situacoes
+    from ..addons.mooduo_service.servico import garantir_situacoes, garantir_tipos
     from ..addons.mooduo_settings import pagamento
 
     pagamento.garantir_padroes(env)
     garantir_situacoes(env)
+    garantir_tipos(env)
 
 
 def botoes(rec) -> list[dict]:
@@ -43,8 +44,13 @@ def botoes(rec) -> list[dict]:
         out.append({"url": base + "/receber", "label": "Receber", "primary": True,
                     "confirm": "Gera a fatura de cliente e lança o recebimento. Peça e mão de obra vão para contas separadas.",
                     "confirm_title": "Receber esta OS?"})
-        if not rec.orcamento_enviado:
+        tipo = rec.env["svc.tipo"].browse([rec.tipo_id]) if rec.tipo_id else None
+        if tipo and tipo.exige_aprovacao:
+            out.append({"url": base + "/aprovacao", "label": "Pedir aprovação"})
+        elif not rec.orcamento_enviado:
             out.append({"url": base + "/enviar", "label": "Enviar OS"})
+        for destino in destinos(rec.env, rec.situacao_id):
+            out.append({"url": f"{base}/situacao/{destino.id}", "label": f"→ {destino.nome}"})
         out.append({"url": base + "/checklist", "label": "Abrir checklist"})
         out.append({"url": base + "/comissao", "label": "Lançar comissão"})
         out.append({"url": base + "/cancelar", "label": "Cancelar",
@@ -88,6 +94,7 @@ def _acao(request, rid, fn, ok: str, *, destino=None):
     except Exception as exc:  # noqa: BLE001
         toast(request, "error", str(exc) if isinstance(exc, OsErro) else friendly_error(exc))
         return RedirectResponse(volta, status_code=303)
+    ok = ok() if callable(ok) else ok
     toast(request, "warning" if aviso_txt else "success", ok + (f" Atenção: {aviso_txt}" if aviso_txt else ""))
     return RedirectResponse(volta, status_code=303)
 
@@ -101,6 +108,23 @@ def os_receber(request: Request, rid: uuid.UUID):
 @router.post("/servicos/{rid}/enviar")
 def os_enviar(request: Request, rid: uuid.UUID):
     return _acao(request, rid, enviar, "Orçamento enviado. A OS segue aberta.")
+
+
+@router.post("/servicos/{rid}/aprovacao")
+def os_aprovacao(request: Request, rid: uuid.UUID):
+    caixa = {}
+
+    def pedir(env, ordem):
+        ap = pedir_aprovacao(env, ordem)
+        caixa["link"] = f"{str(request.base_url).rstrip('/')}/aprovar/{ap.company_id}/{ap.token}"
+        return env["svc.ordem"].browse([ordem.id])
+
+    return _acao(request, rid, pedir, lambda: f"Link de aprovação para enviar ao cliente: {caixa['link']}")
+
+
+@router.post("/servicos/{rid}/situacao/{sid}")
+def os_situacao(request: Request, rid: uuid.UUID, sid: uuid.UUID):
+    return _acao(request, rid, lambda env, ordem: mudar_situacao(env, ordem, sid), "Situação atualizada.")
 
 
 @router.post("/servicos/{rid}/checklist")

@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Aprovação do orçamento{% endblock %}
+{% block body_class %}o-login-page{% endblock %}
+{% block content %}
+<section class="o-login">
+  <div class="o-login-card" style="max-width: 640px; width: 100%;">
+    <div class="o-login-brand"><span class="o-wordmark">{{ empresa }}</span></div>
+    <h1 style="font-size: 1.25rem; margin: 8px 0;">Orçamento da {{ ordem.nome }}</h1>
+    <p class="o-muted">{{ ordem.cliente_nome }}{% if ordem.equipamento %} · {{ ordem.equipamento }}{% endif %}</p>
+    {% if ordem.defeito %}<p><b>Relato:</b> {{ ordem.defeito }}</p>{% endif %}
+    <table class="o-list" style="margin: 12px 0;">
+      <thead><tr><th>Item</th><th class="num">Qtd.</th><th class="num">Valor</th><th class="num">Total</th></tr></thead>
+      <tbody>
+        {% for i in itens %}<tr><td>{{ i.descricao }}</td><td class="num">{{ i.quantidade }}</td><td class="num">{{ i.preco }}</td><td class="num">{{ i.subtotal }}</td></tr>{% endfor %}
+      </tbody>
+      <tfoot><tr><th colspan="3" style="text-align: right;">Total</th><th class="num">{{ total }}</th></tr></tfoot>
+    </table>
+    {% if ap.estado == 'pendente' and not vencido %}
+    <form method="post" action="/aprovar/{{ cid }}/{{ token }}" class="o-login-form">
+      <label for="f-nome">Seu nome</label>
+      <input id="f-nome" name="nome" autocomplete="name" placeholder="Para aprovar, informe o seu nome">
+      <label for="f-obs">Observação (opcional)</label>
+      <textarea id="f-obs" name="obs" rows="2"></textarea>
+      <div style="display: flex; gap: 8px; margin-top: 12px;">
+        <button class="o-btn o-btn-primary o-btn-lg" type="submit" name="acao" value="aprovar" style="flex: 1;">Aprovar orçamento</button>
+        <button class="o-btn o-btn-secondary o-btn-lg" type="submit" name="acao" value="recusar" style="flex: 1;">Recusar</button>
+      </div>
+      {% if ap.validade %}<p class="o-muted small">Este orçamento vale até {{ ap.validade.strftime('%d/%m/%Y') }}.</p>{% endif %}
+    </form>
+    {% elif ap.estado == 'aprovado' %}
+    <p class="o-badge o-badge-ok">Orçamento aprovado{% if ap.resposta_nome %} por {{ ap.resposta_nome }}{% endif %}.</p>
+    {% elif ap.estado == 'recusado' %}
+    <p class="o-badge o-badge-err">Orçamento recusado.</p>
+    {% elif ap.estado == 'cancelado' %}
+    <p class="o-badge o-badge-muted">Este link foi substituído por um mais novo. Peça o link atual ao atendente.</p>
+    {% else %}
+    <p class="o-badge o-badge-muted">O prazo para responder terminou. Peça um novo orçamento ao atendente.</p>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

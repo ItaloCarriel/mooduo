@@ -1,0 +1,182 @@
+"""CIOT pela API da ANTT (PEF): corpo da declaração conforme o contrato de serviço v1.2, mTLS simulado, regras de quem
+pode usar a API direta e o ciclo declarar -> encerrar/cancelar. A ANTT é simulada com MockTransport."""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+from decimal import Decimal as D
+
+import httpx
+import pytest
+
+from mooduo.addons.mooduo_fiscal_br import servico as FS
+from mooduo.addons.mooduo_fiscal_br.emissor.nucleo.erros import ErroConfiguracao
+from mooduo.addons.mooduo_frete import ciot as C
+from mooduo.addons.mooduo_frete import servico as FR
+
+from .test_fiscal_nfe import assinador  # noqa: F401
+from .test_frete import preparar
+
+AGORA = dt.datetime(2026, 11, 22, 9, 0)
+
+
+def antt(comportamento):
+    chamadas = []
+
+    def h(req):
+        servico = req.url.path.rsplit("/", 1)[-1]
+        corpo = json.loads(req.content)
+        chamadas.append((servico, corpo))
+        return httpx.Response(200, json=comportamento(servico, corpo))
+
+    return httpx.Client(transport=httpx.MockTransport(h)), chamadas
+
+
+def ok(servico, corpo):
+    if servico == "ConsultarFrotaTransportador":
+        return {"Codigo": "111", "Mensagem": "Consulta realizada com sucesso!",
+                "Frota": [{"PlacaVeiculo": p, "SituacaoVeiculoFrotaTransportador": True} for p in corpo["Placas"]]}
+    if servico == "DeclaracaoOperacaoTransporte":
+        return {"Codigo": "110", "Mensagem": "Dados inseridos com sucesso!", "Protocolo": "P123",
+                "CodigoVerificador": "4321", "IdOperacaoTransporte": corpo["IdOperacaoTransporte"],
+                "AvisoTransportador": "Aviso da ANTT"}
+    return {"Codigo": "110", "Mensagem": "ok", "Protocolo": "P9"}
+
+
+def viagem_ciot(env):
+    contratante = env["core.parceiro"].create({"nome": "Contratante SA", "cpf_cnpj": "55666777000199",
+                                               "tipo_pessoa": "juridica", "estado": "RO"})
+    v, tracao = preparar(env, tp_emit="1", tp_transp="1", rntrc="12345678", ciot="123456789012",
+                         contratante_id=contratante.id, valor_frete=D("1000"), pix="69999999999",
+                         ciot_destinatario="98765432000110", ciot_natureza="0001", ciot_distancia=1500,
+                         ciot_fim_viagem=dt.date(2026, 11, 28), inicio_viagem=dt.datetime(2026, 11, 22, 10))
+    tracao.write({"n_eixos": 3})
+    env["frete.veiculo"].browse([v.reboque_id]).write({"n_eixos": 2})
+    return v
+
+
+def ctx(monkeypatch, assinador, sessao, ambiente=2):
+    monkeypatch.setattr(FS, "contexto_emissao", lambda env, doc: FS.Contexto(assinador, sessao, ambiente, None))
+
+
+def test_declaracao_monta_o_corpo_do_contrato_da_antt(make_env, monkeypatch, assinador):
+    sessao, chamadas = antt(ok)
+    ctx(monkeypatch, assinador, sessao)
+    with make_env("A") as env:
+        v = viagem_ciot(env)
+        r = FR.declarar_ciot(env, v.id, agora=AGORA)
+        assert r["CodigoVerificador"] == "4321"
+        servicos = [c[0] for c in chamadas]
+        assert servicos == ["ConsultarFrotaTransportador", "DeclaracaoOperacaoTransporte"]
+        corpo = chamadas[1][1]
+        assert corpo["IdOperacaoTransporte"] == "123456789012" and corpo["TipoOperacao"] == 1
+        assert corpo["CpfCnpjContratado"] == "12345678000195" and corpo["RNTRCContratado"] == "012345678"
+        assert corpo["CpfCnpjContratante"] == "55666777000199" and corpo["CpfCnpjDestinatario"] == "98765432000110"
+        assert corpo["ValorFrete"] == 1000.0 and corpo["DataDeclaracao"] == "2026-11-22T09:00:00"
+        assert corpo["DataInicioViagem"] == "2026-11-22" and corpo["DataFimViagem"] == "2026-11-28"
+        assert corpo["IndContingencia"] is False and corpo["InfIndicadoresOperacionais"]["ComposicaoVeicular"] is True
+        assert [x["Placa"] for x in corpo["Veiculos"]] == ["ABC1D23", "XYZ9K88"]
+        assert corpo["OrigemDestino"][0]["Origem"]["CodigoMunicipioOrigem"] == 1100205
+        assert corpo["OrigemDestino"][0]["Destino"]["CodigoMunicipioDestino"] == 1200401
+        assert corpo["OrigemDestino"][0]["DistanciaPercorrida"] == 1500
+        assert corpo["DadosCarga"]["PesoCarga"] == 820.5 and corpo["DadosCarga"]["CodigoTipoCarga"] == 5
+        assert corpo["InfPagamento"][0]["TipoPagamento"] == 6 and corpo["InfPagamento"][0]["ChavePix"] == "69999999999"
+        v = env["frete.viagem"].browse([v.id])
+        assert v.ciot_estado == "declarado" and v.ciot_verificador == "4321" and v.ciot_aviso == "Aviso da ANTT"
+        with pytest.raises(FR.FreteErro, match="já foi declarado"):
+            FR.declarar_ciot(env, v.id, agora=AGORA)
+
+
+def test_encerra_e_cancela_com_o_codigo_de_16_posicoes(make_env, monkeypatch, assinador):
+    sessao, chamadas = antt(ok)
+    ctx(monkeypatch, assinador, sessao)
+    with make_env("A") as env:
+        v = viagem_ciot(env)
+        FR.declarar_ciot(env, v.id, agora=AGORA)
+        FR.encerrar_ciot(env, v.id)
+        nome, corpo = chamadas[-1]
+        assert nome == "EncerramentoOperacaoTransporte" and corpo["CodigoIdentificacaoOperacao"] == "1234567890124321"
+        assert corpo["DadosCarga"]["PesoTotalCarga"] == 820.5
+        assert env["frete.viagem"].browse([v.id]).ciot_estado == "encerrado"
+        v2 = viagem_ciot_cancelavel(env)
+        FR.cancelar_ciot(env, v2.id, "Operacao cancelada pelo contratante")
+        assert chamadas[-1][0] == "CancelamentoOperacaoTransporte"
+        assert env["frete.viagem"].browse([v2.id]).ciot_estado == "cancelado"
+
+
+def viagem_ciot_cancelavel(env):
+    v = env["frete.viagem"].create({"tp_emit": "1", "tp_transp": "1", "ciot": "999999999999", "ciot_estado": "declarado",
+                                    "ciot_verificador": "1111", "peso_carga": D("10")})
+    return v
+
+
+def test_rejeicao_da_antt_sobe_com_codigo_e_mensagem(make_env, monkeypatch, assinador):
+    def rej(servico, corpo):
+        if servico == "ConsultarFrotaTransportador":
+            return ok(servico, corpo)
+        return {"Codigo": "B80", "Mensagem": "Rejeição: O valor do frete informado é menor do que o valor mínimo"}
+
+    sessao, _ = antt(rej)
+    ctx(monkeypatch, assinador, sessao)
+    with make_env("A") as env:
+        v = viagem_ciot(env)
+        with pytest.raises(C.ErroCiot) as e:
+            FR.declarar_ciot(env, v.id, agora=AGORA)
+        assert e.value.cstat == "B80" and "valor mínimo" in e.value.motivo
+        assert env["frete.viagem"].browse([v.id]).ciot_estado in (None, "")
+
+
+def test_veiculo_fora_da_frota_barra_a_api_direta(make_env, monkeypatch, assinador):
+    def fora(servico, corpo):
+        r = ok(servico, corpo)
+        if servico == "ConsultarFrotaTransportador":
+            r["Frota"][0]["SituacaoVeiculoFrotaTransportador"] = False
+        return r
+
+    sessao, chamadas = antt(fora)
+    ctx(monkeypatch, assinador, sessao)
+    with make_env("A") as env:
+        v = viagem_ciot(env)
+        with pytest.raises(FR.FreteErro, match="não pertence à frota"):
+            FR.declarar_ciot(env, v.id, agora=AGORA)
+        assert [c[0] for c in chamadas] == ["ConsultarFrotaTransportador"]
+
+
+def test_contratado_terceiro_vai_pela_instituicao_de_pagamento(make_env, monkeypatch, assinador):
+    sessao, chamadas = antt(ok)
+    ctx(monkeypatch, assinador, sessao)
+    with make_env("A") as env:
+        v = viagem_ciot(env)
+        autonomo = env["core.parceiro"].create({"nome": "Autonomo", "cpf_cnpj": "39053344705", "tipo_pessoa": "fisica"})
+        env["frete.viagem"].browse([v.id]).write({"contratado_id": autonomo.id})
+        with pytest.raises(FR.FreteErro, match="instituição de pagamento"):
+            FR.declarar_ciot(env, v.id, agora=AGORA)
+        assert chamadas == []
+
+
+@pytest.mark.parametrize("campo, valor, trecho", [("ciot", "123", "12 números"), ("ciot_distancia", 0, "distância"),
+                                                  ("ciot_destinatario", "", "destinatário"), ("pix", "", "PIX"),
+                                                  ("ciot_fim_viagem", None, "fim da viagem")])
+def test_o_que_falta_e_dito_antes_de_chamar_a_antt(make_env, monkeypatch, assinador, campo, valor, trecho):
+    sessao, chamadas = antt(ok)
+    ctx(monkeypatch, assinador, sessao)
+    with make_env("A") as env:
+        v = viagem_ciot(env)
+        env["frete.viagem"].browse([v.id]).write({campo: valor})
+        with pytest.raises(FR.FreteErro, match=trecho):
+            FR.declarar_ciot(env, v.id, agora=AGORA)
+        assert chamadas == []
+
+
+def test_producao_exige_permissao_e_os_hosts_sao_os_do_contrato():
+    assert C.BASES[1] == "https://appservices.antt.gov.br/pefServices/api"
+    assert C.BASES[2] == "https://appservices-hml.antt.gov.br/pefServices/api"
+    with pytest.raises(ErroConfiguracao, match="PRODUÇÃO"):
+        C.ClienteAntt(httpx.Client(), 1)
+
+
+def test_resposta_que_nao_e_json_vira_erro_claro():
+    cliente = C.ClienteAntt(httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, text="<html/>"))), 2)
+    with pytest.raises(C.ErroCiot, match="não é JSON"):
+        cliente.consultar("123456789012")

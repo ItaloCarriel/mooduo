@@ -47,7 +47,15 @@ def botoes(rec) -> list[dict]:
         out.append({"url": base + "/emitir-mdfe", "label": "Emitir MDF-e", "primary": True,
                     "confirm": "Assina e envia o MDF-e à SEFAZ. Confira documentos, veículo, condutor, CIOT e pedágio.",
                     "confirm_title": "Emitir o MDF-e desta viagem?"})
-    elif rec.estado == "emitida":
+    if rec.estado == "rascunho" and rec.tp_emit != "2" and rec.ciot and rec.ciot_estado != "declarado":
+        out.append({"url": base + "/declarar-ciot", "label": "Declarar CIOT",
+                    "confirm": "Envia a operação à ANTT (API de integração). O CIOT precisa existir antes do MDF-e.",
+                    "confirm_title": "Declarar o CIOT à ANTT?"})
+    if rec.estado != "rascunho" and rec.ciot_estado == "declarado":
+        out.append({"url": base + "/encerrar-ciot", "label": "Encerrar CIOT",
+                    "confirm": "Declara à ANTT que a operação de transporte chegou ao fim.",
+                    "confirm_title": "Encerrar o CIOT?"})
+    if rec.estado == "emitida":
         out.append({"url": base + "/encerrar", "label": "Encerrar viagem", "primary": True, "method": "get"})
         out.append({"url": base + "/cancelar", "label": "Cancelar MDF-e", "method": "get"})
     if getattr(rec, "mdfe_chave", None):
@@ -249,3 +257,24 @@ def _botoes_fatura_com_cte(rec):
 
 
 CONFIG["fin.movimento"]["flow_buttons"] = _botoes_fatura_com_cte
+
+
+# --------------------------------------------------------------------------- CIOT (API da ANTT)
+def _ciot_acao(request: Request, rid, fn_nome: str, ok: str, **kw):
+    from ..addons.mooduo_fiscal_br import servico as fiscal
+    from ..addons.mooduo_frete import servico as frete
+
+    def fn(env):
+        getattr(frete, fn_nome)(env, rid, permitir_producao=fiscal.ambiente_configurado(env) == 1, **kw)
+
+    return _executar(request, rid, fn, ok)
+
+
+@router.post("/frete/viagens/{rid}/declarar-ciot")
+def declarar_ciot(request: Request, rid: uuid.UUID):
+    return _ciot_acao(request, rid, "declarar_ciot", "CIOT declarado à ANTT.")
+
+
+@router.post("/frete/viagens/{rid}/encerrar-ciot")
+def encerrar_ciot(request: Request, rid: uuid.UUID):
+    return _ciot_acao(request, rid, "encerrar_ciot", "CIOT encerrado na ANTT.")

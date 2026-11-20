@@ -18,7 +18,8 @@ from mooduo.orm import Filter
 
 CEM = Decimal("100")
 ZERO = Decimal("0")
-LIBERA = {"estado", "mdfe_chave", "mdfe_protocolo", "mdfe_situacao", "mdfe_motivo"}
+LIBERA = {"estado", "mdfe_chave", "mdfe_protocolo", "mdfe_situacao", "mdfe_motivo", "ciot_estado",
+          "ciot_verificador", "ciot_protocolo", "ciot_aviso", "ciot_motivo"}
 
 
 class FreteErro(ValueError):
@@ -486,3 +487,124 @@ def cancelar_conhecimento(env, conhecimento_id, justificativa: str, *, em=None):
     env["frete.conhecimento"].browse([conhecimento_id]).write(
         {"estado": "cancelado", "cte_situacao": "cancelada", "cte_motivo": f"{cstat}: {motivo}"[:500]})
     return cstat, motivo
+
+
+# --------------------------------------------------------------------------- CIOT (API da ANTT)
+def _cliente_antt(env, viagem_id, *, permitir_producao: bool):
+    from mooduo.addons.mooduo_fiscal_br import servico as fiscal
+
+    from . import ciot as C
+
+    ctx = fiscal.contexto_emissao(env, "mdfe")          # habilitação, certificado e ambiente (mTLS com o da empresa)
+    return C.ClienteAntt(ctx.sessao, ctx.ambiente, permitir_producao=permitir_producao)
+
+
+def declarar_ciot(env, viagem_id, *, permitir_producao: bool = False, agora: dt.datetime | None = None):
+    """Declara a operação à ANTT (carga lotação) e guarda o código verificador e o protocolo na viagem.
+    Só para a ETC que ela mesma transporta; contratação de TAC/terceiro é pela instituição de pagamento."""
+    from . import ciot as C
+
+    v = _reg(env, "frete.viagem", viagem_id)
+    if not v:
+        raise FreteErro("Viagem não encontrada nesta empresa.")
+    if v["estado"] != "rascunho":
+        raise FreteErro("O CIOT se declara antes de emitir o MDF-e (a viagem ainda precisa estar em rascunho).")
+    if v.get("ciot_estado") == "declarado":
+        raise FreteErro("O CIOT desta viagem já foi declarado à ANTT.")
+    if len(_digitos(v.get("ciot"))) != 12:
+        raise FreteErro("Informe o identificador do CIOT (12 números), gerado com o GeradorCIOT da ANTT.")
+    cnpj = _digitos(env.company.cnpj)
+    contratado = _reg(env, "core.parceiro", v.get("contratado_id"))
+    if contratado and _digitos(contratado.get("cpf_cnpj")) != cnpj:
+        raise FreteErro("Transportador autônomo ou de terceiro: o CIOT é gerado pela instituição de pagamento. Informe o "
+                        "código na viagem; a API da ANTT serve só para a transportadora que ela mesma transporta.")
+    faltam = [r for r, ok in (("o RNTRC do transportador", len(_digitos(v.get("rntrc"))) >= 8),
+                              ("o contratante do frete", bool(v.get("contratante_id"))),
+                              ("o CPF/CNPJ do destinatário da carga", len(_digitos(v.get("ciot_destinatario"))) in (11, 14)),
+                              ("o valor do frete", _d(v.get("valor_frete")) > 0),
+                              ("a chave PIX do transportador", bool((v.get("pix") or "").strip())),
+                              ("a distância percorrida (km)", int(v.get("ciot_distancia") or 0) > 0),
+                              ("o código da natureza da carga", bool(_digitos(v.get("ciot_natureza")))),
+                              ("a data prevista de fim da viagem", bool(v.get("ciot_fim_viagem"))),
+                              ("o início da viagem", bool(v.get("inicio_viagem"))),
+                              ("o veículo de tração", bool(v.get("veiculo_id"))),
+                              ("o município de carregamento", bool(v.get("cidade_carga_id")))) if not ok]
+    if faltam:
+        raise FreteErro("Para declarar o CIOT informe " + ", ".join(faltam) + ".")
+    docs = [dict(x._records[0]) for x in env["frete.viagem_doc"].search(Filter.eq("viagem_id", viagem_id),
+                                                                         order="sequencia desc, id desc", limit=1)]
+    destino = _digitos(docs[0].get("cod_municipio")) if docs else ""
+    if len(destino) != 7:
+        raise FreteErro("Inclua o documento com o município de descarga (destino da operação).")
+    cidade = _reg(env, "clientes.cidade", v["cidade_carga_id"])
+    rntrc = _digitos(v["rntrc"])
+    veiculos = []
+    for k in ("veiculo_id", "reboque_id", "reboque2_id", "reboque3_id"):
+        ve = _reg(env, "frete.veiculo", v.get(k))
+        if not ve:
+            continue
+        if not int(ve.get("n_eixos") or 0):
+            raise FreteErro(f"Informe o número de eixos do veículo {ve['placa']} (cadastro da frota).")
+        veiculos.append({"Placa": ve["placa"], "RNTRCVeiculo": rntrc.zfill(9), "NumeroEixos": int(ve["n_eixos"])})
+    cliente = _cliente_antt(env, viagem_id, permitir_producao=permitir_producao)
+    placas = [x["Placa"] for x in veiculos]
+    frota = cliente.consultar_frota(cnpj, cnpj, rntrc, placas)           # pré-checagem: o veículo é da frota da ETC?
+    for item in frota.get("Frota") or []:
+        if str(item.get("SituacaoVeiculoFrotaTransportador")).lower() in ("false", "0"):
+            raise FreteErro(f"O veículo {item.get('PlacaVeiculo')} não pertence à frota desta empresa no RNTRC: o CIOT "
+                            "tem de ser gerado pela instituição de pagamento.")
+    ct = _reg(env, "core.parceiro", v["contratante_id"])
+    peso = _d(v.get("peso_carga")) or sum((_d(x.get("peso")) for x in (dict(y._records[0]) for y in env[
+        "frete.viagem_doc"].search(Filter.eq("viagem_id", viagem_id)))), ZERO)
+    if (v.get("unidade") or "01") == "02":
+        peso *= 1000                                                     # TON -> kg (unidade a conferir na homologação)
+    if peso <= 0:
+        raise FreteErro("Informe o peso da carga.")
+    ini = v["inicio_viagem"]
+    total = _d(v["valor_frete"])
+    corpo = C.montar_declaracao(
+        id_operacao=v["ciot"], contratado=cnpj, rntrc_contratado=rntrc, contratante=ct.get("cpf_cnpj"),
+        destinatario=v["ciot_destinatario"], valor_frete=total, agora=agora or clock.now(), inicio=ini.date() if hasattr(ini, "date") else ini,
+        fim=v["ciot_fim_viagem"], veiculos=veiculos, origem_ibge=_digitos(cidade.get("codigo_ibge")), destino_ibge=destino,
+        distancia_km=int(v["ciot_distancia"]), natureza=v["ciot_natureza"], peso_kg=peso, tipo_carga=int(v.get("tp_carga") or 5),
+        pagamento=C.montar_pagamento(creditado=cnpj, pix=v["pix"].strip(), a_prazo=bool(v.get("a_prazo")),
+                                     parcelas=[(1, v["vencimento"], total - _d(v.get("adiantamento")))] if v.get("a_prazo") and v.get("vencimento") else []),
+        composicao=bool(len(veiculos) > 1))
+    resposta = cliente.declarar(corpo)
+    ver = _digitos(resposta.get("CodigoVerificador"))
+    _atualizar(env, viagem_id, ciot_estado="declarado", ciot_verificador=ver, ciot_protocolo=str(resposta.get("Protocolo") or ""),
+               ciot_aviso=str(resposta.get("AvisoTransportador") or ""), ciot_motivo=str(resposta.get("Mensagem") or "")[:300])
+    return resposta
+
+
+def _ciot16(v) -> str:
+    if v.get("ciot_estado") != "declarado" or len(_digitos(v.get("ciot_verificador"))) != 4:
+        raise FreteErro("Este CIOT não foi declarado por aqui (ou ainda não tem o código verificador).")
+    return _digitos(v["ciot"]) + _digitos(v["ciot_verificador"])
+
+
+def encerrar_ciot(env, viagem_id, *, permitir_producao: bool = False):
+    v = _reg(env, "frete.viagem", viagem_id)
+    if not v:
+        raise FreteErro("Viagem não encontrada nesta empresa.")
+    codigo = _ciot16(v)
+    peso = _d(v.get("peso_carga")) or ZERO
+    if (v.get("unidade") or "01") == "02":
+        peso *= 1000
+    if peso <= 0:
+        raise FreteErro("Informe o peso da carga para encerrar o CIOT.")
+    r = _cliente_antt(env, viagem_id, permitir_producao=permitir_producao).encerrar(codigo, peso)
+    _atualizar(env, viagem_id, ciot_estado="encerrado", ciot_motivo=str(r.get("Mensagem") or "")[:300])
+    return r
+
+
+def cancelar_ciot(env, viagem_id, motivo: str, *, permitir_producao: bool = False):
+    v = _reg(env, "frete.viagem", viagem_id)
+    if not v:
+        raise FreteErro("Viagem não encontrada nesta empresa.")
+    if len(" ".join(motivo.split())) < 10:
+        raise FreteErro("Informe o motivo do cancelamento do CIOT.")
+    codigo = _ciot16(v)
+    r = _cliente_antt(env, viagem_id, permitir_producao=permitir_producao).cancelar(codigo, " ".join(motivo.split()))
+    _atualizar(env, viagem_id, ciot_estado="cancelado", ciot_motivo=str(r.get("Mensagem") or "")[:300])
+    return r

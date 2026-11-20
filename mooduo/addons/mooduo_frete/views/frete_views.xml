@@ -66,6 +66,10 @@
                 <field name="ciot" readonly="estado and estado != 'rascunho'"/>
                 <field name="ciot_responsavel" readonly="estado and estado != 'rascunho'"/>
                 <field name="ciot_dispensado" readonly="estado and estado != 'rascunho'"/>
+                <field name="ciot_estado" readonly="1"/>
+                <field name="ciot_verificador" readonly="1"/>
+                <field name="ciot_aviso" readonly="1"/>
+                <field name="ciot_motivo" readonly="1"/>
                 <field name="contratante_id" readonly="estado and estado != 'rascunho'"/>
               </group>
               <group name="ct_b" string="Pagamento do frete">
@@ -83,6 +87,16 @@
                 <field name="vale_valor" readonly="estado and estado != 'rascunho'"/>
                 <field name="vale_numero" readonly="estado and estado != 'rascunho'"/>
                 <field name="vale_tipo" readonly="estado and estado != 'rascunho'"/>
+              </group>
+            </group>
+          </page>
+          <page name="ciotapi" string="CIOT (ANTT)" showif="tp_emit!=2">
+            <group name="ca">
+              <group name="ca_a" string="Declaração à ANTT">
+                <field name="ciot_destinatario" readonly="estado and estado != 'rascunho'"/>
+                <field name="ciot_natureza" readonly="estado and estado != 'rascunho'"/>
+                <field name="ciot_distancia" readonly="estado and estado != 'rascunho'"/>
+                <field name="ciot_fim_viagem" readonly="estado and estado != 'rascunho'"/>
               </group>
             </group>
           </page>
@@ -159,6 +173,7 @@
             <field name="tara"/>
             <field name="cap_kg"/>
             <field name="cap_m3"/>
+            <field name="n_eixos"/>
             <field name="tp_rod" showif="tipo=tracao"/>
             <field name="tp_car"/>
             <field name="eixos"/>

@@ -50,3 +50,24 @@ Falta / a conferir (nada disso foi inventado; está sinalizado no código):
 3. **CT-e** (frete a terceiros): fase seguinte; o MDF-e já aceita CT-e transportado.
 4. Inclusão de DF-e (110115), pagamento da operação, MDF-e de contingência, DAMDFE (impressão), outros modais.
 5. Vigência do pacote de CT-e/MDF-e com a Reforma Tributária (informada: 03/08/2026) a conferir na NT.
+
+## 4. CIOT pela API da ANTT (feito em 20/11/2026)
+
+Fonte oficial: *Documento de Contrato de Serviço do PEF, versão Piso Mínimo de Frete 1.2* (gov.br/antt, "CIOT para todos").
+
+* REST/JSON com TLS e **autenticação mútua** (certificado A1/A3 com CNPJ). Hosts: produção
+  `https://appservices.antt.gov.br/pefServices/api/{servico}`, homologação `https://appservices-hml.antt.gov.br/pefServices/api/{servico}`
+  (homologação não gera CIOT válido). Sucesso: `Codigo` 110 (inserido) ou 111 (consulta).
+* Serviços implementados (`mooduo_frete/ciot.py`): ConsultarSituacaoTransportador, ConsultarFrotaTransportador,
+  DeclaracaoOperacaoTransporte (carga lotação), CancelamentoOperacaoTransporte, EncerramentoOperacaoTransporte e
+  ConsultarCIOTGerado. Botões **Declarar CIOT** e **Encerrar CIOT** na viagem.
+* **Só a transportadora que ela mesma transporta** usa a API direta (veículo na frota dela no RNTRC; o Mooduo confere com
+  ConsultarFrota antes). Contratação de autônomo/TAC ou subcontratação: **instituição de pagamento**; o código vai à mão.
+* O CIOT no MDF-e é o `IdOperacaoTransporte` de 12 números; o código verificador (4) forma o CIOT completo de 16 usado
+  em cancelar/encerrar.
+
+**Não feito (depende da ANTT):** a geração do `IdOperacaoTransporte`. A especificação diz que ele é gerado "utilizando a
+DLL/executável disponibilizada" (GeradorCIOT_DLL.zip / GeradorCIOT.zip no portal). O Mooduo recebe o identificador pronto.
+Para automatizar é preciso a sua autorização para baixar e analisar o gerador da ANTT. Também a conferir na homologação:
+unidade de `PesoCarga` (enviado em kg), nome do campo de peso no encerramento (a tabela e o exemplo JSON divergem), tabela de
+`CodigoNaturezaCarga`, carga fracionada e TAC-agregado (só lotação foi feita) e CIOT em contingência.

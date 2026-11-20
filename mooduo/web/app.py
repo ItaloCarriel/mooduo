@@ -528,6 +528,19 @@ def logout(request: Request):
     return RedirectResponse("/login", status_code=303)
 
 
+@app.post("/conta/tema")
+def conta_tema(request: Request, tema: str = Form("system"), next: str = Form("/")):
+    """Cada pessoa escolhe o próprio tema (automático, claro ou escuro) no menu do avatar."""
+    ctx = load_context(request)
+    if tema not in ("system", "light", "dark"):
+        raise HTTPException(400, "tema inválido")
+    with db.init_pool().connection() as conn:
+        with conn.transaction():
+            conn.execute("UPDATE core_user SET tema=%s WHERE id=%s", (tema, ctx["user"]["id"]))
+    destino = next if next.startswith("/") and not next.startswith("//") else "/"
+    return RedirectResponse(destino, status_code=303)
+
+
 @app.post("/empresa")
 def switch_company(request: Request, company_id: str = Form(""), show_all: str | None = Form(None),
                    modo: str | None = Form(None), alternar: str | None = Form(None), next: str = Form("/")):

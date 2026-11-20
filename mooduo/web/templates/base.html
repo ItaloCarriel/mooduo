@@ -144,6 +144,13 @@
         </div>
         <hr>
         <a class="o-dropdown-item" href="/configuracoes" role="menuitem">{{ ui.icon('settings') }}<span>Configurações{% if not ctx.user.is_admin %}<small>Somente leitura</small>{% endif %}</span></a>
+        <form method="post" action="/conta/tema" class="o-theme-menu">
+          <input type="hidden" name="next" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}">
+          <span class="o-theme-menu-label">Tema</span>
+          <div class="o-theme-seg" role="group" aria-label="Tema">
+            {% for v, r in (('system', 'Auto'), ('light', 'Claro'), ('dark', 'Escuro')) %}<button type="submit" name="tema" value="{{ v }}" aria-pressed="{{ 'true' if ctx.user.tema == v else 'false' }}">{{ r }}</button>{% endfor %}
+          </div>
+        </form>
         <form method="post" action="/logout">
           <button class="o-dropdown-item" type="submit" role="menuitem">{{ ui.icon('logout') }}<span>Sair</span></button>
         </form>

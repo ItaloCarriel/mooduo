@@ -200,6 +200,10 @@ CONFIG.update({
                     ("Lista agrupada", "/servicos/listas/cliente"),
                     ("Lista por funcionário", "/servicos/listas/funcionario")],
         stages=[("aberta", "Aberta"), ("fechada", "Fechada"), ("cancelada", "Cancelada")]),
+    "svc.apontamento": _fin(
+        "/servicos/apontamentos", "Apontamentos de horas", "apontamento", "apontamentos", "Novo apontamento",
+        app="servicos", no_archive=True,
+        empty_text="O técnico inicia e para o tempo na OS; aqui ficam todas as horas, por técnico."),
     "svc.recurso": _fin(
         "/servicos/recursos", "Recursos da agenda", "recurso", "recursos", "Cadastrar recurso",
         app="servicos", active_field="ativo",
@@ -1340,7 +1344,7 @@ for _model in ("fiscal.ncm", "fiscal.cest", "fiscal.grupo_tributacao", "catalogo
                "clientes.classe", "clientes.grupo",
                "clientes.classe_fiscal", "clientes.avulso", "clientes.pais", "clientes.estado",
                "clientes.cidade", "fin.grupo_conta", "fin.conta", "venda.pedido", "compra.pedido",
-               "fin.movimento", "ped.carrinho", "fin.banco", "fin.conta_bancaria", "fin.diario", "fin.movimento_linha", "fin.parcela", "svc.ordem", "svc.recurso", "svc.agendamento", "svc.tipo", "svc.ativo_tipo", "svc.ativo", "svc.situacao", "svc.veiculo", "svc.veiculo_modelo", "svc.veiculo_marca", "svc.veiculo_fabricante", "svc.equipamento", "svc.checklist"):
+               "fin.movimento", "ped.carrinho", "fin.banco", "fin.conta_bancaria", "fin.diario", "fin.movimento_linha", "fin.parcela", "svc.ordem", "svc.apontamento", "svc.recurso", "svc.agendamento", "svc.tipo", "svc.ativo_tipo", "svc.ativo", "svc.situacao", "svc.veiculo", "svc.veiculo_modelo", "svc.veiculo_marca", "svc.veiculo_fabricante", "svc.equipamento", "svc.checklist"):
     _routes(_model, CONFIG[_model]["base"])
 
 

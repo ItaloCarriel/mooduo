@@ -181,7 +181,7 @@ def test_pagina_publica_de_aprovacao_funciona_sem_login():
     from mooduo.web.app import app
 
     with db.init_pool().connection() as conn:
-        cid = conn.execute("SELECT id FROM core_company LIMIT 1").fetchone()[0]
+        cid = conn.execute("SELECT company_id FROM core_user WHERE login = 'admin'").fetchone()[0]
     with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
         S.garantir_tipos(env)
         t = env["svc.tipo"].search(Filter.eq("codigo", "oficina"), limit=1)
@@ -328,3 +328,128 @@ def test_abas_da_os_dependem_do_ramo():
             assert f">{aba}<" in h or aba in h                                                 # sem ramo: tudo aparece
         assert c.get("/servicos/novo").status_code == 200
         assert "Tipo de atendimento" in c.get("/configuracoes").text                          # configuração da empresa
+
+
+# ---------------------------------------------------------------- incremento 4: técnicos, horas, anexos e assinatura
+def _png() -> bytes:
+    import base64
+
+    return base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
+
+
+def _tec(env, nome):
+    return env["core.parceiro"].create({"nome": nome, "tipo_pessoa": "fisica", "eh_funcionario": True})
+
+
+def test_varios_tecnicos_so_quando_o_tipo_permite(make_env):
+    with make_env("A") as env:
+        t, cli = _tipo(env, "oficina"), _cliente(env, "Cliente técnicos")
+        t.write({"exige_ativo": False, "multi_tecnico": True})
+        os_ = env["svc.ordem"].browse([_os_com_item(env, t, cli).id])
+        a, b = _tec(env, "Ana Mecânica"), _tec(env, "Beto Mecânico")
+        env["svc.ordem_tecnico"].create({"ordem_id": os_.id, "tecnico_id": a.id})
+        env["svc.ordem_tecnico"].create({"ordem_id": os_.id, "tecnico_id": b.id})
+        with pytest.raises(S.OsErro, match="já está na OS"):
+            env["svc.ordem_tecnico"].create({"ordem_id": os_.id, "tecnico_id": a.id})
+        with pytest.raises(S.OsErro, match="funcionário"):
+            env["svc.ordem_tecnico"].create({"ordem_id": os_.id, "tecnico_id": cli.id})
+        t.write({"multi_tecnico": False})
+        with pytest.raises(S.OsErro, match="um técnico só"):
+            env["svc.ordem_tecnico"].create({"ordem_id": os_.id, "tecnico_id": _tec(env, "Carlos").id})
+
+
+def test_apontamento_inicia_para_e_soma_as_horas_na_os(make_env):
+    import datetime as dt
+
+    from mooduo.addons.mooduo_service import execucao as EX
+
+    with make_env("A") as env:
+        t, cli = _tipo(env, "oficina"), _cliente(env, "Cliente horas")
+        t.write({"exige_ativo": False, "usa_apontamento": True})
+        tec = _tec(env, "Dora Técnica")
+        os_ = env["svc.ordem"].browse([_os_com_item(env, t, cli).id])
+        with pytest.raises(S.OsErro, match="Informe o funcionário"):
+            EX.iniciar_apontamento(env, os_)
+        os_.write({"funcionario_id": tec.id})
+        EX.iniciar_apontamento(env, env["svc.ordem"].browse([os_.id]))
+        with pytest.raises(S.OsErro, match="já há um apontamento|Já há um apontamento"):
+            EX.iniciar_apontamento(env, os_)
+        assert len(EX.em_andamento(env, os_.id)) == 1
+        ab = EX.em_andamento(env, os_.id)[0]
+        ab.write({"inicio": ab.inicio - dt.timedelta(minutes=90)})                     # como se tivesse começado há 1h30
+        EX.parar_apontamento(env, os_)
+        os_ = env["svc.ordem"].browse([os_.id])
+        assert not EX.em_andamento(env, os_.id) and os_.tempo_gasto == "1h30" and float(os_.horas) == 1.5
+        with pytest.raises(S.OsErro, match="Não há apontamento"):
+            EX.parar_apontamento(env, os_)
+        t.write({"usa_apontamento": False})
+        with pytest.raises(S.OsErro, match="não usa apontamento"):
+            EX.iniciar_apontamento(env, os_)
+
+
+def test_anexos_validam_o_conteudo_e_a_assinatura_libera_o_recebimento(make_env):
+    from mooduo.addons.mooduo_service import execucao as EX
+
+    with make_env("A") as env:
+        t, cli = _tipo(env, "assistencia"), _cliente(env, "Cliente assina")
+        t.write({"exige_ativo": False, "exige_aprovacao": False, "exige_assinatura": True, "exige_anexo": True})
+        os_ = env["svc.ordem"].browse([_os_com_item(env, t, cli).id])
+        with pytest.raises(S.OsErro, match="assinatura do cliente"):
+            S.receber(env, os_)
+        with pytest.raises(S.OsErro, match="imagem"):
+            EX.adicionar_anexo(env, os_, b"isto nao e imagem", tipo="foto")
+        with pytest.raises(S.OsErro, match="máximo 5 MB"):
+            EX.adicionar_anexo(env, os_, b"\x89PNG\r\n\x1a\n" + b"0" * (6 * 1024 * 1024), tipo="foto")
+        EX.registrar_assinatura(env, os_, _png(), "Maria")
+        with pytest.raises(S.OsErro, match="ao menos uma foto"):
+            S.receber(env, os_)
+        EX.adicionar_anexo(env, os_, _png(), nome="frente.png", tipo="foto", legenda="Frente")
+        with pytest.raises(S.OsErro, match="nome"):
+            EX.registrar_assinatura(env, os_, _png(), "")
+        try:
+            S.receber(env, os_)                                                         # as exigências do tipo passaram
+        except S.OsErro as exc:
+            assert "assinatura" not in str(exc) and "foto" not in str(exc)
+
+
+def test_telas_de_execucao_funcionam():
+    import base64
+    import datetime as dt
+
+    from mooduo import db
+    from mooduo.seed import ADMIN_PASSWORD
+    from mooduo.web.app import app
+
+    with db.init_pool().connection() as conn:
+        cid = conn.execute("SELECT company_id FROM core_user WHERE login = 'admin'").fetchone()[0]
+    with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
+        S.garantir_tipos(env)
+        cli = env["core.parceiro"].create({"nome": "Cliente anexos web", "tipo_pessoa": "fisica", "eh_cliente": True})
+        os_ = env["svc.ordem"].create({"parceiro_id": cli.id, "defeito": "Anexos", "atende": "nenhum"})
+        rid = os_.id
+    with TestClient(app) as c:
+        assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
+        assert c.get(f"/servicos/{rid}/anexos").status_code == 200
+        r = c.post(f"/servicos/{rid}/anexos", files={"arquivo": ("foto.png", _png(), "image/png")},
+                   data={"tipo": "foto", "legenda": "Teste"})
+        assert r.status_code == 200 and "Teste" in r.text and "Arquivo enviado" in r.text
+        r = c.post(f"/servicos/{rid}/anexos", files={"arquivo": ("x.exe", b"MZ....", "application/octet-stream")},
+                   data={"tipo": "foto"})
+        assert "imagem" in r.text
+        pag = c.get(f"/servicos/{rid}/anexos").text
+        import re
+
+        aid = re.search(r"/servicos/anexos/([0-9a-f-]{36})/arquivo", pag).group(1)
+        a = c.get(f"/servicos/anexos/{aid}/arquivo")
+        assert a.status_code == 200 and a.headers["content-type"] == "image/png" and a.content == _png()
+        dataurl = "data:image/png;base64," + base64.b64encode(_png()).decode()
+        r = c.post(f"/servicos/{rid}/assinatura", data={"nome": "Cliente Web", "imagem": dataurl})
+        assert "Assinatura registrada" in r.text
+        r = c.post(f"/servicos/{rid}/assinatura", data={"nome": "Cliente Web", "imagem": "lixo"})
+        assert "não chegou como imagem" in r.text
+        assert c.get(f"/servicos/{rid}").status_code == 200
+        assert c.get("/servicos/apontamentos").status_code == 200
+        assert c.get("/servicos/apontamentos?f=abertos").status_code == 200
+        r = c.post(f"/servicos/anexos/{aid}/excluir")
+        assert "Anexo removido" in r.text
+        assert c.get(f"/servicos/anexos/{aid}/arquivo").status_code == 404

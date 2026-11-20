@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Anexos da {{ os.nome }}{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/static/anexos.css">
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Ordens de serviço', '/servicos'), (os.nome, '/servicos/' ~ os.id), ('Anexos e assinatura', None)]) }}
+  </div>
+</div>
+
+<div class="o-content">
+  <div class="anx-grade">
+    {% for a in anexos %}
+    <figure class="anx-item anx-{{ a.tipo }}">
+      {% if a.mime.startswith('image/') %}
+      <a href="/servicos/anexos/{{ a.id }}/arquivo" target="_blank" rel="noopener"><img src="/servicos/anexos/{{ a.id }}/arquivo" alt="{{ a.legenda or a.tipo }}" loading="lazy"></a>
+      {% else %}
+      <a class="anx-doc" href="/servicos/anexos/{{ a.id }}/arquivo" target="_blank" rel="noopener">PDF</a>
+      {% endif %}
+      <figcaption>
+        <b>{{ {'foto': 'Foto', 'documento': 'Documento', 'assinatura': 'Assinatura'}[a.tipo] }}</b>
+        {% if a.legenda %}<span>{{ a.legenda }}</span>{% endif %}
+        <small class="o-muted">{{ a.quem }}{% if a.quando %} · {{ a.quando|dt }}{% endif %}</small>
+        {% if os.estado != 'fechada' %}
+        <form method="post" action="/servicos/anexos/{{ a.id }}/excluir" data-confirm="Remover este anexo?">
+          <button class="o-btn o-btn-link" type="submit">Remover</button>
+        </form>
+        {% endif %}
+      </figcaption>
+    </figure>
+    {% else %}
+    <p class="o-muted">Nenhum anexo ainda. Envie fotos do atendimento e colha a assinatura do cliente.</p>
+    {% endfor %}
+  </div>
+
+  {% if pode_editar %}
+  <div class="anx-blocos">
+    <form class="anx-bloco" method="post" action="/servicos/{{ os.id }}/anexos" enctype="multipart/form-data" data-loading>
+      <h3>Enviar foto ou documento</h3>
+      <label for="anx-tipo">Tipo</label>
+      <select id="anx-tipo" name="tipo"><option value="foto">Foto</option><option value="documento">Documento (PDF ou imagem)</option></select>
+      <label for="anx-arq">Arquivo</label>
+      <input id="anx-arq" type="file" name="arquivo" accept="image/*,application/pdf" capture="environment" multiple required>
+      <label for="anx-leg">Legenda (opcional)</label>
+      <input id="anx-leg" name="legenda" maxlength="200" placeholder="Ex.: amassado na porta direita">
+      <button class="o-btn o-btn-primary" type="submit" data-loading-text="Enviando…">Enviar</button>
+    </form>
+
+    <form class="anx-bloco" method="post" action="/servicos/{{ os.id }}/assinatura" data-assinatura>
+      <h3>Assinatura do cliente</h3>
+      <label for="ass-nome">Nome de quem assina</label>
+      <input id="ass-nome" name="nome" maxlength="120" value="{{ os.cliente }}" required>
+      <canvas class="anx-pad" width="560" height="200" aria-label="Área de assinatura"></canvas>
+      <input type="hidden" name="imagem">
+      <div class="anx-acoes">
+        <button class="o-btn o-btn-secondary" type="button" data-limpar>Limpar</button>
+        <button class="o-btn o-btn-primary" type="submit">Registrar assinatura</button>
+      </div>
+      <small class="o-muted">Desenhe com o dedo ou o mouse.</small>
+    </form>
+  </div>
+  <script src="/static/assinatura.js" defer></script>
+  {% endif %}
+</div>
+{% endblock %}

@@ -18,6 +18,7 @@ ATENDE = [("veiculo", "Veículo"), ("equipamento", "Equipamento"), ("ativo", "At
           ("nenhum", "Sem ativo")]
 ESTADOS_AGENDA = [("agendado", "Agendado"), ("chegou", "Chegou"), ("concluido", "Concluído"), ("cancelado", "Cancelado"),
                   ("faltou", "Faltou")]
+TIPOS_ANEXO = [("foto", "Foto"), ("documento", "Documento"), ("assinatura", "Assinatura")]
 ESTADOS_APROVACAO = [("pendente", "Pendente"), ("aprovado", "Aprovado"), ("recusado", "Recusado"),
                      ("cancelado", "Cancelado")]
 TIPOS_ATRIBUTO = [("texto", "Texto"), ("numero", "Número"), ("data", "Data"), ("selecao", "Lista de opções"),
@@ -350,6 +351,10 @@ class Tipo(_Empresa):
     prazo_dias = fields.Integer("Prazo padrão (dias)", help="Vazio: vale o prazo da configuração de Serviços.")
     usa_agenda = fields.Boolean("Usa agenda", help="Este tipo de atendimento é marcado por horário.")
     duracao_min = fields.Integer("Duração padrão (min)", help="Sugere o fim do agendamento a partir do início.")
+    multi_tecnico = fields.Boolean("Vários técnicos por OS", help="Desligado: a OS aceita um técnico só.")
+    usa_apontamento = fields.Boolean("Apontamento de horas", help="O técnico inicia e para o tempo na OS.")
+    exige_assinatura = fields.Boolean("Assinatura do cliente obrigatória", help="Para receber, a OS precisa ter a assinatura.")
+    exige_anexo = fields.Boolean("Foto obrigatória", help="Para receber, a OS precisa ter ao menos uma foto.")
 
 
 class Aprovacao(_Empresa):
@@ -421,6 +426,51 @@ class Agendamento(_Empresa):
     estado = fields.Selection(ESTADOS_AGENDA, "Situação", required=True, default="agendado")
     ordem_id = fields.Many2one("svc.ordem", "OS", check_company=True)
     observacao = fields.Text("Observação")
+
+
+class OrdemTecnico(_Empresa):
+    """Um técnico que trabalha na OS (além do funcionário responsável)."""
+
+    _name = "svc.ordem_tecnico"
+    _description = "Técnico da OS"
+    _embedded = True
+
+    ordem_id = fields.Many2one("svc.ordem", "OS", required=True)
+    tecnico_id = fields.Many2one("core.parceiro", "Técnico", required=True, check_company=True, domain=DOMINIO_FUNCIONARIO)
+
+
+class Apontamento(_Empresa):
+    """Tempo trabalhado na OS: o técnico inicia, o relógio corre, e ele para (ou o atendente lança à mão)."""
+
+    _name = "svc.apontamento"
+    _description = "Apontamento de horas"
+    _order = "inicio desc, id"
+    _embedded = True
+
+    ordem_id = fields.Many2one("svc.ordem", "OS", required=True)
+    tecnico_id = fields.Many2one("core.parceiro", "Técnico", check_company=True, domain=DOMINIO_FUNCIONARIO)
+    inicio = fields.Datetime("Início", required=True)
+    fim = fields.Datetime("Fim", help="Vazio: em andamento.")
+    minutos = fields.Integer("Minutos", readonly=True)
+    observacao = fields.Char("Observação")
+
+
+class Anexo(_Empresa):
+    """Foto, documento ou assinatura da OS. O arquivo fica no banco e é conferido pelo conteúdo, não pelo nome."""
+
+    _name = "svc.anexo"
+    _description = "Anexo da OS"
+    _order = "criado_em, id"
+    _embedded = True
+
+    ordem_id = fields.Many2one("svc.ordem", "OS", required=True)
+    tipo = fields.Selection(TIPOS_ANEXO, "Tipo", required=True, default="foto")
+    nome = fields.Char("Arquivo")
+    legenda = fields.Char("Legenda")
+    mime = fields.Char("Formato")
+    arquivo = fields.Binary("Conteúdo")
+    criado_em = fields.Datetime("Enviado em")
+    usuario = fields.Char("Quem enviou")
 
 
 class Checklist(_Empresa):
@@ -498,6 +548,9 @@ class Ordem(_Empresa):
     check_ids = fields.One2many("svc.ordem_check", "ordem_id", "Checklist", editable=True)
     aprovacao_ids = fields.One2many("svc.aprovacao", "ordem_id", "Aprovações", editable=True)
     evento_ids = fields.One2many("svc.evento", "ordem_id", "Linha do tempo", editable=True)
+    tecnico_ids = fields.One2many("svc.ordem_tecnico", "ordem_id", "Técnicos", editable=True)
+    apontamento_ids = fields.One2many("svc.apontamento", "ordem_id", "Apontamentos", editable=True)
+    anexo_ids = fields.One2many("svc.anexo", "ordem_id", "Anexos", editable=True)
     desconto_peca = fields.Numeric("Desconto de peças (%)", digits=(8, 4), default=0)
     desconto_servico = fields.Numeric("Desconto de serviços (%)", digits=(8, 4), default=0)
     observacao_pecas = fields.Text("Observação das peças e serviços")
@@ -686,7 +739,21 @@ def _agenda_hook(model, vals, rec):
     return preparar_agendamento(model, vals, rec)
 
 
+def _tecnico_hook(model, vals, rec):
+    from .execucao import preparar_tecnico
+
+    return preparar_tecnico(model, vals, rec)
+
+
+def _apontamento_hook(model, vals, rec):
+    from .execucao import preparar_apontamento
+
+    return preparar_apontamento(model, vals, rec)
+
+
 Ordem._vals_hooks.append(_ordem_hook)
+OrdemTecnico._vals_hooks.append(_tecnico_hook)
+Apontamento._vals_hooks.append(_apontamento_hook)
 Agendamento._vals_hooks.append(_agenda_hook)
 Ativo._vals_hooks.append(_ativo_hook)
 Item._vals_hooks.append(_item_hook)
@@ -746,6 +813,19 @@ def _apos_eventos(records, action) -> None:
             if sit:
                 registrar_evento(records.env, r.id, "situacao", f"Situação: {sit.nome}")
 
+
+def _apos_apontamento(records, action) -> None:
+    """Depois de apontar: atualiza Horas e Tempo gasto da OS."""
+    if not records or records._name != "svc.apontamento":
+        return
+    from .execucao import atualizar_horas
+
+    for ordem_id in {r.ordem_id for r in records if r.ordem_id}:
+        atualizar_horas(records.env, ordem_id)
+
+
+if _apos_apontamento not in post_write_hooks:
+    post_write_hooks.append(_apos_apontamento)
 
 if _apos_eventos not in post_write_hooks:
     post_write_hooks.append(_apos_eventos)

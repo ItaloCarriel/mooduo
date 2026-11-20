@@ -49,6 +49,13 @@ def botoes(rec) -> list[dict]:
             out.append({"url": base + "/aprovacao", "label": "Pedir aprovação"})
         elif not rec.orcamento_enviado:
             out.append({"url": base + "/enviar", "label": "Enviar OS"})
+        if tipo and tipo.usa_apontamento:
+            from ..addons.mooduo_service.execucao import em_andamento
+
+            if em_andamento(rec.env, rec.id):
+                out.append({"url": base + "/apontamento/parar", "label": "Parar apontamento"})
+            else:
+                out.append({"url": base + "/apontamento/iniciar", "label": "Iniciar apontamento"})
         for destino in destinos(rec.env, rec.situacao_id):
             out.append({"url": f"{base}/situacao/{destino.id}", "label": f"→ {destino.nome}"})
         out.append({"url": base + "/checklist", "label": "Abrir checklist"})
@@ -65,6 +72,7 @@ def botoes(rec) -> list[dict]:
     if rec.movimento_id:
         out.append({"url": f"/financeiro/movimentos/{rec.movimento_id}", "label": "Abrir fatura", "method": "get",
                     "primary": rec.estado == "fechada"})
+    out.append({"url": base + "/anexos", "label": "Anexos e assinatura", "method": "get"})
     out.append({"url": base + "/imprimir", "label": "Imprimir", "method": "get"})
     out.append({"url": base + "/credito", "label": "Crédito", "method": "get"})
     return out
@@ -77,7 +85,17 @@ def _valores_do_ramo(env, rec):
     """O ramo da empresa entra nos valores da tela para as abas e campos que dependem dele."""
     from ..addons.mooduo_service.servico import ramo
 
-    return {"ramo": ramo(env)}
+    flags = {"tipo_multi": False, "tipo_apont": False}
+    tipo = None
+    if rec is not None and getattr(rec, "tipo_id", None):
+        tipo = env["svc.tipo"].browse([rec.tipo_id])
+    elif rec is None:
+        from ..addons.mooduo_service.servico import tipo_do_ramo
+
+        tipo = tipo_do_ramo(env)
+    if tipo:
+        flags = {"tipo_multi": bool(tipo.multi_tecnico), "tipo_apont": bool(tipo.usa_apontamento)}
+    return {"ramo": ramo(env), **flags}
 
 
 CONFIG["svc.ordem"]["row_extra"] = _valores_do_ramo

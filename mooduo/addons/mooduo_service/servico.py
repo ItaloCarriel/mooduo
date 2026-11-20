@@ -137,6 +137,9 @@ def _criar_fluxo(env, tipo) -> None:
 
 
 PRESET_AGENDA = {"oficina": (True, 60), "assistencia": (False, None), "petshop": (True, 45)}
+# vários técnicos, apontamento de horas, assinatura obrigatória, foto obrigatória
+PRESET_EXECUCAO = {"oficina": (True, True, False, False), "assistencia": (False, True, True, False),
+                   "petshop": (False, False, False, False)}
 
 
 def ramo(env) -> str:
@@ -198,7 +201,9 @@ def _criar_preset(env, codigo: str) -> None:
     tipo = Tipo.create({"codigo": codigo, "nome": nome, "tipo_ativo_id": ativo_tipo.id, "exige_ativo": exige,
                         "exige_checklist": check, "exige_aprovacao": aprov, "validade_orcamento_dias": validade,
                         "baixa_estoque": baixa, "usa_comissao": comis, "prazo_dias": prazo,
-                        "usa_agenda": PRESET_AGENDA[codigo][0], "duracao_min": PRESET_AGENDA[codigo][1]})
+                        "usa_agenda": PRESET_AGENDA[codigo][0], "duracao_min": PRESET_AGENDA[codigo][1],
+                        "multi_tecnico": PRESET_EXECUCAO[codigo][0], "usa_apontamento": PRESET_EXECUCAO[codigo][1],
+                        "exige_assinatura": PRESET_EXECUCAO[codigo][2], "exige_anexo": PRESET_EXECUCAO[codigo][3]})
     _criar_fluxo(env, tipo)
 
 
@@ -943,6 +948,10 @@ def receber(env, ordem):
     tipo = _tipo_da_ordem(env, ordem)
     if tipo and tipo.exige_aprovacao and not aprovada(env, ordem):
         raise OsErro("Este tipo de atendimento exige o orçamento aprovado pelo cliente antes de receber.")
+    if tipo:
+        from .execucao import conferir_para_receber
+
+        conferir_para_receber(env, ordem)
     if tipo and tipo.exige_checklist:
         marcas = list(env["svc.ordem_check"].search(Filter.eq("ordem_id", ordem.id), limit=500))
         if not marcas or any(not m.feito for m in marcas):

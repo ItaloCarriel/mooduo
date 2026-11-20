@@ -203,6 +203,37 @@
             </group>
           </page>
     </page>
+    <page name="execucao" position="after">
+      <page name="tecnicos" string="Técnicos" invisible="not tipo_multi">
+        <field name="tecnico_ids">
+          <list>
+            <field name="tecnico_id"/>
+          </list>
+        </field>
+      </page>
+      <page name="apontamentos" string="Horas" invisible="not tipo_apont">
+        <field name="apontamento_ids">
+          <list>
+            <field name="tecnico_id"/>
+            <field name="inicio"/>
+            <field name="fim"/>
+            <field name="minutos"/>
+            <field name="observacao"/>
+          </list>
+        </field>
+      </page>
+      <page name="anexos" string="Anexos" invisible="not id">
+        <field name="anexo_ids" readonly="1">
+          <list>
+            <field name="tipo"/>
+            <field name="legenda"/>
+            <field name="nome"/>
+            <field name="usuario"/>
+            <field name="criado_em"/>
+          </list>
+        </field>
+      </page>
+    </page>
     <page name="checklist" position="before">
           <page name="aprovacao" string="Aprovação do cliente">
             <field name="aprovacao_ids" readonly="1">
@@ -343,6 +374,10 @@
             <field name="usa_comissao"/>
             <field name="usa_agenda"/>
             <field name="duracao_min" showif="usa_agenda=1"/>
+            <field name="multi_tecnico"/>
+            <field name="usa_apontamento"/>
+            <field name="exige_assinatura"/>
+            <field name="exige_anexo"/>
           </group>
         </group>
       </sheet>
@@ -535,6 +570,43 @@
         <filter name="por_recurso" string="Recurso" group_by="recurso_id"/>
         <filter name="por_tecnico" string="Técnico" group_by="tecnico_id"/>
         <filter name="por_estado" string="Situação" group_by="estado"/>
+      </group>
+    </search>
+  </view>
+
+  <view id="mooduo_service.apontamento_list" model="svc.apontamento" type="list" priority="10">
+    <list string="Apontamentos de horas">
+      <field name="inicio"/>
+      <field name="fim"/>
+      <field name="minutos"/>
+      <field name="tecnico_id"/>
+      <field name="ordem_id"/>
+      <field name="observacao"/>
+    </list>
+  </view>
+  <view id="mooduo_service.apontamento_form" model="svc.apontamento" type="form" priority="10">
+    <form string="Apontamento">
+      <sheet>
+        <group name="ap">
+          <group name="ap_a">
+            <field name="ordem_id" readonly="1"/>
+            <field name="tecnico_id" readonly="1"/>
+            <field name="inicio" readonly="1"/>
+            <field name="fim" readonly="1"/>
+            <field name="minutos" readonly="1"/>
+            <field name="observacao" readonly="1"/>
+          </group>
+        </group>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_service.apontamento_search" model="svc.apontamento" type="search" priority="10">
+    <search string="Buscar apontamento…">
+      <field name="observacao"/>
+      <filter name="abertos" string="Em andamento" domain='[["fim","=",null]]'/>
+      <group>
+        <filter name="por_tecnico" string="Técnico" group_by="tecnico_id"/>
+        <filter name="por_ordem" string="OS" group_by="ordem_id"/>
       </group>
     </search>
   </view>

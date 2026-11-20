@@ -1,0 +1,16 @@
+/* Anexos e assinatura da OS */
+.anx-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin-bottom: 20px; }
+.anx-item { margin: 0; border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md); overflow: hidden;
+  background: var(--mooduo-surface); display: flex; flex-direction: column; }
+.anx-item img { display: block; width: 100%; height: 150px; object-fit: cover; }
+.anx-assinatura img { object-fit: contain; background: #fff; }
+.anx-doc { display: grid; place-items: center; height: 150px; font-weight: 700; letter-spacing: 0.1em; color: var(--mooduo-text-muted); }
+.anx-item figcaption { padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; font-size: 0.8125rem; }
+.anx-item figcaption form { margin: 0; }
+.anx-blocos { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.anx-bloco { border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md); padding: 16px; background: var(--mooduo-surface);
+  display: flex; flex-direction: column; gap: 8px; }
+.anx-bloco h3 { margin: 0 0 4px; font-size: 1rem; }
+.anx-pad { width: 100%; height: 200px; border: 1px dashed var(--mooduo-border-strong); border-radius: 12px; background: #fff;
+  touch-action: none; cursor: crosshair; }
+.anx-acoes { display: flex; gap: 8px; justify-content: flex-end; }

@@ -7,9 +7,14 @@ REST/JSON sobre TLS 1.2 com autenticação mútua (certificado A1/A3 da empresa,
 Quem pode usar: a ETC que ela mesma realiza o transporte (veículo da própria frota no RNTRC). Contratação de TAC ou
 de TAC equiparado (e subcontratação) é pela instituição de pagamento: o código é informado na viagem à mão.
 
-O QUE O MOODUO NÃO FAZ: gerar o ``IdOperacaoTransporte`` (12 posições). A ANTT define que ele é gerado "conforme padrão
-definido pela ANTT, utilizando a DLL/executável disponibilizada" (GeradorCIOT). Aqui ele é INFORMADO (campo CIOT da
-viagem). Se a ANTT/o contador disponibilizar o algoritmo, basta passar ``id_operacao`` já gerado.
+GERAÇÃO DO IDENTIFICADOR (12 posições): a ANTT distribui o "GeradorCIOT" (DLL .NET) que NÃO calcula nada localmente: ele
+chama um serviço da própria ANTT (API Gateway), em dois passos, lidos do IL da DLL oficial (nada foi executado):
+  1) POST <base>/token   cabeçalho ``chave: <chave de API>``, corpo ``{}``        -> JSON ``{"token": ...}`` (vale ~1 h)
+  2) POST <base>/gerar   cabeçalho ``Authorization: Bearer <token>``, corpo ``{"cpfCnpj": "<CPF/CNPJ>"}``
+                         -> JSON com ``dados.ciot`` (ou ``Dados.CIOT``)
+A chave de API NÃO está no código: fica na configuração da empresa (Configurações › Frete › CIOT). Ela é a mesma
+embutida no gerador oficial. A DLL desliga a verificação do certificado do servidor; aqui a verificação fica LIGADA.
+O serviço só tem endereço de produção (não há homologação do gerador): gerar é uma ação real, pede confirmação.
 
 A CONFERIR NA HOMOLOGAÇÃO: unidade de ``PesoCarga`` (enviado em kg), nome do campo de peso no encerramento (a tabela diz
 ``PesoCarga`` e o exemplo JSON ``DadosCarga.PesoTotalCarga``; segue o exemplo) e a tabela de ``CodigoNaturezaCarga``.
@@ -90,6 +95,59 @@ class ClienteAntt:
         if ano:
             corpo["AnoDeclaracao"] = ano
         return self.chamar("ConsultarCIOTGerado", corpo)
+
+
+GERADOR_BASE = "https://mtcuybq605.execute-api.sa-east-1.amazonaws.com/api-ciot-prd/GeradorCIOT"
+
+
+class GeradorCiot:
+    """Cliente do gerador de identificador da ANTT (``/token`` e ``/gerar``)."""
+
+    def __init__(self, sessao, chave_api: str, *, base: str = GERADOR_BASE):
+        if not (chave_api or "").strip():
+            raise ErroConfiguracao("Informe a chave de API do gerador de CIOT em Configurações › Frete › CIOT.")
+        self.sessao, self.chave, self.base = sessao, chave_api.strip(), base.rstrip("/")
+        self._token: str | None = None
+
+    def _post(self, caminho: str, **kw):
+        try:
+            return self.sessao.post(self.base + caminho, timeout=30, **kw)
+        except Exception as erro:  # noqa: BLE001
+            raise ErroCiot("rede", f"falha ao chamar o gerador de CIOT da ANTT: {erro}") from erro
+
+    def token(self) -> str:
+        r = self._post("/token", headers={"chave": self.chave, "Accept": "application/json"}, json={})
+        if r.status_code >= 400:
+            raise ErroCiot(r.status_code, "o gerador recusou a chave de API", r.text[:300])
+        try:
+            self._token = r.json()["token"]
+        except (ValueError, KeyError, TypeError):
+            raise ErroCiot(r.status_code, "resposta do gerador sem token", r.text[:300]) from None
+        return self._token
+
+    def gerar(self, cpf_cnpj: str) -> str:
+        doc = _digitos(cpf_cnpj)
+        if len(doc) not in (11, 14):
+            raise ValueError("CPF/CNPJ de quem gera o CIOT inválido")
+        token = self._token or self.token()
+        r = self._post("/gerar", headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+                       json={"cpfCnpj": doc})
+        if r.status_code >= 400:
+            raise ErroCiot(r.status_code, "o gerador não devolveu o CIOT", r.text[:300])
+        try:
+            dados = r.json()
+        except ValueError:
+            dados = None
+        codigo = None
+        if isinstance(dados, dict):
+            bloco = dados.get("dados") or dados.get("Dados") or {}
+            codigo = bloco.get("ciot") or bloco.get("CIOT") if isinstance(bloco, dict) else None
+        else:
+            codigo = (r.text or "").strip().strip('"')
+        codigo = _digitos(codigo)
+        if len(codigo) != 12:
+            raise ErroCiot(r.status_code, "o gerador não devolveu um identificador de 12 números", r.text[:300])
+        return codigo
 
 
 def montar_declaracao(*, id_operacao: str, contratado: str, rntrc_contratado: str, contratante: str, destinatario: str,

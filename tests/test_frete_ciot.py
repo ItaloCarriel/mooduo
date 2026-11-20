@@ -15,6 +15,8 @@ from mooduo.addons.mooduo_fiscal_br.emissor.nucleo.erros import ErroConfiguracao
 from mooduo.addons.mooduo_frete import ciot as C
 from mooduo.addons.mooduo_frete import servico as FR
 
+from mooduo.orm import Filter
+
 from .test_fiscal_nfe import assinador  # noqa: F401
 from .test_frete import preparar
 
@@ -180,3 +182,112 @@ def test_resposta_que_nao_e_json_vira_erro_claro():
     cliente = C.ClienteAntt(httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, text="<html/>"))), 2)
     with pytest.raises(C.ErroCiot, match="não é JSON"):
         cliente.consultar("123456789012")
+
+
+# --------------------------------------------------------------------------- gerador do identificador (ANTT)
+def gerador(comportamento):
+    chamadas = []
+
+    def h(req):
+        corpo = json.loads(req.content) if req.content else None
+        chamadas.append((req.url.path.rsplit("/", 1)[-1], dict(req.headers), corpo))
+        return comportamento(req.url.path.rsplit("/", 1)[-1], req.headers, corpo)
+
+    return httpx.Client(transport=httpx.MockTransport(h)), chamadas
+
+
+def gerador_ok(caminho, cab, corpo):
+    if caminho == "token":
+        return httpx.Response(200, json={"token": "TOKEN123"})
+    return httpx.Response(200, json={"dados": {"ciot": "112233445566"}})
+
+
+def test_gerador_segue_o_fluxo_token_e_gerar_da_dll_da_antt():
+    sessao, chamadas = gerador(gerador_ok)
+    cod = C.GeradorCiot(sessao, "CHAVE-TESTE").gerar("12.345.678/0001-95")
+    assert cod == "112233445566"
+    (n1, cab1, c1), (n2, cab2, c2) = chamadas
+    assert n1 == "token" and cab1["chave"] == "CHAVE-TESTE" and c1 == {}
+    assert n2 == "gerar" and cab2["authorization"] == "Bearer TOKEN123" and c2 == {"cpfCnpj": "12345678000195"}
+
+
+def test_gerador_aceita_resposta_em_maiusculas_e_recusa_o_que_nao_e_ciot():
+    sessao, _ = gerador(lambda c, h, b: httpx.Response(200, json={"token": "T"}) if c == "token"
+                        else httpx.Response(200, json={"Dados": {"CIOT": "998877665544"}}))
+    assert C.GeradorCiot(sessao, "K").gerar("12345678000195") == "998877665544"
+    ruim, _ = gerador(lambda c, h, b: httpx.Response(200, json={"token": "T"}) if c == "token"
+                      else httpx.Response(200, json={"dados": {"ciot": "123"}}))
+    with pytest.raises(C.ErroCiot, match="12 números"):
+        C.GeradorCiot(ruim, "K").gerar("12345678000195")
+    negado, _ = gerador(lambda c, h, b: httpx.Response(401, text="Forbidden"))
+    with pytest.raises(C.ErroCiot, match="recusou a chave"):
+        C.GeradorCiot(negado, "K").gerar("12345678000195")
+    with pytest.raises(ErroConfiguracao, match="chave de API"):
+        C.GeradorCiot(httpx.Client(), "  ")
+
+
+def test_gerar_pela_viagem_guarda_o_ciot_e_quem_gerou(make_env, monkeypatch):
+    from mooduo.addons.mooduo_settings import models as SM
+
+    monkeypatch.setattr(SM, "get_values", lambda env, chaves: {"frete.ciot_chave_gerador": "CHAVE-TESTE"})
+    sessao, chamadas = gerador(gerador_ok)
+    with make_env("A") as env:
+        v, _ = preparar(env, tp_emit="1", tp_transp="1", rntrc="12345678")
+        assert FR.gerar_ciot_id(env, v.id, sessao=sessao) == "112233445566"
+        v = env["frete.viagem"].browse([v.id])
+        assert v.ciot == "112233445566" and v.ciot_responsavel == "12345678000195"
+        with pytest.raises(FR.FreteErro, match="já tem um CIOT"):
+            FR.gerar_ciot_id(env, v.id, sessao=sessao)
+        proprio, _ = preparar_outra(env)
+        with pytest.raises(FR.FreteErro, match="não exige"):
+            FR.gerar_ciot_id(env, proprio.id, sessao=sessao)
+
+
+def preparar_outra(env):
+    return env["frete.viagem"].create({"tp_emit": "2"}), None
+
+
+# --------------------------------------------------------------------------- preenchimento ao selecionar
+def test_veiculo_de_terceiro_preenche_dono_e_rntrc_e_so_isso(make_env):
+    with make_env("A") as env:
+        dono = env["core.parceiro"].create({"nome": "Dono Terceiro", "cpf_cnpj": "98765432000110", "tipo_pessoa": "juridica",
+                                            "estado": "RO"})
+        ve = env["frete.veiculo"].create({"placa": "DEF4G56", "tipo": "tracao", "tara": 7000, "proprio": False,
+                                          "prop_parceiro_id": dono.id, "prop_rntrc": "87654321"})
+        s = FR.sugestoes(env, "frete.viagem", "veiculo_id", ve.id, {})
+        assert s["contratado_id"]["valor"] == str(dono.id) and "Dono Terceiro" in s["contratado_id"]["label"]
+        assert s["rntrc"]["valor"] == "87654321"
+        proprio = env["frete.veiculo"].create({"placa": "GHI7J89", "tipo": "tracao", "tara": 7000})
+        assert FR.sugestoes(env, "frete.viagem", "veiculo_id", proprio.id, {}) == {}
+
+
+def test_cidade_de_carga_preenche_a_uf_e_tipo_prestador_sugere_etc(make_env):
+    with make_env("A") as env:
+        pvh = env["clientes.cidade"].search(Filter.eq("codigo_ibge", "1100205"), limit=1)
+        assert FR.sugestoes(env, "frete.viagem", "cidade_carga_id", pvh.id, {})["uf_ini"]["valor"] == "RO"
+        assert FR.sugestoes(env, "frete.viagem", "tp_emit", "1", {})["tp_transp"]["valor"] == "1"
+        assert FR.sugestoes(env, "frete.viagem", "tp_emit", "2", {}) == {}
+
+
+def test_cfop_do_frete_sai_da_ufs_do_remetente_e_do_destinatario(make_env):
+    with make_env("A") as env:
+        a = env["core.parceiro"].create({"nome": "Rem RO", "cpf_cnpj": "11222333000181", "tipo_pessoa": "juridica", "estado": "RO"})
+        b = env["core.parceiro"].create({"nome": "Dest RO", "cpf_cnpj": "55666777000199", "tipo_pessoa": "juridica", "estado": "RO"})
+        c = env["core.parceiro"].create({"nome": "Dest AC", "cpf_cnpj": "98765432000110", "tipo_pessoa": "juridica", "estado": "AC"})
+        assert FR.sugestoes(env, "frete.conhecimento", "destinatario_id", b.id, {"remetente_id": str(a.id)})["cfop"]["valor"] == "5353"
+        assert FR.sugestoes(env, "frete.conhecimento", "destinatario_id", c.id, {"remetente_id": str(a.id)})["cfop"]["valor"] == "6353"
+        assert FR.sugestoes(env, "frete.conhecimento", "destinatario_id", c.id, {}) == {}
+
+
+def test_rota_de_preenchimento_e_o_script_carregado():
+    from fastapi.testclient import TestClient
+
+    from mooduo.web.app import app
+
+    with TestClient(app) as c:
+        c.post("/login", data={"login": "admin", "senha": "19980618"})
+        r = c.post("/frete/api/preencher", json={"modelo": "frete.viagem", "campo": "tp_emit", "valor": "1", "atuais": {}})
+        assert r.status_code == 200 and r.json()["preencher"]["tp_transp"]["valor"] == "1"
+        assert c.post("/frete/api/preencher", json={"modelo": "outro.modelo", "campo": "x", "valor": "1"}).json() == {"preencher": {}}
+        assert "/static/frete.js" in c.get("/frete/viagens/novo").text
+        assert c.get("/static/frete.js").status_code == 200

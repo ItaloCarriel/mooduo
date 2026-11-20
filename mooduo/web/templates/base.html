@@ -15,6 +15,7 @@
   {% block head_extra %}{% endblock %}
   <script src="/static/spa.js?v={{ version }}" defer></script>
   <script src="/static/mooduo.js?v={{ version }}" defer></script>
+  <script src="/static/frete.js?v={{ version }}" defer></script>
 </head>
 <body class="mo-app o-webclient {% block body_class %}{% endblock %}"{% if current_app %} data-app="{{ current_app.key }}"{% endif %}>
 {% if ctx %}

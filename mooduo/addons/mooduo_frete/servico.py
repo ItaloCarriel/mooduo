@@ -634,3 +634,83 @@ def cancelar_ciot(env, viagem_id, motivo: str, *, permitir_producao: bool = Fals
     r = _cliente_antt(env, viagem_id, permitir_producao=permitir_producao).cancelar(codigo, " ".join(motivo.split()))
     _atualizar(env, viagem_id, ciot_estado="cancelado", ciot_motivo=str(r.get("Mensagem") or "")[:300])
     return r
+
+
+def gerar_ciot_id(env, viagem_id, *, sessao=None):
+    """Pede à ANTT o identificador de 12 números e grava na viagem (``ciot`` e quem gerou). Ação real no serviço da ANTT:
+    a tela pede confirmação. Só para a ETC que ela mesma transporta (o documento é o da empresa)."""
+    import httpx
+
+    from mooduo.addons.mooduo_settings.models import get_values
+
+    from . import ciot as C
+
+    v = _reg(env, "frete.viagem", viagem_id)
+    if not v:
+        raise FreteErro("Viagem não encontrada nesta empresa.")
+    if v["estado"] != "rascunho":
+        raise FreteErro("O CIOT se gera antes de emitir o MDF-e.")
+    if v.get("ciot"):
+        raise FreteErro("Esta viagem já tem um CIOT.")
+    if v["tp_emit"] == "2":
+        raise FreteErro("Carga própria não exige CIOT.")
+    chave = get_values(env, ["frete.ciot_chave_gerador"])["frete.ciot_chave_gerador"]
+    cnpj = _digitos(env.company.cnpj)
+    gerador = C.GeradorCiot(sessao or httpx.Client(), chave)
+    codigo = gerador.gerar(cnpj)
+    _atualizar(env, viagem_id, ciot=codigo, ciot_responsavel=cnpj)
+    return codigo
+
+
+# --------------------------------------------------------------------------- preenchimento ao selecionar
+OBSERVADOS = {"frete.viagem": ["cidade_carga_id", "veiculo_id", "contratado_id", "tp_emit"],
+              "frete.conhecimento": ["remetente_id", "destinatario_id"]}
+
+
+def _rel(env, modelo: str, rid):
+    r = _reg(env, modelo, rid)
+    if not r:
+        return None
+    rec = env[modelo].browse([rid])
+    return {"valor": str(rid), "label": rec.display_name if hasattr(rec, "display_name") else r.get("nome") or str(rid)}
+
+
+def sugestoes(env, modelo: str, campo: str, valor, atuais: dict) -> dict:
+    """O que preencher quando ``campo`` ganha ``valor`` no formulário. Só vale para campo vazio (a tela confere):
+    nunca sobrescreve o que a pessoa digitou. Cada item: ``{"valor": ..., "label": ...}`` (label só em relação)."""
+    out: dict[str, dict] = {}
+    if not valor:
+        return out
+
+    def poe(nome, v, label=None):
+        if v not in (None, "", False):
+            out[nome] = {"valor": v, **({"label": label} if label else {})}
+
+    if modelo == "frete.viagem":
+        if campo == "cidade_carga_id":
+            cid = _reg(env, "clientes.cidade", valor)
+            est = _reg(env, "clientes.estado", cid.get("estado_id"))
+            poe("uf_ini", est.get("codigo"))
+        elif campo == "veiculo_id":
+            v = _reg(env, "frete.veiculo", valor)
+            if v and not v.get("proprio"):                # veículo de terceiro: o dono é o contratado e traz o RNTRC
+                dono = _rel(env, "core.parceiro", v.get("prop_parceiro_id"))
+                if dono:
+                    poe("contratado_id", dono["valor"], dono["label"])
+                poe("rntrc", v.get("prop_rntrc"))
+            if v and v.get("eixos"):
+                pass
+        elif campo == "tp_emit":
+            if str(valor) in ("1", "3"):
+                poe("tp_transp", "1")
+    elif modelo == "frete.conhecimento":
+        if campo in ("remetente_id", "destinatario_id"):
+            outro = atuais.get("destinatario_id" if campo == "remetente_id" else "remetente_id")
+            a, b = _reg(env, "core.parceiro", valor), _reg(env, "core.parceiro", outro)
+            if a and b:
+                ufs = {(a.get("estado") or "").upper(), (b.get("estado") or "").upper()}
+                if len(ufs) == 1 and "" not in ufs:
+                    poe("cfop", "5353")                    # dentro do estado
+                elif len(ufs) == 2 and "" not in ufs:
+                    poe("cfop", "6353")                    # para outro estado
+    return out

@@ -66,8 +66,18 @@ Fonte oficial: *Documento de Contrato de Serviço do PEF, versão Piso Mínimo d
 * O CIOT no MDF-e é o `IdOperacaoTransporte` de 12 números; o código verificador (4) forma o CIOT completo de 16 usado
   em cancelar/encerrar.
 
-**Não feito (depende da ANTT):** a geração do `IdOperacaoTransporte`. A especificação diz que ele é gerado "utilizando a
-DLL/executável disponibilizada" (GeradorCIOT_DLL.zip / GeradorCIOT.zip no portal). O Mooduo recebe o identificador pronto.
-Para automatizar é preciso a sua autorização para baixar e analisar o gerador da ANTT. Também a conferir na homologação:
-unidade de `PesoCarga` (enviado em kg), nome do campo de peso no encerramento (a tabela e o exemplo JSON divergem), tabela de
-`CodigoNaturezaCarga`, carga fracionada e TAC-agregado (só lotação foi feita) e CIOT em contingência.
+**Identificador (12 números):** o GeradorCIOT oficial (DLL .NET) não calcula nada: ele chama um serviço da ANTT. Lido do IL da DLL,
+sem executá-la: `POST <base>/token` com o cabeçalho `chave` devolve `{"token"}`; `POST <base>/gerar` com `Authorization: Bearer`
+e corpo `{"cpfCnpj"}` devolve `dados.ciot`. O Mooduo reproduz isso (`GeradorCiot`, botão **Gerar CIOT**). A chave de API
+**não está no código**: fica em Configurações › Frete › CIOT, por empresa. O serviço só existe em produção (não há homologação do
+gerador): gerar é ação real e a tela pede confirmação. A DLL desliga a verificação do certificado do servidor; o Mooduo não.
+
+**A conferir na homologação:** unidade de `PesoCarga` (enviado em kg), nome do campo de peso no encerramento (a tabela e o
+exemplo JSON divergem), tabela de `CodigoNaturezaCarga`, carga fracionada e TAC-agregado (só lotação foi feita) e CIOT em
+contingência.
+
+## 5. Preenchimento automático nos formulários
+
+Ao escolher um campo, o formulário preenche o que for óbvio, **só em campo vazio** (`static/frete.js` + `sugestoes()` no servidor):
+cidade de carregamento → UF de início; tipo "prestador" → tipo de transportador ETC; veículo de terceiro → proprietário como
+contratado e RNTRC; remetente e destinatário da ficha de CT-e → CFOP 5353 (mesma UF) ou 6353 (outra UF).

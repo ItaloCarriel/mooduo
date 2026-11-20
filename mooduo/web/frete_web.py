@@ -47,6 +47,11 @@ def botoes(rec) -> list[dict]:
         out.append({"url": base + "/emitir-mdfe", "label": "Emitir MDF-e", "primary": True,
                     "confirm": "Assina e envia o MDF-e à SEFAZ. Confira documentos, veículo, condutor, CIOT e pedágio.",
                     "confirm_title": "Emitir o MDF-e desta viagem?"})
+    if rec.estado == "rascunho" and rec.tp_emit != "2" and not rec.ciot:
+        out.append({"url": base + "/gerar-ciot", "label": "Gerar CIOT",
+                    "confirm": "Pede à ANTT um identificador de CIOT para esta empresa. O serviço só existe em produção: "
+                               "o identificador é real.",
+                    "confirm_title": "Gerar o identificador do CIOT?"})
     if rec.estado == "rascunho" and rec.tp_emit != "2" and rec.ciot and rec.ciot_estado != "declarado":
         out.append({"url": base + "/declarar-ciot", "label": "Declarar CIOT",
                     "confirm": "Envia a operação à ANTT (API de integração). O CIOT precisa existir antes do MDF-e.",
@@ -317,3 +322,29 @@ def _botoes_carrinho_com_cte(rec):
 
 
 CONFIG["ped.carrinho"]["flow_buttons"] = _botoes_carrinho_com_cte
+
+
+@router.post("/frete/viagens/{rid}/gerar-ciot")
+def gerar_ciot(request: Request, rid: uuid.UUID):
+    from ..addons.mooduo_frete import servico as frete
+
+    return _executar(request, rid, lambda env: frete.gerar_ciot_id(env, rid),
+                     "CIOT gerado pela ANTT. Informe os dados da operação e use Declarar CIOT.")
+
+
+@router.post("/frete/api/preencher")
+async def api_preencher(request: Request):
+    """Sugestões para o formulário quando um campo é escolhido (ver static/frete.js). Não grava nada."""
+    from fastapi.responses import JSONResponse
+
+    from ..addons.mooduo_frete import servico as frete
+
+    env_of, _fe, load_context, _render, _toast = _web()
+    corpo = await request.json()
+    modelo = str(corpo.get("modelo") or "")
+    if modelo not in frete.OBSERVADOS:
+        return JSONResponse({"preencher": {}})
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        dados = frete.sugestoes(env, modelo, str(corpo.get("campo") or ""), corpo.get("valor"), corpo.get("atuais") or {})
+    return JSONResponse({"preencher": dados})

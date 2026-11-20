@@ -90,15 +90,23 @@
       if (mine !== busy) return;
       var doc = new DOMParser().parseFromString(res[1], "text/html");
       if (!scriptsDaPagina(doc)) throw new Error("fora");
-      teardown();
-      var novo = document.importNode(doc.body, true);
-      document.title = doc.title;
-      document.body.replaceWith(novo);
-      if (push === true) history.pushState({ y: 0 }, "", res[0]);
-      else if (res[0] !== location.href) history.replaceState(history.state, "", res[0]);
-      return rodarScript().then(function () {
-        window.scrollTo(0, push === "pop" && history.state && history.state.y || 0);
-      });
+      var trocar = function () {
+        teardown();
+        var novo = document.importNode(doc.body, true);
+        document.title = doc.title;
+        document.body.replaceWith(novo);
+        if (push === true) history.pushState({ y: 0 }, "", res[0]);
+        else if (res[0] !== location.href) history.replaceState(history.state, "", res[0]);
+        return rodarScript().then(function () {
+          window.scrollTo(0, push === "pop" && history.state && history.state.y || 0);
+        });
+      };
+      // View Transitions: a tela nova entra com fade (a barra do topo fica parada). Sem suporte ou com
+      // "reduzir movimento", troca direto. Se a transição falhar, a troca já aconteceu (updateCallbackDone).
+      if (document.startViewTransition && !(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) {
+        return document.startViewTransition(trocar).updateCallbackDone;
+      }
+      return trocar();
     }).catch(function () {
       if (mine === busy) { window.__mooduoLeaving = true; location.href = url; }
     }).then(function () {

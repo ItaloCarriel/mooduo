@@ -1,0 +1,204 @@
+/* ==========================================================================
+   Mooduo — camada visual Apple (componentes)
+   Só pele e movimento: nenhum seletor novo muda a estrutura do Odoo. Usa os tokens de tokens.css.
+   Regras de movimento: anima só transform e opacity; respeita prefers-reduced-motion (fim do arquivo).
+   Detalhes e receitas: docs/design-apple.md
+   ========================================================================== */
+
+/* ---------------------------------------------------------------- Base e tipografia */
+body.o-webclient { font-family: var(--mooduo-font-body); letter-spacing: -0.003em; }
+h1, h2, h3 { letter-spacing: var(--ls-large); }
+:focus-visible { outline: var(--focus-ring-w) solid color-mix(in srgb, var(--mooduo-focus) 45%, transparent); outline-offset: 2px; border-radius: var(--radius-s); }
+::selection { background: color-mix(in srgb, var(--system-blue) 28%, transparent); }
+.o-title h1 { font-size: var(--fs-title); line-height: 1.15; }
+.o-wordmark { font-size: var(--fs-large-title); letter-spacing: -0.04em; }
+.o-nocontent-title { font-size: var(--fs-title-2); letter-spacing: var(--ls-large); }
+.o-group-title, .o-setting-group > h3, .o-dropdown-header { letter-spacing: .04em; }
+
+/* ---------------------------------------------------------------- Materiais translúcidos (navbar e barra de controle) */
+.o-navbar { background: var(--mooduo-surface); border-bottom-color: var(--hairline); }
+.o-control-panel { background: var(--mooduo-surface); border-bottom-color: var(--hairline); }
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .o-navbar, .o-control-panel {
+    background: var(--material-bg);
+    -webkit-backdrop-filter: var(--material-filter); backdrop-filter: var(--material-filter);
+  }
+  body.o-home .o-navbar { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+/* Menus e painéis que nascem dentro de uma barra com blur ficam opacos: o blur de dentro não enxerga a página */
+.o-menu-drop .o-dropdown-menu, .o-dropdown-menu, .o-search-panel, .o-rel-menu {
+  background: var(--surface-raised); border-color: var(--hairline); border-radius: var(--radius-l); box-shadow: var(--mooduo-shadow-lg);
+}
+.o-menu-drop .o-dropdown-menu { margin-top: 4px; padding: 6px; border-radius: var(--radius-l); }
+.o-menu-drop .o-dropdown-menu a { border-radius: var(--radius-s); padding: 7px 12px; }
+.o-menu-drop[open] > summary { border-radius: var(--radius-s) var(--radius-s) 0 0; box-shadow: none; background: var(--mooduo-bg); }
+.o-dropdown-item { border-radius: var(--radius-s); }
+.o-dropdown[open] > .o-dropdown-menu, .o-search-panel:not([hidden]) { animation: ap-pop var(--dur-fade) var(--ease-emphasized); transform-origin: top left; }
+.o-dropdown-menu.o-dropdown-end { transform-origin: top right; }
+.o-rel-menu { border-radius: var(--radius-m); padding: 6px; }
+.o-rel-item, .o-rel-action { border-radius: var(--radius-s); }
+@keyframes ap-pop { from { opacity: 0; transform: scale(.97) translateY(-4px); } to { opacity: 1; transform: none; } }
+
+/* ---------------------------------------------------------------- Botões: pílula, toque a 0.97 */
+.o-btn { border-radius: var(--radius-pill); height: 34px; padding: 0 16px; transition: transform var(--dur-tap) var(--ease-standard); }
+.o-btn-lg { height: 44px; padding: 0 24px; }
+.o-btn-primary { box-shadow: 0 1px 2px color-mix(in srgb, var(--mooduo-primary) 35%, transparent); }
+.o-btn-secondary { background: var(--mooduo-surface); border-color: var(--mooduo-border-strong); }
+.o-btn-link { border-radius: var(--radius-s); }
+.o-btn:active:not([disabled]):not(.is-loading), .o-btn-icon:active:not(.disabled),
+.o-menu-toggle:active, .o-search-toggle:active, .o-busca-x:active { transform: scale(var(--press-scale)); }
+.o-btn-icon, .o-menu-toggle, .o-search-toggle, .o-busca-x { border-radius: var(--radius-m); transition: transform var(--dur-tap) var(--ease-standard); }
+.o-sync { transition: transform var(--dur-tap) var(--ease-standard); }
+.o-sync:active { transform: scale(var(--press-scale)); }
+.o-switch-view { border-radius: var(--radius-pill); padding: 3px; background: var(--mooduo-bg); border-color: transparent; }
+.o-switch-view .o-btn-icon { border-radius: var(--radius-pill); width: 32px; }
+.o-switch-view .o-btn-icon.active { background: var(--surface-raised); color: var(--mooduo-primary); box-shadow: var(--mooduo-shadow-sm); }
+.o-segmented { border-radius: var(--radius-pill); }
+
+/* ---------------------------------------------------------------- Campos: foco com anel suave */
+.o-search-input { border-radius: var(--radius-pill); background: var(--mooduo-bg); border-color: transparent; padding-inline: 4px; }
+.o-search-input:focus-within { border-color: var(--mooduo-primary); background: var(--mooduo-surface); box-shadow: var(--focus-ring); }
+.o-facet { border-radius: var(--radius-pill); overflow: hidden; }
+.o-busca-search input, .o-login-form input, .o-setting-control input:not([type=checkbox]), .o-setting-control select,
+.o-preco input, .o-search-period select, .o-search-period input { border-radius: var(--radius-m); }
+.o-busca-search input:focus, .o-login-form input:focus, .o-setting-control input:focus, .o-setting-control select:focus,
+.o-preco input:focus, .o-search-period select:focus, .o-search-period input:focus, .o-form-sheet textarea:focus {
+  outline: 0; border-color: var(--mooduo-primary); box-shadow: var(--focus-ring);
+}
+.o-login-form input { height: 44px; }
+.o-form-sheet textarea { border-radius: var(--radius-m); }
+.o-field input:not([type=checkbox]):focus, .o-title h1 input:focus { outline: 0; background: color-mix(in srgb, var(--mooduo-primary) 5%, transparent); border-radius: var(--radius-s) var(--radius-s) 0 0; }
+.o-rel-control:focus-within { background: color-mix(in srgb, var(--mooduo-primary) 5%, transparent); border-radius: var(--radius-s) var(--radius-s) 0 0; }
+.o-field input:focus-visible, .o-rel-input:focus-visible, .o-title h1 input:focus-visible { box-shadow: none; }
+.o-switch-ui { border-radius: var(--radius-pill); }
+.o-switch-ui::after { transition: transform var(--dur-fade) var(--ease-spring); }
+.o-switch input:focus-visible + .o-switch-ui { outline: var(--focus-ring-w) solid color-mix(in srgb, var(--mooduo-focus) 45%, transparent); }
+select, input, textarea { accent-color: var(--mooduo-primary); }
+
+/* ---------------------------------------------------------------- Cards: cantos de 20px e sombras em camadas */
+.o-form-sheet, .o-setting-group, .o-login-card {
+  border-radius: var(--radius-card); border-color: var(--hairline); box-shadow: var(--mooduo-shadow-md);
+}
+.o-kanban-record { border-radius: var(--radius-l); border-color: var(--hairline); transition: transform var(--dur-tap) var(--ease-standard); }
+a.o-kanban-record:hover { transform: translateY(-2px); box-shadow: var(--mooduo-shadow-md); }
+a.o-kanban-record:active { transform: scale(var(--press-scale)); }
+.o-alert, .o-sync-banner, .o-collapsible { border-radius: var(--radius-l); }
+.o-badge, .o-tag, .o-count, .o-sync, .o-company-more { border-radius: var(--radius-pill); }
+.o-list-group .o-group-header th:first-child { border-top-left-radius: 0; }
+
+/* Início: ícones de app com mola e toque */
+.o-app .o-app-icon { transition: transform var(--dur-fade) var(--ease-spring); }
+.o-app:hover .o-app-icon, .o-app:focus-visible .o-app-icon { transform: translateY(-3px) scale(1.04); }
+.o-app:active .o-app-icon { transform: scale(var(--press-scale)); transition-duration: var(--dur-tap); }
+.o-app:focus-visible { outline: 0; }
+.o-app:focus-visible .o-app-icon { filter: drop-shadow(0 0 0 transparent) drop-shadow(0 0 6px color-mix(in srgb, var(--mooduo-focus) 60%, transparent)); }
+
+/* ---------------------------------------------------------------- Abas (notebook) como controle segmentado */
+.o-notebook-headers { display: inline-flex; max-width: 100%; overflow-x: auto; gap: 2px; padding: 3px; border-bottom: 0; background: var(--mooduo-bg); border-radius: var(--radius-pill); scrollbar-width: none; }
+.o-notebook-headers::-webkit-scrollbar { display: none; }
+.o-notebook-headers button { border: 0; margin: 0; border-radius: var(--radius-pill); padding: 6px 16px; white-space: nowrap; transition: transform var(--dur-tap) var(--ease-standard); }
+.o-notebook-headers button:hover { background: transparent; }
+.o-notebook-headers button:active { transform: scale(var(--press-scale)); }
+.o-notebook-headers button.active { background: var(--surface-raised); color: var(--mooduo-primary); box-shadow: var(--mooduo-shadow-sm); }
+.o-notebook-page:not([hidden]) { animation: ap-fade var(--dur-fade) var(--ease-standard); }
+.o-settings-tabs a { border-radius: var(--radius-m); }
+.o-stage:first-child { border-radius: var(--radius-m) 0 0 var(--radius-m); }
+.o-stage:last-child { border-radius: 0 var(--radius-m) var(--radius-m) 0; }
+@keyframes ap-fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---------------------------------------------------------------- Modais / sheets: sobem com escala e fade (350ms, mola) */
+dialog.o-modal {
+  border-radius: var(--radius-sheet); border: 1px solid var(--material-edge); box-shadow: var(--shadow-sheet);
+  background: var(--mooduo-surface);
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  dialog.o-modal { background: var(--material-bg-sheet); -webkit-backdrop-filter: var(--material-filter); backdrop-filter: var(--material-filter); }
+  /* janelas grandes têm tabela por dentro: material quase opaco, para o texto não "vazar" */
+  dialog.o-modal.o-busca, dialog.o-modal.o-export, dialog.o-modal.o-rel-embed, dialog.o-modal.o-modal-wide, dialog.o-modal.o-filtro {
+    background: color-mix(in srgb, var(--mooduo-surface) 95%, transparent);
+  }
+}
+dialog.o-modal.o-busca { background-color: color-mix(in srgb, var(--mooduo-surface) 95%, transparent); }
+.o-modal footer { background: color-mix(in srgb, var(--mooduo-bg) 70%, transparent); border-top-color: var(--hairline); }
+.o-modal header { padding-top: 22px; }
+.o-modal h2, .o-busca-head h2 { font-size: var(--fs-title-3); }
+.o-modal.o-busca > header.o-busca-head, .o-modal > header, .o-busca-bar { border-bottom-color: var(--hairline); }
+.o-busca-table thead th { background: var(--surface-sunken); }
+dialog.o-modal[open] { opacity: 1; transform: none; transition: opacity var(--dur-sheet) var(--ease-emphasized), transform var(--dur-sheet) var(--ease-spring); }
+dialog.o-modal[open]::backdrop { opacity: 1; transition: opacity var(--dur-sheet) var(--ease-emphasized); }
+@starting-style {
+  dialog.o-modal[open] { opacity: 0; transform: translateY(24px) scale(.96); }
+  dialog.o-modal[open]::backdrop { opacity: 0; }
+}
+dialog.o-modal::backdrop { background: var(--mooduo-overlay); }
+
+/* ---------------------------------------------------------------- Toasts: entram do topo com mola */
+.o-notifications { top: calc(var(--o-navbar-h) + 12px); right: 50%; transform: translateX(50%); align-items: center; width: max-content; max-width: min(460px, calc(100vw - 32px)); pointer-events: none; }
+.toast {
+  pointer-events: auto; border-radius: var(--radius-l); border: 1px solid var(--material-edge); background: var(--mooduo-surface);
+  box-shadow: var(--mooduo-shadow-lg); padding: 12px 12px 12px 14px;
+  animation: ap-toast-in var(--dur-sheet) var(--ease-spring) backwards;
+  transition: opacity var(--dur-fade) var(--ease-standard), transform var(--dur-fade) var(--ease-standard);
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .toast { background: var(--material-bg-sheet); -webkit-backdrop-filter: var(--material-filter); backdrop-filter: var(--material-filter); }
+}
+.toast, .toast-info, .toast-error { border-left-width: 1px; }
+.toast .toast-icon { width: 22px; height: 22px; border-radius: 50%; background: color-mix(in srgb, currentColor 14%, transparent); }
+.toast.hide { opacity: 0; transform: translateY(-12px) scale(.96); }
+.toast-close { border-radius: 50%; width: 22px; height: 22px; }
+@keyframes ap-toast-in { from { opacity: 0; transform: translateY(-24px) scale(.94); } to { opacity: 1; transform: none; } }
+
+/* ---------------------------------------------------------------- Troca de tela (View Transitions, ligada pelo spa.js) */
+.o-navbar { view-transition-name: mo-navbar; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--dur-fade); animation-timing-function: var(--ease-emphasized); }
+::view-transition-group(mo-navbar) { animation-duration: 0s; }
+.o-loading-bar { border-radius: var(--radius-pill); }
+
+/* ---------------------------------------------------------------- Squircle: curva contínua onde o navegador suporta (border-radius segue como reserva) */
+@supports (corner-shape: squircle) {
+  dialog.o-modal, .o-form-sheet, .o-setting-group, .o-login-card, .o-kanban-record, .toast, .o-dropdown-menu,
+  .o-search-panel, .o-rel-menu, .o-alert, .o-sync-banner, .o-collapsible, .o-btn-icon, .o-menu-toggle { corner-shape: squircle; }
+}
+
+/* ---------------------------------------------------------------- Modo escuro: o que estava fixo em cor clara */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) body.o-home::before {
+    background:
+      radial-gradient(1100px 620px at 8% -8%, color-mix(in srgb, var(--mooduo-primary) 16%, transparent), transparent 62%),
+      radial-gradient(900px 600px at 102% 6%, color-mix(in srgb, var(--mooduo-secondary) 14%, transparent), transparent 60%),
+      linear-gradient(180deg, #17181B 0%, var(--mooduo-bg) 100%);
+  }
+  :root:not([data-theme="light"]) body.o-login-page::before { opacity: .8; }
+  :root:not([data-theme="light"]) body.o-home .o-company > summary:hover, :root:not([data-theme="light"]) body.o-home .o-user > summary:hover,
+  :root:not([data-theme="light"]) body.o-home .o-menu-toggle:hover { background: rgba(255,255,255,.10); }
+  :root:not([data-theme="light"]) .o-caption { text-shadow: none; }
+  :root:not([data-theme="light"]) .o-app .o-app-icon { filter: drop-shadow(0 6px 12px rgba(0,0,0,.45)) drop-shadow(0 1px 2px rgba(0,0,0,.4)); }
+  :root:not([data-theme="light"]) .o-code, :root:not([data-theme="light"]) .o-xml-body, :root:not([data-theme="light"]) .o-py-editor { background: var(--surface-sunken); }
+  :root:not([data-theme="light"]) .o-checkbox, :root:not([data-theme="light"]) .o-log-filters select { background: var(--mooduo-surface); color: var(--mooduo-text); }
+  :root:not([data-theme="light"]) .fin-rel-tabela tr.fin-grupo td { background: var(--surface-sunken); }
+  :root:not([data-theme="light"]) .o-xml-hl .x-t, :root:not([data-theme="light"]) .o-py-editor .p-s { color: #5CC7AA; }
+  :root:not([data-theme="light"]) .o-xml-hl .x-a { color: #E0A84A; }
+  :root:not([data-theme="light"]) .o-xml-hl .x-v, :root:not([data-theme="light"]) .o-py-editor .p-n { color: #7DB4FF; }
+  :root:not([data-theme="light"]) .o-py-editor .p-k { color: #C79BE8; }
+  :root:not([data-theme="light"]) .o-xml-hl .x-c, :root:not([data-theme="light"]) .o-py-editor .p-c { color: #9AA0A6; }
+  :root:not([data-theme="light"]) .o-search-hit { background: color-mix(in srgb, #F2A53A 40%, transparent); color: inherit; }
+  :root:not([data-theme="light"]) .o-fav-star { color: #F2C14E; }
+}
+:root[data-theme="dark"] body.o-home::before {
+  background:
+    radial-gradient(1100px 620px at 8% -8%, color-mix(in srgb, var(--mooduo-primary) 16%, transparent), transparent 62%),
+    radial-gradient(900px 600px at 102% 6%, color-mix(in srgb, var(--mooduo-secondary) 14%, transparent), transparent 60%),
+    linear-gradient(180deg, #17181B 0%, var(--mooduo-bg) 100%);
+}
+:root[data-theme="dark"] .o-caption { text-shadow: none; }
+:root[data-theme="dark"] .o-code, :root[data-theme="dark"] .o-xml-body, :root[data-theme="dark"] .o-py-editor { background: var(--surface-sunken); }
+:root[data-theme="dark"] .o-checkbox, :root[data-theme="dark"] .o-log-filters select { background: var(--mooduo-surface); color: var(--mooduo-text); }
+:root[data-theme="dark"] .fin-rel-tabela tr.fin-grupo td { background: var(--surface-sunken); }
+
+/* ---------------------------------------------------------------- Menos movimento */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+  .o-sync-syncing .o-sync-ico .o-icon, .spinner { animation-duration: 1.6s !important; animation-iteration-count: infinite !important; }
+}

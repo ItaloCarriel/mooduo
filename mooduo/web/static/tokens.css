@@ -1,0 +1,167 @@
+/* ==========================================================================
+   Mooduo — tokens de design (camada visual "Apple": iOS/macOS)
+   Carregado DEPOIS de /design/mooduo.css e mooduo.css, então sobrescreve os valores deles
+   sem mudar nenhum seletor: a estrutura do Odoo (menus, migalhas, listas, formulários,
+   kanban, modais, painel de busca) continua a mesma. Só a pele e o movimento mudam.
+   Documentação: docs/design-apple.md. Componentes: apple.css.
+   Claro e escuro: prefers-color-scheme; [data-theme="light|dark"] força um dos dois.
+   Contraste WCAG AA conferido: texto >= 4.5:1, bordas de controle >= 3:1.
+   ========================================================================== */
+
+/* ----- Escalas que não dependem do tema ---------------------------------- */
+:root {
+  color-scheme: light dark;
+
+  /* Cantos (escala Apple) */
+  --radius-s: 8px;        /* chips, itens de menu, campos pequenos */
+  --radius-m: 12px;       /* botões de ícone, campos, menus */
+  --radius-l: 16px;       /* painéis, caixas, toasts */
+  --radius-card: 20px;    /* cards, folhas de formulário, kanban */
+  --radius-sheet: 28px;   /* modais e sheets */
+  --radius-pill: 999px;   /* botões, etiquetas, indicadores */
+  --mooduo-radius-sm: var(--radius-s);
+  --mooduo-radius-md: var(--radius-m);
+  --mooduo-radius-lg: var(--radius-l);
+  --mooduo-radius: var(--radius-m);
+  --mooduo-radius-pill: var(--radius-pill);
+
+  /* Espaçamento: múltiplos de 4px */
+  --space-1: 4px;  --space-2: 8px;  --space-3: 12px; --space-4: 16px;
+  --space-5: 20px; --space-6: 24px; --space-8: 32px; --space-10: 40px; --space-12: 48px;
+
+  /* Tipografia: SF Pro nos aparelhos Apple, Inter nos demais */
+  --mooduo-font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mooduo-font-heading: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --fs-large-title: 2.125rem;  /* 34px — login, vazios, abertura de tela */
+  --fs-title: 1.75rem;         /* 28px — título do registro */
+  --fs-title-2: 1.375rem;      /* 22px */
+  --fs-title-3: 1.125rem;      /* 18px — títulos de modal */
+  --fs-headline: 0.9375rem;    /* 15px, 600 */
+  --fs-body: 0.8125rem;        /* 13px — corpo denso do ERP (o 17px do iOS só em toque, abaixo) */
+  --fs-caption: 0.75rem;       /* 12px */
+  --ls-large: -0.022em;        /* tracking dos títulos grandes, como a Apple */
+  --o-fs: var(--fs-body);
+  --o-fs-sm: var(--fs-caption);
+
+  /* Movimento */
+  --ease-standard: cubic-bezier(0.25, 0.1, 0.25, 1);   /* troca de estado, hover */
+  --ease-emphasized: cubic-bezier(0.4, 0, 0.2, 1);     /* entrar/sair de tela, material */
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);    /* sheet, toast: sobe e assenta */
+  --dur-tap: 150ms;       /* toque, hover */
+  --dur-fade: 200ms;      /* trocas de tela, menus */
+  --dur-sheet: 350ms;     /* modal/sheet */
+  --press-scale: 0.97;
+  --mooduo-ease: var(--ease-standard);
+  --mooduo-motion-fast: var(--dur-tap);
+  --mooduo-motion-base: var(--dur-fade);
+
+  /* Material translúcido */
+  --material-filter: blur(20px) saturate(180%);
+  --material-alpha: 72%;      /* barras fixas (navbar, painel de controle) */
+  --material-alpha-sheet: 86%; /* modais e menus soltos */
+
+  /* Foco: anel suave */
+  --focus-ring-w: 3px;
+  --focus-ring: 0 0 0 var(--focus-ring-w) color-mix(in srgb, var(--mooduo-focus) 38%, transparent);
+  --mooduo-focus-ring: var(--focus-ring);
+}
+
+/* ----- Tema claro ---------------------------------------------------------
+   Rótulos Apple -> tokens: label = text, secondaryLabel = text-muted, separator = border,
+   systemBlue = link/focus, systemGray6 = bg. A marca (verde Mooduo) segue como cor de ação. */
+:root {
+  --mooduo-bg: #F5F5F7;                 /* systemGroupedBackground */
+  --mooduo-surface: #FFFFFF;            /* secondarySystemGroupedBackground */
+  --surface-raised: #FFFFFF;
+  --surface-sunken: #FAFAFC;            /* áreas de código, cabeçalho de grade */
+  --mooduo-text: #1D1D1F;               /* label            — 16.1:1 sobre branco */
+  --mooduo-text-muted: #636366;         /* secondaryLabel   —  5.9:1 sobre branco, 5.3:1 sobre bg */
+  --text-tertiary: #8E8E93;             /* tertiaryLabel: só para dicas decorativas, nunca para texto essencial */
+  --mooduo-border: #E1E1E6;             /* separator */
+  --mooduo-border-strong: #8A8A8E;      /* borda de controle — 3.4:1 */
+  --system-blue: #0062CC;               /* systemBlue (ajustado p/ AA: 6.0:1 sobre branco) */
+  --system-gray: #8E8E93;
+  --mooduo-link: var(--system-blue);
+  --mooduo-secondary: var(--system-blue);
+  --mooduo-secondary-soft: #E5F0FC;
+  --mooduo-syncing: var(--system-blue);
+  --mooduo-syncing-soft: #E5F0FC;
+  --mooduo-focus: #0A7AFF;              /* anel de foco: systemBlue vivo (o anel é semitransparente) */
+  --mooduo-overlay: rgba(0, 0, 0, 0.32);
+  --material-bg: color-mix(in srgb, var(--mooduo-surface) var(--material-alpha), transparent);
+  --material-bg-sheet: color-mix(in srgb, var(--mooduo-surface) var(--material-alpha-sheet), transparent);
+  --material-edge: rgba(0, 0, 0, 0.08);   /* fio de luz na borda do material */
+  --hairline: color-mix(in srgb, var(--mooduo-border) 80%, transparent);
+
+  /* Sombras em camadas suaves */
+  --mooduo-shadow-sm: 0 1px 1px rgba(0, 0, 0, 0.03), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --mooduo-shadow-md: 0 1px 2px rgba(0, 0, 0, 0.03), 0 4px 8px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.05);
+  --mooduo-shadow-lg: 0 2px 4px rgba(0, 0, 0, 0.04), 0 8px 16px rgba(0, 0, 0, 0.06), 0 24px 48px rgba(0, 0, 0, 0.10);
+  --shadow-sheet: 0 4px 8px rgba(0, 0, 0, 0.05), 0 16px 32px rgba(0, 0, 0, 0.10), 0 40px 80px rgba(0, 0, 0, 0.16);
+}
+
+/* ----- Tema escuro --------------------------------------------------------
+   Mesmos valores nas duas formas: automático (sistema) e forçado ([data-theme="dark"]). */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --mooduo-bg: #121214;
+    --mooduo-surface: #1C1C1E;          /* secondarySystemBackground */
+    --surface-raised: #2C2C2E;          /* tertiarySystemBackground */
+    --surface-sunken: #161618;
+    --mooduo-text: #F5F5F7;             /* 15.4:1 sobre surface */
+    --mooduo-text-muted: #A1A1A6;       /*  6.9:1 sobre surface */
+    --text-tertiary: #8E8E93;
+    --mooduo-border: #38383A;
+    --mooduo-border-strong: #7C7C80;    /* 3.6:1 sobre surface */
+    --system-blue: #0A84FF;             /* 5.5:1 sobre surface */
+    --system-gray: #8E8E93;
+    --mooduo-link: #409CFF;
+    --mooduo-secondary: #409CFF;
+    --mooduo-secondary-soft: #14263D;
+    --mooduo-syncing: #409CFF;
+    --mooduo-syncing-soft: #14263D;
+    --mooduo-focus: #409CFF;
+    --mooduo-primary: #3FB596; --mooduo-primary-hover: #5CC7AA; --mooduo-primary-active: #7BD3BB;
+    --mooduo-primary-soft: #16362E; --mooduo-primary-tint: #1A2A26; --mooduo-on-primary: #08130F;
+    --mooduo-success: #4CC27F; --mooduo-success-soft: #173323;
+    --mooduo-offline: #E0A84A; --mooduo-offline-soft: #3A2C12;
+    --mooduo-warning: #E0A84A; --mooduo-warning-soft: #3A2C12;
+    --mooduo-danger: #FF8A80; --mooduo-danger-hover: #FFA8A0; --mooduo-danger-soft: #3D1A17;
+    --mooduo-overlay: rgba(0, 0, 0, 0.55);
+    --material-edge: rgba(255, 255, 255, 0.10);
+    --mooduo-shadow-sm: 0 1px 1px rgba(0, 0, 0, 0.30), 0 1px 2px rgba(0, 0, 0, 0.30);
+    --mooduo-shadow-md: 0 1px 2px rgba(0, 0, 0, 0.30), 0 4px 8px rgba(0, 0, 0, 0.30), 0 8px 24px rgba(0, 0, 0, 0.32);
+    --mooduo-shadow-lg: 0 2px 4px rgba(0, 0, 0, 0.35), 0 8px 16px rgba(0, 0, 0, 0.38), 0 24px 48px rgba(0, 0, 0, 0.45);
+    --shadow-sheet: 0 4px 8px rgba(0, 0, 0, 0.35), 0 16px 32px rgba(0, 0, 0, 0.45), 0 40px 80px rgba(0, 0, 0, 0.55);
+  }
+}
+:root[data-theme="dark"] {
+  --mooduo-bg: #121214; --mooduo-surface: #1C1C1E; --surface-raised: #2C2C2E; --surface-sunken: #161618;
+  --mooduo-text: #F5F5F7; --mooduo-text-muted: #A1A1A6; --text-tertiary: #8E8E93;
+  --mooduo-border: #38383A; --mooduo-border-strong: #7C7C80;
+  --system-blue: #0A84FF; --system-gray: #8E8E93; --mooduo-link: #409CFF;
+  --mooduo-secondary: #409CFF; --mooduo-secondary-soft: #14263D; --mooduo-syncing: #409CFF; --mooduo-syncing-soft: #14263D;
+  --mooduo-focus: #409CFF;
+  --mooduo-primary: #3FB596; --mooduo-primary-hover: #5CC7AA; --mooduo-primary-active: #7BD3BB;
+  --mooduo-primary-soft: #16362E; --mooduo-primary-tint: #1A2A26; --mooduo-on-primary: #08130F;
+  --mooduo-success: #4CC27F; --mooduo-success-soft: #173323;
+  --mooduo-offline: #E0A84A; --mooduo-offline-soft: #3A2C12; --mooduo-warning: #E0A84A; --mooduo-warning-soft: #3A2C12;
+  --mooduo-danger: #FF8A80; --mooduo-danger-hover: #FFA8A0; --mooduo-danger-soft: #3D1A17;
+  --mooduo-overlay: rgba(0, 0, 0, 0.55); --material-edge: rgba(255, 255, 255, 0.10);
+  --mooduo-shadow-sm: 0 1px 1px rgba(0, 0, 0, 0.30), 0 1px 2px rgba(0, 0, 0, 0.30);
+  --mooduo-shadow-md: 0 1px 2px rgba(0, 0, 0, 0.30), 0 4px 8px rgba(0, 0, 0, 0.30), 0 8px 24px rgba(0, 0, 0, 0.32);
+  --mooduo-shadow-lg: 0 2px 4px rgba(0, 0, 0, 0.35), 0 8px 16px rgba(0, 0, 0, 0.38), 0 24px 48px rgba(0, 0, 0, 0.45);
+  --shadow-sheet: 0 4px 8px rgba(0, 0, 0, 0.35), 0 16px 32px rgba(0, 0, 0, 0.45), 0 40px 80px rgba(0, 0, 0, 0.55);
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+/* Em toque (iPad/iPhone) o corpo sobe para a escala nativa de 17px nos campos e menos denso nas linhas */
+@media (pointer: coarse) {
+  :root { --o-fs: 0.9375rem; --o-row-h: 48px; }
+}
+
+/* Quem pede menos movimento não recebe movimento: nenhuma animação nem transição de transform/opacity */
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-tap: 0ms; --dur-fade: 0ms; --dur-sheet: 0ms; --press-scale: 1; }
+}

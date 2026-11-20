@@ -185,6 +185,12 @@
     return ol ? $$("li", ol).map(function (li) { var l = $("a", li); return { t: li.textContent.trim(), u: l ? l.getAttribute("href") : location.pathname + location.search }; }) : [];
   }
   document.addEventListener("click", function (ev) {
+    var seta = ev.target.closest && ev.target.closest('nav.o-pager[aria-label="Registros"] a[href]');
+    if (seta) {                                           // anterior/próximo: troca só o último nível da trilha
+      if (/[?&]app=/.test(location.search) && lerTrilha()) gravarTrilha(migalhasAtuais().slice(0, -1));
+      seta.setAttribute("href", comApp(seta.getAttribute("href")));
+      return;
+    }
     var a = ev.target.closest && ev.target.closest("a.o-rel-link, a.o-rel-tag-link, a.o-grid-go, .o-button-box a[href], a[data-trail]");
     if (a) { gravarTrilha(migalhasAtuais()); a.setAttribute("href", comApp(a.getAttribute("href"))); }
   }, true);

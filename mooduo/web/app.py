@@ -382,8 +382,9 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
             request.session["app_origem"] = param
             request.session["app_origem_path"] = request.url.path        # vale só para esta tela (e o salvar dela)
         origem = request.session.get("app_origem")
-        valido = bool(param) or (origem and request.url.path.startswith(request.session.get("app_origem_path") or "~")
-                                 and _re.search(r"/[0-9a-f]{8}-[0-9a-f]{4}-", request.url.path))
+        # o módulo de origem vale em qualquer tela de registro (abrir outro produto pela seta do cabeçalho, voltar
+        # pela trilha, salvar…) e só solta na lista ou no início, como o menu raiz do Odoo
+        valido = bool(param) or (origem and _re.search(r"/[0-9a-f]{8}-[0-9a-f]{4}-", request.url.path))
         if origem and valido:
             data["current_app"] = next((a for a in data["apps"] if a["key"] == origem), data["current_app"])
             if request.url.path.startswith("/financeiro/movimentos") and origem in ("vendas", "compras"):

@@ -33,3 +33,16 @@
 .rest-form button { justify-self: start; }
 .rest-pix { border: 1px dashed var(--o-border, #d1d5db); border-radius: 8px; padding: 10px; margin: 6px 0 12px; display: grid; gap: 6px; }
 .rest-pix textarea { width: 100%; font-family: monospace; }
+.mapa-grade { display: grid; grid-template-columns: repeat(6, minmax(130px, 1fr)); gap: 12px; }
+.mapa-mesa { margin: 0; }
+.mapa-mesa button { width: 100%; min-height: 120px; border-radius: 12px; border: 2px solid var(--o-border, #d1d5db); background: var(--o-surface, #fff); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; cursor: pointer; padding: 8px; font: inherit; color: inherit; }
+.mapa-livre button { border-color: #1a7f4b; }
+.mapa-ocupada button { border-color: #d97706; background: #fffbeb; }
+.mapa-total { font-weight: 600; font-variant-numeric: tabular-nums; }
+@media (max-width: 800px) { .mapa-grade { grid-template-columns: repeat(2, 1fr); } .mapa-mesa { grid-column: auto !important; grid-row: auto !important; } }
+.qr-folhas { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+.qr-folha { border: 1px solid var(--o-border, #d1d5db); border-radius: 10px; padding: 16px; text-align: center; margin: 0; break-inside: avoid; }
+.qr-url { word-break: break-all; display: block; }
+@media print { .o-control-panel, .o-navbar, header.o-menu-brand { display: none !important; } .qr-folhas { grid-template-columns: repeat(2, 1fr); } }
+.mesa-publica { max-width: 560px; width: 100%; margin: 0 auto; padding: 16px; }
+.mesa-aviso { background: #ecfdf5; border: 1px solid #1a7f4b; border-radius: 8px; padding: 10px 12px; }

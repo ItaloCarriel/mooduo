@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}QR das mesas{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/static/restaurante.css">
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Mesas', '/restaurante/mesas'), ('QR das mesas', None)]) }}
+  </div>
+  <div class="o-cp-right"><button class="o-btn o-btn-primary" type="button" onclick="window.print()">Imprimir</button></div>
+</div>
+<div class="o-content">
+  {% if not aceita %}<p class="o-muted">O pedido pelo QR está desligado: o cliente só vê o cardápio. Para aceitar pedidos, ligue em Configurações › Restaurante.</p>{% endif %}
+  <div class="qr-folhas">
+    {% for m in mesas %}
+    <figure class="qr-folha">
+      <figcaption><strong>{{ empresa }}</strong><br>Mesa {{ m.nome }}</figcaption>
+      <img src="/restaurante/qr/mesa/{{ m.id }}.svg" alt="QR da mesa {{ m.nome }}" width="220" height="220">
+      <p>Aponte a câmera para ver o cardápio</p>
+      <small class="o-muted qr-url">{{ m.url }}</small>
+    </figure>
+    {% else %}
+    <p class="o-muted">Nenhuma mesa para imprimir.</p>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

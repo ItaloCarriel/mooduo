@@ -120,6 +120,9 @@
         <group name="ms"><group name="ms_a">
           <field name="nome"/>
           <field name="lugares"/>
+          <field name="linha"/>
+          <field name="coluna"/>
+          <field name="token" readonly="1"/>
           <field name="ativo"/>
         </group></group>
       </sheet>

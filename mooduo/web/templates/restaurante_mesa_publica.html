@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Cardápio — Mesa {{ mesa }}{% endblock %}
+{% block body_class %}o-login-page{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/static/restaurante.css">
+<main class="mesa-publica">
+  <header>
+    <h1>{{ empresa }}</h1>
+    <p class="o-muted">Mesa {{ mesa }}</p>
+  </header>
+  {% if aviso %}<p class="mesa-aviso" role="status">{{ aviso }}</p>{% endif %}
+  {% if erro %}<p class="o-field-error" role="alert">{{ erro }}</p>{% endif %}
+  {% if not aceita %}<p class="o-muted">Para pedir, chame o garçom.</p>{% endif %}
+
+  {% if pedidos %}
+  <section aria-label="Seus pedidos">
+    <h2>Pedidos da mesa</h2>
+    {% for p in pedidos %}
+    <div class="rest-linha"><span>{{ p.quantidade }}× {{ p.descricao }}</span><span class="o-badge">{{ p.situacao }}</span></div>
+    {% endfor %}
+  </section>
+  {% endif %}
+
+  {% for cat, lista in categorias %}
+  <section class="rest-cat">
+    <h2>{{ cat }}</h2>
+    {% for it in lista %}
+    <details class="rest-item">
+      <summary><b>{{ it.nome }}</b><span class="rest-preco">{{ it.preco|brl }}</span></summary>
+      {% if it.descricao %}<p class="o-muted">{{ it.descricao }}</p>{% endif %}
+      {% if aceita %}
+      <form method="post" action="/m/{{ cid }}/{{ codigo }}/pedir">
+        <input type="hidden" name="item_id" value="{{ it.id }}">
+        {% for g in it.grupos %}
+        <fieldset class="rest-grupo">
+          <legend>{{ g.nome }}{% if g.minimo %} <small class="o-muted">(escolha ao menos {{ g.minimo }})</small>{% endif %}{% if g.maximo %} <small class="o-muted">(até {{ g.maximo }})</small>{% endif %}</legend>
+          {% for o in g.opcoes %}
+          <label><input type="{{ 'radio' if g.maximo == 1 else 'checkbox' }}" name="mod" value="{{ o.id }}"> {{ o.nome }}{% if o.extra and o.extra|float > 0 %} <small class="o-muted">+ {{ o.extra|brl }}</small>{% endif %}</label>
+          {% endfor %}
+        </fieldset>
+        {% endfor %}
+        <label for="q-{{ it.id }}">Quantidade</label>
+        <input id="q-{{ it.id }}" type="number" name="quantidade" value="1" min="1" max="10" inputmode="numeric">
+        <label for="o-{{ it.id }}">Observação</label>
+        <input id="o-{{ it.id }}" name="observacao" maxlength="120" placeholder="Sem cebola, bem quente…">
+        <button class="o-btn o-btn-primary o-btn-lg" type="submit">Pedir</button>
+      </form>
+      {% endif %}
+    </details>
+    {% endfor %}
+  </section>
+  {% else %}
+  <p class="o-muted">O cardápio não está disponível agora.</p>
+  {% endfor %}
+</main>
+{% endblock %}

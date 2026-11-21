@@ -102,6 +102,9 @@ class Mesa(_Empresa):
 
     nome = fields.Char("Mesa", required=True)
     lugares = fields.Integer("Lugares", default=4)
+    coluna = fields.Integer("Coluna no mapa", default=0, help="0: o sistema posiciona pela ordem do nome.")
+    linha = fields.Integer("Linha no mapa", default=0, help="0: o sistema posiciona pela ordem do nome.")
+    token = fields.Char("Código do QR", help="Vai no QR da mesa. Gerar outro invalida o QR impresso.")
     ativo = fields.Boolean("Ativo", default=True)
 
 
@@ -169,6 +172,8 @@ class ComandaItem(_Empresa):
     preco_unitario = fields.Monetary("Preço unitário", default=0)
     modificadores = fields.Json("Modificadores escolhidos")
     observacao = fields.Char("Observação")
+    origem = fields.Selection([("equipe", "Equipe"), ("cliente", "Cliente pelo QR")], "Origem", required=True,
+                              default="equipe")
     estado = fields.Selection(ESTADOS_ITEM, "Estado", required=True, default="novo")
     motivo_cancelamento = fields.Char("Motivo do cancelamento")
     enviado_em = fields.Datetime("Enviado em")
@@ -181,4 +186,13 @@ def _comanda_hook(model, vals, rec):
     return preparar_comanda(model, vals, rec)
 
 
+def _mesa_hook(model, vals, rec):
+    import secrets
+
+    if not rec and not vals.get("token"):
+        vals["token"] = secrets.token_urlsafe(16)
+    return vals
+
+
 Comanda._vals_hooks.append(_comanda_hook)
+Mesa._vals_hooks.append(_mesa_hook)

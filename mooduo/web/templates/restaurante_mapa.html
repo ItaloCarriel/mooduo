@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Mapa do salão{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/static/restaurante.css">
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Comandas', '/restaurante'), ('Mapa do salão', None)]) }}
+  </div>
+  <div class="o-cp-right">
+    <a class="o-btn o-btn-secondary" href="/restaurante/qr-das-mesas">QR das mesas</a>
+    <a class="o-btn o-btn-secondary" href="/restaurante/kds">Tela da cozinha</a>
+  </div>
+</div>
+<div class="o-content">
+  {% if mesas %}
+  <div class="mapa-grade" id="mapa-grade">
+    {% for m in mesas %}
+    <form class="mapa-mesa {{ 'mapa-ocupada' if m.comanda_id else 'mapa-livre' }}" method="post"
+          action="/restaurante/mapa/mesa/{{ m.id }}/abrir" style="grid-column: {{ m.coluna }}; grid-row: {{ m.linha }};">
+      <button type="submit" aria-label="{{ m.nome }}, {{ 'ocupada, comanda ' ~ m.comanda if m.comanda_id else 'livre' }}">
+        <strong>{{ m.nome }}</strong>
+        <span>{{ m.lugares }} lugares</span>
+        {% if m.comanda_id %}<span class="mapa-total">{{ m.total|brl }}</span><span class="o-muted">{{ m.comanda }}</span>{% else %}<span class="o-muted">Livre</span>{% endif %}
+        {% if m.esperando %}<span class="o-badge o-badge-warn">{{ m.esperando }} pedido(s) do cliente</span>{% endif %}
+      </button>
+    </form>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="o-muted">Nenhuma mesa cadastrada. Cadastre em Restaurante › Mesas.</p>
+  {% endif %}
+</div>
+<script src="/static/restaurante_mapa.js" defer></script>
+{% endblock %}

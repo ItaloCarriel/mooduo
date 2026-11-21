@@ -47,7 +47,7 @@
     <h3>{{ comanda.nome }} · {{ comanda.total|brl }}</h3>
     {% for l in lancados %}
     <div class="rest-linha {{ 'rest-cancelado' if l.estado == 'cancelado' }}">
-      <span>{{ l.quantidade|int }}× {{ l.descricao }}{% if l.mods %} <small class="o-muted">({{ l.mods|join(', ') }})</small>{% endif %}</span>
+      <span>{{ l.quantidade|int }}× {{ l.descricao }}{% if l.origem == 'cliente' %} <small class="o-badge o-badge-warn">Pedido do cliente</small>{% endif %}{% if l.mods %} <small class="o-muted">({{ l.mods|join(', ') }})</small>{% endif %}</span>
       <span class="o-badge">{{ {'novo': 'Novo', 'enviado': 'Enviado', 'preparando': 'Preparando', 'pronto': 'Pronto', 'entregue': 'Entregue', 'cancelado': 'Cancelado'}[l.estado] }}</span>
       <span class="rest-sub">{{ l.subtotal|brl }}</span>
       {% if l.estado in ('novo', 'enviado') %}

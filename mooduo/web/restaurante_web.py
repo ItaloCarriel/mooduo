@@ -6,11 +6,12 @@ import asyncio
 import uuid
 
 from fastapi import APIRouter, Form, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from .. import db
 from ..addons.mooduo_pos_restaurant import conta as CT
 from ..addons.mooduo_pos_restaurant import faturamento as FT
+from ..addons.mooduo_pos_restaurant import salao as SL
 from ..addons.mooduo_pos_restaurant import servico as RS
 from ..addons.mooduo_pos_restaurant.servico import RestauranteErro
 from ..orm import Filter
@@ -27,6 +28,14 @@ def _web():
 
 
 # ------------------------------------------------------------------ botões da comanda
+def botoes_mesa(rec) -> list[dict]:
+    if not rec or not rec.id:
+        return []
+    return [{"url": f"/restaurante/qr-das-mesas?mesa={rec.id}", "label": "QR da mesa", "method": "get", "primary": True},
+            {"url": f"/restaurante/mesas/{rec.id}/novo-codigo", "label": "Gerar novo QR",
+             "confirm": "O QR impresso até agora deixa de funcionar. Imprima o novo.", "confirm_title": "Gerar novo QR?"}]
+
+
 def botoes(rec) -> list[dict]:
     if not rec or not rec.id:
         return []
@@ -60,6 +69,7 @@ def botoes(rec) -> list[dict]:
 
 
 CONFIG["rest.comanda"]["flow_buttons"] = botoes
+CONFIG["rest.mesa"]["flow_buttons"] = botoes_mesa
 
 
 def _acao(request: Request, rid, fn, ok: str):
@@ -144,27 +154,9 @@ def lancar_pagina(request: Request, rid: uuid.UUID):
         if not comanda or comanda.estado != "aberta":
             toast(request, "error", "Comanda não encontrada ou já fechada.")
             return RedirectResponse("/restaurante", status_code=303)
-        cats = {c.id: c.nome for c in env["rest.categoria"].search(Filter.eq("ativo", True), order="sequencia, nome", limit=200)}
-        itens = []
-        for it in env["rest.item"].search(Filter.eq("ativo", True), order="nome", limit=500):
-            if not RS.item_disponivel_agora(it):
-                continue
-            grupos = []
-            for lig in env["rest.item_grupo"].search(Filter.eq("item_id", it.id), order="sequencia, id", limit=50):
-                g = env["rest.grupo_mod"].browse([lig.grupo_id])
-                if not g.ativo:
-                    continue
-                ops = [{"id": m.id, "nome": m.nome, "extra": m.preco_extra}
-                       for m in env["rest.modificador"].search(Filter.and_(Filter.eq("grupo_id", g.id), Filter.eq("ativo", True)),
-                                                               order="sequencia, nome", limit=100)]
-                grupos.append({"id": g.id, "nome": g.nome, "minimo": g.minimo, "maximo": g.maximo, "opcoes": ops})
-            itens.append({"id": it.id, "nome": it.nome, "preco": it.preco, "descricao": it.descricao or "",
-                          "categoria": cats.get(it.categoria_id, "Sem categoria"), "grupos": grupos})
-        ordem = list(dict.fromkeys(list(cats.values()) + ["Sem categoria"]))
-        por_cat = [(c, [i for i in itens if i["categoria"] == c]) for c in ordem]
-        por_cat = [(c, l) for c, l in por_cat if l]
+        por_cat = SL.cardapio_disponivel(env)
         lancados = [{"id": i.id, "descricao": i.descricao, "quantidade": i.quantidade, "subtotal": i.subtotal,
-                     "estado": i.estado, "mods": [m["nome"] for m in (i.modificadores or [])]}
+                     "estado": i.estado, "mods": [m["nome"] for m in (i.modificadores or [])], "origem": i.origem}
                     for i in env["rest.comanda_item"].search(Filter.eq("comanda_id", rid), order="sequencia, id", limit=500)]
         info = {"id": comanda.id, "nome": comanda.nome, "total": comanda.total}
     return render(request, "restaurante_lancar.html", ctx, comanda=info, categorias=por_cat, lancados=lancados)
@@ -365,3 +357,124 @@ async def kds_ws(ws: WebSocket):
         pass
     finally:
         conn.close()
+
+
+# ------------------------------------------------------------------ mapa do salão e QR das mesas
+@router.get("/restaurante/mapa", response_class=HTMLResponse)
+def mapa_pagina(request: Request):
+    env_of, _fe, load_context, render, _toast = _web()
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        mesas = SL.mapa(env)
+    return render(request, "restaurante_mapa.html", ctx, mesas=mesas)
+
+
+@router.post("/restaurante/mapa/mesa/{mid}/abrir")
+def mapa_abrir(request: Request, mid: uuid.UUID):
+    env_of, friendly_error, load_context, _render, toast = _web()
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            comanda = SL.abrir_mesa(env, mid)
+            destino = f"/restaurante/{comanda.id}/lancar"
+    except Exception as exc:  # noqa: BLE001
+        toast(request, "error", str(exc) if isinstance(exc, RestauranteErro) else friendly_error(exc))
+        return RedirectResponse("/restaurante/mapa", status_code=303)
+    return RedirectResponse(destino, status_code=303)
+
+
+@router.post("/restaurante/mesas/{mid}/novo-codigo")
+def mesa_novo_codigo(request: Request, mid: uuid.UUID):
+    env_of, friendly_error, load_context, _render, toast = _web()
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            SL.novo_codigo(env, mid)
+    except Exception as exc:  # noqa: BLE001
+        toast(request, "error", str(exc) if isinstance(exc, RestauranteErro) else friendly_error(exc))
+        return RedirectResponse("/restaurante/mesas", status_code=303)
+    toast(request, "success", "Novo QR gerado. Imprima de novo.")
+    return RedirectResponse(f"/restaurante/qr-das-mesas?mesa={mid}", status_code=303)
+
+
+def _svg_qr(url: str) -> bytes:
+    import io
+
+    import qrcode
+    import qrcode.image.svg
+
+    buf = io.BytesIO()
+    qrcode.make(url, image_factory=qrcode.image.svg.SvgPathImage, box_size=10, border=2).save(buf)
+    return buf.getvalue()
+
+
+@router.get("/restaurante/qr/mesa/{mid}.svg")
+def mesa_qr_svg(request: Request, mid: uuid.UUID):
+    env_of, _fe, load_context, _render, _toast = _web()
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        mesa = env["rest.mesa"].browse([mid])
+        if not mesa or not mesa.token:
+            return Response("Mesa não encontrada", status_code=404)
+        url = SL.url_da_mesa(env, mesa, str(request.base_url))
+    return Response(_svg_qr(url), media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
+
+
+@router.get("/restaurante/qr-das-mesas", response_class=HTMLResponse)
+def qr_das_mesas(request: Request, mesa: uuid.UUID | None = None):
+    env_of, _fe, load_context, render, _toast = _web()
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        dom = Filter.eq("ativo", True) if not mesa else Filter.and_(Filter.eq("ativo", True), Filter.eq("id", mesa))
+        mesas = [{"id": m.id, "nome": m.nome, "url": SL.url_da_mesa(env, m, str(request.base_url))}
+                 for m in env["rest.mesa"].search(dom, order="nome", limit=500)]
+        empresa = env["core.company"].browse([env.company_id])
+        nome = empresa.nome_fantasia or empresa.razao_social
+        aceita = bool(SL._cfg(env, "pedido_pelo_cliente"))
+    return render(request, "restaurante_qr.html", ctx, mesas=mesas, empresa=nome, aceita=aceita)
+
+
+# ------------------------------------------------------------------ página pública da mesa (QR)
+def _publica(cid: uuid.UUID):
+    return db.pooled_env(user_id=None, company_id=cid, company_ids=[cid])
+
+
+def _pagina_mesa(request, cid, codigo, env, mesa, erro=None, aviso=None):
+    from .app import render
+
+    empresa = env["core.company"].browse([cid])
+    return render(request, "restaurante_mesa_publica.html", None, empresa=empresa.nome_fantasia or empresa.razao_social,
+                  mesa=mesa.nome, cid=cid, codigo=codigo, categorias=SL.cardapio_disponivel(env),
+                  pedidos=SL.pedidos_da_mesa(env, mesa), aceita=bool(SL._cfg(env, "pedido_pelo_cliente")), erro=erro,
+                  aviso=aviso)
+
+
+@router.get("/m/{cid}/{codigo}", response_class=HTMLResponse)
+def mesa_publica(request: Request, cid: uuid.UUID, codigo: str):
+    with _publica(cid) as env:
+        mesa = SL.mesa_por_codigo(env, codigo)
+        if not mesa:
+            return HTMLResponse("<h1>QR não encontrado</h1><p>Peça ajuda ao garçom.</p>", status_code=404)
+        return _pagina_mesa(request, cid, codigo, env, mesa, aviso=request.query_params.get("ok") and "Pedido enviado! Aguarde o garçom confirmar.")
+
+
+@router.post("/m/{cid}/{codigo}/pedir", response_class=HTMLResponse)
+async def mesa_pedir(request: Request, cid: uuid.UUID, codigo: str):
+    form = await request.form()
+    try:
+        iid = uuid.UUID(str(form.get("item_id")))
+        mods = [uuid.UUID(v) for v in form.getlist("mod")]
+    except (ValueError, TypeError):
+        iid, mods = None, []
+    with _publica(cid) as env:
+        mesa = SL.mesa_por_codigo(env, codigo)
+        if not mesa:
+            return HTMLResponse("<h1>QR não encontrado</h1><p>Peça ajuda ao garçom.</p>", status_code=404)
+        try:
+            if not iid:
+                raise RestauranteErro("Escolha um item.")
+            SL.pedido_do_cliente(env, mesa, iid, quantidade=form.get("quantidade") or "1", modificadores=mods,
+                                 observacao=str(form.get("observacao") or ""))
+        except RestauranteErro as exc:
+            return _pagina_mesa(request, cid, codigo, env, mesa, erro=str(exc))
+    return RedirectResponse(f"/m/{cid}/{codigo}?ok=1", status_code=303)

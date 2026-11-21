@@ -66,3 +66,18 @@ sections:
             type: bool
             scope: company
             default: false
+      - key: qr
+        label: QR da mesa e pedido pelo cliente
+        settings:
+          - key: restaurante.pedido_pelo_cliente
+            label: Aceitar pedidos pelo QR da mesa
+            help: Desligado, o QR só mostra o cardápio. Ligado, o pedido do cliente espera a aprovação do garçom antes de ir para a cozinha.
+            type: bool
+            scope: company
+            default: false
+          - key: restaurante.url_publica
+            label: Endereço público do sistema
+            help: Vai dentro do QR. Ex. https://erp.minhaloja.com.br
+            type: str
+            scope: company
+            max_length: 200

@@ -1,0 +1,146 @@
+"""Salão: mapa das mesas, QR da mesa e o pedido que o cliente faz pelo celular.
+
+O pedido do cliente entra na comanda da mesa como item "novo" (origem "cliente"). Ele só vai para a cozinha quando o
+garçom clica em "Enviar à cozinha", que é a aprovação. Mesa, QR e cardápio são da empresa do código; o código da mesa é
+aleatório e pode ser trocado (o QR impresso antes deixa de valer).
+"""
+
+from __future__ import annotations
+
+import secrets
+from decimal import Decimal
+
+from mooduo.orm import Filter
+
+from .servico import (
+    RestauranteErro,
+    _d,
+    abrir_comanda,
+    adicionar_item,
+    avisar_kds,
+    item_disponivel_agora,
+)
+
+MAX_QTD_CLIENTE = 10
+MAX_PENDENTES_CLIENTE = 20
+
+
+def _cfg(env, chave: str):
+    from ..mooduo_settings.models import get_value
+
+    try:
+        return get_value(env, "restaurante." + chave)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def cardapio_disponivel(env) -> list[tuple[str, list[dict]]]:
+    """Itens que podem ser pedidos agora, por categoria, com os grupos de modificadores e as opções ativas."""
+    cats = {c.id: c.nome for c in env["rest.categoria"].search(Filter.eq("ativo", True), order="sequencia, nome", limit=200)}
+    itens = []
+    for it in env["rest.item"].search(Filter.eq("ativo", True), order="nome", limit=500):
+        if not item_disponivel_agora(it):
+            continue
+        grupos = []
+        for lig in env["rest.item_grupo"].search(Filter.eq("item_id", it.id), order="sequencia, id", limit=50):
+            g = env["rest.grupo_mod"].browse([lig.grupo_id])
+            if not g.ativo:
+                continue
+            ops = [{"id": m.id, "nome": m.nome, "extra": m.preco_extra}
+                   for m in env["rest.modificador"].search(Filter.and_(Filter.eq("grupo_id", g.id), Filter.eq("ativo", True)),
+                                                           order="sequencia, nome", limit=100)]
+            grupos.append({"id": g.id, "nome": g.nome, "minimo": g.minimo, "maximo": g.maximo, "opcoes": ops})
+        itens.append({"id": it.id, "nome": it.nome, "preco": it.preco, "descricao": it.descricao or "",
+                      "categoria": cats.get(it.categoria_id, "Sem categoria"), "grupos": grupos})
+    ordem = list(dict.fromkeys(list(cats.values()) + ["Sem categoria"]))
+    por_cat = [(c, [i for i in itens if i["categoria"] == c]) for c in ordem]
+    return [(c, lista) for c, lista in por_cat if lista]
+
+
+def comanda_aberta_da_mesa(env, mesa_id):
+    return env["rest.comanda"].search(Filter.and_(Filter.eq("mesa_id", mesa_id), Filter.eq("estado", "aberta")), limit=1)
+
+
+def mapa(env) -> list[dict]:
+    """Mesas na ordem do mapa, com a situação: livre ou ocupada (comanda, total e pedidos do cliente à espera)."""
+    saida = []
+    for m in env["rest.mesa"].search(Filter.eq("ativo", True), order="linha, coluna, nome", limit=500):
+        c = comanda_aberta_da_mesa(env, m.id)
+        esperando = 0
+        if c:
+            esperando = env["rest.comanda_item"].search_count(Filter.and_(
+                Filter.eq("comanda_id", c.id), Filter.eq("origem", "cliente"), Filter.eq("estado", "novo")))
+        saida.append({"id": m.id, "nome": m.nome, "lugares": m.lugares, "coluna": m.coluna or 0, "linha": m.linha or 0,
+                      "comanda_id": c.id if c else None, "comanda": c.nome if c else "", "total": c.total if c else Decimal("0"),
+                      "esperando": esperando})
+    # sem posição: preenche os vazios do mapa pela ordem do nome
+    ocupados = {(x["linha"], x["coluna"]) for x in saida if x["linha"] and x["coluna"]}
+    livres = ((r, c) for r in range(1, 100) for c in range(1, 7) if (r, c) not in ocupados)
+    for x in saida:
+        if not (x["linha"] and x["coluna"]):
+            x["linha"], x["coluna"] = next(livres)
+    return saida
+
+
+def abrir_mesa(env, mesa_id):
+    """Comanda aberta da mesa; abre uma se não houver."""
+    c = comanda_aberta_da_mesa(env, mesa_id)
+    if c:
+        return c
+    c = abrir_comanda(env, tipo="salao", mesa_id=mesa_id)
+    avisar_kds(env)
+    return c
+
+
+def novo_codigo(env, mesa_id) -> str:
+    mesa = env["rest.mesa"].browse([mesa_id])
+    if not mesa:
+        raise RestauranteErro("Mesa não encontrada.")
+    codigo = secrets.token_urlsafe(16)
+    mesa.write({"token": codigo})
+    return codigo
+
+
+def mesa_por_codigo(env, codigo: str):
+    if not codigo or len(codigo) > 80:
+        return None
+    mesa = env["rest.mesa"].search(Filter.eq("token", codigo), limit=1)
+    return mesa if mesa and mesa.ativo else None
+
+
+def url_da_mesa(env, mesa, base: str = "") -> str:
+    raiz = (_cfg(env, "url_publica") or base or "").strip().rstrip("/")
+    return f"{raiz}/m/{env.company_id}/{mesa.token}"
+
+
+def pedido_do_cliente(env, mesa, item_id, *, quantidade=1, modificadores=None, observacao: str = ""):
+    """Item pedido pelo cliente: vai para a comanda da mesa como "novo", à espera do garçom."""
+    if not _cfg(env, "pedido_pelo_cliente"):
+        raise RestauranteErro("Esta casa não aceita pedido pelo QR. Chame o garçom.")
+    qtd = _d(quantidade)
+    if qtd <= 0 or qtd > MAX_QTD_CLIENTE:
+        raise RestauranteErro(f"Peça de 1 a {MAX_QTD_CLIENTE} unidades por vez.")
+    comanda = comanda_aberta_da_mesa(env, mesa.id)
+    if comanda:
+        espera = env["rest.comanda_item"].search_count(Filter.and_(
+            Filter.eq("comanda_id", comanda.id), Filter.eq("origem", "cliente"), Filter.eq("estado", "novo")))
+        if espera >= MAX_PENDENTES_CLIENTE:
+            raise RestauranteErro("Há muitos pedidos esperando o garçom. Chame o garçom para confirmar.")
+    else:
+        comanda = abrir_comanda(env, tipo="salao", mesa_id=mesa.id)
+    linha = adicionar_item(env, comanda.id, item_id, quantidade=qtd, modificadores=modificadores,
+                           observacao=(observacao or "").strip()[:120], origem="cliente")
+    avisar_kds(env)
+    return linha
+
+
+def pedidos_da_mesa(env, mesa) -> list[dict]:
+    """O que a mesa já pediu (sem preços de outros, só descrição e situação), para o cliente acompanhar."""
+    c = comanda_aberta_da_mesa(env, mesa.id)
+    if not c:
+        return []
+    nomes = {"novo": "Aguardando o garçom", "enviado": "Enviado à cozinha", "preparando": "Preparando", "pronto": "Pronto",
+             "entregue": "Entregue"}
+    return [{"descricao": i.descricao, "quantidade": f"{i.quantidade.normalize():f}", "situacao": nomes[i.estado]}
+            for i in env["rest.comanda_item"].search(Filter.eq("comanda_id", c.id), order="sequencia, id", limit=200)
+            if i.estado != "cancelado"]

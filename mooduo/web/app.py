@@ -637,6 +637,8 @@ APPS: list[dict] = [
     {"key": "restaurante", "name": "Restaurante", "href": "/restaurante", "module": "mooduo_pos_restaurant",
      "prefixes": ("/restaurante",), "menus": [
          ("Comandas", "/restaurante"),
+         ("Mapa do salão", "/restaurante/mapa"),
+         ("Tela da cozinha", "/restaurante/kds"),
          ("Cardápio", [("Itens do cardápio", "/restaurante/itens"),
                        ("Categorias", "/restaurante/categorias"),
                        ("Grupos de modificadores", "/restaurante/modificadores")]),

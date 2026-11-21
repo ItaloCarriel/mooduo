@@ -135,7 +135,7 @@ def _escolhas(env, item, escolhidos) -> tuple[list[dict], Decimal]:
     return snapshot, extra
 
 
-def adicionar_item(env, comanda_id, item_id, *, quantidade=1, modificadores=None, observacao: str = ""):
+def adicionar_item(env, comanda_id, item_id, *, quantidade=1, modificadores=None, observacao: str = "", origem: str = "equipe"):
     """Lança o item na comanda gravando o preço e as escolhas do momento."""
     comanda = _comanda_aberta(env, comanda_id)
     qtd = _d(quantidade)
@@ -152,7 +152,7 @@ def adicionar_item(env, comanda_id, item_id, *, quantidade=1, modificadores=None
     linha = env["rest.comanda_item"].create({
         "comanda_id": comanda.id, "sequencia": ordem * 10, "item_id": item.id, "descricao": item.nome,
         "estacao": item.estacao, "quantidade": qtd, "preco_unitario": unitario, "modificadores": snapshot,
-        "observacao": observacao or None, "estado": "novo", "subtotal": (unitario * qtd).quantize(CENT, ROUND_HALF_UP),
+        "observacao": observacao or None, "origem": origem, "estado": "novo", "subtotal": (unitario * qtd).quantize(CENT, ROUND_HALF_UP),
     })
     _recalcular(env, comanda)
     return linha

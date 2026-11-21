@@ -12,3 +12,4 @@ lxml>=5.3
 cryptography>=44
 brazilfiscalreport>=1.0
 weasyprint==63.1
+qrcode>=7

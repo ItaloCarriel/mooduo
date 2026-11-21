@@ -616,3 +616,98 @@ def test_botoes_e_telas_da_comanda_fechada():
         assert "Emitir NFC-e" in r.text and "Abrir fatura" in r.text
         r = c.post(f"/restaurante/{cmd_id}/nfce", follow_redirects=True)           # sem habilitação fiscal: erro em texto
         assert r.status_code == 200 and "NFC-e não emitida" in c.get(f"/restaurante/{cmd_id}").text
+
+
+# ---------------------------------------------------------------- incremento 5: mapa do salão e QR da mesa
+def test_mesa_nasce_com_codigo_e_o_mapa_posiciona_e_mostra_ocupacao(make_env):
+    from mooduo.addons.mooduo_pos_restaurant import salao as SL
+
+    with make_env("A") as env:
+        a = env["rest.mesa"].create({"nome": "Z1", "lugares": 2, "linha": 1, "coluna": 2})
+        b = env["rest.mesa"].create({"nome": "Z2", "lugares": 4})
+        assert a.token and b.token and a.token != b.token and len(a.token) >= 20
+        item = env["rest.item"].create({"nome": "Pastel mapa", "preco": "9"})
+        cmd = SL.abrir_mesa(env, b.id)
+        assert SL.abrir_mesa(env, b.id).id == cmd.id                      # a mesa ocupada devolve a mesma comanda
+        R.adicionar_item(env, cmd.id, item.id, quantidade=2)
+        mapa = {m["nome"]: m for m in SL.mapa(env)}
+        assert mapa["Z1"]["comanda_id"] is None and (mapa["Z1"]["linha"], mapa["Z1"]["coluna"]) == (1, 2)
+        assert mapa["Z2"]["comanda_id"] == cmd.id and mapa["Z2"]["total"] == D("18.00")
+        assert (mapa["Z2"]["linha"], mapa["Z2"]["coluna"]) != (1, 2)       # a mesa sem posição não cai em cima da outra
+        velho = a.token
+        assert SL.novo_codigo(env, a.id) != velho
+        assert SL.mesa_por_codigo(env, velho) is None and SL.mesa_por_codigo(env, env["rest.mesa"].browse([a.id]).token)
+        a2 = env["rest.mesa"].browse([a.id])
+        a2.write({"ativo": False})
+        assert SL.mesa_por_codigo(env, a2.token) is None                  # mesa inativa não abre pelo QR
+
+
+def test_pedido_do_cliente_espera_o_garcom_e_tem_limites(make_env):
+    from mooduo.addons.mooduo_pos_restaurant import salao as SL
+    from mooduo.addons.mooduo_settings.models import set_values
+
+    with make_env("A") as env:
+        mesa = env["rest.mesa"].create({"nome": "Q1"})
+        item = env["rest.item"].create({"nome": "Suco QR", "preco": "8", "estacao": "bar"})
+        with pytest.raises(R.RestauranteErro, match="não aceita pedido pelo QR"):
+            SL.pedido_do_cliente(env, mesa, item.id)
+        set_values(env, {"restaurante.pedido_pelo_cliente": True})
+        with pytest.raises(R.RestauranteErro, match="1 a 10"):
+            SL.pedido_do_cliente(env, mesa, item.id, quantidade=11)
+        linha = SL.pedido_do_cliente(env, mesa, item.id, quantidade=2, observacao="sem gelo")
+        assert linha.origem == "cliente" and linha.estado == "novo" and linha.observacao == "sem gelo"
+        assert not [i for i in R.fila_kds(env) if i["descricao"] == "Suco QR"]       # ainda não foi para a cozinha
+        assert SL.mapa(env)[[m["nome"] for m in SL.mapa(env)].index("Q1")]["esperando"] == 1
+        assert [p["situacao"] for p in SL.pedidos_da_mesa(env, mesa)] == ["Aguardando o garçom"]
+        R.enviar_a_cozinha(env, linha.comanda_id)                                    # a aprovação do garçom
+        assert [i["descricao"] for i in R.fila_kds(env) if i["descricao"] == "Suco QR"] == ["Suco QR"]
+        for _ in range(SL.MAX_PENDENTES_CLIENTE):
+            SL.pedido_do_cliente(env, mesa, item.id)
+        with pytest.raises(R.RestauranteErro, match="muitos pedidos"):
+            SL.pedido_do_cliente(env, mesa, item.id)
+        indisponivel = env["rest.item"].create({"nome": "Acabou", "preco": "5", "disponivel": False})
+        outra = env["rest.mesa"].create({"nome": "Q2"})
+        with pytest.raises(R.RestauranteErro, match="não está disponível"):
+            SL.pedido_do_cliente(env, outra, indisponivel.id)
+
+
+def test_qr_e_pagina_publica_da_mesa():
+    import datetime as dt
+
+    from fastapi.testclient import TestClient
+
+    from mooduo import db
+    from mooduo.addons.mooduo_settings.models import set_values
+    from mooduo.seed import ADMIN_PASSWORD
+    from mooduo.web.app import app
+
+    with db.init_pool().connection() as conn:
+        cid = conn.execute("SELECT company_id FROM core_user WHERE login = 'admin'").fetchone()[0]
+    suf = dt.datetime.now().strftime("%H%M%S%f")
+    with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
+        set_values(env, {"restaurante.pedido_pelo_cliente": True, "restaurante.url_publica": "https://erp.exemplo.com"})
+        mesa = env["rest.mesa"].create({"nome": f"QR{suf}"})
+        item = env["rest.item"].create({"nome": f"Prato publico {suf}", "preco": "15"})
+        mid, codigo, iid = str(mesa.id), mesa.token, str(item.id)
+    with TestClient(app) as c:
+        publica = c.get(f"/m/{cid}/{codigo}")                                 # sem login
+        assert publica.status_code == 200 and f"Prato publico {suf}" in publica.text and f"QR{suf}" in publica.text
+        assert c.get(f"/m/{cid}/codigo-errado").status_code == 404
+        r = c.post(f"/m/{cid}/{codigo}/pedir", data={"item_id": iid, "quantidade": "2"}, follow_redirects=True)
+        assert "Pedido enviado" in r.text and "Aguardando o garçom" in r.text
+        assert "muitos" not in c.post(f"/m/{cid}/{codigo}/pedir", data={"item_id": "lixo"}).text
+        assert c.get(f"/restaurante/qr/mesa/{mid}.svg", follow_redirects=False).status_code in (303, 307)   # exige login
+        assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
+        svg = c.get(f"/restaurante/qr/mesa/{mid}.svg")
+        assert svg.status_code == 200 and svg.headers["content-type"].startswith("image/svg+xml") and b"<svg" in svg.content
+        folha = c.get(f"/restaurante/qr-das-mesas?mesa={mid}").text
+        assert f"https://erp.exemplo.com/m/{cid}/{codigo}" in folha
+        mapa = c.get("/restaurante/mapa").text
+        assert f"QR{suf}" in mapa and "pedido(s) do cliente" in mapa
+        r = c.post(f"/restaurante/mapa/mesa/{mid}/abrir", follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"].endswith("/lancar")
+        assert "QR da mesa" in c.get(f"/restaurante/mesas/{mid}").text
+        c.post(f"/restaurante/mesas/{mid}/novo-codigo")
+    with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
+        assert env["rest.mesa"].browse([mesa.id]).token != codigo
+        set_values(env, {"restaurante.pedido_pelo_cliente": False})

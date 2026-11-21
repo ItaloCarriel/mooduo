@@ -28,3 +28,8 @@
 .rest-linha { display: flex; gap: 8px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--o-border, #e5e7eb); }
 .rest-linha .rest-sub { margin-left: auto; font-variant-numeric: tabular-nums; }
 .rest-linha.rest-cancelado { text-decoration: line-through; color: var(--o-muted, #6b7280); }
+.rest-conta { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px; }
+.rest-form { display: grid; gap: 6px; margin: 12px 0; max-width: 420px; }
+.rest-form button { justify-self: start; }
+.rest-pix { border: 1px dashed var(--o-border, #d1d5db); border-radius: 8px; padding: 10px; margin: 6px 0 12px; display: grid; gap: 6px; }
+.rest-pix textarea { width: 100%; font-family: monospace; }

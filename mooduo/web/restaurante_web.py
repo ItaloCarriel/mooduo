@@ -9,6 +9,7 @@ from fastapi import APIRouter, Form, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from .. import db
+from ..addons.mooduo_pos_restaurant import conta as CT
 from ..addons.mooduo_pos_restaurant import servico as RS
 from ..addons.mooduo_pos_restaurant.servico import RestauranteErro
 from ..orm import Filter
@@ -32,6 +33,7 @@ def botoes(rec) -> list[dict]:
     return [
         {"url": base + "/lancar", "label": "Lançar itens", "method": "get", "primary": True},
         {"url": base + "/enviar", "label": "Enviar à cozinha"},
+        {"url": base + "/conta", "label": "Conta e pagamento", "method": "get"},
         {"url": base + "/fechar", "label": "Fechar comanda",
          "confirm": "Só fecha se todos os itens já foram entregues.", "confirm_title": "Fechar a comanda?"},
         {"url": base + "/cancelar", "label": "Cancelar",
@@ -157,6 +159,103 @@ def _lancar_resposta(request, rid, iid, qtd, mods, obs):
         return RedirectResponse(f"/restaurante/{rid}/lancar", status_code=303)
     toast(request, "success", "Item lançado.")
     return RedirectResponse(f"/restaurante/{rid}/lancar", status_code=303)
+
+
+# ------------------------------------------------------------------ conta e pagamento
+@router.get("/restaurante/{rid}/conta", response_class=HTMLResponse)
+def conta_pagina(request: Request, rid: uuid.UUID, dividir: int = 0):
+    env_of, _fe, load_context, render, toast = _web()
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        comanda = env["rest.comanda"].browse([rid])
+        if not comanda:
+            toast(request, "error", "Comanda não encontrada nesta empresa.")
+            return RedirectResponse("/restaurante", status_code=303)
+        c = CT.conta(env, rid)
+        partes, aviso = [], None
+        if dividir and comanda.estado == "aberta":
+            try:
+                partes = CT.dividir_igual(env, rid, dividir)
+            except RestauranteErro as exc:
+                aviso = str(exc)
+        pags = [{"id": p.id, "forma": p.forma, "valor": p.valor, "pessoa": p.pessoa or "", "estado": p.estado,
+                 "copia_cola": p.pix_copia_cola if p.estado == "pendente" else ""}
+                for p in CT._pagamentos(env, rid)]
+        info = {"id": comanda.id, "nome": comanda.nome, "estado": comanda.estado, "tipo": comanda.tipo}
+        pix_ligado = _pix_ligado(env)
+    return render(request, "restaurante_conta.html", ctx, comanda=info, c=c, pagamentos=pags, partes=partes, aviso=aviso,
+                  dividir=dividir, pix_ligado=pix_ligado)
+
+
+def _pix_ligado(env) -> bool:
+    from ..addons.mooduo_settings.models import get_value
+
+    return (get_value(env, "restaurante.pix_gateway") or "nenhum") != "nenhum"
+
+
+def _volta_conta(request, rid, fn, ok):
+    env_of, friendly_error, load_context, _render, toast = _web()
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            fn(env)
+    except Exception as exc:  # noqa: BLE001
+        toast(request, "error", str(exc) if isinstance(exc, RestauranteErro) else friendly_error(exc))
+        return RedirectResponse(f"/restaurante/{rid}/conta", status_code=303)
+    toast(request, "success", ok)
+    return RedirectResponse(f"/restaurante/{rid}/conta", status_code=303)
+
+
+@router.post("/restaurante/{rid}/conta/taxa")
+def conta_taxa(request: Request, rid: uuid.UUID, taxa: str = Form("0")):
+    return _volta_conta(request, rid, lambda env: CT.definir_taxa(env, rid, taxa.replace(",", ".") or "0"),
+                        "Taxa de serviço atualizada.")
+
+
+@router.post("/restaurante/{rid}/conta/pagar")
+def conta_pagar(request: Request, rid: uuid.UUID, forma: str = Form("dinheiro"), valor: str = Form("0"),
+                pessoa: str = Form(""), chave: str = Form("")):
+    return _volta_conta(request, rid, lambda env: CT.registrar_pagamento(
+        env, rid, forma, valor.replace(",", ".") or "0", pessoa=pessoa.strip(), client_request_id=chave.strip() or None),
+        "Pagamento registrado.")
+
+
+@router.post("/restaurante/{rid}/conta/pix/{pid}/verificar")
+def conta_pix_verificar(request: Request, rid: uuid.UUID, pid: uuid.UUID):
+    def f(env):
+        if not CT.confirmar_pix(env, pid):
+            raise RestauranteErro("O Pix ainda não foi pago.")
+
+    return _volta_conta(request, rid, f, "Pix confirmado.")
+
+
+@router.post("/restaurante/{rid}/conta/pagamento/{pid}/cancelar")
+def conta_pagamento_cancelar(request: Request, rid: uuid.UUID, pid: uuid.UUID):
+    return _volta_conta(request, rid, lambda env: CT.cancelar_pagamento(env, pid), "Pagamento cancelado.")
+
+
+@router.post("/api/restaurante/pix/aviso/{empresa}/{segredo}")
+async def pix_aviso(request: Request, empresa: uuid.UUID, segredo: str):
+    """Aviso do gateway: o corpo só diz qual cobrança mudou; quem confirma é a consulta ao gateway."""
+    import hmac
+
+    from ..addons.mooduo_settings.models import get_value
+
+    try:
+        corpo = await request.json()
+    except Exception:  # noqa: BLE001
+        corpo = {}
+    pix_id = str(((corpo or {}).get("data") or {}).get("id") or request.query_params.get("data.id") or "")
+    with db.pooled_env(user_id=None, company_id=empresa, company_ids=[empresa]) as env:
+        esperado = str(get_value(env, "restaurante.pix_webhook") or "")
+        if not esperado or not hmac.compare_digest(esperado, segredo):
+            return JSONResponse({"ok": False}, status_code=403)
+        if pix_id:
+            try:
+                CT.confirmar_pix_por_codigo(env, pix_id)
+            except RestauranteErro:
+                pass                                   # cobrança de outra empresa, cancelada ou gateway fora: o aviso é reenviado
+    return {"ok": True}
 
 
 # ------------------------------------------------------------------ KDS

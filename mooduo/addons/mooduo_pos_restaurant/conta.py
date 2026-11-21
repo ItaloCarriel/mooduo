@@ -1,0 +1,147 @@
+"""Conta da comanda: taxa de serviço, divisão e pagamentos (dinheiro, cartão e Pix).
+
+O Pix é conferido no gateway (o aviso recebido só dispara a conferência). Confirmar duas vezes não paga duas vezes.
+A fatura e a NFC-e do salão ficam para o incremento seguinte.
+"""
+
+from __future__ import annotations
+
+from decimal import ROUND_HALF_UP, Decimal
+
+from mooduo import clock
+from mooduo.orm import Filter
+
+from . import gateways
+from .servico import RestauranteErro, _comanda_aberta, _d
+
+CENT = Decimal("0.01")
+
+
+def _taxa_padrao(env) -> Decimal:
+    from ..mooduo_settings.models import get_value
+
+    try:
+        return _d(get_value(env, "restaurante.taxa_servico"))
+    except Exception:  # noqa: BLE001
+        return Decimal("0")
+
+
+def _pagamentos(env, comanda_id):
+    return list(env["rest.pagamento"].search(Filter.eq("comanda_id", comanda_id), order="criado_em, id", limit=500))
+
+
+def conta(env, comanda_id) -> dict:
+    """Subtotal, taxa de serviço, total, quanto já foi pago, o Pix em espera e o que falta."""
+    c = env["rest.comanda"].browse([comanda_id])
+    if not c:
+        raise RestauranteErro("Comanda não encontrada nesta empresa.")
+    pct = c.taxa_servico_pct if c.taxa_servico_pct is not None else (_taxa_padrao(env) if c.tipo == "salao" else Decimal("0"))
+    subtotal = _d(c.total)
+    taxa = (subtotal * _d(pct) / 100).quantize(CENT, ROUND_HALF_UP)
+    pags = _pagamentos(env, comanda_id)
+    pago = sum((_d(p.valor) for p in pags if p.estado == "pago"), Decimal("0"))
+    pendente = sum((_d(p.valor) for p in pags if p.estado == "pendente"), Decimal("0"))
+    total = subtotal + taxa
+    return {"subtotal": subtotal, "taxa_pct": _d(pct), "taxa": taxa, "total": total, "pago": pago, "pendente": pendente,
+            "restante": max(total - pago - pendente, Decimal("0")), "a_pagar": max(total - pago, Decimal("0"))}
+
+
+def definir_taxa(env, comanda_id, pct) -> None:
+    """Muda a taxa desta comanda (0 quando o cliente recusa)."""
+    comanda = _comanda_aberta(env, comanda_id)
+    pct = _d(pct)
+    if pct < 0 or pct > 30:
+        raise RestauranteErro("A taxa de serviço fica entre 0 e 30%.")
+    if any(p.estado != "cancelado" for p in _pagamentos(env, comanda_id)):
+        raise RestauranteErro("A conta já tem pagamento. Cancele-os para mudar a taxa.")
+    comanda.write({"taxa_servico_pct": pct})
+
+
+def dividir_igual(env, comanda_id, partes: int) -> list[Decimal]:
+    """Divide o que falta pagar em partes iguais; os centavos que sobram vão para as primeiras."""
+    from ..mooduo_settings.models import get_value
+
+    if get_value(env, "restaurante.dividir_conta") is False:
+        raise RestauranteErro("A divisão de conta está desligada nas configurações.")
+    if not isinstance(partes, int) or partes < 2 or partes > 30:
+        raise RestauranteErro("Divida entre 2 e 30 pessoas.")
+    restante = conta(env, comanda_id)["restante"]
+    if restante <= 0:
+        raise RestauranteErro("Não há nada a dividir.")
+    centavos = int((restante * 100).to_integral_value())
+    base, sobra = divmod(centavos, partes)
+    return [Decimal(base + (1 if i < sobra else 0)) / 100 for i in range(partes)]
+
+
+def registrar_pagamento(env, comanda_id, forma: str, valor, *, pessoa: str = "", client_request_id: str | None = None,
+                        gateway: gateways.GatewayPix | None = None):
+    """Dinheiro e cartão entram pagos. O Pix gera a cobrança e fica pendente até o gateway confirmar."""
+    if client_request_id:
+        feito = env["rest.pagamento"].search(Filter.eq("client_request_id", client_request_id), limit=1)
+        if feito:
+            return feito
+    comanda = _comanda_aberta(env, comanda_id)
+    if forma not in ("dinheiro", "cartao_credito", "cartao_debito", "pix"):
+        raise RestauranteErro("Escolha dinheiro, cartão ou Pix.")
+    valor = _d(valor).quantize(CENT, ROUND_HALF_UP)
+    if valor <= 0:
+        raise RestauranteErro("O valor precisa ser maior que zero.")
+    c = conta(env, comanda_id)
+    if c["total"] <= 0:
+        raise RestauranteErro("A conta está zerada.")
+    if valor > c["restante"]:
+        raise RestauranteErro(f"O valor passa do que falta pagar (R$ {c['restante']}).")
+    agora = clock.now()
+    vals = {"comanda_id": comanda.id, "forma": forma, "valor": valor, "pessoa": pessoa or None,
+            "client_request_id": client_request_id or None, "criado_em": agora}
+    if forma == "pix":
+        gw = gateway or gateways.do_ambiente(env)
+        if gw is None:
+            raise RestauranteErro("O Pix está desligado. Escolha o gateway em Configurações › Restaurante.")
+        ref = client_request_id or f"{comanda.id}-{len(_pagamentos(env, comanda_id)) + 1}"
+        try:
+            cob = gw.criar(valor, f"Comanda {comanda.nome}", str(ref))
+        except gateways.GatewayErro as exc:
+            raise RestauranteErro(str(exc)) from None
+        vals.update({"estado": "pendente", "pix_id": cob["id"], "pix_copia_cola": cob["copia_cola"]})
+    else:
+        vals.update({"estado": "pago", "pago_em": agora})
+    return env["rest.pagamento"].create(vals)
+
+
+def confirmar_pix(env, pagamento_id, gateway: gateways.GatewayPix | None = None) -> bool:
+    """Pergunta ao gateway e, se pago, baixa o pagamento. Repetir é seguro. Devolve se está pago."""
+    p = env["rest.pagamento"].browse([pagamento_id])
+    if not p or p.forma != "pix":
+        raise RestauranteErro("Pagamento Pix não encontrado.")
+    if p.estado == "pago":
+        return True
+    if p.estado == "cancelado":
+        raise RestauranteErro("Este Pix foi cancelado.")
+    gw = gateway or gateways.do_ambiente(env)
+    if gw is None:
+        raise RestauranteErro("O Pix está desligado. Escolha o gateway em Configurações › Restaurante.")
+    try:
+        quitou = gw.pago(p.pix_id)
+    except gateways.GatewayErro as exc:
+        raise RestauranteErro(str(exc)) from None
+    if quitou:
+        p.write({"estado": "pago", "pago_em": clock.now()})
+    return quitou
+
+
+def confirmar_pix_por_codigo(env, pix_id: str, gateway=None) -> bool:
+    """Para o aviso do gateway: acha o pagamento pelo código e confere. Código desconhecido não faz nada."""
+    p = env["rest.pagamento"].search(Filter.eq("pix_id", pix_id), limit=1)
+    return confirmar_pix(env, p.id, gateway) if p else False
+
+
+def cancelar_pagamento(env, pagamento_id) -> None:
+    """Só cancela o que ainda não foi pago (Pix pendente). Pagamento recebido não se apaga aqui."""
+    p = env["rest.pagamento"].browse([pagamento_id])
+    if not p:
+        raise RestauranteErro("Pagamento não encontrado.")
+    _comanda_aberta(env, p.comanda_id)
+    if p.estado == "pago":
+        raise RestauranteErro("Este pagamento já foi recebido e não pode ser cancelado aqui.")
+    p.write({"estado": "cancelado"})

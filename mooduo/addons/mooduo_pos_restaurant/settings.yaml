@@ -21,3 +21,34 @@ sections:
             type: bool
             scope: company
             default: true
+      - key: pix
+        label: Pix (Mercado Pago)
+        settings:
+          - key: restaurante.pix_gateway
+            label: Gateway de Pix
+            help: Em Nenhum o Pix fica desligado na conta.
+            type: select
+            scope: company
+            default: nenhum
+            options:
+              - [nenhum, "Nenhum"]
+              - [mercadopago, "Mercado Pago"]
+          - key: restaurante.pix_token
+            label: Token de acesso (Mercado Pago)
+            help: Use um token exclusivo do Mooduo. Fica só nesta empresa.
+            type: str
+            scope: company
+            max_length: 300
+          - key: restaurante.pix_email
+            label: E-mail do pagador padrão
+            help: O gateway exige um e-mail; use o da loja.
+            type: str
+            scope: company
+            max_length: 120
+          - key: restaurante.pix_webhook
+            label: Segredo do aviso de pagamento
+            help: "Vai no fim do endereço de aviso: /api/restaurante/pix/aviso/EMPRESA/SEGREDO"
+            type: str
+            scope: company
+            max_length: 80
+

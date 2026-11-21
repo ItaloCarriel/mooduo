@@ -123,6 +123,10 @@ def test_envio_cancelamento_e_fechamento(make_env):
         with pytest.raises(R.RestauranteErro, match="itens já preparados"):
             R.cancelar_comanda(env, cmd.id, motivo="cliente foi embora")
         env["rest.comanda_item"].browse([l1.id]).write({"estado": "entregue"})
+        with pytest.raises(R.RestauranteErro, match="Falta pagar"):
+            R.fechar_comanda(env, cmd.id)
+        from mooduo.addons.mooduo_pos_restaurant import conta as CT
+        CT.registrar_pagamento(env, cmd.id, "dinheiro", CT.conta(env, cmd.id)["restante"])
         fechada = R.fechar_comanda(env, cmd.id)
         assert fechada.estado == "fechada" and fechada.fechada_em is not None
         with pytest.raises(R.RestauranteErro, match="não está aberta"):
@@ -200,7 +204,9 @@ def test_fila_por_estacao_e_andamento_do_item(make_env):
         assert not [i for i in R.fila_kds(env) if i["comanda"] == cmd.nome]   # saiu da tela da cozinha
         with pytest.raises(R.RestauranteErro, match="desconhecida"):
             R.mover_item(env, l1.id, "explodir")
-        R.fechar_comanda(env, cmd.id)                                     # tudo entregue: agora fecha
+        from mooduo.addons.mooduo_pos_restaurant import conta as CT
+        CT.registrar_pagamento(env, cmd.id, "dinheiro", CT.conta(env, cmd.id)["restante"])
+        R.fechar_comanda(env, cmd.id)                                     # tudo entregue e pago: agora fecha
 
 
 def test_item_novo_nao_aparece_e_cancelado_some_da_fila(make_env):
@@ -277,3 +283,187 @@ def test_kds_web_pagina_dados_acoes_e_websocket():
         pagina = c.get(f"/restaurante/{cid_cmd}/lancar")
         assert pagina.status_code == 200 and f"Prato web {suf}" in pagina.text
         c.post(f"/restaurante/{cid_cmd}/cancelar", data={"motivo": "teste web"})
+
+
+# ---------------------------------------------------------------- incremento 3: conta, divisão e Pix
+def _conta_de_100(env, nome="Mesa P", tipo="salao"):
+    item = env["rest.item"].create({"nome": f"Prato {nome}", "preco": "50"})
+    cmd = (R.abrir_comanda(env, mesa_id=_mesa(env, nome).id) if tipo == "salao"
+           else R.abrir_comanda(env, tipo=tipo, cliente_nome="Ana"))
+    R.adicionar_item(env, cmd.id, item.id, quantidade=2)
+    return cmd
+
+
+def test_taxa_de_servico_so_no_salao_e_recusavel(make_env):
+    from mooduo.addons.mooduo_pos_restaurant import conta as CT
+
+    with make_env("A") as env:
+        cmd = _conta_de_100(env)
+        c = CT.conta(env, cmd.id)
+        assert c["subtotal"] == D("100.00") and c["taxa_pct"] == D("10") and c["taxa"] == D("10.00") and c["total"] == D("110.00")
+        CT.definir_taxa(env, cmd.id, 0)                                       # o cliente recusou
+        assert CT.conta(env, cmd.id)["total"] == D("100.00")
+        with pytest.raises(R.RestauranteErro, match="entre 0 e 30"):
+            CT.definir_taxa(env, cmd.id, 50)
+        retirada = _conta_de_100(env, "x", tipo="retirada")
+        assert CT.conta(env, retirada.id)["taxa"] == D("0")                    # retirada não cobra taxa
+        CT.definir_taxa(env, cmd.id, 12)
+        CT.registrar_pagamento(env, cmd.id, "dinheiro", "10")
+        with pytest.raises(R.RestauranteErro, match="já tem pagamento"):
+            CT.definir_taxa(env, cmd.id, 0)
+
+
+def test_divisao_igual_reparte_os_centavos_e_pagamento_parcial(make_env):
+    from mooduo.addons.mooduo_pos_restaurant import conta as CT
+
+    with make_env("A") as env:
+        cmd = _conta_de_100(env, "M7")
+        CT.definir_taxa(env, cmd.id, 0)
+        partes = CT.dividir_igual(env, cmd.id, 3)
+        assert partes == [D("33.34"), D("33.33"), D("33.33")] and sum(partes) == D("100.00")
+        with pytest.raises(R.RestauranteErro, match="entre 2 e 30"):
+            CT.dividir_igual(env, cmd.id, 1)
+        for i, v in enumerate(partes):
+            CT.registrar_pagamento(env, cmd.id, "cartao_credito", v, pessoa=f"P{i}")
+        assert CT.conta(env, cmd.id)["restante"] == D("0") and CT.conta(env, cmd.id)["pago"] == D("100.00")
+        with pytest.raises(R.RestauranteErro, match="passa do que falta"):
+            CT.registrar_pagamento(env, cmd.id, "dinheiro", "0.01")
+        with pytest.raises(R.RestauranteErro, match="Não há nada a dividir"):
+            CT.dividir_igual(env, cmd.id, 2)
+        with pytest.raises(R.RestauranteErro, match="maior que zero"):
+            CT.registrar_pagamento(env, cmd.id, "dinheiro", "0")
+
+
+def test_pagamento_idempotente_e_cancelamento_da_comanda_com_pagamento(make_env):
+    from mooduo.addons.mooduo_pos_restaurant import conta as CT
+
+    with make_env("A") as env:
+        cmd = _conta_de_100(env, "M8")
+        CT.definir_taxa(env, cmd.id, 0)
+        a = CT.registrar_pagamento(env, cmd.id, "dinheiro", "40", client_request_id="pg-1")
+        b = CT.registrar_pagamento(env, cmd.id, "dinheiro", "40", client_request_id="pg-1")   # reenvio do terminal
+        assert a.id == b.id and CT.conta(env, cmd.id)["pago"] == D("40.00")
+        with pytest.raises(R.RestauranteErro, match="pagamento recebido"):
+            R.cancelar_comanda(env, cmd.id, motivo="desistiu")
+        with pytest.raises(R.RestauranteErro, match="já foi recebido"):
+            CT.cancelar_pagamento(env, a.id)
+
+
+def test_pix_pendente_confirma_uma_vez_e_trava_o_fechamento(make_env):
+    from mooduo.addons.mooduo_pos_restaurant import conta as CT
+    from mooduo.addons.mooduo_pos_restaurant import gateways as GW
+
+    gw = GW.Mock()
+    with make_env("A") as env:
+        cmd = _conta_de_100(env, "M9")
+        CT.definir_taxa(env, cmd.id, 0)
+        with pytest.raises(R.RestauranteErro, match="Pix está desligado"):
+            CT.registrar_pagamento(env, cmd.id, "pix", "100")                  # sem gateway nas configurações
+        pix = CT.registrar_pagamento(env, cmd.id, "pix", "100", gateway=gw, client_request_id="px-1")
+        assert pix.estado == "pendente" and pix.pix_id and pix.pix_copia_cola.startswith("0002")
+        assert CT.conta(env, cmd.id)["pendente"] == D("100.00") and CT.conta(env, cmd.id)["restante"] == D("0")
+        assert CT.registrar_pagamento(env, cmd.id, "pix", "100", gateway=gw, client_request_id="px-1").id == pix.id
+        for i in env["rest.comanda_item"].search(Filter.eq("comanda_id", cmd.id)):
+            i.write({"estado": "entregue"})
+        with pytest.raises(R.RestauranteErro, match="Pix aguardando"):
+            R.fechar_comanda(env, cmd.id)
+        assert CT.confirmar_pix(env, pix.id, gateway=gw) is False              # o gateway ainda não recebeu
+        GW.Mock.marcar_pago(pix.pix_id)
+        assert CT.confirmar_pix(env, pix.id, gateway=gw) is True
+        assert CT.confirmar_pix(env, pix.id, gateway=gw) is True               # repetir não paga duas vezes
+        assert CT.conta(env, cmd.id)["pago"] == D("100.00")
+        assert R.fechar_comanda(env, cmd.id).estado == "fechada"
+        assert CT.confirmar_pix_por_codigo(env, "nao-existe", gateway=gw) is False
+
+
+def test_pix_cancelado_libera_o_valor_e_comanda_cancelada_cancela_o_pix(make_env):
+    from mooduo.addons.mooduo_pos_restaurant import conta as CT
+    from mooduo.addons.mooduo_pos_restaurant import gateways as GW
+
+    with make_env("A") as env:
+        cmd = _conta_de_100(env, "M10")
+        CT.definir_taxa(env, cmd.id, 0)
+        pix = CT.registrar_pagamento(env, cmd.id, "pix", "60", gateway=GW.Mock())
+        CT.cancelar_pagamento(env, pix.id)
+        assert CT.conta(env, cmd.id)["restante"] == D("100.00")
+        with pytest.raises(R.RestauranteErro, match="foi cancelado"):
+            CT.confirmar_pix(env, pix.id, gateway=GW.Mock())
+        outro = CT.registrar_pagamento(env, cmd.id, "pix", "60", gateway=GW.Mock(), client_request_id="px-2")
+        R.cancelar_comanda(env, cmd.id, motivo="desistiu")
+        assert env["rest.pagamento"].browse([outro.id]).estado == "cancelado"
+
+
+def test_mercado_pago_monta_a_cobranca_e_confere_o_status():
+    import io
+    import json
+    import urllib.error
+
+    from mooduo.addons.mooduo_pos_restaurant import gateways as GW
+
+    vistos = []
+
+    class Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def abrir(req, timeout):
+        vistos.append(req)
+        if req.method == "POST":
+            return Resp(json.dumps({"id": 123, "point_of_interaction": {"transaction_data": {"qr_code": "000201PIX"}}}).encode())
+        return Resp(json.dumps({"status": "approved"}).encode())
+
+    mp = GW.MercadoPago("TOKEN", "loja@exemplo.com", abrir=abrir)
+    r = mp.criar(D("12.50"), "Comanda C1", "ref-1")
+    assert r == {"id": "123", "copia_cola": "000201PIX"}
+    corpo = json.loads(vistos[0].data)
+    assert corpo["transaction_amount"] == 12.5 and corpo["payment_method_id"] == "pix" and corpo["external_reference"] == "ref-1"
+    assert vistos[0].get_header("Authorization") == "Bearer TOKEN" and vistos[0].get_header("X-idempotency-key") == "ref-1"
+    assert mp.pago("123") is True and vistos[1].full_url.endswith("/v1/payments/123")
+    with pytest.raises(GW.GatewayErro, match="token"):
+        GW.MercadoPago("", "a@b.c")
+
+    def cai(req, timeout):
+        raise urllib.error.URLError("sem rede")
+
+    with pytest.raises(GW.GatewayErro, match="Sem conexão"):
+        GW.MercadoPago("T", "a@b.c", abrir=cai).pago("1")
+
+
+def test_conta_web_e_aviso_do_gateway():
+    import datetime as dt
+
+    from fastapi.testclient import TestClient
+
+    from mooduo import db
+    from mooduo.addons.mooduo_pos_restaurant import conta as CT
+    from mooduo.addons.mooduo_pos_restaurant import gateways as GW
+    from mooduo.addons.mooduo_settings.models import set_values
+    from mooduo.seed import ADMIN_PASSWORD
+    from mooduo.web.app import app
+
+    with db.init_pool().connection() as conn:
+        cid = conn.execute("SELECT company_id FROM core_user WHERE login = 'admin'").fetchone()[0]
+    suf = dt.datetime.now().strftime("%H%M%S%f")
+    with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
+        set_values(env, {"restaurante.pix_webhook": f"seg{suf}"})
+        item = env["rest.item"].create({"nome": f"Prato conta {suf}", "preco": "20"})
+        cmd = R.abrir_comanda(env, tipo="retirada", cliente_nome=f"Cli {suf}")
+        R.adicionar_item(env, cmd.id, item.id, quantidade=2)
+        pix = CT.registrar_pagamento(env, cmd.id, "pix", "10", gateway=GW.Mock(), client_request_id=f"w{suf}")
+        cmd_id, pix_id, pix_ref = str(cmd.id), str(pix.id), pix.pix_id
+    with TestClient(app) as c:
+        assert c.post(f"/api/restaurante/pix/aviso/{cid}/errado", json={"data": {"id": pix_ref}}).status_code == 403
+        assert c.post(f"/api/restaurante/pix/aviso/{cid}/seg{suf}", json={"data": {"id": "desconhecido"}}).json() == {"ok": True}
+        assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
+        pagina = c.get(f"/restaurante/{cmd_id}/conta?dividir=3")
+        assert pagina.status_code == 200 and "Pix copia e cola" in pagina.text and "Pessoa 3" in pagina.text
+        assert "Conta e pagamento" in c.get(f"/restaurante/{cmd_id}").text
+        c.post(f"/restaurante/{cmd_id}/conta/pagar", data={"forma": "dinheiro", "valor": "30"})
+        assert "Pago" in c.get(f"/restaurante/{cmd_id}/conta").text
+        erro = c.post(f"/restaurante/{cmd_id}/conta/pagar", data={"forma": "dinheiro", "valor": "999"}, follow_redirects=True)
+        assert "passa do que falta" in erro.text
+        assert "Pix está desligado" in c.post(f"/restaurante/{cmd_id}/conta/pix/{pix_id}/verificar",
+                                              follow_redirects=True).text

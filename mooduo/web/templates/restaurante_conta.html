@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}Conta — {{ comanda.nome }}{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/static/restaurante.css">
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Comandas', '/restaurante'), (comanda.nome, '/restaurante/' ~ comanda.id), ('Conta e pagamento', None)]) }}
+  </div>
+  {% if comanda.estado == 'aberta' %}
+  <div class="o-cp-right">
+    <form method="post" action="/restaurante/{{ comanda.id }}/fechar"><button class="o-btn o-btn-primary" type="submit">Fechar comanda</button></form>
+  </div>
+  {% endif %}
+</div>
+
+<div class="o-content rest-conta">
+  <section aria-label="Resumo da conta">
+    <div class="rest-linha"><span>Itens</span><span class="rest-sub">{{ c.subtotal|brl }}</span></div>
+    <div class="rest-linha"><span>Taxa de serviço ({{ c.taxa_pct|float|round(2) }}%)</span><span class="rest-sub">{{ c.taxa|brl }}</span></div>
+    <div class="rest-linha"><b>Total</b><b class="rest-sub">{{ c.total|brl }}</b></div>
+    <div class="rest-linha"><span>Pago</span><span class="rest-sub">{{ c.pago|brl }}</span></div>
+    {% if c.pendente > 0 %}<div class="rest-linha"><span>Pix aguardando</span><span class="rest-sub">{{ c.pendente|brl }}</span></div>{% endif %}
+    <div class="rest-linha"><b>Falta pagar</b><b class="rest-sub">{{ c.restante|brl }}</b></div>
+
+    {% if comanda.estado == 'aberta' %}
+    <form class="rest-form" method="post" action="/restaurante/{{ comanda.id }}/conta/taxa">
+      <label for="taxa">Taxa de serviço (%) — o cliente pode recusar (0)</label>
+      <input id="taxa" name="taxa" inputmode="decimal" value="{{ c.taxa_pct|float|round(2) }}">
+      <button class="o-btn o-btn-secondary" type="submit">Aplicar</button>
+    </form>
+    {% endif %}
+  </section>
+
+  <section aria-label="Pagamentos">
+    <h3>Pagamentos</h3>
+    {% for p in pagamentos %}
+    <div class="rest-linha {{ 'rest-cancelado' if p.estado == 'cancelado' }}">
+      <span>{{ {'dinheiro': 'Dinheiro', 'cartao_credito': 'Crédito', 'cartao_debito': 'Débito', 'pix': 'Pix'}[p.forma] }}{% if p.pessoa %} · {{ p.pessoa }}{% endif %}</span>
+      <span class="o-badge">{{ {'pendente': 'Aguardando', 'pago': 'Pago', 'cancelado': 'Cancelado'}[p.estado] }}</span>
+      <span class="rest-sub">{{ p.valor|brl }}</span>
+    </div>
+    {% if p.copia_cola %}
+    <div class="rest-pix">
+      <label for="pix-{{ p.id }}">Pix copia e cola</label>
+      <textarea id="pix-{{ p.id }}" readonly rows="3">{{ p.copia_cola }}</textarea>
+      <form method="post" action="/restaurante/{{ comanda.id }}/conta/pix/{{ p.id }}/verificar"><button class="o-btn o-btn-primary" type="submit">Verificar pagamento</button></form>
+      <form method="post" action="/restaurante/{{ comanda.id }}/conta/pagamento/{{ p.id }}/cancelar"><button class="o-btn o-btn-link" type="submit">Cancelar Pix</button></form>
+    </div>
+    {% endif %}
+    {% else %}
+    <p class="o-muted">Nenhum pagamento ainda.</p>
+    {% endfor %}
+
+    {% if comanda.estado == 'aberta' and c.restante > 0 %}
+    <h3>Receber</h3>
+    <form class="rest-form" method="post" action="/restaurante/{{ comanda.id }}/conta/pagar">
+      <label for="forma">Forma</label>
+      <select id="forma" name="forma">
+        <option value="dinheiro">Dinheiro</option>
+        <option value="cartao_credito">Cartão de crédito</option>
+        <option value="cartao_debito">Cartão de débito</option>
+        {% if pix_ligado %}<option value="pix">Pix</option>{% endif %}
+      </select>
+      <label for="valor">Valor</label>
+      <input id="valor" name="valor" inputmode="decimal" value="{{ c.restante }}" required>
+      <label for="pessoa">Quem paga (opcional)</label>
+      <input id="pessoa" name="pessoa" maxlength="60">
+      <button class="o-btn o-btn-primary" type="submit">Registrar</button>
+    </form>
+
+    <h3>Dividir a conta</h3>
+    <form class="rest-form" method="get" action="/restaurante/{{ comanda.id }}/conta">
+      <label for="dividir">Entre quantas pessoas</label>
+      <input id="dividir" type="number" name="dividir" min="2" max="30" value="{{ dividir or 2 }}">
+      <button class="o-btn o-btn-secondary" type="submit">Calcular</button>
+    </form>
+    {% if aviso %}<p class="o-field-error">{{ aviso }}</p>{% endif %}
+    {% for v in partes %}
+    <form class="rest-linha" method="post" action="/restaurante/{{ comanda.id }}/conta/pagar">
+      <span>Pessoa {{ loop.index }}</span>
+      <input type="hidden" name="valor" value="{{ v }}">
+      <input type="hidden" name="pessoa" value="Pessoa {{ loop.index }}">
+      <select name="forma" aria-label="Forma da pessoa {{ loop.index }}">
+        <option value="dinheiro">Dinheiro</option><option value="cartao_credito">Crédito</option>
+        <option value="cartao_debito">Débito</option>{% if pix_ligado %}<option value="pix">Pix</option>{% endif %}
+      </select>
+      <span class="rest-sub">{{ v|brl }}</span>
+      <button class="o-btn o-btn-secondary" type="submit">Receber</button>
+    </form>
+    {% endfor %}
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

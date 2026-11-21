@@ -12,6 +12,9 @@ TIPOS_COMANDA = [("salao", "Salão"), ("retirada", "Retirada"), ("delivery", "De
 ESTADOS_COMANDA = [("aberta", "Aberta"), ("fechada", "Fechada"), ("cancelada", "Cancelada")]
 ESTADOS_ITEM = [("novo", "Novo"), ("enviado", "Enviado à cozinha"), ("preparando", "Preparando"),
                 ("pronto", "Pronto"), ("entregue", "Entregue"), ("cancelado", "Cancelado")]
+FORMAS_PAGAMENTO = [("dinheiro", "Dinheiro"), ("cartao_credito", "Cartão de crédito"),
+                    ("cartao_debito", "Cartão de débito"), ("pix", "Pix")]
+ESTADOS_PAGAMENTO = [("pendente", "Pendente"), ("pago", "Pago"), ("cancelado", "Cancelado")]
 ESTACOES = [("cozinha", "Cozinha"), ("bar", "Bar"), ("sobremesa", "Sobremesa"), ("nenhuma", "Sem estação")]
 
 
@@ -119,7 +122,31 @@ class Comanda(_Empresa):
     motivo_cancelamento = fields.Text("Motivo do cancelamento")
     observacao = fields.Text("Observação")
     total = fields.Monetary("Total", default=0)       # calculado pelo serviço; somente leitura na tela
+    taxa_servico_pct = fields.Numeric("Taxa de serviço (%)", digits=(5, 2),
+                                      help="Vazio: a comanda de salão usa a taxa da empresa. 0: o cliente recusou.")
     item_ids = fields.One2many("rest.comanda_item", "comanda_id", "Itens", editable=True)
+    pagamento_ids = fields.One2many("rest.pagamento", "comanda_id", "Pagamentos", editable=True)
+
+
+class Pagamento(_Empresa):
+    """Um pagamento da conta (a divisão cria vários). O Pix nasce pendente e vira pago pela confirmação do gateway."""
+
+    _name = "rest.pagamento"
+    _description = "Pagamento da comanda"
+    _order = "criado_em, id"
+    _rec_name = "pessoa"
+    _embedded = True
+
+    comanda_id = fields.Many2one("rest.comanda", "Comanda", required=True)
+    forma = fields.Selection(FORMAS_PAGAMENTO, "Forma", required=True)
+    valor = fields.Monetary("Valor", required=True, default=0)
+    pessoa = fields.Char("Quem paga")
+    estado = fields.Selection(ESTADOS_PAGAMENTO, "Situação", required=True, default="pendente")
+    client_request_id = fields.Char("Chave do terminal")
+    pix_id = fields.Char("Código no gateway")
+    pix_copia_cola = fields.Text("Pix copia e cola")
+    criado_em = fields.Datetime("Criado em")
+    pago_em = fields.Datetime("Pago em")
 
 
 class ComandaItem(_Empresa):

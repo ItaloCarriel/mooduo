@@ -190,7 +190,7 @@ def cancelar_item(env, linha_id, *, motivo: str = "", gerente: bool = False):
 
 
 def fechar_comanda(env, comanda_id):
-    """Fecha a comanda sem item pendente de entrega (a conta e o pagamento entram no incremento 3)."""
+    """Fecha a comanda com tudo entregue e a conta quitada (taxa de serviço incluída)."""
     comanda = _comanda_aberta(env, comanda_id)
     itens = env["rest.comanda_item"].search(Filter.eq("comanda_id", comanda.id), limit=2000)
     vivos = [i for i in itens if i.estado != "cancelado"]
@@ -199,6 +199,13 @@ def fechar_comanda(env, comanda_id):
     pendentes = [i for i in vivos if i.estado != "entregue"]
     if pendentes:
         raise RestauranteErro(f"Há {len(pendentes)} item(ns) ainda não entregue(s).")
+    from .conta import conta
+
+    c = conta(env, comanda.id)
+    if c["pendente"] > 0:
+        raise RestauranteErro("Há Pix aguardando confirmação.")
+    if c["a_pagar"] > 0:
+        raise RestauranteErro(f"Falta pagar R$ {c['a_pagar']} da conta.")
     comanda.write({"estado": "fechada", "fechada_em": clock.now()})
     return comanda
 
@@ -210,6 +217,12 @@ def cancelar_comanda(env, comanda_id, *, motivo: str):
     itens = env["rest.comanda_item"].search(Filter.eq("comanda_id", comanda.id), limit=2000)
     if any(i.estado in ("preparando", "pronto", "entregue") for i in itens):
         raise RestauranteErro("Há itens já preparados: cancele-os com o gerente antes.")
+    pagamentos = list(env["rest.pagamento"].search(Filter.eq("comanda_id", comanda.id), limit=500))
+    if any(p.estado == "pago" for p in pagamentos):
+        raise RestauranteErro("Já há pagamento recebido nesta comanda. Estorne-o antes de cancelar.")
+    for p in pagamentos:
+        if p.estado == "pendente":
+            p.write({"estado": "cancelado"})
     for i in itens:
         if i.estado != "cancelado":
             i.write({"estado": "cancelado", "motivo_cancelamento": motivo.strip()})

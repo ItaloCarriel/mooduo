@@ -81,3 +81,35 @@ sections:
             type: str
             scope: company
             max_length: 200
+      - key: ifood
+        label: iFood
+        settings:
+          - key: restaurante.ifood_ativo
+            label: Receber pedidos do iFood
+            help: Liga a busca de pedidos a cada 30 segundos. Exige as credenciais abaixo.
+            type: bool
+            scope: company
+            default: false
+          - key: restaurante.ifood_client_id
+            label: Client ID do aplicativo
+            type: str
+            scope: company
+            max_length: 120
+          - key: restaurante.ifood_client_secret
+            label: Client Secret do aplicativo
+            help: Fica só nesta empresa.
+            type: str
+            scope: company
+            max_length: 200
+          - key: restaurante.ifood_merchant_id
+            label: Código da loja no iFood (merchant)
+            help: Só os pedidos dessa loja entram.
+            type: str
+            scope: company
+            max_length: 80
+          - key: restaurante.ifood_confirmar_auto
+            label: Confirmar o pedido automaticamente
+            help: Desligado, o atendente confirma na tela do iFood em até 8 minutos.
+            type: bool
+            scope: company
+            default: false

@@ -13,7 +13,7 @@ ESTADOS_COMANDA = [("aberta", "Aberta"), ("fechada", "Fechada"), ("cancelada", "
 ESTADOS_ITEM = [("novo", "Novo"), ("enviado", "Enviado à cozinha"), ("preparando", "Preparando"),
                 ("pronto", "Pronto"), ("entregue", "Entregue"), ("cancelado", "Cancelado")]
 FORMAS_PAGAMENTO = [("dinheiro", "Dinheiro"), ("cartao_credito", "Cartão de crédito"),
-                    ("cartao_debito", "Cartão de débito"), ("pix", "Pix")]
+                    ("cartao_debito", "Cartão de débito"), ("pix", "Pix"), ("online", "Pago online (aplicativo)")]
 ESTADOS_PAGAMENTO = [("pendente", "Pendente"), ("pago", "Pago"), ("cancelado", "Cancelado")]
 ESTACOES = [("cozinha", "Cozinha"), ("bar", "Bar"), ("sobremesa", "Sobremesa"), ("nenhuma", "Sem estação")]
 
@@ -74,6 +74,7 @@ class ItemCardapio(_Empresa):
     produto_id = fields.Many2one("core.produto", "Produto no estoque", check_company=True,
                                  help="Opcional: liga o item ao produto para baixa de estoque e fiscal.")
     descricao = fields.Text("Descrição")
+    codigo_ifood = fields.Char("Código no iFood", help="O código do item (codPDV) no catálogo do iFood. O pedido do iFood usa para achar o prato.")
     preco = fields.Monetary("Preço", required=True, default=0)
     estacao = fields.Selection(ESTACOES, "Estação de preparo", required=True, default="cozinha")
     disponivel = fields.Boolean("Disponível", default=True, help="Desmarque quando acabar o ingrediente.")
@@ -172,7 +173,7 @@ class ComandaItem(_Empresa):
     preco_unitario = fields.Monetary("Preço unitário", default=0)
     modificadores = fields.Json("Modificadores escolhidos")
     observacao = fields.Char("Observação")
-    origem = fields.Selection([("equipe", "Equipe"), ("cliente", "Cliente pelo QR")], "Origem", required=True,
+    origem = fields.Selection([("equipe", "Equipe"), ("cliente", "Cliente pelo QR"), ("ifood", "iFood")], "Origem", required=True,
                               default="equipe")
     estado = fields.Selection(ESTADOS_ITEM, "Estado", required=True, default="novo")
     motivo_cancelamento = fields.Char("Motivo do cancelamento")
@@ -196,3 +197,51 @@ def _mesa_hook(model, vals, rec):
 
 Comanda._vals_hooks.append(_comanda_hook)
 Mesa._vals_hooks.append(_mesa_hook)
+
+
+ESTADOS_IFOOD = [("PLACED", "Novo"), ("CONFIRMED", "Confirmado"), ("READY_TO_PICKUP", "Pronto"), ("DISPATCHED", "Despachado"),
+                 ("CONCLUDED", "Concluído"), ("CANCELLED", "Cancelado")]
+
+
+class IfoodPedido(_Empresa):
+    """O pedido do iFood e a comanda que ele gerou. O código do iFood é único por empresa (nada entra duas vezes)."""
+
+    _name = "rest.ifood_pedido"
+    _description = "Pedido do iFood"
+    _order = "recebido_em desc"
+    _rec_name = "display_id"
+
+    ifood_id = fields.Char("Código do pedido", required=True)
+    display_id = fields.Char("Número", help="O número curto que a loja e o cliente veem.")
+    comanda_id = fields.Many2one("rest.comanda", "Comanda", check_company=True)
+    estado = fields.Selection(ESTADOS_IFOOD, "Situação no iFood", required=True, default="PLACED")
+    tipo = fields.Selection([("DELIVERY", "Entrega"), ("TAKEOUT", "Retirada")], "Tipo", required=True, default="DELIVERY")
+    entregue_por = fields.Char("Entrega feita por")
+    cliente_nome = fields.Char("Cliente")
+    telefone = fields.Char("Telefone")
+    endereco = fields.Text("Endereço de entrega")
+    observacao = fields.Text("Observação")
+    total_itens = fields.Monetary("Itens", default=0)
+    taxa_entrega = fields.Monetary("Taxa de entrega", default=0)
+    beneficios = fields.Monetary("Cupons", default=0)
+    total_ifood = fields.Monetary("Total do iFood", default=0)
+    pago_online = fields.Monetary("Pago pelo aplicativo", default=0)
+    a_cobrar = fields.Monetary("A cobrar na entrega", default=0)
+    sem_codigo = fields.Integer("Itens sem código no cardápio", default=0)
+    recebido_em = fields.Datetime("Recebido em")
+    confirmar_ate = fields.Datetime("Confirmar até", help="O iFood cancela o pedido que não for confirmado em 8 minutos.")
+    erro = fields.Text("Último erro")
+
+
+class IfoodEvento(_Empresa):
+    """Evento já tratado: o mesmo evento reenviado pelo iFood não faz nada de novo."""
+
+    _name = "rest.ifood_evento"
+    _description = "Evento do iFood tratado"
+    _order = "recebido_em desc"
+    _rec_name = "codigo"
+
+    evento_id = fields.Char("Código do evento", required=True)
+    codigo = fields.Char("Tipo")
+    pedido_ifood = fields.Char("Pedido")
+    recebido_em = fields.Datetime("Recebido em")

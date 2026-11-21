@@ -46,3 +46,13 @@
 @media print { .o-control-panel, .o-navbar, header.o-menu-brand { display: none !important; } .qr-folhas { grid-template-columns: repeat(2, 1fr); } }
 .mesa-publica { max-width: 560px; width: 100%; margin: 0 auto; padding: 16px; }
 .mesa-aviso { background: #ecfdf5; border: 1px solid #1a7f4b; border-radius: 8px; padding: 10px 12px; }
+.ifood-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; align-items: start; }
+.ifood-pedido { border: 1px solid var(--o-border, #d1d5db); border-left: 6px solid #9ca3af; border-radius: 10px; padding: 12px; background: var(--o-surface, #fff); display: grid; gap: 4px; }
+.ifood-pedido header { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.ifood-pedido p { margin: 0; }
+.ifood-placed { border-left-color: #2563eb; }
+.ifood-confirmed { border-left-color: #d97706; }
+.ifood-ready_to_pickup, .ifood-dispatched { border-left-color: #1a7f4b; }
+.ifood-cancelled { opacity: .6; }
+.ifood-prazo { margin-left: auto; font-weight: 600; }
+.ifood-urgente { color: #b91c1c; }

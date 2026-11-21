@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Pedidos do iFood{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/static/restaurante.css">
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Comandas', '/restaurante'), ('iFood', None)]) }}
+  </div>
+  <div class="o-cp-right">
+    {% if ligado %}
+    <form method="post" action="/restaurante/ifood/sincronizar"><button class="o-btn o-btn-secondary" type="submit">Buscar agora</button></form>
+    {% endif %}
+  </div>
+</div>
+<div class="o-content">
+  {% if not ligado %}
+  <p class="o-muted">O iFood está desligado. Informe as credenciais e ligue em Configurações › Restaurante › iFood.</p>
+  {% endif %}
+  <div class="ifood-lista">
+    {% for p in pedidos %}
+    <article class="ifood-pedido ifood-{{ p.estado|lower }}">
+      <header>
+        <strong>#{{ p.numero }}</strong>
+        <span class="o-badge">{{ {'PLACED': 'Novo', 'CONFIRMED': 'Confirmado', 'READY_TO_PICKUP': 'Pronto', 'DISPATCHED': 'Despachado', 'CONCLUDED': 'Concluído', 'CANCELLED': 'Cancelado'}[p.estado] }}</span>
+        <span>{{ 'Entrega' if p.tipo == 'DELIVERY' else 'Retirada' }}{% if p.tipo == 'DELIVERY' %} · {{ 'entrega própria' if p.entrega_propria else 'entregador do iFood' }}{% endif %}</span>
+        {% if p.minutos is not none %}<span class="ifood-prazo {{ 'ifood-urgente' if p.minutos < 3 }}">{{ [p.minutos, 0]|max }} min para confirmar</span>{% endif %}
+      </header>
+      <p>{{ p.cliente }}{% if p.telefone %} · {{ p.telefone }}{% endif %}</p>
+      {% if p.endereco %}<p class="o-muted">{{ p.endereco }}</p>{% endif %}
+      {% if p.obs %}<p class="kds-obs">Obs.: {{ p.obs }}</p>{% endif %}
+      <p>Itens {{ p.itens|brl }} · Entrega {{ p.taxa|brl }} · <b>Total {{ p.total|brl }}</b></p>
+      <p class="o-muted">Pago no aplicativo {{ p.online|brl }}{% if p.cobrar and p.cobrar|float > 0 %} · <b>Cobrar na entrega {{ p.cobrar|brl }}</b>{% endif %}</p>
+      {% if p.sem_codigo %}<p class="o-field-error">{{ p.sem_codigo }} item(ns) sem código no cardápio: entraram só pelo nome do iFood. Preencha o "Código no iFood" nos itens.</p>{% endif %}
+      {% if p.erro %}<p class="o-field-error">{{ p.erro }}</p>{% endif %}
+      <footer class="kds-acoes">
+        {% if p.estado == 'PLACED' %}<form method="post" action="/restaurante/ifood/{{ p.id }}/aceitar"><button class="o-btn o-btn-primary" type="submit">Confirmar e enviar à cozinha</button></form>{% endif %}
+        {% if p.estado == 'CONFIRMED' %}<form method="post" action="/restaurante/ifood/{{ p.id }}/pronto"><button class="o-btn o-btn-primary" type="submit">Pedido pronto</button></form>{% endif %}
+        {% if p.estado == 'READY_TO_PICKUP' and p.entrega_propria and p.tipo == 'DELIVERY' %}<form method="post" action="/restaurante/ifood/{{ p.id }}/despachar"><button class="o-btn o-btn-primary" type="submit">Saiu para entrega</button></form>{% endif %}
+        {% if p.comanda_id %}<a class="o-btn o-btn-secondary" href="/restaurante/{{ p.comanda_id }}">Abrir comanda</a>{% endif %}
+      </footer>
+    </article>
+    {% else %}
+    <p class="o-muted">Nenhum pedido do iFood ainda.</p>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

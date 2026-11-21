@@ -11,6 +11,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from .. import db
 from ..addons.mooduo_pos_restaurant import conta as CT
 from ..addons.mooduo_pos_restaurant import faturamento as FT
+from ..addons.mooduo_pos_restaurant import ifood as IF
 from ..addons.mooduo_pos_restaurant import salao as SL
 from ..addons.mooduo_pos_restaurant import servico as RS
 from ..addons.mooduo_pos_restaurant.servico import RestauranteErro
@@ -478,3 +479,68 @@ async def mesa_pedir(request: Request, cid: uuid.UUID, codigo: str):
         except RestauranteErro as exc:
             return _pagina_mesa(request, cid, codigo, env, mesa, erro=str(exc))
     return RedirectResponse(f"/m/{cid}/{codigo}?ok=1", status_code=303)
+
+
+# ------------------------------------------------------------------ iFood
+@router.get("/restaurante/ifood", response_class=HTMLResponse)
+def ifood_pagina(request: Request):
+    env_of, _fe, load_context, render, _toast = _web()
+    ctx = load_context(request)
+    from ..addons.mooduo_settings.models import get_value
+
+    with env_of(ctx) as env:
+        ligado = bool(get_value(env, "restaurante.ifood_ativo"))
+        agora = clock_now()
+        pedidos = []
+        for p in env["rest.ifood_pedido"].search(Filter.TRUE, order="recebido_em desc", limit=100):
+            falta = int((p.confirmar_ate - agora).total_seconds() // 60) if p.estado == "PLACED" and p.confirmar_ate else None
+            pedidos.append({"id": p.id, "numero": p.display_id, "estado": p.estado, "tipo": p.tipo, "cliente": p.cliente_nome or "",
+                            "telefone": p.telefone or "", "endereco": p.endereco or "", "obs": p.observacao or "",
+                            "total": p.total_ifood, "itens": p.total_itens, "online": p.pago_online, "cobrar": p.a_cobrar,
+                            "taxa": p.taxa_entrega, "sem_codigo": p.sem_codigo, "erro": p.erro or "",
+                            "comanda_id": p.comanda_id, "entrega_propria": p.entregue_por == "MERCHANT",
+                            "minutos": falta, "recebido": p.recebido_em})
+    return render(request, "restaurante_ifood.html", ctx, pedidos=pedidos, ligado=ligado)
+
+
+def clock_now():
+    from .. import clock
+
+    return clock.now()
+
+
+def _acao_ifood(request: Request, fn, ok: str):
+    env_of, friendly_error, load_context, _render, toast = _web()
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            fn(env)
+    except Exception as exc:  # noqa: BLE001
+        toast(request, "error", str(exc) if isinstance(exc, RestauranteErro) else friendly_error(exc))
+        return RedirectResponse("/restaurante/ifood", status_code=303)
+    toast(request, "success", ok)
+    return RedirectResponse("/restaurante/ifood", status_code=303)
+
+
+@router.post("/restaurante/ifood/sincronizar")
+def ifood_sincronizar(request: Request):
+    def f(env):
+        r = IF.sincronizar(env)
+        request.session["_ifood_resumo"] = r
+
+    return _acao_ifood(request, f, "Pedidos do iFood atualizados.")
+
+
+@router.post("/restaurante/ifood/{pid}/aceitar")
+def ifood_aceitar(request: Request, pid: uuid.UUID):
+    return _acao_ifood(request, lambda env: IF.aceitar(env, pid), "Pedido confirmado e enviado à cozinha.")
+
+
+@router.post("/restaurante/ifood/{pid}/pronto")
+def ifood_pronto(request: Request, pid: uuid.UUID):
+    return _acao_ifood(request, lambda env: IF.avisar_pronto(env, pid), "iFood avisado: pedido pronto.")
+
+
+@router.post("/restaurante/ifood/{pid}/despachar")
+def ifood_despachar(request: Request, pid: uuid.UUID):
+    return _acao_ifood(request, lambda env: IF.despachar(env, pid), "Pedido despachado.")

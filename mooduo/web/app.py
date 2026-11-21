@@ -149,6 +149,12 @@ def _scheduler_loop(interval: int, stop: threading.Event) -> None:
             tick_envio()
         except Exception:  # noqa: BLE001
             log.exception("envio das mensagens falhou")
+        try:                                   # restaurante: busca os pedidos do iFood (a cada 30 s por empresa)
+            from ..addons.mooduo_pos_restaurant.ifood import tick_ifood
+
+            tick_ifood()
+        except Exception:  # noqa: BLE001
+            log.exception("busca do iFood falhou")
 
 
 def run_relay(relay_once=None) -> dict:
@@ -639,6 +645,7 @@ APPS: list[dict] = [
          ("Comandas", "/restaurante"),
          ("Mapa do salão", "/restaurante/mapa"),
          ("Tela da cozinha", "/restaurante/kds"),
+         ("iFood", "/restaurante/ifood"),
          ("Cardápio", [("Itens do cardápio", "/restaurante/itens"),
                        ("Categorias", "/restaurante/categorias"),
                        ("Grupos de modificadores", "/restaurante/modificadores")]),

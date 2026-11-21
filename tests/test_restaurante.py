@@ -711,3 +711,242 @@ def test_qr_e_pagina_publica_da_mesa():
     with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
         assert env["rest.mesa"].browse([mesa.id]).token != codigo
         set_values(env, {"restaurante.pedido_pelo_cliente": False})
+
+
+# ---------------------------------------------------------------- incremento 6: iFood
+class _IfoodFalso:
+    """Faz o papel do cliente do iFood: guarda o que foi pedido e devolve os eventos e pedidos combinados."""
+
+    def __init__(self, eventos=None, pedidos=None):
+        self._eventos, self.pedidos = eventos or [], pedidos or {}
+        self.acoes, self.confirmados = [], []
+
+    def eventos(self):
+        return self._eventos
+
+    def pedido(self, ifood_id):
+        return self.pedidos[ifood_id]
+
+    def confirmar_leitura(self, ids):
+        self.confirmados += ids
+
+    def acao(self, ifood_id, acao):
+        self.acoes.append((ifood_id, acao))
+
+
+def _det(oid, display="1234", tipo="DELIVERY", por="MERCHANT", codigo="X-BURGER", prepago=33, pendente=0):
+    return {
+        "id": oid, "displayId": display, "orderType": tipo, "orderTiming": "IMMEDIATE", "salesChannel": "IFOOD",
+        "customer": {"id": "c1", "name": "Joana", "phone": {"number": "0800 700 3050"}},
+        "delivery": {"deliveredBy": por, "deliveryAddress": {"formattedAddress": "Rua A, 10", "neighborhood": "Centro",
+                                                              "city": "Porto Velho"}, "observations": "Portão azul"},
+        "items": [
+            {"id": "i1", "name": "X-Burger", "externalCode": codigo, "quantity": 2, "unitPrice": 25.0, "optionsPrice": 4.0,
+             "price": 50.0, "totalPrice": 54.0, "observations": "sem cebola",
+             "options": [{"id": "o1", "name": "Bacon", "groupName": "Adicionais", "quantity": 1, "unitPrice": 2.0, "price": 4.0}]},
+            {"id": "i2", "name": "Item sem cadastro", "externalCode": "NAO-EXISTE", "quantity": 1, "unitPrice": 6.0,
+             "price": 6.0, "totalPrice": 6.0},
+        ],
+        "total": {"subTotal": 60.0, "deliveryFee": 8.0, "benefits": 0, "orderAmount": 68.0},
+        "payments": {"prepaid": prepago, "pending": pendente, "methods": []},
+    }
+
+
+def _ev(eid, codigo, oid, loja="loja-1"):
+    return {"id": eid, "code": codigo, "orderId": oid, "merchantId": loja, "fullCode": codigo}
+
+
+def test_pedido_do_ifood_vira_comanda_com_pagamento_online_e_e_idempotente(make_env):
+    from mooduo.addons.mooduo_pos_restaurant import ifood as IF
+
+    with make_env("A") as env:
+        prato = env["rest.item"].create({"nome": "X-Burger casa", "preco": "25", "codigo_ifood": "X-BURGER", "estacao": "cozinha"})
+        p = IF.importar_pedido(env, _det("ped-1"))
+        assert IF.importar_pedido(env, _det("ped-1")).id == p.id                  # mesmo pedido: nada duplica
+        assert env["rest.ifood_pedido"].search_count(Filter.eq("ifood_id", "ped-1")) == 1
+        assert p.estado == "PLACED" and p.display_id == "1234" and p.sem_codigo == 1 and p.entregue_por == "MERCHANT"
+        assert p.endereco == "Rua A, 10, Centro, Porto Velho" and p.confirmar_ate is not None
+        assert p.total_itens == D("60.00") and p.total_ifood == D("68.00") and p.taxa_entrega == D("8.00")
+        c = env["rest.comanda"].browse([p.comanda_id])
+        assert c.tipo == "delivery" and c.cliente_nome == "Joana" and c.estado == "aberta" and c.mesa_id is None
+        linhas = {i.descricao: i for i in env["rest.comanda_item"].search(Filter.eq("comanda_id", c.id))}
+        x = linhas["X-Burger"]
+        assert x.item_id == prato.id and x.preco_unitario == D("27.00") and x.subtotal == D("54.00") and x.origem == "ifood"
+        assert x.modificadores[0]["nome"] == "Bacon" and x.observacao == "sem cebola"
+        assert linhas["Item sem cadastro"].item_id is None and linhas["Item sem cadastro"].subtotal == D("6.00")
+        assert c.total == D("60.00")
+        pags = list(env["rest.pagamento"].search(Filter.eq("comanda_id", c.id)))
+        assert [(g.forma, g.estado, g.valor) for g in pags] == [("online", "pago", D("33.00"))]
+        with pytest.raises(R.RestauranteErro, match="ainda não tratado"):
+            IF.importar_pedido(env, _det("ped-2", tipo="DINE_IN"))
+
+
+def test_fluxo_confirmar_pronto_despachar_e_regras(make_env):
+    from mooduo.addons.mooduo_pos_restaurant import ifood as IF
+
+    fake = _IfoodFalso()
+    with make_env("A") as env:
+        p = IF.importar_pedido(env, _det("ped-3"))
+        with pytest.raises(R.RestauranteErro, match="Só o pedido confirmado"):
+            IF.avisar_pronto(env, p.id, fake)
+        IF.aceitar(env, p.id, fake)
+        assert fake.acoes == [("ped-3", "confirm")] and env["rest.ifood_pedido"].browse([p.id]).estado == "CONFIRMED"
+        assert {i["descricao"] for i in R.fila_kds(env)} >= {"X-Burger", "Item sem cadastro"}   # foi para a cozinha
+        with pytest.raises(R.RestauranteErro, match="já foi confirmado"):
+            IF.aceitar(env, p.id, fake)
+        with pytest.raises(R.RestauranteErro, match="antes de despachar"):
+            IF.despachar(env, p.id, fake)
+        IF.avisar_pronto(env, p.id, fake)
+        IF.despachar(env, p.id, fake)
+        assert [a[1] for a in fake.acoes] == ["confirm", "readyToPickup", "dispatch"]
+        assert env["rest.ifood_pedido"].browse([p.id]).estado == "DISPATCHED"
+        assert {i.estado for i in env["rest.comanda_item"].search(Filter.eq("comanda_id", p.comanda_id))} == {"entregue"}
+        q = IF.importar_pedido(env, _det("ped-4", por="IFOOD"))
+        IF.aceitar(env, q.id, fake)
+        IF.avisar_pronto(env, q.id, fake)
+        with pytest.raises(R.RestauranteErro, match="entrega deste pedido é do iFood"):
+            IF.despachar(env, q.id, fake)
+
+
+def test_sincronizar_trata_eventos_uma_vez_confirma_leitura_e_cancela(make_env):
+    from mooduo.addons.mooduo_pos_restaurant import ifood as IF
+    from mooduo.addons.mooduo_settings.models import set_values
+
+    with make_env("A") as env:
+        set_values(env, {"restaurante.ifood_merchant_id": "loja-1", "restaurante.ifood_confirmar_auto": True})
+        eventos = [_ev("e1", "PLC", "ped-5"), _ev("e2", "PLC", "ped-6", loja="outra-loja"), _ev("e3", "XYZ", "ped-5")]
+        fake = _IfoodFalso(eventos, {"ped-5": _det("ped-5")})
+        r = IF.sincronizar(env, fake)
+        assert r == {"recebidos": 3, "novos": 3, "falhas": 0} and fake.confirmados == ["e1", "e2", "e3"]
+        p = env["rest.ifood_pedido"].search(Filter.eq("ifood_id", "ped-5"), limit=1)
+        assert p.estado == "CONFIRMED" and fake.acoes == [("ped-5", "confirm")]        # confirmação automática ligada
+        assert not env["rest.ifood_pedido"].search_count(Filter.eq("ifood_id", "ped-6"))   # outra loja não entra
+        again = IF.sincronizar(env, fake)                                              # o iFood reenvia: nada de novo
+        assert again["novos"] == 0 and env["rest.ifood_pedido"].search_count(Filter.eq("ifood_id", "ped-5")) == 1
+        assert len(fake.acoes) == 1
+        fake2 = _IfoodFalso([_ev("e4", "CAN", "ped-5")])
+        IF.sincronizar(env, fake2)
+        p = env["rest.ifood_pedido"].browse([p.id])
+        c = env["rest.comanda"].browse([p.comanda_id])
+        assert p.estado == "CANCELLED" and c.estado == "cancelada" and c.total == D("0")
+        assert {g.estado for g in env["rest.pagamento"].search(Filter.eq("comanda_id", c.id))} == {"cancelado"}
+        assert not [i for i in R.fila_kds(env) if i["comanda"] == c.nome]               # saiu da cozinha
+
+
+def test_evento_com_falha_nao_e_confirmado_e_nao_derruba_os_outros(make_env):
+    from mooduo.addons.mooduo_pos_restaurant import ifood as IF
+
+    with make_env("A") as env:
+        fake = _IfoodFalso([_ev("f1", "PLC", "ped-7"), _ev("f2", "PLC", "ped-8")], {"ped-8": _det("ped-8")})   # ped-7 some
+        r = IF.sincronizar(env, fake)
+        assert r["falhas"] == 1 and r["novos"] == 1 and fake.confirmados == ["f2"]      # só o certo é confirmado ao iFood
+        assert env["rest.ifood_pedido"].search_count(Filter.eq("ifood_id", "ped-8")) == 1
+        assert not env["rest.ifood_evento"].search_count(Filter.eq("evento_id", "f1"))   # volta no próximo polling
+
+
+def test_conclusao_fecha_a_comanda_quando_a_conta_esta_quitada(make_env):
+    from mooduo.addons.mooduo_pos_restaurant import ifood as IF
+
+    with make_env("A") as env:
+        det = _det("ped-9", prepago=114)                                                 # pago todo no aplicativo (o excedente é entrega)
+        p = IF.importar_pedido(env, det)
+        fake = _IfoodFalso([_ev("g1", "CON", "ped-9")])
+        IF.sincronizar(env, fake)
+        assert env["rest.ifood_pedido"].browse([p.id]).estado == "CONCLUDED"
+        assert env["rest.comanda"].browse([p.comanda_id]).estado == "fechada"
+        q = IF.importar_pedido(env, _det("ped-10", prepago=30, pendente=84))             # falta cobrar na entrega
+        IF.sincronizar(env, _IfoodFalso([_ev("g2", "CON", "ped-10")]))
+        q = env["rest.ifood_pedido"].browse([q.id])
+        assert env["rest.comanda"].browse([q.comanda_id]).estado == "aberta" and "não fechada sozinha" in q.erro
+
+
+def test_cliente_http_do_ifood_autentica_pagina_eventos_e_confirma():
+    import io
+    import json
+    import urllib.error
+
+    from mooduo.addons.mooduo_pos_restaurant import ifood as IF
+
+    IF._tokens.clear()
+    vistos = []
+
+    class Resp(io.BytesIO):
+        status = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def abrir(req, timeout):
+        vistos.append(req)
+        url = req.full_url
+        if url.endswith("/oauth/token"):
+            return Resp(json.dumps({"accessToken": "TOK", "expiresIn": 21600}).encode())
+        if url.endswith("/events:polling"):
+            return Resp(json.dumps([{"id": "e1", "code": "PLC", "orderId": "o1"}]).encode())
+        if "/orders/o1" in url and req.method == "GET":
+            return Resp(json.dumps({"id": "o1"}).encode())
+        r = Resp(b"")
+        r.status = 202
+        return r
+
+    c = IF.Cliente("cid", "segredo", abrir=abrir)
+    assert c.eventos()[0]["id"] == "e1"
+    assert b"grantType=client_credentials" in vistos[0].data and b"clientId=cid" in vistos[0].data
+    assert vistos[1].get_header("Authorization") == "Bearer TOK" and vistos[1].full_url.endswith("/events/v1.0/events:polling")
+    assert c.pedido("o1") == {"id": "o1"}
+    c.confirmar_leitura(["e1", "e2"])
+    ack = vistos[-1]
+    assert ack.full_url.endswith("/events/v1.0/events/acknowledgment") and json.loads(ack.data) == [{"id": "e1"}, {"id": "e2"}]
+    c.acao("o1", "confirm")
+    assert vistos[-1].method == "POST" and vistos[-1].full_url.endswith("/order/v1.0/orders/o1/confirm")
+    assert sum(1 for r in vistos if r.full_url.endswith("/oauth/token")) == 1          # o token é reaproveitado
+    with pytest.raises(IF.IfoodErro, match="Client ID"):
+        IF.Cliente("", "x")
+    with pytest.raises(IF.IfoodErro, match="desconhecida"):
+        c.acao("o1", "apagar")
+
+    def vazio(req, timeout):
+        if req.full_url.endswith("/oauth/token"):
+            return Resp(json.dumps({"accessToken": "T", "expiresIn": 3600}).encode())
+        r = Resp(b"")
+        r.status = 204
+        return r
+
+    IF._tokens.clear()
+    assert IF.Cliente("c2", "s", abrir=vazio).eventos() == []                          # 204: nada novo
+
+    def nao_autorizado(req, timeout):
+        raise urllib.error.HTTPError(req.full_url, 401, "x", {}, None)
+
+    IF._tokens.clear()
+    with pytest.raises(IF.IfoodErro, match="credenciais"):
+        IF.Cliente("c3", "s", abrir=nao_autorizado).eventos()
+
+
+def test_tela_do_ifood_e_acoes():
+    import datetime as dt
+
+    from fastapi.testclient import TestClient
+
+    from mooduo import db
+    from mooduo.addons.mooduo_pos_restaurant import ifood as IF
+    from mooduo.seed import ADMIN_PASSWORD
+    from mooduo.web.app import app
+
+    with db.init_pool().connection() as conn:
+        cid = conn.execute("SELECT company_id FROM core_user WHERE login = 'admin'").fetchone()[0]
+    suf = dt.datetime.now().strftime("%H%M%S%f")
+    with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
+        p = IF.importar_pedido(env, _det(f"web-{suf}", display=f"W{suf[-4:]}"))
+        pid = str(p.id)
+    with TestClient(app) as c:
+        assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
+        pagina = c.get("/restaurante/ifood")
+        assert pagina.status_code == 200 and f"#W{suf[-4:]}" in pagina.text and "Confirmar e enviar à cozinha" in pagina.text
+        assert "sem código no cardápio" in pagina.text
+        r = c.post(f"/restaurante/ifood/{pid}/aceitar", follow_redirects=True)           # sem credenciais: erro em texto
+        assert r.status_code == 200 and "Client ID" in r.text
+        assert "iFood" in c.get("/restaurante").text

@@ -74,6 +74,7 @@
             <field name="preco"/>
             <field name="estacao"/>
             <field name="produto_id"/>
+            <field name="codigo_ifood"/>
           </group>
           <group name="it_b" string="Disponibilidade">
             <field name="disponivel"/>

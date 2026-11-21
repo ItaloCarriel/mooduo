@@ -8,7 +8,7 @@ As demais perguntas da Fase 1 ficaram com a opção recomendada; qualquer uma po
 | 1 | Stack | Mooduo: Python/FastAPI, PostgreSQL com RLS, telas Jinja + JS enxuto (**confirmada**) | Mesmo login, banco, sincronização e fiscal dos outros módulos | Contraria "Node/React" do pedido original, por escolha do usuário |
 | 2 | PDV | Próprio, dentro do Mooduo | NFC-e, financeiro e estoque já existem; POS dos EUA não cobre fiscal brasileiro | `mooduo_pos_base` vira a venda/sessão de caixa |
 | 3 | Porte | Uma loja por empresa (rede = várias empresas do Mooduo) | O RLS por empresa já isola; sem Redis no nó | Cardápio por empresa; "cardápio da rede" fica para depois |
-| 4 | Delivery | iFood direto, depois agregador | Webhook + polling de reconciliação a cada 5 min, com idempotência | Incremento de delivery |
+| 4 | Delivery | iFood direto, depois agregador. **Feito só com polling a cada 30 s** (o iFood aceita polling na homologação); webhook não implementado | Idempotência pelo código do evento, que só é confirmado ao iFood depois de tratado | Webhook fica para quando houver volume que peça tempo real |
 | 5 | Pix | Interface de gateway; **Mercado Pago** na primeira versão (cobrança com uma chamada só), com mock nos testes; o aviso do gateway só dispara a conferência | Troca de gateway sem mexer na comanda | Incremento de pagamento |
 | 6 | Primeiro incremento | Cardápio com modificadores + comanda + mesas | Sem isso nada mais existe; o KDS vem logo em seguida | Este incremento |
 | 7 | Tempo real | WebSocket do FastAPI + PostgreSQL `LISTEN/NOTIFY` | Regra "KDS não faz polling"; sem dependência nova | Incremento do KDS |
@@ -23,5 +23,5 @@ As demais perguntas da Fase 1 ficaram com a opção recomendada; qualquer uma po
 3. **Conta e pagamento** (feito): taxa de serviço, divisão igual, dinheiro/cartão/Pix, fechamento só com a conta quitada.
 4. **Fatura e NFC-e do salão** (feito): comanda fechada vira pedido e fatura do consumidor final (CPF/CNPJ opcional); a NFC-e sai da fatura pelo emissor existente; a taxa de serviço fica fora da nota; as parcelas continuam sendo baixadas no Financeiro.
 5. **Mesas no mapa e QR**, cardápio público.
-6. **Delivery iFood** e agregador.
+6. **Delivery iFood** (feito, só polling) e agregador.
 7. **Terminal offline** (buffer local quando cai o nó).

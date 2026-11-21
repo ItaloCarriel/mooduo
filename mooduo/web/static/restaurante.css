@@ -56,3 +56,10 @@
 .ifood-cancelled { opacity: .6; }
 .ifood-prazo { margin-left: auto; font-weight: 600; }
 .ifood-urgente { color: #b91c1c; }
+.tm { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: 16px; }
+@media (max-width: 800px) { .tm { grid-template-columns: 1fr; } }
+.tm-mesas { display: flex; flex-wrap: wrap; gap: 8px; }
+.tm-mesas .o-btn { min-height: 44px; min-width: 64px; }
+.tm-item { width: 100%; display: flex; gap: 12px; justify-content: space-between; align-items: baseline; min-height: 48px; padding: 8px 12px; margin-bottom: 6px; border: 1px solid var(--o-border, #d1d5db); border-radius: 8px; background: var(--o-surface, #fff); font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.tm-item .rest-preco { font-variant-numeric: tabular-nums; }
+.o-dialog { max-width: 480px; width: calc(100% - 32px); border-radius: 12px; border: 1px solid var(--o-border, #d1d5db); }

@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Terminal do garçom{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/static/restaurante.css">
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Comandas', '/restaurante'), ('Terminal do garçom', None)]) }}
+  </div>
+  <div class="o-cp-right"><span class="kds-conexao" id="tm-status" role="status">Carregando…</span></div>
+</div>
+<div class="o-content tm" id="tm">
+  <section class="tm-col" aria-label="Mesas e cardápio">
+    <h3>Mesa</h3>
+    <div class="tm-mesas" id="tm-mesas"></div>
+    <h3>Cardápio</h3>
+    <div id="tm-cardapio"></div>
+  </section>
+  <aside class="tm-col" aria-label="Pedido e fila">
+    <h3 id="tm-titulo-pedido">Pedido</h3>
+    <div id="tm-carrinho"></div>
+    <button class="o-btn o-btn-primary o-btn-lg" type="button" id="tm-enviar" disabled>Enviar pedido à cozinha</button>
+    <h3>Fila do aparelho</h3>
+    <p class="o-muted" id="tm-fila-vazia">Nada esperando.</p>
+    <div id="tm-fila"></div>
+  </aside>
+</div>
+<dialog id="tm-dialogo" class="o-dialog">
+  <form method="dialog" id="tm-form-item">
+    <h3 id="tm-item-nome"></h3>
+    <div id="tm-item-grupos"></div>
+    <label for="tm-item-qtd">Quantidade</label>
+    <input id="tm-item-qtd" type="number" min="1" max="50" value="1" inputmode="numeric">
+    <label for="tm-item-obs">Observação</label>
+    <input id="tm-item-obs" maxlength="120">
+    <p class="o-field-error" id="tm-item-erro" hidden></p>
+    <footer class="kds-acoes">
+      <button class="o-btn o-btn-primary" type="submit" id="tm-item-ok">Adicionar</button>
+      <button class="o-btn o-btn-secondary" type="button" id="tm-item-cancelar">Cancelar</button>
+    </footer>
+  </form>
+</dialog>
+<script src="/static/restaurante_terminal.js" defer></script>
+{% endblock %}

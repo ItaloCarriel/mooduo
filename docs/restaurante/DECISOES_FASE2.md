@@ -24,4 +24,4 @@ As demais perguntas da Fase 1 ficaram com a opção recomendada; qualquer uma po
 4. **Fatura e NFC-e do salão** (feito): comanda fechada vira pedido e fatura do consumidor final (CPF/CNPJ opcional); a NFC-e sai da fatura pelo emissor existente; a taxa de serviço fica fora da nota; as parcelas continuam sendo baixadas no Financeiro.
 5. **Mesas no mapa e QR**, cardápio público.
 6. **Delivery iFood** (feito, só polling) e agregador.
-7. **Terminal offline** (buffer local quando cai o nó).
+7. **Terminal offline** (feito): tela do garçom que guarda mesas e cardápio no aparelho, enfileira as operações com chave única e envia em lote ao voltar a conexão; o servidor não repete a chave já vista.

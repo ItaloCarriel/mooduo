@@ -644,6 +644,7 @@ APPS: list[dict] = [
      "prefixes": ("/restaurante",), "menus": [
          ("Comandas", "/restaurante"),
          ("Mapa do salão", "/restaurante/mapa"),
+         ("Terminal do garçom", "/restaurante/terminal"),
          ("Tela da cozinha", "/restaurante/kds"),
          ("iFood", "/restaurante/ifood"),
          ("Cardápio", [("Itens do cardápio", "/restaurante/itens"),

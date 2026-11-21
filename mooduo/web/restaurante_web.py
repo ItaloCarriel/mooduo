@@ -12,6 +12,7 @@ from .. import db
 from ..addons.mooduo_pos_restaurant import conta as CT
 from ..addons.mooduo_pos_restaurant import faturamento as FT
 from ..addons.mooduo_pos_restaurant import ifood as IF
+from ..addons.mooduo_pos_restaurant import terminal as TM
 from ..addons.mooduo_pos_restaurant import salao as SL
 from ..addons.mooduo_pos_restaurant import servico as RS
 from ..addons.mooduo_pos_restaurant.servico import RestauranteErro
@@ -544,3 +545,63 @@ def ifood_pronto(request: Request, pid: uuid.UUID):
 @router.post("/restaurante/ifood/{pid}/despachar")
 def ifood_despachar(request: Request, pid: uuid.UUID):
     return _acao_ifood(request, lambda env: IF.despachar(env, pid), "Pedido despachado.")
+
+
+# ------------------------------------------------------------------ terminal com fila local (offline)
+@router.get("/restaurante/terminal", response_class=HTMLResponse)
+def terminal_pagina(request: Request):
+    _env_of, _fe, load_context, render, _toast = _web()
+    ctx = load_context(request)
+    return render(request, "restaurante_terminal.html", ctx)
+
+
+@router.get("/restaurante/terminal/dados")
+def terminal_dados(request: Request):
+    env_of, _fe, load_context, _render, _toast = _web()
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        return JSONResponse(TM.dados_do_terminal(env), headers={"Cache-Control": "no-store"})
+
+
+@router.post("/restaurante/terminal/lote")
+async def terminal_lote(request: Request):
+    env_of, _fe, load_context, _render, _toast = _web()
+    ctx = load_context(request)
+    try:
+        corpo = await request.json()
+    except Exception:  # noqa: BLE001
+        return JSONResponse({"ok": False, "erro": "Corpo inválido."}, status_code=400)
+    try:
+        with env_of(ctx) as env:
+            resultados = TM.aplicar_lote(env, (corpo or {}).get("operacoes"))
+    except RestauranteErro as exc:
+        return JSONResponse({"ok": False, "erro": str(exc)}, status_code=400)
+    return {"ok": True, "resultados": resultados}
+
+
+_SW = """/* Terminal do restaurante: guarda a tela e os dados para abrir sem conexão. Só GET; os envios ficam na fila do aparelho. */
+const CACHE = 'mooduo-terminal-v1';
+const ARQUIVOS = ['/restaurante/terminal', '/restaurante/terminal/dados', '/static/restaurante.css', '/static/restaurante_terminal.js'];
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(CACHE).then((c) => Promise.all(ARQUIVOS.map((u) => c.add(u).catch(() => null)))).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', (e) => {
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+});
+self.addEventListener('fetch', (e) => {
+  const req = e.request;
+  const url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== location.origin) return;
+  if (!ARQUIVOS.includes(url.pathname)) return;
+  e.respondWith(fetch(req).then((r) => {
+    if (r && r.ok) { const copia = r.clone(); caches.open(CACHE).then((c) => c.put(req, copia)); }
+    return r;
+  }).catch(() => caches.match(req)));
+});
+"""
+
+
+@router.get("/restaurante/terminal-sw.js")
+def terminal_sw():
+    return Response(_SW, media_type="application/javascript",
+                    headers={"Service-Worker-Allowed": "/restaurante/", "Cache-Control": "no-cache"})

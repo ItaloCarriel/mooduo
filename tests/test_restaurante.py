@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import uuid
 from decimal import Decimal as D
 
 import pytest
@@ -950,3 +951,250 @@ def test_tela_do_ifood_e_acoes():
         r = c.post(f"/restaurante/ifood/{pid}/aceitar", follow_redirects=True)           # sem credenciais: erro em texto
         assert r.status_code == 200 and "Client ID" in r.text
         assert "iFood" in c.get("/restaurante").text
+
+
+# ---------------------------------------------------------------- incremento 7: terminal com fila local
+def _lancar_op(chave, mesa_id, item_id, qtd=1, mods=None, obs=""):
+    return {"chave": chave, "tipo": "lancar", "mesa_id": str(mesa_id), "item_id": str(item_id), "quantidade": qtd,
+            "modificadores": [str(m) for m in (mods or [])], "observacao": obs}
+
+
+def test_lote_do_terminal_lanca_envia_e_reenviar_nao_duplica(make_env):
+    from mooduo.addons.mooduo_pos_restaurant import terminal as TM
+
+    with make_env("A") as env:
+        mesa = _mesa(env, "T1")
+        pizza = env["rest.item"].create({"nome": "Pizza T", "preco": "50"})
+        lote = [_lancar_op("t-1", mesa.id, pizza.id, 2, obs="sem azeitona"), _lancar_op("t-2", mesa.id, pizza.id),
+                {"chave": "t-3", "tipo": "enviar", "mesa_id": str(mesa.id)}]
+        r = TM.aplicar_lote(env, lote)
+        assert [x["ok"] for x in r] == [True, True, True] and not any(x["repetida"] for x in r)
+        cmd = env["rest.comanda"].search(Filter.eq("mesa_id", mesa.id), limit=1)       # a mesa abriu a comanda sozinha
+        itens = list(env["rest.comanda_item"].search(Filter.eq("comanda_id", cmd.id), order="sequencia"))
+        assert [(i.quantidade, i.estado) for i in itens] == [(D("2"), "enviado"), (D("1"), "enviado")]
+        assert itens[0].observacao == "sem azeitona" and cmd.total == D("150.00")
+        r2 = TM.aplicar_lote(env, lote)                                               # a rede caiu e o aparelho reenviou
+        assert all(x["ok"] and x["repetida"] for x in r2)
+        assert env["rest.comanda_item"].search_count(Filter.eq("comanda_id", cmd.id)) == 2   # nada duplicou
+        assert env["rest.comanda"].browse([cmd.id]).total == D("150.00")
+
+
+def test_lote_recusa_com_motivo_e_continua_com_as_outras(make_env):
+    from mooduo.addons.mooduo_pos_restaurant import terminal as TM
+
+    with make_env("A") as env:
+        mesa = _mesa(env, "T2")
+        ok = env["rest.item"].create({"nome": "Prato ok T", "preco": "20"})
+        acabou = env["rest.item"].create({"nome": "Prato acabou T", "preco": "20", "disponivel": False})
+        lote = [_lancar_op("r-1", mesa.id, acabou.id), _lancar_op("r-2", mesa.id, ok.id),
+                {"chave": "r-3", "tipo": "voar", "mesa_id": str(mesa.id)}, {"chave": "", "tipo": "enviar"},
+                _lancar_op("r-4", "lixo", ok.id), {"chave": "r-5", "tipo": "lancar", "mesa_id": str(mesa.id)}]
+        r = {x["chave"]: x for x in TM.aplicar_lote(env, lote)}
+        assert not r["r-1"]["ok"] and "não está disponível" in r["r-1"]["erro"]
+        assert r["r-2"]["ok"]
+        assert not r["r-3"]["ok"] and "desconhecida" in r["r-3"]["erro"]
+        assert not r[""]["ok"] and "sem chave" in r[""]["erro"]
+        assert not r["r-4"]["ok"] and "Mesa inválido" in r["r-4"]["erro"]
+        assert not r["r-5"]["ok"] and "Item inválido" in r["r-5"]["erro"]
+        cmd = env["rest.comanda"].search(Filter.eq("mesa_id", mesa.id), limit=1)
+        assert [i.descricao for i in env["rest.comanda_item"].search(Filter.eq("comanda_id", cmd.id))] == ["Prato ok T"]
+        again = {x["chave"]: x for x in TM.aplicar_lote(env, [_lancar_op("r-1", mesa.id, ok.id)])}   # a recusa também é lembrada
+        assert again["r-1"]["repetida"] and not again["r-1"]["ok"]
+        with pytest.raises(R.RestauranteErro, match="até 200"):
+            TM.aplicar_lote(env, [{"chave": f"x{i}", "tipo": "abrir_mesa"} for i in range(201)])
+
+
+def test_lote_respeita_modificadores_comanda_fechada_e_empresa(make_env):
+    from mooduo.addons.mooduo_pos_restaurant import terminal as TM
+
+    with make_env("A") as env:
+        item, ids, (bacon, ovo, queijo) = _hamburguer(env, "Burger T")
+        mesa = _mesa(env, "T3")
+        r = {x["chave"]: x for x in TM.aplicar_lote(env, [
+            _lancar_op("m-1", mesa.id, item.id),                                              # falta o ponto da carne
+            _lancar_op("m-2", mesa.id, item.id, 1, [ids["Ao ponto"], bacon.id])])}
+        assert not r["m-1"]["ok"] and "ao menos 1" in r["m-1"]["erro"] and r["m-2"]["ok"]
+        cmd = env["rest.comanda"].search(Filter.eq("mesa_id", mesa.id), limit=1)
+        assert cmd.total == D("34.50")
+        R.cancelar_comanda(env, cmd.id, motivo="teste")
+        r = TM.aplicar_lote(env, [{"chave": "m-3", "tipo": "enviar", "comanda_id": str(cmd.id)}])
+        assert not r[0]["ok"] and "não está aberta" in r[0]["erro"]
+        r = TM.aplicar_lote(env, [{"chave": "m-4", "tipo": "enviar", "comanda_id": str(uuid.uuid4())}])
+        assert not r[0]["ok"] and "não encontrada" in r[0]["erro"]
+
+
+def test_dados_do_terminal_trazem_mesas_e_cardapio_serializaveis(make_env):
+    import json
+
+    from mooduo.addons.mooduo_pos_restaurant import salao as SL
+    from mooduo.addons.mooduo_pos_restaurant import terminal as TM
+
+    with make_env("A") as env:
+        item, ids, _ = _hamburguer(env, "Burger D")
+        livre, ocupada = _mesa(env, "D1"), _mesa(env, "D2")
+        SL.abrir_mesa(env, ocupada.id)
+        d = json.loads(json.dumps(TM.dados_do_terminal(env)))                           # tem de virar JSON sem erro
+        mesas = {m["nome"]: m for m in d["mesas"]}
+        assert not mesas["D1"]["ocupada"] and mesas["D2"]["ocupada"] and mesas["D2"]["comanda"]
+        prato = [i for c in d["cardapio"] for i in c["itens"] if i["nome"] == "Burger D"][0]
+        assert prato["preco"] == "30.00" and [g["nome"] for g in prato["grupos"]] == ["Ponto da carne", "Adicionais"]
+        assert {o["nome"] for o in prato["grupos"][1]["opcoes"]} == {"Bacon", "Ovo", "Queijo"}
+        _ = livre
+
+
+def test_terminal_web_pagina_dados_lote_e_service_worker():
+    import datetime as dt
+
+    from fastapi.testclient import TestClient
+
+    from mooduo import db
+    from mooduo.seed import ADMIN_PASSWORD
+    from mooduo.web.app import app
+
+    with db.init_pool().connection() as conn:
+        cid = conn.execute("SELECT company_id FROM core_user WHERE login = 'admin'").fetchone()[0]
+    suf = dt.datetime.now().strftime("%H%M%S%f")
+    with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
+        mesa = env["rest.mesa"].create({"nome": f"TW{suf}"})
+        item = env["rest.item"].create({"nome": f"Prato terminal {suf}", "preco": "11"})
+        mid, iid = str(mesa.id), str(item.id)
+    with TestClient(app) as c:
+        assert c.get("/restaurante/terminal/dados", follow_redirects=False).status_code in (303, 307)   # exige login
+        assert c.post("/restaurante/terminal/lote", json={"operacoes": []}, follow_redirects=False).status_code in (303, 307)
+        sw = c.get("/restaurante/terminal-sw.js")                                          # o SW é público e escopado
+        assert sw.status_code == 200 and sw.headers["service-worker-allowed"] == "/restaurante/"
+        assert "javascript" in sw.headers["content-type"] and "mooduo-terminal" in sw.text
+        assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
+        assert "Terminal do garçom" in c.get("/restaurante/terminal").text
+        dados = c.get("/restaurante/terminal/dados").json()
+        assert any(m["id"] == mid for m in dados["mesas"]) and dados["gerado_em"]
+        lote = {"operacoes": [_lancar_op(f"w1-{suf}", mid, iid, 3), {"chave": f"w2-{suf}", "tipo": "enviar", "mesa_id": mid}]}
+        r = c.post("/restaurante/terminal/lote", json=lote).json()
+        assert r["ok"] and all(x["ok"] for x in r["resultados"])
+        r = c.post("/restaurante/terminal/lote", json=lote).json()
+        assert all(x["repetida"] for x in r["resultados"])
+        assert c.post("/restaurante/terminal/lote", content=b"nao e json").status_code == 400
+        assert c.post("/restaurante/terminal/lote", json={"operacoes": "x"}).status_code == 400
+        itens = c.get("/restaurante/kds/dados").json()["itens"]
+        mine = [i for i in itens if i["descricao"] == f"Prato terminal {suf}"]
+        assert len(mine) == 1 and mine[0]["quantidade"] == "3"                             # chegou uma vez só na cozinha
+        assert "Terminal do garçom" in c.get("/restaurante").text                          # no menu
+        c.post(f"/restaurante/{mine[0]['comanda']}/cancelar")
+
+
+# ---------------------------------------------------------------- fluxo completo do salão, ponta a ponta
+def _entregar_tudo(env, cmd_id):
+    for i in env["rest.comanda_item"].search(Filter.eq("comanda_id", cmd_id)):
+        if i.estado != "cancelado":
+            R.mover_item(env, i.id, "pronto") if i.estado in ("enviado", "preparando") else None
+            R.mover_item(env, i.id, "entregar") if env["rest.comanda_item"].browse([i.id]).estado == "pronto" else None
+
+
+def test_fluxo_completo_varias_mesas_lancar_cozinha_pagar_fechar_e_faturar(make_env):
+    from mooduo.addons.mooduo_pos_restaurant import conta as CT
+    from mooduo.addons.mooduo_pos_restaurant import faturamento as FT
+
+    with make_env("A") as env:
+        prod_a = env["core.produto"].create({"sku": "FC-A", "nome": "Produto prato A"})
+        prod_b = env["core.produto"].create({"sku": "FC-B", "nome": "Produto bebida B"})
+        prato = env["rest.item"].create({"nome": "Prato A fluxo", "preco": "40", "produto_id": prod_a.id})
+        bebida = env["rest.item"].create({"nome": "Bebida B fluxo", "preco": "10", "produto_id": prod_b.id, "estacao": "bar"})
+        m1, m2, m3 = _mesa(env, "FM1"), _mesa(env, "FM2"), _mesa(env, "FM3")
+        c1, c2, c3 = (R.abrir_comanda(env, mesa_id=m.id) for m in (m1, m2, m3))
+        assert len({c1.nome, c2.nome, c3.nome}) == 3                                        # números distintos
+        R.adicionar_item(env, c1.id, prato.id, quantidade=2)                                # mesa 1: 80 + 20 = 100
+        R.adicionar_item(env, c1.id, bebida.id, quantidade=2)
+        R.adicionar_item(env, c2.id, prato.id)                                              # mesa 2: 40 + 10 = 50
+        R.adicionar_item(env, c2.id, bebida.id)
+        R.adicionar_item(env, c3.id, bebida.id, quantidade=3)                               # mesa 3: 30
+        assert [env["rest.comanda"].browse([c.id]).total for c in (c1, c2, c3)] == [D("100.00"), D("50.00"), D("30.00")]
+        for c in (c1, c2, c3):
+            R.enviar_a_cozinha(env, c.id)
+        bar = [i for i in R.fila_kds(env, "bar") if i["comanda"] in (c1.nome, c2.nome, c3.nome)]
+        cozinha = [i for i in R.fila_kds(env, "cozinha") if i["comanda"] in (c1.nome, c2.nome, c3.nome)]
+        assert len(bar) == 3 and len(cozinha) == 2 and {i["mesa"] for i in bar} == {"FM1", "FM2", "FM3"}
+        for c in (c1, c2, c3):
+            _entregar_tudo(env, c.id)
+        assert not [i for i in R.fila_kds(env) if i["comanda"] in (c1.nome, c2.nome, c3.nome)]   # cozinha vazia
+        # mesa 1: taxa de 10%, dividida em dois, um paga em dinheiro e o outro no cartão
+        assert CT.conta(env, c1.id)["total"] == D("110.00")
+        partes = CT.dividir_igual(env, c1.id, 2)
+        CT.registrar_pagamento(env, c1.id, "dinheiro", partes[0], pessoa="Ana")
+        with pytest.raises(R.RestauranteErro, match="Falta pagar"):
+            R.fechar_comanda(env, c1.id)
+        CT.registrar_pagamento(env, c1.id, "cartao_credito", partes[1], pessoa="Beto")
+        assert R.fechar_comanda(env, c1.id).estado == "fechada"
+        # mesa 2: sem taxa, tudo no Pix confirmado
+        CT.definir_taxa(env, c2.id, 0)
+        from mooduo.addons.mooduo_pos_restaurant import gateways as GW
+        gw = GW.Mock()
+        pix = CT.registrar_pagamento(env, c2.id, "pix", "50", gateway=gw)
+        GW.Mock.marcar_pago(pix.pix_id)
+        assert CT.confirmar_pix(env, pix.id, gateway=gw)
+        assert R.fechar_comanda(env, c2.id).estado == "fechada"
+        # mesa 3 desiste antes de pagar? já foi tudo entregue: a conta pede pagamento
+        with pytest.raises(R.RestauranteErro, match="Falta pagar"):
+            R.fechar_comanda(env, c3.id)
+        CT.definir_taxa(env, c3.id, 0)
+        CT.registrar_pagamento(env, c3.id, "dinheiro", "30")
+        R.fechar_comanda(env, c3.id)
+        # fatura de cada comanda: valor dos itens, produtos ligados, sem a taxa
+        f1, f2, f3 = (FT.faturar_comanda(env, c.id) for c in (c1, c2, c3))
+        assert [f.valor_total for f in (f1, f2, f3)] == [D("100.00"), D("50.00"), D("30.00")]
+        assert len({f1.id, f2.id, f3.id}) == 3 and all(f.tipo == "venda" for f in (f1, f2, f3))
+        assert "Taxa de serviço de R$ 10.00" in f1.narracao and "Taxa" not in (f2.narracao or "")
+        linhas1 = list(env["fin.movimento_linha"].search(Filter.eq("movimento_id", f1.id), order="sequencia"))
+        assert [(ln.produto_id, ln.quantidade) for ln in linhas1 if ln.tipo_linha == "produto"] == [
+            (prod_a.id, D("2")), (prod_b.id, D("2"))]
+        assert FT.faturar_comanda(env, c1.id).id == f1.id                                   # repetir não gera outra fatura
+        for c in (c1, c2, c3):
+            assert env["rest.comanda"].browse([c.id]).movimento_id is not None
+        # as mesas voltam a ficar livres para uma nova comanda
+        for m in (m1, m2, m3):
+            assert R.abrir_comanda(env, mesa_id=m.id).estado == "aberta"
+
+
+def test_fluxo_cancelamentos_no_meio_do_servico(make_env):
+    from mooduo.addons.mooduo_pos_restaurant import conta as CT
+
+    with make_env("A") as env:
+        prato = env["rest.item"].create({"nome": "Prato cancel", "preco": "30"})
+        mesa = _mesa(env, "FC1")
+        cmd = R.abrir_comanda(env, mesa_id=mesa.id)
+        a = R.adicionar_item(env, cmd.id, prato.id)
+        b = R.adicionar_item(env, cmd.id, prato.id, quantidade=2)
+        R.enviar_a_cozinha(env, cmd.id)
+        R.cancelar_item(env, a.id)                                                          # o cliente desistiu de um
+        R.mover_item(env, b.id, "iniciar")
+        with pytest.raises(R.RestauranteErro, match="só o gerente"):
+            R.cancelar_item(env, b.id)
+        R.cancelar_item(env, b.id, motivo="queimou", gerente=True)                         # o gerente cancela o que já fazia
+        assert env["rest.comanda"].browse([cmd.id]).total == D("0")
+        assert not [i for i in R.fila_kds(env) if i["comanda"] == cmd.nome]
+        with pytest.raises(R.RestauranteErro, match="não tem itens"):
+            R.fechar_comanda(env, cmd.id)                                                   # sem item não fecha: cancela
+        with pytest.raises(R.RestauranteErro, match="conta está zerada"):
+            CT.registrar_pagamento(env, cmd.id, "dinheiro", "10")
+        R.cancelar_comanda(env, cmd.id, motivo="cliente foi embora")
+        assert env["rest.comanda"].browse([cmd.id]).estado == "cancelada"
+        assert R.abrir_comanda(env, mesa_id=mesa.id).estado == "aberta"                     # mesa livre outra vez
+
+
+def test_fluxo_delivery_e_retirada_sem_mesa_com_fatura(make_env):
+    from mooduo.addons.mooduo_pos_restaurant import conta as CT
+    from mooduo.addons.mooduo_pos_restaurant import faturamento as FT
+
+    with make_env("A") as env:
+        prod = env["core.produto"].create({"sku": "FD-1", "nome": "Produto delivery"})
+        prato = env["rest.item"].create({"nome": "Prato entrega", "preco": "25", "produto_id": prod.id})
+        for tipo in ("delivery", "retirada"):
+            cmd = R.abrir_comanda(env, tipo=tipo, cliente_nome=f"Cliente {tipo}")
+            R.adicionar_item(env, cmd.id, prato.id, quantidade=2)
+            R.enviar_a_cozinha(env, cmd.id)
+            item = [i for i in R.fila_kds(env) if i["comanda"] == cmd.nome][0]
+            assert item["tipo"] == tipo and item["cliente"] == f"Cliente {tipo}" and item["mesa"] == ""
+            _entregar_tudo(env, cmd.id)
+            assert CT.conta(env, cmd.id)["taxa"] == D("0") and CT.conta(env, cmd.id)["total"] == D("50.00")
+            CT.registrar_pagamento(env, cmd.id, "cartao_debito", "50")
+            R.fechar_comanda(env, cmd.id)
+            assert FT.faturar_comanda(env, cmd.id).valor_total == D("50.00")

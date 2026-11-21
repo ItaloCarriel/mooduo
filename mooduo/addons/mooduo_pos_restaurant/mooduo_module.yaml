@@ -1,6 +1,6 @@
 name: mooduo_pos_restaurant
 display_name: "PDV Restaurante"
-version: "0.6.0"
+version: "0.7.0"
 mooduo_api: ">=0.1,<1.0"
 license: "Proprietary"
 author: "Mooduo"
@@ -23,8 +23,9 @@ models:
   - rest.pagamento
   - rest.ifood_pedido
   - rest.ifood_evento
+  - rest.terminal_op
 multi_company:
-  transactional_models: [rest.categoria, rest.grupo_mod, rest.modificador, rest.item, rest.item_grupo, rest.mesa, rest.comanda, rest.comanda_item, rest.pagamento, rest.ifood_pedido, rest.ifood_evento]
+  transactional_models: [rest.categoria, rest.grupo_mod, rest.modificador, rest.item, rest.item_grupo, rest.mesa, rest.comanda, rest.comanda_item, rest.pagamento, rest.ifood_pedido, rest.ifood_evento, rest.terminal_op]
   company_field: company_id
 sync:
   contract_version: 1

@@ -245,3 +245,18 @@ class IfoodEvento(_Empresa):
     codigo = fields.Char("Tipo")
     pedido_ifood = fields.Char("Pedido")
     recebido_em = fields.Datetime("Recebido em")
+
+
+class TerminalOp(_Empresa):
+    """Operação que o terminal (celular ou tablet) enviou. A chave é única: reenviar a mesma operação não repete nada."""
+
+    _name = "rest.terminal_op"
+    _description = "Operação do terminal"
+    _order = "criado_em desc"
+    _rec_name = "chave"
+
+    chave = fields.Char("Chave", required=True)
+    tipo = fields.Char("Tipo")
+    ok = fields.Boolean("Aceita", default=True)
+    erro = fields.Text("Motivo da recusa")
+    criado_em = fields.Datetime("Recebida em")

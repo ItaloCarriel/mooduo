@@ -1,0 +1,26 @@
+# Módulo de restaurante — Fase 2: decisões
+
+Base: [PESQUISA_FASE1.md](PESQUISA_FASE1.md). A stack foi confirmada pelo usuário: **seguir o Mooduo** (Python/FastAPI).
+As demais perguntas da Fase 1 ficaram com a opção recomendada; qualquer uma pode ser trocada antes do incremento que depende dela.
+
+| # | Decisão | Escolha | Por quê | Onde pesa depois |
+|---|---|---|---|---|
+| 1 | Stack | Mooduo: Python/FastAPI, PostgreSQL com RLS, telas Jinja + JS enxuto (**confirmada**) | Mesmo login, banco, sincronização e fiscal dos outros módulos | Contraria "Node/React" do pedido original, por escolha do usuário |
+| 2 | PDV | Próprio, dentro do Mooduo | NFC-e, financeiro e estoque já existem; POS dos EUA não cobre fiscal brasileiro | `mooduo_pos_base` vira a venda/sessão de caixa |
+| 3 | Porte | Uma loja por empresa (rede = várias empresas do Mooduo) | O RLS por empresa já isola; sem Redis no nó | Cardápio por empresa; "cardápio da rede" fica para depois |
+| 4 | Delivery | iFood direto, depois agregador | Webhook + polling de reconciliação a cada 5 min, com idempotência | Incremento de delivery |
+| 5 | Pix | Interface de gateway; Asaas ou Mercado Pago na primeira versão, com mock nos testes | Troca de gateway sem mexer na comanda | Incremento de pagamento |
+| 6 | Primeiro incremento | Cardápio com modificadores + comanda + mesas | Sem isso nada mais existe; o KDS vem logo em seguida | Este incremento |
+| 7 | Tempo real | WebSocket do FastAPI + PostgreSQL `LISTEN/NOTIFY` | Regra "KDS não faz polling"; sem dependência nova | Incremento do KDS |
+| 8 | Preço | Snapshot na linha da comanda (descrição, preço e modificadores gravados no momento do pedido) | Mudar o cardápio não altera comanda aberta nem fechada | Já neste incremento |
+| 9 | Idempotência | `client_request_id` único por empresa na comanda | Terminal que reenvia por queda de rede não duplica | Já neste incremento |
+| 10 | Cancelamento | Item só cancela antes de entrar em preparo; depois, só gerente com motivo | Evita perda de insumo sem registro | Estado do item (`novo → enviado → preparando → pronto → entregue`) |
+
+## Ordem dos incrementos
+
+1. **Cardápio, modificadores, mesas e comanda** (este): cadastros, regras de pedido, snapshot de preço, idempotência, envio à cozinha (muda o estado do item).
+2. **KDS**: estações, tela da cozinha por WebSocket, timer, "pronto" (bump), reenvio e cancelamento no KDS.
+3. **Conta e pagamento**: divisão, taxa de serviço, Pix, ligação com a fatura e a NFC-e.
+4. **Mesas no mapa e QR**, cardápio público.
+5. **Delivery iFood** e agregador.
+6. **Terminal offline** (buffer local quando cai o nó).

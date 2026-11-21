@@ -1,0 +1,144 @@
+"""Restaurante: cardápio, modificadores, mesas e comanda.
+
+O preço e os modificadores escolhidos ficam gravados na linha da comanda (snapshot):
+mudar o cardápio depois não altera o que já foi pedido.
+"""
+
+from __future__ import annotations
+
+from mooduo.orm import Model, fields
+
+TIPOS_COMANDA = [("salao", "Salão"), ("retirada", "Retirada"), ("delivery", "Delivery")]
+ESTADOS_COMANDA = [("aberta", "Aberta"), ("fechada", "Fechada"), ("cancelada", "Cancelada")]
+ESTADOS_ITEM = [("novo", "Novo"), ("enviado", "Enviado à cozinha"), ("preparando", "Preparando"),
+                ("pronto", "Pronto"), ("entregue", "Entregue"), ("cancelado", "Cancelado")]
+ESTACOES = [("cozinha", "Cozinha"), ("bar", "Bar"), ("sobremesa", "Sobremesa"), ("nenhuma", "Sem estação")]
+
+
+class _Empresa(Model):
+    _company_scoped = True
+    company_id = fields.Many2one("core.company", "Empresa", required=True)
+
+
+class Categoria(_Empresa):
+    _name = "rest.categoria"
+    _description = "Categoria do cardápio"
+    _order = "sequencia, nome"
+    _rec_name = "nome"
+
+    nome = fields.Char("Categoria", required=True)
+    sequencia = fields.Integer("Ordem", default=10)
+    ativo = fields.Boolean("Ativo", default=True)
+
+
+class GrupoModificador(_Empresa):
+    """Ex.: "Ponto da carne" (escolha 1) ou "Adicionais" (até 3)."""
+
+    _name = "rest.grupo_mod"
+    _description = "Grupo de modificadores"
+    _order = "nome"
+    _rec_name = "nome"
+
+    nome = fields.Char("Grupo", required=True)
+    minimo = fields.Integer("Mínimo de escolhas", default=0, help="0: o grupo é opcional.")
+    maximo = fields.Integer("Máximo de escolhas", default=1, help="0: sem limite.")
+    ativo = fields.Boolean("Ativo", default=True)
+    modificador_ids = fields.One2many("rest.modificador", "grupo_id", "Opções", editable=True)
+
+
+class Modificador(_Empresa):
+    _name = "rest.modificador"
+    _description = "Modificador"
+    _order = "sequencia, nome"
+    _rec_name = "nome"
+    _embedded = True
+
+    grupo_id = fields.Many2one("rest.grupo_mod", "Grupo", required=True)
+    sequencia = fields.Integer("Ordem", default=10)
+    nome = fields.Char("Opção", required=True)
+    preco_extra = fields.Monetary("Preço extra", default=0)
+    ativo = fields.Boolean("Ativo", default=True)
+
+
+class ItemCardapio(_Empresa):
+    _name = "rest.item"
+    _description = "Item do cardápio"
+    _order = "categoria_id, nome"
+    _rec_name = "nome"
+
+    nome = fields.Char("Item", required=True)
+    categoria_id = fields.Many2one("rest.categoria", "Categoria", check_company=True)
+    produto_id = fields.Many2one("core.produto", "Produto no estoque", check_company=True,
+                                 help="Opcional: liga o item ao produto para baixa de estoque e fiscal.")
+    descricao = fields.Text("Descrição")
+    preco = fields.Monetary("Preço", required=True, default=0)
+    estacao = fields.Selection(ESTACOES, "Estação de preparo", required=True, default="cozinha")
+    disponivel = fields.Boolean("Disponível", default=True, help="Desmarque quando acabar o ingrediente.")
+    hora_inicio = fields.Char("Disponível a partir de", help="HH:MM. Vazio: o dia todo.")
+    hora_fim = fields.Char("Disponível até", help="HH:MM. Vazio: o dia todo.")
+    ativo = fields.Boolean("Ativo", default=True)
+    grupo_ids = fields.One2many("rest.item_grupo", "item_id", "Grupos de modificadores", editable=True)
+
+
+class ItemGrupo(_Empresa):
+    _name = "rest.item_grupo"
+    _description = "Grupo de modificadores do item"
+    _order = "sequencia, id"
+    _embedded = True
+
+    item_id = fields.Many2one("rest.item", "Item", required=True)
+    grupo_id = fields.Many2one("rest.grupo_mod", "Grupo", required=True, check_company=True)
+    sequencia = fields.Integer("Ordem", default=10)
+
+
+class Mesa(_Empresa):
+    _name = "rest.mesa"
+    _description = "Mesa"
+    _order = "nome"
+    _rec_name = "nome"
+
+    nome = fields.Char("Mesa", required=True)
+    lugares = fields.Integer("Lugares", default=4)
+    ativo = fields.Boolean("Ativo", default=True)
+
+
+class Comanda(_Empresa):
+    _name = "rest.comanda"
+    _description = "Comanda"
+    _order = "aberta_em desc, nome"
+    _rec_name = "nome"
+
+    nome = fields.Char("Número")
+    tipo = fields.Selection(TIPOS_COMANDA, "Tipo", required=True, default="salao")
+    mesa_id = fields.Many2one("rest.mesa", "Mesa", check_company=True)
+    cliente_nome = fields.Char("Cliente")
+    estado = fields.Selection(ESTADOS_COMANDA, "Situação", required=True, default="aberta")
+    client_request_id = fields.Char("Chave do terminal", help="Evita duplicar a comanda quando o terminal reenvia.")
+    aberta_em = fields.Datetime("Aberta em")
+    fechada_em = fields.Datetime("Fechada em")
+    motivo_cancelamento = fields.Text("Motivo do cancelamento")
+    observacao = fields.Text("Observação")
+    total = fields.Monetary("Total", default=0)       # calculado pelo serviço; somente leitura na tela
+    item_ids = fields.One2many("rest.comanda_item", "comanda_id", "Itens", editable=True)
+
+
+class ComandaItem(_Empresa):
+    _name = "rest.comanda_item"
+    _description = "Item da comanda"
+    _order = "sequencia, id"
+    _rec_name = "descricao"
+    _embedded = True
+
+    comanda_id = fields.Many2one("rest.comanda", "Comanda", required=True)
+    sequencia = fields.Integer("Ordem", default=10)
+    item_id = fields.Many2one("rest.item", "Item do cardápio", check_company=True)
+    descricao = fields.Char("Descrição", required=True)
+    estacao = fields.Selection(ESTACOES, "Estação", required=True, default="cozinha")
+    quantidade = fields.Numeric("Quantidade", digits=(16, 3), default=1)
+    preco_unitario = fields.Monetary("Preço unitário", default=0)
+    modificadores = fields.Json("Modificadores escolhidos")
+    observacao = fields.Char("Observação")
+    estado = fields.Selection(ESTADOS_ITEM, "Estado", required=True, default="novo")
+    motivo_cancelamento = fields.Char("Motivo do cancelamento")
+    enviado_em = fields.Datetime("Enviado em")
+    subtotal = fields.Monetary("Total", default=0)

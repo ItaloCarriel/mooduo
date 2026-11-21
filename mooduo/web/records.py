@@ -1354,6 +1354,28 @@ for _model in ("fiscal.ncm", "fiscal.cest", "fiscal.grupo_tributacao", "catalogo
     _routes(_model, CONFIG[_model]["base"])
 
 
+def _rest(base, title, one, plural, new_label, **extra):
+    return _fin(base, title, one, plural, new_label, app="restaurante", **extra)
+
+
+CONFIG.update({
+    "rest.comanda": _rest("/restaurante", "Comandas", "comanda", "comandas", "Nova comanda", female=True, no_archive=True,
+                          empty_text="A comanda nasce na mesa, na retirada ou no delivery; o preço fica gravado no pedido.",
+                          stages=[("aberta", "Aberta"), ("fechada", "Fechada"), ("cancelada", "Cancelada")]),
+    "rest.item": _rest("/restaurante/itens", "Itens do cardápio", "item do cardápio", "itens do cardápio", "Novo item",
+                       active_field="ativo", empty_text="Cadastre os pratos com preço, estação de preparo e modificadores."),
+    "rest.categoria": _rest("/restaurante/categorias", "Categorias", "categoria", "categorias", "Nova categoria", female=True,
+                            active_field="ativo", empty_text="Entradas, pratos, bebidas, sobremesas…"),
+    "rest.grupo_mod": _rest("/restaurante/modificadores", "Grupos de modificadores", "grupo de modificadores",
+                            "grupos de modificadores", "Novo grupo", active_field="ativo",
+                            empty_text="Ponto da carne, adicionais, retirar ingrediente… com mínimo e máximo de escolhas."),
+    "rest.mesa": _rest("/restaurante/mesas", "Mesas", "mesa", "mesas", "Nova mesa", female=True, active_field="ativo",
+                       empty_text="Cadastre as mesas do salão. Cada mesa aberta tem uma comanda."),
+})
+for _m in ("rest.comanda", "rest.item", "rest.categoria", "rest.grupo_mod", "rest.mesa"):
+    _routes(_m, CONFIG[_m]["base"])
+
+
 # Cadastro padrão de veículo (fabricantes, marcas e modelos): nasce na primeira vez que uma tela de veículo abre
 def _garantir_veiculos(env):
     from ..addons.mooduo_service import veiculo_dados

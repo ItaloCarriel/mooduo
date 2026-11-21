@@ -634,7 +634,13 @@ APPS: list[dict] = [
                ("Tabelas", [("CFOP", "/entrada/tabelas/cfops"),
                             ("CFOP de entrada", "/entrada/tabelas/cfop")])]},
     {"key": "pdv", "name": "PDV Varejo", "module": "mooduo_pos_retail"},
-    {"key": "restaurante", "name": "Restaurante", "module": "mooduo_pos_restaurant"},
+    {"key": "restaurante", "name": "Restaurante", "href": "/restaurante", "module": "mooduo_pos_restaurant",
+     "prefixes": ("/restaurante",), "menus": [
+         ("Comandas", "/restaurante"),
+         ("Cardápio", [("Itens do cardápio", "/restaurante/itens"),
+                       ("Categorias", "/restaurante/categorias"),
+                       ("Grupos de modificadores", "/restaurante/modificadores")]),
+         ("Mesas", "/restaurante/mesas")]},
     {"key": "servicos", "name": "Serviços", "href": "/servicos", "module": "mooduo_service",
      "prefixes": ("/servicos",), "menus": [
          ("Ordens de serviço", "/servicos"),

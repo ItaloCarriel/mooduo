@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="utf-8"?>
+<mooduo>
+  <view id="mooduo_pos_restaurant.categoria_form" model="rest.categoria" type="form" priority="10">
+    <form string="Categoria do cardápio">
+      <sheet>
+        <group name="cat"><group name="cat_a">
+          <field name="nome"/>
+          <field name="sequencia"/>
+          <field name="ativo"/>
+        </group></group>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_pos_restaurant.categoria_list" model="rest.categoria" type="list" priority="10">
+    <list string="Categorias">
+      <field name="nome" widget="link"/>
+      <field name="sequencia"/>
+      <field name="ativo"/>
+    </list>
+  </view>
+  <view id="mooduo_pos_restaurant.categoria_search" model="rest.categoria" type="search" priority="10">
+    <search string="Buscar categoria…">
+      <field name="nome"/>
+      <filter name="arquivados" string="Inativas" domain='[["ativo","=",false]]'/>
+    </search>
+  </view>
+
+  <view id="mooduo_pos_restaurant.grupo_mod_form" model="rest.grupo_mod" type="form" priority="10">
+    <form string="Grupo de modificadores">
+      <sheet>
+        <group name="gm"><group name="gm_a">
+          <field name="nome"/>
+          <field name="minimo"/>
+          <field name="maximo"/>
+          <field name="ativo"/>
+        </group></group>
+        <notebook>
+          <page name="opcoes" string="Opções">
+            <field name="modificador_ids" row_modal="1">
+              <list>
+                <field name="sequencia"/>
+                <field name="nome"/>
+                <field name="preco_extra"/>
+                <field name="ativo"/>
+              </list>
+            </field>
+          </page>
+        </notebook>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_pos_restaurant.grupo_mod_list" model="rest.grupo_mod" type="list" priority="10">
+    <list string="Grupos de modificadores">
+      <field name="nome" widget="link"/>
+      <field name="minimo"/>
+      <field name="maximo"/>
+      <field name="ativo"/>
+    </list>
+  </view>
+  <view id="mooduo_pos_restaurant.grupo_mod_search" model="rest.grupo_mod" type="search" priority="10">
+    <search string="Buscar grupo…">
+      <field name="nome"/>
+      <filter name="arquivados" string="Inativos" domain='[["ativo","=",false]]'/>
+    </search>
+  </view>
+
+  <view id="mooduo_pos_restaurant.item_form" model="rest.item" type="form" priority="10">
+    <form string="Item do cardápio">
+      <sheet>
+        <div class="oe_title"><h1><field name="nome" placeholder="Nome do prato"/></h1></div>
+        <group name="it">
+          <group name="it_a" string="Cardápio">
+            <field name="categoria_id"/>
+            <field name="preco"/>
+            <field name="estacao"/>
+            <field name="produto_id"/>
+          </group>
+          <group name="it_b" string="Disponibilidade">
+            <field name="disponivel"/>
+            <field name="hora_inicio" placeholder="18:00"/>
+            <field name="hora_fim" placeholder="23:00"/>
+            <field name="ativo"/>
+          </group>
+        </group>
+        <group name="it_d" class="o-span"><field name="descricao"/></group>
+        <notebook>
+          <page name="grupos" string="Modificadores">
+            <field name="grupo_ids" row_modal="1">
+              <list>
+                <field name="sequencia"/>
+                <field name="grupo_id"/>
+              </list>
+            </field>
+          </page>
+        </notebook>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_pos_restaurant.item_list" model="rest.item" type="list" priority="10">
+    <list string="Itens do cardápio">
+      <field name="nome" widget="link"/>
+      <field name="categoria_id"/>
+      <field name="preco"/>
+      <field name="estacao"/>
+      <field name="disponivel"/>
+    </list>
+  </view>
+  <view id="mooduo_pos_restaurant.item_search" model="rest.item" type="search" priority="10">
+    <search string="Buscar item…">
+      <field name="nome"/>
+      <field name="categoria_id"/>
+      <filter name="indisponiveis" string="Indisponíveis" domain='[["disponivel","=",false]]'/>
+      <filter name="arquivados" string="Inativos" domain='[["ativo","=",false]]'/>
+    </search>
+  </view>
+
+  <view id="mooduo_pos_restaurant.mesa_form" model="rest.mesa" type="form" priority="10">
+    <form string="Mesa">
+      <sheet>
+        <group name="ms"><group name="ms_a">
+          <field name="nome"/>
+          <field name="lugares"/>
+          <field name="ativo"/>
+        </group></group>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_pos_restaurant.mesa_list" model="rest.mesa" type="list" priority="10">
+    <list string="Mesas">
+      <field name="nome" widget="link"/>
+      <field name="lugares"/>
+      <field name="ativo"/>
+    </list>
+  </view>
+  <view id="mooduo_pos_restaurant.mesa_search" model="rest.mesa" type="search" priority="10">
+    <search string="Buscar mesa…">
+      <field name="nome"/>
+      <filter name="arquivados" string="Inativas" domain='[["ativo","=",false]]'/>
+    </search>
+  </view>
+
+  <view id="mooduo_pos_restaurant.comanda_form" model="rest.comanda" type="form" priority="10">
+    <form string="Comanda">
+      <sheet>
+        <div class="oe_title"><h1><field name="nome" readonly="1" placeholder="Número ao abrir"/></h1></div>
+        <group name="cm">
+          <group name="cm_a">
+            <field name="tipo" readonly="1"/>
+            <field name="mesa_id" readonly="1"/>
+            <field name="cliente_nome" readonly="estado != 'aberta'"/>
+          </group>
+          <group name="cm_b">
+            <field name="estado" readonly="1"/>
+            <field name="aberta_em" readonly="1"/>
+            <field name="total" readonly="1"/>
+          </group>
+        </group>
+        <notebook>
+          <page name="itens" string="Itens">
+            <field name="item_ids">
+              <list>
+                <field name="descricao"/>
+                <field name="quantidade"/>
+                <field name="preco_unitario"/>
+                <field name="subtotal"/>
+                <field name="estacao"/>
+                <field name="estado"/>
+              </list>
+            </field>
+          </page>
+        </notebook>
+        <group name="cm_o" class="o-span"><field name="observacao" readonly="estado != 'aberta'"/></group>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_pos_restaurant.comanda_list" model="rest.comanda" type="list" priority="10">
+    <list string="Comandas">
+      <field name="nome" widget="link"/>
+      <field name="tipo"/>
+      <field name="mesa_id"/>
+      <field name="cliente_nome"/>
+      <field name="aberta_em"/>
+      <field name="total"/>
+      <field name="estado"/>
+    </list>
+  </view>
+  <view id="mooduo_pos_restaurant.comanda_search" model="rest.comanda" type="search" priority="10">
+    <search string="Buscar comanda…">
+      <field name="nome"/>
+      <field name="cliente_nome"/>
+      <field name="mesa_id"/>
+      <filter name="abertas" string="Abertas" domain='[["estado","=","aberta"]]' default="1"/>
+    </search>
+  </view>
+</mooduo>

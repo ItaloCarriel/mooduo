@@ -1,13 +1,28 @@
 name: mooduo_pos_restaurant
 display_name: "PDV Restaurante"
-version: "0.0.1"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
 license: "Proprietary"
 author: "Mooduo"
 category: "Vendas/PDV"
-summary: "Mesas, comandas, divisão de conta, salão/retirada/delivery — planejado"
+summary: "Cardápio com modificadores, mesas e comanda com preço gravado no pedido; KDS, conta e delivery nos próximos incrementos."
 application: true
-runtime: node_first
-installable: false
-depends: [mooduo_pos_base]
+countries: [br]
+runtime: both
+depends: [mooduo_core, mooduo_sync, mooduo_settings, mooduo_catalogo]
+auto_install: false
+models:
+  - rest.categoria
+  - rest.grupo_mod
+  - rest.modificador
+  - rest.item
+  - rest.item_grupo
+  - rest.mesa
+  - rest.comanda
+  - rest.comanda_item
 multi_company:
-  transactional_models: [rest.comanda, rest.comanda_item, rest.divisao_conta]
+  transactional_models: [rest.categoria, rest.grupo_mod, rest.modificador, rest.item, rest.item_grupo, rest.mesa, rest.comanda, rest.comanda_item]
+  company_field: company_id
+sync:
+  contract_version: 1
+  publish: []

@@ -132,7 +132,7 @@ def test_grade_de_apps_e_navbar(web):
     home = web.get("/").text
     for app_name in ["Catálogo", "Clientes", "Sincronização", "Apps", "PDV Varejo", "Restaurante", "Serviços"]:
         assert app_name in home, app_name
-    assert home.count("Em breve") >= 3          # apps planejados aparecem discretos
+    assert home.count("Em breve") >= 1          # apps planejados aparecem discretos (o Restaurante já está no ar)
     assert 'href="/produtos"' in home and "o-systray" in home and "Sair" in home
     lista = web.get("/produtos").text
     assert "o-menu-brand" in lista and "Catálogo" in lista and "Cadastrar vários" in lista

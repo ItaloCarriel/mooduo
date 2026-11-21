@@ -646,7 +646,7 @@ APPS: list[dict] = [
          ("Salão", [("Mapa do salão", "/restaurante/mapa"),
                     ("Terminal do garçom", "/restaurante/terminal"),
                     ("Tela da cozinha", "/restaurante/kds")]),
-         ("iFood", "/restaurante/ifood"),
+         ("Delivery", "/restaurante/delivery"),
          ("Cadastros", [("Itens do cardápio", "/restaurante/itens"),
                         ("Categorias", "/restaurante/categorias"),
                         ("Grupos de modificadores", "/restaurante/modificadores"),

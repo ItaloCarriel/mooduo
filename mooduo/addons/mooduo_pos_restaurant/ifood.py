@@ -191,6 +191,17 @@ def importar_pedido(env, det: dict):
 
 
 # ------------------------------------------------------------------ ações do atendente
+def _cliente(env, p, cliente):
+    """O cliente da plataforma do pedido: iFood ou Delivery Much (a tela de delivery é uma só)."""
+    if cliente:
+        return cliente
+    if getattr(p, "canal", "ifood") == "dmuch":
+        from . import dmuch
+
+        return dmuch.do_ambiente(env)
+    return do_ambiente(env)
+
+
 def _pedido(env, pedido_id):
     p = env["rest.ifood_pedido"].browse([pedido_id])
     if not p:
@@ -203,7 +214,7 @@ def aceitar(env, pedido_id, cliente: Cliente | None = None):
     p = _pedido(env, pedido_id)
     if p.estado != "PLACED":
         raise RestauranteErro("Este pedido já foi confirmado ou encerrado.")
-    (cliente or do_ambiente(env)).acao(p.ifood_id, "confirm")
+    _cliente(env, p, cliente).acao(p.ifood_id, "confirm")
     p.write({"estado": "CONFIRMED", "erro": None})
     if p.comanda_id and env["rest.comanda"].browse([p.comanda_id]).estado == "aberta":
         try:
@@ -217,7 +228,7 @@ def avisar_pronto(env, pedido_id, cliente: Cliente | None = None):
     p = _pedido(env, pedido_id)
     if p.estado != "CONFIRMED":
         raise RestauranteErro("Só o pedido confirmado pode ser marcado como pronto.")
-    (cliente or do_ambiente(env)).acao(p.ifood_id, "readyToPickup")
+    _cliente(env, p, cliente).acao(p.ifood_id, "readyToPickup")
     p.write({"estado": "READY_TO_PICKUP"})
     return env["rest.ifood_pedido"].browse([p.id])
 
@@ -226,10 +237,11 @@ def despachar(env, pedido_id, cliente: Cliente | None = None):
     """Entrega própria: depois do "pronto", avisa que saiu para entrega."""
     p = _pedido(env, pedido_id)
     if p.entregue_por != "MERCHANT":
-        raise RestauranteErro("A entrega deste pedido é do iFood: ele avisa quando o entregador pega.")
+        raise RestauranteErro("A entrega deste pedido é da logística da Delivery Much." if p.canal == "dmuch"
+                              else "A entrega deste pedido é do iFood: ele avisa quando o entregador pega.")
     if p.estado != "READY_TO_PICKUP":
         raise RestauranteErro("Avise que o pedido está pronto antes de despachar.")
-    (cliente or do_ambiente(env)).acao(p.ifood_id, "dispatch")
+    _cliente(env, p, cliente).acao(p.ifood_id, "dispatch")
     p.write({"estado": "DISPATCHED"})
     _entregar_itens(env, p)
     return env["rest.ifood_pedido"].browse([p.id])
@@ -340,3 +352,9 @@ def tick_ifood() -> None:
                 sincronizar(env)
         except Exception:  # noqa: BLE001 — a busca nunca derruba o agendador
             log.exception("busca de pedidos do iFood falhou (empresa %s)", cid)
+    try:                                           # a Delivery Much usa o mesmo agendador e a mesma tela
+        from .dmuch import tick_dmuch
+
+        tick_dmuch()
+    except Exception:  # noqa: BLE001
+        log.exception("busca da Delivery Much falhou")

@@ -11,6 +11,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from .. import db
 from ..addons.mooduo_pos_restaurant import conta as CT
 from ..addons.mooduo_pos_restaurant import faturamento as FT
+from ..addons.mooduo_pos_restaurant import dmuch as DM
 from ..addons.mooduo_pos_restaurant import ifood as IF
 from ..addons.mooduo_pos_restaurant import terminal as TM
 from ..addons.mooduo_pos_restaurant import salao as SL
@@ -502,6 +503,7 @@ async def mesa_pedir(request: Request, cid: uuid.UUID, codigo: str):
 
 
 # ------------------------------------------------------------------ iFood
+@router.get("/restaurante/delivery", response_class=HTMLResponse)
 @router.get("/restaurante/ifood", response_class=HTMLResponse)
 def ifood_pagina(request: Request):
     env_of, _fe, load_context, render, _toast = _web()
@@ -509,7 +511,9 @@ def ifood_pagina(request: Request):
     from ..addons.mooduo_settings.models import get_value
 
     with env_of(ctx) as env:
-        ligado = bool(get_value(env, "restaurante.ifood_ativo"))
+        ifood_ligado = bool(get_value(env, "restaurante.ifood_ativo"))
+        dm_ligado = bool(get_value(env, "restaurante.dmuch_ativo"))
+        ligado = ifood_ligado or dm_ligado
         agora = clock_now()
         pedidos = []
         for p in env["rest.ifood_pedido"].search(Filter.TRUE, order="recebido_em desc", limit=100):
@@ -519,8 +523,10 @@ def ifood_pagina(request: Request):
                             "total": p.total_ifood, "itens": p.total_itens, "online": p.pago_online, "cobrar": p.a_cobrar,
                             "taxa": p.taxa_entrega, "sem_codigo": p.sem_codigo, "erro": p.erro or "",
                             "comanda_id": p.comanda_id, "entrega_propria": p.entregue_por == "MERCHANT",
-                            "minutos": falta, "recebido": p.recebido_em})
-    return render(request, "restaurante_ifood.html", ctx, pedidos=pedidos, ligado=ligado)
+                            "minutos": falta, "recebido": p.recebido_em, "canal": p.canal or "ifood",
+                            "recusavel": p.canal == "dmuch" and p.estado == "PLACED"})
+    return render(request, "restaurante_ifood.html", ctx, pedidos=pedidos, ligado=ligado, dm_ligado=dm_ligado,
+                  ifood_ligado=ifood_ligado)
 
 
 def clock_now():
@@ -537,18 +543,31 @@ def _acao_ifood(request: Request, fn, ok: str):
             fn(env)
     except Exception as exc:  # noqa: BLE001
         toast(request, "error", str(exc) if isinstance(exc, RestauranteErro) else friendly_error(exc))
-        return RedirectResponse("/restaurante/ifood", status_code=303)
+        return RedirectResponse("/restaurante/delivery", status_code=303)
     toast(request, "success", ok)
-    return RedirectResponse("/restaurante/ifood", status_code=303)
+    return RedirectResponse("/restaurante/delivery", status_code=303)
 
 
 @router.post("/restaurante/ifood/sincronizar")
 def ifood_sincronizar(request: Request):
     def f(env):
-        r = IF.sincronizar(env)
-        request.session["_ifood_resumo"] = r
+        from ..addons.mooduo_settings.models import get_value
 
-    return _acao_ifood(request, f, "Pedidos do iFood atualizados.")
+        erros = []
+        if get_value(env, "restaurante.ifood_ativo"):
+            try:
+                IF.sincronizar(env)
+            except RestauranteErro as exc:
+                erros.append(f"iFood: {exc}")
+        if get_value(env, "restaurante.dmuch_ativo"):
+            try:
+                DM.sincronizar(env)
+            except RestauranteErro as exc:
+                erros.append(f"Delivery Much: {exc}")
+        if erros:
+            raise RestauranteErro(" | ".join(erros))
+
+    return _acao_ifood(request, f, "Pedidos de delivery atualizados.")
 
 
 @router.post("/restaurante/ifood/{pid}/aceitar")
@@ -624,3 +643,23 @@ self.addEventListener('fetch', (e) => {
 def terminal_sw():
     return Response(_SW, media_type="application/javascript",
                     headers={"Service-Worker-Allowed": "/restaurante/", "Cache-Control": "no-cache"})
+
+
+@router.post("/restaurante/ifood/{pid}/recusar")
+def delivery_recusar(request: Request, pid: uuid.UUID, motivo: str = Form("")):
+    return _acao_ifood(request, lambda env: DM.recusar(env, pid, motivo), "Pedido recusado.")
+
+
+@router.post("/restaurante/dmuch/loja/{estado}")
+def dmuch_loja(request: Request, estado: str):
+    if estado not in ("online", "offline"):
+        return RedirectResponse("/restaurante/delivery", status_code=303)
+    return _acao_ifood(request, lambda env: DM.loja_aberta(env, estado == "online"),
+                       "Loja aberta na Delivery Much (aparece online em até 2 minutos)." if estado == "online"
+                       else "Loja fechada na Delivery Much (aparece offline em até 2 minutos).")
+
+
+@router.post("/restaurante/dmuch/tempos")
+def dmuch_tempos(request: Request, entrega: str = Form(""), retirada: str = Form("")):
+    return _acao_ifood(request, lambda env: DM.alterar_tempos(env, entrega, retirada),
+                       "Tempos médios enviados (aparecem em até 2 minutos).")

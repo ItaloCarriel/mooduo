@@ -124,3 +124,10 @@ input[type=radio], input[type=checkbox] { accent-color: var(--mooduo-primary, #0
 .tm-qtd input { margin: 0; }
 .rest-linha > input, .rest-linha > select { width: auto; margin: 0; }
 .rest-linha select { min-width: 110px; }
+.canal-dmuch { background: #fde8e8; color: #9b1c1c; }
+.canal-ifood { background: #fde8e8; color: #b91c1c; }
+.dm-loja { border: 1px solid var(--mooduo-border, #e3e1da); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; background: var(--mooduo-surface, #fff); }
+.dm-tempos { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; }
+.dm-tempos input { width: 90px; margin-bottom: 0; }
+.dm-recusar { display: grid; gap: 4px; width: 100%; }
+.dm-recusar button { justify-self: start; }

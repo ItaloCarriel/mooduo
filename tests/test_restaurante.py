@@ -950,7 +950,7 @@ def test_tela_do_ifood_e_acoes():
         assert "sem código no cardápio" in pagina.text
         r = c.post(f"/restaurante/ifood/{pid}/aceitar", follow_redirects=True)           # sem credenciais: erro em texto
         assert r.status_code == 200 and "Client ID" in r.text
-        assert "iFood" in c.get("/restaurante").text
+        assert "Delivery" in c.get("/restaurante").text
 
 
 # ---------------------------------------------------------------- incremento 7: terminal com fila local
@@ -1208,13 +1208,13 @@ def test_telas_do_restaurante_tem_margem_menu_agrupado_e_arquivos_versionados():
 
     with TestClient(app) as c:
         assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
-        for rota in ("/restaurante/kds", "/restaurante/mapa", "/restaurante/terminal", "/restaurante/ifood",
+        for rota in ("/restaurante/kds", "/restaurante/mapa", "/restaurante/terminal", "/restaurante/delivery",
                      "/restaurante/qr-das-mesas"):
             html = c.get(rota).text
             assert "rest-pagina" in html, rota                                        # margem lateral como no resto do sistema
             assert "/static/restaurante.css?v=" in html, rota                         # o navegador guarda estáticos por um ano
         menu = c.get("/restaurante").text
-        for rotulo in ("Salão", "Cadastros", "iFood", "Mapa do salão", "Terminal do garçom", "Tela da cozinha", "QR das mesas"):
+        for rotulo in ("Salão", "Cadastros", "Delivery", "Mapa do salão", "Terminal do garçom", "Tela da cozinha", "QR das mesas"):
             assert rotulo in menu, rotulo
         css = c.get("/static/restaurante.css").text
         assert ".rest-pagina" in css and ".mapa-legenda" in css
@@ -1361,3 +1361,363 @@ def test_campos_das_telas_seguem_o_padrao_do_sistema():
         assert "var(--mooduo-border-strong" in css and "var(--mooduo-radius" in css          # borda e cantos do tema
         assert "var(--mooduo-primary-soft" in css and "box-shadow: 0 0 0 3px" in css          # foco igual em todos os campos
         assert "dialog.o-dialog input" in css and ".mesa-publica input" in css and ".tm-campo" in css
+
+
+# ---------------------------------------------------------------- incremento 8: Delivery Much
+class _DmFalso:
+    """Faz o papel do cliente da Delivery Much: devolve os pedidos combinados e guarda as chamadas."""
+
+    def __init__(self, pedidos=None, loja="11111111-2222-3333-4444-555555555555"):
+        self._pedidos, self._loja = pedidos or [], loja
+        self.chamadas = []
+
+    def lojas(self):
+        return [self._loja] if self._loja else []
+
+    def pedidos(self, loja=None):
+        self.chamadas.append(("pedidos", loja))
+        return self._pedidos
+
+    def receber(self, pid):
+        self.chamadas.append(("receive", pid))
+
+    def acao(self, ifood_id, acao):
+        self.chamadas.append(("acao", ifood_id, acao))
+
+    def cancelar(self, ifood_id, motivo):
+        self.chamadas.append(("cancel", ifood_id, motivo))
+
+    def loja_online(self, loja, ligada):
+        self.chamadas.append(("online", loja, ligada))
+
+    def tempos(self, loja, entrega, retirada):
+        self.chamadas.append(("tempos", loja, entrega, retirada))
+
+
+def _dm(oid, code="A1B2", metodo="DELIVERY", forma="ONLINE", stage="WAITING_COMPANY", status="OPENED", erp=77, unit=True,
+        integrated=False):
+    """Pedido no formato da API: 2 pratos (um com adicional e tamanho) e 3 sucos; total_price conforme a leitura escolhida."""
+    prato_total, suco_total = (30.0, 6.0) if unit else (60.0, 18.0)       # unitário ou total da linha
+    return {
+        "id": oid, "code": code, "status": status, "stage": stage, "integrated": integrated,
+        "created_at": "2026-11-21T15:00:00.000Z", "company": {"id": "11111111-2222-3333-4444-555555555555", "name": "Loja"},
+        "consumer": {"name": "Joana Lima", "phone": "11999990000"},
+        "delivery_form": {"method": metodo, "estimated_time": 40,
+                          "address": {"street": "Rua das Flores", "number": "10", "district": "Centro", "city": "Porto Velho",
+                                      "complement": "Casa 2", "reference": "perto da praça"}},
+        "payment": {"subtotal": 78.0, "delivery": 7.0, "total": 80.0 if forma != "MONEY" else 85.0,
+                    "coupon": {"code": "PROMO", "discount": 5.0}, "payment_form": {"method": forma, "change": 100.0}},
+        "products": [
+            {"id": 1, "id_erp": erp, "name": "Parmegiana", "quantity": 2, "total_price": prato_total, "comment": "sem cebola",
+             "size_options": {"label": "Tamanho", "size": {"id": 3, "name": "Grande", "price": 0}},
+             "groups": [{"id": 9, "name": "Adicionais", "rule": "SUM", "subgroups": [
+                 {"id": 4, "name": "Extras", "items": [{"id": 5, "name": "Bacon", "quantity": 1, "price": 4.0}]}]}]},
+            {"id": 2, "id_erp": 88, "name": "Suco", "quantity": 3, "total_price": suco_total},
+        ],
+    }
+
+
+def test_pedido_da_delivery_much_vira_comanda_e_e_idempotente(make_env):
+    from mooduo.addons.mooduo_pos_restaurant import dmuch as DM
+
+    with make_env("A") as env:
+        prato = env["rest.item"].create({"nome": "Parmegiana casa", "preco": "30", "codigo_dmuch": "77", "estacao": "cozinha"})
+        p = DM.importar_pedido(env, _dm("dm-1"))
+        assert DM.importar_pedido(env, _dm("dm-1")).id == p.id                    # o mesmo pedido não duplica
+        assert env["rest.ifood_pedido"].search_count(Filter.eq("ifood_id", "dm:dm-1")) == 1
+        assert p.canal == "dmuch" and p.estado == "PLACED" and p.display_id == "A1B2" and p.entregue_por == "DELIVERY_MUCH"
+        assert p.tipo == "DELIVERY" and p.sem_codigo == 1 and p.cliente_nome == "Joana Lima" and p.telefone == "11999990000"
+        assert p.endereco == "Rua das Flores, 10, Centro, Casa 2, Porto Velho, perto da praça"
+        assert p.taxa_entrega == D("7.00") and p.beneficios == D("5.00") and p.total_ifood == D("80.00")
+        assert p.pago_online == D("80.00") and p.a_cobrar == D("0") and p.confirmar_ate is not None and p.erro is None
+        assert "online" in p.observacao
+        c = env["rest.comanda"].browse([p.comanda_id])
+        assert c.tipo == "delivery" and c.mesa_id is None and c.cliente_nome == "Joana Lima"
+        linhas = {i.descricao: i for i in env["rest.comanda_item"].search(Filter.eq("comanda_id", c.id))}
+        parm = linhas["Parmegiana (Grande)"]
+        assert parm.item_id == prato.id and parm.preco_unitario == D("30.00") and parm.subtotal == D("60.00")
+        assert parm.observacao == "sem cebola" and parm.modificadores[0]["nome"] == "Bacon" and parm.modificadores[0]["grupo"] == "Adicionais"
+        assert linhas["Suco"].item_id is None and linhas["Suco"].subtotal == D("18.00") and c.total == D("78.00")
+        assert [(g.forma, g.estado, g.valor) for g in env["rest.pagamento"].search(Filter.eq("comanda_id", c.id))] == [
+            ("online", "pago", D("78.00"))]                                         # o pago online vale até o total dos itens
+
+
+def test_leitura_do_preco_unitario_ou_total_da_linha_pelo_subtotal(make_env):
+    from mooduo.addons.mooduo_pos_restaurant import dmuch as DM
+
+    with make_env("A") as env:
+        a = DM.importar_pedido(env, _dm("dm-u", unit=True))          # total_price unitário: 2×30 + 3×6 = 78 = subtotal
+        b = DM.importar_pedido(env, _dm("dm-l", unit=False))         # total_price da linha: 60 + 18 = 78 = subtotal
+        for p in (a, b):
+            c = env["rest.comanda"].browse([p.comanda_id])
+            assert c.total == D("78.00") and p.erro is None
+            parm = [i for i in env["rest.comanda_item"].search(Filter.eq("comanda_id", c.id)) if i.descricao.startswith("Parmegiana")][0]
+            assert parm.preco_unitario == D("30.00") and parm.subtotal == D("60.00")
+        ruim = _dm("dm-x")
+        ruim["payment"]["subtotal"] = 999.0                                         # nenhuma leitura bate: avisa para conferir
+        assert "Conferir os valores" in DM.importar_pedido(env, ruim).erro
+
+
+def test_retirada_dinheiro_e_maquina_ficam_para_cobrar_na_entrega(make_env):
+    from mooduo.addons.mooduo_pos_restaurant import dmuch as DM
+
+    with make_env("A") as env:
+        r = DM.importar_pedido(env, _dm("dm-r", metodo="PICKUP", forma="MONEY"))
+        assert r.tipo == "TAKEOUT" and r.pago_online == D("0") and r.a_cobrar == D("85.00") and "troco para R$ 100" in r.observacao
+        assert env["rest.comanda"].browse([r.comanda_id]).tipo == "retirada"
+        assert not env["rest.pagamento"].search_count(Filter.eq("comanda_id", r.comanda_id))
+        m = DM.importar_pedido(env, _dm("dm-m", forma="MACHINE"))
+        assert m.a_cobrar == D("80.00") and "máquina" in m.observacao
+        with pytest.raises(R.RestauranteErro, match="ainda não tratado"):
+            ruim = _dm("dm-z")
+            ruim["delivery_form"]["method"] = "VOAR"
+            DM.importar_pedido(env, ruim)
+
+
+def test_aceitar_pronto_recusar_e_regras_da_delivery_much(make_env):
+    from mooduo.addons.mooduo_pos_restaurant import dmuch as DM
+    from mooduo.addons.mooduo_pos_restaurant import ifood as IF
+
+    fake = _DmFalso()
+    with make_env("A") as env:
+        p = DM.importar_pedido(env, _dm("dm-a"))
+        with pytest.raises(R.RestauranteErro, match="Só o pedido confirmado"):
+            IF.avisar_pronto(env, p.id, fake)
+        IF.aceitar(env, p.id, fake)
+        assert fake.chamadas == [("acao", "dm:dm-a", "confirm")] and env["rest.ifood_pedido"].browse([p.id]).estado == "CONFIRMED"
+        assert [i["descricao"] for i in R.fila_kds(env) if i["comanda"] == env["rest.comanda"].browse([p.comanda_id]).nome]
+        IF.avisar_pronto(env, p.id, fake)
+        assert fake.chamadas[-1] == ("acao", "dm:dm-a", "readyToPickup")
+        with pytest.raises(R.RestauranteErro, match="logística da Delivery Much"):
+            IF.despachar(env, p.id, fake)
+        q = DM.importar_pedido(env, _dm("dm-b", code="ZZ9"))
+        with pytest.raises(R.RestauranteErro, match="Informe o motivo"):
+            DM.recusar(env, q.id, " ", fake)
+        DM.recusar(env, q.id, "produto em falta", fake)
+        assert fake.chamadas[-1] == ("cancel", "dm:dm-b", "produto em falta")
+        q = env["rest.ifood_pedido"].browse([q.id])
+        assert q.estado == "CANCELLED" and env["rest.comanda"].browse([q.comanda_id]).estado == "cancelada"
+        with pytest.raises(R.RestauranteErro, match="aguarda aceite"):
+            DM.recusar(env, p.id, "tarde demais", fake)                             # só antes do aceite
+        ifood = IF.importar_pedido(env, _det("ped-dm-x"))
+        with pytest.raises(R.RestauranteErro, match="não encontrado"):
+            DM.recusar(env, ifood.id, "x", fake)                                    # pedido do iFood não se recusa aqui
+
+
+def test_sincronizar_importa_confere_status_cpf_e_avisa_que_recebeu(make_env):
+    from mooduo.addons.mooduo_pos_restaurant import dmuch as DM
+    from mooduo.addons.mooduo_settings.models import set_values
+
+    with make_env("A") as env:
+        fake = _DmFalso([_dm("s-1", code="S1"), _dm("s-2", code="S2", integrated=True),
+                         _dm("s-velho", code="OLD", status="CLOSED", stage="DELIVERED")])
+        r = DM.sincronizar(env, fake)
+        assert r == {"recebidos": 3, "novos": 2, "falhas": 0}                       # o pedido já encerrado e desconhecido não entra
+        assert fake.chamadas[0] == ("pedidos", "11111111-2222-3333-4444-555555555555")
+        assert ("receive", "s-1") in fake.chamadas and ("receive", "s-2") not in fake.chamadas   # só avisa o que ainda não foi integrado
+        assert DM.sincronizar(env, fake)["novos"] == 0 and env["rest.ifood_pedido"].search_count(Filter.eq("canal", "dmuch")) == 2
+        # a Delivery Much mostra o aceite feito no gestor deles, com o CPF que só chega depois
+        aceito = _dm("s-1", code="S1", stage="CONFIRMED", integrated=True)
+        aceito["invoice_document_number"] = "123.456.789-09"
+        DM.sincronizar(env, _DmFalso([aceito]))
+        p = env["rest.ifood_pedido"].search(Filter.eq("ifood_id", "dm:s-1"), limit=1)
+        c = env["rest.comanda"].browse([p.comanda_id])
+        assert p.estado == "CONFIRMED" and c.consumidor_cpf == "12345678909"
+        assert {i["comanda"] for i in R.fila_kds(env)} >= {c.nome}                    # foi para a cozinha mesmo sem clicar aqui
+        pronto = _dm("s-1", code="S1", stage="READY", integrated=True)
+        DM.sincronizar(env, _DmFalso([pronto]))
+        assert env["rest.ifood_pedido"].browse([p.id]).estado == "READY_TO_PICKUP"
+        entregue = _dm("s-1", code="S1", stage="DELIVERED", status="CLOSED", integrated=True)
+        DM.sincronizar(env, _DmFalso([entregue]))
+        p = env["rest.ifood_pedido"].browse([p.id])
+        assert p.estado == "CONCLUDED" and env["rest.comanda"].browse([p.comanda_id]).estado == "fechada"   # pago online: fecha
+        set_values(env, {"restaurante.dmuch_confirmar_auto": True})
+        fake2 = _DmFalso([_dm("s-3", code="S3", integrated=True)])
+        DM.sincronizar(env, fake2)
+        assert ("acao", "dm:s-3", "confirm") in fake2.chamadas                       # aceite automático ligado
+
+
+def test_cancelamento_pela_delivery_much_encerra_a_comanda(make_env):
+    from mooduo.addons.mooduo_pos_restaurant import dmuch as DM
+
+    with make_env("A") as env:
+        DM.sincronizar(env, _DmFalso([_dm("c-1", code="C1", integrated=True)]))
+        p = env["rest.ifood_pedido"].search(Filter.eq("ifood_id", "dm:c-1"), limit=1)
+        c = env["rest.comanda"].browse([p.comanda_id])
+        cancelado = _dm("c-1", code="C1", status="CANCELED", integrated=True)
+        cancelado["cancellation_reason"] = "TIME_OUT"
+        DM.sincronizar(env, _DmFalso([cancelado]))
+        p, c = env["rest.ifood_pedido"].browse([p.id]), env["rest.comanda"].browse([c.id])
+        assert p.estado == "CANCELLED" and c.estado == "cancelada" and "15 minutos" in c.motivo_cancelamento and c.total == D("0")
+        assert {g.estado for g in env["rest.pagamento"].search(Filter.eq("comanda_id", c.id))} == {"cancelado"}
+        assert not [i for i in R.fila_kds(env) if i["comanda"] == c.nome]
+        DM.sincronizar(env, _DmFalso([cancelado]))                                   # repetir não muda nada
+
+
+def test_pedido_ruim_nao_derruba_os_outros_e_recebe_falha_nao_trava(make_env):
+    from mooduo.addons.mooduo_pos_restaurant import dmuch as DM
+
+    class Instavel(_DmFalso):
+        def receber(self, pid):
+            raise DM.DmuchErro("sem conexão")
+
+    with make_env("A") as env:
+        sem_id = {"code": "XX", "status": "OPENED"}
+        r = DM.sincronizar(env, Instavel([sem_id, _dm("f-2", code="F2")]))
+        assert r["falhas"] == 1 and r["novos"] == 1                                  # o ruim fica de fora, o bom entra
+        assert env["rest.ifood_pedido"].search_count(Filter.eq("ifood_id", "dm:f-2")) == 1   # e o receive que falhou não desfaz
+
+
+def test_loja_online_offline_tempos_e_uuid_do_token(make_env):
+    import base64
+    import json
+
+    from mooduo.addons.mooduo_pos_restaurant import dmuch as DM
+    from mooduo.addons.mooduo_settings.models import set_values
+
+    def jwt(payload):
+        corpo = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip("=")
+        return f"cab.{corpo}.ass"
+
+    u1, u2 = "aaaaaaaa-1111-2222-3333-bbbbbbbbbbbb", "cccccccc-1111-2222-3333-dddddddddddd"
+    assert DM.uuids_do_token(jwt({"https://dm/companies": [u1, u2], "sub": "x"})) == [u1, u2]
+    assert DM.uuids_do_token(jwt({"a": {"b": [{"c": [u1]}]}})) == [u1] and DM.uuids_do_token("lixo") == []
+    fake = _DmFalso()
+    with make_env("A") as env:
+        DM.loja_aberta(env, True, fake)
+        DM.loja_aberta(env, False, fake)
+        DM.alterar_tempos(env, "35", "", fake)
+        assert fake.chamadas == [("online", fake._loja, True), ("online", fake._loja, False), ("tempos", fake._loja, 35, None)]
+        with pytest.raises(DM.DmuchErro, match="minutos"):
+            DM.alterar_tempos(env, "abc", "", fake)
+        with pytest.raises(DM.DmuchErro, match="entre 1 e 600"):
+            DM.alterar_tempos(env, "0", "9999", fake)
+        com_duas = _DmFalso()
+        com_duas.lojas = lambda: [u1, u2]
+        with pytest.raises(DM.DmuchErro, match="mais de uma loja"):
+            DM.loja_aberta(env, True, com_duas)
+        set_values(env, {"restaurante.dmuch_loja": u2.upper()})                       # a loja escolhida vence o token
+        DM.loja_aberta(env, True, com_duas)
+        assert com_duas.chamadas == [("online", u2, True)]
+
+
+def test_cliente_http_da_delivery_much_autentica_busca_e_age():
+    import io
+    import json
+    import urllib.error
+
+    from mooduo.addons.mooduo_pos_restaurant import dmuch as DM
+
+    DM._tokens.clear()
+    vistos = []
+    loja = "11111111-2222-3333-4444-555555555555"
+    payload = base64_payload = __import__("base64").urlsafe_b64encode(json.dumps({"lojas": [loja]}).encode()).decode().rstrip("=")
+    token = f"a.{payload}.c"
+
+    class Resp(io.BytesIO):
+        status = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def abrir(req, timeout):
+        vistos.append(req)
+        if req.full_url.endswith("/oauth/token"):
+            return Resp(json.dumps({"access_token": token, "token_type": "Bearer", "expires_in": 3600}).encode())
+        if req.method == "GET":
+            return Resp(json.dumps([{"id": "o1"}]).encode())
+        r = Resp(b"")
+        r.status = 204
+        return r
+
+    c = DM.Cliente("cid", "segredo", "loja@ex.com", "senha", "teste", abrir=abrir)
+    assert c.lojas() == [loja]
+    assert vistos[0].full_url == "https://devmuch-api.auth0.com/oauth/token"
+    corpo = json.loads(vistos[0].data)
+    assert corpo["client_id"] == "cid" and corpo["username"] == "loja@ex.com" and corpo["password"] == "senha" and corpo["grant_type"] == "password"
+    assert c.pedidos(loja) == [{"id": "o1"}]
+    assert vistos[-1].full_url == f"https://api.devmuch.io/orders?company.id={loja}" and vistos[-1].get_header("Authorization") == f"Bearer {token}"
+    c.receber("o1")
+    assert vistos[-1].method == "PATCH" and vistos[-1].full_url.endswith("/orders/o1/receive")
+    c.acao("dm:o1", "confirm")
+    assert vistos[-1].full_url.endswith("/orders/o1/accept")
+    c.acao("dm:o1", "readyToPickup")
+    assert vistos[-1].full_url.endswith("/orders/o1/ready")
+    c.cancelar("dm:o1", "sem estoque")
+    assert vistos[-1].full_url.endswith("/orders/o1/cancel") and json.loads(vistos[-1].data) == {"cancellation_description": "sem estoque"}
+    c.loja_online(loja, True)
+    assert vistos[-1].method == "PATCH" and vistos[-1].full_url.endswith(f"/companies/{loja}/online")
+    c.tempos(loja, 30, None)
+    assert json.loads(vistos[-1].data) == {"delivery_time": 30}
+    assert sum(1 for r in vistos if r.full_url.endswith("/oauth/token")) == 1                  # o token é reaproveitado
+    with pytest.raises(DM.DmuchErro, match="desconhecida"):
+        c.acao("o1", "dispatch")
+    with pytest.raises(DM.DmuchErro, match="Informe o tempo"):
+        c.tempos(loja, None, None)
+    prod = DM.Cliente("cid", "s", "u", "p", "producao", abrir=abrir)
+    assert prod.url == {"auth": "https://auth.deliverymuch.com.br", "api": "https://api.deliverymuch.com.br"}
+    with pytest.raises(DM.DmuchErro, match="Client ID"):
+        DM.Cliente("", "x", "u", "p")
+    with pytest.raises(DM.DmuchErro, match="usuário e a senha"):
+        DM.Cliente("c", "x", "", "")
+
+    def negado(req, timeout):
+        raise urllib.error.HTTPError(req.full_url, 401, "x", {}, None)
+
+    DM._tokens.clear()
+    with pytest.raises(DM.DmuchErro, match="recusou o acesso"):
+        DM.Cliente("c3", "s", "u", "p", abrir=negado).pedidos()
+
+    def limite(req, timeout):
+        if req.full_url.endswith("/oauth/token"):
+            return Resp(json.dumps({"access_token": token, "expires_in": 3600}).encode())
+        raise urllib.error.HTTPError(req.full_url, 429, "x", {}, None)
+
+    DM._tokens.clear()
+    with pytest.raises(DM.DmuchErro, match="esperar"):
+        DM.Cliente("c4", "s", "u", "p", abrir=limite).pedidos()
+
+
+def test_tela_de_delivery_com_os_dois_canais_e_acoes_da_delivery_much():
+    import datetime as dt
+
+    from fastapi.testclient import TestClient
+
+    from mooduo import db
+    from mooduo.addons.mooduo_pos_restaurant import dmuch as DM
+    from mooduo.addons.mooduo_pos_restaurant import ifood as IF
+    from mooduo.addons.mooduo_settings.models import set_values
+    from mooduo.seed import ADMIN_PASSWORD
+    from mooduo.web.app import app
+
+    with db.init_pool().connection() as conn:
+        cid = conn.execute("SELECT company_id FROM core_user WHERE login = 'admin'").fetchone()[0]
+    suf = dt.datetime.now().strftime("%H%M%S%f")
+    with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
+        set_values(env, {"restaurante.dmuch_ativo": True})
+        d = DM.importar_pedido(env, _dm(f"web-dm-{suf}", code=f"D{suf[-4:]}"))
+        i = IF.importar_pedido(env, _det(f"web-if-{suf}", display=f"I{suf[-4:]}"))
+        did, iid = str(d.id), str(i.id)
+    with TestClient(app) as c:
+        assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
+        for rota in ("/restaurante/delivery", "/restaurante/ifood"):                   # a rota antiga continua valendo
+            pag = c.get(rota)
+            assert pag.status_code == 200 and f"#D{suf[-4:]}" in pag.text and f"#I{suf[-4:]}" in pag.text, rota
+        assert "Delivery Much" in pag.text and "logística da Delivery Much" in pag.text
+        assert "Abrir loja" in pag.text and "Fechar loja" in pag.text and "Enviar tempos" in pag.text and "Motivo da recusa" in pag.text
+        assert pag.text.count("Motivo da recusa") >= 1 and "/restaurante/ifood/" + did + "/recusar" in pag.text
+        assert "/restaurante/ifood/" + iid + "/recusar" not in pag.text                # o pedido do iFood não tem recusa
+        assert "Delivery" in c.get("/restaurante").text                                  # no menu
+        r = c.post(f"/restaurante/ifood/{did}/aceitar", follow_redirects=True)           # sem credenciais da Delivery Much
+        assert r.status_code == 200 and "Client ID e o Client Secret da Delivery Much" in r.text
+        r = c.post(f"/restaurante/ifood/{did}/recusar", data={"motivo": ""}, follow_redirects=True)
+        assert "Informe o motivo" in r.text
+        assert "Informe o Client ID" in c.post("/restaurante/dmuch/loja/online", follow_redirects=True).text
+        assert c.post("/restaurante/dmuch/loja/lixo", follow_redirects=False).status_code == 303
+        assert "Informe o Client ID" in c.post("/restaurante/dmuch/tempos", data={"entrega": "30"}, follow_redirects=True).text
+        assert "Informe o Client ID" in c.post("/restaurante/ifood/sincronizar", follow_redirects=True).text
+    with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
+        set_values(env, {"restaurante.dmuch_ativo": False})

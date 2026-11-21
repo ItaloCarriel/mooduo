@@ -113,3 +113,58 @@ sections:
             type: bool
             scope: company
             default: false
+      - key: dmuch
+        label: Delivery Much
+        settings:
+          - key: restaurante.dmuch_ativo
+            label: Receber pedidos da Delivery Much
+            help: Liga a busca de pedidos a cada 30 segundos. Exige as credenciais abaixo.
+            type: bool
+            scope: company
+            default: false
+          - key: restaurante.dmuch_ambiente
+            label: Ambiente
+            help: Use Teste até a Delivery Much homologar a integração e entregar as credenciais de produção.
+            type: select
+            scope: company
+            default: teste
+            options:
+              - [teste, "Teste e homologação"]
+              - [producao, "Produção"]
+          - key: restaurante.dmuch_confirmar_auto
+            label: Aceitar o pedido automaticamente
+            help: Desligado, o atendente aceita na tela de delivery em até 15 minutos.
+            type: bool
+            scope: company
+            default: false
+      - key: dmuch_acesso
+        label: Delivery Much, credenciais
+        settings:
+          - key: restaurante.dmuch_client_id
+            label: Client ID do aplicativo
+            type: str
+            scope: company
+            max_length: 120
+          - key: restaurante.dmuch_client_secret
+            label: Client Secret do aplicativo
+            help: Fica só nesta empresa.
+            type: str
+            scope: company
+            max_length: 200
+          - key: restaurante.dmuch_usuario
+            label: Usuário da loja (e-mail)
+            type: str
+            scope: company
+            max_length: 120
+          - key: restaurante.dmuch_senha
+            label: Senha da loja
+            help: A mesma do gestor de pedidos da Delivery Much. Fica só nesta empresa.
+            type: str
+            scope: company
+            max_length: 200
+          - key: restaurante.dmuch_loja
+            label: Código da loja (UUID)
+            help: Opcional quando o usuário tem uma loja só; o sistema lê do token.
+            type: str
+            scope: company
+            max_length: 60

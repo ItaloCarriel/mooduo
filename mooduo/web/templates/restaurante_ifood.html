@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% block title %}Pedidos do iFood{% endblock %}
+{% block title %}Delivery{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="/static/restaurante.css?v=13">
+<link rel="stylesheet" href="/static/restaurante.css?v=15">
 <div class="o-control-panel">
   <div class="o-cp-left">
-    {{ ui.breadcrumbs([('Comandas', '/restaurante'), ('iFood', None)]) }}
+    {{ ui.breadcrumbs([('Comandas', '/restaurante'), ('Delivery', None)]) }}
   </div>
   <div class="o-cp-right">
     {% if ligado %}
@@ -14,15 +14,31 @@
 </div>
 <div class="o-content rest-pagina">
   {% if not ligado %}
-  <p class="o-muted">O iFood está desligado. Informe as credenciais e ligue em Configurações › Restaurante › iFood.</p>
+  <p class="o-muted">O delivery está desligado. Informe as credenciais e ligue em Configurações › Restaurante › iFood ou Delivery Much.</p>
+  {% endif %}
+  {% if dm_ligado %}
+  <section class="dm-loja" aria-label="Loja na Delivery Much">
+    <h3>Loja na Delivery Much</h3>
+    <div class="kds-acoes">
+      <form method="post" action="/restaurante/dmuch/loja/online"><button class="o-btn o-btn-primary" type="submit">Abrir loja</button></form>
+      <form method="post" action="/restaurante/dmuch/loja/offline"><button class="o-btn o-btn-secondary" type="submit">Fechar loja</button></form>
+      <form method="post" action="/restaurante/dmuch/tempos" class="dm-tempos">
+        <label for="dm-entrega">Entrega (min)</label><input id="dm-entrega" name="entrega" inputmode="numeric" maxlength="3">
+        <label for="dm-retirada">Retirada (min)</label><input id="dm-retirada" name="retirada" inputmode="numeric" maxlength="3">
+        <button class="o-btn o-btn-secondary" type="submit">Enviar tempos</button>
+      </form>
+    </div>
+    <p class="o-muted">A loja só recebe pedidos depois de aberta. Pedido não aceito em 15 minutos é cancelado e a loja fica offline.</p>
+  </section>
   {% endif %}
   <div class="ifood-lista">
     {% for p in pedidos %}
     <article class="ifood-pedido ifood-{{ p.estado|lower }}">
       <header>
         <strong>#{{ p.numero }}</strong>
+        <span class="o-badge canal-{{ p.canal }}">{{ 'Delivery Much' if p.canal == 'dmuch' else 'iFood' }}</span>
         <span class="o-badge">{{ {'PLACED': 'Novo', 'CONFIRMED': 'Confirmado', 'READY_TO_PICKUP': 'Pronto', 'DISPATCHED': 'Despachado', 'CONCLUDED': 'Concluído', 'CANCELLED': 'Cancelado'}[p.estado] }}</span>
-        <span>{{ 'Entrega' if p.tipo == 'DELIVERY' else 'Retirada' }}{% if p.tipo == 'DELIVERY' %} · {{ 'entrega própria' if p.entrega_propria else 'entregador do iFood' }}{% endif %}</span>
+        <span>{{ 'Entrega' if p.tipo == 'DELIVERY' else 'Retirada' }}{% if p.tipo == 'DELIVERY' %} · {{ 'entrega própria' if p.entrega_propria else ('logística da Delivery Much' if p.canal == 'dmuch' else 'entregador do iFood') }}{% endif %}</span>
         {% if p.minutos is not none %}<span class="ifood-prazo {{ 'ifood-urgente' if p.minutos < 3 }}">{{ [p.minutos, 0]|max }} min para confirmar</span>{% endif %}
       </header>
       <p>{{ p.cliente }}{% if p.telefone %} · {{ p.telefone }}{% endif %}</p>
@@ -34,6 +50,13 @@
       {% if p.erro %}<p class="o-field-error">{{ p.erro }}</p>{% endif %}
       <footer class="kds-acoes">
         {% if p.estado == 'PLACED' %}<form method="post" action="/restaurante/ifood/{{ p.id }}/aceitar"><button class="o-btn o-btn-primary" type="submit">Confirmar e enviar à cozinha</button></form>{% endif %}
+        {% if p.recusavel %}
+        <form method="post" action="/restaurante/ifood/{{ p.id }}/recusar" class="dm-recusar">
+          <label for="mt-{{ p.id }}" class="tm-rotulo">Motivo da recusa</label>
+          <input id="mt-{{ p.id }}" name="motivo" maxlength="120" placeholder="Ex.: produto em falta" required>
+          <button class="o-btn o-btn-secondary" type="submit">Recusar</button>
+        </form>
+        {% endif %}
         {% if p.estado == 'CONFIRMED' %}<form method="post" action="/restaurante/ifood/{{ p.id }}/pronto"><button class="o-btn o-btn-primary" type="submit">Pedido pronto</button></form>{% endif %}
         {% if p.estado == 'READY_TO_PICKUP' and p.entrega_propria and p.tipo == 'DELIVERY' %}<form method="post" action="/restaurante/ifood/{{ p.id }}/despachar"><button class="o-btn o-btn-primary" type="submit">Saiu para entrega</button></form>{% endif %}
         {% if p.comanda_id %}<a class="o-btn o-btn-secondary" href="/restaurante/{{ p.comanda_id }}">Abrir comanda</a>{% endif %}

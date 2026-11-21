@@ -1,6 +1,6 @@
 name: mooduo_pos_restaurant
 display_name: "PDV Restaurante"
-version: "0.7.0"
+version: "0.8.0"
 mooduo_api: ">=0.1,<1.0"
 license: "Proprietary"
 author: "Mooduo"

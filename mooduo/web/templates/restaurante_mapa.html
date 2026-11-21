@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Mapa do salão{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="/static/restaurante.css?v=13">
+<link rel="stylesheet" href="/static/restaurante.css?v=15">
 <div class="o-control-panel">
   <div class="o-cp-left">
     {{ ui.breadcrumbs([('Comandas', '/restaurante'), ('Mapa do salão', None)]) }}
@@ -31,6 +31,6 @@
   <p class="o-muted">Nenhuma mesa cadastrada. Cadastre em Restaurante › Mesas.</p>
   {% endif %}
 </div>
-<script src="/static/restaurante_atalhos.js?v=13" defer></script>
-<script src="/static/restaurante_mapa.js?v=13" defer></script>
+<script src="/static/restaurante_atalhos.js?v=15" defer></script>
+<script src="/static/restaurante_mapa.js?v=15" defer></script>
 {% endblock %}

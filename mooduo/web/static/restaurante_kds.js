@@ -1,5 +1,6 @@
 /* KDS: a lista vem de /restaurante/kds/dados; o WebSocket só avisa que mudou (nada de polling constante).
-   Se a conexão cair, a tela tenta de novo e, enquanto isso, atualiza a cada 15 s para a cozinha não ficar cega. */
+   Se a conexão cair, a tela tenta de novo e, enquanto isso, atualiza a cada 15 s para a cozinha não ficar cega.
+   Teclado: setas escolhem o pedido, Enter avança (iniciar → pronto → entregue), P marca pronto, V volta, 1-4 trocam a estação. */
 (function () {
   var quadro = document.getElementById("kds-quadro");
   if (!quadro) return;
@@ -7,9 +8,12 @@
   var vazio = document.getElementById("kds-vazio");
   var status = document.getElementById("kds-conexao");
   var itens = [];
-  var socket = null, reserva = null, tentativas = 0;
+  var selecionado = null;                       // id do pedido escolhido no teclado; sobrevive às atualizações da tela
+  var socket = null, tentativas = 0;
   var ROTULO = { salao: "Salão", retirada: "Retirada", delivery: "Delivery" };
   var ESTADO = { enviado: "Novo", preparando: "Preparando", pronto: "Pronto" };
+  var PROXIMA = { enviado: "iniciar", preparando: "pronto", pronto: "entregar" };
+  var ESTACOES = ["todas", "cozinha", "bar", "sobremesa"];
 
   function el(tag, cls, txt) {
     var e = document.createElement(tag);
@@ -18,18 +22,25 @@
     return e;
   }
 
+  function rotuloMesa(n) { return /^mesa/i.test(n) ? n : "Mesa " + n; }
+
   function botao(texto, acao, id, cls) {
     var b = el("button", "o-btn " + cls, texto);
     b.type = "button";
-    b.addEventListener("click", function () { mover(id, acao, b); });
+    b.addEventListener("click", function (ev) { ev.stopPropagation(); mover(id, acao, b); });
     return b;
   }
 
   function cartao(i) {
     var atraso = i.espera_min >= 15 ? " kds-atrasado" : (i.espera_min >= 8 ? " kds-atencao" : "");
-    var c = el("article", "kds-cartao kds-" + i.estado + atraso);
+    var c = el("article", "kds-cartao kds-" + i.estado + atraso + (i.id === selecionado ? " kds-sel" : ""));
+    c.tabIndex = 0;
+    c.dataset.id = i.id;
+    c.setAttribute("aria-label", rotuloMesa(i.mesa || "") + " " + i.quantidade + " " + i.descricao + ", " + (ESTADO[i.estado] || i.estado));
+    c.addEventListener("click", function () { escolher(i.id); });
+    c.addEventListener("focus", function () { selecionado = i.id; marcar(); });
     var topo = el("header", "kds-topo");
-    var onde = i.tipo === "salao" ? "Mesa " + i.mesa : (ROTULO[i.tipo] + (i.cliente ? " · " + i.cliente : ""));
+    var onde = i.tipo === "salao" ? rotuloMesa(i.mesa) : (ROTULO[i.tipo] + (i.cliente ? " · " + i.cliente : ""));
     topo.appendChild(el("strong", null, onde));
     topo.appendChild(el("span", "kds-comanda", i.comanda));
     topo.appendChild(el("span", "kds-tempo", i.espera_min + " min"));
@@ -52,10 +63,29 @@
     return c;
   }
 
+  function cartoes() { return Array.prototype.slice.call(quadro.querySelectorAll(".kds-cartao")); }
+
+  function marcar() {
+    cartoes().forEach(function (c) { c.classList.toggle("kds-sel", c.dataset.id === selecionado); });
+  }
+
+  function escolher(id) {
+    selecionado = id;
+    marcar();
+    var c = quadro.querySelector('.kds-cartao[data-id="' + id + '"]');
+    if (c && document.activeElement !== c) c.focus({ preventScroll: false });
+  }
+
   function desenhar() {
+    var tinhaFoco = quadro.contains(document.activeElement);
     quadro.textContent = "";
     itens.forEach(function (i) { quadro.appendChild(cartao(i)); });
     vazio.hidden = itens.length > 0;
+    if (selecionado && !itens.some(function (i) { return i.id === selecionado; })) selecionado = null;
+    if (tinhaFoco && selecionado) {
+      var c = quadro.querySelector('.kds-cartao[data-id="' + selecionado + '"]');
+      if (c) c.focus({ preventScroll: true });
+    }
   }
 
   function carregar() {
@@ -66,14 +96,37 @@
   }
 
   function mover(id, acao, btn) {
-    btn.disabled = true;
+    if (btn) btn.disabled = true;
+    var antes = itens.map(function (i) { return i.id; });
     fetch("/restaurante/kds/item/" + id + "/" + acao, { method: "POST", credentials: "same-origin" })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (x) {
         if (!x.ok) window.alert(x.j.erro || "Não foi possível.");
+        else if (acao === "entregar") {                       // o pedido sai da tela: o foco vai para o vizinho
+          var k = antes.indexOf(id);
+          selecionado = antes[k + 1] || antes[k - 1] || null;
+        }
         return carregar();
       })
-      .catch(function () { btn.disabled = false; });
+      .catch(function () { if (btn) btn.disabled = false; });
+  }
+
+  function andar(passo) {
+    var cs = cartoes();
+    if (!cs.length) return;
+    var i = cs.findIndex(function (c) { return c.dataset.id === selecionado; });
+    var novo = i < 0 ? (passo > 0 ? 0 : cs.length - 1) : Math.max(0, Math.min(cs.length - 1, i + passo));
+    escolher(cs[novo].dataset.id);
+  }
+
+  function atual() { return itens.filter(function (i) { return i.id === selecionado; })[0]; }
+
+  function colunas() {
+    var cs = cartoes();
+    if (cs.length < 2) return 1;
+    var topo = cs[0].getBoundingClientRect().top, n = 0;
+    cs.forEach(function (c) { if (Math.abs(c.getBoundingClientRect().top - topo) < 4) n += 1; });
+    return Math.max(1, n);
   }
 
   function conectar() {
@@ -88,9 +141,32 @@
     };
   }
 
-  reserva = setInterval(function () {                 // reserva leve; também atualiza os minutos de espera
-    carregar();
-  }, 15000);
+  function irParaEstacao(n) { location.href = "/restaurante/kds?estacao=" + ESTACOES[n]; }
+
+  if (window.RestAtalhos) {
+    RestAtalhos.registrar([
+      { tecla: "ArrowRight", descricao: "Próximo pedido", curto: "escolher", dica: true, fn: function () { andar(1); } },
+      { tecla: "ArrowLeft", descricao: "Pedido anterior", fn: function () { andar(-1); } },
+      { tecla: "ArrowDown", descricao: "Pedido abaixo", fn: function () { andar(colunas()); } },
+      { tecla: "ArrowUp", descricao: "Pedido acima", fn: function () { andar(-colunas()); } },
+      { tecla: "Enter", descricao: "Avançar o pedido escolhido: iniciar, pronto, entregue", curto: "avançar", dica: true, fn: function () {
+          var i = atual(); if (i) mover(i.id, PROXIMA[i.estado]); } },
+      { tecla: " ", descricao: "Avançar o pedido escolhido (igual ao Enter)", fn: function () {
+          var i = atual(); if (i) mover(i.id, PROXIMA[i.estado]); } },
+      { tecla: "p", descricao: "Marcar o pedido escolhido como pronto", curto: "pronto", dica: true, fn: function () {
+          var i = atual(); if (i && i.estado !== "pronto") mover(i.id, "pronto"); } },
+      { tecla: "v", descricao: "Voltar o pedido pronto para preparo", fn: function () {
+          var i = atual(); if (i && i.estado === "pronto") mover(i.id, "voltar"); } },
+      { tecla: "1", descricao: "Estação: todas", fn: function () { irParaEstacao(0); } },
+      { tecla: "2", descricao: "Estação: cozinha", fn: function () { irParaEstacao(1); } },
+      { tecla: "3", descricao: "Estação: bar", fn: function () { irParaEstacao(2); } },
+      { tecla: "4", descricao: "Estação: sobremesa", fn: function () { irParaEstacao(3); } },
+      { tecla: "Escape", descricao: "Tirar a escolha do pedido", curto: "limpar", dica: true, fn: function () {
+          selecionado = null; marcar(); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } },
+    ]);
+  }
+
+  setInterval(carregar, 15000);                       // reserva leve; também atualiza os minutos de espera
   carregar();
   conectar();
 })();

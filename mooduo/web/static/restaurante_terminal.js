@@ -43,16 +43,30 @@
       .then(function () { pintarMesas(); pintarCardapio(); pintarStatus(); });
   }
 
+  function filtroMesa() { return (el("tm-mesa-busca").value || "").trim().toLowerCase(); }
+  function filtroPrato() { return (el("tm-busca").value || "").trim().toLowerCase(); }
+  function mesasVisiveis() {
+    var f = filtroMesa();
+    return ((estado.dados && estado.dados.mesas) || []).filter(function (m) { return !f || m.nome.toLowerCase().indexOf(f) >= 0; });
+  }
+  function escolherMesa(id) {
+    estado.mesaId = id;
+    pintarMesas(); pintarCarrinho();
+    el("tm-busca").focus();
+  }
+
   function pintarMesas() {
     var box = el("tm-mesas");
     box.textContent = "";
     var d = estado.dados;
     if (!d || !d.mesas.length) { box.appendChild(nó("p", "o-muted", d ? "Nenhuma mesa cadastrada." : "Sem dados guardados: conecte uma vez para carregar.")); return; }
-    d.mesas.forEach(function (m) {
-      var b = nó("button", "o-btn " + (estado.mesaId === m.id ? "o-btn-primary" : "o-btn-secondary"), m.nome + (m.ocupada ? " •" : ""));
+    var vis = mesasVisiveis();
+    if (!vis.length) box.appendChild(nó("p", "o-muted", "Nenhuma mesa com esse nome."));
+    vis.forEach(function (m) {
+      var b = nó("button", "o-btn tm-mesa " + (estado.mesaId === m.id ? "o-btn-primary" : "o-btn-secondary"), m.nome + (m.ocupada ? " •" : ""));
       b.type = "button";
       b.setAttribute("aria-pressed", estado.mesaId === m.id ? "true" : "false");
-      b.addEventListener("click", function () { estado.mesaId = m.id; pintarMesas(); pintarCarrinho(); });
+      b.addEventListener("click", function () { escolherMesa(m.id); });
       box.appendChild(b);
     });
   }
@@ -62,9 +76,13 @@
     box.textContent = "";
     var d = estado.dados;
     if (!d) return;
+    var f = filtroPrato(), achou = 0;
     d.cardapio.forEach(function (c) {
+      var itens = c.itens.filter(function (it) { return !f || it.nome.toLowerCase().indexOf(f) >= 0 || (it.descricao || "").toLowerCase().indexOf(f) >= 0; });
+      if (!itens.length) return;
       box.appendChild(nó("h4", null, c.categoria));
-      c.itens.forEach(function (it) {
+      itens.forEach(function (it) {
+        achou += 1;
         var b = nó("button", "tm-item", "");
         b.type = "button";
         b.appendChild(nó("span", null, it.nome));
@@ -73,6 +91,14 @@
         box.appendChild(b);
       });
     });
+    if (!achou) box.appendChild(nó("p", "o-muted", f ? "Nenhum prato com esse nome." : "Cardápio vazio."));
+  }
+
+  function itensDaTela() { return Array.prototype.slice.call(document.querySelectorAll("#tm-cardapio .tm-item")); }
+  function mover(lista, atual, passo) {
+    if (!lista.length) return;
+    var i = lista.indexOf(atual);
+    lista[Math.max(0, Math.min(lista.length - 1, i + passo))].focus();
   }
 
   // ---------------------------------------------------------------- item (modificadores)
@@ -104,6 +130,13 @@
       g.appendChild(f);
     });
     el("tm-dialogo").showModal();
+    var primeiro = g.querySelector("input") || el("tm-item-qtd");
+    primeiro.focus();
+  }
+
+  function passo(n) {
+    var q = el("tm-item-qtd"), v = parseInt(q.value, 10) || 1;
+    q.value = String(Math.max(1, Math.min(50, v + n)));
   }
 
   function confirmarItem(ev) {
@@ -126,19 +159,22 @@
     gravar(K_CARRINHO, estado.carrinho);
     el("tm-dialogo").close();
     pintarCarrinho();
+    el("tm-busca").value = "";
+    pintarCardapio();
+    el("tm-busca").focus();
   }
 
   // ---------------------------------------------------------------- carrinho e fila
   function nomeMesa(id) {
     var m = estado.dados && estado.dados.mesas.filter(function (x) { return x.id === id; })[0];
-    return m ? m.nome : "?";
+    return m ? (/^mesa/i.test(m.nome) ? m.nome : "Mesa " + m.nome) : "?";
   }
 
   function pintarCarrinho() {
     var box = el("tm-carrinho");
     box.textContent = "";
     var daMesa = estado.carrinho.filter(function (c) { return c.mesa_id === estado.mesaId; });
-    el("tm-titulo-pedido").textContent = estado.mesaId ? "Pedido da mesa " + nomeMesa(estado.mesaId) : "Pedido";
+    el("tm-titulo-pedido").textContent = estado.mesaId ? "Pedido · " + nomeMesa(estado.mesaId) : "Pedido";
     if (!daMesa.length) box.appendChild(nó("p", "o-muted", estado.mesaId ? "Toque nos pratos para montar o pedido." : "Escolha a mesa."));
     var total = 0;
     daMesa.forEach(function (c) {
@@ -160,11 +196,11 @@
     var daMesa = estado.carrinho.filter(function (c) { return c.mesa_id === estado.mesaId; });
     if (!daMesa.length) return;
     daMesa.forEach(function (c) {
-      estado.fila.push({ estado: "pendente", rotulo: c.quantidade + "× " + c.nome + " · mesa " + nomeMesa(c.mesa_id),
+      estado.fila.push({ estado: "pendente", rotulo: c.quantidade + "× " + c.nome + " · " + nomeMesa(c.mesa_id),
                          op: { chave: novaChave(), tipo: "lancar", mesa_id: c.mesa_id, item_id: c.item_id, quantidade: c.quantidade,
                                modificadores: c.modificadores, observacao: c.observacao } });
     });
-    estado.fila.push({ estado: "pendente", rotulo: "Enviar à cozinha · mesa " + nomeMesa(estado.mesaId),
+    estado.fila.push({ estado: "pendente", rotulo: "Enviar à cozinha · " + nomeMesa(estado.mesaId),
                        op: { chave: novaChave(), tipo: "enviar", mesa_id: estado.mesaId } });
     estado.carrinho = estado.carrinho.filter(function (c) { return c.mesa_id !== estado.mesaId; });
     gravar(K_CARRINHO, estado.carrinho);
@@ -223,12 +259,43 @@
   el("tm-form-item").addEventListener("submit", confirmarItem);
   el("tm-item-cancelar").addEventListener("click", function () { el("tm-dialogo").close(); });
   el("tm-enviar").addEventListener("click", enviarPedido);
+  el("tm-menos").addEventListener("click", function () { passo(-1); });
+  el("tm-mais").addEventListener("click", function () { passo(1); });
+  el("tm-busca").addEventListener("input", pintarCardapio);
+  el("tm-busca").addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && !e.ctrlKey) { e.preventDefault(); var l = itensDaTela(); if (l.length) l[0].click(); }
+    else if (e.key === "ArrowDown") { e.preventDefault(); var l2 = itensDaTela(); if (l2.length) l2[0].focus(); }
+  });
+  el("tm-mesa-busca").addEventListener("input", pintarMesas);
+  el("tm-mesa-busca").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); var v = mesasVisiveis(); if (v.length) { el("tm-mesa-busca").value = ""; escolherMesa(v[0].id); } }
+    else if (e.key === "ArrowDown") { e.preventDefault(); var b = el("tm-mesas").querySelector("button"); if (b) b.focus(); }
+  });
+  el("tm-cardapio").addEventListener("keydown", function (e) {
+    if (e.key === "ArrowDown") { e.preventDefault(); mover(itensDaTela(), document.activeElement, 1); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); var l = itensDaTela(); if (l.indexOf(document.activeElement) <= 0) el("tm-busca").focus(); else mover(l, document.activeElement, -1); }
+  });
+  el("tm-mesas").addEventListener("keydown", function (e) {
+    var bs = Array.prototype.slice.call(el("tm-mesas").querySelectorAll("button"));
+    if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); mover(bs, document.activeElement, 1); }
+    else if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); mover(bs, document.activeElement, -1); }
+  });
+  RestAtalhos.registrar([
+    { tecla: "/", descricao: "Buscar prato", curto: "prato", dica: true, fn: function () { el("tm-busca").focus(); el("tm-busca").select(); } },
+    { tecla: "m", descricao: "Escolher a mesa (digite o número e Enter)", curto: "mesa", dica: true, fn: function () { el("tm-mesa-busca").focus(); el("tm-mesa-busca").select(); } },
+    { tecla: "Enter", descricao: "No prato: abrir. Na janela do prato: adicionar ao pedido", curto: "abrir", dica: true, fn: function () {
+        var a = document.activeElement; if (a && a.classList && a.classList.contains("tm-item")) a.click(); } },
+    { tecla: "Enter", ctrl: true, descricao: "Enviar o pedido à cozinha", curto: "enviar", dica: true, digitando: true, fn: function () { enviarPedido(); } },
+    { tecla: "Escape", descricao: "Limpar a busca ou sair do campo", curto: "voltar", dica: true, digitando: true, fn: function () {
+        var b = el("tm-busca"); if (b.value) { b.value = ""; pintarCardapio(); } else { b.blur(); } } },
+  ]);
   window.addEventListener("online", function () { enviarFila(); carregarDados(); });
   window.addEventListener("offline", function () { estado.online = false; pintarStatus(); });
   setInterval(function () { enviarFila(); }, 15000);
   setInterval(carregarDados, 60000);
   pintarMesas(); pintarCardapio(); pintarCarrinho(); pintarFila(); pintarStatus();
   carregarDados().then(enviarFila);
+  el("tm-mesa-busca").focus();
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/restaurante/terminal-sw.js", { scope: "/restaurante/" }).catch(function () { /* sem SW: só não abre offline */ });
   }

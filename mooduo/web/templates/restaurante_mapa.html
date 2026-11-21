@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Mapa do salão{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="/static/restaurante.css">
+<link rel="stylesheet" href="/static/restaurante.css?v=11">
 <div class="o-control-panel">
   <div class="o-cp-left">
     {{ ui.breadcrumbs([('Comandas', '/restaurante'), ('Mapa do salão', None)]) }}
@@ -11,8 +11,9 @@
     <a class="o-btn o-btn-secondary" href="/restaurante/kds">Tela da cozinha</a>
   </div>
 </div>
-<div class="o-content">
+<div class="o-content rest-pagina">
   {% if mesas %}
+  <p class="mapa-legenda"><span class="mapa-ponto mapa-ponto-livre"></span> Livre <span class="mapa-ponto mapa-ponto-ocupada"></span> Ocupada, com a comanda aberta</p>
   <div class="mapa-grade" id="mapa-grade">
     {% for m in mesas %}
     <form class="mapa-mesa {{ 'mapa-ocupada' if m.comanda_id else 'mapa-livre' }}" method="post"
@@ -30,5 +31,6 @@
   <p class="o-muted">Nenhuma mesa cadastrada. Cadastre em Restaurante › Mesas.</p>
   {% endif %}
 </div>
-<script src="/static/restaurante_mapa.js" defer></script>
+<script src="/static/restaurante_atalhos.js?v=12" defer></script>
+<script src="/static/restaurante_mapa.js?v=10" defer></script>
 {% endblock %}

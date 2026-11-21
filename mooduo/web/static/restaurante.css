@@ -63,3 +63,40 @@
 .tm-item { width: 100%; display: flex; gap: 12px; justify-content: space-between; align-items: baseline; min-height: 48px; padding: 8px 12px; margin-bottom: 6px; border: 1px solid var(--o-border, #d1d5db); border-radius: 8px; background: var(--o-surface, #fff); font: inherit; color: inherit; cursor: pointer; text-align: left; }
 .tm-item .rest-preco { font-variant-numeric: tabular-nums; }
 .o-dialog { max-width: 480px; width: calc(100% - 32px); border-radius: 12px; border: 1px solid var(--o-border, #d1d5db); }
+.rest-pagina { padding: 16px var(--o-gutter, 24px) 32px; }
+.rest-pagina h3 { margin: 20px 0 8px; font-size: 1rem; }
+.rest-pagina h3:first-child { margin-top: 0; }
+.rest-pagina h4 { margin: 16px 0 6px; }
+.rest-pagina > .o-muted:first-child, .rest-pagina > p:first-child { margin-top: 0; }
+.mapa-legenda { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0 0 12px; color: var(--o-muted, #6b7280); font-size: 14px; }
+.mapa-ponto { width: 12px; height: 12px; border-radius: 50%; display: inline-block; margin-left: 8px; }
+.mapa-ponto-livre { background: #1a7f4b; }
+.mapa-ponto-ocupada { background: #d97706; }
+.tm-mesas, #tm-cardapio, #tm-carrinho, #tm-fila { margin-bottom: 8px; }
+#tm-enviar { width: 100%; margin: 12px 0; }
+#tm-enviar:disabled { opacity: .5; cursor: not-allowed; }
+.kds-quadro .kds-cartao { margin: 0; }
+.rest-linha .rest-sub, .rest-preco, .rest-total { white-space: nowrap; }
+.rest-linha { flex-wrap: wrap; }
+
+/* ---- toque e teclado ---- */
+.rest-pagina { padding-bottom: 64px; }
+.rest-pagina .o-btn, .rest-pagina button { min-height: 44px; }
+.rest-pagina input, .rest-pagina select, .rest-pagina textarea { min-height: 44px; font-size: 16px; }
+.tm-campo { width: 100%; padding: 8px 12px; border: 1px solid var(--o-border, #c9ced6); border-radius: 8px; margin: 2px 0 10px; background: var(--o-surface, #fff); color: inherit; }
+.tm-rotulo { display: block; font-size: 13px; color: var(--o-muted, #6b7280); }
+:where(.rest-pagina, .mesa-publica, dialog) :focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; border-radius: 8px; }
+.tm-mesas .o-btn { min-height: 52px; min-width: 72px; font-size: 18px; }
+.tm-item { min-height: 56px; font-size: 17px; }
+.tm-qtd { display: grid; grid-template-columns: 56px 1fr 56px; gap: 8px; align-items: center; margin-bottom: 8px; }
+.tm-qtd input { text-align: center; font-size: 20px; }
+.tm-qtd .o-btn { font-size: 26px; min-height: 56px; padding: 0; }
+.kds-acoes .o-btn { min-height: 52px; min-width: 96px; font-size: 16px; }
+.kds-cartao { cursor: pointer; }
+.kds-cartao.kds-sel, .kds-cartao:focus-visible { outline: 4px solid #2563eb; outline-offset: 2px; box-shadow: 0 6px 18px rgba(37, 99, 235, .25); }
+.mapa-mesa button:focus-visible { outline: 4px solid #2563eb; outline-offset: 2px; }
+.rest-atalhos { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; gap: 18px; flex-wrap: wrap; padding: 8px 16px; background: var(--o-surface, #fff); border-top: 1px solid var(--o-border, #d1d5db); font-size: 13px; color: var(--o-muted, #4b5563); }
+kbd { display: inline-block; min-width: 22px; text-align: center; padding: 1px 6px; border: 1px solid #9ca3af; border-bottom-width: 2px; border-radius: 5px; background: #f3f4f6; color: #111827; font: 600 12px/1.5 ui-monospace, Menlo, Consolas, monospace; }
+@media (hover: none), (pointer: coarse) { .rest-atalhos { display: none; } .rest-pagina { padding-bottom: 32px; } }
+.rest-ajuda-tabela { border-collapse: collapse; margin: 8px 0 12px; }
+.rest-ajuda-tabela td { padding: 5px 16px 5px 0; vertical-align: baseline; }

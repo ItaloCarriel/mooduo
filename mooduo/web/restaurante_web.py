@@ -61,12 +61,11 @@ def botoes(rec) -> list[dict]:
         {"url": base + "/lancar", "label": "Lançar itens", "method": "get", "primary": True},
         {"url": base + "/enviar", "label": "Enviar à cozinha"},
         {"url": base + "/conta", "label": "Conta e pagamento", "method": "get"},
-        {"url": base + "/fechar", "label": "Fechar comanda",
+        {"url": base + "/fechar", "label": "Fechar",
          "confirm": "Só fecha se todos os itens já foram entregues.", "confirm_title": "Fechar a comanda?"},
         {"url": base + "/cancelar", "label": "Cancelar",
          "confirm": "A comanda e os itens ainda não preparados são cancelados e a mesa fica livre.",
          "confirm_title": "Cancelar esta comanda?"},
-        {"url": "/restaurante/kds", "label": "Tela da cozinha", "method": "get"},
     ]
 
 

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Pedidos do iFood{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="/static/restaurante.css">
+<link rel="stylesheet" href="/static/restaurante.css?v=11">
 <div class="o-control-panel">
   <div class="o-cp-left">
     {{ ui.breadcrumbs([('Comandas', '/restaurante'), ('iFood', None)]) }}
@@ -12,7 +12,7 @@
     {% endif %}
   </div>
 </div>
-<div class="o-content">
+<div class="o-content rest-pagina">
   {% if not ligado %}
   <p class="o-muted">O iFood está desligado. Informe as credenciais e ligue em Configurações › Restaurante › iFood.</p>
   {% endif %}

@@ -1198,3 +1198,86 @@ def test_fluxo_delivery_e_retirada_sem_mesa_com_fatura(make_env):
             CT.registrar_pagamento(env, cmd.id, "cartao_debito", "50")
             R.fechar_comanda(env, cmd.id)
             assert FT.faturar_comanda(env, cmd.id).valor_total == D("50.00")
+
+
+def test_telas_do_restaurante_tem_margem_menu_agrupado_e_arquivos_versionados():
+    from fastapi.testclient import TestClient
+
+    from mooduo.seed import ADMIN_PASSWORD
+    from mooduo.web.app import app
+
+    with TestClient(app) as c:
+        assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
+        for rota in ("/restaurante/kds", "/restaurante/mapa", "/restaurante/terminal", "/restaurante/ifood",
+                     "/restaurante/qr-das-mesas"):
+            html = c.get(rota).text
+            assert "rest-pagina" in html, rota                                        # margem lateral como no resto do sistema
+            assert "/static/restaurante.css?v=" in html, rota                         # o navegador guarda estáticos por um ano
+        menu = c.get("/restaurante").text
+        for rotulo in ("Salão", "Cadastros", "iFood", "Mapa do salão", "Terminal do garçom", "Tela da cozinha", "QR das mesas"):
+            assert rotulo in menu, rotulo
+        css = c.get("/static/restaurante.css").text
+        assert ".rest-pagina" in css and ".mapa-legenda" in css
+
+
+def test_telas_operacionais_carregam_atalhos_de_teclado_e_tem_alvos_de_toque():
+    import re
+
+    from fastapi.testclient import TestClient
+
+    from mooduo.seed import ADMIN_PASSWORD
+    from mooduo.web.app import app
+
+    with TestClient(app) as c:
+        assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
+        esperado = {"/restaurante/kds": "kds", "/restaurante/mapa": "mapa", "/restaurante/terminal": "terminal"}
+        for rota, js in esperado.items():
+            html = c.get(rota).text
+            assert "restaurante_atalhos.js" in html and f"restaurante_{js}.js" in html, rota
+            assert html.index("restaurante_atalhos.js") < html.index(f"restaurante_{js}.js"), rota   # a biblioteca vem antes
+        terminal = c.get("/restaurante/terminal").text
+        for ident in ("tm-mesa-busca", "tm-busca", "tm-menos", "tm-mais", "tm-item-qtd", "tm-enviar"):
+            assert f'id="{ident}"' in terminal, ident
+        assert 'aria-label="Menos um"' in terminal and 'inputmode="search"' in terminal
+        # as telas que dependem de uma comanda: busca de prato, forma de pagamento e atalho de voltar
+        with c:
+            pass
+        lib = c.get("/static/restaurante_atalhos.js").text
+        assert "RestAtalhos" in lib and "showModal" in lib and "Atalhos de teclado" in lib
+        css = c.get("/static/restaurante.css").text
+        for regra in ("focus-visible", ".rest-atalhos", "kbd", "min-height: 44px", "pointer: coarse", ".kds-sel", ".tm-qtd"):
+            assert regra in css, regra
+        assert re.search(r"\.tm-qtd \.o-btn \{[^}]*min-height: 56px", css)                         # alvo grande para o dedo
+        for arq in ("kds", "mapa", "conta", "lancar", "terminal"):
+            js = c.get(f"/static/restaurante_{arq}.js").text
+            assert "RestAtalhos" in js and "Escape" in js, arq                                      # todas tratam o Esc
+
+
+def test_conta_e_lancar_tem_os_ganchos_dos_atalhos(make_env):
+    import datetime as dt
+
+    from fastapi.testclient import TestClient
+
+    from mooduo import db
+    from mooduo.seed import ADMIN_PASSWORD
+    from mooduo.web.app import app
+
+    with db.init_pool().connection() as conn:
+        cid = conn.execute("SELECT company_id FROM core_user WHERE login = 'admin'").fetchone()[0]
+    suf = dt.datetime.now().strftime("%H%M%S%f")
+    with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
+        item = env["rest.item"].create({"nome": f"Prato atalho {suf}", "preco": "10"})
+        cmd = R.abrir_comanda(env, tipo="retirada", cliente_nome=f"At {suf}")
+        R.adicionar_item(env, cmd.id, item.id)
+        cmd_id = str(cmd.id)
+    with TestClient(app) as c:
+        assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
+        lancar = c.get(f"/restaurante/{cmd_id}/lancar").text
+        for trecho in ('id="lc-busca"', f'data-voltar="/restaurante/{cmd_id}"', 'id="lc-enviar"', "restaurante_lancar.js",
+                       "restaurante_atalhos.js", "Ctrl+Enter"):
+            assert trecho in lancar, trecho
+        conta = c.get(f"/restaurante/{cmd_id}/conta").text
+        for trecho in ('id="conta-pagar"', 'id="forma"', 'id="valor"', f'data-voltar="/restaurante/{cmd_id}"',
+                       "restaurante_conta.js", "D dinheiro"):
+            assert trecho in conta, trecho
+        c.post(f"/restaurante/{cmd_id}/cancelar")

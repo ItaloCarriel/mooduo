@@ -2,11 +2,11 @@
 {% block title %}Cardápio — Mesa {{ mesa }}{% endblock %}
 {% block body_class %}o-login-page{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="/static/restaurante.css">
+<link rel="stylesheet" href="/static/restaurante.css?v=11">
 <main class="mesa-publica">
   <header>
     <h1>{{ empresa }}</h1>
-    <p class="o-muted">Mesa {{ mesa }}</p>
+    <p class="o-muted">{{ mesa if mesa.lower().startswith('mesa') else 'Mesa ' ~ mesa }}</p>
   </header>
   {% if aviso %}<p class="mesa-aviso" role="status">{{ aviso }}</p>{% endif %}
   {% if erro %}<p class="o-field-error" role="alert">{{ erro }}</p>{% endif %}

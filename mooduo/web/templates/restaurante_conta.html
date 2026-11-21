@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Conta — {{ comanda.nome }}{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="/static/restaurante.css">
+<link rel="stylesheet" href="/static/restaurante.css?v=11">
 <div class="o-control-panel">
   <div class="o-cp-left">
     {{ ui.breadcrumbs([('Comandas', '/restaurante'), (comanda.nome, '/restaurante/' ~ comanda.id), ('Conta e pagamento', None)]) }}
@@ -13,7 +13,7 @@
   {% endif %}
 </div>
 
-<div class="o-content rest-conta">
+<div class="o-content rest-pagina rest-conta" data-voltar="/restaurante/{{ comanda.id }}">
   <section aria-label="Resumo da conta">
     <div class="rest-linha"><span>Itens</span><span class="rest-sub">{{ c.subtotal|brl }}</span></div>
     <div class="rest-linha"><span>Taxa de serviço ({{ c.taxa_pct|float|round(2) }}%)</span><span class="rest-sub">{{ c.taxa|brl }}</span></div>
@@ -53,8 +53,8 @@
 
     {% if comanda.estado == 'aberta' and c.restante > 0 %}
     <h3>Receber</h3>
-    <form class="rest-form" method="post" action="/restaurante/{{ comanda.id }}/conta/pagar">
-      <label for="forma">Forma</label>
+    <form id="conta-pagar" class="rest-form" method="post" action="/restaurante/{{ comanda.id }}/conta/pagar">
+      <label for="forma">Forma <small class="o-muted">(D dinheiro · C crédito · B débito · P Pix)</small></label>
       <select id="forma" name="forma">
         <option value="dinheiro">Dinheiro</option>
         <option value="cartao_credito">Cartão de crédito</option>
@@ -65,7 +65,7 @@
       <input id="valor" name="valor" inputmode="decimal" value="{{ c.restante }}" required>
       <label for="pessoa">Quem paga (opcional)</label>
       <input id="pessoa" name="pessoa" maxlength="60">
-      <button class="o-btn o-btn-primary" type="submit">Registrar</button>
+      <button class="o-btn o-btn-primary o-btn-lg" type="submit">Registrar (Ctrl+Enter)</button>
     </form>
 
     <h3>Dividir a conta</h3>
@@ -91,4 +91,6 @@
     {% endif %}
   </section>
 </div>
+<script src="/static/restaurante_atalhos.js?v=12" defer></script>
+<script src="/static/restaurante_conta.js?v=12" defer></script>
 {% endblock %}

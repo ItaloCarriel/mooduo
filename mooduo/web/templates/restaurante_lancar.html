@@ -1,18 +1,20 @@
 {% extends "base.html" %}
 {% block title %}Lançar itens — {{ comanda.nome }}{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="/static/restaurante.css">
+<link rel="stylesheet" href="/static/restaurante.css?v=11">
 <div class="o-control-panel">
   <div class="o-cp-left">
     {{ ui.breadcrumbs([('Comandas', '/restaurante'), (comanda.nome, '/restaurante/' ~ comanda.id), ('Lançar itens', None)]) }}
   </div>
   <div class="o-cp-right">
-    <form method="post" action="/restaurante/{{ comanda.id }}/enviar"><button class="o-btn o-btn-primary" type="submit">Enviar à cozinha</button></form>
+    <form id="lc-enviar" method="post" action="/restaurante/{{ comanda.id }}/enviar"><button class="o-btn o-btn-primary o-btn-lg" type="submit">Enviar à cozinha (Ctrl+Enter)</button></form>
   </div>
 </div>
 
-<div class="o-content rest-lancar">
+<div class="o-content rest-pagina rest-lancar">
   <section aria-label="Cardápio">
+    <label class="tm-rotulo" for="lc-busca">Buscar prato</label>
+    <input id="lc-busca" class="tm-campo" type="search" autocomplete="off" placeholder="Buscar prato… (atalho /)" data-voltar="/restaurante/{{ comanda.id }}">
     {% for cat, lista in categorias %}
     <div class="rest-cat">
       <h3>{{ cat }}</h3>
@@ -59,4 +61,6 @@
     {% endfor %}
   </aside>
 </div>
+<script src="/static/restaurante_atalhos.js?v=12" defer></script>
+<script src="/static/restaurante_lancar.js?v=10" defer></script>
 {% endblock %}

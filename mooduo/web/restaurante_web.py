@@ -10,6 +10,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from .. import db
 from ..addons.mooduo_pos_restaurant import conta as CT
+from ..addons.mooduo_pos_restaurant import faturamento as FT
 from ..addons.mooduo_pos_restaurant import servico as RS
 from ..addons.mooduo_pos_restaurant.servico import RestauranteErro
 from ..orm import Filter
@@ -27,9 +28,24 @@ def _web():
 
 # ------------------------------------------------------------------ botões da comanda
 def botoes(rec) -> list[dict]:
-    if not rec or not rec.id or rec.estado != "aberta":
+    if not rec or not rec.id:
         return []
     base = f"/restaurante/{rec.id}"
+    if rec.estado == "fechada":
+        out = [{"url": base + "/conta", "label": "Conta e pagamento", "method": "get"}]
+        if not rec.movimento_id:
+            out.insert(0, {"url": base + "/faturar", "label": "Gerar fatura", "primary": True,
+                           "confirm": "Cria o pedido e a fatura do consumidor final (sem a taxa de serviço).",
+                           "confirm_title": "Gerar a fatura?"})
+        else:
+            out.insert(0, {"url": base + "/nfce", "label": "Emitir NFC-e", "primary": True,
+                           "confirm": "Emite a NFC-e desta comanda. A empresa precisa estar habilitada na aba Fiscal, com "
+                                      "certificado válido. Em Produção a nota vale de verdade.",
+                           "confirm_title": "Emitir a NFC-e?"})
+            out.append({"url": f"/financeiro/movimentos/{rec.movimento_id}", "label": "Abrir fatura", "method": "get"})
+        return out
+    if rec.estado != "aberta":
+        return []
     return [
         {"url": base + "/lancar", "label": "Lançar itens", "method": "get", "primary": True},
         {"url": base + "/enviar", "label": "Enviar à cozinha"},
@@ -71,6 +87,29 @@ def comanda_enviar(request: Request, rid: uuid.UUID):
 @router.post("/restaurante/{rid}/fechar")
 def comanda_fechar(request: Request, rid: uuid.UUID):
     return _acao(request, rid, lambda env: RS.fechar_comanda(env, rid), "Comanda fechada.")
+
+
+@router.post("/restaurante/{rid}/faturar")
+def comanda_faturar(request: Request, rid: uuid.UUID):
+    return _acao(request, rid, lambda env: FT.faturar_comanda(env, rid), "Fatura gerada.")
+
+
+@router.post("/restaurante/{rid}/nfce")
+def comanda_nfce(request: Request, rid: uuid.UUID):
+    env_of, friendly_error, load_context, _render, toast = _web()
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            situacao = FT.emitir_nfce(env, rid, levantar=False)        # o erro fiscal fica anotado na comanda
+            erro = None if situacao is not None else env["rest.comanda"].browse([rid]).fiscal_obs
+    except Exception as exc:  # noqa: BLE001
+        toast(request, "error", str(exc) if isinstance(exc, RestauranteErro) else friendly_error(exc))
+        return RedirectResponse(f"/restaurante/{rid}", status_code=303)
+    if erro:
+        toast(request, "error", erro)
+    else:
+        toast(request, "success", f"NFC-e: {situacao}.")
+    return RedirectResponse(f"/restaurante/{rid}", status_code=303)
 
 
 @router.post("/restaurante/{rid}/cancelar")

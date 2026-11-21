@@ -81,7 +81,8 @@ def preparar_comanda(model, vals, rec):
     """Gancho do modelo: vale também para a comanda criada pela tela (número, mesa livre, tipo coerente)."""
     env = model.env
     if rec:                                       # comanda que já existe: só segue a regra de estado
-        if rec.estado != "aberta" and set(vals) - {"estado", "fechada_em", "total", "motivo_cancelamento"}:
+        if rec.estado != "aberta" and set(vals) - {"estado", "fechada_em", "total", "motivo_cancelamento", "venda_id",
+                                                          "movimento_id", "fiscal_obs"}:
             raise RestauranteErro("Esta comanda não está aberta.")
         return vals
     tipo = vals.get("tipo") or "salao"
@@ -207,7 +208,10 @@ def fechar_comanda(env, comanda_id):
     if c["a_pagar"] > 0:
         raise RestauranteErro(f"Falta pagar R$ {c['a_pagar']} da conta.")
     comanda.write({"estado": "fechada", "fechada_em": clock.now()})
-    return comanda
+    from .faturamento import ao_fechar
+
+    ao_fechar(env, comanda.id)
+    return env["rest.comanda"].browse([comanda.id])
 
 
 def cancelar_comanda(env, comanda_id, *, motivo: str):

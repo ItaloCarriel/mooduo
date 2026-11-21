@@ -21,7 +21,7 @@ As demais perguntas da Fase 1 ficaram com a opção recomendada; qualquer uma po
 1. **Cardápio, modificadores, mesas e comanda** (este): cadastros, regras de pedido, snapshot de preço, idempotência, envio à cozinha (muda o estado do item).
 2. **KDS**: estações, tela da cozinha por WebSocket, timer, "pronto" (bump), reenvio e cancelamento no KDS.
 3. **Conta e pagamento** (feito): taxa de serviço, divisão igual, dinheiro/cartão/Pix, fechamento só com a conta quitada.
-4. **Fatura e NFC-e do salão**: gerar a venda e a fatura ao fechar e emitir a NFC-e (exige produto fiscal por item e consumidor final).
+4. **Fatura e NFC-e do salão** (feito): comanda fechada vira pedido e fatura do consumidor final (CPF/CNPJ opcional); a NFC-e sai da fatura pelo emissor existente; a taxa de serviço fica fora da nota; as parcelas continuam sendo baixadas no Financeiro.
 5. **Mesas no mapa e QR**, cardápio público.
 6. **Delivery iFood** e agregador.
 7. **Terminal offline** (buffer local quando cai o nó).

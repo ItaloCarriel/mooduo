@@ -126,6 +126,10 @@ class Comanda(_Empresa):
                                       help="Vazio: a comanda de salão usa a taxa da empresa. 0: o cliente recusou.")
     item_ids = fields.One2many("rest.comanda_item", "comanda_id", "Itens", editable=True)
     pagamento_ids = fields.One2many("rest.pagamento", "comanda_id", "Pagamentos", editable=True)
+    consumidor_cpf = fields.Char("CPF/CNPJ na nota", help="Opcional. Vazio: consumidor não identificado.")
+    venda_id = fields.Many2one("venda.pedido", "Pedido", check_company=True)
+    movimento_id = fields.Many2one("fin.movimento", "Fatura", check_company=True)
+    fiscal_obs = fields.Text("Situação fiscal", help="Último erro do faturamento ou da NFC-e. Vazio quando está tudo certo.")
 
 
 class Pagamento(_Empresa):

@@ -148,13 +148,16 @@
             <field name="tipo" readonly="1"/>
             <field name="mesa_id" readonly="1"/>
             <field name="cliente_nome" readonly="estado != 'aberta'"/>
+            <field name="consumidor_cpf" readonly="estado != 'aberta'" placeholder="Só números"/>
           </group>
           <group name="cm_b">
             <field name="estado" readonly="1"/>
             <field name="aberta_em" readonly="1"/>
             <field name="total" readonly="1"/>
+            <field name="movimento_id" readonly="1"/>
           </group>
         </group>
+        <group name="cm_f" class="o-span" showif="fiscal_obs"><field name="fiscal_obs" readonly="1"/></group>
         <notebook>
           <page name="itens" string="Itens">
             <field name="item_ids">

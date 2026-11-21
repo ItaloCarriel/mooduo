@@ -467,3 +467,152 @@ def test_conta_web_e_aviso_do_gateway():
         assert "passa do que falta" in erro.text
         assert "Pix está desligado" in c.post(f"/restaurante/{cmd_id}/conta/pix/{pix_id}/verificar",
                                               follow_redirects=True).text
+
+
+# ---------------------------------------------------------------- incremento 4: fatura e NFC-e
+def _comanda_paga(env, nome, preco="40", cpf=None, taxa=0):
+    from mooduo.addons.mooduo_pos_restaurant import conta as CT
+
+    prod = env["core.produto"].create({"sku": f"RP-{nome}", "nome": f"Produto {nome}"})
+    item = env["rest.item"].create({"nome": f"Prato {nome}", "preco": preco, "produto_id": prod.id})
+    cmd = R.abrir_comanda(env, mesa_id=_mesa(env, nome).id)
+    if cpf:
+        env["rest.comanda"].browse([cmd.id]).write({"consumidor_cpf": cpf})
+    R.adicionar_item(env, cmd.id, item.id, quantidade=2)
+    CT.definir_taxa(env, cmd.id, taxa)
+    R.enviar_a_cozinha(env, cmd.id)
+    for i in env["rest.comanda_item"].search(Filter.eq("comanda_id", cmd.id)):
+        i.write({"estado": "entregue"})
+    CT.registrar_pagamento(env, cmd.id, "dinheiro", CT.conta(env, cmd.id)["restante"])
+    return env["rest.comanda"].browse([cmd.id]), prod
+
+
+def test_faturar_comanda_so_fechada_e_idempotente(make_env):
+    from mooduo.addons.mooduo_pos_restaurant import faturamento as FT
+
+    with make_env("A") as env:
+        comanda, prod = _comanda_paga(env, "F1", taxa=10)
+        with pytest.raises(R.RestauranteErro, match="Só a comanda fechada"):
+            FT.faturar_comanda(env, comanda.id)
+        R.fechar_comanda(env, comanda.id)
+        mov = FT.faturar_comanda(env, comanda.id)
+        assert mov.tipo == "venda" and mov.valor_total == D("80.00")          # os itens; a taxa fica de fora
+        assert mov.narracao and "Taxa de serviço de R$ 8.00" in mov.narracao
+        assert env["core.parceiro"].browse([mov.parceiro_id]).nome == "Consumidor final"
+        linhas = list(env["fin.movimento_linha"].search(Filter.eq("movimento_id", mov.id)))
+        assert [ln.produto_id for ln in linhas if ln.tipo_linha == "produto"] == [prod.id]
+        assert FT.faturar_comanda(env, comanda.id).id == mov.id                # repetir não duplica
+        c = env["rest.comanda"].browse([comanda.id])
+        assert c.movimento_id == mov.id and c.venda_id and c.fiscal_obs is None
+
+
+def test_consumidor_com_cpf_e_documento_invalido(make_env):
+    from mooduo.addons.mooduo_pos_restaurant import faturamento as FT
+
+    with make_env("A") as env:
+        comanda, _ = _comanda_paga(env, "F2", cpf="123.456.789-09")
+        R.fechar_comanda(env, comanda.id)
+        mov = FT.faturar_comanda(env, comanda.id)
+        cli = env["core.parceiro"].browse([mov.parceiro_id])
+        assert cli.cpf_cnpj in ("12345678909", "123.456.789-09") and "12345678909" in cli.nome
+        with pytest.raises(R.RestauranteErro, match="11 ou 14"):
+            FT.consumidor_final(env, "123")
+        assert FT.consumidor_final(env).id == FT.consumidor_final(env).id      # o genérico é um só
+
+
+def test_nfce_chama_o_emissor_e_erro_vira_texto_na_comanda(make_env, monkeypatch):
+    from mooduo.addons.mooduo_fiscal_br import faturamento as FB
+    from mooduo.addons.mooduo_pos_restaurant import faturamento as FT
+
+    chamadas = []
+
+    class _Res:
+        situacao = "autorizada"
+
+    def falso(env, movimento_id, *, documento, permitir_producao):
+        chamadas.append((movimento_id, documento, permitir_producao))
+        return _Res()
+
+    monkeypatch.setattr(FB, "emitir_fatura", falso)
+    with make_env("A") as env:
+        comanda, _ = _comanda_paga(env, "F3")
+        R.fechar_comanda(env, comanda.id)
+        assert FT.emitir_nfce(env, comanda.id) == "autorizada"                 # gera a fatura que faltava
+        mov_id = env["rest.comanda"].browse([comanda.id]).movimento_id
+        assert chamadas == [(mov_id, "nfce", False)]                           # homologação: sem permitir produção
+
+        def quebra(env, movimento_id, *, documento, permitir_producao):
+            raise RuntimeError("certificado vencido")
+
+        monkeypatch.setattr(FB, "emitir_fatura", quebra)
+        with pytest.raises(R.RestauranteErro, match="certificado vencido"):
+            FT.emitir_nfce(env, comanda.id)
+        c = env["rest.comanda"].browse([comanda.id])
+        assert c.estado == "fechada" and "NFC-e não emitida: certificado vencido" in c.fiscal_obs
+
+
+def test_fatura_e_nfce_automaticas_ao_fechar(make_env, monkeypatch):
+    from mooduo.addons.mooduo_fiscal_br import faturamento as FB
+    from mooduo.addons.mooduo_settings.models import set_values
+
+    chamadas = []
+
+    class _Res:
+        situacao = "autorizada"
+
+    monkeypatch.setattr(FB, "emitir_fatura", lambda env, mid, *, documento, permitir_producao: chamadas.append(documento) or _Res())
+    with make_env("A") as env:
+        c1, _ = _comanda_paga(env, "F4")
+        R.fechar_comanda(env, c1.id)                                           # tudo desligado: nada acontece
+        assert env["rest.comanda"].browse([c1.id]).movimento_id is None and not chamadas
+        set_values(env, {"restaurante.faturar_ao_fechar": True})
+        c2, _ = _comanda_paga(env, "F5")
+        R.fechar_comanda(env, c2.id)
+        assert env["rest.comanda"].browse([c2.id]).movimento_id and not chamadas   # só a fatura
+        set_values(env, {"restaurante.nfce_automatica": True})
+        c3, _ = _comanda_paga(env, "F6")
+        R.fechar_comanda(env, c3.id)
+        assert env["rest.comanda"].browse([c3.id]).movimento_id and chamadas == ["nfce"]
+        # item sem preço válido: a fatura falha, a comanda continua fechada e o motivo fica anotado
+        item = env["rest.item"].create({"nome": "Cortesia", "preco": "0"})
+        c4 = R.abrir_comanda(env, tipo="retirada")
+        R.adicionar_item(env, c4.id, item.id)
+        R.enviar_a_cozinha(env, c4.id)
+        for i in env["rest.comanda_item"].search(Filter.eq("comanda_id", c4.id)):
+            i.write({"estado": "entregue"})
+        fechada = R.fechar_comanda(env, c4.id)
+        assert fechada.estado == "fechada" and fechada.movimento_id is None
+        assert fechada.fiscal_obs and fechada.fiscal_obs.startswith("Faturamento automático não feito")
+
+
+def test_botoes_e_telas_da_comanda_fechada():
+    import datetime as dt
+
+    from fastapi.testclient import TestClient
+
+    from mooduo import db
+    from mooduo.addons.mooduo_pos_restaurant import conta as CT
+    from mooduo.seed import ADMIN_PASSWORD
+    from mooduo.web.app import app
+
+    with db.init_pool().connection() as conn:
+        cid = conn.execute("SELECT company_id FROM core_user WHERE login = 'admin'").fetchone()[0]
+    suf = dt.datetime.now().strftime("%H%M%S%f")
+    with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
+        prod = env["core.produto"].create({"sku": f"RW-{suf}", "nome": f"Produto web {suf}"})
+        item = env["rest.item"].create({"nome": f"Prato fiscal {suf}", "preco": "25", "produto_id": prod.id})
+        cmd = R.abrir_comanda(env, tipo="retirada", cliente_nome=f"Cli {suf}")
+        R.adicionar_item(env, cmd.id, item.id)
+        R.enviar_a_cozinha(env, cmd.id)
+        for i in env["rest.comanda_item"].search(Filter.eq("comanda_id", cmd.id)):
+            i.write({"estado": "entregue"})
+        CT.registrar_pagamento(env, cmd.id, "dinheiro", "25")
+        R.fechar_comanda(env, cmd.id)
+        cmd_id = str(cmd.id)
+    with TestClient(app) as c:
+        assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
+        assert "Gerar fatura" in c.get(f"/restaurante/{cmd_id}").text
+        r = c.post(f"/restaurante/{cmd_id}/faturar", follow_redirects=True)
+        assert "Emitir NFC-e" in r.text and "Abrir fatura" in r.text
+        r = c.post(f"/restaurante/{cmd_id}/nfce", follow_redirects=True)           # sem habilitação fiscal: erro em texto
+        assert r.status_code == 200 and "NFC-e não emitida" in c.get(f"/restaurante/{cmd_id}").text

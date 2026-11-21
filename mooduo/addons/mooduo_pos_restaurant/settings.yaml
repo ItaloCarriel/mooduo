@@ -51,4 +51,18 @@ sections:
             type: str
             scope: company
             max_length: 80
-
+      - key: fiscal
+        label: Fatura e NFC-e ao fechar
+        settings:
+          - key: restaurante.faturar_ao_fechar
+            label: Gerar a fatura ao fechar a comanda
+            help: Cria o pedido e a fatura do consumidor final. Se falhar, o motivo fica na comanda.
+            type: bool
+            scope: company
+            default: false
+          - key: restaurante.nfce_automatica
+            label: Emitir a NFC-e ao fechar
+            help: Só vale com a fatura automática ligada e a empresa habilitada para NFC-e na aba Fiscal.
+            type: bool
+            scope: company
+            default: false

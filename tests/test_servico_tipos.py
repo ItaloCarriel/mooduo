@@ -715,3 +715,212 @@ def test_telas_de_mensagens_e_relatorios():
         assert rel.status_code == 200 and "OS abertas por situação" in rel.text
         assert c.get("/servicos/relatorios?de=lixo&ate=2030-01-01&tipo=nao-uuid").status_code == 200
         assert "Relatórios" in c.get("/servicos").text
+
+
+# ---------------------------------------------------------------- fatura automática, NFS-e, envio automático e tokens
+def _cliente_cpf(env, nome):
+    return env["core.parceiro"].create({"nome": nome, "tipo_pessoa": "fisica", "eh_cliente": True, "cpf_cnpj": "12345678909"})
+
+
+def _eventos(env, ordem_id):
+    return [e.descricao for e in env["svc.evento"].search(Filter.eq("ordem_id", ordem_id), order="quando, id", limit=100)]
+
+
+def _ate_pronto(env, os_, codigo_tipo="petshop"):
+    """Leva a OS pelo fluxo até a última situação."""
+    for curto in ("chegou", "atendimento", "pronto"):
+        sit = env["svc.situacao"].search(Filter.eq("codigo", f"{codigo_tipo}_{curto}"), limit=1)
+        os_ = S.mudar_situacao(env, env["svc.ordem"].browse([os_.id]), sit.id)
+    return env["svc.ordem"].browse([os_.id])
+
+
+def test_faturar_ao_concluir_so_com_a_flag_e_falha_vira_evento(make_env):
+    with make_env("A") as env:
+        t, cli = _tipo(env, "petshop"), _cliente_cpf(env, "Cliente fatura auto")
+        t.write({"exige_ativo": False, "fatura_automatica": False})
+        sem = _ate_pronto(env, _os_com_item(env, t, cli, "60"))
+        assert sem.estado == "aberta" and not sem.movimento_id                          # flag desligada: nada acontece
+        t.write({"fatura_automatica": True})
+        com = _ate_pronto(env, _os_com_item(env, t, cli, "80"))
+        assert com.estado == "fechada" and com.movimento_id
+        assert any(e.startswith("Recebimento lançado") for e in _eventos(env, com.id))
+        zero = _ate_pronto(env, _os_com_item(env, t, cli, "0"))                          # sem valor: o recebimento recusa
+        assert zero.estado == "aberta" and not zero.movimento_id
+        assert any(e.startswith("Faturamento automático não feito") for e in _eventos(env, zero.id))
+
+
+def test_nfse_automatica_chama_o_emissor_e_erro_nao_derruba_o_recebimento(make_env, monkeypatch):
+    from mooduo.addons.mooduo_fiscal_br import faturamento
+
+    chamadas = []
+
+    class _Res:
+        situacao = "autorizada"
+
+    def falso(env, movimento_id, *, documento, permitir_producao):
+        chamadas.append((movimento_id, documento, permitir_producao))
+        return _Res()
+
+    monkeypatch.setattr(faturamento, "emitir_fatura", falso)
+    with make_env("A") as env:
+        t, cli = _tipo(env, "assistencia"), _cliente_cpf(env, "Cliente nfse auto")
+        t.write({"exige_ativo": False, "exige_aprovacao": False, "exige_assinatura": False, "exige_anexo": False,
+                 "emite_nfse_automatica": True})
+        os_ = env["svc.ordem"].browse([_os_com_item(env, t, cli, "120").id])          # item de serviço
+        mov = S.receber(env, os_)
+        assert chamadas == [(mov.id, "nfse_nacional", False)]                           # homologação: sem permitir produção
+        assert "NFS-e autorizada" in _eventos(env, os_.id)
+        t.write({"emite_nfse_automatica": False})
+        os2 = env["svc.ordem"].browse([_os_com_item(env, t, cli, "10").id])
+        S.receber(env, os2)
+        assert len(chamadas) == 1                                                       # flag desligada: não emite
+        t.write({"emite_nfse_automatica": True})
+
+        def quebra(env, movimento_id, *, documento, permitir_producao):
+            raise RuntimeError("certificado vencido")
+
+        monkeypatch.setattr(faturamento, "emitir_fatura", quebra)
+        os3 = env["svc.ordem"].browse([_os_com_item(env, t, cli, "30").id])
+        S.receber(env, os3)
+        assert env["svc.ordem"].browse([os3.id]).estado == "fechada"                    # a OS está recebida mesmo assim
+        assert any("NFS-e automática não emitida: certificado vencido" in e for e in _eventos(env, os3.id))
+
+
+class _RespostaOk:
+    status = 201
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def test_envio_automatico_whatsapp_e_email_com_tentativas_e_erro(make_env):
+    import json
+    import urllib.error
+
+    from mooduo.addons.mooduo_service import envio as EV
+    from mooduo.addons.mooduo_service import mensagens as MS
+    from mooduo.addons.mooduo_settings.models import set_values
+
+    with make_env("A") as env:
+        t = _tipo(env, "oficina")
+        t.write({"exige_ativo": False})
+        cli = env["core.parceiro"].create({"nome": "Rita Lima", "tipo_pessoa": "fisica", "eh_cliente": True,
+                                           "telefone": "(69) 98888-7777", "email": "rita@exemplo.com"})
+        os_ = env["svc.ordem"].browse([_os_com_item(env, t, cli).id])
+        n_wa = MS.criar_notificacao(env, os_, MS.preencher("Olá {cliente}, {link}", MS._dados(env, os_)), assunto="Aviso",
+                                   link="/aprovar/x/y", canal="whatsapp")
+        n_em = MS.criar_notificacao(env, os_, "Sua OS está pronta.", assunto="OS pronta", canal="email")
+        assert EV.enviar_pendentes(env)["enviadas"] == 0                                 # tudo desligado: nada sai
+        set_values(env, {"servicos.envio_whatsapp": True, "servicos.wa_url": "http://evo:8080/", "servicos.wa_instancia": "loja",
+                         "servicos.wa_chave": "SEGREDO"})
+        assert EV.canais_ligados(env) == {"whatsapp"}
+        EV.enviar_pendentes(env, limite=1000, abrir=lambda req, timeout: _RespostaOk())                # o banco é compartilhado: confere a nossa
+        assert "endereço público" in env["svc.notificacao"].browse([n_wa.id]).erro        # tem link e falta o endereço público
+        set_values(env, {"servicos.url_publica": "https://erp.exemplo.com"})
+        vistos = []
+
+        def abrir(req, timeout):
+            vistos.append(req)
+            return _RespostaOk()
+
+        EV.enviar_pendentes(env, limite=1000, abrir=abrir)
+        meus = [r for r in vistos if "Olá Rita, https://erp.exemplo.com/aprovar/x/y" in json.loads(r.data)["text"]]
+        assert len(meus) == 1
+        req = meus[0]
+        corpo = json.loads(req.data)
+        assert req.full_url == "http://evo:8080/message/sendText/loja" and req.get_header("Apikey") == "SEGREDO"
+        assert corpo["number"] == "5569988887777" and corpo["text"] == "Olá Rita, https://erp.exemplo.com/aprovar/x/y"
+        feita = env["svc.notificacao"].browse([n_wa.id])
+        assert feita.estado == "enviada" and feita.enviada_em is not None and feita.erro is None
+        assert env["svc.notificacao"].browse([n_em.id]).estado == "pendente"             # e-mail segue desligado
+
+        def cai(req, timeout):
+            raise urllib.error.URLError("sem rede")
+
+        n2 = MS.criar_notificacao(env, os_, "Outra", canal="whatsapp")
+        for _ in range(5):
+            EV.enviar_pendentes(env, limite=1000, abrir=cai)
+        n2 = env["svc.notificacao"].browse([n2.id])
+        assert n2.estado == "pendente" and n2.tentativas == EV.MAX_TENTATIVAS and "Sem conexão" in n2.erro   # para nas 3 tentativas
+
+        enviados = []
+
+        class SMTPFalso:
+            def __init__(self, host, porta, timeout=None, context=None):
+                self.host, self.porta = host, porta
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def starttls(self, context=None):
+                enviados.append("starttls")
+
+            def login(self, u, s):
+                enviados.append(("login", u, s))
+
+            def send_message(self, msg):
+                enviados.append((msg["To"], msg["Subject"], msg.get_content().strip()))
+
+        set_values(env, {"servicos.envio_email": True, "servicos.smtp_host": "smtp.exemplo.com", "servicos.smtp_porta": 587,
+                         "servicos.smtp_usuario": "os@exemplo.com", "servicos.smtp_senha": "s3nha",
+                         "servicos.smtp_remetente": "Oficina <os@exemplo.com>"})
+        assert EV.canais_ligados(env) == {"whatsapp", "email"}
+        r = EV.enviar_pendentes(env, limite=1000, abrir=abrir, smtp_cls=SMTPFalso)
+        assert env["svc.notificacao"].browse([n_em.id]).estado == "enviada"
+        assert "starttls" in enviados and ("login", "os@exemplo.com", "s3nha") in enviados
+        assert ("rita@exemplo.com", "OS pronta", "Sua OS está pronta.") in enviados
+        with pytest.raises(EV.EnvioErro, match="não tem e-mail"):
+            EV.enviar_email({"host": "h", "porta": 25, "remetente": "a@b.c"}, "sem-arroba", "x", "y", smtp_cls=SMTPFalso)
+        with pytest.raises(EV.EnvioErro, match="não tem telefone"):
+            EV.enviar_whatsapp("http://x", "i", "k", "", "texto")
+
+
+def test_tela_de_tokens_gera_mostra_uma_vez_e_revoga():
+    import datetime as dt
+    import re
+
+    from mooduo import db
+    from mooduo.seed import ADMIN_PASSWORD
+    from mooduo.web.app import app
+
+    with db.init_pool().connection() as conn:
+        cid = conn.execute("SELECT company_id FROM core_user WHERE login = 'admin'").fetchone()[0]
+    suf = dt.datetime.now().strftime("%H%M%S%f")
+    with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
+        uid = _usuario(env, f"tok.{suf}", cid)
+        papel = env["svc.papel"].create({"user_id": uid, "papel": "atendente"})
+        pid = papel.id
+    with TestClient(app) as c:
+        assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
+        assert "Tokens do aplicativo" in c.get(f"/servicos/acessos/{pid}").text            # botão na tela do acesso
+        assert "Nenhum token ainda" in c.get(f"/servicos/acessos/{pid}/tokens").text
+        r = c.post(f"/servicos/acessos/{pid}/tokens", data={"dispositivo": "Celular do Zé"})
+        token = re.search(r"mdu_[A-Za-z0-9_\-]+", r.text).group(0)
+        assert "não aparece de novo" in r.text and "Celular do Zé" in r.text
+        assert token not in c.get(f"/servicos/acessos/{pid}/tokens").text                    # só aparece uma vez
+        with TestClient(app) as api:
+            assert api.get("/api/v1/servicos/minhas-os", headers={"Authorization": f"Bearer {token}"}).status_code == 200
+        tid = re.search(r"/tokens/([0-9a-f-]{36})/revogar", c.get(f"/servicos/acessos/{pid}/tokens").text).group(1)
+        assert "Token revogado" in c.post(f"/servicos/acessos/{pid}/tokens/{tid}/revogar").text
+        with TestClient(app) as api:
+            assert api.get("/api/v1/servicos/minhas-os", headers={"Authorization": f"Bearer {token}"}).status_code == 401
+        assert "Revogado" in c.get(f"/servicos/acessos/{pid}/tokens").text
+        assert "Acesso não encontrado" in c.get(f"/servicos/acessos/{uuid_zero()}/tokens", follow_redirects=True).text
+    with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:             # quem não é gerente não gera token
+        outro = _usuario(env, f"atend.{suf}", cid)
+        env["svc.papel"].create({"user_id": outro, "papel": "atendente"})
+    with TestClient(app) as c2:
+        assert c2.post("/login", data={"login": f"atend.{suf}", "senha": "seg123456"}).status_code == 200
+        assert "Só o gerente gera e revoga tokens" in c2.post(f"/servicos/acessos/{pid}/tokens", data={}).text
+
+
+def uuid_zero():
+    import uuid
+
+    return uuid.UUID(int=0)

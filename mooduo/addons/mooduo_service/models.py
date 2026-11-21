@@ -69,6 +69,8 @@ class Situacao(_Empresa):
     ao_aprovar = fields.Boolean("Ao aprovar", help="A OS vai para esta situação quando o cliente aprova o orçamento.")
     ao_recusar = fields.Boolean("Ao recusar", help="A OS vai para esta situação quando o cliente recusa o orçamento.")
     destino_ids = fields.One2many("svc.transicao", "origem_id", "Pode ir para", editable=True)
+    ao_concluir = fields.Boolean("Ao concluir", help="Entrar aqui conclui a OS: com \"Faturar ao concluir\" no tipo, o "
+                                                      "recebimento é lançado sozinho.")
     notifica_cliente = fields.Boolean("Avisar o cliente", help="Ao entrar nesta situação, a mensagem fica pronta para enviar.")
     mensagem = fields.Text("Mensagem ao cliente",
                            help="Use {cliente}, {os}, {situacao}, {ativo}, {previsao} e {empresa}. Vazio: mensagem padrão.")
@@ -361,6 +363,11 @@ class Tipo(_Empresa):
     usa_apontamento = fields.Boolean("Apontamento de horas", help="O técnico inicia e para o tempo na OS.")
     exige_assinatura = fields.Boolean("Assinatura do cliente obrigatória", help="Para receber, a OS precisa ter a assinatura.")
     exige_anexo = fields.Boolean("Foto obrigatória", help="Para receber, a OS precisa ter ao menos uma foto.")
+    fatura_automatica = fields.Boolean(
+        "Faturar ao concluir", help="Quando a OS entra numa situação marcada \"Ao concluir\", o recebimento é lançado sozinho.")
+    emite_nfse_automatica = fields.Boolean(
+        "Emitir NFS-e ao receber", help="Depois do recebimento, emite a NFS-e dos serviços (a empresa precisa estar "
+                                         "habilitada na aba Fiscal, com certificado válido).")
 
 
 class Aprovacao(_Empresa):
@@ -514,6 +521,8 @@ class Notificacao(_Empresa):
     criada_em = fields.Datetime("Criada em")
     enviada_em = fields.Datetime("Enviada em")
     usuario = fields.Char("Quem")
+    tentativas = fields.Integer("Tentativas de envio", default=0)
+    erro = fields.Char("Último erro de envio")
 
 
 class Checklist(_Empresa):
@@ -867,6 +876,9 @@ def _apos_eventos(records, action) -> None:
                     from .mensagens import avisar_situacao
 
                     avisar_situacao(records.env, r, sit)
+                from .servico import concluir_automatico
+
+                concluir_automatico(records.env, records.env["svc.ordem"].browse([r.id]), sit)
 
 
 def _apos_apontamento(records, action) -> None:

@@ -123,6 +123,9 @@ PRESETS_FLUXO = {
 }
 
 
+CONCLUI = {"oficina_pronta", "assistencia_pronta", "petshop_pronto"}   # situações que concluem (se o tipo fatura sozinho)
+
+
 def _criar_fluxo(env, tipo) -> None:
     situacoes, transicoes = PRESETS_FLUXO.get(tipo.codigo, ((), ()))
     S_, T_ = env["svc.situacao"], env["svc.transicao"]
@@ -133,7 +136,8 @@ def _criar_fluxo(env, tipo) -> None:
         codigo_sit = f"{tipo.codigo}_{curto}"
         sit = S_.create({"codigo": codigo_sit, "nome": nome, "fase": "aberta", "cor": cor, "sequencia": i * 10,
                          "tipo_id": tipo.id, "aguarda_aprovacao": flag == "aguarda", "ao_aprovar": flag == "aprova",
-                         "ao_recusar": flag == "recusa", "notifica_cliente": codigo_sit in MENSAGENS_PRESET,
+                         "ao_recusar": flag == "recusa", "ao_concluir": codigo_sit in CONCLUI,
+                         "notifica_cliente": codigo_sit in MENSAGENS_PRESET,
                          "mensagem": MENSAGENS_PRESET.get(codigo_sit)})
         ids[curto] = sit.id
     for a, b in transicoes:
@@ -338,6 +342,9 @@ def destinos(env, situacao_id) -> list:
 
 def _conferir_transicao(env, rec, nova_id) -> None:
     if _LIVRE["ligado"] or not rec or not rec.situacao_id or rec.situacao_id == nova_id:
+        return
+    destino_sit = env["svc.situacao"].browse([nova_id])
+    if not destino_sit or not destino_sit.tipo_id:                 # situações gerais (receber, cancelar, reabrir) não têm trilho
         return
     permitidas = destinos(env, rec.situacao_id)
     if permitidas and nova_id not in {x.id for x in permitidas}:
@@ -1010,7 +1017,46 @@ def receber(env, ordem):
         "estado": "fechada", "situacao_id": situacao(env, "fechada").id,
         "venda_id": pedido.id, "movimento_id": mov.id, "orcamento_enviado": True,
     })
+    registrar_evento(env, ordem.id, "recebimento", f"Recebimento lançado na fatura {getattr(mov, 'nome', '') or ''}".strip())
+    emitir_nfse_automatica(env, env["svc.ordem"].browse([ordem.id]), mov)
     return env["fin.movimento"].browse([mov.id])
+
+
+def emitir_nfse_automatica(env, ordem, mov) -> str | None:
+    """Se o tipo manda e a OS tem serviço, emite a NFS-e Nacional da fatura. Falha vira evento, nunca derruba o recebimento."""
+    tipo = _tipo_da_ordem(env, ordem)
+    if not tipo or not tipo.emite_nfse_automatica or not ordem.tem_servico:
+        return None
+    try:
+        from ..mooduo_fiscal_br import faturamento
+        from ..mooduo_fiscal_br import servico as fiscal
+
+        resultado = faturamento.emitir_fatura(env, mov.id, documento="nfse_nacional",
+                                              permitir_producao=fiscal.ambiente_configurado(env) == 1)
+        msg = f"NFS-e {getattr(resultado, 'situacao', 'enviada')}"
+    except Exception as exc:  # noqa: BLE001 — erro fiscal, certificado ou módulo ausente: a OS já está recebida
+        msg = f"NFS-e automática não emitida: {getattr(exc, 'motivo', None) or exc}"[:300]
+    registrar_evento(env, ordem.id, "nfse", msg)
+    return msg
+
+
+_CONCLUINDO = {"ligado": False}
+
+
+def concluir_automatico(env, ordem, situacao) -> None:
+    """A OS entrou numa situação "Ao concluir" de um tipo que fatura sozinho: lança o recebimento."""
+    if _CONCLUINDO["ligado"] or not situacao or not situacao.ao_concluir or ordem.estado != "aberta":
+        return
+    tipo = _tipo_da_ordem(env, ordem)
+    if not tipo or not tipo.fatura_automatica:
+        return
+    _CONCLUINDO["ligado"] = True
+    try:
+        receber(env, ordem)
+    except OsErro as exc:
+        registrar_evento(env, ordem.id, "recebimento", f"Faturamento automático não feito: {exc}"[:300])
+    finally:
+        _CONCLUINDO["ligado"] = False
 
 
 def aviso(env, ordem) -> str | None:

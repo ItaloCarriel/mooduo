@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Tokens do aplicativo{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/static/mensagens.css">
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Acesso aos serviços', '/servicos/acessos'), (acesso.usuario, '/servicos/acessos/' ~ acesso.id), ('Tokens do aplicativo', None)]) }}
+  </div>
+</div>
+
+<div class="o-content">
+  {% if token_novo %}
+  <section class="msg">
+    <header><b>Token novo</b> <span class="o-badge o-badge-warn">Copie agora: não aparece de novo</span></header>
+    <textarea readonly rows="2" data-msg-texto>{{ token_novo.valor }}</textarea>
+    <p class="o-muted">Vale até {{ token_novo.expira[:10] }}. No aplicativo, use o endereço <b>{{ token_novo.base }}</b> e este token no cabeçalho
+      <code>Authorization: Bearer …</code>. Se perder, gere outro e revogue este.</p>
+    <footer><button type="button" class="o-btn o-btn-primary" data-msg-copiar>Copiar token</button></footer>
+  </section>
+  <script src="/static/mensagens.js" defer></script>
+  {% endif %}
+
+  <form class="msg-nova" method="post" action="/servicos/acessos/{{ acesso.id }}/tokens">
+    <h3>Gerar token para {{ acesso.usuario }}</h3>
+    <p class="o-muted">Papel: {{ {'atendente': 'Atendente', 'tecnico': 'Técnico', 'gerente': 'Gerente'}[acesso.papel] }}. O token vale 30 dias e dá o mesmo acesso que este usuário tem nos serviços.</p>
+    <label for="tk-disp">Nome do aparelho (opcional)</label>
+    <input id="tk-disp" name="dispositivo" maxlength="80" placeholder="Ex.: Celular do João">
+    <button class="o-btn o-btn-primary" type="submit" {% if not acesso.ativo %}disabled{% endif %}>Gerar token</button>
+  </form>
+
+  <h3 style="margin-top: 24px;">Tokens deste usuário</h3>
+  <table class="o-list">
+    <thead><tr><th>Aparelho</th><th>Criado</th><th>Vale até</th><th>Último uso</th><th>Situação</th><th></th></tr></thead>
+    <tbody>
+    {% for t in tokens %}
+      <tr>
+        <td>{{ t.dispositivo }}</td><td>{{ t.criado|dt }}</td><td>{{ t.expira|dt }}</td><td>{{ t.uso|dt if t.uso else '—' }}</td>
+        <td><span class="o-badge o-badge-{{ {'ativo': 'ok', 'vencido': 'muted', 'revogado': 'muted'}[t.estado] }}">{{ t.estado|capitalize }}</span></td>
+        <td>{% if t.estado == 'ativo' %}<form method="post" action="/servicos/acessos/{{ acesso.id }}/tokens/{{ t.id }}/revogar" style="margin:0"><button class="o-btn o-btn-link" type="submit">Revogar</button></form>{% endif %}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6" class="o-muted">Nenhum token ainda.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

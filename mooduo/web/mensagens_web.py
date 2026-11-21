@@ -45,9 +45,12 @@ def mensagens_pagina(request: Request, rid: uuid.UUID):
         except OsErro as exc:
             toast(request, "error", str(exc))
             return RedirectResponse("/servicos", status_code=303)
+        from ..addons.mooduo_service.envio import canais_ligados
+
+        ligados = canais_ligados(env)
         itens = [{"id": n.id, "canal": n.canal, "destino": n.destino or "", "assunto": n.assunto or "",
                   "texto": MS.texto_final(n, base), "estado": n.estado, "quando": n.criada_em, "enviada": n.enviada_em,
-                  "url": MS.url_de_envio(n, base)}
+                  "url": MS.url_de_envio(n, base), "erro": n.erro, "automatico": n.canal in ligados}
                  for n in env["svc.notificacao"].search(Filter.eq("ordem_id", rid), order="criada_em desc, id", limit=200)]
         info = {"id": ordem.id, "nome": ordem.nome, "cliente": ordem.cliente_nome or ""}
     return render(request, "servicos_mensagens.html", ctx, os=info, mensagens=itens)
@@ -80,6 +83,27 @@ def mensagem_estado(request: Request, nid: uuid.UUID, novo: str):
     return _acao(request, mudar, "Mensagem atualizada.", "/servicos")
 
 
+@router.post("/servicos/mensagens/{nid}/enviar")
+def mensagem_enviar(request: Request, nid: uuid.UUID):
+    """Envia agora, pelo canal ligado em Configurações › Serviços (o agendador faria o mesmo a seguir)."""
+    from ..addons.mooduo_service import envio as EV
+
+    base = str(request.base_url)
+
+    def enviar(env):
+        n = env["svc.notificacao"].browse([nid])
+        if not n:
+            raise OsErro("Mensagem não encontrada.")
+        if n.estado == "enviada":
+            raise OsErro("Esta mensagem já foi enviada.")
+        base_url = (EV._cfg(env, "url_publica") or base).strip()
+        if not EV.enviar_uma(env, n, base_url):
+            raise OsErro(env["svc.notificacao"].browse([nid]).erro or "Não foi possível enviar.")
+        return f"/servicos/{n.ordem_id}/mensagens"
+
+    return _acao(request, enviar, "Mensagem enviada.", "/servicos")
+
+
 @router.post("/servicos/{rid}/mensagens")
 def mensagem_nova(request: Request, rid: uuid.UUID, canal: str = Form("whatsapp"), texto: str = Form(""),
                   assunto: str = Form("")):
@@ -91,7 +115,8 @@ def mensagem_nova(request: Request, rid: uuid.UUID, canal: str = Form("whatsapp"
             raise OsErro("Escreva a mensagem.")
         if canal not in ("whatsapp", "email"):
             raise OsErro("Escolha WhatsApp ou e-mail.")
-        MS.criar_notificacao(env, ordem, texto.strip(), assunto=assunto.strip(), canal=canal)
+        MS.criar_notificacao(env, ordem, MS.preencher(texto.strip(), MS._dados(env, ordem)),
+                             assunto=assunto.strip(), canal=canal)
 
     return _acao(request, criar, "Mensagem pronta para enviar.", f"/servicos/{rid}/mensagens")
 

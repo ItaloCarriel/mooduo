@@ -18,6 +18,86 @@ sections:
               - [oficina, "Oficina mecânica"]
               - [assistencia, "Assistência técnica (celular e eletrônicos)"]
               - [petshop, "Banho e tosa (petshop)"]
+      - key: envio_whatsapp
+        label: Envio automático por WhatsApp
+        settings:
+          - key: servicos.envio_whatsapp
+            label: Enviar mensagens por WhatsApp sozinho
+            help: "Desligado: as mensagens ficam prontas e você envia com um clique. Ligado: o sistema envia (Evolution API)."
+            type: bool
+            scope: company
+            default: false
+          - key: servicos.wa_url
+            label: Endereço da Evolution API
+            help: "Ex.: http://evolution:8080"
+            type: str
+            scope: company
+            max_length: 200
+          - key: servicos.wa_instancia
+            label: Instância do WhatsApp
+            type: str
+            scope: company
+            max_length: 80
+          - key: servicos.wa_chave
+            label: Chave da API (apikey)
+            help: Fica só nesta empresa; use uma chave exclusiva para o Mooduo.
+            type: str
+            scope: company
+            max_length: 200
+      - key: envio_email
+        label: Envio automático por e-mail
+        settings:
+          - key: servicos.envio_email
+            label: Enviar mensagens por e-mail sozinho
+            type: bool
+            scope: company
+            default: false
+          - key: servicos.smtp_host
+            label: Servidor de e-mail (SMTP)
+            type: str
+            scope: company
+            max_length: 120
+          - key: servicos.smtp_porta
+            label: Porta
+            type: int
+            scope: company
+            default: 587
+            min: 1
+            max: 65535
+          - key: servicos.smtp_seguranca
+            label: Segurança
+            type: select
+            scope: company
+            default: starttls
+            options:
+              - [starttls, "STARTTLS (porta 587)"]
+              - [ssl, "SSL (porta 465)"]
+              - [nenhuma, "Nenhuma"]
+          - key: servicos.smtp_usuario
+            label: Usuário
+            type: str
+            scope: company
+            max_length: 120
+      - key: envio_acesso
+        label: Remetente do e-mail e endereço do sistema
+        settings:
+          - key: servicos.smtp_senha
+            label: Senha do e-mail
+            type: str
+            scope: company
+            max_length: 200
+          - key: servicos.smtp_remetente
+            label: Remetente
+            help: "Ex.: Oficina do Zé <os@oficina.com.br>"
+            type: str
+            scope: company
+            max_length: 160
+          - key: servicos.url_publica
+            label: Endereço público do sistema
+            help: "Vai no link de aprovação das mensagens enviadas sozinhas. Ex.: https://erp.minhaempresa.com.br"
+            type: str
+            scope: company
+            max_length: 200
       - key: abertura
         label: Abertura da OS
         settings:

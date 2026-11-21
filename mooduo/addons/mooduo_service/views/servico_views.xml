@@ -230,6 +230,7 @@
             <field name="destino"/>
             <field name="assunto"/>
             <field name="estado" widget="badge"/>
+            <field name="erro"/>
           </list>
         </field>
       </page>
@@ -389,6 +390,8 @@
             <field name="usa_apontamento"/>
             <field name="exige_assinatura"/>
             <field name="exige_anexo"/>
+            <field name="fatura_automatica"/>
+            <field name="emite_nfse_automatica"/>
           </group>
         </group>
       </sheet>
@@ -669,6 +672,7 @@
             <field name="ao_aprovar"/>
             <field name="ao_recusar"/>
             <field name="notifica_cliente"/>
+            <field name="ao_concluir"/>
             <field name="ativo"/>
           </group>
         </group>

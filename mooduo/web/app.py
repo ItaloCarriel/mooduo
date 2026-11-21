@@ -143,6 +143,12 @@ def _scheduler_loop(interval: int, stop: threading.Event) -> None:
                 tick(conn)
         except Exception:  # noqa: BLE001 — o agendador nunca derruba o servidor
             log.exception("agendador falhou")
+        try:                                   # mensagens de serviços: envia o que a empresa deixou automático
+            from ..addons.mooduo_service.envio import tick_envio
+
+            tick_envio()
+        except Exception:  # noqa: BLE001
+            log.exception("envio das mensagens falhou")
 
 
 def run_relay(relay_once=None) -> dict:
@@ -1403,6 +1409,7 @@ from .agenda_web import router as _agenda_router  # noqa: E402
 from .execucao_web import router as _execucao_router  # noqa: E402
 from .api_servicos import router as _api_servicos_router  # noqa: E402
 from .mensagens_web import router as _mensagens_router  # noqa: E402
+from .acesso_web import router as _acesso_router  # noqa: E402
 from .automacao_web import router as _automacao_router  # noqa: E402
 from .logs_web import router as _logs_router  # noqa: E402
 from .devmenu_web import router as _devmenu_router  # noqa: E402
@@ -1426,6 +1433,7 @@ app.include_router(_agenda_router)
 app.include_router(_execucao_router)
 app.include_router(_api_servicos_router)
 app.include_router(_mensagens_router)
+app.include_router(_acesso_router)
 app.include_router(_logs_router)
 app.include_router(_devmenu_router)
 app.include_router(_busca_router)

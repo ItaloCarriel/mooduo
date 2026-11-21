@@ -240,6 +240,10 @@ def test_telas_do_frete_respondem():
 
 
 # --------------------------------------------------------------------------- CT-e pela fatura
+def _cfop_id(env, codigo):
+    return env["entrada.cfop"].search(Filter.eq("codigo", codigo), limit=1).id
+
+
 def _ficha_pronta(env):
     """Fatura de cliente (remetente = cliente) + destinatário em Rio Branco/AC e uma NF-e transportada."""
     from .test_fiscal_faturamento import _fatura
@@ -252,7 +256,7 @@ def _ficha_pronta(env):
         "estado": "AC", "municipio_ibge": "1200401", "logradouro": "RUA C", "numero": "9", "bairro": "CENTRO",
         "cidade": "Rio Branco", "cep": "69900000"})
     ficha = FR.ficha_da_fatura(env, fat.id)
-    ficha.write({"destinatario_id": dest.id, "cfop": "6353", "rntrc": "12345678", "icms_aliquota": D("12"),
+    ficha.write({"destinatario_id": dest.id, "cfop_id": _cfop_id(env, "6353"), "rntrc": "12345678", "icms_aliquota": D("12"),
                  "produto": "Carga geral", "carga_peso": D("100")})
     env["frete.conhecimento_doc"].create({"conhecimento_id": ficha.id, "chave": CH_NFE, "valor": D("500")})
     return fat, ficha
@@ -280,7 +284,7 @@ def test_cte_da_ficha_passa_no_xsd_oficial(make_env, assinador):
         xsd.validar(raiz, "cte", "cte", em=HOJE)
 
 
-@pytest.mark.parametrize("campo, valor, trecho", [("rntrc", "1", "RNTRC"), ("cfop", "", "CFOP"),
+@pytest.mark.parametrize("campo, valor, trecho", [("rntrc", "1", "RNTRC"), ("cfop_id", None, "CFOP"),
                                                   ("icms_aliquota", None, "alíquota")])
 def test_ficha_incompleta_vira_mensagem(make_env, campo, valor, trecho):
     with make_env("A") as env:
@@ -312,7 +316,7 @@ def test_emite_cancela_o_cte_e_o_botao_aparece_na_fatura(make_env, monkeypatch, 
         doc = env["fiscal.emitido"].search(Filter.eq("chave", r.chave), limit=1)
         assert doc.documento == "cte" and str(doc.origem_id) == str(ficha.id)
         with pytest.raises(FR.FreteErro, match="não pode mais ser alterada"):
-            ficha.write({"cfop": "5353"})
+            ficha.write({"cfop_id": _cfop_id(env, "5353")})
         FR.cancelar_conhecimento(env, ficha.id, "Frete lancado em duplicidade", em=HOJE)
         assert env["frete.conhecimento"].browse([ficha.id]).estado == "cancelado" and chamadas == ["autorizacao", "evento"]
         assert dict(env["fiscal.emitido"].search(Filter.eq("chave", r.chave), limit=1)._records[0])["situacao"] == "cancelada"

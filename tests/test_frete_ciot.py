@@ -274,8 +274,8 @@ def test_cfop_do_frete_sai_da_ufs_do_remetente_e_do_destinatario(make_env):
         a = env["core.parceiro"].create({"nome": "Rem RO", "cpf_cnpj": "11222333000181", "tipo_pessoa": "juridica", "estado": "RO"})
         b = env["core.parceiro"].create({"nome": "Dest RO", "cpf_cnpj": "55666777000199", "tipo_pessoa": "juridica", "estado": "RO"})
         c = env["core.parceiro"].create({"nome": "Dest AC", "cpf_cnpj": "98765432000110", "tipo_pessoa": "juridica", "estado": "AC"})
-        assert FR.sugestoes(env, "frete.conhecimento", "destinatario_id", b.id, {"remetente_id": str(a.id)})["cfop"]["valor"] == "5353"
-        assert FR.sugestoes(env, "frete.conhecimento", "destinatario_id", c.id, {"remetente_id": str(a.id)})["cfop"]["valor"] == "6353"
+        assert FR.sugestoes(env, "frete.conhecimento", "destinatario_id", b.id, {"remetente_id": str(a.id)})["cfop_id"]["label"].startswith("5.353")
+        assert FR.sugestoes(env, "frete.conhecimento", "destinatario_id", c.id, {"remetente_id": str(a.id)})["cfop_id"]["label"].startswith("6.353")
         assert FR.sugestoes(env, "frete.conhecimento", "destinatario_id", c.id, {}) == {}
 
 

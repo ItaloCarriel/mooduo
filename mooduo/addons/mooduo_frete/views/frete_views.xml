@@ -260,7 +260,7 @@
             <field name="estado" readonly="1"/>
           </group>
           <group name="frete" string="Frete e imposto">
-            <field name="cfop" readonly="estado and estado != 'rascunho'"/>
+            <field name="cfop_id" readonly="estado and estado != 'rascunho'"/>
             <field name="valor_frete" readonly="estado and estado != 'rascunho'"/>
             <field name="pedagio" readonly="estado and estado != 'rascunho'"/>
             <field name="icms_cst" readonly="estado and estado != 'rascunho'"/>

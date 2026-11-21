@@ -199,6 +199,8 @@ ViagemDoc._vals_hooks.append(_doc_hook)
 Veiculo._vals_hooks.append(_veiculo_hook)
 
 
+CFOP_FRETE = ["5351", "5352", "5353", "5354", "5355", "5356", "5357", "5359", "5931", "5932",
+              "6351", "6352", "6353", "6354", "6355", "6356", "6357", "6359", "6931", "6932", "7358"]
 TOMADORES = [("0", "Remetente"), ("3", "Destinatário")]
 ICMS_CST = [("00", "00 - Tributado"), ("40", "40 - Isento"), ("41", "41 - Não tributado"), ("51", "51 - Diferido")]
 ESTADOS_CTE = [("rascunho", "Rascunho"), ("emitido", "CT-e emitido"), ("cancelado", "Cancelado")]
@@ -224,7 +226,8 @@ class Conhecimento(_Empresa):
     remetente_id = fields.Many2one("core.parceiro", "Remetente", check_company=True)
     destinatario_id = fields.Many2one("core.parceiro", "Destinatário", check_company=True)
     tomador = fields.Selection(TOMADORES, "Quem paga o frete (tomador)", required=True, default="0")
-    cfop = fields.Char("CFOP do frete", help="Ex.: 5353 dentro do estado, 6353 para outro estado.")
+    cfop_id = fields.Many2one("entrada.cfop", "CFOP do frete", check_company=False, domain=[["codigo", "in", CFOP_FRETE]],
+                              help="Escolha na tabela de CFOP: 5353 dentro do estado, 6353 para outro estado.")
     natureza = fields.Char("Natureza da operação", default="PRESTACAO DE SERVICO DE TRANSPORTE")
     valor_frete = fields.Numeric("Valor do frete", digits=(16, 2), help="Em branco: total da fatura.")
     pedagio = fields.Numeric("Pedágio (dentro do frete)", digits=(16, 2))

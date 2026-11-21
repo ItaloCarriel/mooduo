@@ -435,7 +435,8 @@ def montar_cte(env, conhecimento_id, *, emissao: dt.datetime | None = None):
         raise FreteErro("Informe o valor e o peso da carga (ou o valor e o peso em cada NF-e).")
     if len(_digitos(f.get("rntrc"))) != 8:
         raise FreteErro("Informe o RNTRC do transportador (8 números).")
-    if len(_digitos(f.get("cfop"))) != 4:
+    cfop = _digitos(_reg(env, "entrada.cfop", f.get("cfop_id")).get("codigo"))
+    if len(cfop) != 4:
         raise FreteErro("Informe o CFOP do frete (4 números): 5353 dentro do estado, 6353 para outro estado.")
     c = env.company
     end = B.Endereco(c.logradouro or "", c.numero or "S/N", c.bairro or "", c.municipio_ibge or "", c.municipio or "",
@@ -458,7 +459,7 @@ def montar_cte(env, conhecimento_id, *, emissao: dt.datetime | None = None):
     comps = [("Frete valor", valor - _d(f.get("pedagio")))]
     if _d(f.get("pedagio")) > 0:
         comps.append(("Pedagio", _d(f["pedagio"])))
-    cte = B.CTe(emitente=emitente, numero=0, cfop=_digitos(f["cfop"]),
+    cte = B.CTe(emitente=emitente, numero=0, cfop=cfop,
                 natureza=f.get("natureza") or "PRESTACAO DE SERVICO DE TRANSPORTE", remetente=rem, destinatario=dest,
                 valor_prestacao=valor, carga_valor=carga_valor, carga_peso=carga_peso,
                 produto=f.get("produto") or "CARGA GERAL", chaves_nfe=[x["chave"] for x in docs],
@@ -675,6 +676,14 @@ def _rel(env, modelo: str, rid):
     return {"valor": str(rid), "label": rec.display_name if hasattr(rec, "display_name") else r.get("nome") or str(rid)}
 
 
+def _cfop(env, codigo: str):
+    """``("cfop_id", id, rótulo)`` do CFOP na tabela, ou vazio se a tabela ainda não o tem."""
+    rec = env["entrada.cfop"].search(Filter.eq("codigo", codigo), limit=1)
+    if not rec:
+        return ("cfop_id", None)
+    return ("cfop_id", str(rec.id), rec.display_name)
+
+
 def sugestoes(env, modelo: str, campo: str, valor, atuais: dict) -> dict:
     """O que preencher quando ``campo`` ganha ``valor`` no formulário. Só vale para campo vazio (a tela confere):
     nunca sobrescreve o que a pessoa digitou. Cada item: ``{"valor": ..., "label": ...}`` (label só em relação)."""
@@ -710,7 +719,7 @@ def sugestoes(env, modelo: str, campo: str, valor, atuais: dict) -> dict:
             if a and b:
                 ufs = {(a.get("estado") or "").upper(), (b.get("estado") or "").upper()}
                 if len(ufs) == 1 and "" not in ufs:
-                    poe("cfop", "5353")                    # dentro do estado
+                    poe(*_cfop(env, "5353"))               # dentro do estado
                 elif len(ufs) == 2 and "" not in ufs:
-                    poe("cfop", "6353")                    # para outro estado
+                    poe(*_cfop(env, "6353"))               # para outro estado
     return out

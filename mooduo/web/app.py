@@ -1415,6 +1415,7 @@ from .agenda_web import router as _agenda_router  # noqa: E402
 from .execucao_web import router as _execucao_router  # noqa: E402
 from .api_servicos import router as _api_servicos_router  # noqa: E402
 from .mensagens_web import router as _mensagens_router  # noqa: E402
+from .restaurante_web import router as _restaurante_router  # noqa: E402
 from .acesso_web import router as _acesso_router  # noqa: E402
 from .automacao_web import router as _automacao_router  # noqa: E402
 from .logs_web import router as _logs_router  # noqa: E402
@@ -1439,6 +1440,7 @@ app.include_router(_agenda_router)
 app.include_router(_execucao_router)
 app.include_router(_api_servicos_router)
 app.include_router(_mensagens_router)
+app.include_router(_restaurante_router)
 app.include_router(_acesso_router)
 app.include_router(_logs_router)
 app.include_router(_devmenu_router)

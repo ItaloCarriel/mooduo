@@ -142,3 +142,12 @@ class ComandaItem(_Empresa):
     motivo_cancelamento = fields.Char("Motivo do cancelamento")
     enviado_em = fields.Datetime("Enviado em")
     subtotal = fields.Monetary("Total", default=0)
+
+
+def _comanda_hook(model, vals, rec):
+    from .servico import preparar_comanda
+
+    return preparar_comanda(model, vals, rec)
+
+
+Comanda._vals_hooks.append(_comanda_hook)

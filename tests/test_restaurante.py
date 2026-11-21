@@ -166,3 +166,114 @@ def test_telas_do_restaurante_abrem():
             r = c.get(rota)
             assert r.status_code == 200, rota
         assert "Comandas" in c.get("/restaurante").text
+
+
+# ---------------------------------------------------------------- incremento 2: KDS
+def _fila_pronta(env, nome="Mesa K"):
+    pizza = env["rest.item"].create({"nome": "Pizza K", "preco": "50"})
+    chope = env["rest.item"].create({"nome": "Chope K", "preco": "12", "estacao": "bar"})
+    cmd = R.abrir_comanda(env, mesa_id=_mesa(env, nome).id)
+    l1 = R.adicionar_item(env, cmd.id, pizza.id, observacao="sem cebola")
+    l2 = R.adicionar_item(env, cmd.id, chope.id, quantidade=2)
+    R.enviar_a_cozinha(env, cmd.id)
+    return cmd, l1, l2
+
+
+def test_fila_por_estacao_e_andamento_do_item(make_env):
+    with make_env("A") as env:
+        cmd, l1, l2 = _fila_pronta(env)
+        todos = {i["descricao"]: i for i in R.fila_kds(env) if i["comanda"] == cmd.nome}
+        assert set(todos) == {"Pizza K", "Chope K"}
+        assert todos["Pizza K"]["mesa"] == "Mesa K" and todos["Pizza K"]["observacao"] == "sem cebola"
+        assert todos["Chope K"]["quantidade"] == "2" and todos["Pizza K"]["espera_min"] == 0
+        assert [i["descricao"] for i in R.fila_kds(env, "bar") if i["comanda"] == cmd.nome] == ["Chope K"]
+        R.mover_item(env, l1.id, "iniciar")
+        with pytest.raises(R.RestauranteErro, match="não está num estado"):
+            R.mover_item(env, l1.id, "entregar")                          # ainda não está pronto
+        R.mover_item(env, l1.id, "pronto")
+        R.mover_item(env, l1.id, "voltar")
+        assert env["rest.comanda_item"].browse([l1.id]).estado == "preparando"
+        R.mover_item(env, l1.id, "pronto")
+        R.mover_item(env, l1.id, "entregar")
+        R.mover_item(env, l2.id, "pronto")                                # item rápido: direto de "enviado"
+        R.mover_item(env, l2.id, "entregar")
+        assert not [i for i in R.fila_kds(env) if i["comanda"] == cmd.nome]   # saiu da tela da cozinha
+        with pytest.raises(R.RestauranteErro, match="desconhecida"):
+            R.mover_item(env, l1.id, "explodir")
+        R.fechar_comanda(env, cmd.id)                                     # tudo entregue: agora fecha
+
+
+def test_item_novo_nao_aparece_e_cancelado_some_da_fila(make_env):
+    with make_env("A") as env:
+        pizza = env["rest.item"].create({"nome": "Pizza N", "preco": "50"})
+        cmd = R.abrir_comanda(env, mesa_id=_mesa(env, "Mesa N").id)
+        l1 = R.adicionar_item(env, cmd.id, pizza.id)
+        assert not [i for i in R.fila_kds(env) if i["comanda"] == cmd.nome]   # só vai depois de enviado
+        with pytest.raises(R.RestauranteErro, match="não está num estado"):
+            R.mover_item(env, l1.id, "iniciar")
+        R.enviar_a_cozinha(env, cmd.id)
+        assert [i for i in R.fila_kds(env) if i["comanda"] == cmd.nome]
+        R.cancelar_item(env, l1.id)
+        assert not [i for i in R.fila_kds(env) if i["comanda"] == cmd.nome]
+        cmd2 = R.abrir_comanda(env, tipo="delivery", cliente_nome="Zé")
+        l2 = R.adicionar_item(env, cmd2.id, pizza.id)
+        R.enviar_a_cozinha(env, cmd2.id)
+        item = [i for i in R.fila_kds(env) if i["comanda"] == cmd2.nome][0]
+        assert item["tipo"] == "delivery" and item["cliente"] == "Zé" and item["mesa"] == ""
+        R.cancelar_comanda(env, cmd2.id, motivo="Cliente desistiu")        # cancelar a comanda tira da cozinha
+        assert not [i for i in R.fila_kds(env) if i["comanda"] == cmd2.nome]
+        _ = l2
+
+
+def test_comanda_pela_tela_segue_as_mesmas_regras(make_env):
+    with make_env("A") as env:
+        mesa = _mesa(env, "Mesa T")
+        c = env["rest.comanda"].create({"tipo": "salao", "mesa_id": mesa.id})      # como o formulário cria
+        assert c.nome and c.aberta_em is not None and c.estado == "aberta"
+        with pytest.raises(R.RestauranteErro, match="já tem uma comanda aberta"):
+            env["rest.comanda"].create({"tipo": "salao", "mesa_id": mesa.id})
+        with pytest.raises(R.RestauranteErro, match="precisa de uma mesa"):
+            env["rest.comanda"].create({"tipo": "salao"})
+        R.cancelar_comanda(env, c.id, motivo="teste")
+        with pytest.raises(R.RestauranteErro, match="não está aberta"):
+            env["rest.comanda"].browse([c.id]).write({"cliente_nome": "Ana"})
+
+
+def test_kds_web_pagina_dados_acoes_e_websocket():
+    import datetime as dt
+
+    from fastapi.testclient import TestClient
+
+    from mooduo import db
+    from mooduo.seed import ADMIN_PASSWORD
+    from mooduo.web.app import app
+
+    with db.init_pool().connection() as conn:
+        cid = conn.execute("SELECT company_id FROM core_user WHERE login = 'admin'").fetchone()[0]
+    suf = dt.datetime.now().strftime("%H%M%S%f")
+    with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
+        item = env["rest.item"].create({"nome": f"Prato web {suf}", "preco": "20"})
+        cmd = R.abrir_comanda(env, tipo="retirada", cliente_nome=f"Cli {suf}")
+        linha = R.adicionar_item(env, cmd.id, item.id)
+        R.enviar_a_cozinha(env, cmd.id)
+        lid, cid_cmd = str(linha.id), str(cmd.id)
+    with TestClient(app) as c:
+        with pytest.raises(Exception):                                     # sem login o WebSocket é recusado
+            with c.websocket_connect("/restaurante/kds/ws"):
+                pass
+        assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
+        assert "Tela da cozinha" in c.get("/restaurante/kds").text
+        dados = c.get("/restaurante/kds/dados").json()["itens"]
+        assert any(i["id"] == lid and i["estado"] == "enviado" for i in dados)
+        with c.websocket_connect("/restaurante/kds/ws") as ws:
+            assert ws.receive_text() == "pronto"
+            assert c.post(f"/restaurante/kds/item/{lid}/iniciar").json() == {"ok": True}
+            msgs = [ws.receive_text() for _ in range(3)]                   # o aviso chega (com "ping" no meio, se demorar)
+            assert "mudou" in msgs
+        erro = c.post(f"/restaurante/kds/item/{lid}/entregar")
+        assert erro.status_code == 400 and "estado" in erro.json()["erro"]
+        assert c.post(f"/restaurante/kds/item/{lid}/pronto").json()["ok"]
+        assert "Lançar itens" in c.get(f"/restaurante/{cid_cmd}").text     # botões da comanda
+        pagina = c.get(f"/restaurante/{cid_cmd}/lancar")
+        assert pagina.status_code == 200 and f"Prato web {suf}" in pagina.text
+        c.post(f"/restaurante/{cid_cmd}/cancelar", data={"motivo": "teste web"})

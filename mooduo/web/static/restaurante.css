@@ -1,0 +1,30 @@
+.kds-estacoes { display: flex; gap: 8px; flex-wrap: wrap; }
+.kds-conexao { font-size: 13px; color: var(--o-muted, #6b7280); }
+.kds-conexao.kds-ok { color: #1a7f4b; }
+.kds-quadro { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; align-items: start; }
+.kds-cartao { border: 1px solid var(--o-border, #d1d5db); border-radius: 10px; background: var(--o-surface, #fff); padding: 12px; display: flex; flex-direction: column; gap: 6px; border-left: 6px solid #9ca3af; }
+.kds-cartao.kds-enviado { border-left-color: #2563eb; }
+.kds-cartao.kds-preparando { border-left-color: #d97706; }
+.kds-cartao.kds-pronto { border-left-color: #1a7f4b; }
+.kds-cartao.kds-atencao { background: #fffbeb; }
+.kds-cartao.kds-atrasado { background: #fef2f2; }
+.kds-topo { display: flex; gap: 8px; align-items: baseline; }
+.kds-topo .kds-tempo { margin-left: auto; font-variant-numeric: tabular-nums; font-weight: 600; }
+.kds-comanda { color: var(--o-muted, #6b7280); font-size: 13px; }
+.kds-prato { font-size: 20px; font-weight: 600; margin: 0; }
+.kds-mods, .kds-obs { margin: 0; font-size: 15px; }
+.kds-obs { color: #b45309; font-weight: 600; }
+.kds-acoes { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
+.kds-acoes .o-btn { min-height: 44px; min-width: 88px; }
+.rest-lancar { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: 16px; }
+@media (max-width: 800px) { .rest-lancar { grid-template-columns: 1fr; } }
+.rest-cat h3 { margin: 16px 0 8px; }
+.rest-item { border: 1px solid var(--o-border, #d1d5db); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; background: var(--o-surface, #fff); }
+.rest-item summary { cursor: pointer; display: flex; gap: 12px; align-items: baseline; }
+.rest-item summary .rest-preco { margin-left: auto; font-variant-numeric: tabular-nums; }
+.rest-grupo { margin: 8px 0; }
+.rest-grupo legend { font-weight: 600; }
+.rest-grupo label { display: block; padding: 4px 0; }
+.rest-linha { display: flex; gap: 8px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--o-border, #e5e7eb); }
+.rest-linha .rest-sub { margin-left: auto; font-variant-numeric: tabular-nums; }
+.rest-linha.rest-cancelado { text-decoration: line-through; color: var(--o-muted, #6b7280); }

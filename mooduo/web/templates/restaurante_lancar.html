@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Lançar itens — {{ comanda.nome }}{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/static/restaurante.css">
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Comandas', '/restaurante'), (comanda.nome, '/restaurante/' ~ comanda.id), ('Lançar itens', None)]) }}
+  </div>
+  <div class="o-cp-right">
+    <form method="post" action="/restaurante/{{ comanda.id }}/enviar"><button class="o-btn o-btn-primary" type="submit">Enviar à cozinha</button></form>
+  </div>
+</div>
+
+<div class="o-content rest-lancar">
+  <section aria-label="Cardápio">
+    {% for cat, lista in categorias %}
+    <div class="rest-cat">
+      <h3>{{ cat }}</h3>
+      {% for it in lista %}
+      <details class="rest-item">
+        <summary><b>{{ it.nome }}</b><span class="o-muted">{{ it.descricao }}</span><span class="rest-preco">{{ it.preco|brl }}</span></summary>
+        <form method="post" action="/restaurante/{{ comanda.id }}/lancar">
+          <input type="hidden" name="item_id" value="{{ it.id }}">
+          {% for g in it.grupos %}
+          <fieldset class="rest-grupo">
+            <legend>{{ g.nome }}{% if g.minimo %} <small class="o-muted">(escolha ao menos {{ g.minimo }})</small>{% endif %}{% if g.maximo %} <small class="o-muted">(até {{ g.maximo }})</small>{% endif %}</legend>
+            {% for o in g.opcoes %}
+            <label><input type="{{ 'radio' if g.maximo == 1 else 'checkbox' }}" name="mod" value="{{ o.id }}"> {{ o.nome }}{% if o.extra and o.extra|float > 0 %} <small class="o-muted">+ {{ o.extra|brl }}</small>{% endif %}</label>
+            {% endfor %}
+          </fieldset>
+          {% endfor %}
+          <label for="q-{{ it.id }}">Quantidade</label>
+          <input id="q-{{ it.id }}" type="number" name="quantidade" value="1" min="1" step="1" inputmode="numeric">
+          <label for="o-{{ it.id }}">Observação</label>
+          <input id="o-{{ it.id }}" name="observacao" maxlength="120" placeholder="Sem cebola, bem quente…">
+          <button class="o-btn o-btn-primary" type="submit">Lançar</button>
+        </form>
+      </details>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="o-muted">Nenhum item disponível agora. Cadastre o cardápio em Restaurante › Cardápio.</p>
+    {% endfor %}
+  </section>
+
+  <aside aria-label="Itens da comanda">
+    <h3>{{ comanda.nome }} · {{ comanda.total|brl }}</h3>
+    {% for l in lancados %}
+    <div class="rest-linha {{ 'rest-cancelado' if l.estado == 'cancelado' }}">
+      <span>{{ l.quantidade|int }}× {{ l.descricao }}{% if l.mods %} <small class="o-muted">({{ l.mods|join(', ') }})</small>{% endif %}</span>
+      <span class="o-badge">{{ {'novo': 'Novo', 'enviado': 'Enviado', 'preparando': 'Preparando', 'pronto': 'Pronto', 'entregue': 'Entregue', 'cancelado': 'Cancelado'}[l.estado] }}</span>
+      <span class="rest-sub">{{ l.subtotal|brl }}</span>
+      {% if l.estado in ('novo', 'enviado') %}
+      <form method="post" action="/restaurante/itens-comanda/{{ l.id }}/cancelar"><button class="o-btn o-btn-link" type="submit" aria-label="Cancelar {{ l.descricao }}">Cancelar</button></form>
+      {% endif %}
+    </div>
+    {% else %}
+    <p class="o-muted">Ainda não há itens.</p>
+    {% endfor %}
+  </aside>
+</div>
+{% endblock %}

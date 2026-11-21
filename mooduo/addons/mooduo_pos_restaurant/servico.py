@@ -71,6 +71,21 @@ def abrir_comanda(env, *, tipo: str = "salao", mesa_id=None, cliente_nome: str =
         feita = env["rest.comanda"].search(Filter.eq("client_request_id", client_request_id), limit=1)
         if feita:
             return feita
+    return env["rest.comanda"].create({
+        "tipo": tipo, "mesa_id": mesa_id, "cliente_nome": cliente_nome or None,
+        "client_request_id": client_request_id or None, "observacao": observacao or None,
+    })
+
+
+def preparar_comanda(model, vals, rec):
+    """Gancho do modelo: vale também para a comanda criada pela tela (número, mesa livre, tipo coerente)."""
+    env = model.env
+    if rec:                                       # comanda que já existe: só segue a regra de estado
+        if rec.estado != "aberta" and set(vals) - {"estado", "fechada_em", "total", "motivo_cancelamento"}:
+            raise RestauranteErro("Esta comanda não está aberta.")
+        return vals
+    tipo = vals.get("tipo") or "salao"
+    mesa_id = vals.get("mesa_id")
     if tipo not in ("salao", "retirada", "delivery"):
         raise RestauranteErro("Escolha salão, retirada ou delivery.")
     if tipo == "salao":
@@ -83,13 +98,12 @@ def abrir_comanda(env, *, tipo: str = "salao", mesa_id=None, cliente_nome: str =
             raise RestauranteErro(f"A mesa {mesa.nome} já tem uma comanda aberta.")
     elif mesa_id:
         raise RestauranteErro("Só a comanda de salão usa mesa.")
-    from ..mooduo_settings import sequencia as seq
+    if not vals.get("nome"):
+        from ..mooduo_settings import sequencia as seq
 
-    numero = seq.proximo(env, "rest.comanda", clock.now().date())
-    return env["rest.comanda"].create({
-        "nome": f"C{numero}", "tipo": tipo, "mesa_id": mesa_id, "cliente_nome": cliente_nome or None,
-        "client_request_id": client_request_id or None, "aberta_em": clock.now(), "observacao": observacao or None,
-    })
+        vals["nome"] = f"C{seq.proximo(env, 'rest.comanda', clock.now().date())}"
+    vals.setdefault("aberta_em", clock.now())
+    return vals
 
 
 def _escolhas(env, item, escolhidos) -> tuple[list[dict], Decimal]:
@@ -153,6 +167,7 @@ def enviar_a_cozinha(env, comanda_id) -> int:
     agora = clock.now()
     for n in novos:
         n.write({"estado": "enviado", "enviado_em": agora})
+    avisar_kds(env)
     return len(novos)
 
 
@@ -170,6 +185,7 @@ def cancelar_item(env, linha_id, *, motivo: str = "", gerente: bool = False):
             raise RestauranteErro("Informe o motivo para cancelar um item em preparo.")
     linha.write({"estado": "cancelado", "motivo_cancelamento": (motivo or "").strip() or None})
     _recalcular(env, comanda)
+    avisar_kds(env)
     return linha
 
 
@@ -198,4 +214,65 @@ def cancelar_comanda(env, comanda_id, *, motivo: str):
         if i.estado != "cancelado":
             i.write({"estado": "cancelado", "motivo_cancelamento": motivo.strip()})
     comanda.write({"estado": "cancelada", "motivo_cancelamento": motivo.strip(), "total": 0})
+    avisar_kds(env)
     return comanda
+
+
+# ------------------------------------------------------------------ KDS (tela da cozinha)
+CANAL_KDS = "rest_kds"
+NA_COZINHA = ("enviado", "preparando", "pronto")
+# ação -> (estados de origem, estado de destino). "pronto" também vale direto do "enviado" (item rápido).
+ACOES_KDS = {
+    "iniciar": (("enviado",), "preparando"),
+    "pronto": (("enviado", "preparando"), "pronto"),
+    "entregar": (("pronto",), "entregue"),
+    "voltar": (("pronto",), "preparando"),
+}
+
+
+def avisar_kds(env) -> None:
+    """Avisa as telas da cozinha (LISTEN/NOTIFY). O aviso só sai quando a transação grava."""
+    if env.company_id is not None:
+        env.conn.execute("SELECT pg_notify(%s, %s)", (CANAL_KDS, str(env.company_id)))
+
+
+def mover_item(env, linha_id, acao: str):
+    """Andamento do item na cozinha: iniciar, pronto (bump), entregar ou voltar."""
+    if acao not in ACOES_KDS:
+        raise RestauranteErro("Ação desconhecida.")
+    origem, destino = ACOES_KDS[acao]
+    linha = env["rest.comanda_item"].browse([linha_id])
+    if not linha:
+        raise RestauranteErro("Item da comanda não encontrado.")
+    _comanda_aberta(env, linha.comanda_id)
+    if linha.estado not in origem:
+        raise RestauranteErro("O item não está num estado que permita isso.")
+    linha.write({"estado": destino})
+    avisar_kds(env)
+    return linha
+
+
+def fila_kds(env, estacao: str | None = None) -> list[dict]:
+    """Itens na cozinha, os mais antigos primeiro, com o tipo do pedido e há quantos minutos esperam."""
+    dom = Filter.in_("estado", NA_COZINHA)
+    if estacao and estacao != "todas":
+        dom = Filter.and_(dom, Filter.eq("estacao", estacao))
+    agora = clock.now()
+    comandas: dict = {}
+    mesas: dict = {}
+    saida = []
+    for i in env["rest.comanda_item"].search(dom, order="enviado_em, sequencia", limit=500):
+        c = comandas.get(i.comanda_id)
+        if c is None:
+            c = comandas[i.comanda_id] = env["rest.comanda"].browse([i.comanda_id])
+            mesa = env["rest.mesa"].browse([c.mesa_id]) if c.mesa_id else None
+            mesas[i.comanda_id] = mesa.nome if mesa else ""
+        if c.estado != "aberta":
+            continue
+        espera = int((agora - i.enviado_em).total_seconds() // 60) if i.enviado_em else 0
+        saida.append({
+            "id": str(i.id), "comanda": c.nome, "tipo": c.tipo, "mesa": mesas[i.comanda_id], "cliente": c.cliente_nome or "",
+            "descricao": i.descricao, "quantidade": f"{i.quantidade.normalize():f}", "modificadores": [m.get("nome") for m in (i.modificadores or [])],
+            "observacao": i.observacao or "", "estacao": i.estacao, "estado": i.estado, "espera_min": max(espera, 0),
+        })
+    return saida

@@ -118,6 +118,11 @@ def _botoes_todos(rec) -> list[dict]:
     if rec.movimento_id:
         out.append({"url": f"/financeiro/movimentos/{rec.movimento_id}", "label": "Abrir fatura", "method": "get",
                     "primary": rec.estado == "fechada"})
+    from ..addons.mooduo_service.mensagens import pendentes
+
+    para_enviar = pendentes(rec.env, rec.id)
+    out.append({"url": base + "/mensagens", "method": "get",
+                "label": f"Mensagens ({para_enviar})" if para_enviar else "Mensagens"})
     out.append({"url": base + "/anexos", "label": "Anexos e assinatura", "method": "get"})
     out.append({"url": base + "/imprimir", "label": "Imprimir", "method": "get"})
     out.append({"url": base + "/credito", "label": "Crédito", "method": "get"})

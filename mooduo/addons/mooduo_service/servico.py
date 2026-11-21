@@ -128,9 +128,13 @@ def _criar_fluxo(env, tipo) -> None:
     S_, T_ = env["svc.situacao"], env["svc.transicao"]
     ids = {}
     for i, (curto, nome, cor, flag) in enumerate(situacoes, start=1):
-        sit = S_.create({"codigo": f"{tipo.codigo}_{curto}", "nome": nome, "fase": "aberta", "cor": cor, "sequencia": i * 10,
+        from .mensagens import MENSAGENS_PRESET
+
+        codigo_sit = f"{tipo.codigo}_{curto}"
+        sit = S_.create({"codigo": codigo_sit, "nome": nome, "fase": "aberta", "cor": cor, "sequencia": i * 10,
                          "tipo_id": tipo.id, "aguarda_aprovacao": flag == "aguarda", "ao_aprovar": flag == "aprova",
-                         "ao_recusar": flag == "recusa"})
+                         "ao_recusar": flag == "recusa", "notifica_cliente": codigo_sit in MENSAGENS_PRESET,
+                         "mensagem": MENSAGENS_PRESET.get(codigo_sit)})
         ids[curto] = sit.id
     for a, b in transicoes:
         T_.create({"origem_id": ids[a], "destino_id": ids[b]})
@@ -402,6 +406,9 @@ def pedir_aprovacao(env, ordem):
         ordem.write(vals)
     registrar_evento(env, ordem.id, "aprovacao", "Orçamento enviado ao cliente para aprovação"
                      + (f" (vale até {validade:%d/%m/%Y})" if validade else ""))
+    from .mensagens import avisar_aprovacao
+
+    avisar_aprovacao(env, env["svc.ordem"].browse([ordem.id]), ap)
     return env["svc.aprovacao"].browse([ap.id])
 
 

@@ -26,6 +26,7 @@ models:
   - svc.apontamento
   - svc.anexo
   - svc.papel
+  - svc.notificacao
   - svc.equipamento
   - svc.veiculo
   - svc.veiculo_km
@@ -37,7 +38,7 @@ models:
   - svc.item
   - svc.ordem_check
 multi_company:
-  transactional_models: [svc.papel, svc.ordem_tecnico, svc.apontamento, svc.anexo, svc.recurso, svc.agendamento, svc.transicao, svc.aprovacao, svc.evento, svc.ativo_tipo, svc.ativo_atributo, svc.ativo, svc.tipo, svc.situacao, svc.equipamento, svc.veiculo, svc.veiculo_km, svc.veiculo_fabricante, svc.veiculo_marca, svc.veiculo_modelo, svc.checklist, svc.ordem, svc.item, svc.ordem_check]
+  transactional_models: [svc.notificacao, svc.papel, svc.ordem_tecnico, svc.apontamento, svc.anexo, svc.recurso, svc.agendamento, svc.transicao, svc.aprovacao, svc.evento, svc.ativo_tipo, svc.ativo_atributo, svc.ativo, svc.tipo, svc.situacao, svc.equipamento, svc.veiculo, svc.veiculo_km, svc.veiculo_fabricante, svc.veiculo_marca, svc.veiculo_modelo, svc.checklist, svc.ordem, svc.item, svc.ordem_check]
   company_field: company_id
 sync:
   contract_version: 1

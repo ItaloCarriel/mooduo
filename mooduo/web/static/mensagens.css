@@ -1,0 +1,19 @@
+/* Mensagens ao cliente e relatórios dos serviços */
+.msg-lista { display: flex; flex-direction: column; gap: 12px; margin: 12px 0 20px; }
+.msg { border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md); padding: 12px 14px; background: var(--mooduo-surface);
+  display: flex; flex-direction: column; gap: 8px; }
+.msg header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.msg-assunto { margin: 0; font-weight: 600; }
+.msg textarea { width: 100%; resize: vertical; }
+.msg footer { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.msg footer form { margin: 0; }
+.msg-enviada, .msg-descartada { opacity: 0.8; }
+.msg-nova { border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md); padding: 16px; background: var(--mooduo-surface);
+  display: flex; flex-direction: column; gap: 8px; max-width: 640px; }
+.msg-nova h3 { margin: 0 0 4px; }
+
+.rel-filtros { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.rel-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-items: start; }
+.rel-card { border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md); padding: 14px 16px; background: var(--mooduo-surface); }
+.rel-card h3 { margin: 0 0 8px; font-size: 1rem; }
+.rel-larga { grid-column: 1 / -1; }

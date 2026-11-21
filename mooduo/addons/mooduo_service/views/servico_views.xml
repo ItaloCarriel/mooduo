@@ -222,6 +222,17 @@
           </list>
         </field>
       </page>
+      <page name="mensagens" string="Mensagens" invisible="not id">
+        <field name="notificacao_ids" readonly="1">
+          <list>
+            <field name="criada_em"/>
+            <field name="canal"/>
+            <field name="destino"/>
+            <field name="assunto"/>
+            <field name="estado" widget="badge"/>
+          </list>
+        </field>
+      </page>
       <page name="anexos" string="Anexos" invisible="not id">
         <field name="anexo_ids" readonly="1">
           <list>
@@ -657,8 +668,12 @@
             <field name="aguarda_aprovacao"/>
             <field name="ao_aprovar"/>
             <field name="ao_recusar"/>
+            <field name="notifica_cliente"/>
             <field name="ativo"/>
           </group>
+        </group>
+        <group name="sit_msg" class="o-span">
+          <field name="mensagem" showif="notifica_cliente=1" placeholder="Olá {cliente}, a sua OS {os} agora está: {situacao}."/>
         </group>
         <notebook>
           <page name="destinos" string="Pode ir para">

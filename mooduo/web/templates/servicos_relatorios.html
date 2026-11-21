@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Relatórios de serviços{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/static/mensagens.css">
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Relatórios de serviços', None)]) }}</div>
+  <div class="o-cp-center">
+    <form class="rel-filtros" method="get" action="/servicos/relatorios">
+      <label>De <input type="date" name="de" value="{{ d.de.isoformat() }}"></label>
+      <label>Até <input type="date" name="ate" value="{{ d.ate.isoformat() }}"></label>
+      <select name="tipo" aria-label="Tipo de atendimento">
+        <option value="">Todos os tipos</option>
+        {% for tid, nome in tipos %}<option value="{{ tid }}" {% if tipo_sel == tid|string %}selected{% endif %}>{{ nome }}</option>{% endfor %}
+      </select>
+      <button class="o-btn o-btn-secondary" type="submit">Filtrar</button>
+    </form>
+  </div>
+</div>
+
+<div class="o-content rel-grade">
+  <section class="rel-card">
+    <h3>Resumo</h3>
+    <p><b>{{ d.total_os }}</b> OS no período · faturado <b>{{ brl(d.faturado) }}</b></p>
+  </section>
+
+  <section class="rel-card">
+    <h3>OS abertas por situação</h3>
+    <table class="o-list">
+      <tbody>
+      {% for nome, n in d.por_situacao %}<tr><td>{{ nome }}</td><td class="num">{{ n }}</td></tr>
+      {% else %}<tr><td class="o-muted">Nenhuma OS aberta.</td><td></td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section class="rel-card rel-larga">
+    <h3>Por tipo de atendimento</h3>
+    <table class="o-list">
+      <thead><tr><th>Tipo</th><th class="num">OS</th><th class="num">Recebidas</th><th class="num">Faturado</th><th class="num">Ticket médio</th><th class="num">Dias até receber</th></tr></thead>
+      <tbody>
+      {% for nome, t in d.por_tipo %}
+        <tr><td>{{ nome }}</td><td class="num">{{ t.os }}</td><td class="num">{{ t.fechadas }}</td><td class="num">{{ brl(t.faturado) }}</td>
+            <td class="num">{{ brl(t.ticket) }}</td><td class="num">{{ t.dias_medios if t.dias_medios is not none else '—' }}</td></tr>
+      {% else %}<tr><td class="o-muted" colspan="6">Sem OS no período.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section class="rel-card">
+    <h3>Por técnico</h3>
+    <table class="o-list">
+      <thead><tr><th>Técnico</th><th class="num">OS</th><th class="num">Horas</th></tr></thead>
+      <tbody>
+      {% for t in d.tecnicos %}<tr><td>{{ t.nome }}</td><td class="num">{{ t.os }}</td><td class="num">{{ t.horas }}</td></tr>
+      {% else %}<tr><td class="o-muted" colspan="3">Sem técnicos ou horas no período.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section class="rel-card">
+    <h3>Aprovação de orçamentos</h3>
+    <p>Aprovados <b>{{ d.aprovacoes.aprovado }}</b> · recusados <b>{{ d.aprovacoes.recusado }}</b> · pendentes <b>{{ d.aprovacoes.pendente }}</b>
+       {% if d.aprovacoes.taxa is not none %}· taxa de aprovação <b>{{ d.aprovacoes.taxa }}%</b>{% endif %}</p>
+  </section>
+
+  <section class="rel-card">
+    <h3>Agenda</h3>
+    <p>Agendados <b>{{ d.agenda.agendado }}</b> · chegaram <b>{{ d.agenda.chegou }}</b> · concluídos <b>{{ d.agenda.concluido }}</b> ·
+       cancelados <b>{{ d.agenda.cancelado }}</b> · faltas <b>{{ d.agenda.faltou }}</b>
+       {% if d.agenda.taxa_falta is not none %}· taxa de falta <b>{{ d.agenda.taxa_falta }}%</b>{% endif %}</p>
+  </section>
+</div>
+{% endblock %}

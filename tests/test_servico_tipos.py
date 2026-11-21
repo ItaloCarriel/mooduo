@@ -596,3 +596,122 @@ def test_telas_respeitam_o_papel_do_tecnico():
     with TestClient(app) as c:                                                                         # o gerente (admin) vê tudo
         assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
         assert c.get("/servicos/acessos").status_code == 200 and "Acesso aos serviços" in c.get("/servicos").text
+
+
+# ---------------------------------------------------------------- incremento 6: mensagens ao cliente e relatórios
+def test_mensagem_nasce_da_situacao_que_avisa_e_do_pedido_de_aprovacao(make_env):
+    from mooduo.addons.mooduo_service import mensagens as MS
+
+    with make_env("A") as env:
+        t = _tipo(env, "oficina")
+        t.write({"exige_ativo": False})
+        cli = env["core.parceiro"].create({"nome": "Maria da Silva", "tipo_pessoa": "fisica", "eh_cliente": True,
+                                           "telefone": "(69) 99999-1234"})
+        os_ = env["svc.ordem"].browse([_os_com_item(env, t, cli).id])
+        assert env["svc.notificacao"].search_count(Filter.eq("ordem_id", os_.id)) == 0               # Orçamento não avisa
+        ap = S.pedir_aprovacao(env, os_)
+        n = env["svc.notificacao"].search(Filter.eq("ordem_id", os_.id), limit=1)
+        assert n.canal == "whatsapp" and n.destino == "69999991234" and n.estado == "pendente"
+        assert n.link == f"/aprovar/{ap.company_id}/{ap.token}" and "{link}" in n.texto and "Maria" in n.texto
+        assert MS.texto_final(n, "https://erp.exemplo.com/").endswith(f"https://erp.exemplo.com/aprovar/{ap.company_id}/{ap.token}")
+        url = MS.url_de_envio(n, "https://erp.exemplo.com/")
+        assert url.startswith("https://wa.me/5569999991234?text=") and "aprovar" in url                # DDI 55 entra sozinho
+        # a situação "Pronta" da oficina avisa o cliente com a mensagem pronta do preset
+        S.responder_aprovacao(env, ap.token, True, "Maria")
+        exe = env["svc.situacao"].search(Filter.eq("codigo", "oficina_execucao"), limit=1)
+        pronta = env["svc.situacao"].search(Filter.eq("codigo", "oficina_pronta"), limit=1)
+        os_ = S.mudar_situacao(env, os_, exe.id)
+        os_ = S.mudar_situacao(env, os_, pronta.id)
+        textos = [x.texto for x in env["svc.notificacao"].search(Filter.eq("ordem_id", os_.id), limit=10)]
+        assert any("pronto para retirada" in x and "OS/" in x for x in textos)
+        pend = MS.pendentes(env, os_.id)
+        assert pend == 2
+        MS.marcar(env, n, "enviada")
+        assert MS.pendentes(env, os_.id) == 1 and env["svc.notificacao"].browse([n.id]).enviada_em is not None
+
+
+def test_mensagem_sem_telefone_cai_no_email_e_texto_livre_nao_quebra(make_env):
+    from mooduo.addons.mooduo_service import mensagens as MS
+
+    with make_env("A") as env:
+        t = _tipo(env, "assistencia")
+        t.write({"exige_ativo": False})
+        cli = env["core.parceiro"].create({"nome": "Joao Souza", "tipo_pessoa": "fisica", "eh_cliente": True,
+                                           "email": "joao@exemplo.com"})
+        os_ = env["svc.ordem"].browse([_os_com_item(env, t, cli).id])
+        n = MS.criar_notificacao(env, os_, "Olá {cliente}, {inexistente} tudo certo. {os}", assunto="Aviso")
+        assert n.canal == "email" and n.destino == "joao@exemplo.com"
+        assert MS.url_de_envio(n, "http://x/").startswith("mailto:joao%40exemplo.com?subject=Aviso")
+        assert MS.preencher("Oi {cliente} {nada} {", {"cliente": "Ana"}) == "Oi {cliente} {nada} {"      # modelo quebrado: devolve como veio
+        assert MS.preencher("Oi {cliente} {nada}", {"cliente": "Ana"}) == "Oi Ana "
+        sem = env["core.parceiro"].create({"nome": "Sem contato", "tipo_pessoa": "fisica", "eh_cliente": True})
+        os2 = env["svc.ordem"].browse([_os_com_item(env, t, sem).id])
+        n2 = MS.criar_notificacao(env, os2, "teste")
+        assert not n2.destino and MS.url_de_envio(n2, "http://x/") is None                               # sem destino, sem link
+
+
+def test_relatorio_de_servicos_soma_por_tipo_tecnico_aprovacao_e_agenda(make_env):
+    import datetime as dt
+
+    from mooduo.addons.mooduo_service import relatorios as RL
+
+    with make_env("A") as env:
+        t, cli = _tipo(env, "oficina"), _cliente(env, "Cliente relatório")
+        t.write({"exige_ativo": False})
+        tec = _tec(env, "Téc Relatório Único")
+        hoje = S._hoje(env)
+        antes = RL.resumo(env, hoje, hoje, t.id)                                  # o banco de testes é compartilhado: compara a diferença
+        a = env["svc.ordem"].browse([_os_com_item(env, t, cli, "100").id])
+        a.write({"funcionario_id": tec.id})
+        S.pedir_aprovacao(env, a)
+        b = env["svc.ordem"].browse([_os_com_item(env, t, cli, "40").id])
+        ap = S.pedir_aprovacao(env, b)
+        S.responder_aprovacao(env, ap.token, False, "", "caro")
+        r = RL.resumo(env, hoje, hoje, t.id)
+        assert r["total_os"] - antes["total_os"] == 2
+        assert r["aprovacoes"]["pendente"] - antes["aprovacoes"]["pendente"] == 1
+        assert r["aprovacoes"]["recusado"] - antes["aprovacoes"]["recusado"] == 1
+        assert [x for x in r["tecnicos"] if x["nome"].startswith("Téc Relatório Único")][0]["os"] == 1
+        mapa = dict(r["por_tipo"]), dict(antes["por_tipo"])
+        assert mapa[0]["Oficina"]["os"] - mapa[1].get("Oficina", {"os": 0})["os"] == 2
+        assert sum(n for _s, n in r["por_situacao"]) - sum(n for _s, n in antes["por_situacao"]) == 2
+        longe = hoje - dt.timedelta(days=60)
+        assert RL.resumo(env, longe, longe + dt.timedelta(days=1), t.id)["total_os"] == 0               # fora do período
+        box = _recurso(env, "Box R")
+        env["svc.agendamento"].create({"recurso_id": box.id, "inicio": dt.datetime.combine(hoje, dt.time(9)),
+                                       "fim": dt.datetime.combine(hoje, dt.time(10)), "estado": "faltou"})
+        env["svc.agendamento"].create({"recurso_id": box.id, "inicio": dt.datetime.combine(hoje, dt.time(10)),
+                                       "fim": dt.datetime.combine(hoje, dt.time(11)), "estado": "concluido"})
+        ag = RL.resumo(env, hoje, hoje)["agenda"]
+        assert ag["faltou"] >= 1 and ag["concluido"] >= 1 and ag["taxa_falta"] is not None
+
+
+def test_telas_de_mensagens_e_relatorios():
+    from mooduo import db
+    from mooduo.seed import ADMIN_PASSWORD
+    from mooduo.web.app import app
+
+    with db.init_pool().connection() as conn:
+        cid = conn.execute("SELECT company_id FROM core_user WHERE login = 'admin'").fetchone()[0]
+    with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
+        S.garantir_tipos(env)
+        cli = env["core.parceiro"].create({"nome": "Cliente mensagens web", "tipo_pessoa": "fisica", "eh_cliente": True,
+                                           "telefone": "69988887777"})
+        os_ = env["svc.ordem"].create({"parceiro_id": cli.id, "defeito": "Mensagens", "atende": "nenhum"})
+        rid = os_.id
+    with TestClient(app) as c:
+        assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
+        r = c.get(f"/servicos/{rid}/mensagens")
+        assert r.status_code == 200 and "Nenhuma mensagem ainda" in r.text
+        r = c.post(f"/servicos/{rid}/mensagens", data={"canal": "whatsapp", "texto": "Olá {cliente}, tudo bem?"})
+        assert "Mensagem pronta para enviar" in r.text and "https://wa.me/5569988887777?text=" in r.text
+        assert "Escreva a mensagem" in c.post(f"/servicos/{rid}/mensagens", data={"canal": "whatsapp", "texto": " "}).text
+        import re
+
+        nid = re.search(r"/servicos/mensagens/([0-9a-f-]{36})/estado/enviada", r.text).group(1)
+        assert "Enviada" in c.post(f"/servicos/mensagens/{nid}/estado/enviada").text
+        assert "Mensagens" in c.get(f"/servicos/{rid}").text
+        rel = c.get("/servicos/relatorios")
+        assert rel.status_code == 200 and "OS abertas por situação" in rel.text
+        assert c.get("/servicos/relatorios?de=lixo&ate=2030-01-01&tipo=nao-uuid").status_code == 200
+        assert "Relatórios" in c.get("/servicos").text

@@ -633,6 +633,7 @@ APPS: list[dict] = [
      "prefixes": ("/servicos",), "menus": [
          ("Ordens de serviço", "/servicos"),
          ("Agenda", "/servicos/agenda"),
+         ("Relatórios", "/servicos/relatorios"),
          ("Tabelas", [("Acesso aos serviços", "/servicos/acessos"),
                       ("Apontamentos de horas", "/servicos/apontamentos"),
                       ("Agendamentos", "/servicos/agendamentos"),
@@ -1401,6 +1402,7 @@ from .aprovacao_web import router as _aprovacao_router  # noqa: E402
 from .agenda_web import router as _agenda_router  # noqa: E402
 from .execucao_web import router as _execucao_router  # noqa: E402
 from .api_servicos import router as _api_servicos_router  # noqa: E402
+from .mensagens_web import router as _mensagens_router  # noqa: E402
 from .automacao_web import router as _automacao_router  # noqa: E402
 from .logs_web import router as _logs_router  # noqa: E402
 from .devmenu_web import router as _devmenu_router  # noqa: E402
@@ -1423,6 +1425,7 @@ app.include_router(_aprovacao_router)
 app.include_router(_agenda_router)
 app.include_router(_execucao_router)
 app.include_router(_api_servicos_router)
+app.include_router(_mensagens_router)
 app.include_router(_logs_router)
 app.include_router(_devmenu_router)
 app.include_router(_busca_router)

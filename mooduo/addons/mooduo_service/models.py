@@ -20,6 +20,8 @@ ESTADOS_AGENDA = [("agendado", "Agendado"), ("chegou", "Chegou"), ("concluido", 
                   ("faltou", "Faltou")]
 TIPOS_ANEXO = [("foto", "Foto"), ("documento", "Documento"), ("assinatura", "Assinatura")]
 PAPEIS_SERVICO = [("atendente", "Atendente"), ("tecnico", "Técnico"), ("gerente", "Gerente")]
+CANAIS_NOTIFICACAO = [("whatsapp", "WhatsApp"), ("email", "E-mail")]
+ESTADOS_NOTIFICACAO = [("pendente", "Para enviar"), ("enviada", "Enviada"), ("descartada", "Descartada")]
 ESTADOS_APROVACAO = [("pendente", "Pendente"), ("aprovado", "Aprovado"), ("recusado", "Recusado"),
                      ("cancelado", "Cancelado")]
 TIPOS_ATRIBUTO = [("texto", "Texto"), ("numero", "Número"), ("data", "Data"), ("selecao", "Lista de opções"),
@@ -67,6 +69,9 @@ class Situacao(_Empresa):
     ao_aprovar = fields.Boolean("Ao aprovar", help="A OS vai para esta situação quando o cliente aprova o orçamento.")
     ao_recusar = fields.Boolean("Ao recusar", help="A OS vai para esta situação quando o cliente recusa o orçamento.")
     destino_ids = fields.One2many("svc.transicao", "origem_id", "Pode ir para", editable=True)
+    notifica_cliente = fields.Boolean("Avisar o cliente", help="Ao entrar nesta situação, a mensagem fica pronta para enviar.")
+    mensagem = fields.Text("Mensagem ao cliente",
+                           help="Use {cliente}, {os}, {situacao}, {ativo}, {previsao} e {empresa}. Vazio: mensagem padrão.")
 
 
 class Transicao(_Empresa):
@@ -490,6 +495,27 @@ class Papel(_Empresa):
     ativo = fields.Boolean("Ativo", default=True)
 
 
+class Notificacao(_Empresa):
+    """Mensagem ao cliente pronta para enviar (WhatsApp ou e-mail). Não há envio automático."""
+
+    _name = "svc.notificacao"
+    _description = "Mensagem ao cliente"
+    _order = "criada_em desc, id"
+    _embedded = True
+
+    ordem_id = fields.Many2one("svc.ordem", "OS", required=True)
+    situacao_id = fields.Many2one("svc.situacao", "Situação")
+    canal = fields.Selection(CANAIS_NOTIFICACAO, "Canal", required=True, default="whatsapp")
+    destino = fields.Char("Telefone ou e-mail")
+    assunto = fields.Char("Assunto")
+    texto = fields.Text("Mensagem", required=True)
+    link = fields.Char("Link")
+    estado = fields.Selection(ESTADOS_NOTIFICACAO, "Situação da mensagem", required=True, default="pendente")
+    criada_em = fields.Datetime("Criada em")
+    enviada_em = fields.Datetime("Enviada em")
+    usuario = fields.Char("Quem")
+
+
 class Checklist(_Empresa):
     """Item de checklist: descrição e grupo. Inativo não entra em OS nova."""
 
@@ -568,6 +594,7 @@ class Ordem(_Empresa):
     tecnico_ids = fields.One2many("svc.ordem_tecnico", "ordem_id", "Técnicos", editable=True)
     apontamento_ids = fields.One2many("svc.apontamento", "ordem_id", "Apontamentos", editable=True)
     anexo_ids = fields.One2many("svc.anexo", "ordem_id", "Anexos", editable=True)
+    notificacao_ids = fields.One2many("svc.notificacao", "ordem_id", "Mensagens", editable=True)
     desconto_peca = fields.Numeric("Desconto de peças (%)", digits=(8, 4), default=0)
     desconto_servico = fields.Numeric("Desconto de serviços (%)", digits=(8, 4), default=0)
     observacao_pecas = fields.Text("Observação das peças e serviços")
@@ -836,6 +863,10 @@ def _apos_eventos(records, action) -> None:
             sit = records.env["svc.situacao"].browse([r.situacao_id]) if r.situacao_id else None
             if sit:
                 registrar_evento(records.env, r.id, "situacao", f"Situação: {sit.nome}")
+                if action != "criado" or sit.notifica_cliente:
+                    from .mensagens import avisar_situacao
+
+                    avisar_situacao(records.env, r, sit)
 
 
 def _apos_apontamento(records, action) -> None:

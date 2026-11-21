@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Mensagens da {{ os.nome }}{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/static/mensagens.css">
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Ordens de serviço', '/servicos'), (os.nome, '/servicos/' ~ os.id), ('Mensagens ao cliente', None)]) }}
+  </div>
+</div>
+
+<div class="o-content">
+  <p class="o-muted">Cada mensagem fica pronta para enviar: abra no WhatsApp ou no e-mail, confira e envie. Depois marque como enviada.</p>
+  <div class="msg-lista">
+    {% for m in mensagens %}
+    <article class="msg msg-{{ m.estado }}">
+      <header>
+        <b>{{ 'WhatsApp' if m.canal == 'whatsapp' else 'E-mail' }}</b>
+        <span>{{ m.destino or 'sem telefone ou e-mail do cliente' }}</span>
+        <span class="o-badge o-badge-{{ {'pendente': 'warn', 'enviada': 'ok', 'descartada': 'muted'}[m.estado] }}">{{ {'pendente': 'Para enviar', 'enviada': 'Enviada', 'descartada': 'Descartada'}[m.estado] }}</span>
+        <small class="o-muted">{{ m.quando|dt }}{% if m.enviada %} · enviada {{ m.enviada|dt }}{% endif %}</small>
+      </header>
+      {% if m.assunto %}<p class="msg-assunto">{{ m.assunto }}</p>{% endif %}
+      <textarea readonly rows="3" data-msg-texto>{{ m.texto }}</textarea>
+      <footer>
+        {% if m.url %}<a class="o-btn o-btn-primary" href="{{ m.url }}" target="_blank" rel="noopener">{{ 'Abrir no WhatsApp' if m.canal == 'whatsapp' else 'Abrir no e-mail' }}</a>{% endif %}
+        <button type="button" class="o-btn o-btn-secondary" data-msg-copiar>Copiar texto</button>
+        {% if m.estado == 'pendente' %}
+        <form method="post" action="/servicos/mensagens/{{ m.id }}/estado/enviada"><button class="o-btn o-btn-secondary" type="submit">Marcar como enviada</button></form>
+        <form method="post" action="/servicos/mensagens/{{ m.id }}/estado/descartada"><button class="o-btn o-btn-link" type="submit">Descartar</button></form>
+        {% else %}
+        <form method="post" action="/servicos/mensagens/{{ m.id }}/estado/pendente"><button class="o-btn o-btn-link" type="submit">Voltar para enviar</button></form>
+        {% endif %}
+      </footer>
+    </article>
+    {% else %}
+    <p class="o-muted">Nenhuma mensagem ainda. Elas nascem quando a OS entra numa situação que avisa o cliente e quando você pede a aprovação do orçamento.</p>
+    {% endfor %}
+  </div>
+
+  <form class="msg-nova" method="post" action="/servicos/{{ os.id }}/mensagens">
+    <h3>Nova mensagem para {{ os.cliente }}</h3>
+    <label for="msg-canal">Canal</label>
+    <select id="msg-canal" name="canal"><option value="whatsapp">WhatsApp</option><option value="email">E-mail</option></select>
+    <label for="msg-assunto">Assunto (e-mail)</label>
+    <input id="msg-assunto" name="assunto" maxlength="120">
+    <label for="msg-texto">Mensagem</label>
+    <textarea id="msg-texto" name="texto" rows="3" required></textarea>
+    <button class="o-btn o-btn-primary" type="submit">Deixar pronta</button>
+  </form>
+</div>
+<script src="/static/mensagens.js" defer></script>
+{% endblock %}

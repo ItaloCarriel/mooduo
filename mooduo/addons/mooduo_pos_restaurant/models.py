@@ -83,7 +83,48 @@ class ItemCardapio(_Empresa):
     hora_inicio = fields.Char("Disponível a partir de", help="HH:MM. Vazio: o dia todo.")
     hora_fim = fields.Char("Disponível até", help="HH:MM. Vazio: o dia todo.")
     ativo = fields.Boolean("Ativo", default=True)
+    # ficha do prato: o que o cliente vê, o que a cozinha segue
+    ingredientes = fields.Text("Ingredientes", help="Aparece para o cliente no cardápio.")
+    porcao = fields.Char("Porção", help="Ex.: serve 2 pessoas, 350 g, 500 ml.")
+    calorias = fields.Integer("Calorias (kcal)")
+    tempo_preparo = fields.Integer("Tempo de preparo (min)", help="Aparece para o cliente e para a cozinha.")
+    preparo_pre = fields.Text("Pré-preparo", help="O que deixar pronto antes do serviço (mise en place). Só a cozinha vê.")
+    preparo = fields.Text("Modo de preparo", help="Passo a passo. Só a cozinha vê, na tela da cozinha.")
+    preparo_montagem = fields.Text("Montagem do prato", help="Como empratar e finalizar. Só a cozinha vê.")
+    contem_gluten = fields.Boolean("Glúten")
+    contem_lactose = fields.Boolean("Lactose")
+    contem_ovo = fields.Boolean("Ovo")
+    contem_amendoim = fields.Boolean("Amendoim")
+    contem_castanhas = fields.Boolean("Castanhas")
+    contem_soja = fields.Boolean("Soja")
+    contem_peixe = fields.Boolean("Peixe")
+    contem_frutos_mar = fields.Boolean("Frutos do mar")
+    vegetariano = fields.Boolean("Vegetariano")
+    vegano = fields.Boolean("Vegano")
+    sem_gluten = fields.Boolean("Sem glúten")
+    sem_lactose = fields.Boolean("Sem lactose")
+    picante = fields.Boolean("Picante")
+    alcool = fields.Boolean("Contém álcool", help="Aparece com o aviso de +18.")
+    tem_foto = fields.Boolean("Tem foto", readonly=False, help="Marcado sozinho quando a foto principal é enviada.")
+    tem_foto_preparo = fields.Boolean("Tem foto da montagem")
+    n_fotos = fields.Integer("Fotos no cardápio", default=0)
     grupo_ids = fields.One2many("rest.item_grupo", "item_id", "Grupos de modificadores", editable=True)
+
+
+class ItemMidia(_Empresa):
+    """As fotos do prato ficam à parte para a consulta do cardápio não carregar imagem nenhuma."""
+
+    _name = "rest.item_midia"
+    _description = "Fotos do item do cardápio"
+    _rec_name = "id"
+
+    item_id = fields.Many2one("rest.item", "Item", required=True)
+    imagem = fields.Binary("Foto principal")
+    imagem2 = fields.Binary("Foto 2")
+    imagem3 = fields.Binary("Foto 3")
+    preparo = fields.Binary("Foto da montagem (cozinha)")
+    miniatura = fields.Binary("Miniatura da foto principal")
+    atualizado_em = fields.Datetime("Atualizado em")
 
 
 class ItemGrupo(_Empresa):
@@ -108,6 +149,8 @@ class Mesa(_Empresa):
     coluna = fields.Integer("Coluna no mapa", default=0, help="0: o sistema posiciona pela ordem do nome.")
     linha = fields.Integer("Linha no mapa", default=0, help="0: o sistema posiciona pela ordem do nome.")
     token = fields.Char("Código do QR", help="Vai no QR da mesa. Gerar outro invalida o QR impresso.")
+    chamado_em = fields.Datetime("Chamado em", help="O cliente chamou o garçom ou pediu a conta pelo QR.")
+    chamado_motivo = fields.Char("Motivo do chamado")
     ativo = fields.Boolean("Ativo", default=True)
 
 

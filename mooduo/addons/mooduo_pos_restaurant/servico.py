@@ -36,6 +36,27 @@ def _hora(txt: str | None) -> dt.time | None:
         raise RestauranteErro(f"Horário inválido: \"{txt}\". Use HH:MM.") from None
 
 
+_ALERGENOS = (("contem_gluten", "glúten"), ("contem_lactose", "lactose"), ("contem_ovo", "ovo"), ("contem_amendoim", "amendoim"),
+              ("contem_castanhas", "castanhas"), ("contem_soja", "soja"), ("contem_peixe", "peixe"), ("contem_frutos_mar", "frutos do mar"))
+_DIETA = (("vegano", "Vegano"), ("vegetariano", "Vegetariano"), ("sem_gluten", "Sem glúten"), ("sem_lactose", "Sem lactose"),
+          ("picante", "Picante"))
+
+
+def etiquetas_do_item(it) -> dict:
+    """O que o cliente e a cozinha precisam saber do prato de relance: o que contém, a dieta e o aviso de álcool."""
+    dieta = [r for f, r in _DIETA if getattr(it, f, False)]
+    if "Vegano" in dieta and "Vegetariano" in dieta:
+        dieta.remove("Vegetariano")                       # vegano já diz tudo
+    return {"contem": [r for f, r in _ALERGENOS if getattr(it, f, False)], "dieta": dieta, "alcool": bool(getattr(it, "alcool", False))}
+
+
+def receita_do_item(it) -> dict | None:
+    """A ficha de preparo que a cozinha vê; ``None`` quando o prato não tem nada cadastrado."""
+    r = {"item_id": str(it.id), "tempo": it.tempo_preparo or None, "pre": it.preparo_pre or "", "preparo": it.preparo or "",
+         "montagem": it.preparo_montagem or "", "foto": bool(it.tem_foto_preparo), "v": str(getattr(it, "version", "") or "")}
+    return r if (r["tempo"] or r["pre"] or r["preparo"] or r["montagem"] or r["foto"]) else None
+
+
 def item_disponivel_agora(item, agora: dt.datetime | None = None) -> bool:
     """Ativo, marcado como disponível e dentro da janela de horário (a janela pode virar a meia-noite)."""
     if not item.ativo or not item.disponivel:
@@ -277,6 +298,7 @@ def fila_kds(env, estacao: str | None = None) -> list[dict]:
     agora = clock.now()
     comandas: dict = {}
     mesas: dict = {}
+    pratos: dict = {}
     saida = []
     for i in env["rest.comanda_item"].search(dom, order="enviado_em, sequencia", limit=500):
         c = comandas.get(i.comanda_id)
@@ -286,10 +308,14 @@ def fila_kds(env, estacao: str | None = None) -> list[dict]:
             mesas[i.comanda_id] = mesa.nome if mesa else ""
         if c.estado != "aberta":
             continue
+        if i.item_id and i.item_id not in pratos:
+            pratos[i.item_id] = env["rest.item"].browse([i.item_id])
+        prato = pratos.get(i.item_id)
         espera = int((agora - i.enviado_em).total_seconds() // 60) if i.enviado_em else 0
         saida.append({
             "id": str(i.id), "comanda": c.nome, "tipo": c.tipo, "mesa": mesas[i.comanda_id], "cliente": c.cliente_nome or "",
             "descricao": i.descricao, "quantidade": f"{i.quantidade.normalize():f}", "modificadores": [m.get("nome") for m in (i.modificadores or [])],
             "observacao": i.observacao or "", "estacao": i.estacao, "estado": i.estado, "espera_min": max(espera, 0),
+            "alergenos": etiquetas_do_item(prato)["contem"] if prato else [], "receita": receita_do_item(prato) if prato else None,
         })
     return saida

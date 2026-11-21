@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Painel do restaurante{% endblock %}
+{% block head_extra %}<link rel="manifest" href="/restaurante/manifest.webmanifest"><meta name="theme-color" content="#0b6b57">
+<link rel="stylesheet" href="/static/restaurante.css?v=20">{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Restaurante', '/restaurante'), ('Painel', None)]) }}</div>
+</div>
+<div class="o-content rest-pagina">
+  {% if chamados %}
+  <section class="pn-chamados" aria-label="Mesas chamando" role="alert">
+    <h3>Mesas chamando</h3>
+    {% for c in chamados %}
+    <form method="post" action="/restaurante/mapa/mesa/{{ c.id }}/atendido" class="pn-chamado">
+      <strong>{{ c.mesa }}</strong>
+      <span>{{ 'pediu a conta' if c.motivo == 'conta' else 'chamou o garçom' }} · há {{ c.minutos }} min</span>
+      <button class="o-btn o-btn-primary" type="submit">Atendido</button>
+    </form>
+    {% endfor %}
+  </section>
+  {% endif %}
+
+  <div class="pn-grade">
+    <a class="pn-tile" href="/restaurante/terminal" data-tecla="g">
+      <b>Garçom</b><span>Lançar pedidos nas mesas, mesmo sem internet</span><kbd>G</kbd></a>
+    <a class="pn-tile" href="/restaurante/mapa" data-tecla="m">
+      <b>Mapa do salão</b><span>Mesas livres, ocupadas e chamando</span>
+      {% if n.chamados %}<em class="pn-aviso">{{ n.chamados }} chamando</em>{% endif %}<kbd>M</kbd></a>
+    <a class="pn-tile" href="/restaurante/kds" data-tecla="k">
+      <b>Cozinha</b><span>Pedidos para preparar, com a receita</span>
+      {% if n.cozinha or n.prontos %}<em class="pn-aviso">{{ n.cozinha }} a fazer · {{ n.prontos }} prontos</em>{% endif %}<kbd>K</kbd></a>
+    <a class="pn-tile" href="/restaurante/caixa" data-tecla="c">
+      <b>Caixa</b><span>Receber, conferir a conta e fechar</span>
+      {% if n.abertas %}<em class="pn-aviso">{{ n.abertas }} comanda(s) aberta(s)</em>{% endif %}<kbd>C</kbd></a>
+    <a class="pn-tile" href="/restaurante/delivery" data-tecla="d">
+      <b>Delivery</b><span>iFood e Delivery Much</span>
+      {% if n.delivery %}<em class="pn-aviso">{{ n.delivery }} para aceitar</em>{% endif %}<kbd>D</kbd></a>
+    {% if gerente %}
+    <a class="pn-tile" href="/restaurante/gerente" data-tecla="e">
+      <b>Gerente</b><span>Vendas, pratos mais pedidos e atrasos</span><kbd>E</kbd></a>
+    {% endif %}
+    <a class="pn-tile" href="/restaurante/qr-das-mesas" data-tecla="q">
+      <b>Cliente (QR da mesa)</b><span>Imprimir os QR e ver o cardápio do cliente</span><kbd>Q</kbd></a>
+    <a class="pn-tile" href="/restaurante/itens" data-tecla="i">
+      <b>Cardápio</b><span>Pratos, fotos, preparo e alérgenos</span><kbd>I</kbd></a>
+  </div>
+</div>
+<script src="/static/restaurante_atalhos.js?v=20" defer></script>
+<script src="/static/restaurante_painel.js?v=20" defer></script>
+{% endblock %}

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Lançar itens — {{ comanda.nome }}{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="/static/restaurante.css?v=15">
+<link rel="stylesheet" href="/static/restaurante.css?v=20">
 <div class="o-control-panel">
   <div class="o-cp-left">
     {{ ui.breadcrumbs([('Comandas', '/restaurante'), (comanda.nome, '/restaurante/' ~ comanda.id), ('Lançar itens', None)]) }}
@@ -21,7 +21,9 @@
       <h3>{{ cat }}</h3>
       {% for it in lista %}
       <details class="rest-item">
-        <summary><b>{{ it.nome }}</b><span class="o-muted">{{ it.descricao }}</span><span class="rest-preco">{{ it.preco|brl }}</span></summary>
+        <summary>{% if it.foto %}<img class="tm-foto" src="/restaurante/foto/{{ it.id }}/imagem?t=1&v={{ it.v }}" alt="" loading="lazy">{% endif %}<span class="tm-item-texto"><b>{{ it.nome }}</b>
+          <small class="o-muted">{{ it.descricao }}{% if it.tempo %} · {{ it.tempo }} min{% endif %}{% if it.contem %} · contém {{ it.contem|join(', ') }}{% endif %}{% if it.alcool %} · +18{% endif %}</small></span>
+          <span class="rest-preco">{{ it.preco|brl }}</span></summary>
         <form method="post" action="/restaurante/{{ comanda.id }}/lancar">
           <input type="hidden" name="item_id" value="{{ it.id }}">
           {% for g in it.grupos %}
@@ -62,6 +64,6 @@
     {% endfor %}
   </aside>
 </div>
-<script src="/static/restaurante_atalhos.js?v=15" defer></script>
-<script src="/static/restaurante_lancar.js?v=15" defer></script>
+<script src="/static/restaurante_atalhos.js?v=20" defer></script>
+<script src="/static/restaurante_lancar.js?v=20" defer></script>
 {% endblock %}

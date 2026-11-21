@@ -84,8 +84,49 @@
             <field name="ativo"/>
           </group>
         </group>
-        <group name="it_d" class="o-span"><field name="descricao"/></group>
         <notebook>
+          <page name="ficha" string="Descrição">
+            <group name="fi">
+              <group name="fi_a" string="Para o cliente">
+                <field name="descricao"/>
+                <field name="ingredientes"/>
+              </group>
+              <group name="fi_b" string="Informações">
+                <field name="porcao" placeholder="Serve 2 pessoas"/>
+                <field name="calorias"/>
+                <field name="tempo_preparo"/>
+              </group>
+            </group>
+          </page>
+          <page name="preparo_pg" string="Preparo (cozinha)">
+            <group name="pr" class="o-span">
+              <field name="preparo_pre"/>
+              <field name="preparo"/>
+              <field name="preparo_montagem"/>
+            </group>
+          </page>
+          <page name="alergenos" string="Alérgenos e dieta">
+            <group name="al">
+              <group name="al_a" string="Contém">
+                <field name="contem_gluten"/>
+                <field name="contem_lactose"/>
+                <field name="contem_ovo"/>
+                <field name="contem_amendoim"/>
+                <field name="contem_castanhas"/>
+                <field name="contem_soja"/>
+                <field name="contem_peixe"/>
+                <field name="contem_frutos_mar"/>
+              </group>
+              <group name="al_b" string="Dieta e avisos">
+                <field name="vegetariano"/>
+                <field name="vegano"/>
+                <field name="sem_gluten"/>
+                <field name="sem_lactose"/>
+                <field name="picante"/>
+                <field name="alcool"/>
+              </group>
+            </group>
+          </page>
           <page name="grupos" string="Modificadores">
             <field name="grupo_ids" row_modal="1">
               <list>
@@ -104,6 +145,8 @@
       <field name="categoria_id"/>
       <field name="preco"/>
       <field name="estacao"/>
+      <field name="tempo_preparo"/>
+      <field name="n_fotos"/>
       <field name="disponivel"/>
     </list>
   </view>

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from decimal import Decimal
 import uuid
 
 from fastapi import APIRouter, Form, Request, WebSocket, WebSocketDisconnect
@@ -13,6 +14,8 @@ from ..addons.mooduo_pos_restaurant import conta as CT
 from ..addons.mooduo_pos_restaurant import faturamento as FT
 from ..addons.mooduo_pos_restaurant import dmuch as DM
 from ..addons.mooduo_pos_restaurant import ifood as IF
+from ..addons.mooduo_pos_restaurant import midia as MD
+from ..addons.mooduo_pos_restaurant import painel as PN
 from ..addons.mooduo_pos_restaurant import terminal as TM
 from ..addons.mooduo_pos_restaurant import salao as SL
 from ..addons.mooduo_pos_restaurant import servico as RS
@@ -477,7 +480,9 @@ def mesa_publica(request: Request, cid: uuid.UUID, codigo: str):
         mesa = SL.mesa_por_codigo(env, codigo)
         if not mesa:
             return HTMLResponse("<h1>QR não encontrado</h1><p>Peça ajuda ao garçom.</p>", status_code=404)
-        return _pagina_mesa(request, cid, codigo, env, mesa, aviso=request.query_params.get("ok") and "Pedido enviado! Aguarde o garçom confirmar.")
+        return _pagina_mesa(request, cid, codigo, env, mesa, aviso=("Pedido enviado! Aguarde o garçom confirmar." if request.query_params.get("ok")
+                                    else {"garcom": "O garçom foi avisado e já vem.", "conta": "Pedimos a conta ao garçom."}.get(
+                                        request.query_params.get("chamado"))))
 
 
 @router.post("/m/{cid}/{codigo}/pedir", response_class=HTMLResponse)
@@ -618,7 +623,7 @@ async def terminal_lote(request: Request):
 
 
 _SW = """/* Terminal do restaurante: guarda a tela e os dados para abrir sem conexão. Só GET; os envios ficam na fila do aparelho. */
-const CACHE = 'mooduo-terminal-v1';
+const CACHE = 'mooduo-terminal-v2';
 const ARQUIVOS = ['/restaurante/terminal', '/restaurante/terminal/dados', '/static/restaurante.css', '/static/restaurante_terminal.js'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => Promise.all(ARQUIVOS.map((u) => c.add(u).catch(() => null)))).then(() => self.skipWaiting()));
@@ -630,6 +635,13 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== location.origin) return;
+  if (url.pathname.startsWith('/restaurante/foto/')) {            // foto do prato: o que já foi visto abre sem rede
+    e.respondWith(caches.match(req).then((c) => c || fetch(req).then((r) => {
+      if (r && r.ok) { const copia = r.clone(); caches.open(CACHE).then((x) => x.put(req, copia)); }
+      return r;
+    })));
+    return;
+  }
   if (!ARQUIVOS.includes(url.pathname)) return;
   e.respondWith(fetch(req).then((r) => {
     if (r && r.ok) { const copia = r.clone(); caches.open(CACHE).then((c) => c.put(req, copia)); }
@@ -663,3 +675,180 @@ def dmuch_loja(request: Request, estado: str):
 def dmuch_tempos(request: Request, entrega: str = Form(""), retirada: str = Form("")):
     return _acao_ifood(request, lambda env: DM.alterar_tempos(env, entrega, retirada),
                        "Tempos médios enviados (aparecem em até 2 minutos).")
+
+
+# ------------------------------------------------------------------ fotos do prato
+def botoes_item(rec) -> list[dict]:
+    if not rec or not rec.id:
+        return []
+    return [{"url": f"/restaurante/itens/{rec.id}/fotos", "label": "Fotos do prato", "method": "get", "primary": True}]
+
+
+CONFIG["rest.item"]["flow_buttons"] = botoes_item
+
+
+def _resposta_foto(dados: bytes | None):
+    if not dados:
+        return Response(status_code=404)
+    return Response(dados, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=604800",
+                                                              "X-Content-Type-Options": "nosniff"})
+
+
+@router.get("/restaurante/foto/{iid}/{slot}")
+def foto_do_prato(request: Request, iid: uuid.UUID, slot: str, t: int = 0):
+    env_of, _fe, load_context, _render, _toast = _web()
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        dados = MD.ler_foto(env, iid, slot, bool(t))
+    return _resposta_foto(dados)
+
+
+@router.get("/restaurante/itens/{iid}/fotos", response_class=HTMLResponse)
+def fotos_pagina(request: Request, iid: uuid.UUID):
+    env_of, _fe, load_context, render, toast = _web()
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        item = env["rest.item"].browse([iid])
+        if not item:
+            toast(request, "error", "Item do cardápio não encontrado.")
+            return RedirectResponse("/restaurante/itens", status_code=303)
+        tem = MD.fotos_do_item(env, iid)
+        m = MD._linha(env, iid, False)
+        versao = int(m.atualizado_em.timestamp()) if m and m.atualizado_em else 0
+        info = {"id": item.id, "nome": item.nome}
+    slots = [{"chave": k, "rotulo": rot, "tem": tem[k], "interna": k not in MD.SLOTS_PUBLICOS} for k, rot in MD.SLOTS.items()]
+    return render(request, "restaurante_fotos.html", ctx, item=info, slots=slots, versao=versao)
+
+
+@router.post("/restaurante/itens/{iid}/fotos/{slot}")
+async def foto_enviar(request: Request, iid: uuid.UUID, slot: str):
+    env_of, friendly_error, load_context, _render, toast = _web()
+    ctx = load_context(request)
+    form = await request.form()
+    arq = form.get("foto")
+    dados = await arq.read() if hasattr(arq, "read") else b""
+    try:
+        with env_of(ctx) as env:
+            MD.salvar_foto(env, iid, slot, dados)
+    except Exception as exc:  # noqa: BLE001
+        toast(request, "error", str(exc) if isinstance(exc, RestauranteErro) else friendly_error(exc))
+    else:
+        toast(request, "success", "Foto salva.")
+    return RedirectResponse(f"/restaurante/itens/{iid}/fotos", status_code=303)
+
+
+@router.post("/restaurante/itens/{iid}/fotos/{slot}/remover")
+def foto_remover(request: Request, iid: uuid.UUID, slot: str):
+    env_of, friendly_error, load_context, _render, toast = _web()
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            MD.remover_foto(env, iid, slot)
+    except Exception as exc:  # noqa: BLE001
+        toast(request, "error", str(exc) if isinstance(exc, RestauranteErro) else friendly_error(exc))
+    else:
+        toast(request, "success", "Foto removida.")
+    return RedirectResponse(f"/restaurante/itens/{iid}/fotos", status_code=303)
+
+
+# ------------------------------------------------------------------ painel, caixa e gerente
+@router.get("/restaurante/painel", response_class=HTMLResponse)
+def painel_pagina(request: Request):
+    env_of, _fe, load_context, render, _toast = _web()
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        numeros = PN.painel(env)
+        chamados = PN.chamados(env)
+        agora = clock_now()
+        for c in chamados:
+            c["minutos"] = int((agora - c["desde"]).total_seconds() // 60) if c["desde"] else 0
+    return render(request, "restaurante_painel.html", ctx, n=numeros, chamados=chamados, gerente=bool(ctx["user"].get("is_admin")))
+
+
+@router.get("/restaurante/caixa", response_class=HTMLResponse)
+def caixa_pagina(request: Request):
+    env_of, _fe, load_context, render, _toast = _web()
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        fila = PN.fila_caixa(env)
+        resumo = PN.resumo_caixa(env, PN.inicio_do_periodo(1))
+    a_receber = sum((f["restante"] for f in fila), Decimal("0"))
+    return render(request, "restaurante_caixa.html", ctx, fila=fila, resumo=resumo, a_receber=a_receber)
+
+
+@router.post("/restaurante/caixa/{rid}/fechar")
+def caixa_fechar(request: Request, rid: uuid.UUID):
+    env_of, friendly_error, load_context, _render, toast = _web()
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            RS.fechar_comanda(env, rid)
+    except Exception as exc:  # noqa: BLE001
+        toast(request, "error", str(exc) if isinstance(exc, RestauranteErro) else friendly_error(exc))
+    else:
+        toast(request, "success", "Comanda fechada.")
+    return RedirectResponse("/restaurante/caixa", status_code=303)
+
+
+@router.get("/restaurante/gerente", response_class=HTMLResponse)
+def gerente_pagina(request: Request, dias: int = 1):
+    env_of, _fe, load_context, render, toast = _web()
+    ctx = load_context(request)
+    if not ctx["user"].get("is_admin"):
+        toast(request, "error", "Os números da gerência são de quem administra a empresa.")
+        return RedirectResponse("/restaurante/painel", status_code=303)
+    dias = dias if dias in (1, 7, 30) else 1
+    with env_of(ctx) as env:
+        d = PN.indicadores(env, dias)
+    return render(request, "restaurante_gerente.html", ctx, d=d, dias=dias)
+
+
+@router.post("/restaurante/mapa/mesa/{mid}/atendido")
+def mesa_atendida(request: Request, mid: uuid.UUID):
+    env_of, friendly_error, load_context, _render, toast = _web()
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            PN.atender_chamado(env, mid)
+    except Exception as exc:  # noqa: BLE001
+        toast(request, "error", str(exc) if isinstance(exc, RestauranteErro) else friendly_error(exc))
+    return RedirectResponse(request.headers.get("referer") or "/restaurante/mapa", status_code=303)
+
+
+# ------------------------------------------------------------------ cliente (QR): foto e chamado
+@router.get("/m/{cid}/{codigo}/foto/{iid}/{slot}")
+def foto_publica(cid: uuid.UUID, codigo: str, iid: uuid.UUID, slot: str, t: int = 0):
+    if slot not in MD.SLOTS_PUBLICOS:                       # a foto da montagem é só da cozinha
+        return Response(status_code=404)
+    with _publica(cid) as env:
+        if not SL.mesa_por_codigo(env, codigo):
+            return Response(status_code=404)
+        item = env["rest.item"].browse([iid])
+        if not item or not item.ativo:
+            return Response(status_code=404)
+        return _resposta_foto(MD.ler_foto(env, iid, slot, bool(t)))
+
+
+@router.post("/m/{cid}/{codigo}/chamar", response_class=HTMLResponse)
+async def mesa_chamar(request: Request, cid: uuid.UUID, codigo: str):
+    form = await request.form()
+    motivo = "conta" if form.get("motivo") == "conta" else "garcom"
+    with _publica(cid) as env:
+        mesa = SL.mesa_por_codigo(env, codigo)
+        if not mesa:
+            return HTMLResponse("<h1>QR não encontrado</h1><p>Peça ajuda ao garçom.</p>", status_code=404)
+        try:
+            PN.chamar_garcom(env, mesa, motivo)
+        except RestauranteErro as exc:
+            return _pagina_mesa(request, cid, codigo, env, mesa, erro=str(exc))
+    return RedirectResponse(f"/m/{cid}/{codigo}?chamado={motivo}", status_code=303)
+
+
+@router.get("/restaurante/manifest.webmanifest")
+def manifesto():
+    import json
+
+    corpo = {"name": "Mooduo Restaurante", "short_name": "Restaurante", "start_url": "/restaurante/painel", "scope": "/restaurante/",
+             "display": "standalone", "orientation": "any", "background_color": "#f6f5f1", "theme_color": "#0b6b57",
+             "icons": [{"src": "/static/mooduo-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}]}
+    return Response(json.dumps(corpo), media_type="application/manifest+json", headers={"Cache-Control": "public, max-age=3600"})

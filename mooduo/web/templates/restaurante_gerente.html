@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Gerente{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/restaurante.css?v=20">{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Restaurante', '/restaurante/painel'), ('Gerente', None)]) }}</div>
+  <div class="o-cp-center">
+    <nav class="kds-estacoes" aria-label="Período">
+      {% for n, nome in ((1, 'Hoje'), (7, '7 dias'), (30, '30 dias')) %}
+      <a class="o-btn {{ 'o-btn-primary' if n == dias else 'o-btn-secondary' }}" href="/restaurante/gerente?dias={{ n }}">{{ nome }}</a>
+      {% endfor %}
+    </nav>
+  </div>
+</div>
+<div class="o-content rest-pagina">
+  {% if d.atrasados or d.chamados or d.paradas %}
+  <section class="gr-alertas" role="alert">
+    {% if d.atrasados %}<p><b>{{ d.atrasados }}</b> item(ns) na cozinha há mais de 15 minutos. <a href="/restaurante/kds">Ver a cozinha</a></p>{% endif %}
+    {% if d.chamados %}<p><b>{{ d.chamados }}</b> mesa(s) chamando. <a href="/restaurante/painel">Ver quais</a></p>{% endif %}
+    {% for p in d.paradas %}<p>{{ p.onde }} ({{ p.nome }}) está aberta há {{ p.minutos // 60 }} h {{ p.minutos % 60 }} min com {{ p.total|brl }}.</p>{% endfor %}
+  </section>
+  {% endif %}
+
+  <section class="cx-resumo" aria-label="Números do período">
+    <div class="kpi"><span>Vendas</span><b>{{ d.vendas|brl }}</b><small>{{ d.comandas }} comanda(s) fechada(s)</small></div>
+    <div class="kpi"><span>Ticket médio</span><b>{{ d.ticket|brl }}</b><small>por comanda</small></div>
+    <div class="kpi"><span>Taxa de serviço</span><b>{{ d.taxa_servico|brl }}</b><small>cobrada à parte, fora das vendas</small></div>
+    <div class="kpi"><span>Abertas agora</span><b>{{ d.abertas }}</b><small>{{ d.abertas_valor|brl }} a receber</small></div>
+    <div class="kpi"><span>Cancelamentos</span><b>{{ d.canceladas }}</b><small>{{ d.itens_cancelados }} item(ns) cancelado(s)</small></div>
+  </section>
+
+  <div class="gr-colunas">
+    <section aria-label="Pratos mais vendidos">
+      <h3>Pratos que mais vendem</h3>
+      {% for t in d.top %}
+      <div class="gr-barra"><span>{{ t.nome }}</span><i style="width: {{ t.pct }}%"></i><b>{{ t.qtd|int }}× · {{ t.valor|brl }}</b></div>
+      {% else %}<p class="o-muted">Sem vendas no período.</p>{% endfor %}
+    </section>
+    <section aria-label="Horário de pico">
+      <h3>Horário de pico</h3>
+      {% for h in d.pico %}
+      <div class="gr-barra"><span>{{ '%02d' % h.hora }}h</span><i style="width: {{ h.pct }}%"></i><b>{{ h.n }}</b></div>
+      {% else %}<p class="o-muted">Sem fechamentos no período.</p>{% endfor %}
+    </section>
+    <section aria-label="Por tipo de pedido">
+      <h3>Por tipo de pedido</h3>
+      <table class="gr-tabela">
+        {% for nome, n, v in d.por_tipo %}<tr><td>{{ nome }}</td><td class="num">{{ n }}</td><td class="num">{{ v|brl }}</td></tr>{% endfor %}
+      </table>
+      <p class="o-muted">Pedidos de delivery recebidos: iFood {{ d.delivery_por_canal['iFood'] }} · Delivery Much {{ d.delivery_por_canal['Delivery Much'] }}</p>
+    </section>
+    <section aria-label="Caixa do período">
+      <h3>Recebimentos por forma</h3>
+      <table class="gr-tabela">
+        {% for forma, valor in d.caixa.por_forma %}<tr><td>{{ forma }}</td><td class="num">{{ valor|brl }}</td></tr>
+        {% else %}<tr><td class="o-muted">Nada recebido no período.</td></tr>{% endfor %}
+        <tr class="gr-total"><td>Total recebido</td><td class="num">{{ d.caixa.recebido|brl }}</td></tr>
+      </table>
+    </section>
+    <section aria-label="Motivos de cancelamento">
+      <h3>Por que cancelaram</h3>
+      <table class="gr-tabela">
+        {% for motivo, n in d.motivos %}<tr><td>{{ motivo }}</td><td class="num">{{ n }}</td></tr>
+        {% else %}<tr><td class="o-muted">Nenhum item cancelado.</td></tr>{% endfor %}
+      </table>
+    </section>
+  </div>
+</div>
+<script src="/static/restaurante_atalhos.js?v=20" defer></script>
+<script src="/static/restaurante_gerente.js?v=20" defer></script>
+{% endblock %}

@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Caixa{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/restaurante.css?v=20">{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Restaurante', '/restaurante/painel'), ('Caixa', None)]) }}</div>
+  <div class="o-cp-right"><a class="o-btn o-btn-secondary" href="/restaurante/gerente">Resumo da gerência</a></div>
+</div>
+<div class="o-content rest-pagina">
+  <section class="cx-resumo" aria-label="Resumo do dia">
+    <div class="kpi"><span>A receber agora</span><b>{{ a_receber|brl }}</b><small>{{ fila|length }} comanda(s) aberta(s)</small></div>
+    <div class="kpi"><span>Recebido hoje</span><b>{{ resumo.recebido|brl }}</b>
+      <small>{% for forma, valor in resumo.por_forma %}{{ forma }} {{ valor|brl }}{% if not loop.last %} · {% endif %}{% else %}nada ainda{% endfor %}</small></div>
+    <div class="kpi"><span>Comandas fechadas</span><b>{{ resumo.fechadas }}</b><small>Ticket médio {{ resumo.ticket|brl }}</small></div>
+  </section>
+
+  <label class="tm-rotulo" for="cx-busca">Buscar mesa ou comanda</label>
+  <input id="cx-busca" class="tm-campo" type="search" autocomplete="off" placeholder="Mesa, comanda ou cliente… (atalho /)">
+
+  <div class="cx-lista" id="cx-lista">
+    {% for f in fila %}
+    <article class="cx-card {{ 'cx-parada' if f.parada }}" data-busca="{{ (f.onde ~ ' ' ~ f.nome)|lower }}" tabindex="0" data-conta="/restaurante/{{ f.id }}/conta">
+      <header><strong>{{ f.onde }}</strong><span class="o-muted">{{ f.nome }} · aberta há {{ f.minutos }} min</span></header>
+      <div class="cx-valores">
+        <span>Total <b>{{ f.total|brl }}</b></span>
+        <span>Pago <b>{{ f.pago|brl }}</b></span>
+        <span class="cx-falta {{ 'cx-zerada' if f.restante <= 0 }}">Falta <b>{{ f.restante|brl }}</b></span>
+      </div>
+      <p class="o-muted">
+        {% if f.sem_itens %}Sem itens.
+        {% elif f.pendentes %}{{ f.pendentes }} item(ns) ainda na cozinha ou a entregar.
+        {% else %}Tudo entregue.{% endif %}
+        {% if f.pix_aguardando > 0 %}<b>Pix aguardando {{ f.pix_aguardando|brl }}.</b>{% endif %}
+      </p>
+      <footer class="kds-acoes">
+        <a class="o-btn o-btn-primary" href="/restaurante/{{ f.id }}/conta">Receber</a>
+        <a class="o-btn o-btn-secondary" href="/restaurante/{{ f.id }}/conferencia?auto=1" target="_blank" rel="noopener">Conferência</a>
+        {% if f.pode_fechar %}
+        <form method="post" action="/restaurante/caixa/{{ f.id }}/fechar"><button class="o-btn o-btn-secondary" type="submit">Fechar</button></form>
+        {% endif %}
+      </footer>
+    </article>
+    {% else %}
+    <p class="o-muted" id="cx-vazio">Nenhuma comanda aberta. Bom descanso.</p>
+    {% endfor %}
+  </div>
+</div>
+<script src="/static/restaurante_atalhos.js?v=20" defer></script>
+<script src="/static/restaurante_caixa.js?v=20" defer></script>
+{% endblock %}

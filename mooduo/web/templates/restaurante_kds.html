@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Tela da cozinha{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="/static/restaurante.css?v=15">
+<link rel="stylesheet" href="/static/restaurante.css?v=20">
 <div class="o-control-panel">
   <div class="o-cp-left">
     {{ ui.breadcrumbs([('Comandas', '/restaurante'), ('Tela da cozinha', None)]) }}
@@ -20,6 +20,17 @@
   <div class="kds-quadro" id="kds-quadro" data-estacao="{{ estacao }}" aria-live="polite"></div>
   <p class="o-muted kds-vazio" id="kds-vazio" hidden>Nenhum pedido na cozinha agora.</p>
 </div>
-<script src="/static/restaurante_atalhos.js?v=15" defer></script>
-<script src="/static/restaurante_kds.js?v=15" defer></script>
+<dialog class="o-dialog kds-receita" id="kds-receita" aria-label="Receita do prato">
+  <form method="dialog">
+    <h3 id="kds-r-titulo"></h3>
+    <p class="o-muted" id="kds-r-tempo"></p>
+    <img id="kds-r-foto" class="kds-r-foto" alt="Foto da montagem" hidden>
+    <section id="kds-r-pre" hidden><h4>Pré-preparo</h4><p class="kds-r-texto"></p></section>
+    <section id="kds-r-preparo" hidden><h4>Modo de preparo</h4><p class="kds-r-texto"></p></section>
+    <section id="kds-r-montagem" hidden><h4>Montagem do prato</h4><p class="kds-r-texto"></p></section>
+    <button class="o-btn o-btn-primary o-btn-lg">Fechar (Esc)</button>
+  </form>
+</dialog>
+<script src="/static/restaurante_atalhos.js?v=20" defer></script>
+<script src="/static/restaurante_kds.js?v=20" defer></script>
 {% endblock %}

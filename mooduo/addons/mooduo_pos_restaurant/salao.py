@@ -10,6 +10,7 @@ from __future__ import annotations
 import secrets
 from decimal import Decimal
 
+from mooduo import clock
 from mooduo.orm import Filter
 
 from .servico import (
@@ -18,6 +19,7 @@ from .servico import (
     abrir_comanda,
     adicionar_item,
     avisar_kds,
+    etiquetas_do_item,
     item_disponivel_agora,
 )
 
@@ -50,8 +52,12 @@ def cardapio_disponivel(env) -> list[tuple[str, list[dict]]]:
                    for m in env["rest.modificador"].search(Filter.and_(Filter.eq("grupo_id", g.id), Filter.eq("ativo", True)),
                                                            order="sequencia, nome", limit=100)]
             grupos.append({"id": g.id, "nome": g.nome, "minimo": g.minimo, "maximo": g.maximo, "opcoes": ops})
+        et = etiquetas_do_item(it)
         itens.append({"id": it.id, "nome": it.nome, "preco": it.preco, "descricao": it.descricao or "",
-                      "categoria": cats.get(it.categoria_id, "Sem categoria"), "grupos": grupos})
+                      "categoria": cats.get(it.categoria_id, "Sem categoria"), "grupos": grupos,
+                      "foto": bool(it.tem_foto), "n_fotos": it.n_fotos or 0, "v": str(getattr(it, "version", "") or ""),
+                      "tempo": it.tempo_preparo or None, "porcao": it.porcao or "", "calorias": it.calorias or None,
+                      "ingredientes": it.ingredientes or "", "contem": et["contem"], "dieta": et["dieta"], "alcool": et["alcool"]})
     ordem = list(dict.fromkeys(list(cats.values()) + ["Sem categoria"]))
     por_cat = [(c, [i for i in itens if i["categoria"] == c]) for c in ordem]
     return [(c, lista) for c, lista in por_cat if lista]
@@ -72,7 +78,8 @@ def mapa(env) -> list[dict]:
                 Filter.eq("comanda_id", c.id), Filter.eq("origem", "cliente"), Filter.eq("estado", "novo")))
         saida.append({"id": m.id, "nome": m.nome, "lugares": m.lugares, "coluna": m.coluna or 0, "linha": m.linha or 0,
                       "comanda_id": c.id if c else None, "comanda": c.nome if c else "", "total": c.total if c else Decimal("0"),
-                      "esperando": esperando})
+                      "esperando": esperando, "chamado": m.chamado_motivo if m.chamado_em else None,
+                      "chamado_min": int((clock.now() - m.chamado_em).total_seconds() // 60) if m.chamado_em else 0})
     # sem posição: preenche os vazios do mapa pela ordem do nome
     ocupados = {(x["linha"], x["coluna"]) for x in saida if x["linha"] and x["coluna"]}
     livres = ((r, c) for r in range(1, 100) for c in range(1, 7) if (r, c) not in ocupados)

@@ -85,7 +85,17 @@
         achou += 1;
         var b = nó("button", "tm-item", "");
         b.type = "button";
-        b.appendChild(nó("span", null, it.nome));
+        if (it.foto) {
+          var im = document.createElement("img");
+          im.className = "tm-foto"; im.alt = ""; im.loading = "lazy";
+          im.src = "/restaurante/foto/" + it.id + "/imagem?t=1&v=" + encodeURIComponent(it.v || "");
+          b.appendChild(im);
+        }
+        var tx = nó("span", "tm-item-texto", "");
+        tx.appendChild(nó("b", null, it.nome));
+        var info = [it.tempo ? it.tempo + " min" : "", it.contem && it.contem.length ? "contém " + it.contem.join(", ") : ""].filter(Boolean).join(" · ");
+        if (info) tx.appendChild(nó("small", "o-muted", info));
+        b.appendChild(tx);
         b.appendChild(nó("span", "rest-preco", brl(it.preco)));
         b.addEventListener("click", function () { abrirItem(it); });
         box.appendChild(b);
@@ -107,6 +117,12 @@
     if (!estado.mesaId) { window.alert("Escolha a mesa primeiro."); return; }
     itemAtual = it;
     el("tm-item-nome").textContent = it.nome + " · " + brl(it.preco);
+    var f = el("tm-item-foto");
+    f.hidden = !it.foto;
+    if (it.foto) f.src = "/restaurante/foto/" + it.id + "/imagem?v=" + encodeURIComponent(it.v || "");
+    var det = [it.descricao, it.contem && it.contem.length ? "Contém: " + it.contem.join(", ") + "." : "",
+               it.dieta && it.dieta.length ? it.dieta.join(", ") + "." : "", it.alcool ? "Contém álcool (+18)." : ""].filter(Boolean).join(" ");
+    el("tm-item-info").textContent = det;
     el("tm-item-qtd").value = "1";
     el("tm-item-obs").value = "";
     el("tm-item-erro").hidden = true;

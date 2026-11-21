@@ -48,8 +48,15 @@
     c.appendChild(el("p", "kds-prato", i.quantidade + "× " + i.descricao));
     if (i.modificadores.length) c.appendChild(el("p", "kds-mods", i.modificadores.join(", ")));
     if (i.observacao) c.appendChild(el("p", "kds-obs", "Obs.: " + i.observacao));
+    if (i.alergenos && i.alergenos.length) c.appendChild(el("p", "kds-alerg", "Contém: " + i.alergenos.join(", ")));
     var rod = el("footer", "kds-acoes");
     rod.appendChild(el("span", "o-badge", ESTADO[i.estado] || i.estado));
+    if (i.receita) {
+      var rb = el("button", "o-btn o-btn-link", "Receita");
+      rb.type = "button";
+      rb.addEventListener("click", function (ev) { ev.stopPropagation(); receita(i); });
+      rod.appendChild(rb);
+    }
     if (i.estado === "enviado") {
       rod.appendChild(botao("Iniciar", "iniciar", i.id, "o-btn-secondary"));
       rod.appendChild(botao("Pronto", "pronto", i.id, "o-btn-primary"));
@@ -61,6 +68,22 @@
     }
     c.appendChild(rod);
     return c;
+  }
+
+  function receita(i) {
+    var r = i.receita, d = document.getElementById("kds-receita");
+    if (!r || !d) return;
+    document.getElementById("kds-r-titulo").textContent = i.descricao;
+    document.getElementById("kds-r-tempo").textContent = r.tempo ? "Tempo de preparo: " + r.tempo + " min" : "";
+    [["kds-r-pre", r.pre], ["kds-r-preparo", r.preparo], ["kds-r-montagem", r.montagem]].forEach(function (par) {
+      var bloco = document.getElementById(par[0]);
+      bloco.hidden = !par[1];
+      bloco.querySelector("p").textContent = par[1] || "";
+    });
+    var foto = document.getElementById("kds-r-foto");
+    foto.hidden = !r.foto;
+    if (r.foto) foto.src = "/restaurante/foto/" + r.item_id + "/preparo?v=" + encodeURIComponent(r.v || "");
+    d.showModal();
   }
 
   function cartoes() { return Array.prototype.slice.call(quadro.querySelectorAll(".kds-cartao")); }
@@ -161,6 +184,8 @@
       { tecla: "2", descricao: "Estação: cozinha", fn: function () { irParaEstacao(1); } },
       { tecla: "3", descricao: "Estação: bar", fn: function () { irParaEstacao(2); } },
       { tecla: "4", descricao: "Estação: sobremesa", fn: function () { irParaEstacao(3); } },
+      { tecla: "r", descricao: "Ver a receita do pedido escolhido (preparo, montagem e foto)", curto: "receita", dica: true, fn: function () {
+          var i = atual(); if (i && i.receita) receita(i); } },
       { tecla: "Escape", descricao: "Tirar a escolha do pedido", curto: "limpar", dica: true, fn: function () {
           selecionado = null; marcar(); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } },
     ]);

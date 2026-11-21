@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Fotos — {{ item.nome }}{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/restaurante.css?v=20">{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Itens do cardápio', '/restaurante/itens'), (item.nome, '/restaurante/itens/' ~ item.id), ('Fotos', None)]) }}
+  </div>
+</div>
+<div class="o-content rest-pagina" data-voltar="/restaurante/itens/{{ item.id }}">
+  <p class="o-muted">Toque em <b>Tirar foto</b> para usar a câmera do celular ou em <b>Escolher</b> para pegar do aparelho. A foto é endireitada e reduzida
+    sozinha. O cardápio do cliente usa as três primeiras; a foto da montagem é só para a cozinha seguir.</p>
+  <div class="ft-grade">
+    {% for s in slots %}
+    <section class="ft-slot {{ 'ft-interna' if s.interna }}" aria-label="{{ s.rotulo }}">
+      <h3>{{ s.rotulo }}</h3>
+      <div class="ft-previa">
+        {% if s.tem %}<img src="/restaurante/foto/{{ item.id }}/{{ s.chave }}?v={{ versao }}" alt="{{ s.rotulo }}" loading="lazy">
+        {% else %}<span class="o-muted">Sem foto</span>{% endif %}
+      </div>
+      <form method="post" action="/restaurante/itens/{{ item.id }}/fotos/{{ s.chave }}" enctype="multipart/form-data" class="ft-form">
+        <label class="o-btn o-btn-primary ft-botao">Tirar foto
+          <input type="file" name="foto" accept="image/*" capture="environment" data-auto hidden></label>
+        <label class="o-btn o-btn-secondary ft-botao">{{ 'Trocar' if s.tem else 'Escolher' }}
+          <input type="file" name="foto" accept="image/*" data-auto hidden></label>
+      </form>
+      {% if s.tem %}
+      <form method="post" action="/restaurante/itens/{{ item.id }}/fotos/{{ s.chave }}/remover"><button class="o-btn o-btn-link" type="submit">Remover</button></form>
+      {% endif %}
+    </section>
+    {% endfor %}
+  </div>
+</div>
+<script>
+  /* Enviar assim que a foto é escolhida: no celular são dois toques, sem botão "salvar". */
+  document.querySelectorAll("input[data-auto]").forEach(function (i) {
+    i.addEventListener("change", function () { if (i.files.length) i.form.submit(); });
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && !e.defaultPrevented) location.href = document.querySelector("[data-voltar]").dataset.voltar;
+  });
+</script>
+{% endblock %}

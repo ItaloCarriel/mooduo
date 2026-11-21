@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Terminal do garçom{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="/static/restaurante.css?v=15">
+<link rel="stylesheet" href="/static/restaurante.css?v=20">
 <div class="o-control-panel">
   <div class="o-cp-left">
     {{ ui.breadcrumbs([('Comandas', '/restaurante'), ('Terminal do garçom', None)]) }}
@@ -31,6 +31,8 @@
 <dialog id="tm-dialogo" class="o-dialog">
   <form method="dialog" id="tm-form-item">
     <h3 id="tm-item-nome"></h3>
+    <img id="tm-item-foto" class="tm-item-foto" alt="" hidden>
+    <p class="o-muted" id="tm-item-info"></p>
     <div id="tm-item-grupos"></div>
     <label for="tm-item-qtd">Quantidade</label>
     <div class="tm-qtd">
@@ -47,6 +49,6 @@
     </footer>
   </form>
 </dialog>
-<script src="/static/restaurante_atalhos.js?v=15" defer></script>
-<script src="/static/restaurante_terminal.js?v=15" defer></script>
+<script src="/static/restaurante_atalhos.js?v=20" defer></script>
+<script src="/static/restaurante_terminal.js?v=20" defer></script>
 {% endblock %}

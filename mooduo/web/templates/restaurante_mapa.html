@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Mapa do salão{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="/static/restaurante.css?v=15">
+<link rel="stylesheet" href="/static/restaurante.css?v=20">
 <div class="o-control-panel">
   <div class="o-cp-left">
     {{ ui.breadcrumbs([('Comandas', '/restaurante'), ('Mapa do salão', None)]) }}
@@ -22,8 +22,10 @@
         <strong>{{ m.nome }}</strong>
         <span>{{ m.lugares }} lugares</span>
         {% if m.comanda_id %}<span class="mapa-total">{{ m.total|brl }}</span><span class="o-muted">{{ m.comanda }}</span>{% else %}<span class="o-muted">Livre</span>{% endif %}
+        {% if m.chamado %}<span class="o-badge o-badge-warn mapa-chama">{{ 'Pediu a conta' if m.chamado == 'conta' else 'Chamando' }} · {{ m.chamado_min }} min</span>{% endif %}
         {% if m.esperando %}<span class="o-badge o-badge-warn">{{ m.esperando }} pedido(s) do cliente</span>{% endif %}
       </button>
+      {% if m.chamado %}<button type="submit" class="o-btn o-btn-primary mapa-atendido" formaction="/restaurante/mapa/mesa/{{ m.id }}/atendido">Atendido</button>{% endif %}
     </form>
     {% endfor %}
   </div>
@@ -31,6 +33,6 @@
   <p class="o-muted">Nenhuma mesa cadastrada. Cadastre em Restaurante › Mesas.</p>
   {% endif %}
 </div>
-<script src="/static/restaurante_atalhos.js?v=15" defer></script>
-<script src="/static/restaurante_mapa.js?v=15" defer></script>
+<script src="/static/restaurante_atalhos.js?v=20" defer></script>
+<script src="/static/restaurante_mapa.js?v=20" defer></script>
 {% endblock %}

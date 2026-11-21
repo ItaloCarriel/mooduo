@@ -86,7 +86,9 @@ def dados_do_terminal(env) -> dict:
     mesas = [{"id": str(m["id"]), "nome": m["nome"], "lugares": m["lugares"], "ocupada": bool(m["comanda_id"]),
               "comanda": m["comanda"], "linha": m["linha"], "coluna": m["coluna"]} for m in SL.mapa(env)]
     cardapio = [{"categoria": cat, "itens": [
-        {"id": str(i["id"]), "nome": i["nome"], "preco": _s(i["preco"]), "descricao": i["descricao"],
+        {"id": str(i["id"]), "nome": i["nome"], "preco": _s(i["preco"]), "descricao": i["descricao"], "foto": i["foto"],
+         "v": i["v"], "tempo": i["tempo"], "porcao": i["porcao"], "calorias": i["calorias"], "contem": i["contem"],
+         "dieta": i["dieta"], "alcool": i["alcool"],
          "grupos": [{"id": str(g["id"]), "nome": g["nome"], "minimo": g["minimo"], "maximo": g["maximo"],
                      "opcoes": [{"id": str(o["id"]), "nome": o["nome"], "extra": _s(o["extra"])} for o in g["opcoes"]]}
                     for g in i["grupos"]]} for i in lista]} for cat, lista in SL.cardapio_disponivel(env)]

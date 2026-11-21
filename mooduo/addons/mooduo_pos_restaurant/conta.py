@@ -145,3 +145,30 @@ def cancelar_pagamento(env, pagamento_id) -> None:
     if p.estado == "pago":
         raise RestauranteErro("Este pagamento já foi recebido e não pode ser cancelado aqui.")
     p.write({"estado": "cancelado"})
+
+
+_ROTULO_FORMA = {"dinheiro": "Dinheiro", "cartao_credito": "Cartão de crédito", "cartao_debito": "Cartão de débito",
+                 "pix": "Pix", "online": "Pago no aplicativo"}
+
+
+def dados_da_conferencia(env, comanda_id) -> dict:
+    """Tudo o que a folha de conferência mostra ao cliente: itens, taxa, total e o que já foi pago."""
+    c = env["rest.comanda"].browse([comanda_id])
+    if not c:
+        raise RestauranteErro("Comanda não encontrada nesta empresa.")
+    resumo = conta(env, comanda_id)
+    mesa = env["rest.mesa"].browse([c.mesa_id]) if c.mesa_id else None
+    empresa = env["core.company"].browse([env.company_id])
+    itens = [{"quantidade": f"{i.quantidade.normalize():f}", "descricao": i.descricao, "unitario": i.preco_unitario,
+              "subtotal": i.subtotal, "modificadores": [m.get("nome", "") for m in (i.modificadores or [])],
+              "observacao": i.observacao or ""}
+             for i in env["rest.comanda_item"].search(Filter.eq("comanda_id", comanda_id), order="sequencia, id", limit=500)
+             if i.estado != "cancelado"]
+    pagamentos = [{"forma": _ROTULO_FORMA.get(p.forma, p.forma), "pessoa": p.pessoa or "", "valor": p.valor, "estado": p.estado}
+                  for p in _pagamentos(env, comanda_id) if p.estado != "cancelado"]
+    return {"id": c.id, "comanda": c.nome, "tipo": c.tipo, "mesa": mesa.nome if mesa else "", "cliente": c.cliente_nome or "",
+            "aberta_em": c.aberta_em, "agora": clock.now(), "empresa": empresa.nome_fantasia or empresa.razao_social,
+            "cnpj": getattr(empresa, "cnpj", None) or "", "itens": itens, "pagamentos": pagamentos,
+            "subtotal": resumo["subtotal"], "taxa_pct": resumo["taxa_pct"], "taxa": resumo["taxa"], "total": resumo["total"],
+            "restante": resumo["restante"], "pago": resumo["pago"]}
+

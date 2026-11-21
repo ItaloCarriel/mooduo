@@ -52,6 +52,8 @@
         var a = document.activeElement; if (a && a.tagName === "SUMMARY") a.click(); } },
     { tecla: "Enter", ctrl: true, descricao: "Enviar à cozinha", curto: "enviar", dica: true, digitando: true, fn: function () {
         var f = document.getElementById("lc-enviar"); if (f) f.submit(); } },
+    { tecla: "i", descricao: "Imprimir a conferência para o cliente", curto: "imprimir", dica: true, fn: function () {
+        var l = document.querySelector('a[href*="/conferencia"]'); if (l) window.open(l.href, "_blank", "noopener"); } },
     { tecla: "Escape", descricao: "Fechar o prato aberto ou voltar à comanda", curto: "voltar", dica: true, digitando: true, fn: function () {
         var aberto = document.querySelector(".rest-item[open]");
         if (busca.value) { busca.value = ""; filtrar(); return; }

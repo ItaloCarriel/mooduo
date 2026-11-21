@@ -34,6 +34,8 @@
           if (form.reportValidity()) form.submit(); } },
     ]);
   }
+  atalhos.push({ tecla: "i", descricao: "Imprimir a conferência para o cliente", curto: "imprimir", dica: true, fn: function () {
+      var l = document.querySelector('a[href*="/conferencia"]'); if (l) window.open(l.href, "_blank", "noopener"); } });
   RestAtalhos.registrar(atalhos);
   if (valor) { valor.focus(); valor.select(); }
 })();

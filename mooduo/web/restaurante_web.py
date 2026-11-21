@@ -43,7 +43,8 @@ def botoes(rec) -> list[dict]:
         return []
     base = f"/restaurante/{rec.id}"
     if rec.estado == "fechada":
-        out = [{"url": base + "/conta", "label": "Conta e pagamento", "method": "get"}]
+        out = [{"url": base + "/conferencia", "label": "Imprimir conferência", "method": "get"},
+               {"url": base + "/conta", "label": "Conta e pagamento", "method": "get"}]
         if not rec.movimento_id:
             out.insert(0, {"url": base + "/faturar", "label": "Gerar fatura", "primary": True,
                            "confirm": "Cria o pedido e a fatura do consumidor final (sem a taxa de serviço).",
@@ -60,6 +61,7 @@ def botoes(rec) -> list[dict]:
     return [
         {"url": base + "/lancar", "label": "Lançar itens", "method": "get", "primary": True},
         {"url": base + "/enviar", "label": "Enviar à cozinha"},
+        {"url": base + "/conferencia?auto=1", "label": "Imprimir conferência", "method": "get"},
         {"url": base + "/conta", "label": "Conta e pagamento", "method": "get"},
         {"url": base + "/fechar", "label": "Fechar",
          "confirm": "Só fecha se todos os itens já foram entregues.", "confirm_title": "Fechar a comanda?"},
@@ -236,6 +238,24 @@ def _volta_conta(request, rid, fn, ok):
         return RedirectResponse(f"/restaurante/{rid}/conta", status_code=303)
     toast(request, "success", ok)
     return RedirectResponse(f"/restaurante/{rid}/conta", status_code=303)
+
+
+@router.get("/restaurante/{rid}/conferencia", response_class=HTMLResponse)
+def conferencia(request: Request, rid: uuid.UUID, formato: str = "termica", auto: int = 0):
+    """Folha para o cliente conferir o pedido antes de pagar e fechar (bobina de 80 mm ou A4)."""
+    env_of, _fe, load_context, _render, toast = _web()
+    ctx = load_context(request)
+    from .app import templates
+
+    with env_of(ctx) as env:
+        try:
+            d = CT.dados_da_conferencia(env, rid)
+        except RestauranteErro as exc:
+            toast(request, "error", str(exc))
+            return RedirectResponse("/restaurante", status_code=303)
+    return templates.TemplateResponse(request, "restaurante_conferencia.html",
+                                      {"request": request, "d": d, "formato": "a4" if formato == "a4" else "termica",
+                                       "auto": bool(auto)})
 
 
 @router.post("/restaurante/{rid}/conta/taxa")

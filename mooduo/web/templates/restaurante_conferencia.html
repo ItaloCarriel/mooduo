@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conferência {{ d.comanda }}</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #eef0f2; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #111; }
+  .barra { position: sticky; top: 0; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 10px 16px; background: #fff; border-bottom: 1px solid #d1d5db; }
+  .barra a, .barra button { min-height: 44px; padding: 8px 16px; border-radius: 8px; border: 1px solid #8c9097; background: #fff; color: #111; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; display: inline-flex; align-items: center; }
+  .barra .principal { background: #0b6b57; border-color: #0b6b57; color: #fff; }
+  .barra a:focus-visible, .barra button:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
+  .barra .sel { background: #e2f0ec; border-color: #0b6b57; }
+  .barra .principal kbd { background: rgba(255, 255, 255, .22); border-color: rgba(255, 255, 255, .6); color: #fff; margin-left: 8px; }
+  .barra a kbd { margin-left: 8px; }
+  .barra .dica { margin-left: auto; color: #4b5563; font-size: 13px; }
+  kbd { padding: 1px 6px; display: inline-block; border: 1px solid #9ca3af; border-bottom-width: 2px; border-radius: 5px; background: #f3f4f6; font: 600 12px ui-monospace, Consolas, monospace; }
+  .folha { background: #fff; margin: 16px auto; padding: 16px; box-shadow: 0 1px 6px rgba(0, 0, 0, .15); }
+  .termica .folha { width: 80mm; font-size: 12px; font-family: ui-monospace, "Courier New", monospace; }
+  .a4 .folha { width: 210mm; max-width: 100%; padding: 18mm; font-size: 14px; }
+  h1 { font-size: 1.15em; margin: 0 0 2px; text-align: center; }
+  .centro { text-align: center; }
+  .sub { color: #374151; margin: 0; text-align: center; }
+  hr { border: 0; border-top: 1px dashed #6b7280; margin: 8px 0; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-weight: 700; border-bottom: 1px solid #111; padding: 2px 6px 2px 0; }
+  td { padding: 3px 6px 3px 0; vertical-align: top; }
+  th:last-child, td:last-child { padding-right: 0; }
+  .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; padding-left: 8px; }
+  th.num { text-align: right; }
+  td.qtd { width: 2.2em; text-align: left; white-space: nowrap; }
+  .mods { color: #374151; font-size: .92em; padding-left: 12px; }
+  .total td { font-weight: 700; border-top: 1px solid #111; font-size: 1.15em; padding-top: 5px; }
+  .falta td { font-weight: 700; }
+  .aviso { text-align: center; font-size: .9em; margin: 8px 0 0; }
+  .assina { margin-top: 28px; border-top: 1px solid #111; text-align: center; padding-top: 2px; font-size: .9em; }
+  .cancelado { text-decoration: line-through; color: #6b7280; }
+  @page { margin: 4mm; }
+  .termica { --pagina: 80mm; }
+  @media print {
+    body { background: #fff; }
+    .barra { display: none !important; }
+    .folha { margin: 0 auto; box-shadow: none; padding: 0; }
+    .termica .folha { width: 72mm; }
+    .a4 .folha { padding: 0; width: auto; }
+  }
+</style>
+</head>
+<body class="{{ formato }}" data-auto="{{ '1' if auto else '0' }}" data-voltar="/restaurante/{{ d.id }}/conta">
+<div class="barra">
+  <button type="button" class="principal" id="cf-imprimir">Imprimir <kbd>Enter</kbd></button>
+  <a href="/restaurante/{{ d.id }}/conferencia?formato=termica" class="{{ 'sel' if formato == 'termica' }}">Bobina 80 mm <kbd>T</kbd></a>
+  <a href="/restaurante/{{ d.id }}/conferencia?formato=a4" class="{{ 'sel' if formato == 'a4' }}">Folha A4 <kbd>A</kbd></a>
+  <a href="/restaurante/{{ d.id }}/conta" id="cf-voltar">Voltar à conta <kbd>Esc</kbd></a>
+  <span class="dica">Mostre ao cliente para conferir antes de pagar e fechar.</span>
+</div>
+<main class="folha" aria-label="Conferência do pedido">
+  <h1>{{ d.empresa }}</h1>
+  {% if d.cnpj %}<p class="sub">CNPJ {{ d.cnpj }}</p>{% endif %}
+  <p class="sub"><b>CONFERÊNCIA DO PEDIDO</b></p>
+  <hr>
+  <table>
+    <tr><td>Comanda</td><td class="num"><b>{{ d.comanda }}</b></td></tr>
+    <tr><td>{{ 'Mesa' if d.tipo == 'salao' else ('Retirada' if d.tipo == 'retirada' else 'Delivery') }}</td><td class="num">{{ d.mesa or d.cliente or '—' }}</td></tr>
+    {% if d.mesa and d.cliente %}<tr><td>Cliente</td><td class="num">{{ d.cliente }}</td></tr>{% endif %}
+    <tr><td>Aberta em</td><td class="num">{{ d.aberta_em|dt }}</td></tr>
+    <tr><td>Impressa em</td><td class="num">{{ d.agora|dt }}</td></tr>
+  </table>
+  <hr>
+  <table>
+    <thead><tr><th>Qtd</th><th>Item</th><th class="num">Unit.</th><th class="num">Total</th></tr></thead>
+    <tbody>
+      {% for i in d.itens %}
+      <tr>
+        <td class="qtd">{{ i.quantidade }}×</td>
+        <td>{{ i.descricao }}</td>
+        <td class="num">{{ i.unitario|brl }}</td>
+        <td class="num">{{ i.subtotal|brl }}</td>
+      </tr>
+      {% if i.modificadores %}<tr><td></td><td colspan="3" class="mods">{{ i.modificadores|join(', ') }}</td></tr>{% endif %}
+      {% if i.observacao %}<tr><td></td><td colspan="3" class="mods">Obs.: {{ i.observacao }}</td></tr>{% endif %}
+      {% else %}
+      <tr><td colspan="4" class="centro">Nenhum item na comanda.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <hr>
+  <table>
+    <tr><td>Itens</td><td class="num">{{ d.subtotal|brl }}</td></tr>
+    {% if d.taxa_pct|float > 0 %}<tr><td>Taxa de serviço ({{ d.taxa_pct|float|round(1) }}%)</td><td class="num">{{ d.taxa|brl }}</td></tr>{% endif %}
+    <tr class="total"><td>TOTAL</td><td class="num">{{ d.total|brl }}</td></tr>
+    {% for p in d.pagamentos %}
+    <tr><td>{{ p.forma }}{% if p.pessoa %} · {{ p.pessoa }}{% endif %}{% if p.estado == 'pendente' %} (aguardando){% endif %}</td><td class="num">{{ p.valor|brl }}</td></tr>
+    {% endfor %}
+    {% if d.pagamentos %}<tr class="falta"><td>Falta pagar</td><td class="num">{{ d.restante|brl }}</td></tr>{% endif %}
+  </table>
+  {% if d.taxa_pct|float > 0 %}<p class="aviso">A taxa de serviço é opcional: peça ao garçom para retirá-la, se preferir.</p>{% endif %}
+  <p class="aviso">Confira os itens e os valores. Este papel não é documento fiscal.</p>
+  <div class="assina">Conferido pelo cliente</div>
+</main>
+<script src="/static/restaurante_conferencia.js?v=14" defer></script>
+</body>
+</html>

@@ -100,3 +100,27 @@ kbd { display: inline-block; min-width: 22px; text-align: center; padding: 1px 6
 @media (hover: none), (pointer: coarse) { .rest-atalhos { display: none; } .rest-pagina { padding-bottom: 32px; } }
 .rest-ajuda-tabela { border-collapse: collapse; margin: 8px 0 12px; }
 .rest-ajuda-tabela td { padding: 5px 16px 5px 0; vertical-align: baseline; }
+
+/* ---- campos no padrão do sistema (borda do tema, cantos, foco), com altura de toque ---- */
+.rest-pagina input:not([type=checkbox]):not([type=radio]):not([type=hidden]), .rest-pagina select, .rest-pagina textarea,
+.tm-campo, dialog.o-dialog input:not([type=checkbox]):not([type=radio]), dialog.o-dialog select, dialog.o-dialog textarea,
+.mesa-publica input:not([type=checkbox]):not([type=radio]):not([type=hidden]), .mesa-publica select {
+  width: 100%; min-height: 44px; padding: 8px 12px; font: inherit; font-size: 16px; color: var(--mooduo-text, #1f2937);
+  background: var(--mooduo-surface, #fff); border: 1px solid var(--mooduo-border-strong, #8c9097);
+  border-radius: var(--mooduo-radius, 8px); box-sizing: border-box; margin: 2px 0 10px; appearance: auto;
+}
+.rest-pagina input:hover, .rest-pagina select:hover, .rest-pagina textarea:hover, .tm-campo:hover,
+dialog.o-dialog input:hover, dialog.o-dialog select:hover { border-color: var(--mooduo-text-muted, #5f6368); }
+.rest-pagina input:focus, .rest-pagina select:focus, .rest-pagina textarea:focus, .tm-campo:focus,
+dialog.o-dialog input:focus, dialog.o-dialog select:focus, .mesa-publica input:focus, .mesa-publica select:focus {
+  outline: 0; border-color: var(--mooduo-primary, #0b6b57); box-shadow: 0 0 0 3px var(--mooduo-primary-soft, #e2f0ec);
+}
+.rest-pagina input:disabled, .rest-pagina select:disabled { background: var(--mooduo-surface-sunken, #f3f4f6); color: var(--mooduo-text-muted, #6b7280); }
+.rest-pagina label, dialog.o-dialog label, .mesa-publica label { font-weight: 500; font-size: 14px; }
+.rest-pagina label:has(> input[type=radio]), .rest-pagina label:has(> input[type=checkbox]),
+dialog.o-dialog label:has(> input[type=radio]), dialog.o-dialog label:has(> input[type=checkbox]),
+.mesa-publica label:has(> input[type=radio]), .mesa-publica label:has(> input[type=checkbox]) { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 400; font-size: 16px; }
+input[type=radio], input[type=checkbox] { accent-color: var(--mooduo-primary, #0b6b57); width: 20px; height: 20px; flex: none; }
+.tm-qtd input { margin: 0; }
+.rest-linha > input, .rest-linha > select { width: auto; margin: 0; }
+.rest-linha select { min-width: 110px; }

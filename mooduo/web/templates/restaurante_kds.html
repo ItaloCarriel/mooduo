@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Tela da cozinha{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="/static/restaurante.css?v=11">
+<link rel="stylesheet" href="/static/restaurante.css?v=13">
 <div class="o-control-panel">
   <div class="o-cp-left">
     {{ ui.breadcrumbs([('Comandas', '/restaurante'), ('Tela da cozinha', None)]) }}
@@ -20,6 +20,6 @@
   <div class="kds-quadro" id="kds-quadro" data-estacao="{{ estacao }}" aria-live="polite"></div>
   <p class="o-muted kds-vazio" id="kds-vazio" hidden>Nenhum pedido na cozinha agora.</p>
 </div>
-<script src="/static/restaurante_atalhos.js?v=12" defer></script>
-<script src="/static/restaurante_kds.js?v=10" defer></script>
+<script src="/static/restaurante_atalhos.js?v=13" defer></script>
+<script src="/static/restaurante_kds.js?v=13" defer></script>
 {% endblock %}

@@ -1281,3 +1281,83 @@ def test_conta_e_lancar_tem_os_ganchos_dos_atalhos(make_env):
                        "restaurante_conta.js", "D dinheiro"):
             assert trecho in conta, trecho
         c.post(f"/restaurante/{cmd_id}/cancelar")
+
+
+# ---------------------------------------------------------------- conferência impressa do pedido
+def test_dados_da_conferencia_trazem_itens_taxa_total_e_pagamentos(make_env):
+    from mooduo.addons.mooduo_pos_restaurant import conta as CT
+
+    with make_env("A") as env:
+        item, ids, (bacon, ovo, queijo) = _hamburguer(env, "Burger conf")
+        suco = env["rest.item"].create({"nome": "Suco conf", "preco": "8", "estacao": "bar"})
+        mesa = _mesa(env, "CF1")
+        cmd = R.abrir_comanda(env, mesa_id=mesa.id, cliente_nome="Dona Rita")
+        R.adicionar_item(env, cmd.id, item.id, quantidade=2, modificadores=[ids["Ao ponto"], bacon.id], observacao="bem quente")
+        cancelado = R.adicionar_item(env, cmd.id, suco.id)
+        R.adicionar_item(env, cmd.id, suco.id, quantidade=3)
+        R.cancelar_item(env, cancelado.id)
+        d = CT.dados_da_conferencia(env, cmd.id)
+        assert d["comanda"] == cmd.nome and d["mesa"] == "CF1" and d["cliente"] == "Dona Rita" and d["tipo"] == "salao"
+        assert [(i["quantidade"], i["descricao"]) for i in d["itens"]] == [("2", "Burger conf"), ("3", "Suco conf")]   # o cancelado não entra
+        assert d["itens"][0]["modificadores"] == ["Ao ponto", "Bacon"] and d["itens"][0]["observacao"] == "bem quente"
+        assert d["itens"][0]["unitario"] == D("34.50") and d["itens"][0]["subtotal"] == D("69.00")
+        assert d["subtotal"] == D("93.00") and d["taxa_pct"] == D("10") and d["taxa"] == D("9.30") and d["total"] == D("102.30")
+        assert d["pagamentos"] == [] and d["restante"] == D("102.30") and d["empresa"] and d["agora"] is not None
+        CT.registrar_pagamento(env, cmd.id, "dinheiro", "50", pessoa="Rita")
+        CT.registrar_pagamento(env, cmd.id, "cartao_credito", "10")
+        d = CT.dados_da_conferencia(env, cmd.id)
+        assert [(p["forma"], p["pessoa"], p["valor"]) for p in d["pagamentos"]] == [("Dinheiro", "Rita", D("50.00")),
+                                                                                  ("Cartão de crédito", "", D("10.00"))]
+        assert d["pago"] == D("60.00") and d["restante"] == D("42.30")
+        with pytest.raises(R.RestauranteErro, match="não encontrada"):
+            CT.dados_da_conferencia(env, uuid.uuid4())
+
+
+def test_conferencia_impressa_pagina_formatos_botoes_e_atalho():
+    import datetime as dt
+
+    from fastapi.testclient import TestClient
+
+    from mooduo import db
+    from mooduo.seed import ADMIN_PASSWORD
+    from mooduo.web.app import app
+
+    with db.init_pool().connection() as conn:
+        cid = conn.execute("SELECT company_id FROM core_user WHERE login = 'admin'").fetchone()[0]
+    suf = dt.datetime.now().strftime("%H%M%S%f")
+    with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
+        item = env["rest.item"].create({"nome": f"Prato conferir {suf}", "preco": "21.50"})
+        cmd = R.abrir_comanda(env, tipo="retirada", cliente_nome=f"Cli {suf}")
+        R.adicionar_item(env, cmd.id, item.id, quantidade=2, observacao="sem gelo")
+        cmd_id = str(cmd.id)
+    with TestClient(app) as c:
+        assert c.get(f"/restaurante/{cmd_id}/conferencia", follow_redirects=False).status_code in (303, 307)   # exige login
+        assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
+        pag = c.get(f"/restaurante/{cmd_id}/conferencia")
+        assert pag.status_code == 200
+        for trecho in (f"Prato conferir {suf}", "CONFERÊNCIA DO PEDIDO", "R$ 43,00", "Obs.: sem gelo", "não é documento fiscal",
+                       "Conferido pelo cliente", f"Cli {suf}", "Imprimir", "restaurante_conferencia.js"):
+            assert trecho in pag.text, trecho
+        assert 'class="termica"' in pag.text and 'data-auto="0"' in pag.text
+        assert 'class="a4"' in c.get(f"/restaurante/{cmd_id}/conferencia?formato=a4").text
+        assert 'class="termica"' in c.get(f"/restaurante/{cmd_id}/conferencia?formato=qualquer").text    # formato inválido volta ao padrão
+        assert 'data-auto="1"' in c.get(f"/restaurante/{cmd_id}/conferencia?auto=1").text
+        assert "@media print" in pag.text and "@page" in pag.text and "80mm" in pag.text
+        assert "Imprimir conferência" in c.get(f"/restaurante/{cmd_id}").text                           # botão na comanda
+        assert "/conferencia" in c.get(f"/restaurante/{cmd_id}/conta").text and "/conferencia" in c.get(f"/restaurante/{cmd_id}/lancar").text
+        assert "Imprimir a conferência" in c.get("/static/restaurante_conta.js").text                   # atalho I
+        assert "Imprimir a conferência" in c.get("/static/restaurante_lancar.js").text
+        assert c.get(f"/restaurante/{uuid.uuid4()}/conferencia", follow_redirects=True).status_code == 200
+        c.post(f"/restaurante/{cmd_id}/cancelar")
+
+
+def test_campos_das_telas_seguem_o_padrao_do_sistema():
+    from fastapi.testclient import TestClient
+
+    from mooduo.web.app import app
+
+    with TestClient(app) as c:
+        css = c.get("/static/restaurante.css").text
+        assert "var(--mooduo-border-strong" in css and "var(--mooduo-radius" in css          # borda e cantos do tema
+        assert "var(--mooduo-primary-soft" in css and "box-shadow: 0 0 0 3px" in css          # foco igual em todos os campos
+        assert "dialog.o-dialog input" in css and ".mesa-publica input" in css and ".tm-campo" in css

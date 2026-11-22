@@ -217,6 +217,7 @@ async def lifespan(app: FastAPI):
         garantir_fiscal(conn)
         garantir_sincronizacao_financeiro(conn)
         garantir_parceiros_do_sistema(conn)
+        _garantir_grupos_de_acesso(conn)
     stop = threading.Event()
     if settings.scheduler_interval_seconds > 0:
         threading.Thread(target=_scheduler_loop, args=(settings.scheduler_interval_seconds, stop), daemon=True).start()
@@ -273,6 +274,18 @@ async def _http_error(request: Request, exc: StarletteHTTPException):
         return await http_exception_handler(request, exc)
     return HTMLResponse(error_page(rc["request_id"], exc.status_code), status_code=exc.status_code,
                         headers=getattr(exc, "headers", None))
+
+
+@app.exception_handler(AccessError)
+async def _sem_permissao(request: Request, exc: AccessError):
+    """Sem permissão para o cadastro (grupos de acesso): página 403 com o motivo, em vez de erro do servidor."""
+    from .errors import error_page, wants_json
+
+    texto = str(exc)
+    if wants_json(request.scope):
+        return JSONResponse({"detail": texto}, status_code=403)
+    rc = request_ctx.get() or {}
+    return HTMLResponse(error_page(rc.get("request_id") or "-", 403, texto), status_code=403)
 
 
 @app.exception_handler(NotLogged)
@@ -366,6 +379,57 @@ def sync_status(ctx: dict) -> dict:
             "pending": pending, "problems": problems}
 
 
+def _garantir_grupos_de_acesso(conn) -> None:
+    """Cada aplicativo instalado ganha o par de grupos Usuário/Administrador (e o restaurante, os papéis dele)."""
+    try:
+        from ..addons.mooduo_settings.acesso_padrao import garantir
+
+        garantir(conn, [(a["key"], a["name"]) for a in apps_for(installed_modules(conn), conn)
+                        if a["key"] not in ("sincronizacao", "configuracoes", "pdv")])
+    except Exception:  # noqa: BLE001 — nunca impede o sistema de subir
+        import logging
+
+        logging.getLogger("mooduo.acesso").warning("grupos de acesso não criados", exc_info=True)
+
+
+def _hrefs_por_modelo() -> dict:
+    """Caminho da lista de cada cadastro → modelo (o menu some quando a pessoa não pode ver aquele cadastro)."""
+    from . import records as _R
+
+    return {c["base"]: m for m, c in _R.CONFIG.items() if c.get("base")}
+
+
+def _restringir_apps(conn, user_id, apps: list[dict]) -> list[dict]:
+    """Aplicativos e menus conforme os grupos da pessoa (administrador vê tudo)."""
+    import types
+
+    from ..orm.acesso import Acesso
+
+    ac = Acesso(types.SimpleNamespace(conn=conn, user_id=user_id))
+    if ac.e_super():
+        return apps
+    base = _hrefs_por_modelo()
+
+    def pode(href) -> bool:
+        modelo = base.get(str(href).partition("?")[0])
+        return modelo is None or ac.pode(modelo, "read")
+
+    saida = []
+    for a in apps:
+        if not ac.app_visivel(a["key"]):
+            continue
+        menus = []
+        for label, href in a.get("menus", []):
+            if isinstance(href, (list, tuple)):
+                sub_ = [(sl, sh) for sl, sh in href if pode(sh)]
+                if sub_:
+                    menus.append((label, sub_))
+            elif pode(href):
+                menus.append((label, href))
+        saida.append({**a, "menus": menus} if a.get("menus") else a)
+    return saida
+
+
 def render(request: Request, name: str, ctx: dict | None, **kw):
     toast = request.session.pop("toast", None)
     data = {"request": request, "ctx": ctx, "toast": toast, **kw}
@@ -379,6 +443,7 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
         _tz.set(company_setting(ctx, "geral.fuso") or "America/Manaus")
         with db.init_pool().connection() as conn:
             data["apps"] = apps_for(installed_modules(conn), conn)
+            data["apps"] = _restringir_apps(conn, ctx["user"]["id"], data["apps"])
         if company_setting(ctx, "entrada.habilitar_conferencia") is False:
             for a in data["apps"]:
                 if a["key"] == "entrada":
@@ -558,7 +623,7 @@ def _friendly_error(exc: Exception) -> str | None:
         return "Algum campo está com formato inválido. Confira e tente de novo."
     if isinstance(exc, pgerr.InsufficientPrivilege):
         return "Você não tem acesso a essa empresa."
-    if isinstance(exc, AccessError) and str(exc).startswith("Só administradores"):
+    if isinstance(exc, AccessError) and str(exc).startswith(("Só administradores", "Você não tem permissão")):
         return str(exc)
     if isinstance(exc, AccessError):
         return "Você não tem acesso a essa empresa. Troque a empresa no topo da tela."
@@ -844,7 +909,7 @@ APPS: list[dict] = [
     {"key": "configuracoes", "name": "Configurações", "href": "/configuracoes", "module": "mooduo_settings",
      "prefixes": ("/configuracoes", "/studio"), "menus": [
          ("Configurações Gerais", "/configuracoes"),
-         ("Usuários e Empresas", [("Usuários", "/configuracoes/usuarios"), ("Empresas", "/configuracoes/empresas")]),
+         ("Usuários e Empresas", [("Usuários", "/configuracoes/usuarios"), ("Grupos de acesso", "/configuracoes/grupos"), ("Empresas", "/configuracoes/empresas")]),
          ("Pagamentos", [("Formas de pagamento", "/configuracoes/formas-pagamento"),
                          ("Condições de pagamento", "/configuracoes/condicoes-pagamento")]),
          ("Técnico", [("Sequências", "/configuracoes/sequencias"),
@@ -1573,12 +1638,14 @@ from .api_servicos import router as _api_servicos_router  # noqa: E402
 from .mensagens_web import router as _mensagens_router  # noqa: E402
 from .restaurante_web import router as _restaurante_router  # noqa: E402
 from .acesso_web import router as _acesso_router  # noqa: E402
+from .grupos_web import router as _grupos_router  # noqa: E402
 from .automacao_web import router as _automacao_router  # noqa: E402
 from .logs_web import router as _logs_router  # noqa: E402
 from .devmenu_web import router as _devmenu_router  # noqa: E402
 from .busca_web import router as _busca_router  # noqa: E402
 
 app.include_router(_clientes_router)
+app.include_router(_grupos_router)
 app.include_router(_records_router)
 app.include_router(_studio_router)
 app.include_router(_automacao_router)

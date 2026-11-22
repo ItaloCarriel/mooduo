@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Acessos de {{ usuario.nome }}{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Usuários', '/configuracoes/usuarios'), (usuario.nome, '/configuracoes/usuarios/' ~ usuario.id), ('Acessos', None)]) }}</div>
+  <div class="o-cp-center"></div>
+  <div class="o-cp-right"><a class="o-btn o-btn-secondary" href="/configuracoes/grupos">Grupos de acesso</a></div>
+</div>
+<div class="o-content">
+  <form class="o-form-sheet o-acessos" method="post" action="/configuracoes/usuarios/{{ usuario.id }}/acessos">
+    <h2>{{ usuario.nome }} <small class="o-muted mono">{{ usuario.login }}</small></h2>
+    {% if usuario.is_admin %}
+    <p class="o-alert o-alert-info">Esta pessoa é <b>administradora</b>: passa por tudo, independente do que estiver marcado aqui.</p>
+    {% endif %}
+    <p class="o-muted">Escolha, em cada aplicativo, o que a pessoa pode fazer. <b>Nenhum</b> esconde o aplicativo. <b>Administrador</b> inclui tudo do <b>Usuário</b>.
+      Os papéis (como no restaurante) acrescentam permissões e podem ser marcados juntos.</p>
+    <table class="o-acessos-tab">
+      <thead><tr><th>Aplicativo</th><th>Nível</th><th>Papéis</th></tr></thead>
+      <tbody>
+      {% for a in blocos %}
+        <tr>
+          <th scope="row">{{ a.nome }}</th>
+          <td class="o-acessos-niveis">
+            <label><input type="radio" name="nivel-{{ a.chave }}" value="" {% if not a.nivel_atual %}checked{% endif %}> Nenhum</label>
+            {% for n in a.niveis %}<label><input type="radio" name="nivel-{{ a.chave }}" value="{{ n.id }}" {% if a.nivel_atual == n.id %}checked{% endif %}> {{ n.nome }}</label>{% endfor %}
+          </td>
+          <td class="o-acessos-papeis">
+            {% for p in a.papeis %}<label><input type="checkbox" name="papel-{{ a.chave }}" value="{{ p.id }}" {% if p.id in meus %}checked{% endif %}> {{ p.nome }}</label>{% else %}<span class="o-muted">—</span>{% endfor %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <div class="o-acessos-acoes">
+      <button class="o-btn o-btn-primary" type="submit">Salvar acessos</button>
+      <a class="o-btn o-btn-secondary" href="/configuracoes/usuarios/{{ usuario.id }}">Voltar</a>
+    </div>
+  </form>
+</div>
+<style>
+  .o-acessos-tab { width: 100%; border-collapse: collapse; margin: 14px 0; }
+  .o-acessos-tab th, .o-acessos-tab td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--mooduo-border); vertical-align: middle; }
+  .o-acessos-tab thead th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--mooduo-text-muted); }
+  .o-acessos-niveis, .o-acessos-papeis { display: table-cell; }
+  .o-acessos-tab label { display: inline-flex; align-items: center; gap: 6px; margin-right: 16px; min-height: 36px; cursor: pointer; }
+  .o-acessos-tab input { width: 18px; height: 18px; accent-color: var(--mooduo-primary); }
+  .o-acessos-acoes { display: flex; gap: 8px; margin-top: 8px; }
+  @media (max-width: 700px) {
+    .o-acessos-tab thead { display: none; }
+    .o-acessos-tab, .o-acessos-tab tbody, .o-acessos-tab tr, .o-acessos-tab th, .o-acessos-tab td { display: block; width: 100%; box-sizing: border-box; }
+    .o-acessos-tab tr { padding: 8px 0; border-bottom: 1px solid var(--mooduo-border); }
+    .o-acessos-tab th, .o-acessos-tab td { border: 0; padding: 4px 6px; }
+  }
+</style>
+{% endblock %}

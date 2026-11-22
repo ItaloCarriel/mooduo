@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Grupos de acesso (como no Odoo): permissões por cadastro, regras de registro, grupos incluídos e pessoas. -->
+<mooduo>
+  <view id="mooduo_settings.acesso_grupo_list" model="acesso.grupo" type="list" priority="10">
+    <list string="Grupos de acesso">
+      <field name="categoria" string="Aplicativo"/>
+      <field name="nome" widget="link"/>
+      <field name="nivel"/>
+      <field name="padrao"/>
+      <field name="ativo"/>
+    </list>
+  </view>
+  <view id="mooduo_settings.acesso_grupo_form" model="acesso.grupo" type="form" priority="10">
+    <form string="Grupo de acesso">
+      <sheet>
+        <div class="oe_title">
+          <h1><field name="nome" placeholder="ex.: Garçom" required="1"/></h1>
+        </div>
+        <group name="main">
+          <group name="dados" string="Grupo">
+            <field name="categoria" required="1" placeholder="ex.: restaurante"/>
+            <field name="nivel"/>
+            <field name="padrao"/>
+            <field name="ativo"/>
+          </group>
+          <group name="descr" string="Para que serve">
+            <field name="descricao" nolabel="1"/>
+            <field name="sistema" readonly="1"/>
+          </group>
+        </group>
+        <notebook>
+          <page name="permissoes" string="Permissões por cadastro">
+            <p class="o-muted">Cadastro sem nenhuma permissão listada fica aberto a todos os usuários. Assim que há uma, só quem está em um grupo com ela acessa.</p>
+            <field name="permissao_ids" widget="grid" nolabel="1">
+              <list>
+                <field name="model"/>
+                <field name="perm_read"/>
+                <field name="perm_write"/>
+                <field name="perm_create"/>
+                <field name="perm_unlink"/>
+              </list>
+            </field>
+          </page>
+          <page name="regras" string="Regras de registro">
+            <p class="o-muted">Limitam quais registros o grupo enxerga ou altera (ex.: só os próprios). Vazio em "Grupo" vale para todos.</p>
+            <field name="regra_ids" widget="grid" nolabel="1">
+              <list>
+                <field name="nome"/>
+                <field name="model"/>
+                <field name="dominio"/>
+                <field name="perm_read"/>
+                <field name="perm_write"/>
+                <field name="perm_create"/>
+                <field name="perm_unlink"/>
+              </list>
+            </field>
+          </page>
+          <page name="heranca" string="Inclui e pessoas">
+            <group name="hd">
+              <group name="hd_a" string="Inclui os grupos">
+                <field name="implica_ids" widget="many2many_checkboxes" nolabel="1"/>
+              </group>
+              <group name="hd_b" string="Pessoas neste grupo">
+                <field name="usuario_ids" widget="many2many_checkboxes" nolabel="1"/>
+              </group>
+            </group>
+          </page>
+        </notebook>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_settings.acesso_grupo_search" model="acesso.grupo" type="search" priority="10">
+    <search string="Buscar grupo…">
+      <field name="nome"/>
+      <field name="categoria"/>
+      <filter name="do_sistema" string="Do sistema" domain='[["sistema", "=", true]]'/>
+      <filter name="meus" string="Criados por mim" domain='[["sistema", "=", false]]'/>
+    </search>
+  </view>
+
+  <!-- o usuário ganha os grupos na ficha -->
+  <view id="mooduo_settings.usuario_form_grupos" model="core.user" type="form" priority="30" inherit="mooduo_settings.usuario_form"
+        name="Usuário com grupos de acesso">
+    <xpath expr="//group[@name='empresas']" position="after">
+      <group name="grupos" string="Acessos">
+        <field name="grupo_ids" widget="many2many_checkboxes"/>
+      </group>
+    </xpath>
+  </view>
+</mooduo>

@@ -1,6 +1,6 @@
 name: mooduo_settings
 display_name: "Configurações"
-version: "0.1.0"
+version: "0.2.0"
 mooduo_api: ">=0.1,<1.0"
 license: "Proprietary"
 author: "Mooduo"
@@ -16,6 +16,9 @@ models:
   - pgto.forma
   - pgto.condicao
   - pgto.condicao_linha
+  - acesso.grupo
+  - acesso.permissao
+  - acesso.regra
 multi_company:
   transactional_models: [settings.sequencia, pgto.forma, pgto.condicao, pgto.condicao_linha]
   shared_models_allowed: [settings.value]   # company_id NULL = vale para todas as empresas

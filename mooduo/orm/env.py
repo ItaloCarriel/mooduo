@@ -55,6 +55,16 @@ class Environment:
             (arr, str(self.user_id or "")),
         )
 
+    @property
+    def acesso(self):
+        """Grupos, permissões e regras de registro do usuário (carregados uma vez por ambiente)."""
+        a = self.__dict__.get("_acesso")
+        if a is None:
+            from .acesso import Acesso
+
+            a = self.__dict__["_acesso"] = Acesso(self)
+        return a
+
     def __getitem__(self, model_name: str) -> "Model":
         cls = registry.get(model_name)
         return cls(self, [])

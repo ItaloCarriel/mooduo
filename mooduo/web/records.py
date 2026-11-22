@@ -1372,12 +1372,15 @@ CONFIG.update({
     "rest.grupo_mod": _rest("/restaurante/modificadores", "Grupos de modificadores", "grupo de modificadores",
                             "grupos de modificadores", "Novo grupo", active_field="ativo",
                             empty_text="Ponto da carne, adicionais, retirar ingrediente… com mínimo e máximo de escolhas."),
+    "acesso.grupo": _fin("/configuracoes/grupos", "Grupos de acesso", "grupo de acesso", "grupos de acesso", "Novo grupo",
+                         app="configuracoes", active_field="ativo", admin_only=True,
+                         empty_text="Grupos por aplicativo: o que cada pessoa vê e faz."),
     "rest.area": _rest("/restaurante/areas", "Áreas do salão", "área do salão", "áreas do salão", "Nova área", female=True,
                        active_field="ativo", empty_text="Salão, varanda, área externa… O mapa mostra as mesas de cada área separadas."),
     "rest.mesa": _rest("/restaurante/mesas", "Mesas", "mesa", "mesas", "Nova mesa", female=True, active_field="ativo",
                        empty_text="Cadastre as mesas do salão. Cada mesa aberta tem uma comanda."),
 })
-for _m in ("rest.comanda", "rest.item", "rest.categoria", "rest.grupo_mod", "rest.area", "rest.mesa"):
+for _m in ("rest.comanda", "rest.item", "rest.categoria", "rest.grupo_mod", "rest.area", "rest.mesa", "acesso.grupo"):
     _routes(_m, CONFIG[_m]["base"])
 
 

@@ -49,11 +49,11 @@ def new_request_id() -> str:
     return secrets.token_hex(4).upper()
 
 
-def error_page(rid: str, status: int = 500) -> str:
+def error_page(rid: str, status: int = 500, motivo: str = "") -> str:
     if status == 404:
         title, text = "Página não encontrada", "O endereço não existe ou o registro foi removido."
     elif status == 403:
-        title, text = "Sem acesso", "Você não tem acesso a esta página."
+        title, text = "Sem acesso", motivo or "Você não tem acesso a esta página."
     else:
         title, text = f"Algo deu errado. Código: {rid}", \
             "Não conseguimos concluir esta ação. O erro foi registrado e será corrigido."

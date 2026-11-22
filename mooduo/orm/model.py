@@ -165,6 +165,13 @@ class Model:
     def _column_types(cls) -> dict[str, str]:
         return {n: f.column_sql_type for n, f in cls._fields.items() if f.column}
 
+    def _regra_final(self, perm: str = "read") -> Node:
+        """Regras de registro de verdade: a de empresa (``_rule_domain``) e as do controle de acesso por grupos (``ir.rule``).
+
+        Antes de tudo confere a permissão do modelo (ver, alterar, criar ou arquivar)."""
+        self.env.acesso.exigir(self._name, perm)
+        return Filter.and_(self._rule_domain(), self.env.acesso.dominio(self, perm))
+
     def _rule_domain(self) -> Node:
         """Regra de registro global por empresa (semântica de ``ir.rule``)."""
         env = self.env
@@ -191,7 +198,7 @@ class Model:
     # -- leitura -----------------------------------------------------------------
     def _select(self, domain: Node, order: str | None, limit: int | None, offset: int | None, count=False):
         types = self._column_types()
-        full = Filter.and_(self._rule_domain(), self._base_domain(), domain)
+        full = Filter.and_(self._regra_final("read"), self._base_domain(), domain)
         where, params = compile_domain(full, types)
         if count:
             q = sql.SQL("SELECT count(*) AS n FROM {} t WHERE ").format(sql.Identifier(self._table))
@@ -228,6 +235,11 @@ class Model:
 
     # -- campos especiais: por empresa, relações N, calculados ------------------
     def _load_extras(self, rows: list[dict]) -> None:
+        """Carrega grades e relações do registro: fazem parte dele, então não pedem a permissão de leitura dos cadastros ligados."""
+        with self.env.acesso.interno():
+            self._load_extras_de_verdade(rows)
+
+    def _load_extras_de_verdade(self, rows: list[dict]) -> None:
         cls, env = type(self), self.env
         for f in cls._f_company_dep:
             key = str(env.company_id) if env.company_id else None
@@ -355,7 +367,7 @@ class Model:
         """Soma de um campo numérico no banco, respeitando as regras de empresa (sem carregar os registros)."""
         if field not in self._fields or not self._fields[field].column:
             raise ValueError(f"somar por campo desconhecido: {field}")
-        full = Filter.and_(self._rule_domain(), self._base_domain(), domain)
+        full = Filter.and_(self._regra_final("read"), self._base_domain(), domain)
         where, params = compile_domain(full, self._column_types())
         q = sql.SQL("SELECT coalesce(sum(t.{}), 0) FROM {} t WHERE ").format(
             sql.Identifier(field), sql.Identifier(self._table)) + sql.SQL(where)
@@ -469,6 +481,7 @@ class Model:
             raise TypeError("create_batch recebe uma lista de dicionários")
         if not rows:
             return self._wrap([])
+        self.env.acesso.exigir(self._name, "create")
         for r in rows:
             bad = [k for k in r if k in self._fields and self._fields[k].readonly and k != "id"
                    and not (k == "shared" and self._company_shareable)]
@@ -507,8 +520,9 @@ class Model:
                 else:
                     self._set_m2m(self._fields[k], row["id"], v)
         rs = self._wrap(created)
-        for hook in post_write_hooks:
-            hook(rs, "criado")
+        with self.env.acesso.sistema():          # efeitos automáticos rodam como o sistema
+            for hook in post_write_hooks:
+                hook(rs, "criado")
         rs._recompute_dependents([r.get('id') for r in rs._records if r.get('id')])
         return rs
 
@@ -542,8 +556,9 @@ class Model:
         return self._do_write(vals, "alterado")
 
     def _run_vals_hooks(self, vals: dict, rec) -> dict:
-        for hook in self._vals_hooks:
-            vals = hook(self, vals, rec)
+        with self.env.acesso.sistema():          # efeitos automáticos rodam como o sistema
+            for hook in self._vals_hooks:
+                vals = hook(self, vals, rec)
         return vals
 
     # -- grades (one2many editável) ----------------------------------------------
@@ -584,7 +599,7 @@ class Model:
         if not self._records:
             return
         rule_sql, rule_params = compile_domain(
-            Filter.and_(self._rule_domain(), Filter.in_("id", self.ids)), self._column_types())
+            Filter.and_(self._regra_final("unlink"), Filter.in_("id", self.ids)), self._column_types())
         q = sql.SQL("DELETE FROM {} t WHERE ").format(sql.Identifier(self._table)) + sql.SQL(rule_sql)
         cur = self.env.conn.execute(q, rule_params)
         if cur.rowcount != len(self._records):
@@ -593,8 +608,10 @@ class Model:
     def archive(self) -> "Model":
         """Arquivamento (*soft delete*): cadastros nunca são apagados fisicamente."""
         if "deleted_at" not in self._fields and isinstance(self._fields.get(self._active_field), F.Boolean):
-            for rec in self:  # empresas e usuários: "ativo" desligado, passando pelas regras do modelo
-                rec.write({self._active_field: False})
+            self.env.acesso.exigir(self._name, "unlink")
+            with self.env.acesso.arquivando():
+                for rec in self:  # empresas e usuários: "ativo" desligado, passando pelas regras do modelo
+                    rec.write({self._active_field: False})
             object.__setattr__(self, "_records", self.browse(self.ids)._records)
             return self
         if "deleted_at" not in self._fields:
@@ -608,8 +625,9 @@ class Model:
             for rec in self:
                 rec._check_company({**rec._records[0], "company_id": vals["company_id"]})
         if action == "alterado":
-            for hook in pre_write_hooks:
-                hook(self, vals)
+            with self.env.acesso.sistema():          # efeitos automáticos rodam como o sistema
+                for hook in pre_write_hooks:
+                    hook(self, vals)
         m2m = {k: vals.pop(k) for k in list(vals) if isinstance(self._fields.get(k), F.Many2many)}
         o2m = {k: vals.pop(k) for k in list(vals) if isinstance(self._fields.get(k), F.One2many)}
         for k, cmds in o2m.items():
@@ -644,7 +662,8 @@ class Model:
         if not sets:
             sets = [sql.SQL("id = id")]
         rule_sql, rule_params = compile_domain(
-            Filter.and_(self._rule_domain(), Filter.in_("id", self.ids)), self._column_types()
+            Filter.and_(self._regra_final("unlink" if action == "arquivado" else "write"), Filter.in_("id", self.ids)),
+            self._column_types()
         )
         q = sql.SQL("UPDATE {} t SET {} WHERE ").format(
             sql.Identifier(self._table), sql.SQL(", ").join(sets)
@@ -665,8 +684,9 @@ class Model:
             rs._store_computed(todo, rs._records)
             rs._compute_display_name()
         object.__setattr__(rs, "_touched", touched)
-        for hook in post_write_hooks:
-            hook(rs, action)
+        with self.env.acesso.sistema():          # efeitos automáticos rodam como o sistema
+            for hook in post_write_hooks:
+                hook(rs, action)
         object.__setattr__(self, "_records", rs._records)
         rs._recompute_dependents([r.get('id') for r in rs._records if r.get('id')])
         return self

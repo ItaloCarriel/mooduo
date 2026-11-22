@@ -166,10 +166,24 @@
           <div><b>{{ ctx.user.nome }}</b><small>{{ ctx.user.login }}</small></div>
         </div>
         <div class="o-user-cel" id="o-user-cel">
-          {% if current_app %}<button type="button" class="o-dropdown-item o-user-cel-menu" data-menu-burger aria-expanded="false" aria-controls="o-menu-sections">{{ ui.icon('menu') }}<span>Menu de {{ current_app.name }}</span></button>{% endif %}
+          {% if current_app %}
+          <details class="o-user-appmenu">
+            <summary class="o-dropdown-item o-user-cel-menu">{{ ui.icon('menu') }}<span>Menu de {{ current_app.name }}</span>{{ ui.icon('chev-down') }}</summary>
+            <div class="o-user-appmenu-list">
+              {% for label, href in current_app.menus if (ctx.user.is_admin or label not in ADMIN_MENUS) and (ctx.user.is_developer or label not in DEV_MENUS) %}
+              {% if href is string %}<a href="{{ href }}" class="{% if href == act %}active{% endif %}">{{ label }}</a>
+              {% else %}<details class="o-user-appgroup" {% if act in (href|map('last')|list) %}open{% endif %}>
+                <summary>{{ label }}{{ ui.icon('chev-down') }}</summary>
+                {% for sl, sh in href %}<a href="{{ sh }}" class="o-sub {% if sh == act %}active{% endif %}">{{ sl }}</a>{% endfor %}
+              </details>{% endif %}
+              {% endfor %}
+            </div>
+          </details>
+          {% endif %}
           <div id="o-user-cel-slot"></div>
         </div>
         <hr>
+        <a class="o-dropdown-item" href="/conta/menus{% if current_app %}?app={{ current_app.key }}{% endif %}" role="menuitem">{{ ui.icon('menu') }}<span>Personalizar menus</span></a>
         <a class="o-dropdown-item" href="/configuracoes" role="menuitem">{{ ui.icon('settings') }}<span>Configurações{% if not ctx.user.is_admin %}<small>Somente leitura</small>{% endif %}</span></a>
         <form method="post" action="/conta/tema" class="o-theme-menu">
           <input type="hidden" name="next" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}">

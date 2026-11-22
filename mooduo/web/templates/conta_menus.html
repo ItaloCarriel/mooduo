@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Personalizar menus{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Personalizar menus', None)]) }}</div>
+  <div class="o-cp-center"></div>
+  <div class="o-cp-right"></div>
+</div>
+<div class="o-content">
+  <div class="o-form-sheet o-menus-conta">
+    <p class="o-muted">Escolha o que aparece no menu de cada app para você: marque ou desmarque, renomeie e mude a ordem (número menor vem primeiro).
+      Isso vale só para a sua conta.</p>
+    <nav class="o-menus-apps" aria-label="Apps">
+      {% for a in apps %}<a class="o-btn {{ 'o-btn-primary' if a.key == alvo.key else 'o-btn-secondary' }}" href="/conta/menus?app={{ a.key }}">{{ a.name }}</a>{% endfor %}
+    </nav>
+    <form method="post" action="/conta/menus">
+      <input type="hidden" name="app" value="{{ alvo.key }}">
+      <table class="o-menus-tab">
+        <thead><tr><th>Mostrar</th><th>Item</th><th>Nome no seu menu</th><th>Ordem</th></tr></thead>
+        <tbody>
+        {% for l in linhas %}
+          <tr class="{% if l.nivel %}o-menus-sub{% endif %}">
+            <td><input type="hidden" name="k-{{ l.n }}" value="{{ l.chave }}">
+              <input type="checkbox" name="v-{{ l.n }}" value="1" {% if l.mostrar %}checked{% endif %} aria-label="Mostrar {{ l.original }}"></td>
+            <td>{% if l.nivel %}<span class="o-tree-branch" aria-hidden="true">↳</span> {% endif %}{{ l.original }}</td>
+            <td><input type="text" name="r-{{ l.n }}" value="{{ l.rotulo }}" maxlength="60" placeholder="{{ l.original }}" aria-label="Nome de {{ l.original }}"></td>
+            <td><input type="number" name="p-{{ l.n }}" value="{{ l.pos }}" step="1" aria-label="Ordem de {{ l.original }}"></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      <div class="o-menus-acoes">
+        <button class="o-btn o-btn-primary" type="submit">Salvar menu de {{ alvo.name }}</button>
+        {% if personalizado %}<button class="o-btn o-btn-secondary" type="submit" formaction="/conta/menus/restaurar" formnovalidate>Voltar ao padrão</button>{% endif %}
+      </div>
+    </form>
+  </div>
+</div>
+<style>
+  .o-menus-apps { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 16px; }
+  .o-menus-tab { width: 100%; border-collapse: collapse; }
+  .o-menus-tab th, .o-menus-tab td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--mooduo-border); }
+  .o-menus-tab input[type=text] { width: 100%; min-height: 40px; }
+  .o-menus-tab input[type=number] { width: 84px; min-height: 40px; }
+  .o-menus-tab input[type=checkbox] { width: 20px; height: 20px; }
+  .o-menus-sub td:nth-child(2) { padding-left: 28px; }
+  .o-menus-acoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+  @media (max-width: 700px) {
+    .o-menus-tab thead { display: none; }
+    .o-menus-tab, .o-menus-tab tbody, .o-menus-tab tr, .o-menus-tab td { display: block; width: 100%; box-sizing: border-box; }
+    .o-menus-tab tr { padding: 8px 0; border-bottom: 1px solid var(--mooduo-border); }
+    .o-menus-tab td { border: 0; padding: 4px 6px; }
+  }
+</style>
+{% endblock %}

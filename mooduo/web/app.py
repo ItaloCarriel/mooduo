@@ -423,8 +423,42 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
             request.session.pop("crumb_origem", None)
     ca = data.get("current_app")
     if ca and ca.get("menus"):
+        ca = {**ca, "menus": _menus_do_usuario(ctx["user"]["id"], ca)}
         data["current_app"] = {**ca, "menus": _menus_no_app(ca)}
     return templates.TemplateResponse(request, name, data)
+
+
+def _aplicar_menu(itens: list, regras: dict, prefixo: str = "") -> list:
+    """Rótulo, ordem e visibilidade escolhidos pela pessoa; sem regra, o item fica como o app definiu."""
+    saida = []
+    for i, (label, href) in enumerate(itens):
+        chave = href if isinstance(href, str) else "grupo:" + label
+        rotulo, pos, oculto = regras.get(chave, (None, None, False))
+        if oculto:
+            continue
+        if not isinstance(href, str):
+            filhos = _aplicar_menu(list(href), regras)
+            if not filhos:
+                continue
+            href = filhos
+        saida.append(((rotulo or label), href, pos if pos is not None else i))
+    saida.sort(key=lambda x: x[2])
+    return [(l, h) for l, h, _p in saida]
+
+
+def _regras_do_menu(conn, user_id, app_key: str) -> dict:
+    try:
+        rows = conn.execute("SELECT chave, rotulo, posicao, oculto FROM settings_menu_usuario WHERE user_id=%s AND app_key=%s",
+                            (user_id, app_key)).fetchall()
+    except Exception:  # noqa: BLE001 — banco ainda sem a tabela
+        return {}
+    return {r[0]: (r[1], r[2], bool(r[3])) for r in rows}
+
+
+def _menus_do_usuario(user_id, app: dict) -> list:
+    with db.init_pool().connection() as conn:
+        regras = _regras_do_menu(conn, user_id, app["key"])
+    return _aplicar_menu(app["menus"], regras) if regras else app["menus"]
 
 
 def _menus_no_app(app: dict) -> list:
@@ -586,6 +620,82 @@ def conta_tema(request: Request, tema: str = Form("system"), next: str = Form("/
             conn.execute("UPDATE core_user SET tema=%s WHERE id=%s", (tema, ctx["user"]["id"]))
     destino = next if next.startswith("/") and not next.startswith("//") else "/"
     return RedirectResponse(destino, status_code=303)
+
+
+def _app_do_menu(request: Request, key: str):
+    with db.init_pool().connection() as conn:
+        apps = apps_for(installed_modules(conn), conn)
+    return next((a for a in apps if a["key"] == key), None), apps
+
+
+@app.get("/conta/menus", response_class=HTMLResponse)
+def conta_menus(request: Request, app_key: str = Query("", alias="app")):
+    """Cada pessoa escolhe o que aparece no menu de cada app: mostrar, renomear e reordenar."""
+    ctx = load_context(request)
+    alvo, apps = _app_do_menu(request, app_key)
+    if not alvo:
+        alvo = next((a for a in apps if a.get("menus")), None)
+    if not alvo:
+        return RedirectResponse("/", status_code=303)
+    with db.init_pool().connection() as conn:
+        regras = _regras_do_menu(conn, ctx["user"]["id"], alvo["key"])
+    linhas = []                      # (n, nivel, chave, rótulo original, rótulo escolhido, posição, mostrar)
+
+    def somar(itens, nivel):
+        for i, (label, href) in enumerate(itens):
+            chave = href if isinstance(href, str) else "grupo:" + label
+            rotulo, pos, oculto = regras.get(chave, (None, None, False))
+            if nivel == 0 and (label in ADMIN_MENUS and not ctx["user"]["is_admin"] or label in DEV_MENUS and not ctx["user"]["is_developer"]):
+                continue
+            linhas.append({"n": len(linhas), "nivel": nivel, "chave": chave, "original": label, "rotulo": rotulo or "",
+                           "pos": pos if pos is not None else i, "mostrar": not oculto})
+            if not isinstance(href, str):
+                somar(href, 1)
+
+    somar(alvo["menus"], 0)
+    return render(request, "conta_menus.html", ctx, alvo=alvo, apps=[a for a in apps if a.get("menus")], linhas=linhas,
+                  personalizado=bool(regras), current_app=None)
+
+
+@app.post("/conta/menus")
+async def conta_menus_salvar(request: Request):
+    ctx = load_context(request)
+    form = await request.form()
+    app_key = str(form.get("app", ""))
+    alvo, _apps = _app_do_menu(request, app_key)
+    if not alvo:
+        raise HTTPException(400, "app inválido")
+    linhas = []
+    for k, v in form.multi_items():
+        if k.startswith("k-"):
+            n = k[2:]
+            try:
+                pos = int(str(form.get("p-" + n, "0")).strip() or 0)
+            except ValueError:
+                pos = 0
+            linhas.append((str(v), str(form.get("r-" + n, "")).strip()[:60], pos, ("v-" + n) not in form))
+    topo = {h if isinstance(h, str) else "grupo:" + l for l, h in alvo["menus"]}
+    if linhas and all(o for c, _r, _p, o in linhas if c in topo):
+        request.session["toast"] = {"kind": "error", "text": "Deixe pelo menos um item do menu à mostra."}
+        return RedirectResponse(f"/conta/menus?app={app_key}", status_code=303)
+    with db.init_pool().connection() as conn:
+        with conn.transaction():
+            conn.execute("DELETE FROM settings_menu_usuario WHERE user_id=%s AND app_key=%s", (ctx["user"]["id"], app_key))
+            for chave, rotulo, pos, oculto in linhas:
+                conn.execute("INSERT INTO settings_menu_usuario (user_id, app_key, chave, rotulo, posicao, oculto) VALUES (%s,%s,%s,%s,%s,%s)",
+                             (ctx["user"]["id"], app_key, chave, rotulo or None, pos, oculto))
+    request.session["toast"] = {"kind": "success", "text": "Menu salvo."}
+    return RedirectResponse(f"/conta/menus?app={app_key}", status_code=303)
+
+
+@app.post("/conta/menus/restaurar")
+def conta_menus_restaurar(request: Request, app_key: str = Form("", alias="app")):
+    ctx = load_context(request)
+    with db.init_pool().connection() as conn:
+        with conn.transaction():
+            conn.execute("DELETE FROM settings_menu_usuario WHERE user_id=%s AND app_key=%s", (ctx["user"]["id"], app_key))
+    request.session["toast"] = {"kind": "success", "text": "Menu voltou ao padrão."}
+    return RedirectResponse(f"/conta/menus?app={app_key}", status_code=303)
 
 
 @app.post("/empresa")

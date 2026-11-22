@@ -751,6 +751,16 @@ body.o-login-page::before {
   .o-menu-burger { display: none; }
   #o-sync-slot-hide, .o-navbar .o-systray > .o-sync, .o-navbar .o-systray > .o-company { display: none; }
   .o-user-cel { display: block; border-bottom: 1px solid var(--mooduo-border); padding-bottom: 6px; margin-bottom: 4px; }
+  /* o menu do app abre aqui mesmo, dentro do menu do usuário */
+  .o-user-appmenu > summary { list-style: none; cursor: pointer; justify-content: space-between; }
+  .o-user-appmenu > summary::-webkit-details-marker, .o-user-appgroup > summary::-webkit-details-marker { display: none; }
+  .o-user-appmenu > summary .o-icon:last-child, .o-user-appgroup > summary .o-icon { width: 12px; height: 12px; margin-left: auto; transition: transform .15s; }
+  .o-user-appmenu[open] > summary .o-icon:last-child, .o-user-appgroup[open] > summary .o-icon { transform: rotate(180deg); }
+  .o-user-appmenu-list { max-height: 50vh; overflow-y: auto; background: var(--mooduo-bg); border-radius: var(--mooduo-radius-md); margin: 0 8px 6px; }
+  .o-user-appmenu-list a, .o-user-appgroup > summary { display: flex; align-items: center; min-height: 46px; padding: 0 14px; color: var(--mooduo-text);
+    border-bottom: 1px solid var(--mooduo-border); text-decoration: none; cursor: pointer; list-style: none; }
+  .o-user-appmenu-list a.o-sub { padding-left: 30px; }
+  .o-user-appmenu-list a.active { font-weight: 600; color: var(--mooduo-primary); }
   .o-user-cel .o-user-cel-menu { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 10px; }
   .o-user-cel .o-sync { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 16px; border-radius: 0; }
   .o-user-cel .sync-text, .o-user-cel .o-company-name, .o-user-cel .o-company-more { display: inline; }

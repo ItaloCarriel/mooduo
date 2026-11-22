@@ -394,6 +394,21 @@ def mapa_pagina(request: Request):
     return render(request, "restaurante_mapa.html", ctx, mesas=mesas)
 
 
+@router.post("/restaurante/mapa/gerar")
+def mapa_gerar(request: Request, quantidade: int = Form(1), prefixo: str = Form("Mesa"), lugares: int = Form(4),
+               por_fileira: int = Form(6)):
+    """Gera várias mesas de uma vez: numeradas em sequência e já posicionadas no mapa."""
+    env_of, friendly_error, load_context, _render, toast = _web()
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            criadas = SL.gerar_mesas(env, quantidade, prefixo, lugares, por_fileira)
+        toast(request, "success", f"{len(criadas)} mesa(s) criada(s): {criadas[0].nome}" + (f" a {criadas[-1].nome}" if len(criadas) > 1 else "") + ".")
+    except Exception as exc:  # noqa: BLE001
+        toast(request, "error", str(exc) if isinstance(exc, RestauranteErro) else friendly_error(exc))
+    return RedirectResponse("/restaurante/mapa", status_code=303)
+
+
 @router.post("/restaurante/mapa/mesa/{mid}/abrir")
 def mapa_abrir(request: Request, mid: uuid.UUID):
     env_of, friendly_error, load_context, _render, toast = _web()

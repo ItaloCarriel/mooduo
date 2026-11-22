@@ -89,6 +89,36 @@ def mapa(env) -> list[dict]:
     return saida
 
 
+def gerar_mesas(env, quantidade: int, prefixo: str = "Mesa", lugares: int = 4, por_fileira: int = 6, inicio: int | None = None) -> list:
+    """Cria várias mesas de uma vez, numeradas em sequência e já colocadas no mapa (depois das que existem)."""
+    from .servico import RestauranteErro
+
+    if not 1 <= quantidade <= 100:
+        raise RestauranteErro("Gere de 1 a 100 mesas por vez.")
+    if not 1 <= lugares <= 30:
+        raise RestauranteErro("Lugares por mesa: de 1 a 30.")
+    por_fileira = max(1, min(por_fileira, 6))
+    prefixo = (prefixo or "Mesa").strip()[:40] or "Mesa"
+    existentes = list(env["rest.mesa"].search(Filter.eq("ativo", True), limit=1000))
+    nomes = {m.nome for m in existentes}
+    if inicio is None:                                    # continua a numeração: Mesa 1…Mesa 8 → a próxima é a Mesa 9
+        usados = [int(m.nome[len(prefixo):].strip()) for m in existentes
+                  if m.nome.startswith(prefixo) and m.nome[len(prefixo):].strip().isdigit()]
+        inicio = max(usados, default=0) + 1
+    ocupadas = mapa(env)
+    linha0 = max((x["linha"] for x in ocupadas), default=0) + 1
+    criadas, n = [], inicio
+    while len(criadas) < quantidade:
+        nome = f"{prefixo} {n}"
+        n += 1
+        if nome in nomes:
+            continue
+        i = len(criadas)
+        criadas.append(env["rest.mesa"].create({"nome": nome, "lugares": lugares, "linha": linha0 + i // por_fileira,
+                                                "coluna": 1 + i % por_fileira}))
+    return criadas
+
+
 def abrir_mesa(env, mesa_id):
     """Comanda aberta da mesa; abre uma se não houver."""
     c = comanda_aberta_da_mesa(env, mesa_id)

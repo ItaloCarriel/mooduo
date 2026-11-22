@@ -304,3 +304,6 @@ html { -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { .mapa-mesa:has(.mapa-chama) button { animation: none; } .mapa-mesa button { transition: none; } }
 .mapa-legenda .mapa-ponto { margin-left: 14px; }
 @media (max-width: 800px) { .mapa-grade { padding: 12px; gap: 12px; } .mapa-mesa button { min-height: 156px; } }
+.mapa-gerar { display: flex; flex-direction: column; gap: 12px; min-width: min(420px, 86vw); padding: 4px; }
+.mapa-gerar footer { display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px; }
+.mapa-vazio { text-align: center; padding: 48px 12px; display: flex; flex-direction: column; gap: 14px; align-items: center; color: var(--mooduo-text-muted, #6b7280); }

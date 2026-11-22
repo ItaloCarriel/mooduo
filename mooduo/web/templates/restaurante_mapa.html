@@ -19,12 +19,13 @@
 </svg>
 {% endif %}
 {%- endmacro %}
-<link rel="stylesheet" href="/static/restaurante.css?v=21">
+<link rel="stylesheet" href="/static/restaurante.css?v=22">
 <div class="o-control-panel">
   <div class="o-cp-left">
     {{ ui.breadcrumbs([('Comandas', '/restaurante'), ('Mapa do salão', None)]) }}
   </div>
   <div class="o-cp-right">
+    <button type="button" class="o-btn o-btn-primary" data-dialog-open="dlg-gerar-mesas">Gerar mesas</button>
     <a class="o-btn o-btn-secondary" href="/restaurante/qr-das-mesas">QR das mesas</a>
     <a class="o-btn o-btn-secondary" href="/restaurante/kds">Tela da cozinha</a>
   </div>
@@ -49,9 +50,26 @@
     {% endfor %}
   </div>
   {% else %}
-  <p class="o-muted">Nenhuma mesa cadastrada. Cadastre em Restaurante › Mesas.</p>
+  <div class="mapa-vazio">
+    <p>Nenhuma mesa cadastrada ainda.</p>
+    <button type="button" class="o-btn o-btn-primary" data-dialog-open="dlg-gerar-mesas">Gerar mesas</button>
+  </div>
   {% endif %}
 </div>
+<dialog class="o-modal o-dialog" id="dlg-gerar-mesas" aria-labelledby="dlg-gerar-titulo">
+  <form method="post" action="/restaurante/mapa/gerar" class="mapa-gerar">
+    <header><h2 id="dlg-gerar-titulo">Gerar mesas</h2></header>
+    <p class="o-muted">Cria várias mesas de uma vez, numeradas em sequência e já colocadas no mapa.</p>
+    <label>Quantas mesas<input type="number" name="quantidade" value="10" min="1" max="100" required inputmode="numeric"></label>
+    <label>Nome (início)<input type="text" name="prefixo" value="Mesa" maxlength="40" required></label>
+    <label>Lugares por mesa<input type="number" name="lugares" value="4" min="1" max="30" required inputmode="numeric"></label>
+    <label>Mesas por fileira no mapa<input type="number" name="por_fileira" value="6" min="1" max="6" required inputmode="numeric"></label>
+    <footer>
+      <button type="submit" class="o-btn o-btn-primary">Gerar</button>
+      <button type="button" class="o-btn o-btn-secondary" data-dialog-close>Cancelar</button>
+    </footer>
+  </form>
+</dialog>
 <script src="/static/restaurante_atalhos.js?v=21" defer></script>
 <script src="/static/restaurante_mapa.js?v=21" defer></script>
 {% endblock %}

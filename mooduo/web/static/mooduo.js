@@ -135,6 +135,54 @@
     window.addEventListener("resize", function () { if (window.innerWidth > 900) abrir(false); });
   })();
 
+  // Celular: os botões do cabeçalho (menos o principal) vão para um menu "Ações", como no Odoo; na tela larga voltam ao lugar.
+  (function () {
+    var mq = window.matchMedia ? window.matchMedia("(max-width: 700px)") : null;
+    if (!mq) return;
+    var grupos = [];
+    $$(".o-control-panel .o-cp-right").forEach(function (cp) {
+      var itens = [].filter.call(cp.children, function (c) {
+        return (c.matches && (c.matches("a.o-btn, button.o-btn") || (c.tagName === "FORM" && c.querySelector(".o-btn")))) && !c.hasAttribute("data-fica");
+      });
+      var primario = itens.filter(function (c) { return c.matches(".o-btn-primary") || (c.tagName === "FORM" && c.querySelector(".o-btn-primary")); })[0];
+      var vao = itens.filter(function (c) { return c !== primario; });
+      if (vao.length) grupos.push({ cp: cp, vao: vao, ancora: vao[0].nextSibling, menu: null });
+    });
+    if (!grupos.length) return;
+    function montar() {
+      grupos.forEach(function (g) {
+        if (g.menu) return;
+        var d = document.createElement("details");
+        d.className = "o-dropdown o-acoes-cel"; d.setAttribute("data-dropdown", "");
+        var s = document.createElement("summary");
+        s.className = "o-btn o-btn-secondary"; s.textContent = "Ações";
+        var m = document.createElement("div");
+        m.className = "o-dropdown-menu o-dropdown-end"; m.setAttribute("role", "menu");
+        d.appendChild(s); d.appendChild(m);
+        d.addEventListener("toggle", function () {          // o menu nunca sai da tela
+          if (!d.open) return;
+          m.style.left = "0px";
+          var r = m.getBoundingClientRect();
+          if (r.right > window.innerWidth - 8) m.style.left = (window.innerWidth - 8 - r.right) + "px";
+        });
+        g.cp.insertBefore(d, g.vao[0]);
+        g.vao.forEach(function (c) { m.appendChild(c); });
+        g.menu = d;
+      });
+    }
+    function desmontar() {
+      grupos.forEach(function (g) {
+        if (!g.menu) return;
+        var m = g.menu.querySelector(".o-dropdown-menu");
+        g.vao.forEach(function (c) { g.cp.insertBefore(c, g.menu); });
+        g.menu.remove(); g.menu = null;
+      });
+    }
+    function ajustar() { if (mq.matches) montar(); else desmontar(); }
+    ajustar();
+    (mq.addEventListener ? mq.addEventListener.bind(mq, "change") : mq.addListener.bind(mq))(ajustar);
+  })();
+
   // Dropdowns <details>: fecha ao clicar fora, ao abrir outro ou com Esc.
   var drops = $$("details[data-dropdown]");
   drops.forEach(function (d) {

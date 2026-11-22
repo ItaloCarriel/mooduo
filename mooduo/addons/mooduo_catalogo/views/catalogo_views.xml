@@ -829,7 +829,7 @@
     </xpath>
   </view>
   <!-- Foto e categoria do produto: acrescentadas por herança para valerem também onde o formulário foi ajustado no Studio. -->
-  <view id="mooduo_catalogo.produto_form_foto_categoria" model="core.produto" type="form" priority="30"
+  <view id="mooduo_catalogo.produto_form_foto_categoria" model="core.produto" type="form" priority="6"
         inherit="mooduo_catalogo.produto_form" name="Produto com foto e categoria da tabela">
     <data>
     <xpath expr="//div[@name='title']" position="inside">
@@ -838,6 +838,18 @@
     <xpath expr="//field[@name='categoria']" position="replace">
       <field name="categoria_id"/>
     </xpath>
+    </data>
+  </view>
+  <!-- Busca do produto por nome e por qualquer código: o do cadastro, o de barras, o interno e os da empresa e do fornecedor. -->
+  <view id="mooduo_catalogo.produto_search_codigos" model="core.produto" type="search" inherit="mooduo_core.produto_search" priority="5">
+    <data>
+      <field name="sku" position="after">
+        <field name="gtin"/>
+        <field name="codigo_empresa"/>
+        <field name="codigo_original"/>
+        <field name="codigo_fornecedor"/>
+        <field name="referencia_fornecedor"/>
+      </field>
     </data>
   </view>
   <view id="mooduo_catalogo.categoria_search" model="catalogo.categoria" type="search" priority="10">

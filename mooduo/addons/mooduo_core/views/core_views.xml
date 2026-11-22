@@ -52,8 +52,8 @@
 
   <view id="mooduo_core.produto_list" model="core.produto" type="list" priority="10">
     <list string="Produtos">
+      <field name="sku" string="Código" class="mono o-codigo"/>
       <field name="nome" string="Produto" widget="link"/>
-      <field name="sku" class="mono o-muted"/>
       <field name="preco_base" string="Preço" widget="price_uom"/>
       <field name="company_id" string="Empresa" widget="company_label"/>
       <field name="sync_status" string="Nuvem" widget="cloud_state"/>
@@ -61,11 +61,11 @@
   </view>
 
   <view id="mooduo_core.produto_kanban" model="core.produto" type="kanban" priority="10">
-    <kanban>
+    <kanban class="o-kanban-produto">
       <templates>
         <t t-name="card">
+          <field name="sku" class="o-k-code mono"/>
           <field name="nome" class="o-k-title"/>
-          <field name="sku" class="o-k-sub mono"/>
           <field name="preco_base" widget="price_uom" class="o-k-price num"/>
           <footer>
             <field name="company_id" widget="company_tag"/>
@@ -77,7 +77,7 @@
   </view>
 
   <view id="mooduo_core.produto_search" model="core.produto" type="search" priority="10">
-    <search string="Buscar por nome ou SKU…">
+    <search string="Buscar por nome ou código…">
       <field name="nome"/>
       <field name="sku"/>
       <filter name="minha" string="Desta empresa" domain='[["company_id", "=", "$empresa"]]'/>

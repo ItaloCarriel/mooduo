@@ -339,3 +339,11 @@ html { -webkit-text-size-adjust: 100%; }
 .mv-livre { border-color: #cfe8da; } .mv-ocupada { border-color: #f3d9a8; background: #fffaf0; }
 .mv-acoes { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; } .mv-acoes .o-btn { min-height: 44px; }
 .mv-area h3 { margin: 0 0 8px; font-size: 1rem; }
+/* lançar itens: abas Cardápio | Comanda no celular */
+.lc-abas { display: none; }
+@media (max-width: 800px) {
+  .lc-abas { display: flex; gap: 6px; padding: 4px 0 8px; grid-column: 1 / -1; align-self: start; }
+  .lc-aba { flex: 1; height: 48px; min-height: 48px; border: 1px solid var(--mooduo-border, #e5e7eb); border-radius: 999px; background: var(--mooduo-surface, #fff); font: 600 15px/1 inherit; color: inherit; cursor: pointer; }
+  .lc-aba[aria-pressed="true"] { background: var(--mooduo-primary, #0b6b57); border-color: var(--mooduo-primary, #0b6b57); color: var(--mooduo-on-primary, #fff); }
+  .rest-lancar[data-pane="cardapio"] #lc-comanda, .rest-lancar[data-pane="comanda"] #lc-cardapio { display: none; }
+}

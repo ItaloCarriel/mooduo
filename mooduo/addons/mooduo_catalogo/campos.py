@@ -140,7 +140,8 @@ CAMPOS: list[tuple] = [
         help="Cadastro em Catálogo › Tabelas › Tipos de produto. As contas desse tipo entram na fatura.")),
     ("Cadastro", "Outros dados", "Classe de desconto", "classe_desconto", C("Classe de desconto")),
     ("Cadastro", "Outros dados", "Classe de comissão", "classe_comissao", C("Classe de comissão")),
-    ("Cadastro", "Classificação", "Categoria", "categoria", C("Categoria")),
+    ("Cadastro", "Classificação", "Categoria", "categoria_id", lookup(
+        "catalogo.categoria", "Categoria", help="Organiza o catálogo e o cardápio do restaurante. Cadastro em Catálogo › Tabelas › Categorias, com foto.")),
     ("Cadastro", "Observação", "Observação", "observacao", F.Text("Observação")),
     # --------------------------------------------------------- FORMAÇÃO DE PREÇO
     ("Formação de Preço", "Custos", "Valor de compra", "valor_compra", M("Valor de compra")),

@@ -211,10 +211,11 @@ def enrich_produtos(env, aux: dict, ids: dict) -> None:
     if cafe:
         forn = env["core.parceiro"].create({"shared": True, "nome": "Distribuidora Norte Café (fornecedor)",
                                             "cpf_cnpj": "11222333000181"})
+        categoria_cafe = env["catalogo.categoria"].create({"nome": "Café", "sequencia": 10})
         cafe.write({
             "grupo_tributacao_id": aux["grupos"]["Alimentos — redução de 60%"],
             "fabricante_id": aux["fabricantes"]["Torrefação Amazônia Ltda"], "marca_id": aux["marcas"]["Café Manaus"],
-            "linha_id": aux["linhas"]["Mercearia"], "sublinha_id": aux["sublinhas"]["Cafés"], "categoria": "Café",
+            "linha_id": aux["linhas"]["Mercearia"], "sublinha_id": aux["sublinhas"]["Cafés"], "categoria_id": categoria_cafe.id,
             "embalagem": "FD", "quantidade_embalagem": Decimal("20"), "peso_liquido": Decimal("0.25"),
             "peso_bruto": Decimal("0.27"), "codigo_original": "TA-250", "localizacao": "Corredor 3, prateleira B",
             "valor_compra": Decimal("15.00"), "custo_medio_compra": Decimal("14.80"),

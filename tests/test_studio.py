@@ -274,7 +274,7 @@ def test_heranca_de_visoes(make_env):
         names = [e.get("name") for e in root.iter("field")]
         assert names[names.index("sku") + 1] == "x_cor"
         assert root.find(".//field[@name='uom']").get("string") == "Unidade de venda"
-        assert prim.xml_id == "mooduo_core.produto_form" and [e.xml_id for e in exts] == ["mooduo_catalogo.produto_form", f"{m}.produto_form_a"]
+        assert prim.xml_id == "mooduo_core.produto_form" and sorted(e.xml_id for e in exts) == sorted(["mooduo_catalogo.produto_form", "mooduo_catalogo.produto_form_foto_categoria", f"{m}.produto_form_a"])
         # replace e inside, e extensão de extensão (prioridade decide a ordem)
         save_view(env, xml_id=f"{m}.produto_form_b", module=m, name="B", model="core.produto", vtype="form",
                   inherit=f"{m}.produto_form_a", priority=30,

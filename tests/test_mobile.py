@@ -67,3 +67,30 @@ def test_menu_de_um_app_nao_salta_para_o_modulo_dono_da_tela(web):
     h = web.get("/dfe?aba=cte&app=frete").text
     assert 'class="o-menu-brand" href="/frete/viagens">Frete' in h
 
+
+def test_botoes_do_cabecalho_vao_para_o_menu_acoes_no_celular(web):
+    js = web.get("/static/mooduo.js").text
+    assert "o-acoes-cel" in js and '"Ações"' in js and "max-width: 700px" in js
+    assert ".o-acoes-cel" in web.get("/static/mooduo.css").text
+
+
+def test_lancar_itens_tem_abas_cardapio_e_comanda(web):
+    web.post("/restaurante/mapa/gerar", data={"quantidade": 1, "prefixo": "ZL", "lugares": 2, "por_fileira": 1, "area": "", "nova_area": ""})
+    import re
+
+    mapa = web.get("/restaurante/mapa").text
+    mid = re.search(r"/restaurante/mapa/mesa/([0-9a-f-]{36})/abrir", mapa).group(1)
+    r = web.post(f"/restaurante/mapa/mesa/{mid}/abrir", follow_redirects=False)
+    assert r.status_code == 303
+    h = web.get(r.headers["location"]).text
+    assert 'data-aba="cardapio"' in h and 'data-aba="comanda"' in h and 'id="lc-comanda"' in h
+
+
+def test_produto_busca_por_nome_e_por_codigos(web):
+    web.post("/produtos", data={"nome": "Geleia de cupuaçu ZB", "sku": "ZB-CUP-1", "gtin": "7891234560017", "preco_base": "12,00"})
+    assert "Geleia de cupuaçu ZB" in web.get("/produtos?q=cupua%C3%A7u").text            # nome
+    assert "Geleia de cupuaçu ZB" in web.get("/produtos?q=ZB-CUP").text                  # código
+    assert "Geleia de cupuaçu ZB" in web.get("/produtos?q=7891234560017").text           # código de barras
+    cards = web.get("/produtos?view=kanban&q=ZB-CUP").text
+    assert "o-k-code" in cards and "ZB-CUP-1" in cards
+

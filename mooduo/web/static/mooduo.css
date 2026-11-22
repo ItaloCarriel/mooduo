@@ -744,6 +744,7 @@ body.o-login-page::before {
 }
 @media (max-width: 1300px) {
   .o-content { overflow-x: auto; }                  /* tablet: tabela larga rola dentro da tela, não a página inteira */
+  .o-list thead th { position: static; }               /* o cabeçalho fixo não funciona dentro de rolagem própria */
 }
 .o-user-cel { display: none; }
 @media (max-width: 700px) {
@@ -1284,3 +1285,23 @@ dialog.o-modal:not([open]) { display: none !important; }
 
 /* foto no cartão do kanban (produto, categoria) */
 .o-kanban-record .o-k-foto { width: 100%; height: 120px; object-fit: cover; border-radius: 10px; margin-bottom: 8px; background: var(--mooduo-bg); }
+
+/* produtos: cartão com foto, código em destaque e preço */
+.o-kanban-record.o-kanban-produto { display: grid; grid-template-columns: 84px 1fr; column-gap: 14px; row-gap: 2px; align-items: start; padding: 12px; }
+.o-kanban-record.o-kanban-produto .o-k-foto { grid-column: 1; grid-row: 1 / span 4; width: 84px; height: 84px; margin: 0; border-radius: 12px; object-fit: cover; }
+.o-k-foto-vazia { display: grid; place-items: center; background: var(--mooduo-primary-tint, #e8f1ee); color: var(--mooduo-primary, #0b6b57); font-weight: 700; font-size: 1.8rem; }
+.o-kanban-record.o-kanban-produto .o-k-code, .o-kanban-record.o-kanban-produto .o-k-title, .o-kanban-record.o-kanban-produto .o-k-price, .o-kanban-record.o-kanban-produto .o-k-foot { grid-column: 2; }
+.o-kanban-record.o-kanban-produto .o-k-code { align-self: start; justify-self: start; font-size: 12px; letter-spacing: .02em; padding: 2px 8px; border-radius: 999px; background: var(--mooduo-bg, #f3f4f6); color: var(--mooduo-text-muted, #6b7280); }
+.o-kanban-record.o-kanban-produto .o-k-title { font-weight: 600; line-height: 1.25; }
+.o-kanban-record.o-kanban-produto .o-k-price { font-size: 1.1rem; font-weight: 700; color: var(--mooduo-primary, #0b6b57); }
+.o-list td.o-codigo, .o-list td .o-codigo { font-weight: 600; white-space: nowrap; }
+
+/* celular: botões do cabeçalho vão para o menu "Ações", como no Odoo */
+.o-acoes-cel { position: relative; }
+.o-acoes-cel > summary { list-style: none; cursor: pointer; }
+.o-acoes-cel > summary::-webkit-details-marker { display: none; }
+.o-acoes-cel .o-dropdown-menu { left: 0; right: auto; min-width: 230px; max-width: calc(100vw - 24px); padding: 6px 0; }
+.o-acoes-cel .o-dropdown-menu .o-btn, .o-acoes-cel .o-dropdown-menu a.o-btn { display: flex; width: 100%; justify-content: flex-start; min-height: 48px; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: var(--mooduo-text); font-weight: 500; padding: 0 16px; }
+.o-acoes-cel .o-dropdown-menu .o-btn:hover { background: var(--mooduo-bg); }
+.o-acoes-cel .o-dropdown-menu form { margin: 0; }
+.o-acoes-cel .o-dropdown-menu kbd { display: none; }

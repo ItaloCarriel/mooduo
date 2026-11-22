@@ -832,4 +832,16 @@
       <field name="documento" digits="1"/>
     </search>
   </view>
+  <view id="mooduo_clientes.empresa_form_parceiro" model="core.company" type="form" priority="22"
+        inherit="mooduo_settings.empresa_form" name="Empresa com o cadastro em Parceiros">
+    <xpath expr="//group[@name='identificacao']" position="inside">
+      <field name="parceiro_id" readonly="1"/>
+    </xpath>
+  </view>
+  <view id="mooduo_clientes.usuario_form_parceiro" model="core.user" type="form" priority="22"
+        inherit="mooduo_settings.usuario_form" name="Usuário com o cadastro em Parceiros">
+    <xpath expr="//group[@name='empresas']" position="inside">
+      <field name="parceiro_id" readonly="1"/>
+    </xpath>
+  </view>
 </mooduo>

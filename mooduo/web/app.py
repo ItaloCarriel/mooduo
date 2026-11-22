@@ -206,6 +206,7 @@ async def lifespan(app: FastAPI):
     from ..addons.mooduo_clientes.aliquotas_estado import garantir as garantir_aliquotas
     from ..addons.mooduo_catalogo.fiscal_dados import garantir as garantir_fiscal
     from ..addons.mooduo_fatura.sincronizacao import garantir as garantir_sincronizacao_financeiro
+    from ..addons.mooduo_clientes.cadastro_automatico import garantir as garantir_parceiros_do_sistema
 
     with db.init_pool().connection() as conn:
         garantir(conn)
@@ -215,6 +216,7 @@ async def lifespan(app: FastAPI):
         garantir_aliquotas(conn)
         garantir_fiscal(conn)
         garantir_sincronizacao_financeiro(conn)
+        garantir_parceiros_do_sistema(conn)
     stop = threading.Event()
     if settings.scheduler_interval_seconds > 0:
         threading.Thread(target=_scheduler_loop, args=(settings.scheduler_interval_seconds, stop), daemon=True).start()

@@ -435,6 +435,11 @@ class TanqueLeite(_Linha):
 
 
 # --------------------------------------------------------------------------- core.parceiro
+# Marca o cadastro de parceiro que o sistema cria sozinho (empresa e usuário): ele não exige CPF/CNPJ.
+import contextvars as _cv  # noqa: E402
+
+AUTOMATICO: "_cv.ContextVar[bool]" = _cv.ContextVar("parceiro_automatico", default=False)
+
 Pessoa = registry.get("core.parceiro")
 
 for _item, _nome, _fld, _pf, _pj in CAMPOS:
@@ -596,7 +601,7 @@ def preparar_pessoa(env, vals: dict, rec=None) -> dict:
     _dia(vals, "dia_vencimento", "O dia de vencimento")
 
     doc = vals.get("cpf_cnpj", m.get("cpf_cnpj"))
-    if not doc and get_value(env, "contatos.exigir_documento"):
+    if not doc and get_value(env, "contatos.exigir_documento") and not AUTOMATICO.get():
         raise ValueError("Preencha o CPF ou CNPJ: esta empresa exige o documento dos clientes.")
     _checar_grades(env, cur.get("id"), vals)
     _vincular_cidade(env, vals, rec, estado="estado", nome="cidade")
@@ -741,3 +746,12 @@ def pdv_pessoa(env, rec) -> dict:
         "exigir_placa_venda": bool(r.get("exigir_placa_venda")),
         "solicitar_autorizacao_venda": bool(r.get("solicitar_autorizacao_venda")),
     }
+
+
+# --------------------------------------------------------------------------- empresa e usuário também são parceiros
+for _nome_modelo in ("core.company", "core.user"):
+    registry.get(_nome_modelo)._add_field("parceiro_id", fields.Many2one(
+        "core.parceiro", "Cadastro em Parceiros",
+        help="Criado sozinho junto com a empresa ou o usuário. Nome, contato e situação acompanham o cadastro daqui."))
+
+from . import cadastro_automatico  # noqa: E402,F401  (registra o gancho que cria e acompanha o parceiro)

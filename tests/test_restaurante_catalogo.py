@@ -106,3 +106,18 @@ def test_formulario_do_produto_tem_foto_e_categoria_da_tabela():
     nomes = [f.get("name") for f in root.iter("field")]
     assert nomes.count("imagem") == 1 and "categoria_id" in nomes and "categoria" not in nomes
 
+
+def test_terminal_leva_a_foto_da_categoria(make_env):
+    from mooduo.addons.mooduo_pos_restaurant import terminal as TM
+
+    with make_env("A") as env:
+        cat = env["catalogo.categoria"].create({"nome": "Pratos TF", "imagem": _png((0, 90, 160))})
+        p = _produto(env, "TF-1", "Prato TF", categoria_id=cat.id)
+        env["rest.item"].create({"produto_id": p.id})
+        dados = TM.dados_do_terminal(env)
+        bloco = next(c for c in dados["cardapio"] if c["categoria"] == "Pratos TF")
+        assert bloco["foto"] == str(cat.id)
+        sem = _produto(env, "TF-2", "Sem cat")
+        env["rest.item"].create({"produto_id": sem.id})
+        assert next(c for c in TM.dados_do_terminal(env)["cardapio"] if c["categoria"] == "Sem categoria")["foto"] is None
+

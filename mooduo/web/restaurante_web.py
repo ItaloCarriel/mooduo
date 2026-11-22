@@ -165,7 +165,7 @@ def lancar_pagina(request: Request, rid: uuid.UUID):
         lancados = [{"id": i.id, "descricao": i.descricao, "quantidade": i.quantidade, "subtotal": i.subtotal,
                      "estado": i.estado, "mods": [m["nome"] for m in (i.modificadores or [])], "origem": i.origem}
                     for i in env["rest.comanda_item"].search(Filter.eq("comanda_id", rid), order="sequencia, id", limit=500)]
-        info = {"id": comanda.id, "nome": comanda.nome, "total": comanda.total}
+        info = {"id": comanda.id, "nome": comanda.nome, "total": comanda.total, "mesa_id": comanda.mesa_id}
     return render(request, "restaurante_lancar.html", ctx, comanda=info, categorias=por_cat, lancados=lancados)
 
 
@@ -429,6 +429,60 @@ async def catalogo_trazer(request: Request):
     return RedirectResponse("/restaurante/itens", status_code=303)
 
 
+@router.get("/restaurante/mapa/mesa/{mid}/mover", response_class=HTMLResponse)
+def mover_pagina(request: Request, mid: uuid.UUID):
+    """Escolher para onde vai a mesa: mover, juntar contas, trocar de mesa, trocar de lugar no mapa ou dividir a conta."""
+    env_of, _fe, load_context, render, toast = _web()
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        areas = SL.mapa_por_area(env)
+        todas = {m["id"]: m for a in areas for m in a["mesas"]}
+        origem = todas.get(mid)
+        if not origem:
+            toast(request, "error", "Mesa não encontrada.")
+            return RedirectResponse("/restaurante/mapa", status_code=303)
+        itens = []
+        if origem["comanda_id"]:
+            itens = [{"id": i.id, "descricao": i.descricao, "quantidade": i.quantidade, "subtotal": i.subtotal, "estado": i.estado}
+                     for i in env["rest.comanda_item"].search(Filter.eq("comanda_id", origem["comanda_id"]), order="sequencia, id", limit=500)
+                     if i.estado != "cancelado"]
+    return render(request, "restaurante_mover.html", ctx, origem=origem, areas=areas, itens=itens)
+
+
+@router.post("/restaurante/mapa/mesa/{mid}/mover")
+async def mover_mesa(request: Request, mid: uuid.UUID):
+    env_of, friendly_error, load_context, _render, toast = _web()
+    ctx = load_context(request)
+    form = await request.form()
+    acao = str(form.get("acao") or "")
+    try:
+        modo, _, destino = acao.partition("|")
+        destino_id = uuid.UUID(destino)
+        itens = [uuid.UUID(v) for v in form.getlist("item")]
+        from ..addons.mooduo_pos_restaurant import migracao as MG
+
+        with env_of(ctx) as env:
+            origem = env["rest.mesa"].browse([mid])
+            alvo = env["rest.mesa"].browse([destino_id])
+            if itens:                                          # com itens marcados, só eles vão (dividir a conta)
+                c = SL.comanda_aberta_da_mesa(env, mid)
+                if not c:
+                    raise RestauranteErro("Esta mesa não tem comanda aberta.")
+                MG.mover_itens(env, c.id, itens, destino_id)
+                msg = f"{len(itens)} item(ns) levado(s) da {origem.nome} para a {alvo.nome}."
+            else:
+                aplicado, _c = MG.migrar_mesa(env, mid, destino_id, modo or "auto")
+                msg = {"mover": f"Comanda da {origem.nome} agora está na {alvo.nome}.",
+                       "juntar": f"Contas da {origem.nome} e da {alvo.nome} juntadas na {alvo.nome}.",
+                       "trocar": f"{origem.nome} e {alvo.nome} trocaram de comanda.",
+                       "lugar": f"{origem.nome} e {alvo.nome} trocaram de lugar no mapa."}[aplicado]
+        toast(request, "success", msg)
+    except Exception as exc:  # noqa: BLE001
+        toast(request, "error", str(exc) if isinstance(exc, RestauranteErro) else friendly_error(exc))
+        return RedirectResponse(f"/restaurante/mapa/mesa/{mid}/mover", status_code=303)
+    return RedirectResponse("/restaurante/mapa", status_code=303)
+
+
 @router.post("/restaurante/mapa/gerar")
 def mapa_gerar(request: Request, quantidade: int = Form(1), prefixo: str = Form("Mesa"), lugares: int = Form(4),
                por_fileira: int = Form(6), area: str = Form(""), nova_area: str = Form("")):
@@ -675,7 +729,7 @@ async def terminal_lote(request: Request):
 
 
 _SW = """/* Terminal do restaurante: guarda a tela e os dados para abrir sem conexão. Só GET; os envios ficam na fila do aparelho. */
-const CACHE = 'mooduo-terminal-v2';
+const CACHE = 'mooduo-terminal-v3';
 const ARQUIVOS = ['/restaurante/terminal', '/restaurante/terminal/dados', '/static/restaurante.css', '/static/restaurante_terminal.js'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => Promise.all(ARQUIVOS.map((u) => c.add(u).catch(() => null)))).then(() => self.skipWaiting()));
@@ -687,7 +741,7 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== location.origin) return;
-  if (url.pathname.startsWith('/restaurante/foto/')) {            // foto do prato: o que já foi visto abre sem rede
+  if (url.pathname.startsWith('/restaurante/foto/') || url.pathname.startsWith('/restaurante/categoria-foto/')) {            // foto do prato: o que já foi visto abre sem rede
     e.respondWith(caches.match(req).then((c) => c || fetch(req).then((r) => {
       if (r && r.ok) { const copia = r.clone(); caches.open(CACHE).then((x) => x.put(req, copia)); }
       return r;
@@ -744,6 +798,16 @@ def _resposta_foto(dados: bytes | None):
         return Response(status_code=404)
     return Response(dados, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=604800",
                                                               "X-Content-Type-Options": "nosniff"})
+
+
+@router.get("/restaurante/categoria-foto/{catid}")
+def foto_da_categoria(request: Request, catid: uuid.UUID):
+    """Foto da categoria do catálogo para as telas da equipe (terminal do garçom)."""
+    env_of, _fe, load_context, _render, _toast = _web()
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        dados = MD.foto_da_categoria(env, catid)
+    return _resposta_foto(dados)
 
 
 @router.get("/restaurante/foto/{iid}/{slot}")

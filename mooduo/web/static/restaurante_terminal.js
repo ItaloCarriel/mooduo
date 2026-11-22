@@ -80,7 +80,15 @@
     d.cardapio.forEach(function (c) {
       var itens = c.itens.filter(function (it) { return !f || it.nome.toLowerCase().indexOf(f) >= 0 || (it.descricao || "").toLowerCase().indexOf(f) >= 0; });
       if (!itens.length) return;
-      box.appendChild(nó("h4", null, c.categoria));
+      var h4 = nó("h4", "tm-cat", "");
+      if (c.foto) {
+        var fc = document.createElement("img");
+        fc.className = "tm-cat-foto"; fc.alt = ""; fc.loading = "lazy";
+        fc.src = "/restaurante/categoria-foto/" + c.foto;
+        h4.appendChild(fc);
+      }
+      h4.appendChild(document.createTextNode(c.categoria));
+      box.appendChild(h4);
       itens.forEach(function (it) {
         achou += 1;
         var b = nó("button", "tm-item", "");

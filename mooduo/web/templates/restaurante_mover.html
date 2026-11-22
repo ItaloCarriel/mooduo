@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Mover {{ origem.nome }}{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/static/restaurante.css?v=25">
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Comandas', '/restaurante'), ('Mapa do salão', '/restaurante/mapa'), ('Mover ' ~ origem.nome, None)]) }}</div>
+  <div class="o-cp-right"><a class="o-btn o-btn-secondary" href="/restaurante/mapa">Cancelar</a></div>
+</div>
+<div class="o-content rest-pagina">
+  <form method="post" action="/restaurante/mapa/mesa/{{ origem.id }}/mover" class="mv-form" id="mv-form">
+    <section class="mv-origem">
+      <h2>{{ origem.nome }} <small>{{ origem.lugares }} lugares</small></h2>
+      {% if origem.comanda_id %}
+      <p class="o-muted">Comanda {{ origem.comanda }} · {{ origem.total|brl }}. Escolha a mesa de destino abaixo.</p>
+      <details class="mv-itens" {% if itens|length > 1 %}open{% endif %}>
+        <summary>Dividir a conta: levar só alguns itens</summary>
+        <p class="o-muted">Marque os itens e escolha a mesa. Sem nenhum item marcado, vai a comanda inteira.</p>
+        {% for i in itens %}
+        <label class="mv-item"><input type="checkbox" name="item" value="{{ i.id }}" data-mv-item>
+          <span>{{ i.quantidade|int if i.quantidade == i.quantidade|int else i.quantidade }}× {{ i.descricao }}</span><b>{{ i.subtotal|brl }}</b></label>
+        {% else %}<p class="o-muted">Nenhum item lançado ainda.</p>{% endfor %}
+      </details>
+      {% else %}
+      <p class="o-muted">Mesa livre. Aqui dá para trocar a mesa de lugar no mapa com outra.</p>
+      {% endif %}
+    </section>
+
+    {% for a in areas %}
+    <section class="mv-area">
+      {% if a.nome %}<h3>{{ a.nome }}</h3>{% endif %}
+      <div class="mv-grade">
+        {% for m in a.mesas if m.id != origem.id %}
+        <div class="mv-mesa {{ 'mv-ocupada' if m.comanda_id else 'mv-livre' }}">
+          <strong>{{ m.nome }}</strong>
+          <span class="o-muted">{{ m.lugares }} lugares · {% if m.comanda_id %}ocupada · {{ m.total|brl }}{% else %}livre{% endif %}</span>
+          <div class="mv-acoes">
+            {% if origem.comanda_id %}
+              {% if m.comanda_id %}
+              <button class="o-btn o-btn-primary mv-todo" name="acao" value="juntar|{{ m.id }}">Juntar contas</button>
+              <button class="o-btn o-btn-secondary mv-todo" name="acao" value="trocar|{{ m.id }}">Trocar mesas</button>
+              <button class="o-btn o-btn-primary mv-so-itens" name="acao" value="itens|{{ m.id }}" hidden>Levar itens marcados</button>
+              {% else %}
+              <button class="o-btn o-btn-primary mv-todo" name="acao" value="mover|{{ m.id }}">Mover para cá</button>
+              <button class="o-btn o-btn-primary mv-so-itens" name="acao" value="itens|{{ m.id }}" hidden>Levar itens marcados</button>
+              {% endif %}
+            {% else %}
+              <button class="o-btn o-btn-secondary" name="acao" value="lugar|{{ m.id }}">Trocar de lugar no mapa</button>
+            {% endif %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+    {% endfor %}
+  </form>
+</div>
+<script>
+  (function () {
+    var itens = document.querySelectorAll("[data-mv-item]");
+    function ver() {
+      var algum = Array.prototype.some.call(itens, function (i) { return i.checked; });
+      document.querySelectorAll(".mv-todo").forEach(function (b) { b.hidden = algum; });
+      document.querySelectorAll(".mv-so-itens").forEach(function (b) { b.hidden = !algum; });
+    }
+    itens.forEach(function (i) { i.addEventListener("change", ver); });
+    ver();
+  })();
+</script>
+{% endblock %}

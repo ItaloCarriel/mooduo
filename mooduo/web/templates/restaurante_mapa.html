@@ -19,7 +19,7 @@
 </svg>
 {% endif %}
 {%- endmacro %}
-<link rel="stylesheet" href="/static/restaurante.css?v=24">
+<link rel="stylesheet" href="/static/restaurante.css?v=25">
 <div class="o-control-panel">
   <div class="o-cp-left">
     {{ ui.breadcrumbs([('Comandas', '/restaurante'), ('Mapa do salão', None)]) }}
@@ -49,6 +49,7 @@
         {% if m.chamado %}<span class="o-badge o-badge-warn mapa-chama">{{ 'Pediu a conta' if m.chamado == 'conta' else 'Chamando' }} · {{ m.chamado_min }} min</span>{% endif %}
         {% if m.esperando %}<span class="o-badge o-badge-warn">{{ m.esperando }} pedido(s) do cliente</span>{% endif %}
       </button>
+      <a class="mapa-mover" href="/restaurante/mapa/mesa/{{ m.id }}/mover" aria-label="Mover {{ m.nome }}" title="Mover, juntar ou trocar de mesa">Mover</a>
       {% if m.chamado %}<button type="submit" class="o-btn o-btn-primary mapa-atendido" formaction="/restaurante/mapa/mesa/{{ m.id }}/atendido">Atendido</button>{% endif %}
     </form>
     {% endfor %}

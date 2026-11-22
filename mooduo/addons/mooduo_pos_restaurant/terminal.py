@@ -85,7 +85,8 @@ def dados_do_terminal(env) -> dict:
 
     mesas = [{"id": str(m["id"]), "nome": m["nome"], "lugares": m["lugares"], "ocupada": bool(m["comanda_id"]),
               "comanda": m["comanda"], "linha": m["linha"], "coluna": m["coluna"]} for m in SL.mapa(env)]
-    cardapio = [{"categoria": cat, "itens": [
+    fotos_cat = SL.fotos_das_categorias(env)
+    cardapio = [{"categoria": cat, "foto": str(fotos_cat[cat]) if cat in fotos_cat else None, "itens": [
         {"id": str(i["id"]), "nome": i["nome"], "preco": _s(i["preco"]), "descricao": i["descricao"], "foto": i["foto"],
          "v": i["v"], "tempo": i["tempo"], "porcao": i["porcao"], "calorias": i["calorias"], "contem": i["contem"],
          "dieta": i["dieta"], "alcool": i["alcool"],

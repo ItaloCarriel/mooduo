@@ -2030,7 +2030,7 @@ def test_telas_dos_papeis_fotos_cliente_e_chamado_pela_web():
         c.post(f"/restaurante/itens/{iid}/fotos/imagem/remover")
         assert c.get(f"/restaurante/foto/{iid}/imagem").status_code == 404
         sw = c.get("/restaurante/terminal-sw.js").text
-        assert "/restaurante/foto/" in sw and "mooduo-terminal-v2" in sw                           # as fotos abrem sem rede
+        assert "/restaurante/foto/" in sw and "mooduo-terminal-v3" in sw                           # as fotos abrem sem rede
         css = c.get("/static/restaurante.css").text
         for regra in ("@media (max-width: 640px)", "@media (min-width: 1600px)", "env(safe-area-inset-bottom)", ".cl-rodape", ".pn-grade",
                       "orientation: landscape", "prefers-reduced-motion"):

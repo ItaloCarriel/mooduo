@@ -276,3 +276,31 @@ html { -webkit-text-size-adjust: 100%; }
 }
 @media (min-width: 2400px) { .kds-quadro { grid-template-columns: repeat(auto-fill, minmax(480px, 1fr)); } .kds-prato { font-size: 38px; } }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; animation: none !important; } }
+
+/* ---------------------------------------------------------------- Mapa do salão: planta minimalista */
+.mapa-grade { gap: 16px; padding: 20px; border-radius: 20px; background-color: var(--mooduo-bg, #f6f7f8);
+  background-image: radial-gradient(circle, rgba(0, 0, 0, .09) 1px, transparent 1.5px); background-size: 22px 22px; }
+.mapa-mesa button { min-height: 168px; border: 1px solid var(--mooduo-border, #e5e7eb); border-radius: 18px; background: var(--mooduo-surface, #fff);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .05); gap: 2px; padding: 12px 8px 10px; align-items: center; justify-content: flex-start;
+  transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease; text-align: center; }
+.mapa-mesa button:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(16, 24, 40, .1); }
+.mapa-mesa button strong { font-size: 1.05rem; letter-spacing: -.01em; }
+.mapa-lugares { font-size: 12px; color: var(--mooduo-text-muted, #6b7280); }
+.mapa-estado { font-size: 13px; font-weight: 600; color: #1a7f4b; margin-top: 2px; }
+.mapa-comanda { font-size: 12px; color: var(--mooduo-text-muted, #6b7280); }
+.mapa-total { font-size: 1.05rem; margin-top: 2px; color: #b45309; }
+.mapa-svg { height: 64px; width: auto; max-width: 100%; margin-bottom: 4px; overflow: visible; }
+.mapa-svg .tampo { fill: #f1f5f4; stroke: #94a3a8; stroke-width: 2; }
+.mapa-svg .cadeira { fill: #e5ebea; stroke: #94a3a8; stroke-width: 1.5; }
+.mapa-livre button { border-color: #cfe8da; }
+.mapa-livre .mapa-svg .tampo { fill: #e8f6ee; stroke: #1a7f4b; }
+.mapa-livre .mapa-svg .cadeira { fill: #f4fbf7; stroke: #6fbf94; }
+.mapa-ocupada button { background: #fffaf0; border-color: #f3d9a8; }
+.mapa-ocupada .mapa-svg .tampo { fill: #fde7bd; stroke: #d97706; }
+.mapa-ocupada .mapa-svg .cadeira { fill: #fff3dc; stroke: #e4a54b; }
+.mapa-mesa:has(.mapa-chama) button { border-color: #ef4444; animation: mapa-pulsa 1.8s ease-in-out infinite; }
+.mapa-mesa:has(.mapa-chama) .mapa-svg .tampo { stroke: #dc2626; fill: #fee2e2; }
+@keyframes mapa-pulsa { 0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, .35); } 50% { box-shadow: 0 0 0 7px rgba(239, 68, 68, 0); } }
+@media (prefers-reduced-motion: reduce) { .mapa-mesa:has(.mapa-chama) button { animation: none; } .mapa-mesa button { transition: none; } }
+.mapa-legenda .mapa-ponto { margin-left: 14px; }
+@media (max-width: 800px) { .mapa-grade { padding: 12px; gap: 12px; } .mapa-mesa button { min-height: 156px; } }

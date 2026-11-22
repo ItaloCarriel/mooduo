@@ -1,7 +1,25 @@
 {% extends "base.html" %}
 {% block title %}Mapa do salão{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="/static/restaurante.css?v=20">
+{# Mesa vista de cima, em traço fino: o formato muda com o número de lugares (redonda, quadrada ou comprida). #}
+{% macro mesa_svg(lugares) -%}
+{% set n = [lugares or 2, 1]|max %}
+{% if n <= 2 %}
+<svg class="mapa-svg" viewBox="0 0 76 84" aria-hidden="true" focusable="false">
+  <rect class="cadeira" x="28" y="4" width="20" height="11" rx="5"/>
+  {% if n == 2 %}<rect class="cadeira" x="28" y="69" width="20" height="11" rx="5"/>{% endif %}
+  <circle class="tampo" cx="38" cy="42" r="21"/>
+</svg>
+{% else %}
+{% set k = ([(n + 1) // 2, 6]|min) %}{% set largura = k * 30 + 14 %}
+<svg class="mapa-svg" viewBox="0 0 {{ largura }} 84" aria-hidden="true" focusable="false">
+  {% for i in range(k) %}<rect class="cadeira" x="{{ 10 + i * 30 }}" y="4" width="20" height="11" rx="5"/>{% endfor %}
+  {% for i in range(k) %}{% if (i < n // 2) or (n % 2 == 0) or (i < k - 1) %}<rect class="cadeira" x="{{ 10 + i * 30 }}" y="69" width="20" height="11" rx="5"/>{% endif %}{% endfor %}
+  <rect class="tampo" x="5" y="21" width="{{ largura - 10 }}" height="42" rx="{{ 10 if n <= 4 else 8 }}"/>
+</svg>
+{% endif %}
+{%- endmacro %}
+<link rel="stylesheet" href="/static/restaurante.css?v=21">
 <div class="o-control-panel">
   <div class="o-cp-left">
     {{ ui.breadcrumbs([('Comandas', '/restaurante'), ('Mapa do salão', None)]) }}
@@ -19,9 +37,10 @@
     <form class="mapa-mesa {{ 'mapa-ocupada' if m.comanda_id else 'mapa-livre' }}" method="post"
           action="/restaurante/mapa/mesa/{{ m.id }}/abrir" style="grid-column: {{ m.coluna }}; grid-row: {{ m.linha }};">
       <button type="submit" aria-label="{{ m.nome }}, {{ 'ocupada, comanda ' ~ m.comanda if m.comanda_id else 'livre' }}">
+        {{ mesa_svg(m.lugares) }}
         <strong>{{ m.nome }}</strong>
-        <span>{{ m.lugares }} lugares</span>
-        {% if m.comanda_id %}<span class="mapa-total">{{ m.total|brl }}</span><span class="o-muted">{{ m.comanda }}</span>{% else %}<span class="o-muted">Livre</span>{% endif %}
+        <span class="mapa-lugares">{{ m.lugares }} lugares</span>
+        {% if m.comanda_id %}<span class="mapa-total">{{ m.total|brl }}</span><span class="mapa-comanda">{{ m.comanda }}</span>{% else %}<span class="mapa-estado">Livre</span>{% endif %}
         {% if m.chamado %}<span class="o-badge o-badge-warn mapa-chama">{{ 'Pediu a conta' if m.chamado == 'conta' else 'Chamando' }} · {{ m.chamado_min }} min</span>{% endif %}
         {% if m.esperando %}<span class="o-badge o-badge-warn">{{ m.esperando }} pedido(s) do cliente</span>{% endif %}
       </button>
@@ -33,6 +52,6 @@
   <p class="o-muted">Nenhuma mesa cadastrada. Cadastre em Restaurante › Mesas.</p>
   {% endif %}
 </div>
-<script src="/static/restaurante_atalhos.js?v=20" defer></script>
-<script src="/static/restaurante_mapa.js?v=20" defer></script>
+<script src="/static/restaurante_atalhos.js?v=21" defer></script>
+<script src="/static/restaurante_mapa.js?v=21" defer></script>
 {% endblock %}

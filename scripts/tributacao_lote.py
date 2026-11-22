@@ -93,8 +93,8 @@ def proximos(n: int) -> dict:
         conn.execute(DDL)
         ncms = conn.execute(
             """SELECT n.id, n.codigo, n.descricao FROM fiscal_ncm n LEFT JOIN fiscal_ncm_pesquisa p ON p.ncm_id = n.id
-                WHERE n.deleted_at IS NULL AND (p.ncm_id IS NULL OR (p.situacao = 'parcial' AND p.tentativas < 3))
-                ORDER BY (p.ncm_id IS NOT NULL) DESC,
+                WHERE n.deleted_at IS NULL AND (p.ncm_id IS NULL OR (p.situacao IN ('pendente', 'parcial') AND p.tentativas < 3))
+                ORDER BY COALESCE(p.tentativas, 0),
                          EXISTS (SELECT 1 FROM core_produto pr WHERE pr.ncm_id = n.id) DESC,
                          EXISTS (SELECT 1 FROM fiscal_cest_ncm v WHERE v.ncm_id = n.id) DESC, n.codigo LIMIT %s""", (n,)).fetchall()
         colunas_f = [c for (c,) in conn.execute("SELECT column_name FROM information_schema.columns WHERE table_name='fiscal_ncm' "
@@ -405,12 +405,33 @@ def _federais_colunas(conn) -> list[str]:
         "column_name LIKE 'cofins_%%' OR column_name LIKE 'ipi_%%') ORDER BY column_name").fetchall()]
 
 
+def adiar(codigos: list[str], motivo: str) -> dict:
+    """NCM que NÃO deu para pesquisar por falha de ferramenta/fonte ilegível (não por falta de dado oficial): volta para o fim da fila,
+    sem virar ``sem_dado``. Depois de 3 adiamentos sai da fila e aparece como ``esgotados`` em ``situacao`` para revisão humana."""
+    feitos = []
+    with _admin() as conn:
+        conn.execute(DDL)
+        for c in codigos:
+            cod = re.sub(r"\D", "", c)
+            row = conn.execute("SELECT id FROM fiscal_ncm WHERE codigo=%s AND deleted_at IS NULL", (cod,)).fetchone()
+            if not row:
+                continue
+            conn.execute(
+                """INSERT INTO fiscal_ncm_pesquisa (ncm_id, situacao, observacao, tentativas) VALUES (%s, 'pendente', %s, 1)
+                   ON CONFLICT (ncm_id) DO UPDATE SET tentativas = fiscal_ncm_pesquisa.tentativas + 1, pesquisado_em = now(),
+                     observacao = EXCLUDED.observacao
+                     WHERE fiscal_ncm_pesquisa.situacao IN ('pendente', 'parcial')""", (row[0], ("adiado: " + motivo)[:500]))
+            feitos.append(cod)
+    return {"adiados": feitos}
+
+
 def situacao() -> dict:
     with _admin() as conn:
         conn.execute(DDL)
         linhas = conn.execute("SELECT situacao, count(*) FROM fiscal_ncm_pesquisa GROUP BY 1 ORDER BY 1").fetchall()
         total = conn.execute("SELECT count(*) FROM fiscal_ncm WHERE deleted_at IS NULL").fetchone()[0]
-    return {"ncm_total": total, "por_situacao": dict(linhas)}
+        esgotados = conn.execute("SELECT count(*) FROM fiscal_ncm_pesquisa WHERE situacao IN ('pendente','parcial') AND tentativas >= 3").fetchone()[0]
+    return {"ncm_total": total, "por_situacao": dict(linhas), "esgotados_para_revisao": esgotados}
 
 
 if __name__ == "__main__":
@@ -419,6 +440,10 @@ if __name__ == "__main__":
         print(json.dumps(proximos(int(sys.argv[2]) if len(sys.argv) > 2 else 10), ensure_ascii=False, indent=1))
     elif comando == "gravar":
         print(json.dumps(gravar(json.load(open(sys.argv[2], encoding="utf-8")), simular="--simular" in sys.argv), ensure_ascii=False, indent=1))
+    elif comando == "adiar":
+        print(json.dumps(adiar([a for a in sys.argv[2:] if a.isdigit() or re.fullmatch(r"[\d.]+", a)],
+                               " ".join(a for a in sys.argv[2:] if not re.fullmatch(r"[\d.]+", a)) or "fonte não lida"),
+                         ensure_ascii=False))
     elif comando == "exportar":
         exportar()
     else:

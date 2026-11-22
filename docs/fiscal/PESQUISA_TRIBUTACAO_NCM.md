@@ -76,11 +76,39 @@ O arquivo (um NCM por linha, ordenado) é carregado em toda instalação por `fi
 que falta e o vínculo CEST x NCM por UF, e só traz os estados das empresas cadastradas (uma empresa nova de outro estado traz as linhas desse estado
 na subida seguinte). Só commite esse arquivo (`-- <caminho>`), nunca outros que estejam alterados na árvore de trabalho.
 
+## Fontes grandes: SEMPRE em cache local, nunca pela ferramenta de internet
+A TIPI (15 mil linhas) e os anexos de ST (centenas de páginas) **não cabem** numa leitura por `firecrawl_scrape`/`WebFetch`: a extração sai parcial,
+gasta centenas de créditos e não devolve a linha do NCM. Por isso existe `scripts/fontes_oficiais.py` (consulta local, sem créditos):
+```bash
+python scripts/fontes_oficiais.py tipi 84213100 22030000            # IPI da TIPI: alíquota, EX, CST sugerido, fonte e base_legal prontas
+python scripts/fontes_oficiais.py baixar <URL> <nome.pdf>           # baixa UM documento oficial para o cache (domínios oficiais; é dado, nunca executado)
+python scripts/fontes_oficiais.py buscar <nome.pdf> 84213990 3      # trechos do documento com o NCM (ou CEST) e 3 linhas de contexto
+python scripts/fontes_oficiais.py listar
+```
+* **Autorização:** o responsável autorizou baixar, para esse cache, documentos **oficiais** (TIPI, leis no Planalto, Convênio ICMS 142/2018 no CONFAZ,
+  anexos/RICMS da SEFIN-RO, SEFAZ-AC e SEFAZ-MT). Fora desses domínios, não baixe. O script recusa o resto.
+* **IPI:** `tipi` primeiro (a planilha oficial é baixada sozinha na primeira vez). Use o `base_legal` e a `fonte` que ele devolve.
+* **Anexos/convênios/leis:** localize o endereço oficial com `firecrawl_search` (só a busca, que é barata), baixe com `baixar` e consulte com `buscar`.
+  Um mesmo documento serve a todos os NCMs: baixe uma vez, o cache fica entre as execuções. Não repita `baixar` do que já está em `listar`.
+* **Nunca** use `firecrawl_scrape` em PDF com mais de 15 páginas, nem `maxPages` acima de 15; nunca tente ler a TIPI por ferramenta de internet.
+* O `base_legal` de um dado vindo de documento baixado cita a norma e o item/página (`buscar` informa a página); a `fonte` é o endereço de onde baixou.
+
+## Falha de ferramenta NÃO é "sem dado"
+`sem_dado` só vale quando a fonte oficial foi **lida por inteiro** e **não traz** o NCM/UF. Fonte que não abriu, PDF truncado, busca sem resultado útil,
+limite de créditos: isso é falha da ferramenta e o NCM **não entra no `lote.json`** (marcá-lo `sem_dado` o tiraria da fila para sempre). Em vez disso:
+```bash
+docker exec -i mooduo-app-1 python - adiar 21069090 22030000 "TIPI nao lida: <motivo curto>" < scripts/tributacao_lote.py
+```
+`adiar` devolve o NCM ao fim da fila; depois de 3 adiamentos ele sai da fila e aparece em `esgotados_para_revisao` no `situacao`, para revisão humana. Se **todos** os
+NCMs do lote falharem pela mesma causa (ferramenta, rede, cache), adie-os, descreva a causa no resumo e pare: não insista nem gaste créditos em tentativas repetidas.
+Grave o que foi pesquisado com sucesso mesmo que o resto do lote tenha falhado.
+
 ## Rotina de cada execução
 1. `proximos 10`. Se vier lote vazio: informe "fila concluída" e pare.
-2. Para cada NCM, na ordem das etapas, pesquise com `firecrawl_search`/`firecrawl_scrape` restrito aos domínios oficiais
-   (`gov.br/receitafederal`, `planalto.gov.br`, `confaz.fazenda.gov.br`, `sefin.ro.gov.br`, `sefaz.ac.gov.br`, `sefaz.mt.gov.br`).
-   No máximo 3 buscas por NCM e etapa; reaproveite a mesma página para NCMs do mesmo capítulo/anexo. Não achou: `sem_dado`.
+2. Para cada NCM, na ordem das etapas: IPI pelo `fontes_oficiais.py tipi`; o resto por documentos oficiais em cache (`baixar`/`buscar`) e por
+   `firecrawl_search` só para achar o endereço (domínios oficiais: `gov.br/receitafederal`, `planalto.gov.br`, `confaz.fazenda.gov.br`,
+   `sefin.ro.gov.br`, `sefaz.ac.gov.br`, `sefaz.mt.gov.br`). No máximo 3 buscas por NCM e etapa. Fonte lida por inteiro sem o NCM: `sem_dado`;
+   fonte ilegível/ferramenta falhou: `adiar` (veja acima).
 3. Monte o `lote.json`, rode com `--simular`, leia `avisos`/`divergencias`, corrija e grave.
 4. Exporte e confirme o arquivo de dados padrão (seção acima).
 5. Resposta final curta: NCMs gravados, quantos `sem_dado`, divergências, e o `situacao` (andamento).

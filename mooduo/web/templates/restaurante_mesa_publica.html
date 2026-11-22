@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Cardápio — {{ mesa if mesa.lower().startswith('mesa') else 'Mesa ' ~ mesa }}{% endblock %}
 {% block body_class %}o-login-page cl-pagina{% endblock %}
-{% block head_extra %}<meta name="theme-color" content="#0b6b57"><link rel="stylesheet" href="/static/restaurante.css?v=20">{% endblock %}
+{% block head_extra %}<meta name="theme-color" content="#0b6b57"><link rel="stylesheet" href="/static/restaurante.css?v=24">{% endblock %}
 {% block content %}
 <main class="mesa-publica" id="cl-raiz">
   <header class="cl-topo">
@@ -39,13 +39,13 @@
 
   {% if categorias %}
   <nav class="cl-categorias" aria-label="Categorias">
-    {% for cat, lista in categorias %}<a href="#cat-{{ loop.index }}">{{ cat }}</a>{% endfor %}
+    {% for cat, lista in categorias %}<a href="#cat-{{ loop.index }}">{% if cat_fotos and cat in cat_fotos %}<img class="cl-cat-mini" src="/m/{{ cid }}/{{ codigo }}/categoria/{{ cat_fotos[cat] }}" alt="" loading="lazy">{% endif %}{{ cat }}</a>{% endfor %}
   </nav>
   {% endif %}
 
   {% for cat, lista in categorias %}
   <section class="rest-cat cl-cat" id="cat-{{ loop.index }}">
-    <h2>{{ cat }}</h2>
+    <h2 class="cl-cat-titulo">{% if cat_fotos and cat in cat_fotos %}<img class="cl-cat-foto" src="/m/{{ cid }}/{{ codigo }}/categoria/{{ cat_fotos[cat] }}" alt="" loading="lazy">{% endif %}{{ cat }}</h2>
     <div class="cl-grade">
       {% for it in lista %}
       <article class="cl-item" data-busca="{{ (it.nome ~ ' ' ~ it.descricao ~ ' ' ~ it.ingredientes)|lower }}"

@@ -273,6 +273,19 @@ class GrupoReducaoUf(Model):
         return Raw("EXISTS (SELECT 1 FROM fiscal_grupo_tributacao g WHERE g.id = t.grupo_id AND g.deleted_at IS NULL)", ())
 
 
+class CategoriaProduto(_Cadastro):
+    """Categoria do produto, com foto: organiza o catálogo e o cardápio do restaurante."""
+
+    _name = "catalogo.categoria"
+    _description = "Categoria de produto"
+    _order = "sequencia, nome"
+    _rec_name = "nome"
+
+    nome = fields.Char("Nome da categoria", required=True)
+    sequencia = fields.Integer("Ordem", default=10, help="Menor número aparece primeiro (no cardápio, por exemplo).")
+    imagem = fields.Binary("Foto da categoria")
+
+
 class Fabricante(_Cadastro):
     _name = "catalogo.fabricante"
     _description = "Fabricante"
@@ -794,6 +807,8 @@ def preco_venda_atual(row: dict, hoje: dt.date | None = None) -> Decimal:
 
 
 Produto._add_field("imagem", fields.Binary("Imagem"))
+Produto._add_field("categoria_id", fields.Many2one("catalogo.categoria", "Categoria", check_company=True,
+                                                   help="Organiza o catálogo e o cardápio do restaurante."))
 Produto._add_field("promocao_vigente", fields.Boolean(
     "Promoção valendo hoje", compute=lambda rec: promocao_vigente(rec._records[0]),
     depends=("em_promocao", "preco_promocao", "promocao_inicio", "promocao_fim")))

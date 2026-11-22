@@ -1,6 +1,6 @@
 name: mooduo_catalogo
 display_name: "Cadastro de Produto"
-version: "0.1.0"
+version: "0.2.0"
 mooduo_api: ">=0.1,<1.0"
 license: "Proprietary"
 author: "Mooduo"
@@ -16,6 +16,7 @@ models:
   - fiscal.cest
   - fiscal.grupo_tributacao
   - catalogo.fabricante
+  - catalogo.categoria
   - catalogo.marca
   - catalogo.linha
   - catalogo.sublinha
@@ -31,7 +32,7 @@ models:
   - catalogo.produto_referencia_fornecedor
 multi_company:
   transactional_models: []
-  shared_models_allowed: [fiscal.ncm, fiscal.cest, fiscal.grupo_tributacao, catalogo.fabricante,
+  shared_models_allowed: [fiscal.ncm, fiscal.cest, fiscal.grupo_tributacao, catalogo.categoria, catalogo.fabricante,
                           catalogo.marca, catalogo.linha, catalogo.sublinha, catalogo.tipo_produto]
   company_field: company_id
 sync:
@@ -45,6 +46,8 @@ sync:
     - fiscal.grupo_tributacao.alterado@v1
     - catalogo.fabricante.criado@v1
     - catalogo.fabricante.alterado@v1
+    - catalogo.categoria.criado@v1
+    - catalogo.categoria.alterado@v1
     - catalogo.marca.criado@v1
     - catalogo.marca.alterado@v1
     - catalogo.linha.criado@v1
@@ -59,6 +62,7 @@ sync:
     fiscal.cest: cloud_wins_audited
     fiscal.grupo_tributacao: cloud_wins_audited
     catalogo.fabricante: cloud_wins_audited
+    catalogo.categoria: cloud_wins_audited
     catalogo.marca: cloud_wins_audited
     catalogo.linha: cloud_wins_audited
     catalogo.sublinha: cloud_wins_audited

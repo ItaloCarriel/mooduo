@@ -88,12 +88,41 @@ def ler_foto(env, item_id, slot: str, miniatura: bool = False) -> bytes | None:
     if slot not in SLOTS:
         return None
     m = _linha(env, item_id, False)
-    if not m:
-        return None
-    dados = m.miniatura if (miniatura and slot == "imagem" and m.miniatura) else getattr(m, slot)
+    dados = None
+    if m:
+        dados = m.miniatura if (miniatura and slot == "imagem" and m.miniatura) else getattr(m, slot)
+    if not dados and slot == "imagem":
+        dados = _foto_do_produto(env, item_id, miniatura)       # sem foto própria, vale a do produto do catálogo
     return bytes(dados) if dados else None
+
+
+def _foto_do_produto(env, item_id, miniatura: bool) -> bytes | None:
+    item = env["rest.item"].browse([item_id])
+    if not item or not item.produto_id:
+        return None
+    imagem = env["core.produto"].browse([item.produto_id]).imagem
+    if not imagem:
+        return None
+    try:
+        return _jpeg(bytes(imagem), LADO_MINIATURA if miniatura else LADO_MAX)
+    except RestauranteErro:
+        return None
+
+
+def foto_da_categoria(env, categoria_id, miniatura: bool = True) -> bytes | None:
+    """Foto da categoria do catálogo (reduzida), para o cardápio do cliente."""
+    cat = env["catalogo.categoria"].browse([categoria_id])
+    if not cat or not cat.imagem:
+        return None
+    try:
+        return _jpeg(bytes(cat.imagem), LADO_MINIATURA if miniatura else LADO_MAX)
+    except RestauranteErro:
+        return None
 
 
 def fotos_do_item(env, item_id) -> dict[str, bool]:
     m = _linha(env, item_id, False)
-    return {s: bool(m and getattr(m, s)) for s in SLOTS}
+    tem = {s: bool(m and getattr(m, s)) for s in SLOTS}
+    if not tem["imagem"]:
+        tem["imagem"] = _foto_do_produto(env, item_id, True) is not None
+    return tem

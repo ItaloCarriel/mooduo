@@ -63,6 +63,15 @@ def cardapio_disponivel(env) -> list[tuple[str, list[dict]]]:
     return [(c, lista) for c, lista in por_cat if lista]
 
 
+def fotos_das_categorias(env) -> dict:
+    """Nome da categoria do cardápio → id da categoria do catálogo, só das que têm foto."""
+    saida = {}
+    for c in env["rest.categoria"].search(Filter.eq("ativo", True), limit=200):
+        if c.categoria_catalogo_id and env["catalogo.categoria"].browse([c.categoria_catalogo_id]).imagem:
+            saida[c.nome] = c.categoria_catalogo_id
+    return saida
+
+
 def comanda_aberta_da_mesa(env, mesa_id):
     return env["rest.comanda"].search(Filter.and_(Filter.eq("mesa_id", mesa_id), Filter.eq("estado", "aberta")), limit=1)
 

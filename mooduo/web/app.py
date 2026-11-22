@@ -744,7 +744,7 @@ APPS: list[dict] = [
     {"key": "catalogo", "name": "Catálogo", "href": "/produtos", "module": "mooduo_core",
      "prefixes": ("/produtos", "/catalogo"), "menus": [
          ("Produtos", "/produtos"), ("Cadastrar vários", "/produtos/lote"),
-         ("Tabelas", [("Tipos de produto", "/catalogo/tipos-produto"),
+         ("Tabelas", [("Categorias", "/catalogo/categorias"), ("Tipos de produto", "/catalogo/tipos-produto"),
                       ("NCM", "/catalogo/ncm"), ("CEST", "/catalogo/cest"),
                       ("Grupos de tributação", "/catalogo/grupos-tributacao"), ("Fabricantes", "/catalogo/fabricantes"),
                       ("Marcas", "/catalogo/marcas"), ("Linhas", "/catalogo/linhas"),
@@ -781,7 +781,7 @@ APPS: list[dict] = [
                     ("Caixa", "/restaurante/caixa")]),
          ("Delivery", "/restaurante/delivery"),
          ("Gerente", "/restaurante/gerente"),
-         ("Cadastros", [("Itens do cardápio", "/restaurante/itens"),
+         ("Cadastros", [("Trazer do catálogo", "/restaurante/catalogo"), ("Itens do cardápio", "/restaurante/itens"),
                         ("Categorias", "/restaurante/categorias"),
                         ("Grupos de modificadores", "/restaurante/modificadores"),
                         ("Mesas", "/restaurante/mesas"),

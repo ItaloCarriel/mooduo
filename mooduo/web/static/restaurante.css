@@ -307,3 +307,15 @@ html { -webkit-text-size-adjust: 100%; }
 .mapa-gerar { display: flex; flex-direction: column; gap: 12px; min-width: min(420px, 86vw); padding: 4px; }
 .mapa-gerar footer { display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px; }
 .mapa-vazio { text-align: center; padding: 48px 12px; display: flex; flex-direction: column; gap: 14px; align-items: center; color: var(--mooduo-text-muted, #6b7280); }
+.cat-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; margin: 16px 0; }
+.cat-cartao { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--mooduo-border, #e5e7eb); border-radius: 16px;
+  background: var(--mooduo-surface, #fff); cursor: pointer; }
+.cat-cartao input { position: absolute; top: 14px; left: 14px; width: 22px; height: 22px; accent-color: #1a7f4b; z-index: 1; }
+.cat-cartao img, .cat-sem-foto { width: 100%; height: 120px; object-fit: cover; border-radius: 10px; background: var(--mooduo-bg, #f3f4f6); }
+.cat-sem-foto { display: grid; place-items: center; font-size: 2.2rem; font-weight: 700; color: #94a3a8; }
+.cat-completa { opacity: .6; cursor: default; }
+.cat-acoes { display: flex; justify-content: flex-end; }
+.cl-categorias a { display: inline-flex; align-items: center; gap: 8px; }
+.cl-cat-mini { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; }
+.cl-cat-titulo { display: flex; align-items: center; gap: 12px; }
+.cl-cat-foto { width: 56px; height: 56px; border-radius: 14px; object-fit: cover; }

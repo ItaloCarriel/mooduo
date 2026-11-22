@@ -128,6 +128,9 @@ CONFIG.update({
                                     empty_text="O grupo leva a tributação da reforma (IBS/CBS) para os produtos."),
     "catalogo.fabricante": _aux("/catalogo/fabricantes", "Fabricantes", "fabricante", "fabricantes",
                                 "Cadastrar fabricante"),
+    "catalogo.categoria": {**_aux("/catalogo/categorias", "Categorias", "categoria", "categorias", "Cadastrar categoria", female=True,
+                                  empty_text="A categoria agrupa os produtos no catálogo e no cardápio do restaurante, e pode ter foto."),
+                           "default_view": "kanban"},
     "catalogo.marca": _aux("/catalogo/marcas", "Marcas", "marca", "marcas", "Cadastrar marca", female=True),
     "catalogo.linha": _aux("/catalogo/linhas", "Linhas", "linha", "linhas", "Cadastrar linha", female=True),
     "catalogo.sublinha": _aux("/catalogo/sublinhas", "Sublinhas", "sublinha", "sublinhas", "Cadastrar sublinha",
@@ -1344,7 +1347,7 @@ def _grupos_da_empresa(request, env):
 
 CONFIG["fiscal.grupo_tributacao"]["extra_domain"] = _grupos_da_empresa
 
-for _model in ("fiscal.ncm", "fiscal.cest", "fiscal.grupo_tributacao", "catalogo.fabricante", "catalogo.marca",
+for _model in ("fiscal.ncm", "fiscal.cest", "fiscal.grupo_tributacao", "catalogo.fabricante", "catalogo.marca", "catalogo.categoria",
                "catalogo.linha", "catalogo.sublinha", "catalogo.tipo_produto", "entrada.cfop",
                "entrada.cfop_regra",
                "clientes.classe", "clientes.grupo",
@@ -1430,7 +1433,7 @@ if "svc.checklist" in CONFIG:
 
 
 # --------------------------------------------------------------------------- imagem do registro
-IMAGE_FIELDS = {("core.produto", "imagem"), ("core.parceiro", "foto")}
+IMAGE_FIELDS = {("core.produto", "imagem"), ("core.parceiro", "foto"), ("catalogo.categoria", "imagem")}
 
 
 @router.get("/imagem/{model}/{rid}/{field}")

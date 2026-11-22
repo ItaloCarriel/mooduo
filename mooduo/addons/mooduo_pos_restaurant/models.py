@@ -32,6 +32,8 @@ class Categoria(_Empresa):
     nome = fields.Char("Categoria", required=True)
     sequencia = fields.Integer("Ordem", default=10)
     ativo = fields.Boolean("Ativo", default=True)
+    categoria_catalogo_id = fields.Many2one("catalogo.categoria", "Categoria do catálogo",
+                                            help="O cardápio usa as categorias do catálogo (nome, ordem e foto).")
 
 
 class GrupoModificador(_Empresa):
@@ -71,8 +73,9 @@ class ItemCardapio(_Empresa):
 
     nome = fields.Char("Item", required=True)
     categoria_id = fields.Many2one("rest.categoria", "Categoria", check_company=True)
-    produto_id = fields.Many2one("core.produto", "Produto no estoque", check_company=True,
-                                 help="Opcional: liga o item ao produto para baixa de estoque e fiscal.")
+    produto_id = fields.Many2one("core.produto", "Produto do catálogo", check_company=True,
+                                 help="O prato nasce do produto de venda cadastrado no catálogo: nome, preço, categoria e foto vêm de lá, "
+                                      "e a baixa de estoque e o fiscal também.")
     descricao = fields.Text("Descrição")
     codigo_ifood = fields.Char("Código no iFood", help="O código do item (codPDV) no catálogo do iFood. O pedido do iFood usa para achar o prato.")
     codigo_dmuch = fields.Char("Código na Delivery Much", help="O ID ERP do produto na Delivery Much (o franqueado da cidade cadastra). "
@@ -306,3 +309,8 @@ class TerminalOp(_Empresa):
     ok = fields.Boolean("Aceita", default=True)
     erro = fields.Text("Motivo da recusa")
     criado_em = fields.Datetime("Recebida em")
+
+
+from . import catalogo as _catalogo  # noqa: E402
+
+_catalogo.instalar()   # o cardápio acompanha o catálogo

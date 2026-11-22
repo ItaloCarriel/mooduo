@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Trazer do catálogo{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/static/restaurante.css?v=24">
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Itens do cardápio', '/restaurante/itens'), ('Trazer do catálogo', None)]) }}</div>
+  <div class="o-cp-right">
+    <a class="o-btn o-btn-secondary" href="/produtos?app=restaurante">Produtos do catálogo</a>
+    <a class="o-btn o-btn-secondary" href="/catalogo/categorias?app=restaurante">Categorias</a>
+  </div>
+</div>
+<div class="o-content rest-pagina">
+  <p class="o-muted">O cardápio nasce do catálogo: o produto de venda e a categoria (com foto) são cadastrados lá. Escolha as categorias
+    cujos produtos devem virar pratos; depois complete cada prato com estação, ficha e fotos.</p>
+  {% if resumo %}
+  <form method="post" action="/restaurante/catalogo/trazer" class="cat-trazer">
+    <div class="cat-grade">
+      {% for c in resumo %}
+      <label class="cat-cartao {{ 'cat-completa' if c.no_cardapio >= c.total }}">
+        <input type="checkbox" name="cat" value="{{ c.id or 'sem' }}" {% if c.no_cardapio < c.total %}checked{% else %}disabled{% endif %}>
+        {% if c.id and c.tem_foto %}<img src="/imagem/catalogo.categoria/{{ c.id }}/imagem" alt="" loading="lazy">{% else %}<span class="cat-sem-foto" aria-hidden="true">{{ c.nome[:1] }}</span>{% endif %}
+        <strong>{{ c.nome }}</strong>
+        <span class="o-muted">{{ c.no_cardapio }} de {{ c.total }} no cardápio</span>
+      </label>
+      {% endfor %}
+    </div>
+    <div class="cat-acoes"><button type="submit" class="o-btn o-btn-primary">Trazer produtos das categorias marcadas</button></div>
+  </form>
+  {% else %}
+  <div class="mapa-vazio">
+    <p>O catálogo ainda não tem produtos ativos.</p>
+    <a class="o-btn o-btn-primary" href="/produtos/novo?app=restaurante">Cadastrar produto</a>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

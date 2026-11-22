@@ -394,6 +394,39 @@ def mapa_pagina(request: Request):
     return render(request, "restaurante_mapa.html", ctx, mesas=mesas)
 
 
+@router.get("/restaurante/catalogo", response_class=HTMLResponse)
+def catalogo_pagina(request: Request):
+    """Categorias do catálogo com quantos produtos já estão no cardápio: dali se traz os pratos."""
+    env_of, _fe, load_context, render, _toast = _web()
+    ctx = load_context(request)
+    from ..addons.mooduo_pos_restaurant import catalogo as CT
+
+    with env_of(ctx) as env:
+        resumo = CT.resumo_do_catalogo(env)
+    return render(request, "restaurante_catalogo.html", ctx, resumo=resumo)
+
+
+@router.post("/restaurante/catalogo/trazer")
+async def catalogo_trazer(request: Request):
+    env_of, friendly_error, load_context, _render, toast = _web()
+    ctx = load_context(request)
+    form = await request.form()
+    marcadas = form.getlist("cat")
+    from ..addons.mooduo_pos_restaurant import catalogo as CT
+
+    try:
+        if not marcadas:
+            raise RestauranteErro("Marque ao menos uma categoria.")
+        ids = [uuid.UUID(c) for c in marcadas if c != "sem"]
+        with env_of(ctx) as env:
+            n = CT.trazer_do_catalogo(env, ids, sem_categoria="sem" in marcadas)
+        toast(request, "success", f"{n} prato(s) trazido(s) do catálogo." if n else "Nada novo para trazer: tudo dessas categorias já está no cardápio.")
+    except Exception as exc:  # noqa: BLE001
+        toast(request, "error", str(exc) if isinstance(exc, RestauranteErro) else friendly_error(exc))
+        return RedirectResponse("/restaurante/catalogo", status_code=303)
+    return RedirectResponse("/restaurante/itens", status_code=303)
+
+
 @router.post("/restaurante/mapa/gerar")
 def mapa_gerar(request: Request, quantidade: int = Form(1), prefixo: str = Form("Mesa"), lugares: int = Form(4),
                por_fileira: int = Form(6)):
@@ -484,7 +517,7 @@ def _pagina_mesa(request, cid, codigo, env, mesa, erro=None, aviso=None):
 
     empresa = env["core.company"].browse([cid])
     return render(request, "restaurante_mesa_publica.html", None, empresa=empresa.nome_fantasia or empresa.razao_social,
-                  mesa=mesa.nome, cid=cid, codigo=codigo, categorias=SL.cardapio_disponivel(env),
+                  mesa=mesa.nome, cid=cid, codigo=codigo, categorias=SL.cardapio_disponivel(env), cat_fotos=SL.fotos_das_categorias(env),
                   pedidos=SL.pedidos_da_mesa(env, mesa), aceita=bool(SL._cfg(env, "pedido_pelo_cliente")), erro=erro,
                   aviso=aviso)
 
@@ -831,6 +864,14 @@ def mesa_atendida(request: Request, mid: uuid.UUID):
 
 
 # ------------------------------------------------------------------ cliente (QR): foto e chamado
+@router.get("/m/{cid}/{codigo}/categoria/{catid}")
+def foto_categoria_publica(cid: uuid.UUID, codigo: str, catid: uuid.UUID):
+    with _publica(cid) as env:
+        if not SL.mesa_por_codigo(env, codigo):
+            return Response(status_code=404)
+        return _resposta_foto(MD.foto_da_categoria(env, catid))
+
+
 @router.get("/m/{cid}/{codigo}/foto/{iid}/{slot}")
 def foto_publica(cid: uuid.UUID, codigo: str, iid: uuid.UUID, slot: str, t: int = 0):
     if slot not in MD.SLOTS_PUBLICOS:                       # a foto da montagem é só da cozinha

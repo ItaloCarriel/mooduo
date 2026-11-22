@@ -33,7 +33,7 @@
           </group>
           <group name="empresa" string="Controle">
             <field name="uom" string="Unidade" />
-            <field name="categoria" />
+            <field name="categoria_id" />
             <field name="ativo" string="Ativo (aparece no caixa)" />
             <field name="company_id" widget="company_label" string="Pertence a" />
             <field name="shared" widget="share_toggle" string="Todas as empresas" help="Ideal para itens vendidos em todas as lojas." />
@@ -776,6 +776,62 @@
     <search string="Buscar…">
       <field name="nome"/>
       <field name="cnpj"/>
+    </search>
+  </view>
+
+  <!-- ============================================================ Categorias de produto (com foto) -->
+  <view id="mooduo_catalogo.categoria_list" model="catalogo.categoria" type="list" priority="10">
+    <list string="Categorias">
+      <field name="nome" widget="link"/>
+      <field name="sequencia"/>
+      <field name="company_id" string="Empresa" widget="company_label"/>
+    </list>
+  </view>
+  <view id="mooduo_catalogo.categoria_kanban" model="catalogo.categoria" type="kanban" priority="10">
+    <kanban>
+      <templates>
+        <t t-name="card">
+          <field name="imagem" widget="image" options="catalogo.categoria" class="o-k-foto"/>
+          <field name="nome" class="o-k-title"/>
+          <field name="sequencia" class="o-k-sub"/>
+          <footer>
+            <field name="company_id" widget="company_tag"/>
+            <field name="sync_status" widget="cloud_dot"/>
+          </footer>
+        </t>
+      </templates>
+    </kanban>
+  </view>
+  <view id="mooduo_catalogo.categoria_form" model="catalogo.categoria" type="form" priority="10">
+    <form string="Categorias">
+      <sheet>
+        <div class="oe_title" name="title">
+          <h1><field name="nome" string="Nome da categoria" placeholder="ex.: Pratos principais" required="1"/></h1>
+          <field name="imagem" widget="image"/>
+        </div>
+        <group name="main">
+          <group name="dados" string="Dados">
+            <field name="sequencia"/>
+          </group>
+        </group>
+        <group name="empresa_box">
+          <group name="empresa" string="Empresa">
+            <field name="company_id" widget="company_label" string="Pertence a"/>
+            <field name="shared" widget="share_toggle" string="Vale para todas as empresas do grupo"/>
+          </group>
+        </group>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_catalogo.produto_kanban_foto" model="core.produto" type="kanban" priority="20"
+        inherit="mooduo_core.produto_kanban" name="Produto no kanban com foto">
+    <xpath expr="//field[@name='nome']" position="before">
+      <field name="imagem" widget="image" options="core.produto" class="o-k-foto"/>
+    </xpath>
+  </view>
+  <view id="mooduo_catalogo.categoria_search" model="catalogo.categoria" type="search" priority="10">
+    <search string="Buscar…">
+      <field name="nome"/>
     </search>
   </view>
 

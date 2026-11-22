@@ -474,7 +474,7 @@ def test_conta_web_e_aviso_do_gateway():
 def _comanda_paga(env, nome, preco="40", cpf=None, taxa=0):
     from mooduo.addons.mooduo_pos_restaurant import conta as CT
 
-    prod = env["core.produto"].create({"sku": f"RP-{nome}", "nome": f"Produto {nome}"})
+    prod = env["core.produto"].create({"sku": f"RP-{nome}", "nome": f"Produto {nome}", "preco_base": preco})
     item = env["rest.item"].create({"nome": f"Prato {nome}", "preco": preco, "produto_id": prod.id})
     cmd = R.abrir_comanda(env, mesa_id=_mesa(env, nome).id)
     if cpf:
@@ -600,7 +600,7 @@ def test_botoes_e_telas_da_comanda_fechada():
         cid = conn.execute("SELECT company_id FROM core_user WHERE login = 'admin'").fetchone()[0]
     suf = dt.datetime.now().strftime("%H%M%S%f")
     with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
-        prod = env["core.produto"].create({"sku": f"RW-{suf}", "nome": f"Produto web {suf}"})
+        prod = env["core.produto"].create({"sku": f"RW-{suf}", "nome": f"Produto web {suf}", "preco_base": "25"})
         item = env["rest.item"].create({"nome": f"Prato fiscal {suf}", "preco": "25", "produto_id": prod.id})
         cmd = R.abrir_comanda(env, tipo="retirada", cliente_nome=f"Cli {suf}")
         R.adicionar_item(env, cmd.id, item.id)
@@ -1095,8 +1095,8 @@ def test_fluxo_completo_varias_mesas_lancar_cozinha_pagar_fechar_e_faturar(make_
     from mooduo.addons.mooduo_pos_restaurant import faturamento as FT
 
     with make_env("A") as env:
-        prod_a = env["core.produto"].create({"sku": "FC-A", "nome": "Produto prato A"})
-        prod_b = env["core.produto"].create({"sku": "FC-B", "nome": "Produto bebida B"})
+        prod_a = env["core.produto"].create({"sku": "FC-A", "nome": "Produto prato A", "preco_base": "40"})
+        prod_b = env["core.produto"].create({"sku": "FC-B", "nome": "Produto bebida B", "preco_base": "10"})
         prato = env["rest.item"].create({"nome": "Prato A fluxo", "preco": "40", "produto_id": prod_a.id})
         bebida = env["rest.item"].create({"nome": "Bebida B fluxo", "preco": "10", "produto_id": prod_b.id, "estacao": "bar"})
         m1, m2, m3 = _mesa(env, "FM1"), _mesa(env, "FM2"), _mesa(env, "FM3")
@@ -1185,7 +1185,7 @@ def test_fluxo_delivery_e_retirada_sem_mesa_com_fatura(make_env):
     from mooduo.addons.mooduo_pos_restaurant import faturamento as FT
 
     with make_env("A") as env:
-        prod = env["core.produto"].create({"sku": "FD-1", "nome": "Produto delivery"})
+        prod = env["core.produto"].create({"sku": "FD-1", "nome": "Produto delivery", "preco_base": "25"})
         prato = env["rest.item"].create({"nome": "Prato entrega", "preco": "25", "produto_id": prod.id})
         for tipo in ("delivery", "retirada"):
             cmd = R.abrir_comanda(env, tipo=tipo, cliente_nome=f"Cliente {tipo}")

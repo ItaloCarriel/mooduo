@@ -312,6 +312,7 @@
 {% elif c.tag == 'field' %}
   {% set n = c.get('name') %}{% set w = c.get('widget') %}{% set cls = c.get('class') or 'o-k-sub' %}{% set txt = L.display(row, n, w) %}
   {% if w == 'company_tag' %}<span class="o-tag {% if txt == 'Todas as empresas' %}o-tag-shared{% endif %}">{{ txt }}</span>
+  {% elif w == 'image' %}{% if row[n] %}<img class="o-k-foto" loading="lazy" alt="" src="/imagem/{{ c.get('options') }}/{{ row.id }}/{{ n }}">{% endif %}
   {% elif w == 'cloud_dot' %}<span class="o-dot {{ 'ok' if row[n] == 'synced' else 'wait' }}" title="{{ 'Na nuvem' if row[n] == 'synced' else 'Aguardando envio' }}"></span>
   {% elif txt %}
     {% if w == 'price_uom' %}<div class="{{ cls }}">{{ txt }}{% if row.uom %} <small>/ {{ row.uom }}</small>{% endif %}</div>

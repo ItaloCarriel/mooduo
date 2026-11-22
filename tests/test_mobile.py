@@ -1,0 +1,53 @@
+"""Celular: o menu do app vira gaveta e as listas viram kanban (ou cartões) — nunca tabela."""
+
+import pytest
+from fastapi.testclient import TestClient
+
+
+@pytest.fixture(scope="module")
+def web():
+    from mooduo.web.app import app
+
+    with TestClient(app) as c:
+        c.post("/login", data={"login": "admin", "senha": "19980618"})
+        yield c
+
+
+def test_menu_tem_botao_de_gaveta_e_id(web):
+    h = web.get("/produtos").text
+    assert "data-menu-burger" in h and 'id="o-menu-sections"' in h and 'aria-controls="o-menu-sections"' in h
+
+
+def test_css_do_celular_nao_esconde_o_menu_sem_alternativa(web):
+    css = web.get("/static/mooduo.css").text
+    assert "o-menu-open .o-menu-sections" in css          # a gaveta abre o menu
+    assert ".o-menu-sections { display: none; }\n}" not in css.replace("\r\n", "\n")   # o antigo "some e pronto"
+    assert "@media (max-width: 700px)" in css and ".o-switch-view { display: none; }" in css
+
+
+def test_celular_sempre_kanban_e_computador_guarda_a_escolha(web):
+    web.get("/produtos?view=list")                         # no computador escolhi lista
+    assert "o-kanban-record" not in web.get("/produtos").text
+    web.cookies.set("o_cel", "1")
+    try:
+        assert "o-kanban-record" in web.get("/produtos").text            # celular: kanban
+        assert "o-kanban-record" in web.get("/produtos?view=list").text  # nem pedindo lista
+    finally:
+        web.cookies.set("o_cel", "0")
+    assert "o-kanban-record" not in web.get("/produtos").text            # a escolha do computador não mudou
+
+
+def test_celular_sem_kanban_cai_na_lista_em_cartoes(web):
+    web.cookies.set("o_cel", "1")
+    try:
+        assert web.get("/entrada").status_code == 200          # sem kanban: a lista é a tela, e o CSS a desenha em cartões
+        assert web.get("/clientes").status_code == 200
+        js = web.get("/static/mooduo.js").text
+        assert 'setAttribute("data-label"' in js               # o rótulo de cada célula vem do título da coluna
+    finally:
+        web.cookies.set("o_cel", "0")
+
+
+def test_script_do_celular_marca_o_cookie(web):
+    h = web.get("/produtos").text
+    assert "o_cel=" in h and "max-width: 700px" in h

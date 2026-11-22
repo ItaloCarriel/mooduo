@@ -86,6 +86,32 @@
     });
   });
 
+  // Lista no celular vira cartão: cada célula leva o título da coluna como rótulo (quando a página não pôs).
+  $$("table.o-list").forEach(function (tb) {
+    var heads = [].map.call(tb.querySelectorAll("thead th"), function (h) { return (h.textContent || "").trim(); });
+    tb.querySelectorAll("tbody tr").forEach(function (tr) {
+      [].forEach.call(tr.children, function (td, i) {
+        if (td.tagName === "TD" && !td.hasAttribute("data-label") && heads[i] && td.colSpan < 2) td.setAttribute("data-label", heads[i]);
+      });
+    });
+  });
+
+  // Menu do app no celular: botão "Menu" abre a gaveta com todas as seções; Esc, toque num item ou a tela larga a fecham.
+  (function () {
+    var b = document.querySelector("[data-menu-burger]");
+    if (!b) return;
+    function abrir(sim) {
+      document.body.classList.toggle("o-menu-open", sim);
+      b.setAttribute("aria-expanded", sim ? "true" : "false");
+      b.setAttribute("aria-label", sim ? "Fechar o menu do app" : "Abrir o menu do app");
+    }
+    b.addEventListener("click", function () { abrir(!document.body.classList.contains("o-menu-open")); });
+    document.addEventListener("keydown", function (ev) { if (ev.key === "Escape") abrir(false); });
+    var nav = document.getElementById("o-menu-sections");
+    if (nav) nav.addEventListener("click", function (ev) { if (ev.target.closest("a")) abrir(false); });
+    window.addEventListener("resize", function () { if (window.innerWidth > 900) abrir(false); });
+  })();
+
   // Dropdowns <details>: fecha ao clicar fora, ao abrir outro ou com Esc.
   var drops = $$("details[data-dropdown]");
   drops.forEach(function (d) {

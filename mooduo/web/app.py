@@ -910,8 +910,19 @@ def run_search(ctx, env, model: str, text_filter, request: Request, q: str, f: l
             "group_options": list(CADASTRO_GROUPS.items())}
 
 
-def pick_view(request: Request, view: str | None, key: str, default: str = "list") -> str:
-    """Lembra a última visão escolhida (lista/kanban) por app, na sessão."""
+def eh_celular(request: Request) -> bool:
+    """O navegador avisa pelo cookie ``o_cel`` (largura até 700 px) — o servidor não enxerga a tela."""
+    return request.cookies.get("o_cel") == "1"
+
+
+def pick_view(request: Request, view: str | None, key: str, default: str = "list", kanban_ok: bool = True) -> str:
+    """Lembra a última visão escolhida (lista/kanban) por app, na sessão.
+
+    No celular nunca há lista: é sempre kanban (quando a tela tem um) e a escolha guardada do computador não muda."""
+    if not kanban_ok:
+        return "list"                                  # sem kanban, a lista vira cartões pelo CSS
+    if eh_celular(request):
+        return "kanban"
     views = request.session.setdefault("views", {})
     if view in ("list", "kanban"):
         views[key] = view

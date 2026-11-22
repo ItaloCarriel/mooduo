@@ -716,7 +716,63 @@ body.o-login-page::before {
   .o-form-sheet { padding: 18px; }
   .o-company-name { max-width: 120px; }
   .sync-text { display: none; }
-  .o-menu-sections { display: none; }
+}
+
+/* ---------------------------------------------------------------- Celular: menu em gaveta e listas em cartões */
+.o-menu-burger { display: none; }
+@media (max-width: 900px) {
+  .o-menu-burger { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; min-height: 40px; padding: 0 12px;
+    border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md); background: var(--mooduo-surface);
+    color: var(--mooduo-text); font: 500 14px/1 inherit; cursor: pointer; }
+  .o-menu-burger[aria-expanded="true"] { background: var(--mooduo-primary-tint); color: var(--mooduo-primary); border-color: var(--mooduo-primary); }
+  .o-menu-sections { display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: 250; height: calc(100vh - var(--o-navbar-h)); height: calc(100dvh - var(--o-navbar-h));
+    flex-direction: column; align-items: stretch; gap: 0; padding: 8px 0 24px; overflow-y: auto; overscroll-behavior: contain;
+    background: var(--mooduo-surface); border-top: 1px solid var(--mooduo-border); }
+  body.o-menu-open .o-menu-sections { display: flex; }
+  body.o-menu-open { overflow: hidden; }
+  .o-menu-sections > a, .o-menu-drop > summary { min-height: 52px; padding: 0 var(--o-gutter); font-size: 16px; border-bottom: 1px solid var(--mooduo-border);
+    margin: 0; height: auto; }
+  .o-menu-sections > a.active { border-bottom-color: var(--mooduo-border); background: var(--mooduo-primary-tint); }
+  .o-menu-drop { display: block; position: static; }
+  .o-menu-drop > summary { display: flex; justify-content: space-between; }
+  .o-menu-drop.active > summary { border-bottom-color: var(--mooduo-border); }
+  .o-menu-drop[open] > summary { box-shadow: none; background: var(--mooduo-bg); }
+  .o-menu-drop .o-dropdown-menu { position: static; width: auto; min-width: 0; padding: 0; box-shadow: none; border: 0; background: var(--mooduo-bg); }
+  .o-menu-drop .o-dropdown-menu a { min-height: 48px; display: flex; align-items: center; padding: 0 calc(var(--o-gutter) + 14px); font-size: 15px;
+    border-bottom: 1px solid var(--mooduo-border); white-space: normal; }
+}
+@media (max-width: 1300px) {
+  .o-content { overflow-x: auto; }                  /* tablet: tabela larga rola dentro da tela, não a página inteira */
+}
+@media (max-width: 560px) {
+  .o-navbar { padding-right: 6px; gap: 2px; }
+  .o-menu-brand { padding: 0 6px 0 2px; max-width: 34vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .o-menu-burger { margin-left: 0; padding: 0 10px; }
+  .o-menu-burger span { display: none; }
+  .o-company-name, .o-company-more { display: none; }
+  .o-systray { gap: 2px; min-width: 0; }
+}
+@media (max-width: 700px) {
+  .o-switch-view { display: none; }                                  /* no celular só há kanban */
+  /* lista sem kanban: cada linha vira um cartão (rótulo da coluna acima do valor) */
+  .o-list, .o-list tbody, .o-list tr, .o-list td { display: block; width: 100%; }
+  .o-list thead { display: none; }
+  .o-list tbody tr { margin: 0 0 10px; padding: 6px 0; border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md);
+    background: var(--mooduo-surface); }
+  .o-content > form > .o-list, .o-content > .o-list { padding: 10px var(--o-gutter); box-sizing: border-box; }
+  .o-list td { height: auto; min-height: 0; padding: 4px 14px; border: 0; text-align: left; }
+  .o-list td[data-label]::before { content: attr(data-label); display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .04em;
+    color: var(--mooduo-text-muted); }
+  .o-list th:first-child, .o-list td:first-child, .o-list td:last-child { padding-left: 14px; padding-right: 14px; }
+  .o-list td.num { text-align: left; }
+  .o-list td:empty { display: none; }
+  .o-list td.o-list-select { padding-bottom: 0; }
+  .o-list td { white-space: normal !important; overflow-wrap: anywhere; box-sizing: border-box; max-width: 100%; }
+  .o-list tbody tr { box-sizing: border-box; }
+  .o-list tbody tr:hover td { background: transparent; }
+  .o-kanban { grid-template-columns: 1fr; }
+  .o-control-panel .o-cp-left { flex-wrap: wrap; }
+  .o-btn { min-height: 44px; }
 }
 
 /* ---------------------------------------------------------------- Studio */

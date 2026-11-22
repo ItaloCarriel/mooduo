@@ -12,6 +12,26 @@
   <link rel="stylesheet" href="/static/mooduo.css?v={{ version }}">
   <link rel="stylesheet" href="/static/tokens.css?v={{ version }}">
   <link rel="stylesheet" href="/static/apple.css?v={{ version }}">
+  <script>
+  /* O servidor não enxerga a tela: o cookie o_cel (1 = largura até 700 px) faz as listas virarem kanban no celular. */
+  (function () {
+    var mq = window.matchMedia ? window.matchMedia("(max-width: 700px)") : null;
+    if (!mq) return;
+    function atual() { var m = document.cookie.match(/(?:^|; )o_cel=(\d)/); return m ? m[1] : ""; }
+    function marcar() {
+      var v = mq.matches ? "1" : "0";
+      if (atual() === v) return false;
+      document.cookie = "o_cel=" + v + "; path=/; max-age=31536000; samesite=lax";
+      return true;
+    }
+    function aplicar() { if (marcar() && document.querySelector("[data-control-panel] .o-switch-view")) location.reload(); }
+    marcar();
+    document.addEventListener("DOMContentLoaded", function () {
+      if (mq.matches && document.querySelector("[data-control-panel] .o-switch-view .o-btn-icon.active[title=Lista]")) location.reload();
+    });
+    (mq.addEventListener ? mq.addEventListener.bind(mq, "change") : mq.addListener.bind(mq))(aplicar);
+  })();
+  </script>
   {% block head_extra %}{% endblock %}
   <script src="/static/spa.js?v={{ version }}" defer></script>
   <script src="/static/mooduo.js?v={{ version }}" defer></script>
@@ -23,8 +43,10 @@
   <a class="o-menu-toggle" href="/" title="Todos os apps" aria-label="Abrir a grade de apps">{{ ui.icon('apps') }}</a>
   {% if current_app %}
   <a class="o-menu-brand" href="{{ current_app.href }}">{{ current_app.name }}</a>
+  <button type="button" class="o-menu-burger" data-menu-burger aria-expanded="false" aria-controls="o-menu-sections" aria-label="Abrir o menu do app">
+    {{ ui.icon('menu') }}<span>Menu</span></button>
   {% set act = active_menu(request, current_app.menus) %}
-  <nav class="o-menu-sections" aria-label="Menu do app">
+  <nav class="o-menu-sections" id="o-menu-sections" aria-label="Menu do app">
     {% for label, href in current_app.menus if ctx.user.is_admin or label not in ADMIN_MENUS %}
     {% if href is string %}<a href="{{ href }}" class="{% if href == act %}active{% endif %}">{{ label }}</a>
     {% else %}{% set sub_active = act in (href|map('last')|list) %}

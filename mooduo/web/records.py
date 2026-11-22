@@ -764,7 +764,7 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
                       kanban_arch=kanban_root, bound_actions=bound, search_placeholder=spec.placeholder,
                       filter_options=[(k, v[0], v[1]) for k, v in spec.filters.items()],
                       group_options=list(spec.groups.items()), app_icon_html=_app_icon(cfg, model),
-                      view=pick_view(request, view, cfg["view_key"], cfg["default_view"]), devtools=dev,
+                      view=pick_view(request, view, cfg["view_key"], cfg["default_view"], kanban_ok=kanban_root is not None), devtools=dev,
                       search_hidden=search_hidden, de=de, ate=ate, qual=qual)
 
 

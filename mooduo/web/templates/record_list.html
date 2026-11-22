@@ -63,7 +63,7 @@
       {% macro row(r) %}{% set d = r._records[0] %}{% set x = extra.get(r.id|string) if extra is not none else none %}
         <tr data-href="{{ cfg.base }}/{{ r.id }}">
           {% if not cfg.no_archive or cfg.select %}<td class="o-list-select"><input type="checkbox" name="ids" value="{{ r.id }}" aria-label="Selecionar {{ r.display_name }}"></td>{% endif %}
-          {% for c in cols %}<td class="{% if L.is_num(c) %}num{% endif %}"{% if extra is not none and L.is_num(c) %} style="white-space: nowrap"{% endif %}>{% if extra is not none and c.get('name') == 'parceiro_id' and not x %}{% else %}{{ arch.cell(c, d, L) }}{% endif %}</td>{% endfor %}
+          {% for c in cols %}<td class="{% if L.is_num(c) %}num{% endif %}" data-label="{{ L.label(c) }}"{% if extra is not none and L.is_num(c) %} style="white-space: nowrap"{% endif %}>{% if extra is not none and c.get('name') == 'parceiro_id' and not x %}{% else %}{{ arch.cell(c, d, L) }}{% endif %}</td>{% endfor %}
           {% if extra is not none %}
           <td class="num" style="white-space: nowrap">{% if x %}{{ x.residual }}{% endif %}</td>
           <td class="o-grid-act" style="white-space: nowrap">{% if x and x.parcela %}<a class="o-boleto-link{% if x.boleto %} tem{% endif %}" data-pay-modal href="{{ cfg.base }}/{{ r.id }}/boleto" title="Boleto: código de barras e PDF">Boleto</a> {% endif %}{% if x %}{% if x.aberto %}<a class="o-btn o-btn-primary o-btn-sm o-pay-btn" data-pay-modal href="{{ cfg.base }}/{{ r.id }}/pagamento">{{ x.acao }}</a>{% elif x.pagamento_id %}<a class="o-badge o-badge-ok" href="/financeiro/movimentos/{{ x.pagamento_id }}">{{ 'Recebido' if x.acao == 'Receber' else 'Pago' }}</a>{% endif %}{% endif %}</td>

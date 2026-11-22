@@ -118,7 +118,8 @@ def proximos(n: int) -> dict:
             for cid, ccod, cdesc in cests:
                 ct = conn.execute(f"SELECT {', '.join(colunas_t)} FROM fiscal_tributacao WHERE cest_id=%s AND uf = ANY(%s) ORDER BY uf",
                                   (cid, list(UFS))).fetchall()
-                item["cests"].append({"cest": ccod, "descricao": cdesc, "icms_atual": {
+                vinc = [r[0] for r in conn.execute("SELECT uf FROM fiscal_cest_ncm_uf WHERE cest_id=%s AND ncm_id=%s ORDER BY uf", (cid, ncm_id))]
+                item["cests"].append({"cest": ccod, "descricao": cdesc, "vinculado_nas_ufs": vinc, "icms_atual": {
                     r[colunas_t.index("uf")]: {k: _json(v) for k, v in zip(colunas_t, r) if v is not None and k != "uf"} for r in ct}})
             saida.append(item)
         total, feitos = conn.execute("SELECT (SELECT count(*) FROM fiscal_ncm WHERE deleted_at IS NULL), "
@@ -186,9 +187,31 @@ class _Simulado(Exception):
     pass
 
 
+def _fundamentado(bloco: dict | None, avisos: list, rotulo: str) -> bool:
+    """Todo valor gravado tem de trazer a FONTE (endereço lido) e o FUNDAMENTO LEGAL (norma, artigo/anexo/item, vigência)."""
+    if not bloco or bloco.get("status") == "sem_dado" or not bloco.get("campos"):
+        return False
+    fonte, base = str(bloco.get("fonte") or ""), " ".join(str(bloco.get("base_legal") or "").split())
+    if not fonte.startswith("http"):
+        avisos.append(f"{rotulo}: sem fonte (endereço), não gravado")
+        return False
+    if len(base) < 15:
+        avisos.append(f"{rotulo}: sem fundamento legal (norma, artigo/anexo/item e vigência), não gravado")
+        return False
+    return True
+
+
+def _junta(atual, novo: str) -> str:
+    """Acrescenta o fundamento sem repetir o que já está (vários campos do mesmo NCM podem vir de normas diferentes)."""
+    novo = " ".join(str(novo or "").split())
+    if not atual:
+        return novo[:1500]
+    return (atual if novo in atual else f"{atual} | {novo}")[:1500]
+
+
 def gravar(itens: list, simular: bool = False) -> dict:
     db, empresa = _ambiente()
-    resultado = []
+    resultado: list = []
     try:
         _gravar(db, empresa, itens, resultado, simular)
     except _Simulado:
@@ -214,16 +237,17 @@ def _gravar(db, empresa, itens, resultado, simular):
             def federal(alvo, bloco, rotulo):
                 if not bloco:
                     return "nada"
-                if bloco.get("status") == "sem_dado" or not bloco.get("campos"):
-                    return "sem_dado"
-                if not bloco.get("fonte"):
-                    avisos.append(f"{rotulo}: federal sem fonte, não gravado")
+                if not _fundamentado(bloco, avisos, rotulo + " federal"):
                     return "sem_dado"
                 novos = _limpa(type(alvo), bloco["campos"], set(FEDERAIS), avisos, rotulo + " federal")
                 if not novos:
                     return "sem_dado"
-                gravados.extend(f"{rotulo}.{c}" for c in _aplica(alvo, novos, diverg, rotulo + " federal"))
-                fontes.append({"etapa": rotulo + " federal", "fonte": bloco["fonte"], "base_legal": bloco.get("base_legal")})
+                mudou = _aplica(alvo, novos, diverg, rotulo + " federal")
+                gravados.extend(f"{rotulo}.{c}" for c in mudou)
+                if mudou:
+                    alvo.write({"fundamento_federal": _junta(alvo.fundamento_federal, bloco["base_legal"]),
+                                "fonte_federal": alvo.fonte_federal or bloco["fonte"]})
+                fontes.append({"etapa": rotulo + " federal", "fonte": bloco["fonte"], "base_legal": bloco["base_legal"]})
                 return "ok"
 
             def icms(dono_campo, dono, blocos, rotulo):
@@ -233,11 +257,7 @@ def _gravar(db, empresa, itens, resultado, simular):
                     if not b:
                         res[uf] = "nada"
                         continue
-                    if b.get("status") == "sem_dado" or not b.get("campos"):
-                        res[uf] = "sem_dado"
-                        continue
-                    if not b.get("fonte"):
-                        avisos.append(f"{rotulo} {uf}: sem fonte, não gravado")
+                    if not _fundamentado(b, avisos, f"{rotulo} ICMS {uf}"):
                         res[uf] = "sem_dado"
                         continue
                     novos = _limpa(Trib, b["campos"], set(CAMPOS_ICMS), avisos, f"{rotulo} {uf}")
@@ -247,49 +267,142 @@ def _gravar(db, empresa, itens, resultado, simular):
                     existente = Trib.search(Filter.and_(Filter.eq(dono_campo, dono.id), Filter.eq("uf", uf)), limit=1)
                     if existente:
                         mudou = _aplica(existente, novos, diverg, f"{rotulo} {uf}")
+                        if mudou:
+                            existente.write({"fundamento_legal": _junta(existente.fundamento_legal, b["base_legal"]),
+                                             "fonte_url": existente.fonte_url or b["fonte"]})
                     else:
-                        Trib.create({dono_campo: dono.id, "uf": uf, **novos})
+                        Trib.create({dono_campo: dono.id, "uf": uf, **novos, "fundamento_legal": _junta(None, b["base_legal"]),
+                                     "fonte_url": b["fonte"]})
                         mudou = sorted(novos)
                     gravados.extend(f"{rotulo}.{uf}.{c}" for c in mudou)
-                    fontes.append({"etapa": f"{rotulo} ICMS {uf}", "fonte": b["fonte"], "base_legal": b.get("base_legal")})
+                    fontes.append({"etapa": f"{rotulo} ICMS {uf}", "fonte": b["fonte"], "base_legal": b["base_legal"]})
                     res[uf] = "ok"
                 return res
+
+            def cadastrar_cest(c):
+                """O CEST do cadastro, ou criado quando a pesquisa traz a norma que o define (Convênio ICMS 142/2018)."""
+                cod = re.sub(r"\D", "", str(c.get("cest") or ""))
+                cc = Cest.search(Filter.eq("codigo", cod), limit=1)
+                if cc:
+                    return cc
+                novo = c.get("criar")
+                if not (len(cod) == 7 and novo and _fundamentado({"campos": {"x": 1}, **novo}, avisos, f"CEST {cod} (criação)")
+                        and str(novo.get("descricao") or "").strip()):
+                    avisos.append(f"CEST {cod} não existe no cadastro e a pesquisa não trouxe descrição, fonte e fundamento para criá-lo")
+                    return None
+                gravados.append(f"CEST {cod} criado")
+                fontes.append({"etapa": f"CEST {cod} criado", "fonte": novo["fonte"], "base_legal": novo["base_legal"]})
+                return Cest.create({"codigo": cod, "descricao": str(novo["descricao"]).strip()[:200],
+                                    "segmento": (novo.get("segmento") or None), "fundamento_legal": _junta(None, novo["base_legal"]),
+                                    "fonte_url": novo["fonte"]})
+
+            def vincular(cc, vinculos, rotulo):
+                """CEST x NCM por UF: o estado diz em que CEST o NCM cai. Guarda a UF, a norma e a fonte; liga o par no cadastro."""
+                feitos = []
+                for uf in UFS:
+                    v = (vinculos or {}).get(uf)
+                    if not v:
+                        continue
+                    if not _fundamentado({"campos": {"x": 1}, **v}, avisos, f"{rotulo} vínculo {uf}"):
+                        continue
+                    ja = env.conn.execute("SELECT 1 FROM fiscal_cest_ncm_uf WHERE cest_id=%s AND ncm_id=%s AND uf=%s",
+                                          (cc.id, ncm.id, uf)).fetchone()
+                    if not ja:
+                        env.conn.execute("INSERT INTO fiscal_cest_ncm_uf (cest_id, ncm_id, uf, fundamento_legal, fonte_url) "
+                                         "VALUES (%s,%s,%s,%s,%s)", (cc.id, ncm.id, uf, _junta(None, v["base_legal"]), v["fonte"]))
+                        gravados.append(f"{rotulo}.vinculo.{uf}")
+                    fontes.append({"etapa": f"{rotulo} vínculo {uf}", "fonte": v["fonte"], "base_legal": v["base_legal"]})
+                    feitos.append(uf)
+                atuais = list(cc.ncm_ids)
+                if feitos and ncm.id not in atuais:
+                    cc.write({"ncm_ids": atuais + [ncm.id]})
+                    gravados.append(f"{rotulo}.ligado_ao_NCM")
+                return feitos
 
             status["federal"] = federal(ncm, item.get("federal"), "NCM")
             for uf, s in icms("ncm_id", ncm, item.get("icms"), "NCM").items():
                 status[uf] = s
             cest_status = []
             for c in item.get("cests") or []:
-                cc = Cest.search(Filter.eq("codigo", re.sub(r"\D", "", str(c.get("cest") or ""))), limit=1)
-                if not cc:
-                    avisos.append(f"CEST {c.get('cest')} não existe no cadastro: ignorado")
+                cc = cadastrar_cest(c)
+                if cc is None:
                     continue
-                sf = federal(cc, c.get("federal"), f"CEST {cc.codigo}")
-                si = icms("cest_id", cc, c.get("icms"), f"CEST {cc.codigo}")
-                cest_status.append("ok" if "ok" in (sf, *si.values()) else "sem_dado")
+                rot = f"CEST {cc.codigo}"
+                vinc = vincular(cc, c.get("vinculo"), rot)
+                sf = federal(cc, c.get("federal"), rot)
+                si = icms("cest_id", cc, c.get("icms"), rot)
+                cest_status.append("ok" if (vinc or "ok" in (sf, *si.values())) else "sem_dado")
             if cest_status:
                 status["cests"] = "ok" if "ok" in cest_status else "sem_dado"
             ok = [v for v in status.values() if v == "ok"]
-            tinha_cests = bool(item.get("cests"))
-            situacao = "concluida" if (status["federal"] == "ok" and all(status[u] != "nada" for u in UFS)) else (
+            situacao = "concluida" if (status["federal"] != "nada" and all(status[u] != "nada" for u in UFS)) else (
                 "parcial" if ok else "sem_dado")
-            if situacao == "parcial" and not any(status[k] == "nada" for k in ("federal", *UFS)):
-                situacao = "concluida"
             obs = " | ".join(x for x in [item.get("observacao")] + diverg + avisos if x)[:2000]
-            with _admin() as conn:
-              if not simular:
-                conn.execute(
-                    """INSERT INTO fiscal_ncm_pesquisa (ncm_id, situacao, federal, icms_ro, icms_ac, icms_mt, cests, fontes, observacao, tentativas)
-                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s,1)
-                       ON CONFLICT (ncm_id) DO UPDATE SET situacao=EXCLUDED.situacao, federal=EXCLUDED.federal, icms_ro=EXCLUDED.icms_ro,
-                         icms_ac=EXCLUDED.icms_ac, icms_mt=EXCLUDED.icms_mt, cests=EXCLUDED.cests, fontes=EXCLUDED.fontes,
-                         observacao=EXCLUDED.observacao, tentativas=fiscal_ncm_pesquisa.tentativas+1, pesquisado_em=now()""",
-                    (ncm.id, situacao, status["federal"], status["RO"], status["AC"], status["MT"], status["cests"],
-                     json.dumps(fontes, ensure_ascii=False), obs))
+            if not simular:
+                with _admin() as conn:
+                    conn.execute(
+                        """INSERT INTO fiscal_ncm_pesquisa (ncm_id, situacao, federal, icms_ro, icms_ac, icms_mt, cests, fontes, observacao, tentativas)
+                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s,1)
+                           ON CONFLICT (ncm_id) DO UPDATE SET situacao=EXCLUDED.situacao, federal=EXCLUDED.federal, icms_ro=EXCLUDED.icms_ro,
+                             icms_ac=EXCLUDED.icms_ac, icms_mt=EXCLUDED.icms_mt, cests=EXCLUDED.cests, fontes=EXCLUDED.fontes,
+                             observacao=EXCLUDED.observacao, tentativas=fiscal_ncm_pesquisa.tentativas+1, pesquisado_em=now()""",
+                        (ncm.id, situacao, status["federal"], status["RO"], status["AC"], status["MT"], status["cests"],
+                         json.dumps(fontes, ensure_ascii=False), obs))
             resultado.append({"ncm": codigo, "situacao": situacao, "status": status, "gravados": gravados,
-                              "divergencias": diverg, "avisos": avisos, "tinha_cests": tinha_cests})
+                              "divergencias": diverg, "avisos": avisos})
         if simular:
             raise _Simulado()
+
+
+# --------------------------------------------------------------------------- exportar (dado padrão de instalação)
+def exportar() -> None:
+    """Escreve na saída o JSONL do que foi pesquisado COM fundamento legal (um NCM por linha, ordenado): vira
+    ``mooduo_catalogo/data/tributacao_pesquisada.jsonl``, carregado em toda instalação por ``fiscal_dados.aplicar_pesquisa``."""
+    with _admin() as conn:
+        cols_trib = [c for (c,) in conn.execute(
+            "SELECT column_name FROM information_schema.columns WHERE table_name='fiscal_tributacao' AND column_name NOT IN "
+            "('id','ncm_id','cest_id','uf','fundamento_legal','fonte_url') ORDER BY ordinal_position").fetchall()]
+        cols_fed = [c for c in _federais_colunas(conn)]
+
+        def federal(tab, rid):
+            r = conn.execute(f"SELECT {', '.join(cols_fed)}, fundamento_federal, fonte_federal FROM {tab} WHERE id=%s", (rid,)).fetchone()
+            campos = {k: _json(v) for k, v in zip(cols_fed, r[:-2]) if v is not None}
+            return {"campos": campos, "base_legal": r[-2], "fonte": r[-1]} if campos and r[-2] and r[-1] else None
+
+        def icms(coluna, rid):
+            out = {}
+            for r in conn.execute(f"SELECT uf, fundamento_legal, fonte_url, {', '.join(cols_trib)} FROM fiscal_tributacao "
+                                  f"WHERE {coluna}=%s AND uf = ANY(%s) AND fundamento_legal IS NOT NULL AND fonte_url IS NOT NULL "
+                                  "ORDER BY uf", (rid, list(UFS))).fetchall():
+                campos = {k: _json(v) for k, v in zip(cols_trib, r[3:]) if v is not None}
+                if campos:
+                    out[r[0]] = {"campos": campos, "base_legal": r[1], "fonte": r[2]}
+            return out
+
+        saida = []
+        for ncm_id, codigo in conn.execute(
+                "SELECT n.id, n.codigo FROM fiscal_ncm n JOIN fiscal_ncm_pesquisa p ON p.ncm_id = n.id WHERE p.situacao <> 'sem_dado' "
+                "ORDER BY n.codigo").fetchall():
+            linha = {"ncm": codigo, "federal": federal("fiscal_ncm", ncm_id), "icms": icms("ncm_id", ncm_id), "cests": []}
+            cest_ids = {r[0] for r in conn.execute("SELECT cest_id FROM fiscal_cest_ncm_uf WHERE ncm_id=%s", (ncm_id,)).fetchall()}
+            for cid, ccod, cdesc, cseg, cbase, cfonte in conn.execute(
+                    "SELECT id, codigo, descricao, segmento, fundamento_legal, fonte_url FROM fiscal_cest WHERE id = ANY(%s) "
+                    "ORDER BY codigo", (list(cest_ids),)).fetchall():
+                vinc = {r[0]: {"base_legal": r[1], "fonte": r[2]} for r in conn.execute(
+                    "SELECT uf, fundamento_legal, fonte_url FROM fiscal_cest_ncm_uf WHERE cest_id=%s AND ncm_id=%s ORDER BY uf",
+                    (cid, ncm_id)).fetchall()}
+                linha["cests"].append({"cest": ccod, "descricao": cdesc, "segmento": cseg, "base_legal": cbase, "fonte": cfonte,
+                                       "vinculo": vinc, "federal": federal("fiscal_cest", cid), "icms": icms("cest_id", cid)})
+            if linha["federal"] or linha["icms"] or linha["cests"]:
+                saida.append(linha)
+    for linha in saida:
+        sys.stdout.write(json.dumps(linha, ensure_ascii=False, sort_keys=True) + "\n")
+
+
+def _federais_colunas(conn) -> list[str]:
+    return [c for (c,) in conn.execute(
+        "SELECT column_name FROM information_schema.columns WHERE table_name='fiscal_ncm' AND (column_name LIKE 'pis_%%' OR "
+        "column_name LIKE 'cofins_%%' OR column_name LIKE 'ipi_%%') ORDER BY column_name").fetchall()]
 
 
 def situacao() -> dict:
@@ -306,5 +419,7 @@ if __name__ == "__main__":
         print(json.dumps(proximos(int(sys.argv[2]) if len(sys.argv) > 2 else 10), ensure_ascii=False, indent=1))
     elif comando == "gravar":
         print(json.dumps(gravar(json.load(open(sys.argv[2], encoding="utf-8")), simular="--simular" in sys.argv), ensure_ascii=False, indent=1))
+    elif comando == "exportar":
+        exportar()
     else:
         print(json.dumps(situacao(), ensure_ascii=False, indent=1))

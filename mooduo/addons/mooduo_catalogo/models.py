@@ -77,6 +77,8 @@ class Ncm(_Cadastro):
     ibs_reducao_percentual = fields.Numeric("IBS – redução (%)", digits=(9, 4),
                                             help="Redução do IBS para este produto. A alíquota é do cadastro do estado e do município.")
     ibs_observacao = fields.Text("Observação")
+    fundamento_federal = fields.Text("Fundamento legal (PIS, COFINS, IPI)", help="Norma, artigo/anexo/item e vigência de onde saíram os tributos federais.")
+    fonte_federal = fields.Char("Fonte do fundamento (endereço)")
 
     @computed("codigo", "descricao")
     def _compute_display_name(self):
@@ -97,6 +99,10 @@ class Cest(_Cadastro):
     ncm_ids = fields.Many2many("fiscal.ncm", "fiscal_cest_ncm", "NCMs deste CEST", column1="cest_id", column2="ncm_id",
                                help="Um CEST pode valer para vários NCMs.")
     tributacao_ids = fields.One2many("fiscal.tributacao", "cest_id", "Tributação por estado", editable=True)
+    fundamento_federal = fields.Text("Fundamento legal (PIS, COFINS, IPI)")
+    fonte_federal = fields.Char("Fonte do fundamento federal (endereço)")
+    fundamento_legal = fields.Text("Fundamento legal do CEST", help="Convênio ICMS 142/2018 e anexo/item em que o CEST está.")
+    fonte_url = fields.Char("Fonte do CEST (endereço)")
 
     def unlink(self):
         """Tirar o CEST da lista do NCM arquiva o cadastro (cadastros não são apagados)."""
@@ -160,6 +166,8 @@ class Tributacao(Model):
     mva_4 = fields.Numeric("MVA com alíquota de 4% (%)", digits=(9, 4))
     mva_7 = fields.Numeric("MVA com alíquota de 7% (%)", digits=(9, 4))
     mva_12 = fields.Numeric("MVA com alíquota de 12% (%)", digits=(9, 4))
+    fundamento_legal = fields.Text("Fundamento legal", help="Norma, artigo/anexo/item e vigência de onde saiu esta tributação.")
+    fonte_url = fields.Char("Fonte (endereço)")
 
     def _rule_domain(self):
         return Raw("(EXISTS (SELECT 1 FROM fiscal_ncm n WHERE n.id = t.ncm_id AND n.deleted_at IS NULL) "

@@ -299,6 +299,98 @@ _FEDERAIS = ("pis_cst_entrada", "cofins_cst_entrada", "pis_percentual_entrada", 
              "pis_percentual_saida", "cofins_percentual_saida", "ipi_cst_saida", "ipi_tipo_aliquota_saida")
 
 
+# --------------------------------------------------------------------------- pesquisa de tributação (padrão de instalação)
+_PESQUISA = _DADOS / "tributacao_pesquisada.jsonl"
+
+
+def aplicar_pesquisa(conn) -> dict:
+    """Carrega ``data/tributacao_pesquisada.jsonl``: tributação por NCM e CEST (RO, AC, MT) com o FUNDAMENTO LEGAL e a fonte de cada
+    definição, gerada pelo agendamento ``tributacao-ncm-lote`` (``scripts/tributacao_lote.py exportar``).
+
+    É dado padrão de instalação: toda base nova nasce com ele. Nunca atropela o que já existe (só preenche campo vazio), cria o
+    CEST que falta e o vínculo CEST x NCM com a UF. Só entram os estados das empresas cadastradas (como o resto dos dados de
+    partida); a conferência é por impressão digital do arquivo + estados, então não relê o arquivo a cada subida."""
+    import hashlib
+    import json
+
+    if not _PESQUISA.exists():
+        return {}
+    ufs = sorted({(r[0] or "").strip().upper() for r in conn.execute("SELECT uf FROM core_company").fetchall()} - {""})
+    if not ufs:
+        return {}
+    conn.execute("CREATE TABLE IF NOT EXISTS fiscal_pesquisa_carga (id integer PRIMARY KEY, impressao text NOT NULL, "
+                 "aplicada_em timestamptz NOT NULL DEFAULT now())")
+    bruto = _PESQUISA.read_bytes()
+    marca = hashlib.sha256(bruto + ",".join(ufs).encode()).hexdigest()
+    atual = conn.execute("SELECT impressao FROM fiscal_pesquisa_carga WHERE id = 1").fetchone()
+    if atual and atual[0] == marca:
+        return {}
+    ncm_id = {r[0]: r[1] for r in conn.execute("SELECT codigo, id FROM fiscal_ncm WHERE company_id IS NULL").fetchall()}
+    cest_id = {r[0]: r[1] for r in conn.execute("SELECT codigo, id FROM fiscal_cest WHERE company_id IS NULL").fetchall()}
+    colunas = {t: {r[0] for r in conn.execute("SELECT column_name FROM information_schema.columns WHERE table_name = %s", (t,))}
+               for t in ("fiscal_ncm", "fiscal_cest", "fiscal_tributacao")}
+    cont = {"ncms": 0, "tributacoes": 0, "cests_novos": 0, "vinculos": 0}
+
+    def federal(tabela, rid, bloco):
+        campos = {k: v for k, v in (bloco or {}).get("campos", {}).items() if k in colunas[tabela]}
+        if not campos or not bloco.get("base_legal"):
+            return
+        sets = ", ".join(f"{k} = COALESCE({k}, %s)" for k in campos)
+        conn.execute(f"UPDATE {tabela} SET {sets}, fundamento_federal = COALESCE(fundamento_federal, %s), "
+                     f"fonte_federal = COALESCE(fonte_federal, %s) WHERE id = %s",
+                     (*campos.values(), bloco["base_legal"], bloco.get("fonte"), rid))
+
+    def icms(dono, rid, chave, blocos):
+        for uf, b in (blocos or {}).items():
+            campos = {k: v for k, v in (b.get("campos") or {}).items() if k in colunas["fiscal_tributacao"]}
+            if uf not in ufs or not campos or not b.get("base_legal"):
+                continue
+            nomes = list(campos)
+            conn.execute(
+                f"INSERT INTO fiscal_tributacao (id, {dono}, uf, {', '.join(nomes)}, fundamento_legal, fonte_url) "
+                f"VALUES (%s, %s, %s, {', '.join(['%s'] * len(nomes))}, %s, %s) "
+                f"ON CONFLICT ({dono}, uf) WHERE {dono} IS NOT NULL DO UPDATE SET "
+                + ", ".join(f"{k} = COALESCE(fiscal_tributacao.{k}, EXCLUDED.{k})" for k in nomes)
+                + ", fundamento_legal = COALESCE(fiscal_tributacao.fundamento_legal, EXCLUDED.fundamento_legal)"
+                  ", fonte_url = COALESCE(fiscal_tributacao.fonte_url, EXCLUDED.fonte_url)",
+                (_id("pesq", dono, chave, uf), rid, uf, *campos.values(), b["base_legal"], b.get("fonte")))
+            cont["tributacoes"] += 1
+
+    with open(_PESQUISA, encoding="utf-8") as f:
+        for linha in f:
+            if not linha.strip():
+                continue
+            d = json.loads(linha)
+            nid = ncm_id.get(d["ncm"])
+            if not nid:
+                continue
+            cont["ncms"] += 1
+            federal("fiscal_ncm", nid, d.get("federal"))
+            icms("ncm_id", nid, d["ncm"], d.get("icms"))
+            for c in d.get("cests") or []:
+                cid = cest_id.get(c["cest"])
+                if not cid and c.get("descricao") and c.get("base_legal"):
+                    cid = _id("cest", c["cest"])
+                    conn.execute("INSERT INTO fiscal_cest (id, company_id, codigo, descricao, segmento, fundamento_legal, fonte_url, "
+                                 "hlc, sync_status) VALUES (%s, NULL, %s, %s, %s, %s, %s, 'migracao', 'synced') ON CONFLICT DO NOTHING",
+                                 (cid, c["cest"], c["descricao"][:200], c.get("segmento"), c["base_legal"], c.get("fonte")))
+                    cest_id[c["cest"]] = cid
+                    cont["cests_novos"] += 1
+                if not cid:
+                    continue
+                federal("fiscal_cest", cid, c.get("federal"))
+                icms("cest_id", cid, c["cest"], c.get("icms"))
+                for uf, v in (c.get("vinculo") or {}).items():
+                    if uf in ufs and v.get("base_legal") and v.get("fonte"):
+                        conn.execute("INSERT INTO fiscal_cest_ncm (cest_id, ncm_id) VALUES (%s, %s) ON CONFLICT DO NOTHING", (cid, nid))
+                        conn.execute("INSERT INTO fiscal_cest_ncm_uf (cest_id, ncm_id, uf, fundamento_legal, fonte_url) "
+                                     "VALUES (%s, %s, %s, %s, %s) ON CONFLICT DO NOTHING", (cid, nid, uf, v["base_legal"], v["fonte"]))
+                        cont["vinculos"] += 1
+    conn.execute("INSERT INTO fiscal_pesquisa_carga (id, impressao) VALUES (1, %s) ON CONFLICT (id) DO UPDATE SET "
+                 "impressao = EXCLUDED.impressao, aplicada_em = now()", (marca,))
+    return cont
+
+
 def garantir(conn) -> None:
     from mooduo.db import env_transaction
 
@@ -316,6 +408,9 @@ def garantir(conn) -> None:
         pares = vincular_cest_ncm(c)
         segmentos = completar_segmentos(c)
         zeros = limpar_zeros(c)
+        pesquisa = aplicar_pesquisa(c)
+    if pesquisa:
+        log.info("tributação pesquisada (padrão de instalação): %s", pesquisa)
     if zeros:
         log.info("%s percentuais zerados ficaram em branco", zeros)
     if segmentos:

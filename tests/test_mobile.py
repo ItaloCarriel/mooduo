@@ -58,3 +58,12 @@ def test_empresa_e_sincronizacao_vao_para_o_menu_do_usuario(web):
     assert 'id="o-user-cel-slot"' in h and "Menu de " in h      # o botão do usuário abre menu, empresa e sincronização
     js = web.get("/static/mooduo.js").text
     assert "o-user-cel-slot" in js and "sync-pill" in js
+
+
+def test_menu_de_um_app_nao_salta_para_o_modulo_dono_da_tela(web):
+    h = web.get("/frete/viagens").text
+    assert "/dfe?aba=cte&amp;app=frete" in h or "/dfe?aba=cte&app=frete" in h      # CT-e recebidas continua no Frete
+    assert "/frete/conhecimentos?app=" not in h                                   # tela do próprio app não leva o parâmetro
+    h = web.get("/dfe?aba=cte&app=frete").text
+    assert 'class="o-menu-brand" href="/frete/viagens">Frete' in h
+

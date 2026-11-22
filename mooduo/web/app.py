@@ -421,7 +421,26 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
             request.session.pop("app_origem", None)
             request.session.pop("app_origem_path", None)
             request.session.pop("crumb_origem", None)
+    ca = data.get("current_app")
+    if ca and ca.get("menus"):
+        data["current_app"] = {**ca, "menus": _menus_no_app(ca)}
     return templates.TemplateResponse(request, name, data)
+
+
+def _menus_no_app(app: dict) -> list:
+    """Item de menu que abre uma tela de outro módulo (CT-e recebidas no Frete, por exemplo) leva ?app=<este módulo>:
+    quem navega fica no menu e no ambiente de onde partiu, em vez de saltar para o módulo dono da tela."""
+    prefixos = tuple(app.get("prefixes", ()))
+
+    def com_app(href):
+        if not isinstance(href, str) or not href.startswith("/") or any(href.startswith(p) for p in prefixos) or "app=" in href:
+            return href
+        return href + ("&" if "?" in href else "?") + "app=" + app["key"]
+
+    saida = []
+    for label, href in app["menus"]:
+        saida.append((label, [(sl, com_app(sh)) for sl, sh in href] if isinstance(href, (list, tuple)) else com_app(href)))
+    return saida
 
 
 def company_setting(ctx: dict, key: str):

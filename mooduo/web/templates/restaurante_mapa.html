@@ -33,8 +33,12 @@
 <div class="o-content rest-pagina">
   {% if mesas %}
   <p class="mapa-legenda"><span class="mapa-ponto mapa-ponto-livre"></span> Livre <span class="mapa-ponto mapa-ponto-ocupada"></span> Ocupada, com a comanda aberta</p>
-  <div class="mapa-grade" id="mapa-grade">
-    {% for m in mesas %}
+  <div class="mapa-areas" id="mapa-grade">
+  {% for a in areas %}
+  <section class="mapa-area">
+    {% if a.nome %}<h2 class="mapa-area-titulo">{{ a.nome }} <small>{{ a.mesas|length }} mesa(s)</small></h2>{% endif %}
+    <div class="mapa-grade">
+    {% for m in a.mesas %}
     <form class="mapa-mesa {{ 'mapa-ocupada' if m.comanda_id else 'mapa-livre' }}" method="post"
           action="/restaurante/mapa/mesa/{{ m.id }}/abrir" style="grid-column: {{ m.coluna }}; grid-row: {{ m.linha }};">
       <button type="submit" aria-label="{{ m.nome }}, {{ 'ocupada, comanda ' ~ m.comanda if m.comanda_id else 'livre' }}">
@@ -48,6 +52,9 @@
       {% if m.chamado %}<button type="submit" class="o-btn o-btn-primary mapa-atendido" formaction="/restaurante/mapa/mesa/{{ m.id }}/atendido">Atendido</button>{% endif %}
     </form>
     {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
   </div>
   {% else %}
   <div class="mapa-vazio">
@@ -60,6 +67,13 @@
   <form method="post" action="/restaurante/mapa/gerar" class="mapa-gerar">
     <header><h2 id="dlg-gerar-titulo">Gerar mesas</h2></header>
     <p class="o-muted">Cria várias mesas de uma vez, numeradas em sequência e já colocadas no mapa.</p>
+    <label>Área do salão
+      <select name="area" id="gm-area">
+        {% for aid, anome in lista_areas %}<option value="{{ aid }}">{{ anome }}</option>{% endfor %}
+        <option value="__nova" {% if not lista_areas %}selected{% endif %}>+ Nova área…</option>
+      </select>
+    </label>
+    <label id="gm-nova" {% if lista_areas %}hidden{% endif %}>Nome da nova área<input type="text" name="nova_area" value="{{ '' if lista_areas else 'Salão' }}" maxlength="60" placeholder="ex.: Varanda, Área externa"></label>
     <label>Quantas mesas<input type="number" name="quantidade" value="10" min="1" max="100" required inputmode="numeric"></label>
     <label>Nome (início)<input type="text" name="prefixo" value="Mesa" maxlength="40" required></label>
     <label>Lugares por mesa<input type="number" name="lugares" value="4" min="1" max="30" required inputmode="numeric"></label>
@@ -70,6 +84,14 @@
     </footer>
   </form>
 </dialog>
+<script>
+  (function () {
+    var s = document.getElementById("gm-area"), n = document.getElementById("gm-nova");
+    if (!s || !n) return;
+    function ver() { n.hidden = s.value !== "__nova"; }
+    s.addEventListener("change", ver); ver();
+  })();
+</script>
 <script src="/static/restaurante_atalhos.js?v=21" defer></script>
 <script src="/static/restaurante_mapa.js?v=21" defer></script>
 {% endblock %}

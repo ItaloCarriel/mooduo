@@ -21,7 +21,6 @@
           <h1>
             <field name="nome" string="Nome do produto" placeholder="ex.: Café 250g" required="1" />
           </h1>
-          <field name="imagem" widget="image" />
         </div>
         <group name="main">
           <group name="venda" string="Venda">
@@ -33,7 +32,7 @@
           </group>
           <group name="empresa" string="Controle">
             <field name="uom" string="Unidade" />
-            <field name="categoria_id" />
+            <field name="categoria" />
             <field name="ativo" string="Ativo (aparece no caixa)" />
             <field name="company_id" widget="company_label" string="Pertence a" />
             <field name="shared" widget="share_toggle" string="Todas as empresas" help="Ideal para itens vendidos em todas as lojas." />
@@ -421,7 +420,7 @@
         inherit="mooduo_core.produto_list" name="Produtos (estratégica)">
     <data>
       <field name="sku" position="after">
-        <field name="categoria" string="Categoria"/>
+        <field name="categoria_id" string="Categoria"/>
         <field name="estoque_atual" string="Estoque"/>
       </field>
       <field name="preco_base" position="after">
@@ -828,6 +827,18 @@
     <xpath expr="//field[@name='nome']" position="before">
       <field name="imagem" widget="image" options="core.produto" class="o-k-foto"/>
     </xpath>
+  </view>
+  <!-- Foto e categoria do produto: acrescentadas por herança para valerem também onde o formulário foi ajustado no Studio. -->
+  <view id="mooduo_catalogo.produto_form_foto_categoria" model="core.produto" type="form" priority="30"
+        inherit="mooduo_catalogo.produto_form" name="Produto com foto e categoria da tabela">
+    <data>
+    <xpath expr="//div[@name='title']" position="inside">
+      <field name="imagem" widget="image"/>
+    </xpath>
+    <xpath expr="//field[@name='categoria']" position="replace">
+      <field name="categoria_id"/>
+    </xpath>
+    </data>
   </view>
   <view id="mooduo_catalogo.categoria_search" model="catalogo.categoria" type="search" priority="10">
     <search string="Buscar…">

@@ -390,8 +390,10 @@ def mapa_pagina(request: Request):
     env_of, _fe, load_context, render, _toast = _web()
     ctx = load_context(request)
     with env_of(ctx) as env:
-        mesas = SL.mapa(env)
-    return render(request, "restaurante_mapa.html", ctx, mesas=mesas)
+        areas = SL.mapa_por_area(env)
+        lista_areas = [(a["id"], a["nome"]) for a in areas if a["id"]]
+    mesas = [m for a in areas for m in a["mesas"]]
+    return render(request, "restaurante_mapa.html", ctx, mesas=mesas, areas=areas, lista_areas=lista_areas)
 
 
 @router.get("/restaurante/catalogo", response_class=HTMLResponse)
@@ -429,13 +431,15 @@ async def catalogo_trazer(request: Request):
 
 @router.post("/restaurante/mapa/gerar")
 def mapa_gerar(request: Request, quantidade: int = Form(1), prefixo: str = Form("Mesa"), lugares: int = Form(4),
-               por_fileira: int = Form(6)):
+               por_fileira: int = Form(6), area: str = Form(""), nova_area: str = Form("")):
     """Gera várias mesas de uma vez: numeradas em sequência e já posicionadas no mapa."""
     env_of, friendly_error, load_context, _render, toast = _web()
     ctx = load_context(request)
     try:
         with env_of(ctx) as env:
-            criadas = SL.gerar_mesas(env, quantidade, prefixo, lugares, por_fileira)
+            criadas = SL.gerar_mesas(env, quantidade, prefixo, lugares, por_fileira,
+                                     area_id=uuid.UUID(area) if area and area != "__nova" else None,
+                                     nova_area=nova_area if (area == "__nova" or not area) else "")
         toast(request, "success", f"{len(criadas)} mesa(s) criada(s): {criadas[0].nome}" + (f" a {criadas[-1].nome}" if len(criadas) > 1 else "") + ".")
     except Exception as exc:  # noqa: BLE001
         toast(request, "error", str(exc) if isinstance(exc, RestauranteErro) else friendly_error(exc))

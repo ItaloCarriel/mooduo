@@ -319,3 +319,8 @@ html { -webkit-text-size-adjust: 100%; }
 .cl-cat-mini { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; }
 .cl-cat-titulo { display: flex; align-items: center; gap: 12px; }
 .cl-cat-foto { width: 56px; height: 56px; border-radius: 14px; object-fit: cover; }
+.mapa-areas { display: flex; flex-direction: column; gap: 22px; }
+.mapa-area-titulo { font-size: 1.05rem; margin: 0 0 8px; display: flex; align-items: baseline; gap: 10px; }
+.mapa-area-titulo small { font-weight: 400; color: var(--mooduo-text-muted, #6b7280); font-size: 12px; }
+.mapa-gerar select { min-height: 44px; }
+.mapa-gerar label[hidden] { display: none; }

@@ -86,19 +86,39 @@ def mapa(env) -> list[dict]:
             esperando = env["rest.comanda_item"].search_count(Filter.and_(
                 Filter.eq("comanda_id", c.id), Filter.eq("origem", "cliente"), Filter.eq("estado", "novo")))
         saida.append({"id": m.id, "nome": m.nome, "lugares": m.lugares, "coluna": m.coluna or 0, "linha": m.linha or 0,
+                      "area_id": m.area_id,
                       "comanda_id": c.id if c else None, "comanda": c.nome if c else "", "total": c.total if c else Decimal("0"),
                       "esperando": esperando, "chamado": m.chamado_motivo if m.chamado_em else None,
                       "chamado_min": int((clock.now() - m.chamado_em).total_seconds() // 60) if m.chamado_em else 0})
     # sem posição: preenche os vazios do mapa pela ordem do nome
-    ocupados = {(x["linha"], x["coluna"]) for x in saida if x["linha"] and x["coluna"]}
-    livres = ((r, c) for r in range(1, 100) for c in range(1, 7) if (r, c) not in ocupados)
-    for x in saida:
-        if not (x["linha"] and x["coluna"]):
-            x["linha"], x["coluna"] = next(livres)
+    for area in {x["area_id"] for x in saida}:
+        da_area = [x for x in saida if x["area_id"] == area]
+        ocupados = {(x["linha"], x["coluna"]) for x in da_area if x["linha"] and x["coluna"]}
+        livres = ((r, c) for r in range(1, 100) for c in range(1, 7) if (r, c) not in ocupados)
+        for x in da_area:
+            if not (x["linha"] and x["coluna"]):
+                x["linha"], x["coluna"] = next(livres)
     return saida
 
 
-def gerar_mesas(env, quantidade: int, prefixo: str = "Mesa", lugares: int = 4, por_fileira: int = 6, inicio: int | None = None) -> list:
+def mapa_por_area(env) -> list[dict]:
+    """O mapa dividido por área do salão. Sem nenhuma área cadastrada, uma só seção sem título."""
+    mesas = mapa(env)
+    areas = list(env["rest.area"].search(Filter.eq("ativo", True), order="sequencia, nome", limit=100))
+    if not areas:
+        return [{"id": None, "nome": None, "mesas": mesas}]
+    saida = []
+    for a in areas:
+        mm = [m for m in mesas if m["area_id"] == a.id]
+        saida.append({"id": a.id, "nome": a.nome, "mesas": mm})
+    soltas = [m for m in mesas if m["area_id"] not in {a.id for a in areas}]
+    if soltas:
+        saida.append({"id": None, "nome": "Sem área", "mesas": soltas})
+    return saida
+
+
+def gerar_mesas(env, quantidade: int, prefixo: str = "Mesa", lugares: int = 4, por_fileira: int = 6, inicio: int | None = None,
+                area_id=None, nova_area: str = "") -> list:
     """Cria várias mesas de uma vez, numeradas em sequência e já colocadas no mapa (depois das que existem)."""
     from .servico import RestauranteErro
 
@@ -114,7 +134,17 @@ def gerar_mesas(env, quantidade: int, prefixo: str = "Mesa", lugares: int = 4, p
         usados = [int(m.nome[len(prefixo):].strip()) for m in existentes
                   if m.nome.startswith(prefixo) and m.nome[len(prefixo):].strip().isdigit()]
         inicio = max(usados, default=0) + 1
-    ocupadas = mapa(env)
+    nova_area = (nova_area or "").strip()[:60]
+    if nova_area:                                         # a área nova nasce junto, com a ordem depois das que existem
+        ja = env["rest.area"].search(Filter.eq("nome", nova_area), limit=1)
+        if ja:
+            area_id = ja.id
+        else:
+            ordem = max((a.sequencia or 0 for a in env["rest.area"].search(Filter.TRUE, limit=200)), default=0) + 10
+            area_id = env["rest.area"].create({"nome": nova_area, "sequencia": ordem}).id
+    elif area_id and not env["rest.area"].browse([area_id]):
+        raise RestauranteErro("Área do salão não encontrada.")
+    ocupadas = [x for x in mapa(env) if x["area_id"] == (area_id or None)]
     linha0 = max((x["linha"] for x in ocupadas), default=0) + 1
     criadas, n = [], inicio
     while len(criadas) < quantidade:
@@ -124,7 +154,7 @@ def gerar_mesas(env, quantidade: int, prefixo: str = "Mesa", lugares: int = 4, p
             continue
         i = len(criadas)
         criadas.append(env["rest.mesa"].create({"nome": nome, "lugares": lugares, "linha": linha0 + i // por_fileira,
-                                                "coluna": 1 + i % por_fileira}))
+                                                "coluna": 1 + i % por_fileira, "area_id": area_id or None}))
     return criadas
 
 

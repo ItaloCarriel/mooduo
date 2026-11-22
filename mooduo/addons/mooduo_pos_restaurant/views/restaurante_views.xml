@@ -159,11 +159,35 @@
     </search>
   </view>
 
+  <view id="mooduo_pos_restaurant.area_form" model="rest.area" type="form" priority="10">
+    <form string="Área do salão">
+      <sheet>
+        <group name="ar"><group name="ar_a">
+          <field name="nome" placeholder="ex.: Varanda"/>
+          <field name="sequencia"/>
+          <field name="ativo"/>
+        </group></group>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_pos_restaurant.area_list" model="rest.area" type="list" priority="10">
+    <list string="Áreas do salão">
+      <field name="nome" widget="link"/>
+      <field name="sequencia"/>
+      <field name="ativo"/>
+    </list>
+  </view>
+  <view id="mooduo_pos_restaurant.area_search" model="rest.area" type="search" priority="10">
+    <search string="Buscar área…">
+      <field name="nome"/>
+    </search>
+  </view>
   <view id="mooduo_pos_restaurant.mesa_form" model="rest.mesa" type="form" priority="10">
     <form string="Mesa">
       <sheet>
         <group name="ms"><group name="ms_a">
           <field name="nome"/>
+          <field name="area_id"/>
           <field name="lugares"/>
           <field name="linha"/>
           <field name="coluna"/>
@@ -176,6 +200,7 @@
   <view id="mooduo_pos_restaurant.mesa_list" model="rest.mesa" type="list" priority="10">
     <list string="Mesas">
       <field name="nome" widget="link"/>
+      <field name="area_id"/>
       <field name="lugares"/>
       <field name="ativo"/>
     </list>

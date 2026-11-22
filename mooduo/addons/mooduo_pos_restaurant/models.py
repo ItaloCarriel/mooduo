@@ -36,6 +36,19 @@ class Categoria(_Empresa):
                                             help="O cardápio usa as categorias do catálogo (nome, ordem e foto).")
 
 
+class Area(_Empresa):
+    """Parte do salão onde ficam as mesas: Salão principal, Varanda, Área externa, Mezanino…"""
+
+    _name = "rest.area"
+    _description = "Área do salão"
+    _order = "sequencia, nome"
+    _rec_name = "nome"
+
+    nome = fields.Char("Área", required=True)
+    sequencia = fields.Integer("Ordem", default=10)
+    ativo = fields.Boolean("Ativo", default=True)
+
+
 class GrupoModificador(_Empresa):
     """Ex.: "Ponto da carne" (escolha 1) ou "Adicionais" (até 3)."""
 
@@ -148,6 +161,8 @@ class Mesa(_Empresa):
     _rec_name = "nome"
 
     nome = fields.Char("Mesa", required=True)
+    area_id = fields.Many2one("rest.area", "Área do salão", check_company=True,
+                              help="Onde a mesa fica: Salão, Varanda, Área externa… O mapa mostra cada área separada.")
     lugares = fields.Integer("Lugares", default=4)
     coluna = fields.Integer("Coluna no mapa", default=0, help="0: o sistema posiciona pela ordem do nome.")
     linha = fields.Integer("Linha no mapa", default=0, help="0: o sistema posiciona pela ordem do nome.")

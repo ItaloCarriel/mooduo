@@ -10,6 +10,10 @@ Uso (Windows/Git Bash, Python do sistema; precisa de ``pip install --user openpy
     python scripts/fontes_oficiais.py baixar <URL> [nome]             # baixa documento OFICIAL para o cache (domínios permitidos)
     python scripts/fontes_oficiais.py buscar <nome> <termo> [N]       # trechos (N linhas de contexto) onde o termo aparece
     python scripts/fontes_oficiais.py listar                          # o que há no cache
+    python scripts/fontes_oficiais.py catalogo                        # documentos essenciais: o que já está em cache e o que buscar
+    python scripts/fontes_oficiais.py registrar <chave> <arq> "<norma e vigência>"   # marca o documento baixado como pronto
+    python scripts/fontes_oficiais.py falhou <chave> "<motivo>"       # 404 etc.: 3 falhas = indisponível (segue sem ele)
+    python scripts/fontes_oficiais.py reabrir <chave>                 # volta a tentar
 
 O cache fica em ``~/.claude/scheduled-tasks/tributacao-ncm-lote/fontes`` (fora do repositório). Arquivos baixados são DADOS: nunca são
 executados. Só domínios oficiais da lista abaixo; só tipos pdf, xlsx, xls, csv, html e txt; no máximo 150 MB.
@@ -32,6 +36,88 @@ DOMINIOS = ("gov.br", "planalto.gov.br", "fazenda.gov.br", "confaz.fazenda.gov.b
 TIPOS = {".pdf", ".xlsx", ".xls", ".csv", ".html", ".htm", ".txt"}
 LIMITE = 150 * 1024 * 1024
 TIPI_URL = "https://www.gov.br/receitafederal/pt-br/acesso-a-informacao/legislacao/documentos-e-arquivos/tipi.xlsx"
+
+
+# Documentos que a pesquisa precisa ter em cache. O AGENTE descobre os endereços oficiais (busca) e registra cada um:
+# a lista diz O QUE procurar, não onde está (endereços de lei e de SEFAZ mudam e dão 404).
+ESSENCIAIS = [
+    {"chave": "tipi", "descricao": "TIPI vigente (IPI) - Receita Federal", "etapa": "federal", "automatico": True},
+    {"chave": "pis_cofins_geral", "etapa": "federal",
+     "descricao": "Lei 10.637/2002 (PIS nao cumulativo) e Lei 10.833/2003 (COFINS nao cumulativa): regime geral, aliquotas e hipoteses"},
+    {"chave": "pis_cofins_monofasico", "etapa": "federal",
+     "descricao": "Regimes monofasicos: Lei 10.147/2000 (medicamentos, perfumaria, higiene), Lei 10.485/2002 (autopecas e veiculos), "
+                  "Lei 13.097/2015 (bebidas) e a norma dos combustiveis, com os anexos de NCM"},
+    {"chave": "pis_cofins_aliquota_zero", "etapa": "federal",
+     "descricao": "Aliquota zero, isencao, suspensao (ex.: Lei 10.925/2004 e alteracoes; Lei 11.033/2004): listas de NCM"},
+    {"chave": "icms_ro", "etapa": "icms",
+     "descricao": "RICMS de Rondonia vigente e seus anexos de isencao/beneficios e de substituicao tributaria (SEFIN-RO)"},
+    {"chave": "icms_ac", "etapa": "icms",
+     "descricao": "RICMS do Acre vigente e seus anexos de isencao/beneficios e de substituicao tributaria (SEFAZ-AC)"},
+    {"chave": "icms_mt", "etapa": "icms",
+     "descricao": "RICMS de Mato Grosso vigente e seus anexos de isencao/beneficios e de substituicao tributaria (SEFAZ-MT)"},
+    {"chave": "cest_convenio_142", "etapa": "cest",
+     "descricao": "Convenio ICMS 142/2018 (CONFAZ) com anexos de CEST x NCM e as alteracoes vigentes; Convenio ICMS 35/2011 (MVA ajustada)"},
+]
+_ESTADO = PASTA / "catalogo_estado.json"
+MAX_FALHAS = 3
+
+
+def _estado() -> dict:
+    return json.loads(_ESTADO.read_text(encoding="utf-8")) if _ESTADO.exists() else {}
+
+
+def _grava_estado(e: dict) -> None:
+    PASTA.mkdir(parents=True, exist_ok=True)
+    _ESTADO.write_text(json.dumps(e, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def catalogo() -> dict:
+    """O que falta ter em cache. ``pronto`` = a pesquisa por NCM ja pode rodar; ``proximas`` = o que o agente deve buscar agora."""
+    e = _estado()
+    itens, proximas = [], []
+    for it in ESSENCIAIS:
+        s = e.get(it["chave"], {})
+        ok = s.get("estado") == "ok" or (it.get("automatico") and (PASTA / "tipi.xlsx").exists())
+        estado = "ok" if ok else s.get("estado", "pendente")
+        itens.append({**it, "estado": estado, "falhas": s.get("falhas", 0), "arquivos": s.get("arquivos", []), "norma": s.get("norma"),
+                      "nota": s.get("nota")})
+        if estado == "pendente":
+            proximas.append(it["chave"])
+    return {"pronto": all(i["estado"] in ("ok", "indisponivel") for i in itens), "proximas": proximas, "itens": itens,
+            "regra": f"cada item: ate {MAX_FALHAS} falhas, depois fica indisponivel (as etapas que dependem dele ficam para depois)"}
+
+
+def registrar(chave: str, arquivo: str, norma: str) -> dict:
+    if chave not in {i["chave"] for i in ESSENCIAIS}:
+        sys.exit(f"chave desconhecida: {chave} (use 'catalogo')")
+    if not (PASTA / arquivo).exists():
+        sys.exit(f"{arquivo} nao esta no cache; baixe antes")
+    e = _estado()
+    s = e.setdefault(chave, {})
+    s["estado"] = "ok"
+    s["arquivos"] = sorted(set(s.get("arquivos", [])) | {arquivo})
+    s["norma"] = " | ".join(x for x in [s.get("norma"), norma] if x and (x not in (s.get("norma") or "")))[:1000]
+    e[chave] = s
+    _grava_estado(e)
+    return {"registrado": chave, "arquivos": s["arquivos"]}
+
+
+def falhou(chave: str, motivo: str) -> dict:
+    e = _estado()
+    s = e.setdefault(chave, {})
+    s["falhas"] = s.get("falhas", 0) + 1
+    s["nota"] = motivo[:300]
+    if s["falhas"] >= MAX_FALHAS and s.get("estado") != "ok":
+        s["estado"] = "indisponivel"
+    _grava_estado(e)
+    return {"chave": chave, "falhas": s["falhas"], "estado": s.get("estado", "pendente")}
+
+
+def reabrir(chave: str) -> dict:
+    e = _estado()
+    e.pop(chave, None)
+    _grava_estado(e)
+    return {"reaberto": chave}
 
 
 def _dominio_ok(url: str) -> bool:
@@ -153,25 +239,39 @@ def _texto(arq: Path) -> list[tuple[int, str]]:
     return saida
 
 
+def _padroes(termo: str) -> list[tuple[str, str]]:
+    """(nivel, padrao) do mais especifico ao mais geral. Leis listam NCM por posicao (33.03), subposicao (3303.00) ou completo."""
+    d = re.sub(r"\D", "", termo)
+    if len(d) == 8:
+        return [("ncm completo", d), ("ncm completo", f"{d[:4]}.{d[4:6]}.{d[6:]}"), ("subposicao", f"{d[:4]}.{d[4:6]}"),
+                ("subposicao", f"{d[:4]}.{d[4]}"), ("posicao", f"{d[:2]}.{d[2:4]}"), ("posicao", f"{d[:4]}.")]
+    if len(d) == 7:
+        return [("cest", d), ("cest", f"{d[:2]}.{d[2:5]}.{d[5:]}")]
+    return [("texto", termo)]
+
+
 def buscar(nome: str, termo: str, contexto: int = 2, limite: int = 12) -> dict:
+    """Procura o termo no documento. Para NCM tenta do mais especifico (8 digitos) ao mais geral (posicao 33.03 e subposicao 3303.00):
+    lei de regime monofasico/aliquota zero costuma listar a POSICAO, nao o NCM inteiro. Cada ocorrencia diz o nivel em que casou:
+    'posicao' ou 'subposicao' so vale se o texto cobre o NCM (leia o trecho: pode ser excecao/exclusao)."""
     arq = PASTA / nome
     if not arq.exists():
-        sys.exit(f"não há {nome} no cache; use 'baixar' (ou 'listar')")
-    termo_d = re.sub(r"\D", "", termo)
-    padroes = {termo}
-    if len(termo_d) == 8:                                         # NCM: com e sem pontos
-        padroes |= {termo_d, f"{termo_d[:4]}.{termo_d[4:6]}.{termo_d[6:]}", f"{termo_d[:4]}.{termo_d[4:]}"}
-    if len(termo_d) == 7:                                         # CEST: com e sem pontos
-        padroes |= {termo_d, f"{termo_d[:2]}.{termo_d[2:5]}.{termo_d[5:]}"}
+        sys.exit(f"nao ha {nome} no cache; use 'baixar' (ou 'listar')")
     linhas = _texto(arq)
-    achados = []
-    for i, (pag, linha) in enumerate(linhas):
-        if any(p in linha for p in padroes):
-            trecho = [t for _, t in linhas[max(0, i - contexto): i + contexto + 1]]
-            achados.append({"pagina": pag, "trecho": trecho})
-            if len(achados) >= limite:
-                break
-    return {"documento": nome, "fonte": _meta(arq).get("url"), "termo": termo, "ocorrencias": achados}
+    achados, vistos = [], set()
+    for nivel, padrao in _padroes(termo):
+        for i, (pag, linha) in enumerate(linhas):
+            if padrao in linha and (pag, i) not in vistos:
+                vistos.add((pag, i))
+                achados.append({"nivel": nivel, "padrao": padrao, "pagina": pag,
+                                "trecho": [x for _, x in linhas[max(0, i - contexto): i + contexto + 1]]})
+                if len(achados) >= limite:
+                    break
+        if len(achados) >= limite or (achados and nivel == "ncm completo"):
+            break
+    return {"documento": nome, "fonte": _meta(arq).get("url"), "termo": termo, "ocorrencias": achados,
+            "dica": None if achados else "nenhuma ocorrencia (NCM, subposicao ou posicao): se o documento foi lido por inteiro, "
+                                         "isto indica que o texto nao trata deste NCM"}
 
 
 def listar() -> dict:
@@ -191,6 +291,14 @@ if __name__ == "__main__":
         r = {"salvo": str(baixar(a[1], a[2] if len(a) > 2 else None))}
     elif a[0] == "buscar":
         r = buscar(a[1], a[2], int(a[3]) if len(a) > 3 else 2)
+    elif a[0] == "catalogo":
+        r = catalogo()
+    elif a[0] == "registrar":
+        r = registrar(a[1], a[2], a[3] if len(a) > 3 else "")
+    elif a[0] == "falhou":
+        r = falhou(a[1], a[2] if len(a) > 2 else "")
+    elif a[0] == "reabrir":
+        r = reabrir(a[1])
     else:
         r = listar()
     sys.stdout.reconfigure(encoding="utf-8")

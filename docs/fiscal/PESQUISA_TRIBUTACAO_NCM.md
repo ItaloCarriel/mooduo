@@ -93,6 +93,15 @@ python scripts/fontes_oficiais.py listar
 * **Nunca** use `firecrawl_scrape` em PDF com mais de 15 páginas, nem `maxPages` acima de 15; nunca tente ler a TIPI por ferramenta de internet.
 * O `base_legal` de um dado vindo de documento baixado cita a norma e o item/página (`buscar` informa a página); a `fonte` é o endereço de onde baixou.
 
+## Agente autônomo: duas fases por execução
+* **Fase A — fontes.** `fontes_oficiais.py catalogo` lista os documentos essenciais (PIS/COFINS geral, monofásico e alíquota zero; RICMS de RO, AC e MT com
+  anexos de isenção e ST; Convênio ICMS 142/2018 e 35/2011; TIPI) e o estado de cada um (`ok`, `pendente`, `indisponivel`). O agente acha o texto oficial
+  vigente por busca (endereços de lei e de SEFAZ mudam e dão 404, por isso a lista diz *o que* buscar, não *onde*), baixa com `baixar`, confere com `buscar` e
+  marca com `registrar` (norma e vigência). Até 5 itens por execução; 404/ilegível: tenta outro resultado; 3 falhas = `falhou` → `indisponivel`.
+  Enquanto houver item `pendente`, a execução termina na Fase A **sem consumir NCMs**. Documento `ok` com mais de 90 dias é reaberto e refeito (`reabrir`).
+* **Fase B — lote.** Só com as fontes prontas (ou `indisponivel`, e então a etapa que depende delas fica de fora e o NCM volta depois como `parcial`).
+* `buscar` procura o NCM completo, a **subposição** (3303.00) e a **posição** (33.03), porque leis de regime monofásico e alíquota zero listam a posição.
+
 ## Falha de ferramenta NÃO é "sem dado"
 `sem_dado` só vale quando a fonte oficial foi **lida por inteiro** e **não traz** o NCM/UF. Fonte que não abriu, PDF truncado, busca sem resultado útil,
 limite de créditos: isso é falha da ferramenta e o NCM **não entra no `lote.json`** (marcá-lo `sem_dado` o tiraria da fila para sempre). Em vez disso:

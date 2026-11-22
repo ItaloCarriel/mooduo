@@ -744,6 +744,18 @@ body.o-login-page::before {
 @media (max-width: 1300px) {
   .o-content { overflow-x: auto; }                  /* tablet: tabela larga rola dentro da tela, não a página inteira */
 }
+.o-user-cel { display: none; }
+@media (max-width: 700px) {
+  /* menu do app, empresa e sincronização ficam atrás do botão do usuário */
+  .o-menu-burger { display: none; }
+  #o-sync-slot-hide, .o-navbar .o-systray > .o-sync, .o-navbar .o-systray > .o-company { display: none; }
+  .o-user-cel { display: block; border-bottom: 1px solid var(--mooduo-border); padding-bottom: 6px; margin-bottom: 4px; }
+  .o-user-cel .o-user-cel-menu { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 10px; }
+  .o-user-cel .o-sync { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 16px; border-radius: 0; }
+  .o-user-cel .sync-text, .o-user-cel .o-company-name, .o-user-cel .o-company-more { display: inline; }
+  .o-user-cel .o-company > summary { min-height: 48px; display: flex; align-items: center; gap: 10px; padding: 0 16px; cursor: pointer; }
+  .o-user-cel .o-company .o-dropdown-menu { position: static; width: auto; min-width: 0; max-height: 50vh; overflow-y: auto; box-shadow: none; border: 0; border-radius: 0; }
+}
 @media (max-width: 560px) {
   .o-navbar { padding-right: 6px; gap: 2px; }
   .o-menu-brand { padding: 0 6px 0 2px; max-width: 34vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

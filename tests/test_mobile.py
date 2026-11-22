@@ -51,3 +51,10 @@ def test_celular_sem_kanban_cai_na_lista_em_cartoes(web):
 def test_script_do_celular_marca_o_cookie(web):
     h = web.get("/produtos").text
     assert "o_cel=" in h and "max-width: 700px" in h
+
+
+def test_empresa_e_sincronizacao_vao_para_o_menu_do_usuario(web):
+    h = web.get("/produtos").text
+    assert 'id="o-user-cel-slot"' in h and "Menu de " in h      # o botão do usuário abre menu, empresa e sincronização
+    js = web.get("/static/mooduo.js").text
+    assert "o-user-cel-slot" in js and "sync-pill" in js

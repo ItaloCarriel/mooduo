@@ -165,6 +165,10 @@
           <span class="o-avatar o-avatar-lg">{{ ctx.user.nome|initials }}</span>
           <div><b>{{ ctx.user.nome }}</b><small>{{ ctx.user.login }}</small></div>
         </div>
+        <div class="o-user-cel" id="o-user-cel">
+          {% if current_app %}<button type="button" class="o-dropdown-item o-user-cel-menu" data-menu-burger aria-expanded="false" aria-controls="o-menu-sections">{{ ui.icon('menu') }}<span>Menu de {{ current_app.name }}</span></button>{% endif %}
+          <div id="o-user-cel-slot"></div>
+        </div>
         <hr>
         <a class="o-dropdown-item" href="/configuracoes" role="menuitem">{{ ui.icon('settings') }}<span>Configurações{% if not ctx.user.is_admin %}<small>Somente leitura</small>{% endif %}</span></a>
         <form method="post" action="/conta/tema" class="o-theme-menu">

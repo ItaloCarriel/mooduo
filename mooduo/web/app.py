@@ -784,7 +784,7 @@ APPS: list[dict] = [
          ("Cadastros", [("Trazer do catálogo", "/restaurante/catalogo"), ("Itens do cardápio", "/restaurante/itens"),
                         ("Categorias", "/restaurante/categorias"),
                         ("Grupos de modificadores", "/restaurante/modificadores"),
-                        ("Mesas", "/restaurante/mesas"),
+                        ("Áreas do salão", "/restaurante/areas"), ("Mesas", "/restaurante/mesas"),
                         ("QR das mesas", "/restaurante/qr-das-mesas")])]},
     {"key": "servicos", "name": "Serviços", "href": "/servicos", "module": "mooduo_service",
      "prefixes": ("/servicos",), "menus": [

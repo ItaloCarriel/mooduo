@@ -96,3 +96,13 @@ def test_telas_do_catalogo_no_restaurante():
         r = c.post("/restaurante/catalogo/trazer", data={}, follow_redirects=False)
         assert r.status_code == 303 and r.headers["location"] == "/restaurante/catalogo"      # nada marcado volta com aviso
         assert c.get("/restaurante/itens/novo").status_code == 200
+
+
+def test_formulario_do_produto_tem_foto_e_categoria_da_tabela():
+    from mooduo import db, views as V
+
+    with db.init_pool().connection() as conn:
+        root, _p, _e = V.resolve(conn, "core.produto", "form")
+    nomes = [f.get("name") for f in root.iter("field")]
+    assert nomes.count("imagem") == 1 and "categoria_id" in nomes and "categoria" not in nomes
+

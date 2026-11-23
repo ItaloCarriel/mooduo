@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Avisos do dia{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Avisos do dia', None)]) }}</div>
+  <div class="o-cp-center"></div>
+  <div class="o-cp-right"><span class="o-pager-value">{{ avisos|length }} aviso(s) nos próximos 30 dias</span></div>
+</div>
+<div class="o-content">
+  {% if avisos %}
+  <table class="o-list">
+    <thead><tr><th>Data</th><th>Aviso</th><th>Pet</th><th>Tutor</th><th></th></tr></thead>
+    <tbody>
+    {% for a in avisos %}
+      <tr>
+        <td class="mono">{{ a.data.strftime('%d/%m/%Y') }}{% if a.atrasada %} <span class="o-badge o-badge-err">atrasada</span>{% endif %}</td>
+        <td>{{ a.titulo }}</td>
+        <td>{{ a.pet }}</td>
+        <td>{{ a.cliente }}</td>
+        <td>{% if a.link %}<a class="o-btn o-btn-secondary" href="{{ a.link }}" target="_blank" rel="noopener">Abrir no WhatsApp</a>{% else %}<span class="o-muted">sem telefone do tutor</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="o-muted">Nenhum aviso nos próximos 30 dias.</p>
+  {% endif %}
+</div>
+{% endblock %}

@@ -857,7 +857,7 @@ APPS: list[dict] = [
                         ("Áreas do salão", "/restaurante/areas"), ("Mesas", "/restaurante/mesas"),
                         ("QR das mesas", "/restaurante/qr-das-mesas")])]},
     {"key": "petshop", "name": "Pet shop", "href": "/servicos/ativos", "module": "mooduo_petshop", "prefixes": ("/petshop",),
-     "menus": [("Pets", "/servicos/ativos"), ("Pacotes", "/petshop/pacotes"), ("Pacotes vendidos", "/petshop/vendas"),
+     "menus": [("Pets", "/servicos/ativos"), ("Pacotes", "/petshop/pacotes"), ("Pacotes vendidos", "/petshop/vendas"), ("Avisos do dia", "/petshop/avisos"),
                ("Agenda do banho e tosa", "/servicos/agenda"), ("Ordens de serviço", "/servicos")]},
     {"key": "servicos", "name": "Serviços", "href": "/servicos", "module": "mooduo_service",
      "prefixes": ("/servicos",), "menus": [
@@ -1667,7 +1667,7 @@ ROTAS_SOB_DEMANDA = {
     "mooduo_service": ["servico_web", "aprovacao_web", "agenda_web", "execucao_web", "api_servicos", "mensagens_web", "acesso_web"],
     "mooduo_pos_restaurant": ["restaurante_web"],
     "mooduo_frete": ["frete_web"],
-    "mooduo_petshop": [],                       # telas de pacotes: as genéricas (records); o guarda vale pelo prefixo /petshop
+    "mooduo_petshop": ["petshop_web"],                       # telas de pacotes: as genéricas (records); o guarda vale pelo prefixo /petshop
 }
 _rotas_carregadas: set[str] = set()
 _modulos_ativos: set[str] | None = None            # None: sem banco para consultar, tudo vale (ferramentas, documentação)

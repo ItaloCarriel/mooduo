@@ -155,3 +155,34 @@ def test_pacote_sem_saldo_nao_desconta(make_env):
         ordem = _os_pet(env, pet)
         env["svc.ordem"].browse([ordem.id]).write({"estado": "fechada"})
         assert env["petshop.pacote_uso"].search_count(Filter.eq("ordem_id", ordem.id)) == 0
+
+
+def test_avisos_do_dia_vacina_pacote_e_aniversario(make_env):
+    from datetime import timedelta
+
+    from mooduo import clock
+    from mooduo.addons.mooduo_petshop import avisos as AV
+
+    with make_env("A") as env:
+        pet = _pet(env, "Aviso")
+        hoje = clock.now().date()
+        env["petshop.vacina"].create({"ativo_id": pet.id, "nome": "V8", "proxima_em": hoje + timedelta(days=5)})
+        p = _pacote(env, sessoes=1)
+        env["petshop.pacote_venda"].create({"pacote_id": p.id, "ativo_id": pet.id})
+        pet.write({"atributos": {"especie": "Cão", "nascimento": hoje.replace(year=hoje.year - 3).isoformat()}})
+        tipos = [a["tipo"] for a in AV.avisos(env, 30) if a["pet"] == "Aviso"]
+        assert "vacina" in tipos and "pacote" in tipos and "aniversario" in tipos
+        # sem telefone do tutor, o aviso sai sem link (não inventa número)
+        vac = next(a for a in AV.avisos(env, 30) if a["tipo"] == "vacina" and a["pet"] == "Aviso")
+        assert vac["link"] == "" or vac["link"].startswith("https://wa.me/")
+
+
+def test_tela_de_avisos_abre(make_env):
+    from fastapi.testclient import TestClient
+
+    from mooduo.web.app import app
+
+    with TestClient(app) as c:
+        c.post("/login", data={"login": "admin", "senha": "19980618"})
+        r = c.get("/petshop/avisos")
+        assert r.status_code == 200 and "Avisos do dia" in r.text

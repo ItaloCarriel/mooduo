@@ -2,7 +2,7 @@
 {% block title %}Pets{% endblock %}
 {% block content %}
 <div class="o-control-panel">
-  <div class="o-cp-left"><a class="o-btn o-btn-primary" href="/servicos/ativos/novo?tipo=pet">Novo pet</a>{{ ui.breadcrumbs([('Pets', None)]) }}</div>
+  <div class="o-cp-left"><a class="o-btn o-btn-primary" href="/servicos/ativos/novo?tipo=pet&app=petshop">Novo pet</a>{{ ui.breadcrumbs([('Pets', None)]) }}</div>
   <div class="o-cp-center"></div>
   <div class="o-cp-right"><span class="o-pager-value">{{ pets|length }} pet(s)</span></div>
 </div>
@@ -12,7 +12,7 @@
     <thead><tr><th>Pet</th><th>Espécie</th><th>Peso</th><th>Tutor</th></tr></thead>
     <tbody>
     {% for p in pets %}
-      <tr data-href="/servicos/ativos/{{ p.id }}"><td><b>{{ p.nome }}</b></td><td>{{ p.especie or '—' }}</td><td class="mono">{% if p.peso %}{{ p.peso }} kg{% else %}—{% endif %}</td><td>{{ p.cliente or '—' }}</td></tr>
+      <tr data-href="/servicos/ativos/{{ p.id }}?app=petshop"><td><b>{{ p.nome }}</b></td><td>{{ p.especie or '—' }}</td><td class="mono">{% if p.peso %}{{ p.peso }} kg{% else %}—{% endif %}</td><td>{{ p.cliente or '—' }}</td></tr>
     {% endfor %}
     </tbody>
   </table>

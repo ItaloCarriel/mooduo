@@ -233,6 +233,16 @@ select option { background: var(--mooduo-surface); color: var(--mooduo-text); }
 
 /* Painel de busca: grupo personalizado e "Salvar busca atual" com o visual do sistema */
 .o-search-col .o-grupo-sel { display: block; width: calc(100% - 16px); margin: 6px 8px 4px; height: 34px; font-size: var(--o-fs); }
+/* Bordas do painel de busca padronizadas: linha fina, sem anel grosso de foco */
+.o-search-input:focus-within { box-shadow: none; border-color: var(--mooduo-primary); }
+.o-search-col .o-grupo-sel { border: 1px solid var(--mooduo-border); border-radius: var(--radius-s); height: 32px; box-shadow: none; }
+.o-search-col .o-grupo-sel:hover { border-color: var(--mooduo-border-strong); }
+.o-search-col .o-grupo-sel:focus { border-color: var(--mooduo-primary); box-shadow: none; }
+/* Período da busca: mesma linha fina e raio dos demais controles do painel */
+.o-search-period select, .o-search-period input { border: 1px solid var(--mooduo-border); border-radius: var(--radius-s); height: 32px; box-shadow: none; }
+.o-search-period select:hover, .o-search-period input:hover { border-color: var(--mooduo-border-strong); }
+.o-search-period select:focus, .o-search-period input:focus { outline: 0; border-color: var(--mooduo-primary); box-shadow: none; }
+.o-search-period .o-btn { border-radius: var(--radius-s); }
 button.o-search-opt { width: 100%; border: 0; background: none; text-align: left; font: inherit; color: inherit; cursor: pointer; border-radius: var(--radius-s); }
 button.o-search-opt:hover { background: var(--mooduo-primary-tint); }
 button.o-search-opt:active { transform: scale(var(--press-scale)); }

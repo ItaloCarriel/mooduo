@@ -243,3 +243,40 @@ def avatar_pet(tipo: str):
     if not svg:
         return Response(status_code=404)
     return Response(svg, media_type="image/svg+xml", headers={"Cache-Control": "public, max-age=86400"})
+
+
+# ---------------------------------------------------------------- registrar consulta e banho e tosa na ficha do pet
+def _botoes_pet(rec):
+    """Botões da ficha do pet: abrem a consulta ou o banho e tosa já com o pet e o tutor."""
+    if not rec or not rec.id:
+        return []
+    base = f"/petshop/pets/{rec.id}/registrar"
+    return [{"url": base + "/consulta", "label": "Registrar consulta", "method": "post", "primary": True},
+            {"url": base + "/banho", "label": "Registrar banho e tosa", "method": "post"}]
+
+
+def _ligar_botoes() -> None:
+    from .records import CONFIG
+
+    if "svc.ativo" in CONFIG:
+        CONFIG["svc.ativo"]["flow_buttons"] = _botoes_pet
+
+
+_ligar_botoes()
+
+
+@router.post("/petshop/pets/{pid}/registrar/{tipo}")
+async def registrar_atendimento(request: Request, pid: uuid.UUID, tipo: str):
+    from fastapi.responses import RedirectResponse
+
+    from ..addons.mooduo_petshop import atendimentos as AT
+
+    env_of, load_context, _render = _web()
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        pet = env["svc.ativo"].browse([pid])
+        if not pet:
+            return RedirectResponse("/petshop/pets", status_code=303)
+        ordem = AT.registrar(env, pet, tipo)
+        oid = ordem.id
+    return RedirectResponse(f"/servicos/{oid}?app=petshop", status_code=303)

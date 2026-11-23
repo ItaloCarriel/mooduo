@@ -100,4 +100,14 @@
     </kanban>
   </view>
 
+
+  <!-- Produto: marca se é medicamento ou vacina (vacina aplicada na OS do pet vai para a ficha de vacinas). -->
+  <view id="mooduo_petshop.produto_form_farmaco" model="core.produto" type="form" priority="40" inherit="mooduo_catalogo.produto_form"
+        name="Produto: tipo na clínica">
+    <data>
+      <xpath expr="//group[@name='venda']" position="inside">
+        <field name="farmaco"/>
+      </xpath>
+    </data>
+  </view>
 </mooduo>

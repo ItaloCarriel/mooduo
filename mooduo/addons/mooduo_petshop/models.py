@@ -12,6 +12,7 @@ from decimal import Decimal
 from mooduo import clock
 from mooduo.orm import Filter, Model, fields, registry
 
+from ..mooduo_core import models as _nucleo  # noqa: F401  (produto e parceiro registrados antes)
 from ..mooduo_service import models as _servico  # noqa: F401  (o ativo do Serviços precisa estar registrado antes)
 
 LADO_FOTO = 1024
@@ -132,6 +133,12 @@ def _acrescentar_campos_do_pet() -> None:
                                                   help="Atualizado a cada atendimento. Serve para o preço e para a ficha."))
     if "foto" not in ativo._fields:
         ativo._add_field("foto", fields.Binary("Foto do animal"))
+    produto = registry.get("core.produto")
+    if "farmaco" not in produto._fields:
+        produto._add_field("farmaco", fields.Selection(
+            [("nenhum", "Nenhum"), ("medicamento", "Medicamento"), ("vacina", "Vacina")],
+            "Tipo na clínica", default="nenhum",
+            help="Medicamento e vacina aplicados numa consulta ou banho vão para o histórico do pet. Vacina entra na ficha de vacinas."))
     if "tipo_codigo" not in ativo._fields:
         ativo._add_field("tipo_codigo", fields.Char(
             "Código do tipo", compute=_codigo_do_tipo, depends=("tipo_id",)))
@@ -188,3 +195,5 @@ def vacinas_vencendo(env, dias: int = 30) -> list:
 
 from . import pacotes  # noqa: E402,F401  (pacotes, vendas, saldo e uso por OS fechada)
 from . import documentos  # noqa: E402,F401  (termos e documentos com assinatura)
+
+from . import atendimentos  # noqa: E402,F401  (consulta, banho e tosa registrados na OS do pet; vacina aplicada)

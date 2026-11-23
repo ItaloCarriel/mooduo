@@ -409,3 +409,43 @@ def test_rota_do_avatar():
         r = c.get("/petshop/avatar/cao")
         assert r.status_code == 200 and "svg" in r.headers["content-type"]
         assert c.get("/petshop/avatar/nada").status_code == 404
+
+
+def test_consulta_e_banho_viram_os_do_pet(make_env):
+    from mooduo.addons.mooduo_petshop import atendimentos as AT
+
+    with make_env("A") as env:
+        pet = _pet(env, "Consultado")
+        if not pet.cliente_id:
+            tutor = _tutor(env)
+            pet.write({"cliente_id": tutor.id})
+        ordem = AT.registrar(env, env["svc.ativo"].browse([pet.id]), "consulta")
+        o = env["svc.ordem"].browse([ordem.id])
+        assert o.ativo_id == pet.id and o.tipo_id
+        tipo = env["svc.tipo"].browse([o.tipo_id])
+        assert tipo.codigo == "consulta"
+        banho = AT.registrar(env, env["svc.ativo"].browse([pet.id]), "banho")
+        assert env["svc.tipo"].browse([env["svc.ordem"].browse([banho.id]).tipo_id]).codigo == "petshop"
+
+
+def test_vacina_aplicada_numa_os_vai_para_a_ficha(make_env):
+    from mooduo.addons.mooduo_petshop import atendimentos as AT
+
+    with make_env("A") as env:
+        pet = _pet(env, "Vacinado")
+        pet.write({"cliente_id": _tutor(env).id})
+        vacina = env["core.produto"].create({"sku": "VAC-1", "nome": "V10 teste", "preco_base": "80", "farmaco": "vacina"})
+        ordem = AT.registrar(env, env["svc.ativo"].browse([pet.id]), "consulta")
+        env["svc.item"].create({"ordem_id": ordem.id, "produto_id": vacina.id, "descricao": "V10", "quantidade": 1,
+                                "preco_unitario": 80, "tipo": "peca"})
+        nomes = [v.nome for v in env["petshop.vacina"].search(Filter.eq("ativo_id", pet.id), limit=50)]
+        assert "V10 teste" in nomes
+
+
+def test_botoes_de_registro_na_ficha_do_pet():
+    from mooduo.web import records as RC
+    import mooduo.web.petshop_web as PW
+
+    assert RC.CONFIG["svc.ativo"]["flow_buttons"] is PW._botoes_pet
+    botoes = PW._botoes_pet(type("R", (), {"id": "abc"})())
+    assert [b["label"] for b in botoes] == ["Registrar consulta", "Registrar banho e tosa"]

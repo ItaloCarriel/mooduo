@@ -41,6 +41,8 @@ class Termo(_Empresa):
     texto = fields.Text("Texto", required=True,
                         help="Use {cliente}, {cpf}, {pet}, {empresa} e {data}; eles são preenchidos na emissão.")
     ativo = fields.Boolean("Ativo", default=True)
+    padrao = fields.Boolean("Modelo do sistema", default=False,
+                            help="Modelo padrão do Mooduo. Pode ser usado e desativado; o texto pode ser ajustado pela empresa.")
 
 
 class Documento(_Empresa):

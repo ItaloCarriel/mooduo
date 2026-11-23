@@ -91,7 +91,10 @@ def _publica_empresa(cid):
 def termos_pagina(request: Request):
     env_of, load_context, render = _web()
     ctx = load_context(request)
+    from ..addons.mooduo_petshop.termos_padrao import garantir_termos_padrao
+
     with env_of(ctx) as env:
+        garantir_termos_padrao(env)                     # os modelos do sistema aparecem mesmo em instalações antigas
         termos = list(env["petshop.termo"].search(Filter.TRUE, order="nome", limit=300))
     return render(request, "petshop_termos.html", ctx, termos=termos)
 

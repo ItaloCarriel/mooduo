@@ -354,3 +354,31 @@ def test_codigo_do_tipo_e_ficha_do_pet_em_abas(make_env):
     assert paginas["pet_dados"].get("invisible") == "tipo_codigo != 'pet'"
     veiculo = next(g for g in root.iter("group") if g.get("name") == "pet_id_b")
     assert veiculo.get("invisible") == "tipo_codigo == 'pet'"
+
+
+def test_termos_padrao_do_sistema(make_env):
+    from mooduo.addons.mooduo_petshop import termos_padrao as TP
+
+    with make_env("A") as env:
+        primeira = TP.garantir_termos_padrao(env)
+        assert primeira == len(TP.TERMOS)
+        assert TP.garantir_termos_padrao(env) == 0                         # repetir não duplica
+        termos = env["petshop.termo"].search(Filter.eq("padrao", True), limit=50)
+        assert len(termos) == len(TP.TERMOS)
+        assert all("{cliente}" in t.texto for t in termos)                 # usam os campos do sistema
+        textos = " ".join(t.texto for t in termos)
+        assert "LGPD" in textos or "Lei 13.709" in textos
+        assert "médico-veterinário" in textos                              # termos de clínica estão no conjunto
+
+
+def test_termo_padrao_emite_com_os_campos_preenchidos(make_env):
+    from mooduo.addons.mooduo_petshop import documentos as DC
+    from mooduo.addons.mooduo_petshop import termos_padrao as TP
+
+    with make_env("A") as env:
+        TP.garantir_termos_padrao(env)
+        termo = env["petshop.termo"].search(Filter.eq("nome", TP.TERMOS[0]["nome"]), limit=1)
+        pet = _pet(env, "Padrao")
+        doc = DC.emitir(env, termo, _tutor(env), pet)
+        texto = env["petshop.documento"].browse([doc.id]).texto
+        assert "Padrao" in texto and "{pet}" not in texto and "{cliente}" not in texto

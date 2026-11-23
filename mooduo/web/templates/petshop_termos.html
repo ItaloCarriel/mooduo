@@ -16,6 +16,6 @@
     <button class="o-btn o-btn-primary" type="submit">Salvar termo</button>
   </form>
   <h2>Termos cadastrados</h2>
-  <ul>{% for t in termos %}<li><b>{{ t.nome }}</b> <span class="o-muted">{{ t.categoria }}</span></li>{% else %}<li class="o-muted">Nenhum termo ainda.</li>{% endfor %}</ul>
+  <ul>{% for t in termos %}<li><b>{{ t.nome }}</b> <span class="o-muted">{{ t.categoria }}</span>{% if t.padrao %} <span class="o-badge">modelo do sistema</span>{% endif %}{% if not t.ativo %} <span class="o-muted">(desativado)</span>{% endif %}</li>{% else %}<li class="o-muted">Nenhum termo ainda.</li>{% endfor %}</ul>
 </div>
 {% endblock %}

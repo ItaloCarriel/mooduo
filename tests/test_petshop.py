@@ -336,3 +336,21 @@ def test_formularios_de_termo_e_emissao(make_env):
             # emissão pelo formulário: a empresa do administrador de teste pode não ser a de "make_env"; o tutor precisa ser visível
             r = c.post("/petshop/documentos/emitir", data={"termo_id": str(termo.id), "tutor_id": str(tutor.id)}, follow_redirects=False)
             assert r.status_code == 303
+
+
+
+def test_codigo_do_tipo_e_ficha_do_pet_em_abas(make_env):
+    from mooduo import db
+    from mooduo.views import resolve
+
+    with make_env("A") as env:
+        pet = _pet(env, "Codigo")
+        assert env["svc.ativo"].browse([pet.id]).tipo_codigo == "pet"
+    with db.init_pool().connection() as conn:
+        root, _p, _e = resolve(conn, "svc.ativo", "form")
+    paginas = {p.get("name"): p for p in root.iter("page")}
+    for nome in ("pet_ident", "pet_dados", "pet_vacinas", "pet_pacotes"):
+        assert nome in paginas, nome
+    assert paginas["pet_dados"].get("invisible") == "tipo_codigo != 'pet'"
+    veiculo = next(g for g in root.iter("group") if g.get("name") == "pet_id_b")
+    assert veiculo.get("invisible") == "tipo_codigo == 'pet'"

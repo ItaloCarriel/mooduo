@@ -1,17 +1,55 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Pet shop: a ficha do pet ganha peso, foto e vacinas (aba própria). -->
 <mooduo>
-  <view id="mooduo_petshop.ativo_pet_form" model="svc.ativo" type="form" priority="30" inherit="mooduo_service.ativo_form"
-        name="Ficha do pet: peso, foto e vacinas">
+  <!-- Ficha do pet em abas (o formulário do Serviços é o mesmo para todo tipo de ativo; aqui a ficha do pet fica organizada). -->
+  <view id="mooduo_petshop.ativo_pet_abas" model="svc.ativo" type="form" priority="30" inherit="mooduo_service.ativo_form"
+        name="Ficha do pet em abas">
     <data>
-      <xpath expr="//sheet" position="inside">
-        <group name="pet_ficha" string="Pet">
-          <group name="pet_main">
-            <group name="pet_dados" string="Peso e foto">
-              <field name="peso_kg"/>
-              <field name="foto" widget="image"/>
-            </group>
-            <group name="pet_pacotes" string="Pacotes" class="o-span">
+      <xpath expr="//sheet" position="replace">
+        <sheet>
+          <notebook>
+            <page name="pet_ident" string="Identificação">
+              <group name="pet_id_main">
+                <group name="pet_id_a" string="Identificação">
+                  <field name="nome"/>
+                  <field name="cliente_id"/>
+                  <field name="tipo_id"/>
+                  <field name="identificador" class="mono"/>
+                  <field name="ativo"/>
+                </group>
+                <group name="pet_id_b" string="Veículo (outros tipos)" invisible="tipo_codigo == 'pet'">
+                  <field name="marca"/>
+                  <field name="modelo"/>
+                  <field name="ano"/>
+                </group>
+              </group>
+              <group name="pet_obs" string="Observação" class="o-span">
+                <field name="observacao" nolabel="1"/>
+              </group>
+            </page>
+            <page name="pet_dados" string="Dados do pet" invisible="tipo_codigo != 'pet'">
+              <group name="pet_dados_main">
+                <group name="pet_atr" string="Atributos do pet">
+                  <field name="atributos" widget="svc_atributos" nolabel="1"/>
+                </group>
+                <group name="pet_peso" string="Peso e foto">
+                  <field name="peso_kg"/>
+                  <field name="foto" widget="image"/>
+                </group>
+              </group>
+            </page>
+            <page name="pet_vacinas" string="Vacinas" invisible="tipo_codigo != 'pet'">
+              <field name="vacina_ids" widget="grid" nolabel="1">
+                <list>
+                  <field name="nome"/>
+                  <field name="aplicada_em"/>
+                  <field name="proxima_em"/>
+                  <field name="lote"/>
+                  <field name="observacao"/>
+                </list>
+              </field>
+            </page>
+            <page name="pet_pacotes" string="Pacotes" invisible="tipo_codigo != 'pet'">
               <field name="pacote_venda_ids" widget="grid" nolabel="1">
                 <list>
                   <field name="pacote_id"/>
@@ -23,24 +61,12 @@
                   <field name="situacao"/>
                 </list>
               </field>
-            </group>
-            <group name="pet_vacinas" string="Vacinas" class="o-span">
-              <field name="vacina_ids" widget="grid" nolabel="1">
-                <list>
-                  <field name="nome"/>
-                  <field name="aplicada_em"/>
-                  <field name="proxima_em"/>
-                  <field name="lote"/>
-                  <field name="observacao"/>
-                </list>
-              </field>
-            </group>
-          </group>
-        </group>
+            </page>
+          </notebook>
+        </sheet>
       </xpath>
     </data>
   </view>
-
   <!-- A OS mostra as observações do pet logo abaixo do cliente, para toda a equipe. -->
   <view id="mooduo_petshop.ordem_form_pet" model="svc.ordem" type="form" priority="30" inherit="mooduo_service.ordem_form"
         name="Ordem: observações do pet">
@@ -68,4 +94,5 @@
       </templates>
     </kanban>
   </view>
+
 </mooduo>

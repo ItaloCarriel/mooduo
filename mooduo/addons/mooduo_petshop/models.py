@@ -82,6 +82,15 @@ def _ativo_pet_hook(model, vals, rec):
     return vals
 
 
+def _codigo_do_tipo(rec):
+    """Código do tipo de ativo ("pet", "veiculo"…): a ficha esconde o que não é do pet."""
+    r = rec._records[0] if rec._records else None
+    if not r or not r.get("tipo_id"):
+        return ""
+    tipo = rec.env["svc.ativo_tipo"].browse([r["tipo_id"]])
+    return (tipo.codigo or "") if tipo else ""
+
+
 def _acrescentar_campos_do_pet() -> None:
     """Peso e foto entram no ativo do Serviços quando este módulo está instalado (nada muda para quem não instalou)."""
     ativo = registry.get("svc.ativo")
@@ -90,6 +99,9 @@ def _acrescentar_campos_do_pet() -> None:
                                                   help="Atualizado a cada atendimento. Serve para o preço e para a ficha."))
     if "foto" not in ativo._fields:
         ativo._add_field("foto", fields.Binary("Foto do animal"))
+    if "tipo_codigo" not in ativo._fields:
+        ativo._add_field("tipo_codigo", fields.Char(
+            "Código do tipo", compute=_codigo_do_tipo, depends=("tipo_id",)))
     if "pacote_venda_ids" not in ativo._fields:
         ativo._add_field("pacote_venda_ids", fields.One2many("petshop.pacote_venda", "ativo_id", "Pacotes", editable=False))
     if "vacina_ids" not in ativo._fields:

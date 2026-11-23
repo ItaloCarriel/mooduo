@@ -22,6 +22,20 @@ def _web():
     return env_of, load_context, render
 
 
+def _sem_acento(txt) -> str:
+    import unicodedata as _u
+    return "".join(c for c in _u.normalize("NFD", str(txt or "")) if _u.category(c) != "Mn").lower()
+
+
+def _casa(q: str, campos) -> bool:
+    """Busca da lista: todas as palavras digitadas precisam aparecer em algum campo (sem acento, sem caixa)."""
+    termos = _sem_acento(q).split()
+    if not termos:
+        return True
+    texto = " ".join(_sem_acento(c) for c in campos)
+    return all(term in texto for term in termos)
+
+
 def _ids_pet(env) -> list:
     from ..orm import Filter
 
@@ -35,7 +49,7 @@ def _ids_banho(env) -> list:
 
 
 @router.get("/petshop/pets", response_class=HTMLResponse)
-def pets_pagina(request: Request):
+def pets_pagina(request: Request, q: str = ""):
     from ..orm import Filter
 
     env_of, load_context, render = _web()
@@ -47,37 +61,42 @@ def pets_pagina(request: Request):
             for p in env["svc.ativo"].search(Filter.and_(Filter.in_("tipo_id", tipos), Filter.eq("ativo", True)),
                                              order="nome", limit=1000):
                 atr = p.atributos or {}
-                pets.append({"id": p.id, "nome": p.nome, "cliente": p.cliente_id and env["core.parceiro"].browse([p.cliente_id]).nome or "",
-                             "especie": atr.get("especie") or "", "peso": p.peso_kg})
-    return render(request, "petshop_pets.html", ctx, pets=pets)
+                cliente = p.cliente_id and env["core.parceiro"].browse([p.cliente_id]).nome or ""
+                if _casa(q, [p.nome, cliente, atr.get("especie")]):
+                    pets.append({"id": p.id, "nome": p.nome, "cliente": cliente,
+                                 "especie": atr.get("especie") or "", "peso": p.peso_kg})
+    return render(request, "petshop_pets.html", ctx, pets=pets, q=q)
 
 
 @router.get("/petshop/atendimentos", response_class=HTMLResponse)
-def atendimentos_pagina(request: Request):
+def atendimentos_pagina(request: Request, q: str = ""):
     from ..orm import Filter
 
     env_of, load_context, render = _web()
     ctx = load_context(request)
     with env_of(ctx) as env:
         tipos = _ids_banho(env)
-        colunas: dict[str, list] = {}
+        linhas = []
         if tipos:
             for o in env["svc.ordem"].search(Filter.and_(Filter.in_("tipo_id", tipos)), order="data_entrada desc", limit=500):
-                sit = (o.situacao_id and env["svc.situacao"].browse([o.situacao_id]).nome) or "Sem situação"
-                colunas.setdefault(sit, []).append({"id": o.id, "nome": o.nome, "cliente": o.parceiro_id and env["core.parceiro"].browse([o.parceiro_id]).nome or "",
-                                                    "observacoes": o.observacoes_pet or ""})
-    return render(request, "petshop_atendimentos.html", ctx, colunas=colunas)
+                situacao = (o.situacao_id and env["svc.situacao"].browse([o.situacao_id]).nome) or "Sem situação"
+                pet = o.ativo_id and env["svc.ativo"].browse([o.ativo_id]).nome or ""
+                cliente = o.parceiro_id and env["core.parceiro"].browse([o.parceiro_id]).nome or ""
+                if _casa(q, [o.nome, pet, cliente, situacao]):
+                    linhas.append({"id": o.id, "nome": o.nome, "pet": pet, "cliente": cliente, "situacao": situacao,
+                                   "entrada": o.data_entrada})
+    return render(request, "petshop_atendimentos.html", ctx, linhas=linhas, q=q)
 
 
 @router.get("/petshop/avisos", response_class=HTMLResponse)
-def avisos_pagina(request: Request):
+def avisos_pagina(request: Request, q: str = ""):
     from ..addons.mooduo_petshop import avisos as AV
 
     env_of, load_context, render = _web()
     ctx = load_context(request)
     with env_of(ctx) as env:
-        lista = AV.avisos(env, 30)
-    return render(request, "petshop_avisos.html", ctx, avisos=lista)
+        lista = [a for a in AV.avisos(env, 30) if _casa(q, [a["titulo"], a["pet"], a["cliente"]])]
+    return render(request, "petshop_avisos.html", ctx, avisos=lista, q=q)
 
 
 def _folha(env, cid, d, codigo: str) -> dict:

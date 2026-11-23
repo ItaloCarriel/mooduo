@@ -1,9 +1,11 @@
 {% extends "base.html" %}
 {% block title %}Avisos do dia{% endblock %}
 {% block content %}
-<div class="o-control-panel">
+<div class="o-control-panel" data-control-panel>
   <div class="o-cp-left">{{ ui.breadcrumbs([('Avisos do dia', None)]) }}</div>
-  <div class="o-cp-center"></div>
+  <div class="o-cp-center">
+    {{ ui.searchview('/petshop/avisos', q, [], [], [], [], '', {}, 'Buscar aviso, pet ou tutor…') }}
+  </div>
   <div class="o-cp-right"><span class="o-pager-value">{{ avisos|length }} aviso(s) nos próximos 30 dias</span></div>
 </div>
 <div class="o-content">
@@ -22,6 +24,8 @@
     {% endfor %}
     </tbody>
   </table>
+  {% elif q %}
+  <p class="o-muted">Nenhum aviso encontrado para “{{ q }}”.</p>
   {% else %}
   <p class="o-muted">Nenhum aviso nos próximos 30 dias.</p>
   {% endif %}

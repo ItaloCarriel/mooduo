@@ -1,9 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Pets{% endblock %}
 {% block content %}
-<div class="o-control-panel">
-  <div class="o-cp-left"><a class="o-btn o-btn-primary" href="/servicos/ativos/novo?tipo=pet&app=petshop">Novo pet</a>{{ ui.breadcrumbs([('Pets', None)]) }}</div>
-  <div class="o-cp-center"></div>
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">
+    <a class="o-btn o-btn-primary" href="/servicos/ativos/novo?tipo=pet&app=petshop">Novo pet</a>
+    {{ ui.breadcrumbs([('Pets', None)]) }}
+  </div>
+  <div class="o-cp-center">
+    {{ ui.searchview('/petshop/pets', q, [], [], [], [], '', {}, 'Buscar pet, tutor ou espécie…') }}
+  </div>
   <div class="o-cp-right"><span class="o-pager-value">{{ pets|length }} pet(s)</span></div>
 </div>
 <div class="o-content">
@@ -16,6 +21,8 @@
     {% endfor %}
     </tbody>
   </table>
+  {% elif q %}
+  <p class="o-muted">Nenhum pet encontrado para “{{ q }}”.</p>
   {% else %}
   <p class="o-muted">Nenhum pet cadastrado. Cadastre o primeiro pet para agendar o banho e a tosa.</p>
   {% endif %}

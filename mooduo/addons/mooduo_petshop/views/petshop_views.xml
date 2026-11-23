@@ -74,11 +74,24 @@
 
   <!-- A OS mostra as observações do pet logo abaixo do cliente, para toda a equipe. -->
   <view id="mooduo_petshop.ordem_form_pet" model="svc.ordem" type="form" priority="30" inherit="mooduo_service.ordem_form"
-        name="Ordem: observações do pet">
+        name="Ordem: observações do pet e prontuário da consulta">
     <data>
       <xpath expr="//group[@name='cliente']" position="after">
         <group name="pet_obs" string="Pet" class="o-span">
           <field name="observacoes_pet" readonly="1"/>
+        </group>
+        <group name="pet_consulta" string="Consulta" class="o-span" invisible="tipo_codigo != 'consulta'">
+          <group name="pet_consulta_a" string="Queixa e exame">
+            <field name="queixa"/>
+            <field name="exame_clinico"/>
+            <field name="peso_consulta"/>
+            <field name="temperatura"/>
+          </group>
+          <group name="pet_consulta_b" string="Diagnóstico e retorno">
+            <field name="diagnostico"/>
+            <field name="prescricao"/>
+            <field name="retorno_em"/>
+          </group>
         </group>
       </xpath>
     </data>

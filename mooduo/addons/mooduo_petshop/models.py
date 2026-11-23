@@ -92,6 +92,14 @@ def _codigo_do_tipo(rec):
     return (tipo.codigo or "") if tipo else ""
 
 
+def _codigo_do_tipo_da_ordem(rec):
+    r = rec._records[0] if rec._records else None
+    if not r or not r.get("tipo_id"):
+        return ""
+    tipo = rec.env["svc.tipo"].browse([r["tipo_id"]])
+    return (tipo.codigo or "") if tipo else ""
+
+
 def _imagem_padrao_do_pet(name: str, valores: dict):
     """Sem foto, o pet mostra o avatar do tipo: cachorro ou gato (pela espécie)."""
     if name != "foto" or valores.get("tipo_codigo") != "pet":
@@ -133,6 +141,22 @@ def _acrescentar_campos_do_pet() -> None:
                                                   help="Atualizado a cada atendimento. Serve para o preço e para a ficha."))
     if "foto" not in ativo._fields:
         ativo._add_field("foto", fields.Binary("Foto do animal"))
+    ordem = registry.get("svc.ordem")
+    if "tipo_codigo" not in ordem._fields:
+        ordem._add_field("tipo_codigo", fields.Char("Código do tipo", compute=_codigo_do_tipo_da_ordem, depends=("tipo_id",)))
+    for nome, rotulo, tipo in (
+            ("queixa", "Queixa do tutor", fields.Text),
+            ("exame_clinico", "Exame clínico", fields.Text),
+            ("diagnostico", "Diagnóstico", fields.Text),
+            ("prescricao", "Prescrição e orientações", fields.Text)):
+        if nome not in ordem._fields:
+            ordem._add_field(nome, tipo(rotulo))
+    if "peso_consulta" not in ordem._fields:
+        ordem._add_field("peso_consulta", fields.Numeric("Peso na consulta (kg)", digits=(7, 3)))
+    if "temperatura" not in ordem._fields:
+        ordem._add_field("temperatura", fields.Numeric("Temperatura (°C)", digits=(4, 1)))
+    if "retorno_em" not in ordem._fields:
+        ordem._add_field("retorno_em", fields.Date("Retorno em", help="Vira aviso no Pet shop para marcar o retorno."))
     produto = registry.get("core.produto")
     if "farmaco" not in produto._fields:
         produto._add_field("farmaco", fields.Selection(

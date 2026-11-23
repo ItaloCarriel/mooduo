@@ -78,6 +78,19 @@ def avisos(env, dias: int = 30) -> list[dict]:
                     "titulo": f"Vacina {v.nome} vence", "texto": texto, "link": _link_whatsapp(tel, texto),
                     "atrasada": v.proxima_em < hoje})
 
+    for o in env["svc.ordem"].search(Filter.and_(Filter.not_null("retorno_em"), Filter.le("retorno_em", hoje + timedelta(days=dias))),
+                                     order="retorno_em", limit=500):
+        if not o.ativo_id:
+            continue
+        pet = env["svc.ativo"].browse([o.ativo_id])
+        cliente = pet.cliente_id if pet else None
+        tel = _telefone(env, cliente)
+        texto = (f"Olá, {_nome_cliente(env, cliente)}! Está na hora do retorno do(a) {pet.nome if pet else 'seu pet'}. "
+                 f"Quer marcar um horário?")
+        out.append({"tipo": "retorno", "data": o.retorno_em, "pet": pet.nome if pet else "",
+                    "cliente": _nome_cliente(env, cliente), "titulo": "Retorno da consulta",
+                    "texto": texto, "link": _link_whatsapp(tel, texto), "atrasada": o.retorno_em < hoje})
+
     for venda in PK.pacotes_a_renovar(env, dias):
         pet = env["svc.ativo"].browse([venda.ativo_id])
         cliente = pet.cliente_id if pet else None

@@ -449,3 +449,35 @@ def test_botoes_de_registro_na_ficha_do_pet():
     assert RC.CONFIG["svc.ativo"]["flow_buttons"] is PW._botoes_pet
     botoes = PW._botoes_pet(type("R", (), {"id": "abc"})())
     assert [b["label"] for b in botoes] == ["Registrar consulta", "Registrar banho e tosa"]
+
+
+def test_prontuario_da_consulta_e_retorno_no_aviso(make_env):
+    from datetime import timedelta
+
+    from mooduo import clock
+    from mooduo.addons.mooduo_petshop import atendimentos as AT
+    from mooduo.addons.mooduo_petshop import avisos as AV
+
+    with make_env("A") as env:
+        pet = _pet(env, "Prontuario")
+        pet.write({"cliente_id": _tutor(env).id})
+        ordem = AT.registrar(env, env["svc.ativo"].browse([pet.id]), "consulta")
+        o = env["svc.ordem"].browse([ordem.id])
+        assert o.tipo_codigo == "consulta"
+        o.write({"queixa": "Coceira", "diagnostico": "Dermatite", "peso_consulta": "4.2",
+                 "retorno_em": clock.now().date() + timedelta(days=7)})
+        o = env["svc.ordem"].browse([ordem.id])
+        assert o.queixa == "Coceira" and o.diagnostico == "Dermatite"
+        retornos = [a for a in AV.avisos(env, 30) if a["tipo"] == "retorno" and a["pet"] == "Prontuario"]
+        assert retornos
+
+
+def test_formulario_da_os_tem_o_bloco_de_consulta():
+    from mooduo import db
+    from mooduo.views import resolve
+
+    with db.init_pool().connection() as conn:
+        root, _p, _e = resolve(conn, "svc.ordem", "form")
+    grupos = {g.get("name"): g for g in root.iter("group")}
+    assert "pet_consulta" in grupos
+    assert grupos["pet_consulta"].get("invisible") == "tipo_codigo != 'consulta'"

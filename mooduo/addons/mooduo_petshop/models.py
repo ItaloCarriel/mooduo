@@ -99,6 +99,34 @@ def _acrescentar_campos_do_pet() -> None:
 _acrescentar_campos_do_pet()
 
 
+def _observacoes_do_pet(rec):
+    """Observações do animal que a OS mostra para toda a equipe (alergias, cuidados, observação do cadastro)."""
+    ativo = rec._records[0].get("ativo_id") if rec._records else None
+    if not ativo:
+        return ""
+    pet = rec.env["svc.ativo"].browse([ativo])
+    if not pet:
+        return ""
+    partes = []
+    atr = pet.atributos or {}
+    if atr.get("alergias"):
+        partes.append("Alergias/cuidados: " + str(atr["alergias"]))
+    if pet.observacao:
+        partes.append(str(pet.observacao))
+    return " | ".join(partes)
+
+
+def _acrescentar_no_servico() -> None:
+    """A OS mostra as observações do pet (somente leitura); a conferência de vacinas vencidas também aparece ali."""
+    ordem = registry.get("svc.ordem")
+    if "observacoes_pet" not in ordem._fields:
+        ordem._add_field("observacoes_pet", fields.Text(
+            "Observações do pet", compute=_observacoes_do_pet, depends=("ativo_id",)))
+
+
+_acrescentar_no_servico()
+
+
 def vacinas_vencendo(env, dias: int = 30) -> list:
     """Vacinas com dose a vencer em até ``dias`` (base da Fase 3: alerta e lembrete)."""
     limite = clock.now().date()

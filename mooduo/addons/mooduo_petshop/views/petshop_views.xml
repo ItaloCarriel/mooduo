@@ -27,4 +27,32 @@
       </xpath>
     </data>
   </view>
+
+  <!-- A OS mostra as observações do pet logo abaixo do cliente, para toda a equipe. -->
+  <view id="mooduo_petshop.ordem_form_pet" model="svc.ordem" type="form" priority="30" inherit="mooduo_service.ordem_form"
+        name="Ordem: observações do pet">
+    <data>
+      <xpath expr="//group[@name='cliente']" position="after">
+        <group name="pet_obs" string="Pet" class="o-span">
+          <field name="observacoes_pet" readonly="1"/>
+        </group>
+      </xpath>
+    </data>
+  </view>
+
+  <!-- Grade de atendimentos: cartões por situação (colunas), como o kanban do restaurante. -->
+  <view id="mooduo_petshop.ordem_kanban" model="svc.ordem" type="kanban" priority="10">
+    <kanban>
+      <templates>
+        <t t-name="card">
+          <field name="nome" class="o-k-title"/>
+          <field name="parceiro_id" class="o-k-sub"/>
+          <field name="observacoes_pet" class="o-k-line"/>
+          <footer>
+            <field name="company_id" widget="company_tag"/>
+          </footer>
+        </t>
+      </templates>
+    </kanban>
+  </view>
 </mooduo>

@@ -1,0 +1,81 @@
+"""Apps como no Odoo: módulo sob demanda só existe depois de instalado; instalar traz as dependências; desinstalar guarda os dados."""
+
+import pytest
+
+from mooduo import db
+from mooduo.config import settings
+from mooduo.modules import installer as IN
+from mooduo.modules.manifest import load_manifests
+
+
+def _estado(conn, nome):
+    r = conn.execute("SELECT state FROM mooduo_module_state WHERE name = %s", (nome,)).fetchone()
+    return r[0] if r else None
+
+
+def test_modulos_sob_demanda_estao_marcados():
+    m = load_manifests(settings.addons_path)
+    assert m["mooduo_service"].on_demand and m["mooduo_pos_restaurant"].on_demand and m["mooduo_frete"].on_demand
+    assert not m["mooduo_core"].on_demand and not m["mooduo_catalogo"].on_demand       # a base nunca é sob demanda
+
+
+def test_instalar_traz_dependencias_e_desinstalar_guarda_os_dados(conn, monkeypatch):
+    monkeypatch.setattr(IN, "import_models", lambda nomes: None)
+    with conn.transaction(force_rollback=True):
+        for n in ("mooduo_pos_restaurant", "mooduo_service", "mooduo_frete"):          # começa do zero
+            conn.execute("UPDATE mooduo_module_state SET state = 'uninstalled' WHERE name = %s", (n,))
+        # o que o clique em Instalar traria: só o módulo (a base já está instalada)
+        assert IN.a_instalar(conn, settings.addons_path, "mooduo_pos_restaurant") == ["mooduo_pos_restaurant"]
+        feitos = IN.instalar_modulo(conn, settings.addons_path, "mooduo_pos_restaurant")
+        assert feitos == ["mooduo_pos_restaurant"] and _estado(conn, "mooduo_pos_restaurant") == "installed"
+        assert IN.a_instalar(conn, settings.addons_path, "mooduo_pos_restaurant") == []     # repetir não faz nada
+        # o frete depende de módulos sob demanda? depende só de base: instala sozinho
+        assert "mooduo_frete" in IN.a_instalar(conn, settings.addons_path, "mooduo_frete")
+        # desinstalar: sai o módulo, a tabela e os dados continuam lá
+        existe_antes = conn.execute("SELECT to_regclass('rest_mesa') IS NOT NULL").fetchone()[0]
+        assert IN.desinstalar_modulo(conn, settings.addons_path, "mooduo_pos_restaurant") == ["mooduo_pos_restaurant"]
+        assert _estado(conn, "mooduo_pos_restaurant") == "uninstalled"
+        assert conn.execute("SELECT to_regclass('rest_mesa') IS NOT NULL").fetchone()[0] == existe_antes
+
+
+def test_base_do_sistema_nao_se_desinstala(conn):
+    with pytest.raises(ValueError, match="base do sistema"):
+        IN.a_desinstalar(conn, settings.addons_path, "mooduo_catalogo")
+
+
+def test_modulo_nao_instalavel_da_erro_claro(conn):
+    with pytest.raises(ValueError, match="ainda não pode"):
+        IN.a_instalar(conn, settings.addons_path, "mooduo_pos_retail")
+
+
+def test_rotas_do_modulo_so_respondem_se_instalado():
+    from fastapi.testclient import TestClient
+
+    from mooduo.web import app as W
+
+    with TestClient(W.app) as c:
+        c.post("/login", data={"login": "admin", "senha": "19980618"})
+        assert c.get("/restaurante/painel").status_code == 200
+        antes = set(W._modulos_ativos or set())
+        try:
+            W._modulos_ativos = antes - {"mooduo_pos_restaurant"}               # como se tivesse sido desinstalado
+            assert c.get("/restaurante/painel").status_code == 404
+        finally:
+            W._modulos_ativos = antes
+
+
+def test_tela_de_apps_mostra_instalar_e_desinstalar():
+    from fastapi.testclient import TestClient
+
+    from mooduo.web import app as W
+
+    with TestClient(W.app) as c:
+        c.post("/login", data={"login": "admin", "senha": "19980618"})
+        h = c.get("/modulos?q=restaurante").text
+        assert "/modulos/mooduo_pos_restaurant/desinstalar" in h            # instalado e sob demanda: dá para desinstalar
+        antes = set(W._modulos_ativos or set())
+        r = c.post("/modulos/mooduo_catalogo/desinstalar", follow_redirects=False)
+        assert r.status_code == 303                                        # recusado com aviso: base não sai
+        with db.init_pool().connection() as conn:
+            assert _estado(conn, "mooduo_catalogo") == "installed"
+        assert set(W._modulos_ativos or set()) == antes

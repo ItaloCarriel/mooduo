@@ -132,11 +132,21 @@ pacotes que fidelizam, avisos que trazem o cliente de volta). A Fase 4 é a mais
 * **PDV e NFC-e** têm contingência e sincronização offline: não prometer prazo da Fase 4 sem decidir antes o desenho do PDV.
 * **Importação de dados** de outros sistemas é diferencial comercial deles; planejar um modelo de planilha desde a Fase 1.
 
-## 7. Decisões que preciso de você
+## 7. Decisões (23/11/2026)
 
-1. O alvo é **só pet shop e banho e tosa**, ou também **clínica veterinária** (prontuário, internação)? Isso muda o tamanho do projeto.
-2. **Hotel e creche** entram agora ou ficam para depois?
-3. Vamos **usar o módulo de Serviços** como motor (recomendado) ou criar um motor próprio do pet shop?
-4. O WhatsApp automático usa qual caminho: **API oficial**, um provedor, ou só mensagem pronta para o atendente enviar?
-5. O **PDV de balcão** deve ser a próxima grande entrega depois da Fase 3, ou o pet shop do cliente é só serviço no começo?
-6. Haverá **planos por número de usuários** como o Loop Vet, ou o controle será só por grupo e módulo?
+1. **Escopo**: pet shop **e** clínica veterinária. A clínica vira um módulo à parte (`mooduo_vet`), instalável separado, depois do banho e tosa.
+2. **Hotel e creche**: ficam de fora por enquanto.
+3. **Motor**: o módulo de **Serviços** (ordens, agenda, checklist, mensagens). O pet shop é um módulo em cima dele.
+4. **WhatsApp**: já existe. O módulo de Serviços envia por **Evolution API** (URL, instância e chave em Configurações › Serviços) e por e-mail
+   (SMTP), com fila, até 3 tentativas e o último erro gravado. A Fase 3 só liga os avisos novos (vacina, pacote, aniversário) nessa fila.
+   Há uma instância da Evolution rodando neste computador, útil para testar.
+5. **Começar só pelo serviço** (banho e tosa): Fases 1, 2 e 3. PDV de balcão e caixa ficam para depois.
+6. **Planos por número de usuários**: o Loop Vet cobra pelo número de pessoas que podem entrar no sistema (1, 3, 6 ou ilimitado).
+   Por enquanto não vamos limitar: o controle por **grupo de acesso** e por **aplicativo instalado** já separa quem faz o quê.
+   Dá para pôr um limite de usuários depois, se vocês forem vender assim.
+
+## 8. Como o cliente ativa (como no Odoo)
+
+O pet shop **não vem ligado**. Em **Apps** o cliente pesquisa "banho e tosa", clica em **Instalar** e o sistema instala também o que ele
+precisa (Serviços e o que Serviços usa). Só então as tabelas, telas, menus, configurações e rotas do módulo passam a existir. Quem não
+instala não carrega nada. Ver `docs/petshop/APPS_INSTALAR.md`.

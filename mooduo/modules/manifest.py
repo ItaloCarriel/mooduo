@@ -42,6 +42,7 @@ class Manifest:
     application: bool = False
     installable: bool = True
     auto_install: bool | list[str] = False
+    on_demand: bool = False   # só instala quando a pessoa clica em Instalar em Apps (como no Odoo)
     multi_company: dict = field(default_factory=dict)
     sync: dict = field(default_factory=dict)
     path: Path | None = None

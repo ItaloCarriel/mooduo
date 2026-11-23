@@ -12,7 +12,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 import psycopg
-from fastapi import FastAPI, Form, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -144,15 +144,17 @@ def _scheduler_loop(interval: int, stop: threading.Event) -> None:
         except Exception:  # noqa: BLE001 — o agendador nunca derruba o servidor
             log.exception("agendador falhou")
         try:                                   # mensagens de serviços: envia o que a empresa deixou automático
-            from ..addons.mooduo_service.envio import tick_envio
+            if _modulos_ativos is None or "mooduo_service" in _modulos_ativos:
+                from ..addons.mooduo_service.envio import tick_envio
 
-            tick_envio()
+                tick_envio()
         except Exception:  # noqa: BLE001
             log.exception("envio das mensagens falhou")
         try:                                   # restaurante: busca os pedidos do iFood (a cada 30 s por empresa)
-            from ..addons.mooduo_pos_restaurant.ifood import tick_ifood
+            if _modulos_ativos is None or "mooduo_pos_restaurant" in _modulos_ativos:
+                from ..addons.mooduo_pos_restaurant.ifood import tick_ifood
 
-            tick_ifood()
+                tick_ifood()
         except Exception:  # noqa: BLE001
             log.exception("busca do iFood falhou")
 
@@ -190,8 +192,11 @@ def run_relay(relay_once=None) -> dict:
 async def lifespan(app: FastAPI):
     setup_logging("app")
     import_models(["mooduo_core", "mooduo_sync", "mooduo_settings", "mooduo_catalogo", "mooduo_clientes",
-                    "mooduo_financeiro", "mooduo_fatura", "mooduo_service", "mooduo_studio"])
+                    "mooduo_financeiro", "mooduo_fatura", "mooduo_studio"])
     db.init_pool()
+    ativos = atualizar_modulos_ativos()
+    import_models(sorted(m for m in ROTAS_SOB_DEMANDA if ativos is None or m in ativos))     # só o que foi instalado
+    carregar_rotas_instaladas()
     try:
         from ..addons.mooduo_studio.models import load as studio_load
 
@@ -1626,18 +1631,9 @@ from .clientes_web import router as _clientes_router  # noqa: E402
 from .br_api import router as _br_router  # noqa: E402
 from .dfe_web import router as _dfe_router  # noqa: E402
 from .fiscal_web import router as _fiscal_router  # noqa: E402
-from .frete_web import router as _frete_router  # noqa: E402
 from .entrada_web import router as _entrada_router  # noqa: E402
 from .fatura_web import router as _fatura_router  # noqa: E402
 from .financeiro_web import router as _financeiro_router  # noqa: E402
-from .servico_web import router as _servico_router  # noqa: E402
-from .aprovacao_web import router as _aprovacao_router  # noqa: E402
-from .agenda_web import router as _agenda_router  # noqa: E402
-from .execucao_web import router as _execucao_router  # noqa: E402
-from .api_servicos import router as _api_servicos_router  # noqa: E402
-from .mensagens_web import router as _mensagens_router  # noqa: E402
-from .restaurante_web import router as _restaurante_router  # noqa: E402
-from .acesso_web import router as _acesso_router  # noqa: E402
 from .grupos_web import router as _grupos_router  # noqa: E402
 from .automacao_web import router as _automacao_router  # noqa: E402
 from .logs_web import router as _logs_router  # noqa: E402
@@ -1653,19 +1649,142 @@ app.include_router(_tecnico_router)
 app.include_router(_br_router)
 app.include_router(_dfe_router)
 app.include_router(_fiscal_router)
-app.include_router(_frete_router)
 app.include_router(_entrada_router)
 app.include_router(_fatura_router)
 app.include_router(_financeiro_router)
-app.include_router(_servico_router)
-app.include_router(_aprovacao_router)
-app.include_router(_agenda_router)
-app.include_router(_execucao_router)
-app.include_router(_api_servicos_router)
-app.include_router(_mensagens_router)
-app.include_router(_restaurante_router)
-app.include_router(_acesso_router)
 app.include_router(_logs_router)
 app.include_router(_devmenu_router)
 app.include_router(_busca_router)
 app.include_router(_pdv_router)
+
+# ---------------------------------------------------------------------------
+# Módulos sob demanda (como o Odoo): só existem para quem clicou em Instalar em Apps. Sem instalar, o código nem é carregado.
+# ---------------------------------------------------------------------------
+ROTAS_SOB_DEMANDA = {
+    "mooduo_service": ["servico_web", "aprovacao_web", "agenda_web", "execucao_web", "api_servicos", "mensagens_web", "acesso_web"],
+    "mooduo_pos_restaurant": ["restaurante_web"],
+    "mooduo_frete": ["frete_web"],
+}
+_rotas_carregadas: set[str] = set()
+_modulos_ativos: set[str] | None = None            # None: sem banco para consultar, tudo vale (ferramentas, documentação)
+
+
+def _exigir_modulo(modulo: str):
+    def _guarda():
+        if _modulos_ativos is not None and modulo not in _modulos_ativos:
+            raise HTTPException(404, "Módulo não instalado")
+    return _guarda
+
+
+def atualizar_modulos_ativos(conn=None) -> set[str] | None:
+    """Relê quais módulos estão instalados (a guarda das rotas sob demanda usa esta lista)."""
+    global _modulos_ativos
+    try:
+        if conn is None:
+            with db.init_pool().connection() as c:
+                _modulos_ativos = {r[0] for r in c.execute("SELECT name FROM mooduo_module_state WHERE state = 'installed'")}
+        else:
+            _modulos_ativos = {r[0] for r in conn.execute("SELECT name FROM mooduo_module_state WHERE state = 'installed'")}
+    except Exception:  # noqa: BLE001 — sem banco ou sem a tabela
+        _modulos_ativos = None
+    return _modulos_ativos
+
+
+def carregar_rotas(modulo: str) -> int:
+    """Importa e liga as rotas do módulo (uma vez só). Devolve quantos roteadores entraram agora."""
+    import importlib
+
+    novos = 0
+    for nome in ROTAS_SOB_DEMANDA.get(modulo, []):
+        if nome in _rotas_carregadas:
+            continue
+        mod = importlib.import_module(f"mooduo.web.{nome}")
+        app.include_router(mod.router, dependencies=[Depends(_exigir_modulo(modulo))])
+        _rotas_carregadas.add(nome)
+        novos += 1
+    return novos
+
+
+def carregar_rotas_instaladas() -> None:
+    ativos = atualizar_modulos_ativos()
+    for modulo in ROTAS_SOB_DEMANDA:
+        if ativos is None or modulo in ativos:
+            carregar_rotas(modulo)
+
+
+carregar_rotas_instaladas()
+_ativos_lidos_em = [0.0]
+
+
+@app.middleware("http")
+async def _modulo_fora_do_ar(request: Request, call_next):
+    """Módulo sob demanda não instalado não existe: qualquer endereço dos aplicativos dele responde 404.
+
+    A lista é relida a cada poucos segundos, então vale também com mais de um processo no ar (quem instala em um, os outros
+    acompanham) e as rotas de um módulo recém-instalado entram sozinhas."""
+    if time.monotonic() - _ativos_lidos_em[0] > 5:
+        _ativos_lidos_em[0] = time.monotonic()
+        if atualizar_modulos_ativos() is not None:
+            for modulo in ROTAS_SOB_DEMANDA:
+                if modulo in _modulos_ativos:
+                    carregar_rotas(modulo)
+    if _modulos_ativos is not None:
+        caminho = request.url.path
+        for a in APPS:
+            m = a.get("module")
+            if m in ROTAS_SOB_DEMANDA and m not in _modulos_ativos and any(
+                    caminho == pre or caminho.startswith(pre + "/") for pre in a.get("prefixes", ())):
+                from .errors import error_page
+
+                return HTMLResponse(error_page("-", 404), status_code=404)
+    return await call_next(request)
+
+
+@app.post("/modulos/{name}/instalar")
+def modulo_instalar(request: Request, name: str):
+    """Instalar em Apps: o módulo e o que ele precisa (migrações, estado, rotas, grupos de acesso). Só administrador."""
+    ctx = load_context(request)
+    if not ctx["user"]["is_admin"]:
+        toast(request, "error", "Só administradores instalam módulos.")
+        return RedirectResponse("/modulos", status_code=303)
+    from ..modules.installer import instalar_modulo
+
+    try:
+        with db.connect(settings) as conn:
+            novos = instalar_modulo(conn, settings.addons_path, name)
+            atualizar_modulos_ativos(conn)
+        for n in novos:
+            carregar_rotas(n)
+        with db.init_pool().connection() as conn:
+            _garantir_grupos_de_acesso(conn)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("instalação de %s falhou", name, exc_info=True)
+        toast(request, "error", str(exc) if isinstance(exc, ValueError) else "Não foi possível instalar o módulo. O erro foi registrado.")
+        return RedirectResponse("/modulos", status_code=303)
+    with db.init_pool().connection() as conn:
+        rotulos = {m["name"]: m["display_name"] for m in module_overview(conn, settings.addons_path)}
+    nomes = ", ".join(rotulos.get(n, n) for n in novos) or rotulos.get(name, name)
+    toast(request, "success", f"Instalado: {nomes}.")
+    alvo = next((a for a in APPS if a.get("module") == name and a.get("href")), None)
+    return RedirectResponse(alvo["href"] if alvo else "/modulos", status_code=303)
+
+
+@app.post("/modulos/{name}/desinstalar")
+def modulo_desinstalar(request: Request, name: str):
+    """Desinstalar: o módulo e os que dependem dele saem do ar; os dados ficam guardados para quando voltar."""
+    ctx = load_context(request)
+    if not ctx["user"]["is_admin"]:
+        toast(request, "error", "Só administradores desinstalam módulos.")
+        return RedirectResponse("/modulos", status_code=303)
+    from ..modules.installer import desinstalar_modulo
+
+    try:
+        with db.connect(settings) as conn:
+            saem = desinstalar_modulo(conn, settings.addons_path, name)
+            atualizar_modulos_ativos(conn)
+    except Exception as exc:  # noqa: BLE001
+        toast(request, "error", str(exc) if isinstance(exc, ValueError) else "Não foi possível desinstalar o módulo.")
+        return RedirectResponse("/modulos", status_code=303)
+    toast(request, "success", "Desinstalado: " + ", ".join(saem) + ". Os dados continuam guardados.")
+    return RedirectResponse("/modulos", status_code=303)
+

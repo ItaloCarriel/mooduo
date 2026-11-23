@@ -11,6 +11,7 @@ countries: [br]
 runtime: node_only        # certificado A1 e XMLs ficam neste balcão
 depends: [mooduo_core, mooduo_sync, mooduo_settings, mooduo_clientes, mooduo_entrada, mooduo_fiscal_br, mooduo_fatura]
 auto_install: false
+on_demand: true
 models:
   - frete.veiculo
   - frete.condutor

@@ -11,6 +11,7 @@ countries: [br]
 runtime: both
 depends: [mooduo_core, mooduo_sync, mooduo_settings, mooduo_catalogo, mooduo_financeiro, mooduo_fatura, mooduo_clientes]
 auto_install: false
+on_demand: true
 models:
   - rest.area
   - rest.categoria

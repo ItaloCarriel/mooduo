@@ -8,12 +8,13 @@ from __future__ import annotations
 
 import importlib
 import logging
+import os
 from pathlib import Path
 
 import psycopg
 from psycopg.types.json import Jsonb
 
-from .manifest import Manifest, auto_install_candidates, depth, load_manifests, resolve_order
+from .manifest import Manifest, auto_install_candidates, depth, downstream, load_manifests, resolve_order
 
 log = logging.getLogger("mooduo.modules")
 
@@ -50,6 +51,78 @@ def import_models(names: list[str]) -> None:
                 raise
 
 
+def _instalar_um(conn: psycopg.Connection, m: Manifest) -> str:
+    """Roda as migrações que faltam e marca o módulo como instalado. Devolve o estado em que estava."""
+    name = m.name
+    with conn.transaction():
+        row = conn.execute("SELECT version, state FROM mooduo_module_state WHERE name=%s", (name,)).fetchone()
+        antes = "to install" if row is None or row[1] != "installed" else ("to upgrade" if row[0] != m.version else "installed")
+        done = {r[0] for r in conn.execute("SELECT filename FROM mooduo_migration WHERE module=%s", (name,))}
+        for mig in _migrations(m):
+            if mig.name in done:
+                continue
+            log.info("migração %s/%s", name, mig.name)
+            conn.execute(mig.read_text(encoding="utf-8"))
+            conn.execute("INSERT INTO mooduo_migration (module, filename) VALUES (%s,%s)", (name, mig.name))
+        conn.execute(
+            """INSERT INTO mooduo_module_state (name, version, state, depends, runtime, installed_at)
+               VALUES (%s,%s,'installed',%s,%s, now())
+               ON CONFLICT (name) DO UPDATE SET version=EXCLUDED.version, state='installed',
+                 depends=EXCLUDED.depends, runtime=EXCLUDED.runtime, updated_at=now(),
+                 installed_at = coalesce(mooduo_module_state.installed_at, now())""",
+            (name, m.version, Jsonb(m.depends), m.runtime),
+        )
+        if antes != "installed":
+            log.info("módulo %s: %s → installed", name, antes)
+    return antes
+
+
+def instalados(conn: psycopg.Connection) -> set[str]:
+    return {r[0] for r in conn.execute("SELECT name FROM mooduo_module_state WHERE state = 'installed'")}
+
+
+def a_instalar(conn: psycopg.Connection, addons_path: Path, name: str) -> list[str]:
+    """O que o clique em Instalar traz junto: o módulo e as dependências que ainda não estão instaladas, na ordem."""
+    manifests = load_manifests(addons_path)
+    if name not in manifests or not manifests[name].installable:
+        raise ValueError("Este módulo ainda não pode ser instalado.")
+    ja = instalados(conn)
+    return [n for n in resolve_order(manifests, [name]) if n not in ja]
+
+
+def instalar_modulo(conn: psycopg.Connection, addons_path: Path, name: str) -> list[str]:
+    """Instala o módulo e o que ele precisa (migrações e estado), como o botão Instalar de Apps. Devolve os instalados agora."""
+    manifests = load_manifests(addons_path)
+    novos = a_instalar(conn, addons_path, name)
+    with conn.transaction():
+        conn.execute(META_DDL)
+        for n in novos:
+            _instalar_um(conn, manifests[n])
+    import_models(novos)
+    return novos
+
+
+def a_desinstalar(conn: psycopg.Connection, addons_path: Path, name: str) -> list[str]:
+    """O que sai junto com o módulo: ele e os módulos instalados que dependem dele. Só módulos sob demanda podem sair."""
+    manifests = load_manifests(addons_path)
+    if name not in manifests:
+        raise ValueError("Módulo desconhecido.")
+    saem = [n for n in [*downstream(manifests, name), name] if n in instalados(conn)]
+    fixos = [manifests[n].display_name or n for n in saem if not manifests[n].on_demand]
+    if fixos:
+        raise ValueError("Não dá para desinstalar: " + ", ".join(fixos) + " faz parte da base do sistema.")
+    return saem
+
+
+def desinstalar_modulo(conn: psycopg.Connection, addons_path: Path, name: str) -> list[str]:
+    """Marca o módulo (e os que dependem dele) como não instalado. Os dados ficam guardados: ao instalar de novo, tudo volta."""
+    saem = a_desinstalar(conn, addons_path, name)
+    with conn.transaction():
+        for n in saem:
+            conn.execute("UPDATE mooduo_module_state SET state = 'uninstalled', updated_at = now() WHERE name = %s", (n,))
+    return saem
+
+
 def install_all(conn: psycopg.Connection, addons_path: Path) -> list[str]:
     """Instala/atualiza todos os módulos instaláveis, na ordem topológica.
 
@@ -59,7 +132,10 @@ def install_all(conn: psycopg.Connection, addons_path: Path) -> list[str]:
     manifests = load_manifests(addons_path)
     with conn.transaction():
         conn.execute(META_DDL)
-    targets = [n for n, m in manifests.items() if m.installable and not m.auto_install]
+    ja = {r[0] for r in conn.execute("SELECT name FROM mooduo_module_state WHERE state = 'installed'")}
+    tudo = os.environ.get("MOODUO_INSTALL_ALL") == "1"       # testes e bancos de demonstração: instala também os sob demanda
+    targets = [n for n, m in manifests.items()
+               if m.installable and not m.auto_install and (not m.on_demand or tudo or n in ja)]
     installed: set[str] = set()
     order = resolve_order(manifests, targets)
     for extra in auto_install_candidates(manifests, set(order)):
@@ -68,26 +144,7 @@ def install_all(conn: psycopg.Connection, addons_path: Path) -> list[str]:
         m = manifests[name]
         if not m.installable:
             raise RuntimeError(f"{name} não é instalável, mas é dependência de outro módulo")
-        with conn.transaction():
-            row = conn.execute("SELECT version, state FROM mooduo_module_state WHERE name=%s", (name,)).fetchone()
-            new_state = "to install" if row is None or row[1] != "installed" else (
-                "to upgrade" if row[0] != m.version else "installed")
-            done = {r[0] for r in conn.execute("SELECT filename FROM mooduo_migration WHERE module=%s", (name,))}
-            for mig in _migrations(m):
-                if mig.name in done:
-                    continue
-                log.info("migração %s/%s", name, mig.name)
-                conn.execute(mig.read_text(encoding="utf-8"))
-                conn.execute("INSERT INTO mooduo_migration (module, filename) VALUES (%s,%s)", (name, mig.name))
-            conn.execute(
-                """INSERT INTO mooduo_module_state (name, version, state, depends, runtime, installed_at)
-                   VALUES (%s,%s,'installed',%s,%s, now())
-                   ON CONFLICT (name) DO UPDATE SET version=EXCLUDED.version, state='installed',
-                     depends=EXCLUDED.depends, runtime=EXCLUDED.runtime, updated_at=now()""",
-                (name, m.version, Jsonb(m.depends), m.runtime),
-            )
-            if new_state != "installed":
-                log.info("módulo %s: %s → installed", name, new_state)
+        _instalar_um(conn, m)
         installed.add(name)
     # módulos conhecidos mas não instalados ficam registrados como 'uninstalled'
     with conn.transaction():
@@ -127,6 +184,8 @@ def module_overview(conn: psycopg.Connection, addons_path: Path, extra: dict | N
             "depth": depth(manifests, name, memo),
             "installable": m.installable,
             "auto_install": m.auto_install,
+            "on_demand": m.on_demand,
+            "category": m.category,
             "state": states.get(name, "uninstalled"),
             "transactional_models": (m.multi_company or {}).get("transactional_models", []),
             "publish": (m.sync or {}).get("publish", []),

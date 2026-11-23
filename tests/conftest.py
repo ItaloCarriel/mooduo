@@ -32,6 +32,7 @@ ADMIN_URL = _admin_url()
 _parsed = urllib.parse.urlparse(ADMIN_URL)
 _q = urllib.parse.parse_qs(_parsed.query)
 os.environ["MOODUO_ADMIN_DATABASE_URL"] = ADMIN_URL
+os.environ.setdefault("MOODUO_INSTALL_ALL", "1")          # nos testes os módulos sob demanda já vêm instalados
 os.environ["MOODUO_DB_HOST"] = _q.get("host", [_parsed.hostname or "localhost"])[0]
 os.environ["MOODUO_DB_PORT"] = str(_parsed.port or 5432)
 os.environ["MOODUO_DB_NAME"] = TEST_DB

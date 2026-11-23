@@ -11,6 +11,7 @@ countries: [br]
 runtime: both
 depends: [mooduo_core, mooduo_sync, mooduo_settings, mooduo_financeiro, mooduo_fatura, mooduo_clientes, mooduo_catalogo]
 auto_install: false
+on_demand: true
 models:
   - svc.situacao
   - svc.ativo_tipo

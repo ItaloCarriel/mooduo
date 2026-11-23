@@ -7,6 +7,7 @@ A foto é reduzida no envio (1024 px, JPEG) para o banco e as listas não ficare
 from __future__ import annotations
 
 import io
+from datetime import datetime
 from decimal import Decimal
 
 from mooduo import clock
@@ -109,28 +110,35 @@ def _imagem_padrao_do_pet(name: str, valores: dict):
 
 
 def _historico_do_pet(rec):
-    """Atendimentos e banhos, e termos ou documentos assinados. Lê o banco direto: não passa pelo ORM (sem ciclo entre pet e OS)."""
+    """Linha do tempo do pet: atendimentos e termos, do mais recente para o mais antigo.
+    Cada linha é 'tipo|quando|título|situação'; o formulário desenha a cronologia. Lê o banco direto (sem ciclo entre pet e OS)."""
     r = rec._records[0] if rec._records else None
     if not r or not r.get("id"):
         return ""
     conn = rec.env.conn
-    linhas = []
+
+    def limpa(txt) -> str:
+        return str(txt or "").replace("|", "/").replace(chr(10), " ").strip()
+
+    itens = []  # (momento, tipo, quando, título, situação)
     for nome, entrada, estado, situacao in conn.execute(
             """SELECT o.nome, o.data_entrada, o.estado, coalesce(s.nome, '')
                  FROM svc_ordem o LEFT JOIN svc_situacao s ON s.id = o.situacao_id
                 WHERE o.ativo_id = %s ORDER BY o.data_entrada DESC NULLS LAST LIMIT 200""", (r["id"],)).fetchall():
-        data = entrada.strftime("%d/%m/%Y %H:%M") if entrada else "—"
-        linhas.append(f"Atendimento  {data}  {nome or ''}  ·  {situacao or estado or ''}")
-    docs = conn.execute(
-        """SELECT nome, criado_em, estado, assinado_em FROM petshop_documento
-            WHERE ativo_id = %s ORDER BY criado_em DESC NULLS LAST LIMIT 200""", (r["id"],)).fetchall()
-    if docs:
-        linhas.append("")
-    for nome, criado, estado, assinado in docs:
+        quando = entrada.strftime("%d/%m/%Y %H:%M") if entrada else "—"
+        itens.append((entrada, "atendimento", quando, nome or "Atendimento", situacao or estado or ""))
+    for nome, criado, estado, assinado in conn.execute(
+            """SELECT nome, criado_em, estado, assinado_em FROM petshop_documento
+                WHERE ativo_id = %s ORDER BY criado_em DESC NULLS LAST LIMIT 200""", (r["id"],)).fetchall():
+        momento = assinado or criado
         quando = assinado.strftime("%d/%m/%Y %H:%M") if assinado else (criado.strftime("%d/%m/%Y") if criado else "—")
         situ = "assinado" if estado == "assinado" else ("cancelado" if estado == "cancelado" else "aguardando assinatura")
-        linhas.append(f"Termo  {quando}  {nome or ''}  ·  {situ}")
-    return chr(10).join(linhas) if linhas else "Sem atendimentos nem termos ainda."
+        itens.append((momento, "termo", quando, nome or "Termo", situ))
+    if not itens:
+        return ""
+    itens.sort(key=lambda i: i[0] or datetime.min, reverse=True)
+    return chr(10).join(f"{tipo}|{limpa(quando)}|{limpa(titulo)}|{limpa(situ)}"
+                        for _m, tipo, quando, titulo, situ in itens)
 
 
 def _acrescentar_campos_do_pet() -> None:

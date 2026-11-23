@@ -481,3 +481,29 @@ def test_formulario_da_os_tem_o_bloco_de_consulta():
     grupos = {g.get("name"): g for g in root.iter("group")}
     assert "pet_consulta" in grupos
     assert grupos["pet_consulta"].get("invisible") == "tipo_codigo != 'consulta'"
+
+
+def test_historico_vira_linha_do_tempo_recente_primeiro(make_env):
+    from mooduo.addons.mooduo_petshop import atendimentos as AT
+
+    with make_env("A") as env:
+        pet = _pet(env, "Cronologia")
+        pet.write({"cliente_id": _tutor(env).id})
+        AT.registrar(env, env["svc.ativo"].browse([pet.id]), "banho")
+        AT.registrar(env, env["svc.ativo"].browse([pet.id]), "consulta")
+        linhas = env["svc.ativo"].browse([pet.id]).historico.splitlines()
+        assert len(linhas) == 2
+        assert all(len(ln.split("|")) == 4 for ln in linhas)
+        assert all(ln.startswith("atendimento|") for ln in linhas)
+        datas = [ln.split("|")[1] for ln in linhas]
+        assert datas == sorted(datas, key=lambda d: (d[6:10], d[3:5], d[0:2], d[11:16]), reverse=True)
+
+
+def test_historico_usa_o_widget_de_linha_do_tempo():
+    from mooduo import db
+    from mooduo.views import resolve
+
+    with db.init_pool().connection() as conn:
+        root, _p, _e = resolve(conn, "svc.ativo", "form")
+    campos = {f.get("name"): f for f in root.iter("field")}
+    assert campos["historico"].get("widget") == "timeline"

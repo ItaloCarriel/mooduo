@@ -57,8 +57,8 @@
               </field>
             </page>
             <page name="pet_historico" string="Histórico">
-              <group name="pet_hist" string="Atendimentos, banhos e termos assinados" class="o-span">
-                <field name="historico" readonly="1" nolabel="1" class="mono"/>
+              <group name="pet_hist" string="Linha do tempo: atendimentos, banhos e termos" class="o-span">
+                <field name="historico" widget="timeline" readonly="1" nolabel="1"/>
               </group>
             </page>
             <page name="pet_obs" string="Observação">

@@ -1,40 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Pet shop: a ficha do pet ganha peso, foto e vacinas (aba própria). -->
 <mooduo>
-  <!-- Ficha do pet em abas (o formulário do Serviços é o mesmo para todo tipo de ativo; aqui a ficha do pet fica organizada). -->
+  <!-- Ficha do pet: cabeçalho com os dados principais e, logo abaixo, as abas (padrão dos formulários do Mooduo). -->
   <view id="mooduo_petshop.ativo_pet_abas" model="svc.ativo" type="form" priority="30" inherit="mooduo_service.ativo_form"
-        name="Ficha do pet em abas">
+        name="Ficha do pet: cabeçalho e abas">
     <data>
       <xpath expr="//sheet" position="replace">
         <sheet>
+          <div class="oe_title" name="title">
+            <h1><field name="nome" placeholder="Nome do pet" required="1"/></h1>
+            <field name="foto" widget="image"/>
+          </div>
+          <group name="pet_cabecalho">
+            <group name="pet_cab_a">
+              <field name="cliente_id" string="Tutor"/>
+              <field name="tipo_id" string="Tipo"/>
+            </group>
+            <group name="pet_cab_b">
+              <field name="identificador" class="mono" string="Microchip / identificação"/>
+              <field name="ativo"/>
+            </group>
+          </group>
           <notebook>
-            <page name="pet_ident" string="Identificação">
-              <group name="pet_id_main">
-                <group name="pet_id_a" string="Identificação">
-                  <field name="nome"/>
-                  <field name="cliente_id"/>
-                  <field name="tipo_id"/>
-                  <field name="identificador" class="mono"/>
-                  <field name="ativo"/>
-                </group>
-                <group name="pet_id_b" string="Veículo (outros tipos)" invisible="tipo_codigo == 'pet'">
-                  <field name="marca"/>
-                  <field name="modelo"/>
-                  <field name="ano"/>
-                </group>
-              </group>
-              <group name="pet_obs" string="Observação" class="o-span">
-                <field name="observacao" nolabel="1"/>
-              </group>
-            </page>
             <page name="pet_dados" string="Dados do pet" invisible="tipo_codigo != 'pet'">
               <group name="pet_dados_main">
                 <group name="pet_atr" string="Atributos do pet">
                   <field name="atributos" widget="svc_atributos" nolabel="1"/>
                 </group>
-                <group name="pet_peso" string="Peso e foto">
+                <group name="pet_peso" string="Peso">
                   <field name="peso_kg"/>
-                  <field name="foto" widget="image"/>
                 </group>
               </group>
             </page>
@@ -62,11 +56,22 @@
                 </list>
               </field>
             </page>
+            <page name="pet_historico" string="Histórico">
+              <group name="pet_hist" string="Atendimentos, banhos e termos assinados" class="o-span">
+                <field name="historico" readonly="1" nolabel="1" class="mono"/>
+              </group>
+            </page>
+            <page name="pet_obs" string="Observação">
+              <group name="pet_obs_main">
+                <field name="observacao" nolabel="1"/>
+              </group>
+            </page>
           </notebook>
         </sheet>
       </xpath>
     </data>
   </view>
+
   <!-- A OS mostra as observações do pet logo abaixo do cliente, para toda a equipe. -->
   <view id="mooduo_petshop.ordem_form_pet" model="svc.ordem" type="form" priority="30" inherit="mooduo_service.ordem_form"
         name="Ordem: observações do pet">

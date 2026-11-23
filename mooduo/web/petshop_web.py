@@ -207,3 +207,39 @@ async def assinar_enviar(request: Request, cid: uuid.UUID, codigo: str):
             erro = str(exc)
             d = env["petshop.documento"].browse([doc.id])
         return render(request, "petshop_assinar.html", None, **{**_folha(env, cid, d, codigo), "erro": erro})
+
+
+# ---------------------------------------------------------------- avatar padrão do pet (sem foto)
+_AVATARES = {
+    "cao": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="Cachorro">
+  <rect width="120" height="120" rx="18" fill="#e8f1ee"/>
+  <path d="M34 46c-10 0-16 10-14 24 2 12 10 18 14 18l6-18z" fill="#8a5a36"/>
+  <path d="M86 46c10 0 16 10 14 24-2 12-10 18-14 18l-6-18z" fill="#8a5a36"/>
+  <ellipse cx="60" cy="62" rx="30" ry="28" fill="#c9965f"/>
+  <ellipse cx="60" cy="74" rx="14" ry="11" fill="#f1dcc0"/>
+  <circle cx="49" cy="58" r="3.6" fill="#1b1f24"/><circle cx="71" cy="58" r="3.6" fill="#1b1f24"/>
+  <ellipse cx="60" cy="72" rx="4.5" ry="3.4" fill="#1b1f24"/>
+  <path d="M55 80q5 4 10 0" stroke="#1b1f24" stroke-width="2" fill="none" stroke-linecap="round"/>
+</svg>""",
+    "gato": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="Gato">
+  <rect width="120" height="120" rx="18" fill="#eef0f5"/>
+  <path d="M30 30l6 22 14-12z" fill="#8c93a1"/>
+  <path d="M90 30l-6 22-14-12z" fill="#8c93a1"/>
+  <ellipse cx="60" cy="64" rx="30" ry="27" fill="#a9b0bd"/>
+  <circle cx="49" cy="60" r="4" fill="#1b1f24"/><circle cx="71" cy="60" r="4" fill="#1b1f24"/>
+  <path d="M56 72l4 3 4-3z" fill="#e0837a"/>
+  <path d="M60 75v4M52 77q8 4 16 0M68 77q-8 4-16 0" stroke="#1b1f24" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+  <path d="M32 70h-14M32 76l-14 4M88 70h14M88 76l14 4" stroke="#1b1f24" stroke-width="1.4" stroke-linecap="round"/>
+</svg>""",
+}
+
+
+@router.get("/petshop/avatar/{tipo}")
+def avatar_pet(tipo: str):
+    """Avatar padrão do pet quando não há foto: cachorro ou gato. Imagem fixa, sem dados do cliente."""
+    from fastapi.responses import Response
+
+    svg = _AVATARES.get(tipo)
+    if not svg:
+        return Response(status_code=404)
+    return Response(svg, media_type="image/svg+xml", headers={"Cache-Control": "public, max-age=86400"})

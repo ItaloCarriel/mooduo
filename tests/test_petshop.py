@@ -349,11 +349,9 @@ def test_codigo_do_tipo_e_ficha_do_pet_em_abas(make_env):
     with db.init_pool().connection() as conn:
         root, _p, _e = resolve(conn, "svc.ativo", "form")
     paginas = {p.get("name"): p for p in root.iter("page")}
-    for nome in ("pet_ident", "pet_dados", "pet_vacinas", "pet_pacotes"):
+    for nome in ("pet_dados", "pet_vacinas", "pet_pacotes", "pet_obs"):
         assert nome in paginas, nome
     assert paginas["pet_dados"].get("invisible") == "tipo_codigo != 'pet'"
-    veiculo = next(g for g in root.iter("group") if g.get("name") == "pet_id_b")
-    assert veiculo.get("invisible") == "tipo_codigo == 'pet'"
 
 
 def test_termos_padrao_do_sistema(make_env):
@@ -382,3 +380,32 @@ def test_termo_padrao_emite_com_os_campos_preenchidos(make_env):
         doc = DC.emitir(env, termo, _tutor(env), pet)
         texto = env["petshop.documento"].browse([doc.id]).texto
         assert "Padrao" in texto and "{pet}" not in texto and "{cliente}" not in texto
+
+
+def test_avatar_padrao_do_pet_por_especie(make_env):
+
+    with make_env("A") as env:
+        pet = _pet(env, "Avatar")
+        pet.write({"atributos": {"especie": "Gato"}})
+        valores = env["svc.ativo"].browse([pet.id])._records[0]
+        from mooduo.addons.mooduo_petshop import models as PS
+
+        dados = dict(valores)
+        dados["tipo_codigo"] = "pet"
+        dados["atributos"] = {"especie": "Gato"}
+        assert PS._imagem_padrao_do_pet("foto", dados) == "/petshop/avatar/gato"
+        dados["atributos"] = {"especie": "Cão"}
+        assert PS._imagem_padrao_do_pet("foto", dados) == "/petshop/avatar/cao"
+        dados["tipo_codigo"] = "veiculo"
+        assert PS._imagem_padrao_do_pet("foto", dados) is None
+
+
+def test_rota_do_avatar():
+    from fastapi.testclient import TestClient
+
+    from mooduo.web.app import app
+
+    with TestClient(app) as c:
+        r = c.get("/petshop/avatar/cao")
+        assert r.status_code == 200 and "svg" in r.headers["content-type"]
+        assert c.get("/petshop/avatar/nada").status_code == 404

@@ -1443,7 +1443,7 @@ if "svc.checklist" in CONFIG:
 
 
 # --------------------------------------------------------------------------- imagem do registro
-IMAGE_FIELDS = {("core.produto", "imagem"), ("core.parceiro", "foto"), ("catalogo.categoria", "imagem")}
+IMAGE_FIELDS = {("core.produto", "imagem"), ("core.parceiro", "foto"), ("catalogo.categoria", "imagem"), ("svc.ativo", "foto")}
 
 
 @router.get("/imagem/{model}/{rid}/{field}")

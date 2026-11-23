@@ -75,8 +75,10 @@
 
 {% macro image_widget(el, R) -%}
 {% set f = R.f(el.get('name')) %}{% set has = R.raw(f.name) and R.values.get('id') %}
-<label class="o-image {% if has %}has-image{% endif %}" title="{{ 'Trocar imagem' if has else 'Enviar imagem' }}">
+<label class="o-image {% if has or R.padrao_imagem(f.name) %}has-image{% endif %}" title="{{ 'Trocar imagem' if has else 'Enviar imagem' }}">
+  {% set padrao = R.padrao_imagem(f.name) %}
   {% if has %}<img src="/imagem/{{ R.cls._name }}/{{ R.values.get('id') }}/{{ f.name }}?v={{ R.values.get('version') or '' }}" alt="{{ f.string }}">
+  {% elif padrao %}<img src="{{ padrao }}" alt="{{ f.string }}" class="o-image-padrao">
   {% else %}<span class="o-image-empty" aria-hidden="true">{{ ui.icon('image') }}</span>{% endif %}
   {% if not R.readonly(el) %}<input type="file" name="{{ f.name }}" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="{{ f.string }}" data-image-input>
   <span class="o-image-hint">{{ 'Trocar' if has else 'Imagem' }}</span>{% endif %}

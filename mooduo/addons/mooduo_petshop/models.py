@@ -91,6 +91,39 @@ def _codigo_do_tipo(rec):
     return (tipo.codigo or "") if tipo else ""
 
 
+def _imagem_padrao_do_pet(name: str, valores: dict):
+    """Sem foto, o pet mostra o avatar do tipo: cachorro ou gato (pela espécie)."""
+    if name != "foto" or valores.get("tipo_codigo") != "pet":
+        return None
+    especie = str((valores.get("atributos") or {}).get("especie") or "").lower()
+    return "/petshop/avatar/gato" if especie.startswith("gat") else "/petshop/avatar/cao"
+
+
+def _historico_do_pet(rec):
+    """Atendimentos e banhos, e termos ou documentos assinados. Lê o banco direto: não passa pelo ORM (sem ciclo entre pet e OS)."""
+    r = rec._records[0] if rec._records else None
+    if not r or not r.get("id"):
+        return ""
+    conn = rec.env.conn
+    linhas = []
+    for nome, entrada, estado, situacao in conn.execute(
+            """SELECT o.nome, o.data_entrada, o.estado, coalesce(s.nome, '')
+                 FROM svc_ordem o LEFT JOIN svc_situacao s ON s.id = o.situacao_id
+                WHERE o.ativo_id = %s ORDER BY o.data_entrada DESC NULLS LAST LIMIT 200""", (r["id"],)).fetchall():
+        data = entrada.strftime("%d/%m/%Y %H:%M") if entrada else "—"
+        linhas.append(f"Atendimento  {data}  {nome or ''}  ·  {situacao or estado or ''}")
+    docs = conn.execute(
+        """SELECT nome, criado_em, estado, assinado_em FROM petshop_documento
+            WHERE ativo_id = %s ORDER BY criado_em DESC NULLS LAST LIMIT 200""", (r["id"],)).fetchall()
+    if docs:
+        linhas.append("")
+    for nome, criado, estado, assinado in docs:
+        quando = assinado.strftime("%d/%m/%Y %H:%M") if assinado else (criado.strftime("%d/%m/%Y") if criado else "—")
+        situ = "assinado" if estado == "assinado" else ("cancelado" if estado == "cancelado" else "aguardando assinatura")
+        linhas.append(f"Termo  {quando}  {nome or ''}  ·  {situ}")
+    return chr(10).join(linhas) if linhas else "Sem atendimentos nem termos ainda."
+
+
 def _acrescentar_campos_do_pet() -> None:
     """Peso e foto entram no ativo do Serviços quando este módulo está instalado (nada muda para quem não instalou)."""
     ativo = registry.get("svc.ativo")
@@ -102,6 +135,9 @@ def _acrescentar_campos_do_pet() -> None:
     if "tipo_codigo" not in ativo._fields:
         ativo._add_field("tipo_codigo", fields.Char(
             "Código do tipo", compute=_codigo_do_tipo, depends=("tipo_id",)))
+    ativo._imagem_padrao = _imagem_padrao_do_pet
+    if "historico" not in ativo._fields:
+        ativo._add_field("historico", fields.Text("Histórico", compute=_historico_do_pet, depends=("id",)))
     if "pacote_venda_ids" not in ativo._fields:
         ativo._add_field("pacote_venda_ids", fields.One2many("petshop.pacote_venda", "ativo_id", "Pacotes", editable=False))
     if "vacina_ids" not in ativo._fields:

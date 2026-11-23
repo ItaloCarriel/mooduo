@@ -264,6 +264,11 @@ class FormHelper(ViewHelper):
     def hidden(self, el) -> bool:
         return eval_attr(el, "invisible", self.values)
 
+    def padrao_imagem(self, name: str):
+        """Imagem que aparece quando o registro não tem foto (ex.: avatar do pet por espécie). None: não há."""
+        fn = getattr(self.cls, "_imagem_padrao", None)
+        return fn(name, self.values) if fn else None
+
     def readonly(self, el) -> bool:
         if el.get("widget") == "share_toggle":
             return eval_attr(el, "readonly", self.values)

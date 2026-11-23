@@ -186,7 +186,7 @@
       {% if grupo_campos %}
       {% if group_options %}<hr>{% endif %}
       <select class="o-grupo-sel" data-grupo-sel aria-label="Adicionar grupo personalizado">
-        <option value="">Adicionar grupo personalizado</option>
+        <option value="">Grupo personalizado</option>
         {% for c in grupo_campos %}<option value="{{ url_with(request, g=c.n) }}"{% if c.n == group %} selected{% endif %}>{{ c.l }}</option>{% endfor %}
       </select>
       {% endif %}

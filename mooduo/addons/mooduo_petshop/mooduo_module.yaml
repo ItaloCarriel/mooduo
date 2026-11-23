@@ -1,0 +1,19 @@
+name: mooduo_petshop
+display_name: "Pet shop e banho e tosa"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
+license: "Proprietary"
+author: "Mooduo"
+category: "Serviços"
+summary: "Pet shop e banho e tosa: ficha do pet com vacinas, peso e foto, sobre a ordem de serviço. Instale para usar."
+application: true
+countries: [br]
+runtime: both
+depends: [mooduo_service, mooduo_clientes, mooduo_catalogo]
+auto_install: false
+on_demand: true
+models:
+  - petshop.vacina
+multi_company:
+  transactional_models: [petshop.vacina]
+  company_field: company_id

@@ -1,0 +1,109 @@
+"""Pet shop: vacinas do animal e os campos do pet (peso e foto) acrescentados ao ativo do módulo de Serviços.
+
+Só existe quando o módulo está instalado: o ativo do Serviços ganha peso e foto, e a vacina é um cadastro à parte.
+A foto é reduzida no envio (1024 px, JPEG) para o banco e as listas não ficarem pesados.
+"""
+
+from __future__ import annotations
+
+import io
+from decimal import Decimal
+
+from mooduo import clock
+from mooduo.orm import Filter, Model, fields, registry
+
+from ..mooduo_service import models as _servico  # noqa: F401  (o ativo do Serviços precisa estar registrado antes)
+
+LADO_FOTO = 1024
+MAX_FOTO = 10 * 1024 * 1024
+
+
+class _Empresa(Model):
+    _company_scoped = True
+    company_id = fields.Many2one("core.company", "Empresa", required=True)
+
+
+class Vacina(_Empresa):
+    _name = "petshop.vacina"
+    _description = "Vacina do animal"
+    _order = "proxima_em, nome"
+    _rec_name = "nome"
+    _embedded = True
+
+    ativo_id = fields.Many2one("svc.ativo", "Animal", required=True, check_company=True)
+    nome = fields.Char("Vacina", required=True, help="Ex.: V10, antirrábica, gripe canina, vermífugo.")
+    aplicada_em = fields.Date("Aplicada em")
+    proxima_em = fields.Date("Próxima dose", help="Vence aqui. Vira alerta na Fase 3 (lembrete ao tutor).")
+    lote = fields.Char("Lote")
+    observacao = fields.Char("Observação")
+    ativo = fields.Boolean("Ativa", default=True)
+
+
+def _vacina_hook(model, vals, rec):
+    if "nome" in vals:
+        vals["nome"] = str(vals.get("nome") or "").strip()
+        if not vals["nome"]:
+            raise ValueError("Informe o nome da vacina.")
+    ap = vals.get("aplicada_em", getattr(rec, "aplicada_em", None) if rec is not None and len(rec) == 1 else None)
+    px = vals.get("proxima_em", getattr(rec, "proxima_em", None) if rec is not None and len(rec) == 1 else None)
+    if ap and px and px < ap:
+        raise ValueError("A próxima dose não pode ser antes da aplicação.")
+    return vals
+
+
+Vacina._vals_hooks.append(_vacina_hook)
+
+
+def _foto_jpeg(dados: bytes) -> bytes:
+    from PIL import Image, ImageOps, UnidentifiedImageError
+
+    try:
+        with Image.open(io.BytesIO(dados)) as im:
+            im = ImageOps.exif_transpose(im).convert("RGB")
+            im.thumbnail((LADO_FOTO, LADO_FOTO))
+            out = io.BytesIO()
+            im.save(out, "JPEG", quality=82, optimize=True)
+            return out.getvalue()
+    except (UnidentifiedImageError, OSError, ValueError):
+        raise ValueError("Não consegui abrir essa foto. Envie PNG, JPG, WEBP ou GIF.") from None
+
+
+def _ativo_pet_hook(model, vals, rec):
+    if "peso_kg" in vals and vals["peso_kg"] not in (None, ""):
+        peso = Decimal(str(vals["peso_kg"]).replace(",", "."))
+        if peso <= 0 or peso > 500:
+            raise ValueError("Peso: informe um valor entre 0,1 e 500 kg.")
+        vals["peso_kg"] = peso
+    if vals.get("foto"):
+        dados = bytes(vals["foto"])
+        if len(dados) > MAX_FOTO:
+            raise ValueError("Foto grande demais (máximo 10 MB).")
+        vals["foto"] = _foto_jpeg(dados)
+    return vals
+
+
+def _acrescentar_campos_do_pet() -> None:
+    """Peso e foto entram no ativo do Serviços quando este módulo está instalado (nada muda para quem não instalou)."""
+    ativo = registry.get("svc.ativo")
+    if "peso_kg" not in ativo._fields:
+        ativo._add_field("peso_kg", fields.Numeric("Peso (kg)", digits=(7, 3),
+                                                  help="Atualizado a cada atendimento. Serve para o preço e para a ficha."))
+    if "foto" not in ativo._fields:
+        ativo._add_field("foto", fields.Binary("Foto do animal"))
+    if "vacina_ids" not in ativo._fields:
+        ativo._add_field("vacina_ids", fields.One2many("petshop.vacina", "ativo_id", "Vacinas", editable=True))
+    if _ativo_pet_hook not in ativo._vals_hooks:
+        ativo._vals_hooks.append(_ativo_pet_hook)
+
+
+_acrescentar_campos_do_pet()
+
+
+def vacinas_vencendo(env, dias: int = 30) -> list:
+    """Vacinas com dose a vencer em até ``dias`` (base da Fase 3: alerta e lembrete)."""
+    limite = clock.now().date()
+    from datetime import timedelta
+
+    return list(env["petshop.vacina"].search(
+        Filter.and_(Filter.eq("ativo", True), Filter.not_null("proxima_em"),
+                    Filter.le("proxima_em", limite + timedelta(days=dias))), order="proxima_em", limit=500))

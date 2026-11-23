@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pet shop: a ficha do pet ganha peso, foto e vacinas (aba própria). -->
+<mooduo>
+  <view id="mooduo_petshop.ativo_pet_form" model="svc.ativo" type="form" priority="30" inherit="mooduo_service.ativo_form"
+        name="Ficha do pet: peso, foto e vacinas">
+    <data>
+      <xpath expr="//sheet" position="inside">
+        <group name="pet_ficha" string="Pet">
+          <group name="pet_main">
+            <group name="pet_dados" string="Peso e foto">
+              <field name="peso_kg"/>
+              <field name="foto" widget="image"/>
+            </group>
+            <group name="pet_vacinas" string="Vacinas" class="o-span">
+              <field name="vacina_ids" widget="grid" nolabel="1">
+                <list>
+                  <field name="nome"/>
+                  <field name="aplicada_em"/>
+                  <field name="proxima_em"/>
+                  <field name="lote"/>
+                  <field name="observacao"/>
+                </list>
+              </field>
+            </group>
+          </group>
+        </group>
+      </xpath>
+    </data>
+  </view>
+</mooduo>

@@ -1,6 +1,6 @@
 name: mooduo_petshop
 display_name: "Pet shop e banho e tosa"
-version: "0.1.0"
+version: "0.3.0"
 mooduo_api: ">=0.1,<1.0"
 license: "Proprietary"
 author: "Mooduo"
@@ -17,6 +17,8 @@ models:
   - petshop.pacote
   - petshop.pacote_venda
   - petshop.pacote_uso
+  - petshop.termo
+  - petshop.documento
 multi_company:
-  transactional_models: [petshop.vacina, petshop.pacote, petshop.pacote_venda, petshop.pacote_uso]
+  transactional_models: [petshop.vacina, petshop.pacote, petshop.pacote_venda, petshop.pacote_uso, petshop.termo, petshop.documento]
   company_field: company_id

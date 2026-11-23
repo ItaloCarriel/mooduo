@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Assinar: {{ doc.nome }}{% endblock %}
+{% block body_class %}o-login-page cl-pagina{% endblock %}
+{% block content %}
+<main class="pet-assinar">
+  <h1>{{ doc.nome }}</h1>
+  {% if doc.estado == 'assinado' %}
+    <div class="mesa-aviso"><b>Assinado em {{ doc.assinado_em.strftime('%d/%m/%Y às %H:%M') if doc.assinado_em else '' }}.</b>
+      Guardamos a prova desta assinatura: <span class="mono">{{ doc.prova[:16] }}…</span></div>
+  {% endif %}
+  <article class="pet-texto">{{ doc.texto }}</article>
+  <p class="o-muted mono">Conferência do texto (SHA-256): {{ doc.hash[:16] }}…</p>
+  {% if erro %}<p class="o-alert o-alert-err">{{ erro }}</p>{% endif %}
+  {% if doc.estado == 'pendente' %}
+  <form method="post" action="/petshop/assinar/{{ cid }}/{{ codigo }}" class="pet-form">
+    <label>Nome completo<input name="nome" required minlength="5" autocomplete="name"></label>
+    <label>CPF<input name="cpf" required inputmode="numeric" autocomplete="off" placeholder="000.000.000-00"></label>
+    <label class="pet-aceite"><input type="checkbox" name="aceito" required> Li o documento e concordo com o texto acima.</label>
+    <p class="o-muted">Ao assinar, guardamos seu nome, CPF, data e hora, o endereço de internet e o navegador usados, e a conferência do texto.</p>
+    <button class="o-btn o-btn-primary" type="submit">Assinar</button>
+  </form>
+  {% endif %}
+</main>
+{% endblock %}

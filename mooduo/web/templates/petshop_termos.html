@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Termos{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Termos e documentos', '/petshop/documentos'), ('Termos', None)]) }}</div>
+  <div class="o-cp-center"></div>
+  <div class="o-cp-right"><a class="o-btn o-btn-secondary" href="/petshop/documentos">Documentos emitidos</a></div>
+</div>
+<div class="o-content">
+  <form method="post" action="/petshop/termos" class="o-form-sheet">
+    <h2>Novo termo</h2>
+    <p class="o-muted">Use {cliente}, {cpf}, {pet}, {empresa} e {data}: são preenchidos quando o documento é emitido para o tutor.</p>
+    <label>Nome<input name="nome" required placeholder="ex.: Termo de responsabilidade do banho"></label>
+    <label>Tipo <select name="categoria"><option value="termo">Termo</option><option value="consentimento">Consentimento</option><option value="documento">Documento</option></select></label>
+    <label>Texto<textarea name="texto" rows="10" required></textarea></label>
+    <button class="o-btn o-btn-primary" type="submit">Salvar termo</button>
+  </form>
+  <h2>Termos cadastrados</h2>
+  <ul>{% for t in termos %}<li><b>{{ t.nome }}</b> <span class="o-muted">{{ t.categoria }}</span></li>{% else %}<li class="o-muted">Nenhum termo ainda.</li>{% endfor %}</ul>
+</div>
+{% endblock %}

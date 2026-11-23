@@ -5,8 +5,12 @@ Só existem com o módulo instalado. Elas mostram só o que é do pet shop: nada
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Request
+import uuid
+
+from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse
+
+from ..orm import Filter
 
 router = APIRouter()
 SITUACOES_ORDEM = ("Aberta", "Em atendimento", "Pronta", "Fechada")
@@ -74,3 +78,119 @@ def avisos_pagina(request: Request):
     with env_of(ctx) as env:
         lista = AV.avisos(env, 30)
     return render(request, "petshop_avisos.html", ctx, avisos=lista)
+
+
+# ---------------------------------------------------------------- termos e documentos (com assinatura)
+def _publica_empresa(cid):
+    from .. import db
+
+    return db.pooled_env(user_id=None, company_id=cid, company_ids=[cid])
+
+
+@router.get("/petshop/termos", response_class=HTMLResponse)
+def termos_pagina(request: Request):
+    env_of, load_context, render = _web()
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        termos = list(env["petshop.termo"].search(Filter.TRUE, order="nome", limit=300))
+    return render(request, "petshop_termos.html", ctx, termos=termos)
+
+
+@router.post("/petshop/termos")
+async def termo_salvar(request: Request):
+    from fastapi.responses import RedirectResponse
+
+    from .app import toast
+
+    env_of, load_context, _render = _web()
+    ctx = load_context(request)
+    form = await request.form()
+    try:
+        with env_of(ctx) as env:
+            env["petshop.termo"].create({"nome": str(form.get("nome") or ""), "categoria": str(form.get("categoria") or "termo"),
+                                         "texto": str(form.get("texto") or "")})
+        toast(request, "success", "Termo salvo.")
+    except Exception as exc:  # noqa: BLE001
+        toast(request, "error", str(exc))
+    return RedirectResponse("/petshop/termos", status_code=303)
+
+
+@router.get("/petshop/documentos", response_class=HTMLResponse)
+def documentos_pagina(request: Request):
+    env_of, load_context, render = _web()
+    ctx = load_context(request)
+    from ..addons.mooduo_petshop import documentos as DC
+
+    with env_of(ctx) as env:
+        docs = list(env["petshop.documento"].search(Filter.TRUE, order="criado_em desc", limit=300))
+        linhas = [{"id": d.id, "nome": d.nome, "estado": d.estado, "criado": d.criado_em, "assinado": d.assinado_em,
+                   "tutor": d.parceiro_id and env["core.parceiro"].browse([d.parceiro_id]).nome or "",
+                   "link": f"/petshop/assinar/{ctx['company_id']}/{d.codigo}" if d.codigo else "",
+                   "integro": DC.conferir(d), "prova": d.assinatura_hash or ""} for d in docs]
+        termos = list(env["petshop.termo"].search(Filter.eq("ativo", True), order="nome", limit=300))
+        tutores = list(env["core.parceiro"].search(Filter.TRUE, order="nome", limit=500))
+        pets = list(env["svc.ativo"].search(Filter.eq("ativo", True), order="nome", limit=500))
+    return render(request, "petshop_documentos.html", ctx, linhas=linhas, termos=termos, tutores=tutores, pets=pets)
+
+
+@router.post("/petshop/documentos/emitir")
+async def documento_emitir(request: Request):
+    from fastapi.responses import RedirectResponse
+
+    from .app import toast
+    from ..addons.mooduo_petshop import documentos as DC
+
+    env_of, load_context, _render = _web()
+    ctx = load_context(request)
+    form = await request.form()
+    try:
+        with env_of(ctx) as env:
+            termo = env["petshop.termo"].browse([uuid.UUID(str(form.get("termo_id")))])
+            tutor = env["core.parceiro"].browse([uuid.UUID(str(form.get("tutor_id")))]) if form.get("tutor_id") else None
+            pet = env["svc.ativo"].browse([uuid.UUID(str(form.get("pet_id")))]) if form.get("pet_id") else None
+            if not tutor:
+                raise ValueError("Escolha o tutor.")
+            DC.emitir(env, termo, tutor, pet)
+        toast(request, "success", "Documento emitido. Envie o link ao tutor para assinar.")
+    except Exception as exc:  # noqa: BLE001
+        toast(request, "error", str(exc) if isinstance(exc, ValueError) else "Não foi possível emitir o documento.")
+    return RedirectResponse("/petshop/documentos", status_code=303)
+
+
+@router.get("/petshop/assinar/{cid}/{codigo}", response_class=HTMLResponse)
+def assinar_pagina(request: Request, cid: uuid.UUID, codigo: str):
+    """Página pública para o tutor ler o termo e assinar. Sem login: o código é aleatório e vale por tempo limitado."""
+    from .app import render
+
+    with _publica_empresa(cid) as env:
+        doc = env["petshop.documento"].search(Filter.eq("codigo", codigo), limit=1)
+        if not doc:
+            return HTMLResponse("Link inválido.", status_code=404)
+        d = env["petshop.documento"].browse([doc.id])
+        return render(request, "petshop_assinar.html", None, doc={"nome": d.nome, "texto": d.texto, "estado": d.estado,
+                                                                  "assinado_em": d.assinado_em, "prova": d.assinatura_hash or "",
+                                                                  "hash": d.hash_texto or ""}, cid=cid, codigo=codigo, erro=None)
+
+
+@router.post("/petshop/assinar/{cid}/{codigo}", response_class=HTMLResponse)
+async def assinar_enviar(request: Request, cid: uuid.UUID, codigo: str):
+    from ..addons.mooduo_petshop import documentos as DC
+    from .app import render
+
+    form = await request.form()
+    ip = request.client.host if request.client else ""
+    agente = request.headers.get("user-agent", "")
+    erro = None
+    with _publica_empresa(cid) as env:
+        doc = env["petshop.documento"].search(Filter.eq("codigo", codigo), limit=1)
+        if not doc:
+            return HTMLResponse("Link inválido.", status_code=404)
+        try:
+            d = DC.assinar_simples(env, doc, nome=str(form.get("nome") or ""), cpf=str(form.get("cpf") or ""), ip=ip,
+                                   agente=agente, aceito=form.get("aceito") == "on")
+        except ValueError as exc:
+            erro = str(exc)
+            d = env["petshop.documento"].browse([doc.id])
+        return render(request, "petshop_assinar.html", None, doc={"nome": d.nome, "texto": d.texto, "estado": d.estado,
+                                                                  "assinado_em": d.assinado_em, "prova": d.assinatura_hash or "",
+                                                                  "hash": d.hash_texto or ""}, cid=cid, codigo=codigo, erro=erro)

@@ -139,3 +139,4 @@ def vacinas_vencendo(env, dias: int = 30) -> list:
                     Filter.le("proxima_em", limite + timedelta(days=dias))), order="proxima_em", limit=500))
 
 from . import pacotes  # noqa: E402,F401  (pacotes, vendas, saldo e uso por OS fechada)
+from . import documentos  # noqa: E402,F401  (termos e documentos com assinatura)

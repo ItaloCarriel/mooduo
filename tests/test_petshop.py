@@ -4,6 +4,25 @@ import io
 
 import pytest
 
+
+def _cpf_novo() -> str:
+    """CPF com dígitos verificadores, diferente a cada execução (o banco de testes já tem CPFs de exemplo)."""
+    import uuid as _u
+
+    base = f"{_u.uuid4().int % 10**9:09d}"
+
+    def dv(nums: str, peso: int) -> int:
+        s = sum(int(d) * p for d, p in zip(nums, range(peso, 1, -1)))
+        r = (s * 10) % 11
+        return 0 if r == 10 else r
+
+    d1 = dv(base, 10)
+    return base + str(d1) + str(dv(base + str(d1), 11))
+
+
+CPF_TESTE = _cpf_novo()
+CPF_FMT = f"{CPF_TESTE[:3]}.{CPF_TESTE[3:6]}.{CPF_TESTE[6:9]}-{CPF_TESTE[9:]}"
+
 from mooduo.orm import Filter
 from mooduo.addons.mooduo_petshop import models as PS
 
@@ -205,3 +224,115 @@ def test_grade_sem_tile_servicos_quando_ramo_e_petshop(monkeypatch):
         home = c.get("/").text
         assert "Pet shop" in home
         assert 'href="/servicos"' not in home                        # o tile de oficina some na grade (o seletor de empresas pode citar o segmento)
+
+
+def _termo(env, texto="Autorizo o banho de {pet}, tutor {cliente} (CPF {cpf}) em {data}, na {empresa}."):
+    return env["petshop.termo"].create({"nome": "Termo do banho", "texto": texto})
+
+
+def _tutor(env, nome="Maria da Silva Teste", cpf=CPF_TESTE):
+    return env["core.parceiro"].create({"nome": nome, "cpf_cnpj": cpf, "tipo_pessoa": "fisica", "eh_cliente": True})
+
+
+def test_emitir_preenche_campos_e_guarda_hash(make_env):
+    from mooduo.addons.mooduo_petshop import documentos as DC
+
+    with make_env("A") as env:
+        pet = _pet(env, "Rex")
+        tutor = _tutor(env)
+        doc = DC.emitir(env, _termo(env), tutor, pet)
+        doc = env["petshop.documento"].browse([doc.id])
+        assert "Rex" in doc.texto and "Maria da Silva Teste" in doc.texto and CPF_TESTE in doc.texto
+        assert "{pet}" not in doc.texto and doc.estado == "pendente"
+        assert len(doc.hash_texto) == 64 and DC.conferir(doc)
+        assert len(doc.codigo) >= 20
+
+
+def test_assinatura_simples_grava_prova_e_bloqueia_repeticao(make_env):
+    from mooduo.addons.mooduo_petshop import documentos as DC
+
+    with make_env("A") as env:
+        doc = DC.emitir(env, _termo(env), _tutor(env), _pet(env, "Bolt"))
+        assinado = DC.assinar_simples(env, doc, nome="Maria da Silva Teste", cpf=CPF_FMT, ip="10.0.0.1",
+                                      agente="teste", aceito=True)
+        assert assinado.estado == "assinado" and assinado.assinado_cpf == CPF_TESTE
+        assert assinado.assinado_ip == "10.0.0.1" and len(assinado.assinatura_hash) == 64 and assinado.assinado_em
+        with pytest.raises(ValueError, match="já foi assinado"):
+            DC.assinar_simples(env, doc, nome="Maria da Silva Teste", cpf=CPF_TESTE, aceito=True)
+
+
+def test_assinatura_exige_aceite_nome_e_cpf(make_env):
+    from mooduo.addons.mooduo_petshop import documentos as DC
+
+    with make_env("A") as env:
+        doc = DC.emitir(env, _termo(env), _tutor(env), None)
+        with pytest.raises(ValueError, match="concorda"):
+            DC.assinar_simples(env, doc, nome="Maria da Silva", cpf=CPF_TESTE, aceito=False)
+        with pytest.raises(ValueError, match="nome completo"):
+            DC.assinar_simples(env, doc, nome="Ma", cpf=CPF_TESTE, aceito=True)
+        with pytest.raises(ValueError, match="11 números"):
+            DC.assinar_simples(env, doc, nome="Maria da Silva", cpf="123", aceito=True)
+
+
+def test_texto_alterado_depois_aparece_na_conferencia(make_env):
+    from mooduo.addons.mooduo_petshop import documentos as DC
+
+    with make_env("A") as env:
+        doc = DC.emitir(env, _termo(env), _tutor(env), None)
+        env.conn.execute("UPDATE petshop_documento SET texto = texto || ' alterado' WHERE id = %s", (doc.id,))
+        assert not DC.conferir(env["petshop.documento"].browse([doc.id]))
+
+
+def test_gov_br_nao_assina_sem_credenciais(make_env):
+    from mooduo.addons.mooduo_petshop import documentos as DC
+
+    with make_env("A") as env:
+        doc = DC.emitir(env, _termo(env), _tutor(env), None)
+        with pytest.raises(DC.GovBrNaoConfigurado):
+            DC.assinar_govbr(env, doc)
+
+
+def test_pagina_publica_de_assinatura(make_env, monkeypatch):
+    from contextlib import contextmanager
+
+    from fastapi.testclient import TestClient
+
+    import mooduo.web.petshop_web as PW
+    from mooduo.addons.mooduo_petshop import documentos as DC
+    from mooduo.web.app import app
+
+    with make_env("A") as env:
+        doc = DC.emitir(env, _termo(env), _tutor(env), None)
+        cid = env.company_id
+        codigo = env["petshop.documento"].browse([doc.id]).codigo
+
+        @contextmanager
+        def mesmo_ambiente(_cid):                      # o teste usa a transação dele; a rota lê o mesmo ambiente
+            yield env
+
+        monkeypatch.setattr(PW, "_publica_empresa", mesmo_ambiente)
+        with TestClient(app) as c:
+            h = c.get(f"/petshop/assinar/{cid}/{codigo}")
+            assert h.status_code == 200 and "Assinar" in h.text and "concordo" in h.text
+            r = c.post(f"/petshop/assinar/{cid}/{codigo}", data={"nome": "Maria da Silva Teste", "cpf": CPF_TESTE, "aceito": "on"})
+            assert r.status_code == 200 and "Assinado em" in r.text
+            assert c.get(f"/petshop/assinar/{cid}/codigo-que-nao-existe").status_code == 404
+
+
+def test_formularios_de_termo_e_emissao(make_env):
+    from fastapi.testclient import TestClient
+
+    from mooduo.web.app import app
+
+    with make_env("A") as env:
+        tutor = _tutor(env)
+        with TestClient(app) as c:
+            c.post("/login", data={"login": "admin", "senha": "19980618"})
+            r = c.post("/petshop/termos", data={"nome": "Termo teste form", "categoria": "termo",
+                                                "texto": "Eu, {cliente}, autorizo."}, follow_redirects=False)
+            assert r.status_code == 303
+            termo = env["petshop.termo"].search(Filter.eq("nome", "Termo teste form"), limit=1)
+            assert termo and "{cliente}" in termo.texto
+            # emissão pelo formulário: a empresa do administrador de teste pode não ser a de "make_env"; o tutor precisa ser visível
+            r = c.post("/petshop/documentos/emitir", data={"termo_id": str(termo.id), "tutor_id": str(tutor.id)}, follow_redirects=False)
+            assert r.status_code == 303

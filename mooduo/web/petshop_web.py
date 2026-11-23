@@ -80,6 +80,20 @@ def avisos_pagina(request: Request):
     return render(request, "petshop_avisos.html", ctx, avisos=lista)
 
 
+def _folha(env, cid, d, codigo: str) -> dict:
+    """O que a folha A4 mostra: a empresa, a data de emissão, o local e os dados de quem assinou."""
+    from ..addons.mooduo_petshop import documentos as DC
+
+    emp = env["core.company"].browse([cid])
+    empresa = (emp.nome_fantasia or emp.razao_social or "") if emp else ""
+    local = (getattr(emp, "municipio", "") or "") if emp else ""
+    emitido = d.criado_em.strftime("%d/%m/%Y") if d.criado_em else ""
+    return {"doc": {"nome": d.nome, "texto": d.texto or "", "estado": d.estado, "assinado_em": d.assinado_em,
+                    "assinado_nome": d.assinado_nome or "", "assinado_cpf": d.assinado_cpf or "",
+                    "prova": d.assinatura_hash or "", "hash": d.hash_texto or ""},
+            "empresa": empresa, "local": local, "emitido": emitido, "cid": cid, "codigo": codigo, "erro": None}
+
+
 # ---------------------------------------------------------------- termos e documentos (com assinatura)
 def _publica_empresa(cid):
     from .. import db
@@ -170,9 +184,7 @@ def assinar_pagina(request: Request, cid: uuid.UUID, codigo: str):
         if not doc:
             return HTMLResponse("Link inválido.", status_code=404)
         d = env["petshop.documento"].browse([doc.id])
-        return render(request, "petshop_assinar.html", None, doc={"nome": d.nome, "texto": d.texto, "estado": d.estado,
-                                                                  "assinado_em": d.assinado_em, "prova": d.assinatura_hash or "",
-                                                                  "hash": d.hash_texto or ""}, cid=cid, codigo=codigo, erro=None)
+        return render(request, "petshop_assinar.html", None, **_folha(env, cid, d, codigo))
 
 
 @router.post("/petshop/assinar/{cid}/{codigo}", response_class=HTMLResponse)
@@ -194,6 +206,4 @@ async def assinar_enviar(request: Request, cid: uuid.UUID, codigo: str):
         except ValueError as exc:
             erro = str(exc)
             d = env["petshop.documento"].browse([doc.id])
-        return render(request, "petshop_assinar.html", None, doc={"nome": d.nome, "texto": d.texto, "estado": d.estado,
-                                                                  "assinado_em": d.assinado_em, "prova": d.assinatura_hash or "",
-                                                                  "hash": d.hash_texto or ""}, cid=cid, codigo=codigo, erro=erro)
+        return render(request, "petshop_assinar.html", None, **{**_folha(env, cid, d, codigo), "erro": erro})

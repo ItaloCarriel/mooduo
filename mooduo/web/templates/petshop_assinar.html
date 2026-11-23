@@ -1,24 +1,106 @@
-{% extends "base.html" %}
-{% block title %}Assinar: {{ doc.nome }}{% endblock %}
-{% block body_class %}o-login-page cl-pagina{% endblock %}
-{% block content %}
-<main class="pet-assinar">
-  <h1>{{ doc.nome }}</h1>
-  {% if doc.estado == 'assinado' %}
-    <div class="mesa-aviso"><b>Assinado em {{ doc.assinado_em.strftime('%d/%m/%Y às %H:%M') if doc.assinado_em else '' }}.</b>
-      Guardamos a prova desta assinatura: <span class="mono">{{ doc.prova[:16] }}…</span></div>
-  {% endif %}
-  <article class="pet-texto">{{ doc.texto }}</article>
-  <p class="o-muted mono">Conferência do texto (SHA-256): {{ doc.hash[:16] }}…</p>
-  {% if erro %}<p class="o-alert o-alert-err">{{ erro }}</p>{% endif %}
-  {% if doc.estado == 'pendente' %}
-  <form method="post" action="/petshop/assinar/{{ cid }}/{{ codigo }}" class="pet-form">
-    <label>Nome completo<input name="nome" required minlength="5" autocomplete="name"></label>
-    <label>CPF<input name="cpf" required inputmode="numeric" autocomplete="off" placeholder="000.000.000-00"></label>
-    <label class="pet-aceite"><input type="checkbox" name="aceito" required> Li o documento e concordo com o texto acima.</label>
-    <p class="o-muted">Ao assinar, guardamos seu nome, CPF, data e hora, o endereço de internet e o navegador usados, e a conferência do texto.</p>
-    <button class="o-btn o-btn-primary" type="submit">Assinar</button>
-  </form>
-  {% endif %}
-</main>
-{% endblock %}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Assinar: {{ doc.nome }}</title>
+  <style>
+    :root { --mesa: #e9ebef; --folha: #ffffff; --tinta: #1b1f24; --cinza: #5f6670; --linha: #c9ced6; --pri: #0b6b57; --ok: #0b6b57; --err: #b42318; }
+    @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --mesa: #0f1215; --folha: #ffffff; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--mesa); color: var(--tinta); font-family: "Times New Roman", Georgia, "Liberation Serif", serif; }
+    .mesa { padding: 24px 12px 48px; }
+    /* A4: 210 x 297 mm, margens de 2,5 cm; no celular a folha ocupa a largura da tela */
+    .folha { background: var(--folha); width: 210mm; min-height: 297mm; margin: 0 auto; padding: 22mm 22mm 20mm; box-shadow: 0 2px 10px rgba(0,0,0,.18), 0 0 0 1px rgba(0,0,0,.05); display: flex; flex-direction: column; }
+    .cabecalho { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1.5px solid var(--tinta); padding-bottom: 8px; margin-bottom: 22px; font-family: Arial, Helvetica, sans-serif; }
+    .cabecalho .empresa { font-weight: 700; font-size: 13px; text-transform: uppercase; letter-spacing: .03em; }
+    .cabecalho .sub { font-size: 11px; color: var(--cinza); }
+    .cabecalho .num { font-size: 11px; color: var(--cinza); text-align: right; }
+    h1 { font-size: 17px; text-align: center; text-transform: uppercase; letter-spacing: .04em; margin: 4px 0 20px; font-weight: 700; }
+    .corpo { font-size: 13.5px; line-height: 1.6; text-align: justify; white-space: pre-wrap; flex: 1; }
+    .local-data { margin: 26px 0 8px; font-size: 13.5px; }
+    .assinatura { margin-top: 26px; display: grid; gap: 18px; }
+    .campo { display: grid; grid-template-columns: 1fr; gap: 2px; font-size: 13px; }
+    .campo .rotulo { font-family: Arial, Helvetica, sans-serif; font-size: 11px; color: var(--cinza); text-transform: uppercase; letter-spacing: .03em; }
+    .campo input[type=text] { font: inherit; font-size: 15px; border: 0; border-bottom: 1px solid var(--tinta); padding: 6px 2px; background: transparent; color: var(--tinta); width: 100%; border-radius: 0; }
+    .campo input[type=text]:focus { outline: 2px solid #9bd3c3; outline-offset: 2px; }
+    .linha-assinatura { border-top: 1px solid var(--tinta); margin-top: 52px; padding-top: 4px; font-size: 12px; text-align: center; font-family: Arial, Helvetica, sans-serif; color: var(--cinza); }
+    .aceite { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; }
+    .aceite input { width: 16px; height: 16px; margin-top: 3px; accent-color: var(--pri); }
+    .botao { font-family: Arial, Helvetica, sans-serif; font-weight: 700; font-size: 15px; min-height: 48px; border: 0; border-radius: 6px; background: var(--pri); color: #fff; padding: 0 24px; cursor: pointer; margin-top: 10px; align-self: center; }
+    .erro { color: var(--err); font-family: Arial, Helvetica, sans-serif; font-size: 13px; border: 1px solid var(--err); padding: 10px 12px; border-radius: 6px; margin-bottom: 14px; }
+    .assinado-faixa { border: 2px solid var(--ok); color: var(--ok); font-family: Arial, Helvetica, sans-serif; text-align: center; padding: 10px; margin: 0 0 18px; border-radius: 6px; font-size: 13px; }
+    .assinado-faixa b { font-size: 15px; letter-spacing: .04em; text-transform: uppercase; }
+    .rodape { margin-top: 26px; border-top: 1px solid var(--linha); padding-top: 6px; font-family: Arial, Helvetica, sans-serif; font-size: 9.5px; color: var(--cinza); word-break: break-all; }
+    .rodape p { margin: 2px 0; }
+    /* celular: a folha ocupa a tela, sem a largura fixa do papel */
+    @media (max-width: 820px) {
+      .folha { width: 100%; min-height: 0; padding: 22px 18px 18px; box-shadow: none; }
+      .mesa { padding: 0; background: var(--folha); }
+      body { background: var(--folha); }
+      .corpo { font-size: 15px; }
+      .campo input[type=text] { font-size: 17px; min-height: 44px; }
+      .botao { width: 100%; min-height: 52px; }
+    }
+    @media print { body, .mesa { background: #fff; } .folha { box-shadow: none; width: 100%; padding: 0; } .assinatura, .botao, .aceite { display: none; } }
+  </style>
+</head>
+<body>
+<div class="mesa">
+  <article class="folha">
+    <header class="cabecalho">
+      <div>
+        <div class="empresa">{{ empresa }}</div>
+        <div class="sub">Documento para assinatura eletrônica</div>
+      </div>
+      <div class="num">Emitido em {{ emitido }}<br>Código {{ codigo[:8] }}</div>
+    </header>
+
+    <h1>{{ doc.nome }}</h1>
+
+    {% if doc.estado == 'assinado' %}
+      <div class="assinado-faixa">
+        <b>Documento assinado</b><br>
+        em {{ doc.assinado_em.strftime('%d/%m/%Y às %H:%M') if doc.assinado_em else '' }}
+      </div>
+    {% endif %}
+
+    {% if erro %}<div class="erro">{{ erro }}</div>{% endif %}
+
+    <div class="corpo">{{ doc.texto }}</div>
+
+    <p class="local-data">{{ local }}, {{ emitido }}.</p>
+
+    {% if doc.estado == 'pendente' %}
+    <form class="assinatura" method="post" action="/petshop/assinar/{{ cid }}/{{ codigo }}">
+      <label class="campo">
+        <span class="rotulo">Nome completo do responsável</span>
+        <input type="text" name="nome" required minlength="5" autocomplete="name">
+      </label>
+      <label class="campo">
+        <span class="rotulo">CPF</span>
+        <input type="text" name="cpf" required inputmode="numeric" autocomplete="off" placeholder="000.000.000-00">
+      </label>
+      <label class="aceite">
+        <input type="checkbox" name="aceito" required>
+        <span>Li o documento e concordo com o texto acima.</span>
+      </label>
+      <button class="botao" type="submit">Assinar documento</button>
+    </form>
+    {% else %}
+      <div class="assinatura">
+        <div class="campo"><span class="rotulo">Nome</span><span>{{ doc.assinado_nome }}</span></div>
+        <div class="campo"><span class="rotulo">CPF</span><span>{{ doc.assinado_cpf }}</span></div>
+      </div>
+      <div class="linha-assinatura">Assinatura eletrônica</div>
+    {% endif %}
+
+    <footer class="rodape">
+      <p>Conferência do texto (SHA-256): {{ doc.hash }}</p>
+      {% if doc.prova %}<p>Prova da assinatura (SHA-256): {{ doc.prova }}</p>{% endif %}
+      <p>Assinatura eletrônica simples, nos termos da Lei 14.063/2020. Mantida a prova: data e hora, endereço de internet, navegador e conferência do texto.</p>
+    </footer>
+  </article>
+</div>
+</body>
+</html>

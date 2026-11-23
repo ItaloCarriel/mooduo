@@ -315,7 +315,7 @@ def test_pagina_publica_de_assinatura(make_env, monkeypatch):
             h = c.get(f"/petshop/assinar/{cid}/{codigo}")
             assert h.status_code == 200 and "Assinar" in h.text and "concordo" in h.text
             r = c.post(f"/petshop/assinar/{cid}/{codigo}", data={"nome": "Maria da Silva Teste", "cpf": CPF_TESTE, "aceito": "on"})
-            assert r.status_code == 200 and "Assinado em" in r.text
+            assert r.status_code == 200 and "Documento assinado" in r.text
             assert c.get(f"/petshop/assinar/{cid}/codigo-que-nao-existe").status_code == 404
 
 

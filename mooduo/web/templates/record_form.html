@@ -5,10 +5,10 @@
 {% set is_new = R.is_new %}
 <div class="o-control-panel">
   <div class="o-cp-left">
-    {{ ui.breadcrumbs((crumb_origem if crumb_origem and cfg.base == '/financeiro/movimentos' else [(cfg.title, cfg.base)]) + [('Novo' if is_new else record.display_name, None)]) }}
+    {{ ui.breadcrumbs((crumb_origem if crumb_origem and cfg.base == '/financeiro/movimentos' else [(cfg.title, cfg.base ~ app_qs)]) + [('Novo' if is_new else record.display_name, None)]) }}
     <div class="o-form-buttons" data-form-buttons>
       <button type="submit" form="record-form" class="o-btn o-btn-primary" data-loading-text="Salvando…">Salvar</button>
-      <a class="o-btn o-btn-secondary" href="{{ cfg.base if is_new else cfg.base ~ '/' ~ record.id }}">Descartar</a>
+      <a class="o-btn o-btn-secondary" href="{{ (cfg.base ~ app_qs) if is_new else (cfg.base ~ '/' ~ record.id ~ app_qs) }}">Descartar</a>
     </div>
     {% if not is_new and bound_actions %}
     <details class="o-dropdown o-action-menu">

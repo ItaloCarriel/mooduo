@@ -123,4 +123,49 @@
       </xpath>
     </data>
   </view>
+  <!-- Atendimento do pet (banho e tosa, consulta): sem campos de veículo nem de equipamento, em qualquer empresa.
+       A regra de ramo do Serviços continua valendo; o tipo da OS soma a ela. -->
+  <view id="mooduo_petshop.ordem_form_atendimento" model="svc.ordem" type="form" priority="40" inherit="mooduo_service.ordem_form"
+        name="Ordem do pet: sem campos de veículo ou equipamento">
+    <data>
+      <field name="atende" position="attributes">
+        <attribute name="invisible">ramo == 'petshop' or tipo_codigo == 'petshop' or tipo_codigo == 'consulta'</attribute>
+      </field>
+      <field name="servico_campo" position="attributes">
+        <attribute name="invisible">ramo == 'petshop' or tipo_codigo == 'petshop' or tipo_codigo == 'consulta'</attribute>
+      </field>
+      <page name="veiculo" position="attributes">
+        <attribute name="invisible">ramo in ('assistencia', 'petshop') or tipo_codigo == 'petshop' or tipo_codigo == 'consulta'</attribute>
+      </page>
+      <page name="equipamento" position="attributes">
+        <attribute name="invisible">ramo in ('oficina', 'petshop') or tipo_codigo == 'petshop' or tipo_codigo == 'consulta'</attribute>
+      </page>
+      <page name="selo" position="attributes">
+        <attribute name="invisible">ramo == 'petshop' or tipo_codigo == 'petshop' or tipo_codigo == 'consulta'</attribute>
+      </page>
+      <page name="nota" position="attributes">
+        <attribute name="invisible">ramo == 'petshop' or tipo_codigo == 'petshop' or tipo_codigo == 'consulta'</attribute>
+      </page>
+      <!-- abas de oficina: selo e Inmetro, checklist do veículo, recebimento e execução mecânica -->
+      <page name="checklist" position="attributes">
+        <attribute name="invisible">tipo_codigo == 'petshop' or tipo_codigo == 'consulta'</attribute>
+      </page>
+      <page name="recebimento" position="attributes">
+        <attribute name="invisible">tipo_codigo == 'petshop' or tipo_codigo == 'consulta'</attribute>
+      </page>
+      <page name="execucao" position="attributes">
+        <attribute name="invisible">tipo_codigo == 'petshop' or tipo_codigo == 'consulta'</attribute>
+      </page>
+      <!-- aba Ativo: marca, modelo e ano são de veículo; o pet tem espécie, raça, porte e nascimento -->
+      <xpath expr="//page[@name='ativo']//field[@name='marca']" position="attributes">
+        <attribute name="invisible">tipo_codigo == 'petshop' or tipo_codigo == 'consulta'</attribute>
+      </xpath>
+      <xpath expr="//page[@name='ativo']//field[@name='modelo']" position="attributes">
+        <attribute name="invisible">tipo_codigo == 'petshop' or tipo_codigo == 'consulta'</attribute>
+      </xpath>
+      <xpath expr="//page[@name='ativo']//field[@name='ano']" position="attributes">
+        <attribute name="invisible">tipo_codigo == 'petshop' or tipo_codigo == 'consulta'</attribute>
+      </xpath>
+    </data>
+  </view>
 </mooduo>

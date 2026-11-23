@@ -819,13 +819,13 @@ def _pessoa_tela(request: Request, model: str, rec=None):
 
 
 def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None, defaults=None,
-              xml_id=None, form_action=None) -> dict:
+              xml_id=None, form_action=None, app_qs: str = "") -> dict:
     cfg = config_for(model)
     cls = registry.get(model)
     names = {c["id"]: c["nome"] for c in ctx["companies"]}
     root, _p, _e = V.resolve(env.conn, model, "form", xml_id=xml_id)
     if form_action is None:
-        form_action = cfg["base"] if rec is None else f"{cfg['base']}/{rec.id}"
+        form_action = (cfg["base"] if rec is None else f"{cfg['base']}/{rec.id}") + app_qs
     row = dict(rec._records[0]) if rec else dict(defaults or {})
     if cfg.get("row_extra"):
         row = {**cfg["row_extra"](env, rec), **row}
@@ -867,6 +867,7 @@ def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None
     data = {"cfg": cfg, "R": R, "form_arch": root, "record": rec, "error": error, "header_buttons": header,
             "flow_buttons": flow, "bound_actions": _bound(env, model), "has_sync": "sync_status" in cls._fields, "log": [],
             "form_action": form_action,
+            "app_qs": app_qs,
             "devtools": devtools.contexto(model, rec=rec, view=_p, vtype="form", exts=_e)}
     if rec:
         data["log"] = record_log(env, model, rec.id, names)
@@ -888,6 +889,15 @@ def _defaults(ctx, env, model: str) -> dict:
     for f in cls._f_company_dep:
         out[f.name] = f.get_default(env)
     return out
+
+
+def _app_qs(request: Request) -> str:
+    """?app=<módulo> que a tela de registro mantém: o da própria URL ou o módulo de origem da sessão (no registro)."""
+    import re as _re
+    app = request.query_params.get("app") or ""
+    if not app and _re.search(r"/[0-9a-f]{8}-[0-9a-f]{4}-", request.url.path):
+        app = request.session.get("app_origem") or ""
+    return f"?app={app}" if app else ""
 
 
 def _com_embed(url: str | None, embed: bool) -> str | None:
@@ -934,7 +944,7 @@ def form_new(request: Request, model: str):
             campo = _nome_campo(registry.get(model)) if nome_q else None
             if campo:
                 defaults[campo] = nome_q[:200]
-        data = _form_ctx(env, ctx, model, None, defaults=defaults, xml_id=xml_id, form_action=action)
+        data = _form_ctx(env, ctx, model, None, defaults=defaults, xml_id=xml_id, form_action=action, app_qs=_app_qs(request))
         if embed:
             data["form_action"] = _com_embed(data["form_action"], True)
             return render(request, "rel_embed.html", ctx, **data)
@@ -955,7 +965,7 @@ def form_open(request: Request, model: str, rid: uuid.UUID):
         if cfg.get("antes_form"):
             cfg["antes_form"](env)
         xml_id, _tipo, action = _pessoa_tela(request, model, rec)
-        data = _form_ctx(env, ctx, model, rec, tab=request.query_params.get("tab"), xml_id=xml_id, form_action=action)
+        data = _form_ctx(env, ctx, model, rec, tab=request.query_params.get("tab"), xml_id=xml_id, form_action=action, app_qs=_app_qs(request))
         if request.query_params.get("embed") == "1":     # aberto pela seta de um campo: só o formulário, numa janela
             data["form_action"] = _com_embed(data["form_action"], True)
             return render(request, "rel_embed.html", ctx, **data)
@@ -1010,7 +1020,7 @@ async def form_create(request: Request, model: str):
         xml_id, _tipo, action = _pessoa_tela(request, model)
         with env_of(ctx) as env:
             data = _form_ctx(env, ctx, model, None, submitted=submitted, error=msg, defaults={},
-                             xml_id=xml_id, form_action=action)
+                             xml_id=xml_id, form_action=action, app_qs=_app_qs(request))
             if embed:
                 data["form_action"] = _com_embed(data["form_action"], True)
                 return render(request, "rel_embed.html", ctx, **data)
@@ -1083,7 +1093,7 @@ async def form_save(request: Request, model: str, rid: uuid.UUID):
                 toast(request, "error", msg)
                 return RedirectResponse(cfg["base"], status_code=303)
             xml_id, _tipo, action = _pessoa_tela(request, model, rec)
-            data = _form_ctx(env, ctx, model, rec, submitted=submitted, error=msg, xml_id=xml_id, form_action=action)
+            data = _form_ctx(env, ctx, model, rec, submitted=submitted, error=msg, xml_id=xml_id, form_action=action, app_qs=_app_qs(request))
             if embed:
                 data["form_action"] = _com_embed(data["form_action"], True)
                 return render(request, "rel_embed.html", ctx, **data)

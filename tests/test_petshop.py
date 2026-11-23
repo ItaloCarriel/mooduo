@@ -186,3 +186,22 @@ def test_tela_de_avisos_abre(make_env):
         c.post("/login", data={"login": "admin", "senha": "19980618"})
         r = c.get("/petshop/avisos")
         assert r.status_code == 200 and "Avisos do dia" in r.text
+
+
+
+def test_grade_sem_tile_servicos_quando_ramo_e_petshop(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    import mooduo.web.app as W
+
+    original = W.company_setting
+
+    def ramo(ctx, key):
+        return "petshop" if key == "servicos.tipo_padrao" else original(ctx, key)
+
+    monkeypatch.setattr(W, "company_setting", ramo)
+    with TestClient(W.app) as c:
+        c.post("/login", data={"login": "admin", "senha": "19980618"})
+        home = c.get("/").text
+        assert "Pet shop" in home
+        assert 'href="/servicos"' not in home                        # o tile de oficina some na grade (o seletor de empresas pode citar o segmento)

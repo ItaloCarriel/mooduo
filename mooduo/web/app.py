@@ -448,6 +448,9 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
         _tz.set(company_setting(ctx, "geral.fuso") or "America/Manaus")
         with db.init_pool().connection() as conn:
             data["apps"] = apps_for(installed_modules(conn), conn)
+            if "mooduo_petshop" in installed_modules(conn) and company_setting(ctx, "servicos.tipo_padrao") == "petshop":
+                # pet shop: o tile Serviços (oficina) não aparece; o módulo continua existindo por trás do pet shop
+                data["apps"] = [x for x in data["apps"] if x["key"] != "servicos"]
             data["apps"] = _restringir_apps(conn, ctx["user"]["id"], data["apps"])
         if company_setting(ctx, "entrada.habilitar_conferencia") is False:
             for a in data["apps"]:
@@ -1768,6 +1771,15 @@ def modulo_instalar(request: Request, name: str):
     with db.init_pool().connection() as conn:
         rotulos = {m["name"]: m["display_name"] for m in module_overview(conn, settings.addons_path)}
     nomes = ", ".join(rotulos.get(n, n) for n in novos) or rotulos.get(name, name)
+    if name == "mooduo_petshop":                       # ramo vazio vira pet shop: a empresa usa os menus de banho e tosa
+        try:
+            with env_of(ctx) as env:
+                from ..addons.mooduo_settings.models import set_values
+
+                if not company_setting(ctx, "servicos.tipo_padrao"):
+                    set_values(env, {"servicos.tipo_padrao": "petshop"})
+        except Exception:  # noqa: BLE001 — a instalação já está feita; o ramo pode ser ajustado em Configurações
+            log.warning("ramo do pet shop não definido", exc_info=True)
     toast(request, "success", f"Instalado: {nomes}.")
     alvo = next((a for a in APPS if a.get("module") == name and a.get("href")), None)
     return RedirectResponse(alvo["href"] if alvo else "/modulos", status_code=303)

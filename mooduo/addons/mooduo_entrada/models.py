@@ -337,3 +337,6 @@ class ConferenciaItem(_Empresa):
     unidade = fields.Char("Unidade")
     qtd_nota = fields.Numeric("Quantidade da NF-e", digits=(16, 4), required=True)
     qtd_contada = fields.Numeric("Quantidade contada", digits=(16, 4))
+
+from .lotes import lote_hook as _lote_hook  # noqa: E402  (regra de lote de medicamentos e vacinas)
+Movimento._vals_hooks.append(_lote_hook)

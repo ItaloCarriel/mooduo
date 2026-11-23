@@ -117,5 +117,14 @@ def avisos(env, dias: int = 30) -> list[dict]:
         out.append({"tipo": "aniversario", "data": prox, "pet": pet.nome, "cliente": _nome_cliente(env, cliente),
                     "titulo": "Aniversário do pet", "texto": texto, "link": _link_whatsapp(tel, texto), "atrasada": False})
 
+    if "estoque.movimento" in env:                 # medicamento e vacina com lote (módulo de estoque/entrada)
+        from ..mooduo_entrada import lotes as LT
+        for item in LT.vencendo(env, dias):
+            out.append({"tipo": "lote", "data": item["validade"], "pet": "", "cliente": "",
+                        "titulo": f"{item['produto']}: lote {item['lote']} vence",
+                        "texto": f"{item['produto']}: lote {item['lote']}, saldo {item['saldo']}, "
+                                 f"vence em {item['validade'].strftime('%d/%m/%Y')}",
+                        "link": "", "atrasada": item["validade"] < hoje})
+
     out.sort(key=lambda a: (a["data"], a["tipo"]))
     return out

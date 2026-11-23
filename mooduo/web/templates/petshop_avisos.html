@@ -17,7 +17,7 @@
         <td>{{ a.titulo }}</td>
         <td>{{ a.pet }}</td>
         <td>{{ a.cliente }}</td>
-        <td>{% if a.link %}<a class="o-btn o-btn-secondary" href="{{ a.link }}" target="_blank" rel="noopener">Abrir no WhatsApp</a>{% else %}<span class="o-muted">sem telefone do tutor</span>{% endif %}</td>
+        <td>{% if a.link %}<a class="o-btn o-btn-secondary" href="{{ a.link }}" target="_blank" rel="noopener">Abrir no WhatsApp</a>{% elif a.tipo == 'lote' %}<span class="o-muted">aviso interno</span>{% else %}<span class="o-muted">sem telefone do tutor</span>{% endif %}</td>
       </tr>
     {% endfor %}
     </tbody>

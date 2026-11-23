@@ -378,6 +378,7 @@
               </group>
               <group name="op_controles" string="Controles">
                 <field name="controla_validade" />
+                <field name="controla_lote" />
                 <field name="controla_serie" />
                 <field name="agrotoxico" />
                 <field name="nao_desconta_ordem_servico" />

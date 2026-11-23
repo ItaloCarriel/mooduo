@@ -280,6 +280,8 @@ CAMPOS: list[tuple] = [
     ("Opções Sim/Não", "Situação", "Data em que ficou inativo", "inativo_desde",
      F.Datetime("Inativo desde", readonly=True)),
     ("Opções Sim/Não", "Controles", "Controla validade", "controla_validade", B("Controla validade")),
+    ("Opções Sim/Não", "Controles", "Controla lote", "controla_lote",
+     B("Controla lote", help="Medicamento ou vacina: a entrada exige lote e validade, e a saída usa o lote que vence primeiro.")),
     ("Opções Sim/Não", "Controles", "Controla série", "controla_serie", B("Controla número de série")),
     ("Opções Sim/Não", "Venda", "Permite alterar descrição na venda", "permite_alterar_descricao",
      B("Permite mudar a descrição na venda")),

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Banho e tosa{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left"><a class="o-btn o-btn-primary" href="/servicos/novo">Novo atendimento</a>{{ ui.breadcrumbs([('Banho e tosa', None)]) }}</div>
+  <div class="o-cp-center"></div>
+  <div class="o-cp-right"></div>
+</div>
+<div class="o-content">
+  {% if colunas %}
+  <div class="o-kanban-grouped">
+    {% for sit, cards in colunas.items() %}
+    <section class="o-kanban-group"><header><b>{{ sit }}</b> <span class="o-count">{{ cards|length }}</span></header>
+      {% for c in cards %}
+      <a class="o-kanban-record" href="/servicos/{{ c.id }}"><div class="o-k-title">{{ c.nome }}</div><div class="o-k-sub">{{ c.cliente }}</div>{% if c.observacoes %}<div class="o-k-line o-muted">{{ c.observacoes }}</div>{% endif %}</a>
+      {% endfor %}
+    </section>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="o-muted">Nenhum atendimento de banho e tosa ainda.</p>
+  {% endif %}
+</div>
+{% endblock %}

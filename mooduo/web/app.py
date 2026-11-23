@@ -856,9 +856,9 @@ APPS: list[dict] = [
                         ("Grupos de modificadores", "/restaurante/modificadores"),
                         ("Áreas do salão", "/restaurante/areas"), ("Mesas", "/restaurante/mesas"),
                         ("QR das mesas", "/restaurante/qr-das-mesas")])]},
-    {"key": "petshop", "name": "Pet shop", "href": "/servicos/ativos", "module": "mooduo_petshop", "prefixes": ("/petshop",),
-     "menus": [("Pets", "/servicos/ativos"), ("Pacotes", "/petshop/pacotes"), ("Pacotes vendidos", "/petshop/vendas"), ("Avisos do dia", "/petshop/avisos"),
-               ("Agenda do banho e tosa", "/servicos/agenda"), ("Ordens de serviço", "/servicos")]},
+    {"key": "petshop", "name": "Pet shop", "href": "/petshop/pets", "module": "mooduo_petshop", "prefixes": ("/petshop",),
+     "menus": [("Pets", "/petshop/pets"), ("Banho e tosa", "/petshop/atendimentos"), ("Pacotes", "/petshop/pacotes"),
+               ("Pacotes vendidos", "/petshop/vendas"), ("Avisos do dia", "/petshop/avisos")]},
     {"key": "servicos", "name": "Serviços", "href": "/servicos", "module": "mooduo_service",
      "prefixes": ("/servicos",), "menus": [
          ("Ordens de serviço", "/servicos"),

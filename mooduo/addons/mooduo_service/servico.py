@@ -202,10 +202,10 @@ def _criar_preset(env, codigo: str) -> None:
     ativo_tipo = Ativo.search(Filter.eq("codigo", ativo_cod), limit=1)
     if not ativo_tipo:
         _c, a_nome, rotulo, atributos = next(x for x in PRESETS_ATIVO if x[0] == ativo_cod)
-        ativo_tipo = Ativo.create({"codigo": ativo_cod, "nome": a_nome, "identificador_rotulo": rotulo})
+        ativo_tipo = Ativo.create({"codigo": ativo_cod, "nome": a_nome, "identificador_rotulo": rotulo, "shared": True})
         for i, (chave, rot, tipo, obrig, opcoes) in enumerate(atributos, start=1):
             Atr.create({"tipo_id": ativo_tipo.id, "sequencia": i * 10, "chave": chave, "rotulo": rot, "tipo": tipo,
-                        "obrigatorio": obrig, "opcoes": opcoes or None})
+                        "obrigatorio": obrig, "opcoes": opcoes or None, "shared": True})
     tipo = Tipo.create({"codigo": codigo, "nome": nome, "tipo_ativo_id": ativo_tipo.id, "exige_ativo": exige,
                         "exige_checklist": check, "exige_aprovacao": aprov, "validade_orcamento_dias": validade,
                         "baixa_estoque": baixa, "usa_comissao": comis, "prazo_dias": prazo,

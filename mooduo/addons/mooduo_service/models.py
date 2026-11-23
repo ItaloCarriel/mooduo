@@ -277,7 +277,15 @@ class VeiculoKm(_Empresa):
     quilometragem = fields.Integer("Quilometragem", required=True)
 
 
-class AtivoTipo(_Empresa):
+class _Padrao(Model):
+    """Cadastro padrão: sem empresa vale para todas (tipos de ativo e atributos do sistema); com empresa, só para ela."""
+
+    _company_shareable = True
+    company_id = fields.Many2one("core.company", "Empresa", help="Vazio = padrão do sistema, vale para todas as empresas.")
+    shared = fields.Boolean("Padrão do sistema", generated=True)
+
+
+class AtivoTipo(_Padrao):
     """Tipo de ativo atendido (Veículo, Aparelho, Pet…): define o rótulo do identificador e os atributos próprios."""
 
     _name = "svc.ativo_tipo"
@@ -292,7 +300,7 @@ class AtivoTipo(_Empresa):
     atributo_ids = fields.One2many("svc.ativo_atributo", "tipo_id", "Atributos", editable=True)
 
 
-class AtivoAtributo(_Empresa):
+class AtivoAtributo(_Padrao):
     """Um atributo próprio do tipo de ativo (ex.: Espécie do pet, Cor do veículo)."""
 
     _name = "svc.ativo_atributo"

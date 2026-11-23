@@ -7,7 +7,7 @@ A foto é reduzida no envio (1024 px, JPEG) para o banco e as listas não ficare
 from __future__ import annotations
 
 import io
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal
 
 from mooduo import clock
@@ -136,7 +136,14 @@ def _historico_do_pet(rec):
         itens.append((momento, "termo", quando, nome or "Termo", situ))
     if not itens:
         return ""
-    itens.sort(key=lambda i: i[0] or datetime.min, reverse=True)
+    def momento(v):  # data, data-hora com ou sem fuso: tudo vira datetime com fuso (UTC) para ordenar
+        if v is None:
+            v = datetime.min
+        elif not isinstance(v, datetime):
+            v = datetime.combine(v, datetime.min.time())
+        return v if v.tzinfo else v.replace(tzinfo=timezone.utc)
+
+    itens.sort(key=lambda i: momento(i[0]), reverse=True)
     return chr(10).join(f"{tipo}|{limpa(quando)}|{limpa(titulo)}|{limpa(situ)}"
                         for _m, tipo, quando, titulo, situ in itens)
 

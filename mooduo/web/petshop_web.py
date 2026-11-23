@@ -8,7 +8,7 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, Form, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 
 from ..orm import Filter
 
@@ -48,44 +48,27 @@ def _ids_banho(env) -> list:
     return [t.id for t in env["svc.tipo"].search(Filter.eq("codigo", "petshop"), limit=20)]
 
 
-@router.get("/petshop/pets", response_class=HTMLResponse)
-def pets_pagina(request: Request, q: str = ""):
-    from ..orm import Filter
+@router.get("/petshop/pets")
+def pets_pagina():
+    """Pets agora é a lista padrão de Ativos, filtrada pelo pet shop."""
+    return RedirectResponse("/servicos/ativos?app=petshop", status_code=303)
 
-    env_of, load_context, render = _web()
+
+@router.get("/petshop/pets/novo")
+def pets_novo(request: Request):
+    """Novo pet: abre o cadastro de ativo já com o tipo Pet."""
+    env_of, load_context, _render = _web()
     ctx = load_context(request)
     with env_of(ctx) as env:
         tipos = _ids_pet(env)
-        pets = []
-        if tipos:
-            for p in env["svc.ativo"].search(Filter.and_(Filter.in_("tipo_id", tipos), Filter.eq("ativo", True)),
-                                             order="nome", limit=1000):
-                atr = p.atributos or {}
-                cliente = p.cliente_id and env["core.parceiro"].browse([p.cliente_id]).nome or ""
-                if _casa(q, [p.nome, cliente, atr.get("especie")]):
-                    pets.append({"id": p.id, "nome": p.nome, "cliente": cliente,
-                                 "especie": atr.get("especie") or "", "peso": p.peso_kg})
-    return render(request, "petshop_pets.html", ctx, pets=pets, q=q)
+    tipo = f"&tipo_id={tipos[0]}" if tipos else ""
+    return RedirectResponse(f"/servicos/ativos/novo?app=petshop{tipo}", status_code=303)
 
 
-@router.get("/petshop/atendimentos", response_class=HTMLResponse)
-def atendimentos_pagina(request: Request, q: str = ""):
-    from ..orm import Filter
-
-    env_of, load_context, render = _web()
-    ctx = load_context(request)
-    with env_of(ctx) as env:
-        tipos = _ids_banho(env)
-        linhas = []
-        if tipos:
-            for o in env["svc.ordem"].search(Filter.and_(Filter.in_("tipo_id", tipos)), order="data_entrada desc", limit=500):
-                situacao = (o.situacao_id and env["svc.situacao"].browse([o.situacao_id]).nome) or "Sem situação"
-                pet = o.ativo_id and env["svc.ativo"].browse([o.ativo_id]).nome or ""
-                cliente = o.parceiro_id and env["core.parceiro"].browse([o.parceiro_id]).nome or ""
-                if _casa(q, [o.nome, pet, cliente, situacao]):
-                    linhas.append({"id": o.id, "nome": o.nome, "pet": pet, "cliente": cliente, "situacao": situacao,
-                                   "entrada": o.data_entrada})
-    return render(request, "petshop_atendimentos.html", ctx, linhas=linhas, q=q)
+@router.get("/petshop/atendimentos")
+def atendimentos_pagina():
+    """Banho e tosa e consultas agora são a lista padrão de ordens de serviço, filtrada pelo pet shop."""
+    return RedirectResponse("/servicos?app=petshop", status_code=303)
 
 
 @router.get("/petshop/avisos", response_class=HTMLResponse)
@@ -274,6 +257,36 @@ def _botoes_pet(rec):
             {"url": base + "/banho", "label": "Registrar banho e tosa", "method": "post"}]
 
 
+def _dominio_pets(request, env):
+    """Lista de Ativos com ?app=petshop: só os pets."""
+    ids = _ids_pet(env) or [uuid.UUID(int=0)]
+    return Filter.in_("tipo_id", ids)
+
+
+def _dominio_banho_consulta(request, env):
+    """Lista de Ordens com ?app=petshop: só banho e tosa e consultas."""
+    ids = _ids_banho(env) or [uuid.UUID(int=0)]
+    return Filter.in_("tipo_id", ids)
+
+
+def _ligar_listas() -> None:
+    """A lista padrão mostra o pet shop com ?app=petshop: busca, filtros e ações do sistema."""
+    from .records import CONFIG, LISTAS_POR_APP
+
+    if "svc.ativo" in CONFIG:
+        CONFIG["svc.ativo"]["prefill"] = tuple(CONFIG["svc.ativo"].get("prefill", ())) + ("tipo_id",)
+    LISTAS_POR_APP["petshop"] = {
+        "svc.ativo": {"cfg": {"title": "Pets", "one": "pet", "plural": "pets", "new_label": "Novo pet",
+                              "create_choices": [("Novo pet", "/petshop/pets/novo")],
+                              "empty_title": "Nenhum pet cadastrado ainda.",
+                              "empty_text": "Cadastre o pet com o tutor para agendar consulta, banho e tosa."},
+                      "dominio": _dominio_pets},
+        "svc.ordem": {"cfg": {"title": "Banho e tosa e consultas",
+                              "create_choices": [("Novo atendimento", "/servicos/novo?app=petshop")]},
+                      "dominio": _dominio_banho_consulta},
+    }
+
+
 def _ligar_botoes() -> None:
     from .records import CONFIG
 
@@ -282,6 +295,7 @@ def _ligar_botoes() -> None:
 
 
 _ligar_botoes()
+_ligar_listas()
 
 
 @router.post("/petshop/pets/{pid}/registrar/{tipo}")

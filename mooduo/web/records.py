@@ -619,9 +619,17 @@ def _app_icon(cfg: dict, model: str) -> Markup:
 
 
 # --------------------------------------------------------------------------- lista
+# app -> modelo -> ajustes da lista padrão (título, botão Novo e domínio). O pet shop usa a lista padrão com ?app=petshop.
+LISTAS_POR_APP: dict = {}
+
+
 def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: str | None, offset: int):
     ctx = load_context(request)
     cfg = config_for(model)
+    app_lista = request.query_params.get("app") or ""
+    ajuste = LISTAS_POR_APP.get(app_lista, {}).get(model)
+    if ajuste:
+        cfg = {**cfg, **ajuste["cfg"]}
     blocked = _admin_block(request, ctx, cfg)
     if blocked:
         return blocked
@@ -656,6 +664,8 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
             dom = Filter.and_(dom, BUSCA.dominio_condicoes(cls, conds_c))
         if cfg.get("extra_domain"):
             dom = Filter.and_(dom, cfg["extra_domain"](request, env))
+        if ajuste and ajuste.get("dominio"):
+            dom = Filter.and_(dom, ajuste["dominio"](request, env))
         if model == "fin.movimento_linha" and ({"contas_pagar", "contas_receber"} & set(f)):
             from ..addons.mooduo_fatura.servico import contas_em_aberto
 
@@ -713,6 +723,8 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
         de = ate = ""
         qual = "entrada"
         search_hidden = {"f": f, "g": g}
+        if ajuste:
+            search_hidden["app"] = app_lista
         pares_s = BUSCA.parse_s(request.query_params.getlist("s"), spec)
         conds_c = BUSCA.parse_c(request.query_params.getlist("c"), cls)
         for campo, texto in pares_s:                                  # "Nome: azeite" (cada uma sai com um clique)

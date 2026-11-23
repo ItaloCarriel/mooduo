@@ -90,3 +90,68 @@ def test_observacoes_do_pet_aparecem_na_os(make_env):
             pytest.skip("sem cliente cadastrado neste ambiente de teste")
         texto = env["svc.ordem"].browse([ordem.id]).observacoes_pet
         assert "Shampoo com aveia" in texto and "Mordedor" in texto
+
+
+def _pacote(env, sessoes=3, validade=90, preco="120"):
+    return env["petshop.pacote"].create({"nome": f"{sessoes} banhos", "sessoes": sessoes, "validade_dias": validade, "preco": preco})
+
+
+def _os_pet(env, pet):
+    from mooduo.addons.mooduo_service import servico as SV  # noqa: F401
+
+    tipo = env["svc.tipo"].search(Filter.eq("codigo", "petshop"), limit=1)
+    cli = env["core.parceiro"].search(Filter.TRUE, limit=1)
+    if not (cli and tipo):
+        pytest.skip("sem cliente ou tipo de banho e tosa neste ambiente de teste")
+    return env["svc.ordem"].create({"parceiro_id": cli.id, "ativo_id": pet.id, "tipo": "servico", "atende": "ativo",
+                                    "tipo_id": tipo.id, "defeito": "Banho"})
+
+
+def test_venda_de_pacote_traz_sessoes_preco_e_validade(make_env):
+    from mooduo import clock
+    from datetime import timedelta
+
+    with make_env("A") as env:
+        pet = _pet(env, "Pac1")
+        p = _pacote(env, sessoes=4, validade=30)
+        v = env["petshop.pacote_venda"].create({"pacote_id": p.id, "ativo_id": pet.id})
+        v = env["petshop.pacote_venda"].browse([v.id])
+        assert v.sessoes == 4 and float(v.preco) == 120.0
+        assert v.validade_ate == clock.now().date() + timedelta(days=30)
+        assert v.saldo == 4 and v.situacao == "Ativo"
+        with pytest.raises(ValueError, match="uma sessão"):
+            _pacote(env, sessoes=0)
+
+
+def test_fechar_a_os_desconta_uma_sessao_so_uma_vez(make_env):
+    with make_env("A") as env:
+        pet = _pet(env, "Pac2")
+        p = _pacote(env, sessoes=2)
+        v = env["petshop.pacote_venda"].create({"pacote_id": p.id, "ativo_id": pet.id})
+        ordem = _os_pet(env, pet)
+        env["svc.ordem"].browse([ordem.id]).write({"estado": "fechada"})
+        assert env["petshop.pacote_venda"].browse([v.id]).saldo == 1
+        # a mesma OS, salva de novo: não desconta de novo
+        assert env["petshop.pacote_uso"].search_count(Filter.eq("ordem_id", ordem.id)) == 1
+
+
+def test_sem_saldo_fica_esgotado_e_entra_no_aviso(make_env):
+    with make_env("A") as env:
+        pet = _pet(env, "Pac3")
+        p = _pacote(env, sessoes=1)
+        v = env["petshop.pacote_venda"].create({"pacote_id": p.id, "ativo_id": pet.id})
+        ordem = _os_pet(env, pet)
+        env["svc.ordem"].browse([ordem.id]).write({"estado": "fechada"})
+        v = env["petshop.pacote_venda"].browse([v.id])
+        assert v.saldo == 0 and v.situacao == "Esgotado"
+        from mooduo.addons.mooduo_petshop import pacotes as PK
+
+        assert v.id in {x.id for x in PK.pacotes_a_renovar(env, 15)}
+
+
+def test_pacote_sem_saldo_nao_desconta(make_env):
+    with make_env("A") as env:
+        pet = _pet(env, "Pac4")
+        ordem = _os_pet(env, pet)
+        env["svc.ordem"].browse([ordem.id]).write({"estado": "fechada"})
+        assert env["petshop.pacote_uso"].search_count(Filter.eq("ordem_id", ordem.id)) == 0

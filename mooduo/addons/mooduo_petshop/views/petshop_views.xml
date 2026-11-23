@@ -11,6 +11,19 @@
               <field name="peso_kg"/>
               <field name="foto" widget="image"/>
             </group>
+            <group name="pet_pacotes" string="Pacotes" class="o-span">
+              <field name="pacote_venda_ids" widget="grid" nolabel="1">
+                <list>
+                  <field name="pacote_id"/>
+                  <field name="vendido_em"/>
+                  <field name="validade_ate"/>
+                  <field name="sessoes"/>
+                  <field name="usadas"/>
+                  <field name="saldo"/>
+                  <field name="situacao"/>
+                </list>
+              </field>
+            </group>
             <group name="pet_vacinas" string="Vacinas" class="o-span">
               <field name="vacina_ids" widget="grid" nolabel="1">
                 <list>

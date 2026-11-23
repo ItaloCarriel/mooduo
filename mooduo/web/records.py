@@ -1372,6 +1372,10 @@ CONFIG.update({
     "rest.grupo_mod": _rest("/restaurante/modificadores", "Grupos de modificadores", "grupo de modificadores",
                             "grupos de modificadores", "Novo grupo", active_field="ativo",
                             empty_text="Ponto da carne, adicionais, retirar ingrediente… com mínimo e máximo de escolhas."),
+    "petshop.pacote": _fin("/petshop/pacotes", "Pacotes de banho e tosa", "pacote", "pacotes", "Novo pacote", app="petshop",
+                           active_field="ativo", empty_text="Ex.: 10 banhos com validade de 90 dias. Cada banho pago desconta uma sessão do pet."),
+    "petshop.pacote_venda": _fin("/petshop/vendas", "Pacotes vendidos", "pacote vendido", "pacotes vendidos", "Vender pacote",
+                                 app="petshop", empty_text="Os pacotes vendidos aos pets, com o saldo de sessões e a validade."),
     "acesso.grupo": _fin("/configuracoes/grupos", "Grupos de acesso", "grupo de acesso", "grupos de acesso", "Novo grupo",
                          app="configuracoes", active_field="ativo", admin_only=True,
                          empty_text="Grupos por aplicativo: o que cada pessoa vê e faz."),
@@ -1380,7 +1384,8 @@ CONFIG.update({
     "rest.mesa": _rest("/restaurante/mesas", "Mesas", "mesa", "mesas", "Nova mesa", female=True, active_field="ativo",
                        empty_text="Cadastre as mesas do salão. Cada mesa aberta tem uma comanda."),
 })
-for _m in ("rest.comanda", "rest.item", "rest.categoria", "rest.grupo_mod", "rest.area", "rest.mesa", "acesso.grupo"):
+for _m in ("rest.comanda", "rest.item", "rest.categoria", "rest.grupo_mod", "rest.area", "rest.mesa", "acesso.grupo",
+           "petshop.pacote", "petshop.pacote_venda"):
     _routes(_m, CONFIG[_m]["base"])
 
 

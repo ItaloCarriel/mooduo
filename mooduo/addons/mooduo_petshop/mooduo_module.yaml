@@ -14,6 +14,9 @@ auto_install: false
 on_demand: true
 models:
   - petshop.vacina
+  - petshop.pacote
+  - petshop.pacote_venda
+  - petshop.pacote_uso
 multi_company:
-  transactional_models: [petshop.vacina]
+  transactional_models: [petshop.vacina, petshop.pacote, petshop.pacote_venda, petshop.pacote_uso]
   company_field: company_id

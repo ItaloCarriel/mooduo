@@ -90,6 +90,8 @@ def _acrescentar_campos_do_pet() -> None:
                                                   help="Atualizado a cada atendimento. Serve para o preço e para a ficha."))
     if "foto" not in ativo._fields:
         ativo._add_field("foto", fields.Binary("Foto do animal"))
+    if "pacote_venda_ids" not in ativo._fields:
+        ativo._add_field("pacote_venda_ids", fields.One2many("petshop.pacote_venda", "ativo_id", "Pacotes", editable=False))
     if "vacina_ids" not in ativo._fields:
         ativo._add_field("vacina_ids", fields.One2many("petshop.vacina", "ativo_id", "Vacinas", editable=True))
     if _ativo_pet_hook not in ativo._vals_hooks:
@@ -135,3 +137,5 @@ def vacinas_vencendo(env, dias: int = 30) -> list:
     return list(env["petshop.vacina"].search(
         Filter.and_(Filter.eq("ativo", True), Filter.not_null("proxima_em"),
                     Filter.le("proxima_em", limite + timedelta(days=dias))), order="proxima_em", limit=500))
+
+from . import pacotes  # noqa: E402,F401  (pacotes, vendas, saldo e uso por OS fechada)

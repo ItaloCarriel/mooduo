@@ -519,3 +519,8 @@ def test_ordem_nova_de_oficina_nao_mostra_o_bloco_do_pet():
     assert not eval_attr(el, "invisible", {"ramo": "petshop"}) and not eval_attr(el, "invisible", {"ramo": ""})
     xml = open("mooduo/addons/mooduo_petshop/views/petshop_views.xml", encoding="utf-8").read()
     assert """name="pet_obs" string="Pet" class="o-span" invisible="ramo in ('oficina', 'assistencia')\"""" in xml
+
+
+def test_ordem_de_oficina_tambem_esconde_a_consulta_veterinaria():
+    xml = open("mooduo/addons/mooduo_petshop/views/petshop_views.xml", encoding="utf-8").read()
+    assert """name="pet_consulta" string="Consulta" class="o-span" invisible="ramo in ('oficina', 'assistencia') or tipo_codigo != 'consulta'\"""" in xml

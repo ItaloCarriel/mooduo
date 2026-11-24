@@ -83,7 +83,7 @@
         </group>
       </xpath>
       <xpath expr="//group[@name='defeito']" position="after">
-        <group name="pet_consulta" string="Consulta" class="o-span" invisible="tipo_codigo != 'consulta'">
+        <group name="pet_consulta" string="Consulta" class="o-span" invisible="ramo in ('oficina', 'assistencia') or tipo_codigo != 'consulta'">
           <group name="pet_consulta_a" string="Exame clínico">
             <field name="exame_clinico"/>
             <field name="peso_consulta"/>

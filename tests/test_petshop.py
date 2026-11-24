@@ -480,7 +480,7 @@ def test_formulario_da_os_tem_o_bloco_de_consulta():
         root, _p, _e = resolve(conn, "svc.ordem", "form")
     grupos = {g.get("name"): g for g in root.iter("group")}
     assert "pet_consulta" in grupos
-    assert grupos["pet_consulta"].get("invisible") == "tipo_codigo != 'consulta'"
+    assert grupos["pet_consulta"].get("invisible") == "ramo in ('oficina', 'assistencia') or tipo_codigo != 'consulta'"
 
 
 def test_historico_vira_linha_do_tempo_recente_primeiro(make_env):

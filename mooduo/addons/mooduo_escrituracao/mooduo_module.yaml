@@ -1,0 +1,23 @@
+name: mooduo_escrituracao
+display_name: "Escrituração SPED"
+version: "0.2.0"
+mooduo_api: ">=0.1,<1.0"
+license: "Proprietary"
+author: "Mooduo"
+category: "Fiscal"
+summary: "Gera o TXT da EFD ICMS/IPI (leiaute 020) e da EFD Contribuições (leiaute 006) para o PVA validar e assinar"
+application: false
+countries: [br]
+runtime: node_only
+depends: [mooduo_fiscal_br, mooduo_dfe, mooduo_entrada, mooduo_fatura, mooduo_settings, mooduo_studio]
+auto_install: true
+models:
+  - escrituracao.contabilista
+  - escrituracao.geracao
+  - escrituracao.registro
+multi_company:
+  transactional_models: [escrituracao.contabilista, escrituracao.geracao, escrituracao.registro]
+  company_field: company_id
+sync:
+  contract_version: 1
+  publish: []

@@ -223,3 +223,38 @@ def test_cancelar_venda_paga_pela_tela_estorna(web_admin, cenario, make_env, mon
     assert r.status_code == 303
     with make_env("A", rollback=False) as env:
         assert env["pos.venda"].browse([uuid.UUID(venda_id)]).estado == "cancelada"
+
+
+def test_balanca_pode_ser_ligada_e_configurada_pela_tela(web_admin, cenario, make_env):
+    caixa = cenario["caixa_id"]
+    r = web_admin.post(f"/pdv/caixa/{caixa}/balanca",
+                       data={"balanca": "1", "protocolo": "toledo", "porta": "COM3", "velocidade": "9600"},
+                       follow_redirects=False)
+    assert r.status_code == 303
+    with make_env("A", rollback=False) as env:
+        c = env["fin.caixa"].browse([uuid.UUID(caixa)])
+        assert c.balanca_ativa is True and c.balanca_protocolo == "toledo"
+        assert c.balanca_porta == "COM3" and int(c.balanca_velocidade) == 9600
+    web_admin.post(f"/pdv/caixa/{caixa}/balanca", data={"protocolo": "manual"}, follow_redirects=False)
+    with make_env("A", rollback=False) as env:
+        assert env["fin.caixa"].browse([uuid.UUID(caixa)]).balanca_ativa is False
+
+
+def test_balanca_ligada_sem_protocolo_e_recusada(web_admin, cenario, make_env):
+    caixa = cenario["caixa_id"]
+    web_admin.post(f"/pdv/caixa/{caixa}/balanca", data={"protocolo": "toledo", "porta": "COM4"}, follow_redirects=False)
+    web_admin.post(f"/pdv/caixa/{caixa}/balanca", data={"balanca": "1", "protocolo": "manual"}, follow_redirects=False)
+    with make_env("A", rollback=False) as env:
+        c = env["fin.caixa"].browse([uuid.UUID(caixa)])
+        assert c.balanca_ativa is False and c.balanca_protocolo == "toledo"
+
+
+def test_venda_paga_leva_o_cupom_para_impressao_automatica(web_admin, cenario):
+    caixa = cenario["caixa_id"]
+    web_admin.post(f"/pdv/caixa/{caixa}/item", data={"produto_id": cenario["produto_id"], "quantidade": "1"})
+    r = web_admin.post(f"/pdv/caixa/{caixa}/finalizar",
+                       data={"forma_1": cenario["dinheiro_id"], "valor_1": "10,00", "recebido_1": "10,00"},
+                       follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].endswith("/cupom?imprimir=1"), r.headers["location"]
+    cupom = web_admin.get(r.headers["location"])
+    assert cupom.status_code == 200 and "imprimir" in cupom.text and "window.print()" in cupom.text

@@ -14,10 +14,6 @@ from mooduo.addons.mooduo_dfe import impressao as P
 from mooduo.addons.mooduo_dfe.impressao import ErroImpressao, gerar
 from tests.test_entrada import CTE_XML
 
-# BUG-DFE-01: o cupom da NFC-e usa multi_cell(0, ...) em sequência; no fpdf2 2.x o cursor fica na margem direita depois
-# da primeira linha e a segunda estoura "Not enough horizontal space". Corrigir com new_x="LMARGIN", new_y="NEXT".
-# Quando corrigir, estes testes passam (XPASS estrito): remova a marca.
-NFCE_QUEBRADA = pytest.mark.xfail(strict=True, reason="BUG-DFE-01 (docs/qa/BUGS_entrada_dfe_studio.md)")
 
 NS = "http://www.portalfiscal.inf.br/nfe"
 CH = "35260912345678000195550010000012341000012345"
@@ -153,35 +149,29 @@ def test_deve_recusar_pdf_vazio_da_nfce(monkeypatch):
 
 
 # ------------------------------------------------------------------ NFC-e (cupom 80 mm)
-@NFCE_QUEBRADA
 def test_deve_gerar_cupom_da_nfce_com_qr_code_e_itens():
     pdf = gerar("nfce", _nfce())
     assert pdf.startswith(b"%PDF-") and len(pdf) > 1000
 
 
-@NFCE_QUEBRADA
 def test_deve_gerar_cupom_da_nfce_a_partir_de_bytes_com_bom():
     assert gerar("nfce", b"\xef\xbb\xbf" + _nfce().encode("utf-8")).startswith(b"%PDF-")
 
 
-@NFCE_QUEBRADA
 def test_deve_marcar_nfce_de_homologacao_no_cupom():
     prod, homolog = gerar("nfce", _nfce(tp_amb="1")), gerar("nfce", _nfce(tp_amb="2"))
     assert homolog != prod and homolog.startswith(b"%PDF-")
 
 
-@NFCE_QUEBRADA
 def test_deve_gerar_cupom_sem_qr_code_e_sem_itens():
     assert gerar("nfce", _nfce(qr=None, itens=0)).startswith(b"%PDF-")
 
 
-@NFCE_QUEBRADA
 def test_deve_gerar_cupom_com_muitos_itens_em_varias_paginas_ou_linhas_longas():
     pdf = gerar("nfce", _nfce(itens=120, nome="X" * 300))
     assert pdf.startswith(b"%PDF-")
 
 
-@NFCE_QUEBRADA
 def test_deve_gerar_cupom_mesmo_quando_o_qr_code_falha(monkeypatch):
     import qrcode
 
@@ -191,7 +181,6 @@ def test_deve_gerar_cupom_mesmo_quando_o_qr_code_falha(monkeypatch):
     assert gerar("nfce", _nfce()).startswith(b"%PDF-")                           # só um aviso no log: o cupom sai sem o QR
 
 
-@NFCE_QUEBRADA
 def test_deve_usar_a_chave_do_id_quando_o_protocolo_nao_traz_chnfe():
     xml = _nfce().replace(f"<chNFe>{CH_NFCE}</chNFe>", "")
     assert gerar("nfce", xml).startswith(b"%PDF-")

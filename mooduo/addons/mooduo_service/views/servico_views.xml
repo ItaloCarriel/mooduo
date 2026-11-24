@@ -170,10 +170,10 @@
       <attribute name="invisible">ramo == 'petshop'</attribute>
     </field>
     <page name="veiculo" position="attributes">
-      <attribute name="invisible">ramo in ('assistencia', 'petshop')</attribute>
+      <attribute name="invisible">ramo == 'petshop'</attribute>
     </page>
     <page name="equipamento" position="attributes">
-      <attribute name="invisible">ramo in ('oficina', 'petshop')</attribute>
+      <attribute name="invisible">ramo == 'petshop'</attribute>
     </page>
     <page name="selo" position="attributes">
       <attribute name="invisible">ramo == 'petshop'</attribute>

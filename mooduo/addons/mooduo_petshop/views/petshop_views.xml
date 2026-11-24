@@ -137,10 +137,10 @@
         <attribute name="invisible">ramo == 'petshop' or tipo_codigo == 'petshop' or tipo_codigo == 'consulta'</attribute>
       </field>
       <page name="veiculo" position="attributes">
-        <attribute name="invisible">ramo in ('assistencia', 'petshop') or tipo_codigo == 'petshop' or tipo_codigo == 'consulta'</attribute>
+        <attribute name="invisible">ramo == 'petshop' or tipo_codigo == 'petshop' or tipo_codigo == 'consulta'</attribute>
       </page>
       <page name="equipamento" position="attributes">
-        <attribute name="invisible">ramo in ('oficina', 'petshop') or tipo_codigo == 'petshop' or tipo_codigo == 'consulta'</attribute>
+        <attribute name="invisible">ramo == 'petshop' or tipo_codigo == 'petshop' or tipo_codigo == 'consulta'</attribute>
       </page>
       <page name="selo" position="attributes">
         <attribute name="invisible">ramo == 'petshop' or tipo_codigo == 'petshop' or tipo_codigo == 'consulta'</attribute>

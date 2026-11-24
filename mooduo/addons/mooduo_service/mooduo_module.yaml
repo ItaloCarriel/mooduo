@@ -1,6 +1,6 @@
 name: mooduo_service
 display_name: "Serviços"
-version: "0.1.0"
+version: "0.1.1"
 mooduo_api: ">=0.1,<1.0"
 license: "Proprietary"
 author: "Mooduo"

@@ -1,6 +1,6 @@
 name: mooduo_petshop
 display_name: "Pet shop e banho e tosa"
-version: "0.6.3"
+version: "0.6.4"
 mooduo_api: ">=0.1,<1.0"
 license: "Proprietary"
 author: "Mooduo"

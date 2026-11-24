@@ -245,3 +245,10 @@ def test_busca_da_grade_marca_produto_de_servico(make_env):
         assert _produto_e_servico(env, {"mao_de_obra": True})
         assert _produto_e_servico(env, {"tipo_produto": tipo09.id})
         assert not _produto_e_servico(env, {"mao_de_obra": False, "tipo_produto": None})
+
+
+def test_abas_de_veiculo_e_equipamento_nao_dependem_do_ramo():
+    """O ramo da empresa não pode esconder a aba do veículo: quem escolhe Tipo Oficina precisa selecionar o veículo."""
+    for arq in ("mooduo/addons/mooduo_service/views/servico_views.xml", "mooduo/addons/mooduo_petshop/views/petshop_views.xml"):
+        xml = open(arq, encoding="utf-8").read()
+        assert "ramo in ('assistencia', 'petshop')" not in xml and "ramo in ('oficina', 'petshop')" not in xml

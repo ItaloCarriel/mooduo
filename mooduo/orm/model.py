@@ -376,7 +376,13 @@ class Model:
     def search_count(self, domain: Node = Filter.TRUE) -> int:
         return self._select(domain, None, None, None, count=True)[0]["n"]
 
-    def browse(self, ids: Iterable[uuid.UUID]) -> "Model":
+    def browse(self, ids: "Iterable[uuid.UUID] | uuid.UUID | str | None") -> "Model":
+        """Registros pelos ids. Aceita uma lista de ids ou um id só (``uuid.UUID`` ou texto) — rota que recebe
+        ``{id}: uuid.UUID`` e chama ``browse(id)`` não pode virar 500 (bug #234)."""
+        if ids is None:
+            ids = []
+        elif isinstance(ids, (uuid.UUID, str, bytes)):
+            ids = [ids]
         ids = [i if isinstance(i, uuid.UUID) else uuid.UUID(str(i)) for i in ids]
         if not ids:
             return self._wrap([])

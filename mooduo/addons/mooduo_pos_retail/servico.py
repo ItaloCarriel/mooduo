@@ -239,7 +239,10 @@ def retomar(env, venda_id):
     ja = env["pos.venda"].search(
         Filter.and_(Filter.eq("caixa_id", venda.caixa_id), Filter.eq("estado", "rascunho")), limit=1)
     if ja:
-        raise ValueError("Este terminal já tem uma venda em andamento. Suspenda ou descarte antes de retomar.")
+        # a tela do caixa abre um rascunho vazio sozinha: ele não pode bloquear a retomada
+        if env["pos.venda_item"].search_count(Filter.eq("venda_id", ja.id)):
+            raise ValueError("Este terminal já tem uma venda em andamento. Suspenda ou descarte antes de retomar.")
+        ja.write({"estado": "descartada"})
     venda.write({"estado": "rascunho"})
     return env["pos.venda"].browse([venda.id])
 

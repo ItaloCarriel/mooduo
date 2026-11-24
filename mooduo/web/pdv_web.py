@@ -73,6 +73,15 @@ def _caixas(env) -> list[dict]:
     return linhas
 
 
+def _identidade_visual(env) -> dict:
+    """Cores e logo do layout de documentos da empresa (o mesmo que o relatório usa)."""
+    from ..addons.mooduo_settings.relatorio import layout_efetivo
+
+    lay = layout_efetivo(env)
+    return {"cor_primaria": lay["cor_primaria"], "cor_secundaria": lay["cor_secundaria"],
+            "tinta": lay["tinta"], "logo": lay["empresa"]["logo"], "nome": lay["empresa"]["nome"]}
+
+
 def _sem_empresa(request, ctx):
     return not ctx.get("company_id")
 
@@ -232,6 +241,9 @@ def caixa(request: Request, caixa_id: str, q: str = "", cliente: str = "", tela:
                 "fundo": sessao.fundo_troco,
                 "sessao_id": str(sessao.id),
                 "usuario_id": str(ctx["user"]["id"]),
+                "operador": ctx["user"].get("nome") or ctx["user"].get("login") or "",
+                "empresa": next((c["nome"] for c in ctx.get("companies", []) if str(c["id"]) == str(ctx.get("company_id"))), ""),
+                "identidade": _identidade_visual(env),
             }
         return render(request, "pdv_caixa.html", ctx, d=dados, q=q, cliente_q=cliente, tela=tela)
     except Exception as exc:  # noqa: BLE001
@@ -436,7 +448,7 @@ async def fechar(request: Request, caixa_id: str):
 # ---------------------------------------------------------------- offline: service worker e envio das vendas
 _SERVICE_WORKER = """
 const VERSAO = 'mooduo-pdv-v1';
-const CASCA = ['/static/mooduo.css', '/static/apple.css', '/static/tokens.css', '/static/mooduo.js', '/static/pdv_offline.js'];
+const CASCA = ['/static/mooduo.css', '/static/apple.css', '/static/tokens.css', '/static/mooduo.js', '/static/pdv_caixa.css', '/static/pdv_offline.js'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSAO).then((c) => c.addAll(CASCA)).then(() => self.skipWaiting()));
 });

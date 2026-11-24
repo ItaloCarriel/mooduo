@@ -1644,6 +1644,7 @@ from .dfe_web import router as _dfe_router  # noqa: E402
 from .fiscal_web import router as _fiscal_router  # noqa: E402
 from .escrituracao_web import router as _escrituracao_router  # noqa: E402
 from .nfse_portal_web import router as _nfse_portal_router  # noqa: E402
+from .pdv_nfce_web import router as _pdv_nfce_router  # noqa: E402
 from .entrada_web import router as _entrada_router  # noqa: E402
 from .fatura_web import router as _fatura_router  # noqa: E402
 from .financeiro_web import router as _financeiro_router  # noqa: E402
@@ -1663,6 +1664,7 @@ app.include_router(_br_router)
 app.include_router(_dfe_router)
 app.include_router(_escrituracao_router)
 app.include_router(_nfse_portal_router)
+app.include_router(_pdv_nfce_router)
 app.include_router(_fiscal_router)
 app.include_router(_entrada_router)
 app.include_router(_fatura_router)

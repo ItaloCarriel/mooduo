@@ -5,12 +5,21 @@
   <div class="o-cp-left">{{ ui.breadcrumbs([('PDV Varejo', '/pdv'), ('Cupom ' ~ (v.numero or ''), None)]) }}</div>
   <div class="o-cp-right o-pdv-acoes">
     <button class="o-btn o-btn-primary" type="button" onclick="window.print()">Imprimir</button>
+    {% if v.nfce and v.nfce.doc_id %}<a class="o-btn o-btn-secondary" href="/fiscal/{{ v.nfce.doc_id }}/danfe" target="_blank" rel="noopener" data-spa="off">DANFE NFC-e (PDF)</a>{% endif %}
+    {% if v.estado == 'paga' and v.nfce and v.nfce.estado in ('nenhuma', 'rejeitada') %}
+    <form method="post" action="/pdv/venda/{{ v.venda_id }}/emitir-nfce" style="display:inline">
+      <button class="o-btn o-btn-secondary" type="submit">{{ 'Tentar emitir a NFC-e de novo' if v.nfce.estado == 'rejeitada' else 'Emitir NFC-e' }}</button>
+    </form>
+    {% endif %}
     <a class="o-btn o-btn-secondary" href="/pdv/caixa/{{ v.caixa_id }}">Nova venda</a>
     {% if v.pode_cancelar and v.estado == 'paga' %}
     <button class="o-btn o-btn-danger" type="button" data-abrir="dlg-cancelar">Cancelar venda</button>
     {% endif %}
   </div>
 </div>
+{% if v.nfce and v.nfce.estado == 'rejeitada' %}
+<p class="o-strong o-no-print" style="margin:8px 16px">NFC-e não emitida: {{ v.nfce.motivo }} A venda continua paga.</p>
+{% endif %}
 
 <article class="o-cupom">
   <header class="o-cupom-cab">
@@ -40,6 +49,17 @@
   <div class="o-cupom-linha"><span>{{ p.forma }}</span><span>{{ p.valor|brl }}</span></div>
   {% if p.troco %}<div class="o-cupom-linha"><span>Troco</span><span>{{ p.troco|brl }}</span></div>{% endif %}
   {% endfor %}
+  {% if v.nfce and v.nfce.estado in ('autorizada', 'cancelada') %}
+  <div class="o-cupom-fiscal">
+    <div><b>NFC-e nº {{ v.nfce.numero }} · Série {{ v.nfce.serie }}</b></div>
+    {% if v.nfce.homologacao %}<div><b>EMITIDA EM HOMOLOGAÇÃO - SEM VALOR FISCAL</b></div>{% endif %}
+    {% if v.nfce.estado == 'cancelada' %}<div><b>NFC-e CANCELADA</b></div>{% endif %}
+    <div>Protocolo {{ v.nfce.protocolo }}</div>
+    <div class="o-cupom-chave">{{ v.nfce.chave }}</div>
+    {% if v.nfce.qr %}<img src="{{ v.nfce.qr }}" alt="QR Code da NFC-e" width="140" height="140">{% endif %}
+    {% if v.nfce.consulta %}<div>Consulta pela chave: {{ v.nfce.consulta }}</div>{% endif %}
+  </div>
+  {% endif %}
   <footer class="o-cupom-rodape">Obrigado pela preferência.</footer>
 </article>
 
@@ -65,6 +85,8 @@
   .o-cupom-total { font-weight: 700; border-top: 1px dashed #000; margin-top: 6px; padding-top: 4px; }
   .o-cupom-itens { width: 100%; border-collapse: collapse; margin: 6px 0; }
   .o-cupom-dir { text-align: right; }
+  .o-cupom-fiscal { border-top: 1px dashed #000; margin-top: 8px; padding-top: 6px; text-align: center; word-break: break-all; }
+  .o-cupom-chave { font-size: 10px; margin: 2px 0; }
   .o-cupom-cancelada { font-weight: 700; margin-top: 4px; }
   .o-cupom-rodape { border-top: 1px dashed #000; margin-top: 8px; padding-top: 6px; }
   @media print {

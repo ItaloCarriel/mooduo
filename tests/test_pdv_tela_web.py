@@ -255,6 +255,6 @@ def test_venda_paga_leva_o_cupom_para_impressao_automatica(web_admin, cenario):
     r = web_admin.post(f"/pdv/caixa/{caixa}/finalizar",
                        data={"forma_1": cenario["dinheiro_id"], "valor_1": "10,00", "recebido_1": "10,00"},
                        follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"].endswith("/cupom?imprimir=1"), r.headers["location"]
+    assert r.status_code == 303 and "/cupom?imprimir=1" in r.headers["location"], r.headers["location"]   # + emitir=1: a NFC-e sai sozinha
     cupom = web_admin.get(r.headers["location"])
     assert cupom.status_code == 200 and "imprimir" in cupom.text and "window.print()" in cupom.text

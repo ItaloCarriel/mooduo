@@ -378,13 +378,22 @@ async def finalizar(request: Request, caixa_id: str):
         return f"Venda {r['numero']} finalizada. Total R$ {r['total']}" + (
             f", troco R$ {r['troco']}." if r["troco"] else ".")
 
-    return _acao(request, fn, ok, lambda r: f"/pdv/venda/{r['venda_id']}/cupom?imprimir=1" if r else f"/pdv/caixa/{caixa_id}")
+    return _acao(request, fn, ok, lambda r: f"/pdv/venda/{r['venda_id']}/cupom?imprimir=1&emitir=1" if r else f"/pdv/caixa/{caixa_id}")
 
 
 @router.get("/pdv/venda/{venda_id}/cupom", response_class=HTMLResponse)
 def cupom(request: Request, venda_id: str):
     env_of, erro, load_context, render, toast = _web()
     ctx = load_context(request)
+    if request.query_params.get("emitir") == "1":          # logo depois de finalizar: a NFC-e sai sozinha, uma vez
+        from .pdv_nfce_web import emitir_da_venda
+
+        try:
+            ok, msg = emitir_da_venda(ctx, _uuid(venda_id), automatico=True)
+        except Exception as exc:  # noqa: BLE001 — a venda já está paga: o cupom abre mesmo se a nota falhar
+            ok, msg = False, f"NFC-e não emitida: {erro(exc)}"
+        if ok is not None:
+            toast(request, "success" if ok else "error", msg)
     try:
         with env_of(ctx) as env:
             venda = env["pos.venda"].browse([_uuid(venda_id)])
@@ -400,6 +409,9 @@ def cupom(request: Request, venda_id: str):
                      "paga_em": venda.paga_em, "caixa": env["fin.caixa"].browse([venda.caixa_id]).nome,
                      "caixa_id": str(venda.caixa_id), "venda_id": str(venda.id),
                      "pode_cancelar": S.pode(env, "pode_cancelar")}
+            from .pdv_nfce_web import dados_fiscais
+
+            dados["nfce"] = dados_fiscais(env, venda)
         return render(request, "pdv_cupom.html", ctx, v=dados)
     except Exception as exc:  # noqa: BLE001
         toast(request, "error", erro(exc))

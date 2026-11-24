@@ -175,6 +175,7 @@ class NotaFiscal:
     ind_pag_a_vista: bool = True
     modalidade_frete: int = 9    # 9 sem frete
     responsavel_tecnico: dict | None = None  # {cnpj, contato, email, fone}
+    troco: Decimal = Decimal("0")            # vTroco: quanto o cliente recebeu de volta (pagamento em dinheiro acima do total)
 
 
 # --------------------------------------------------------------------------- XML
@@ -505,6 +506,9 @@ def montar(nf: NotaFiscal) -> tuple[etree._Element, str]:
         if p.forma in TPAG_COM_CARD:                  # rejeição 391: a SEFAZ exige o grupo card junto de cartão e PIX
             card = _el(dp, "card")
             _el(card, "tpIntegra", 2)                  # 2 = pagamento não integrado ao sistema da empresa
+
+    if nf.troco and Decimal(str(nf.troco)) > 0:
+        _el(pag, "vTroco", dinheiro(nf.troco))
 
     if nf.informacao_complementar:
         ia = _el(inf, "infAdic")

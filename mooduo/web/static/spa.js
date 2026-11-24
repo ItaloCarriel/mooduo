@@ -76,7 +76,13 @@
     return fetch(src, { credentials: "same-origin" }).then(function (r) { return r.text(); }).then(function (t) { scriptText = t; run(t); });
   }
 
+  // Tela com script próprio (PDV, editor…) chega por carregamento normal, e o script dela roda antes deste arquivo
+  // (que é defer): os timers e ouvintes dela não entram no registro acima. Trocar só o conteúdo ao sair deixaria esses
+  // timers rodando sobre elementos que não existem mais (ex.: o relógio do PDV); então sair dela também é normal.
+  var telaPropria = !scriptsDaPagina(document);
+
   function navegar(url, push) {
+    if (telaPropria) { window.__mooduoLeaving = true; location.href = url; return; }
     var mine = ++busy;
     if (document.querySelector(".is-dirty") && push !== "pop" && !window.confirm("Há alterações não salvas. Sair mesmo assim?")) return;
     clearTimeout(timer);
@@ -92,6 +98,7 @@
       if (!scriptsDaPagina(doc)) throw new Error("fora");
       var trocar = function () {
         teardown();
+        telaPropria = false;
         var novo = document.importNode(doc.body, true);
         document.title = doc.title;
         var tema = doc.documentElement.getAttribute("data-theme");     // o tema do usuário pode mudar ao salvar o cadastro

@@ -208,8 +208,8 @@ def test_producao_bloqueada_sem_confirmacao_e_sem_url_conferida(assinador):
     rest, chamadas = adn(sucesso)
     with pytest.raises(ErroConfiguracao, match="PRODUÇÃO"):
         T.emitir(dps(ambiente=1), assinador, rest, TN.RepositorioMemoria(), em=HOJE)
-    with pytest.raises(ErroConfiguracao, match="não conferida"):
-        roteamento.base_rest("nfse_nacional", 1)
+    # a URL de produção foi conferida na tabela oficial do Portal (23/11/2026); a emissão segue travada por permitir_producao
+    assert roteamento.base_rest("nfse_nacional", 1).url == "https://sefin.nfse.gov.br/SefinNacional"
     assert roteamento.base_rest("nfse_nacional", 2).url.endswith("/API/SefinNacional") and chamadas == []
 
 

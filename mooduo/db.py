@@ -53,14 +53,19 @@ def bootstrap(cfg: Settings = settings) -> None:
             log.info("banco %s criado", cfg.db_name)
 
 
+# Sem prepared statements no servidor: o Estúdio e a instalação de módulos alteram tabelas com o sistema no ar, e
+# um plano guardado de "SELECT t.*" quebra com "cached plan must not change result type" (FeatureNotSupported).
+CONN_KWARGS = {"autocommit": True, "prepare_threshold": None}
+
+
 def connect(cfg: Settings = settings) -> psycopg.Connection:
-    return psycopg.connect(cfg.app_dsn, autocommit=True)
+    return psycopg.connect(cfg.app_dsn, **CONN_KWARGS)
 
 
 def init_pool(cfg: Settings = settings) -> ConnectionPool:
     global _pool
     if _pool is None:
-        _pool = ConnectionPool(cfg.app_dsn, min_size=1, max_size=10, kwargs={"autocommit": True}, open=True)
+        _pool = ConnectionPool(cfg.app_dsn, min_size=1, max_size=10, kwargs=dict(CONN_KWARGS), open=True)
     return _pool
 
 

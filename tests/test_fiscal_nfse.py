@@ -237,3 +237,16 @@ def test_cancelamento_exige_confirmacao_e_motivo(assinador):
         T.cancelar(assinador, rest, ambiente=2, cnpj="12345678000195", chave=CHAVE, cod_motivo="1", motivo="curto",
                    confirmado=True, em=HOJE)
     assert chamadas == []
+
+
+def test_403_do_servidor_fica_registrado_como_tentativa(assinador):
+    """O SEFIN de testes recusa com 403 antes de olhar a nota: o histórico mostra a tentativa e o erro sobe."""
+    from mooduo.addons.mooduo_fiscal_br.emissor.nucleo.erros import ErroTransporte
+
+    rest, chamadas = adn(lambda req: httpx.Response(403, text="403 - Forbidden: Access is denied."))
+    repo = TN.RepositorioMemoria()
+    with pytest.raises(ErroTransporte):
+        T.emitir(dps(), assinador, rest, repo, em=HOJE)
+    assert [m for m, _ in chamadas] == ["GET"]                                  # nem chegou ao POST /nfse
+    assert len(repo.tentativas) == 1 and repo.tentativas[0]["etapa"] == "consulta"
+    assert "403" in repo.tentativas[0]["motivo"]

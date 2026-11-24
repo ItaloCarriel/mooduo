@@ -512,8 +512,10 @@ def montar_dps_da_fatura(env, movimento_id, *, serie: int | None = None, emissao
                            parceiro.get("email") or "")
     simples = (c.regime_tributario or "") == "simples"
     serie_dps = int(serie or cfg["fiscal.nfse_serie"] or 1)
+    # a rejeição (ou o 403 do servidor) reaproveita o número já reservado desta fatura em vez de gastar outro
+    numero_dps, serie_dps = numero_da_origem(env, ("fin.movimento", str(movimento_id)), "nfse_nacional", serie_dps)
     return N.DPS(prestador=prestador_da_empresa(env), servico=N.Servico(ctrib, descricao, total, c.municipio_ibge),
-                 numero=proximo_numero(env, "nfse_nacional", serie_dps), serie=serie_dps, tomador=tomador,
+                 numero=numero_dps, serie=serie_dps, tomador=tomador,
                  emissao=emissao, op_simp_nac=3 if simples else 1, reg_ap_trib_sn=1 if simples else None,
                  aliquota_issqn=_d(cfg["fiscal.nfse_aliquota_iss"], None))
 

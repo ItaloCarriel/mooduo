@@ -131,3 +131,19 @@ def test_tela_do_portal_responde():
     with TestClient(app) as c:
         c.post("/login", data={"login": "admin", "senha": "19980618"})
         assert c.get("/fiscal/nfse-portal").status_code == 200
+
+
+def test_rejeicao_da_nfse_reaproveita_o_numero_da_dps(make_env, monkeypatch):
+    """O 403 do servidor não pode gastar um número de DPS a cada clique no botão da fatura."""
+    from mooduo.addons.mooduo_fiscal_br import faturamento as FT
+
+    monkeypatch.setattr(FT, "get_values", lambda env, chaves: {"fiscal.nfse_serie": 1, "fiscal.nfse_ctribnac": "140101",
+                                                                "fiscal.nfse_aliquota_iss": None})
+    with make_env("A") as env:
+        ped, fat = _fatura_com_servico(env)
+        d1 = FT.montar_dps_da_fatura(env, fat.id)
+        env["fiscal.emitido"].create({"documento": "nfse_nacional", "chave": "DPS" + "1" * 42, "ambiente": 2, "serie": d1.serie,
+                                      "numero": d1.numero, "situacao": "assinada", "origem_modelo": "fin.movimento",
+                                      "origem_id": str(fat.id)})
+        d2 = FT.montar_dps_da_fatura(env, fat.id)
+        assert (d2.numero, d2.serie) == (d1.numero, d1.serie)

@@ -58,14 +58,14 @@ def test_venda_de_sessao_fechada_e_recusada(make_env):
             S.sincronizar_venda(env, _payload(caixa, sessao, arroz, dinheiro, qtd="1", valor="10.00"))
 
 
-def test_terminal_com_venda_em_andamento_espera_a_proxima_tentativa(make_env):
+def test_terminal_com_venda_em_andamento_nao_bloqueia_o_envio(make_env):
     with make_env("A") as env:
         dinheiro = _forma(env, "dinheiro", "Dinheiro")
         arroz = _produto(env)
         caixa, sessao, _p = _loja(env)
-        S.venda_do_caixa(env, caixa.id)
-        with pytest.raises(ValueError, match="outra venda em andamento"):
-            S.sincronizar_venda(env, _payload(caixa, sessao, arroz, dinheiro, qtd="1", valor="10.00"))
+        S.venda_do_caixa(env, caixa.id)                 # a tela do caixa está com uma venda aberta
+        r = S.sincronizar_venda(env, _payload(caixa, sessao, arroz, dinheiro, qtd="1", valor="10.00"))
+        assert r["numero"] and r["duplicada"] is False
 
 
 def test_envio_aceita_estoque_negativo_mesmo_com_bloqueio_ligado(make_env, monkeypatch):

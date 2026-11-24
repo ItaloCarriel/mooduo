@@ -1557,7 +1557,7 @@ async def layout_documento_salvar(request: Request):
 # ---------------------------------------------------------------------------
 # Saúde e API JSON
 # ---------------------------------------------------------------------------
-@app.get("/health")
+@app.api_route("/health", methods=["GET", "HEAD"])
 def health():
     t0 = time.perf_counter()
     try:

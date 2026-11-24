@@ -123,8 +123,12 @@ def _venda_editavel(env, venda_id):
 
 
 def incluir_item(env, venda_id, produto_id, quantidade, *, origem="digitada", leitura=None, estavel=False,
-                 desconto_tipo="nenhum", desconto_percentual=0, desconto_valor=0, ignorar_bloqueio=False):
-    venda = _venda_editavel(env, venda_id)
+                 desconto_tipo="nenhum", desconto_percentual=0, desconto_valor=0, ignorar_bloqueio=False,
+                 em_sincronizacao=False):
+    if em_sincronizacao:
+        venda = env["pos.venda"].browse([venda_id])
+    else:
+        venda = _venda_editavel(env, venda_id)
     produto = env["core.produto"].browse([produto_id])
     if not produto:
         raise ValueError("Escolha o produto.")
@@ -256,14 +260,16 @@ def _pagamento_valido(env, p: dict):
     return forma
 
 
-def finalizar(env, venda_id, pagamentos: list[dict], vencimento=None, ignorar_bloqueio: bool = False) -> dict:
+def finalizar(env, venda_id, pagamentos: list[dict], vencimento=None, ignorar_bloqueio: bool = False,
+              em_sincronizacao: bool = False) -> dict:
     """Fecha a venda: pagamentos somam o total; troco só em dinheiro; baixa o estoque; crediário vira título aberto.
 
     ``pagamentos``: [{"forma_id", "valor", "valor_recebido" (opcional, para troco)}]."""
     venda = env["pos.venda"].browse([venda_id])
     if not venda:
         raise ValueError("Esta venda não existe nesta loja.")
-    if venda.estado != "rascunho":
+    esperado = "suspensa" if em_sincronizacao else "rascunho"       # venda do envio offline entra suspensa
+    if venda.estado != esperado:
         raise ValueError("Esta venda não está em andamento. Só dá para finalizar venda em andamento.")
     t = totais(env, venda.id)
     if not t["itens"]:
@@ -490,7 +496,7 @@ def sincronizar_venda(env, dados: dict) -> dict:
 
     Idempotente: o uuid do navegador identifica a venda; se já existe, devolve o número dela e não grava de novo.
     O preço é o do servidor. O estoque é baixado mesmo que o saldo tenha ficado negativo: a venda já aconteceu.
-    Se o terminal está com outra venda em andamento, a sincronização espera (não bloqueia o caixa).
+    Não depende da venda em andamento do terminal: entra como suspensa e segue para paga.
     """
     import uuid as _uuid
 
@@ -506,15 +512,13 @@ def sincronizar_venda(env, dados: dict) -> dict:
     sessao = env["fin.sessao_caixa"].browse([sessao_id])
     if not sessao or sessao.estado != "aberta" or sessao.caixa_id != caixa_id:
         raise ValueError("O caixa desta venda já foi fechado. A venda offline precisa ser revista no escritório.")
-    ja = env["pos.venda"].search(Filter.and_(Filter.eq("caixa_id", caixa_id), Filter.eq("estado", "rascunho")), limit=1)
-    if ja:
-        raise ValueError("O terminal está com outra venda em andamento. A sincronização tenta de novo.")
-    venda = env["pos.venda"].create({"caixa_id": caixa_id, "sessao_id": sessao.id, "estado": "rascunho",
+    # Entra como suspensa: não disputa a vaga do rascunho do terminal (a tela do caixa pode estar com uma venda aberta).
+    venda = env["pos.venda"].create({"caixa_id": caixa_id, "sessao_id": sessao.id, "estado": "suspensa",
                                      "usuario_id": dados.get("usuario_id") or None, "uuid_local": uuid_local})
     for it in dados.get("itens") or []:
         incluir_item(env, venda.id, _uuid.UUID(str(it["produto_id"])), Decimal(str(it["quantidade"])),
-                     origem="digitada", ignorar_bloqueio=True)
+                     origem="digitada", ignorar_bloqueio=True, em_sincronizacao=True)
     pagamentos = [{"forma_id": _uuid.UUID(str(p["forma_id"])), "valor": p["valor"],
                    "valor_recebido": p.get("valor_recebido", p["valor"])} for p in dados.get("pagamentos") or []]
-    r = finalizar(env, venda.id, pagamentos, ignorar_bloqueio=True)
+    r = finalizar(env, venda.id, pagamentos, ignorar_bloqueio=True, em_sincronizacao=True)
     return {"uuid": str(uuid_local), "numero": r["numero"], "duplicada": False}

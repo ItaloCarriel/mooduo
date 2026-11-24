@@ -757,7 +757,7 @@ self.addEventListener('fetch', (e) => {
 """
 
 
-@router.get("/restaurante/terminal-sw.js")
+@router.api_route("/restaurante/terminal-sw.js", methods=["GET", "HEAD"])
 def terminal_sw():
     return Response(_SW, media_type="application/javascript",
                     headers={"Service-Worker-Allowed": "/restaurante/", "Cache-Control": "no-cache"})
@@ -968,7 +968,7 @@ async def mesa_chamar(request: Request, cid: uuid.UUID, codigo: str):
     return RedirectResponse(f"/m/{cid}/{codigo}?chamado={motivo}", status_code=303)
 
 
-@router.get("/restaurante/manifest.webmanifest")
+@router.api_route("/restaurante/manifest.webmanifest", methods=["GET", "HEAD"])
 def manifesto():
     import json
 

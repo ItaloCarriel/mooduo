@@ -468,7 +468,7 @@ self.addEventListener('fetch', (e) => {
 """
 
 
-@router.get("/pdv/sw.js")
+@router.api_route("/pdv/sw.js", methods=["GET", "HEAD"])  # HEAD: navegador/proxy checa o SW
 def service_worker():
     from fastapi.responses import Response
 
@@ -494,6 +494,16 @@ async def sincronizar(request: Request):
                 r = S.sincronizar_venda(env, venda)
             resultados.append({"uuid": r["uuid"], "ok": True, "numero": r["numero"], "duplicada": r["duplicada"]})
         except Exception as exc:  # noqa: BLE001
-            resultados.append({"uuid": venda.get("uuid"), "ok": False, "erro": erro(exc),
-                               "tentar_depois": "outra venda em andamento" in str(exc)})
+            if _transitorio(exc):           # disputa passageira no banco: o navegador tenta de novo, sem poluir os logs
+                resultados.append({"uuid": venda.get("uuid"), "ok": False, "tentar_depois": True,
+                                   "erro": "Servidor ocupado. A venda será enviada na próxima tentativa."})
+                continue
+            resultados.append({"uuid": venda.get("uuid"), "ok": False, "erro": erro(exc), "tentar_depois": False})
     return {"resultados": resultados}
+
+
+def _transitorio(exc: BaseException) -> bool:
+    """Falhas que passam sozinhas (trava, conflito de serialização, deadlock): não são erro da venda."""
+    from psycopg import errors as pgerr
+
+    return isinstance(exc, (pgerr.LockNotAvailable, pgerr.SerializationFailure, pgerr.DeadlockDetected))

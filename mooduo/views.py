@@ -263,7 +263,7 @@ def resolve(conn, model: str, vtype: str, *, views: list[ViewDef] | None = None,
     for e in exts:
         try:
             root = apply_inheritance(root, parse_arch(e.arch))
-        except ViewError as err:
+        except ViewError:
             if override is not None and e.xml_id == override.xml_id:
                 raise
             # Extensão quebrada (ex.: campo removido) não derruba a tela: fica de fora.

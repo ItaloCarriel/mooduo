@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Form, Request
+from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from ..orm import Filter
@@ -84,7 +84,7 @@ def avisos_pagina(request: Request, q: str = ""):
 
 def _folha(env, cid, d, codigo: str) -> dict:
     """O que a folha A4 mostra: a empresa, a data de emissão, o local e os dados de quem assinou."""
-    from ..addons.mooduo_petshop import documentos as DC
+    from ..addons.mooduo_petshop import documentos as DC  # noqa: F401 — importa para registrar os modelos de documentos
 
     emp = env["core.company"].browse([cid])
     empresa = (emp.nome_fantasia or emp.razao_social or "") if emp else ""

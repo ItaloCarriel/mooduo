@@ -10,7 +10,7 @@ municipal, exigibilidade suspensa, PIS/COFINS federal, substituição e o grupo 
 from __future__ import annotations
 
 import datetime as dt
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 
 from lxml import etree

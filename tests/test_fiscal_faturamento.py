@@ -12,7 +12,7 @@ from lxml import etree
 
 from mooduo.addons.mooduo_fiscal_br import faturamento as FT
 from mooduo.addons.mooduo_fiscal_br import servico as FS
-from mooduo.addons.mooduo_fiscal_br.emissor.nfe import transmitter as T
+from mooduo.addons.mooduo_fiscal_br.emissor.nfe import transmitter as T  # noqa: F401 — registra o transmissor
 from mooduo.addons.mooduo_fiscal_br.emissor.nucleo import xsd
 from mooduo.orm import Filter
 

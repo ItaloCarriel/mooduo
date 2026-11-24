@@ -1611,7 +1611,7 @@ def test_cliente_http_da_delivery_much_autentica_busca_e_age():
     DM._tokens.clear()
     vistos = []
     loja = "11111111-2222-3333-4444-555555555555"
-    payload = base64_payload = __import__("base64").urlsafe_b64encode(json.dumps({"lojas": [loja]}).encode()).decode().rstrip("=")
+    payload = __import__("base64").urlsafe_b64encode(json.dumps({"lojas": [loja]}).encode()).decode().rstrip("=")
     token = f"a.{payload}.c"
 
     class Resp(io.BytesIO):
@@ -1949,7 +1949,6 @@ def test_comanda_parada_aparece_para_o_gerente(make_env):
 
 def test_telas_dos_papeis_fotos_cliente_e_chamado_pela_web():
     import datetime as dt
-    import json
 
     from fastapi.testclient import TestClient
 

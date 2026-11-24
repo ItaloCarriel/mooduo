@@ -13,7 +13,7 @@
 {% set marca = d.identidade.nome or d.empresa or 'Mooduo' %}
 <div class="pc" style="--pc-primaria: {{ d.identidade.cor_primaria }}; --pc-secundaria: {{ d.identidade.cor_secundaria }}; --pc-tinta: {{ d.identidade.tinta }};" data-pdv-caixa data-caixa-id="{{ cid }}" data-caixa-codigo="{{ d.caixa.codigo }}"
      data-sessao-id="{{ d.sessao_id }}" data-usuario-id="{{ d.usuario_id or '' }}"
-     data-formas='{{ d.formas|tojson }}'>
+     data-formas='{{ d.formas|tojson }}' data-total="{{ '%.2f' % total|float }}">
 
   {# ---------------------------------------------- controle superior: marca, caixa, operador, conexão #}
   <header class="pc-topo">
@@ -265,47 +265,49 @@
 <script src="/static/pdv_offline.js" defer></script>
 <script>
 (function () {
-  var CID = '{{ cid }}';
-  var busca = document.getElementById('pdv-busca');
-  var lista = document.getElementById('pdv-sugestoes');
-  var formBusca = document.getElementById('pdv-form-busca');
-  var qtd = document.getElementById('pc-qtd');
+  /* Caixa sem recarregar a página: ações enviam por fetch e trocam só a área do caixa e os avisos.
+     Assim o documento continua o mesmo e a tela cheia do navegador não sai ao adicionar produto. */
+  var consulta = false, produtosAtuais = [], timer = null;
 
-  /* ---------- relógio e conexão ---------- */
-  function relogio() {
-    document.getElementById('pdv-relogio').textContent = new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'medium' });
-  }
-  relogio(); setInterval(relogio, 1000);
-  function conexao() {
-    var on = navigator.onLine;
-    document.getElementById('pdv-conexao').classList.toggle('pc-off', !on);
-    document.getElementById('pdv-conexao-texto').textContent = on ? 'Sincronizado' : 'Sem internet · operando local';
-  }
-  window.addEventListener('online', conexao); window.addEventListener('offline', conexao); conexao();
-
-  function msg(texto) { document.getElementById('pdv-msg').textContent = texto || ''; }
-  function formatar(v) { return 'R$ ' + Number(v).toFixed(2).replace('.', ','); }
+  function pc() { return document.querySelector('.pc'); }
+  function el(id) { return document.getElementById(id); }
+  function caixaId() { return pc().dataset.caixaId; }
   function numero(s) {
     var x = String(s || '').trim();
     if (x.indexOf(',') >= 0) x = x.replace(/\./g, '').replace(',', '.');
     return parseFloat(x) || 0;
   }
+  function formatar(v) { return 'R$ ' + Number(v).toFixed(2).replace('.', ','); }
+  function msg(texto) { var m = el('pdv-msg'); if (m) m.textContent = texto || ''; }
+
+  /* ---------- relógio e conexão ---------- */
+  function relogio() {
+    var r = el('pdv-relogio');
+    if (r) r.textContent = new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'medium' });
+  }
+  relogio(); setInterval(relogio, 1000);
+  function conexao() {
+    var c = el('pdv-conexao'); if (!c) return;
+    var on = navigator.onLine;
+    c.classList.toggle('pc-off', !on);
+    el('pdv-conexao-texto').textContent = on ? 'Sincronizado' : 'Sem internet · operando local';
+  }
+  window.addEventListener('online', conexao); window.addEventListener('offline', conexao);
 
   /* ---------- tela cheia do computador ----------
      O navegador só aceita tela cheia após um gesto do operador (clique ou tecla).
      Na primeira ação na tela, o caixa entra em tela cheia; o botão alterna. */
-  var btnTela = document.getElementById('pdv-btn-tela-cheia');
   function atualizaTela() {
+    var b = el('pdv-btn-tela-cheia'); if (!b) return;
     var on = !!document.fullscreenElement;
-    btnTela.setAttribute('aria-pressed', on ? 'true' : 'false');
-    btnTela.textContent = on ? 'Sair da tela cheia' : 'Tela cheia';
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.textContent = on ? 'Sair da tela cheia' : 'Tela cheia';
   }
   function alternarTela() {
     if (document.fullscreenElement) { document.exitFullscreen().catch(function () {}); return; }
-    var el = document.documentElement;
-    if (el.requestFullscreen) el.requestFullscreen().catch(function () {});
+    var raiz = document.documentElement;
+    if (raiz.requestFullscreen) raiz.requestFullscreen().catch(function () {});
   }
-  btnTela.addEventListener('click', alternarTela);
   document.addEventListener('fullscreenchange', atualizaTela);
   var primeiraAcao = function () {
     document.removeEventListener('pointerdown', primeiraAcao, true);
@@ -316,84 +318,78 @@
   };
   document.addEventListener('pointerdown', primeiraAcao, true);
   document.addEventListener('keydown', primeiraAcao, true);
-  atualizaTela();
 
-  /* ---------- consulta de preço (F3) ---------- */
-  var consulta = false;
-  var btnConsulta = document.getElementById('pdv-btn-consulta');
-  btnConsulta.addEventListener('click', function () {
-    consulta = !consulta;
-    btnConsulta.setAttribute('aria-pressed', consulta ? 'true' : 'false');
-    msg(consulta ? 'Consulta de preço: mostra o valor, sem vender.' : 'Venda: o produto lido entra no cupom.');
-    busca.focus();
-  });
+  function aplicaConsulta() {
+    var b = el('pdv-btn-consulta'); if (b) b.setAttribute('aria-pressed', consulta ? 'true' : 'false');
+  }
 
-  /* ---------- adicionar produto ---------- */
+  /* ---------- troca da área do caixa ---------- */
+  function atualizaPagina(html, urlFinal) {
+    var doc = new DOMParser().parseFromString(html, 'text/html');
+    var novo = doc.querySelector('.pc');
+    if (!novo) { window.location.href = urlFinal; return; }   // cupom e fechamento são outras telas
+    pc().replaceWith(novo);
+    var avisos = doc.getElementById('toasts'), atuais = el('toasts');
+    if (avisos && atuais) atuais.replaceWith(avisos);
+    if (urlFinal !== window.location.href) history.replaceState(null, '', urlFinal);
+    aplicaConsulta(); conexao(); atualizaTela();
+    var b = el('pdv-busca'); if (b) b.focus();
+  }
+  function pedir(metodo, url, dados) {
+    var corpo = dados ? new URLSearchParams(dados).toString() : '';
+    var destino = url, init = { method: metodo, credentials: 'same-origin' };
+    if (metodo === 'GET') { if (corpo) destino += (destino.indexOf('?') >= 0 ? '&' : '?') + corpo; }
+    else { init.headers = { 'Content-Type': 'application/x-www-form-urlencoded' }; init.body = corpo; }
+    return fetch(destino, init).then(function (r) {
+      return r.text().then(function (html) { return { html: html, url: r.url }; });
+    });
+  }
+  function falhou() { msg('Não foi possível enviar agora. Confira a conexão e tente de novo.'); }
+  function enviarForm(form, botao) {
+    var dados = {};
+    new FormData(form).forEach(function (v, k) { dados[k] = v; });
+    if (botao && botao.name) dados[botao.name] = botao.value;
+    return pedir((form.method || 'get').toUpperCase(), form.action, dados)
+      .then(function (r) { atualizaPagina(r.html, r.url); }).catch(falhou);
+  }
+
+  /* ---------- produto: leitura, busca e quantidade ---------- */
   function adicionarProduto(p) {
+    if (!p) return;
     if (consulta) {
       msg(p.nome + ' · ' + formatar(p.precos.varejo) + ' · estoque ' + (p.estoque.atual || '0'));
       return;
     }
-    var f = document.createElement('form');
-    f.method = 'post'; f.action = '/pdv/caixa/' + CID + '/item';
-    f.innerHTML = '<input name="produto_id" value="' + p.id + '"><input name="quantidade" value="' + (numero(qtd.value) || 1) + '">';
-    document.body.appendChild(f); f.submit();
+    var qtd = el('pc-qtd');
+    pedir('POST', '/pdv/caixa/' + caixaId() + '/item',
+          { produto_id: p.id, quantidade: String(numero(qtd && qtd.value) || 1) })
+      .then(function (r) { atualizaPagina(r.html, r.url); }).catch(falhou);
+  }
+  function lerCodigo(codigo) {
+    fetch('/api/pdv/produtos/' + encodeURIComponent(codigo), { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (p) { if (p) adicionarProduto(p); else msg('Produto não encontrado para o código ' + codigo + '.'); })
+      .catch(falhou);
   }
   function mostrarSugestoes(produtos) {
+    produtosAtuais = produtos;
+    var lista = el('pdv-sugestoes'); if (!lista) return;
     lista.innerHTML = '';
-    produtos.forEach(function (p) {
+    produtos.forEach(function (p, i) {
       var li = document.createElement('li');
       var b = document.createElement('button');
-      b.type = 'button'; b.className = 'pc-sugestao';
+      b.type = 'button'; b.className = 'pc-sugestao'; b.dataset.indice = String(i);
       b.textContent = p.nome + ' · ' + (p.codigo || '') + ' · ' + formatar(p.precos.varejo) + ' · estoque ' + (p.estoque.atual || '0');
-      b.addEventListener('click', function () { adicionarProduto(p); });
       li.appendChild(b); lista.appendChild(li);
     });
     lista.hidden = produtos.length === 0;
   }
-  var timer = null;
-  busca.addEventListener('input', function () {
-    clearTimeout(timer);
-    var t = busca.value.trim();
-    if (t.length < 2) { lista.hidden = true; return; }
-    timer = setTimeout(function () {
-      fetch('/api/pdv/produtos?limit=8&q=' + encodeURIComponent(t), { credentials: 'same-origin' })
-        .then(function (r) { return r.ok ? r.json() : { produtos: [] }; })
-        .then(function (d) { mostrarSugestoes(d.produtos || []); })
-        .catch(function () { lista.hidden = true; });
-    }, 180);
-  });
-  // leitor de código de barras (texto só com números) adiciona direto; nome abre as sugestões
-  formBusca.addEventListener('submit', function (e) {
-    var t = busca.value.trim();
-    if (/^\d{8,14}$/.test(t) && !consulta) {
-      e.preventDefault();
-      fetch('/api/pdv/produtos/' + encodeURIComponent(t), { credentials: 'same-origin' })
-        .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (p) { if (p) adicionarProduto(p); else msg('Produto não encontrado para o código ' + t + '.'); });
-    }
-  });
-
-  /* ---------- quantidade pelos botões − e + ---------- */
-  document.querySelectorAll('[data-passo]').forEach(function (b) {
-    b.addEventListener('click', function () {
-      var form = b.closest('form'), campo = form.querySelector('input[name=quantidade]');
-      var v = numero(campo.value) + parseInt(b.dataset.passo, 10);
-      if (v <= 0) { msg('A quantidade precisa ser maior que zero. Para tirar o item, use ✕.'); return; }
-      campo.value = String(v);
-      form.submit();
-    });
-  });
 
   /* ---------- pagamento guiado (F4) ---------- */
-  var formaId = document.getElementById('pagto-forma');
-  var valor = document.getElementById('pagto-valor');
-  var recebido = document.getElementById('pagto-recebido');
-  var troco = document.getElementById('pagto-troco');
-  var confirmar = document.getElementById('pagto-confirmar');
-  var erroPag = document.getElementById('pagto-erro');
   var tipoAtual = '';
   function atualizaPagamento() {
+    var forma = el('pagto-forma'); if (!forma) return;
+    var valor = el('pagto-valor'), recebido = el('pagto-recebido'), troco = el('pagto-troco'), confirmar = el('pagto-confirmar');
     var v = numero(valor.value), r = numero(recebido.value);
     if (tipoAtual === 'dinheiro') {
       troco.textContent = r >= v && v > 0 ? 'Troco: ' + formatar(r - v) : (r > 0 ? 'Faltam ' + formatar(v - r) : 'Digite o valor recebido.');
@@ -401,27 +397,84 @@
       troco.textContent = tipoAtual ? 'Sem troco nesta forma.' : '';
       if (tipoAtual && !recebido.value) recebido.value = valor.value;
     }
-    confirmar.disabled = !(formaId.value && v > 0 && (tipoAtual !== 'dinheiro' || r >= v));
+    confirmar.disabled = !(forma.value && v > 0 && (tipoAtual !== 'dinheiro' || r >= v));
   }
-  document.querySelectorAll('.pdv-forma').forEach(function (b) {
-    b.addEventListener('click', function () {
-      document.querySelectorAll('.pdv-forma').forEach(function (x) { x.setAttribute('aria-checked', 'false'); x.classList.remove('is-on'); });
-      b.setAttribute('aria-checked', 'true'); b.classList.add('is-on');
-      formaId.value = b.dataset.formaId; tipoAtual = b.dataset.formaTipo;
-      if (!recebido.value) recebido.value = valor.value;
-      atualizaPagamento(); recebido.focus();
-    });
-  });
-  valor.addEventListener('input', atualizaPagamento);
-  recebido.addEventListener('input', atualizaPagamento);
-  document.getElementById('form-finalizar').addEventListener('submit', function (e) {
-    if (confirmar.disabled) { e.preventDefault(); erroPag.hidden = false; erroPag.textContent = 'Escolha a forma e informe um valor que cubra a venda.'; }
-  });
-  document.querySelector('[data-abrir="dlg-pagamento"]').addEventListener('click', function () {
-    valor.value = '{{ "%.2f" % total|float }}'.replace('.', ',');
-    recebido.value = ''; formaId.value = ''; tipoAtual = '';
+  function resetPagamento() {
+    var valor = el('pagto-valor'); if (!valor) return;
+    valor.value = pc().dataset.total.replace('.', ',');
+    el('pagto-recebido').value = ''; el('pagto-forma').value = ''; tipoAtual = '';
     document.querySelectorAll('.pdv-forma').forEach(function (x) { x.classList.remove('is-on'); x.setAttribute('aria-checked', 'false'); });
     atualizaPagamento();
+  }
+  function selecionarForma(b) {
+    document.querySelectorAll('.pdv-forma').forEach(function (x) { x.setAttribute('aria-checked', 'false'); x.classList.remove('is-on'); });
+    b.setAttribute('aria-checked', 'true'); b.classList.add('is-on');
+    el('pagto-forma').value = b.dataset.formaId; tipoAtual = b.dataset.formaTipo;
+    var valor = el('pagto-valor'), recebido = el('pagto-recebido');
+    if (!recebido.value) recebido.value = valor.value;
+    atualizaPagamento(); recebido.focus();
+  }
+
+  /* ---------- eventos (delegados: sobrevivem à troca da área do caixa) ---------- */
+  document.addEventListener('input', function (e) {
+    var alvo = e.target;
+    if (alvo.id === 'pdv-busca') {
+      clearTimeout(timer);
+      var lista = el('pdv-sugestoes'), t = alvo.value.trim();
+      if (t.length < 2) { if (lista) lista.hidden = true; return; }
+      timer = setTimeout(function () {
+        fetch('/api/pdv/produtos?limit=8&q=' + encodeURIComponent(t), { credentials: 'same-origin' })
+          .then(function (r) { return r.ok ? r.json() : { produtos: [] }; })
+          .then(function (d) { mostrarSugestoes(d.produtos || []); })
+          .catch(function () { var l = el('pdv-sugestoes'); if (l) l.hidden = true; });
+      }, 180);
+    } else if (alvo.id === 'pagto-valor' || alvo.id === 'pagto-recebido') {
+      atualizaPagamento();
+    }
+  });
+
+  document.addEventListener('submit', function (e) {
+    var f = e.target;
+    if (!f || !f.closest || !f.closest('.pc') || e.defaultPrevented) return;
+    e.preventDefault();
+    if (f.id === 'form-finalizar' && el('pagto-confirmar').disabled) {
+      var erro = el('pagto-erro'); erro.hidden = false;
+      erro.textContent = 'Escolha a forma e informe um valor que cubra a venda.';
+      return;
+    }
+    if (f.id === 'pdv-form-busca') {
+      var t = el('pdv-busca').value.trim();
+      if (/^\d{8,14}$/.test(t) && !consulta) { lerCodigo(t); return; }
+    }
+    enviarForm(f, e.submitter);
+  });
+
+  document.addEventListener('click', function (e) {
+    var alvo;
+    if ((alvo = e.target.closest('#pdv-btn-tela-cheia'))) { alternarTela(); return; }
+    if ((alvo = e.target.closest('#pdv-btn-consulta'))) {
+      consulta = !consulta; aplicaConsulta();
+      msg(consulta ? 'Consulta de preço: mostra o valor, sem vender.' : 'Venda: o produto lido entra no cupom.');
+      el('pdv-busca').focus(); return;
+    }
+    if ((alvo = e.target.closest('.pc-sugestao'))) { adicionarProduto(produtosAtuais[Number(alvo.dataset.indice)]); return; }
+    if ((alvo = e.target.closest('[data-passo]'))) {
+      var form = alvo.closest('form'), campo = form.querySelector('input[name=quantidade]');
+      var v = numero(campo.value) + parseInt(alvo.dataset.passo, 10);
+      if (v <= 0) { msg('A quantidade precisa ser maior que zero. Para tirar o item, use ✕.'); return; }
+      campo.value = String(v); form.requestSubmit(); return;
+    }
+    if ((alvo = e.target.closest('.pdv-forma'))) { selecionarForma(alvo); return; }
+    if ((alvo = e.target.closest('[data-confirm]'))) {
+      if (!window.confirm(alvo.dataset.confirm)) e.preventDefault();
+      return;
+    }
+    if ((alvo = e.target.closest('[data-abrir]'))) {
+      if (alvo.dataset.abrir === 'dlg-pagamento') resetPagamento();
+      var dlg = el(alvo.dataset.abrir); if (dlg) dlg.showModal();
+      return;
+    }
+    if ((alvo = e.target.closest('dialog [data-fechar]'))) { alvo.closest('dialog').close(); return; }
   });
 
   /* ---------- atalhos de teclado ---------- */
@@ -430,24 +483,17 @@
     var aberto = document.querySelector('dialog[open]');
     if (k === 'Escape') { if (aberto) aberto.close(); return; }
     if (aberto) return;
-    if (k === 'F2' || k === 'F5') { e.preventDefault(); busca.focus(); busca.select(); }
-    else if (k === 'F3') { e.preventDefault(); btnConsulta.click(); }
-    else if (k === 'F6') { e.preventDefault(); qtd.focus(); qtd.select(); }
+    if (k === 'F2' || k === 'F5') { e.preventDefault(); el('pdv-busca').focus(); el('pdv-busca').select(); }
+    else if (k === 'F3') { e.preventDefault(); el('pdv-btn-consulta').click(); }
+    else if (k === 'F6') { e.preventDefault(); el('pc-qtd').focus(); el('pc-qtd').select(); }
     else if (k === 'F4') { var f4 = document.querySelector('[data-abrir="dlg-pagamento"]'); if (f4 && !f4.disabled) { e.preventDefault(); f4.click(); } }
     else if (k === 'F8') { var f8 = document.querySelector('.pdv-cancelar'); if (f8 && !f8.disabled) { e.preventDefault(); f8.click(); } }
     else if (k === 'F9') { var f9 = document.querySelector('[data-abrir="dlg-desconto-venda"]'); if (f9 && !f9.disabled) { e.preventDefault(); f9.click(); } }
-    else if (k === 'F12') { e.preventDefault(); window.location.href = '/pdv/caixa/' + CID + '/fechamento'; }
+    else if (k === 'F12') { e.preventDefault(); window.location.href = '/pdv/caixa/' + caixaId() + '/fechamento'; }
   });
-  document.querySelectorAll('[data-abrir]').forEach(function (b) {
-    b.addEventListener('click', function () { var d = document.getElementById(b.dataset.abrir); if (d) d.showModal(); });
-  });
-  document.querySelectorAll('dialog [data-fechar]').forEach(function (b) {
-    b.addEventListener('click', function () { b.closest('dialog').close(); });
-  });
-  document.querySelectorAll('[data-confirm]').forEach(function (b) {
-    b.addEventListener('click', function (e) { if (!window.confirm(b.dataset.confirm)) { e.preventDefault(); } });
-  });
-  busca.focus();
+
+  conexao(); atualizaTela(); aplicaConsulta();
+  el('pdv-busca').focus();
 })();
 </script>
 {% endblock %}

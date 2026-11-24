@@ -219,9 +219,10 @@ def test_xsd_de_eventos_por_tipo(xsd_oficial):
 # --------------------------------------------------------------------------- roteamento
 def test_roteamento_homologacao_e_bloqueio_em_producao():
     d = roteamento.destino("nfe", "RO", "autorizacao", 2)
-    assert d.autorizador == "SVRS" and "homologacao" in d.url and d.verificado is False
+    assert d.autorizador == "SVRS" and "homologacao" in d.url and d.verificado is True       # lido na relação oficial (24/11/2026)
+    assert roteamento.destino("nfe", "RO", "autorizacao", 1).url == "https://nfe.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx"
     with pytest.raises(ErroConfiguracao, match="não conferida"):
-        roteamento.destino("nfe", "RO", "autorizacao", 1)       # produção só com URL conferida
+        roteamento.destino("nfce", "RO", "autorizacao", 1)      # produção só com vínculo UF -> autorizador conferido
 
 
 def test_roteamento_qrcode_nfce_em_homologacao():
@@ -234,7 +235,7 @@ def test_roteamento_qrcode_nfce_em_homologacao():
 
 def test_roteamento_nunca_chuta():
     with pytest.raises(ErroConfiguracao, match="nenhum autorizador"):
-        roteamento.destino("nfe", "SP", "autorizacao", 2)
+        roteamento.destino("nfe", "XX", "autorizacao", 2)
     with pytest.raises(ErroConfiguracao, match="serviço"):
         roteamento.destino("nfe", "RO", "naoexiste", 2)
     with pytest.raises(ErroConfiguracao, match="ambiente"):

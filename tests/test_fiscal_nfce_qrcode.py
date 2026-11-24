@@ -20,7 +20,7 @@ def test_rondonia_usa_os_enderecos_do_portal_da_nfce(ambiente):
 def test_endereco_da_uf_vale_mais_que_o_do_autorizador():
     tab = roteamento.tabela()
     assert tab["qrcode_uf"]["nfce"]["RO"]["qrcode"][1] == RO_QR and tab["qrcode_uf"]["nfce"]["RO"]["qrcode"][2] == RO_QR
-    assert "dfe-portal.svrs.rs.gov.br" in tab["autorizadores"]["SVRS"]["nfce"]["qrcode"][2]       # o do SVRS segue como padrão
+    assert "qrcode" not in tab["autorizadores"]["SVRS"]["nfce"]                                   # o QR Code é por UF, não por autorizador
 
 
 def test_producao_segue_bloqueada_ate_conferir_a_uf():

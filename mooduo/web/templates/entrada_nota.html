@@ -320,12 +320,12 @@
                 <td>{% if c.grupo %}{{ c.grupo }}{% else %}<span class="o-badge o-badge-wait">Sem imposto cadastrado</span>{% endif %}</td>
                 <td>{{ {'st': 'ICMS ST', 'antecipacao': 'ICMS AT', 'difal': 'DIFAL'}.get(c.modo, '—') }}</td>
                 {% if c.modo %}
-                <td class="num">{{ c.base|float|brl }}</td>
-                <td class="num">{{ (c.mva|float|round(2)|string)|replace('.', ',') ~ '%' if c.modo != 'difal' else '—' }}</td>
+                <td class="num">{{ (c.base or 0)|float|brl }}</td>
+                <td class="num">{{ ((c.mva|float|round(2)|string)|replace('.', ',') ~ '%') if c.mva is defined and c.mva is not none and c.modo != 'difal' else '—' }}</td>
                 <td class="num">{{ c.base_mva|float|brl if c.base_mva else '' }}</td>
                 <td class="num">{{ (c.aliq_interna|float|round(2)|string)|replace('.', ',') ~ '%' if c.aliq_interna else '' }}</td>
                 <td class="num">{{ c.icms_cheio|float|brl if c.icms_cheio else '' }}</td>
-                <td class="num">{{ (c.icms_proprio|float if c.modo != 'difal' else (c.base|float * c.aliq_nf|float / 100))|brl }}</td>
+                <td class="num">{{ ((c.icms_proprio or 0)|float if c.modo != 'difal' else ((c.base or 0)|float * (c.aliq_nf or 0)|float / 100))|brl }}</td>
                 <td class="num"><b>{{ c.devido|float|brl if c.devido else '' }}</b></td>
                 {% else %}<td colspan="7"></td>{% endif %}
                 <td class="o-muted">{{ c.motivo or '' }}</td>

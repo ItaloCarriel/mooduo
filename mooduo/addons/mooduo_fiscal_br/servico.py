@@ -23,8 +23,8 @@ from mooduo.addons.mooduo_settings.models import get_values
 
 from .emissor.nfe import builder as nfe_builder
 from .emissor.nfe import transmitter as nfe_transmitter
-from .emissor.nucleo import assinatura, confianca
-from .emissor.nucleo.erros import ErroFiscal
+from .emissor.nucleo import assinatura, confianca, roteamento
+from .emissor.nucleo.erros import ErroConfiguracao, ErroFiscal
 from .emissor.nfse_nacional import builder as nfse_builder
 from .emissor.nfse_nacional import transmitter as nfse_transmitter
 from .emissor.nucleo.transporte import ClienteSoap
@@ -88,6 +88,18 @@ def emitente_da_empresa(env) -> nfe_builder.Emitente:
                                 im=c.inscricao_municipal or "")
 
 
+def credenciais_nfce(env, uf: str, ambiente: int) -> tuple[str, str, str, str]:
+    """CSC, idToken e URLs de QR/consulta da UF. Sem CSC a SEFAZ recusa o cupom."""
+    v = get_values(env, ["fiscal.nfce_csc", "fiscal.nfce_id_csc"])
+    csc = (v.get("fiscal.nfce_csc") or "").strip()
+    if not csc:
+        raise ErroConfiguracao(
+            "A NFC-e exige o CSC da empresa (Configurações › Fiscal › CSC da NFC-e), obtido no credenciamento "
+            "da SEFAZ. Homologação usa o CSC de teste.")
+    urls = roteamento.urls_qrcode("nfce", uf, ambiente)
+    return csc, str(int(v.get("fiscal.nfce_id_csc") or 1)), urls.qr, urls.consulta
+
+
 def emitir_nfe(env, nf: nfe_builder.NotaFiscal, *, permitir_producao: bool = False, em=None, origem=None):
     """NF-e/NFC-e: trava de habilitação + certificado, ambiente da configuração, gravação no banco."""
     documento = "nfce" if nf.modelo == 65 else "nfe"
@@ -96,9 +108,13 @@ def emitir_nfe(env, nf: nfe_builder.NotaFiscal, *, permitir_producao: bool = Fal
     if nf.emitente.cnpj != cnpj_empresa:
         raise ErroFiscal(f"o emitente da nota ({nf.emitente.cnpj}) não é a empresa ativa ({cnpj_empresa})")
     nf.ambiente = ctx.ambiente                       # o ambiente é da configuração, não de quem monta a nota
+    extra = {}
+    if nf.modelo == 65:
+        csc, token, url_qr, url_chave = credenciais_nfce(env, nf.emitente.endereco.uf, nf.ambiente)
+        extra = {"csc": csc, "id_token": token, "url_qr": url_qr, "url_chave": url_chave}
     repo = RepositorioBanco(env, documento, origem=origem)
     soap = ClienteSoap(ctx.sessao)
-    return nfe_transmitter.emitir(nf, ctx.assinador, soap, repo, permitir_producao=permitir_producao, em=em)
+    return nfe_transmitter.emitir(nf, ctx.assinador, soap, repo, permitir_producao=permitir_producao, em=em, **extra)
 
 
 def prestador_da_empresa(env) -> nfse_builder.Pessoa:
@@ -110,12 +126,12 @@ def prestador_da_empresa(env) -> nfse_builder.Pessoa:
                                "".join(x for x in (c.telefone or "") if x.isdigit()), c.email or "")
 
 
-def emitir_nfse(env, dps: nfse_builder.DPS, *, permitir_producao: bool = False, em=None):
+def emitir_nfse(env, dps: nfse_builder.DPS, *, permitir_producao: bool = False, em=None, origem=None):
     """NFS-e Nacional: trava de habilitação + certificado, ambiente da configuração, gravação no banco."""
     ctx = contexto_emissao(env, "nfse_nacional")
     if dps.prestador.documento != "".join(x for x in env.company.cnpj if x.isdigit()):
         raise ErroFiscal("o prestador da DPS não é a empresa ativa")
     dps.ambiente = ctx.ambiente
     rest = nfse_transmitter.cliente_rest(ctx.sessao, ctx.ambiente)
-    return nfse_transmitter.emitir(dps, ctx.assinador, rest, RepositorioBanco(env, "nfse_nacional"),
+    return nfse_transmitter.emitir(dps, ctx.assinador, rest, RepositorioBanco(env, "nfse_nacional", origem=origem),
                                    permitir_producao=permitir_producao, em=em)

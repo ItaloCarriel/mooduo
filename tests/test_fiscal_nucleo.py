@@ -224,6 +224,14 @@ def test_roteamento_homologacao_e_bloqueio_em_producao():
         roteamento.destino("nfe", "RO", "autorizacao", 1)       # produção só com URL conferida
 
 
+def test_roteamento_qrcode_nfce_em_homologacao():
+    roteamento._tabela.cache_clear()
+    u = roteamento.urls_qrcode("nfce", "RO", 2)
+    assert u.autorizador == "SVRS" and u.qr.endswith("/consultanfce/consulta.jsp") and u.consulta == "www.sefin.ro.gov.br/nfce/consulta"
+    with pytest.raises(ErroConfiguracao, match="não conferida"):
+        roteamento.urls_qrcode("nfce", "RO", 1)
+
+
 def test_roteamento_nunca_chuta():
     with pytest.raises(ErroConfiguracao, match="nenhum autorizador"):
         roteamento.destino("nfe", "SP", "autorizacao", 2)

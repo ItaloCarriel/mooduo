@@ -190,6 +190,24 @@ def test_falha_de_schema_nao_chega_a_rede(assinador):
     assert chamadas == []
 
 
+def test_emite_nfce_com_qrcode_e_valida_proc(assinador):
+    soap, chamadas = sefaz(lambda s, ch: resposta_soap(lote(ch)))
+    r = T.emitir(nota(modelo=65, destinatario=None, ind_pres=1), assinador, soap, T.RepositorioMemoria(), em=HOJE,
+                 csc="CSC-DE-TESTE", id_token="1", url_qr="https://exemplo.sefaz.test/nfce/qrcode",
+                 url_chave="https://exemplo.sefaz.test/nfce/consulta")
+    assert r.situacao == "autorizada" and chamadas == ["autorizacao"]
+    proc = etree.fromstring(r.xml_autorizado)
+    assert proc.xpath("string(//*[local-name()='mod'])") == "65" and proc.xpath("string(//*[local-name()='qrCode'])")
+    V.validar_proc(proc, modelo=65, em=HOJE)
+
+
+def test_nfce_sem_csc_nao_chega_a_rede(assinador):
+    soap, chamadas = sefaz(lambda s, ch: resposta_soap(lote(ch)))
+    with pytest.raises(ErroConfiguracao):
+        T.emitir(nota(modelo=65, destinatario=None), assinador, soap, T.RepositorioMemoria(), em=HOJE)
+    assert chamadas == []
+
+
 def test_producao_exige_confirmacao_explicita(assinador):
     soap, chamadas = sefaz(lambda s, ch: resposta_soap(lote(ch)))
     with pytest.raises(ErroConfiguracao, match="PRODUÇÃO"):

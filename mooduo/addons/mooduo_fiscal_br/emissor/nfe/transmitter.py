@@ -136,12 +136,16 @@ def _interpretar_protocolo(prot, chave: str):
 
 def emitir(nf: builder.NotaFiscal, assinador: assinatura.Assinador, soap: ClienteSoap, repo: Repositorio, *,
            permitir_producao: bool = False, id_lote: str | None = None, autorizador: str | None = None,
-           em: dt.date | None = None) -> Resultado:
+           em: dt.date | None = None, csc: str = "", id_token: str = "", url_qr: str = "",
+           url_chave: str = "") -> Resultado:
     if nf.ambiente == 1 and not permitir_producao:
         raise ErroConfiguracao("emissão em PRODUÇÃO bloqueada: passe permitir_producao=True só após confirmação "
                                "explícita do responsável.")
     doc = "nfce" if nf.modelo == 65 else "nfe"
     nfe, chave = builder.montar(nf)
+    if nf.modelo == 65:
+        from . import events
+        events.inf_nfe_supl(nfe, events.qrcode_nfce(chave, nf.ambiente, id_token, csc, url_qr), url_chave)
     anterior = repo.buscar(chave)
     if anterior and anterior.get("situacao") in ("autorizada", "denegada"):
         return Resultado(chave, anterior["situacao"], anterior["cstat"], anterior["motivo"], anterior.get("protocolo", ""),

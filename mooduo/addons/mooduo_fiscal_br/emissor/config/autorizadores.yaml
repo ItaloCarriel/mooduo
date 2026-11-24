@@ -31,6 +31,13 @@ autorizadores:
         inutilizacao: https://nfe-homologacao.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx
     nfce:
       verificado: false
+      # Portal SVRS (RO e demais UFs do SVRS). Produção bloqueada até conferir na Relação de Webservices.
+      qrcode:
+        1: https://www.sefaz.rs.gov.br/NFCE/NFCE-COM.aspx
+        2: https://dfe-portal.svrs.rs.gov.br/NFCe/QrCode
+      consulta_chave:
+        1: https://www.sefaz.rs.gov.br/NFCE/NFCE-COM.aspx
+        2: https://dfe-portal.svrs.rs.gov.br/NFCe/Consulta
       1:
         autorizacao: https://nfce.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx
         retautorizacao: https://nfce.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx
@@ -110,6 +117,20 @@ uf_autorizador:
   cte:
     RO: {autorizador: SVRS-CTE, verificar: true}
   # nfse_nacional: preencher na fase do documento, a partir das relações oficiais.
+
+# Endereços do QR Code e da consulta por chave que a PRÓPRIA UF cadastrou (rejeição 395 quando diverge do previsto).
+# Rondônia: portal oficial da NFC-e, página "Documentação Técnica" (conferida em 24/11/2026): o QR Code leva o endereço
+# abaixo e o DANFE leva www.sefin.ro.gov.br/nfce/consulta. O domínio testenfce.sefin.ro.gov.br não existe mais (DNS),
+# então a homologação usa o mesmo endereço do portal.
+qrcode_uf:
+  nfce:
+    RO:
+      qrcode:
+        1: http://www.nfce.sefin.ro.gov.br/consultanfce/consulta.jsp
+        2: http://www.nfce.sefin.ro.gov.br/consultanfce/consulta.jsp
+      consulta_chave:
+        1: www.sefin.ro.gov.br/nfce/consulta
+        2: www.sefin.ro.gov.br/nfce/consulta
 
 # Contingência (o que cada modalidade usa quando a UF não responde). SVC-AN/SVC-RS são autorizadores próprios.
 contingencia:

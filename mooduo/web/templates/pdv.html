@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}PDV Varejo{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('PDV Varejo', None)]) }}</div>
+</div>
+<div class="o-content">
+  {% if sem_empresa %}
+  <p class="o-banner o-banner-warn">Escolha a loja no topo. O caixa vende por uma empresa.</p>
+  {% elif not caixas %}
+  <h1>Abrir o primeiro caixa</h1>
+  <p class="o-muted">O caixa é o terminal desta loja. Quem entrar depois opera este mesmo caixa.</p>
+  <form method="post" action="/pdv/caixa" class="o-form">
+    <label>Código <input name="codigo" value="CX01" required maxlength="12" autofocus></label>
+    <label>Nome <input name="nome" value="Caixa 1" required maxlength="40"></label>
+    <label>Fundo de troco (R$) <input name="fundo" value="0,00" inputmode="decimal" required></label>
+    <button class="o-btn o-btn-primary" type="submit">Abrir caixa</button>
+  </form>
+  {% else %}
+  <h1>Caixas desta loja</h1>
+  <div class="o-kanban">
+    {% for c in caixas %}
+    <article class="o-kanban-record">
+      <div class="o-k-main">
+        <div class="o-k-title">{{ c.codigo }} {{ c.nome }}</div>
+        {% if c.aberta %}
+        <p>Aberto. Fundo de troco R$ {{ c.fundo }}.</p>
+        <span class="o-badge o-badge-ok">Caixa aberto</span>
+        {% else %}
+        <form method="post" action="/pdv/abrir">
+          <input type="hidden" name="caixa_id" value="{{ c.id }}">
+          <label>Fundo de troco (R$) <input name="fundo" value="0,00" inputmode="decimal" required></label>
+          <button class="o-btn o-btn-primary" type="submit">Abrir caixa</button>
+        </form>
+        {% endif %}
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

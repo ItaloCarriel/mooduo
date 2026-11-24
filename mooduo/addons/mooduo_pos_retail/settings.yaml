@@ -19,3 +19,29 @@ sections:
             type: bool
             scope: company
             default: true
+          - key: pdv.bloquear_sem_estoque
+            label: Bloquear venda sem estoque
+            help: Desligado, a venda usa o saldo do sistema e pode deixar o produto negativo. Ligado, o caixa recusa o item sem quantidade.
+            type: bool
+            scope: company
+            default: false
+      - key: desconto
+        label: Desconto
+        settings:
+          - key: pdv.limite_desconto
+            label: Limite de desconto sem autorização (%)
+            help: Até este percentual o operador aplica sozinho. Acima disso, um grupo com permissão de autorizar desconto precisa confirmar.
+            type: int
+            scope: company
+            default: 10
+            min: 0
+            max: 100
+      - key: justificativa
+        label: Cancelamento e estorno
+        settings:
+          - key: pdv.exigir_justificativa
+            label: Exigir justificativa ao estornar
+            help: Cancelar venda sempre pede justificativa, com ou sem NFC-e. Esta opção vale para os outros estornos do caixa.
+            type: bool
+            scope: company
+            default: true

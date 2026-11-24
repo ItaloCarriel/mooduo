@@ -390,7 +390,7 @@ def _garantir_grupos_de_acesso(conn) -> None:
         from ..addons.mooduo_settings.acesso_padrao import garantir
 
         garantir(conn, [(a["key"], a["name"]) for a in apps_for(installed_modules(conn), conn)
-                        if a["key"] not in ("sincronizacao", "configuracoes", "pdv")])
+                        if a["key"] not in ("sincronizacao", "configuracoes")])
     except Exception:  # noqa: BLE001 — nunca impede o sistema de subir
         import logging
 
@@ -843,7 +843,8 @@ APPS: list[dict] = [
                ("Contas a pagar", "/entrada/parcelas/lista"),
                ("Tabelas", [("CFOP", "/entrada/tabelas/cfops"),
                             ("CFOP de entrada", "/entrada/tabelas/cfop")])]},
-    {"key": "pdv", "name": "PDV Varejo", "module": "mooduo_pos_retail"},
+    {"key": "pdv", "name": "PDV Varejo", "href": "/pdv", "module": "mooduo_pos_retail",
+     "prefixes": ("/pdv",), "menus": [("Caixa", "/pdv")]},
     {"key": "restaurante", "name": "Restaurante", "href": "/restaurante", "module": "mooduo_pos_restaurant",
      "prefixes": ("/restaurante",), "menus": [
          ("Painel", "/restaurante/painel"),
@@ -942,7 +943,7 @@ APPS: list[dict] = [
 ADMIN_MENUS = {"Usuários e Empresas", "Técnico"}
 MODULE_APP = {a["module"]: a["key"] for a in APPS if not a.get("href")}
 MODULE_APP.update({"mooduo_core": "catalogo", "mooduo_sync": "sincronizacao", "mooduo_pos_base": "pdv",
-                   "mooduo_settings": "configuracoes"})
+                   "mooduo_pos_retail": "pdv", "mooduo_settings": "configuracoes"})
 
 
 def installed_modules(conn) -> set[str]:
@@ -1670,6 +1671,7 @@ app.include_router(_pdv_router)
 ROTAS_SOB_DEMANDA = {
     "mooduo_service": ["servico_web", "aprovacao_web", "agenda_web", "execucao_web", "api_servicos", "mensagens_web", "acesso_web"],
     "mooduo_pos_restaurant": ["restaurante_web"],
+    "mooduo_pos_retail": ["pdv_web"],
     "mooduo_frete": ["frete_web"],
     "mooduo_petshop": ["petshop_web"],                       # telas de pacotes: as genéricas (records); o guarda vale pelo prefixo /petshop
 }

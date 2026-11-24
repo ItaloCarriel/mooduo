@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Cupom {{ v.numero or '' }}{% endblock %}
+{% block content %}
+<div class="o-control-panel o-no-print">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('PDV Varejo', '/pdv'), ('Cupom ' ~ (v.numero or ''), None)]) }}</div>
+  <div class="o-cp-right o-pdv-acoes">
+    <button class="o-btn o-btn-primary" type="button" onclick="window.print()">Imprimir</button>
+    <a class="o-btn o-btn-secondary" href="/pdv/caixa/{{ v.caixa_id }}">Nova venda</a>
+    {% if v.pode_cancelar and v.estado == 'paga' %}
+    <button class="o-btn o-btn-secondary" type="button" data-abrir="dlg-cancelar">Cancelar venda</button>
+    {% endif %}
+  </div>
+</div>
+
+<article class="o-cupom">
+  <header class="o-cupom-cab">
+    <div><b>{{ v.caixa }}</b></div>
+    <div>Venda {{ v.numero }}</div>
+    {% if v.paga_em %}<div>{{ v.paga_em|dt }}</div>{% endif %}
+    {% if v.estado == 'cancelada' %}<div class="o-cupom-cancelada">CANCELADA</div>{% endif %}
+  </header>
+  {% if v.cliente %}<div class="o-cupom-linha">Cliente: {{ v.cliente }}{% if v.documento %} · {{ v.documento }}{% endif %}</div>{% endif %}
+  <table class="o-cupom-itens">
+    <tbody>
+    {% for i in v.itens %}
+      <tr>
+        <td colspan="3">{{ i.descricao }}</td>
+      </tr>
+      <tr>
+        <td>{{ i.quantidade }} {{ i.uom }} x {{ i.preco|brl }}</td>
+        <td class="o-cupom-dir" colspan="2">{{ i.subtotal|brl }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <div class="o-cupom-linha"><span>Total bruto</span><span>{{ v.bruto|brl }}</span></div>
+  {% if v.desconto %}<div class="o-cupom-linha"><span>Descontos</span><span>{{ v.desconto|brl }}</span></div>{% endif %}
+  <div class="o-cupom-total"><span>TOTAL</span><span>{{ v.total|brl }}</span></div>
+  {% for p in v.pagamentos %}
+  <div class="o-cupom-linha"><span>{{ p.forma }}</span><span>{{ p.valor|brl }}</span></div>
+  {% if p.troco %}<div class="o-cupom-linha"><span>Troco</span><span>{{ p.troco|brl }}</span></div>{% endif %}
+  {% endfor %}
+  <footer class="o-cupom-rodape">Obrigado pela preferência.</footer>
+</article>
+
+{% if v.pode_cancelar and v.estado == 'paga' %}
+<dialog id="dlg-cancelar" class="o-modal">
+  <form method="post" action="/pdv/venda/{{ v.venda_id }}/cancelar" class="o-form-sheet">
+    <input type="hidden" name="caixa_id" value="{{ v.caixa_id }}">
+    <h2>Cancelar venda {{ v.numero }}</h2>
+    <p class="o-muted">Estorna o estoque e os pagamentos. A justificativa é obrigatória: de 15 a 255 caracteres.</p>
+    <label>Justificativa<textarea name="justificativa" minlength="15" maxlength="255" rows="3" required></textarea></label>
+    <div class="o-modal-acoes">
+      <button class="o-btn o-btn-secondary" type="button" data-fechar>Voltar</button>
+      <button class="o-btn o-btn-primary" type="submit">Cancelar venda</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
+
+<style>
+  .o-cupom { width: 80mm; max-width: 100%; margin: 16px auto; padding: 8px; background: #fff; color: #000; font: 12px/1.35 "Courier New", monospace; }
+  .o-cupom-cab, .o-cupom-rodape { text-align: center; }
+  .o-cupom-linha, .o-cupom-total { display: flex; justify-content: space-between; gap: 8px; }
+  .o-cupom-total { font-weight: 700; border-top: 1px dashed #000; margin-top: 6px; padding-top: 4px; }
+  .o-cupom-itens { width: 100%; border-collapse: collapse; margin: 6px 0; }
+  .o-cupom-dir { text-align: right; }
+  .o-cupom-cancelada { font-weight: 700; margin-top: 4px; }
+  .o-cupom-rodape { border-top: 1px dashed #000; margin-top: 8px; padding-top: 6px; }
+  @media print {
+    .o-no-print, .o-control-panel, .o-nav, header, nav, .o-notifications { display: none !important; }
+    body { background: #fff; }
+    .o-content { padding: 0; }
+    .o-cupom { margin: 0; width: 80mm; }
+    @page { size: 80mm auto; margin: 2mm; }
+  }
+</style>
+<script>
+  document.querySelectorAll('[data-abrir]').forEach(function (b) {
+    b.addEventListener('click', function () { var d = document.getElementById(b.dataset.abrir); if (d) d.showModal(); });
+  });
+  document.querySelectorAll('dialog [data-fechar]').forEach(function (b) {
+    b.addEventListener('click', function () { b.closest('dialog').close(); });
+  });
+</script>
+{% endblock %}

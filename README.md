@@ -150,3 +150,17 @@ docs/                documento de arquitetura
 - mTLS/assinatura Ed25519 entre nó e nuvem; verificação de assinatura de empresas por nó na nuvem.
 - Migrações com `down` (rollback), desinstalação bloqueada por outbox pendente, criptografia em repouso e backup agendado.
 - Edição de produto/cliente pela tela (a API do ORM já tem `write`).
+
+## PDV varejo: fluxo do caixa
+
+Módulos `mooduo_pos_base` (caixa, sessão, venda e pagamento) e `mooduo_pos_retail` (estoque do terminal, serviço e telas), em `/pdv`.
+
+- **Abrir:** escolha o terminal e informe o fundo de troco. Um caixa aberto por terminal; quem entra opera o mesmo caixa.
+- **Vender:** busque o produto (F2) e adicione. Produto por peso (kg, g, ton) aceita casas decimais; a leitura da balança entra no campo de leitura.
+- **Descontos:** acima do limite da empresa (Configurações › PDV), precisa de grupo que pode autorizar desconto.
+- **Finalizar (F4):** informe as formas. Os pagamentos somam o total; troco só em dinheiro. Crediário exige cliente e gera título a receber em aberto.
+- **Suspender, retomar, descartar:** a venda em andamento fica na lista de suspensas do terminal.
+- **Sangria e suprimento:** exigem motivo com pelo menos 3 caracteres.
+- **Cancelar venda paga:** só quem tem a permissão de cancelar (grupo em PDV). Exige justificativa de 15 a 255 caracteres; estorna o estoque e os pagamentos e grava no log.
+- **Fechar caixa:** conte cada forma. A diferença entre o sistema e o contado fica registrada na sessão.
+- **Sem conexão:** em "Vender sem conexão" (ou quando a internet cai), o catálogo e as vendas ficam no navegador (IndexedDB). Ao voltar a conexão, as vendas são enviadas e não duplicam. Abrir e fechar o caixa, crediário, cancelamento e sangria pedem conexão.

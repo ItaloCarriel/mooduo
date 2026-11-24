@@ -1,12 +1,45 @@
 name: mooduo_pos_base
 display_name: "PDV (base)"
-version: "0.0.1"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
 license: "Proprietary"
 author: "Mooduo"
 category: "Vendas/PDV"
-summary: "Venda, terminal e sessão de caixa local-first — planejado"
+summary: "Caixa por terminal, sessão, venda, pagamento e balança de checkout. A NFC-e entra pelo documento fiscal."
+application: false
+countries: [br]
 runtime: node_first
-installable: false
-depends: [mooduo_core, mooduo_sync, mooduo_fiscal_br, mooduo_financeiro]
+installable: true
+on_demand: false
+depends: [mooduo_core, mooduo_sync, mooduo_settings, mooduo_financeiro, mooduo_fatura, mooduo_fiscal_br]
+auto_install: false
+models:
+  - fin.caixa
+  - fin.sessao_caixa
+  - fin.movimento_caixa
+  - fin.sessao_forma
+  - pos.venda
+  - pos.venda_item
+  - pos.pagamento
+  - pos.regra_grupo
+  - pos.log
 multi_company:
-  transactional_models: [pos.venda, pos.venda_item]
+  transactional_models: [fin.caixa, fin.sessao_caixa, fin.movimento_caixa, fin.sessao_forma,
+                         pos.venda, pos.venda_item, pos.pagamento, pos.log]
+  company_field: company_id
+sync:
+  contract_version: 1
+  publish:
+    - fin.caixa.criado@v1
+    - fin.caixa.alterado@v1
+    - fin.sessao_caixa.criado@v1
+    - fin.sessao_caixa.alterado@v1
+    - fin.movimento_caixa.criado@v1
+    - fin.movimento_caixa.alterado@v1
+    - pos.venda.criado@v1
+    - pos.venda.alterado@v1
+  conflict_policy:
+    fin.caixa: local_wins
+    fin.sessao_caixa: local_wins
+    fin.movimento_caixa: local_wins
+    pos.venda: local_wins

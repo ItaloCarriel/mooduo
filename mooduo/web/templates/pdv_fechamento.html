@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Fechamento · {{ caixa_nome }}<script>
+  document.querySelectorAll('[data-confirm]').forEach(function (b) {
+    b.addEventListener('click', function (e) { if (!window.confirm(b.dataset.confirm)) { e.preventDefault(); } });
+  });
+</script>
+{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('PDV Varejo', '/pdv'), (caixa_nome, '/pdv/caixa/' ~ caixa_id), ('Fechamento', None)]) }}</div>
+</div>
+<div class="o-content">
+  <form method="post" action="/pdv/caixa/{{ caixa_id }}/fechar" class="o-form-sheet">
+    <h2>Fechar caixa por forma de pagamento</h2>
+    <p class="o-muted">Conte cada forma e informe o valor contado. A diferença fica registrada na sessão.</p>
+    {% if linhas %}
+    <table class="o-list">
+      <thead><tr><th>Forma</th><th>Sistema</th><th>Contado (R$)</th></tr></thead>
+      <tbody>
+      {% for l in linhas %}
+        <tr>
+          <td><b>{{ l.nome }}</b></td>
+          <td class="num">{{ l.valor_sistema|brl }}</td>
+          <td><input name="contado_{{ l.forma_id }}" value="{{ '%.2f' % l.valor_sistema|float }}" inputmode="decimal" class="num" aria-label="Contado em {{ l.nome }}"></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="o-muted">Nenhum movimento nesta sessão ainda. Informe o que existe em cada forma.</p>
+    {% endif %}
+    <h3>Outras formas</h3>
+    <p class="o-muted">Se entrou dinheiro em uma forma sem venda nesta sessão, conte aqui.</p>
+    {% for f in formas if f.id not in ja %}
+    <label class="o-field">{{ f.nome }}<input name="contado_{{ f.id }}" value="0" inputmode="decimal" class="num"></label>
+    {% endfor %}
+    <div class="o-modal-acoes">
+      <a class="o-btn o-btn-secondary" href="/pdv/caixa/{{ caixa_id }}">Voltar ao caixa</a>
+      <button class="o-btn o-btn-primary" type="submit" data-confirm="Fechar o caixa? Depois disso a sessão não recebe mais vendas.">Fechar caixa</button>
+    </div>
+  </form>
+</div>
+<script>
+  document.querySelectorAll('[data-confirm]').forEach(function (b) {
+    b.addEventListener('click', function (e) { if (!window.confirm(b.dataset.confirm)) { e.preventDefault(); } });
+  });
+</script>
+{% endblock %}

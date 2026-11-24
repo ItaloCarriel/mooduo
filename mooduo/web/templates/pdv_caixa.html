@@ -1,0 +1,249 @@
+{% extends "base.html" %}
+{% block title %}{{ d.caixa.codigo }} {{ d.caixa.nome }} · PDV{% endblock %}
+{% block content %}
+{% set cid = d.caixa.id %}
+{% set vid = d.venda.id %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('PDV Varejo', '/pdv'), (d.caixa.codigo ~ ' ' ~ d.caixa.nome, None)]) }}
+  </div>
+  <div class="o-cp-right o-pdv-acoes">
+    {% if d.suspensas %}
+    <details class="o-dropdown o-action-menu">
+      <summary class="o-btn o-btn-secondary">Suspensas ({{ d.suspensas|length }})</summary>
+      <div class="o-dropdown-menu">
+        {% for s in d.suspensas %}
+        <form method="post" action="/pdv/venda/{{ s.id }}/retomar">
+          <input type="hidden" name="caixa_id" value="{{ cid }}">
+          <button class="o-dropdown-item" type="submit">Retomar venda · {{ s.total|brl }}</button>
+        </form>
+        {% endfor %}
+      </div>
+    </details>
+    {% endif %}
+    <button class="o-btn o-btn-secondary" type="button" data-pdv-offline>Vender sem conexão</button>
+    <button class="o-btn o-btn-secondary" type="button" data-abrir="dlg-sangria">Sangria</button>
+    <button class="o-btn o-btn-secondary" type="button" data-abrir="dlg-suprimento">Suprimento</button>
+    <a class="o-btn o-btn-secondary" href="/pdv/caixa/{{ cid }}/fechamento">Fechar caixa</a>
+  </div>
+</div>
+
+<div class="o-content o-pdv" data-pdv-caixa data-caixa-id="{{ cid }}" data-caixa-codigo="{{ d.caixa.codigo }}"
+     data-sessao-id="{{ d.sessao_id }}" data-usuario-id="{{ d.usuario_id or '' }}"
+     data-formas='{{ d.formas|tojson }}'>
+  <div class="o-pdv-col">
+    <form method="get" action="/pdv/caixa/{{ cid }}" class="o-pdv-busca" role="search">
+      <label class="o-field">Produto (código, código de barras ou nome)
+        <input type="search" name="q" value="{{ q }}" id="pdv-busca" autofocus autocomplete="off" placeholder="F2 para buscar">
+      </label>
+      <button class="o-btn o-btn-primary" type="submit">Buscar</button>
+    </form>
+
+    {% if d.caixa.balanca %}
+    <p class="o-muted">Balança de checkout ({{ d.caixa.protocolo }}): a leitura entra no campo abaixo quando o peso chega.</p>
+    {% endif %}
+
+    {% if d.produtos %}
+    <table class="o-list o-pdv-achados">
+      <thead><tr><th>Produto</th><th>Código</th><th>Preço</th><th></th></tr></thead>
+      <tbody>
+      {% for p in d.produtos %}
+        <tr>
+          <td><b>{{ p.nome }}</b></td>
+          <td class="mono">{{ p.sku }}</td>
+          <td class="num">{{ p.preco|brl }} / {{ p.uom }}</td>
+          <td>
+            <form method="post" action="/pdv/caixa/{{ cid }}/item" class="o-pdv-add">
+              <input type="hidden" name="produto_id" value="{{ p.id }}">
+              <label>{{ 'Peso (' ~ p.uom ~ ')' if p.pesado else 'Quantidade' }}
+                <input name="quantidade" value="1" inputmode="decimal" required class="num" style="width:6em">
+              </label>
+              <input type="hidden" name="leitura" value="">
+              <button class="o-btn o-btn-primary" type="submit">Adicionar</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% elif q %}
+    <p class="o-muted">Nenhum produto encontrado para “{{ q }}”.</p>
+    {% endif %}
+
+    <h2 class="o-pdv-h2">Itens da venda</h2>
+    {% if d.itens %}
+    <table class="o-list o-pdv-itens">
+      <thead><tr><th>Produto</th><th>Qtd</th><th>Preço</th><th>Desconto</th><th>Subtotal</th><th></th></tr></thead>
+      <tbody>
+      {% for i in d.itens %}
+        <tr>
+          <td><b>{{ i.descricao }}</b>{% if i.origem != 'digitada' %} <span class="o-badge">balança</span>{% endif %}</td>
+          <td>
+            <form method="post" action="/pdv/item/{{ i.id }}/quantidade" class="o-inline-form">
+              <input type="hidden" name="caixa_id" value="{{ cid }}">
+              <input name="quantidade" value="{{ i.quantidade }}" inputmode="decimal" class="num" style="width:6em" aria-label="Quantidade de {{ i.descricao }}">
+              <span class="o-muted">{{ i.uom }}</span>
+            </form>
+          </td>
+          <td class="num">{{ i.preco|brl }}</td>
+          <td class="num">{{ i.desconto|brl }}</td>
+          <td class="num"><b>{{ i.subtotal|brl }}</b></td>
+          <td class="o-pdv-linha-acoes">
+            <button class="o-btn o-btn-link" type="button" data-abrir="dlg-desconto-item-{{ i.id }}">Desconto</button>
+            <form method="post" action="/pdv/item/{{ i.id }}/tirar" class="o-inline-form">
+              <input type="hidden" name="caixa_id" value="{{ cid }}">
+              <button class="o-btn o-btn-link" type="submit" aria-label="Tirar {{ i.descricao }}">Tirar</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="o-muted">Nenhum item ainda. Busque o produto acima e adicione.</p>
+    {% endif %}
+  </div>
+
+  <aside class="o-pdv-col o-pdv-resumo">
+    <div class="o-card">
+      <div class="o-pdv-linha"><span>Total bruto</span><span>{{ (d.totais.total_bruto if d.totais else 0)|brl }}</span></div>
+      <div class="o-pdv-linha"><span>Descontos</span><span>{{ (d.totais.desconto if d.totais else 0)|brl }}</span></div>
+      <div class="o-pdv-total"><span>Total</span><span>{{ (d.totais.total_liquido if d.totais else 0)|brl }}</span></div>
+      <div class="o-pdv-acoes-venda">
+        <button class="o-btn o-btn-secondary" type="button" data-abrir="dlg-desconto-venda">Desconto na venda</button>
+        <form method="post" action="/pdv/caixa/{{ cid }}/suspender">
+          <button class="o-btn o-btn-secondary" type="submit" {% if not d.itens %}disabled{% endif %}>Suspender</button>
+        </form>
+        <form method="post" action="/pdv/caixa/{{ cid }}/descartar">
+          <button class="o-btn o-btn-secondary" type="submit" data-confirm="Descartar a venda em andamento? Os itens somem.">Descartar</button>
+        </form>
+        <button class="o-btn o-btn-primary o-btn-lg" type="button" data-abrir="dlg-pagamento" {% if not d.itens %}disabled{% endif %}>Finalizar (F4)</button>
+      </div>
+    </div>
+
+    <div class="o-card">
+      <h3>Cliente</h3>
+      {% if d.venda.cliente_nome %}
+        <p><b>{{ d.venda.cliente_nome }}</b></p>
+      {% else %}
+        <p class="o-muted">Venda sem cliente.</p>
+      {% endif %}
+      <form method="get" action="/pdv/caixa/{{ cid }}" class="o-pdv-busca">
+        <input type="search" name="cliente" value="{{ cliente_q }}" placeholder="Nome ou documento" aria-label="Buscar cliente">
+        <button class="o-btn o-btn-secondary" type="submit">Buscar</button>
+      </form>
+      {% for c in d.clientes %}
+      <form method="post" action="/pdv/caixa/{{ cid }}/cliente" class="o-inline-form">
+        <input type="hidden" name="cliente_id" value="{{ c.id }}">
+        <span>{{ c.nome }}</span>
+        <button class="o-btn o-btn-link" type="submit">Usar</button>
+      </form>
+      {% endfor %}
+      {% if d.venda.cliente_id %}
+      <form method="post" action="/pdv/caixa/{{ cid }}/cliente">
+        <input type="hidden" name="cliente_id" value="">
+        <button class="o-btn o-btn-link" type="submit">Tirar cliente</button>
+      </form>
+      {% endif %}
+    </div>
+  </aside>
+</div>
+
+{# ---------------------------------------------------------------- pagamento (F4) #}
+<dialog id="dlg-pagamento" class="o-modal" aria-labelledby="h-pagamento">
+  <form method="post" action="/pdv/caixa/{{ cid }}/finalizar" class="o-form-sheet">
+    <h2 id="h-pagamento">Pagamento · {{ (d.totais.total_liquido if d.totais else 0)|brl }}</h2>
+    <p class="o-muted">Informe as formas. Troco só existe em dinheiro. O total dos pagamentos precisa fechar a venda.</p>
+    {% for n in range(1, 5) %}
+    <div class="o-pdv-pagamento">
+      <label>Forma
+        <select name="forma_{{ n }}">
+          <option value="">—</option>
+          {% for f in d.formas %}<option value="{{ f.id }}" data-tipo="{{ f.tipo }}">{{ f.nome }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Valor (R$)<input name="valor_{{ n }}" inputmode="decimal" class="num" {% if n == 1 %}id="pagto-valor-1"{% endif %}></label>
+      <label>Recebido (R$)<input name="recebido_{{ n }}" inputmode="decimal" class="num"></label>
+    </div>
+    {% endfor %}
+    <div class="o-modal-acoes">
+      <button class="o-btn o-btn-secondary" type="button" data-fechar>Voltar</button>
+      <button class="o-btn o-btn-primary" type="submit">Confirmar venda</button>
+    </div>
+  </form>
+</dialog>
+
+{# ---------------------------------------------------------------- desconto da venda #}
+<dialog id="dlg-desconto-venda" class="o-modal">
+  <form method="post" action="/pdv/caixa/{{ cid }}/desconto" class="o-form-sheet">
+    <h2>Desconto na venda</h2>
+    <p class="o-muted">Até {{ d.limite_desconto }}% o operador aplica sozinho. Acima disso, precisa de quem pode autorizar desconto.</p>
+    <label>Tipo<select name="tipo"><option value="percentual">Percentual (%)</option><option value="valor">Valor (R$)</option></select></label>
+    <label>Valor<input name="valor" inputmode="decimal" class="num" value="0"></label>
+    <div class="o-modal-acoes">
+      <button class="o-btn o-btn-secondary" type="button" data-fechar>Cancelar</button>
+      <button class="o-btn o-btn-primary" type="submit">Aplicar</button>
+    </div>
+  </form>
+</dialog>
+
+{% for i in d.itens %}
+<dialog id="dlg-desconto-item-{{ i.id }}" class="o-modal">
+  <form method="post" action="/pdv/item/{{ i.id }}/desconto" class="o-form-sheet">
+    <input type="hidden" name="caixa_id" value="{{ cid }}">
+    <h2>Desconto em {{ i.descricao }}</h2>
+    <label>Tipo<select name="tipo"><option value="percentual">Percentual (%)</option><option value="valor">Valor (R$)</option></select></label>
+    <label>Valor<input name="valor" inputmode="decimal" class="num" value="0"></label>
+    <div class="o-modal-acoes">
+      <button class="o-btn o-btn-secondary" type="button" data-fechar>Cancelar</button>
+      <button class="o-btn o-btn-primary" type="submit">Aplicar</button>
+    </div>
+  </form>
+</dialog>
+{% endfor %}
+
+{# ---------------------------------------------------------------- sangria e suprimento #}
+<dialog id="dlg-sangria" class="o-modal">
+  <form method="post" action="/pdv/caixa/{{ cid }}/sangria" class="o-form-sheet">
+    <h2>Sangria</h2>
+    <label>Valor (R$)<input name="valor" inputmode="decimal" class="num" required></label>
+    <label>Motivo (mínimo 3 caracteres)<input name="motivo" minlength="3" required></label>
+    <div class="o-modal-acoes">
+      <button class="o-btn o-btn-secondary" type="button" data-fechar>Cancelar</button>
+      <button class="o-btn o-btn-primary" type="submit">Registrar sangria</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="dlg-suprimento" class="o-modal">
+  <form method="post" action="/pdv/caixa/{{ cid }}/suprimento" class="o-form-sheet">
+    <h2>Suprimento</h2>
+    <label>Valor (R$)<input name="valor" inputmode="decimal" class="num" required></label>
+    <label>Motivo (mínimo 3 caracteres)<input name="motivo" minlength="3" required></label>
+    <div class="o-modal-acoes">
+      <button class="o-btn o-btn-secondary" type="button" data-fechar>Cancelar</button>
+      <button class="o-btn o-btn-primary" type="submit">Registrar suprimento</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="/static/pdv_offline.js" defer></script>
+<script>
+(function () {
+  // Atalhos do balcão: F2 busca produto, F4 abre o pagamento, Esc fecha a janela aberta.
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'F2') { e.preventDefault(); var b = document.getElementById('pdv-busca'); if (b) { b.focus(); b.select(); } }
+    if (e.key === 'F4') { var p = document.getElementById('dlg-pagamento'); if (p && !p.open) { e.preventDefault(); p.showModal(); } }
+    if (e.key === 'Escape') { var d = document.querySelector('dialog[open]'); if (d) d.close(); }
+  });
+  document.querySelectorAll('[data-abrir]').forEach(function (b) {
+    b.addEventListener('click', function () { var d = document.getElementById(b.dataset.abrir); if (d) d.showModal(); });
+  });
+  document.querySelectorAll('dialog [data-fechar]').forEach(function (b) {
+    b.addEventListener('click', function () { b.closest('dialog').close(); });
+  });
+  document.querySelectorAll('[data-confirm]').forEach(function (b) {
+    b.addEventListener('click', function (e) { if (!window.confirm(b.dataset.confirm)) { e.preventDefault(); } });
+  });
+})();
+</script>
+{% endblock %}

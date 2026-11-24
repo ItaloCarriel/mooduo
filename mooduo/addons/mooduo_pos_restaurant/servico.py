@@ -123,7 +123,7 @@ def preparar_comanda(model, vals, rec):
     if not vals.get("nome"):
         from ..mooduo_settings import sequencia as seq
 
-        vals["nome"] = f"C{seq.proximo(env, 'rest.comanda', clock.now().date())}"
+        vals["nome"] = f"C{seq.proximo(env, 'rest.comanda', clock.now().date(), company_id=vals.get('company_id'))}"
     vals.setdefault("aberta_em", clock.now())
     return vals
 

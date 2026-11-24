@@ -54,7 +54,7 @@ def preparar_viagem(model, vals, rec):
         if not vals.get("nome"):
             from mooduo.addons.mooduo_settings import sequencia as _seq
 
-            vals["nome"] = _seq.proximo(env, "frete.viagem")
+            vals["nome"] = _seq.proximo(env, "frete.viagem", company_id=vals.get("company_id"))
         if not vals.get("uf_ini"):
             vals["uf_ini"] = env.company.uf
         if not vals.get("tp_emit"):
@@ -343,7 +343,7 @@ def preparar_conhecimento(model, vals, rec):
     if not rec and not vals.get("nome"):
         from mooduo.addons.mooduo_settings import sequencia as _seq
 
-        vals["nome"] = _seq.proximo(env, "frete.conhecimento")
+        vals["nome"] = _seq.proximo(env, "frete.conhecimento", company_id=vals.get("company_id"))
     return vals
 
 

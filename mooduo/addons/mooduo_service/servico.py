@@ -541,7 +541,7 @@ def preparar_ordem(model, vals, rec):
     if tipo and not rec and "atende" not in vals:          # o tipo define o que a OS atende
         vals["atende"] = "ativo" if (tipo.tipo_ativo_id or vals.get("ativo_id")) else "nenhum"
     if not rec and not vals.get("nome"):
-        vals["nome"] = _proximo(env, "svc.ordem", "OS", hoje, codigo="svc.ordem")
+        vals["nome"] = _proximo(env, "svc.ordem", "OS", hoje, codigo="svc.ordem", empresa=vals.get("company_id"))
     if not vals.get("data_entrada") and not (rec and rec.data_entrada):
         vals["data_entrada"] = hoje
     entrada = _data(vals.get("data_entrada")) or (_data(rec.data_entrada) if rec else None) or hoje

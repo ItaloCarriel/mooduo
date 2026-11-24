@@ -175,8 +175,16 @@ def _maior_numero(env, modelo: str, prefixo: str, data) -> int:
     return maior
 
 
-def _proximo(env, modelo: str, prefixo: str, data=None, codigo: str | None = None) -> str:
-    """Número do documento pela sequência configurada (Configurações › Sequências)."""
+def _na_empresa(env, company_id):
+    """O documento segue a própria empresa, não a ativa: número, carrinho e fatura nascem na empresa dele."""
+    if not company_id or company_id == env.company_id:
+        return env
+    return env.with_company(company_id)
+
+
+def _proximo(env, modelo: str, prefixo: str, data=None, codigo: str | None = None, empresa=None) -> str:
+    """Número do documento pela sequência configurada (Configurações › Sequências), na empresa do documento."""
+    env = _na_empresa(env, empresa)
     data = data or _hoje(env)
     if "settings.sequencia" in env:
         from ..mooduo_settings import sequencia as seq
@@ -624,6 +632,7 @@ def lancar(env, mov):
     mov = env["fin.movimento"].browse([mov.id])
     if not mov:
         raise FaturaErro("Lançamento não encontrado.")
+    env = _na_empresa(env, mov.company_id)
     if mov.estado != "rascunho":
         raise FaturaErro("Só um rascunho pode ser lançado.")
     if mov.tipo != "lancamento" and not mov.parceiro_id:
@@ -713,6 +722,7 @@ def _conferir_itens(itens) -> None:
 
 def confirmar_venda(env, pedido):
     pedido = env["venda.pedido"].browse([pedido.id])
+    env = _na_empresa(env, pedido.company_id if pedido else None)
     if not pedido or pedido.estado != "rascunho":
         raise FaturaErro("Só um pedido em rascunho pode ser confirmado.")
     if not pedido.parceiro_id:
@@ -730,6 +740,7 @@ def confirmar_venda(env, pedido):
 
 def faturar_venda(env, pedido):
     pedido = env["venda.pedido"].browse([pedido.id])
+    env = _na_empresa(env, pedido.company_id if pedido else None)
     if not pedido or pedido.estado not in ("confirmado", "faturado"):
         raise FaturaErro("Confirme o pedido antes de faturar.")
     aberta = _fatura_aberta(env, "venda_id", pedido.id)
@@ -761,6 +772,7 @@ def faturar_venda(env, pedido):
 
 def confirmar_compra(env, pedido, *, gerar_fatura=True):
     pedido = env["compra.pedido"].browse([pedido.id])
+    env = _na_empresa(env, pedido.company_id if pedido else None)
     if not pedido:
         raise FaturaErro("Pedido não encontrado.")
     if pedido.estado == "confirmado":
@@ -782,6 +794,7 @@ def confirmar_compra(env, pedido, *, gerar_fatura=True):
 
 def faturar_compra(env, pedido):
     pedido = env["compra.pedido"].browse([pedido.id])
+    env = _na_empresa(env, pedido.company_id if pedido else None)
     if not pedido or pedido.estado not in ("confirmado", "faturado"):
         raise FaturaErro("Confirme o pedido antes de faturar.")
     aberta = _fatura_aberta(env, "compra_id", pedido.id)
@@ -1126,6 +1139,7 @@ def gerar_carrinho(env, pedido):
     """Pedido confirmado: abre o carrinho que os setores usam para controlar a entrega (venda) ou o recebimento (compra).
 
     A compra que nasce da entrada de NF-e já chegou, então não precisa de carrinho. Devolve o carrinho ou None."""
+    env = _na_empresa(env, pedido.company_id)
     venda = pedido._name == "venda.pedido"
     campo, tipo = ("venda_id", "entrega") if venda else ("compra_id", "recebimento")
     if not venda and getattr(pedido, "nota_entrada_id", None):

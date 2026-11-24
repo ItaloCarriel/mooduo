@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import datetime as dt
 import re
+import uuid
 from typing import Callable
 
 from psycopg import sql
@@ -110,8 +111,21 @@ def _livre(env, codigo: str, seq, prox: int, inc: int, dia: dt.date) -> int:
     return prox
 
 
-def proximo(env, codigo: str, dia: dt.date | None = None, inicio: Callable[[], int] | None = None) -> str:
-    """Próximo número do documento. Atômico: a linha da sequência fica travada até o fim da transação."""
+def na_empresa(env, company_id):
+    """Ambiente na empresa do documento. O número segue a empresa do documento, não a ativa: o pedido da filial
+    usa a sequência da filial mesmo com a matriz ativa (ela precisa estar entre as empresas permitidas)."""
+    if not company_id:
+        return env
+    cid = company_id if isinstance(company_id, uuid.UUID) else uuid.UUID(str(company_id))
+    return env if cid == env.company_id else env.with_company(cid)
+
+
+def proximo(env, codigo: str, dia: dt.date | None = None, inicio: Callable[[], int] | None = None, *,
+            company_id=None) -> str:
+    """Próximo número do documento. Atômico: a linha da sequência fica travada até o fim da transação.
+
+    ``company_id``: empresa do documento (padrão: a ativa)."""
+    env = na_empresa(env, company_id)
     dia = dia or clock.now().date()
     seq = obter(env, codigo, dia, inicio)
     row = env.conn.execute(

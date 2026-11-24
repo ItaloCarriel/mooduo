@@ -167,11 +167,26 @@ def test_suspender_retomar_e_um_rascunho_por_terminal(make_env):
         S.suspender(env, venda.id)
         outra = S.venda_do_caixa(env, caixa.id)                       # terminal livre: nova venda
         assert outra.id != venda.id
+        S.incluir_item(env, outra.id, arroz.id, 1)                    # venda em andamento com itens bloqueia
         with pytest.raises(ValueError, match="já tem uma venda"):
             S.retomar(env, venda.id)
         S.descartar(env, outra.id)
         S.retomar(env, venda.id)
         assert env["pos.venda"].browse([venda.id]).estado == "rascunho"
+
+
+def test_rascunho_vazio_da_tela_nao_bloqueia_retomar(make_env):
+    # a tela do caixa abre um rascunho vazio sozinha; ele não pode impedir a retomada da venda suspensa
+    with make_env("A") as env:
+        arroz = _produto(env)
+        caixa, _s, _p = _loja(env)
+        venda = _venda_com_itens(env, caixa, (arroz, 1))
+        S.suspender(env, venda.id)
+        vazia = S.venda_do_caixa(env, caixa.id)
+        assert not S.totais(env, vazia.id)["itens"]
+        S.retomar(env, venda.id)
+        assert env["pos.venda"].browse([venda.id]).estado == "rascunho"
+        assert env["pos.venda"].browse([vazia.id]).estado == "descartada"
 
 
 def test_dois_caixas_operam_ao_mesmo_tempo_e_segundo_caixa_no_terminal_e_recusado(make_env):

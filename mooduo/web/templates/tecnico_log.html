@@ -11,6 +11,7 @@
       <input type="hidden" name="ids" value="{{ e.id }}"><input type="hidden" name="next" value="{{ BASE }}/{{ e.id }}">
       {% if e.situacao == 'nova' %}
       <button class="o-btn o-btn-primary" data-no-confirm>{{ ui.icon('check') }} Marcar como corrigido</button>
+      <button class="o-btn o-btn-secondary" name="ignorar" value="1" data-no-confirm title="Não é bug: sai dos Novos e não volta se repetir">Ignorar</button>
       {% else %}
       <button class="o-btn o-btn-secondary" name="reabrir" value="1" data-no-confirm>Reabrir</button>
       {% endif %}
@@ -21,7 +22,7 @@
   <h2>{% if e.nivel == 'error' %}<span class="o-badge o-badge-err">Erro</span>{% else %}<span class="o-badge o-badge-wait">Aviso</span>{% endif %}
     {{ e.mensagem }}</h2>
   <dl class="o-log-meta">
-    <dt>Situação</dt><dd>{% if e.situacao == 'nova' %}<span class="o-badge o-badge-wait">Nova</span>{% else %}<span class="o-badge o-badge-ok">Corrigida</span> em {{ e.corrigida_em.astimezone().strftime('%d/%m/%Y %H:%M') if e.corrigida_em else '' }} por {{ e.corrigida_por or '—' }}{% endif %}</dd>
+    <dt>Situação</dt><dd>{% if e.situacao == 'nova' %}<span class="o-badge o-badge-wait">Nova</span>{% else %}{% if e.situacao == 'ignorado' %}<span class="o-badge o-badge-muted">Ignorado</span>{% else %}<span class="o-badge o-badge-ok">Corrigida</span>{% endif %} em {{ e.corrigida_em.astimezone().strftime('%d/%m/%Y %H:%M') if e.corrigida_em else '' }} por {{ e.corrigida_por or '—' }}{% endif %}</dd>
     <dt>Origem</dt><dd>{{ {'server': 'Servidor', 'client': 'Navegador', 'relay': 'Sincronização (relay)', 'cloud': 'Nuvem'}[e.origem] }}</dd>
     <dt>Ocorrências</dt><dd>{{ e.ocorrencias }} — primeira {{ e.primeira_vez.astimezone().strftime('%d/%m/%Y %H:%M:%S') }}, última {{ e.ultima_vez.astimezone().strftime('%d/%m/%Y %H:%M:%S') }}</dd>
     <dt>Requisição</dt><dd class="mono">{{ e.metodo or '' }} {{ e.caminho or '—' }} {% if e.http_status %}→ {{ e.http_status }}{% endif %}</dd>

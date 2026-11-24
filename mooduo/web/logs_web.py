@@ -106,7 +106,7 @@ def api_erros(request: Request, since: str = "6h", situacao: str = "nova", nivel
     return JSONResponse(out)
 
 
-FILTROS = {"nova": "Novos", "corrigida": "Corrigidos", "todas": "Todos"}
+FILTROS = {"nova": "Novos", "corrigida": "Corrigidos", "ignorado": "Ignorados", "todas": "Todos"}
 PERIODOS = [("1h", "Última hora"), ("6h", "Últimas 6 horas"), ("24h", "Últimas 24 horas"), ("7d", "Últimos 7 dias"),
             ("30d", "Últimos 30 dias"), ("3650d", "Tudo")]
 
@@ -170,6 +170,7 @@ async def log_corrigir(request: Request):
     form = await request.form()
     ids = [int(x) for x in form.getlist("ids") if str(x).isdigit()]
     reabrir = form.get("reabrir") == "1"
+    ignorar = form.get("ignorar") == "1" and not reabrir
     nxt = form.get("next") or BASE
     if not nxt.startswith("/"):
         nxt = BASE
@@ -181,9 +182,14 @@ async def log_corrigir(request: Request):
             # reabrir só se não houver outro "novo" igual (o índice único não deixa dois)
             n = conn.execute(
                 """UPDATE mooduo_log_erro e SET situacao='nova', corrigida_em=NULL, corrigida_por=NULL
-                    WHERE id = ANY(%s) AND situacao='corrigida' AND NOT EXISTS (
+                    WHERE id = ANY(%s) AND situacao IN ('corrigida', 'ignorado') AND NOT EXISTS (
                       SELECT 1 FROM mooduo_log_erro o WHERE o.fingerprint = e.fingerprint AND o.situacao='nova')""",
                 (ids,)).rowcount
+        elif ignorar:
+            # não é bug: sai da fila de revisão; se repetir, soma no ignorado (não volta como novo)
+            n = conn.execute(
+                """UPDATE mooduo_log_erro SET situacao='ignorado', corrigida_em=now(), corrigida_por=%s
+                    WHERE id = ANY(%s) AND situacao IN ('nova', 'corrigida')""", (ctx["user"]["login"], ids)).rowcount
         else:
             n = conn.execute(
                 """UPDATE mooduo_log_erro SET situacao='corrigida', corrigida_em=now(), corrigida_por=%s
@@ -191,6 +197,8 @@ async def log_corrigir(request: Request):
         conn.commit()
     if reabrir:
         toast(request, "success", f"{n} erro(s) reaberto(s).")
+    elif ignorar:
+        toast(request, "success", f"{n} erro(s) ignorado(s). Se repetir, soma no ignorado e não volta para Novos.")
     else:
         toast(request, "success", f"{n} erro(s) marcado(s) como corrigido(s). Se voltar a acontecer, aparece de novo.")
     return RedirectResponse(nxt, status_code=303)

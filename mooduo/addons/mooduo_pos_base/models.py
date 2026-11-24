@@ -354,6 +354,43 @@ def _sessao_hook(model, vals, rec):
     return vals
 
 
+def dinheiro_na_gaveta(env, sessao_id, ignorar_id=None) -> Decimal:
+    """Dinheiro que deve estar na gaveta agora: fundo de troco + vendas e suprimentos em dinheiro
+    - sangrias e estornos em dinheiro. A venda já entra pelo valor pago (o troco não entra na gaveta).
+    Mesma conta da conferência do fechamento (``_sistema_por_forma``)."""
+    sessao = env["fin.sessao_caixa"].browse([sessao_id])
+    if not sessao:
+        return Decimal("0.00")
+    dinheiro = {f.id for f in env["pgto.forma"].search(Filter.eq("tipo", "dinheiro"), limit=500)}
+    saldo = _dinheiro(sessao.fundo_troco)
+    for m in env["fin.movimento_caixa"].search(Filter.eq("sessao_id", sessao.id), limit=20000):
+        if m.id == ignorar_id or m.tipo not in ("venda", "suprimento", "sangria", "estorno"):
+            continue
+        if m.forma_id is not None and m.forma_id not in dinheiro:
+            continue                       # cartão, PIX...: não está na gaveta
+        valor = _dinheiro(m.valor)
+        saldo += valor if m.tipo in ("venda", "suprimento") else -valor
+    return saldo
+
+
+def _checar_sangria(model, sessao_id, valor: Decimal, ignorar_id=None) -> None:
+    """Sangria não tira mais dinheiro do que há na gaveta (vale para a tela, a API e qualquer outro caminho)."""
+    if not sessao_id:
+        return
+    import uuid as _uuid
+
+    try:
+        sessao_id = _uuid.UUID(str(sessao_id))
+    except (ValueError, TypeError, AttributeError):
+        return                              # id inválido: a validação da sessão responde adiante
+    # trava a sessão: duas sangrias ao mesmo tempo não passam juntas do saldo
+    model.env.conn.execute("SELECT 1 FROM fin_sessao_caixa WHERE id = %s FOR UPDATE", (sessao_id,))
+    disponivel = dinheiro_na_gaveta(model.env, sessao_id, ignorar_id)
+    if valor > disponivel:
+        texto = f"{max(disponivel, Decimal('0.00')):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+        raise ValueError(f"A sangria passa do dinheiro que há na gaveta. Disponível agora: R$ {texto}.")
+
+
 def _movimento_hook(model, vals, rec):
     cur = dict(rec._records[0]) if rec else {}
     tipo = vals.get("tipo", cur.get("tipo"))
@@ -371,6 +408,9 @@ def _movimento_hook(model, vals, rec):
         if len(motivo) < 3:
             raise ValueError("Informe o motivo da sangria ou do suprimento, com pelo menos 3 caracteres.")
         vals["motivo"] = motivo
+    if tipo == "sangria" and ("valor" in vals or "sessao_id" in vals or rec is None):
+        _checar_sangria(model, vals.get("sessao_id", cur.get("sessao_id")), vals["valor"] if "valor" in vals
+                        else _dinheiro(cur.get("valor")), cur.get("id"))
     if rec is None and "criado_em" not in vals:
         vals["criado_em"] = clock.now()
     return vals

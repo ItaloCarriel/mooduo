@@ -63,7 +63,8 @@ def logs_cmd(a) -> int:
     db_error = None
     try:
         with db.connect(settings) as conn:
-            errs = recent_errors(conn, since, situacao=None if a.todas else "nova", nivel=a.nivel, origem=a.origem,
+            situacao = None if (a.todas or a.situacao == "todas") else a.situacao   # padrão: só as novas (pendentes)
+            errs = recent_errors(conn, since, situacao=situacao, nivel=a.nivel, origem=a.origem,
                                  limit=a.limite)
     except Exception as exc:  # noqa: BLE001 — banco fora do ar: ainda dá para ler os arquivos
         db_error = f"{type(exc).__name__}: {exc}"
@@ -96,7 +97,9 @@ def main(argv: list[str] | None = None) -> int:
     lg = sub.add_parser("logs", help="erros recentes (tabela mooduo_log_erro e arquivos em logs/)")
     lg.add_argument("--since", default="6h", help="6h, 30m, 2d, 1w ou 2026-11-17T08:00 (padrão 6h)")
     lg.add_argument("--json", action="store_true", help="saída em JSON")
-    lg.add_argument("--todas", action="store_true", help="inclui os já marcados como corrigidos")
+    lg.add_argument("--todas", action="store_true", help="inclui corrigidos e ignorados (= --situacao todas)")
+    lg.add_argument("--situacao", choices=["nova", "corrigida", "ignorado", "todas"], default="nova",
+                    help="nova = pendente de revisão (padrão); ignorado não é pendente")
     lg.add_argument("--nivel", choices=["error", "warning"], help="só erros ou só avisos")
     lg.add_argument("--origem", choices=["server", "client", "relay", "cloud"])
     lg.add_argument("--arquivos", action="store_true", help="inclui as linhas WARNING+ dos arquivos de log")

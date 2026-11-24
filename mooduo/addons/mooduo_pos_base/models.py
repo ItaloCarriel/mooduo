@@ -112,6 +112,11 @@ class Caixa(_Sincronizado):
         help="Toledo, Filizola e Urano são balanças de checkout. Etiqueta lê o código impresso na seção.")
     balanca_porta = fields.Char("Porta da balança", help="Ex.: COM3. Vazio enquanto a balança não está ligada.")
     balanca_velocidade = fields.Integer("Velocidade da balança", default=9600)
+    em_uso_dispositivo = fields.Char("Computador em uso",
+        help="Identificador do computador que está com o caixa aberto agora.")
+    em_uso_operador = fields.Char("Operador em uso")
+    em_uso_ate = fields.Datetime("Uso válido até",
+        help="Enquanto a tela do caixa envia presença, o uso é renovado. Passado este prazo, o caixa fica livre.")
     impressora = fields.Char(
         "Impressora do cupom", help="Nome da impressora como aparece no Windows (USB ou COM). Vazio: o cupom sai pela impressão do navegador.")
     etiqueta_prefixo = fields.Char(

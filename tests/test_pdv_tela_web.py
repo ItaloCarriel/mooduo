@@ -275,3 +275,71 @@ def test_impressora_do_caixa_e_salva_e_chega_ao_cupom(web_admin, cenario, make_e
     web_admin.post(f"/pdv/caixa/{caixa}/impressora", data={"impressora": "   "}, follow_redirects=False)
     with make_env("A", rollback=False) as env:
         assert env["fin.caixa"].browse([uuid.UUID(caixa)]).impressora in (None, "")
+
+
+from contextlib import contextmanager  # noqa: E402
+
+
+@contextmanager
+def _outro_computador():
+    """Outro navegador (cookies próprios) logado como admin."""
+    from fastapi.testclient import TestClient
+
+    from mooduo import seed
+    from mooduo.web.app import app
+
+    senha = getattr(seed, "ADMIN_PASSWORD", None) or "mooduo"
+    with TestClient(app, raise_server_exceptions=False) as c:
+        r = c.post("/login", data={"login": "admin", "senha": senha})
+        if "/login" in str(r.url):
+            c.post("/login", data={"login": "admin", "senha": "mooduo"})
+        yield c
+
+
+def test_caixa_aberto_em_um_computador_bloqueia_o_outro(web_admin, cenario, make_env):
+    caixa = cenario["caixa_id"]
+    assert "<h1>Caixa em uso</h1>" not in web_admin.get(f"/pdv/caixa/{caixa}").text   # este computador assume o caixa
+    with _outro_computador() as outro:
+        tela = outro.get(f"/pdv/caixa/{caixa}")
+        assert tela.status_code == 200 and "<h1>Caixa em uso</h1>" in tela.text
+        outro.post(f"/pdv/caixa/{caixa}/item", data={"produto_id": cenario["produto_id"], "quantidade": "1"},
+                   follow_redirects=False)
+        assert outro.post(f"/pdv/caixa/{caixa}/presenca").status_code == 409
+    assert _item(make_env, cenario["produto"]) == []          # o outro computador não lançou item
+    assert web_admin.post(f"/pdv/caixa/{caixa}/presenca").status_code == 200
+
+
+def test_outro_computador_nao_finaliza_venda_do_caixa_em_uso(web_admin, cenario, make_env):
+    caixa = cenario["caixa_id"]
+    web_admin.get(f"/pdv/caixa/{caixa}")
+    web_admin.post(f"/pdv/caixa/{caixa}/item", data={"produto_id": cenario["produto_id"], "quantidade": "1"})
+    venda = _venda_do_caixa(make_env, caixa)
+    with _outro_computador() as outro:
+        outro.post(f"/pdv/caixa/{caixa}/finalizar",
+                   data={"forma_1": cenario["dinheiro_id"], "valor_1": "10,00", "recebido_1": "10,00"},
+                   follow_redirects=False)
+    with make_env("A", rollback=False) as env:
+        assert env["pos.venda"].browse([venda.id]).estado == "rascunho"
+
+
+def test_liberar_deixa_o_caixa_livre_para_o_outro_computador(web_admin, cenario):
+    caixa = cenario["caixa_id"]
+    web_admin.get(f"/pdv/caixa/{caixa}")
+    assert web_admin.post(f"/pdv/caixa/{caixa}/liberar").status_code == 204
+    with _outro_computador() as outro:
+        tela = outro.get(f"/pdv/caixa/{caixa}")
+        assert tela.status_code == 200 and "<h1>Caixa em uso</h1>" not in tela.text
+
+
+def test_uso_que_nao_renova_expira_e_libera_o_caixa(web_admin, cenario, make_env):
+    from datetime import timedelta
+
+    from mooduo.clock import now
+
+    caixa = cenario["caixa_id"]
+    web_admin.get(f"/pdv/caixa/{caixa}")
+    with make_env("A", rollback=False) as env:
+        env["fin.caixa"].browse([uuid.UUID(caixa)]).write({"em_uso_ate": now() - timedelta(seconds=5)})
+    with _outro_computador() as outro:
+        tela = outro.get(f"/pdv/caixa/{caixa}")
+        assert tela.status_code == 200 and "<h1>Caixa em uso</h1>" not in tela.text

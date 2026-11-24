@@ -492,6 +492,18 @@
     else if (k === 'F12') { e.preventDefault(); window.location.href = '/pdv/caixa/' + caixaId() + '/fechamento'; }
   });
 
+  /* ---------- um caixa por computador: presença e liberação ----------
+     Enquanto a tela estiver aberta, avisa o servidor; se outro computador assumiu o caixa, recarrega
+     e mostra "Caixa em uso". Ao sair, libera o caixa para o outro computador. */
+  setInterval(function () {
+    fetch('/pdv/caixa/' + caixaId() + '/presenca', { method: 'POST', credentials: 'same-origin' })
+      .then(function (r) { if (r.status === 409) window.location.reload(); })
+      .catch(function () {});
+  }, 30000);
+  window.addEventListener('pagehide', function () {
+    navigator.sendBeacon('/pdv/caixa/' + caixaId() + '/liberar');
+  });
+
   conexao(); atualizaTela(); aplicaConsulta();
   el('pdv-busca').focus();
 })();

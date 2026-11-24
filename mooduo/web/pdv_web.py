@@ -7,10 +7,13 @@ Erro de regra vira aviso na tela, em português; nada fica pela metade.
 from __future__ import annotations
 
 import uuid
+from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
 from fastapi import APIRouter, Form, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+
+from ..clock import now as agora
 
 from ..addons.mooduo_pos_retail import models as _varejo  # noqa: F401  registra o ponto de estoque no caixa
 from ..addons.mooduo_pos_retail import servico as S
@@ -85,6 +88,45 @@ def _identidade_visual(env) -> dict:
             "tinta": lay["tinta"], "logo": lay["empresa"]["logo"], "nome": lay["empresa"]["nome"]}
 
 
+# ---------------------------------------------------------------- um caixa, um computador por vez
+DISPOSITIVO_COOKIE = "pdv_dispositivo"
+VALIDADE_DO_USO = timedelta(seconds=90)   # a tela do caixa envia presença a cada 30 s e renova o uso
+
+
+def _dispositivo_de(request) -> str:
+    """Identificador deste computador (cookie). Sem cookie, é outro computador."""
+    return request.cookies.get(DISPOSITIVO_COOKIE) or str(uuid.uuid4())
+
+
+def _com_dispositivo(resposta, dispositivo: str):
+    resposta.set_cookie(DISPOSITIVO_COOKIE, dispositivo, max_age=31536000, samesite="lax", path="/")
+    return resposta
+
+
+def _em_uso_por_outro(caixa, dispositivo: str) -> str | None:
+    """Quem está com o caixa aberto em outro computador agora, ou None."""
+    ate = caixa.em_uso_ate
+    if caixa.em_uso_dispositivo and caixa.em_uso_dispositivo != dispositivo and ate and ate > agora():
+        return caixa.em_uso_operador or "outro computador"
+    return None
+
+
+def _reivindicar(caixa, dispositivo: str, operador: str) -> None:
+    caixa.write({"em_uso_dispositivo": dispositivo, "em_uso_operador": operador,
+                 "em_uso_ate": agora() + VALIDADE_DO_USO})
+
+
+def _caixa_da_volta(volta) -> str | None:
+    """Caixa de uma ação quando a volta é a tela do caixa (/pdv/caixa/{id})."""
+    if isinstance(volta, str) and volta.startswith("/pdv/caixa/"):
+        return volta.split("/")[3]
+    return None
+
+
+def _operador(ctx) -> str:
+    return ctx["user"].get("nome") or ctx["user"].get("login") or ""
+
+
 def _sem_empresa(request, ctx):
     return not ctx.get("company_id")
 
@@ -100,6 +142,14 @@ def _acao(request, fn, sucesso: str | None, volta: str):
     if _sem_empresa(request, ctx):
         toast(request, "error", "Escolha a loja no topo. O caixa vende por uma empresa.")
         return RedirectResponse("/pdv", status_code=303)
+    caixa_id = _caixa_da_volta(volta)
+    if caixa_id:
+        with env_of(ctx) as env:
+            caixa = env["fin.caixa"].browse([_uuid(caixa_id)])
+            outro = _em_uso_por_outro(caixa, _dispositivo_de(request)) if caixa else None
+        if outro:
+            toast(request, "error", f"Caixa em uso por {outro} em outro computador. Feche lá para operar aqui.")
+            return RedirectResponse(volta, status_code=303)
     try:
         with env_of(ctx) as env:
             resultado = fn(env, ctx)
@@ -245,11 +295,16 @@ def caixa(request: Request, caixa_id: str, q: str = "", cliente: str = "", tela:
     ctx = load_context(request)
     if _sem_empresa(request, ctx):
         return RedirectResponse("/pdv", status_code=303)
+    dispositivo = _dispositivo_de(request)
     try:
         with env_of(ctx) as env:
             c = env["fin.caixa"].browse([_uuid(caixa_id)])
             if not c:
                 raise ValueError("Este caixa não existe nesta loja.")
+            outro = _em_uso_por_outro(c, dispositivo)
+            if outro:
+                return _com_dispositivo(render(request, "pdv_em_uso.html", ctx, caixa=c.nome, codigo=c.codigo,
+                                               operador=outro, caixa_id=str(c.id)), dispositivo)
             sessao = env["fin.sessao_caixa"].search(
                 Filter.and_(Filter.eq("caixa_id", c.id), Filter.eq("estado", "aberta")), limit=1)
             if not sessao:
@@ -282,10 +337,41 @@ def caixa(request: Request, caixa_id: str, q: str = "", cliente: str = "", tela:
                 "empresa": next((c["nome"] for c in ctx.get("companies", []) if str(c["id"]) == str(ctx.get("company_id"))), ""),
                 "identidade": _identidade_visual(env),
             }
-        return render(request, "pdv_caixa.html", ctx, d=dados, q=q, cliente_q=cliente, tela=tela)
+            _reivindicar(c, dispositivo, _operador(ctx))
+        return _com_dispositivo(render(request, "pdv_caixa.html", ctx, d=dados, q=q, cliente_q=cliente, tela=tela),
+                                dispositivo)
     except Exception as exc:  # noqa: BLE001
         toast(request, "error", erro(exc))
         return RedirectResponse("/pdv", status_code=303)
+
+
+@router.post("/pdv/caixa/{caixa_id}/presenca")
+def presenca(request: Request, caixa_id: str):
+    """A tela do caixa avisa que continua aberta: renova o uso. Outro computador recebe 409."""
+    env_of, _erro, load_context, _render, _toast = _web()
+    ctx = load_context(request)
+    dispositivo = _dispositivo_de(request)
+    with env_of(ctx) as env:
+        c = env["fin.caixa"].browse([_uuid(caixa_id)])
+        if not c:
+            return JSONResponse({"ok": False}, status_code=404)
+        if _em_uso_por_outro(c, dispositivo):
+            return JSONResponse({"ok": False, "em_uso": True}, status_code=409)
+        _reivindicar(c, dispositivo, _operador(ctx))
+    return JSONResponse({"ok": True})
+
+
+@router.post("/pdv/caixa/{caixa_id}/liberar")
+def liberar(request: Request, caixa_id: str):
+    """Ao sair da tela do caixa, libera o caixa para outro computador (se ele for o dono)."""
+    env_of, _erro, load_context, _render, _toast = _web()
+    ctx = load_context(request)
+    dispositivo = _dispositivo_de(request)
+    with env_of(ctx) as env:
+        c = env["fin.caixa"].browse([_uuid(caixa_id)])
+        if c and c.em_uso_dispositivo == dispositivo:
+            c.write({"em_uso_dispositivo": None, "em_uso_operador": None, "em_uso_ate": None})
+    return Response(status_code=204)
 
 
 @router.post("/pdv/caixa/{caixa_id}/item")
@@ -383,6 +469,9 @@ async def finalizar(request: Request, caixa_id: str):
                            "valor_recebido": _num(form.get(f"recebido_{i}") or valor)})
 
     def fn(env, ctx):
+        outro = _em_uso_por_outro(env["fin.caixa"].browse([_uuid(caixa_id)]), _dispositivo_de(request))
+        if outro:
+            raise ValueError(f"Caixa em uso por {outro} em outro computador. Feche lá para finalizar aqui.")
         venda = env["pos.venda"].search(Filter.and_(Filter.eq("caixa_id", _uuid(caixa_id)),
                                                     Filter.eq("estado", "rascunho")), limit=1)
         if not venda:

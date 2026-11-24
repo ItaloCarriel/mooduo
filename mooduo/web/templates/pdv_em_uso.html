@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}{{ codigo }} {{ caixa }} · Em uso{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('PDV Varejo', '/pdv'), (codigo ~ ' ' ~ caixa, None)]) }}</div>
+</div>
+<div class="o-content">
+  <h1>Caixa em uso</h1>
+  <p class="o-banner o-banner-warn">{{ codigo }} {{ caixa }} está aberto em outro computador, com {{ operador }}.</p>
+  <p class="o-muted">Um caixa só pode ser operado em um computador por vez, para não misturar as vendas. Feche o caixa no outro computador ou aguarde: se ele for fechado ou se o computador sair do ar, o caixa fica livre em até 90 segundos.</p>
+  <p>
+    <a class="o-btn o-btn-primary" href="/pdv/caixa/{{ caixa_id }}">Tentar de novo</a>
+    <a class="o-btn o-btn-secondary" href="/pdv">Voltar à lista de caixas</a>
+  </p>
+</div>
+{% endblock %}

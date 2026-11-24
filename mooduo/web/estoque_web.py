@@ -1,0 +1,87 @@
+"""Estoque simples: saldo por item, entrada e saída (com quem lançou e para quem), movimentos e aviso de estoque baixo.
+
+Sem tela genérica do cadastro: o saldo é uma conta sobre os movimentos, então a lista e os formulários são próprios.
+"""
+
+from __future__ import annotations
+
+import uuid
+
+from fastapi import APIRouter, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+
+from ..addons.mooduo_estoque import servico as E
+
+router = APIRouter()
+
+
+def _web():
+    from .app import env_of, load_context, render, toast
+
+    return env_of, load_context, render, toast
+
+
+@router.get("/estoque", response_class=HTMLResponse)
+def saldo(request: Request, q: str = "", f: str = ""):
+    env_of, load_context, render, _toast = _web()
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        itens = E.listar(env, q=q, so_baixo=f == "baixo")
+        n_baixos = E.contar_baixos(env)
+    return render(request, "estoque.html", ctx, itens=itens, q=q, f=f, n_baixos=n_baixos)
+
+
+@router.get("/estoque/movimentos", response_class=HTMLResponse)
+def movimentos(request: Request, item: str = ""):
+    env_of, load_context, render, _toast = _web()
+    ctx = load_context(request)
+    try:
+        pid = uuid.UUID(item) if item else None
+    except ValueError:
+        pid = None
+    with env_of(ctx) as env:
+        movs = E.movimentos(env, pid)
+    return render(request, "estoque_movimentos.html", ctx, movs=movs, item=item)
+
+
+@router.get("/estoque/lancar", response_class=HTMLResponse)
+def lancar_form(request: Request, tipo: str = "saida", item: str = ""):
+    env_of, load_context, render, toast = _web()
+    ctx = load_context(request)
+    tipo = "entrada" if tipo == "entrada" else "saida"
+    try:
+        pid = uuid.UUID(item)
+    except ValueError:
+        return RedirectResponse("/estoque", status_code=303)
+    with env_of(ctx) as env:
+        achado = [i for i in E.listar(env) if i["id"] == pid]
+    if not achado:
+        toast(request, "error", "Item não encontrado ou inativo.")
+        return RedirectResponse("/estoque", status_code=303)
+    return render(request, "estoque_lancar.html", ctx, it=achado[0], tipo=tipo, motivos=E.MOTIVOS[tipo])
+
+
+@router.post("/estoque/lancar")
+async def lancar(request: Request):
+    env_of, load_context, _render, toast = _web()
+    ctx = load_context(request)
+    form = await request.form()
+    tipo = "entrada" if form.get("tipo") == "entrada" else "saida"
+    item = str(form.get("item") or "")
+    voltar = f"/estoque/lancar?tipo={tipo}&item={item}"
+    try:
+        pid = uuid.UUID(item)
+        parceiro = str(form.get("parceiro") or "")
+        qtd = E.quantidade(form.get("quantidade"))
+        with env_of(ctx) as env:
+            r = E.lancar(env, produto_id=pid, tipo=tipo, quantidade_=qtd, parceiro_id=uuid.UUID(parceiro) if parceiro else None,
+                         motivo=str(form.get("motivo") or "") or None, observacao=str(form.get("observacao") or ""))
+    except (E.EstoqueErro, ValueError) as exc:
+        toast(request, "error", str(exc) if isinstance(exc, E.EstoqueErro) else "Confira os dados do lançamento.")
+        return RedirectResponse(voltar, status_code=303)
+    rotulo = "Entrada" if tipo == "entrada" else "Saída"
+    if r["baixo"]:
+        toast(request, "info", f"{rotulo} registrada. Estoque baixo: {r['produto']} está com {r['saldo']:f} (mínimo {r['minimo']:f}).")
+    else:
+        toast(request, "success", f"{rotulo} registrada. {r['produto']} está com {r['saldo']:f}.")
+    return RedirectResponse("/estoque", status_code=303)

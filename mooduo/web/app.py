@@ -887,6 +887,8 @@ APPS: list[dict] = [
      "menus": [("Documentos emitidos", "/fiscal?aba=documentos"), ("Eventos", "/fiscal?aba=eventos"),
                ("Tentativas e rejeições", "/fiscal?aba=tentativas"),
                ("Habilitação das empresas", "/fiscal?aba=habilitacao")]},
+    {"key": "estoque", "name": "Estoque", "href": "/estoque", "module": "mooduo_estoque", "prefixes": ("/estoque",),
+     "menus": [("Saldo", "/estoque"), ("Movimentos", "/estoque/movimentos")]},
     {"key": "frete", "name": "Frete", "href": "/frete/viagens", "module": "mooduo_frete", "prefixes": ("/frete",),
      "menus": [("Viagens (MDF-e)", "/frete/viagens"),
                ("Fichas de frete (CT-e)", "/frete/conhecimentos"),
@@ -1673,6 +1675,7 @@ ROTAS_SOB_DEMANDA = {
     "mooduo_pos_restaurant": ["restaurante_web"],
     "mooduo_pos_retail": ["pdv_web"],
     "mooduo_frete": ["frete_web"],
+    "mooduo_estoque": ["estoque_web"],
     "mooduo_petshop": ["petshop_web"],                       # telas de pacotes: as genéricas (records); o guarda vale pelo prefixo /petshop
 }
 _rotas_carregadas: set[str] = set()

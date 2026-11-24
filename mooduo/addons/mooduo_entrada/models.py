@@ -47,6 +47,10 @@ class Movimento(_Empresa):
     origem_id = fields.UUID("Documento de origem")
     chave = fields.Char("Chave da NF-e")
     estornado_de = fields.UUID("Estorna o movimento")
+    usuario_id = fields.Many2one("core.user", "Lançado por")
+    parceiro_id = fields.Many2one("core.parceiro", "Para quem / de quem")
+    motivo = fields.Char("Motivo")
+    observacao = fields.Text("Observação")
     criado_em = fields.Datetime("Criado em")
 
 

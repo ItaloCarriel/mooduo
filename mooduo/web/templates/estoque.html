@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Estoque{% endblock %}
+{% block content %}
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Estoque', None)]) }}</div>
+  <div class="o-cp-center">
+    <div class="o-searchview">
+      <form class="o-search-input" method="get" action="/estoque" role="search">
+        {{ ui.icon('search', 'o-search-ico') }}
+        {% if f %}<input type="hidden" name="f" value="{{ f }}">{% endif %}
+        <input type="search" name="q" value="{{ q }}" placeholder="Buscar item por nome ou código…" aria-label="Buscar item" autocomplete="off">
+      </form>
+    </div>
+  </div>
+  <div class="o-cp-right">
+    <div class="o-switch-view" role="group" aria-label="Filtro">
+      <a class="o-btn-icon{% if not f %} active{% endif %}" style="width:auto;padding:0 12px" href="/estoque{% if q %}?q={{ q|urlencode }}{% endif %}">Todos</a>
+      <a class="o-btn-icon{% if f == 'baixo' %} active{% endif %}" style="width:auto;padding:0 12px" href="/estoque?f=baixo{% if q %}&q={{ q|urlencode }}{% endif %}">Estoque baixo{% if n_baixos %} <span class="o-count">{{ n_baixos }}</span>{% endif %}</a>
+    </div>
+  </div>
+</div>
+
+<div class="o-content">
+{% if itens %}
+  <table class="o-list">
+    <thead><tr>
+      <th>Item</th><th class="num">Saldo</th><th class="num">Mínimo</th><th>Situação</th><th class="o-grid-act"><span class="sr-only">Lançar</span></th>
+    </tr></thead>
+    <tbody>
+    {% for i in itens %}
+      <tr>
+        <td data-label="Item"><a class="o-row-link" href="/estoque/movimentos?item={{ i.id }}">{{ i.nome }}</a>{% if i.sku %} <span class="o-muted mono">{{ i.sku }}</span>{% endif %}</td>
+        <td class="num" data-label="Saldo">{{ '%g'|format(i.saldo|float) }} {{ i.uom or '' }}</td>
+        <td class="num" data-label="Mínimo">{{ '%g'|format(i.minimo|float) if i.minimo else '—' }}</td>
+        <td data-label="Situação">{% if i.baixo %}<span class="o-badge o-badge-wait">Baixo</span>{% else %}<span class="o-badge o-badge-ok">OK</span>{% endif %}</td>
+        <td class="o-grid-act" style="white-space: nowrap">
+          {% if i.lote %}<span class="o-muted small">Controla lote: entrada pela NF-e</span>
+          {% else %}
+          <a class="o-btn o-btn-secondary" href="/estoque/lancar?tipo=entrada&item={{ i.id }}">+ Entrada</a>
+          <a class="o-btn o-btn-secondary" href="/estoque/lancar?tipo=saida&item={{ i.id }}">− Saída</a>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  <div class="o-nocontent">
+    <p class="o-nocontent-title">{% if q or f %}Nenhum item encontrado.{% else %}Nenhum item no estoque.{% endif %}</p>
+    <p>{% if q or f %}Tente outra palavra ou veja Todos.{% else %}Cadastre produtos no Catálogo: eles aparecem aqui.{% endif %}</p>
+  </div>
+{% endif %}
+</div>
+{% endblock %}

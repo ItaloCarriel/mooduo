@@ -1,0 +1,118 @@
+"""Estoque simples: saldo por item, entrada e saída manuais, aviso de estoque mínimo.
+
+O saldo é a soma dos ``estoque.movimento`` da empresa (entrada +, saída −): o mesmo livro que a NF-e de entrada, o PDV e
+os serviços já usam. Aqui só se acrescenta; corrigir um lançamento é lançar o contrário.
+"""
+
+from __future__ import annotations
+
+from decimal import Decimal, InvalidOperation
+
+from mooduo import clock
+
+ZERO = Decimal("0")
+MOTIVOS = {
+    "entrada": [("compra", "Compra"), ("devolucao", "Devolução"), ("ajuste", "Ajuste de inventário")],
+    "saida": [("entrega", "Entrega"), ("perda", "Perda ou quebra"), ("ajuste", "Ajuste de inventário")],
+}
+
+
+class EstoqueErro(ValueError):
+    pass
+
+
+def quantidade(texto) -> Decimal:
+    """Aceita 10, 2,5 e 1.250,75. Precisa ser maior que zero."""
+    s = str(texto or "").strip().replace(" ", "")
+    if "," in s:
+        s = s.replace(".", "").replace(",", ".")
+    try:
+        q = Decimal(s)
+    except InvalidOperation:
+        raise EstoqueErro("Quantidade inválida. Use números, por exemplo 10 ou 2,5.") from None
+    if not q.is_finite() or q <= ZERO or q != q.quantize(Decimal("0.0001")):
+        raise EstoqueErro("A quantidade precisa ser maior que zero (até 4 casas decimais).")
+    return q
+
+
+def saldo(env, produto_id) -> Decimal:
+    r = env.conn.execute("SELECT coalesce(sum(quantidade), 0) FROM estoque_movimento WHERE company_id=%s AND produto_id=%s",
+                         (env.company_id, produto_id)).fetchone()
+    return Decimal(r[0])
+
+
+def _baixo(saldo_: Decimal, minimo: Decimal) -> bool:
+    """Baixo: tem mínimo definido e o saldo chegou nele ou ficou abaixo."""
+    return minimo > ZERO and saldo_ <= minimo
+
+
+def listar(env, q: str = "", so_baixo: bool = False, limit: int = 300) -> list[dict]:
+    termo = f"%{(q or '').strip()}%"
+    com_busca = bool((q or "").strip())
+    rows = env.conn.execute(
+        """SELECT p.id, p.sku, p.nome, p.uom, coalesce(p.estoque_minimo, 0), coalesce(s.saldo, 0), p.controla_lote
+             FROM core_produto p
+             LEFT JOIN (SELECT produto_id, sum(quantidade) AS saldo FROM estoque_movimento
+                         WHERE company_id = %s GROUP BY produto_id) s ON s.produto_id = p.id
+            WHERE p.ativo AND (NOT %s OR p.nome ILIKE %s OR p.sku ILIKE %s)
+            ORDER BY p.nome""",
+        (env.company_id, com_busca, termo, termo)).fetchall()
+    out = []
+    for pid, sku, nome, uom, minimo, sal, lote in rows:
+        minimo, sal = Decimal(minimo), Decimal(sal)
+        baixo = _baixo(sal, minimo)
+        if so_baixo and not baixo:
+            continue
+        out.append({"id": pid, "sku": sku, "nome": nome, "uom": uom, "minimo": minimo, "saldo": sal, "baixo": baixo,
+                    "lote": bool(lote)})
+    return out[:limit]
+
+
+def contar_baixos(env) -> int:
+    return len(listar(env, so_baixo=True, limit=100000))
+
+
+def lancar(env, *, produto_id, tipo: str, quantidade_: Decimal, parceiro_id=None, motivo: str | None = None,
+           observacao: str | None = None) -> dict:
+    """Entrada ou saída manual. Devolve o saldo novo e se o item ficou com estoque baixo."""
+    from mooduo.addons.mooduo_entrada.importacao import ponto_padrao
+
+    if tipo not in ("entrada", "saida"):
+        raise EstoqueErro("Tipo de lançamento inválido.")
+    row = env.conn.execute("SELECT nome, coalesce(estoque_minimo, 0), controla_lote, ativo FROM core_produto WHERE id=%s",
+                           (produto_id,)).fetchone()
+    if not row or not row[3]:
+        raise EstoqueErro("Item não encontrado ou inativo.")
+    nome, minimo, controla_lote, _ativo = row
+    if controla_lote:
+        raise EstoqueErro(f"{nome} controla lote e validade: a entrada vem pela NF-e e a saída escolhe o lote sozinha.")
+    atual = saldo(env, produto_id)
+    if tipo == "saida" and quantidade_ > atual:
+        raise EstoqueErro(f"Saldo insuficiente: {nome} tem {atual:f} e a saída pede {quantidade_:f}.")
+    if parceiro_id and not env["core.parceiro"].browse([parceiro_id]):
+        raise EstoqueErro("Pessoa ou empresa não encontrada.")
+    if motivo and motivo not in {k for k, _ in MOTIVOS[tipo]}:
+        raise EstoqueErro("Motivo inválido.")
+    env["estoque.movimento"].create({
+        "ponto_id": ponto_padrao(env).id, "produto_id": produto_id, "tipo": tipo,
+        "quantidade": quantidade_ if tipo == "entrada" else -quantidade_, "origem": "manual",
+        "usuario_id": env.user_id, "parceiro_id": parceiro_id or None, "motivo": motivo or None,
+        "observacao": (observacao or "").strip() or None, "criado_em": clock.now()})
+    novo = atual + (quantidade_ if tipo == "entrada" else -quantidade_)
+    return {"produto": nome, "saldo": novo, "minimo": Decimal(minimo), "baixo": _baixo(novo, Decimal(minimo))}
+
+
+def movimentos(env, produto_id=None, limit: int = 200) -> list[dict]:
+    cond, params = "m.company_id = %s", [env.company_id]
+    if produto_id:
+        cond += " AND m.produto_id = %s"
+        params.append(produto_id)
+    rows = env.conn.execute(
+        f"""SELECT m.criado_em, p.nome, m.tipo, m.quantidade, m.motivo, m.origem, pa.nome, u.nome, m.observacao
+              FROM estoque_movimento m
+              JOIN core_produto p ON p.id = m.produto_id
+              LEFT JOIN core_parceiro pa ON pa.id = m.parceiro_id
+              LEFT JOIN core_user u ON u.id = m.usuario_id
+             WHERE {cond} ORDER BY m.criado_em DESC LIMIT %s""", [*params, limit]).fetchall()
+    return [{"quando": r[0], "item": r[1], "tipo": r[2], "quantidade": Decimal(r[3]), "motivo": r[4], "origem": r[5],
+             "parceiro": r[6], "usuario": r[7], "obs": r[8]} for r in rows]

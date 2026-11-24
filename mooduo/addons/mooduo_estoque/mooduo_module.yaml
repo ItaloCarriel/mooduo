@@ -1,0 +1,20 @@
+name: mooduo_estoque
+display_name: "Estoque"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
+license: "Proprietary"
+author: "Mooduo"
+category: "Estoque"
+summary: "Controle simples de estoque: saldo por item, entrada e saída com quem lançou e para quem foi, e aviso de estoque mínimo"
+application: true
+countries: [br]
+runtime: node_only        # o saldo vem dos movimentos de estoque deste balcão
+depends: [mooduo_core, mooduo_settings, mooduo_clientes, mooduo_catalogo, mooduo_entrada]
+auto_install: false
+models: []
+multi_company:
+  transactional_models: []
+  company_field: company_id
+sync:
+  contract_version: 1
+  publish: []

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Movimentos do estoque{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Estoque', '/estoque'), ('Movimentos', None)]) }}</div>
+</div>
+
+<div class="o-content">
+{% if movs %}
+  <table class="o-list">
+    <thead><tr><th>Quando</th><th>Item</th><th>Tipo</th><th class="num">Quantidade</th><th>Motivo</th><th>Para quem / de quem</th><th>Lançado por</th></tr></thead>
+    <tbody>
+    {% for m in movs %}
+      <tr>
+        <td data-label="Quando">{{ m.quando|dt }}</td>
+        <td data-label="Item">{{ m.item }}</td>
+        <td data-label="Tipo">{% if m.quantidade > 0 %}<span class="o-badge o-badge-ok">Entrada</span>{% else %}<span class="o-badge o-badge-wait">Saída</span>{% endif %}</td>
+        <td class="num" data-label="Quantidade">{{ '%+g'|format(m.quantidade|float) }}</td>
+        <td data-label="Motivo">{{ {'compra': 'Compra', 'devolucao': 'Devolução', 'ajuste': 'Ajuste de inventário', 'entrega': 'Entrega', 'perda': 'Perda ou quebra'}.get(m.motivo, m.motivo or m.origem) }}</td>
+        <td data-label="Para quem / de quem">{{ m.parceiro or '—' }}</td>
+        <td data-label="Lançado por">{{ m.usuario or '—' }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  <div class="o-nocontent">
+    <p class="o-nocontent-title">Nenhum movimento ainda.</p>
+    <p>As entradas e saídas aparecem aqui, com quem lançou e para quem foi.</p>
+  </div>
+{% endif %}
+</div>
+{% endblock %}

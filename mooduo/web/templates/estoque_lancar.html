@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% set rotulo = 'Registrar entrada' if tipo == 'entrada' else 'Registrar saída' %}
+{% block title %}{{ rotulo }}{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Estoque', '/estoque'), (it.nome, None), (rotulo, None)]) }}</div>
+</div>
+
+<div class="o-content o-form-view">
+  <form class="o-form-renderer o-form-wide" method="post" action="/estoque/lancar">
+    <input type="hidden" name="tipo" value="{{ tipo }}">
+    <input type="hidden" name="item" value="{{ it.id }}">
+    <div class="o-form-statusbar">
+      <div class="o-statusbar-buttons">
+        <button class="o-btn o-btn-primary" type="submit">{{ rotulo }}</button>
+        <a class="o-btn o-btn-secondary" href="/estoque">Voltar</a>
+      </div>
+    </div>
+    <div class="o-form-sheet">
+      <div class="o-title o-title-big"><div>
+        <h1><span class="o-readonly">{{ rotulo }}</span></h1>
+        <span class="o-title-partner">{{ it.nome }} · saldo atual {{ '%g'|format(it.saldo|float) }} {{ it.uom or '' }}{% if it.minimo %} · mínimo {{ '%g'|format(it.minimo|float) }}{% endif %}</span>
+      </div></div>
+      <div class="o-inner-group o-span">
+        <div class="o-field">
+          <label class="o-label" for="f-quantidade">Quantidade</label>
+          <div class="o-field-widget"><input class="o-input" id="f-quantidade" name="quantidade" type="text" inputmode="decimal" autocomplete="off" required autofocus placeholder="Ex.: 10 ou 2,5"></div>
+        </div>
+        <div class="o-field">
+          <label class="o-label" for="f-motivo">Motivo</label>
+          <div class="o-field-widget">
+            <select class="o-input" id="f-motivo" name="motivo">
+              {% for v, r in motivos %}<option value="{{ v }}">{{ r }}</option>{% endfor %}
+            </select>
+          </div>
+        </div>
+        <div class="o-field">
+          <label class="o-label" for="f-parceiro">{{ 'De quem (opcional)' if tipo == 'entrada' else 'Para quem (opcional)' }}</label>
+          <div class="o-field-widget">
+            <div class="o-rel" data-rel="many2one" data-model="core.parceiro" data-source="" data-field="parceiro_id" data-input-name="parceiro" data-title="Pessoa ou empresa">
+              <div class="o-rel-control">
+                <input type="text" class="o-rel-input" id="f-parceiro" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" placeholder="Digite o nome" aria-label="Pessoa ou empresa">
+                <input type="hidden" name="parceiro" value="">
+                <button type="button" class="o-rel-caret" tabindex="-1" aria-label="Abrir a lista">{{ ui.icon('chev-down') }}</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="o-field">
+          <label class="o-label" for="f-observacao">Observação</label>
+          <div class="o-field-widget"><textarea class="o-input" id="f-observacao" name="observacao" rows="3" maxlength="255"></textarea></div>
+        </div>
+      </div>
+    </div>
+  </form>
+</div>
+{% endblock %}

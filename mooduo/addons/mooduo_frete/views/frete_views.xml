@@ -15,7 +15,7 @@
           </group>
           <group name="rota" string="Rota">
             <field name="uf_ini" readonly="estado and estado != 'rascunho'"/>
-            <field name="cidade_carga_id" readonly="estado and estado != 'rascunho'"/>
+            <field name="cidade_carga_id" widget="cidades_do_estado" estado="uf_ini" readonly="estado and estado != 'rascunho'"/>
             <field name="uf_fim" readonly="estado and estado != 'rascunho'"/>
           </group>
         </group>
@@ -26,7 +26,8 @@
                 <field name="emitido_id"/>
                 <field name="tipo"/>
                 <field name="chave"/>
-                <field name="municipio"/>
+                <field name="uf"/>
+                <field name="cidade_id" uf_field="uf"/>
                 <field name="cod_municipio"/>
                 <field name="valor"/>
                 <field name="peso"/>

@@ -69,6 +69,8 @@ def _caixas(env) -> list[dict]:
             "id": str(c.id), "codigo": c.codigo, "nome": c.nome,
             "aberta": s is not None,
             "fundo": s.fundo_troco if s else None,
+            "balanca": bool(c.balanca_ativa), "balanca_protocolo": c.balanca_protocolo or "manual",
+            "balanca_porta": c.balanca_porta or "", "balanca_velocidade": c.balanca_velocidade or 9600,
         })
     return linhas
 
@@ -148,6 +150,26 @@ def criar_caixa(request: Request, codigo: str = Form("CX01"), nome: str = Form("
     except Exception as exc:  # noqa: BLE001
         toast(request, "error", erro(exc))
     return RedirectResponse("/pdv", status_code=303)
+
+
+@router.post("/pdv/caixa/{caixa_id}/balanca")
+def configurar_balanca(request: Request, caixa_id: str, balanca: str = Form(""), protocolo: str = Form("manual"),
+                       porta: str = Form(""), velocidade: str = Form("9600")):
+    from ..addons.mooduo_pos_base.models import PROTOCOLOS_BALANCA
+
+    def fn(env, ctx):
+        caixa = env["fin.caixa"].browse([_uuid(caixa_id)])
+        if not caixa:
+            raise ValueError("Este caixa não existe nesta loja.")
+        if protocolo not in [p for p, _rotulo in PROTOCOLOS_BALANCA]:
+            raise ValueError("Protocolo de balança desconhecido.")
+        ligada = balanca in ("1", "on", "true")
+        if ligada and protocolo in ("manual", "") :
+            raise ValueError("Escolha o protocolo da balança (Toledo, Filizola, Urano ou etiqueta).")
+        caixa.write({"balanca_ativa": ligada, "balanca_protocolo": protocolo,
+                     "balanca_porta": porta.strip() or None, "balanca_velocidade": velocidade})
+        return caixa
+    return _acao(request, fn, "Balança do caixa salva.", "/pdv")
 
 
 @router.post("/pdv/abrir")
@@ -356,7 +378,7 @@ async def finalizar(request: Request, caixa_id: str):
         return f"Venda {r['numero']} finalizada. Total R$ {r['total']}" + (
             f", troco R$ {r['troco']}." if r["troco"] else ".")
 
-    return _acao(request, fn, ok, lambda r: f"/pdv/venda/{r['venda_id']}/cupom" if r else f"/pdv/caixa/{caixa_id}")
+    return _acao(request, fn, ok, lambda r: f"/pdv/venda/{r['venda_id']}/cupom?imprimir=1" if r else f"/pdv/caixa/{caixa_id}")
 
 
 @router.get("/pdv/venda/{venda_id}/cupom", response_class=HTMLResponse)

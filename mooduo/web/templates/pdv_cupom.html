@@ -76,6 +76,8 @@
   }
 </style>
 <script>
+  // venda paga: o cupom sai sozinho na impressora padrão do PC (Chrome em modo de impressão direta)
+  if (new URLSearchParams(location.search).get('imprimir') === '1') { window.addEventListener('load', function () { window.print(); }); }
   document.querySelectorAll('[data-abrir]').forEach(function (b) {
     b.addEventListener('click', function () { var d = document.getElementById(b.dataset.abrir); if (d) d.showModal(); });
   });

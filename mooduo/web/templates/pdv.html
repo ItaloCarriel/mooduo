@@ -33,6 +33,23 @@
           <button class="o-btn o-btn-primary" type="submit">Abrir caixa</button>
         </form>
         {% endif %}
+        <details class="o-detalhes">
+          <summary>Balança e impressão</summary>
+          <form method="post" action="/pdv/caixa/{{ c.id }}/balanca" class="o-form">
+            <p class="o-muted">A impressora é a padrão do Windows deste PC. Para o cupom sair sem diálogo, abra o Chrome com <code>--kiosk-printing</code>.</p>
+            <label><input type="checkbox" name="balanca" value="1" {{ 'checked' if c.balanca }}> Balança de checkout ligada</label>
+            <label>Protocolo
+              <select name="protocolo">
+                {% for valor, rotulo in [('manual', 'Sem balança (peso digitado)'), ('toledo', 'Toledo'), ('filizola', 'Filizola'), ('urano', 'Urano'), ('etiqueta', 'Etiqueta de balança')] %}
+                <option value="{{ valor }}" {{ 'selected' if valor == c.balanca_protocolo }}>{{ rotulo }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <label>Porta (ex.: COM3) <input name="porta" value="{{ c.balanca_porta }}" maxlength="20"></label>
+            <label>Velocidade <input name="velocidade" value="{{ c.balanca_velocidade }}" inputmode="numeric"></label>
+            <button class="o-btn o-btn-secondary" type="submit">Salvar balança</button>
+          </form>
+        </details>
       </div>
     </article>
     {% endfor %}

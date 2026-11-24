@@ -140,12 +140,16 @@ def _endereco(pai, nome: str, e: Endereco, *, emitente: bool = False):
         _el(x, "xPais", "Brasil")
 
 
-def _parte(pai, nome: str, p: Parte, ender: str):
+XNOME_HOMOLOGACAO = "CTE EMITIDO EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL"
+
+
+def _parte(pai, nome: str, p: Parte, ender: str, ambiente: int = 1):
     x = _el(pai, nome)
     _doc(x, p.documento)
     if p.ie and p.ie.upper() != "ISENTO" and _digitos(p.ie):
         _el(x, "IE", _digitos(p.ie))
-    _el(x, "xNome", _t(p.nome))
+    # rejeição 646: em homologação a SEFAZ exige este texto na razão social do remetente
+    _el(x, "xNome", XNOME_HOMOLOGACAO if (nome == "rem" and ambiente == 2) else _t(p.nome))
     if nome == "rem" and p.fantasia:
         _el(x, "xFant", _t(p.fantasia))
     if p.fone:
@@ -298,7 +302,7 @@ def montar(c: CTe) -> tuple[etree._Element, str]:
     _endereco(emit, "enderEmit", e.endereco, emitente=True)
     _el(emit, "CRT", c.emitente.crt)
 
-    _parte(inf, "rem", c.remetente, "enderReme")
+    _parte(inf, "rem", c.remetente, "enderReme", c.ambiente)
     if c.expedidor:
         _parte(inf, "exped", c.expedidor, "enderExped")
     if c.recebedor:

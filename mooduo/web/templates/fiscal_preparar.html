@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}{{ rotulo }} da fatura{% endblock %}
+{% block content %}
+{% macro valor(nome, padrao) -%}
+{%- if ajustes is not none and nome in ajustes -%}{{ ajustes[nome] }}{%- else -%}{{ padrao or '' }}{%- endif -%}
+{%- endmacro %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Fiscal', '/fiscal'), ('Documentos emitidos', '/fiscal?aba=documentos'), (rotulo ~ ' da fatura', None)]) }}</div>
+</div>
+
+<div class="o-content o-form-view">
+  <form class="o-form-renderer o-form-wide" id="nf-form" method="post" action="/fiscal/fatura/{{ mov_id }}/emitir"
+        {% if nf and not aviso %}data-confirm="{{ 'Será emitida em PRODUÇÃO, com valor fiscal. Depois de autorizada, só se desfaz cancelando a nota.' if producao else 'Será emitida em HOMOLOGAÇÃO (teste, sem valor fiscal).' }}" data-confirm-title="Emitir a {{ rotulo }}?" data-confirm-ok="Emitir"{% endif %}>
+    <input type="hidden" name="documento" value="{{ documento }}">
+    <div class="o-form-statusbar">
+      <div class="o-statusbar-buttons">
+        {% if nf and not aviso %}<button class="o-btn o-btn-primary" type="submit">Emitir</button>{% endif %}
+        <a class="o-btn o-btn-secondary" href="/financeiro/movimentos/{{ mov_id }}">Voltar à fatura</a>
+      </div>
+      {{ ui.statusbar([('rascunho', 'Conferir'), ('autorizada', 'Autorizada')], 'rascunho') }}
+    </div>
+
+    <div class="o-form-sheet">
+      <div class="o-title o-title-big"><div>
+        <h1><span class="o-readonly">{{ rotulo }} {{ nf.serie if nf else '' }}{% if nf %} / {{ nf.numero }}{% endif %}</span></h1>
+        <span class="o-title-partner">{{ nf.destinatario.nome if nf and nf.destinatario else '—' }}</span>
+      </div></div>
+
+      {% if erro %}
+      <div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }}<div>{{ erro }}</div></div>
+      {% elif aviso %}
+      <div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }}<div>{{ aviso }}</div></div>
+      {% elif producao %}
+      <div class="o-alert o-alert-danger" role="status">{{ ui.icon('alert') }}<div>Ambiente de <b>produção</b>. Nada é enviado agora: confira, altere o que precisar e use <b>Emitir</b>.</div></div>
+      {% else %}
+      <div class="o-alert o-alert-info" role="status">{{ ui.icon('lock') }}<div>Ambiente de <b>homologação</b> (teste, sem valor fiscal). Confira, altere o que precisar e use <b>Emitir</b>. O número acima só é reservado na emissão; se a SEFAZ recusar, a próxima tentativa usa o mesmo número. Neste ambiente a SEFAZ troca o nome do destinatário e a descrição do primeiro item pelo texto padrão de teste.</div></div>
+      {% endif %}
+
+      {% if nf %}
+      <div class="o-inner-group">
+        <div class="o-group">
+          <div class="o-group-title">Identificação</div>
+          <div class="o-field"><label class="o-label" for="natureza">Natureza da operação</label>
+            <div class="o-field-widget"><input id="natureza" name="natureza" maxlength="60" required value="{{ valor('natureza', nf.natureza) }}"></div></div>
+          <div class="o-field"><span class="o-label">Série / número previsto</span><div class="o-field-widget"><span class="o-readonly">{{ nf.serie }} / {{ nf.numero }}</span></div></div>
+          <div class="o-field"><span class="o-label">Destinatário</span><div class="o-field-widget"><span class="o-readonly">{{ nf.destinatario.nome if nf.destinatario else '—' }}</span></div></div>
+        </div>
+        <div class="o-group">
+          <div class="o-group-title">Documento</div>
+          <div class="o-field"><span class="o-label">Modelo</span><div class="o-field-widget"><span class="o-readonly">{{ nf.modelo }} · {{ rotulo }}</span></div></div>
+          <div class="o-field"><span class="o-label">CNPJ / CPF</span><div class="o-field-widget"><span class="o-readonly mono">{{ nf.destinatario.documento if nf.destinatario else '—' }}</span></div></div>
+          <div class="o-field"><span class="o-label">Pagamento</span><div class="o-field-widget"><span class="o-readonly">{{ nf.pagamentos[0].forma if nf.pagamentos else '—' }} · {{ (nf.pagamentos[0].valor if nf.pagamentos else 0)|brl }}</span></div></div>
+        </div>
+      </div>
+
+      <div class="o-group-title">Itens</div>
+      <div class="o-grid"><table class="o-grid-table">
+        <thead><tr><th>Código</th><th>Descrição</th><th>NCM</th><th>CFOP</th><th>Un.</th><th class="num">Qtd.</th><th class="num">Unitário</th><th class="num">Total</th></tr></thead>
+        <tbody>
+        {% for it in nf.itens %}
+        {% set alt = ajustes.itens[loop.index0] if ajustes and ajustes.itens and loop.index0 < (ajustes.itens|length) else {} %}
+        <tr>
+          <td class="mono">{{ it.codigo }}</td>
+          <td><input name="descricao" maxlength="120" required value="{{ alt.descricao if alt.get('descricao') else it.descricao }}" aria-label="Descrição do item {{ loop.index }}"></td>
+          <td class="mono">{{ it.ncm }}</td>
+          <td><input name="cfop" class="mono" maxlength="4" inputmode="numeric" required value="{{ alt.cfop if alt.get('cfop') else it.cfop }}" aria-label="CFOP do item {{ loop.index }}" style="width:6em"></td>
+          <td>{{ it.unidade }}</td>
+          <td class="num">{{ it.quantidade }}</td>
+          <td class="num">{{ it.valor_unitario|brl }}</td>
+          <td class="num">{{ (it.valor_produto - it.desconto)|brl }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+
+      <div class="o-field" style="margin-top:16px"><label class="o-label" for="informacao">Informações complementares</label>
+        <textarea id="informacao" name="informacao" maxlength="2000" rows="3" style="min-height:72px">{{ valor('informacao', nf.informacao_complementar) }}</textarea></div>
+      {% endif %}
+    </div>
+  </form>
+</div>
+{% endblock %}

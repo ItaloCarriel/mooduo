@@ -112,6 +112,8 @@ class Caixa(_Sincronizado):
         help="Toledo, Filizola e Urano são balanças de checkout. Etiqueta lê o código impresso na seção.")
     balanca_porta = fields.Char("Porta da balança", help="Ex.: COM3. Vazio enquanto a balança não está ligada.")
     balanca_velocidade = fields.Integer("Velocidade da balança", default=9600)
+    impressora = fields.Char(
+        "Impressora do cupom", help="Nome da impressora como aparece no Windows (USB ou COM). Vazio: o cupom sai pela impressão do navegador.")
     etiqueta_prefixo = fields.Char(
         "Prefixo da etiqueta", default="2",
         help="Primeiro dígito do código de barras que a balança de etiquetas imprime. O usual é 2.")

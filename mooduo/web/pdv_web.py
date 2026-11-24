@@ -71,6 +71,7 @@ def _caixas(env) -> list[dict]:
             "fundo": s.fundo_troco if s else None,
             "balanca": bool(c.balanca_ativa), "balanca_protocolo": c.balanca_protocolo or "manual",
             "balanca_porta": c.balanca_porta or "", "balanca_velocidade": c.balanca_velocidade or 9600,
+            "impressora": c.impressora or "",
         })
     return linhas
 
@@ -170,6 +171,20 @@ def configurar_balanca(request: Request, caixa_id: str, balanca: str = Form(""),
                      "balanca_porta": porta.strip() or None, "balanca_velocidade": velocidade})
         return caixa
     return _acao(request, fn, "Balança do caixa salva.", "/pdv")
+
+
+@router.post("/pdv/caixa/{caixa_id}/impressora")
+def configurar_impressora(request: Request, caixa_id: str, impressora: str = Form("")):
+    def fn(env, ctx):
+        caixa = env["fin.caixa"].browse([_uuid(caixa_id)])
+        if not caixa:
+            raise ValueError("Este caixa não existe nesta loja.")
+        nome = impressora.strip()
+        if len(nome) > 120:
+            raise ValueError("Nome da impressora muito grande.")
+        caixa.write({"impressora": nome or None})
+        return caixa
+    return _acao(request, fn, "Impressora do caixa salva.", "/pdv")
 
 
 @router.post("/pdv/abrir")
@@ -398,6 +413,7 @@ def cupom(request: Request, venda_id: str):
                      "total": venda.total_liquido, "bruto": venda.total_bruto, "desconto": venda.desconto,
                      "cliente": venda.cliente_nome or "", "documento": venda.cliente_documento or "",
                      "paga_em": venda.paga_em, "caixa": env["fin.caixa"].browse([venda.caixa_id]).nome,
+                     "impressora": env["fin.caixa"].browse([venda.caixa_id]).impressora or "",
                      "caixa_id": str(venda.caixa_id), "venda_id": str(venda.id),
                      "pode_cancelar": S.pode(env, "pode_cancelar")}
         return render(request, "pdv_cupom.html", ctx, v=dados)

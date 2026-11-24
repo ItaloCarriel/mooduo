@@ -349,7 +349,12 @@ def test_tela_do_caixa_e_fechamento_abrem(make_env, monkeypatch):
     from mooduo.web.app import app
 
     with TestClient(app) as c:
-        c.post("/login", data={"login": "admin", "senha": "19980618"})
+        from mooduo import seed
+
+        senha = getattr(seed, "ADMIN_PASSWORD", None) or "mooduo"   # admin com a senha de demonstração
+        c.post("/login", data={"login": "admin", "senha": senha})
+        if "/login" in str(c.get("/").url):
+            c.post("/login", data={"login": "admin", "senha": "mooduo"})
         r = c.get("/pdv")
         assert r.status_code == 200 and "PDV Varejo" in r.text
         r = c.get(f"/pdv/caixa/{uuid.uuid4()}")

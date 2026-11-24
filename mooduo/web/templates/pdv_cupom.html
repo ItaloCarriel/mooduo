@@ -4,7 +4,7 @@
 <div class="o-control-panel o-no-print">
   <div class="o-cp-left">{{ ui.breadcrumbs([('PDV Varejo', '/pdv'), ('Cupom ' ~ (v.numero or ''), None)]) }}</div>
   <div class="o-cp-right o-pdv-acoes">
-    <button class="o-btn o-btn-primary" type="button" onclick="window.print()">Imprimir</button>
+    <button class="o-btn o-btn-primary" type="button" onclick="imprimirCupom()">Imprimir</button>
     <a class="o-btn o-btn-secondary" href="/pdv/caixa/{{ v.caixa_id }}">Nova venda</a>
     {% if v.pode_cancelar and v.estado == 'paga' %}
     <button class="o-btn o-btn-danger" type="button" data-abrir="dlg-cancelar">Cancelar venda</button>
@@ -75,9 +75,32 @@
     @page { size: 80mm auto; margin: 2mm; }
   }
 </style>
+<p id="cupom-aviso" class="o-muted o-no-print" role="status" aria-live="polite"></p>
 <script>
-  // venda paga: o cupom sai sozinho na impressora padrão do PC (Chrome em modo de impressão direta)
-  if (new URLSearchParams(location.search).get('imprimir') === '1') { window.addEventListener('load', function () { window.print(); }); }
+  // Impressão direta: com impressora escolhida no caixa, o cupom vai ao programa local do PC (agente_impressao).
+  // Sem impressora, ou sem o programa rodando, usa a impressão do navegador.
+  var IMPRESSORA = {{ v.impressora|tojson }};
+  var PROGRAMA_IMPRESSAO = 'http://127.0.0.1:9911';
+  function avisar(texto) { var a = document.getElementById('cupom-aviso'); if (a) a.textContent = texto || ''; }
+  function imprimirCupom() {
+    var cupom = document.querySelector('.o-cupom');
+    if (!IMPRESSORA || !cupom) { window.print(); return; }
+    fetch(PROGRAMA_IMPRESSAO + '/imprimir', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ impressora: IMPRESSORA, texto: cupom.innerText })
+    }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (res) {
+        if (res.ok) { avisar('Cupom enviado para ' + IMPRESSORA + '.'); return; }
+        avisar('Não imprimiu na ' + IMPRESSORA + ': ' + res.j.erro + ' Usando a impressão do navegador.');
+        window.print();
+      })
+      .catch(function () {
+        avisar('O programa de impressão não está rodando neste PC. Usando a impressão do navegador.');
+        window.print();
+      });
+  }
+  // venda paga: o cupom sai sozinho (com impressora escolhida, direto na térmica)
+  if (new URLSearchParams(location.search).get('imprimir') === '1') { window.addEventListener('load', imprimirCupom); }
   document.querySelectorAll('[data-abrir]').forEach(function (b) {
     b.addEventListener('click', function () { var d = document.getElementById(b.dataset.abrir); if (d) d.showModal(); });
   });

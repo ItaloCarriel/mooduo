@@ -35,8 +35,15 @@
         {% endif %}
         <details class="o-detalhes">
           <summary>Balança e impressão</summary>
+          <form method="post" action="/pdv/caixa/{{ c.id }}/impressora" class="o-form">
+            <label>Impressora do cupom
+              <input name="impressora" value="{{ c.impressora }}" list="impressoras-{{ c.id }}" maxlength="120" placeholder="Nome como aparece no Windows">
+            </label>
+            <datalist id="impressoras-{{ c.id }}" data-impressoras></datalist>
+            <p class="o-muted">Escolha a impressora instalada neste PC (USB ou COM). O cupom sai direto nela, sem diálogo. O programa de impressão precisa estar rodando no PC do caixa.</p>
+            <button class="o-btn o-btn-secondary" type="submit">Salvar impressora</button>
+          </form>
           <form method="post" action="/pdv/caixa/{{ c.id }}/balanca" class="o-form">
-            <p class="o-muted">A impressora é a padrão do Windows deste PC. Para o cupom sair sem diálogo, abra o Chrome com <code>--kiosk-printing</code>.</p>
             <label><input type="checkbox" name="balanca" value="1" {{ 'checked' if c.balanca }}> Balança de checkout ligada</label>
             <label>Protocolo
               <select name="protocolo">
@@ -56,4 +63,18 @@
   </div>
   {% endif %}
 </div>
+<script>
+  // lista as impressoras instaladas neste PC pelo programa local (agente_impressao); sem ele, digita-se o nome
+  fetch('http://127.0.0.1:9911/impressoras').then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (d) {
+      if (!d) return;
+      document.querySelectorAll('datalist[data-impressoras]').forEach(function (lista) {
+        lista.innerHTML = '';
+        (d.impressoras || []).forEach(function (nome) {
+          var op = document.createElement('option'); op.value = nome; lista.appendChild(op);
+        });
+      });
+    })
+    .catch(function () {});
+</script>
 {% endblock %}

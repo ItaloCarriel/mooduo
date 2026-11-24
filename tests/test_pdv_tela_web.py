@@ -258,3 +258,20 @@ def test_venda_paga_leva_o_cupom_para_impressao_automatica(web_admin, cenario):
     assert r.status_code == 303 and r.headers["location"].endswith("/cupom?imprimir=1"), r.headers["location"]
     cupom = web_admin.get(r.headers["location"])
     assert cupom.status_code == 200 and "imprimir" in cupom.text and "window.print()" in cupom.text
+
+
+def test_impressora_do_caixa_e_salva_e_chega_ao_cupom(web_admin, cenario, make_env):
+    caixa = cenario["caixa_id"]
+    r = web_admin.post(f"/pdv/caixa/{caixa}/impressora", data={"impressora": "Elgin i9"}, follow_redirects=False)
+    assert r.status_code == 303
+    with make_env("A", rollback=False) as env:
+        assert env["fin.caixa"].browse([uuid.UUID(caixa)]).impressora == "Elgin i9"
+    web_admin.post(f"/pdv/caixa/{caixa}/item", data={"produto_id": cenario["produto_id"], "quantidade": "1"})
+    r = web_admin.post(f"/pdv/caixa/{caixa}/finalizar",
+                       data={"forma_1": cenario["dinheiro_id"], "valor_1": "10,00", "recebido_1": "10,00"},
+                       follow_redirects=False)
+    cupom = web_admin.get(r.headers["location"])
+    assert cupom.status_code == 200 and 'var IMPRESSORA = "Elgin i9"' in cupom.text
+    web_admin.post(f"/pdv/caixa/{caixa}/impressora", data={"impressora": "   "}, follow_redirects=False)
+    with make_env("A", rollback=False) as env:
+        assert env["fin.caixa"].browse([uuid.UUID(caixa)]).impressora in (None, "")

@@ -507,3 +507,15 @@ def test_historico_usa_o_widget_de_linha_do_tempo():
         root, _p, _e = resolve(conn, "svc.ativo", "form")
     campos = {f.get("name"): f for f in root.iter("field")}
     assert campos["historico"].get("widget") == "timeline"
+
+
+def test_ordem_nova_de_oficina_nao_mostra_o_bloco_do_pet():
+    """Empresa de oficina ou assistência não vê 'Pet / Observações do pet' na OS (a visão do petshop é herdada de todos)."""
+    from mooduo.web.renderer import eval_attr
+    import xml.etree.ElementTree as ET
+
+    el = ET.fromstring("""<group name="pet_obs" invisible="ramo in ('oficina', 'assistencia')"/>""")
+    assert eval_attr(el, "invisible", {"ramo": "assistencia"}) and eval_attr(el, "invisible", {"ramo": "oficina"})
+    assert not eval_attr(el, "invisible", {"ramo": "petshop"}) and not eval_attr(el, "invisible", {"ramo": ""})
+    xml = open("mooduo/addons/mooduo_petshop/views/petshop_views.xml", encoding="utf-8").read()
+    assert """name="pet_obs" string="Pet" class="o-span" invisible="ramo in ('oficina', 'assistencia')\"""" in xml

@@ -78,7 +78,7 @@
     <data>
       <!-- Ordem lógica da consulta: cliente e pet, entrada, defeito (a queixa do tutor), depois o exame e o diagnóstico -->
       <xpath expr="//group[@name='cliente']" position="after">
-        <group name="pet_obs" string="Pet" class="o-span">
+        <group name="pet_obs" string="Pet" class="o-span" invisible="ramo in ('oficina', 'assistencia')">
           <field name="observacoes_pet" readonly="1"/>
         </group>
       </xpath>

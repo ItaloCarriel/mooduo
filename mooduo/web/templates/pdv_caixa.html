@@ -28,7 +28,7 @@
       <span class="pc-operador">{{ d.operador or '—' }}</span>
       <span id="pdv-relogio" class="pc-relogio">—</span>
       <span id="pdv-conexao" class="pc-conexao" role="status" aria-live="polite">
-        <span class="pc-bolinha" aria-hidden="true"></span><span id="pdv-conexao-texto">Com conexão</span>
+        <span class="pc-bolinha" aria-hidden="true"></span><span id="pdv-conexao-texto">Sincronizado</span>
       </span>
       <a class="pc-fechar" href="/pdv" title="Voltar à lista de caixas" aria-label="Voltar à lista de caixas">✕</a>
     </div>
@@ -36,7 +36,7 @@
 
   <div class="pc-subtopo" role="toolbar" aria-label="Opções do caixa">
     <button class="o-btn o-btn-secondary pc-opcao" type="button" id="pdv-btn-tela-cheia" aria-pressed="false">Tela cheia</button>
-    <button class="o-btn o-btn-secondary pc-opcao" type="button" id="pdv-btn-consulta" aria-pressed="false">Consulta de preço · F3</button>
+    <button class="o-btn o-btn-secondary pc-opcao" type="button" id="pdv-btn-consulta" aria-pressed="false">Consultar preço · F3</button>
     {% if d.suspensas %}
     <details class="pc-opcao-menu">
       <summary class="o-btn o-btn-secondary pc-opcao">Suspensas ({{ d.suspensas|length }})</summary>
@@ -50,8 +50,8 @@
       </div>
     </details>
     {% endif %}
-    <button class="o-btn o-btn-secondary pc-opcao" type="button" data-abrir="dlg-sangria">Sangria</button>
-    <button class="o-btn o-btn-secondary pc-opcao" type="button" data-abrir="dlg-suprimento">Suprimento</button>
+    <button class="o-btn o-btn-secondary pc-opcao" type="button" data-abrir="dlg-sangria">Registrar sangria</button>
+    <button class="o-btn o-btn-secondary pc-opcao" type="button" data-abrir="dlg-suprimento">Registrar suprimento</button>
     <a class="o-btn o-btn-secondary pc-opcao" href="/pdv/caixa/{{ cid }}/fechamento">Fechar caixa · F12</a>
   </div>
 
@@ -171,7 +171,7 @@
   {# ---------------------------------------------- ações e teclas #}
   <nav class="pc-teclas" aria-label="Ações do caixa">
     <button class="o-btn pc-acao pc-acao-ok pdv-finalizar" type="button" data-abrir="dlg-pagamento" {% if not d.itens %}disabled{% endif %}>F4 Finalizar</button>
-    <button class="o-btn o-btn-secondary pc-acao" type="button" data-abrir="dlg-desconto-venda" {% if not d.itens %}disabled{% endif %}>F9 Desconto</button>
+    <button class="o-btn o-btn-secondary pc-acao" type="button" data-abrir="dlg-desconto-venda" {% if not d.itens %}disabled{% endif %}>F9 Aplicar desconto</button>
     <form method="post" action="/pdv/caixa/{{ cid }}/suspender" class="pc-inline">
       <button class="o-btn o-btn-secondary pc-acao" type="submit" {% if not d.itens %}disabled{% endif %}>F10 Suspender</button>
     </form>
@@ -279,7 +279,7 @@
   function conexao() {
     var on = navigator.onLine;
     document.getElementById('pdv-conexao').classList.toggle('pc-off', !on);
-    document.getElementById('pdv-conexao-texto').textContent = on ? 'Com conexão' : 'Sem conexão';
+    document.getElementById('pdv-conexao-texto').textContent = on ? 'Sincronizado' : 'Sem internet · operando local';
   }
   window.addEventListener('online', conexao); window.addEventListener('offline', conexao); conexao();
 

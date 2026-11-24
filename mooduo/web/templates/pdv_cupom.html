@@ -7,7 +7,7 @@
     <button class="o-btn o-btn-primary" type="button" onclick="window.print()">Imprimir</button>
     <a class="o-btn o-btn-secondary" href="/pdv/caixa/{{ v.caixa_id }}">Nova venda</a>
     {% if v.pode_cancelar and v.estado == 'paga' %}
-    <button class="o-btn o-btn-secondary" type="button" data-abrir="dlg-cancelar">Cancelar venda</button>
+    <button class="o-btn o-btn-danger" type="button" data-abrir="dlg-cancelar">Cancelar venda</button>
     {% endif %}
   </div>
 </div>
@@ -51,8 +51,8 @@
     <p class="o-muted">Estorna o estoque e os pagamentos. A justificativa é obrigatória: de 15 a 255 caracteres.</p>
     <label>Justificativa<textarea name="justificativa" minlength="15" maxlength="255" rows="3" required></textarea></label>
     <div class="o-modal-acoes">
-      <button class="o-btn o-btn-secondary" type="button" data-fechar>Voltar</button>
-      <button class="o-btn o-btn-primary" type="submit">Cancelar venda</button>
+      <button class="o-btn o-btn-secondary" type="button" data-fechar>Manter a venda</button>
+      <button class="o-btn o-btn-danger" type="submit">Cancelar venda</button>
     </div>
   </form>
 </dialog>

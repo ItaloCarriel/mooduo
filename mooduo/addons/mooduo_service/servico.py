@@ -720,8 +720,10 @@ def preparar_item(model, vals, rec):
             vals["quantidade"] = 1
         if not vals.get("localizacao") and not (rec and rec.localizacao):
             vals["localizacao"] = getattr(prod, "localizacao", None)
-        if trocou or (not rec and "tipo" not in vals):
-            vals["tipo"] = _tipo_do_produto(env, prod)           # cadastro 09 (Serviço) é serviço; o resto é peça
+        derivado = _tipo_do_produto(env, prod)
+        # cadastro 09 (Serviço) ou mão de obra é serviço, mesmo que a tela mande o padrão "Peça" da linha nova
+        if trocou or (not rec and ("tipo" not in vals or derivado == "servico")):
+            vals["tipo"] = derivado
     if not vals.get("tipo") and not (rec and rec.tipo):
         vals["tipo"] = "peca"
 

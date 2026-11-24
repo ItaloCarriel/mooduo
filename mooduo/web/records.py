@@ -498,6 +498,17 @@ def dominio_busca_relacao(cls, q: str, gerais, pares):
     return Filter.and_(*nos) if nos else Filter.TRUE
 
 
+def _produto_e_servico(env, row: dict) -> bool:
+    """Produto de serviço: marcado como mão de obra ou do tipo 09 (Serviço). A grade da OS põe a linha como Serviço."""
+    if row.get("mao_de_obra"):
+        return True
+    tid = row.get("tipo_produto")
+    if tid and "catalogo.tipo_produto" in env:
+        t = env["catalogo.tipo_produto"].browse([tid])
+        return bool(t) and t.codigo == "09"
+    return False
+
+
 def extras_busca_produto(row: dict) -> list[str]:
     """Unidade, código de barras, preço de venda (com a promoção, se valendo) e estoque do produto, já formatados."""
     from ..addons.mooduo_catalogo.models import preco_venda_atual
@@ -1210,6 +1221,7 @@ def selecionar_registros(request: Request, model: str, q: str = "", offset: int 
             item = {"id": str(r.id), "label": r.display_name, "sub": extra}
             if model == "core.produto":
                 item["extra"] = extras_busca_produto(r._records[0])
+                item["servico"] = _produto_e_servico(env, r._records[0])
             if preco and preco in cls._fields and r._records[0].get(preco) is not None:
                 from .renderer import brl
                 item["preco"] = brl(r._records[0][preco])[3:]

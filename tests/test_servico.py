@@ -166,7 +166,7 @@ def web():
 
 
 def test_consulta_abre_a_ficha_e_o_periodo(web):
-    web.post("/login", data={"login": "admin", "senha": "mooduo"})
+    web.post("/login", data={"login": "admin", "senha": "19980618"})
     page = web.get("/servicos/novo")
     assert page.status_code == 200, page.text[:500]
     for texto in ("Defeito reclamado", "Orçamento", "Recebimento", "Checklist", "Serviço em campo", "Equipamento"):
@@ -215,3 +215,33 @@ def test_item_puxa_codigo_de_barras_e_tipo_do_cadastro(make_env):
         assert por_prod[peca.id].codigo == "7891234567895" and por_prod[peca.id].tipo == "peca"   # tipo 00 → peça
         assert por_prod[servicos[0].id].tipo == "servico"                                          # tipo 09 → serviço
 
+
+
+def test_produto_de_servico_na_linha_nova_vira_item_de_servico(make_env):
+    """O seletor da grade manda tipo 'peca' (padrão da linha nova); o produto de serviço corrige para Serviço."""
+    with make_env("A") as env:
+        cli = _cliente(env)
+        mao = _produto(env, "SRV-MO", mao_de_obra=True, preco_base=D("80"))
+        tipo09 = env["catalogo.tipo_produto"].search(Filter.eq("codigo", "09"), limit=1)
+        srv = _produto(env, "SRV-09", tipo_produto=tipo09.id, preco_base=D("50"))
+        peca = _produto(env, "SRV-PECA", preco_base=D("10"))
+        ordem = _os(env, cli, item_ids=[
+            ("create", {"produto_id": mao.id, "tipo": "peca", "quantidade": D("1")}),
+            ("create", {"produto_id": srv.id, "tipo": "peca", "quantidade": D("2")}),
+            ("create", {"produto_id": peca.id, "tipo": "peca", "quantidade": D("1")}),
+        ])
+        tipos = {env["core.produto"].browse([i.produto_id]).sku: i.tipo for i in env["svc.item"].search(Filter.eq("ordem_id", ordem.id))}
+        assert tipos == {"SRV-MO": "servico", "SRV-09": "servico", "SRV-PECA": "peca"}
+        ordem = env["svc.ordem"].browse([ordem.id])
+        assert ordem.tem_servico and ordem.tem_peca
+
+
+def test_busca_da_grade_marca_produto_de_servico(make_env):
+    import mooduo.web.app  # noqa: F401  (carrega o app antes das rotas)
+    from mooduo.web.records import _produto_e_servico
+
+    with make_env("A") as env:
+        tipo09 = env["catalogo.tipo_produto"].search(Filter.eq("codigo", "09"), limit=1)
+        assert _produto_e_servico(env, {"mao_de_obra": True})
+        assert _produto_e_servico(env, {"tipo_produto": tipo09.id})
+        assert not _produto_e_servico(env, {"mao_de_obra": False, "tipo_produto": None})

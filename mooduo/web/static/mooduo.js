@@ -912,6 +912,8 @@
         var lab = $("[data-pick-label='" + col + "']", tr); if (lab) lab.textContent = it.label || "";
         var other = $$("[data-pick-label]", tr).filter(function (s) { return s.dataset.pickLabel !== col; })[0];
         if (other) other.textContent = it.sub || "—";
+        var tp = $("select[name$='.tipo']", tr);
+        if (tp && it.servico && $$("option", tp).some(function (o) { return o.value === "servico"; })) tp.value = "servico";
         var qtd = $("input[name$='.quantidade']", tr); if (qtd && !qtd.value) qtd.value = "1";
         var prc = $("input[name$='.preco_unitario']", tr); if (prc && !prc.value && it.preco) prc.value = it.preco;
         var dsc = $("input[name$='.descricao']", tr); if (dsc && !dsc.value && it.nome) dsc.value = it.nome;

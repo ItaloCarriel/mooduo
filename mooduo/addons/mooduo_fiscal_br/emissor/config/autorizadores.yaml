@@ -118,7 +118,9 @@ contingencia:
 # APIs REST (NFS-e Nacional). Fonte: portal gov.br/nfse, página "APIs - Prod. Restrita e Produção" (docs/index de cada
 # ambiente); o caminho-base foi derivado dele e confirmado só numa cópia pública do swagger. `verificado: false` até
 # conferir com o swagger oficial (exige certificado) — produção bloqueada até lá.
+# URLs conferidas em 23/11/2026 na tabela oficial "APIs - Prod. Restrita e Produção" do Portal NFS-e
+# (https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/apis-prod-restrita-e-producao), linha SEFIN NACIONAL.
 rest:
   nfse_nacional:
-    1: {url: "https://sefin.nfse.gov.br/SefinNacional", verificado: false}
-    2: {url: "https://sefin.producaorestrita.nfse.gov.br/API/SefinNacional", verificado: false}
+    1: {url: "https://sefin.nfse.gov.br/SefinNacional", verificado: true, conferido_em: "2026-11-23"}
+    2: {url: "https://sefin.producaorestrita.nfse.gov.br/API/SefinNacional", verificado: true, conferido_em: "2026-11-23"}

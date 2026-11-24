@@ -15,6 +15,8 @@ import datetime as dt
 import re
 from typing import Callable
 
+from psycopg import sql
+
 from mooduo import clock
 from mooduo.orm import Filter
 
@@ -72,25 +74,34 @@ def garantir_padroes(env) -> None:
 
 
 def _livre(env, codigo: str, seq, prox: int, inc: int, dia: dt.date) -> int:
-    """Primeiro número a partir de ``prox`` que ainda não está gravado no documento."""
+    """Primeiro número a partir de ``prox`` que ainda não está gravado no documento.
+
+    Consulta a tabela direto (não pelo ORM): o índice único do número enxerga também os documentos arquivados
+    (``deleted_at``) e os que o usuário não vê pelas regras de acesso; pelo ORM eles sumiam e o número se repetia."""
     pad = PADROES.get(codigo) or {}
     modelo, campo = pad.get("modelo"), pad.get("campo", "nome")
     if not modelo or modelo not in env:
         return prox
     M = env[modelo]
+    tabela, coluna = sql.Identifier(M._table), sql.Identifier(campo)
+    por_empresa = "company_id" in M._fields
+    filtro = sql.SQL("company_id = %s AND ") if por_empresa else sql.SQL("")
+    base = (env.company_id,) if por_empresa else ()
 
     def usado(n: int) -> bool:
-        return M.search_count(Filter.and_(Filter.eq("company_id", env.company_id),
-                                          Filter.eq(campo, formatar(seq.prefixo, seq.sufixo, seq.digitos, n, dia)))) > 0
+        q = sql.SQL("SELECT 1 FROM {} WHERE ").format(tabela) + filtro + sql.SQL("{} = %s LIMIT 1").format(coluna)
+        return env.conn.execute(q, base + (formatar(seq.prefixo, seq.sufixo, seq.digitos, n, dia),)).fetchone() is not None
 
     if not usado(prox):
         return prox
-    # já existe: salta para depois do maior número gravado com esse prefixo
+    # já existe: salta para depois do maior número gravado com esse prefixo (arquivados incluídos)
     pref, suf = _vars(seq.prefixo, dia), _vars(seq.sufixo, dia)
     rx = re.compile("^" + re.escape(pref) + r"(\d+)" + re.escape(suf) + "$")
+    like = pref.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    q = sql.SQL("SELECT {} FROM {} WHERE ").format(coluna, tabela) + filtro + sql.SQL("{} LIKE %s").format(coluna)
     maior = prox
-    for r in M.search(Filter.and_(Filter.eq("company_id", env.company_id), Filter.ilike(campo, pref)), limit=20000):
-        m = rx.match(getattr(r, campo) or "")
+    for (valor,) in env.conn.execute(q, base + (like,)).fetchall():
+        m = rx.match(valor or "")
         if m:
             maior = max(maior, int(m.group(1)))
     prox = maior + max(inc, 1)

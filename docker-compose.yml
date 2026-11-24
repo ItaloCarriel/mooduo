@@ -49,6 +49,8 @@ services:
       # com MOODUO_AMBIENTE=producao, o servidor não sobe sem uma chave própria.
       MOODUO_SECRET_KEY: ${MOODUO_SECRET_KEY:-}
       MOODUO_AMBIENTE: ${MOODUO_AMBIENTE:-desenvolvimento}
+      # CSRF (mooduo/web/csrf.py): bloquear | registrar (só avisa no log, para diagnóstico) | desligado
+      MOODUO_CSRF: ${MOODUO_CSRF:-bloquear}
       MOODUO_NODE_NAME: ${MOODUO_NODE_NAME:-Nó local (Docker)}
       MOODUO_CLOUD_URL: http://cloud:8090
       MOODUO_RELAY_INTERVAL_SECONDS: ${MOODUO_RELAY_INTERVAL_SECONDS:-20}

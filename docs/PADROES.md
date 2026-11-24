@@ -14,6 +14,9 @@ mexido; o que já existe é migrado aos poucos (sem renomear tabelas nem quebrar
 - **Um assunto por PR.** Correção de bug, refatoração e mudança visual em PRs separados.
 - **CI verde antes do merge.** O workflow `.github/workflows/ci.yml` roda `ruff check` (lint) e `pytest`
   com Postgres. Se o CI quebrar por algo fora do PR, registre no PR e abra uma issue.
+- **Quando o CI passa a bloquear (decisão de 24/11/2026):** por enquanto o CI é só informativo, porque o
+  `main` ainda tem falhas herdadas do WIP. Assim que o `main` passar inteiro (lint e testes), liga-se a
+  proteção do branch `main` no GitHub exigindo os checks `lint` e `testes`. Não configurar antes disso.
 - **Teste junto.** Toda correção de bug traz um teste que falharia sem a correção.
 - **Migração nova = arquivo novo.** Nunca edite um `.sql` que já foi aplicado; crie o próximo número do
   módulo (`0012_…sql`). Migrações devem ser idempotentes (`IF NOT EXISTS`, `DROP … IF EXISTS`,
@@ -60,7 +63,16 @@ Imperativo, em português, dizendo o porquê quando não for óbvio:
   dados de empresa.
 - Rotas `/api/` exigem login (`load_context(request)`), salvo as públicas documentadas (health, site,
   links assinados).
-- `MOODUO_SECRET_KEY` própria em produção (`MOODUO_AMBIENTE=producao` recusa a chave de exemplo).
+- `MOODUO_SECRET_KEY` própria em produção (`MOODUO_AMBIENTE=producao` recusa a chave de exemplo). Trocar a
+  chave: re-cifrar `core_company.cert_senha_enc` (a senha do certificado) com a chave nova antes de reiniciar.
+- **CSRF** (`mooduo/web/csrf.py`): todo POST/PUT/PATCH/DELETE de quem está logado precisa do token da sessão,
+  no cabeçalho `X-CSRF-Token` ou no campo `csrf_token`. O `/static/csrf.js` (carregado no `<head>`, sem
+  `defer`) faz isso sozinho em fetch, XHR e formulários; em HTML gerado no servidor use `{{ csrf_campo() }}`.
+  Página nova que não herda `base.html` precisa do `<meta name="csrf-token">` e do `csrf.js`. Rota nova
+  pública, webhook ou API com token próprio entra em `ISENTOS_TOKEN`/`SEM_SESSAO` em `csrf.py`, com teste em
+  `tests/test_csrf.py`. O campo `csrf_token` é tirado do corpo antes da rota: as rotas não o veem.
+- Senhas do Postgres só no `.env`. Com o banco já criado, `POSTGRES_PASSWORD` não muda nada sozinha: troque
+  com `ALTER ROLE` (postgres, mooduo_app, mooduo_cloud) junto com o `.env`.
 
 ## 5. Design (telas)
 

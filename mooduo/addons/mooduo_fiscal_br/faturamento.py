@@ -116,7 +116,20 @@ def proximo_numero(env, documento: str, serie: int) -> int:
     env.conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"fiscal:{env.company_id}:{documento}:{serie}",))
     row = env.conn.execute("SELECT COALESCE(MAX(numero), 0) FROM fiscal_emitido WHERE company_id=%s AND documento=%s "
                            "AND serie=%s", (env.company_id, documento, serie)).fetchone()
-    return int(row[0]) + 1
+    proximo = int(row[0]) + 1
+    inicial = _SERIE_DO_PDV["numero_inicial"]
+    if documento == "nfce" and inicial is not None:         # o caixa dono da série pode ter começado em outro número
+        proximo = max(proximo, inicial(env, serie))
+    return proximo
+
+
+_SERIE_DO_PDV: dict = {"da_venda": None, "numero_inicial": None}
+
+
+def registrar_serie_pdv(da_venda, numero_inicial) -> None:
+    """O PDV diz em que série cada venda sai (a do caixa) e em que número a série começa.
+    O fiscal não conhece o PDV: é o PDV quem se registra aqui quando está carregado."""
+    _SERIE_DO_PDV.update(da_venda=da_venda, numero_inicial=numero_inicial)
 
 
 def serie_padrao(env, documento: str) -> int:

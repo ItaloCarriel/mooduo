@@ -1,0 +1,39 @@
+{# Situação deste computador no PDV: registrado, vinculado a um caixa e a opção do administrador de vincular. #}
+<section class="o-banner {{ 'o-banner-warn' if terminal.ativo and not terminal.caixa_id else '' }}" role="status">
+  <p style="margin:0 0 6px">
+    <b>Este computador: {{ terminal.nome }}</b>
+    {% if terminal.estado == 'ativo' %}<span class="o-badge o-badge-ok">Ativo</span>
+    {% elif terminal.estado == 'bloqueado' %}<span class="o-badge o-badge-err">Bloqueado</span>
+    {% else %}<span class="o-badge o-badge-wait">Aguardando vínculo</span>{% endif %}
+    {% if terminal.navegador %}<span class="o-muted"> · {{ terminal.navegador }}</span>{% endif %}
+  </p>
+  {% if terminal.caixa_id %}
+  <p style="margin:0">Opera o <b>{{ terminal.caixa }}</b>{% if terminal.serie %} · NFC-e série {{ terminal.serie }}{% endif %}.
+    Só este caixa abre aqui, e ele não abre em outro computador.</p>
+  {% elif terminal.estado == 'bloqueado' %}
+  <p style="margin:0">Este computador está bloqueado no PDV. Peça a um administrador.</p>
+  {% elif terminal.ativo %}
+  <p style="margin:0">Este computador não está vinculado a um caixa, por isso não abre nenhum.
+    {% if not terminal.admin %}Peça a um administrador vincular em PDV › Computadores.{% endif %}</p>
+  {% else %}
+  <p style="margin:0" class="o-muted">Nenhum caixa tem computador vinculado ainda, então qualquer computador abre qualquer caixa.
+    Ao vincular o primeiro, cada computador passa a abrir só o caixa dele.</p>
+  {% endif %}
+  {% if terminal.admin and not terminal.caixa_id and terminal.estado != 'bloqueado' %}
+  <form method="post" action="/pdv/terminal/vincular-este" class="o-form" style="margin-top:8px">
+    {% if terminal.livres %}
+    <label>Vincular este computador ao caixa
+      <select name="caixa_id" required>
+        {% for c in terminal.livres %}<option value="{{ c.id }}">{{ c.nome }}</option>{% endfor %}
+      </select>
+    </label>
+    <button class="o-btn o-btn-primary" type="submit">Vincular este computador</button>
+    {% else %}
+    <p class="o-muted" style="margin:0">Todos os caixas já têm computador. Cadastre outro em PDV › Caixas.</p>
+    {% endif %}
+  </form>
+  {% endif %}
+  {% if terminal.admin %}
+  <p style="margin:8px 0 0"><a href="/pdv/caixas">Caixas e impressoras</a> · <a href="/pdv/terminais">Computadores</a></p>
+  {% endif %}
+</section>

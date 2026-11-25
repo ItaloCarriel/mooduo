@@ -548,3 +548,5 @@ VendaItem._vals_hooks.append(_item_hook)
 Pagamento._vals_hooks.append(_pagamento_hook)
 RegraGrupo._vals_hooks.append(_regra_hook)
 Log._vals_hooks.append(_log_hook)
+
+from . import terminal as _terminal  # noqa: E402,F401  (computador do caixa, série da NFC-e e impressoras)

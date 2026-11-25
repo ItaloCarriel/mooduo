@@ -9,14 +9,16 @@ from __future__ import annotations
 import uuid
 from decimal import Decimal, InvalidOperation
 
-from fastapi import APIRouter, Form, Request
+from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from ..addons.mooduo_pos_retail import models as _varejo  # noqa: F401  registra o ponto de estoque no caixa
 from ..addons.mooduo_pos_retail import servico as S
 from ..orm import Filter
+from . import pdv_terminal as _terminal
 
-router = APIRouter()
+# cada computador abre só o caixa vinculado a ele (pdv_terminal.guarda)
+router = APIRouter(dependencies=[Depends(_terminal.guarda)])
 
 
 def _web():
@@ -66,7 +68,7 @@ def _caixas(env) -> list[dict]:
     for c in env["fin.caixa"].search(Filter.eq("ativo", True), order="codigo, nome"):
         s = abertas.get(c.id)
         linhas.append({
-            "id": str(c.id), "codigo": c.codigo, "nome": c.nome,
+            "id": str(c.id), "codigo": c.codigo, "nome": c.nome, "numero": c.numero, "serie": c.serie_nfce,
             "aberta": s is not None,
             "fundo": s.fundo_troco if s else None,
         })
@@ -114,8 +116,11 @@ def pdv(request: Request):
     if not ctx.get("company_id"):
         return render(request, "pdv.html", ctx, caixas=[], sem_empresa=True)
     with env_of(ctx) as env:
-        caixas = _caixas(env)
-    return render(request, "pdv.html", ctx, caixas=caixas, sem_empresa=False)
+        terminal = _terminal.painel(request, env, ctx)
+        caixas = _terminal.filtrar_caixas(terminal, _caixas(env))
+    resposta = render(request, "pdv.html", ctx, caixas=caixas, sem_empresa=False, terminal=terminal)
+    _terminal.garantir_cookie(request, resposta, terminal["token"])
+    return resposta
 
 
 @router.post("/pdv/caixa")
@@ -133,6 +138,7 @@ def criar_caixa(request: Request, codigo: str = Form("CX01"), nome: str = Form("
             if ponto and "ponto_estoque_id" in env["fin.caixa"]._fields:
                 vals["ponto_estoque_id"] = ponto.id
             caixa = env["fin.caixa"].create(vals)
+            _terminal.vincular_ao_criar(request, env, ctx, caixa)
             _abrir(env, caixa, valor, ctx["user"]["id"])
             nome = caixa.nome
         toast(request, "success", f"{nome} aberto com fundo de R$ {valor}.")

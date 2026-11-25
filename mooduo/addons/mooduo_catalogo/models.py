@@ -353,6 +353,12 @@ class TipoProduto(_Cadastro):
     conta_estoque_id = fields.Many2one(
         "fin.conta", "Conta de estoque", check_company=True,
         help="Débito da compra e crédito da baixa na venda.")
+    conta_devolucao_venda_id = fields.Many2one(
+        "fin.conta", "Conta de devolução de venda", check_company=True,
+        help="Débito da devolução de venda: dedução da receita bruta, sem estornar a conta de receita.")
+    conta_devolucao_compra_id = fields.Many2one(
+        "fin.conta", "Conta de devolução de compra", check_company=True,
+        help="Crédito da devolução ao fornecedor: o estoque (ou a despesa, no tipo sem estoque).")
 
     @computed("codigo", "nome")
     def _compute_display_name(self):
@@ -376,7 +382,8 @@ def _clean_digits(n: int, label: str, key: str = "codigo"):
     return hook
 
 
-_CONTAS_TIPO = ("conta_despesa_id", "conta_receita_id", "conta_cmv_id", "conta_estoque_id")
+_CONTAS_TIPO = ("conta_despesa_id", "conta_receita_id", "conta_cmv_id", "conta_estoque_id",
+                "conta_devolucao_venda_id", "conta_devolucao_compra_id")
 
 
 def _tipo_produto_hook(model, vals, rec):

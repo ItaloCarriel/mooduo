@@ -63,7 +63,7 @@ def test_relay_sem_internet_mantem_pendente(conn, monkeypatch, make_env):
     def boom(*a, **k):
         raise sync.httpx.ConnectError("sem rede")
     monkeypatch.setattr(sync.httpx, "post", boom)
-    res = sync.relay_once(conn, "http://cloud")
+    res = sync.relay_once(conn, "http://cloud", batch_size=100000)   # lote grande: o evento do produto não pode ficar fora do primeiro lote
     assert res["erro"] and "sem rede" in res["erro"]
     with make_env("C") as env:
         e = env["sync.outbox"].search(Filter.eq("aggregate_id", p.id))

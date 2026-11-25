@@ -15,13 +15,15 @@ from decimal import ROUND_HALF_UP, Decimal
 from mooduo import clock
 from mooduo.orm import Filter, Model
 
+from ..mooduo_financeiro import regras_contabeis as regras
 from .models import CarrinhoItem, ItemCompra, ItemVenda, Linha, Movimento, Parcela, PedidoCompra, PedidoVenda
 
 ZERO = Decimal("0")
 CENT = Decimal("0.01")
 PRECO = Decimal("0.000001")
 
-# Código, nome e tipo. Se a conta já existe no plano, ela é reaproveitada.
+# Código, nome e tipo de cada papel. É só o último recurso: a conta de cada papel vem da regra contábil da empresa
+# (Financeiro › Configurações › Regras contábeis, ver regras_contabeis.PAPEL_REGRA). Os códigos são os do plano padrão.
 CONTAS = {
     "receber": ("1.1.02.001.001", "CLIENTES", "asset_receivable"),
     "pagar": ("2.1.01.002.003", "DUPLICATA A PAGAR", "liability_payable"),
@@ -32,12 +34,12 @@ CONTAS = {
     "provisao_comissao_compra": ("2.1.04.001.002", "PROVISAO COMISSAO DE COMPRAS", "liability_current"),
     "despesa_comissao": ("4.2.01.001.001", "DESPESA COMISSAO", "expense"),
     "banco": ("1.1.01.002.001", "BANCO", "asset_cash"),
-    "icms_recuperar": ("1.1.05.001.001", "ICMS A RECUPERAR", "asset_current"),
-    "pis_recuperar": ("1.1.05.002.001", "PIS A RECUPERAR", "asset_current"),
-    "cofins_recuperar": ("1.1.05.003.001", "COFINS A RECUPERAR", "asset_current"),
-    "prov_icms_st": ("2.1.04.002.001", "PROVISAO ICMS ST", "liability_current"),
-    "prov_icms_at": ("2.1.04.002.002", "PROVISAO ICMS AT", "liability_current"),
-    "prov_icms_difal": ("2.1.04.002.003", "PROVISAO ICMS DIFAL", "liability_current"),
+    "icms_recuperar": ("1.1.02.007.001", "ICMS A RECUPERAR", "asset_current"),
+    "pis_recuperar": ("1.1.02.007.014", "PIS A RECUPERAR", "asset_current"),
+    "cofins_recuperar": ("1.1.02.007.015", "COFINS A RECUPERAR", "asset_current"),
+    "prov_icms_st": ("2.4.01.003.001", "PROVISÃO DE ICMS SUBSTITUIÇÃO TRIBUTÁRIA - MVA", "liability_current"),
+    "prov_icms_at": ("2.4.01.003.002", "PROVISÃO DE ICMS ANTECIPADO", "liability_current"),
+    "prov_icms_difal": ("2.4.01.003.003", "PROVISÃO DE ICMS DIFERENCIAL DE ALÍQUOTA - DIFAL", "liability_current"),
 }
 
 DIARIOS = {"venda": ("VEN", "Vendas"), "compra": ("COM", "Compras"), "geral": ("DIV", "Diversos")}
@@ -120,8 +122,21 @@ def _conta_do_tipo(env, produto_id, papel: str):
 
 
 def conta_do_item(env, tipo_mov: str, produto_id):
-    """Conta da linha: a do tipo de produto; se faltar, a padrão do papel."""
-    if tipo_mov in ("compra", "devolucao_compra"):
+    """Conta da linha: a do tipo de produto; se faltar, a regra contábil da empresa (ver ``regras_contabeis``).
+
+    Venda: receita do tipo. Devolução de venda: conta de devolução do tipo (dedução da receita), senão a regra
+    ``devolucao_venda``. Compra: estoque do tipo, senão despesa do tipo (sem estoque). Devolução de compra: conta de
+    devolução do tipo, senão a mesma da compra."""
+    if tipo_mov == "devolucao_venda":
+        return (_conta_do_tipo(env, produto_id, "devolucao_venda")
+                or regras.conta_da_regra(env, "devolucao_venda", "debito")
+                or _conta_do_tipo(env, produto_id, "receita") or conta(env, "receita"))
+    if tipo_mov == "devolucao_compra":
+        return (_conta_do_tipo(env, produto_id, "devolucao_compra")
+                or _conta_do_tipo(env, produto_id, "estoque")
+                or _conta_do_tipo(env, produto_id, "despesa")
+                or conta(env, "estoque"))
+    if tipo_mov == "compra":
         return (_conta_do_tipo(env, produto_id, "estoque")
                 or _conta_do_tipo(env, produto_id, "despesa")
                 or conta(env, "estoque"))
@@ -129,7 +144,11 @@ def conta_do_item(env, tipo_mov: str, produto_id):
 
 
 def conta(env, papel: str):
-    """Conta do papel (clientes, fornecedores, receita, estoque, CMV). Cria se faltar."""
+    """Conta do papel (clientes, fornecedores, receita, estoque, CMV): a da regra contábil da empresa; se não houver,
+    a do plano padrão (``CONTAS``). Cria no plano se faltar."""
+    da_regra = regras.conta_do_papel(env, papel)
+    if da_regra:
+        return da_regra
     codigo, nome, tipo = CONTAS[papel]
     achou = env["fin.conta"].search(Filter.eq("codigo", codigo), limit=10)
     propria = None
@@ -602,6 +621,8 @@ def _cmv(env, mov, produtos) -> None:
         valor = (_d(ln.quantidade) * _d(prod.valor_compra)).quantize(CENT, ROUND_HALF_UP)
         if not prod or valor <= 0:
             continue
+        if regras.tipo_sem_estoque(env, ln.produto_id):
+            continue                                   # uso e consumo, serviço e outras: não há estoque a baixar
         cmv = _conta_do_tipo(env, ln.produto_id, "cmv") or conta(env, "cmv")
         estoque = _conta_do_tipo(env, ln.produto_id, "estoque") or conta(env, "estoque")
         nome = f"Custo {prod.display_name}"
@@ -908,7 +929,9 @@ def _partidas_fiscais(env, it, conta_item) -> list[dict]:
     apurado = _dinheiro(it.icms_apurado)
     if apurado > 0:
         if it.apuracao == "antecipacao":
-            par(conta(env, "icms_recuperar"), conta(env, "prov_icms_at"), apurado, "Antecipação de ICMS (AT)", 2)
+            # Simples Nacional não tem crédito de ICMS: a antecipação é custo da mercadoria, não ativo a recuperar
+            debito_at = conta_item if regras.classe_regime(env) == "simples" else conta(env, "icms_recuperar")
+            par(debito_at, conta(env, "prov_icms_at"), apurado, "Antecipação de ICMS (AT)", 2)
         elif it.apuracao == "difal":
             par(conta_item, conta(env, "prov_icms_difal"), apurado, "Diferencial de alíquota", 2)
         else:

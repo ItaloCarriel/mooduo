@@ -166,6 +166,9 @@ CONFIG.update({
                             empty_text="O grupo cobre um intervalo de códigos. A conta entra sozinha, pelo prefixo."),
     "fin.conta": _fin("/financeiro/contas", "Plano de Contas", "conta", "contas", "Cadastrar conta", female=True,
                       empty_text="Código, nome e tipo. O grupo é calculado pelo prefixo do código."),
+    "fin.regra_contabil": _fin("/financeiro/regras-contabeis", "Regras contábeis", "regra contábil", "regras contábeis",
+                               "Nova regra", female=True, no_archive=True,
+                               empty_text="A conta de débito e a de crédito de cada movimentação do sistema, por regime."),
     "venda.pedido": _fin("/vendas", "Pedidos de venda", "pedido de venda", "pedidos de venda",
                          "Novo pedido", empty_text="Confirme o pedido e depois gere a fatura de cliente.",
                          no_archive=True, app="vendas",
@@ -1378,7 +1381,7 @@ for _model in ("fiscal.ncm", "fiscal.cest", "fiscal.grupo_tributacao", "catalogo
                "entrada.cfop_regra",
                "clientes.classe", "clientes.grupo",
                "clientes.classe_fiscal", "clientes.avulso", "clientes.pais", "clientes.estado",
-               "clientes.cidade", "fin.grupo_conta", "fin.conta", "venda.pedido", "compra.pedido",
+               "clientes.cidade", "fin.grupo_conta", "fin.conta", "fin.regra_contabil", "venda.pedido", "compra.pedido",
                "fin.movimento", "ped.carrinho", "fin.banco", "fin.conta_bancaria", "fin.diario", "fin.movimento_linha", "fin.parcela", "svc.ordem", "svc.papel", "svc.apontamento", "svc.recurso", "svc.agendamento", "svc.tipo", "svc.ativo_tipo", "svc.ativo", "svc.situacao", "svc.veiculo", "svc.veiculo_modelo", "svc.veiculo_marca", "svc.veiculo_fabricante", "svc.equipamento", "svc.checklist"):
     _routes(_model, CONFIG[_model]["base"])
 

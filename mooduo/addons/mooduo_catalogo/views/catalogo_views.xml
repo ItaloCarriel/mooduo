@@ -982,6 +982,8 @@
       <field name="conta_receita_id"/>
       <field name="conta_cmv_id"/>
       <field name="conta_estoque_id"/>
+      <field name="conta_devolucao_venda_id"/>
+      <field name="conta_devolucao_compra_id"/>
       <field name="company_id" string="Empresa" widget="company_label"/>
     </list>
   </view>
@@ -1000,6 +1002,8 @@
             <field name="conta_receita_id"/>
             <field name="conta_cmv_id"/>
             <field name="conta_estoque_id"/>
+            <field name="conta_devolucao_venda_id"/>
+            <field name="conta_devolucao_compra_id"/>
           </group>
         </group>
         <group name="empresa_box">

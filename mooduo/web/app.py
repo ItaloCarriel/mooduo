@@ -917,7 +917,8 @@ APPS: list[dict] = [
                             ("Bancos", "/financeiro/bancos"),
                             ("Contas bancárias", "/financeiro/contas-bancarias"),
                             ("Diários", "/financeiro/diarios"),
-                            ("Plano de Contas", "/financeiro/contas")])]},
+                            ("Plano de Contas", "/financeiro/contas"),
+                            ("Regras contábeis", "/financeiro/regras-contabeis")])]},
     {"key": "apps", "name": "Apps", "href": "/modulos", "module": "mooduo_core",
      "prefixes": ("/modulos",), "menus": [("Módulos", "/modulos"), ("Técnico", "/configuracoes/tecnico/modelos")]},
     # Como Definições do Odoo: poucos itens na barra; o resto abre em lista sob o item.

@@ -174,6 +174,11 @@ class PedidoVenda(_Empresa):
     condicao_id = fields.Many2one("pgto.condicao", "Condição de pagamento", check_company=True)
     desconto_percentual = fields.Numeric("Desconto do pedido (%)", digits=(8, 4), default=0)
     observacao = fields.Text("Notas")
+    analitica_id = fields.Many2one("fin.analitica", "Conta analítica", check_company=True,
+                                   help="Criada sozinha na confirmação; os itens e a fatura herdam.")
+    etiqueta_ids = fields.Many2many(
+        "etiqueta.gerencial", "venda_pedido_etiqueta", "Etiquetas gerenciais",
+        column1="pedido_id", column2="etiqueta_id", help="Classificação gerencial para relatórios.")
     faturas_qtd = fields.Integer("Faturas", readonly=True, compute=lambda rec: _qtd_faturas(rec, "venda_id"),
                                  depends=("movimento_ids",))
     carrinhos_qtd = fields.Integer("Carrinho", readonly=True, compute=lambda rec: _qtd_carrinhos(rec, "venda_id"))
@@ -253,6 +258,7 @@ class ItemVenda(_Empresa):
     preco_unitario = fields.Numeric("Preço", digits=(18, 6), default=0)
     desconto = fields.Numeric("Desconto %", digits=(8, 4), default=0)
     conta_id = fields.Many2one("fin.conta", "Conta de receita", check_company=True)
+    analitica_id = fields.Many2one("fin.analitica", "Conta analítica", check_company=True)
     subtotal = fields.Monetary("Subtotal")
 
 
@@ -299,6 +305,9 @@ class PedidoCompra(_Empresa):
     item_ids = fields.One2many("compra.item", "pedido_id", "Itens", editable=True)
     movimento_ids = fields.One2many("fin.movimento", "compra_id", "Faturas")
     observacao = fields.Text("Notas")
+    etiqueta_ids = fields.Many2many(
+        "etiqueta.gerencial", "compra_pedido_etiqueta", "Etiquetas gerenciais",
+        column1="pedido_id", column2="etiqueta_id", help="Classificação gerencial para relatórios.")
     faturas_qtd = fields.Integer("Faturas", readonly=True, compute=lambda rec: _qtd_faturas(rec, "compra_id"),
                                  depends=("movimento_ids",))
     carrinhos_qtd = fields.Integer("Carrinho", readonly=True, compute=lambda rec: _qtd_carrinhos(rec, "compra_id"))
@@ -366,6 +375,11 @@ class Movimento(_Sincronizado):
     parcela_ids = fields.One2many("fin.parcela", "movimento_id", "Parcelas", editable=True)
     estorno_de = fields.Many2one("fin.movimento", "Estorno de", check_company=True)
     estornado = fields.Boolean("Estornado", default=False)
+    analitica_id = fields.Many2one("fin.analitica", "Conta analítica", check_company=True,
+                                   help="Rastreia os lançamentos do pedido até a conta analítica.")
+    etiqueta_ids = fields.Many2many(
+        "etiqueta.gerencial", "fin_movimento_etiqueta", "Etiquetas gerenciais",
+        column1="movimento_id", column2="etiqueta_id", help="Classificação gerencial para relatórios.")
     linha_ids = fields.One2many("fin.movimento_linha", "movimento_id", "Linhas", editable=True)
     item_ids = fields.One2many("fin.movimento_linha", "movimento_id", "Produtos e serviços", editable=True)
     total_debito = fields.Monetary("Total de débitos", readonly=True, compute=lambda rec: _soma_partidas(rec, "debito"),
@@ -442,6 +456,7 @@ class Linha(_Empresa):
     sequencia = fields.Integer("Ordem", default=10)
     tipo_linha = fields.Selection(TIPOS_LINHA, "Tipo da linha", default="produto")
     conta_id = fields.Many2one("fin.conta", "Conta", check_company=True)
+    analitica_id = fields.Many2one("fin.analitica", "Conta analítica", check_company=True)
     parceiro_id = fields.Many2one("core.parceiro", "Parceiro", check_company=True)
     nome = fields.Char("Descrição")
     produto_id = fields.Many2one("core.produto", "Produto", check_company=True)
@@ -606,3 +621,16 @@ def _item_compra_hook(model, vals, rec):
 
 
 ItemCompra._vals_hooks.append(_item_compra_hook)
+
+
+class Analitica(_Empresa):
+    """Conta analítica: nasce sozinha no pedido de venda e marca cada lançamento da fatura (rastreio contábil)."""
+
+    _name = "fin.analitica"
+    _description = "Conta analítica"
+    _order = "nome"
+    _rec_name = "nome"
+
+    nome = fields.Char("Conta analítica", required=True)
+    venda_id = fields.Many2one("venda.pedido", "Pedido de venda", check_company=True)
+    ativo = fields.Boolean("Ativo", default=True)

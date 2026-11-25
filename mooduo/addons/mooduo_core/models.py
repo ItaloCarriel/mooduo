@@ -436,3 +436,18 @@ class Parceiro(Model):
                 nome = row.get("nome")
             doc = row.get("cnpj") or row.get("cpf") or row.get("cpf_cnpj")
             p.display_name = f"{nome} — {format_doc(doc)}" if doc else nome
+
+
+class EtiquetaGerencial(Model):
+    """Etiqueta gerencial: classifica pedidos, compras, faturas, serviços e lançamentos para relatório. Não divide valor."""
+
+    _name = "etiqueta.gerencial"
+    _description = "Etiqueta gerencial"
+    _company_scoped = True
+    _order = "nome"
+    _rec_name = "nome"
+
+    company_id = fields.Many2one("core.company", "Empresa", required=True)
+    nome = fields.Char("Etiqueta", required=True)
+    cor = fields.Char("Cor", default="#0B6B57", help="Cor da etiqueta na tela, em formato #RRGGBB.")
+    ativo = fields.Boolean("Ativo", default=True)

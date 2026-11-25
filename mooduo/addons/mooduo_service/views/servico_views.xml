@@ -234,6 +234,9 @@
           </list>
         </field>
       </page>
+      <page name="etiquetas" string="Etiquetas gerenciais">
+        <field name="etiqueta_ids" widget="many2many_tags" nolabel="1"/>
+      </page>
       <page name="anexos" string="Anexos" invisible="not id">
         <field name="anexo_ids" readonly="1">
           <list>

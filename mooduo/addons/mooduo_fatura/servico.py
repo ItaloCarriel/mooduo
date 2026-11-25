@@ -734,8 +734,21 @@ def confirmar_venda(env, pedido):
     _conferir_itens(itens)
     data = pedido.data or _hoje(env)
     pedido.write({"estado": "confirmado", "data": data, "nome": pedido.nome or _proximo(env, "venda.pedido", "PED", data)})
+    _analitica_do_pedido(env, env["venda.pedido"].browse([pedido.id]), env["venda.item"].search(Filter.eq("pedido_id", pedido.id)))
     gerar_carrinho(env, env["venda.pedido"].browse([pedido.id]))
     return env["venda.pedido"].browse([pedido.id])
+
+
+def _analitica_do_pedido(env, pedido, itens=()):
+    """Conta analítica automática do pedido: nasce na confirmação, vai para cada item e herda a fatura."""
+    an = pedido.analitica_id
+    if not an:
+        an = env["fin.analitica"].create({"nome": pedido.nome or "Pedido", "venda_id": pedido.id}).id
+        pedido.write({"analitica_id": an})
+    for it in itens:
+        if not it.analitica_id:
+            it.write({"analitica_id": an})
+    return an
 
 
 def faturar_venda(env, pedido):
@@ -743,11 +756,15 @@ def faturar_venda(env, pedido):
     env = _na_empresa(env, pedido.company_id if pedido else None)
     if not pedido or pedido.estado not in ("confirmado", "faturado"):
         raise FaturaErro("Confirme o pedido antes de faturar.")
+    if not pedido.analitica_id:                  # pedido antigo, sem conta: ganha a conta antes de qualquer fatura
+        _analitica_do_pedido(env, pedido, env["venda.item"].search(Filter.eq("pedido_id", pedido.id)))
+        pedido = env["venda.pedido"].browse([pedido.id])
     aberta = _fatura_aberta(env, "venda_id", pedido.id)
     if aberta:
         return aberta
     itens = list(env["venda.item"].search(Filter.eq("pedido_id", pedido.id), order="sequencia"))
     _conferir_itens(itens)
+    aid = _analitica_do_pedido(env, pedido, itens)
     linhas = []
     total = ZERO
     for it in itens:
@@ -758,10 +775,11 @@ def faturar_venda(env, pedido):
             "sequencia": it.sequencia or 10, "tipo_linha": "produto", "produto_id": it.produto_id,
             "conta_id": it.conta_id, "nome": it.descricao or None, "quantidade": it.quantidade,
             "preco_unitario": it.preco_unitario, "desconto": desc, "venda_item_id": it.id,
+            "analitica_id": it.analitica_id or aid,
         })
     mov = env["fin.movimento"].create({
         "tipo": "venda", "parceiro_id": pedido.parceiro_id, "data": pedido.data or _hoje(env),
-        "ref": pedido.ref, "origem": pedido.nome, "venda_id": pedido.id, "valor_total": total,
+        "ref": pedido.ref, "origem": pedido.nome, "venda_id": pedido.id, "valor_total": total, "analitica_id": aid,
         "vendedor_id": pedido.vendedor_id, "comissao_percentual": pedido.comissao_percentual or 0,
     })
     mov.write({"linha_ids": [("create", ln) for ln in linhas]})
@@ -1103,14 +1121,22 @@ def _pedido_vals(model, vals, rec):
     if (rec and rec._name == "compra.pedido" and rec.nota_entrada_id and rec.estado != "rascunho"
             and set(vals) - {"estado"}):
         raise FaturaErro("Compra gerada pela nota de entrada. O valor segue a nota.")
-    if rec and set(vals) - {"estado"} and _tem_fatura(model.env, rec):
+    # etiqueta gerencial e conta analítica não mudam valor: podem ser ajustadas mesmo depois de faturado
+    if rec and set(vals) - {"estado", "analitica_id", "etiqueta_ids"} and _tem_fatura(model.env, rec):
         raise FaturaErro("Já existe fatura para este pedido. Altere a fatura.")
     if rec is None and not vals.get("data"):
         vals["data"] = _hoje(model.env)
     return vals
 
 
+_CAMPOS_COMERCIAIS_ITEM = {"quantidade", "preco_unitario", "desconto", "produto_id", "pedido_id",
+                            "conta_id", "descricao", "sequencia"}
+
+
 def _item_pedido_vals(model, vals, rec):
+    # a distribuição da conta analítica não altera valor: o item pode recebê-la mesmo com o pedido faturado
+    if "analitica_id" in vals and not (set(vals) & _CAMPOS_COMERCIAIS_ITEM):
+        return vals
     ped_id = vals.get("pedido_id") or (rec.pedido_id if rec else None)
     if not ped_id:
         return vals

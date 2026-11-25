@@ -569,6 +569,9 @@ class Ordem(_Empresa):
         "svc.veiculo", "Veículo cadastrado", check_company=True, domain=[["ativo", "=", True]])
     tipo_id = fields.Many2one("svc.tipo", "Tipo de atendimento", check_company=True, domain=[["ativo", "=", True]])
     ativo_id = fields.Many2one("svc.ativo", "Ativo do cliente", check_company=True, domain=[["ativo", "=", True]])
+    etiqueta_ids = fields.Many2many(
+        "etiqueta.gerencial", "svc_ordem_etiqueta", "Etiquetas gerenciais",
+        column1="ordem_id", column2="etiqueta_id", help="Classificação gerencial para relatórios.")
     atributos = fields.Json("Atributos do ativo")
     ramo = fields.Char("Ramo", readonly=True, compute=lambda rec: _ramo_da_empresa(rec.env), depends=("tipo_id",),
                        help="Ramo definido nas configurações da empresa; as telas escondem o que ele não usa.")

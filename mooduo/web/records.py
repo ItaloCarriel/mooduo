@@ -132,6 +132,8 @@ CONFIG.update({
                                   empty_text="A categoria agrupa os produtos no catálogo e no cardápio do restaurante, e pode ter foto."),
                            "default_view": "kanban"},
     "catalogo.marca": _aux("/catalogo/marcas", "Marcas", "marca", "marcas", "Cadastrar marca", female=True),
+    "etiqueta.gerencial": _aux("/cadastros/etiquetas", "Etiquetas gerenciais", "etiqueta", "etiquetas",
+                               "Cadastrar etiqueta", female=True),
     "catalogo.linha": _aux("/catalogo/linhas", "Linhas", "linha", "linhas", "Cadastrar linha", female=True),
     "catalogo.sublinha": _aux("/catalogo/sublinhas", "Sublinhas", "sublinha", "sublinhas", "Cadastrar sublinha",
                               female=True),
@@ -1382,7 +1384,7 @@ def _grupos_da_empresa(request, env):
 CONFIG["fiscal.grupo_tributacao"]["extra_domain"] = _grupos_da_empresa
 
 for _model in ("fiscal.ncm", "fiscal.cest", "fiscal.grupo_tributacao", "catalogo.fabricante", "catalogo.marca", "catalogo.categoria",
-               "catalogo.linha", "catalogo.sublinha", "catalogo.tipo_produto", "entrada.cfop",
+               "catalogo.linha", "catalogo.sublinha", "catalogo.tipo_produto", "etiqueta.gerencial", "entrada.cfop",
                "entrada.cfop_regra",
                "clientes.classe", "clientes.grupo",
                "clientes.classe_fiscal", "clientes.avulso", "clientes.pais", "clientes.estado",

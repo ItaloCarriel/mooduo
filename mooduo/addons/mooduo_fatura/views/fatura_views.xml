@@ -49,6 +49,10 @@
               </group>
             </group>
           </page>
+          <page name="etiquetas" string="Etiquetas gerenciais">
+            <field name="etiqueta_ids" widget="many2many_tags" nolabel="1"/>
+            <field name="analitica_id" readonly="1" string="Conta analítica (automática)"/>
+          </page>
           <page name="notas" string="Notas">
             <field name="observacao" nolabel="1" readonly="estado == 'cancelado'"/>
           </page>
@@ -125,6 +129,9 @@
                 <field name="origem" readonly="1"/>
               </group>
             </group>
+          </page>
+          <page name="etiquetas" string="Etiquetas gerenciais">
+            <field name="etiqueta_ids" widget="many2many_tags" nolabel="1"/>
           </page>
           <page name="notas" string="Notas">
             <field name="observacao" nolabel="1" readonly="estado == 'cancelado'"/>
@@ -228,6 +235,10 @@
                 <field name="comissao_valor" readonly="1"/>
               </group>
             </group>
+          </page>
+          <page name="etiquetas" string="Etiquetas gerenciais">
+            <field name="etiqueta_ids" widget="many2many_tags" nolabel="1"/>
+            <field name="analitica_id" readonly="1" string="Conta analítica (automática)"/>
           </page>
           <page name="notas" string="Notas">
             <field name="observacao" nolabel="1" readonly="estado == 'cancelado'"/>

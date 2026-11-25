@@ -509,11 +509,12 @@
     var form = box.closest("form"), el = form && form.elements.municipio_ibge;
     if (el && !el.disabled && !el.readOnly) el.value = ibge;
   }
-  function relDefinir(box, id, label, ibge) {
+  function relDefinir(box, id, label, ibge, cor) {
     var input = $(".o-rel-input", box);
     if (box.dataset.rel === "many2many") {
       if (relIds(box).indexOf(String(id)) >= 0) { if (input) input.value = ""; relFechar(); return; }
       var tag = document.createElement("span"); tag.className = "o-rel-tag";
+      if (cor !== undefined && cor !== null && cor !== "") tag.classList.add("o-cor-" + cor);
       if (box.dataset.novo) {
         var a = document.createElement("a");
         a.className = "o-rel-tag-link"; a.title = "Abrir o registro";
@@ -618,6 +619,7 @@
           var b = document.createElement("button");
           b.type = "button"; b.className = "o-rel-item"; b.dataset.relPick = it.id;
           b.dataset.label = it.label || ""; if (it.ibge) b.dataset.ibge = it.ibge;
+          if (it.cor !== undefined && it.cor !== null) b.dataset.cor = it.cor;
           relMarcar(b, it.label || "", q); m.appendChild(b);
         });
         if (q && box.dataset.create && !exato) m.appendChild(relAcao("Criar \"" + q + "\"", "criar"));
@@ -869,7 +871,7 @@
     var hit = ev.target.closest && ev.target.closest(".o-rel-menu [data-rel-pick], .o-rel-menu [data-rel-action]");
     if (!hit || !menuBox) return;
     var alvo = menuBox, q = (($(".o-rel-input", alvo) || {}).value || "").trim();
-    if (hit.dataset.relPick) relDefinir(alvo, hit.dataset.relPick, hit.dataset.label || "", hit.dataset.ibge || "");
+    if (hit.dataset.relPick) relDefinir(alvo, hit.dataset.relPick, hit.dataset.label || "", hit.dataset.ibge || "", hit.dataset.cor);
     else if (hit.dataset.relAction === "criar") relCriar(alvo, q);
     else if (hit.dataset.relAction === "editar") { relFechar(); abrirNovo(alvo.dataset.novo, q, function (rec) { relDefinir(alvo, rec.id, rec.label, rec.ibge); }); }
     else if (hit.dataset.relAction === "mais") relPesquisar(alvo, q);

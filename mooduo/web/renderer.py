@@ -206,6 +206,16 @@ class ViewHelper:
             self._labels[key] = rec.display_name if rec else "(sem acesso)"
         return self._labels[key]
 
+    def ref_cor(self, comodel: str, rid) -> int | None:
+        """Índice de cor da etiqueta (0–11, como no Odoo), quando o cadastro tem o campo ``cor``."""
+        if not _id_ok(rid):
+            return None
+        f = self.env[comodel]._fields.get("cor") if comodel in self.env else None
+        if f is None or not isinstance(f, F.Integer):
+            return None
+        rec = self.env[comodel].browse([rid])
+        return rec.cor if rec else None
+
     def display(self, row: dict, name: str, widget: str | None = None) -> str:
         """Texto para leitura (lista, kanban, campo somente leitura)."""
         f = self.cls._fields.get(name)
@@ -338,7 +348,7 @@ class FormHelper(ViewHelper):
         cache = self.__dict__.setdefault("_rel_pairs", {})
         if name not in cache:
             f = self.cls._fields[name]
-            cache[name] = [(i, self.ref_label(f.comodel, i)) for i in self.rel_ids(name)]
+            cache[name] = [(i, self.ref_label(f.comodel, i), self.ref_cor(f.comodel, i)) for i in self.rel_ids(name)]
         return cache[name]
 
     def rel_meta(self, model: str) -> dict:

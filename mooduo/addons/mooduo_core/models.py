@@ -438,6 +438,13 @@ class Parceiro(Model):
             p.display_name = f"{nome} — {format_doc(doc)}" if doc else nome
 
 
+def _cor_da_etiqueta(env) -> int:
+    """Como o crm.tag do Odoo: cada etiqueta nova ganha uma cor sorteada de 1 a 11."""
+    import random
+
+    return random.randint(1, 11)
+
+
 class EtiquetaGerencial(Model):
     """Etiqueta gerencial, no modelo da etiqueta do Odoo (crm.tag): nome único, cor de 0 a 11 e arquivar em vez de apagar."""
 
@@ -449,5 +456,5 @@ class EtiquetaGerencial(Model):
 
     company_id = fields.Many2one("core.company", "Empresa", help="Preenchida sozinha com a empresa ativa.")
     nome = fields.Char("Etiqueta", required=True)
-    cor = fields.Integer("Cor", default=1, help="Índice de cor, de 0 a 11, como nas etiquetas do Odoo.")
+    cor = fields.Integer("Cor", default=_cor_da_etiqueta, help="Índice de cor, de 0 a 11, como nas etiquetas do Odoo.")
     ativo = fields.Boolean("Ativo", default=True)

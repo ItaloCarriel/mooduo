@@ -602,6 +602,19 @@ a.o-kanban-record:hover { text-decoration: none; border-color: color-mix(in srgb
 .o-rel-caret { display: inline-grid; place-items: center; width: 28px; height: 28px; margin-left: auto; border: 0; background: none; color: var(--mooduo-text-muted); cursor: pointer; }
 .o-rel-caret:hover { color: var(--mooduo-text); }
 .o-rel-tag { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; margin: 2px 0; padding: 1px 2px 1px 8px; border-radius: var(--mooduo-radius-pill); background: var(--mooduo-primary-soft); color: var(--mooduo-text); font-size: 13px; }
+
+/* etiquetas coloridas: índice 0–11 do cadastro (cor do Odoo) */
+.o-rel-tag.o-cor-1, .o-m2m-tag.o-cor-1 { background: #E3524A; color: #fff; border-color: transparent; }
+.o-rel-tag.o-cor-2, .o-m2m-tag.o-cor-2 { background: #F0883E; color: #fff; border-color: transparent; }
+.o-rel-tag.o-cor-3, .o-m2m-tag.o-cor-3 { background: #F5C542; color: #1f1f1f; border-color: transparent; }
+.o-rel-tag.o-cor-4, .o-m2m-tag.o-cor-4 { background: #3FB6C9; color: #fff; border-color: transparent; }
+.o-rel-tag.o-cor-5, .o-m2m-tag.o-cor-5 { background: #8E5BD0; color: #fff; border-color: transparent; }
+.o-rel-tag.o-cor-6, .o-m2m-tag.o-cor-6 { background: #E8B98F; color: #1f1f1f; border-color: transparent; }
+.o-rel-tag.o-cor-7, .o-m2m-tag.o-cor-7 { background: #2BA58A; color: #fff; border-color: transparent; }
+.o-rel-tag.o-cor-8, .o-m2m-tag.o-cor-8 { background: #3A74C9; color: #fff; border-color: transparent; }
+.o-rel-tag.o-cor-9, .o-m2m-tag.o-cor-9 { background: #D6457A; color: #fff; border-color: transparent; }
+.o-rel-tag.o-cor-10, .o-m2m-tag.o-cor-10 { background: #4CAF50; color: #fff; border-color: transparent; }
+.o-rel-tag.o-cor-11, .o-m2m-tag.o-cor-11 { background: #7B61C4; color: #fff; border-color: transparent; }
 .o-rel-x { border: 0; background: none; cursor: pointer; color: inherit; font-size: 15px; line-height: 1; padding: 0 4px; }
 .o-rel-x:hover { color: var(--mooduo-danger); }
 .o-rel-menu { position: fixed; z-index: 250; min-width: 220px; max-height: 320px; overflow: auto; padding: 4px 0; background: var(--mooduo-surface); border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md); box-shadow: var(--mooduo-shadow-lg); }

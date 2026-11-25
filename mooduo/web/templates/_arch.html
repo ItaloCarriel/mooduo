@@ -105,8 +105,8 @@
      {% if info.novo %}data-novo="{{ info.novo }}"{% endif %}>
   <div class="o-rel-control">
     {% if kind == 'many2many' %}
-      {% for rid, lbl in pairs %}
-      <span class="o-rel-tag">{% if info.novo %}<a class="o-rel-tag-link" href="{{ info.novo.replace('/novo', '') }}/{{ rid }}" title="Abrir o registro">{{ lbl }}</a>{% else %}{{ lbl }}{% endif %}<button type="button" class="o-rel-x" data-rel-remove aria-label="Remover {{ lbl }}">×</button><input type="hidden" name="{{ input_name }}" value="{{ rid }}"></span>
+      {% for par in pairs %}{% set rid = par[0] %}{% set lbl = par[1] %}{% set cor = par[2] if par|length > 2 else none %}
+      <span class="o-rel-tag{% if cor is not none %} o-cor-{{ cor }}{% endif %}">{% if info.novo %}<a class="o-rel-tag-link" href="{{ info.novo.replace('/novo', '') }}/{{ rid }}" title="Abrir o registro">{{ lbl }}</a>{% else %}{{ lbl }}{% endif %}<button type="button" class="o-rel-x" data-rel-remove aria-label="Remover {{ lbl }}">×</button><input type="hidden" name="{{ input_name }}" value="{{ rid }}"></span>
       {% endfor %}
     {% endif %}
     <input type="text" class="o-rel-input" {% if input_id %}id="{{ input_id }}"{% endif %}

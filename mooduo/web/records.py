@@ -584,6 +584,8 @@ def buscar_relacao(env, model: str, q: str = "", offset: int = 0, limit: int = 8
         item = {"id": str(r.id), "label": r.display_name}
         if "codigo_ibge" in cls._fields:
             item["ibge"] = row.get("codigo_ibge") or ""
+        if isinstance(cls._fields.get("cor"), F.Integer):   # etiqueta: o chip sai com a cor do cadastro
+            item["cor"] = row.get("cor")
         if model == "core.produto":
             item["extra"] = extras_busca_produto(row)
         elif extras:

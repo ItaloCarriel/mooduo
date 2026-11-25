@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import uuid
+
 from decimal import Decimal as D
 
 import pytest
@@ -215,3 +217,25 @@ def test_item_puxa_codigo_de_barras_e_tipo_do_cadastro(make_env):
         assert por_prod[peca.id].codigo == "7891234567895" and por_prod[peca.id].tipo == "peca"   # tipo 00 → peça
         assert por_prod[servicos[0].id].tipo == "servico"                                          # tipo 09 → serviço
 
+
+
+def test_botoes_do_cabecalho_contam_fatura_e_notas_da_os(make_env):
+    with make_env("A") as env:
+        cli = _cliente(env, documento="12345678909")
+        mao = _produto(env, "OS-BTN-MAO", mao_de_obra=True)
+        env["estoque.ponto"].create({"nome": "Oficina botões", "padrao": True})
+        ordem = _os(env, cli, item_ids=[
+            ("create", {"produto_id": mao.id, "tipo": "servico", "quantidade": D("1"), "preco_unitario": D("30")})])
+        o = env["svc.ordem"].browse([ordem.id])
+        assert (o.faturas_qtd, o.nfse_qtd, o.nfe_qtd) == (0, 0, 0)     # aberta: nada ainda
+        mov = S.receber(env, ordem)
+        o = env["svc.ordem"].browse([ordem.id])
+        assert (o.faturas_qtd, o.nfse_qtd, o.nfe_qtd) == (1, 0, 0)     # fatura, sem notas
+        env["fiscal.emitido"].create({"documento": "nfse_nacional", "chave": "N" * 50, "ambiente": 2,
+                                      "origem_modelo": "fin.movimento", "origem_id": str(mov.id)})
+        env["fiscal.emitido"].create({"documento": "nfce", "chave": "C" * 44, "ambiente": 2,
+                                      "origem_modelo": "fin.movimento", "origem_id": str(mov.id)})
+        env["fiscal.emitido"].create({"documento": "nfse_nacional", "chave": "O" * 50, "ambiente": 2,
+                                      "origem_modelo": "fin.movimento", "origem_id": str(uuid.uuid4())})
+        o = env["svc.ordem"].browse([ordem.id])
+        assert (o.faturas_qtd, o.nfse_qtd, o.nfe_qtd) == (1, 1, 1)     # a nota de outra fatura não conta

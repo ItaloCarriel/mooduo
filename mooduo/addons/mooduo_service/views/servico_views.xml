@@ -3,6 +3,11 @@
   <view id="mooduo_service.ordem_form" model="svc.ordem" type="form" priority="10">
     <form string="Ordem de serviço">
       <sheet>
+        <div class="oe_button_box" name="button_box" invisible="not id">
+          <field name="faturas_qtd" widget="statinfo" string="Fatura" icon="wallet" href="/servicos/{id}/fatura"/>
+          <field name="nfse_qtd" widget="statinfo" string="NFS-e" icon="dfe" href="/servicos/{id}/fiscal"/>
+          <field name="nfe_qtd" widget="statinfo" string="NF-e / NFC-e" icon="dfe" href="/servicos/{id}/fiscal"/>
+        </div>
         <div class="oe_title"><h1><field name="nome" readonly="1" placeholder="Número ao abrir"/></h1></div>
         <group name="abertura">
           <group name="cliente" string="Cliente">

@@ -506,6 +506,22 @@ def venda_faturas(request: Request, rid: uuid.UUID):
     return _abrir_faturas(request, "venda.pedido", "venda_id", rid)
 
 
+@router.get("/vendas/{rid}/notas")
+def venda_notas(request: Request, rid: uuid.UUID):
+    """Botão NF-e / NFC-e do pedido: abre os documentos da fatura principal do pedido."""
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        from ..addons.mooduo_fatura.models import _faturas_vivas
+
+        pedido = env["venda.pedido"].browse([rid])
+        faturas = _faturas_vivas(pedido, "venda_id") if pedido else []
+        if not faturas:
+            toast(request, "info", "Este pedido ainda não tem fatura, então não há NF-e nem NFC-e.")
+            return RedirectResponse(f"/vendas/{rid}", status_code=303)
+        alvo = f"/fiscal/fatura/{faturas[0].id}"
+    return RedirectResponse(alvo, status_code=303)
+
+
 @router.get("/compras/{rid}/faturas")
 def compra_faturas(request: Request, rid: uuid.UUID):
     return _abrir_faturas(request, "compra.pedido", "compra_id", rid)

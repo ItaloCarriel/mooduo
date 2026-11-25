@@ -399,3 +399,18 @@ def test_confirmar_pedido_gera_o_carrinho_que_controla_entrega_e_recebimento(mak
         rec = env["ped.carrinho"].search(Filter.eq("compra_id", compra.id), limit=1)
         assert rec and rec.tipo == "recebimento"
 
+
+
+def test_botao_notas_do_pedido_conta_nfe_e_nfce_das_faturas(make_env):
+    with make_env("A") as env:
+        prod = _produto(env, "NOTAS-BTN", valor_compra=D("4.00"))
+        cli = _cliente(env)
+        ped = F.confirmar_venda(env, env["venda.pedido"].create({"parceiro_id": cli.id, "item_ids": [("create", {
+            "produto_id": prod.id, "descricao": "Item", "quantidade": D("1"), "preco_unitario": D("10")})]}))
+        assert env["venda.pedido"].browse([ped.id]).notas_qtd == 0       # sem fatura, sem notas
+        fat = F.lancar(env, F.faturar_venda(env, ped))
+        env["fiscal.emitido"].create({"documento": "nfce", "chave": "C" * 44, "ambiente": 2,
+                                      "origem_modelo": "fin.movimento", "origem_id": str(fat.id)})
+        env["fiscal.emitido"].create({"documento": "nfse_nacional", "chave": "S" * 50, "ambiente": 2,
+                                      "origem_modelo": "fin.movimento", "origem_id": str(fat.id)})
+        assert env["venda.pedido"].browse([ped.id]).notas_qtd == 1       # NFC-e conta; NFS-e não entra aqui

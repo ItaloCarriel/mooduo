@@ -546,6 +546,15 @@ class Checklist(_Empresa):
     ativo = fields.Boolean("Ativo", default=True)
 
 
+def _notas_da_fatura(rec, documentos) -> int:
+    """NF-e, NFC-e ou NFS-e emitidas para a fatura desta OS (vínculo: origem = fatura)."""
+    if not rec.movimento_id or "fiscal.emitido" not in rec.env:
+        return 0
+    return rec.env["fiscal.emitido"].search_count(Filter.and_(
+        Filter.eq("origem_modelo", "fin.movimento"), Filter.eq("origem_id", str(rec.movimento_id)),
+        Filter.in_("documento", list(documentos))))
+
+
 class Ordem(_Empresa):
     """svc.ordem — a OS. O recebimento gera o pedido e a fatura de cliente."""
 
@@ -622,6 +631,10 @@ class Ordem(_Empresa):
     recado_caixa = fields.Text("Recado para o caixa")
     venda_id = fields.Many2one("venda.pedido", "Pedido", check_company=True)
     movimento_id = fields.Many2one("fin.movimento", "Fatura", check_company=True)
+    # botões inteligentes do cabeçalho: a fatura desta OS e as notas emitidas para ela (mesmo vínculo da tela de fatura)
+    faturas_qtd = fields.Integer("Faturas", readonly=True, compute=lambda rec: 1 if rec.movimento_id else 0)
+    nfse_qtd = fields.Integer("NFS-e", readonly=True, compute=lambda rec: _notas_da_fatura(rec, ("nfse_nacional",)))
+    nfe_qtd = fields.Integer("NF-e / NFC-e", readonly=True, compute=lambda rec: _notas_da_fatura(rec, ("nfe", "nfce")))
     tem_peca = fields.Boolean("Tem peça")
     tem_servico = fields.Boolean("Tem serviço")
     orcamento_enviado = fields.Boolean("Orçamento enviado")

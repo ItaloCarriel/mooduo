@@ -177,6 +177,7 @@ class PedidoVenda(_Empresa):
     faturas_qtd = fields.Integer("Faturas", readonly=True, compute=lambda rec: _qtd_faturas(rec, "venda_id"),
                                  depends=("movimento_ids",))
     carrinhos_qtd = fields.Integer("Carrinho", readonly=True, compute=lambda rec: _qtd_carrinhos(rec, "venda_id"))
+    notas_qtd = fields.Integer("NF-e / NFC-e", readonly=True, compute=lambda rec: _qtd_notas_do_pedido(rec, "venda_id"))
     comissao_percentual = fields.Numeric("Comissão do vendedor (%)", digits=(8, 4), default=0)
     comissao_valor = fields.Monetary("Comissão", readonly=True, compute=lambda rec: _comissao(rec),
                                      depends=("item_ids", "desconto_percentual", "comissao_percentual"))
@@ -216,6 +217,23 @@ def _soma_partidas(rec, campo: str):
 
     return sum((Decimal(str(getattr(ln, campo) or 0)) for ln in rec.env["fin.movimento_linha"].search(Filter.eq("movimento_id", rec.id))),
                Decimal("0"))
+
+
+def _faturas_vivas(rec, campo: str) -> list:
+    return rec.env["fin.movimento"].search(Filter.and_(Filter.eq(campo, rec.id), Filter.not_in("estado", ["cancelado"])),
+                                           order="id", limit=500)
+
+
+def _qtd_notas_do_pedido(rec, campo: str) -> int:
+    """NF-e e NFC-e emitidas para as faturas do pedido (a mesma ligação usada pela tela de fatura)."""
+    if "fiscal.emitido" not in rec.env:
+        return 0
+    total = 0
+    for m in _faturas_vivas(rec, campo):                      # uma fatura por vez: origem_id é uuid
+        total += rec.env["fiscal.emitido"].search_count(Filter.and_(
+            Filter.eq("origem_modelo", "fin.movimento"), Filter.eq("origem_id", str(m.id)),
+            Filter.in_("documento", ["nfe", "nfce"])))
+    return total
 
 
 def _qtd_faturas(rec, campo: str) -> int:

@@ -364,6 +364,32 @@ def _tabela(recs) -> str:
             + "".join(linhas) + "</tbody></table>")
 
 
+def _ir_para_a_fatura_da_os(request: Request, rid: uuid.UUID, destino: str):
+    """Botão inteligente da OS: abre a fatura (ou as notas dela). Sem fatura, avisa e volta para a OS."""
+    env_of, _friendly, load_context, toast = _web()
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        rec = env["svc.ordem"].browse([rid])
+        if not rec:
+            toast(request, "error", "OS não encontrada nesta empresa.")
+            return RedirectResponse("/servicos", status_code=303)
+        if not rec.movimento_id:
+            toast(request, "info", "Esta OS ainda não tem fatura. Receba a OS para gerar a fatura.")
+            return RedirectResponse(f"/servicos/{rid}", status_code=303)
+        alvo = destino.format(rec.movimento_id)
+    return RedirectResponse(alvo, status_code=303)
+
+
+@router.get("/servicos/{rid}/fatura")
+def os_fatura(request: Request, rid: uuid.UUID):
+    return _ir_para_a_fatura_da_os(request, rid, "/financeiro/movimentos/{}")
+
+
+@router.get("/servicos/{rid}/fiscal")
+def os_fiscal(request: Request, rid: uuid.UUID):
+    return _ir_para_a_fatura_da_os(request, rid, "/fiscal/fatura/{}")
+
+
 @router.get("/servicos/listas/{modo}", response_class=HTMLResponse)
 def os_lista(request: Request, modo: str):
     if modo not in ("simples", "cliente", "funcionario"):

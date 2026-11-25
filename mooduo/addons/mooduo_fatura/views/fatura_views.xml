@@ -6,6 +6,7 @@
         <div class="oe_button_box" name="button_box" invisible="not id">
           <field name="faturas_qtd" widget="statinfo" string="Faturas" icon="wallet" href="/vendas/{id}/faturas"/>
           <field name="carrinhos_qtd" widget="statinfo" string="Carrinho" icon="box" href="/vendas/{id}/carrinho"/>
+          <field name="notas_qtd" widget="statinfo" string="NF-e / NFC-e" icon="dfe" href="/vendas/{id}/notas"/>
         </div>
         <div class="oe_title"><h1><field name="nome" readonly="1" placeholder="Número ao confirmar"/></h1></div>
         <group name="main">

@@ -45,6 +45,14 @@
     var msg = ((err && err.message) || String(err) || "");
     return /failed to fetch/i.test(msg) || /networkerror|load failed|err_connection|network request failed/i.test(msg);
   }
+  // Consultas de fundo (o indicador on-line/off-line) falham por rede sempre que o servidor reinicia ou cai: isso é
+  // estado esperado do sistema híbrido, mostrado no próprio indicador — não é erro. Falha de rede delas nunca vai
+  // para o log (HTTP 500 continua indo). Outra consulta de fundo pode pedir o mesmo com init.mooduoBackground = true.
+  var BACKGROUND_POLL = /\/api\/sync-status(\?|$)|\/health(\?|$)/;
+  function isBackgroundPoll(url, init) {
+    return !!(init && init.mooduoBackground) || BACKGROUND_POLL.test(String(url || "").split("#")[0]);
+  }
+  window.__mooduoIsBackgroundPoll = isBackgroundPoll;
   function skipNetReport() {
     if (window.__mooduoLeaving) return true;
     if (window.__mooduoRestartAt && (Date.now() - window.__mooduoRestartAt) < 10000) return true;
@@ -64,6 +72,10 @@
         return resp;
       }, function (err) {
         // offline é normal no Mooduo (opera local): só registra se o navegador acha que está online
+        if (isBackgroundPoll(url, init)) {
+          if (window.console && console.debug) console.debug("[mooduo] consulta de fundo sem resposta (off-line?):", method, url);
+          throw err;
+        }
         if (!isLog && navigator.onLine !== false && !(err && err.name === "AbortError") && !skipNetReport()) {
           if (isNetFail(err)) {
             setTimeout(function () {
@@ -1431,14 +1443,20 @@
   var ICON = { ok: "cloud-check", syncing: "refresh-cw", local: "cloud-off", error: "alert" };
   if (pill) {
     setInterval(function () {
-      fetch("/api/sync-status", { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; })
+      fetch("/api/sync-status", { credentials: "same-origin", mooduoBackground: true }).then(function (r) { return r.ok ? r.json() : null; })
         .then(function (s) {
           if (!s) return;
           pill.className = "o-sync o-sync-" + s.kind;
           pill.title = s.detail;
           pill.querySelector(".sync-text").textContent = s.title;
           pill.dataset.icon = ICON[s.kind] || "alert";
-        }).catch(function () {});
+        }).catch(function () {
+          // servidor fora do ar/reiniciando: só mostra no indicador, sem alarde (o wrapper de fetch não registra erro)
+          pill.className = "o-sync o-sync-local";
+          pill.title = "Sem resposta do servidor local agora. Tentando de novo em instantes.";
+          pill.querySelector(".sync-text").textContent = "Reconectando…";
+          pill.dataset.icon = ICON.local;
+        });
     }, 10000);
   }
 

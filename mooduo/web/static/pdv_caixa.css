@@ -234,3 +234,14 @@ body.pc-tela-cheia .pc { height: 100vh; min-height: 0; }
   body.pc-tela-cheia .o-action-manager { height: auto; overflow: visible; }
   body.pc-tela-cheia .pc { height: auto; }
 }
+
+/* tela de espera durante a emissão da NFC-e (só enquanto a finalização emite) */
+.pc-emitindo { position: fixed; inset: 0; z-index: 900; display: flex; align-items: center; justify-content: center;
+  background: rgba(27, 29, 33, .55); }
+.pc-emitindo-caixa { display: flex; align-items: center; gap: 12px; padding: 20px 24px; background: var(--pc-superficie);
+  border-radius: var(--radius-card); box-shadow: var(--mooduo-shadow-lg); font-weight: 600; color: var(--pc-texto); }
+.pc-emitindo-caixa p { margin: 0; }
+.pc-emitindo-giro { width: 20px; height: 20px; border: 3px solid var(--pc-borda); border-top-color: var(--pc-primaria);
+  border-radius: 50%; animation: pc-giro .9s linear infinite; }
+@keyframes pc-giro { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .pc-emitindo-giro { animation: none; } }

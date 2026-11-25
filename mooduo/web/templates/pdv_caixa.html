@@ -325,9 +325,17 @@
 
   /* ---------- troca da área do caixa ---------- */
   function atualizaPagina(html, urlFinal) {
+    mostrarEmitindo(false);
     var doc = new DOMParser().parseFromString(html, 'text/html');
     var novo = doc.querySelector('.pc');
-    if (!novo) { window.location.href = urlFinal; return; }   // cupom e fechamento são outras telas
+    if (!novo) {
+      // o cupom (e o fechamento) são outras telas: troca a página inteira com a resposta que já veio.
+      // Assim a NFC-e não é emitida de novo ao abrir o cupom.
+      mostrarEmitindo(false);
+      document.open(); document.write(html); document.close();
+      history.replaceState(null, '', urlFinal);
+      return;
+    }
     pc().replaceWith(novo);
     var avisos = doc.getElementById('toasts'), atuais = el('toasts');
     if (avisos && atuais) atuais.replaceWith(avisos);
@@ -345,12 +353,30 @@
     });
   }
   function falhou() { msg('Não foi possível enviar agora. Confira a conexão e tente de novo.'); }
+  /* tela de espera enquanto a finalização emite a NFC-e (só durante a emissão) */
+  function mostrarEmitindo(on) {
+    var tela = el('pdv-emitindo');
+    if (on && !tela) {
+      tela = document.createElement('div');
+      tela.id = 'pdv-emitindo';
+      tela.className = 'pc-emitindo';
+      tela.setAttribute('role', 'status');
+      tela.setAttribute('aria-live', 'polite');
+      tela.innerHTML = '<div class="pc-emitindo-caixa"><span class="pc-emitindo-giro" aria-hidden="true"></span>' +
+                       '<p>Emitindo cupom fiscal (NFC-e)…</p></div>';
+      document.body.appendChild(tela);
+    }
+    if (!on && tela) tela.remove();
+  }
   function enviarForm(form, botao) {
+    var finalizando = form.id === 'form-finalizar';
+    if (finalizando) mostrarEmitindo(true);
     var dados = {};
     new FormData(form).forEach(function (v, k) { dados[k] = v; });
     if (botao && botao.name) dados[botao.name] = botao.value;
     return pedir((form.method || 'get').toUpperCase(), form.action, dados)
-      .then(function (r) { atualizaPagina(r.html, r.url); }).catch(falhou);
+      .then(function (r) { atualizaPagina(r.html, r.url); })
+      .catch(function () { mostrarEmitindo(false); falhou(); });
   }
 
   /* ---------- produto: leitura, busca e quantidade ---------- */

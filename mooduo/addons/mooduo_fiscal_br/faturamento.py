@@ -201,6 +201,24 @@ def _destinatario(env, parceiro: dict, empresa_uf: str, modelo: int = 55) -> tup
     return B.Destinatario(doc, nome, end, ind_ie=ind, ie=ie_num, email=parceiro.get("email") or ""), uf, mun
 
 
+def _alinhar_icms_ao_crt(env, prod: dict, crt: int) -> dict:
+    """Converte CST ↔ CSOSN conforme o CRT da empresa. Se não houver equivalência, trava com mensagem clara."""
+    from mooduo.addons.mooduo_catalogo.cst_csosn import alinhar_cst_csosn, familia_compativel, mensagem_incompativel
+
+    cst = str(prod.get("icms_cst_csosn") or "")
+    if not cst:
+        return prod
+    novo = alinhar_cst_csosn(cst, crt)
+    if novo and novo != cst:
+        if prod.get("id") and "core.produto" in env:
+            env["core.produto"].browse([prod["id"]]).write({"icms_cst_csosn": novo})
+        prod = dict(prod)
+        prod["icms_cst_csosn"] = novo
+    elif novo is None and not familia_compativel(cst, crt):
+        raise DadoFiscalAusente(mensagem_incompativel(cst, crt, prod.get("nome")))
+    return prod
+
+
 def _icms(prod: dict, base: Decimal, crt: int, interestadual: bool, aliq_inter: Decimal | None) -> dict:
     cst = str(prod.get("icms_cst_csosn") or "")
     orig = str(prod.get("origem_mercadoria") or "0")
@@ -214,7 +232,7 @@ def _icms(prod: dict, base: Decimal, crt: int, interestadual: bool, aliq_inter: 
                                     + (" interestadual do estado de destino." if interestadual else "."))
         return {"cst": "00", "orig": orig, "base": base, "aliquota": aliq,
                 "valor": (base * aliq / CEM).quantize(CENT, ROUND_HALF_UP)}
-    if cst in ("40", "41", "50", "60", "102", "500"):
+    if cst in ("40", "41", "50", "60", "101", "102", "103", "201", "202", "203", "300", "400", "500", "900"):
         return {"cst": cst, "orig": orig}
     raise NotImplementedError(f"ICMS CST/CSOSN {cst} do produto {nome}: ainda não suportado pelo emissor")
 
@@ -343,6 +361,11 @@ def _montar(env, parceiro_id, forma_id, linhas: list[dict], observacao, *, serie
 
     if not linhas:
         raise DadoFiscalAusente("Não há itens de produto para a NF-e.")
+    for i in linhas:
+        if i.get("produto_id"):
+            pr = _reg(env, "core.produto", i.get("produto_id"))
+            if pr:
+                _alinhar_icms_ao_crt(env, dict(pr), int(emit.crt))
     pend = _pendencias(env, linhas, gera_ibscbs and obrigatorio)
     if pend:
         raise DadoFiscalAusente(

@@ -1233,10 +1233,12 @@ def api_icms_uf(request: Request, uf: str = "", cest: int = 0):
         est = env["clientes.estado"].search(Filter.eq("codigo", sigla), limit=1) if sigla and "clientes.estado" in env else None
         aliq = est.aliquota_interna if est else None
         _uf, regime = contexto_fiscal(env)
+    from ..addons.mooduo_catalogo.cst_csosn import alinhar_cst_csosn
+
     if cest:
-        cst, texto, ce, cs = "60", "FF", "1403", "5405"
+        cst, texto, ce, cs = alinhar_cst_csosn("60", regime) or "60", "FF", "1403", "5405"
     else:
-        cst = "102" if regime == "simples" else "00"
+        cst = alinhar_cst_csosn("00", regime) or ("102" if regime == "simples" else "00")
         texto = "" if aliq is None else f"{aliq.normalize():f}".replace(".", ",")
         ce, cs = "1102", "5102"
     return JSONResponse({"aliquota": texto, "cst": cst, "origem": "0", "cfop_entrada": ce, "cfop_saida": cs})

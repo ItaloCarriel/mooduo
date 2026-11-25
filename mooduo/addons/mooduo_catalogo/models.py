@@ -21,6 +21,7 @@ from mooduo.orm.domain import Filter, Raw
 
 from . import tabelas as T
 from .campos import CAMPOS, CUSTO_DEPENDS, GRUPO_COPIA, PRICE_FIELDS, calc_custo
+from .cst_csosn import alinhar_cst_csosn, familia_compativel, mensagem_incompativel, wrap_company_write
 
 
 # --------------------------------------------------------------------------- tabelas de apoio
@@ -487,8 +488,11 @@ def contexto_fiscal(env, company_id=None) -> tuple[str, str]:
 
 
 def ajustar_ao_regime(vals: dict, regime: str) -> dict:
-    """PIS/COFINS conforme o regime da empresa. Alíquota zero vira CST 05. Simples e MEI: o que era tributado (01) vira
-    99 sem alíquota, e a entrada não gera crédito (CST 70, sem alíquota). Lucro presumido/real: as alíquotas ficam."""
+    """PIS/COFINS e CST/CSOSN do ICMS conforme o regime da empresa.
+
+    Alíquota zero de PIS/COFINS vira CST 05. Simples e MEI: o que era tributado (01) vira 99 sem alíquota, e a entrada
+    não gera crédito (CST 70, sem alíquota). Lucro presumido/real: as alíquotas ficam. O CST/CSOSN do ICMS é convertido
+    pela tabela de equivalência (00 ↔ 102 no Simples; ver cst_csosn.py)."""
     out = dict(vals)
 
     def nulo(v):
@@ -505,6 +509,10 @@ def ajustar_ao_regime(vals: dict, regime: str) -> dict:
                 out[f"{pre}_cst_entrada"] = "70"
             if f"{pre}_percentual_entrada" in out:
                 out[f"{pre}_percentual_entrada"] = Decimal("0")
+    if out.get("icms_cst_csosn"):
+        novo = alinhar_cst_csosn(out["icms_cst_csosn"], regime)
+        if novo:
+            out["icms_cst_csosn"] = novo
     return out
 
 
@@ -533,9 +541,9 @@ def dados_fiscais(env, ncm_id, cest_id, company_id=None) -> tuple[dict, bool]:
     return (ajustar_ao_regime(out, regime) if out else {}), achou
 
 
-def tributacao_do_ncm_cest(env, ncm_id, cest_id) -> dict:
+def tributacao_do_ncm_cest(env, ncm_id, cest_id, company_id=None) -> dict:
     """Valores de tributação que o produto recebe: os do NCM (tributado por padrão) e, por cima, os do CEST."""
-    dados, _ = dados_fiscais(env, ncm_id, cest_id)
+    dados, _ = dados_fiscais(env, ncm_id, cest_id, company_id)
     return {k: v for k, v in dados.items() if k in GRUPO_COPIA}
 
 
@@ -881,7 +889,7 @@ def produto_vals_hook(model, vals: dict, rec) -> dict:
     mudou = any(k in vals and str(vals[k] or "") != str(cur.get(k) or "") for k in ("ncm_id", "cest_id"))
     grupo_explicito = "grupo_tributacao_id" in vals and str(vals["grupo_tributacao_id"] or "") != str(cur.get("grupo_tributacao_id") or "")
     if mudou and not grupo_explicito and not m.get("usar_tributacao_padrao"):
-        trib = tributacao_do_ncm_cest(env, m.get("ncm_id"), m.get("cest_id"))
+        trib = tributacao_do_ncm_cest(env, m.get("ncm_id"), m.get("cest_id"), m.get("company_id") or env.company_id)
         if trib:                                       # a tributação do NCM/CEST do estado da empresa
             vals.update(trib)
             if cur.get("grupo_tributacao_id"):
@@ -893,6 +901,17 @@ def produto_vals_hook(model, vals: dict, rec) -> dict:
     novo = vals.get("grupo_tributacao_id")
     if novo and str(novo) != str(cur.get("grupo_tributacao_id") or ""):
         vals.update(valores_do_grupo(env, novo if not isinstance(novo, str) else uuid.UUID(novo), rec if rec else None))
+
+    # CST/CSOSN conforme o regime da empresa do produto (00 ↔ 102, e o restante da tabela).
+    cid = m.get("company_id") or env.company_id
+    codigo = vals["icms_cst_csosn"] if "icms_cst_csosn" in vals else m.get("icms_cst_csosn")
+    if codigo and ("icms_cst_csosn" in vals or "company_id" in vals or mudou or not rec):
+        _, regime = contexto_fiscal(env, cid)
+        novo = alinhar_cst_csosn(codigo, regime)
+        if novo is None and not familia_compativel(codigo, regime):
+            raise ValueError(mensagem_incompativel(codigo, regime, m.get("nome")))
+        if novo and novo != str(codigo).strip():
+            vals["icms_cst_csosn"] = novo
 
     # linha × sublinha
     if m.get("sublinha_id") and ("sublinha_id" in vals or "linha_id" in vals):
@@ -1038,3 +1057,5 @@ def pdv_record(env, rec, hoje: dt.date | None = None) -> dict:
         "versao": r.get("version"),
         "alterado_em": r["local_updated_at"].isoformat() if r.get("local_updated_at") else None,
     }
+
+wrap_company_write()

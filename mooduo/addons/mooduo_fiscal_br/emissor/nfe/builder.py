@@ -5,7 +5,7 @@ considerado bom depois de passar por ``nfe.validator.validar``. Nada é validado
 recusar, o erro é dele.
 
 Escopo desta versão (o que o Mooduo emite hoje: venda de mercadoria, contribuinte ou consumidor final):
-  ICMS  00 · 40/41/50 · 60 · SN 102 · SN 500
+  ICMS  00 · 20 (redução da base, pRedBC) · 40/41/50 · 60 · SN 102 · SN 500
   PIS/COFINS  alíquota (01/02) · não tributado (04-09) · outras operações (49-99, por alíquota)
   IBS/CBS  gIBSCBS (UF, município, CBS) com alíquota cheia ou ``gRed``/``gDif`` informados pelo chamador.
 O que fica de fora levanta ``NotImplementedError`` com o nome do grupo (ST, monofásico, crédito presumido,
@@ -215,6 +215,18 @@ def _icms(pai, g: dict):
         _el(e, "vBC", dinheiro(g["base"]))
         _el(e, "pICMS", percentual(g["aliquota"], 4))
         _el(e, "vICMS", dinheiro(g["valor"]))
+    elif cst == "20":
+        e = _el(grupos, "ICMS20")
+        _el(e, "orig", orig)
+        _el(e, "CST", "20")
+        _el(e, "modBC", g.get("mod_bc", "3"))
+        _el(e, "pRedBC", percentual(g["reducao_base"], 4))
+        _el(e, "vBC", dinheiro(g["base"]))
+        _el(e, "pICMS", percentual(g["aliquota"], 4))
+        _el(e, "vICMS", dinheiro(g["valor"]))
+        if g.get("valor_desonerado") is not None:
+            _el(e, "vICMSDeson", dinheiro(g["valor_desonerado"]))
+            _el(e, "motDesICMS", str(g["motivo_desoneracao"]))
     elif cst in ("40", "41", "50"):
         e = _el(grupos, "ICMS40")
         _el(e, "orig", orig)
@@ -395,7 +407,7 @@ def montar(nf: NotaFiscal) -> tuple[etree._Element, str]:
         if dd.email:
             _el(dest, "email", dd.email)
 
-    total = {k: ZERO for k in ("vProd", "vFrete", "vSeg", "vDesc", "vOutro", "vBC", "vICMS", "vPIS", "vCOFINS")}
+    total = {k: ZERO for k in ("vProd", "vFrete", "vSeg", "vDesc", "vOutro", "vBC", "vICMS", "vICMSDeson", "vPIS", "vCOFINS")}
     for n, it in enumerate(nf.itens, start=1):
         det = _el(inf, "det", nItem=n)
         prod = _el(det, "prod")
@@ -438,9 +450,10 @@ def montar(nf: NotaFiscal) -> tuple[etree._Element, str]:
         total["vSeg"] += d(it.seguro)
         total["vDesc"] += d(it.desconto)
         total["vOutro"] += d(it.outras)
-        if str(it.icms.get("cst", "")) == "00":
+        if str(it.icms.get("cst", "")) in ("00", "20"):
             total["vBC"] += d(it.icms["base"])
             total["vICMS"] += d(it.icms["valor"])
+            total["vICMSDeson"] += d(it.icms.get("valor_desonerado", 0))
         if str(it.pis.get("cst", "")).zfill(2) in ("01", "02") or str(it.pis.get("cst", "")) >= "49":
             total["vPIS"] += d(it.pis.get("valor", 0))
         if str(it.cofins.get("cst", "")).zfill(2) in ("01", "02") or str(it.cofins.get("cst", "")) >= "49":
@@ -453,7 +466,8 @@ def montar(nf: NotaFiscal) -> tuple[etree._Element, str]:
     ic = _el(tot, "ICMSTot")
     _el(ic, "vBC", dinheiro(total["vBC"]))
     _el(ic, "vICMS", dinheiro(total["vICMS"]))
-    for tag in ("vICMSDeson", "vFCP", "vBCST", "vST", "vFCPST", "vFCPSTRet"):
+    _el(ic, "vICMSDeson", dinheiro(total["vICMSDeson"]))
+    for tag in ("vFCP", "vBCST", "vST", "vFCPST", "vFCPSTRet"):
         _el(ic, tag, "0.00")
     _el(ic, "vProd", dinheiro(total["vProd"]))
     _el(ic, "vFrete", dinheiro(total["vFrete"]))

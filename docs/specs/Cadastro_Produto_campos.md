@@ -88,6 +88,9 @@ Os nomes descrevem o dado (nenhum nome físico do banco antigo). Fonte única: `
 | ICMS | Alíquota | `icms_aliquota` | número (%) |  |
 | ICMS | Alíquota de crédito | `icms_aliquota_credito` | número (%) |  |
 | ICMS | FECOEP | `icms_fecoep_percentual` | número (%) |  |
+| ICMS | Redução da base de cálculo | `icms_reducao_base_percentual` | número (%) | CST 20; ver docs/fiscal/REDUCAO_BASE_ICMS.md |
+| ICMS | Fundamento da redução | `icms_reducao_base_fundamento` | texto |  |
+| ICMS | Condição da redução | `icms_reducao_base_condicao` | texto longo |  |
 | ICMS | Código do selo | `codigo_selo` | texto |  |
 | ICMS | Enquadramento de IPI | `ipi_enquadramento` | texto |  |
 | Redução por UF | Grade de redução por UF (UF, redução ICMS, redução ST, consumidor/contribuinte/produtor rural) | `reducoes_uf_ids` | grade → `catalogo.produto_reducao_uf` |  |

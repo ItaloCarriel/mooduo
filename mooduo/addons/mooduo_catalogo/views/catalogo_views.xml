@@ -124,6 +124,15 @@
                 <field name="icms_fecoep_percentual" />
               </group>
             </group>
+            <group name="trib_icms_reducao" string="Redução da base de cálculo do ICMS (CST 20)">
+              <group name="trib_icms_reducao_a">
+                <field name="icms_reducao_base_percentual" />
+                <field name="icms_reducao_base_fundamento" />
+              </group>
+              <group name="trib_icms_reducao_b">
+                <field name="icms_reducao_base_condicao" />
+              </group>
+            </group>
             <group name="trib_reforma" string="Reforma tributária (IBS/CBS e Imposto Seletivo)" collapsible="1" collapsed="0">
               <group name="trib_reforma_a" string="Vem do grupo de tributação">
                 <field name="ibs_cbs_cst" />
@@ -487,6 +496,9 @@
                 <field name="uf"/>
                 <field name="icms_cst_csosn"/>
                 <field name="icms_aliquota"/>
+                <field name="icms_reducao_base_percentual"/>
+                <field name="icms_reducao_base_fundamento"/>
+                <field name="icms_reducao_base_condicao"/>
                 <field name="origem_mercadoria"/>
                 <field name="cfop_entrada" options_from="entrada.cfop" option_filter="grupo:1,2,3"/>
                 <field name="cfop_saida" options_from="entrada.cfop" option_filter="grupo:5,6,7"/>
@@ -576,6 +588,9 @@
                 <field name="uf"/>
                 <field name="icms_cst_csosn"/>
                 <field name="icms_aliquota"/>
+                <field name="icms_reducao_base_percentual"/>
+                <field name="icms_reducao_base_fundamento"/>
+                <field name="icms_reducao_base_condicao"/>
               <field name="apuracao_icms"/>
               <field name="mva_original"/>
               <field name="mva_4"/>
@@ -679,6 +694,9 @@
               </group>
               <group name="adic_b" string="ICMS próprio">
                 <field name="icms_modalidade_bc"/>
+                <field name="icms_reducao_base_percentual"/>
+                <field name="icms_reducao_base_fundamento"/>
+                <field name="icms_reducao_base_condicao"/>
               </group>
             </group>
             <group name="adic_reducao" string="Redução da base de cálculo por estado">

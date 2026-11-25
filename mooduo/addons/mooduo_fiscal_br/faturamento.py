@@ -13,6 +13,11 @@ Regras desta versão (levantam erro explícito quando não cobertas, em vez de a
 * O destino do IBS é o município do cliente (``municipio_ibge``); sem isso, o da empresa.
 * Venda interestadual: CFOP 5xxx vira 6xxx, ``idDest`` 2 e ICMS 00 usa a alíquota interestadual do estado de destino;
   consumidor final não contribuinte (DIFAL) NÃO é suportado.
+* Redução da base do ICMS (regime normal): CST 20 com ``pRedBC``, base reduzida e ICMS sobre ela, só em operação INTERNA
+  (a redução do Anexo II do RICMS/RO é da operação interna; na interestadual a nota sai em CST 00 pela alíquota
+  interestadual cheia). CST 00 com percentual de redução no produto sai como 20. CST 20 sem percentual trava a emissão.
+  No Simples (CRT 1/2/4) a redução não existe: o CSOSN fica 102 (20 → 102, ver ``cst_csosn.py``). CST 70/10 (ST) segue
+  não suportado, como antes.
 * Fatura: só as linhas de produto entram na NF-e (o desconto já é o efetivo da linha). Pedido: o desconto do pedido
   compõe com o do item, como na fatura.
 """
@@ -225,13 +230,31 @@ def _icms(prod: dict, base: Decimal, crt: int, interestadual: bool, aliq_inter: 
     nome = prod.get("nome")
     if not cst:
         raise DadoFiscalAusente(f"O produto {nome} não tem CST/CSOSN do ICMS de saída (Produto › Tributação de Saída).")
-    if cst == "00":
+    if cst in ("00", "20"):
+        red = _d(prod.get("icms_reducao_base_percentual"), ZERO)
+        if cst == "20" and red <= 0:
+            raise DadoFiscalAusente(f"O produto {nome} tem CST 20 (redução da base do ICMS), mas não tem o percentual de "
+                                    "redução (Produto › Tributação de Saída › Redução da base de cálculo do ICMS).")
+        if red >= CEM:
+            raise DadoFiscalAusente(f"O produto {nome}: a redução da base do ICMS vai de 0 a menos de 100%.")
         aliq = aliq_inter if interestadual else _d(prod.get("icms_aliquota"), None)
         if aliq is None:
-            raise DadoFiscalAusente(f"O produto {nome} (ICMS 00) não tem a alíquota do ICMS"
+            raise DadoFiscalAusente(f"O produto {nome} (ICMS {cst}) não tem a alíquota do ICMS"
                                     + (" interestadual do estado de destino." if interestadual else "."))
-        return {"cst": "00", "orig": orig, "base": base, "aliquota": aliq,
-                "valor": (base * aliq / CEM).quantize(CENT, ROUND_HALF_UP)}
+        if red <= 0 or interestadual:      # sem redução, ou operação interestadual: a redução é só da operação interna
+            return {"cst": "00", "orig": orig, "base": base, "aliquota": aliq,
+                    "valor": (base * aliq / CEM).quantize(CENT, ROUND_HALF_UP)}
+        base_red = (base * (1 - red / CEM)).quantize(CENT, ROUND_HALF_UP)
+        out = {"cst": "20", "orig": orig, "base": base_red, "base_cheia": base, "reducao_base": red, "aliquota": aliq,
+               "valor": (base_red * aliq / CEM).quantize(CENT, ROUND_HALF_UP)}
+        motivo = str(prod.get("desoneracao_motivo") or "")
+        if motivo:                         # opcional: o motivo só sai se o produto o tiver cadastrado (Desoneração)
+            if motivo not in ("3", "9", "12"):
+                raise DadoFiscalAusente(f"O produto {nome}: o motivo da desoneração {motivo} não vale para o CST 20 "
+                                        "(só 3, 9 ou 12).")
+            out["valor_desonerado"] = max(ZERO, (base * aliq / CEM).quantize(CENT, ROUND_HALF_UP) - out["valor"])
+            out["motivo_desoneracao"] = motivo
+        return out
     if cst in ("40", "41", "50", "60", "101", "102", "103", "201", "202", "203", "300", "400", "500", "900"):
         return {"cst": cst, "orig": orig}
     raise NotImplementedError(f"ICMS CST/CSOSN {cst} do produto {nome}: ainda não suportado pelo emissor")
@@ -313,8 +336,10 @@ def _pendencias(env, linhas: list[dict], exige_ibscbs: bool) -> list[str]:
         cst = str(prod.get("icms_cst_csosn") or "")
         if not cst:
             f.append("CST/CSOSN do ICMS")
-        elif cst == "00" and _d(prod.get("icms_aliquota"), None) is None:
+        elif cst in ("00", "20") and _d(prod.get("icms_aliquota"), None) is None:
             f.append("alíquota do ICMS")
+        if cst in ("20", "70") and _d(prod.get("icms_reducao_base_percentual"), ZERO) <= 0:
+            f.append("percentual de redução da base do ICMS (CST 20)")
         if not prod.get("pis_cst_saida"):
             f.append("CST do PIS")
         if not prod.get("cofins_cst_saida"):

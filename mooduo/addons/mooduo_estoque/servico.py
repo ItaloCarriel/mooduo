@@ -13,7 +13,14 @@ from mooduo import clock
 ZERO = Decimal("0")
 MOTIVOS = {
     "entrada": [("compra", "Compra"), ("devolucao", "Devolução"), ("ajuste", "Ajuste de inventário")],
-    "saida": [("entrega", "Entrega"), ("perda", "Perda ou quebra"), ("ajuste", "Ajuste de inventário")],
+    "saida": [("entrega", "Entrega"), ("ajuste", "Ajuste de inventário")],
+}
+# Motivo do ajuste (obrigatório quando o lançamento é um ajuste) e o sentido em que cada um vale.
+MOTIVOS_AJUSTE = {
+    "entrada": [("sobra", "Sobra"), ("erro_contagem", "Erro de contagem")],
+    "saida": [("erro_contagem", "Erro de contagem"), ("perda_quebra", "Perda ou quebra"),
+              ("vencimento", "Vencimento ou deterioração"), ("roubo_furto", "Roubo ou furto"),
+              ("consumo_interno", "Consumo interno")],
 }
 
 
@@ -73,12 +80,29 @@ def contar_baixos(env) -> int:
 
 
 def lancar(env, *, produto_id, tipo: str, quantidade_: Decimal, parceiro_id=None, motivo: str | None = None,
-           observacao: str | None = None) -> dict:
-    """Entrada ou saída manual. Devolve o saldo novo e se o item ficou com estoque baixo."""
+           observacao: str | None = None, motivo_ajuste: str | None = None) -> dict:
+    """Entrada ou saída manual. Devolve o saldo novo e se o item ficou com estoque baixo.
+
+    O motivo é obrigatório. No ajuste de inventário, o motivo do ajuste também (erro de contagem, perda ou quebra,
+    vencimento, roubo ou furto, consumo interno, sobra): é ele que decide a conta do lançamento contábil."""
     from mooduo.addons.mooduo_entrada.importacao import ponto_padrao
+    from mooduo.addons.mooduo_financeiro.custo import custo_medio
 
     if tipo not in ("entrada", "saida"):
         raise EstoqueErro("Tipo de lançamento inválido.")
+    if motivo == "perda" and tipo == "saida":          # nome antigo do motivo: virou ajuste por perda ou quebra
+        motivo, motivo_ajuste = "ajuste", motivo_ajuste or "perda_quebra"
+    if not motivo:
+        raise EstoqueErro("Informe o motivo do lançamento.")
+    if motivo not in {k for k, _ in MOTIVOS[tipo]}:
+        raise EstoqueErro("Motivo inválido.")
+    if motivo == "ajuste":
+        if not motivo_ajuste:
+            raise EstoqueErro("Informe o motivo do ajuste: erro de contagem, perda, vencimento, roubo, consumo interno ou sobra.")
+        if motivo_ajuste not in {k for k, _ in MOTIVOS_AJUSTE[tipo]}:
+            raise EstoqueErro("Este motivo de ajuste não vale para " + ("entrada." if tipo == "entrada" else "saída."))
+    else:
+        motivo_ajuste = None
     row = env.conn.execute("SELECT nome, coalesce(estoque_minimo, 0), controla_lote, ativo FROM core_produto WHERE id=%s",
                            (produto_id,)).fetchone()
     if not row or not row[3]:
@@ -91,12 +115,12 @@ def lancar(env, *, produto_id, tipo: str, quantidade_: Decimal, parceiro_id=None
         raise EstoqueErro(f"Saldo insuficiente: {nome} tem {atual:f} e a saída pede {quantidade_:f}.")
     if parceiro_id and not env["core.parceiro"].browse([parceiro_id]):
         raise EstoqueErro("Pessoa ou empresa não encontrada.")
-    if motivo and motivo not in {k for k, _ in MOTIVOS[tipo]}:
-        raise EstoqueErro("Motivo inválido.")
+    custo = custo_medio(env, produto_id)               # o ajuste vale pelo custo médio do momento
     env["estoque.movimento"].create({
         "ponto_id": ponto_padrao(env).id, "produto_id": produto_id, "tipo": tipo,
         "quantidade": quantidade_ if tipo == "entrada" else -quantidade_, "origem": "manual",
-        "usuario_id": env.user_id, "parceiro_id": parceiro_id or None, "motivo": motivo or None,
+        "usuario_id": env.user_id, "parceiro_id": parceiro_id or None, "motivo": motivo,
+        "motivo_ajuste": motivo_ajuste, "custo_unitario": custo if custo > 0 else None,
         "observacao": (observacao or "").strip() or None, "criado_em": clock.now()})
     novo = atual + (quantidade_ if tipo == "entrada" else -quantidade_)
     return {"produto": nome, "saldo": novo, "minimo": Decimal(minimo), "baixo": _baixo(novo, Decimal(minimo))}
@@ -108,11 +132,11 @@ def movimentos(env, produto_id=None, limit: int = 200) -> list[dict]:
         cond += " AND m.produto_id = %s"
         params.append(produto_id)
     rows = env.conn.execute(
-        f"""SELECT m.criado_em, p.nome, m.tipo, m.quantidade, m.motivo, m.origem, pa.nome, u.nome, m.observacao
+        f"""SELECT m.criado_em, p.nome, m.tipo, m.quantidade, m.motivo, m.origem, pa.nome, u.nome, m.observacao, m.motivo_ajuste
               FROM estoque_movimento m
               JOIN core_produto p ON p.id = m.produto_id
               LEFT JOIN core_parceiro pa ON pa.id = m.parceiro_id
               LEFT JOIN core_user u ON u.id = m.usuario_id
              WHERE {cond} ORDER BY m.criado_em DESC LIMIT %s""", [*params, limit]).fetchall()
     return [{"quando": r[0], "item": r[1], "tipo": r[2], "quantidade": Decimal(r[3]), "motivo": r[4], "origem": r[5],
-             "parceiro": r[6], "usuario": r[7], "obs": r[8]} for r in rows]
+             "parceiro": r[6], "usuario": r[7], "obs": r[8], "motivo_ajuste": r[9]} for r in rows]

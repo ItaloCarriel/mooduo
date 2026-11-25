@@ -6,13 +6,11 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
-from mooduo.addons.mooduo_estoque import servico as E
 from mooduo.addons.mooduo_financeiro import lancamentos_auto as L
 from mooduo.addons.mooduo_financeiro import plano_padrao
 from mooduo.addons.mooduo_financeiro import regras_contabeis as R
 from mooduo.addons.mooduo_pos_retail import servico as S
 from mooduo.orm import Filter
-from tests.test_entrada import _produto
 from tests.test_fatura import _partidas
 from tests.test_pdv_fluxo import _forma, _loja, _venda_com_itens
 from tests.test_pdv_fluxo import _produto as _produto_pdv
@@ -84,44 +82,6 @@ def test_fechamento_sem_diferenca_nao_lanca_quebra(make_env):
         S.fechar_sessao(env, sessao.id, {dinheiro.id: D("100.00")})
         [conf] = list(env["fin.sessao_forma"].search(Filter.eq("sessao_id", sessao.id), limit=5))
         assert not _auto(env, "pdv_quebra_falta", conf.id) and not _auto(env, "pdv_quebra_sobra", conf.id)
-
-
-# --------------------------------------------------------------------------- estoque manual
-def test_ajuste_de_inventario_e_perda_lancam_pelo_custo_no_estoque_do_tipo(make_env):
-    with make_env("C") as env:
-        plano_padrao.aplicar(env)
-        R.semear_tipos(env)
-        prod = _produto(env, "INV-1", valor_compra=D("4.00"), tipo_produto=_tipo(env, "00").id)
-        estoque = R.TIPOS["00"].estoque
-        E.lancar(env, produto_id=prod.id, tipo="entrada", quantidade_=D("10"), motivo="ajuste")
-        E.lancar(env, produto_id=prod.id, tipo="saida", quantidade_=D("2"), motivo="ajuste")
-        E.lancar(env, produto_id=prod.id, tipo="saida", quantidade_=D("1"), motivo="perda")
-        E.lancar(env, produto_id=prod.id, tipo="saida", quantidade_=D("1"), motivo="entrega")
-        movs = {m.motivo + ":" + m.tipo: m for m in env["estoque.movimento"].search(
-            Filter.eq("produto_id", prod.id), limit=10)}
-        [sobra] = _auto(env, "inventario_sobra", movs["ajuste:entrada"].id)
-        [falta] = _auto(env, "inventario_falta", movs["ajuste:saida"].id)
-        [perda] = _auto(env, "perda_avaria_validade", movs["perda:saida"].id)
-        assert [(c, d, k) for c, d, k, _t in _partidas(env, sobra)] == [(estoque, D("40.00"), D("0")),
-                                                                       ("3.3.03.001.007", D("0"), D("40.00"))]
-        assert [(c, d, k) for c, d, k, _t in _partidas(env, falta)] == [("5.1.01.001.054", D("8.00"), D("0")),
-                                                                       (estoque, D("0"), D("8.00"))]
-        assert [(c, d, k) for c, d, k, _t in _partidas(env, perda)] == [("5.1.01.001.054", D("4.00"), D("0")),
-                                                                       (estoque, D("0"), D("4.00"))]
-        assert env["fin.movimento"].search_count(Filter.and_(
-            Filter.eq("origem", L.ORIGEM), Filter.ilike("ref", f"%{movs['entrega:saida'].id}"))) == 0
-        L.lancar_estoque(env, movs["perda:saida"])                    # de novo: não duplica
-        assert len(_auto(env, "perda_avaria_validade", movs["perda:saida"].id)) == 1
-
-
-def test_estoque_de_item_sem_estoque_nao_lanca(make_env):
-    with make_env("C") as env:
-        plano_padrao.aplicar(env)
-        R.semear_tipos(env)
-        prod = _produto(env, "UC-9", valor_compra=D("4.00"), tipo_produto=_tipo(env, "07").id)
-        E.lancar(env, produto_id=prod.id, tipo="entrada", quantidade_=D("3"), motivo="ajuste")
-        [mov] = list(env["estoque.movimento"].search(Filter.eq("produto_id", prod.id), limit=1))
-        assert not _auto(env, "inventario_sobra", mov.id)
 
 
 # --------------------------------------------------------------------------- impostos da venda

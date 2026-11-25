@@ -16,6 +16,7 @@ from mooduo import clock
 from mooduo.orm import Filter, Model
 
 from ..mooduo_financeiro import regras_contabeis as regras
+from ..mooduo_financeiro.custo import custo_medio
 from .models import CarrinhoItem, ItemCompra, ItemVenda, Linha, Movimento, Parcela, PedidoCompra, PedidoVenda
 
 ZERO = Decimal("0")
@@ -618,7 +619,7 @@ def _cmv(env, mov, produtos) -> None:
         if not ln.produto_id:
             continue
         prod = env["core.produto"].browse([ln.produto_id])
-        valor = (_d(ln.quantidade) * _d(prod.valor_compra)).quantize(CENT, ROUND_HALF_UP)
+        valor = (_d(ln.quantidade) * custo_medio(env, ln.produto_id)).quantize(CENT, ROUND_HALF_UP)   # custo médio do estoque
         if not prod or valor <= 0:
             continue
         if regras.tipo_sem_estoque(env, ln.produto_id):

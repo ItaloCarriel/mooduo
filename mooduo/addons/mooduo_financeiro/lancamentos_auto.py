@@ -31,11 +31,21 @@ ORIGEM = "regra_contabil"
 CENT = Decimal("0.01")
 ZERO = Decimal("0")
 
-# estoque.movimento manual: (tipo, motivo) -> regra
+# estoque.movimento manual: (tipo, motivo do ajuste) -> (regra, estorna o crédito de imposto da entrada)
+REGRA_AJUSTE = {
+    ("saida", "erro_contagem"): ("inventario_falta", False),
+    ("entrada", "erro_contagem"): ("inventario_sobra", False),
+    ("entrada", "sobra"): ("inventario_sobra", False),
+    ("saida", "perda_quebra"): ("perda_avaria_validade", True),
+    ("saida", "vencimento"): ("perda_vencimento", True),
+    ("saida", "roubo_furto"): ("perda_roubo_furto", True),
+    ("saida", "consumo_interno"): ("consumo_interno", False),
+}
+# lançamentos de antes do motivo do ajuste (sem estorno de crédito, como era)
 REGRA_ESTOQUE = {
-    ("entrada", "ajuste"): "inventario_sobra",
-    ("saida", "ajuste"): "inventario_falta",
-    ("saida", "perda"): "perda_avaria_validade",
+    ("entrada", "ajuste"): ("inventario_sobra", False),
+    ("saida", "ajuste"): ("inventario_falta", False),
+    ("saida", "perda"): ("perda_avaria_validade", False),
 }
 REGRA_CAIXA = {"suprimento": "pdv_suprimento", "sangria": "pdv_sangria"}
 
@@ -49,6 +59,27 @@ def _d(v) -> Decimal:
 
 def _descricao(codigo: str) -> str:
     return next((r.nome for r in regras.REGRAS if r.codigo == codigo), codigo)
+
+
+def _sob_demanda(env, codigo: str | None):
+    """Conta do padrão que só existe depois do primeiro uso (cliente, banco): o mesmo caminho do ``servico.conta``."""
+    from ..mooduo_fatura import servico as F
+
+    for papel, (cod, _nome, _tipo) in F.CONTAS.items():
+        if cod == codigo:
+            return F.conta(env, papel)
+    return None
+
+
+def contas(env, codigo: str):
+    """(débito, crédito) da regra; conta que ainda não existe no plano (banco, clientes) é criada no primeiro uso."""
+    d, c = regras.contas_da_regra(env, codigo)
+    if d is None or c is None:
+        padrao = next((x for x in regras.REGRAS if x.codigo == codigo), None)
+        if padrao is not None:
+            d = d or _sob_demanda(env, padrao.debito)
+            c = c or _sob_demanda(env, padrao.credito)
+    return d, c
 
 
 def referencia(codigo: str, chave) -> str:
@@ -73,12 +104,18 @@ def lancar_partidas(env, ref: str, partidas: list[tuple], *, data=None, narracao
     linhas, seq = [], 10
     for conta, deb, cred, nome in partidas:
         deb, cred = _d(deb), _d(cred)
-        if conta is None or (deb == 0 and cred == 0):
+        if deb == 0 and cred == 0:
             continue
+        if conta is None:
+            log.warning("lançamento automático %s: partida de %s sem conta no plano (nada lançado)", ref, deb or cred)
+            return None
         linhas.append({"conta_id": conta.id, "debito": deb, "credito": cred, "nome": nome[:250],
                        "tipo_linha": "lancamento", "sequencia": seq, "parceiro_id": parceiro_id})
         seq += 10
-    if not linhas or sum(x["debito"] for x in linhas) != sum(x["credito"] for x in linhas):
+    if not linhas:
+        return None
+    if sum(x["debito"] for x in linhas) != sum(x["credito"] for x in linhas):
+        log.warning("lançamento automático %s não fecha (débito x crédito): nada lançado", ref)
         return None
     from ..mooduo_fatura import servico as F
 
@@ -91,20 +128,20 @@ def lancar_partidas(env, ref: str, partidas: list[tuple], *, data=None, narracao
 
 
 def lancar_regra(env, codigo: str, valor, chave, *, debito=None, credito=None, inverter: bool = False,
-                 data=None, nome: str | None = None, parceiro_id=None):
+                 data=None, nome: str | None = None, parceiro_id=None, codigo_ref: str | None = None):
     """Lança ``valor`` nas contas da regra ``codigo`` da empresa (débito/crédito podem ser trocados por conta própria,
     p. ex. o estoque do tipo do produto). ``None`` se a regra não se aplica ao regime ou não tem as duas contas."""
     valor = _d(valor)
     if valor <= 0:
         return None
-    d, c = regras.contas_da_regra(env, codigo)
+    d, c = contas(env, codigo)
     d, c = debito or d, credito or c
     if d is None or c is None:
         return None
     if inverter:
         d, c = c, d
     rotulo = nome or _descricao(codigo)
-    return lancar_partidas(env, referencia(codigo, chave), [(d, valor, ZERO, rotulo), (c, ZERO, valor, rotulo)],
+    return lancar_partidas(env, referencia(codigo_ref or codigo, chave), [(d, valor, ZERO, rotulo), (c, ZERO, valor, rotulo)],
                            data=data, narracao=rotulo, parceiro_id=parceiro_id)
 
 
@@ -126,8 +163,17 @@ def lancar_caixa(env, mov) -> None:
                      f"{' — ' + mov.motivo if mov.motivo else ''}")
 
 
+def lancar_abertura(env, sessao) -> None:
+    """Fundo de troco: o dinheiro sai do caixa geral para a gaveta (o mesmo de um suprimento)."""
+    fundo = _d(sessao.fundo_troco)
+    if fundo > 0:
+        lancar_regra(env, "pdv_suprimento", fundo, sessao.id,
+                     nome="Fundo de troco na abertura do caixa", codigo_ref="pdv_abertura")
+
+
 def lancar_quebra(env, conf) -> None:
-    """Quebra de caixa: só o dinheiro (cartão e PIX se conciliam com a operadora/banco, não são quebra)."""
+    """Fechamento do caixa, só o dinheiro (cartão e PIX se conciliam com a operadora/banco, não são quebra):
+    a diferença contada vira quebra (falta ou sobra) e o que foi contado é recolhido da gaveta para o caixa geral."""
     forma = env["pgto.forma"].browse([conf.forma_id]) if conf.forma_id else None
     if not forma or (forma.tipo or "") != "dinheiro":
         return
@@ -136,25 +182,116 @@ def lancar_quebra(env, conf) -> None:
         lancar_regra(env, "pdv_quebra_falta", -dif, conf.id)
     elif dif > 0:
         lancar_regra(env, "pdv_quebra_sobra", dif, conf.id)
+    lancar_regra(env, "pdv_recolhimento_fechamento", conf.valor_contado, conf.id)
 
 
 # --------------------------------------------------------------------------- estoque manual
+def _contas_estorno(env, codigo: str):
+    d, c = regras.contas_da_regra(env, codigo)
+    if c is None:                                   # empresa "normal" antiga: as regras de PIS/COFINS são as do Real
+        d, c = regras.contas_da_regra(env, codigo, "real")
+    return d, c
+
+
 def lancar_estoque(env, mov) -> None:
+    """Ajuste manual de estoque, pelo custo médio. Menos: despesa contra estoque. Mais: estoque contra ganho.
+    Perda, vencimento e roubo também estornam o crédito de ICMS da entrada (e de PIS/COFINS no Lucro Real)."""
     if (mov.origem or "") != "manual":
         return
-    codigo = REGRA_ESTOQUE.get((mov.tipo or "", mov.motivo or ""))
-    if not codigo or not mov.produto_id or "valor_compra" not in env["core.produto"]._fields:
+    chave = (mov.tipo or "", mov.motivo_ajuste) if mov.motivo_ajuste else (mov.tipo or "", mov.motivo or "")
+    alvo = REGRA_AJUSTE.get(chave) or REGRA_ESTOQUE.get(chave)
+    if not alvo or not mov.produto_id:
         return
+    codigo, estorna = alvo
     if regras.tipo_sem_estoque(env, mov.produto_id):
+        return                                       # uso e consumo, serviço e outras não têm estoque a ajustar
+    from ..mooduo_fatura import servico as F
+    from .custo import credito_por_unidade, custo_medio
+
+    qtd = abs(Decimal(str(mov.quantidade or 0)))
+    custo = Decimal(str(mov.custo_unitario)) if mov.custo_unitario is not None else custo_medio(env, mov.produto_id)
+    valor = (qtd * custo).quantize(CENT, ROUND_HALF_UP)
+    if valor <= 0:
+        log.warning("ajuste de estoque %s sem custo: nada lançado na contabilidade (cadastre o custo do item)", mov.id)
+        return
+    d, c = regras.contas_da_regra(env, codigo)
+    estoque = F._conta_do_tipo(env, mov.produto_id, "estoque")        # o estoque do tipo do produto, se houver
+    if mov.tipo == "entrada":
+        d = estoque or d
+    else:
+        c = estoque or c
+    if d is None or c is None:
         return
     prod = env["core.produto"].browse([mov.produto_id])
-    valor = (abs(Decimal(str(mov.quantidade or 0))) * Decimal(str(prod.valor_compra or 0))).quantize(CENT, ROUND_HALF_UP)
-    from ..mooduo_fatura import servico as F
+    rotulo = f"{_descricao(codigo)} — {prod.display_name}"
+    partidas = [(d, valor, ZERO, rotulo), (c, ZERO, valor, rotulo)]
+    if estorna and mov.tipo == "saida":
+        por_un = credito_por_unidade(env, mov.produto_id)
+        pedidos = []
+        if regras.tem_credito_icms(env):
+            pedidos.append(("estorno_credito_icms", por_un["icms"], "ICMS"))
+        if regras.tem_credito_pis_cofins(env):
+            pedidos += [("estorno_credito_pis", por_un["pis"], "PIS"), ("estorno_credito_cofins", por_un["cofins"], "COFINS")]
+        for regra_est, un, nome in pedidos:
+            v = (qtd * un).quantize(CENT, ROUND_HALF_UP)
+            _dd, cc = _contas_estorno(env, regra_est)
+            if v > 0 and cc is not None:
+                partidas += [(d, v, ZERO, f"Estorno do crédito de {nome} — {prod.display_name}"),
+                             (cc, ZERO, v, f"Estorno do crédito de {nome} — {prod.display_name}")]
+    lancar_partidas(env, referencia(codigo, mov.id), partidas, narracao=rotulo, parceiro_id=None)
 
-    estoque = F._conta_do_tipo(env, mov.produto_id, "estoque")      # o estoque do tipo do produto, se houver
-    kw = {"debito": estoque} if mov.tipo == "entrada" else {"credito": estoque}
-    lancar_regra(env, codigo, valor, mov.id, nome=f"{_descricao(codigo)} — {prod.display_name}",
-                 **kw)
+
+# --------------------------------------------------------------------------- venda do PDV
+RECEBIMENTO_PDV = {"dinheiro": "pdv_recebimento_dinheiro", "pix": "pdv_recebimento_pix",
+                   "cartao_credito": "recebimento_cartao_credito", "cartao_debito": "recebimento_cartao_debito",
+                   "boleto": "recebimento_boleto"}
+
+
+def lancar_venda_pdv(env, venda) -> None:
+    """Venda paga do PDV: recebimento por forma contra a receita (e o CMV contra o estoque, pelo custo médio).
+
+    Quando a venda do PDV já vira fatura (``pos.venda.movimento_id``), a receita e o CMV vêm da fatura e este lançamento
+    não se aplica. O cancelamento estorna o lançamento uma vez."""
+    if "movimento_id" in type(venda)._fields:
+        return
+    ref = referencia("pdv_venda", venda.id)
+    if venda.estado == "cancelada":
+        estornar(env, ref)
+        return
+    if venda.estado != "paga" or _existente(env, ref) is not None:
+        return
+    from ..mooduo_fatura import servico as F
+    from .custo import custo_medio
+
+    itens = list(env["pos.venda_item"].search(Filter.eq("venda_id", venda.id), order="sequencia", limit=5000))
+    pagos = list(env["pos.pagamento"].search(Filter.eq("venda_id", venda.id), limit=500))
+    total = _d(venda.total_liquido) or sum((_d(p.valor) for p in pagos), ZERO)
+    base = sum((_d(i.subtotal) for i in itens), ZERO)
+    if total <= 0 or base <= 0 or not pagos:
+        return
+    nome = f"Venda PDV {venda.numero or ''}".strip()
+    partidas, restante = [], total
+    for p in pagos:                                                 # débito: onde o dinheiro entrou
+        valor = _d(p.valor)
+        forma = env["pgto.forma"].browse([p.forma_id])
+        tipo = forma.tipo or "outros"
+        if tipo == "crediario":
+            conta = F.conta_do_parceiro(env, venda.cliente_id, "receber")
+        else:
+            conta = contas(env, RECEBIMENTO_PDV.get(tipo, "recebimento_banco"))[0]
+        partidas.append((conta, valor, ZERO, f"{nome} — {forma.nome}"))
+    for n, i in enumerate(itens):                                   # crédito: receita por item, com o desconto do total rateado
+        receita = restante if n == len(itens) - 1 else (total * _d(i.subtotal) / base).quantize(CENT, ROUND_HALF_UP)
+        restante -= receita
+        partidas.append((F.conta_do_item(env, "venda", i.produto_id), ZERO, receita, f"{nome} — {i.descricao}"))
+        if regras.tipo_sem_estoque(env, i.produto_id):
+            continue
+        custo = (Decimal(str(i.quantidade or 0)) * custo_medio(env, i.produto_id)).quantize(CENT, ROUND_HALF_UP)
+        if custo > 0:
+            cmv = F._conta_do_tipo(env, i.produto_id, "cmv") or F.conta(env, "cmv")
+            est = F._conta_do_tipo(env, i.produto_id, "estoque") or F.conta(env, "estoque")
+            partidas += [(cmv, custo, ZERO, f"Custo {i.descricao}"), (est, ZERO, custo, f"Custo {i.descricao}")]
+    lancar_partidas(env, ref, partidas, narracao=nome, parceiro_id=venda.cliente_id or None)
 
 
 # --------------------------------------------------------------------------- impostos da venda (documento fiscal)
@@ -169,15 +306,26 @@ def _tag(xml: str, nome: str, dentro: str | None = None) -> Decimal:
 def valores_do_xml(xml: str, documento: str) -> dict:
     """Totais do documento autorizado: base (mercadoria/serviço líquido), ICMS, ICMS UF destino, PIS, COFINS, ISS."""
     xml = xml or ""
+    vazio = {"saida": True, "base": ZERO, "icms": ZERO, "difal": ZERO, "pis": ZERO, "cofins": ZERO, "iss": ZERO}
     if documento in ("nfe", "nfce"):
         tot = "ICMSTot"
-        return {"saida": (re.search(r"<tpNF>(\d)</tpNF>", xml) or [None, "1"])[1] == "1"
+        return {**vazio, "saida": (re.search(r"<tpNF>(\d)</tpNF>", xml) or [None, "1"])[1] == "1"
                 and (re.search(r"<finNFe>(\d)</finNFe>", xml) or [None, "1"])[1] in ("1", "2"),
                 "base": _tag(xml, "vProd", tot) - _tag(xml, "vDesc", tot),
                 "icms": _tag(xml, "vICMS", tot), "difal": _tag(xml, "vICMSUFDest", tot),
-                "pis": _tag(xml, "vPIS", tot), "cofins": _tag(xml, "vCOFINS", tot), "iss": ZERO}
-    return {"saida": True, "base": _tag(xml, "vServ") or _tag(xml, "vServPrest"), "icms": ZERO, "difal": ZERO,
-            "pis": ZERO, "cofins": ZERO, "iss": _tag(xml, "vISSQN")}
+                "pis": _tag(xml, "vPIS", tot), "cofins": _tag(xml, "vCOFINS", tot)}
+    if documento == "cte":                                       # frete prestado: ICMS do transporte sobre o valor da prestação
+        normal = (re.search(r"<tpCTe>(\d)</tpCTe>", xml) or [None, "0"])[1] == "0"
+        return {**vazio, "saida": normal, "base": _tag(xml, "vTPrest"), "icms": _tag(xml, "vICMS")}
+    if documento == "nfse_nacional":                             # serviço: ISSQN da nota; sem o valor, alíquota × serviço
+        base = _tag(xml, "vServ")
+        iss = _tag(xml, "vISSQN")
+        if iss <= 0 and base > 0 and re.search(r"<tribISSQN>1</tribISSQN>", xml):
+            m = re.search(r"<pAliq(?:Aplic)?>([\d.]+)</pAliq(?:Aplic)?>", xml)
+            if m:
+                iss = (base * Decimal(m.group(1)) / 100).quantize(CENT, ROUND_HALF_UP)
+        return {**vazio, "base": base, "iss": iss}
+    return {**vazio, "saida": False}
 
 
 def lancar_impostos_venda(env, emitido) -> None:
@@ -207,7 +355,7 @@ def lancar_impostos_venda(env, emitido) -> None:
         valor = _d(valor)
         if valor <= 0:
             continue
-        d, c = regras.contas_da_regra(env, codigo)
+        d, c = contas(env, codigo)
         if d is None or c is None:
             continue
         rotulo = f"{_descricao(codigo)} — {emitido.documento.upper()} {emitido.numero or ''}".strip()
@@ -223,6 +371,8 @@ _ACOES = {
     "fin.sessao_forma": ("criado", lancar_quebra),
     "estoque.movimento": ("criado", lancar_estoque),
     "fiscal.emitido": (None, lancar_impostos_venda),
+    "fin.sessao_caixa": ("criado", lancar_abertura),
+    "pos.venda": (None, lancar_venda_pdv),
 }
 
 

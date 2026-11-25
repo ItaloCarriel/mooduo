@@ -12,6 +12,9 @@ TIPO_PRODUTO_POR_NOTA = {"normal": "00", "uso_consumo": "07", "imobilizado": "08
 
 ESTADOS_NOTA = [("rascunho", "Em conferência dos itens"), ("confirmada", "Confirmada"), ("estornada", "Estornada"),
                 ("cancelada", "Cancelada")]
+MOTIVOS_AJUSTE = [("erro_contagem", "Erro de contagem"), ("perda_quebra", "Perda ou quebra"),
+                  ("vencimento", "Vencimento ou deterioração"), ("roubo_furto", "Roubo ou furto"),
+                  ("consumo_interno", "Consumo interno"), ("sobra", "Sobra")]
 ESTADOS_CONFERENCIA = [("aberta", "Aberta"), ("conferida", "Conferida"), ("devolvida", "Devolvida"),
                        ("estornada", "Estornada"), ("cancelada", "Cancelada")]
 
@@ -50,6 +53,7 @@ class Movimento(_Empresa):
     usuario_id = fields.Many2one("core.user", "Lançado por")
     parceiro_id = fields.Many2one("core.parceiro", "Para quem / de quem")
     motivo = fields.Char("Motivo")
+    motivo_ajuste = fields.Selection(MOTIVOS_AJUSTE, "Motivo do ajuste")
     observacao = fields.Text("Observação")
     criado_em = fields.Datetime("Criado em")
 

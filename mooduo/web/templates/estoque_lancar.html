@@ -29,9 +29,20 @@
         <div class="o-field">
           <label class="o-label" for="f-motivo">Motivo</label>
           <div class="o-field-widget">
-            <select class="o-input" id="f-motivo" name="motivo">
+            <select class="o-input" id="f-motivo" name="motivo" required>
+              <option value="">Escolha o motivo</option>
               {% for v, r in motivos %}<option value="{{ v }}">{{ r }}</option>{% endfor %}
             </select>
+          </div>
+        </div>
+        <div class="o-field">
+          <label class="o-label" for="f-motivo-ajuste">Motivo do ajuste (obrigatório se o motivo for ajuste)</label>
+          <div class="o-field-widget">
+            <select class="o-input" id="f-motivo-ajuste" name="motivo_ajuste">
+              <option value="">—</option>
+              {% for v, r in motivos_ajuste %}<option value="{{ v }}">{{ r }}</option>{% endfor %}
+            </select>
+            <span class="o-help">O motivo define a conta da contabilidade. Perda, vencimento e roubo estornam o crédito de imposto da compra; consumo interno vai para despesa de consumo.</span>
           </div>
         </div>
         <div class="o-field">

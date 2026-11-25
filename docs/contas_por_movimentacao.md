@@ -86,8 +86,13 @@ Regime: *todos*; *simples* = Simples Nacional/MEI; *normal* = Lucro Presumido/Re
 | Compra | Bonificação recebida do fornecedor (`bonificacao_recebida`) | todos | `1.1.02.008.001` ESTOQUE DE MERCADORIA PARA REVENDA | `3.3.03.001.006` BONIFICAÇÃO RECEBIDA | só configurada | Mercadoria recebida sem custo entra no estoque contra receita de bonificação. |
 | Estoque | Ajuste de inventário: sobra (`inventario_sobra`) | todos | `1.1.02.008.001` ESTOQUE DE MERCADORIA PARA REVENDA | `3.3.03.001.007` GANHOS EM INVENTÁRIO DE ESTOQUE | **já lança** | Sobra apurada na contagem aumenta o estoque contra ganho em inventário. |
 | Estoque | Ajuste de inventário: falta (`inventario_falta`) | todos | `5.1.01.001.054` PERDAS E PREJUÍZOS OPERACIONAIS | `1.1.02.008.001` ESTOQUE DE MERCADORIA PARA REVENDA | **já lança** | Falta na contagem é perda operacional (baixa do estoque contra despesa). |
-| Estoque | Perda por quebra, avaria, validade ou furto (`perda_avaria_validade`) | todos | `5.1.01.001.054` PERDAS E PREJUÍZOS OPERACIONAIS | `1.1.02.008.001` ESTOQUE DE MERCADORIA PARA REVENDA | **já lança** | Perda normal é despesa do período (NBC TG 16, item 16); anormal pede análise do contador. |
-| Estoque | Consumo interno de mercadoria (`consumo_interno`) | todos | `5.1.01.001.024` MATERIAL DE USO E CONSUMO | `1.1.02.008.001` ESTOQUE DE MERCADORIA PARA REVENDA | só configurada | Mercadoria usada pela própria empresa sai do estoque para a despesa de uso e consumo. |
+| Estoque | Perda ou quebra de estoque (`perda_avaria_validade`) | todos | `5.1.01.001.054` PERDAS E PREJUÍZOS OPERACIONAIS | `1.1.02.008.001` ESTOQUE DE MERCADORIA PARA REVENDA | **já lança** | Perda normal é despesa do período (NBC TG 16, item 16); anormal pede análise do contador. |
+| Estoque | Perda de estoque por vencimento ou deterioração (`perda_vencimento`) | todos | `5.1.01.001.057` PERDA DE ESTOQUE POR VENCIMENTO OU DETERIORAÇÃO | `1.1.02.008.001` ESTOQUE DE MERCADORIA PARA REVENDA | **já lança** | Mercadoria vencida ou deteriorada sai do estoque pelo custo médio contra despesa de perda. |
+| Estoque | Perda de estoque por roubo ou furto (`perda_roubo_furto`) | todos | `5.1.01.001.058` PERDA DE ESTOQUE POR ROUBO OU FURTO | `1.1.02.008.001` ESTOQUE DE MERCADORIA PARA REVENDA | **já lança** | Mercadoria roubada ou furtada sai do estoque pelo custo médio contra despesa de perda. |
+| Estoque | Estorno do crédito de ICMS da mercadoria perdida (`estorno_credito_icms`) | normal | `5.1.01.001.054` PERDAS E PREJUÍZOS OPERACIONAIS | `1.1.02.007.001` ICMS A RECUPERAR | **já lança** | Perda, vencimento e roubo anulam o crédito de ICMS tomado na entrada (LC 87/96, art. 21, IV). |
+| Estoque | Estorno do crédito de PIS da mercadoria perdida (`estorno_credito_pis`) | real | `5.1.01.001.054` PERDAS E PREJUÍZOS OPERACIONAIS | `1.1.02.007.014` PIS A RECUPERAR | **já lança** | No Lucro Real, a perda também anula o crédito de PIS da entrada (Lei 10.637/02). |
+| Estoque | Estorno do crédito de COFINS da mercadoria perdida (`estorno_credito_cofins`) | real | `5.1.01.001.054` PERDAS E PREJUÍZOS OPERACIONAIS | `1.1.02.007.015` COFINS A RECUPERAR | **já lança** | No Lucro Real, a perda também anula o crédito de COFINS da entrada (Lei 10.833/03). |
+| Estoque | Consumo interno de mercadoria (`consumo_interno`) | todos | `5.1.01.001.024` MATERIAL DE USO E CONSUMO | `1.1.02.008.001` ESTOQUE DE MERCADORIA PARA REVENDA | **já lança** | Mercadoria usada pela própria empresa sai do estoque para a despesa de uso e consumo. |
 | Estoque | Amostra grátis e brinde (`amostra_brinde`) | todos | `5.1.01.001.032` BÔNUS, PRÊMIO E AMOSTRA GRÁTIS | `1.1.02.008.001` ESTOQUE DE MERCADORIA PARA REVENDA | só configurada | Saída sem receita é despesa de marketing; o brinde pode ser indedutível (5.1.05). |
 | Estoque | Transferência para outra filial: saída (`transferencia_filial_saida`) | todos | `1.3.01.001.002` TRANSFERÊNCIA ENTRE FILIAL | `1.1.02.008.001` ESTOQUE DE MERCADORIA PARA REVENDA | só configurada | Mercadoria em trânsito entre CNPJs: crédito a receber da filial, sem resultado. |
 | Estoque | Transferência de outra filial: entrada (`transferencia_filial_entrada`) | todos | `1.1.02.008.001` ESTOQUE DE MERCADORIA PARA REVENDA | `2.3.01.001.002` TRANSFERÊNCIA ENTRE FILIAL - PASSIVA | só configurada | Entrada em estoque contra a obrigação com a filial remetente, sem resultado. |
@@ -97,8 +102,8 @@ Regime: *todos*; *simples* = Simples Nacional/MEI; *normal* = Lucro Presumido/Re
 | Financeiro | Recebimento por PIX (`recebimento_pix`) | todos | `1.1.01.002.001` BANCO (conta do banco/diário, criada no primeiro uso) | `1.1.02.001.001` CLIENTES (conta individual do cliente, criada no primeiro uso) | **já lança** | PIX cai direto na conta bancária: baixa Clientes contra o banco. |
 | Financeiro | Recebimento de boleto (`recebimento_boleto`) | todos | `1.1.01.002.001` BANCO (conta do banco/diário, criada no primeiro uso) | `1.1.02.001.001` CLIENTES (conta individual do cliente, criada no primeiro uso) | **já lança** | Liquidação do boleto baixa Clientes contra o banco. |
 | Financeiro | Tarifa de cobrança de boleto (`tarifa_boleto`) | todos | `5.1.04.001.005` TARIFA COBRANÇA DE BOLETOS | `1.1.01.002.001` BANCO (conta do banco/diário, criada no primeiro uso) | só configurada | Custo de cobrança é despesa financeira. |
-| Financeiro | Venda no cartão de crédito (a receber da operadora) (`recebimento_cartao_credito`) | todos | `1.1.02.002.001` CARTÕES DE CRÉDITO A RECEBER (OPERADORAS) | `1.1.02.001.001` CLIENTES (conta individual do cliente, criada no primeiro uso) | só configurada | O direito passa a ser contra a operadora até o repasse (conciliação do cartão). |
-| Financeiro | Venda no cartão de débito (a receber da operadora) (`recebimento_cartao_debito`) | todos | `1.1.02.002.002` CARTÕES DE DÉBITO A RECEBER (OPERADORAS) | `1.1.02.001.001` CLIENTES (conta individual do cliente, criada no primeiro uso) | só configurada | Idem, com repasse em D+1. |
+| Financeiro | Venda no cartão de crédito (a receber da operadora) (`recebimento_cartao_credito`) | todos | `1.1.02.002.001` CARTÕES DE CRÉDITO A RECEBER (OPERADORAS) | `1.1.02.001.001` CLIENTES (conta individual do cliente, criada no primeiro uso) | **já lança** | O direito passa a ser contra a operadora até o repasse (conciliação do cartão). |
+| Financeiro | Venda no cartão de débito (a receber da operadora) (`recebimento_cartao_debito`) | todos | `1.1.02.002.002` CARTÕES DE DÉBITO A RECEBER (OPERADORAS) | `1.1.02.001.001` CLIENTES (conta individual do cliente, criada no primeiro uso) | **já lança** | Idem, com repasse em D+1. |
 | Financeiro | Repasse da operadora (crédito) (`repasse_cartao_credito`) | todos | `1.1.01.002.001` BANCO (conta do banco/diário, criada no primeiro uso) | `1.1.02.002.001` CARTÕES DE CRÉDITO A RECEBER (OPERADORAS) | só configurada | O depósito da operadora baixa o a receber. |
 | Financeiro | Repasse da operadora (débito) (`repasse_cartao_debito`) | todos | `1.1.01.002.001` BANCO (conta do banco/diário, criada no primeiro uso) | `1.1.02.002.002` CARTÕES DE DÉBITO A RECEBER (OPERADORAS) | só configurada | O depósito da operadora baixa o a receber. |
 | Financeiro | Taxa da operadora (crédito) (`taxa_cartao_credito`) | todos | `5.1.04.001.006` ENCARGO S/ CARTÃO DE CRÉDITO | `1.1.02.002.001` CARTÕES DE CRÉDITO A RECEBER (OPERADORAS) | só configurada | O MDR é despesa financeira e reduz o a receber da operadora. |
@@ -119,8 +124,9 @@ Regime: *todos*; *simples* = Simples Nacional/MEI; *normal* = Lucro Presumido/Re
 | Financeiro | Depósito do caixa no banco (`deposito_caixa_banco`) | todos | `1.1.01.002.001` BANCO (conta do banco/diário, criada no primeiro uso) | `1.1.01.001.001` CAIXA GERAL | só configurada | Transferência entre disponibilidades, sem resultado. |
 | Caixa do PDV | Suprimento e fundo de troco (`pdv_suprimento`) | todos | `1.1.01.001.002` CAIXA DO PDV (GAVETA) | `1.1.01.001.001` CAIXA GERAL | **já lança** | Dinheiro que sai do caixa geral para a gaveta, sem resultado. |
 | Caixa do PDV | Sangria (`pdv_sangria`) | todos | `1.1.01.001.001` CAIXA GERAL | `1.1.01.001.002` CAIXA DO PDV (GAVETA) | **já lança** | Dinheiro que sai da gaveta para o caixa geral (ou cofre), sem resultado. |
-| Caixa do PDV | Venda recebida em dinheiro no PDV (`pdv_recebimento_dinheiro`) | todos | `1.1.01.001.002` CAIXA DO PDV (GAVETA) | `1.1.02.001.001` CLIENTES (conta individual do cliente, criada no primeiro uso) | só configurada | A venda nasce em Clientes; o dinheiro da gaveta baixa o a receber. |
-| Caixa do PDV | Venda recebida por PIX no PDV (`pdv_recebimento_pix`) | todos | `1.1.01.002.001` BANCO (conta do banco/diário, criada no primeiro uso) | `1.1.02.001.001` CLIENTES (conta individual do cliente, criada no primeiro uso) | só configurada | PIX cai no banco e baixa Clientes. |
+| Caixa do PDV | Venda recebida em dinheiro no PDV (`pdv_recebimento_dinheiro`) | todos | `1.1.01.001.002` CAIXA DO PDV (GAVETA) | `1.1.02.001.001` CLIENTES (conta individual do cliente, criada no primeiro uso) | **já lança** | Venda do PDV sem fatura: o dinheiro da gaveta entra contra a receita (e o CMV baixa o estoque). |
+| Caixa do PDV | Venda recebida por PIX no PDV (`pdv_recebimento_pix`) | todos | `1.1.01.002.001` BANCO (conta do banco/diário, criada no primeiro uso) | `1.1.02.001.001` CLIENTES (conta individual do cliente, criada no primeiro uso) | **já lança** | Venda do PDV sem fatura: o PIX entra no banco contra a receita. |
+| Caixa do PDV | Recolhimento do caixa no fechamento (`pdv_recolhimento_fechamento`) | todos | `1.1.01.001.001` CAIXA GERAL | `1.1.01.001.002` CAIXA DO PDV (GAVETA) | **já lança** | O dinheiro contado na gaveta volta ao caixa geral ao fechar; a gaveta zera, sem resultado. |
 | Caixa do PDV | Quebra de caixa: falta (`pdv_quebra_falta`) | todos | `5.1.01.001.056` QUEBRA DE CAIXA (DIFERENÇA NEGATIVA) | `1.1.01.001.002` CAIXA DO PDV (GAVETA) | **já lança** | Diferença negativa na conferência do fechamento é despesa operacional. |
 | Caixa do PDV | Quebra de caixa: sobra (`pdv_quebra_sobra`) | todos | `1.1.01.001.002` CAIXA DO PDV (GAVETA) | `3.3.03.001.008` SOBRA DE CAIXA | **já lança** | Diferença positiva na conferência do fechamento é receita eventual. |
 | Folha e despesas | Salários (`salario`) | todos | `5.1.02.001.002` SALÁRIO | `2.1.01.006.001` SALÁRIOS A PAGAR | só configurada | Despesa de pessoal por competência. Não há módulo de folha: conta só configurada. |
@@ -135,27 +141,55 @@ Regime: *todos*; *simples* = Simples Nacional/MEI; *normal* = Lucro Presumido/Re
 | Folha e despesas | Internet e telefone (`internet_telefone`) | todos | `5.1.01.001.003` INTERNET E TELEFONE | `2.1.01.002.006` INTERNET A PAGAR | só configurada | Despesa administrativa por competência. |
 | Folha e despesas | Depreciação (`depreciacao`) | todos | `5.1.01.001.051` DEPRECIAÇÃO | `1.2.1.004.003` (-) DEPRECIAÇÃO DE MÁQUINAS E EQUIPAMENTOS | só configurada | Perda de valor do imobilizado, contra a depreciação acumulada. |
 
-## Onde cada regra lança e o que ainda falta
+## Auditoria: movimento do sistema × lançamento contábil
 
 Lançamentos automáticos ficam em `mooduo_financeiro/lancamentos_auto.py`: um lançamento contábil por documento, com
-origem `regra_contabil` e referência `auto:<regra>:<documento>`. A referência impede lançar duas vezes. Nada é refeito
-para movimentos anteriores ao código.
+origem `regra_contabil` e referência `auto:<regra>:<documento>`. A referência impede lançar duas vezes e o cancelamento
+estorna uma vez. Nada é refeito para movimentos anteriores ao código. Se um lançamento não fecha ou falta conta no plano,
+nada é gravado e o log avisa (a venda, o fechamento ou a emissão seguem).
 
-| Movimentação | Onde lança | Observação |
+### Estoque
+| Movimento | Lançamento | Situação |
 |---|---|---|
-| Suprimento e sangria do PDV | ao gravar o movimento de caixa | caixa geral ↔ caixa do PDV |
-| Quebra de caixa (falta/sobra) | no fechamento, conferência do dinheiro | cartão e PIX se conciliam, não são quebra |
-| Ajuste de inventário e perda | lançamento manual de estoque (motivo ajuste/perda) | pelo custo do produto e no estoque do tipo; tipo sem estoque não lança |
-| ICMS, PIS, COFINS, ISS e DIFAL da venda | documento fiscal de saída autorizado em produção | PIS/COFINS da nota ou pela alíquota do regime (Presumido 0,65/3; Real 1,65/7,6); Simples só DIFAL; cancelamento estorna |
+| NF-e de entrada confirmada | fatura de fornecedor: estoque (ou despesa) contra fornecedor, créditos de ICMS e de PIS/COFINS pelo regime | lança (se a fatura foi adiada, lança ao gerar a fatura) |
+| Estorno da NF-e de entrada | estorna a fatura | lança |
+| Venda faturada, devolução, comanda do restaurante | receita, CMV pelo custo médio e estoque | lança; o **estoque físico não baixa** nesses fluxos (só o PDV e a OS baixam) |
+| Venda no PDV e cancelamento | recebimento por forma contra receita, CMV pelo custo médio; cancelamento estorna | lança (venda do PDV sem fatura) |
+| Ordem de serviço: receber e estornar | fatura com receita de peça e de serviço, CMV da peça; baixa e devolução física | lança |
+| Ajuste manual: erro de contagem, perda ou quebra, vencimento, roubo ou furto, consumo interno, sobra | pelo custo médio; perda, vencimento e roubo estornam o crédito de ICMS (e PIS/COFINS no Lucro Real) | lança |
+| Entrada manual "compra" ou "devolução" e saída manual "entrega" | sem contrapartida definida (fornecedor, cliente) | **pendente** |
+| Transferência entre depósitos ou filiais | — | não existe fluxo |
 
-| Pendente | Motivo |
-|---|---|
-| ICMS-ST e IPI da venda | são cobrados do cliente “por fora”: precisam entrar no total a receber da fatura, que hoje não os inclui |
-| DAS do Simples | não há alíquota efetiva do DAS configurada |
-| Apuração mensal e pagamento de ICMS, PIS, COFINS, ISS e DAS | não há tela nem evento de apuração ou de guia paga |
-| Recebimento da venda do PDV (dinheiro, PIX, cartão) | a venda do PDV virando fatura e a baixa por forma estão em desenvolvimento na branch do PDV; lançar aqui duplicaria |
-| Repasse, taxa e antecipação de cartão | não há conciliação com a operadora |
-| Tarifas, IOF, rendimentos, adiantamentos, depósito do caixa no banco | não há extrato bancário nem tela para esses movimentos |
-| Consumo interno, brinde, transferência entre filiais | o estoque manual não tem esses motivos nem fluxo de transferência |
-| Frete cobrado, desconto incondicional na nota, bonificação | o valor vem embutido no líquido da fatura; não há campo separado |
-| Folha de pagamento | não há módulo de folha |
+### Caixa
+| Movimento | Lançamento | Situação |
+|---|---|---|
+| Abertura do caixa (fundo de troco) | caixa geral → gaveta | lança |
+| Suprimento e sangria | caixa geral ↔ gaveta | lança |
+| Quebra (falta ou sobra) no fechamento | despesa ou receita contra a gaveta | lança |
+| Recolhimento no fechamento | gaveta → caixa geral (a gaveta zera) | lança |
+| Venda no PDV (dinheiro, PIX, cartão, crediário) | caixa/banco/operadora/cliente contra receita | lança |
+| Baixa de título a receber e a pagar | caixa ou banco contra clientes ou fornecedores | lança (já existia) |
+| Recebimento posterior do crediário do PDV | título criado sem partidas | **pendente** (resolvido quando a venda do PDV virar fatura) |
+| Repasse, taxa e antecipação do cartão | — | **pendente**: sem conciliação com a operadora |
+| Tarifas, IOF, rendimentos, adiantamentos, depósito no banco | — | **pendente**: sem extrato bancário |
+
+### Fiscal e serviço
+| Movimento | Lançamento | Situação |
+|---|---|---|
+| NF-e e NFC-e de saída autorizadas (produção) | ICMS, PIS/COFINS (da nota ou da alíquota do regime) e DIFAL | lança; cancelamento estorna |
+| NFS-e Nacional autorizada (produção) | ISSQN (da nota ou alíquota × serviço) e PIS/COFINS pelo regime | lança; cancelamento estorna |
+| CT-e autorizado (frete prestado) | ICMS do frete e PIS/COFINS pelo regime; a receita do frete vem da fatura | lança |
+| MDF-e, CIOT, inutilização, carta de correção | sem valor | não lançam (documento auxiliar) |
+| Simples Nacional | só o DIFAL; o resto vai no DAS | DAS **pendente**: sem alíquota efetiva configurada |
+| ICMS-ST e IPI da venda | cobrados por fora do total da fatura | **pendente** |
+| Apuração e pagamento mensal dos impostos | — | **pendente**: sem tela nem evento |
+| Folha de pagamento | — | **pendente**: sem módulo |
+
+### Frete e peça
+* **Frete prestado:** a receita está na fatura do frete e o ICMS do CT-e agora lança; MDF-e e CIOT não têm valor contábil próprio.
+  O pagamento ao motorista (CIOT) não tem fluxo no sistema.
+* **Frete na compra:** entra no custo da mercadoria pelo rateio da NF-e de entrada; não precisa de lançamento próprio.
+* **Frete cobrado na venda:** se o frete é um item da fatura, a receita cai na conta do tipo do item. Sem item separado fica
+  embutido na venda: aí o que falta é relatório, não contabilidade.
+* **Peça:** na OS a peça é item de produto: receita de mercadoria, CMV e estoque pelo custo médio; o serviço usa a receita de
+  serviço. As contas já separam peça e serviço, então não há lançamento próprio a criar.

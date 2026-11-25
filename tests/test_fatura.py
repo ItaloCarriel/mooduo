@@ -280,12 +280,23 @@ def test_baixa_parcial_desconta_do_residual_e_so_fecha_quando_zera(make_env):
         contra = env["fin.movimento_linha"].browse([contra.id])
         assert F.residual_da_linha(env, contra) == D("100.00") and not contra.pagamento_id     # sobrou 100 em aberto
         assert F.contas_em_aberto(env)["receber"]["total"] == D("100.00")
-        with pytest.raises(F.FaturaErro, match="conta da diferença"):             # a mais pede a conta de juros/multa
+        _sem_contas_padrao_da_baixa(env)
+        with pytest.raises(F.FaturaErro, match="conta da diferença"):             # vazio: a mais pede a conta de juros/multa
             F.pagar_ou_receber(env, contra.id, dia.id, valor=D("101"))
         F.pagar_ou_receber(env, contra.id, dia.id)                                              # o resto
         contra = env["fin.movimento_linha"].browse([contra.id])
         assert F.residual_da_linha(env, contra) == D("0") and contra.pagamento_id
         assert all(p.situacao == "paga" for p in env["fin.parcela"].search(Filter.eq("movimento_id", fat.id)))
+
+
+
+def _sem_contas_padrao_da_baixa(env):
+    """As contas da diferença na baixa vêm preenchidas por padrão; aqui o teste quer o campo vazio."""
+    from mooduo.addons.mooduo_financeiro.regras_contabeis import CONFIG_FINANCEIRO
+
+    for r in env["settings.value"].search(Filter.and_(Filter.in_("key", [k for k, _r, _l in CONFIG_FINANCEIRO]),
+                                                      Filter.eq("company_id", env.company_id))):
+        r.write({"value": None})
 
 
 def _fatura_a_receber(env, codigo, preco="150"):
@@ -300,6 +311,7 @@ def _fatura_a_receber(env, codigo, preco="150"):
 
 def test_pagar_a_mais_lanca_a_diferenca_na_conta_de_despesa_e_a_menos_pode_virar_desconto(make_env):
     with make_env("A") as env:
+        _sem_contas_padrao_da_baixa(env)
         dia = F.diarios_de_pagamento(env)[0]
         despesa = list(env["fin.conta"].search(Filter.eq("tipo", "expense"), limit=1))[0]
         receita = list(env["fin.conta"].search(Filter.eq("tipo", "income"), limit=1))[0]

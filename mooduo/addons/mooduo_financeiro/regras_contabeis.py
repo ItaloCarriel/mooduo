@@ -608,12 +608,53 @@ def tipo_sem_estoque(env, produto_id) -> bool:
 
 
 # --------------------------------------------------------------------------- subida do sistema, empresa nova e plano
+# Configurações › Financeiro › Diferença na baixa: chave, regra e lado da conta que vem preenchida por padrão.
+# Juros e multa caem na mesma conta da baixa (a janela de pagamento não separa um do outro); as contas próprias de multa
+# (5.1.04.001.008 e 3.4.01.001.006) ficam nas regras multa_paga e multa_recebida e podem ser escolhidas na hora.
+CONFIG_FINANCEIRO = (
+    ("financeiro.conta_juros_pagos", "juros_pagos", "debito"),
+    ("financeiro.conta_juros_recebidos", "juros_recebidos", "credito"),
+    ("financeiro.conta_desconto_concedido", "desconto_concedido_baixa", "debito"),
+    ("financeiro.conta_desconto_obtido", "desconto_obtido_baixa", "credito"),
+)
+
+
+def semear_configuracoes(env) -> int:
+    """Preenche as contas da diferença na baixa que a empresa ainda não tem (nem herda da matriz). Nunca troca valor."""
+    if env.company_id is None:
+        return 0
+    try:
+        from mooduo.addons.mooduo_settings.models import definition, get_values_info
+
+        defs = {k: definition(k) for k, _r, _l in CONFIG_FINANCEIRO}
+    except Exception:  # noqa: BLE001 — módulo de configurações ausente ou sem as chaves do financeiro
+        return 0
+    feitas = 0
+    with env.acesso.sistema():
+        info = get_values_info(env, list(defs))
+        for chave, codigo, lado in CONFIG_FINANCEIRO:
+            if info[chave]["value"] not in (None, ""):
+                continue                                       # já escolhida aqui ou herdada da matriz
+            conta = conta_da_regra(env, codigo, lado)
+            if conta is None:
+                continue
+            valor = defs[chave].parse(str(conta.id))
+            antiga = [r for r in env["settings.value"].search(Filter.and_(
+                Filter.eq("key", chave), Filter.eq("company_id", env.company_id)), limit=5) if not r.deleted_at]
+            if antiga:
+                antiga[0].write({"value": valor})
+            else:
+                env["settings.value"].create({"key": chave, "value": valor, "company_id": env.company_id})
+            feitas += 1
+    return feitas
+
+
 def garantir(conn) -> dict:
     """Idempotente: contas novas no plano, regras de cada empresa e contas dos tipos de produto."""
     from mooduo.db import env_transaction
 
     ids = [r[0] for r in conn.execute("SELECT id FROM core_company").fetchall()]
-    feito = {"empresas": 0, "regras": 0, "tipos": 0}
+    feito = {"empresas": 0, "regras": 0, "tipos": 0, "configuracoes": 0}
     if not ids:
         return feito
     try:
@@ -625,8 +666,24 @@ def garantir(conn) -> dict:
             feito["tipos"] = semear_tipos(env)
     except Exception:  # noqa: BLE001 — a subida não pode cair por causa deste padrão
         log.warning("regras contábeis padrão não aplicadas", exc_info=True)
+    for cid in _matrizes_primeiro(conn, ids):
+        try:
+            with env_transaction(conn, user_id=None, company_id=cid, company_ids=ids) as env:
+                feito["configuracoes"] += semear_configuracoes(env)
+        except Exception:  # noqa: BLE001
+            log.warning("contas padrão da baixa não gravadas para a empresa %s", cid, exc_info=True)
     log.info("regras contábeis conferidas: %s", feito)
     return feito
+
+
+def _matrizes_primeiro(conn, ids: list) -> list:
+    """A matriz antes da filial: a filial herda a conta da matriz em vez de ganhar uma cópia própria."""
+    try:
+        from mooduo.addons.mooduo_settings.models import ancestors
+
+        return sorted(ids, key=lambda c: len(ancestors(conn, c)))
+    except Exception:  # noqa: BLE001
+        return list(ids)
 
 
 def _empresa_nova(records, action) -> None:
@@ -644,6 +701,7 @@ def _empresa_nova(records, action) -> None:
             with env.conn.transaction():
                 e2.apply_db_context()
                 semear_empresa(e2)
+                semear_configuracoes(e2)
         except Exception:  # noqa: BLE001 — se falhar aqui, a primeira movimentação semeia (regra() é preguiçosa)
             log.warning("regras contábeis da empresa nova não gravadas agora", exc_info=True)
         finally:
@@ -658,3 +716,4 @@ def instalar_hooks() -> None:
 
 
 instalar_hooks()
+

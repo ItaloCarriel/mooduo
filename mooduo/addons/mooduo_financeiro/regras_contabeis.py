@@ -146,19 +146,19 @@ REGRAS: tuple[Regra, ...] = (
           FORNECEDORES, A, "A provisão vira conta a pagar ao beneficiário, sem passar de novo pelo resultado."),
     # ---- Impostos sobre a venda
     Regra("icms_venda", "Impostos sobre a venda", "ICMS próprio da venda", "normal", "3.2.03.001.004",
-          "2.1.01.005.001", C, "Imposto sobre a venda deduz a receita bruta; o saldo vai para ICMS a recolher (apuração mensal)."),
+          "2.1.01.005.001", A, "Imposto sobre a venda deduz a receita bruta; o saldo vai para ICMS a recolher (apuração mensal)."),
     Regra("icms_st_venda", "Impostos sobre a venda", "ICMS-ST retido como substituto tributário", "normal", CLIENTES,
           "2.1.01.005.003", C, "O ST é cobrado do cliente por conta do Estado: passivo, não receita nem despesa."),
-    Regra("pis_venda", "Impostos sobre a venda", "PIS sobre a venda", "normal", "3.2.03.001.002", "2.1.01.005.006", C,
+    Regra("pis_venda", "Impostos sobre a venda", "PIS sobre a venda", "normal", "3.2.03.001.002", "2.1.01.005.006", A,
           "Dedução da receita; PIS a recolher na apuração mensal (cumulativo no Presumido, não cumulativo no Real)."),
     Regra("cofins_venda", "Impostos sobre a venda", "COFINS sobre a venda", "normal", "3.2.03.001.003",
-          "2.1.01.005.008", C, "Dedução da receita; COFINS a recolher na apuração mensal."),
+          "2.1.01.005.008", A, "Dedução da receita; COFINS a recolher na apuração mensal."),
     Regra("ipi_venda", "Impostos sobre a venda", "IPI destacado na venda", "normal", CLIENTES, "2.1.01.005.015", C,
           "IPI é cobrado do cliente e repassado à União: não compõe a receita."),
     Regra("issqn_venda", "Impostos sobre a venda", "ISSQN da prestação de serviço", "normal", "3.2.03.001.001",
-          "2.1.01.005.013", C, "Dedução da receita de serviço; ISSQN a recolher ao município."),
+          "2.1.01.005.013", A, "Dedução da receita de serviço; ISSQN a recolher ao município."),
     Regra("difal_venda", "Impostos sobre a venda", "DIFAL na venda interestadual a consumidor final", "todos",
-          "5.1.03.002.002", "2.1.01.005.004", C,
+          "5.1.03.002.002", "2.1.01.005.004", A,
           "Diferencial de alíquota devido ao Estado de destino; vale também para o Simples (fora do DAS)."),
     Regra("das_venda", "Impostos sobre a venda", "DAS do Simples Nacional sobre a receita", "simples",
           "3.2.03.001.007", "2.1.01.005.017", C,
@@ -233,12 +233,12 @@ REGRAS: tuple[Regra, ...] = (
     Regra("bonificacao_recebida", "Compra", "Bonificação recebida do fornecedor", "todos", ESTOQUE, "3.3.03.001.006", C,
           "Mercadoria recebida sem custo entra no estoque contra receita de bonificação."),
     # ---- Estoque
-    Regra("inventario_sobra", "Estoque", "Ajuste de inventário: sobra", "todos", ESTOQUE, "3.3.03.001.007", C,
+    Regra("inventario_sobra", "Estoque", "Ajuste de inventário: sobra", "todos", ESTOQUE, "3.3.03.001.007", A,
           "Sobra apurada na contagem aumenta o estoque contra ganho em inventário."),
-    Regra("inventario_falta", "Estoque", "Ajuste de inventário: falta", "todos", "5.1.01.001.054", ESTOQUE, C,
+    Regra("inventario_falta", "Estoque", "Ajuste de inventário: falta", "todos", "5.1.01.001.054", ESTOQUE, A,
           "Falta na contagem é perda operacional (baixa do estoque contra despesa)."),
     Regra("perda_avaria_validade", "Estoque", "Perda por quebra, avaria, validade ou furto", "todos", "5.1.01.001.054",
-          ESTOQUE, C, "Perda normal é despesa do período (NBC TG 16, item 16); anormal pede análise do contador."),
+          ESTOQUE, A, "Perda normal é despesa do período (NBC TG 16, item 16); anormal pede análise do contador."),
     Regra("consumo_interno", "Estoque", "Consumo interno de mercadoria", "todos", "5.1.01.001.024", ESTOQUE, C,
           "Mercadoria usada pela própria empresa sai do estoque para a despesa de uso e consumo."),
     Regra("amostra_brinde", "Estoque", "Amostra grátis e brinde", "todos", "5.1.01.001.032", ESTOQUE, C,
@@ -300,17 +300,17 @@ REGRAS: tuple[Regra, ...] = (
     Regra("deposito_caixa_banco", "Financeiro", "Depósito do caixa no banco", "todos", BANCO, CAIXA, C,
           "Transferência entre disponibilidades, sem resultado."),
     # ---- Caixa do PDV
-    Regra("pdv_suprimento", "Caixa do PDV", "Suprimento e fundo de troco", "todos", CAIXA_PDV, CAIXA, C,
+    Regra("pdv_suprimento", "Caixa do PDV", "Suprimento e fundo de troco", "todos", CAIXA_PDV, CAIXA, A,
           "Dinheiro que sai do caixa geral para a gaveta, sem resultado."),
-    Regra("pdv_sangria", "Caixa do PDV", "Sangria", "todos", CAIXA, CAIXA_PDV, C,
+    Regra("pdv_sangria", "Caixa do PDV", "Sangria", "todos", CAIXA, CAIXA_PDV, A,
           "Dinheiro que sai da gaveta para o caixa geral (ou cofre), sem resultado."),
     Regra("pdv_recebimento_dinheiro", "Caixa do PDV", "Venda recebida em dinheiro no PDV", "todos", CAIXA_PDV,
           CLIENTES, C, "A venda nasce em Clientes; o dinheiro da gaveta baixa o a receber."),
     Regra("pdv_recebimento_pix", "Caixa do PDV", "Venda recebida por PIX no PDV", "todos", BANCO, CLIENTES, C,
           "PIX cai no banco e baixa Clientes."),
-    Regra("pdv_quebra_falta", "Caixa do PDV", "Quebra de caixa: falta", "todos", "5.1.01.001.056", CAIXA_PDV, C,
+    Regra("pdv_quebra_falta", "Caixa do PDV", "Quebra de caixa: falta", "todos", "5.1.01.001.056", CAIXA_PDV, A,
           "Diferença negativa na conferência do fechamento é despesa operacional."),
-    Regra("pdv_quebra_sobra", "Caixa do PDV", "Quebra de caixa: sobra", "todos", CAIXA_PDV, "3.3.03.001.008", C,
+    Regra("pdv_quebra_sobra", "Caixa do PDV", "Quebra de caixa: sobra", "todos", CAIXA_PDV, "3.3.03.001.008", A,
           "Diferença positiva na conferência do fechamento é receita eventual."),
     # ---- Pessoal e despesas
     Regra("salario", "Folha e despesas", "Salários", "todos", "5.1.02.001.002", "2.1.01.006.001", C,
@@ -484,8 +484,13 @@ def semear_empresa(env) -> int:
         return 0
     with env.acesso.sistema():
         garantir_contas(env)
-        existentes = {(r.codigo, r.regime) for r in env["fin.regra_contabil"].search(
+        gravadas = {(r.codigo, r.regime): r for r in env["fin.regra_contabil"].search(
             Filter.eq("company_id", env.company_id), limit=10000) if not r.deleted_at}
+        existentes = set(gravadas)
+        catalogo = {(r.codigo, r.regime): r.lancamento for r in REGRAS}
+        for chave, rec in gravadas.items():           # "já lança"/"só configurada" acompanha o código; contas não mudam
+            if chave in catalogo and rec.lancamento != catalogo[chave]:
+                rec.write({"lancamento": catalogo[chave]})
         novas = []
         for ordem, r in enumerate(REGRAS, start=1):
             if (r.codigo, r.regime) in existentes:
@@ -717,3 +722,5 @@ def instalar_hooks() -> None:
 
 instalar_hooks()
 
+
+from . import lancamentos_auto  # noqa: E402,F401  (registra o gancho dos lançamentos das regras)

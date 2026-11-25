@@ -42,13 +42,13 @@ Regime: *todos*; *simples* = Simples Nacional/MEI; *normal* = Lucro Presumido/Re
 | Venda | Comissão de vendedor (provisão) (`comissao_venda`) | todos | `4.2.01.001.001` DESPESA COMISSAO | `2.1.04.001.001` PROVISAO COMISSAO DE VENDAS | **já lança** | Despesa reconhecida na venda (competência), com provisão a pagar ao vendedor. |
 | Venda | Comissão de comprador (provisão) (`comissao_compra`) | todos | `4.2.01.001.001` DESPESA COMISSAO | `2.1.04.001.002` PROVISAO COMISSAO DE COMPRAS | **já lança** | Despesa de comissão sobre compra, provisionada até o pagamento. |
 | Venda | Fatura de comissão: baixa da provisão (`comissao_pagamento`) | todos | `2.1.04.001.001` PROVISAO COMISSAO DE VENDAS | `2.1.01.002.003` DUPLICATA A PAGAR | **já lança** | A provisão vira conta a pagar ao beneficiário, sem passar de novo pelo resultado. |
-| Impostos sobre a venda | ICMS próprio da venda (`icms_venda`) | normal | `3.2.03.001.004` (-) ICMS | `2.1.01.005.001` ICMS APURAÇÃO MENSAL A RECOLHER | só configurada | Imposto sobre a venda deduz a receita bruta; o saldo vai para ICMS a recolher (apuração mensal). |
+| Impostos sobre a venda | ICMS próprio da venda (`icms_venda`) | normal | `3.2.03.001.004` (-) ICMS | `2.1.01.005.001` ICMS APURAÇÃO MENSAL A RECOLHER | **já lança** | Imposto sobre a venda deduz a receita bruta; o saldo vai para ICMS a recolher (apuração mensal). |
 | Impostos sobre a venda | ICMS-ST retido como substituto tributário (`icms_st_venda`) | normal | `1.1.02.001.001` CLIENTES (conta individual do cliente, criada no primeiro uso) | `2.1.01.005.003` ICMS SUBSTITUIÇÃO TRIBUTÁRIA A RECOLHER | só configurada | O ST é cobrado do cliente por conta do Estado: passivo, não receita nem despesa. |
-| Impostos sobre a venda | PIS sobre a venda (`pis_venda`) | normal | `3.2.03.001.002` (-) PIS | `2.1.01.005.006` PIS APURAÇÃO MENSAL A RECOLHER | só configurada | Dedução da receita; PIS a recolher na apuração mensal (cumulativo no Presumido, não cumulativo no Real). |
-| Impostos sobre a venda | COFINS sobre a venda (`cofins_venda`) | normal | `3.2.03.001.003` (-) COFINS | `2.1.01.005.008` COFINS APURAÇÃO MENSAL A RECOLHER | só configurada | Dedução da receita; COFINS a recolher na apuração mensal. |
+| Impostos sobre a venda | PIS sobre a venda (`pis_venda`) | normal | `3.2.03.001.002` (-) PIS | `2.1.01.005.006` PIS APURAÇÃO MENSAL A RECOLHER | **já lança** | Dedução da receita; PIS a recolher na apuração mensal (cumulativo no Presumido, não cumulativo no Real). |
+| Impostos sobre a venda | COFINS sobre a venda (`cofins_venda`) | normal | `3.2.03.001.003` (-) COFINS | `2.1.01.005.008` COFINS APURAÇÃO MENSAL A RECOLHER | **já lança** | Dedução da receita; COFINS a recolher na apuração mensal. |
 | Impostos sobre a venda | IPI destacado na venda (`ipi_venda`) | normal | `1.1.02.001.001` CLIENTES (conta individual do cliente, criada no primeiro uso) | `2.1.01.005.015` IPI A RECOLHER | só configurada | IPI é cobrado do cliente e repassado à União: não compõe a receita. |
-| Impostos sobre a venda | ISSQN da prestação de serviço (`issqn_venda`) | normal | `3.2.03.001.001` (-) ISSQN | `2.1.01.005.013` ISSQN A RECOLHER | só configurada | Dedução da receita de serviço; ISSQN a recolher ao município. |
-| Impostos sobre a venda | DIFAL na venda interestadual a consumidor final (`difal_venda`) | todos | `5.1.03.002.002` ICMS DIFAL SOBRE VENDA | `2.1.01.005.004` ICMS DIFERENCIAL DE ALÍQUOTA A RECOLHER | só configurada | Diferencial de alíquota devido ao Estado de destino; vale também para o Simples (fora do DAS). |
+| Impostos sobre a venda | ISSQN da prestação de serviço (`issqn_venda`) | normal | `3.2.03.001.001` (-) ISSQN | `2.1.01.005.013` ISSQN A RECOLHER | **já lança** | Dedução da receita de serviço; ISSQN a recolher ao município. |
+| Impostos sobre a venda | DIFAL na venda interestadual a consumidor final (`difal_venda`) | todos | `5.1.03.002.002` ICMS DIFAL SOBRE VENDA | `2.1.01.005.004` ICMS DIFERENCIAL DE ALÍQUOTA A RECOLHER | **já lança** | Diferencial de alíquota devido ao Estado de destino; vale também para o Simples (fora do DAS). |
 | Impostos sobre a venda | DAS do Simples Nacional sobre a receita (`das_venda`) | simples | `3.2.03.001.007` (-) SIMPLES NACIONAL (DAS) | `2.1.01.005.017` SIMPLES NACIONAL (DAS) A RECOLHER | só configurada | No Simples há um só imposto (DAS) sobre a receita: sem ICMS, PIS e COFINS separados nem créditos. |
 | Impostos sobre a venda | Provisão de IRPJ (`irpj_provisao`) | normal | `5.1.03.001.006` IMPOSTO DE RENDA - IRPJ | `2.1.01.005.010` IRPJ APURAÇÃO TRIMESTRAL A RECOLHER | só configurada | Imposto sobre o lucro: despesa do período com a provisão trimestral a recolher. |
 | Impostos sobre a venda | Provisão de CSLL (`csll_provisao`) | normal | `5.1.03.001.007` CONTRIBUIÇÃO SOCIAL - CSLL | `2.1.01.005.012` CSLL APURAÇÃO TRIMESTRAL A RECOLHER | só configurada | Contribuição sobre o lucro: despesa do período com a provisão trimestral a recolher. |
@@ -84,9 +84,9 @@ Regime: *todos*; *simples* = Simples Nacional/MEI; *normal* = Lucro Presumido/Re
 | Compra | Devolução de compra ao fornecedor (`devolucao_compra`) | todos | `2.1.01.002.003` DUPLICATA A PAGAR | `1.1.02.008.001` ESTOQUE DE MERCADORIA PARA REVENDA | **já lança** | Baixa o estoque pelo valor da compra e reduz a dívida com o fornecedor. |
 | Compra | Devolução de compra: estorno do crédito de imposto (`devolucao_compra_imposto`) | normal | `1.1.02.008.001` ESTOQUE DE MERCADORIA PARA REVENDA | `1.1.02.007.001` ICMS A RECUPERAR | só configurada | O crédito tomado na compra é revertido na devolução. |
 | Compra | Bonificação recebida do fornecedor (`bonificacao_recebida`) | todos | `1.1.02.008.001` ESTOQUE DE MERCADORIA PARA REVENDA | `3.3.03.001.006` BONIFICAÇÃO RECEBIDA | só configurada | Mercadoria recebida sem custo entra no estoque contra receita de bonificação. |
-| Estoque | Ajuste de inventário: sobra (`inventario_sobra`) | todos | `1.1.02.008.001` ESTOQUE DE MERCADORIA PARA REVENDA | `3.3.03.001.007` GANHOS EM INVENTÁRIO DE ESTOQUE | só configurada | Sobra apurada na contagem aumenta o estoque contra ganho em inventário. |
-| Estoque | Ajuste de inventário: falta (`inventario_falta`) | todos | `5.1.01.001.054` PERDAS E PREJUÍZOS OPERACIONAIS | `1.1.02.008.001` ESTOQUE DE MERCADORIA PARA REVENDA | só configurada | Falta na contagem é perda operacional (baixa do estoque contra despesa). |
-| Estoque | Perda por quebra, avaria, validade ou furto (`perda_avaria_validade`) | todos | `5.1.01.001.054` PERDAS E PREJUÍZOS OPERACIONAIS | `1.1.02.008.001` ESTOQUE DE MERCADORIA PARA REVENDA | só configurada | Perda normal é despesa do período (NBC TG 16, item 16); anormal pede análise do contador. |
+| Estoque | Ajuste de inventário: sobra (`inventario_sobra`) | todos | `1.1.02.008.001` ESTOQUE DE MERCADORIA PARA REVENDA | `3.3.03.001.007` GANHOS EM INVENTÁRIO DE ESTOQUE | **já lança** | Sobra apurada na contagem aumenta o estoque contra ganho em inventário. |
+| Estoque | Ajuste de inventário: falta (`inventario_falta`) | todos | `5.1.01.001.054` PERDAS E PREJUÍZOS OPERACIONAIS | `1.1.02.008.001` ESTOQUE DE MERCADORIA PARA REVENDA | **já lança** | Falta na contagem é perda operacional (baixa do estoque contra despesa). |
+| Estoque | Perda por quebra, avaria, validade ou furto (`perda_avaria_validade`) | todos | `5.1.01.001.054` PERDAS E PREJUÍZOS OPERACIONAIS | `1.1.02.008.001` ESTOQUE DE MERCADORIA PARA REVENDA | **já lança** | Perda normal é despesa do período (NBC TG 16, item 16); anormal pede análise do contador. |
 | Estoque | Consumo interno de mercadoria (`consumo_interno`) | todos | `5.1.01.001.024` MATERIAL DE USO E CONSUMO | `1.1.02.008.001` ESTOQUE DE MERCADORIA PARA REVENDA | só configurada | Mercadoria usada pela própria empresa sai do estoque para a despesa de uso e consumo. |
 | Estoque | Amostra grátis e brinde (`amostra_brinde`) | todos | `5.1.01.001.032` BÔNUS, PRÊMIO E AMOSTRA GRÁTIS | `1.1.02.008.001` ESTOQUE DE MERCADORIA PARA REVENDA | só configurada | Saída sem receita é despesa de marketing; o brinde pode ser indedutível (5.1.05). |
 | Estoque | Transferência para outra filial: saída (`transferencia_filial_saida`) | todos | `1.3.01.001.002` TRANSFERÊNCIA ENTRE FILIAL | `1.1.02.008.001` ESTOQUE DE MERCADORIA PARA REVENDA | só configurada | Mercadoria em trânsito entre CNPJs: crédito a receber da filial, sem resultado. |
@@ -117,12 +117,12 @@ Regime: *todos*; *simples* = Simples Nacional/MEI; *normal* = Lucro Presumido/Re
 | Financeiro | Adiantamento recebido de cliente (`adiantamento_cliente`) | todos | `1.1.01.002.001` BANCO (conta do banco/diário, criada no primeiro uso) | `2.1.01.002.001` ADIANTAMENTO DE CLIENTES | só configurada | Obrigação de entregar a mercadoria: passivo, não receita. |
 | Financeiro | Adiantamento pago a fornecedor (`adiantamento_fornecedor`) | todos | `1.1.02.004.001` ADIANTAMENTO À FORNECEDORES DE MERCADORIAS | `1.1.01.002.001` BANCO (conta do banco/diário, criada no primeiro uso) | só configurada | Direito de receber a mercadoria: ativo. |
 | Financeiro | Depósito do caixa no banco (`deposito_caixa_banco`) | todos | `1.1.01.002.001` BANCO (conta do banco/diário, criada no primeiro uso) | `1.1.01.001.001` CAIXA GERAL | só configurada | Transferência entre disponibilidades, sem resultado. |
-| Caixa do PDV | Suprimento e fundo de troco (`pdv_suprimento`) | todos | `1.1.01.001.002` CAIXA DO PDV (GAVETA) | `1.1.01.001.001` CAIXA GERAL | só configurada | Dinheiro que sai do caixa geral para a gaveta, sem resultado. |
-| Caixa do PDV | Sangria (`pdv_sangria`) | todos | `1.1.01.001.001` CAIXA GERAL | `1.1.01.001.002` CAIXA DO PDV (GAVETA) | só configurada | Dinheiro que sai da gaveta para o caixa geral (ou cofre), sem resultado. |
+| Caixa do PDV | Suprimento e fundo de troco (`pdv_suprimento`) | todos | `1.1.01.001.002` CAIXA DO PDV (GAVETA) | `1.1.01.001.001` CAIXA GERAL | **já lança** | Dinheiro que sai do caixa geral para a gaveta, sem resultado. |
+| Caixa do PDV | Sangria (`pdv_sangria`) | todos | `1.1.01.001.001` CAIXA GERAL | `1.1.01.001.002` CAIXA DO PDV (GAVETA) | **já lança** | Dinheiro que sai da gaveta para o caixa geral (ou cofre), sem resultado. |
 | Caixa do PDV | Venda recebida em dinheiro no PDV (`pdv_recebimento_dinheiro`) | todos | `1.1.01.001.002` CAIXA DO PDV (GAVETA) | `1.1.02.001.001` CLIENTES (conta individual do cliente, criada no primeiro uso) | só configurada | A venda nasce em Clientes; o dinheiro da gaveta baixa o a receber. |
 | Caixa do PDV | Venda recebida por PIX no PDV (`pdv_recebimento_pix`) | todos | `1.1.01.002.001` BANCO (conta do banco/diário, criada no primeiro uso) | `1.1.02.001.001` CLIENTES (conta individual do cliente, criada no primeiro uso) | só configurada | PIX cai no banco e baixa Clientes. |
-| Caixa do PDV | Quebra de caixa: falta (`pdv_quebra_falta`) | todos | `5.1.01.001.056` QUEBRA DE CAIXA (DIFERENÇA NEGATIVA) | `1.1.01.001.002` CAIXA DO PDV (GAVETA) | só configurada | Diferença negativa na conferência do fechamento é despesa operacional. |
-| Caixa do PDV | Quebra de caixa: sobra (`pdv_quebra_sobra`) | todos | `1.1.01.001.002` CAIXA DO PDV (GAVETA) | `3.3.03.001.008` SOBRA DE CAIXA | só configurada | Diferença positiva na conferência do fechamento é receita eventual. |
+| Caixa do PDV | Quebra de caixa: falta (`pdv_quebra_falta`) | todos | `5.1.01.001.056` QUEBRA DE CAIXA (DIFERENÇA NEGATIVA) | `1.1.01.001.002` CAIXA DO PDV (GAVETA) | **já lança** | Diferença negativa na conferência do fechamento é despesa operacional. |
+| Caixa do PDV | Quebra de caixa: sobra (`pdv_quebra_sobra`) | todos | `1.1.01.001.002` CAIXA DO PDV (GAVETA) | `3.3.03.001.008` SOBRA DE CAIXA | **já lança** | Diferença positiva na conferência do fechamento é receita eventual. |
 | Folha e despesas | Salários (`salario`) | todos | `5.1.02.001.002` SALÁRIO | `2.1.01.006.001` SALÁRIOS A PAGAR | só configurada | Despesa de pessoal por competência. Não há módulo de folha: conta só configurada. |
 | Folha e despesas | Pró-labore (`prolabore`) | todos | `5.1.02.001.001` PRÓ-LABORE | `2.1.01.006.001` SALÁRIOS A PAGAR | só configurada | Remuneração de sócio é despesa de pessoal. |
 | Folha e despesas | INSS patronal (`inss_patronal`) | todos | `5.1.02.002.001` INSS | `2.1.01.007.001` INSS A RECOLHER | só configurada | Encargo sobre a folha, a recolher. |
@@ -134,3 +134,28 @@ Regime: *todos*; *simples* = Simples Nacional/MEI; *normal* = Lucro Presumido/Re
 | Folha e despesas | Energia elétrica (`energia`) | todos | `5.1.01.001.002` ENERGIA ELÉTRICA | `2.1.01.002.005` ENERGIA A PAGAR | só configurada | Despesa administrativa por competência. |
 | Folha e despesas | Internet e telefone (`internet_telefone`) | todos | `5.1.01.001.003` INTERNET E TELEFONE | `2.1.01.002.006` INTERNET A PAGAR | só configurada | Despesa administrativa por competência. |
 | Folha e despesas | Depreciação (`depreciacao`) | todos | `5.1.01.001.051` DEPRECIAÇÃO | `1.2.1.004.003` (-) DEPRECIAÇÃO DE MÁQUINAS E EQUIPAMENTOS | só configurada | Perda de valor do imobilizado, contra a depreciação acumulada. |
+
+## Onde cada regra lança e o que ainda falta
+
+Lançamentos automáticos ficam em `mooduo_financeiro/lancamentos_auto.py`: um lançamento contábil por documento, com
+origem `regra_contabil` e referência `auto:<regra>:<documento>`. A referência impede lançar duas vezes. Nada é refeito
+para movimentos anteriores ao código.
+
+| Movimentação | Onde lança | Observação |
+|---|---|---|
+| Suprimento e sangria do PDV | ao gravar o movimento de caixa | caixa geral ↔ caixa do PDV |
+| Quebra de caixa (falta/sobra) | no fechamento, conferência do dinheiro | cartão e PIX se conciliam, não são quebra |
+| Ajuste de inventário e perda | lançamento manual de estoque (motivo ajuste/perda) | pelo custo do produto e no estoque do tipo; tipo sem estoque não lança |
+| ICMS, PIS, COFINS, ISS e DIFAL da venda | documento fiscal de saída autorizado em produção | PIS/COFINS da nota ou pela alíquota do regime (Presumido 0,65/3; Real 1,65/7,6); Simples só DIFAL; cancelamento estorna |
+
+| Pendente | Motivo |
+|---|---|
+| ICMS-ST e IPI da venda | são cobrados do cliente “por fora”: precisam entrar no total a receber da fatura, que hoje não os inclui |
+| DAS do Simples | não há alíquota efetiva do DAS configurada |
+| Apuração mensal e pagamento de ICMS, PIS, COFINS, ISS e DAS | não há tela nem evento de apuração ou de guia paga |
+| Recebimento da venda do PDV (dinheiro, PIX, cartão) | a venda do PDV virando fatura e a baixa por forma estão em desenvolvimento na branch do PDV; lançar aqui duplicaria |
+| Repasse, taxa e antecipação de cartão | não há conciliação com a operadora |
+| Tarifas, IOF, rendimentos, adiantamentos, depósito do caixa no banco | não há extrato bancário nem tela para esses movimentos |
+| Consumo interno, brinde, transferência entre filiais | o estoque manual não tem esses motivos nem fluxo de transferência |
+| Frete cobrado, desconto incondicional na nota, bonificação | o valor vem embutido no líquido da fatura; não há campo separado |
+| Folha de pagamento | não há módulo de folha |

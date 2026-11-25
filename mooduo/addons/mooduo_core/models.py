@@ -439,7 +439,7 @@ class Parceiro(Model):
 
 
 class EtiquetaGerencial(Model):
-    """Etiqueta gerencial: classifica pedidos, compras, faturas, serviços e lançamentos para relatório. Não divide valor."""
+    """Etiqueta gerencial, no modelo da etiqueta do Odoo (crm.tag): nome único, cor de 0 a 11 e arquivar em vez de apagar."""
 
     _name = "etiqueta.gerencial"
     _description = "Etiqueta gerencial"
@@ -447,7 +447,7 @@ class EtiquetaGerencial(Model):
     _order = "nome"
     _rec_name = "nome"
 
-    company_id = fields.Many2one("core.company", "Empresa", required=True)
+    company_id = fields.Many2one("core.company", "Empresa", help="Preenchida sozinha com a empresa ativa.")
     nome = fields.Char("Etiqueta", required=True)
-    cor = fields.Char("Cor", default="#0B6B57", help="Cor da etiqueta na tela, em formato #RRGGBB.")
+    cor = fields.Integer("Cor", default=1, help="Índice de cor, de 0 a 11, como nas etiquetas do Odoo.")
     ativo = fields.Boolean("Ativo", default=True)

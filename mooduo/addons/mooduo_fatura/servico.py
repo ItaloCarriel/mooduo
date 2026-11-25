@@ -54,6 +54,8 @@ try:  # o padrão de cada número; o administrador ajusta em Configurações ›
     from ..mooduo_settings import sequencia as _seq
 
     _seq.registrar_padrao("venda.pedido", "Pedido de venda", "PED/{ano}/", modelo="venda.pedido")
+    _seq.registrar_padrao("fin.analitica", "Conta analítica", "ET", digitos=6, reiniciar="nunca",
+                          modelo="fin.analitica", campo="nome")
     _seq.registrar_padrao("compra.pedido", "Pedido de compra", "COM/{ano}/", modelo="compra.pedido")
     _seq.registrar_padrao("ped.carrinho", "Carrinho", "CAR/{ano}/", modelo="ped.carrinho")
     for _tipo, _nome in (("venda", "Fatura de cliente"), ("compra", "Fatura de fornecedor"), ("lancamento", "Lançamento"),
@@ -739,11 +741,35 @@ def confirmar_venda(env, pedido):
     return env["venda.pedido"].browse([pedido.id])
 
 
+def _maior_analitica(env) -> int:
+    """Maior número ET já usado pela empresa (ponto de partida quando a sequência ainda não existe)."""
+    maior = 0
+    for r in env["fin.analitica"].search(Filter.eq("company_id", _empresa(env)), limit=5000):
+        nome = r.nome or ""
+        if nome.startswith("ET") and nome[2:8].isdigit():
+            maior = max(maior, int(nome[2:8]))
+    return maior
+
+
+def _proximo_analitica(env) -> str:
+    """ET000001, ET000002… pela sequência configurada (Configurações › Sequências)."""
+    if "settings.sequencia" in env:
+        from ..mooduo_settings import sequencia as seq
+
+        return seq.proximo(env, "fin.analitica", None, inicio=lambda: _maior_analitica(env) + 1)
+    return f"ET{_maior_analitica(env) + 1:06d}"
+
+
 def _analitica_do_pedido(env, pedido, itens=()):
-    """Conta analítica automática do pedido: nasce na confirmação, vai para cada item e herda a fatura."""
+    """Conta analítica automática do pedido: nasce na confirmação, vai para cada item e herda a fatura.
+
+    Nome: "ET000001 - nome da cliente"."""
     an = pedido.analitica_id
     if not an:
-        an = env["fin.analitica"].create({"nome": pedido.nome or "Pedido", "venda_id": pedido.id}).id
+        cliente = env["core.parceiro"].browse([pedido.parceiro_id]).nome if pedido.parceiro_id else ""
+        numero = _proximo_analitica(env)
+        nome = f"{numero} - {cliente}" if cliente else numero
+        an = env["fin.analitica"].create({"nome": nome, "venda_id": pedido.id}).id
         pedido.write({"analitica_id": an})
     for it in itens:
         if not it.analitica_id:

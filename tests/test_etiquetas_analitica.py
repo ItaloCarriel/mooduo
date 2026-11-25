@@ -41,7 +41,8 @@ def test_confirmar_cria_analitica_distribui_aos_itens_e_a_fatura_herda(make_env)
         an = ped.analitica_id
         assert an, "a conta analítica nasce sozinha na confirmação"
         conta = env["fin.analitica"].browse([an])
-        assert conta.venda_id == ped.id and conta.nome == ped.nome
+        assert conta.venda_id == ped.id
+        assert conta.nome.startswith("ET") and conta.nome.endswith(" - Cliente analítica"), conta.nome
 
         F.faturar_venda(env, ped)                  # a fatura do pedido é gerada no faturamento
         itens = list(env["venda.item"].search(Filter.eq("pedido_id", ped.id)))
@@ -69,3 +70,17 @@ def test_pedido_antigo_sem_analitica_ganha_no_faturamento(make_env):
         pedido = env["venda.pedido"].browse([ped.id])
         assert pedido.analitica_id, "pedido sem conta analítica ganha uma ao ser faturado"
         assert env["fin.analitica"].browse([pedido.analitica_id]).venda_id == pedido.id
+
+
+def test_etiqueta_cria_na_hora_e_tem_cor_indice(make_env):
+    """Como o crm.tag do Odoo: digitou e aparece "Criar", a cor é um índice de 0 a 11, e a empresa sai sozinha."""
+    import mooduo.web.app  # noqa: F401  (carrega a web antes, como no app)
+    from mooduo.web.records import criar_relacao, meta_relacao
+
+    with make_env("A") as env:
+        assert meta_relacao("etiqueta.gerencial")["criar"] is True
+        r = criar_relacao(env, "etiqueta.gerencial", "Urgente")
+        tag = env["etiqueta.gerencial"].browse([r["id"]])
+        assert tag.nome == "Urgente" and tag.ativo is True
+        assert 0 <= tag.cor <= 11
+        assert tag.company_id == env.company_id

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
+import pytest
+
 from mooduo.addons.mooduo_fatura import servico as F
 from mooduo.addons.mooduo_financeiro import lancamentos_auto as L
 from mooduo.addons.mooduo_financeiro import plano_padrao
@@ -27,6 +29,12 @@ def _auto(env, codigo, chave):
     return list(env["fin.movimento"].search(Filter.eq("ref", L.referencia(codigo, chave)), limit=10))
 
 
+def _pular_se_pdv_gera_fatura(env):
+    """Com a fatura do PDV (pos.venda.movimento_id) a receita e o CMV vêm da fatura; este lançamento direto fica desligado."""
+    if "movimento_id" in type(env["pos.venda"])._fields:
+        pytest.skip("PDV com fatura: o lançamento direto da venda fica desligado")
+
+
 def _saldo_conta(env, codigo):
     """Débito menos crédito de uma conta nos lançamentos automáticos da empresa."""
     total = D("0")
@@ -40,6 +48,7 @@ def _saldo_conta(env, codigo):
 # --------------------------------------------------------------------------- PDV: venda
 def test_venda_do_pdv_lanca_recebimento_por_forma_receita_e_cmv_e_o_cancelamento_estorna_uma_vez(make_env, monkeypatch):
     with make_env("C") as env:
+        _pular_se_pdv_gera_fatura(env)
         plano_padrao.aplicar(env)
         dinheiro, pix = _forma(env, "dinheiro", "Dinheiro"), _forma(env, "pix", "PIX")
         arroz = _produto_pdv(env, preco="10.00")
@@ -71,6 +80,7 @@ def test_venda_do_pdv_lanca_recebimento_por_forma_receita_e_cmv_e_o_cancelamento
 
 def test_venda_do_pdv_no_cartao_fica_a_receber_da_operadora_e_crediario_no_cliente(make_env):
     with make_env("C") as env:
+        _pular_se_pdv_gera_fatura(env)
         plano_padrao.aplicar(env)
         cartao, cred = _forma(env, "cartao_credito", "Cartão de crédito"), _forma(env, "crediario", "Crediário")
         item = _produto_pdv(env, preco="10.00")
@@ -92,6 +102,7 @@ def test_venda_do_pdv_no_cartao_fica_a_receber_da_operadora_e_crediario_no_clien
 # --------------------------------------------------------------------------- PDV: abertura e fechamento
 def test_abertura_leva_o_fundo_para_a_gaveta_e_o_fechamento_recolhe_e_zera(make_env):
     with make_env("C") as env:
+        _pular_se_pdv_gera_fatura(env)
         plano_padrao.aplicar(env)
         dinheiro = _forma(env, "dinheiro", "Dinheiro")
         arroz = _produto_pdv(env, preco="10.00")

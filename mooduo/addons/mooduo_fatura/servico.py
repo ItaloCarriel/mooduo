@@ -920,10 +920,11 @@ def _partidas_fiscais(env, it, conta_item) -> list[dict]:
     cred = _dinheiro(it.icms_credito)
     if cred > 0:
         par(conta(env, "icms_recuperar"), conta_item, cred, "Crédito de ICMS", 0)
-    pis = _dinheiro(it.pis_credito)
+    credito_pis_cofins = regras.tem_credito_pis_cofins(env)     # Lucro Presumido é cumulativo: sem crédito de PIS/COFINS
+    pis = _dinheiro(it.pis_credito) if credito_pis_cofins else ZERO
     if pis > 0:
         par(conta(env, "pis_recuperar"), conta_item, pis, "Crédito de PIS", 4)
-    cofins = _dinheiro(it.cofins_credito)
+    cofins = _dinheiro(it.cofins_credito) if credito_pis_cofins else ZERO
     if cofins > 0:
         par(conta(env, "cofins_recuperar"), conta_item, cofins, "Crédito de COFINS", 6)
     apurado = _dinheiro(it.icms_apurado)

@@ -468,11 +468,13 @@ def fiscal_do_item(env, nota, item, prod) -> dict:
     if not grupo:
         calc["motivo"] = "Sem imposto cadastrado para o NCM/CEST deste item: nada é calculado."
         return out
+    from mooduo.addons.mooduo_financeiro import regras_contabeis as regras
+
     empresa = env["core.company"].browse([env.company_id]) if env.company_id else None
-    regime = getattr(empresa, "regime_tributario", "simples") if empresa else "simples"
-    if get_value(env, "entrada.aproveitar_credito_icms") and regime == "normal" and cst in CST_CREDITO and proprio > 0:
+    # ICMS: Lucro Presumido e Real aproveitam; PIS/COFINS: só o não cumulativo (Lucro Real), o Presumido é cumulativo
+    if get_value(env, "entrada.aproveitar_credito_icms") and regras.tem_credito_icms(env) and cst in CST_CREDITO and proprio > 0:
         out["icms_credito"] = proprio
-    if get_value(env, "entrada.aproveitar_credito_pis_cofins") and regime == "normal":
+    if get_value(env, "entrada.aproveitar_credito_pis_cofins") and regras.tem_credito_pis_cofins(env):
         liquido = _d(item.valor_total) - _d(item.desconto) - proprio            # sem o ICMS destacado na base
         if liquido > 0:
             if str(getattr(grupo, "pis_cst_entrada", "") or "") in CST_CREDITO_PIS_COFINS:

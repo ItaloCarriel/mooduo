@@ -38,7 +38,7 @@ def test_toda_conta_do_catalogo_existe_no_plano_padrao_ou_nas_contas_novas():
 def test_catalogo_sem_regra_repetida_e_com_justificativa():
     chaves = [(r.codigo, r.regime) for r in R.REGRAS]
     assert len(chaves) == len(set(chaves))
-    assert all(r.justificativa and r.regime in ("todos", "simples", "normal") and r.lancamento in ("automatico", "configurada")
+    assert all(r.justificativa and r.regime in ("todos", "simples", "normal", "presumido", "real") and r.lancamento in ("automatico", "configurada")
                for r in R.REGRAS)
     assert set(R.TIPOS) == {"00", "01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "99"}
     for papel, (cod, lado) in R.PAPEL_REGRA.items():

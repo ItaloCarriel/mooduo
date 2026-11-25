@@ -6,7 +6,9 @@ faltam entram no plano compartilhado, com código coerente com a estrutura) e a 
 Financeiro › Configurações › Regras contábeis.
 
 * ``regime``: ``todos`` vale para qualquer empresa; ``simples`` só para Simples Nacional/MEI (sem crédito de ICMS, PIS e
-  COFINS, imposto pelo DAS); ``normal`` para Lucro Presumido e Lucro Real. A regra do regime da empresa vence a ``todos``.
+  COFINS, imposto pelo DAS); ``normal`` para Lucro Presumido e Lucro Real; ``presumido`` e ``real`` só quando os dois
+  diferem (PIS/COFINS cumulativo no Presumido, sem crédito; não cumulativo no Real, com crédito). A busca vai do mais
+  específico ao mais geral: presumido/real → normal → todos.
 * ``lancamento``: ``automatico`` = o sistema já lança hoje; ``configurada`` = só a conta está definida, o lançamento
   ainda não existe (ou depende do módulo de folha, de conciliação de cartão etc.).
 * O estoque segue o **inventário permanente** (NBC TG 16): a compra debita o estoque e a venda baixa o estoque pelo
@@ -19,6 +21,7 @@ contador já ajustou nem reescreve lançamento antigo.
 from __future__ import annotations
 
 import logging
+from decimal import Decimal
 from typing import NamedTuple
 
 from mooduo.orm import Filter
@@ -27,8 +30,14 @@ log = logging.getLogger("mooduo.financeiro.regras")
 
 SIMPLES = ("simples", "simples_excesso", "mei")
 
+PRESUMIDO, REAL = "presumido", "real"
+
 REGIMES = [("todos", "Todos os regimes"), ("simples", "Simples Nacional / MEI"),
-           ("normal", "Lucro Presumido / Real")]
+           ("normal", "Lucro Presumido / Real"), (PRESUMIDO, "Lucro Presumido (cumulativo)"),
+           (REAL, "Lucro Real (não cumulativo)")]
+
+# PIS e COFINS sobre a receita (Leis 9.718/98 e 10.637/02, 10.833/03): (PIS %, COFINS %)
+ALIQUOTAS_PIS_COFINS = {PRESUMIDO: (Decimal("0.65"), Decimal("3.00")), REAL: (Decimal("1.65"), Decimal("7.60"))}
 LANCAMENTOS = [("automatico", "Já lança"), ("configurada", "Só configurada")]
 
 
@@ -164,6 +173,10 @@ REGRAS: tuple[Regra, ...] = (
           "1.1.02.007.014", C, "Crédito não cumulativo (Lucro Real) abate o PIS devido."),
     Regra("apuracao_cofins", "Impostos sobre a venda", "Apuração: compensa COFINS a recuperar", "normal",
           "2.1.01.005.008", "1.1.02.007.015", C, "Crédito não cumulativo (Lucro Real) abate a COFINS devida."),
+    Regra("apuracao_pis", "Impostos sobre a venda", "Apuração: compensa PIS a recuperar", PRESUMIDO, None, None, C,
+          "Cumulativo: não há PIS a recuperar para compensar; recolhe 0,65% da receita."),
+    Regra("apuracao_cofins", "Impostos sobre a venda", "Apuração: compensa COFINS a recuperar", PRESUMIDO, None, None, C,
+          "Cumulativo: não há COFINS a recuperar para compensar; recolhe 3% da receita."),
     Regra("pagamento_das", "Impostos sobre a venda", "Pagamento do DAS", "simples", "2.1.01.005.017", BANCO, C,
           "O recolhimento baixa o DAS a recolher contra o banco."),
     Regra("pagamento_icms", "Impostos sobre a venda", "Pagamento do ICMS", "normal", "2.1.01.005.001", BANCO, C,
@@ -197,6 +210,10 @@ REGRAS: tuple[Regra, ...] = (
           "Só no Lucro Real (não cumulativo); no Presumido não há crédito."),
     Regra("cofins_credito_compra", "Compra", "Crédito de COFINS na compra", "simples", None, None, A,
           "Simples Nacional não aproveita crédito de COFINS."),
+    Regra("pis_credito_compra", "Compra", "Crédito de PIS na compra", PRESUMIDO, None, None, A,
+          "Lucro Presumido é cumulativo (Lei 9.718/98): PIS da compra integra o custo, sem crédito."),
+    Regra("cofins_credito_compra", "Compra", "Crédito de COFINS na compra", PRESUMIDO, None, None, A,
+          "Lucro Presumido é cumulativo (Lei 9.718/98): COFINS da compra integra o custo, sem crédito."),
     Regra("ipi_credito_compra", "Compra", "Crédito de IPI na compra (indústria)", "normal", "1.1.02.007.016", ESTOQUE, C,
           "Contribuinte do IPI recupera o imposto; no comércio ele integra o custo."),
     Regra("icms_st_compra", "Compra", "ICMS-ST apurado na compra", "todos", ESTOQUE, "2.4.01.003.001", A,
@@ -391,6 +408,35 @@ def classe_regime(env) -> str:
     return "simples" if emp and emp.regime_tributario in SIMPLES else "normal"
 
 
+def regime_detalhado(env) -> str:
+    """``simples``, ``presumido``, ``real`` ou ``normal`` (empresa com o valor antigo, sem escolher Presumido ou Real)."""
+    if env.company_id is None:
+        return "normal"
+    emp = env["core.company"].browse([env.company_id])
+    reg = (emp.regime_tributario if emp else "") or ""
+    if reg in SIMPLES:
+        return "simples"
+    return reg if reg in (PRESUMIDO, REAL) else "normal"
+
+
+def tem_credito_icms(env) -> bool:
+    """Crédito de ICMS na compra: Lucro Presumido e Lucro Real (RICMS); Simples e MEI não."""
+    return classe_regime(env) == "normal"
+
+
+def tem_credito_pis_cofins(env) -> bool:
+    """Crédito de PIS/COFINS na compra: só no não cumulativo (Lucro Real). Regime antigo ``normal`` mantém o crédito."""
+    return regime_detalhado(env) in (REAL, "normal")
+
+
+def aliquotas_pis_cofins(env) -> tuple[Decimal, Decimal]:
+    """(PIS %, COFINS %) sobre a receita: 0,65/3 no Presumido; 1,65/7,6 no Real; zero no Simples (está no DAS)."""
+    reg = regime_detalhado(env)
+    if reg == "simples":
+        return Decimal("0"), Decimal("0")
+    return ALIQUOTAS_PIS_COFINS[PRESUMIDO if reg == PRESUMIDO else REAL]
+
+
 def _cache(env) -> dict:
     return env.__dict__.setdefault("_cache_regras_contabeis", {})
 
@@ -489,13 +535,15 @@ def regra(env, codigo: str, regime: str | None = None):
     """Regra da empresa ativa: a do regime dela, senão a de todos. Semeia a empresa na primeira falta."""
     if env.company_id is None or "fin.regra_contabil" not in env:
         return None
-    regime = regime or classe_regime(env)
+    regime = regime or regime_detalhado(env)
     cache = _cache(env)
     chave = ("regra", env.company_id, codigo, regime)
     if chave in cache:
         return cache[chave]
     achada = _buscar(env, codigo, regime)
-    if achada is None and not cache.get(("semeada", env.company_id)):
+    falta_especifica = achada is not None and achada.regime != regime and any(
+        (x.codigo, x.regime) == (codigo, regime) for x in REGRAS)          # a do regime existe no padrão, não na empresa
+    if (achada is None or falta_especifica) and not cache.get(("semeada", env.company_id)):
         cache[("semeada", env.company_id)] = True
         if semear_empresa(env):
             achada = _buscar(env, codigo, regime)
@@ -506,7 +554,8 @@ def regra(env, codigo: str, regime: str | None = None):
 def _buscar(env, codigo: str, regime: str):
     linhas = [r for r in env["fin.regra_contabil"].search(Filter.and_(
         Filter.eq("company_id", env.company_id), Filter.eq("codigo", codigo)), limit=10) if not r.deleted_at]
-    for alvo in (regime, "todos"):
+    ordem = (regime, "normal", "todos") if regime in (PRESUMIDO, REAL) else (regime, "todos")
+    for alvo in ordem:
         for r in linhas:
             if r.regime == alvo and r.ativo:
                 return r

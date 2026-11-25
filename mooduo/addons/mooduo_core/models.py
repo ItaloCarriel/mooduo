@@ -28,7 +28,10 @@ LAYOUTS_DOCUMENTO = [
     ("bubble", "Bolhas"), ("wave", "Onda"), ("folder", "Pasta"),
 ]
 REGIMES = [("simples", "Simples Nacional"), ("simples_excesso", "Simples Nacional – excesso de sublimite"),
-           ("normal", "Regime normal (Lucro Presumido ou Real)"), ("mei", "MEI")]
+           ("presumido", "Lucro Presumido (PIS/COFINS cumulativo)"),
+           ("real", "Lucro Real (PIS/COFINS não cumulativo)"),
+           ("normal", "Regime normal (defina Lucro Presumido ou Lucro Real)"),
+           ("mei", "MEI")]
 
 
 def only_digits(s) -> str:

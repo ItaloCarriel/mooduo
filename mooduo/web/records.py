@@ -879,8 +879,10 @@ def _defaults(ctx, env, model: str) -> dict:
     cls = registry.get(model)
     out = {}
     for name, fld in cls._fields.items():
-        if fld.default is not None and fld.column and not callable(fld.default):
-            out[name] = fld.default
+        if fld.default is not None and fld.column and not fld.generated and fld.compute is None:
+            valor = fld.get_default(env)
+            if valor is not None:
+                out[name] = valor
     if model == "core.produto":
         out["uom"] = company_setting(ctx, "catalogo.unidade_padrao") or "un"
     cfg = config_for(model)

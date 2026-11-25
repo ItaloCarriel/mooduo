@@ -22,6 +22,7 @@ from mooduo.orm.domain import Filter, Raw
 from . import tabelas as T
 from .campos import CAMPOS, CUSTO_DEPENDS, GRUPO_COPIA, PRICE_FIELDS, REDUCAO_BASE, calc_custo
 from .cst_csosn import alinhar_cst_csosn, familia_compativel, mensagem_incompativel, wrap_company_write
+from .generico import aplicar_genericos, default_fabricante, default_linha, default_marca, default_sublinha
 
 
 # --------------------------------------------------------------------------- tabelas de apoio
@@ -855,6 +856,15 @@ def _tipo_padrao(env):
 if "tipo_produto" in Produto._fields:
     Produto._fields["tipo_produto"].default = _tipo_padrao
 
+for _campo, _default in (
+    ("fabricante_id", default_fabricante),
+    ("marca_id", default_marca),
+    ("linha_id", default_linha),
+    ("sublinha_id", default_sublinha),
+):
+    if _campo in Produto._fields:
+        Produto._fields[_campo].default = _default
+
 
 def promocao_vigente(row: dict, hoje: dt.date | None = None) -> bool:
     if not row.get("em_promocao") or not row.get("preco_promocao"):
@@ -914,6 +924,11 @@ def produto_vals_hook(model, vals: dict, rec) -> dict:
             vals[k] = f.convert(vals[k].replace(",", ".")) if vals[k].strip() else None
     m = {**cur, **vals}
     now = clock.now()
+
+    if not rec:
+        aplicar_genericos(env, vals)
+        m = {**cur, **vals}
+
 
     # situação
     if "inativo" in vals and vals["inativo"] is not None:

@@ -107,9 +107,11 @@
 
 {# Control panel: barra sob o navbar com trilha, ação principal, busca, paginação e troca de visão #}
 {% macro breadcrumbs(items) -%}
+{# Item sem URL (None ou vazio) é o passo atual ou um rótulo: vira texto, não <a href="None">.
+   href="None" era resolvido pelo navegador como /estoque/None a partir de /estoque/lancar (log 280). #}
 <ol class="o-breadcrumb">
   {% for label, href in items %}
-    {% if loop.last %}<li class="active" aria-current="page">{{ label }}</li>
+    {% if loop.last or not href %}<li{% if loop.last %} class="active" aria-current="page"{% endif %}>{{ label }}</li>
     {% else %}<li><a href="{{ href }}">{{ label }}</a></li>{% endif %}
   {% endfor %}
 </ol>

@@ -222,6 +222,7 @@
           <page name="estoque" string="Estoque e logística">
             <group name="estoque_main">
               <group name="outros_estoque_a" string="Estoque">
+                <field name="estoque_disponivel" readonly="1" />
                 <field name="estoque_minimo" />
                 <field name="estoque_maximo" />
                 <field name="ultima_compra_data" />

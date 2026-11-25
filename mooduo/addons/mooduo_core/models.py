@@ -367,6 +367,15 @@ class User(Model):
             u.display_name = f"{u.nome} ({u.login})"
 
 
+def _estoque_do_produto(rec):
+    """Saldo do livro de estoque da empresa (todos os pontos). Zero sem o módulo de estoque."""
+    if "estoque.movimento" not in rec.env:
+        return 0
+    r = rec.env.conn.execute("SELECT coalesce(sum(quantidade), 0) FROM estoque_movimento WHERE company_id=%s AND produto_id=%s",
+                             (rec.env.company_id, rec.id)).fetchone()
+    return r[0]
+
+
 class Produto(Model):
     _name = "core.produto"
     _description = "Produto"
@@ -383,6 +392,8 @@ class Produto(Model):
     uom = fields.Selection(UNIDADES, "Unidade", default="un",
                            help="Unidade de venda do produto. Dá para incluir outras em Configurações › Técnico › Campos.")
     preco_base = fields.Numeric("Preço de varejo", default=0)
+    estoque_disponivel = fields.Numeric("Estoque disponível", digits=(16, 4), readonly=True,
+                                        compute=lambda rec: _estoque_do_produto(rec))
     ativo = fields.Boolean(default=True)
     origin_node_id = fields.UUID(readonly=True)
     version = fields.Integer(readonly=True)

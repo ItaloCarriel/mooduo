@@ -589,6 +589,53 @@ def gerar_fatura_comissao(env, ids) -> list:
     return faturas
 
 
+def _veio_de_nota(env, mov) -> bool:
+    """Compra que nasceu de uma NF-e de entrada: a entrada da nota já lança o estoque."""
+    if not mov.compra_id:
+        return False
+    pedido = env["compra.pedido"].browse([mov.compra_id])
+    return bool(pedido and pedido.nota_entrada_id)
+
+
+def _movimenta_estoque(env, mov, sinal: int) -> None:
+    """Livro de estoque (estoque.movimento) pela fatura: sinal +1 entra, −1 sai. Serviço não tem estoque (tipo 09)."""
+    if "estoque.movimento" not in env:
+        return
+    from mooduo.addons.mooduo_entrada.importacao import ponto_padrao
+
+    ponto = ponto_padrao(env)
+    for ln in _linhas(env, mov):
+        if (ln.tipo_linha or "produto") != "produto" or not ln.produto_id:
+            continue
+        prod = env["core.produto"].browse([ln.produto_id])
+        if not prod:
+            continue
+        tipo = env["catalogo.tipo_produto"].browse([prod.tipo_produto]) if prod.tipo_produto else None
+        if tipo and tipo.codigo == "09":
+            continue
+        qtd = _d(ln.quantidade)
+        if qtd <= 0:
+            continue
+        custo = (_subtotal(ln.quantidade, ln.preco_unitario, ln.desconto) / qtd).quantize(Decimal("0.000001"), ROUND_HALF_UP)
+        env["estoque.movimento"].create({
+            "ponto_id": ponto.id, "produto_id": ln.produto_id, "tipo": "entrada" if sinal > 0 else "saida",
+            "quantidade": qtd * sinal, "custo_unitario": custo, "origem": mov.nome or "fatura", "origem_id": mov.id,
+            "criado_em": clock.now()})
+
+
+def _estorna_estoque(env, mov) -> None:
+    """Estorno da fatura: cada movimento dela ganha o movimento contrário (uma vez só)."""
+    if "estoque.movimento" not in env:
+        return
+    for m in env["estoque.movimento"].search(Filter.eq("origem_id", mov.id), limit=5000):
+        if m.tipo == "estorno" or m.estornado_de or env["estoque.movimento"].search_count(Filter.eq("estornado_de", m.id)):
+            continue
+        env["estoque.movimento"].create({
+            "ponto_id": m.ponto_id, "produto_id": m.produto_id, "tipo": "estorno", "quantidade": -_d(m.quantidade),
+            "custo_unitario": m.custo_unitario, "origem": m.origem, "origem_id": m.origem_id,
+            "estornado_de": m.id, "criado_em": clock.now()})
+
+
 def _cmv(env, mov, produtos) -> None:
     """Na venda, baixa o estoque pelo custo do produto e lança o CMV. Na devolução, o inverso."""
     if "valor_compra" not in env["core.produto"]._fields:
@@ -655,6 +702,14 @@ def lancar(env, mov):
     _conferir_parcelas(env, mov, comercial or total)
     mov.write({"estado": "lancado", "nome": nome, "data": data, "valor_total": comercial or total})
     _ligar_parcelas(env, mov)
+    if mov.tipo == "venda":
+        _movimenta_estoque(env, mov, -1)
+    elif mov.tipo == "devolucao_venda":
+        _movimenta_estoque(env, mov, +1)
+    elif mov.tipo == "compra" and not _veio_de_nota(env, mov):
+        _movimenta_estoque(env, mov, +1)
+    elif mov.tipo == "devolucao_compra":
+        _movimenta_estoque(env, mov, -1)
     for campo, modelo in (("compra_id", "compra.pedido"), ("venda_id", "venda.pedido")):
         pid = getattr(mov, campo)
         if not pid:
@@ -695,6 +750,7 @@ def estornar_movimento(env, mov):
         })
     if not linhas:
         raise FaturaErro("Não há partidas para estornar.")
+    _estorna_estoque(env, mov)
     rev = env["fin.movimento"].create({
         "tipo": ESTORNO.get(mov.tipo, "lancamento"), "parceiro_id": mov.parceiro_id,
         "diario_id": mov.diario_id, "data": _hoje(env), "ref": mov.nome, "origem": mov.nome,

@@ -414,3 +414,28 @@ def test_botao_notas_do_pedido_conta_nfe_e_nfce_das_faturas(make_env):
         env["fiscal.emitido"].create({"documento": "nfse_nacional", "chave": "S" * 50, "ambiente": 2,
                                       "origem_modelo": "fin.movimento", "origem_id": str(fat.id)})
         assert env["venda.pedido"].browse([ped.id]).notas_qtd == 1       # NFC-e conta; NFS-e não entra aqui
+
+
+def _saldo_do_livro(env, produto_id):
+    return sum((D(str(m.quantidade)) for m in env["estoque.movimento"].search(Filter.eq("produto_id", produto_id), limit=5000)),
+               D("0"))
+
+
+def test_compra_entra_no_estoque_venda_sai_e_estorno_desfaz(make_env):
+    with make_env("A") as env:
+        forn = _fornecedor(env)
+        prod = _produto(env, "ESTQ-FAT-1", valor_compra=D("4.00"))
+        cli = _cliente(env)
+        compra = env["compra.pedido"].create({"parceiro_id": forn.id, "item_ids": [("create", {
+            "produto_id": prod.id, "descricao": "Item", "quantidade": D("10"), "preco_unitario": D("5")})]})
+        F.lancar(env, F.confirmar_compra(env, compra))                 # compra sem nota: a fatura entra no estoque
+        assert _saldo_do_livro(env, prod.id) == D("10")
+        entrada = list(env["estoque.movimento"].search(Filter.eq("produto_id", prod.id), limit=10))[0]
+        assert entrada.custo_unitario == D("5.000000")                  # custo da linha da compra
+        ped = F.confirmar_venda(env, env["venda.pedido"].create({"parceiro_id": cli.id, "item_ids": [("create", {
+            "produto_id": prod.id, "descricao": "Item", "quantidade": D("3"), "preco_unitario": D("9")})]}))
+        venda = F.lancar(env, F.faturar_venda(env, ped))
+        assert _saldo_do_livro(env, prod.id) == D("7")                  # a fatura de saída tira do estoque
+        F.estornar_movimento(env, venda)
+        assert _saldo_do_livro(env, prod.id) == D("10")                 # o estorno devolve
+        assert env["core.produto"].browse([prod.id]).estoque_disponivel == D("10")   # aparece no cadastro do produto

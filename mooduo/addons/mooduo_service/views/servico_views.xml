@@ -163,6 +163,9 @@
     <field name="nome" position="after">
       <field name="ramo" invisible="1"/>
     </field>
+    <field name="servico_campo" position="after">
+      <field name="etiqueta_ids" widget="many2many_tags" string="Etiquetas gerenciais"/>
+    </field>
     <field name="atende" position="attributes">
       <attribute name="invisible">ramo == 'petshop'</attribute>
     </field>
@@ -233,9 +236,6 @@
             <field name="erro"/>
           </list>
         </field>
-      </page>
-      <page name="etiquetas" string="Etiquetas gerenciais">
-        <field name="etiqueta_ids" widget="many2many_tags" nolabel="1"/>
       </page>
       <page name="anexos" string="Anexos" invisible="not id">
         <field name="anexo_ids" readonly="1">

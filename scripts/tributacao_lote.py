@@ -59,6 +59,23 @@ def _admin():
     return psycopg.connect(f"{base}/{os.environ.get('MOODUO_DB_NAME', 'mooduo')}", autocommit=True)
 
 
+def _garantir_tabela(conn):
+    """Cria a tabela de andamento (se a migração 0019 ainda não rodou) COMO o papel da aplicação.
+
+    A conexão daqui é de superusuário: criar a tabela direto com ela deixava ``fiscal_ncm_pesquisa`` com dono
+    ``postgres`` e sem permissão para o ``mooduo_app`` (a migração depois só via ``IF NOT EXISTS`` e não mexia).
+    """
+    from psycopg import sql
+
+    papel = os.environ.get("MOODUO_DB_USER", "mooduo_app")
+    with conn.transaction():
+        conn.execute(sql.SQL("SET LOCAL ROLE {}").format(sql.Identifier(papel)))
+        conn.execute(DDL)
+    dono = conn.execute("SELECT pg_get_userbyid(relowner) FROM pg_class WHERE oid = 'fiscal_ncm_pesquisa'::regclass").fetchone()[0]
+    if dono != papel:                                # criada antes desta correção: devolve a posse ao app
+        conn.execute(sql.SQL("ALTER TABLE fiscal_ncm_pesquisa OWNER TO {}").format(sql.Identifier(papel)))
+
+
 def _empresa(conn):
     row = conn.execute("SELECT id FROM core_company ORDER BY (fiscal_emite_nfe OR fiscal_emite_mdfe) DESC NULLS LAST, local_created_at "
                        "LIMIT 1").fetchone() if _tem(conn, "core_company", "local_created_at") else conn.execute(
@@ -78,7 +95,7 @@ def _ambiente():
     import_models(["mooduo_core", "mooduo_sync", "mooduo_settings", "mooduo_catalogo"])
     db.init_pool()
     with _admin() as conn:
-        conn.execute(DDL)
+        _garantir_tabela(conn)
         empresa = _empresa(conn)
     return db, empresa
 

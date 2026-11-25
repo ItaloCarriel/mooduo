@@ -215,6 +215,14 @@ def totais_do_pedido(rec, modelo: str) -> dict:
     return {"subtotal": q(bruto), "desconto_valor": q(desc_itens + desc_ped), "total": q(base - desc_ped)}
 
 
+def _soma_itens(rec, campo: str):
+    """Soma de um campo das linhas de produto/serviço da fatura (o subtotal e o desconto dos itens)."""
+    from decimal import Decimal
+
+    linhas = rec.env["fin.movimento_linha"].search(Filter.and_(Filter.eq("movimento_id", rec.id), Filter.eq("tipo_linha", "produto")))
+    return sum((Decimal(str(getattr(ln, campo) or 0)) for ln in linhas), Decimal("0"))
+
+
 def _soma_partidas(rec, campo: str):
     """Soma dos débitos ou dos créditos das partidas do documento."""
     from decimal import Decimal
@@ -380,6 +388,12 @@ class Movimento(_Sincronizado):
     etiqueta_ids = fields.Many2many(
         "etiqueta.gerencial", "fin_movimento_etiqueta", "Etiquetas gerenciais",
         column1="movimento_id", column2="etiqueta_id", help="Classificação gerencial para relatórios.")
+    subtotal_itens = fields.Monetary("Subtotal", readonly=True, compute=lambda rec: _soma_itens(rec, "subtotal"),
+                                     depends=("item_ids",))
+    valor_desconto_itens = fields.Monetary("Desconto total", readonly=True,
+                                           compute=lambda rec: _soma_itens(rec, "valor_desconto"), depends=("item_ids",))
+    desconto_percentual = fields.Numeric("Desconto do pedido (%)", digits=(8, 4), default=0,
+                                         help="Desconto do pedido de venda que gerou esta fatura.")
     linha_ids = fields.One2many("fin.movimento_linha", "movimento_id", "Linhas", editable=True)
     item_ids = fields.One2many("fin.movimento_linha", "movimento_id", "Produtos e serviços", editable=True)
     total_debito = fields.Monetary("Total de débitos", readonly=True, compute=lambda rec: _soma_partidas(rec, "debito"),

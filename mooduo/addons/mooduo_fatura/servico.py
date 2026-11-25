@@ -806,6 +806,7 @@ def faturar_venda(env, pedido):
     mov = env["fin.movimento"].create({
         "tipo": "venda", "parceiro_id": pedido.parceiro_id, "data": pedido.data or _hoje(env),
         "ref": pedido.ref, "origem": pedido.nome, "venda_id": pedido.id, "valor_total": total, "analitica_id": aid,
+        "desconto_percentual": pedido.desconto_percentual or 0,
         "vendedor_id": pedido.vendedor_id, "comissao_percentual": pedido.comissao_percentual or 0,
     })
     mov.write({"linha_ids": [("create", ln) for ln in linhas]})

@@ -23,7 +23,7 @@
           </group>
         </group>
         <notebook>
-          <page name="linhas" string="Linhas do pedido">
+          <page name="linhas" string="Produtos e serviços">
             <field name="item_ids" readonly="estado and estado != 'rascunho'" picker="produto_id" picker_preco="preco_base" row_modal="1">
               <list>
                 <field name="produto_id"/>
@@ -102,7 +102,7 @@
           </group>
         </group>
         <notebook>
-          <page name="linhas" string="Linhas do pedido">
+          <page name="linhas" string="Produtos e serviços">
             <field name="item_ids" readonly="estado and estado != 'rascunho'" picker="produto_id" picker_preco="valor_compra" row_modal="1">
               <list>
                 <field name="produto_id"/>
@@ -183,7 +183,7 @@
           </group>
         </group>
         <notebook>
-          <page name="itens" string="Produtos/Serviços">
+          <page name="itens" string="Produtos e serviços">
             <field name="item_ids" where="tipo_linha=produto" readonly="tipo == 'lancamento' or (estado and estado != 'rascunho')" row_href="/financeiro/lancamentos">
               <list>
                 <field name="codigo" readonly="1"/>
@@ -196,6 +196,12 @@
                 <field name="total" readonly="1"/>
               </list>
             </field>
+            <group name="totais" class="o-span">
+              <field name="subtotal_itens" readonly="1"/>
+              <field name="desconto_percentual" readonly="1"/>
+              <field name="valor_desconto_itens" readonly="1"/>
+              <field name="valor_total" readonly="1" string="Valor final"/>
+            </group>
           </page>
           <page name="partidas" string="Contabilizações">
             <field name="linha_ids" readonly="tipo != 'lancamento' or (estado and estado != 'rascunho')" row_href="/financeiro/lancamentos" row_pay="1">

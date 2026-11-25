@@ -173,7 +173,7 @@ def test_menus_de_venda_compra_e_lancamento(web):
     lista = web.get("/financeiro/movimentos?f=lancamentos")
     assert lista.status_code == 200 and "Lançamentos" in lista.text
     novo = web.get("/financeiro/movimentos/novo?filtro=compras").text
-    assert "Fatura de fornecedor" in novo and "Contabilizações" in novo and "Parcelamento" in novo and "Produtos/Serviços" in novo
+    assert "Fatura de fornecedor" in novo and "Contabilizações" in novo and "Parcelamento" in novo and "Produtos e serviços" in novo
 
 
 def test_contas_do_tipo_de_produto_valem_na_venda_e_na_compra(make_env):

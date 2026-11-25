@@ -239,3 +239,29 @@ def test_botoes_do_cabecalho_contam_fatura_e_notas_da_os(make_env):
                                       "origem_modelo": "fin.movimento", "origem_id": str(uuid.uuid4())})
         o = env["svc.ordem"].browse([ordem.id])
         assert (o.faturas_qtd, o.nfse_qtd, o.nfe_qtd) == (1, 1, 1)     # a nota de outra fatura não conta
+
+
+def test_so_servico_mostra_nfse_so_peca_mostra_nfe_e_mista_mostra_as_duas(make_env):
+    with make_env("A") as env:
+        cli = _cliente(env, documento="12345678909")
+        tipo_servico = env["catalogo.tipo_produto"].search(Filter.eq("codigo", "09"), limit=1)
+        mao = _produto(env, "OS-FLAG-MAO", tipo_produto=tipo_servico.id)   # tipo 09 = serviço (vai para a NFS-e)
+        peca = _produto(env, "OS-FLAG-PECA", valor_compra=D("4"))
+        env["estoque.ponto"].create({"nome": "Oficina flags", "padrao": True})
+        linha_servico = ("create", {"produto_id": mao.id, "tipo": "servico", "quantidade": D("1"), "preco_unitario": D("30")})
+        linha_peca = ("create", {"produto_id": peca.id, "tipo": "peca", "quantidade": D("1"), "preco_unitario": D("20")})
+
+        so_servico = _os(env, cli, item_ids=[linha_servico])
+        S.receber(env, so_servico)
+        o = env["svc.ordem"].browse([so_servico.id])
+        assert (o.nfse_disponivel, o.nfe_disponivel) == (True, False)
+
+        so_peca = _os(env, cli, item_ids=[linha_peca])
+        S.receber(env, so_peca)
+        o = env["svc.ordem"].browse([so_peca.id])
+        assert (o.nfse_disponivel, o.nfe_disponivel) == (False, True)
+
+        mista = _os(env, cli, item_ids=[linha_servico, linha_peca])
+        S.receber(env, mista)
+        o = env["svc.ordem"].browse([mista.id])
+        assert (o.nfse_disponivel, o.nfe_disponivel) == (True, True)

@@ -56,8 +56,10 @@ def _botoes_nfe(rec) -> list[dict]:
         return []
     from ..addons.mooduo_fiscal_br import servico as fiscal
 
-    if not fiscal.habilitado(env, "nfe"):
-        return []
+    from ..addons.mooduo_fiscal_br import faturamento
+
+    if not fiscal.habilitado(env, "nfe") or not faturamento.fatura_tem(env, rec.id, servicos=False):
+        return []                                    # sem produto na fatura não há NF-e (é serviço: NFS-e)
     emitida = env["fiscal.emitido"].search(Filter.and_(
         Filter.eq("origem_modelo", "fin.movimento"), Filter.eq("origem_id", str(rec.id)),
         Filter.eq("situacao", "autorizada")), limit=1)
@@ -69,6 +71,30 @@ def _botoes_nfe(rec) -> list[dict]:
              "Será emitida a NF-e desta fatura em HOMOLOGAÇÃO (teste, sem valor fiscal).")
     return [{"url": f"/financeiro/movimentos/{rec.id}/emitir-nfe", "label": "Emitir NF-e",
              "primary": rec.estado == "lancado", "confirm": texto, "confirm_title": "Emitir a NF-e?"}]
+
+
+def _botoes_nfse(rec) -> list[dict]:
+    """"Emitir NFS-e" na fatura de cliente: só quando a fatura tem serviço e a empresa emite NFS-e Nacional."""
+    from .app import installed_modules
+
+    env = rec.env
+    if (rec.tipo != "venda" or rec.estado not in ("rascunho", "lancado") or rec.estornado or rec.estorno_de
+            or "mooduo_fiscal_br" not in installed_modules(env.conn)):
+        return []
+    from ..addons.mooduo_fiscal_br import faturamento
+    from ..addons.mooduo_fiscal_br import servico as fiscal
+
+    if not fiscal.habilitado(env, "nfse_nacional") or not faturamento.fatura_tem(env, rec.id, servicos=True):
+        return []
+    emitida = env["fiscal.emitido"].search(Filter.and_(
+        Filter.eq("documento", "nfse_nacional"), Filter.eq("origem_modelo", "fin.movimento"),
+        Filter.eq("origem_id", str(rec.id)), Filter.eq("situacao", "autorizada")), limit=1)
+    if emitida:
+        return []
+    return [{"url": f"/fiscal/fatura/{rec.id}/emitir-nfse", "label": "Emitir NFS-e",
+             "primary": rec.estado == "lancado",
+             "confirm": "Emite a NFS-e Nacional dos serviços desta fatura. Em produção a nota vale de verdade.",
+             "confirm_title": "Emitir a NFS-e?"}]
 
 
 def botoes_compra(rec) -> list[dict]:
@@ -92,11 +118,12 @@ def botoes_movimento(rec) -> list[dict]:
         return [
             {"url": base + "/lancar", "label": "Lançar", "primary": True},
             *_botoes_nfe(rec),
+            *_botoes_nfse(rec),
             {"url": base + "/cancelar", "label": "Cancelar",
              "confirm": "O rascunho será cancelado.", "confirm_title": "Cancelar este lançamento?"},
         ]
     if rec.estado == "lancado" and not rec.estornado and not rec.estorno_de:
-        return [*_botoes_nfe(rec),
+        return [*_botoes_nfe(rec), *_botoes_nfse(rec),
                 {"url": base + "/estornar", "label": "Estornar",
                  "confirm": "Será criado um lançamento invertido. O original permanece no histórico.",
                  "confirm_title": "Estornar o lançamento?"}]

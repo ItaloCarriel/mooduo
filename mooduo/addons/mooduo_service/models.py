@@ -546,6 +546,16 @@ class Checklist(_Empresa):
     ativo = fields.Boolean("Ativo", default=True)
 
 
+def _fatura_da_os_tem(rec, *, servicos: bool) -> bool:
+    if not rec.movimento_id:
+        return False
+    try:
+        from mooduo.addons.mooduo_fiscal_br.faturamento import fatura_tem
+    except ImportError:                              # fiscal não instalado: não há nota para emitir
+        return False
+    return fatura_tem(rec.env, rec.movimento_id, servicos=servicos)
+
+
 def _notas_da_fatura(rec, documentos) -> int:
     """NF-e, NFC-e ou NFS-e emitidas para a fatura desta OS (vínculo: origem = fatura)."""
     if not rec.movimento_id or "fiscal.emitido" not in rec.env:
@@ -635,6 +645,11 @@ class Ordem(_Empresa):
     faturas_qtd = fields.Integer("Faturas", readonly=True, compute=lambda rec: 1 if rec.movimento_id else 0)
     nfse_qtd = fields.Integer("NFS-e", readonly=True, compute=lambda rec: _notas_da_fatura(rec, ("nfse_nacional",)))
     nfe_qtd = fields.Integer("NF-e / NFC-e", readonly=True, compute=lambda rec: _notas_da_fatura(rec, ("nfe", "nfce")))
+    # cada nota só para o que ela cobra: NFS-e = serviço da fatura; NF-e/NFC-e = produto da fatura
+    nfse_disponivel = fields.Boolean("NFS-e disponível", readonly=True,
+                                     compute=lambda rec: _fatura_da_os_tem(rec, servicos=True))
+    nfe_disponivel = fields.Boolean("NF-e disponível", readonly=True,
+                                    compute=lambda rec: _fatura_da_os_tem(rec, servicos=False))
     tem_peca = fields.Boolean("Tem peça")
     tem_servico = fields.Boolean("Tem serviço")
     orcamento_enviado = fields.Boolean("Orçamento enviado")

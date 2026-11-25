@@ -110,7 +110,7 @@ def _botoes_todos(rec) -> list[dict]:
                     "confirm": "A OS sai das abertas. Dá para reabrir depois.",
                     "confirm_title": "Cancelar esta OS?"})
     elif rec.estado == "fechada":
-        if rec.movimento_id and rec.tem_servico:
+        if rec.movimento_id and rec.nfse_disponivel:
             out.append({"url": f"/fiscal/fatura/{rec.movimento_id}/emitir-nfse", "label": "Emitir NFS-e",
                         "confirm": "Emite a NFS-e Nacional dos serviços desta OS. A empresa precisa estar habilitada na aba "
                                    "Fiscal, com certificado válido. Em Produção a nota vale de verdade.",

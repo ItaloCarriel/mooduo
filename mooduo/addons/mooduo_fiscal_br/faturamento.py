@@ -283,6 +283,12 @@ def _linhas_da_fatura(env, movimento_id, *, servicos: bool) -> list[dict]:
     return out
 
 
+def fatura_tem(env, movimento_id, *, servicos: bool) -> bool:
+    """A fatura tem linha de serviço (``servicos=True``) ou de produto (``servicos=False``)? Diz quais notas ela pode emitir:
+    NF-e/NFC-e só com produto, NFS-e só com serviço."""
+    return bool(_linhas_da_fatura(env, movimento_id, servicos=servicos))
+
+
 def montar_nota_da_fatura(env, movimento_id, **kw) -> B.NotaFiscal:
     """NF-e/NFC-e a partir da fatura de cliente: só as linhas de PRODUTO entram (serviço é NFS-e)."""
     mov = _reg(env, "fin.movimento", movimento_id)

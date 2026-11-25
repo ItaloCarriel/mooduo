@@ -5,8 +5,8 @@
       <sheet>
         <div class="oe_button_box" name="button_box" invisible="not id">
           <field name="faturas_qtd" widget="statinfo" string="Fatura" icon="wallet" href="/servicos/{id}/fatura"/>
-          <field name="nfse_qtd" widget="statinfo" string="NFS-e" icon="dfe" href="/servicos/{id}/fiscal"/>
-          <field name="nfe_qtd" widget="statinfo" string="NF-e / NFC-e" icon="dfe" href="/servicos/{id}/fiscal"/>
+          <field name="nfse_qtd" widget="statinfo" string="NFS-e" icon="dfe" href="/servicos/{id}/fiscal" invisible="not nfse_disponivel"/>
+          <field name="nfe_qtd" widget="statinfo" string="NF-e / NFC-e" icon="dfe" href="/servicos/{id}/fiscal" invisible="not nfe_disponivel"/>
         </div>
         <div class="oe_title"><h1><field name="nome" readonly="1" placeholder="Número ao abrir"/></h1></div>
         <group name="abertura">

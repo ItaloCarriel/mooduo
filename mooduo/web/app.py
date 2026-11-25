@@ -1258,6 +1258,12 @@ def home(request: Request):
 # ---------------------------------------------------------------------------
 # Produtos (app Catálogo)
 # ---------------------------------------------------------------------------
+@app.get("/catalogo")
+def catalogo_inicio():
+    """O app Catálogo usa o prefixo /catalogo; a tela inicial é a lista de produtos."""
+    return RedirectResponse("/produtos", status_code=303)
+
+
 @app.get("/produtos/lote", response_class=HTMLResponse)
 def produto_lote_page(request: Request):
     ctx = load_context(request)

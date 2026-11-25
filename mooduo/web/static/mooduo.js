@@ -37,6 +37,19 @@
     if (/Transition was (aborted|skipped)|ViewTransition|InvalidStateError.*transition/i.test((r && r.message) || String(r))) { ev.preventDefault(); return; }
     report({ kind: "unhandledrejection", message: (r && r.message) || String(r), stack: r && r.stack });
   });
+  // Falha de rede (status 0 / Failed to fetch) no descarregamento da página ou
+  // logo depois de o servidor reiniciar não é bug: não manda para o log.
+  window.addEventListener("pagehide", function () { window.__mooduoLeaving = true; });
+  window.addEventListener("beforeunload", function () { window.__mooduoLeaving = true; });
+  function isNetFail(err) {
+    var msg = ((err && err.message) || String(err) || "");
+    return /failed to fetch/i.test(msg) || /networkerror|load failed|err_connection|network request failed/i.test(msg);
+  }
+  function skipNetReport() {
+    if (window.__mooduoLeaving) return true;
+    if (window.__mooduoRestartAt && (Date.now() - window.__mooduoRestartAt) < 10000) return true;
+    return false;
+  }
   if (origFetch) {
     window.fetch = function (input, init) {
       var url = typeof input === "string" ? input : (input && input.url) || "";
@@ -51,15 +64,28 @@
         return resp;
       }, function (err) {
         // offline é normal no Mooduo (opera local): só registra se o navegador acha que está online
-        if (!isLog && navigator.onLine !== false && !(err && err.name === "AbortError")) {
-          report({ kind: "fetch", message: method + " " + url + " falhou: " + (err && err.message || err),
-                   fetch: { url: url, method: method, status: 0 } });
+        if (!isLog && navigator.onLine !== false && !(err && err.name === "AbortError") && !skipNetReport()) {
+          if (isNetFail(err)) {
+            setTimeout(function () {
+              if (skipNetReport()) return;
+              origFetch("/health", { method: "HEAD", credentials: "same-origin", cache: "no-store" }).then(function (r) {
+                if (skipNetReport()) return;
+                if (!r.ok) { window.__mooduoRestartAt = Date.now(); return; }
+                report({ kind: "fetch", message: method + " " + url + " falhou: " + (err && err.message || err),
+                         fetch: { url: url, method: method, status: 0 } });
+              }, function () { window.__mooduoRestartAt = Date.now(); });
+            }, 400);
+          } else {
+            report({ kind: "fetch", message: method + " " + url + " falhou: " + (err && err.message || err),
+                     fetch: { url: url, method: method, status: 0 } });
+          }
         }
         throw err;
       });
     };
   }
 })();
+
 
 (function () {
   "use strict";

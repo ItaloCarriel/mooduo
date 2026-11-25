@@ -287,3 +287,14 @@ def test_impressoras_editadas_dentro_do_formulario_do_caixa(make_env):
         a = _caixa(env, "Caixa A")
         a.write({"impressora_ids": [("create", {"tipo": "nfce", "impressora": "Elgin", "papel": "58mm"})]})
         assert T.impressoras_do_caixa(env, a.id)["nfce"]["papel"] == "58mm"
+
+def test_caixa_antigo_sem_numero_ganha_numero_e_a_serie_que_a_empresa_ja_usava(make_env):
+    with make_env("A") as env:
+        a, b = _caixa(env, "Caixa A"), _caixa(env, "Caixa B")
+        env.conn.execute("UPDATE fin_caixa SET numero = NULL, serie_nfce = NULL WHERE id = ANY(%s)", ([a.id, b.id],))
+        serie_da_empresa = FT.serie_padrao(env, "nfce")
+        assert T.garantir_numeracao(env) == 2
+        a, b = env["fin.caixa"].browse([a.id]), env["fin.caixa"].browse([b.id])
+        assert {a.numero, b.numero} == {1, 2} and a.serie_nfce != b.serie_nfce
+        assert serie_da_empresa in (a.serie_nfce, b.serie_nfce)       # o mais antigo mantém a série em uso
+        assert T.garantir_numeracao(env) == 0                          # só numera uma vez

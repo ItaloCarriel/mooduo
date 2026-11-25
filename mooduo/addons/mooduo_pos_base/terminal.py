@@ -331,6 +331,32 @@ def _serie_livre(env, company_id, preferida: int) -> int:
     return s
 
 
+def garantir_numeracao(env) -> int:
+    """Dá número e série da NFC-e aos caixas da empresa que ainda não têm (criados antes deste cadastro).
+
+    A migration não enxerga essas linhas (o RLS esconde a empresa dela), então a numeração sai aqui, na primeira
+    vez que o PDV ou o cadastro abrem. O caixa mais antigo fica com a série da NFC-e que a empresa já usava.
+    Devolve quantos caixas numerou."""
+    empresa = env.company_id
+    ids = [r[0] for r in env.conn.execute(
+        "SELECT id FROM fin_caixa WHERE company_id = %s AND numero IS NULL ORDER BY local_created_at, codigo, id",
+        (empresa,)).fetchall()]
+    if not ids:
+        return 0
+    from mooduo.addons.mooduo_fiscal_br.faturamento import serie_padrao
+
+    ja_tem_serie = env.conn.execute(
+        "SELECT 1 FROM fin_caixa WHERE company_id = %s AND serie_nfce IS NOT NULL LIMIT 1", (empresa,)).fetchone()
+    for i, caixa_id in enumerate(ids):
+        numero = _proximo_numero(env, empresa)
+        if i == 0 and not ja_tem_serie:
+            preferida = min(max(int(serie_padrao(env, "nfce") or 1), 1), SERIE_MAX)
+        else:
+            preferida = min(numero, SERIE_MAX)
+        env["fin.caixa"].browse([caixa_id]).write({"numero": numero, "serie_nfce": _serie_livre(env, empresa, preferida)})
+    return len(ids)
+
+
 def _inteiro(vals, campo, rotulo, minimo, maximo, motivo=""):
     if campo not in vals or vals[campo] in (None, ""):
         return

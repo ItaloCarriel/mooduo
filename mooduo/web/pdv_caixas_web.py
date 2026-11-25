@@ -25,9 +25,20 @@ CONFIG["fin.caixa"] = _fin(
     empty_text="Cada caixa tem número, série própria da NFC-e e o computador que o opera.")
 
 
+def _numerar_caixas(request: Request) -> None:
+    """Caixas antigos (sem número) ganham número e série ao abrir o cadastro."""
+    env_of, _erro, _load, _render, _toast = _web()
+    ctx = _load(request)
+    if ctx.get("company_id"):
+        with env_of(ctx) as env:
+            T.garantir_numeracao(env)
+
+
 def _rotas(model: str, base: str) -> None:
     async def lista(request: Request, q: str = "", f: list[str] = Query(default=[]), g: str = "",
                     view: str | None = None, offset: int = 0):
+        if model == "fin.caixa":
+            _numerar_caixas(request)
         return list_page(request, model, q, f, g, view, offset)
 
     async def novo(request: Request):

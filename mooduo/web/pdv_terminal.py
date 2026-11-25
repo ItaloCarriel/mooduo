@@ -87,6 +87,7 @@ async def guarda(request: Request) -> None:
 
 def painel(request: Request, env, ctx: dict) -> dict:
     """Situação deste computador para a tela inicial do PDV. Registra o computador na primeira visita."""
+    T.garantir_numeracao(env)
     token = token_do_pedido(request) or T.novo_token()
     terminal = T.registrar_terminal(env, token, request.headers.get("user-agent", ""), ip_do_pedido(request))
     meu = T.caixa_do_terminal(env, terminal)

@@ -131,6 +131,7 @@ class Item:
     pis: dict = field(default_factory=lambda: {"cst": "01"})
     cofins: dict = field(default_factory=lambda: {"cst": "01"})
     ibscbs: dict | None = None   # ver ``_ibscbs``; None = item sem grupo IBS/CBS
+    ipi: dict | None = None      # {cst, base, aliquota, valor}; None = item sem IPI
     informacao_adicional: str = ""
 
     @property
@@ -171,6 +172,8 @@ class NotaFiscal:
     cod_municipio_ibs: str = ""  # cMunFGIBS (RTC)
     ind_pag_a_vista: bool = True
     modalidade_frete: int = 9    # 9 sem frete
+    chaves_referenciadas: list[str] = field(default_factory=list)  # refNFe (finalidade 4)
+    transporte: dict | None = None  # {transporta, veiculo, volume} quando modFrete 0 ou 3
     responsavel_tecnico: dict | None = None  # {cnpj, contato, email, fone}
 
 
@@ -339,6 +342,68 @@ def _soma_ibscbs(itens: list[Item]) -> dict | None:
     }
 
 
+
+def _ipi(pai, g: dict):
+    cst = str(g.get("cst") or "00").zfill(2)
+    raiz = _el(pai, "IPI")
+    _el(raiz, "cEnq", str(g.get("enq") or "999"))
+    if cst in ("00", "49", "50", "99"):
+        e = _el(raiz, "IPITrib")
+        _el(e, "CST", cst)
+        _el(e, "vBC", dinheiro(g.get("base", 0)))
+        _el(e, "pIPI", percentual(g.get("aliquota", 0), 4))
+        _el(e, "vIPI", dinheiro(g.get("valor", 0)))
+    else:
+        e = _el(raiz, "IPINT")
+        _el(e, "CST", cst)
+
+
+def _transporte(transp, nf: NotaFiscal):
+    """transporta / veicTransp / vol, quando o frete é por conta do remetente (modFrete 0 ou 3)."""
+    dados = nf.transporte or {}
+    tr = dados.get("transporta") or {}
+    if tr.get("documento") or tr.get("nome"):
+        t = _el(transp, "transporta")
+        doc = "".join(c for c in str(tr.get("documento") or "") if c.isdigit())
+        if len(doc) == 14:
+            _el(t, "CNPJ", doc)
+        elif len(doc) == 11:
+            _el(t, "CPF", doc)
+        if tr.get("nome"):
+            _el(t, "xNome", str(tr["nome"])[:60])
+        if tr.get("ie"):
+            _el(t, "IE", tr["ie"])
+        if tr.get("endereco"):
+            _el(t, "xEnder", str(tr["endereco"])[:60])
+        if tr.get("municipio"):
+            _el(t, "xMun", str(tr["municipio"])[:60])
+        if tr.get("uf"):
+            _el(t, "UF", str(tr["uf"]).upper())
+    veic = dados.get("veiculo") or {}
+    if veic.get("placa"):
+        v = _el(transp, "veicTransp")
+        _el(v, "placa", str(veic["placa"]).upper())
+        if veic.get("uf"):
+            _el(v, "UF", str(veic["uf"]).upper())
+        if veic.get("rntc"):
+            _el(v, "RNTC", str(veic["rntc"]))
+    vol = dados.get("volume") or {}
+    if vol.get("quantidade") or vol.get("especie") or vol.get("peso_bruto") or vol.get("peso_liquido"):
+        o = _el(transp, "vol")
+        if vol.get("quantidade"):
+            _el(o, "qVol", int(vol["quantidade"]))
+        if vol.get("especie"):
+            _el(o, "esp", str(vol["especie"])[:60])
+        if vol.get("marca"):
+            _el(o, "marca", str(vol["marca"])[:60])
+        if vol.get("numeracao"):
+            _el(o, "nVol", str(vol["numeracao"])[:60])
+        if vol.get("peso_liquido") is not None:
+            _el(o, "pesoL", f"{d(vol['peso_liquido']):.3f}")
+        if vol.get("peso_bruto") is not None:
+            _el(o, "pesoB", f"{d(vol['peso_bruto']):.3f}")
+
+
 def montar(nf: NotaFiscal) -> tuple[etree._Element, str]:
     """Devolve ``(elemento NFe sem assinatura, chave de acesso)``."""
     emissao = nf.emissao or dt.datetime.now().astimezone()
@@ -377,6 +442,11 @@ def montar(nf: NotaFiscal) -> tuple[etree._Element, str]:
             raise ValueError("emissão em contingência exige a data/hora e a justificativa (15 a 256 caracteres)")
         _el(ide, "dhCont", nf.contingencia_em.replace(microsecond=0).isoformat())
         _el(ide, "xJust", nf.contingencia_motivo)
+    for ref_chave in nf.chaves_referenciadas or []:
+        ch = "".join(c for c in str(ref_chave) if c.isalnum())
+        if len(ch) == 44:
+            ref = _el(ide, "NFref")
+            _el(ref, "refNFe", ch)
 
     e = nf.emitente
     emit = _el(inf, "emit")
@@ -407,7 +477,7 @@ def montar(nf: NotaFiscal) -> tuple[etree._Element, str]:
         if dd.email:
             _el(dest, "email", dd.email)
 
-    total = {k: ZERO for k in ("vProd", "vFrete", "vSeg", "vDesc", "vOutro", "vBC", "vICMS", "vICMSDeson", "vPIS", "vCOFINS")}
+    total = {k: ZERO for k in ("vProd", "vFrete", "vSeg", "vDesc", "vOutro", "vBC", "vICMS", "vICMSDeson", "vPIS", "vCOFINS", "vBCST", "vST", "vIPI")}
     for n, it in enumerate(nf.itens, start=1):
         det = _el(inf, "det", nItem=n)
         prod = _el(det, "prod")
@@ -440,6 +510,8 @@ def montar(nf: NotaFiscal) -> tuple[etree._Element, str]:
         _icms(imp, it.icms)
         _pis_cofins(imp, "PIS", it.pis)
         _pis_cofins(imp, "COFINS", it.cofins)
+        if it.ipi and d(it.ipi.get("valor", 0)):
+            _ipi(imp, it.ipi)
         if it.ibscbs:
             _ibscbs(imp, it.ibscbs)
         if it.informacao_adicional:
@@ -458,6 +530,10 @@ def montar(nf: NotaFiscal) -> tuple[etree._Element, str]:
             total["vPIS"] += d(it.pis.get("valor", 0))
         if str(it.cofins.get("cst", "")).zfill(2) in ("01", "02") or str(it.cofins.get("cst", "")) >= "49":
             total["vCOFINS"] += d(it.cofins.get("valor", 0))
+        total["vBCST"] = total.get("vBCST", ZERO) + d(it.icms.get("st_base") or it.icms.get("base_st_retido") or 0)
+        total["vST"] = total.get("vST", ZERO) + d(it.icms.get("st_valor") or it.icms.get("valor_st_retido") or 0)
+        if it.ipi:
+            total["vIPI"] = total.get("vIPI", ZERO) + d(it.ipi.get("valor", 0))
 
     vnf = total["vProd"] + total["vFrete"] + total["vSeg"] + total["vOutro"] - total["vDesc"]
     tot = _el(inf, "total")
@@ -467,14 +543,18 @@ def montar(nf: NotaFiscal) -> tuple[etree._Element, str]:
     _el(ic, "vBC", dinheiro(total["vBC"]))
     _el(ic, "vICMS", dinheiro(total["vICMS"]))
     _el(ic, "vICMSDeson", dinheiro(total["vICMSDeson"]))
-    for tag in ("vFCP", "vBCST", "vST", "vFCPST", "vFCPSTRet"):
-        _el(ic, tag, "0.00")
+    _el(ic, "vFCP", "0.00")
+    _el(ic, "vBCST", dinheiro(total.get("vBCST", 0)))
+    _el(ic, "vST", dinheiro(total.get("vST", 0)))
+    _el(ic, "vFCPST", "0.00")
+    _el(ic, "vFCPSTRet", "0.00")
     _el(ic, "vProd", dinheiro(total["vProd"]))
     _el(ic, "vFrete", dinheiro(total["vFrete"]))
     _el(ic, "vSeg", dinheiro(total["vSeg"]))
     _el(ic, "vDesc", dinheiro(total["vDesc"]))
-    for tag in ("vII", "vIPI", "vIPIDevol"):
-        _el(ic, tag, "0.00")
+    _el(ic, "vII", "0.00")
+    _el(ic, "vIPI", dinheiro(total.get("vIPI", 0)))
+    _el(ic, "vIPIDevol", "0.00")
     _el(ic, "vPIS", dinheiro(total["vPIS"]))
     _el(ic, "vCOFINS", dinheiro(total["vCOFINS"]))
     _el(ic, "vOutro", dinheiro(total["vOutro"]))
@@ -504,6 +584,7 @@ def montar(nf: NotaFiscal) -> tuple[etree._Element, str]:
 
     transp = _el(inf, "transp")
     _el(transp, "modFrete", nf.modalidade_frete)
+    _transporte(transp, nf)
 
     pag = _el(inf, "pag")
     for p in nf.pagamentos:

@@ -65,12 +65,30 @@ def _form(request: Request, modo: str, fatura_id: uuid.UUID, pedido_id: uuid.UUI
         itens = DV.itens_devolviveis(env, fatura.id)
         anteriores = DV.devolucoes_da_fatura(env, fatura.id)
         parceiro = env["core.parceiro"].browse([fatura.parceiro_id]) if fatura.parceiro_id else None
+        from ..addons.mooduo_fatura import nfe_devolucao as ND
+        from ..addons.mooduo_fatura import vinculo_fiscal as VF
+        VF.sincronizar(env, fatura)
+        liq, bru = ND.sugerir_pesos(env, itens)
+        transportadoras = []
+        if "core.parceiro" in env:
+            from mooduo.orm import Filter
+            transportadoras = [{"id": p.id, "nome": p.display_name}
+                               for p in env["core.parceiro"].search(Filter.eq("eh_transporte", True), limit=200)]
+        veiculos = []
+        if "frete.veiculo" in env:
+            from mooduo.orm import Filter
+            veiculos = [{"id": v.id, "placa": v.placa, "uf": v.uf or "", "rntc": getattr(v, "prop_rntrc", None) or ""}
+                        for v in env["frete.veiculo"].search(Filter.eq("ativo", True), limit=200)]
+        docs = VF.documentos_da_fatura(env, fatura)
         dados = {"fatura": {"id": fatura.id, "nome": fatura.nome, "origem": fatura.origem, "total": fatura.valor_total,
                             "data": fatura.data},
                  "parceiro": parceiro.display_name if parceiro else "—",
                  "anteriores": [{"id": m.id, "nome": m.nome, "data": m.data, "valor": m.valor_total, "motivo": m.devolucao_motivo}
                                 for m in anteriores],
-                 "nota": _nota_prevista(env, fatura, itens)}
+                 "nota": _nota_prevista(env, fatura, itens),
+                 "docs_origem": docs,
+                 "peso_liquido": liq, "peso_bruto": bru,
+                 "transportadoras": transportadoras, "veiculos": veiculos}
     return render(request, "devolucao_form.html", ctx, cfg=cfg, itens=itens, pedido_id=pedido_id, lista_url=volta, **dados)
 
 
@@ -98,14 +116,28 @@ async def _criar(request: Request, modo: str, fatura_id: uuid.UUID, pedido_id: u
             fatura = env["fin.movimento"].browse([fatura_id])
             if not fatura or fatura.tipo != cfg["tipo_fatura"]:
                 raise FaturaErro(f"Fatura não encontrada para {cfg['titulo']}.")
-            dev = DV.devolver(env, fatura_id, itens, str(form.get("motivo") or ""))
+            frete = {
+                "frete_modalidade": str(form.get("frete_modalidade") or "9"),
+                "transportadora_id": _uuid(form.get("transportadora_id")),
+                "frete_veiculo_id": _uuid(form.get("frete_veiculo_id")),
+                "frete_placa": form.get("frete_placa"),
+                "frete_uf": form.get("frete_uf"),
+                "frete_rntc": form.get("frete_rntc"),
+                "vol_quantidade": form.get("vol_quantidade"),
+                "vol_especie": form.get("vol_especie"),
+                "vol_marca": form.get("vol_marca"),
+                "vol_numeracao": form.get("vol_numeracao"),
+                "peso_liquido": form.get("peso_liquido"),
+                "peso_bruto": form.get("peso_bruto"),
+            }
+            dev = DV.devolver(env, fatura_id, itens, str(form.get("motivo") or ""), frete=frete)
             destino = f"/financeiro/movimentos/{dev.id}"
             nome = dev.nome
     except Exception as exc:  # noqa: BLE001
         toast(request, "error", str(exc) if isinstance(exc, FaturaErro) else friendly_error(exc))
         return RedirectResponse(volta, status_code=303)
     toast(request, "success", f"{cfg['titulo']} {nome} lançada: estoque, contabilidade e financeiro atualizados. "
-                              "Os dados da nota fiscal de devolução ficaram prontos.")
+                              "A NF-e de devolução ficou em rascunho, pronta para emitir.")
     request.session["app_origem"] = cfg["app"]
     return RedirectResponse(destino, status_code=303)
 

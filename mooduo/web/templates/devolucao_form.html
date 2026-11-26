@@ -57,9 +57,114 @@
           <div class="o-field-widget"><small class="o-field-help">
             Finalidade {{ nota.finalidade }}, natureza “{{ nota.natureza }}”, nota de {{ nota.tipo_operacao }}, CFOP {{ nota.cfops|join(', ') }} (ou o de substituição tributária quando o item tem ST).
             {% if nota.chave %}NF-e original referenciada: <span class="mono">{{ nota.chave }}</span>.{% else %}Esta fatura não tem NF-e original autorizada: sem chave para referenciar.{% endif %}
+            {% if docs_origem %}
+              Notas de origem:
+              {% for d in docs_origem %}{{ d.rotulo }} série {{ d.serie or '—' }} nº {{ d.numero or '—' }}{% if not loop.last %}; {% endif %}{% endfor %}.
+            {% endif %}
           </small></div>
         </div>
+        <div class="o-field">
+          <label class="o-label" for="f-frete">Modalidade do frete</label>
+          <div class="o-field-widget">
+            <select class="o-input" id="f-frete" name="frete_modalidade">
+              <option value="9" selected>9 · Sem frete</option>
+              <option value="0">0 · Por conta do remetente (CIF)</option>
+              <option value="1">1 · Por conta do destinatário (FOB)</option>
+              <option value="2">2 · Por conta de terceiros</option>
+              <option value="3">3 · Transporte próprio do remetente</option>
+              <option value="4">4 · Transporte próprio do destinatário</option>
+            </select>
+            <small class="o-field-help">Quando o frete é por conta do remetente (0 ou 3), os dados de transporte são obrigatórios e vão para o grupo transp da NF-e.</small>
+          </div>
+        </div>
       </div>
+
+      <div id="bloco-transporte" hidden>
+        <h3 class="o-group-title">Transporte</h3>
+        <div class="o-inner-group o-span">
+          <div class="o-field">
+            <label class="o-label" for="f-transp">Transportadora</label>
+            <div class="o-field-widget">
+              <select class="o-input" id="f-transp" name="transportadora_id">
+                <option value="">Selecione…</option>
+                {% for p in transportadoras %}
+                <option value="{{ p.id }}">{{ p.nome }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="o-field">
+            <label class="o-label" for="f-veiculo">Veículo</label>
+            <div class="o-field-widget">
+              <select class="o-input" id="f-veiculo" name="frete_veiculo_id">
+                <option value="">Selecione…</option>
+                {% for v in veiculos %}
+                <option value="{{ v.id }}" data-placa="{{ v.placa }}" data-uf="{{ v.uf }}" data-rntc="{{ v.rntc }}">{{ v.placa }}{% if v.uf %} · {{ v.uf }}{% endif %}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="o-field">
+            <label class="o-label" for="f-placa">Placa</label>
+            <div class="o-field-widget"><input class="o-input" id="f-placa" name="frete_placa" maxlength="8" autocomplete="off"></div>
+          </div>
+          <div class="o-field">
+            <label class="o-label" for="f-uf">UF da placa</label>
+            <div class="o-field-widget"><input class="o-input" id="f-uf" name="frete_uf" maxlength="2" autocomplete="off"></div>
+          </div>
+          <div class="o-field">
+            <label class="o-label" for="f-rntc">RNTC (opcional)</label>
+            <div class="o-field-widget"><input class="o-input" id="f-rntc" name="frete_rntc" autocomplete="off"></div>
+          </div>
+          <div class="o-field">
+            <label class="o-label" for="f-qvol">Quantidade de volumes</label>
+            <div class="o-field-widget"><input class="o-input" id="f-qvol" name="vol_quantidade" inputmode="numeric" value="1"></div>
+          </div>
+          <div class="o-field">
+            <label class="o-label" for="f-esp">Espécie</label>
+            <div class="o-field-widget"><input class="o-input" id="f-esp" name="vol_especie" placeholder="VOLUME"></div>
+          </div>
+          <div class="o-field">
+            <label class="o-label" for="f-marca">Marca</label>
+            <div class="o-field-widget"><input class="o-input" id="f-marca" name="vol_marca"></div>
+          </div>
+          <div class="o-field">
+            <label class="o-label" for="f-nvol">Numeração</label>
+            <div class="o-field-widget"><input class="o-input" id="f-nvol" name="vol_numeracao"></div>
+          </div>
+          <div class="o-field">
+            <label class="o-label" for="f-pliq">Peso líquido (kg)</label>
+            <div class="o-field-widget"><input class="o-input" id="f-pliq" name="peso_liquido" inputmode="decimal" value="{{ peso_liquido or '' }}"></div>
+          </div>
+          <div class="o-field">
+            <label class="o-label" for="f-pbru">Peso bruto (kg)</label>
+            <div class="o-field-widget"><input class="o-input" id="f-pbru" name="peso_bruto" inputmode="decimal" value="{{ peso_bruto or '' }}"></div>
+          </div>
+        </div>
+      </div>
+      <script>
+        (function () {
+          const sel = document.getElementById('f-frete');
+          const bloco = document.getElementById('bloco-transporte');
+          const veic = document.getElementById('f-veiculo');
+          function sync() {
+            const mostra = sel && (sel.value === '0' || sel.value === '3');
+            if (bloco) bloco.hidden = !mostra;
+          }
+          if (sel) sel.addEventListener('change', sync);
+          if (veic) veic.addEventListener('change', function () {
+            const o = veic.options[veic.selectedIndex];
+            if (!o || !o.dataset.placa) return;
+            const placa = document.getElementById('f-placa');
+            const uf = document.getElementById('f-uf');
+            const rntc = document.getElementById('f-rntc');
+            if (placa && !placa.value) placa.value = o.dataset.placa;
+            if (uf && !uf.value) uf.value = o.dataset.uf || '';
+            if (rntc && !rntc.value) rntc.value = o.dataset.rntc || '';
+          });
+          sync();
+        })();
+      </script>
 
       {% if anteriores %}
       <h3 class="o-group-title">Devoluções já feitas desta fatura</h3>

@@ -319,9 +319,32 @@ def _linhas_da_fatura(env, movimento_id, *, servicos: bool) -> list[dict]:
     return out
 
 
+
+def _ligar_emitido(env, movimento_id) -> None:
+    """Grava na fatura o documento fiscal recém-gravado (autorizado de preferência, senão o último)."""
+    if "fiscal.emitido" not in env or "fin.movimento" not in env:
+        return
+    recs = list(env["fiscal.emitido"].search(Filter.and_(
+        Filter.eq("origem_modelo", "fin.movimento"), Filter.eq("origem_id", str(movimento_id))), limit=20))
+    if not recs:
+        return
+    aut = next((r for r in recs if r.situacao == "autorizada"), recs[0])
+    try:
+        from mooduo.addons.mooduo_fatura import vinculo_fiscal as VF
+        VF.apos_emitir(env, movimento_id, aut.id)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def montar_nota_da_fatura(env, movimento_id, **kw) -> B.NotaFiscal:
-    """NF-e/NFC-e a partir da fatura de cliente: só as linhas de PRODUTO entram (serviço é NFS-e)."""
+    """NF-e/NFC-e a partir da fatura de cliente: só as linhas de PRODUTO entram (serviço é NFS-e).
+
+    Devolução de venda ou de compra: monta a nota de finalidade 4 com a tributação da origem.
+    """
     mov = _reg(env, "fin.movimento", movimento_id)
+    if mov and mov.get("tipo") in ("devolucao_venda", "devolucao_compra"):
+        from mooduo.addons.mooduo_fatura.nfe_devolucao import montar_nota_da_devolucao
+        return montar_nota_da_devolucao(env, movimento_id, **kw)
     if not mov or mov.get("tipo") != "venda":
         raise DadoFiscalAusente("A NF-e sai de uma fatura de cliente (venda).")
     linhas = _linhas_da_fatura(env, movimento_id, servicos=False)
@@ -524,10 +547,12 @@ def emitir_fatura(env, movimento_id, *, documento: str = "nfe", serie: int | Non
             return aplicar_ajustes(montar_nota_da_fatura(e, movimento_id, serie=s, modelo=modelo, emissao=emissao,
                                                         numero=numero), ajustes)
 
-        return _emitir(env, documento, origem, montar,
+        res = _emitir(env, documento, origem, montar,
                        lambda e, nf, origem, permitir_producao: servico.emitir_nfe(
                            e, nf, permitir_producao=permitir_producao, em=em, origem=origem),
                        permitir_producao=permitir_producao)
+        _ligar_emitido(env, movimento_id)
+        return res
     if documento == "nfse_nacional":
         return _emitir(env, documento, origem,
                        lambda e: montar_dps_da_fatura(e, movimento_id, serie=serie, emissao=emissao),

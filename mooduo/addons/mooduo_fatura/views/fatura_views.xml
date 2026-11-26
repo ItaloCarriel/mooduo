@@ -175,6 +175,8 @@
             <field name="comissao_valor" invisible="tipo not in ('venda', 'compra')" readonly="1"/>
             <field name="condicao_id" readonly="estado and estado != 'rascunho'"/>
             <field name="forma_pagamento_id" readonly="estado and estado != 'rascunho'"/>
+            <field name="frete_modalidade" invisible="tipo not in ('devolucao_venda', 'devolucao_compra')"
+                   readonly="estado == 'cancelado'"/>
           </group>
         </group>
         <notebook>
@@ -226,6 +228,41 @@
               <group name="comissao" string="Comissão do vendedor">
                 <field name="comissao_percentual" readonly="estado and estado != 'rascunho'"/>
                 <field name="comissao_valor" readonly="1"/>
+              </group>
+            </group>
+          </page>
+          <page name="nota_fiscal" string="Nota fiscal">
+            <group name="nota_fiscal_g">
+              <group name="nota_fiscal_a">
+                <field name="entrada_nota_id" invisible="tipo not in ('compra', 'devolucao_compra')"
+                       readonly="estado == 'cancelado'"/>
+                <field name="emitido_id" invisible="tipo not in ('venda', 'devolucao_venda', 'devolucao_compra')"
+                       readonly="estado == 'cancelado'"/>
+                <field name="finalidade_nfe" readonly="1"/>
+                <field name="chave_referenciada" readonly="estado == 'cancelado'"/>
+              </group>
+              <group name="nota_fiscal_b">
+                <field name="informacao_complementar" readonly="estado == 'cancelado'"/>
+              </group>
+            </group>
+          </page>
+          <page name="transporte" string="Transporte"
+                invisible="tipo not in ('devolucao_venda', 'devolucao_compra') or frete_modalidade not in ['0', '3']">
+            <group name="transp_g">
+              <group name="transp_a">
+                <field name="transportadora_id" required="frete_modalidade in ['0', '3']"/>
+                <field name="frete_veiculo_id"/>
+                <field name="frete_placa" required="frete_modalidade in ['0', '3']"/>
+                <field name="frete_uf" required="frete_modalidade in ['0', '3']"/>
+                <field name="frete_rntc"/>
+              </group>
+              <group name="transp_b">
+                <field name="vol_quantidade" required="frete_modalidade in ['0', '3']"/>
+                <field name="vol_especie" required="frete_modalidade in ['0', '3']"/>
+                <field name="vol_marca"/>
+                <field name="vol_numeracao"/>
+                <field name="peso_liquido" required="frete_modalidade in ['0', '3']"/>
+                <field name="peso_bruto" required="frete_modalidade in ['0', '3']"/>
               </group>
             </group>
           </page>

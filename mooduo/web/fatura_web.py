@@ -53,7 +53,8 @@ def _botoes_nfe(rec) -> list[dict]:
     from .app import installed_modules
 
     env = rec.env
-    if (rec.tipo != "venda" or rec.estado not in ("rascunho", "lancado") or rec.estornado or rec.estorno_de
+    if (rec.tipo not in ("venda", "devolucao_venda", "devolucao_compra")
+            or rec.estado not in ("rascunho", "lancado") or rec.estornado or rec.estorno_de
             or "mooduo_fiscal_br" not in installed_modules(env.conn)):
         return []
     from ..addons.mooduo_fiscal_br import servico as fiscal

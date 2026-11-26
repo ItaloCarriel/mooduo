@@ -142,8 +142,21 @@ def _uf(env, parceiro_id) -> tuple[str, str]:
     return (getattr(empresa, "uf", "") or "").upper(), (getattr(par, "estado", "") or "").upper() if par else ""
 
 
-def cfop_devolucao(modo: str, mesma_uf: bool, st: bool) -> str:
-    """Compra devolvida (saída): 5202/6202, ST 5411/6411. Venda devolvida (entrada): 1202/2202, ST 1411/2411."""
+def cfop_devolucao(modo: str, mesma_uf: bool, st: bool, cfop_origem=None, env=None) -> str:
+    """Compra devolvida (saída): 5202/6202, ST 5411/6411. Venda devolvida (entrada): 1202/2202, ST 1411/2411.
+
+    Se houver tabela de padronização e CFOP de origem, a regra cadastrada manda.
+    """
+    if env is not None and cfop_origem:
+        from mooduo.addons.mooduo_entrada.cfop_padrao import USO_DEV_COMPRA, USO_DEV_VENDA, cfop_destino
+        uso = USO_DEV_VENDA if modo == "venda" else USO_DEV_COMPRA
+        achado = cfop_destino(env, cfop_origem, uso)
+        if achado:
+            if not mesma_uf and achado[0] in "15":
+                achado = {"1": "2", "5": "6"}[achado[0]] + achado[1:]
+            elif mesma_uf and achado[0] in "26":
+                achado = {"2": "1", "6": "5"}[achado[0]] + achado[1:]
+            return achado
     if modo == "compra":
         return ("5" if mesma_uf else "6") + ("411" if st else "202")
     return ("1" if mesma_uf else "2") + ("411" if st else "202")
@@ -165,9 +178,14 @@ def chave_da_original(env, fatura) -> str | None:
         for e in achada:
             return e.chave
         return None
-    if fatura.tipo == "compra" and fatura.compra_id:
-        ped = env["compra.pedido"].browse([fatura.compra_id])
-        return (ped.chave or None) if ped else None
+    if fatura.tipo == "compra":
+        from . import vinculo_fiscal as VF
+        chaves = VF.chaves_da_fatura(env, fatura)
+        if chaves:
+            return chaves[0]
+        if fatura.compra_id:
+            ped = env["compra.pedido"].browse([fatura.compra_id])
+            return (ped.chave or None) if ped else None
     return None
 
 
@@ -182,11 +200,18 @@ def dados_da_nota(env, dev_id) -> dict:
         if (ln.tipo_linha or "") == "produto":
             itens.append({"produto_id": ln.produto_id, "descricao": ln.nome, "quantidade": _d(ln.quantidade),
                           "preco_unitario": _d(ln.preco_unitario), "valor": _valor_da_linha(ln), "cfop": ln.cfop,
-                          "ncm": ln.ncm, "cest": ln.cest, "cst_icms": ln.cst_icms})
+                          "ncm": ln.ncm, "cest": ln.cest, "cst_icms": ln.cst_icms,
+                          "icms_base": _d(ln.icms_base), "icms_aliquota": _d(ln.icms_aliquota),
+                          "icms_valor": _d(ln.icms_valor), "icms_st_valor": _d(ln.icms_st_valor),
+                          "ipi_valor": _d(ln.ipi_valor), "pis_valor": _d(ln.pis_valor),
+                          "cofins_valor": _d(ln.cofins_valor),
+                          "origem_chave": getattr(ln, "origem_chave", None),
+                          "origem_numero": getattr(ln, "origem_numero", None)})
     return {"finalidade": dev.finalidade_nfe or 4, "natureza": NATUREZA[modo],
             "tipo_operacao": "entrada" if modo == "venda" else "saida",      # venda devolvida: nota de entrada própria
             "chave_referenciada": dev.chave_referenciada, "parceiro_id": dev.parceiro_id, "itens": itens,
-            "total": _d(dev.valor_total)}
+            "total": _d(dev.valor_total), "informacao_complementar": getattr(dev, "informacao_complementar", None),
+            "frete_modalidade": getattr(dev, "frete_modalidade", "9")}
 
 
 # --------------------------------------------------------------------------- criar a devolução
@@ -290,7 +315,8 @@ def _linhas_da_devolucao(env, fatura, modo, escolhidos, data):
         base = {
             "sequencia": seq, "tipo_linha": "produto", "produto_id": ln.produto_id, "conta_id": conta_item.id,
             "nome": ln.nome, "quantidade": q, "preco_unitario": ln.preco_unitario, "desconto": ln.desconto,
-            "linha_origem_id": ln.id, "cfop": cfop_devolucao(modo, mesma_uf, _e_st(modo, ln)), "ncm": ln.ncm,
+            "linha_origem_id": ln.id,
+            "cfop": cfop_devolucao(modo, mesma_uf, _e_st(modo, ln), ln.cfop, env), "ncm": ln.ncm,
             "cest": ln.cest, "cst_icms": ln.cst_icms, "data": data,
             "debito": valor if modo == "venda" else ZERO, "credito": ZERO if modo == "venda" else valor}
         produtos.append(base)
@@ -335,8 +361,12 @@ def _abater_titulos_da_original(env, original, valor: Decimal) -> None:
         sobra -= uso
 
 
-def devolver(env, fatura_id, itens: dict, motivo: str, data=None):
-    """Cria e lança a devolução. ``itens`` é {id da linha da fatura: quantidade}. Devolve a devolução lançada."""
+def devolver(env, fatura_id, itens: dict, motivo: str, data=None, frete=None):
+    """Cria e lança a devolução. ``itens`` é {id da linha da fatura: quantidade}.
+
+    ``frete`` é a modalidade (modFrete) e, se for por conta do remetente (0 ou 3), os dados de transporte.
+    Devolve a devolução lançada, com a NF-e em rascunho validado quando o emissor está disponível.
+    """
     fatura = env["fin.movimento"].browse([fatura_id])
     if not fatura:
         raise DevolucaoErro("Fatura não encontrada nesta empresa.")
@@ -362,9 +392,24 @@ def devolver(env, fatura_id, itens: dict, motivo: str, data=None):
                                 f"{item['devolvido']:f} do {quando} {(item['recebido'] if item['recebido'] is not None else item['faturado']):f}).")
         escolhidos.append((env["fin.movimento_linha"].browse([linha_id]), q))
     dia = data or F._hoje(env)
+    from . import nfe_devolucao as ND
+    from . import vinculo_fiscal as VF
+    frete = ND.preencher_veiculo(env, frete or {"frete_modalidade": "9"})
+    if not frete.get("peso_liquido") and not frete.get("peso_bruto"):
+        liq, bru = ND.sugerir_pesos(env, [{"produto_id": ln.produto_id, "quantidade": q} for ln, q in escolhidos])
+        frete.setdefault("peso_liquido", liq or None)
+        frete.setdefault("peso_bruto", bru or None)
+    frete_vals = ND.vals_frete_movimento(frete)
+    VF.sincronizar(env, fatura)
     produtos, impostos, total = _linhas_da_devolucao(env, fatura, modo, escolhidos, dia)
+    empresa_uf, parceiro_uf = _uf(env, fatura.parceiro_id)
+    mesma_uf = not empresa_uf or not parceiro_uf or empresa_uf == parceiro_uf
+    produtos = ND.enriquecer_produtos(env, fatura, modo, produtos, escolhidos, mesma_uf)
     if total <= 0:
         raise DevolucaoErro("O valor da devolução é zero.")
+    infcpl = ND.montar_infcpl(env, fatura, produtos, escolhidos)
+    chaves = VF.chaves_da_fatura(env, fatura)
+    chave = chaves[0] if chaves else chave_da_original(env, fatura)
     if modo == "venda":
         impostos = [*impostos, *_comissao_da_devolucao(env, fatura, total)]
     conta_contra = F.conta_do_parceiro(env, fatura.parceiro_id, "pagar" if modo == "compra" else "receber")
@@ -374,8 +419,10 @@ def devolver(env, fatura_id, itens: dict, motivo: str, data=None):
     dev = env["fin.movimento"].create({
         "tipo": TIPO_DEVOLUCAO[modo], "parceiro_id": fatura.parceiro_id, "data": dia, "data_vencimento": dia,
         "ref": fatura.nome, "origem": fatura.nome, "devolucao_de_id": fatura.id, "devolucao_motivo": motivo,
-        "finalidade_nfe": 4, "chave_referenciada": chave_da_original(env, fatura), "valor_total": total,
-        "narracao": f"{ROTULO[modo]} da fatura {fatura.nome or ''}. Motivo: {motivo}".strip()})
+        "finalidade_nfe": 4, "chave_referenciada": chave, "valor_total": total,
+        "informacao_complementar": infcpl, "entrada_nota_id": getattr(fatura, "entrada_nota_id", None),
+        "narracao": f"{ROTULO[modo]} da fatura {fatura.nome or ''}. Motivo: {motivo}".strip(),
+        **frete_vals})
     dev.write({"linha_ids": [("create", ln) for ln in [*produtos, contra, *impostos]]})
     dev = env["fin.movimento"].browse([dev.id])
     if modo == "venda":
@@ -388,6 +435,16 @@ def devolver(env, fatura_id, itens: dict, motivo: str, data=None):
         from ..mooduo_financeiro import lancamentos_auto as L
 
         L.lancar_estorno_impostos_devolucao(env, dev, fatura)
+    try:
+        from . import nfe_devolucao as ND
+        with env.conn.transaction():
+            ND.preparar_rascunho(env, dev.id)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("NF-e de devolução em rascunho não foi gerada: %s", exc)
+        # a fatura da devolução já está lançada; a nota pode ser gerada depois pelo botão Emitir / preparar
+        dev = env["fin.movimento"].browse([dev.id])
+        if not getattr(dev, "emitido_id", None):
+            log.info("devolução %s sem rascunho de NF-e (%s)", dev.nome, exc)
     return env["fin.movimento"].browse([dev.id])
 
 

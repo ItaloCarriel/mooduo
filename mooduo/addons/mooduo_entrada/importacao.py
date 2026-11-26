@@ -646,22 +646,9 @@ def _cfop4(v) -> str | None:
 
 
 def cfop_de_entrada(env, cfop_xml) -> str | None:
-    """CFOP de entrada do CFOP do fornecedor: a regra cadastrada, ou 5→1, 6→2, 7→3."""
-    codigo = _cfop4(cfop_xml)
-    if not codigo:
-        return None
-    if "entrada.cfop_regra" in env:
-        regras = [r for r in env["entrada.cfop_regra"].search(Filter.and_(
-            Filter.eq("cfop_saida", codigo), Filter.eq("ativo", True))) if r.cfop_entrada]
-        propria = next((r for r in regras if r.company_id == env.company_id), None)
-        compartilhada = next((r for r in regras if r.company_id is None), None)
-        escolha = propria or compartilhada
-        if escolha:
-            return _cfop4(escolha.cfop_entrada)
-    troca = {"5": "1", "6": "2", "7": "3"}
-    if codigo[0] in troca:
-        return troca[codigo[0]] + codigo[1:]
-    return None
+    """CFOP de entrada do CFOP do fornecedor: a tabela de padronização, ou 5→1, 6→2, 7→3."""
+    from .cfop_padrao import USO_ENTRADA, cfop_destino
+    return cfop_destino(env, cfop_xml, USO_ENTRADA)
 
 
 def _preencher_cfop_item(env, item) -> None:

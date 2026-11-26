@@ -59,8 +59,10 @@ def _botoes_nfe(rec) -> list[dict]:
         return []
     from ..addons.mooduo_fiscal_br import servico as fiscal
 
+    # A prévia não emite nada: aparece mesmo com a empresa ainda não habilitada para NF-e.
+    previa = {"url": f"/financeiro/movimentos/{rec.id}/previa-nfe.pdf", "label": "Imprimir prévia", "method": "get"}
     if not fiscal.habilitado(env, "nfe"):
-        return []
+        return [previa]
     emitida = env["fiscal.emitido"].search(Filter.and_(
         Filter.eq("origem_modelo", "fin.movimento"), Filter.eq("origem_id", str(rec.id)),
         Filter.eq("situacao", "autorizada")), limit=1)
@@ -71,8 +73,7 @@ def _botoes_nfe(rec) -> list[dict]:
              "cancelando a nota." if producao else
              "Será emitida a NF-e desta fatura em HOMOLOGAÇÃO (teste, sem valor fiscal).")
     return [{"url": f"/financeiro/movimentos/{rec.id}/emitir-nfe", "label": "Emitir NF-e",
-             "primary": rec.estado == "lancado", "confirm": texto, "confirm_title": "Emitir a NF-e?"},
-            {"url": f"/financeiro/movimentos/{rec.id}/previa-nfe.pdf", "label": "Imprimir prévia", "method": "get"}]
+             "primary": rec.estado == "lancado", "confirm": texto, "confirm_title": "Emitir a NF-e?"}, previa]
 
 
 def botoes_compra(rec) -> list[dict]:

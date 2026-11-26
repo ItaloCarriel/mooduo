@@ -69,3 +69,18 @@ def test_previa_com_dado_faltando_explica_e_nao_monta(make_env):
 def test_nome_do_pdf_leva_o_documento_e_o_numero():
     assert P.nome_pdf("nfe", 12) == "previa-nfe-12.pdf"
     assert P.TITULOS == {"nfe": "NF-e", "cte": "CT-e", "mdfe": "MDF-e"}
+
+
+def test_previa_aparece_na_fatura_de_venda_mesmo_sem_habilitacao_nfe(make_env):
+    """Fatura de venda: a prévia está no menu mesmo com a empresa ainda não habilitada para emitir NF-e."""
+    import mooduo.web.app  # noqa: F401  (carrega o app antes: fatura_web importa o router)
+    from mooduo.web.fatura_web import botoes_movimento
+
+    with make_env("A") as env:
+        _ped, fat = _fatura(env)
+        rotulos = {b["label"]: b for b in botoes_movimento(env["fin.movimento"].browse([fat.id]))}
+        assert "Emitir NF-e" not in rotulos
+        assert rotulos["Imprimir prévia"]["url"] == f"/financeiro/movimentos/{fat.id}/previa-nfe.pdf"
+        env.conn.execute("UPDATE core_company SET fiscal_emite_nfe = true WHERE id=%s", (env.company_id,))
+        rotulos = {b["label"]: b for b in botoes_movimento(env["fin.movimento"].browse([fat.id]))}
+        assert "Emitir NF-e" in rotulos and "Imprimir prévia" in rotulos

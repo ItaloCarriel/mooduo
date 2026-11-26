@@ -603,13 +603,13 @@ def movimento_cancelar(request: Request, rid: uuid.UUID):
     return _acao(request, "fin.movimento", rid, cancelar, "Rascunho cancelado.")
 
 
-def _estornar(env, rec):
+def _estornar(env, rec, justificativa: str | None = None):
     """A devolução de venda/compra desfaz também o estoque e o financeiro dela; os demais lançamentos só se invertem."""
     if rec.devolucao_de_id and not rec.estorno_de:
         from ..addons.mooduo_fatura.devolucao import estornar_devolucao
 
-        return estornar_devolucao(env, rec.id)
-    return estornar_movimento(env, rec)
+        return estornar_devolucao(env, rec.id, justificativa)
+    return estornar_movimento(env, rec, **({"justificativa": justificativa} if justificativa else {}))
 
 
 @router.post("/financeiro/movimentos/{rid}/estornar")

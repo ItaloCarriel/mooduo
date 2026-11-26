@@ -337,7 +337,7 @@ def devolver(env, fatura_id, itens: dict, motivo: str, data=None):
     return env["fin.movimento"].browse([dev.id])
 
 
-def estornar_devolucao(env, dev_id):
+def estornar_devolucao(env, dev_id, justificativa: str | None = None):
     """Desfaz a devolução: contabilidade e estoque pelo estorno do documento, os títulos da original voltam a abrir."""
     dev = env["fin.movimento"].browse([dev_id])
     if not dev or dev.tipo not in TIPO_DEVOLUCAO.values() or not dev.devolucao_de_id:
@@ -349,7 +349,7 @@ def estornar_devolucao(env, dev_id):
     compensado = sum((_d(p.pago) for p in parcelas if p.situacao == "paga"), ZERO)
     if any(_d(p.pago) > 0 and p.situacao != "paga" for p in parcelas):
         raise DevolucaoErro("Já há pagamento ou devolução do dinheiro desta devolução. Estorne o pagamento antes.")
-    rev = F.estornar_movimento(env, dev)
+    rev = F.estornar_movimento(env, dev, **({"justificativa": justificativa} if justificativa else {}))
     for p in parcelas:
         p.write({"situacao": "cancelada"})
     if rev:

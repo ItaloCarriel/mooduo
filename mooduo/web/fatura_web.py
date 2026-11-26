@@ -310,7 +310,7 @@ def _pagamento_ctx(env, rid, **extra):
     if not ln or ln.tipo_linha != "contrapartida":
         return None
     mov = env["fin.movimento"].browse([ln.movimento_id])
-    receber = acao_da_linha(mov.tipo) == "receber"
+    receber = acao_da_linha(mov.tipo, ln) == "receber"
     conta = env["fin.conta"].browse([ln.conta_id]) if ln.conta_id else None
     parceiro = env["core.parceiro"].browse([ln.parceiro_id]) if ln.parceiro_id else None
     parcela = env["fin.parcela"].browse([ln.parcela_id]) if ln.parcela_id else None

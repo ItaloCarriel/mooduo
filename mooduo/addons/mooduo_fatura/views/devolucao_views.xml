@@ -8,6 +8,7 @@
       <filter name="lancamentos" position="after">
         <filter name="devolucoes_venda" string="Devoluções de venda" domain='[["tipo","=","devolucao_venda"]]'/>
         <filter name="devolucoes_compra" string="Devoluções de compra" domain='[["tipo","=","devolucao_compra"]]'/>
+        <filter name="debitos_comissao" string="Débitos de comissão (vendedor)" domain='[["origem","=","Débito de comissão"]]'/>
       </filter>
     </data>
   </view>

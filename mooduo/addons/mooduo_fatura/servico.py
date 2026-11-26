@@ -381,8 +381,14 @@ def _provisionar_comissao(env, mov, total) -> None:
     mov.write({"comissao_valor": valor})
 
 
-def acao_da_linha(mov_tipo: str) -> str:
-    """O que a linha de contrapartida pede: receber (venda, devolução de compra) ou pagar (compra, devolução de venda)."""
+ORIGEM_DEBITO_COMISSAO = "Débito de comissão"        # lançamento do débito do vendedor, gerado pela devolução de venda
+
+
+def acao_da_linha(mov_tipo: str, ln=None) -> str:
+    """O que a linha de contrapartida pede: receber (venda, devolução de compra, débito de comissão do vendedor) ou
+    pagar (compra, devolução de venda)."""
+    if mov_tipo == "lancamento" and ln is not None and _d(ln.debito) > 0:
+        return "receber"                         # lançamento com título a receber (débito do vendedor)
     return "receber" if mov_tipo in ("venda", "devolucao_compra") else "pagar"
 
 
@@ -504,7 +510,7 @@ def pagar_ou_receber(env, linha_id, diario_id, data=None, valor=None, diferenca=
         raise FaturaErro("Informe um valor maior que zero.")
     # o que sai do saldo da parcela (aplicado) e o que sobra para a conta da diferença
     if valor > residual or (valor < residual and diferenca == "baixar"):
-        receber_ = acao_da_linha(mov.tipo) == "receber"
+        receber_ = acao_da_linha(mov.tipo, ln) == "receber"
         conta_dif = (env["fin.conta"].browse([conta_diferenca_id]) if conta_diferenca_id
                      else conta_padrao_da_diferenca(env, receber_, valor > residual))     # sem escolha: a padrão das Configurações
         if not conta_dif:
@@ -524,7 +530,7 @@ def pagar_ou_receber(env, linha_id, diario_id, data=None, valor=None, diferenca=
     if not conta_id:
         raise FaturaErro(f"O diário {dia.display_name} não tem conta bancária. Escolha a conta bancária no cadastro do diário.")
     banco = env["fin.conta"].browse([conta_id])
-    receber = acao_da_linha(mov.tipo) == "receber"
+    receber = acao_da_linha(mov.tipo, ln) == "receber"
     nome = mov.nome or ""
     pag = env["fin.movimento"].create({
         "tipo": "lancamento", "parceiro_id": ln.parceiro_id, "data": data or _hoje(env), "diario_id": dia.id,
@@ -594,8 +600,32 @@ def comissoes_a_faturar(env, ids) -> list:
     return out
 
 
+def debitos_de_comissao_abertos(env, pessoa_id) -> list:
+    """Parcelas a receber do vendedor geradas por devolução de venda (comissão já faturada), a mais antiga primeiro."""
+    movs = [m.id for m in env["fin.movimento"].search(Filter.and_(
+        Filter.eq("origem", ORIGEM_DEBITO_COMISSAO), Filter.eq("parceiro_id", pessoa_id), Filter.eq("estado", "lancado")), limit=2000)
+        if not m.estornado and not m.estorno_de]
+    if not movs:
+        return []
+    ps = [p for p in env["fin.parcela"].search(Filter.and_(Filter.in_("movimento_id", movs), Filter.eq("situacao", "aberta")), limit=2000)
+          if _d(p.saldo) > 0]
+    return sorted(ps, key=lambda p: (str(p.vencimento), p.numero or 0, str(p.id)))
+
+
+def _reabrir_debitos_de_comissao(env, mov) -> None:
+    """Fatura de comissão cancelada ou estornada: o que ela descontou dos débitos do vendedor volta a ficar em aberto."""
+    if (mov.origem or "") != "Comissão":
+        return
+    for ln in _linhas(env, mov):
+        if ln.parcela_id and _d(ln.credito) > 0 and (ln.tipo_linha or "") == "lancamento":
+            p = env["fin.parcela"].browse([ln.parcela_id])
+            if p and p.situacao != "cancelada":
+                p.write({"pago": max(_d(p.pago) - _d(ln.credito), ZERO), "situacao": "aberta"})
+
+
 def gerar_fatura_comissao(env, ids) -> list:
-    """Uma fatura por vendedor/comprador: baixa a provisão (débito) e passa o saldo para a conta de pagamento dele (crédito)."""
+    """Uma fatura por vendedor/comprador: baixa a provisão (débito) e passa o saldo para a conta de pagamento dele (crédito).
+    Débitos do vendedor (devolução de venda depois de a comissão ser faturada) são descontados do que ele recebe agora."""
     por_pessoa: dict = {}
     for ln in comissoes_a_faturar(env, ids):
         por_pessoa.setdefault(ln.parceiro_id, []).append(ln)
@@ -613,9 +643,23 @@ def gerar_fatura_comissao(env, ids) -> list:
             origem = env["fin.movimento"].browse([ln.movimento_id])
             partidas.append({"tipo_linha": "lancamento", "conta_id": ln.conta_id, "parceiro_id": pessoa,
                              "nome": f"Baixa da provisão — {origem.nome}", "debito": comissao_liquida(env, ln), "credito": ZERO})
-        partidas.append({"tipo_linha": "lancamento", "conta_id": contra.id, "parceiro_id": pessoa,
-                         "nome": f"Comissão a pagar — {nome}", "debito": ZERO, "credito": total})
+        restante, descontos = total, []
+        for p in debitos_de_comissao_abertos(env, pessoa):
+            if restante <= 0:
+                break
+            uso = min(_d(p.saldo), restante)
+            doc = env["fin.movimento"].browse([p.movimento_id])
+            partidas.append({"tipo_linha": "lancamento", "conta_id": p.conta_id, "parceiro_id": pessoa, "parcela_id": p.id,
+                             "nome": f"Desconto do débito de comissão — {doc.nome}", "debito": ZERO, "credito": uso})
+            descontos.append((p, uso))
+            restante -= uso
+        if restante > 0:
+            partidas.append({"tipo_linha": "lancamento", "conta_id": contra.id, "parceiro_id": pessoa,
+                             "nome": f"Comissão a pagar — {nome}", "debito": ZERO, "credito": restante})
         mov.write({"linha_ids": [("create", p) for p in partidas]})
+        for p, uso in descontos:
+            novo_pago = _d(p.pago) + uso
+            p.write({"pago": novo_pago, "situacao": "paga"} if _d(p.valor) - novo_pago <= 0 else {"pago": novo_pago})
         for ln in linhas:
             ln.write({"comissao_fatura_id": mov.id})
         faturas.append(env["fin.movimento"].browse([mov.id]))
@@ -713,6 +757,7 @@ def cancelar(env, mov):
     mov = env["fin.movimento"].browse([mov.id])
     if not mov or mov.estado != "rascunho":
         raise FaturaErro("Só um rascunho pode ser cancelado. Lançamento confirmado se estorna.")
+    _reabrir_debitos_de_comissao(env, mov)
     mov.write({"estado": "cancelado"})
     return mov
 
@@ -723,6 +768,7 @@ def estornar_movimento(env, mov):
     if not mov or mov.estado == "cancelado" or mov.estornado:
         return None
     if mov.estado == "rascunho":
+        _reabrir_debitos_de_comissao(env, mov)
         mov.write({"estado": "cancelado"})
         return None
     linhas = []
@@ -747,6 +793,7 @@ def estornar_movimento(env, mov):
     })
     rev.write({"linha_ids": [("create", ln) for ln in linhas]})
     lancar(env, rev)
+    _reabrir_debitos_de_comissao(env, mov)
     mov.write({"estornado": True})
     return env["fin.movimento"].browse([rev.id])
 

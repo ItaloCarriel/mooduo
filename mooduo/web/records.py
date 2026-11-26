@@ -461,7 +461,7 @@ def _extra_linhas(env, recs, groups) -> dict:
             mov = movs[ln.movimento_id] = env["fin.movimento"].browse([ln.movimento_id])
         res = residual_da_linha(env, ln, mov)
         bol = boleto_da_parcela(env, ln.parcela_id) if ln.parcela_id else None
-        out[str(ln.id)] = {"acao": "Receber" if acao_da_linha(mov.tipo) == "receber" else "Pagar",
+        out[str(ln.id)] = {"acao": "Receber" if acao_da_linha(mov.tipo, ln) == "receber" else "Pagar",
                            "residual": brl(res), "aberto": res > 0 and mov.estado == "lancado",
                            "pagamento_id": ln.pagamento_id, "parcela": bool(ln.parcela_id),
                            "boleto": bool(bol and (bol["codigo"] or bol["tem_pdf"]))}

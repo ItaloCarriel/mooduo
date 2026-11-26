@@ -164,16 +164,82 @@ def test_devolucao_de_venda_estorna_a_comissao_proporcional_e_fechar_zera(make_e
         assert sum(ln.credito for ln in env["fin.movimento_linha"].search(Filter.eq("movimento_id", fc.id), limit=10)) == D("9.00")
 
 
-def test_comissao_ja_faturada_nao_e_estornada_pela_devolucao(make_env):
+def _debitos(env, vend):
+    return F.debitos_de_comissao_abertos(env, vend.id)
+
+
+def test_comissao_ja_faturada_vira_debito_do_vendedor_desconta_na_proxima_e_o_estorno_desfaz(make_env):
     with make_env("A") as env:
         cli, vend, prod = _cliente(env), _vendedor(env), _produto(env, "F4-COM-2", valor_compra=D("4.00"))
+        env["estoque.movimento"].create({"ponto_id": _ponto(env).id, "produto_id": prod.id, "tipo": "entrada", "quantidade": D("40"),
+                                         "custo_unitario": D("4"), "origem": "teste", "criado_em": clock.now()})
+        fat = _venda_de(env, cli, prod, 10, "15", vendedor=vend, comissao=10)          # comissão 15,00
+        prov = next(ln for ln in _comissao_linhas(env, fat) if ln.credito > 0)
+        F.lancar(env, F.gerar_fatura_comissao(env, [prov.id])[0])                    # já virou fatura do vendedor
+        dev1 = DV.devolver(env, fat.id, {_linha(env, fat): "4"}, "Produto com defeito")   # 60 de 150 → 6,00
+        assert _comissao_linhas(env, dev1) == []                                       # a provisão não é mexida
+        [deb1] = env["fin.movimento"].search(Filter.eq("ref", L.referencia("comissao_debito", dev1.id)), limit=5)
+        assert deb1.tipo == "lancamento" and deb1.estado == "lancado" and deb1.parceiro_id == vend.id
+        assert deb1.origem == F.ORIGEM_DEBITO_COMISSAO and deb1.valor_total == D("6.00")
+        [parc] = _debitos(env, vend)
+        assert parc.saldo == D("6.00") and parc.parceiro_id == vend.id
+        partidas = {(c, d, k) for c, d, k, _t in _partidas(env, deb1)}
+        assert len(partidas) == 2 and sum(d - k for _c, d, k, _t in _partidas(env, deb1)) == Z
+        assert (F.conta_do_parceiro(env, vend.id, "receber").codigo, D("6.00"), Z) in partidas
+        assert (F.conta(env, "despesa_comissao").codigo, Z, D("6.00")) in partidas
+        assert DV._debito_da_comissao(env, env["fin.movimento"].browse([dev1.id]), fat).id == deb1.id      # idempotente
+        assert len(env["fin.movimento"].search(Filter.eq("origem", F.ORIGEM_DEBITO_COMISSAO), limit=10)) == 1
+        # estornar a devolução desfaz o débito
+        DV.estornar_devolucao(env, dev1.id)
+        assert _debitos(env, vend) == [] and env["fin.movimento"].browse([deb1.id]).estornado
+        dev1 = DV.devolver(env, fat.id, {_linha(env, fat): "4"}, "Produto com defeito")   # de novo: 6,00 outra vez, não 12
+        dev2 = DV.devolver(env, fat.id, {_linha(env, fat): "6"}, "Produto com defeito")   # fecha a venda: sobram 9,00
+        assert sorted(p.saldo for p in _debitos(env, vend)) == [D("6.00"), D("9.00")]
+        # a próxima comissão do vendedor desconta os 15,00 de débito (comissão de 20,00 → paga 5,00)
+        fat2 = _venda_de(env, cli, prod, 10, "20", vendedor=vend, comissao=10)
+        prov2 = next(ln for ln in _comissao_linhas(env, fat2) if ln.credito > 0)
+        [fc] = F.gerar_fatura_comissao(env, [prov2.id])
+        fc = F.lancar(env, fc)
+        ps = {(c, d, k) for c, d, k, _t in _partidas(env, fc)}
+        pagar = F.conta_do_parceiro(env, vend.id, "pagar").codigo
+        assert (pagar, Z, D("5.00")) in ps and sum(d - k for _c, d, k, _t in _partidas(env, fc)) == Z
+        assert _debitos(env, vend) == []
+        with pytest.raises(DV.DevolucaoErro, match="débito de comissão"):
+            DV.estornar_devolucao(env, dev1.id)                                       # já descontado
+        # estornar a fatura de comissão reabre o débito; aí a devolução pode ser estornada
+        F.estornar_movimento(env, fc)
+        assert sorted(p.saldo for p in _debitos(env, vend)) == [D("6.00"), D("9.00")]
+        DV.estornar_devolucao(env, dev2.id)
+        assert [p.saldo for p in _debitos(env, vend)] == [D("6.00")]
+
+
+def test_debito_do_vendedor_aparece_em_comissoes_e_sem_proxima_fica_a_receber(make_env):
+    from pathlib import Path
+
+    from mooduo import views
+    from mooduo.web import app as web
+
+    todas = views.file_views(Path(web.__file__).resolve().parents[1] / "addons")
+    arch, _p, _e = views.resolve(None, "fin.movimento", "search", views=todas)
+    assert "debitos_comissao" in {f.get("name") for f in arch.iter("filter")}
+    assert ("Débitos de comissão", "/financeiro/movimentos?f=debitos_comissao") in next(
+        g for a in web.APPS if a["key"] == "financeiro" for g in a["menus"] if isinstance(g, tuple) and isinstance(g[1], list)
+        and any(i[0] == "Comissões a faturar" for i in g[1]))[1]
+    with make_env("A") as env:
+        cli, vend, prod = _cliente(env), _vendedor(env), _produto(env, "F4-COM-3", valor_compra=D("4.00"))
         env["estoque.movimento"].create({"ponto_id": _ponto(env).id, "produto_id": prod.id, "tipo": "entrada", "quantidade": D("20"),
                                          "custo_unitario": D("4"), "origem": "teste", "criado_em": clock.now()})
         fat = _venda_de(env, cli, prod, 10, "15", vendedor=vend, comissao=10)
         prov = next(ln for ln in _comissao_linhas(env, fat) if ln.credito > 0)
-        F.gerar_fatura_comissao(env, [prov.id])
-        dev = DV.devolver(env, fat.id, {_linha(env, fat): "2"}, "Produto com defeito")
-        assert _comissao_linhas(env, dev) == []
+        F.lancar(env, F.gerar_fatura_comissao(env, [prov.id])[0])
+        DV.devolver(env, fat.id, {_linha(env, fat): "2"}, "Produto com defeito")          # 30 de 150 → 3,00
+        [p] = _debitos(env, vend)
+        assert p.situacao == "aberta" and p.saldo == D("3.00")                            # sem próxima: título a receber do vendedor
+        diario = F.diarios_de_pagamento(env)[0]
+        linha = next(ln for ln in env["fin.movimento_linha"].search(Filter.eq("movimento_id", p.movimento_id), limit=5)
+                     if ln.tipo_linha == "contrapartida")
+        F.pagar_ou_receber(env, linha.id, diario.id)                                       # recebe do vendedor
+        assert _debitos(env, vend) == []
 
 
 # --------------------------------------------------------------------------- devolução de compra: ST e custos

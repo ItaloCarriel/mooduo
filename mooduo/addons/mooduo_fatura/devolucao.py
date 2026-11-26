@@ -263,38 +263,85 @@ def _estorno_dos_impostos(env, fatura, ln, q: Decimal, q_dev: Decimal, seq: int,
     return out
 
 
-def _comissao_da_devolucao(env, fatura, total: Decimal) -> list[dict]:
-    """Devolução de venda: a comissão provisionada na venda volta na proporção do valor devolvido (despesa a crédito,
-    provisão a débito). Comissão que já virou fatura do vendedor não é mexida: o dinheiro já é dívida com ele."""
+def _referencia_debito(dev_id) -> str:
+    from ..mooduo_financeiro import lancamentos_auto as L
+
+    return L.referencia("comissao_debito", dev_id)
+
+
+def _comissao_a_estornar(env, fatura, total: Decimal, excluir=None) -> dict | None:
+    """Quanto da comissão da venda a devolução de ``total`` desfaz: proporcional ao valor devolvido, descontado o que
+    as devoluções anteriores já desfizeram (na provisão ou em débito do vendedor). ``None`` se não há o que estornar."""
     if fatura.tipo != "venda" or _d(fatura.comissao_valor) <= 0 or _d(fatura.valor_total) <= 0:
-        return []
-    provisao = [x for x in env["fin.movimento_linha"].search(Filter.eq("movimento_id", fatura.id), order="sequencia, id", limit=5000)
-                if (x.tipo_linha or "") == "comissao" and _d(x.credito) > 0]
-    despesa = [x for x in env["fin.movimento_linha"].search(Filter.eq("movimento_id", fatura.id), order="sequencia, id", limit=5000)
-               if (x.tipo_linha or "") == "comissao" and _d(x.debito) > 0]
+        return None
+    todas = env["fin.movimento_linha"].search(Filter.eq("movimento_id", fatura.id), order="sequencia, id", limit=5000)
+    provisao = [x for x in todas if (x.tipo_linha or "") == "comissao" and _d(x.credito) > 0]
+    despesa = [x for x in todas if (x.tipo_linha or "") == "comissao" and _d(x.debito) > 0]
     if not provisao or not despesa:
-        return []
+        return None
     prov, desp = provisao[0], despesa[0]
-    if prov.comissao_fatura_id:
-        log.warning("devolução da fatura %s: comissão já faturada, não estornada", fatura.id)
-        return []
-    devs = _devolucoes_validas(env, fatura.id)
+    devs = [d for d in _devolucoes_validas(env, fatura.id) if d.id != excluir]
     ja_valor = sum((_valor_da_linha(ln) for d in devs for ln in env["fin.movimento_linha"].search(
         Filter.and_(Filter.eq("movimento_id", d.id), Filter.eq("tipo_linha", "produto")), limit=5000)), ZERO)
-    ja_comissao = sum((_valor_da_linha(x) for d in devs for x in env["fin.movimento_linha"].search(
-        Filter.and_(Filter.eq("movimento_id", d.id), Filter.eq("tipo_linha", "comissao")), limit=5000)
-        if x.linha_origem_id == prov.id), ZERO) / 2 if devs else ZERO
+    ja_comissao = ZERO
+    for d in devs:
+        pares = sum((_valor_da_linha(x) for x in env["fin.movimento_linha"].search(
+            Filter.and_(Filter.eq("movimento_id", d.id), Filter.eq("tipo_linha", "comissao")), limit=50)
+            if x.linha_origem_id == prov.id), ZERO)
+        ja_comissao += pares / 2                                     # cada devolução leva o par provisão/despesa
+        for deb in env["fin.movimento"].search(Filter.eq("ref", _referencia_debito(d.id)), limit=1):
+            if deb.estado == "lancado" and not deb.estornado:
+                ja_comissao += sum((_d(x.credito) for x in env["fin.movimento_linha"].search(
+                    Filter.eq("movimento_id", deb.id), limit=20) if x.linha_origem_id == prov.id), ZERO)
     comissao = _d(fatura.comissao_valor)
     fim = ja_valor + total >= _d(fatura.valor_total)
     alvo = comissao if fim else _q(comissao * (ja_valor + total) / _d(fatura.valor_total))
-    parte = min(alvo - ja_comissao, comissao - ja_comissao)
+    parte = min(alvo, comissao) - ja_comissao
     if parte <= 0:
+        return None
+    return {"parte": parte, "prov": prov, "desp": desp}
+
+
+def _comissao_da_devolucao(env, fatura, total: Decimal) -> list[dict]:
+    """Devolução de venda: a comissão provisionada na venda volta na proporção do valor devolvida (despesa a crédito,
+    provisão a débito). Comissão que já virou fatura do vendedor não entra aqui: vira débito do vendedor
+    (``_debito_da_comissao``)."""
+    c = _comissao_a_estornar(env, fatura, total)
+    if not c or c["prov"].comissao_fatura_id:
         return []
+    prov, desp, parte = c["prov"], c["desp"], c["parte"]
     nome = "Estorno da comissão — devolução"
     return [{"sequencia": 9500, "tipo_linha": "comissao", "conta_id": prov.conta_id, "parceiro_id": prov.parceiro_id, "nome": nome,
              "debito": parte, "credito": ZERO, "linha_origem_id": prov.id},
             {"sequencia": 9501, "tipo_linha": "comissao", "conta_id": desp.conta_id, "parceiro_id": desp.parceiro_id, "nome": nome,
              "debito": ZERO, "credito": parte, "linha_origem_id": prov.id}]
+
+
+def _debito_da_comissao(env, dev, fatura):
+    """Comissão já faturada ao vendedor: a devolução gera um débito dele, proporcional ao devolvido. É um lançamento
+    (título a receber do vendedor contra a despesa de comissão) que a próxima fatura de comissão desconta; sem próxima,
+    fica a receber. Idempotente pela referência da devolução. Devolve o lançamento ou ``None``."""
+    ref = _referencia_debito(dev.id)
+    existente = next(iter(env["fin.movimento"].search(Filter.eq("ref", ref), limit=1)), None)
+    if existente:
+        return existente
+    c = _comissao_a_estornar(env, fatura, _d(dev.valor_total), excluir=dev.id)
+    if not c or not c["prov"].comissao_fatura_id:
+        return None
+    prov, desp, parte = c["prov"], c["desp"], c["parte"]
+    vendedor = prov.parceiro_id
+    receber = F.conta_do_parceiro(env, vendedor, "receber")
+    nome = f"Débito de comissão — devolução {dev.nome or ''}".strip()
+    deb = env["fin.movimento"].create({
+        "tipo": "lancamento", "parceiro_id": vendedor, "data": dev.data, "origem": F.ORIGEM_DEBITO_COMISSAO, "ref": ref,
+        "valor_total": parte, "narracao": f"{nome} (fatura {fatura.nome or ''}). A próxima fatura de comissão do vendedor desconta este valor."})
+    deb.write({"linha_ids": [
+        ("create", {"sequencia": 10, "tipo_linha": "contrapartida", "conta_id": receber.id, "parceiro_id": vendedor, "nome": nome,
+                    "debito": parte, "credito": ZERO, "vencimento": dev.data}),
+        ("create", {"sequencia": 20, "tipo_linha": "lancamento", "conta_id": desp.conta_id, "parceiro_id": vendedor, "nome": nome,
+                    "debito": ZERO, "credito": parte, "linha_origem_id": prov.id})]})
+    env["fin.parcela"].create({"movimento_id": deb.id, "numero": 1, "vencimento": dev.data, "valor": parte})
+    return F.lancar(env, env["fin.movimento"].browse([deb.id]))
 
 
 def _linhas_da_devolucao(env, fatura, modo, escolhidos, data):
@@ -435,6 +482,7 @@ def devolver(env, fatura_id, itens: dict, motivo: str, data=None, frete=None):
         from ..mooduo_financeiro import lancamentos_auto as L
 
         L.lancar_estorno_impostos_devolucao(env, dev, fatura)
+        _debito_da_comissao(env, dev, fatura)
     try:
         from . import nfe_devolucao as ND
         with env.conn.transaction():
@@ -456,6 +504,11 @@ def estornar_devolucao(env, dev_id, justificativa: str | None = None):
     if dev.estornado:
         raise DevolucaoErro("Esta devolução já foi estornada.")
     original = env["fin.movimento"].browse([dev.devolucao_de_id])
+    debito = next(iter(env["fin.movimento"].search(Filter.eq("ref", _referencia_debito(dev.id)), limit=1)), None)
+    if debito and debito.estado == "lancado" and not debito.estornado and any(
+            _d(p.pago) > 0 for p in env["fin.parcela"].search(Filter.eq("movimento_id", debito.id), limit=50)):
+        raise DevolucaoErro("O débito de comissão desta devolução já foi descontado ou recebido do vendedor. "
+                            "Estorne a fatura de comissão ou o recebimento antes.")
     parcelas = list(env["fin.parcela"].search(Filter.eq("movimento_id", dev.id), limit=500))
     compensado = sum((_d(p.pago) for p in parcelas if p.situacao == "paga"), ZERO)
     if any(_d(p.pago) > 0 and p.situacao != "paga" for p in parcelas):
@@ -463,6 +516,10 @@ def estornar_devolucao(env, dev_id, justificativa: str | None = None):
     rev = F.estornar_movimento(env, dev, **({"justificativa": justificativa} if justificativa else {}))
     for p in parcelas:
         p.write({"situacao": "cancelada"})
+    if debito and debito.estado == "lancado" and not debito.estornado:
+        for p in env["fin.parcela"].search(Filter.eq("movimento_id", debito.id), limit=50):
+            p.write({"situacao": "cancelada"})
+        F.estornar_movimento(env, debito)               # o débito do vendedor some com a devolução
     if rev:
         for x in env["fin.movimento_linha"].search(Filter.and_(Filter.eq("movimento_id", rev.id), Filter.eq("tipo_linha", "comissao")), limit=50):
             x.write({"comissao_fatura_id": rev.id})     # o estorno devolve a provisão à venda; não é comissão a pagar

@@ -365,6 +365,11 @@ class Movimento(_Sincronizado):
     condicao_id = fields.Many2one("pgto.condicao", "Condição de pagamento", check_company=True)
     parcela_ids = fields.One2many("fin.parcela", "movimento_id", "Parcelas", editable=True)
     estorno_de = fields.Many2one("fin.movimento", "Estorno de", check_company=True)
+    devolucao_de_id = fields.Many2one("fin.movimento", "Devolução da fatura", check_company=True)
+    devolucao_motivo = fields.Text("Motivo da devolução")
+    finalidade_nfe = fields.Integer("Finalidade da nota fiscal", default=1,
+                                    help="1 normal, 4 devolução (a nota de devolução referencia a NF-e original).")
+    chave_referenciada = fields.Char("Chave da NF-e referenciada")
     estornado = fields.Boolean("Estornado", default=False)
     linha_ids = fields.One2many("fin.movimento_linha", "movimento_id", "Linhas", editable=True)
     item_ids = fields.One2many("fin.movimento_linha", "movimento_id", "Produtos e serviços", editable=True)
@@ -483,6 +488,7 @@ class Linha(_Empresa):
                                  help="Parcela que esta linha a pagar/a receber representa; a baixa parcial desconta do saldo dela.")
     venda_item_id = fields.Many2one("venda.item", "Item da venda")
     compra_item_id = fields.Many2one("compra.item", "Item da compra")
+    linha_origem_id = fields.Many2one("fin.movimento_linha", "Item da fatura devolvido")
 
 
 TIPOS_CARRINHO = [("entrega", "Entrega"), ("recebimento", "Recebimento")]

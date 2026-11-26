@@ -35,6 +35,13 @@
             </select>
           </div>
         </div>
+        {% if tipo == 'entrada' %}
+        <div class="o-field">
+          <label class="o-label" for="f-custo">Custo unitário da compra (R$)</label>
+          <div class="o-field-widget"><input class="o-input" id="f-custo" name="custo_unitario" type="text" inputmode="decimal" autocomplete="off" placeholder="Ex.: 4,50">
+            <span class="o-help">Só para o motivo Compra: é o preço pago. A contabilidade lança estoque contra fornecedores. Sem custo, vale o custo médio do item. Devolução não se faz aqui: use Devolução de Compra (em Compras) ou Devolução de Venda (em Vendas).</span></div>
+        </div>
+        {% endif %}
         <div class="o-field">
           <label class="o-label" for="f-motivo-ajuste">Motivo do ajuste (obrigatório se o motivo for ajuste)</label>
           <div class="o-field-widget">

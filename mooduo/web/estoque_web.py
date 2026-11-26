@@ -76,7 +76,8 @@ async def lancar(request: Request):
         with env_of(ctx) as env:
             r = E.lancar(env, produto_id=pid, tipo=tipo, quantidade_=qtd, parceiro_id=uuid.UUID(parceiro) if parceiro else None,
                          motivo=str(form.get("motivo") or "") or None, observacao=str(form.get("observacao") or ""),
-                         motivo_ajuste=str(form.get("motivo_ajuste") or "") or None)
+                         motivo_ajuste=str(form.get("motivo_ajuste") or "") or None,
+                         custo_unitario=E.custo_informado(form.get("custo_unitario")) if tipo == "entrada" else None)
     except (E.EstoqueErro, ValueError) as exc:
         toast(request, "error", str(exc) if isinstance(exc, E.EstoqueErro) else "Confira os dados do lançamento.")
         return RedirectResponse(voltar, status_code=303)

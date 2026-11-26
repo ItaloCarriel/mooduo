@@ -198,6 +198,9 @@ def lancar_estoque(env, mov) -> None:
     Perda, vencimento e roubo também estornam o crédito de ICMS da entrada (e de PIS/COFINS no Lucro Real)."""
     if (mov.origem or "") != "manual":
         return
+    if mov.tipo == "entrada" and (mov.motivo or "") == "compra" and not mov.motivo_ajuste:
+        _lancar_compra_manual(env, mov)
+        return
     chave = (mov.tipo or "", mov.motivo_ajuste) if mov.motivo_ajuste else (mov.tipo or "", mov.motivo or "")
     alvo = REGRA_AJUSTE.get(chave) or REGRA_ESTOQUE.get(chave)
     if not alvo or not mov.produto_id:
@@ -239,6 +242,34 @@ def lancar_estoque(env, mov) -> None:
                 partidas += [(d, v, ZERO, f"Estorno do crédito de {nome} — {prod.display_name}"),
                              (cc, ZERO, v, f"Estorno do crédito de {nome} — {prod.display_name}")]
     lancar_partidas(env, referencia(codigo, mov.id), partidas, narracao=rotulo, parceiro_id=None)
+
+
+def _lancar_compra_manual(env, mov) -> None:
+    """Entrada manual por compra: estoque contra fornecedores, pelo custo informado (ou o custo médio).
+
+    Sem documento fiscal não há crédito de ICMS, PIS ou COFINS (o direito nasce da NF-e de entrada): o valor inteiro
+    vai para o custo. Se a compra tiver nota, o caminho certo é a entrada da NF-e."""
+    if not mov.produto_id or regras.tipo_sem_estoque(env, mov.produto_id):
+        return
+    from ..mooduo_fatura import servico as F
+    from .custo import custo_medio
+
+    qtd = abs(Decimal(str(mov.quantidade or 0)))
+    custo = Decimal(str(mov.custo_unitario)) if mov.custo_unitario is not None else custo_medio(env, mov.produto_id)
+    valor = (qtd * custo).quantize(CENT, ROUND_HALF_UP)
+    if valor <= 0:
+        log.warning("entrada manual por compra %s sem custo: nada lançado (informe o custo unitário)", mov.id)
+        return
+    d, c = regras.contas_da_regra(env, "compra_mercadoria")
+    estoque = F._conta_do_tipo(env, mov.produto_id, "estoque") or d
+    fornecedor = F.conta_do_parceiro(env, mov.parceiro_id, "pagar") if mov.parceiro_id else c
+    if estoque is None or fornecedor is None:
+        return
+    prod = env["core.produto"].browse([mov.produto_id])
+    rotulo = f"Compra manual — {prod.display_name}"
+    lancar_partidas(env, referencia("compra_manual", mov.id),
+                    [(estoque, valor, ZERO, rotulo), (fornecedor, ZERO, valor, rotulo)],
+                    narracao=rotulo, parceiro_id=mov.parceiro_id)
 
 
 # --------------------------------------------------------------------------- venda do PDV
@@ -363,6 +394,37 @@ def lancar_impostos_venda(env, emitido) -> None:
     if partidas:
         lancar_partidas(env, referencia("impostos_venda", emitido.chave), partidas,
                         narracao=f"Impostos da venda — {emitido.documento.upper()} {emitido.numero or ''}".strip())
+
+
+def lancar_estorno_impostos_devolucao(env, dev, fatura) -> None:
+    """Devolução de venda: os impostos lançados sobre a NF-e da fatura (produção) voltam na proporção devolvida.
+
+    Uma vez só por devolução (ref ``auto:devolucao_impostos:<devolução>``). Sem NF-e autorizada em produção não houve
+    imposto lançado, então não há o que devolver."""
+    if "fiscal.emitido" not in env or _d(fatura.valor_total) <= 0:
+        return
+    ref = referencia("devolucao_impostos", dev.id)
+    if _existente(env, ref) is not None:
+        return
+    from ..mooduo_fatura import servico as F
+
+    for emitido in env["fiscal.emitido"].search(Filter.and_(
+            Filter.eq("origem_modelo", "fin.movimento"), Filter.eq("origem_id", str(fatura.id)),
+            Filter.eq("situacao", "autorizada")), limit=5):
+        original = _existente(env, referencia("impostos_venda", emitido.chave))
+        if original is None or original.estornado:
+            continue
+        fracao = min(_d(dev.valor_total) / _d(fatura.valor_total), Decimal("1"))
+        partidas = []
+        for ln in F._linhas(env, original):
+            deb, cred = _d(ln.debito) * fracao, _d(ln.credito) * fracao
+            conta = env["fin.conta"].browse([ln.conta_id]) if ln.conta_id else None
+            if conta is None or (_d(deb) <= 0 and _d(cred) <= 0):
+                continue
+            partidas.append((conta, _d(cred), _d(deb), f"Devolução — {ln.nome or ''}".strip()))
+        if partidas:
+            lancar_partidas(env, ref, partidas, narracao=f"Impostos da devolução {dev.nome or ''} (NF-e {emitido.numero or ''})".strip())
+            return
 
 
 # --------------------------------------------------------------------------- gancho

@@ -897,11 +897,13 @@ APPS: list[dict] = [
                ("Cadastros", [("Frota", "/frete/veiculos"), ("Condutores", "/frete/condutores")]),
                ("Frete recebido (CT-e)", "/dfe?aba=cte"), ("Documentos fiscais emitidos", "/fiscal?aba=documentos")]},
     {"key": "vendas", "name": "Vendas", "href": "/vendas", "module": "mooduo_fatura",
-     "prefixes": ("/vendas", "/carrinhos"), "menus": [("Pedidos de venda", "/vendas"),
-                                                    ("Entregas", "/carrinhos?f=entrega&app=vendas")]},
+     "prefixes": ("/vendas", "/carrinhos", "/devolucao-venda"), "menus": [("Pedidos de venda", "/vendas"),
+                                                    ("Entregas", "/carrinhos?f=entrega&app=vendas"),
+                                                    ("Devolução de Venda", "/devolucao-venda")]},
     {"key": "compras", "name": "Compras", "href": "/compras", "module": "mooduo_fatura",
-     "prefixes": ("/compras",), "menus": [("Pedidos de compra", "/compras"),
-                                        ("Recebimentos", "/carrinhos?f=recebimento&app=compras")]},
+     "prefixes": ("/compras", "/devolucao-compra"), "menus": [("Pedidos de compra", "/compras"),
+                                        ("Recebimentos", "/carrinhos?f=recebimento&app=compras"),
+                                        ("Devolução de Compra", "/devolucao-compra")]},
     {"key": "financeiro", "name": "Financeiro", "href": "/financeiro/painel", "module": "mooduo_financeiro",
      "prefixes": ("/financeiro",), "menus": [
          ("Painel", "/financeiro/painel"),
@@ -1652,6 +1654,7 @@ from .dfe_web import router as _dfe_router  # noqa: E402
 from .fiscal_web import router as _fiscal_router  # noqa: E402
 from .entrada_web import router as _entrada_router  # noqa: E402
 from .fatura_web import router as _fatura_router  # noqa: E402
+from .devolucao_web import router as _devolucao_router  # noqa: E402
 from .financeiro_web import router as _financeiro_router  # noqa: E402
 from .grupos_web import router as _grupos_router  # noqa: E402
 from .automacao_web import router as _automacao_router  # noqa: E402
@@ -1670,6 +1673,7 @@ app.include_router(_dfe_router)
 app.include_router(_fiscal_router)
 app.include_router(_entrada_router)
 app.include_router(_fatura_router)
+app.include_router(_devolucao_router)
 app.include_router(_financeiro_router)
 app.include_router(_logs_router)
 app.include_router(_devmenu_router)

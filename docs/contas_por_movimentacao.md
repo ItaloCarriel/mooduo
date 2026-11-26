@@ -82,7 +82,7 @@ Regime: *todos*; *simples* = Simples Nacional/MEI; *normal* = Lucro Presumido/Re
 | Compra | DIFAL na compra de outro Estado (`difal_compra`) | todos | `1.1.02.008.001` ESTOQUE DE MERCADORIA PARA REVENDA | `2.4.01.003.003` PROVISÃO DE ICMS DIFERENCIAL DE ALÍQUOTA - DIFAL | **já lança** | Diferencial de alíquota devido pelo adquirente; integra o custo (uso e consumo vai à despesa tributária). |
 | Compra | Frete, seguro e outras despesas na compra (`frete_compra`) | todos | `1.1.02.008.001` ESTOQUE DE MERCADORIA PARA REVENDA | `2.1.01.002.003` DUPLICATA A PAGAR | **já lança** | Gastos para trazer o estoque ao local de venda compõem o custo (NBC TG 16, item 11); entram rateados no item. |
 | Compra | Devolução de compra ao fornecedor (`devolucao_compra`) | todos | `2.1.01.002.003` DUPLICATA A PAGAR | `1.1.02.008.001` ESTOQUE DE MERCADORIA PARA REVENDA | **já lança** | Baixa o estoque pelo valor da compra e reduz a dívida com o fornecedor. |
-| Compra | Devolução de compra: estorno do crédito de imposto (`devolucao_compra_imposto`) | normal | `1.1.02.008.001` ESTOQUE DE MERCADORIA PARA REVENDA | `1.1.02.007.001` ICMS A RECUPERAR | só configurada | O crédito tomado na compra é revertido na devolução. |
+| Compra | Devolução de compra: estorno do crédito de imposto (`devolucao_compra_imposto`) | normal | `1.1.02.008.001` ESTOQUE DE MERCADORIA PARA REVENDA | `1.1.02.007.001` ICMS A RECUPERAR | **já lança** | Na Devolução de Compra (em Compras), o crédito de ICMS (e de PIS/COFINS no Lucro Real) tomado na compra é revertido na proporção devolvida. Simples Nacional não tem crédito a estornar. |
 | Compra | Bonificação recebida do fornecedor (`bonificacao_recebida`) | todos | `1.1.02.008.001` ESTOQUE DE MERCADORIA PARA REVENDA | `3.3.03.001.006` BONIFICAÇÃO RECEBIDA | só configurada | Mercadoria recebida sem custo entra no estoque contra receita de bonificação. |
 | Estoque | Ajuste de inventário: sobra (`inventario_sobra`) | todos | `1.1.02.008.001` ESTOQUE DE MERCADORIA PARA REVENDA | `3.3.03.001.007` GANHOS EM INVENTÁRIO DE ESTOQUE | **já lança** | Sobra apurada na contagem aumenta o estoque contra ganho em inventário. |
 | Estoque | Ajuste de inventário: falta (`inventario_falta`) | todos | `5.1.01.001.054` PERDAS E PREJUÍZOS OPERACIONAIS | `1.1.02.008.001` ESTOQUE DE MERCADORIA PARA REVENDA | **já lança** | Falta na contagem é perda operacional (baixa do estoque contra despesa). |
@@ -153,11 +153,16 @@ nada é gravado e o log avisa (a venda, o fechamento ou a emissão seguem).
 |---|---|---|
 | NF-e de entrada confirmada | fatura de fornecedor: estoque (ou despesa) contra fornecedor, créditos de ICMS e de PIS/COFINS pelo regime | lança (se a fatura foi adiada, lança ao gerar a fatura) |
 | Estorno da NF-e de entrada | estorna a fatura | lança |
-| Venda faturada, devolução, comanda do restaurante | receita, CMV pelo custo médio e estoque | lança; o **estoque físico não baixa** nesses fluxos (só o PDV e a OS baixam) |
+| Venda faturada e comanda do restaurante | receita, CMV pelo custo médio e estoque | lança; o **estoque físico baixa** ao lançar a fatura (uma vez, pelo custo médio; o estorno devolve). A fatura da OS e a venda do PDV não baixam de novo |
+| Fatura de fornecedor avulsa (sem NF-e de entrada) | estoque contra fornecedor | lança; o estoque físico entra ao lançar a fatura (o recebimento é só controle) |
+| **Devolução de Venda** (Vendas, a partir do pedido ou da fatura) | devoluções de vendas contra clientes, estoque contra CMV (custo da venda original) e estorno proporcional dos impostos da NF-e | lança; o estoque físico **volta** pelo custo original; abate o título a receber (ou deixa título em aberto se já recebido); prepara a NF-e finalidade 4 (CFOP 1202/2202, 1411/2411 com ST) com a chave da original |
+| **Devolução de Compra** (Compras, a partir do pedido ou da fatura, até o recebido) | fornecedores contra estoque, mais estorno do crédito de ICMS (e PIS/COFINS no Lucro Real) | lança; o estoque físico **sai**; abate o título a pagar (ou deixa crédito/reembolso em aberto); prepara a NF-e finalidade 4 (CFOP 5202/6202, 5411/6411 com ST) com a chave da compra |
 | Venda no PDV e cancelamento | recebimento por forma contra receita, CMV pelo custo médio; cancelamento estorna | lança (venda do PDV sem fatura) |
 | Ordem de serviço: receber e estornar | fatura com receita de peça e de serviço, CMV da peça; baixa e devolução física | lança |
 | Ajuste manual: erro de contagem, perda ou quebra, vencimento, roubo ou furto, consumo interno, sobra | pelo custo médio; perda, vencimento e roubo estornam o crédito de ICMS (e PIS/COFINS no Lucro Real) | lança |
-| Entrada manual "compra" ou "devolução" e saída manual "entrega" | sem contrapartida definida (fornecedor, cliente) | **pendente** |
+| Entrada manual "compra" (Estoque) | estoque contra fornecedores pelo custo informado (ou custo médio) | lança (sem título a pagar nem crédito de imposto: sem NF-e) |
+| Entrada manual "devolução" | não existe mais no Estoque: a devolução se faz em Compras ou Vendas | bloqueado |
+| Saída manual "entrega" | sem lançamento (só movimenta o estoque) | por decisão |
 | Transferência entre depósitos ou filiais | — | não existe fluxo |
 
 ### Caixa

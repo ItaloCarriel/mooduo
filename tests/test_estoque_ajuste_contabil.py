@@ -188,3 +188,28 @@ def test_item_sem_estoque_e_entrega_manual_nao_lancam(make_env):
         E.lancar(env, produto_id=prod.id, tipo="saida", quantidade_=D("1"), motivo="entrega")
         [ent] = [m for m in env["estoque.movimento"].search(Filter.eq("produto_id", prod.id), limit=10) if m.motivo == "entrega"]
         assert env["fin.movimento"].search_count(Filter.ilike("ref", f"%{ent.id}")) == 0
+
+
+def test_entrada_manual_por_compra_lanca_estoque_contra_fornecedores_pelo_custo_informado(make_env):
+    with make_env("C") as env:
+        plano_padrao.aplicar(env)
+        _regime(env, "presumido")
+        prod = _produto_00(env, "COMP-MAN")
+        forn = env["core.parceiro"].create({"nome": "Fornecedor manual", "tipo_pessoa": "juridica", "eh_fornecedor": True})
+        E.lancar(env, produto_id=prod.id, tipo="entrada", quantidade_=D("5"), motivo="compra", parceiro_id=forn.id,
+                 custo_unitario=D("4.50"))
+        mov = [m for m in env["estoque.movimento"].search(Filter.eq("produto_id", prod.id), limit=10) if m.motivo == "compra"][-1]
+        assert mov.custo_unitario == D("4.500000")
+        [lanc] = _auto(env, "compra_manual", mov.id)
+        partidas = _linhas(env, lanc)
+        conta_forn = env["fin.conta"].browse([env["core.parceiro"].browse([forn.id]).conta_pagamento_id]).codigo
+        assert (ESTOQUE_00, D("22.50"), D("0")) in partidas and (conta_forn, D("0"), D("22.50")) in partidas
+        assert len(partidas) == 2                                              # sem NF-e não há crédito de imposto
+        L.lancar_estoque(env, mov)                                              # de novo: não duplica
+        assert len(_auto(env, "compra_manual", mov.id)) == 1
+        # sem custo informado vale o custo médio (4,50 da entrada acima)
+        E.lancar(env, produto_id=prod.id, tipo="entrada", quantidade_=D("2"), motivo="compra")
+        m2 = [m for m in env["estoque.movimento"].search(Filter.eq("produto_id", prod.id), limit=10) if m.motivo == "compra"]
+        novo = next(m for m in m2 if m.id != mov.id)
+        [l2] = _auto(env, "compra_manual", novo.id)
+        assert (ESTOQUE_00, D("9.00"), D("0")) in _linhas(env, l2)

@@ -619,7 +619,12 @@ def _cmv(env, mov, produtos) -> None:
         if not ln.produto_id:
             continue
         prod = env["core.produto"].browse([ln.produto_id])
-        valor = (_d(ln.quantidade) * custo_medio(env, ln.produto_id)).quantize(CENT, ROUND_HALF_UP)   # custo médio do estoque
+        custo = custo_medio(env, ln.produto_id)                                 # custo médio do estoque
+        if mov.tipo == "devolucao_venda" and getattr(mov, "devolucao_de_id", None):
+            from .estoque import custo_da_venda
+
+            custo = custo_da_venda(env, mov.devolucao_de_id, ln.produto_id) or custo   # volta pelo custo da venda original
+        valor = (_d(ln.quantidade) * custo).quantize(CENT, ROUND_HALF_UP)
         if not prod or valor <= 0:
             continue
         if regras.tipo_sem_estoque(env, ln.produto_id):
@@ -684,7 +689,11 @@ def lancar(env, mov):
         ped = env[modelo].browse([pid])
         if ped and ped.estado == "confirmado":
             ped.write({"estado": "faturado"})
-    return env["fin.movimento"].browse([mov.id])
+    mov = env["fin.movimento"].browse([mov.id])
+    from .estoque import acompanhar
+
+    acompanhar(env, mov)                       # saldo físico: fatura de venda baixa, devolução devolve, estorno desfaz
+    return mov
 
 
 def cancelar(env, mov):

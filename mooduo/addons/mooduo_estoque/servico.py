@@ -12,7 +12,7 @@ from mooduo import clock
 
 ZERO = Decimal("0")
 MOTIVOS = {
-    "entrada": [("compra", "Compra"), ("devolucao", "Devolução"), ("ajuste", "Ajuste de inventário")],
+    "entrada": [("compra", "Compra"), ("ajuste", "Ajuste de inventário")],
     "saida": [("entrega", "Entrega"), ("ajuste", "Ajuste de inventário")],
 }
 # Motivo do ajuste (obrigatório quando o lançamento é um ajuste) e o sentido em que cada um vale.
@@ -26,6 +26,26 @@ MOTIVOS_AJUSTE = {
 
 class EstoqueErro(ValueError):
     pass
+
+
+DEVOLUCAO_FORA = ("A devolução não se lança no Estoque. Use Devolução de Compra (em Compras, a partir do pedido ou da fatura) "
+                  "ou Devolução de Venda (em Vendas): lá o estoque, a contabilidade e o financeiro andam juntos.")
+
+
+def custo_informado(texto) -> Decimal | None:
+    """Custo unitário digitado (10, 2,5, 1.250,75). Vazio é ``None``; zero ou negativo é erro."""
+    s = str(texto or "").strip().replace(" ", "")
+    if not s:
+        return None
+    if "," in s:
+        s = s.replace(".", "").replace(",", ".")
+    try:
+        v = Decimal(s)
+    except InvalidOperation:
+        raise EstoqueErro("Custo unitário inválido. Use números, por exemplo 4,50.") from None
+    if not v.is_finite() or v <= ZERO or v != v.quantize(Decimal("0.000001")):
+        raise EstoqueErro("O custo unitário precisa ser maior que zero (até 6 casas decimais).")
+    return v
 
 
 def quantidade(texto) -> Decimal:
@@ -80,8 +100,11 @@ def contar_baixos(env) -> int:
 
 
 def lancar(env, *, produto_id, tipo: str, quantidade_: Decimal, parceiro_id=None, motivo: str | None = None,
-           observacao: str | None = None, motivo_ajuste: str | None = None) -> dict:
+           observacao: str | None = None, motivo_ajuste: str | None = None, custo_unitario: Decimal | None = None) -> dict:
     """Entrada ou saída manual. Devolve o saldo novo e se o item ficou com estoque baixo.
+
+    Na entrada por compra, ``custo_unitario`` é o preço pago (sem ele vale o custo médio do item): a contabilidade lança
+    estoque contra fornecedores por esse valor.
 
     O motivo é obrigatório. No ajuste de inventário, o motivo do ajuste também (erro de contagem, perda ou quebra,
     vencimento, roubo ou furto, consumo interno, sobra): é ele que decide a conta do lançamento contábil."""
@@ -94,6 +117,8 @@ def lancar(env, *, produto_id, tipo: str, quantidade_: Decimal, parceiro_id=None
         motivo, motivo_ajuste = "ajuste", motivo_ajuste or "perda_quebra"
     if not motivo:
         raise EstoqueErro("Informe o motivo do lançamento.")
+    if motivo == "devolucao":
+        raise EstoqueErro(DEVOLUCAO_FORA)
     if motivo not in {k for k, _ in MOTIVOS[tipo]}:
         raise EstoqueErro("Motivo inválido.")
     if motivo == "ajuste":
@@ -103,6 +128,8 @@ def lancar(env, *, produto_id, tipo: str, quantidade_: Decimal, parceiro_id=None
             raise EstoqueErro("Este motivo de ajuste não vale para " + ("entrada." if tipo == "entrada" else "saída."))
     else:
         motivo_ajuste = None
+    if custo_unitario is not None and not (tipo == "entrada" and motivo == "compra"):
+        raise EstoqueErro("O custo unitário só se informa na entrada por compra.")
     row = env.conn.execute("SELECT nome, coalesce(estoque_minimo, 0), controla_lote, ativo FROM core_produto WHERE id=%s",
                            (produto_id,)).fetchone()
     if not row or not row[3]:
@@ -116,6 +143,8 @@ def lancar(env, *, produto_id, tipo: str, quantidade_: Decimal, parceiro_id=None
     if parceiro_id and not env["core.parceiro"].browse([parceiro_id]):
         raise EstoqueErro("Pessoa ou empresa não encontrada.")
     custo = custo_medio(env, produto_id)               # o ajuste vale pelo custo médio do momento
+    if custo_unitario is not None:
+        custo = Decimal(custo_unitario)                # preço pago na compra manual
     env["estoque.movimento"].create({
         "ponto_id": ponto_padrao(env).id, "produto_id": produto_id, "tipo": tipo,
         "quantidade": quantidade_ if tipo == "entrada" else -quantidade_, "origem": "manual",

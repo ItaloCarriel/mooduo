@@ -231,7 +231,8 @@ REGRAS: tuple[Regra, ...] = (
     Regra("devolucao_compra", "Compra", "Devolução de compra ao fornecedor", "todos", FORNECEDORES, ESTOQUE, A,
           "Baixa o estoque pelo valor da compra e reduz a dívida com o fornecedor."),
     Regra("devolucao_compra_imposto", "Compra", "Devolução de compra: estorno do crédito de imposto", "normal",
-          ESTOQUE, ICMS_RECUPERAR, C, "O crédito tomado na compra é revertido na devolução."),
+          ESTOQUE, ICMS_RECUPERAR, A, "O crédito de ICMS (e de PIS/COFINS no Lucro Real) tomado na compra é revertido, na "
+          "proporção devolvida, na Devolução de Compra."),
     Regra("bonificacao_recebida", "Compra", "Bonificação recebida do fornecedor", "todos", ESTOQUE, "3.3.03.001.006", C,
           "Mercadoria recebida sem custo entra no estoque contra receita de bonificação."),
     # ---- Estoque

@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}{{ cfg.titulo }}{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([(cfg.titulo, None)]) }}</div>
+</div>
+
+<div class="o-content">
+  <p class="o-help">A devolução sai da fatura: ela movimenta o estoque, lança a contabilidade, ajusta o financeiro e deixa pronta a nota fiscal de devolução. Também dá para devolver direto no {{ cfg.origem|lower }} (botão “{{ cfg.titulo }}”).</p>
+
+  <h3>{{ cfg.lista }}</h3>
+{% if devolucoes %}
+  <table class="o-list">
+    <thead><tr><th>Devolução</th><th>Data</th><th>{{ cfg.quem }}</th><th class="num">Valor</th><th>Motivo</th><th>Situação</th></tr></thead>
+    <tbody>
+    {% for d in devolucoes %}
+      <tr>
+        <td data-label="Devolução"><a href="/financeiro/movimentos/{{ d.id }}">{{ d.nome }}</a></td>
+        <td data-label="Data">{{ d.data }}</td>
+        <td data-label="{{ cfg.quem }}">{{ d.parceiro }}</td>
+        <td class="num" data-label="Valor">{{ d.valor|brl }}</td>
+        <td data-label="Motivo">{{ d.motivo or '—' }}</td>
+        <td data-label="Situação">{% if d.estornada %}<span class="o-badge o-badge-err">Estornada</span>{% else %}<span class="o-badge o-badge-ok">Lançada</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  <div class="o-nocontent">
+    <p class="o-nocontent-title">Nenhuma devolução ainda.</p>
+    <p>Escolha uma fatura abaixo para devolver itens.</p>
+  </div>
+{% endif %}
+
+  <h3>Faturas para devolver</h3>
+{% if faturas %}
+  <table class="o-list">
+    <thead><tr><th>Fatura</th><th>Data</th><th>{{ cfg.quem }}</th><th>Origem</th><th class="num">Total</th><th></th></tr></thead>
+    <tbody>
+    {% for f in faturas %}
+      <tr>
+        <td data-label="Fatura"><a href="/financeiro/movimentos/{{ f.id }}">{{ f.nome }}</a></td>
+        <td data-label="Data">{{ f.data }}</td>
+        <td data-label="{{ cfg.quem }}">{{ f.parceiro }}</td>
+        <td data-label="Origem">{{ f.origem or '—' }}</td>
+        <td class="num" data-label="Total">{{ f.valor|brl }}</td>
+        <td><a class="o-btn o-btn-secondary" href="/{{ cfg.slug }}/nova/{{ f.id }}">Devolver</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  <div class="o-nocontent"><p class="o-nocontent-title">Nenhuma fatura lançada.</p></div>
+{% endif %}
+</div>
+{% endblock %}

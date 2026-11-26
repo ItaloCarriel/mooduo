@@ -41,6 +41,8 @@ def botoes_venda(rec) -> list[dict]:
     if mov:
         out.append({"url": f"/financeiro/movimentos/{mov.id}", "label": "Abrir fatura", "method": "get",
                     "primary": rec.estado != "rascunho"})
+        if mov.estado == "lancado" and not mov.estornado:
+            out.append({"url": base + "/devolucao", "label": "Devolução de Venda", "method": "get"})
     out.append({"url": base + "/pdf", "label": "Imprimir", "method": "get"})
     return out
 
@@ -82,8 +84,20 @@ def botoes_compra(rec) -> list[dict]:
     if mov:
         out.append({"url": f"/financeiro/movimentos/{mov.id}", "label": "Abrir fatura", "method": "get",
                     "primary": True})
+        if mov.estado == "lancado" and not mov.estornado:
+            out.append({"url": base + "/devolucao", "label": "Devolução de Compra", "method": "get"})
     out.append({"url": base + "/pdf", "label": "Imprimir", "method": "get"})
     return out
+
+
+def _botoes_devolucao(rec) -> list[dict]:
+    """Devolução de Venda/Compra a partir da fatura lançada; na própria devolução, link para a fatura original."""
+    if rec.devolucao_de_id:
+        return [{"url": f"/financeiro/movimentos/{rec.devolucao_de_id}", "label": "Ver fatura original", "method": "get"}]
+    if rec.tipo in ("venda", "compra"):
+        slug, nome = ("devolucao-venda", "Devolução de Venda") if rec.tipo == "venda" else ("devolucao-compra", "Devolução de Compra")
+        return [{"url": f"/{slug}/nova/{rec.id}", "label": nome, "method": "get"}]
+    return []
 
 
 def botoes_movimento(rec) -> list[dict]:
@@ -96,7 +110,7 @@ def botoes_movimento(rec) -> list[dict]:
              "confirm": "O rascunho será cancelado.", "confirm_title": "Cancelar este lançamento?"},
         ]
     if rec.estado == "lancado" and not rec.estornado and not rec.estorno_de:
-        return [*_botoes_nfe(rec),
+        return [*_botoes_nfe(rec), *_botoes_devolucao(rec),
                 {"url": base + "/estornar", "label": "Estornar",
                  "confirm": "Será criado um lançamento invertido. O original permanece no histórico.",
                  "confirm_title": "Estornar o lançamento?"}]
@@ -589,7 +603,16 @@ def movimento_cancelar(request: Request, rid: uuid.UUID):
     return _acao(request, "fin.movimento", rid, cancelar, "Rascunho cancelado.")
 
 
+def _estornar(env, rec):
+    """A devolução de venda/compra desfaz também o estoque e o financeiro dela; os demais lançamentos só se invertem."""
+    if rec.devolucao_de_id and not rec.estorno_de:
+        from ..addons.mooduo_fatura.devolucao import estornar_devolucao
+
+        return estornar_devolucao(env, rec.id)
+    return estornar_movimento(env, rec)
+
+
 @router.post("/financeiro/movimentos/{rid}/estornar")
 def movimento_estornar(request: Request, rid: uuid.UUID):
-    return _acao(request, "fin.movimento", rid, estornar_movimento, "Estorno lançado.",
+    return _acao(request, "fin.movimento", rid, _estornar, "Estorno lançado.",
                  destino=lambda mov: f"/financeiro/movimentos/{mov.id}" if mov else None)

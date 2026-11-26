@@ -442,13 +442,12 @@ def montar_nota_da_devolucao(env, movimento_id, **kw):
             cest="".join(c for c in str(ln.cest or "") if c.isdigit()),
             ean="".join(c for c in str((prod or {}).get("gtin") or "") if c.isdigit()) or "SEM GTIN",
             desconto=ZERO,
-            icms=_icms_da_linha(ln, prod),
+            icms=_icms_da_linha(ln, prod, int(emit.crt), modo),
             pis=_pis_cofins_da_linha(ln, "pis", prod),
             cofins=_pis_cofins_da_linha(ln, "cofins", prod),
             ipi=_ipi_da_linha(ln),
             ibscbs=None,
         ))
-    _aplicar_csosn_simples(emit, itens)
 
     chaves = []
     if mov.get("chave_referenciada"):
@@ -503,9 +502,32 @@ def _destinatario(env, parceiro_id):
     return B.Destinatario(doc, p.get("nome") or "", end, ind_ie=ind_ie, ie=ie, email=p.get("email") or "")
 
 
-def _icms_da_linha(ln, prod: dict) -> dict:
-    cst = str(ln.cst_icms or (prod or {}).get("icms_cst_csosn") or "00")
+def _icms_da_linha(ln, prod: dict, crt: int = 3, modo: str = "venda") -> dict:
+    """ICMS do item da NF-e de devolução, na família do EMITENTE (CST no CRT 3, CSOSN nos CRT 1/2/4).
+
+    O CST/CSOSN copiado da nota de origem pode ser do outro regime (ex.: devolução de compra de fornecedor do
+    regime normal, CST 00/10/60): quem converte é o ``builder.icms_do_regime`` com a tabela central
+    ``mooduo_catalogo/cst_csosn.py`` (rejeição 590). Exceção pedida pelo fiscal: devolução de COMPRA emitida por
+    empresa do Simples com ICMS na nota de origem sai com CSOSN 900 e a base, a alíquota e o ICMS (e a ST)
+    proporcionais da origem, para o fornecedor estornar o crédito. Devolução de venda segue só a conversão.
+    """
+    from mooduo.addons.mooduo_catalogo.cst_csosn import grupo_regime, normalizar
+
+    cst = normalizar(ln.cst_icms or (prod or {}).get("icms_cst_csosn") or "00") or "00"
     orig = str((prod or {}).get("origem_mercadoria") or "0")
+    if grupo_regime(crt) == "simples" and modo == "compra" and cst not in ("60", "61", "500"):
+        base, valor = _d(ln.icms_base), _d(ln.icms_valor)
+        st_v, st_b = _d(ln.icms_st_valor), _d(getattr(ln, "icms_st_base", 0))
+        if valor > 0 or st_v > 0:
+            out = {"cst": "900", "orig": orig}
+            if valor > 0 or base > 0:
+                out.update({"base": base, "aliquota": _d(ln.icms_aliquota), "valor": valor})
+                red = _d(getattr(ln, "icms_reducao_base", 0))
+                if red > 0:
+                    out["reducao_base"] = red
+            if st_v > 0 or st_b > 0:
+                out.update({"st_base": st_b, "st_valor": st_v, "st_aliquota": _d(getattr(ln, "icms_st_aliquota", 0))})
+            return out
     if cst in ("40", "41", "50", "60", "101", "102", "103", "201", "202", "203", "300", "400", "500", "900"):
         return {"cst": cst, "orig": orig}
     red = _d(getattr(ln, "icms_reducao_base", 0))
@@ -646,26 +668,14 @@ def preparar_rascunho(env, dev_id):
     VF.apos_emitir(env, dev.id, emitido.id)
     return emitido
 
-def _csosn_de_cst(cst) -> str:
-    """Emissor do Simples Nacional (CRT 1/2/4) exige CSOSN, não CST de regime normal."""
-    c = "".join(ch for ch in str(cst or "") if ch.isdigit())
-    if c in ("101", "102", "103", "201", "202", "203", "300", "400", "500", "900"):
-        return c
-    if c in ("60",):
-        return "500"
-    if c in ("40", "41", "50"):
-        return "400"
-    if c in ("10", "30", "70"):
-        return "202"
-    return "102"
+def _cst_final(ln, prod: dict, crt: int, modo: str) -> str:
+    """CST/CSOSN que sai no XML: o mesmo caminho da montagem (regra da devolução + tabela central por CRT)."""
+    from mooduo.addons.mooduo_fiscal_br.emissor.nfe import builder as B
 
-
-def _aplicar_csosn_simples(emit, itens) -> None:
-    if not emit or int(getattr(emit, "crt", 3) or 3) not in (1, 2, 4):
-        return
-    for it in itens:
-        if it.icms is not None:
-            it.icms["cst"] = _csosn_de_cst(it.icms.get("cst"))
+    try:
+        return B.icms_do_regime(_icms_da_linha(ln, prod, crt, modo), crt)["cst"]
+    except ValueError:
+        return str(ln.cst_icms or "")
 
 
 def _fmt_data(v) -> str:
@@ -783,8 +793,8 @@ def quadro_itens_da_devolucao(env, dev_id) -> list[dict]:
         item_n = getattr(ent, "n", None) if ent else None
         pu_orig = orig.preco_unitario if orig is not None else (getattr(ent, "valor_unitario", None) if ent else None)
         cst_dev = ln.cst_icms
-        if crt in (1, 2, 4):
-            cst_dev = _csosn_de_cst(cst_dev)
+        if crt:
+            cst_dev = _cst_final(ln, {}, crt, "compra" if dev.tipo == "devolucao_compra" else "venda")
         total_dev = ln.total if _d(getattr(ln, "total", 0)) else _d(ln.quantidade) * _d(ln.preco_unitario)
         quadro.append({
             "dev": {

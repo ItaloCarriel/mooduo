@@ -206,6 +206,34 @@ def _endereco(pai, nome, end: Endereco, *, emitente: bool):
         _el(e, "fone", "".join(c for c in end.fone if c.isdigit()))
 
 
+CST_COM_VALOR = ("00", "10", "20", "70", "90")
+
+
+def icms_do_regime(g: dict, crt) -> dict:
+    """Põe o ICMS do item na família do emitente: CRT 1, 2 e 4 só emitem CSOSN, CRT 3 só emite CST.
+
+    Rejeição 590 da SEFAZ ("Informado CST para emissor do Simples Nacional") nasce quando o item chega com CST.
+    A equivalência é a tabela central ``mooduo_catalogo/cst_csosn.py`` (00 ↔ 102, 60 ↔ 500…); qualquer origem do
+    item (produto, nota de origem copiada na devolução, PDV) passa por aqui antes do XML. Código sem par na
+    tabela trava com mensagem clara, em vez de seguir para a SEFAZ.
+    """
+    from mooduo.addons.mooduo_catalogo.cst_csosn import (
+        alinhar_cst_csosn, grupo_regime, mensagem_incompativel, normalizar)
+
+    cod = normalizar(g.get("cst") or g.get("csosn") or "00")
+    alvo = alinhar_cst_csosn(cod, crt)
+    if alvo is None:
+        raise ValueError(mensagem_incompativel(cod, crt))
+    if alvo == cod:
+        return g
+    novo = dict(g)
+    novo["cst"] = alvo
+    if grupo_regime(crt) == "normal" and alvo in CST_COM_VALOR and not (novo.get("base") or novo.get("valor")):
+        # CSOSN sem valor de ICMS (ex.: 102 da nota de origem) não vira CST tributado sem base: sai 41 (não tributada)
+        novo["cst"] = "41"
+    return novo
+
+
 def _icms(pai, g: dict):
     cst = str(g.get("cst") or g.get("csosn") or "00")
     orig = str(g.get("orig", "0"))
@@ -243,14 +271,55 @@ def _icms(pai, g: dict):
             _el(e, "pST", percentual(g["aliquota_st"], 4))
             _el(e, "vICMSSubstituto", dinheiro(g.get("valor_substituto", 0)))
             _el(e, "vICMSSTRet", dinheiro(g["valor_st_retido"]))
-    elif cst == "102":
+    elif cst == "90":
+        e = _el(grupos, "ICMS90")
+        _el(e, "orig", orig)
+        _el(e, "CST", "90")
+        _el(e, "modBC", g.get("mod_bc", "3"))
+        _el(e, "vBC", dinheiro(g["base"]))
+        if g.get("reducao_base"):
+            _el(e, "pRedBC", percentual(g["reducao_base"], 4))
+        _el(e, "pICMS", percentual(g["aliquota"], 4))
+        _el(e, "vICMS", dinheiro(g["valor"]))
+    elif cst in ("102", "103", "300", "400"):
         e = _el(grupos, "ICMSSN102")
         _el(e, "orig", orig)
-        _el(e, "CSOSN", "102")
+        _el(e, "CSOSN", cst)
     elif cst == "500":
         e = _el(grupos, "ICMSSN500")
         _el(e, "orig", orig)
         _el(e, "CSOSN", "500")
+        if g.get("base_st_retido") is not None:
+            _el(e, "vBCSTRet", dinheiro(g["base_st_retido"]))
+            _el(e, "pST", percentual(g["aliquota_st"], 4))
+            _el(e, "vICMSSubstituto", dinheiro(g.get("valor_substituto", 0)))
+            _el(e, "vICMSSTRet", dinheiro(g["valor_st_retido"]))
+    elif cst in ("202", "203"):
+        e = _el(grupos, "ICMSSN202")
+        _el(e, "orig", orig)
+        _el(e, "CSOSN", cst)
+        _el(e, "modBCST", g.get("mod_bc_st", "4"))
+        _el(e, "vBCST", dinheiro(g.get("st_base", 0)))
+        _el(e, "pICMSST", percentual(g.get("st_aliquota", 0), 4))
+        _el(e, "vICMSST", dinheiro(g.get("st_valor", 0)))
+    elif cst == "900":
+        # outras operações do Simples: na devolução de compra leva a base, a alíquota e o ICMS (e a ST) da nota de
+        # origem, para o fornecedor do regime normal estornar o crédito
+        e = _el(grupos, "ICMSSN900")
+        _el(e, "orig", orig)
+        _el(e, "CSOSN", "900")
+        if g.get("base") is not None:
+            _el(e, "modBC", g.get("mod_bc", "3"))
+            _el(e, "vBC", dinheiro(g["base"]))
+            if g.get("reducao_base"):
+                _el(e, "pRedBC", percentual(g["reducao_base"], 4))
+            _el(e, "pICMS", percentual(g.get("aliquota", 0), 4))
+            _el(e, "vICMS", dinheiro(g.get("valor", 0)))
+        if g.get("st_valor") or g.get("st_base"):
+            _el(e, "modBCST", g.get("mod_bc_st", "4"))
+            _el(e, "vBCST", dinheiro(g.get("st_base", 0)))
+            _el(e, "pICMSST", percentual(g.get("st_aliquota", 0), 4))
+            _el(e, "vICMSST", dinheiro(g.get("st_valor", 0)))
     else:
         raise NotImplementedError(f"ICMS CST/CSOSN {cst}: grupo ainda não suportado pelo builder")
 
@@ -507,11 +576,12 @@ def montar(nf: NotaFiscal) -> tuple[etree._Element, str]:
         _el(prod, "indTot", 1)
 
         imp = _el(det, "imposto")
+        it.icms = icms_do_regime(it.icms, nf.emitente.crt)     # CRT 1/2/4 só CSOSN; CRT 3 só CST (rejeição 590)
         _icms(imp, it.icms)
+        if it.ipi and d(it.ipi.get("valor", 0)):
+            _ipi(imp, it.ipi)                                   # no XSD o IPI vem antes de PIS e COFINS
         _pis_cofins(imp, "PIS", it.pis)
         _pis_cofins(imp, "COFINS", it.cofins)
-        if it.ipi and d(it.ipi.get("valor", 0)):
-            _ipi(imp, it.ipi)
         if it.ibscbs:
             _ibscbs(imp, it.ibscbs)
         if it.informacao_adicional:
@@ -522,9 +592,10 @@ def montar(nf: NotaFiscal) -> tuple[etree._Element, str]:
         total["vSeg"] += d(it.seguro)
         total["vDesc"] += d(it.desconto)
         total["vOutro"] += d(it.outras)
-        if str(it.icms.get("cst", "")) in ("00", "20"):
+        if str(it.icms.get("cst", "")) in ("00", "20", "90") or (
+                str(it.icms.get("cst", "")) == "900" and it.icms.get("base") is not None):
             total["vBC"] += d(it.icms["base"])
-            total["vICMS"] += d(it.icms["valor"])
+            total["vICMS"] += d(it.icms.get("valor", 0))
             total["vICMSDeson"] += d(it.icms.get("valor_desonerado", 0))
         if str(it.pis.get("cst", "")).zfill(2) in ("01", "02") or str(it.pis.get("cst", "")) >= "49":
             total["vPIS"] += d(it.pis.get("valor", 0))

@@ -35,3 +35,7 @@ Não há par para os CST monofásicos de combustível 02, 15 e 53. Nesses casos 
 - Ao emitir NF-e/NFC-e, se o código ainda não combinar com o CRT: converte e grava no produto; se não houver equivalência, trava com mensagem clara.
 
 A regra-fonte em `fiscal_tributacao` compartilhada continua em CST (é a forma da legislação e da base de mercado). O produto da empresa do Simples recebe o CSOSN correspondente.
+
+## Emissão (SM-15, rejeição 590)
+
+O emitente CRT 1/2/4 só emite CSOSN e o CRT 3 só CST, qualquer que seja a origem do item (produto, nota de origem copiada na devolução, PDV). A trava fica em `builder.icms_do_regime` (usa esta tabela) e vale para toda NF-e/NFC-e. Devolução de COMPRA emitida por empresa do Simples com ICMS na nota de origem sai com CSOSN 900 (vBC, pICMS, vICMS e, se houver, vBCST/pICMSST/vICMSST proporcionais da origem) para o fornecedor estornar o crédito; ST já retida (CST 60) sai CSOSN 500; devolução de venda segue a conversão da tabela (00 → 102).

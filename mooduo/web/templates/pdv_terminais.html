@@ -7,12 +7,12 @@
 </div>
 <div class="o-content">
   {% if sem_empresa %}
-  <p class="o-banner o-banner-warn">Escolha a loja no topo. Os computadores são cadastrados por loja.</p>
+  <div class="o-alert o-alert-warning" role="status">{{ ui.icon('alert') }}<div>Escolha a loja no topo. Os computadores são cadastrados por loja.</div></div>
   {% else %}
-  <p class="o-muted">Cada computador que abre o PDV aparece aqui sozinho, aguardando vínculo. Vincule ao caixa que ele vai operar:
+  <div class="o-alert o-alert-info" role="status">{{ ui.icon('info') }}<div>Cada computador que abre o PDV aparece aqui sozinho, aguardando vínculo. Vincule ao caixa que ele vai operar:
     dali em diante o PDV daquele computador abre só aquele caixa, e o caixa não abre em outro computador.
     {% if not controle_ligado %}<b>O controle está desligado em Configurações › PDV.</b>
-    {% elif not controle_ativo %}O controle liga quando o primeiro computador for vinculado.{% else %}O controle está ligado nesta loja.{% endif %}</p>
+    {% elif not controle_ativo %}O controle liga quando o primeiro computador for vinculado.{% else %}O controle está ligado nesta loja.{% endif %}</div></div>
   <table class="o-list">
     <thead><tr><th>Computador</th><th>Situação</th><th>Caixa</th><th>Último acesso</th><th></th></tr></thead>
     <tbody>

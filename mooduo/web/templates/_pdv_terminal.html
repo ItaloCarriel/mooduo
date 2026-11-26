@@ -1,5 +1,5 @@
 {# Situação deste computador no PDV: registrado, vinculado a um caixa e a opção do administrador de vincular. #}
-<section class="o-banner {{ 'o-banner-warn' if terminal.ativo and not terminal.caixa_id else '' }}" role="status">
+<section class="o-alert {{ 'o-alert-warning' if terminal.ativo and not terminal.caixa_id else 'o-alert-info' }}" role="status"><div>
   <p style="margin:0 0 6px">
     <b>Este computador: {{ terminal.nome }}</b>
     {% if terminal.estado == 'ativo' %}<span class="o-badge o-badge-ok">Ativo</span>
@@ -36,4 +36,4 @@
   {% if terminal.admin %}
   <p style="margin:8px 0 0"><a href="/pdv/caixas">Caixas e impressoras</a> · <a href="/pdv/terminais">Computadores</a></p>
   {% endif %}
-</section>
+</div></section>

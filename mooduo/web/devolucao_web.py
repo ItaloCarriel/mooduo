@@ -13,7 +13,6 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from ..addons.mooduo_fatura import devolucao as DV
 from ..addons.mooduo_fatura.servico import FaturaErro
-from ..orm import Filter
 
 router = APIRouter()
 
@@ -54,7 +53,7 @@ def _form(request: Request, modo: str, fatura_id: uuid.UUID, pedido_id: uuid.UUI
     env_of, _fe, load_context, render, toast = _web()
     cfg = MODOS[modo]
     ctx = load_context(request)
-    volta = f"/{cfg['slug']}"
+    volta = _lista(modo)
     with env_of(ctx) as env:
         fatura = env["fin.movimento"].browse([fatura_id])
         if not fatura or fatura.tipo != cfg["tipo_fatura"]:
@@ -72,32 +71,13 @@ def _form(request: Request, modo: str, fatura_id: uuid.UUID, pedido_id: uuid.UUI
                  "anteriores": [{"id": m.id, "nome": m.nome, "data": m.data, "valor": m.valor_total, "motivo": m.devolucao_motivo}
                                 for m in anteriores],
                  "nota": _nota_prevista(env, fatura, itens)}
-    return render(request, "devolucao_form.html", ctx, cfg=cfg, itens=itens, pedido_id=pedido_id, **dados)
+    return render(request, "devolucao_form.html", ctx, cfg=cfg, itens=itens, pedido_id=pedido_id, lista_url=volta, **dados)
 
 
-def _lista(request: Request, modo: str):
-    env_of, _fe, load_context, render, _toast = _web()
+def _lista(modo: str) -> str:
+    """A lista da devolução é a lista padrão de faturas, filtrada (``mooduo_fatura/views/devolucao_views.xml``)."""
     cfg = MODOS[modo]
-    ctx = load_context(request)
-    with env_of(ctx) as env:
-        devs = list(env["fin.movimento"].search(Filter.and_(
-            Filter.eq("tipo", cfg["tipo_dev"]), Filter.not_null("devolucao_de_id")), order="data desc, nome desc", limit=200))
-        nomes = {}
-        for m in devs:
-            if m.parceiro_id and m.parceiro_id not in nomes:
-                p = env["core.parceiro"].browse([m.parceiro_id])
-                nomes[m.parceiro_id] = p.display_name if p else "—"
-        linhas = [{"id": m.id, "nome": m.nome, "data": m.data, "parceiro": nomes.get(m.parceiro_id, "—"), "valor": m.valor_total,
-                   "motivo": m.devolucao_motivo, "estornada": bool(m.estornado), "original": m.devolucao_de_id} for m in devs]
-        faturas = [m for m in env["fin.movimento"].search(Filter.and_(
-            Filter.eq("tipo", cfg["tipo_fatura"]), Filter.eq("estado", "lancado"), Filter.is_null("estorno_de")),
-            order="data desc, nome desc", limit=60) if not m.estornado]
-        para_devolver = []
-        for m in faturas[:30]:
-            p = env["core.parceiro"].browse([m.parceiro_id]) if m.parceiro_id else None
-            para_devolver.append({"id": m.id, "nome": m.nome, "data": m.data, "parceiro": p.display_name if p else "—",
-                                  "valor": m.valor_total, "origem": m.origem})
-    return render(request, "devolucao_lista.html", ctx, cfg=cfg, devolucoes=linhas, faturas=para_devolver)
+    return f"/financeiro/movimentos?f=devolucoes_{modo}&app={cfg['app']}"
 
 
 async def _criar(request: Request, modo: str, fatura_id: uuid.UUID, pedido_id: uuid.UUID | None):
@@ -149,12 +129,12 @@ def _do_pedido(request: Request, modo: str, rid: uuid.UUID):
 
 @router.get("/devolucao-venda", response_class=HTMLResponse)
 def lista_venda(request: Request):
-    return _lista(request, "venda")
+    return RedirectResponse(_lista("venda"), status_code=303)
 
 
 @router.get("/devolucao-compra", response_class=HTMLResponse)
 def lista_compra(request: Request):
-    return _lista(request, "compra")
+    return RedirectResponse(_lista("compra"), status_code=303)
 
 
 @router.get("/vendas/{rid}/devolucao")

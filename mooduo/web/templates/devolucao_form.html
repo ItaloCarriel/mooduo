@@ -2,7 +2,7 @@
 {% block title %}{{ cfg.titulo }}{% endblock %}
 {% block content %}
 <div class="o-control-panel">
-  <div class="o-cp-left">{{ ui.breadcrumbs([(cfg.titulo, '/' ~ cfg.slug), (fatura.nome or 'Fatura', '/financeiro/movimentos/' ~ fatura.id), ('Nova devolução', None)]) }}</div>
+  <div class="o-cp-left">{{ ui.breadcrumbs([(cfg.titulo, lista_url), (fatura.nome or 'Fatura', '/financeiro/movimentos/' ~ fatura.id), ('Nova devolução', None)]) }}</div>
 </div>
 
 <div class="o-content o-form-view">
@@ -19,25 +19,32 @@
         <span class="o-title-partner">{{ cfg.quem }}: {{ parceiro }} · fatura {{ fatura.nome }}{% if fatura.origem %} · {{ fatura.origem }}{% endif %} · total {{ fatura.total|brl }}</span>
       </div></div>
 
+      <div class="o-alert o-alert-info" role="status">{{ ui.icon('info') }}<div>
+        {{ cfg.sentido }}
+        A contabilidade lança a devolução{% if cfg.app == 'vendas' %} (devoluções de vendas, custo da mercadoria de volta, impostos da NF-e e comissão do vendedor na proporção devolvida){% else %} (estorno do estoque e de tudo o que a compra lançou de imposto, na proporção devolvida){% endif %}.
+        O financeiro abate o título {% if cfg.app == 'vendas' %}a receber{% else %}a pagar{% endif %} (o mais antigo primeiro); se já estiver pago, fica um título em aberto para {% if cfg.app == 'vendas' %}devolver o dinheiro ou dar crédito{% else %}receber o reembolso ou crédito do fornecedor{% endif %}.
+      </div></div>
+
+      <h3 class="o-group-title">Itens</h3>
       {% if itens %}
-      <table class="o-list">
+      <div class="o-grid" style="overflow-x:auto"><table class="o-grid-table">
         <thead><tr><th>Item</th><th class="num">Faturado</th>{% if itens[0].recebido is not none %}<th class="num">Recebido</th>{% endif %}<th class="num">Já devolvido</th><th class="num">Pode devolver</th><th class="num">Valor unitário</th><th class="num">Devolver agora</th></tr></thead>
         <tbody>
         {% for i in itens %}
           <tr>
-            <td data-label="Item">{{ i.descricao }}</td>
-            <td class="num" data-label="Faturado">{{ '%g'|format(i.faturado|float) }}</td>
-            {% if i.recebido is not none %}<td class="num" data-label="Recebido">{{ '%g'|format(i.recebido|float) }}</td>{% endif %}
-            <td class="num" data-label="Já devolvido">{{ '%g'|format(i.devolvido|float) }}</td>
-            <td class="num" data-label="Pode devolver">{{ '%g'|format(i.disponivel|float) }}</td>
-            <td class="num" data-label="Valor unitário">{{ i.preco_unitario|brl }}</td>
-            <td class="num" data-label="Devolver agora"><input class="o-input" name="qtd_{{ i.linha_id }}" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Quantidade a devolver de {{ i.descricao }}"{% if not i.disponivel %} disabled{% endif %}></td>
+            <td>{{ i.descricao }}</td>
+            <td class="num">{{ '%g'|format(i.faturado|float) }}</td>
+            {% if i.recebido is not none %}<td class="num">{{ '%g'|format(i.recebido|float) }}</td>{% endif %}
+            <td class="num">{{ '%g'|format(i.devolvido|float) }}</td>
+            <td class="num">{{ '%g'|format(i.disponivel|float) }}</td>
+            <td class="num">{{ i.preco_unitario|brl }}</td>
+            <td class="num"><input class="o-input" name="qtd_{{ i.linha_id }}" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Quantidade a devolver de {{ i.descricao }}"{% if not i.disponivel %} disabled{% endif %}></td>
           </tr>
         {% endfor %}
         </tbody>
-      </table>
+      </table></div>
       {% else %}
-      <div class="o-nocontent"><p class="o-nocontent-title">Nada a devolver nesta fatura.</p></div>
+      <div class="o-alert o-alert-warning" role="status">{{ ui.icon('alert') }}<div>Nada a devolver nesta fatura.</div></div>
       {% endif %}
 
       <div class="o-inner-group o-span">
@@ -46,31 +53,24 @@
           <div class="o-field-widget"><textarea class="o-input" id="f-motivo" name="motivo" rows="3" maxlength="255" required placeholder="Ex.: produto com defeito, item errado, cliente desistiu"></textarea></div>
         </div>
         <div class="o-field">
-          <span class="o-label">O que acontece</span>
-          <div class="o-field-widget"><span class="o-help">
-            {{ cfg.sentido }} A contabilidade lança a devolução{% if cfg.app == 'vendas' %} (devoluções de vendas, custo da mercadoria de volta e impostos da NF-e){% else %} (estorno do estoque e dos créditos de imposto conforme o regime){% endif %}.
-            O financeiro abate o título {% if cfg.app == 'vendas' %}a receber{% else %}a pagar{% endif %} (o mais antigo primeiro); se já estiver pago, fica um título em aberto para {% if cfg.app == 'vendas' %}devolver o dinheiro ou dar crédito{% else %}receber o reembolso ou crédito do fornecedor{% endif %}.
-          </span></div>
-        </div>
-        <div class="o-field">
           <span class="o-label">Nota fiscal de devolução</span>
-          <div class="o-field-widget"><span class="o-help">
-            Será preparada com finalidade {{ nota.finalidade }}, natureza “{{ nota.natureza }}”, nota de {{ nota.tipo_operacao }}, CFOP {{ nota.cfops|join(', ') }} (ou o de substituição tributária quando o item tem ST).
-            {% if nota.chave %}NF-e original referenciada: {{ nota.chave }}.{% else %}Esta fatura não tem NF-e original autorizada: sem chave para referenciar.{% endif %}
-          </span></div>
+          <div class="o-field-widget"><small class="o-field-help">
+            Finalidade {{ nota.finalidade }}, natureza “{{ nota.natureza }}”, nota de {{ nota.tipo_operacao }}, CFOP {{ nota.cfops|join(', ') }} (ou o de substituição tributária quando o item tem ST).
+            {% if nota.chave %}NF-e original referenciada: <span class="mono">{{ nota.chave }}</span>.{% else %}Esta fatura não tem NF-e original autorizada: sem chave para referenciar.{% endif %}
+          </small></div>
         </div>
       </div>
 
       {% if anteriores %}
-      <h3>Devoluções já feitas desta fatura</h3>
-      <table class="o-list">
+      <h3 class="o-group-title">Devoluções já feitas desta fatura</h3>
+      <div class="o-grid" style="overflow-x:auto"><table class="o-grid-table">
         <thead><tr><th>Devolução</th><th>Data</th><th class="num">Valor</th><th>Motivo</th></tr></thead>
         <tbody>
         {% for d in anteriores %}
-          <tr><td data-label="Devolução"><a href="/financeiro/movimentos/{{ d.id }}">{{ d.nome }}</a></td><td data-label="Data">{{ d.data }}</td><td class="num" data-label="Valor">{{ d.valor|brl }}</td><td data-label="Motivo">{{ d.motivo or '—' }}</td></tr>
+          <tr><td><a class="o-rel-link" href="/financeiro/movimentos/{{ d.id }}">{{ d.nome }}</a></td><td>{{ d.data }}</td><td class="num">{{ d.valor|brl }}</td><td>{{ d.motivo or '—' }}</td></tr>
         {% endfor %}
         </tbody>
-      </table>
+      </table></div>
       {% endif %}
     </div>
   </form>

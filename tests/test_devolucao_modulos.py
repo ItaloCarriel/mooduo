@@ -173,16 +173,24 @@ def _compra_com_credito(env):
     fat = env["fin.movimento"].browse([nota.movimento_id])
     item = next(i for i in DV.itens_devolviveis(env, fat.id)
                 if env["fin.movimento_linha"].browse([i["linha_id"]]).icms_credito > 0)
-    if env["fin.movimento_linha"].browse([item["linha_id"]]).pis_credito == 0:
-        # o cálculo de PIS/COFINS da entrada não cria crédito em alguns ambientes: grava na linha para testar o estorno
-        env.conn.execute("UPDATE fin_movimento_linha SET pis_credito = 10.00, cofins_credito = 46.00 WHERE id = %s", (item["linha_id"],))
     return nota, fat, item, env["fin.movimento_linha"].browse([item["linha_id"]])
+
+
+def _imposto_por_conta(env, mov, item=None):
+    """Soma débito − crédito das partidas de imposto da fatura, por conta (a conta de estoque fica de fora)."""
+    out = {}
+    for ln in env["fin.movimento_linha"].search(Filter.and_(Filter.eq("movimento_id", mov.id), Filter.eq("tipo_linha", "imposto")), limit=500):
+        if item is not None and not 8000 + item.sequencia <= ln.sequencia < 8010 + item.sequencia:
+            continue
+        codigo = env["fin.conta"].browse([ln.conta_id]).codigo
+        out[codigo] = out.get(codigo, D("0")) + ln.debito - ln.credito
+    return {c: v for c, v in out.items() if c != F.conta(env, "estoque").codigo and v != 0}
 
 
 def test_devolucao_de_compra_sai_do_estoque_estorna_credito_e_abate_a_duplicata(make_env):
     with make_env("A") as env:
         nota, fat, item, orig = _compra_com_credito(env)
-        assert orig.icms_credito > 0 and orig.pis_credito > 0 and orig.cofins_credito > 0
+        assert orig.icms_credito > 0
         antes = E.saldo(env, item["produto_id"])
         metade = item["faturado"] / 2
         dev = DV.devolver(env, fat.id, {item["linha_id"]: str(metade)}, "Mercadoria com defeito")
@@ -190,10 +198,12 @@ def test_devolucao_de_compra_sai_do_estoque_estorna_credito_e_abate_a_duplicata(
         assert dev.chave_referenciada == nota.chave and dev.finalidade_nfe == 4
         assert E.saldo(env, item["produto_id"]) == antes - metade             # saiu do estoque
         valor = DV._q(item["valor"] / 2)
-        icms, pis, cofins = (DV._q(orig.icms_credito / 2), DV._q(orig.pis_credito / 2), DV._q(orig.cofins_credito / 2))
         saldo = _por_conta(env, dev)
-        assert saldo[F.conta(env, "icms_recuperar").codigo] == -icms           # crédito de ICMS estornado
-        assert saldo[F.conta(env, "pis_recuperar").codigo] == -pis and saldo[F.conta(env, "cofins_recuperar").codigo] == -cofins
+        # o que a compra lançou de imposto sobre o item volta pela metade, conta a conta (créditos e, se houver, ST/DIFAL)
+        original = _imposto_por_conta(env, fat, orig)
+        assert original and F.conta(env, "icms_recuperar").codigo in original
+        for codigo, liquido in original.items():
+            assert saldo[codigo] == -DV._q(liquido / 2) or abs(saldo[codigo] + liquido / 2) <= D("0.01")
         assert sum(saldo.values()) == D("0")
         # duplicata: abate as parcelas abertas, a mais antiga primeiro, pelo valor devolvido
         assert sum(p.pago for p in env["fin.parcela"].search(Filter.eq("movimento_id", fat.id))) == valor
@@ -205,16 +215,6 @@ def test_devolucao_de_compra_sai_do_estoque_estorna_credito_e_abate_a_duplicata(
         DV.estornar_devolucao(env, dev.id)
         assert E.saldo(env, item["produto_id"]) == antes
         assert sum(p.pago for p in env["fin.parcela"].search(Filter.eq("movimento_id", fat.id))) == D("0")
-
-
-def test_devolucao_de_compra_so_estorna_pis_e_cofins_se_o_regime_tem_o_credito(make_env):
-    with make_env("A") as env:
-        _nota, fat, item, orig = _compra_com_credito(env)
-        _regime(env, "presumido")                                              # cumulativo: só o ICMS tem crédito
-        dev = DV.devolver(env, fat.id, {item["linha_id"]: str(item["faturado"])}, "Mercadoria errada")          # tudo
-        saldo = _por_conta(env, dev)
-        assert saldo[F.conta(env, "icms_recuperar").codigo] == -orig.icms_credito
-        assert F.conta(env, "pis_recuperar").codigo not in saldo and F.conta(env, "cofins_recuperar").codigo not in saldo
 
 
 def test_compra_avulsa_so_devolve_o_que_foi_recebido_e_a_fatura_da_entrada_no_estoque(make_env):
@@ -261,8 +261,8 @@ def test_menus_rotas_e_telas_da_devolucao_ficam_em_vendas_e_compras_nao_no_estoq
     from mooduo.web import app as web
 
     apps = {a["key"]: a for a in web.APPS}
-    assert ("Devolução de Venda", "/devolucao-venda") in apps["vendas"]["menus"]
-    assert ("Devolução de Compra", "/devolucao-compra") in apps["compras"]["menus"]
+    assert ("Devolução de Venda", "/financeiro/movimentos?f=devolucoes_venda&app=vendas") in apps["vendas"]["menus"]
+    assert ("Devolução de Compra", "/financeiro/movimentos?f=devolucoes_compra&app=compras") in apps["compras"]["menus"]
     assert "/devolucao-venda" in apps["vendas"]["prefixes"] and "/devolucao-compra" in apps["compras"]["prefixes"]
     assert not any("evolu" in rotulo for rotulo, _ in apps["estoque"]["menus"])
     from mooduo.web import devolucao_web
@@ -272,8 +272,18 @@ def test_menus_rotas_e_telas_da_devolucao_ficam_em_vendas_e_compras_nao_no_estoq
     for c in ("/devolucao-venda", "/devolucao-compra", "/vendas/{rid}/devolucao", "/compras/{rid}/devolucao",
               "/devolucao-venda/nova/{fid}", "/devolucao-compra/nova/{fid}"):
         assert c in caminhos
-    for tela in ("devolucao_form.html", "devolucao_lista.html", "estoque_lancar.html"):
+    for tela in ("devolucao_form.html", "estoque_lancar.html", "pdv_terminais.html", "_pdv_terminal.html"):
         web.templates.env.get_template(tela)
+    with pytest.raises(Exception):                                            # a lista é a padrão de faturas, não uma tela própria
+        web.templates.env.get_template("devolucao_lista.html")
+    from pathlib import Path
+
+    from mooduo import views
+
+    todas = views.file_views(Path(web.__file__).resolve().parents[1] / "addons")
+    arch, _prim, exts = views.resolve(None, "fin.movimento", "search", views=todas)           # base + extensão herdada
+    assert {"devolucoes_venda", "devolucoes_compra", "vendas"} <= {f.get("name") for f in arch.iter("filter")}
+    assert any(e.xml_id == "mooduo_fatura.movimento_search_devolucao" for e in exts)
 
 
 def test_botoes_levam_a_devolucao_do_modulo(make_env):

@@ -108,3 +108,55 @@ def test_aviso_269_quando_nao_ha_documento_de_origem():
     assert av is not None
     assert av["codigo"] == "269"
     assert "opcional" in av["texto"]
+
+from mooduo.addons.mooduo_fatura.origem_manual import (
+    calcular_ibscbs_item,
+    csosn_devolucao_simples,
+)
+
+
+def test_pred_bc_reduz_base_quando_vbc_nao_informada():
+    tot = calcular_tributos_devolucao(
+        {"origem_icms_aliquota": Decimal("18"), "origem_icms_reducao": Decimal("10")},
+        Decimal("1"), Decimal("1"), preco_unitario=Decimal("100"),
+    )
+    assert tot["icms_base"] == Decimal("90.00")
+    assert tot["icms_valor"] == Decimal("16.20")
+    assert tot["icms_reducao_base"] == Decimal("10")
+
+
+def test_pred_bc_st_reduz_base_montada_pelo_mva():
+    tot = calcular_tributos_devolucao({
+        "origem_icms_base": Decimal("100"),
+        "origem_icms_aliquota": Decimal("18"),
+        "origem_mva": Decimal("30"),
+        "origem_pred_bc_st": Decimal("10"),
+        "origem_icms_st_aliquota": Decimal("18"),
+    }, Decimal("1"), Decimal("1"))
+    assert tot["icms_st_base"] == Decimal("117.00")  # 130 * 0,9
+    assert tot["icms_st_valor"] == Decimal("3.06")   # 21.06 - 18
+
+
+def test_ibs_uf_mun_e_cbs_com_diferimento():
+    tot = calcular_ibscbs_item({
+        "origem_ibs_uf_aliquota": Decimal("0.1"),
+        "origem_ibs_mun_aliquota": Decimal("0.1"),
+        "origem_cbs_aliquota": Decimal("0.9"),
+        "origem_cbs_diferimento": Decimal("50"),
+        "origem_ibs_cbs_cst": "000",
+        "origem_ibs_cbs_classe": "000001",
+    }, Decimal("1"), Decimal("1"), Decimal("1000"))
+    assert tot["ibs_base"] == Decimal("1000")
+    assert tot["ibs_uf_valor"] == Decimal("1.00")
+    assert tot["ibs_mun_valor"] == Decimal("1.00")
+    assert tot["cbs_valor"] == Decimal("4.50")  # 9.00 com 50% diferido
+    assert tot["cbs_diferimento_valor"] == Decimal("4.50")
+    assert tot["ibscbs"]["cbs"]["dif"]["p"] == Decimal("50")
+
+
+def test_emissor_simples_compra_com_cst_00_vira_csosn_900():
+    assert csosn_devolucao_simples("00", 1, "compra", tem_icms=True) == "900"
+    assert csosn_devolucao_simples("00", 1, "compra", tem_icms=False, tem_st=False) == "900"
+    assert csosn_devolucao_simples("60", 1, "compra") == "500"
+    # regime normal preserva o CST 00
+    assert csosn_devolucao_simples("00", 3, "compra", tem_icms=True) == "00"

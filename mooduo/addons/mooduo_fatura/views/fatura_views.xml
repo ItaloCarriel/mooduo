@@ -466,6 +466,19 @@
                 <field name="origem_icms_base" readonly="1"/>
                 <field name="origem_icms_aliquota" readonly="1"/>
                 <field name="origem_mva" readonly="1"/>
+                <field name="origem_mod_bc" readonly="1"/>
+                <field name="origem_icms_reducao" readonly="1"/>
+                <field name="origem_cst_st" readonly="1"/>
+                <field name="origem_mod_bc_st" readonly="1"/>
+                <field name="origem_pred_bc_st" readonly="1"/>
+                <field name="origem_ipi_cst" readonly="1"/>
+                <field name="origem_ipi_cenq" readonly="1"/>
+                <field name="origem_ibs_cbs_cst" readonly="1"/>
+                <field name="origem_ibs_cbs_classe" readonly="1"/>
+                <field name="origem_ibs_uf_aliquota" readonly="1"/>
+                <field name="origem_ibs_mun_aliquota" readonly="1"/>
+                <field name="origem_cbs_aliquota" readonly="1"/>
+                <field name="origem_cbs_diferimento" readonly="1"/>
                 <field name="origem_manual" readonly="1"/>
                 <field name="entrada_item_id" readonly="1"/>
               </group>
@@ -475,6 +488,18 @@
                 <field name="icms_base" readonly="1"/>
                 <field name="icms_aliquota" readonly="1"/>
                 <field name="icms_valor" readonly="1"/>
+                <field name="icms_mod_bc" readonly="1"/>
+                <field name="icms_reducao_base" readonly="1"/>
+                <field name="icms_mod_bc_st" readonly="1"/>
+                <field name="icms_mva" readonly="1"/>
+                <field name="icms_st_reducao" readonly="1"/>
+                <field name="ipi_cst" readonly="1"/>
+                <field name="ipi_cenq" readonly="1"/>
+                <field name="ibs_cbs_cst" readonly="1"/>
+                <field name="ibs_uf_aliquota" readonly="1"/>
+                <field name="ibs_mun_aliquota" readonly="1"/>
+                <field name="cbs_aliquota" readonly="1"/>
+                <field name="cbs_diferimento" readonly="1"/>
                 <field name="icms_st_base" readonly="1"/>
                 <field name="icms_st_valor" readonly="1"/>
                 <field name="ipi_base" readonly="1"/>

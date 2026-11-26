@@ -52,17 +52,28 @@ def calcular_tributos_devolucao(origem: dict, q_dev, q_orig, *, preco_unitario=0
     vprod = (q * preco).quantize(CENT, ROUND_HALF_UP)
 
     p_icms = _dec(origem.get("origem_icms_aliquota") or origem.get("icms_aliquota") or 0)
+    pred = _dec(origem.get("origem_icms_reducao") or origem.get("origem_pred_bc") or origem.get("p_red_bc") or 0)
     vbc_orig = _dec(origem.get("origem_icms_base") or origem.get("icms_base") or 0)
-    vbc = _prop(vbc_orig, q, q0) if vbc_orig else (vprod if p_icms else ZERO)
+    if vbc_orig:
+        vbc = _prop(vbc_orig, q, q0)
+    elif p_icms or pred:
+        vbc = vprod
+        if pred:
+            vbc = (vbc * (1 - pred / Decimal("100"))).quantize(CENT, ROUND_HALF_UP)
+    else:
+        vbc = ZERO
     vicms = (vbc * p_icms / Decimal("100")).quantize(CENT, ROUND_HALF_UP)
 
     p_st = _dec(origem.get("origem_icms_st_aliquota") or origem.get("icms_st_aliquota") or 0)
     mva = _dec(origem.get("origem_mva") or origem.get("mva") or 0)
+    pred_st = _dec(origem.get("origem_pred_bc_st") or origem.get("p_red_bc_st") or 0)
     vbcst_orig = _dec(origem.get("origem_icms_st_base") or origem.get("icms_st_base") or 0)
     if vbcst_orig:
         vbcst = _prop(vbcst_orig, q, q0)
-    elif mva and (vbc or vprod):
+    elif (mva or p_st) and (vbc or vprod):
         vbcst = ((vbc or vprod) * (1 + mva / Decimal("100"))).quantize(CENT, ROUND_HALF_UP)
+        if pred_st:
+            vbcst = (vbcst * (1 - pred_st / Decimal("100"))).quantize(CENT, ROUND_HALF_UP)
     else:
         vbcst = ZERO
     vst_orig = _dec(origem.get("origem_icms_st_valor") or origem.get("icms_st_valor") or 0)
@@ -91,13 +102,121 @@ def calcular_tributos_devolucao(origem: dict, q_dev, q_orig, *, preco_unitario=0
     cof_base = _prop(cof_base_orig, q, q0) if cof_base_orig else (vprod if p_cof else ZERO)
     vcof = (cof_base * p_cof / Decimal("100")).quantize(CENT, ROUND_HALF_UP)
 
+    ibs = calcular_ibscbs_item(origem, q, q0, vprod)
+
     return {
         "icms_base": vbc, "icms_aliquota": p_icms, "icms_valor": vicms,
+        "icms_reducao_base": pred, "icms_st_reducao": pred_st, "icms_mva": mva,
+        "icms_mod_bc": str(origem.get("origem_mod_bc") or origem.get("mod_bc") or "") or None,
+        "icms_mod_bc_st": str(origem.get("origem_mod_bc_st") or origem.get("mod_bc_st") or "") or None,
         "icms_st_base": vbcst, "icms_st_aliquota": p_st, "icms_st_valor": vst,
         "ipi_base": ipi_base, "ipi_aliquota": p_ipi, "ipi_valor": vipi,
+        "ipi_cst": str(origem.get("origem_ipi_cst") or origem.get("ipi_cst") or "") or None,
+        "ipi_cenq": str(origem.get("origem_ipi_cenq") or origem.get("ipi_cenq") or origem.get("c_enq") or "") or None,
         "pis_base": pis_base, "pis_aliquota": p_pis, "pis_valor": vpis,
         "cofins_base": cof_base, "cofins_aliquota": p_cof, "cofins_valor": vcof,
+        **ibs,
     }
+
+
+def calcular_ibscbs_item(origem: dict, q_dev, q_orig, vprod=0) -> dict:
+    """IBS UF, IBS municipal e CBS (alíquota, redução e diferimento) proporcionais à quantidade devolvida."""
+    q, q0 = _dec(q_dev), _dec(q_orig) or _dec(q_dev)
+    vprod = _dec(vprod)
+    cst = str(origem.get("origem_ibs_cbs_cst") or origem.get("ibs_cbs_cst") or "").strip()
+    classe = str(origem.get("origem_ibs_cbs_classe") or origem.get("ibs_cbs_classe") or "").strip()
+    p_uf = _dec(origem.get("origem_ibs_uf_aliquota") or origem.get("ibs_uf_aliquota") or 0)
+    p_mun = _dec(origem.get("origem_ibs_mun_aliquota") or origem.get("ibs_mun_aliquota") or 0)
+    p_cbs = _dec(origem.get("origem_cbs_aliquota") or origem.get("cbs_aliquota") or 0)
+    red_uf = _dec(origem.get("origem_ibs_uf_reducao") or origem.get("ibs_uf_reducao") or 0) or None
+    red_mun = _dec(origem.get("origem_ibs_mun_reducao") or origem.get("ibs_mun_reducao") or 0) or None
+    red_cbs = _dec(origem.get("origem_cbs_reducao") or origem.get("cbs_reducao") or 0) or None
+    p_dif = _dec(origem.get("origem_cbs_diferimento") or origem.get("cbs_diferimento") or 0)
+    base_orig = _dec(origem.get("origem_ibs_base") or origem.get("ibs_base") or 0)
+    if not any((cst, classe, p_uf, p_mun, p_cbs, p_dif, base_orig)):
+        return {}
+    base = _prop(base_orig, q, q0) if base_orig else vprod
+    try:
+        from mooduo.addons.mooduo_fiscal_br.emissor.nfe.builder import calcular_ibscbs
+        g = calcular_ibscbs(
+            base, p_uf, p_mun, p_cbs, cst=cst or "000", c_class_trib=classe or "000001",
+            red_uf=red_uf, red_mun=red_mun, red_cbs=red_cbs,
+        )
+    except Exception:
+        # fallback sem o builder (testes isolados / ambiente parcial)
+        def _v(p, red):
+            fator = (Decimal(1) - _dec(red) / 100) if red else Decimal(1)
+            return (base * _dec(p) * fator / 100).quantize(CENT, ROUND_HALF_UP)
+        g = {
+            "cst": cst or "000", "c_class_trib": classe or "000001", "base": base,
+            "ibs_uf": {"p": p_uf, "v": _v(p_uf, red_uf)},
+            "ibs_mun": {"p": p_mun, "v": _v(p_mun, red_mun)},
+            "cbs": {"p": p_cbs, "v": _v(p_cbs, red_cbs)},
+        }
+        g["v_ibs"] = g["ibs_uf"]["v"] + g["ibs_mun"]["v"]
+    if p_dif and g.get("cbs"):
+        v_cheio = _dec(g["cbs"].get("v") or 0)
+        v_dif = (v_cheio * p_dif / Decimal("100")).quantize(CENT, ROUND_HALF_UP)
+        g["cbs"]["dif"] = {"p": p_dif, "v": v_dif}
+        g["cbs"]["v"] = (v_cheio - v_dif).quantize(CENT, ROUND_HALF_UP)
+    return {
+        "ibs_cbs_cst": cst or None,
+        "ibs_cbs_classe": classe or None,
+        "ibs_base": base,
+        "ibs_uf_aliquota": p_uf, "ibs_uf_valor": _dec(g["ibs_uf"]["v"]),
+        "ibs_uf_reducao": _dec(red_uf or 0),
+        "ibs_mun_aliquota": p_mun, "ibs_mun_valor": _dec(g["ibs_mun"]["v"]),
+        "ibs_mun_reducao": _dec(red_mun or 0),
+        "cbs_aliquota": p_cbs, "cbs_valor": _dec(g["cbs"]["v"]),
+        "cbs_reducao": _dec(red_cbs or 0),
+        "cbs_diferimento": p_dif,
+        "cbs_diferimento_valor": _dec((g["cbs"].get("dif") or {}).get("v") or 0),
+        "ibscbs": g,
+    }
+
+
+# CST 00 no Simples (CRT 1) cai na rejeição 590. Devolução de compra com ICMS destacado
+# da origem sai com CSOSN 900 (e 500 quando a origem é ST retido).
+_CST_ST_RETIDO = frozenset({"60", "61", "500"})
+
+
+def csosn_devolucao_simples(cst_origem, crt, modo="compra", *, tem_icms=False, tem_st=False) -> str | None:
+    """Converte o CST da origem para o CSOSN do emitente do Simples; nunca devolve CST 00."""
+    try:
+        from mooduo.addons.mooduo_catalogo.cst_csosn import grupo_regime, normalizar
+    except ImportError:  # testes isolados
+        def normalizar(s):
+            return "".join(c for c in str(s or "") if c.isdigit())
+        def grupo_regime(c):
+            try:
+                return "simples" if int(c) in (1, 2, 4) else "normal"
+            except (TypeError, ValueError):
+                return "normal"
+    cst = normalizar(cst_origem or "") or ""
+    try:
+        crt_i = int(crt or 3)
+    except (TypeError, ValueError):
+        crt_i = 3
+    if grupo_regime(crt_i) != "simples":
+        return cst or None
+    if modo == "compra":
+        if cst in _CST_ST_RETIDO or (tem_st and not tem_icms and cst in ("", "00")):
+            return "500"
+        if tem_icms or tem_st or cst in {"00", "10", "20", "70", "90", "201", "202", "203", "900"}:
+            return "900"
+        if not cst:
+            return "102"
+    if cst in {"00", "20", "90"}:
+        return "102"
+    if cst in {"40", "41", "50"}:
+        return "400"
+    if cst in _CST_ST_RETIDO:
+        return "500"
+    if cst in {"10", "30", "70", "201", "202", "203"}:
+        return "202"
+    if cst in {"101", "102", "103", "201", "202", "203", "300", "400", "500", "900"}:
+        return cst
+    return "102"
 
 
 def _mod(v) -> str:
@@ -295,12 +414,29 @@ def sugerir_origem_item(env, dev, ln) -> dict:
         "origem_icms_st_base": _g("origem_icms_st_base", "icms_st_base") or 0,
         "origem_icms_st_aliquota": _g("origem_icms_st_aliquota", "icms_st_aliquota") or 0,
         "origem_mva": _g("origem_mva") or 0,
+        "origem_ipi_cst": _g("origem_ipi_cst", "ipi_cst") or "",
         "origem_ipi_aliquota": _g("origem_ipi_aliquota", "ipi_aliquota") or 0,
         "origem_ipi_base": _g("origem_ipi_base", "ipi_base") or 0,
+        "origem_ipi_cenq": _g("origem_ipi_cenq", "ipi_cenq") or "",
+        "origem_mod_bc": _g("origem_mod_bc", "icms_mod_bc") or "",
+        "origem_icms_reducao": _g("origem_icms_reducao", "icms_reducao_base") or 0,
+        "origem_cst_st": _g("origem_cst_st") or "",
+        "origem_mod_bc_st": _g("origem_mod_bc_st", "icms_mod_bc_st") or "",
+        "origem_pred_bc_st": _g("origem_pred_bc_st", "icms_st_reducao") or 0,
         "origem_pis_cst": _g("origem_pis_cst", "cst_pis", "pis_cst_saida") or "",
         "origem_pis_aliquota": _g("origem_pis_aliquota", "pis_aliquota") or 0,
         "origem_cofins_cst": _g("origem_cofins_cst", "cst_cofins", "cofins_cst_saida") or "",
         "origem_cofins_aliquota": _g("origem_cofins_aliquota", "cofins_aliquota") or 0,
+        "origem_ibs_cbs_cst": _g("origem_ibs_cbs_cst", "ibs_cbs_cst") or "",
+        "origem_ibs_cbs_classe": _g("origem_ibs_cbs_classe", "ibs_cbs_classe") or "",
+        "origem_ibs_base": _g("origem_ibs_base", "ibs_base") or 0,
+        "origem_ibs_uf_aliquota": _g("origem_ibs_uf_aliquota", "ibs_uf_aliquota") or 0,
+        "origem_ibs_mun_aliquota": _g("origem_ibs_mun_aliquota", "ibs_mun_aliquota") or 0,
+        "origem_cbs_aliquota": _g("origem_cbs_aliquota", "cbs_aliquota") or 0,
+        "origem_ibs_uf_reducao": _g("origem_ibs_uf_reducao", "ibs_uf_reducao") or 0,
+        "origem_ibs_mun_reducao": _g("origem_ibs_mun_reducao", "ibs_mun_reducao") or 0,
+        "origem_cbs_reducao": _g("origem_cbs_reducao", "cbs_reducao") or 0,
+        "origem_cbs_diferimento": _g("origem_cbs_diferimento", "cbs_diferimento") or 0,
         "ncm": ln.ncm or ncm_do_produto(env, ln.produto_id) or "",
         "cfop": ln.cfop or "",
     }
@@ -363,6 +499,14 @@ def aplicar_origem_manual(env, dev_id, payload: dict) -> dict:
         cfop_orig = (origem.get("origem_cfop") or "") or None
         cfop_dev = (raw.get("cfop") or ln.cfop or "") or None
         ncm = (raw.get("ncm") or ln.ncm or sug.get("ncm") or "") or None
+        crt = getattr(getattr(env, "company", None), "crt", 3) or 3
+        modo = "compra" if dev.tipo == "devolucao_compra" else "venda"
+        cst_dev = csosn_devolucao_simples(
+            cst, crt, modo,
+            tem_icms=_dec(calc.get("icms_valor")) > 0,
+            tem_st=_dec(calc.get("icms_st_valor")) > 0,
+        ) or cst
+        calc_db = {k: v for k, v in calc.items() if k != "ibscbs" and v is not None}
         ln.write({
             "origem_chave": chave,
             "origem_modelo": vals_mov["origem_modelo"],
@@ -381,9 +525,16 @@ def aplicar_origem_manual(env, dev_id, payload: dict) -> dict:
             "origem_icms_st_aliquota": _dec(origem.get("origem_icms_st_aliquota") or 0),
             "origem_mva": _dec(origem.get("origem_mva") or 0),
             "origem_icms_st_valor": _dec(origem.get("origem_icms_st_valor") or 0),
+            "origem_mod_bc": origem.get("origem_mod_bc") or None,
+            "origem_icms_reducao": _dec(origem.get("origem_icms_reducao") or origem.get("origem_pred_bc") or 0),
+            "origem_cst_st": origem.get("origem_cst_st") or None,
+            "origem_mod_bc_st": origem.get("origem_mod_bc_st") or None,
+            "origem_pred_bc_st": _dec(origem.get("origem_pred_bc_st") or 0),
+            "origem_ipi_cst": origem.get("origem_ipi_cst") or None,
             "origem_ipi_base": _dec(origem.get("origem_ipi_base") or 0),
             "origem_ipi_aliquota": _dec(origem.get("origem_ipi_aliquota") or 0),
             "origem_ipi_valor": _dec(origem.get("origem_ipi_valor") or 0),
+            "origem_ipi_cenq": origem.get("origem_ipi_cenq") or None,
             "origem_pis_cst": origem.get("origem_pis_cst") or None,
             "origem_pis_base": _dec(origem.get("origem_pis_base") or 0),
             "origem_pis_aliquota": _dec(origem.get("origem_pis_aliquota") or 0),
@@ -392,11 +543,21 @@ def aplicar_origem_manual(env, dev_id, payload: dict) -> dict:
             "origem_cofins_base": _dec(origem.get("origem_cofins_base") or 0),
             "origem_cofins_aliquota": _dec(origem.get("origem_cofins_aliquota") or 0),
             "origem_cofins_valor": _dec(origem.get("origem_cofins_valor") or 0),
+            "origem_ibs_cbs_cst": origem.get("origem_ibs_cbs_cst") or None,
+            "origem_ibs_cbs_classe": origem.get("origem_ibs_cbs_classe") or None,
+            "origem_ibs_base": _dec(origem.get("origem_ibs_base") or 0),
+            "origem_ibs_uf_aliquota": _dec(origem.get("origem_ibs_uf_aliquota") or 0),
+            "origem_ibs_mun_aliquota": _dec(origem.get("origem_ibs_mun_aliquota") or 0),
+            "origem_cbs_aliquota": _dec(origem.get("origem_cbs_aliquota") or 0),
+            "origem_ibs_uf_reducao": _dec(origem.get("origem_ibs_uf_reducao") or 0),
+            "origem_ibs_mun_reducao": _dec(origem.get("origem_ibs_mun_reducao") or 0),
+            "origem_cbs_reducao": _dec(origem.get("origem_cbs_reducao") or 0),
+            "origem_cbs_diferimento": _dec(origem.get("origem_cbs_diferimento") or 0),
             "origem_manual": True,
-            "cst_icms": cst,
+            "cst_icms": cst_dev,
             "cfop": cfop_dev,
             "ncm": ncm,
-            **calc,
+            **calc_db,
         })
         produtos_infcpl.append({
             "linha_origem_id": ln.linha_origem_id,
@@ -424,7 +585,28 @@ def enriquecer_quadro(env, dev, quadro: list[dict]) -> list[dict]:
         if (ln.tipo_linha or "") == "produto"]
     for row, ln in zip(quadro, linhas):
         row["linha_id"] = str(ln.id)
-        row["sugestao"] = sugerir_origem_item(env, dev, ln)
+        sug = sugerir_origem_item(env, dev, ln)
+        row["sugestao"] = sug
         row["dev"]["preco"] = str(ln.preco_unitario or 0)
         row["dev"]["quantidade"] = str(ln.quantidade or 0)
+        orig = row.get("orig") or {}
+
+        def _pick(*xs, default="—"):
+            for x in xs:
+                if x not in (None, "", "—"):
+                    return x
+            return default
+
+        bc = _pick(orig.get("base"), sug.get("origem_icms_base"), default=0)
+        aliq = _pick(orig.get("aliquota"), sug.get("origem_icms_aliquota"), default=0)
+        valor = _pick(orig.get("valor"), orig.get("icms"), None)
+        if valor in (None, "", "—"):
+            valor = calcular_tributos_devolucao(sug, ln.quantidade, sug.get("origem_qtd") or ln.quantidade,
+                                               preco_unitario=ln.preco_unitario).get("icms_valor")
+        row["lista_origem"] = {
+            "cst": _pick(orig.get("cst"), sug.get("origem_cst")),
+            "bc": _fmt_brl(bc) if bc not in (None, "", "—") else "—",
+            "aliquota": _fmt_aliq(aliq) if aliq not in (None, "", "—", 0, "0") else "—",
+            "icms": _fmt_brl(valor) if valor not in (None, "", "—") else "—",
+        }
     return quadro

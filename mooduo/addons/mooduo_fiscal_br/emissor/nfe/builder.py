@@ -300,6 +300,10 @@ def _icms(pai, g: dict):
         _el(e, "orig", orig)
         _el(e, "CSOSN", cst)
         _el(e, "modBCST", g.get("mod_bc_st", "4"))
+        if g.get("p_mva_st"):
+            _el(e, "pMVAST", percentual(g["p_mva_st"], 4))
+        if g.get("reducao_base_st"):
+            _el(e, "pRedBCST", percentual(g["reducao_base_st"], 4))
         _el(e, "vBCST", dinheiro(g.get("st_base", 0)))
         _el(e, "pICMSST", percentual(g.get("st_aliquota", 0), 4))
         _el(e, "vICMSST", dinheiro(g.get("st_valor", 0)))
@@ -318,6 +322,10 @@ def _icms(pai, g: dict):
             _el(e, "vICMS", dinheiro(g.get("valor", 0)))
         if g.get("st_valor") or g.get("st_base"):
             _el(e, "modBCST", g.get("mod_bc_st", "4"))
+            if g.get("p_mva_st"):
+                _el(e, "pMVAST", percentual(g["p_mva_st"], 4))
+            if g.get("reducao_base_st"):
+                _el(e, "pRedBCST", percentual(g["reducao_base_st"], 4))
             _el(e, "vBCST", dinheiro(g.get("st_base", 0)))
             _el(e, "pICMSST", percentual(g.get("st_aliquota", 0), 4))
             _el(e, "vICMSST", dinheiro(g.get("st_valor", 0)))

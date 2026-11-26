@@ -421,6 +421,29 @@ def vals_frete_movimento(frete: dict) -> dict:
     return {k: f.get(k) for k in keys}
 
 
+
+def _ibscbs_da_linha(env, ln, qtd, preco):
+    """Grupo IBSCBS do item da devolução, a partir do que foi informado na tela ou no produto."""
+    from .origem_manual import calcular_ibscbs_item
+    q0 = getattr(ln, "origem_qtd", None) or qtd
+    origem = {
+        "origem_ibs_cbs_cst": getattr(ln, "ibs_cbs_cst", None) or getattr(ln, "origem_ibs_cbs_cst", None),
+        "origem_ibs_cbs_classe": getattr(ln, "ibs_cbs_classe", None) or getattr(ln, "origem_ibs_cbs_classe", None),
+        "origem_ibs_base": getattr(ln, "ibs_base", None) or getattr(ln, "origem_ibs_base", None),
+        "origem_ibs_uf_aliquota": getattr(ln, "ibs_uf_aliquota", None) or getattr(ln, "origem_ibs_uf_aliquota", None),
+        "origem_ibs_mun_aliquota": getattr(ln, "ibs_mun_aliquota", None) or getattr(ln, "origem_ibs_mun_aliquota", None),
+        "origem_cbs_aliquota": getattr(ln, "cbs_aliquota", None) or getattr(ln, "origem_cbs_aliquota", None),
+        "origem_ibs_uf_reducao": getattr(ln, "ibs_uf_reducao", None) or getattr(ln, "origem_ibs_uf_reducao", None),
+        "origem_ibs_mun_reducao": getattr(ln, "ibs_mun_reducao", None) or getattr(ln, "origem_ibs_mun_reducao", None),
+        "origem_cbs_reducao": getattr(ln, "cbs_reducao", None) or getattr(ln, "origem_cbs_reducao", None),
+        "origem_cbs_diferimento": getattr(ln, "cbs_diferimento", None) or getattr(ln, "origem_cbs_diferimento", None),
+    }
+    if not any(origem.values()):
+        return None
+    calc = calcular_ibscbs_item(origem, qtd, q0, _d(qtd) * _d(preco))
+    return calc.get("ibscbs")
+
+
 def montar_nota_da_devolucao(env, movimento_id, **kw):
     """Monta a NF-e da devolução com tribuição da origem, refNFe, finalidade 4, infCpl e grupo transp."""
     from mooduo.addons.mooduo_fiscal_br import faturamento as FT
@@ -483,7 +506,7 @@ def montar_nota_da_devolucao(env, movimento_id, **kw):
             pis=_pis_cofins_da_linha(ln, "pis", prod, int(emit.crt)),
             cofins=_pis_cofins_da_linha(ln, "cofins", prod, int(emit.crt)),
             ipi=_ipi_da_linha(ln),
-            ibscbs=None,
+            ibscbs=_ibscbs_da_linha(env, ln, qtd, preco) or _ibscbs_opcional(env, prod, qtd, preco),
         ))
 
     from .origem_manual import refs_para_nfe
@@ -561,6 +584,18 @@ def _icms_da_linha(ln, prod: dict, crt: int = 3, modo: str = "venda") -> dict:
                     out["reducao_base"] = red
             if st_v > 0 or st_b > 0:
                 out.update({"st_base": st_b, "st_valor": st_v, "st_aliquota": _d(getattr(ln, "icms_st_aliquota", 0))})
+                mva = _d(getattr(ln, "icms_mva", 0) or getattr(ln, "origem_mva", 0))
+                if mva > 0:
+                    out["p_mva_st"] = mva
+                red_st = _d(getattr(ln, "icms_st_reducao", 0) or getattr(ln, "origem_pred_bc_st", 0))
+                if red_st > 0:
+                    out["reducao_base_st"] = red_st
+                mod_st = getattr(ln, "icms_mod_bc_st", None) or getattr(ln, "origem_mod_bc_st", None)
+                if mod_st:
+                    out["mod_bc_st"] = str(mod_st)
+            mod_bc = getattr(ln, "icms_mod_bc", None) or getattr(ln, "origem_mod_bc", None)
+            if mod_bc:
+                out["mod_bc"] = str(mod_bc)
             return out
     if cst in ("40", "41", "50", "60", "101", "102", "103", "201", "202", "203", "300", "400", "500", "900"):
         return {"cst": cst, "orig": orig}
@@ -592,7 +627,8 @@ def _ipi_da_linha(ln):
     valor = _d(ln.ipi_valor)
     if valor <= 0 and _d(getattr(ln, "ipi_base", 0)) <= 0:
         return None
-    return {"cst": str(getattr(ln, "cst_ipi", None) or "50"),
+    return {"cst": str(getattr(ln, "ipi_cst", None) or getattr(ln, "origem_ipi_cst", None) or getattr(ln, "cst_ipi", None) or "50"),
+            "enq": str(getattr(ln, "ipi_cenq", None) or getattr(ln, "origem_ipi_cenq", None) or "999"),
             "base": _d(getattr(ln, "ipi_base", 0)) or valor,
             "aliquota": _d(getattr(ln, "ipi_aliquota", 0)), "valor": valor}
 

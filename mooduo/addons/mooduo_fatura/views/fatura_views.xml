@@ -447,6 +447,36 @@
             <field name="total" readonly="1"/>
           </group>
         </group>
+        <notebook>
+          <page name="origem_nfe" string="Nota de origem"
+                invisible="not origem_chave and not origem_numero">
+            <group name="origem_nfe_g">
+              <group name="origem_nfe_a" string="Documento">
+                <field name="origem_chave" readonly="1"/>
+                <field name="origem_serie" readonly="1"/>
+                <field name="origem_numero" readonly="1"/>
+                <field name="origem_emissao" readonly="1"/>
+                <field name="origem_modelo" readonly="1"/>
+                <field name="entrada_item_id" readonly="1"/>
+              </group>
+              <group name="origem_nfe_b" string="Tributos gravados nesta linha">
+                <field name="cfop" readonly="1"/>
+                <field name="cst_icms" readonly="1"/>
+                <field name="icms_base" readonly="1"/>
+                <field name="icms_aliquota" readonly="1"/>
+                <field name="icms_valor" readonly="1"/>
+                <field name="icms_st_base" readonly="1"/>
+                <field name="icms_st_valor" readonly="1"/>
+                <field name="ipi_base" readonly="1"/>
+                <field name="ipi_valor" readonly="1"/>
+                <field name="pis_base" readonly="1"/>
+                <field name="pis_valor" readonly="1"/>
+                <field name="cofins_base" readonly="1"/>
+                <field name="cofins_valor" readonly="1"/>
+              </group>
+            </group>
+          </page>
+        </notebook>
       </sheet>
     </form>
   </view>

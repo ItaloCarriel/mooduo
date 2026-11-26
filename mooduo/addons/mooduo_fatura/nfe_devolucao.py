@@ -448,6 +448,7 @@ def montar_nota_da_devolucao(env, movimento_id, **kw):
             ipi=_ipi_da_linha(ln),
             ibscbs=None,
         ))
+    _aplicar_csosn_simples(emit, itens)
 
     chaves = []
     if mov.get("chave_referenciada"):
@@ -629,10 +630,212 @@ def preparar_rascunho(env, dev_id):
         "xml_assinado": xml, "origem_modelo": origem[0], "origem_id": origem[1],
         "pacote_xsd": "PL_010h",
     }
-    if recs:
-        recs[0].write({k: v for k, v in vals.items() if k != "chave"} | {"chave": chave})
-        emitido = recs[0]
+    # Nao sobrescreve autorizada/rejeitada/cancelada: reusa so rascunho/assinada (o vinculado, se houver).
+    reutilizaveis = ("rascunho", "assinada")
+    prefer_id = getattr(dev, "emitido_id", None)
+    rec = None
+    if prefer_id:
+        rec = next((r for r in recs if r.id == prefer_id and r.situacao in reutilizaveis), None)
+    if rec is None:
+        rec = next((r for r in recs if r.situacao in reutilizaveis), None)
+    if rec:
+        rec.write({k: v for k, v in vals.items() if k != "chave"} | {"chave": chave})
+        emitido = rec
     else:
         emitido = env["fiscal.emitido"].create({"company_id": env.company_id, **vals})
     VF.apos_emitir(env, dev.id, emitido.id)
     return emitido
+
+def _csosn_de_cst(cst) -> str:
+    """Emissor do Simples Nacional (CRT 1/2/4) exige CSOSN, não CST de regime normal."""
+    c = "".join(ch for ch in str(cst or "") if ch.isdigit())
+    if c in ("101", "102", "103", "201", "202", "203", "300", "400", "500", "900"):
+        return c
+    if c in ("60",):
+        return "500"
+    if c in ("40", "41", "50"):
+        return "400"
+    if c in ("10", "30", "70"):
+        return "202"
+    return "102"
+
+
+def _aplicar_csosn_simples(emit, itens) -> None:
+    if not emit or int(getattr(emit, "crt", 3) or 3) not in (1, 2, 4):
+        return
+    for it in itens:
+        if it.icms is not None:
+            it.icms["cst"] = _csosn_de_cst(it.icms.get("cst"))
+
+
+def _fmt_data(v) -> str:
+    if v is None or v == "":
+        return ""
+    if hasattr(v, "strftime"):
+        return v.strftime("%d/%m/%Y")
+    s = str(v)
+    if len(s) >= 10 and s[4] == "-":
+        return f"{s[8:10]}/{s[5:7]}/{s[0:4]}"
+    return s
+
+
+def _fmt_qtd(v) -> str:
+    q = _d(v)
+    t = f"{q:.4f}".rstrip("0").rstrip(".")
+    return t.replace(".", ",") or "0"
+
+
+def _fmt_brl(v) -> str:
+    q = _d(v).quantize(CENT, ROUND_HALF_UP)
+    sinal, txt = ("-", f"{abs(q):.2f}") if q < 0 else ("", f"{q:.2f}")
+    inteiro, frac = txt.split(".")
+    grupos = []
+    while inteiro:
+        grupos.append(inteiro[-3:])
+        inteiro = inteiro[:-3]
+    return f"{sinal}R$ {'.'.join(reversed(grupos))},{frac}"
+
+
+def _fmt_aliq(v) -> str:
+    q = _d(v)
+    if q == 0:
+        return "—"
+    t = f"{q:.4f}".rstrip("0").rstrip(".")
+    return t.replace(".", ",") + " %"
+
+
+def _imposto_entrada(item, grupo: str, campo: str):
+    dados = getattr(item, "impostos", None) or {}
+    if not isinstance(dados, dict):
+        return None
+    g = dados.get(grupo) or {}
+    v = g.get(campo)
+    if v in (None, ""):
+        return None
+    return v
+
+
+def quadro_itens_da_devolucao(env, dev_id) -> list[dict]:
+    """Para a tela de emissão: cada produto com os dados da nota de origem (somente leitura) ao lado da devolução."""
+    from .devolucao import _devolvido, TIPO_DEVOLUCAO
+
+    dev = env["fin.movimento"].browse([dev_id])
+    if not dev or dev.tipo not in TIPO_DEVOLUCAO.values():
+        return []
+    original = env["fin.movimento"].browse([dev.devolucao_de_id]) if dev.devolucao_de_id else None
+    ja = _devolvido(env, dev.devolucao_de_id) if dev.devolucao_de_id else {}
+    nota = None
+    if "entrada.nota" in env:
+        nid = getattr(dev, "entrada_nota_id", None) or (getattr(original, "entrada_nota_id", None) if original else None)
+        if nid:
+            nota = env["entrada.nota"].browse([nid])
+        if not nota and original:
+            achadas = env["entrada.nota"].search(Filter.eq("movimento_id", original.id), limit=1)
+            nota = next(iter(achadas), None)
+        if not nota and dev.chave_referenciada:
+            achadas = env["entrada.nota"].search(Filter.eq("chave", dev.chave_referenciada), limit=1)
+            nota = next(iter(achadas), None)
+    itens_entrada = {}
+    if nota and "entrada.item" in env:
+        for it in env["entrada.item"].search(Filter.eq("nota_id", nota.id), order="n, id", limit=500):
+            if it.produto_id:
+                itens_entrada.setdefault(it.produto_id, it)
+    quadro = []
+    linhas = [ln for ln in env["fin.movimento_linha"].search(
+        Filter.eq("movimento_id", dev.id), order="sequencia, id", limit=5000)
+        if (ln.tipo_linha or "") == "produto"]
+    crt = None
+    try:
+        from mooduo.addons.mooduo_fiscal_br.servico import emitente_da_empresa
+        emit = emitente_da_empresa(env)
+        crt = int(getattr(emit, "crt", 3) or 3)
+    except Exception:  # noqa: BLE001
+        crt = None
+    for ln in linhas:
+        orig = env["fin.movimento_linha"].browse([ln.linha_origem_id]) if ln.linha_origem_id else None
+        ent = None
+        if getattr(ln, "entrada_item_id", None) and "entrada.item" in env:
+            ent = env["entrada.item"].browse([ln.entrada_item_id])
+        if not ent and ln.produto_id:
+            ent = itens_entrada.get(ln.produto_id)
+        q_orig = _d(orig.quantidade) if orig else _d(getattr(ent, "qtd_comprada", 0) if ent else 0)
+        q_ja, _val = ja.get(ln.linha_origem_id, (ZERO, ZERO)) if ln.linha_origem_id else (ZERO, ZERO)
+
+        def _o(campo, grupo=None, chave=None):
+            if orig is not None:
+                v = getattr(orig, campo, None)
+                if campo.startswith("cst") and v not in (None, ""):
+                    return v
+                if v not in (None, "") and _d(v) != 0:
+                    return v
+            if ent is not None and grupo:
+                return _imposto_entrada(ent, grupo, chave or "")
+            return getattr(orig, campo, None) if orig is not None else None
+
+        cfop_orig = ((orig.cfop if orig and orig.cfop else None)
+                     or (getattr(ent, "cfop_entrada", None) if ent else None)
+                     or (getattr(ent, "cfop_xml", None) if ent else None))
+        cst_orig = (orig.cst_icms if orig and orig.cst_icms else None) or _imposto_entrada(ent, "icms", "cst")
+        chave = getattr(ln, "origem_chave", None) or (nota.chave if nota else None) or dev.chave_referenciada
+        serie = getattr(ln, "origem_serie", None) or (str(nota.serie) if nota and nota.serie is not None else None)
+        numero = getattr(ln, "origem_numero", None) or (str(nota.numero) if nota and nota.numero is not None else None)
+        emissao = getattr(ln, "origem_emissao", None) or (nota.emissao if nota else None)
+        item_n = getattr(ent, "n", None) if ent else None
+        pu_orig = orig.preco_unitario if orig is not None else (getattr(ent, "valor_unitario", None) if ent else None)
+        cst_dev = ln.cst_icms
+        if crt in (1, 2, 4):
+            cst_dev = _csosn_de_cst(cst_dev)
+        total_dev = ln.total if _d(getattr(ln, "total", 0)) else _d(ln.quantidade) * _d(ln.preco_unitario)
+        quadro.append({
+            "dev": {
+                "nome": ln.nome or "",
+                "codigo": ln.codigo or "",
+                "ncm": ln.ncm or (getattr(ent, "ncm", None) if ent else "") or "",
+                "cfop": ln.cfop or "",
+                "unidade": (getattr(ent, "unidade", None) if ent else "") or "",
+                "quantidade": ln.quantidade,
+                "quantidade_fmt": _fmt_qtd(ln.quantidade),
+                "valor_unitario_fmt": _fmt_brl(ln.preco_unitario),
+                "total_fmt": _fmt_brl(total_dev),
+                "cst": cst_dev or "",
+                "icms_base_fmt": _fmt_brl(ln.icms_base),
+                "icms_aliquota_fmt": _fmt_aliq(ln.icms_aliquota),
+                "icms_valor_fmt": _fmt_brl(ln.icms_valor),
+                "icms_st_base_fmt": _fmt_brl(getattr(ln, "icms_st_base", 0)),
+                "icms_st_valor_fmt": _fmt_brl(ln.icms_st_valor),
+                "ipi_base_fmt": _fmt_brl(getattr(ln, "ipi_base", 0)),
+                "ipi_valor_fmt": _fmt_brl(ln.ipi_valor),
+                "pis_base_fmt": _fmt_brl(getattr(ln, "pis_base", 0)),
+                "pis_aliquota_fmt": _fmt_aliq(getattr(ln, "pis_aliquota", 0)),
+                "pis_valor_fmt": _fmt_brl(ln.pis_valor),
+                "cofins_base_fmt": _fmt_brl(getattr(ln, "cofins_base", 0)),
+                "cofins_aliquota_fmt": _fmt_aliq(getattr(ln, "cofins_aliquota", 0)),
+                "cofins_valor_fmt": _fmt_brl(ln.cofins_valor),
+            },
+            "origem": {
+                "chave": chave or "",
+                "serie": serie or "",
+                "numero": numero or "",
+                "emissao_fmt": _fmt_data(emissao),
+                "item_n": item_n if item_n is not None else "",
+                "qtd_original_fmt": _fmt_qtd(q_orig) if q_orig else "—",
+                "qtd_devolvida_fmt": _fmt_qtd(q_ja),
+                "valor_unitario_fmt": _fmt_brl(pu_orig) if pu_orig is not None else "—",
+                "cfop": cfop_orig or "",
+                "cst": cst_orig or "",
+                "icms_base_fmt": _fmt_brl(_o("icms_base", "icms", "base")),
+                "icms_aliquota_fmt": _fmt_aliq(_o("icms_aliquota", "icms", "aliquota")),
+                "icms_valor_fmt": _fmt_brl(_o("icms_valor", "icms", "valor")),
+                "icms_st_base_fmt": _fmt_brl(_o("icms_st_base", "icms", "st_base")),
+                "icms_st_valor_fmt": _fmt_brl(_o("icms_st_valor", "icms", "st_valor")),
+                "ipi_base_fmt": _fmt_brl(_o("ipi_base", "ipi", "base")),
+                "ipi_valor_fmt": _fmt_brl(_o("ipi_valor", "ipi", "valor")),
+                "pis_base_fmt": _fmt_brl(_o("pis_base", "pis", "base")),
+                "pis_aliquota_fmt": _fmt_aliq(_o("pis_aliquota", "pis", "aliquota")),
+                "pis_valor_fmt": _fmt_brl(_o("pis_valor", "pis", "valor")),
+                "cofins_base_fmt": _fmt_brl(_o("cofins_base", "cofins", "base")),
+                "cofins_aliquota_fmt": _fmt_aliq(_o("cofins_aliquota", "cofins", "aliquota")),
+                "cofins_valor_fmt": _fmt_brl(_o("cofins_valor", "cofins", "valor")),
+            },
+        })
+    return quadro

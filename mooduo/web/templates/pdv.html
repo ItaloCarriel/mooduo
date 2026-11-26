@@ -7,22 +7,38 @@
 <div class="o-content">
   {% if sem_empresa %}
   <p class="o-banner o-banner-warn">Escolha a loja no topo. O caixa vende por uma empresa.</p>
-  {% elif not caixas %}
+  {% else %}
+  {% if not caixas %}
   <h1>Abrir o primeiro caixa</h1>
   <p class="o-muted">O caixa é o terminal desta loja. Quem entrar depois opera este mesmo caixa.</p>
-  <form method="post" action="/pdv/caixa" class="o-form">
-    <label>Código <input name="codigo" value="CX01" required maxlength="12" autofocus></label>
-    <label>Nome <input name="nome" value="Caixa 1" required maxlength="40"></label>
-    <label>Fundo de troco (R$) <input name="fundo" value="0,00" inputmode="decimal" required></label>
-    <button class="o-btn o-btn-primary" type="submit">Abrir caixa</button>
-  </form>
   {% else %}
   <h1>Caixas desta loja</h1>
+  {% endif %}
+
+  <details class="o-detalhes" {{ 'open' if not caixas }}>
+    <summary>{{ 'Abrir caixa' if not caixas else 'Novo caixa' }}</summary>
+    <form method="post" action="/pdv/caixa" class="o-form">
+      <p class="o-muted">Nome do computador, IP local, MAC e identificadores são capturados desta máquina ao criar o caixa. Dá para corrigir depois, em Editar.</p>
+      <label>Código <input name="codigo" value="{{ proximo_codigo or 'CX01' }}" required maxlength="12" {{ 'autofocus' if not caixas }}></label>
+      <label>Nome <input name="nome" value="{{ proximo_nome or 'Caixa 1' }}" required maxlength="40"></label>
+      <label>Fundo de troco (R$) <input name="fundo" value="0,00" inputmode="decimal" required></label>
+      <button class="o-btn o-btn-primary" type="submit">{{ 'Abrir caixa' if not caixas else 'Criar e abrir caixa' }}</button>
+    </form>
+  </details>
+
+  {% if caixas %}
   <div class="o-kanban">
     {% for c in caixas %}
     <article class="o-kanban-record">
       <div class="o-k-main">
-        <div class="o-k-title">{{ c.codigo }} {{ c.nome }}</div>
+        <div class="o-k-title">{{ c.codigo }} · {{ c.nome }}</div>
+        <dl class="pdv-terminal">
+          <dt>Computador</dt><dd>{{ c.nome_computador or '—' }}</dd>
+          <dt>IP local</dt><dd>{{ c.ip_local or '—' }}</dd>
+          <dt>MAC</dt><dd>{{ c.mac or '—' }}</dd>
+          <dt>Dispositivo</dt><dd class="mono">{{ c.identificador_dispositivo or '—' }}</dd>
+          <dt>Terminal</dt><dd class="mono">{{ c.identificador_terminal or '—' }}</dd>
+        </dl>
         {% if c.aberta %}
         <p>Aberto. Fundo de troco R$ {{ c.fundo }}.</p>
         <span class="o-badge o-badge-ok">Caixa aberto</span>
@@ -33,6 +49,19 @@
           <button class="o-btn o-btn-primary" type="submit">Abrir caixa</button>
         </form>
         {% endif %}
+        <details class="o-detalhes">
+          <summary>Editar caixa</summary>
+          <form method="post" action="/pdv/caixa/{{ c.id }}/editar" class="o-form">
+            <label>Código <input name="codigo" value="{{ c.codigo }}" required maxlength="12"></label>
+            <label>Nome do caixa <input name="nome" value="{{ c.nome }}" required maxlength="40"></label>
+            <label>Nome do computador <input name="nome_computador" value="{{ c.nome_computador }}" maxlength="80"></label>
+            <label>IP local <input name="ip_local" value="{{ c.ip_local }}" maxlength="45" placeholder="192.168.0.20"></label>
+            <label>MAC da placa de rede <input name="mac" value="{{ c.mac }}" maxlength="17" placeholder="00:1A:2B:3C:4D:5E"></label>
+            <label>Identificador do dispositivo <input name="identificador_dispositivo" value="{{ c.identificador_dispositivo }}" maxlength="120"></label>
+            <p class="o-muted">O identificador do terminal ({{ c.identificador_terminal or 'ainda não gerado' }}) não muda: é o código único deste caixa.</p>
+            <button class="o-btn o-btn-primary" type="submit">Salvar caixa</button>
+          </form>
+        </details>
         <details class="o-detalhes">
           <summary>Balança e impressão</summary>
           <form method="post" action="/pdv/caixa/{{ c.id }}/balanca" class="o-form">
@@ -54,6 +83,7 @@
     </article>
     {% endfor %}
   </div>
+  {% endif %}
   {% endif %}
 </div>
 {% endblock %}

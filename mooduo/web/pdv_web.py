@@ -10,9 +10,10 @@ import uuid
 from decimal import Decimal, InvalidOperation
 
 from fastapi import APIRouter, Form, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from ..addons.mooduo_pos_retail import models as _varejo  # noqa: F401  registra o ponto de estoque no caixa
+from ..addons.mooduo_pos_base import terminal as T
 from ..addons.mooduo_pos_retail import servico as S
 from ..orm import Filter
 
@@ -71,6 +72,9 @@ def _caixas(env) -> list[dict]:
             "fundo": s.fundo_troco if s else None,
             "balanca": bool(c.balanca_ativa), "balanca_protocolo": c.balanca_protocolo or "manual",
             "balanca_porta": c.balanca_porta or "", "balanca_velocidade": c.balanca_velocidade or 9600,
+            "nome_computador": c.nome_computador or "", "ip_local": c.ip_local or "", "mac": c.mac or "",
+            "identificador_dispositivo": c.identificador_dispositivo or "",
+            "identificador_terminal": c.identificador_terminal or "",
         })
     return linhas
 
@@ -92,22 +96,48 @@ def _aviso(request, toast, msg: str, tipo: str = "error") -> None:
     toast(request, tipo, msg)
 
 
+AJAX_CABECALHO = "x-pdv-ajax"
+
+
+def _ajax(request: Request) -> bool:
+    """A tela do caixa envia as ações sem recarregar a página (o cupom atualiza na hora e a tela cheia fica)."""
+    return request.headers.get(AJAX_CABECALHO) == "1"
+
+
+def _resposta_ajax(ok: bool, aviso: str | None, tipo: str) -> JSONResponse:
+    return JSONResponse({"ok": ok, "aviso": aviso or "", "tipo": tipo})
+
+
 def _acao(request, fn, sucesso: str | None, volta: str):
     """Roda a ação do serviço; regra recusada vira aviso e volta para a tela."""
     env_of, erro, load_context, _render, toast = _web()
+    ajax = _ajax(request)
     ctx = load_context(request)
     if _sem_empresa(request, ctx):
-        toast(request, "error", "Escolha a loja no topo. O caixa vende por uma empresa.")
+        aviso = "Escolha a loja no topo. O caixa vende por uma empresa."
+        if ajax:
+            return _resposta_ajax(False, aviso, "error")
+        toast(request, "error", aviso)
         return RedirectResponse("/pdv", status_code=303)
     try:
         with env_of(ctx) as env:
             resultado = fn(env, ctx)
-        if sucesso:
-            toast(request, "success", sucesso(resultado) if callable(sucesso) else sucesso)
+        aviso = (sucesso(resultado) if callable(sucesso) else sucesso) if sucesso else None
+        if ajax:
+            return _resposta_ajax(True, aviso, "success")
+        if aviso:
+            toast(request, "success", aviso)
         return RedirectResponse(volta(resultado) if callable(volta) else volta, status_code=303)
     except Exception as exc:  # noqa: BLE001
-        toast(request, "error", erro(exc))
+        aviso = erro(exc)
+        if ajax:
+            return _resposta_ajax(False, aviso, "error")
+        toast(request, "error", aviso)
         return RedirectResponse(volta(None) if callable(volta) else volta, status_code=303)
+
+
+def _ip_do_navegador(request: Request) -> str | None:
+    return request.client.host if request.client else None
 
 
 def _uuid(valor: str):
@@ -126,7 +156,9 @@ def pdv(request: Request):
         return render(request, "pdv.html", ctx, caixas=[], sem_empresa=True)
     with env_of(ctx) as env:
         caixas = _caixas(env)
-    return render(request, "pdv.html", ctx, caixas=caixas, sem_empresa=False)
+    proximo = len(caixas) + 1
+    return render(request, "pdv.html", ctx, caixas=caixas, sem_empresa=False,
+                  proximo_codigo=f"CX{proximo:02d}", proximo_nome=f"Caixa {proximo:02d}")
 
 
 @router.post("/pdv/caixa")
@@ -139,7 +171,8 @@ def criar_caixa(request: Request, codigo: str = Form("CX01"), nome: str = Form("
     try:
         valor = _dinheiro(fundo)
         with env_of(ctx) as env:
-            vals = {"codigo": codigo.strip() or "CX01", "nome": nome.strip() or "Caixa 1"}
+            vals = {"codigo": codigo.strip() or "CX01", "nome": nome.strip() or "Caixa 1",
+                    **T.capturar(_ip_do_navegador(request))}
             ponto = _ponto(env)
             if ponto and "ponto_estoque_id" in env["fin.caixa"]._fields:
                 vals["ponto_estoque_id"] = ponto.id
@@ -150,6 +183,26 @@ def criar_caixa(request: Request, codigo: str = Form("CX01"), nome: str = Form("
     except Exception as exc:  # noqa: BLE001
         toast(request, "error", erro(exc))
     return RedirectResponse("/pdv", status_code=303)
+
+
+@router.post("/pdv/caixa/{caixa_id}/editar")
+def editar_caixa(request: Request, caixa_id: str, codigo: str = Form(""), nome: str = Form(""),
+                 nome_computador: str = Form(""), ip: str = Form("", alias="ip_local"), mac: str = Form(""),
+                 identificador_dispositivo: str = Form("")):
+    def fn(env, ctx):
+        caixa = env["fin.caixa"].browse([_uuid(caixa_id)])
+        if not caixa:
+            raise ValueError("Este caixa não existe nesta loja.")
+        if not codigo.strip() or not nome.strip():
+            raise ValueError("Informe o código e o nome do caixa.")
+        caixa.write({
+            "codigo": codigo.strip(), "nome": nome.strip(),
+            "nome_computador": nome_computador.strip() or None,
+            "ip_local": T.normalizar_ip(ip), "mac": T.normalizar_mac(mac),
+            "identificador_dispositivo": identificador_dispositivo.strip() or None,
+        })
+        return caixa
+    return _acao(request, fn, "Caixa atualizado.", "/pdv")
 
 
 @router.post("/pdv/caixa/{caixa_id}/balanca")
@@ -220,8 +273,50 @@ def _itens_da_venda(env, venda) -> list[dict]:
         linhas.append({"id": str(i.id), "descricao": i.descricao, "codigo": i.codigo or "",
                        "quantidade": i.quantidade, "uom": i.uom or "un", "pesado": i.pesado,
                        "preco": i.preco_unitario, "desconto": i.desconto, "subtotal": i.subtotal,
-                       "origem": i.origem_quantidade})
+                       "origem": i.origem_quantidade, "produto_id": str(i.produto_id), "foto": False})
+    if linhas:  # só o último item aparece em destaque: a foto dele é a única que a tela carrega
+        ultimo = linhas[-1]
+        ultimo["foto"] = bool(env["core.produto"].browse([_uuid(ultimo["produto_id"])]).imagem)
     return linhas
+
+
+def _dados_caixa(env, ctx, caixa_id: str) -> dict:
+    """Tudo que a tela do caixa mostra. A tela inteira e o painel (cupom, destaque e totais) usam o mesmo."""
+    c = env["fin.caixa"].browse([_uuid(caixa_id)])
+    if not c:
+        raise ValueError("Este caixa não existe nesta loja.")
+    sessao = env["fin.sessao_caixa"].search(
+        Filter.and_(Filter.eq("caixa_id", c.id), Filter.eq("estado", "aberta")), limit=1)
+    if not sessao:
+        raise ValueError("Este caixa está fechado. Abra o caixa para vender.")
+    venda = S.venda_do_caixa(env, c.id, ctx["user"]["id"])
+    suspensas = env["pos.venda"].search(
+        Filter.and_(Filter.eq("caixa_id", c.id), Filter.eq("estado", "suspensa")), order="suspensa_em", limit=50)
+    return {
+        "caixa": {"id": str(c.id), "codigo": c.codigo, "nome": c.nome,
+                  "balanca": bool(c.balanca_ativa), "protocolo": c.balanca_protocolo},
+        "venda": {"id": str(venda.id), "cliente_nome": venda.cliente_nome or "",
+                  "cliente_id": str(venda.cliente_id) if venda.cliente_id else "",
+                  "desconto_tipo": venda.desconto_tipo or "nenhum",
+                  "desconto_percentual": venda.desconto_percentual or 0,
+                  "desconto_valor": venda.desconto_valor or 0},
+        "itens": _itens_da_venda(env, venda),
+        "totais": S.totais(env, venda.id) if env["pos.venda_item"].search_count(Filter.eq("venda_id", venda.id)) else None,
+        "formas": [{"id": str(f.id), "nome": f.nome, "tipo": f.tipo} for f in
+                   env["pgto.forma"].search(Filter.eq("ativo", True), order="nome", limit=50)],
+        "suspensas": [{"id": str(s.id), "total": S.totais(env, s.id)["total_liquido"]} for s in suspensas],
+        "pode_cancelar": S.pode(env, "pode_cancelar"),
+        "pode_desconto": S.pode(env, "pode_autorizar_desconto"),
+        "limite_desconto": S._limite_desconto(env),
+        "fundo": sessao.fundo_troco,
+        "sessao_id": str(sessao.id),
+        "usuario_id": str(ctx["user"]["id"]),
+        "operador": ctx["user"].get("nome") or ctx["user"].get("login") or "",
+        "empresa": next((x["nome"] for x in ctx.get("companies", []) if str(x["id"]) == str(ctx.get("company_id"))), ""),
+        "identidade": _identidade_visual(env),
+        "produtos": [],
+        "clientes": [],
+    }
 
 
 @router.get("/pdv/caixa/{caixa_id}", response_class=HTMLResponse)
@@ -232,45 +327,33 @@ def caixa(request: Request, caixa_id: str, q: str = "", cliente: str = "", tela:
         return RedirectResponse("/pdv", status_code=303)
     try:
         with env_of(ctx) as env:
-            c = env["fin.caixa"].browse([_uuid(caixa_id)])
-            if not c:
-                raise ValueError("Este caixa não existe nesta loja.")
-            sessao = env["fin.sessao_caixa"].search(
-                Filter.and_(Filter.eq("caixa_id", c.id), Filter.eq("estado", "aberta")), limit=1)
-            if not sessao:
-                raise ValueError("Este caixa está fechado. Abra o caixa para vender.")
-            venda = S.venda_do_caixa(env, c.id, ctx["user"]["id"])
-            suspensas = env["pos.venda"].search(
-                Filter.and_(Filter.eq("caixa_id", c.id), Filter.eq("estado", "suspensa")), order="suspensa_em", limit=50)
-            dados = {
-                "caixa": {"id": str(c.id), "codigo": c.codigo, "nome": c.nome,
-                          "balanca": bool(c.balanca_ativa), "protocolo": c.balanca_protocolo},
-                "venda": {"id": str(venda.id), "cliente_nome": venda.cliente_nome or "",
-                          "cliente_id": str(venda.cliente_id) if venda.cliente_id else "",
-                          "desconto_tipo": venda.desconto_tipo or "nenhum",
-                          "desconto_percentual": venda.desconto_percentual or 0,
-                          "desconto_valor": venda.desconto_valor or 0},
-                "itens": _itens_da_venda(env, venda),
-                "totais": S.totais(env, venda.id) if env["pos.venda_item"].search_count(Filter.eq("venda_id", venda.id)) else None,
-                "produtos": _produtos_busca(env, q),
-                "clientes": _clientes_busca(env, cliente),
-                "formas": [{"id": str(f.id), "nome": f.nome, "tipo": f.tipo} for f in
-                           env["pgto.forma"].search(Filter.eq("ativo", True), order="nome", limit=50)],
-                "suspensas": [{"id": str(s.id), "total": S.totais(env, s.id)["total_liquido"]} for s in suspensas],
-                "pode_cancelar": S.pode(env, "pode_cancelar"),
-                "pode_desconto": S.pode(env, "pode_autorizar_desconto"),
-                "limite_desconto": S._limite_desconto(env),
-                "fundo": sessao.fundo_troco,
-                "sessao_id": str(sessao.id),
-                "usuario_id": str(ctx["user"]["id"]),
-                "operador": ctx["user"].get("nome") or ctx["user"].get("login") or "",
-                "empresa": next((c["nome"] for c in ctx.get("companies", []) if str(c["id"]) == str(ctx.get("company_id"))), ""),
-                "identidade": _identidade_visual(env),
-            }
+            dados = _dados_caixa(env, ctx, caixa_id)
+            dados["produtos"] = _produtos_busca(env, q)
+            dados["clientes"] = _clientes_busca(env, cliente)
         return render(request, "pdv_caixa.html", ctx, d=dados, q=q, cliente_q=cliente, tela=tela)
     except Exception as exc:  # noqa: BLE001
         toast(request, "error", erro(exc))
         return RedirectResponse("/pdv", status_code=303)
+
+
+@router.get("/pdv/caixa/{caixa_id}/painel", response_class=HTMLResponse)
+def painel(request: Request, caixa_id: str):
+    """Fragmento da tela (destaque, cupom, totais, teclas): a tela do caixa troca só isto depois de cada ação."""
+    import html as _html
+
+    from fastapi.responses import Response
+
+    from .app import templates
+
+    env_of, erro, load_context, _render, _toast = _web()
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            dados = _dados_caixa(env, ctx, caixa_id)
+    except Exception as exc:  # noqa: BLE001
+        return Response(f'<div id="pdv-painel" data-erro="1">{_html.escape(erro(exc))}</div>', status_code=409,
+                        media_type="text/html")
+    return HTMLResponse(templates.get_template("pdv_caixa_painel.html").render({"d": dados, "request": request}))
 
 
 @router.post("/pdv/caixa/{caixa_id}/item")

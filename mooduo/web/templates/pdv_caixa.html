@@ -55,132 +55,7 @@
     <a class="o-btn o-btn-secondary pc-opcao" href="/pdv/caixa/{{ cid }}/fechamento">Fechar caixa · F12</a>
   </div>
 
-  {# ---------------------------------------------- último item lido #}
-  <div class="pc-faixa" aria-live="polite">
-    {% if ultimo %}{{ ultimo.quantidade|round(3) }} × {{ ultimo.descricao }}{% else %}Caixa livre · leia o código de barras{% endif %}
-  </div>
-
-  <main class="pc-corpo">
-    {# ---------------------------------------------- produto em destaque e avisos #}
-    <section class="pc-foto" aria-label="Produto em destaque">
-      {% if ultimo %}
-      <div class="pc-card pc-destaque">
-        <span class="pc-inicial" aria-hidden="true">{{ ultimo.descricao[:1]|upper }}</span>
-        <p class="pc-destaque-nome">{{ ultimo.descricao }}</p>
-        <p class="pc-destaque-preco">{{ ultimo.subtotal|brl_cont }}</p>
-        <p class="pc-destaque-sub">{{ ultimo.quantidade|round(3) }} × {{ ultimo.preco|brl_cont }}</p>
-      </div>
-      {% else %}
-      <div class="pc-card pc-destaque pc-destaque-vazio"><span>Nenhum produto lido</span></div>
-      {% endif %}
-      <div class="pc-card pc-aviso-box">
-        <span class="pc-rotulo">Aviso</span>
-        <span id="pdv-msg" role="status" aria-live="polite"></span>
-      </div>
-    </section>
-
-    {# ---------------------------------------------- campos de entrada e cupom #}
-    <section class="pc-entrada">
-      <form method="get" action="/pdv/caixa/{{ cid }}" class="pc-campo" id="pdv-form-busca" role="search">
-        <label class="pc-rotulo" for="pdv-busca">Código de barras ou nome <kbd>F2</kbd></label>
-        <input type="search" name="q" id="pdv-busca" value="{{ q }}" autofocus autocomplete="off"
-               placeholder="Passe o leitor ou digite o nome do produto" class="pc-input pc-input-grande">
-        <ul class="pc-sugestoes" id="pdv-sugestoes" hidden aria-label="Sugestões de produto"></ul>
-      </form>
-      <div class="pc-linha-campos">
-        <div class="pc-campo">
-          <label class="pc-rotulo" for="pc-qtd">Quantidade <kbd>F6</kbd></label>
-          <input id="pc-qtd" class="pc-input pc-input-num" value="1" inputmode="decimal">
-        </div>
-        <div class="pc-campo">
-          <label class="pc-rotulo" for="pc-unit">Valor unitário</label>
-          <input id="pc-unit" class="pc-input pc-input-num" readonly value="{{ ultimo.preco|brl_cont if ultimo else 'R$ 0,00' }}">
-        </div>
-        <div class="pc-campo">
-          <label class="pc-rotulo" for="pc-totalitem">Valor do item</label>
-          <input id="pc-totalitem" class="pc-input pc-input-num" readonly value="{{ ultimo.subtotal|brl_cont if ultimo else 'R$ 0,00' }}">
-        </div>
-      </div>
-
-      <div class="pc-cupom-titulo">Cupom · {{ n_itens }} {{ 'item' if n_itens == 1 else 'itens' }}</div>
-      <div class="pc-cupom" role="region" aria-label="Itens do cupom">
-        <table class="o-list pc-tabela">
-          <thead><tr><th>Código</th><th>Descrição</th><th class="num">Qtd</th><th class="num">Unit.</th><th class="num">Total</th><th></th></tr></thead>
-          <tbody>
-          {% for i in d.itens %}
-            <tr class="pc-linha{{ ' pc-linha-ultimo' if loop.last else '' }}">
-              <td class="mono">{{ i.codigo }}</td>
-              <td>{{ i.descricao }}{% if i.desconto %} <span class="pc-desc">(desc. {{ i.desconto|brl }})</span>{% endif %}</td>
-              <td class="num">
-                <form method="post" action="/pdv/item/{{ i.id }}/quantidade" class="pc-qtd-form">
-                  <input type="hidden" name="caixa_id" value="{{ cid }}">
-                  <button class="pc-passo" type="button" data-passo="-1" aria-label="Diminuir">−</button>
-                  <input name="quantidade" value="{{ i.quantidade }}" inputmode="decimal" class="num pc-qtd-campo" aria-label="Quantidade de {{ i.descricao }}">
-                  <button class="pc-passo" type="button" data-passo="1" aria-label="Aumentar">+</button>
-                </form>
-              </td>
-              <td class="num">{{ i.preco|brl }}</td>
-              <td class="num"><b>{{ i.subtotal|brl }}</b></td>
-              <td class="pc-acoes-linha">
-                <button class="pc-desconto" type="button" data-abrir="dlg-desconto-item-{{ i.id }}" aria-label="Desconto em {{ i.descricao }}" title="Desconto no item">%</button>
-                <form method="post" action="/pdv/item/{{ i.id }}/tirar" class="pc-inline">
-                  <input type="hidden" name="caixa_id" value="{{ cid }}">
-                  <button class="pc-remover" type="submit" aria-label="Remover {{ i.descricao }}" title="Remover item">✕</button>
-                </form>
-              </td>
-            </tr>
-          {% else %}
-            <tr><td colspan="6" class="pc-vazio">Nenhum item. Leia o código de barras para começar.</td></tr>
-          {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  </main>
-
-  {# ---------------------------------------------- rodapé: status, cliente e subtotal #}
-  <footer class="pc-rodape">
-    <div class="pc-status {{ 'pc-ocupado' if n_itens else 'pc-livre' }}" id="pdv-status">{{ 'Caixa ocupado' if n_itens else 'Caixa livre' }}</div>
-    <div class="pc-cliente">
-      <span class="pc-rotulo">Cliente</span>
-      <b>{{ (d.venda.cliente_nome or 'Consumidor final') }}</b>
-      <form method="get" action="/pdv/caixa/{{ cid }}" class="pc-cliente-busca">
-        <input type="search" name="cliente" value="{{ cliente_q }}" placeholder="Buscar cliente (nome ou CPF)" aria-label="Buscar cliente" class="pc-input">
-        <button class="o-btn o-btn-secondary" type="submit">Buscar</button>
-      </form>
-      {% for c in d.clientes %}
-      <form method="post" action="/pdv/caixa/{{ cid }}/cliente" class="pc-inline pc-cliente-opcao">
-        <input type="hidden" name="cliente_id" value="{{ c.id }}">
-        <span>{{ c.nome }}</span> <button class="o-btn o-btn-secondary o-btn-sm" type="submit">Usar</button>
-      </form>
-      {% endfor %}
-      {% if d.venda.cliente_id %}
-      <form method="post" action="/pdv/caixa/{{ cid }}/cliente" class="pc-inline">
-        <input type="hidden" name="cliente_id" value="">
-        <button class="o-btn o-btn-link" type="submit">Tirar cliente</button>
-      </form>
-      {% endif %}
-    </div>
-    <div class="pc-subtotal">
-      <span class="pc-rotulo">Total da venda</span>
-      <b id="pdv-total">{{ total|brl }}</b>
-      <span class="pc-desc-total">Descontos {{ desc|brl }} · Subtotal {{ bruto|brl }}</span>
-    </div>
-  </footer>
-
-  {# ---------------------------------------------- ações e teclas #}
-  <nav class="pc-teclas" aria-label="Ações do caixa">
-    <button class="o-btn pc-acao pc-acao-ok pdv-finalizar" type="button" data-abrir="dlg-pagamento" {% if not d.itens %}disabled{% endif %}>F4 Finalizar</button>
-    <button class="o-btn o-btn-secondary pc-acao" type="button" data-abrir="dlg-desconto-venda" {% if not d.itens %}disabled{% endif %}>F9 Aplicar desconto</button>
-    <form method="post" action="/pdv/caixa/{{ cid }}/suspender" class="pc-inline">
-      <button class="o-btn o-btn-secondary pc-acao" type="submit" {% if not d.itens %}disabled{% endif %}>F10 Suspender</button>
-    </form>
-    <form method="post" action="/pdv/caixa/{{ cid }}/descartar" class="pc-inline">
-      <button class="o-btn o-btn-secondary pc-acao pc-acao-perigo pdv-cancelar" type="submit" data-confirm="Cancelar a venda em andamento? Os itens somem e não há como desfazer." {% if not d.itens %}disabled{% endif %}>F8 Cancelar venda</button>
-    </form>
-    <span class="pc-ajuda-teclas">F2 Busca · F3 Consulta · F4 Finalizar · F6 Quantidade · F8 Cancelar · F9 Desconto · F10 Suspender · F12 Fechar caixa · Esc Fecha janela</span>
-  </nav>
-
+  {% include "pdv_caixa_painel.html" %}
   {# ================================================ pagamento (F4): 3 passos #}
   <dialog id="dlg-pagamento" class="o-modal pdv-dlg-pagamento" aria-labelledby="h-pagamento">
     <form method="post" action="/pdv/caixa/{{ cid }}/finalizar" class="o-form-sheet" id="form-finalizar">
@@ -209,35 +84,6 @@
       </div>
     </form>
   </dialog>
-
-  <dialog id="dlg-desconto-venda" class="o-modal">
-    <form method="post" action="/pdv/caixa/{{ cid }}/desconto" class="o-form-sheet">
-      <h2>Desconto na venda</h2>
-      <p class="pdv-ajuda">Até {{ d.limite_desconto }}% o operador aplica sozinho. Acima disso, precisa de quem pode autorizar desconto.</p>
-      <label class="o-field">Tipo<select name="tipo"><option value="percentual">Percentual (%)</option><option value="valor">Valor (R$)</option></select></label>
-      <label class="o-field">Valor<input name="valor" inputmode="decimal" class="num" value="0"></label>
-      <div class="o-modal-acoes">
-        <button class="o-btn o-btn-secondary" type="button" data-fechar>Cancelar</button>
-        <button class="o-btn o-btn-primary" type="submit">Aplicar</button>
-      </div>
-    </form>
-  </dialog>
-
-  {% for i in d.itens %}
-  <dialog id="dlg-desconto-item-{{ i.id }}" class="o-modal">
-    <form method="post" action="/pdv/item/{{ i.id }}/desconto" class="o-form-sheet">
-      <input type="hidden" name="caixa_id" value="{{ cid }}">
-      <h2>Desconto em {{ i.descricao }}</h2>
-      <label class="o-field">Tipo<select name="tipo"><option value="percentual">Percentual (%)</option><option value="valor">Valor (R$)</option></select></label>
-      <label class="o-field">Valor<input name="valor" inputmode="decimal" class="num" value="0"></label>
-      <div class="o-modal-acoes">
-        <button class="o-btn o-btn-secondary" type="button" data-fechar>Cancelar</button>
-        <button class="o-btn o-btn-primary" type="submit">Aplicar</button>
-      </div>
-    </form>
-  </dialog>
-  {% endfor %}
-
   <dialog id="dlg-sangria" class="o-modal">
     <form method="post" action="/pdv/caixa/{{ cid }}/sangria" class="o-form-sheet">
       <h2>Sangria</h2>
@@ -266,24 +112,11 @@
 <script>
 (function () {
   var CID = '{{ cid }}';
-  var busca = document.getElementById('pdv-busca');
-  var lista = document.getElementById('pdv-sugestoes');
-  var formBusca = document.getElementById('pdv-form-busca');
-  var qtd = document.getElementById('pc-qtd');
+  var CAB_AJAX = 'X-PDV-Ajax';
+  var consulta = false;
 
-  /* ---------- relógio e conexão ---------- */
-  function relogio() {
-    document.getElementById('pdv-relogio').textContent = new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'medium' });
-  }
-  relogio(); setInterval(relogio, 1000);
-  function conexao() {
-    var on = navigator.onLine;
-    document.getElementById('pdv-conexao').classList.toggle('pc-off', !on);
-    document.getElementById('pdv-conexao-texto').textContent = on ? 'Sincronizado' : 'Sem internet · operando local';
-  }
-  window.addEventListener('online', conexao); window.addEventListener('offline', conexao); conexao();
-
-  function msg(texto) { document.getElementById('pdv-msg').textContent = texto || ''; }
+  function el(id) { return document.getElementById(id); }
+  function busca() { return el('pdv-busca'); }
   function formatar(v) { return 'R$ ' + Number(v).toFixed(2).replace('.', ','); }
   function numero(s) {
     var x = String(s || '').trim();
@@ -291,55 +124,126 @@
     return parseFloat(x) || 0;
   }
 
+  /* ---------- relógio e conexão ---------- */
+  function relogio() {
+    el('pdv-relogio').textContent = new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'medium' });
+  }
+  relogio(); setInterval(relogio, 1000);
+  function conexao() {
+    var on = navigator.onLine;
+    el('pdv-conexao').classList.toggle('pc-off', !on);
+    el('pdv-conexao-texto').textContent = on ? 'Sincronizado' : 'Sem internet · operando local';
+  }
+  window.addEventListener('online', conexao); window.addEventListener('offline', conexao); conexao();
+
+  /* ---------- aviso e atualização do painel ----------
+     Cada ação grava no servidor e devolve o aviso. O painel (destaque, cupom e totais) é trocado
+     por inteiro, sem recarregar a página: a lista mostra o item na hora e a tela cheia não se perde. */
+  function mostrarAviso(texto) {
+    var a = el('pdv-msg');
+    if (a) a.textContent = texto || '';
+  }
+
+  function atualizarPainel(aviso) {
+    return fetch('/pdv/caixa/' + CID + '/painel', { credentials: 'same-origin', headers: { 'X-PDV-Ajax': '1' } })
+      .then(function (r) { return r.text().then(function (html) { return { ok: r.ok, html: html }; }); })
+      .then(function (r) {
+        var atual = el('pdv-painel');
+        var tmp = document.createElement('div');
+        tmp.innerHTML = r.html.trim();
+        var novo = tmp.firstElementChild;
+        if (!r.ok || !novo || novo.hasAttribute('data-erro') || !atual) {
+          window.location.href = '/pdv';      // caixa fechado ou sessão acabou: volta à lista de caixas
+          return;
+        }
+        atual.replaceWith(novo);
+        mostrarAviso(aviso || '');
+        var b = busca();
+        if (b && !document.querySelector('dialog[open]')) b.focus();
+      });
+  }
+
+  function enviar(url, corpo) {
+    return fetch(url, { method: 'POST', body: corpo, credentials: 'same-origin', headers: { 'X-PDV-Ajax': '1' } })
+      .then(function (r) {
+        if ((r.headers.get('content-type') || '').indexOf('application/json') < 0) {
+          window.location.reload();           // resposta inesperada (ex.: login expirou): recarrega para o servidor decidir
+          return null;
+        }
+        return r.json();
+      })
+      .then(function (res) {
+        if (!res) return null;
+        return atualizarPainel(res.aviso).then(function () { return res; });
+      })
+      .catch(function () {
+        mostrarAviso('Não consegui falar com o caixa agora. Nada foi gravado; tente de novo.');
+        return null;
+      });
+  }
+
   /* ---------- tela cheia do computador ----------
-     O navegador só aceita tela cheia após um gesto do operador (clique ou tecla).
-     Na primeira ação na tela, o caixa entra em tela cheia; o botão alterna. */
-  var btnTela = document.getElementById('pdv-btn-tela-cheia');
+     O navegador só aceita tela cheia após um gesto do operador. Na primeira ação, o caixa entra em tela
+     cheia (se o operador não saiu dela antes). Sair pelo botão ou pelo Esc fica guardado para a sessão. */
+  var CHAVE_TELA = 'pdv-tela-cheia';
+  var btnTela = el('pdv-btn-tela-cheia');
+  function guardaTela(valor) { try { sessionStorage.setItem(CHAVE_TELA, valor); } catch (e) { /* navegador sem armazenamento */ } }
+  function pediuSair() { try { return sessionStorage.getItem(CHAVE_TELA) === '0'; } catch (e) { return false; } }
+  function entrarTela() {
+    var raiz = document.documentElement;
+    if (!document.fullscreenElement && raiz.requestFullscreen) raiz.requestFullscreen().catch(function () {});
+  }
   function atualizaTela() {
     var on = !!document.fullscreenElement;
     btnTela.setAttribute('aria-pressed', on ? 'true' : 'false');
     btnTela.textContent = on ? 'Sair da tela cheia' : 'Tela cheia';
   }
-  function alternarTela() {
-    if (document.fullscreenElement) { document.exitFullscreen().catch(function () {}); return; }
-    var el = document.documentElement;
-    if (el.requestFullscreen) el.requestFullscreen().catch(function () {});
-  }
-  btnTela.addEventListener('click', alternarTela);
-  document.addEventListener('fullscreenchange', atualizaTela);
-  var primeiraAcao = function () {
-    document.removeEventListener('pointerdown', primeiraAcao, true);
-    document.removeEventListener('keydown', primeiraAcao, true);
-    if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
-      document.documentElement.requestFullscreen().catch(function () {});
-    }
+  btnTela.addEventListener('click', function () {
+    if (document.fullscreenElement) { guardaTela('0'); document.exitFullscreen().catch(function () {}); return; }
+    guardaTela('1'); entrarTela();
+  });
+  document.addEventListener('fullscreenchange', function () {
+    if (!document.fullscreenElement) guardaTela('0');
+    atualizaTela();
+  });
+  var primeiroGesto = function () {
+    document.removeEventListener('pointerdown', primeiroGesto, true);
+    document.removeEventListener('keydown', primeiroGesto, true);
+    if (!pediuSair()) entrarTela();
   };
-  document.addEventListener('pointerdown', primeiraAcao, true);
-  document.addEventListener('keydown', primeiraAcao, true);
+  document.addEventListener('pointerdown', primeiroGesto, true);
+  document.addEventListener('keydown', primeiroGesto, true);
   atualizaTela();
 
   /* ---------- consulta de preço (F3) ---------- */
-  var consulta = false;
-  var btnConsulta = document.getElementById('pdv-btn-consulta');
+  var btnConsulta = el('pdv-btn-consulta');
   btnConsulta.addEventListener('click', function () {
     consulta = !consulta;
     btnConsulta.setAttribute('aria-pressed', consulta ? 'true' : 'false');
-    msg(consulta ? 'Consulta de preço: mostra o valor, sem vender.' : 'Venda: o produto lido entra no cupom.');
-    busca.focus();
+    mostrarAviso(consulta ? 'Consulta de preço: mostra o valor, sem vender.' : 'Venda: o produto lido entra no cupom.');
+    var b = busca(); if (b) b.focus();
   });
 
   /* ---------- adicionar produto ---------- */
   function adicionarProduto(p) {
     if (consulta) {
-      msg(p.nome + ' · ' + formatar(p.precos.varejo) + ' · estoque ' + (p.estoque.atual || '0'));
+      mostrarAviso(p.nome + ' · ' + formatar(p.precos.varejo) + ' · estoque ' + (p.estoque.atual || '0'));
       return;
     }
-    var f = document.createElement('form');
-    f.method = 'post'; f.action = '/pdv/caixa/' + CID + '/item';
-    f.innerHTML = '<input name="produto_id" value="' + p.id + '"><input name="quantidade" value="' + (numero(qtd.value) || 1) + '">';
-    document.body.appendChild(f); f.submit();
+    var corpo = new FormData();
+    corpo.append('produto_id', p.id);
+    corpo.append('quantidade', String(numero(el('pc-qtd').value) || 1));
+    var b = busca(); if (b) b.value = '';
+    limparSugestoes();
+    enviar('/pdv/caixa/' + CID + '/item', corpo);
+  }
+  function limparSugestoes() {
+    var lista = el('pdv-sugestoes');
+    if (lista) { lista.innerHTML = ''; lista.hidden = true; }
   }
   function mostrarSugestoes(produtos) {
+    var lista = el('pdv-sugestoes');
+    if (!lista) return;
     lista.innerHTML = '';
     produtos.forEach(function (p) {
       var li = document.createElement('li');
@@ -352,46 +256,37 @@
     lista.hidden = produtos.length === 0;
   }
   var timer = null;
-  busca.addEventListener('input', function () {
+  function buscarSugestoes() {
     clearTimeout(timer);
-    var t = busca.value.trim();
-    if (t.length < 2) { lista.hidden = true; return; }
+    var t = busca().value.trim();
+    if (t.length < 2) { limparSugestoes(); return; }
     timer = setTimeout(function () {
       fetch('/api/pdv/produtos?limit=8&q=' + encodeURIComponent(t), { credentials: 'same-origin' })
         .then(function (r) { return r.ok ? r.json() : { produtos: [] }; })
         .then(function (d) { mostrarSugestoes(d.produtos || []); })
-        .catch(function () { lista.hidden = true; });
+        .catch(function () { limparSugestoes(); });
     }, 180);
-  });
-  // leitor de código de barras (texto só com números) adiciona direto; nome abre as sugestões
-  formBusca.addEventListener('submit', function (e) {
-    var t = busca.value.trim();
+  }
+  // Enter no campo: leitor de código de barras (só números) adiciona direto; nome só abre as sugestões.
+  function enterNaBusca() {
+    var t = busca().value.trim();
     if (/^\d{8,14}$/.test(t) && !consulta) {
-      e.preventDefault();
       fetch('/api/pdv/produtos/' + encodeURIComponent(t), { credentials: 'same-origin' })
         .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (p) { if (p) adicionarProduto(p); else msg('Produto não encontrado para o código ' + t + '.'); });
+        .then(function (p) { if (p) adicionarProduto(p); else mostrarAviso('Produto não encontrado para o código ' + t + '.'); })
+        .catch(function () { mostrarAviso('Não consegui consultar o código agora. Tente de novo.'); });
+    } else {
+      buscarSugestoes();
     }
-  });
+  }
 
-  /* ---------- quantidade pelos botões − e + ---------- */
-  document.querySelectorAll('[data-passo]').forEach(function (b) {
-    b.addEventListener('click', function () {
-      var form = b.closest('form'), campo = form.querySelector('input[name=quantidade]');
-      var v = numero(campo.value) + parseInt(b.dataset.passo, 10);
-      if (v <= 0) { msg('A quantidade precisa ser maior que zero. Para tirar o item, use ✕.'); return; }
-      campo.value = String(v);
-      form.submit();
-    });
-  });
-
-  /* ---------- pagamento guiado (F4) ---------- */
-  var formaId = document.getElementById('pagto-forma');
-  var valor = document.getElementById('pagto-valor');
-  var recebido = document.getElementById('pagto-recebido');
-  var troco = document.getElementById('pagto-troco');
-  var confirmar = document.getElementById('pagto-confirmar');
-  var erroPag = document.getElementById('pagto-erro');
+  /* ---------- pagamento guiado (F4): fica fora do painel, então não é trocado ---------- */
+  var formaId = el('pagto-forma');
+  var valor = el('pagto-valor');
+  var recebido = el('pagto-recebido');
+  var troco = el('pagto-troco');
+  var confirmar = el('pagto-confirmar');
+  var erroPag = el('pagto-erro');
   var tipoAtual = '';
   function atualizaPagamento() {
     var v = numero(valor.value), r = numero(recebido.value);
@@ -402,6 +297,14 @@
       if (tipoAtual && !recebido.value) recebido.value = valor.value;
     }
     confirmar.disabled = !(formaId.value && v > 0 && (tipoAtual !== 'dinheiro' || r >= v));
+  }
+  function preparaPagamento() {
+    var total = numero(el('pdv-painel').getAttribute('data-total'));
+    el('pagto-total-texto').textContent = formatar(total);
+    valor.value = total.toFixed(2).replace('.', ',');
+    recebido.value = ''; formaId.value = ''; tipoAtual = '';
+    document.querySelectorAll('.pdv-forma').forEach(function (x) { x.classList.remove('is-on'); x.setAttribute('aria-checked', 'false'); });
+    atualizaPagamento();
   }
   document.querySelectorAll('.pdv-forma').forEach(function (b) {
     b.addEventListener('click', function () {
@@ -414,14 +317,46 @@
   });
   valor.addEventListener('input', atualizaPagamento);
   recebido.addEventListener('input', atualizaPagamento);
-  document.getElementById('form-finalizar').addEventListener('submit', function (e) {
+  el('form-finalizar').addEventListener('submit', function (e) {
     if (confirmar.disabled) { e.preventDefault(); erroPag.hidden = false; erroPag.textContent = 'Escolha a forma e informe um valor que cubra a venda.'; }
   });
-  document.querySelector('[data-abrir="dlg-pagamento"]').addEventListener('click', function () {
-    valor.value = '{{ "%.2f" % total|float }}'.replace('.', ',');
-    recebido.value = ''; formaId.value = ''; tipoAtual = '';
-    document.querySelectorAll('.pdv-forma').forEach(function (x) { x.classList.remove('is-on'); x.setAttribute('aria-checked', 'false'); });
-    atualizaPagamento();
+
+  /* ---------- eventos da tela (delegados: valem para o painel novo depois de cada ação) ---------- */
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    var confirma = t.closest('[data-confirm]');
+    if (confirma && !window.confirm(confirma.getAttribute('data-confirm'))) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+    var passo = t.closest('[data-passo]');
+    if (passo) {
+      e.preventDefault();
+      var form = passo.closest('form'), campo = form.querySelector('input[name=quantidade]');
+      var v = numero(campo.value) + parseInt(passo.getAttribute('data-passo'), 10);
+      if (v <= 0) { mostrarAviso('A quantidade precisa ser maior que zero. Para tirar o item, use ✕.'); return; }
+      campo.value = String(v);
+      form.requestSubmit();
+      return;
+    }
+    var abrir = t.closest('[data-abrir]');
+    if (abrir) {
+      var d = el(abrir.getAttribute('data-abrir'));
+      if (d) {
+        if (d.id === 'dlg-pagamento') preparaPagamento();
+        d.showModal();
+      }
+      return;
+    }
+    var fechar = t.closest('[data-fechar]');
+    if (fechar) { var dlg = fechar.closest('dialog'); if (dlg) dlg.close(); }
+  });
+
+  document.addEventListener('submit', function (e) {
+    var f = e.target;
+    if (f.id === 'pdv-form-busca') { e.preventDefault(); enterNaBusca(); return; }
+    if (f.hasAttribute('data-ajax')) { e.preventDefault(); enviar(f.action, new FormData(f)); }
+  });
+
+  document.addEventListener('input', function (e) {
+    if (e.target.id === 'pdv-busca') buscarSugestoes();
   });
 
   /* ---------- atalhos de teclado ---------- */
@@ -430,24 +365,16 @@
     var aberto = document.querySelector('dialog[open]');
     if (k === 'Escape') { if (aberto) aberto.close(); return; }
     if (aberto) return;
-    if (k === 'F2' || k === 'F5') { e.preventDefault(); busca.focus(); busca.select(); }
+    if (k === 'F2' || k === 'F5') { e.preventDefault(); busca().focus(); busca().select(); }
     else if (k === 'F3') { e.preventDefault(); btnConsulta.click(); }
-    else if (k === 'F6') { e.preventDefault(); qtd.focus(); qtd.select(); }
+    else if (k === 'F6') { e.preventDefault(); el('pc-qtd').focus(); el('pc-qtd').select(); }
     else if (k === 'F4') { var f4 = document.querySelector('[data-abrir="dlg-pagamento"]'); if (f4 && !f4.disabled) { e.preventDefault(); f4.click(); } }
     else if (k === 'F8') { var f8 = document.querySelector('.pdv-cancelar'); if (f8 && !f8.disabled) { e.preventDefault(); f8.click(); } }
     else if (k === 'F9') { var f9 = document.querySelector('[data-abrir="dlg-desconto-venda"]'); if (f9 && !f9.disabled) { e.preventDefault(); f9.click(); } }
     else if (k === 'F12') { e.preventDefault(); window.location.href = '/pdv/caixa/' + CID + '/fechamento'; }
   });
-  document.querySelectorAll('[data-abrir]').forEach(function (b) {
-    b.addEventListener('click', function () { var d = document.getElementById(b.dataset.abrir); if (d) d.showModal(); });
-  });
-  document.querySelectorAll('dialog [data-fechar]').forEach(function (b) {
-    b.addEventListener('click', function () { b.closest('dialog').close(); });
-  });
-  document.querySelectorAll('[data-confirm]').forEach(function (b) {
-    b.addEventListener('click', function (e) { if (!window.confirm(b.dataset.confirm)) { e.preventDefault(); } });
-  });
-  busca.focus();
+
+  busca().focus();
 })();
 </script>
 {% endblock %}

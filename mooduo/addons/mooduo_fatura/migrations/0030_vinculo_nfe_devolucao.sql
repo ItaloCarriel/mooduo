@@ -71,7 +71,7 @@ BEGIN
     UPDATE fin_movimento m
        SET emitido_id = e.id
       FROM fiscal_emitido e
-     WHERE e.origem_modelo = 'fin.movimento' AND e.origem_id = m.id::text
+     WHERE e.origem_modelo = 'fin.movimento' AND e.origem_id::text = m.id::text
        AND e.situacao = 'autorizada' AND e.documento IN ('nfe','nfce')
        AND m.emitido_id IS NULL;
   END IF;

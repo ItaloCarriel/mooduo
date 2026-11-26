@@ -933,6 +933,8 @@ APPS: list[dict] = [
          ("Usuários e Empresas", [("Usuários", "/configuracoes/usuarios"), ("Grupos de acesso", "/configuracoes/grupos"), ("Empresas", "/configuracoes/empresas")]),
          ("Pagamentos", [("Formas de pagamento", "/configuracoes/formas-pagamento"),
                          ("Condições de pagamento", "/configuracoes/condicoes-pagamento")]),
+         ("Balanças", [("Balanças", "/configuracoes/balancas"),
+                       ("Log de testes", "/configuracoes/balancas/log")]),
          ("Técnico", [("Sequências", "/configuracoes/sequencias"),
                       ("Layout de documentos", "/configuracoes/layout"),
                       ("Modelos", "/configuracoes/tecnico/modelos"),
@@ -1662,6 +1664,7 @@ from .automacao_web import router as _automacao_router  # noqa: E402
 from .logs_web import router as _logs_router  # noqa: E402
 from .devmenu_web import router as _devmenu_router  # noqa: E402
 from .busca_web import router as _busca_router  # noqa: E402
+from .balancas_web import router as _balancas_router  # noqa: E402
 
 app.include_router(_clientes_router)
 app.include_router(_grupos_router)
@@ -1680,6 +1683,7 @@ app.include_router(_logs_router)
 app.include_router(_devmenu_router)
 app.include_router(_busca_router)
 app.include_router(_pdv_router)
+app.include_router(_balancas_router)
 
 # ---------------------------------------------------------------------------
 # Módulos sob demanda (como o Odoo): só existem para quem clicou em Instalar em Apps. Sem instalar, o código nem é carregado.

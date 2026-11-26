@@ -545,3 +545,4 @@ CondicaoLinha._vals_hooks.append(_linha_hook)
 
 
 from . import acesso_models  # noqa: E402,F401  (grupos, permissões e regras de acesso)
+from . import balanca_models  # noqa: E402,F401  (balanças e log de testes)

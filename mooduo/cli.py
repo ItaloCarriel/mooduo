@@ -84,6 +84,30 @@ def logs_cmd(a) -> int:
     return 0
 
 
+def apurar_cmd(a) -> int:
+    """Apura o mês em todas as empresas deste nó (idempotente: rodar de novo não duplica)."""
+    from .addons.mooduo_sync.models import node_company_ids
+    from .modules.installer import import_models
+
+    try:
+        ano, mes = (int(x) for x in a.mes.split("-"))
+    except ValueError:
+        print("--mes inválido: use AAAA-MM, ex.: 2026-11", file=sys.stderr)
+        return 2
+    with db.connect(settings) as conn:
+        from .modules.installer import instalados
+
+        import_models(sorted(instalados(conn)))
+        from .addons.mooduo_financeiro.apuracao import apurar_mes
+
+        for cid in node_company_ids(conn):
+            with db.env_transaction(conn, user_id=None, company_id=cid, company_ids=[cid]) as env:
+                for r in apurar_mes(env, ano, mes, das_real=a.das_real):
+                    if r["compensado"] or r["guia"]:
+                        print(f"{cid} {r['imposto']}: compensado {r['compensado']} · guia {r['guia']}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="mooduo")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -94,6 +118,9 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("relay", help="envia um lote da outbox para a nuvem")
     sub.add_parser("cron", help="roda as ações programadas vencidas e as regras de automação por tempo")
     sub.add_parser("dfe", help="busca na SEFAZ as NF-e/CT-e recebidas (empresas com certificado configurado)")
+    ap = sub.add_parser("apurar-impostos", help="apuração mensal: compensa créditos e gera as guias de imposto a pagar")
+    ap.add_argument("--mes", required=True, help="competência AAAA-MM, ex.: 2026-11")
+    ap.add_argument("--das-real", default=None, help="Simples: valor do DAS calculado no PGDAS, para acertar o estimado")
     lg = sub.add_parser("logs", help="erros recentes (tabela mooduo_log_erro e arquivos em logs/)")
     lg.add_argument("--since", default="6h", help="6h, 30m, 2d, 1w ou 2026-11-17T08:00 (padrão 6h)")
     lg.add_argument("--json", action="store_true", help="saída em JSON")
@@ -145,6 +172,8 @@ def main(argv: list[str] | None = None) -> int:
         with db.connect(settings) as conn:
             resumos = executar(conn)
         print(chr(10).join(str(r) for r in resumos) or "nenhuma empresa com certificado configurado")
+    elif a.cmd == "apurar-impostos":
+        return apurar_cmd(a)
     elif a.cmd == "serve":
         import uvicorn
 

@@ -164,7 +164,7 @@ nada é gravado e o log avisa (a venda, o fechamento ou a emissão seguem).
 | Entrada manual de compra com fornecedor | cria a fatura de fornecedor (estoque contra fornecedores) com o título a pagar: vencimento informado ou 30 dias | lança; o estoque da entrada manual não é somado de novo pela fatura (origem `ESTOQUE:<movimento>`) |
 | Entrada manual "devolução" | não existe mais no Estoque: a devolução se faz em Compras ou Vendas | bloqueado |
 | Saída manual "entrega" | sem lançamento (só movimenta o estoque) | por decisão |
-| Transferência entre depósitos ou filiais | — | não existe fluxo |
+| Transferência entre depósitos ou filiais | — | **sem fluxo**: o estoque não tem transferência entre depósitos nem filiais |
 
 ### Caixa
 | Movimento | Lançamento | Situação |
@@ -175,9 +175,11 @@ nada é gravado e o log avisa (a venda, o fechamento ou a emissão seguem).
 | Recolhimento no fechamento | gaveta → caixa geral (a gaveta zera) | lança |
 | Venda no PDV (dinheiro, PIX, cartão, crediário) | caixa/banco/operadora/cliente contra receita | lança |
 | Baixa de título a receber e a pagar | caixa ou banco contra clientes ou fornecedores | lança (já existia) |
-| Recebimento posterior do crediário do PDV | título criado sem partidas | **pendente** (resolvido quando a venda do PDV virar fatura) |
-| Repasse, taxa e antecipação do cartão | — | **pendente**: sem conciliação com a operadora |
-| Tarifas, IOF, rendimentos, adiantamentos, depósito no banco | — | **pendente**: sem extrato bancário |
+| Venda do PDV que vira fatura (dinheiro, PIX, cartão, boleto) | gaveta, banco ou operadora contra clientes: baixa o título na hora (`auto:pdv_recebimento:<venda>`); o cancelamento estorna junto com a fatura | lança |
+| Crediário do PDV | fica na parcela em aberto da fatura; o recebimento posterior é a baixa de sempre (banco/caixa contra clientes) | lança |
+| Repasse da operadora de cartão (taxa e recebimento) | banco pelo líquido, taxa (MDR) e deságio da antecipação em despesa, a receber da operadora pelo bruto — `tesouraria.liquidar_cartao` | lança (backend; sem tela) |
+| Transferência entre contas e depósito do caixa no banco | destino contra origem, sem resultado — `tesouraria.transferir` | lança (backend; sem tela) |
+| Linhas do extrato sem título (tarifa, tarifa de boleto, IOF, juros, multa, rendimento, repasse de cartão, transferência) | banco contra a conta da regra; a linha fica conciliada — `tesouraria.lancar_linha`; tarifa, IOF e rendimento saem sozinhos com `lancar_extrato_automatico` | lança (backend; a tela do extrato é do Claude) |
 
 ### Fiscal e serviço
 | Movimento | Lançamento | Situação |
@@ -186,10 +188,11 @@ nada é gravado e o log avisa (a venda, o fechamento ou a emissão seguem).
 | NFS-e Nacional autorizada (produção) | ISSQN (da nota ou alíquota × serviço) e PIS/COFINS pelo regime | lança; cancelamento estorna |
 | CT-e autorizado (frete prestado) | ICMS do frete e PIS/COFINS pelo regime; a receita do frete vem da fatura | lança |
 | MDF-e, CIOT, inutilização, carta de correção | sem valor | não lançam (documento auxiliar) |
-| Simples Nacional | só o DIFAL; o resto vai no DAS | DAS **pendente**: sem alíquota efetiva configurada |
-| ICMS-ST e IPI da venda | cobrados por fora do total da fatura | **pendente** |
-| Apuração e pagamento mensal dos impostos | — | **pendente**: sem tela nem evento |
-| Folha de pagamento | — | **pendente**: sem módulo |
+| Simples Nacional | DIFAL e o DAS estimado por nota: receita × alíquota efetiva do Anexo I (mercadoria) ou III (serviço) pela receita dos últimos 12 meses (`auto:das_venda:<chave>`) | lança; cancelamento e devolução estornam |
+| ICMS-ST e IPI da venda | título a receber do cliente (ST + IPI) contra ICMS-ST e IPI a recolher (`auto:st_ipi_venda:<chave>`); vale também para o substituto do Simples | lança; cancelamento estorna |
+| Apuração mensal | compensa ICMS/PIS/COFINS a recuperar com o a recolher e gera a guia (título a pagar com vencimento no mês seguinte) de ICMS, PIS, COFINS, IPI, ICMS-ST, ISSQN, DIFAL e DAS; o DAS aceita o valor real do PGDAS para acertar o estimado — `python -m mooduo apurar-impostos --mes AAAA-MM [--das-real 1234.56]` | lança (backend/CLI; sem tela) |
+| Pagamento da guia | a baixa da guia lança banco contra o imposto a recolher (regras `pagamento_*`) | lança |
+| Folha de pagamento | — | **sem fluxo**: não há módulo de folha (funcionário, holerite, encargos). As regras `salario`, `inss_patronal`, `fgts`, provisões e `pagamento_salarios` estão só configuradas |
 
 ### Frete e peça
 * **Frete prestado:** a receita está na fatura do frete e o ICMS do CT-e agora lança; MDF-e e CIOT não têm valor contábil próprio.

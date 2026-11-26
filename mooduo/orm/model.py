@@ -26,6 +26,9 @@ from .domain import Filter, Node, Raw, compile_domain
 from .env import AccessError, Environment
 from .registry import post_write_hooks, pre_write_hooks, registry
 
+# Tipos em que '' (campo vazio da tela) não é valor válido no banco: grava NULL em vez de estourar
+# "invalid input syntax for type numeric/integer/uuid/date".
+_VAZIO_E_NULO = frozenset({"integer", "float", "numeric", "monetary", "date", "datetime", "many2one", "uuid"})
 _SYNC_COLUMNS = ("origin_node_id", "version", "hlc", "sync_status", "local_created_at", "local_updated_at")
 
 
@@ -444,6 +447,8 @@ class Model:
                 row[fname] = fld.get_default(env)
             if fname in row and fld in self._f_custom_typed:
                 row[fname] = fld.convert(row[fname])
+            elif fname in row and row[fname] == "" and fld.ttype in _VAZIO_E_NULO:
+                row[fname] = None
         if self._f_stored_computed:
             typed = dict(row)  # o cálculo enxerga os valores já convertidos (ex.: "10,00" → Decimal)
             for fname, v in row.items():
@@ -544,6 +549,8 @@ class Model:
             if k not in self._fields or self._fields[k].readonly or k == "id":
                 raise ValueError(f"{self._name}: campo {k!r} não pode ser alterado")
             fld = self._fields[k]
+            if vals[k] == "" and fld.ttype in _VAZIO_E_NULO and fld not in self._f_custom_typed:
+                vals[k] = None
             if fld in self._f_custom_typed:
                 vals[k] = fld.convert(vals[k])
                 if fld.required and vals[k] in (None, "") and not isinstance(fld, F.Boolean):

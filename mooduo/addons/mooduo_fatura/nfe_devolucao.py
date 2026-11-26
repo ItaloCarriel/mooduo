@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import datetime as dt
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from mooduo.orm import Filter
 
@@ -80,7 +80,7 @@ def validar_frete(frete: dict | None) -> dict:
         raise DevolucaoErro("Informe a modalidade do frete (modFrete) da NF-e de devolução.")
     f["frete_modalidade"] = mod
     if mod not in FRETE_TRANSPORTE:
-        return f
+        return _frete_sem_transporte(f)
     if not f.get("transportadora_id"):
         raise DevolucaoErro("Informe a transportadora (frete por conta do remetente).")
     placa = "".join(c for c in str(f.get("frete_placa") or "").upper() if c.isalnum())
@@ -113,6 +113,31 @@ def validar_frete(frete: dict | None) -> dict:
         raise DevolucaoErro("O peso bruto não pode ser menor que o peso líquido.")
     f["peso_liquido"] = liq.quantize(MIL, ROUND_HALF_UP)
     f["peso_bruto"] = bru.quantize(MIL, ROUND_HALF_UP)
+    return f
+
+
+def _frete_sem_transporte(f: dict) -> dict:
+    """Fora de 0/3 os dados de transporte são opcionais: o que vier vazio da tela ('') vira None e o
+    número vira número (o banco recusa '' em coluna numeric/integer/uuid)."""
+    for k in ("transportadora_id", "frete_veiculo_id", "frete_placa", "frete_uf", "frete_rntc",
+              "vol_especie", "vol_marca", "vol_numeracao"):
+        if k in f:
+            v = f[k]
+            f[k] = (v.strip() or None) if isinstance(v, str) else v
+    if "vol_quantidade" in f:
+        try:
+            q = int(Decimal(str(f["vol_quantidade"]).strip().replace(",", "."))) if str(f["vol_quantidade"] or "").strip() else None
+        except (InvalidOperation, ValueError):
+            q = None
+        f["vol_quantidade"] = q if q and q > 0 else None
+    for k in ("peso_liquido", "peso_bruto"):
+        if k in f:
+            v = f[k]
+            if v is None or str(v).strip() == "":
+                f[k] = None
+                continue
+            d = _d(str(v).strip().replace(",", "."))
+            f[k] = d.quantize(MIL, ROUND_HALF_UP) if d > 0 else None
     return f
 
 

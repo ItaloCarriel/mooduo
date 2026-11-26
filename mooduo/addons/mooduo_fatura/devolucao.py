@@ -444,8 +444,8 @@ def devolver(env, fatura_id, itens: dict, motivo: str, data=None, frete=None):
     frete = ND.preencher_veiculo(env, frete or {"frete_modalidade": "9"})
     if not frete.get("peso_liquido") and not frete.get("peso_bruto"):
         liq, bru = ND.sugerir_pesos(env, [{"produto_id": ln.produto_id, "quantidade": q} for ln, q in escolhidos])
-        frete.setdefault("peso_liquido", liq or None)
-        frete.setdefault("peso_bruto", bru or None)
+        frete["peso_liquido"] = liq or None              # '' da tela também conta como "não informado"
+        frete["peso_bruto"] = bru or None
     frete_vals = ND.vals_frete_movimento(frete)
     VF.sincronizar(env, fatura)
     produtos, impostos, total = _linhas_da_devolucao(env, fatura, modo, escolhidos, dia)

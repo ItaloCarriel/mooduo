@@ -8,82 +8,124 @@
   {% if sem_empresa %}
   <p class="o-banner o-banner-warn">Escolha a loja no topo. O caixa vende por uma empresa.</p>
   {% else %}
-  {% if not caixas %}
-  <h1>Abrir o primeiro caixa</h1>
-  <p class="o-muted">O caixa é o terminal desta loja. Quem entrar depois opera este mesmo caixa.</p>
-  {% else %}
-  <h1>Caixas desta loja</h1>
-  {% endif %}
-
-  <details class="o-detalhes" {{ 'open' if not caixas }}>
-    <summary>{{ 'Abrir caixa' if not caixas else 'Novo caixa' }}</summary>
-    <form method="post" action="/pdv/caixa" class="o-form">
-      <p class="o-muted">Nome do computador, IP local, MAC e identificadores são capturados desta máquina ao criar o caixa. Dá para corrigir depois, em Editar.</p>
-      <label>Código <input name="codigo" value="{{ proximo_codigo or 'CX01' }}" required maxlength="12" {{ 'autofocus' if not caixas }}></label>
-      <label>Nome <input name="nome" value="{{ proximo_nome or 'Caixa 1' }}" required maxlength="40"></label>
-      <label>Fundo de troco (R$) <input name="fundo" value="0,00" inputmode="decimal" required></label>
-      <button class="o-btn o-btn-primary" type="submit">{{ 'Abrir caixa' if not caixas else 'Criar e abrir caixa' }}</button>
-    </form>
-  </details>
 
   {% if caixas %}
-  <div class="o-kanban">
-    {% for c in caixas %}
-    <article class="o-kanban-record">
-      <div class="o-k-main">
-        <div class="o-k-title">{{ c.codigo }} · {{ c.nome }}</div>
-        <dl class="pdv-terminal">
-          <dt>Computador</dt><dd>{{ c.nome_computador or '—' }}</dd>
-          <dt>IP local</dt><dd>{{ c.ip_local or '—' }}</dd>
-          <dt>MAC</dt><dd>{{ c.mac or '—' }}</dd>
-          <dt>Dispositivo</dt><dd class="mono">{{ c.identificador_dispositivo or '—' }}</dd>
-          <dt>Terminal</dt><dd class="mono">{{ c.identificador_terminal or '—' }}</dd>
-        </dl>
-        {% if c.aberta %}
-        <p>Aberto. Fundo de troco R$ {{ c.fundo }}.</p>
-        <span class="o-badge o-badge-ok">Caixa aberto</span>
-        {% else %}
-        <form method="post" action="/pdv/abrir">
-          <input type="hidden" name="caixa_id" value="{{ c.id }}">
-          <label>Fundo de troco (R$) <input name="fundo" value="0,00" inputmode="decimal" required></label>
-          <button class="o-btn o-btn-primary" type="submit">Abrir caixa</button>
-        </form>
-        {% endif %}
-        <details class="o-detalhes">
-          <summary>Editar caixa</summary>
-          <form method="post" action="/pdv/caixa/{{ c.id }}/editar" class="o-form">
-            <label>Código <input name="codigo" value="{{ c.codigo }}" required maxlength="12"></label>
-            <label>Nome do caixa <input name="nome" value="{{ c.nome }}" required maxlength="40"></label>
-            <label>Nome do computador <input name="nome_computador" value="{{ c.nome_computador }}" maxlength="80"></label>
-            <label>IP local <input name="ip_local" value="{{ c.ip_local }}" maxlength="45" placeholder="192.168.0.20"></label>
-            <label>MAC da placa de rede <input name="mac" value="{{ c.mac }}" maxlength="17" placeholder="00:1A:2B:3C:4D:5E"></label>
-            <label>Identificador do dispositivo <input name="identificador_dispositivo" value="{{ c.identificador_dispositivo }}" maxlength="120"></label>
-            <p class="o-muted">O identificador do terminal ({{ c.identificador_terminal or 'ainda não gerado' }}) não muda: é o código único deste caixa.</p>
-            <button class="o-btn o-btn-primary" type="submit">Salvar caixa</button>
-          </form>
-        </details>
-        <details class="o-detalhes">
-          <summary>Balança e impressão</summary>
-          <form method="post" action="/pdv/caixa/{{ c.id }}/balanca" class="o-form">
-            <p class="o-muted">A impressora é a padrão do Windows deste PC. Para o cupom sair sem diálogo, abra o Chrome com <code>--kiosk-printing</code>.</p>
-            <label><input type="checkbox" name="balanca" value="1" {{ 'checked' if c.balanca }}> Balança de checkout ligada</label>
-            <label>Protocolo
-              <select name="protocolo">
-                {% for valor, rotulo in [('manual', 'Sem balança (peso digitado)'), ('toledo', 'Toledo'), ('filizola', 'Filizola'), ('urano', 'Urano'), ('etiqueta', 'Etiqueta de balança')] %}
-                <option value="{{ valor }}" {{ 'selected' if valor == c.balanca_protocolo }}>{{ rotulo }}</option>
-                {% endfor %}
-              </select>
-            </label>
-            <label>Porta (ex.: COM3) <input name="porta" value="{{ c.balanca_porta }}" maxlength="20"></label>
-            <label>Velocidade <input name="velocidade" value="{{ c.balanca_velocidade }}" inputmode="numeric"></label>
-            <button class="o-btn o-btn-secondary" type="submit">Salvar balança</button>
-          </form>
-        </details>
-      </div>
-    </article>
-    {% endfor %}
+  <h1>Caixas desta loja</h1>
+  <div class="o-list-wrap">
+    <table class="o-list">
+      <thead>
+        <tr>
+          <th>Código</th><th>Nome do caixa</th><th>Situação</th><th>Computador</th>
+          <th>IP local</th><th>MAC</th><th>Terminal</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in caixas %}
+        <tr>
+          <td class="mono">{{ c.codigo }}</td>
+          <td>{{ c.nome }}</td>
+          <td>{% if c.aberta %}<span class="o-badge o-badge-ok">Aberto · fundo R$ {{ c.fundo }}</span>{% else %}<span class="o-badge">Fechado</span>{% endif %}</td>
+          <td>{{ c.nome_computador or '—' }}</td>
+          <td class="mono">{{ c.ip_local or '—' }}</td>
+          <td class="mono">{{ c.mac or '—' }}</td>
+          <td class="mono">{{ c.identificador_terminal or '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
   </div>
+
+  {% for c in caixas %}
+  <details class="o-detalhes" id="caixa-{{ c.id }}">
+    <summary>{{ c.codigo }} · {{ c.nome }}: abrir, editar e balança</summary>
+
+    {% if not c.aberta %}
+    <form method="post" action="/pdv/abrir" class="o-form-sheet">
+      <input type="hidden" name="caixa_id" value="{{ c.id }}">
+      <h2>Abrir caixa</h2>
+      <label class="o-field">Fundo de troco (R$)
+        <input name="fundo" value="0,00" inputmode="decimal" required>
+      </label>
+      <div class="o-modal-acoes"><button class="o-btn o-btn-primary" type="submit">Abrir caixa</button></div>
+    </form>
+    {% endif %}
+
+    <form method="post" action="/pdv/caixa/{{ c.id }}/editar" class="o-form-sheet">
+      <h2>Editar caixa</h2>
+      <div class="o-group-title">Caixa</div>
+      <div class="o-group">
+        <label class="o-field">Código
+          <input name="codigo" value="{{ c.codigo }}" required maxlength="12">
+        </label>
+        <label class="o-field">Nome do caixa
+          <input name="nome" value="{{ c.nome }}" required maxlength="40">
+        </label>
+      </div>
+      <div class="o-group-title">Máquina</div>
+      <div class="o-group">
+        <label class="o-field">Nome do computador
+          <input name="nome_computador" value="{{ c.nome_computador }}" maxlength="80">
+        </label>
+        <label class="o-field">IP local
+          <input name="ip_local" value="{{ c.ip_local }}" maxlength="45" placeholder="192.168.0.20">
+        </label>
+        <label class="o-field">MAC da placa de rede
+          <input name="mac" value="{{ c.mac }}" maxlength="17" placeholder="00:1A:2B:3C:4D:5E">
+        </label>
+        <label class="o-field">Identificador do dispositivo
+          <input name="identificador_dispositivo" value="{{ c.identificador_dispositivo }}" maxlength="120">
+        </label>
+        <label class="o-field">Identificador do terminal (não muda)
+          <input value="{{ c.identificador_terminal or 'ainda não gerado' }}" readonly>
+        </label>
+      </div>
+      <div class="o-modal-acoes"><button class="o-btn o-btn-primary" type="submit">Salvar caixa</button></div>
+    </form>
+
+    <form method="post" action="/pdv/caixa/{{ c.id }}/balanca" class="o-form-sheet">
+      <h2>Balança e impressão</h2>
+      <p class="o-muted">A impressora é a padrão do Windows deste PC. Para o cupom sair sem diálogo, abra o Chrome com <code>--kiosk-printing</code>.</p>
+      <div class="o-group">
+        <label class="o-field o-field-check"><input type="checkbox" name="balanca" value="1" {{ 'checked' if c.balanca }}> Balança de checkout ligada</label>
+        <label class="o-field">Protocolo
+          <select name="protocolo">
+            {% for valor, rotulo in [('manual', 'Sem balança (peso digitado)'), ('toledo', 'Toledo'), ('filizola', 'Filizola'), ('urano', 'Urano'), ('etiqueta', 'Etiqueta de balança')] %}
+            <option value="{{ valor }}" {{ 'selected' if valor == c.balanca_protocolo }}>{{ rotulo }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label class="o-field">Porta (ex.: COM3)
+          <input name="porta" value="{{ c.balanca_porta }}" maxlength="20">
+        </label>
+        <label class="o-field">Velocidade
+          <input name="velocidade" value="{{ c.balanca_velocidade }}" inputmode="numeric">
+        </label>
+      </div>
+      <div class="o-modal-acoes"><button class="o-btn o-btn-secondary" type="submit">Salvar balança</button></div>
+    </form>
+  </details>
+  {% endfor %}
+  {% else %}
+  <h1>Abrir o primeiro caixa</h1>
+  <p class="o-muted">O caixa é o terminal desta loja. Quem entrar depois opera este mesmo caixa.</p>
   {% endif %}
+
+  <form method="post" action="/pdv/caixa" class="o-form-sheet">
+    <h2>{{ 'Novo caixa' if caixas else 'Abrir caixa' }}</h2>
+    <p class="o-muted">Nome do computador, IP local, MAC e identificadores são capturados desta máquina ao criar o caixa. Dá para corrigir depois, em Editar.</p>
+    <div class="o-group">
+      <label class="o-field">Código
+        <input name="codigo" value="{{ proximo_codigo or 'CX01' }}" required maxlength="12" {{ 'autofocus' if not caixas }}>
+      </label>
+      <label class="o-field">Nome
+        <input name="nome" value="{{ proximo_nome or 'Caixa 1' }}" required maxlength="40">
+      </label>
+      <label class="o-field">Fundo de troco (R$)
+        <input name="fundo" value="0,00" inputmode="decimal" required>
+      </label>
+    </div>
+    <div class="o-modal-acoes"><button class="o-btn o-btn-primary" type="submit">{{ 'Criar e abrir caixa' if caixas else 'Abrir caixa' }}</button></div>
+  </form>
   {% endif %}
 </div>
 {% endblock %}

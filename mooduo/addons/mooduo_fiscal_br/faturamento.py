@@ -172,7 +172,7 @@ def _destinatario(env, parceiro: dict, empresa_uf: str, modelo: int = 55) -> tup
     NFC-e o consumidor é opcional e só identifica CPF/CNPJ e nome."""
     if modelo == 65:
         doc = _digitos((parceiro or {}).get("cpf_cnpj"))
-        if len(doc) in (11, 14):
+        if len(doc) in (11, 14) and doc.strip("0"):   # 000.000.000-00 é o consumidor final padrão: sem CPF na nota
             return B.Destinatario(doc, parceiro["nome"], None, ind_ie=9), empresa_uf, ""
         return None, empresa_uf, ""
     if not parceiro:

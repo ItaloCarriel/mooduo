@@ -39,7 +39,12 @@
         <div class="o-field">
           <label class="o-label" for="f-custo">Custo unitário da compra (R$)</label>
           <div class="o-field-widget"><input class="o-input" id="f-custo" name="custo_unitario" type="text" inputmode="decimal" autocomplete="off" placeholder="Ex.: 4,50">
-            <span class="o-help">Só para o motivo Compra: é o preço pago. A contabilidade lança estoque contra fornecedores. Sem custo, vale o custo médio do item. Devolução não se faz aqui: use Devolução de Compra (em Compras) ou Devolução de Venda (em Vendas).</span></div>
+            <small class="o-field-help">Só para o motivo Compra: é o preço pago. Sem custo, vale o custo médio do item. Devolução não se faz aqui: use Devolução de Compra (em Compras) ou Devolução de Venda (em Vendas).</small></div>
+        </div>
+        <div class="o-field">
+          <label class="o-label" for="f-vencimento">Vencimento do título</label>
+          <div class="o-field-widget"><input class="o-input" id="f-vencimento" name="vencimento" type="date">
+            <small class="o-field-help">Só para o motivo Compra com fornecedor: gera o título a pagar. Sem data, vence em 30 dias.</small></div>
         </div>
         {% endif %}
         <div class="o-field">
@@ -49,7 +54,7 @@
               <option value="">—</option>
               {% for v, r in motivos_ajuste %}<option value="{{ v }}">{{ r }}</option>{% endfor %}
             </select>
-            <span class="o-help">O motivo define a conta da contabilidade. Perda, vencimento e roubo estornam o crédito de imposto da compra; consumo interno vai para despesa de consumo.</span>
+            <small class="o-field-help">O motivo define a conta da contabilidade. Perda, vencimento e roubo estornam o crédito de imposto da compra; consumo interno vai para despesa de consumo.</small>
           </div>
         </div>
         <div class="o-field">

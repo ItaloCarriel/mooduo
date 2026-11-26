@@ -55,6 +55,7 @@ class Movimento(_Empresa):
     motivo = fields.Char("Motivo")
     motivo_ajuste = fields.Selection(MOTIVOS_AJUSTE, "Motivo do ajuste")
     observacao = fields.Text("Observação")
+    vencimento = fields.Date("Vencimento do título (compra manual)")
     criado_em = fields.Datetime("Criado em")
 
 

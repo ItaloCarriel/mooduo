@@ -267,9 +267,46 @@ def _lancar_compra_manual(env, mov) -> None:
         return
     prod = env["core.produto"].browse([mov.produto_id])
     rotulo = f"Compra manual — {prod.display_name}"
+    if mov.parceiro_id and _compra_manual_com_titulo(env, mov, qtd, valor, rotulo):
+        return
     lancar_partidas(env, referencia("compra_manual", mov.id),
                     [(estoque, valor, ZERO, rotulo), (fornecedor, ZERO, valor, rotulo)],
                     narracao=rotulo, parceiro_id=mov.parceiro_id)
+
+
+PRAZO_PADRAO_COMPRA_MANUAL = 30                    # dias, quando a entrada manual não traz vencimento
+
+
+def _compra_manual_com_titulo(env, mov, qtd, valor, rotulo) -> bool:
+    """Entrada manual por compra com fornecedor: nasce a fatura de fornecedor (estoque contra fornecedores) com o título a
+    pagar, que se paga e se concilia como qualquer outro. A entrada física já foi feita pelo Estoque; a fatura leva a
+    origem ``ESTOQUE:<movimento>`` para o estoque não somar duas vezes. Falha aqui não perde a entrada: cai no lançamento
+    simples. Devolve ``True`` se a fatura existe."""
+    from datetime import timedelta
+
+    from ..mooduo_fatura import servico as F
+    from ..mooduo_fatura.estoque import ORIGEM_MANUAL
+
+    origem = f"{ORIGEM_MANUAL}{mov.id}"
+    if env["fin.movimento"].search_count(Filter.eq("origem", origem)):
+        return True
+    hoje = F._hoje(env)
+    vencimento = mov.vencimento or (hoje + timedelta(days=PRAZO_PADRAO_COMPRA_MANUAL))
+    try:
+        with env.conn.transaction():
+            qtd_l, preco_l = F._preco(qtd, valor)
+            fat = env["fin.movimento"].create({
+                "tipo": "compra", "parceiro_id": mov.parceiro_id, "data": hoje, "data_vencimento": vencimento,
+                "ref": "Entrada manual de estoque", "origem": origem, "valor_total": valor, "narracao": rotulo})
+            fat.write({"linha_ids": [("create", {
+                "sequencia": 10, "tipo_linha": "produto", "produto_id": mov.produto_id, "nome": rotulo.replace("Compra manual — ", ""),
+                "quantidade": qtd_l, "preco_unitario": preco_l})]})
+            env["fin.parcela"].create({"movimento_id": fat.id, "numero": 1, "vencimento": vencimento, "valor": valor})
+            F.lancar(env, env["fin.movimento"].browse([fat.id]))
+    except Exception:  # noqa: BLE001 — a entrada de estoque não pode se perder por causa do título
+        log.exception("compra manual %s: não foi possível criar o título a pagar; lançado sem título", mov.id)
+        return False
+    return True
 
 
 # --------------------------------------------------------------------------- venda do PDV

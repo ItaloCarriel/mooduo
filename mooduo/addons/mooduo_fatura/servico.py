@@ -559,6 +559,17 @@ def pagar_ou_receber(env, linha_id, diario_id, data=None, valor=None, diferenca=
     return pag
 
 
+def comissao_liquida(env, ln) -> Decimal:
+    """Provisão de comissão da fatura menos o que as devoluções de venda já estornaram dela."""
+    valor = _d(ln.credito)
+    for x in env["fin.movimento_linha"].search(Filter.and_(Filter.eq("linha_origem_id", ln.id), Filter.eq("tipo_linha", "comissao")), limit=5000):
+        if _d(x.debito) > 0:
+            dev = env["fin.movimento"].browse([x.movimento_id])
+            if dev and dev.devolucao_de_id and not dev.estorno_de and dev.estado == "lancado" and not dev.estornado:
+                valor -= _d(x.debito)
+    return max(valor, ZERO)
+
+
 def comissoes_a_faturar(env, ids) -> list:
     """Provisões de comissão (crédito) escolhidas nos itens do diário que ainda não viraram fatura."""
     out = []
@@ -573,6 +584,8 @@ def comissoes_a_faturar(env, ids) -> list:
             raise FaturaErro(f"A fatura {mov.nome if mov else ''} ainda não foi lançada: lance antes de pagar a comissão.")
         if ln.comissao_fatura_id:
             raise FaturaErro("Uma das comissões escolhidas já foi faturada.")
+        if comissao_liquida(env, ln) <= 0:
+            raise FaturaErro("Uma das comissões escolhidas foi estornada por devolução de venda.")
         if not ln.parceiro_id:
             raise FaturaErro("A comissão está sem vendedor ou comprador.")
         out.append(ln)
@@ -588,7 +601,7 @@ def gerar_fatura_comissao(env, ids) -> list:
         por_pessoa.setdefault(ln.parceiro_id, []).append(ln)
     faturas = []
     for pessoa, linhas in por_pessoa.items():
-        total = sum((_d(ln.credito) for ln in linhas), ZERO)
+        total = sum((comissao_liquida(env, ln) for ln in linhas), ZERO)
         contra = conta_do_parceiro(env, pessoa, "pagar")
         nome = env["core.parceiro"].browse([pessoa]).display_name
         mov = env["fin.movimento"].create({
@@ -599,7 +612,7 @@ def gerar_fatura_comissao(env, ids) -> list:
         for ln in linhas:
             origem = env["fin.movimento"].browse([ln.movimento_id])
             partidas.append({"tipo_linha": "lancamento", "conta_id": ln.conta_id, "parceiro_id": pessoa,
-                             "nome": f"Baixa da provisão — {origem.nome}", "debito": _d(ln.credito), "credito": ZERO})
+                             "nome": f"Baixa da provisão — {origem.nome}", "debito": comissao_liquida(env, ln), "credito": ZERO})
         partidas.append({"tipo_linha": "lancamento", "conta_id": contra.id, "parceiro_id": pessoa,
                          "nome": f"Comissão a pagar — {nome}", "debito": ZERO, "credito": total})
         mov.write({"linha_ids": [("create", p) for p in partidas]})

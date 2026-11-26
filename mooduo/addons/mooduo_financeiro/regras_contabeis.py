@@ -230,9 +230,10 @@ REGRAS: tuple[Regra, ...] = (
           "Gastos para trazer o estoque ao local de venda compõem o custo (NBC TG 16, item 11); entram rateados no item."),
     Regra("devolucao_compra", "Compra", "Devolução de compra ao fornecedor", "todos", FORNECEDORES, ESTOQUE, A,
           "Baixa o estoque pelo valor da compra e reduz a dívida com o fornecedor."),
-    Regra("devolucao_compra_imposto", "Compra", "Devolução de compra: estorno do crédito de imposto", "normal",
-          ESTOQUE, ICMS_RECUPERAR, A, "O crédito de ICMS (e de PIS/COFINS no Lucro Real) tomado na compra é revertido, na "
-          "proporção devolvida, na Devolução de Compra."),
+    Regra("devolucao_compra_imposto", "Compra", "Devolução de compra: estorno dos impostos da compra", "normal",
+          ESTOQUE, ICMS_RECUPERAR, A, "Na Devolução de Compra, tudo o que a compra lançou de imposto sobre o item é revertido na proporção devolvida: "
+          "créditos de ICMS, PIS e COFINS (conforme o regime da época) e o ICMS ST, DIFAL ou antecipação apurados. Frete, "
+          "seguro, outras despesas e IPI não recuperável já estão no valor do item e voltam com ele."),
     Regra("bonificacao_recebida", "Compra", "Bonificação recebida do fornecedor", "todos", ESTOQUE, "3.3.03.001.006", C,
           "Mercadoria recebida sem custo entra no estoque contra receita de bonificação."),
     # ---- Estoque

@@ -200,13 +200,15 @@ def test_entrada_manual_por_compra_lanca_estoque_contra_fornecedores_pelo_custo_
                  custo_unitario=D("4.50"))
         mov = [m for m in env["estoque.movimento"].search(Filter.eq("produto_id", prod.id), limit=10) if m.motivo == "compra"][-1]
         assert mov.custo_unitario == D("4.500000")
-        [lanc] = _auto(env, "compra_manual", mov.id)
+        [lanc] = env["fin.movimento"].search(Filter.eq("origem", f"ESTOQUE:{mov.id}"), limit=5)      # com fornecedor: fatura com título
+        assert lanc.tipo == "compra" and lanc.estado == "lancado"
         partidas = _linhas(env, lanc)
         conta_forn = env["fin.conta"].browse([env["core.parceiro"].browse([forn.id]).conta_pagamento_id]).codigo
         assert (ESTOQUE_00, D("22.50"), D("0")) in partidas and (conta_forn, D("0"), D("22.50")) in partidas
         assert len(partidas) == 2                                              # sem NF-e não há crédito de imposto
         L.lancar_estoque(env, mov)                                              # de novo: não duplica
-        assert len(_auto(env, "compra_manual", mov.id)) == 1
+        assert len(env["fin.movimento"].search(Filter.eq("origem", f"ESTOQUE:{mov.id}"), limit=5)) == 1
+        assert _auto(env, "compra_manual", mov.id) == []
         # sem custo informado vale o custo médio (4,50 da entrada acima)
         E.lancar(env, produto_id=prod.id, tipo="entrada", quantidade_=D("2"), motivo="compra")
         m2 = [m for m in env["estoque.movimento"].search(Filter.eq("produto_id", prod.id), limit=10) if m.motivo == "compra"]

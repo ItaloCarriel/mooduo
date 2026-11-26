@@ -6,6 +6,7 @@ os serviços já usam. Aqui só se acrescenta; corrigir um lançamento é lança
 
 from __future__ import annotations
 
+import datetime as dt
 from decimal import Decimal, InvalidOperation
 
 from mooduo import clock
@@ -30,6 +31,19 @@ class EstoqueErro(ValueError):
 
 DEVOLUCAO_FORA = ("A devolução não se lança no Estoque. Use Devolução de Compra (em Compras, a partir do pedido ou da fatura) "
                   "ou Devolução de Venda (em Vendas): lá o estoque, a contabilidade e o financeiro andam juntos.")
+
+
+def vencimento_informado(texto) -> dt.date | None:
+    """Vencimento do título da compra (31/12/2026 ou 2026-12-31). Vazio é ``None``: vale o prazo padrão."""
+    s = str(texto or "").strip()
+    if not s:
+        return None
+    for formato in ("%d/%m/%Y", "%Y-%m-%d"):
+        try:
+            return dt.datetime.strptime(s, formato).date()
+        except ValueError:
+            continue
+    raise EstoqueErro("Vencimento inválido. Use a data no formato dia/mês/ano, por exemplo 31/12/2026.")
 
 
 def custo_informado(texto) -> Decimal | None:
@@ -100,11 +114,13 @@ def contar_baixos(env) -> int:
 
 
 def lancar(env, *, produto_id, tipo: str, quantidade_: Decimal, parceiro_id=None, motivo: str | None = None,
-           observacao: str | None = None, motivo_ajuste: str | None = None, custo_unitario: Decimal | None = None) -> dict:
+           observacao: str | None = None, motivo_ajuste: str | None = None, custo_unitario: Decimal | None = None,
+           vencimento: dt.date | None = None) -> dict:
     """Entrada ou saída manual. Devolve o saldo novo e se o item ficou com estoque baixo.
 
     Na entrada por compra, ``custo_unitario`` é o preço pago (sem ele vale o custo médio do item): a contabilidade lança
-    estoque contra fornecedores por esse valor.
+    estoque contra fornecedores por esse valor. Com fornecedor, nasce a fatura de fornecedor com o título a pagar, vencendo
+    em ``vencimento`` (ou no prazo padrão de 30 dias).
 
     O motivo é obrigatório. No ajuste de inventário, o motivo do ajuste também (erro de contagem, perda ou quebra,
     vencimento, roubo ou furto, consumo interno, sobra): é ele que decide a conta do lançamento contábil."""
@@ -130,6 +146,10 @@ def lancar(env, *, produto_id, tipo: str, quantidade_: Decimal, parceiro_id=None
         motivo_ajuste = None
     if custo_unitario is not None and not (tipo == "entrada" and motivo == "compra"):
         raise EstoqueErro("O custo unitário só se informa na entrada por compra.")
+    if vencimento is not None and not (tipo == "entrada" and motivo == "compra"):
+        raise EstoqueErro("O vencimento só se informa na entrada por compra.")
+    if vencimento is not None and not parceiro_id:
+        raise EstoqueErro("Para gerar o título a pagar, informe o fornecedor (De quem).")
     row = env.conn.execute("SELECT nome, coalesce(estoque_minimo, 0), controla_lote, ativo FROM core_produto WHERE id=%s",
                            (produto_id,)).fetchone()
     if not row or not row[3]:
@@ -150,7 +170,7 @@ def lancar(env, *, produto_id, tipo: str, quantidade_: Decimal, parceiro_id=None
         "quantidade": quantidade_ if tipo == "entrada" else -quantidade_, "origem": "manual",
         "usuario_id": env.user_id, "parceiro_id": parceiro_id or None, "motivo": motivo,
         "motivo_ajuste": motivo_ajuste, "custo_unitario": custo if custo > 0 else None,
-        "observacao": (observacao or "").strip() or None, "criado_em": clock.now()})
+        "observacao": (observacao or "").strip() or None, "vencimento": vencimento, "criado_em": clock.now()})
     novo = atual + (quantidade_ if tipo == "entrada" else -quantidade_)
     return {"produto": nome, "saldo": novo, "minimo": Decimal(minimo), "baixo": _baixo(novo, Decimal(minimo))}
 

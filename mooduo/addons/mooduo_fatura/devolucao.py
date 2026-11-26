@@ -20,7 +20,6 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from mooduo.orm import Filter
 
-from ..mooduo_financeiro import regras_contabeis as regras
 from . import servico as F
 from .servico import FaturaErro
 
@@ -209,12 +208,75 @@ def _valor_da_devolucao(ln, q: Decimal, dev_q: Decimal, dev_v: Decimal) -> Decim
     return _q(total * q / _d(ln.quantidade))
 
 
+def _estorno_dos_impostos(env, fatura, ln, q: Decimal, q_dev: Decimal, seq: int, conta_item) -> list[dict]:
+    """Devolução de compra: inverte, na proporção devolvida, as partidas de imposto que a compra lançou sobre o item.
+
+    São os créditos de ICMS, PIS e COFINS (que baixaram o custo) e o ICMS ST, DIFAL ou antecipação apurados (que
+    subiram o custo ou viraram ativo a recuperar). Lê o que foi lançado, então só volta o que de fato entrou no regime
+    daquela época. Frete, seguro, outras despesas e IPI já estão no valor do item e voltam junto com ele."""
+    base = int(ln.sequencia or 0)
+    originais = [x for x in env["fin.movimento_linha"].search(Filter.eq("movimento_id", fatura.id), order="sequencia, id", limit=5000)
+                 if (x.tipo_linha or "") == "imposto" and 8000 + base <= int(x.sequencia or 0) < 8000 + base + 10]
+    if not originais:
+        return []
+    revertido: dict = {}
+    for dev in _devolucoes_validas(env, fatura.id):
+        for x in env["fin.movimento_linha"].search(Filter.eq("movimento_id", dev.id), limit=5000):
+            if (x.tipo_linha or "") == "imposto" and x.linha_origem_id:
+                revertido[x.linha_origem_id] = revertido.get(x.linha_origem_id, ZERO) + _valor_da_linha(x)
+    qtd = _d(ln.quantidade)
+    out = []
+    for n, x in enumerate(originais):
+        valor = _valor_da_linha(x)
+        alvo = valor if q_dev + q >= qtd else _q(valor * (q_dev + q) / qtd)       # fechar o item zera o imposto, sem sobra
+        parte = alvo - revertido.get(x.id, ZERO)
+        if parte <= 0:
+            continue
+        out.append({"sequencia": 8000 + seq + n, "tipo_linha": "imposto", "conta_id": x.conta_id, "nome": f"Estorno — {x.nome or ''}".strip(),
+                    "debito": parte if _d(x.credito) > 0 else ZERO, "credito": parte if _d(x.debito) > 0 else ZERO,
+                    "produto_id": ln.produto_id, "linha_origem_id": x.id})
+    return out
+
+
+def _comissao_da_devolucao(env, fatura, total: Decimal) -> list[dict]:
+    """Devolução de venda: a comissão provisionada na venda volta na proporção do valor devolvido (despesa a crédito,
+    provisão a débito). Comissão que já virou fatura do vendedor não é mexida: o dinheiro já é dívida com ele."""
+    if fatura.tipo != "venda" or _d(fatura.comissao_valor) <= 0 or _d(fatura.valor_total) <= 0:
+        return []
+    provisao = [x for x in env["fin.movimento_linha"].search(Filter.eq("movimento_id", fatura.id), order="sequencia, id", limit=5000)
+                if (x.tipo_linha or "") == "comissao" and _d(x.credito) > 0]
+    despesa = [x for x in env["fin.movimento_linha"].search(Filter.eq("movimento_id", fatura.id), order="sequencia, id", limit=5000)
+               if (x.tipo_linha or "") == "comissao" and _d(x.debito) > 0]
+    if not provisao or not despesa:
+        return []
+    prov, desp = provisao[0], despesa[0]
+    if prov.comissao_fatura_id:
+        log.warning("devolução da fatura %s: comissão já faturada, não estornada", fatura.id)
+        return []
+    devs = _devolucoes_validas(env, fatura.id)
+    ja_valor = sum((_valor_da_linha(ln) for d in devs for ln in env["fin.movimento_linha"].search(
+        Filter.and_(Filter.eq("movimento_id", d.id), Filter.eq("tipo_linha", "produto")), limit=5000)), ZERO)
+    ja_comissao = sum((_valor_da_linha(x) for d in devs for x in env["fin.movimento_linha"].search(
+        Filter.and_(Filter.eq("movimento_id", d.id), Filter.eq("tipo_linha", "comissao")), limit=5000)
+        if x.linha_origem_id == prov.id), ZERO) / 2 if devs else ZERO
+    comissao = _d(fatura.comissao_valor)
+    fim = ja_valor + total >= _d(fatura.valor_total)
+    alvo = comissao if fim else _q(comissao * (ja_valor + total) / _d(fatura.valor_total))
+    parte = min(alvo - ja_comissao, comissao - ja_comissao)
+    if parte <= 0:
+        return []
+    nome = "Estorno da comissão — devolução"
+    return [{"sequencia": 9500, "tipo_linha": "comissao", "conta_id": prov.conta_id, "parceiro_id": prov.parceiro_id, "nome": nome,
+             "debito": parte, "credito": ZERO, "linha_origem_id": prov.id},
+            {"sequencia": 9501, "tipo_linha": "comissao", "conta_id": desp.conta_id, "parceiro_id": desp.parceiro_id, "nome": nome,
+             "debito": ZERO, "credito": parte, "linha_origem_id": prov.id}]
+
+
 def _linhas_da_devolucao(env, fatura, modo, escolhidos, data):
     """(linhas de produto, linhas de imposto) com débito e crédito; o total e as sobras de crédito estornadas."""
     ja = _devolvido(env, fatura.id)
     empresa_uf, parceiro_uf = _uf(env, fatura.parceiro_id)
     mesma_uf = not empresa_uf or not parceiro_uf or empresa_uf == parceiro_uf
-    credito_pis_cofins = regras.tem_credito_pis_cofins(env)
     produtos, impostos, total = [], [], ZERO
     seq = 10
     for ln, q in escolhidos:
@@ -233,18 +295,8 @@ def _linhas_da_devolucao(env, fatura, modo, escolhidos, data):
             "debito": valor if modo == "venda" else ZERO, "credito": ZERO if modo == "venda" else valor}
         produtos.append(base)
         total += valor
-        if modo == "compra":                              # estorno do crédito de imposto da compra, na proporção devolvida
-            fracao = q / _d(ln.quantidade)
-            for campo, papel, rotulo, vale in (("icms_credito", "icms_recuperar", "ICMS", True),
-                                               ("pis_credito", "pis_recuperar", "PIS", credito_pis_cofins),
-                                               ("cofins_credito", "cofins_recuperar", "COFINS", credito_pis_cofins)):
-                cred = _q(_d(getattr(ln, campo)) * fracao) if vale else ZERO
-                if cred > 0:
-                    nome = f"Estorno do crédito de {rotulo} — {ln.nome or ''}".strip()
-                    impostos.append({"sequencia": 8000 + seq, "tipo_linha": "imposto", "conta_id": conta_item.id,
-                                     "nome": nome, "debito": cred, "credito": ZERO, "produto_id": ln.produto_id})
-                    impostos.append({"sequencia": 8001 + seq, "tipo_linha": "imposto", "conta_id": F.conta(env, papel).id,
-                                     "nome": nome, "debito": ZERO, "credito": cred, "produto_id": ln.produto_id})
+        if modo == "compra":                              # o que a compra lançou sobre o item volta, na proporção devolvida
+            impostos.extend(_estorno_dos_impostos(env, fatura, ln, q, q_dev, seq, conta_item))
         seq += 10
     return produtos, impostos, total
 
@@ -313,6 +365,8 @@ def devolver(env, fatura_id, itens: dict, motivo: str, data=None):
     produtos, impostos, total = _linhas_da_devolucao(env, fatura, modo, escolhidos, dia)
     if total <= 0:
         raise DevolucaoErro("O valor da devolução é zero.")
+    if modo == "venda":
+        impostos = [*impostos, *_comissao_da_devolucao(env, fatura, total)]
     conta_contra = F.conta_do_parceiro(env, fatura.parceiro_id, "pagar" if modo == "compra" else "receber")
     contra = {"sequencia": 9000, "tipo_linha": "contrapartida", "conta_id": conta_contra.id, "parceiro_id": fatura.parceiro_id,
               "nome": conta_contra.nome, "vencimento": dia,
@@ -353,6 +407,8 @@ def estornar_devolucao(env, dev_id, justificativa: str | None = None):
     for p in parcelas:
         p.write({"situacao": "cancelada"})
     if rev:
+        for x in env["fin.movimento_linha"].search(Filter.and_(Filter.eq("movimento_id", rev.id), Filter.eq("tipo_linha", "comissao")), limit=50):
+            x.write({"comissao_fatura_id": rev.id})     # o estorno devolve a provisão à venda; não é comissão a pagar
         for p in env["fin.parcela"].search(Filter.eq("movimento_id", rev.id), limit=500):
             p.write({"situacao": "cancelada"})          # o documento do estorno não gera título novo
     if original and compensado > 0:                     # reabre, do mais novo ao mais antigo, o que a devolução tinha abatido

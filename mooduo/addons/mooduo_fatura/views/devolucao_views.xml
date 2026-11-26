@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<mooduo>
+  <!-- Devolução de Venda (em Vendas) e Devolução de Compra (em Compras): a lista é a lista padrão de faturas e lançamentos,
+       só com o filtro da devolução. O menu abre ?f=devolucoes_venda&app=vendas (ou compras). -->
+  <view id="mooduo_fatura.movimento_search_devolucao" model="fin.movimento" type="search"
+        inherit="mooduo_fatura.movimento_search" priority="20" name="Faturas e lançamentos (devoluções)">
+    <data>
+      <filter name="lancamentos" position="after">
+        <filter name="devolucoes_venda" string="Devoluções de venda" domain='[["tipo","=","devolucao_venda"]]'/>
+        <filter name="devolucoes_compra" string="Devoluções de compra" domain='[["tipo","=","devolucao_compra"]]'/>
+      </filter>
+    </data>
+  </view>
+</mooduo>

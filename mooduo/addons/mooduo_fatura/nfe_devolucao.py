@@ -891,3 +891,232 @@ def quadro_itens_da_devolucao(env, dev_id) -> list[dict]:
             },
         })
     return quadro
+
+
+def chave_nfe_valida(chave: str) -> bool:
+    """True se a chave tem 44 dígitos e o dígito verificador (módulo 11) confere."""
+    c = "".join(ch for ch in str(chave or "") if ch.isdigit())
+    if len(c) != 44:
+        return False
+    from mooduo.addons.mooduo_fiscal_br.emissor.nfe.builder import digito_verificador
+    return int(c[-1]) == int(digito_verificador(c[:-1]))
+
+
+def tp_amb_da_chave_origem(env, chave: str) -> int | None:
+    """tpAmb do XML de entrada importado com essa chave, se houver."""
+    import re
+    if not chave or "entrada.nota" not in env:
+        return None
+    notas = env["entrada.nota"].search(Filter.eq("chave", chave), limit=1)
+    nota = next(iter(notas), None)
+    xml = getattr(nota, "xml", None) if nota else None
+    if not xml:
+        return None
+    m = re.search(r"<tpAmb>([12])</tpAmb>", xml)
+    return int(m.group(1)) if m else None
+
+
+def aviso_refnfe_de_ambientes(ambiente_emissao, origem_tpamb, chave, *, chave_ok=True) -> dict | None:
+    """Aviso de tela (sem opção de desligar a validação da SEFAZ) quando os ambientes não batem."""
+    chave = "".join(ch for ch in str(chave or "") if ch.isdigit())
+    if not chave:
+        return None
+    if not chave_ok:
+        return {
+            "codigo": "chave",
+            "chave": chave,
+            "origem_tpamb": origem_tpamb,
+            "emissao_tpamb": ambiente_emissao,
+            "titulo": "Chave de acesso referenciada inválida",
+            "texto": (
+                f"A chave de acesso referenciada {chave} não confere o dígito verificador. "
+                "Corrija a chave da nota de origem antes de emitir."
+            ),
+        }
+    if origem_tpamb is None and ambiente_emissao == 2:
+        return {
+            "codigo": "267",
+            "chave": chave,
+            "origem_tpamb": origem_tpamb,
+            "emissao_tpamb": 2,
+            "titulo": "Homologação pode rejeitar a chave referenciada (267)",
+            "texto": (
+                f"Esta emissão está em homologação (tpAmb=2) e referencia a NF-e {chave}. "
+                "A SEFAZ de homologação não conhece chaves de NF-e de produção e tende a rejeitar "
+                "com o código 267 (Chave de Acesso referenciada inexistente). Isso é esperado em teste; "
+                "em produção, a mesma chave deve ser aceita. Não há como desligar essa validação da SEFAZ."
+            ),
+        }
+    if origem_tpamb is None or ambiente_emissao == origem_tpamb:
+        return None
+    if ambiente_emissao == 2 and origem_tpamb == 1:
+        return {
+            "codigo": "267",
+            "chave": chave,
+            "origem_tpamb": 1,
+            "emissao_tpamb": 2,
+            "titulo": "A SEFAZ de homologação não conhece esta chave de produção",
+            "texto": (
+                f"A chave de acesso referenciada {chave} pertence a uma NF-e de produção (tpAmb=1), "
+                "conferida no XML de entrada (dígito verificador ok). Esta emissão está em homologação "
+                "(tpAmb=2). A SEFAZ de homologação não possui essa chave e rejeita com o código 267 "
+                "(Chave de Acesso referenciada inexistente). Isso é esperado em teste. Em produção, "
+                "a mesma chave deve ser aceita. Não há como desligar essa validação da SEFAZ."
+            ),
+        }
+    if ambiente_emissao == 1 and origem_tpamb == 2:
+        return {
+            "codigo": "267",
+            "chave": chave,
+            "origem_tpamb": 2,
+            "emissao_tpamb": 1,
+            "titulo": "A chave referenciada é de homologação, mas a emissão é em produção",
+            "texto": (
+                f"A chave de acesso referenciada {chave} veio de uma NF-e de homologação (tpAmb=2), "
+                "mas esta emissão está em produção (tpAmb=1). A SEFAZ de produção não conhece essa chave "
+                "e tende a rejeitar com o código 267. Corrija a origem ou emita em homologação."
+            ),
+        }
+    return None
+
+
+def aviso_refnfe_ambiente(env, dev_id, ambiente_emissao: int | None = None) -> dict | None:
+    """Monta o aviso 267 (ou de chave inválida) para a tela de emissão da NF-e de devolução."""
+    from mooduo.addons.mooduo_fiscal_br.servico import ambiente_configurado
+
+    dev = env["fin.movimento"].browse([dev_id])
+    if not dev or dev.tipo not in TIPO_DEVOLUCAO.values():
+        return None
+    chave = (getattr(dev, "chave_referenciada", None) or "").strip()
+    if not chave:
+        chave = (chave_da_original(env, dev) or "").strip()
+    if not chave:
+        return None
+    amb = ambiente_emissao if ambiente_emissao in (1, 2) else ambiente_configurado(env)
+    return aviso_refnfe_de_ambientes(amb, tp_amb_da_chave_origem(env, chave), chave,
+                                     chave_ok=chave_nfe_valida(chave))
+
+
+def totais_da_nota(nf) -> dict:
+    """Totais no mesmo critério do XML (ICMSTot): vBC, vICMS, vBCST, vST, vIPI, vPIS, vCOFINS, vProd, vNF."""
+    total = {k: ZERO for k in (
+        "vProd", "vFrete", "vSeg", "vDesc", "vOutro", "vBC", "vICMS",
+        "vBCST", "vST", "vIPI", "vPIS", "vCOFINS", "vNF")}
+    for it in (getattr(nf, "itens", None) or []):
+        vprod = getattr(it, "valor_produto", None)
+        if vprod is None:
+            vprod = _d(getattr(it, "quantidade", 0)) * _d(getattr(it, "valor_unitario", 0))
+        total["vProd"] += _d(vprod)
+        total["vFrete"] += _d(getattr(it, "frete", 0))
+        total["vSeg"] += _d(getattr(it, "seguro", 0))
+        total["vDesc"] += _d(getattr(it, "desconto", 0))
+        total["vOutro"] += _d(getattr(it, "outras", 0))
+        ic = getattr(it, "icms", None) or {}
+        cst = str(ic.get("cst") or ic.get("csosn") or "")
+        if cst in ("00", "20", "90") or (cst == "900" and ic.get("base") is not None):
+            total["vBC"] += _d(ic.get("base") or 0)
+            total["vICMS"] += _d(ic.get("valor") or 0)
+        elif cst and cst not in ("40", "41", "50", "400"):
+            if ic.get("base") is not None:
+                total["vBC"] += _d(ic.get("base") or 0)
+            if ic.get("valor") is not None:
+                total["vICMS"] += _d(ic.get("valor") or 0)
+        total["vBCST"] += _d(ic.get("st_base") or ic.get("base_st_retido") or 0)
+        total["vST"] += _d(ic.get("st_valor") or ic.get("valor_st_retido") or 0)
+        ipi = getattr(it, "ipi", None) or {}
+        total["vIPI"] += _d(ipi.get("valor") or 0)
+        pis = getattr(it, "pis", None) or {}
+        cofins = getattr(it, "cofins", None) or {}
+        total["vPIS"] += _d(pis.get("valor") or 0)
+        total["vCOFINS"] += _d(cofins.get("valor") or 0)
+    total["vNF"] = total["vProd"] + total["vFrete"] + total["vSeg"] + total["vOutro"] - total["vDesc"]
+    return {**total, "fmt": {k: _fmt_brl(v) for k, v in total.items()}}
+
+
+ROTULO_MOD_FRETE = {
+    "0": "0 · Por conta do remetente (CIF)",
+    "1": "1 · Por conta do destinatário (FOB)",
+    "2": "2 · Por conta de terceiros",
+    "3": "3 · Transporte próprio do remetente",
+    "4": "4 · Transporte próprio do destinatário",
+    "9": "9 · Sem frete",
+}
+
+
+def dados_frete_exibicao(env, dev_id) -> dict:
+    """Dados de transporte já gravados na devolução, para a aba Transporte (somente leitura)."""
+    dev = env["fin.movimento"].browse([dev_id])
+    if not dev:
+        return {"modalidade": "9", "rotulo": ROTULO_MOD_FRETE["9"], "exige_transporte": False}
+    mod = str(getattr(dev, "frete_modalidade", None) or "9")
+    nome_transp = ""
+    tid = getattr(dev, "transportadora_id", None)
+    if tid and "core.parceiro" in env:
+        p = env["core.parceiro"].browse([tid])
+        if p:
+            nome_transp = p.nome or ""
+
+    def _v(campo):
+        v = getattr(dev, campo, None)
+        return "" if v is None else v
+
+    return {
+        "modalidade": mod,
+        "rotulo": ROTULO_MOD_FRETE.get(mod, mod),
+        "exige_transporte": mod in FRETE_TRANSPORTE,
+        "transportadora": nome_transp,
+        "placa": _v("frete_placa"),
+        "uf": _v("frete_uf"),
+        "rntc": _v("frete_rntc"),
+        "vol_quantidade": _v("vol_quantidade"),
+        "vol_especie": _v("vol_especie"),
+        "vol_marca": _v("vol_marca"),
+        "vol_numeracao": _v("vol_numeracao"),
+        "peso_liquido": _v("peso_liquido"),
+        "peso_bruto": _v("peso_bruto"),
+    }
+
+
+def historico_emissao_devolucao(env, dev_id, documento: str = "nfe") -> dict:
+    """Rascunho, rejeições, tentativas, eventos e XML para a aba XML/Eventos."""
+    recs = list(env["fiscal.emitido"].search(Filter.and_(
+        Filter.eq("origem_modelo", "fin.movimento"),
+        Filter.eq("origem_id", str(dev_id)),
+        Filter.eq("documento", documento),
+    ), order="criado_em"))
+
+    def _pack(e):
+        return {
+            "id": e.id,
+            "situacao": e.situacao,
+            "serie": e.serie,
+            "numero": e.numero,
+            "chave": e.chave,
+            "ambiente": e.ambiente,
+            "cstat": e.cstat,
+            "motivo": e.motivo or "",
+            "protocolo": e.protocolo or "",
+            "xml": e.xml_assinado or "",
+            "criado_em": e.criado_em,
+        }
+
+    packed = [_pack(e) for e in recs]
+    dev = env["fin.movimento"].browse([dev_id])
+    pid = getattr(dev, "emitido_id", None) if dev else None
+    rascunho = next((p for p in packed if pid and p["id"] == pid and p["situacao"] in ("rascunho", "assinada")), None)
+    if rascunho is None:
+        rascunho = next((p for p in packed if p["situacao"] in ("rascunho", "assinada")), None)
+    rejeicoes = [p for p in packed if p["situacao"] in ("rejeitada", "denegada")]
+    chaves = [p["chave"] for p in packed if p["chave"] and not str(p["chave"]).startswith("REJ")]
+    tentativas, eventos = [], []
+    if chaves and "fiscal.tentativa" in env:
+        for t in env["fiscal.tentativa"].search(Filter.in_("chave", chaves), order="momento desc", limit=50):
+            tentativas.append({"momento": t.momento, "etapa": t.etapa, "cstat": t.cstat,
+                               "motivo": t.motivo or "", "http": t.http, "chave": t.chave})
+    if chaves and "fiscal.evento" in env:
+        for ev in env["fiscal.evento"].search(Filter.in_("chave", chaves), order="momento desc", limit=50):
+            eventos.append({"momento": ev.momento, "tp_evento": ev.tp_evento, "n_seq": ev.n_seq,
+                            "cstat": ev.cstat, "motivo": ev.motivo or "", "protocolo": ev.protocolo or "",
+                            "chave": ev.chave})
+    xml = (rascunho or {}).get("xml") or ""
+    return {"rascunho": rascunho, "rejeicoes": rejeicoes, "tentativas": tentativas, "eventos": eventos, "xml": xml}

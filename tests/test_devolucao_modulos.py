@@ -261,8 +261,8 @@ def test_menus_rotas_e_telas_da_devolucao_ficam_em_vendas_e_compras_nao_no_estoq
     from mooduo.web import app as web
 
     apps = {a["key"]: a for a in web.APPS}
-    assert ("Devolução de Venda", "/devolucao-venda") in apps["vendas"]["menus"]
-    assert ("Devolução de Compra", "/devolucao-compra") in apps["compras"]["menus"]
+    assert ("Devolução de Venda", "/financeiro/movimentos?f=devolucoes_venda") in apps["vendas"]["menus"]
+    assert ("Devolução de Compra", "/financeiro/movimentos?f=devolucoes_compra") in apps["compras"]["menus"]
     assert "/devolucao-venda" in apps["vendas"]["prefixes"] and "/devolucao-compra" in apps["compras"]["prefixes"]
     assert not any("evolu" in rotulo for rotulo, _ in apps["estoque"]["menus"])
     from mooduo.web import devolucao_web
@@ -272,7 +272,7 @@ def test_menus_rotas_e_telas_da_devolucao_ficam_em_vendas_e_compras_nao_no_estoq
     for c in ("/devolucao-venda", "/devolucao-compra", "/vendas/{rid}/devolucao", "/compras/{rid}/devolucao",
               "/devolucao-venda/nova/{fid}", "/devolucao-compra/nova/{fid}"):
         assert c in caminhos
-    for tela in ("devolucao_form.html", "devolucao_lista.html", "estoque_lancar.html"):
+    for tela in ("devolucao_form.html", "estoque_lancar.html"):
         web.templates.env.get_template(tela)
 
 

@@ -474,6 +474,21 @@
       <field name="estado"/>
     </list>
   </view>
+  <view id="mooduo_fatura.movimento_kanban" model="fin.movimento" type="kanban" priority="10">
+    <kanban>
+      <templates>
+        <t t-name="card">
+          <field name="nome" class="o-k-title"/>
+          <field name="parceiro_id" class="o-k-sub"/>
+          <field name="valor_total" class="o-k-sub"/>
+          <field name="data" class="o-k-sub"/>
+          <footer>
+            <field name="estado" widget="badge"/>
+          </footer>
+        </t>
+      </templates>
+    </kanban>
+  </view>
   <view id="mooduo_fatura.movimento_search" model="fin.movimento" type="search" priority="10">
     <search string="Buscar fatura ou lançamento…">
       <field name="nome"/>
@@ -482,6 +497,8 @@
       <filter name="vendas" string="Faturas de cliente" domain='[["tipo","=","venda"]]'/>
       <filter name="compras" string="Faturas de fornecedor" domain='[["tipo","=","compra"]]'/>
       <filter name="lancamentos" string="Lançamentos" domain='[["tipo","=","lancamento"]]'/>
+      <filter name="devolucoes_venda" string="Devoluções de venda" domain='[["tipo","=","devolucao_venda"]]'/>
+      <filter name="devolucoes_compra" string="Devoluções de compra" domain='[["tipo","=","devolucao_compra"]]'/>
       <filter name="rascunho" string="Rascunhos" domain='[["estado","=","rascunho"]]'/>
       <filter name="group_tipo" string="Tipo" group_by="tipo"/>
       <filter name="group_estado" string="Situação" group_by="estado"/>

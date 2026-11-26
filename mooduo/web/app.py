@@ -899,11 +899,11 @@ APPS: list[dict] = [
     {"key": "vendas", "name": "Vendas", "href": "/vendas", "module": "mooduo_fatura",
      "prefixes": ("/vendas", "/carrinhos", "/devolucao-venda"), "menus": [("Pedidos de venda", "/vendas"),
                                                     ("Entregas", "/carrinhos?f=entrega&app=vendas"),
-                                                    ("Devolução de Venda", "/devolucao-venda")]},
+                                                    ("Devolução de Venda", "/financeiro/movimentos?f=devolucoes_venda")]},
     {"key": "compras", "name": "Compras", "href": "/compras", "module": "mooduo_fatura",
      "prefixes": ("/compras", "/devolucao-compra"), "menus": [("Pedidos de compra", "/compras"),
                                         ("Recebimentos", "/carrinhos?f=recebimento&app=compras"),
-                                        ("Devolução de Compra", "/devolucao-compra")]},
+                                        ("Devolução de Compra", "/financeiro/movimentos?f=devolucoes_compra")]},
     {"key": "financeiro", "name": "Financeiro", "href": "/financeiro/painel", "module": "mooduo_financeiro",
      "prefixes": ("/financeiro",), "menus": [
          ("Painel", "/financeiro/painel"),

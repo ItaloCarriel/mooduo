@@ -222,7 +222,7 @@ def test_botoes_da_viagem_por_situacao(make_env):
 
     with make_env("A") as env:
         v, _ = preparar(env)
-        assert [b["label"] for b in botoes(v)] == ["Emitir MDF-e"]
+        assert [b["label"] for b in botoes(v)] == ["Emitir MDF-e", "Imprimir prévia"]
         env.conn.execute("UPDATE frete_viagem SET estado='emitida', mdfe_chave=%s WHERE id=%s", (CH_NFE, v.id))
         r = botoes(env["frete.viagem"].browse([v.id]))
         assert [b["label"] for b in r] == ["Encerrar viagem", "Cancelar MDF-e", "Ver no Fiscal"]

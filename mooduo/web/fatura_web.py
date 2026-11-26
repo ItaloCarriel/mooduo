@@ -71,7 +71,8 @@ def _botoes_nfe(rec) -> list[dict]:
              "cancelando a nota." if producao else
              "Será emitida a NF-e desta fatura em HOMOLOGAÇÃO (teste, sem valor fiscal).")
     return [{"url": f"/financeiro/movimentos/{rec.id}/emitir-nfe", "label": "Emitir NF-e",
-             "primary": rec.estado == "lancado", "confirm": texto, "confirm_title": "Emitir a NF-e?"}]
+             "primary": rec.estado == "lancado", "confirm": texto, "confirm_title": "Emitir a NF-e?"},
+            {"url": f"/financeiro/movimentos/{rec.id}/previa-nfe.pdf", "label": "Imprimir prévia", "method": "get"}]
 
 
 def botoes_compra(rec) -> list[dict]:
@@ -219,6 +220,14 @@ def fatura_emitir_nfe(request: Request, rid: uuid.UUID):
         toast(request, "success", f"NF-e autorizada ({resultado.protocolo})." if resultado.situacao == "autorizada"
               else f"NF-e {resultado.situacao}.")
     return RedirectResponse(f"/financeiro/movimentos/{rid}", status_code=303)
+
+
+@router.get("/financeiro/movimentos/{rid}/previa-nfe.pdf")
+def fatura_previa_nfe(request: Request, rid: uuid.UUID):
+    """Prévia impressa da NF-e da fatura. Só leitura: não assina, não grava e não transmite."""
+    from . import previa_fiscal as P
+
+    return P.responder(request, "nfe", rid, P.nota_da_fatura, f"/financeiro/movimentos/{rid}")
 
 
 @router.post("/vendas/{rid}/confirmar-faturar")

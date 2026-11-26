@@ -47,6 +47,7 @@ def botoes(rec) -> list[dict]:
         out.append({"url": base + "/emitir-mdfe", "label": "Emitir MDF-e", "primary": True,
                     "confirm": "Assina e envia o MDF-e à SEFAZ. Confira documentos, veículo, condutor, CIOT e pedágio.",
                     "confirm_title": "Emitir o MDF-e desta viagem?"})
+        out.append({"url": base + "/previa.pdf", "label": "Imprimir prévia", "method": "get"})
     if rec.estado == "rascunho" and rec.tp_emit != "2" and not rec.ciot:
         out.append({"url": base + "/gerar-ciot", "label": "Gerar CIOT",
                     "confirm": "Pede à ANTT um identificador de CIOT para esta empresa. O serviço só existe em produção: "
@@ -96,6 +97,14 @@ def _executar(request: Request, rid, fn, ok: str, *, volta: str | None = None, m
     else:
         toast(request, "success", ok)
     return RedirectResponse(destino, status_code=303)
+
+
+@router.get("/frete/viagens/{rid}/previa.pdf")
+def previa_mdfe(request: Request, rid: uuid.UUID):
+    """Prévia impressa do MDF-e da viagem. Só leitura: não assina, não grava e não transmite."""
+    from . import previa_fiscal as P
+
+    return P.responder(request, "mdfe", rid, P.nota_da_viagem, f"/frete/viagens/{rid}")
 
 
 @router.post("/frete/viagens/{rid}/emitir-mdfe")
@@ -181,6 +190,7 @@ def botoes_ficha(rec) -> list[dict]:
         out.append({"url": base + "/emitir-cte", "label": "Emitir CT-e", "primary": True,
                     "confirm": "Assina e envia o CT-e à SEFAZ. Confira partes, carga, NF-e, ICMS e RNTRC.",
                     "confirm_title": "Emitir o CT-e?"})
+        out.append({"url": base + "/previa.pdf", "label": "Imprimir prévia", "method": "get"})
     elif rec.estado == "emitido":
         out.append({"url": base + "/cancelar", "label": "Cancelar CT-e", "method": "get"})
     if rec.movimento_id:
@@ -227,6 +237,14 @@ def ficha_do_carrinho(request: Request, rid: uuid.UUID):
         toast(request, "error", str(exc))
         destino = f"/carrinhos/{rid}"
     return RedirectResponse(destino, status_code=303)
+
+
+@router.get("/frete/conhecimentos/{rid}/previa.pdf")
+def previa_cte(request: Request, rid: uuid.UUID):
+    """Prévia impressa do CT-e da ficha. Só leitura: não assina, não grava e não transmite."""
+    from . import previa_fiscal as P
+
+    return P.responder(request, "cte", rid, P.nota_da_ficha, f"/frete/conhecimentos/{rid}")
 
 
 @router.post("/frete/conhecimentos/{rid}/emitir-cte")

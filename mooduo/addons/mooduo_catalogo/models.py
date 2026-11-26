@@ -615,8 +615,8 @@ def reaplicar_em_produtos(env, ncm_ids=(), cest_ids=()) -> int:
         conds.append(Filter.in_("cest_id", list(cest_ids)))
     n = 0
     for p in P.search(Filter.and_(Filter.or_(*conds), Filter.is_null("grupo_tributacao_id")), limit=100000):
-        if p.usar_tributacao_padrao:
-            continue
+        if p.usar_tributacao_padrao or getattr(p, "travar_tributacao", False):
+            continue                                   # padrão do grupo, ou travado pelo usuário: não sobrescreve
         dados, achou = dados_fiscais(env, p.ncm_id, p.cest_id, p.company_id)
         vals = {k: v for k, v in dados.items() if k in GRUPO_COPIA}
         if achou and vals:
@@ -740,6 +740,8 @@ def _grupo_write(self, vals):
         P = self.env["core.produto"]
         for g in self:
             for p in P.search(Filter.eq("grupo_tributacao_id", g.id), limit=100000):
+                if getattr(p, "travar_tributacao", False):
+                    continue                           # produto travado: a mudança do grupo não o sobrescreve
                 novos = valores_do_grupo(self.env, g.id, p)
                 if novos:
                     p.write(novos)
@@ -850,6 +852,12 @@ if "ncm" in Produto._fields:  # o NCM em texto virou a busca ncm_id (migração 
 for _aba, _bloco, _item, _nome, _fld in CAMPOS:
     if _fld is not None and _nome not in Produto._fields:
         Produto._add_field(_nome, _fld)
+
+# Trava contra a reaplicação em massa (mudança da tributação do NCM/CEST/UF ou do grupo): migração 0025.
+Produto._add_field("travar_tributacao", fields.Boolean(
+    "Travar tributação", default=False,
+    help="Ligado, mudar a tributação do NCM, do CEST, do estado ou do grupo não altera este produto. "
+         "Editar o próprio produto continua valendo."))
 
 
 def _tipo_padrao(env):

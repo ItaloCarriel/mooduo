@@ -115,6 +115,7 @@
                 <field name="cest_id" />
                 <field name="grupo_tributacao_id" readonly="usar_tributacao_padrao" />
                 <field name="tipo_produto" />
+                <field name="travar_tributacao" />
               </group>
               <group name="trib_icms_a" string="ICMS">
                 <field name="origem_mercadoria" />

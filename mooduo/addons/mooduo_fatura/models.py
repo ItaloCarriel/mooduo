@@ -370,6 +370,13 @@ class Movimento(_Sincronizado):
     finalidade_nfe = fields.Integer("Finalidade da nota fiscal", default=1,
                                     help="1 normal, 4 devolução (a nota de devolução referencia a NF-e original).")
     chave_referenciada = fields.Char("Chave da NF-e referenciada")
+
+    origem_modelo = fields.Char("Modelo da NF de origem")
+    origem_serie = fields.Char("Série da NF de origem")
+    origem_numero = fields.Char("Número da NF de origem")
+    origem_emissao = fields.Date("Emissão da NF de origem")
+    origem_cnpj = fields.Char("CNPJ do emitente da NF de origem")
+    origem_uf = fields.Char("UF do emitente da NF de origem")
     entrada_nota_id = fields.Many2one("entrada.nota", "NF-e de entrada", check_company=True,
                                       help="Compra: a NF-e importada que gerou esta fatura. Pode ser ligada à mão se faltar.")
     emitido_id = fields.Many2one("fiscal.emitido", "NF-e / NFC-e emitida",
@@ -526,6 +533,31 @@ class Linha(_Empresa):
     origem_numero = fields.Char("Número da NF-e de origem")
     origem_emissao = fields.Date("Emissão da NF-e de origem")
     origem_modelo = fields.Char("Modelo da NF-e de origem")
+
+    origem_cnpj = fields.Char("CNPJ do emitente da NF de origem")
+    origem_uf = fields.Char("UF do emitente da NF de origem")
+    origem_cfop = fields.Char("CFOP da NF de origem")
+    origem_cst = fields.Char("CST/CSOSN da NF de origem")
+    origem_qtd = fields.Numeric("Quantidade na NF de origem", digits=(16, 4))
+    origem_icms_base = fields.Numeric("BC ICMS de origem", digits=(16, 2), default=0)
+    origem_icms_aliquota = fields.Numeric("Alíquota ICMS de origem (%)", digits=(7, 4), default=0)
+    origem_icms_valor = fields.Numeric("ICMS de origem", digits=(16, 2), default=0)
+    origem_icms_st_base = fields.Numeric("BC ICMS-ST de origem", digits=(16, 2), default=0)
+    origem_icms_st_aliquota = fields.Numeric("Alíquota ICMS-ST de origem (%)", digits=(7, 4), default=0)
+    origem_mva = fields.Numeric("MVA de origem (%)", digits=(7, 4), default=0)
+    origem_icms_st_valor = fields.Numeric("ICMS-ST de origem", digits=(16, 2), default=0)
+    origem_ipi_base = fields.Numeric("BC IPI de origem", digits=(16, 2), default=0)
+    origem_ipi_aliquota = fields.Numeric("Alíquota IPI de origem (%)", digits=(7, 4), default=0)
+    origem_ipi_valor = fields.Numeric("IPI de origem", digits=(16, 2), default=0)
+    origem_pis_cst = fields.Char("CST PIS de origem")
+    origem_pis_base = fields.Numeric("BC PIS de origem", digits=(16, 2), default=0)
+    origem_pis_aliquota = fields.Numeric("Alíquota PIS de origem (%)", digits=(7, 4), default=0)
+    origem_pis_valor = fields.Numeric("PIS de origem", digits=(16, 2), default=0)
+    origem_cofins_cst = fields.Char("CST COFINS de origem")
+    origem_cofins_base = fields.Numeric("BC COFINS de origem", digits=(16, 2), default=0)
+    origem_cofins_aliquota = fields.Numeric("Alíquota COFINS de origem (%)", digits=(7, 4), default=0)
+    origem_cofins_valor = fields.Numeric("COFINS de origem", digits=(16, 2), default=0)
+    origem_manual = fields.Boolean("Origem informada manualmente", default=False)
 
 
 TIPOS_CARRINHO = [("entrega", "Entrega"), ("recebimento", "Recebimento")]

@@ -344,6 +344,13 @@ def _debito_da_comissao(env, dev, fatura):
     return F.lancar(env, env["fin.movimento"].browse([deb.id]))
 
 
+def _ncm_sugerido(env, ln) -> str:
+    if getattr(ln, "ncm", None):
+        return ln.ncm
+    from .origem_manual import ncm_do_produto
+    return ncm_do_produto(env, getattr(ln, "produto_id", None)) or ""
+
+
 def _linhas_da_devolucao(env, fatura, modo, escolhidos, data):
     """(linhas de produto, linhas de imposto) com débito e crédito; o total e as sobras de crédito estornadas."""
     ja = _devolvido(env, fatura.id)
@@ -363,7 +370,8 @@ def _linhas_da_devolucao(env, fatura, modo, escolhidos, data):
             "sequencia": seq, "tipo_linha": "produto", "produto_id": ln.produto_id, "conta_id": conta_item.id,
             "nome": ln.nome, "quantidade": q, "preco_unitario": ln.preco_unitario, "desconto": ln.desconto,
             "linha_origem_id": ln.id,
-            "cfop": cfop_devolucao(modo, mesma_uf, _e_st(modo, ln), ln.cfop, env), "ncm": ln.ncm,
+            "cfop": cfop_devolucao(modo, mesma_uf, _e_st(modo, ln), ln.cfop, env),
+            "ncm": ln.ncm or _ncm_sugerido(env, ln),
             "cest": ln.cest, "cst_icms": ln.cst_icms, "data": data,
             "debito": valor if modo == "venda" else ZERO, "credito": ZERO if modo == "venda" else valor}
         produtos.append(base)

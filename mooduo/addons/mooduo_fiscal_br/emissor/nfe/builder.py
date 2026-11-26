@@ -173,6 +173,7 @@ class NotaFiscal:
     ind_pag_a_vista: bool = True
     modalidade_frete: int = 9    # 9 sem frete
     chaves_referenciadas: list[str] = field(default_factory=list)  # refNFe (finalidade 4)
+    docs_referenciados: list[dict] = field(default_factory=list)  # refNF modelo 01/02: cuf,aamm,cnpj,mod,serie,numero
     transporte: dict | None = None  # {transporta, veiculo, volume} quando modFrete 0 ou 3
     responsavel_tecnico: dict | None = None  # {cnpj, contato, email, fone}
 
@@ -516,6 +517,19 @@ def montar(nf: NotaFiscal) -> tuple[etree._Element, str]:
         if len(ch) == 44:
             ref = _el(ide, "NFref")
             _el(ref, "refNFe", ch)
+    for doc in nf.docs_referenciados or []:
+        cnpj = "".join(c for c in str(doc.get("cnpj") or "") if c.isdigit())
+        mod = str(doc.get("mod") or "").zfill(2)
+        if mod not in ("01", "02") or len(cnpj) != 14:
+            continue
+        ref = _el(ide, "NFref")
+        rnf = _el(ref, "refNF")
+        _el(rnf, "cUF", str(doc.get("cuf") or "").zfill(2))
+        _el(rnf, "AAMM", str(doc.get("aamm") or ""))
+        _el(rnf, "CNPJ", cnpj)
+        _el(rnf, "mod", mod)
+        _el(rnf, "serie", str(doc.get("serie") or "0"))
+        _el(rnf, "nNF", str(doc.get("numero") or ""))
 
     e = nf.emitente
     emit = _el(inf, "emit")

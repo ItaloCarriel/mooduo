@@ -457,6 +457,16 @@
                 <field name="origem_numero" readonly="1"/>
                 <field name="origem_emissao" readonly="1"/>
                 <field name="origem_modelo" readonly="1"/>
+
+                <field name="origem_cnpj" readonly="1"/>
+                <field name="origem_uf" readonly="1"/>
+                <field name="origem_cfop" readonly="1"/>
+                <field name="origem_cst" readonly="1"/>
+                <field name="origem_qtd" readonly="1"/>
+                <field name="origem_icms_base" readonly="1"/>
+                <field name="origem_icms_aliquota" readonly="1"/>
+                <field name="origem_mva" readonly="1"/>
+                <field name="origem_manual" readonly="1"/>
                 <field name="entrada_item_id" readonly="1"/>
               </group>
               <group name="origem_nfe_b" string="Tributos gravados nesta linha">

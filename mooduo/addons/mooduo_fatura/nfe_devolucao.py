@@ -455,10 +455,22 @@ def montar_nota_da_devolucao(env, movimento_id, **kw):
     for ln in linhas:
         prod = FT._reg(env, "core.produto", ln.produto_id) if ln.produto_id else {}
         nome = ln.nome or (prod.get("nome") if prod else "Item")
-        ncm = (ln.ncm or FT._reg(env, "fiscal.ncm", prod.get("ncm_id")).get("codigo") if prod else "") or ""
+        ncm = (ln.ncm or "") or ""
+        if not ncm and prod:
+            from .origem_manual import ncm_do_produto
+            ncm = ncm_do_produto(env, ln.produto_id) or (
+                FT._reg(env, "fiscal.ncm", prod.get("ncm_id")).get("codigo") if prod.get("ncm_id") else "") or ""
         cfop = str(ln.cfop or "")
+        if not cfop:
+            from .devolucao import cfop_devolucao, _e_st, _uf
+            fatura = env["fin.movimento"].browse([mov.get("devolucao_de_id")]) if mov.get("devolucao_de_id") else None
+            emp, par = _uf(env, mov.get("parceiro_id"))
+            mesma = not emp or not par or emp == par
+            cfop = str(cfop_devolucao(modo, mesma, _e_st(modo, ln) if fatura else False, None, env) or "")
         if not ncm or not cfop:
-            raise DadoFiscalAusente(f"O item {nome} precisa de NCM e CFOP (copiados da nota de origem).")
+            raise DadoFiscalAusente(
+                f"O item {nome} precisa de NCM e CFOP. Informe-os na tela de emissão "
+                "(não é obrigatório ter a NF-e de origem vinculada).")
         qtd, preco = _d(ln.quantidade), _d(ln.preco_unitario)
         itens.append(B.Item(
             codigo=str((prod or {}).get("sku") or (prod or {}).get("codigo_interno") or ln.produto_id or "ITEM"),
@@ -474,13 +486,9 @@ def montar_nota_da_devolucao(env, movimento_id, **kw):
             ibscbs=None,
         ))
 
-    chaves = []
-    if mov.get("chave_referenciada"):
-        chaves.append(mov["chave_referenciada"])
-    for ln in linhas:
-        ch = getattr(ln, "origem_chave", None)
-        if ch and ch not in chaves:
-            chaves.append(ch)
+    from .origem_manual import refs_para_nfe
+    refs = refs_para_nfe(mov, linhas)
+    chaves = refs["chaves"]
 
     total = sum((it.valor_produto - it.desconto for it in itens), ZERO)
     nf = B.NotaFiscal(
@@ -496,6 +504,7 @@ def montar_nota_da_devolucao(env, movimento_id, **kw):
         informacao_complementar=(mov.get("informacao_complementar") or "")[:5000],
         modalidade_frete=int(mov.get("frete_modalidade") or 9),
         chaves_referenciadas=chaves,
+        docs_referenciados=refs.get("refnf") or [],
         transporte=_transporte_da_fatura(env, mov),
     )
     nf._valor_produtos = total  # noqa: SLF001 — só para testes/debug

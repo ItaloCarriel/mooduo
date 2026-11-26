@@ -370,6 +370,25 @@ class Movimento(_Sincronizado):
     finalidade_nfe = fields.Integer("Finalidade da nota fiscal", default=1,
                                     help="1 normal, 4 devolução (a nota de devolução referencia a NF-e original).")
     chave_referenciada = fields.Char("Chave da NF-e referenciada")
+    entrada_nota_id = fields.Many2one("entrada.nota", "NF-e de entrada", check_company=True,
+                                      help="Compra: a NF-e importada que gerou esta fatura. Pode ser ligada à mão se faltar.")
+    emitido_id = fields.Many2one("fiscal.emitido", "NF-e / NFC-e emitida",
+                                 help="Venda: a NF-e ou NFC-e emitida desta fatura. Pode ser ligada à mão se faltar.")
+    informacao_complementar = fields.Text("Informações complementares (infCpl)")
+    frete_modalidade = fields.Selection([('0', 'Por conta do remetente (CIF)'), ('1', 'Por conta do destinatário (FOB)'), ('2', 'Por conta de terceiros'), ('3', 'Transporte próprio do remetente'), ('4', 'Transporte próprio do destinatário'), ('9', 'Sem frete')], "Modalidade do frete", default="9",
+                                        help="modFrete da NF-e de devolução. 0 ou 3: transporte obrigatório.")
+    transportadora_id = fields.Many2one("core.parceiro", "Transportadora", check_company=True,
+                                        domain=[["eh_transporte", "=", True]])
+    frete_veiculo_id = fields.Many2one("frete.veiculo", "Veículo")
+    frete_placa = fields.Char("Placa")
+    frete_uf = fields.Char("UF da placa")
+    frete_rntc = fields.Char("RNTC (opcional)")
+    vol_quantidade = fields.Integer("Quantidade de volumes")
+    vol_especie = fields.Char("Espécie dos volumes")
+    vol_marca = fields.Char("Marca dos volumes")
+    vol_numeracao = fields.Char("Numeração dos volumes")
+    peso_liquido = fields.Numeric("Peso líquido (kg)", digits=(16, 3))
+    peso_bruto = fields.Numeric("Peso bruto (kg)", digits=(16, 3))
     estornado = fields.Boolean("Estornado", default=False)
     linha_ids = fields.One2many("fin.movimento_linha", "movimento_id", "Linhas", editable=True)
     item_ids = fields.One2many("fin.movimento_linha", "movimento_id", "Produtos e serviços", editable=True)
@@ -489,6 +508,24 @@ class Linha(_Empresa):
     venda_item_id = fields.Many2one("venda.item", "Item da venda")
     compra_item_id = fields.Many2one("compra.item", "Item da compra")
     linha_origem_id = fields.Many2one("fin.movimento_linha", "Item da fatura devolvido")
+    entrada_item_id = fields.Many2one("entrada.item", "Item da NF-e de origem")
+    icms_st_base = fields.Numeric("Base do ICMS ST", digits=(16, 2), default=0)
+    icms_st_aliquota = fields.Numeric("Alíquota do ICMS ST (%)", digits=(7, 4), default=0)
+    icms_reducao_base = fields.Numeric("Redução da base do ICMS (%)", digits=(7, 4), default=0)
+    ipi_base = fields.Numeric("Base do IPI", digits=(16, 2), default=0)
+    ipi_aliquota = fields.Numeric("Alíquota do IPI (%)", digits=(7, 4), default=0)
+    pis_base = fields.Numeric("Base do PIS", digits=(16, 2), default=0)
+    pis_aliquota = fields.Numeric("Alíquota do PIS (%)", digits=(7, 4), default=0)
+    cofins_base = fields.Numeric("Base do COFINS", digits=(16, 2), default=0)
+    cofins_aliquota = fields.Numeric("Alíquota do COFINS (%)", digits=(7, 4), default=0)
+    cst_pis = fields.Char("CST PIS")
+    cst_cofins = fields.Char("CST COFINS")
+    cst_ipi = fields.Char("CST IPI")
+    origem_chave = fields.Char("Chave da NF-e de origem")
+    origem_serie = fields.Char("Série da NF-e de origem")
+    origem_numero = fields.Char("Número da NF-e de origem")
+    origem_emissao = fields.Date("Emissão da NF-e de origem")
+    origem_modelo = fields.Char("Modelo da NF-e de origem")
 
 
 TIPOS_CARRINHO = [("entrega", "Entrega"), ("recebimento", "Recebimento")]

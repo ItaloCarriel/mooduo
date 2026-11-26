@@ -78,7 +78,8 @@ def _imposto(det, grupo: str) -> dict:
     return {"cst": _t(inner, "CST") or _t(inner, "CSOSN"), "origem": _t(inner, "orig"), "base": _t(inner, "vBC"),
             "aliquota": _t(inner, "pICMS") or _t(inner, "pIPI") or _t(inner, "pPIS") or _t(inner, "pCOFINS"),
             "valor": _t(inner, "vICMS") or _t(inner, "vIPI") or _t(inner, "vPIS") or _t(inner, "vCOFINS"),
-            "st_valor": _t(inner, "vICMSST"), "st_base": _t(inner, "vBCST")}
+            "st_valor": _t(inner, "vICMSST"), "st_base": _t(inner, "vBCST"),
+            "st_aliquota": _t(inner, "pICMSST"), "reducao": _t(inner, "pRedBC")}
 
 
 def _item(det) -> dict:

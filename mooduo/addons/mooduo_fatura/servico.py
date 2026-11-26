@@ -1083,6 +1083,9 @@ def vincular_entrada(env, nota, *, lancar_fatura: bool):
         vals["movimento_id"] = mov.id
     if vals:
         nota.write(vals)
+    if mov:
+        from . import vinculo_fiscal as VF
+        VF.apos_vincular_entrada(env, env["entrada.nota"].browse([nota.id]), mov)
     return ped, mov
 
 
@@ -1101,7 +1104,11 @@ def desfazer_entrada(env, nota) -> None:
 def _movimento_vals(model, vals, rec):
     if rec and rec.estado == "cancelado":
         raise FaturaErro("Lançamento cancelado não pode ser alterado.")
-    if rec and rec.estado == "lancado" and set(vals) - {"estornado"}:
+    _pos = {"estornado", "entrada_nota_id", "emitido_id", "informacao_complementar", "chave_referenciada",
+            "finalidade_nfe", "frete_modalidade", "transportadora_id", "frete_veiculo_id", "frete_placa",
+            "frete_uf", "frete_rntc", "vol_quantidade", "vol_especie", "vol_marca", "vol_numeracao",
+            "peso_liquido", "peso_bruto"}
+    if rec and rec.estado == "lancado" and set(vals) - _pos:
         raise FaturaErro("Lançamento já confirmado. Para corrigir, estorne.")
     tipo = vals.get("tipo") or (rec.tipo if rec else None) or "lancamento"
     if rec is None:

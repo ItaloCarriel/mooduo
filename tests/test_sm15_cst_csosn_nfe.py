@@ -83,6 +83,32 @@ def test_devolucao_de_venda_do_simples_e_regime_normal_mantem_a_conversao():
     assert normal_compra["cst"] == "00" and normal_compra["valor"] == D("49.22")
 
 
+# ---------------------------------------------------------------- PIS/COFINS do Simples na devolução (t63u)
+@pytest.mark.parametrize("crt", [1, 2, 4])
+def test_pis_cofins_da_devolucao_do_simples_saem_cst_49_zerados(crt):
+    ln = SimpleNamespace(cst_pis="01", pis_base=D("203.18"), pis_aliquota=D("1.65"), pis_valor=D("3.35"),
+                         cst_cofins="01", cofins_base=D("203.18"), cofins_aliquota=D("7.6"), cofins_valor=D("15.44"))
+    for tributo in ("pis", "cofins"):
+        g = ND._pis_cofins_da_linha(ln, tributo, {}, crt)
+        assert g == {"cst": "49", "base": D("0"), "aliquota": D("0"), "valor": D("0")}
+        tela = ND._pis_cofins_exibido(ln, tributo, crt)
+        assert tela["cst"] == "49" and tela["valor"] == D("0")
+    normal = ND._pis_cofins_da_linha(ln, "pis", {}, 3)
+    assert normal["cst"] == "01" and normal["valor"] == D("3.35")
+    assert ND._pis_cofins_exibido(ln, "cofins", 3)["valor"] == D("15.44")
+
+
+def _confere_pis_cofins_49(xml):
+    for t in ("PIS", "COFINS"):
+        grupos = xml.split("<" + t + ">")[1:]
+        assert grupos
+        for g in grupos:
+            g = g.split("</" + t + ">")[0]
+            assert "<" + t + "Outr>" in g and "<CST>49</CST>" in g
+            assert "<vBC>0.00</vBC>" in g and "<v" + t + ">0.00</v" + t + ">" in g
+    assert "<vPIS>0.00</vPIS>" in xml and "<vCOFINS>0.00</vCOFINS>" in xml
+
+
 # ---------------------------------------------------------------- nota completa, XSD oficial
 def _empresa_simples(env, regime="simples"):
     env.conn.execute("UPDATE core_company SET regime_tributario=%s, fiscal_emite_nfe=true WHERE id=%s",
@@ -126,6 +152,7 @@ def test_nfe_de_devolucao_de_venda_do_simples_sai_csosn_102_e_valida_no_xsd(make
         assert "<CRT>1</CRT>" in xml and "<CSOSN>102</CSOSN>" in xml
         assert "<ICMS00>" not in xml and "<CST>00</CST>" not in xml.split("<PIS>")[0].split("<ICMS>")[1]
         assert "<vBC>0.00</vBC>" in xml                                   # total do ICMS: 102 não tem base
+        _confere_pis_cofins_49(xml)
 
 
 def test_nfe_de_devolucao_de_compra_do_simples_sai_csosn_900_proporcional_e_valida_no_xsd(make_env, assinador):
@@ -155,3 +182,4 @@ def test_nfe_de_devolucao_de_compra_do_simples_sai_csosn_900_proporcional_e_vali
         assert "<ICMSSN900>" in icms and "<CSOSN>900</CSOSN>" in icms
         assert "<vBC>50.00</vBC>" in icms and "<pICMS>18.00</pICMS>" in icms and "<vICMS>9.00</vICMS>" in icms
         assert "<CST>00</CST>" not in icms
+        _confere_pis_cofins_49(xml)

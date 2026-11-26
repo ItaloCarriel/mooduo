@@ -443,8 +443,8 @@ def montar_nota_da_devolucao(env, movimento_id, **kw):
             ean="".join(c for c in str((prod or {}).get("gtin") or "") if c.isdigit()) or "SEM GTIN",
             desconto=ZERO,
             icms=_icms_da_linha(ln, prod, int(emit.crt), modo),
-            pis=_pis_cofins_da_linha(ln, "pis", prod),
-            cofins=_pis_cofins_da_linha(ln, "cofins", prod),
+            pis=_pis_cofins_da_linha(ln, "pis", prod, int(emit.crt)),
+            cofins=_pis_cofins_da_linha(ln, "cofins", prod, int(emit.crt)),
             ipi=_ipi_da_linha(ln),
             ibscbs=None,
         ))
@@ -563,7 +563,13 @@ def _ipi_da_linha(ln):
             "aliquota": _d(getattr(ln, "ipi_aliquota", 0)), "valor": valor}
 
 
-def _pis_cofins_da_linha(ln, tributo: str, prod: dict) -> dict:
+def _pis_cofins_da_linha(ln, tributo: str, prod: dict, crt: int = 3) -> dict:
+    """PIS/COFINS do item. Emitente do Simples (CRT 1/2/4) não destaca PIS/COFINS na devolução (aprovado pelo Italo,
+    t63u): CST 49 (outras operações de saída), grupo PISOutr/COFINSOutr com vBC, alíquota e valor zerados."""
+    from mooduo.addons.mooduo_catalogo.cst_csosn import grupo_regime
+
+    if grupo_regime(crt) == "simples":
+        return {"cst": "49", "base": ZERO, "aliquota": ZERO, "valor": ZERO}
     cst = str(getattr(ln, f"cst_{tributo}", None) or (prod or {}).get(f"{tributo}_cst_saida") or "01")
     base = _d(getattr(ln, f"{tributo}_base", 0))
     aliq = _d(getattr(ln, f"{tributo}_aliquota", 0))
@@ -667,6 +673,14 @@ def preparar_rascunho(env, dev_id):
         emitido = env["fiscal.emitido"].create({"company_id": env.company_id, **vals})
     VF.apos_emitir(env, dev.id, emitido.id)
     return emitido
+
+def _pis_cofins_exibido(ln, tributo: str, crt: int) -> dict:
+    """O mesmo PIS/COFINS que vai no XML, com valores preenchidos para a tela."""
+    g = _pis_cofins_da_linha(ln, tributo, {}, crt)
+    return {"cst": g["cst"], "base": g.get("base", getattr(ln, f"{tributo}_base", 0)),
+            "aliquota": g.get("aliquota", getattr(ln, f"{tributo}_aliquota", 0)),
+            "valor": g.get("valor", getattr(ln, f"{tributo}_valor", 0))}
+
 
 def _cst_final(ln, prod: dict, crt: int, modo: str) -> str:
     """CST/CSOSN que sai no XML: o mesmo caminho da montagem (regra da devolução + tabela central por CRT)."""
@@ -795,6 +809,7 @@ def quadro_itens_da_devolucao(env, dev_id) -> list[dict]:
         cst_dev = ln.cst_icms
         if crt:
             cst_dev = _cst_final(ln, {}, crt, "compra" if dev.tipo == "devolucao_compra" else "venda")
+        pis_dev, cofins_dev = (_pis_cofins_exibido(ln, t, crt or 3) for t in ("pis", "cofins"))
         total_dev = ln.total if _d(getattr(ln, "total", 0)) else _d(ln.quantidade) * _d(ln.preco_unitario)
         quadro.append({
             "dev": {
@@ -815,12 +830,14 @@ def quadro_itens_da_devolucao(env, dev_id) -> list[dict]:
                 "icms_st_valor_fmt": _fmt_brl(ln.icms_st_valor),
                 "ipi_base_fmt": _fmt_brl(getattr(ln, "ipi_base", 0)),
                 "ipi_valor_fmt": _fmt_brl(ln.ipi_valor),
-                "pis_base_fmt": _fmt_brl(getattr(ln, "pis_base", 0)),
-                "pis_aliquota_fmt": _fmt_aliq(getattr(ln, "pis_aliquota", 0)),
-                "pis_valor_fmt": _fmt_brl(ln.pis_valor),
-                "cofins_base_fmt": _fmt_brl(getattr(ln, "cofins_base", 0)),
-                "cofins_aliquota_fmt": _fmt_aliq(getattr(ln, "cofins_aliquota", 0)),
-                "cofins_valor_fmt": _fmt_brl(ln.cofins_valor),
+                "pis_cst": pis_dev["cst"],
+                "pis_base_fmt": _fmt_brl(pis_dev["base"]),
+                "pis_aliquota_fmt": _fmt_aliq(pis_dev["aliquota"]),
+                "pis_valor_fmt": _fmt_brl(pis_dev["valor"]),
+                "cofins_cst": cofins_dev["cst"],
+                "cofins_base_fmt": _fmt_brl(cofins_dev["base"]),
+                "cofins_aliquota_fmt": _fmt_aliq(cofins_dev["aliquota"]),
+                "cofins_valor_fmt": _fmt_brl(cofins_dev["valor"]),
             },
             "origem": {
                 "chave": chave or "",

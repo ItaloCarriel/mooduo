@@ -50,6 +50,33 @@ def _d(v) -> Decimal:
         return ZERO
 
 
+def _qtd_fisica(env, mov, ln) -> Decimal:
+    """Quantidade no livro de estoque: a da fatura vezes a embalagem da NF-e de entrada, quando houver."""
+    q = _d(ln.quantidade)
+    if q <= 0 or not mov or getattr(mov, 'tipo', None) != 'devolucao_compra' or 'entrada.nota' not in env:
+        return q
+    fatura = env['fin.movimento'].browse([mov.devolucao_de_id]) if mov.devolucao_de_id else None
+    if not fatura:
+        return q
+    nota = None
+    nid = getattr(fatura, 'entrada_nota_id', None)
+    if nid:
+        nota = env['entrada.nota'].browse([nid])
+    if not nota:
+        achadas = env['entrada.nota'].search(Filter.eq('movimento_id', fatura.id), limit=1)
+        nota = achadas[0] if achadas else None
+    if not nota:
+        return q
+    itens = [i for i in env['entrada.item'].search(Filter.eq('nota_id', nota.id), limit=500)
+             if i.produto_id == ln.produto_id]
+    if not itens:
+        return q
+    it = itens[0]
+    if (it.conversao or '') == 'multiplicar' and _d(it.qtd_embalagem) > 0:
+        return (q * _d(it.qtd_embalagem))
+    return q
+
+
 def _tem_estoque(env) -> bool:
     return "estoque.movimento" in env and "estoque.ponto" in env
 
@@ -174,7 +201,7 @@ def _lotes_da_compra(env, fatura, produto_id, ponto_id) -> list[dict]:
 
 def _partes_por_lote(env, mov, ln, sinal, origem, ponto) -> list[dict] | None:
     """Como o produto com controle de lote se reparte: [{lote, validade, fabricacao, quantidade}]. ``None``: sem lote conhecido."""
-    qtd = _d(ln.quantidade)
+    qtd = _qtd_fisica(env, mov, ln)
     if origem == ORIGEM_DEV_VENDA:
         lotes = _lotes_da_baixa(env, mov.devolucao_de_id, ln.produto_id)
     elif origem == ORIGEM_DEV_COMPRA:
@@ -221,7 +248,7 @@ def _criar(env, mov, sinal: int, origem: str, custos: dict | None = None) -> int
             "parceiro_id": mov.parceiro_id, "motivo": {ORIGEM_VENDA: "venda", ORIGEM_COMPRA: "compra"}.get(origem, "devolucao"),
             "criado_em": agora}
         if not _controla_lote(env, ln.produto_id):
-            movs.append({**base, "quantidade": _d(ln.quantidade) * sinal})
+            movs.append({**base, "quantidade": _qtd_fisica(env, mov, ln) * sinal})
             continue
         partes = _partes_por_lote(env, mov, ln, sinal, origem, ponto)
         if partes is None:

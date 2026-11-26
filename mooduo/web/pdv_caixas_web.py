@@ -3,6 +3,8 @@
 * ``/pdv/caixas``: lista e formulário do caixa (número, série da NFC-e, computador, balança, impressoras).
 * ``/pdv/terminais``: os computadores que abriram o PDV, com vincular, desvincular, bloquear e renomear.
 * ``/pdv/terminal/*``: ações do próprio computador e a lista de impressoras do caixa dele (JSON).
+* ``/pdv/impressao/{tipo}/{id}``: texto pronto de uma impressão do PDV e a impressora do caixa para ela (JSON);
+  ``…/pagina`` é a mesma impressão em HTML, para o navegador quando não há impressora ou programa local.
 """
 
 from __future__ import annotations
@@ -11,6 +13,8 @@ import uuid
 
 from fastapi import APIRouter, Form, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+
+from ..addons.mooduo_pos_base import impressao as IMP
 
 from ..addons.mooduo_pos_base import terminal as T
 from ..addons.mooduo_pos_base.models import PROTOCOLOS_BALANCA  # noqa: F401  (registra o PDV base)
@@ -178,3 +182,29 @@ def impressoras(request: Request):
             return JSONResponse({"caixa": None, "impressoras": {}})
         return JSONResponse({"caixa": {"id": str(caixa.id), "nome": caixa.nome, "serie_nfce": caixa.serie_nfce},
                              "impressoras": T.impressoras_do_caixa(env, caixa.id)})
+
+
+def _impressao(request: Request, tipo: str, registro_id: str, fn):
+    env_of, erro, load_context, _render, _toast = _web()
+    ctx = load_context(request)
+    if not ctx.get("company_id"):
+        return JSONResponse({"erro": "Escolha a loja no topo."}, status_code=422)
+    try:
+        with env_of(ctx) as env:
+            return fn(env, tipo, _uuid(registro_id))
+    except (IMP.ImpressaoErro, ValueError) as exc:
+        return JSONResponse({"erro": str(exc)}, status_code=404)
+    except Exception as exc:  # noqa: BLE001
+        return JSONResponse({"erro": erro(exc)}, status_code=500)
+
+
+@router.get("/pdv/impressao/{tipo}/{registro_id}")
+def impressao(request: Request, tipo: str, registro_id: str):
+    """Texto da impressão (cupom, NFC-e, sangria, fechamento…) e a impressora do caixa para o tipo."""
+    return _impressao(request, tipo, registro_id, lambda env, t, i: JSONResponse(IMP.montar(env, t, i)))
+
+
+@router.get("/pdv/impressao/{tipo}/{registro_id}/pagina", response_class=HTMLResponse)
+def impressao_pagina(request: Request, tipo: str, registro_id: str):
+    """A mesma impressão em HTML, para imprimir pelo navegador."""
+    return _impressao(request, tipo, registro_id, lambda env, t, i: HTMLResponse(IMP.pagina_html(env, t, i)))

@@ -30,3 +30,23 @@ Cada caixa (`fin.caixa`) tem:
 Por caixa, uma linha para cada tipo: cupom NFC-e (DANFE), comprovante não fiscal, abertura de caixa, sangria, suprimento, relatório de fechamento, comprovante de cancelamento e relatório gerencial do turno. Cada linha guarda o **nome da impressora no Windows**, o **papel** (80 mm, 58 mm, A4), as **cópias** (1 a 5) e se **imprime sozinho**. Nome vazio = impressora padrão do computador.
 
 O PDV lê a configuração em `GET /pdv/terminal/impressoras` (JSON, do caixa do computador que pede) e na função `terminal.impressora_para(env, caixa_id, tipo)`. O programa local de impressão (`agente_impressao/mooduo_impressora.py`) recebe `impressora` + `texto` em `POST /imprimir`.
+
+## Como cada impressão sai (SM-16)
+O PDV imprime cada tipo na impressora configurada no caixa, pelo **programa local de impressão** (`agente_impressao/mooduo_impressora.py`, escutando em `http://127.0.0.1:9911` no PC do caixa).
+
+1. A tela pede ao servidor `GET /pdv/impressao/<tipo>/<id>`: volta o **texto pronto** na largura do papel (48 colunas em 80 mm, 32 em 58 mm, 80 em A4) e a impressora, cópias e *imprime sozinho* do tipo (`mooduo_pos_base/impressao.py`, função `montar`).
+2. `static/pdv_impressao.js` manda o texto ao programa (`POST /imprimir`), uma vez por cópia. O programa converte para CP850 e envia RAW ao spooler do Windows, com corte no fim.
+3. **Sem impressora com nome para o tipo, ou com o programa fechado ou com erro**, sai pelo navegador: a própria tela do cupom (`window.print()`) ou a página `GET /pdv/impressao/<tipo>/<id>/pagina`, na impressora padrão do Windows. Para não abrir o diálogo, abra o Chrome com `--kiosk-printing`. Quando o programa falha, a tela mostra o motivo.
+4. *Imprime sozinho* desligado: nada sai automaticamente; o botão **Imprimir** continua imprimindo.
+
+| Tipo | Quando sai | Registro |
+|---|---|---|
+| `nfce` | Ao finalizar a venda com NFC-e autorizada (ou em contingência) e no botão Imprimir do cupom. DANFE NFC-e resumido com chave, protocolo e **QR Code ESC/POS** (`GS ( k`) no próprio texto. | venda |
+| `comprovante` | Mesmo momento, quando a venda não tem NFC-e autorizada. Sem linha própria, NFC-e e comprovante usam a configuração um do outro. | venda |
+| `abertura` | Ao abrir o caixa (`/pdv?imprimir=abertura:<sessão>`). | sessão |
+| `sangria` / `suprimento` | Ao registrar (`/pdv/caixa/<id>?imprimir=sangria:<movimento>`). | movimento do caixa |
+| `cancelamento` | Ao cancelar a venda. | venda |
+| `fechamento` | Ao fechar o caixa: resumo do turno e conferência por forma (sistema, contado, diferença). | sessão |
+| `relatorio` | Botão **Imprimir relatório do turno** na tela de fechamento (leitura X: não fecha nada). | sessão |
+
+O pedido de impressão automática vai na URL (`?imprimir=<tipo>:<id>`); o script tira o pedido do histórico para recarregar a página não reimprimir. O QR Code só sai em impressora com comando ESC/POS de QR (Epson, Elgin, Bematech e Daruma atuais); na impressão pelo navegador ele vira imagem.

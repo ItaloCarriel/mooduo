@@ -115,7 +115,7 @@
                 <field name="usa_requisicao" />
                 <field name="dia_pagamento" />
               </group>
-              <group name="fin_contas" string="Contas">
+              <group name="fin_contas" string="Contas" groups="mooduo_financeiro.group_contabilidade">
                 <field name="conta_recebimento_id" />
                 <field name="conta_pagamento_id" />
               </group>
@@ -142,18 +142,6 @@
                 <field name="cartao_codigo_barras" class="mono" />
                 <field name="administradora" />
                 <field name="dia_vencimento" />
-              </group>
-            </group>
-            <group name="mov_banco" string="Conta bancária" collapsible="1" collapsed="1">
-              <group name="mov_banco_a">
-                <field name="banco" />
-                <field name="agencia" class="mono" />
-                <field name="conta" class="mono" />
-                <field name="digitos" class="mono" />
-                <field name="documento_favorecido" widget="digits" class="mono" />
-              </group>
-              <group name="mov_banco_b">
-                <field name="favorecido_proprio" />
               </group>
             </group>
             <group name="avalista" string="Avalista" collapsible="1" collapsed="1">
@@ -366,7 +354,8 @@
                 </field>
               </group>
             </group>
-            <group name="lig_conta" string="Conta bancária" collapsible="1" collapsed="1">
+            <!-- Conta bancária: só esta grade (os campos soltos antigos saíram da ficha; migração 0010 copiou os dados). -->
+            <group name="lig_conta" string="Contas bancárias" collapsible="1" collapsed="1">
               <group name="lig_conta_a">
                 <field name="contas_bancarias_ids">
                   <list>
@@ -375,6 +364,7 @@
                     <field name="conta" />
                     <field name="digitos" />
                     <field name="documento_favorecido" />
+                    <field name="favorecido_proprio" />
                   </list>
                 </field>
               </group>
@@ -478,7 +468,7 @@
                 <field name="dia_vencimento" />
                 <field name="senha_venda_prazo" />
               </group>
-              <group name="pj_fin_contas" string="Contas">
+              <group name="pj_fin_contas" string="Contas" groups="mooduo_financeiro.group_contabilidade">
                 <field name="conta_recebimento_id" />
                 <field name="conta_pagamento_id" />
               </group>
@@ -496,18 +486,6 @@
                 <field name="carencia_dias" />
                 <field name="dias_atualizar_cadastro" />
                 <field name="exigir_placa_venda" />
-              </group>
-            </group>
-            <group name="out_banco" string="Conta bancária" collapsible="1" collapsed="1">
-              <group name="out_banco_a">
-                <field name="banco" />
-                <field name="agencia" class="mono" />
-                <field name="conta" class="mono" />
-                <field name="digitos" class="mono" />
-                <field name="documento_favorecido" widget="digits" class="mono" />
-              </group>
-              <group name="out_banco_b">
-                <field name="favorecido_proprio" />
               </group>
             </group>
           </page>
@@ -626,13 +604,16 @@
                 </field>
               </group>
             </group>
-            <group name="pj_lig_conta" string="Conta bancária" collapsible="1" collapsed="1">
+            <group name="pj_lig_conta" string="Contas bancárias" collapsible="1" collapsed="1">
               <group name="pj_lig_conta_a">
                 <field name="contas_bancarias_ids">
                   <list>
                     <field name="banco" />
                     <field name="agencia" />
                     <field name="conta" />
+                    <field name="digitos" />
+                    <field name="documento_favorecido" />
+                    <field name="favorecido_proprio" />
                   </list>
                 </field>
               </group>

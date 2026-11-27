@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import logging
 import uuid
 import xml.etree.ElementTree as ET
 from decimal import Decimal, InvalidOperation
@@ -18,6 +19,8 @@ from typing import Any
 from ..orm import Filter, fields as F
 from ..orm.safe_api import parse_domain
 from ..orm.safe_eval import _PLAIN, SandboxError, safe_eval
+
+log = logging.getLogger("mooduo.web.renderer")
 
 SYNC_FIELDS = {"sync_status", "version", "local_updated_at", "cloud_synced_at", "hlc", "local_created_at"}
 
@@ -156,23 +159,37 @@ def eval_attr(el: ET.Element, attr: str, values: dict) -> bool:
 # Como o ``groups=`` do Odoo: o elemento só existe para quem é do grupo. Vale em form, lista, kanban e busca, e
 # o campo que sai da tela também não é gravado pelo formulário (o valor do banco fica como está).
 #   groups="base.group_system" (ou "admin"): só administradores;
-#   groups="base.group_no_one" (ou "dev"): só no modo desenvolvedor (a baratinha), para campos técnicos.
+#   groups="base.group_no_one" (ou "dev"): só no modo desenvolvedor (a baratinha), para campos técnicos;
+#   groups="mooduo_financeiro.group_contabilidade" (ou "contabil"): só o grupo de acesso Financeiro › Contabilidade
+#   (e o administrador), para a parte contábil: contas contábeis, diário e a aba Contabilizações.
 # Vários grupos separados por vírgula: basta ser de um deles.
 GRUPOS_ADMIN = frozenset({"admin", "base.group_system", "base.group_erp_manager"})
 GRUPOS_DEV = frozenset({"dev", "base.group_no_one"})
+GRUPOS_CONTABIL = frozenset({"contabil", "mooduo_financeiro.group_contabilidade"})
+
+
+def _e_contabil(env) -> bool:
+    from ..addons.mooduo_settings.acesso_padrao import GRUPO_CONTABILIDADE
+
+    try:
+        return bool(env.acesso.tem_grupo(*GRUPO_CONTABILIDADE))
+    except Exception:  # noqa: BLE001 — sem a conferência de acesso (banco antigo): a tela fica como era
+        log.warning("grupo contábil não conferido", exc_info=True)
+        return True
 
 
 def perfil_do_env(env) -> dict:
-    """{"admin": bool, "dev": bool} de quem usa a tela. Sem usuário (sistema, testes): vê tudo."""
+    """{"admin", "dev", "contabil"} de quem usa a tela. Sem usuário (sistema, testes): vê tudo."""
     cache = getattr(env, "_perfil_visao", None)
     if cache is not None:
         return cache
     if getattr(env, "user_id", None) is None:
-        perfil = {"admin": True, "dev": True}
+        perfil = {"admin": True, "dev": True, "contabil": True}
     else:
         r = env.conn.execute("SELECT is_admin, is_developer AND developer_mode FROM core_user WHERE id = %s",
                              (env.user_id,)).fetchone()
-        perfil = {"admin": bool(r and r[0]), "dev": bool(r and r[1])}
+        admin = bool(r and r[0])
+        perfil = {"admin": admin, "dev": bool(r and r[1]), "contabil": admin or _e_contabil(env)}
     try:
         env._perfil_visao = perfil
     except AttributeError:          # env sem atributos livres: só não guarda
@@ -184,7 +201,8 @@ def tem_grupos(spec: str | None, perfil: dict) -> bool:
     nomes = [t.strip() for t in (spec or "").split(",") if t.strip()]
     if not nomes:
         return True
-    return any((n in GRUPOS_ADMIN and perfil.get("admin")) or (n in GRUPOS_DEV and perfil.get("dev")) for n in nomes)
+    return any((n in GRUPOS_ADMIN and perfil.get("admin")) or (n in GRUPOS_DEV and perfil.get("dev"))
+               or (n in GRUPOS_CONTABIL and perfil.get("contabil")) for n in nomes)
 
 
 def podar_grupos(root: ET.Element, perfil: dict) -> ET.Element:

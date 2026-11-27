@@ -120,12 +120,13 @@ def test_fatura_sem_comissao_repetida_e_filtros_de_situacao_separados():
 
 
 def test_menu_esconde_tabelas_de_referencia_de_quem_nao_administra():
-    from mooduo.web.app import MENUS_SO_ADMIN_APP, _filtrar_menus_admin
+    from mooduo.web.app import MENUS_CONTABEIS, MENUS_SO_ADMIN_APP, _filtrar_menus_admin
 
     menus = [("Clientes", "/clientes"), ("Tabelas", [("Países", "/clientes/paises"), ("Grupos", "/clientes/grupos")]),
              ("Só admin", [("Cidades", "/clientes/cidades?app=contatos")])]
     assert _filtrar_menus_admin(menus) == [("Clientes", "/clientes"), ("Tabelas", [("Grupos", "/clientes/grupos")])]
-    assert "/financeiro/regras-contabeis" in MENUS_SO_ADMIN_APP
+    assert "/catalogo/ncm" in MENUS_SO_ADMIN_APP
+    assert "/financeiro/regras-contabeis" in MENUS_CONTABEIS          # contábil: vale o grupo Contabilidade (fase 2)
 
 
 @pytest.fixture()

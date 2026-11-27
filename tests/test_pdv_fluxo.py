@@ -7,6 +7,7 @@ desconto é trocada por monkeypatch: o ambiente de teste não tem um operador co
 
 from __future__ import annotations
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import uuid
 from decimal import Decimal
 
@@ -350,7 +351,7 @@ def test_tela_do_caixa_e_fechamento_abrem(make_env, monkeypatch):
     from mooduo.web.app import app
 
     with TestClient(app) as c:
-        c.post("/login", data={"login": "admin", "senha": "19980618"})
+        c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         r = c.get("/pdv")
         assert r.status_code == 200 and "PDV Varejo" in r.text
         r = c.get(f"/pdv/caixa/{uuid.uuid4()}")

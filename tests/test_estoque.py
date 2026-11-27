@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 from decimal import Decimal as D
 
 import pytest
@@ -83,7 +84,7 @@ def test_telas_do_estoque_e_lancamento_pela_web():
     from mooduo.web.app import app
 
     with TestClient(app) as c:
-        c.post("/login", data={"login": "admin", "senha": "19980618"})
+        c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         r = c.get("/estoque")
         assert r.status_code == 200 and "Estoque" in r.text
         assert c.get("/estoque/movimentos").status_code == 200

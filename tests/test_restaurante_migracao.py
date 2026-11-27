@@ -1,5 +1,6 @@
 """Migração de mesa: mover, juntar, trocar, trocar de lugar e dividir a conta."""
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 from decimal import Decimal as D
 
 import pytest
@@ -111,7 +112,7 @@ def test_telas_de_mover():
     from mooduo.web.app import app
 
     with TestClient(app) as c:
-        c.post("/login", data={"login": "admin", "senha": "19980618"})
+        c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         c.post("/restaurante/mapa/gerar", data={"quantidade": 2, "prefixo": "ZM", "lugares": 2, "por_fileira": 2, "area": "", "nova_area": ""})
         h = c.get("/restaurante/mapa").text
         assert "/mover" in h

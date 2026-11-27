@@ -4,6 +4,7 @@ O ADN aqui é um dublê (o contrato vem do swagger oficial do ADN Contribuinte):
 
 from __future__ import annotations
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import base64
 import gzip
 from types import SimpleNamespace
@@ -129,7 +130,7 @@ def test_tela_do_portal_responde():
     from mooduo.web.app import app
 
     with TestClient(app) as c:
-        c.post("/login", data={"login": "admin", "senha": "19980618"})
+        c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         assert c.get("/fiscal/nfse-portal").status_code == 200
 
 

@@ -1,13 +1,16 @@
 {% extends "base.html" %}
 {% block title %}PDV Varejo{% endblock %}
 {% block content %}
+{# caixa deste computador: o botão de entrar fica no topo, como a ação principal da tela #}
+{% set meu = (caixas|selectattr('id', 'equalto', terminal.caixa_id|string)|first) if (terminal and terminal.caixa_id and caixas) else None %}
 <div class="o-control-panel">
   <div class="o-cp-left">{{ ui.breadcrumbs([('PDV Varejo', None)]) }}</div>
+  <div class="o-cp-right">{% if meu and meu.aberta %}<a class="o-btn o-btn-primary" href="/pdv/caixa/{{ meu.id }}">Entrar no caixa</a>{% endif %}</div>
 </div>
 <div class="o-content">
   {% if sem_empresa %}
   <p class="o-banner o-banner-warn">Escolha a loja no topo. O caixa vende por uma empresa.</p>
-  {% else %}{% if terminal %}{% include "_pdv_terminal.html" %}{% endif %}
+  {% else %}{% if terminal and not (terminal.ativo and terminal.caixa_id) %}{% include "_pdv_terminal.html" %}{% endif %}
   {% if not caixas and not (terminal and terminal.ativo) %}
   <h1>Abrir o primeiro caixa</h1>
   <p class="o-muted">O caixa é o terminal desta loja. Quem entrar depois opera este mesmo caixa.</p>
@@ -18,7 +21,6 @@
     <button class="o-btn o-btn-primary" type="submit">Abrir caixa</button>
   </form>
   {% elif caixas %}
-  <h1>Caixas desta loja</h1>
   <div class="o-kanban">
     {% for c in caixas %}
     <article class="o-kanban-record">
@@ -28,6 +30,7 @@
         {% if c.aberta %}
         <p>Aberto. Fundo de troco R$ {{ c.fundo }}.</p>
         <span class="o-badge o-badge-ok">Caixa aberto</span>
+        <p><a class="o-btn o-btn-primary" href="/pdv/caixa/{{ c.id }}">Entrar no caixa</a></p>
         {% else %}
         <form method="post" action="/pdv/abrir">
           <input type="hidden" name="caixa_id" value="{{ c.id }}">

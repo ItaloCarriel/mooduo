@@ -924,6 +924,7 @@ APPS: list[dict] = [
     {"key": "pdv", "name": "PDV Varejo", "href": "/pdv", "module": "mooduo_pos_retail",
      "prefixes": ("/pdv",), "menus": [
          ("Caixa", "/pdv"),
+         ("Controle de caixa", "/pdv/controle"),
          ("Cadastros", [("Caixas", "/pdv/caixas"), ("Computadores", "/pdv/terminais")])]},
     {"key": "restaurante", "name": "Restaurante", "href": "/restaurante", "module": "mooduo_pos_restaurant",
      "prefixes": ("/restaurante",), "menus": [
@@ -1832,7 +1833,7 @@ app.include_router(_pdv_router)
 ROTAS_SOB_DEMANDA = {
     "mooduo_service": ["servico_web", "aprovacao_web", "agenda_web", "execucao_web", "api_servicos", "mensagens_web", "acesso_web"],
     "mooduo_pos_restaurant": ["restaurante_web"],
-    "mooduo_pos_retail": ["pdv_web", "pdv_caixas_web"],
+    "mooduo_pos_retail": ["pdv_web", "pdv_caixas_web", "caixa_controle_web"],
     "mooduo_frete": ["frete_web"],
     "mooduo_estoque": ["estoque_web"],
     "mooduo_petshop": ["petshop_web"],                       # telas de pacotes: as genéricas (records); o guarda vale pelo prefixo /petshop

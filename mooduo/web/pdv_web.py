@@ -54,11 +54,9 @@ def _dinheiro(texto: str) -> Decimal:
 
 
 def _abrir(env, caixa, valor, usuario_id):
-    sessao = env["fin.sessao_caixa"].create({
-        "caixa_id": caixa.id, "fundo_troco": valor, "aberta_por": usuario_id})
-    env["fin.movimento_caixa"].create({
-        "sessao_id": sessao.id, "tipo": "abertura", "valor": valor, "usuario_id": usuario_id})
-    return sessao
+    from ..addons.mooduo_pos_base import caixa as C
+
+    return C.abrir(env, caixa.id, valor, usuario_id)
 
 
 def _ponto(env):
@@ -71,7 +69,11 @@ def _ponto(env):
 def _caixas(env) -> list[dict]:
     abertas = {s.caixa_id: s for s in env["fin.sessao_caixa"].search(Filter.eq("estado", "aberta"))}
     linhas = []
+    from ..addons.mooduo_pos_base import caixa as C
+
     for c in env["fin.caixa"].search(Filter.eq("ativo", True), order="codigo, nome"):
+        if not C.capacidades(c)["vende"]:
+            continue                          # caixa de recebimento/comandas abre em PDV › Controle de caixa
         s = abertas.get(c.id)
         linhas.append({
             "id": str(c.id), "codigo": c.codigo, "nome": c.nome, "numero": c.numero, "serie": c.serie_nfce,

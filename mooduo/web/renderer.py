@@ -152,6 +152,54 @@ def eval_attr(el: ET.Element, attr: str, values: dict) -> bool:
         return False
 
 
+# --------------------------------------------------------------------------- grupos (quem vê cada elemento)
+# Como o ``groups=`` do Odoo: o elemento só existe para quem é do grupo. Vale em form, lista, kanban e busca, e
+# o campo que sai da tela também não é gravado pelo formulário (o valor do banco fica como está).
+#   groups="base.group_system" (ou "admin"): só administradores;
+#   groups="base.group_no_one" (ou "dev"): só no modo desenvolvedor (a baratinha), para campos técnicos.
+# Vários grupos separados por vírgula: basta ser de um deles.
+GRUPOS_ADMIN = frozenset({"admin", "base.group_system", "base.group_erp_manager"})
+GRUPOS_DEV = frozenset({"dev", "base.group_no_one"})
+
+
+def perfil_do_env(env) -> dict:
+    """{"admin": bool, "dev": bool} de quem usa a tela. Sem usuário (sistema, testes): vê tudo."""
+    cache = getattr(env, "_perfil_visao", None)
+    if cache is not None:
+        return cache
+    if getattr(env, "user_id", None) is None:
+        perfil = {"admin": True, "dev": True}
+    else:
+        r = env.conn.execute("SELECT is_admin, is_developer AND developer_mode FROM core_user WHERE id = %s",
+                             (env.user_id,)).fetchone()
+        perfil = {"admin": bool(r and r[0]), "dev": bool(r and r[1])}
+    try:
+        env._perfil_visao = perfil
+    except AttributeError:          # env sem atributos livres: só não guarda
+        pass
+    return perfil
+
+
+def tem_grupos(spec: str | None, perfil: dict) -> bool:
+    nomes = [t.strip() for t in (spec or "").split(",") if t.strip()]
+    if not nomes:
+        return True
+    return any((n in GRUPOS_ADMIN and perfil.get("admin")) or (n in GRUPOS_DEV and perfil.get("dev")) for n in nomes)
+
+
+def podar_grupos(root: ET.Element, perfil: dict) -> ET.Element:
+    """Tira da arquitetura os elementos cujo ``groups`` a pessoa não tem (no lugar; ``resolve`` devolve uma cópia nova)."""
+    for pai in list(root.iter()):
+        for filho in list(pai):
+            if isinstance(filho.tag, str) and filho.get("groups") and not tem_grupos(filho.get("groups"), perfil):
+                pai.remove(filho)
+    return root
+
+
+# Widgets que só dizem "de qual empresa é". Quem trabalha com uma empresa só não precisa da coluna.
+WIDGETS_EMPRESA = frozenset({"company_label", "company_tag"})
+
+
 def filtro_empresa(f, comodel_cls, company_id, env):
     """Campo com check_company: só oferece o que a gravação aceita (compartilhado ou da empresa do registro).
 
@@ -773,8 +821,14 @@ class ListHelper(ViewHelper):
     parents: set = set()
     depth: dict = {}  # nível de cada registro na árvore (empresas: matriz › filiais)
 
+    def uma_empresa(self) -> bool:
+        """A pessoa só tem acesso a uma empresa: "Empresa" na lista e no cartão não diz nada a ela."""
+        return len(self.names or {}) <= 1
+
     def columns(self, root: ET.Element) -> list[ET.Element]:
-        return [c for c in root if c.tag == "field" and c.get("invisible") not in ("1", "True")]
+        mono = self.uma_empresa()
+        return [c for c in root if c.tag == "field" and c.get("invisible") not in ("1", "True")
+                and not (mono and c.get("widget") in WIDGETS_EMPRESA)]
 
     def label(self, el) -> str:
         return el.get("string") or self.f(el.get("name")).string
@@ -786,6 +840,12 @@ class ListHelper(ViewHelper):
     def card(self, root: ET.Element) -> list[ET.Element]:
         t = root.find("./templates/t")
         base = t if t is not None else root
+        if self.uma_empresa():
+            for foot in base.iter("footer"):
+                for c in list(foot):
+                    if c.get("widget") in WIDGETS_EMPRESA:
+                        foot.remove(c)
+            return [c for c in base if c.get("widget") not in WIDGETS_EMPRESA]
         return [c for c in base]
 
     def has_avatar(self, root) -> bool:
@@ -831,6 +891,15 @@ class SearchSpec:
                 for g in el:
                     if g.tag == "filter" and g.get("group_by"):
                         self.groups[g.get("group_by")] = g.get("string") or g.get("group_by")
+
+    def sem_empresa(self) -> None:
+        """Com uma empresa só, os filtros "Desta empresa"/"Compartilhados" e o agrupamento por empresa não separam nada."""
+        for k in [k for k, (_g, _l, dom) in self.filters.items() if any(
+                isinstance(c, (list, tuple)) and c and c[0] == "company_id" for c in (dom or []))]:
+            self.filters.pop(k)
+            if k in self.padroes:
+                self.padroes.remove(k)
+        self.groups.pop("empresa", None)
 
     def text_domain(self, q: str):
         if not q or not self.text_fields:

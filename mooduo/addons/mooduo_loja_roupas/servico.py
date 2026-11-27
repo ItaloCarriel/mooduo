@@ -14,6 +14,8 @@ from . import models as _loja  # noqa: F401  (registra os modelos)
 from .models import codigo_sku
 
 ZERO = Decimal("0")
+# Do modelo para o produto de cada variação nova (mesmos nomes de campo do Cadastro de Produto).
+CAMPOS_HERDADOS = ("categoria_id", "ncm_id", "grupo_tributacao_id")
 
 
 class LojaErro(ValueError):
@@ -56,8 +58,8 @@ def gerar_variacoes(env, modelo_id, *, cores=None, tamanhos=None, estoque_minimo
     """Cria, na empresa ativa, uma variação para cada cor × tamanho da grade do modelo que ainda não existe.
 
     Cada variação nova ganha um ``core.produto`` da empresa com SKU ``REFERENCIA-COR-TAMANHO`` (único na empresa: se o
-    código já está em uso, recebe ``-2``, ``-3``…), o nome, o preço, a categoria e o NCM do modelo, e o estoque mínimo
-    informado (ou o sugerido no modelo). Repetir não duplica: o que já existe volta em ``existentes``.
+    código já está em uso, recebe ``-2``, ``-3``…), o nome, o preço, a categoria, o NCM e o grupo de tributação do
+    modelo (que traz CFOP, CST e PIS/COFINS da NFC-e), e o estoque mínimo informado (ou o sugerido no modelo). Repetir não duplica: o que já existe volta em ``existentes``.
 
     ``cores``/``tamanhos`` limitam a geração a parte da grade. Devolve ``{"criadas": [...], "existentes": [...]}``.
     """
@@ -89,9 +91,11 @@ def gerar_variacoes(env, modelo_id, *, cores=None, tamanhos=None, estoque_minimo
             sku = _sku_livre(env, f"{modelo.referencia}-{chave[0]}-{chave[1]}")
             vals = {"company_id": env.company_id, "sku": sku, "nome": f"{modelo.nome} {cor} {tam}",
                     "preco_base": Decimal(str(modelo.preco_base or 0)), "estoque_minimo": minimo}
-            for campo in ("categoria_id", "ncm_id"):
+            for campo in CAMPOS_HERDADOS:
                 if getattr(modelo, campo):
                     vals[campo] = getattr(modelo, campo)
+            # O grupo entra pelo mesmo campo do Cadastro de Produto: o hook do catálogo (produto_vals_hook) copia dele
+            # CFOP, CST/CSOSN (alinhado ao regime da empresa), PIS/COFINS e IBS/CBS. Sem grupo, vale a do NCM.
             produto = env["core.produto"].create(vals)
             criadas.append(env["loja.variacao"].create({
                 "company_id": env.company_id, "modelo_id": modelo.id, "produto_id": produto.id,

@@ -1,7 +1,7 @@
 """Loja de roupas — modelo (produto-pai), grade de cores e tamanhos e variações.
 
-* ``loja.modelo``: cadastro compartilhável (como as tabelas do catálogo). Guarda a categoria e o NCM do catálogo, que
-  cada variação herda no produto dela.
+* ``loja.modelo``: cadastro compartilhável (como as tabelas do catálogo). Guarda a categoria, o NCM e o grupo de
+  tributação do catálogo, que cada variação herda no produto dela (o grupo traz CFOP, CST e PIS/COFINS da NFC-e).
 * ``loja.grade``: linhas do modelo (``_embedded``) com os tamanhos e as cores permitidos; viajam no evento do modelo.
 * ``loja.variacao``: modelo + cor + tamanho, sempre da empresa. Aponta para um ``core.produto`` próprio (SKU e estoque
   mínimo dele). O saldo é a soma de ``estoque.movimento`` do produto, o mesmo livro da entrada e do PDV.
@@ -75,7 +75,13 @@ class Modelo(_Sincronizado):
                              help="Abre o SKU das variações: referência-cor-tamanho (ex.: CAMBAS-AZUL-P).")
     categoria_id = fields.Many2one("catalogo.categoria", "Categoria", check_company=True)
     ncm_id = fields.Many2one("fiscal.ncm", "NCM", check_company=True,
-                             help="Vai para o produto de cada variação; a tributação vem do NCM, como no catálogo.")
+                             help="Vai para o produto de cada variação. Sem grupo de tributação, a tributação vem do NCM.")
+    grupo_tributacao_id = fields.Many2one(
+        "fiscal.grupo_tributacao", "Grupo de tributação", check_company=True,
+        domain=[{"ou": [["uf", "vazio", None], ["uf", "=", "$uf_empresa"]]},
+                {"ou": [["regime", "vazio", None], ["regime", "=", "$regime_grupo"]]}],
+        help="Vai para o produto de cada variação nova e preenche CFOP, CST/CSOSN, PIS/COFINS e IBS/CBS, "
+             "como no Cadastro de Produto. Sem ele a NFC-e da variação depende da tributação do NCM.")
     preco_base = fields.Numeric("Preço de varejo", digits=(14, 2), default=Decimal("0"))
     estoque_minimo = fields.Numeric("Estoque mínimo sugerido", digits=(14, 3), default=Decimal("0"),
                                     help="Valor inicial do estoque mínimo de cada variação nova. Depois, cada uma tem o seu.")

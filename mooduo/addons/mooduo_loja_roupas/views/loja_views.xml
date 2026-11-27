@@ -24,6 +24,7 @@
             <field name="referencia" placeholder="Ex.: CAMBAS"/>
             <field name="categoria_id"/>
             <field name="ncm_id"/>
+            <field name="grupo_tributacao_id"/>
           </group>
           <group name="valores" string="Preço e estoque">
             <field name="preco_base"/>

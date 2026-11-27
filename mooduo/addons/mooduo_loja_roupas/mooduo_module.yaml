@@ -1,6 +1,6 @@
 name: mooduo_loja_roupas
 display_name: "Loja de roupas"
-version: "0.1.0"
+version: "0.2.0"
 mooduo_api: ">=0.1,<1.0"
 license: "Proprietary"
 author: "Mooduo"

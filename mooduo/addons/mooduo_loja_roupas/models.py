@@ -152,6 +152,34 @@ class Variacao(_Sincronizado):
                                  help="Produto do catálogo desta variação: SKU, preço, estoque mínimo e estoque.")
     cor = fields.Char("Cor", required=True)
     tamanho = fields.Char("Tamanho", required=True)
+    # Leitura das telas (sem coluna, não viajam no evento): SKU e mínimo vêm do produto; saldo, dos movimentos de estoque.
+    sku = fields.Char("SKU", compute=lambda v: v._do_estoque("sku"))
+    estoque_minimo = fields.Numeric("Estoque mínimo", digits=(14, 3), compute=lambda v: v._do_estoque("estoque_minimo"))
+    saldo = fields.Numeric("Saldo", digits=(14, 3), compute=lambda v: v._do_estoque("saldo"))
+
+    def _load_extras_de_verdade(self, rows: list[dict]) -> None:
+        self._carregar_estoque(rows)              # uma consulta para a página inteira, não uma por linha
+        super()._load_extras_de_verdade(rows)
+
+    def _do_estoque(self, campo: str):
+        self._carregar_estoque(self._records)
+        return self._records[0].get(campo)
+
+    def _carregar_estoque(self, rows: list[dict]) -> None:
+        falta = [r for r in rows if r.get("produto_id") and "saldo" not in r]
+        if not falta:
+            return
+        from .servico import ZERO, _saldos
+
+        ids = list({r["produto_id"] for r in falta})
+        produtos = {pid: (sku, minimo) for pid, sku, minimo in self.env.conn.execute(
+            "SELECT id, sku, estoque_minimo FROM core_produto WHERE id = ANY(%s::uuid[])", ([str(i) for i in ids],))}
+        saldos = _saldos(self.env, ids) if self.env.company_id else {}
+        for r in falta:
+            sku, minimo = produtos.get(r["produto_id"], (None, None))
+            r["sku"] = sku
+            r["estoque_minimo"] = Decimal(str(minimo)) if minimo is not None else ZERO
+            r["saldo"] = saldos.get(r["produto_id"], ZERO)
 
     @computed("cor", "tamanho")
     def _compute_display_name(self):

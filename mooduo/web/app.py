@@ -966,9 +966,10 @@ APPS: list[dict] = [
                             ("Regras contábeis", "/financeiro/regras-contabeis")])]},
     {"key": "site", "name": "Site", "href": "/site", "module": "mooduo_website",
      "prefixes": ("/site", "/s"), "menus": [("Meu site", "/site"), ("Mensagens", "/site/envios")]},
-    # Loja de roupas: só para empresa do segmento vestuário (MODULOS_DO_SEGMENTO). Ainda sem telas: aparece como "Em breve".
-    {"key": "loja_roupas", "name": "Loja de roupas", "module": "mooduo_loja_roupas",
-     "prefixes": ("/loja-roupas",), "menus": []},
+    # Loja de roupas: só para empresa do segmento vestuário (MODULOS_DO_SEGMENTO).
+    {"key": "loja_roupas", "name": "Loja de roupas", "href": "/loja-roupas/modelos", "module": "mooduo_loja_roupas",
+     "prefixes": ("/loja-roupas",), "menus": [("Modelos", "/loja-roupas/modelos"), ("Variações", "/loja-roupas/variacoes"),
+                                              ("Estoque", "/loja-roupas/estoque")]},
     {"key": "apps", "name": "Apps", "href": "/modulos", "module": "mooduo_core",
      "prefixes": ("/modulos",), "menus": [("Módulos", "/modulos"), ("Técnico", "/configuracoes/tecnico/modelos")]},
     # Como Definições do Odoo: poucos itens na barra; o resto abre em lista sob o item.
@@ -1829,6 +1830,7 @@ ROTAS_SOB_DEMANDA = {
     "mooduo_estoque": ["estoque_web"],
     "mooduo_petshop": ["petshop_web"],                       # telas de pacotes: as genéricas (records); o guarda vale pelo prefixo /petshop
     "mooduo_website": ["site_web"],
+    "mooduo_loja_roupas": ["loja_web"],                     # guarda de instalação e de segmento (MODULOS_DO_SEGMENTO)
 }
 _rotas_carregadas: set[str] = set()
 _modulos_ativos: set[str] | None = None            # None: sem banco para consultar, tudo vale (ferramentas, documentação)

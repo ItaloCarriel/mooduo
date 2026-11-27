@@ -537,7 +537,14 @@ MENUS_SO_ADMIN_APP = frozenset({
     "/clientes/paises", "/clientes/estados", "/clientes/cidades", "/clientes/classes-fiscais",
     "/catalogo/ncm", "/catalogo/cest", "/catalogo/grupos-tributacao", "/catalogo/tipos-produto",
     "/entrada/tabelas/cfops", "/entrada/tabelas/cfop",
-    "/financeiro/diarios", "/financeiro/regras-contabeis",
+})
+# A parte contábil do Financeiro: só para o grupo Financeiro › Contabilidade (e o administrador). Endereço completo,
+# porque "Comissões a faturar" usa a mesma lista de itens de diário com outro filtro e continua para todos.
+MENUS_CONTABEIS = frozenset({
+    "/financeiro/movimentos?f=lancamentos", "/financeiro/lancamentos",
+    "/financeiro/relatorios/dre", "/financeiro/relatorios/balanco", "/financeiro/relatorios/balancete",
+    "/financeiro/relatorios/razao",
+    "/financeiro/grupos", "/financeiro/diarios", "/financeiro/contas", "/financeiro/regras-contabeis",
 })
 
 
@@ -545,33 +552,43 @@ def _href_base(href: str) -> str:
     return href.split("?", 1)[0]
 
 
-def _filtrar_menus_admin(itens: list) -> list:
+def _so_admin(href: str) -> bool:
+    return _href_base(href) in MENUS_SO_ADMIN_APP
+
+
+def _filtrar_menus_admin(itens: list, tirar=_so_admin) -> list:
     saida = []
     for label, href in itens:
         if isinstance(href, (list, tuple)):
-            sub = [(sl, sh) for sl, sh in href if not (isinstance(sh, str) and _href_base(sh) in MENUS_SO_ADMIN_APP)]
+            sub = [(sl, sh) for sl, sh in href if not (isinstance(sh, str) and tirar(sh))]
             if sub:
                 saida.append((label, sub))
-        elif not (isinstance(href, str) and _href_base(href) in MENUS_SO_ADMIN_APP):
+        elif not (isinstance(href, str) and tirar(href)):
             saida.append((label, href))
     return saida
 
 
 def _menus_do_perfil(ctx: dict, app: dict) -> list:
-    """Menu do app sem as tabelas de administração para quem não administra o sistema nem o aplicativo."""
+    """Menu do app sem as tabelas de administração (para quem não administra o sistema nem o aplicativo) e sem a
+    parte contábil (para quem não é do grupo Financeiro › Contabilidade)."""
     menus = app["menus"]
     if ctx["user"].get("is_admin"):
         return menus
-    if _filtrar_menus_admin(menus) == list(menus):
+    def _contabil(h):
+        return h in MENUS_CONTABEIS
+
+    if _filtrar_menus_admin(menus) == list(menus) and _filtrar_menus_admin(menus, _contabil) == list(menus):
         return menus
     try:
+        from ..addons.mooduo_settings.acesso_padrao import GRUPO_CONTABILIDADE
+
         with env_of(ctx) as env:
-            if env.acesso.tem_grupo(app["key"], "Administrador"):
-                return menus
+            admin_app = env.acesso.tem_grupo(app["key"], "Administrador")
+            contabil = env.acesso.tem_grupo(*GRUPO_CONTABILIDADE)
     except Exception:  # noqa: BLE001 — banco sem as tabelas de acesso: o menu fica como o app definiu
         log.exception("menus do perfil")
         return menus
-    return _filtrar_menus_admin(menus)
+    return _filtrar_menus_admin(menus, lambda h: (not admin_app and _so_admin(h)) or (not contabil and _contabil(h)))
 
 
 def _aplicar_menu(itens: list, regras: dict, prefixo: str = "") -> list:

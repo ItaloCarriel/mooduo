@@ -495,15 +495,29 @@ def encargos_de_atraso(env, parcela, data=None, saldo=None) -> dict:
     return {**zero, "multa": multa, "juros": juros, "total": multa + juros}
 
 
-def conta_da_multa_recebida(env):
-    """Conta da multa por atraso recebida: a da regra ``multa_recebida`` (multa ativa); sem ela, a dos juros."""
+def _conta_da_regra(env, codigo: str, lado: str):
+    """Conta de um lado da regra contábil da empresa; sem a regra gravada, a conta padrão dela pelo código do plano."""
     try:
         from mooduo.addons.mooduo_financeiro import regras_contabeis as R
 
-        conta = R.conta_da_regra(env, "multa_recebida", "credito")
-    except Exception:  # noqa: BLE001
-        conta = None
-    return conta or conta_padrao_da_diferenca(env, True, True)
+        conta = R.conta_da_regra(env, codigo, lado)
+        if conta is None:
+            padrao = next((r for r in R.REGRAS if r.codigo == codigo), None)
+            if padrao is not None:
+                conta = R.conta_por_codigo(env, padrao.credito if lado == "credito" else padrao.debito)
+        return conta or None
+    except Exception:  # noqa: BLE001 — sem o módulo financeiro ou sem as tabelas de regra
+        return None
+
+
+def conta_dos_juros_recebidos(env):
+    """Conta dos juros por atraso recebidos: a das Configurações › Financeiro; sem ela, a da regra ``juros_recebidos``."""
+    return conta_padrao_da_diferenca(env, True, True) or _conta_da_regra(env, "juros_recebidos", "credito")
+
+
+def conta_da_multa_recebida(env):
+    """Conta da multa por atraso recebida: a da regra ``multa_recebida`` (multa ativa); sem ela, a dos juros."""
+    return _conta_da_regra(env, "multa_recebida", "credito") or conta_dos_juros_recebidos(env)
 
 
 def boleto_da_parcela(env, parcela_id) -> dict:
@@ -598,7 +612,7 @@ def pagar_ou_receber(env, linha_id, diario_id, data=None, valor=None, diferenca=
     nome = mov.nome or ""
     encargos_linhas = []
     if juros:
-        conta_j = conta_padrao_da_diferenca(env, True, True)
+        conta_j = conta_dos_juros_recebidos(env)
         if not conta_j:
             raise FaturaErro("Defina a conta de juros recebidos em Configurações › Financeiro.")
         encargos_linhas.append({"tipo_linha": "lancamento", "conta_id": conta_j.id, "parceiro_id": ln.parceiro_id,

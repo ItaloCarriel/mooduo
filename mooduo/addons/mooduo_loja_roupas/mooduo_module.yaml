@@ -1,0 +1,36 @@
+name: mooduo_loja_roupas
+display_name: "Loja de roupas"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
+license: "Proprietary"
+author: "Mooduo"
+category: "Vendas"
+summary: "Loja de roupas: modelo (produto-pai), grade de cores e tamanhos e variações com SKU, estoque e estoque mínimo próprios. Instale para usar."
+application: true
+countries: [br]
+runtime: node_first        # o saldo da variação vem dos movimentos de estoque do balcão (mooduo_entrada)
+depends: [mooduo_core, mooduo_sync, mooduo_settings, mooduo_catalogo, mooduo_entrada]
+auto_install: false
+on_demand: true
+models:
+  - loja.modelo
+  - loja.grade
+  - loja.variacao
+multi_company:
+  transactional_models: [loja.variacao]
+  shared_models_allowed: [loja.modelo]      # o modelo pode valer para o grupo; variação, SKU e estoque são da empresa
+  company_field: company_id
+sync:
+  contract_version: 1
+  publish:
+    - loja.modelo.criado@v1
+    - loja.modelo.alterado@v1
+    - loja.modelo.arquivado@v1
+    - loja.variacao.criado@v1
+    - loja.variacao.alterado@v1
+    - loja.variacao.arquivado@v1
+    # a grade (cores e tamanhos) vai dentro do evento do modelo (linhas _embedded)
+    # o produto de cada variação publica core.produto.criado/alterado (mooduo_core)
+  conflict_policy:
+    loja.modelo: cloud_wins_audited
+    loja.variacao: cloud_wins_audited

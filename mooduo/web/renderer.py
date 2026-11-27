@@ -499,7 +499,10 @@ class FormHelper(ViewHelper):
                 raw = form.get(name)
                 raw = raw.strip() if isinstance(raw, str) else raw
                 if raw in (None, ""):
-                    vals[name] = None
+                    padrao = getattr(f, "default", None)
+                    # select com valor padrão (ex.: farmaco = nenhum, atividade na EFD = 1) nunca fica vazio: a coluna é
+                    # NOT NULL e o formulário parcial (ou o select que a tela não mostrou) gravaria NULL
+                    vals[name] = padrao if isinstance(f, F.Selection) and padrao not in (None, "") and not callable(padrao) else None
                 elif isinstance(f, F.Monetary) or (isinstance(f, F.Numeric) and name.startswith("preco")):
                     vals[name] = parse_money(raw)
                 elif isinstance(f, F.Many2one):

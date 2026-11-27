@@ -18,13 +18,13 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Protocol
 
 from lxml import etree
 
 from ..nucleo import assinatura, roteamento, xsd
-from ..nucleo.erros import ErroConfiguracao, ErroRejeicao, ErroTransporte
+from ..nucleo.erros import ErroConfiguracao, ErroRejeicao
 from ..nucleo.matriz import pacote_vigente
 from ..nucleo.transporte import ClienteSoap
 from . import builder, validator

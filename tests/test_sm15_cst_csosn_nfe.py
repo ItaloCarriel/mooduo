@@ -158,7 +158,6 @@ def test_nfe_de_devolucao_de_venda_do_simples_sai_csosn_102_e_valida_no_xsd(make
 def test_nfe_de_devolucao_de_compra_do_simples_sai_csosn_900_proporcional_e_valida_no_xsd(make_env, assinador):
     from mooduo.addons.mooduo_fiscal_br.emissor.nucleo import xsd
     from tests.test_devolucao_modulos import _compra_com_credito
-    from tests.test_fiscal_faturamento import preparar
 
     xsd._schema.cache_clear()
     if xsd.faltando("nfe"):

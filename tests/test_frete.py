@@ -8,7 +8,6 @@ import datetime as dt
 from decimal import Decimal as D
 
 import pytest
-from lxml import etree
 
 from mooduo.addons.mooduo_fiscal_br import servico as FS
 from mooduo.addons.mooduo_fiscal_br.emissor.mdfe import builder as B
@@ -124,7 +123,7 @@ def test_veiculo_de_terceiro_exige_proprietario_e_rntrc(make_env):
 
 
 def test_documento_do_fiscal_preenche_chave_valor_peso_e_municipio(make_env):
-    xml = (f'<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe"><NFe><infNFe><dest><enderDest><cMun>1200401</cMun>'
+    xml = ('<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe"><NFe><infNFe><dest><enderDest><cMun>1200401</cMun>'
            '<xMun>Rio Branco</xMun></enderDest></dest><total><ICMSTot><vNF>321.50</vNF></ICMSTot></total>'
            '<transp><vol><pesoB>10.5</pesoB></vol><vol><pesoB>4.5</pesoB></vol></transp></infNFe></NFe></nfeProc>')
     with make_env("A") as env:
@@ -294,7 +293,6 @@ def _ficha_pronta(env):
 
     ped, fat = _fatura(env)
     env.conn.execute("UPDATE core_company SET fiscal_emite_cte=true WHERE id=%s", (env.company_id,))
-    ac = env["clientes.cidade"].search(Filter.eq("codigo_ibge", "1200401"), limit=1)
     dest = env["core.parceiro"].create({
         "nome": "Destinatario AC", "cpf_cnpj": "11222333000181", "tipo_pessoa": "juridica", "inscricao_estadual": "123456",
         "estado": "AC", "municipio_ibge": "1200401", "logradouro": "RUA C", "numero": "9", "bairro": "CENTRO",

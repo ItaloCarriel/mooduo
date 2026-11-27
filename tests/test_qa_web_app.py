@@ -6,7 +6,6 @@ tests/qa_helpers.py). Relay e banco fora do ar são simulados (monkeypatch). Cas
 
 from __future__ import annotations
 
-import threading
 import uuid
 from decimal import Decimal as D
 from types import SimpleNamespace as NS

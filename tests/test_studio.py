@@ -592,7 +592,7 @@ def test_many2many_tags_na_lista_no_formulario_e_na_grade(make_env):
             ListHelper(env, type(marca), names={}, active_company="")))
         assert "o-m2m-tag" in lista and "TAG-1" in lista
 
-        base = f"x_marcadores.0."
+        base = "x_marcadores.0."
         igual = Enviado({base + "id": str(marca.id), base + "x_name": "Linha", base + "x_produtos": [str(p1.id)]})
         assert G.commands(igual) == []
         troca = Enviado({base + "id": str(marca.id), base + "x_name": "Linha",

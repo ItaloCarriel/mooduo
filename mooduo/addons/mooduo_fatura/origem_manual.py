@@ -15,14 +15,13 @@ Regras da SEFAZ para finNFe=4 (devolução), avaliadas contra o XSD PL_010h:
 from __future__ import annotations
 
 import datetime as dt
-import re
 from decimal import ROUND_HALF_UP, Decimal
 
 from mooduo.orm import Filter
 
 from .devolucao import TIPO_DEVOLUCAO, _d, chave_da_original
 from .nfe_devolucao import (
-    ZERO, CENT, chave_nfe_valida, montar_infcpl, _fmt_brl, _fmt_aliq, _fmt_qtd,
+    ZERO, CENT, chave_nfe_valida, montar_infcpl, _fmt_brl, _fmt_aliq,
 )
 
 MOD_REFNF = frozenset({"01", "1", "02", "2"})

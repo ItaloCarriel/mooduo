@@ -6,7 +6,6 @@ Só administradores entram; cada mudança fica na auditoria do Studio.
 
 from __future__ import annotations
 
-import json
 import uuid
 
 from fastapi import APIRouter, Request

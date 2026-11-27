@@ -9,7 +9,6 @@ from fastapi.testclient import TestClient
 
 from mooduo.addons.mooduo_pos_base import impressao as IMP
 from mooduo.addons.mooduo_pos_retail import servico as S
-from mooduo.orm import Filter
 from mooduo.web.app import app
 
 from .test_pdv_caixas_web import _empresa_do_admin, _entrar, _limpar

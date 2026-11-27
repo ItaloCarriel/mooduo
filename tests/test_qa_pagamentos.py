@@ -17,8 +17,8 @@ from mooduo.addons.mooduo_fatura import servico as F
 from mooduo.orm import Filter
 from tests.qa_helpers import empresa_isolada, env_commit  # noqa: F401  (fixture)
 from tests.test_entrada import _fornecedor, _produto
-from tests.test_fatura import _cliente, _fatura_a_receber, _partidas
-from tests.test_qa_lancamentos import _contra, _lancamento, _por_conta, _venda
+from tests.test_fatura import _fatura_a_receber, _partidas
+from tests.test_qa_lancamentos import _contra, _por_conta, _venda
 
 
 def _compra_lancada(env, preco="200", qtd="1", sku="QA-PG"):

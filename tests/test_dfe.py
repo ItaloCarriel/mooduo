@@ -260,7 +260,6 @@ def test_documentos_de_uma_empresa_nao_aparecem_em_outra(make_env, companies):
         assert len(docs(env)) == 0
         assert env.conn.execute("SELECT count(*) FROM dfe_documento").fetchone()[0] == 0   # RLS do banco
         assert n_a == 1
-        from mooduo.orm import AccessError
 
         with pytest.raises(Exception):  # SQL escrito à mão também não grava na outra empresa
             env.conn.execute("INSERT INTO dfe_erro (id, company_id, etapa, mensagem) VALUES (gen_random_uuid(), %s, 'x', 'y')",
@@ -527,7 +526,6 @@ def test_tela_de_notas_recebidas(web, conn, companies):
         assert "FORNECEDOR LTDA" in t and "R$ 150,50" in t and "Autorizada" in t and "data-href" in t
         assert "FORNECEDOR" in web.get("/dfe?q=fornecedor").text
         assert "Nenhum documento encontrado" in web.get("/dfe?q=nao-existe").text
-        rid = conn.execute("SELECT id FROM dfe_documento WHERE chave=%s", (chave(42),)).fetchone() or None
     finally:
         with db.env_transaction(conn, user_id=None, company_id=companies["A"], company_ids=[companies["A"]]) as env:
             env.conn.execute("DELETE FROM dfe_documento WHERE nsu = '000000000000042'")

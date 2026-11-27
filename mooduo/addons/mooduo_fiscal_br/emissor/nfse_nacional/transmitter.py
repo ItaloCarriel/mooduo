@@ -17,7 +17,6 @@ import datetime as dt
 import gzip
 import json
 import logging
-import re
 from dataclasses import dataclass
 
 from lxml import etree

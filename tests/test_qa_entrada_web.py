@@ -19,7 +19,7 @@ from mooduo.addons.mooduo_entrada.models import ESTADOS_NOTA
 from mooduo.addons.mooduo_dfe.sefaz import resposta
 from mooduo.orm import Filter
 from tests.qa_helpers import empresa_isolada, env_commit, web_qa  # noqa: F401  (fixtures)
-from tests.test_dfe import chave as chave_n, res_nfe
+from tests.test_dfe import res_nfe
 from tests.test_qa_entrada_financeiro import DUP2, ITENS_1000, nfe
 
 CHAVE_W = "35260912345678000195550010000077771000012345"

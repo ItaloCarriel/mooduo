@@ -525,7 +525,6 @@ def montar_nota_do_pdv(env, venda_id, *, serie: int = 1, numero: int | None = No
         raise DadoFiscalAusente("A NFC-e sai de uma venda paga. Finalize a venda no caixa primeiro.")
     linhas = _linhas_do_pdv(env, venda)
     pags = [dict(p._records[0]) for p in env["pos.pagamento"].search(Filter.eq("venda_id", venda["id"]), order="criado_em", limit=50)]
-    formas = {p["id"]: p for p in pags}
     pagamentos, troco = [], ZERO
     for p in pags:
         tipo = _reg(env, "pgto.forma", p["forma_id"]).get("tipo")

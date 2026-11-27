@@ -5,6 +5,9 @@ import io
 
 import pytest
 
+from mooduo.addons.mooduo_petshop import models as PS
+from mooduo.orm import Filter
+
 
 def _cpf_novo() -> str:
     """CPF com dígitos verificadores, diferente a cada execução (o banco de testes já tem CPFs de exemplo)."""
@@ -24,8 +27,6 @@ def _cpf_novo() -> str:
 CPF_TESTE = _cpf_novo()
 CPF_FMT = f"{CPF_TESTE[:3]}.{CPF_TESTE[3:6]}.{CPF_TESTE[6:9]}-{CPF_TESTE[9:]}"
 
-from mooduo.orm import Filter
-from mooduo.addons.mooduo_petshop import models as PS
 
 
 def _pet(env, nome="Mel"):

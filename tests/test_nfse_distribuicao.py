@@ -71,7 +71,7 @@ def _preparar(env, monkeypatch, itens):
 def test_importa_nfse_do_portal_cancela_e_nao_repete(make_env, monkeypatch):
     with make_env("A") as env:
         cnpj = "".join(ch for ch in env.company.cnpj if ch.isalnum())
-        c1, c2, ev = "A" * 50, "B" * 50, "C" * 50
+        c1, c2 = "A" * 50, "B" * 50
         itens = [
             _item(5, c1, "NFSE", _xml(c1, cnpj)),
             _item(6, c2, "NFSE", _xml(c2, "99888777000166")),               # empresa é a tomadora: não é emissão dela

@@ -15,7 +15,7 @@ import pytest
 from mooduo.addons.mooduo_studio import actions as A
 from mooduo.addons.mooduo_studio import automacao as AU
 from mooduo.addons.mooduo_studio import models as S
-from mooduo.orm import AccessError, Environment, Filter, registry
+from mooduo.orm import AccessError, Environment, registry
 
 
 @pytest.fixture(autouse=True)

@@ -12,7 +12,6 @@ import datetime as dt
 import uuid
 from decimal import ROUND_HALF_UP, Decimal
 
-from mooduo import clock
 from mooduo.orm import Filter, Model
 
 from ..mooduo_financeiro import regras_contabeis as regras

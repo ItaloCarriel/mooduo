@@ -16,7 +16,6 @@ import pytest
 
 from mooduo.addons.mooduo_fiscal_br import servico as FS
 from mooduo.addons.mooduo_fiscal_br.emissor.nucleo.erros import ErroFiscal
-from mooduo.addons.mooduo_frete import ciot as CI
 from mooduo.addons.mooduo_frete import servico as FR
 from mooduo.orm import Filter
 

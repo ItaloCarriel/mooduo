@@ -58,7 +58,7 @@ def test_rotas_financeiras_exigem_login():
 
 
 def test_painel_deve_mostrar_contas_a_pagar_e_a_receber_da_empresa(web_qa):
-    d = _fatura(web_qa.empresa.id, "150", "W-PAINEL")
+    _fatura(web_qa.empresa.id, "150", "W-PAINEL")
     r = web_qa.get("/financeiro/painel")
     assert r.status_code == 200 and "150,00" in r.text
 
@@ -207,7 +207,7 @@ def test_boleto_pdf_deve_ser_baixado_inline_e_404_quando_nao_existe(web_qa):
 
 
 def test_boleto_de_linha_sem_parcela_deve_redirecionar(web_qa):
-    d = _fatura(web_qa.empresa.id, "150", "W-BOL4")
+    _fatura(web_qa.empresa.id, "150", "W-BOL4")
     r = web_qa.get(f"/financeiro/lancamentos/{uuid.uuid4()}/boleto", follow_redirects=False)
     assert r.status_code == 303
     r = web_qa.post(f"/financeiro/lancamentos/{uuid.uuid4()}/boleto", data={"boleto_codigo": "1"}, follow_redirects=False)

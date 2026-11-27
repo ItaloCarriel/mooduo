@@ -164,7 +164,9 @@ def tipos_do_segmento(segmento: str | None) -> list[str]:
 def tipos_da_empresa(env) -> list[str]:
     seg = None
     if env.company_id:
-        row = env.conn.execute("SELECT segmento FROM core_company WHERE id = %s", (env.company_id,)).fetchone()
+        # o ramo de atividade (varejo.oficina, varejo.petshop...) manda; sem ramo, o segmento
+        row = env.conn.execute("SELECT coalesce(nullif(atividade, ''), segmento) FROM core_company WHERE id = %s",
+                               (env.company_id,)).fetchone()
         seg = row[0] if row else None
     return tipos_do_segmento(seg)
 

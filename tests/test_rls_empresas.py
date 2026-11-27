@@ -17,6 +17,7 @@ SEM_RLS_DE_PROPOSITO = {
     "sync_node_company": "define as empresas do nó antes de qualquer contexto",
     "studio_cron": "o agendador lê as ações de todas as empresas e abre um env por empresa",
     "site_endereco": "o site público acha a empresa pelo endereço antes de saber qual é",
+    "core_company_module": "a guarda das rotas lê os módulos da empresa ativa antes de abrir o contexto dela (como core_company)",
 }
 
 NOVAS = {

@@ -21,7 +21,7 @@ from ..orm.domain import Raw
 from ..orm.safe_api import parse_domain
 from .app import (PAGE_SIZE, company_label, company_setting, env_of, friendly_error, load_context, neighbours,
                   only_digits, pick_view, plural, record_log, render, templates, toast, url_with)
-from .renderer import FormHelper, ListHelper, SearchSpec, image_type, nested_fields
+from .renderer import FormHelper, ListHelper, SearchSpec, image_type, nested_fields, perfil_do_env, podar_grupos
 from . import busca_avancada as BUSCA
 
 router = APIRouter()
@@ -813,6 +813,12 @@ def _app_icon(cfg: dict, model: str) -> Markup:
 
 # --------------------------------------------------------------------------- lista
 # app -> modelo -> ajustes da lista padrão (título, botão Novo e domínio). O pet shop usa a lista padrão com ?app=petshop.
+
+def _visao(env, model: str, vtype: str, **kw):
+    """``views.resolve`` já sem o que a pessoa não deve ver (``groups=``: administrador, modo desenvolvedor)."""
+    root, prim, exts = V.resolve(env.conn, model, vtype, **kw)
+    return podar_grupos(root, perfil_do_env(env)), prim, exts
+
 LISTAS_POR_APP: dict = {}
 
 
@@ -836,12 +842,14 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
                 return RedirectResponse(f"{cfg['base']}?{padrao}&pd=1", status_code=303)
         cls = registry.get(model)
         if request.method == "GET" and not any(k in request.query_params for k in ("f", "q", "s", "c", "g", "pd")):
-            raiz_busca, _bp, _be = V.resolve(env.conn, model, "search")
+            raiz_busca, _bp, _be = _visao(env, model, "search")
             padroes = SearchSpec(raiz_busca, cls).padroes
             if padroes:                                            # filtro padrão da visão de busca (default="1")
                 return RedirectResponse(f"{cfg['base']}?" + "&".join(f"f={k}" for k in padroes) + "&pd=1", status_code=303)
-        search_root, _p, _e = V.resolve(env.conn, model, "search")
+        search_root, _p, _e = _visao(env, model, "search")
         spec = SearchSpec(search_root, cls)
+        if len(ctx["companies"]) <= 1 and not getattr(cls, "_company_shareable", False):
+            spec.sem_empresa()
         BUSCA.completar_campos(env, spec, model)
         dom = spec.filter_domain(env, f)
         if cfg.get("active_field") and "arquivados" not in f:
@@ -900,8 +908,8 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
         else:
             offset = max(0, min(offset, max(total - 1, 0)))
             recs = M.search(dom, limit=PAGE_SIZE, offset=offset)
-        list_root, _lp, _le = V.resolve(env.conn, model, "list")
-        kanban_root, _p, _e = V.resolve(env.conn, model, "kanban")
+        list_root, _lp, _le = _visao(env, model, "list")
+        kanban_root, _p, _e = _visao(env, model, "kanban")
         from . import devtools
 
         dev = devtools.contexto(model, view=_lp, vtype="list", exts=_le, conn=env.conn)
@@ -1026,7 +1034,7 @@ def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None
     cfg = config_for(model)
     cls = registry.get(model)
     names = {c["id"]: c["nome"] for c in ctx["companies"]}
-    root, _p, _e = V.resolve(env.conn, model, "form", xml_id=xml_id)
+    root, _p, _e = _visao(env, model, "form", xml_id=xml_id)
     if form_action is None:
         form_action = (cfg["base"] if rec is None else f"{cfg['base']}/{rec.id}") + app_qs
     row = dict(rec._records[0]) if rec else dict(defaults or {})
@@ -1210,7 +1218,7 @@ async def form_create(request: Request, model: str):
         files = await _files(form)
         xml_id, tipo, action = _pessoa_tela(request, model)
         with env_of(ctx) as env:
-            root, _p, _e = V.resolve(env.conn, model, "form", xml_id=xml_id)
+            root, _p, _e = _visao(env, model, "form", xml_id=xml_id)
             R = FormHelper(env, registry.get(model), root, row={}, submitted=None, names={}, active_company="")
             vals = R.parse(form, files)
             if tipo:
@@ -1269,7 +1277,7 @@ async def form_save(request: Request, model: str, rid: uuid.UUID):
             if not rec:
                 raise AccessError(f"{cfg['one']} inacessível")
             xml_id, _tipo, action = _pessoa_tela(request, model, rec)
-            root, _p, _e = V.resolve(env.conn, model, "form", xml_id=xml_id)
+            root, _p, _e = _visao(env, model, "form", xml_id=xml_id)
             R = FormHelper(env, registry.get(model), root, row=dict(rec._records[0]), submitted=None, names={},
                            active_company="")
             vals = R.parse(form, files)

@@ -202,7 +202,6 @@
       <field name="tara"/>
       <field name="cap_kg"/>
       <field name="proprio"/>
-      <field name="ativo"/>
     </list>
   </view>
   <view id="mooduo_frete.veiculo_search" model="frete.veiculo" type="search" priority="10">
@@ -236,7 +235,6 @@
       <field name="nome" widget="link"/>
       <field name="cpf"/>
       <field name="telefone"/>
-      <field name="ativo"/>
     </list>
   </view>
   <view id="mooduo_frete.condutor_search" model="frete.condutor" type="search" priority="10">

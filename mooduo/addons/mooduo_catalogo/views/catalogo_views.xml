@@ -204,7 +204,7 @@
                 </list>
               </field>
             </group>
-            <group name="trib_combustivel" string="Monofásico e combustível" collapsible="1" collapsed="1">
+            <group name="trib_combustivel" string="Monofásico e combustível" collapsible="1" collapsed="1" invisible="not combustivel">
               <group name="trib_comb_a">
                 <field name="combustivel_ad_rem_icms_retido" />
                 <field name="biodiesel_percentual" />
@@ -358,8 +358,8 @@
             </group>
             <group name="op_paf" string="Caixa (PAF) e curva ABC" collapsible="1" collapsed="1">
               <group name="op_paf_a">
-                <field name="ippt" />
-                <field name="iat" />
+                <field name="ippt" groups="base.group_no_one" />
+                <field name="iat" groups="base.group_no_one" />
                 <field name="situacao_abc" />
               </group>
             </group>
@@ -416,7 +416,7 @@
                 <field name="preco_alterado_em" />
               </group>
               <group name="ro_estoque" string="Datas">
-                <field name="estoque_importado_em" />
+                <field name="estoque_importado_em" groups="base.group_no_one" />
                 <field name="inativo_desde" invisible="not inativo" readonly="1" />
               </group>
             </group>
@@ -760,6 +760,14 @@
     <search string="Buscar…">
       <field name="nome"/>
       <field name="ibs_cbs_classe_tributaria"/>
+      <filter name="padrao" string="Padrão" domain='[["padrao", "=", true]]'/>
+      <separator/>
+      <filter name="simples" string="Simples Nacional" domain='[["regime", "=", "simples"]]'/>
+      <filter name="normal" string="Presumido / Real" domain='[["regime", "=", "normal"]]'/>
+      <group>
+        <filter name="g_regime" string="Regime" group_by="regime"/>
+        <filter name="g_cst" string="CST IBS/CBS" group_by="ibs_cbs_cst"/>
+      </group>
     </search>
   </view>
 
@@ -876,6 +884,22 @@
         <field name="codigo_fornecedor"/>
         <field name="referencia_fornecedor"/>
       </field>
+      <!-- QA 27/11: filtros do dia a dia do cadastro e agrupamentos por classificação. -->
+      <filter name="na_nuvem" position="after">
+        <separator/>
+        <filter name="em_promocao" string="Em promoção" domain='[["em_promocao", "=", true]]'/>
+        <separator/>
+        <filter name="sem_gtin" string="Sem código de barras" domain='[["gtin", "vazio", null]]'/>
+        <filter name="sem_ncm" string="Sem NCM" domain='[["ncm_id", "vazio", null]]'/>
+        <filter name="sem_categoria" string="Sem categoria" domain='[["categoria_id", "vazio", null]]'/>
+        <separator/>
+        <filter name="inativos" string="Inativos (fora do caixa)" domain='[["ativo", "=", false]]'/>
+      </filter>
+      <filter name="empresa" position="before">
+        <filter name="g_categoria" string="Categoria" group_by="categoria_id"/>
+        <filter name="g_marca" string="Marca" group_by="marca_id"/>
+        <filter name="g_fabricante" string="Fabricante" group_by="fabricante_id"/>
+      </filter>
     </data>
   </view>
   <view id="mooduo_catalogo.categoria_search" model="catalogo.categoria" type="search" priority="10">
@@ -985,12 +1009,8 @@
     <list string="Tipos de produto">
       <field name="codigo"/>
       <field name="nome" widget="link"/>
-      <field name="conta_despesa_id"/>
       <field name="conta_receita_id"/>
       <field name="conta_cmv_id"/>
-      <field name="conta_estoque_id"/>
-      <field name="conta_devolucao_venda_id"/>
-      <field name="conta_devolucao_compra_id"/>
       <field name="company_id" string="Empresa" widget="company_label"/>
     </list>
   </view>

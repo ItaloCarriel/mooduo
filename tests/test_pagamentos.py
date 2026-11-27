@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import datetime as dt
 from decimal import Decimal as D
 
@@ -53,7 +54,7 @@ def test_telas_de_pagamentos_do_administrador():
     from mooduo.web.app import app
 
     with TestClient(app) as web:
-        web.post("/login", data={"login": "admin", "senha": "19980618"})
+        web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         for base in ("/configuracoes/formas-pagamento", "/configuracoes/condicoes-pagamento"):
             assert web.get(base).status_code == 200, base
             assert web.get(base + "/novo").status_code == 200, base

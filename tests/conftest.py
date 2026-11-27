@@ -43,6 +43,11 @@ os.environ.setdefault("MOODUO_CLOUD_DB_USER", "mooduo_cloud_test")
 os.environ["MOODUO_SEED_DEMO"] = "1"
 os.environ["MOODUO_RELAY_INTERVAL_SECONDS"] = "0"
 os.environ["MOODUO_SCHEDULER_INTERVAL_SECONDS"] = "0"
+# Senha do Administrador só dos testes: descartável, nova a cada sessão (ou MOODUO_TEST_ADMIN_PASSWORD).
+# O seed lê MOODUO_ADMIN_PASSWORD; os testes usam ``from mooduo.seed import ADMIN_PASSWORD``.
+import secrets  # noqa: E402
+
+os.environ["MOODUO_ADMIN_PASSWORD"] = os.environ.get("MOODUO_TEST_ADMIN_PASSWORD") or "teste-" + secrets.token_urlsafe(12)
 # Logs dos testes numa pasta temporária (não suja ./logs do projeto)
 import tempfile  # noqa: E402
 

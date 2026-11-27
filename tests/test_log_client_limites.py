@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import pytest
 from fastapi.testclient import TestClient
 
@@ -34,7 +35,7 @@ def test_sem_login_aceita_a_tela_de_erro_e_depois_limita(web, logs_web):
 
 
 def test_logado_tem_limite_proprio_maior(web, logs_web):
-    assert web.post("/login", data={"login": "admin", "senha": "19980618"}).status_code in (200, 303)
+    assert web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code in (200, 303)
     for _ in range(logs_web.MAX_PER_MIN_SEM_LOGIN + 1):
         assert web.post("/api/log/client", json=ERRO).status_code == 200
 

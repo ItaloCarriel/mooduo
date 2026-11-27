@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import datetime as dt
 
 from mooduo.addons.mooduo_settings import sequencia as S
@@ -138,7 +139,7 @@ def test_botao_faturas_do_pedido_abre_a_fatura(conn, companies):
         pid, mid, cid, prid = str(ped.id), str(mov.id), str(cli.id), str(prod.id)
     try:
         with TestClient(app) as web:
-            web.post("/login", data={"login": "admin", "senha": "19980618"})
+            web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
             assert 'href="/vendas/' + pid + '/faturas"' in web.get(f"/vendas/{pid}").text
             r = web.get(f"/vendas/{pid}/faturas", follow_redirects=False)
             assert r.status_code == 303 and r.headers["location"] == f"/financeiro/movimentos/{mid}"

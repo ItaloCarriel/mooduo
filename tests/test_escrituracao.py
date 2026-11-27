@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 from datetime import date
 
 import pytest
@@ -197,7 +198,7 @@ def test_telas_do_sped_e_download_respondem():
     from mooduo.web.app import app
 
     with TestClient(app) as c:
-        c.post("/login", data={"login": "admin", "senha": "19980618"})
+        c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         for url in ("/fiscal/sped", "/fiscal/sped/geracoes", "/fiscal/sped/geracoes?view=kanban",
                     "/fiscal/sped/contabilistas", "/fiscal/sped/contabilistas/novo"):
             assert c.get(url).status_code == 200, url

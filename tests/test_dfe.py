@@ -3,6 +3,7 @@ isolamento entre empresas, certificado A1 e manifestação assinada."""
 
 from __future__ import annotations
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import base64
 import contextlib
 import datetime as dt
@@ -367,7 +368,7 @@ def test_remover_certificado_e_trocar_so_a_senha(make_env, tmp_path):
 
 
 def test_tela_da_empresa_tem_a_aba_do_certificado(web):
-    web.post("/login", data={"login": "admin", "senha": "19980618"})
+    web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
     r = web.get("/configuracoes/empresas")
     assert r.status_code == 200
     from mooduo import db

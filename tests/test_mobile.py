@@ -1,5 +1,6 @@
 """Celular: o menu do app vira gaveta e as listas viram kanban (ou cartões) — nunca tabela."""
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import pytest
 from fastapi.testclient import TestClient
 
@@ -9,7 +10,7 @@ def web():
     from mooduo.web.app import app
 
     with TestClient(app) as c:
-        c.post("/login", data={"login": "admin", "senha": "19980618"})
+        c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         yield c
 
 

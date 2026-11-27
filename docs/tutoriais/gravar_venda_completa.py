@@ -7,6 +7,7 @@ Grava um vídeo WebM com legendas. Uso (servidor de desenvolvimento em http://12
 
 from __future__ import annotations
 
+import os
 import pathlib
 import re
 import shutil
@@ -15,7 +16,7 @@ from playwright.sync_api import Page, sync_playwright
 
 BASE = "http://127.0.0.1:8180"
 USUARIO = "admin"
-SENHA = "19980618"
+SENHA = os.environ.get("MOODUO_ADMIN_PASSWORD", "")  # a mesma do .env; nunca escreva a senha aqui
 CLIENTE = "JUSSARA"
 PRODUTO = "COMPPLET MIX PET A-Z 60"
 REF = "DEMO TUTORIAL VENDA"

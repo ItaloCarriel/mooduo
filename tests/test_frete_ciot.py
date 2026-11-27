@@ -3,6 +3,7 @@ pode usar a API direta e o ciclo declarar -> encerrar/cancelar. A ANTT é simula
 
 from __future__ import annotations
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import datetime as dt
 import json
 from decimal import Decimal as D
@@ -285,7 +286,7 @@ def test_rota_de_preenchimento_e_o_script_carregado():
     from mooduo.web.app import app
 
     with TestClient(app) as c:
-        c.post("/login", data={"login": "admin", "senha": "19980618"})
+        c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         r = c.post("/frete/api/preencher", json={"modelo": "frete.viagem", "campo": "tp_emit", "valor": "1", "atuais": {}})
         assert r.status_code == 200 and r.json()["preencher"]["tp_transp"]["valor"] == "1"
         assert c.post("/frete/api/preencher", json={"modelo": "outro.modelo", "campo": "x", "valor": "1"}).json() == {"preencher": {}}

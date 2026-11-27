@@ -1,4 +1,5 @@
 """Site: entrada inválida no editor/prévia/mídia não vira 500, e o formulário público só aceita formulário publicado."""
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import json
 import re
 import shutil
@@ -45,7 +46,7 @@ def cliente(site_a):
     from mooduo.web.app import app
 
     with TestClient(app, raise_server_exceptions=False) as c:
-        c.post("/login", data={"login": "admin", "senha": "19980618"})
+        c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         yield c
 
 

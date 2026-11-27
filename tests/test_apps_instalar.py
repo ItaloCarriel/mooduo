@@ -1,5 +1,6 @@
 """Apps como no Odoo: módulo sob demanda só existe depois de instalado; instalar traz as dependências; desinstalar guarda os dados."""
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import pytest
 
 from mooduo import db
@@ -56,7 +57,7 @@ def test_rotas_do_modulo_so_respondem_se_instalado():
     from mooduo.web import app as W
 
     with TestClient(W.app) as c:
-        c.post("/login", data={"login": "admin", "senha": "19980618"})
+        c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         assert c.get("/restaurante/painel").status_code == 200
         antes = set(W._modulos_ativos or set())
         try:
@@ -72,7 +73,7 @@ def test_tela_de_apps_mostra_instalar_e_desinstalar():
     from mooduo.web import app as W
 
     with TestClient(W.app) as c:
-        c.post("/login", data={"login": "admin", "senha": "19980618"})
+        c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         h = c.get("/modulos?q=restaurante").text
         assert "/modulos/mooduo_pos_restaurant/desinstalar" in h            # instalado e sob demanda: dá para desinstalar
         antes = set(W._modulos_ativos or set())

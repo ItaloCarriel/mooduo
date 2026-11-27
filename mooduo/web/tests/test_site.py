@@ -1,5 +1,6 @@
 """Site da empresa: modelo, blocos, publicação, isolamento e a página pública."""
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import json
 import uuid
 
@@ -159,7 +160,7 @@ def test_pagina_publica_formulario_e_editor(make_env):
             assert cliente.get(f"/s/{sub}/nao-existe").status_code == 404
             css = cliente.get("/static/site.css")
             assert "max-width: 720px" in css.text
-            cliente.post("/login", data={"login": "admin", "senha": "19980618"})
+            cliente.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
             tela = cliente.get("/site")
             assert tela.status_code == 200 and "Páginas" in tela.text and "Varejo" in tela.text
             assert "Pet shop" in tela.text and "Cores da empresa" in tela.text

@@ -1,0 +1,65 @@
+{% import "_ui.html" as ui with context %}
+{% if parte == 'menu' %}
+<details class="o-dropdown o-io-menu" data-dropdown>
+  <summary class="o-btn-icon" title="Importar ou exportar" aria-label="Importar ou exportar">{{ ui.icon('settings') }}</summary>
+  <div class="o-dropdown-menu" role="menu">
+    <details class="o-io-sub">
+      <summary class="o-dropdown-item">{{ ui.icon('upload') }} Importar registros {{ ui.icon('chev-right') }}</summary>
+      <div class="o-dropdown-fly" role="menu">
+        <a class="o-dropdown-item" role="menuitem" href="{{ cfg.base }}/importar">{{ ui.icon('list') }} Planilha</a>
+      </div>
+    </details>
+    <button type="button" class="o-dropdown-item" data-dialog-open="dlg-exportar">{{ ui.icon('download') }} Exportar</button>
+  </div>
+</details>
+{% elif parte == 'dialogo' %}
+<dialog class="o-modal o-export" id="dlg-exportar" aria-label="Exportar dados">
+  <form method="post" action="{{ cfg.base }}/exportar{% if request.url.query %}?{{ request.url.query }}{% endif %}" data-io-export>
+    <header class="o-export-head">
+      <h2>Exportar dados</h2>
+      <button type="button" class="o-btn-icon" data-dialog-close aria-label="Fechar">{{ ui.icon('x') }}</button>
+    </header>
+    <label class="o-export-check">
+      <input type="checkbox" name="compativel" value="1" data-io-compat>
+      Quero atualizar os dados (importação compatível com exportação)
+    </label>
+    <div class="o-export-grid">
+      <section class="o-export-col">
+        <h3>Campos disponíveis</h3>
+        <input type="search" class="o-export-busca" placeholder="Buscar..." data-io-busca aria-label="Buscar campo">
+        <ul class="o-export-disponiveis" data-io-disponiveis></ul>
+      </section>
+      <section class="o-export-col">
+        <div class="o-export-fmt">
+          <span>Formato de exportação:</span>
+          <label><input type="radio" name="formato" value="xlsx" checked data-io-fmt> XLSX</label>
+          <label><input type="radio" name="formato" value="csv" data-io-fmt> CSV</label>
+        </div>
+        <h3>Campos a exportar</h3>
+        <div class="o-export-modelo">
+          <label for="io-modelo">Modelo:</label>
+          <select id="io-modelo" data-io-modelo>
+            <option value="">—</option>
+          </select>
+          <button type="button" class="o-btn o-btn-secondary" data-io-salvar>Salvar</button>
+          <button type="button" class="o-btn o-btn-link" data-io-apagar hidden>Apagar</button>
+        </div>
+        <p class="o-export-aviso" data-io-aviso hidden></p>
+        <ul class="o-export-escolhidos" data-io-escolhidos></ul>
+      </section>
+    </div>
+    <footer>
+      <button class="o-btn o-btn-primary" type="submit">Exportar</button>
+      <button class="o-btn o-btn-secondary" type="button" data-dialog-close>Encerrar</button>
+    </footer>
+  </form>
+  <script type="application/json" id="io-dados">{{ iod.json }}</script>
+  <template id="io-linha">
+    <li draggable="true">
+      <span class="o-export-grip" aria-hidden="true"></span>
+      <span class="o-export-rotulo"></span>
+      <button type="button" class="o-btn-icon" data-io-tirar>{{ ui.icon('trash') }}</button>
+    </li>
+  </template>
+</dialog>
+{% endif %}

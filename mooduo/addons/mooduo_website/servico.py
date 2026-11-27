@@ -1,0 +1,562 @@
+"""Casos de uso do site: modelo, páginas, rascunho, publicação e endereço.
+
+O visitante nunca lê o rascunho. Publicar grava uma linha imutável em ``site.versao``
+e um evento ``site.pagina.publicada`` na mesma transação.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+import unicodedata
+import uuid
+
+from mooduo import clock
+from mooduo.orm import Filter
+from mooduo.uuid7 import uuid7
+
+from . import models as _models  # noqa: F401  (registra os modelos)
+from .blocos import PALETA_EMPRESA, paleta, tema_limpo, validar_arvore
+from .modelos import CODIGOS, paginas_do_modelo
+from .servico_erro import SiteErro
+
+RESERVADOS = {"www", "app", "api", "admin", "mail", "site", "sites", "mooduo", "static", "cdn", "s"}
+_SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+_DOM = re.compile(r"^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$")
+
+
+def site_da_empresa(env):
+    return env["site.site"].search(limit=1)
+
+
+def _slug(texto: str) -> str:
+    base = unicodedata.normalize("NFD", texto or "")
+    base = "".join(c for c in base if unicodedata.category(c) != "Mn").lower()
+    base = re.sub(r"[^a-z0-9]+", "-", base).strip("-")
+    return base[:48]
+
+
+def _chave_livre(env, chave: str, site_id=None) -> None:
+    chave = (chave or "").strip().lower()
+    if not chave or chave in RESERVADOS or not _SLUG.match(chave):
+        raise SiteErro("Esse endereço não pode ser usado. Use letras, números e hífen.")
+    row = env.conn.execute(
+        "SELECT site_id FROM site_endereco WHERE chave = %s", (chave,)).fetchone()
+    if row and row[0] != site_id:
+        raise SiteErro("Esse endereço já está em uso. Escolha outro.")
+
+
+def _gravar_chave(env, site, chave: str, tipo: str) -> None:
+    env.conn.execute("DELETE FROM site_endereco WHERE site_id = %s AND tipo = %s", (site.id, tipo))
+    env.conn.execute(
+        "INSERT INTO site_endereco (chave, tipo, company_id, site_id) VALUES (%s,%s,%s,%s)",
+        (chave, tipo, env.company_id, site.id))
+
+
+def _subdominio_para(env, nome: str):
+    base = _slug(nome) or "loja"
+    if base in RESERVADOS:
+        base = base + "-loja"
+    candidato = base
+    n = 2
+    while True:
+        row = env.conn.execute("SELECT 1 FROM site_endereco WHERE chave = %s", (candidato,)).fetchone()
+        if not row:
+            return candidato
+        candidato = f"{base}-{n}"
+        n += 1
+        if n > 50:
+            raise SiteErro("Não achei um endereço livre para o site.")
+
+
+def _caminho(env, slug: str, parent_id) -> str:
+    slug = slug or ""
+    if not parent_id:
+        return "/" if not slug else "/" + slug
+    pai = env["site.pagina"].browse([parent_id])
+    if not pai:
+        raise SiteErro("A página pai não está neste site.")
+    base = (pai.caminho or "/").rstrip("/")
+    return (base + "/" + slug) if slug else pai.caminho
+
+
+def _menu_da_pagina(env, pagina):
+    return env["site.menu"].search(Filter.eq("pagina_id", pagina.id), limit=1)
+
+
+def _sincronizar_menu(env, pagina, rotulo: str | None = None) -> None:
+    menu = _menu_da_pagina(env, pagina)
+    pai_menu = None
+    if pagina.parent_id:
+        pai = env["site.pagina"].browse([pagina.parent_id])
+        if pai:
+            achou = _menu_da_pagina(env, pai)
+            pai_menu = achou.id if achou else None
+    vals = {"rotulo": rotulo or pagina.nome, "url": pagina.caminho, "ordem": pagina.ordem or 10,
+            "parent_id": pai_menu, "ativo": bool(pagina.ativo)}
+    if menu:
+        menu.write(vals)
+        return
+    env["site.menu"].create({**vals, "site_id": pagina.site_id, "pagina_id": pagina.id})
+
+
+def _descendentes(env, pagina_id) -> set:
+    saida, fila = set(), [pagina_id]
+    while fila:
+        atual = fila.pop()
+        for filho in env["site.pagina"].search(Filter.eq("parent_id", atual)):
+            if filho.id not in saida:
+                saida.add(filho.id)
+                fila.append(filho.id)
+    return saida
+
+
+def _redirecionar(env, site_id, pagina_id, antigo: str, novo: str) -> None:
+    if not antigo or antigo == novo or antigo == "/":
+        return
+    ja = env["site.redirecionamento"].search(
+        Filter.and_(Filter.eq("site_id", site_id), Filter.eq("caminho_antigo", antigo)), limit=1)
+    if ja:
+        ja.write({"caminho_novo": novo, "pagina_id": pagina_id})
+    else:
+        env["site.redirecionamento"].create({
+            "site_id": site_id, "pagina_id": pagina_id, "caminho_antigo": antigo, "caminho_novo": novo})
+    # um endereço que voltou a ser o caminho oficial deixa de redirecionar
+    volta = env["site.redirecionamento"].search(
+        Filter.and_(Filter.eq("site_id", site_id), Filter.eq("caminho_antigo", novo)), limit=1)
+    if volta:
+        env.conn.execute("DELETE FROM site_redirecionamento WHERE id = %s", (volta.id,))
+
+
+def _aplicar_caminho(env, pagina, slug: str, parent_id) -> None:
+    novo = _caminho(env, slug, parent_id)
+    if novo == pagina.caminho and (parent_id or None) == (pagina.parent_id or None) and slug == (pagina.slug or ""):
+        return
+    outro = env["site.pagina"].search(
+        Filter.and_(Filter.eq("site_id", pagina.site_id), Filter.eq("caminho", novo), Filter.ne("id", pagina.id)),
+        limit=1)
+    if outro:
+        raise SiteErro("Já existe uma página nesse endereço.")
+    antigo = pagina.caminho
+    pagina.write({"slug": slug, "parent_id": parent_id, "caminho": novo})
+    _redirecionar(env, pagina.site_id, pagina.id, antigo, novo)
+    for filho in env["site.pagina"].search(Filter.eq("parent_id", pagina.id), order="ordem, nome"):
+        _aplicar_caminho(env, filho, filho.slug or "", pagina.id)
+
+
+def criar_site(env, modelo: str | None = None):
+    if site_da_empresa(env):
+        raise SiteErro("Esta empresa já tem um site.")
+    empresa = env["core.company"].browse([env.company_id])
+    if not empresa:
+        raise SiteErro("Escolha a empresa antes de criar o site.")
+    codigo = modelo or empresa.segmento or "varejo"
+    if codigo not in CODIGOS:
+        codigo = "varejo"
+    nome = empresa.nome_fantasia or empresa.razao_social
+    sub = _subdominio_para(env, nome)
+    tema = tema_limpo({"paleta": PALETA_EMPRESA})      # site novo usa as cores da empresa
+    cab, rod, paginas = paginas_do_modelo(codigo, nome)
+    site = env["site.site"].create({
+        "nome": nome, "segmento": codigo, "modelo_codigo": codigo, "tema": tema,
+        "cabecalho": cab, "rodape": rod, "publicado_tema": tema, "publicado_cabecalho": cab, "publicado_rodape": rod,
+        "subdominio": sub, "dominio_token": uuid7().hex[:12],
+    })
+    _gravar_chave(env, site, sub, "subdominio")
+    inicio = None
+    pai_id = None
+    for i, pagina in enumerate(paginas):
+        criada = _criar_pagina_interna(
+            env, site, pagina["nome"], pagina["slug"], pai_id if i else None, (i + 1) * 10,
+            pagina["blocos"], pagina["origem"])
+        if i == 0:
+            inicio = criada
+            pai_id = criada.id
+    site.write({"homepage_id": inicio.id})
+    return site
+
+
+def reaplicar_modelo(env, modelo: str | None = None):
+    """Troca o rascunho das páginas que nasceram do modelo. Páginas criadas pela pessoa ficam.
+
+    As páginas do modelo anterior que o novo não tem (e que não têm páginas dentro) são excluídas.
+    O visual (cores, fonte, cantos, WhatsApp) não muda: ele é da empresa, não do modelo.
+    """
+    site = site_da_empresa(env)
+    if not site:
+        raise SiteErro("Crie o site antes de escolher outro modelo.")
+    codigo = modelo or site.segmento or "varejo"
+    if codigo not in CODIGOS:
+        raise SiteErro("Escolha um dos modelos da lista.")
+    cab, rod, paginas = paginas_do_modelo(codigo, site.nome)
+    site.write({"modelo_codigo": codigo, "segmento": codigo, "cabecalho": cab, "rodape": rod})
+    inicio = env["site.pagina"].search(Filter.and_(Filter.eq("site_id", site.id), Filter.eq("eh_inicio", True)), limit=1)
+    origens_novas = {p["origem"] for p in paginas}
+    for ordem, pagina in enumerate(paginas, start=1):
+        blocos = validar_arvore(env, site.id, pagina["blocos"])
+        if pagina["origem"] == "modelo:inicio" and inicio:
+            inicio.write({"rascunho": blocos, "rascunho_em": clock.now()})
+            continue
+        achou = env["site.pagina"].search(
+            Filter.and_(Filter.eq("site_id", site.id), Filter.eq("origem", pagina["origem"]), Filter.eq("ativo", True)),
+            limit=1)
+        if achou:
+            achou.write({"rascunho": blocos, "rascunho_em": clock.now()})
+        else:
+            _criar_pagina_interna(env, site, pagina["nome"], pagina["slug"], inicio.id if inicio else None,
+                                  ordem * 10, blocos, pagina["origem"])
+    for antiga in paginas_ativas(env, site):
+        origem = antiga.origem or ""
+        if origem.startswith("modelo:") and origem not in origens_novas and not antiga.eh_inicio:
+            try:
+                arquivar_pagina(env, antiga)
+            except SiteErro:                 # tem página da pessoa dentro: fica
+                pass
+    return site
+
+
+def _criar_pagina_interna(env, site, nome, slug, parent_id, ordem, blocos, origem):
+    slug = _slug(slug) if slug else ""
+    if slug in RESERVADOS:
+        slug = slug + "-pagina"
+    caminho = _caminho(env, slug, parent_id)
+    n = 2
+    base = slug
+    while env["site.pagina"].search(Filter.and_(Filter.eq("site_id", site.id), Filter.eq("caminho", caminho)), limit=1):
+        slug = f"{base}-{n}" if base else f"pagina-{n}"
+        caminho = _caminho(env, slug, parent_id)
+        n += 1
+    pagina = env["site.pagina"].create({
+        "site_id": site.id, "parent_id": parent_id, "nome": nome[:80], "slug": slug, "caminho": caminho,
+        "eh_inicio": caminho == "/", "origem": origem, "ordem": ordem,
+        "rascunho": validar_arvore(env, site.id, blocos), "rascunho_em": clock.now(),
+        "titulo_seo": nome[:150],
+    })
+    _sincronizar_menu(env, pagina)
+    return pagina
+
+
+def criar_pagina(env, nome: str, parent_id=None):
+    site = site_da_empresa(env)
+    if not site:
+        raise SiteErro("Crie o site antes de adicionar uma página.")
+    nome = (nome or "").strip()
+    if not nome:
+        raise SiteErro("Dê um nome para a página.")
+    if parent_id:
+        pai = env["site.pagina"].browse([parent_id])
+        if not pai or pai.site_id != site.id or not pai.ativo:
+            raise SiteErro("A página pai não está neste site.")
+    else:
+        inicio = env["site.pagina"].search(
+            Filter.and_(Filter.eq("site_id", site.id), Filter.eq("eh_inicio", True)), limit=1)
+        parent_id = inicio.id if inicio else None
+    ordem = 10
+    irmas = env["site.pagina"].search(Filter.eq("parent_id", parent_id), order="ordem desc", limit=1) if parent_id else []
+    if irmas:
+        ordem = (irmas.ordem or 10) + 10
+    return _criar_pagina_interna(env, site, nome, _slug(nome), parent_id, ordem, [], "usuario")
+
+
+def atualizar_pagina(env, pagina, *, nome=None, slug=None, parent_id=None, ordem=None,
+                     titulo_seo=None, descricao_seo=None, palavras_chave=None, indexar=None):
+    if pagina.eh_inicio and (slug not in (None, "", pagina.slug) or (parent_id not in (None, "", pagina.parent_id) and parent_id)):
+        raise SiteErro("A página inicial fica na raiz do site.")
+    vals = {}
+    if nome is not None:
+        nome = nome.strip()
+        if not nome:
+            raise SiteErro("A página precisa de um nome.")
+        vals["nome"] = nome[:80]
+    if titulo_seo is not None:
+        vals["titulo_seo"] = titulo_seo.strip()[:150]
+    if descricao_seo is not None:
+        vals["descricao_seo"] = descricao_seo.strip()[:320]
+    if palavras_chave is not None:
+        vals["palavras_chave"] = palavras_chave.strip()[:300]
+    if indexar is not None:
+        vals["indexar"] = bool(indexar)
+    if ordem is not None:
+        vals["ordem"] = int(ordem)
+    if vals:
+        pagina.write(vals)
+    if not pagina.eh_inicio and (slug is not None or parent_id is not None):
+        novo_slug = _slug(slug if slug is not None else (pagina.slug or ""))
+        if not novo_slug:
+            raise SiteErro("O endereço da página precisa de letras ou números.")
+        novo_pai = pagina.parent_id
+        if parent_id is not None:
+            if parent_id in ("", None):
+                novo_pai = None
+            else:
+                pai = env["site.pagina"].browse([parent_id])
+                if not pai or pai.site_id != pagina.site_id:
+                    raise SiteErro("A página pai não está neste site.")
+                if pai.id == pagina.id or pai.id in _descendentes(env, pagina.id):
+                    raise SiteErro("Uma página não pode ficar dentro dela mesma.")
+                novo_pai = pai.id
+        _aplicar_caminho(env, pagina, novo_slug, novo_pai)
+    _sincronizar_menu(env, env["site.pagina"].browse([pagina.id]), vals.get("nome"))
+    return env["site.pagina"].browse([pagina.id])
+
+
+def arquivar_pagina(env, pagina) -> None:
+    if pagina.eh_inicio:
+        raise SiteErro("A página inicial não pode ser excluída.")
+    if env["site.pagina"].search(Filter.and_(Filter.eq("parent_id", pagina.id), Filter.eq("ativo", True)), limit=1):
+        raise SiteErro("Mova ou exclua as páginas que estão dentro desta antes.")
+    pagina.archive()
+    menu = _menu_da_pagina(env, pagina)
+    if menu:
+        menu.write({"ativo": False})
+
+
+def salvar_estrutura(env, pagina, arvore) -> None:
+    site_id = pagina.site_id
+    pagina.write({"rascunho": validar_arvore(env, site_id, arvore), "rascunho_em": clock.now()})
+
+
+def salvar_layout(env, site, tema: dict, cabecalho=None, rodape=None) -> None:
+    vals = {"tema": tema_limpo(tema, base=site.tema.get("paleta") if isinstance(site.tema, dict) else PALETA_EMPRESA)}
+    if cabecalho is not None:
+        vals["cabecalho"] = validar_arvore(env, site.id, cabecalho)
+    if rodape is not None:
+        vals["rodape"] = validar_arvore(env, site.id, rodape)
+    site.write(vals)
+
+
+def _evento(env, pagina, numero: int, payload: dict) -> None:
+    from mooduo.addons.mooduo_sync.models import SCHEMA_VERSION, canonical_json, idempotency_key
+
+    env["sync.outbox"].create({
+        "event_id": uuid7(),
+        "idempotency_key": idempotency_key("site.pagina", pagina.id, numero),
+        "company_id": env.company_id,
+        "event_type": "site.pagina.publicada",
+        "schema_version": SCHEMA_VERSION,
+        "aggregate_type": "site.pagina",
+        "aggregate_id": pagina.id,
+        "aggregate_version": numero,
+        "hlc": clock.hlc(env.node_tag),
+        "payload": payload,
+        "payload_sha256": hashlib.sha256(canonical_json(payload).encode()).digest(),
+    })
+
+
+def publicar_pagina(env, pagina, *, motivo: str = "publicar", arvore=None, tema=None, cabecalho=None, rodape=None,
+                    caminho=None, titulo=None, descricao=None, palavras=None):
+    site = env["site.site"].browse([pagina.site_id])
+    if not site:
+        raise SiteErro("O site desta página não está mais aqui.")
+    env.conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"site-versao:{pagina.id}",))
+    numero = env.conn.execute(
+        "SELECT coalesce(max(numero), 0) + 1 FROM site_versao WHERE pagina_id = %s", (pagina.id,)).fetchone()[0]
+    tema_pub = tema if tema is not None else (site.tema or paleta("mata"))
+    cab = cabecalho if cabecalho is not None else (site.cabecalho or [])
+    rod = rodape if rodape is not None else (site.rodape or [])
+    arv = arvore if arvore is not None else (pagina.rascunho or [])
+    versao = env["site.versao"].create({
+        "site_id": site.id, "pagina_id": pagina.id, "numero": numero, "motivo": motivo,
+        "arvore": arv, "tema": tema_pub, "cabecalho": cab, "rodape": rod,
+        "caminho": caminho or pagina.caminho,
+        "titulo_seo": pagina.titulo_seo if titulo is None else titulo,
+        "descricao_seo": pagina.descricao_seo if descricao is None else descricao,
+        "palavras_chave": pagina.palavras_chave if palavras is None else palavras,
+        "criado_em": clock.now(), "criado_por": env.user_id,
+    })
+    pagina.write({"publicado_versao_id": versao.id})
+    site.write({"no_ar": True, "publicado_tema": tema_pub, "publicado_cabecalho": cab, "publicado_rodape": rod})
+    _evento(env, pagina, numero, {
+        "pagina_id": str(pagina.id), "numero": numero, "caminho": versao.caminho,
+        "subdominio": site.subdominio, "titulo_seo": versao.titulo_seo,
+        "descricao_seo": versao.descricao_seo, "palavras_chave": versao.palavras_chave,
+        "arvore": arv, "tema": tema_pub, "cabecalho": cab, "rodape": rod,
+    })
+    return versao
+
+
+def publicar_site(env) -> int:
+    site = site_da_empresa(env)
+    if not site:
+        raise SiteErro("Crie o site antes de publicar.")
+    n = 0
+    for pagina in env["site.pagina"].search(Filter.and_(Filter.eq("site_id", site.id), Filter.eq("ativo", True)),
+                                            order="eh_inicio desc, ordem, nome"):
+        publicar_pagina(env, pagina)
+        n += 1
+    return n
+
+
+def reverter(env, pagina, versao_id):
+    versao = env["site.versao"].browse([versao_id])
+    if not versao or versao.pagina_id != pagina.id:
+        raise SiteErro("Essa versão não é desta página.")
+    vals = {
+        "rascunho": versao.arvore, "rascunho_em": clock.now(),
+        "titulo_seo": versao.titulo_seo, "descricao_seo": versao.descricao_seo,
+        "palavras_chave": versao.palavras_chave,
+    }
+    if versao.caminho != pagina.caminho and not pagina.eh_inicio:
+        ocupado = env["site.pagina"].search(
+            Filter.and_(Filter.eq("site_id", pagina.site_id), Filter.eq("caminho", versao.caminho),
+                        Filter.ne("id", pagina.id)), limit=1)
+        if ocupado:
+            raise SiteErro("O endereço dessa versão já é de outra página.")
+        _redirecionar(env, pagina.site_id, pagina.id, pagina.caminho, versao.caminho)
+        vals["caminho"] = versao.caminho
+        vals["slug"] = "" if versao.caminho == "/" else versao.caminho.rstrip("/").split("/")[-1]
+    pagina.write(vals)
+    _sincronizar_menu(env, env["site.pagina"].browse([pagina.id]))
+    site = env["site.site"].browse([pagina.site_id])
+    site.write({"tema": versao.tema, "cabecalho": versao.cabecalho, "rodape": versao.rodape})
+    return publicar_pagina(
+        env, env["site.pagina"].browse([pagina.id]), motivo="reverter", arvore=versao.arvore, tema=versao.tema,
+        cabecalho=versao.cabecalho, rodape=versao.rodape, caminho=versao.caminho, titulo=versao.titulo_seo,
+        descricao=versao.descricao_seo, palavras=versao.palavras_chave)
+
+
+def definir_subdominio(env, site, subdominio: str) -> None:
+    chave = _slug(subdominio)
+    _chave_livre(env, chave, site.id)
+    _gravar_chave(env, site, chave, "subdominio")
+    site.write({"subdominio": chave})
+
+
+def definir_dominio(env, site, dominio: str) -> None:
+    dominio = (dominio or "").strip().lower().rstrip(".")
+    if not dominio:
+        env.conn.execute("DELETE FROM site_endereco WHERE site_id = %s AND tipo = 'dominio'", (site.id,))
+        site.write({"dominio_personalizado": None, "dominio_status": "pendente"})
+        return
+    if not _DOM.match(dominio) or dominio.endswith(".sites.mooduo.app"):
+        raise SiteErro("Informe um domínio como loja.com.br. O endereço Mooduo continua no subdomínio.")
+    row = env.conn.execute("SELECT site_id FROM site_endereco WHERE chave = %s", (dominio,)).fetchone()
+    if row and row[0] != site.id:
+        raise SiteErro("Esse domínio já está em outro site.")
+    site.write({"dominio_personalizado": dominio, "dominio_status": "pendente",
+                "dominio_token": site.dominio_token or uuid7().hex[:12]})
+
+
+def verificar_dominio(env, site) -> None:
+    dominio = (site.dominio_personalizado or "").strip().lower()
+    if not dominio:
+        raise SiteErro("Informe o domínio antes de verificar.")
+    import socket
+    try:
+        socket.getaddrinfo(dominio, 443)
+    except socket.gaierror:
+        site.write({"dominio_status": "erro"})
+        raise SiteErro("Ainda não encontrei esse domínio. Confira o apontamento e tente de novo.") from None
+    _gravar_chave(env, site, dominio, "dominio")
+    site.write({"dominio_status": "verificado"})
+
+
+def definir_no_ar(env, site, ligado: bool) -> None:
+    site.write({"no_ar": bool(ligado)})
+
+
+def registrar_envio(env, site, bloco_id, nome: str, email: str, mensagem: str, ip: str = "") -> None:
+    nome = (nome or "").strip()
+    mensagem = (mensagem or "").strip()
+    email = (email or "").strip()
+    if not nome or not mensagem:
+        raise SiteErro("Preencha o nome e a mensagem.")
+    if email and "@" not in email:
+        raise SiteErro("O e-mail precisa ter @.")
+    if len(mensagem) > 4000:
+        raise SiteErro("A mensagem ficou longa demais.")
+    recente = env.conn.execute(
+        """SELECT count(*) FROM site_envio
+            WHERE site_id = %s AND ip = %s AND criado_em > now() - interval '1 hour'""",
+        (site.id, ip or "")).fetchone()[0]
+    if recente >= 8:
+        raise SiteErro("Chegaram muitas mensagens deste acesso. Tente mais tarde.")
+    try:
+        bloco = uuid.UUID(str(bloco_id))
+    except (ValueError, TypeError, AttributeError):
+        raise SiteErro("Formulário desconhecido.") from None
+    if not _formulario_publicado(env, site, str(bloco)):
+        raise SiteErro("Formulário desconhecido.")
+    env["site.envio"].create({
+        "site_id": site.id, "bloco_id": bloco, "nome": nome[:120], "email": email[:180],
+        "mensagem": mensagem, "ip": (ip or "")[:64], "criado_em": clock.now(),
+    })
+
+
+def _formulario_publicado(env, site, bloco_id: str) -> bool:
+    """O bloco é um formulário que o visitante vê: está na versão publicada de uma página ativa deste site
+    (no corpo, no cabeçalho ou no rodapé). Envio para um id qualquer não vira mensagem na caixa da empresa."""
+    def tem(nos) -> bool:
+        for no in nos or []:
+            if not isinstance(no, dict):
+                continue
+            if no.get("tipo") == "formulario" and str(no.get("id")) == bloco_id:
+                return True
+            if tem(no.get("filhos")):
+                return True
+        return False
+
+    for pagina in paginas_ativas(env, site):
+        if not pagina.publicado_versao_id:
+            continue
+        versao = env["site.versao"].browse([pagina.publicado_versao_id])
+        if versao and (tem(versao.arvore) or tem(versao.cabecalho) or tem(versao.rodape)):
+            return True
+    return False
+
+
+def paginas_ativas(env, site):
+    return env["site.pagina"].search(
+        Filter.and_(Filter.eq("site_id", site.id), Filter.eq("ativo", True)), order="ordem, nome")
+
+
+def menu_ativo(env, site):
+    return env["site.menu"].search(
+        Filter.and_(Filter.eq("site_id", site.id), Filter.eq("ativo", True)), order="ordem, rotulo")
+
+
+def versoes(env, pagina):
+    return env["site.versao"].search(Filter.eq("pagina_id", pagina.id), order="numero desc")
+
+
+def achar_endereco(conn, chave: str):
+    return conn.execute(
+        "SELECT company_id, site_id FROM site_endereco WHERE chave = %s",
+        ((chave or "").strip().lower(),)).fetchone()
+
+
+def resolver_publico(env, site, caminho: str):
+    """Página publicada, ou o caminho novo quando o endereço mudou. None se não está no ar."""
+    if not site.no_ar:
+        return None
+    caminho = caminho if caminho.startswith("/") else "/" + caminho
+    if len(caminho) > 1:
+        caminho = caminho.rstrip("/")
+    pagina = env["site.pagina"].search(
+        Filter.and_(Filter.eq("site_id", site.id), Filter.eq("caminho", caminho), Filter.eq("ativo", True)), limit=1)
+    if pagina and pagina.publicado_versao_id:
+        versao = env["site.versao"].browse([pagina.publicado_versao_id])
+        if versao:
+            return {"pagina": pagina, "versao": versao, "redireciona": None}
+    redir = env["site.redirecionamento"].search(
+        Filter.and_(Filter.eq("site_id", site.id), Filter.eq("caminho_antigo", caminho)), limit=1)
+    if redir:
+        return {"pagina": None, "versao": None, "redireciona": redir.caminho_novo}
+    return None
+
+
+def remover_site(env) -> None:
+    """Apaga o site da empresa. Usado nos testes; a tela não oferece esta ação."""
+    from .midia import apagar_arquivos
+
+    site = site_da_empresa(env)
+    if not site:
+        return
+    chaves = [m.chave for m in env["site.midia"].search(Filter.eq("site_id", site.id))]
+    cid = site.id
+    env.conn.execute("UPDATE site_menu SET parent_id = NULL WHERE site_id = %s", (cid,))
+    env.conn.execute("UPDATE site_pagina SET parent_id = NULL, publicado_versao_id = NULL WHERE site_id = %s", (cid,))
+    env.conn.execute("UPDATE site_site SET homepage_id = NULL WHERE id = %s", (cid,))
+    env.conn.execute("DELETE FROM site_endereco WHERE site_id = %s", (cid,))
+    env.conn.execute("DELETE FROM site_site WHERE id = %s", (cid,))
+    apagar_arquivos(chaves)

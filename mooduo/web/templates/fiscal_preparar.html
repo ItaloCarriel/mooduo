@@ -1,0 +1,671 @@
+{% extends "base.html" %}
+{% block title %}{{ rotulo }} da fatura{% endblock %}
+{% block content %}
+{% macro valor(nome, padrao) -%}
+{%- if ajustes is not none and nome in ajustes -%}{{ ajustes[nome] }}{%- else -%}{{ padrao or '' }}{%- endif -%}
+{%- endmacro %}
+{% macro campo(rotulo, valor, cls='') -%}
+<div class="o-field"><span class="o-label">{{ rotulo }}</span><div class="o-field-widget"><span class="o-readonly {{ cls }}">{{ valor if valor not in (none, '') else '—' }}</span></div></div>
+{%- endmacro %}
+{% set confirm_homolog = 'Será emitida em HOMOLOGAÇÃO (teste, sem valor fiscal).' %}
+{% set confirm_prod = 'Será emitida em PRODUÇÃO, com valor fiscal. Depois de autorizada, só se desfaz cancelando a nota.' %}
+{% set confirm_267 = (aviso_refnfe.titulo ~ ' A SEFAZ deve rejeitar com o código 267 (esperado em teste). Deseja enviar assim mesmo?') if aviso_refnfe else none %}
+{% set confirm_msg = confirm_267 if confirm_267 else (confirm_prod if producao else confirm_homolog) %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Fiscal', '/fiscal'), ('Documentos emitidos', '/fiscal?aba=documentos'), (rotulo ~ ' da fatura', None)]) }}</div>
+</div>
+
+<div class="o-content o-form-view">
+  <form class="o-form-renderer o-form-wide" id="nf-form" method="post" action="/fiscal/fatura/{{ mov_id }}/emitir"
+        {% if nf and not aviso %}data-confirm="{{ confirm_msg }}" data-confirm-title="Emitir a {{ rotulo }}?" data-confirm-ok="Emitir"{% endif %}>
+    <input type="hidden" name="documento" value="{{ documento }}">
+    <div class="o-form-statusbar">
+      <div class="o-statusbar-buttons">
+        {% if eh_devolucao %}<button class="o-btn o-btn-secondary" type="submit" formaction="/fiscal/fatura/{{ mov_id }}/origem">Salvar e recalcular</button>{% endif %}
+        {% if nf and not aviso %}<button class="o-btn o-btn-primary" type="submit">Emitir</button>{% endif %}
+        <a class="o-btn o-btn-secondary" href="/financeiro/movimentos/{{ mov_id }}">Voltar à fatura</a>
+        {% if historico and historico.rascunho %}<a class="o-btn o-btn-secondary" href="/fiscal/{{ historico.rascunho.id }}">Abrir o rascunho</a>{% endif %}
+      </div>
+      {{ ui.statusbar([('rascunho', 'Conferir'), ('autorizada', 'Autorizada')], 'rascunho') }}
+    </div>
+
+    <div class="o-form-sheet">
+      <div class="o-title o-title-big"><div>
+        <h1><span class="o-readonly">{{ rotulo }} {{ nf.serie if nf else '' }}{% if nf %} / {{ nf.numero }}{% endif %}</span></h1>
+        <span class="o-title-partner">{{ nf.destinatario.nome if nf and nf.destinatario else '—' }}</span>
+      </div></div>
+
+      {% if erro %}
+      <div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }}<div>{{ erro }}</div></div>
+      {% elif aviso %}
+      <div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }}<div>{{ aviso }}</div></div>
+      {% endif %}
+      {% if historico and historico.rejeicoes %}
+        {% set ultima = historico.rejeicoes[-1] %}
+        <div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }}<div><b>Última tentativa recusada{% if ultima.cstat %} (rej {{ ultima.cstat }}){% endif %}.</b> {{ ultima.motivo or '' }}{% if historico.rejeicoes|length > 1 %} <span class="o-muted">(+{{ historico.rejeicoes|length - 1 }} anteriores na aba XML / Eventos)</span>{% endif %}</div></div>
+      {% endif %}
+      {% if aviso_refnfe %}
+      <p class="o-muted">{{ ui.icon('alert') }} {{ aviso_refnfe.titulo }}. Detalhes na aba XML / Eventos.</p>
+      {% endif %}
+      <p class="o-muted o-ambiente">{% if producao %}<b>Produção</b>: valor fiscal real. Confira e use <b>Emitir</b>.{% else %}<b>Homologação</b>: teste, sem valor fiscal. Confira e use <b>Emitir</b>.{% endif %}
+      O número é reservado só na emissão; se a SEFAZ recusar, a próxima tentativa usa o mesmo número.</p>
+
+      {% if nf or eh_devolucao %}
+      <div class="o-inner-group">
+        <div class="o-group">
+          <div class="o-group-title">Emitente</div>
+          {{ campo('Razão social', nf.emitente.razao_social if nf.emitente else '') }}
+          {{ campo('CNPJ', nf.emitente.cnpj if nf.emitente else '', 'mono') }}
+          {{ campo('CRT', nf.emitente.crt if nf.emitente else '') }}
+        </div>
+        <div class="o-group">
+          <div class="o-group-title">Destinatário</div>
+          {{ campo('Nome', nf.destinatario.nome if nf.destinatario else '') }}
+          {{ campo('CNPJ / CPF', nf.destinatario.documento if nf.destinatario else '', 'mono') }}
+        </div>
+      </div>
+      <div class="o-inner-group">
+        <div class="o-group">
+          <div class="o-group-title">Documento</div>
+          <div class="o-field"><label class="o-label" for="natureza">Natureza da operação</label>
+            <div class="o-field-widget"><input id="natureza" name="natureza" maxlength="60" required value="{{ valor('natureza', nf.natureza) }}"></div></div>
+          {{ campo('Finalidade', '4 · Devolução' if (nf.fin_nfe == 4 or eh_devolucao) else (nf.fin_nfe or '—')) }}
+          {{ campo('Série / número previsto', (nf.serie ~ ' / ' ~ nf.numero) if nf.serie is not none else '') }}
+        </div>
+        <div class="o-group">
+          <div class="o-group-title">Emissão</div>
+          {{ campo('Modelo', (nf.modelo ~ ' · ' ~ rotulo) if nf.modelo else rotulo) }}
+          {{ campo('Ambiente', 'Produção' if producao else 'Homologação') }}
+          {{ campo('Situação', (historico.rascunho.situacao if historico and historico.rascunho else 'rascunho')) }}
+          {{ campo('Pagamento', ((nf.pagamentos[0].forma ~ ' · ' ~ (nf.pagamentos[0].valor|brl)) if nf.pagamentos else '—')) }}
+        </div>
+      </div>
+
+      <div class="o-notebook" data-tabs>
+        <div class="o-notebook-headers" role="tablist">
+          <button type="button" role="tab" data-tab="produtos" class="active">Produtos{% if quadro_itens %} <span class="o-count">{{ quadro_itens|length }}</span>{% elif nf.itens %} <span class="o-count">{{ nf.itens|length }}</span>{% endif %}</button>
+          {% if eh_devolucao %}<button type="button" role="tab" data-tab="origem">Nota de origem</button>{% endif %}
+          <button type="button" role="tab" data-tab="totais">Totais / Impostos</button>
+          <button type="button" role="tab" data-tab="transp">Transporte</button>
+          <button type="button" role="tab" data-tab="adic">Informações adicionais</button>
+          <button type="button" role="tab" data-tab="xml">XML / Eventos</button>
+        </div>
+
+        <div class="o-notebook-page" data-tab-page="produtos" role="tabpanel">
+          <div class="o-grid"><table class="o-grid-table">
+            <thead><tr>
+              <th>#</th><th>Código</th><th>Descrição</th><th>NCM</th><th>CFOP</th><th>CST/CSOSN</th>
+              {% if eh_devolucao %}<th>CST origem</th><th class="num">BC ICMS</th><th class="num">Alíq.</th><th class="num">ICMS</th>{% endif %}
+              <th class="num">Qtd.</th><th class="num">Unitário</th><th class="num">Total</th>
+            </tr></thead>
+            <tbody>
+            {% if eh_devolucao and quadro_itens %}
+              {% for row in quadro_itens %}
+              {% set it = nf.itens[loop.index0] if nf and nf.itens and loop.index0 < (nf.itens|length) else none %}
+              {% set alt = ajustes.itens[loop.index0] if ajustes and ajustes.itens and loop.index0 < (ajustes.itens|length) else {} %}
+              <tr class="o-linha-item" data-item-linha="{{ loop.index }}">
+                <td><button type="button" class="o-link" data-item-detalhe="{{ loop.index }}" aria-label="Ver detalhes do item {{ loop.index }}">{{ loop.index }}</button></td>
+                <td class="mono"><button type="button" class="o-link" data-item-detalhe="{{ loop.index }}" aria-label="Ver detalhes do item {{ loop.index }} pelo código">{{ (it.codigo if it else row.dev.codigo) or '—' }}</button></td>
+                <td><input name="descricao" maxlength="120" required value="{{ alt.descricao if alt.get('descricao') else (it.descricao if it else row.dev.nome) }}" aria-label="Descrição do item {{ loop.index }}"></td>
+                <td class="mono">{{ (it.ncm if it else row.dev.ncm) or '—' }}</td>
+                <td class="mono">{{ alt.cfop if alt.get('cfop') else (it.cfop if it else row.dev.cfop) }}</td>
+                <td>{{ row.dev.cst or '—' }}</td>
+                <td>{{ (row.lista_origem.cst if row.lista_origem else none) or (row.orig.cst if row.orig else none) or '—' }}</td>
+                <td class="num">{{ (row.lista_origem.bc if row.lista_origem else none) or '—' }}</td>
+                <td class="num">{{ (row.lista_origem.aliquota if row.lista_origem else none) or '—' }}</td>
+                <td class="num">{{ (row.lista_origem.icms if row.lista_origem else none) or '—' }}</td>
+                <td class="num">{{ row.dev.quantidade_fmt }} {{ row.dev.unidade }}</td>
+                <td class="num">{{ row.dev.valor_unitario_fmt }}</td>
+                <td class="num">{{ row.dev.total_fmt }}</td>
+              </tr>
+              {% endfor %}
+            {% else %}
+              {% for it in nf.itens %}
+              {% set alt = ajustes.itens[loop.index0] if ajustes and ajustes.itens and loop.index0 < (ajustes.itens|length) else {} %}
+              <tr class="o-linha-item" data-item-linha="{{ loop.index }}">
+                <td><button type="button" class="o-link" data-item-detalhe="{{ loop.index }}" aria-label="Alterar tributação do item {{ loop.index }}">{{ loop.index }}</button></td>
+                <td class="mono"><button type="button" class="o-link" data-item-detalhe="{{ loop.index }}" aria-label="Alterar tributação do item {{ loop.index }} pelo código">{{ it.codigo }}</button></td>
+                <td><input name="descricao" maxlength="120" required value="{{ alt.descricao if alt.get('descricao') else it.descricao }}" aria-label="Descrição do item {{ loop.index }}"></td>
+                <td class="mono">{{ it.ncm }}</td>
+                <td class="mono">{{ alt.cfop if alt.get('cfop') else it.cfop }}</td>
+                <td>{{ (it.icms.cst if it.icms else none) or (it.icms.csosn if it.icms else none) or '—' }}</td>
+                <td class="num">{{ it.quantidade }} {{ it.unidade }}</td>
+                <td class="num">{{ it.valor_unitario|brl }}</td>
+                <td class="num">{{ (it.valor_produto - it.desconto)|brl }}</td>
+              </tr>
+              {% endfor %}
+            {% endif %}
+            </tbody>
+          </table></div>
+          <p class="o-muted">Abra os detalhes pelo <b>número</b> ou pelo <b>código</b> do item (CST/CSOSN, origem, alíquotas, IBS/CBS). A descrição é um campo de digitação e não abre o detalhe.</p>
+          {% set origens = ['Nacional', 'Estrangeira · importação direta', 'Estrangeira · adquirida no mercado interno',
+                             'Nacional com conteúdo importado acima de 40%', 'Nacional · processos produtivos básicos',
+                             'Estrangeira · importação direta, sem similar', 'Estrangeira · mercado interno, sem similar',
+                             'Nacional com conteúdo importado de 40% a 70%', 'Nacional com conteúdo importado abaixo de 40%'] %}
+          <style>.o-item-modal .o-field{display:flex;flex-direction:column;align-items:stretch;gap:4px;min-height:0;padding:6px 0}.o-item-modal .o-field .o-label{font-size:12px;color:var(--mooduo-text-muted)}.o-item-modal .o-field-widget{width:100%}.o-item-modal .o-field-widget input,.o-item-modal .o-field-widget select{width:100%;min-width:0;box-sizing:border-box}.o-item-modal .o-inner-group{display:grid;grid-template-columns:1fr 1fr;gap:24px}.o-item-abas{display:flex;gap:4px;border-bottom:1px solid var(--mooduo-border);padding:0 24px}.o-item-abas button{background:none;border:0;padding:10px 14px;cursor:pointer;color:var(--mooduo-text-muted);border-bottom:2px solid transparent;font-size:14px}.o-item-abas button.active{color:var(--mooduo-primary);border-bottom-color:var(--mooduo-primary);font-weight:600}.o-item-pag{display:none}.o-item-pag.active{display:block}.o-item-pag .o-group{margin-bottom:12px}</style>
+          {% set _itens_modal = quadro_itens if (eh_devolucao and quadro_itens) else (nf.itens if nf and nf.itens else []) %}
+          {% for _itx in _itens_modal %}
+          {% set row = _itx if eh_devolucao and quadro_itens else none %}
+          {% set it = (nf.itens[loop.index0] if nf and nf.itens and loop.index0 < (nf.itens|length) else none) %}
+          {% if not it and row %}{% set it = row.dev %}{% endif %}
+          {% set alt = ajustes.itens[loop.index0] if ajustes and ajustes.itens and loop.index0 < (ajustes.itens|length) else {} %}
+          {% set sug = row.sugestao if row and row.sugestao else {} %}
+          {% set eh_csosn = ('csosn' in it.icms) if it and it.icms is defined and it.icms else (eh_devolucao and emitente_simples) %}
+          {% set orig_atual = alt.icms_orig if alt.get('icms_orig') else ((it.icms.orig if it and it.icms is defined and it.icms and it.icms.get('orig') is not none else '0') | string) %}
+          <dialog class="o-modal o-item-modal" id="item-{{ loop.index }}" aria-labelledby="item-{{ loop.index }}-titulo" style="width:min(900px,94vw);max-width:none;max-height:88vh;overflow:auto">
+            <header class="o-modal-head"><h2 id="item-{{ loop.index }}-titulo">Item {{ loop.index }} — {{ (it.descricao if it and it.descricao is defined else (row.dev.nome if row and row.dev else '')) }}</h2></header>
+            <nav class="o-item-abas" role="tablist">
+              <button type="button" class="active" data-aba="produto">Produto</button>
+              <button type="button" data-aba="icms">ICMS / ST</button>
+              <button type="button" data-aba="ipi">IPI</button>
+              <button type="button" data-aba="pis">PIS / COFINS</button>
+              <button type="button" data-aba="ibs">IBS / CBS</button>
+            </nav>
+            <div class="o-modal-body">
+              <section class="o-item-pag active" data-pag="produto">
+                <div class="o-group">
+                  <div class="o-group-title">Identificação</div>
+                  {{ campo('Código', it.codigo, 'mono') }}
+                  {{ campo('NCM', it.ncm, 'mono') }}
+                </div>
+                <div class="o-group">
+                  <div class="o-group-title">Classificação fiscal</div>
+                  <input type="hidden" data-sync="origem_linha_id" value="{{ row.linha_id if row else '' }}">
+                  <input type="hidden" data-sync="origem_qtd" value="{{ sug.origem_qtd or (row.dev.quantidade if row and row.dev else '') }}">
+                  <div class="o-field"><label class="o-label" for="cfop-{{ loop.index }}">CFOP</label>
+                    <div class="o-field-widget"><input id="cfop-{{ loop.index }}" name="cfop" class="mono" maxlength="4" inputmode="numeric" required value="{{ alt.cfop if alt.get('cfop') else (it.cfop if it and it.cfop is defined else (row.dev.cfop if row and row.dev else '')) }}"></div></div>
+                  <div class="o-field"><label class="o-label" for="origem-cfop-{{ loop.index }}">CFOP de origem</label>
+                    <div class="o-field-widget"><input id="origem-cfop-{{ loop.index }}" data-sync="origem_cfop" class="mono" maxlength="4" inputmode="numeric" value="{{ sug.origem_cfop or '' }}"></div></div>
+                </div>
+              </section>
+              <section class="o-item-pag" data-pag="icms">
+                <div class="o-inner-group">
+                  <div class="o-group">
+                    <div class="o-group-title">ICMS da devolução</div>
+                    <div class="o-field"><label class="o-label" for="icms-cst-{{ loop.index }}">{{ 'CSOSN' if eh_csosn or (eh_devolucao and emitente_simples) else 'CST' }}</label>
+                      <div class="o-field-widget"><input id="icms-cst-{{ loop.index }}" name="icms_cst" class="mono" maxlength="3" inputmode="numeric" value="{{ alt.icms_cst if alt.get('icms_cst') else ((it.icms.csosn if eh_csosn and it and it.icms is defined and it.icms else (it.icms.cst if it and it.icms is defined and it.icms else (row.dev.cst if row and row.dev else ''))) ) }}"></div></div>
+                    {% if eh_devolucao and emitente_simples %}
+                    <p class="o-muted">Emissor do Simples (CRT 1) não pode usar CST 00 (rejeição 590). A devolução de compra sai com <b>CSOSN 900</b> e o ICMS destacado da origem, para o fornecedor estornar o crédito. Origem com ST retido (CST 60) sai com CSOSN 500.</p>
+                    {% endif %}
+                    <div class="o-field"><label class="o-label" for="icms-orig-{{ loop.index }}">Origem da mercadoria</label>
+                      <div class="o-field-widget"><select id="icms-orig-{{ loop.index }}" name="icms_orig">
+                        {% for o in range(9) %}<option value="{{ o }}" {% if orig_atual == o|string %}selected{% endif %}>{{ o }} · {{ origens[o] }}</option>{% endfor %}
+                      </select></div></div>
+                    <div class="o-field"><label class="o-label">Valor do ICMS (calculado)</label>
+                      <div class="o-field-widget"><input id="icms-valor-{{ loop.index }}" class="mono" readonly tabindex="-1" data-calc="icms"></div></div>
+                  </div>
+                  <div class="o-group">
+                    <div class="o-group-title">ICMS da origem</div>
+                    <div class="o-field"><label class="o-label" for="origem-cst-{{ loop.index }}">CST de origem</label>
+                      <div class="o-field-widget"><input id="origem-cst-{{ loop.index }}" data-sync="origem_cst" class="mono" maxlength="3" inputmode="numeric" value="{{ sug.origem_cst or (row.orig.cst if row and row.orig else '') }}"></div></div>
+                    <div class="o-field"><label class="o-label" for="origem-mod-bc-{{ loop.index }}">Modalidade da BC (modBC)</label>
+                      <div class="o-field-widget"><select id="origem-mod-bc-{{ loop.index }}" data-sync="origem_mod_bc">
+                        <option value="">—</option>
+                        <option value="0" {% if sug.origem_mod_bc == '0' %}selected{% endif %}>0 · Margem de valor agregado (%)</option>
+                        <option value="1" {% if sug.origem_mod_bc == '1' %}selected{% endif %}>1 · Pauta (valor)</option>
+                        <option value="2" {% if sug.origem_mod_bc == '2' %}selected{% endif %}>2 · Preço tabelado máximo (valor)</option>
+                        <option value="3" {% if (sug.origem_mod_bc or '3') == '3' %}selected{% endif %}>3 · Valor da operação</option>
+                      </select></div></div>
+                    <div class="o-field"><label class="o-label" for="origem-pred-bc-{{ loop.index }}">Redução da BC (pRedBC) %</label>
+                      <div class="o-field-widget"><input id="origem-pred-bc-{{ loop.index }}" data-sync="origem_icms_reducao" class="mono" inputmode="decimal" data-recalc-item="{{ loop.index }}" value="{{ sug.origem_icms_reducao or '' }}"></div></div>
+                    <div class="o-field"><label class="o-label" for="origem-icms-base-{{ loop.index }}">BC ICMS (vBC)</label>
+                      <div class="o-field-widget"><input id="origem-icms-base-{{ loop.index }}" data-sync="origem_icms_base" class="mono" inputmode="decimal" data-recalc-item="{{ loop.index }}" value="{{ sug.origem_icms_base or '' }}"></div></div>
+                    <div class="o-field"><label class="o-label" for="origem-icms-aliq-{{ loop.index }}">Alíquota ICMS (%)</label>
+                      <div class="o-field-widget"><input id="origem-icms-aliq-{{ loop.index }}" data-sync="origem_icms_aliquota" class="mono" inputmode="decimal" data-recalc-item="{{ loop.index }}" value="{{ sug.origem_icms_aliquota if sug.origem_icms_aliquota is not none else (alt.icms_aliq if alt.get('icms_aliq') else '') }}"></div></div>
+                  </div>
+                </div>
+                <div class="o-inner-group">
+                  <div class="o-group">
+                    <div class="o-group-title">ICMS-ST</div>
+                    <div class="o-field"><label class="o-label" for="origem-cst-st-{{ loop.index }}">CST/CSOSN ST</label>
+                      <div class="o-field-widget"><input id="origem-cst-st-{{ loop.index }}" data-sync="origem_cst_st" class="mono" maxlength="3" inputmode="numeric" value="{{ sug.origem_cst_st or '' }}"></div></div>
+                    <div class="o-field"><label class="o-label" for="origem-mod-bc-st-{{ loop.index }}">Modalidade da BC ST (modBCST)</label>
+                      <div class="o-field-widget"><select id="origem-mod-bc-st-{{ loop.index }}" data-sync="origem_mod_bc_st">
+                        <option value="">—</option>
+                        <option value="0" {% if sug.origem_mod_bc_st == '0' %}selected{% endif %}>0 · Preço tabelado ou máximo sugerido</option>
+                        <option value="1" {% if sug.origem_mod_bc_st == '1' %}selected{% endif %}>1 · Lista negativa (valor)</option>
+                        <option value="2" {% if sug.origem_mod_bc_st == '2' %}selected{% endif %}>2 · Lista positiva (valor)</option>
+                        <option value="3" {% if sug.origem_mod_bc_st == '3' %}selected{% endif %}>3 · Lista neutra (valor)</option>
+                        <option value="4" {% if (sug.origem_mod_bc_st or '4') == '4' %}selected{% endif %}>4 · Margem de valor agregado (%)</option>
+                        <option value="5" {% if sug.origem_mod_bc_st == '5' %}selected{% endif %}>5 · Pauta (valor)</option>
+                        <option value="6" {% if sug.origem_mod_bc_st == '6' %}selected{% endif %}>6 · Valor da operação</option>
+                      </select></div></div>
+                    <div class="o-field"><label class="o-label" for="origem-mva-{{ loop.index }}">MVA / pMVAST (%)</label>
+                      <div class="o-field-widget"><input id="origem-mva-{{ loop.index }}" data-sync="origem_mva" class="mono" inputmode="decimal" data-recalc-item="{{ loop.index }}" value="{{ sug.origem_mva or '' }}"></div></div>
+                    <div class="o-field"><label class="o-label" for="origem-pred-bc-st-{{ loop.index }}">Redução da BC ST (pRedBCST) %</label>
+                      <div class="o-field-widget"><input id="origem-pred-bc-st-{{ loop.index }}" data-sync="origem_pred_bc_st" class="mono" inputmode="decimal" data-recalc-item="{{ loop.index }}" value="{{ sug.origem_pred_bc_st or '' }}"></div></div>
+                    <div class="o-field"><label class="o-label" for="origem-st-base-{{ loop.index }}">BC ST (vBCST)</label>
+                      <div class="o-field-widget"><input id="origem-st-base-{{ loop.index }}" data-sync="origem_icms_st_base" class="mono" inputmode="decimal" data-recalc-item="{{ loop.index }}" value="{{ sug.origem_icms_st_base or '' }}"></div></div>
+                    <div class="o-field"><label class="o-label" for="origem-st-aliq-{{ loop.index }}">Alíquota ST (pICMSST) %</label>
+                      <div class="o-field-widget"><input id="origem-st-aliq-{{ loop.index }}" data-sync="origem_icms_st_aliquota" class="mono" inputmode="decimal" data-recalc-item="{{ loop.index }}" value="{{ sug.origem_icms_st_aliquota or '' }}"></div></div>
+                    <div class="o-field"><label class="o-label">Valor do ICMS-ST (calculado)</label>
+                      <div class="o-field-widget"><input id="st-valor-{{ loop.index }}" class="mono" readonly tabindex="-1" data-calc="st"></div></div>
+                  </div>
+                </div>
+              </section>
+              <section class="o-item-pag" data-pag="ipi">
+                <div class="o-group">
+                  <div class="o-group-title">IPI</div>
+                  <div class="o-field"><label class="o-label" for="origem-ipi-cst-{{ loop.index }}">CST</label>
+                    <div class="o-field-widget"><input id="origem-ipi-cst-{{ loop.index }}" data-sync="origem_ipi_cst" class="mono" maxlength="2" inputmode="numeric" value="{{ sug.origem_ipi_cst or (it.ipi.cst if it and it.ipi is defined and it.ipi else '') }}"></div></div>
+                  <div class="o-field"><label class="o-label" for="origem-ipi-aliq-{{ loop.index }}">Alíquota (%)</label>
+                    <div class="o-field-widget"><input id="origem-ipi-aliq-{{ loop.index }}" data-sync="origem_ipi_aliquota" class="mono" inputmode="decimal" data-recalc-item="{{ loop.index }}" value="{{ sug.origem_ipi_aliquota if sug.origem_ipi_aliquota is not none else (it.ipi.aliquota if it and it.ipi is defined and it.ipi and it.ipi.get('aliquota') is not none else '') }}"></div></div>
+                  <div class="o-field"><label class="o-label" for="origem-ipi-base-{{ loop.index }}">BC IPI</label>
+                    <div class="o-field-widget"><input id="origem-ipi-base-{{ loop.index }}" data-sync="origem_ipi_base" class="mono" inputmode="decimal" data-recalc-item="{{ loop.index }}" value="{{ sug.origem_ipi_base or '' }}"></div></div>
+                  <div class="o-field"><label class="o-label" for="origem-ipi-cenq-{{ loop.index }}">Código de enquadramento (cEnq)</label>
+                    <div class="o-field-widget"><input id="origem-ipi-cenq-{{ loop.index }}" data-sync="origem_ipi_cenq" class="mono" maxlength="3" inputmode="numeric" value="{{ sug.origem_ipi_cenq or (it.ipi.enq if it and it.ipi is defined and it.ipi else '999') }}"></div></div>
+                  <div class="o-field"><label class="o-label">Valor do IPI (calculado)</label>
+                    <div class="o-field-widget"><input id="ipi-valor-{{ loop.index }}" class="mono" readonly tabindex="-1" data-calc="ipi"></div></div>
+                </div>
+              </section>
+              <section class="o-item-pag" data-pag="pis">
+                <div class="o-inner-group">
+                  <div class="o-group">
+                    <div class="o-group-title">PIS</div>
+                    <div class="o-field"><label class="o-label" for="pis-cst-{{ loop.index }}">CST</label>
+                      <div class="o-field-widget"><input id="pis-cst-{{ loop.index }}" name="pis_cst" class="mono" maxlength="2" inputmode="numeric" value="{{ alt.pis_cst if alt.get('pis_cst') else ((it.pis.cst if it.pis else '') or '') }}"></div></div>
+                    <div class="o-field"><label class="o-label" for="pis-aliq-{{ loop.index }}">Alíquota (%)</label>
+                      <div class="o-field-widget"><input id="pis-aliq-{{ loop.index }}" name="pis_aliq" class="mono" inputmode="decimal" value="{{ alt.pis_aliq if alt.get('pis_aliq') else ((it.pis.aliquota if it.pis and it.pis.get('aliquota') is not none else '')) }}"></div></div>
+                  </div>
+                  <div class="o-group">
+                    <div class="o-group-title">COFINS</div>
+                    <div class="o-field"><label class="o-label" for="cofins-cst-{{ loop.index }}">CST</label>
+                      <div class="o-field-widget"><input id="cofins-cst-{{ loop.index }}" name="cofins_cst" class="mono" maxlength="2" inputmode="numeric" value="{{ alt.cofins_cst if alt.get('cofins_cst') else ((it.cofins.cst if it.cofins else '') or '') }}"></div></div>
+                    <div class="o-field"><label class="o-label" for="cofins-aliq-{{ loop.index }}">Alíquota (%)</label>
+                      <div class="o-field-widget"><input id="cofins-aliq-{{ loop.index }}" name="cofins_aliq" class="mono" inputmode="decimal" value="{{ alt.cofins_aliq if alt.get('cofins_aliq') else ((it.cofins.aliquota if it.cofins and it.cofins.get('aliquota') is not none else '')) }}"></div></div>
+                  </div>
+                </div>
+              </section>
+              <section class="o-item-pag" data-pag="ibs">
+                {% set ibs = (it.ibscbs if it and it.ibscbs is defined and it.ibscbs else none) %}
+                <div class="o-inner-group">
+                  <div class="o-group">
+                    <div class="o-group-title">IBS</div>
+                    <div class="o-field"><label class="o-label" for="ibs-cst-{{ loop.index }}">CST IBS/CBS</label>
+                      <div class="o-field-widget"><input id="ibs-cst-{{ loop.index }}" data-sync="origem_ibs_cbs_cst" class="mono" maxlength="3" inputmode="numeric" value="{{ sug.origem_ibs_cbs_cst or (alt.ibs_cst if alt.get('ibs_cst') else (ibs.cst if ibs else '')) }}"></div></div>
+                    <div class="o-field"><label class="o-label" for="ibs-classe-{{ loop.index }}">Classe tributária (cClassTrib)</label>
+                      <div class="o-field-widget"><input id="ibs-classe-{{ loop.index }}" data-sync="origem_ibs_cbs_classe" class="mono" maxlength="6" inputmode="numeric" value="{{ sug.origem_ibs_cbs_classe or (alt.ibs_classe if alt.get('ibs_classe') else (ibs.c_class_trib if ibs else '')) }}"></div></div>
+                    <div class="o-field"><label class="o-label" for="ibs-uf-{{ loop.index }}">Alíquota IBS UF (pIBSUF) %</label>
+                      <div class="o-field-widget"><input id="ibs-uf-{{ loop.index }}" data-sync="origem_ibs_uf_aliquota" class="mono" inputmode="decimal" data-recalc-item="{{ loop.index }}" value="{{ sug.origem_ibs_uf_aliquota if sug.origem_ibs_uf_aliquota is not none else (ibs.ibs_uf.p if ibs and ibs.ibs_uf else '') }}"></div></div>
+                    <div class="o-field"><label class="o-label" for="ibs-mun-{{ loop.index }}">Alíquota IBS municipal (pIBSMun) %</label>
+                      <div class="o-field-widget"><input id="ibs-mun-{{ loop.index }}" data-sync="origem_ibs_mun_aliquota" class="mono" inputmode="decimal" data-recalc-item="{{ loop.index }}" value="{{ sug.origem_ibs_mun_aliquota if sug.origem_ibs_mun_aliquota is not none else (ibs.ibs_mun.p if ibs and ibs.ibs_mun else '') }}"></div></div>
+                    <p class="o-muted">Valores calculados: IBS UF <span data-calc="ibs_uf">—</span> · IBS municipal <span data-calc="ibs_mun">—</span>.</p>
+                  </div>
+                  <div class="o-group">
+                    <div class="o-group-title">CBS</div>
+                    <div class="o-field"><label class="o-label" for="cbs-aliq-{{ loop.index }}">Alíquota CBS (pCBS) %</label>
+                      <div class="o-field-widget"><input id="cbs-aliq-{{ loop.index }}" data-sync="origem_cbs_aliquota" class="mono" inputmode="decimal" data-recalc-item="{{ loop.index }}" value="{{ sug.origem_cbs_aliquota if sug.origem_cbs_aliquota is not none else (ibs.cbs.p if ibs and ibs.cbs else '') }}"></div></div>
+                    <div class="o-field"><label class="o-label" for="cbs-dif-{{ loop.index }}">Diferimento CBS (pDif) %</label>
+                      <div class="o-field-widget"><input id="cbs-dif-{{ loop.index }}" data-sync="origem_cbs_diferimento" class="mono" inputmode="decimal" data-recalc-item="{{ loop.index }}" value="{{ sug.origem_cbs_diferimento if sug.origem_cbs_diferimento is not none else ((ibs.cbs.dif.p if ibs and ibs.cbs and ibs.cbs.dif else '')) }}"></div></div>
+                    <p class="o-muted">Valor da CBS <span data-calc="cbs">—</span> · diferido <span data-calc="cbs_dif">—</span>. Grupo gIBSCBS da reforma tributária (IBS UF, IBS municipal e CBS separados).</p>
+                  </div>
+                </div>
+              </section>
+            </div>
+            <footer class="o-modal-foot"><button type="button" class="o-btn o-btn-secondary" data-fechar-item>Fechar</button></footer>
+          </dialog>
+          {% endfor %}
+          <script>
+            document.querySelectorAll('[data-item-detalhe]').forEach(function (b) {
+              b.addEventListener('click', function (ev) { ev.stopPropagation(); abrirItem(b.dataset.itemDetalhe); });
+            });
+            document.querySelectorAll('[data-item-linha]').forEach(function (tr) {
+              tr.addEventListener('click', function (ev) {
+                if (ev.target.closest('input, select, textarea, button, a')) return;
+                abrirItem(tr.dataset.itemLinha);
+              });
+            });
+            document.querySelectorAll('[data-fechar-item]').forEach(function (b) {
+              b.addEventListener('click', function () { var d = b.closest('dialog'); if (d) d.close(); });
+            });
+            function abrirItem(n) {
+              var d = document.getElementById('item-' + n);
+              if (!d || !d.showModal) return;
+              d.querySelectorAll('.o-item-abas button').forEach(function (x, k) { x.classList.toggle('active', k === 0); });
+              d.querySelectorAll('.o-item-pag').forEach(function (x, k) { x.classList.toggle('active', k === 0); });
+              if (typeof syncOrigem === 'function') { syncOrigem(n, false); }
+              if (typeof recalcItem === 'function') { recalcItem(n); }
+              d.showModal();
+            }
+
+            function _num(v){ if(v==null||v==="") return 0; v=String(v).replace(/\./g,"").replace(",","."); var n=parseFloat(v); return isFinite(n)?n:0; }
+            function _brl(n){ return (Math.round((n||0)*100)/100).toFixed(2).replace(".",","); }
+            function recalcItem(n){
+              var root = document.getElementById("item-"+n);
+              if(!root) return;
+              var g = function(name){ var el=root.querySelector("[name='"+name+"']")||root.querySelector("[data-sync='"+name+"']"); return el?_num(el.value):0; };
+              var vbc = g("origem_icms_base"), aliq = g("origem_icms_aliquota");
+              var vicms = vbc * aliq / 100;
+              var setC = function(k,v){ root.querySelectorAll("[data-calc='"+k+"']").forEach(function(el){ if(el.tagName==="INPUT") el.value=_brl(v); else el.textContent=_brl(v); }); };
+              setC("icms", vicms);
+              var mva=g("origem_mva"), predSt=g("origem_pred_bc_st"), aliqSt=g("origem_icms_st_aliquota"), vbcst=g("origem_icms_st_base");
+              if(!vbcst && mva){ vbcst = (vbc||0) * (1+mva/100); if(predSt) vbcst = vbcst*(1-predSt/100); }
+              var vst = vbcst && aliqSt ? Math.max(0, vbcst*aliqSt/100 - vicms) : 0;
+              setC("st", vst);
+              var ipiBase = g("origem_ipi_base") || vbc;
+              setC("ipi", ipiBase * g("origem_ipi_aliquota")/100);
+              var pUf=g("origem_ibs_uf_aliquota"), pMun=g("origem_ibs_mun_aliquota"), pCbs=g("origem_cbs_aliquota"), pDif=g("origem_cbs_diferimento");
+              var baseIbs = g("origem_ibs_base") || vbc;
+              setC("ibs_uf", baseIbs*pUf/100);
+              setC("ibs_mun", baseIbs*pMun/100);
+              var vcbs = baseIbs*pCbs/100, vdif=vcbs*pDif/100;
+              setC("cbs", vcbs-vdif); setC("cbs_dif", vdif);
+            }
+            document.querySelectorAll("[data-recalc-item]").forEach(function(el){
+              el.addEventListener("input", function(){ recalcItem(el.getAttribute("data-recalc-item")); });
+              el.addEventListener("change", function(){ recalcItem(el.getAttribute("data-recalc-item")); });
+            });
+
+            function syncOrigem(n, deModal){
+              var root = document.getElementById("item-"+n);
+              if(!root) return;
+              root.querySelectorAll("[data-sync]").forEach(function(el){
+                var dest = document.getElementById(el.getAttribute("data-sync")+"-"+n);
+                if(!dest) return;
+                if(deModal) dest.value = el.value;
+                else el.value = dest.value;
+              });
+            }
+            document.querySelectorAll("[data-recalc-item]").forEach(function(el){
+              el.addEventListener("input", function(){ syncOrigem(el.getAttribute("data-recalc-item"), true); });
+              el.addEventListener("change", function(){ syncOrigem(el.getAttribute("data-recalc-item"), true); });
+            });
+            document.querySelectorAll("dialog.o-item-modal").forEach(function(d){
+              var n=(d.id||"").replace("item-",""); if(n) recalcItem(n);
+            });
+
+            document.querySelectorAll('.o-item-abas button').forEach(function (b) {
+              b.addEventListener('click', function () {
+                var d = b.closest('dialog');
+                d.querySelectorAll('.o-item-abas button').forEach(function (x) { x.classList.toggle('active', x === b); });
+                d.querySelectorAll('.o-item-pag').forEach(function (x) { x.classList.toggle('active', x.dataset.pag === b.dataset.aba); });
+              });
+            });
+          </script>
+        </div>
+
+        {% if eh_devolucao %}
+        <div class="o-notebook-page" data-tab-page="origem" role="tabpanel">
+          <div class="o-alert o-alert-info" role="status">{{ ui.icon('info') }}<div>
+            Você pode informar a origem mesmo quando a fatura não tem NF-e vinculada. Prefira a <b>chave de acesso</b>
+            (NF-e/NFC-e, 44 dígitos, grupo refNFe). Se a origem for NF modelo 01 ou 02 (papel), preencha modelo, série,
+            número, data, CNPJ do emitente e UF (grupo refNF). A referência é opcional neste sistema; na autorização a
+            SEFAZ costuma exigir o NFref quando a finalidade é 4 (rejeição 269).
+          </div></div>
+          {% if aviso_nfref %}
+          <div class="o-alert o-alert-warning" role="status">{{ ui.icon('alert') }}<div><b>{{ aviso_nfref.titulo }}.</b> {{ aviso_nfref.texto }}</div></div>
+          {% endif %}
+          <div class="o-inner-group">
+            <div class="o-group">
+              <div class="o-group-title">Documento referenciado (NFref)</div>
+              <div class="o-field"><label class="o-label" for="origem_chave">Chave de acesso</label>
+                <div class="o-field-widget"><input id="origem_chave" name="origem_chave" class="mono" maxlength="44" inputmode="numeric" value="{{ (doc_origem.chave_referenciada if doc_origem else '') or '' }}" placeholder="44 dígitos da NF-e/NFC-e"></div></div>
+              <div class="o-field"><label class="o-label" for="origem_modelo">Modelo</label>
+                <div class="o-field-widget"><select id="origem_modelo" name="origem_modelo" class="o-input">
+                  <option value="">—</option>
+                  {% for m, rot in [('55','55 · NF-e'),('65','65 · NFC-e'),('01','01 · NF modelo 1/1A'),('02','02 · NF modelo 2')] %}
+                  <option value="{{ m }}" {% if doc_origem and doc_origem.origem_modelo == m %}selected{% endif %}>{{ rot }}</option>
+                  {% endfor %}
+                </select></div></div>
+              <div class="o-field"><label class="o-label" for="origem_serie">Série</label>
+                <div class="o-field-widget"><input id="origem_serie" name="origem_serie" value="{{ (doc_origem.origem_serie if doc_origem else '') or '' }}" maxlength="3"></div></div>
+              <div class="o-field"><label class="o-label" for="origem_numero">Número</label>
+                <div class="o-field-widget"><input id="origem_numero" name="origem_numero" value="{{ (doc_origem.origem_numero if doc_origem else '') or '' }}" inputmode="numeric"></div></div>
+            </div>
+            <div class="o-group">
+              <div class="o-group-title">Emitente da origem</div>
+              <div class="o-field"><label class="o-label" for="origem_emissao">Data de emissão</label>
+                <div class="o-field-widget"><input id="origem_emissao" name="origem_emissao" type="date" value="{{ (doc_origem.origem_emissao if doc_origem else '') or '' }}"></div></div>
+              <div class="o-field"><label class="o-label" for="origem_cnpj">CNPJ do emitente</label>
+                <div class="o-field-widget"><input id="origem_cnpj" name="origem_cnpj" class="mono" maxlength="18" value="{{ (doc_origem.origem_cnpj if doc_origem else '') or '' }}"></div></div>
+              <div class="o-field"><label class="o-label" for="origem_uf">UF</label>
+                <div class="o-field-widget"><input id="origem_uf" name="origem_uf" maxlength="2" value="{{ (doc_origem.origem_uf if doc_origem else '') or '' }}" style="width:4em"></div></div>
+            </div>
+          </div>
+
+          {% if quadro_itens %}
+            {% for row in quadro_itens %}
+            {% set sug = row.sugestao if row.sugestao else {} %}
+            <div class="o-group-title">Item {{ loop.index }}{% if row.dev.nome %} — {{ row.dev.nome }}{% endif %}</div>
+            <div class="o-inner-group js-origem-item" data-qdev="{{ row.dev.quantidade }}" data-preco="{{ row.dev.preco or 0 }}">
+              <input type="hidden" name="linha_id" value="{{ row.linha_id }}">
+              <input type="hidden" name="origem_mod_bc" id="origem_mod_bc-{{ loop.index }}" value="{{ sug.origem_mod_bc or '' }}">
+              <input type="hidden" name="origem_icms_reducao" id="origem_icms_reducao-{{ loop.index }}" value="{{ sug.origem_icms_reducao or '' }}">
+              <input type="hidden" name="origem_cst_st" id="origem_cst_st-{{ loop.index }}" value="{{ sug.origem_cst_st or '' }}">
+              <input type="hidden" name="origem_mod_bc_st" id="origem_mod_bc_st-{{ loop.index }}" value="{{ sug.origem_mod_bc_st or '' }}">
+              <input type="hidden" name="origem_pred_bc_st" id="origem_pred_bc_st-{{ loop.index }}" value="{{ sug.origem_pred_bc_st or '' }}">
+              <input type="hidden" name="origem_ipi_cst" id="origem_ipi_cst-{{ loop.index }}" value="{{ sug.origem_ipi_cst or '' }}">
+              <input type="hidden" name="origem_ipi_cenq" id="origem_ipi_cenq-{{ loop.index }}" value="{{ sug.origem_ipi_cenq or '' }}">
+              <input type="hidden" name="origem_ipi_base" id="origem_ipi_base-{{ loop.index }}" value="{{ sug.origem_ipi_base or '' }}">
+              <input type="hidden" name="origem_ibs_cbs_cst" id="origem_ibs_cbs_cst-{{ loop.index }}" value="{{ sug.origem_ibs_cbs_cst or '' }}">
+              <input type="hidden" name="origem_ibs_cbs_classe" id="origem_ibs_cbs_classe-{{ loop.index }}" value="{{ sug.origem_ibs_cbs_classe or '' }}">
+              <input type="hidden" name="origem_ibs_uf_aliquota" id="origem_ibs_uf_aliquota-{{ loop.index }}" value="{{ sug.origem_ibs_uf_aliquota or '' }}">
+              <input type="hidden" name="origem_ibs_mun_aliquota" id="origem_ibs_mun_aliquota-{{ loop.index }}" value="{{ sug.origem_ibs_mun_aliquota or '' }}">
+              <input type="hidden" name="origem_cbs_aliquota" id="origem_cbs_aliquota-{{ loop.index }}" value="{{ sug.origem_cbs_aliquota or '' }}">
+              <input type="hidden" name="origem_cbs_diferimento" id="origem_cbs_diferimento-{{ loop.index }}" value="{{ sug.origem_cbs_diferimento or '' }}">
+              <div class="o-group">
+                <div class="o-group-title">Tributação na nota de origem (informe)</div>
+                {{ campo('NF-e / item', 'série ' ~ (row.origem.serie or '—') ~ ' nº ' ~ (row.origem.numero or '—') ~ ((' · item ' ~ row.origem.item_n) if row.origem.item_n else '')) }}
+                <div class="o-field"><label class="o-label" for="origem_cfop-{{ loop.index }}">CFOP de origem</label>
+                  <div class="o-field-widget"><input id="origem_cfop-{{ loop.index }}" name="origem_cfop" class="mono" maxlength="4" value="{{ sug.origem_cfop or row.origem.cfop or '' }}"></div></div>
+                <div class="o-field"><label class="o-label" for="origem_cst-{{ loop.index }}">CST / CSOSN de origem</label>
+                  <div class="o-field-widget"><input id="origem_cst-{{ loop.index }}" name="origem_cst" class="mono" maxlength="4" value="{{ sug.origem_cst or row.origem.cst or '' }}"></div></div>
+                <div class="o-field"><label class="o-label" for="origem_qtd-{{ loop.index }}">Qtd. original</label>
+                  <div class="o-field-widget"><input id="origem_qtd-{{ loop.index }}" name="origem_qtd" inputmode="decimal" value="{{ sug.origem_qtd or row.origem.qtd_original_fmt or '' }}"></div></div>
+                <div class="o-field"><label class="o-label" for="origem_icms_base-{{ loop.index }}">BC ICMS (vBC) de origem</label>
+                  <div class="o-field-widget"><input id="origem_icms_base-{{ loop.index }}" name="origem_icms_base" class="js-in" inputmode="decimal" value="{{ sug.origem_icms_base or '' }}"></div></div>
+                <div class="o-field"><label class="o-label" for="origem_icms_aliquota-{{ loop.index }}">Alíquota ICMS (%)</label>
+                  <div class="o-field-widget"><input id="origem_icms_aliquota-{{ loop.index }}" name="origem_icms_aliquota" class="js-in" inputmode="decimal" value="{{ sug.origem_icms_aliquota or '' }}"></div></div>
+                <div class="o-field"><label class="o-label" for="origem_icms_st_base-{{ loop.index }}">BC ICMS-ST (vBCST)</label>
+                  <div class="o-field-widget"><input id="origem_icms_st_base-{{ loop.index }}" name="origem_icms_st_base" class="js-in" inputmode="decimal" value="{{ sug.origem_icms_st_base or '' }}"></div></div>
+                <div class="o-field"><label class="o-label" for="origem_icms_st_aliquota-{{ loop.index }}">Alíquota ICMS-ST (%)</label>
+                  <div class="o-field-widget"><input id="origem_icms_st_aliquota-{{ loop.index }}" name="origem_icms_st_aliquota" class="js-in" inputmode="decimal" value="{{ sug.origem_icms_st_aliquota or '' }}"></div></div>
+                <div class="o-field"><label class="o-label" for="origem_mva-{{ loop.index }}">MVA (%)</label>
+                  <div class="o-field-widget"><input id="origem_mva-{{ loop.index }}" name="origem_mva" class="js-in" inputmode="decimal" value="{{ sug.origem_mva or '' }}"></div></div>
+                <div class="o-field"><label class="o-label" for="origem_ipi_aliquota-{{ loop.index }}">Alíquota IPI (%)</label>
+                  <div class="o-field-widget"><input id="origem_ipi_aliquota-{{ loop.index }}" name="origem_ipi_aliquota" class="js-in" inputmode="decimal" value="{{ sug.origem_ipi_aliquota or '' }}"></div></div>
+                <div class="o-field"><label class="o-label" for="origem_pis_cst-{{ loop.index }}">CST PIS origem</label>
+                  <div class="o-field-widget"><input id="origem_pis_cst-{{ loop.index }}" name="origem_pis_cst" class="mono" maxlength="3" value="{{ sug.origem_pis_cst or '' }}"></div></div>
+                <div class="o-field"><label class="o-label" for="origem_pis_aliquota-{{ loop.index }}">Alíquota PIS (%)</label>
+                  <div class="o-field-widget"><input id="origem_pis_aliquota-{{ loop.index }}" name="origem_pis_aliquota" class="js-in" inputmode="decimal" value="{{ sug.origem_pis_aliquota or '' }}"></div></div>
+                <div class="o-field"><label class="o-label" for="origem_cofins_cst-{{ loop.index }}">CST COFINS origem</label>
+                  <div class="o-field-widget"><input id="origem_cofins_cst-{{ loop.index }}" name="origem_cofins_cst" class="mono" maxlength="3" value="{{ sug.origem_cofins_cst or '' }}"></div></div>
+                <div class="o-field"><label class="o-label" for="origem_cofins_aliquota-{{ loop.index }}">Alíquota COFINS (%)</label>
+                  <div class="o-field-widget"><input id="origem_cofins_aliquota-{{ loop.index }}" name="origem_cofins_aliquota" class="js-in" inputmode="decimal" value="{{ sug.origem_cofins_aliquota or '' }}"></div></div>
+              </div>
+              <div class="o-group">
+                <div class="o-group-title">Nesta devolução (calculado)</div>
+                {{ campo('Qtd. devolvida', row.dev.quantidade_fmt ~ ' · ' ~ row.dev.valor_unitario_fmt ~ ' · ' ~ row.dev.total_fmt) }}
+                {{ campo('CFOP da devolução', row.dev.cfop or '—', 'mono') }}
+                {{ campo('CST / CSOSN', row.dev.cst or '—') }}
+                <div class="o-field"><span class="o-label">BC / alíquota / ICMS</span><div class="o-field-widget"><span class="o-readonly js-icms">{{ row.dev.icms_base_fmt }} · {{ row.dev.icms_aliquota_fmt }} · {{ row.dev.icms_valor_fmt }}</span></div></div>
+                <div class="o-field"><span class="o-label">BC / ICMS-ST</span><div class="o-field-widget"><span class="o-readonly js-st">{{ row.dev.icms_st_base_fmt }} · {{ row.dev.icms_st_valor_fmt }}</span></div></div>
+                <div class="o-field"><span class="o-label">IPI</span><div class="o-field-widget"><span class="o-readonly js-ipi">{{ row.dev.ipi_valor_fmt }}</span></div></div>
+                <div class="o-field"><span class="o-label">PIS / COFINS</span><div class="o-field-widget"><span class="o-readonly js-piscof">{{ row.dev.pis_valor_fmt }} · {{ row.dev.cofins_valor_fmt }}</span></div></div>
+                <p class="o-muted">Os valores são proporcionais à quantidade devolvida. Use <b>Salvar e recalcular</b> para gravar e atualizar o infCpl. No Simples, a NF-e sai com CSOSN 900 ou 500 e PIS/COFINS 49.</p>
+              </div>
+            </div>
+            {% endfor %}
+          {% else %}
+            <p class="o-muted">Não há itens de produto nesta devolução para informar a origem.</p>
+          {% endif %}
+        </div>
+        {% endif %}
+
+        <div class="o-notebook-page" data-tab-page="totais" role="tabpanel">
+          {% if eh_devolucao and quadro_itens %}
+          <div class="o-grid"><table class="o-grid-table">
+            <thead><tr>
+              <th>#</th><th>Descrição</th><th class="num">BC ICMS</th><th class="num">Alíq.</th><th class="num">ICMS</th>
+              <th class="num">BC ST</th><th class="num">ST</th><th class="num">IPI</th><th class="num">PIS</th><th class="num">COFINS</th>
+            </tr></thead>
+            <tbody>
+            {% for row in quadro_itens %}
+              <tr>
+                <td>{{ loop.index }}</td><td>{{ row.dev.nome or '—' }}</td>
+                <td class="num">{{ row.dev.icms_base_fmt }}</td><td class="num">{{ row.dev.icms_aliquota_fmt }}</td>
+                <td class="num">{{ row.dev.icms_valor_fmt }}</td><td class="num">{{ row.dev.icms_st_base_fmt }}</td>
+                <td class="num">{{ row.dev.icms_st_valor_fmt }}</td><td class="num">{{ row.dev.ipi_valor_fmt }}</td>
+                <td class="num">{{ row.dev.pis_valor_fmt }}</td><td class="num">{{ row.dev.cofins_valor_fmt }}</td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table></div>
+          {% endif %}
+          <div class="o-inner-group">
+            <div class="o-group">
+              <div class="o-group-title">Impostos</div>
+              {{ campo('BC ICMS (vBC)', totais.fmt.vBC if totais else '—') }}
+              {{ campo('ICMS (vICMS)', totais.fmt.vICMS if totais else '—') }}
+              {{ campo('BC ICMS-ST (vBCST)', totais.fmt.vBCST if totais else '—') }}
+              {{ campo('ICMS-ST (vST)', totais.fmt.vST if totais else '—') }}
+              {{ campo('IPI (vIPI)', totais.fmt.vIPI if totais else '—') }}
+              {{ campo('PIS (vPIS)', totais.fmt.vPIS if totais else '—') }}
+              {{ campo('COFINS (vCOFINS)', totais.fmt.vCOFINS if totais else '—') }}
+            </div>
+            <div class="o-group">
+              <div class="o-group-title">Valores da nota</div>
+              {{ campo('Produtos (vProd)', totais.fmt.vProd if totais else '—') }}
+              {{ campo('Frete (vFrete)', totais.fmt.vFrete if totais else '—') }}
+              {{ campo('Seguro (vSeg)', totais.fmt.vSeg if totais else '—') }}
+              {{ campo('Desconto (vDesc)', totais.fmt.vDesc if totais else '—') }}
+              {{ campo('Outras (vOutro)', totais.fmt.vOutro if totais else '—') }}
+              {{ campo('Total da NF-e (vNF)', totais.fmt.vNF if totais else '—') }}
+            </div>
+          </div>
+        </div>
+
+        <div class="o-notebook-page" data-tab-page="transp" role="tabpanel">
+          <div class="o-inner-group">
+            <div class="o-group">
+              <div class="o-group-title">Modalidade</div>
+              {{ campo('modFrete', frete.rotulo if frete else '9 · Sem frete') }}
+            </div>
+            <div class="o-group">
+              <div class="o-group-title">Observação</div>
+              {% if frete and frete.exige_transporte %}
+              <p class="o-muted">Modalidade 0 ou 3: os dados de transporte abaixo são obrigatórios e seguem para o grupo transp da NF-e.</p>
+              {% else %}
+              <p class="o-muted">Fora das modalidades 0 e 3, os campos de transportadora, veículo e volumes não são exigidos.</p>
+              {% endif %}
+            </div>
+          </div>
+          {% if frete and frete.exige_transporte %}
+          <div class="o-inner-group">
+            <div class="o-group">
+              <div class="o-group-title">Transportadora e veículo</div>
+              {{ campo('Transportadora', frete.transportadora) }}
+              {{ campo('Placa', frete.placa) }}
+              {{ campo('UF da placa', frete.uf) }}
+              {{ campo('RNTC', frete.rntc) }}
+            </div>
+            <div class="o-group">
+              <div class="o-group-title">Volumes</div>
+              {{ campo('Quantidade', frete.vol_quantidade) }}
+              {{ campo('Espécie', frete.vol_especie) }}
+              {{ campo('Marca', frete.vol_marca) }}
+              {{ campo('Numeração', frete.vol_numeracao) }}
+              {{ campo('Peso líquido (kg)', frete.peso_liquido) }}
+              {{ campo('Peso bruto (kg)', frete.peso_bruto) }}
+            </div>
+          </div>
+          {% endif %}
+        </div>
+
+        <div class="o-notebook-page" data-tab-page="adic" role="tabpanel">
+          <div class="o-field"><label class="o-label" for="informacao">Informações complementares (infCpl)</label>
+            <textarea id="informacao" name="informacao" maxlength="2000" rows="5" style="min-height:96px">{{ valor('informacao', nf.informacao_complementar) }}</textarea></div>
+        </div>
+
+        <div class="o-notebook-page" data-tab-page="xml" role="tabpanel">
+          {% if historico and historico.rascunho %}
+          <div class="o-inner-group">
+            <div class="o-group">
+              <div class="o-group-title">Rascunho</div>
+              {{ campo('Situação', historico.rascunho.situacao) }}
+              {{ campo('Série / número', (historico.rascunho.serie or '') ~ ' / ' ~ (historico.rascunho.numero or '')) }}
+              {{ campo('Chave', historico.rascunho.chave, 'mono') }}
+              {{ campo('Protocolo', historico.rascunho.protocolo or '—') }}
+              {{ campo('Ambiente', 'Homologação' if historico.rascunho.ambiente == 2 else 'Produção') }}
+            </div>
+            <div class="o-group">
+              <div class="o-group-title">Última rejeição</div>
+              {% if historico.rejeicoes %}
+                {{ campo('cStat', historico.rejeicoes[-1].cstat) }}
+                {{ campo('Motivo', historico.rejeicoes[-1].motivo) }}
+                {{ campo('Chave da tentativa', historico.rejeicoes[-1].chave, 'mono') }}
+              {% else %}
+                <p class="o-muted">Nenhuma rejeição gravada para esta devolução.</p>
+              {% endif %}
+            </div>
+          </div>
+          {% endif %}
+          {% if historico and (historico.tentativas or historico.eventos) %}
+          <div class="o-group-title">Comunicação com a SEFAZ</div>
+          <table class="o-list">
+            <thead><tr><th>Quando</th><th>Etapa / evento</th><th>cStat / motivo</th></tr></thead>
+            <tbody>
+              {% for t in historico.tentativas %}<tr><td class="o-muted">{% if t.momento %}{{ t.momento|dt }}{% endif %}</td><td>{{ t.etapa }}</td><td>{% if t.cstat %}{{ t.cstat }} · {% endif %}{{ t.motivo or '' }}</td></tr>{% endfor %}
+              {% for e in historico.eventos %}<tr><td class="o-muted">{% if e.momento %}{{ e.momento|dt }}{% endif %}</td><td>Evento {{ e.tp_evento }} (seq. {{ e.n_seq }})</td><td>{% if e.cstat %}{{ e.cstat }} · {% endif %}{{ e.motivo or '' }}</td></tr>{% endfor %}
+            </tbody>
+          </table>
+          {% endif %}
+          {% if historico and historico.xml %}
+          <div class="o-group-title">XML do rascunho</div>
+          <pre class="mono small" style="white-space:pre-wrap;word-break:break-all;max-height:70vh;overflow:auto;border:1px solid var(--mooduo-border);border-radius:6px;padding:12px">{{ historico.xml }}</pre>
+          {% elif not historico or not historico.rascunho %}
+          <p class="o-muted">Ainda não há rascunho nem eventos para esta NF-e.</p>
+          {% endif %}
+        </div>
+      </div>
+      {% endif %}
+    </div>
+  </form>
+</div>
+<script>
+(function () {
+  function num(v) {
+    if (v == null) return 0;
+    var s = String(v).trim();
+    if (!s) return 0;
+    if (s.indexOf(',') >= 0) s = s.replace(/\./g, '').replace(',', '.');
+    var n = parseFloat(s);
+    return isNaN(n) ? 0 : n;
+  }
+  function brl(n) {
+    return 'R$ ' + (Math.round(n * 100) / 100).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  }
+  function recalc(row) {
+    var q = num(row.getAttribute('data-qdev'));
+    var q0 = num(row.querySelector('[name="origem_qtd"]') && row.querySelector('[name="origem_qtd"]').value) || q || 1;
+    var fat = q0 ? q / q0 : 1;
+    var preco = num(row.getAttribute('data-preco'));
+    var vbc0 = num(row.querySelector('[name="origem_icms_base"]') && row.querySelector('[name="origem_icms_base"]').value);
+    var p = num(row.querySelector('[name="origem_icms_aliquota"]') && row.querySelector('[name="origem_icms_aliquota"]').value);
+    var vbc = vbc0 ? vbc0 * fat : (p ? q * preco : 0);
+    var vicms = vbc * p / 100;
+    var vbcst0 = num(row.querySelector('[name="origem_icms_st_base"]') && row.querySelector('[name="origem_icms_st_base"]').value);
+    var pst = num(row.querySelector('[name="origem_icms_st_aliquota"]') && row.querySelector('[name="origem_icms_st_aliquota"]').value);
+    var mva = num(row.querySelector('[name="origem_mva"]') && row.querySelector('[name="origem_mva"]').value);
+    var vbcst = vbcst0 ? vbcst0 * fat : (mva && (vbc || q * preco) ? (vbc || q * preco) * (1 + mva / 100) : 0);
+    var vst = pst && vbcst ? Math.max(0, vbcst * pst / 100 - vicms) : 0;
+    var pipi = num(row.querySelector('[name="origem_ipi_aliquota"]') && row.querySelector('[name="origem_ipi_aliquota"]').value);
+    var vipi = pipi ? (q * preco) * pipi / 100 : 0;
+    var ppis = num(row.querySelector('[name="origem_pis_aliquota"]') && row.querySelector('[name="origem_pis_aliquota"]').value);
+    var pcof = num(row.querySelector('[name="origem_cofins_aliquota"]') && row.querySelector('[name="origem_cofins_aliquota"]').value);
+    var el = row.querySelector('.js-icms');
+    if (el) el.textContent = brl(vbc) + ' · ' + p.toLocaleString('pt-BR') + '% · ' + brl(vicms);
+    el = row.querySelector('.js-st');
+    if (el) el.textContent = brl(vbcst) + ' · ' + brl(vst);
+    el = row.querySelector('.js-ipi');
+    if (el) el.textContent = brl(vipi);
+    el = row.querySelector('.js-piscof');
+    if (el) el.textContent = brl((q * preco) * ppis / 100) + ' · ' + brl((q * preco) * pcof / 100);
+  }
+  document.querySelectorAll('.js-origem-item').forEach(function (row) {
+    row.addEventListener('input', function () { recalc(row); });
+    recalc(row);
+  });
+})();
+</script>
+{% endblock %}

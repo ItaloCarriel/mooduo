@@ -84,8 +84,9 @@
       <field name="nome" widget="link"/>
       <field name="login" class="mono"/>
       <field name="company_id"/>
-      <field name="company_ids"/>
+      <field name="company_ids" widget="many2many_tags"/>
       <field name="is_admin"/>
+      <field name="is_developer"/>
     </list>
   </view>
   <view id="mooduo_settings.usuario_form" model="core.user" type="form" priority="10">
@@ -99,6 +100,7 @@
             <field name="login" class="mono" placeholder="ex.: ana.souza" required="1"/>
             <field name="nova_senha" widget="password" string="Senha" placeholder="Mínimo de 6 caracteres"/>
             <field name="is_admin"/>
+            <field name="is_developer"/>
             <field name="ativo"/>
           </group>
           <group name="empresas" string="Empresas">

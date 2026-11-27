@@ -367,7 +367,7 @@ def test_remover_certificado_e_trocar_so_a_senha(make_env, tmp_path):
 
 
 def test_tela_da_empresa_tem_a_aba_do_certificado(web):
-    web.post("/login", data={"login": "admin", "senha": "mooduo"})
+    web.post("/login", data={"login": "admin", "senha": "19980618"})
     r = web.get("/configuracoes/empresas")
     assert r.status_code == 200
     from mooduo import db

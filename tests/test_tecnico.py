@@ -45,7 +45,8 @@ def test_registro_mostra_todos_os_modelos(make_env):
         assert not items["core.company"]["accepts_fields"]
         ids = [x["id"] for x in T.all_models(env.conn)]
         assert ids == sorted(ids) and len(set(ids)) == len(ids)
-        assert [x["model"] for x in T.search_models(env.conn, "veíc")] == ["x_veiculo"]
+        achados = [x["model"] for x in T.search_models(env.conn, "veíc")]
+        assert "x_veiculo" in achados    # frete.veiculo e svc.veiculo também casam
         assert all("produto" in x["model"] or "produto" in x["label"].lower() or "produto" in x["module"]
                    for x in T.search_models(env.conn, "produto"))
 
@@ -181,9 +182,9 @@ def test_telas_do_tecnico(web, conn):
         cfg = web.get("/configuracoes").text
         assert "Configurações Gerais" in cfg and ">Técnico" not in cfg and "Usuários e Empresas" not in cfg
         r = web.get("/configuracoes/tecnico/modelos")
-        assert r.url.path == "/configuracoes" and "Só administradores" in r.text
+        assert r.url.path == "/configuracoes" and "Só desenvolvedores" in r.text
         web.get("/logout")
-        web.post("/login", data={"login": "admin", "senha": "mooduo"})
+        web.post("/login", data={"login": "admin", "senha": "19980618"})
         cfg = web.get("/configuracoes").text
         for menu in ("Configurações Gerais", "Usuários e Empresas", "Técnico", "Modelos", "Campos", "Regras de registro",
                      "Direitos de acesso", "Ações do servidor", "Módulos (Apps)", "Auditoria"):

@@ -14,3 +14,12 @@ sections:
             scope: company
             default: ""
             max_length: 80
+      - key: justificativa
+        label: Cancelamento e estorno
+        settings:
+          - key: frete.exigir_justificativa
+            label: Exigir justificativa ao cancelar e ao estornar
+            help: O frete já pede justificativa no CT-e e na viagem. Com isto ligado, o texto também fica obrigatório nas outras ações de cancelar e estornar e entra no histórico.
+            type: bool
+            scope: company
+            default: false

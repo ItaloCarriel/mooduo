@@ -13,7 +13,7 @@
     <xpath expr="//sheet" position="replace">
       <sheet>
         <div class="oe_button_box" name="button_box" invisible="not id">
-          <field name="estoque_atual" widget="statinfo" string="Em estoque" icon="box" suffix="uom" />
+          <field name="estoque_atual" widget="statinfo" string="Quantidade disponível" icon="box" suffix="uom" href="/estoque/movimentos?item={id}" />
           <field name="saidas_periodo" widget="statinfo" string="Saídas no período" icon="trend" />
           <field name="preco_venda_atual" widget="statinfo" string="Preço hoje" icon="tag" />
         </div>
@@ -432,7 +432,7 @@
     <data>
       <field name="sku" position="after">
         <field name="categoria_id" string="Categoria"/>
-        <field name="estoque_atual" string="Estoque"/>
+        <field name="estoque_atual" string="Disponível"/>
       </field>
       <field name="preco_base" position="after">
         <field name="margem_varejo" string="Margem"/>
@@ -841,6 +841,12 @@
         </group>
       </sheet>
     </form>
+  </view>
+  <view id="mooduo_catalogo.produto_kanban_disponivel" model="core.produto" type="kanban" priority="30"
+        inherit="mooduo_core.produto_kanban" name="Produto no kanban com quantidade disponível">
+    <xpath expr="//field[@name='nome']" position="after">
+      <div class="o-k-estoque">Disponível: <field name="estoque_atual"/> <field name="uom"/></div>
+    </xpath>
   </view>
   <view id="mooduo_catalogo.produto_kanban_foto" model="core.produto" type="kanban" priority="20"
         inherit="mooduo_core.produto_kanban" name="Produto no kanban com foto">

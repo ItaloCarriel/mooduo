@@ -488,9 +488,14 @@ def _comanda_paga(env, nome, preco="40", cpf=None, taxa=0):
     return env["rest.comanda"].browse([cmd.id]), prod
 
 
-def test_faturar_comanda_so_fechada_e_idempotente(make_env):
+def test_faturar_comanda_so_fechada_e_idempotente(make_env, monkeypatch):
+    from mooduo.addons.mooduo_fiscal_br import faturamento as FB
     from mooduo.addons.mooduo_pos_restaurant import faturamento as FT
 
+    class _Res:
+        situacao = "autorizada"
+
+    monkeypatch.setattr(FB, "emitir_fatura", lambda *a, **k: _Res())
     with make_env("A") as env:
         comanda, prod = _comanda_paga(env, "F1", taxa=10)
         with pytest.raises(R.RestauranteErro, match="Só a comanda fechada"):
@@ -537,10 +542,11 @@ def test_nfce_chama_o_emissor_e_erro_vira_texto_na_comanda(make_env, monkeypatch
     monkeypatch.setattr(FB, "emitir_fatura", falso)
     with make_env("A") as env:
         comanda, _ = _comanda_paga(env, "F3")
-        R.fechar_comanda(env, comanda.id)
-        assert FT.emitir_nfce(env, comanda.id) == "autorizada"                 # gera a fatura que faltava
+        R.fechar_comanda(env, comanda.id)                                       # o fechamento já emite a NFC-e
         mov_id = env["rest.comanda"].browse([comanda.id]).movimento_id
         assert chamadas == [(mov_id, "nfce", False)]                           # homologação: sem permitir produção
+        assert FT.emitir_nfce(env, comanda.id) == "autorizada"
+        assert len(chamadas) == 2
 
         def quebra(env, movimento_id, *, documento, permitir_producao):
             raise RuntimeError("certificado vencido")
@@ -554,7 +560,6 @@ def test_nfce_chama_o_emissor_e_erro_vira_texto_na_comanda(make_env, monkeypatch
 
 def test_fatura_e_nfce_automaticas_ao_fechar(make_env, monkeypatch):
     from mooduo.addons.mooduo_fiscal_br import faturamento as FB
-    from mooduo.addons.mooduo_settings.models import set_values
 
     chamadas = []
 
@@ -564,16 +569,8 @@ def test_fatura_e_nfce_automaticas_ao_fechar(make_env, monkeypatch):
     monkeypatch.setattr(FB, "emitir_fatura", lambda env, mid, *, documento, permitir_producao: chamadas.append(documento) or _Res())
     with make_env("A") as env:
         c1, _ = _comanda_paga(env, "F4")
-        R.fechar_comanda(env, c1.id)                                           # tudo desligado: nada acontece
-        assert env["rest.comanda"].browse([c1.id]).movimento_id is None and not chamadas
-        set_values(env, {"restaurante.faturar_ao_fechar": True})
-        c2, _ = _comanda_paga(env, "F5")
-        R.fechar_comanda(env, c2.id)
-        assert env["rest.comanda"].browse([c2.id]).movimento_id and not chamadas   # só a fatura
-        set_values(env, {"restaurante.nfce_automatica": True})
-        c3, _ = _comanda_paga(env, "F6")
-        R.fechar_comanda(env, c3.id)
-        assert env["rest.comanda"].browse([c3.id]).movimento_id and chamadas == ["nfce"]
+        R.fechar_comanda(env, c1.id)                                           # fatura e NFC-e saem ao fechar a comanda ou a mesa
+        assert env["rest.comanda"].browse([c1.id]).movimento_id and chamadas == ["nfce"]
         # item sem preço válido: a fatura falha, a comanda continua fechada e o motivo fica anotado
         item = env["rest.item"].create({"nome": "Cortesia", "preco": "0"})
         c4 = R.abrir_comanda(env, tipo="retirada")

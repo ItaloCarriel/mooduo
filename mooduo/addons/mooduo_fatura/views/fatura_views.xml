@@ -13,6 +13,8 @@
             <field name="parceiro_id" string="Cliente" readonly="estado and estado != 'rascunho'"/>
             <field name="vendedor_id" readonly="estado and estado != 'rascunho'"/>
             <field name="ref" string="Referência" readonly="estado and estado != 'rascunho'"/>
+            <field name="etiqueta_ids" widget="many2many_tags" string="Etiquetas gerenciais"/>
+            <field name="analitica_id" readonly="1" string="Conta analítica (automática)"/>
           </group>
           <group name="quando">
             <field name="data" readonly="estado and estado != 'rascunho'"/>
@@ -21,7 +23,7 @@
           </group>
         </group>
         <notebook>
-          <page name="linhas" string="Linhas do pedido">
+          <page name="linhas" string="Produtos e serviços">
             <field name="item_ids" readonly="estado and estado != 'rascunho'" picker="produto_id" picker_preco="preco_base" row_modal="1">
               <list>
                 <field name="produto_id"/>
@@ -91,6 +93,7 @@
             <field name="comprador_id" readonly="estado and estado != 'rascunho'"/>
             <field name="comissao_percentual" readonly="estado and estado != 'rascunho'"/>
             <field name="ref" string="Referência" readonly="estado and estado != 'rascunho'"/>
+            <field name="etiqueta_ids" widget="many2many_tags" string="Etiquetas gerenciais"/>
           </group>
           <group name="quando">
             <field name="data" readonly="estado and estado != 'rascunho'"/>
@@ -99,7 +102,7 @@
           </group>
         </group>
         <notebook>
-          <page name="linhas" string="Linhas do pedido">
+          <page name="linhas" string="Produtos e serviços">
             <field name="item_ids" readonly="estado and estado != 'rascunho'" picker="produto_id" picker_preco="valor_compra" row_modal="1">
               <list>
                 <field name="produto_id"/>
@@ -167,6 +170,8 @@
             <field name="comprador_id" invisible="tipo != 'compra'" readonly="estado and estado != 'rascunho'"/>
             <field name="diario_id" readonly="estado and estado != 'rascunho'"/>
             <field name="ref" readonly="estado and estado != 'rascunho'"/>
+            <field name="etiqueta_ids" widget="many2many_tags" string="Etiquetas gerenciais"/>
+            <field name="analitica_id" readonly="1" string="Conta analítica (automática)"/>
           </group>
           <group name="quando">
             <field name="data" readonly="estado and estado != 'rascunho'"/>
@@ -180,7 +185,7 @@
           </group>
         </group>
         <notebook>
-          <page name="itens" string="Produtos/Serviços">
+          <page name="itens" string="Produtos e serviços">
             <field name="item_ids" where="tipo_linha=produto" readonly="tipo == 'lancamento' or (estado and estado != 'rascunho')" row_href="/financeiro/lancamentos">
               <list>
                 <field name="codigo" readonly="1"/>
@@ -193,6 +198,12 @@
                 <field name="total" readonly="1"/>
               </list>
             </field>
+            <group name="totais" class="o-span">
+              <field name="subtotal_itens" readonly="1"/>
+              <field name="desconto_percentual" readonly="1"/>
+              <field name="valor_desconto_itens" readonly="1"/>
+              <field name="valor_total" readonly="1" string="Valor final"/>
+            </group>
           </page>
           <page name="partidas" string="Contabilizações">
             <field name="linha_ids" readonly="tipo != 'lancamento' or (estado and estado != 'rascunho')" row_href="/financeiro/lancamentos" row_pay="1">
@@ -426,6 +437,7 @@
             <field name="tipo_linha" readonly="1"/>
             <field name="data"/>
             <field name="vencimento"/>
+            <field name="etiqueta_ids" widget="many2many_tags" string="Etiquetas gerenciais"/>
           </group>
           <group name="a2">
             <field name="debito"/>

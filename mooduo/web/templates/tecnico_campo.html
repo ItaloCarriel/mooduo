@@ -60,7 +60,8 @@
           <div class="o-field"><span class="o-label">Definição de campo relacionado</span><span class="o-readonly mono">{{ f.related or '—' }}</span></div>
           <div class="o-field"><label for="fe-deps">Dependências</label><input id="fe-deps" name="depends" class="mono" value="{{ f.depends|join(', ') }}" placeholder="ex.: preco_venda, x_largura" {% if lock or not f.computed %}disabled{% endif %}></div>
           <div class="o-field o-field-top"><label for="fe-compute">Calcular</label>
-            <div><textarea id="fe-compute" name="compute" class="o-code" rows="5" spellcheck="false" placeholder="record.preco_venda * 0.9" {% if lock or not f.computed %}disabled{% endif %}>{{ f.compute or '' }}</textarea>
+            <div>{% if f.computed %}<button type="button" class="o-btn o-btn-secondary o-py-format" data-py-format>Formatar</button>{% endif %}
+            <textarea id="fe-compute" name="compute" class="o-code" rows="5" spellcheck="false" placeholder="record.preco_venda * 0.9" {% if lock or not f.computed %}disabled{% endif %} {% if f.computed %}data-py-editor data-py-model="{{ info.model }}"{% endif %}>{{ f.compute or '' }}</textarea>
             <details class="o-help-box"><summary>{{ ui.icon('info') }} Como definir um campo calculado</summary><p>{{ COMPUTE_HELP }}</p>{% if not f.computed %}<p class="o-muted">Este campo não é calculado. Para ter um cálculo, crie um campo novo marcado como calculado no Studio.</p>{% endif %}</details></div>
           </div>
         </div>

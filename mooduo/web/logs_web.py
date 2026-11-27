@@ -22,20 +22,45 @@ BASE = "/configuracoes/tecnico/logs"
 PAGE = 80
 clog = logging.getLogger("mooduo.client")
 
-# Limite simples por IP: um navegador em laço de erro não enche o banco.
+# Limite simples por minuto: um navegador em laço de erro não enche o banco. Quem está logado conta por usuário
+# (vários caixas atrás do mesmo IP não se atrapalham); sem login (tela de entrar, página de erro) conta por IP e
+# com teto menor, porque qualquer um alcança esse endereço.
 _HITS: dict[str, deque] = defaultdict(deque)
 MAX_PER_MIN = 30
+MAX_PER_MIN_SEM_LOGIN = 10
+MAX_CORPO = 64 * 1024          # bytes: mensagem + pilha já cortadas no navegador cabem com folga
+_MAX_CHAVES = 5000
 
 
-def _rate_ok(ip: str) -> bool:
+def _rate_ok(chave: str, limite: int = MAX_PER_MIN) -> bool:
     now = time.monotonic()
-    q = _HITS[ip]
+    if len(_HITS) > _MAX_CHAVES:          # não deixa o dicionário crescer para sempre
+        for k in [k for k, q in _HITS.items() if not q or now - q[-1] > 60]:
+            del _HITS[k]
+    q = _HITS[chave]
     while q and now - q[0] > 60:
         q.popleft()
-    if len(q) >= MAX_PER_MIN:
+    if len(q) >= limite:
         return False
     q.append(now)
     return True
+
+
+def _mesma_origem(request: Request) -> bool:
+    """O log só aceita o que vem das próprias telas do Mooduo (o navegador manda Origin no POST)."""
+    from urllib.parse import urlsplit
+
+    origem = request.headers.get("origin")
+    if not origem or origem == "null":
+        return True                       # sendBeacon de página antiga ou cliente sem Origin: o limite segura
+    return urlsplit(origem).netloc.lower() == (request.headers.get("host") or "").lower()
+
+
+def _inteiro(v) -> int | None:
+    try:
+        return int(v) if v is not None and str(v).strip() != "" else None
+    except (TypeError, ValueError):
+        return None
 
 
 def _s(v, n: int) -> str | None:
@@ -47,16 +72,26 @@ def _s(v, n: int) -> str | None:
 @router.post("/api/log/client")
 async def log_client(request: Request):
     ip = request.client.host if request.client else "?"
-    if not _rate_ok(ip):
+    if not _mesma_origem(request):
+        return JSONResponse({"ok": False, "detail": "origem não aceita"}, status_code=403)
+    uid = request.session.get("uid")
+    chave, limite = (f"u:{uid}", MAX_PER_MIN) if uid else (f"ip:{ip}", MAX_PER_MIN_SEM_LOGIN)
+    if not _rate_ok(chave, limite):
         return JSONResponse({"ok": False, "detail": "muitos erros"}, status_code=429)
     try:
-        data = await request.json()
+        if int(request.headers.get("content-length") or 0) > MAX_CORPO:
+            return JSONResponse({"ok": False, "detail": "erro grande demais"}, status_code=413)
+        corpo = await request.body()
+        if len(corpo) > MAX_CORPO:
+            return JSONResponse({"ok": False, "detail": "erro grande demais"}, status_code=413)
+        import json
+
+        data = json.loads(corpo)
         if not isinstance(data, dict):
             raise ValueError
     except Exception:  # noqa: BLE001
         return JSONResponse({"ok": False, "detail": "JSON inválido"}, status_code=400)
     rc = request_ctx.get() or {}
-    uid = request.session.get("uid")
     kind = _s(data.get("kind"), 40) or "error"
     msg = _s(data.get("message"), 2000) or "(sem mensagem)"
     stack = _s(data.get("stack"), 20000)
@@ -64,8 +99,8 @@ async def log_client(request: Request):
     from urllib.parse import urlsplit
 
     path = urlsplit(page).path if page else None
-    detalhe = {"tipo": kind, "pagina": page, "arquivo": _s(data.get("source"), 500), "linha": data.get("line"),
-               "coluna": data.get("col"), "navegador": _s(request.headers.get("user-agent"), 300),
+    detalhe = {"tipo": kind, "pagina": page, "arquivo": _s(data.get("source"), 500), "linha": _inteiro(data.get("line")),
+               "coluna": _inteiro(data.get("col")), "navegador": _s(request.headers.get("user-agent"), 300),
                "fetch": data.get("fetch") if isinstance(data.get("fetch"), dict) else None}
     clog.error("erro no navegador (%s): %s", kind, msg,
                extra={"event": "client", "page": page, "stack": stack, "detalhe": detalhe})
@@ -78,8 +113,8 @@ async def log_client(request: Request):
 # --------------------------------------------------------------------------- administração
 def _admin(request: Request) -> dict | None:
     ctx = load_context(request)
-    if not ctx["user"]["is_admin"]:
-        toast(request, "error", "Só administradores veem os logs de erro.")
+    if not ctx["user"].get("is_developer"):
+        toast(request, "error", "Só desenvolvedores veem os logs de erro.")
         return None
     return ctx
 
@@ -91,8 +126,8 @@ def api_erros(request: Request, since: str = "6h", situacao: str = "nova", nivel
         ctx = load_context(request)
     except NotLogged:
         return JSONResponse({"ok": False, "detail": "faça login"}, status_code=401)
-    if not ctx["user"]["is_admin"]:
-        return JSONResponse({"ok": False, "detail": "só administradores"}, status_code=403)
+    if not ctx["user"].get("is_developer"):
+        return JSONResponse({"ok": False, "detail": "só desenvolvedores"}, status_code=403)
     try:
         t = parse_since(since)
     except ValueError as exc:

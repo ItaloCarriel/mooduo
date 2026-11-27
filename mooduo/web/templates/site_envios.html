@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Mensagens do site{% endblock %}
+{% block content %}
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Site', '/site'), ('Mensagens', None)]) }}</div>
+</div>
+<div class="o-content">
+  {% if envios %}
+  <table class="o-list">
+    <thead><tr><th>Quando</th><th>Nome</th><th>E-mail</th><th>Mensagem</th></tr></thead>
+    <tbody>
+    {% for e in envios %}
+    <tr>
+      <td>{{ e.criado_em }}</td>
+      <td>{{ e.nome }}</td>
+      <td>{{ e.email or '—' }}</td>
+      <td>{{ e.mensagem }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="o-muted">Nenhuma mensagem do formulário ainda.</p>
+  {% endif %}
+</div>
+{% endblock %}

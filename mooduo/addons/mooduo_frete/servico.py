@@ -107,6 +107,20 @@ def preparar_doc(model, vals, rec):
                 vals["tipo"] = "nfe" if modelo == "55" else "cte"
     if vals.get("cod_municipio"):
         vals["cod_municipio"] = _digitos(vals["cod_municipio"])
+    if vals.get("cidade_id"):                       # a cidade escolhida manda: código IBGE e nome saem dela
+        cidade = _reg(env, "clientes.cidade", vals["cidade_id"])
+        if cidade:
+            vals["cod_municipio"], vals["municipio"] = _digitos(cidade.get("codigo_ibge")), cidade.get("nome")
+            estado = _reg(env, "clientes.estado", cidade.get("estado_id"))
+            if estado and estado.get("codigo") and "uf" in model._fields:
+                vals["uf"] = estado["codigo"]
+    elif vals.get("cod_municipio") and "cidade_id" in model._fields and not (rec and rec.cidade_id):
+        achada = env["clientes.cidade"].search(Filter.eq("codigo_ibge", vals["cod_municipio"]), limit=1)
+        if achada:                                   # documento autorizado traz só o código: acha a cidade
+            vals["cidade_id"] = achada.id
+            estado = _reg(env, "clientes.estado", dict(achada._records[0]).get("estado_id"))
+            if estado and estado.get("codigo") and "uf" in model._fields:
+                vals["uf"] = estado["codigo"]
     return vals
 
 
@@ -126,6 +140,11 @@ def _veiculo(env, rid, *, tracao: bool):
         ie = (p.get("inscricao_estadual") or "ISENTO").strip() or "ISENTO"
         prop = B.Proprietario(_digitos(p.get("cpf_cnpj")), v["prop_rntrc"], p["nome"], ie,
                               (p.get("estado") or v.get("uf") or "").upper(), v.get("prop_tipo") or "2")
+    from .models import placa_valida
+
+    if not placa_valida(v["placa"]):
+        raise FreteErro(f"A placa do veículo cadastrado está incompleta ou errada ({v['placa']!r}). Corrija na Frota: "
+                        "7 caracteres, como ABC1234 ou ABC1D23.")
     return B.Veiculo(v["placa"], int(v["tara"] or 0), cap_kg=int(v.get("cap_kg") or 0), cap_m3=int(v.get("cap_m3") or 0),
                      renavam=v.get("renavam") or "", uf=v.get("uf") or "", tp_car=v.get("tp_car") or "00",
                      tp_rod=(v.get("tp_rod") or "03") if tracao else "03", interno=v.get("interno") or "", proprietario=prop)

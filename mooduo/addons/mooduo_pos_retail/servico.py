@@ -93,6 +93,19 @@ def _conferir_estoque(env, caixa, produto, quantidade: Decimal) -> None:
 
 
 # ---------------------------------------------------------------- venda em andamento
+def _travar(env, tabela: str, registro_id) -> None:
+    """Trava a linha (SELECT ... FOR UPDATE) até o fim da transação.
+
+    Serializa a mesma ação repetida sobre um registro (clique duplo, duas abas, reenvio): a segunda
+    chamada espera a primeira terminar e então lê o estado já gravado, em vez de repetir o trabalho."""
+    import uuid as _uuid
+    try:
+        chave = _uuid.UUID(str(registro_id))
+    except (ValueError, TypeError, AttributeError):
+        return                                   # id inválido: a busca logo adiante responde "não existe"
+    env.conn.execute(f"SELECT 1 FROM {tabela} WHERE id = %s FOR UPDATE", (chave,))
+
+
 def sessao_aberta_do_caixa(env, caixa_id):
     sessao = env["fin.sessao_caixa"].search(
         Filter.and_(Filter.eq("caixa_id", caixa_id), Filter.eq("estado", "aberta")), limit=1)
@@ -124,7 +137,7 @@ def _venda_editavel(env, venda_id):
 
 def incluir_item(env, venda_id, produto_id, quantidade, *, origem="digitada", leitura=None, estavel=False,
                  desconto_tipo="nenhum", desconto_percentual=0, desconto_valor=0, ignorar_bloqueio=False,
-                 em_sincronizacao=False):
+                 em_sincronizacao=False, preco_unitario=None):
     if em_sincronizacao:
         venda = env["pos.venda"].browse([venda_id])
     else:
@@ -140,7 +153,8 @@ def incluir_item(env, venda_id, produto_id, quantidade, *, origem="digitada", le
         raise ValueError("A quantidade precisa ser maior que zero.")
     if not ignorar_bloqueio:
         _conferir_estoque(env, env["fin.caixa"].browse([venda.caixa_id]), produto, qtd)
-    preco = _dinheiro(produto.preco_base)
+    # Venda offline: vale o preço que o cliente pagou no navegador (o cadastro pode ter mudado depois).
+    preco = _dinheiro(produto.preco_base if preco_unitario is None else preco_unitario)
     bruto = (qtd * preco).quantize(CENT, ROUND_HALF_UP)
     if desconto_tipo == "percentual":
         _checar_desconto(env, Decimal(str(desconto_percentual or 0)))
@@ -198,6 +212,12 @@ def desconto_venda(env, venda_id, tipo: str, percentual=0, valor=0):
     venda = _venda_editavel(env, venda_id)
     if tipo == "percentual":
         _checar_desconto(env, Decimal(str(percentual or 0)))
+    elif tipo == "valor":
+        # Desconto em R$ no total respeita o mesmo limite do grupo que o desconto em %.
+        itens = env["pos.venda_item"].search(Filter.eq("venda_id", venda.id), limit=5000)
+        sub = sum((Decimal(str(i.subtotal)) for i in itens), Decimal("0"))
+        if sub > 0:
+            _checar_desconto(env, _dinheiro(valor) * 100 / sub)
     venda.write({"desconto_tipo": tipo, "desconto_percentual": percentual or 0, "desconto_valor": valor or 0})
     return env["pos.venda"].browse([venda.id])
 
@@ -239,7 +259,10 @@ def retomar(env, venda_id):
     ja = env["pos.venda"].search(
         Filter.and_(Filter.eq("caixa_id", venda.caixa_id), Filter.eq("estado", "rascunho")), limit=1)
     if ja:
-        raise ValueError("Este terminal já tem uma venda em andamento. Suspenda ou descarte antes de retomar.")
+        # a tela do caixa abre um rascunho vazio sozinha: ele não pode bloquear a retomada
+        if env["pos.venda_item"].search_count(Filter.eq("venda_id", ja.id)):
+            raise ValueError("Este terminal já tem uma venda em andamento. Suspenda ou descarte antes de retomar.")
+        ja.write({"estado": "descartada"})
     venda.write({"estado": "rascunho"})
     return env["pos.venda"].browse([venda.id])
 
@@ -260,11 +283,42 @@ def _pagamento_valido(env, p: dict):
     return forma
 
 
+CONSUMIDOR_NOME = "Consumidor final"
+CONSUMIDOR_CPF = "00000000000"          # 000.000.000-00, sem máscara, como o cadastro guarda
+
+
+def consumidor_padrao(env, venda):
+    """Cadastro "Consumidor final" (CPF 000.000.000-00) da empresa da venda, com o endereço da própria empresa.
+
+    Reaproveita o que já existe: o cadastro com esse CPF, depois o "Consumidor final" da empresa (o do
+    restaurante, sem CPF, ganha o CPF). Só cria um se nenhum dos dois existir.
+    """
+    from ..mooduo_clientes.cadastro_automatico import vals_da_empresa
+
+    P = env["core.parceiro"]
+    empresa_id = venda.company_id
+    achou = P.search(Filter.and_(Filter.eq("cpf_cnpj", CONSUMIDOR_CPF), Filter.eq("company_id", empresa_id)), limit=1)
+    if achou:
+        return achou
+    achou = P.search(Filter.and_(Filter.eq("nome", CONSUMIDOR_NOME), Filter.eq("company_id", empresa_id)), limit=1)
+    if achou:
+        achou.write({"cpf_cnpj": CONSUMIDOR_CPF})
+        return achou
+    vals = vals_da_empresa(env["core.company"].browse([empresa_id]))
+    for chave in ("razao_social", "nome_fantasia", "cnpj", "inscricao_estadual", "telefone", "email",
+                  "eh_fornecedor", "observacao"):
+        vals.pop(chave, None)                # só o endereço da empresa; o nome e o documento são do consumidor
+    vals.update({"nome": CONSUMIDOR_NOME, "tipo_pessoa": "fisica", "cpf_cnpj": CONSUMIDOR_CPF,
+                 "eh_cliente": True, "company_id": empresa_id})
+    return P.create(vals)
+
+
 def finalizar(env, venda_id, pagamentos: list[dict], vencimento=None, ignorar_bloqueio: bool = False,
               em_sincronizacao: bool = False) -> dict:
     """Fecha a venda: pagamentos somam o total; troco só em dinheiro; baixa o estoque; crediário vira título aberto.
 
     ``pagamentos``: [{"forma_id", "valor", "valor_recebido" (opcional, para troco)}]."""
+    _travar(env, "pos_venda", venda_id)          # dois "Finalizar" na mesma venda: o segundo vê a venda já paga
     venda = env["pos.venda"].browse([venda_id])
     if not venda:
         raise ValueError("Esta venda não existe nesta loja.")
@@ -292,6 +346,9 @@ def finalizar(env, venda_id, pagamentos: list[dict], vencimento=None, ignorar_bl
             raise ValueError(f"Faltam R$ {diferenca} para fechar a venda.")
         raise ValueError(f"Os pagamentos passaram R$ {-diferenca} do total da venda.")
 
+    if not venda.cliente_id and not venda.cliente_documento:   # sem cliente nem CPF: consumidor final da empresa
+        venda.write({"cliente_id": consumidor_padrao(env, venda).id, "cliente_nome": CONSUMIDOR_NOME})
+
     caixa = env["fin.caixa"].browse([venda.caixa_id])
     sessao = env["fin.sessao_caixa"].browse([venda.sessao_id]) if venda.sessao_id else sessao_aberta_do_caixa(env, caixa.id)
     if sessao.estado != "aberta":
@@ -316,8 +373,6 @@ def finalizar(env, venda_id, pagamentos: list[dict], vencimento=None, ignorar_bl
         pag = env["pos.pagamento"].create({
             "venda_id": venda.id, "forma_id": forma.id, "valor": valor, "valor_recebido": recebido,
             "criado_em": agora})
-        if forma.tipo == "crediario":
-            pag = _crediario(env, venda, pag, valor, vencimento)
         env["fin.movimento_caixa"].create({
             "sessao_id": sessao.id, "tipo": "venda", "forma_id": forma.id, "valor": valor,
             "usuario_id": venda.usuario_id, "origem_modelo": ORIGEM_VENDA, "origem_id": venda.id})
@@ -334,27 +389,103 @@ def finalizar(env, venda_id, pagamentos: list[dict], vencimento=None, ignorar_bl
 
     venda.write({"estado": "paga", "numero": numero, "sessao_id": sessao.id, "total_bruto": t["total_bruto"],
                  "desconto": t["desconto"], "total_liquido": t["total_liquido"], "usuario_id": venda.usuario_id})
+    venda = env["pos.venda"].browse([venda.id])
+    _registrar_fatura(env, venda, pagamentos_criados, vencimento)
     troco = sum((Decimal(str(p.troco)) for p in pagamentos_criados), Decimal("0"))
     return {"numero": numero, "total": total, "troco": troco, "venda_id": venda.id}
 
 
-def _crediario(env, venda, pag, valor: Decimal, vencimento):
-    """Título a receber em aberto (fatura de cliente) com uma parcela; o pagamento aponta para os dois."""
-    data = clock.now().date()
-    vence = vencimento or data + timedelta(days=DIAS_CREDIARIO)
-    titulo = env["fin.movimento"].create({
-        "tipo": "venda", "estado": "lancado", "parceiro_id": venda.cliente_id, "data": data,
-        "data_vencimento": vence, "valor_total": valor, "origem": ORIGEM_VENDA, "ref": venda.numero or None})
-    parcela = env["fin.parcela"].create({
-        "movimento_id": titulo.id, "numero": 1, "vencimento": vence, "valor": valor, "situacao": "aberta",
-        "forma_id": pag.forma_id})
-    pag.write({"movimento_id": titulo.id, "parcela_id": parcela.id})
-    return env["pos.pagamento"].browse([pag.id])
+def _cliente_da_venda(env, venda):
+    """Cliente da venda ou o consumidor final (um cadastro por CPF/CNPJ, quando informado no caixa)."""
+    import re
+
+    if venda.cliente_id:
+        return env["core.parceiro"].browse([venda.cliente_id])
+    doc = re.sub(r"\D", "", venda.cliente_documento or "")
+    P = env["core.parceiro"]
+    if len(doc) in (11, 14):
+        achou = P.search(Filter.eq("cpf_cnpj", doc), limit=1)
+        if achou:
+            return achou
+        try:
+            return P.create({"nome": venda.cliente_nome or f"Consumidor {doc}", "eh_cliente": True, "cpf_cnpj": doc,
+                             "tipo_pessoa": "fisica" if len(doc) == 11 else "juridica"})
+        except ValueError:
+            pass
+    achou = P.search(Filter.and_(Filter.eq("nome", "Consumidor final"), Filter.eq("eh_cliente", True)), limit=1)
+    return achou or P.create({"nome": "Consumidor final", "tipo_pessoa": "fisica", "eh_cliente": True})
+
+
+def _linhas_para_fatura(venda, itens) -> list[dict]:
+    """Itens da venda com o desconto do total rateado, no preço líquido, para a fatura fechar com o que foi pago."""
+    desc_itens = sum((_dinheiro(i.desconto) for i in itens), Decimal("0"))
+    desc_total = max(Decimal("0"), _dinheiro(venda.desconto) - desc_itens)
+    liquidos = [_dinheiro(i.subtotal) for i in itens]
+    base = sum(liquidos, Decimal("0"))
+    restante, linhas = desc_total, []
+    for n, i in enumerate(itens):
+        rateio = restante if n == len(itens) - 1 else (
+            (desc_total * liquidos[n] / base).quantize(CENT, ROUND_HALF_UP) if base else Decimal("0"))
+        rateio = min(rateio, liquidos[n], restante)
+        restante -= rateio
+        qtd = Decimal(str(i.quantidade or 0))
+        liquido = liquidos[n] - rateio
+        preco = (liquido / qtd).quantize(Decimal("0.000001"), ROUND_HALF_UP) if qtd else liquido
+        linhas.append({"sequencia": (n + 1) * 10, "produto_id": i.produto_id, "descricao": i.descricao,
+                       "quantidade": qtd, "preco_unitario": preco, "desconto": 0})
+    return linhas
+
+
+def _registrar_fatura(env, venda, pagamentos, vencimento):
+    """Pedido confirmado e fatura lançada da venda paga. O crediário fica na parcela em aberto dessa fatura."""
+    if venda.movimento_id or "venda.pedido" not in env or "fin.movimento" not in env:
+        return None
+    from ..mooduo_fatura.servico import FaturaErro, _hoje, confirmar_venda, faturar_venda, lancar
+
+    try:
+        cliente = _cliente_da_venda(env, venda)
+        itens = list(env["pos.venda_item"].search(Filter.eq("venda_id", venda.id), order="sequencia", limit=5000))
+        pedido = env["venda.pedido"].create({
+            "parceiro_id": cliente.id, "data": _hoje(env), "ref": venda.numero or None,
+            "item_ids": [("create", ln) for ln in _linhas_para_fatura(venda, itens)],
+        })
+        pedido = confirmar_venda(env, pedido)
+        mov = faturar_venda(env, pedido)
+        crediario = [p for p in pagamentos if env["pgto.forma"].browse([p.forma_id]).tipo == "crediario"]
+        if crediario:
+            mov.write({"data_vencimento": vencimento or clock.now().date() + timedelta(days=DIAS_CREDIARIO)})
+        mov.write({"narracao": f"Venda {venda.numero or ''} - PDV".strip(), "origem": f"PDV {venda.numero or ''}".strip(),
+                   "ref": venda.numero or None})
+        mov = lancar(env, mov)
+        if crediario:
+            parcela = env["fin.parcela"].search(Filter.eq("movimento_id", mov.id), limit=1)
+            for pag in crediario:
+                pag.write({"movimento_id": mov.id, "parcela_id": parcela.id if parcela else None})
+        venda.write({"movimento_id": mov.id})
+    except FaturaErro as exc:
+        raise ValueError(str(exc)) from None
+    return env["fin.movimento"].browse([mov.id])
+
+
+def _estornar_fatura_da_venda(env, movimento_id, texto: str) -> None:
+    from ..mooduo_fatura.servico import FaturaErro, cancelar as cancelar_fatura, estornar_movimento
+
+    mov = env["fin.movimento"].browse([movimento_id])
+    if not mov or mov.estado == "cancelado" or mov.estornado:
+        return
+    try:
+        if mov.estado == "lancado":
+            estornar_movimento(env, mov, texto)
+        elif mov.estado == "rascunho":
+            cancelar_fatura(env, mov, texto)
+    except FaturaErro as exc:
+        raise ValueError(str(exc)) from None
 
 
 # ---------------------------------------------------------------- cancelamento
 def cancelar(env, venda_id, justificativa: str):
     """Cancela venda paga: confere o grupo, exige justificativa, estorna estoque e pagamentos, grava o log."""
+    _travar(env, "pos_venda", venda_id)          # cancelamento repetido não estorna duas vezes
     venda = env["pos.venda"].browse([venda_id])
     if not venda:
         raise ValueError("Esta venda não existe nesta loja.")
@@ -376,10 +507,21 @@ def cancelar(env, venda_id, justificativa: str):
         Filter.and_(Filter.eq("caixa_id", caixa.id), Filter.eq("estado", "aberta")), limit=1)
     if not sessao:
         raise ValueError("Abra o caixa do terminal para registrar o estorno do cancelamento.")
+    if venda.documento_fiscal_id and "fiscal.emitido" in env:
+        from ..mooduo_fiscal_br import servico as fiscal
+        from ..mooduo_fiscal_br.emissor.nucleo.erros import ErroFiscal
+
+        try:
+            fiscal.cancelar_documento(env, env["fiscal.emitido"].browse([venda.documento_fiscal_id]), texto,
+                                      permitir_producao=fiscal.ambiente_configurado(env) == 1)
+        except ErroFiscal as exc:
+            raise ValueError(str(exc)) from None
+    if venda.movimento_id:
+        _estornar_fatura_da_venda(env, venda.movimento_id, texto)
     for pag in pagamentos:
-        if pag.parcela_id:
+        if pag.parcela_id and not venda.movimento_id:
             env["fin.parcela"].browse([pag.parcela_id]).write({"situacao": "cancelada"})
-        if pag.movimento_id:
+        if pag.movimento_id and pag.movimento_id != venda.movimento_id:
             env["fin.movimento"].browse([pag.movimento_id]).write({"estado": "cancelado"})
         env["fin.movimento_caixa"].create({
             "sessao_id": sessao.id, "tipo": "estorno", "forma_id": pag.forma_id, "valor": pag.valor,
@@ -402,6 +544,7 @@ def cancelar(env, venda_id, justificativa: str):
 
 # ---------------------------------------------------------------- caixa: sangria, suprimento, fechamento
 def _sessao_aberta(env, sessao_id):
+    _travar(env, "fin_sessao_caixa", sessao_id)  # fechamento repetido / sangria durante o fechamento esperam
     sessao = env["fin.sessao_caixa"].browse([sessao_id])
     if not sessao or sessao.estado != "aberta":
         raise ValueError("Este caixa não está aberto.")
@@ -454,6 +597,8 @@ def fechar_sessao(env, sessao_id, contagens: dict, usuario_id=None) -> list[dict
     sessao = _sessao_aberta(env, sessao_id)
     sistema = _sistema_por_forma(env, sessao)
     contados = {k: _dinheiro(v) for k, v in contagens.items()}
+    if any(v < 0 for v in contados.values()):
+        raise ValueError("O valor contado não pode ser negativo.")
     linhas = []
     for forma_id in sorted({*sistema.keys(), *[k for k in contados.keys()]}, key=lambda k: str(k or "")):
         if forma_id is None:
@@ -506,6 +651,9 @@ def sincronizar_venda(env, dados: dict) -> dict:
         sessao_id = _uuid.UUID(str(dados.get("sessao_id")))
     except (ValueError, TypeError, AttributeError):
         raise ValueError("Venda offline sem identificação válida.") from None
+    # Dois envios do mesmo uuid ao mesmo tempo (duas abas, reenvio após timeout): o segundo espera o primeiro
+    # e responde "duplicada" em vez de bater no índice único e marcar a venda do caixa como erro.
+    env.conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", ("pos.venda.offline:" + str(uuid_local),))
     existe = env["pos.venda"].search(Filter.eq("uuid_local", uuid_local), limit=1)
     if existe:
         return {"uuid": str(uuid_local), "numero": existe.numero, "duplicada": True}
@@ -515,10 +663,20 @@ def sincronizar_venda(env, dados: dict) -> dict:
     # Entra como suspensa: não disputa a vaga do rascunho do terminal (a tela do caixa pode estar com uma venda aberta).
     venda = env["pos.venda"].create({"caixa_id": caixa_id, "sessao_id": sessao.id, "estado": "suspensa",
                                      "usuario_id": dados.get("usuario_id") or None, "uuid_local": uuid_local})
+    avisos = []
     for it in dados.get("itens") or []:
-        incluir_item(env, venda.id, _uuid.UUID(str(it["produto_id"])), Decimal(str(it["quantidade"])),
-                     origem="digitada", ignorar_bloqueio=True, em_sincronizacao=True)
+        produto_id = _uuid.UUID(str(it["produto_id"]))
+        preco_pago = it.get("preco_unitario")
+        incluir_item(env, venda.id, produto_id, Decimal(str(it["quantidade"])),
+                     origem="digitada", ignorar_bloqueio=True, em_sincronizacao=True,
+                     preco_unitario=preco_pago)
+        atual = _dinheiro(env["core.produto"].browse([produto_id]).preco_base)
+        if preco_pago is not None and _dinheiro(preco_pago) != atual:
+            avisos.append(f"{env['core.produto'].browse([produto_id]).nome}: pago {_dinheiro(preco_pago)}, "
+                          f"cadastro agora {atual}")
+    if avisos:
+        venda.write({"aviso_sincronizacao": "Preço mudou durante a venda offline. " + " | ".join(avisos)})
     pagamentos = [{"forma_id": _uuid.UUID(str(p["forma_id"])), "valor": p["valor"],
                    "valor_recebido": p.get("valor_recebido", p["valor"])} for p in dados.get("pagamentos") or []]
     r = finalizar(env, venda.id, pagamentos, ignorar_bloqueio=True, em_sincronizacao=True)
-    return {"uuid": str(uuid_local), "numero": r["numero"], "duplicada": False}
+    return {"uuid": str(uuid_local), "numero": r["numero"], "duplicada": False, "venda_id": str(r["venda_id"])}

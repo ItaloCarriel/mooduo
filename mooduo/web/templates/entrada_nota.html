@@ -34,7 +34,9 @@
         <form method="post" action="/entrada/{{ n.id }}/fatura" data-loading><button class="o-btn o-btn-primary" type="submit">Gerar fatura</button></form>
         {% endif %}
         <form method="post" action="/entrada/{{ n.id }}/estornar" data-confirm="O estoque desta nota volta, a fatura é estornada, o pedido de compra é cancelado, as parcelas abertas são canceladas e a chave pode ser lançada de novo."
-              data-confirm-title="Estornar a entrada?" data-confirm-ok="Estornar"><button class="o-btn o-btn-secondary" type="submit">Estornar entrada</button></form>
+              data-confirm-title="Estornar a entrada?" data-confirm-ok="Estornar"{% if exige_justificativa %} data-justificativa="1"{% endif %}>
+          {% if exige_justificativa %}<input type="hidden" name="justificativa" value="">{% endif %}
+          <button class="o-btn o-btn-secondary" type="submit">Estornar entrada</button></form>
         {% endif %}
       </div>
       {{ ui.statusbar([('rascunho', 'Conferindo os itens'), ('confirmada', 'Confirmada')], n.estado if n.estado in ('rascunho', 'confirmada') else 'confirmada') }}
@@ -118,6 +120,12 @@
 
         <div class="o-notebook-page" data-tab-page="itens" role="tabpanel">
           <div class="o-itens-bar">
+            {% if rascunho %}
+            <form method="post" action="/entrada/{{ n.id }}/precos/formar-todos" data-loading
+                  data-confirm="Cada item com produto recebe a margem padrão de varejo e de atacado da empresa. Os preços entram no produto na confirmação se “atualizar custo e preço” estiver marcado."
+                  data-confirm-title="Formar preço de todos os itens?" data-confirm-ok="Formar preços">
+              <button class="o-btn o-btn-secondary" type="submit" data-loading-text="Formando…">Formar preço de todos</button></form>
+            {% endif %}
             {% if rascunho and sem_produto %}
             <form method="post" action="/entrada/{{ n.id }}/produtos/cadastrar-todos" data-loading
                   data-confirm="Os {{ sem_produto }} itens sem produto são procurados (código do fornecedor e código de barras) e, se não existirem, cadastrados e vinculados."
@@ -210,7 +218,7 @@
         <div class="o-notebook-page" data-tab-page="contas" role="tabpanel">
           {% if parcelas %}
           <div class="o-grid"><table class="o-grid-table"><thead><tr><th>Parcela</th><th>Vencimento</th><th class="num">Valor</th><th>Grupo</th><th>Subgrupo</th><th>Tipo da conta</th><th>Situação</th></tr></thead>
-            <tbody>{% for p in parcelas %}<tr><td>{{ p.numero }}</td><td>{{ p.vencimento or '' }}</td><td class="num">{{ p.valor|float|brl }}</td><td>{{ p.grupo_despesa or '' }}</td><td>{{ p.subgrupo_despesa or '' }}</td><td>{{ p.tipo_conta or '' }}</td><td>{{ {'aberta': 'Aberta', 'paga': 'Paga', 'cancelada': 'Cancelada'}[p.situacao] }}</td></tr>{% endfor %}</tbody></table></div>
+            <tbody>{% for p in parcelas %}<tr><td>{{ p.numero }}</td><td>{{ p.vencimento|dt }}</td><td class="num">{{ p.valor|float|brl }}</td><td>{{ p.grupo_despesa or '' }}</td><td>{{ p.subgrupo_despesa or '' }}</td><td>{{ p.tipo_conta or '' }}</td><td>{{ {'aberta': 'Aberta', 'paga': 'Paga', 'cancelada': 'Cancelada'}[p.situacao] }}</td></tr>{% endfor %}</tbody></table></div>
           {% else %}<p class="o-muted">{% if n.fatura_adiada %}A fatura foi deixada para depois.{% elif rascunho %}As parcelas são geradas ao confirmar a entrada, a partir das duplicatas do XML.{% else %}Esta nota não trouxe duplicatas.{% endif %}</p>{% endif %}
         </div>
 
@@ -349,7 +357,7 @@
         <div class="o-notebook-page" data-tab-page="pagamento" role="tabpanel">
           <div class="o-inner-group">
             <div class="o-group"><div class="o-group-title">Duplicatas do XML</div>
-              {% for d in n.duplicatas or [] %}{{ campo((d.numero or 'Parcela') ~ ' · vence ' ~ d.vencimento, d.valor|float|brl, 'num') }}{% else %}<p class="o-muted">Sem duplicatas.</p>{% endfor %}</div>
+              {% for d in n.duplicatas or [] %}{{ campo((d.numero or 'Parcela') ~ ' · vence ' ~ (d.vencimento|dt), d.valor|float|brl, 'num') }}{% else %}<p class="o-muted">Sem duplicatas.</p>{% endfor %}</div>
             <div class="o-group"><div class="o-group-title">Pagamento do XML</div>
               {% for p in n.pagamentos or [] %}{{ campo('Forma ' ~ p.forma, p.valor|float|brl, 'num') }}{% else %}<p class="o-muted">Sem forma de pagamento.</p>{% endfor %}
               <div class="o-group-title">Transporte</div>

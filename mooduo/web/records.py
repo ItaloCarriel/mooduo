@@ -132,6 +132,8 @@ CONFIG.update({
                                   empty_text="A categoria agrupa os produtos no catálogo e no cardápio do restaurante, e pode ter foto."),
                            "default_view": "kanban"},
     "catalogo.marca": _aux("/catalogo/marcas", "Marcas", "marca", "marcas", "Cadastrar marca", female=True),
+    "etiqueta.gerencial": _aux("/cadastros/etiquetas", "Etiquetas gerenciais", "etiqueta", "etiquetas",
+                               "Cadastrar etiqueta", female=True),
     "catalogo.linha": _aux("/catalogo/linhas", "Linhas", "linha", "linhas", "Cadastrar linha", female=True),
     "catalogo.sublinha": _aux("/catalogo/sublinhas", "Sublinhas", "sublinha", "sublinhas", "Cadastrar sublinha",
                               female=True),
@@ -171,16 +173,16 @@ CONFIG.update({
                                empty_text="A conta de débito e a de crédito de cada movimentação do sistema, por regime."),
     "venda.pedido": _fin("/vendas", "Pedidos de venda", "pedido de venda", "pedidos de venda",
                          "Novo pedido", empty_text="Confirme o pedido e depois gere a fatura de cliente.",
-                         no_archive=True, app="vendas",
+                         no_archive=True, select=True, app="vendas",
                          stages=[("rascunho", "Rascunho"), ("confirmado", "Confirmado"), ("faturado", "Faturado")]),
     "compra.pedido": _fin("/compras", "Pedidos de compra", "pedido de compra", "pedidos de compra",
                           "Novo pedido", empty_text="Ao confirmar, nasce a fatura de fornecedor ligada a este pedido.",
-                          no_archive=True, app="compras",
+                          no_archive=True, select=True, app="compras",
                           stages=[("rascunho", "Rascunho"), ("confirmado", "Confirmado"), ("faturado", "Faturado")]),
     "fin.movimento": _fin("/financeiro/movimentos", "Faturas e lançamentos", "lançamento", "lançamentos",
                           "Novo lançamento",
                           empty_text="Fatura de cliente, fatura de fornecedor ou lançamento de débito e crédito.",
-                          no_archive=True, stages=[("rascunho", "Rascunho"), ("lancado", "Lançado")]),
+                          no_archive=True, select=True, stages=[("rascunho", "Rascunho"), ("lancado", "Lançado")]),
     "ped.carrinho": _fin("/carrinhos", "Carrinhos", "carrinho", "carrinhos", "Novo carrinho", no_archive=True, app="vendas",
                          empty_text="O carrinho nasce quando um pedido de venda ou de compra é confirmado.",
                          stages=[("pendente", "Pendente"), ("parcial", "Parcial"), ("concluido", "Concluído")]),
@@ -201,7 +203,7 @@ CONFIG.update({
     "svc.ordem": _fin(
         "/servicos", "Ordens de serviço", "ordem de serviço", "ordens de serviço", "Nova OS", female=True,
         empty_text="Abra a OS, monte o orçamento de peças e mão de obra e receba pela fatura de cliente.",
-        no_archive=True, app="servicos", periodo=True,
+        no_archive=True, select=True, app="servicos", periodo=True,
         list_links=[("Lista simples", "/servicos/listas/simples"),
                     ("Lista agrupada", "/servicos/listas/cliente"),
                     ("Lista por funcionário", "/servicos/listas/funcionario")],
@@ -275,6 +277,51 @@ def _company_extra(env, rec) -> dict:
         return {}
     vals.pop("__herdado__", None)
     return vals
+
+
+def _bancos_integracao(env, recs) -> dict[str, dict[str, str]]:
+    """Mostra separadamente adapter desenvolvido e conexão da empresa."""
+    from ..addons.mooduo_fatura.bancario import PROVEDORES
+
+    por_codigo = {"001": "bb", "033": "santander", "077": "inter", "104": "caixa",
+                  "237": "bradesco", "260": "nubank", "341": "itau", "748": "sicredi",
+                  "756": "sicoob"}
+    try:
+        contas = {str(r.id): r._records[0].get("banco_id")
+                  for r in env["fin.conta_bancaria"].search(Filter.TRUE, limit=5000)
+                  if r._records[0].get("banco_id")}
+        por_banco: dict[str, list] = {}
+        for conexao in env["fin.conexao_bancaria"].search(Filter.TRUE, limit=5000):
+            row = conexao._records[0]
+            banco_id = contas.get(str(row.get("conta_bancaria_id") or ""))
+            if banco_id:
+                por_banco.setdefault(str(banco_id), []).append(row)
+        out = {}
+        for banco in recs:
+            conexoes = por_banco.get(str(banco.id), [])
+            codigo = str(banco._records[0].get("codigo") or "").zfill(3)
+            provedor_codigo = por_codigo.get(codigo)
+            if provedor_codigo in PROVEDORES and PROVEDORES[provedor_codigo].caminhos_pix:
+                sistema, sistema_tone = "Desenvolvida", "ok"
+            elif provedor_codigo in PROVEDORES:
+                sistema, sistema_tone = "Catalogada", "wait"
+            else:
+                sistema, sistema_tone = "Não implementada", "muted"
+            if any(c.get("status") == "habilitada" and c.get("ativo", True) for c in conexoes):
+                status, tone = "Conectada", "ok"
+            elif any(c.get("status") == "bloqueada" for c in conexoes):
+                status, tone = "Bloqueada", "wait"
+            elif conexoes:
+                status, tone = "Pendente", "wait"
+            else:
+                status, tone = "Não configurada", "muted"
+            provedores = sorted({str(c.get("provedor") or "").upper() for c in conexoes if c.get("provedor")})
+            out[str(banco.id)] = {"sistema": sistema, "sistema_tone": sistema_tone,
+                                  "status": status, "tone": tone, "provedores": ", ".join(provedores)}
+        return out
+    except Exception:  # noqa: BLE001 — a conexão opcional não pode derrubar o cadastro
+        return {str(b.id): {"sistema": "Não implementada", "sistema_tone": "muted",
+                            "status": "Não configurada", "tone": "muted", "provedores": ""} for b in recs}
 
 
 def _admin_cfg(base, title, one, plural_, new_label, female=False, **kw):
@@ -474,7 +521,7 @@ def meta_relacao(model: str) -> dict:
     return {"criar": _pode_criar(registry.get(model)), "novo": _novo_de(model)}
 
 
-COLUNAS_BUSCA_PRODUTO = ["Produto", "Un.", "Cód. barras", "Preço de venda", "Estoque"]
+COLUNAS_BUSCA_PRODUTO = ["Produto", "Un.", "Cód. barras", "Preço de venda", "Disponível"]
 BUSCA_RELACAO_CAMPOS = ("nome", "razao_social", "name", "codigo", "sku", "gtin", "codigo_ibge", "descricao", "codigo_empresa",
                         "codigo_original", "codigo_fornecedor", "placa", "numero_serie")
 
@@ -501,6 +548,17 @@ def dominio_busca_relacao(cls, q: str, gerais, pares):
     return Filter.and_(*nos) if nos else Filter.TRUE
 
 
+def _produto_e_servico(env, row: dict) -> bool:
+    """Produto de serviço: marcado como mão de obra ou do tipo 09 (Serviço). A grade da OS põe a linha como Serviço."""
+    if row.get("mao_de_obra"):
+        return True
+    tid = row.get("tipo_produto")
+    if tid and "catalogo.tipo_produto" in env:
+        t = env["catalogo.tipo_produto"].browse([tid])
+        return bool(t) and t.codigo == "09"
+    return False
+
+
 def extras_busca_produto(row: dict) -> list[str]:
     """Unidade, código de barras, preço de venda (com a promoção, se valendo) e estoque do produto, já formatados."""
     from ..addons.mooduo_catalogo.models import preco_venda_atual
@@ -519,8 +577,132 @@ def extras_busca_produto(row: dict) -> list[str]:
     return [(row.get("uom") or "").upper(), row.get("gtin") or "", preco, qtd]
 
 
+# --------------------------------------------------------------------------- busca de produto: estoque e colunas
+# Colunas que a janela de produto pode mostrar: chave -> (rótulo, aparece por padrão). A escolha fica no navegador.
+OPCOES_BUSCA_PRODUTO = {
+    "un": ("Un.", True),
+    "cod_barras": ("Cód. barras", True),
+    "preco": ("Preço de venda", True),
+    "estoque": ("Disponível", True),
+    "estoque_minimo": ("Estoque mínimo", False),
+    "localizacao": ("Localização", False),
+    "marca": ("Marca", False),
+    "fornecedor": ("Fornecedor", False),
+    "linha": ("Linha", False),
+    "sublinha": ("Sublinha", False),
+    "categoria": ("Categoria", False),
+}
+FILTROS_ESTOQUE_PRODUTO = ("com", "sem", "baixo")
+
+
+def _chaves_produto(cols: str | None) -> list[str]:
+    """Colunas escolhidas, na ordem da escolha; sem escolha válida, as de sempre."""
+    escolhidas = [c for c in (cols or "").split(",") if c in OPCOES_BUSCA_PRODUTO]
+    if escolhidas:
+        return escolhidas
+    return [k for k, (_rotulo, padrao) in OPCOES_BUSCA_PRODUTO.items() if padrao]
+
+
+def _colunas_produto(chaves) -> list[str]:
+    return ["Produto"] + [OPCOES_BUSCA_PRODUTO[k][0] for k in chaves]
+
+
+def _opcoes_produto() -> list[dict]:
+    return [{"k": k, "l": rotulo, "padrao": padrao} for k, (rotulo, padrao) in OPCOES_BUSCA_PRODUTO.items()]
+
+
+def _qtd_txt(v) -> str:
+    txt = f"{Decimal(str(v or 0)):,.3f}".rstrip("0").rstrip(".")
+    return txt.replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def _saldos(env, ids) -> dict:
+    """Saldo do estoque (soma dos movimentos da empresa) de cada produto da lista, numa consulta só."""
+    ids = [str(i) for i in ids if i]
+    if not ids:
+        return {}
+    rows = env.conn.execute(
+        "SELECT produto_id, coalesce(sum(quantidade), 0) FROM estoque_movimento "
+        "WHERE company_id = %s AND produto_id = ANY(%s::uuid[]) GROUP BY produto_id", (env.company_id, ids)).fetchall()
+    return {str(r[0]): Decimal(str(r[1])) for r in rows}
+
+
+def _dom_estoque(env, filtro: str):
+    """Filtro padrão de estoque: com saldo, sem saldo ou abaixo do mínimo cadastrado."""
+    from uuid import UUID
+
+    if filtro not in FILTROS_ESTOQUE_PRODUTO:
+        return None
+    nulo = UUID(int=0)  # lista vazia não pode virar IN () no SQL
+    if filtro in ("com", "sem"):
+        com = [r[0] for r in env.conn.execute(
+            "SELECT produto_id FROM estoque_movimento WHERE company_id = %s GROUP BY produto_id HAVING sum(quantidade) > 0",
+            (env.company_id,)).fetchall()]
+        if filtro == "com":
+            return Filter.in_("id", com or [nulo])
+        return Filter.not_in("id", com or [nulo])
+    baixo = [r[0] for r in env.conn.execute(
+        "SELECT p.id FROM core_produto p LEFT JOIN (SELECT produto_id, sum(quantidade) AS s FROM estoque_movimento "
+        "WHERE company_id = %s GROUP BY produto_id) m ON m.produto_id = p.id "
+        "WHERE coalesce(p.estoque_minimo, 0) > 0 AND coalesce(m.s, 0) <= p.estoque_minimo", (env.company_id,)).fetchall()]
+    return Filter.in_("id", baixo or [nulo])
+
+
+def _nome_relacionado(env, row: dict, campo: str) -> str:
+    """Nome do registro ligado por um many2one do produto (marca, linha, sublinha, categoria)."""
+    cid = row.get(campo)
+    f = registry.get("core.produto")._fields.get(campo)
+    if not cid or f is None:
+        return ""
+    return env[f.comodel].browse([cid]).display_name
+
+
+def _fornecedor_do_produto(env, row: dict) -> str:
+    """Fornecedor principal: o primeiro das referências de fornecedor do produto."""
+    ids = row.get("referencias_fornecedor_ids") or []
+    if not ids:
+        return ""
+    ref = env["catalogo.produto_referencia_fornecedor"].browse([ids[0]])
+    return ref.fornecedor_id and env["core.parceiro"].browse([ref.fornecedor_id]).display_name or ""
+
+
+def extras_produto(env, row: dict, chaves, saldos: dict) -> list[str]:
+    """Os valores das colunas escolhidas, na mesma ordem delas."""
+    from ..addons.mooduo_catalogo.models import preco_venda_atual
+    from .renderer import brl
+
+    out = []
+    for k in chaves:
+        if k == "un":
+            out.append((row.get("uom") or "").upper())
+        elif k == "cod_barras":
+            out.append(row.get("gtin") or "")
+        elif k == "preco":
+            try:
+                out.append(brl(preco_venda_atual(row)))
+            except Exception:  # noqa: BLE001 — produto sem preço legível
+                out.append("")
+        elif k == "estoque":
+            out.append(_qtd_txt(saldos.get(str(row.get("id")), Decimal("0"))))
+        elif k == "estoque_minimo":
+            out.append(_qtd_txt(row.get("estoque_minimo")))
+        elif k == "localizacao":
+            out.append(row.get("localizacao") or "")
+        elif k == "marca":
+            out.append(_nome_relacionado(env, row, "marca_id"))
+        elif k == "linha":
+            out.append(_nome_relacionado(env, row, "linha_id"))
+        elif k == "sublinha":
+            out.append(_nome_relacionado(env, row, "sublinha_id"))
+        elif k == "categoria":
+            out.append(_nome_relacionado(env, row, "categoria_id"))
+        elif k == "fornecedor":
+            out.append(_fornecedor_do_produto(env, row))
+    return out
+
+
 def buscar_relacao(env, model: str, q: str = "", offset: int = 0, limit: int = 8,
-                   source: str = "", field: str = "", uf: str = "", s=None, g=None) -> dict:
+                   source: str = "", field: str = "", uf: str = "", s=None, g=None, cols: str = "", f: str = "") -> dict:
     """Página da busca de um many2one, many2many ou da janela Pesquisar mais.
 
     Cidade só entra se a UF foi escolhida. O domínio do campo de origem também vale.
@@ -533,8 +715,9 @@ def buscar_relacao(env, model: str, q: str = "", offset: int = 0, limit: int = 8
         if f and f.column and n != nome and isinstance(f, F.Char) and f.ttype == "char":
             extras.append(n)
     colunas = ["Nome"] + [cls._fields[n].string or n for n in extras]
+    chaves = _chaves_produto(cols) if model == "core.produto" else []
     if model == "core.produto":
-        colunas = list(COLUNAS_BUSCA_PRODUTO)
+        colunas = _colunas_produto(chaves)
     base = {"total": 0, "itens": [], "colunas": colunas, "criar": _pode_criar(cls), "novo": _novo_de(model),
             "campos": campos_busca_relacao(cls)}
     dom = Filter.TRUE
@@ -565,22 +748,29 @@ def buscar_relacao(env, model: str, q: str = "", offset: int = 0, limit: int = 8
         if partes:
             dom = Filter.and_(dom, Filter.or_(*partes))
     dom = Filter.and_(dom, dominio_busca_relacao(cls, "", g, s))      # facetas da janela de busca
+    if model == "core.produto" and _dom_estoque(env, f) is not None:
+        dom = Filter.and_(dom, _dom_estoque(env, f))
     co = env[model]
     limite = max(1, min(int(limit or 8), 80))
     recs = co.search(dom, order=cls._order, limit=limite, offset=max(int(offset or 0), 0))
+    saldos = _saldos(env, [r.id for r in recs]) if model == "core.produto" else {}
     itens = []
     for r in recs:
         row = r._records[0]
         item = {"id": str(r.id), "label": r.display_name}
         if "codigo_ibge" in cls._fields:
             item["ibge"] = row.get("codigo_ibge") or ""
+        if isinstance(cls._fields.get("cor"), F.Integer):   # etiqueta: o chip sai com a cor do cadastro
+            item["cor"] = row.get("cor")
         if model == "core.produto":
-            item["extra"] = extras_busca_produto(row)
+            item["extra"] = extras_produto(env, row, chaves, saldos)
         elif extras:
             item["extra"] = ["" if row.get(n) is None else str(row.get(n)) for n in extras]
         itens.append(item)
     base["total"] = co.search_count(dom)
     base["itens"] = itens
+    if model == "core.produto":
+        base["opcoes"] = _opcoes_produto()
     return base
 
 
@@ -777,8 +967,18 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
                      "favoritos": BUSCA.listar_favoritos(env, ctx["user"]["id"], model), "busca_modelo": model,
                      "grupo_campos": [{"n": n, "l": rot} for n, rot, _d in spec.campos if n not in spec.groups]}
         extra = _extra_linhas(env, recs, groups) if model == "fin.movimento_linha" else None
-        return render(request, "record_list.html", ctx, **busca_ctx, cfg=cfg, records=recs, groups=groups, total=total, offset=offset,
+        integracoes_bancos = _bancos_integracao(env, recs) if model == "fin.banco" else {}
+        try:                                                       # importar/exportar: o menu da lista (io_dados)
+            from .io_dados import pacote_lista as _pacote_io
+
+            iod = _pacote_io(env, model, list_root, ctx["user"]["id"])
+        except Exception:  # noqa: BLE001 — sem o módulo de importação, a lista abre do mesmo jeito
+            iod = None
+        from .relatorios_listas import opcoes_lista
+
+        return render(request, "record_list.html", ctx, **busca_ctx, cfg=cfg, model=model, report_options=opcoes_lista(model), records=recs, groups=groups, total=total, offset=offset, iod=iod,
                       extra=extra, limit=PAGE_SIZE, names=names, facets=facets, q=q, f=f, g=g, L=L, list_arch=list_root,
+                      integracoes_bancos=integracoes_bancos,
                       kanban_arch=kanban_root, bound_actions=bound, search_placeholder=spec.placeholder,
                       filter_options=[(k, v[0], v[1]) for k, v in spec.filters.items()],
                       group_options=list(spec.groups.items()), app_icon_html=_app_icon(cfg, model),
@@ -1170,14 +1370,14 @@ def _routes(model: str, base: str):
 @router.get("/api/relacao")
 def api_relacao(request: Request, model: str = "", q: str = "", offset: int = 0, limit: int = 8,
                 source: str = "", field: str = "", uf: str = "", s: list[str] = Query(default=[]),
-                g: list[str] = Query(default=[])):
+                g: list[str] = Query(default=[]), cols: str = "", f: str = ""):
     """Busca ao digitar e janela Pesquisar mais de many2one, many2many e one2many."""
     ctx = load_context(request)
     if model not in registry:
         return JSONResponse({"total": 0, "itens": [], "colunas": ["Nome"], "criar": False, "novo": ""}, status_code=404)
     with env_of(ctx) as env:
         return JSONResponse(buscar_relacao(env, model, q=q, offset=offset, limit=limit,
-                                            source=source, field=field, uf=uf, s=s, g=g))
+                                            source=source, field=field, uf=uf, s=s, g=g, cols=cols, f=f))
 
 
 @router.post("/api/relacao")
@@ -1195,7 +1395,7 @@ async def api_relacao_criar(request: Request):
 
 @router.get("/selecionar/{model}")
 def selecionar_registros(request: Request, model: str, q: str = "", offset: int = 0, sub: str = "", preco: str = "",
-                         s: list[str] = Query(default=[]), g: list[str] = Query(default=[])):
+                         s: list[str] = Query(default=[]), g: list[str] = Query(default=[]), cols: str = "", f: str = ""):
     """Busca da janela "Adicionar linha" das grades: filtra por texto e devolve de 40 em 40."""
     ctx = load_context(request)
     try:
@@ -1205,8 +1405,12 @@ def selecionar_registros(request: Request, model: str, q: str = "", offset: int 
     with env_of(ctx) as env:
         co = env[model]
         dom = dominio_busca_relacao(cls, q, g, s)
+        if model == "core.produto" and _dom_estoque(env, f) is not None:
+            dom = Filter.and_(dom, _dom_estoque(env, f))
         total = co.search_count(dom)
         recs = co.search(dom, order=cls._order if getattr(cls, "_order", None) else None, limit=40, offset=max(offset, 0))
+        chaves = _chaves_produto(cols) if model == "core.produto" else []
+        saldos = _saldos(env, [r.id for r in recs]) if model == "core.produto" else {}
         itens = []
         for r in recs:
             extra = ""
@@ -1214,7 +1418,8 @@ def selecionar_registros(request: Request, model: str, q: str = "", offset: int 
                 extra = env[cls._fields[sub].comodel].browse([r._records[0][sub]]).display_name
             item = {"id": str(r.id), "label": r.display_name, "sub": extra}
             if model == "core.produto":
-                item["extra"] = extras_busca_produto(r._records[0])
+                item["extra"] = extras_produto(env, r._records[0], chaves, saldos)
+                item["servico"] = _produto_e_servico(env, r._records[0])
             if preco and preco in cls._fields and r._records[0].get(preco) is not None:
                 from .renderer import brl
                 item["preco"] = brl(r._records[0][preco])[3:]
@@ -1222,8 +1427,9 @@ def selecionar_registros(request: Request, model: str, q: str = "", offset: int 
             itens.append(item)
         colunas = ["Nome"] + ([cls._fields[sub].string or sub] if sub and sub in cls._fields else [])
         if model == "core.produto":
-            colunas = list(COLUNAS_BUSCA_PRODUTO)
+            colunas = _colunas_produto(chaves)
     return JSONResponse({"total": total, "itens": itens, "colunas": colunas, "novo": _novo_de(model),
+                         "opcoes": _opcoes_produto() if model == "core.produto" else [],
                          "campos": campos_busca_relacao(cls)})
 
 
@@ -1377,7 +1583,7 @@ def _grupos_da_empresa(request, env):
 CONFIG["fiscal.grupo_tributacao"]["extra_domain"] = _grupos_da_empresa
 
 for _model in ("fiscal.ncm", "fiscal.cest", "fiscal.grupo_tributacao", "catalogo.fabricante", "catalogo.marca", "catalogo.categoria",
-               "catalogo.linha", "catalogo.sublinha", "catalogo.tipo_produto", "entrada.cfop",
+               "catalogo.linha", "catalogo.sublinha", "catalogo.tipo_produto", "etiqueta.gerencial", "entrada.cfop",
                "entrada.cfop_regra",
                "clientes.classe", "clientes.grupo",
                "clientes.classe_fiscal", "clientes.avulso", "clientes.pais", "clientes.estado",
@@ -1472,7 +1678,7 @@ if "svc.checklist" in CONFIG:
 
 
 # --------------------------------------------------------------------------- imagem do registro
-IMAGE_FIELDS = {("core.produto", "imagem"), ("core.parceiro", "foto"), ("catalogo.categoria", "imagem"), ("svc.ativo", "foto")}
+IMAGE_FIELDS = {("core.produto", "imagem"), ("core.parceiro", "foto"), ("catalogo.categoria", "imagem")}
 
 
 @router.get("/imagem/{model}/{rid}/{field}")

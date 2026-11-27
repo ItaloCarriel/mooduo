@@ -43,9 +43,11 @@ def test_base_do_sistema_nao_se_desinstala(conn):
         IN.a_desinstalar(conn, settings.addons_path, "mooduo_catalogo")
 
 
-def test_modulo_nao_instalavel_da_erro_claro(conn):
-    with pytest.raises(ValueError, match="ainda não pode"):
-        IN.a_instalar(conn, settings.addons_path, "mooduo_pos_retail")
+def test_pdv_de_varejo_instala_a_base_junto(conn, monkeypatch):
+    monkeypatch.setattr(IN, "import_models", lambda nomes: None)
+    with conn.transaction(force_rollback=True):
+        conn.execute("UPDATE mooduo_module_state SET state = 'uninstalled' WHERE name IN ('mooduo_pos_retail', 'mooduo_pos_base')")
+        assert IN.a_instalar(conn, settings.addons_path, "mooduo_pos_retail") == ["mooduo_pos_base", "mooduo_pos_retail"]
 
 
 def test_rotas_do_modulo_so_respondem_se_instalado():

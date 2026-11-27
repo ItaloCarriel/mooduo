@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Escrituração SPED: gerações do TXT (só leitura, o arquivo nasce em Fiscal > SPED) e o contabilista da empresa. -->
+<mooduo>
+  <!-- ================================================================= Geração -->
+  <view id="mooduo_escrituracao.geracao_form" model="escrituracao.geracao" type="form" priority="10">
+    <form string="Geração de SPED">
+      <sheet>
+        <div class="oe_title"><h1><field name="tipo" readonly="1"/></h1></div>
+        <group name="topo">
+          <group name="periodo" string="Período">
+            <field name="dt_ini" readonly="1"/>
+            <field name="dt_fin" readonly="1"/>
+            <field name="finalidade" readonly="1"/>
+            <field name="status" readonly="1"/>
+          </group>
+          <group name="arquivo" string="Arquivo">
+            <field name="cod_ver" readonly="1"/>
+            <field name="guia" readonly="1"/>
+            <field name="sha256" readonly="1"/>
+            <field name="hash_anterior" readonly="1" showif="finalidade=retificadora"/>
+            <field name="criado_em" readonly="1"/>
+          </group>
+        </group>
+        <notebook>
+          <page name="relatorio" string="Relatório">
+            <field name="resumo" readonly="1" placeholder="Nada a conferir neste arquivo."/>
+          </page>
+        </notebook>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_escrituracao.geracao_list" model="escrituracao.geracao" type="list" priority="10">
+    <list string="Gerações de SPED">
+      <field name="tipo" widget="link"/>
+      <field name="dt_ini"/>
+      <field name="dt_fin"/>
+      <field name="finalidade"/>
+      <field name="status"/>
+      <field name="criado_em"/>
+    </list>
+  </view>
+  <view id="mooduo_escrituracao.geracao_kanban" model="escrituracao.geracao" type="kanban" priority="10">
+    <kanban>
+      <templates>
+        <t t-name="card">
+          <field name="tipo" class="o-k-title"/>
+          <field name="dt_ini" class="o-k-sub"/>
+          <field name="finalidade" class="o-k-sub"/>
+          <footer>
+            <field name="status"/>
+            <field name="criado_em"/>
+          </footer>
+        </t>
+      </templates>
+    </kanban>
+  </view>
+  <view id="mooduo_escrituracao.geracao_search" model="escrituracao.geracao" type="search" priority="10">
+    <search string="Arquivo ou hash">
+      <field name="sha256"/>
+      <filter name="gerado" string="Gerados" domain='[["status","=","gerado"]]'/>
+      <filter name="invalido" string="Inválidos" domain='[["status","=","invalido"]]'/>
+      <separator/>
+      <filter name="icms" string="EFD ICMS/IPI" domain='[["tipo","=","icms_ipi"]]'/>
+      <filter name="contrib" string="EFD Contribuições" domain='[["tipo","=","contribuicoes"]]'/>
+      <separator/>
+      <filter name="group_tipo" string="Arquivo" group_by="tipo"/>
+      <filter name="group_status" string="Situação" group_by="status"/>
+      <filter name="group_finalidade" string="Finalidade" group_by="finalidade"/>
+    </search>
+  </view>
+
+  <!-- ================================================================= Contabilista -->
+  <view id="mooduo_escrituracao.contabilista_form" model="escrituracao.contabilista" type="form" priority="10">
+    <form string="Contabilista">
+      <sheet>
+        <div class="oe_title"><h1><field name="nome" placeholder="Nome do contabilista"/></h1></div>
+        <group name="topo">
+          <group name="ident" string="Identificação">
+            <field name="cpf"/>
+            <field name="crc"/>
+            <field name="cnpj"/>
+          </group>
+          <group name="contato" string="Contato">
+            <field name="email"/>
+            <field name="fone"/>
+          </group>
+        </group>
+        <group name="endereco" string="Endereço do escritório">
+          <group name="end_a">
+            <field name="cep"/>
+            <field name="logradouro"/>
+            <field name="numero"/>
+          </group>
+          <group name="end_b">
+            <field name="complemento"/>
+            <field name="bairro"/>
+            <field name="municipio_ibge"/>
+          </group>
+        </group>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_escrituracao.contabilista_list" model="escrituracao.contabilista" type="list" priority="10">
+    <list string="Contabilista">
+      <field name="nome" widget="link"/>
+      <field name="cpf"/>
+      <field name="crc"/>
+      <field name="email"/>
+      <field name="fone"/>
+    </list>
+  </view>
+  <view id="mooduo_escrituracao.contabilista_search" model="escrituracao.contabilista" type="search" priority="10">
+    <search string="Nome, CPF ou CRC">
+      <field name="nome"/>
+      <field name="cpf"/>
+      <field name="crc"/>
+    </search>
+  </view>
+</mooduo>

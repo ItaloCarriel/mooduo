@@ -23,7 +23,6 @@ import yaml
 from psycopg import sql
 from psycopg.types.json import Jsonb
 
-from mooduo.addons.mooduo_settings.models import is_admin
 from mooduo.modules.manifest import CORE, Manifest
 from mooduo.orm import AccessError, Model, fields as F, registry
 from mooduo.orm.registry import env_open_hooks
@@ -67,8 +66,10 @@ class StudioError(ValueError):
 
 # --------------------------------------------------------------------------- utilidades
 def require_admin(env) -> None:
-    if not is_admin(env):
-        raise AccessError("Só administradores podem usar o Studio.")
+    from mooduo.addons.mooduo_core.models import is_developer
+
+    if not is_developer(env):
+        raise AccessError("Só desenvolvedores podem usar o Studio.")
 
 
 def audit(env, action: str, target: str, detail: dict | None = None) -> None:

@@ -78,12 +78,12 @@
     <data>
       <!-- Ordem lógica da consulta: cliente e pet, entrada, defeito (a queixa do tutor), depois o exame e o diagnóstico -->
       <xpath expr="//group[@name='cliente']" position="after">
-        <group name="pet_obs" string="Pet" class="o-span">
+        <group name="pet_obs" string="Pet" class="o-span" invisible="ramo in ('oficina', 'assistencia')">
           <field name="observacoes_pet" readonly="1"/>
         </group>
       </xpath>
       <xpath expr="//group[@name='defeito']" position="after">
-        <group name="pet_consulta" string="Consulta" class="o-span" invisible="tipo_codigo != 'consulta'">
+        <group name="pet_consulta" string="Consulta" class="o-span" invisible="ramo in ('oficina', 'assistencia') or tipo_codigo != 'consulta'">
           <group name="pet_consulta_a" string="Exame clínico">
             <field name="exame_clinico"/>
             <field name="peso_consulta"/>
@@ -137,10 +137,10 @@
         <attribute name="invisible">ramo == 'petshop' or tipo_codigo == 'petshop' or tipo_codigo == 'consulta'</attribute>
       </field>
       <page name="veiculo" position="attributes">
-        <attribute name="invisible">ramo in ('assistencia', 'petshop') or tipo_codigo == 'petshop' or tipo_codigo == 'consulta'</attribute>
+        <attribute name="invisible">ramo == 'petshop' or tipo_codigo == 'petshop' or tipo_codigo == 'consulta'</attribute>
       </page>
       <page name="equipamento" position="attributes">
-        <attribute name="invisible">ramo in ('oficina', 'petshop') or tipo_codigo == 'petshop' or tipo_codigo == 'consulta'</attribute>
+        <attribute name="invisible">ramo == 'petshop' or tipo_codigo == 'petshop' or tipo_codigo == 'consulta'</attribute>
       </page>
       <page name="selo" position="attributes">
         <attribute name="invisible">ramo == 'petshop' or tipo_codigo == 'petshop' or tipo_codigo == 'consulta'</attribute>

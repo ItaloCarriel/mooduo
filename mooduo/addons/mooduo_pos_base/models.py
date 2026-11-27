@@ -115,6 +115,14 @@ class Caixa(_Sincronizado):
     etiqueta_prefixo = fields.Char(
         "Prefixo da etiqueta", default="2",
         help="Primeiro dígito do código de barras que a balança de etiquetas imprime. O usual é 2.")
+    nome_computador = fields.Char(
+        "Nome do computador", help="Nome da máquina onde o caixa roda. Capturado na criação; pode ser corrigido.")
+    ip_local = fields.Char("IP local", help="Endereço IP da máquina na rede local. Ex.: 192.168.0.20.")
+    mac = fields.Char("Endereço MAC", help="MAC da placa de rede da máquina. Ex.: 00:1A:2B:3C:4D:5E.")
+    identificador_dispositivo = fields.Char(
+        "Identificador do dispositivo", help="Identificador da máquina (GUID do Windows ou id do Linux).")
+    identificador_terminal = fields.Char(
+        "Identificador do terminal", help="Código único deste caixa. Gerado na criação e não muda.")
 
     @computed("codigo", "nome")
     def _compute_display_name(self):
@@ -208,6 +216,9 @@ class Venda(_Sincronizado):
     paga_em = fields.Datetime("Paga em")
     cancelada_em = fields.Datetime("Cancelada em")
     documento_fiscal_id = fields.Many2one("fiscal.emitido", "Documento fiscal", check_company=True)
+    movimento_id = fields.Many2one(
+        "fin.movimento", "Fatura", check_company=True,
+        help="Fatura de cliente gerada ao fechar a venda.")
     item_ids = fields.One2many("pos.venda_item", "venda_id", "Itens", editable=True)
     pagamento_ids = fields.One2many("pos.pagamento", "venda_id", "Pagamentos", editable=True)
 

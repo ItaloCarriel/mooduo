@@ -62,7 +62,7 @@ def test_salvar_pela_janela_do_campo_nao_recarrega_a_pagina_inteira():
     from mooduo.web.app import app
 
     with TestClient(app) as web:
-        web.post("/login", data={"login": "admin", "senha": "mooduo"})
+        web.post("/login", data={"login": "admin", "senha": "19980618"})
         r = web.get("/clientes?")
         import re
         rid = re.search(r'href="/clientes/([0-9a-f-]{36})"', r.text).group(1)

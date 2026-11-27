@@ -16,6 +16,21 @@ def _texto(v):
     return v.decode("utf-8") if isinstance(v, (bytes, bytearray)) else v
 
 
+def data_de_xml(texto: str | None):
+    """Data de emissão (AAAA-MM-DD) lida do XML já armazenado. Não regrava o XML."""
+    if not texto:
+        return None
+    import re
+
+    achado = re.search(r"<(?:\w+:)?(?:dhEmi|dEmi|dhEmissao|dCompet)>([^<]+)", texto)
+    if not achado:
+        return None
+    s = achado.group(1).strip()[:10]
+    if len(s) == 10 and s[4] == "-" and s[7] == "-":
+        return s
+    return None
+
+
 class RepositorioBanco:
     def __init__(self, env, documento: str = "nfe", origem: tuple[str, str] | None = None):
         self.env = env
@@ -42,12 +57,20 @@ class RepositorioBanco:
         if self.origem:
             vals["origem_modelo"], vals["origem_id"] = self.origem
         rec = self._achar(chave)
+        atual = dict(rec._records[0]) if rec else {}
+        if not vals.get("data_documento") and not atual.get("data_documento"):
+            bruto = vals.get("xml_autorizado") or vals.get("xml_assinado") or atual.get("xml_autorizado") or atual.get("xml_assinado")
+            data = data_de_xml(bruto)
+            if data:
+                vals["data_documento"] = data
         if rec:
-            atual = dict(rec._records[0])
             for k in CAMPOS_XML:                      # nunca apaga o XML já guardado
                 if not vals.get(k):
                     vals.pop(k, None)
-            if atual.get("situacao") in ("autorizada", "cancelada") and vals.get("situacao") in ("assinada", "rejeitada"):
+            protegida = atual.get("situacao") in ("autorizada", "cancelada")
+            if atual.get("situacao") == "contingencia" and vals.get("situacao") == "assinada":
+                vals.pop("situacao", None)            # a contingência espera autorização, não volta a rascunho assinado
+            elif protegida and vals.get("situacao") in ("assinada", "rejeitada", "contingencia"):
                 vals.pop("situacao", None)            # não rebaixa um documento já autorizado
             rec.write(vals)
         else:

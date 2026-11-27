@@ -19,6 +19,12 @@ sections:
             type: bool
             scope: company
             default: true
+          - key: pdv.emitir_nfce
+            label: Emitir NFC-e ao finalizar a venda
+            help: Com a empresa habilitada para NFC-e (Fiscal › Habilitação), a nota sai sozinha depois que a venda é paga. Se a SEFAZ recusar, a venda continua paga e o cupom mostra o motivo e o botão para tentar de novo.
+            type: bool
+            scope: company
+            default: true
           - key: pdv.bloquear_sem_estoque
             label: Bloquear venda sem estoque
             help: Desligado, a venda usa o saldo do sistema e pode deixar o produto negativo. Ligado, o caixa recusa o item sem quantidade.

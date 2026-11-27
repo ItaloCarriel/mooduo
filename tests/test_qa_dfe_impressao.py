@@ -1,0 +1,192 @@
+"""QA — impressão de DANFE / DANFE NFC-e / DACTE (mooduo/addons/mooduo_dfe/impressao.py).
+
+Gera PDFs de verdade (brazilfiscalreport e fpdf) a partir de XMLs de teste, sem banco. As falhas da biblioteca
+viram ErroImpressao com motivo legível. Casos em docs/qa/dfe.md.
+"""
+
+from __future__ import annotations
+
+import sys
+
+import pytest
+
+from mooduo.addons.mooduo_dfe import impressao as P
+from mooduo.addons.mooduo_dfe.impressao import ErroImpressao, gerar
+from tests.test_entrada import CTE_XML
+
+
+NS = "http://www.portalfiscal.inf.br/nfe"
+CH = "35260912345678000195550010000012341000012345"
+CH_NFCE = "35260912345678000195650010000000011000000011"
+
+
+def _nfe(tp_amb="1", n_item=1):
+    det = "".join(
+        f'<det nItem="{i}"><prod><cProd>A{i}</cProd><cEAN>SEM GTIN</cEAN><xProd>Item {i}</xProd><NCM>23099090</NCM><CFOP>5102</CFOP>'
+        f'<uCom>UN</uCom><qCom>10.0000</qCom><vUnCom>50.0000</vUnCom><vProd>500.00</vProd><uTrib>UN</uTrib><qTrib>10.0000</qTrib>'
+        f'<vUnTrib>50.0000</vUnTrib></prod><imposto><ICMS><ICMS00><orig>0</orig><CST>00</CST><modBC>3</modBC><vBC>500.00</vBC>'
+        f'<pICMS>12.00</pICMS><vICMS>60.00</vICMS></ICMS00></ICMS></imposto></det>' for i in range(1, n_item + 1))
+    return (
+        f'<nfeProc xmlns="{NS}" versao="4.00"><NFe><infNFe Id="NFe{CH}" versao="4.00"><ide><cUF>35</cUF><natOp>Venda</natOp><mod>55</mod>'
+        f'<serie>1</serie><nNF>1234</nNF><dhEmi>2026-09-14T10:00:00-04:00</dhEmi><tpNF>1</tpNF><tpAmb>{tp_amb}</tpAmb></ide>'
+        f'<emit><CNPJ>12345678000195</CNPJ><xNome>FORNECEDOR LTDA</xNome><enderEmit><xLgr>Rua A</xLgr><nro>10</nro><xBairro>Centro</xBairro>'
+        f'<cMun>1100205</cMun><xMun>Porto Velho</xMun><UF>RO</UF><CEP>76800000</CEP></enderEmit><IE>1234567</IE></emit>'
+        f'<dest><CNPJ>08777931000102</CNPJ><xNome>CLIENTE SA</xNome><enderDest><xLgr>Rua B</xLgr><nro>1</nro><xBairro>Centro</xBairro>'
+        f'<xMun>Porto Velho</xMun><UF>RO</UF><CEP>76800000</CEP></enderDest></dest>{det}'
+        f'<total><ICMSTot><vBC>500.00</vBC><vICMS>60.00</vICMS><vProd>500.00</vProd><vNF>500.00</vNF></ICMSTot></total>'
+        f'<transp><modFrete>9</modFrete></transp><pag><detPag><tPag>15</tPag><vPag>500.00</vPag></detPag></pag></infNFe></NFe>'
+        f'<protNFe versao="4.00"><infProt><tpAmb>{tp_amb}</tpAmb><chNFe>{CH}</chNFe><dhRecbto>2026-09-14T10:01:00-04:00</dhRecbto>'
+        f'<nProt>135260000000001</nProt><cStat>100</cStat><xMotivo>Autorizado</xMotivo></infProt></protNFe></nfeProc>')
+
+
+def _nfce(tp_amb="1", qr="https://www.sefaz.exemplo/qrcode?p=abc", itens=2, nome="PADARIA DO ZÉ ÇÃO"):
+    det = "".join(f'<det nItem="{i}"><prod><cProd>P{i}</cProd><xProd>Pão {i}</xProd><qCom>2.0000</qCom><uCom>UN</uCom>'
+                  f'<vUnCom>3.50</vUnCom><vProd>7.00</vProd></prod></det>' for i in range(1, itens + 1))
+    suplemento = f"<infNFeSupl><qrCode>{qr}</qrCode></infNFeSupl>" if qr is not None else ""
+    return (f'<nfeProc xmlns="{NS}"><NFe><infNFe Id="NFe{CH_NFCE}"><ide><serie>1</serie><nNF>11</nNF><tpAmb>{tp_amb}</tpAmb></ide>'
+            f'<emit><CNPJ>12345678000195</CNPJ><IE>1234567</IE><xNome>{nome}</xNome><xFant>Padaria</xFant>'
+            f'<enderEmit><xLgr>Rua A</xLgr><nro>10</nro><xBairro>Centro</xBairro><xMun>Porto Velho</xMun><UF>RO</UF><CEP>76800000</CEP></enderEmit></emit>'
+            f'{det}<total><ICMSTot><vNF>{7 * itens}.00</vNF></ICMSTot></total></infNFe>{suplemento}</NFe>'
+            f'<protNFe><infProt><nProt>135260000000009</nProt><chNFe>{CH_NFCE}</chNFe></infProt></protNFe></nfeProc>')
+
+
+# ------------------------------------------------------------------ helpers puros
+@pytest.mark.parametrize("tipo,esperado", [
+    ("nfe", f"DANFE-{CH}.pdf"), ("nfce", f"DANFE-NFCe-{CH}.pdf"), ("cte", f"DACTE-{CH}.pdf"),
+    ("resumo_nfe", f"documento-{CH}.pdf"), ("", f"documento-{CH}.pdf"),
+])
+def test_deve_nomear_o_arquivo_pelo_tipo_e_pela_chave(tipo, esperado):
+    assert P.nome_arquivo(tipo, CH) == esperado
+
+
+@pytest.mark.parametrize("entrada,esperado", [
+    ("12345678901234567890", "1234 5678 9012 3456 7890"), ("1234 5678 90", "1234 5678 90"), ("", ""),
+    ("ab-12.34", "ab12 34"), ("123", "123"),
+])
+def test_deve_formatar_chave_em_blocos_de_quatro(entrada, esperado):
+    assert P._chave_formatada(entrada) == esperado
+
+
+@pytest.mark.parametrize("entrada,esperado", [("Pão", "Pão"), ("日本", "??"), (None, ""), ("", ""), ("😀x", "?x")])
+def test_deve_trocar_o_que_o_latin1_nao_tem_por_interrogacao(entrada, esperado):
+    assert P._latin(entrada) == esperado
+
+
+def test_deve_ler_texto_do_xml_por_nome_local_ignorando_namespace():
+    from lxml import etree
+
+    raiz = etree.fromstring(f'<a xmlns="{NS}"><b><c> valor </c></b></a>')
+    assert P._t(raiz, "c") == "valor" and P._t(raiz, "nao-existe") == ""
+
+
+# ------------------------------------------------------------------ gerar: tipos
+@pytest.mark.parametrize("tipo", ["resumo_nfe", "evento", "", "xyz", "NFE"])
+def test_deve_recusar_tipo_sem_layout_de_impressao(tipo):
+    with pytest.raises(ErroImpressao, match="só a NF-e, a NFC-e, o CT-e, o MDF-e e a NFS-e completos"):
+        gerar(tipo, _nfe())
+
+
+def test_deve_gerar_pdf_do_danfe_a_partir_de_texto_e_de_bytes():
+    por_texto = gerar("nfe", _nfe())
+    por_bytes = gerar("nfe", _nfe().encode("utf-8"))
+    por_bom = gerar("nfe", b"\xef\xbb\xbf" + _nfe().encode("utf-8"))
+    for pdf in (por_texto, por_bytes, por_bom):
+        assert isinstance(pdf, bytes) and pdf.startswith(b"%PDF-") and len(pdf) > 1500
+
+
+def test_deve_gerar_danfe_com_varios_itens_e_homologacao():
+    assert gerar("nfe", _nfe(tp_amb="2", n_item=30)).startswith(b"%PDF-")
+
+
+@pytest.mark.parametrize("xml", ["<x/>", "", "texto", "<nfeProc xmlns='http://www.portalfiscal.inf.br/nfe'/>"])
+def test_deve_explicar_quando_a_biblioteca_nao_consegue_montar_o_danfe(xml):
+    with pytest.raises(ErroImpressao, match="não consegui montar o DANFE"):
+        gerar("nfe", xml)
+
+
+def test_deve_explicar_quando_a_biblioteca_nao_consegue_montar_o_dacte():
+    with pytest.raises(ErroImpressao, match="não consegui montar o DACTE"):
+        gerar("cte", "<x/>")
+
+
+def test_deve_tratar_cte_incompleto_como_erro_de_impressao_e_nao_como_excecao_crua():
+    # o CT-e dos testes de entrada é um resumo de campos: a biblioteca pode montar ou recusar, mas nunca estourar outra coisa
+    try:
+        pdf = gerar("cte", CTE_XML.replace("__CHAVE__", CH))
+    except ErroImpressao as e:
+        assert "DACTE" in str(e)
+    else:
+        assert pdf.startswith(b"%PDF-")
+
+
+def test_deve_avisar_quando_falta_a_biblioteca_de_impressao(monkeypatch):
+    monkeypatch.setitem(sys.modules, "brazilfiscalreport.danfe", None)           # import falha com ImportError
+    with pytest.raises(ErroImpressao, match="falta a biblioteca de impressão"):
+        gerar("nfe", _nfe())
+    monkeypatch.setitem(sys.modules, "brazilfiscalreport.dacte", None)
+    with pytest.raises(ErroImpressao, match="falta a biblioteca de impressão"):
+        gerar("cte", "<x/>")
+
+
+def test_deve_recusar_pdf_vazio_devolvido_pela_biblioteca(monkeypatch):
+    class Vazio:
+        def __init__(self, xml):
+            pass
+
+        def output(self):
+            return b""
+
+    import brazilfiscalreport.danfe as mod
+    monkeypatch.setattr(mod, "Danfe", Vazio)
+    with pytest.raises(ErroImpressao, match="PDF vazio"):
+        gerar("nfe", _nfe())
+
+
+def test_deve_recusar_pdf_vazio_da_nfce(monkeypatch):
+    monkeypatch.setattr(P, "_gerar_nfce", lambda xml: b"")
+    with pytest.raises(ErroImpressao, match="PDF vazio"):
+        gerar("nfce", _nfce())
+
+
+# ------------------------------------------------------------------ NFC-e (cupom 80 mm)
+def test_deve_gerar_cupom_da_nfce_com_qr_code_e_itens():
+    pdf = gerar("nfce", _nfce())
+    assert pdf.startswith(b"%PDF-") and len(pdf) > 1000
+
+
+def test_deve_gerar_cupom_da_nfce_a_partir_de_bytes_com_bom():
+    assert gerar("nfce", b"\xef\xbb\xbf" + _nfce().encode("utf-8")).startswith(b"%PDF-")
+
+
+def test_deve_marcar_nfce_de_homologacao_no_cupom():
+    prod, homolog = gerar("nfce", _nfce(tp_amb="1")), gerar("nfce", _nfce(tp_amb="2"))
+    assert homolog != prod and homolog.startswith(b"%PDF-")
+
+
+def test_deve_gerar_cupom_sem_qr_code_e_sem_itens():
+    assert gerar("nfce", _nfce(qr=None, itens=0)).startswith(b"%PDF-")
+
+
+def test_deve_gerar_cupom_com_muitos_itens_em_varias_paginas_ou_linhas_longas():
+    pdf = gerar("nfce", _nfce(itens=120, nome="X" * 300))
+    assert pdf.startswith(b"%PDF-")
+
+
+def test_deve_gerar_cupom_mesmo_quando_o_qr_code_falha(monkeypatch):
+    import qrcode
+
+    def quebra(*a, **k):
+        raise RuntimeError("sem biblioteca de imagem")
+    monkeypatch.setattr(qrcode, "make", quebra)
+    assert gerar("nfce", _nfce()).startswith(b"%PDF-")                           # só um aviso no log: o cupom sai sem o QR
+
+
+def test_deve_usar_a_chave_do_id_quando_o_protocolo_nao_traz_chnfe():
+    xml = _nfce().replace(f"<chNFe>{CH_NFCE}</chNFe>", "")
+    assert gerar("nfce", xml).startswith(b"%PDF-")
+
+
+@pytest.mark.parametrize("xml", ["", "nao e xml", "<a><b></a>"])
+def test_deve_explicar_quando_o_xml_da_nfce_e_invalido(xml):
+    with pytest.raises(ErroImpressao, match="não consegui montar o DANFE NFC-e"):
+        gerar("nfce", xml)

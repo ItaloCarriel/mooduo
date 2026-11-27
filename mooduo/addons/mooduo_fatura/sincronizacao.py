@@ -16,7 +16,9 @@ from mooduo.orm.registry import env_close_hooks, post_write_hooks
 log = logging.getLogger("mooduo.fatura.sync")
 
 FILHOS = {"fin.movimento_linha": "movimento_id", "fin.parcela": "movimento_id"}
-PUBLICADOS = ("fin.banco", "fin.conta_bancaria", "fin.diario", "fin.movimento", "fin.parcela_boleto")
+PUBLICADOS = ("fin.banco", "fin.conta_bancaria", "fin.conexao_bancaria", "fin.cobranca_pix",
+              "fin.evento_webhook_bancario", "fin.extrato_bancario", "fin.conciliacao_bancaria",
+              "fin.diario", "fin.movimento", "fin.parcela_boleto")
 
 
 def _marcar_fatura(records, action) -> None:

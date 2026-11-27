@@ -163,6 +163,9 @@
     <field name="nome" position="after">
       <field name="ramo" invisible="1"/>
     </field>
+    <field name="servico_campo" position="after">
+      <field name="etiqueta_ids" widget="many2many_tags" string="Etiquetas gerenciais"/>
+    </field>
     <field name="atende" position="attributes">
       <attribute name="invisible">ramo == 'petshop'</attribute>
     </field>
@@ -170,10 +173,10 @@
       <attribute name="invisible">ramo == 'petshop'</attribute>
     </field>
     <page name="veiculo" position="attributes">
-      <attribute name="invisible">ramo in ('assistencia', 'petshop')</attribute>
+      <attribute name="invisible">ramo == 'petshop'</attribute>
     </page>
     <page name="equipamento" position="attributes">
-      <attribute name="invisible">ramo in ('oficina', 'petshop')</attribute>
+      <attribute name="invisible">ramo == 'petshop'</attribute>
     </page>
     <page name="selo" position="attributes">
       <attribute name="invisible">ramo == 'petshop'</attribute>

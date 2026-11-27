@@ -860,6 +860,20 @@ Produto._add_field("travar_tributacao", fields.Boolean(
          "Editar o próprio produto continua valendo."))
 
 
+def _disponivel_do_produto(rec):
+    """Quantidade disponível = soma dos movimentos de estoque (entrada, saída, estorno), a mesma conta da tela de estoque."""
+    from ..mooduo_estoque.servico import saldo
+
+    return saldo(rec.env, rec.id)
+
+
+# O campo deixa de ser um número digitado/importado: é o saldo real dos movimentos (antes ficava zerado).
+if "estoque_atual" in Produto._fields:
+    Produto._remove_field("estoque_atual")
+Produto._add_field("estoque_atual", fields.Numeric("Quantidade disponível", digits=(14, 3), readonly=True,
+                                                compute=_disponivel_do_produto))
+
+
 def _tipo_padrao(env):
     if "catalogo.tipo_produto" not in env:
         return None

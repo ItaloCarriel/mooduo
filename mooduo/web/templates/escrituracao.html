@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}SPED{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Fiscal', '/fiscal'), ('SPED', None)]) }}</div>
+  <div class="o-cp-center"></div>
+  <div class="o-cp-right"><a class="o-btn o-btn-secondary" href="/fiscal/sped/geracoes">Todas as gerações</a></div>
+</div>
+<div class="o-content">
+  <p class="o-muted">O arquivo sai em texto, sem assinatura. O PVA é quem valida o leiaute, assina e transmite. Cada geração fica registrada aqui, com o relatório do que impediu o TXT.</p>
+  {% if varias %}
+  <p class="o-strong">Escolha uma empresa. Com várias empresas na tela o arquivo não é gerado.</p>
+  {% endif %}
+
+  <form method="post" action="/fiscal/sped/contabilista" class="o-form-sheet">
+    <h2>Contabilista</h2>
+    <p class="o-muted">Um por empresa. O registro 0100 sai daqui.</p>
+    <label>Nome<input name="nome" value="{{ contabilista.nome or '' }}" required></label>
+    <label>CPF<input name="cpf" value="{{ contabilista.cpf or '' }}" required></label>
+    <label>CRC<input name="crc" value="{{ contabilista.crc or '' }}" required></label>
+    <label>E-mail<input name="email" value="{{ contabilista.email or '' }}"></label>
+    <label>Telefone<input name="fone" value="{{ contabilista.fone or '' }}"></label>
+    <label>CNPJ do escritório<input name="cnpj" value="{{ contabilista.cnpj or '' }}"></label>
+    <label>CEP<input name="cep" value="{{ contabilista.cep or '' }}"></label>
+    <label>Endereço<input name="logradouro" value="{{ contabilista.logradouro or '' }}"></label>
+    <label>Número<input name="numero" value="{{ contabilista.numero or '' }}"></label>
+    <label>Complemento<input name="complemento" value="{{ contabilista.complemento or '' }}"></label>
+    <label>Bairro<input name="bairro" value="{{ contabilista.bairro or '' }}"></label>
+    <label>Município (IBGE)<input name="municipio_ibge" value="{{ contabilista.municipio_ibge or '' }}"></label>
+    <button class="o-btn o-btn-secondary" type="submit" {% if varias %}disabled{% endif %}>Salvar contabilista</button>
+  </form>
+
+  <form method="post" action="/fiscal/sped" class="o-form-sheet">
+    <h2>Gerar arquivo</h2>
+    <label>Arquivo
+      <select name="tipo">{% for k, r in tipos %}<option value="{{ k }}">{{ r }}</option>{% endfor %}</select>
+    </label>
+    <label>Mês<input type="month" name="competencia" value="{{ competencia }}" required></label>
+    <label>Finalidade
+      <select name="finalidade">{% for k, r in finalidades %}<option value="{{ k }}">{{ r }}</option>{% endfor %}</select>
+    </label>
+    <button class="o-btn o-btn-primary" type="submit" {% if varias %}disabled{% endif %}>Gerar TXT</button>
+  </form>
+
+  <h2>Últimas gerações</h2>
+  {% if not historico %}
+  <p class="o-muted">Nenhuma geração ainda.</p>
+  {% else %}
+  <table class="o-list">
+    <thead><tr><th>Arquivo</th><th>Período</th><th>Finalidade</th><th>Situação</th><th>TXT</th><th>Relatório</th></tr></thead>
+    <tbody>
+    {% for g in historico %}
+      <tr>
+        <td><a href="/fiscal/sped/geracoes/{{ g.id }}">{{ g.tipo }}</a></td>
+        <td class="mono">{{ g.dt_ini|dt }} — {{ g.dt_fin|dt }}</td>
+        <td>{{ g.finalidade }}</td>
+        <td>{{ g.status }}</td>
+        <td>{% if g.status == 'gerado' %}<a href="/fiscal/sped/{{ g.id }}/txt">Baixar</a>{% else %}—{% endif %}</td>
+        <td>{% for e in g.erros %}<span>{{ e }}</span><br>{% endfor %}{% for a in g.avisos %}<span class="o-muted">{{ a }}</span><br>{% endfor %}{% if g.sha256 %}<span class="o-muted mono">{{ g.sha256 }}</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</div>
+{% endblock %}

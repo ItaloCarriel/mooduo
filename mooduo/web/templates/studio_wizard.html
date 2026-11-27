@@ -47,7 +47,8 @@
         {% if f.type == 'text' %}
           <input id="w-{{ f.name }}" name="{{ f.name }}" value="{{ v or '' }}" placeholder="{{ f.placeholder or '' }}" {% if f.required %}required{% endif %} {% if loop.first %}autofocus{% endif %} autocomplete="off">
         {% elif f.type in ('textarea', 'code') %}
-          <textarea id="w-{{ f.name }}" name="{{ f.name }}" rows="{{ 6 if f.type == 'code' else 3 }}" class="{% if f.type == 'code' %}mono o-code{% endif %}" placeholder="{{ f.placeholder or '' }}" spellcheck="false">{{ v or '' }}</textarea>
+          {% if f.type == 'code' %}<button type="button" class="o-btn o-btn-secondary o-py-format" data-py-format>Formatar</button>{% endif %}
+          <textarea id="w-{{ f.name }}" name="{{ f.name }}" rows="{{ 6 if f.type == 'code' else 3 }}" class="{% if f.type == 'code' %}mono o-code{% endif %}" placeholder="{{ f.placeholder or '' }}" spellcheck="false" {% if f.type == 'code' %}data-py-editor data-py-model="{{ f.py_model or '' }}"{% endif %}>{{ v or '' }}</textarea>
         {% elif f.type == 'select' %}
           <select id="w-{{ f.name }}" name="{{ f.name }}" {% if f.required %}required{% endif %}>
             {% for key, label in f.options %}<option value="{{ key }}" {% if v == key %}selected{% endif %}>{{ label }}</option>{% endfor %}

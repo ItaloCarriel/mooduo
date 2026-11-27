@@ -38,7 +38,7 @@ def test_tela_de_sequencias_do_administrador():
     from mooduo.web.app import app
 
     with TestClient(app) as web:
-        web.post("/login", data={"login": "admin", "senha": "mooduo"})
+        web.post("/login", data={"login": "admin", "senha": "19980618"})
         r = web.get("/configuracoes/sequencias")
         assert r.status_code == 200 and "Sequências" in r.text
         assert "Sequências" in web.get("/configuracoes").text

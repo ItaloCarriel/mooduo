@@ -26,6 +26,15 @@ sections:
             type: bool
             scope: company
             default: false
+      - key: justificativa
+        label: Cancelamento e estorno
+        settings:
+          - key: catalogo.exigir_justificativa
+            label: Exigir justificativa ao cancelar e ao estornar
+            help: Com isto ligado, cancelar ou estornar no catálogo pede um texto. Ele fica no histórico do registro.
+            type: bool
+            scope: company
+            default: false
   - key: contatos
     label: Clientes
     icon: contatos
@@ -49,6 +58,15 @@ sections:
           - key: contatos.validar_inscricao_estadual
             label: Conferir a inscrição estadual do contribuinte
             help: Com isto ligado, quem está como contribuinte de ICMS precisa da inscrição estadual conferida. Não torna o campo obrigatório para os outros.
+            type: bool
+            scope: company
+            default: false
+      - key: justificativa
+        label: Cancelamento e estorno
+        settings:
+          - key: contatos.exigir_justificativa
+            label: Exigir justificativa ao cancelar e ao estornar
+            help: Com isto ligado, cancelar ou estornar em clientes pede um texto. Ele fica no histórico do registro.
             type: bool
             scope: company
             default: false

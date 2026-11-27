@@ -56,7 +56,7 @@
           <span class="o-label">Nota fiscal de devolução</span>
           <div class="o-field-widget"><small class="o-field-help">
             Finalidade {{ nota.finalidade }}, natureza “{{ nota.natureza }}”, nota de {{ nota.tipo_operacao }}, CFOP {{ nota.cfops|join(', ') }} (ou o de substituição tributária quando o item tem ST).
-            {% if nota.chave %}NF-e original referenciada: <span class="mono">{{ nota.chave }}</span>.{% else %}Esta fatura não tem NF-e original autorizada: sem chave para referenciar.{% endif %}
+            {% if nota.chave %}NF-e original referenciada: <span class="mono">{{ nota.chave }}</span>.{% else %}Esta fatura não tem NF-e vinculada: você pode devolver mesmo assim e, na tela de emissão, informar a chave ou os dados da nota e a tributação de origem.{% endif %}
             {% if docs_origem %}
               Notas de origem:
               {% for d in docs_origem %}{{ d.rotulo }} série {{ d.serie or '—' }} nº {{ d.numero or '—' }}{% if not loop.last %}; {% endif %}{% endfor %}.

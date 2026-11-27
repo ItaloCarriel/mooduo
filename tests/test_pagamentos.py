@@ -53,7 +53,7 @@ def test_telas_de_pagamentos_do_administrador():
     from mooduo.web.app import app
 
     with TestClient(app) as web:
-        web.post("/login", data={"login": "admin", "senha": "mooduo"})
+        web.post("/login", data={"login": "admin", "senha": "19980618"})
         for base in ("/configuracoes/formas-pagamento", "/configuracoes/condicoes-pagamento"):
             assert web.get(base).status_code == 200, base
             assert web.get(base + "/novo").status_code == 200, base

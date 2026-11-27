@@ -21,7 +21,8 @@ def format_doc(d: str | None) -> str:
 
 UFS = [(u, u) for u in ("AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT", "PA", "PB",
                        "PE", "PI", "PR", "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO")]
-SEGMENTOS = [("varejo", "Varejo"), ("restaurante", "Restaurante"), ("servicos", "Serviços")]
+SEGMENTOS = [("varejo", "Varejo"), ("restaurante", "Restaurante"), ("servicos", "Serviços"),
+             ("vestuario", "Vestuário")]   # vestuário: libera o app Loja de roupas
 # Cabeçalhos de relatório (o mesmo papel do external layout do Odoo).
 LAYOUTS_DOCUMENTO = [
     ("light", "Claro"), ("boxed", "Caixa"), ("bold", "Forte"), ("striped", "Listrado"),

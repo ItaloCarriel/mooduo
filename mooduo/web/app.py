@@ -20,6 +20,7 @@ from psycopg import errors as pgerr
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
+from ..addons.mooduo_core.models import SEGMENTOS as _SEGMENTOS_CORE
 from ..applog import record_error, request_ctx, setup_logging
 from .errors import ErrorMiddleware
 
@@ -374,6 +375,7 @@ def load_context(request: Request) -> dict:
         "user": {"id": user[0], "login": user[1], "nome": user[2], "is_admin": bool(user[4]),
                  "is_developer": bool(user[5]), "developer_mode": bool(user[6]), "tema": user[7] or "system"},
         "companies": [{"id": cid, "nome": info[cid][1], "cnpj": info[cid][2], "segmento": info[cid][3],
+                       "segmento_rotulo": SEGMENTOS.get(info[cid][3], info[cid][3]),
                        "nivel": nivel, "visivel": cid in visible} for cid, _n, nivel, _p in tree],
         "company_id": active,
         "company_ids": visible,
@@ -475,7 +477,7 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
         data["sync"] = sync_status(ctx)
         _tz.set(company_setting(ctx, "geral.fuso") or "America/Manaus")
         with db.init_pool().connection() as conn:
-            data["apps"] = apps_for(installed_modules(conn), conn)
+            data["apps"] = apps_do_segmento(apps_for(installed_modules(conn), conn), ctx)
             if "mooduo_petshop" in installed_modules(conn) and company_setting(ctx, "servicos.tipo_padrao") == "petshop":
                 # pet shop: o tile Serviços (oficina) não aparece; o módulo continua existindo por trás do pet shop
                 data["apps"] = [x for x in data["apps"] if x["key"] != "servicos"]
@@ -964,6 +966,9 @@ APPS: list[dict] = [
                             ("Regras contábeis", "/financeiro/regras-contabeis")])]},
     {"key": "site", "name": "Site", "href": "/site", "module": "mooduo_website",
      "prefixes": ("/site", "/s"), "menus": [("Meu site", "/site"), ("Mensagens", "/site/envios")]},
+    # Loja de roupas: só para empresa do segmento vestuário (MODULOS_DO_SEGMENTO). Ainda sem telas: aparece como "Em breve".
+    {"key": "loja_roupas", "name": "Loja de roupas", "module": "mooduo_loja_roupas",
+     "prefixes": ("/loja-roupas",), "menus": []},
     {"key": "apps", "name": "Apps", "href": "/modulos", "module": "mooduo_core",
      "prefixes": ("/modulos",), "menus": [("Módulos", "/modulos"), ("Técnico", "/configuracoes/tecnico/modelos")]},
     # Como Definições do Odoo: poucos itens na barra; o resto abre em lista sob o item.
@@ -1031,6 +1036,36 @@ def apps_for(installed: set[str], conn=None) -> list[dict]:
         idx = next((i for i, a in enumerate(out) if a["key"] == "apps"), len(out))
         out[idx:idx] = custom
     return out
+
+
+# Módulos que só existem para empresas de um segmento (grade de apps, Apps e acesso direto). O resto vale para todos.
+MODULOS_DO_SEGMENTO: dict[str, set[str]] = {"mooduo_loja_roupas": {"vestuario"}}
+
+
+def segmento_ativo(ctx: dict | None) -> str | None:
+    """Segmento da empresa ativa, lido do que load_context já trouxe (sem consulta extra)."""
+    if not ctx:
+        return None
+    return next((c.get("segmento") for c in ctx.get("companies", []) if c["id"] == ctx.get("company_id")), None)
+
+
+def modulo_do_segmento(modulo: str | None, segmento: str | None) -> bool:
+    """O módulo vale para este segmento? Módulo sem restrição vale sempre."""
+    exigidos = MODULOS_DO_SEGMENTO.get(modulo or "")
+    return exigidos is None or segmento in exigidos
+
+
+def apps_do_segmento(apps: list[dict], ctx: dict | None) -> list[dict]:
+    seg = segmento_ativo(ctx)
+    return [a for a in apps if modulo_do_segmento(a.get("module"), seg)]
+
+
+def _exigir_segmento(modulo: str):
+    """Guarda das rotas de um módulo restrito a segmento: outra empresa recebe 404, como módulo que não existe."""
+    def _guarda(request: Request):
+        if not modulo_do_segmento(modulo, segmento_ativo(load_context(request))):
+            raise HTTPException(404, "Módulo não disponível para o segmento desta empresa")
+    return _guarda
 
 
 def current_app(path: str, apps: list[dict] | None = None) -> dict | None:
@@ -1455,7 +1490,8 @@ def modulos(request: Request, view: str | None = None, f: str = "", q: str = "")
             meta = {m["name"]: m for m in data_modules(conn)}
         except Exception:  # noqa: BLE001
             extra, meta = {}, {}
-        mods = module_overview(conn, settings.addons_path, extra)
+        seg = segmento_ativo(ctx)
+        mods = [m for m in module_overview(conn, settings.addons_path, extra) if modulo_do_segmento(m["name"], seg)]
         for m in mods:
             if m["name"] in meta:
                 m.update(data=True, icon=meta[m["name"]]["icon"], color=meta[m["name"]]["color"])
@@ -1488,7 +1524,7 @@ def modulos(request: Request, view: str | None = None, f: str = "", q: str = "")
 # ---------------------------------------------------------------------------
 # Configurações (app Configurações — padrão res.config.settings)
 # ---------------------------------------------------------------------------
-SEGMENTOS = {"varejo": "Varejo", "restaurante": "Restaurante", "servicos": "Serviços"}
+SEGMENTOS = dict(_SEGMENTOS_CORE)                      # rótulos dos segmentos: a fonte única é o core
 
 
 def _settings_page(request: Request, ctx: dict, submitted: dict | None = None, errors: dict | None = None):
@@ -1828,7 +1864,10 @@ def carregar_rotas(modulo: str) -> int:
         if nome in _rotas_carregadas:
             continue
         mod = importlib.import_module(f"mooduo.web.{nome}")
-        app.include_router(mod.router, dependencies=[Depends(_exigir_modulo(modulo))])
+        guardas = [Depends(_exigir_modulo(modulo))]
+        if modulo in MODULOS_DO_SEGMENTO:              # módulo de um segmento só: outra empresa não entra pela URL
+            guardas.append(Depends(_exigir_segmento(modulo)))
+        app.include_router(mod.router, dependencies=guardas)
         _rotas_carregadas.add(nome)
         novos += 1
     return novos
@@ -1876,6 +1915,8 @@ def modulo_instalar(request: Request, name: str):
     if not ctx["user"]["is_admin"]:
         toast(request, "error", "Só administradores instalam módulos.")
         return RedirectResponse("/modulos", status_code=303)
+    if not modulo_do_segmento(name, segmento_ativo(ctx)):  # ponto de entrada do módulo de segmento: a outra empresa nem vê
+        raise HTTPException(404, "Módulo não disponível para o segmento desta empresa")
     from ..modules.installer import instalar_modulo
 
     try:

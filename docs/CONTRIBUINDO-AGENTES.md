@@ -57,6 +57,17 @@ docker run --rm --network mooduo_default -v ${PWD}:/app -w /app `
 
 `MOODUO_TEST_ADMIN_DATABASE_URL` é montada a partir do `.env` (não escreva a senha em lugar nenhum).
 
+
+### CI no GitHub
+
+O workflow `.github/workflows/ci.yml` roda em todo push no `main` e em todo PR: `lint` (ruff) e `testes` (a suíte inteira num PostgreSQL 16 descartável do runner, com valores de teste que não são senha de nada).
+
+- **Ele ainda é informativo** (decisão de 24/11/2026 em `docs/PADROES.md`): o `main` tem falhas herdadas, então os dois jobs ficam vermelhos até elas serem corrigidas. Isso é esperado e não é erro de configuração do CI.
+- **Onde ver o que falhou:** abra a execução em *Actions* e role até o **resumo** (Summary). Ele lista cada erro do ruff e cada teste que falhou, com a mensagem. O relatório completo fica no artefato `pytest-junit`. As anotações do GitHub mostram só 10 itens por job, então não se baseie nelas.
+- **Seu PR não pode piorar o CI:** compare a lista de falhas do seu PR com a da última execução do `main`. Falha nova é sua.
+- **Proibido esconder falha:** não marque teste como `skip`/`xfail`, não tire teste do CI nem afrouxe o `ruff.toml` para o CI passar. Corrija o código ou o teste.
+- Quando `lint` e `testes` passarem inteiros no `main`, liga-se a exigência dos dois checks antes do merge.
+
 ## 7. Rebuild do Docker (produção local)
 
 Só a partir de `main` (ou da sua branch, avisando) em `C:\PROJETOS\mooduo`:

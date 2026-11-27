@@ -379,9 +379,11 @@ def test_api_preencher_cfop_pelas_ufs_de_partes_da_empresa(web_qa):
         a = env["core.parceiro"].create({"nome": "Rem", "tipo_pessoa": "fisica", "estado": "AM"})
         b = env["core.parceiro"].create({"nome": "Dest", "tipo_pessoa": "fisica", "estado": "AC"})
         a_id, b_id = str(a.id), str(b.id)
+        cfop = env["entrada.cfop"].search(Filter.eq("codigo", "6353"), limit=1)        # o CFOP agora é relação
+        esperado = {"cfop_id": {"valor": str(cfop.id), "label": cfop.display_name}}
     r = web_qa.post("/frete/api/preencher", json={"modelo": "frete.conhecimento", "campo": "remetente_id", "valor": a_id,
                                                   "atuais": {"destinatario_id": b_id}})
-    assert r.json() == {"preencher": {"cfop": {"valor": "6353"}}}
+    assert r.json() == {"preencher": esperado}
 
 
 def test_api_preencher_nao_enxerga_parceiro_de_outra_empresa(web_qa):

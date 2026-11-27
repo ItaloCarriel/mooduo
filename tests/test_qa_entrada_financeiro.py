@@ -479,7 +479,7 @@ def test_deve_gerar_contas_a_pagar_da_nova_nota_ao_reimportar_chave_estornada(ma
         assert env["entrada.parcela"].search_count(Filter.eq("chave", CHAVE)) == 2
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-ENTRADA-03 (docs/qa/BUGS_entrada_dfe_studio.md)")
+# BUG-ENTRADA-03 corrigido: o estorno da fatura de fornecedor já cancela as parcelas abertas (era xfail strict)
 def test_deve_cancelar_parcelas_abertas_da_fatura_estornada_pela_propria_fatura(make_env):
     """Estorno direto da fatura de fornecedor (fora da entrada): as parcelas também deveriam sair de "abertas"."""
     with make_env("A") as env:

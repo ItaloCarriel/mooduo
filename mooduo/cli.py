@@ -52,25 +52,29 @@ def migrate() -> list[str]:
 def logs_cmd(a) -> int:
     import json
 
-    from .applog import file_entries, format_text, parse_since, recent_errors
+    from .applog import file_entries, format_text, parse_since, pending_summary, recent_errors
 
     try:
-        since = parse_since(a.since)
+        since = parse_since("tudo" if getattr(a, "pendentes", False) else a.since)
     except ValueError as exc:
         print(exc, file=sys.stderr)
         return 2
     errs: list = []
+    pendentes: dict | None = None
     db_error = None
     try:
         with db.connect(settings) as conn:
             situacao = None if (a.todas or a.situacao == "todas") else a.situacao   # padrão: só as novas (pendentes)
             errs = recent_errors(conn, since, situacao=situacao, nivel=a.nivel, origem=a.origem,
                                  limit=a.limite)
+            pendentes = pending_summary(conn, since)
     except Exception as exc:  # noqa: BLE001 — banco fora do ar: ainda dá para ler os arquivos
         db_error = f"{type(exc).__name__}: {exc}"
     lines = file_entries(since, min_level=a.nivel_arquivo) if (a.arquivos or db_error) else []
     if a.json:
         out = {"desde": since.isoformat(timespec="seconds"), "erros": errs}
+        if pendentes is not None:
+            out["pendentes"] = pendentes
         if a.arquivos or db_error:
             out["linhas"] = lines
         if db_error:
@@ -80,6 +84,9 @@ def logs_cmd(a) -> int:
         if db_error:
             print(f"(banco indisponível: {db_error}; mostrando só os arquivos)")
         print(f"desde {since.isoformat(timespec='seconds')}")
+        if pendentes and pendentes["novas_fora_da_janela"]:
+            print(f"atenção: {pendentes['novas_total']} erro(s) novo(s) pendente(s) no total; "
+                  f"{pendentes['novas_fora_da_janela']} fora desta janela (use --pendentes para ver todos)")
         print(format_text(errs, lines))
     return 0
 
@@ -128,6 +135,8 @@ def main(argv: list[str] | None = None) -> int:
     lg = sub.add_parser("logs", help="erros recentes (tabela mooduo_log_erro e arquivos em logs/)")
     lg.add_argument("--since", default="6h", help="6h, 30m, 2d, 1w ou 2026-11-17T08:00 (padrão 6h)")
     lg.add_argument("--json", action="store_true", help="saída em JSON")
+    lg.add_argument("--pendentes", action="store_true",
+                    help="toda a fila de Novos, sem janela de tempo (= --since tudo; o que a tela mostra)")
     lg.add_argument("--todas", action="store_true", help="inclui corrigidos e ignorados (= --situacao todas)")
     lg.add_argument("--situacao", choices=["nova", "corrigida", "ignorado", "todas"], default="nova",
                     help="nova = pendente de revisão (padrão); ignorado não é pendente")

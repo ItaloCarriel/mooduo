@@ -225,7 +225,7 @@ def test_logs_em_json_e_valido_e_traz_so_o_que_foi_pedido(monkeypatch, capsys):
     monkeypatch.setattr(applog, "recent_errors", lambda conn, since, **kw: [_erro()])
     cli.main(["logs", "--json"])
     dados = json.loads(capsys.readouterr().out)
-    assert set(dados) == {"desde", "erros"} and dados["erros"][0]["caminho"].endswith("emitir-mdfe")
+    assert set(dados) == {"desde", "erros", "pendentes"} and dados["erros"][0]["caminho"].endswith("emitir-mdfe")
 
 
 def test_logs_json_com_arquivos_inclui_as_linhas(monkeypatch, capsys):

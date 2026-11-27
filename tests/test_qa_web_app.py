@@ -324,7 +324,7 @@ def test_api_modulos_pede_login(anonimo):
 def test_api_modulos_lista_os_modulos_com_estado(admin):
     j = admin.get("/api/modulos").json()["modulos"]
     por_nome = {m["name"]: m for m in j}
-    assert por_nome["mooduo_core"]["state"] == "installed" and por_nome["mooduo_pos_base"]["installable"] is False
+    assert por_nome["mooduo_core"]["state"] == "installed" and por_nome["mooduo_pos_base"]["installable"] is True  # o PDV (base) virou instalável
     assert [m["ordem"] for m in j] == sorted(m["ordem"] for m in j)
 
 

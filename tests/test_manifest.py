@@ -1,3 +1,5 @@
+import os
+
 import pytest
 
 from mooduo.config import settings
@@ -67,4 +69,6 @@ def test_manifestos_reais_do_repositorio():
 def test_estado_dos_modulos_instalados(conn):
     st = dict(conn.execute("SELECT name, state FROM mooduo_module_state").fetchall())
     assert st["mooduo_core"] == "installed" and st["mooduo_sync"] == "installed"
-    assert st["mooduo_pos_restaurant"] == "uninstalled"
+    # módulo sob demanda: nos testes o conftest liga MOODUO_INSTALL_ALL=1, que instala também os sob demanda
+    sob_demanda = "installed" if os.environ.get("MOODUO_INSTALL_ALL") == "1" else "uninstalled"
+    assert st["mooduo_pos_restaurant"] == sob_demanda

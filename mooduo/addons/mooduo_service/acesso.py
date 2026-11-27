@@ -13,6 +13,8 @@ import hashlib
 import secrets
 import uuid
 
+import psycopg
+
 from mooduo.orm import Filter
 
 PAPEIS = ("atendente", "tecnico", "gerente")
@@ -25,10 +27,18 @@ def papel_do_usuario(conn, user_id, company_id, is_admin: bool = False):
     """(papel, tecnico_id). O administrador do sistema é gerente."""
     if is_admin:
         return "gerente", None
+    if not company_id:
+        return "atendente", None
+    sql_papel = "SELECT papel, tecnico_id FROM svc_papel WHERE user_id = %s AND company_id = %s AND ativo"
     try:
-        linha = conn.execute(
-            "SELECT papel, tecnico_id FROM svc_papel WHERE user_id = %s AND company_id = %s AND ativo",
-            (user_id, company_id)).fetchone()
+        if conn.info.transaction_status == psycopg.pq.TransactionStatus.IDLE:
+            # Conexão solta (login, menu, token do app): svc_papel tem RLS, então a consulta precisa da empresa
+            # na transação. Dentro de um env (transação aberta) o contexto de empresas já está aplicado.
+            with conn.transaction():
+                conn.execute("SELECT set_config('mooduo.allowed_company_ids', %s, true)", ("{%s}" % company_id,))
+                linha = conn.execute(sql_papel, (user_id, company_id)).fetchone()
+        else:
+            linha = conn.execute(sql_papel, (user_id, company_id)).fetchone()
     except Exception:  # noqa: BLE001 — módulo ainda sem a tabela
         return "atendente", None
     return (linha[0], linha[1]) if linha else ("atendente", None)

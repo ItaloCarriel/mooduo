@@ -1069,27 +1069,46 @@ def aviso(env, ordem) -> str | None:
     return aviso_de_credito(env, ped) if ped else None
 
 
-def cancelar(env, ordem):
+def _justificativa_os(env, texto, *chaves):
+    from mooduo.addons.mooduo_settings.justificativa import conferir_justificativa
+
+    try:
+        return conferir_justificativa(env, chaves, texto)
+    except ValueError as exc:
+        raise OsErro(str(exc)) from None
+
+
+def cancelar(env, ordem, justificativa: str | None = None):
     ordem = env["svc.ordem"].browse([ordem.id])
     _exigir_aberta(ordem)
     if ordem.movimento_id:
         raise OsErro("Esta OS já tem fatura. Estorne o recebimento em vez de cancelar.")
+    texto = _justificativa_os(env, justificativa, "servicos.exigir_justificativa")
     ordem.write({"estado": "cancelada", "situacao_id": situacao(env, "cancelada").id})
+    if texto:
+        from mooduo.addons.mooduo_settings.justificativa import registrar_justificativa
+
+        registrar_justificativa(env, modelo="svc.ordem", registro_id=ordem.id, acao="cancelar", texto=texto)
     return env["svc.ordem"].browse([ordem.id])
 
 
-def estornar(env, ordem):
+def estornar(env, ordem, justificativa: str | None = None):
     """Estorna a fatura lançada, devolve o estoque e reabre a OS."""
     ordem = env["svc.ordem"].browse([ordem.id])
     if not ordem or ordem.estado != "fechada":
         raise OsErro("Só uma OS fechada pode ser estornada.")
     if not ordem.movimento_id:
         raise OsErro("Esta OS não tem fatura para estornar.")
+    texto = _justificativa_os(env, justificativa, "servicos.exigir_justificativa", "financeiro.exigir_justificativa")
     mov = env["fin.movimento"].browse([ordem.movimento_id])
     if mov and mov.estado == "lancado" and not mov.estornado:
-        estornar_movimento(env, mov)
+        estornar_movimento(env, mov, justificativa=texto or None)
     elif mov and mov.estado == "rascunho":
         mov.write({"estado": "cancelado"})
+    if texto:
+        from mooduo.addons.mooduo_settings.justificativa import registrar_justificativa
+
+        registrar_justificativa(env, modelo="svc.ordem", registro_id=ordem.id, acao="estornar", texto=texto)
     _devolver_estoque(env, ordem)
     ordem.write({
         "estado": "aberta", "situacao_id": situacao(env, "aberta").id,

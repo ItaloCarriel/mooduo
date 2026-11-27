@@ -28,7 +28,10 @@ LAYOUTS_DOCUMENTO = [
     ("bubble", "Bolhas"), ("wave", "Onda"), ("folder", "Pasta"),
 ]
 REGIMES = [("simples", "Simples Nacional"), ("simples_excesso", "Simples Nacional – excesso de sublimite"),
-           ("normal", "Regime normal (Lucro Presumido ou Real)"), ("mei", "MEI")]
+           ("presumido", "Lucro Presumido (PIS/COFINS cumulativo)"),
+           ("real", "Lucro Real (PIS/COFINS não cumulativo)"),
+           ("normal", "Regime normal (defina Lucro Presumido ou Lucro Real)"),
+           ("mei", "MEI")]
 
 
 def only_digits(s) -> str:
@@ -55,6 +58,14 @@ def is_admin(env) -> bool:
     if env.user_id is None:
         return True
     row = env.conn.execute("SELECT is_admin FROM core_user WHERE id=%s AND ativo", (env.user_id,)).fetchone()
+    return bool(row and row[0])
+
+
+def is_developer(env) -> bool:
+    """Usuário de sistema conta como desenvolvedor. Os demais, só se o administrador marcou."""
+    if env.user_id is None:
+        return True
+    row = env.conn.execute("SELECT is_developer FROM core_user WHERE id=%s AND ativo", (env.user_id,)).fetchone()
     return bool(row and row[0])
 
 
@@ -326,6 +337,8 @@ def _user_hook(model, vals: dict, rec) -> dict:
         default = vals["company_id"] = allowed[0]
     if default not in allowed:
         raise ValueError("Empresa padrão: precisa ser uma das empresas permitidas.")
+    if vals.get("is_developer") is False and rec:
+        env.conn.execute("UPDATE core_user SET developer_mode = false WHERE id=%s", (rec.id,))
     if rec and rec.id == env.user_id:
         if vals.get("is_admin") is False and cur.get("is_admin"):
             raise ValueError("Você não pode tirar o seu próprio acesso de administrador. Peça a outro administrador.")
@@ -360,6 +373,9 @@ class User(Model):
                               help="Pode mudar Configurações, empresas e usuários.")
     tema = fields.Selection([("system", "Automático (segue o sistema)"), ("light", "Claro"), ("dark", "Escuro")],
                             "Tema", default="system", help="Aparência do Mooduo para este usuário.")
+    is_developer = fields.Boolean("Desenvolvedor", default=False,
+                                  help="Vê os módulos técnicos e pode ligar o modo desenvolvedor. "
+                                       "Só um administrador marca isso.")
 
     @computed("nome", "login")
     def _compute_display_name(self):

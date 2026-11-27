@@ -8,7 +8,7 @@ Qualquer campo ou aba pode depender de outro com ``show_if=("campo", ["valor", .
 
 from __future__ import annotations
 
-from typing import Any, Iterator
+from typing import Iterator
 
 from fastapi import Request
 

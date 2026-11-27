@@ -106,7 +106,10 @@ def _botoes_todos(rec) -> list[dict]:
             out.append({"url": f"{base}/situacao/{destino.id}", "label": f"→ {destino.nome}"})
         out.append({"url": base + "/checklist", "label": "Abrir checklist"})
         out.append({"url": base + "/comissao", "label": "Lançar comissão"})
-        out.append({"url": base + "/cancelar", "label": "Cancelar",
+        from mooduo.addons.mooduo_settings.justificativa import pede_justificativa
+
+        pede_os = pede_justificativa(rec.env, "servicos.exigir_justificativa")
+        out.append({"url": base + "/cancelar", "label": "Cancelar", "justificativa": pede_os,
                     "confirm": "A OS sai das abertas. Dá para reabrir depois.",
                     "confirm_title": "Cancelar esta OS?"})
     elif rec.estado == "fechada":
@@ -115,7 +118,10 @@ def _botoes_todos(rec) -> list[dict]:
                         "confirm": "Emite a NFS-e Nacional dos serviços desta OS. A empresa precisa estar habilitada na aba "
                                    "Fiscal, com certificado válido. Em Produção a nota vale de verdade.",
                         "confirm_title": "Emitir a NFS-e?"})
-        out.append({"url": base + "/estornar", "label": "Estornar", "primary": True,
+        from mooduo.addons.mooduo_settings.justificativa import pede_justificativa
+
+        pede_est = pede_justificativa(rec.env, "servicos.exigir_justificativa", "financeiro.exigir_justificativa")
+        out.append({"url": base + "/estornar", "label": "Estornar", "primary": True, "justificativa": pede_est,
                     "confirm": "Estorna a fatura, devolve o estoque e reabre a OS.",
                     "confirm_title": "Estornar o recebimento?"})
     elif rec.estado == "cancelada":
@@ -247,13 +253,18 @@ def os_comissao(request: Request, rid: uuid.UUID):
 
 
 @router.post("/servicos/{rid}/cancelar")
-def os_cancelar(request: Request, rid: uuid.UUID):
-    return _acao(request, rid, cancelar, "OS cancelada.")
+async def os_cancelar(request: Request, rid: uuid.UUID):
+    form = await request.form()
+    texto = str(form.get("justificativa") or "")
+    return _acao(request, rid, lambda env, rec: cancelar(env, rec, justificativa=texto), "OS cancelada.")
 
 
 @router.post("/servicos/{rid}/estornar")
-def os_estornar(request: Request, rid: uuid.UUID):
-    return _acao(request, rid, estornar, "Fatura estornada. A OS voltou a aberta.")
+async def os_estornar(request: Request, rid: uuid.UUID):
+    form = await request.form()
+    texto = str(form.get("justificativa") or "")
+    return _acao(request, rid, lambda env, rec: estornar(env, rec, justificativa=texto),
+                 "Fatura estornada. A OS voltou a aberta.")
 
 
 @router.post("/servicos/{rid}/reabrir")
@@ -346,6 +357,8 @@ def _consulta(env, request):
 
 
 def _tabela(recs) -> str:
+    from .app import fmt_dt
+
     linhas = []
     for r in recs:
         linhas.append(
@@ -354,7 +367,7 @@ def _tabela(recs) -> str:
             f"<td>{html.escape(r.cliente_nome or '')}</td>"
             f"<td>{html.escape(r.equipamento or '')}</td>"
             f"<td>{html.escape(r.placa or '')}</td>"
-            f"<td>{html.escape(str(r.data_entrada or ''))}</td>"
+            f"<td>{html.escape(fmt_dt(r.data_entrada) if r.data_entrada else '')}</td>"
             f"<td class='num'>{_brl(r.total)}</td>"
             "</tr>")
     if not linhas:

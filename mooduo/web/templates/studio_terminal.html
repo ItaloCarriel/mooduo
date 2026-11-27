@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Terminal{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Terminal', None)]) }}</div>
+  <div class="o-cp-right">
+    <button type="submit" form="terminal-form" class="o-btn o-btn-primary" data-loading-text="Executando…">Executar</button>
+  </div>
+</div>
+<div class="o-content o-form-view">
+  <form id="terminal-form" class="o-form-sheet o-form-wide" method="post" action="/studio/terminal" data-loading>
+    <p class="o-muted">O <span class="mono">self</span> é o registro aberto, ou os 20 primeiros do modelo. Digite o ponto depois do nome (<span class="mono">record.</span>) para ver os campos; <span class="mono">record.i</span> deixa só os que começam com i. Use <span class="mono">log(...)</span> para imprimir e <span class="mono">resultado = ...</span> para devolver um valor.</p>
+    <div class="o-inner-group">
+      <div class="o-group">
+        <div class="o-field">
+          <label for="term-model">Modelo</label>
+          <select id="term-model" name="model" onchange="location.href='/studio/terminal?model='+encodeURIComponent(this.value)">
+            {% for nome, rotulo in modelos %}
+            <option value="{{ nome }}" {% if nome == model %}selected{% endif %}>{{ rotulo }} ({{ nome }})</option>
+            {% endfor %}
+          </select>
+        </div>
+        {% if rid %}<input type="hidden" name="id" value="{{ rid }}">{% endif %}
+        <div class="o-field o-field-check">
+          <label class="o-switch"><input type="checkbox" name="gravar" value="1" {% if gravar %}checked{% endif %}><span class="o-switch-ui" aria-hidden="true"></span>
+            <span>Permitir gravar<small>Sem isto o código só lê. Com isto, <span class="mono">record.campo = valor</span> altera o registro.</small></span></label>
+        </div>
+      </div>
+    </div>
+    <div class="o-field o-field-top">
+      <label for="term-codigo">Código</label>
+      <div><button type="button" class="o-btn o-btn-secondary o-py-format" data-py-format>Formatar</button>
+      <textarea id="term-codigo" name="codigo" class="mono o-code" rows="14" spellcheck="false" data-py-editor data-py-model="{{ model }}">{{ codigo }}</textarea></div>
+    </div>
+    {% if erro %}<div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }}<div><b>Não rodou.</b> {{ erro }}</div></div>{% endif %}
+    {% if saida %}<div class="o-field o-field-top"><span class="o-label">Saída</span><pre class="o-code">{{ saida }}</pre></div>{% endif %}
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,20 @@
+# Lint do Mooduo (docs/PADROES.md). Fase 1: só erros reais (pyflakes e pycodestyle E/W, sem tamanho de linha).
+# O CI roda `ruff check .`; a formatação (`ruff format`) entra num commit próprio, depois do WIP no main.
+target-version = "py312"
+line-length = 120
+extend-exclude = [".claude", ".cursor", "docs", "logs", "agente_impressao/build"]
+
+[lint]
+select = ["E", "F", "W"]
+ignore = [
+  "E501",  # tamanho de linha: entra com o ruff format
+  "E701",  # vários comandos numa linha (estilo; o formatador resolve)
+  "E702",
+  "E741",  # nome ambíguo (l, O, I): estilo
+]
+
+[lint.per-file-ignores]
+# Fixture do pytest recebida como parâmetro aparece como redefinição para o pyflakes
+"tests/**" = ["F811"]
+# conftest e scripts ajustam o ambiente antes de importar o Mooduo
+"tests/conftest.py" = ["E402"]

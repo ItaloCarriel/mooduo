@@ -59,6 +59,11 @@ def obter(env, codigo: str, dia: dt.date | None = None, inicio: Callable[[], int
     achou = S.search(Filter.and_(Filter.eq("codigo", codigo), Filter.eq("company_id", env.company_id)), limit=1)
     if achou:
         return achou
+    # Duas transações na primeira vez (empresa nova): a segunda espera a primeira e reaproveita a sequência criada.
+    env.conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"sequencia:{env.company_id}:{codigo}",))
+    achou = S.search(Filter.and_(Filter.eq("codigo", codigo), Filter.eq("company_id", env.company_id)), limit=1)
+    if achou:
+        return achou
     p = PADROES.get(codigo, {"nome": codigo, "prefixo": "", "sufixo": "", "digitos": 5, "reiniciar": "ano"})
     dia = dia or clock.now().date()
     return S.create({"codigo": codigo, "nome": p["nome"], "prefixo": p["prefixo"], "sufixo": p["sufixo"],

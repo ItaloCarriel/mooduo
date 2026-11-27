@@ -1,6 +1,5 @@
 # Atalhos (Linux/macOS/WSL). No Windows PowerShell use scripts\test.ps1.
 COMPOSE ?= docker compose
-TEST_URL = postgresql://postgres:postgres@db:5432/postgres
 
 .PHONY: up down logs test test-local reset
 
@@ -16,7 +15,7 @@ logs:
 
 test:
 	$(COMPOSE) up -d db
-	$(COMPOSE) run --rm --no-deps -e MOODUO_TEST_ADMIN_DATABASE_URL=$(TEST_URL) app python -m pytest -q
+	$(COMPOSE) run --rm --no-deps app sh -c 'MOODUO_TEST_ADMIN_DATABASE_URL="$$MOODUO_ADMIN_DATABASE_URL" exec python -m pytest -q'
 
 # Sem Docker: usa MOODUO_TEST_ADMIN_DATABASE_URL ou o pacote pgserver (Postgres embutido)
 test-local:

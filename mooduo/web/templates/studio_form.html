@@ -56,7 +56,8 @@
       {% for key, label in f.options %}<option value="{{ key }}" {% if (v|string) == (key|string) %}selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
   {% elif f.type in ('textarea', 'code') %}
-    <textarea id="f-{{ f.name }}" name="{{ f.name }}" rows="{{ f.rows or (10 if f.type == 'code' else 3) }}" class="{{ 'mono o-code' if f.type == 'code' }}" placeholder="{{ f.placeholder or '' }}" spellcheck="false">{{ v or '' }}</textarea>
+    {% if f.type == 'code' %}<button type="button" class="o-btn o-btn-secondary o-py-format" data-py-format>Formatar</button>{% endif %}
+    <textarea id="f-{{ f.name }}" name="{{ f.name }}" rows="{{ f.rows or (10 if f.type == 'code' else 3) }}" class="{{ 'mono o-code' if f.type == 'code' }}" placeholder="{{ f.placeholder or '' }}" spellcheck="false" {% if f.type == 'code' %}data-py-editor data-py-model="{{ f.py_model or '' }}"{% endif %}>{{ v or '' }}</textarea>
   {% elif f.type == 'number' %}
     <input id="f-{{ f.name }}" name="{{ f.name }}" value="{{ v if v is not none else '' }}" inputmode="numeric" {% if f.required %}required{% endif %} class="num" autocomplete="off">
   {% elif f.type == 'datetime' %}

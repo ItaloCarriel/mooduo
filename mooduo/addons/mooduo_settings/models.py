@@ -15,7 +15,7 @@ from __future__ import annotations
 import uuid
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
@@ -87,7 +87,7 @@ class SettingDef:
             if "," in s2:
                 s2 = s2.replace(".", "").replace(",", ".")
             try:
-                v = Decimal(s2 or "0").quantize(Decimal("0.01"))
+                v = Decimal(s2 or "0").quantize(Decimal("0.01"), ROUND_HALF_UP)
             except InvalidOperation:
                 raise ValueError(f"{self.label}: use um valor como 200,00.") from None
             if v < 0:
@@ -493,7 +493,7 @@ class CondicaoPagamento(Model):
                 raise ValueError(f"{r.nome}: inclua ao menos uma parcela.")
             soma = sum((Decimal(str(ln.percentual or 0)) for ln in ls), Decimal("0"))
             if soma != Decimal("100"):
-                raise ValueError(f"{r.nome}: as parcelas somam {str(soma.normalize())}%. Elas precisam somar 100%.")
+                raise ValueError(f"{r.nome}: as parcelas somam {format(soma.normalize(), 'f')}%. Elas precisam somar 100%.")
 
     def create(self, vals):
         rs = super().create(vals)
@@ -542,6 +542,25 @@ def _linha_hook(model, vals, rec):
 
 
 CondicaoLinha._vals_hooks.append(_linha_hook)
+
+
+class Justificativa(Model):
+    """Texto informado ao cancelar ou estornar, quando o módulo exige."""
+
+    _name = "settings.justificativa"
+    _table = "settings_justificativa"
+    _description = "Justificativa de cancelamento ou estorno"
+    _order = "criado_em desc"
+    _rec_name = "texto"
+    _company_scoped = True
+
+    company_id = fields.Many2one("core.company", "Empresa", required=True)
+    modelo = fields.Char("Modelo", required=True)
+    registro_id = fields.UUID("Registro", required=True)
+    acao = fields.Selection([("cancelar", "Cancelamento"), ("estornar", "Estorno")], "Ação", required=True)
+    texto = fields.Text("Justificativa", required=True)
+    usuario_id = fields.UUID("Usuário")
+    criado_em = fields.Datetime("Quando", required=True)
 
 
 from . import acesso_models  # noqa: E402,F401  (grupos, permissões e regras de acesso)

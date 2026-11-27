@@ -67,6 +67,24 @@
         {% if not s.installed %}<span class="o-badge o-badge-muted">Em breve</span><span class="o-muted small">O módulo ainda não está ativo. Estas opções valem quando ele chegar.</span>{% endif %}
       </header>
 
+      {% if s.key == 'geral' and ctx.user.is_developer %}
+      <div class="o-setting-group" data-settings-group>
+        <h3>Desenvolvedor</h3>
+        <div class="o-settings-grid">
+          <div class="o-setting-box o-setting-bool" data-search="modo desenvolvedor baratinha debug terminal código python">
+            <div class="o-setting-left">
+              <input type="hidden" name="developer_mode" value="0" form="form-dev-mode">
+              <label class="o-switch o-switch-only"><input type="checkbox" name="developer_mode" value="1" form="form-dev-mode" {% if ctx.user.developer_mode %}checked{% endif %} onchange="this.form.submit()" aria-label="Modo desenvolvedor"><span class="o-switch-ui" aria-hidden="true"></span></label>
+            </div>
+            <div class="o-setting-right">
+              <div class="o-setting-label">Modo desenvolvedor</div>
+              <div class="o-setting-help">A baratinha fica no topo de todas as telas: dá para editar a lista, as ações e os filtros do que está aberto, e abrir o terminal. Fica salvo neste usuário e volta quando você entra de novo.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      {% endif %}
+
       {% if s.key == 'geral' %}
       <div class="o-setting-group" data-settings-group>
         <h3>Empresa ativa</h3>
@@ -120,7 +138,7 @@
           <div class="o-setting-box o-user-row" data-search="usuário acesso {{ u.nome }} {{ u.login }} {{ u.empresas|join(' ') }}">
             <div class="o-setting-left"><span class="o-avatar">{{ u.nome|initials }}</span></div>
             <div class="o-setting-right">
-              <div class="o-setting-label">{{ u.nome }} {% if u.is_admin %}<span class="o-badge o-badge-ok">Administrador</span>{% endif %}</div>
+              <div class="o-setting-label">{{ u.nome }} {% if u.is_admin %}<span class="o-badge o-badge-ok">Administrador</span>{% endif %}{% if u.is_developer %}<span class="o-badge o-badge-muted">Desenvolvedor</span>{% endif %}</div>
               <div class="o-setting-help"><span class="mono">{{ u.login }}</span> · {{ plural(u.empresas|length, 'empresa', 'empresas') }}: {{ u.empresas|join(', ') }}</div>
             </div>
           </div>
@@ -139,5 +157,6 @@
     </section>
     {% endfor %}
   </form>
+  <form id="form-dev-mode" method="post" action="/configuracoes/desenvolvedor" hidden></form>
 </div>
 {% endblock %}

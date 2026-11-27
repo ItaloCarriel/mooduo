@@ -40,8 +40,8 @@ class _NotAdmin(Exception):
 
 def _ctx(request: Request) -> dict:
     ctx = load_context(request)
-    if not ctx["user"]["is_admin"]:
-        toast(request, "error", "Só administradores entram em Técnico. Peça a um administrador.")
+    if not ctx["user"].get("is_developer"):
+        toast(request, "error", "Só desenvolvedores entram em Técnico. Peça a um administrador para marcar o seu usuário.")
         raise _NotAdmin()
     return ctx
 

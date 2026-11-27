@@ -152,6 +152,19 @@ def eval_attr(el: ET.Element, attr: str, values: dict) -> bool:
         return False
 
 
+def filtro_empresa(f, comodel_cls, company_id, env):
+    """Campo com check_company: só oferece o que a gravação aceita (compartilhado ou da empresa do registro).
+
+    Vendo várias empresas no seletor do topo, a lista trazia cadastros das outras e o salvar recusava com
+    "registro de outra empresa" (log de 18/11). Igual ao domínio de check_company do Odoo."""
+    if not getattr(f, "check_company", False) or "company_id" not in comodel_cls._fields:
+        return Filter.TRUE
+    cid = company_id or getattr(env, "company_id", None)
+    if not cid:
+        return Filter.TRUE
+    return Filter.or_(Filter.is_null("company_id"), Filter.eq("company_id", cid))
+
+
 class FieldMeta(dict):
     __getattr__ = dict.get
 
@@ -203,6 +216,9 @@ class ViewHelper:
     def options(self, name: str) -> list[tuple]:
         if name not in self._opts:
             f = self.cls._fields[name]
+            if f.comodel not in self.env:
+                self._opts[name] = []
+                return []
             co = self.env[f.comodel]
             extra = Filter.TRUE
             if getattr(f, "domain", None):
@@ -212,7 +228,8 @@ class ViewHelper:
                 base = Filter.eq(act, True)  # arquivados não aparecem para escolher
             else:
                 base = Filter.TRUE
-            recs = co.search(Filter.and_(base, extra), limit=300)
+            emp = filtro_empresa(f, type(co), (getattr(self, "values", None) or {}).get("company_id"), self.env)
+            recs = co.search(Filter.and_(base, extra, emp), limit=300)
             opts = [(r.id, r.display_name) for r in recs]
             cur = (getattr(self, "values", None) or {}).get(name)
             for rid in (cur if isinstance(cur, list) else [cur] if cur else []):
@@ -226,6 +243,11 @@ class ViewHelper:
             return ""
         key = (comodel, rid)
         if key not in self._labels:
+            if comodel not in self.env:
+                # cadastro sem modelo registrado (ex.: core.company_group, só tabela): mostra vazio em vez de 500
+                # (log de 21/11 em Configurações › Empresas)
+                self._labels[key] = ""
+                return ""
             rec = self.env[comodel].browse([rid])
             self._labels[key] = rec.display_name if rec else "(sem acesso)"
         return self._labels[key]
@@ -557,7 +579,9 @@ class GridHelper:
         n = c.get("name")
         if n not in self._opts:
             f = self.child._fields[n]
-            self._opts[n] = [(r.id, r.display_name) for r in self.R.env[f.comodel].search(limit=300)]
+            co = self.R.env[f.comodel]
+            emp = filtro_empresa(f, type(co), (getattr(self.R, "values", None) or {}).get("company_id"), self.R.env)
+            self._opts[n] = [(r.id, r.display_name) for r in co.search(emp, limit=300)]
         return self._opts[n]
 
     def db_options(self, c) -> list[tuple]:

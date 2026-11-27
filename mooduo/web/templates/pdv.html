@@ -16,7 +16,7 @@
       <thead>
         <tr>
           <th>Código</th><th>Nome do caixa</th><th>Situação</th><th>Computador</th>
-          <th>IP local</th><th>MAC</th><th>Terminal</th>
+          <th>IP local</th><th>MAC</th><th>Terminal</th><th></th>
         </tr>
       </thead>
       <tbody>
@@ -29,6 +29,7 @@
           <td class="mono">{{ c.ip_local or '—' }}</td>
           <td class="mono">{{ c.mac or '—' }}</td>
           <td class="mono">{{ c.identificador_terminal or '—' }}</td>
+          <td class="num">{% if c.aberta %}<a class="o-btn o-btn-primary o-btn-sm" href="/pdv/caixa/{{ c.id }}">Entrar no caixa</a>{% endif %}</td>
         </tr>
         {% endfor %}
       </tbody>

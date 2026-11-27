@@ -66,7 +66,8 @@
     <section class="pc-foto" aria-label="Produto em destaque">
       {% if ultimo %}
       <div class="pc-card pc-destaque">
-        <span class="pc-inicial" aria-hidden="true">{{ ultimo.descricao[:1]|upper }}</span>
+        {% if ultimo.foto %}<img class="pc-foto-produto" src="/imagem/core.produto/{{ ultimo.produto_id }}/imagem" alt="Foto de {{ ultimo.descricao }}">
+        {% else %}<span class="pc-inicial" aria-hidden="true">{{ ultimo.descricao[:1]|upper }}</span>{% endif %}
         <p class="pc-destaque-nome">{{ ultimo.descricao }}</p>
         <p class="pc-destaque-preco">{{ ultimo.subtotal|brl_cont }}</p>
         <p class="pc-destaque-sub">{{ ultimo.quantidade|round(3) }} × {{ ultimo.preco|brl_cont }}</p>
@@ -111,7 +112,7 @@
           {% for i in d.itens %}
             <tr class="pc-linha{{ ' pc-linha-ultimo' if loop.last else '' }}">
               <td class="mono">{{ i.codigo }}</td>
-              <td>{{ i.descricao }}{% if i.desconto %} <span class="pc-desc">(desc. {{ i.desconto|brl }})</span>{% endif %}</td>
+              <td><span class="pc-produto">{% if i.foto %}<img class="pc-thumb" src="/imagem/core.produto/{{ i.produto_id }}/imagem" alt="" loading="lazy">{% else %}<span class="pc-thumb pc-thumb-letra" aria-hidden="true">{{ i.descricao[:1]|upper }}</span>{% endif %}<span>{{ i.descricao }}{% if i.desconto %} <span class="pc-desc">(desc. {{ i.desconto|brl }})</span>{% endif %}</span></span></td>
               <td class="num">
                 <form method="post" action="/pdv/item/{{ i.id }}/quantidade" class="pc-qtd-form">
                   <input type="hidden" name="caixa_id" value="{{ cid }}">
@@ -406,7 +407,12 @@
       var li = document.createElement('li');
       var b = document.createElement('button');
       b.type = 'button'; b.className = 'pc-sugestao'; b.dataset.indice = String(i);
-      b.textContent = p.nome + ' · ' + (p.codigo || '') + ' · ' + formatar(p.precos.varejo) + ' · estoque ' + (p.estoque.atual || '0');
+      var ft;
+      if (p.foto) { ft = document.createElement('img'); ft.className = 'pc-thumb'; ft.alt = ''; ft.loading = 'lazy'; ft.src = '/imagem/core.produto/' + p.id + '/imagem'; }
+      else { ft = document.createElement('span'); ft.className = 'pc-thumb pc-thumb-letra'; ft.setAttribute('aria-hidden', 'true'); ft.textContent = (p.nome || '?').charAt(0).toUpperCase(); }
+      var txt = document.createElement('span');
+      txt.textContent = p.nome + ' · ' + (p.codigo || '') + ' · ' + formatar(p.precos.varejo) + ' · estoque ' + ((p.estoque && p.estoque.atual) || '0');
+      b.appendChild(ft); b.appendChild(txt);
       li.appendChild(b); lista.appendChild(li);
     });
     lista.hidden = produtos.length === 0;

@@ -7,11 +7,13 @@
 <div class="o-control-panel">
   <div class="o-cp-left">{{ ui.breadcrumbs([('PDV Varejo', '/pdv'), (caixa_nome, '/pdv/caixa/' ~ caixa_id), ('Fechamento', None)]) }}</div>
 </div>
-<div class="pf" data-pf>
+<div class="pf" data-pf{% if identidade %} style="--pf-primaria: {{ identidade.cor_primaria }}; --pf-tinta: {{ identidade.tinta }};"{% endif %}>
   <header class="pf-topo">
+    {% if identidade and identidade.logo %}<img class="pf-logo" src="{{ identidade.logo }}" alt="{{ identidade.nome or empresa }}">
+    {% elif identidade or empresa %}<span class="pf-marca">{{ (identidade.nome if identidade else '') or empresa }}</span>{% endif %}
     <div class="pf-topo-texto">
-      <span class="pf-topo-rotulo">Fechamento de caixa</span>
-      <b>{{ caixa_nome }}</b>
+      <span class="pf-topo-rotulo">Fechamento de caixa{% if operador %} · {{ operador }}{% endif %}</span>
+      <b>{% if caixa_codigo %}{{ caixa_codigo }} · {% endif %}{{ caixa_nome }}</b>
     </div>
     <a class="pf-fechar" href="/pdv/caixa/{{ caixa_id }}" title="Voltar ao caixa" aria-label="Voltar ao caixa">✕</a>
   </header>
@@ -77,6 +79,16 @@
           <b data-pf-total-dif>R$ 0,00</b>
           <span class="pf-diferenca-texto" data-pf-total-dif-texto>Caixa conferido, sem diferença.</span>
         </div>
+        {% if composicao %}
+        <div class="pf-composicao">
+          <h3 class="pf-resumo-titulo">Movimentos da sessão</h3>
+          <dl class="pf-numeros">
+            {% for rotulo, valor, sai in composicao %}
+            <div><dt>{{ rotulo }}</dt><dd>{{ '− ' if sai }}{{ valor|brl }}</dd></div>
+            {% endfor %}
+          </dl>
+        </div>
+        {% endif %}
         <p class="pf-ajuda">Depois de fechar, a sessão não recebe mais vendas.</p>
       </aside>
     </div>

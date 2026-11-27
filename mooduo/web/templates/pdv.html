@@ -62,4 +62,20 @@
   {% endif %}
   </div>
 </div>
+<script>
+  // O programa local de impressão lê esta máquina (nome, MAC, IP local, identificador) e o PDV guarda no cadastro do computador.
+  // Uma vez por dia; sem o programa, nada acontece.
+  (function () {
+    var chave = 'mooduo-pdv-maquina', hoje = new Date().toISOString().slice(0, 10);
+    try { if (localStorage.getItem(chave) === hoje) return; } catch (e) { /* sem armazenamento */ }
+    fetch('http://127.0.0.1:9911/maquina').then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d) return null;
+        return fetch('/pdv/terminal/maquina', { method: 'POST', credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) });
+      })
+      .then(function (r) { if (r && r.ok) { try { localStorage.setItem(chave, hoje); } catch (e) { /* ok */ } } })
+      .catch(function () { /* programa local fora do ar */ });
+  })();
+</script>
 {% endblock %}

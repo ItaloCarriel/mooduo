@@ -24,7 +24,7 @@
   min-height: calc(100vh - var(--o-navbar-h, 48px) - 57px);
   padding: 20px var(--o-gutter, 24px) 40px; box-sizing: border-box;
 }
-.pt-largura { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+.pt-largura { display: flex; flex-direction: column; gap: 16px; }   /* alinhado à esquerda, como o topo */
 
 /* cartão base */
 .pt-card { background: var(--pt-superficie); border: 1px solid var(--pt-borda); border-radius: var(--radius-card, 16px);

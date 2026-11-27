@@ -122,6 +122,8 @@ def terminais(request: Request):
         for t in env["pos.terminal"].search(Filter.eq("company_id", ctx["company_id"]), order="nome", limit=500):
             linhas.append({"id": str(t.id), "nome": t.nome, "estado": t.estado, "navegador": t.navegador or "",
                            "ip": t.ultimo_ip or "", "acesso": t.ultimo_acesso, "caixa": por_terminal.get(str(t.id)),
+                           "computador": t.computador or "", "mac": t.mac or "", "ip_local": t.ip_local or "",
+                           "dispositivo": t.dispositivo or "",
                            "este": bool(meu and meu.id == t.id)})
         ligado = T.controle_ligado(env)
         ativo = T.controle_ativo(env)
@@ -155,6 +157,27 @@ def desvincular(request: Request, caixa_id: str, volta: str = Form("/pdv/termina
     destino = volta if volta.startswith("/pdv") else "/pdv/terminais"
     return _acao(request, lambda env, ctx: T.desvincular(env, _uuid(caixa_id)),
                  "Computador desvinculado do caixa.", destino)
+
+
+@router.post("/pdv/terminal/maquina")
+async def maquina_deste_computador(request: Request):
+    """O PDV manda o que o programa local leu desta máquina (nome, MAC, IP local, identificador)."""
+    from fastapi.responses import JSONResponse
+
+    env_of, erro, load_context, _render, _toast = _web()
+    ctx = load_context(request)
+    try:
+        dados = await request.json()
+    except ValueError:
+        return JSONResponse({"ok": False, "erro": "pedido inválido"}, status_code=400)
+    if not isinstance(dados, dict) or not ctx.get("company_id"):
+        return JSONResponse({"ok": False}, status_code=400)
+    with env_of(ctx) as env:
+        terminal = T.achar_terminal(env, PT.token_do_pedido(request))
+        if terminal is None:
+            return JSONResponse({"ok": False, "erro": "computador ainda não registrado: abra o PDV antes"}, status_code=404)
+        gravado = T.registrar_maquina(env, terminal, dados)
+    return JSONResponse({"ok": True, "computador": gravado.get("computador"), "mac": gravado.get("mac")})
 
 
 @router.post("/pdv/terminal/vincular-este")

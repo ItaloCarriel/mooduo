@@ -1102,6 +1102,7 @@ def pdv_record(env, rec, hoje: dt.date | None = None) -> dict:
         "nome": r["nome"],
         "unidade": r.get("uom"),
         "ativo": not r.get("inativo"),
+        "foto": bool(r.get("imagem")),                       # o caixa mostra /imagem/core.produto/<id>/imagem
         "precos": {
             "varejo": s(r.get("preco_base")), "atacado": s(r.get("preco_atacado")),
             "quantidade_minima_atacado": s(r.get("quantidade_minima_atacado")),

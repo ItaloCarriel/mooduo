@@ -122,3 +122,8 @@
   .pf-input { width: 120px; }
   .pf-acao { flex: 1 1 140px; min-width: 0; }
 }
+
+/* marca da empresa no topo e composição do valor do sistema */
+.pf-logo { max-height: 36px; max-width: 160px; object-fit: contain; display: block; background: #fff; border-radius: 6px; padding: 3px 6px; }
+.pf-marca { font-weight: 600; color: #fff; padding-right: 12px; border-right: 1px solid rgba(255,255,255,.25); }
+.pf-composicao { border-top: 1px solid var(--pf-borda); padding-top: 12px; }

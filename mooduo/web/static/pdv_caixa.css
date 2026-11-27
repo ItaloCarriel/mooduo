@@ -257,3 +257,13 @@ body.pc-tela-cheia .pc { height: 100vh; min-height: 0; }
 .pdv-pagto-resumo { display: flex; justify-content: space-between; gap: 12px; margin-top: 8px; font-weight: 600; font-size: var(--fs-title-3); }
 .pdv-dlg-pagamento { width: min(640px, 96vw); }
 @media (max-width: 640px) { .pdv-pagto { grid-template-columns: minmax(0, 1fr); } }
+
+/* foto do produto: no destaque, no cupom e nas sugestões (sem foto, a inicial) */
+.pc-foto-produto { width: 140px; height: 140px; object-fit: contain; border-radius: var(--radius-card); background: var(--pc-superficie);
+  border: 1px solid var(--pc-borda); margin-bottom: 6px; }
+.pc-produto { display: inline-flex; align-items: center; gap: 10px; }
+.pc-thumb { width: 36px; height: 36px; flex: 0 0 36px; border-radius: var(--radius-s); object-fit: cover; background: var(--pc-fundo);
+  border: 1px solid var(--pc-borda); }
+.pc-thumb-letra { display: inline-flex; align-items: center; justify-content: center; font-weight: 600; color: var(--pc-primaria);
+  background: color-mix(in srgb, var(--pc-primaria) 12%, var(--pc-superficie)); }
+.pc-sugestao { display: flex; align-items: center; gap: 10px; }

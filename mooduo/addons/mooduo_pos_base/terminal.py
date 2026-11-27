@@ -52,6 +52,12 @@ class Terminal(_Empresa):
     navegador = fields.Char("Navegador")
     ultimo_ip = fields.Char("Último endereço")
     ultimo_acesso = fields.Datetime("Último acesso")
+    # lidos no próprio computador pelo programa local (o navegador não enxerga nome, MAC nem identificador da máquina)
+    computador = fields.Char("Nome do computador")
+    mac = fields.Char("Endereço MAC")
+    ip_local = fields.Char("IP local")
+    dispositivo = fields.Char("Identificador do dispositivo")
+    maquina_em = fields.Datetime("Dados da máquina lidos em")
     registrado_em = fields.Datetime("Registrado em")
     caixa_ids = fields.One2many("fin.caixa", "terminal_id", "Caixa")
 
@@ -115,6 +121,25 @@ def achar_terminal(env, token: str | None):
         return None
     return env["pos.terminal"].search(Filter.and_(
         Filter.eq("company_id", env.company_id), Filter.eq("token_hash", hash_token(token))), limit=1) or None
+
+
+_MAC = __import__("re").compile(r"^[0-9A-F]{2}(:[0-9A-F]{2}){5}$")
+
+
+def registrar_maquina(env, terminal, dados: dict) -> dict:
+    """Grava no terminal o que o programa local leu da máquina. Nome padrão ("Computador N") vira o nome real."""
+    def campo(chave, limite):
+        return str(dados.get(chave) or "").strip()[:limite] or None
+
+    mac = (campo("mac", 17) or "").upper().replace("-", ":")
+    ips = dados.get("ips") or []
+    vals = {"computador": campo("computador", 80), "mac": mac if _MAC.match(mac) else None,
+            "ip_local": str(ips[0]).strip()[:45] if isinstance(ips, list) and ips else campo("ip_local", 45),
+            "dispositivo": campo("dispositivo", 120), "maquina_em": clock.now()}
+    if vals["computador"] and (terminal.nome or "").startswith("Computador "):
+        vals["nome"] = vals["computador"][:60]
+    terminal.write(vals)
+    return vals
 
 
 def registrar_terminal(env, token: str, user_agent: str = "", ip: str = ""):

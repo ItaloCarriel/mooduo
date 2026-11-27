@@ -24,6 +24,8 @@
             <button class="o-btn o-btn-link" type="submit">Salvar nome</button>
           </form>
           <span class="o-muted">{{ t.navegador }}{% if t.ip %} · {{ t.ip }}{% endif %}{% if t.este %} · <b>este computador</b>{% endif %}</span>
+          {% if t.computador or t.mac %}<span class="o-muted" style="display:block">Máquina: {{ t.computador or '—' }}{% if t.ip_local %} · IP {{ t.ip_local }}{% endif %}{% if t.mac %} · MAC {{ t.mac }}{% endif %}{% if t.dispositivo %} · ID {{ t.dispositivo }}{% endif %}</span>
+          {% else %}<span class="o-muted" style="display:block">Máquina: sem leitura (o programa local de impressão não respondeu neste computador)</span>{% endif %}
         </td>
         <td>
           {% if t.estado == 'ativo' %}<span class="o-badge o-badge-ok">Ativo</span>

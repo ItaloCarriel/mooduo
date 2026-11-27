@@ -198,10 +198,23 @@ def _clientes_busca(env, q: str) -> list[dict]:
     return [{"id": str(p.id), "nome": p.nome} for p in buscar_pessoas(env, t, limit=10)]
 
 
+def _com_foto(env, produto_ids) -> set:
+    """Produtos que têm foto cadastrada (o caixa mostra a foto no lugar da inicial)."""
+    ids = [str(p) for p in produto_ids if p]
+    if not ids or "imagem" not in env["core.produto"]._fields:
+        return set()
+    rows = env.conn.execute("SELECT id FROM core_produto WHERE id = ANY(%s::uuid[]) AND imagem IS NOT NULL", (ids,)).fetchall()
+    return {str(r[0]) for r in rows}
+
+
 def _itens_da_venda(env, venda) -> list[dict]:
     linhas = []
-    for i in env["pos.venda_item"].search(Filter.eq("venda_id", venda.id), order="sequencia, id", limit=500):
+    itens = list(env["pos.venda_item"].search(Filter.eq("venda_id", venda.id), order="sequencia, id", limit=500))
+    fotos = _com_foto(env, [i.produto_id for i in itens])
+    for i in itens:
         linhas.append({"id": str(i.id), "descricao": i.descricao, "codigo": i.codigo or "",
+                       "produto_id": str(i.produto_id) if i.produto_id else "",
+                       "foto": str(i.produto_id) in fotos,
                        "quantidade": i.quantidade, "uom": i.uom or "un", "pesado": i.pesado,
                        "preco": i.preco_unitario, "desconto": i.desconto, "subtotal": i.subtotal,
                        "origem": i.origem_quantidade})
@@ -423,10 +436,22 @@ def fechamento(request: Request, caixa_id: str):
             linhas = S.previa_fechamento(env, sessao.id)
             formas = [{"id": str(f.id), "nome": f.nome} for f in
                       env["pgto.forma"].search(Filter.eq("ativo", True), order="nome", limit=50)]
-            caixa_nome = env["fin.caixa"].browse([_uuid(caixa_id)]).nome
+            caixa = env["fin.caixa"].browse([_uuid(caixa_id)])
+            caixa_nome = caixa.nome
+            # de onde vem o valor do sistema: abertura, vendas, suprimentos, sangrias e estornos da sessão
+            from ..addons.mooduo_pos_base.models import TIPOS_MOVIMENTO_CAIXA
+
+            soma = {}
+            for m in env["fin.movimento_caixa"].search(Filter.eq("sessao_id", sessao.id), limit=20000):
+                soma[m.tipo] = soma.get(m.tipo, Decimal("0")) + Decimal(str(m.valor or 0))
+            composicao = [(rotulo, soma[k], k in ("sangria", "estorno")) for k, rotulo in TIPOS_MOVIMENTO_CAIXA if k in soma]
+            extras = {"caixa_codigo": caixa.codigo, "identidade": _identidade_visual(env), "composicao": composicao,
+                      "operador": ctx["user"].get("nome") or ctx["user"].get("login") or "",
+                      "empresa": next((c["nome"] for c in ctx.get("companies", [])
+                                       if str(c["id"]) == str(ctx.get("company_id"))), "")}
         ja = [str(l["forma_id"]) for l in linhas]
         return render(request, "pdv_fechamento.html", ctx, linhas=linhas, formas=formas, ja=ja, caixa_id=caixa_id,
-                      caixa_nome=caixa_nome)
+                      caixa_nome=caixa_nome, **extras)
     except Exception as exc:  # noqa: BLE001
         toast(request, "error", erro(exc))
         return RedirectResponse(f"/pdv/caixa/{caixa_id}", status_code=303)

@@ -1,0 +1,183 @@
+{% extends "base.html" %}
+{% block title %}{{ cfg.titulo }}{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([(cfg.titulo, lista_url), (fatura.nome or 'Fatura', '/financeiro/movimentos/' ~ fatura.id), ('Nova devolução', None)]) }}</div>
+</div>
+
+<div class="o-content o-form-view">
+  <form class="o-form-renderer o-form-wide" method="post" action="/{{ cfg.slug }}/nova/{{ fatura.id }}{% if pedido_id %}?pedido={{ pedido_id }}{% endif %}">
+    <div class="o-form-statusbar">
+      <div class="o-statusbar-buttons">
+        <button class="o-btn o-btn-primary" type="submit">Confirmar {{ cfg.titulo }}</button>
+        <a class="o-btn o-btn-secondary" href="{% if pedido_id %}{{ cfg.pedido_base }}/{{ pedido_id }}{% else %}/financeiro/movimentos/{{ fatura.id }}{% endif %}">Voltar</a>
+      </div>
+    </div>
+    <div class="o-form-sheet">
+      <div class="o-title o-title-big"><div>
+        <h1><span class="o-readonly">{{ cfg.titulo }}</span></h1>
+        <span class="o-title-partner">{{ cfg.quem }}: {{ parceiro }} · fatura {{ fatura.nome }}{% if fatura.origem %} · {{ fatura.origem }}{% endif %} · total {{ fatura.total|brl }}</span>
+      </div></div>
+
+      <div class="o-alert o-alert-info" role="status">{{ ui.icon('info') }}<div>
+        {{ cfg.sentido }}
+        A contabilidade lança a devolução{% if cfg.app == 'vendas' %} (devoluções de vendas, custo da mercadoria de volta, impostos da NF-e e comissão do vendedor na proporção devolvida){% else %} (estorno do estoque e de tudo o que a compra lançou de imposto, na proporção devolvida){% endif %}.
+        O financeiro abate o título {% if cfg.app == 'vendas' %}a receber{% else %}a pagar{% endif %} (o mais antigo primeiro); se já estiver pago, fica um título em aberto para {% if cfg.app == 'vendas' %}devolver o dinheiro ou dar crédito{% else %}receber o reembolso ou crédito do fornecedor{% endif %}.
+      </div></div>
+
+      <h3 class="o-group-title">Itens</h3>
+      {% if itens %}
+      <div class="o-grid" style="overflow-x:auto"><table class="o-grid-table">
+        <thead><tr><th>Item</th><th class="num">Faturado</th>{% if itens[0].recebido is not none %}<th class="num">Recebido</th>{% endif %}<th class="num">Já devolvido</th><th class="num">Pode devolver</th><th class="num">Valor unitário</th><th class="num">Devolver agora</th></tr></thead>
+        <tbody>
+        {% for i in itens %}
+          <tr>
+            <td>{{ i.descricao }}</td>
+            <td class="num">{{ '%g'|format(i.faturado|float) }}</td>
+            {% if i.recebido is not none %}<td class="num">{{ '%g'|format(i.recebido|float) }}</td>{% endif %}
+            <td class="num">{{ '%g'|format(i.devolvido|float) }}</td>
+            <td class="num">{{ '%g'|format(i.disponivel|float) }}</td>
+            <td class="num">{{ i.preco_unitario|brl }}</td>
+            <td class="num"><input class="o-input" name="qtd_{{ i.linha_id }}" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Quantidade a devolver de {{ i.descricao }}"{% if not i.disponivel %} disabled{% endif %}></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+      {% else %}
+      <div class="o-alert o-alert-warning" role="status">{{ ui.icon('alert') }}<div>Nada a devolver nesta fatura.</div></div>
+      {% endif %}
+
+      <div class="o-inner-group o-span">
+        <div class="o-field">
+          <label class="o-label" for="f-motivo">Motivo da devolução</label>
+          <div class="o-field-widget"><textarea class="o-input" id="f-motivo" name="motivo" rows="3" maxlength="255" required placeholder="Ex.: produto com defeito, item errado, cliente desistiu"></textarea></div>
+        </div>
+        <div class="o-field">
+          <span class="o-label">Nota fiscal de devolução</span>
+          <div class="o-field-widget"><small class="o-field-help">
+            Finalidade {{ nota.finalidade }}, natureza “{{ nota.natureza }}”, nota de {{ nota.tipo_operacao }}, CFOP {{ nota.cfops|join(', ') }} (ou o de substituição tributária quando o item tem ST).
+            {% if nota.chave %}NF-e original referenciada: <span class="mono">{{ nota.chave }}</span>.{% else %}Esta fatura não tem NF-e vinculada: você pode devolver mesmo assim e, na tela de emissão, informar a chave ou os dados da nota e a tributação de origem.{% endif %}
+            {% if docs_origem %}
+              Notas de origem:
+              {% for d in docs_origem %}{{ d.rotulo }} série {{ d.serie or '—' }} nº {{ d.numero or '—' }}{% if not loop.last %}; {% endif %}{% endfor %}.
+            {% endif %}
+          </small></div>
+        </div>
+        <div class="o-field">
+          <label class="o-label" for="f-frete">Modalidade do frete</label>
+          <div class="o-field-widget">
+            <select class="o-input" id="f-frete" name="frete_modalidade">
+              <option value="9" selected>9 · Sem frete</option>
+              <option value="0">0 · Por conta do remetente (CIF)</option>
+              <option value="1">1 · Por conta do destinatário (FOB)</option>
+              <option value="2">2 · Por conta de terceiros</option>
+              <option value="3">3 · Transporte próprio do remetente</option>
+              <option value="4">4 · Transporte próprio do destinatário</option>
+            </select>
+            <small class="o-field-help">Quando o frete é por conta do remetente (0 ou 3), os dados de transporte são obrigatórios e vão para o grupo transp da NF-e.</small>
+          </div>
+        </div>
+      </div>
+
+      <div id="bloco-transporte" hidden>
+        <h3 class="o-group-title">Transporte</h3>
+        <div class="o-inner-group o-span">
+          <div class="o-field">
+            <label class="o-label" for="f-transp">Transportadora</label>
+            <div class="o-field-widget">
+              <select class="o-input" id="f-transp" name="transportadora_id">
+                <option value="">Selecione…</option>
+                {% for p in transportadoras %}
+                <option value="{{ p.id }}">{{ p.nome }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="o-field">
+            <label class="o-label" for="f-veiculo">Veículo</label>
+            <div class="o-field-widget">
+              <select class="o-input" id="f-veiculo" name="frete_veiculo_id">
+                <option value="">Selecione…</option>
+                {% for v in veiculos %}
+                <option value="{{ v.id }}" data-placa="{{ v.placa }}" data-uf="{{ v.uf }}" data-rntc="{{ v.rntc }}">{{ v.placa }}{% if v.uf %} · {{ v.uf }}{% endif %}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="o-field">
+            <label class="o-label" for="f-placa">Placa</label>
+            <div class="o-field-widget"><input class="o-input" id="f-placa" name="frete_placa" maxlength="8" autocomplete="off"></div>
+          </div>
+          <div class="o-field">
+            <label class="o-label" for="f-uf">UF da placa</label>
+            <div class="o-field-widget"><input class="o-input" id="f-uf" name="frete_uf" maxlength="2" autocomplete="off"></div>
+          </div>
+          <div class="o-field">
+            <label class="o-label" for="f-rntc">RNTC (opcional)</label>
+            <div class="o-field-widget"><input class="o-input" id="f-rntc" name="frete_rntc" autocomplete="off"></div>
+          </div>
+          <div class="o-field">
+            <label class="o-label" for="f-qvol">Quantidade de volumes</label>
+            <div class="o-field-widget"><input class="o-input" id="f-qvol" name="vol_quantidade" inputmode="numeric" value="1"></div>
+          </div>
+          <div class="o-field">
+            <label class="o-label" for="f-esp">Espécie</label>
+            <div class="o-field-widget"><input class="o-input" id="f-esp" name="vol_especie" placeholder="VOLUME"></div>
+          </div>
+          <div class="o-field">
+            <label class="o-label" for="f-marca">Marca</label>
+            <div class="o-field-widget"><input class="o-input" id="f-marca" name="vol_marca"></div>
+          </div>
+          <div class="o-field">
+            <label class="o-label" for="f-nvol">Numeração</label>
+            <div class="o-field-widget"><input class="o-input" id="f-nvol" name="vol_numeracao"></div>
+          </div>
+          <div class="o-field">
+            <label class="o-label" for="f-pliq">Peso líquido (kg)</label>
+            <div class="o-field-widget"><input class="o-input" id="f-pliq" name="peso_liquido" inputmode="decimal" value="{{ peso_liquido or '' }}"></div>
+          </div>
+          <div class="o-field">
+            <label class="o-label" for="f-pbru">Peso bruto (kg)</label>
+            <div class="o-field-widget"><input class="o-input" id="f-pbru" name="peso_bruto" inputmode="decimal" value="{{ peso_bruto or '' }}"></div>
+          </div>
+        </div>
+      </div>
+      <script>
+        (function () {
+          const sel = document.getElementById('f-frete');
+          const bloco = document.getElementById('bloco-transporte');
+          const veic = document.getElementById('f-veiculo');
+          function sync() {
+            const mostra = sel && (sel.value === '0' || sel.value === '3');
+            if (bloco) bloco.hidden = !mostra;
+          }
+          if (sel) sel.addEventListener('change', sync);
+          if (veic) veic.addEventListener('change', function () {
+            const o = veic.options[veic.selectedIndex];
+            if (!o || !o.dataset.placa) return;
+            const placa = document.getElementById('f-placa');
+            const uf = document.getElementById('f-uf');
+            const rntc = document.getElementById('f-rntc');
+            if (placa && !placa.value) placa.value = o.dataset.placa;
+            if (uf && !uf.value) uf.value = o.dataset.uf || '';
+            if (rntc && !rntc.value) rntc.value = o.dataset.rntc || '';
+          });
+          sync();
+        })();
+      </script>
+
+      {% if anteriores %}
+      <h3 class="o-group-title">Devoluções já feitas desta fatura</h3>
+      <div class="o-grid" style="overflow-x:auto"><table class="o-grid-table">
+        <thead><tr><th>Devolução</th><th>Data</th><th class="num">Valor</th><th>Motivo</th></tr></thead>
+        <tbody>
+        {% for d in anteriores %}
+          <tr><td><a class="o-rel-link" href="/financeiro/movimentos/{{ d.id }}">{{ d.nome }}</a></td><td>{{ d.data }}</td><td class="num">{{ d.valor|brl }}</td><td>{{ d.motivo or '—' }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+      {% endif %}
+    </div>
+  </form>
+</div>
+{% endblock %}

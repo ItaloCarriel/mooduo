@@ -44,9 +44,9 @@ def test_entrada_e_saida_mexem_no_saldo_e_guardam_quem_e_para_quem(make_env):
 def test_saida_maior_que_o_saldo_e_barrada(make_env):
     with make_env("A") as env:
         cabo = _item(env, "EST-CABO")
-        E.lancar(env, produto_id=cabo.id, tipo="entrada", quantidade_=D("3"))
+        E.lancar(env, produto_id=cabo.id, tipo="entrada", quantidade_=D("3"), motivo="compra")
         with pytest.raises(E.EstoqueErro, match="Saldo insuficiente"):
-            E.lancar(env, produto_id=cabo.id, tipo="saida", quantidade_=D("4"))
+            E.lancar(env, produto_id=cabo.id, tipo="saida", quantidade_=D("4"), motivo="entrega")
         assert E.saldo(env, cabo.id) == D("3")
 
 
@@ -55,10 +55,10 @@ def test_estoque_baixo_avisa_e_aparece_no_filtro(make_env):
         tablet = _item(env, "EST-MIN")
         sem_minimo = _item(env, "EST-SEMMIN")
         tablet.write({"estoque_minimo": D("5")})
-        E.lancar(env, produto_id=tablet.id, tipo="entrada", quantidade_=D("8"))
-        E.lancar(env, produto_id=sem_minimo.id, tipo="entrada", quantidade_=D("1"))
-        assert not E.lancar(env, produto_id=tablet.id, tipo="saida", quantidade_=D("2"))["baixo"]       # 6 > 5
-        r = E.lancar(env, produto_id=tablet.id, tipo="saida", quantidade_=D("1"))                          # 5 = mínimo
+        E.lancar(env, produto_id=tablet.id, tipo="entrada", quantidade_=D("8"), motivo="compra")
+        E.lancar(env, produto_id=sem_minimo.id, tipo="entrada", quantidade_=D("1"), motivo="compra")
+        assert not E.lancar(env, produto_id=tablet.id, tipo="saida", quantidade_=D("2"), motivo="entrega")["baixo"]       # 6 > 5
+        r = E.lancar(env, produto_id=tablet.id, tipo="saida", quantidade_=D("1"), motivo="entrega")                          # 5 = mínimo
         assert r["baixo"] and r["minimo"] == D("5")
         baixos = {i["sku"] for i in E.listar(env, so_baixo=True)}
         assert "EST-MIN" in baixos and "EST-SEMMIN" not in baixos
@@ -71,7 +71,7 @@ def test_item_com_lote_e_motivo_invalido_sao_barrados(make_env):
     with make_env("A") as env:
         vacina = _item(env, "EST-LOTE", controla_lote=True)
         with pytest.raises(E.EstoqueErro, match="lote"):
-            E.lancar(env, produto_id=vacina.id, tipo="entrada", quantidade_=D("1"))
+            E.lancar(env, produto_id=vacina.id, tipo="entrada", quantidade_=D("1"), motivo="compra")
         comum = _item(env, "EST-OK")
         with pytest.raises(E.EstoqueErro, match="Motivo"):
             E.lancar(env, produto_id=comum.id, tipo="entrada", quantidade_=D("1"), motivo="entrega")

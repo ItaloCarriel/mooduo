@@ -24,7 +24,6 @@ import base64
 import contextlib
 import datetime as dt
 import logging
-import os
 import time
 from dataclasses import dataclass
 from typing import Callable, ContextManager
@@ -461,8 +460,7 @@ def executar(conn, *, empresas=None, sessao_para=None) -> list[Resumo]:
             return db.env_transaction(conn, user_id=None, company_id=cid, company_ids=[cid])
 
         with abrir() as env:
-            cfg = configuracao(env)
-            cnpj, nome = env.company.cnpj, env.company.nome_fantasia or env.company.razao_social
+            nome = env.company.nome_fantasia or env.company.razao_social
             if not tem_certificado(env):
                 continue
         try:

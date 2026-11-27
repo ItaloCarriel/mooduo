@@ -5,7 +5,7 @@ considerado bom depois de passar por ``nfe.validator.validar``. Nada é validado
 recusar, o erro é dele.
 
 Escopo desta versão (o que o Mooduo emite hoje: venda de mercadoria, contribuinte ou consumidor final):
-  ICMS  00 · 40/41/50 · 60 · SN 102 · SN 500
+  ICMS  00 · 20 (redução da base, pRedBC) · 40/41/50 · 60 · SN 102 · SN 500
   PIS/COFINS  alíquota (01/02) · não tributado (04-09) · outras operações (49-99, por alíquota)
   IBS/CBS  gIBSCBS (UF, município, CBS) com alíquota cheia ou ``gRed``/``gDif`` informados pelo chamador.
 O que fica de fora levanta ``NotImplementedError`` com o nome do grupo (ST, monofásico, crédito presumido,
@@ -131,6 +131,7 @@ class Item:
     pis: dict = field(default_factory=lambda: {"cst": "01"})
     cofins: dict = field(default_factory=lambda: {"cst": "01"})
     ibscbs: dict | None = None   # ver ``_ibscbs``; None = item sem grupo IBS/CBS
+    ipi: dict | None = None      # {cst, base, aliquota, valor}; None = item sem IPI
     informacao_adicional: str = ""
 
     @property
@@ -174,6 +175,9 @@ class NotaFiscal:
     cod_municipio_ibs: str = ""  # cMunFGIBS (RTC)
     ind_pag_a_vista: bool = True
     modalidade_frete: int = 9    # 9 sem frete
+    chaves_referenciadas: list[str] = field(default_factory=list)  # refNFe (finalidade 4)
+    docs_referenciados: list[dict] = field(default_factory=list)  # refNF modelo 01/02: cuf,aamm,cnpj,mod,serie,numero
+    transporte: dict | None = None  # {transporta, veiculo, volume} quando modFrete 0 ou 3
     responsavel_tecnico: dict | None = None  # {cnpj, contato, email, fone}
     troco: Decimal = Decimal("0")            # vTroco: quanto o cliente recebeu de volta (pagamento em dinheiro acima do total)
 
@@ -207,6 +211,34 @@ def _endereco(pai, nome, end: Endereco, *, emitente: bool):
         _el(e, "fone", "".join(c for c in end.fone if c.isdigit()))
 
 
+CST_COM_VALOR = ("00", "10", "20", "70", "90")
+
+
+def icms_do_regime(g: dict, crt) -> dict:
+    """Põe o ICMS do item na família do emitente: CRT 1, 2 e 4 só emitem CSOSN, CRT 3 só emite CST.
+
+    Rejeição 590 da SEFAZ ("Informado CST para emissor do Simples Nacional") nasce quando o item chega com CST.
+    A equivalência é a tabela central ``mooduo_catalogo/cst_csosn.py`` (00 ↔ 102, 60 ↔ 500…); qualquer origem do
+    item (produto, nota de origem copiada na devolução, PDV) passa por aqui antes do XML. Código sem par na
+    tabela trava com mensagem clara, em vez de seguir para a SEFAZ.
+    """
+    from mooduo.addons.mooduo_catalogo.cst_csosn import (
+        alinhar_cst_csosn, grupo_regime, mensagem_incompativel, normalizar)
+
+    cod = normalizar(g.get("cst") or g.get("csosn") or "00")
+    alvo = alinhar_cst_csosn(cod, crt)
+    if alvo is None:
+        raise ValueError(mensagem_incompativel(cod, crt))
+    if alvo == cod:
+        return g
+    novo = dict(g)
+    novo["cst"] = alvo
+    if grupo_regime(crt) == "normal" and alvo in CST_COM_VALOR and not (novo.get("base") or novo.get("valor")):
+        # CSOSN sem valor de ICMS (ex.: 102 da nota de origem) não vira CST tributado sem base: sai 41 (não tributada)
+        novo["cst"] = "41"
+    return novo
+
+
 def _icms(pai, g: dict):
     cst = str(g.get("cst") or g.get("csosn") or "00")
     orig = str(g.get("orig", "0"))
@@ -219,6 +251,18 @@ def _icms(pai, g: dict):
         _el(e, "vBC", dinheiro(g["base"]))
         _el(e, "pICMS", percentual(g["aliquota"], 4))
         _el(e, "vICMS", dinheiro(g["valor"]))
+    elif cst == "20":
+        e = _el(grupos, "ICMS20")
+        _el(e, "orig", orig)
+        _el(e, "CST", "20")
+        _el(e, "modBC", g.get("mod_bc", "3"))
+        _el(e, "pRedBC", percentual(g["reducao_base"], 4))
+        _el(e, "vBC", dinheiro(g["base"]))
+        _el(e, "pICMS", percentual(g["aliquota"], 4))
+        _el(e, "vICMS", dinheiro(g["valor"]))
+        if g.get("valor_desonerado") is not None:
+            _el(e, "vICMSDeson", dinheiro(g["valor_desonerado"]))
+            _el(e, "motDesICMS", str(g["motivo_desoneracao"]))
     elif cst in ("40", "41", "50"):
         e = _el(grupos, "ICMS40")
         _el(e, "orig", orig)
@@ -232,14 +276,63 @@ def _icms(pai, g: dict):
             _el(e, "pST", percentual(g["aliquota_st"], 4))
             _el(e, "vICMSSubstituto", dinheiro(g.get("valor_substituto", 0)))
             _el(e, "vICMSSTRet", dinheiro(g["valor_st_retido"]))
-    elif cst == "102":
+    elif cst == "90":
+        e = _el(grupos, "ICMS90")
+        _el(e, "orig", orig)
+        _el(e, "CST", "90")
+        _el(e, "modBC", g.get("mod_bc", "3"))
+        _el(e, "vBC", dinheiro(g["base"]))
+        if g.get("reducao_base"):
+            _el(e, "pRedBC", percentual(g["reducao_base"], 4))
+        _el(e, "pICMS", percentual(g["aliquota"], 4))
+        _el(e, "vICMS", dinheiro(g["valor"]))
+    elif cst in ("102", "103", "300", "400"):
         e = _el(grupos, "ICMSSN102")
         _el(e, "orig", orig)
-        _el(e, "CSOSN", "102")
+        _el(e, "CSOSN", cst)
     elif cst == "500":
         e = _el(grupos, "ICMSSN500")
         _el(e, "orig", orig)
         _el(e, "CSOSN", "500")
+        if g.get("base_st_retido") is not None:
+            _el(e, "vBCSTRet", dinheiro(g["base_st_retido"]))
+            _el(e, "pST", percentual(g["aliquota_st"], 4))
+            _el(e, "vICMSSubstituto", dinheiro(g.get("valor_substituto", 0)))
+            _el(e, "vICMSSTRet", dinheiro(g["valor_st_retido"]))
+    elif cst in ("202", "203"):
+        e = _el(grupos, "ICMSSN202")
+        _el(e, "orig", orig)
+        _el(e, "CSOSN", cst)
+        _el(e, "modBCST", g.get("mod_bc_st", "4"))
+        if g.get("p_mva_st"):
+            _el(e, "pMVAST", percentual(g["p_mva_st"], 4))
+        if g.get("reducao_base_st"):
+            _el(e, "pRedBCST", percentual(g["reducao_base_st"], 4))
+        _el(e, "vBCST", dinheiro(g.get("st_base", 0)))
+        _el(e, "pICMSST", percentual(g.get("st_aliquota", 0), 4))
+        _el(e, "vICMSST", dinheiro(g.get("st_valor", 0)))
+    elif cst == "900":
+        # outras operações do Simples: na devolução de compra leva a base, a alíquota e o ICMS (e a ST) da nota de
+        # origem, para o fornecedor do regime normal estornar o crédito
+        e = _el(grupos, "ICMSSN900")
+        _el(e, "orig", orig)
+        _el(e, "CSOSN", "900")
+        if g.get("base") is not None:
+            _el(e, "modBC", g.get("mod_bc", "3"))
+            _el(e, "vBC", dinheiro(g["base"]))
+            if g.get("reducao_base"):
+                _el(e, "pRedBC", percentual(g["reducao_base"], 4))
+            _el(e, "pICMS", percentual(g.get("aliquota", 0), 4))
+            _el(e, "vICMS", dinheiro(g.get("valor", 0)))
+        if g.get("st_valor") or g.get("st_base"):
+            _el(e, "modBCST", g.get("mod_bc_st", "4"))
+            if g.get("p_mva_st"):
+                _el(e, "pMVAST", percentual(g["p_mva_st"], 4))
+            if g.get("reducao_base_st"):
+                _el(e, "pRedBCST", percentual(g["reducao_base_st"], 4))
+            _el(e, "vBCST", dinheiro(g.get("st_base", 0)))
+            _el(e, "pICMSST", percentual(g.get("st_aliquota", 0), 4))
+            _el(e, "vICMSST", dinheiro(g.get("st_valor", 0)))
     else:
         raise NotImplementedError(f"ICMS CST/CSOSN {cst}: grupo ainda não suportado pelo builder")
 
@@ -331,6 +424,68 @@ def _soma_ibscbs(itens: list[Item]) -> dict | None:
     }
 
 
+
+def _ipi(pai, g: dict):
+    cst = str(g.get("cst") or "00").zfill(2)
+    raiz = _el(pai, "IPI")
+    _el(raiz, "cEnq", str(g.get("enq") or "999"))
+    if cst in ("00", "49", "50", "99"):
+        e = _el(raiz, "IPITrib")
+        _el(e, "CST", cst)
+        _el(e, "vBC", dinheiro(g.get("base", 0)))
+        _el(e, "pIPI", percentual(g.get("aliquota", 0), 4))
+        _el(e, "vIPI", dinheiro(g.get("valor", 0)))
+    else:
+        e = _el(raiz, "IPINT")
+        _el(e, "CST", cst)
+
+
+def _transporte(transp, nf: NotaFiscal):
+    """transporta / veicTransp / vol, quando o frete é por conta do remetente (modFrete 0 ou 3)."""
+    dados = nf.transporte or {}
+    tr = dados.get("transporta") or {}
+    if tr.get("documento") or tr.get("nome"):
+        t = _el(transp, "transporta")
+        doc = "".join(c for c in str(tr.get("documento") or "") if c.isdigit())
+        if len(doc) == 14:
+            _el(t, "CNPJ", doc)
+        elif len(doc) == 11:
+            _el(t, "CPF", doc)
+        if tr.get("nome"):
+            _el(t, "xNome", str(tr["nome"])[:60])
+        if tr.get("ie"):
+            _el(t, "IE", tr["ie"])
+        if tr.get("endereco"):
+            _el(t, "xEnder", str(tr["endereco"])[:60])
+        if tr.get("municipio"):
+            _el(t, "xMun", str(tr["municipio"])[:60])
+        if tr.get("uf"):
+            _el(t, "UF", str(tr["uf"]).upper())
+    veic = dados.get("veiculo") or {}
+    if veic.get("placa"):
+        v = _el(transp, "veicTransp")
+        _el(v, "placa", str(veic["placa"]).upper())
+        if veic.get("uf"):
+            _el(v, "UF", str(veic["uf"]).upper())
+        if veic.get("rntc"):
+            _el(v, "RNTC", str(veic["rntc"]))
+    vol = dados.get("volume") or {}
+    if vol.get("quantidade") or vol.get("especie") or vol.get("peso_bruto") or vol.get("peso_liquido"):
+        o = _el(transp, "vol")
+        if vol.get("quantidade"):
+            _el(o, "qVol", int(vol["quantidade"]))
+        if vol.get("especie"):
+            _el(o, "esp", str(vol["especie"])[:60])
+        if vol.get("marca"):
+            _el(o, "marca", str(vol["marca"])[:60])
+        if vol.get("numeracao"):
+            _el(o, "nVol", str(vol["numeracao"])[:60])
+        if vol.get("peso_liquido") is not None:
+            _el(o, "pesoL", f"{d(vol['peso_liquido']):.3f}")
+        if vol.get("peso_bruto") is not None:
+            _el(o, "pesoB", f"{d(vol['peso_bruto']):.3f}")
+
+
 def montar(nf: NotaFiscal) -> tuple[etree._Element, str]:
     """Devolve ``(elemento NFe sem assinatura, chave de acesso)``."""
     emissao = nf.emissao or dt.datetime.now().astimezone()
@@ -369,6 +524,24 @@ def montar(nf: NotaFiscal) -> tuple[etree._Element, str]:
             raise ValueError("emissão em contingência exige a data/hora e a justificativa (15 a 256 caracteres)")
         _el(ide, "dhCont", nf.contingencia_em.replace(microsecond=0).isoformat())
         _el(ide, "xJust", nf.contingencia_motivo)
+    for ref_chave in nf.chaves_referenciadas or []:
+        ch = "".join(c for c in str(ref_chave) if c.isalnum())
+        if len(ch) == 44:
+            ref = _el(ide, "NFref")
+            _el(ref, "refNFe", ch)
+    for doc in nf.docs_referenciados or []:
+        cnpj = "".join(c for c in str(doc.get("cnpj") or "") if c.isdigit())
+        mod = str(doc.get("mod") or "").zfill(2)
+        if mod not in ("01", "02") or len(cnpj) != 14:
+            continue
+        ref = _el(ide, "NFref")
+        rnf = _el(ref, "refNF")
+        _el(rnf, "cUF", str(doc.get("cuf") or "").zfill(2))
+        _el(rnf, "AAMM", str(doc.get("aamm") or ""))
+        _el(rnf, "CNPJ", cnpj)
+        _el(rnf, "mod", mod)
+        _el(rnf, "serie", str(doc.get("serie") or "0"))
+        _el(rnf, "nNF", str(doc.get("numero") or ""))
 
     e = nf.emitente
     emit = _el(inf, "emit")
@@ -399,7 +572,7 @@ def montar(nf: NotaFiscal) -> tuple[etree._Element, str]:
         if dd.email:
             _el(dest, "email", dd.email)
 
-    total = {k: ZERO for k in ("vProd", "vFrete", "vSeg", "vDesc", "vOutro", "vBC", "vICMS", "vPIS", "vCOFINS")}
+    total = {k: ZERO for k in ("vProd", "vFrete", "vSeg", "vDesc", "vOutro", "vBC", "vICMS", "vICMSDeson", "vPIS", "vCOFINS", "vBCST", "vST", "vIPI")}
     for n, it in enumerate(nf.itens, start=1):
         det = _el(inf, "det", nItem=n)
         prod = _el(det, "prod")
@@ -429,7 +602,10 @@ def montar(nf: NotaFiscal) -> tuple[etree._Element, str]:
         _el(prod, "indTot", 1)
 
         imp = _el(det, "imposto")
+        it.icms = icms_do_regime(it.icms, nf.emitente.crt)     # CRT 1/2/4 só CSOSN; CRT 3 só CST (rejeição 590)
         _icms(imp, it.icms)
+        if it.ipi and d(it.ipi.get("valor", 0)):
+            _ipi(imp, it.ipi)                                   # no XSD o IPI vem antes de PIS e COFINS
         _pis_cofins(imp, "PIS", it.pis)
         _pis_cofins(imp, "COFINS", it.cofins)
         if it.ibscbs:
@@ -442,13 +618,19 @@ def montar(nf: NotaFiscal) -> tuple[etree._Element, str]:
         total["vSeg"] += d(it.seguro)
         total["vDesc"] += d(it.desconto)
         total["vOutro"] += d(it.outras)
-        if str(it.icms.get("cst", "")) == "00":
+        if str(it.icms.get("cst", "")) in ("00", "20", "90") or (
+                str(it.icms.get("cst", "")) == "900" and it.icms.get("base") is not None):
             total["vBC"] += d(it.icms["base"])
-            total["vICMS"] += d(it.icms["valor"])
+            total["vICMS"] += d(it.icms.get("valor", 0))
+            total["vICMSDeson"] += d(it.icms.get("valor_desonerado", 0))
         if str(it.pis.get("cst", "")).zfill(2) in ("01", "02") or str(it.pis.get("cst", "")) >= "49":
             total["vPIS"] += d(it.pis.get("valor", 0))
         if str(it.cofins.get("cst", "")).zfill(2) in ("01", "02") or str(it.cofins.get("cst", "")) >= "49":
             total["vCOFINS"] += d(it.cofins.get("valor", 0))
+        total["vBCST"] = total.get("vBCST", ZERO) + d(it.icms.get("st_base") or it.icms.get("base_st_retido") or 0)
+        total["vST"] = total.get("vST", ZERO) + d(it.icms.get("st_valor") or it.icms.get("valor_st_retido") or 0)
+        if it.ipi:
+            total["vIPI"] = total.get("vIPI", ZERO) + d(it.ipi.get("valor", 0))
 
     vnf = total["vProd"] + total["vFrete"] + total["vSeg"] + total["vOutro"] - total["vDesc"]
     tot = _el(inf, "total")
@@ -457,14 +639,19 @@ def montar(nf: NotaFiscal) -> tuple[etree._Element, str]:
     ic = _el(tot, "ICMSTot")
     _el(ic, "vBC", dinheiro(total["vBC"]))
     _el(ic, "vICMS", dinheiro(total["vICMS"]))
-    for tag in ("vICMSDeson", "vFCP", "vBCST", "vST", "vFCPST", "vFCPSTRet"):
-        _el(ic, tag, "0.00")
+    _el(ic, "vICMSDeson", dinheiro(total["vICMSDeson"]))
+    _el(ic, "vFCP", "0.00")
+    _el(ic, "vBCST", dinheiro(total.get("vBCST", 0)))
+    _el(ic, "vST", dinheiro(total.get("vST", 0)))
+    _el(ic, "vFCPST", "0.00")
+    _el(ic, "vFCPSTRet", "0.00")
     _el(ic, "vProd", dinheiro(total["vProd"]))
     _el(ic, "vFrete", dinheiro(total["vFrete"]))
     _el(ic, "vSeg", dinheiro(total["vSeg"]))
     _el(ic, "vDesc", dinheiro(total["vDesc"]))
-    for tag in ("vII", "vIPI", "vIPIDevol"):
-        _el(ic, tag, "0.00")
+    _el(ic, "vII", "0.00")
+    _el(ic, "vIPI", dinheiro(total.get("vIPI", 0)))
+    _el(ic, "vIPIDevol", "0.00")
     _el(ic, "vPIS", dinheiro(total["vPIS"]))
     _el(ic, "vCOFINS", dinheiro(total["vCOFINS"]))
     _el(ic, "vOutro", dinheiro(total["vOutro"]))
@@ -494,6 +681,7 @@ def montar(nf: NotaFiscal) -> tuple[etree._Element, str]:
 
     transp = _el(inf, "transp")
     _el(transp, "modFrete", nf.modalidade_frete)
+    _transporte(transp, nf)
 
     pag = _el(inf, "pag")
     for p in nf.pagamentos:

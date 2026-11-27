@@ -58,7 +58,8 @@ def test_venda_confirma_e_lancar_gera_receber_receita_e_custo(make_env):
         })]})
         ped = F.confirmar_venda(env, ped)
         assert ped.estado == "confirmado" and ped.nome.startswith("PED/")
-        assert env["fin.movimento"].search_count(Filter.eq("venda_id", ped.id)) == 0
+        rascunho = env["fin.movimento"].search(Filter.eq("venda_id", ped.id), limit=1)
+        assert rascunho and rascunho.estado == "rascunho"                 # confirmar já registra a fatura
         fat = F.lancar(env, F.faturar_venda(env, ped))
         assert fat.tipo == "venda" and fat.estado == "lancado" and fat.origem == ped.nome and fat.valor_total == D("30.00")
         assert env["venda.pedido"].browse([ped.id]).estado == "faturado"
@@ -280,12 +281,23 @@ def test_baixa_parcial_desconta_do_residual_e_so_fecha_quando_zera(make_env):
         contra = env["fin.movimento_linha"].browse([contra.id])
         assert F.residual_da_linha(env, contra) == D("100.00") and not contra.pagamento_id     # sobrou 100 em aberto
         assert F.contas_em_aberto(env)["receber"]["total"] == D("100.00")
-        with pytest.raises(F.FaturaErro, match="conta da diferença"):             # a mais pede a conta de juros/multa
+        _sem_contas_padrao_da_baixa(env)
+        with pytest.raises(F.FaturaErro, match="conta da diferença"):             # vazio: a mais pede a conta de juros/multa
             F.pagar_ou_receber(env, contra.id, dia.id, valor=D("101"))
         F.pagar_ou_receber(env, contra.id, dia.id)                                              # o resto
         contra = env["fin.movimento_linha"].browse([contra.id])
         assert F.residual_da_linha(env, contra) == D("0") and contra.pagamento_id
         assert all(p.situacao == "paga" for p in env["fin.parcela"].search(Filter.eq("movimento_id", fat.id)))
+
+
+
+def _sem_contas_padrao_da_baixa(env):
+    """As contas da diferença na baixa vêm preenchidas por padrão; aqui o teste quer o campo vazio."""
+    from mooduo.addons.mooduo_financeiro.regras_contabeis import CONFIG_FINANCEIRO
+
+    for r in env["settings.value"].search(Filter.and_(Filter.in_("key", [k for k, _r, _l in CONFIG_FINANCEIRO]),
+                                                      Filter.eq("company_id", env.company_id))):
+        r.write({"value": None})
 
 
 def _fatura_a_receber(env, codigo, preco="150"):
@@ -300,6 +312,7 @@ def _fatura_a_receber(env, codigo, preco="150"):
 
 def test_pagar_a_mais_lanca_a_diferenca_na_conta_de_despesa_e_a_menos_pode_virar_desconto(make_env):
     with make_env("A") as env:
+        _sem_contas_padrao_da_baixa(env)
         dia = F.diarios_de_pagamento(env)[0]
         despesa = list(env["fin.conta"].search(Filter.eq("tipo", "expense"), limit=1))[0]
         receita = list(env["fin.conta"].search(Filter.eq("tipo", "income"), limit=1))[0]
@@ -379,7 +392,8 @@ def test_confirmar_pedido_gera_o_carrinho_que_controla_entrega_e_recebimento(mak
         ped = F.confirmar_venda(env, ped)
         car = env["ped.carrinho"].search(Filter.eq("venda_id", ped.id), limit=1)
         assert car and car.tipo == "entrega" and car.nome.startswith("CAR/") and car.estado == "pendente"
-        assert env["fin.movimento"].search_count(Filter.eq("venda_id", ped.id)) == 0      # sem lançamento contábil
+        fat = env["fin.movimento"].search(Filter.eq("venda_id", ped.id), limit=1)
+        assert fat and fat.estado == "rascunho"                            # fatura registrada, ainda sem lançamento contábil
         itens = list(env["ped.carrinho_item"].search(Filter.eq("carrinho_id", car.id), order="sequencia, id"))
         assert [i.quantidade for i in itens] == [D("4"), D("2")] and all(i.pendente == i.quantidade for i in itens)
         F.registrar_no_carrinho(env, car, {itens[0].id: D("3")})

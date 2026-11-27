@@ -180,6 +180,8 @@
             <field name="comissao_valor" invisible="tipo not in ('venda', 'compra')" readonly="1"/>
             <field name="condicao_id" readonly="estado and estado != 'rascunho'"/>
             <field name="forma_pagamento_id" readonly="estado and estado != 'rascunho'"/>
+            <field name="frete_modalidade" invisible="tipo not in ('devolucao_venda', 'devolucao_compra')"
+                   readonly="estado == 'cancelado'"/>
           </group>
         </group>
         <notebook>
@@ -237,6 +239,41 @@
               <group name="comissao" string="Comissão do vendedor">
                 <field name="comissao_percentual" readonly="estado and estado != 'rascunho'"/>
                 <field name="comissao_valor" readonly="1"/>
+              </group>
+            </group>
+          </page>
+          <page name="nota_fiscal" string="Nota fiscal">
+            <group name="nota_fiscal_g">
+              <group name="nota_fiscal_a">
+                <field name="entrada_nota_id" invisible="tipo not in ('compra', 'devolucao_compra')"
+                       readonly="estado == 'cancelado'"/>
+                <field name="emitido_id" invisible="tipo not in ('venda', 'devolucao_venda', 'devolucao_compra')"
+                       readonly="estado == 'cancelado'"/>
+                <field name="finalidade_nfe" readonly="1"/>
+                <field name="chave_referenciada" readonly="estado == 'cancelado'"/>
+              </group>
+              <group name="nota_fiscal_b">
+                <field name="informacao_complementar" readonly="estado == 'cancelado'"/>
+              </group>
+            </group>
+          </page>
+          <page name="transporte" string="Transporte"
+                invisible="tipo not in ('devolucao_venda', 'devolucao_compra') or frete_modalidade not in ['0', '3']">
+            <group name="transp_g">
+              <group name="transp_a">
+                <field name="transportadora_id" required="frete_modalidade in ['0', '3']"/>
+                <field name="frete_veiculo_id"/>
+                <field name="frete_placa" required="frete_modalidade in ['0', '3']"/>
+                <field name="frete_uf" required="frete_modalidade in ['0', '3']"/>
+                <field name="frete_rntc"/>
+              </group>
+              <group name="transp_b">
+                <field name="vol_quantidade" required="frete_modalidade in ['0', '3']"/>
+                <field name="vol_especie" required="frete_modalidade in ['0', '3']"/>
+                <field name="vol_marca"/>
+                <field name="vol_numeracao"/>
+                <field name="peso_liquido" required="frete_modalidade in ['0', '3']"/>
+                <field name="peso_bruto" required="frete_modalidade in ['0', '3']"/>
               </group>
             </group>
           </page>
@@ -400,6 +437,7 @@
             <field name="tipo_linha" readonly="1"/>
             <field name="data"/>
             <field name="vencimento"/>
+            <field name="etiqueta_ids" widget="many2many_tags" string="Etiquetas gerenciais"/>
           </group>
           <group name="a2">
             <field name="debito"/>
@@ -421,6 +459,71 @@
             <field name="total" readonly="1"/>
           </group>
         </group>
+        <notebook>
+          <page name="origem_nfe" string="Nota de origem"
+                invisible="not origem_chave and not origem_numero">
+            <group name="origem_nfe_g">
+              <group name="origem_nfe_a" string="Documento">
+                <field name="origem_chave" readonly="1"/>
+                <field name="origem_serie" readonly="1"/>
+                <field name="origem_numero" readonly="1"/>
+                <field name="origem_emissao" readonly="1"/>
+                <field name="origem_modelo" readonly="1"/>
+
+                <field name="origem_cnpj" readonly="1"/>
+                <field name="origem_uf" readonly="1"/>
+                <field name="origem_cfop" readonly="1"/>
+                <field name="origem_cst" readonly="1"/>
+                <field name="origem_qtd" readonly="1"/>
+                <field name="origem_icms_base" readonly="1"/>
+                <field name="origem_icms_aliquota" readonly="1"/>
+                <field name="origem_mva" readonly="1"/>
+                <field name="origem_mod_bc" readonly="1"/>
+                <field name="origem_icms_reducao" readonly="1"/>
+                <field name="origem_cst_st" readonly="1"/>
+                <field name="origem_mod_bc_st" readonly="1"/>
+                <field name="origem_pred_bc_st" readonly="1"/>
+                <field name="origem_ipi_cst" readonly="1"/>
+                <field name="origem_ipi_cenq" readonly="1"/>
+                <field name="origem_ibs_cbs_cst" readonly="1"/>
+                <field name="origem_ibs_cbs_classe" readonly="1"/>
+                <field name="origem_ibs_uf_aliquota" readonly="1"/>
+                <field name="origem_ibs_mun_aliquota" readonly="1"/>
+                <field name="origem_cbs_aliquota" readonly="1"/>
+                <field name="origem_cbs_diferimento" readonly="1"/>
+                <field name="origem_manual" readonly="1"/>
+                <field name="entrada_item_id" readonly="1"/>
+              </group>
+              <group name="origem_nfe_b" string="Tributos gravados nesta linha">
+                <field name="cfop" readonly="1"/>
+                <field name="cst_icms" readonly="1"/>
+                <field name="icms_base" readonly="1"/>
+                <field name="icms_aliquota" readonly="1"/>
+                <field name="icms_valor" readonly="1"/>
+                <field name="icms_mod_bc" readonly="1"/>
+                <field name="icms_reducao_base" readonly="1"/>
+                <field name="icms_mod_bc_st" readonly="1"/>
+                <field name="icms_mva" readonly="1"/>
+                <field name="icms_st_reducao" readonly="1"/>
+                <field name="ipi_cst" readonly="1"/>
+                <field name="ipi_cenq" readonly="1"/>
+                <field name="ibs_cbs_cst" readonly="1"/>
+                <field name="ibs_uf_aliquota" readonly="1"/>
+                <field name="ibs_mun_aliquota" readonly="1"/>
+                <field name="cbs_aliquota" readonly="1"/>
+                <field name="cbs_diferimento" readonly="1"/>
+                <field name="icms_st_base" readonly="1"/>
+                <field name="icms_st_valor" readonly="1"/>
+                <field name="ipi_base" readonly="1"/>
+                <field name="ipi_valor" readonly="1"/>
+                <field name="pis_base" readonly="1"/>
+                <field name="pis_valor" readonly="1"/>
+                <field name="cofins_base" readonly="1"/>
+                <field name="cofins_valor" readonly="1"/>
+              </group>
+            </group>
+          </page>
+        </notebook>
       </sheet>
     </form>
   </view>

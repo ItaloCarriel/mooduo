@@ -10,7 +10,6 @@ Cancelar é um ato com efeito fiscal e prazo legal: a função exige ``confirmad
 from __future__ import annotations
 
 import datetime as dt
-import re
 from functools import lru_cache
 
 from lxml import etree

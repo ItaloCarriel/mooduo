@@ -3,7 +3,6 @@
 import io
 from decimal import Decimal as D
 
-import pytest
 
 from mooduo.addons.mooduo_pos_restaurant import catalogo as CT
 from mooduo.addons.mooduo_pos_restaurant import midia as MD

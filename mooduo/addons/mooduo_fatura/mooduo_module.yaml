@@ -15,6 +15,12 @@ models:
   - fin.diario
   - fin.banco
   - fin.conta_bancaria
+  - fin.conexao_bancaria
+  - fin.cobranca_pix
+  - fin.evento_webhook_bancario
+  - fin.extrato
+  - fin.extrato_bancario
+  - fin.conciliacao_bancaria
   - venda.pedido
   - venda.item
   - compra.pedido
@@ -22,12 +28,15 @@ models:
   - fin.movimento
   - fin.movimento_linha
   - fin.parcela
+  - fin.parcela_baixa
   - fin.parcela_boleto
   - ped.carrinho
   - ped.carrinho_item
 multi_company:
-  transactional_models: [fin.diario, fin.banco, fin.conta_bancaria, venda.pedido, venda.item, compra.pedido, compra.item,
-                         fin.movimento, fin.movimento_linha, fin.parcela, fin.parcela_boleto,
+  transactional_models: [fin.diario, fin.banco, fin.conta_bancaria, fin.conexao_bancaria, fin.cobranca_pix,
+                         fin.evento_webhook_bancario, fin.extrato, fin.extrato_bancario, fin.conciliacao_bancaria,
+                         venda.pedido, venda.item, compra.pedido, compra.item,
+                         fin.movimento, fin.movimento_linha, fin.parcela, fin.parcela_baixa, fin.parcela_boleto,
                          ped.carrinho, ped.carrinho_item]
   company_field: company_id
 sync:
@@ -37,9 +46,22 @@ sync:
     - fin.banco.alterado@v1
     - fin.conta_bancaria.criado@v1
     - fin.conta_bancaria.alterado@v1
+    - fin.conexao_bancaria.criado@v1
+    - fin.conexao_bancaria.alterado@v1
+    - fin.cobranca_pix.criado@v1
+    - fin.cobranca_pix.alterado@v1
+    - fin.evento_webhook_bancario.criado@v1
+    - fin.extrato.criado@v1
+    - fin.extrato.alterado@v1
+    - fin.extrato_bancario.criado@v1
+    - fin.extrato_bancario.alterado@v1
+    - fin.conciliacao_bancaria.criado@v1
+    - fin.conciliacao_bancaria.alterado@v1
     - fin.diario.criado@v1
     - fin.diario.alterado@v1
     - fin.movimento.criado@v1
     - fin.movimento.alterado@v1
     - fin.parcela_boleto.criado@v1
     - fin.parcela_boleto.alterado@v1
+    - fin.parcela_baixa.criado@v1
+    - fin.parcela_baixa.alterado@v1

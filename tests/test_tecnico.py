@@ -188,7 +188,7 @@ def test_telas_do_tecnico(web, conn):
         web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         cfg = web.get("/configuracoes").text
         for menu in ("Configurações Gerais", "Usuários e Empresas", "Técnico", "Modelos", "Campos", "Regras de registro",
-                     "Direitos de acesso", "Ações do servidor", "Módulos (Apps)", "Auditoria"):
+                     "Direitos de acesso", "Ações do servidor", "Logs de erro", "Auditoria"):
             assert menu in cfg
         lst = web.get("/configuracoes/tecnico/modelos").text
         n = len(registry.keys())

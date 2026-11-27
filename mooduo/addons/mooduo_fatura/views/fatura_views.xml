@@ -74,8 +74,14 @@
       <field name="ref"/>
       <filter name="rascunho" string="Rascunhos" domain='[["estado","=","rascunho"]]'/>
       <filter name="confirmado" string="Confirmados" domain='[["estado","=","confirmado"]]'/>
+      <filter name="faturado" string="Faturados" domain='[["estado","=","faturado"]]'/>
+      <filter name="cancelado" string="Cancelados" domain='[["estado","=","cancelado"]]'/>
+      <separator/>
+      <filter name="hoje" string="De hoje" domain='[["data","=","$hoje"]]'/>
       <filter name="group_estado" string="Situação" group_by="estado"/>
       <filter name="group_vendedor" string="Vendedor" group_by="vendedor_id"/>
+      <filter name="group_cliente" string="Cliente" group_by="parceiro_id"/>
+      <filter name="group_data" string="Data" group_by="data"/>
     </search>
   </view>
 
@@ -154,7 +160,11 @@
       <field name="chave"/>
       <filter name="rascunho" string="Rascunhos" domain='[["estado","=","rascunho"]]'/>
       <filter name="confirmado" string="Confirmados" domain='[["estado","=","confirmado"]]'/>
+      <filter name="faturado" string="Faturados" domain='[["estado","=","faturado"]]'/>
+      <filter name="cancelado" string="Cancelados" domain='[["estado","=","cancelado"]]'/>
       <filter name="group_estado" string="Situação" group_by="estado"/>
+      <filter name="group_fornecedor" string="Fornecedor" group_by="parceiro_id"/>
+      <filter name="group_data" string="Data" group_by="data"/>
     </search>
   </view>
 
@@ -176,8 +186,6 @@
           <group name="quando">
             <field name="data" readonly="estado and estado != 'rascunho'"/>
             <field name="data_vencimento" readonly="estado and estado != 'rascunho'"/>
-            <field name="comissao_percentual" invisible="tipo not in ('venda', 'compra')" readonly="1"/>
-            <field name="comissao_valor" invisible="tipo not in ('venda', 'compra')" readonly="1"/>
             <field name="condicao_id" readonly="estado and estado != 'rascunho'"/>
             <field name="forma_pagamento_id" readonly="estado and estado != 'rascunho'"/>
             <field name="frete_modalidade" invisible="tipo not in ('devolucao_venda', 'devolucao_compra')"
@@ -234,7 +242,7 @@
               </list>
             </field>
           </page>
-          <page name="outros" string="Outras informações">
+          <page name="outros" string="Outras informações" invisible="tipo not in ('venda', 'compra', 'devolucao_venda')">
             <group name="outros_g">
               <group name="comissao" string="Comissão do vendedor">
                 <field name="comissao_percentual" readonly="estado and estado != 'rascunho'"/>
@@ -411,7 +419,11 @@
       <field name="parceiro_id"/>
       <filter name="entrega" string="Entregas" domain='[["tipo","=","entrega"]]'/>
       <filter name="recebimento" string="Recebimentos" domain='[["tipo","=","recebimento"]]'/>
+      <separator/>
       <filter name="pendente" string="Em aberto" domain='[["estado","in",["pendente","parcial"]]]'/>
+      <filter name="group_tipo" string="Tipo" group_by="tipo"/>
+      <filter name="group_estado" string="Situação" group_by="estado"/>
+      <filter name="group_parceiro" string="Cliente ou fornecedor" group_by="parceiro_id"/>
     </search>
   </view>
   <view id="mooduo_fatura.linha_list" model="fin.movimento_linha" type="list" priority="10">
@@ -491,8 +503,8 @@
                 <field name="origem_ibs_mun_aliquota" readonly="1"/>
                 <field name="origem_cbs_aliquota" readonly="1"/>
                 <field name="origem_cbs_diferimento" readonly="1"/>
-                <field name="origem_manual" readonly="1"/>
-                <field name="entrada_item_id" readonly="1"/>
+                <field name="origem_manual" readonly="1" groups="base.group_no_one"/>
+                <field name="entrada_item_id" readonly="1" groups="base.group_no_one"/>
               </group>
               <group name="origem_nfe_b" string="Tributos gravados nesta linha">
                 <field name="cfop" readonly="1"/>
@@ -573,6 +585,15 @@
   <view id="mooduo_fatura.parcela_search" model="fin.parcela" type="search" priority="10">
     <search string="Buscar parcela…">
       <field name="parceiro_id"/>
+      <filter name="abertas" string="Em aberto" domain='[["situacao","=","aberta"]]'/>
+      <filter name="pagas" string="Pagas" domain='[["situacao","=","paga"]]'/>
+      <separator/>
+      <filter name="vencidas" string="Vencidas" domain='[["situacao","=","aberta"],["vencimento","&lt;","$hoje"]]'/>
+      <filter name="vence_hoje" string="Vencem hoje" domain='[["situacao","=","aberta"],["vencimento","=","$hoje"]]'/>
+      <filter name="group_situacao" string="Situação" group_by="situacao"/>
+      <filter name="group_vencimento" string="Vencimento" group_by="vencimento"/>
+      <filter name="group_forma" string="Forma de pagamento" group_by="forma_id"/>
+      <filter name="group_parceiro" string="Cliente ou fornecedor" group_by="parceiro_id"/>
     </search>
   </view>
 
@@ -596,9 +617,14 @@
       <filter name="vendas" string="Faturas de cliente" domain='[["tipo","=","venda"]]'/>
       <filter name="compras" string="Faturas de fornecedor" domain='[["tipo","=","compra"]]'/>
       <filter name="lancamentos" string="Lançamentos" domain='[["tipo","=","lancamento"]]'/>
+      <separator/>
       <filter name="rascunho" string="Rascunhos" domain='[["estado","=","rascunho"]]'/>
+      <filter name="lancado" string="Lançados" domain='[["estado","=","lancado"]]'/>
+      <filter name="cancelado" string="Cancelados" domain='[["estado","=","cancelado"]]'/>
       <filter name="group_tipo" string="Tipo" group_by="tipo"/>
       <filter name="group_estado" string="Situação" group_by="estado"/>
+      <filter name="group_parceiro" string="Cliente ou fornecedor" group_by="parceiro_id"/>
+      <filter name="group_data" string="Data" group_by="data"/>
     </search>
   </view>
   <!-- Relatórios: o corpo é a visão; o cabeçalho e as cores vêm de Configurações › Layout de documentos. -->

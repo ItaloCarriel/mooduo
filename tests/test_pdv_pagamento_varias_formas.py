@@ -1,7 +1,6 @@
 """PDV: a tela de pagamento lista cada forma uma vez (só da empresa do caixa) e aceita várias formas por venda."""
 import uuid
 
-from mooduo.orm import Filter
 from tests.test_pdv_fluxo import _forma
 from tests.test_pdv_tela_web import cenario, web_admin  # noqa: F401
 

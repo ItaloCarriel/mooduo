@@ -51,21 +51,6 @@ sections:
             type: str
             scope: company
             max_length: 80
-      - key: fiscal
-        label: Fatura e NFC-e ao fechar
-        settings:
-          - key: restaurante.faturar_ao_fechar
-            label: Gerar a fatura ao fechar a comanda
-            help: Cria o pedido e a fatura do consumidor final. Se falhar, o motivo fica na comanda.
-            type: bool
-            scope: company
-            default: false
-          - key: restaurante.nfce_automatica
-            label: Emitir a NFC-e ao fechar
-            help: Só vale com a fatura automática ligada e a empresa habilitada para NFC-e na aba Fiscal.
-            type: bool
-            scope: company
-            default: false
       - key: qr
         label: QR da mesa e pedido pelo cliente
         settings:
@@ -168,3 +153,12 @@ sections:
             type: str
             scope: company
             max_length: 60
+      - key: justificativa
+        label: Cancelamento e estorno
+        settings:
+          - key: restaurante.exigir_justificativa
+            label: Exigir justificativa ao cancelar e ao estornar
+            help: Com isto ligado, cancelar ou estornar no restaurante pede um texto. Ele fica no histórico do registro.
+            type: bool
+            scope: company
+            default: false

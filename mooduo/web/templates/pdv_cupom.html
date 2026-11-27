@@ -4,7 +4,7 @@
 <div class="o-control-panel o-no-print">
   <div class="o-cp-left">{{ ui.breadcrumbs([('PDV Varejo', '/pdv'), ('Cupom ' ~ (v.numero or ''), None)]) }}</div>
   <div class="o-cp-right o-pdv-acoes">
-    <button class="o-btn o-btn-primary" type="button" onclick="window.print()">Imprimir</button>
+    <button class="o-btn o-btn-primary" type="button" data-imprimir-cupom>Imprimir</button>
     {% if v.nfce and v.nfce.doc_id %}<a class="o-btn o-btn-secondary" href="/fiscal/{{ v.nfce.doc_id }}/danfe" target="_blank" rel="noopener" data-spa="off">DANFE NFC-e (PDF)</a>{% endif %}
     {% if v.estado == 'paga' and v.nfce and v.nfce.estado in ('nenhuma', 'rejeitada') %}
     <form method="post" action="/pdv/venda/{{ v.venda_id }}/emitir-nfce" style="display:inline">
@@ -49,12 +49,13 @@
   <div class="o-cupom-linha"><span>{{ p.forma }}</span><span>{{ p.valor|brl }}</span></div>
   {% if p.troco %}<div class="o-cupom-linha"><span>Troco</span><span>{{ p.troco|brl }}</span></div>{% endif %}
   {% endfor %}
-  {% if v.nfce and v.nfce.estado in ('autorizada', 'cancelada') %}
+  {% if v.nfce and v.nfce.estado in ('autorizada', 'cancelada', 'contingencia') %}
   <div class="o-cupom-fiscal">
     <div><b>NFC-e nº {{ v.nfce.numero }} · Série {{ v.nfce.serie }}</b></div>
     {% if v.nfce.homologacao %}<div><b>EMITIDA EM HOMOLOGAÇÃO - SEM VALOR FISCAL</b></div>{% endif %}
+    {% if v.nfce.estado == 'contingencia' %}<div><b>EMITIDA EM CONTINGÊNCIA</b></div>{% endif %}
     {% if v.nfce.estado == 'cancelada' %}<div><b>NFC-e CANCELADA</b></div>{% endif %}
-    <div>Protocolo {{ v.nfce.protocolo }}</div>
+    {% if v.nfce.protocolo %}<div>Protocolo {{ v.nfce.protocolo }}</div>{% endif %}
     <div class="o-cupom-chave">{{ v.nfce.chave }}</div>
     {% if v.nfce.qr %}<img src="{{ v.nfce.qr }}" alt="QR Code da NFC-e" width="140" height="140">{% endif %}
     {% if v.nfce.consulta %}<div>Consulta pela chave: {{ v.nfce.consulta }}</div>{% endif %}
@@ -68,7 +69,7 @@
   <form method="post" action="/pdv/venda/{{ v.venda_id }}/cancelar" class="o-form-sheet">
     <input type="hidden" name="caixa_id" value="{{ v.caixa_id }}">
     <h2>Cancelar venda {{ v.numero }}</h2>
-    <p class="o-muted">Estorna o estoque e os pagamentos. A justificativa é obrigatória: de 15 a 255 caracteres.</p>
+    <p class="o-muted">Estorna o estoque, os pagamentos e a fatura, e cancela a NFC-e na SEFAZ. A justificativa é obrigatória: de 15 a 255 caracteres.</p>
     <label>Justificativa<textarea name="justificativa" minlength="15" maxlength="255" rows="3" required></textarea></label>
     <div class="o-modal-acoes">
       <button class="o-btn o-btn-secondary" type="button" data-fechar>Manter a venda</button>
@@ -97,9 +98,17 @@
     @page { size: 80mm auto; margin: 2mm; }
   }
 </style>
+<p class="o-alert o-no-print" data-impressao-aviso hidden style="margin:8px 16px"></p>
+<script src="/static/pdv_impressao.js"></script>
 <script>
-  // venda paga: o cupom sai sozinho na impressora padrão do PC (Chrome em modo de impressão direta)
-  if (new URLSearchParams(location.search).get('imprimir') === '1') { window.addEventListener('load', function () { window.print(); }); }
+  // Cupom/DANFE NFC-e na impressora do caixa (PDV › Caixas › Impressoras) pelo programa local de impressão;
+  // sem impressora configurada ou sem o programa, sai pelo navegador (padrão do Windows, --kiosk-printing).
+  var tipoCupom = '{{ 'nfce' if v.nfce and v.nfce.estado in ('autorizada', 'cancelada', 'contingencia') else 'comprovante' }}';
+  function imprimirCupom(manual) {
+    MooduoImpressao.imprimir(tipoCupom, '{{ v.venda_id }}', { manual: manual, navegador: function () { window.print(); } });
+  }
+  document.querySelectorAll('[data-imprimir-cupom]').forEach(function (b) { b.addEventListener('click', function () { imprimirCupom(true); }); });
+  if (new URLSearchParams(location.search).get('imprimir') === '1') { window.addEventListener('load', function () { imprimirCupom(false); }); }
   document.querySelectorAll('[data-abrir]').forEach(function (b) {
     b.addEventListener('click', function () { var d = document.getElementById(b.dataset.abrir); if (d) d.showModal(); });
   });

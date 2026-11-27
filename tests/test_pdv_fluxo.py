@@ -274,6 +274,7 @@ def test_cancelar_estorna_estoque_pagamento_e_grava_log(make_env, monkeypatch):
         _estoque(env, arroz, ponto, 5)
         venda = _venda_com_itens(env, caixa, (arroz, 2))
         S.finalizar(env, venda.id, [{"forma_id": dinheiro.id, "valor": "20.00"}])
+        assert env["pos.venda"].browse([venda.id]).movimento_id          # fechar a venda registra a fatura
         assert _saldo(env, arroz, ponto) == Decimal("3")
         _liberar(monkeypatch)
         S.cancelar(env, venda.id, "Cliente desistiu da compra, sem problema.")

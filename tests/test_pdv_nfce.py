@@ -101,3 +101,82 @@ def test_cupom_mostra_o_que_a_nfce_tem(make_env):
         assert d["estado"] == "autorizada" and d["numero"] == 7 and d["protocolo"] == "911260000000001"
         assert d["homologacao"] and d["qr"].startswith("data:image/png;base64,") and d["consulta"] == "www.sefaz.test/consulta"
         assert d["chave"].replace(" ", "") == "1" * 44
+
+
+def test_cancelar_a_venda_cancela_a_nfce_na_sefaz(make_env, monkeypatch, assinador):
+    from mooduo.addons.mooduo_fiscal_br.emissor.nfe import events
+
+    from .test_pdv_fluxo import _liberar
+
+    soap_falso, _chamadas = sefaz(lambda s, ch: resposta_soap(lote(ch)))
+    monkeypatch.setattr(FS, "contexto_emissao", lambda env, doc: FS.Contexto(assinador, soap_falso.sessao, 2, None))
+    monkeypatch.setattr(FS, "credenciais_nfce", lambda env, uf, amb: (
+        "CSC-DE-TESTE", "1", "https://exemplo.sefaz.test/nfce/qrcode", "https://exemplo.sefaz.test/nfce/consulta"))
+    enviados = []
+
+    def falso_cancelar(*_a, **kw):
+        enviados.append(kw)
+        return 135, "Evento registrado e vinculado a NF-e", "135260000000001", b"<evt/>"
+
+    monkeypatch.setattr(events, "cancelar", falso_cancelar)
+    with make_env("A") as env:
+        venda, _total, _prod = _venda_paga(env)
+        env.conn.execute("UPDATE core_company SET fiscal_emite_nfce = true WHERE id=%s", (env.company_id,))
+        FT.emitir_venda_pdv(env, venda.id, em=dt.date(2026, 11, 19))
+        _liberar(monkeypatch)
+        S.cancelar(env, venda.id, "Cliente desistiu da compra, sem problema.")
+        doc = env["fiscal.emitido"].search(Filter.and_(
+            Filter.eq("documento", "nfce"), Filter.eq("situacao", "autorizada")), limit=1)
+        assert not doc
+        cancelada = env["fiscal.emitido"].search(Filter.eq("situacao", "cancelada"), limit=1)
+        assert cancelada and cancelada.situacao == "cancelada"
+        assert enviados and enviados[0]["confirmado"] and enviados[0]["protocolo"]
+        assert env["pos.venda"].browse([venda.id]).estado == "cancelada"
+
+
+def test_sefaz_fora_emite_em_contingencia_e_autoriza_ao_voltar(make_env, monkeypatch, assinador):
+    import httpx
+
+    from mooduo.addons.mooduo_fiscal_br.emissor.nucleo.transporte import ClienteSoap, PoliticaRetentativa
+
+    modo = {"off": True}
+    chamadas = []
+
+    def h(req):
+        chamadas.append(1)
+        if modo["off"]:
+            raise httpx.ConnectError("sem rede")
+        chave = etree.fromstring(req.content).xpath("string(//*[local-name()='infNFe']/@Id)")[3:]
+        return resposta_soap(lote(chave))
+
+    soap = ClienteSoap(httpx.Client(transport=httpx.MockTransport(h)), PoliticaRetentativa(tentativas=1), dormir=lambda _s: None)
+    monkeypatch.setattr(FS, "ClienteSoap", lambda sessao, *a, **k: soap)
+    monkeypatch.setattr(FS, "contexto_emissao", lambda env, doc: FS.Contexto(assinador, soap.sessao, 2, None))
+    monkeypatch.setattr(FS, "credenciais_nfce", lambda env, uf, amb: (
+        "CSC-DE-TESTE", "1", "https://exemplo.sefaz.test/nfce/qrcode", "https://exemplo.sefaz.test/nfce/consulta"))
+    with make_env("A") as env:
+        env.conn.execute("UPDATE core_company SET fiscal_emite_nfce = true WHERE id=%s", (env.company_id,))
+        try:
+            venda, _total, _prod = _venda_paga(env)
+            r = FT.emitir_venda_pdv(env, venda.id, em=dt.date(2026, 11, 19))
+            assert r.situacao == "contingencia" and chamadas == [1]
+            doc = env["fiscal.emitido"].browse([env["pos.venda"].browse([venda.id]).documento_fiscal_id])
+            assert doc.situacao == "contingencia" and doc.tp_emis == 9 and doc.chave[34] == "9"
+            assert "dhCont" in (doc.xml_assinado or "")
+            antes = len(chamadas)
+            from .test_pdv_fluxo import _forma
+
+            venda2 = S.venda_do_caixa(env, venda.caixa_id)
+            S.incluir_item(env, venda2.id, _prod.id, D("1"))
+            total2 = S.totais(env, venda2.id)["total_liquido"]
+            dinheiro = _forma(env, "dinheiro", "Dinheiro")
+            S.finalizar(env, venda2.id, [{"forma_id": dinheiro.id, "valor": str(total2), "valor_recebido": str(total2)}])
+            r2 = FT.emitir_venda_pdv(env, venda2.id, em=dt.date(2026, 11, 19))
+            assert r2.situacao == "contingencia" and len(chamadas) == antes      # janela aberta: contingência direta
+            modo["off"] = False
+            FS._fechar_janela(env.company_id)
+            autorizadas = FS.autorizar_contingencias(env, permitir_producao=False, em=dt.date(2026, 11, 19))
+            assert len(autorizadas) == 2 and all(a.situacao == "autorizada" for a in autorizadas)
+            assert env["fiscal.emitido"].browse([doc.id]).situacao == "autorizada"
+        finally:
+            FS._fechar_janela(env.company_id)

@@ -23,9 +23,11 @@ models:
   - pos.pagamento
   - pos.regra_grupo
   - pos.log
+  - pos.terminal
+  - pos.caixa_impressora
 multi_company:
   transactional_models: [fin.caixa, fin.sessao_caixa, fin.movimento_caixa, fin.sessao_forma,
-                         pos.venda, pos.venda_item, pos.pagamento, pos.log]
+                         pos.venda, pos.venda_item, pos.pagamento, pos.log, pos.terminal, pos.caixa_impressora]
   company_field: company_id
 sync:
   contract_version: 1

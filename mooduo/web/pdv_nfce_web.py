@@ -30,17 +30,33 @@ def _ligada(env) -> bool:
     return True if v is None else bool(v)
 
 
-def emitir_da_venda(ctx: dict, venda_id, *, automatico: bool) -> tuple[bool | None, str]:
-    """Emite a NFC-e numa transação própria (a venda já está paga). Devolve (ok, mensagem); ``None`` = nada a fazer."""
+def emitir_da_venda(ctx: dict, venda_id, *, automatico: bool, contingencia: bool = False) -> tuple[bool | None, str]:
+    """Emite a NFC-e numa transação própria (a venda já está paga). Devolve (ok, mensagem); ``None`` = nada a fazer.
+
+    ``contingencia=True`` é a venda que o caixa fez sem conexão: a NFC-e já nasce offline e, se a SEFAZ responder,
+    é autorizada nesta mesma passagem.
+    """
     from ..addons.mooduo_dfe.sefaz.certificado import ErroCertificado
     from ..addons.mooduo_fiscal_br import faturamento
     from ..addons.mooduo_fiscal_br import servico as fiscal
     from ..addons.mooduo_fiscal_br.emissor.nucleo.erros import ErroFiscal
 
     with env_of(ctx) as env:
+        try:
+            fiscal.autorizar_contingencias(env)
+        except Exception:  # noqa: BLE001 — a fila não impede o cupom da venda que acabou de ser paga
+            pass
         venda = env["pos.venda"].browse([venda_id])
-        if not venda or venda.estado != "paga" or venda.documento_fiscal_id:
+        if not venda or venda.estado != "paga":
             return None, ""
+        if venda.documento_fiscal_id:
+            doc = env["fiscal.emitido"].browse([venda.documento_fiscal_id])
+            if doc and doc.situacao == "autorizada":
+                return True, "NFC-e autorizada."
+            if doc and doc.situacao == "contingencia":
+                return True, "NFC-e em contingência. Será autorizada quando a SEFAZ voltar."
+            if doc and doc.situacao != "rejeitada":
+                return None, ""
         if automatico and not _ligada(env):
             return None, ""
         try:
@@ -49,7 +65,9 @@ def emitir_da_venda(ctx: dict, venda_id, *, automatico: bool) -> tuple[bool | No
             return (None, "") if automatico else (False, str(exc))
         try:
             producao = fiscal.ambiente_configurado(env) == 1
-            faturamento.emitir_venda_pdv(env, venda_id, permitir_producao=producao)
+            r = faturamento.emitir_venda_pdv(env, venda_id, permitir_producao=producao, contingencia=contingencia)
+            if getattr(r, "situacao", "") == "contingencia":
+                return True, "NFC-e em contingência. Será autorizada quando a SEFAZ voltar."
             return True, "NFC-e autorizada."
         except (ErroFiscal, ErroCertificado, NotImplementedError) as exc:
             codigo = getattr(exc, "cstat", None) or getattr(exc, "codigo", None)
@@ -75,9 +93,11 @@ def dados_fiscais(env, venda) -> dict:
         if ultima and ultima.situacao == "rejeitada":
             return {"estado": "rejeitada", "motivo": ultima.motivo or "Rejeitada pela SEFAZ."}
         return {"estado": "nenhuma", "motivo": ""}
-    if doc.situacao not in ("autorizada", "cancelada") or not doc.xml_autorizado:
+    if doc.situacao == "rejeitada":
+        return {"estado": "rejeitada", "motivo": doc.motivo or "Rejeitada pela SEFAZ."}
+    xml = doc.xml_autorizado or (doc.xml_assinado if doc.situacao == "contingencia" else "")
+    if doc.situacao not in ("autorizada", "cancelada", "contingencia") or not xml:
         return {"estado": "pendente", "motivo": doc.motivo or ""}
-    xml = doc.xml_autorizado
 
     def t(nome: str) -> str:
         m = re.search(rf"<(?:\w+:)?{nome}>([^<]*)<", xml)

@@ -151,6 +151,10 @@ def test_post_de_pagamento_em_modal_deve_devolver_json_ok(web_qa):
 
 
 def test_post_de_baixa_com_desconto_sem_conta_deve_pedir_a_conta_da_diferenca(web_qa):
+    from mooduo.addons.mooduo_settings.models import set_values
+
+    with env_commit(web_qa.empresa.id) as env:     # a empresa nasce com a conta do desconto preenchida: aqui ela sai
+        set_values(env, {"financeiro.conta_desconto_concedido": None})
     d = _fatura(web_qa.empresa.id, "150", "W-DIF")
     r = web_qa.post(f"/financeiro/lancamentos/{d['linha']}/pagamento",
                     data={"diario_id": str(d["diario"]), "data": "2026-05-01", "valor": "100", "diferenca": "baixar"})
@@ -291,11 +295,13 @@ def test_confirmar_e_faturar_pedido_inexistente_deve_voltar_com_erro(web_qa):
 
 def test_botao_faturas_do_pedido_sem_fatura_avisa_e_com_uma_abre_direto(web_qa):
     pid = _pedido_rascunho(web_qa.empresa.id, "W-PED3")
-    web_qa.post(f"/vendas/{pid}/confirmar")
-    r = web_qa.get(f"/vendas/{pid}/faturas", follow_redirects=True)
+    r = web_qa.get(f"/vendas/{pid}/faturas", follow_redirects=True)  # em rascunho ainda não há fatura
     assert "ainda não tem fatura" in r.text
-    web_qa.post(f"/vendas/{pid}/confirmar-faturar")                    # já confirmado: a rota recusa e não cria fatura
-    assert web_qa.get(f"/vendas/{pid}/faturas", follow_redirects=False).headers["location"] == f"/vendas/{pid}"
+    web_qa.post(f"/vendas/{pid}/confirmar")                             # a venda confirmada já nasce com a fatura em rascunho
+    r = web_qa.get(f"/vendas/{pid}/faturas", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].startswith("/financeiro/movimentos/")
+    web_qa.post(f"/vendas/{pid}/confirmar-faturar")                    # já confirmado: a rota recusa e não cria outra fatura
+    assert web_qa.get(f"/vendas/{pid}/faturas", follow_redirects=False).headers["location"] == r.headers["location"]
     outro = _pedido_rascunho(web_qa.empresa.id, "W-PED3B")
     web_qa.post(f"/vendas/{outro}/confirmar-faturar")
     r = web_qa.get(f"/vendas/{outro}/faturas", follow_redirects=False)

@@ -96,7 +96,7 @@ def test_deve_listar_filtrar_agrupar_e_buscar_entradas(web_qa):
     for esperado in ("FORNECEDOR LTDA", "777", ROTULO["rascunho"], "1.000,00"):
         assert esperado in corpo, (esperado, corpo[-600:])
     assert "FORNECEDOR" in web_qa.get("/entrada?q=fornecedor").text
-    assert "Nenhuma entrada" in web_qa.get("/entrada?q=nao-existe-xyz").text
+    assert "Nenhum registro encontrado" in web_qa.get("/entrada?q=nao-existe-xyz").text   # busca sem resultado
     # filtros por situação, agrupamentos e período
     assert "FORNECEDOR LTDA" in web_qa.get("/entrada?f=est_rascunho").text
     assert "FORNECEDOR LTDA" not in web_qa.get("/entrada?f=est_confirmada").text

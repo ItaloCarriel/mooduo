@@ -609,9 +609,8 @@ def test_botoes_e_telas_da_comanda_fechada():
         cmd_id = str(cmd.id)
     with TestClient(app) as c:
         assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
-        assert "Gerar fatura" in c.get(f"/restaurante/{cmd_id}").text
-        r = c.post(f"/restaurante/{cmd_id}/faturar", follow_redirects=True)
-        assert "Emitir NFC-e" in r.text and "Abrir fatura" in r.text
+        r = c.get(f"/restaurante/{cmd_id}")                                        # fechar já gera a fatura (ao_fechar)
+        assert "Gerar fatura" not in r.text and "Emitir NFC-e" in r.text and "Abrir fatura" in r.text
         r = c.post(f"/restaurante/{cmd_id}/nfce", follow_redirects=True)           # sem habilitação fiscal: erro em texto
         assert r.status_code == 200 and "NFC-e não emitida" in c.get(f"/restaurante/{cmd_id}").text
 

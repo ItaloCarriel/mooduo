@@ -81,7 +81,7 @@
                 <field name="mae" />
               </group>
             </group>
-            <group name="conj" collapsible="1" collapsed="1" string="Cônjuge">
+            <group name="conj" collapsible="1" collapsed="1" string="Cônjuge" invisible="estado_civil in ('solteiro', 'divorciado', 'viuvo') and not conjuge_nome">
               <group name="conj_a" string="Cônjuge">
                 <field name="conjuge_nome" />
                 <field name="conjuge_cpf" widget="digits" class="mono" />
@@ -94,10 +94,10 @@
               <group name="mov_casa" string="Moradia">
                 <field name="casa_propria" />
                 <field name="tipo_casa" />
-                <field name="valor_aluguel" />
+                <field name="valor_aluguel" invisible="casa_propria" />
                 <field name="possui_veiculo" />
               </group>
-              <group name="mov_veic_a">
+              <group name="mov_veic_a" invisible="not possui_veiculo and not veiculo_marca and not veiculo_modelo">
                 <field name="veiculo_marca" />
                 <field name="veiculo_modelo" />
               </group>
@@ -236,7 +236,7 @@
                 <field name="trabalha_para_empresa" />
               </group>
             </group>
-            <group name="trab_func" string="Informações do funcionário">
+            <group name="trab_func" string="Informações do funcionário" invisible="not eh_funcionario and not eh_transporte and not codigo_funcionario">
               <group name="trab_func_a">
                 <field name="codigo_funcionario" class="mono" />
                 <field name="data_admissao" />
@@ -325,7 +325,7 @@
                 </field>
               </group>
             </group>
-            <group name="lig_senha" string="Senha" collapsible="1" collapsed="1">
+            <group name="lig_senha" string="Senha" collapsible="1" collapsed="1" groups="base.group_system">
               <group name="lig_senha_a">
                 <field name="senhas_ids">
                   <list>
@@ -586,7 +586,7 @@
                 </field>
               </group>
             </group>
-            <group name="pj_lig_senha" string="Senha" collapsible="1" collapsed="1">
+            <group name="pj_lig_senha" string="Senha" collapsible="1" collapsed="1" groups="base.group_system">
               <group name="pj_lig_senha_a">
                 <field name="senhas_ids">
                   <list>
@@ -678,6 +678,21 @@
         <filter name="fisica" string="Pessoa física" domain='[["tipo_pessoa", "=", "fisica"]]'/>
         <filter name="juridica" string="Pessoa jurídica" domain='[["tipo_pessoa", "=", "juridica"]]'/>
         <separator/>
+        <filter name="clientes" string="Clientes" domain='[["eh_cliente", "=", true]]'/>
+        <filter name="fornecedores" string="Fornecedores" domain='[["eh_fornecedor", "=", true]]'/>
+        <filter name="funcionarios" string="Funcionários" domain='[["eh_funcionario", "=", true]]'/>
+        <filter name="transportadoras" string="Transportadoras" domain='[["eh_transporte", "=", true]]'/>
+        <filter name="representantes" string="Representantes" domain='[["eh_representante", "=", true]]'/>
+        <separator/>
+        <filter name="a_prazo" string="Vende a prazo" domain='[["credito_autorizado", "=", true]]'/>
+        <filter name="bloqueados" string="Bloqueados" domain='[["solicitar_autorizacao_venda", "=", true]]'/>
+        <filter name="vencidos" string="Com débito vencido" domain='[["duplicata_vencida", ">", 0]]'/>
+        <separator/>
+      </filter>
+      <filter name="empresa" position="before">
+        <filter name="g_cidade" string="Cidade" group_by="cidade"/>
+        <filter name="g_vendedor" string="Vendedor" group_by="vendedor_id"/>
+        <filter name="g_classe" string="Classe de cliente" group_by="classe_cliente_id"/>
       </filter>
     </data>
   </view>

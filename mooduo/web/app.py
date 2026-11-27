@@ -524,9 +524,54 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
             request.session.pop("crumb_origem", None)
     ca = data.get("current_app")
     if ca and ca.get("menus"):
+        ca = {**ca, "menus": _menus_do_perfil(ctx, ca)}
         ca = {**ca, "menus": _menus_do_usuario(ctx["user"]["id"], ca)}
         data["current_app"] = {**ca, "menus": _menus_no_app(ca)}
     return templates.TemplateResponse(request, name, data)
+
+
+# Tabelas de referência e a configuração fiscal/contábil: quem opera o dia a dia (caixa, vendedor, estoquista) não
+# precisa delas no menu. Aparecem para o administrador do sistema e para quem é "Administrador" do aplicativo
+# (Configurações › Grupos de acesso). As telas continuam abrindo pelo endereço para quem tem permissão.
+MENUS_SO_ADMIN_APP = frozenset({
+    "/clientes/paises", "/clientes/estados", "/clientes/cidades", "/clientes/classes-fiscais",
+    "/catalogo/ncm", "/catalogo/cest", "/catalogo/grupos-tributacao", "/catalogo/tipos-produto",
+    "/entrada/tabelas/cfops", "/entrada/tabelas/cfop",
+    "/financeiro/diarios", "/financeiro/regras-contabeis",
+})
+
+
+def _href_base(href: str) -> str:
+    return href.split("?", 1)[0]
+
+
+def _filtrar_menus_admin(itens: list) -> list:
+    saida = []
+    for label, href in itens:
+        if isinstance(href, (list, tuple)):
+            sub = [(sl, sh) for sl, sh in href if not (isinstance(sh, str) and _href_base(sh) in MENUS_SO_ADMIN_APP)]
+            if sub:
+                saida.append((label, sub))
+        elif not (isinstance(href, str) and _href_base(href) in MENUS_SO_ADMIN_APP):
+            saida.append((label, href))
+    return saida
+
+
+def _menus_do_perfil(ctx: dict, app: dict) -> list:
+    """Menu do app sem as tabelas de administração para quem não administra o sistema nem o aplicativo."""
+    menus = app["menus"]
+    if ctx["user"].get("is_admin"):
+        return menus
+    if _filtrar_menus_admin(menus) == list(menus):
+        return menus
+    try:
+        with env_of(ctx) as env:
+            if env.acesso.tem_grupo(app["key"], "Administrador"):
+                return menus
+    except Exception:  # noqa: BLE001 — banco sem as tabelas de acesso: o menu fica como o app definiu
+        log.exception("menus do perfil")
+        return menus
+    return _filtrar_menus_admin(menus)
 
 
 def _aplicar_menu(itens: list, regras: dict, prefixo: str = "") -> list:
@@ -984,7 +1029,6 @@ APPS: list[dict] = [
                       ("Ações do servidor", "/studio/acoes"),
                       ("Ações programadas", "/studio/agendadas"),
                       ("Regras de automação", "/studio/automacoes"),
-                      ("Módulos (Apps)", "/modulos"),
                       ("Auditoria", "/studio/auditoria"),
                       ("Logs de erro", "/configuracoes/tecnico/logs")])]},
 ]

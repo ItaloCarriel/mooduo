@@ -1232,8 +1232,21 @@ async def form_create(request: Request, model: str):
             return render(request, "record_form.html", ctx, **data)
     if embed:
         return _resposta_embed(rid, label)
+    if model == "core.company" and _aviso_modulos(request, f"{cfg['one'].capitalize()} {label} salvo."):
+        return RedirectResponse(f"{cfg['base']}/{rid}{_tab_qs(form)}", status_code=303)
     toast(request, "success", f"{cfg['one'].capitalize()} {label} salvo.")
     return RedirectResponse(f"{cfg['base']}/{rid}{_tab_qs(form)}", status_code=303)
+
+
+def _aviso_modulos(request: Request, ok: str) -> bool:
+    """Empresa salva: instala o que o ramo pediu e conta no aviso o que mudou nos módulos dela."""
+    from .modulos_empresa_web import depois_de_salvar_empresa
+
+    r = depois_de_salvar_empresa(request)
+    if not r:
+        return False
+    toast(request, r[0], f"{ok} {r[1]}")
+    return True
 
 
 def _tab_qs(form) -> str:
@@ -1305,6 +1318,8 @@ async def form_save(request: Request, model: str, rid: uuid.UUID):
             return render(request, "record_form.html", ctx, **data)
     if embed:                                           # na janela: avisa a tela de trás e fecha, sem recarregar a página
         return _resposta_embed(rid, label)
+    if model == "core.company" and changed and _aviso_modulos(request, f"{label} salvo."):
+        return RedirectResponse(f"{cfg['base']}/{rid}{_tab_qs(form)}", status_code=303)
     toast(request, "success", f"{label} salvo." if changed else f"Nada mudou: o {cfg['one']} já estava assim.")
     return RedirectResponse(f"{cfg['base']}/{rid}{_tab_qs(form)}", status_code=303)
 

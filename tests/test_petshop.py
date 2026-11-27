@@ -1,5 +1,6 @@
 """Pet shop (Fase 1): vacinas, peso e foto do pet, sobre o módulo de Serviços."""
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import io
 
 import pytest
@@ -202,7 +203,7 @@ def test_tela_de_avisos_abre(make_env):
     from mooduo.web.app import app
 
     with TestClient(app) as c:
-        c.post("/login", data={"login": "admin", "senha": "19980618"})
+        c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         r = c.get("/petshop/avisos")
         assert r.status_code == 200 and "Avisos do dia" in r.text
 
@@ -220,7 +221,7 @@ def test_grade_sem_tile_servicos_quando_ramo_e_petshop(monkeypatch):
 
     monkeypatch.setattr(W, "company_setting", ramo)
     with TestClient(W.app) as c:
-        c.post("/login", data={"login": "admin", "senha": "19980618"})
+        c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         home = c.get("/").text
         assert "Pet shop" in home
         assert 'href="/servicos"' not in home                        # o tile de oficina some na grade (o seletor de empresas pode citar o segmento)
@@ -327,7 +328,7 @@ def test_formularios_de_termo_e_emissao(make_env):
     with make_env("A") as env:
         tutor = _tutor(env)
         with TestClient(app) as c:
-            c.post("/login", data={"login": "admin", "senha": "19980618"})
+            c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
             r = c.post("/petshop/termos", data={"nome": "Termo teste form", "categoria": "termo",
                                                 "texto": "Eu, {cliente}, autorizo."}, follow_redirects=False)
             assert r.status_code == 303

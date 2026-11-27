@@ -1,5 +1,6 @@
 """Relay nó → nuvem (stub) idempotente e fumaça da interface web."""
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import pytest
 from fastapi.testclient import TestClient
 
@@ -94,7 +95,7 @@ def test_login_troca_de_empresa_e_paginas(web):
     assert web.get("/produtos", follow_redirects=False).status_code == 303
     r = web.post("/login", data={"login": "bruno", "senha": "errada"})
     assert "incorretos" in r.text
-    r = web.post("/login", data={"login": "admin", "senha": "19980618"})
+    r = web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
     assert r.status_code == 200 and "Olá" in r.text
     for path in ["/", "/produtos", "/produtos/novo", "/produtos/lote", "/clientes", "/clientes/novo",
                  "/sincronizacao", "/sincronizacao?ver=todos", "/modulos"]:
@@ -135,7 +136,7 @@ def _ids_from(html: str, prefix: str) -> list[str]:
 
 
 def test_grade_de_apps_e_navbar(web):
-    web.post("/login", data={"login": "admin", "senha": "19980618"})
+    web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
     home = web.get("/").text
     for app_name in ["Catálogo", "Clientes", "Sincronização", "Apps", "PDV Varejo", "Restaurante", "Serviços"]:
         assert app_name in home, app_name
@@ -150,7 +151,7 @@ def test_grade_de_apps_e_navbar(web):
 
 
 def test_busca_filtros_agrupamento_e_kanban(web):
-    web.post("/login", data={"login": "admin", "senha": "19980618"})
+    web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
     r = web.get("/produtos?f=compartilhados")
     assert r.status_code == 200 and "Compartilhados" in r.text
     assert "Todas as empresas" in r.text

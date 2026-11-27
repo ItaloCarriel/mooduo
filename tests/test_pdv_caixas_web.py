@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import uuid
 
 from fastapi.testclient import TestClient
@@ -13,7 +14,7 @@ from mooduo.web.app import app
 
 def _entrar(c):
     """Entra como o administrador do ambiente de teste (a senha de demonstração mudou ao longo do projeto)."""
-    for senha in ("mooduo", "19980618"):
+    for senha in ("mooduo", ADMIN_PASSWORD):
         c.post("/login", data={"login": "admin", "senha": senha})
         if c.get("/produtos", follow_redirects=False).status_code == 200:
             break

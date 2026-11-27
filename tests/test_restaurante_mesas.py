@@ -1,5 +1,6 @@
 """Gerar várias mesas de uma vez."""
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import pytest
 
 from mooduo.addons.mooduo_pos_restaurant import salao as SL
@@ -33,7 +34,7 @@ def test_botao_e_rota_no_mapa():
     from mooduo.web.app import app
 
     with TestClient(app) as c:
-        c.post("/login", data={"login": "admin", "senha": "19980618"})
+        c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         h = c.get("/restaurante/mapa").text
         assert "dlg-gerar-mesas" in h and 'action="/restaurante/mapa/gerar"' in h
         r = c.post("/restaurante/mapa/gerar", data={"quantidade": 2, "prefixo": "ZT", "lugares": 2, "por_fileira": 2}, follow_redirects=False)
@@ -73,7 +74,7 @@ def test_tela_gera_em_area_nova():
     from mooduo.web.app import app
 
     with TestClient(app) as c:
-        c.post("/login", data={"login": "admin", "senha": "19980618"})
+        c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         assert 'name="area"' in c.get("/restaurante/mapa").text
         r = c.post("/restaurante/mapa/gerar", data={"quantidade": 2, "prefixo": "ZA", "lugares": 2, "por_fileira": 2,
                                                     "area": "__nova", "nova_area": "Mezanino ZA"}, follow_redirects=False)

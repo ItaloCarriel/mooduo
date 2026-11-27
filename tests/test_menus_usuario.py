@@ -1,5 +1,6 @@
 """Cada usuário personaliza o menu dos apps: mostrar, renomear e reordenar."""
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import re
 
 import pytest
@@ -11,7 +12,7 @@ def web():
     from mooduo.web.app import app
 
     with TestClient(app) as c:
-        c.post("/login", data={"login": "admin", "senha": "19980618"})
+        c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         yield c
         c.post("/conta/menus/restaurar", data={"app": "frete"})
 

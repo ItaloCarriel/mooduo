@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import re
 import uuid
 
@@ -435,7 +436,7 @@ def test_studio_pela_tela(web, conn):
         r = web.get("/studio/modulos/novo")
         assert "Só desenvolvedores" in r.text
         web.get("/logout")
-        web.post("/login", data={"login": "admin", "senha": "19980618"})
+        web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         r = web.get("/studio/modulos/novo")
         assert "Identificação" in r.text and "Passo 1 de 2" in r.text
         r = web.post("/studio/modulos/novo", data={"__passo": "0", "__ir": "avancar", "display_name": ""})

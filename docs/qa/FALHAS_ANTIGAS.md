@@ -13,4 +13,4 @@ não bugs do sistema: módulos novos (frete, serviços) e mudanças de tela deix
 | `test_cloud_and_web::test_relay_envia_e_reenvio_e_idempotente` | o relay manda **um lote de 500** por chamada; com mais módulos há mais de 500 eventos pendentes (224 sobravam) | o teste esvazia a fila em laço |
 | `test_tecnico::test_registro_mostra_todos_os_modelos` | a busca por "veíc" também acha `frete.veiculo` e `svc.veiculo` | confere que `x_veiculo` está entre os achados |
 
-Obs.: esses três arquivos também carregam a troca da senha do administrador (`mooduo` → `19980618`) feita por outra sessão.
+Obs.: esses três arquivos também carregam a troca da senha do administrador (`mooduo` → a senha definida em `MOODUO_ADMIN_PASSWORD`) feita por outra sessão.

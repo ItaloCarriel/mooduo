@@ -1,5 +1,6 @@
 """Controle de acesso por grupos: permissões por modelo, regras de registro, herança, aplicativos e papéis do restaurante."""
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import types
 
 import pytest
@@ -194,7 +195,7 @@ def test_telas_de_grupos_e_usuario():
     from mooduo.web.app import app
 
     with TestClient(app) as c:
-        c.post("/login", data={"login": "admin", "senha": "19980618"})
+        c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         h = c.get("/configuracoes/grupos")
         assert h.status_code == 200 and "Grupos de acesso" in h.text
         assert c.get("/configuracoes/grupos/novo").status_code == 200
@@ -208,7 +209,7 @@ def test_pagina_de_acessos_do_usuario_salva_nivel_e_papeis():
     from mooduo.web.app import app
 
     with TestClient(app) as c:
-        c.post("/login", data={"login": "admin", "senha": "19980618"})
+        c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         with db.init_pool().connection() as conn:
             uid = conn.execute("SELECT id FROM core_user WHERE login = 'ana'").fetchone()[0]
             antes = {r[0] for r in conn.execute("SELECT grupo_id FROM acesso_usuario_grupo WHERE user_id = %s", (uid,))}

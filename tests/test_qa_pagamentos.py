@@ -217,7 +217,11 @@ def test_desconto_no_pagamento_de_compra_deve_creditar_a_receita(make_env):
 
 
 def test_baixar_com_diferenca_exige_conta_quando_nao_ha_padrao(make_env):
+    from mooduo.addons.mooduo_settings.models import set_values
+
     with make_env("A") as env:
+        # a empresa nasce com as contas da diferença preenchidas (semear_configuracoes); aqui ela tira a do desconto
+        set_values(env, {"financeiro.conta_desconto_concedido": None})
         fat, contra = _fatura_a_receber(env, "QA-J3")
         with pytest.raises(F.FaturaErro, match="conta da diferença"):
             F.pagar_ou_receber(env, contra.id, F.diarios_de_pagamento(env)[0].id, valor=D("100"), diferenca="baixar")
@@ -229,7 +233,8 @@ def test_conta_padrao_da_diferenca_deve_ser_escolhida_por_papel_e_sentido(make_e
 
     with make_env("A") as env:
         desp, rec = _despesa(env), _receita(env)
-        set_values(env, {"financeiro.conta_juros_pagos": str(desp.id), "financeiro.conta_desconto_obtido": str(rec.id)})
+        set_values(env, {"financeiro.conta_juros_pagos": str(desp.id), "financeiro.conta_desconto_obtido": str(rec.id),
+                         "financeiro.conta_juros_recebidos": None})      # tira a conta que a empresa já traz por padrão
         assert F.conta_padrao_da_diferenca(env, False, True).id == desp.id       # pagar com juros
         assert F.conta_padrao_da_diferenca(env, False, False).id == rec.id       # pagar com desconto
         assert F.conta_padrao_da_diferenca(env, True, True) is None              # receber com juros: não configurada
@@ -322,7 +327,10 @@ def test_diario_com_conta_bancaria_deve_herdar_a_conta_contabil(make_env):
 
 def test_conta_bancaria_deve_montar_o_nome_com_banco_agencia_e_conta(make_env):
     with make_env("A") as env:
-        b = env["fin.banco"].create({"codigo": "341", "nome": "Itaú"})
+        # a lista de bancos já vem semeada: usa o 341 que existir (ou cria)
+        b = (env["fin.banco"].search(Filter.eq("codigo", "341"), limit=1)
+             or env["fin.banco"].create({"codigo": "341", "nome": "Itaú"}))
+        b.write({"nome": "Itaú"})
         cb = env["fin.conta_bancaria"].create({"banco_id": b.id, "agencia": " 0001 ", "numero_conta": "12 345", "digito": "9"})
         assert cb.nome == "Itaú | AG: 0001 | CC:12345-9"
         sem = env["fin.conta_bancaria"].create({"tipo_conta": "caixa"})
@@ -333,7 +341,9 @@ def test_conta_bancaria_deve_montar_o_nome_com_banco_agencia_e_conta(make_env):
 
 def test_banco_deve_exibir_codigo_e_nome(make_env):
     with make_env("A") as env:
-        b = env["fin.banco"].create({"codigo": "756", "nome": "Sicoob"})
+        b = (env["fin.banco"].search(Filter.eq("codigo", "756"), limit=1)      # lista de bancos já semeada
+             or env["fin.banco"].create({"codigo": "756", "nome": "Sicoob"}))
+        b.write({"nome": "Sicoob", "ativo": True})
         assert b.display_name == "756 — Sicoob" and b.ativo is True
 
 

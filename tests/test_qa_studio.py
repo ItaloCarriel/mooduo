@@ -304,7 +304,7 @@ def test_deve_recusar_operador_desconhecido_no_construtor_de_filtro():
 
 # ------------------------------------------------------------------ ações: cadastro
 @pytest.mark.parametrize("kw,msg", [
-    ({"name": "   "}, "Dê um nome"), ({"model": "core.company"}, "modelo válido"), ({"model": "nao.existe"}, "modelo válido"),
+    ({"nome": "   "}, "Dê um nome"), ({"model": "core.company"}, "modelo válido"), ({"model": "nao.existe"}, "modelo válido"),
     ({"kind": "voar"}, "o que a ação faz"), ({"kind": "criar", "target_model": None}, "em qual cadastro"),
     ({"kind": "criar", "target_model": "core.user"}, "em qual cadastro"),
     ({"assignments": ""}, "quais campos recebem"), ({"assignments": "campo_inexistente = 1"}, "não existe"),

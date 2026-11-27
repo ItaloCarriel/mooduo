@@ -396,8 +396,21 @@ def test_api_preencher_nao_enxerga_parceiro_de_outra_empresa(web_qa):
 
 
 # =========================================================================== botões (sem banco)
+class _SemDocumentoEmitido:
+    """env falso: nenhum documento autorizado no Fiscal, então o botão "Imprimir DAMDFE/DACTE" não aparece."""
+
+    def __getitem__(self, _model):
+        return self
+
+    def search(self, *_a, **_k):
+        return None
+
+
+_ENV = _SemDocumentoEmitido()
+
+
 def _rec(**kw):
-    base = dict(id=uuid.uuid4(), estado="rascunho", tp_emit="2", ciot="", ciot_estado=None, mdfe_chave=None)
+    base = dict(id=uuid.uuid4(), estado="rascunho", tp_emit="2", ciot="", ciot_estado=None, mdfe_chave=None, env=_ENV)
     base.update(kw)
     return NS(**base)
 
@@ -443,7 +456,7 @@ def test_botao_emitir_pede_confirmacao_e_os_de_encerrar_e_cancelar_sao_links_get
 def test_botoes_da_ficha_de_frete_por_situacao():
     from mooduo.web.frete_web import botoes_ficha
 
-    base = dict(id=uuid.uuid4(), estado="rascunho", movimento_id=None, carrinho_id=None, cte_chave=None)
+    base = dict(id=uuid.uuid4(), estado="rascunho", movimento_id=None, carrinho_id=None, cte_chave=None, env=_ENV)
     assert botoes_ficha(None) == [] and botoes_ficha(NS(id=None)) == []
     assert _rotulos(botoes_ficha(NS(**base))) == ["Emitir CT-e"]
     mid, cid = uuid.uuid4(), uuid.uuid4()

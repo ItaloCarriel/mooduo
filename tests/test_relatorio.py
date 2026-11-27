@@ -99,7 +99,7 @@ def web():
 
 
 def test_tela_de_layout_salva_cores_e_so_admin_altera(web, make_env, companies):
-    web.post("/login", data={"login": "admin", "senha": "mooduo"})
+    web.post("/login", data={"login": "admin", "senha": "19980618"})
     page = web.get("/configuracoes/layout")
     assert page.status_code == 200
     for nome in ("Claro", "Caixa", "Forte", "Listrado", "Bolhas", "Onda", "Pasta"):

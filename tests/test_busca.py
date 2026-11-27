@@ -11,7 +11,7 @@ def web():
     from mooduo.web.app import app
 
     with TestClient(app) as c:
-        c.post("/login", data={"login": "admin", "senha": "mooduo"})
+        c.post("/login", data={"login": "admin", "senha": "19980618"})
         yield c
 
 

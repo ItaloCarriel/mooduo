@@ -157,12 +157,12 @@ def test_endpoints_exigem_login_e_devolvem_json(web, http):
 
 
 def test_formularios_tem_os_widgets(web):
-    web.post("/login", data={"login": "admin", "senha": "mooduo"})
+    web.post("/login", data={"login": "admin", "senha": "19980618"})
     emp = web.get("/configuracoes/empresas/novo").text
     assert 'data-lookup="cnpj"' in emp and 'data-lookup="cep"' in emp and 'data-lookup-focus="numero"' in emp
     assert "data-lookup-status" in emp and "Buscar dados na Receita" in emp
     pj = web.get("/clientes/novo?tipo=juridica").text                 # cliente pessoa jurídica: CNPJ e CEP
-    assert 'data-lookup="cnpj"' in pj and 'data-lookup-map="municipio:cidade,uf:estado' in pj
+    assert 'data-lookup="cnpj"' in pj and 'data-lookup-map="municipio:cidade_id,uf:estado' in pj
     assert 'data-lookup="cep"' in pj
     pf = web.get("/clientes/novo?tipo=fisica").text                   # pessoa física: CPF sem Receita, CEP sim
     assert 'data-lookup="cnpj"' not in pf and 'data-lookup="cep"' in pf and 'name="cpf"' in pf

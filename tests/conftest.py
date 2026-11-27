@@ -56,6 +56,35 @@ from mooduo import db  # noqa: E402
 from mooduo.config import settings  # noqa: E402
 
 
+def _csrf_como_o_navegador() -> None:
+    """O TestClient faz o que o /static/csrf.js faz no navegador: todo POST/PUT/PATCH/DELETE leva o cabeçalho
+    X-CSRF-Token com o valor do cookie mooduo_csrf. Testes de CSRF desligam com ``client.sem_csrf_auto = True``."""
+    from starlette.testclient import TestClient
+
+    if getattr(TestClient, "_mooduo_csrf", False):
+        return
+    original = TestClient.request
+
+    def request(self, method, url, *args, **kwargs):
+        if method.upper() not in ("GET", "HEAD", "OPTIONS") and not getattr(self, "sem_csrf_auto", False):
+            try:
+                token = self.cookies.get("mooduo_csrf")
+            except Exception:  # noqa: BLE001 — cookie repetido em domínios diferentes: segue sem cabeçalho
+                token = None
+            if token:
+                headers = dict(kwargs.get("headers") or {})
+                if not any(k.lower() == "x-csrf-token" for k in headers):
+                    headers["X-CSRF-Token"] = token
+                kwargs["headers"] = headers
+        return original(self, method, url, *args, **kwargs)
+
+    TestClient.request = request
+    TestClient._mooduo_csrf = True
+
+
+_csrf_como_o_navegador()
+
+
 def _drop(name: str) -> None:
     with psycopg.connect(ADMIN_URL, autocommit=True) as c:
         c.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name)))

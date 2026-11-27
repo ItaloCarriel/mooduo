@@ -196,7 +196,7 @@ def test_telas_de_empresas_e_usuarios(web, companies):
     assert "Só administradores podem gerenciar empresas" in r.text
     assert "Só administradores" in web.post("/configuracoes/usuarios", data={"nome": "X"}).text
 
-    web.post("/login", data={"login": "admin", "senha": "mooduo"})
+    web.post("/login", data={"login": "admin", "senha": "19980618"})
     cfg = web.get("/configuracoes").text
     assert "próxima versão" not in cfg and 'href="/configuracoes/usuarios"' in cfg and "Gerenciar empresas" in cfg
     assert "Configurações Gerais" in cfg                                  # menu do app
@@ -241,11 +241,11 @@ def test_telas_de_empresas_e_usuarios(web, companies):
     web.post("/login", data={"login": "eva.web", "senha": "segredo1"})
     home = web.get("/").text
     assert "Empresa W · Filial Web" in home and "Cantina" not in home and "Gerenciar empresas" not in home
-    web.post("/login", data={"login": "admin", "senha": "mooduo"})
+    web.post("/login", data={"login": "admin", "senha": "19980618"})
     # o admin não tira o próprio acesso
     admin_id = re.search(r"/configuracoes/usuarios/([0-9a-f-]{36})\">Administrador",
                          web.get("/configuracoes/usuarios").text).group(1)
-    r = web.post(f"/configuracoes/usuarios/{admin_id}", data={"nome": "Administrador do Grupo", "login": "admin",
+    r = web.post(f"/configuracoes/usuarios/{admin_id}", data={"nome": "Administrador", "login": "admin",
                                                               "company_ids": [str(c) for c in companies.values()],
                                                               "company_id": str(companies["A"]), "ativo": "1"})
     assert "seu próprio acesso de administrador" in r.text
@@ -262,7 +262,7 @@ def test_telas_de_empresas_e_usuarios(web, companies):
 
 
 def test_configuracoes_da_filial_mostram_heranca(web, companies):
-    web.post("/login", data={"login": "admin", "senha": "mooduo"})
+    web.post("/login", data={"login": "admin", "senha": "19980618"})
     web.post("/empresa", data={"company_id": str(companies["A"])})
     web.post("/configuracoes", data={"__keys": ["catalogo.unidade_padrao"], "catalogo.unidade_padrao": "pct"})
     try:

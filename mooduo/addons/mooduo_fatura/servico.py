@@ -461,6 +461,51 @@ def conta_padrao_da_diferenca(env, receber: bool, a_mais: bool):
     return conta or None
 
 
+def _pct_da_config(env, chave: str) -> Decimal:
+    from mooduo.addons.mooduo_settings.models import get_value
+
+    try:
+        return _d(get_value(env, chave))
+    except Exception:  # noqa: BLE001 — sem a configuração (módulo ou chave ausente): nada a cobrar
+        return ZERO
+
+
+def encargos_de_atraso(env, parcela, data=None, saldo=None) -> dict:
+    """Juros e multa de uma parcela a receber vencida, na data (hoje, sem data). A regra é a mesma em qualquer tela
+    (Financeiro ou caixa): a parcela pode ter a própria multa e os próprios juros; vazio vale a configuração da empresa
+    (Configurações › Financeiro › Juros e multa por atraso). Multa uma vez sobre o saldo; juros simples ao mês,
+    proporcionais aos dias de atraso (mês de 30 dias); a carência adia os dois.
+
+    Devolve ``{"dias", "multa_pct", "juros_mes_pct", "multa", "juros", "total"}`` (valores em reais, 2 casas)."""
+    hoje = data or _hoje(env)
+    saldo = _d(parcela.saldo if saldo is None else saldo)
+    multa_pct = _d(parcela.multa_pct) if getattr(parcela, "multa_pct", None) is not None \
+        else _pct_da_config(env, "financeiro.multa_atraso")
+    juros_pct = _d(parcela.juros_mes_pct) if getattr(parcela, "juros_mes_pct", None) is not None \
+        else _pct_da_config(env, "financeiro.juros_mora_mes")
+    venc = parcela.vencimento
+    dias = (hoje - venc).days if venc and hoje > venc else 0
+    carencia = int(_pct_da_config(env, "financeiro.carencia_atraso"))
+    zero = {"dias": dias, "multa_pct": multa_pct, "juros_mes_pct": juros_pct, "multa": ZERO, "juros": ZERO,
+            "total": ZERO}
+    if dias <= 0 or dias <= carencia or saldo <= 0 or parcela.situacao != "aberta":
+        return zero
+    multa = (saldo * multa_pct / Decimal("100")).quantize(CENT, ROUND_HALF_UP)
+    juros = (saldo * juros_pct / Decimal("100") / Decimal("30") * dias).quantize(CENT, ROUND_HALF_UP)
+    return {**zero, "multa": multa, "juros": juros, "total": multa + juros}
+
+
+def conta_da_multa_recebida(env):
+    """Conta da multa por atraso recebida: a da regra ``multa_recebida`` (multa ativa); sem ela, a dos juros."""
+    try:
+        from mooduo.addons.mooduo_financeiro import regras_contabeis as R
+
+        conta = R.conta_da_regra(env, "multa_recebida", "credito")
+    except Exception:  # noqa: BLE001
+        conta = None
+    return conta or conta_padrao_da_diferenca(env, True, True)
+
+
 def boleto_da_parcela(env, parcela_id) -> dict:
     """Código de barras e nome do PDF do boleto da parcela (o arquivo só é lido no download)."""
     if not parcela_id:
@@ -492,13 +537,18 @@ def salvar_boleto(env, parcela_id, codigo=None, arquivo=None, nome=None) -> None
             env["fin.parcela_boleto"].create({"parcela_id": parcela_id, **dados})
 
 
-def pagar_ou_receber(env, linha_id, diario_id, data=None, valor=None, diferenca="aberto", conta_diferenca_id=None):
+def pagar_ou_receber(env, linha_id, diario_id, data=None, valor=None, diferenca="aberto", conta_diferenca_id=None,
+                     encargos: dict | None = None):
     """Baixa a linha a pagar ou a receber da fatura com um diário de banco ou caixa, como no Odoo:
     lança no diário a conta do banco contra a conta do parceiro e desconta do saldo da parcela.
 
     Sem `valor`, baixa o residual inteiro. Com valor menor, a parcela fica aberta com o que sobrou
     (`diferenca="aberto"`) ou é baixada por inteiro e a diferença vai para uma conta (`diferenca="baixar"`, desconto).
-    Valor maior que o residual é juros, multa ou acréscimo: a diferença vai para a conta de despesa escolhida."""
+    Valor maior que o residual é juros, multa ou acréscimo: a diferença vai para a conta de despesa escolhida.
+
+    ``encargos = {"juros": x, "multa": y}`` (só no a receber): além do ``valor`` que sai do saldo da parcela, entram
+    juros e multa por atraso, cada um na sua conta de receita (juros recebidos e multa recebida). O dinheiro que entra
+    no banco ou no caixa é ``valor + juros + multa``. O estorno do pagamento desfaz tudo junto."""
     # Trava a linha até o fim da transação: duas baixas simultâneas da mesma parcela entram em fila, e a segunda
     # lê o residual já descontado pela primeira (sem isso as duas liam o mesmo saldo e o dinheiro entrava em dobro).
     env.conn.execute("SELECT 1 FROM fin_movimento_linha WHERE id = %s FOR UPDATE", (linha_id,))
@@ -514,6 +564,14 @@ def pagar_ou_receber(env, linha_id, diario_id, data=None, valor=None, diferenca=
     valor = _d(valor) if valor not in (None, "") else residual
     if valor <= 0:
         raise FaturaErro("Informe um valor maior que zero.")
+    juros = _d((encargos or {}).get("juros"))
+    multa = _d((encargos or {}).get("multa"))
+    if juros < 0 or multa < 0:
+        raise FaturaErro("Juros e multa não podem ser negativos.")
+    if (juros or multa) and acao_da_linha(mov.tipo, ln) != "receber":
+        raise FaturaErro("Juros e multa por atraso separados só no recebimento de cliente.")
+    if (juros or multa) and valor > residual:
+        raise FaturaErro("Com juros e multa separados, o valor do título não pode passar do saldo.")
     # o que sai do saldo da parcela (aplicado) e o que sobra para a conta da diferença
     if valor > residual or (valor < residual and diferenca == "baixar"):
         receber_ = acao_da_linha(mov.tipo, ln) == "receber"
@@ -538,15 +596,29 @@ def pagar_ou_receber(env, linha_id, diario_id, data=None, valor=None, diferenca=
     banco = env["fin.conta"].browse([conta_id])
     receber = acao_da_linha(mov.tipo, ln) == "receber"
     nome = mov.nome or ""
+    encargos_linhas = []
+    if juros:
+        conta_j = conta_padrao_da_diferenca(env, True, True)
+        if not conta_j:
+            raise FaturaErro("Defina a conta de juros recebidos em Configurações › Financeiro.")
+        encargos_linhas.append({"tipo_linha": "lancamento", "conta_id": conta_j.id, "parceiro_id": ln.parceiro_id,
+                                "nome": "Juros por atraso — " + nome, "debito": ZERO, "credito": juros})
+    if multa:
+        conta_m = conta_da_multa_recebida(env)
+        if not conta_m:
+            raise FaturaErro("Defina a conta da multa recebida (regra contábil multa_recebida).")
+        encargos_linhas.append({"tipo_linha": "lancamento", "conta_id": conta_m.id, "parceiro_id": ln.parceiro_id,
+                                "nome": "Multa por atraso — " + nome, "debito": ZERO, "credito": multa})
+    entra = valor + juros + multa                          # o que entra no banco ou no caixa
     pag = env["fin.movimento"].create({
         "tipo": "lancamento", "parceiro_id": ln.parceiro_id, "data": data or _hoje(env), "diario_id": dia.id,
-        "origem": nome, "ref": f"{'Recebimento' if receber else 'Pagamento'} — {nome}", "valor_total": valor,
+        "origem": nome, "ref": f"{'Recebimento' if receber else 'Pagamento'} — {nome}", "valor_total": entra,
     })
     parceiro = {"tipo_linha": "lancamento", "conta_id": ln.conta_id, "parceiro_id": ln.parceiro_id,
                 "nome": ln.nome, "debito": ZERO if receber else aplicado, "credito": aplicado if receber else ZERO}
     bancaria = {"tipo_linha": "lancamento", "conta_id": banco.id, "parceiro_id": ln.parceiro_id,
-                "nome": dia.nome, "debito": valor if receber else ZERO, "credito": ZERO if receber else valor}
-    novas = [bancaria, parceiro] if receber else [parceiro, bancaria]
+                "nome": dia.nome, "debito": entra if receber else ZERO, "credito": ZERO if receber else valor}
+    novas = [bancaria, parceiro, *encargos_linhas] if receber else [parceiro, bancaria]
     if conta_dif and dif:
         # pagar: acréscimo é débito de despesa e desconto é crédito; receber: o contrário
         no_debito = (dif > 0) != receber

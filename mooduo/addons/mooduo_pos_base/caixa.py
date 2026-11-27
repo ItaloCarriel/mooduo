@@ -91,6 +91,14 @@ def _registrar_campos() -> None:
         MovimentoCaixa._add_field("baixa_id", fields.Many2one(
             "fin.movimento", "Baixa no financeiro", check_company=True,
             help="Lançamento de recebimento que este movimento gerou no Financeiro."))
+    if "taxa_servico" not in MovimentoCaixa._fields:
+        MovimentoCaixa._add_field("taxa_servico", fields.Monetary(
+            "Taxa de serviço", default=0, help="Parte do pagamento da comanda que é taxa de serviço (fora da fatura)."))
+        MovimentoCaixa._add_field("juros", fields.Monetary("Juros por atraso", default=0))
+        MovimentoCaixa._add_field("multa", fields.Monetary("Multa por atraso", default=0))
+        MovimentoCaixa._add_field("desconto_encargos", fields.Monetary(
+            "Juros e multa dispensados", default=0,
+            help="Quanto dos juros e da multa calculados o caixa deixou de cobrar (desconto ou isenção)."))
 
 
 _registrar_campos()
@@ -297,14 +305,18 @@ def _conta_contrapartida(env, parcela):
     return mov, (ligada or (linhas[0] if linhas else None))
 
 
-def titulos_em_aberto(env, q: str = "", limit: int = 50) -> list[dict]:
+def titulos_em_aberto(env, q: str = "", limit: int = 50, fatura_id=None) -> list[dict]:
     """Parcelas a receber em aberto (faturas de cliente lançadas), as mais vencidas primeiro. ``q`` busca pelo nome
-    do cliente, pelo CPF/CNPJ ou pelo número da fatura."""
+    do cliente, pelo CPF/CNPJ ou pelo número da fatura; ``fatura_id`` mostra só as parcelas de uma fatura (a da OS).
+    Parcela vencida já traz os juros e a multa calculados pelo Financeiro."""
     from mooduo.addons.mooduo_fatura import servico as F
 
     termo = _texto(q).lower()
     digitos = "".join(c for c in termo if c.isdigit())
-    parcelas = env["fin.parcela"].search(Filter.eq("situacao", "aberta"), order="vencimento", limit=5000)
+    filtro = Filter.eq("situacao", "aberta")
+    if fatura_id:
+        filtro = Filter.and_(filtro, Filter.eq("movimento_id", _id(fatura_id)))
+    parcelas = env["fin.parcela"].search(filtro, order="vencimento", limit=5000)
     faturas: dict = {}
     saida = []
     for p in parcelas:
@@ -323,9 +335,12 @@ def titulos_em_aberto(env, q: str = "", limit: int = 50) -> list[dict]:
         if termo and not (termo in nome.lower() or termo in (mov.nome or "").lower()
                           or (digitos and digitos in "".join(c for c in doc if c.isdigit()))):
             continue
+        enc = F.encargos_de_atraso(env, p)
         saida.append({"parcela_id": str(p.id), "fatura": mov.nome or "", "fatura_id": str(mov.id), "cliente": nome,
                       "numero": p.numero or 1, "vencimento": p.vencimento, "saldo": saldo,
-                      "vencida": bool(p.vencimento and p.vencimento < F._hoje(env))})
+                      "vencida": bool(p.vencimento and p.vencimento < F._hoje(env)),
+                      "dias_atraso": enc["dias"], "juros": enc["juros"], "multa": enc["multa"],
+                      "total": saldo + enc["total"]})
         if len(saida) >= limit:
             break
     return saida
@@ -348,11 +363,39 @@ def diario_da_forma(env, forma):
     return env["fin.diario"].create({"codigo": codigo, "nome": nome, "tipo": "caixa", "conta_padrao_id": conta.id})
 
 
-def receber_titulo(env, sessao_id, parcela_id, forma_id, valor=None, usuario_id=None, chave: str | None = None):
+def pode_dispensar_encargos(env) -> bool:
+    """Desconto ou isenção de juros e multa: administrador do sistema, do PDV ou do Financeiro."""
+    from mooduo.addons.mooduo_core.models import is_admin
+
+    if is_admin(env):
+        return True
+    try:
+        return env.acesso.tem_grupo("pdv", "Administrador") or env.acesso.tem_grupo("financeiro", "Administrador")
+    except Exception:  # noqa: BLE001 — banco sem as tabelas de acesso
+        return False
+
+
+def _encargo(informado, calculado: Decimal, rotulo: str) -> Decimal:
+    if informado in (None, ""):
+        return calculado
+    v = _dinheiro(informado)
+    if v < 0:
+        raise CaixaErro(f"{rotulo} não pode ser negativo.")
+    if v > calculado:
+        raise CaixaErro(f"{rotulo} passa do calculado (R$ {calculado}). O caixa só cobra o que o Financeiro calcula.")
+    return v
+
+
+def receber_titulo(env, sessao_id, parcela_id, forma_id, valor=None, usuario_id=None, chave: str | None = None,
+                   juros=None, multa=None):
     """Recebe no caixa a parcela de um título a receber (crediário, boleto, OS, pacote, fatura).
 
     Baixa a parcela pelo Financeiro (lança a conta da forma contra Clientes) e registra o movimento ``recebimento`` na
-    sessão (entra na conferência da forma). ``chave`` evita receber duas vezes com clique duplo ou reenvio."""
+    sessão (entra na conferência da forma). ``chave`` evita receber duas vezes com clique duplo ou reenvio.
+
+    Título vencido: juros e multa vêm do Financeiro (``encargos_de_atraso``) sobre o valor recebido agora. ``juros`` e
+    ``multa`` informados menores que o calculado são desconto ou isenção e pedem permissão
+    (``pode_dispensar_encargos``). O movimento do caixa é o principal mais os encargos cobrados."""
     from mooduo.addons.mooduo_fatura import servico as F
 
     chave = _texto(chave) or None
@@ -383,20 +426,35 @@ def receber_titulo(env, sessao_id, parcela_id, forma_id, valor=None, usuario_id=
     if valor <= 0:
         raise CaixaErro("Informe um valor maior que zero.")
     if valor > saldo:
-        raise CaixaErro(f"O valor passa do saldo da parcela (R$ {saldo}). Juros e multa se lançam no Financeiro.")
+        raise CaixaErro(f"O valor passa do saldo da parcela (R$ {saldo}). Juros e multa entram nos campos próprios.")
+    calc = F.encargos_de_atraso(env, parcela, saldo=valor)
+    v_juros = _encargo(juros, calc["juros"], "Juros")
+    v_multa = _encargo(multa, calc["multa"], "Multa")
+    dispensado = calc["total"] - v_juros - v_multa
+    if dispensado > 0 and not pode_dispensar_encargos(env):
+        raise CaixaErro("Desconto ou isenção de juros e multa só com permissão de administrador do PDV ou do "
+                        "Financeiro. Cobre o valor calculado ou chame o gerente.")
     diario = diario_da_forma(env, forma)
     if not linha.parcela_id:
         linha.write({"parcela_id": parcela.id})          # a baixa parcial desconta desta parcela
-    pag = F.pagar_ou_receber(env, linha.id, diario.id, valor=valor)
+    pag = F.pagar_ou_receber(env, linha.id, diario.id, valor=valor, encargos={"juros": v_juros, "multa": v_multa})
     parceiro = env["core.parceiro"].browse([mov.parceiro_id]) if mov.parceiro_id else None
     texto = f"Recebimento {mov.nome or ''} parcela {parcela.numero or 1}" + (
         f" — {parceiro.display_name}" if parceiro else "")
+    if v_juros or v_multa:
+        texto += f" (juros R$ {v_juros}, multa R$ {v_multa})"
+    if dispensado > 0:
+        texto += f" — dispensado R$ {dispensado}"
+    total = valor + v_juros + v_multa
     rec = env["fin.movimento_caixa"].create({
-        "sessao_id": sessao.id, "tipo": "recebimento", "valor": valor, "forma_id": forma.id, "usuario_id": usuario_id,
+        "sessao_id": sessao.id, "tipo": "recebimento", "valor": total, "forma_id": forma.id, "usuario_id": usuario_id,
         "origem_modelo": "fin.parcela", "origem_id": parcela.id, "motivo": texto[:250], "chave": chave,
-        "baixa_id": pag.id if pag else None})
+        "baixa_id": pag.id if pag else None, "juros": v_juros, "multa": v_multa,
+        "desconto_encargos": max(dispensado, ZERO)})
     _log(env, "recebimento", sessao.id, usuario_id,
-         {"valor": str(valor), "parcela": str(parcela.id), "fatura": mov.nome or "", "forma": forma.nome})
+         {"valor": str(total), "principal": str(valor), "juros": str(v_juros), "multa": str(v_multa),
+          "dispensado": str(max(dispensado, ZERO)), "parcela": str(parcela.id), "fatura": mov.nome or "",
+          "forma": forma.nome})
     return rec
 
 
@@ -528,6 +586,18 @@ def relatorio(env, sessao_id) -> dict:
     for m in movimentos:
         if m["id"] in origem_estorno:
             m["estornavel"] = False
+    # o que é taxa de serviço (comandas) e juros/multa (recebimentos), sem o que foi estornado
+    taxa = juros = multa = dispensado = ZERO
+    for m in env["fin.movimento_caixa"].search(Filter.eq("sessao_id", sessao.id), limit=20000):
+        if m.tipo == "venda":
+            taxa += _dinheiro(m.taxa_servico)
+        elif m.tipo == "recebimento" and str(m.id) not in origem_estorno:
+            juros += _dinheiro(m.juros)
+            multa += _dinheiro(m.multa)
+            dispensado += _dinheiro(m.desconto_encargos)
+    totais["taxa_servico"] = taxa
+    totais["venda_sem_taxa"] = totais["venda"] - taxa
+    totais["juros"], totais["multa"], totais["encargos_dispensados"] = juros, multa, dispensado
     if sessao.estado == "fechada":
         conferencia = []
         for c in env["fin.sessao_forma"].search(Filter.eq("sessao_id", sessao.id), limit=500):
@@ -573,6 +643,49 @@ def painel(env) -> list[dict]:
                       "aberta_por": _usuario(env, s.aberta_por) if s else "",
                       "gaveta": dinheiro_na_gaveta(env, s.id) if s else None})
     return saida
+
+
+# ------------------------------------------------------------------ atalho "Receber no caixa" (ordem de serviço)
+TIPOS_DO_ATALHO = ("balcao", "recebimento")
+
+
+def sessao_para_receber(env, usuario_id=None):
+    """Turno aberto onde o usuário recebe títulos: o caixa de balcão ou de recebimento que ele abriu; sem usuário (ou
+    se ele não abriu nenhum), ``None``. Caixa de PDV e de comandas não entram."""
+    if not usuario_id:
+        return None
+    abertas = list(env["fin.sessao_caixa"].search(Filter.and_(Filter.eq("estado", "aberta"),
+                                                              Filter.eq("aberta_por", usuario_id)),
+                                                  order="aberta_em desc", limit=50))
+    for s in abertas:
+        caixa = env["fin.caixa"].browse([s.caixa_id])
+        if caixa and caixa.ativo and tipo_do_caixa(caixa) in TIPOS_DO_ATALHO:
+            return s
+    return None
+
+
+def receber_ordem(env, ordem_id, usuario_id=None, lancar: bool = False) -> dict:
+    """O que o atalho da OS precisa: o turno do usuário, a fatura da OS (``lancar=True`` lança o recebimento da OS
+    aberta pelo mesmo caminho do botão Receber) e as parcelas em aberto dela.
+
+    ``{"sessao": turno ou None, "ordem": OS, "fatura_id": id ou None, "titulos": [...], "valor_os": total}``."""
+    ordem = env["svc.ordem"].browse([_id(ordem_id)]) if "svc.ordem" in env else None
+    if not ordem:
+        raise CaixaErro("Ordem de serviço não encontrada nesta empresa.")
+    sessao = sessao_para_receber(env, usuario_id)
+    if lancar and not ordem.movimento_id:
+        if sessao is None:
+            raise CaixaErro("Abra um caixa de balcão ou de recebimento antes de receber a OS.")
+        if ordem.estado != "aberta":
+            raise CaixaErro("Só a OS aberta lança o recebimento.")
+        from mooduo.addons.mooduo_service import servico as SV
+
+        SV.receber(env, ordem)
+        ordem = env["svc.ordem"].browse([ordem.id])
+    fatura_id = ordem.movimento_id
+    titulos = titulos_em_aberto(env, fatura_id=fatura_id, limit=200) if fatura_id else []
+    return {"sessao": sessao, "ordem": ordem, "fatura_id": fatura_id, "titulos": titulos,
+            "valor_os": _dinheiro(getattr(ordem, "total", 0))}
 
 
 # ------------------------------------------------------------------ comandas do restaurante
@@ -641,6 +754,56 @@ def baixar_comanda_faturada(env, comanda) -> int:
     return feitos
 
 
+def taxa_por_pagamento(env, comanda) -> list[tuple]:
+    """[(movimento do caixa, parte que é taxa)] dos pagamentos da comanda que passaram pelo caixa. O consumo é pago
+    primeiro (na ordem dos pagamentos, como a baixa da fatura); o que passa do consumo, até a taxa, é a taxa."""
+    from mooduo.addons.mooduo_pos_restaurant.conta import conta
+
+    c = conta(env, comanda.id)
+    taxa = _dinheiro(c["taxa"])
+    if taxa <= 0:
+        return []
+    pags = [p.id for p in env["rest.pagamento"].search(Filter.eq("comanda_id", comanda.id), limit=500)]
+    if not pags:
+        return []
+    movs = sorted(env["fin.movimento_caixa"].search(Filter.and_(Filter.eq("origem_modelo", "rest.pagamento"),
+                                                                Filter.in_("origem_id", pags),
+                                                                Filter.eq("tipo", "venda")), limit=500),
+                  key=lambda m: (str(m.criado_em or ""), str(m.id)))
+    consumo = _dinheiro(c["subtotal"])
+    saida, resta_taxa = [], taxa
+    for m in movs:
+        valor = _dinheiro(m.valor)
+        usa = min(valor, consumo)
+        consumo -= usa
+        parte = min(valor - usa, resta_taxa)
+        if parte > 0:
+            saida.append((m, parte))
+            resta_taxa -= parte
+    return saida
+
+
+def registrar_taxa_servico(env, comanda):
+    """Comanda fechada: marca nos movimentos do caixa a parte que é taxa de serviço (o relatório do turno separa da
+    venda) e lança a receita da taxa (``auto:taxa_servico_comanda:<comanda>``, uma vez). Devolve o lançamento."""
+    if (comanda.estado or "") != "fechada":
+        return None
+    partes = taxa_por_pagamento(env, comanda)
+    if not partes:
+        return None
+    from mooduo.addons.mooduo_financeiro import lancamentos_auto as L
+
+    por_tipo: dict = {}
+    for m, parte in partes:
+        if _dinheiro(m.taxa_servico) != parte:
+            m.write({"taxa_servico": parte})
+        forma = env["pgto.forma"].browse([m.forma_id]) if m.forma_id else None
+        tipo = (forma.tipo if forma else None) or "dinheiro"
+        por_tipo[tipo] = por_tipo.get(tipo, ZERO) + parte
+    return L.lancar_taxa_servico(env, comanda.id, sorted(por_tipo.items()),
+                                 nome=f"Taxa de serviço — comanda {comanda.nome}")
+
+
 def _gancho(records, action) -> None:
     nome = getattr(records, "_name", "")
     if nome not in ("rest.pagamento", "rest.comanda") or not records:
@@ -651,8 +814,10 @@ def _gancho(records, action) -> None:
             with env.conn.transaction():                # o restaurante não pode travar por causa do caixa
                 if nome == "rest.pagamento":
                     registrar_pagamento_comanda(env, rec)
-                elif rec.movimento_id:
-                    baixar_comanda_faturada(env, rec)
+                else:
+                    if rec.movimento_id:
+                        baixar_comanda_faturada(env, rec)
+                    registrar_taxa_servico(env, rec)
         except Exception:  # noqa: BLE001
             log.warning("caixa: %s %s não entrou no caixa de comandas", nome, rec.id, exc_info=True)
 

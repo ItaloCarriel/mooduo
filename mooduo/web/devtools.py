@@ -71,7 +71,10 @@ def contexto(model: str, *, rec=None, view=None, vtype: str | None = None, exts=
     if conn is not None and model in registry:
         from .. import views as V
 
-        _root, sv, se = V.resolve(conn, model, "search")
+        try:
+            _root, sv, se = V.resolve(conn, model, "search")
+        except Exception:  # noqa: BLE001 — modelo sem visão de busca: o menu oferece "Criar filtros da busca"
+            sv, se = None, []
         search_chain = _chain(sv, se)
     out = {"model": model, "label": (cls._description if cls else "") or model, "table": getattr(cls, "_table", ""),
            "vtype": vtype, "view": getattr(view, "xml_id", None), "view_source": getattr(view, "source", None),

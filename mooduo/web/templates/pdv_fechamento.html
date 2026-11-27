@@ -1,42 +1,89 @@
 {% extends "base.html" %}
-{% block title %}Fechamento · {{ caixa_nome }}<script>
-  document.querySelectorAll('[data-confirm]').forEach(function (b) {
-    b.addEventListener('click', function (e) { if (!window.confirm(b.dataset.confirm)) { e.preventDefault(); } });
-  });
-</script>
-{% endblock %}
+{% block title %}Fechamento · {{ caixa_nome }}{% endblock %}
 {% block content %}
+<link rel="stylesheet" href="/static/pdv_fechamento.css">
+{% set total_sistema = linhas|sum(attribute='valor_sistema') %}
+{% set outras = formas|rejectattr('id', 'in', ja)|list %}
 <div class="o-control-panel">
   <div class="o-cp-left">{{ ui.breadcrumbs([('PDV Varejo', '/pdv'), (caixa_nome, '/pdv/caixa/' ~ caixa_id), ('Fechamento', None)]) }}</div>
 </div>
-<div class="o-content">
-  <form method="post" action="/pdv/caixa/{{ caixa_id }}/fechar" class="o-form-sheet">
-    <h2>Fechar caixa por forma de pagamento</h2>
-    <p class="o-muted">Conte cada forma e informe o valor contado. A diferença fica registrada na sessão.</p>
-    {% if linhas %}
-    <table class="o-list">
-      <thead><tr><th>Forma</th><th>Sistema</th><th>Contado (R$)</th></tr></thead>
-      <tbody>
-      {% for l in linhas %}
-        <tr>
-          <td><b>{{ l.nome }}</b></td>
-          <td class="num">{{ l.valor_sistema|brl }}</td>
-          <td><input name="contado_{{ l.forma_id }}" value="{{ '%.2f' % l.valor_sistema|float }}" inputmode="decimal" class="num" aria-label="Contado em {{ l.nome }}"></td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-    {% else %}
-    <p class="o-muted">Nenhum movimento nesta sessão ainda. Informe o que existe em cada forma.</p>
-    {% endif %}
-    <h3>Outras formas</h3>
-    <p class="o-muted">Se entrou dinheiro em uma forma sem venda nesta sessão, conte aqui.</p>
-    {% for f in formas if f.id not in ja %}
-    <label class="o-field">{{ f.nome }}<input name="contado_{{ f.id }}" value="0" inputmode="decimal" class="num"></label>
-    {% endfor %}
-    <div class="o-modal-acoes">
-      <a class="o-btn o-btn-secondary" href="/pdv/caixa/{{ caixa_id }}">Voltar ao caixa</a>
-      <button class="o-btn o-btn-primary" type="submit" data-confirm="Fechar o caixa? Depois disso a sessão não recebe mais vendas.">Fechar caixa</button>
+<div class="pf" data-pf>
+  <header class="pf-topo">
+    <div class="pf-topo-texto">
+      <span class="pf-topo-rotulo">Fechamento de caixa</span>
+      <b>{{ caixa_nome }}</b>
+    </div>
+    <a class="pf-fechar" href="/pdv/caixa/{{ caixa_id }}" title="Voltar ao caixa" aria-label="Voltar ao caixa">✕</a>
+  </header>
+
+  <form method="post" action="/pdv/caixa/{{ caixa_id }}/fechar" class="pf-form">
+    <div class="pf-corpo">
+      <section class="pf-card pf-contagem" aria-labelledby="pf-titulo">
+        <div class="pf-cab">
+          <h2 id="pf-titulo">Fechar caixa por forma de pagamento</h2>
+          <p class="pf-ajuda">Conte cada forma e informe o valor contado. A diferença fica registrada na sessão.</p>
+        </div>
+
+        {% if linhas %}
+        <div class="pf-tabela-wrap">
+          <table class="o-list pf-tabela">
+            <thead>
+              <tr><th>Forma</th><th class="num">Sistema</th><th class="num">Contado (R$)</th><th class="num">Diferença</th></tr>
+            </thead>
+            <tbody>
+            {% for l in linhas %}
+              <tr data-pf-linha data-sistema="{{ '%.2f' % l.valor_sistema|float }}">
+                <td class="pf-forma">{{ l.nome }}</td>
+                <td class="num pf-sistema">{{ l.valor_sistema|brl }}</td>
+                <td class="num">
+                  <input name="contado_{{ l.forma_id }}" value="{{ '%.2f' % l.valor_sistema|float }}" inputmode="decimal"
+                         class="num pf-input" autocomplete="off" aria-label="Contado em {{ l.nome }}">
+                </td>
+                <td class="num"><span class="pf-dif" data-pf-dif>R$ 0,00</span></td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        <p class="pf-vazio">Nenhum movimento nesta sessão ainda. Informe o que existe em cada forma.</p>
+        {% endif %}
+
+        {% if outras %}
+        <div class="pf-outras">
+          <h3>Outras formas</h3>
+          <p class="pf-ajuda">Se entrou dinheiro em uma forma sem venda nesta sessão, conte aqui.</p>
+          <div class="pf-outras-grade">
+            {% for f in outras %}
+            <label class="o-field pf-outra" data-pf-linha data-sistema="0">
+              <span class="pf-outra-nome">{{ f.nome }}</span>
+              <input name="contado_{{ f.id }}" value="0" inputmode="decimal" class="num pf-input" autocomplete="off">
+              <span class="pf-dif pf-dif-mini" data-pf-dif>R$ 0,00</span>
+            </label>
+            {% endfor %}
+          </div>
+        </div>
+        {% endif %}
+      </section>
+
+      <aside class="pf-card pf-resumo" aria-label="Resumo do fechamento">
+        <h3 class="pf-resumo-titulo">Resumo</h3>
+        <dl class="pf-numeros">
+          <div><dt>Total do sistema</dt><dd data-pf-total-sistema>{{ total_sistema|brl }}</dd></div>
+          <div><dt>Total contado</dt><dd data-pf-total-contado>{{ total_sistema|brl }}</dd></div>
+        </dl>
+        <div class="pf-diferenca" data-pf-total-dif-box role="status" aria-live="polite">
+          <span class="pf-diferenca-rotulo">Diferença geral</span>
+          <b data-pf-total-dif>R$ 0,00</b>
+          <span class="pf-diferenca-texto" data-pf-total-dif-texto>Caixa conferido, sem diferença.</span>
+        </div>
+        <p class="pf-ajuda">Depois de fechar, a sessão não recebe mais vendas.</p>
+      </aside>
+    </div>
+
+    <div class="pf-acoes">
+      <a class="o-btn o-btn-secondary pf-acao" href="/pdv/caixa/{{ caixa_id }}">Voltar ao caixa</a>
+      <button class="o-btn o-btn-primary pf-acao pf-acao-ok" type="submit" data-confirm="Fechar o caixa? Depois disso a sessão não recebe mais vendas.">Fechar caixa</button>
     </div>
   </form>
 </div>
@@ -44,5 +91,51 @@
   document.querySelectorAll('[data-confirm]').forEach(function (b) {
     b.addEventListener('click', function (e) { if (!window.confirm(b.dataset.confirm)) { e.preventDefault(); } });
   });
+  /* Só exibição: calcula diferença por forma e total enquanto o operador digita. O servidor recalcula ao fechar. */
+  (function () {
+    var raiz = document.querySelector('[data-pf]');
+    if (!raiz) { return; }
+    var fmt = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+    function numero(texto) {
+      var s = String(texto == null ? '' : texto).replace(/R\$/g, '').replace(/\s/g, '');
+      if (s.indexOf(',') >= 0) { s = s.replace(/\./g, '').replace(',', '.'); }
+      var n = parseFloat(s);
+      return isNaN(n) ? null : n;
+    }
+    function sinal(el, v) {
+      el.classList.toggle('is-falta', v < -0.004);
+      el.classList.toggle('is-sobra', v > 0.004);
+      el.classList.toggle('is-ok', Math.abs(v) <= 0.004);
+    }
+    function texto(v) { return (v > 0.004 ? '+ ' : '') + fmt.format(v); }
+    function atualizar() {
+      var sis = 0, cont = 0, invalido = false;
+      raiz.querySelectorAll('[data-pf-linha]').forEach(function (linha) {
+        var s = parseFloat(linha.dataset.sistema) || 0;
+        var input = linha.querySelector('input');
+        var c = numero(input.value);
+        var dif = linha.querySelector('[data-pf-dif]');
+        input.classList.toggle('is-invalido', c === null && input.value.trim() !== '');
+        if (c === null) { invalido = invalido || input.value.trim() !== ''; c = 0; }
+        var d = Math.round((c - s) * 100) / 100;
+        sis += s; cont += c;
+        if (dif) { dif.textContent = texto(d); sinal(dif, d); }
+      });
+      var total = Math.round((cont - sis) * 100) / 100;
+      raiz.querySelector('[data-pf-total-sistema]').textContent = fmt.format(sis);
+      raiz.querySelector('[data-pf-total-contado]').textContent = fmt.format(cont);
+      raiz.querySelector('[data-pf-total-dif]').textContent = texto(total);
+      sinal(raiz.querySelector('[data-pf-total-dif-box]'), total);
+      raiz.querySelector('[data-pf-total-dif-texto]').textContent = invalido
+        ? 'Há valor que não é número. Use números, como 19,90.'
+        : (total < -0.004 ? 'Falta dinheiro em relação ao sistema.'
+          : (total > 0.004 ? 'Sobra dinheiro em relação ao sistema.' : 'Caixa conferido, sem diferença.'));
+    }
+    raiz.addEventListener('input', function (e) { if (e.target.matches('.pf-input')) { atualizar(); } });
+    raiz.querySelectorAll('.pf-input').forEach(function (i) { i.addEventListener('focus', function () { i.select(); }); });
+    atualizar();
+    var primeiro = raiz.querySelector('.pf-input');
+    if (primeiro) { primeiro.focus(); }
+  })();
 </script>
 {% endblock %}

@@ -1,0 +1,259 @@
+/* Caixa de varejo (PDV) no padrão visual do Mooduo.
+ * Usa os tokens de tokens.css, mooduo.css e apple.css (cores, cantos, sombras, fontes e foco).
+ * As cores e a logo da empresa vêm do layout de documentos: --pc-primaria, --pc-secundaria e --pc-tinta
+ * são definidas inline no HTML (pdv_web._identidade_visual). Sem layout, valem as cores do Mooduo. */
+.pc {
+  --pc-primaria: var(--mooduo-primary);
+  --pc-secundaria: var(--mooduo-secondary);
+  --pc-tinta: var(--mooduo-on-primary);
+  --pc-grafite: #1B1D21;              /* moldura do PDV (Brand Book) */
+  --pc-papel: #F6F5F1;                /* fundo */
+  --pc-fundo: #F6F5F1;
+  --pc-superficie: #FFFFFF;
+  --pc-texto: #1B1D21;
+  --pc-texto-suave: #5B5F66;
+  --pc-borda: #E3E1DA;                /* Linha */
+  --pc-borda-forte: #8C9097;          /* borda de campo */
+  --pc-perigo: #B42318;
+  --pc-sucesso: #14703F;              /* Sincronizado */
+  --pc-sucesso-suave: #E3F2E8;
+  --pc-aviso: #8A5300;                /* Sem internet · operando local */
+  --pc-aviso-suave: #FCEFD6;
+  display: flex; flex-direction: column; height: calc(100vh - var(--o-navbar-h, 48px)); min-height: 560px;
+  background: var(--pc-fundo); color: var(--pc-texto); font-family: Inter, system-ui, "Segoe UI", Roboto, Arial, sans-serif; font-size: var(--fs-body);
+}
+.pc kbd { font-family: var(--mooduo-font-family); font-weight: 600; font-size: 11px; line-height: 1; padding: 2px 5px;
+  border-radius: var(--radius-s); background: var(--pc-fundo); color: var(--pc-texto-suave); border: 1px solid var(--pc-borda); }
+
+/* controle superior: marca, caixa, operador e conexão */
+.pc-topo { display: flex; align-items: center; gap: 16px; padding: 8px 16px; min-height: 56px;
+  background: var(--pc-grafite); color: #fff; border-bottom: 1px solid var(--pc-grafite); }
+.pc-marca { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.pc-logo-img { max-height: 40px; max-width: 180px; object-fit: contain; display: block; }
+.pc-logo { font-family: var(--mooduo-font-heading); font-weight: 600; font-size: var(--fs-title-3); letter-spacing: var(--ls-large);
+  color: var(--pc-primaria); }
+.pc-caixa { display: flex; flex-direction: column; line-height: 1.25; padding-left: 12px; border-left: 1px solid var(--pc-borda); min-width: 0; }
+.pc-caixa b { color: #fff; font-size: var(--fs-headline); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pc-caixa { border-left-color: rgba(255,255,255,.25); }
+.pc-caixa span { font-size: var(--fs-caption); color: #C9CCD1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pc-info { margin-left: auto; display: flex; align-items: center; gap: 12px; color: #C9CCD1; flex-wrap: wrap; justify-content: flex-end; }
+.pc-operador { color: #fff; font-weight: 600; }
+.pc-relogio { font-variant-numeric: tabular-nums; }
+.pc-conexao { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: var(--radius-pill);
+  background: var(--pc-sucesso-suave); color: var(--pc-sucesso); font-weight: 600; font-size: var(--fs-caption); }
+.pc-conexao.pc-off { background: var(--pc-aviso-suave); color: var(--pc-aviso); }
+.pc-bolinha { width: 8px; height: 8px; border-radius: 50%; background: currentColor; display: inline-block; }
+.pc-fechar { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px;
+  border: 1px solid rgba(255,255,255,.35); border-radius: var(--radius-m); color: #fff; text-decoration: none; font-weight: 600; }
+.pc-fechar:hover { background: rgba(255,255,255,.12); }
+
+/* barra de opções: botões do design system */
+.pc-subtopo { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 16px;
+  background: var(--pc-superficie); border-bottom: 1px solid var(--pc-borda); }
+.pc-opcao { text-decoration: none; }
+.pc-opcao[aria-pressed="true"] { background: var(--mooduo-secondary-soft); color: var(--pc-secundaria); border-color: var(--pc-secundaria); }
+.pc-opcao-menu { position: relative; }
+.pc-opcao-menu > summary { list-style: none; }
+.pc-opcao-menu > summary::-webkit-details-marker { display: none; }
+.pc-menu { position: absolute; z-index: 20; min-width: 240px; padding: 6px; margin-top: 4px;
+  background: var(--pc-superficie); color: var(--pc-texto); border: 1px solid var(--pc-borda);
+  border-radius: var(--radius-m); box-shadow: var(--mooduo-shadow-md); }
+.pc-menu-item { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 8px 10px;
+  border-radius: var(--radius-s); cursor: pointer; color: var(--pc-texto); font: inherit; }
+.pc-menu-item:hover { background: var(--pc-fundo); }
+
+/* faixa do último item lido */
+.pc-faixa { padding: 10px 16px; text-align: center; font-family: var(--mooduo-font-heading); font-weight: 600;
+  font-size: var(--fs-title-2); letter-spacing: var(--ls-large); min-height: 1.4em;
+  background: color-mix(in srgb, var(--pc-primaria) 9%, var(--pc-superficie)); color: var(--pc-texto);
+  border-bottom: 1px solid var(--pc-borda); }
+
+/* cartões do design system */
+.pc-card { background: var(--pc-superficie); border: 1px solid var(--pc-borda); border-radius: var(--radius-card);
+  box-shadow: var(--mooduo-shadow-sm); }
+
+/* corpo: produto em destaque, campos e cupom */
+.pc-corpo { display: grid; grid-template-columns: minmax(240px, 30%) minmax(0, 1fr); gap: 16px; padding: 16px; flex: 1; min-height: 0; overflow: auto; }
+.pc-foto { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.pc-destaque { flex: 1; min-height: 240px; padding: 24px 16px; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 6px; text-align: center; }
+.pc-inicial { width: 72px; height: 72px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  background: color-mix(in srgb, var(--pc-primaria) 14%, var(--pc-superficie)); color: var(--pc-primaria);
+  font-family: var(--mooduo-font-heading); font-size: var(--fs-title); font-weight: 600; margin-bottom: 6px; }
+.pc-destaque-nome { margin: 0; font-size: var(--fs-title-3); font-weight: 600; line-height: 1.3; word-break: break-word; }
+.pc-destaque-preco { margin: 0; font-size: var(--fs-large-title); font-weight: 600; color: var(--pc-primaria);
+  font-variant-numeric: tabular-nums; letter-spacing: var(--ls-large); }
+.pc-destaque-sub { margin: 0; color: var(--pc-texto-suave); font-variant-numeric: tabular-nums; }
+.pc-destaque-vazio { color: var(--pc-texto-suave); font-weight: 600; }
+.pc-aviso-box { padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; min-height: 3.6em; }
+.pc-entrada { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.pc-campo { display: flex; flex-direction: column; gap: 4px; position: relative; min-width: 0; }
+.pc-rotulo { font-size: var(--fs-caption); font-weight: 600; color: var(--pc-texto-suave); }
+.pc-rotulo kbd { margin-left: 4px; }
+.pc-input { height: 48px; padding: 0 12px; width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; font-weight: 500;
+  color: var(--pc-texto); background: var(--pc-superficie); border: 1px solid var(--pc-borda-forte); border-radius: var(--radius-m); }
+.pc-input:focus { outline: none; border-color: var(--mooduo-focus); box-shadow: var(--focus-ring); }
+.pc-input-grande { height: 52px; font-size: 20px; }
+.pc-input-num { text-align: right; font-variant-numeric: tabular-nums; }
+.pc-input[readonly] { background: var(--pc-fundo); color: var(--pc-texto-suave); }
+.pc-linha-campos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.pc-sugestoes { position: absolute; top: 100%; left: 0; right: 0; z-index: 30; list-style: none; margin: 4px 0 0; padding: 4px;
+  background: var(--pc-superficie); color: var(--pc-texto); border: 1px solid var(--pc-borda); border-radius: var(--radius-m);
+  box-shadow: var(--mooduo-shadow-lg); max-height: 260px; overflow: auto; }
+.pc-sugestoes li + li { border-top: 1px solid var(--pc-borda); }
+.pc-sugestao { width: 100%; text-align: left; padding: 10px 10px; background: none; border: 0; border-radius: var(--radius-s);
+  cursor: pointer; font: inherit; font-size: var(--fs-body); color: var(--pc-texto); }
+.pc-sugestao:hover, .pc-sugestao:focus { background: var(--pc-fundo); outline: none; }
+
+/* cupom: lista do design system dentro de um cartão */
+.pc-cupom-titulo { font-size: var(--fs-caption); font-weight: 600; color: var(--pc-texto-suave); text-transform: uppercase;
+  letter-spacing: .04em; padding: 0 4px; }
+.pc-cupom { background: var(--pc-superficie); border: 1px solid var(--pc-borda); border-radius: var(--radius-card);
+  flex: 1; min-height: 160px; overflow: auto; box-shadow: var(--mooduo-shadow-sm); }
+.pc-tabela { font-size: var(--fs-body); }
+.pc-tabela th { position: sticky; top: 0; z-index: 1; background: var(--surface-sunken, var(--pc-fundo)); text-align: left;
+  padding: 8px 10px; font-size: var(--fs-caption); font-weight: 600; color: var(--pc-texto-suave); }
+.pc-tabela td { padding: 8px 10px; vertical-align: middle; border-bottom: 1px solid var(--pc-borda); }
+.pc-tabela td:first-child { white-space: nowrap; font-size: var(--fs-caption); color: var(--pc-texto-suave); }
+.pc-tabela .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pc-linha-ultimo td { background: color-mix(in srgb, var(--pc-primaria) 8%, transparent); font-weight: 600; }
+.pc-desc { color: var(--pc-secundaria); font-size: var(--fs-caption); }
+.pc-vazio { text-align: center; color: var(--pc-texto-suave); padding: 28px 8px; }
+.pc-qtd-form { display: inline-flex; align-items: center; gap: 4px; }
+.pc-passo { width: 28px; height: 28px; border-radius: var(--radius-s); border: 1px solid var(--pc-borda-forte);
+  background: var(--pc-superficie); color: var(--pc-texto); font: inherit; font-weight: 600; cursor: pointer; }
+.pc-passo:hover { background: var(--pc-fundo); }
+.pc-qtd-campo { width: 56px; height: 28px; text-align: center; border: 1px solid var(--pc-borda-forte); border-radius: var(--radius-s);
+  font: inherit; font-size: var(--fs-body); background: var(--pc-superficie); color: var(--pc-texto); }
+.pc-acoes-linha { white-space: nowrap; }
+.pc-desconto, .pc-remover { width: 28px; height: 28px; border-radius: var(--radius-s); border: 0; font: inherit; font-weight: 600; cursor: pointer; }
+.pc-desconto { background: var(--mooduo-secondary-soft); color: var(--pc-secundaria); }
+.pc-remover { background: var(--mooduo-danger-soft); color: var(--pc-perigo); }
+.pc-inline { display: inline; margin: 0; }
+
+/* rodapé: status, cliente e total */
+.pc-rodape { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(240px, 1fr); align-items: stretch; gap: 16px;
+  padding: 12px 16px; background: var(--pc-superficie); border-top: 1px solid var(--pc-borda); }
+.pc-status { align-self: center; font-weight: 600; font-size: var(--fs-title-3); text-align: center; min-width: 180px;
+  padding: 12px 18px; border-radius: var(--radius-card); }
+.pc-ocupado { background: var(--pc-primaria); color: var(--pc-tinta); }
+.pc-livre { background: var(--pc-fundo); color: var(--pc-texto); border: 1px solid var(--pc-borda); }
+.pc-cliente { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-body); min-width: 0; }
+.pc-cliente > b { font-size: var(--fs-headline); font-weight: 600; }
+.pc-cliente-busca { display: flex; gap: 6px; }
+.pc-cliente-busca .pc-input { height: 32px; font-size: var(--fs-body); }
+.pc-cliente-opcao { display: inline-flex; align-items: center; gap: 6px; margin-right: 8px; }
+.pc-subtotal { text-align: right; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+.pc-subtotal b { font-size: var(--fs-large-title); font-weight: 600; line-height: 1.1; color: var(--pc-primaria);
+  font-variant-numeric: tabular-nums; letter-spacing: var(--ls-large); }
+.pc-desc-total { font-size: var(--fs-caption); color: var(--pc-texto-suave); }
+
+/* barra de ações e teclas */
+.pc-teclas { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 16px;
+  background: var(--pc-superficie); border-top: 1px solid var(--pc-borda); }
+.pc-acao { min-height: 56px; min-width: 128px; font-size: 16px; }
+.pc-acao:disabled { opacity: .45; cursor: not-allowed; }
+.pc .pc-acao-ok { background: var(--pc-primaria); color: var(--pc-tinta); border-color: var(--pc-primaria); min-width: 168px; font-size: 17px; }
+.pc .pc-acao-ok:hover:not(:disabled) { filter: brightness(1.06); }
+.pc .pc-acao-perigo { background: var(--pc-perigo); color: #fff; border-color: var(--pc-perigo); }
+.pc .pc-acao-perigo:hover:not(:disabled) { filter: brightness(.92); }
+.pc-ajuda-teclas { margin-left: auto; font-size: var(--fs-caption); color: var(--pc-texto-suave); }
+
+/* diálogos de pagamento (ficam dentro de .pc, herdam as cores da marca) */
+.pdv-formas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.pdv-forma { min-height: 56px; font-size: 16px; background: var(--pc-superficie); color: var(--pc-grafite);
+  border: 1px solid var(--pc-grafite); }
+.pdv-forma:hover { background: var(--pc-papel); }
+.pdv-forma.is-on { background: var(--pc-primaria); color: var(--pc-tinta); border-color: var(--pc-primaria); }
+.pdv-troco { font-size: var(--fs-title-3); font-weight: 600; margin: 10px 0 0; }
+.pdv-erro { color: var(--pc-perigo); font-weight: 600; }
+.pdv-ajuda { color: var(--pc-texto-suave); }
+.pdv-dlg-pagamento { width: min(520px, 96vw); }
+
+@media (max-width: 1000px) {
+  .pc { height: auto; }
+  .pc-corpo { grid-template-columns: minmax(0, 1fr); overflow: visible; }
+  .pc-cupom { max-height: 340px; }
+  .pc-destaque { min-height: 0; padding: 16px; }
+  .pc-rodape { grid-template-columns: minmax(0, 1fr); }
+  .pc-subtotal { text-align: left; }
+  .pc-subtotal b { font-size: var(--fs-title); }
+  .pc-status { min-width: 0; }
+  .pc-ajuda-teclas { display: none; }
+  .pc-info { margin-left: 0; }
+  .pc-faixa { font-size: var(--fs-title-3); }
+}
+@media (max-width: 640px) {
+  .pc-linha-campos { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .pc-topo { flex-wrap: wrap; }
+  .pc-acao { min-width: 0; flex: 1 1 140px; }
+}
+
+/* PDV sem conexão: tela cheia por cima do caixa (pdv_offline.js) */
+.pdv-off { position: fixed; inset: 0; z-index: 400; overflow: auto; display: flex; flex-direction: column;
+  background: var(--mooduo-bg); color: var(--mooduo-text); font-size: var(--fs-body); }
+.pdv-off[hidden] { display: none; }
+.pdv-off-cab { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 16px; min-height: 56px;
+  background: var(--mooduo-surface); border-bottom: 1px solid var(--mooduo-border); }
+.pdv-off-cab > b { font-size: var(--fs-headline); font-weight: 600; }
+.pdv-off-estado { margin-right: auto; color: var(--mooduo-offline); font-weight: 600; font-size: var(--fs-caption); }
+.pdv-off-corpo { display: grid; grid-template-columns: minmax(240px, 38%) minmax(0, 1fr); gap: 16px; padding: 16px; flex: 1; }
+.pdv-off-busca { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.pdv-off-busca input, .pdv-off-pagamento input, .pdv-off-pagamento select {
+  height: 40px; padding: 0 12px; box-sizing: border-box; font: inherit; font-size: 15px; color: var(--mooduo-text);
+  background: var(--mooduo-surface); border: 1px solid var(--mooduo-border-strong); border-radius: var(--radius-m); min-width: 0; }
+.pdv-off-busca input:focus, .pdv-off-pagamento input:focus, .pdv-off-pagamento select:focus { outline: none;
+  border-color: var(--mooduo-focus); box-shadow: var(--focus-ring); }
+.pdv-off-achados { display: flex; flex-direction: column; gap: 4px; }
+.pdv-off-achado { text-align: left; padding: 10px 12px; font: inherit; color: var(--mooduo-text); cursor: pointer;
+  background: var(--mooduo-surface); border: 1px solid var(--mooduo-border); border-radius: var(--radius-m); }
+.pdv-off-achado:hover { background: var(--mooduo-bg); }
+.pdv-off-venda { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 14px; background: var(--mooduo-surface);
+  border: 1px solid var(--mooduo-border); border-radius: var(--radius-card); box-shadow: var(--mooduo-shadow-sm); }
+.pdv-off-venda .o-list { font-size: var(--fs-body); }
+.pdv-off-total { display: flex; justify-content: space-between; align-items: baseline; font-size: var(--fs-title-2); font-weight: 600;
+  font-variant-numeric: tabular-nums; }
+.pdv-off-pagamento { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pdv-off-pagamento select { flex: 1 1 160px; }
+.pdv-off-pagamento input { flex: 1 1 120px; }
+.pdv-off-pagos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.pdv-off-pagos li { display: flex; align-items: center; gap: 8px; }
+.pdv-off-aviso { min-height: 1.2em; margin: 0; color: var(--mooduo-primary); font-weight: 600; }
+.pdv-off-acoes { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 900px) {
+  .pdv-off-corpo { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Caixa em tela cheia: esconde a barra superior do Mooduo e ocupa a janela inteira.
+ * O botão X do cabeçalho do caixa volta à lista de caixas. Vale só para esta tela (classe no body). */
+body.pc-tela-cheia { --o-navbar-h: 0px; }
+body.pc-tela-cheia .o-navbar { display: none; }
+body.pc-tela-cheia .o-action-manager { padding: 0; margin: 0; min-height: 0; height: 100vh; overflow: hidden; }
+body.pc-tela-cheia .pc { height: 100vh; min-height: 0; }
+@media (max-width: 1000px) {
+  body.pc-tela-cheia .o-action-manager { height: auto; overflow: visible; }
+  body.pc-tela-cheia .pc { height: auto; }
+}
+
+/* tela de espera durante a emissão da NFC-e (só enquanto a finalização emite) */
+.pc-emitindo { position: fixed; inset: 0; z-index: 900; display: flex; align-items: center; justify-content: center;
+  background: rgba(27, 29, 33, .55); }
+.pc-emitindo-caixa { display: flex; align-items: center; gap: 12px; padding: 20px 24px; background: var(--pc-superficie);
+  border-radius: var(--radius-card); box-shadow: var(--mooduo-shadow-lg); font-weight: 600; color: var(--pc-texto); }
+.pc-emitindo-caixa p { margin: 0; }
+.pc-emitindo-giro { width: 20px; height: 20px; border: 3px solid var(--pc-borda); border-top-color: var(--pc-primaria);
+  border-radius: 50%; animation: pc-giro .9s linear infinite; }
+@keyframes pc-giro { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .pc-emitindo-giro { animation: none; } }
+
+/* pagamento com várias formas (até 4) */
+.pdv-pagtos { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
+.pdv-pagto { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: end; }
+.pdv-pagto[hidden] { display: none; }
+.pdv-pagto label { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-caption); font-weight: 600; color: var(--pc-texto-suave); }
+.pdv-pagto select { height: 48px; padding: 0 10px; font: inherit; font-size: 16px; color: var(--pc-texto);
+  background: var(--pc-superficie); border: 1px solid var(--pc-borda-forte); border-radius: var(--radius-m); }
+.pdv-pagto select:focus { outline: none; border-color: var(--mooduo-focus); box-shadow: var(--focus-ring); }
+.pdv-pagto-resumo { display: flex; justify-content: space-between; gap: 12px; margin-top: 8px; font-weight: 600; font-size: var(--fs-title-3); }
+.pdv-dlg-pagamento { width: min(640px, 96vw); }
+@media (max-width: 640px) { .pdv-pagto { grid-template-columns: minmax(0, 1fr); } }

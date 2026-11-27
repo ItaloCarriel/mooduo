@@ -1,17 +1,21 @@
 {% extends "base.html" %}
 {% block title %}Cupom {{ v.numero or '' }}{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/pdv_telas.css">{% endblock %}
 {% block content %}
 <div class="o-control-panel o-no-print">
   <div class="o-cp-left">{{ ui.breadcrumbs([('PDV Varejo', '/pdv'), ('Cupom ' ~ (v.numero or ''), None)]) }}</div>
-  <div class="o-cp-right o-pdv-acoes">
-    <button class="o-btn o-btn-primary" type="button" onclick="window.print()">Imprimir</button>
-    <a class="o-btn o-btn-secondary" href="/pdv/caixa/{{ v.caixa_id }}">Nova venda</a>
+  <div class="o-cp-right o-pdv-acoes pt-acoes">
     {% if v.pode_cancelar and v.estado == 'paga' %}
-    <button class="o-btn o-btn-secondary" type="button" data-abrir="dlg-cancelar">Cancelar venda</button>
+    <button class="o-btn o-btn-danger" type="button" data-abrir="dlg-cancelar">Cancelar venda</button>
     {% endif %}
+    <a class="o-btn o-btn-secondary" href="/pdv/caixa/{{ v.caixa_id }}">Nova venda</a>
+    <button class="o-btn o-btn-primary" type="button" onclick="window.print()">Imprimir</button>
   </div>
 </div>
 
+<div class="o-content pt">
+  <div class="pt-largura pt-cupom-tela">
+    <div class="pt-cupom-papel">
 <article class="o-cupom">
   <header class="o-cupom-cab">
     <div><b>{{ v.caixa }}</b></div>
@@ -42,17 +46,25 @@
   {% endfor %}
   <footer class="o-cupom-rodape">Obrigado pela preferência.</footer>
 </article>
+    </div>
+  </div>
+</div>
 
 {% if v.pode_cancelar and v.estado == 'paga' %}
-<dialog id="dlg-cancelar" class="o-modal">
-  <form method="post" action="/pdv/venda/{{ v.venda_id }}/cancelar" class="o-form-sheet">
+<dialog id="dlg-cancelar" class="o-modal pt-perigo-dlg o-no-print" aria-labelledby="dlg-cancelar-titulo">
+  <form method="post" action="/pdv/venda/{{ v.venda_id }}/cancelar" class="o-form-sheet pt-dlg-form">
     <input type="hidden" name="caixa_id" value="{{ v.caixa_id }}">
-    <h2>Cancelar venda {{ v.numero }}</h2>
-    <p class="o-muted">Estorna o estoque e os pagamentos. A justificativa é obrigatória: de 15 a 255 caracteres.</p>
-    <label>Justificativa<textarea name="justificativa" minlength="15" maxlength="255" rows="3" required></textarea></label>
-    <div class="o-modal-acoes">
-      <button class="o-btn o-btn-secondary" type="button" data-fechar>Voltar</button>
-      <button class="o-btn o-btn-primary" type="submit">Cancelar venda</button>
+    <div class="pt-dlg-corpo">
+      <h2 id="dlg-cancelar-titulo">Cancelar a venda {{ v.numero }}?</h2>
+      <p class="pt-consequencia">O estoque volta e os pagamentos são estornados. Essa ação não pode ser desfeita.</p>
+      <label class="pt-dlg-campo">Justificativa
+        <textarea name="justificativa" minlength="15" maxlength="255" rows="3" required></textarea>
+        <span class="pt-dlg-ajuda">Obrigatória, de 15 a 255 caracteres.</span>
+      </label>
+    </div>
+    <div class="o-modal-acoes pt-dlg-rodape">
+      <button class="o-btn o-btn-secondary" type="button" data-fechar>Manter a venda</button>
+      <button class="o-btn o-btn-danger" type="submit">Cancelar venda</button>
     </div>
   </form>
 </dialog>
@@ -68,7 +80,7 @@
   .o-cupom-cancelada { font-weight: 700; margin-top: 4px; }
   .o-cupom-rodape { border-top: 1px dashed #000; margin-top: 8px; padding-top: 6px; }
   @media print {
-    .o-no-print, .o-control-panel, .o-nav, header, nav, .o-notifications { display: none !important; }
+    .o-no-print, .o-control-panel, .o-nav, header:not(.o-cupom-cab), nav, .o-notifications { display: none !important; }
     body { background: #fff; }
     .o-content { padding: 0; }
     .o-cupom { margin: 0; width: 80mm; }

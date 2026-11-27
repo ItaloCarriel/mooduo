@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}PDV Varejo{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/pdv_telas.css">{% endblock %}
 {% block content %}
 {# caixa deste computador: o botão de entrar fica no topo, como a ação principal da tela #}
 {% set meu = (caixas|selectattr('id', 'equalto', terminal.caixa_id|string)|first) if (terminal and terminal.caixa_id and caixas) else None %}
@@ -7,35 +8,50 @@
   <div class="o-cp-left">{{ ui.breadcrumbs([('PDV Varejo', None)]) }}</div>
   <div class="o-cp-right">{% if meu and meu.aberta %}<a class="o-btn o-btn-primary" href="/pdv/caixa/{{ meu.id }}">Entrar no caixa</a>{% endif %}</div>
 </div>
-<div class="o-content">
+<div class="o-content pt">
+  <div class="pt-largura">
   {% if sem_empresa %}
-  <p class="o-banner o-banner-warn">Escolha a loja no topo. O caixa vende por uma empresa.</p>
+  <p class="o-banner o-banner-warn pt-card pt-terminal pt-terminal-aviso" role="status">Escolha a loja no topo. O caixa vende por uma empresa.</p>
   {% else %}{% if terminal and not (terminal.ativo and terminal.caixa_id) %}{% include "_pdv_terminal.html" %}{% endif %}
   {% if not caixas and not (terminal and terminal.ativo) %}
-  <h1>Abrir o primeiro caixa</h1>
-  <p class="o-muted">O caixa é o terminal desta loja. Quem entrar depois opera este mesmo caixa.</p>
-  <form method="post" action="/pdv/caixa" class="o-form">
-    <label>Código <input name="codigo" value="CX01" required maxlength="12" autofocus></label>
-    <label>Nome <input name="nome" value="Caixa 1" required maxlength="40"></label>
-    <label>Fundo de troco (R$) <input name="fundo" value="0,00" inputmode="decimal" required></label>
-    <button class="o-btn o-btn-primary" type="submit">Abrir caixa</button>
-  </form>
+  <section class="pt-card pt-primeiro" aria-labelledby="pt-primeiro-titulo">
+    <h1 id="pt-primeiro-titulo">Abrir o primeiro caixa</h1>
+    <p>O caixa é o terminal desta loja. Quem entrar depois opera este mesmo caixa.</p>
+    <form method="post" action="/pdv/caixa">
+      <div class="pt-primeiro-linha">
+        <label class="pt-campo"><span class="pt-rotulo">Código</span>
+          <input class="pt-input" name="codigo" value="CX01" required maxlength="12" autofocus></label>
+        <label class="pt-campo"><span class="pt-rotulo">Nome</span>
+          <input class="pt-input" name="nome" value="Caixa 1" required maxlength="40"></label>
+      </div>
+      <label class="pt-campo"><span class="pt-rotulo">Fundo de troco (R$)</span>
+        <input class="pt-input pt-num" name="fundo" value="0,00" inputmode="decimal" required></label>
+      <button class="o-btn o-btn-primary pt-acao" type="submit">Abrir caixa</button>
+    </form>
+  </section>
   {% elif caixas %}
-  <div class="o-kanban">
+  <div class="o-kanban pt-caixas">
     {% for c in caixas %}
-    <article class="o-kanban-record">
-      <div class="o-k-main">
-        <div class="o-k-title">{{ c.codigo }} {{ c.nome }}</div>
-        {% if c.serie %}<p class="o-muted">Caixa {{ c.numero }} · NFC-e série {{ c.serie }}</p>{% endif %}
+    <article class="o-kanban-record pt-card pt-caixa{% if c.aberta %} pt-aberto{% endif %}" aria-labelledby="pt-cx-{{ c.id }}">
+      <header class="pt-caixa-cab">
+        <div class="pt-caixa-id">
+          <span class="pt-caixa-codigo">{{ c.codigo }}</span>
+          <h2 class="pt-caixa-nome" id="pt-cx-{{ c.id }}">{{ c.nome }}</h2>
+          {% if c.serie %}<p class="pt-caixa-meta">Caixa {{ c.numero }} · NFC-e série {{ c.serie }}</p>{% endif %}
+        </div>
+        {% if c.aberta %}<span class="pt-situacao pt-situacao-aberto" title="Caixa aberto">Aberto</span>
+        {% else %}<span class="pt-situacao pt-situacao-fechado" title="Caixa fechado">Fechado</span>{% endif %}
+      </header>
+      <div class="pt-caixa-acao">
         {% if c.aberta %}
-        <p>Aberto. Fundo de troco R$ {{ c.fundo }}.</p>
-        <span class="o-badge o-badge-ok">Caixa aberto</span>
-        <p><a class="o-btn o-btn-primary" href="/pdv/caixa/{{ c.id }}">Entrar no caixa</a></p>
+        <div class="pt-fundo"><span>Fundo de troco</span><b>{{ c.fundo|brl }}</b></div>
+        <a class="o-btn o-btn-primary pt-acao" href="/pdv/caixa/{{ c.id }}">Entrar no caixa</a>
         {% else %}
         <form method="post" action="/pdv/abrir">
           <input type="hidden" name="caixa_id" value="{{ c.id }}">
-          <label>Fundo de troco (R$) <input name="fundo" value="0,00" inputmode="decimal" required></label>
-          <button class="o-btn o-btn-primary" type="submit">Abrir caixa</button>
+          <label class="pt-campo"><span class="pt-rotulo">Fundo de troco (R$)</span>
+            <input class="pt-input pt-num" name="fundo" value="0,00" inputmode="decimal" required></label>
+          <button class="o-btn o-btn-primary pt-acao" type="submit">Abrir caixa</button>
         </form>
         {% endif %}
       </div>
@@ -44,5 +60,6 @@
   </div>
   {% endif %}
   {% endif %}
+  </div>
 </div>
 {% endblock %}

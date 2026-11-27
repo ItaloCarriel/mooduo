@@ -1,0 +1,132 @@
+/* Telas do PDV varejo em volta do caixa: lista de caixas (pdv.html + _pdv_terminal.html) e cupom da venda
+ * (pdv_cupom.html). Mesmo padrão visual da tela do caixa (pdv_caixa.css): Grafite, Papel, Linha, Inter,
+ * pesos 400/500/600, ação principal de 56px. Os tokens seguem os do Mooduo (tema claro e escuro) e caem
+ * para os valores do Brand Book quando a variável não existe. */
+.pt {
+  --pt-grafite: #1B1D21;
+  --pt-papel: var(--mooduo-bg, #F6F5F1);
+  --pt-superficie: var(--mooduo-surface, #FFFFFF);
+  --pt-texto: var(--mooduo-text, #1B1D21);
+  --pt-texto-suave: var(--mooduo-text-muted, #5B5F66);
+  --pt-borda: var(--mooduo-border, #E3E1DA);
+  --pt-borda-forte: var(--mooduo-border-strong, #8C9097);
+  --pt-primaria: var(--mooduo-primary, #0B6B57);
+  --pt-sucesso: var(--mooduo-success, #14703F);
+  --pt-sucesso-suave: var(--mooduo-success-soft, #E3F2E8);
+  --pt-aviso: var(--mooduo-offline, #8A5300);
+  --pt-aviso-suave: var(--mooduo-offline-soft, #FCEFD6);
+  --pt-perigo: var(--mooduo-danger, #B42318);
+  --pt-perigo-suave: var(--mooduo-danger-soft, #FDECEA);
+  --pt-info: var(--mooduo-secondary, #2F5BD3);
+  --pt-info-suave: var(--mooduo-secondary-soft, #E6ECFA);
+  background: var(--pt-papel); color: var(--pt-texto);
+  font-family: var(--mooduo-font-family, Inter), system-ui, "Segoe UI", Roboto, Arial, sans-serif;
+  min-height: calc(100vh - var(--o-navbar-h, 48px) - 57px);
+  padding: 20px var(--o-gutter, 24px) 40px; box-sizing: border-box;
+}
+.pt-largura { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+
+/* cartão base */
+.pt-card { background: var(--pt-superficie); border: 1px solid var(--pt-borda); border-radius: var(--radius-card, 16px);
+  box-shadow: var(--mooduo-shadow-sm, 0 1px 2px rgba(27, 29, 33, .06)); }
+
+/* campos */
+.pt-campo { display: flex; flex-direction: column; gap: 4px; min-width: 0; margin: 0; }
+.pt-rotulo { font-size: 12px; font-weight: 500; color: var(--pt-texto-suave); }
+.pt-input, .pt-select { height: 44px; padding: 0 12px; width: 100%; box-sizing: border-box; font: inherit; font-size: 15px;
+  font-weight: 500; color: var(--pt-texto); background: var(--pt-superficie); border: 1px solid var(--pt-borda-forte);
+  border-radius: var(--radius-m, 12px); }
+.pt-input:focus, .pt-select:focus { outline: none; border-color: var(--mooduo-focus, var(--pt-info)); box-shadow: var(--focus-ring, 0 0 0 3px rgba(47, 91, 211, .35)); }
+.pt-num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* ação principal do PDV: 56px */
+.pt .pt-acao { min-height: 56px; font-size: 16px; font-weight: 600; width: 100%; justify-content: center; box-sizing: border-box; }
+.pt .pt-acao-media { min-height: 44px; font-size: 15px; font-weight: 600; }
+
+/* ---------------------------------------------------------------- Este computador */
+.pt-terminal { display: flex; gap: 16px; align-items: flex-start; margin: 0; padding: 16px 20px; position: relative; overflow: hidden; }
+.pt-terminal::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--pt-info); }
+.pt-terminal.pt-terminal-aviso::before { background: var(--pt-aviso); }
+.pt-terminal.pt-terminal-erro::before { background: var(--pt-perigo); }
+.pt-terminal-corpo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.pt-terminal-cab { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pt-terminal-titulo { margin: 0; font-size: 15px; font-weight: 600; }
+.pt-terminal-nome { font-weight: 500; color: var(--pt-texto-suave); }
+.pt-terminal-texto { margin: 0; color: var(--pt-texto); line-height: 1.5; }
+.pt-terminal-texto.pt-suave { color: var(--pt-texto-suave); }
+.pt-terminal-vincular { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; margin: 6px 0 0; }
+.pt-terminal-vincular .pt-campo { flex: 1 1 240px; max-width: 360px; }
+
+/* ---------------------------------------------------------------- primeiro caixa */
+.pt-primeiro { max-width: 520px; width: 100%; margin: 24px auto 0; padding: 28px; box-sizing: border-box;
+  display: flex; flex-direction: column; gap: 16px; }
+.pt-primeiro h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -.01em; line-height: 1.25; }
+.pt-primeiro p { margin: 0; color: var(--pt-texto-suave); line-height: 1.5; }
+.pt-primeiro form { display: flex; flex-direction: column; gap: 12px; margin: 0; }
+.pt-primeiro-linha { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 12px; }
+
+/* ---------------------------------------------------------------- cartões de caixa */
+.pt-caixas { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; padding: 0; margin: 0;
+  background: transparent; min-height: 0; }
+.pt-caixa { display: flex; flex-direction: column; gap: 16px; padding: 18px 20px 20px; position: relative; overflow: hidden; }
+.pt-caixa::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 4px; background: var(--pt-borda); }
+.pt-caixa.pt-aberto::before { background: var(--pt-sucesso); }
+.pt-caixa-cab { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.pt-caixa-id { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pt-caixa-codigo { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--pt-texto-suave);
+  font-variant-numeric: tabular-nums; }
+.pt-caixa-nome { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.25; letter-spacing: -.01em;
+  overflow-wrap: anywhere; }
+.pt-caixa-meta { margin: 0; font-size: 12px; color: var(--pt-texto-suave); font-variant-numeric: tabular-nums; }
+.pt-situacao { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px;
+  border-radius: var(--radius-pill, 999px); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.pt-situacao::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.pt-situacao-aberto { background: var(--pt-sucesso-suave); color: var(--pt-sucesso); }
+.pt-situacao-fechado { background: var(--pt-papel); color: var(--pt-texto-suave); border: 1px solid var(--pt-borda); }
+.pt-fundo { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 12px 14px;
+  background: var(--pt-papel); border-radius: var(--radius-m, 12px); }
+.pt-fundo span { font-size: 12px; font-weight: 500; color: var(--pt-texto-suave); }
+.pt-fundo b { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pt-caixa-acao { margin-top: auto; display: flex; flex-direction: column; gap: 12px; }
+.pt-caixa-acao form { display: flex; flex-direction: column; gap: 12px; margin: 0; }
+
+/* ---------------------------------------------------------------- cupom da venda */
+.pt-cupom-tela { flex-direction: row; justify-content: center; align-items: flex-start; }
+.pt-cupom-papel { background: #fff; border: 1px solid var(--pt-borda); border-radius: 4px;
+  box-shadow: var(--mooduo-shadow-md, 0 6px 20px rgba(27, 29, 33, .10)); padding: 12px 8px 16px; }
+.pt-cupom-papel .o-cupom { margin: 0 auto; }
+.pt-acoes { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+/* cancelar venda: confirmação destrutiva (Design System 4.6 e 9.3) */
+.pt-perigo-dlg { width: min(440px, calc(100vw - 32px)); overflow: hidden; }
+.pt-perigo-dlg::before { content: ""; display: block; height: 4px; background: var(--pt-perigo, #B42318); }
+.pt-perigo-dlg .pt-dlg-form { display: flex; flex-direction: column; margin: 0; padding: 0; background: none; border: 0; box-shadow: none; }
+.pt-dlg-corpo { padding: 20px 24px; display: flex; flex-direction: column; gap: 14px; }
+.pt-dlg-corpo h2 { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.25; color: var(--mooduo-text, #1B1D21); }
+.pt-consequencia { display: flex; gap: 10px; align-items: flex-start; margin: 0; padding: 12px 14px;
+  background: var(--mooduo-danger-soft, #FDECEA); color: var(--mooduo-text, #1B1D21); border-radius: var(--radius-m, 12px); line-height: 1.5; }
+.pt-consequencia::before { content: "!"; flex: none; width: 20px; height: 20px; border-radius: 50%; display: inline-flex;
+  align-items: center; justify-content: center; background: var(--mooduo-danger, #B42318); color: #fff; font-size: 13px; font-weight: 600; }
+.pt-dlg-campo { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 500; color: var(--mooduo-text-muted, #5B5F66); }
+.pt-dlg-campo textarea { min-height: 88px; padding: 10px 12px; box-sizing: border-box; width: 100%; resize: vertical; margin: 0;
+  font: inherit; font-size: 15px; font-weight: 400; color: var(--mooduo-text, #1B1D21); background: var(--mooduo-surface, #fff);
+  border: 1px solid var(--mooduo-border-strong, #8C9097); border-radius: var(--radius-m, 12px); }
+.pt-dlg-campo textarea:focus { outline: none; border-color: var(--mooduo-focus, #2F5BD3); box-shadow: var(--focus-ring, 0 0 0 3px rgba(47, 91, 211, .35)); }
+.pt-dlg-ajuda { font-weight: 400; }
+.pt-dlg-rodape { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; padding: 14px 24px;
+  background: var(--mooduo-bg, #F6F5F1); border-top: 1px solid var(--mooduo-border, #E3E1DA); }
+
+@media (max-width: 640px) {
+  .pt { padding: 12px 16px 32px; }
+  .pt-terminal { padding: 14px 16px; }
+  .pt-primeiro { padding: 20px; margin-top: 8px; }
+  .pt-primeiro-linha { grid-template-columns: minmax(0, 1fr); }
+  .pt-caixas { grid-template-columns: minmax(0, 1fr); }
+  .pt-cupom-papel { border: 0; box-shadow: none; padding: 0; }
+}
+
+@media print {
+  .pt { background: #fff; padding: 0; min-height: 0; }
+  .pt-largura { max-width: none; gap: 0; }
+  .pt-cupom-papel { border: 0; box-shadow: none; padding: 0; border-radius: 0; }
+}

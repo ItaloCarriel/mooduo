@@ -1,0 +1,124 @@
+/* Fechamento de caixa do PDV Varejo no padrão visual do Mooduo.
+ * Mesmos tokens da tela do caixa (pdv_caixa.css), com prefixo próprio --pf-*.
+ * Só aparência: nomes dos campos, rota e o que o servidor recebe não mudam. */
+.pf {
+  --pf-primaria: var(--mooduo-primary, #0B6B57);
+  --pf-tinta: var(--mooduo-on-primary, #FFFFFF);
+  --pf-grafite: #1B1D21;              /* moldura do PDV (Brand Book) */
+  --pf-papel: #F6F5F1;                /* fundo */
+  --pf-superficie: #FFFFFF;
+  --pf-texto: #1B1D21;
+  --pf-texto-suave: #5B5F66;
+  --pf-borda: #E3E1DA;                /* Linha */
+  --pf-borda-forte: #8C9097;          /* borda de campo */
+  --pf-perigo: #B42318;
+  --pf-perigo-suave: #FDECEA;
+  --pf-sucesso: #14703F;
+  --pf-sucesso-suave: #E3F2E8;
+  --pf-aviso: #8A5300;
+  --pf-aviso-suave: #FCEFD6;
+  display: flex; flex-direction: column; min-height: calc(100vh - var(--o-navbar-h, 48px) - 56px);
+  background: var(--pf-papel); color: var(--pf-texto);
+  font-family: Inter, system-ui, "Segoe UI", Roboto, Arial, sans-serif; font-size: var(--fs-body, 13px);
+}
+
+/* moldura superior em Grafite */
+.pf-topo { display: flex; align-items: center; gap: 16px; padding: 8px 16px; min-height: 56px;
+  background: var(--pf-grafite); color: #fff; }
+.pf-topo-texto { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+.pf-topo-rotulo { font-size: var(--fs-caption, 11px); font-weight: 600; color: #C9CCD1; text-transform: uppercase; letter-spacing: .06em; }
+.pf-topo-texto b { font-size: var(--fs-headline, 15px); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pf-fechar { margin-left: auto; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px;
+  border: 1px solid rgba(255,255,255,.35); border-radius: var(--radius-m, 8px); color: #fff; text-decoration: none; font-weight: 600; }
+.pf-fechar:hover { background: rgba(255,255,255,.12); }
+.pf-fechar:focus-visible { outline: none; box-shadow: var(--focus-ring, 0 0 0 3px rgba(47,91,211,.35)); }
+
+.pf-form { display: flex; flex-direction: column; flex: 1; margin: 0; }
+.pf-corpo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); gap: 16px; padding: 16px; flex: 1; align-items: start; }
+
+/* cartões */
+.pf-card { background: var(--pf-superficie); border: 1px solid var(--pf-borda); border-radius: var(--radius-card, 12px);
+  box-shadow: var(--mooduo-shadow-sm, 0 1px 2px rgba(27,29,33,.06)); }
+.pf-contagem { padding: 20px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.pf-cab h2 { margin: 0 0 4px; font-size: var(--fs-title-3, 18px); font-weight: 600; letter-spacing: var(--ls-large, -0.01em); line-height: 1.25; }
+.pf-ajuda { margin: 0; color: var(--pf-texto-suave); font-size: 14px; line-height: 1.5; }
+.pf-vazio { margin: 0; padding: 20px; text-align: center; color: var(--pf-texto-suave); background: var(--pf-papel);
+  border: 1px dashed var(--pf-borda); border-radius: var(--radius-m, 8px); }
+
+/* tabela por forma: linhas de toque (56px), valores tabulares à direita */
+.pf-tabela-wrap { border: 1px solid var(--pf-borda); border-radius: var(--radius-m, 8px); overflow: auto; }
+.pf-tabela { width: 100%; border-collapse: collapse; font-size: 16px; margin: 0; }
+.pf-tabela th { background: var(--surface-sunken, var(--pf-papel)); text-align: left; padding: 10px 14px;
+  font-size: 12px; font-weight: 600; color: var(--pf-texto-suave); text-transform: uppercase; letter-spacing: .04em;
+  border-bottom: 1px solid var(--pf-borda); white-space: nowrap; }
+.pf-tabela td { height: 56px; padding: 6px 14px; vertical-align: middle; border-bottom: 1px solid var(--pf-borda); }
+.pf-tabela tbody tr:last-child td { border-bottom: 0; }
+.pf-tabela tbody tr:hover td { background: var(--mooduo-primary-tint, #EEF5F2); }
+.pf-tabela .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pf-forma { font-weight: 600; }
+.pf-sistema { color: var(--pf-texto-suave); }
+
+/* campo do valor contado */
+.pf-input { height: 44px; width: 150px; max-width: 100%; padding: 0 12px; box-sizing: border-box;
+  font: inherit; font-size: 18px; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums;
+  color: var(--pf-texto); background: var(--pf-superficie); border: 1px solid var(--pf-borda-forte); border-radius: var(--radius-m, 8px); }
+.pf-input:focus { outline: none; border-color: var(--mooduo-focus, #2F5BD3); box-shadow: var(--focus-ring, 0 0 0 3px rgba(47,91,211,.35)); }
+.pf-input.is-invalido { border-color: var(--pf-perigo); background: var(--pf-perigo-suave); }
+
+/* diferença: pílula com cor de estado (sem diferença, sobra, falta) */
+.pf-dif { display: inline-flex; align-items: center; justify-content: flex-end; min-width: 96px; height: 28px; padding: 0 10px;
+  border-radius: var(--radius-pill, 999px); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums;
+  background: var(--pf-papel); color: var(--pf-texto-suave); box-sizing: border-box; }
+.pf-dif.is-ok { background: var(--pf-sucesso-suave); color: var(--pf-sucesso); }
+.pf-dif.is-sobra { background: var(--pf-aviso-suave); color: var(--pf-aviso); }
+.pf-dif.is-falta { background: var(--pf-perigo-suave); color: var(--pf-perigo); }
+
+/* outras formas */
+.pf-outras { display: flex; flex-direction: column; gap: 8px; padding-top: 16px; border-top: 1px solid var(--pf-borda); }
+.pf-outras h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.pf-outras-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin-top: 4px; }
+.pf .pf-outra { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "nome dif" "campo campo";
+  gap: 6px 8px; align-items: center; margin: 0; padding: 10px 12px; background: var(--pf-papel);
+  border: 1px solid var(--pf-borda); border-radius: var(--radius-m, 8px); }
+.pf-outra-nome { grid-area: nome; font-size: 14px; font-weight: 500; color: var(--pf-texto); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-outra .pf-input { grid-area: campo; width: 100%; }
+.pf-dif-mini { grid-area: dif; min-width: 0; height: 24px; font-size: 12px; }
+
+/* resumo: total geral e diferença geral em destaque */
+.pf-resumo { padding: 20px; display: flex; flex-direction: column; gap: 16px; position: sticky; top: 16px; }
+.pf-resumo-titulo { margin: 0; font-size: 12px; font-weight: 600; color: var(--pf-texto-suave); text-transform: uppercase; letter-spacing: .06em; }
+.pf-numeros { margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.pf-numeros > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.pf-numeros dt { color: var(--pf-texto-suave); font-size: 14px; }
+.pf-numeros dd { margin: 0; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pf-diferenca { display: flex; flex-direction: column; gap: 4px; padding: 16px; border-radius: var(--radius-card, 12px);
+  background: var(--pf-papel); color: var(--pf-texto); border: 1px solid var(--pf-borda); }
+.pf-diferenca-rotulo { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; opacity: .85; }
+.pf-diferenca b { font-size: 36px; line-height: 1.1; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: var(--ls-large, -0.01em); }
+.pf-diferenca-texto { font-size: 14px; font-weight: 500; }
+.pf-diferenca.is-ok { background: var(--pf-sucesso-suave); color: var(--pf-sucesso); border-color: transparent; }
+.pf-diferenca.is-sobra { background: var(--pf-aviso-suave); color: var(--pf-aviso); border-color: transparent; }
+.pf-diferenca.is-falta { background: var(--pf-perigo-suave); color: var(--pf-perigo); border-color: transparent; }
+
+/* barra de ações: 56px (toque), primária na cor da marca */
+.pf-acoes { position: sticky; bottom: 0; display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px;
+  padding: 12px 16px; background: var(--pf-superficie); border-top: 1px solid var(--pf-borda); }
+.pf-acao { min-height: 56px; min-width: 160px; font-size: 16px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.pf .pf-acao-ok { background: var(--pf-primaria); color: var(--pf-tinta); border-color: var(--pf-primaria); min-width: 200px; font-size: 17px; }
+.pf .pf-acao-ok:hover { background: var(--mooduo-primary-hover, #08513F); border-color: var(--mooduo-primary-hover, #08513F); }
+.pf .pf-acao-ok:active { background: var(--mooduo-primary-active, #063F31); }
+
+@media (max-width: 900px) {
+  .pf-corpo { grid-template-columns: minmax(0, 1fr); }
+  .pf-resumo { position: static; }
+  .pf-diferenca b { font-size: 28px; }
+}
+@media (max-width: 600px) {
+  .pf-corpo { padding: 12px; gap: 12px; }
+  .pf-contagem, .pf-resumo { padding: 14px; }
+  .pf-tabela { font-size: 15px; }
+  .pf-tabela th, .pf-tabela td { padding-left: 10px; padding-right: 10px; }
+  .pf-tabela .pf-sistema { font-size: 14px; }
+  .pf-input { width: 120px; }
+  .pf-acao { flex: 1 1 140px; min-width: 0; }
+}

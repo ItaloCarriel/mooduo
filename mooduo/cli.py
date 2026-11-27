@@ -119,6 +119,21 @@ def apurar_cmd(a) -> int:
     return 0
 
 
+def modulos_segmento_cmd(a) -> int:
+    from .addons.mooduo_core import segmentos as S
+
+    with db.connect(settings) as conn:
+        planos = S.backfill(conn, aplicar=a.aplicar)
+    for pl in planos:
+        if pl["ja_configurada"]:
+            print(f"{pl['empresa']}: já configurada (ramo {pl['ramo']}), nada muda")
+            continue
+        print(f"{pl['empresa']}: ramo {pl['ramo']} · liga {S.rotulos(pl['ligar']) or '-'}"
+              f" · mantém por uso {S.rotulos(pl['por_uso']) or '-'} · desliga {S.rotulos(pl['desligar']) or '-'}")
+    print("gravado" if a.aplicar else "só o plano: rode com --aplicar para gravar")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="mooduo")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -132,6 +147,8 @@ def main(argv: list[str] | None = None) -> int:
     ap = sub.add_parser("apurar-impostos", help="apuração mensal: compensa créditos e gera as guias de imposto a pagar")
     ap.add_argument("--mes", required=True, help="competência AAAA-MM, ex.: 2026-11")
     ap.add_argument("--das-real", default=None, help="Simples: valor do DAS calculado no PGDAS, para acertar o estimado")
+    ms = sub.add_parser("modulos-segmento", help="liga os módulos de cada empresa pelo ramo dela (backfill), sem desligar o que tem dados")
+    ms.add_argument("--aplicar", action="store_true", help="grava (sem isto só mostra o plano)")
     lg = sub.add_parser("logs", help="erros recentes (tabela mooduo_log_erro e arquivos em logs/)")
     lg.add_argument("--since", default="6h", help="6h, 30m, 2d, 1w ou 2026-11-17T08:00 (padrão 6h)")
     lg.add_argument("--json", action="store_true", help="saída em JSON")
@@ -187,6 +204,8 @@ def main(argv: list[str] | None = None) -> int:
         print(chr(10).join(str(r) for r in resumos) or "nenhuma empresa com certificado configurado")
     elif a.cmd == "apurar-impostos":
         return apurar_cmd(a)
+    elif a.cmd == "modulos-segmento":
+        return modulos_segmento_cmd(a)
     elif a.cmd == "serve":
         import uvicorn
 

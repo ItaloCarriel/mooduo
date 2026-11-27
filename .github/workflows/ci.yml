@@ -47,7 +47,7 @@ jobs:
 
   testes:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60  # a suíte leva ~25-31 min no runner; 40 ficava perto demais do limite
     services:
       postgres:
         image: postgres:16-alpine

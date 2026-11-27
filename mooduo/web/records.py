@@ -848,7 +848,7 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
                 return RedirectResponse(f"{cfg['base']}?" + "&".join(f"f={k}" for k in padroes) + "&pd=1", status_code=303)
         search_root, _p, _e = _visao(env, model, "search")
         spec = SearchSpec(search_root, cls)
-        if len(ctx["companies"]) <= 1:
+        if len(ctx["companies"]) <= 1 and not getattr(cls, "_company_shareable", False):
             spec.sem_empresa()
         BUSCA.completar_campos(env, spec, model)
         dom = spec.filter_domain(env, f)

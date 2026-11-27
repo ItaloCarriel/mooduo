@@ -63,8 +63,14 @@ def test_coluna_e_etiqueta_de_empresa_somem_com_uma_empresa_so():
     duas = ListHelper(None, _Cls, names={"a": "A", "b": "B"}, active_company="a")
     assert [c.get("name") for c in duas.columns(lista)] == ["nome", "company_id"]
 
+    class _Compartilhado(_Cls):
+        _company_shareable = True
 
-def test_busca_sem_filtros_de_empresa_quando_ha_uma_empresa_so():
+    compartilhado = ListHelper(None, _Compartilhado, names={"a": "Empresa A"}, active_company="a")
+    assert [c.get("name") for c in compartilhado.columns(lista)] == ["nome", "company_id"]
+
+
+def test_busca_sem_agrupar_por_empresa_quando_ha_uma_empresa_so():
     from mooduo.orm import registry
 
     raiz = ET.fromstring(
@@ -76,7 +82,8 @@ def test_busca_sem_filtros_de_empresa_quando_ha_uma_empresa_so():
         '<filter name="nuvem" string="Situação na nuvem" group_by="nuvem"/></group></search>')
     spec = SearchSpec(raiz, registry.get("core.produto"))
     spec.sem_empresa()
-    assert list(spec.filters) == ["pendentes"] and list(spec.groups) == ["nuvem"] and spec.padroes == []
+    assert list(spec.groups) == ["nuvem"]
+    assert list(spec.filters) == ["minha", "compartilhados", "pendentes"] and spec.padroes == ["minha"]
 
 
 def _arquitetura(model: str, vtype: str):
@@ -139,7 +146,7 @@ def test_telas_por_perfil(web):
     web.post("/login", data={"login": "ana", "senha": "mooduo"})            # gerente, uma empresa só, não é admin
     lista = web.get("/clientes?view=list").text
     assert "/clientes/paises" not in lista and "/clientes/grupos" in lista
-    assert "Desta empresa" not in lista and "Clientes</" in lista
+    assert "Desta empresa" in lista and "Clientes</" in lista          # parceiro é compartilhável: o filtro fica
     produto = web.get(_um_produto(web)).text                               # campo só leitura: aparece no registro salvo
     assert "sku" in produto and ">Estoque importado em<" not in produto
     web.post("/logout")

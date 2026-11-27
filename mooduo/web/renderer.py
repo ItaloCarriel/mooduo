@@ -822,8 +822,9 @@ class ListHelper(ViewHelper):
     depth: dict = {}  # nível de cada registro na árvore (empresas: matriz › filiais)
 
     def uma_empresa(self) -> bool:
-        """A pessoa só tem acesso a uma empresa: "Empresa" na lista e no cartão não diz nada a ela."""
-        return len(self.names or {}) <= 1
+        """A pessoa só tem acesso a uma empresa e o modelo não é compartilhável entre empresas: "Empresa" na lista
+        e no cartão não diz nada a ela. Em produto e parceiro (compartilháveis) a coluna fica."""
+        return len(self.names or {}) <= 1 and not getattr(self.cls, "_company_shareable", False)
 
     def columns(self, root: ET.Element) -> list[ET.Element]:
         mono = self.uma_empresa()
@@ -893,12 +894,8 @@ class SearchSpec:
                         self.groups[g.get("group_by")] = g.get("string") or g.get("group_by")
 
     def sem_empresa(self) -> None:
-        """Com uma empresa só, os filtros "Desta empresa"/"Compartilhados" e o agrupamento por empresa não separam nada."""
-        for k in [k for k, (_g, _l, dom) in self.filters.items() if any(
-                isinstance(c, (list, tuple)) and c and c[0] == "company_id" for c in (dom or []))]:
-            self.filters.pop(k)
-            if k in self.padroes:
-                self.padroes.remove(k)
+        """Com uma empresa só, agrupar por empresa não separa nada. "Desta empresa"/"Compartilhados" ficam:
+        registros sem empresa (compartilhados) continuam aparecendo para quem tem uma empresa só."""
         self.groups.pop("empresa", None)
 
     def text_domain(self, q: str):

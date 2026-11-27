@@ -28,6 +28,7 @@ ESTADOS_SESSAO = [("aberta", "Aberta"), ("fechada", "Fechada")]
 TIPOS_MOVIMENTO_CAIXA = [
     ("abertura", "Abertura"),
     ("venda", "Venda"),
+    ("recebimento", "Recebimento de título"),
     ("suprimento", "Suprimento"),
     ("sangria", "Sangria"),
     ("estorno", "Estorno"),
@@ -59,6 +60,8 @@ TIPOS_LOG = [
     ("suprimento", "Suprimento"),
     ("abertura", "Abertura"),
     ("fechamento", "Fechamento"),
+    ("recebimento", "Recebimento de título"),
+    ("transferencia", "Transferência"),
 ]
 
 
@@ -366,21 +369,21 @@ def _sessao_hook(model, vals, rec):
 
 
 def dinheiro_na_gaveta(env, sessao_id, ignorar_id=None) -> Decimal:
-    """Dinheiro que deve estar na gaveta agora: fundo de troco + vendas e suprimentos em dinheiro
+    """Dinheiro que deve estar na gaveta agora: fundo de troco + vendas, recebimentos e suprimentos em dinheiro
     - sangrias e estornos em dinheiro. A venda já entra pelo valor pago (o troco não entra na gaveta).
-    Mesma conta da conferência do fechamento (``_sistema_por_forma``)."""
+    Mesma conta da conferência do fechamento (``caixa.sistema_por_forma``)."""
     sessao = env["fin.sessao_caixa"].browse([sessao_id])
     if not sessao:
         return Decimal("0.00")
     dinheiro = {f.id for f in env["pgto.forma"].search(Filter.eq("tipo", "dinheiro"), limit=500)}
     saldo = _dinheiro(sessao.fundo_troco)
     for m in env["fin.movimento_caixa"].search(Filter.eq("sessao_id", sessao.id), limit=20000):
-        if m.id == ignorar_id or m.tipo not in ("venda", "suprimento", "sangria", "estorno"):
+        if m.id == ignorar_id or m.tipo not in ("venda", "recebimento", "suprimento", "sangria", "estorno"):
             continue
         if m.forma_id is not None and m.forma_id not in dinheiro:
             continue                       # cartão, PIX...: não está na gaveta
         valor = _dinheiro(m.valor)
-        saldo += valor if m.tipo in ("venda", "suprimento") else -valor
+        saldo += valor if m.tipo in ("venda", "recebimento", "suprimento") else -valor
     return saldo
 
 
@@ -411,7 +414,7 @@ def _movimento_hook(model, vals, rec):
         valor = _dinheiro(vals.get("valor", cur.get("valor")))
         if tipo == "abertura" and valor < 0:
             raise ValueError("O fundo de troco não pode ser negativo.")
-        if tipo in ("venda", "suprimento", "sangria", "estorno") and valor <= 0:
+        if tipo in ("venda", "recebimento", "suprimento", "sangria", "estorno") and valor <= 0:
             raise ValueError("Informe um valor maior que zero.")
         vals["valor"] = valor
     if tipo in ("sangria", "suprimento"):
@@ -561,3 +564,4 @@ RegraGrupo._vals_hooks.append(_regra_hook)
 Log._vals_hooks.append(_log_hook)
 
 from . import terminal as _terminal  # noqa: E402,F401  (computador do caixa, série da NFC-e e impressoras)
+from . import caixa as _caixa  # noqa: E402,F401  (tipo do caixa, recebimento de títulos e comandas no caixa)

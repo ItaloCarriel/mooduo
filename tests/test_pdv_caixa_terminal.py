@@ -88,6 +88,8 @@ def test_criar_caixa_captura_a_maquina_e_gera_terminal_unico(web_admin, make_env
     assert ca["ip_local"] and ca["identificador_dispositivo"]
     assert ca["mac"] is None or MAC_RE.match(ca["mac"])
     assert ca["identificador_terminal"] != cb["identificador_terminal"]     # um código por caixa
+    r = web_admin.get("/pdv", follow_redirects=False)   # caixa sem sessão aberta: mostra a lista
+    assert r.status_code == 200
     pagina = web_admin.get("/pdv").text
     assert ca["identificador_terminal"] in pagina and "Editar caixa" in pagina
 

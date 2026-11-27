@@ -7,6 +7,7 @@ apagada no fim. Os casos estão em docs/qa/catalogo.md, clientes.md e settings.m
 
 from __future__ import annotations
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import re
 import uuid
 import xml.etree.ElementTree as ET
@@ -389,7 +390,7 @@ def web_admin():
     from mooduo.web.app import app
 
     with TestClient(app) as c:
-        assert c.post("/login", data={"login": "admin", "senha": "19980618"}, follow_redirects=False).status_code == 303
+        assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}, follow_redirects=False).status_code == 303
         yield c
 
 

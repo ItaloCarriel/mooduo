@@ -7,6 +7,7 @@ docs/qa/frete.md.
 
 from __future__ import annotations
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import uuid
 from decimal import Decimal as D
 from types import SimpleNamespace as NS
@@ -128,7 +129,7 @@ def test_emitir_viagem_de_outra_empresa_nao_deve_chegar_ao_servico(web_qa, monke
     from mooduo.web.app import app
 
     with TestClient(app) as admin:
-        admin.post("/login", data={"login": "admin", "senha": "19980618"})
+        admin.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         # Act
         r = admin.post(f"/frete/viagens/{rid}/emitir-mdfe", follow_redirects=True)
     # Assert
@@ -388,7 +389,7 @@ def test_api_preencher_nao_enxerga_parceiro_de_outra_empresa(web_qa):
     from mooduo.web.app import app
 
     with TestClient(app) as admin:
-        admin.post("/login", data={"login": "admin", "senha": "19980618"})
+        admin.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         outro = admin.post("/frete/api/preencher", json={"modelo": "frete.conhecimento", "campo": "remetente_id",
                                                          "valor": str(uuid.uuid4()), "atuais": {}})
     assert outro.json() == {"preencher": {}}

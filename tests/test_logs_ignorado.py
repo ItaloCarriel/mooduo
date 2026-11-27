@@ -5,6 +5,7 @@ ignorado = não é bug; 4xx entra assim automaticamente (menos link quebrado den
 
 from __future__ import annotations
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import json
 import uuid
 from pathlib import Path
@@ -32,7 +33,7 @@ def _rows(conn, like: str):
 
 
 def _login_admin(web):
-    for senha in ("19980618", "mooduo"):           # a senha do admin de teste mudou entre versões do seed
+    for senha in (ADMIN_PASSWORD, "mooduo"):           # a senha do admin de teste mudou entre versões do seed
         web.post("/login", data={"login": "admin", "senha": senha})
         if web.get("/configuracoes/tecnico/logs", follow_redirects=False).status_code == 200:
             return

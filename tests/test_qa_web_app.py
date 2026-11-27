@@ -1,6 +1,6 @@
 """QA — aplicação web (mooduo/web/app.py): login/logout, sessão, troca de empresa, tema, saúde, API JSON, erros e utilitários.
 
-HTTP com ``TestClient`` (login admin/19980618 e ana/mooduo da demonstração; dados confirmados só na empresa isolada de
+HTTP com ``TestClient`` (login admin/senha de teste e ana/mooduo da demonstração; dados confirmados só na empresa isolada de
 tests/qa_helpers.py). Relay e banco fora do ar são simulados (monkeypatch). Casos listados em docs/qa/web_app.md.
 """
 

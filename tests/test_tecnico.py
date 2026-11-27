@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import re
 
 import pytest
@@ -184,7 +185,7 @@ def test_telas_do_tecnico(web, conn):
         r = web.get("/configuracoes/tecnico/modelos")
         assert r.url.path == "/configuracoes" and "Só desenvolvedores" in r.text
         web.get("/logout")
-        web.post("/login", data={"login": "admin", "senha": "19980618"})
+        web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         cfg = web.get("/configuracoes").text
         for menu in ("Configurações Gerais", "Usuários e Empresas", "Técnico", "Modelos", "Campos", "Regras de registro",
                      "Direitos de acesso", "Ações do servidor", "Módulos (Apps)", "Auditoria"):

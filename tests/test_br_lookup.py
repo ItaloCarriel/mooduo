@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import httpx
 import pytest
 from fastapi.testclient import TestClient
@@ -157,7 +158,7 @@ def test_endpoints_exigem_login_e_devolvem_json(web, http):
 
 
 def test_formularios_tem_os_widgets(web):
-    web.post("/login", data={"login": "admin", "senha": "19980618"})
+    web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
     emp = web.get("/configuracoes/empresas/novo").text
     assert 'data-lookup="cnpj"' in emp and 'data-lookup="cep"' in emp and 'data-lookup-focus="numero"' in emp
     assert "data-lookup-status" in emp and "Buscar dados na Receita" in emp

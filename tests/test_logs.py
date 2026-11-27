@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import datetime as dt
 import json
 import os
@@ -73,7 +74,7 @@ def test_fingerprint_ignora_ids_e_numeros():
 
 
 def test_erro_nao_tratado_mostra_codigo_grava_arquivo_e_banco(web, boom_routes, conn):
-    web.post("/login", data={"login": "admin", "senha": "19980618"})
+    web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
     r = web.post("/teste/boom?x=1", data={"nome": "Teste", "senha": "segredo123", "token": "abc"})
     assert r.status_code == 500
     rid = r.headers["x-request-id"]
@@ -109,7 +110,7 @@ def test_erro_na_api_devolve_json_com_codigo(web, boom_routes):
 
 
 def test_404_amigavel_e_registrado(web, conn):
-    web.post("/login", data={"login": "admin", "senha": "19980618"})
+    web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
     r = web.get("/pagina-que-nao-existe-123")
     assert r.status_code == 404 and "Página não encontrada" in r.text and r.headers["x-request-id"] in r.text
     rows = _rows(conn, "HTTP 404 em /pagina-que-nao-existe-%")
@@ -179,7 +180,7 @@ def test_tela_logs_so_admin_filtra_e_corrige(web, conn):
     r = web.get("/configuracoes/tecnico/logs", follow_redirects=False)
     assert r.status_code == 303
     assert web.get("/api/log/erros?since=1h").status_code == 403
-    web.post("/login", data={"login": "admin", "senha": "19980618"})
+    web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
     r = web.get("/configuracoes/tecnico/logs")
     assert r.status_code == 200 and "erro para a tela 1" in r.text and "Logs de erro" in r.text
     assert "erro para a tela 1" in web.get("/configuracoes/tecnico/logs?origem=client&nivel=error&since=1h").text
@@ -250,7 +251,7 @@ def test_visao_nova_sem_modulo_usa_o_modulo_padrao(web, monkeypatch):
     from mooduo.web import studio_web
 
     monkeypatch.setattr(studio_web, "_modules_for", lambda conn, model=None: [])
-    web.post("/login", data={"login": "admin", "senha": "19980618"})
+    web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
     r = web.get("/studio/visoes/nova?model=catalogo.fabricante&vtype=form&inherit=mooduo_catalogo.fabricante_form",
                 follow_redirects=False)
     assert r.status_code == 200 and "mooduo_x_personalizacoes" in r.text

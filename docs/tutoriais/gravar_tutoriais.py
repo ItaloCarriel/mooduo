@@ -7,6 +7,7 @@ Uso (com o servidor de desenvolvimento no ar em http://127.0.0.1:8180):
 
 from __future__ import annotations
 
+import os
 import pathlib
 import shutil
 
@@ -14,7 +15,7 @@ from playwright.sync_api import Page, sync_playwright
 
 BASE = "http://127.0.0.1:8180"
 USUARIO = "admin"
-SENHA = "19980618"
+SENHA = os.environ.get("MOODUO_ADMIN_PASSWORD", "")  # a mesma do .env; nunca escreva a senha aqui
 SAIDA = pathlib.Path(__file__).resolve().parent
 PEDIDO = "01a21345-56ee-7034-9a65-9db896e0f83c"     # PED/2026/00013 (pedido de teste)
 FATURA = "01a2136f-d3ab-7074-b3a8-15d3452900c9"     # fatura desse pedido

@@ -7,6 +7,7 @@ docs/qa/fiscal_br.md.
 
 from __future__ import annotations
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import datetime as dt
 import uuid
 from decimal import Decimal as D
@@ -81,7 +82,7 @@ def test_lista_mostra_so_documentos_da_empresa_ativa(web_qa):
     from mooduo.web.app import app
 
     with TestClient(app) as admin:
-        admin.post("/login", data={"login": "admin", "senha": "19980618"})
+        admin.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         assert CH_NFE not in admin.get("/fiscal").text           # outra empresa: isolamento por RLS
 
 
@@ -155,7 +156,7 @@ def test_ficha_de_documento_de_outra_empresa_e_negada(web_qa):
     from mooduo.web.app import app
 
     with TestClient(app) as admin:
-        admin.post("/login", data={"login": "admin", "senha": "19980618"})
+        admin.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         for rota in (f"/fiscal/{rid}", f"/fiscal/{rid}/danfe", f"/fiscal/{rid}/xml"):
             r = admin.get(rota, follow_redirects=False)
             assert r.status_code in (303, 404), rota
@@ -282,7 +283,7 @@ def test_preparar_fatura_de_outra_empresa_nao_e_encontrada(web_qa):
     from mooduo.web.app import app
 
     with TestClient(app) as admin:
-        admin.post("/login", data={"login": "admin", "senha": "19980618"})
+        admin.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         r = admin.get(f"/fiscal/fatura/{mid}", follow_redirects=False)
         assert r.status_code == 303 and r.headers["location"] == "/fiscal"
 

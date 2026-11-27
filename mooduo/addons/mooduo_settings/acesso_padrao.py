@@ -21,6 +21,11 @@ MODELOS_RESTAURANTE = [
     "rest.mesa", "rest.comanda", "rest.comanda_item", "rest.pagamento", "rest.ifood_pedido", "rest.ifood_evento", "rest.terminal_op"]
 LER, ALTERAR, CRIAR, TUDO = (1, 0, 0, 0), (1, 1, 0, 0), (1, 1, 1, 0), (1, 1, 1, 1)
 
+# A parte contábil (plano de contas, lançamentos, diários, regras contábeis, relatórios contábeis, contas contábeis
+# nos cadastros e a aba Contabilizações) só aparece para este grupo e para o administrador. O Administrador do
+# Financeiro inclui a Contabilidade. Na criação do grupo entra quem já usava o Financeiro: ninguém perde acesso.
+GRUPO_CONTABILIDADE = ("financeiro", "Contabilidade")
+
 # papel -> (nível, descrição, {modelo: (ver, alterar, criar, arquivar)})
 PAPEIS_RESTAURANTE = {
     "Garçom": (11, "Lança pedidos e acompanha as mesas. Não recebe pagamento.", {
@@ -78,7 +83,33 @@ def garantir(conn, apps: list[tuple[str, str]]) -> dict:
                 feitos["grupos"] += 1
             if chave == "restaurante":
                 _restaurante(conn, usuario, admin)
+            if chave == GRUPO_CONTABILIDADE[0]:
+                feitos["contabilidade"] = _contabilidade(conn, admin)
     return feitos
+
+
+def _contabilidade(conn, admin) -> list[str]:
+    """Grupo Financeiro › Contabilidade. Criado uma vez; depois o administrador decide quem fica. Devolve quem entrou."""
+    categoria, nome = GRUPO_CONTABILIDADE
+    gid, novo = _grupo(conn, categoria, nome, 15,
+                       "Vê e lança a contabilidade: plano de contas, lançamentos, diários, regras contábeis, "
+                       "relatórios contábeis e as contas contábeis dos cadastros.")
+    if not novo:
+        return []
+    conn.execute("INSERT INTO acesso_grupo_implica (grupo_id, implica_id) VALUES (%s,%s) ON CONFLICT DO NOTHING", (admin, gid))
+    # quem já é de algum grupo do Financeiro via a contabilidade até hoje: continua vendo (inclusive quem está inativo)
+    entraram = conn.execute(
+        """INSERT INTO acesso_usuario_grupo (grupo_id, user_id)
+           SELECT DISTINCT %s, u.id FROM core_user u
+             JOIN acesso_usuario_grupo ug ON ug.user_id = u.id
+             JOIN acesso_grupo g ON g.id = ug.grupo_id
+            WHERE NOT u.is_admin AND g.categoria = %s AND g.id <> %s
+           ON CONFLICT DO NOTHING
+           RETURNING user_id""", (gid, categoria, gid)).fetchall()
+    logins = [r[0] for r in conn.execute("SELECT login FROM core_user WHERE id = ANY(%s::uuid[]) ORDER BY login",
+                                         ([e[0] for e in entraram],)).fetchall()] if entraram else []
+    log.info("grupo Contabilidade criado; entraram: %s", ", ".join(logins) or "ninguém")
+    return logins
 
 
 def _restaurante(conn, usuario, admin) -> None:

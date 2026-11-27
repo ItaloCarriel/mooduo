@@ -1009,8 +1009,8 @@
     <list string="Tipos de produto">
       <field name="codigo"/>
       <field name="nome" widget="link"/>
-      <field name="conta_receita_id"/>
-      <field name="conta_cmv_id"/>
+      <field name="conta_receita_id" groups="mooduo_financeiro.group_contabilidade"/>
+      <field name="conta_cmv_id" groups="mooduo_financeiro.group_contabilidade"/>
       <field name="company_id" string="Empresa" widget="company_label"/>
     </list>
   </view>
@@ -1024,7 +1024,7 @@
           <group name="dados" string="Dados">
             <field name="codigo" class="mono"/>
           </group>
-          <group name="contas" string="Contas">
+          <group name="contas" string="Contas" groups="mooduo_financeiro.group_contabilidade">
             <field name="conta_despesa_id"/>
             <field name="conta_receita_id"/>
             <field name="conta_cmv_id"/>

@@ -90,6 +90,14 @@ def test_viagem_tem_uma_aba_so_de_ciot():
 
 
 # --------------------------------------------------------------------------- contabilidade
+@pytest.fixture()
+def web():
+    from mooduo.web.app import app
+
+    with TestClient(app) as c:
+        yield c
+
+
 def test_grupo_contabil_no_renderer():
     sem = {"admin": False, "dev": False, "contabil": False}
     com = {"admin": False, "dev": False, "contabil": True}
@@ -114,7 +122,7 @@ def test_menu_contabil_some_para_quem_nao_e_do_grupo():
         ("Operação", [("Faturas", "/financeiro/movimentos?f=vendas"), ("Comissões a faturar", "/financeiro/lancamentos?f=comissao")])]
 
 
-def test_grupo_contabilidade_criado_com_quem_ja_usava_o_financeiro(conn):
+def test_grupo_contabilidade_criado_com_quem_ja_usava_o_financeiro(web, conn):     # web: a subida cria os grupos
     categoria, nome = GRUPO_CONTABILIDADE
     gid = conn.execute("SELECT id FROM acesso_grupo WHERE categoria=%s AND nome=%s", (categoria, nome)).fetchone()[0]
     admin_fin = conn.execute("SELECT id FROM acesso_grupo WHERE categoria=%s AND nome='Administrador'", (categoria,)).fetchone()[0]
@@ -123,14 +131,6 @@ def test_grupo_contabilidade_criado_com_quem_ja_usava_o_financeiro(conn):
         "SELECT u.login FROM acesso_usuario_grupo ug JOIN core_user u ON u.id=ug.user_id WHERE ug.grupo_id=%s", (gid,))}
     assert {"ana", "bruno", "carla"} <= membros and "admin" not in membros       # o admin já vê tudo
     assert _contabilidade(conn, admin_fin) == []                                  # já existe: não refaz nem inclui ninguém
-
-
-@pytest.fixture()
-def web():
-    from mooduo.web.app import app
-
-    with TestClient(app) as c:
-        yield c
 
 
 def test_tela_contabil_por_grupo(web, conn):

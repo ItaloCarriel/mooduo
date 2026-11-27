@@ -579,6 +579,10 @@
             <field name="boleto_codigo" class="mono"/>
           </group>
         </group>
+        <group name="encargos" string="Juros e multa por atraso" collapsible="1" collapsed="1">
+          <field name="multa_pct"/>
+          <field name="juros_mes_pct"/>
+        </group>
       </sheet>
     </form>
   </view>

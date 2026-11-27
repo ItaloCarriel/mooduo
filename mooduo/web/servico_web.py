@@ -126,6 +126,8 @@ def _botoes_todos(rec) -> list[dict]:
                     "confirm_title": "Estornar o recebimento?"})
     elif rec.estado == "cancelada":
         out.append({"url": base + "/reabrir", "label": "Reabrir", "primary": True})
+    if _receber_no_caixa(rec):
+        out.append({"url": f"/pdv/controle/os/{rec.id}", "label": "Receber no caixa", "method": "get"})
     if rec.movimento_id:
         out.append({"url": f"/financeiro/movimentos/{rec.movimento_id}", "label": "Abrir fatura", "method": "get",
                     "primary": rec.estado == "fechada"})
@@ -138,6 +140,28 @@ def _botoes_todos(rec) -> list[dict]:
     out.append({"url": base + "/imprimir", "label": "Imprimir", "method": "get"})
     out.append({"url": base + "/credito", "label": "Crédito", "method": "get"})
     return out
+
+
+def _receber_no_caixa(rec) -> bool:
+    """Atalho "Receber no caixa": com o controle de caixa no ar (PDV instalado), na OS aberta (lança e recebe) ou na
+    OS recebida que ainda tem parcela em aberto."""
+    env = rec.env
+    if "fin.caixa" not in env or "fin.parcela" not in env:
+        return False
+    try:
+        from . import app as A
+
+        ativos = A._modulos_ativos
+    except Exception:  # noqa: BLE001
+        ativos = None
+    if ativos is not None and "mooduo_pos_retail" not in ativos:
+        return False
+    if rec.estado == "aberta":
+        return True
+    if rec.estado == "fechada" and rec.movimento_id:
+        return bool(env["fin.parcela"].search_count(Filter.and_(Filter.eq("movimento_id", rec.movimento_id),
+                                                                Filter.eq("situacao", "aberta"))))
+    return False
 
 
 CONFIG["svc.ordem"]["flow_buttons"] = botoes

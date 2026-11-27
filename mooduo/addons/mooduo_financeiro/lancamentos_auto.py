@@ -203,6 +203,27 @@ def lancar_quebra(env, conf) -> None:
     lancar_regra(env, "pdv_recolhimento_fechamento", conf.valor_contado, conf.id)
 
 
+def lancar_taxa_servico(env, comanda_id, partes, *, nome: str | None = None, data=None):
+    """Taxa de serviço da comanda recebida no caixa de comandas: a forma (gaveta, banco ou operadora) contra a receita
+    da taxa (regra ``taxa_servico_comanda``), separada da venda. ``partes`` = [(tipo da forma, valor)]. Uma vez por
+    comanda (``auto:taxa_servico_comanda:<comanda>``); sem conta de receita na regra, nada é lançado."""
+    codigo = "taxa_servico_comanda"
+    receita = contas(env, codigo)[1]
+    rotulo = nome or _descricao(codigo)
+    partidas, total = [], ZERO
+    for tipo, valor in partes:
+        valor = _d(valor)
+        if valor <= 0:
+            continue
+        debito = contas(env, RECEBIMENTO_PDV.get(tipo or "", "recebimento_banco"))[0]
+        partidas.append((debito, valor, ZERO, rotulo))
+        total += valor
+    if total <= 0 or receita is None:
+        return None
+    partidas.append((receita, ZERO, total, rotulo))
+    return lancar_partidas(env, referencia(codigo, comanda_id), partidas, data=data, narracao=rotulo)
+
+
 # --------------------------------------------------------------------------- estoque manual
 def _contas_estorno(env, codigo: str):
     d, c = regras.contas_da_regra(env, codigo)

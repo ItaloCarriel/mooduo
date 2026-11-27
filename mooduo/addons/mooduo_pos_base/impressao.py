@@ -368,13 +368,17 @@ def resumo_sessao(env, sessao_id) -> dict:
             por_forma[nome] = por_forma.get(nome, Decimal("0")) + Decimal(str(m.valor or 0))
         if de_comanda:
             comandas += Decimal(str(m.valor or 0))
+    taxa = sum((Decimal(str(getattr(m, "taxa_servico", 0) or 0)) for m in movs if m.tipo == "venda"), Decimal("0"))
+    estornados = {m.origem_id for m in movs if m.tipo == "estorno" and (m.origem_modelo or "") == "fin.movimento_caixa"}
+    encargos = sum((Decimal(str(getattr(m, "juros", 0) or 0)) + Decimal(str(getattr(m, "multa", 0) or 0))
+                    for m in movs if m.tipo == "recebimento" and m.id not in estornados), Decimal("0"))
     return {
         "vendas": len(pagas), "total": sum((Decimal(str(v.total_liquido or 0)) for v in pagas), Decimal("0")),
         "descontos": sum((Decimal(str(v.desconto or 0)) for v in pagas), Decimal("0")),
         "canceladas": len(canceladas),
         "total_canceladas": sum((Decimal(str(v.total_liquido or 0)) for v in canceladas), Decimal("0")),
         "por_forma": dict(sorted(por_forma.items())), "sangrias": soma("sangria"), "suprimentos": soma("suprimento"),
-        "recebimentos": soma("recebimento"), "comandas": comandas,
+        "recebimentos": soma("recebimento"), "comandas": comandas, "taxa_servico": taxa, "encargos": encargos,
         "fundo": Decimal(str(s.fundo_troco or 0)),
     }
 
@@ -387,8 +391,12 @@ def _bloco_resumo(t: _Texto, r: dict) -> None:
     t.par(f"Canceladas ({r['canceladas']}) R$", _r(r["total_canceladas"]))
     if r.get("comandas"):
         t.par("Comandas R$", _r(r["comandas"]))
+    if r.get("taxa_servico"):
+        t.par("  Taxa de servico R$", _r(r["taxa_servico"]))
     if r.get("recebimentos"):
         t.par("Recebimentos de titulos R$", _r(r["recebimentos"]))
+    if r.get("encargos"):
+        t.par("  Juros e multa R$", _r(r["encargos"]))
     t.par("Suprimentos R$", _r(r["suprimentos"]))
     t.par("Sangrias R$", _r(r["sangrias"]))
     t.traco()

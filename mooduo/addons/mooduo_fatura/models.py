@@ -618,6 +618,10 @@ class Parcela(_Empresa):
     pago = fields.Monetary("Pago", default=0, help="Quanto desta parcela já foi pago ou recebido (baixa parcial).")
     saldo = fields.Monetary("Saldo", default=0, readonly=True, help="O que ainda falta receber ou pagar nesta parcela.")
     boleto_codigo = fields.Char("Código de barras do boleto", help="Linha digitável ou código de barras do boleto desta parcela.")
+    multa_pct = fields.Numeric("Multa por atraso (%)", digits=(5, 2),
+                               help="Vazio: vale a multa das Configurações › Financeiro.")
+    juros_mes_pct = fields.Numeric("Juros de mora ao mês (%)", digits=(5, 2),
+                                   help="Vazio: valem os juros das Configurações › Financeiro.")
 
 
 class ParcelaBaixa(_Sincronizado):

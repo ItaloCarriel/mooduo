@@ -74,6 +74,7 @@ CONTAS_NOVAS: tuple[NovaConta, ...] = (
     NovaConta("3.1.01.001.009", "RECEITA COM VENDAS DE PRODUTOS INDUSTRIALIZADOS", "income"),
     NovaConta("3.1.01.001.010", "RECEITA DE FRETES E DESPESAS ACESSÓRIAS COBRADAS", "income"),
     NovaConta("3.2.03.001.007", "(-) SIMPLES NACIONAL (DAS)", "expense_direct_cost"),
+    NovaConta("3.1.01.001.011", "RECEITA DE TAXA DE SERVIÇO (COMANDAS)", "income"),
     NovaConta("3.3.03.001.007", "GANHOS EM INVENTÁRIO DE ESTOQUE", "income"),
     NovaConta("3.3.03.001.008", "SOBRA DE CAIXA", "income"),
     NovaConta("4.1.01.001.005", "(-) CPV - CUSTO DOS PRODUTOS VENDIDOS", "expense_direct_cost"),
@@ -333,6 +334,9 @@ REGRAS: tuple[Regra, ...] = (
           "Diferença negativa na conferência do fechamento é despesa operacional."),
     Regra("pdv_quebra_sobra", "Caixa do PDV", "Quebra de caixa: sobra", "todos", CAIXA_PDV, "3.3.03.001.008", A,
           "Diferença positiva na conferência do fechamento é receita eventual."),
+    Regra("taxa_servico_comanda", "Caixa do PDV", "Taxa de serviço da comanda (restaurante)", "todos", CAIXA_PDV,
+          "3.1.01.001.011", A, "A taxa de serviço recebida no caixa de comandas fica fora da fatura e da NFC-e; entra "
+          "numa receita própria, separada da venda. O débito segue a forma de pagamento (gaveta, banco ou operadora)."),
     # ---- Pessoal e despesas
     Regra("salario", "Folha e despesas", "Salários", "todos", "5.1.02.001.002", "2.1.01.006.001", C,
           "Despesa de pessoal por competência. Não há módulo de folha: conta só configurada."),

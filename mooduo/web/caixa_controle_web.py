@@ -5,6 +5,8 @@
   recebimento de títulos (crediário, boletos, OS, pacotes) e os movimentos do turno.
 * ``/pdv/controle/sessao/{id}/fechar``: conferência por forma (sistema x contado = diferença) e fechamento.
 * ``/pdv/controle/sessao/{id}/relatorio``: relatório do turno (leitura X com o caixa aberto, fechamento depois).
+* ``/pdv/controle/os/{ordem}``: atalho "Receber no caixa" da OS (serviços e pet shop): abre o turno de balcão ou de
+  recebimento do usuário com os títulos da OS; ``/os/{ordem}/lancar`` lança o recebimento da OS ainda aberta.
 
 A venda continua na tela do PDV (``/pdv/caixa/{id}``). O caixa com computador vinculado só opera naquele computador
 (mesma regra do PDV); caixa sem computador (recebimento no escritório, por exemplo) opera em qualquer um.
@@ -103,7 +105,7 @@ def _ultimos_turnos(env, limite=15) -> list[dict]:
 
 # ------------------------------------------------------------------ painel
 @router.get(BASE, response_class=HTMLResponse)
-def painel(request: Request):
+def painel(request: Request, os: str = ""):
     env_of, _erro, load_context, render, _toast = _web()
     ctx = load_context(request)
     if not ctx.get("company_id"):
@@ -113,8 +115,12 @@ def painel(request: Request):
         caixas = C.painel(env)
         turnos = _ultimos_turnos(env)
         sugeridos = C.tipos_da_empresa(env)
+    try:
+        os_id = str(uuid.UUID(os)) if os else ""
+    except ValueError:
+        os_id = ""
     return render(request, "caixa_controle.html", ctx, modo="painel", sem_empresa=False, caixas=caixas, turnos=turnos,
-                  tipos=C.TIPOS_CAIXA, sugeridos=sugeridos, rotulos=dict(C.TIPOS_CAIXA))
+                  tipos=C.TIPOS_CAIXA, sugeridos=sugeridos, rotulos=dict(C.TIPOS_CAIXA), os_id=os_id)
 
 
 @router.post(BASE + "/{caixa_id}/abrir")
@@ -130,7 +136,7 @@ def abrir(request: Request, caixa_id: str, fundo: str = Form("0")):
 
 # ------------------------------------------------------------------ turno aberto
 @router.get(BASE + "/sessao/{sessao_id}", response_class=HTMLResponse)
-def sessao(request: Request, sessao_id: str, q: str = ""):
+def sessao(request: Request, sessao_id: str, q: str = "", os: str = ""):
     env_of, erro, load_context, render, toast = _web()
     ctx = load_context(request)
     try:
@@ -140,13 +146,23 @@ def sessao(request: Request, sessao_id: str, q: str = ""):
                 return RedirectResponse(f"{BASE}/sessao/{s.id}/relatorio", status_code=303)
             _checar_computador(request, env, s.caixa_id)
             rel = C.relatorio(env, s.id)
-            titulos = C.titulos_em_aberto(env, q) if rel["capacidades"]["recebe_titulos"] else []
+            da_os = None
+            if os and rel["capacidades"]["recebe_titulos"]:
+                r = C.receber_ordem(env, _uuid(os), ctx["user"]["id"])
+                da_os = {"id": str(r["ordem"].id), "nome": r["ordem"].nome, "valor": r["valor_os"],
+                         "estado": r["ordem"].estado, "fatura_id": str(r["fatura_id"]) if r["fatura_id"] else "",
+                         "titulos": r["titulos"]}
+            if da_os is not None:
+                titulos = da_os["titulos"]
+            else:
+                titulos = C.titulos_em_aberto(env, q) if rel["capacidades"]["recebe_titulos"] else []
             formas = [{"id": str(f.id), "nome": f.nome, "tipo": f.tipo} for f in env["pgto.forma"].search(
                 Filter.and_(Filter.eq("ativo", True), Filter.eq("company_id", env.company_id)), order="nome", limit=50)
                 if (f.tipo or "") != "crediario"]
             destinos = C.destinos_de_transferencia(env, s.id)
+            pode_dispensar = C.pode_dispensar_encargos(env)
         return render(request, "caixa_controle.html", ctx, modo="sessao", rel=rel, titulos=titulos, formas=formas,
-                      destinos=destinos, q=q, chave=str(uuid.uuid4()))
+                      destinos=destinos, q=q, chave=str(uuid.uuid4()), da_os=da_os, pode_dispensar=pode_dispensar)
     except Exception as exc:  # noqa: BLE001
         toast(request, "error", erro(exc))
         return RedirectResponse(BASE, status_code=303)
@@ -187,12 +203,67 @@ def transferir(request: Request, sessao_id: str, valor: str = Form(...), destino
 
 @router.post(BASE + "/sessao/{sessao_id}/receber")
 def receber(request: Request, sessao_id: str, parcela_id: str = Form(...), forma_id: str = Form(""),
-            valor: str = Form(""), chave: str = Form("")):
+            valor: str = Form(""), chave: str = Form(""), juros: str = Form(""), multa: str = Form(""),
+            os: str = Form("")):
     def fazer(env, ctx, s):
         return C.receber_titulo(env, s.id, _uuid(parcela_id), forma_id or None,
-                                _valor(valor) if str(valor).strip() else None, ctx["user"]["id"], chave or None)
+                                _valor(valor) if str(valor).strip() else None, ctx["user"]["id"], chave or None,
+                                juros=_valor(juros, "Juros") if str(juros).strip() else None,
+                                multa=_valor(multa, "Multa") if str(multa).strip() else None)
 
-    return _no_turno(request, sessao_id, fazer, lambda r: f"Recebido R$ {r.valor}." if r is not None else None)
+    def ok(r):
+        if r is None:
+            return None
+        extra = f" (juros R$ {r.juros}, multa R$ {r.multa})" if (r.juros or r.multa) else ""
+        return f"Recebido R$ {r.valor}{extra}."
+
+    def fn(env, ctx):
+        s = _sessao(env, sessao_id)
+        _checar_computador(request, env, s.caixa_id)
+        return fazer(env, ctx, s)
+
+    volta = f"{BASE}/sessao/{sessao_id}" + (f"?os={_uuid(os)}" if os.strip() else "")
+    return _acao(request, fn, ok, volta)
+
+
+# ------------------------------------------------------------------ atalho da ordem de serviço
+@router.get(BASE + "/os/{ordem_id}")
+def receber_os(request: Request, ordem_id: str):
+    """Botão "Receber no caixa" da OS (também a do pet shop): abre o turno de balcão ou de recebimento do usuário já
+    com os títulos da OS. Sem caixa aberto, leva ao painel com a orientação para abrir um."""
+    env_of, erro, load_context, _render, toast = _web()
+    ctx = load_context(request)
+    try:
+        if not ctx.get("company_id"):
+            raise C.CaixaErro("Escolha a loja no topo. O caixa é de uma empresa.")
+        with env_of(ctx) as env:
+            r = C.receber_ordem(env, _uuid(ordem_id), ctx["user"]["id"])
+        if r["sessao"] is None:
+            toast(request, "warning", "Você não tem caixa de balcão ou de recebimento aberto. Abra um caixa aqui e "
+                                      "volte à OS para receber.")
+            return RedirectResponse(f"{BASE}?os={_uuid(ordem_id)}", status_code=303)
+        return RedirectResponse(f"{BASE}/sessao/{r['sessao'].id}?os={_uuid(ordem_id)}", status_code=303)
+    except Exception as exc:  # noqa: BLE001
+        toast(request, "error", erro(exc))
+        return RedirectResponse(f"/servicos/{ordem_id}", status_code=303)
+
+
+@router.post(BASE + "/os/{ordem_id}/lancar")
+def lancar_os(request: Request, ordem_id: str):
+    """OS ainda aberta: lança o recebimento (fatura de cliente), pelo mesmo caminho do botão Receber da OS, e volta ao
+    caixa com as parcelas dela para receber."""
+    def fn(env, ctx):
+        r = C.receber_ordem(env, _uuid(ordem_id), ctx["user"]["id"], lancar=True)
+        if r["sessao"] is not None:
+            _checar_computador(request, env, r["sessao"].caixa_id)
+        return r
+
+    def volta(r):
+        if r and r["sessao"] is not None:
+            return f"{BASE}/sessao/{r['sessao'].id}?os={_uuid(ordem_id)}"
+        return f"{BASE}/os/{ordem_id}"
+
+    return _acao(request, fn, lambda r: "Recebimento da OS lançado. Receba as parcelas abaixo." if r else None, volta)
 
 
 @router.post(BASE + "/sessao/{sessao_id}/estornar/{movimento_id}")

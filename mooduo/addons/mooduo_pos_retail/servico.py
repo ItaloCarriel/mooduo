@@ -283,36 +283,6 @@ def _pagamento_valido(env, p: dict):
     return forma
 
 
-CONSUMIDOR_NOME = "Consumidor final"
-CONSUMIDOR_CPF = "00000000000"          # 000.000.000-00, sem máscara, como o cadastro guarda
-
-
-def consumidor_padrao(env, venda):
-    """Cadastro "Consumidor final" (CPF 000.000.000-00) da empresa da venda, com o endereço da própria empresa.
-
-    Reaproveita o que já existe: o cadastro com esse CPF, depois o "Consumidor final" da empresa (o do
-    restaurante, sem CPF, ganha o CPF). Só cria um se nenhum dos dois existir.
-    """
-    from ..mooduo_clientes.cadastro_automatico import vals_da_empresa
-
-    P = env["core.parceiro"]
-    empresa_id = venda.company_id
-    achou = P.search(Filter.and_(Filter.eq("cpf_cnpj", CONSUMIDOR_CPF), Filter.eq("company_id", empresa_id)), limit=1)
-    if achou:
-        return achou
-    achou = P.search(Filter.and_(Filter.eq("nome", CONSUMIDOR_NOME), Filter.eq("company_id", empresa_id)), limit=1)
-    if achou:
-        achou.write({"cpf_cnpj": CONSUMIDOR_CPF})
-        return achou
-    vals = vals_da_empresa(env["core.company"].browse([empresa_id]))
-    for chave in ("razao_social", "nome_fantasia", "cnpj", "inscricao_estadual", "telefone", "email",
-                  "eh_fornecedor", "observacao"):
-        vals.pop(chave, None)                # só o endereço da empresa; o nome e o documento são do consumidor
-    vals.update({"nome": CONSUMIDOR_NOME, "tipo_pessoa": "fisica", "cpf_cnpj": CONSUMIDOR_CPF,
-                 "eh_cliente": True, "company_id": empresa_id})
-    return P.create(vals)
-
-
 def finalizar(env, venda_id, pagamentos: list[dict], vencimento=None, ignorar_bloqueio: bool = False,
               em_sincronizacao: bool = False) -> dict:
     """Fecha a venda: pagamentos somam o total; troco só em dinheiro; baixa o estoque; crediário vira título aberto.
@@ -345,9 +315,6 @@ def finalizar(env, venda_id, pagamentos: list[dict], vencimento=None, ignorar_bl
         if diferenca > 0:
             raise ValueError(f"Faltam R$ {diferenca} para fechar a venda.")
         raise ValueError(f"Os pagamentos passaram R$ {-diferenca} do total da venda.")
-
-    if not venda.cliente_id and not venda.cliente_documento:   # sem cliente nem CPF: consumidor final da empresa
-        venda.write({"cliente_id": consumidor_padrao(env, venda).id, "cliente_nome": CONSUMIDOR_NOME})
 
     caixa = env["fin.caixa"].browse([venda.caixa_id])
     sessao = env["fin.sessao_caixa"].browse([venda.sessao_id]) if venda.sessao_id else sessao_aberta_do_caixa(env, caixa.id)

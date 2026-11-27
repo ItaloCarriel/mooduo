@@ -97,11 +97,7 @@ def apurar_cmd(a) -> int:
     with db.connect(settings) as conn:
         from .modules.installer import instalados
 
-        from .modules.manifest import load_manifests, resolve_order
-
-        # na ordem de dependência: o catálogo estende core.produto, que precisa estar registrado antes
-        manifests = load_manifests(settings.addons_path)
-        import_models(resolve_order(manifests, sorted(m for m in instalados(conn) if m in manifests)))
+        import_models(sorted(instalados(conn)))
         from .addons.mooduo_financeiro.apuracao import apurar_mes
 
         for cid in node_company_ids(conn):

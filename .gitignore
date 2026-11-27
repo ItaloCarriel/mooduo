@@ -10,6 +10,3 @@ logs/
 
 # imagens enviadas pelo construtor de site
 var/
-
-# cobertura de testes
-.coverage

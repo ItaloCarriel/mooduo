@@ -43,7 +43,8 @@ def test_insert_de_empresa_com_vestuario_passa_e_inventado_nao(make_env, compani
         cols = [r[0] for r in env.conn.execute(
             """SELECT column_name FROM information_schema.columns
                 WHERE table_name = 'core_company' AND is_generated = 'NEVER' AND column_default IS NULL
-                  AND column_name NOT IN ('id', 'cnpj', 'segmento', 'parent_id')""")]
+                  AND column_name NOT IN ('id', 'cnpj', 'segmento', 'parent_id', 'parceiro_id')""")]
+        # parceiro_id fica de fora: o índice único core_company_parceiro recusa repetir o parceiro da empresa A
         lista = ", ".join(cols)
         sql = (f"INSERT INTO core_company (id, cnpj, segmento, {lista}) "
                f"SELECT gen_random_uuid(), %s, %s, {lista} FROM core_company WHERE id = %s")

@@ -205,7 +205,7 @@ def test_dois_caixas_operam_ao_mesmo_tempo_e_segundo_caixa_no_terminal_e_recusad
 
 def test_caixa_fechado_nao_vende(make_env):
     with make_env("A") as env:
-        arroz = _produto(env)
+        _produto(env)
         caixa = env["fin.caixa"].create({"codigo": "CXF", "nome": "Fechado"})
         with pytest.raises(ValueError, match="fechado"):
             S.venda_do_caixa(env, caixa.id)
@@ -336,7 +336,7 @@ def test_fechamento_por_forma_registra_diferenca(make_env):
 def test_fechamento_sem_diferenca_e_caixa_fechado_nao_recebe_venda(make_env):
     with make_env("A") as env:
         dinheiro = _forma(env, "dinheiro", "Dinheiro")
-        arroz = _produto(env)
+        _produto(env)
         caixa, sessao, _p = _loja(env)
         S.fechar_sessao(env, sessao.id, {dinheiro.id: Decimal("100.00")})
         assert env["fin.sessao_caixa"].browse([sessao.id]).estado == "fechada"

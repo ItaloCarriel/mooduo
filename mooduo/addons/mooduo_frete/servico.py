@@ -153,7 +153,6 @@ def _veiculo(env, rid, *, tracao: bool):
 def montar_mdfe(env, viagem_id, *, emissao: dt.datetime | None = None):
     """Monta o ``MDFe`` da viagem; qualquer dado que falta vira ``FreteErro`` com a mensagem para a tela."""
     from mooduo.addons.mooduo_fiscal_br import faturamento
-    from mooduo.addons.mooduo_fiscal_br import servico as fiscal
     from mooduo.addons.mooduo_fiscal_br.emissor.mdfe import builder as B
 
     v = _reg(env, "frete.viagem", viagem_id)

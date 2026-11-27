@@ -16,7 +16,6 @@ import pytest
 
 from mooduo.addons.mooduo_fiscal_br import servico as FS
 from mooduo.addons.mooduo_fiscal_br.emissor.nucleo.erros import ErroFiscal
-from mooduo.addons.mooduo_frete import ciot as CI
 from mooduo.addons.mooduo_frete import servico as FR
 from mooduo.orm import Filter
 
@@ -86,7 +85,7 @@ def test_ficha_emitida_so_aceita_gravar_campos_do_cte(make_env):
         f.write({"estado": "emitido", "cte_chave": CH_CTE})
         f = env["frete.conhecimento"].browse([f.id])
         with pytest.raises(FR.FreteErro, match="CT-e já foi emitido"):
-            f.write({"cfop": "5353"})
+            f.write({"cfop_id": None})                       # o CFOP agora é relação (entrada.cfop)
 
 
 # =========================================================================== documento transportado
@@ -545,12 +544,19 @@ def test_sugestao_do_veiculo_proprio_nao_preenche_nada(make_env):
         assert FR.sugestoes(env, "frete.viagem", "veiculo_id", tracao.id, {}) == {}
 
 
+def _cfop_esperado(env, codigo):
+    rec = env["entrada.cfop"].search(Filter.eq("codigo", codigo), limit=1)
+    assert rec, f"CFOP {codigo} deveria estar na tabela"
+    return {"cfop_id": {"valor": str(rec.id), "label": rec.display_name}}
+
+
 def test_sugestao_cfop_depende_das_ufs_das_partes(make_env):
     with make_env("A") as env:
         mk = lambda nome, uf: env["core.parceiro"].create({"nome": nome, "cpf_cnpj": None, "tipo_pessoa": "fisica", "estado": uf})  # noqa: E731
         ro1, ro2, ac = mk("A", "RO"), mk("B", "RO"), mk("C", "AC")
-        assert FR.sugestoes(env, "frete.conhecimento", "remetente_id", ro1.id, {"destinatario_id": ro2.id}) == {"cfop": {"valor": "5353"}}
-        assert FR.sugestoes(env, "frete.conhecimento", "destinatario_id", ac.id, {"remetente_id": ro1.id}) == {"cfop": {"valor": "6353"}}
+        # o CFOP virou relação: a sugestão traz o cfop_id da tabela entrada.cfop (com o rótulo)
+        assert FR.sugestoes(env, "frete.conhecimento", "remetente_id", ro1.id, {"destinatario_id": ro2.id}) == _cfop_esperado(env, "5353")
+        assert FR.sugestoes(env, "frete.conhecimento", "destinatario_id", ac.id, {"remetente_id": ro1.id}) == _cfop_esperado(env, "6353")
         assert FR.sugestoes(env, "frete.conhecimento", "remetente_id", ro1.id, {}) == {}
         sem_uf = env["core.parceiro"].create({"nome": "D", "tipo_pessoa": "fisica"})
         assert FR.sugestoes(env, "frete.conhecimento", "remetente_id", sem_uf.id, {"destinatario_id": ro1.id}) == {}

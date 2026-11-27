@@ -183,7 +183,7 @@ def _itens_e_pagamentos(t: _Texto, env, venda) -> None:
         if it.desconto:
             t.par("    desconto", "-" + _r(it.desconto))
     t.traco()
-    t.par(f"QTD. TOTAL DE ITENS", str(len(itens)))
+    t.par("QTD. TOTAL DE ITENS", str(len(itens)))
     if venda.desconto:
         t.par("Subtotal R$", _r(venda.total_bruto))
         t.par("Desconto R$", "-" + _r(venda.desconto))

@@ -536,8 +536,10 @@ def test_deve_montar_dominio_de_busca_com_texto_geral_e_campo_especifico(make_en
         env["core.produto"].create({"sku": "DOM-2", "nome": "Feijão preto", "gtin": "7892222222222"})
         P = env["core.produto"]
         assert RC.dominio_busca_relacao(cls, "", [], []) is Filter.TRUE or P.search_count(RC.dominio_busca_relacao(cls, "", [], [])) >= 2
-        assert [r.sku for r in P.search(RC.dominio_busca_relacao(cls, "arroz", [], []))] == ["DOM-1"]
-        assert [r.sku for r in P.search(RC.dominio_busca_relacao(cls, "", ["dom"], ["gtin:7892"]))] == ["DOM-2"]
+        # outros testes gravam produtos "Arroz ..." na empresa A: confere só os deste teste (DOM-*)
+        dom = lambda d: [r.sku for r in P.search(d, limit=1000) if (r.sku or "").startswith("DOM-")]  # noqa: E731
+        assert dom(RC.dominio_busca_relacao(cls, "arroz", [], [])) == ["DOM-1"]
+        assert dom(RC.dominio_busca_relacao(cls, "", ["dom"], ["gtin:7892"])) == ["DOM-2"]
         # campo desconhecido e texto vazio no par são ignorados; texto geral soma (E) com o anterior
         assert P.search_count(RC.dominio_busca_relacao(cls, "", [], ["inexistente:x", "nome:  "])) >= 2
         assert P.search_count(RC.dominio_busca_relacao(cls, "arroz", ["feijão"], [])) == 0

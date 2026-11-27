@@ -103,7 +103,7 @@ def test_rascunho_recusa_bloco_desconhecido_e_script(make_env):
 
 def test_publicar_reverter_e_redirecionar(make_env):
     with make_env("A") as env:
-        site = criar_site(env)
+        criar_site(env)
         home = env["site.pagina"].search(Filter.eq("caminho", "/"), limit=1)
         produtos = env["site.pagina"].search(Filter.eq("caminho", "/produtos"), limit=1)
         publicar_pagina(env, home)
@@ -144,7 +144,6 @@ def test_pagina_publica_formulario_e_editor(make_env):
     with make_env("A", rollback=False) as env:
         criar_site(env)
         sub = site_da_empresa(env).subdominio
-        home = env["site.pagina"].search(Filter.eq("caminho", "/"), limit=1)
         publicar_site(env)
         env["core.produto"].create({"sku": "AAA-SITE", "nome": "AAA Site", "preco_base": 10})
     try:

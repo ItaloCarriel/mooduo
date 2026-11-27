@@ -40,7 +40,7 @@ def test_fechar_com_contagem_invalida_ou_negativa_volta_a_conferencia(web_admin,
         assert _volta(r) == f"/pdv/caixa/{c}/fechamento"
     assert web_admin.get(f"/pdv/caixa/{c}/fechamento").status_code == 200   # o caixa continua aberto
     r = web_admin.post(f"/pdv/caixa/{c}/fechar", data={f"contado_{din}": "0"}, follow_redirects=False)
-    assert _volta(r) == "/pdv"
+    assert _volta(r).split("?")[0] == "/pdv"                 # volta ao PDV (com ?imprimir= do relatório de fechamento)
 
 
 @pytest.mark.parametrize("corpo", [b"nao json", b"[1, 2]", b'{"vendas": 5}', b'"texto"'])

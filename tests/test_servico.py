@@ -9,7 +9,6 @@ import pytest
 from fastapi.testclient import TestClient
 from starlette.requests import Request
 
-from mooduo.addons.mooduo_fatura import servico as F
 from mooduo.addons.mooduo_service import servico as S
 from mooduo.orm import Filter
 

@@ -20,7 +20,6 @@ import logging.handlers
 import os
 import re
 import sys
-import traceback as tb
 from pathlib import Path
 
 log = logging.getLogger("mooduo.erros")

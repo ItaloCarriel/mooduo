@@ -20,7 +20,7 @@ from ..orm import registry
 from ..orm.safe_api import OP_LABELS
 from .app import _tz, db, env_of, friendly_error, plural, render, toast
 from .busca import Busca
-from .studio_form import MAX_DOMAIN_ROWS, Ficha, domain_rows, domain_tuples
+from .studio_form import Ficha, domain_rows, domain_tuples
 from .studio_web import NotAdmin, _A, _S, _deny, _modules_for, admin_ctx
 
 router = APIRouter()
@@ -136,7 +136,7 @@ def _sim_nao(v) -> dict:
 # =========================================================================== ações do servidor
 def _ficha_acao(conn, values: dict, aid=None) -> Ficha:
     A = _A()
-    model, kind = values.get("model") or "core.produto", values.get("kind") or "atualizar"
+    model = values.get("model") or "core.produto"
     models = _models(conn)
     campos = _model_fields(model)
     spec = {

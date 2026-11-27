@@ -321,7 +321,10 @@ def test_emitir_fatura_ok_leva_para_a_ficha_do_documento(web_qa, monkeypatch):
     kw = chamadas[0][1]
     assert kw["permitir_producao"] is False and kw["documento"] == "nfe"
     assert kw["ajustes"]["natureza"] == "VENDA" and kw["ajustes"]["informacao"] == "obs"
-    assert kw["ajustes"]["itens"] == [{"descricao": "Item A", "cfop": "5102"}, {"descricao": "Item B", "cfop": "5405"}]
+    # os itens agora levam também os campos de tributação editáveis (vazios quando não mexidos)
+    assert [{k: i[k] for k in ("descricao", "cfop")} for i in kw["ajustes"]["itens"]] == [
+        {"descricao": "Item A", "cfop": "5102"}, {"descricao": "Item B", "cfop": "5405"}]
+    assert all(v == "" for i in kw["ajustes"]["itens"] for k, v in i.items() if k not in ("descricao", "cfop"))
     assert "NF-e autorizada (123)" in web_qa.get(r.headers["location"]).text
 
 

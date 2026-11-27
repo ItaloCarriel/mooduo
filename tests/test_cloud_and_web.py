@@ -178,9 +178,13 @@ def test_form_edita_produto_e_mostra_historico(web):
                                            "uom": "un", "ncm_id": ncm})
     assert "salvo" in r.text
     assert "Pão de queijo grande" in r.text and "R$ 6,00" in r.text and "Produto alterado" in r.text
-    # salvar sem mudanças não gera evento novo
+    # salvar sem mudanças não gera evento novo. Reenvia os selects como o navegador: com o NCM, o cadastro preenche
+    # os CSTs de PIS/COFINS/IPI pelo regime, e um POST parcial os zeraria (e o cadastro os preencheria de novo)
+    import re
+
+    selects = dict(re.findall(r'<select id="f-(\w+)" name="\1"[^>]*>(?:(?!</select>).)*?<option value="([^"]*)" selected', r.text, re.S))
     before = len(web.get("/api/outbox?status=pending").json()["events"])
-    r = web.post(f"/produtos/{pid}", data={"nome": "Pão de queijo grande", "sku": "PQ-1", "preco_base": "6,00",
+    r = web.post(f"/produtos/{pid}", data={**selects, "nome": "Pão de queijo grande", "sku": "PQ-1", "preco_base": "6,00",
                                            "uom": "un", "ncm_id": ncm})
     assert "Nada mudou" in r.text
     assert len(web.get("/api/outbox?status=pending").json()["events"]) == before

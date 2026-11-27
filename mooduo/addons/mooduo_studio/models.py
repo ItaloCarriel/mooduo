@@ -657,7 +657,6 @@ def _table_of(model: str) -> str:
 
 
 def _add_column(env, f: dict) -> None:
-    conn = env.conn
     table = sql.Identifier(_table_of(f["model"]))
     col = sql.Identifier(f["name"])
     coltype = _field_column(f)

@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from mooduo.orm import Model, fields
 
-SEGMENTOS = [("varejo", "Varejo"), ("restaurante", "Restaurante"), ("servicos", "Serviços")]
+from .modelos import ROTULOS
+
+# Um segmento por modelo de um clique (pet shop, salão, clínica...): criar_site/reaplicar_modelo gravam o código do modelo.
+SEGMENTOS = list(ROTULOS)
 DOMINIO_STATUS = [("pendente", "Aguardando"), ("verificado", "Verificado"), ("erro", "Não encontrado")]
 MOTIVOS = [("publicar", "Publicação"), ("reverter", "Reversão")]
 

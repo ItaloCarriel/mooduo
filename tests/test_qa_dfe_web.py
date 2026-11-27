@@ -16,7 +16,6 @@ from mooduo.addons.mooduo_dfe import impressao
 from mooduo.addons.mooduo_dfe import servico as S
 from mooduo.addons.mooduo_dfe.sefaz import manifestacao, resposta
 from mooduo.addons.mooduo_dfe.sefaz.certificado import ErroCertificado
-from mooduo.orm import Filter
 import mooduo.web.app  # noqa: F401  (carrega o app antes: dfe_web importa o app e o app importa dfe_web)
 from mooduo.web import dfe_web
 from tests.qa_helpers import empresa_isolada, env_commit, web_qa  # noqa: F401  (fixtures)
@@ -109,7 +108,8 @@ def test_nao_deve_mostrar_documentos_de_outra_empresa(web_qa):
 
 # ------------------------------------------------------------------ ficha
 def test_deve_abrir_a_ficha_da_nfe_e_do_resumo_e_navegar_entre_notas(web_qa):
-    a, b = _nfe(web_qa, 1), _nfe(web_qa, 3)
+    a = _nfe(web_qa, 1)
+    _nfe(web_qa, 3)                                                             # segunda nota, para navegar
     r = web_qa.get(f"/dfe/{a}")
     assert r.status_code == 200 and "FORNECEDOR LTDA" in r.text and chave(1) in r.text
     assert "Dar entrada" in r.text                                              # módulo de entrada instalado, NF-e completa

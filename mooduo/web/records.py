@@ -904,7 +904,7 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
         kanban_root, _p, _e = V.resolve(env.conn, model, "kanban")
         from . import devtools
 
-        dev = devtools.contexto(model, view=_lp, vtype="list", exts=_le)
+        dev = devtools.contexto(model, view=_lp, vtype="list", exts=_le, conn=env.conn)
         bound = _bound(env, model)
         facets = [{"label": spec.filters[k][1], "kind": "filter", "remove": url_with(request, f=[x for x in f if x != k])}
                   for k in f if k in spec.filters]
@@ -1071,7 +1071,7 @@ def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None
             "flow_buttons": flow, "bound_actions": _bound(env, model), "has_sync": "sync_status" in cls._fields, "log": [],
             "form_action": form_action,
             "app_qs": app_qs,
-            "devtools": devtools.contexto(model, rec=rec, view=_p, vtype="form", exts=_e)}
+            "devtools": devtools.contexto(model, rec=rec, view=_p, vtype="form", exts=_e, conn=env.conn)}
     if rec:
         data["log"] = record_log(env, model, rec.id, names)
         data["nav"] = neighbours(env, model, rec.id)

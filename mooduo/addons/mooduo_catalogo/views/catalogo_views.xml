@@ -243,6 +243,7 @@
                 <field name="dias_reposicao" />
                 <field name="dias_periodo" />
                 <field name="dias_validade_balanca" />
+                <field name="quantidade_producao" />
               </group>
             </group>
             <group name="cadastro_embalagem" string="Embalagem e peso" collapsible="1" collapsed="1">
@@ -392,7 +393,6 @@
                 <field name="controla_serie" />
                 <field name="agrotoxico" />
                 <field name="nao_desconta_ordem_servico" />
-                <field name="quantidade_producao" />
               </group>
             </group>
             <group name="outros_anvisa" string="Anvisa, ANP e GLP" collapsible="1" collapsed="1">

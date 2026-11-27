@@ -15,7 +15,6 @@ import pytest
 
 from mooduo.addons.mooduo_fatura import servico as F
 from mooduo.addons.mooduo_financeiro import relatorios as R
-from mooduo.orm import Filter
 from tests.qa_helpers import empresa_isolada, env_commit, web_qa  # noqa: F401  (fixtures)
 
 

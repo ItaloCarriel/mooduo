@@ -33,7 +33,7 @@ def test_visao_de_relatorio_valida_os_campos(make_env):
 
 
 def test_folha_a4_paisagem_e_tamanho_personalizado(make_env):
-    with make_env("A") as env:
+    with make_env("A"):
         paisagem = V.parse_arch(
             '<report string="Pedido" paper="A4" orientation="landscape"><div class="page"><h2>T</h2></div></report>')
         assert V.validate_tree("venda.pedido", "report", paisagem) == []

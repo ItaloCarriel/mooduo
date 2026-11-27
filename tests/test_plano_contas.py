@@ -67,12 +67,14 @@ def test_plano_padrao_deixa_clientes_e_bancos_de_fora(make_env):
     assert not entra_no_padrao("2.1.01.001.0001")
     assert entra_no_padrao("1.1.02.008.001")
     with make_env("A") as env:
+        # outros testes gravam a conta de clientes/bancos sob demanda na empresa A: o que importa é aplicar() não criá-las
+        antes = {c: bool(env["fin.conta"].search(Filter.eq("codigo", c))) for c in ("1.1.02.001.001", "1.1.01.002.001")}
         aplicar(env)
         estoque = env["fin.conta"].search(Filter.eq("codigo", "1.1.02.008.001"))
         assert estoque.nome == "ESTOQUE DE MERCADORIA PARA REVENDA"
         assert estoque.grupo_id
-        assert not env["fin.conta"].search(Filter.eq("codigo", "1.1.02.001.001"))
-        assert not env["fin.conta"].search(Filter.eq("codigo", "1.1.01.002.001"))
+        for codigo, existia in antes.items():
+            assert bool(env["fin.conta"].search(Filter.eq("codigo", codigo))) == existia, codigo
         capital = env["fin.conta"].search(Filter.eq("codigo", "2.5.01.001.001"))
         assert capital.tipo == "equity" and capital.grupo_interno == "patrimonio"
         apuracao = env["fin.conta"].search(Filter.eq("codigo", "2.5.03.001.003"))

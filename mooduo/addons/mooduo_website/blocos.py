@@ -30,6 +30,7 @@ PALETAS = {
     "barro": {"primaria": "#8C4A2F", "secundaria": "#C48A2C", "superficie": "#F8F3EE", "texto": "#2A211C", "fundo": "#FFFCF8"},
 }
 CORES = ("primaria", "secundaria", "superficie", "texto", "fundo")
+_PADROES = {chave: {p[chave].lower() for p in PALETAS.values()} for chave in CORES}
 _HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 _YT = re.compile(r"(?:youtube\.com/watch\?v=|youtu\.be/|youtube\.com/embed/)([A-Za-z0-9_-]{6,})")
 _VIMEO = re.compile(r"vimeo\.com/(\d+)")
@@ -66,6 +67,10 @@ def tema_limpo(dados: dict | None, *, base: str = PALETA_EMPRESA) -> dict:
         if cor:
             if not _HEX.match(cor):
                 raise SiteErro("Use uma cor no formato #RRGGBB.")
+            # A cor que é só o padrão de alguma paleta (a anterior, que veio no formulário ou no tema gravado)
+            # não é personalização: trocar a paleta tem de trocar essa cor também.
+            if cor.lower() in _PADROES[chave]:
+                continue
             cores[chave] = cor.lower()
     cores = {k: v.lower() for k, v in cores.items()}
     fonte = str(bruto.get("fonte") or "Inter")

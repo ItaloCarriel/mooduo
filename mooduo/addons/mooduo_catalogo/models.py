@@ -931,6 +931,16 @@ Q2 = Decimal("0.01")
 Q4 = Decimal("0.0001")
 
 
+def _eh_linha_generica(env, linha_id) -> bool:
+    """A linha "genérica" é o padrão de produto novo: escolher uma sublinha de outra linha troca por ela."""
+    from .generico import id_generico
+
+    try:
+        return str(id_generico(env, "catalogo.linha")) == str(linha_id)
+    except Exception:  # noqa: BLE001 — sem os genéricos, nada a trocar
+        return False
+
+
 def produto_vals_hook(model, vals: dict, rec) -> dict:
     """Regras do Cadastro de Produto aplicadas antes de gravar (criação e alteração).
 
@@ -1017,8 +1027,8 @@ def produto_vals_hook(model, vals: dict, rec) -> dict:
         sub = env["catalogo.sublinha"].browse([m["sublinha_id"]])
         if not sub:
             raise ValueError("Sublinha: escolha uma opção da lista.")
-        if not m.get("linha_id"):
-            vals["linha_id"] = sub.linha_id
+        if not m.get("linha_id") or (sub.linha_id != m["linha_id"] and _eh_linha_generica(env, m["linha_id"])):
+            vals["linha_id"] = sub.linha_id          # linha vazia ou a genérica (padrão do cadastro): vem da sublinha
         elif sub.linha_id != m["linha_id"]:
             raise ValueError("A sublinha escolhida não pertence à linha do produto. Troque a linha ou a sublinha.")
 

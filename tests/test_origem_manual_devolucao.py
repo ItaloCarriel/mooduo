@@ -4,7 +4,9 @@ from datetime import date
 
 from mooduo.addons.mooduo_fatura.origem_manual import (
     aviso_nfref,
+    calcular_ibscbs_item,
     calcular_tributos_devolucao,
+    csosn_devolucao_simples,
     refs_para_nfe,
 )
 
@@ -109,10 +111,6 @@ def test_aviso_269_quando_nao_ha_documento_de_origem():
     assert av["codigo"] == "269"
     assert "opcional" in av["texto"]
 
-from mooduo.addons.mooduo_fatura.origem_manual import (
-    calcular_ibscbs_item,
-    csosn_devolucao_simples,
-)
 
 
 def test_pred_bc_reduz_base_quando_vbc_nao_informada():

@@ -19,7 +19,7 @@ from mooduo.addons.mooduo_entrada.models import ESTADOS_NOTA
 from mooduo.addons.mooduo_dfe.sefaz import resposta
 from mooduo.orm import Filter
 from tests.qa_helpers import empresa_isolada, env_commit, web_qa  # noqa: F401  (fixtures)
-from tests.test_dfe import chave as chave_n, res_nfe
+from tests.test_dfe import res_nfe
 from tests.test_qa_entrada_financeiro import DUP2, ITENS_1000, nfe
 
 CHAVE_W = "35260912345678000195550010000077771000012345"
@@ -96,7 +96,7 @@ def test_deve_listar_filtrar_agrupar_e_buscar_entradas(web_qa):
     for esperado in ("FORNECEDOR LTDA", "777", ROTULO["rascunho"], "1.000,00"):
         assert esperado in corpo, (esperado, corpo[-600:])
     assert "FORNECEDOR" in web_qa.get("/entrada?q=fornecedor").text
-    assert "Nenhuma entrada" in web_qa.get("/entrada?q=nao-existe-xyz").text
+    assert "Nenhum registro encontrado" in web_qa.get("/entrada?q=nao-existe-xyz").text   # busca sem resultado
     # filtros por situação, agrupamentos e período
     assert "FORNECEDOR LTDA" in web_qa.get("/entrada?f=est_rascunho").text
     assert "FORNECEDOR LTDA" not in web_qa.get("/entrada?f=est_confirmada").text

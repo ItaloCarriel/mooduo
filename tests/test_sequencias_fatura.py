@@ -28,9 +28,7 @@ def test_pedido_de_venda_usa_a_sequencia_configurada(make_env):
 def test_pedidos_em_rascunho_abrem_a_janela_de_produtos():
     from fastapi.testclient import TestClient
 
-    from mooduo import db
     from mooduo.web.app import app
-    from mooduo.orm import Filter
 
     with TestClient(app) as web:
         web.post("/login", data={"login": "ana", "senha": "mooduo"})
@@ -46,10 +44,8 @@ def test_confirmar_e_faturar_comissao_bloqueio_e_impressao(make_env):
     from decimal import Decimal as D
 
     import pytest
-    from fastapi.testclient import TestClient
 
     from mooduo.addons.mooduo_fatura import servico as F
-    from mooduo.web.app import app
 
     with make_env("A") as env:
         cli = env["core.parceiro"].create({"nome": "Cliente Fluxo"})

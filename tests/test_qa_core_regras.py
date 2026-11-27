@@ -10,7 +10,7 @@ import uuid
 import pytest
 
 from mooduo.addons.mooduo_core import models as K
-from mooduo.orm import AccessError, Environment, Filter
+from mooduo.orm import AccessError, Environment
 from mooduo.seed import cnpj_com_dv
 
 
@@ -117,7 +117,7 @@ def test_deve_bloquear_alteracao_de_empresa_por_quem_nao_e_administrador(make_en
 
 # ------------------------------------------------------------------ árvore de empresas
 def test_deve_listar_empresas_em_arvore_com_filial_abaixo_da_matriz(make_env, conn, companies):
-    with make_env("A", allowed="AB") as env:
+    with make_env("A", allowed="AB"):
         arvore = K.company_tree(conn)
         pos = {cid: (i, nivel, pai) for i, (cid, _n, nivel, pai) in enumerate(arvore)}
         assert pos[companies["B"]][2] == companies["A"] and pos[companies["B"]][1] == 1
@@ -125,7 +125,7 @@ def test_deve_listar_empresas_em_arvore_com_filial_abaixo_da_matriz(make_env, co
 
 
 def test_deve_subir_o_nivel_da_filial_quando_a_matriz_nao_esta_na_lista(make_env, conn, companies):
-    with make_env("A") as env:
+    with make_env("A"):
         so_filial = K.company_tree(conn, ids=[companies["B"]])
         assert [(c, n) for c, _nome, n, _p in so_filial] == [(companies["B"], 0)]
         assert K.company_tree(conn, ids=[]) == []
@@ -141,7 +141,7 @@ def test_deve_ocultar_empresa_arquivada_quando_so_ativas(make_env, conn, compani
 
 
 def test_deve_listar_descendentes_e_ancestrais(make_env, conn, companies):
-    with make_env("A", allowed="AB") as env:
+    with make_env("A", allowed="AB"):
         assert companies["B"] in K.descendants(conn, companies["A"])         # outras filiais de testes anteriores não importam
         assert K.descendants(conn, companies["B"]) == []
         assert [i for i, _n in K.ancestors(conn, companies["B"])] == [companies["A"]]

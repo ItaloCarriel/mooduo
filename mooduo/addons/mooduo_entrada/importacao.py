@@ -265,7 +265,6 @@ def cadastrar_produto_do_item(env, nota, item, *, sku: str | None = None):
 def cadastrar_todos_os_produtos(env, nota) -> dict:
     """Cadastra de uma vez todos os itens sem produto. Devolve {criados, vinculados, erros}."""
     _so_rascunho(nota)
-    P = env["core.produto"]
     res = {"criados": 0, "vinculados": 0, "erros": []}
     for it in list(env["entrada.item"].search(Filter.eq("nota_id", nota.id), order="n")):
         if it.produto_id:

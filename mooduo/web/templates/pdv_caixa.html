@@ -67,16 +67,22 @@
                 data-forma-id="{{ f.id }}" data-forma-tipo="{{ f.tipo }}">{{ f.nome }}</button>
         {% endfor %}
       </div>
-      <input type="hidden" name="forma_1" id="pagto-forma" value="">
+      <input type="hidden" id="pagto-forma" value="">
       <h3>2. Valor recebido</h3>
-      <label class="o-field">Valor a cobrar (R$)
-        <input name="valor_1" id="pagto-valor" inputmode="decimal" class="num" value="{{ '%.2f' % total|float }}">
+      <label class="o-field">Valor desta forma (R$)
+        <input id="pagto-valor" inputmode="decimal" class="num" value="{{ '%.2f' % total|float }}">
       </label>
       <label class="o-field">Recebido (R$)
-        <input name="recebido_1" id="pagto-recebido" inputmode="decimal" class="num" value="">
+        <input id="pagto-recebido" inputmode="decimal" class="num" value="">
       </label>
       <p class="pdv-troco" id="pagto-troco" aria-live="polite"></p>
+      <div class="o-modal-acoes">
+        <button class="o-btn o-btn-secondary" type="button" id="pagto-adicionar" disabled>Adicionar esta forma</button>
+      </div>
+      <p class="pdv-ajuda" id="pagto-restante" aria-live="polite"></p>
+      <ul class="pdv-pagtos" id="pagto-lista"></ul>
       <p class="pdv-erro" id="pagto-erro" hidden></p>
+      <div id="pagto-ocultos"></div>
       <h3>3. Confirmar</h3>
       <div class="o-modal-acoes">
         <button class="o-btn o-btn-secondary" type="button" data-fechar>Voltar</button>
@@ -280,45 +286,100 @@
     }
   }
 
-  /* ---------- pagamento guiado (F4): fica fora do painel, então não é trocado ---------- */
+  /* ---------- pagamento guiado (F4): uma ou mais formas; fica fora do painel, então não é trocado ---------- */
+  var EPS = 0.005, MAX_FORMAS = 4;
   var formaId = el('pagto-forma');
   var valor = el('pagto-valor');
   var recebido = el('pagto-recebido');
   var troco = el('pagto-troco');
   var confirmar = el('pagto-confirmar');
+  var adicionar = el('pagto-adicionar');
+  var restanteTexto = el('pagto-restante');
+  var lista = el('pagto-lista');
+  var ocultos = el('pagto-ocultos');
   var erroPag = el('pagto-erro');
-  var tipoAtual = '';
-  function atualizaPagamento() {
+  var formaNome = '', tipoAtual = '', totalAtual = 0, linhas = [];
+  function arred(x) { return Math.round(x * 100) / 100; }
+  function falta() { var pago = linhas.reduce(function (a, l) { return a + l.valor; }, 0); return Math.max(0, arred(totalAtual - pago)); }
+  function escolhaValida() {
     var v = numero(valor.value), r = numero(recebido.value);
+    return !!formaId.value && v > EPS && v <= falta() + EPS && (tipoAtual !== 'dinheiro' || r + EPS >= v);
+  }
+  function linhaAtual() {
+    var v = numero(valor.value);
+    return { id: formaId.value, nome: formaNome, tipo: tipoAtual, valor: arred(v),
+             recebido: tipoAtual === 'dinheiro' ? arred(numero(recebido.value)) : arred(v) };
+  }
+  function resetaEscolha() {
+    formaId.value = ''; formaNome = ''; tipoAtual = ''; recebido.value = '';
+    document.querySelectorAll('.pdv-forma').forEach(function (x) { x.classList.remove('is-on'); x.setAttribute('aria-checked', 'false'); });
+  }
+  function valorPadrao() { valor.value = falta().toFixed(2).replace('.', ','); recebido.value = ''; }
+  function renderLinhas() {
+    lista.innerHTML = '';
+    linhas.forEach(function (l, i) {
+      var li = document.createElement('li');
+      li.textContent = l.nome + ' · ' + formatar(l.valor) + (l.tipo === 'dinheiro' && l.recebido > l.valor ? ' (recebido ' + formatar(l.recebido) + ')' : '') + ' ';
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'o-btn o-btn-secondary'; b.textContent = 'Remover';
+      b.addEventListener('click', function () { linhas.splice(i, 1); renderLinhas(); resetaEscolha(); valorPadrao(); atualizaPagamento(); });
+      li.appendChild(b); lista.appendChild(li);
+    });
+  }
+  function atualizaPagamento() {
+    var f = falta(), v = numero(valor.value), r = numero(recebido.value);
+    restanteTexto.textContent = linhas.length ? (f > EPS ? 'Falta cobrar ' + formatar(f) : 'Total coberto.') : '';
     if (tipoAtual === 'dinheiro') {
-      troco.textContent = r >= v && v > 0 ? 'Troco: ' + formatar(r - v) : (r > 0 ? 'Faltam ' + formatar(v - r) : 'Digite o valor recebido.');
+      troco.textContent = r + EPS >= v && v > 0 ? 'Troco: ' + formatar(r - v) : (r > 0 ? 'Faltam ' + formatar(v - r) : 'Digite o valor recebido.');
     } else {
       troco.textContent = tipoAtual ? 'Sem troco nesta forma.' : '';
       if (tipoAtual && !recebido.value) recebido.value = valor.value;
     }
-    confirmar.disabled = !(formaId.value && v > 0 && (tipoAtual !== 'dinheiro' || r >= v));
+    var ok = escolhaValida();
+    adicionar.disabled = !(ok && linhas.length < MAX_FORMAS && v < f - EPS);
+    confirmar.disabled = !((linhas.length > 0 && f <= EPS) || (ok && v + EPS >= f));
   }
   function preparaPagamento() {
-    var total = numero(el('pdv-painel').getAttribute('data-total'));
-    el('pagto-total-texto').textContent = formatar(total);
-    valor.value = total.toFixed(2).replace('.', ',');
-    recebido.value = ''; formaId.value = ''; tipoAtual = '';
-    document.querySelectorAll('.pdv-forma').forEach(function (x) { x.classList.remove('is-on'); x.setAttribute('aria-checked', 'false'); });
+    totalAtual = numero(el('pdv-painel').getAttribute('data-total'));
+    el('pagto-total-texto').textContent = formatar(totalAtual);
+    linhas = []; resetaEscolha(); valorPadrao(); renderLinhas(); erroPag.hidden = true;
     atualizaPagamento();
   }
   document.querySelectorAll('.pdv-forma').forEach(function (b) {
     b.addEventListener('click', function () {
       document.querySelectorAll('.pdv-forma').forEach(function (x) { x.setAttribute('aria-checked', 'false'); x.classList.remove('is-on'); });
       b.setAttribute('aria-checked', 'true'); b.classList.add('is-on');
-      formaId.value = b.dataset.formaId; tipoAtual = b.dataset.formaTipo;
+      formaId.value = b.dataset.formaId; formaNome = b.textContent.trim(); tipoAtual = b.dataset.formaTipo;
       if (!recebido.value) recebido.value = valor.value;
       atualizaPagamento(); recebido.focus();
     });
   });
+  adicionar.addEventListener('click', function () {
+    if (!escolhaValida()) return;
+    var l = linhaAtual(); l.nome = formaNome;
+    linhas.push(l); renderLinhas(); resetaEscolha(); valorPadrao(); atualizaPagamento();
+  });
   valor.addEventListener('input', atualizaPagamento);
   recebido.addEventListener('input', atualizaPagamento);
   el('form-finalizar').addEventListener('submit', function (e) {
-    if (confirmar.disabled) { e.preventDefault(); erroPag.hidden = false; erroPag.textContent = 'Escolha a forma e informe um valor que cubra a venda.'; }
+    // Se a escolha atual cobre o restante, ela entra como última forma.
+    if (!linhas.length || falta() > EPS) {
+      if (escolhaValida() && numero(valor.value) + EPS >= falta()) { linhas.push(linhaAtual()); }
+    }
+    var cobre = linhas.length > 0 && falta() <= EPS;
+    if (!cobre) {
+      e.preventDefault(); erroPag.hidden = false;
+      erroPag.textContent = 'Escolha a forma e informe valores que cubram a venda.';
+      return;
+    }
+    ocultos.innerHTML = '';
+    linhas.forEach(function (l, i) {
+      [['forma_', l.id], ['valor_', l.valor.toFixed(2)], ['recebido_', l.recebido.toFixed(2)]].forEach(function (par) {
+        var inp = document.createElement('input');
+        inp.type = 'hidden'; inp.name = par[0] + (i + 1); inp.value = par[1];
+        ocultos.appendChild(inp);
+      });
+    });
   });
 
   /* ---------- eventos da tela (delegados: valem para o painel novo depois de cada ação) ---------- */

@@ -147,6 +147,11 @@ def _ip_do_navegador(request: Request) -> str | None:
     return request.client.host if request.client else None
 
 
+def _formas_da_empresa(ctx):
+    """Formas de pagamento ativas da empresa do caixa (o caixa enxerga várias empresas; sem o filtro, cada forma repete por empresa)."""
+    return Filter.and_(Filter.eq("ativo", True), Filter.eq("company_id", _uuid(ctx["company_id"])))
+
+
 def _uuid(valor: str):
     try:
         return uuid.UUID(str(valor))
@@ -156,7 +161,7 @@ def _uuid(valor: str):
 
 # ---------------------------------------------------------------- abertura de caixa (etapa 1)
 @router.get("/pdv", response_class=HTMLResponse)
-def pdv(request: Request):
+def pdv(request: Request, lista: str = ""):
     env_of, _erro, load_context, render, _toast = _web()
     ctx = load_context(request)
     if not ctx.get("company_id"):
@@ -165,6 +170,11 @@ def pdv(request: Request):
         terminal = _terminal.painel(request, env, ctx)
         todos = _caixas(env)
         caixas = _terminal.filtrar_caixas(terminal, todos)
+    if terminal["caixa_id"] and terminal["caixa_aberto"] and not lista:
+        # Computador que já opera um caixa abre a tela de venda direto; ?lista=1 mostra a lista de caixas.
+        resposta = RedirectResponse(f"/pdv/caixa/{terminal['caixa_id']}", status_code=303)
+        _terminal.garantir_cookie(request, resposta, terminal["token"])
+        return resposta
     proximo = len(todos) + 1
     resposta = render(request, "pdv.html", ctx, caixas=caixas, sem_empresa=False, terminal=terminal,
                       proximo_codigo=f"CX{proximo:02d}", proximo_nome=f"Caixa {proximo:02d}")
@@ -317,7 +327,7 @@ def _dados_caixa(env, ctx, caixa_id: str) -> dict:
         "itens": _itens_da_venda(env, venda),
         "totais": S.totais(env, venda.id) if env["pos.venda_item"].search_count(Filter.eq("venda_id", venda.id)) else None,
         "formas": [{"id": str(f.id), "nome": f.nome, "tipo": f.tipo} for f in
-                   env["pgto.forma"].search(Filter.eq("ativo", True), order="nome", limit=50)],
+                   env["pgto.forma"].search(_formas_da_empresa(ctx), order="nome", limit=50)],
         "suspensas": [{"id": str(s.id), "total": S.totais(env, s.id)["total_liquido"]} for s in suspensas],
         "pode_cancelar": S.pode(env, "pode_cancelar"),
         "pode_desconto": S.pode(env, "pode_autorizar_desconto"),
@@ -564,7 +574,7 @@ def fechamento(request: Request, caixa_id: str):
             sessao = S.sessao_aberta_do_caixa(env, _uuid(caixa_id))
             linhas = S.previa_fechamento(env, sessao.id)
             formas = [{"id": str(f.id), "nome": f.nome} for f in
-                      env["pgto.forma"].search(Filter.eq("ativo", True), order="nome", limit=50)]
+                      env["pgto.forma"].search(_formas_da_empresa(ctx), order="nome", limit=50)]
             caixa_nome = env["fin.caixa"].browse([_uuid(caixa_id)]).nome
         ja = [str(l["forma_id"]) for l in linhas]
         return render(request, "pdv_fechamento.html", ctx, linhas=linhas, formas=formas, ja=ja, caixa_id=caixa_id,

@@ -15,8 +15,7 @@
     <table class="o-list">
       <thead>
         <tr>
-          <th>Código</th><th>Nome do caixa</th><th>Situação</th><th>Computador</th>
-          <th>IP local</th><th>MAC</th><th>Terminal</th>
+          <th>Código</th><th>Nome do caixa</th><th>Situação</th><th>Computador</th><th></th>
         </tr>
       </thead>
       <tbody>
@@ -26,9 +25,7 @@
           <td>{{ c.nome }}</td>
           <td>{% if c.aberta %}<span class="o-badge o-badge-ok">Aberto · fundo R$ {{ c.fundo }}</span>{% else %}<span class="o-badge">Fechado</span>{% endif %}</td>
           <td>{{ c.nome_computador or '—' }}</td>
-          <td class="mono">{{ c.ip_local or '—' }}</td>
-          <td class="mono">{{ c.mac or '—' }}</td>
-          <td class="mono">{{ c.identificador_terminal or '—' }}</td>
+          <td>{% if c.aberta %}<a class="o-btn o-btn-primary" href="/pdv/caixa/{{ c.id }}">Vender</a>{% endif %}</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -37,7 +34,7 @@
 
   {% for c in caixas %}
   <details class="o-detalhes" id="caixa-{{ c.id }}">
-    <summary>{{ c.codigo }} · {{ c.nome }}: abrir, editar e balança</summary>
+    <summary>Editar {{ c.nome }}</summary>
 
     {% if not c.aberta %}
     <form method="post" action="/pdv/abrir" class="o-form-sheet">

@@ -145,6 +145,10 @@ def _sessao_aberta(env, caixa_id):
         Filter.and_(Filter.eq("caixa_id", caixa_id), Filter.eq("estado", "aberta")), limit=1) or None
 
 
+def caixa_esta_aberto(env, caixa_id) -> bool:
+    return _sessao_aberta(env, caixa_id) is not None
+
+
 def controle_ligado(env) -> bool:
     """A empresa quer o controle de computador? (configuração; ligada por padrão)."""
     from mooduo.addons.mooduo_settings.models import get_values

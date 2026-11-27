@@ -178,7 +178,7 @@
             <field name="parceiro_id" readonly="estado and estado != 'rascunho'"/>
             <field name="vendedor_id" invisible="tipo != 'venda'" readonly="estado and estado != 'rascunho'"/>
             <field name="comprador_id" invisible="tipo != 'compra'" readonly="estado and estado != 'rascunho'"/>
-            <field name="diario_id" readonly="estado and estado != 'rascunho'"/>
+            <field name="diario_id" readonly="estado and estado != 'rascunho'" groups="mooduo_financeiro.group_contabilidade"/>
             <field name="ref" readonly="estado and estado != 'rascunho'"/>
             <field name="etiqueta_ids" widget="many2many_tags" string="Etiquetas gerenciais"/>
             <field name="analitica_id" readonly="1" string="Conta analítica (automática)"/>
@@ -213,7 +213,7 @@
               <field name="valor_total" readonly="1" string="Valor final"/>
             </group>
           </page>
-          <page name="partidas" string="Contabilizações">
+          <page name="partidas" string="Contabilizações" groups="mooduo_financeiro.group_contabilidade">
             <field name="linha_ids" readonly="tipo != 'lancamento' or (estado and estado != 'rascunho')" row_href="/financeiro/lancamentos" row_pay="1">
               <list>
                 <field name="conta_id"/>
@@ -298,7 +298,7 @@
       <field name="nome"/>
       <field name="tipo"/>
       <field name="conta_bancaria_id"/>
-      <field name="conta_padrao_id" string="Conta contábil"/>
+      <field name="conta_padrao_id" string="Conta contábil" groups="mooduo_financeiro.group_contabilidade"/>
     </list>
   </view>
   <view id="mooduo_fatura.diario_form" model="fin.diario" type="form" priority="10">
@@ -310,7 +310,7 @@
             <field name="codigo"/>
             <field name="tipo"/>
             <field name="conta_bancaria_id"/>
-            <field name="conta_padrao_id" string="Conta contábil"/>
+            <field name="conta_padrao_id" string="Conta contábil" groups="mooduo_financeiro.group_contabilidade"/>
           </group>
         </group>
       </sheet>
@@ -331,7 +331,7 @@
   <view id="mooduo_fatura.cb_list" model="fin.conta_bancaria" type="list" priority="10">
     <list string="Contas bancárias">
       <field name="nome" widget="link"/><field name="banco_id"/><field name="agencia"/><field name="numero_conta"/>
-      <field name="tipo_conta"/><field name="conta_id"/><field name="ativo"/>
+      <field name="tipo_conta"/><field name="conta_id" groups="mooduo_financeiro.group_contabilidade"/><field name="ativo"/>
     </list>
   </view>
   <view id="mooduo_fatura.cb_form" model="fin.conta_bancaria" type="form" priority="10">
@@ -343,7 +343,7 @@
           <field name="tipo_conta"/>
         </group>
         <group name="a2" string="Titular e contabilidade">
-          <field name="titular"/><field name="conta_id" readonly="1"/><field name="ativo"/>
+          <field name="titular"/><field name="conta_id" readonly="1" groups="mooduo_financeiro.group_contabilidade"/><field name="ativo"/>
         </group>
       </group>
     </sheet></form>
@@ -429,7 +429,7 @@
   <view id="mooduo_fatura.linha_list" model="fin.movimento_linha" type="list" priority="10">
     <list string="Lançamentos contábeis">
       <field name="movimento_id"/>
-      <field name="conta_id"/>
+      <field name="conta_id" groups="mooduo_financeiro.group_contabilidade"/>
       <field name="parceiro_id" string="Parceiro" short="1"/>
       <field name="nome" string="Descrição"/>
       <field name="debito"/>
@@ -567,7 +567,7 @@
           <group name="a1">
             <field name="movimento_id" readonly="1"/>
             <field name="parceiro_id" readonly="1"/>
-            <field name="conta_id" readonly="1"/>
+            <field name="conta_id" readonly="1" groups="mooduo_financeiro.group_contabilidade"/>
             <field name="numero"/>
           </group>
           <group name="a2">

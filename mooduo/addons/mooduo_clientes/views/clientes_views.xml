@@ -115,7 +115,7 @@
                 <field name="usa_requisicao" />
                 <field name="dia_pagamento" />
               </group>
-              <group name="fin_contas" string="Contas">
+              <group name="fin_contas" string="Contas" groups="mooduo_financeiro.group_contabilidade">
                 <field name="conta_recebimento_id" />
                 <field name="conta_pagamento_id" />
               </group>
@@ -468,7 +468,7 @@
                 <field name="dia_vencimento" />
                 <field name="senha_venda_prazo" />
               </group>
-              <group name="pj_fin_contas" string="Contas">
+              <group name="pj_fin_contas" string="Contas" groups="mooduo_financeiro.group_contabilidade">
                 <field name="conta_recebimento_id" />
                 <field name="conta_pagamento_id" />
               </group>

@@ -141,7 +141,7 @@ def test_menu_e_rotas_somem_para_a_empresa_e_tela_de_ajuste(web, conn, companies
         assert 'href="/restaurante' not in home and 'href="/frete' not in home
         assert web.get("/restaurante/painel").status_code == 404
         assert web.get("/frete/viagens").status_code == 404
-        assert web.get("/servicos").status_code == 200
+        assert 'href="/servicos' in home                                 # o do ramo continua no menu
         # outra empresa (sem configuração) continua vendo tudo
         web.post("/empresa", data={"company_id": str(companies["A"]), "modo": ""})
         assert web.get("/restaurante/painel").status_code == 200

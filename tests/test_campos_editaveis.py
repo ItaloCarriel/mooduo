@@ -92,7 +92,7 @@ def test_editar_pela_tela_e_campos_novos_no_modulo_padrao(conn, companies):
     from mooduo.web.app import app
 
     with TestClient(app) as web:
-        web.post("/login", data={"login": "admin", "senha": "mooduo"})
+        web.post("/login", data={"login": "admin", "senha": "19980618"})
         t = web.get("/configuracoes/tecnico/modelos/core.produto/campos/uom").text
         assert "Lista de opções (select)" in t and 'name="opcoes"' in t and 'name="required"' in t and "kg;Quilograma" in t
         t = web.get("/configuracoes/tecnico/modelos/core.produto").text

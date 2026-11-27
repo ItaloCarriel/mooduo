@@ -7,3 +7,6 @@ __pycache__/
 
 # logs persistentes (docker compose: ./logs:/app/logs)
 logs/
+
+# imagens enviadas pelo construtor de site
+var/

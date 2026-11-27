@@ -16,7 +16,7 @@ import secrets
 from datetime import timedelta
 
 from mooduo import clock
-from mooduo.orm import Filter, Model, fields
+from mooduo.orm import Model, fields
 
 from ..mooduo_service import models as _servico  # noqa: F401  (o pet e a empresa precisam estar registrados)
 

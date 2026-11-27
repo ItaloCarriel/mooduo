@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}{{ extrato.nome }}{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Financeiro', '/financeiro/painel'), ('Extrato bancário', '/financeiro/extratos-bancarios'), (extrato.nome, None)]) }}</div>
+  <div class="o-cp-right">
+    {% if extrato.estado != 'conciliado' %}
+    <form method="post" action="/financeiro/extratos-bancarios/{{ extrato.id }}/conciliar">
+      <input type="hidden" name="modo" value="automatico">
+      <button class="o-btn o-btn-primary" type="submit">Conciliar o que já bate</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+<div class="o-content">
+  <div class="o-form-sheet">
+    <div class="o-title"><h1>{{ extrato.nome }}</h1>
+      {% if extrato.estado == 'conciliado' %}<span class="o-badge o-badge-ok">Conciliado</span>{% else %}<span class="o-badge o-badge-wait">Aberto</span>{% endif %}
+    </div>
+    <div class="o-inner-group">
+      <div class="o-field"><span class="o-label">Conta</span><span>{{ conta.nome if conta else '' }}</span></div>
+      <div class="o-field"><span class="o-label">Formato</span><span>{{ extrato.formato|upper }}</span></div>
+      <div class="o-field"><span class="o-label">Período</span><span>{{ extrato.data_inicio|dt }} — {{ extrato.data_fim|dt }}</span></div>
+      <div class="o-field"><span class="o-label">Saldo final do arquivo</span><span>{% if extrato.saldo_final is not none %}{{ extrato.saldo_final|brl }}{% else %}—{% endif %}</span></div>
+    </div>
+    {% if diverge %}
+    <p>O arquivo traz a conta {{ extrato.conta_arquivo }}. A conta escolhida é {{ conta.numero_conta }}.</p>
+    {% endif %}
+    <p class="o-muted">A baixa automática só acontece quando uma única parcela tem o mesmo valor e o texto da linha cita o parceiro ou o número da fatura. O resto fica para escolha.</p>
+  </div>
+  <table class="o-list">
+    <thead><tr><th>Data</th><th>Descrição</th><th>Documento</th><th class="num">Valor</th><th>Parcela</th></tr></thead>
+    <tbody>
+    {% for item in itens %}
+      {% set ln = item.linha %}
+      <tr>
+        <td>{{ ln.data|dt }}</td>
+        <td>{{ ln.descricao or '' }}</td>
+        <td>{{ ln.documento or '' }}</td>
+        <td class="num">{% if ln.tipo == 'debito' %}−{% endif %}{{ ln.valor|brl }}</td>
+        <td>
+          {% if ln.conciliado %}
+            <span class="o-badge o-badge-ok">Conciliado</span>
+          {% elif item.sugestoes %}
+            <form method="post" action="/financeiro/extratos-bancarios/{{ extrato.id }}/conciliar">
+              <input type="hidden" name="linha_id" value="{{ ln.id }}">
+              <select name="parcela_id" aria-label="Parcela para {{ ln.descricao or 'esta linha' }}">
+                {% for s in item.sugestoes %}
+                <option value="{{ s.parcela.id }}">{{ s.movimento.nome or 'Fatura' }} · {{ s.parceiro.nome if s.parceiro else 'Sem parceiro' }} · {{ s.parcela.saldo|brl }}{% if item.automatica and loop.first %} · bate{% endif %}</option>
+                {% endfor %}
+              </select>
+              <button class="o-btn o-btn-secondary" type="submit">Conciliar</button>
+            </form>
+          {% else %}
+            <span class="o-muted">Sem parcela em aberto com esse valor</span>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

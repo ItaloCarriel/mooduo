@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}{{ pagina.nome }} · Site{% endblock %}
+{% block head_extra %}
+<link rel="stylesheet" href="/static/site.css?v={{ version }}">
+<script src="/static/site-editor.js?v={{ version }}" defer></script>
+{% endblock %}
+{% block content %}
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Site', '/site'), (pagina.nome, None)]) }}</div>
+  <div class="o-cp-right">
+    <button class="o-btn o-btn-secondary" type="button" id="site-salvar">Salvar rascunho</button>
+    {# Publicar = todas as páginas (decisão do dono). Salve o rascunho antes: o que não foi salvo não vai. #}
+    <form method="post" action="/site/publicar" style="display:inline" data-confirm-title="Publicar o site?"
+          data-confirm="Publica o rascunho salvo de todas as páginas do site, não só desta. Se o site estiver fora do ar, ele volta ao ar."
+          data-confirm-ok="Publicar todas">
+      <input type="hidden" name="volta" value="/site/paginas/{{ pagina.id }}">
+      <button class="o-btn o-btn-primary" type="submit" title="Publica todas as páginas do site">Publicar todas as páginas</button>
+    </form>
+  </div>
+</div>
+<div class="o-content">
+  <form method="post" action="/site/paginas/{{ pagina.id }}" class="o-form-sheet site-pagina-form">
+    <div class="o-inner-group">
+      <fieldset class="o-group">
+        <legend class="o-group-title">Página</legend>
+        <div class="o-field">
+          <label for="pagina-nome">Nome <abbr title="Obrigatório">*</abbr></label>
+          <div class="o-field-widget"><input id="pagina-nome" name="nome" value="{{ pagina.nome }}" required maxlength="80"></div>
+        </div>
+        {% if not pagina.eh_inicio %}
+        <div class="o-field o-field-top">
+          <label for="pagina-slug">Endereço <abbr title="Obrigatório">*</abbr></label>
+          <div class="o-field-widget">
+            <input id="pagina-slug" name="slug" value="{{ pagina.slug }}" required maxlength="48" aria-describedby="pagina-slug-ajuda" autocapitalize="off" spellcheck="false">
+            <p id="pagina-slug-ajuda" class="o-field-help">Letras, números e hífen, com no máximo 48 caracteres.</p>
+          </div>
+        </div>
+        <div class="o-field o-field-top">
+          <label for="pagina-pai">Dentro de</label>
+          <div class="o-field-widget">
+            <select id="pagina-pai" name="parent_id" aria-describedby="pagina-pai-ajuda">
+              <option value="">Na raiz do site</option>
+              {% for p in paginas if p.id != pagina.id %}
+              <option value="{{ p.id }}" {% if p.id == pagina.parent_id %}selected{% endif %}>{{ p.nome }}</option>
+              {% endfor %}
+            </select>
+            <p id="pagina-pai-ajuda" class="o-field-help">A página passa a ficar dentro da escolhida.</p>
+          </div>
+        </div>
+        <div class="o-field">
+          <label for="pagina-ordem">Ordem</label>
+          <div class="o-field-widget"><input id="pagina-ordem" name="ordem" type="number" min="0" max="9999" step="1" inputmode="numeric" value="{{ pagina.ordem }}"></div>
+        </div>
+        {% endif %}
+      </fieldset>
+      <fieldset class="o-group">
+        <legend class="o-group-title">Busca</legend>
+        <div class="o-field">
+          <label for="pagina-titulo">Título na busca</label>
+          <div class="o-field-widget"><input id="pagina-titulo" name="titulo_seo" value="{{ pagina.titulo_seo or '' }}" maxlength="150"></div>
+        </div>
+        <div class="o-field o-field-top">
+          <label for="pagina-descricao">Descrição</label>
+          <div class="o-field-widget"><textarea id="pagina-descricao" name="descricao_seo" rows="3" maxlength="320">{{ pagina.descricao_seo or '' }}</textarea></div>
+        </div>
+        <div class="o-field">
+          <label for="pagina-palavras">Palavras-chave</label>
+          <div class="o-field-widget"><input id="pagina-palavras" name="palavras_chave" value="{{ pagina.palavras_chave or '' }}" maxlength="300"></div>
+        </div>
+        <div class="o-field o-field-check">
+          <label class="o-switch">
+            <input type="checkbox" id="pagina-indexar" name="indexar" value="1" {% if pagina.indexar %}checked{% endif %}>
+            <span class="o-switch-ui" aria-hidden="true"></span>
+            <span>Aparecer na busca<small>Os buscadores podem listar esta página.</small></span>
+          </label>
+        </div>
+      </fieldset>
+    </div>
+    <div class="o-form-buttons"><button class="o-btn o-btn-secondary" type="submit">Salvar página</button></div>
+  </form>
+
+  <div class="site-editor" id="site-editor"
+       data-salvar="/site/paginas/{{ pagina.id }}/estrutura"
+       data-midia="/site/midia"
+       data-pagina="{{ pagina.id }}">
+    <aside class="site-bib" aria-label="Blocos">
+      <strong>Blocos</strong>
+      {% for tipo, rotulo in blocos %}
+      <button type="button" class="o-btn o-btn-secondary" draggable="true" data-tipo="{{ tipo }}">{{ rotulo }}</button>
+      {% endfor %}
+    </aside>
+    <div>
+      <div class="site-largura" aria-label="Largura da prévia">
+        <button type="button" class="o-btn o-btn-secondary" data-largura="1100">Computador</button>
+        <button type="button" class="o-btn o-btn-secondary" data-largura="800">Tablet</button>
+        <button type="button" class="o-btn o-btn-secondary" data-largura="390">Celular</button>
+      </div>
+      <div class="site-canvas" id="site-canvas" aria-label="Estrutura da página"></div>
+      <iframe class="site-previa" id="site-previa" title="Pré-visualização" src="/site/paginas/{{ pagina.id }}/preview"></iframe>
+    </div>
+    <aside class="site-props" id="site-props" aria-label="Ajustes do bloco">
+      <p class="o-muted">Escolha um bloco para ajustar cor, texto e espaço.</p>
+      {% if versoes %}
+      <h3>Versões publicadas</h3>
+      <form method="post" action="/site/paginas/{{ pagina.id }}/reverter">
+        <select name="versao_id">
+          {% for v in versoes %}
+          <option value="{{ v.id }}">{{ v.numero }} · {{ v.motivo }}</option>
+          {% endfor %}
+        </select>
+        <button class="o-btn o-btn-secondary" type="submit">Voltar para esta versão</button>
+      </form>
+      {% endif %}
+    </aside>
+  </div>
+  <script type="application/json" id="site-arvore">{{ arvore|tojson }}</script>
+</div>
+{% endblock %}

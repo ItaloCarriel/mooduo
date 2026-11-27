@@ -8,7 +8,14 @@
 {% block content %}
 <div class="o-control-panel">
   <div class="o-cp-left">{{ ui.breadcrumbs([('PDV Varejo', '/pdv'), (caixa_nome, '/pdv/caixa/' ~ caixa_id), ('Fechamento', None)]) }}</div>
+  {% if sessao_id %}<div class="o-cp-right"><button class="o-btn o-btn-secondary" type="button" data-leitura-x="{{ sessao_id }}">Imprimir relatório do turno</button></div>{% endif %}
 </div>
+<script src="/static/pdv_impressao.js"></script>
+<script>
+  document.querySelectorAll('[data-leitura-x]').forEach(function (b) {
+    b.addEventListener('click', function () { MooduoImpressao.imprimir('relatorio', b.dataset.leituraX, { manual: true }); });
+  });
+</script>
 <div class="o-content">
   <form method="post" action="/pdv/caixa/{{ caixa_id }}/fechar" class="o-form-sheet">
     <h2>Fechar caixa por forma de pagamento</h2>

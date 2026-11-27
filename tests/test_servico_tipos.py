@@ -261,7 +261,6 @@ def test_fim_vem_da_duracao_do_tipo_e_gerar_os_liga_tudo(make_env):
 
 
 def test_quadro_da_agenda_e_prefill_do_formulario():
-    import datetime as dt
 
     from mooduo.seed import ADMIN_PASSWORD
     from mooduo.web.app import app
@@ -414,7 +413,6 @@ def test_anexos_validam_o_conteudo_e_a_assinatura_libera_o_recebimento(make_env)
 
 def test_telas_de_execucao_funcionam():
     import base64
-    import datetime as dt
 
     from mooduo import db
     from mooduo.seed import ADMIN_PASSWORD
@@ -871,7 +869,7 @@ def test_envio_automatico_whatsapp_e_email_com_tentativas_e_erro(make_env):
                          "servicos.smtp_usuario": "os@exemplo.com", "servicos.smtp_senha": "s3nha",
                          "servicos.smtp_remetente": "Oficina <os@exemplo.com>"})
         assert EV.canais_ligados(env) == {"whatsapp", "email"}
-        r = EV.enviar_pendentes(env, limite=1000, abrir=abrir, smtp_cls=SMTPFalso)
+        EV.enviar_pendentes(env, limite=1000, abrir=abrir, smtp_cls=SMTPFalso)
         assert env["svc.notificacao"].browse([n_em.id]).estado == "enviada"
         assert "starttls" in enviados and ("login", "os@exemplo.com", "s3nha") in enviados
         assert ("rita@exemplo.com", "OS pronta", "Sua OS está pronta.") in enviados

@@ -17,7 +17,6 @@ from typing import Any
 
 import httpx
 from psycopg.rows import dict_row
-from psycopg.types.json import Jsonb
 
 from mooduo import clock
 from mooduo.orm import AccessError, Model, fields, post_write_hooks

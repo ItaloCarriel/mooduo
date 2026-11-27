@@ -21,6 +21,26 @@ from ..orm.safe_eval import _PLAIN, SandboxError, safe_eval
 
 SYNC_FIELDS = {"sync_status", "version", "local_updated_at", "cloud_synced_at", "hlc", "local_created_at"}
 
+# Cor da etiqueta de uma seleção (widget badge / many2many_tags num campo de situação).
+_BADGE_TONE = {
+    "rascunho": "wait", "pendente": "wait", "aberta": "wait", "aberto": "wait",
+    "confirmado": "info", "confirmada": "info",
+    "faturado": "ok", "faturada": "ok", "pago": "ok", "paga": "ok", "lancado": "ok",
+    "autorizada": "ok", "concluido": "ok", "concluida": "ok",
+    "cancelado": "err", "cancelada": "err", "denegada": "err", "erro": "err",
+}
+
+
+def _form_list(form, key) -> list:
+    """Todos os valores de um campo repetido (várias etiquetas com o mesmo name)."""
+    getlist = getattr(form, "getlist", None)
+    if callable(getlist):
+        return [x for x in getlist(key) if x not in (None, "")]
+    v = form.get(key)
+    if isinstance(v, list):
+        return [x for x in v if x not in (None, "")]
+    return [v] if v not in (None, "") else []
+
 
 def _id_ok(v) -> bool:
     """Id de relação que o banco aceita. Valor digitado à toa não entra no browse."""
@@ -166,6 +186,10 @@ class ViewHelper:
         self._opts: dict[str, list] = {}
         self._labels: dict[tuple, str] = {}
 
+    def badge_tone(self, value) -> str:
+        """Tom da etiqueta: ok, info, wait, err ou muted."""
+        return _BADGE_TONE.get(str(value or ""), "muted")
+
     def f(self, name: str) -> FieldMeta:
         return field_meta(self.cls, name)
 
@@ -215,6 +239,15 @@ class ViewHelper:
             return None
         rec = self.env[comodel].browse([rid])
         return rec.cor if rec else None
+
+    def tag_pairs(self, row: dict | None, name: str, limit: int = 12) -> tuple[list[tuple], int]:
+        """(id, rótulo, cor) das etiquetas de um many2many, e quantas ficaram de fora. Cor é None sem campo cor."""
+        f = self.cls._fields.get(name)
+        ids = (row or {}).get(name)
+        if f is None or not isinstance(f, F.Many2many) or not isinstance(ids, list) or not ids:
+            return [], 0
+        shown = ids[:limit]
+        return [(i, self.ref_label(f.comodel, i), self.ref_cor(f.comodel, i)) for i in shown], len(ids) - len(shown)
 
     def display(self, row: dict, name: str, widget: str | None = None) -> str:
         """Texto para leitura (lista, kanban, campo somente leitura)."""
@@ -546,6 +579,17 @@ class GridHelper:
             self._opts[key] = out
         return self._opts[key]
 
+    def rel_pairs(self, c, row) -> list[tuple]:
+        """(id, rótulo) do many2many desta célula: o que foi enviado ou o que está gravado."""
+        if not row:
+            return []
+        f = self.child._fields[c.get("name")]
+        ids = (row.get("values") or {}).get(c.get("name"))
+        if not isinstance(ids, list):
+            raw = (row.get("raw") or {}).get(c.get("name"))
+            ids = raw if isinstance(raw, list) else ([ids] if ids else [])
+        return [(i, self.R.ref_label(f.comodel, i), self.R.ref_cor(f.comodel, i)) for i in ids if _id_ok(i)]
+
     def lines(self) -> list[dict]:
         if self._lines is None:
             ids = self.R.values.get(self.name) or []
@@ -564,8 +608,15 @@ class GridHelper:
             out = []
             for i in self._indexes(sub):
                 p = f"{self.name}.{i}."
+                vals = {}
+                for c in self.columns:
+                    cn = c.get("name")
+                    if isinstance(self.child._fields[cn], F.Many2many):
+                        vals[cn] = [str(x) for x in _form_list(sub, p + cn)]
+                    else:
+                        vals[cn] = sub.get(p + cn, "")
                 out.append({"idx": i, "id": sub.get(p + "id") or "", "deleted": bool(sub.get(p + "__del")),
-                            "values": {c.get("name"): sub.get(p + c.get("name"), "") for c in self.columns}})
+                            "values": vals})
             return out
         out = []
         for i, ln in enumerate(self.lines()):
@@ -573,8 +624,12 @@ class GridHelper:
             for c in self.columns:
                 f = self.child._fields[c.get("name")]
                 v = ln.get(c.get("name"))
-                vals[c.get("name")] = v if isinstance(f, F.Boolean) else (
-                    str(v) if isinstance(f, F.Many2one) and v else fmt_input(f, v))
+                if isinstance(f, F.Many2many):
+                    vals[c.get("name")] = [str(x) for x in (v or [])]
+                elif isinstance(f, F.Boolean):
+                    vals[c.get("name")] = v
+                else:
+                    vals[c.get("name")] = str(v) if isinstance(f, F.Many2one) and v else fmt_input(f, v)
             out.append({"idx": i, "id": str(ln["id"]), "deleted": False, "values": vals, "raw": ln})
         return out
 
@@ -587,6 +642,9 @@ class GridHelper:
             return dict(f.selection).get(v, v or "")
         if isinstance(f, F.Many2one):
             return self.R.ref_label(f.comodel, v) if v else ""
+        if isinstance(f, F.Many2many):
+            ids = v if isinstance(v, list) else []
+            return ", ".join(self.R.ref_label(f.comodel, x) for x in ids[:20])
         if isinstance(f, F.Monetary) and v not in (None, ""):
             return "R$ " + str(v)
         if c.get("widget") == "percent" and v not in (None, ""):          # 2 → "2,00 %"
@@ -632,16 +690,25 @@ class GridHelper:
             vals = {}
             for c in self.editable_columns:
                 cn = c.get("name")
-                vals[cn] = parse_input(self.child._fields[cn], form.get(p + cn))
+                f = self.child._fields[cn]
+                if isinstance(f, F.Many2many):
+                    ids = []
+                    for raw in _form_list(form, p + cn):
+                        if not _id_ok(raw):
+                            raise ValueError(f"{self.label(c)}: escolha uma opção da lista.")
+                        ids.append(uuid.UUID(str(raw)))
+                    vals[cn] = ids
+                else:
+                    vals[cn] = parse_input(f, form.get(p + cn))
             if rid and form.get(p + "__link") and rid not in current:      # escolheu um registro que já existe
                 cmds.append(("link", rid, {k: v for k, v in vals.items() if v is not None}))
                 continue
-            if not rid and all(v in (None, False, "") for v in vals.values()):
+            if not rid and all(v in (None, False, "", []) for v in vals.values()):
                 continue  # linha nova deixada em branco
             n += 1
             for c in self.editable_columns:
                 f = self.child._fields[c.get("name")]
-                if f.required and vals.get(c.get("name")) in (None, ""):
+                if f.required and vals.get(c.get("name")) in (None, "", []):
                     raise ValueError(f"{self.field.string}, linha {n}: preencha {self.label(c)}.")
             if not rid:
                 cmds.append(("create", {k: v for k, v in vals.items() if v is not None}))
@@ -656,6 +723,10 @@ class GridHelper:
 
 
 def _same_value(old, new) -> bool:
+    if isinstance(old, list) or isinstance(new, list):
+        def norm(v):
+            return sorted(str(x) for x in v) if isinstance(v, list) else []
+        return norm(old) == norm(new)
     if isinstance(old, Decimal) or isinstance(new, Decimal):
         try:
             return Decimal(str(old if old is not None else 0)) == Decimal(str(new if new is not None else 0)) \
@@ -749,4 +820,3 @@ class SearchSpec:
                 groups.setdefault(g, []).append(parse_domain(dom, env, self.cls))
         nodes = [Filter.or_(*items) if len(items) > 1 else items[0] for items in groups.values()]
         return Filter.and_(*nodes) if nodes else Filter.TRUE
-

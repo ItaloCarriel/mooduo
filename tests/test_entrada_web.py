@@ -39,7 +39,7 @@ def test_fluxo_pelas_telas(web, conn, companies):
         r = web.post("/entrada/iniciar", data={"documento_id": str(did)}, follow_redirects=False)
         assert r.status_code in (302, 303)
         nota = web.get(r.headers["location"]).text
-        for esperado in (f"NF-e 1234", "FORNECEDOR LTDA", CHAVE, "Racao Premium 25kg", "Sem produto", "Falta resolver para confirmar",
+        for esperado in ("NF-e 1234", "FORNECEDOR LTDA", CHAVE, "Racao Premium 25kg", "Sem produto", "Falta resolver para confirmar",
                          "Opções da entrada", "Conferência", "Contas a pagar"):
             assert esperado in nota, esperado
         assert "disabled" in nota  # confirmar bloqueado por pendências

@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime as dt
 from decimal import Decimal as D
 
-COLUNAS = ["Produto", "Un.", "Cód. barras", "Preço de venda", "Estoque"]
+COLUNAS = ["Produto", "Un.", "Cód. barras", "Preço de venda", "Disponível"]
 
 
 def test_busca_de_produto_mostra_unidade_codigo_de_barras_preco_e_estoque(make_env):

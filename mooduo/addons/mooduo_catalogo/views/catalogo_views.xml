@@ -13,7 +13,7 @@
     <xpath expr="//sheet" position="replace">
       <sheet>
         <div class="oe_button_box" name="button_box" invisible="not id">
-          <field name="estoque_atual" widget="statinfo" string="Em estoque" icon="box" suffix="uom" />
+          <field name="estoque_atual" widget="statinfo" string="Quantidade disponível" icon="box" suffix="uom" href="/estoque/movimentos?item={id}" />
           <field name="saidas_periodo" widget="statinfo" string="Saídas no período" icon="trend" />
           <field name="preco_venda_atual" widget="statinfo" string="Preço hoje" icon="tag" />
         </div>
@@ -115,6 +115,7 @@
                 <field name="cest_id" />
                 <field name="grupo_tributacao_id" readonly="usar_tributacao_padrao" />
                 <field name="tipo_produto" />
+                <field name="travar_tributacao" />
               </group>
               <group name="trib_icms_a" string="ICMS">
                 <field name="origem_mercadoria" />
@@ -122,6 +123,15 @@
                 <field name="icms_aliquota" />
                 <field name="icms_aliquota_credito" />
                 <field name="icms_fecoep_percentual" />
+              </group>
+            </group>
+            <group name="trib_icms_reducao" string="Redução da base de cálculo do ICMS (CST 20)">
+              <group name="trib_icms_reducao_a">
+                <field name="icms_reducao_base_percentual" />
+                <field name="icms_reducao_base_fundamento" />
+              </group>
+              <group name="trib_icms_reducao_b">
+                <field name="icms_reducao_base_condicao" />
               </group>
             </group>
             <group name="trib_reforma" string="Reforma tributária (IBS/CBS e Imposto Seletivo)" collapsible="1" collapsed="0">
@@ -422,7 +432,7 @@
     <data>
       <field name="sku" position="after">
         <field name="categoria_id" string="Categoria"/>
-        <field name="estoque_atual" string="Estoque"/>
+        <field name="estoque_atual" string="Disponível"/>
       </field>
       <field name="preco_base" position="after">
         <field name="margem_varejo" string="Margem"/>
@@ -487,6 +497,9 @@
                 <field name="uf"/>
                 <field name="icms_cst_csosn"/>
                 <field name="icms_aliquota"/>
+                <field name="icms_reducao_base_percentual"/>
+                <field name="icms_reducao_base_fundamento"/>
+                <field name="icms_reducao_base_condicao"/>
                 <field name="origem_mercadoria"/>
                 <field name="cfop_entrada" options_from="entrada.cfop" option_filter="grupo:1,2,3"/>
                 <field name="cfop_saida" options_from="entrada.cfop" option_filter="grupo:5,6,7"/>
@@ -576,6 +589,9 @@
                 <field name="uf"/>
                 <field name="icms_cst_csosn"/>
                 <field name="icms_aliquota"/>
+                <field name="icms_reducao_base_percentual"/>
+                <field name="icms_reducao_base_fundamento"/>
+                <field name="icms_reducao_base_condicao"/>
               <field name="apuracao_icms"/>
               <field name="mva_original"/>
               <field name="mva_4"/>
@@ -679,6 +695,9 @@
               </group>
               <group name="adic_b" string="ICMS próprio">
                 <field name="icms_modalidade_bc"/>
+                <field name="icms_reducao_base_percentual"/>
+                <field name="icms_reducao_base_fundamento"/>
+                <field name="icms_reducao_base_condicao"/>
               </group>
             </group>
             <group name="adic_reducao" string="Redução da base de cálculo por estado">
@@ -823,6 +842,12 @@
       </sheet>
     </form>
   </view>
+  <view id="mooduo_catalogo.produto_kanban_disponivel" model="core.produto" type="kanban" priority="30"
+        inherit="mooduo_core.produto_kanban" name="Produto no kanban com quantidade disponível">
+    <xpath expr="//field[@name='nome']" position="after">
+      <div class="o-k-estoque">Disponível: <field name="estoque_atual"/> <field name="uom"/></div>
+    </xpath>
+  </view>
   <view id="mooduo_catalogo.produto_kanban_foto" model="core.produto" type="kanban" priority="20"
         inherit="mooduo_core.produto_kanban" name="Produto no kanban com foto">
     <xpath expr="//field[@name='nome']" position="before">
@@ -964,6 +989,8 @@
       <field name="conta_receita_id"/>
       <field name="conta_cmv_id"/>
       <field name="conta_estoque_id"/>
+      <field name="conta_devolucao_venda_id"/>
+      <field name="conta_devolucao_compra_id"/>
       <field name="company_id" string="Empresa" widget="company_label"/>
     </list>
   </view>
@@ -982,6 +1009,8 @@
             <field name="conta_receita_id"/>
             <field name="conta_cmv_id"/>
             <field name="conta_estoque_id"/>
+            <field name="conta_devolucao_venda_id"/>
+            <field name="conta_devolucao_compra_id"/>
           </group>
         </group>
         <group name="empresa_box">

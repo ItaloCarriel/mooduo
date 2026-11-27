@@ -37,6 +37,27 @@
     if (/Transition was (aborted|skipped)|ViewTransition|InvalidStateError.*transition/i.test((r && r.message) || String(r))) { ev.preventDefault(); return; }
     report({ kind: "unhandledrejection", message: (r && r.message) || String(r), stack: r && r.stack });
   });
+  // Falha de rede (status 0 / Failed to fetch) no descarregamento da página ou
+  // logo depois de o servidor reiniciar não é bug: não manda para o log.
+  window.addEventListener("pagehide", function () { window.__mooduoLeaving = true; });
+  window.addEventListener("beforeunload", function () { window.__mooduoLeaving = true; });
+  function isNetFail(err) {
+    var msg = ((err && err.message) || String(err) || "");
+    return /failed to fetch/i.test(msg) || /networkerror|load failed|err_connection|network request failed/i.test(msg);
+  }
+  // Consultas de fundo (o indicador on-line/off-line) falham por rede sempre que o servidor reinicia ou cai: isso é
+  // estado esperado do sistema híbrido, mostrado no próprio indicador — não é erro. Falha de rede delas nunca vai
+  // para o log (HTTP 500 continua indo). Outra consulta de fundo pode pedir o mesmo com init.mooduoBackground = true.
+  var BACKGROUND_POLL = /\/api\/sync-status(\?|$)|\/health(\?|$)/;
+  function isBackgroundPoll(url, init) {
+    return !!(init && init.mooduoBackground) || BACKGROUND_POLL.test(String(url || "").split("#")[0]);
+  }
+  window.__mooduoIsBackgroundPoll = isBackgroundPoll;
+  function skipNetReport() {
+    if (window.__mooduoLeaving) return true;
+    if (window.__mooduoRestartAt && (Date.now() - window.__mooduoRestartAt) < 10000) return true;
+    return false;
+  }
   if (origFetch) {
     window.fetch = function (input, init) {
       var url = typeof input === "string" ? input : (input && input.url) || "";
@@ -51,9 +72,25 @@
         return resp;
       }, function (err) {
         // offline é normal no Mooduo (opera local): só registra se o navegador acha que está online
-        if (!isLog && navigator.onLine !== false && !(err && err.name === "AbortError")) {
-          report({ kind: "fetch", message: method + " " + url + " falhou: " + (err && err.message || err),
-                   fetch: { url: url, method: method, status: 0 } });
+        if (isBackgroundPoll(url, init)) {
+          if (window.console && console.debug) console.debug("[mooduo] consulta de fundo sem resposta (off-line?):", method, url);
+          throw err;
+        }
+        if (!isLog && navigator.onLine !== false && !(err && err.name === "AbortError") && !skipNetReport()) {
+          if (isNetFail(err)) {
+            setTimeout(function () {
+              if (skipNetReport()) return;
+              origFetch("/health", { method: "HEAD", credentials: "same-origin", cache: "no-store" }).then(function (r) {
+                if (skipNetReport()) return;
+                if (!r.ok) { window.__mooduoRestartAt = Date.now(); return; }
+                report({ kind: "fetch", message: method + " " + url + " falhou: " + (err && err.message || err),
+                         fetch: { url: url, method: method, status: 0 } });
+              }, function () { window.__mooduoRestartAt = Date.now(); });
+            }, 400);
+          } else {
+            report({ kind: "fetch", message: method + " " + url + " falhou: " + (err && err.message || err),
+                     fetch: { url: url, method: method, status: 0 } });
+          }
         }
         throw err;
       });
@@ -134,6 +171,7 @@
     if (nav) nav.addEventListener("click", function (ev) { if (ev.target.closest("a")) abrir(false); });
     window.addEventListener("resize", function () { if (window.innerWidth > 900) abrir(false); });
   })();
+
 
   // Celular: os botões do cabeçalho (menos o principal) vão para um menu "Ações", como no Odoo; na tela larga voltam ao lugar.
   (function () {
@@ -693,6 +731,7 @@
     buscaDlg.innerHTML = '<header class="o-busca-head"><h2 data-b-title>Busca</h2><button type="button" class="o-busca-x" data-b-x aria-label="Fechar">×</button></header>' +
       '<div class="o-busca-bar"><div class="o-busca-search"><svg class="o-busca-lupa" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><input type="search" data-b-q placeholder="Buscar..." aria-label="Buscar"></div>' +
       '<div class="o-busca-pager"><span data-b-range></span><button type="button" class="o-btn-icon" data-b-prev aria-label="Anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" class="o-btn-icon" data-b-next aria-label="Próxima"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div></div>' +
+      '<div class="o-busca-ferr" data-b-ferr hidden><label>Estoque <select data-b-filtro aria-label="Filtro de estoque"><option value="">Todos</option><option value="com">Com estoque</option><option value="sem">Sem estoque</option><option value="baixo">Estoque baixo</option></select></label><div class="o-busca-colwrap"><button type="button" class="o-btn o-btn-secondary" data-b-colunas>Colunas</button><div class="o-busca-cols" data-b-cols hidden></div></div></div>' +
       '<div class="o-busca-scroll"><table class="o-busca-table"><thead><tr data-b-head></tr></thead><tbody data-b-body></tbody></table><p class="o-busca-vazio" data-b-empty hidden>Nada encontrado.</p></div>' +
       '<footer><button type="button" class="o-btn o-btn-primary" data-b-ok>Selecionar</button><button type="button" class="o-btn o-btn-secondary" data-b-novo hidden>Novo</button><button type="button" class="o-btn o-btn-secondary" data-b-fechar>Fechar</button></footer>';
     document.body.appendChild(buscaDlg);
@@ -703,6 +742,36 @@
     dlg.dataset.devModel = cfg.model || ""; dlg.dataset.devVtype = "list";     // a baratinha da janela sabe o que ela mostra
     var page = 0, timer = null, picked = {}, size = cfg.pageSize || 40;
     $("[data-b-title]", dlg).textContent = "Busca: " + (cfg.titulo || "registros");
+    var ferr = $("[data-b-ferr]", dlg), filtroSel = $("[data-b-filtro]", dlg), colsBtn = $("[data-b-colunas]", dlg), colsBox = $("[data-b-cols]", dlg);
+    var prod = cfg.model === "core.produto";
+    ferr.hidden = !prod; filtroSel.value = "";
+    var chaves = null;   // colunas escolhidas pelo usuário (null = as de sempre)
+    try { chaves = JSON.parse(localStorage.getItem("mooduo.busca.produto.cols") || "null"); } catch (e) { chaves = null; }
+    colsBox.hidden = true;
+    colsBtn.onclick = function () { colsBox.hidden = !colsBox.hidden; };
+    filtroSel.onchange = function () { page = 0; carregar(); };
+    function comFiltros(url) {   // a janela de produto manda o filtro de estoque e as colunas escolhidas
+      if (!prod) return url;
+      var sep = url.indexOf("?") >= 0 ? "&" : "?";
+      return url + sep + "f=" + encodeURIComponent(filtroSel.value) + (chaves && chaves.length ? "&cols=" + encodeURIComponent(chaves.join(",")) : "");
+    }
+    function montarColunas(opcoes) {   // um marcador por coluna opcional; marcar/desmarcar recarrega a lista
+      colsBox.innerHTML = "";
+      var atuais = chaves && chaves.length ? chaves : opcoes.filter(function (o) { return o.padrao; }).map(function (o) { return o.k; });
+      opcoes.forEach(function (o) {
+        var lbl = document.createElement("label"), cb = document.createElement("input");
+        cb.type = "checkbox"; cb.value = o.k; cb.checked = atuais.indexOf(o.k) >= 0;
+        cb.addEventListener("change", function () {
+          var marcados = $$("input[type=checkbox]", colsBox).filter(function (x) { return x.checked; }).map(function (x) { return x.value; });
+          if (!marcados.length) { cb.checked = true; return; }          // pelo menos uma coluna
+          chaves = opcoes.map(function (x) { return x.k; }).filter(function (k) { return marcados.indexOf(k) >= 0; });
+          try { localStorage.setItem("mooduo.busca.produto.cols", JSON.stringify(chaves)); } catch (e) { /* sem armazenamento: vale só nesta janela */ }
+          page = 0; carregar();
+        });
+        lbl.appendChild(cb); lbl.appendChild(document.createTextNode(" " + o.l));
+        colsBox.appendChild(lbl);
+      });
+    }
     q.value = cfg.q || "";
     $("[data-b-novo]", dlg).hidden = !cfg.novo;
     function desenharHead(cols) {
@@ -722,11 +791,12 @@
       (cols || ["Nome"]).forEach(function (c) { var th = document.createElement("th"); th.textContent = c; head.appendChild(th); });
     }
     function carregar() {
-      fetch(cfg.url(q.value, page * size), { credentials: "same-origin", headers: { Accept: "application/json" } })
+      fetch(comFiltros(cfg.url(q.value, page * size)), { credentials: "same-origin", headers: { Accept: "application/json" } })
         .then(function (r) { return r.json(); })
         .then(function (d) {
           if (d.novo && !cfg.novo) { cfg.novo = d.novo; $("[data-b-novo]", dlg).hidden = false; }
           var cols = d.colunas && d.colunas.length ? d.colunas : ["Nome"];
+          if (prod && d.opcoes) montarColunas(d.opcoes);
           desenharHead(cols); body.innerHTML = "";
           (d.itens || []).forEach(function (it) {
             var tr = document.createElement("tr"), td0 = document.createElement("td"), cb = document.createElement("input");
@@ -1074,6 +1144,7 @@
         var body = $("[data-field-modal-body]", fdlg);
         body.innerHTML = html;
         initTabs(body);
+        if (window.MooduoPy) window.MooduoPy.mountAll();
         $$("[data-dialog-close]", body).forEach(function (b) { b.addEventListener("click", function () { fdlg.close(); }); });
         fdlg.showModal();
         var first = $("input[name=label]", body); if (first) first.focus();
@@ -1365,14 +1436,25 @@
       if (f.dataset.confirmed === "1" || !dlg || !dlg.showModal) return;
       if (ev.submitter && ev.submitter.hasAttribute("data-no-confirm")) return;
       ev.preventDefault(); ev.stopImmediatePropagation();
+      var pedeJust = f.dataset.justificativa === "1";
+      var caixaJust = document.getElementById("confirm-justificativa-wrap");
+      var campoJust = document.getElementById("confirm-justificativa");
       document.getElementById("confirm-title").textContent = f.dataset.confirmTitle || "Tem certeza?";
       document.getElementById("confirm-text").textContent = f.dataset.confirm;
       document.getElementById("confirm-ok").textContent = f.dataset.confirmOk || "Confirmar";
+      if (caixaJust) caixaJust.hidden = !pedeJust;
+      if (campoJust) campoJust.value = "";
       dlg.returnValue = "";
       dlg.showModal();
       dlg.addEventListener("close", function onClose() {
         dlg.removeEventListener("close", onClose);
-        if (dlg.returnValue === "ok") { f.dataset.confirmed = "1"; f.requestSubmit ? f.requestSubmit() : f.submit(); }
+        if (dlg.returnValue === "ok") {
+          if (pedeJust && campoJust) {
+            var inp = f.querySelector("input[name=justificativa]");
+            if (inp) inp.value = campoJust.value;
+          }
+          f.dataset.confirmed = "1"; f.requestSubmit ? f.requestSubmit() : f.submit();
+        }
       });
     }, true);
   });
@@ -1409,14 +1491,20 @@
   var ICON = { ok: "cloud-check", syncing: "refresh-cw", local: "cloud-off", error: "alert" };
   if (pill) {
     setInterval(function () {
-      fetch("/api/sync-status", { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; })
+      fetch("/api/sync-status", { credentials: "same-origin", mooduoBackground: true }).then(function (r) { return r.ok ? r.json() : null; })
         .then(function (s) {
           if (!s) return;
           pill.className = "o-sync o-sync-" + s.kind;
           pill.title = s.detail;
           pill.querySelector(".sync-text").textContent = s.title;
           pill.dataset.icon = ICON[s.kind] || "alert";
-        }).catch(function () {});
+        }).catch(function () {
+          // servidor fora do ar/reiniciando: só mostra no indicador, sem alarde (o wrapper de fetch não registra erro)
+          pill.className = "o-sync o-sync-local";
+          pill.title = "Sem resposta do servidor local agora. Tentando de novo em instantes.";
+          pill.querySelector(".sync-text").textContent = "Reconectando…";
+          pill.dataset.icon = ICON.local;
+        });
     }, 10000);
   }
 
@@ -1499,3 +1587,233 @@ document.addEventListener('change', (ev) => {
   box.classList.add('has-image');
   const empty = box.querySelector('.o-image-empty'); if (empty) empty.remove();
 });
+
+if (window.MooduoPy) window.MooduoPy.mountAll();
+
+// Exportar dados: campos disponíveis, campos escolhidos, modelo salvo.
+(function () {
+  var dadosEl = document.getElementById("io-dados");
+  var form = document.querySelector("[data-io-export]");
+  if (!dadosEl || !form) return;
+  var dados = JSON.parse(dadosEl.textContent);
+  var disp = form.querySelector("[data-io-disponiveis]");
+  var escolhidos = form.querySelector("[data-io-escolhidos]");
+  var molde = document.getElementById("io-linha");
+  var aviso = form.querySelector("[data-io-aviso]");
+  var sel = form.querySelector("[data-io-modelo]");
+  var compat = form.querySelector("[data-io-compat]");
+  var porPath = {};
+
+  function indexar(lista) {
+    (lista || []).forEach(function (c) {
+      porPath[c.path] = c;
+      if (c.children && c.children.length) indexar(c.children);
+    });
+  }
+  indexar(dados.campos);
+
+  function linhaDisp(c, filho) {
+    var li = document.createElement("li");
+    li.dataset.label = ((c.rotulo || c.label) + " " + c.tecnico).toLowerCase();
+    var row = document.createElement("div");
+    row.className = "o-export-row" + (filho ? " is-child" : "");
+    var abertoBtn = document.createElement(c.children && c.children.length ? "button" : "span");
+    abertoBtn.className = "o-export-open" + (c.children && c.children.length ? "" : " is-empty");
+    if (c.children && c.children.length) {
+      abertoBtn.type = "button";
+      abertoBtn.textContent = "›";
+      abertoBtn.setAttribute("aria-expanded", "false");
+      abertoBtn.setAttribute("aria-label", "Abrir " + c.label);
+      abertoBtn.addEventListener("click", function () {
+        var ul = li.querySelector(":scope > ul");
+        var abrir = ul.hidden;
+        ul.hidden = !abrir;
+        abertoBtn.classList.toggle("is-open", abrir);
+        abertoBtn.setAttribute("aria-expanded", abrir ? "true" : "false");
+      });
+    }
+    row.appendChild(abertoBtn);
+    var nome = document.createElement("span");
+    nome.className = "o-export-nome";
+    nome.appendChild(document.createTextNode(c.label + " "));
+    var pequeno = document.createElement("small");
+    pequeno.textContent = c.tecnico;
+    nome.appendChild(pequeno);
+    row.appendChild(nome);
+    var add = document.createElement("button");
+    add.type = "button";
+    add.className = "o-export-add";
+    add.dataset.path = c.path;
+    add.textContent = "+";
+    add.setAttribute("aria-label", "Adicionar " + (c.rotulo || c.label));
+    row.appendChild(add);
+    li.appendChild(row);
+    if (c.children && c.children.length) {
+      var ul = document.createElement("ul");
+      ul.hidden = true;
+      c.children.forEach(function (ch) { ul.appendChild(linhaDisp(ch, true)); });
+      li.appendChild(ul);
+    }
+    return li;
+  }
+  (dados.campos || []).forEach(function (c) { disp.appendChild(linhaDisp(c, false)); });
+
+  function jaTem(path) {
+    return Array.prototype.some.call(escolhidos.children, function (li) { return li.dataset.path === path; });
+  }
+  function adicionar(path, noInicio) {
+    var c = porPath[path];
+    if (!c || jaTem(path)) return;
+    var li = molde.content.firstElementChild.cloneNode(true);
+    li.dataset.path = path;
+    li.querySelector(".o-export-rotulo").textContent = c.rotulo || c.label;
+    li.querySelector("[data-io-tirar]").setAttribute("aria-label", "Tirar " + (c.rotulo || c.label));
+    if (noInicio && escolhidos.firstChild) escolhidos.insertBefore(li, escolhidos.firstChild);
+    else escolhidos.appendChild(li);
+  }
+  function preencher(paths) {
+    escolhidos.innerHTML = "";
+    (paths || []).forEach(function (p) { adicionar(p); });
+  }
+  preencher(dados.padrao);
+
+  disp.addEventListener("click", function (ev) {
+    var b = ev.target.closest("[data-path]");
+    if (b && disp.contains(b)) adicionar(b.dataset.path);
+  });
+  escolhidos.addEventListener("click", function (ev) {
+    var b = ev.target.closest("[data-io-tirar]");
+    if (b) b.closest("li").remove();
+  });
+
+  form.querySelector("[data-io-busca]").addEventListener("input", function (ev) {
+    var q = ev.target.value.trim().toLowerCase();
+    disp.querySelectorAll(":scope > li").forEach(function (li) {
+      var self = li.dataset.label.indexOf(q) >= 0;
+      var filho = false;
+      li.querySelectorAll(":scope > ul > li").forEach(function (ch) {
+        var ok = !q || ch.dataset.label.indexOf(q) >= 0 || self;
+        ch.hidden = !ok;
+        if (q && ch.dataset.label.indexOf(q) >= 0) filho = true;
+      });
+      li.hidden = !!(q && !self && !filho);
+      var ul = li.querySelector(":scope > ul");
+      if (ul && (filho || (self && q))) ul.hidden = false;
+    });
+  });
+
+  var arrastando = null;
+  escolhidos.addEventListener("dragstart", function (ev) {
+    var li = ev.target.closest("li");
+    if (!li) return;
+    arrastando = li;
+    ev.dataTransfer.effectAllowed = "move";
+  });
+  escolhidos.addEventListener("dragover", function (ev) {
+    if (!arrastando) return;
+    ev.preventDefault();
+    var li = ev.target.closest("li");
+    if (!li || li === arrastando) return;
+    var r = li.getBoundingClientRect();
+    escolhidos.insertBefore(arrastando, ev.clientY > r.top + r.height / 2 ? li.nextSibling : li);
+  });
+  escolhidos.addEventListener("dragend", function () { arrastando = null; });
+
+  function mostrar(texto, erro) {
+    aviso.hidden = !texto;
+    aviso.textContent = texto || "";
+    aviso.classList.toggle("is-erro", !!erro);
+  }
+  function opcaoModelo(m) {
+    var o = document.createElement("option");
+    o.value = m.id;
+    o.textContent = m.nome;
+    o.dataset.campos = JSON.stringify(m.campos || []);
+    o.dataset.compat = m.compativel ? "1" : "0";
+    o.dataset.formato = m.formato || "xlsx";
+    sel.appendChild(o);
+    return o;
+  }
+  (dados.modelos || []).forEach(opcaoModelo);
+  function syncApagar() { form.querySelector("[data-io-apagar]").hidden = !sel.value; }
+  sel.addEventListener("change", function () {
+    syncApagar();
+    var o = sel.selectedOptions[0];
+    if (!o || !o.dataset.campos) return;
+    preencher(JSON.parse(o.dataset.campos));
+    compat.checked = o.dataset.compat === "1";
+    form.querySelectorAll("[data-io-fmt]").forEach(function (r) { r.checked = r.value === (o.dataset.formato || "xlsx"); });
+    mostrar("");
+  });
+  compat.addEventListener("change", function () { if (compat.checked) adicionar("id", true); });
+
+  function pathsEscolhidos() {
+    return Array.prototype.map.call(escolhidos.querySelectorAll(":scope > li"), function (li) { return li.dataset.path; });
+  }
+  form.querySelector("[data-io-salvar]").addEventListener("click", function () {
+    var atual = sel.selectedOptions[0];
+    var nome = window.prompt("Nome do modelo", atual && atual.value ? atual.textContent : "");
+    if (!nome || !nome.trim()) return;
+    var paths = pathsEscolhidos();
+    if (!paths.length) { mostrar("Escolha ao menos um campo antes de salvar o modelo.", true); return; }
+    var fmt = form.querySelector("[data-io-fmt]:checked");
+    fetch(dados.salvar, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({nome: nome.trim(), campos: paths, compativel: !!compat.checked, formato: fmt ? fmt.value : "xlsx"})
+    }).then(function (r) { return r.json().then(function (j) { return {ok: r.ok, corpo: j}; }); })
+      .then(function (res) {
+        if (!res.ok) { mostrar(res.corpo.erro || "Não foi possível salvar o modelo.", true); return; }
+        var existente = null;
+        Array.prototype.forEach.call(sel.options, function (o) { if (o.textContent === res.corpo.nome) existente = o; });
+        if (existente) {
+          existente.value = res.corpo.id;
+          existente.dataset.campos = JSON.stringify(res.corpo.campos);
+          existente.dataset.compat = res.corpo.compativel ? "1" : "0";
+          existente.dataset.formato = res.corpo.formato;
+          sel.value = res.corpo.id;
+        } else {
+          sel.value = opcaoModelo(res.corpo).value;
+        }
+        syncApagar();
+        mostrar("Modelo salvo.");
+      }).catch(function () { mostrar("Não foi possível salvar o modelo.", true); });
+  });
+  form.querySelector("[data-io-apagar]").addEventListener("click", function () {
+    if (!sel.value) return;
+    var nome = sel.selectedOptions[0].textContent;
+    if (!window.confirm("Apagar o modelo " + nome + "?")) return;
+    fetch(dados.salvar, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({apagar: sel.value})
+    }).then(function (r) { return r.json().then(function (j) { return {ok: r.ok, corpo: j}; }); })
+      .then(function (res) {
+        if (!res.ok) { mostrar(res.corpo.erro || "Não foi possível apagar o modelo.", true); return; }
+        sel.selectedOptions[0].remove();
+        sel.value = "";
+        syncApagar();
+        mostrar("Modelo apagado.");
+      }).catch(function () { mostrar("Não foi possível apagar o modelo.", true); });
+  });
+
+  form.addEventListener("submit", function (ev) {
+    form.querySelectorAll("input[name=campos], input[name=ids]").forEach(function (n) { n.remove(); });
+    var paths = pathsEscolhidos();
+    if (!paths.length) {
+      ev.preventDefault();
+      mostrar("Escolha ao menos um campo para exportar.", true);
+      return;
+    }
+    paths.forEach(function (p) {
+      var inp = document.createElement("input");
+      inp.type = "hidden"; inp.name = "campos"; inp.value = p;
+      form.appendChild(inp);
+    });
+    document.querySelectorAll("#bulk-form input[name=ids]:checked").forEach(function (c) {
+      var inp = document.createElement("input");
+      inp.type = "hidden"; inp.name = "ids"; inp.value = c.value;
+      form.appendChild(inp);
+    });
+  });
+})();

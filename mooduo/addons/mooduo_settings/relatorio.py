@@ -13,7 +13,7 @@ import datetime as dt
 import html
 import re
 import xml.etree.ElementTree as ET
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
 
 from mooduo.addons.mooduo_core.models import LAYOUTS_DOCUMENTO, ancestors, format_cnpj
@@ -61,7 +61,7 @@ PREVIA_CORPO = """
 
 def _brl(v) -> str:
     try:
-        d = Decimal(str(v or 0)).quantize(Decimal("0.01"))
+        d = Decimal(str(v or 0)).quantize(Decimal("0.01"), ROUND_HALF_UP)
     except InvalidOperation:
         return str(v)
     s = f"{d:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")

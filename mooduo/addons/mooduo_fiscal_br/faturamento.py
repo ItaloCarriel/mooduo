@@ -13,6 +13,11 @@ Regras desta versão (levantam erro explícito quando não cobertas, em vez de a
 * O destino do IBS é o município do cliente (``municipio_ibge``); sem isso, o da empresa.
 * Venda interestadual: CFOP 5xxx vira 6xxx, ``idDest`` 2 e ICMS 00 usa a alíquota interestadual do estado de destino;
   consumidor final não contribuinte (DIFAL) NÃO é suportado.
+* Redução da base do ICMS (regime normal): CST 20 com ``pRedBC``, base reduzida e ICMS sobre ela, só em operação INTERNA
+  (a redução do Anexo II do RICMS/RO é da operação interna; na interestadual a nota sai em CST 00 pela alíquota
+  interestadual cheia). CST 00 com percentual de redução no produto sai como 20. CST 20 sem percentual trava a emissão.
+  No Simples (CRT 1/2/4) a redução não existe: o CSOSN fica 102 (20 → 102, ver ``cst_csosn.py``). CST 70/10 (ST) segue
+  não suportado, como antes.
 * Fatura: só as linhas de produto entram na NF-e (o desconto já é o efetivo da linha). Pedido: o desconto do pedido
   compõe com o do item, como na fatura.
 """
@@ -20,7 +25,7 @@ Regras desta versão (levantam erro explícito quando não cobertas, em vez de a
 from __future__ import annotations
 
 import datetime as dt
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from mooduo.addons.mooduo_settings.models import get_values
 from mooduo.addons.mooduo_settings.pagamento import CODIGO_NFE
@@ -111,7 +116,20 @@ def proximo_numero(env, documento: str, serie: int) -> int:
     env.conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"fiscal:{env.company_id}:{documento}:{serie}",))
     row = env.conn.execute("SELECT COALESCE(MAX(numero), 0) FROM fiscal_emitido WHERE company_id=%s AND documento=%s "
                            "AND serie=%s", (env.company_id, documento, serie)).fetchone()
-    return int(row[0]) + 1
+    proximo = int(row[0]) + 1
+    inicial = _SERIE_DO_PDV["numero_inicial"]
+    if documento == "nfce" and inicial is not None:         # o caixa dono da série pode ter começado em outro número
+        proximo = max(proximo, inicial(env, serie))
+    return proximo
+
+
+_SERIE_DO_PDV: dict = {"da_venda": None, "numero_inicial": None}
+
+
+def registrar_serie_pdv(da_venda, numero_inicial) -> None:
+    """O PDV diz em que série cada venda sai (a do caixa) e em que número a série começa.
+    O fiscal não conhece o PDV: é o PDV quem se registra aqui quando está carregado."""
+    _SERIE_DO_PDV.update(da_venda=da_venda, numero_inicial=numero_inicial)
 
 
 def serie_padrao(env, documento: str) -> int:
@@ -172,7 +190,7 @@ def _destinatario(env, parceiro: dict, empresa_uf: str, modelo: int = 55) -> tup
     NFC-e o consumidor é opcional e só identifica CPF/CNPJ e nome."""
     if modelo == 65:
         doc = _digitos((parceiro or {}).get("cpf_cnpj"))
-        if len(doc) in (11, 14):
+        if len(doc) in (11, 14) and doc.strip("0"):   # 000.000.000-00 é o consumidor final padrão: sem CPF na nota
             return B.Destinatario(doc, parceiro["nome"], None, ind_ie=9), empresa_uf, ""
         return None, empresa_uf, ""
     if not parceiro:
@@ -201,20 +219,56 @@ def _destinatario(env, parceiro: dict, empresa_uf: str, modelo: int = 55) -> tup
     return B.Destinatario(doc, nome, end, ind_ie=ind, ie=ie_num, email=parceiro.get("email") or ""), uf, mun
 
 
+def _alinhar_icms_ao_crt(env, prod: dict, crt: int) -> dict:
+    """Converte CST ↔ CSOSN conforme o CRT da empresa. Se não houver equivalência, trava com mensagem clara."""
+    from mooduo.addons.mooduo_catalogo.cst_csosn import alinhar_cst_csosn, familia_compativel, mensagem_incompativel
+
+    cst = str(prod.get("icms_cst_csosn") or "")
+    if not cst:
+        return prod
+    novo = alinhar_cst_csosn(cst, crt)
+    if novo and novo != cst:
+        if prod.get("id") and "core.produto" in env:
+            env["core.produto"].browse([prod["id"]]).write({"icms_cst_csosn": novo})
+        prod = dict(prod)
+        prod["icms_cst_csosn"] = novo
+    elif novo is None and not familia_compativel(cst, crt):
+        raise DadoFiscalAusente(mensagem_incompativel(cst, crt, prod.get("nome")))
+    return prod
+
+
 def _icms(prod: dict, base: Decimal, crt: int, interestadual: bool, aliq_inter: Decimal | None) -> dict:
     cst = str(prod.get("icms_cst_csosn") or "")
     orig = str(prod.get("origem_mercadoria") or "0")
     nome = prod.get("nome")
     if not cst:
         raise DadoFiscalAusente(f"O produto {nome} não tem CST/CSOSN do ICMS de saída (Produto › Tributação de Saída).")
-    if cst == "00":
+    if cst in ("00", "20"):
+        red = _d(prod.get("icms_reducao_base_percentual"), ZERO)
+        if cst == "20" and red <= 0:
+            raise DadoFiscalAusente(f"O produto {nome} tem CST 20 (redução da base do ICMS), mas não tem o percentual de "
+                                    "redução (Produto › Tributação de Saída › Redução da base de cálculo do ICMS).")
+        if red >= CEM:
+            raise DadoFiscalAusente(f"O produto {nome}: a redução da base do ICMS vai de 0 a menos de 100%.")
         aliq = aliq_inter if interestadual else _d(prod.get("icms_aliquota"), None)
         if aliq is None:
-            raise DadoFiscalAusente(f"O produto {nome} (ICMS 00) não tem a alíquota do ICMS"
+            raise DadoFiscalAusente(f"O produto {nome} (ICMS {cst}) não tem a alíquota do ICMS"
                                     + (" interestadual do estado de destino." if interestadual else "."))
-        return {"cst": "00", "orig": orig, "base": base, "aliquota": aliq,
-                "valor": (base * aliq / CEM).quantize(CENT, ROUND_HALF_UP)}
-    if cst in ("40", "41", "50", "60", "102", "500"):
+        if red <= 0 or interestadual:      # sem redução, ou operação interestadual: a redução é só da operação interna
+            return {"cst": "00", "orig": orig, "base": base, "aliquota": aliq,
+                    "valor": (base * aliq / CEM).quantize(CENT, ROUND_HALF_UP)}
+        base_red = (base * (1 - red / CEM)).quantize(CENT, ROUND_HALF_UP)
+        out = {"cst": "20", "orig": orig, "base": base_red, "base_cheia": base, "reducao_base": red, "aliquota": aliq,
+               "valor": (base_red * aliq / CEM).quantize(CENT, ROUND_HALF_UP)}
+        motivo = str(prod.get("desoneracao_motivo") or "")
+        if motivo:                         # opcional: o motivo só sai se o produto o tiver cadastrado (Desoneração)
+            if motivo not in ("3", "9", "12"):
+                raise DadoFiscalAusente(f"O produto {nome}: o motivo da desoneração {motivo} não vale para o CST 20 "
+                                        "(só 3, 9 ou 12).")
+            out["valor_desonerado"] = max(ZERO, (base * aliq / CEM).quantize(CENT, ROUND_HALF_UP) - out["valor"])
+            out["motivo_desoneracao"] = motivo
+        return out
+    if cst in ("40", "41", "50", "60", "101", "102", "103", "201", "202", "203", "300", "400", "500", "900"):
         return {"cst": cst, "orig": orig}
     raise NotImplementedError(f"ICMS CST/CSOSN {cst} do produto {nome}: ainda não suportado pelo emissor")
 
@@ -265,9 +319,32 @@ def _linhas_da_fatura(env, movimento_id, *, servicos: bool) -> list[dict]:
     return out
 
 
+
+def _ligar_emitido(env, movimento_id) -> None:
+    """Grava na fatura o documento fiscal recém-gravado (autorizado de preferência, senão o último)."""
+    if "fiscal.emitido" not in env or "fin.movimento" not in env:
+        return
+    recs = list(env["fiscal.emitido"].search(Filter.and_(
+        Filter.eq("origem_modelo", "fin.movimento"), Filter.eq("origem_id", str(movimento_id))), limit=20))
+    if not recs:
+        return
+    aut = next((r for r in recs if r.situacao == "autorizada"), recs[0])
+    try:
+        from mooduo.addons.mooduo_fatura import vinculo_fiscal as VF
+        VF.apos_emitir(env, movimento_id, aut.id)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def montar_nota_da_fatura(env, movimento_id, **kw) -> B.NotaFiscal:
-    """NF-e/NFC-e a partir da fatura de cliente: só as linhas de PRODUTO entram (serviço é NFS-e)."""
+    """NF-e/NFC-e a partir da fatura de cliente: só as linhas de PRODUTO entram (serviço é NFS-e).
+
+    Devolução de venda ou de compra: monta a nota de finalidade 4 com a tributação da origem.
+    """
     mov = _reg(env, "fin.movimento", movimento_id)
+    if mov and mov.get("tipo") in ("devolucao_venda", "devolucao_compra"):
+        from mooduo.addons.mooduo_fatura.nfe_devolucao import montar_nota_da_devolucao
+        return montar_nota_da_devolucao(env, movimento_id, **kw)
     if not mov or mov.get("tipo") != "venda":
         raise DadoFiscalAusente("A NF-e sai de uma fatura de cliente (venda).")
     linhas = _linhas_da_fatura(env, movimento_id, servicos=False)
@@ -295,8 +372,10 @@ def _pendencias(env, linhas: list[dict], exige_ibscbs: bool) -> list[str]:
         cst = str(prod.get("icms_cst_csosn") or "")
         if not cst:
             f.append("CST/CSOSN do ICMS")
-        elif cst == "00" and _d(prod.get("icms_aliquota"), None) is None:
+        elif cst in ("00", "20") and _d(prod.get("icms_aliquota"), None) is None:
             f.append("alíquota do ICMS")
+        if cst in ("20", "70") and _d(prod.get("icms_reducao_base_percentual"), ZERO) <= 0:
+            f.append("percentual de redução da base do ICMS (CST 20)")
         if not prod.get("pis_cst_saida"):
             f.append("CST do PIS")
         if not prod.get("cofins_cst_saida"):
@@ -344,6 +423,11 @@ def _montar(env, parceiro_id, forma_id, linhas: list[dict], observacao, *, serie
 
     if not linhas:
         raise DadoFiscalAusente("Não há itens de produto para a NF-e.")
+    for i in linhas:
+        if i.get("produto_id"):
+            pr = _reg(env, "core.produto", i.get("produto_id"))
+            if pr:
+                _alinhar_icms_ao_crt(env, dict(pr), int(emit.crt))
     pend = _pendencias(env, linhas, gera_ibscbs and obrigatorio)
     if pend:
         raise DadoFiscalAusente(
@@ -456,21 +540,26 @@ def montar_nota_do_pdv(env, venda_id, *, serie: int = 1, numero: int | None = No
                    consumidor=consumidor)
 
 
-def emitir_venda_pdv(env, venda_id, *, permitir_producao: bool = False, em=None):
-    """Emite a NFC-e da venda do PDV e liga o documento à venda. O número reservado é reaproveitado na rejeição."""
+def emitir_venda_pdv(env, venda_id, *, permitir_producao: bool = False, em=None, contingencia: bool = False):
+    """Emite a NFC-e da venda do PDV e liga o documento à venda. O número reservado é reaproveitado na rejeição.
+
+    ``contingencia=True`` é a venda feita sem conexão: a NFC-e já nasce offline (tpEmis 9) e, se a SEFAZ
+    responder, é autorizada na hora.
+    """
     from . import servico
 
     origem = ("pos.venda", str(venda_id))
     emissao = dt.datetime.combine(em, dt.time(12), tzinfo=dt.timezone.utc) if em else None
 
     def montar(e):
-        serie = serie_padrao(e, "nfce")
+        da_venda = _SERIE_DO_PDV["da_venda"]
+        serie = (da_venda(e, venda_id) if da_venda is not None else None) or serie_padrao(e, "nfce")
         numero, serie = numero_da_origem(e, origem, "nfce", serie)
         return montar_nota_do_pdv(e, venda_id, serie=serie, numero=numero, emissao=emissao)
 
     r = _emitir(env, "nfce", origem, montar,
                 lambda e, nf, origem, permitir_producao: servico.emitir_nfe(
-                    e, nf, permitir_producao=permitir_producao, em=em, origem=origem),
+                    e, nf, permitir_producao=permitir_producao, em=em, origem=origem, contingencia=contingencia),
                 permitir_producao=permitir_producao)
     doc = env["fiscal.emitido"].search(Filter.and_(Filter.eq("documento", "nfce"), Filter.eq("chave", r.chave)), limit=1)
     if doc:
@@ -504,7 +593,66 @@ def aplicar_ajustes(nf: B.NotaFiscal, ajustes: dict | None) -> B.NotaFiscal:
         cfop = "".join(c for c in str(itens[i].get("cfop") or "") if c.isdigit())
         if cfop:
             item.cfop = cfop
+    aplicar_tributos(nf, ajustes)
     return nf
+
+
+def _so_digitos(valor, n_min: int, n_max: int, nome: str) -> str:
+    v = "".join(c for c in str(valor or "") if c.isdigit())
+    if not (n_min <= len(v) <= n_max):
+        faixa = f"{n_min}" if n_min == n_max else f"{n_min} a {n_max}"
+        raise DadoFiscalAusente(f"{nome} precisa ter {faixa} dígitos.")
+    return v
+
+
+def _aliquota_ajustada(valor, nome: str) -> Decimal:
+    try:
+        a = Decimal(str(valor).strip().replace(",", "."))
+    except InvalidOperation:
+        raise DadoFiscalAusente(f"{nome}: alíquota inválida.") from None
+    if not (ZERO <= a <= Decimal("100")):
+        raise DadoFiscalAusente(f"{nome}: a alíquota precisa estar entre 0 e 100.")
+    return a
+
+
+def _recalcula_imposto(grupo: dict) -> None:
+    """Se o grupo tem base e alíquota, o valor do imposto segue a alteração (base × alíquota)."""
+    if grupo.get("base") is not None and grupo.get("aliquota") is not None:
+        base = Decimal(str(grupo["base"]))
+        grupo["valor"] = (base * Decimal(str(grupo["aliquota"])) / Decimal("100")).quantize(CENT, ROUND_HALF_UP)
+
+
+def aplicar_tributos(nf: B.NotaFiscal, ajustes: dict | None) -> None:
+    """Tributação alterada na tela da NF-e, por item: CST/CSOSN, origem, alíquota de ICMS, PIS, COFINS e IBS/CBS.
+    Só o que foi preenchido muda; o resto continua vindo do cadastro e da fatura."""
+    itens = (ajustes or {}).get("itens") or []
+    for i, item in enumerate(nf.itens):
+        if i >= len(itens) or not itens[i]:
+            continue
+        t = itens[i]
+        rotulo = f"O item {i + 1}"
+        if t.get("icms_cst"):
+            chave = "csosn" if "csosn" in item.icms else "cst"
+            item.icms[chave] = _so_digitos(t["icms_cst"], 2, 3, f"O CST/CSOSN do {rotulo.lower()}")
+        if t.get("icms_orig"):
+            origem = _so_digitos(t["icms_orig"], 1, 1, f"A origem do {rotulo.lower()}")
+            if int(origem) > 8:
+                raise DadoFiscalAusente(f"A origem do {rotulo.lower()} vai de 0 a 8.")
+            item.icms["orig"] = origem
+        if t.get("icms_aliq"):
+            item.icms["aliquota"] = _aliquota_ajustada(t["icms_aliq"], f"ICMS do {rotulo.lower()}")
+            _recalcula_imposto(item.icms)
+        for grupo, pref in ((item.pis, "pis"), (item.cofins, "cofins")):
+            if t.get(f"{pref}_cst"):
+                grupo["cst"] = _so_digitos(t[f"{pref}_cst"], 2, 2, f"O CST de {pref.upper()} do {rotulo.lower()}")
+            if t.get(f"{pref}_aliq"):
+                grupo["aliquota"] = _aliquota_ajustada(t[f"{pref}_aliq"], f"{pref.upper()} do {rotulo.lower()}")
+                _recalcula_imposto(grupo)
+        if item.ibscbs is not None:
+            if t.get("ibs_cst"):
+                item.ibscbs["cst"] = _so_digitos(t["ibs_cst"], 3, 3, f"O CST do IBS/CBS do {rotulo.lower()}")
+            if t.get("ibs_classe"):
+                item.ibscbs["c_class_trib"] = _so_digitos(t["ibs_classe"], 6, 6, f"A classe tributária do {rotulo.lower()}")
 
 
 def _emitir(env, documento: str, origem: tuple[str, str], montar, emitir, *, permitir_producao: bool):
@@ -540,10 +688,12 @@ def emitir_fatura(env, movimento_id, *, documento: str = "nfe", serie: int | Non
             return aplicar_ajustes(montar_nota_da_fatura(e, movimento_id, serie=s, modelo=modelo, emissao=emissao,
                                                         numero=numero), ajustes)
 
-        return _emitir(env, documento, origem, montar,
+        res = _emitir(env, documento, origem, montar,
                        lambda e, nf, origem, permitir_producao: servico.emitir_nfe(
                            e, nf, permitir_producao=permitir_producao, em=em, origem=origem),
                        permitir_producao=permitir_producao)
+        _ligar_emitido(env, movimento_id)
+        return res
     if documento == "nfse_nacional":
         return _emitir(env, documento, origem,
                        lambda e: montar_dps_da_fatura(e, movimento_id, serie=serie, emissao=emissao),

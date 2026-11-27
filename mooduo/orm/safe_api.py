@@ -11,6 +11,8 @@ import datetime as dt
 import uuid
 from typing import Any
 
+import psycopg
+
 from . import fields as F
 from .domain import DomainError, Filter, Node
 from .safe_eval import Proxy, SafeCallable, SandboxError
@@ -19,6 +21,12 @@ from .safe_eval import Proxy, SafeCallable, SandboxError
 DENIED_MODELS = ("core.user", "core.node", "core.user_company", "sync.", "studio.", "settings.")
 DENIED_FIELDS = {"password_hash"}
 MAX_SEARCH = 1000
+
+
+def _erro_banco(e: psycopg.Error) -> str:
+    """Erro do PostgreSQL (campo obrigatório, valor fora do formato…) em uma frase para quem escreveu o código."""
+    msg = (getattr(getattr(e, "diag", None), "message_primary", None) or str(e)).splitlines()[0]
+    return f"não foi possível gravar: {msg}"
 
 
 def _denied(model: str) -> bool:
@@ -190,9 +198,12 @@ class SafeRecords(Proxy):
         clean = {k: (v._rows[0]["id"] if isinstance(v, SafeRecords) and len(v) == 1 else
                      (None if isinstance(v, SafeRecords) else v)) for k, v in vals.items()}
         try:
-            real = self._real().write(clean)
+            with self._recs.env.conn.transaction():      # savepoint: erro do banco não derruba a transação inteira
+                real = self._real().write(clean)
         except (ValueError, PermissionError) as e:
             raise SandboxError(str(e)) from None
+        except psycopg.Error as e:
+            raise SandboxError(_erro_banco(e)) from None
         # O create() que disparou a regra ainda segura a linha antiga: atualiza ela também.
         origem = {r.get("id"): r for r in self._recs._records}
         for new in real._records:
@@ -262,9 +273,12 @@ class SafeModel(Proxy):
             raise SandboxError("create espera um dicionário {campo: valor}")
         clean = {k: (v._rows[0]["id"] if isinstance(v, SafeRecords) and len(v) == 1 else v) for k, v in vals.items()}
         try:
-            return SafeRecords(self._m.create(clean), writable=True)
+            with self._env.conn.transaction():
+                return SafeRecords(self._m.create(clean), writable=True)
         except (ValueError, PermissionError) as e:
             raise SandboxError(str(e)) from None
+        except psycopg.Error as e:
+            raise SandboxError(_erro_banco(e)) from None
 
 
 class SafeEnv(Proxy):

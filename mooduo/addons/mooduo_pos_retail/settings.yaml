@@ -31,6 +31,12 @@ sections:
             type: bool
             scope: company
             default: false
+          - key: pdv.controle_terminal
+            label: Cada computador abre só o caixa dele
+            help: Depois que um caixa for vinculado a um computador (PDV › Computadores), o PDV de cada computador abre só o caixa vinculado a ele, e um caixa aberto não abre em outro computador. Desligado, qualquer computador abre qualquer caixa.
+            type: bool
+            scope: company
+            default: true
       - key: desconto
         label: Desconto
         settings:

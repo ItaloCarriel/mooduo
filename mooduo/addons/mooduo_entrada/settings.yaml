@@ -61,3 +61,12 @@ sections:
             type: bool
             scope: company
             default: true
+      - key: justificativa
+        label: Cancelamento e estorno
+        settings:
+          - key: entrada.exigir_justificativa
+            label: Exigir justificativa ao cancelar e ao estornar
+            help: Com isto ligado, cancelar ou estornar a entrada pede um texto. Ele fica no histórico da nota.
+            type: bool
+            scope: company
+            default: false

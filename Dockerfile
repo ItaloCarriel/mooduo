@@ -15,10 +15,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 COPY requirements.txt requirements-dev.txt ./
-RUN pip install -r requirements-dev.txt
+# Produção leva só requirements.txt. O docker-compose local passa MOODUO_INSTALL_DEV=1 para ter o pytest.
+ARG MOODUO_INSTALL_DEV=0
+RUN if [ "$MOODUO_INSTALL_DEV" = "1" ]; then pip install -r requirements-dev.txt; else pip install -r requirements.txt; fi
 
 COPY . .
-RUN useradd --create-home --uid 1000 mooduo && chown -R mooduo:mooduo /app
+# /app/data: chave gerada e o que mais o nó guardar entre restarts (volume mooduo_data no compose)
+RUN useradd --create-home --uid 1000 mooduo && mkdir -p /app/data && chown -R mooduo:mooduo /app
 USER mooduo
 
 EXPOSE 8080

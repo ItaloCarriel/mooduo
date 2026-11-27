@@ -28,9 +28,9 @@ def nfe_xml(chave=CHAVE, gtin="7891000100103", frete="30.00", extra_item=True) -
     )
     if extra_item:
         itens += (
-            f'<det nItem="2"><prod><cProd>SAL1</cProd><cEAN>SEM GTIN</cEAN><xProd>Sal mineral</xProd><NCM>25010020</NCM>'
-            f'<CFOP>5102</CFOP><uCom>KG</uCom><qCom>20.0000</qCom><vUnCom>5.0000</vUnCom><vProd>100.00</vProd></prod>'
-            f'<imposto><ICMS><ICMS00><orig>0</orig><CST>00</CST><vICMS>12.00</vICMS></ICMS00></ICMS></imposto></det>'
+            '<det nItem="2"><prod><cProd>SAL1</cProd><cEAN>SEM GTIN</cEAN><xProd>Sal mineral</xProd><NCM>25010020</NCM>'
+            '<CFOP>5102</CFOP><uCom>KG</uCom><qCom>20.0000</qCom><vUnCom>5.0000</vUnCom><vProd>100.00</vProd></prod>'
+            '<imposto><ICMS><ICMS00><orig>0</orig><CST>00</CST><vICMS>12.00</vICMS></ICMS00></ICMS></imposto></det>'
         )
     return (
         f'<nfeProc xmlns="{NS}" versao="4.00"><NFe><infNFe Id="NFe{chave}" versao="4.00"><ide><natOp>Venda de mercadoria</natOp>'
@@ -146,7 +146,7 @@ def test_chave_ja_lancada_e_recusada_e_rascunho_e_reaberto(make_env):
 def test_conversao_de_unidade_e_custo_com_ipi_e_rateio(make_env):
     with make_env("A") as env:
         _fornecedor(env)
-        prod = _produto(env, "CONV-1", gtin="7891000100103")
+        _produto(env, "CONV-1", gtin="7891000100103")
         nota = I.abrir_de_xml(env, nfe_xml())
         i1 = _itens(env, nota)[1]
         # sem conversão: (1000 − 50 + IPI 47,50 + frete rateado) ÷ 10 un
@@ -501,7 +501,7 @@ def test_credito_de_icms_reduz_o_custo_so_no_regime_normal_com_a_opcao_ligada(ma
 
 
 def test_credito_vai_para_icms_a_recuperar_e_dados_fiscais_ficam_na_linha_da_fatura(make_env):
-    from mooduo.addons.mooduo_fatura import servico as F
+    from mooduo.addons.mooduo_fatura import servico as F  # noqa: F401 — registra os modelos
 
     with make_env("A") as env:
         _fornecedor(env)

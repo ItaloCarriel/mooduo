@@ -166,7 +166,7 @@ def test_manifestar_sem_certificado_avisa_e_volta_para_a_ficha(web, conn, compan
 
 
 def test_lista_e_ficha_sao_desenhadas_por_visoes_editaveis(web, conn, companies):
-    web.post("/login", data={"login": "admin", "senha": "mooduo"})
+    web.post("/login", data={"login": "admin", "senha": "19980618"})
     _gravar(conn, companies, (71, "procNFe_v4.00.xsd", proc_completa(71)), (72, "resNFe_v1.01.xsd", res_nfe(72)))
     try:
         rid = _id(conn, companies, 71)
@@ -206,7 +206,7 @@ def test_lista_e_ficha_sao_desenhadas_por_visoes_editaveis(web, conn, companies)
 
 
 def test_ficha_da_nota_completa_tem_o_botao_dar_entrada(web, conn, companies):
-    web.post("/login", data={"login": "admin", "senha": "mooduo"})
+    web.post("/login", data={"login": "admin", "senha": "19980618"})
     _gravar(conn, companies, (73, "procNFe_v4.00.xsd", proc_completa(73)), (74, "resNFe_v1.01.xsd", res_nfe(74)))
     try:
         completa = web.get(f"/dfe/{_id(conn, companies, 73)}").text

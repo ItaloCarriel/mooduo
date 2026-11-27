@@ -14,17 +14,20 @@ tentativa em ``fiscal.tentativa``.
 
 from __future__ import annotations
 
+import datetime as dt
+import time
 from dataclasses import dataclass
 
 import httpx
 
 from mooduo.addons.mooduo_dfe import servico as dfe_servico
 from mooduo.addons.mooduo_settings.models import get_values
+from mooduo.orm import Filter
 
 from .emissor.nfe import builder as nfe_builder
 from .emissor.nfe import transmitter as nfe_transmitter
 from .emissor.nucleo import assinatura, confianca, roteamento
-from .emissor.nucleo.erros import ErroConfiguracao, ErroFiscal
+from .emissor.nucleo.erros import ErroConfiguracao, ErroFiscal, ErroRejeicao, ErroTransporte
 from .emissor.nfse_nacional import builder as nfse_builder
 from .emissor.nfse_nacional import transmitter as nfse_transmitter
 from .emissor.nucleo.transporte import ClienteSoap
@@ -100,8 +103,55 @@ def credenciais_nfce(env, uf: str, ambiente: int) -> tuple[str, str, str, str]:
     return csc, str(int(v.get("fiscal.nfce_id_csc") or 1)), urls.qr, urls.consulta
 
 
-def emitir_nfe(env, nf: nfe_builder.NotaFiscal, *, permitir_producao: bool = False, em=None, origem=None):
-    """NF-e/NFC-e: trava de habilitação + certificado, ambiente da configuração, gravação no banco."""
+# Enquanto a SEFAZ não responde, as próximas NFC-e saem em contingência sem esperar novo timeout.
+_JANELA_OFFLINE = 180.0
+_OFFLINE_ATE: dict[str, float] = {}
+MOTIVO_CONTINGENCIA = "SEFAZ indisponivel no momento da venda"
+_EVENTO_JA_REGISTRADO = {573, 580}          # duplicidade de evento: o cancelamento já está na SEFAZ
+
+
+def _na_janela(company_id) -> bool:
+    return time.monotonic() < _OFFLINE_ATE.get(str(company_id), 0)
+
+
+def _abrir_janela(company_id) -> None:
+    _OFFLINE_ATE[str(company_id)] = time.monotonic() + _JANELA_OFFLINE
+
+
+def _fechar_janela(company_id) -> None:
+    _OFFLINE_ATE.pop(str(company_id), None)
+
+
+def _preparar_contingencia(nf: nfe_builder.NotaFiscal) -> None:
+    nf.tp_emis = 9
+    quando = nf.contingencia_em or nf.emissao or dt.datetime.now().astimezone()
+    if quando.tzinfo is None:
+        quando = quando.replace(tzinfo=dt.timezone.utc)
+    nf.contingencia_em = quando
+    motivo = (nf.contingencia_motivo or MOTIVO_CONTINGENCIA).strip()
+    nf.contingencia_motivo = motivo if len(motivo) >= 15 else MOTIVO_CONTINGENCIA
+
+
+def _descartar_envio_interrompido(env, origem) -> None:
+    """O XML normal já assinado não foi aceito: a venda segue na NFC-e de contingência, com o mesmo número."""
+    if not origem:
+        return
+    docs = env["fiscal.emitido"].search(Filter.and_(
+        Filter.eq("origem_modelo", origem[0]), Filter.eq("origem_id", str(origem[1])),
+        Filter.eq("situacao", "assinada")), limit=5)
+    for doc in docs:
+        if (doc.tp_emis or 1) == 1:
+            doc.write({"situacao": "rejeitada",
+                       "motivo": "Sem conexão com a SEFAZ. A NFC-e seguiu em contingência."})
+
+
+def emitir_nfe(env, nf: nfe_builder.NotaFiscal, *, permitir_producao: bool = False, em=None, origem=None,
+               contingencia: bool = False):
+    """NF-e/NFC-e: trava de habilitação + certificado, ambiente da configuração, gravação no banco.
+
+    NFC-e com a SEFAZ fora do ar sai em contingência (tpEmis 9) na hora. ``contingencia=True`` é a venda
+    que já nasceu offline: o XML é de contingência e, se a SEFAZ responder, é autorizado em seguida.
+    """
     documento = "nfce" if nf.modelo == 65 else "nfe"
     ctx = contexto_emissao(env, documento)
     cnpj_empresa = "".join(x for x in env.company.cnpj if x.isalnum())
@@ -114,7 +164,115 @@ def emitir_nfe(env, nf: nfe_builder.NotaFiscal, *, permitir_producao: bool = Fal
         extra = {"csc": csc, "id_token": token, "url_qr": url_qr, "url_chave": url_chave}
     repo = RepositorioBanco(env, documento, origem=origem)
     soap = ClienteSoap(ctx.sessao)
-    return nfe_transmitter.emitir(nf, ctx.assinador, soap, repo, permitir_producao=permitir_producao, em=em, **extra)
+    if nf.modelo == 65 and (contingencia or _na_janela(env.company_id)):
+        _preparar_contingencia(nf)
+        r = nfe_transmitter.emitir_contingencia(nf, ctx.assinador, repo, permitir_producao=permitir_producao, em=em, **extra)
+        if contingencia:
+            return _autorizar_esta(env, r, permitir_producao=permitir_producao, em=em)
+        return r
+    try:
+        r = nfe_transmitter.emitir(nf, ctx.assinador, soap, repo, permitir_producao=permitir_producao, em=em, **extra)
+    except ErroTransporte:
+        if nf.modelo != 65:
+            raise
+        _abrir_janela(env.company_id)
+        _descartar_envio_interrompido(env, origem)
+        _preparar_contingencia(nf)
+        return nfe_transmitter.emitir_contingencia(nf, ctx.assinador, repo, permitir_producao=permitir_producao, em=em, **extra)
+    _fechar_janela(env.company_id)
+    autorizar_contingencias(env, permitir_producao=permitir_producao, em=em)
+    return r
+
+
+def _autorizar_esta(env, resultado, *, permitir_producao: bool, em=None):
+    """Venda que voltou do caixa offline: tenta autorizar na hora. Se a SEFAZ não responder, fica em contingência."""
+    if getattr(resultado, "situacao", "") != "contingencia":
+        return resultado
+    try:
+        autorizar_contingencias(env, permitir_producao=permitir_producao, em=em)
+    except ErroTransporte:
+        _abrir_janela(env.company_id)
+        return resultado
+    doc = env["fiscal.emitido"].search(Filter.and_(
+        Filter.eq("documento", "nfce"), Filter.eq("chave", resultado.chave)), limit=1)
+    if doc and doc.situacao == "autorizada":
+        return nfe_transmitter.Resultado(doc.chave, "autorizada", doc.cstat or 100, doc.motivo or "", doc.protocolo or "",
+                                         (doc.xml_autorizado or "").encode())
+    return resultado
+
+
+def autorizar_contingencias(env, *, permitir_producao: bool | None = None, em=None) -> list:
+    """Envia as NFC-e em contingência. Falha de rede reabre a janela offline e para a fila; rejeição fica no documento."""
+    if "fiscal.emitido" not in env or not habilitado(env, "nfce"):
+        return []
+    docs = list(env["fiscal.emitido"].search(Filter.and_(
+        Filter.eq("documento", "nfce"), Filter.eq("situacao", "contingencia")), order="criado_em", limit=30))
+    if not docs:
+        return []
+    if permitir_producao is None:
+        permitir_producao = ambiente_configurado(env) == 1
+    ctx = contexto_emissao(env, "nfce")
+    soap = ClienteSoap(ctx.sessao)
+    repo = RepositorioBanco(env, "nfce")
+    feitos = []
+    for doc in docs:
+        if not doc.xml_assinado:
+            continue
+        try:
+            r = nfe_transmitter.autorizar_xml(
+                doc.xml_assinado, soap, repo, uf=env.company.uf, ambiente=int(doc.ambiente), modelo=65,
+                permitir_producao=permitir_producao or int(doc.ambiente) != 1, em=em)
+        except ErroTransporte:
+            _abrir_janela(env.company_id)
+            break
+        except ErroFiscal:
+            continue
+        else:
+            _fechar_janela(env.company_id)
+            feitos.append(r)
+    return feitos
+
+
+def cancelar_documento(env, doc, justificativa: str, *, permitir_producao: bool = False):
+    """Cancela a NF-e/NFC-e na SEFAZ. Contingência ainda não enviada só é baixada aqui, para não ser autorizada depois."""
+    if not doc:
+        return None
+    doc = env["fiscal.emitido"].browse([doc.id])
+    if not doc:
+        return None
+    texto = " ".join(str(justificativa or "").split())
+    if doc.situacao == "contingencia":
+        doc.write({"situacao": "cancelada", "motivo": (texto or "Cancelada antes da autorização")[:255]})
+        return None
+    if doc.situacao != "autorizada":
+        return None
+    if doc.ambiente == 1 and not permitir_producao:
+        raise ErroConfiguracao("cancelamento em PRODUÇÃO bloqueado: passe permitir_producao=True só após confirmação "
+                               "explícita do responsável.")
+    if not (doc.protocolo and doc.chave):
+        raise ErroFiscal("A nota autorizada está sem protocolo: não dá para cancelar na SEFAZ.")
+    if not 15 <= len(texto) <= 255:
+        raise ErroFiscal("A justificativa do cancelamento precisa ter entre 15 e 255 caracteres.")
+    documento = doc.documento if doc.documento in ("nfe", "nfce") else ("nfce" if int(doc.modelo or 0) == 65 else "nfe")
+    ctx = contexto_emissao(env, documento)
+    cnpj = "".join(x for x in env.company.cnpj if x.isalnum())
+    modelo = int(doc.modelo or (65 if documento == "nfce" else 55))
+    from .emissor.nfe import events
+
+    soap = ClienteSoap(ctx.sessao)
+    try:
+        cstat, motivo, nprot, xml = events.cancelar(
+            soap, ctx.assinador, modelo=modelo, uf=env.company.uf, ambiente=int(doc.ambiente), cnpj=cnpj,
+            chave=doc.chave, protocolo=doc.protocolo, justificativa=texto, confirmado=True)
+    except ErroRejeicao as exc:
+        if int(getattr(exc, "cstat", 0) or 0) not in _EVENTO_JA_REGISTRADO:
+            raise
+        cstat, motivo, nprot, xml = exc.cstat, exc.motivo, doc.protocolo, ""
+    doc.write({"situacao": "cancelada", "cstat": cstat, "motivo": (motivo or texto)[:255],
+               "protocolo": nprot or doc.protocolo})
+    RepositorioBanco(env, documento).registrar_evento(
+        doc.chave, "110111", cstat=cstat, motivo=motivo, protocolo=nprot or "", xml=xml)
+    return cstat
 
 
 def prestador_da_empresa(env) -> nfse_builder.Pessoa:

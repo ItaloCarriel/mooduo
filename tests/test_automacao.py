@@ -9,7 +9,6 @@ import pytest
 from mooduo.addons.mooduo_studio import actions as A
 from mooduo.addons.mooduo_studio import automacao as AU
 from mooduo.addons.mooduo_studio import models as S
-from mooduo.orm import Filter
 from tests.test_studio import _module, _produto
 
 

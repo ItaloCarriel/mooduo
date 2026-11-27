@@ -138,7 +138,7 @@ def test_botao_faturas_do_pedido_abre_a_fatura(conn, companies):
         pid, mid, cid, prid = str(ped.id), str(mov.id), str(cli.id), str(prod.id)
     try:
         with TestClient(app) as web:
-            web.post("/login", data={"login": "admin", "senha": "mooduo"})
+            web.post("/login", data={"login": "admin", "senha": "19980618"})
             assert 'href="/vendas/' + pid + '/faturas"' in web.get(f"/vendas/{pid}").text
             r = web.get(f"/vendas/{pid}/faturas", follow_redirects=False)
             assert r.status_code == 303 and r.headers["location"] == f"/financeiro/movimentos/{mid}"

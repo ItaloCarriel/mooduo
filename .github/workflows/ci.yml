@@ -1,6 +1,10 @@
 # CI do Mooduo (docs/PADROES.md › Fluxo de trabalho). Roda em todo push e PR para o main.
 # lint: ruff com as regras do ruff.toml (erros reais, sem formatação).
 # testes: a suíte inteira num PostgreSQL 16 do próprio GitHub, com as bibliotecas do PDF (weasyprint) e fontes.
+#
+# Por enquanto o CI é informativo (docs/PADROES.md, decisão de 24/11/2026): o main ainda tem falhas herdadas.
+# Nada é escondido: o job fica vermelho enquanto houver falha, e o resumo da execução lista cada erro de lint
+# e cada teste que falhou (o GitHub só mostra 10 anotações por job). Não marque teste como skip para o CI passar.
 name: CI
 
 on:
@@ -13,17 +17,33 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - run: pip install "ruff==0.17.6"
-      - run: ruff check --output-format=github .
+      - name: ruff check
+        run: |
+          set -o pipefail
+          ruff check --output-format=github . || status=$?
+          {
+            echo "## Lint (ruff)"
+            echo
+            echo '```'
+            ruff check --output-format=concise --statistics . || true
+            echo
+            ruff check --output-format=concise . || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit ${status:-0}
 
   testes:
     runs-on: ubuntu-latest
@@ -32,6 +52,7 @@ jobs:
       postgres:
         image: postgres:16-alpine
         env:
+          # Banco descartável do próprio runner; não é senha de nenhum ambiente real.
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: postgres
@@ -44,8 +65,8 @@ jobs:
       TZ: America/Manaus
       PGTZ: UTC
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
@@ -56,5 +77,18 @@ jobs:
           sudo apt-get install -y --no-install-recommends libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b \
             shared-mime-info fonts-liberation
       - run: pip install -r requirements-dev.txt
+      - name: Banco de teste responde
+        run: python -c "import os, psycopg; psycopg.connect(os.environ['MOODUO_TEST_ADMIN_DATABASE_URL']).close(); print('PostgreSQL ok')"
       - name: pytest
-        run: python -m pytest -q -p no:cacheprovider
+        run: python -m pytest -q -p no:cacheprovider -rfE --junitxml=pytest-junit.xml
+      - name: Resumo dos testes
+        if: always()
+        run: python scripts/ci_resumo_pytest.py pytest-junit.xml >> "$GITHUB_STEP_SUMMARY"
+      - name: Relatório JUnit
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: pytest-junit
+          path: pytest-junit.xml
+          if-no-files-found: ignore
+          retention-days: 14

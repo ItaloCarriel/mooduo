@@ -1,7 +1,6 @@
 """PDV: a tela de pagamento lista cada forma uma vez (só da empresa do caixa) e aceita várias formas por venda."""
 import uuid
 
-from mooduo.orm import Filter
 from tests.test_pdv_fluxo import _forma
 from tests.test_pdv_tela_web import cenario, web_admin  # noqa: F401
 
@@ -33,12 +32,16 @@ def test_finalizar_com_duas_formas_fecha_a_venda(web_admin, cenario, make_env):
     assert r.status_code == 303 and "/cupom" in r.headers["location"], r.text[:300]
 
 
-def test_pdv_abre_direto_o_caixa_aberto_deste_computador(web_admin, cenario):
+def test_pdv_abre_direto_o_caixa_aberto_deste_computador(web_admin, cenario, make_env):
     web_admin.get("/pdv?lista=1")                                   # registra este computador (cookie)
     web_admin.post("/pdv/terminal/vincular-este", data={"caixa_id": cenario["caixa_id"]})
     try:
         r = web_admin.get("/pdv", follow_redirects=False)
         assert r.status_code == 303 and r.headers["location"] == f"/pdv/caixa/{cenario['caixa_id']}"
         assert web_admin.get("/pdv?lista=1").status_code == 200
-    finally:                                                        # não deixa o computador vinculado para os outros testes
-        web_admin.post(f"/pdv/caixas/{cenario['caixa_id']}/desvincular", data={"volta": "/pdv?lista=1"})
+    finally:
+        # Não deixa o computador vinculado para os outros testes. A tela não desvincula caixa aberto (regra do PDV),
+        # então limpa direto no banco; sem isso o controle de computador fica ligado na empresa A e os testes
+        # seguintes do PDV (outro navegador, sem vínculo) são barrados (erros só na suíte completa).
+        with make_env("A", rollback=False) as env:
+            env.conn.execute("UPDATE fin_caixa SET terminal_id = NULL WHERE id = %s", (uuid.UUID(cenario["caixa_id"]),))

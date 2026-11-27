@@ -1,0 +1,221 @@
+{% extends "base.html" %}
+{% block title %}Controle de caixa{% if rel %} · {{ rel.caixa }}{% endif %}{% endblock %}
+{% block content %}
+{% set tipo_badge = {'pdv': 'o-badge-ok', 'balcao': 'o-badge-ok', 'recebimento': 'o-badge-wait', 'comandas': 'o-badge-wait', 'outros': ''} %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {% if modo == 'painel' %}{{ ui.breadcrumbs([('PDV Varejo', '/pdv'), ('Controle de caixa', None)]) }}
+    {% elif modo == 'sessao' %}{{ ui.breadcrumbs([('Controle de caixa', '/pdv/controle'), (rel.caixa, None)]) }}
+    {% elif modo == 'fechar' %}{{ ui.breadcrumbs([('Controle de caixa', '/pdv/controle'), (rel.caixa, '/pdv/controle/sessao/' ~ rel.sessao_id), ('Fechamento', None)]) }}
+    {% else %}{{ ui.breadcrumbs([('Controle de caixa', '/pdv/controle'), (rel.caixa, None), ('Relatório do turno', None)]) }}{% endif %}
+  </div>
+  <div class="o-cp-right">
+    {% if modo == 'painel' %}<a class="o-btn o-btn-secondary" href="/pdv/caixas">Cadastro de caixas</a>
+    {% elif modo == 'sessao' %}
+      {% if rel.capacidades.vende %}<a class="o-btn o-btn-secondary" href="/pdv/caixa/{{ rel.caixa_id }}">Ir para a venda</a>{% endif %}
+      <a class="o-btn o-btn-secondary" href="/pdv/controle/sessao/{{ rel.sessao_id }}/relatorio">Relatório do turno</a>
+      <a class="o-btn o-btn-primary" href="/pdv/controle/sessao/{{ rel.sessao_id }}/fechar">Fechar caixa</a>
+    {% elif modo == 'relatorio' %}
+      <button class="o-btn o-btn-secondary" type="button" onclick="window.print()">Imprimir</button>
+      {% if rel.estado == 'aberta' %}<a class="o-btn o-btn-secondary" href="/pdv/controle/sessao/{{ rel.sessao_id }}">Voltar ao caixa</a>{% endif %}
+    {% endif %}
+  </div>
+</div>
+<script src="/static/pdv_impressao.js"></script>
+<div class="o-content">
+
+{% if modo == 'painel' %}
+  {% if sem_empresa %}
+  <div class="o-alert o-alert-warning" role="status">{{ ui.icon('alert') }}<div>Escolha a loja no topo. Cada caixa é de uma loja.</div></div>
+  {% else %}
+  <div class="o-alert o-alert-info" role="status">{{ ui.icon('info') }}<div>Todos os caixas da loja num lugar só. <b>PDV</b> e <b>Balcão</b> vendem na tela do PDV;
+    <b>Recebimento</b> recebe crediário, boletos, ordens de serviço e faturas; <b>Comandas</b> recebe as contas do restaurante.
+    Para o segmento desta empresa o sugerido é: {% for t in sugeridos %}<b>{{ rotulos[t] }}</b>{% if not loop.last %}, {% endif %}{% endfor %}.</div></div>
+  <table class="o-list">
+    <thead><tr><th>Caixa</th><th>Tipo</th><th>Situação</th><th class="num">Dinheiro na gaveta</th><th></th></tr></thead>
+    <tbody>
+    {% for c in caixas %}
+      <tr>
+        <td><b>{{ c.codigo }} {{ c.nome }}</b>{% if c.computador %} <span class="o-muted">· com computador</span>{% endif %}</td>
+        <td><span class="o-badge {{ tipo_badge.get(c.tipo, '') }}">{{ c.tipo_rotulo }}</span></td>
+        <td>{% if c.aberta %}Aberto por {{ c.aberta_por or '—' }} em {{ c.aberta_em|dt }}{% else %}<span class="o-muted">Fechado</span>{% endif %}</td>
+        <td class="num">{% if c.aberta %}{{ c.gaveta|brl }}{% else %}—{% endif %}</td>
+        <td style="white-space:nowrap">
+          {% if c.aberta %}
+            <a class="o-btn o-btn-primary" href="/pdv/controle/sessao/{{ c.sessao_id }}">Operar</a>
+          {% else %}
+            <form method="post" action="/pdv/controle/{{ c.id }}/abrir" style="display:flex;gap:6px;margin:0">
+              <input name="fundo" value="0,00" inputmode="decimal" class="num" style="width:7em" aria-label="Fundo de troco de {{ c.nome }}">
+              <button class="o-btn o-btn-secondary" type="submit">Abrir caixa</button>
+            </form>
+          {% endif %}
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5" class="o-muted">Nenhum caixa ativo. Cadastre em <a href="/pdv/caixas/novo">PDV › Cadastros › Caixas</a> e escolha o tipo.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if turnos %}
+  <h3>Últimos fechamentos</h3>
+  <table class="o-list">
+    <thead><tr><th>Caixa</th><th>Aberto em</th><th>Fechado em</th><th class="num">Diferença</th><th></th></tr></thead>
+    <tbody>
+    {% for t in turnos %}
+      <tr><td>{{ t.caixa }}</td><td>{{ t.aberta_em|dt }}</td><td>{{ t.fechada_em|dt if t.fechada_em else '—' }}</td>
+        <td class="num">{{ t.diferenca|brl }}</td><td><a class="o-btn o-btn-link" href="/pdv/controle/sessao/{{ t.id }}/relatorio">Relatório</a></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  {% endif %}
+
+{% elif modo == 'sessao' %}
+  <div class="o-form-sheet">
+    <h2>{{ rel.caixa }} <span class="o-badge {{ tipo_badge.get(rel.tipo, '') }}">{{ rel.tipo_rotulo }}</span></h2>
+    <div class="o-grid">
+      <div class="o-inner-group">
+        <div><span class="o-muted">Aberto por</span> {{ rel.aberta_por or '—' }} · {{ rel.aberta_em|dt }}</div>
+        <div><span class="o-muted">Fundo de troco</span> {{ rel.fundo|brl }}</div>
+        <div><span class="o-muted">Dinheiro na gaveta agora</span> <b>{{ rel.gaveta|brl }}</b></div>
+      </div>
+      <div class="o-inner-group">
+        <div><span class="o-muted">Vendas</span> {{ rel.totais.venda|brl }}{% if rel.vendas_pagas %} ({{ rel.vendas_pagas }}){% endif %}</div>
+        <div><span class="o-muted">Recebimentos</span> {{ rel.totais.recebimento|brl }}</div>
+        <div><span class="o-muted">Suprimentos</span> {{ rel.totais.suprimento|brl }} · <span class="o-muted">Sangrias</span> {{ rel.totais.sangria|brl }}</div>
+      </div>
+    </div>
+  </div>
+
+  {% if rel.capacidades.recebe_titulos %}
+  <div class="o-form-sheet">
+    <h3>Receber título</h3>
+    <form method="get" action="/pdv/controle/sessao/{{ rel.sessao_id }}" style="display:flex;gap:6px;margin:0 0 8px">
+      <input name="q" value="{{ q }}" placeholder="Cliente, CPF/CNPJ ou número da fatura" aria-label="Buscar título" style="flex:1">
+      <button class="o-btn o-btn-secondary" type="submit">Buscar</button>
+    </form>
+    <table class="o-list">
+      <thead><tr><th>Cliente</th><th>Fatura</th><th>Vencimento</th><th class="num">Saldo</th><th>Receber</th></tr></thead>
+      <tbody>
+      {% for t in titulos %}
+        <tr>
+          <td>{{ t.cliente or '—' }}</td>
+          <td>{{ t.fatura }} · parcela {{ t.numero }}</td>
+          <td>{{ t.vencimento.strftime('%d/%m/%Y') if t.vencimento else '—' }}{% if t.vencida %} <span class="o-badge o-badge-err">Vencida</span>{% endif %}</td>
+          <td class="num">{{ t.saldo|brl }}</td>
+          <td>
+            <form method="post" action="/pdv/controle/sessao/{{ rel.sessao_id }}/receber" style="display:flex;gap:6px;margin:0">
+              <input type="hidden" name="parcela_id" value="{{ t.parcela_id }}">
+              <input type="hidden" name="chave" value="{{ chave }}-{{ loop.index }}">
+              <select name="forma_id" aria-label="Forma de pagamento" required>
+                {% for f in formas %}<option value="{{ f.id }}"{% if f.tipo == 'dinheiro' %} selected{% endif %}>{{ f.nome }}</option>{% endfor %}
+              </select>
+              <input name="valor" value="{{ '%.2f' % t.saldo|float }}" inputmode="decimal" class="num" style="width:7em" aria-label="Valor recebido">
+              <button class="o-btn o-btn-primary" type="submit">Receber</button>
+            </form>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5" class="o-muted">Nenhum título em aberto{% if q %} para "{{ q }}"{% endif %}.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+
+  <div class="o-form-sheet">
+    <h3>Dinheiro da gaveta</h3>
+    <div class="o-grid">
+      <form method="post" action="/pdv/controle/sessao/{{ rel.sessao_id }}/sangria" class="o-inner-group">
+        <b>Sangria</b>
+        <label class="o-field">Valor<input name="valor" inputmode="decimal" class="num" required></label>
+        <label class="o-field">Motivo<input name="motivo" minlength="3" required placeholder="Ex.: cofre"></label>
+        <button class="o-btn o-btn-secondary" type="submit">Registrar sangria</button>
+      </form>
+      <form method="post" action="/pdv/controle/sessao/{{ rel.sessao_id }}/suprimento" class="o-inner-group">
+        <b>Suprimento</b>
+        <label class="o-field">Valor<input name="valor" inputmode="decimal" class="num" required></label>
+        <label class="o-field">Motivo<input name="motivo" minlength="3" required placeholder="Ex.: troco extra"></label>
+        <button class="o-btn o-btn-secondary" type="submit">Registrar suprimento</button>
+      </form>
+      <form method="post" action="/pdv/controle/sessao/{{ rel.sessao_id }}/transferir" class="o-inner-group">
+        <b>Transferir</b>
+        <label class="o-field">Valor<input name="valor" inputmode="decimal" class="num" required></label>
+        <label class="o-field">Para
+          <select name="destino" required>
+            {% for d in destinos %}<option value="{{ d.valor }}">{{ d.nome }}</option>{% else %}<option value="">Nenhum banco ou caixa aberto</option>{% endfor %}
+          </select></label>
+        <label class="o-field">Observação<input name="motivo"></label>
+        <button class="o-btn o-btn-secondary" type="submit">Transferir</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="o-form-sheet">
+    <h3>Previsto por forma</h3>
+    <table class="o-list">
+      <thead><tr><th>Forma</th><th class="num">Sistema</th></tr></thead>
+      <tbody>{% for l in rel.conferencia %}<tr><td>{{ l.forma }}</td><td class="num">{{ l.sistema|brl }}</td></tr>{% else %}<tr><td colspan="2" class="o-muted">Nada ainda.</td></tr>{% endfor %}</tbody>
+    </table>
+    <h3>Movimentos do turno</h3>
+    {% include "_caixa_movimentos.html" %}
+  </div>
+
+{% elif modo == 'fechar' %}
+  <form method="post" action="/pdv/controle/sessao/{{ rel.sessao_id }}/fechar" class="o-form-sheet">
+    <h2>Fechar {{ rel.caixa }}</h2>
+    <p class="o-muted">Conte cada forma e informe o valor contado. A diferença fica registrada no turno; no dinheiro ela vira quebra de caixa (falta ou sobra).</p>
+    <table class="o-list">
+      <thead><tr><th>Forma</th><th class="num">Sistema</th><th>Contado (R$)</th></tr></thead>
+      <tbody>
+      {% for l in linhas %}
+        <tr><td><b>{{ l.nome }}</b></td><td class="num">{{ l.valor_sistema|brl }}</td>
+          <td><input name="contado_{{ l.forma_id }}" value="{{ '%.2f' % l.valor_sistema|float }}" inputmode="decimal" class="num" aria-label="Contado em {{ l.nome }}"></td></tr>
+      {% endfor %}
+      {% for f in outras %}
+        <tr><td>{{ f.nome }} <span class="o-muted">(sem movimento)</span></td><td class="num">—</td>
+          <td><input name="contado_{{ f.id }}" value="0" inputmode="decimal" class="num" aria-label="Contado em {{ f.nome }}"></td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <div class="o-modal-acoes">
+      <button class="o-btn o-btn-secondary" type="button" onclick="MooduoImpressao.imprimir('relatorio', '{{ rel.sessao_id }}', { manual: true })">Imprimir leitura X</button>
+      <a class="o-btn o-btn-secondary" href="/pdv/controle/sessao/{{ rel.sessao_id }}">Voltar ao caixa</a>
+      <button class="o-btn o-btn-primary" type="submit" onclick="return window.confirm('Fechar o caixa? Depois disso o turno não recebe mais nada.')">Fechar caixa</button>
+    </div>
+  </form>
+
+{% else %}
+  <div class="o-form-sheet">
+    <h2>Relatório do turno · {{ rel.caixa }}</h2>
+    {% if rel.estado == 'aberta' %}<div class="o-alert o-alert-info" role="status">{{ ui.icon('info') }}<div>Leitura X: o caixa continua aberto. Os valores podem mudar até o fechamento.</div></div>{% endif %}
+    <div class="o-grid">
+      <div class="o-inner-group">
+        <div><span class="o-muted">Tipo</span> {{ rel.tipo_rotulo }}</div>
+        <div><span class="o-muted">Aberto</span> {{ rel.aberta_em|dt }} por {{ rel.aberta_por or '—' }}</div>
+        <div><span class="o-muted">Fechado</span> {% if rel.fechada_em %}{{ rel.fechada_em|dt }} por {{ rel.fechada_por or '—' }}{% else %}—{% endif %}</div>
+      </div>
+      <div class="o-inner-group">
+        <div><span class="o-muted">Fundo de troco</span> {{ rel.fundo|brl }}</div>
+        <div><span class="o-muted">Vendas</span> {{ rel.totais.venda|brl }} · <span class="o-muted">Recebimentos</span> {{ rel.totais.recebimento|brl }}</div>
+        <div><span class="o-muted">Suprimentos</span> {{ rel.totais.suprimento|brl }} · <span class="o-muted">Sangrias</span> {{ rel.totais.sangria|brl }} · <span class="o-muted">Estornos</span> {{ rel.totais.estorno|brl }}</div>
+      </div>
+    </div>
+    <h3>Conferência por forma</h3>
+    <table class="o-list">
+      <thead><tr><th>Forma</th><th class="num">Sistema</th><th class="num">Contado</th><th class="num">Diferença</th></tr></thead>
+      <tbody>
+      {% for l in rel.conferencia %}
+        <tr><td>{{ l.forma }}</td><td class="num">{{ l.sistema|brl }}</td>
+          <td class="num">{{ l.contado|brl if l.contado is not none else '—' }}</td>
+          <td class="num">{% if l.diferenca is not none %}<b>{{ l.diferenca|brl }}</b>{% else %}—{% endif %}</td></tr>
+      {% endfor %}
+      </tbody>
+      {% if rel.estado == 'fechada' %}<tfoot><tr><th colspan="3">Diferença total</th><th class="num">{{ rel.diferenca_total|brl }}</th></tr></tfoot>{% endif %}
+    </table>
+    <h3>Movimentos</h3>
+    {% include "_caixa_movimentos.html" %}
+  </div>
+{% endif %}
+</div>
+{% endblock %}

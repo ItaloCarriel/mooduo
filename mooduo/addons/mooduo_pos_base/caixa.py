@@ -1,0 +1,667 @@
+"""Controle de caixa unificado: um modelo só para todos os caixas da empresa.
+
+Tipos de caixa (``fin.caixa.tipo``):
+
+* ``pdv``: caixa do PDV, vende com NFC-e (a tela de venda é a do PDV Varejo);
+* ``balcao``: venda de balcão no PDV e recebimento dos pedidos e faturas do balcão;
+* ``recebimento``: só recebe títulos (crediário, boletos, ordens de serviço, pacotes do pet shop, faturas);
+* ``comandas``: recebe as comandas e os pedidos do restaurante (o pagamento da comanda entra na sessão sozinho);
+* ``outros``: caixa avulso (tesouraria, cofre, evento).
+
+Todos usam a mesma sessão (``fin.sessao_caixa``): abertura com fundo de troco, sangria, suprimento, transferência para
+o banco ou para outro caixa, recebimento de título, conferência por forma de pagamento no fechamento (sistema x
+contado = diferença) e relatório do turno. Os lançamentos contábeis saem pelos ganchos de
+``mooduo_financeiro.lancamentos_auto`` (idempotentes por ``auto:<regra>:<documento>``); o recebimento de título usa a
+baixa do Financeiro (``mooduo_fatura.servico.pagar_ou_receber``), que já lança e baixa a parcela.
+
+As funções rodam na transação do pedido: ou grava tudo ou nada.
+"""
+
+from __future__ import annotations
+
+import logging
+import uuid as _uuid
+from decimal import Decimal
+
+from mooduo.orm import Filter, fields
+
+from .models import Caixa, MovimentoCaixa, _dinheiro, _texto
+
+log = logging.getLogger(__name__)
+
+CENT = Decimal("0.01")
+ZERO = Decimal("0.00")
+
+TIPOS_CAIXA = [
+    ("pdv", "PDV (venda com NFC-e)"),
+    ("balcao", "Balcão (venda e recebimento de pedidos)"),
+    ("recebimento", "Recebimento de títulos"),
+    ("comandas", "Comandas e pedidos (restaurante)"),
+    ("outros", "Outros (tesouraria, cofre, evento)"),
+]
+# o que cada tipo de caixa faz; a tela mostra só o que vale para o tipo
+CAPACIDADES = {
+    "pdv": {"vende": True, "recebe_titulos": False, "comandas": False},
+    "balcao": {"vende": True, "recebe_titulos": True, "comandas": False},
+    "recebimento": {"vende": False, "recebe_titulos": True, "comandas": False},
+    "comandas": {"vende": False, "recebe_titulos": True, "comandas": True},
+    "outros": {"vende": False, "recebe_titulos": True, "comandas": False},
+}
+# Tipos de caixa que cada segmento usa (o primeiro é o sugerido para o caixa novo). A chave casa com o segmento da
+# empresa (``core.company.segmento``) e com os subsegmentos do mapa de módulos (ex.: "varejo.petshop", "petshop").
+TIPOS_POR_SEGMENTO = {
+    "varejo": ["pdv", "balcao", "recebimento"],
+    "vestuario": ["pdv", "recebimento"],
+    "petshop": ["pdv", "recebimento"],
+    "oficina": ["balcao", "recebimento"],
+    "restaurante": ["comandas", "pdv"],
+    "lanchonete": ["comandas", "pdv"],
+    "servicos": ["recebimento", "balcao"],
+}
+TIPOS_PADRAO = ["pdv", "recebimento"]
+# movimentos que mexem no saldo da sessão (entram +, saem -)
+ENTRADAS = ("venda", "recebimento", "suprimento")
+SAIDAS = ("sangria", "estorno")
+
+# forma de pagamento do restaurante -> tipo da pgto.forma
+FORMA_RESTAURANTE = {"dinheiro": "dinheiro", "cartao_credito": "cartao_credito", "cartao_debito": "cartao_debito",
+                     "pix": "pix"}
+# diário de caixa por tipo de forma (código, nome); a conta vem da regra contábil do recebimento no caixa
+DIARIO_DA_FORMA = {
+    "dinheiro": ("CXGAV", "Caixa — dinheiro na gaveta"),
+    "pix": ("CXPIX", "Caixa — PIX"),
+    "cartao_credito": ("CXCCR", "Caixa — cartão de crédito"),
+    "cartao_debito": ("CXCDB", "Caixa — cartão de débito"),
+    "boleto": ("CXBOL", "Caixa — boleto"),
+}
+
+
+class CaixaErro(ValueError):
+    """Operação de caixa recusada: a mensagem diz o que fazer."""
+
+
+def _registrar_campos() -> None:
+    if "tipo" not in Caixa._fields:
+        Caixa._add_field("tipo", fields.Selection(
+            TIPOS_CAIXA, "Tipo de caixa", required=True, default="pdv",
+            help="PDV vende com NFC-e. Balcão vende e recebe pedidos. Recebimento só recebe títulos (crediário, "
+                 "boletos, ordens de serviço). Comandas recebe as contas do restaurante."))
+    if "chave" not in MovimentoCaixa._fields:
+        MovimentoCaixa._add_field("chave", fields.Char("Chave"))
+        MovimentoCaixa._add_field("baixa_id", fields.Many2one(
+            "fin.movimento", "Baixa no financeiro", check_company=True,
+            help="Lançamento de recebimento que este movimento gerou no Financeiro."))
+
+
+_registrar_campos()
+
+
+# ------------------------------------------------------------------ apoio
+def _id(valor):
+    if valor is None or valor == "":
+        return None
+    try:
+        return _uuid.UUID(str(valor))
+    except (ValueError, TypeError, AttributeError):
+        raise CaixaErro("Registro inválido.") from None
+
+
+def _travar(env, tabela: str, registro_id) -> None:
+    chave = _id(registro_id)
+    if chave is not None:
+        env.conn.execute(f"SELECT 1 FROM {tabela} WHERE id = %s FOR UPDATE", (chave,))
+
+
+def tipo_do_caixa(caixa) -> str:
+    return (getattr(caixa, "tipo", None) or "pdv") if caixa else "pdv"
+
+
+def capacidades(caixa_ou_tipo) -> dict:
+    tipo = caixa_ou_tipo if isinstance(caixa_ou_tipo, str) else tipo_do_caixa(caixa_ou_tipo)
+    return dict(CAPACIDADES.get(tipo, CAPACIDADES["outros"]))
+
+
+def _sem_acento(texto: str) -> str:
+    import unicodedata
+
+    return "".join(c for c in unicodedata.normalize("NFD", texto) if unicodedata.category(c) != "Mn")
+
+
+# palavras do nome do segmento -> chave de TIPOS_POR_SEGMENTO
+APELIDOS_SEGMENTO = {"pet": "petshop", "roupa": "vestuario", "moda": "vestuario", "confec": "vestuario",
+                     "calcad": "vestuario", "mecanic": "oficina", "auto_center": "oficina", "autocenter": "oficina",
+                     "lanch": "lanchonete", "bar": "restaurante", "pizza": "restaurante", "food": "restaurante",
+                     "servic": "servicos"}
+
+
+def tipos_do_segmento(segmento: str | None) -> list[str]:
+    """Tipos de caixa que fazem sentido para o segmento (o primeiro é o sugerido). Aceita "varejo", "restaurante",
+    "servicos" e subsegmentos como "varejo.petshop", "Varejo > Oficina Mecânica" ou "Loja de Roupas"."""
+    s = _sem_acento((segmento or "").strip().lower())
+    for sep in (">", "/", ":", "›"):
+        s = s.replace(sep, ".")
+    partes = [p.strip().replace(" ", "").replace("_", "").replace("-", "") for p in s.split(".") if p.strip()]
+    for parte in reversed(partes):                      # o subsegmento manda; senão o segmento
+        if parte in TIPOS_POR_SEGMENTO:
+            return list(TIPOS_POR_SEGMENTO[parte])
+        for chave in TIPOS_POR_SEGMENTO:
+            if chave in parte:
+                return list(TIPOS_POR_SEGMENTO[chave])
+        for apelido, chave in APELIDOS_SEGMENTO.items():
+            if apelido.replace("_", "") in parte:
+                return list(TIPOS_POR_SEGMENTO[chave])
+    return list(TIPOS_PADRAO)
+
+
+def tipos_da_empresa(env) -> list[str]:
+    seg = None
+    if env.company_id:
+        row = env.conn.execute("SELECT segmento FROM core_company WHERE id = %s", (env.company_id,)).fetchone()
+        seg = row[0] if row else None
+    return tipos_do_segmento(seg)
+
+
+def forma_dinheiro(env):
+    return env["pgto.forma"].search(Filter.and_(Filter.eq("tipo", "dinheiro"), Filter.eq("ativo", True)), limit=1)
+
+
+def _forma_do_tipo(env, tipo: str, nome: str):
+    achou = env["pgto.forma"].search(Filter.and_(Filter.eq("tipo", tipo), Filter.eq("ativo", True)), limit=1)
+    return achou or env["pgto.forma"].create({"nome": nome, "tipo": tipo})
+
+
+def sessao_aberta(env, caixa_id):
+    """Sessão aberta do caixa ou ``None``."""
+    achou = env["fin.sessao_caixa"].search(
+        Filter.and_(Filter.eq("caixa_id", _id(caixa_id)), Filter.eq("estado", "aberta")), limit=1)
+    return achou or None
+
+
+def sessao_travada(env, sessao_id):
+    """Sessão aberta, travada até o fim da transação (fechamento repetido e sangria durante o fechamento esperam)."""
+    _travar(env, "fin_sessao_caixa", sessao_id)
+    sessao = env["fin.sessao_caixa"].browse([_id(sessao_id)])
+    if not sessao or sessao.estado != "aberta":
+        raise CaixaErro("Este caixa não está aberto.")
+    return sessao
+
+
+def _log(env, tipo: str, sessao_id, usuario_id, detalhe: dict) -> None:
+    env["pos.log"].create({"tipo": tipo, "sessao_id": sessao_id, "usuario_id": usuario_id, "detalhe": detalhe})
+
+
+# ------------------------------------------------------------------ abertura
+def abrir(env, caixa_id, fundo=0, usuario_id=None):
+    """Abre o caixa com o fundo de troco: a sessão e o movimento de abertura (o lançamento do fundo sai pelo gancho)."""
+    caixa = env["fin.caixa"].browse([_id(caixa_id)])
+    if not caixa:
+        raise CaixaErro("Este caixa não existe nesta loja.")
+    if not caixa.ativo:
+        raise CaixaErro(f"O {caixa.nome} está inativo. Reative no cadastro antes de abrir.")
+    valor = _dinheiro(fundo)
+    sessao = env["fin.sessao_caixa"].create({"caixa_id": caixa.id, "fundo_troco": valor, "aberta_por": usuario_id})
+    env["fin.movimento_caixa"].create({"sessao_id": sessao.id, "tipo": "abertura", "valor": valor,
+                                       "usuario_id": usuario_id})
+    return sessao
+
+
+# ------------------------------------------------------------------ sangria, suprimento e transferência
+def _movimento_dinheiro(env, sessao, tipo: str, valor, motivo: str, usuario_id, **extra):
+    forma = forma_dinheiro(env)
+    mov = env["fin.movimento_caixa"].create({"sessao_id": sessao.id, "tipo": tipo, "valor": valor,
+                                             "forma_id": forma.id if forma else None, "motivo": motivo,
+                                             "usuario_id": usuario_id, **extra})
+    _log(env, tipo, sessao.id, usuario_id, {"valor": str(_dinheiro(valor)), "motivo": motivo})
+    return mov
+
+
+def sangria(env, sessao_id, valor, motivo: str, usuario_id=None):
+    """Tira dinheiro da gaveta (limitado ao que há nela). Lança gaveta -> caixa geral."""
+    sessao = sessao_travada(env, sessao_id)
+    return _movimento_dinheiro(env, sessao, "sangria", valor, motivo, usuario_id)
+
+
+def suprimento(env, sessao_id, valor, motivo: str, usuario_id=None):
+    """Põe dinheiro na gaveta. Lança caixa geral -> gaveta."""
+    sessao = sessao_travada(env, sessao_id)
+    return _movimento_dinheiro(env, sessao, "suprimento", valor, motivo, usuario_id)
+
+
+def destinos_de_transferencia(env, sessao_id=None) -> list[dict]:
+    """Para onde o dinheiro da gaveta pode ir: contas bancárias e os outros caixas abertos."""
+    saida = []
+    for cb in env["fin.conta_bancaria"].search(Filter.TRUE, order="nome", limit=200):
+        saida.append({"valor": f"banco:{cb.id}", "nome": f"Banco — {cb.nome}"})
+    atual = env["fin.sessao_caixa"].browse([_id(sessao_id)]) if sessao_id else None
+    for s in env["fin.sessao_caixa"].search(Filter.eq("estado", "aberta"), limit=200):
+        if atual and s.id == atual.id:
+            continue
+        cx = env["fin.caixa"].browse([s.caixa_id])
+        if cx and cx.company_id == env.company_id:
+            saida.append({"valor": f"caixa:{cx.id}", "nome": f"Caixa — {cx.codigo} {cx.nome}"})
+    return saida
+
+
+def transferir(env, sessao_id, valor, destino: str, motivo: str = "", usuario_id=None):
+    """Leva dinheiro da gaveta para o banco (``banco:<conta_bancaria>``) ou para outro caixa aberto
+    (``caixa:<caixa>``). Vira sangria aqui (e suprimento no outro caixa); o depósito no banco lança caixa geral ->
+    banco pela tesouraria. Devolve o movimento de saída."""
+    sessao = sessao_travada(env, sessao_id)
+    tipo, _sep, alvo = (destino or "").partition(":")
+    valor = _dinheiro(valor)
+    if valor <= 0:
+        raise CaixaErro("Informe um valor maior que zero.")
+    texto = _texto(motivo)
+    if tipo == "banco":
+        cb = env["fin.conta_bancaria"].browse([_id(alvo)]) if alvo else None
+        if not cb:
+            raise CaixaErro("Escolha a conta bancária de destino.")
+        rotulo = f"Depósito no banco {cb.nome}" + (f" — {texto}" if texto else "")
+        mov = _movimento_dinheiro(env, sessao, "sangria", valor, rotulo, usuario_id,
+                                  origem_modelo="fin.conta_bancaria", origem_id=cb.id)
+        from mooduo.addons.mooduo_financeiro import tesouraria
+
+        tesouraria.transferir(env, "caixa", cb.id, valor, chave=f"caixa:{mov.id}", historico=rotulo)
+        _log(env, "transferencia", sessao.id, usuario_id, {"valor": str(valor), "destino": f"banco:{cb.id}"})
+        return mov
+    if tipo == "caixa":
+        outro = env["fin.caixa"].browse([_id(alvo)]) if alvo else None
+        if not outro:
+            raise CaixaErro("Escolha o caixa de destino.")
+        if outro.id == sessao.caixa_id:
+            raise CaixaErro("O caixa de destino é o mesmo de origem.")
+        destino_sessao = sessao_aberta(env, outro.id)
+        if destino_sessao is None:
+            raise CaixaErro(f"O {outro.nome} está fechado. Abra o caixa de destino antes de transferir.")
+        _travar(env, "fin_sessao_caixa", destino_sessao.id)
+        origem = env["fin.caixa"].browse([sessao.caixa_id])
+        saida = _movimento_dinheiro(env, sessao, "sangria", valor,
+                                    f"Transferência para {outro.nome}" + (f" — {texto}" if texto else ""), usuario_id,
+                                    origem_modelo="fin.sessao_caixa", origem_id=destino_sessao.id)
+        _movimento_dinheiro(env, destino_sessao, "suprimento", valor,
+                            f"Transferência de {origem.nome}" + (f" — {texto}" if texto else ""), usuario_id,
+                            origem_modelo="fin.movimento_caixa", origem_id=saida.id)
+        _log(env, "transferencia", sessao.id, usuario_id, {"valor": str(valor), "destino": f"caixa:{outro.id}"})
+        return saida
+    raise CaixaErro("Escolha para onde vai o dinheiro: uma conta bancária ou outro caixa aberto.")
+
+
+# ------------------------------------------------------------------ recebimento de títulos
+def _conta_contrapartida(env, parcela):
+    """Linha a receber da fatura ligada à parcela (ou a primeira linha a receber da fatura)."""
+    from mooduo.addons.mooduo_fatura import servico as F
+
+    mov = env["fin.movimento"].browse([parcela.movimento_id])
+    linhas = [ln for ln in F._linhas(env, mov) if ln.tipo_linha == "contrapartida"]
+    ligada = next((ln for ln in linhas if ln.parcela_id == parcela.id), None)
+    return mov, (ligada or (linhas[0] if linhas else None))
+
+
+def titulos_em_aberto(env, q: str = "", limit: int = 50) -> list[dict]:
+    """Parcelas a receber em aberto (faturas de cliente lançadas), as mais vencidas primeiro. ``q`` busca pelo nome
+    do cliente, pelo CPF/CNPJ ou pelo número da fatura."""
+    from mooduo.addons.mooduo_fatura import servico as F
+
+    termo = _texto(q).lower()
+    digitos = "".join(c for c in termo if c.isdigit())
+    parcelas = env["fin.parcela"].search(Filter.eq("situacao", "aberta"), order="vencimento", limit=5000)
+    faturas: dict = {}
+    saida = []
+    for p in parcelas:
+        mov = faturas.get(p.movimento_id)
+        if mov is None:
+            mov = env["fin.movimento"].browse([p.movimento_id])
+            faturas[p.movimento_id] = mov
+        if not mov or mov.estado != "lancado" or mov.estornado or mov.tipo not in ("venda", "devolucao_compra"):
+            continue
+        saldo = _dinheiro(p.saldo)
+        if saldo <= 0:
+            continue
+        parceiro = env["core.parceiro"].browse([mov.parceiro_id]) if mov.parceiro_id else None
+        nome = (parceiro.display_name if parceiro else "") or ""
+        doc = (getattr(parceiro, "cpf_cnpj", None) or "") if parceiro else ""
+        if termo and not (termo in nome.lower() or termo in (mov.nome or "").lower()
+                          or (digitos and digitos in "".join(c for c in doc if c.isdigit()))):
+            continue
+        saida.append({"parcela_id": str(p.id), "fatura": mov.nome or "", "fatura_id": str(mov.id), "cliente": nome,
+                      "numero": p.numero or 1, "vencimento": p.vencimento, "saldo": saldo,
+                      "vencida": bool(p.vencimento and p.vencimento < F._hoje(env))})
+        if len(saida) >= limit:
+            break
+    return saida
+
+
+def diario_da_forma(env, forma):
+    """Diário de caixa onde entra o recebimento desta forma (criado no primeiro uso). A conta é a mesma da venda do
+    PDV: dinheiro na gaveta, PIX no banco, cartão no a receber da operadora."""
+    from mooduo.addons.mooduo_financeiro import lancamentos_auto as L
+
+    tipo = forma.tipo or "outros"
+    codigo, nome = DIARIO_DA_FORMA.get(tipo, ("CXOUT", "Caixa — outras formas"))
+    achou = env["fin.diario"].search(Filter.eq("codigo", codigo), limit=1)
+    if achou:
+        return achou
+    regra = L.RECEBIMENTO_PDV.get(tipo, "recebimento_banco")
+    conta = L.contas(env, regra)[0]
+    if conta is None:
+        raise CaixaErro(f"A regra contábil {regra} não tem conta de débito. Ajuste em Financeiro › Regras contábeis.")
+    return env["fin.diario"].create({"codigo": codigo, "nome": nome, "tipo": "caixa", "conta_padrao_id": conta.id})
+
+
+def receber_titulo(env, sessao_id, parcela_id, forma_id, valor=None, usuario_id=None, chave: str | None = None):
+    """Recebe no caixa a parcela de um título a receber (crediário, boleto, OS, pacote, fatura).
+
+    Baixa a parcela pelo Financeiro (lança a conta da forma contra Clientes) e registra o movimento ``recebimento`` na
+    sessão (entra na conferência da forma). ``chave`` evita receber duas vezes com clique duplo ou reenvio."""
+    from mooduo.addons.mooduo_fatura import servico as F
+
+    chave = _texto(chave) or None
+    if chave:
+        feito = env["fin.movimento_caixa"].search(Filter.eq("chave", chave), limit=1)
+        if feito:
+            return feito
+    sessao = sessao_travada(env, sessao_id)
+    caixa = env["fin.caixa"].browse([sessao.caixa_id])
+    if not capacidades(caixa)["recebe_titulos"]:
+        raise CaixaErro(f"O {caixa.nome} é um caixa de PDV e não recebe títulos. Use um caixa de recebimento, "
+                        "de balcão ou mude o tipo do caixa no cadastro.")
+    parcela = env["fin.parcela"].browse([_id(parcela_id)])
+    if not parcela or parcela.situacao != "aberta":
+        raise CaixaErro("Esta parcela não está em aberto.")
+    forma = env["pgto.forma"].browse([_id(forma_id)]) if forma_id else None
+    if not forma:
+        raise CaixaErro("Escolha a forma de pagamento.")
+    if (forma.tipo or "") == "crediario":
+        raise CaixaErro("Crediário não quita título. Escolha dinheiro, PIX, cartão ou boleto.")
+    mov, linha = _conta_contrapartida(env, parcela)
+    if not mov or mov.estado != "lancado" or linha is None:
+        raise CaixaErro("A fatura deste título não está lançada.")
+    if F.acao_da_linha(mov.tipo, linha) != "receber":
+        raise CaixaErro("Este título é a pagar. O caixa só recebe títulos de clientes.")
+    saldo = _dinheiro(parcela.saldo)
+    valor = saldo if valor in (None, "") else _dinheiro(valor)
+    if valor <= 0:
+        raise CaixaErro("Informe um valor maior que zero.")
+    if valor > saldo:
+        raise CaixaErro(f"O valor passa do saldo da parcela (R$ {saldo}). Juros e multa se lançam no Financeiro.")
+    diario = diario_da_forma(env, forma)
+    if not linha.parcela_id:
+        linha.write({"parcela_id": parcela.id})          # a baixa parcial desconta desta parcela
+    pag = F.pagar_ou_receber(env, linha.id, diario.id, valor=valor)
+    parceiro = env["core.parceiro"].browse([mov.parceiro_id]) if mov.parceiro_id else None
+    texto = f"Recebimento {mov.nome or ''} parcela {parcela.numero or 1}" + (
+        f" — {parceiro.display_name}" if parceiro else "")
+    rec = env["fin.movimento_caixa"].create({
+        "sessao_id": sessao.id, "tipo": "recebimento", "valor": valor, "forma_id": forma.id, "usuario_id": usuario_id,
+        "origem_modelo": "fin.parcela", "origem_id": parcela.id, "motivo": texto[:250], "chave": chave,
+        "baixa_id": pag.id if pag else None})
+    _log(env, "recebimento", sessao.id, usuario_id,
+         {"valor": str(valor), "parcela": str(parcela.id), "fatura": mov.nome or "", "forma": forma.nome})
+    return rec
+
+
+def estornar_recebimento(env, movimento_id, motivo: str, usuario_id=None):
+    """Desfaz um recebimento da sessão aberta: estorna a baixa no Financeiro (a parcela volta a ficar em aberto) e
+    tira o valor da forma na conferência."""
+    _travar(env, "fin_movimento_caixa", movimento_id)
+    rec = env["fin.movimento_caixa"].browse([_id(movimento_id)])
+    if not rec or rec.tipo != "recebimento":
+        raise CaixaErro("Recebimento não encontrado.")
+    texto = _texto(motivo)
+    if len(texto) < 3:
+        raise CaixaErro("Informe o motivo do estorno, com pelo menos 3 caracteres.")
+    sessao = sessao_travada(env, rec.sessao_id)
+    ja = env["fin.movimento_caixa"].search(Filter.and_(
+        Filter.eq("origem_modelo", "fin.movimento_caixa"), Filter.eq("origem_id", rec.id), Filter.eq("tipo", "estorno")),
+        limit=1)
+    if ja:
+        return ja
+    if rec.baixa_id:
+        from mooduo.addons.mooduo_fatura import servico as F
+
+        F.estornar_movimento(env, env["fin.movimento"].browse([rec.baixa_id]), justificativa=texto)
+    est = env["fin.movimento_caixa"].create({
+        "sessao_id": sessao.id, "tipo": "estorno", "valor": rec.valor, "forma_id": rec.forma_id,
+        "usuario_id": usuario_id, "origem_modelo": "fin.movimento_caixa", "origem_id": rec.id,
+        "motivo": f"Estorno do recebimento — {texto}"[:250]})
+    return est
+
+
+# ------------------------------------------------------------------ conferência e fechamento
+def sistema_por_forma(env, sessao) -> dict:
+    """Valor do sistema por forma: vendas, recebimentos e suprimentos somam; sangrias e estornos tiram; o fundo
+    de troco conta como dinheiro."""
+    dinheiro = forma_dinheiro(env)
+    por_forma: dict = {}
+    fundo = Decimal(str(sessao.fundo_troco or 0))
+    if fundo:
+        por_forma[dinheiro.id if dinheiro else None] = fundo
+    for m in env["fin.movimento_caixa"].search(Filter.eq("sessao_id", sessao.id), limit=20000):
+        if m.tipo not in ENTRADAS + SAIDAS:
+            continue
+        sinal = 1 if m.tipo in ENTRADAS else -1
+        por_forma[m.forma_id] = por_forma.get(m.forma_id, Decimal("0")) + sinal * Decimal(str(m.valor))
+    return por_forma
+
+
+def previa_fechamento(env, sessao_id) -> list[dict]:
+    """O que o sistema espera em cada forma, antes da contagem. Não grava nada."""
+    sessao = sessao_travada(env, sessao_id)
+    linhas = []
+    for forma_id, valor in sistema_por_forma(env, sessao).items():
+        if forma_id is None:
+            continue
+        forma = env["pgto.forma"].browse([forma_id])
+        linhas.append({"forma_id": forma_id, "nome": forma.nome, "valor_sistema": _dinheiro(valor)})
+    return sorted(linhas, key=lambda l: l["nome"] or "")
+
+
+def fechar_sessao(env, sessao_id, contagens: dict, usuario_id=None) -> list[dict]:
+    """Fecha o caixa conferindo forma a forma. ``contagens``: {forma_id: valor contado}. A diferença do dinheiro vira
+    quebra (falta/sobra) e o dinheiro contado volta ao caixa geral (ganchos contábeis da conferência)."""
+    sessao = sessao_travada(env, sessao_id)
+    sistema = sistema_por_forma(env, sessao)
+    contados = {_id(k) if not isinstance(k, _uuid.UUID) else k: _dinheiro(v) for k, v in contagens.items()}
+    if any(v < 0 for v in contados.values()):
+        raise CaixaErro("O valor contado não pode ser negativo.")
+    linhas = []
+    for forma_id in sorted({*sistema.keys(), *contados.keys()}, key=lambda k: str(k or "")):
+        if forma_id is None:
+            continue
+        valor_sistema = _dinheiro(sistema.get(forma_id, 0))
+        valor_contado = contados.get(forma_id, Decimal("0.00"))
+        env["fin.sessao_forma"].create({"sessao_id": sessao.id, "forma_id": forma_id,
+                                        "valor_sistema": valor_sistema, "valor_contado": valor_contado})
+        linhas.append({"forma_id": forma_id, "valor_sistema": valor_sistema, "valor_contado": valor_contado,
+                       "diferenca": valor_contado - valor_sistema})
+    total_contado = sum((l["valor_contado"] for l in linhas), Decimal("0"))
+    env["fin.movimento_caixa"].create({"sessao_id": sessao.id, "tipo": "fechamento", "valor": total_contado,
+                                       "usuario_id": usuario_id})
+    sessao.write({"estado": "fechada", "fechada_por": usuario_id})
+    _log(env, "fechamento", sessao.id, usuario_id,
+         {"diferenca_total": str(sum((l["diferenca"] for l in linhas), Decimal("0")))})
+    return linhas
+
+
+def _usuario(env, uid) -> str:
+    if not uid:
+        return ""
+    u = env["core.user"].browse([uid])
+    return (u.display_name or getattr(u, "login", "") or "") if u else ""
+
+
+ROTULO_MOVIMENTO = {"abertura": "Abertura", "venda": "Venda", "recebimento": "Recebimento de título",
+                    "suprimento": "Suprimento", "sangria": "Sangria", "estorno": "Estorno", "fechamento": "Fechamento"}
+
+
+def relatorio(env, sessao_id) -> dict:
+    """Relatório do turno (aberto ou fechado): totais por tipo de movimento, conferência por forma e a lista dos
+    movimentos. Não grava nada."""
+    sessao = env["fin.sessao_caixa"].browse([_id(sessao_id)])
+    if not sessao:
+        raise CaixaErro("Sessão de caixa não encontrada.")
+    caixa = env["fin.caixa"].browse([sessao.caixa_id])
+    nomes_forma: dict = {}
+
+    def nome_forma(fid):
+        if fid is None:
+            return "—"
+        if fid not in nomes_forma:
+            f = env["pgto.forma"].browse([fid])
+            nomes_forma[fid] = f.nome if f else "—"
+        return nomes_forma[fid]
+
+    movimentos, totais = [], {t: ZERO for t in ROTULO_MOVIMENTO}
+    for m in sorted(env["fin.movimento_caixa"].search(Filter.eq("sessao_id", sessao.id), limit=20000),
+                    key=lambda m: (str(m.criado_em or ""), str(m.id))):
+        valor = _dinheiro(m.valor)
+        if m.tipo in totais and m.tipo not in ("abertura", "fechamento"):
+            totais[m.tipo] += valor
+        movimentos.append({"id": str(m.id), "tipo": m.tipo, "rotulo": ROTULO_MOVIMENTO.get(m.tipo, m.tipo),
+                           "forma": nome_forma(m.forma_id), "valor": valor, "motivo": m.motivo or "",
+                           "quando": m.criado_em, "operador": _usuario(env, m.usuario_id),
+                           "entrada": m.tipo in ENTRADAS, "saida": m.tipo in SAIDAS,
+                           "estornavel": m.tipo == "recebimento" and sessao.estado == "aberta"})
+    origem_estorno = {str(m.origem_id) for m in env["fin.movimento_caixa"].search(Filter.and_(
+        Filter.eq("sessao_id", sessao.id), Filter.eq("tipo", "estorno"), Filter.eq("origem_modelo", "fin.movimento_caixa")),
+        limit=5000)}
+    for m in movimentos:
+        if m["id"] in origem_estorno:
+            m["estornavel"] = False
+    if sessao.estado == "fechada":
+        conferencia = []
+        for c in env["fin.sessao_forma"].search(Filter.eq("sessao_id", sessao.id), limit=500):
+            conferencia.append({"forma": nome_forma(c.forma_id), "sistema": _dinheiro(c.valor_sistema),
+                                "contado": _dinheiro(c.valor_contado),
+                                "diferenca": _dinheiro(c.valor_contado) - _dinheiro(c.valor_sistema)})
+    else:
+        conferencia = [{"forma": nome_forma(fid), "sistema": _dinheiro(v), "contado": None, "diferenca": None}
+                       for fid, v in sistema_por_forma(env, sessao).items() if fid is not None]
+    conferencia.sort(key=lambda l: l["forma"])
+    vendas = env["pos.venda"].search_count(Filter.and_(Filter.eq("sessao_id", sessao.id), Filter.eq("estado", "paga"))) \
+        if "pos.venda" in env else 0
+    from .models import dinheiro_na_gaveta
+
+    return {
+        "sessao_id": str(sessao.id), "estado": sessao.estado, "caixa_id": str(caixa.id),
+        "caixa": f"{caixa.codigo} {caixa.nome}", "tipo": tipo_do_caixa(caixa),
+        "tipo_rotulo": dict(TIPOS_CAIXA).get(tipo_do_caixa(caixa), ""), "capacidades": capacidades(caixa),
+        "aberta_em": sessao.aberta_em, "aberta_por": _usuario(env, sessao.aberta_por),
+        "fechada_em": sessao.fechada_em, "fechada_por": _usuario(env, sessao.fechada_por),
+        "fundo": _dinheiro(sessao.fundo_troco), "totais": totais, "vendas_pagas": vendas,
+        "gaveta": dinheiro_na_gaveta(env, sessao.id) if sessao.estado == "aberta" else None,
+        "conferencia": conferencia,
+        "diferenca_total": sum((l["diferenca"] for l in conferencia if l["diferenca"] is not None), ZERO),
+        "movimentos": movimentos,
+    }
+
+
+def painel(env) -> list[dict]:
+    """Caixas ativos da empresa com o tipo, se estão abertos, quem abriu e o dinheiro na gaveta."""
+    from .models import dinheiro_na_gaveta
+
+    abertas = {s.caixa_id: s for s in env["fin.sessao_caixa"].search(Filter.eq("estado", "aberta"), limit=500)}
+    saida = []
+    for c in env["fin.caixa"].search(Filter.and_(Filter.eq("ativo", True), Filter.eq("company_id", env.company_id)),
+                                     order="codigo, nome", limit=200):
+        s = abertas.get(c.id)
+        tipo = tipo_do_caixa(c)
+        saida.append({"id": str(c.id), "codigo": c.codigo, "nome": c.nome, "tipo": tipo,
+                      "tipo_rotulo": dict(TIPOS_CAIXA).get(tipo, tipo), "capacidades": capacidades(tipo),
+                      "computador": bool(c.terminal_id), "aberta": s is not None,
+                      "sessao_id": str(s.id) if s else "", "aberta_em": s.aberta_em if s else None,
+                      "aberta_por": _usuario(env, s.aberta_por) if s else "",
+                      "gaveta": dinheiro_na_gaveta(env, s.id) if s else None})
+    return saida
+
+
+# ------------------------------------------------------------------ comandas do restaurante
+def caixa_de_comandas_aberto(env):
+    """Sessão aberta do primeiro caixa de comandas da empresa (ou ``None``)."""
+    for c in env["fin.caixa"].search(Filter.and_(Filter.eq("ativo", True), Filter.eq("tipo", "comandas"),
+                                                 Filter.eq("company_id", env.company_id)), order="codigo", limit=50):
+        s = sessao_aberta(env, c.id)
+        if s is not None:
+            return s
+    return None
+
+
+def registrar_pagamento_comanda(env, pag) -> None:
+    """Pagamento recebido da comanda entra como venda na sessão do caixa de comandas aberto (uma vez por pagamento).
+    Sem caixa de comandas aberto, o restaurante segue como antes."""
+    if (pag.estado or "") != "pago" or "fin.movimento_caixa" not in env:
+        return
+    if env["fin.movimento_caixa"].search(Filter.and_(Filter.eq("origem_modelo", "rest.pagamento"),
+                                                     Filter.eq("origem_id", pag.id)), limit=1):
+        return
+    sessao = caixa_de_comandas_aberto(env)
+    if sessao is None:
+        return
+    tipo = FORMA_RESTAURANTE.get(pag.forma or "")
+    if tipo is None:
+        return                                           # pago no aplicativo: não passa pela gaveta
+    forma = _forma_do_tipo(env, tipo, {"dinheiro": "Dinheiro", "cartao_credito": "Cartão de crédito",
+                                       "cartao_debito": "Cartão de débito", "pix": "PIX"}[tipo])
+    comanda = env["rest.comanda"].browse([pag.comanda_id]) if pag.comanda_id else None
+    env["fin.movimento_caixa"].create({
+        "sessao_id": sessao.id, "tipo": "venda", "valor": _dinheiro(pag.valor), "forma_id": forma.id,
+        "origem_modelo": "rest.pagamento", "origem_id": pag.id,
+        "motivo": f"Comanda {comanda.nome}" if comanda else "Comanda"})
+
+
+def baixar_comanda_faturada(env, comanda) -> int:
+    """Comanda faturada: os pagamentos que passaram pelo caixa baixam a fatura (gaveta, banco ou operadora contra
+    Clientes), até o valor da fatura. Uma vez por pagamento. Devolve quantos pagamentos baixaram."""
+    if not comanda.movimento_id:
+        return 0
+    from mooduo.addons.mooduo_fatura import servico as F
+
+    fatura = env["fin.movimento"].browse([comanda.movimento_id])
+    if not fatura or fatura.estado != "lancado" or fatura.estornado:
+        return 0
+    pags = [p.id for p in env["rest.pagamento"].search(Filter.eq("comanda_id", comanda.id), limit=500)]
+    if not pags:
+        return 0
+    feitos = 0
+    for m in env["fin.movimento_caixa"].search(Filter.and_(Filter.eq("origem_modelo", "rest.pagamento"),
+                                                           Filter.in_("origem_id", pags)), limit=500):
+        if m.baixa_id or not m.forma_id:
+            continue
+        linhas = [ln for ln in F._linhas(env, fatura) if ln.tipo_linha == "contrapartida"]
+        if not linhas:
+            break
+        residual = F.residual_da_linha(env, linhas[0], fatura)
+        valor = min(_dinheiro(m.valor), residual)
+        if valor <= 0:
+            break                                        # o que passa da fatura é a taxa de serviço (fica no caixa)
+        forma = env["pgto.forma"].browse([m.forma_id])
+        pag = F.pagar_ou_receber(env, linhas[0].id, diario_da_forma(env, forma).id, valor=valor)
+        m.write({"baixa_id": pag.id})
+        feitos += 1
+    return feitos
+
+
+def _gancho(records, action) -> None:
+    nome = getattr(records, "_name", "")
+    if nome not in ("rest.pagamento", "rest.comanda") or not records:
+        return
+    env = records.env
+    for rec in records:
+        try:
+            with env.conn.transaction():                # o restaurante não pode travar por causa do caixa
+                if nome == "rest.pagamento":
+                    registrar_pagamento_comanda(env, rec)
+                elif rec.movimento_id:
+                    baixar_comanda_faturada(env, rec)
+        except Exception:  # noqa: BLE001
+            log.warning("caixa: %s %s não entrou no caixa de comandas", nome, rec.id, exc_info=True)
+
+
+def instalar_hooks() -> None:
+    from mooduo.orm import post_write_hooks
+
+    if _gancho not in post_write_hooks:
+        post_write_hooks.append(_gancho)
+
+
+instalar_hooks()

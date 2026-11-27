@@ -166,3 +166,20 @@ def test_menu_e_rotas_somem_para_a_empresa_e_tela_de_ajuste(web, conn, companies
         S.limpar_cache()
         web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         web.post("/empresa", data={"company_id": str(companies["A"]), "modo": ""})
+
+
+# ----------------------------------------------------------------------------- caixas sugeridos pelo ramo
+def test_tipos_de_caixa_seguem_o_ramo_da_empresa(conn, companies):
+    from mooduo.addons.mooduo_pos_base import caixa as C
+
+    validos = {"pdv", "balcao", "recebimento", "comandas", "outros"}
+    for codigo in S.ATIVIDADE:                         # todo ramo do mapa tem tipos de caixa válidos
+        tipos = C.tipos_do_segmento(codigo)
+        assert tipos and set(tipos) <= validos, codigo
+    assert C.tipos_do_segmento("varejo.oficina")[0] == "balcao"
+    assert C.tipos_do_segmento("restaurante.pizzaria")[0] == "comandas"
+    with conn.transaction(force_rollback=True):
+        env = _env(conn, companies["A"], [companies["A"]])
+        x = env["core.company"].create(_empresa(cnpj=cnpj_com_dv("998877660003"), atividade="varejo.oficina"))
+        S.pegar_aviso()
+        assert C.tipos_da_empresa(_env(conn, x.id, [x.id]))[0] == "balcao"   # o ramo manda, não só o segmento

@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import datetime as dt
 import re
+import unicodedata
 import uuid
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from urllib.parse import quote
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
@@ -24,8 +26,9 @@ def num_cont(v) -> str:
         n = Decimal(v)
     except (InvalidOperation, TypeError, ValueError):
         return str(v)
+    n = n.quantize(Decimal("0.01"), ROUND_HALF_UP)       # meio centavo sobe, como no resto do sistema
     txt = f"{abs(n):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
-    return f"({txt})" if n < 0 else txt
+    return f"({txt})" if n < 0 else txt                  # zero arredondado não leva parênteses
 
 
 def pct_cont(v) -> str:
@@ -149,8 +152,10 @@ def _pdf(request: Request, chave: str):
         toast(request, "error", f"Não foi possível gerar o PDF: {exc}")
         return RedirectResponse(f"/financeiro/relatorios/{chave}", status_code=303)
     nome = R.nome_pdf(doc).replace("/", "_")
+    # nome com acento (Balanço, Razão) vai em filename* (RFC 6266); o filename simples é a versão sem acento
+    simples = unicodedata.normalize("NFKD", nome).encode("ascii", "ignore").decode().replace('"', "")
     return Response(conteudo, media_type="application/pdf", headers={
-        "Content-Disposition": f'attachment; filename="{nome}"',
+        "Content-Disposition": f"attachment; filename=\"{simples}\"; filename*=UTF-8''{quote(nome)}",
     })
 
 

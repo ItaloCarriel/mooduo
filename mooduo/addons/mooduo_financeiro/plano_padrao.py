@@ -522,3 +522,6 @@ def garantir(conn) -> None:
     with env_transaction(conn, user_id=None, company_id=ids[0], company_ids=ids) as env:
         aplicar(env)
     log.info("plano de contas padrão conferido")
+    from . import regras_contabeis
+
+    regras_contabeis.garantir(conn)                 # contas que faltam, regra de cada empresa e contas dos tipos

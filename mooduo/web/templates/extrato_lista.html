@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Extrato bancário{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Financeiro', '/financeiro/painel'), ('Extrato bancário', None)]) }}</div>
+  <div class="o-cp-right"><a class="o-btn o-btn-primary" href="/financeiro/extratos-bancarios/novo">Importar extrato</a></div>
+</div>
+<div class="o-content">
+  {% if not linhas %}
+  <p class="o-muted">Nenhum extrato importado. O arquivo pode ser OFX, QFX ou CSV.</p>
+  {% else %}
+  <table class="o-list">
+    <thead><tr><th>Arquivo</th><th>Conta</th><th>Período</th><th>Formato</th><th>Linhas</th><th>Situação</th></tr></thead>
+    <tbody>
+    {% for item in linhas %}
+      <tr>
+        <td><a href="/financeiro/extratos-bancarios/{{ item.e.id }}">{{ item.e.nome }}</a></td>
+        <td>{{ item.conta.nome if item.conta else '' }}</td>
+        <td>{{ item.e.data_inicio|dt }} — {{ item.e.data_fim|dt }}</td>
+        <td>{{ item.e.formato|upper }}</td>
+        <td>{{ item.feitas }}/{{ item.total }}</td>
+        <td>{% if item.e.estado == 'conciliado' %}<span class="o-badge o-badge-ok">Conciliado</span>{% else %}<span class="o-badge o-badge-wait">Aberto</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Conciliações{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Financeiro', '/financeiro/painel'), ('Conciliações', None)]) }}</div>
+</div>
+<div class="o-content">
+  {% if not itens %}
+  <p class="o-muted">Nenhuma conciliação confirmada. Elas aparecem aqui depois que uma linha do extrato baixa uma parcela.</p>
+  {% else %}
+  <table class="o-list">
+    <thead><tr><th>Data</th><th>Extrato</th><th>Parceiro</th><th class="num">Valor</th><th>Pagamento</th><th>Regra</th></tr></thead>
+    <tbody>
+    {% for item in itens %}
+      <tr>
+        <td>{{ item.linha.data|dt if item.linha else '' }}</td>
+        <td>{% if item.linha and item.linha.extrato_id %}<a href="/financeiro/extratos-bancarios/{{ item.linha.extrato_id }}">{{ item.linha.descricao or 'Lançamento' }}</a>{% else %}{{ item.linha.descricao if item.linha else '' }}{% endif %}</td>
+        <td>{{ item.parceiro.nome if item.parceiro else '' }}</td>
+        <td class="num">{% if item.linha %}{% if item.linha.tipo == 'debito' %}−{% endif %}{{ item.linha.valor|brl }}{% endif %}</td>
+        <td>{{ item.pagamento.nome if item.pagamento else '' }}</td>
+        <td>{{ item.c.regra or '' }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</div>
+{% endblock %}

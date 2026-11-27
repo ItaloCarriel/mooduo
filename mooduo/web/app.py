@@ -259,6 +259,10 @@ from .csrf import CSRFMiddleware, instalar_jinja as _csrf_jinja  # noqa: E402
 
 app.add_middleware(CSRFMiddleware)
 _csrf_jinja(templates.env)
+# Módulos por empresa (ramo de atividade): por dentro da sessão, para saber a empresa ativa. Ver web/guarda_modulos.py.
+from .guarda_modulos import ModulosDaEmpresaMiddleware  # noqa: E402
+
+app.add_middleware(ModulosDaEmpresaMiddleware)
 # Erros: fica dentro da sessão (sabe quem é o usuário); o SessionMiddleware é o de fora.
 app.add_middleware(ErrorMiddleware, service="app")
 app.add_middleware(SessionMiddleware, secret_key=settings.secret_key, same_site="lax", max_age=60 * 60 * 12)
@@ -476,6 +480,11 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
         _tz.set(company_setting(ctx, "geral.fuso") or "America/Manaus")
         with db.init_pool().connection() as conn:
             data["apps"] = apps_for(installed_modules(conn), conn)
+            from ..addons.mooduo_core.segmentos import desligados as _desligados
+
+            _fora = _desligados(conn, ctx["company_id"])       # módulos que o ramo da empresa não usa: somem da grade
+            if _fora:
+                data["apps"] = [x for x in data["apps"] if x.get("module") not in _fora]
             if "mooduo_petshop" in installed_modules(conn) and company_setting(ctx, "servicos.tipo_padrao") == "petshop":
                 # pet shop: o tile Serviços (oficina) não aparece; o módulo continua existindo por trás do pet shop
                 data["apps"] = [x for x in data["apps"] if x["key"] != "servicos"]
@@ -1033,7 +1042,8 @@ APPS: list[dict] = [
     {"key": "configuracoes", "name": "Configurações", "href": "/configuracoes", "module": "mooduo_settings",
      "prefixes": ("/configuracoes", "/studio"), "menus": [
          ("Configurações Gerais", "/configuracoes"),
-         ("Usuários e Empresas", [("Usuários", "/configuracoes/usuarios"), ("Grupos de acesso", "/configuracoes/grupos"), ("Empresas", "/configuracoes/empresas")]),
+         ("Usuários e Empresas", [("Usuários", "/configuracoes/usuarios"), ("Grupos de acesso", "/configuracoes/grupos"), ("Empresas", "/configuracoes/empresas"),
+                                  ("Módulos por empresa", "/configuracoes/modulos-empresa")]),
          ("Pagamentos", [("Formas de pagamento", "/configuracoes/formas-pagamento"),
                          ("Condições de pagamento", "/configuracoes/condicoes-pagamento")]),
          ("Técnico", [("Sequências", "/configuracoes/sequencias"),
@@ -1816,6 +1826,7 @@ from .extrato_web import router as _extrato_router  # noqa: E402
 from .grupos_web import router as _grupos_router  # noqa: E402
 from .automacao_web import router as _automacao_router  # noqa: E402
 from .logs_web import router as _logs_router  # noqa: E402
+from .modulos_empresa_web import router as _modulos_empresa_router  # noqa: E402
 from .devmenu_web import router as _devmenu_router  # noqa: E402
 from .busca_web import router as _busca_router  # noqa: E402
 
@@ -1839,6 +1850,7 @@ app.include_router(_devolucao_router)
 app.include_router(_financeiro_router)
 app.include_router(_extrato_router)
 app.include_router(_logs_router)
+app.include_router(_modulos_empresa_router)
 app.include_router(_devmenu_router)
 app.include_router(_busca_router)
 app.include_router(_pdv_router)

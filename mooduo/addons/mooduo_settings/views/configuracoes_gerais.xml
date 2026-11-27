@@ -25,7 +25,7 @@
             <field name="cnpj" class="mono" widget="cnpj_lookup" placeholder="Só os 14 números" required="1"
                    help="Digite o CNPJ: os dados da Receita preenchem o cadastro."/>
             <field name="parent_id"/>
-            <field name="segmento" required="1"/>
+            <field name="atividade" required="1"/>
             <field name="regime_tributario" required="1"/>
           </group>
           <group name="fiscal" string="Inscrições e região">

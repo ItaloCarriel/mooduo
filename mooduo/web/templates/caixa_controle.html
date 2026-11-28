@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Controle de caixa{% if rel %} · {{ rel.caixa }}{% endif %}{% endblock %}
+{% block head_extra %}{% include "_pdv_pwa.html" %}{% endblock %}
 {% block content %}
 {% set tipo_badge = {'pdv': 'o-badge-ok', 'balcao': 'o-badge-ok', 'recebimento': 'o-badge-wait', 'comandas': 'o-badge-wait', 'outros': ''} %}
 <div class="o-control-panel">

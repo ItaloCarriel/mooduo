@@ -14,7 +14,7 @@ from ..addons.mooduo_pos_base import terminal as T
 from ..orm import Filter
 
 # Telas e ações que não pedem computador vinculado (o service worker, a lista de caixas que registra o computador)
-_LIVRES = ("/pdv", "/pdv/sw.js")
+_LIVRES = ("/pdv", "/pdv/", "/pdv/sw.js", "/pdv/manifest.webmanifest", "/pdv/offline")
 
 
 def _web():

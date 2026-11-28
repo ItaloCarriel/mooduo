@@ -164,7 +164,11 @@ def _com_ramo(monkeypatch, env, ramo):
     from mooduo.addons.mooduo_service import servico as SV
 
     original = W.company_setting
-    monkeypatch.setattr(W, "company_setting", lambda ctx, key: ramo if key == "servicos.tipo_padrao" else original(ctx, key))
+
+    def setting(ctx, key):
+        return ramo if key == "servicos.tipo_padrao" else original(ctx, key)
+
+    monkeypatch.setattr(W, "company_setting", setting)
     monkeypatch.setattr(SV, "ramo", lambda _env: ramo)
     monkeypatch.setattr(MS, "ramo", lambda _env: ramo)
     monkeypatch.setattr(V, "ramo_do_env", lambda _env: ramo)
@@ -173,7 +177,17 @@ def _com_ramo(monkeypatch, env, ramo):
     def mesmo(_ctx, *a, **k):
         yield env
 
+    # records (e outros) fazem "from .app import env_of": patch só em app.env_of não pega a cópia do módulo
+    # e o TestClient gravaria tipos/checklist no banco da sessão, quebrando os testes da oficina que rodam depois.
+    import mooduo.web.records as REC
+    import mooduo.web.relatorios_listas as RL
+    import mooduo.web.mensagens_web as MW
     monkeypatch.setattr(W, "env_of", mesmo)
+    monkeypatch.setattr(REC, "env_of", mesmo)
+    monkeypatch.setattr(REC, "company_setting", setting)
+    monkeypatch.setattr(RL, "env_of", mesmo)
+    if hasattr(MW, "env_of"):
+        monkeypatch.setattr(MW, "env_of", mesmo)
     return W
 
 

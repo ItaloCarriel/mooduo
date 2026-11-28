@@ -32,3 +32,12 @@ Para um novo ramo (ex.: `assistencia`) basta criar outro arquivo de visões com 
    relatórios, uma ficha de cliente e o PDF do atendimento.
 2. Trocar para Oficina: as telas voltam com Placa, Veículo, Equipamento etc.
 3. `tests/test_petshop_ramo_telas.py` cobre as visões (pet sem termo, oficina intacta) e as rotas.
+
+
+## Etapa 2 (header, configuração e dados)
+
+No ramo pet shop, os botões do topo da ficha trocam só o texto (`Enviar OS` → `Enviar atendimento`, `Receber esta OS?` → `Receber este atendimento?`, `Peça e mão de obra` → `Produtos e serviços`). Quais botões aparecem, e em que estado, continua igual (PR #19).
+
+Os breadcrumbs de anexos e mensagens usam "Atendimentos". As telas de configuração (acessos, tipos, situações, apontamentos, tipo de pet) trocam técnico/OS/Oficina pelos termos do pet; a ajuda do identificador vira "Ex.: Microchip."
+
+O prefixo `OS/ano/` do número não muda.

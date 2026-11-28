@@ -53,7 +53,9 @@ def mensagens_pagina(request: Request, rid: uuid.UUID):
                   "url": MS.url_de_envio(n, base), "erro": n.erro, "automatico": n.canal in ligados}
                  for n in env["svc.notificacao"].search(Filter.eq("ordem_id", rid), order="criada_em desc, id", limit=200)]
         info = {"id": ordem.id, "nome": ordem.nome, "cliente": ordem.cliente_nome or ""}
-    return render(request, "servicos_mensagens.html", ctx, os=info, mensagens=itens)
+        from ..views import ramo_do_env
+        pet = ramo_do_env(env) == "petshop"
+    return render(request, "servicos_mensagens.html", ctx, os=info, mensagens=itens, pet=pet)
 
 
 def _acao(request: Request, fn, ok: str, volta: str):

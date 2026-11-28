@@ -31,6 +31,15 @@ TELAS = [
     ("svc.agendamento", "list", None),
     ("svc.agendamento", "search", None),
     ("svc.apontamento", "list", None),
+    ("svc.apontamento", "form", None),
+    ("svc.apontamento", "search", None),
+    ("svc.papel", "form", None),
+    ("svc.papel", "list", None),
+    ("svc.papel", "search", None),
+    ("svc.tipo", "form", None),
+    ("svc.situacao", "form", None),
+    ("svc.ativo_tipo", "form", None),
+    ("svc.ativo_tipo", "list", None),
 ]
 
 
@@ -237,3 +246,73 @@ def test_telas_da_oficina_seguem_com_os_termos(make_env, monkeypatch):
             assert "Placa" in lista and "Ordens de serviço" in lista
             rel = _texto_visivel(c.get("/servicos/relatorios").text)
             assert "Relatórios de serviços" in rel and "atendimentos" not in rel.lower().replace("tipo de atendimento", "")
+
+
+# --------------------------------------------------------------------------- header, breadcrumbs e configuração (etapa 2)
+def test_botoes_do_header_no_pet_so_mudam_o_texto(make_env, monkeypatch):
+    """A matriz de visibilidade (quais botões e em que URL) não muda; no pet shop só o texto troca."""
+    from mooduo.addons.mooduo_service import servico as SV
+    from mooduo.web.records import CONFIG
+    from tests.test_os_botoes import _banho, _oficina
+
+    def _botoes(rec):
+        import mooduo.web.app  # noqa: F401
+        return CONFIG["svc.ordem"]["flow_buttons"](rec)
+
+    with make_env("A") as env:
+        ordem = _banho(env)
+        monkeypatch.setattr(SV, "ramo", lambda _e: "")
+        monkeypatch.setattr(V, "ramo_do_env", lambda _e: "")
+        ofi = _botoes(ordem)
+        monkeypatch.setattr(SV, "ramo", lambda _e: "petshop")
+        monkeypatch.setattr(V, "ramo_do_env", lambda _e: "petshop")
+        pet = _botoes(ordem)
+        assert [b["url"] for b in ofi] == [b["url"] for b in pet]
+        assert [bool(b.get("primary")) for b in ofi] == [bool(b.get("primary")) for b in pet]
+        rotulos_ofi = [b["label"] for b in ofi]
+        rotulos_pet = [b["label"] for b in pet]
+        if "Enviar OS" in rotulos_ofi:
+            assert "Enviar atendimento" in rotulos_pet and "Enviar OS" not in rotulos_pet
+        textos_pet = " ".join(f"{b.get('label','')} {b.get('confirm','')} {b.get('confirm_title','')}" for b in pet)
+        textos_ofi = " ".join(f"{b.get('label','')} {b.get('confirm','')} {b.get('confirm_title','')}" for b in ofi)
+        assert "Receber esta OS?" not in textos_pet and "Enviar OS" not in textos_pet
+        assert "Peça e mão de obra" not in textos_pet
+        if "Receber esta OS?" in textos_ofi:
+            assert "Receber este atendimento?" in textos_pet
+        if "Peça e mão de obra" in textos_ofi:
+            assert "Produtos e serviços" in textos_pet
+        if "Cancelar esta OS?" in textos_ofi:
+            assert "Cancelar este atendimento?" in textos_pet
+
+        oficina = _oficina(env)
+        monkeypatch.setattr(SV, "ramo", lambda _e: "oficina")
+        monkeypatch.setattr(V, "ramo_do_env", lambda _e: "oficina")
+        ofi2 = _botoes(oficina)
+        rotulos = [b["label"] for b in ofi2]
+        textos = " ".join(f"{b.get('label','')} {b.get('confirm','')} {b.get('confirm_title','')}" for b in ofi2)
+        assert "Enviar atendimento" not in rotulos
+        assert "Enviar OS" in rotulos or "Pedir aprovação" in rotulos
+        assert "Receber este atendimento?" not in textos
+        assert "Produtos e serviços" not in textos
+
+
+def test_help_do_tipo_de_pet_e_textos_de_configuracao(conn):
+    pet = _resolve(conn, "svc.ativo_tipo", "form", None, "petshop")
+    campos = {e.get("name"): e for e in pet.iter("field")}
+    assert campos["identificador_rotulo"].get("dica") == "Ex.: Microchip."
+    ofi = _resolve(conn, "svc.ativo_tipo", "form", None, "oficina")
+    dicas = " ".join(e.get("dica") or e.get("help") or "" for e in ofi.iter("field"))
+    # a ajuda do modelo (Placa, IMEI) continua na oficina: a extensão pet não se aplica
+    assert ET.tostring(pet) != ET.tostring(ofi)
+
+    papel = _resolve(conn, "svc.papel", "form", None, "petshop")
+    tec = next(e for e in papel.iter("field") if e.get("name") == "tecnico_id")
+    assert tec.get("string") == "Profissional"
+    pap = next(e for e in papel.iter("field") if e.get("name") == "papel")
+    assert "tecnico:Profissional" in (pap.get("opcoes") or "")
+
+    busca = " | ".join(_textos(_resolve(conn, "svc.apontamento", "search", None, "petshop")))
+    assert "Profissional" in busca and "Atendimento" in busca
+    assert "Técnico" not in busca and "OS" not in busca
+    busca_ofi = " | ".join(_textos(_resolve(conn, "svc.apontamento", "search", None, "oficina")))
+    assert "Técnico" in busca_ofi and "OS" in busca_ofi

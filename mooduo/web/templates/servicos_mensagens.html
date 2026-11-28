@@ -4,7 +4,7 @@
 <link rel="stylesheet" href="/static/mensagens.css">
 <div class="o-control-panel">
   <div class="o-cp-left">
-    {{ ui.breadcrumbs([('Ordens de serviço', '/servicos'), (os.nome, '/servicos/' ~ os.id), ('Mensagens ao cliente', None)]) }}
+    {{ ui.breadcrumbs([('Atendimentos' if pet else 'Ordens de serviço', '/servicos'), (os.nome, '/servicos/' ~ os.id), ('Mensagens ao cliente' if not pet else 'Mensagens ao tutor', None)]) }}
   </div>
 </div>
 

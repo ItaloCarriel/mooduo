@@ -189,6 +189,32 @@ def _botoes_todos(rec) -> list[dict]:
     if rec.movimento_id:
         out.append({"url": f"/financeiro/movimentos/{rec.movimento_id}", "label": "Abrir fatura", "method": "get"})
     out.append({"url": base + "/imprimir", "label": "Imprimir", "method": "get"})
+    return _textos_dos_botoes(out, ramo_do_env(rec.env))
+
+
+# Só o texto muda no pet shop; a matriz de visibilidade (estado e situação) fica exatamente como em _botoes_todos.
+_PET_BOTOES = (
+    ("Peça e mão de obra", "Produtos e serviços"),
+    ("desta OS", "deste atendimento"),
+    ("Desta OS", "Deste atendimento"),
+)
+
+
+def _textos_dos_botoes(botoes: list[dict], ramo: str) -> list[dict]:
+    """No pet shop: 'Enviar OS' → 'Enviar atendimento', 'Receber esta OS?' → 'Receber este atendimento?', etc."""
+    if ramo != "petshop":
+        return botoes
+    out = []
+    for b in botoes:
+        nb = dict(b)
+        for k in ("label", "confirm", "confirm_title"):
+            if not nb.get(k):
+                continue
+            t = nb[k]
+            for de, para in _PET_BOTOES:
+                t = t.replace(de, para)
+            nb[k] = termos_do_ramo(t, "petshop")
+        out.append(nb)
     return out
 
 

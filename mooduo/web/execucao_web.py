@@ -83,7 +83,10 @@ def anexos_pagina(request: Request, rid: uuid.UUID):
                   "quem": a.usuario or "", "quando": a.criado_em}
                  for a in env["svc.anexo"].search(Filter.eq("ordem_id", rid), order="criado_em, id", limit=300)]
         info = {"id": ordem.id, "nome": ordem.nome, "estado": ordem.estado, "cliente": ordem.cliente_nome or ""}
-    return render(request, "servicos_anexos.html", ctx, os=info, anexos=itens, pode_editar=info["estado"] != "cancelada")
+        from ..views import ramo_do_env
+        pet = ramo_do_env(env) == "petshop"
+    return render(request, "servicos_anexos.html", ctx, os=info, anexos=itens, pode_editar=info["estado"] != "cancelada",
+                  pet=pet)
 
 
 @router.post("/servicos/{rid}/anexos")

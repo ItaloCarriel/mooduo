@@ -81,9 +81,9 @@ def web():
 
 def test_telas_de_venda_compra_e_os_abrem(web):
     web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
-    vendas = web.get("/vendas")
-    compras = web.get("/compras")
-    servicos = web.get("/servicos")
+    vendas = web.get("/vendas?view=list")
+    compras = web.get("/compras?view=list")
+    servicos = web.get("/servicos?view=list")
     assert vendas.status_code == 200 and compras.status_code == 200 and servicos.status_code == 200
     assert "De hoje" in vendas.text and "Faturados" in vendas.text and "Cancelados" in vendas.text
     assert all(rotulo in vendas.text for rotulo in ("Número", "Referência", "Cliente", "Vendedor", "Data"))

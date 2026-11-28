@@ -189,7 +189,8 @@ def _botoes_todos(rec) -> list[dict]:
     if rec.movimento_id:
         out.append({"url": f"/financeiro/movimentos/{rec.movimento_id}", "label": "Abrir fatura", "method": "get"})
     out.append({"url": base + "/imprimir", "label": "Imprimir", "method": "get"})
-    return _textos_dos_botoes(out, ramo_do_env(rec.env))
+    from ..addons.mooduo_service.servico import ramo as _ramo_atual
+    return _textos_dos_botoes(out, _ramo_atual(rec.env))
 
 
 # Só o texto muda no pet shop; a matriz de visibilidade (estado e situação) fica exatamente como em _botoes_todos.

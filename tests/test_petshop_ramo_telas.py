@@ -17,7 +17,7 @@ from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/c
 # Termos de oficina/serviço genérico que não podem aparecer em texto de tela do pet shop.
 PROIBIDOS = re.compile(
     r"placa|ve[ií]culo|equipamento|\bkm\b|quilometr|renavam|chassi|inmetro|\bselo\b|defeito|laudo|garantia|mec[aâ]nic|t[eé]cnic"
-    r"|oficina|ordens? de servi[çc]o|\bOS\b|funcion[aá]rio|assist[eê]ncia|bancada|reparo", re.I)
+    r"|oficina|ordens? de servi[çc]o|funcion[aá]rio|assist[eê]ncia|bancada|reparo", re.I)
 
 # (modelo, tipo de visão, xml_id da visão primária ou None)
 TELAS = [
@@ -41,6 +41,15 @@ TELAS = [
     ("svc.ativo_tipo", "form", None),
     ("svc.ativo_tipo", "list", None),
 ]
+
+
+
+_OS_SOLTO = re.compile(r"(?<!\{)\bOS\b(?!/)")
+
+
+def _tem_termo_oficina(texto: str) -> bool:
+    """Placa, veículo, técnico… e o 'OS' maiúsculo solto (não o artigo 'os', nem {os}, nem o número OS/2026/…)."""
+    return bool(PROIBIDOS.search(texto) or _OS_SOLTO.search(texto))
 
 
 def _textos(root: ET.Element) -> list[str]:
@@ -93,7 +102,7 @@ def test_extensao_do_ramo_nao_se_aplica_sem_o_ramo(conn):
 @pytest.mark.parametrize("model, vtype, xml_id", TELAS)
 def test_pet_shop_sem_termo_de_oficina(conn, model, vtype, xml_id):
     root = _resolve(conn, model, vtype, xml_id, "petshop")
-    ruins = [t for t in _textos(root) if PROIBIDOS.search(t)]
+    ruins = [t for t in _textos(root) if _tem_termo_oficina(t)]
     assert not ruins, f"{model}/{vtype} no pet shop ainda mostra: {ruins}"
 
 

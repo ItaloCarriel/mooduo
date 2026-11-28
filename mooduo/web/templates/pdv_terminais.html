@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Computadores do PDV{% endblock %}
+{% block head_extra %}{% include "_pdv_pwa.html" %}{% endblock %}
 {% block content %}
 <div class="o-control-panel">
   <div class="o-cp-left">{{ ui.breadcrumbs([('PDV Varejo', '/pdv'), ('Computadores', None)]) }}</div>

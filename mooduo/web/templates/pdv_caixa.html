@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ d.caixa.codigo }} {{ d.caixa.nome }} · PDV{% endblock %}
 {% block body_class %}pc-tela-cheia{% endblock %}
+{% block head_extra %}{% include "_pdv_pwa.html" %}{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="/static/pdv_caixa.css">
 {% set cid = d.caixa.id %}

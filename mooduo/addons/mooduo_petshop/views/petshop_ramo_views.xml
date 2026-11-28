@@ -226,4 +226,91 @@
     </data>
   </view>
 
+
+  <!-- ───────────── Configuração no ramo pet shop (acessos, tipos, situações, horas, tipo de pet) ───────────── -->
+  <view id="mooduo_petshop.papel_form_ramo" model="svc.papel" type="form" priority="50"
+        inherit="mooduo_service.papel_form" name="Acesso: profissional no lugar de técnico">
+    <data ramo="petshop">
+      <field name="papel" position="attributes"><attribute name="opcoes">tecnico:Profissional</attribute>
+        <attribute name="dica">Profissional vê e age só nos atendimentos dele. Gerente também cuida dos acessos.</attribute></field>
+      <field name="tecnico_id" position="attributes"><attribute name="string">Profissional</attribute>
+        <attribute name="dica">Obrigatório para o profissional: os atendimentos dele são os deste cadastro.</attribute></field>
+    </data>
+  </view>
+  <view id="mooduo_petshop.papel_list_ramo" model="svc.papel" type="list" priority="50"
+        inherit="mooduo_service.papel_list" name="Acesso: coluna profissional">
+    <data ramo="petshop">
+      <field name="tecnico_id" position="attributes"><attribute name="string">Profissional</attribute></field>
+    </data>
+  </view>
+  <view id="mooduo_petshop.papel_search_ramo" model="svc.papel" type="search" priority="50"
+        inherit="mooduo_service.papel_search" name="Acesso: filtro profissionais">
+    <data ramo="petshop">
+      <filter name="tecnicos" position="attributes"><attribute name="string">Profissionais</attribute></filter>
+    </data>
+  </view>
+
+  <view id="mooduo_petshop.tipo_form_ramo" model="svc.tipo" type="form" priority="50"
+        inherit="mooduo_service.tipo_form" name="Tipo de atendimento do pet: textos">
+    <data ramo="petshop">
+      <field name="tipo_ativo_id" position="attributes"><attribute name="dica">O que o tutor traz: o pet. Vazio: o atendimento não leva pet.</attribute></field>
+      <field name="exige_ativo" position="attributes"><attribute name="string">Exige o pet no atendimento</attribute>
+        <attribute name="dica">O atendimento só abre com o pet do tutor escolhido.</attribute></field>
+      <field name="exige_aprovacao" position="attributes"><attribute name="string">Orçamento com aprovação do tutor</attribute>
+        <attribute name="dica">Para executar, o tutor precisa aprovar o orçamento.</attribute></field>
+      <field name="multi_tecnico" position="attributes"><attribute name="string">Vários profissionais por atendimento</attribute>
+        <attribute name="dica">Desligado: o atendimento aceita um profissional só.</attribute></field>
+      <field name="usa_apontamento" position="attributes"><attribute name="string">Registro de horas</attribute>
+        <attribute name="dica">O profissional inicia e para o tempo no atendimento.</attribute></field>
+      <field name="exige_assinatura" position="attributes"><attribute name="string">Assinatura do tutor obrigatória</attribute>
+        <attribute name="dica">Para receber, o atendimento precisa ter a assinatura.</attribute></field>
+      <field name="exige_anexo" position="attributes"><attribute name="dica">Para receber, o atendimento precisa ter ao menos uma foto.</attribute></field>
+      <field name="fatura_automatica" position="attributes"><attribute name="dica">Quando o atendimento entra numa situação marcada "Ao concluir", o recebimento é lançado sozinho.</attribute></field>
+    </data>
+  </view>
+
+  <view id="mooduo_petshop.ativo_tipo_form_ramo" model="svc.ativo_tipo" type="form" priority="50"
+        inherit="mooduo_service.ativo_tipo_form" name="Tipo de pet: ajuda do identificador">
+    <data ramo="petshop">
+      <xpath expr="/form" position="attributes"><attribute name="string">Tipo de pet</attribute></xpath>
+      <field name="identificador_rotulo" position="attributes"><attribute name="dica">Ex.: Microchip.</attribute></field>
+    </data>
+  </view>
+  <view id="mooduo_petshop.ativo_tipo_list_ramo" model="svc.ativo_tipo" type="list" priority="50"
+        inherit="mooduo_service.ativo_tipo_list" name="Tipos de pet: título">
+    <data ramo="petshop">
+      <xpath expr="/list" position="attributes"><attribute name="string">Tipos de pet</attribute></xpath>
+    </data>
+  </view>
+
+  <view id="mooduo_petshop.situacao_form_ramo" model="svc.situacao" type="form" priority="50"
+        inherit="mooduo_service.situacao_form" name="Situação do atendimento: textos">
+    <data ramo="petshop">
+      <field name="tipo_id" position="attributes"><attribute name="dica">Vazio: vale para todos os tipos. Preenchido: só aparece nos atendimentos desse tipo.</attribute></field>
+      <field name="aguarda_aprovacao" position="attributes"><attribute name="dica">O atendimento entra aqui quando o orçamento é enviado ao tutor.</attribute></field>
+      <field name="ao_aprovar" position="attributes"><attribute name="dica">O atendimento vai para esta situação quando o tutor aprova o orçamento.</attribute></field>
+      <field name="ao_recusar" position="attributes"><attribute name="dica">O atendimento vai para esta situação quando o tutor recusa o orçamento.</attribute></field>
+      <field name="ao_concluir" position="attributes"><attribute name="dica">Entrar aqui conclui o atendimento: com "Faturar ao concluir" no tipo, o recebimento é lançado sozinho.</attribute></field>
+      <field name="notifica_cliente" position="attributes"><attribute name="string">Avisar o tutor</attribute></field>
+      <field name="mensagem" position="attributes"><attribute name="placeholder">Olá {cliente}, o seu atendimento {os} agora está: {situacao}.</attribute></field>
+    </data>
+  </view>
+
+  <view id="mooduo_petshop.apontamento_form_ramo" model="svc.apontamento" type="form" priority="50"
+        inherit="mooduo_service.apontamento_form" name="Horas do atendimento: ficha">
+    <data ramo="petshop">
+      <xpath expr="/form" position="attributes"><attribute name="string">Horas do atendimento</attribute></xpath>
+      <field name="ordem_id" position="attributes"><attribute name="string">Atendimento</attribute></field>
+      <field name="tecnico_id" position="attributes"><attribute name="string">Profissional</attribute></field>
+    </data>
+  </view>
+  <view id="mooduo_petshop.apontamento_search_ramo" model="svc.apontamento" type="search" priority="50"
+        inherit="mooduo_service.apontamento_search" name="Horas do atendimento: busca">
+    <data ramo="petshop">
+      <xpath expr="/search" position="attributes"><attribute name="string">Buscar horas do atendimento…</attribute></xpath>
+      <filter name="por_tecnico" position="attributes"><attribute name="string">Profissional</attribute></filter>
+      <filter name="por_ordem" position="attributes"><attribute name="string">Atendimento</attribute></filter>
+    </data>
+  </view>
+
 </mooduo>

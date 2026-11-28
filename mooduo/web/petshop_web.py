@@ -472,6 +472,13 @@ def _ligar_botoes() -> None:
             CONFIG["svc.ordem"]["flow_buttons"] = _botoes_os_com_termo(atual)
 
 
+
+def _fora_tipos(env, modelo: str, campo: str, codigos: list[str]):
+    """Fora da lista: registros cujo campo aponta para um cadastro com esses códigos (ex.: tipo Veículo no pet shop)."""
+    ids = [r.id for r in env[modelo].search(Filter.in_("codigo", codigos), limit=50)]
+    return Filter.not_in(campo, ids) if ids else Filter.TRUE
+
+
 def _ligar_ramo() -> None:
     """Pet shop como ramo da empresa (Configurações › Serviços): textos da tela, cadastros que não aparecem e escolhas.
 
@@ -491,14 +498,24 @@ def _ligar_ramo() -> None:
                                      ("Lista por profissional", "/servicos/listas/funcionario")]},
         "svc.ativo": {"title": "Pets", "one": "pet", "plural": "pets", "new_title": "Novo pet", "new_label": "Novo pet",
                       "empty_title": "Nenhum pet cadastrado ainda.",
-                      "empty_text": "Cadastre o pet com o tutor para agendar consulta, banho e tosa."},
-        "svc.tipo": {"extra_domain": lambda request, env: Filter.not_in("codigo", ["oficina", "assistencia"])},
-        "svc.ativo_tipo": {"extra_domain": lambda request, env: Filter.not_in("codigo", ["veiculo", "aparelho", "equipamento"])},
+                      "empty_text": "Cadastre o pet com o tutor para agendar consulta, banho e tosa.",
+                      "extra_domain": lambda request, env: _fora_tipos(env, "svc.ativo_tipo", "tipo_id",
+                                                                       ["veiculo", "aparelho", "equipamento"])},
+        "svc.tipo": {"extra_domain": lambda request, env: Filter.not_in("codigo", ["oficina", "assistencia"]),
+                     "empty_text": "Cada tipo (banho e tosa, consulta…) liga ou desliga o que o atendimento exige."},
+        "svc.ativo_tipo": {"title": "Tipos de pet", "one": "tipo de pet", "plural": "tipos de pet",
+                           "extra_domain": lambda request, env: Filter.not_in("codigo", ["veiculo", "aparelho", "equipamento"]),
+                           "empty_text": "Cada tipo de pet tem o seu identificador (microchip) e os seus atributos."},
         "svc.checklist": {"title": "Checklist do atendimento",
                           "extra_domain": lambda request, env: Filter.not_in("descricao", list(PADRAO_OFICINA)),
                           "empty_text": "Descrição e grupo. Item inativo não entra num atendimento novo."},
         "svc.agendamento": {"title": "Agendamentos"},
-        "svc.apontamento": {"title": "Horas dos atendimentos", "one": "registro de horas", "plural": "registros de horas"},
+        "svc.apontamento": {"title": "Horas dos atendimentos", "one": "registro de horas", "plural": "registros de horas",
+                            "empty_text": "O profissional inicia e para o tempo no atendimento; aqui ficam todas as horas."},
+        "svc.papel": {"empty_text": "Escolha o papel de cada usuário: atendente, profissional (só os atendimentos dele) ou gerente."},
+        "svc.situacao": {"extra_domain": lambda request, env: _fora_tipos(env, "svc.tipo", "tipo_id",
+                                                                          ["oficina", "assistencia"]),
+                         "empty_text": "A cor e a fase de cada situação do atendimento."},
     }
     # veículos e equipamentos são da oficina e da assistência: o endereço direto também não abre no pet shop
     for modelo in ("svc.veiculo", "svc.veiculo_fabricante", "svc.veiculo_marca", "svc.veiculo_modelo", "svc.equipamento"):

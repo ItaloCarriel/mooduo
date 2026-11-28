@@ -11,7 +11,9 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from ..addons.mooduo_service.servico import (
     OsErro, abrir_checklist, aviso, cancelar, destinos, enviar, estornar, lancar_comissao, mudar_situacao, pedir_aprovacao, periodo, reabrir, receber,
+    termos_do_ramo,
 )
+from ..views import ramo_do_env
 from ..addons.mooduo_settings.relatorio import _brl, layout_efetivo, pagina
 from ..orm import Filter
 from .records import CONFIG
@@ -265,8 +267,10 @@ def _acao(request, rid, fn, ok: str, *, destino=None, tecnico_ok: bool = False):
     env_of, friendly_error, load_context, toast = _web()
     ctx = load_context(request)
     volta = f"/servicos/{rid}"
+    ramo_atual = ""
     try:
         with env_of(ctx) as env:
+            ramo_atual = ramo_do_env(env)
             rec = env["svc.ordem"].browse([rid])
             if not rec:
                 raise OsErro("OS não encontrada nesta empresa.")
@@ -280,10 +284,11 @@ def _acao(request, rid, fn, ok: str, *, destino=None, tecnico_ok: bool = False):
                     volta = novo
             aviso_txt = aviso(env, env["svc.ordem"].browse([rid])) if fn is receber else None
     except Exception as exc:  # noqa: BLE001
-        toast(request, "error", str(exc) if isinstance(exc, OsErro) else friendly_error(exc))
+        toast(request, "error", termos_do_ramo(str(exc) if isinstance(exc, OsErro) else friendly_error(exc), ramo_atual))
         return RedirectResponse(volta, status_code=303)
     ok = ok() if callable(ok) else ok
-    toast(request, "warning" if aviso_txt else "success", ok + (f" Atenção: {aviso_txt}" if aviso_txt else ""))
+    toast(request, "warning" if aviso_txt else "success",
+          termos_do_ramo(ok + (f" Atenção: {aviso_txt}" if aviso_txt else ""), ramo_atual))
     return RedirectResponse(volta, status_code=303)
 
 
@@ -357,10 +362,12 @@ def os_imprimir(request: Request, rid: uuid.UUID):
     with env_of(ctx) as env:
         rec = env["svc.ordem"].browse([rid])
         if not rec:
-            toast(request, "error", "OS não encontrada nesta empresa.")
+            toast(request, "error", termos_do_ramo("OS não encontrada nesta empresa.", ramo_do_env(env)))
             return RedirectResponse("/servicos", status_code=303)
         from ..addons.mooduo_settings.relatorio import conteudo_do_relatorio
+        from .records import cfg_do_ramo
 
+        cfg = cfg_do_ramo(env, cfg, "svc.ordem")
         doc = conteudo_do_relatorio(env, "svc.ordem", rec)
         nome = rec.display_name
     return render(request, "relatorio_pagina.html", ctx, titulo=doc["titulo"], nome=nome,
@@ -402,25 +409,26 @@ def os_credito(request: Request, rid: uuid.UUID):
         if not rec:
             toast(request, "error", "OS não encontrada nesta empresa.")
             return RedirectResponse("/servicos", status_code=303)
+        pet = ramo_do_env(env) == "petshop"
         corpo = (
             f"<div class='page'><h2>Crédito · {html.escape(rec.nome or '')}</h2>"
-            f"<p><strong>Cliente</strong> {html.escape(rec.cliente_nome or '')}</p>"
+            f"<p><strong>{'Tutor' if pet else 'Cliente'}</strong> {html.escape(rec.cliente_nome or '')}</p>"
             f"<p><strong>Limite</strong> {_brl(rec.credito_limite)}"
             f" <span class='r-muted'>· Restante {_brl(rec.credito_restante)}</span></p>"
             f"<p><strong>Situação</strong> {html.escape(rec.situacao_credito or '—')}</p>"
-            f"<p><strong>Total da OS</strong> {_brl(rec.total)}</p>"
+            f"<p><strong>Total {'do atendimento' if pet else 'da OS'}</strong> {_brl(rec.total)}</p>"
             f"<p><strong>Recado para o caixa</strong> {html.escape(rec.recado_caixa or '—')}</p></div>"
         )
         lay = layout_efetivo(env, rec.company_id)
-        return HTMLResponse(pagina(lay, corpo, "Crédito da OS"))
+        return HTMLResponse(pagina(lay, corpo, "Crédito do atendimento" if pet else "Crédito da OS"))
 
 
 def _consulta(env, request):
-    from ..views import resolve
+    from ..views import ramo_do_env, resolve
     from .renderer import SearchSpec
     from ..orm import registry
 
-    root, _p, _e = resolve(env.conn, "svc.ordem", "search")
+    root, _p, _e = resolve(env.conn, "svc.ordem", "search", ramo=ramo_do_env(env))
     spec = SearchSpec(root, registry.get("svc.ordem"))
     dom = spec.filter_domain(env, request.query_params.getlist("f"))
     text = spec.text_domain(request.query_params.get("q") or "")
@@ -430,7 +438,8 @@ def _consulta(env, request):
     return list(env["svc.ordem"].search(dom, order="data_entrada desc, nome", limit=500))
 
 
-def _tabela(recs) -> str:
+def _tabela(recs, pet: bool = False) -> str:
+    """Tabela das listas gerais. No pet shop: pet no lugar de equipamento, sem placa."""
     from .app import fmt_dt
 
     linhas = []
@@ -440,12 +449,15 @@ def _tabela(recs) -> str:
             f"<td>{html.escape(r.nome or '')}</td>"
             f"<td>{html.escape(r.cliente_nome or '')}</td>"
             f"<td>{html.escape(r.equipamento or '')}</td>"
-            f"<td>{html.escape(r.placa or '')}</td>"
+            + ("" if pet else f"<td>{html.escape(r.placa or '')}</td>") +
             f"<td>{html.escape(fmt_dt(r.data_entrada) if r.data_entrada else '')}</td>"
             f"<td class='num'>{_brl(r.total)}</td>"
             "</tr>")
     if not linhas:
-        return "<p>Nenhuma OS neste filtro.</p>"
+        return "<p>Nenhum atendimento neste filtro.</p>" if pet else "<p>Nenhuma OS neste filtro.</p>"
+    if pet:
+        return ("<table class='r-grid'><thead><tr><th>Atendimento</th><th>Tutor</th><th>Pet</th>"
+                "<th>Entrada</th><th class='num'>Total</th></tr></thead><tbody>" + "".join(linhas) + "</tbody></table>")
     return ("<table class='r-grid'><thead><tr><th>OS</th><th>Cliente</th><th>Equipamento</th>"
             "<th>Placa</th><th>Entrada</th><th class='num'>Total</th></tr></thead><tbody>"
             + "".join(linhas) + "</tbody></table>")
@@ -463,22 +475,27 @@ def os_lista(request: Request, modo: str):
             _toast(request, "error", "As listas gerais são do atendente ou do gerente.")
             return RedirectResponse("/servicos", status_code=303)
         recs = _consulta(env, request)
+        pet = ramo_do_env(env) == "petshop"
+        if pet:
+            titulos["funcionario"] = "Lista por profissional"
+        sem_prof = "Sem profissional" if pet else "Sem funcionário"
         if modo == "simples":
-            corpo = f"<div class='page'><h2>{titulos[modo]}</h2>{_tabela(recs)}</div>"
+            corpo = f"<div class='page'><h2>{titulos[modo]}</h2>{_tabela(recs, pet)}</div>"
         else:
             grupos: dict[str, list] = {}
             for r in recs:
                 if modo == "funcionario" and r.funcionario_id:
-                    chave = env["core.parceiro"].browse([r.funcionario_id]).display_name or "Sem funcionário"
+                    chave = env["core.parceiro"].browse([r.funcionario_id]).display_name or sem_prof
                 elif modo == "funcionario":
-                    chave = "Sem funcionário"
+                    chave = sem_prof
                 else:
-                    chave = r.cliente_nome or "Sem cliente"
+                    chave = r.cliente_nome or ("Sem tutor" if pet else "Sem cliente")
                 grupos.setdefault(chave, []).append(r)
             blocos = []
             for chave, itens in grupos.items():
                 soma = sum((r.total or 0 for r in itens), Decimal("0"))
-                blocos.append(f"<h3>{html.escape(chave)} <span class='r-muted'>{_brl(soma)}</span></h3>{_tabela(itens)}")
-            corpo = f"<div class='page'><h2>{titulos[modo]}</h2>{''.join(blocos) or '<p>Nenhuma OS neste filtro.</p>'}</div>"
+                blocos.append(f"<h3>{html.escape(chave)} <span class='r-muted'>{_brl(soma)}</span></h3>{_tabela(itens, pet)}")
+            vazio = "<p>Nenhum atendimento neste filtro.</p>" if pet else "<p>Nenhuma OS neste filtro.</p>"
+            corpo = f"<div class='page'><h2>{titulos[modo]}</h2>{''.join(blocos) or vazio}</div>"
         lay = layout_efetivo(env, env.company_id)
         return HTMLResponse(pagina(lay, corpo, titulos[modo]))

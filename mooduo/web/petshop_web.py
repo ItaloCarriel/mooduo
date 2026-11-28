@@ -472,8 +472,46 @@ def _ligar_botoes() -> None:
             CONFIG["svc.ordem"]["flow_buttons"] = _botoes_os_com_termo(atual)
 
 
+def _ligar_ramo() -> None:
+    """Pet shop como ramo da empresa (Configurações › Serviços): textos da tela, cadastros que não aparecem e escolhas.
+
+    As telas (campos, colunas, filtros, impressão) vêm das visões ``mooduo_petshop/views/petshop_ramo_views.xml``, que
+    só valem no ramo pet shop. Aqui ficam os textos que não estão numa visão e o que o ramo não oferece."""
+    from . import renderer as RD
+    from ..addons.mooduo_service.checklist_dados import PADRAO_OFICINA
+    from .records import CONFIG, RAMO_CFG
+
+    RAMO_CFG["petshop"] = {
+        "svc.ordem": {"title": "Banho e tosa e consultas", "one": "atendimento", "plural": "atendimentos",
+                      "new_title": "Novo atendimento", "new_label": "Novo atendimento",
+                      "empty_title": "Nenhum atendimento ainda.",
+                      "empty_text": "Abra o atendimento do pet, monte os serviços e produtos e receba pela fatura de cliente.",
+                      "list_links": [("Lista simples", "/servicos/listas/simples"),
+                                     ("Lista agrupada", "/servicos/listas/cliente"),
+                                     ("Lista por profissional", "/servicos/listas/funcionario")]},
+        "svc.ativo": {"title": "Pets", "one": "pet", "plural": "pets", "new_title": "Novo pet", "new_label": "Novo pet",
+                      "empty_title": "Nenhum pet cadastrado ainda.",
+                      "empty_text": "Cadastre o pet com o tutor para agendar consulta, banho e tosa."},
+        "svc.tipo": {"extra_domain": lambda request, env: Filter.not_in("codigo", ["oficina", "assistencia"])},
+        "svc.ativo_tipo": {"extra_domain": lambda request, env: Filter.not_in("codigo", ["veiculo", "aparelho", "equipamento"])},
+        "svc.checklist": {"title": "Checklist do atendimento",
+                          "extra_domain": lambda request, env: Filter.not_in("descricao", list(PADRAO_OFICINA)),
+                          "empty_text": "Descrição e grupo. Item inativo não entra num atendimento novo."},
+        "svc.agendamento": {"title": "Agendamentos"},
+        "svc.apontamento": {"title": "Horas dos atendimentos", "one": "registro de horas", "plural": "registros de horas"},
+    }
+    # veículos e equipamentos são da oficina e da assistência: o endereço direto também não abre no pet shop
+    for modelo in ("svc.veiculo", "svc.veiculo_fabricante", "svc.veiculo_marca", "svc.veiculo_modelo", "svc.equipamento"):
+        if modelo in CONFIG:
+            CONFIG[modelo]["ramos_fora"] = ("petshop",)
+    # tipos de atendimento e de ativo oferecidos nos formulários: só os do pet shop
+    RD.DOMINIO_OPCOES_RAMO[("svc.tipo", "petshop")] = lambda env: Filter.not_in("codigo", ["oficina", "assistencia"])
+    RD.DOMINIO_OPCOES_RAMO[("svc.ativo_tipo", "petshop")] = lambda env: Filter.not_in("codigo", ["veiculo", "aparelho", "equipamento"])
+
+
 _ligar_botoes()
 _ligar_listas()
+_ligar_ramo()
 
 
 @router.post("/petshop/pets/{pid}/registrar/{tipo}")

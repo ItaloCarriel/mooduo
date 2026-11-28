@@ -374,8 +374,24 @@ CONFIG.update({
 })
 
 
+# Ajustes de texto da tela por ramo de serviços da empresa (servicos.tipo_padrao): ramo → modelo → o que troca na
+# configuração da tela (título, botão Novo, textos de lista vazia). Os módulos registram o deles (ex.: o pet shop).
+RAMO_CFG: dict[str, dict[str, dict]] = {}
+
+
+def cfg_do_ramo(env, cfg: dict, model: str | None = None) -> dict:
+    """A configuração da tela com os textos do ramo da empresa por cima (pet shop: "atendimento", não "ordem de serviço")."""
+    ramo = V.ramo_do_env(env)
+    over = RAMO_CFG.get(ramo, {}).get(model) if ramo and model else None
+    return {**cfg, **over} if over else cfg
+
+
 def _admin_block(request: Request, ctx: dict, cfg: dict):
     """Telas de Configurações Gerais: só administradores."""
+    fora = cfg.get("ramos_fora")                  # cadastro que o ramo da empresa não usa (ex.: veículos no pet shop)
+    if fora and (company_setting(ctx, "servicos.tipo_padrao") or "") in fora:
+        toast(request, "error", f"{cfg['title']} não é usado no ramo desta empresa.")
+        return RedirectResponse("/", status_code=303)
     if cfg.get("admin_only") and not ctx["user"]["is_admin"]:
         toast(request, "error", f"Só administradores podem gerenciar {cfg['plural']}. Peça a um deles.")
         return RedirectResponse("/configuracoes", status_code=303)
@@ -816,7 +832,7 @@ def _app_icon(cfg: dict, model: str) -> Markup:
 
 def _visao(env, model: str, vtype: str, **kw):
     """``views.resolve`` já sem o que a pessoa não deve ver (``groups=``: administrador, modo desenvolvedor)."""
-    root, prim, exts = V.resolve(env.conn, model, vtype, **kw)
+    root, prim, exts = V.resolve(env.conn, model, vtype, ramo=V.ramo_do_env(env), **kw)
     return podar_grupos(root, perfil_do_env(env)), prim, exts
 
 LISTAS_POR_APP: dict = {}
@@ -834,6 +850,9 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
         return blocked
     q = q.strip()
     with env_of(ctx) as env:
+        cfg = cfg_do_ramo(env, config_for(model), model)
+        if ajuste:
+            cfg = {**cfg, **ajuste["cfg"]}
         if cfg.get("antes_lista"):
             cfg["antes_lista"](env)
         if not request.query_params and request.method == "GET":     # sem parâmetro algum: abre na busca favorita padrão
@@ -984,7 +1003,7 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
             iod = None
         from .relatorios_listas import opcoes_lista
 
-        return render(request, "record_list.html", ctx, **busca_ctx, cfg=cfg, model=model, report_options=opcoes_lista(model), records=recs, groups=groups, total=total, offset=offset, iod=iod,
+        return render(request, "record_list.html", ctx, **busca_ctx, cfg=cfg, model=model, report_options=opcoes_lista(model, V.ramo_do_env(env)), records=recs, groups=groups, total=total, offset=offset, iod=iod,
                       extra=extra, limit=PAGE_SIZE, names=names, facets=facets, q=q, f=f, g=g, L=L, list_arch=list_root,
                       integracoes_bancos=integracoes_bancos,
                       kanban_arch=kanban_root, bound_actions=bound, search_placeholder=spec.placeholder,
@@ -1031,7 +1050,7 @@ def _pessoa_tela(request: Request, model: str, rec=None):
 
 def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None, defaults=None,
               xml_id=None, form_action=None, app_qs: str = "") -> dict:
-    cfg = config_for(model)
+    cfg = cfg_do_ramo(env, config_for(model), model)
     cls = registry.get(model)
     names = {c["id"]: c["nome"] for c in ctx["companies"]}
     root, _p, _e = _visao(env, model, "form", xml_id=xml_id)

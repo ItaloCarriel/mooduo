@@ -151,5 +151,11 @@ def relatorios(request: Request):
         except ValueError:
             tipo_id = None
         dados = RL.resumo(env, de, ate, tipo_id)
-        tipos = [(t.id, t.nome) for t in env["svc.tipo"].search(Filter.TRUE, order="nome", limit=100)]
-    return render(request, "servicos_relatorios.html", ctx, d=dados, tipos=tipos, tipo_sel=str(tipo_id or ""), brl=_brl)
+        from ..views import ramo_do_env
+        from .renderer import dominio_do_ramo
+
+        pet = ramo_do_env(env) == "petshop"               # no pet shop: "atendimentos" e "profissionais", só os tipos dele
+        tipos = [(t.id, t.nome) for t in env["svc.tipo"].search(
+            Filter.and_(Filter.TRUE, dominio_do_ramo(env, "svc.tipo")), order="nome", limit=100)]
+    return render(request, "servicos_relatorios.html", ctx, d=dados, tipos=tipos, tipo_sel=str(tipo_id or ""), brl=_brl,
+                  pet=pet)

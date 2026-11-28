@@ -312,6 +312,18 @@ def _fin_por_parceiro(env, ids):
     return _tabela(["Parceiro", "Documentos", "Valor"], linhas, ["Total", "", _brl(total)], {1, 2}), len(recs)
 
 
+# Rótulos dos relatórios por ramo de serviços da empresa: (modelo, chave) → rótulo. Pet shop: "atendimento" e "tutor".
+ROTULOS_RAMO: dict[str, dict[tuple[str, str], str]] = {
+    "petshop": {("svc.ordem", "ordens"): "Atendimentos", ("svc.ordem", "por_cliente"): "Atendimentos por tutor"},
+}
+
+
+def _pet(env) -> bool:
+    from ..views import ramo_do_env
+
+    return ramo_do_env(env) == "petshop"
+
+
 def _svc_ordens(env, ids):
     recs = _registros(env, "svc.ordem", ids, "data_entrada desc, nome")
     linhas = []
@@ -319,17 +331,18 @@ def _svc_ordens(env, ids):
         cliente = _ref(env, o, "parceiro_id") or (_campo(o, "cliente_nome") or "")
         linhas.append([o.nome or "", cliente, _data(_campo(o, "data_entrada")), _data(_campo(o, "previsao_entrega")),
                        _ref(env, o, "situacao_id") or (_campo(o, "estado") or "")])
-    return _tabela(["Número", "Cliente", "Entrada", "Previsão", "Situação"], linhas), len(recs)
+    return _tabela(["Número", "Tutor" if _pet(env) else "Cliente", "Entrada", "Previsão", "Situação"], linhas), len(recs)
 
 
 def _svc_por_cliente(env, ids):
     recs = _registros(env, "svc.ordem", ids)
     grupos: dict[str, int] = {}
     for o in recs:
-        nome = _ref(env, o, "parceiro_id") or (_campo(o, "cliente_nome") or "(sem cliente)")
+        nome = _ref(env, o, "parceiro_id") or (_campo(o, "cliente_nome") or ("(sem tutor)" if _pet(env) else "(sem cliente)"))
         grupos[nome] = grupos.get(nome, 0) + 1
     linhas = [[nome, n] for nome, n in sorted(grupos.items(), key=lambda kv: -kv[1])]
-    return _tabela(["Cliente", "Ordens"], linhas, ["Total", len(recs)], {1}), len(recs)
+    pet = _pet(env)
+    return _tabela(["Tutor" if pet else "Cliente", "Atendimentos" if pet else "Ordens"], linhas, ["Total", len(recs)], {1}), len(recs)
 
 
 # --------------------------------------------------------------------------- registro dos relatórios
@@ -376,9 +389,11 @@ TITULOS = {
 }
 
 
-def opcoes_lista(model: str) -> list[tuple[str, str]]:
-    """(endereço, rótulo) dos relatórios do modelo, para o menu Imprimir da lista."""
-    return [(f"/relatorios/lista/{model}/{chave}", rotulo) for chave, rotulo, _f in RELATORIOS.get(model, [])]
+def opcoes_lista(model: str, ramo: str = "") -> list[tuple[str, str]]:
+    """(endereço, rótulo) dos relatórios do modelo, para o menu Imprimir da lista (com os termos do ramo da empresa)."""
+    trocas = ROTULOS_RAMO.get(ramo or "", {})
+    return [(f"/relatorios/lista/{model}/{chave}", trocas.get((model, chave), rotulo))
+            for chave, rotulo, _f in RELATORIOS.get(model, [])]
 
 
 def opcoes_estoque() -> list[tuple[str, str]]:
@@ -445,7 +460,10 @@ def _relatorio_lista(request: Request, model: str, chave: str, ids: list[str]) -
     item = _achar(RELATORIOS.get(model, []), chave)
     if item is None:
         return HTMLResponse("Relatório não existe para este cadastro.", status_code=404)
-    titulo = f"{item[1]}"
+    with env_of(load_context(request)) as env:
+        from ..views import ramo_do_env
+
+        titulo = ROTULOS_RAMO.get(ramo_do_env(env), {}).get((model, chave), item[1])
     return _montar(request, titulo, item[2], ids)
 
 

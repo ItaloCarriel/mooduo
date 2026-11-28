@@ -116,9 +116,10 @@ def completar_campos(env, spec, model: str) -> None:
                 rotulos[el.get("name")] = el.get("string")
     except Exception:  # noqa: BLE001 — modelo sem lista
         pass
+    so_oficina = {"placa"} if V.ramo_do_env(env) == "petshop" else set()    # pet shop não busca por placa
     for n in colunas + list(CONHECIDOS):
         f = cls._fields.get(n)
-        if n in ja or n in _TECNICOS or f is None or not getattr(f, "column", False) or tipo_do_campo(f) != "texto":
+        if n in so_oficina or n in ja or n in _TECNICOS or f is None or not getattr(f, "column", False) or tipo_do_campo(f) != "texto":
             continue
         spec.campos.append((n, rotulos.get(n) or f.string or n, False))
         ja.add(n)

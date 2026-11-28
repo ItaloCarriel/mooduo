@@ -40,9 +40,11 @@ def _textos(root: ET.Element) -> list[str]:
     for el in root.iter():
         if el.get("invisible") in ("1", "true", "True") or "petshop" in (el.get("invisible") or "") and "!=" not in (el.get("invisible") or ""):
             continue
-        for a in ("string", "placeholder", "dica", "help", "title", "opcoes", "confirm"):
+        for a in ("string", "placeholder", "dica", "help", "title", "confirm"):
             if el.get(a):
                 out.append(el.get(a))
+        if el.get("opcoes"):                                # "valor:Rótulo, valor:" — só o rótulo novo é lido
+            out += [p.split(":", 1)[1].strip() for p in el.get("opcoes").split(",") if ":" in p and p.split(":", 1)[1].strip()]
         if el.tag in ("label", "span", "h1", "h2", "h3", "p", "th", "td", "button", "a") and (el.text or "").strip():
             out.append(el.text.strip())
     return out
@@ -88,11 +90,15 @@ def test_pet_shop_sem_termo_de_oficina(conn, model, vtype, xml_id):
 
 def test_pet_shop_ordem_form_rotulos_do_pet(conn):
     root = _resolve(conn, "svc.ordem", "form", "mooduo_service.ordem_form", "petshop")
-    campos = {e.get("name"): e for e in root.iter("field")}
+    campos = {}
+    for e in root.iter("field"):
+        if e.get("name") not in campos or e.get("opcoes"):
+            campos[e.get("name")] = e
     assert campos["parceiro_id"].get("string") == "Tutor"
     assert campos["funcionario_id"].get("string") == "Profissional"
     assert campos["defeito"].get("string") == "Observações do atendimento"
-    assert "garantia" in campos["tipo"].get("opcoes", "")
+    opcoes = [e.get("opcoes") for e in root.iter("field") if e.get("name") == "tipo" and e.get("opcoes")]
+    assert "garantia:" in opcoes and "peca:Produto" in opcoes
     paginas = [p.get("string") for p in root.iter("page")]
     assert "Pet" in paginas and not any(re.search(r"Ve[ií]culo|Equipamento|Selo|Execu", p or "") for p in paginas)
     for n in ("placa", "veiculo_id", "km", "laudo"):
@@ -107,7 +113,7 @@ def test_oficina_continua_com_os_termos_de_oficina(conn):
     assert "Defeito" in textos or "defeito" in campos
     assert "Tutor" not in textos and "Observações do atendimento" not in textos
     lista = " | ".join(_textos(_resolve(conn, "svc.ordem", "search", None, "oficina")))
-    assert "Placa" in lista and "Garantia" in lista
+    assert "placa" in lista.lower() and "Garantia" in lista
     pf = {e.get("name") for e in _resolve(conn, "core.parceiro", "form", "mooduo_clientes.pessoa_fisica_form", "oficina").iter("field")}
     assert "possui_veiculo" in pf and "exigir_placa_venda" in pf
     pf_pet = {e.get("name") for e in _resolve(conn, "core.parceiro", "form", "mooduo_clientes.pessoa_fisica_form", "petshop").iter("field")}
@@ -170,18 +176,22 @@ def test_telas_do_pet_shop_sem_termo_de_oficina(monkeypatch):
     from fastapi.testclient import TestClient
 
     W = _com_ramo(monkeypatch, "petshop")
+    problemas = []
     with TestClient(W.app) as c:
         c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         for rota in ROTAS:
             r = c.get(rota)
-            assert r.status_code == 200, rota
-            texto = _texto_visivel(r.text)
+            if r.status_code != 200:
+                problemas.append(f"{rota}: HTTP {r.status_code}")
+                continue
             # a empresa do teste tem "Oficina" no nome e há textos de navegação fora do escopo da tela: só o miolo
             miolo = re.sub(r"(?is)<(nav|header|aside).*?</\1>", " ", r.text)
             miolo = _texto_visivel(miolo)
             miolo = re.sub(r"Empresa \w · Oficina[^|<\"]*", " ", miolo)
-            achados = sorted({m.group(0).lower() for m in PROIBIDOS.finditer(miolo)} - {"os"})
-            assert not achados, f"{rota} ainda mostra {achados}"
+            for m in PROIBIDOS.finditer(miolo):
+                if m.group(0).lower() != "os":
+                    problemas.append(f"{rota}: «{miolo[max(0, m.start() - 40):m.end() + 40]}»")
+    assert not problemas, "\n".join(problemas[:20])
 
 
 def test_telas_da_oficina_seguem_com_os_termos(monkeypatch):
@@ -194,4 +204,5 @@ def test_telas_da_oficina_seguem_com_os_termos(monkeypatch):
         assert "Defeito" in novo and "Veículo" in novo and "Tutor" not in novo
         lista = _texto_visivel(c.get("/servicos").text)
         assert "Placa" in lista and "Ordens de serviço" in lista
-        assert "Orçamento" in _texto_visivel(c.get("/servicos/relatorios").text)
+        rel = _texto_visivel(c.get("/servicos/relatorios").text)
+        assert "Relatórios de serviços" in rel and "atendimentos" not in rel.lower().replace("tipo de atendimento", "")

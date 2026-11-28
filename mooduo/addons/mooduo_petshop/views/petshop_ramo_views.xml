@@ -147,6 +147,13 @@
   </view>
 
   <!-- ───────────── Pets (ativo do tipo pet): lista e busca ───────────── -->
+  <view id="mooduo_petshop.ativo_form_ramo" model="svc.ativo" type="form" priority="50" inherit="mooduo_service.ativo_form"
+        name="Ficha do pet: textos de ajuda">
+    <data ramo="petshop">
+      <field name="identificador" position="attributes"><attribute name="dica">Número do microchip, se o pet tiver.</attribute></field>
+    </data>
+  </view>
+
   <view id="mooduo_petshop.ativo_list_ramo" model="svc.ativo" type="list" priority="50" inherit="mooduo_service.ativo_list"
         name="Pets: colunas">
     <data ramo="petshop">

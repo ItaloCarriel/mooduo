@@ -94,7 +94,8 @@ PADRAO_PET: dict[str, list[str]] = {
 }
 
 # Descrições do checklist padrão da oficina: o ramo pet shop não as oferece nem as abre num atendimento.
-PADRAO_OFICINA: frozenset[str] = frozenset(d for itens in PADRAO.values() for d in itens)
+PADRAO_OFICINA: frozenset[str] = (frozenset(d for itens in PADRAO.values() for d in itens)
+                                  - frozenset(d for itens in PADRAO_PET.values() for d in itens))
 
 
 def garantir_padroes(env) -> int:

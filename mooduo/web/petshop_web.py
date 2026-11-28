@@ -451,7 +451,8 @@ def _botoes_os_com_termo(anteriores):
     """Os botões da OS e, no atendimento do pet (consulta, banho e tosa), o "Emitir termo"."""
     def botoes(rec):
         out = list(anteriores(rec)) if anteriores else []
-        if rec and rec.id and rec.ativo_id and getattr(rec, "tipo_codigo", "") in ("petshop", "consulta"):
+        if (rec and rec.id and rec.ativo_id and getattr(rec, "tipo_codigo", "") in ("petshop", "consulta")
+                and rec.estado != "cancelada"):
             out.insert(min(1, len(out)), {"url": f"/petshop/termos/emitir?ordem={rec.id}", "label": "Emitir termo",
                                           "method": "get"})
         return out

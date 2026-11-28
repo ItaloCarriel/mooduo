@@ -306,7 +306,7 @@ def test_abas_e_botoes_no_pet_e_no_atendimento(make_env):
         botoes_os = CONFIG["svc.ordem"]["flow_buttons"](ordem)
         emitir = [b for b in botoes_os if b["label"] == "Emitir termo"]
         assert emitir and emitir[0]["url"] == f"/petshop/termos/emitir?ordem={ordem.id}" and emitir[0]["method"] == "get"
-        assert any(b["label"] == "Receber" for b in botoes_os)               # os botões da OS seguem lá
+        assert any(b["label"] == "Cancelar" for b in botoes_os)              # os botões da OS seguem lá
 
 
 def test_menu_do_pet_shop_sem_a_tela_avulsa_de_documentos():

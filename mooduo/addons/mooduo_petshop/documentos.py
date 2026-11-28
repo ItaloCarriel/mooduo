@@ -255,9 +255,14 @@ def mensagem_tutor(env, documento, link: str) -> dict:
     whatsapp = (f"{ola}{de} Segue o documento \"{termo}\"{do_pet} para você ler e assinar pelo celular: {link}\n"
                 "Se tiver qualquer dúvida, é só responder esta mensagem.")
     assunto = f"{termo}{(' - ' + nome_pet) if nome_pet else ''}: para assinar"
-    corpo = (f"{ola}\n\n{de.strip()}\n" if de else f"{ola}\n\n") + (
-        f"Enviamos o documento \"{termo}\"{do_pet} para você ler e assinar. É rápido e dá para fazer pelo celular:\n\n"
-        f"{link}\n\nSe tiver qualquer dúvida, é só responder este e-mail.\n\n{loja}".rstrip() + "\n")
+    linhas = [ola, ""]
+    if loja:
+        linhas += [f"Aqui é da {loja}.", ""]
+    linhas += [f"Enviamos o documento \"{termo}\"{do_pet} para você ler e assinar. É rápido e dá para fazer pelo celular:", "",
+               link, "", "Se tiver qualquer dúvida, é só responder este e-mail."]
+    if loja:
+        linhas += ["", loja]
+    corpo = "\n".join(linhas) + "\n"
     return {"whatsapp": whatsapp, "assunto": assunto, "corpo": corpo, "tutor": nome_tutor,
             "email": ((getattr(parceiro, "email", "") or "").strip() if parceiro else "")}
 

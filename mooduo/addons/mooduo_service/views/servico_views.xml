@@ -283,7 +283,7 @@
       <field name="placa"/>
       <field name="data_entrada"/>
       <field name="previsao_entrega"/>
-      <field name="situacao_id"/>
+      <field name="situacao_id" widget="badge"/>
       <field name="funcionario_id"/>
       <field name="total"/>
     </list>

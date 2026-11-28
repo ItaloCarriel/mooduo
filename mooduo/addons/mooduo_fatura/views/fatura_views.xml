@@ -65,13 +65,16 @@
       <field name="parceiro_id" string="Cliente"/>
       <field name="vendedor_id"/>
       <field name="ref"/>
-      <field name="estado"/>
+      <field name="estado" widget="badge"/>
     </list>
   </view>
   <view id="mooduo_fatura.venda_search" model="venda.pedido" type="search" priority="10">
     <search string="Buscar pedido de venda…">
-      <field name="nome"/>
-      <field name="ref"/>
+      <field name="nome" string="Número"/>
+      <field name="ref" string="Referência"/>
+      <field name="parceiro_id" string="Cliente"/>
+      <field name="vendedor_id" string="Vendedor"/>
+      <field name="data" string="Data"/>
       <filter name="rascunho" string="Rascunhos" domain='[["estado","=","rascunho"]]'/>
       <filter name="confirmado" string="Confirmados" domain='[["estado","=","confirmado"]]'/>
       <filter name="faturado" string="Faturados" domain='[["estado","=","faturado"]]'/>
@@ -149,7 +152,7 @@
       <field name="parceiro_id" string="Fornecedor"/>
       <field name="origem"/>
       <field name="ref"/>
-      <field name="estado"/>
+      <field name="estado" widget="badge"/>
     </list>
   </view>
   <view id="mooduo_fatura.compra_search" model="compra.pedido" type="search" priority="10">

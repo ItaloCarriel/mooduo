@@ -82,7 +82,7 @@ def avisos_pagina(request: Request, q: str = ""):
     return render(request, "petshop_avisos.html", ctx, avisos=lista, q=q)
 
 
-def _folha(env, cid, d, codigo: str) -> dict:
+def _folha(env, cid, d, codigo: str, acao: str | None = None) -> dict:
     """O que a folha A4 mostra: a empresa, a data de emissão, o local e os dados de quem assinou."""
     from ..addons.mooduo_petshop import documentos as DC  # noqa: F401 — importa para registrar os modelos de documentos
 
@@ -93,7 +93,8 @@ def _folha(env, cid, d, codigo: str) -> dict:
     return {"doc": {"nome": d.nome, "texto": d.texto or "", "estado": d.estado, "assinado_em": d.assinado_em,
                     "assinado_nome": d.assinado_nome or "", "assinado_cpf": d.assinado_cpf or "",
                     "prova": d.assinatura_hash or "", "hash": d.hash_texto or ""},
-            "empresa": empresa, "local": local, "emitido": emitido, "cid": cid, "codigo": codigo, "erro": None}
+            "empresa": empresa, "local": local, "emitido": emitido, "cid": cid, "codigo": codigo, "erro": None,
+            "acao": acao or f"/petshop/assinar/{cid}/{codigo}"}
 
 
 # ---------------------------------------------------------------- termos e documentos (com assinatura)
@@ -134,8 +135,18 @@ async def termo_salvar(request: Request):
     return RedirectResponse("/petshop/termos", status_code=303)
 
 
+def _volta_do_documento(d) -> tuple[str, str]:
+    """De onde o documento foi aberto: a OS, a ficha do pet ou a consulta geral."""
+    if d.ordem_id:
+        return "Atendimento", f"/servicos/{d.ordem_id}?app=petshop&tab=termos"
+    if d.ativo_id:
+        return "Pet", f"/servicos/ativos/{d.ativo_id}?app=petshop&tab=pet_termos"
+    return "Documentos emitidos", "/petshop/documentos"
+
+
 @router.get("/petshop/documentos", response_class=HTMLResponse)
 def documentos_pagina(request: Request):
+    """Consulta geral dos documentos emitidos. A emissão e o envio ficam na ficha do pet e no atendimento."""
     env_of, load_context, render = _web()
     ctx = load_context(request)
     from ..addons.mooduo_petshop import documentos as DC
@@ -144,12 +155,50 @@ def documentos_pagina(request: Request):
         docs = list(env["petshop.documento"].search(Filter.TRUE, order="criado_em desc", limit=300))
         linhas = [{"id": d.id, "nome": d.nome, "estado": d.estado, "criado": d.criado_em, "assinado": d.assinado_em,
                    "tutor": d.parceiro_id and env["core.parceiro"].browse([d.parceiro_id]).nome or "",
-                   "link": f"/petshop/assinar/{ctx['company_id']}/{d.codigo}" if d.codigo else "",
-                   "integro": DC.conferir(d), "prova": d.assinatura_hash or ""} for d in docs]
+                   "pet": d.ativo_id and env["svc.ativo"].browse([d.ativo_id]).nome or "",
+                   "integro": DC.conferir(d)} for d in docs]
+    return render(request, "petshop_documentos.html", ctx, linhas=linhas)
+
+
+def _contexto_emissao(env, form_or_query) -> dict:
+    """Tutor, pet e atendimento de onde o termo está sendo emitido (da ficha do pet ou da OS)."""
+    def achar(modelo, chave):
+        try:
+            return env[modelo].browse([uuid.UUID(str(form_or_query.get(chave)))]) if form_or_query.get(chave) else None
+        except ValueError:
+            return None
+
+    ordem = achar("svc.ordem", "ordem")
+    pet = achar("svc.ativo", "pet")
+    tutor = achar("core.parceiro", "tutor")
+    if ordem:
+        pet = pet or (env["svc.ativo"].browse([ordem.ativo_id]) if ordem.ativo_id else None)
+        tutor = tutor or (env["core.parceiro"].browse([ordem.parceiro_id]) if ordem.parceiro_id else None)
+    if pet and not tutor and pet.cliente_id:
+        tutor = env["core.parceiro"].browse([pet.cliente_id])
+    return {"ordem": ordem or None, "pet": pet or None, "tutor": tutor or None}
+
+
+@router.get("/petshop/termos/emitir", response_class=HTMLResponse)
+def termo_emitir_pagina(request: Request):
+    """Emitir um termo a partir da ficha do pet ou do atendimento: o tutor, o pet e a OS já vêm preenchidos."""
+    env_of, load_context, render = _web()
+    ctx = load_context(request)
+    from ..addons.mooduo_petshop.termos_padrao import garantir_termos_padrao
+
+    with env_of(ctx) as env:
+        garantir_termos_padrao(env)
+        dados = _contexto_emissao(env, request.query_params)
         termos = list(env["petshop.termo"].search(Filter.eq("ativo", True), order="nome", limit=300))
-        tutores = list(env["core.parceiro"].search(Filter.TRUE, order="nome", limit=500))
-        pets = list(env["svc.ativo"].search(Filter.eq("ativo", True), order="nome", limit=500))
-    return render(request, "petshop_documentos.html", ctx, linhas=linhas, termos=termos, tutores=tutores, pets=pets)
+        tutores = [] if dados["tutor"] else list(env["core.parceiro"].search(Filter.TRUE, order="nome", limit=500))
+        if dados["ordem"]:
+            voltar = ("Atendimento", f"/servicos/{dados['ordem'].id}?app=petshop&tab=termos")
+        elif dados["pet"]:
+            voltar = ("Pet", f"/servicos/ativos/{dados['pet'].id}?app=petshop&tab=pet_termos")
+        else:
+            voltar = ("Documentos emitidos", "/petshop/documentos")
+        dados = {k: ({"id": v.id, "nome": v.nome} if v else None) for k, v in dados.items()}
+    return render(request, "petshop_emitir.html", ctx, termos=termos, tutores=tutores, voltar=voltar, **dados)
 
 
 @router.post("/petshop/documentos/emitir")
@@ -162,18 +211,75 @@ async def documento_emitir(request: Request):
     env_of, load_context, _render = _web()
     ctx = load_context(request)
     form = await request.form()
+    destino = "/petshop/documentos"
     try:
         with env_of(ctx) as env:
             termo = env["petshop.termo"].browse([uuid.UUID(str(form.get("termo_id")))])
-            tutor = env["core.parceiro"].browse([uuid.UUID(str(form.get("tutor_id")))]) if form.get("tutor_id") else None
-            pet = env["svc.ativo"].browse([uuid.UUID(str(form.get("pet_id")))]) if form.get("pet_id") else None
-            if not tutor:
+            dados = _contexto_emissao(env, {"ordem": form.get("ordem_id"), "pet": form.get("pet_id"),
+                                            "tutor": form.get("tutor_id")})
+            if not dados["tutor"]:
                 raise ValueError("Escolha o tutor.")
-            DC.emitir(env, termo, tutor, pet)
-        toast(request, "success", "Documento emitido. Envie o link ao tutor para assinar.")
+            doc = DC.emitir(env, termo, dados["tutor"], dados["pet"], dados["ordem"])
+            destino = f"/petshop/documentos/{doc.id}"
+        toast(request, "success", "Documento emitido. Envie o link ao tutor pelo WhatsApp ou pelo e-mail.")
     except Exception as exc:  # noqa: BLE001
         toast(request, "error", str(exc) if isinstance(exc, ValueError) else "Não foi possível emitir o documento.")
-    return RedirectResponse("/petshop/documentos", status_code=303)
+    return RedirectResponse(destino, status_code=303)
+
+
+@router.get("/petshop/documentos/{did}", response_class=HTMLResponse)
+def documento_ficha(request: Request, did: uuid.UUID):
+    """O documento do tutor, com o envio por WhatsApp e por e-mail e o link para copiar."""
+    from .app import toast
+    from ..addons.mooduo_petshop import documentos as DC
+
+    env_of, load_context, render = _web()
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        d = env["petshop.documento"].browse([did])
+        if not d:
+            toast(request, "error", "Documento não encontrado nesta empresa.")
+            return RedirectResponse("/petshop/documentos", status_code=303)
+        tutor = env["core.parceiro"].browse([d.parceiro_id]) if d.parceiro_id else None
+        pet = env["svc.ativo"].browse([d.ativo_id]) if d.ativo_id else None
+        ordem = env["svc.ordem"].browse([d.ordem_id]) if d.ordem_id else None
+        link = DC.link_do_tutor(env, d, str(request.base_url))
+        msg = DC.mensagem_tutor(env, d, link["url"])
+        tel, aviso_tel = DC.telefone_whatsapp(tutor)
+        expirado = bool(d.estado == "pendente" and d.expira_em and d.expira_em < DC.clock.now())
+        voltar = _volta_do_documento(d)
+        doc = {"id": d.id, "nome": d.nome, "estado": d.estado, "criado": d.criado_em, "expira": d.expira_em,
+               "assinado": d.assinado_em, "assinado_nome": d.assinado_nome or "", "prova": d.assinatura_hash or "",
+               "texto": d.texto or "", "integro": DC.conferir(d)}
+        pagina = {"tutor": (tutor.nome if tutor else "") or "", "pet": (pet.nome if pet else "") or "",
+                  "ordem": ({"id": ordem.id, "nome": ordem.nome} if ordem else None),
+                  "whatsapp": DC.url_whatsapp(tel, msg["whatsapp"]), "aviso_whatsapp": aviso_tel,
+                  "mailto": DC.url_mailto(msg["email"], msg["assunto"], msg["corpo"]), "email": msg["email"],
+                  "email_direto": DC.email_direto_ligado(env) and link["publico"], "link": link,
+                  "email_direto_ligado": DC.email_direto_ligado(env), "expirado": expirado, "voltar": voltar}
+    return render(request, "petshop_documento.html", ctx, doc=doc, **pagina)
+
+
+@router.post("/petshop/documentos/{did}/enviar-email")
+def documento_enviar_email(request: Request, did: uuid.UUID):
+    """Envia o link ao e-mail do tutor pelo SMTP da empresa (só quando está configurado e ligado)."""
+    from .app import toast
+    from ..addons.mooduo_petshop import documentos as DC
+
+    env_of, load_context, _render = _web()
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            d = env["petshop.documento"].browse([did])
+            if not d:
+                raise ValueError("Documento não encontrado nesta empresa.")
+            destino = DC.enviar_por_email(env, d, str(request.base_url))
+        toast(request, "success", f"Documento enviado para {destino}.")
+    except ValueError as exc:
+        toast(request, "error", str(exc))
+    except Exception:  # noqa: BLE001
+        toast(request, "error", "Não foi possível enviar o e-mail.")
+    return RedirectResponse(f"/petshop/documentos/{did}", status_code=303)
 
 
 @router.get("/petshop/assinar/{cid}/{codigo}", response_class=HTMLResponse)
@@ -209,6 +315,59 @@ async def assinar_enviar(request: Request, cid: uuid.UUID, codigo: str):
             erro = str(exc)
             d = env["petshop.documento"].browse([doc.id])
         return render(request, "petshop_assinar.html", None, **{**_folha(env, cid, d, codigo), "erro": erro})
+
+
+def _resolver_curto(codigo: str):
+    """(empresa, documento) do link curto. Roda sem empresa: a tabela do link não tem RLS."""
+    from .. import db
+    from ..addons.mooduo_petshop import documentos as DC
+
+    with db.init_pool().connection() as conn:
+        return DC.achar_por_codigo_curto(conn, codigo)
+
+
+@router.get("/t/{codigo}", response_class=HTMLResponse)
+def assinar_curto_pagina(request: Request, codigo: str):
+    """Link curto do tutor (/t/<código>): abre o mesmo documento da página de assinatura."""
+    from .app import render
+
+    achou = _resolver_curto(codigo)
+    if not achou:
+        return HTMLResponse("Link inválido.", status_code=404)
+    cid, did = achou
+    with _publica_empresa(cid) as env:
+        d = env["petshop.documento"].browse([did])
+        if not d:
+            return HTMLResponse("Link inválido.", status_code=404)
+        return render(request, "petshop_assinar.html", None,
+                      **_folha(env, cid, d, d.codigo or "", acao=f"/t/{codigo.strip().lower()}"))
+
+
+@router.post("/t/{codigo}", response_class=HTMLResponse)
+async def assinar_curto_enviar(request: Request, codigo: str):
+    from ..addons.mooduo_petshop import documentos as DC
+    from .app import render
+
+    achou = _resolver_curto(codigo)
+    if not achou:
+        return HTMLResponse("Link inválido.", status_code=404)
+    cid, did = achou
+    form = await request.form()
+    ip = request.client.host if request.client else ""
+    agente = request.headers.get("user-agent", "")
+    erro = None
+    with _publica_empresa(cid) as env:
+        doc = env["petshop.documento"].browse([did])
+        if not doc:
+            return HTMLResponse("Link inválido.", status_code=404)
+        try:
+            d = DC.assinar_simples(env, doc, nome=str(form.get("nome") or ""), cpf=str(form.get("cpf") or ""), ip=ip,
+                                   agente=agente, aceito=form.get("aceito") == "on")
+        except ValueError as exc:
+            erro = str(exc)
+            d = env["petshop.documento"].browse([did])
+        return render(request, "petshop_assinar.html", None,
+                      **{**_folha(env, cid, d, d.codigo or "", acao=f"/t/{codigo.strip().lower()}"), "erro": erro})
 
 
 # ---------------------------------------------------------------- avatar padrão do pet (sem foto)
@@ -254,7 +413,8 @@ def _botoes_pet(rec):
         return []
     base = f"/petshop/pets/{rec.id}/registrar"
     return [{"url": base + "/consulta", "label": "Registrar consulta", "method": "post", "primary": True},
-            {"url": base + "/banho", "label": "Registrar banho e tosa", "method": "post"}]
+            {"url": base + "/banho", "label": "Registrar banho e tosa", "method": "post"},
+            {"url": f"/petshop/termos/emitir?pet={rec.id}", "label": "Emitir termo", "method": "get"}]
 
 
 def _dominio_pets(request, env):
@@ -287,11 +447,28 @@ def _ligar_listas() -> None:
     }
 
 
+def _botoes_os_com_termo(anteriores):
+    """Os botões da OS e, no atendimento do pet (consulta, banho e tosa), o "Emitir termo"."""
+    def botoes(rec):
+        out = list(anteriores(rec)) if anteriores else []
+        if rec and rec.id and rec.ativo_id and getattr(rec, "tipo_codigo", "") in ("petshop", "consulta"):
+            out.insert(min(1, len(out)), {"url": f"/petshop/termos/emitir?ordem={rec.id}", "label": "Emitir termo",
+                                          "method": "get"})
+        return out
+
+    botoes._petshop_termo = True
+    return botoes
+
+
 def _ligar_botoes() -> None:
     from .records import CONFIG
 
     if "svc.ativo" in CONFIG:
         CONFIG["svc.ativo"]["flow_buttons"] = _botoes_pet
+    if "svc.ordem" in CONFIG:
+        atual = CONFIG["svc.ordem"].get("flow_buttons")
+        if not getattr(atual, "_petshop_termo", False):
+            CONFIG["svc.ordem"]["flow_buttons"] = _botoes_os_com_termo(atual)
 
 
 _ligar_botoes()

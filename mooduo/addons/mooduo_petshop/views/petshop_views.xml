@@ -56,6 +56,17 @@
                 </list>
               </field>
             </page>
+            <page name="pet_termos" string="Termos e documentos" invisible="tipo_codigo != 'pet' or not id">
+              <p>Termos do pet e dos atendimentos dele. Clique numa linha para enviar ao tutor por WhatsApp ou e-mail. Para emitir um novo, use o botão <b>Emitir termo</b> no topo da ficha.</p>
+              <field name="documento_ids" readonly="1" row_href="/petshop/documentos" nolabel="1">
+                <list>
+                  <field name="nome"/>
+                  <field name="estado" widget="badge"/>
+                  <field name="criado_em"/>
+                  <field name="assinado_em"/>
+                </list>
+              </field>
+            </page>
             <page name="pet_historico" string="Histórico">
               <group name="pet_hist" string="Linha do tempo: atendimentos, banhos e termos" class="o-span">
                 <field name="historico" widget="timeline" readonly="1" nolabel="1"/>
@@ -95,6 +106,19 @@
             <field name="retorno_em"/>
           </group>
         </group>
+      </xpath>
+      <xpath expr="//notebook" position="inside">
+        <page name="termos" string="Termos e documentos" invisible="not id or (tipo_codigo != 'petshop' and tipo_codigo != 'consulta' and ramo != 'petshop')">
+          <p>Termos deste atendimento. Clique numa linha para enviar ao tutor por WhatsApp ou e-mail. Para emitir um novo, use o botão <b>Emitir termo</b> no topo da ficha.</p>
+          <field name="documento_ids" readonly="1" row_href="/petshop/documentos" nolabel="1">
+            <list>
+                  <field name="nome"/>
+                  <field name="estado" widget="badge"/>
+                  <field name="criado_em"/>
+                  <field name="assinado_em"/>
+                </list>
+          </field>
+        </page>
       </xpath>
     </data>
   </view>

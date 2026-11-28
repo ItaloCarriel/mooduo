@@ -1,0 +1,222 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pet shop: telas dos Serviços sem nada de oficina.
+
+     Cada visão abaixo é uma EXTENSÃO com <data ramo="petshop">: só vale para a empresa cujo ramo de serviços
+     (Configurações › Serviços › Tipo de atendimento padrão) é pet shop. Nas empresas de oficina, assistência ou sem
+     ramo ela fica de fora e a tela segue exatamente como era. Aqui o pet shop:
+       · troca os rótulos (Equipamento → Pet, Técnico → Profissional, Defeito → Observações do atendimento…);
+       · tira os campos, colunas, filtros e agrupamentos de veículo, equipamento, placa, laudo e garantia;
+       · ajusta a impressão da OS e as listas de busca.
+     Para o ramo novo (ex.: clínica) copie este arquivo com outro ramo="…". Prioridade 50: roda depois das demais. -->
+<mooduo>
+
+  <!-- ───────────── Ficha do atendimento (OS) ───────────── -->
+  <view id="mooduo_petshop.ordem_form_ramo" model="svc.ordem" type="form" priority="50" inherit="mooduo_service.ordem_form"
+        name="Atendimento do pet: rótulos e abas do pet shop">
+    <data ramo="petshop">
+      <xpath expr="/form" position="attributes"><attribute name="string">Atendimento</attribute></xpath>
+      <xpath expr="//group[@name='cliente']" position="attributes"><attribute name="string">Tutor</attribute></xpath>
+      <xpath expr="//field[@name='parceiro_id']" position="attributes"><attribute name="string">Tutor</attribute></xpath>
+      <xpath expr="//field[@name='funcionario_id']" position="attributes">
+        <attribute name="string">Profissional</attribute>
+        <attribute name="dica">Quem faz o atendimento: banhista, tosador, veterinário.</attribute>
+      </xpath>
+      <xpath expr="//field[@name='tipo']" position="attributes">
+        <attribute name="opcoes">garantia:</attribute>
+      </xpath>
+      <xpath expr="//field[@name='defeito']" position="attributes">
+        <attribute name="string">Observações do atendimento</attribute>
+      </xpath>
+      <xpath expr="//field[@name='previsao_entrega']" position="attributes">
+        <attribute name="string">Previsão de saída</attribute>
+        <attribute name="dica">Sugestão de cinco dias depois da entrada. Dá para ajustar neste atendimento.</attribute>
+      </xpath>
+      <xpath expr="//field[@name='data_entrada']" position="attributes">
+        <attribute name="dica">Data em que o atendimento é criado. Não muda depois.</attribute>
+      </xpath>
+
+      <!-- veículo, equipamento, selo e nota fiscal de conserto não existem no pet shop -->
+      <xpath expr="//page[@name='veiculo']" position="replace"/>
+      <xpath expr="//page[@name='equipamento']" position="replace"/>
+      <xpath expr="//page[@name='selo']" position="replace"/>
+      <xpath expr="//page[@name='nota']" position="replace"/>
+
+      <!-- aba do pet: nome, microchip e atributos da espécie; marca, modelo e ano são de veículo -->
+      <xpath expr="//page[@name='ativo']" position="attributes"><attribute name="string">Pet</attribute></xpath>
+      <xpath expr="//group[@name='at_a']" position="attributes"><attribute name="string">Pet</attribute></xpath>
+      <xpath expr="//field[@name='ativo_id']" position="attributes"><attribute name="string">Pet</attribute></xpath>
+      <xpath expr="//page[@name='ativo']//field[@name='marca']" position="replace"/>
+      <xpath expr="//page[@name='ativo']//field[@name='modelo']" position="replace"/>
+      <xpath expr="//page[@name='ativo']//field[@name='ano']" position="replace"/>
+      <xpath expr="//page[@name='ativo']//field[@name='numero_serie']" position="attributes">
+        <attribute name="string">Microchip / identificação</attribute>
+      </xpath>
+      <xpath expr="//group[@name='at_attr']" position="attributes"><attribute name="string">Atributos do pet</attribute></xpath>
+
+      <!-- serviços e produtos do atendimento -->
+      <xpath expr="//page[@name='orcamento']" position="attributes"><attribute name="string">Serviços e produtos</attribute></xpath>
+      <xpath expr="//field[@name='item_ids']/list/field[@name='tipo']" position="attributes">
+        <attribute name="opcoes">peca:Produto</attribute>
+      </xpath>
+      <xpath expr="//field[@name='item_ids']/list/field[@name='localizacao']" position="replace"/>
+      <xpath expr="//group[@name='produtos_servico']" position="attributes"><attribute name="string">Serviços e produtos</attribute></xpath>
+      <xpath expr="//field[@name='subtotal_peca']" position="attributes"><attribute name="string">Subtotal de produtos</attribute></xpath>
+      <xpath expr="//field[@name='desconto_peca']" position="attributes"><attribute name="string">Desconto de produtos (%)</attribute></xpath>
+      <xpath expr="//field[@name='total_peca']" position="attributes"><attribute name="string">Total de produtos</attribute></xpath>
+      <xpath expr="//field[@name='observacao_pecas']" position="attributes"><attribute name="string">Observação dos produtos</attribute></xpath>
+      <xpath expr="//field[@name='observacao']" position="attributes"><attribute name="string">Descrição dos serviços</attribute></xpath>
+
+      <!-- checklist de veículo e execução mecânica (horas, laudo técnico) não se aplicam -->
+      <xpath expr="//page[@name='execucao']" position="replace"/>
+      <xpath expr="//page[@name='tecnicos']" position="attributes"><attribute name="string">Profissionais</attribute></xpath>
+      <xpath expr="//page[@name='tecnicos']//field[@name='tecnico_id']" position="attributes"><attribute name="string">Profissional</attribute></xpath>
+      <xpath expr="//page[@name='apontamentos']//field[@name='tecnico_id']" position="attributes"><attribute name="string">Profissional</attribute></xpath>
+      <xpath expr="//page[@name='aprovacao']" position="attributes"><attribute name="string">Aprovação do tutor</attribute></xpath>
+    </data>
+  </view>
+
+  <!-- ───────────── Lista, busca e impressão dos atendimentos ───────────── -->
+  <view id="mooduo_petshop.ordem_list_ramo" model="svc.ordem" type="list" priority="50" inherit="mooduo_service.ordem_list"
+        name="Atendimentos do pet: colunas">
+    <data ramo="petshop">
+      <xpath expr="/list" position="attributes"><attribute name="string">Atendimentos</attribute></xpath>
+      <field name="cliente_nome" position="attributes"><attribute name="string">Tutor</attribute></field>
+      <field name="equipamento" position="attributes"><attribute name="string">Pet</attribute></field>
+      <field name="placa" position="replace"/>
+      <field name="funcionario_id" position="attributes"><attribute name="string">Profissional</attribute></field>
+    </data>
+  </view>
+
+  <view id="mooduo_petshop.ordem_search_ramo" model="svc.ordem" type="search" priority="50" inherit="mooduo_service.ordem_search"
+        name="Atendimentos do pet: busca, filtros e agrupamentos">
+    <data ramo="petshop">
+      <xpath expr="/search" position="attributes"><attribute name="string">Tutor, pet ou número do atendimento</attribute></xpath>
+      <field name="cliente_nome" position="attributes"><attribute name="string">Tutor</attribute></field>
+      <field name="numero_serie" position="attributes"><attribute name="string">Microchip</attribute></field>
+      <field name="placa" position="replace"/>
+      <field name="equipamento" position="attributes"><attribute name="string">Pet</attribute></field>
+      <field name="modelo" position="replace"/>
+      <filter name="garantia" position="replace"/>
+      <filter name="pecas" position="attributes"><attribute name="string">Só produtos</attribute></filter>
+      <filter name="group_funcionario" position="attributes"><attribute name="string">Profissional</attribute></filter>
+      <filter name="group_cliente" position="attributes"><attribute name="string">Tutor</attribute></filter>
+    </data>
+  </view>
+
+  <view id="mooduo_petshop.ordem_report_ramo" model="svc.ordem" type="report" priority="50" inherit="mooduo_service.ordem_report"
+        name="Atendimento do pet: impressão e PDF">
+    <data ramo="petshop">
+      <xpath expr="/report" position="attributes"><attribute name="string">Atendimento</attribute></xpath>
+      <xpath expr="//div[@class='page']" position="replace">
+        <div class="page">
+          <h2>Atendimento <field name="nome"/></h2>
+          <p><strong>Tutor</strong> <field name="parceiro_id"/>
+            <span class="r-muted"> · </span><field name="endereco"/></p>
+          <p><strong>Pet</strong> <field name="equipamento"/></p>
+          <p><strong>Entrada</strong> <field name="data_entrada"/>
+            <span class="r-muted"> · Previsão de saída </span><field name="previsao_entrega"/>
+            <span class="r-muted"> · </span><field name="situacao_id"/></p>
+          <p><strong>Profissional</strong> <field name="funcionario_id"/></p>
+          <p><strong>Observações do atendimento</strong> <field name="defeito"/></p>
+          <table class="r-grid">
+            <thead><tr>
+              <th>Código</th><th>Descrição</th>
+              <th class="num">Qtd.</th><th class="num">Valor</th><th class="num">Total</th>
+            </tr></thead>
+            <tbody>
+              <field name="item_ids">
+                <tr>
+                  <td><field name="codigo"/></td>
+                  <td><field name="descricao"/></td>
+                  <td class="num"><field name="quantidade"/></td>
+                  <td class="num"><field name="preco_unitario"/></td>
+                  <td class="num"><field name="subtotal"/></td>
+                </tr>
+              </field>
+            </tbody>
+          </table>
+          <div class="r-totals">
+            <div><span>Serviços</span><span><field name="total_servico"/></span></div>
+            <div><span>Produtos</span><span><field name="total_peca"/></span></div>
+            <div class="r-total-final"><span>Total geral</span><span><field name="total"/></span></div>
+          </div>
+          <p><field name="observacao"/></p>
+        </div>
+      </xpath>
+    </data>
+  </view>
+
+  <!-- ───────────── Pets (ativo do tipo pet): lista e busca ───────────── -->
+  <view id="mooduo_petshop.ativo_list_ramo" model="svc.ativo" type="list" priority="50" inherit="mooduo_service.ativo_list"
+        name="Pets: colunas">
+    <data ramo="petshop">
+      <xpath expr="/list" position="attributes"><attribute name="string">Pets</attribute></xpath>
+      <field name="cliente_id" position="attributes"><attribute name="string">Tutor</attribute></field>
+      <field name="identificador" position="attributes"><attribute name="string">Microchip / identificação</attribute></field>
+      <field name="marca" position="replace"/>
+      <field name="modelo" position="replace"/>
+    </data>
+  </view>
+
+  <view id="mooduo_petshop.ativo_search_ramo" model="svc.ativo" type="search" priority="50" inherit="mooduo_service.ativo_search"
+        name="Pets: busca e agrupamentos">
+    <data ramo="petshop">
+      <xpath expr="/search" position="attributes"><attribute name="string">Buscar pet…</attribute></xpath>
+      <field name="identificador" position="attributes"><attribute name="string">Microchip</attribute></field>
+      <field name="marca" position="replace"/>
+      <field name="modelo" position="replace"/>
+      <filter name="por_tipo" position="attributes"><attribute name="string">Tipo</attribute></filter>
+      <filter name="por_cliente" position="attributes"><attribute name="string">Tutor</attribute></filter>
+    </data>
+  </view>
+
+  <!-- ───────────── Agenda e horas ───────────── -->
+  <view id="mooduo_petshop.agendamento_form_ramo" model="svc.agendamento" type="form" priority="50"
+        inherit="mooduo_service.agendamento_form" name="Agendamento do pet">
+    <data ramo="petshop">
+      <xpath expr="//field[@name='titulo']" position="attributes"><attribute name="placeholder">Nasce do pet e do tutor</attribute></xpath>
+      <xpath expr="//field[@name='tecnico_id']" position="attributes"><attribute name="string">Profissional</attribute></xpath>
+      <xpath expr="//field[@name='cliente_id']" position="attributes"><attribute name="string">Tutor</attribute></xpath>
+      <xpath expr="//field[@name='ativo_id']" position="attributes"><attribute name="string">Pet</attribute></xpath>
+      <xpath expr="//field[@name='ordem_id']" position="attributes"><attribute name="string">Atendimento</attribute></xpath>
+      <xpath expr="//field[@name='titulo']" position="attributes"><attribute name="dica">Vazio: nasce do pet e do tutor.</attribute></xpath>
+    </data>
+  </view>
+  <view id="mooduo_petshop.agendamento_list_ramo" model="svc.agendamento" type="list" priority="50"
+        inherit="mooduo_service.agendamento_list" name="Agendamentos do pet: colunas">
+    <data ramo="petshop">
+      <field name="tecnico_id" position="attributes"><attribute name="string">Profissional</attribute></field>
+    </data>
+  </view>
+  <view id="mooduo_petshop.agendamento_search_ramo" model="svc.agendamento" type="search" priority="50"
+        inherit="mooduo_service.agendamento_search" name="Agendamentos do pet: agrupamentos">
+    <data ramo="petshop">
+      <filter name="por_tecnico" position="attributes"><attribute name="string">Profissional</attribute></filter>
+    </data>
+  </view>
+  <view id="mooduo_petshop.apontamento_list_ramo" model="svc.apontamento" type="list" priority="50"
+        inherit="mooduo_service.apontamento_list" name="Horas do atendimento: colunas">
+    <data ramo="petshop">
+      <field name="tecnico_id" position="attributes"><attribute name="string">Profissional</attribute></field>
+      <field name="ordem_id" position="attributes"><attribute name="string">Atendimento</attribute></field>
+    </data>
+  </view>
+
+  <!-- ───────────── Ficha do cliente: veículo e placa não existem no pet shop ───────────── -->
+  <view id="mooduo_petshop.pessoa_fisica_ramo" model="core.parceiro" type="form" priority="50"
+        inherit="mooduo_clientes.pessoa_fisica_form" name="Tutor (pessoa física): sem veículo nem placa">
+    <data ramo="petshop">
+      <xpath expr="//group[@name='moradia']" position="attributes"><attribute name="string">Moradia</attribute></xpath>
+      <xpath expr="//field[@name='possui_veiculo']" position="replace"/>
+      <xpath expr="//group[@name='mov_veic_a']" position="replace"/>
+      <xpath expr="//field[@name='exigir_placa_venda']" position="replace"/>
+    </data>
+  </view>
+  <view id="mooduo_petshop.pessoa_juridica_ramo" model="core.parceiro" type="form" priority="50"
+        inherit="mooduo_clientes.pessoa_juridica_form" name="Tutor (pessoa jurídica): sem placa">
+    <data ramo="petshop">
+      <xpath expr="//field[@name='exigir_placa_venda']" position="replace"/>
+    </data>
+  </view>
+
+</mooduo>

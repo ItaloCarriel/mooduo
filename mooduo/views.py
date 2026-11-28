@@ -239,12 +239,44 @@ def apply_inheritance(base: ET.Element, ext: ET.Element) -> ET.Element:
     return root
 
 
+def ramo_confere(spec: str | None, ramo: str | None) -> bool:
+    """``ramo="petshop"`` vale só no ramo pet shop; ``ramo="!petshop"`` vale em todos menos nele;
+    ``ramo="oficina,assistencia"`` vale em qualquer um dos dois. Sem ``ramo`` na extensão, vale sempre."""
+    nomes = [t.strip() for t in (spec or "").split(",") if t.strip()]
+    if not nomes:
+        return True
+    atual = (ramo or "").strip()
+    return any((n[1:] != atual) if n.startswith("!") else (n == atual) for n in nomes)
+
+
+def ramo_do_env(env) -> str:
+    """Ramo de serviços da empresa ativa (oficina, assistencia, petshop ou vazio). Sem o módulo Serviços, vazio."""
+    cache = getattr(env, "_ramo_visao", None)
+    if cache is not None and cache[0] == getattr(env, "company_id", None):
+        return cache[1]
+    try:
+        from .addons.mooduo_service.servico import ramo as _ramo
+
+        valor = _ramo(env)
+    except Exception:  # noqa: BLE001 — módulo Serviços ausente ou configuração ainda não carregada: tela como era
+        valor = ""
+    try:
+        env._ramo_visao = (getattr(env, "company_id", None), valor)
+    except AttributeError:
+        pass
+    return valor
+
+
 def resolve(conn, model: str, vtype: str, *, views: list[ViewDef] | None = None,
-            override: ViewDef | None = None, xml_id: str | None = None) -> tuple[ET.Element, ViewDef | None, list[ViewDef]]:
+            override: ViewDef | None = None, xml_id: str | None = None,
+            ramo: str | None = None) -> tuple[ET.Element, ViewDef | None, list[ViewDef]]:
     """Arquitetura final (base + extensões). ``override`` troca/insere uma visão (prévia).
 
     ``xml_id`` escolhe outra visão primária do mesmo modelo (a pessoa jurídica
     não herda a tela da pessoa física).
+
+    ``ramo`` é o ramo de serviços da empresa. Uma extensão cujo ``<data ramo="…">`` não confere com ele fica de
+    fora: assim o pet shop troca rótulos e tira campos de oficina sem mexer na tela das outras empresas.
     """
     views = list(views if views is not None else all_views(conn))
     if override is not None:
@@ -262,7 +294,10 @@ def resolve(conn, model: str, vtype: str, *, views: list[ViewDef] | None = None,
     exts = extensions_of(views, prim.xml_id)
     for e in exts:
         try:
-            root = apply_inheritance(root, parse_arch(e.arch))
+            ext_root = parse_arch(e.arch)
+            if not ramo_confere(ext_root.get("ramo"), ramo):
+                continue
+            root = apply_inheritance(root, ext_root)
         except ViewError:
             if override is not None and e.xml_id == override.xml_id:
                 raise

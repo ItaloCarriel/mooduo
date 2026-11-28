@@ -244,6 +244,55 @@ def field_meta(cls, name: str) -> FieldMeta:
                      company_dependent=f.company_dependent, computed=f.compute is not None, column=f.column)
 
 
+# Cadastros que um ramo de serviços não oferece nas listas de escolha dos formulários: (modelo, ramo) → função
+# (env) → filtro. Ex.: no pet shop o tipo de atendimento não oferece "Oficina" nem "Assistência técnica".
+DOMINIO_OPCOES_RAMO: dict[tuple[str, str], object] = {}
+
+
+def dominio_do_ramo(env, modelo: str):
+    """Filtro extra para as opções de um campo que aponta para ``modelo``, conforme o ramo da empresa (ou TRUE)."""
+    from .. import views as _V
+
+    ramo = _V.ramo_do_env(env)
+    fn = DOMINIO_OPCOES_RAMO.get((modelo, ramo)) if ramo else None
+    return fn(env) if fn else Filter.TRUE
+
+
+def aplicar_opcoes(selection, spec: str | None, atual=None) -> list:
+    """Rótulos das opções de um campo de lista de opções, como a visão do ramo pede.
+
+    ``opcoes="peca:Produto;garantia:"``: ``chave:Rótulo`` troca o rótulo; ``chave:`` (sem rótulo) tira a opção da
+    tela, menos quando é o valor que o registro já tem (o dado antigo não some). As demais opções ficam como estão."""
+    if not selection or not spec:
+        return list(selection or [])
+    novos: dict[str, str] = {}
+    for par in spec.split(";"):
+        chave, _, rotulo = par.partition(":")
+        if chave.strip():
+            novos[chave.strip()] = rotulo.strip()
+    out = []
+    for k, rotulo in selection:
+        if k in novos:
+            if not novos[k] and k != atual:
+                continue
+            out.append((k, novos[k] or rotulo))
+        else:
+            out.append((k, rotulo))
+    return out
+
+
+def meta_da_visao(meta: FieldMeta, el, atual=None) -> FieldMeta:
+    """Ajustes que a própria visão faz no campo: ``dica`` (texto de ajuda) e ``opcoes`` (rótulos da lista de opções)."""
+    if el is None:
+        return meta
+    out = FieldMeta(meta)
+    if el.get("dica") is not None:
+        out["help"] = el.get("dica")
+    if el.get("opcoes") and meta.get("selection"):
+        out["selection"] = aplicar_opcoes(meta["selection"], el.get("opcoes"), atual)
+    return out
+
+
 def image_type(data: bytes) -> str | None:
     """Tipo pela assinatura do arquivo (não pelo nome): PNG, JPEG, WEBP ou GIF."""
     if data[:8] == b"\x89PNG\r\n\x1a\n":
@@ -270,7 +319,11 @@ class ViewHelper:
         return _BADGE_TONE.get(str(value or ""), "muted")
 
     def f(self, name: str) -> FieldMeta:
-        return field_meta(self.cls, name)
+        m = field_meta(self.cls, name)
+        over = getattr(self, "_over", None)
+        if over and name in over:
+            return meta_da_visao(m, over[name], (getattr(self, "values", None) or {}).get(name))
+        return m
 
     def company_label(self, row: dict | None) -> str:
         if not row or not row.get("id"):
@@ -295,6 +348,7 @@ class ViewHelper:
             else:
                 base = Filter.TRUE
             emp = filtro_empresa(f, type(co), (getattr(self, "values", None) or {}).get("company_id"), self.env)
+            extra = Filter.and_(extra, dominio_do_ramo(self.env, f.comodel))
             recs = co.search(Filter.and_(base, extra, emp), limit=300)
             opts = [(r.id, r.display_name) for r in recs]
             cur = (getattr(self, "values", None) or {}).get(name)
@@ -364,6 +418,9 @@ class ViewHelper:
             return txt + (" %" if name.endswith("percentual") or "percentual_" in name or name.startswith("margem")
                           or name.endswith("_aliquota") or name.startswith("aliquota") else "")
         if isinstance(f, F.Selection):
+            over = getattr(self, "_over", None)
+            if over and name in over and over[name].get("opcoes"):
+                return dict(aplicar_opcoes(f.selection, over[name].get("opcoes"), v)).get(v, v)
             return dict(f.selection).get(v, v)
         if isinstance(f, F.Many2one):
             return self.ref_label(f.comodel, v)
@@ -390,6 +447,9 @@ class FormHelper(ViewHelper):
         self.extra: dict = {}  # dados de widgets próprios de um módulo (ex.: a ficha da nota em mooduo_dfe)
         self.values = dict(self.row)
         self.multipart = any(isinstance(cls._fields.get(el.get("name")), F.Binary) for el in root.iter("field"))
+        dentro = nested_fields(root)
+        self._over = {el.get("name"): el for el in root.iter("field")
+                      if el not in dentro and el.get("name") and (el.get("opcoes") or el.get("dica") is not None)}
 
     # expressões
     def hidden(self, el) -> bool:
@@ -639,7 +699,7 @@ class GridHelper:
         return name
 
     def meta(self, c) -> FieldMeta:
-        return field_meta(self.child, c.get("name"))
+        return meta_da_visao(field_meta(self.child, c.get("name")), c)
 
     def options(self, c) -> list[tuple]:
         n = c.get("name")
@@ -732,6 +792,8 @@ class GridHelper:
         if isinstance(f, F.Boolean):
             return "Sim" if v else "Não"
         if isinstance(f, F.Selection):
+            if c.get("opcoes"):
+                return dict(aplicar_opcoes(f.selection, c.get("opcoes"), v)).get(v, v or "")
             return dict(f.selection).get(v, v or "")
         if isinstance(f, F.Many2one):
             return self.R.ref_label(f.comodel, v) if v else ""

@@ -160,6 +160,36 @@ def ramo(env) -> str:
     return v if v in PRESETS_FLUXO else ""
 
 
+# Pet shop: o texto que o sistema escreve (linha do tempo, avisos, mensagens ao tutor) fala em "atendimento", não em "OS".
+_PET_TERMOS = (
+    ("a sua OS", "o seu atendimento"), ("A sua OS", "O seu atendimento"), ("sua OS", "seu atendimento"),
+    ("uma OS", "um atendimento"), ("Uma OS", "Um atendimento"), ("Esta OS", "Este atendimento"), ("Essa OS", "Esse atendimento"), ("esta OS", "este atendimento"),
+    ("essa OS", "esse atendimento"), ("Da OS", "Do atendimento"), ("da OS", "do atendimento"),
+    ("Na OS", "No atendimento"), ("na OS", "no atendimento"), ("Pela OS", "Pelo atendimento"),
+    ("pela OS", "pelo atendimento"), ("à OS", "ao atendimento"), ("A OS", "O atendimento"), ("a OS", "o atendimento"),
+    ("das OS", "dos atendimentos"), ("As OS", "Os atendimentos"), ("as OS", "os atendimentos"),
+    ("Ordem de serviço", "Atendimento"), ("ordem de serviço", "atendimento"),
+)
+_PET_MASCULINO = {"fechada": "fechado", "cancelada": "cancelado", "aberta": "aberto", "reaberta": "reaberto",
+                  "recebida": "recebido", "pronta": "pronto", "enviada": "enviado", "aprovada": "aprovado"}
+
+
+def termos_do_ramo(texto: str, ramo_atual: str) -> str:
+    """No pet shop, "OS" vira "atendimento" nos textos que o sistema gera (o número "OS/2026/…" não muda)."""
+    if ramo_atual != "petshop" or not texto:
+        return texto
+    import re
+
+    t = texto
+    for de, para in _PET_TERMOS:
+        t = re.sub(rf"(?<![\w/]){re.escape(de)}(?![\w/])", para, t)
+    t = re.sub(r"(?<![\w/])OS(?![\w/])", "atendimento", t)
+    if "tendimento" in t:                                  # "atendimento fechada" → "atendimento fechado"
+        t = re.sub(r"\b(" + "|".join(_PET_MASCULINO) + r")\b", lambda m: _PET_MASCULINO[m.group(1)], t)
+    t = t.replace("voltou a aberto", "voltou a ficar aberto")
+    return t[0].upper() + t[1:] if texto[0].isupper() else t
+
+
 def tipo_do_ramo(env):
     """O tipo de atendimento que o ramo da empresa usa por padrão, ou nada."""
     codigo = ramo(env)
@@ -326,6 +356,7 @@ def registrar_evento(env, ordem_id, tipo: str, descricao: str) -> None:
             usuario = linha[0] if linha else None
     except Exception:  # noqa: BLE001 — a linha do tempo nunca derruba a OS
         usuario = None
+    descricao = termos_do_ramo(descricao, ramo(env))
     env["svc.evento"].create({"ordem_id": ordem_id, "quando": clock.now(), "tipo": tipo, "descricao": descricao,
                               "usuario": usuario})
 
@@ -796,8 +827,11 @@ def abrir_checklist(env, ordem):
     garantir_padroes(env)                                  # empresa nova: traz o checklist padrão
     ja = {c.checklist_id for c in env["svc.ordem_check"].search(Filter.eq("ordem_id", ordem.id)) if c.checklist_id}
     novos = []
+    from .checklist_dados import PADRAO_OFICINA
+
+    pet = ramo(env) == "petshop"
     for item in env["svc.checklist"].search(Filter.eq("ativo", True), order="grupo, descricao", limit=500):
-        if item.id in ja:
+        if item.id in ja or (pet and item.descricao in PADRAO_OFICINA):
             continue
         novos.append({"ordem_id": ordem.id, "checklist_id": item.id, "descricao": item.descricao, "grupo": item.grupo})
     if not novos:

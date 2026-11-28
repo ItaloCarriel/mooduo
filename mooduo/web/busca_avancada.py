@@ -109,7 +109,7 @@ def completar_campos(env, spec, model: str) -> None:
     ja = {n for n, _l, _d in spec.campos}
     colunas, rotulos = [], {}
     try:
-        raiz, _v, _e = V.resolve(env.conn, model, "list")
+        raiz, _v, _e = V.resolve(env.conn, model, "list", ramo=V.ramo_do_env(env))
         for el in raiz:
             if el.tag == "field" and el.get("name"):
                 colunas.append(el.get("name"))

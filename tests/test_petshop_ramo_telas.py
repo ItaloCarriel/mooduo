@@ -325,3 +325,11 @@ def test_help_do_tipo_de_pet_e_textos_de_configuracao(conn):
     assert "Técnico" not in busca and "OS" not in busca
     busca_ofi = " | ".join(_textos(_resolve(conn, "svc.apontamento", "search", None, "oficina")))
     assert "Técnico" in busca_ofi and "OS" in busca_ofi
+
+    tipo = {e.get("name"): e for e in _resolve(conn, "svc.tipo", "form", None, "petshop").iter("field")}
+    assert tipo["usa_comissao"].get("string") == "Comissão do profissional"
+    lista = " | ".join(_textos(_resolve(conn, "svc.tipo", "list", None, "petshop")))
+    assert "Exige o pet" in lista and "Aprovação do tutor" in lista
+    assert "Exige o ativo na OS" not in lista
+    lista_ofi = " | ".join(_textos(_resolve(conn, "svc.tipo", "list", None, "oficina")))
+    assert "Exige o ativo na OS" in lista_ofi

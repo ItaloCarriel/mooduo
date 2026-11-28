@@ -266,6 +266,15 @@
         <attribute name="dica">Para receber, o atendimento precisa ter a assinatura.</attribute></field>
       <field name="exige_anexo" position="attributes"><attribute name="dica">Para receber, o atendimento precisa ter ao menos uma foto.</attribute></field>
       <field name="fatura_automatica" position="attributes"><attribute name="dica">Quando o atendimento entra numa situação marcada "Ao concluir", o recebimento é lançado sozinho.</attribute></field>
+      <field name="usa_comissao" position="attributes"><attribute name="string">Comissão do profissional</attribute></field>
+    </data>
+  </view>
+
+  <view id="mooduo_petshop.tipo_list_ramo" model="svc.tipo" type="list" priority="50"
+        inherit="mooduo_service.tipo_list" name="Tipos de atendimento do pet: colunas">
+    <data ramo="petshop">
+      <field name="exige_ativo" position="attributes"><attribute name="string">Exige o pet</attribute></field>
+      <field name="exige_aprovacao" position="attributes"><attribute name="string">Aprovação do tutor</attribute></field>
     </data>
   </view>
 

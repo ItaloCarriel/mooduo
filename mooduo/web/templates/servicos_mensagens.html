@@ -37,7 +37,7 @@
       </footer>
     </article>
     {% else %}
-    <p class="o-muted">Nenhuma mensagem ainda. Elas nascem quando a OS entra numa situação que avisa o cliente e quando você pede a aprovação do orçamento.</p>
+    <p class="o-muted">Nenhuma mensagem ainda. Elas nascem quando {{ 'o atendimento' if pet else 'a OS' }} entra numa situação que avisa {{ 'o tutor' if pet else 'o cliente' }} e quando você pede a aprovação do orçamento.</p>
     {% endfor %}
   </div>
 

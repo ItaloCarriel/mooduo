@@ -31,7 +31,7 @@
       <span id="pdv-conexao" class="pc-conexao" role="status" aria-live="polite">
         <span class="pc-bolinha" aria-hidden="true"></span><span id="pdv-conexao-texto">Sincronizado</span>
       </span>
-      <a class="pc-fechar" id="pdv-btn-fechar" href="/pdv?lista=1" data-spa="off" title="Voltar à lista de caixas (o caixa continua aberto)" aria-label="Voltar à lista de caixas">✕</a>
+      <a class="pc-fechar" id="pdv-btn-fechar" href="/pdv/?lista=1" data-spa="off" title="Voltar à lista de caixas (o caixa continua aberto)" aria-label="Voltar à lista de caixas">✕</a>
     </div>
   </header>
 
@@ -160,7 +160,7 @@
         tmp.innerHTML = r.html.trim();
         var novo = tmp.firstElementChild;
         if (!r.ok || !novo || novo.hasAttribute('data-erro') || !atual) {
-          window.location.href = '/pdv?lista=1';      // caixa fechado ou sessão acabou: volta à lista de caixas
+          window.location.href = '/pdv/?lista=1';      // caixa fechado ou sessão acabou: volta à lista de caixas
           return;
         }
         atual.replaceWith(novo);
@@ -386,7 +386,7 @@
   /* ---------- sair da tela (X do topo e Esc), sem fechar o caixa ----------
      /pdv sozinho reabre a venda deste computador; a lista só aparece com ?lista=1.
      Se a tela veio de window.open, tenta fechar a janela; se o navegador bloquear, cai na lista. */
-  var VOLTA_LISTA = '/pdv?lista=1';
+  var VOLTA_LISTA = '/pdv/?lista=1';
   function vendaEmAndamento() {
     var p = el('pdv-painel');
     return !!(p && parseInt(p.getAttribute('data-itens') || '0', 10) > 0);

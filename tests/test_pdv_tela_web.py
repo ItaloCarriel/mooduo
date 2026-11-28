@@ -66,7 +66,7 @@ def test_tela_do_caixa_tem_cabecalho_identidade_e_atalhos(web_admin, cenario):
     r = web_admin.get(f"/pdv/caixa/{cenario['caixa_id']}")
     assert r.status_code == 200
     for trecho in ('class="pc-topo"', 'pc-tela-cheia', 'id="pdv-btn-tela-cheia"', 'id="pdv-btn-fechar"',
-                   'href="/pdv?lista=1"', "F12 Fechar caixa", "F4 Finalizar", 'id="pdv-btn-consulta"'):
+                   'href="/pdv/?lista=1"', "F12 Fechar caixa", "F4 Finalizar", 'id="pdv-btn-consulta"'):
         assert trecho in r.text, trecho
 
 
@@ -261,12 +261,12 @@ def test_venda_paga_leva_o_cupom_para_impressao_automatica(web_admin, cenario):
 
 
 def test_x_do_topo_volta_a_lista_sem_reabrir_nem_fechar_o_caixa(web_admin, cenario, make_env):
-    """O X do cabeçalho precisa ir a /pdv?lista=1: /pdv sozinho devolve o operador à tela de venda
+    """O X do cabeçalho precisa ir a /pdv/?lista=1: /pdv e /pdv/ sozinhos devolvem o operador à tela de venda
     quando este computador já opera um caixa aberto, e o botão parece não fazer nada."""
     caixa = cenario["caixa_id"]
     html = web_admin.get(f"/pdv/caixa/{caixa}").text
     assert 'id="pdv-btn-fechar"' in html
-    assert 'href="/pdv?lista=1"' in html
+    assert 'href="/pdv/?lista=1"' in html
     assert 'data-spa="off"' in html
     assert "function sairDaTela()" in html
     assert "function fecharJanelaOuLista()" in html
@@ -274,12 +274,14 @@ def test_x_do_topo_volta_a_lista_sem_reabrir_nem_fechar_o_caixa(web_admin, cenar
     assert "Há uma venda em andamento" in html
     assert "Esc Fecha janela" in html
 
-    web_admin.get("/pdv?lista=1")
+    web_admin.get("/pdv/?lista=1")
     web_admin.post("/pdv/terminal/vincular-este", data={"caixa_id": caixa})
     try:
         direto = web_admin.get("/pdv", follow_redirects=False)
         assert direto.status_code == 303 and direto.headers["location"] == f"/pdv/caixa/{caixa}"
-        lista = web_admin.get("/pdv?lista=1", follow_redirects=False)
+        direto_barra = web_admin.get("/pdv/", follow_redirects=False)
+        assert direto_barra.status_code == 303 and direto_barra.headers["location"] == f"/pdv/caixa/{caixa}"
+        lista = web_admin.get("/pdv/?lista=1", follow_redirects=False)
         assert lista.status_code == 200
         assert f"/pdv/caixa/{caixa}" in lista.text
         assert "data-pdv-caixa" not in lista.text

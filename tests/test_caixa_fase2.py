@@ -221,11 +221,10 @@ def test_botao_receber_no_caixa_na_os_e_na_os_do_pet_shop(make_env):
     with make_env("A") as env:
         ordem = _ordem(env)
         labels = [b["label"] for b in servico_web.botoes(env["svc.ordem"].browse([ordem.id]))]
-        assert "Receber no caixa" in labels
+        assert "Receber no caixa" not in labels
         pet = _os_pet(env, _pet(env, "Rex"))
         botoes = servico_web.botoes(env["svc.ordem"].browse([pet.id]))
-        atalho = [b for b in botoes if b["label"] == "Receber no caixa"]
-        assert atalho and atalho[0]["url"] == f"/pdv/controle/os/{pet.id}" and atalho[0]["method"] == "get"
+        assert "Receber no caixa" not in [b["label"] for b in botoes]
 
 
 def test_tela_do_atalho_da_os_sem_caixa_orienta_e_com_caixa_recebe(make_env, conn, companies):

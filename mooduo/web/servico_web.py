@@ -83,29 +83,87 @@ def botoes(rec) -> list[dict]:
     return out
 
 
+
+# Situação curta (petshop_agendado → agendado). Usada só para decidir o que aparece no topo da ficha.
+_PREFIXOS_SIT = ("petshop_", "oficina_", "assistencia_", "consulta_")
+_SIT_INICIO = frozenset({"", "aberta", "agendado", "agendada", "orcamento"})
+_SIT_CHECKLIST = frozenset({
+    "chegou", "atendimento", "em_consulta", "execucao", "peca", "reparo",
+    "diagnostico", "aprovada", "recebido",
+})
+_SIT_PRONTA = frozenset({"pronto", "pronta", "concluida"})
+_SIT_APONTAMENTO = frozenset({
+    "execucao", "reparo", "peca", "atendimento", "em_consulta", "diagnostico",
+})
+_SIT_MEIO = _SIT_CHECKLIST | frozenset({"aguardando", "recusada"})
+
+
+def situacao_curta(rec) -> str:
+    """O código curto da situação atual, sem o prefixo do tipo de atendimento."""
+    if not rec or not rec.situacao_id:
+        return ""
+    sit = rec.env["svc.situacao"].browse([rec.situacao_id])
+    codigo = (sit.codigo or "") if sit else ""
+    for prefixo in _PREFIXOS_SIT:
+        if codigo.startswith(prefixo):
+            return codigo[len(prefixo):]
+    return codigo
+
+
+def _tem_valor(rec) -> bool:
+    try:
+        return (rec.total or 0) > 0
+    except Exception:  # noqa: BLE001 — total ainda não calculado
+        return False
+
+
+def _mostra_receber(rec) -> bool:
+    """Receber só com a OS aberta, valor a receber e na conclusão do fluxo (ou num fluxo sem etapas)."""
+    if rec.estado != "aberta" or not _tem_valor(rec):
+        return False
+    curto = situacao_curta(rec)
+    if curto in _SIT_PRONTA:
+        return True
+    if curto in _SIT_INICIO or curto in _SIT_MEIO:
+        return curto in {"", "aberta"}
+    return True
+
+
 def _botoes_todos(rec) -> list[dict]:
+    """Botões do topo da ficha, só os pertinentes ao estado e à situação.
+
+    Lançar comissão, Receber no caixa, Mensagens, Anexos e assinatura e Crédito saem da ficha
+    (pedido do Italo); as rotas e a lógica dessas ações continuam no sistema.
+    """
     base = f"/servicos/{rec.id}"
-    out = []
+    out: list[dict] = []
+    curto = situacao_curta(rec)
     if rec.estado == "aberta":
-        out.append({"url": base + "/receber", "label": "Receber", "primary": True,
-                    "confirm": "Gera a fatura de cliente e lança o recebimento. Peça e mão de obra vão para contas separadas.",
-                    "confirm_title": "Receber esta OS?"})
+        if _mostra_receber(rec):
+            out.append({"url": base + "/receber", "label": "Receber", "primary": True,
+                        "confirm": "Gera a fatura de cliente e lança o recebimento. Peça e mão de obra vão para contas separadas.",
+                        "confirm_title": "Receber esta OS?"})
         tipo = rec.env["svc.tipo"].browse([rec.tipo_id]) if rec.tipo_id else None
-        if tipo and tipo.exige_aprovacao:
+        if tipo and tipo.exige_aprovacao and curto in (_SIT_INICIO | {"aguardando"}):
             out.append({"url": base + "/aprovacao", "label": "Pedir aprovação"})
-        elif not rec.orcamento_enviado:
+        elif not rec.orcamento_enviado and curto in _SIT_INICIO:
             out.append({"url": base + "/enviar", "label": "Enviar OS"})
-        if tipo and tipo.usa_apontamento:
+        if tipo and tipo.usa_apontamento and curto in _SIT_APONTAMENTO:
             from ..addons.mooduo_service.execucao import em_andamento
 
             if em_andamento(rec.env, rec.id):
                 out.append({"url": base + "/apontamento/parar", "label": "Parar apontamento"})
             else:
                 out.append({"url": base + "/apontamento/iniciar", "label": "Iniciar apontamento"})
-        for destino in destinos(rec.env, rec.situacao_id):
-            out.append({"url": f"{base}/situacao/{destino.id}", "label": f"→ {destino.nome}"})
-        out.append({"url": base + "/checklist", "label": "Abrir checklist"})
-        out.append({"url": base + "/comissao", "label": "Lançar comissão"})
+        dest = list(destinos(rec.env, rec.situacao_id))
+        ja_tem_principal = any(b.get("primary") for b in out)
+        for i, destino in enumerate(dest):
+            item = {"url": f"{base}/situacao/{destino.id}", "label": f"→ {destino.nome}"}
+            if not ja_tem_principal and i == 0:
+                item["primary"] = True
+            out.append(item)
+        if curto in _SIT_CHECKLIST:
+            out.append({"url": base + "/checklist", "label": "Abrir checklist"})
         from mooduo.addons.mooduo_settings.justificativa import pede_justificativa
 
         pede_os = pede_justificativa(rec.env, "servicos.exigir_justificativa")
@@ -126,25 +184,17 @@ def _botoes_todos(rec) -> list[dict]:
                     "confirm_title": "Estornar o recebimento?"})
     elif rec.estado == "cancelada":
         out.append({"url": base + "/reabrir", "label": "Reabrir", "primary": True})
-    if _receber_no_caixa(rec):
-        out.append({"url": f"/pdv/controle/os/{rec.id}", "label": "Receber no caixa", "method": "get"})
     if rec.movimento_id:
-        out.append({"url": f"/financeiro/movimentos/{rec.movimento_id}", "label": "Abrir fatura", "method": "get",
-                    "primary": rec.estado == "fechada"})
-    from ..addons.mooduo_service.mensagens import pendentes
-
-    para_enviar = pendentes(rec.env, rec.id)
-    out.append({"url": base + "/mensagens", "method": "get",
-                "label": f"Mensagens ({para_enviar})" if para_enviar else "Mensagens"})
-    out.append({"url": base + "/anexos", "label": "Anexos e assinatura", "method": "get"})
+        out.append({"url": f"/financeiro/movimentos/{rec.movimento_id}", "label": "Abrir fatura", "method": "get"})
     out.append({"url": base + "/imprimir", "label": "Imprimir", "method": "get"})
-    out.append({"url": base + "/credito", "label": "Crédito", "method": "get"})
     return out
 
 
 def _receber_no_caixa(rec) -> bool:
-    """Atalho "Receber no caixa": com o controle de caixa no ar (PDV instalado), na OS aberta (lança e recebe) ou na
-    OS recebida que ainda tem parcela em aberto."""
+    """Quando o atalho "Receber no caixa" faria sentido (PDV no ar; OS aberta ou recebida com parcela em aberto).
+
+    A ficha da OS não mostra mais esse botão; a rota /pdv/controle/os/{id} e a lógica de recebimento continuam.
+    """
     env = rec.env
     if "fin.caixa" not in env or "fin.parcela" not in env:
         return False

@@ -150,15 +150,30 @@ def test_mensagem_ao_tutor_fala_em_atendimento(monkeypatch):
 
 
 # --------------------------------------------------------------------------- telas de verdade (HTTP) no pet shop
-def _com_ramo(monkeypatch, ramo):
+def _com_ramo(monkeypatch, env, ramo):
+    """As telas usam o ambiente do teste (a transação dele é desfeita no fim).
+
+    Sem isso, o TestClient grava no banco de testes o checklist e os tipos do ramo (garantir_padroes / garantir_tipos)
+    e os testes da oficina, que rodam depois na mesma sessão, deixam de ver assistência técnica e o checklist padrão.
+    """
+    from contextlib import contextmanager
+
     import mooduo.web.app as W
+    from mooduo import views as V
     from mooduo.addons.mooduo_service import mensagens as MS
     from mooduo.addons.mooduo_service import servico as SV
 
     original = W.company_setting
     monkeypatch.setattr(W, "company_setting", lambda ctx, key: ramo if key == "servicos.tipo_padrao" else original(ctx, key))
-    monkeypatch.setattr(SV, "ramo", lambda env: ramo)
-    monkeypatch.setattr(MS, "ramo", lambda env: ramo)
+    monkeypatch.setattr(SV, "ramo", lambda _env: ramo)
+    monkeypatch.setattr(MS, "ramo", lambda _env: ramo)
+    monkeypatch.setattr(V, "ramo_do_env", lambda _env: ramo)
+
+    @contextmanager
+    def mesmo(_ctx, *a, **k):
+        yield env
+
+    monkeypatch.setattr(W, "env_of", mesmo)
     return W
 
 
@@ -172,37 +187,39 @@ ROTAS = ["/servicos", "/servicos/novo", "/servicos?view=kanban", "/servicos/ativ
          "/servicos/relatorios", "/servicos/listas/simples", "/servicos/checklist"]
 
 
-def test_telas_do_pet_shop_sem_termo_de_oficina(monkeypatch):
+def test_telas_do_pet_shop_sem_termo_de_oficina(make_env, monkeypatch):
     from fastapi.testclient import TestClient
 
-    W = _com_ramo(monkeypatch, "petshop")
     problemas = []
-    with TestClient(W.app) as c:
-        c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
-        for rota in ROTAS:
-            r = c.get(rota)
-            if r.status_code != 200:
-                problemas.append(f"{rota}: HTTP {r.status_code}")
-                continue
-            # a empresa do teste tem "Oficina" no nome e há textos de navegação fora do escopo da tela: só o miolo
-            miolo = re.sub(r"(?is)<(nav|header|aside).*?</\1>", " ", r.text)
-            miolo = _texto_visivel(miolo)
-            miolo = re.sub(r"Empresa \w · Oficina[^|<\"]*", " ", miolo)
-            for m in PROIBIDOS.finditer(miolo):
-                if m.group(0).lower() != "os":
-                    problemas.append(f"{rota}: «{miolo[max(0, m.start() - 40):m.end() + 40]}»")
+    with make_env("A") as env:
+        W = _com_ramo(monkeypatch, env, "petshop")
+        with TestClient(W.app) as c:
+            c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
+            for rota in ROTAS:
+                r = c.get(rota)
+                if r.status_code != 200:
+                    problemas.append(f"{rota}: HTTP {r.status_code}")
+                    continue
+                # a empresa do teste tem "Oficina" no nome e há textos de navegação fora do escopo da tela: só o miolo
+                miolo = re.sub(r"(?is)<(nav|header|aside).*?</\1>", " ", r.text)
+                miolo = _texto_visivel(miolo)
+                miolo = re.sub(r"Empresa \w · Oficina[^|<\"]*", " ", miolo)
+                for m in PROIBIDOS.finditer(miolo):
+                    if m.group(0).lower() != "os":
+                        problemas.append(f"{rota}: «{miolo[max(0, m.start() - 40):m.end() + 40]}»")
     assert not problemas, "\n".join(problemas[:20])
 
 
-def test_telas_da_oficina_seguem_com_os_termos(monkeypatch):
+def test_telas_da_oficina_seguem_com_os_termos(make_env, monkeypatch):
     from fastapi.testclient import TestClient
 
-    W = _com_ramo(monkeypatch, "oficina")
-    with TestClient(W.app) as c:
-        c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
-        novo = _texto_visivel(c.get("/servicos/novo").text)
-        assert "Defeito" in novo and "Veículo" in novo and "Tutor" not in novo
-        lista = _texto_visivel(c.get("/servicos").text)
-        assert "Placa" in lista and "Ordens de serviço" in lista
-        rel = _texto_visivel(c.get("/servicos/relatorios").text)
-        assert "Relatórios de serviços" in rel and "atendimentos" not in rel.lower().replace("tipo de atendimento", "")
+    with make_env("A") as env:
+        W = _com_ramo(monkeypatch, env, "oficina")
+        with TestClient(W.app) as c:
+            c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
+            novo = _texto_visivel(c.get("/servicos/novo").text)
+            assert "Defeito" in novo and "Veículo" in novo and "Tutor" not in novo
+            lista = _texto_visivel(c.get("/servicos").text)
+            assert "Placa" in lista and "Ordens de serviço" in lista
+            rel = _texto_visivel(c.get("/servicos/relatorios").text)
+            assert "Relatórios de serviços" in rel and "atendimentos" not in rel.lower().replace("tipo de atendimento", "")

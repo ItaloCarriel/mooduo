@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "_vazio.html" as vz %}
 {% block title %}{{ 'Relatórios de atendimentos' if pet else 'Relatórios de serviços' }}{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="/static/mensagens.css">
@@ -28,7 +29,7 @@
     <table class="o-list">
       <tbody>
       {% for nome, n in d.por_situacao %}<tr><td>{{ nome }}</td><td class="num">{{ n }}</td></tr>
-      {% else %}<tr><td class="o-muted">{{ 'Nenhum atendimento aberto.' if pet else 'Nenhuma OS aberta.' }}</td><td></td></tr>{% endfor %}
+      {% else %}{{ vz.linha(2, 'Nenhum atendimento aberto.' if pet else 'Nenhuma OS aberta.') }}{% endfor %}
       </tbody>
     </table>
   </section>
@@ -41,7 +42,7 @@
       {% for nome, t in d.por_tipo %}
         <tr><td>{{ nome }}</td><td class="num">{{ t.os }}</td><td class="num">{{ t.fechadas }}</td><td class="num">{{ brl(t.faturado) }}</td>
             <td class="num">{{ brl(t.ticket) }}</td><td class="num">{{ t.dias_medios if t.dias_medios is not none else '—' }}</td></tr>
-      {% else %}<tr><td class="o-muted" colspan="6">{{ 'Sem atendimentos no período.' if pet else 'Sem OS no período.' }}</td></tr>{% endfor %}
+      {% else %}{{ vz.linha(6, 'Sem atendimentos no período.' if pet else 'Sem OS no período.') }}{% endfor %}
       </tbody>
     </table>
   </section>

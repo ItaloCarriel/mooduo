@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "_vazio.html" as vz %}
 {% block title %}Computadores do PDV{% endblock %}
 {% block head_extra %}{% include "_pdv_pwa.html" %}{% endblock %}
 {% block content %}
@@ -64,7 +65,7 @@
         </td>
       </tr>
     {% else %}
-      <tr><td colspan="5" class="o-muted">Nenhum computador ainda. Abra o PDV no computador do caixa para ele aparecer aqui.</td></tr>
+      {{ vz.linha(5, 'Nenhum computador ainda.', 'Abra o PDV no computador do caixa para ele aparecer aqui.') }}
     {% endfor %}
     </tbody>
   </table>

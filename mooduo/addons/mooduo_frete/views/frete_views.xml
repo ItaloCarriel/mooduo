@@ -139,7 +139,7 @@
       <field name="uf_fim"/>
       <field name="veiculo_id"/>
       <field name="condutor_id"/>
-      <field name="estado"/>
+      <field name="estado" widget="badge"/>
       <field name="mdfe_situacao"/>
     </list>
   </view>
@@ -318,7 +318,7 @@
       <field name="remetente_id"/>
       <field name="destinatario_id"/>
       <field name="valor_frete"/>
-      <field name="estado"/>
+      <field name="estado" widget="badge"/>
       <field name="cte_situacao"/>
     </list>
   </view>

@@ -663,7 +663,7 @@
       <field name="origem"/>
       <field name="ref"/>
       <field name="valor_total"/>
-      <field name="estado"/>
+      <field name="estado" widget="badge"/>
     </list>
   </view>
   <view id="mooduo_fatura.movimento_search" model="fin.movimento" type="search" priority="10">

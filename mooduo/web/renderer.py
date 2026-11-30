@@ -31,6 +31,10 @@ _BADGE_TONE = {
     "faturado": "ok", "faturada": "ok", "pago": "ok", "paga": "ok", "lancado": "ok",
     "autorizada": "ok", "concluido": "ok", "concluida": "ok",
     "cancelado": "err", "cancelada": "err", "denegada": "err", "erro": "err",
+    # situações das listas de escrituração, MDF-e/CT-e, comanda e agenda
+    "validando": "wait", "gerado": "ok", "invalido": "err",
+    "emitido": "ok", "emitida": "ok", "encerrada": "muted",
+    "fechada": "ok", "agendado": "info", "chegou": "wait", "faltou": "err",
 }
 
 

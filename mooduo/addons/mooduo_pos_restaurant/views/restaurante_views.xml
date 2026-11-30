@@ -265,7 +265,7 @@
       <field name="cliente_nome"/>
       <field name="aberta_em"/>
       <field name="total"/>
-      <field name="estado"/>
+      <field name="estado" widget="badge"/>
     </list>
   </view>
   <view id="mooduo_pos_restaurant.comanda_search" model="rest.comanda" type="search" priority="10">

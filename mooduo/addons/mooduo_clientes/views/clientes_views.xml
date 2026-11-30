@@ -200,7 +200,7 @@
             </group>
           </page>
           <page name="trabalho" string="Trabalho">
-            <group name="trab_credito" string="Análise de crédito">
+            <group name="trab_credito" string="Análise de crédito" collapsible="1" collapsed="1">
               <group name="trab_credito_a">
                 <field name="renda_extra" string="Renda" />
                 <field name="local_trabalho" string="Local" />
@@ -253,7 +253,7 @@
               </group>
             </group>
           </page>
-          <page name="outros" string="Outros">
+          <page name="outros" string="Outras informações">
             <group name="cont_extra">
               <group name="cont_extra_a" string="Contato e venda">
                 <field name="telefone_2" widget="phone" string="WhatsApp" />
@@ -510,7 +510,7 @@
               </group>
             </group>
           </page>
-          <page name="outros" string="Outros">
+          <page name="outros" string="Outras informações">
             <group name="cont_extra">
               <group name="cont_extra_a" string="Contato e venda">
                 <field name="telefone_2" widget="phone" string="WhatsApp" />

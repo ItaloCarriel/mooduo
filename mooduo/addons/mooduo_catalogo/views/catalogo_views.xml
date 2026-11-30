@@ -40,26 +40,14 @@
         </group>
         <notebook>
           <page name="preco" string="Preços">
+            <!-- Padrão de formulário (docs/ui/PADRAO_FORMS.md): aberto só o que a loja usa (atacado e custo);
+                 os blocos recolhidos abrem sozinhos quando o produto já tem algum valor neles. -->
             <group name="preco_main">
-              <group name="preco_precos" string="Outros preços">
+              <group name="preco_margens" string="Atacado">
                 <field name="preco_atacado" />
-                <field name="preco_prazo" />
-                <field name="preco_caixa" />
-                <field name="preco_revendedor" />
-                <field name="desconto_avista_percentual" />
-              </group>
-              <group name="preco_margens" string="Margens">
                 <field name="margem_atacado" />
-                <field name="margem_revenda" />
                 <field name="percentual_atacado" />
                 <field name="quantidade_minima_atacado" />
-              </group>
-            </group>
-            <group name="preco_custo">
-              <group name="preco_compra" string="Compra">
-                <field name="custo_medio_compra" />
-                <field name="valor_compra_anterior" />
-                <field name="icms_st_compra_valor" />
               </group>
               <group name="preco_custos" string="Custo calculado">
                 <field name="custo_varejo" />
@@ -69,8 +57,8 @@
                 </div>
               </group>
             </group>
-            <group name="preco_promo">
-              <group name="preco_promocao" string="Promoção">
+            <group name="preco_promo" string="Promoção" collapsible="1" collapsed="1">
+              <group name="preco_promocao">
                 <field name="em_promocao" />
                 <field name="preco_promocao" />
                 <field name="percentual_promocao" />
@@ -79,6 +67,22 @@
               </group>
               <group name="preco_promocao_info" invisible="not id">
                 <field name="promocao_vigente" />
+              </group>
+            </group>
+            <group name="preco_outros" string="Outros preços" collapsible="1" collapsed="1">
+              <group name="preco_precos">
+                <field name="preco_prazo" />
+                <field name="preco_caixa" />
+                <field name="preco_revendedor" />
+                <field name="margem_revenda" />
+                <field name="desconto_avista_percentual" />
+              </group>
+            </group>
+            <group name="preco_custo" string="Histórico de compra" collapsible="1" collapsed="1">
+              <group name="preco_compra">
+                <field name="custo_medio_compra" />
+                <field name="valor_compra_anterior" />
+                <field name="icms_st_compra_valor" />
               </group>
             </group>
             <group name="preco_percentuais" string="Percentuais de custo" collapsible="1" collapsed="1">
@@ -125,7 +129,7 @@
                 <field name="icms_fecoep_percentual" />
               </group>
             </group>
-            <group name="trib_icms_reducao" string="Redução da base de cálculo do ICMS (CST 20)">
+            <group name="trib_icms_reducao" string="Redução da base de cálculo do ICMS (CST 20)" collapsible="1" collapsed="1">
               <group name="trib_icms_reducao_a">
                 <field name="icms_reducao_base_percentual" />
                 <field name="icms_reducao_base_fundamento" />
@@ -134,7 +138,7 @@
                 <field name="icms_reducao_base_condicao" />
               </group>
             </group>
-            <group name="trib_reforma" string="Reforma tributária (IBS/CBS e Imposto Seletivo)" collapsible="1" collapsed="0">
+            <group name="trib_reforma" string="Reforma tributária (IBS/CBS e Imposto Seletivo)" collapsible="1" collapsed="1">
               <group name="trib_reforma_a" string="Vem do grupo de tributação">
                 <field name="ibs_cbs_cst" />
                 <field name="ibs_cbs_classe_tributaria" />
@@ -374,7 +378,7 @@
               </field>
             </group>
           </page>
-          <page name="outros" string="Outros">
+          <page name="outros" string="Outras informações">
             <group name="cadastro_obs" string="Observação" collapsible="1" collapsed="0">
               <group name="cadastro_obs_a">
                 <field name="observacao" nolabel="1" />

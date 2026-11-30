@@ -67,3 +67,33 @@ def test_os_blocos_raros_recolhidos_e_fora_do_pet_shop(conn):
     pet = _resolver_estrito(conn, "svc.ordem", "mooduo_service.ordem_form", "petshop")
     assert pet.find(".//group[@name='selo']") is None and pet.find(".//group[@name='nota']") is None
     assert pet.find(".//page[@name='outros']//field[@name='etiqueta_ids']") is not None
+
+
+CADASTROS = [
+    ("core.parceiro", "mooduo_core.parceiro_form"),            # pessoa física (herda a ficha do núcleo)
+    ("core.parceiro", "mooduo_clientes.pessoa_juridica_form"),
+    ("core.produto", "mooduo_core.produto_form"),
+    ("svc.ativo", "mooduo_service.ativo_form"),                 # ficha do pet
+]
+
+
+@pytest.mark.parametrize("model,xml_id", CADASTROS)
+@pytest.mark.parametrize("ramo", RAMOS)
+def test_cadastros_extensoes_inteiras_e_outras_informacoes_por_ultimo(conn, model, xml_id, ramo):
+    root = _resolver_estrito(conn, model, xml_id, ramo)
+    assert V.validate_tree(model, "form", root) == []
+    abas = [p for p in root.find(".//notebook").findall("page") if "not id" not in (p.get("invisible") or "")]
+    assert abas[-1].get("string") == "Outras informações"
+
+
+def test_blocos_pouco_usados_ficam_recolhidos(conn):
+    prod = _resolver_estrito(conn, "core.produto", "mooduo_core.produto_form", "")
+    precos = prod.find(".//notebook/page[@name='preco']")
+    assert precos.find("./group[@name='preco_main']/group[@name='preco_margens']/field[@name='preco_atacado']") is not None
+    for nome in ("preco_promo", "preco_outros", "preco_custo"):
+        g = precos.find(f"./group[@name='{nome}']")
+        assert g.get("collapsible") == "1" and g.get("collapsed") == "1", nome
+    for nome in ("trib_reforma", "trib_icms_reducao"):
+        assert prod.find(f".//group[@name='{nome}']").get("collapsed") == "1", nome
+    pf = _resolver_estrito(conn, "core.parceiro", "mooduo_core.parceiro_form", "")
+    assert pf.find(".//group[@name='trab_credito']").get("collapsed") == "1"

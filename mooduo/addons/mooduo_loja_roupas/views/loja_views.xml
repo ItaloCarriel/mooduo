@@ -41,16 +41,18 @@
               </list>
             </field>
           </page>
-          <page name="observacao" string="Observação">
-            <field name="observacao" nolabel="1"/>
+          <page name="outros" string="Outras informações">
+            <group name="outros_g">
+              <group name="empresa" string="Empresa">
+                <field name="company_id" widget="company_label" string="Pertence a"/>
+                <field name="shared" widget="share_toggle" string="Vale para todas as empresas do grupo"/>
+              </group>
+            </group>
+            <group name="notas" string="Observação">
+              <field name="observacao" nolabel="1"/>
+            </group>
           </page>
         </notebook>
-        <group name="empresa_box">
-          <group name="empresa" string="Empresa">
-            <field name="company_id" widget="company_label" string="Pertence a"/>
-            <field name="shared" widget="share_toggle" string="Vale para todas as empresas do grupo"/>
-          </group>
-        </group>
       </sheet>
     </form>
   </view>
@@ -61,6 +63,7 @@
       <filter name="ativos" string="Ativos" domain='[["deleted_at", "vazio", null]]' default="1"/>
       <separator/>
       <filter name="group_categoria" string="Categoria" group_by="categoria_id"/>
+      <filter name="group_ncm" string="NCM" group_by="ncm_id"/>
     </search>
   </view>
 
@@ -110,6 +113,7 @@
       <separator/>
       <filter name="group_modelo" string="Modelo" group_by="modelo_id"/>
       <filter name="group_cor" string="Cor" group_by="cor"/>
+      <filter name="group_tamanho" string="Tamanho" group_by="tamanho"/>
     </search>
   </view>
 </mooduo>

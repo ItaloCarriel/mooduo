@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "_vazio.html" as vz %}
 {% block title %}Estoque das variações{% endblock %}
 {% block content %}
 <div class="o-control-panel" data-control-panel>
@@ -55,11 +56,12 @@
     </tbody>
   </table>
 {% else %}
-  <div class="o-nocontent">
-    <p class="o-nocontent-title">{% if q or f %}Nenhuma variação encontrada.{% else %}Nenhuma variação nesta empresa.{% endif %}</p>
-    <p>{% if q or f %}Tente outra palavra ou veja Todas.{% else %}Abra um modelo e use Gerar variações: elas aparecem aqui com o saldo.{% endif %}</p>
-    {% if not (q or f) %}<a class="o-btn o-btn-primary o-btn-lg" href="/loja-roupas/modelos">Ver modelos</a>{% endif %}
-  </div>
+  {% if q or f %}
+  {{ vz.vazio('Nenhuma variação encontrada.', 'Tente outra palavra ou veja Todas.', app='loja_roupas') }}
+  {% else %}
+  {{ vz.vazio('Nenhuma variação nesta empresa.', 'Abra um modelo e use Gerar variações: elas aparecem aqui com o saldo.',
+              app='loja_roupas', url='/loja-roupas/modelos', botao='Ver modelos') }}
+  {% endif %}
 {% endif %}
 </div>
 {% endblock %}

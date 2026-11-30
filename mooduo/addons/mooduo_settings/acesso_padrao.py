@@ -1,9 +1,13 @@
-"""Grupos de acesso que o Mooduo cria sozinho: um par Usuário/Administrador por aplicativo e os papéis do restaurante.
+"""Grupos de acesso que o Mooduo cria sozinho: um par Usuário/Administrador por aplicativo e os papéis do restaurante e da
+loja de roupas.
 
 * Aplicativo novo ganha o par de grupos; quem já era usuário entra no grupo "Usuário" dele (nada some para ninguém).
 * Usuário criado depois entra nos grupos marcados como padrão (o administrador troca na ficha da pessoa).
 * Restaurante: Garçom, Cozinha, Caixa e Gerente, com permissões por cadastro. Garçom lança pedidos, a Cozinha só mexe no
   andamento dos itens, o Caixa recebe, o Gerente vê e faz tudo. Cada um vê só as telas a que tem acesso.
+* Loja de roupas: Vendedor (vê modelos e variações, histórico dos clientes e relatórios de vendas; não altera cadastro nem
+  estoque) e Estoquista (cadastra modelos, grade e variações e vê o painel de estoque; sem relatório de vendas). Histórico e
+  relatórios não são cadastros: a tela confere o grupo (``mooduo_loja_roupas.acesso.pode_ver_vendas``).
 * O que o administrador ajusta (permissões, regras, grupos de cada pessoa) nunca é refeito: só o que falta é criado.
 """
 
@@ -33,6 +37,15 @@ PAPEIS_RESTAURANTE = {
         **{m: LER for m in MODELOS_RESTAURANTE},
         "rest.comanda": ALTERAR, "rest.comanda_item": ALTERAR, "rest.pagamento": CRIAR}),
     "Gerente": (15, "Vê tudo do restaurante, cancela, estorna e acompanha os números.", {m: TUDO for m in MODELOS_RESTAURANTE}),
+}
+
+
+MODELOS_LOJA_ROUPAS = ["loja.modelo", "loja.grade", "loja.variacao"]
+PAPEIS_LOJA_ROUPAS = {
+    "Vendedor": (11, "Atende o cliente: vê modelos, variações e estoque, o histórico de compras e os relatórios de vendas. "
+                     "Não altera cadastro de modelo nem estoque.", {m: LER for m in MODELOS_LOJA_ROUPAS}),
+    "Estoquista": (12, "Cadastra modelos, grade e variações e acompanha o painel de estoque. Sem relatórios de vendas.", {
+        "loja.modelo": CRIAR, "loja.grade": TUDO, "loja.variacao": CRIAR}),
 }
 
 
@@ -78,6 +91,8 @@ def garantir(conn, apps: list[tuple[str, str]]) -> dict:
                 feitos["grupos"] += 1
             if chave == "restaurante":
                 _restaurante(conn, usuario, admin)
+            elif chave == "loja_roupas":
+                _loja_roupas(conn, usuario, admin)
     return feitos
 
 
@@ -93,6 +108,20 @@ def _restaurante(conn, usuario, admin) -> None:
             _permissoes(conn, gid, tabela)
             if nome == "Gerente":
                 conn.execute("INSERT INTO acesso_grupo_implica (grupo_id, implica_id) VALUES (%s,%s) ON CONFLICT DO NOTHING", (gid, usuario))
+
+
+def _loja_roupas(conn, usuario, admin) -> None:
+    """Como o restaurante: com papéis, as permissões por cadastro passam a existir, então Usuário e Administrador ganham
+    tudo (ninguém perde acesso) e os papéis só o que precisam. O que o administrador já ajustou não é refeito."""
+    pleno = {m: TUDO for m in MODELOS_LOJA_ROUPAS}
+    if not conn.execute("SELECT 1 FROM acesso_permissao WHERE grupo_id = %s LIMIT 1", (usuario,)).fetchone():
+        _permissoes(conn, usuario, pleno)
+    if not conn.execute("SELECT 1 FROM acesso_permissao WHERE grupo_id = %s LIMIT 1", (admin,)).fetchone():
+        _permissoes(conn, admin, pleno)
+    for nome, (nivel, descricao, tabela) in PAPEIS_LOJA_ROUPAS.items():
+        gid, novo = _grupo(conn, "loja_roupas", nome, nivel, descricao)
+        if novo:
+            _permissoes(conn, gid, tabela)
 
 
 def grupos_padrao_para_novo_usuario(conn, user_id) -> None:

@@ -1,8 +1,9 @@
-"""Loja de roupas: telas de Modelos, Variações e o painel de estoque por variação.
+"""Loja de roupas: telas de Modelos, Variações, o painel de estoque, o histórico de compras do cliente e os relatórios.
 
 Modelos e Variações usam as telas genéricas de cadastro (records: lista, formulário, busca com ?f=) com as visões de
 ``mooduo_loja_roupas/views``. O painel é próprio, como o do Estoque: o saldo é conta sobre os movimentos. A regra de
-saldo, de mínimo e de geração das variações fica no serviço do módulo; aqui só se chama.
+saldo, de mínimo e de geração das variações fica no serviço do módulo; aqui só se chama. Histórico e relatórios (Fase C)
+são consultas de ``mooduo_loja_roupas.relatorios`` e só abrem para quem vê as vendas (``acesso.pode_ver_vendas``).
 
 Só existe com o módulo instalado e para empresa do segmento vestuário (guardas de ``carregar_rotas`` no app).
 """
@@ -14,7 +15,9 @@ import uuid
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
+from ..addons.mooduo_loja_roupas import relatorios as REL
 from ..addons.mooduo_loja_roupas import servico as LOJA
+from ..addons.mooduo_loja_roupas.acesso import exigir_vendas
 from ..orm import Filter
 from .records import CONFIG, _aux, bulk_archive, form_create, form_new, form_open, form_save, list_page
 
@@ -24,6 +27,8 @@ BASE = "/loja-roupas"
 MODELOS = BASE + "/modelos"
 VARIACOES = BASE + "/variacoes"
 ESTOQUE = BASE + "/estoque"
+CLIENTES = BASE + "/clientes"
+RELATORIOS = BASE + "/relatorios"
 
 
 def _web():
@@ -171,3 +176,55 @@ def estoque(request: Request, q: str = "", f: str = ""):
                 itens.append(item)
     return render(request, "loja_estoque.html", ctx, itens=itens, alertas=alertas, q=q, f=f, base=ESTOQUE,
                   variacoes_url=VARIACOES)
+
+
+# --------------------------------------------------------------------------- clientes e histórico de compras (Fase C)
+@router.get(CLIENTES, response_class=HTMLResponse)
+def clientes(request: Request, q: str = ""):
+    env_of, load_context, render, _toast, _fe = _web()
+    ctx = load_context(request)
+    itens, empresa = [], ""
+    with env_of(ctx) as env:
+        exigir_vendas(env)
+        if env.company_id:
+            itens = REL.clientes_com_compras(env, q)
+            empresa = REL.nome_da_empresa(env)
+    return render(request, "loja_clientes.html", ctx, itens=itens, q=q, base=CLIENTES, empresa=empresa)
+
+
+@router.get(CLIENTES + "/{pid:uuid}/compras", response_class=HTMLResponse)
+def compras_do_cliente(request: Request, pid: uuid.UUID):
+    env_of, load_context, render, toast, _fe = _web()
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        exigir_vendas(env)
+        try:
+            hist = REL.historico_do_cliente(env, pid)
+            empresa = REL.nome_da_empresa(env)
+        except REL.RelatorioErro as exc:
+            toast(request, "error", str(exc))
+            return RedirectResponse(CLIENTES, status_code=303)
+    return render(request, "loja_cliente_compras.html", ctx, hist=hist, empresa=empresa, clientes_url=CLIENTES,
+                  variacoes_url=VARIACOES)
+
+
+# --------------------------------------------------------------------------- relatórios (Fase C)
+@router.get(RELATORIOS, response_class=HTMLResponse)
+def relatorios(request: Request, inicio: str = "", fim: str = "", modelo: str = ""):
+    env_of, load_context, render, toast, _fe = _web()
+    ctx = load_context(request)
+    modelo_id = _modelo_da_url(request)
+    with env_of(ctx) as env:
+        exigir_vendas(env)
+        if env.company_id is None:
+            toast(request, "error", "Escolha a empresa: as vendas e o estoque são de cada empresa.")
+            return RedirectResponse(MODELOS, status_code=303)
+        try:
+            doc = REL.resumo_vendas(env, inicio, fim, modelo_id)
+        except REL.RelatorioErro as exc:
+            toast(request, "error", str(exc))
+            return RedirectResponse(RELATORIOS, status_code=303)
+        modelos = [{"id": m.id, "nome": m.display_name} for m in env["loja.modelo"].search(Filter.TRUE, limit=2000)]
+        alertas = len(LOJA.variacoes_abaixo_do_minimo(env))
+    return render(request, "loja_relatorios.html", ctx, doc=doc, modelos=modelos, modelo=str(modelo_id or ""),
+                  base=RELATORIOS, estoque_url=ESTOQUE, variacoes_url=VARIACOES, alertas=alertas)

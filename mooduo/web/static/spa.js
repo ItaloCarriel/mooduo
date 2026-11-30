@@ -169,6 +169,8 @@
           var y = modo === "pop" && history.state && history.state.y || 0;
           var alvo = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
           if (alvo && modo !== "pop") alvo.scrollIntoView(); else window.scrollTo(0, y);
+          window.__mooduoNavs = (window.__mooduoNavs || 0) + 1;     // telas trocadas por dentro (usado nos testes)
+          document.dispatchEvent(new CustomEvent("mooduo:tela"));
         });
       };
       // View Transitions: a tela nova entra com fade. Sem suporte ou com "reduzir movimento", troca direto.

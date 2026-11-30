@@ -1,4 +1,5 @@
 {% extends "_fragment.html" if fragment else "base.html" %}
+{% import "_vazio.html" as vz %}
 {% block title %}Item {{ it.n }} · NF-e {{ n.numero }}{% endblock %}
 {% block content %}
 {% macro qtd(v) -%}{% if v is not none %}{{ '{:f}'.format(v.normalize()).replace('.', ',') }}{% endif %}{%- endmacro %}
@@ -66,7 +67,7 @@
       <form method="get" action="/entrada/{{ n.id }}" style="display:flex;gap:6px;margin:0 0 8px"><input type="hidden" name="item" value="{{ it.n }}"><input name="q" value="{{ q }}" placeholder="Procurar produto (nome, código ou barras)" style="flex:1"><button class="o-btn o-btn-secondary" type="submit">Procurar</button></form>
       {% for pid, nome, preco in achados %}
       <form method="post" action="{{ base }}/vincular" style="display:flex;gap:8px;align-items:center;margin:2px 0"><input type="hidden" name="produto_id" value="{{ pid }}"><span style="flex:1">{{ nome }}</span><span class="o-muted">{{ preco|float|brl if preco is not none else '' }}</span><button class="o-btn o-btn-secondary" type="submit">Vincular</button></form>
-      {% else %}{% if q %}<p class="o-muted">Nenhum produto para "{{ q }}".</p>{% endif %}{% endfor %}
+      {% else %}{% if q %}{{ vz.vazio('Nenhum produto para “' ~ q ~ '”.', 'Tente outra palavra.', compacto=True) }}{% endif %}{% endfor %}
       <form method="post" action="{{ base }}/cadastrar" style="margin-top:10px;display:flex;gap:6px;align-items:center">
         <input name="sku" placeholder="Código do novo produto" value="{{ it.codigo_fornecedor }}"><button class="o-btn o-btn-primary" type="submit">Cadastrar produto</button></form>
       {% endif %}

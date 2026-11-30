@@ -75,6 +75,7 @@
       <field name="categoria"/>
       <filter name="do_sistema" string="Do sistema" domain='[["sistema", "=", true]]'/>
       <filter name="meus" string="Criados por mim" domain='[["sistema", "=", false]]'/>
+      <filter name="group_categoria" string="Categoria" group_by="categoria"/>
     </search>
   </view>
 

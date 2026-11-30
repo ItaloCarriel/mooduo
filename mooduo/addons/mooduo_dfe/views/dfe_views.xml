@@ -51,6 +51,10 @@
         <filter name="situacao" string="Situação fiscal" group_by="situacao"/>
         <filter name="manifestacao" string="Manifestação" group_by="manifestacao"/>
       </group>
+      <separator/>
+      <filter name="hoje" string="De hoje" domain='[["data_documento",">=","$hoje"],["data_documento","&lt;","$amanha"]]'/>
+      <filter name="este_mes" string="Este mês" domain='[["data_documento",">=","$inicio_mes"]]'/>
+      <filter name="mes_passado" string="Mês passado" domain='[["data_documento",">=","$inicio_mes_passado"],["data_documento","&lt;","$inicio_mes"]]'/>
     </search>
   </view>
 

@@ -40,6 +40,7 @@
       <field name="nome"/>
       <field name="codigo"/>
       <field name="prefixo"/>
+      <filter name="arquivados" string="Inativas" domain='[["ativo","=",false]]'/>
     </search>
   </view>
 </mooduo>

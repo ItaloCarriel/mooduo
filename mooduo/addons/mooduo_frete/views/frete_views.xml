@@ -157,6 +157,11 @@
       <filter name="group_estado" string="Situação" group_by="estado"/>
       <filter name="group_veiculo" string="Veículo" group_by="veiculo_id"/>
       <filter name="group_condutor" string="Condutor" group_by="condutor_id"/>
+      <separator/>
+      <filter name="hoje" string="De hoje" domain='[["inicio_viagem",">=","$hoje"],["inicio_viagem","&lt;","$amanha"]]'/>
+      <filter name="este_mes" string="Este mês" domain='[["inicio_viagem",">=","$inicio_mes"]]'/>
+      <filter name="mes_passado" string="Mês passado" domain='[["inicio_viagem",">=","$inicio_mes_passado"],["inicio_viagem","&lt;","$inicio_mes"]]'/>
+      <filter name="group_inicio_viagem" string="Início da viagem" group_by="inicio_viagem"/>
     </search>
   </view>
 
@@ -215,6 +220,8 @@
       <filter name="reboque" string="Reboques" domain='[["tipo","=","reboque"]]'/>
       <filter name="terceiros" string="De terceiros" domain='[["proprio","=",false]]'/>
       <filter name="arquivados" string="Inativos" domain='[["ativo","=",false]]'/>
+      <filter name="group_tipo" string="Tipo" group_by="tipo"/>
+      <filter name="group_uf" string="UF" group_by="uf"/>
     </search>
   </view>
 
@@ -323,6 +330,9 @@
       <filter name="emitido" string="CT-e emitido" domain='[["estado","=","emitido"]]'/>
       <separator/>
       <filter name="group_estado" string="Situação" group_by="estado"/>
+      <separator/>
+      <filter name="cancelado" string="Cancelados" domain='[["estado","=","cancelado"]]'/>
+      <filter name="group_tomador" string="Tomador" group_by="tomador"/>
     </search>
   </view>
 </mooduo>

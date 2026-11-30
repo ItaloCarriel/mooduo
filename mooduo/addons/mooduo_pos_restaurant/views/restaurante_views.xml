@@ -156,6 +156,12 @@
       <field name="categoria_id"/>
       <filter name="indisponiveis" string="Indisponíveis" domain='[["disponivel","=",false]]'/>
       <filter name="arquivados" string="Inativos" domain='[["ativo","=",false]]'/>
+      <separator/>
+      <filter name="estacao_cozinha" string="Cozinha" domain='[["estacao","=","cozinha"]]'/>
+      <filter name="estacao_bar" string="Bar" domain='[["estacao","=","bar"]]'/>
+      <filter name="estacao_sobremesa" string="Sobremesa" domain='[["estacao","=","sobremesa"]]'/>
+      <filter name="group_categoria_id" string="Categoria" group_by="categoria_id"/>
+      <filter name="group_estacao" string="Estação" group_by="estacao"/>
     </search>
   </view>
 
@@ -180,6 +186,7 @@
   <view id="mooduo_pos_restaurant.area_search" model="rest.area" type="search" priority="10">
     <search string="Buscar área…">
       <field name="nome"/>
+      <filter name="arquivados" string="Inativas" domain='[["ativo","=",false]]'/>
     </search>
   </view>
   <view id="mooduo_pos_restaurant.mesa_form" model="rest.mesa" type="form" priority="10">
@@ -209,6 +216,7 @@
     <search string="Buscar mesa…">
       <field name="nome"/>
       <filter name="arquivados" string="Inativas" domain='[["ativo","=",false]]'/>
+      <filter name="group_area_id" string="Área" group_by="area_id"/>
     </search>
   </view>
 
@@ -266,6 +274,20 @@
       <field name="cliente_nome"/>
       <field name="mesa_id"/>
       <filter name="abertas" string="Abertas" domain='[["estado","=","aberta"]]' default="1"/>
+      <separator/>
+      <filter name="fechadas" string="Fechadas" domain='[["estado","=","fechada"]]'/>
+      <filter name="canceladas" string="Canceladas" domain='[["estado","=","cancelada"]]'/>
+      <separator/>
+      <filter name="tipo_salao" string="Salão" domain='[["tipo","=","salao"]]'/>
+      <filter name="tipo_retirada" string="Retirada" domain='[["tipo","=","retirada"]]'/>
+      <filter name="tipo_delivery" string="Delivery" domain='[["tipo","=","delivery"]]'/>
+      <separator/>
+      <filter name="hoje" string="De hoje" domain='[["aberta_em",">=","$hoje"],["aberta_em","&lt;","$amanha"]]'/>
+      <filter name="este_mes" string="Este mês" domain='[["aberta_em",">=","$inicio_mes"]]'/>
+      <filter name="mes_passado" string="Mês passado" domain='[["aberta_em",">=","$inicio_mes_passado"],["aberta_em","&lt;","$inicio_mes"]]'/>
+      <filter name="group_estado" string="Situação" group_by="estado"/>
+      <filter name="group_tipo" string="Tipo" group_by="tipo"/>
+      <filter name="group_mesa_id" string="Mesa" group_by="mesa_id"/>
     </search>
   </view>
 </mooduo>

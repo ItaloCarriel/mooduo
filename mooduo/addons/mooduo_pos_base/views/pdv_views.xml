@@ -73,6 +73,8 @@
       <filter name="tipo_recebimento" string="Recebimento" domain='[["tipo","=","recebimento"]]'/>
       <filter name="tipo_comandas" string="Comandas" domain='[["tipo","=","comandas"]]'/>
       <filter name="arquivados" string="Inativos" domain='[["ativo","=",false]]'/>
+      <filter name="group_tipo" string="Tipo" group_by="tipo"/>
+      <filter name="group_ponto_estoque_id" string="Ponto de estoque" group_by="ponto_estoque_id"/>
     </search>
   </view>
 </mooduo>

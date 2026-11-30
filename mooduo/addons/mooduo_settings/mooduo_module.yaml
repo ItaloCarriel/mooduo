@@ -19,8 +19,9 @@ models:
   - acesso.grupo
   - acesso.permissao
   - acesso.regra
+  - settings.justificativa
 multi_company:
-  transactional_models: [settings.sequencia, pgto.forma, pgto.condicao, pgto.condicao_linha]
+  transactional_models: [settings.sequencia, pgto.forma, pgto.condicao, pgto.condicao_linha, settings.justificativa]
   shared_models_allowed: [settings.value]   # company_id NULL = vale para todas as empresas
   company_field: company_id
 sync:

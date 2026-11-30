@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<mooduo>
+  <view id="mooduo_escrituracao.empresa_form" model="core.company" type="form" priority="22"
+        inherit="mooduo_fiscal_br.empresa_form" name="Empresa com escrituração">
+    <xpath expr="//page[@name='fiscal']/group[@name='fiscal_main']" position="inside">
+      <group name="escrituracao" string="Escrituração">
+        <field name="escrituracao_obrigada_icms"/>
+        <field name="escrituracao_obrigada_contrib"/>
+        <field name="escrituracao_perfil"/>
+        <field name="escrituracao_atividade"/>
+        <field name="escrituracao_ind_apro_cred"/>
+        <field name="escrituracao_incluir_ibs"/>
+        <field name="escrituracao_dia_fechamento"/>
+      </group>
+    </xpath>
+  </view>
+</mooduo>

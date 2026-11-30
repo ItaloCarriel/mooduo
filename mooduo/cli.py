@@ -52,24 +52,29 @@ def migrate() -> list[str]:
 def logs_cmd(a) -> int:
     import json
 
-    from .applog import file_entries, format_text, parse_since, recent_errors
+    from .applog import file_entries, format_text, parse_since, pending_summary, recent_errors
 
     try:
-        since = parse_since(a.since)
+        since = parse_since("tudo" if getattr(a, "pendentes", False) else a.since)
     except ValueError as exc:
         print(exc, file=sys.stderr)
         return 2
     errs: list = []
+    pendentes: dict | None = None
     db_error = None
     try:
         with db.connect(settings) as conn:
-            errs = recent_errors(conn, since, situacao=None if a.todas else "nova", nivel=a.nivel, origem=a.origem,
+            situacao = None if (a.todas or a.situacao == "todas") else a.situacao   # padrão: só as novas (pendentes)
+            errs = recent_errors(conn, since, situacao=situacao, nivel=a.nivel, origem=a.origem,
                                  limit=a.limite)
+            pendentes = pending_summary(conn, since)
     except Exception as exc:  # noqa: BLE001 — banco fora do ar: ainda dá para ler os arquivos
         db_error = f"{type(exc).__name__}: {exc}"
     lines = file_entries(since, min_level=a.nivel_arquivo) if (a.arquivos or db_error) else []
     if a.json:
         out = {"desde": since.isoformat(timespec="seconds"), "erros": errs}
+        if pendentes is not None:
+            out["pendentes"] = pendentes
         if a.arquivos or db_error:
             out["linhas"] = lines
         if db_error:
@@ -79,7 +84,53 @@ def logs_cmd(a) -> int:
         if db_error:
             print(f"(banco indisponível: {db_error}; mostrando só os arquivos)")
         print(f"desde {since.isoformat(timespec='seconds')}")
+        if pendentes and pendentes["novas_fora_da_janela"]:
+            print(f"atenção: {pendentes['novas_total']} erro(s) novo(s) pendente(s) no total; "
+                  f"{pendentes['novas_fora_da_janela']} fora desta janela (use --pendentes para ver todos)")
         print(format_text(errs, lines))
+    return 0
+
+
+def apurar_cmd(a) -> int:
+    """Apura o mês em todas as empresas deste nó (idempotente: rodar de novo não duplica)."""
+    from .addons.mooduo_sync.models import node_company_ids
+    from .modules.installer import import_models
+
+    try:
+        ano, mes = (int(x) for x in a.mes.split("-"))
+    except ValueError:
+        print("--mes inválido: use AAAA-MM, ex.: 2026-11", file=sys.stderr)
+        return 2
+    with db.connect(settings) as conn:
+        from .modules.installer import instalados
+
+        from .modules.manifest import load_manifests, resolve_order
+
+        # na ordem de dependência: o catálogo estende core.produto, que precisa estar registrado antes
+        manifests = load_manifests(settings.addons_path)
+        import_models(resolve_order(manifests, sorted(m for m in instalados(conn) if m in manifests)))
+        from .addons.mooduo_financeiro.apuracao import apurar_mes
+
+        for cid in node_company_ids(conn):
+            with db.env_transaction(conn, user_id=None, company_id=cid, company_ids=[cid]) as env:
+                for r in apurar_mes(env, ano, mes, das_real=a.das_real):
+                    if r["compensado"] or r["guia"]:
+                        print(f"{cid} {r['imposto']}: compensado {r['compensado']} · guia {r['guia']}")
+    return 0
+
+
+def modulos_segmento_cmd(a) -> int:
+    from .addons.mooduo_core import segmentos as S
+
+    with db.connect(settings) as conn:
+        planos = S.backfill(conn, aplicar=a.aplicar)
+    for pl in planos:
+        if pl["ja_configurada"]:
+            print(f"{pl['empresa']}: já configurada (ramo {pl['ramo']}), nada muda")
+            continue
+        print(f"{pl['empresa']}: ramo {pl['ramo']} · liga {S.rotulos(pl['ligar']) or '-'}"
+              f" · mantém por uso {S.rotulos(pl['por_uso']) or '-'} · desliga {S.rotulos(pl['desligar']) or '-'}")
+    print("gravado" if a.aplicar else "só o plano: rode com --aplicar para gravar")
     return 0
 
 
@@ -93,10 +144,19 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("relay", help="envia um lote da outbox para a nuvem")
     sub.add_parser("cron", help="roda as ações programadas vencidas e as regras de automação por tempo")
     sub.add_parser("dfe", help="busca na SEFAZ as NF-e/CT-e recebidas (empresas com certificado configurado)")
+    ap = sub.add_parser("apurar-impostos", help="apuração mensal: compensa créditos e gera as guias de imposto a pagar")
+    ap.add_argument("--mes", required=True, help="competência AAAA-MM, ex.: 2026-11")
+    ap.add_argument("--das-real", default=None, help="Simples: valor do DAS calculado no PGDAS, para acertar o estimado")
+    ms = sub.add_parser("modulos-segmento", help="liga os módulos de cada empresa pelo ramo dela (backfill), sem desligar o que tem dados")
+    ms.add_argument("--aplicar", action="store_true", help="grava (sem isto só mostra o plano)")
     lg = sub.add_parser("logs", help="erros recentes (tabela mooduo_log_erro e arquivos em logs/)")
     lg.add_argument("--since", default="6h", help="6h, 30m, 2d, 1w ou 2026-11-17T08:00 (padrão 6h)")
     lg.add_argument("--json", action="store_true", help="saída em JSON")
-    lg.add_argument("--todas", action="store_true", help="inclui os já marcados como corrigidos")
+    lg.add_argument("--pendentes", action="store_true",
+                    help="toda a fila de Novos, sem janela de tempo (= --since tudo; o que a tela mostra)")
+    lg.add_argument("--todas", action="store_true", help="inclui corrigidos e ignorados (= --situacao todas)")
+    lg.add_argument("--situacao", choices=["nova", "corrigida", "ignorado", "todas"], default="nova",
+                    help="nova = pendente de revisão (padrão); ignorado não é pendente")
     lg.add_argument("--nivel", choices=["error", "warning"], help="só erros ou só avisos")
     lg.add_argument("--origem", choices=["server", "client", "relay", "cloud"])
     lg.add_argument("--arquivos", action="store_true", help="inclui as linhas WARNING+ dos arquivos de log")
@@ -142,6 +202,10 @@ def main(argv: list[str] | None = None) -> int:
         with db.connect(settings) as conn:
             resumos = executar(conn)
         print(chr(10).join(str(r) for r in resumos) or "nenhuma empresa com certificado configurado")
+    elif a.cmd == "apurar-impostos":
+        return apurar_cmd(a)
+    elif a.cmd == "modulos-segmento":
+        return modulos_segmento_cmd(a)
     elif a.cmd == "serve":
         import uvicorn
 

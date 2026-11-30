@@ -200,13 +200,16 @@ def nota(request: Request, nid: uuid.UUID):
         conf = env["entrada.conferencia"].search(Filter.eq("nota_id", n.id), limit=1)
         conf_d = dict(conf._records[0]) if conf else None
         conf_itens = C.itens(env, conf) if conf else []
-        parcelas = [dict(p._records[0]) for p in env["entrada.parcela"].search(Filter.eq("chave", n.chave), order="numero")]
+        parcelas = [dict(p._records[0]) for p in env["entrada.parcela"].search(Filter.eq("nota_id", n.id), order="vencimento, numero")]
         sem_produto = sum(1 for i in itens if not i["produto_id"])
         ctes = I.ctes_da_nota(env, n)
         _emp = env["core.company"].browse([env.company_id]) if env.company_id else None
         uf_empresa = getattr(_emp, "uf", "") or ""
         aliq_interna = I._aliquota_interna(env, uf_empresa)
         regime_empresa = dict(REGIMES_ROTULO).get(getattr(_emp, "regime_tributario", ""), "")
+        from mooduo.addons.mooduo_settings.justificativa import pede_justificativa
+
+        exige_justificativa = pede_justificativa(env, "entrada.exigir_justificativa", "financeiro.exigir_justificativa")
     item_auto = None
     if (request.query_params.get("item") or "").isdigit():
         item_auto = f"/entrada/{nid}/item/{int(request.query_params['item'])}"
@@ -218,7 +221,8 @@ def nota(request: Request, nid: uuid.UUID):
                   conf=conf_d, conf_itens=conf_itens, parcelas=parcelas, sem_produto=sem_produto, item_auto=item_auto,
                   rotulo_estado=ROTULO_ESTADO, tom=TONS.get(dados["estado"], "muted"), tons_conf=TONS_CONF,
                   rotulo_conf=dict(ESTADOS_CONFERENCIA), plural=plural, ctes=ctes, rel_r=_RelMeta(), historico=_historico(dados, ctes), conferencia_ativa=I.conferencia_habilitada(env),
-                  uf_empresa=uf_empresa, aliq_interna=aliq_interna, regime_empresa=regime_empresa)
+                  uf_empresa=uf_empresa, aliq_interna=aliq_interna, regime_empresa=regime_empresa,
+                  exige_justificativa=exige_justificativa)
 
 
 @router.post("/entrada/{nid}/frete-cte")
@@ -246,11 +250,14 @@ async def opcoes(request: Request, nid: uuid.UUID):
     # saíram da tela (CFOP, natureza, ponto de estoque, conta a pagar) não são apagados
     vals = {k: txt(k) for k in ("cfop_entrada", "natureza_entrada", "tipo_nota", "forma_pgto_sped", "responsavel", "tipo_conta",
                                 "grupo_despesa", "subgrupo_despesa", "data_entrega") if k in f}
-    if f.get("ponto_id"):
-        vals["ponto_id"] = uuid.UUID(f["ponto_id"])
-    if "responsavel_id" in f:
-        vals["responsavel_id"] = uuid.UUID(f["responsavel_id"]) if f.get("responsavel_id") else None
-        vals.pop("responsavel", None)
+    try:
+        if f.get("ponto_id"):
+            vals["ponto_id"] = uuid.UUID(f["ponto_id"])
+        if "responsavel_id" in f:
+            vals["responsavel_id"] = uuid.UUID(f["responsavel_id"]) if f.get("responsavel_id") else None
+            vals.pop("responsavel", None)
+    except ValueError:                                    # identificador torto no formulário: erro claro, não 500
+        return _erro(request, I.EntradaErro("Escolha o ponto de estoque e o responsável na lista."), f"/entrada/{nid}")
     if f.get("_completo"):
         vals.update({
             "rateio_frete_modo": f.get("rateio_frete_modo") or "valor", "rateio_frete": _dec(f.get("rateio_frete"), Decimal("0")),
@@ -285,11 +292,13 @@ def confirmar(request: Request, nid: uuid.UUID):
 
 
 @router.post("/entrada/{nid}/estornar")
-def estornar(request: Request, nid: uuid.UUID):
+async def estornar(request: Request, nid: uuid.UUID):
     ctx = load_context(request)
+    form = await request.form()
+    texto = str(form.get("justificativa") or "")
     try:
         with env_of(ctx) as env:
-            I.estornar(env, _nota_ou_none(env, nid))
+            I.estornar(env, _nota_ou_none(env, nid), justificativa=texto)
         toast(request, "success", "Entrada estornada: o estoque voltou, as parcelas abertas foram canceladas e a chave está liberada.")
     except Exception as exc:  # noqa: BLE001
         return _erro(request, exc, f"/entrada/{nid}")
@@ -323,6 +332,21 @@ def produtos_cadastrar_todos(request: Request, nid: uuid.UUID):
         if r["erros"]:
             msg += " Com problema: " + " ".join(r["erros"])
         toast(request, "error" if r["erros"] else "success", msg)
+    except Exception as exc:  # noqa: BLE001
+        return _erro(request, exc, f"/entrada/{nid}")
+    return _voltar(request, f"/entrada/{nid}")
+
+
+@router.post("/entrada/{nid}/precos/formar-todos")
+def precos_formar_todos(request: Request, nid: uuid.UUID):
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            r = I.formar_precos_todos(env, _nota_ou_none(env, nid))
+        msg = plural(r["formados"], "preço formado", "preços formados") + " pela margem padrão da empresa."
+        if r["pulados"]:
+            msg += f" {r['pulados']} item(ns) sem produto ou sem custo ficaram de fora."
+        toast(request, "success", msg)
     except Exception as exc:  # noqa: BLE001
         return _erro(request, exc, f"/entrada/{nid}")
     return _voltar(request, f"/entrada/{nid}")
@@ -536,6 +560,7 @@ def parcelas(request: Request):
         rows = [dict(p._records[0]) for p in env["entrada.parcela"].search(Filter.TRUE, limit=5000)]
         nomes = {p.id: p.display_name for p in env["core.parceiro"].browse(list({r["fornecedor_id"] for r in rows if r["fornecedor_id"]}))}
     estados = {"aberta": "Aberta", "paga": "Paga", "cancelada": "Cancelada"}
+    from .app import fmt_dt
     busca = Busca(request, rows, textos=lambda r: f"{r['chave']} {r['numero']} {nomes.get(r['fornecedor_id'], '')}",
                   filtros=[(f"s_{k}", "Situação", v, (lambda r, k=k: r["situacao"] == k)) for k, v in estados.items()],
                   grupos=[("fornecedor", "Fornecedor", lambda r: nomes.get(r["fornecedor_id"])), ("situacao", "Situação", lambda r: estados[r["situacao"]])])
@@ -543,7 +568,7 @@ def parcelas(request: Request):
     def linha(r):
         v = f"R$ {Decimal(r['valor']):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
         return {"href": f"/entrada/{r['nota_id']}" if r["nota_id"] else "#", "muted": r["situacao"] == "cancelada",
-                "cells": [str(r["vencimento"] or ""), r["numero"], nomes.get(r["fornecedor_id"], ""), v, r["grupo_despesa"],
+                "cells": [fmt_dt(r["vencimento"]) if r["vencimento"] else "", r["numero"], nomes.get(r["fornecedor_id"], ""), v, r["grupo_despesa"],
                           {"text": estados[r["situacao"]], "badge": {"aberta": "wait", "paga": "ok", "cancelada": "muted"}[r["situacao"]]}, r["chave"]]}
     return render(request, "studio_list.html", ctx, title="Contas a pagar", base_url="/entrada/parcelas/lista",
                   new_url="/dfe?aba=nfe", new_label="Dar entrada",

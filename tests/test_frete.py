@@ -3,11 +3,11 @@ ambiente), com SEFAZ simulada. Empresa A é ajustada para Porto Velho/RO dentro 
 
 from __future__ import annotations
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import datetime as dt
 from decimal import Decimal as D
 
 import pytest
-from lxml import etree
 
 from mooduo.addons.mooduo_fiscal_br import servico as FS
 from mooduo.addons.mooduo_fiscal_br.emissor.mdfe import builder as B
@@ -123,7 +123,7 @@ def test_veiculo_de_terceiro_exige_proprietario_e_rntrc(make_env):
 
 
 def test_documento_do_fiscal_preenche_chave_valor_peso_e_municipio(make_env):
-    xml = (f'<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe"><NFe><infNFe><dest><enderDest><cMun>1200401</cMun>'
+    xml = ('<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe"><NFe><infNFe><dest><enderDest><cMun>1200401</cMun>'
            '<xMun>Rio Branco</xMun></enderDest></dest><total><ICMSTot><vNF>321.50</vNF></ICMSTot></total>'
            '<transp><vol><pesoB>10.5</pesoB></vol><vol><pesoB>4.5</pesoB></vol></transp></infNFe></NFe></nfeProc>')
     with make_env("A") as env:
@@ -228,13 +228,56 @@ def test_botoes_da_viagem_por_situacao(make_env):
         assert [b["label"] for b in r] == ["Encerrar viagem", "Cancelar MDF-e", "Ver no Fiscal"]
 
 
+def test_viagem_autorizada_tem_botao_de_imprimir_o_damdfe(make_env):
+    import mooduo.web.app  # noqa: F401  (carrega o app antes das telas, como na execução real)
+    from mooduo.web.frete_web import botoes
+
+    with make_env("A") as env:
+        v, _ = preparar(env)
+        env.conn.execute("UPDATE frete_viagem SET estado='emitida', mdfe_chave=%s WHERE id=%s", (CH_NFE, v.id))
+        assert "Imprimir DAMDFE" not in [b["label"] for b in botoes(env["frete.viagem"].browse([v.id]))]   # sem documento autorizado
+        em = env["fiscal.emitido"].create({"documento": "mdfe", "chave": CH_NFE, "ambiente": 2, "serie": 1, "numero": 1,
+                                           "situacao": "autorizada", "xml_autorizado": "<mdfeProc/>"})
+        r = botoes(env["frete.viagem"].browse([v.id]))
+        imprimir = [b for b in r if b["label"] == "Imprimir DAMDFE"]
+        assert imprimir and imprimir[0]["url"] == f"/fiscal/{em.id}/danfe"
+
+
+def test_municipio_de_descarga_e_escolhido_na_lista_de_cidades(make_env):
+    with make_env("A") as env:
+        v, _ = preparar(env)
+        rb = env["clientes.cidade"].search(Filter.eq("codigo_ibge", "1200401"), limit=1)
+        assert rb                                                              # a lista de cidades traz Rio Branco
+        d1 = env["frete.viagem_doc"].create({"viagem_id": v.id, "chave": "8" * 44, "cidade_id": rb.id})
+        assert (d1.cod_municipio, d1.uf, d1.municipio) == ("1200401", "AC", rb.nome)   # código, UF e nome saem da cidade
+        xml = ('<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe"><NFe><infNFe><dest><enderDest><cMun>1200401</cMun>'
+               '<xMun>Rio Branco</xMun></enderDest></dest></infNFe></NFe></nfeProc>')
+        em = env["fiscal.emitido"].create({"documento": "nfe", "chave": CH_NFE, "ambiente": 2, "situacao": "autorizada",
+                                           "xml_autorizado": xml})
+        d2 = env["frete.viagem_doc"].create({"viagem_id": v.id, "emitido_id": em.id})
+        assert d2.cidade_id == rb.id and d2.uf == "AC"                         # documento autorizado: a cidade já vem escolhida
+        d3 = env["frete.viagem_doc"].create({"viagem_id": v.id, "chave": "7" * 44, "cod_municipio": "1100205"})
+        assert env["clientes.cidade"].browse([d3.cidade_id]).codigo_ibge == "1100205"
+
+
+def test_placa_incompleta_e_recusada_no_cadastro_e_antes_do_mdfe(make_env):
+    with make_env("A") as env:
+        with pytest.raises(ValueError, match="Placa inválida: M"):
+            env["frete.veiculo"].create({"placa": "m", "tipo": "tracao", "tara": 7000})
+        v, _ = preparar(env)
+        env.conn.execute("UPDATE frete_veiculo SET placa='M' WHERE id=%s", (env["frete.viagem"].browse([v.id]).veiculo_id,))   # cadastro antigo
+        with pytest.raises(FR.FreteErro, match="placa do veículo cadastrado está incompleta"):
+            FR.montar_mdfe(env, v.id)
+        assert env["frete.veiculo"].create({"placa": "abc-1d23", "tipo": "tracao", "tara": 7000}).placa == "ABC1D23"
+
+
 def test_telas_do_frete_respondem():
     from fastapi.testclient import TestClient
 
     from mooduo.web.app import app
 
     with TestClient(app) as c:
-        c.post("/login", data={"login": "admin", "senha": "19980618"})
+        c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         for url in ("/frete/conhecimentos", "/frete/conhecimentos/novo", "/frete/viagens", "/frete/veiculos", "/frete/condutores", "/frete/viagens/novo", "/frete/veiculos/novo"):
             assert c.get(url).status_code == 200, url
 
@@ -250,7 +293,6 @@ def _ficha_pronta(env):
 
     ped, fat = _fatura(env)
     env.conn.execute("UPDATE core_company SET fiscal_emite_cte=true WHERE id=%s", (env.company_id,))
-    ac = env["clientes.cidade"].search(Filter.eq("codigo_ibge", "1200401"), limit=1)
     dest = env["core.parceiro"].create({
         "nome": "Destinatario AC", "cpf_cnpj": "11222333000181", "tipo_pessoa": "juridica", "inscricao_estadual": "123456",
         "estado": "AC", "municipio_ibge": "1200401", "logradouro": "RUA C", "numero": "9", "bairro": "CENTRO",

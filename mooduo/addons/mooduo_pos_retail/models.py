@@ -26,3 +26,8 @@ if "uuid_local" not in Venda._fields:
     Venda._add_field("uuid_local", fields.UUID(
         "Identificador do PDV offline",
         help="Gerado no navegador quando a venda foi feita sem conexão. Evita duplicar a venda no envio."))
+
+if "aviso_sincronizacao" not in Venda._fields:
+    Venda._add_field("aviso_sincronizacao", fields.Text(
+        "Aviso da sincronização",
+        help="Preenchido quando uma venda feita offline chega com diferença em relação ao cadastro (ex.: preço mudou)."))

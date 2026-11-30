@@ -1,5 +1,6 @@
 """Configurações (mooduo_settings): registro, isolamento por empresa, permissões e relay."""
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import re
 import pytest
 from fastapi.testclient import TestClient
@@ -143,7 +144,7 @@ def web():
 
 
 def test_tela_de_configuracoes_e_permissoes(web):
-    web.post("/login", data={"login": "admin", "senha": "mooduo"})
+    web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
     assert "Configurações" in web.get("/").text
     page = web.get("/configuracoes").text
     for label in ["Geral", "Catálogo", "Clientes", "Sincronização", "Fiscal", "PDV Varejo", "Usuários e acesso",
@@ -173,7 +174,7 @@ def test_tela_de_configuracoes_e_permissoes(web):
 
 
 def test_exigencias_configuradas_valem_nos_cadastros(web):
-    web.post("/login", data={"login": "admin", "senha": "mooduo"})
+    web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
     web.post("/configuracoes", data={"__keys": ["contatos.exigir_documento", "catalogo.exigir_ncm"],
                                      "contatos.exigir_documento": "1", "catalogo.exigir_ncm": "1"})
     try:

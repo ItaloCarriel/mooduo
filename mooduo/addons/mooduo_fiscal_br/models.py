@@ -7,7 +7,8 @@ from mooduo.orm import Model, fields
 
 DOCUMENTOS = [("nfe", "NF-e"), ("nfce", "NFC-e"), ("cte", "CT-e"), ("mdfe", "MDF-e"), ("nfse_nacional", "NFS-e Nacional")]
 SITUACOES = [("rascunho", "Rascunho"), ("assinada", "Assinada"), ("autorizada", "Autorizada"), ("denegada", "Denegada"),
-             ("rejeitada", "Rejeitada"), ("cancelada", "Cancelada"), ("inutilizada", "Inutilizada")]
+             ("rejeitada", "Rejeitada"), ("cancelada", "Cancelada"), ("inutilizada", "Inutilizada"),
+             ("contingencia", "Contingência")]
 
 
 class Emitido(Model):
@@ -33,6 +34,8 @@ class Emitido(Model):
     pacote_xsd = fields.Char("Pacote XSD")
     xml_assinado = fields.Text("XML assinado")
     xml_autorizado = fields.Text("XML autorizado")
+    data_documento = fields.Date("Data do documento",
+                                 help="Competência da escrituração. Sai da data de emissão do XML, não da data em que o registro foi gravado.")
     origem_modelo = fields.Char("Modelo de origem")
     origem_id = fields.Char("Registro de origem")
     criado_em = fields.Datetime("Criado em")

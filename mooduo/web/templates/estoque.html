@@ -13,6 +13,12 @@
     </div>
   </div>
   <div class="o-cp-right">
+    <details class="o-dropdown o-action-menu o-imprimir-menu">
+      <summary class="o-btn o-btn-secondary">Imprimir</summary>
+      <div class="o-dropdown-menu">
+        {% for url, rotulo in report_options %}<a class="o-dropdown-item" href="{{ url }}">{{ rotulo }}</a>{% endfor %}
+      </div>
+    </details>
     <div class="o-switch-view" role="group" aria-label="Filtro">
       <a class="o-btn-icon{% if not f %} active{% endif %}" style="width:auto;padding:0 12px" href="/estoque{% if q %}?q={{ q|urlencode }}{% endif %}">Todos</a>
       <a class="o-btn-icon{% if f == 'baixo' %} active{% endif %}" style="width:auto;padding:0 12px" href="/estoque?f=baixo{% if q %}&q={{ q|urlencode }}{% endif %}">Estoque baixo{% if n_baixos %} <span class="o-count">{{ n_baixos }}</span>{% endif %}</a>

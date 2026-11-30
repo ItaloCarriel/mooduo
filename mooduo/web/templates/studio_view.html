@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "_vazio.html" as vz %}
 {% block head_extra %}{% if v.vtype == 'report' %}<link rel="stylesheet" href="/static/relatorio.css?v={{ version }}">{% endif %}{% endblock %}
 {% import "_arch.html" as arch %}
 {% block title %}{{ v.name or v.xml_id }}{% endblock %}
@@ -117,9 +118,9 @@
       {% elif v.vtype == 'list' %}
         {% set cols = L.columns(preview_root) %}
         <table class="o-list" inert><thead><tr>{% for c in cols %}<th>{{ L.label(c) }}</th>{% endfor %}</tr></thead>
-        <tbody>{% for r in sample %}<tr>{% for c in cols %}<td>{{ arch.cell(c, r._records[0], L) }}</td>{% endfor %}</tr>{% else %}<tr><td colspan="{{ cols|length }}" class="o-muted">Sem registros para mostrar.</td></tr>{% endfor %}</tbody></table>
+        <tbody>{% for r in sample %}<tr>{% for c in cols %}<td>{{ arch.cell(c, r._records[0], L) }}</td>{% endfor %}</tr>{% else %}{{ vz.linha(cols|length, 'Sem registros para mostrar.') }}{% endfor %}</tbody></table>
       {% elif v.vtype == 'kanban' %}
-        <div class="o-kanban" inert>{% for r in sample %}{{ arch.kanban_card(preview_root, r._records[0], L, '#') }}{% else %}<p class="o-muted">Sem registros para mostrar.</p>{% endfor %}</div>
+        <div class="o-kanban" inert>{% for r in sample %}{{ arch.kanban_card(preview_root, r._records[0], L, '#') }}{% else %}{{ vz.vazio('Sem registros para mostrar.', compacto=True) }}{% endfor %}</div>
       {% elif v.vtype == 'report' %}
         <div class="r-preview-frame" inert>{{ report_html|safe }}</div>
       {% endif %}

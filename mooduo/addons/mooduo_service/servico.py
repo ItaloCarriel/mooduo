@@ -160,6 +160,36 @@ def ramo(env) -> str:
     return v if v in PRESETS_FLUXO else ""
 
 
+# Pet shop: o texto que o sistema escreve (linha do tempo, avisos, mensagens ao tutor) fala em "atendimento", não em "OS".
+_PET_TERMOS = (
+    ("a sua OS", "o seu atendimento"), ("A sua OS", "O seu atendimento"), ("sua OS", "seu atendimento"),
+    ("uma OS", "um atendimento"), ("Uma OS", "Um atendimento"), ("Esta OS", "Este atendimento"), ("Essa OS", "Esse atendimento"), ("esta OS", "este atendimento"),
+    ("essa OS", "esse atendimento"), ("Da OS", "Do atendimento"), ("da OS", "do atendimento"),
+    ("Na OS", "No atendimento"), ("na OS", "no atendimento"), ("Pela OS", "Pelo atendimento"),
+    ("pela OS", "pelo atendimento"), ("à OS", "ao atendimento"), ("A OS", "O atendimento"), ("a OS", "o atendimento"),
+    ("das OS", "dos atendimentos"), ("As OS", "Os atendimentos"), ("as OS", "os atendimentos"),
+    ("Ordem de serviço", "Atendimento"), ("ordem de serviço", "atendimento"),
+)
+_PET_MASCULINO = {"fechada": "fechado", "cancelada": "cancelado", "aberta": "aberto", "reaberta": "reaberto",
+                  "recebida": "recebido", "pronta": "pronto", "enviada": "enviado", "aprovada": "aprovado"}
+
+
+def termos_do_ramo(texto: str, ramo_atual: str) -> str:
+    """No pet shop, "OS" vira "atendimento" nos textos que o sistema gera (o número "OS/2026/…" não muda)."""
+    if ramo_atual != "petshop" or not texto:
+        return texto
+    import re
+
+    t = texto
+    for de, para in _PET_TERMOS:
+        t = re.sub(rf"(?<![\w/]){re.escape(de)}(?![\w/])", para, t)
+    t = re.sub(r"(?<![\w/])OS(?![\w/])", "atendimento", t)
+    if "tendimento" in t:                                  # "atendimento fechada" → "atendimento fechado"
+        t = re.sub(r"\b(" + "|".join(_PET_MASCULINO) + r")\b", lambda m: _PET_MASCULINO[m.group(1)], t)
+    t = t.replace("voltou a aberto", "voltou a ficar aberto")
+    return t[0].upper() + t[1:] if texto[0].isupper() else t
+
+
 def tipo_do_ramo(env):
     """O tipo de atendimento que o ramo da empresa usa por padrão, ou nada."""
     codigo = ramo(env)
@@ -326,6 +356,7 @@ def registrar_evento(env, ordem_id, tipo: str, descricao: str) -> None:
             usuario = linha[0] if linha else None
     except Exception:  # noqa: BLE001 — a linha do tempo nunca derruba a OS
         usuario = None
+    descricao = termos_do_ramo(descricao, ramo(env))
     env["svc.evento"].create({"ordem_id": ordem_id, "quando": clock.now(), "tipo": tipo, "descricao": descricao,
                               "usuario": usuario})
 
@@ -720,8 +751,10 @@ def preparar_item(model, vals, rec):
             vals["quantidade"] = 1
         if not vals.get("localizacao") and not (rec and rec.localizacao):
             vals["localizacao"] = getattr(prod, "localizacao", None)
-        if trocou or (not rec and "tipo" not in vals):
-            vals["tipo"] = _tipo_do_produto(env, prod)           # cadastro 09 (Serviço) é serviço; o resto é peça
+        derivado = _tipo_do_produto(env, prod)
+        # cadastro 09 (Serviço) ou mão de obra é serviço, mesmo que a tela mande o padrão "Peça" da linha nova
+        if trocou or (not rec and ("tipo" not in vals or derivado == "servico")):
+            vals["tipo"] = derivado
     if not vals.get("tipo") and not (rec and rec.tipo):
         vals["tipo"] = "peca"
 
@@ -794,8 +827,11 @@ def abrir_checklist(env, ordem):
     garantir_padroes(env)                                  # empresa nova: traz o checklist padrão
     ja = {c.checklist_id for c in env["svc.ordem_check"].search(Filter.eq("ordem_id", ordem.id)) if c.checklist_id}
     novos = []
+    from .checklist_dados import PADRAO_OFICINA
+
+    pet = ramo(env) == "petshop"
     for item in env["svc.checklist"].search(Filter.eq("ativo", True), order="grupo, descricao", limit=500):
-        if item.id in ja:
+        if item.id in ja or (pet and item.descricao in PADRAO_OFICINA):
             continue
         novos.append({"ordem_id": ordem.id, "checklist_id": item.id, "descricao": item.descricao, "grupo": item.grupo})
     if not novos:
@@ -1067,27 +1103,46 @@ def aviso(env, ordem) -> str | None:
     return aviso_de_credito(env, ped) if ped else None
 
 
-def cancelar(env, ordem):
+def _justificativa_os(env, texto, *chaves):
+    from mooduo.addons.mooduo_settings.justificativa import conferir_justificativa
+
+    try:
+        return conferir_justificativa(env, chaves, texto)
+    except ValueError as exc:
+        raise OsErro(str(exc)) from None
+
+
+def cancelar(env, ordem, justificativa: str | None = None):
     ordem = env["svc.ordem"].browse([ordem.id])
     _exigir_aberta(ordem)
     if ordem.movimento_id:
         raise OsErro("Esta OS já tem fatura. Estorne o recebimento em vez de cancelar.")
+    texto = _justificativa_os(env, justificativa, "servicos.exigir_justificativa")
     ordem.write({"estado": "cancelada", "situacao_id": situacao(env, "cancelada").id})
+    if texto:
+        from mooduo.addons.mooduo_settings.justificativa import registrar_justificativa
+
+        registrar_justificativa(env, modelo="svc.ordem", registro_id=ordem.id, acao="cancelar", texto=texto)
     return env["svc.ordem"].browse([ordem.id])
 
 
-def estornar(env, ordem):
+def estornar(env, ordem, justificativa: str | None = None):
     """Estorna a fatura lançada, devolve o estoque e reabre a OS."""
     ordem = env["svc.ordem"].browse([ordem.id])
     if not ordem or ordem.estado != "fechada":
         raise OsErro("Só uma OS fechada pode ser estornada.")
     if not ordem.movimento_id:
         raise OsErro("Esta OS não tem fatura para estornar.")
+    texto = _justificativa_os(env, justificativa, "servicos.exigir_justificativa", "financeiro.exigir_justificativa")
     mov = env["fin.movimento"].browse([ordem.movimento_id])
     if mov and mov.estado == "lancado" and not mov.estornado:
-        estornar_movimento(env, mov)
+        estornar_movimento(env, mov, justificativa=texto or None)
     elif mov and mov.estado == "rascunho":
         mov.write({"estado": "cancelado"})
+    if texto:
+        from mooduo.addons.mooduo_settings.justificativa import registrar_justificativa
+
+        registrar_justificativa(env, modelo="svc.ordem", registro_id=ordem.id, acao="estornar", texto=texto)
     _devolver_estoque(env, ordem)
     ordem.write({
         "estado": "aberta", "situacao_id": situacao(env, "aberta").id,

@@ -38,6 +38,18 @@ def _web():
     return env_of, friendly_error, load_context, render, toast
 
 
+def botao_imprimir(rec, chave, rotulo: str) -> dict | None:
+    """Botão do documento auxiliar (DAMDFE, DACTE) do documento já autorizado, aberto no PDF do Fiscal."""
+    if not chave:
+        return None
+    from ..orm import Filter
+
+    emitido = rec.env["fiscal.emitido"].search(Filter.eq("chave", chave), limit=1)
+    if emitido and emitido.xml_autorizado and emitido.situacao in ("autorizada", "cancelada"):
+        return {"url": f"/fiscal/{emitido.id}/danfe", "label": f"Imprimir {rotulo}", "method": "get"}
+    return None
+
+
 def botoes(rec) -> list[dict]:
     if not rec or not rec.id:
         return []
@@ -63,6 +75,9 @@ def botoes(rec) -> list[dict]:
     if rec.estado == "emitida":
         out.append({"url": base + "/encerrar", "label": "Encerrar viagem", "primary": True, "method": "get"})
         out.append({"url": base + "/cancelar", "label": "Cancelar MDF-e", "method": "get"})
+    imprimir = botao_imprimir(rec, getattr(rec, "mdfe_chave", None), "DAMDFE")
+    if imprimir:
+        out.append(imprimir)
     if getattr(rec, "mdfe_chave", None):
         out.append({"url": f"/fiscal?aba=documentos&q={rec.mdfe_chave}", "label": "Ver no Fiscal", "method": "get"})
     return out
@@ -187,6 +202,9 @@ def botoes_ficha(rec) -> list[dict]:
         out.append({"url": f"/financeiro/movimentos/{rec.movimento_id}", "label": "Abrir fatura", "method": "get"})
     if getattr(rec, "carrinho_id", None):
         out.append({"url": f"/carrinhos/{rec.carrinho_id}", "label": "Abrir carrinho", "method": "get"})
+    imprimir = botao_imprimir(rec, getattr(rec, "cte_chave", None), "DACTE")
+    if imprimir:
+        out.append(imprimir)
     if getattr(rec, "cte_chave", None):
         out.append({"url": f"/fiscal?aba=documentos&q={rec.cte_chave}", "label": "Ver no Fiscal", "method": "get"})
     return out

@@ -146,3 +146,12 @@ sections:
             default: 100
             min: 0
             max: 100
+      - key: justificativa
+        label: Cancelamento e estorno
+        settings:
+          - key: servicos.exigir_justificativa
+            label: Exigir justificativa ao cancelar e ao estornar
+            help: Com isto ligado, cancelar ou estornar a ordem de serviço pede um texto. Ele fica no histórico da OS.
+            type: bool
+            scope: company
+            default: false

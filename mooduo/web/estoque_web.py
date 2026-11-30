@@ -28,7 +28,9 @@ def saldo(request: Request, q: str = "", f: str = ""):
     with env_of(ctx) as env:
         itens = E.listar(env, q=q, so_baixo=f == "baixo")
         n_baixos = E.contar_baixos(env)
-    return render(request, "estoque.html", ctx, itens=itens, q=q, f=f, n_baixos=n_baixos)
+    from .relatorios_listas import opcoes_estoque
+
+    return render(request, "estoque.html", ctx, itens=itens, q=q, f=f, n_baixos=n_baixos, report_options=opcoes_estoque())
 
 
 @router.get("/estoque/movimentos", response_class=HTMLResponse)
@@ -58,7 +60,7 @@ def lancar_form(request: Request, tipo: str = "saida", item: str = ""):
     if not achado:
         toast(request, "error", "Item não encontrado ou inativo.")
         return RedirectResponse("/estoque", status_code=303)
-    return render(request, "estoque_lancar.html", ctx, it=achado[0], tipo=tipo, motivos=E.MOTIVOS[tipo])
+    return render(request, "estoque_lancar.html", ctx, it=achado[0], tipo=tipo, motivos=E.MOTIVOS[tipo], motivos_ajuste=E.MOTIVOS_AJUSTE[tipo])
 
 
 @router.post("/estoque/lancar")
@@ -75,7 +77,10 @@ async def lancar(request: Request):
         qtd = E.quantidade(form.get("quantidade"))
         with env_of(ctx) as env:
             r = E.lancar(env, produto_id=pid, tipo=tipo, quantidade_=qtd, parceiro_id=uuid.UUID(parceiro) if parceiro else None,
-                         motivo=str(form.get("motivo") or "") or None, observacao=str(form.get("observacao") or ""))
+                         motivo=str(form.get("motivo") or "") or None, observacao=str(form.get("observacao") or ""),
+                         motivo_ajuste=str(form.get("motivo_ajuste") or "") or None,
+                         custo_unitario=E.custo_informado(form.get("custo_unitario")) if tipo == "entrada" else None,
+                         vencimento=E.vencimento_informado(form.get("vencimento")) if tipo == "entrada" else None)
     except (E.EstoqueErro, ValueError) as exc:
         toast(request, "error", str(exc) if isinstance(exc, E.EstoqueErro) else "Confira os dados do lançamento.")
         return RedirectResponse(voltar, status_code=303)

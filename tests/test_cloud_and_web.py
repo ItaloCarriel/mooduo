@@ -1,5 +1,6 @@
 """Relay nó → nuvem (stub) idempotente e fumaça da interface web."""
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import pytest
 from fastapi.testclient import TestClient
 
@@ -30,6 +31,13 @@ def test_relay_envia_e_reenvio_e_idempotente(conn, cloud, monkeypatch, make_env)
     monkeypatch.setattr(sync.httpx, "post", _post_via(cloud))
     res = sync.relay_once(conn, "http://cloud")
     assert res["erro"] is None and res["enviados"] >= 20 and res["rejected"] == 0
+    while True:                                      # o relay manda um lote (500) por chamada: esvazia a fila inteira
+        mais = sync.relay_once(conn, "http://cloud")
+        if not mais["enviados"]:
+            break
+        assert mais["erro"] is None and mais["rejected"] == 0
+        for k in ("enviados", "acked", "duplicate"):
+            res[k] += mais[k]
     total = cloud.get("/health").json()["events"]
     assert total == res["acked"] + res["duplicate"]
     # Nada pendente; produtos marcados como sincronizados
@@ -63,7 +71,7 @@ def test_relay_sem_internet_mantem_pendente(conn, monkeypatch, make_env):
     def boom(*a, **k):
         raise sync.httpx.ConnectError("sem rede")
     monkeypatch.setattr(sync.httpx, "post", boom)
-    res = sync.relay_once(conn, "http://cloud")
+    res = sync.relay_once(conn, "http://cloud", batch_size=100000)   # lote grande: o evento do produto não pode ficar fora do primeiro lote
     assert res["erro"] and "sem rede" in res["erro"]
     with make_env("C") as env:
         e = env["sync.outbox"].search(Filter.eq("aggregate_id", p.id))
@@ -80,14 +88,14 @@ def web():
 
 def test_health(web):
     h = web.get("/health").json()
-    assert h["status"] == "ok" and h["modules_installed"] == 13
+    assert h["status"] == "ok" and h["modules_installed"] >= 13      # cresce a cada módulo novo (frete, serviços…)
 
 
 def test_login_troca_de_empresa_e_paginas(web):
     assert web.get("/produtos", follow_redirects=False).status_code == 303
     r = web.post("/login", data={"login": "bruno", "senha": "errada"})
     assert "incorretos" in r.text
-    r = web.post("/login", data={"login": "admin", "senha": "mooduo"})
+    r = web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
     assert r.status_code == 200 and "Olá" in r.text
     for path in ["/", "/produtos", "/produtos/novo", "/produtos/lote", "/clientes", "/clientes/novo",
                  "/sincronizacao", "/sincronizacao?ver=todos", "/modulos"]:
@@ -98,7 +106,7 @@ def test_login_troca_de_empresa_e_paginas(web):
     assert status["kind"] in {"ok", "syncing", "local", "error"}
     mods = web.get("/api/modulos").json()["modulos"]
     assert mods[0]["name"] == "mooduo_core"
-    assert {m["name"] for m in mods if m["state"] == "installed"} == {
+    assert {m["name"] for m in mods if m["state"] == "installed"} >= {
         "mooduo_core", "mooduo_settings", "mooduo_studio", "mooduo_sync", "mooduo_catalogo", "mooduo_clientes",
         "mooduo_dfe", "mooduo_entrada", "mooduo_financeiro", "mooduo_fatura", "mooduo_fiscal_br"}
 
@@ -128,11 +136,13 @@ def _ids_from(html: str, prefix: str) -> list[str]:
 
 
 def test_grade_de_apps_e_navbar(web):
-    web.post("/login", data={"login": "admin", "senha": "mooduo"})
+    web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
     home = web.get("/").text
     for app_name in ["Catálogo", "Clientes", "Sincronização", "Apps", "PDV Varejo", "Restaurante", "Serviços"]:
         assert app_name in home, app_name
-    assert home.count("Em breve") >= 1          # apps planejados aparecem discretos (o Restaurante já está no ar)
+    assert 'href="/pdv"' in home and 'class="o-app" href="/pdv"' in home
+    caixa = web.get("/pdv")
+    assert caixa.status_code == 200 and "Abrir" in caixa.text
     assert 'href="/produtos"' in home and "o-systray" in home and "Sair" in home
     lista = web.get("/produtos").text
     assert "o-menu-brand" in lista and "Catálogo" in lista and "Cadastrar vários" in lista
@@ -141,7 +151,7 @@ def test_grade_de_apps_e_navbar(web):
 
 
 def test_busca_filtros_agrupamento_e_kanban(web):
-    web.post("/login", data={"login": "admin", "senha": "mooduo"})
+    web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
     r = web.get("/produtos?f=compartilhados")
     assert r.status_code == 200 and "Compartilhados" in r.text
     assert "Todas as empresas" in r.text
@@ -168,9 +178,13 @@ def test_form_edita_produto_e_mostra_historico(web):
                                            "uom": "un", "ncm_id": ncm})
     assert "salvo" in r.text
     assert "Pão de queijo grande" in r.text and "R$ 6,00" in r.text and "Produto alterado" in r.text
-    # salvar sem mudanças não gera evento novo
+    # salvar sem mudanças não gera evento novo. Reenvia os selects como o navegador: com o NCM, o cadastro preenche
+    # os CSTs de PIS/COFINS/IPI pelo regime, e um POST parcial os zeraria (e o cadastro os preencheria de novo)
+    import re
+
+    selects = dict(re.findall(r'<select id="f-(\w+)" name="\1"[^>]*>(?:(?!</select>).)*?<option value="([^"]*)" selected', r.text, re.S))
     before = len(web.get("/api/outbox?status=pending").json()["events"])
-    r = web.post(f"/produtos/{pid}", data={"nome": "Pão de queijo grande", "sku": "PQ-1", "preco_base": "6,00",
+    r = web.post(f"/produtos/{pid}", data={**selects, "nome": "Pão de queijo grande", "sku": "PQ-1", "preco_base": "6,00",
                                            "uom": "un", "ncm_id": ncm})
     assert "Nada mudou" in r.text
     assert len(web.get("/api/outbox?status=pending").json()["events"]) == before

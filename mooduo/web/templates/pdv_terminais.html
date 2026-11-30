@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% import "_vazio.html" as vz %}
+{% block title %}Computadores do PDV{% endblock %}
+{% block head_extra %}{% include "_pdv_pwa.html" %}{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('PDV Varejo', '/pdv'), ('Computadores', None)]) }}</div>
+  <div class="o-cp-right"><a class="o-btn o-btn-secondary" href="/pdv/caixas">Caixas</a></div>
+</div>
+<div class="o-content">
+  {% if sem_empresa %}
+  <div class="o-alert o-alert-warning" role="status">{{ ui.icon('alert') }}<div>Escolha a loja no topo. Os computadores são cadastrados por loja.</div></div>
+  {% else %}
+  <div class="o-alert o-alert-info" role="status">{{ ui.icon('info') }}<div>Cada computador que abre o PDV aparece aqui sozinho, aguardando vínculo. Vincule ao caixa que ele vai operar:
+    dali em diante o PDV daquele computador abre só aquele caixa, e o caixa não abre em outro computador.
+    {% if not controle_ligado %}<b>O controle está desligado em Configurações › PDV.</b>
+    {% elif not controle_ativo %}O controle liga quando o primeiro computador for vinculado.{% else %}O controle está ligado nesta loja.{% endif %}</div></div>
+  <table class="o-list">
+    <thead><tr><th>Computador</th><th>Situação</th><th>Caixa</th><th>Último acesso</th><th></th></tr></thead>
+    <tbody>
+    {% for t in linhas %}
+      <tr>
+        <td>
+          <form method="post" action="/pdv/terminais/{{ t.id }}/renomear" style="display:flex;gap:6px;margin:0">
+            <input name="nome" value="{{ t.nome }}" maxlength="60" aria-label="Nome do computador" required>
+            <button class="o-btn o-btn-link" type="submit">Salvar nome</button>
+          </form>
+          <span class="o-muted">{{ t.navegador }}{% if t.ip %} · {{ t.ip }}{% endif %}{% if t.este %} · <b>este computador</b>{% endif %}</span>
+        </td>
+        <td>
+          {% if t.estado == 'ativo' %}<span class="o-badge o-badge-ok">Ativo</span>
+          {% elif t.estado == 'bloqueado' %}<span class="o-badge o-badge-err">Bloqueado</span>
+          {% else %}<span class="o-badge o-badge-wait">Aguardando vínculo</span>{% endif %}
+        </td>
+        <td>
+          {% if t.caixa %}
+            {{ t.caixa.nome }}{% if t.caixa.serie %} · série {{ t.caixa.serie }}{% endif %}
+            {% if t.caixa.aberto %}<span class="o-badge o-badge-wait">Aberto agora</span>{% endif %}
+          {% else %}—{% endif %}
+        </td>
+        <td>{{ t.acesso|dt if t.acesso else '—' }}</td>
+        <td style="white-space:nowrap">
+          {% if t.estado != 'bloqueado' %}
+          <form method="post" action="/pdv/terminais/{{ t.id }}/vincular" style="display:inline-flex;gap:6px;margin:0">
+            <select name="caixa_id" aria-label="Caixa" required>
+              {% for c in caixas %}<option value="{{ c.id }}" {{ 'selected' if t.caixa and t.caixa.id == c.id }}>{{ c.nome }}{% if c.terminal_id and c.terminal_id != t.id %} (já tem computador){% endif %}</option>{% endfor %}
+            </select>
+            <button class="o-btn o-btn-secondary" type="submit" {% if not caixas %}disabled{% endif %}>Vincular</button>
+          </form>
+          {% endif %}
+          {% if t.caixa %}
+          <form method="post" action="/pdv/caixas/{{ t.caixa.id }}/desvincular" style="display:inline;margin:0">
+            <button class="o-btn o-btn-link" type="submit">Desvincular</button>
+          </form>
+          {% endif %}
+          {% if t.estado == 'bloqueado' %}
+          <form method="post" action="/pdv/terminais/{{ t.id }}/liberar" style="display:inline;margin:0">
+            <button class="o-btn o-btn-secondary" type="submit">Liberar</button>
+          </form>
+          {% else %}
+          <form method="post" action="/pdv/terminais/{{ t.id }}/bloquear" style="display:inline;margin:0">
+            <button class="o-btn o-btn-link" type="submit">Bloquear</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+    {% else %}
+      {{ vz.linha(5, 'Nenhum computador ainda.', 'Abra o PDV no computador do caixa para ele aparecer aqui.') }}
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</div>
+{% endblock %}

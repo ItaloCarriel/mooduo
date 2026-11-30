@@ -127,6 +127,16 @@ def sefaz(comportamento):
     return ClienteSoap(httpx.Client(transport=httpx.MockTransport(h)), dormir=lambda s: None), chamadas
 
 
+def test_homologacao_usa_a_razao_social_exigida_no_remetente():
+    """Rejeição 646: em homologação a SEFAZ exige o texto fixo na razão social do remetente; em produção vai o nome real."""
+    def nome_rem(ambiente):
+        el, _ = B.montar(cte(ambiente=ambiente))
+        return el.xpath("string(//*[local-name()='rem']/*[local-name()='xNome'])")
+
+    assert nome_rem(2) == "CTE EMITIDO EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL"
+    assert nome_rem(1) == "REMETENTE LTDA"
+
+
 def test_emissao_idempotente(assinador):
     soap, chamadas = sefaz(lambda s, ch: _soap(_ret(ch)))
     repo = T.RepositorioMemoria()

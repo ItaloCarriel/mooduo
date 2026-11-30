@@ -4,6 +4,7 @@ simulada. Empresa A é ajustada para Porto Velho/RO, regime normal (CRT 3), dent
 
 from __future__ import annotations
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import datetime as dt
 from decimal import Decimal as D
 
@@ -12,7 +13,7 @@ from lxml import etree
 
 from mooduo.addons.mooduo_fiscal_br import faturamento as FT
 from mooduo.addons.mooduo_fiscal_br import servico as FS
-from mooduo.addons.mooduo_fiscal_br.emissor.nfe import transmitter as T
+from mooduo.addons.mooduo_fiscal_br.emissor.nfe import transmitter as T  # noqa: F401 — registra o transmissor
 from mooduo.addons.mooduo_fiscal_br.emissor.nucleo import xsd
 from mooduo.orm import Filter
 
@@ -284,7 +285,7 @@ def test_rota_emitir_nfe_responde_erro_amigavel_para_fatura_inexistente():
     from mooduo.web.app import app
 
     with TestClient(app) as c:
-        c.post("/login", data={"login": "admin", "senha": "19980618"})
+        c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         alvo = uuid.uuid4()
         r = c.post(f"/financeiro/movimentos/{alvo}/emitir-nfe", follow_redirects=False)
         assert r.status_code == 303 and r.headers["location"] == f"/fiscal/fatura/{alvo}"

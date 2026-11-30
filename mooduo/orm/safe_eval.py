@@ -81,6 +81,8 @@ _CMPOPS = {
 _PLAIN = (type(None), bool, int, float, Decimal, str, list, tuple, dict, set, dt.date, dt.datetime,
           dt.timedelta, uuid.UUID)
 
+_DICT_VIEWS = (type({}.keys()), type({}.values()), type({}.items()))
+
 # Métodos liberados por tipo. Nada de format/format_map (leem atributos), nada que receba função.
 _METHODS: dict[type, set[str]] = {
     str: {"lower", "upper", "strip", "lstrip", "rstrip", "title", "capitalize", "replace", "split",
@@ -456,7 +458,10 @@ class Interpreter:
         for v in list(args) + list(kwargs.values()):
             _assert_value(v, "argumento")
         try:
-            return _assert_value(_check_seq(fn(*args, **kwargs)), fn.name)
+            out = fn(*args, **kwargs)
+            if isinstance(out, _DICT_VIEWS):          # d.keys()/values()/items() viram lista (visões não são valores)
+                out = list(out)
+            return _assert_value(_check_seq(out), fn.name)
         except SandboxError:
             raise
         except (TypeError, ValueError, KeyError, IndexError, AttributeError, InvalidOperation,

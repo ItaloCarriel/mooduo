@@ -1,0 +1,23 @@
+{% import "_vazio.html" as vz %}
+<table class="o-list">
+  <thead><tr><th>Quando</th><th>Movimento</th><th>Forma</th><th>Descrição</th><th>Operador</th><th class="num">Valor</th>{% if modo == 'sessao' %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for m in rel.movimentos %}
+    <tr>
+      <td>{{ m.quando|dt if m.quando else '—' }}</td>
+      <td>{{ m.rotulo }}</td>
+      <td>{{ m.forma }}</td>
+      <td>{{ m.motivo }}</td>
+      <td>{{ m.operador }}</td>
+      <td class="num">{% if m.saida %}−{% endif %}{{ m.valor|brl }}</td>
+      {% if modo == 'sessao' %}<td>{% if m.estornavel %}
+        <form method="post" action="/pdv/controle/sessao/{{ rel.sessao_id }}/estornar/{{ m.id }}" style="display:flex;gap:6px;margin:0">
+          <input name="motivo" minlength="3" required placeholder="Motivo do estorno" aria-label="Motivo do estorno">
+          <button class="o-btn o-btn-link" type="submit">Estornar</button>
+        </form>{% endif %}</td>{% endif %}
+    </tr>
+  {% else %}
+    {{ vz.linha(7, 'Nenhum movimento.') }}
+  {% endfor %}
+  </tbody>
+</table>

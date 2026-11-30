@@ -1,0 +1,14 @@
+---
+description: Campos de cadastro usam a busca relacional, nunca uma lista fixa
+alwaysApply: true
+---
+
+# Busca relacional
+
+Campo que aponta para um cadastro usa o widget de busca (digitar filtra, Criar, Criar e editar, Pesquisar mais). Isso vale para many2one, many2many, one2many e para Estado, UF, Cidade e País.
+
+Não renderizar esses campos como `<select>` com opções fixas. A cidade continua limitada ao estado escolhido, mas a lista vem da busca, sem pré-carregar os municípios.
+
+Selection curta (sexo, estado civil, CST, regime, situação) permanece lista nativa.
+
+A janela Pesquisar mais fica larga, com título, busca centralizada, paginação e a tabela ocupando a altura do diálogo.

@@ -11,6 +11,8 @@ import datetime as dt
 import uuid
 from typing import Any
 
+import psycopg
+
 from . import fields as F
 from .domain import DomainError, Filter, Node
 from .safe_eval import Proxy, SafeCallable, SandboxError
@@ -19,6 +21,12 @@ from .safe_eval import Proxy, SafeCallable, SandboxError
 DENIED_MODELS = ("core.user", "core.node", "core.user_company", "sync.", "studio.", "settings.")
 DENIED_FIELDS = {"password_hash"}
 MAX_SEARCH = 1000
+
+
+def _erro_banco(e: psycopg.Error) -> str:
+    """Erro do PostgreSQL (campo obrigatório, valor fora do formato…) em uma frase para quem escreveu o código."""
+    msg = (getattr(getattr(e, "diag", None), "message_primary", None) or str(e)).splitlines()[0]
+    return f"não foi possível gravar: {msg}"
 
 
 def _denied(model: str) -> bool:
@@ -35,11 +43,29 @@ OP_LABELS = {"=": "é igual a", "!=": "é diferente de", ">": "maior que", ">=":
              "vazio": "está vazio", "preenchido": "está preenchido"}
 
 
+_NINGUEM = uuid.UUID(int=0)  # id que nunca existe: "meus" sem usuário/parceiro ligado não traz registros
+
+
 def _placeholder(v, env):
     if v == "$empresa":
         return env.company_id
     if v == "$hoje":
         return dt.date.today()
+    if v == "$amanha":
+        return dt.date.today() + dt.timedelta(days=1)
+    if v == "$inicio_mes":
+        return dt.date.today().replace(day=1)
+    if v == "$inicio_mes_passado":
+        return (dt.date.today().replace(day=1) - dt.timedelta(days=1)).replace(day=1)
+    if v == "$inicio_ano":
+        return dt.date.today().replace(month=1, day=1)
+    if v == "$usuario":
+        return env.user_id or _NINGUEM
+    if v == "$meu_parceiro":
+        # Parceiro ligado ao usuário (vendedor, comprador, técnico...). Sem ligação, o filtro não traz nada.
+        row = env.conn.execute("SELECT parceiro_id FROM core_user WHERE id = %s", (env.user_id,)).fetchone() \
+            if env.user_id else None
+        return (row[0] if row and row[0] else None) or _NINGUEM
     if v in ("$uf_empresa", "$regime_grupo"):
         from mooduo.addons.mooduo_catalogo.models import contexto_fiscal
 
@@ -53,6 +79,8 @@ def parse_domain(struct, env, model_cls=None) -> Node:
 
     ``[["campo", "op", valor], ...]`` (todas valem) · ``{"ou": [...]}`` · ``{"nao": cond}``.
     Operadores: = != > >= < <= in "not in" contém vazio preenchido. ``"$empresa"`` = empresa ativa.
+    Datas: ``"$hoje"``, ``"$amanha"``, ``"$inicio_mes"``, ``"$inicio_mes_passado"``, ``"$inicio_ano"``. Pessoa: ``"$usuario"`` (usuário
+    logado) e ``"$meu_parceiro"`` (parceiro ligado ao usuário: vendedor, comprador, técnico).
     """
     if struct in (None, "", [], {}):
         return Filter.TRUE
@@ -190,9 +218,12 @@ class SafeRecords(Proxy):
         clean = {k: (v._rows[0]["id"] if isinstance(v, SafeRecords) and len(v) == 1 else
                      (None if isinstance(v, SafeRecords) else v)) for k, v in vals.items()}
         try:
-            real = self._real().write(clean)
+            with self._recs.env.conn.transaction():      # savepoint: erro do banco não derruba a transação inteira
+                real = self._real().write(clean)
         except (ValueError, PermissionError) as e:
             raise SandboxError(str(e)) from None
+        except psycopg.Error as e:
+            raise SandboxError(_erro_banco(e)) from None
         # O create() que disparou a regra ainda segura a linha antiga: atualiza ela também.
         origem = {r.get("id"): r for r in self._recs._records}
         for new in real._records:
@@ -262,9 +293,12 @@ class SafeModel(Proxy):
             raise SandboxError("create espera um dicionário {campo: valor}")
         clean = {k: (v._rows[0]["id"] if isinstance(v, SafeRecords) and len(v) == 1 else v) for k, v in vals.items()}
         try:
-            return SafeRecords(self._m.create(clean), writable=True)
+            with self._env.conn.transaction():
+                return SafeRecords(self._m.create(clean), writable=True)
         except (ValueError, PermissionError) as e:
             raise SandboxError(str(e)) from None
+        except psycopg.Error as e:
+            raise SandboxError(_erro_banco(e)) from None
 
 
 class SafeEnv(Proxy):

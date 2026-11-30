@@ -18,13 +18,13 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Protocol
 
 from lxml import etree
 
 from ..nucleo import assinatura, roteamento, xsd
-from ..nucleo.erros import ErroConfiguracao, ErroRejeicao, ErroTransporte
+from ..nucleo.erros import ErroConfiguracao, ErroRejeicao
 from ..nucleo.matriz import pacote_vigente
 from ..nucleo.transporte import ClienteSoap
 from . import builder, validator
@@ -136,12 +136,16 @@ def _interpretar_protocolo(prot, chave: str):
 
 def emitir(nf: builder.NotaFiscal, assinador: assinatura.Assinador, soap: ClienteSoap, repo: Repositorio, *,
            permitir_producao: bool = False, id_lote: str | None = None, autorizador: str | None = None,
-           em: dt.date | None = None) -> Resultado:
+           em: dt.date | None = None, csc: str = "", id_token: str = "", url_qr: str = "",
+           url_chave: str = "") -> Resultado:
     if nf.ambiente == 1 and not permitir_producao:
         raise ErroConfiguracao("emissão em PRODUÇÃO bloqueada: passe permitir_producao=True só após confirmação "
                                "explícita do responsável.")
     doc = "nfce" if nf.modelo == 65 else "nfe"
     nfe, chave = builder.montar(nf)
+    if nf.modelo == 65:
+        from . import events
+        events.inf_nfe_supl(nfe, events.qrcode_nfce(chave, nf.ambiente, id_token, csc, url_qr), url_chave)
     anterior = repo.buscar(chave)
     if anterior and anterior.get("situacao") in ("autorizada", "denegada"):
         return Resultado(chave, anterior["situacao"], anterior["cstat"], anterior["motivo"], anterior.get("protocolo", ""),
@@ -153,6 +157,70 @@ def emitir(nf: builder.NotaFiscal, assinador: assinatura.Assinador, soap: Client
                 serie=nf.serie, numero=nf.numero, tp_emis=nf.tp_emis, pacote_xsd=pacote.id)
 
     resp = _chamar(soap, doc, nf.emitente.endereco.uf, "autorizacao", nf.ambiente, envi, autorizador=autorizador)
+    return _concluir(nfe, chave, resp, repo, soap, nf, autorizador=autorizador, em=em)
+
+
+def emitir_contingencia(nf: builder.NotaFiscal, assinador: assinatura.Assinador, repo: Repositorio, *,
+                        permitir_producao: bool = False, em: dt.date | None = None, csc: str = "",
+                        id_token: str = "", url_qr: str = "", url_chave: str = "") -> Resultado:
+    """NFC-e offline (tpEmis 9): assina, grava o QR de contingência e NÃO chama a SEFAZ.
+
+    A autorização fica para :func:`autorizar_xml`, com o mesmo XML, quando a conexão voltar.
+    """
+    if nf.modelo != 65 or nf.tp_emis != 9:
+        raise ErroConfiguracao("contingência offline é a NFC-e com tpEmis 9")
+    if nf.ambiente == 1 and not permitir_producao:
+        raise ErroConfiguracao("emissão em PRODUÇÃO bloqueada: passe permitir_producao=True só após confirmação "
+                               "explícita do responsável.")
+    from . import events
+
+    nfe, chave = builder.montar(nf)
+    anterior = repo.buscar(chave)
+    if anterior and anterior.get("situacao") in ("autorizada", "denegada", "contingencia"):
+        return Resultado(chave, anterior["situacao"], anterior.get("cstat") or 0, anterior.get("motivo") or "",
+                         anterior.get("protocolo", ""), anterior.get("xml_autorizado", b""), adotado_da_consulta=True)
+    assinar_nfe(nfe, assinador, modelo=65, em=em)
+    dig = nfe.xpath("string(//*[local-name()='DigestValue'])")
+    dh = nfe.xpath("string(//*[local-name()='dhEmi'])")
+    vnf = nfe.xpath("string(//*[local-name()='vNF'])")
+    cpf = nfe.xpath("string(//*[local-name()='dest']/*[local-name()='CPF'] | //*[local-name()='dest']/*[local-name()='CNPJ'])")
+    events.inf_nfe_supl(nfe, events.qrcode_nfce(
+        chave, nf.ambiente, id_token, csc, url_qr, offline=True, dh_emi=dh, v_nf=vnf, dig_val=dig, cpf_dest=cpf),
+        url_chave)
+    pacote = validator.validar_nfe(nfe, modelo=65, em=em)
+    xml = etree.tostring(nfe)
+    repo.gravar(chave, situacao="contingencia", xml_assinado=xml, ambiente=nf.ambiente, modelo=65, serie=nf.serie,
+                numero=nf.numero, tp_emis=9, pacote_xsd=pacote.id,
+                motivo="NFC-e em contingência offline. Será autorizada quando a SEFAZ voltar.")
+    return Resultado(chave, "contingencia", 0, "NFC-e em contingência offline. Será autorizada quando a SEFAZ voltar.",
+                     "", xml)
+
+
+def autorizar_xml(xml, soap: ClienteSoap, repo: Repositorio, *, uf: str, ambiente: int, modelo: int = 65,
+                  permitir_producao: bool = False, em: dt.date | None = None, id_lote: str | None = None) -> Resultado:
+    """Envia um XML já assinado (NFC-e em contingência) para autorização, sem montar de novo."""
+    if ambiente == 1 and not permitir_producao:
+        raise ErroConfiguracao("emissão em PRODUÇÃO bloqueada: passe permitir_producao=True só após confirmação "
+                               "explícita do responsável.")
+    if isinstance(xml, str):
+        xml = xml.encode()
+    nfe = etree.fromstring(xml)
+    chave = nfe.xpath("string(//*[local-name()='infNFe']/@Id)")[3:]
+    anterior = repo.buscar(chave)
+    if anterior and anterior.get("situacao") in ("autorizada", "denegada"):
+        return Resultado(chave, anterior["situacao"], anterior["cstat"], anterior["motivo"], anterior.get("protocolo", ""),
+                         anterior.get("xml_autorizado", b""), adotado_da_consulta=True)
+    envi = montar_envio(nfe, id_lote=id_lote or dt.datetime.now().strftime("%Y%m%d%H%M%S"))
+    validator.validar_envio(envi, modelo=modelo, em=em)
+    doc = "nfce" if modelo == 65 else "nfe"
+    resp = _chamar(soap, doc, uf, "autorizacao", ambiente, envi)
+    from types import SimpleNamespace
+
+    nf = SimpleNamespace(ambiente=ambiente, modelo=modelo, emitente=SimpleNamespace(endereco=SimpleNamespace(uf=uf)))
+    return _concluir(nfe, chave, resp, repo, soap, nf, autorizador=None, em=em)
+
+
+def _concluir(nfe, chave, resp, repo, soap, nf, *, autorizador, em) -> Resultado:
     ret = resp.corpo
     cstat_lote = int(_q(ret, "cStat") or 0)
     repo.registrar_tentativa(chave, "autorizacao", cstat=cstat_lote, motivo=_q(ret, "xMotivo"), http=resp.tentativas)

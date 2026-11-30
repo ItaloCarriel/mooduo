@@ -4,7 +4,7 @@
 name: mooduo
 
 x-db-env: &db-env
-  MOODUO_ADMIN_DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/postgres
+  MOODUO_ADMIN_DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env (veja .env.example)}@db:5432/postgres
   MOODUO_DB_HOST: db
   MOODUO_DB_PORT: "5432"
 
@@ -14,13 +14,15 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env (veja .env.example)}
       POSTGRES_DB: postgres
       TZ: America/Manaus
     volumes:
       - pgdata:/var/lib/postgresql/data
     ports:
-      - "${MOODUO_DB_PUBLISHED_PORT:-5433}:5432"   # 5433 no Windows para não colidir com outro Postgres
+      # Só nesta máquina (127.0.0.1): o banco não fica aberto para a rede. Para liberar de propósito,
+      # MOODUO_DB_BIND=0.0.0.0 no .env. 5433 no Windows para não colidir com outro Postgres.
+      - "${MOODUO_DB_BIND:-127.0.0.1}:${MOODUO_DB_PUBLISHED_PORT:-5433}:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d postgres"]
       interval: 3s
@@ -28,7 +30,11 @@ services:
       retries: 30
 
   app:
-    build: .
+    build:
+      context: .
+      args:
+        # Ambiente local: a imagem leva o pytest (scripts/test.ps1 roda os testes nela). Produção: 0.
+        MOODUO_INSTALL_DEV: ${MOODUO_INSTALL_DEV:-1}
     image: mooduo:dev
     restart: unless-stopped
     depends_on:
@@ -39,15 +45,23 @@ services:
       MOODUO_DB_NAME: ${MOODUO_DB_NAME:-mooduo}
       MOODUO_DB_USER: ${MOODUO_DB_USER:-mooduo_app}
       MOODUO_DB_PASSWORD: ${MOODUO_DB_PASSWORD:-mooduo_app}
-      MOODUO_SECRET_KEY: ${MOODUO_SECRET_KEY:-troque-esta-chave-em-producao}
+      # Sem valor padrão: vazia, o nó gera uma chave e guarda em /app/data (volume mooduo_data);
+      # com MOODUO_AMBIENTE=producao, o servidor não sobe sem uma chave própria.
+      MOODUO_SECRET_KEY: ${MOODUO_SECRET_KEY:-}
+      MOODUO_AMBIENTE: ${MOODUO_AMBIENTE:-desenvolvimento}
+      # CSRF (mooduo/web/csrf.py): bloquear | registrar (só avisa no log, para diagnóstico) | desligado
+      MOODUO_CSRF: ${MOODUO_CSRF:-bloquear}
       MOODUO_NODE_NAME: ${MOODUO_NODE_NAME:-Nó local (Docker)}
       MOODUO_CLOUD_URL: http://cloud:8090
       MOODUO_RELAY_INTERVAL_SECONDS: ${MOODUO_RELAY_INTERVAL_SECONDS:-20}
       MOODUO_SEED_DEMO: ${MOODUO_SEED_DEMO:-1}
+      # Senha inicial do admin (seed). Só no .env; vazia, o seed gera uma aleatória.
+      MOODUO_ADMIN_PASSWORD: ${MOODUO_ADMIN_PASSWORD:-}
       MOODUO_LOG_DIR: /app/logs
     volumes:
       # Logs persistentes (JSON-lines, 10 MB × 10): app.log, errors.log, cloud.log, cloud-errors.log
       - ./logs:/app/logs
+      - mooduo_data:/app/data
     ports:
       - "${MOODUO_PORT:-8080}:8080"
 
@@ -79,3 +93,4 @@ services:
 
 volumes:
   pgdata:
+  mooduo_data:

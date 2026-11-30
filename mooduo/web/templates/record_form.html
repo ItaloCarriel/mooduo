@@ -35,9 +35,10 @@
         {% endfor %}
         {% for b in flow_buttons or [] %}
           {% if b.method == 'get' %}
-          <a class="o-btn {{ 'o-btn-primary' if b.primary else 'o-btn-secondary' }}" href="{{ b.url }}">{{ b.label }}</a>
+          <a class="o-btn {{ 'o-btn-primary' if b.primary else 'o-btn-secondary' }}" href="{{ b.url }}"{% if b.target %} target="{{ b.target }}" rel="noopener"{% endif %}{% if b.spa == 'off' %} data-spa="off"{% endif %}>{{ b.label }}</a>
           {% else %}
-          <form method="post" action="{{ b.url }}" {% if b.confirm %}data-confirm="{{ b.confirm }}" data-confirm-title="{{ b.confirm_title or b.label }}" data-confirm-ok="{{ b.label }}"{% endif %}{% if b.emitindo %} data-emitindo="{{ b.emitindo }}"{% endif %}>
+          <form method="post" action="{{ b.url }}" {% if b.confirm %}data-confirm="{{ b.confirm }}" data-confirm-title="{{ b.confirm_title or b.label }}" data-confirm-ok="{{ b.label }}"{% endif %}{% if b.justificativa %} data-justificativa="1"{% endif %}{% if b.emitindo %} data-emitindo="{{ b.emitindo }}"{% endif %}>
+            {% if b.justificativa %}<input type="hidden" name="justificativa" value="">{% endif %}
             <button class="o-btn {{ 'o-btn-primary' if b.primary else 'o-btn-secondary' }}" type="submit">{{ b.label }}</button>
           </form>
           {% endif %}

@@ -6,11 +6,10 @@ Só administradores entram; cada mudança fica na auditoria do Studio.
 
 from __future__ import annotations
 
-import json
 import uuid
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 
 from .. import views as V
 from ..orm import registry
@@ -38,8 +37,8 @@ class NotAdmin(Exception):
 
 def admin_ctx(request: Request) -> dict:
     ctx = load_context(request)
-    if not ctx["user"]["is_admin"]:
-        toast(request, "error", "Só administradores podem usar o Studio. Peça a um administrador.")
+    if not ctx["user"].get("is_developer"):
+        toast(request, "error", "Só desenvolvedores podem usar o Studio. Peça a um administrador para marcar o seu usuário.")
         raise NotAdmin()
     return ctx
 
@@ -413,7 +412,7 @@ async def campo_novo(request: Request):
          "fields": [
             {"name": "related", "label": "Copiar de (relacionado)", "type": "text", "placeholder": "parceiro_id.nome",
              "help": "Caminho com pontos. O tipo vem do campo de origem."},
-            {"name": "compute", "label": "Calcular com", "type": "code",
+            {"name": "compute", "label": "Calcular com", "type": "code", "py_model": model,
              "placeholder": "record.preco_base * 1.1", "help": "Uma expressão. Sem import e sem nomes com _."},
             {"name": "depends", "label": "Recalcular quando mudar", "type": "text", "placeholder": "preco_base, x_margem",
              "help": "Campos separados por vírgula."},
@@ -811,3 +810,98 @@ def auditoria(request: Request):
     with db.init_pool().connection() as conn:
         rows = _S()._rows(conn, "SELECT * FROM studio_audit ORDER BY id DESC LIMIT 200")
     return render(request, "studio_audit.html", ctx, rows=rows, plural=plural)
+
+
+# --------------------------------------------------------------------------- terminal e campos para o editor
+def _campos_modelo(model: str) -> list[dict]:
+    from ..orm.safe_api import DENIED_FIELDS
+
+    if model not in registry:
+        return []
+    cls = registry[model]
+    out = [{"name": name, "label": f.string or name, "type": f.ttype}
+           for name, f in cls._fields.items() if name not in DENIED_FIELDS]
+    out.sort(key=lambda x: x["name"])
+    return out
+
+
+@router.get("/api/dev/campos")
+def dev_campos(request: Request, model: str = ""):
+    try:
+        admin_ctx(request)
+    except NotAdmin:
+        return JSONResponse({"ok": False, "fields": []}, status_code=403)
+    if model not in registry:
+        return JSONResponse({"ok": False, "fields": []}, status_code=404)
+    return JSONResponse({"ok": True, "fields": _campos_modelo(model),
+                         "methods": ["write", "archive", "mapped", "ensure_one", "ids", "display_name"]})
+
+
+@router.get("/studio/terminal", response_class=HTMLResponse)
+def terminal(request: Request, model: str = "core.produto", id: str = ""):
+    try:
+        ctx = admin_ctx(request)
+    except NotAdmin:
+        return _deny()
+    if model not in registry:
+        model = "core.produto" if "core.produto" in registry else next(iter(registry))
+    modelos = sorted((n, registry[n]._description or n) for n in registry)
+    return render(request, "studio_terminal.html", ctx, model=model, rid=id, modelos=modelos,
+                  codigo=request.query_params.get("codigo") or "for record in self:\n    log(record.display_name)\n",
+                  saida="", erro="")
+
+
+@router.post("/studio/terminal", response_class=HTMLResponse)
+async def terminal_rodar(request: Request):
+    try:
+        ctx = admin_ctx(request)
+    except NotAdmin:
+        return _deny()
+    from ..orm import Filter
+    from ..orm.safe_api import names_for
+    from ..orm.safe_eval import SandboxError, safe_exec
+
+    form = await request.form()
+    model = str(form.get("model") or "")
+    rid = str(form.get("id") or "")
+    codigo = str(form.get("codigo") or "")
+    gravar = form.get("gravar") == "1"
+    modelos = sorted((n, registry[n]._description or n) for n in registry)
+    saida, erro = "", ""
+    if model not in registry:
+        erro = "Escolha um modelo da lista."
+    else:
+        try:
+            with env_of(ctx) as env:
+                M = env[model]
+                recs = M.browse([])
+                if rid:
+                    try:
+                        recs = M.browse([uuid.UUID(rid)])
+                    except ValueError:
+                        recs = M.browse([])
+                if not recs:
+                    recs = M.search(Filter.TRUE, limit=20)
+                log: list[str] = []
+                names = names_for(env, recs, writable=gravar, log=log)
+                names["self"] = names["records"]
+                scope = safe_exec(codigo, names)
+                linhas = list(log)
+                if "resultado" in scope:
+                    linhas.append("resultado = " + _py_txt(scope["resultado"]))
+                if not linhas:
+                    linhas.append(f"self tem {len(recs)} {'registro' if len(recs) == 1 else 'registros'}. "
+                                  "Use log(record.nome) ou resultado = record.nome para ver um valor.")
+                saida = "\n".join(linhas)
+        except SandboxError as exc:
+            erro = str(exc)
+        except Exception as exc:  # noqa: BLE001
+            erro = friendly_error(exc)
+    return render(request, "studio_terminal.html", ctx, model=model if model in registry else "",
+                  rid=rid, modelos=modelos, codigo=codigo, saida=saida, erro=erro, gravar=gravar)
+
+
+def _py_txt(v) -> str:
+    if isinstance(v, (str, int, float, bool)) or v is None:
+        return repr(v)
+    return str(v)

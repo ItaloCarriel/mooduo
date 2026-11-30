@@ -101,11 +101,29 @@ _tz: contextvars.ContextVar[str] = contextvars.ContextVar("mooduo_tz", default="
 
 
 def fmt_dt(v) -> str:
+    """Data em dd/mm/aaaa. Hora só quando o valor é data e hora, no fuso da empresa."""
     if not v:
         return ""
+    from datetime import date, datetime
     from zoneinfo import ZoneInfo
 
-    return v.astimezone(ZoneInfo(_tz.get())).strftime("%d/%m/%Y %H:%M")
+    if isinstance(v, str):
+        texto = v.strip()
+        if len(texto) >= 10 and texto[4] == "-" and texto[7] == "-":
+            try:
+                if "T" in texto or " " in texto[:19]:
+                    v = datetime.fromisoformat(texto.replace("Z", "+00:00"))
+                else:
+                    v = date.fromisoformat(texto[:10])
+            except ValueError:
+                return texto
+        else:
+            return texto
+    if isinstance(v, datetime):
+        return v.astimezone(ZoneInfo(_tz.get())).strftime("%d/%m/%Y %H:%M")
+    if isinstance(v, date):
+        return v.strftime("%d/%m/%Y")
+    return str(v)
 
 
 templates.env.filters["dt"] = fmt_dt
@@ -212,8 +230,10 @@ async def lifespan(app: FastAPI):
     from ..addons.mooduo_catalogo.fiscal_dados import garantir as garantir_fiscal
     from ..addons.mooduo_fatura.sincronizacao import garantir as garantir_sincronizacao_financeiro
     from ..addons.mooduo_clientes.cadastro_automatico import garantir as garantir_parceiros_do_sistema
+    from ..seed import garantir_administrador
 
     with db.init_pool().connection() as conn:
+        garantir_administrador(conn)
         garantir(conn)
         garantir_contas_cliente(conn)
         garantir_contas_bancarias(conn)
@@ -234,6 +254,15 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Mooduo", version=__version__, lifespan=lifespan)
+# CSRF: o mais de dentro (lê o token da sessão e tira o campo csrf_token do corpo antes das rotas). Ver web/csrf.py.
+from .csrf import CSRFMiddleware, instalar_jinja as _csrf_jinja  # noqa: E402
+
+app.add_middleware(CSRFMiddleware)
+_csrf_jinja(templates.env)
+# Módulos por empresa (ramo de atividade): por dentro da sessão, para saber a empresa ativa. Ver web/guarda_modulos.py.
+from .guarda_modulos import ModulosDaEmpresaMiddleware  # noqa: E402
+
+app.add_middleware(ModulosDaEmpresaMiddleware)
 # Erros: fica dentro da sessão (sabe quem é o usuário); o SessionMiddleware é o de fora.
 app.add_middleware(ErrorMiddleware, service="app")
 app.add_middleware(SessionMiddleware, secret_key=settings.secret_key, same_site="lax", max_age=60 * 60 * 12)
@@ -305,8 +334,10 @@ def load_context(request: Request) -> dict:
     if not uid:
         raise NotLogged()
     with db.init_pool().connection() as conn:
-        user = conn.execute("SELECT id, login, nome, company_id, is_admin, tema FROM core_user WHERE id=%s AND ativo",
-                            (uid,)).fetchone()
+        user = conn.execute(
+            """SELECT id, login, nome, company_id, is_admin, is_developer, developer_mode, tema
+                 FROM core_user WHERE id=%s AND ativo""",
+            (uid,)).fetchone()
         if not user:
             request.session.clear()
             raise NotLogged()
@@ -344,7 +375,8 @@ def load_context(request: Request) -> dict:
         modo, visible = "", [active]
     info = {c[0]: c for c in companies}
     return {
-        "user": {"id": user[0], "login": user[1], "nome": user[2], "is_admin": bool(user[4]), "tema": user[5] or "system"},
+        "user": {"id": user[0], "login": user[1], "nome": user[2], "is_admin": bool(user[4]),
+                 "is_developer": bool(user[5]), "developer_mode": bool(user[6]), "tema": user[7] or "system"},
         "companies": [{"id": cid, "nome": info[cid][1], "cnpj": info[cid][2], "segmento": info[cid][3],
                        "nivel": nivel, "visivel": cid in visible} for cid, _n, nivel, _p in tree],
         "company_id": active,
@@ -441,13 +473,18 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
     if ctx:
         from . import devtools
 
-        devtools.atualizar_sessao(request)
+        devtools.atualizar_sessao(request, ctx)
         data["debug"] = devtools.ligado(request, ctx)
-        data["debug_value"] = request.session.get("debug")
+        data["debug_value"] = request.session.get("debug") or ("1" if ctx["user"].get("developer_mode") else "")
         data["sync"] = sync_status(ctx)
         _tz.set(company_setting(ctx, "geral.fuso") or "America/Manaus")
         with db.init_pool().connection() as conn:
             data["apps"] = apps_for(installed_modules(conn), conn)
+            from ..addons.mooduo_core.segmentos import desligados as _desligados
+
+            _fora = _desligados(conn, ctx["company_id"])       # módulos que o ramo da empresa não usa: somem da grade
+            if _fora:
+                data["apps"] = [x for x in data["apps"] if x.get("module") not in _fora]
             if "mooduo_petshop" in installed_modules(conn) and company_setting(ctx, "servicos.tipo_padrao") == "petshop":
                 # pet shop: o tile Serviços (oficina) não aparece; o módulo continua existindo por trás do pet shop
                 data["apps"] = [x for x in data["apps"] if x["key"] != "servicos"]
@@ -496,9 +533,71 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
             request.session.pop("crumb_origem", None)
     ca = data.get("current_app")
     if ca and ca.get("menus"):
+        ca = {**ca, "menus": _menus_do_perfil(ctx, ca)}
         ca = {**ca, "menus": _menus_do_usuario(ctx["user"]["id"], ca)}
         data["current_app"] = {**ca, "menus": _menus_no_app(ca)}
     return templates.TemplateResponse(request, name, data)
+
+
+# Tabelas de referência e a configuração fiscal/contábil: quem opera o dia a dia (caixa, vendedor, estoquista) não
+# precisa delas no menu. Aparecem para o administrador do sistema e para quem é "Administrador" do aplicativo
+# (Configurações › Grupos de acesso). As telas continuam abrindo pelo endereço para quem tem permissão.
+MENUS_SO_ADMIN_APP = frozenset({
+    "/clientes/paises", "/clientes/estados", "/clientes/cidades", "/clientes/classes-fiscais",
+    "/catalogo/ncm", "/catalogo/cest", "/catalogo/grupos-tributacao", "/catalogo/tipos-produto",
+    "/entrada/tabelas/cfops", "/entrada/tabelas/cfop",
+})
+# A parte contábil do Financeiro: só para o grupo Financeiro › Contabilidade (e o administrador). Endereço completo,
+# porque "Comissões a faturar" usa a mesma lista de itens de diário com outro filtro e continua para todos.
+MENUS_CONTABEIS = frozenset({
+    "/financeiro/movimentos?f=lancamentos", "/financeiro/lancamentos",
+    "/financeiro/relatorios/dre", "/financeiro/relatorios/balanco", "/financeiro/relatorios/balancete",
+    "/financeiro/relatorios/razao",
+    "/financeiro/grupos", "/financeiro/diarios", "/financeiro/contas", "/financeiro/regras-contabeis",
+})
+
+
+def _href_base(href: str) -> str:
+    return href.split("?", 1)[0]
+
+
+def _so_admin(href: str) -> bool:
+    return _href_base(href) in MENUS_SO_ADMIN_APP
+
+
+def _filtrar_menus_admin(itens: list, tirar=_so_admin) -> list:
+    saida = []
+    for label, href in itens:
+        if isinstance(href, (list, tuple)):
+            sub = [(sl, sh) for sl, sh in href if not (isinstance(sh, str) and tirar(sh))]
+            if sub:
+                saida.append((label, sub))
+        elif not (isinstance(href, str) and tirar(href)):
+            saida.append((label, href))
+    return saida
+
+
+def _menus_do_perfil(ctx: dict, app: dict) -> list:
+    """Menu do app sem as tabelas de administração (para quem não administra o sistema nem o aplicativo) e sem a
+    parte contábil (para quem não é do grupo Financeiro › Contabilidade)."""
+    menus = app["menus"]
+    if ctx["user"].get("is_admin"):
+        return menus
+    def _contabil(h):
+        return h in MENUS_CONTABEIS
+
+    if _filtrar_menus_admin(menus) == list(menus) and _filtrar_menus_admin(menus, _contabil) == list(menus):
+        return menus
+    try:
+        from ..addons.mooduo_settings.acesso_padrao import GRUPO_CONTABILIDADE
+
+        with env_of(ctx) as env:
+            admin_app = env.acesso.tem_grupo(app["key"], "Administrador")
+            contabil = env.acesso.tem_grupo(*GRUPO_CONTABILIDADE)
+    except Exception:  # noqa: BLE001 — banco sem as tabelas de acesso: o menu fica como o app definiu
+        log.exception("menus do perfil")
+        return menus
+    return _filtrar_menus_admin(menus, lambda h: (not admin_app and _so_admin(h)) or (not contabil and _contabil(h)))
 
 
 def _aplicar_menu(itens: list, regras: dict, prefixo: str = "") -> list:
@@ -666,13 +765,18 @@ def login_page(request: Request):
 @app.post("/login")
 def login(request: Request, login: str = Form(...), senha: str = Form(...)):
     with db.init_pool().connection() as conn:
-        row = conn.execute("SELECT id, password_hash, company_id FROM core_user WHERE login=%s AND ativo",
-                           (login.strip().lower(),)).fetchone()
+        row = conn.execute(
+            """SELECT id, password_hash, company_id, is_developer, developer_mode
+                 FROM core_user WHERE login=%s AND ativo""",
+            (login.strip().lower(),)).fetchone()
     if not row or not verify_password(senha, row[1]):
         toast(request, "error", "Usuário ou senha incorretos. Confira e tente de novo.")
         return RedirectResponse("/login", status_code=303)
     request.session.clear()
-    request.session.update({"uid": str(row[0]), "company_id": str(row[2])})
+    sess = {"uid": str(row[0]), "company_id": str(row[2])}
+    if row[3] and row[4]:
+        sess["debug"] = "1"
+    request.session.update(sess)
     return RedirectResponse("/", status_code=303)
 
 
@@ -844,7 +948,10 @@ APPS: list[dict] = [
                ("Tabelas", [("CFOP", "/entrada/tabelas/cfops"),
                             ("CFOP de entrada", "/entrada/tabelas/cfop")])]},
     {"key": "pdv", "name": "PDV Varejo", "href": "/pdv", "module": "mooduo_pos_retail",
-     "prefixes": ("/pdv",), "menus": [("Caixa", "/pdv")]},
+     "prefixes": ("/pdv",), "menus": [
+         ("Caixa", "/pdv"),
+         ("Controle de caixa", "/pdv/controle"),
+         ("Cadastros", [("Caixas", "/pdv/caixas"), ("Computadores", "/pdv/terminais")])]},
     {"key": "restaurante", "name": "Restaurante", "href": "/restaurante", "module": "mooduo_pos_restaurant",
      "prefixes": ("/restaurante",), "menus": [
          ("Painel", "/restaurante/painel"),
@@ -863,9 +970,7 @@ APPS: list[dict] = [
     {"key": "petshop", "name": "Pet shop", "href": "/petshop/pets", "module": "mooduo_petshop", "prefixes": ("/petshop",),
      "menus": [("Pets", "/petshop/pets"), ("Banho e tosa", "/petshop/atendimentos"), ("Pacotes", "/petshop/pacotes"),
                ("Pacotes vendidos", "/petshop/vendas"), ("Avisos do dia", "/petshop/avisos"),
-               ("Termos e documentos", "/petshop/documentos")]},
-    {"key": "site", "name": "Site", "href": "/site/editar", "module": "mooduo_site", "prefixes": ("/site",),
-     "menus": [("Meu site", "/site"), ("Páginas", "/site/editar"), ("Mensagens recebidas", "/site/contatos")]},
+               ("Modelos de termo", "/petshop/termos")]},
     {"key": "servicos", "name": "Serviços", "href": "/servicos", "module": "mooduo_service",
      "prefixes": ("/servicos",), "menus": [
          ("Ordens de serviço", "/servicos"),
@@ -888,7 +993,8 @@ APPS: list[dict] = [
     {"key": "fiscal", "name": "Fiscal", "href": "/fiscal", "module": "mooduo_fiscal_br", "prefixes": ("/fiscal",),
      "menus": [("Documentos emitidos", "/fiscal?aba=documentos"), ("Eventos", "/fiscal?aba=eventos"),
                ("Tentativas e rejeições", "/fiscal?aba=tentativas"),
-               ("Habilitação das empresas", "/fiscal?aba=habilitacao")]},
+               ("Habilitação das empresas", "/fiscal?aba=habilitacao"),
+               ("SPED", "/fiscal/sped"), ("NFS-e do Portal", "/fiscal/nfse-portal")]},
     {"key": "estoque", "name": "Estoque", "href": "/estoque", "module": "mooduo_estoque", "prefixes": ("/estoque",),
      "menus": [("Saldo", "/estoque"), ("Movimentos", "/estoque/movimentos")]},
     {"key": "frete", "name": "Frete", "href": "/frete/viagens", "module": "mooduo_frete", "prefixes": ("/frete",),
@@ -897,11 +1003,13 @@ APPS: list[dict] = [
                ("Cadastros", [("Frota", "/frete/veiculos"), ("Condutores", "/frete/condutores")]),
                ("Frete recebido (CT-e)", "/dfe?aba=cte"), ("Documentos fiscais emitidos", "/fiscal?aba=documentos")]},
     {"key": "vendas", "name": "Vendas", "href": "/vendas", "module": "mooduo_fatura",
-     "prefixes": ("/vendas", "/carrinhos"), "menus": [("Pedidos de venda", "/vendas"),
-                                                    ("Entregas", "/carrinhos?f=entrega&app=vendas")]},
+     "prefixes": ("/vendas", "/carrinhos", "/devolucao-venda"), "menus": [("Pedidos de venda", "/vendas"),
+                                                    ("Entregas", "/carrinhos?f=entrega&app=vendas"),
+                                                    ("Devolução de Venda", "/financeiro/movimentos?f=devolucoes_venda&app=vendas")]},
     {"key": "compras", "name": "Compras", "href": "/compras", "module": "mooduo_fatura",
-     "prefixes": ("/compras",), "menus": [("Pedidos de compra", "/compras"),
-                                        ("Recebimentos", "/carrinhos?f=recebimento&app=compras")]},
+     "prefixes": ("/compras", "/devolucao-compra"), "menus": [("Pedidos de compra", "/compras"),
+                                        ("Recebimentos", "/carrinhos?f=recebimento&app=compras"),
+                                        ("Devolução de Compra", "/financeiro/movimentos?f=devolucoes_compra&app=compras")]},
     {"key": "financeiro", "name": "Financeiro", "href": "/financeiro/painel", "module": "mooduo_financeiro",
      "prefixes": ("/financeiro",), "menus": [
          ("Painel", "/financeiro/painel"),
@@ -909,7 +1017,9 @@ APPS: list[dict] = [
                        ("Faturas de fornecedor", "/financeiro/movimentos?f=compras"),
                        ("Lançamentos", "/financeiro/movimentos?f=lancamentos"),
                        ("Itens de diário", "/financeiro/lancamentos"),
-                       ("Comissões a faturar", "/financeiro/lancamentos?f=comissao")]),
+                       ("Comissões a faturar", "/financeiro/lancamentos?f=comissao"),
+                       ("Débitos de comissão", "/financeiro/movimentos?f=debitos_comissao"),
+                       ("Extrato bancário", "/financeiro/extratos-bancarios")]),
          ("Relatórios", [("DRE", "/financeiro/relatorios/dre"),
                          ("Balanço patrimonial", "/financeiro/relatorios/balanco"),
                          ("Livro de caixa", "/financeiro/relatorios/caixa"),
@@ -918,15 +1028,22 @@ APPS: list[dict] = [
          ("Configurações", [("Grupo de Contas", "/financeiro/grupos"),
                             ("Bancos", "/financeiro/bancos"),
                             ("Contas bancárias", "/financeiro/contas-bancarias"),
+                            ("Integrações bancárias", "/financeiro/conexoes-bancarias"),
+                            ("Cobranças Pix", "/financeiro/cobrancas-pix"),
+                            ("Conciliações", "/financeiro/conciliacoes"),
                             ("Diários", "/financeiro/diarios"),
-                            ("Plano de Contas", "/financeiro/contas")])]},
+                            ("Plano de Contas", "/financeiro/contas"),
+                            ("Regras contábeis", "/financeiro/regras-contabeis")])]},
+    {"key": "site", "name": "Site", "href": "/site", "module": "mooduo_website",
+     "prefixes": ("/site", "/s"), "menus": [("Meu site", "/site"), ("Mensagens", "/site/envios")]},
     {"key": "apps", "name": "Apps", "href": "/modulos", "module": "mooduo_core",
      "prefixes": ("/modulos",), "menus": [("Módulos", "/modulos"), ("Técnico", "/configuracoes/tecnico/modelos")]},
     # Como Definições do Odoo: poucos itens na barra; o resto abre em lista sob o item.
     {"key": "configuracoes", "name": "Configurações", "href": "/configuracoes", "module": "mooduo_settings",
      "prefixes": ("/configuracoes", "/studio"), "menus": [
          ("Configurações Gerais", "/configuracoes"),
-         ("Usuários e Empresas", [("Usuários", "/configuracoes/usuarios"), ("Grupos de acesso", "/configuracoes/grupos"), ("Empresas", "/configuracoes/empresas")]),
+         ("Usuários e Empresas", [("Usuários", "/configuracoes/usuarios"), ("Grupos de acesso", "/configuracoes/grupos"), ("Empresas", "/configuracoes/empresas"),
+                                  ("Módulos por empresa", "/configuracoes/modulos-empresa")]),
          ("Pagamentos", [("Formas de pagamento", "/configuracoes/formas-pagamento"),
                          ("Condições de pagamento", "/configuracoes/condicoes-pagamento")]),
          ("Técnico", [("Sequências", "/configuracoes/sequencias"),
@@ -939,12 +1056,13 @@ APPS: list[dict] = [
                       ("Ações do servidor", "/studio/acoes"),
                       ("Ações programadas", "/studio/agendadas"),
                       ("Regras de automação", "/studio/automacoes"),
-                      ("Módulos (Apps)", "/modulos"),
                       ("Auditoria", "/studio/auditoria"),
                       ("Logs de erro", "/configuracoes/tecnico/logs")])]},
 ]
 # Menus que só administradores veem (as telas também recusam quem não é).
-ADMIN_MENUS = {"Usuários e Empresas", "Técnico"}
+ADMIN_MENUS = {"Usuários e Empresas"}
+# Módulos técnicos: só quem o administrador marcou como desenvolvedor.
+DEV_MENUS = {"Técnico"}
 MODULE_APP = {a["module"]: a["key"] for a in APPS if not a.get("href")}
 MODULE_APP.update({"mooduo_core": "catalogo", "mooduo_sync": "sincronizacao", "mooduo_pos_base": "pdv",
                    "mooduo_pos_retail": "pdv", "mooduo_settings": "configuracoes"})
@@ -1038,11 +1156,23 @@ def active_menu(request: Request, menus: list) -> str | None:
             best = href
     if best:
         return best
-    prefixes = [h for _l, h in menus if path.startswith(h.partition("?")[0])]
-    return max(prefixes, key=len) if prefixes else (menus[0][1] if menus else None)
+    # Página de um registro (/fiscal/…): vale o caminho mais específico; se vários menus dividem o mesmo
+    # caminho (só muda a aba), fica o primeiro — a seção principal do app.
+    candidatos = []
+    for _label, href in menus:
+        hpath = href.partition("?")[0].rstrip("/") or "/"
+        if path == hpath or path.startswith(hpath + "/"):
+            candidatos.append((len(hpath), href))
+    if not candidatos:
+        return menus[0][1] if menus else None
+    maior = max(n for n, _h in candidatos)
+    for n, href in candidatos:
+        if n == maior:
+            return href
+    return None
 
 
-templates.env.globals.update(url_with=url_with, active_menu=active_menu, ADMIN_MENUS=ADMIN_MENUS)
+templates.env.globals.update(url_with=url_with, active_menu=active_menu, ADMIN_MENUS=ADMIN_MENUS, DEV_MENUS=DEV_MENUS)
 
 
 def initials(nome: str) -> str:
@@ -1152,6 +1282,7 @@ TRACKED = {
                      ("grupo_tributacao_id", "Grupo de tributação"), ("inativo", "Inativo"), ("company_id", "Empresa")],
     "core.parceiro": [("nome", "Nome"), ("cpf_cnpj", "CPF/CNPJ"), ("telefone", "Telefone"),
                       ("email", "E-mail"), ("company_id", "Empresa")],
+    "fin.movimento": [("estado", "Situação"), ("estornado", "Estornado"), ("narracao", "Notas")],
 }
 
 
@@ -1229,7 +1360,14 @@ def record_log(env, model: str, rid: uuid.UUID, names: dict) -> list[dict]:
                     "status": e.status, "version": e.aggregate_version, "changes": changes,
                     "action": e.event_type.rsplit(".", 1)[-1]})
         prev = pl
-    out.reverse()
+    if "settings.justificativa" in env:
+        for j in env["settings.justificativa"].search(Filter.and_(
+                Filter.eq("modelo", model), Filter.eq("registro_id", rid)), order="criado_em", limit=50):
+            rotulo = "Cancelamento" if j.acao == "cancelar" else "Estorno"
+            out.append({"title": f"Justificativa do {rotulo.lower()}", "when": j.criado_em, "status": "local",
+                        "version": "", "changes": [{"label": "Justificativa", "old": "—", "new": j.texto}],
+                        "action": j.acao})
+    out.sort(key=lambda e: e["when"] or "", reverse=True)
     return out
 
 
@@ -1260,6 +1398,12 @@ def home(request: Request):
 # ---------------------------------------------------------------------------
 # Produtos (app Catálogo)
 # ---------------------------------------------------------------------------
+@app.get("/catalogo")
+def catalogo_inicio():
+    """O app Catálogo usa o prefixo /catalogo; a tela inicial é a lista de produtos."""
+    return RedirectResponse("/produtos", status_code=303)
+
+
 @app.get("/produtos/lote", response_class=HTMLResponse)
 def produto_lote_page(request: Request):
     ctx = load_context(request)
@@ -1434,7 +1578,8 @@ def _settings_page(request: Request, ctx: dict, submitted: dict | None = None, e
             "SELECT razao_social, coalesce(nome_fantasia, razao_social), cnpj, segmento, uf FROM core_company WHERE id=%s",
             (ctx["company_id"],)).fetchone()
         users = env.conn.execute(
-            """SELECT u.nome, u.login, u.is_admin, array_agg(coalesce(c.nome_fantasia, c.razao_social) ORDER BY c.razao_social)
+            """SELECT u.nome, u.login, u.is_admin, u.is_developer,
+                      array_agg(coalesce(c.nome_fantasia, c.razao_social) ORDER BY c.razao_social)
                  FROM core_user u JOIN core_user_company uc ON uc.user_id = u.id JOIN core_company c ON c.id = uc.company_id
                 WHERE u.ativo AND u.id IN (SELECT user_id FROM core_user_company WHERE company_id = ANY(%s))
                 GROUP BY u.id ORDER BY u.is_admin DESC, u.nome""",
@@ -1459,7 +1604,8 @@ def _settings_page(request: Request, ctx: dict, submitted: dict | None = None, e
         conta_opcoes = {d.key: [(str(c.id), f"{c.codigo} {c.nome}") for c in contas if c.tipo in d.tipos]
                         for s in sections if s.installed for g in s.groups for d in g.settings if d.type == "conta"}
     return render(request, "configuracoes.html", ctx, sections=sections, values=values, company=company, conta_opcoes=conta_opcoes,
-                  users=[{"nome": u[0], "login": u[1], "is_admin": u[2], "empresas": u[3]} for u in users],
+                  users=[{"nome": u[0], "login": u[1], "is_admin": u[2], "is_developer": u[3], "empresas": u[4]}
+                         for u in users],
                   herdados=herdados, can_edit=ctx["user"]["is_admin"], errors=errors or {})
 
 
@@ -1505,6 +1651,28 @@ async def configuracoes_salvar(request: Request):
         toast(request, "success", f"Configurações salvas ({plural(len(changed), 'alteração', 'alterações')}).")
     else:
         toast(request, "success", "Nada mudou: as configurações já estavam assim.")
+    return RedirectResponse("/configuracoes", status_code=303)
+
+
+@app.post("/configuracoes/desenvolvedor")
+async def desenvolvedor_salvar(request: Request):
+    """O próprio desenvolvedor liga ou desliga a baratinha. Fica salvo no usuário."""
+    ctx = load_context(request)
+    if not ctx["user"].get("is_developer"):
+        toast(request, "error", "Só desenvolvedores ligam o modo desenvolvedor. Peça a um administrador.")
+        return RedirectResponse("/configuracoes", status_code=303)
+    form = await request.form()
+    ligado = "1" in form.getlist("developer_mode")
+    with db.init_pool().connection() as conn:
+        with conn.transaction():
+            conn.execute("UPDATE core_user SET developer_mode=%s WHERE id=%s AND is_developer",
+                         (ligado, ctx["user"]["id"]))
+    if ligado:
+        request.session["debug"] = "1"
+        toast(request, "success", "Modo desenvolvedor ligado. A baratinha aparece em todas as telas.")
+    else:
+        request.session.pop("debug", None)
+        toast(request, "success", "Modo desenvolvedor desligado.")
     return RedirectResponse("/configuracoes", status_code=303)
 
 
@@ -1627,7 +1795,9 @@ async def api_produtos_criar(request: Request):
 
 
 @app.get("/api/modulos")
-def api_modulos():
+def api_modulos(request: Request):
+    """Módulos e estado (tela Apps). Só com login: a lista mostra versões e o que está instalado."""
+    load_context(request)
     with db.init_pool().connection() as conn:
         return {"modulos": module_overview(conn, settings.addons_path)}
 
@@ -1642,13 +1812,21 @@ from .tecnico_web import router as _tecnico_router  # noqa: E402
 from .clientes_web import router as _clientes_router  # noqa: E402
 from .br_api import router as _br_router  # noqa: E402
 from .dfe_web import router as _dfe_router  # noqa: E402
+from .relatorios_listas import router as _relatorios_listas_router  # noqa: E402
 from .fiscal_web import router as _fiscal_router  # noqa: E402
+from .escrituracao_web import router as _escrituracao_router  # noqa: E402
+from .nfse_portal_web import router as _nfse_portal_router  # noqa: E402
+from .pdv_nfce_web import router as _pdv_nfce_router  # noqa: E402
+from .fiscal_nfse_web import router as _fiscal_nfse_router  # noqa: E402
 from .entrada_web import router as _entrada_router  # noqa: E402
 from .fatura_web import router as _fatura_router  # noqa: E402
+from .devolucao_web import router as _devolucao_router  # noqa: E402
 from .financeiro_web import router as _financeiro_router  # noqa: E402
+from .extrato_web import router as _extrato_router  # noqa: E402
 from .grupos_web import router as _grupos_router  # noqa: E402
 from .automacao_web import router as _automacao_router  # noqa: E402
 from .logs_web import router as _logs_router  # noqa: E402
+from .modulos_empresa_web import router as _modulos_empresa_router  # noqa: E402
 from .devmenu_web import router as _devmenu_router  # noqa: E402
 from .busca_web import router as _busca_router  # noqa: E402
 
@@ -1660,14 +1838,23 @@ app.include_router(_automacao_router)
 app.include_router(_tecnico_router)
 app.include_router(_br_router)
 app.include_router(_dfe_router)
+app.include_router(_relatorios_listas_router)
+app.include_router(_escrituracao_router)
+app.include_router(_nfse_portal_router)
+app.include_router(_pdv_nfce_router)
+app.include_router(_fiscal_nfse_router)
 app.include_router(_fiscal_router)
 app.include_router(_entrada_router)
 app.include_router(_fatura_router)
+app.include_router(_devolucao_router)
 app.include_router(_financeiro_router)
+app.include_router(_extrato_router)
 app.include_router(_logs_router)
+app.include_router(_modulos_empresa_router)
 app.include_router(_devmenu_router)
 app.include_router(_busca_router)
 app.include_router(_pdv_router)
+
 
 # ---------------------------------------------------------------------------
 # Módulos sob demanda (como o Odoo): só existem para quem clicou em Instalar em Apps. Sem instalar, o código nem é carregado.
@@ -1675,11 +1862,11 @@ app.include_router(_pdv_router)
 ROTAS_SOB_DEMANDA = {
     "mooduo_service": ["servico_web", "aprovacao_web", "agenda_web", "execucao_web", "api_servicos", "mensagens_web", "acesso_web"],
     "mooduo_pos_restaurant": ["restaurante_web"],
-    "mooduo_pos_retail": ["pdv_web"],
+    "mooduo_pos_retail": ["pdv_web", "pdv_caixas_web", "caixa_controle_web"],
     "mooduo_frete": ["frete_web"],
     "mooduo_estoque": ["estoque_web"],
     "mooduo_petshop": ["petshop_web"],                       # telas de pacotes: as genéricas (records); o guarda vale pelo prefixo /petshop
-    "mooduo_site": ["site_web"],                             # editor /site/... e site público /s/{endereço}/...
+    "mooduo_website": ["site_web"],
 }
 _rotas_carregadas: set[str] = set()
 _modulos_ativos: set[str] | None = None            # None: sem banco para consultar, tudo vale (ferramentas, documentação)
@@ -1813,3 +2000,17 @@ def modulo_desinstalar(request: Request, name: str):
     toast(request, "success", "Desinstalado: " + ", ".join(saem) + ". Os dados continuam guardados.")
     return RedirectResponse("/modulos", status_code=303)
 
+
+@app.middleware("http")
+async def _site_por_host(request: Request, call_next):
+    """Domínio do site (loja.sites.mooduo.app ou domínio verificado) abre a página publicada."""
+    path = request.scope.get("path") or "/"
+    if not path.startswith(("/static", "/design", "/s/")):
+        from .site_web import chave_do_host
+
+        chave = chave_do_host(request.url.hostname or "")
+        if chave:
+            novo = "/s/" + chave + ("" if path == "/" else path)
+            request.scope["path"] = novo
+            request.scope["raw_path"] = novo.encode()
+    return await call_next(request)

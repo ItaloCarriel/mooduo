@@ -105,6 +105,7 @@ class ErrorMiddleware:
                "form": None, "recorded": False}
         token = request_ctx.set(ctx)
         headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers") or []}
+        ctx["referer"], ctx["host"] = headers.get("referer"), headers.get("host")
         ctype = headers.get("content-type", "")
 
         # Guarda o corpo dos formulários (pequenos) para o log e devolve-o intacto ao app.
@@ -174,17 +175,19 @@ class ErrorMiddleware:
                 log.log(logging.INFO if quiet else logging.WARNING, "%s %s → %s", scope.get("method"), path, code,
                         extra={**extra, "form": None if quiet else ctx["form"]})
                 if self.record_db and not quiet and not ctx["recorded"]:
-                    await run_in_threadpool(self._record, ctx, "warning", f"HTTP {code} em {path}", None, code, None)
+                    await run_in_threadpool(self._record, ctx, "warning", f"HTTP {code} em {path}", None, code, None,
+                                            situacao_4xx(code, ctx))
             else:
                 log.info("%s %s → %s", scope.get("method"), path, code, extra=extra)
             request_ctx.reset(token)
 
-    def _record(self, ctx, nivel, msg, tb, code, exc_type):
+    def _record(self, ctx, nivel, msg, tb, code, exc_type, situacao="nova"):
         ctx["recorded"] = True
         record_error(origem="server", nivel=nivel, mensagem=msg, traceback=tb, caminho=ctx["path"],
                      metodo=ctx["method"], http_status=code, request_id=ctx["request_id"],
                      user_id=ctx.get("user_id"), user_login=ctx.get("user"), company_id=ctx.get("company"),
-                     detalhe={"query": ctx["query"], "form": ctx["form"]}, exc_type=exc_type)
+                     detalhe={"query": ctx["query"], "form": ctx["form"], "referer": ctx.get("referer")},
+                     exc_type=exc_type, situacao=situacao)
 
     async def _send_page(self, send, rid, code, scope):
         if wants_json(scope):
@@ -198,6 +201,31 @@ class ErrorMiddleware:
                     "headers": [(b"content-type", ctype), (b"content-length", str(len(body)).encode()),
                                 (b"x-request-id", rid.encode())]})
         await send({"type": "http.response.body", "body": body})
+
+
+def situacao_4xx(code: int, ctx: dict) -> str:
+    """4xx entra como "ignorado" (endereço digitado, robô, dado inválido recusado), exceto 404/405 vindo de um
+    link do próprio Mooduo (Referer do mesmo servidor): aí é link quebrado na tela, um bug — entra como "nova"."""
+    from urllib.parse import urlsplit
+
+    if code in (404, 405):
+        ref = ctx.get("referer") or ""
+        try:
+            partes = urlsplit(ref)
+        except ValueError:
+            partes = None
+        if partes and partes.netloc and partes.netloc == (ctx.get("host") or "") and partes.path != ctx.get("path"):
+            return "nova"
+    return "ignorado"
+
+
+def _dado_invalido(exc: BaseException) -> bool:
+    """Regra de negócio recusada na tela (ValueError e as exceções de domínio que herdam dela).
+    Filtro/manifesto inválido é erro de programação, não do usuário: continua "nova"."""
+    from ..modules.manifest import ManifestError
+    from ..orm.domain import DomainError
+
+    return isinstance(exc, ValueError) and not isinstance(exc, (DomainError, ManifestError))
 
 
 def note_handled_error(exc: BaseException, message: str, *, nivel: str = "warning") -> str | None:
@@ -214,5 +242,6 @@ def note_handled_error(exc: BaseException, message: str, *, nivel: str = "warnin
                  traceback=tb, caminho=ctx.get("path"), metodo=ctx.get("method"), http_status=None,
                  request_id=ctx.get("request_id"), user_id=ctx.get("user_id"), user_login=ctx.get("user"),
                  company_id=ctx.get("company"), detalhe={"query": ctx.get("query"), "form": ctx.get("form")},
-                 exc_type=type(exc).__name__)
+                 exc_type=type(exc).__name__,
+                 situacao="ignorado" if not is_bug and _dado_invalido(exc) else "nova")
     return ctx.get("request_id")

@@ -12,6 +12,9 @@ TIPO_PRODUTO_POR_NOTA = {"normal": "00", "uso_consumo": "07", "imobilizado": "08
 
 ESTADOS_NOTA = [("rascunho", "Em conferência dos itens"), ("confirmada", "Confirmada"), ("estornada", "Estornada"),
                 ("cancelada", "Cancelada")]
+MOTIVOS_AJUSTE = [("erro_contagem", "Erro de contagem"), ("perda_quebra", "Perda ou quebra"),
+                  ("vencimento", "Vencimento ou deterioração"), ("roubo_furto", "Roubo ou furto"),
+                  ("consumo_interno", "Consumo interno"), ("sobra", "Sobra")]
 ESTADOS_CONFERENCIA = [("aberta", "Aberta"), ("conferida", "Conferida"), ("devolvida", "Devolvida"),
                        ("estornada", "Estornada"), ("cancelada", "Cancelada")]
 
@@ -50,7 +53,9 @@ class Movimento(_Empresa):
     usuario_id = fields.Many2one("core.user", "Lançado por")
     parceiro_id = fields.Many2one("core.parceiro", "Para quem / de quem")
     motivo = fields.Char("Motivo")
+    motivo_ajuste = fields.Selection(MOTIVOS_AJUSTE, "Motivo do ajuste")
     observacao = fields.Text("Observação")
+    vencimento = fields.Date("Vencimento do título (compra manual)")
     criado_em = fields.Datetime("Criado em")
 
 
@@ -223,10 +228,10 @@ Cfop._vals_hooks.append(_cfop_hook)
 
 
 class CfopRegra(Model):
-    """De-para do CFOP do fornecedor para o CFOP de entrada. 5102 vira 1102; a exceção fica aqui."""
+    """De-para único de CFOP: do fornecedor para a entrada e para a devolução de venda e de compra."""
 
     _name = "entrada.cfop_regra"
-    _description = "CFOP de entrada"
+    _description = "Padronização de CFOP"
     _company_shareable = True
     _order = "cfop_saida"
     _rec_name = "cfop_saida"
@@ -244,12 +249,23 @@ class CfopRegra(Model):
         help="CFOP com que a empresa lança a entrada. Ex.: 1102.")
     cfop_saida = fields.Char("CFOP do fornecedor", required=True, help="4 números, preenchidos a partir do CFOP escolhido.")
     cfop_entrada = fields.Char("CFOP de entrada", required=True, help="4 números, preenchidos a partir do CFOP escolhido.")
+    cfop_devolucao_venda_id = fields.Many2one(
+        "entrada.cfop", "CFOP de devolução de venda",
+        domain=[["grupo", "in", ["1", "2", "3"]]],
+        help="Quando a venda saiu com o CFOP do fornecedor (ex.: 5102), a devolução entra com este (ex.: 1202).")
+    cfop_devolucao_compra_id = fields.Many2one(
+        "entrada.cfop", "CFOP de devolução de compra",
+        domain=[["grupo", "in", ["5", "6", "7"]]],
+        help="Quando a entrada usou o CFOP de entrada (ex.: 1102 ou 1403), a devolução sai com este (ex.: 5202 ou 5411).")
+    cfop_devolucao_venda = fields.Char("CFOP de devolução de venda", help="4 números. Ex.: 1202.")
+    cfop_devolucao_compra = fields.Char("CFOP de devolução de compra", help="4 números. Ex.: 5202.")
     nome = fields.Char("Quando usar", help="Ex.: venda de mercadoria, substituição tributária.")
 
     @computed("cfop_saida", "cfop_entrada")
     def _compute_display_name(self):
         for r in self:
-            r.display_name = f"{r.cfop_saida} → {r.cfop_entrada}"
+            r.display_name = f"{r.cfop_saida} → {r.cfop_entrada}" + (
+                f" (dev. venda {r.cfop_devolucao_venda})" if r.cfop_devolucao_venda else "")
 
 
 def _cfop_da_tabela(model, codigo, grupos, rotulo, lado):
@@ -285,8 +301,22 @@ def _cfop_regra_hook(model, vals, rec):
             vals[campo] = d
             vals[campo_id] = _cfop_da_tabela(model, d, grupos, rotulo, lado_nome).id
 
+    def lado_opcional(campo_id, campo, grupos, rotulo, lado_nome):
+        vazio = not vals.get(campo_id) and not str(vals.get(campo) or "").strip()
+        if vazio:
+            if rec is None or campo in vals or campo_id in vals:
+                vals[campo] = None
+                if campo_id in vals or rec is None:
+                    vals[campo_id] = None
+            return
+        lado(campo_id, campo, grupos, rotulo, lado_nome)
+
     lado("cfop_saida_id", "cfop_saida", SAIDA_CFOP, "CFOP do fornecedor", "saída")
     lado("cfop_entrada_id", "cfop_entrada", ENTRADA_CFOP, "CFOP de entrada", "entrada")
+    lado_opcional("cfop_devolucao_venda_id", "cfop_devolucao_venda", ENTRADA_CFOP,
+                  "CFOP de devolução de venda", "entrada")
+    lado_opcional("cfop_devolucao_compra_id", "cfop_devolucao_compra", SAIDA_CFOP,
+                  "CFOP de devolução de compra", "saída")
     if "nome" in vals:
         vals["nome"] = str(vals.get("nome") or "").strip() or None
     return vals

@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% import "_vazio.html" as vz %}
+{% block title %}NFS-e do Portal{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Fiscal', '/fiscal'), ('NFS-e do Portal', None)]) }}</div>
+  <div class="o-cp-center"></div>
+  <div class="o-cp-right">
+    <form method="post" action="/fiscal/nfse-portal/buscar">
+      <button class="o-btn o-btn-primary" type="submit" {% if not unica %}disabled{% endif %}>Buscar no Portal</button>
+    </form>
+  </div>
+</div>
+<div class="o-content">
+  <p class="o-muted">As notas emitidas no Portal Nacional de NFS-e chegam pelo ADN, com o certificado da empresa. O Mooduo só consulta: nada é emitido por aqui. Depois de buscar, ligue cada nota à fatura de serviço dela.</p>
+  {% if not unica %}
+  <p class="o-strong">Escolha uma empresa. A busca usa o certificado de uma empresa por vez.</p>
+  {% else %}
+  <p class="o-muted">Ambiente: {% if ambiente == 1 %}Produção{% else %}Produção restrita (testes){% endif %} · último NSU lido: {{ nsu }}</p>
+  {% endif %}
+
+  {% if escolha %}
+  <form method="post" action="/fiscal/nfse-portal/{{ escolha }}/vincular" class="o-form-sheet">
+    <h2>Ligar a uma fatura</h2>
+    {% if candidatas %}
+    <p class="o-muted">Faturas de venda do mesmo cliente ou do mesmo valor, ainda sem NFS-e.</p>
+    <label>Fatura
+      <select name="fatura_id" required>
+        {% for c in candidatas %}<option value="{{ c.id }}">{{ c.nome }} · {{ c.cliente }} · R$ {{ c.total }}{% if c.doc %} · mesmo cliente{% endif %}{% if c.valor %} · mesmo valor{% endif %}</option>{% endfor %}
+      </select>
+    </label>
+    <button class="o-btn o-btn-primary" type="submit">Ligar</button>
+    {% else %}
+    {{ vz.vazio('Nenhuma fatura combina com esta nota.', 'Nenhuma fatura de venda sem NFS-e tem o mesmo cliente ou o mesmo valor.', compacto=True) }}
+    {% endif %}
+    <a class="o-btn o-btn-secondary" href="/fiscal/nfse-portal">Voltar</a>
+  </form>
+  {% endif %}
+
+  {% if not linhas %}
+  {{ vz.vazio('Nenhuma NFS-e ainda.', 'Emita no Portal e clique em Buscar no Portal.', app='fiscal') }}
+  {% else %}
+  <table class="o-list">
+    <thead><tr><th>Número</th><th>Data</th><th>Tomador</th><th>Valor</th><th>Situação</th><th>Fatura</th><th></th></tr></thead>
+    <tbody>
+    {% for n in linhas %}
+      <tr>
+        <td><a href="/fiscal/{{ n.id }}">{{ n.numero or '—' }}</a></td>
+        <td class="mono">{% if n.data %}{{ n.data|dt }}{% else %}—{% endif %}</td>
+        <td>{{ n.tomador or '—' }}</td>
+        <td class="mono">{{ n.valor or '—' }}</td>
+        <td>{{ n.situacao }}</td>
+        <td>{% if n.fatura_id %}<a href="/financeiro/movimentos/{{ n.fatura_id }}">{{ n.fatura }}</a>{% else %}—{% endif %}</td>
+        <td>{% if n.pendente %}<a href="/fiscal/nfse-portal?vincular={{ n.id }}">Ligar à fatura</a>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</div>
+{% endblock %}

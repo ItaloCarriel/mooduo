@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import re
 import uuid
 
@@ -274,7 +275,8 @@ def test_heranca_de_visoes(make_env):
         names = [e.get("name") for e in root.iter("field")]
         assert names[names.index("sku") + 1] == "x_cor"
         assert root.find(".//field[@name='uom']").get("string") == "Unidade de venda"
-        assert prim.xml_id == "mooduo_core.produto_form" and sorted(e.xml_id for e in exts) == sorted(["mooduo_catalogo.produto_form", "mooduo_catalogo.produto_form_foto_categoria", f"{m}.produto_form_a"])
+        assert prim.xml_id == "mooduo_core.produto_form" and sorted(e.xml_id for e in exts) == sorted(["mooduo_catalogo.produto_form", "mooduo_catalogo.produto_form_foto_categoria",
+                                                                                                        "mooduo_petshop.produto_form_farmaco", f"{m}.produto_form_a"])  # petshop: sob demanda, instalado nos testes
         # replace e inside, e extensão de extensão (prioridade decide a ordem)
         save_view(env, xml_id=f"{m}.produto_form_b", module=m, name="B", model="core.produto", vtype="form",
                   inherit=f"{m}.produto_form_a", priority=30,
@@ -433,9 +435,9 @@ def test_studio_pela_tela(web, conn):
     try:
         web.post("/login", data={"login": "bruno", "senha": "mooduo"})
         r = web.get("/studio/modulos/novo")
-        assert "Só administradores" in r.text
+        assert "Só desenvolvedores" in r.text
         web.get("/logout")
-        web.post("/login", data={"login": "admin", "senha": "mooduo"})
+        web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         r = web.get("/studio/modulos/novo")
         assert "Identificação" in r.text and "Passo 1 de 2" in r.text
         r = web.post("/studio/modulos/novo", data={"__passo": "0", "__ir": "avancar", "display_name": ""})
@@ -530,3 +532,83 @@ def test_studio_pela_tela(web, conn):
         assert "mooduo_x_tela" in r.text and "x_cor_da_embalagem" in r.text
     finally:
         _cleanup_web(conn)
+
+
+def test_many2many_tags_na_lista_no_formulario_e_na_grade(make_env):
+    """widget=\"many2many_tags\" desenha etiquetas na lista e a busca com × na grade e no formulário."""
+    import xml.etree.ElementTree as ET
+
+    from mooduo.web.app import templates
+    from mooduo.web.renderer import FormHelper, GridHelper, ListHelper
+
+    class Enviado(dict):
+        def getlist(self, key):
+            v = self.get(key, [])
+            if isinstance(v, list):
+                return [x for x in v if x not in (None, "")]
+            return [v] if v not in (None, "") else []
+
+    with make_env("A") as env:
+        user = env["core.user"].search(limit=1)
+        row = dict(user._records[0])
+        assert row["company_ids"]
+        L = ListHelper(env, type(user), names={}, active_company="")
+        caixa = templates.env.get_template("_arch.html").make_module()
+        nome = L.ref_label("core.company", row["company_ids"][0])
+        html = str(caixa.cell(ET.fromstring('<field name="company_ids" widget="many2many_tags"/>'), row, L))
+        assert "o-m2m-tag" in html and nome in html
+        cru = str(caixa.cell(ET.fromstring('<field name="company_ids"/>'), row, L))
+        assert "o-m2m-tag" not in cru and nome in cru
+
+        root = ET.fromstring('<form><field name="company_ids" widget="many2many_tags"/></form>')
+        R = FormHelper(env, type(user), root, row=row, submitted=None, names={}, active_company="")
+        form_html = str(caixa.widget(root.find("field"), R.f("company_ids"), R))
+        assert 'data-rel="many2many"' in form_html and "o-rel-tag" in form_html and nome in form_html
+
+        m = _module(env, name="mooduo_x_tags")
+        S.create_model(env, module=m, label="Marcador")
+        S.add_field(env, module=m, model="x_marcador", name="x_cliente", label="Cliente",
+                    ttype="many2one", relation="core.parceiro")
+        S.add_field(env, module=m, model="x_marcador", name="x_produtos", label="Produtos",
+                    ttype="many2many", relation="core.produto")
+        S.add_field(env, module=m, model="core.parceiro", name="x_marcadores", label="Marcadores",
+                    ttype="one2many", relation="x_marcador", inverse="x_cliente")
+        p1, p2 = _produto(env, "TAG-1"), _produto(env, "TAG-2")
+        cli = env["core.parceiro"].create({"nome": "Cliente das etiquetas"})
+        marca = env["x_marcador"].create({"x_name": "Linha", "x_cliente": cli.id, "x_produtos": [p1.id]})
+        arch = ET.fromstring(
+            '<field name="x_marcadores"><list>'
+            '<field name="x_name"/>'
+            '<field name="x_produtos" widget="many2many_tags"/>'
+            '</list></field>')
+        form = ET.fromstring(f"<form>{ET.tostring(arch, encoding='unicode')}</form>")
+        RF = FormHelper(env, type(cli), form, row=dict(env["core.parceiro"].browse([cli.id])._records[0]),
+                        submitted=None, names={}, active_company="")
+        G = GridHelper(RF, arch)
+        assert "TAG-1" in str(caixa.grid_cell(G, arch.find("list")[1], G.rows()[0], 0))
+        assert 'data-rel="many2many"' in str(caixa.grid_cell(G, arch.find("list")[1], G.rows()[0], 0))
+        lista = str(caixa.cell(
+            ET.fromstring('<field name="x_produtos" widget="many2many_tags"/>'),
+            dict(env["x_marcador"].browse([marca.id])._records[0]),
+            ListHelper(env, type(marca), names={}, active_company="")))
+        assert "o-m2m-tag" in lista and "TAG-1" in lista
+
+        base = "x_marcadores.0."
+        igual = Enviado({base + "id": str(marca.id), base + "x_name": "Linha", base + "x_produtos": [str(p1.id)]})
+        assert G.commands(igual) == []
+        troca = Enviado({base + "id": str(marca.id), base + "x_name": "Linha",
+                         base + "x_produtos": [str(p1.id), str(p2.id)]})
+        cmds = G.commands(troca)
+        assert len(cmds) == 1 and cmds[0][0] == "update" and set(cmds[0][2]["x_produtos"]) == {p1.id, p2.id}
+        with pytest.raises(ValueError, match="Produtos"):
+            G.commands(Enviado({base + "id": str(marca.id), base + "x_name": "Linha",
+                                base + "x_produtos": ["nao-e-uuid"]}))
+
+        # situação (seleção) com o mesmo widget vira etiqueta colorida, não texto puro
+        ped = ListHelper(env, type(env["venda.pedido"]), names={}, active_company="")
+        sit = str(caixa.cell(ET.fromstring('<field name="estado" widget="many2many_tags"/>'),
+                             {"estado": "faturado"}, ped))
+        assert "o-badge-ok" in sit and "Faturado" in sit
+        conf = str(caixa.cell(ET.fromstring('<field name="estado" widget="many2many_tags"/>'),
+                              {"estado": "confirmado"}, ped))
+        assert "o-badge-info" in conf and "Confirmado" in conf

@@ -59,7 +59,7 @@ ESPEC = {
                         "Estoque atual", "Marca de enviado na replicação", "Data da última importação de estoque"],
 }
 # Ficha redesenhada: abas por tarefa (a especificação continua sendo a lista de itens acima).
-ABAS_FORM = ["Preços", "Fiscal", "Estoque e logística", "Classificação", "Grades", "Venda e PDV", "Outros"]
+ABAS_FORM = ["Preços", "Fiscal", "Estoque e logística", "Classificação", "Grades", "Venda e PDV", "Outras informações"]
 TOPO = {"nome", "imagem", "sku", "gtin", "preco_base", "valor_compra", "margem_varejo", "uom", "categoria_id", "ativo",
         "company_id", "shared", "estoque_atual", "saidas_periodo", "preco_venda_atual"}
 # Fora da ficha de propósito (a coluna continua no banco): redundantes ou de controle interno.

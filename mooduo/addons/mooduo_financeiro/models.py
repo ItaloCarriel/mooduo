@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from mooduo.orm import Model, computed, fields, post_write_hooks
 
+from .regras_contabeis import LANCAMENTOS, REGIMES, limpar_cache
 from .tabelas import CONCILIA_SEMPRE, GRUPOS_INTERNOS, TIPOS_CONTA, grupo_interno, traz_saldo_inicial
 
 _reclassificando = False
@@ -124,6 +125,50 @@ class Conta(_Cadastro):
     def _compute_display_name(self):
         for r in self:
             r.display_name = f"{r.codigo} {r.nome}" if r.codigo else r.nome
+
+
+class RegraContabil(_Cadastro):
+    """Conta de débito e de crédito de uma movimentação do sistema, por empresa e por regime tributário.
+
+    As regras nascem do padrão (``regras_contabeis.REGRAS``) e o contador ajusta cada uma aqui.
+    """
+
+    _name = "fin.regra_contabil"
+    _description = "Regra contábil"
+    _order = "ordem, codigo"
+    _rec_name = "nome"
+
+    company_id = fields.Many2one("core.company", "Empresa", required=True)
+    codigo = fields.Char("Movimentação", required=True,
+                         help="Identificador fixo da movimentação. O sistema procura a regra por ele.")
+    grupo = fields.Char("Grupo")
+    nome = fields.Char("Nome", required=True)
+    regime = fields.Selection(REGIMES, "Regime", required=True,
+                              help="A regra do regime da empresa vale mais que a de todos os regimes.")
+    conta_debito_id = fields.Many2one("fin.conta", "Conta de débito", check_company=True,
+                                      help="Vazio quando a movimentação não gera lançamento nesse regime.")
+    conta_credito_id = fields.Many2one("fin.conta", "Conta de crédito", check_company=True,
+                                       help="Vazio quando a movimentação não gera lançamento nesse regime.")
+    lancamento = fields.Selection(LANCAMENTOS, "Situação", required=True,
+                                  help="Já lança: o sistema faz o lançamento hoje. Só configurada: a conta está definida, "
+                                       "mas o lançamento ainda não existe.")
+    justificativa = fields.Text("Por que estas contas")
+    ordem = fields.Integer("Ordem")
+    ativo = fields.Boolean("Ativa", default=True)
+
+    @computed("nome", "regime")
+    def _compute_display_name(self):
+        for r in self:
+            r.display_name = f"{r.nome} ({r.regime})" if r.regime and r.regime != "todos" else r.nome
+
+
+def _regra_gravada(records, action) -> None:
+    if records._name == "fin.regra_contabil":
+        limpar_cache(records.env)
+
+
+if _regra_gravada not in post_write_hooks:
+    post_write_hooks.append(_regra_gravada)
 
 
 def _empresa(model, vals, rec) -> object:

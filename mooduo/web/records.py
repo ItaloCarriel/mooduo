@@ -19,9 +19,9 @@ from .. import views as V
 from ..orm import AccessError, Filter, fields as F, registry
 from ..orm.domain import Raw
 from ..orm.safe_api import parse_domain
-from .app import (PAGE_SIZE, company_label, company_setting, env_of, friendly_error, load_context, neighbours,
-                  only_digits, pick_view, plural, record_log, render, templates, toast, url_with)
-from .renderer import FormHelper, ListHelper, SearchSpec, image_type, nested_fields
+from .app import (PAGE_SIZE, company_label, company_setting, eh_celular, env_of, friendly_error, load_context,
+                  neighbours, only_digits, pick_view, plural, record_log, render, templates, toast, url_with)
+from .renderer import FormHelper, ListHelper, SearchSpec, image_type, nested_fields, perfil_do_env, podar_grupos
 from . import busca_avancada as BUSCA
 
 router = APIRouter()
@@ -96,7 +96,7 @@ def _aux(base, title, one, plural, new_label, clean=None, empty_text="", female=
     return {"base": base, "title": title, "one": one, "plural": plural, "app": "catalogo",
             "new_title": f"Nov{art} {one}", "new_label": new_label,
             "empty_title": f"Nenhum{'a' if female else ''} {one} cadastrad{art} ainda.",
-            "empty_text": empty_text or f"Cadastre {'a' if female else 'o'} primeir{art} {one}.",
+            "empty_text": empty_text or f"Cadastre {'a' if female else 'o'} primeir{art} {one}.", "female": female,
             "archive_one": "some das buscas do cadastro de produto; os produtos que já usam continuam iguais.",
             "archive_many": "Os registros selecionados somem das buscas; os produtos que já usam continuam iguais.",
             "default_view": "list", "view_key": base.strip("/").replace("/", "_"), "clean": clean, "share_setting": None}
@@ -132,15 +132,17 @@ CONFIG.update({
                                   empty_text="A categoria agrupa os produtos no catálogo e no cardápio do restaurante, e pode ter foto."),
                            "default_view": "kanban"},
     "catalogo.marca": _aux("/catalogo/marcas", "Marcas", "marca", "marcas", "Cadastrar marca", female=True),
+    "etiqueta.gerencial": _aux("/cadastros/etiquetas", "Etiquetas gerenciais", "etiqueta", "etiquetas",
+                               "Cadastrar etiqueta", female=True),
     "catalogo.linha": _aux("/catalogo/linhas", "Linhas", "linha", "linhas", "Cadastrar linha", female=True),
     "catalogo.sublinha": _aux("/catalogo/sublinhas", "Sublinhas", "sublinha", "sublinhas", "Cadastrar sublinha",
                               female=True),
     "entrada.cfop": dict(_aux("/entrada/tabelas/cfops", "CFOP", "CFOP", "CFOP", "Cadastrar CFOP",
                              empty_text="Tabela vigente de CFOP, com 4 números como na NF-e. A ação automática lê o de-para em CFOP de entrada."),
                         app="entrada"),
-    "entrada.cfop_regra": dict(_aux("/entrada/tabelas/cfop", "CFOP de entrada", "regra de CFOP",
+    "entrada.cfop_regra": dict(_aux("/entrada/tabelas/cfop", "Padronização de CFOP", "regra de CFOP",
                                   "regras de CFOP", "Cadastrar regra", female=True,
-                                  empty_text="A ação automática lê esta tabela quando a nota traz um CFOP de saída. Ex.: 5102 entra como 1102. Sem regra, 5 vira 1, 6 vira 2 e 7 vira 3."),
+                                  empty_text="Uma tabela só: CFOP do fornecedor → CFOP de entrada e CFOP de devolução (venda e compra). Ex.: 5102 entra como 1102 e a devolução de venda usa 1202. Sem regra, vale o de-para usual (5→1, 6→2; 5102→1202)."),
                               app="entrada"),
     "catalogo.tipo_produto": _aux("/catalogo/tipos-produto", "Tipos de produto", "tipo de produto",
                                  "tipos de produto", "Cadastrar tipo",
@@ -166,18 +168,21 @@ CONFIG.update({
                             empty_text="O grupo cobre um intervalo de códigos. A conta entra sozinha, pelo prefixo."),
     "fin.conta": _fin("/financeiro/contas", "Plano de Contas", "conta", "contas", "Cadastrar conta", female=True,
                       empty_text="Código, nome e tipo. O grupo é calculado pelo prefixo do código."),
+    "fin.regra_contabil": _fin("/financeiro/regras-contabeis", "Regras contábeis", "regra contábil", "regras contábeis",
+                               "Nova regra", female=True, no_archive=True,
+                               empty_text="A conta de débito e a de crédito de cada movimentação do sistema, por regime."),
     "venda.pedido": _fin("/vendas", "Pedidos de venda", "pedido de venda", "pedidos de venda",
                          "Novo pedido", empty_text="Confirme o pedido e depois gere a fatura de cliente.",
-                         no_archive=True, app="vendas",
+                         no_archive=True, select=True, app="vendas",
                          stages=[("rascunho", "Rascunho"), ("confirmado", "Confirmado"), ("faturado", "Faturado")]),
     "compra.pedido": _fin("/compras", "Pedidos de compra", "pedido de compra", "pedidos de compra",
                           "Novo pedido", empty_text="Ao confirmar, nasce a fatura de fornecedor ligada a este pedido.",
-                          no_archive=True, app="compras",
+                          no_archive=True, select=True, app="compras",
                           stages=[("rascunho", "Rascunho"), ("confirmado", "Confirmado"), ("faturado", "Faturado")]),
     "fin.movimento": _fin("/financeiro/movimentos", "Faturas e lançamentos", "lançamento", "lançamentos",
                           "Novo lançamento",
                           empty_text="Fatura de cliente, fatura de fornecedor ou lançamento de débito e crédito.",
-                          no_archive=True, stages=[("rascunho", "Rascunho"), ("lancado", "Lançado")]),
+                          no_archive=True, select=True, stages=[("rascunho", "Rascunho"), ("lancado", "Lançado")]),
     "ped.carrinho": _fin("/carrinhos", "Carrinhos", "carrinho", "carrinhos", "Novo carrinho", no_archive=True, app="vendas",
                          empty_text="O carrinho nasce quando um pedido de venda ou de compra é confirmado.",
                          stages=[("pendente", "Pendente"), ("parcial", "Parcial"), ("concluido", "Concluído")]),
@@ -198,7 +203,7 @@ CONFIG.update({
     "svc.ordem": _fin(
         "/servicos", "Ordens de serviço", "ordem de serviço", "ordens de serviço", "Nova OS", female=True,
         empty_text="Abra a OS, monte o orçamento de peças e mão de obra e receba pela fatura de cliente.",
-        no_archive=True, app="servicos", periodo=True,
+        no_archive=True, select=True, app="servicos", periodo=True,
         list_links=[("Lista simples", "/servicos/listas/simples"),
                     ("Lista agrupada", "/servicos/listas/cliente"),
                     ("Lista por funcionário", "/servicos/listas/funcionario")],
@@ -274,6 +279,51 @@ def _company_extra(env, rec) -> dict:
     return vals
 
 
+def _bancos_integracao(env, recs) -> dict[str, dict[str, str]]:
+    """Mostra separadamente adapter desenvolvido e conexão da empresa."""
+    from ..addons.mooduo_fatura.bancario import PROVEDORES
+
+    por_codigo = {"001": "bb", "033": "santander", "077": "inter", "104": "caixa",
+                  "237": "bradesco", "260": "nubank", "341": "itau", "748": "sicredi",
+                  "756": "sicoob"}
+    try:
+        contas = {str(r.id): r._records[0].get("banco_id")
+                  for r in env["fin.conta_bancaria"].search(Filter.TRUE, limit=5000)
+                  if r._records[0].get("banco_id")}
+        por_banco: dict[str, list] = {}
+        for conexao in env["fin.conexao_bancaria"].search(Filter.TRUE, limit=5000):
+            row = conexao._records[0]
+            banco_id = contas.get(str(row.get("conta_bancaria_id") or ""))
+            if banco_id:
+                por_banco.setdefault(str(banco_id), []).append(row)
+        out = {}
+        for banco in recs:
+            conexoes = por_banco.get(str(banco.id), [])
+            codigo = str(banco._records[0].get("codigo") or "").zfill(3)
+            provedor_codigo = por_codigo.get(codigo)
+            if provedor_codigo in PROVEDORES and PROVEDORES[provedor_codigo].caminhos_pix:
+                sistema, sistema_tone = "Desenvolvida", "ok"
+            elif provedor_codigo in PROVEDORES:
+                sistema, sistema_tone = "Catalogada", "wait"
+            else:
+                sistema, sistema_tone = "Não implementada", "muted"
+            if any(c.get("status") == "habilitada" and c.get("ativo", True) for c in conexoes):
+                status, tone = "Conectada", "ok"
+            elif any(c.get("status") == "bloqueada" for c in conexoes):
+                status, tone = "Bloqueada", "wait"
+            elif conexoes:
+                status, tone = "Pendente", "wait"
+            else:
+                status, tone = "Não configurada", "muted"
+            provedores = sorted({str(c.get("provedor") or "").upper() for c in conexoes if c.get("provedor")})
+            out[str(banco.id)] = {"sistema": sistema, "sistema_tone": sistema_tone,
+                                  "status": status, "tone": tone, "provedores": ", ".join(provedores)}
+        return out
+    except Exception:  # noqa: BLE001 — a conexão opcional não pode derrubar o cadastro
+        return {str(b.id): {"sistema": "Não implementada", "sistema_tone": "muted",
+                            "status": "Não configurada", "tone": "muted", "provedores": ""} for b in recs}
+
+
 def _admin_cfg(base, title, one, plural_, new_label, female=False, **kw):
     art = "a" if female else "o"
     return {"base": base, "title": title, "one": one, "plural": plural_, "app": "configuracoes",
@@ -324,8 +374,24 @@ CONFIG.update({
 })
 
 
+# Ajustes de texto da tela por ramo de serviços da empresa (servicos.tipo_padrao): ramo → modelo → o que troca na
+# configuração da tela (título, botão Novo, textos de lista vazia). Os módulos registram o deles (ex.: o pet shop).
+RAMO_CFG: dict[str, dict[str, dict]] = {}
+
+
+def cfg_do_ramo(env, cfg: dict, model: str | None = None) -> dict:
+    """A configuração da tela com os textos do ramo da empresa por cima (pet shop: "atendimento", não "ordem de serviço")."""
+    ramo = V.ramo_do_env(env)
+    over = RAMO_CFG.get(ramo, {}).get(model) if ramo and model else None
+    return {**cfg, **over} if over else cfg
+
+
 def _admin_block(request: Request, ctx: dict, cfg: dict):
     """Telas de Configurações Gerais: só administradores."""
+    fora = cfg.get("ramos_fora")                  # cadastro que o ramo da empresa não usa (ex.: veículos no pet shop)
+    if fora and (company_setting(ctx, "servicos.tipo_padrao") or "") in fora:
+        toast(request, "error", f"{cfg['title']} não é usado no ramo desta empresa.")
+        return RedirectResponse("/", status_code=303)
     if cfg.get("admin_only") and not ctx["user"]["is_admin"]:
         toast(request, "error", f"Só administradores podem gerenciar {cfg['plural']}. Peça a um deles.")
         return RedirectResponse("/configuracoes", status_code=303)
@@ -458,7 +524,7 @@ def _extra_linhas(env, recs, groups) -> dict:
             mov = movs[ln.movimento_id] = env["fin.movimento"].browse([ln.movimento_id])
         res = residual_da_linha(env, ln, mov)
         bol = boleto_da_parcela(env, ln.parcela_id) if ln.parcela_id else None
-        out[str(ln.id)] = {"acao": "Receber" if acao_da_linha(mov.tipo) == "receber" else "Pagar",
+        out[str(ln.id)] = {"acao": "Receber" if acao_da_linha(mov.tipo, ln) == "receber" else "Pagar",
                            "residual": brl(res), "aberto": res > 0 and mov.estado == "lancado",
                            "pagamento_id": ln.pagamento_id, "parcela": bool(ln.parcela_id),
                            "boleto": bool(bol and (bol["codigo"] or bol["tem_pdf"]))}
@@ -471,7 +537,7 @@ def meta_relacao(model: str) -> dict:
     return {"criar": _pode_criar(registry.get(model)), "novo": _novo_de(model)}
 
 
-COLUNAS_BUSCA_PRODUTO = ["Produto", "Un.", "Cód. barras", "Preço de venda", "Estoque"]
+COLUNAS_BUSCA_PRODUTO = ["Produto", "Un.", "Cód. barras", "Preço de venda", "Disponível"]
 BUSCA_RELACAO_CAMPOS = ("nome", "razao_social", "name", "codigo", "sku", "gtin", "codigo_ibge", "descricao", "codigo_empresa",
                         "codigo_original", "codigo_fornecedor", "placa", "numero_serie")
 
@@ -498,6 +564,17 @@ def dominio_busca_relacao(cls, q: str, gerais, pares):
     return Filter.and_(*nos) if nos else Filter.TRUE
 
 
+def _produto_e_servico(env, row: dict) -> bool:
+    """Produto de serviço: marcado como mão de obra ou do tipo 09 (Serviço). A grade da OS põe a linha como Serviço."""
+    if row.get("mao_de_obra"):
+        return True
+    tid = row.get("tipo_produto")
+    if tid and "catalogo.tipo_produto" in env:
+        t = env["catalogo.tipo_produto"].browse([tid])
+        return bool(t) and t.codigo == "09"
+    return False
+
+
 def extras_busca_produto(row: dict) -> list[str]:
     """Unidade, código de barras, preço de venda (com a promoção, se valendo) e estoque do produto, já formatados."""
     from ..addons.mooduo_catalogo.models import preco_venda_atual
@@ -516,8 +593,132 @@ def extras_busca_produto(row: dict) -> list[str]:
     return [(row.get("uom") or "").upper(), row.get("gtin") or "", preco, qtd]
 
 
+# --------------------------------------------------------------------------- busca de produto: estoque e colunas
+# Colunas que a janela de produto pode mostrar: chave -> (rótulo, aparece por padrão). A escolha fica no navegador.
+OPCOES_BUSCA_PRODUTO = {
+    "un": ("Un.", True),
+    "cod_barras": ("Cód. barras", True),
+    "preco": ("Preço de venda", True),
+    "estoque": ("Disponível", True),
+    "estoque_minimo": ("Estoque mínimo", False),
+    "localizacao": ("Localização", False),
+    "marca": ("Marca", False),
+    "fornecedor": ("Fornecedor", False),
+    "linha": ("Linha", False),
+    "sublinha": ("Sublinha", False),
+    "categoria": ("Categoria", False),
+}
+FILTROS_ESTOQUE_PRODUTO = ("com", "sem", "baixo")
+
+
+def _chaves_produto(cols: str | None) -> list[str]:
+    """Colunas escolhidas, na ordem da escolha; sem escolha válida, as de sempre."""
+    escolhidas = [c for c in (cols or "").split(",") if c in OPCOES_BUSCA_PRODUTO]
+    if escolhidas:
+        return escolhidas
+    return [k for k, (_rotulo, padrao) in OPCOES_BUSCA_PRODUTO.items() if padrao]
+
+
+def _colunas_produto(chaves) -> list[str]:
+    return ["Produto"] + [OPCOES_BUSCA_PRODUTO[k][0] for k in chaves]
+
+
+def _opcoes_produto() -> list[dict]:
+    return [{"k": k, "l": rotulo, "padrao": padrao} for k, (rotulo, padrao) in OPCOES_BUSCA_PRODUTO.items()]
+
+
+def _qtd_txt(v) -> str:
+    txt = f"{Decimal(str(v or 0)):,.3f}".rstrip("0").rstrip(".")
+    return txt.replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def _saldos(env, ids) -> dict:
+    """Saldo do estoque (soma dos movimentos da empresa) de cada produto da lista, numa consulta só."""
+    ids = [str(i) for i in ids if i]
+    if not ids:
+        return {}
+    rows = env.conn.execute(
+        "SELECT produto_id, coalesce(sum(quantidade), 0) FROM estoque_movimento "
+        "WHERE company_id = %s AND produto_id = ANY(%s::uuid[]) GROUP BY produto_id", (env.company_id, ids)).fetchall()
+    return {str(r[0]): Decimal(str(r[1])) for r in rows}
+
+
+def _dom_estoque(env, filtro: str):
+    """Filtro padrão de estoque: com saldo, sem saldo ou abaixo do mínimo cadastrado."""
+    from uuid import UUID
+
+    if filtro not in FILTROS_ESTOQUE_PRODUTO:
+        return None
+    nulo = UUID(int=0)  # lista vazia não pode virar IN () no SQL
+    if filtro in ("com", "sem"):
+        com = [r[0] for r in env.conn.execute(
+            "SELECT produto_id FROM estoque_movimento WHERE company_id = %s GROUP BY produto_id HAVING sum(quantidade) > 0",
+            (env.company_id,)).fetchall()]
+        if filtro == "com":
+            return Filter.in_("id", com or [nulo])
+        return Filter.not_in("id", com or [nulo])
+    baixo = [r[0] for r in env.conn.execute(
+        "SELECT p.id FROM core_produto p LEFT JOIN (SELECT produto_id, sum(quantidade) AS s FROM estoque_movimento "
+        "WHERE company_id = %s GROUP BY produto_id) m ON m.produto_id = p.id "
+        "WHERE coalesce(p.estoque_minimo, 0) > 0 AND coalesce(m.s, 0) <= p.estoque_minimo", (env.company_id,)).fetchall()]
+    return Filter.in_("id", baixo or [nulo])
+
+
+def _nome_relacionado(env, row: dict, campo: str) -> str:
+    """Nome do registro ligado por um many2one do produto (marca, linha, sublinha, categoria)."""
+    cid = row.get(campo)
+    f = registry.get("core.produto")._fields.get(campo)
+    if not cid or f is None:
+        return ""
+    return env[f.comodel].browse([cid]).display_name
+
+
+def _fornecedor_do_produto(env, row: dict) -> str:
+    """Fornecedor principal: o primeiro das referências de fornecedor do produto."""
+    ids = row.get("referencias_fornecedor_ids") or []
+    if not ids:
+        return ""
+    ref = env["catalogo.produto_referencia_fornecedor"].browse([ids[0]])
+    return ref.fornecedor_id and env["core.parceiro"].browse([ref.fornecedor_id]).display_name or ""
+
+
+def extras_produto(env, row: dict, chaves, saldos: dict) -> list[str]:
+    """Os valores das colunas escolhidas, na mesma ordem delas."""
+    from ..addons.mooduo_catalogo.models import preco_venda_atual
+    from .renderer import brl
+
+    out = []
+    for k in chaves:
+        if k == "un":
+            out.append((row.get("uom") or "").upper())
+        elif k == "cod_barras":
+            out.append(row.get("gtin") or "")
+        elif k == "preco":
+            try:
+                out.append(brl(preco_venda_atual(row)))
+            except Exception:  # noqa: BLE001 — produto sem preço legível
+                out.append("")
+        elif k == "estoque":
+            out.append(_qtd_txt(saldos.get(str(row.get("id")), Decimal("0"))))
+        elif k == "estoque_minimo":
+            out.append(_qtd_txt(row.get("estoque_minimo")))
+        elif k == "localizacao":
+            out.append(row.get("localizacao") or "")
+        elif k == "marca":
+            out.append(_nome_relacionado(env, row, "marca_id"))
+        elif k == "linha":
+            out.append(_nome_relacionado(env, row, "linha_id"))
+        elif k == "sublinha":
+            out.append(_nome_relacionado(env, row, "sublinha_id"))
+        elif k == "categoria":
+            out.append(_nome_relacionado(env, row, "categoria_id"))
+        elif k == "fornecedor":
+            out.append(_fornecedor_do_produto(env, row))
+    return out
+
+
 def buscar_relacao(env, model: str, q: str = "", offset: int = 0, limit: int = 8,
-                   source: str = "", field: str = "", uf: str = "", s=None, g=None) -> dict:
+                   source: str = "", field: str = "", uf: str = "", s=None, g=None, cols: str = "", f: str = "") -> dict:
     """Página da busca de um many2one, many2many ou da janela Pesquisar mais.
 
     Cidade só entra se a UF foi escolhida. O domínio do campo de origem também vale.
@@ -530,8 +731,9 @@ def buscar_relacao(env, model: str, q: str = "", offset: int = 0, limit: int = 8
         if f and f.column and n != nome and isinstance(f, F.Char) and f.ttype == "char":
             extras.append(n)
     colunas = ["Nome"] + [cls._fields[n].string or n for n in extras]
+    chaves = _chaves_produto(cols) if model == "core.produto" else []
     if model == "core.produto":
-        colunas = list(COLUNAS_BUSCA_PRODUTO)
+        colunas = _colunas_produto(chaves)
     base = {"total": 0, "itens": [], "colunas": colunas, "criar": _pode_criar(cls), "novo": _novo_de(model),
             "campos": campos_busca_relacao(cls)}
     dom = Filter.TRUE
@@ -562,22 +764,29 @@ def buscar_relacao(env, model: str, q: str = "", offset: int = 0, limit: int = 8
         if partes:
             dom = Filter.and_(dom, Filter.or_(*partes))
     dom = Filter.and_(dom, dominio_busca_relacao(cls, "", g, s))      # facetas da janela de busca
+    if model == "core.produto" and _dom_estoque(env, f) is not None:
+        dom = Filter.and_(dom, _dom_estoque(env, f))
     co = env[model]
     limite = max(1, min(int(limit or 8), 80))
     recs = co.search(dom, order=cls._order, limit=limite, offset=max(int(offset or 0), 0))
+    saldos = _saldos(env, [r.id for r in recs]) if model == "core.produto" else {}
     itens = []
     for r in recs:
         row = r._records[0]
         item = {"id": str(r.id), "label": r.display_name}
         if "codigo_ibge" in cls._fields:
             item["ibge"] = row.get("codigo_ibge") or ""
+        if isinstance(cls._fields.get("cor"), F.Integer):   # etiqueta: o chip sai com a cor do cadastro
+            item["cor"] = row.get("cor")
         if model == "core.produto":
-            item["extra"] = extras_busca_produto(row)
+            item["extra"] = extras_produto(env, row, chaves, saldos)
         elif extras:
             item["extra"] = ["" if row.get(n) is None else str(row.get(n)) for n in extras]
         itens.append(item)
     base["total"] = co.search_count(dom)
     base["itens"] = itens
+    if model == "core.produto":
+        base["opcoes"] = _opcoes_produto()
     return base
 
 
@@ -620,6 +829,12 @@ def _app_icon(cfg: dict, model: str) -> Markup:
 
 # --------------------------------------------------------------------------- lista
 # app -> modelo -> ajustes da lista padrão (título, botão Novo e domínio). O pet shop usa a lista padrão com ?app=petshop.
+
+def _visao(env, model: str, vtype: str, **kw):
+    """``views.resolve`` já sem o que a pessoa não deve ver (``groups=``: administrador, modo desenvolvedor)."""
+    root, prim, exts = V.resolve(env.conn, model, vtype, ramo=V.ramo_do_env(env), **kw)
+    return podar_grupos(root, perfil_do_env(env)), prim, exts
+
 LISTAS_POR_APP: dict = {}
 
 
@@ -635,6 +850,9 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
         return blocked
     q = q.strip()
     with env_of(ctx) as env:
+        cfg = cfg_do_ramo(env, config_for(model), model)
+        if ajuste:
+            cfg = {**cfg, **ajuste["cfg"]}
         if cfg.get("antes_lista"):
             cfg["antes_lista"](env)
         if not request.query_params and request.method == "GET":     # sem parâmetro algum: abre na busca favorita padrão
@@ -643,12 +861,14 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
                 return RedirectResponse(f"{cfg['base']}?{padrao}&pd=1", status_code=303)
         cls = registry.get(model)
         if request.method == "GET" and not any(k in request.query_params for k in ("f", "q", "s", "c", "g", "pd")):
-            raiz_busca, _bp, _be = V.resolve(env.conn, model, "search")
+            raiz_busca, _bp, _be = _visao(env, model, "search")
             padroes = SearchSpec(raiz_busca, cls).padroes
             if padroes:                                            # filtro padrão da visão de busca (default="1")
                 return RedirectResponse(f"{cfg['base']}?" + "&".join(f"f={k}" for k in padroes) + "&pd=1", status_code=303)
-        search_root, _p, _e = V.resolve(env.conn, model, "search")
+        search_root, _p, _e = _visao(env, model, "search")
         spec = SearchSpec(search_root, cls)
+        if len(ctx["companies"]) <= 1 and not getattr(cls, "_company_shareable", False):
+            spec.sem_empresa()
         BUSCA.completar_campos(env, spec, model)
         dom = spec.filter_domain(env, f)
         if cfg.get("active_field") and "arquivados" not in f:
@@ -685,19 +905,31 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
         L = ListHelper(env, cls, names=names, active_company=ctx["active_company"])
         L.base = cfg["base"]
         groups = None
-        if g in spec.groups or BUSCA.grupo_valido(spec, g):
+        kanban_root, _p, _e = _visao(env, model, "kanban")
+        vista = pick_view(request, view, cfg["view_key"], cfg["default_view"], kanban_ok=kanban_root is not None)
+        # Kanban com default_group_by (ex.: estado) abre agrupado no computador; o celular segue com cartões paginados.
+        ga = g
+        if not ga and vista == "kanban" and kanban_root is not None and not eh_celular(request):
+            padrao_g = kanban_root.get("default_group_by") or ""
+            if padrao_g in spec.groups or BUSCA.grupo_valido(spec, padrao_g):
+                ga = padrao_g
+        if ga in spec.groups or BUSCA.grupo_valido(spec, ga):
             recs = M.search(dom, limit=1000)
             groups = {}
             for r in recs:
                 row = r._records[0]
-                if g == "empresa":
+                if ga == "empresa":
                     key = company_label(r, names) if "shared" in cls._fields else names.get(row.get("company_id"), "—")
-                elif g == "nuvem":
+                elif ga == "nuvem":
                     key = "Na nuvem" if row.get("sync_status") == "synced" else "Aguardando envio"
                 else:
-                    key = L.display(row, g) or "Sem valor"
+                    key = L.display(row, ga) or "Sem valor"
                 groups.setdefault(key, []).append(r)
-            groups = sorted(groups.items())
+            campo_g = cls._fields.get(ga)
+            ordem = ({rot: i for i, (_v, rot) in enumerate(campo_g.selection)}
+                     if isinstance(campo_g, F.Selection) and ga != g else None)
+            # agrupamento padrão do kanban segue a ordem do fluxo (rascunho → confirmado → …), não a alfabética
+            groups = sorted(groups.items(), key=(lambda kv: (ordem.get(kv[0], len(ordem)), kv[0])) if ordem else None)
             offset = 0
         elif cfg.get("tree"):
             offset = max(0, min(offset, max(total - 1, 0)))
@@ -707,11 +939,10 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
         else:
             offset = max(0, min(offset, max(total - 1, 0)))
             recs = M.search(dom, limit=PAGE_SIZE, offset=offset)
-        list_root, _lp, _le = V.resolve(env.conn, model, "list")
-        kanban_root, _p, _e = V.resolve(env.conn, model, "kanban")
+        list_root, _lp, _le = _visao(env, model, "list")
         from . import devtools
 
-        dev = devtools.contexto(model, view=_lp, vtype="list", exts=_le)
+        dev = devtools.contexto(model, view=_lp, vtype="list", exts=_le, conn=env.conn)
         bound = _bound(env, model)
         facets = [{"label": spec.filters[k][1], "kind": "filter", "remove": url_with(request, f=[x for x in f if x != k])}
                   for k in f if k in spec.filters]
@@ -774,12 +1005,22 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
                      "favoritos": BUSCA.listar_favoritos(env, ctx["user"]["id"], model), "busca_modelo": model,
                      "grupo_campos": [{"n": n, "l": rot} for n, rot, _d in spec.campos if n not in spec.groups]}
         extra = _extra_linhas(env, recs, groups) if model == "fin.movimento_linha" else None
-        return render(request, "record_list.html", ctx, **busca_ctx, cfg=cfg, records=recs, groups=groups, total=total, offset=offset,
+        integracoes_bancos = _bancos_integracao(env, recs) if model == "fin.banco" else {}
+        try:                                                       # importar/exportar: o menu da lista (io_dados)
+            from .io_dados import pacote_lista as _pacote_io
+
+            iod = _pacote_io(env, model, list_root, ctx["user"]["id"])
+        except Exception:  # noqa: BLE001 — sem o módulo de importação, a lista abre do mesmo jeito
+            iod = None
+        from .relatorios_listas import opcoes_lista
+
+        return render(request, "record_list.html", ctx, **busca_ctx, cfg=cfg, model=model, report_options=opcoes_lista(model, V.ramo_do_env(env)), records=recs, groups=groups, total=total, offset=offset, iod=iod,
                       extra=extra, limit=PAGE_SIZE, names=names, facets=facets, q=q, f=f, g=g, L=L, list_arch=list_root,
+                      integracoes_bancos=integracoes_bancos,
                       kanban_arch=kanban_root, bound_actions=bound, search_placeholder=spec.placeholder,
                       filter_options=[(k, v[0], v[1]) for k, v in spec.filters.items()],
                       group_options=list(spec.groups.items()), app_icon_html=_app_icon(cfg, model),
-                      view=pick_view(request, view, cfg["view_key"], cfg["default_view"], kanban_ok=kanban_root is not None), devtools=dev,
+                      view=vista, devtools=dev,
                       search_hidden=search_hidden, de=de, ate=ate, qual=qual)
 
 
@@ -820,10 +1061,10 @@ def _pessoa_tela(request: Request, model: str, rec=None):
 
 def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None, defaults=None,
               xml_id=None, form_action=None, app_qs: str = "") -> dict:
-    cfg = config_for(model)
+    cfg = cfg_do_ramo(env, config_for(model), model)
     cls = registry.get(model)
     names = {c["id"]: c["nome"] for c in ctx["companies"]}
-    root, _p, _e = V.resolve(env.conn, model, "form", xml_id=xml_id)
+    root, _p, _e = _visao(env, model, "form", xml_id=xml_id)
     if form_action is None:
         form_action = (cfg["base"] if rec is None else f"{cfg['base']}/{rec.id}") + app_qs
     row = dict(rec._records[0]) if rec else dict(defaults or {})
@@ -868,7 +1109,7 @@ def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None
             "flow_buttons": flow, "bound_actions": _bound(env, model), "has_sync": "sync_status" in cls._fields, "log": [],
             "form_action": form_action,
             "app_qs": app_qs,
-            "devtools": devtools.contexto(model, rec=rec, view=_p, vtype="form", exts=_e)}
+            "devtools": devtools.contexto(model, rec=rec, view=_p, vtype="form", exts=_e, conn=env.conn)}
     if rec:
         data["log"] = record_log(env, model, rec.id, names)
         data["nav"] = neighbours(env, model, rec.id)
@@ -879,8 +1120,10 @@ def _defaults(ctx, env, model: str) -> dict:
     cls = registry.get(model)
     out = {}
     for name, fld in cls._fields.items():
-        if fld.default is not None and fld.column and not callable(fld.default):
-            out[name] = fld.default
+        if fld.default is not None and fld.column and not fld.generated and fld.compute is None:
+            valor = fld.get_default(env)
+            if valor is not None:
+                out[name] = valor
     if model == "core.produto":
         out["uom"] = company_setting(ctx, "catalogo.unidade_padrao") or "un"
     cfg = config_for(model)
@@ -1005,7 +1248,7 @@ async def form_create(request: Request, model: str):
         files = await _files(form)
         xml_id, tipo, action = _pessoa_tela(request, model)
         with env_of(ctx) as env:
-            root, _p, _e = V.resolve(env.conn, model, "form", xml_id=xml_id)
+            root, _p, _e = _visao(env, model, "form", xml_id=xml_id)
             R = FormHelper(env, registry.get(model), root, row={}, submitted=None, names={}, active_company="")
             vals = R.parse(form, files)
             if tipo:
@@ -1027,8 +1270,21 @@ async def form_create(request: Request, model: str):
             return render(request, "record_form.html", ctx, **data)
     if embed:
         return _resposta_embed(rid, label)
+    if model == "core.company" and _aviso_modulos(request, f"{cfg['one'].capitalize()} {label} salvo."):
+        return RedirectResponse(f"{cfg['base']}/{rid}{_tab_qs(form)}", status_code=303)
     toast(request, "success", f"{cfg['one'].capitalize()} {label} salvo.")
     return RedirectResponse(f"{cfg['base']}/{rid}{_tab_qs(form)}", status_code=303)
+
+
+def _aviso_modulos(request: Request, ok: str) -> bool:
+    """Empresa salva: instala o que o ramo pediu e conta no aviso o que mudou nos módulos dela."""
+    from .modulos_empresa_web import depois_de_salvar_empresa
+
+    r = depois_de_salvar_empresa(request)
+    if not r:
+        return False
+    toast(request, r[0], f"{ok} {r[1]}")
+    return True
 
 
 def _tab_qs(form) -> str:
@@ -1064,7 +1320,7 @@ async def form_save(request: Request, model: str, rid: uuid.UUID):
             if not rec:
                 raise AccessError(f"{cfg['one']} inacessível")
             xml_id, _tipo, action = _pessoa_tela(request, model, rec)
-            root, _p, _e = V.resolve(env.conn, model, "form", xml_id=xml_id)
+            root, _p, _e = _visao(env, model, "form", xml_id=xml_id)
             R = FormHelper(env, registry.get(model), root, row=dict(rec._records[0]), submitted=None, names={},
                            active_company="")
             vals = R.parse(form, files)
@@ -1100,6 +1356,8 @@ async def form_save(request: Request, model: str, rid: uuid.UUID):
             return render(request, "record_form.html", ctx, **data)
     if embed:                                           # na janela: avisa a tela de trás e fecha, sem recarregar a página
         return _resposta_embed(rid, label)
+    if model == "core.company" and changed and _aviso_modulos(request, f"{label} salvo."):
+        return RedirectResponse(f"{cfg['base']}/{rid}{_tab_qs(form)}", status_code=303)
     toast(request, "success", f"{label} salvo." if changed else f"Nada mudou: o {cfg['one']} já estava assim.")
     return RedirectResponse(f"{cfg['base']}/{rid}{_tab_qs(form)}", status_code=303)
 
@@ -1165,14 +1423,14 @@ def _routes(model: str, base: str):
 @router.get("/api/relacao")
 def api_relacao(request: Request, model: str = "", q: str = "", offset: int = 0, limit: int = 8,
                 source: str = "", field: str = "", uf: str = "", s: list[str] = Query(default=[]),
-                g: list[str] = Query(default=[])):
+                g: list[str] = Query(default=[]), cols: str = "", f: str = ""):
     """Busca ao digitar e janela Pesquisar mais de many2one, many2many e one2many."""
     ctx = load_context(request)
     if model not in registry:
         return JSONResponse({"total": 0, "itens": [], "colunas": ["Nome"], "criar": False, "novo": ""}, status_code=404)
     with env_of(ctx) as env:
         return JSONResponse(buscar_relacao(env, model, q=q, offset=offset, limit=limit,
-                                            source=source, field=field, uf=uf, s=s, g=g))
+                                            source=source, field=field, uf=uf, s=s, g=g, cols=cols, f=f))
 
 
 @router.post("/api/relacao")
@@ -1190,7 +1448,7 @@ async def api_relacao_criar(request: Request):
 
 @router.get("/selecionar/{model}")
 def selecionar_registros(request: Request, model: str, q: str = "", offset: int = 0, sub: str = "", preco: str = "",
-                         s: list[str] = Query(default=[]), g: list[str] = Query(default=[])):
+                         s: list[str] = Query(default=[]), g: list[str] = Query(default=[]), cols: str = "", f: str = ""):
     """Busca da janela "Adicionar linha" das grades: filtra por texto e devolve de 40 em 40."""
     ctx = load_context(request)
     try:
@@ -1200,8 +1458,12 @@ def selecionar_registros(request: Request, model: str, q: str = "", offset: int 
     with env_of(ctx) as env:
         co = env[model]
         dom = dominio_busca_relacao(cls, q, g, s)
+        if model == "core.produto" and _dom_estoque(env, f) is not None:
+            dom = Filter.and_(dom, _dom_estoque(env, f))
         total = co.search_count(dom)
         recs = co.search(dom, order=cls._order if getattr(cls, "_order", None) else None, limit=40, offset=max(offset, 0))
+        chaves = _chaves_produto(cols) if model == "core.produto" else []
+        saldos = _saldos(env, [r.id for r in recs]) if model == "core.produto" else {}
         itens = []
         for r in recs:
             extra = ""
@@ -1209,7 +1471,8 @@ def selecionar_registros(request: Request, model: str, q: str = "", offset: int 
                 extra = env[cls._fields[sub].comodel].browse([r._records[0][sub]]).display_name
             item = {"id": str(r.id), "label": r.display_name, "sub": extra}
             if model == "core.produto":
-                item["extra"] = extras_busca_produto(r._records[0])
+                item["extra"] = extras_produto(env, r._records[0], chaves, saldos)
+                item["servico"] = _produto_e_servico(env, r._records[0])
             if preco and preco in cls._fields and r._records[0].get(preco) is not None:
                 from .renderer import brl
                 item["preco"] = brl(r._records[0][preco])[3:]
@@ -1217,8 +1480,9 @@ def selecionar_registros(request: Request, model: str, q: str = "", offset: int 
             itens.append(item)
         colunas = ["Nome"] + ([cls._fields[sub].string or sub] if sub and sub in cls._fields else [])
         if model == "core.produto":
-            colunas = list(COLUNAS_BUSCA_PRODUTO)
+            colunas = _colunas_produto(chaves)
     return JSONResponse({"total": total, "itens": itens, "colunas": colunas, "novo": _novo_de(model),
+                         "opcoes": _opcoes_produto() if model == "core.produto" else [],
                          "campos": campos_busca_relacao(cls)})
 
 
@@ -1233,10 +1497,12 @@ def api_icms_uf(request: Request, uf: str = "", cest: int = 0):
         est = env["clientes.estado"].search(Filter.eq("codigo", sigla), limit=1) if sigla and "clientes.estado" in env else None
         aliq = est.aliquota_interna if est else None
         _uf, regime = contexto_fiscal(env)
+    from ..addons.mooduo_catalogo.cst_csosn import alinhar_cst_csosn
+
     if cest:
-        cst, texto, ce, cs = "60", "FF", "1403", "5405"
+        cst, texto, ce, cs = alinhar_cst_csosn("60", regime) or "60", "FF", "1403", "5405"
     else:
-        cst = "102" if regime == "simples" else "00"
+        cst = alinhar_cst_csosn("00", regime) or ("102" if regime == "simples" else "00")
         texto = "" if aliq is None else f"{aliq.normalize():f}".replace(".", ",")
         ce, cs = "1102", "5102"
     return JSONResponse({"aliquota": texto, "cst": cst, "origem": "0", "cfop_entrada": ce, "cfop_saida": cs})
@@ -1370,11 +1636,11 @@ def _grupos_da_empresa(request, env):
 CONFIG["fiscal.grupo_tributacao"]["extra_domain"] = _grupos_da_empresa
 
 for _model in ("fiscal.ncm", "fiscal.cest", "fiscal.grupo_tributacao", "catalogo.fabricante", "catalogo.marca", "catalogo.categoria",
-               "catalogo.linha", "catalogo.sublinha", "catalogo.tipo_produto", "entrada.cfop",
+               "catalogo.linha", "catalogo.sublinha", "catalogo.tipo_produto", "etiqueta.gerencial", "entrada.cfop",
                "entrada.cfop_regra",
                "clientes.classe", "clientes.grupo",
                "clientes.classe_fiscal", "clientes.avulso", "clientes.pais", "clientes.estado",
-               "clientes.cidade", "fin.grupo_conta", "fin.conta", "venda.pedido", "compra.pedido",
+               "clientes.cidade", "fin.grupo_conta", "fin.conta", "fin.regra_contabil", "venda.pedido", "compra.pedido",
                "fin.movimento", "ped.carrinho", "fin.banco", "fin.conta_bancaria", "fin.diario", "fin.movimento_linha", "fin.parcela", "svc.ordem", "svc.papel", "svc.apontamento", "svc.recurso", "svc.agendamento", "svc.tipo", "svc.ativo_tipo", "svc.ativo", "svc.situacao", "svc.veiculo", "svc.veiculo_modelo", "svc.veiculo_marca", "svc.veiculo_fabricante", "svc.equipamento", "svc.checklist"):
     _routes(_model, CONFIG[_model]["base"])
 
@@ -1465,7 +1731,7 @@ if "svc.checklist" in CONFIG:
 
 
 # --------------------------------------------------------------------------- imagem do registro
-IMAGE_FIELDS = {("core.produto", "imagem"), ("core.parceiro", "foto"), ("catalogo.categoria", "imagem"), ("svc.ativo", "foto")}
+IMAGE_FIELDS = {("core.produto", "imagem"), ("core.parceiro", "foto"), ("catalogo.categoria", "imagem")}
 
 
 @router.get("/imagem/{model}/{rid}/{field}")

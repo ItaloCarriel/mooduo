@@ -194,6 +194,15 @@ CAMPOS: list[tuple] = [
     ("Tributação de Saída", "ICMS", "Alíquota de crédito", "icms_aliquota_credito",
      P("Alíquota de crédito (%)", help="Crédito de ICMS informado ao cliente do Simples Nacional.")),
     ("Tributação de Saída", "ICMS", "FECOEP", "icms_fecoep_percentual", P("FECOEP na venda (%)")),
+    ("Tributação de Saída", "ICMS", "Redução da base de cálculo", "icms_reducao_base_percentual",
+     P("Redução da base do ICMS (%)",
+       help="Percentual que sai da base de cálculo (CST 20). A NF-e leva pRedBC e a base reduzida, e o ICMS sai sobre ela. "
+            "Só vale em operação interna e para empresa do regime normal: no Simples Nacional o CSOSN fica 102, sem redução.")),
+    ("Tributação de Saída", "ICMS", "Fundamento da redução", "icms_reducao_base_fundamento",
+     C("Fundamento da redução", help="Norma, anexo e item de onde vem a redução (ex.: RICMS/RO, Anexo II, Parte 2, item 08).")),
+    ("Tributação de Saída", "ICMS", "Condição da redução", "icms_reducao_base_condicao",
+     F.Text("Condição da redução", help="O que a lei exige para a redução valer e o sistema não confere (destinação, "
+                                        "origem, espécie…). Quem emite confere antes de vender.")),
     ("Tributação de Saída", "ICMS", "Código do selo", "codigo_selo", C("Código do selo de controle")),
     ("Tributação de Saída", "ICMS", "Enquadramento de IPI", "ipi_enquadramento", C("Enquadramento do IPI")),
     ("Tributação de Saída", "Redução por UF", "Grade de redução por UF (UF, redução ICMS, redução ST, "
@@ -351,5 +360,7 @@ GRUPO_ENTRADA = ("cfop_entrada", "pis_cst_entrada", "cofins_cst_entrada", "pis_p
 GRUPO_SAIDA = ("origem_mercadoria", "cfop_saida", "pis_cst_saida", "cofins_cst_saida", "pis_percentual_saida",
                "cofins_percentual_saida", "ipi_cst_saida", "ipi_tipo_aliquota_saida", "icms_aliquota", "icms_cst_csosn",
                "classificacao_fiscal", "icms_aliquota_credito", "icms_fecoep_percentual")
-GRUPO_ADICIONAL = ("icms_modalidade_bc", "icms_st_modalidade_bc", "icms_st_mva_percentual", "icms_st_aliquota")
+GRUPO_ADICIONAL = ("icms_modalidade_bc", "icms_st_modalidade_bc", "icms_st_mva_percentual", "icms_st_aliquota",
+                   "icms_reducao_base_percentual", "icms_reducao_base_fundamento", "icms_reducao_base_condicao")
+REDUCAO_BASE = ("icms_reducao_base_percentual", "icms_reducao_base_fundamento", "icms_reducao_base_condicao")
 GRUPO_COPIA = GRUPO_ENTRADA + GRUPO_SAIDA + GRUPO_ADICIONAL

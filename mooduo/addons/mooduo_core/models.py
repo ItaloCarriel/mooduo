@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from mooduo.orm import Model, computed, fields
 
+from . import segmentos as _segmentos
+
 
 def format_cnpj(c: str | None) -> str:
     c = (c or "").strip()
@@ -28,7 +30,10 @@ LAYOUTS_DOCUMENTO = [
     ("bubble", "Bolhas"), ("wave", "Onda"), ("folder", "Pasta"),
 ]
 REGIMES = [("simples", "Simples Nacional"), ("simples_excesso", "Simples Nacional – excesso de sublimite"),
-           ("normal", "Regime normal (Lucro Presumido ou Real)"), ("mei", "MEI")]
+           ("presumido", "Lucro Presumido (PIS/COFINS cumulativo)"),
+           ("real", "Lucro Real (PIS/COFINS não cumulativo)"),
+           ("normal", "Regime normal (defina Lucro Presumido ou Lucro Real)"),
+           ("mei", "MEI")]
 
 
 def only_digits(s) -> str:
@@ -55,6 +60,14 @@ def is_admin(env) -> bool:
     if env.user_id is None:
         return True
     row = env.conn.execute("SELECT is_admin FROM core_user WHERE id=%s AND ativo", (env.user_id,)).fetchone()
+    return bool(row and row[0])
+
+
+def is_developer(env) -> bool:
+    """Usuário de sistema conta como desenvolvedor. Os demais, só se o administrador marcou."""
+    if env.user_id is None:
+        return True
+    row = env.conn.execute("SELECT is_developer FROM core_user WHERE id=%s AND ativo", (env.user_id,)).fetchone()
     return bool(row and row[0])
 
 
@@ -214,7 +227,7 @@ class Company(Model):
     _description = "Empresa (CNPJ)"
     _order = "razao_social"
     _rec_name = "razao_social"
-    _vals_hooks = [_company_hook]
+    _vals_hooks = [_company_hook, _segmentos._vals_atividade]
 
     group_id = fields.Many2one("core.company_group", "Grupo", readonly=True)
     parent_id = fields.Many2one("core.company", "Empresa-mãe (matriz)",
@@ -224,6 +237,9 @@ class Company(Model):
     razao_social = fields.Char("Razão social", required=True)
     nome_fantasia = fields.Char("Nome fantasia", help="Nome que aparece no topo da tela e no cupom.")
     segmento = fields.Selection(SEGMENTOS, "Segmento", required=True, default="varejo")
+    atividade = fields.Selection(_segmentos.OPCOES, "Ramo de atividade",
+                                 help="Define os módulos que a empresa usa (pet shop, oficina, restaurante…). "
+                                      "Ajuste fino em Configurações › Módulos por empresa.")
     regime_tributario = fields.Selection(REGIMES, "Regime tributário", required=True, default="simples")
     crt = fields.Integer("CRT", generated=True)
     inscricao_estadual = fields.Char("Inscrição estadual", help="Só os números, ou ISENTO.")
@@ -326,6 +342,8 @@ def _user_hook(model, vals: dict, rec) -> dict:
         default = vals["company_id"] = allowed[0]
     if default not in allowed:
         raise ValueError("Empresa padrão: precisa ser uma das empresas permitidas.")
+    if vals.get("is_developer") is False and rec:
+        env.conn.execute("UPDATE core_user SET developer_mode = false WHERE id=%s", (rec.id,))
     if rec and rec.id == env.user_id:
         if vals.get("is_admin") is False and cur.get("is_admin"):
             raise ValueError("Você não pode tirar o seu próprio acesso de administrador. Peça a outro administrador.")
@@ -360,6 +378,9 @@ class User(Model):
                               help="Pode mudar Configurações, empresas e usuários.")
     tema = fields.Selection([("system", "Automático (segue o sistema)"), ("light", "Claro"), ("dark", "Escuro")],
                             "Tema", default="system", help="Aparência do Mooduo para este usuário.")
+    is_developer = fields.Boolean("Desenvolvedor", default=False,
+                                  help="Vê os módulos técnicos e pode ligar o modo desenvolvedor. "
+                                       "Só um administrador marca isso.")
 
     @computed("nome", "login")
     def _compute_display_name(self):
@@ -436,3 +457,28 @@ class Parceiro(Model):
                 nome = row.get("nome")
             doc = row.get("cnpj") or row.get("cpf") or row.get("cpf_cnpj")
             p.display_name = f"{nome} — {format_doc(doc)}" if doc else nome
+
+
+def _cor_da_etiqueta(env) -> int:
+    """Como o crm.tag do Odoo: cada etiqueta nova ganha uma cor sorteada de 1 a 11."""
+    import random
+
+    return random.randint(1, 11)
+
+
+class EtiquetaGerencial(Model):
+    """Etiqueta gerencial, no modelo da etiqueta do Odoo (crm.tag): nome único, cor de 0 a 11 e arquivar em vez de apagar."""
+
+    _name = "etiqueta.gerencial"
+    _description = "Etiqueta gerencial"
+    _company_scoped = True
+    _order = "nome"
+    _rec_name = "nome"
+
+    company_id = fields.Many2one("core.company", "Empresa", help="Preenchida sozinha com a empresa ativa.")
+    nome = fields.Char("Etiqueta", required=True)
+    cor = fields.Integer("Cor", default=_cor_da_etiqueta, help="Índice de cor, de 0 a 11, como nas etiquetas do Odoo.")
+    ativo = fields.Boolean("Ativo", default=True)
+
+
+_segmentos.instalar_gancho()          # trocar o ramo da empresa liga os módulos dele (por empresa)

@@ -14,6 +14,7 @@ auto_install: false
 models:
   - fin.grupo_conta
   - fin.conta
+  - fin.regra_contabil
 multi_company:
   shared_models_allowed: [fin.grupo_conta, fin.conta]
   company_field: company_id
@@ -24,4 +25,6 @@ sync:
     - fin.grupo_conta.alterado@v1
     - fin.conta.criado@v1
     - fin.conta.alterado@v1
+    - fin.regra_contabil.criado@v1
+    - fin.regra_contabil.alterado@v1
   conflict_policy: cloud_wins_audited

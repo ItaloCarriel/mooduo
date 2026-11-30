@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import pytest
 
 from mooduo.addons.mooduo_service.models import formatar_placa, normalizar_placa
@@ -62,7 +63,7 @@ def test_salvar_pela_janela_do_campo_nao_recarrega_a_pagina_inteira():
     from mooduo.web.app import app
 
     with TestClient(app) as web:
-        web.post("/login", data={"login": "admin", "senha": "mooduo"})
+        web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         r = web.get("/clientes?")
         import re
         rid = re.search(r'href="/clientes/([0-9a-f-]{36})"', r.text).group(1)

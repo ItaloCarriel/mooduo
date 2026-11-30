@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Importar {{ cfg.title }}{% endblock %}
+{% block content %}
+{% set passo = {'arquivo': 1, 'mapa': 2, 'resultado': 3}[etapa] %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    <a class="o-btn o-btn-secondary" href="{{ cfg.base }}">Voltar</a>
+    {{ ui.breadcrumbs([(cfg.title, cfg.base), ("Importar", None)]) }}
+  </div>
+  <div class="o-cp-right"></div>
+</div>
+<link rel="stylesheet" href="/static/importar.css?v={{ version }}">
+<div class="o-content imp-fundo">
+  <div class="imp">
+    <ol class="imp-passos" aria-label="Etapas da importação">
+      {% for n, nome in [(1, 'Arquivo'), (2, 'Colunas'), (3, 'Resultado')] %}
+      <li class="{{ 'on' if n == passo else ('feito' if n < passo else '') }}"><b>{% if n < passo %}{{ ui.icon('check') }}{% else %}{{ n }}{% endif %}</b> {{ nome }}</li>
+      {% endfor %}
+    </ol>
+
+    {% if erro %}<div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }}<div>{{ erro }}</div></div>{% endif %}
+
+    {% if etapa == 'arquivo' %}
+    <section class="imp-card">
+      <h1>Importar {{ cfg.plural }}</h1>
+      <p class="imp-sub">Escolha uma planilha com os dados. Na próxima etapa você confere o que cada coluna vira.</p>
+      <form method="post" enctype="multipart/form-data" data-imp-form>
+        <label class="imp-zona" data-imp-zona>
+          <span class="imp-zona-ico" aria-hidden="true">{{ ui.icon('upload') }}</span>
+          <strong>Arraste a planilha para cá</strong>
+          <span class="imp-zona-ajuda">ou clique para escolher · CSV ou XLSX, até 8 MB</span>
+          <span class="imp-zona-nome" data-imp-nome></span>
+          <input type="file" name="arquivo" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required>
+        </label>
+        <ul class="imp-dicas">
+          <li>A primeira linha é o nome das colunas.</li>
+          <li>Para atualizar o que já existe, exporte com a opção de atualizar os dados e importe o mesmo arquivo.</li>
+        </ul>
+        <div class="imp-acoes">
+          <button class="o-btn o-btn-primary" type="submit" data-imp-enviar disabled>Carregar planilha</button>
+          <a class="o-btn o-btn-secondary" href="{{ cfg.base }}">Cancelar</a>
+        </div>
+      </form>
+    </section>
+
+    {% elif etapa == 'mapa' %}
+    {% set reconhecidas = colunas|selectattr('sugestao')|list|length %}
+    <section class="imp-card">
+      <h1>Confira as colunas</h1>
+      <p class="imp-sub"><b>{{ arquivo }}</b> · {{ plural(total, 'linha', 'linhas') }} · {{ reconhecidas }} de {{ colunas|length }} colunas reconhecidas. Ajuste o que precisar; o que ficar em “Não importar” é ignorado.</p>
+      <form method="post">
+        <input type="hidden" name="token" value="{{ token }}">
+        <div class="imp-tabela-caixa">
+          <table class="imp-tabela">
+            <thead><tr><th>Coluna na planilha</th><th>Vira o campo</th><th>Exemplo</th></tr></thead>
+            <tbody>
+              {% for col in colunas %}
+              <tr class="{{ 'ok' if col.sugestao else 'vazio' }}">
+                <td><span class="imp-ponto" aria-hidden="true"></span>{{ col.nome }}</td>
+                <td>
+                  <select name="campo" aria-label="Campo para {{ col.nome }}">
+                    <option value="">Não importar</option>
+                    {% for c in campos %}
+                    <option value="{{ c.name }}" {% if c.name == col.sugestao %}selected{% endif %}>{{ c.label }}</option>
+                    {% endfor %}
+                  </select>
+                </td>
+                <td class="imp-exemplo">{{ col.exemplo }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <div class="imp-acoes">
+          <button class="o-btn o-btn-primary" type="submit">Importar {{ plural(total, 'linha', 'linhas') }}</button>
+          <a class="o-btn o-btn-secondary" href="{{ cfg.base }}/importar">Trocar arquivo</a>
+        </div>
+      </form>
+    </section>
+
+    {% elif etapa == 'resultado' %}
+    <section class="imp-card">
+      <h1>Importação concluída</h1>
+      <p class="imp-sub"><b>{{ arquivo }}</b></p>
+      <div class="imp-cartoes">
+        <div class="imp-cartao ok" title="{{ plural(resultado.criados, 'registro criado', 'registros criados') }}"><b>{{ resultado.criados }}</b><span>{{ 'criado' if resultado.criados == 1 else 'criados' }}</span></div>
+        <div class="imp-cartao" title="{{ plural(resultado.atualizados, 'registro atualizado', 'registros atualizados') }}"><b>{{ resultado.atualizados }}</b><span>{{ 'atualizado' if resultado.atualizados == 1 else 'atualizados' }}</span></div>
+        {% if resultado.ignoradas %}<div class="imp-cartao" title="{{ plural(resultado.ignoradas, 'linha em branco ignorada', 'linhas em branco ignoradas') }}"><b>{{ resultado.ignoradas }}</b><span>em branco {{ 'ignorada' if resultado.ignoradas == 1 else 'ignoradas' }}</span></div>{% endif %}
+        {% if resultado.erros %}<div class="imp-cartao erro"><b>{{ resultado.erros|length + (resultado.extras or 0) }}</b><span>{{ 'não entrou' if resultado.erros|length + (resultado.extras or 0) == 1 else 'não entraram' }}</span></div>{% endif %}
+      </div>
+      {% if resultado.erros %}
+      <div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }}
+        <div><b>Linhas que não entraram</b>
+          <ul class="imp-erros">
+            {% for e in resultado.erros %}<li>Linha {{ e.linha }}: {{ e.mensagem }}</li>{% endfor %}
+            {% if resultado.extras %}<li>e mais {{ resultado.extras }} linhas.</li>{% endif %}
+          </ul>
+        </div>
+      </div>
+      {% endif %}
+      <div class="imp-acoes">
+        <a class="o-btn o-btn-primary" href="{{ cfg.base }}">Ver {{ cfg.plural }}</a>
+        <a class="o-btn o-btn-secondary" href="{{ cfg.base }}/importar">Importar outra planilha</a>
+      </div>
+    </section>
+    {% endif %}
+  </div>
+</div>
+<script src="/static/importar.js?v={{ version }}" defer></script>
+{% endblock %}

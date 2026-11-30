@@ -7,6 +7,8 @@ autorizados) entram na viagem e o MDF-e sai dela, pelo emissor fiscal (``mooduo_
 
 from __future__ import annotations
 
+import re
+
 from mooduo.orm import Model, fields
 
 UFS = [(u, u) for u in ("AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT", "PA", "PB", "PE",
@@ -169,8 +171,12 @@ class ViagemDoc(_Empresa):
                                       "vêm dele.")
     tipo = fields.Selection(TP_DOC, "Tipo", required=True, default="nfe")
     chave = fields.Char("Chave de acesso")
+    uf = fields.Selection(UFS, "UF de descarga", help="Escolha a UF primeiro: a lista de cidades mostra as do estado.")
+    cidade_id = fields.Many2one("clientes.cidade", "Município de descarga", check_company=True,
+                                help="Escolha a cidade: o código IBGE e o nome vêm dela. Com o documento fiscal escolhido, "
+                                     "a cidade do destinatário já vem preenchida.")
     cod_municipio = fields.Char("Código IBGE do município de descarga")
-    municipio = fields.Char("Município de descarga")
+    municipio = fields.Char("Município de descarga (nome)")
     valor = fields.Numeric("Valor", digits=(16, 2))
     peso = fields.Numeric("Peso", digits=(16, 4))
 
@@ -188,9 +194,18 @@ def _doc_hook(model, vals, rec):
     return preparar_doc(model, vals, rec)
 
 
+PLACA = re.compile(r"[A-Z]{3}[0-9][A-Z0-9][0-9]{2}")        # AAA9999 (antiga) e AAA9A99 (Mercosul)
+
+
+def placa_valida(placa: str) -> bool:
+    return bool(PLACA.fullmatch(placa or ""))
+
+
 def _veiculo_hook(model, vals, rec):
     if vals.get("placa"):
         vals["placa"] = "".join(c for c in str(vals["placa"]).upper() if c.isalnum())
+        if not placa_valida(vals["placa"]):
+            raise ValueError(f"Placa inválida: {vals['placa']}. Use 7 caracteres, como ABC1234 ou ABC1D23.")
     return vals
 
 

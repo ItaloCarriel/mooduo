@@ -131,6 +131,159 @@ class ContaBancaria(_Sincronizado):
             r.display_name = r.nome
 
 
+class ConexaoBancaria(_Sincronizado):
+    """Credenciais e capacidades de uma integração bancária por empresa/conta.
+
+    Segredos não ficam nesta tabela: ``segredo_ref`` aponta para o cofre de
+    segredos configurado pelo ambiente. A conexão pode existir antes da
+    homologação e mantém o estado para a tela de configuração.
+    """
+
+    _name = "fin.conexao_bancaria"
+    _description = "Conexão bancária"
+    _order = "provedor, nome"
+    _rec_name = "nome"
+
+    nome = fields.Char("Nome", required=True)
+    conta_bancaria_id = fields.Many2one("fin.conta_bancaria", "Conta bancária", required=True, check_company=True)
+    provedor = fields.Char("Provedor", required=True, help="Identificador do adaptador, por exemplo sicoob, bb ou inter.")
+    versao_api = fields.Char("Versão da API")
+    base_url = fields.Char("URL-base da API", help="Preenchida conforme o portal oficial do provedor; não usar URL presumida.")
+    token_url = fields.Char("URL de autenticação")
+    documentacao_url = fields.Char("Documentação oficial")
+    ambiente = fields.Selection([("sandbox", "Homologação"), ("producao", "Produção")], "Ambiente", required=True,
+                                default="sandbox")
+    status = fields.Selection([("rascunho", "Rascunho"), ("habilitada", "Habilitada"), ("bloqueada", "Bloqueada")],
+                              "Situação", required=True, default="rascunho")
+    client_id = fields.Char("Client ID")
+    escopos = fields.Char("Escopos")
+    chave_pix = fields.Char("Chave Pix", help="Chave Pix da conta; não é um segredo de autenticação.")
+    segredo_ref = fields.Char("Referência do segredo", help="Nome lógico do segredo no cofre; nunca o segredo em si.")
+    certificado_ref = fields.Char("Referência do certificado", help="Nome lógico do certificado no cofre.")
+    webhook_url = fields.Char("URL do webhook")
+    ultima_sincronizacao = fields.Datetime("Última sincronização", readonly=True)
+    ultima_falha = fields.Text("Última falha", readonly=True)
+    ativo = fields.Boolean("Ativo", default=True)
+
+    @computed("nome", "provedor", "ambiente")
+    def _compute_display_name(self):
+        for r in self:
+            r.display_name = f"{r.nome} ({r.provedor}/{r.ambiente})"
+
+
+class CobrancaPix(_Sincronizado):
+    """Cobrança Pix canônica, independente do banco/adaptador."""
+
+    _name = "fin.cobranca_pix"
+    _description = "Cobrança Pix"
+    _order = "criado_em desc"
+    _rec_name = "txid"
+
+    conexao_id = fields.Many2one("fin.conexao_bancaria", "Conexão", required=True, check_company=True)
+    parcela_id = fields.Many2one("fin.parcela", "Parcela", check_company=True)
+    provedor = fields.Char("Provedor", required=True)
+    txid = fields.Char("TXID", required=True)
+    e2eid = fields.Char("End to End ID")
+    estado = fields.Selection([("pendente", "Pendente"), ("ativa", "Ativa"), ("concluida", "Concluída"),
+                               ("expirada", "Expirada"), ("removida", "Removida"), ("erro", "Erro")],
+                              "Situação", required=True, default="pendente")
+    valor = fields.Monetary("Valor", required=True)
+    pix_copia_cola = fields.Text("Pix copia e cola")
+    payload = fields.Json("Payload")
+    expira_em = fields.Datetime("Expira em")
+    confirmado_em = fields.Datetime("Confirmado em")
+    idempotency_key = fields.Char("Chave de idempotência", required=True)
+    ultimo_erro = fields.Text("Último erro")
+    criado_em = fields.Datetime("Criado em", readonly=True)
+
+
+class EventoWebhookBancario(_Sincronizado):
+    """Evento recebido de banco/gateway, guardado antes de qualquer efeito financeiro."""
+
+    _name = "fin.evento_webhook_bancario"
+    _description = "Evento de webhook bancário"
+    _order = "recebido_em desc"
+    _rec_name = "chave_evento"
+
+    conexao_id = fields.Many2one("fin.conexao_bancaria", "Conexão", required=True, check_company=True)
+    provedor = fields.Char("Provedor", required=True)
+    chave_evento = fields.Char("Chave do evento", required=True)
+    tipo = fields.Char("Tipo")
+    corpo = fields.Json("Corpo", required=True)
+    hash_corpo = fields.Char("Hash do corpo", required=True)
+    estado = fields.Selection([("recebido", "Recebido"), ("processado", "Processado"), ("ignorado", "Ignorado"),
+                               ("erro", "Erro")], "Situação", required=True, default="recebido")
+    tentativas = fields.Integer("Tentativas", default=0)
+    erro = fields.Text("Erro")
+    recebido_em = fields.Datetime("Recebido em", readonly=True)
+    processado_em = fields.Datetime("Processado em", readonly=True)
+
+
+class Extrato(_Sincronizado):
+    """account.bank.statement — o arquivo importado, com saldo e as linhas que vieram nele."""
+
+    _name = "fin.extrato"
+    _description = "Extrato bancário"
+    _order = "data_fim desc, nome"
+    _rec_name = "nome"
+
+    conta_bancaria_id = fields.Many2one("fin.conta_bancaria", "Conta bancária", required=True, check_company=True)
+    nome = fields.Char("Nome", required=True)
+    formato = fields.Selection([("ofx", "OFX"), ("csv", "CSV")], "Formato", required=True)
+    data_inicio = fields.Date("De")
+    data_fim = fields.Date("Até")
+    saldo_inicial = fields.Monetary("Saldo inicial")
+    saldo_final = fields.Monetary("Saldo final")
+    arquivo_nome = fields.Char("Arquivo")
+    conta_arquivo = fields.Char("Conta no arquivo", help="Número da conta lido do OFX, para conferir com a conta escolhida.")
+    estado = fields.Selection([("aberto", "Aberto"), ("conciliado", "Conciliado")], "Situação", required=True, default="aberto")
+
+
+class LancamentoExtratoBancario(_Sincronizado):
+    """Linha normalizada de extrato, com chave externa para reimportação segura."""
+
+    _name = "fin.extrato_bancario"
+    _description = "Lançamento de extrato bancário"
+    _order = "data, id"
+    _rec_name = "descricao"
+
+    extrato_id = fields.Many2one("fin.extrato", "Extrato", check_company=True)
+    conexao_id = fields.Many2one("fin.conexao_bancaria", "Conexão", check_company=True)
+    conta_bancaria_id = fields.Many2one("fin.conta_bancaria", "Conta bancária", required=True, check_company=True)
+    parceiro_id = fields.Many2one("core.parceiro", "Parceiro", check_company=True)
+    identificador_externo = fields.Char("Identificador externo", required=True)
+    data = fields.Date("Data", required=True)
+    valor = fields.Monetary("Valor", required=True)
+    tipo = fields.Selection([("credito", "Crédito"), ("debito", "Débito")], "Tipo", required=True)
+    descricao = fields.Char("Descrição")
+    documento = fields.Char("Documento")
+    txid = fields.Char("TXID")
+    e2eid = fields.Char("End to End ID")
+    saldo = fields.Monetary("Saldo")
+    conciliado = fields.Boolean("Conciliado", default=False)
+    movimento_id = fields.Many2one("fin.movimento", "Lançamento", check_company=True)
+    importado_em = fields.Datetime("Importado em", readonly=True)
+
+
+class ConciliacaoBancaria(_Sincronizado):
+    """Vínculo auditável entre extrato e movimento financeiro."""
+
+    _name = "fin.conciliacao_bancaria"
+    _description = "Conciliação bancária"
+    _order = "criado_em desc"
+    _rec_name = "estado"
+
+    extrato_id = fields.Many2one("fin.extrato_bancario", "Lançamento de extrato", required=True, check_company=True)
+    movimento_id = fields.Many2one("fin.movimento", "Movimento", required=True, check_company=True)
+    estado = fields.Selection([("sugerida", "Sugerida"), ("confirmada", "Confirmada"), ("rejeitada", "Rejeitada")],
+                              "Situação", required=True, default="sugerida")
+    regra = fields.Char("Regra aplicada")
+    confianca = fields.Numeric("Confiança (%)", digits=(5, 2), default=0)
+    diferenca = fields.Monetary("Diferença", default=0)
+    observacao = fields.Text("Observação")
+    criado_em = fields.Datetime("Criado em", readonly=True)
+
+
 class Diario(_Sincronizado):
     """account.journal — onde o documento é numerado."""
 
@@ -174,6 +327,11 @@ class PedidoVenda(_Empresa):
     condicao_id = fields.Many2one("pgto.condicao", "Condição de pagamento", check_company=True)
     desconto_percentual = fields.Numeric("Desconto do pedido (%)", digits=(8, 4), default=0)
     observacao = fields.Text("Notas")
+    analitica_id = fields.Many2one("fin.analitica", "Conta analítica", check_company=True,
+                                   help="Criada sozinha na confirmação; os itens e a fatura herdam.")
+    etiqueta_ids = fields.Many2many(
+        "etiqueta.gerencial", "venda_pedido_etiqueta", "Etiquetas gerenciais",
+        column1="pedido_id", column2="etiqueta_id", help="Classificação gerencial para relatórios.")
     faturas_qtd = fields.Integer("Faturas", readonly=True, compute=lambda rec: _qtd_faturas(rec, "venda_id"),
                                  depends=("movimento_ids",))
     carrinhos_qtd = fields.Integer("Carrinho", readonly=True, compute=lambda rec: _qtd_carrinhos(rec, "venda_id"))
@@ -208,6 +366,14 @@ def totais_do_pedido(rec, modelo: str) -> dict:
     desc_ped = base * Decimal(str(rec.desconto_percentual or 0)) / Decimal("100")
     q = lambda v: v.quantize(cent, ROUND_HALF_UP)  # noqa: E731
     return {"subtotal": q(bruto), "desconto_valor": q(desc_itens + desc_ped), "total": q(base - desc_ped)}
+
+
+def _soma_itens(rec, campo: str):
+    """Soma de um campo das linhas de produto/serviço da fatura (o subtotal e o desconto dos itens)."""
+    from decimal import Decimal
+
+    linhas = rec.env["fin.movimento_linha"].search(Filter.and_(Filter.eq("movimento_id", rec.id), Filter.eq("tipo_linha", "produto")))
+    return sum((Decimal(str(getattr(ln, campo) or 0)) for ln in linhas), Decimal("0"))
 
 
 def _soma_partidas(rec, campo: str):
@@ -253,6 +419,7 @@ class ItemVenda(_Empresa):
     preco_unitario = fields.Numeric("Preço", digits=(18, 6), default=0)
     desconto = fields.Numeric("Desconto %", digits=(8, 4), default=0)
     conta_id = fields.Many2one("fin.conta", "Conta de receita", check_company=True)
+    analitica_id = fields.Many2one("fin.analitica", "Conta analítica", check_company=True)
     subtotal = fields.Monetary("Subtotal")
 
 
@@ -299,6 +466,9 @@ class PedidoCompra(_Empresa):
     item_ids = fields.One2many("compra.item", "pedido_id", "Itens", editable=True)
     movimento_ids = fields.One2many("fin.movimento", "compra_id", "Faturas")
     observacao = fields.Text("Notas")
+    etiqueta_ids = fields.Many2many(
+        "etiqueta.gerencial", "compra_pedido_etiqueta", "Etiquetas gerenciais",
+        column1="pedido_id", column2="etiqueta_id", help="Classificação gerencial para relatórios.")
     faturas_qtd = fields.Integer("Faturas", readonly=True, compute=lambda rec: _qtd_faturas(rec, "compra_id"),
                                  depends=("movimento_ids",))
     carrinhos_qtd = fields.Integer("Carrinho", readonly=True, compute=lambda rec: _qtd_carrinhos(rec, "compra_id"))
@@ -365,7 +535,49 @@ class Movimento(_Sincronizado):
     condicao_id = fields.Many2one("pgto.condicao", "Condição de pagamento", check_company=True)
     parcela_ids = fields.One2many("fin.parcela", "movimento_id", "Parcelas", editable=True)
     estorno_de = fields.Many2one("fin.movimento", "Estorno de", check_company=True)
+    devolucao_de_id = fields.Many2one("fin.movimento", "Devolução da fatura", check_company=True)
+    devolucao_motivo = fields.Text("Motivo da devolução")
+    finalidade_nfe = fields.Integer("Finalidade da nota fiscal", default=1,
+                                    help="1 normal, 4 devolução (a nota de devolução referencia a NF-e original).")
+    chave_referenciada = fields.Char("Chave da NF-e referenciada")
+
+    origem_modelo = fields.Char("Modelo da NF de origem")
+    origem_serie = fields.Char("Série da NF de origem")
+    origem_numero = fields.Char("Número da NF de origem")
+    origem_emissao = fields.Date("Emissão da NF de origem")
+    origem_cnpj = fields.Char("CNPJ do emitente da NF de origem")
+    origem_uf = fields.Char("UF do emitente da NF de origem")
+    entrada_nota_id = fields.Many2one("entrada.nota", "NF-e de entrada", check_company=True,
+                                      help="Compra: a NF-e importada que gerou esta fatura. Pode ser ligada à mão se faltar.")
+    emitido_id = fields.Many2one("fiscal.emitido", "NF-e / NFC-e emitida",
+                                 help="Venda: a NF-e ou NFC-e emitida desta fatura. Pode ser ligada à mão se faltar.")
+    informacao_complementar = fields.Text("Informações complementares (infCpl)")
+    frete_modalidade = fields.Selection([('0', 'Por conta do remetente (CIF)'), ('1', 'Por conta do destinatário (FOB)'), ('2', 'Por conta de terceiros'), ('3', 'Transporte próprio do remetente'), ('4', 'Transporte próprio do destinatário'), ('9', 'Sem frete')], "Modalidade do frete", default="9",
+                                        help="modFrete da NF-e de devolução. 0 ou 3: transporte obrigatório.")
+    transportadora_id = fields.Many2one("core.parceiro", "Transportadora", check_company=True,
+                                        domain=[["eh_transporte", "=", True]])
+    frete_veiculo_id = fields.Many2one("frete.veiculo", "Veículo")
+    frete_placa = fields.Char("Placa")
+    frete_uf = fields.Char("UF da placa")
+    frete_rntc = fields.Char("RNTC (opcional)")
+    vol_quantidade = fields.Integer("Quantidade de volumes")
+    vol_especie = fields.Char("Espécie dos volumes")
+    vol_marca = fields.Char("Marca dos volumes")
+    vol_numeracao = fields.Char("Numeração dos volumes")
+    peso_liquido = fields.Numeric("Peso líquido (kg)", digits=(16, 3))
+    peso_bruto = fields.Numeric("Peso bruto (kg)", digits=(16, 3))
     estornado = fields.Boolean("Estornado", default=False)
+    analitica_id = fields.Many2one("fin.analitica", "Conta analítica", check_company=True,
+                                   help="Rastreia os lançamentos do pedido até a conta analítica.")
+    etiqueta_ids = fields.Many2many(
+        "etiqueta.gerencial", "fin_movimento_etiqueta", "Etiquetas gerenciais",
+        column1="movimento_id", column2="etiqueta_id", help="Classificação gerencial para relatórios.")
+    subtotal_itens = fields.Monetary("Subtotal", readonly=True, compute=lambda rec: _soma_itens(rec, "subtotal"),
+                                     depends=("item_ids",))
+    valor_desconto_itens = fields.Monetary("Desconto total", readonly=True,
+                                           compute=lambda rec: _soma_itens(rec, "valor_desconto"), depends=("item_ids",))
+    desconto_percentual = fields.Numeric("Desconto do pedido (%)", digits=(8, 4), default=0,
+                                         help="Desconto do pedido de venda que gerou esta fatura.")
     linha_ids = fields.One2many("fin.movimento_linha", "movimento_id", "Linhas", editable=True)
     item_ids = fields.One2many("fin.movimento_linha", "movimento_id", "Produtos e serviços", editable=True)
     total_debito = fields.Monetary("Total de débitos", readonly=True, compute=lambda rec: _soma_partidas(rec, "debito"),
@@ -406,6 +618,25 @@ class Parcela(_Empresa):
     pago = fields.Monetary("Pago", default=0, help="Quanto desta parcela já foi pago ou recebido (baixa parcial).")
     saldo = fields.Monetary("Saldo", default=0, readonly=True, help="O que ainda falta receber ou pagar nesta parcela.")
     boleto_codigo = fields.Char("Código de barras do boleto", help="Linha digitável ou código de barras do boleto desta parcela.")
+    multa_pct = fields.Numeric("Multa por atraso (%)", digits=(5, 2),
+                               help="Vazio: vale a multa das Configurações › Financeiro.")
+    juros_mes_pct = fields.Numeric("Juros de mora ao mês (%)", digits=(5, 2),
+                                   help="Vazio: valem os juros das Configurações › Financeiro.")
+
+
+class ParcelaBaixa(_Sincronizado):
+    """Quanto de uma parcela um pagamento aplicou. O estorno devolve exatamente este valor."""
+
+    _name = "fin.parcela_baixa"
+    _description = "Baixa de parcela"
+    _order = "id"
+    _rec_name = "valor"
+
+    parcela_id = fields.Many2one("fin.parcela", "Parcela", required=True)
+    pagamento_id = fields.Many2one("fin.movimento", "Pagamento", required=True, check_company=True)
+    linha_id = fields.Many2one("fin.movimento_linha", "Linha a pagar ou a receber", check_company=True)
+    valor = fields.Monetary("Valor aplicado", required=True)
+    estornada = fields.Boolean("Estornada", default=False)
 
 
 class ParcelaBoleto(_Sincronizado):
@@ -439,9 +670,13 @@ class Linha(_Empresa):
     _embedded = True
 
     movimento_id = fields.Many2one("fin.movimento", "Documento", required=True)
+    etiqueta_ids = fields.Many2many(
+        "etiqueta.gerencial", "fin_movimento_linha_etiqueta", "Etiquetas gerenciais",
+        column1="linha_id", column2="etiqueta_id", help="Classificação gerencial deste lançamento contábil.")
     sequencia = fields.Integer("Ordem", default=10)
     tipo_linha = fields.Selection(TIPOS_LINHA, "Tipo da linha", default="produto")
     conta_id = fields.Many2one("fin.conta", "Conta", check_company=True)
+    analitica_id = fields.Many2one("fin.analitica", "Conta analítica", check_company=True)
     parceiro_id = fields.Many2one("core.parceiro", "Parceiro", check_company=True)
     nome = fields.Char("Descrição")
     produto_id = fields.Many2one("core.produto", "Produto", check_company=True)
@@ -483,6 +718,87 @@ class Linha(_Empresa):
                                  help="Parcela que esta linha a pagar/a receber representa; a baixa parcial desconta do saldo dela.")
     venda_item_id = fields.Many2one("venda.item", "Item da venda")
     compra_item_id = fields.Many2one("compra.item", "Item da compra")
+    linha_origem_id = fields.Many2one("fin.movimento_linha", "Item da fatura devolvido")
+    entrada_item_id = fields.Many2one("entrada.item", "Item da NF-e de origem")
+    icms_st_base = fields.Numeric("Base do ICMS ST", digits=(16, 2), default=0)
+    icms_st_aliquota = fields.Numeric("Alíquota do ICMS ST (%)", digits=(7, 4), default=0)
+    icms_reducao_base = fields.Numeric("Redução da base do ICMS (%)", digits=(7, 4), default=0)
+    ipi_base = fields.Numeric("Base do IPI", digits=(16, 2), default=0)
+    ipi_aliquota = fields.Numeric("Alíquota do IPI (%)", digits=(7, 4), default=0)
+    pis_base = fields.Numeric("Base do PIS", digits=(16, 2), default=0)
+    pis_aliquota = fields.Numeric("Alíquota do PIS (%)", digits=(7, 4), default=0)
+    cofins_base = fields.Numeric("Base do COFINS", digits=(16, 2), default=0)
+    cofins_aliquota = fields.Numeric("Alíquota do COFINS (%)", digits=(7, 4), default=0)
+    cst_pis = fields.Char("CST PIS")
+    cst_cofins = fields.Char("CST COFINS")
+    cst_ipi = fields.Char("CST IPI")
+    origem_chave = fields.Char("Chave da NF-e de origem")
+    origem_serie = fields.Char("Série da NF-e de origem")
+    origem_numero = fields.Char("Número da NF-e de origem")
+    origem_emissao = fields.Date("Emissão da NF-e de origem")
+    origem_modelo = fields.Char("Modelo da NF-e de origem")
+
+    origem_cnpj = fields.Char("CNPJ do emitente da NF de origem")
+    origem_uf = fields.Char("UF do emitente da NF de origem")
+    origem_cfop = fields.Char("CFOP da NF de origem")
+    origem_cst = fields.Char("CST/CSOSN da NF de origem")
+    origem_qtd = fields.Numeric("Quantidade na NF de origem", digits=(16, 4))
+    origem_icms_base = fields.Numeric("BC ICMS de origem", digits=(16, 2), default=0)
+    origem_icms_aliquota = fields.Numeric("Alíquota ICMS de origem (%)", digits=(7, 4), default=0)
+    origem_icms_valor = fields.Numeric("ICMS de origem", digits=(16, 2), default=0)
+    origem_icms_st_base = fields.Numeric("BC ICMS-ST de origem", digits=(16, 2), default=0)
+    origem_icms_st_aliquota = fields.Numeric("Alíquota ICMS-ST de origem (%)", digits=(7, 4), default=0)
+    origem_mva = fields.Numeric("MVA de origem (%)", digits=(7, 4), default=0)
+    origem_icms_st_valor = fields.Numeric("ICMS-ST de origem", digits=(16, 2), default=0)
+    origem_ipi_base = fields.Numeric("BC IPI de origem", digits=(16, 2), default=0)
+    origem_ipi_aliquota = fields.Numeric("Alíquota IPI de origem (%)", digits=(7, 4), default=0)
+    origem_ipi_valor = fields.Numeric("IPI de origem", digits=(16, 2), default=0)
+    origem_pis_cst = fields.Char("CST PIS de origem")
+    origem_pis_base = fields.Numeric("BC PIS de origem", digits=(16, 2), default=0)
+    origem_pis_aliquota = fields.Numeric("Alíquota PIS de origem (%)", digits=(7, 4), default=0)
+    origem_pis_valor = fields.Numeric("PIS de origem", digits=(16, 2), default=0)
+    origem_cofins_cst = fields.Char("CST COFINS de origem")
+    origem_cofins_base = fields.Numeric("BC COFINS de origem", digits=(16, 2), default=0)
+    origem_cofins_aliquota = fields.Numeric("Alíquota COFINS de origem (%)", digits=(7, 4), default=0)
+    origem_cofins_valor = fields.Numeric("COFINS de origem", digits=(16, 2), default=0)
+    origem_manual = fields.Boolean("Origem informada manualmente", default=False)
+    origem_mod_bc = fields.Char("modBC de origem")
+    origem_icms_reducao = fields.Numeric("Redução da BC ICMS de origem (%)", digits=(7, 4), default=0)
+    origem_cst_st = fields.Char("CST/CSOSN ST de origem")
+    origem_mod_bc_st = fields.Char("modBCST de origem")
+    origem_pred_bc_st = fields.Numeric("Redução da BC ST de origem (%)", digits=(7, 4), default=0)
+    origem_ipi_cst = fields.Char("CST IPI de origem")
+    origem_ipi_cenq = fields.Char("cEnq IPI de origem")
+    origem_ibs_cbs_cst = fields.Char("CST IBS/CBS de origem")
+    origem_ibs_cbs_classe = fields.Char("Classe tributária IBS/CBS de origem")
+    origem_ibs_base = fields.Numeric("BC IBS/CBS de origem", digits=(16, 2), default=0)
+    origem_ibs_uf_aliquota = fields.Numeric("Alíquota IBS UF de origem (%)", digits=(7, 4), default=0)
+    origem_ibs_mun_aliquota = fields.Numeric("Alíquota IBS municipal de origem (%)", digits=(7, 4), default=0)
+    origem_cbs_aliquota = fields.Numeric("Alíquota CBS de origem (%)", digits=(7, 4), default=0)
+    origem_ibs_uf_reducao = fields.Numeric("Redução IBS UF de origem (%)", digits=(7, 4), default=0)
+    origem_ibs_mun_reducao = fields.Numeric("Redução IBS municipal de origem (%)", digits=(7, 4), default=0)
+    origem_cbs_reducao = fields.Numeric("Redução CBS de origem (%)", digits=(7, 4), default=0)
+    origem_cbs_diferimento = fields.Numeric("Diferimento CBS de origem (%)", digits=(7, 4), default=0)
+    icms_mod_bc = fields.Char("modBC")
+    icms_mod_bc_st = fields.Char("modBCST")
+    icms_mva = fields.Numeric("MVA / pMVAST (%)", digits=(7, 4), default=0)
+    icms_st_reducao = fields.Numeric("Redução da BC ST (%)", digits=(7, 4), default=0)
+    ipi_cst = fields.Char("CST IPI")
+    ipi_cenq = fields.Char("cEnq IPI")
+    ibs_cbs_cst = fields.Char("CST IBS/CBS")
+    ibs_cbs_classe = fields.Char("Classe tributária IBS/CBS")
+    ibs_base = fields.Numeric("BC IBS/CBS", digits=(16, 2), default=0)
+    ibs_uf_aliquota = fields.Numeric("Alíquota IBS UF (%)", digits=(7, 4), default=0)
+    ibs_uf_valor = fields.Numeric("IBS UF", digits=(16, 2), default=0)
+    ibs_uf_reducao = fields.Numeric("Redução IBS UF (%)", digits=(7, 4), default=0)
+    ibs_mun_aliquota = fields.Numeric("Alíquota IBS municipal (%)", digits=(7, 4), default=0)
+    ibs_mun_valor = fields.Numeric("IBS municipal", digits=(16, 2), default=0)
+    ibs_mun_reducao = fields.Numeric("Redução IBS municipal (%)", digits=(7, 4), default=0)
+    cbs_aliquota = fields.Numeric("Alíquota CBS (%)", digits=(7, 4), default=0)
+    cbs_valor = fields.Numeric("CBS", digits=(16, 2), default=0)
+    cbs_reducao = fields.Numeric("Redução CBS (%)", digits=(7, 4), default=0)
+    cbs_diferimento = fields.Numeric("Diferimento CBS (%)", digits=(7, 4), default=0)
+    cbs_diferimento_valor = fields.Numeric("Valor diferido CBS", digits=(16, 2), default=0)
 
 
 TIPOS_CARRINHO = [("entrega", "Entrega"), ("recebimento", "Recebimento")]
@@ -606,3 +922,16 @@ def _item_compra_hook(model, vals, rec):
 
 
 ItemCompra._vals_hooks.append(_item_compra_hook)
+
+
+class Analitica(_Empresa):
+    """Conta analítica: nasce sozinha no pedido de venda e marca cada lançamento da fatura (rastreio contábil)."""
+
+    _name = "fin.analitica"
+    _description = "Conta analítica"
+    _order = "nome"
+    _rec_name = "nome"
+
+    nome = fields.Char("Conta analítica", required=True)
+    venda_id = fields.Many2one("venda.pedido", "Pedido de venda", check_company=True)
+    ativo = fields.Boolean("Ativo", default=True)

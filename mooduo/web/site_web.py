@@ -1,27 +1,45 @@
-"""Site da empresa: editor (/site/...), pré-visualização e publicação, e o site público (/s/{site}/...).
+"""Telas do site (retaguarda) e a página pública em /s/{endereço}.
 
-Só existe com o módulo mooduo_site instalado (guarda por prefixo, como o pet shop).
-* Editor: exige login e permissão de Usuário do aplicativo "site". Publicar exige o grupo Administrador.
-* Público: sem login. Lê só o publicado (site_publico → empresa → versão da página), com cache por ETag.
+A pública não usa a sessão. O endereço (subdomínio ou domínio verificado) acha a empresa
+e o ambiente abre só com ela, como a página de aprovação do orçamento.
 """
 
 from __future__ import annotations
 
+import re
 import time
+import urllib.parse
 import uuid
-from collections import defaultdict, deque
 
-from fastapi import APIRouter, File, Form, Request, UploadFile
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi import APIRouter, Form, Request
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from .. import db
-from ..orm import AccessError, Filter
+from ..addons.mooduo_website.blocos import FONTES, PALETA_EMPRESA
+from ..addons.mooduo_website.cores import cores_da_empresa, tema_css
+from ..addons.mooduo_website.midia import guardar, ler
+from ..addons.mooduo_website.modelos import ROTULOS, SEGMENTOS, catalogo, paginas_do_modelo
+from ..addons.mooduo_website.render import fonte_css, preparar
+from ..addons.mooduo_website.servico import (
+    SiteErro, achar_endereco, arquivar_pagina, atualizar_pagina, criar_pagina, criar_site, definir_dominio,
+    definir_no_ar, definir_subdominio, menu_ativo, paginas_ativas, publicar_pagina, publicar_site, registrar_envio,
+    reaplicar_modelo, resolver_publico, reverter, salvar_estrutura, salvar_layout, site_da_empresa, versoes,
+    verificar_dominio,
+)
+from ..orm import Filter
 
 router = APIRouter()
-
-LIMITE_ENVIOS = 5                 # envios do formulário por IP
-JANELA_ENVIOS = 600               # em segundos
-_envios: dict[str, deque] = defaultdict(deque)
+_DOMINIOS = {"em": 0.0, "chaves": frozenset()}
+BLOCOS = [
+    ("secao", "Seção"), ("grade", "Grade"), ("texto", "Texto"), ("imagem", "Imagem"), ("botao", "Botão"),
+    ("divisor", "Divisor"), ("banner", "Banner"), ("formulario", "Formulário"), ("video", "Vídeo"),
+    ("vitrine", "Vitrine"), ("destaques", "Destaques"), ("servicos", "Serviços e preços"),
+    ("depoimentos", "Depoimentos"), ("galeria", "Galeria"), ("contato", "Contato"), ("whatsapp", "WhatsApp"),
+]
+PALETAS_TELA = [(PALETA_EMPRESA, "Cores da empresa"), ("mata", "Mata"), ("noite", "Noite"), ("barro", "Barro")]
+# campos extras dos formulários de agendamento, reserva e orçamento: entram no texto da mensagem
+CAMPOS_EXTRAS = (("opcao", "Escolha"), ("telefone", "Telefone"), ("empresa", "Empresa"), ("data", "Data"),
+                 ("periodo", "Período"), ("quantidade", "Quantidade"))
 
 
 def _web():
@@ -30,763 +48,474 @@ def _web():
     return env_of, load_context, render, toast
 
 
-def _exigir(env, modelo: str, perm: str) -> None:
-    env.acesso.exigir(modelo, perm)
-
-
-def _pode_publicar(env) -> bool:
-    return env.acesso.tem_grupo("site", "Administrador")
-
-
-def _url_publica(slug: str, pagina: str = "") -> str:
-    return f"/s/{slug}/" + (pagina if pagina and pagina != "inicio" else "")
-
-
-def _valores_do_bloco(bloco) -> dict:
-    """Campos do bloco com o que está gravado, para o formulário do editor."""
-    from ..addons.mooduo_site import blocos as B
-
-    conteudo = bloco.conteudo or {}
-    campos = []
-    for c in B.campos(bloco.tipo):
-        if c.tipo in ("cartoes", "galeria"):
-            continue
-        campos.append({"nome": c.nome, "rotulo": c.rotulo, "tipo": c.tipo, "max": c.max,
-                       "opcoes": list(c.opcoes), "obrigatorio": c.obrigatorio,
-                       "valor": conteudo.get(c.nome, c.max if c.tipo == "inteiro" else "")})
-    return {"id": str(bloco.id), "tipo": bloco.tipo, "rotulo": B.ROTULOS[bloco.tipo], "colunas": bloco.colunas,
-            "ordem": bloco.ordem, "campos": campos,
-            "itens": conteudo.get("itens", []) if bloco.tipo in ("cards", "galeria") else [],
-            "imagem_campo": any(c.tipo == "imagem" for c in B.campos(bloco.tipo)),
-            "tem_galeria": bloco.tipo == "galeria", "tem_cartoes": bloco.tipo == "cards",
-            "min_cartoes": B.CARTOES_MIN, "max_cartoes": B.CARTOES_MAX,
-            "tem_colunas": bloco.tipo in ("cards", "galeria", "produtos")}
-
-
-def _site_da_pagina(env, pagina_id):
-    pag = env["site.pagina"].browse([pagina_id])
-    return env["site.site"].browse([pag.site_id])
-
-
-def _pagina_ou_404(env, pid: str):
-    rows = list(env["site.pagina"].search(Filter.eq("id", pid), limit=1))
-    if not rows:
-        raise _nao_achado()
-    return rows
-
-
-def _bloco_ou_404(env, bid: str):
-    rows = list(env["site.bloco"].search(Filter.eq("id", bid), limit=1))
-    if not rows:
-        raise _nao_achado()
-    return rows
-
-
-def _nao_achado():
-    from fastapi import HTTPException
-
-    return HTTPException(404, "Não encontrado.")
-
-
-def _uuid_ou_404(valor: str) -> str:
+def _agir(request: Request, fn, ok: str, volta: str):
+    env_of, load_context, _render, toast = _web()
+    ctx = load_context(request)
     try:
-        return str(uuid.UUID(valor))
-    except (ValueError, TypeError):
-        raise _nao_achado() from None
+        with env_of(ctx) as env:
+            fn(env)
+    except (SiteErro, ValueError) as exc:
+        toast(request, "error", str(exc))
+    else:
+        if ok:
+            toast(request, "success", ok)
+    return RedirectResponse(volta, status_code=303)
 
 
-# ---------------------------------------------------------------------------- lista e configuração do site
+def _site_pagina(env, pid):
+    pagina = env["site.pagina"].browse([pid])
+    if not pagina or not pagina.ativo:
+        raise SiteErro("Página não encontrada nesta empresa.")
+    return pagina
+
+
+def _menu(env, site, base: str, previews: dict | None = None) -> list:
+    itens = list(menu_ativo(env, site))
+    if previews is None:
+        publicadas = {p.id for p in paginas_ativas(env, site) if p.publicado_versao_id}
+        itens = [item for item in itens if not item.pagina_id or item.pagina_id in publicadas]
+    por_pai: dict = {}
+    for item in itens:
+        por_pai.setdefault(item.parent_id, []).append(item)
+
+    def ramo(pai):
+        saida = []
+        for item in por_pai.get(pai, []):
+            if previews and item.pagina_id in previews:
+                url = previews[item.pagina_id]
+            else:
+                url = base + (item.url or "/")
+            saida.append({"rotulo": item.rotulo, "url": url, "filhos": ramo(item.id)})
+        return saida
+
+    return ramo(None)
+
+
+def _css(env, tema) -> dict:
+    cores = tema_css(env, tema)
+    return {**cores, "fonte": fonte_css({"fonte": cores["fonte_nome"]})}
+
+
+def _empresa_site(env) -> dict:
+    """Nome, endereço, telefone, e-mail e logo da empresa para o cabeçalho, o rodapé e o bloco Contato."""
+    lay = cores_da_empresa(env) or {}
+    emp = lay.get("empresa") or {}
+    row = env.conn.execute("SELECT telefone, email FROM core_company WHERE id = %s", (env.company_id,)).fetchone()
+    telefone, email = (row or (None, None))
+    linhas = [linha for linha in (emp.get("linhas") or []) if linha]
+    return {"nome": emp.get("nome") or "", "linhas": linhas, "telefone": telefone or "", "email": email or "",
+            "logo": emp.get("logo"), "mapa": urllib.parse.quote_plus(", ".join(linhas[-2:])) if linhas else ""}
+
+
+def _whatsapp(numero: str, empresa: dict) -> str:
+    if numero:
+        return numero
+    digitos = re.sub(r"\D", "", empresa.get("telefone") or "")
+    if len(digitos) == 11 and digitos[2] == "9":          # celular com DDD: serve de WhatsApp
+        return "55" + digitos
+    return ""
+
+
+def _contexto(env, site, arvore, tema, cabecalho, rodape, *, base: str, midia_base: str, titulo: str,
+              descricao: str, palavras: str, indexar: bool, preview: bool):
+    extra = preparar(env, list(cabecalho or []) + list(arvore or []) + list(rodape or []))
+    previews = None
+    if preview:
+        previews = {p.id: f"/site/paginas/{p.id}/preview" for p in paginas_ativas(env, site)}
+    css = _css(env, tema)
+    empresa = _empresa_site(env)
+    whats = _whatsapp(css.get("whatsapp") or "", empresa)
+    return {
+        "titulo": titulo, "descricao": descricao or "", "palavras": palavras or "", "indexar": indexar,
+        "css": css, "cabecalho": cabecalho or [], "arvore": arvore or [], "rodape": rodape or [],
+        "videos": extra["videos"], "vitrines": extra["vitrines"], "marca": site.nome,
+        "menu": _menu(env, site, base, previews), "base": base, "midia_base": midia_base,
+        # na prévia, a marca abre a prévia do início (o site pode nem estar no ar ainda)
+        "inicio_url": (previews or {}).get(site.homepage_id) or base + "/",
+        "envio_base": f"{base}/envio", "preview": preview, "empresa": empresa,
+        "whatsapp": whats, "whatsapp_url": f"https://wa.me/{whats}" if whats else "", "links": {},
+    }
+
+
+def chave_do_host(host: str) -> str | None:
+    """Subdomínio *.sites.mooduo.app ou domínio próprio já verificado."""
+    host = (host or "").split(":")[0].lower()
+    if host.endswith(".sites.mooduo.app"):
+        sub = host[: -len(".sites.mooduo.app")]
+        if sub and "." not in sub and sub not in {"www"}:
+            return sub
+        return None
+    if host in {"", "localhost", "127.0.0.1", "testserver"}:
+        return None
+    if time.monotonic() - _DOMINIOS["em"] > 30:
+        try:
+            with db.init_pool().connection() as conn:
+                rows = conn.execute("SELECT chave FROM site_endereco WHERE tipo = 'dominio'").fetchall()
+            _DOMINIOS["chaves"] = frozenset(r[0] for r in rows)
+        except Exception:
+            _DOMINIOS["chaves"] = frozenset()
+        _DOMINIOS["em"] = time.monotonic()
+    return host if host in _DOMINIOS["chaves"] else None
+
+
+def _publico(request: Request, chave: str, caminho: str):
+    _, _, render, _toast = _web()
+    with db.init_pool().connection() as conn:
+        with conn.transaction():
+            achou = achar_endereco(conn, chave)
+    if not achou:
+        return HTMLResponse("Este site não existe.", status_code=404)
+    company_id, site_id = achou
+    with db.pooled_env(user_id=None, company_id=company_id, company_ids=[company_id]) as env:
+        site = env["site.site"].browse([site_id])
+        if not site:
+            return HTMLResponse("Este site não existe.", status_code=404)
+        resolvido = resolver_publico(env, site, caminho)
+        if not resolvido:
+            return HTMLResponse("Esta página não está no ar.", status_code=404)
+        if resolvido["redireciona"]:
+            return RedirectResponse(f"/s/{chave}{resolvido['redireciona']}", status_code=302)
+        versao = resolvido["versao"]
+        pagina = resolvido["pagina"]
+        base = f"/s/{chave}"
+        ctx = _contexto(
+            env, site, versao.arvore, versao.tema, versao.cabecalho, versao.rodape, base=base,
+            midia_base=f"{base}/midia", titulo=versao.titulo_seo or pagina.nome,
+            descricao=versao.descricao_seo or "", palavras=versao.palavras_chave or "", indexar=bool(pagina.indexar),
+            preview=False)
+    resposta = render(request, "site_publico.html", None, **ctx)
+    resposta.headers["Cache-Control"] = "public, max-age=60"
+    return resposta
+
+
 @router.get("/site", response_class=HTMLResponse)
-def lista_sites(request: Request):
-    """Lista dos sites da empresa (hoje um por empresa): endereço, situação e páginas."""
-    from ..addons.mooduo_site import servico as SV
-
+def inicio(request: Request):
     env_of, load_context, render, _toast = _web()
     ctx = load_context(request)
     with env_of(ctx) as env:
-        _exigir(env, "site.site", "read")
-        site = SV.site_da_empresa(env)
-        paginas = SV.paginas_do_site(env, site)
-        linha = {"id": str(site.id), "nome": site.nome, "endereco": _url_publica(site.slug),
-                 "estado": site.estado, "publicado_em": site.publicado_em,
-                 "paginas": len(paginas), "publicadas": sum(1 for p in paginas if p.estado == "publicada")}
-        return render(request, "site_lista.html", ctx, sites=[linha], pode_publicar=_pode_publicar(env))
+        site = site_da_empresa(env)
+        paginas = list(paginas_ativas(env, site)) if site else []
+        pais = {str(p.id): p.nome for p in paginas}
+        tema = site.tema if site and isinstance(site.tema, dict) else {}
+        cores = cores_da_empresa(env) or {}
+        css = tema_css(env, tema)
+    return render(request, "site_inicio.html", ctx, site=site, paginas=paginas, pais=pais, tema=tema,
+                  paletas=PALETAS_TELA, paleta_atual=css["paleta"], modelos=ROTULOS, galeria=catalogo(),
+                  cores_empresa={"primaria": cores.get("primaria") or "", "secundaria": cores.get("secundaria") or ""},
+                  fontes=list(FONTES), raios=[("0", "Reto"), ("8px", "Leve"), ("16px", "Redondo")])
 
 
-@router.get("/site/configurar", response_class=HTMLResponse)
-def configurar_form(request: Request):
-    from ..addons.mooduo_site import servico as SV
-
+@router.get("/site/modelos/{codigo}/previa", response_class=HTMLResponse)
+def previa_modelo(request: Request, codigo: str, p: str = ""):
+    """Mostra um modelo pronto com o nome, as cores, os produtos e os contatos da empresa, sem gravar nada."""
+    if codigo not in SEGMENTOS:
+        return HTMLResponse("Modelo não encontrado.", status_code=404)
     env_of, load_context, render, _toast = _web()
     ctx = load_context(request)
+    base_previa = f"/site/modelos/{codigo}/previa"
     with env_of(ctx) as env:
-        _exigir(env, "site.site", "write")
-        site = SV.site_da_empresa(env)
-        from ..addons.mooduo_site import modelos as MO
-
-        return render(request, "site_config.html", ctx, site=site, url_publica=_url_publica(site.slug),
-                      pode_publicar=_pode_publicar(env), fontes=MO.FONTES, cantos_opcoes=MO.CANTOS,
-                      heros=MO.HEROS)
-
-
-@router.post("/site/configurar")
-def configurar_salvar(request: Request, nome: str = Form(""), endereco: str = Form(""),
-                      cor_principal: str = Form(""), cor_apoio: str = Form(""), cor_destaque: str = Form(""),
-                      fonte: str = Form("sistema"), cantos: str = Form("arredondado"), hero: str = Form("solido")):
-    from ..addons.mooduo_site import blocos as B
-    from ..addons.mooduo_site import servico as SV
-
-    env_of, load_context, _render, toast = _web()
-    ctx = load_context(request)
-    try:
-        with env_of(ctx) as env:
-            _exigir(env, "site.site", "write")
-            site = SV.site_da_empresa(env)
-            nome = B.limpar_texto(nome, "Nome do site", 120, obrigatorio=True)
-            for rotulo, cor in (("Cor principal", cor_principal), ("Cor de apoio", cor_apoio),
-                                ("Cor de destaque", cor_destaque)):
-                if not B.HEX_RE.match(str(cor or "")):
-                    raise ValueError(f"{rotulo}: escolha uma cor.")
-            if fonte not in ("sistema", "serifada", "condensada", "caps") or cantos not in ("arredondado", "reto") \
-                    or hero not in ("solido", "gradiente"):
-                raise ValueError("Escolha as opções de fonte, cantos e topo da lista.")
-            novo = B.slugify(endereco or nome, "site")
-            if novo != site.slug:
-                if novo in B.RESERVADOS:
-                    raise ValueError("Esse endereço é reservado do sistema. Escolha outro.")
-                if env.conn.execute("SELECT 1 FROM site_publico WHERE slug = %s AND site_id <> %s",
-                                    (novo, site.id)).fetchone():
-                    raise ValueError(f"O endereço “{novo}” já é usado por outro site. Escolha outro.")
-                env.conn.execute("UPDATE site_publico SET slug = %s WHERE site_id = %s", (novo, site.id))
-            site.write({"nome": nome, "slug": novo, "cor_principal": cor_principal, "cor_apoio": cor_apoio,
-                        "cor_destaque": cor_destaque, "fonte": fonte, "cantos": cantos, "hero": hero})
-        toast(request, "success", "Configurações do site salvas.")
-    except (ValueError, AccessError) as exc:
-        toast(request, "error", str(exc))
-    return RedirectResponse("/site/configurar", status_code=303)
+        empresa = env["core.company"].browse([env.company_id])
+        nome = (empresa.nome_fantasia or empresa.razao_social) if empresa else "Sua empresa"
+        site = site_da_empresa(env)
+        tema = site.tema if site and isinstance(site.tema, dict) else {"paleta": PALETA_EMPRESA}
+        _cab, _rod, paginas = paginas_do_modelo(codigo, nome)
+        atual = next((pg for pg in paginas if pg["slug"] == p), paginas[0])
+        links = {"/" + pg["slug"]: base_previa + (f"?p={pg['slug']}" if pg["slug"] else "") for pg in paginas}
+        menu = [{"rotulo": pg["nome"], "url": links["/" + pg["slug"]], "filhos": []} for pg in paginas]
+        extra = preparar(env, atual["blocos"])
+        css = _css(env, tema)
+        dados = _empresa_site(env)
+        whats = _whatsapp(css.get("whatsapp") or "", dados)
+    resposta = render(request, "site_publico.html", None,
+                      titulo=f"{atual['nome']} · modelo {SEGMENTOS[codigo]['rotulo']} (prévia)", descricao="",
+                      palavras="", indexar=False, css=css, cabecalho=[], arvore=atual["blocos"], rodape=[],
+                      videos=extra["videos"], vitrines=extra["vitrines"], marca=nome, menu=menu, base="",
+                      midia_base="/site/midia", inicio_url=base_previa, envio_base="#", preview=True,
+                      empresa=dados, whatsapp=whats, whatsapp_url=f"https://wa.me/{whats}" if whats else "",
+                      links=links)
+    resposta.headers["Cache-Control"] = "no-store"
+    return resposta
 
 
-# ---------------------------------------------------------------------------- editor
-@router.get("/site/editar", response_class=HTMLResponse)
-def editor(request: Request, pagina: str = ""):
-    from ..addons.mooduo_site import modelos as MO, servico as SV
-
-    env_of, load_context, render, _toast = _web()
-    ctx = load_context(request)
-    with env_of(ctx) as env:
-        MO.garantir(env)
-        site = SV.site_da_empresa(env)
-        paginas = SV.paginas_do_site(env, site)
-        atual = None
-        if pagina:
-            atual = _pagina_ou_404(env, _uuid_ou_404(pagina))[0]
-        elif paginas:
-            atual = paginas[0]
-        blocos = [_valores_do_bloco(b) for b in SV.blocos_da_pagina(env, atual)] if atual else []
-        modelos = [{"codigo": m.codigo, "nome": m.nome, "descricao": m.descricao or "", "segmento": m.segmento}
-                   for m in env["site.modelo"].search(Filter.TRUE, order="nome", limit=50)]
-        novos = env["site.contato"].search_count(Filter.eq("estado", "novo"))
-        return render(request, "site_editor.html", ctx, site=site, paginas=paginas, pagina=atual, blocos=blocos,
-                      modelos=modelos, contatos_novos=novos, pode_publicar=_pode_publicar(env),
-                      url_publica=_url_publica(site.slug), publicado=site.estado == "publicado",
-                      tipos=[(t, rot) for t, (rot, _c) in _tipos()])
+@router.post("/site/criar")
+def post_criar(request: Request, modelo: str = Form("varejo")):
+    return _agir(request, lambda env: criar_site(env, modelo), "Site criado.", "/site")
 
 
-def _tipos():
-    from ..addons.mooduo_site import blocos as B
-
-    return B.TIPOS.items()
-
-
-@router.post("/site/pagina/nova")
-async def pagina_nova(request: Request, titulo: str = Form(...)):
-    from ..addons.mooduo_site import servico as SV
-
-    env_of, load_context, _render, toast = _web()
-    ctx = load_context(request)
-    try:
-        with env_of(ctx) as env:
-            _exigir(env, "site.pagina", "create")
-            site = SV.site_da_empresa(env)
-            pag = SV.nova_pagina(env, site, titulo.strip()[:120] or "Nova página")
-        toast(request, "success", "Página criada. Ela fica em rascunho até você publicar.")
-        return RedirectResponse(f"/site/editar?pagina={pag.id}", status_code=303)
-    except (ValueError, AccessError) as exc:
-        toast(request, "error", str(exc))
-        return RedirectResponse("/site/editar", status_code=303)
+@router.post("/site/modelo")
+def post_modelo(request: Request, modelo: str = Form("varejo")):
+    return _agir(request, lambda env: reaplicar_modelo(env, modelo), "Modelo aplicado no rascunho.", "/site")
 
 
-@router.post("/site/pagina/{pid}/salvar")
-async def pagina_salvar(request: Request, pid: str, titulo: str = Form(""), slug: str = Form(""),
-                        estado: str = Form("rascunho"), seo_titulo: str = Form(""), seo_descricao: str = Form(""),
-                        seo_palavras: str = Form(""), noindex: str = Form(""), imagem_seo: str = Form("")):
-    env_of, load_context, _render, toast = _web()
-    ctx = load_context(request)
-    pid = _uuid_ou_404(pid)
-    try:
-        with env_of(ctx) as env:
-            _exigir(env, "site.pagina", "write")
-            pag = _pagina_ou_404(env, pid)[0]
-            vals = {"titulo": titulo, "slug": slug or titulo, "estado": estado, "seo_titulo": seo_titulo.strip()[:70],
-                    "seo_descricao": seo_descricao.strip()[:300], "seo_palavras": seo_palavras.strip()[:200],
-                    "noindex": bool(noindex)}
-            if imagem_seo.strip():
-                from ..addons.mooduo_site import blocos as B
-
-                iid = B.validar_uuid(imagem_seo)
-                if not env["site.imagem"].search(Filter.and_(Filter.eq("id", iid), Filter.eq("site_id", pag.site_id)), limit=1):
-                    raise ValueError("Essa imagem não existe neste site.")
-                vals["seo_imagem_id"] = iid
-            else:
-                vals["seo_imagem_id"] = None
-            pag.write(vals)
-        toast(request, "success", "Página salva.")
-    except (ValueError, AccessError) as exc:
-        toast(request, "error", str(exc))
-    return RedirectResponse(f"/site/editar?pagina={pid}", status_code=303)
-
-
-@router.post("/site/pagina/{pid}/bloco")
-async def bloco_novo(request: Request, pid: str, tipo: str = Form(...)):
-    from ..addons.mooduo_site import servico as SV
-
-    env_of, load_context, _render, toast = _web()
-    ctx = load_context(request)
-    pid = _uuid_ou_404(pid)
-    try:
-        with env_of(ctx) as env:
-            _exigir(env, "site.bloco", "create")
-            SV.novo_bloco(env, _pagina_ou_404(env, pid)[0], tipo)
-        toast(request, "success", "Bloco adicionado. Preencha e salve.")
-    except (ValueError, AccessError) as exc:
-        toast(request, "error", str(exc))
-    return RedirectResponse(f"/site/editar?pagina={pid}", status_code=303)
-
-
-async def _dados_do_formulario(request: Request, bloco) -> dict:
-    """Campos do bloco vindos do formulário. Cards e galeria têm regras próprias (linhas e legendas)."""
-    from ..addons.mooduo_site import blocos as B
-
+@router.post("/site/tema")
+async def post_tema(request: Request):
     form = await request.form()
-    dados = {}
-    for c in B.campos(bloco.tipo):
-        if c.tipo == "cartoes":
-            dados[c.nome] = [{"icone": form.get(f"cartao_icone_{i}", ""), "titulo": form.get(f"cartao_titulo_{i}", ""),
-                              "texto": form.get(f"cartao_texto_{i}", "")} for i in range(B.CARTOES_MAX)]
-        elif c.tipo == "galeria":
-            atuais = (bloco.conteudo or {}).get("itens", [])
-            dados[c.nome] = [{"imagem": it["imagem"], "legenda": form.get(f"legenda_{i}", it.get("legenda", ""))}
-                             for i, it in enumerate(atuais)]
-        else:
-            dados[c.nome] = form.get(c.nome, "")
-    return dados
+    tema = {k: form.get(k) for k in ("paleta", "primaria", "secundaria", "superficie", "texto", "fundo", "fonte",
+                                     "raio", "whatsapp")}
+
+    def fazer(env):
+        site = site_da_empresa(env)
+        if not site:
+            raise SiteErro("Crie o site antes de mudar o visual.")
+        salvar_layout(env, site, tema)
+
+    return _agir(request, fazer, "Visual salvo.", "/site")
 
 
-@router.post("/site/bloco/{bid}/salvar")
-async def bloco_salvar(request: Request, bid: str):
-    from ..addons.mooduo_site import servico as SV
-
-    env_of, load_context, _render, toast = _web()
-    ctx = load_context(request)
-    bid = _uuid_ou_404(bid)
+@router.post("/site/dominio")
+async def post_dominio(request: Request):
     form = await request.form()
-    pagina_id = ""
-    try:
-        with env_of(ctx) as env:
-            _exigir(env, "site.bloco", "write")
-            bloco = _bloco_ou_404(env, bid)[0]
-            pagina_id = str(bloco.pagina_id)
-            site = _site_da_pagina(env, bloco.pagina_id)
-            dados = await _dados_do_formulario(request, bloco)
-            SV.salvar_bloco(env, site, bloco, form.get("colunas", bloco.colunas), dados)
-        toast(request, "success", "Bloco salvo.")
-    except (ValueError, AccessError) as exc:
-        toast(request, "error", str(exc))
-    return RedirectResponse(f"/site/editar?pagina={pagina_id}", status_code=303)
+
+    def fazer(env):
+        site = site_da_empresa(env)
+        if not site:
+            raise SiteErro("Crie o site antes de definir o endereço.")
+        definir_subdominio(env, site, str(form.get("subdominio") or ""))
+        definir_dominio(env, site, str(form.get("dominio") or ""))
+
+    return _agir(request, fazer, "Endereço salvo.", "/site")
 
 
-@router.post("/site/bloco/{bid}/mover")
-def bloco_mover(request: Request, bid: str, direcao: str = Form(...)):
-    env_of, load_context, _render, toast = _web()
-    ctx = load_context(request)
-    bid = _uuid_ou_404(bid)
-    pagina_id = ""
-    with env_of(ctx) as env:
-        _exigir(env, "site.bloco", "write")
-        bloco = _bloco_ou_404(env, bid)[0]
-        pagina_id = str(bloco.pagina_id)
-        lista = list(env["site.bloco"].search(Filter.eq("pagina_id", bloco.pagina_id), order="ordem, id", limit=500))
-        i = next(n for n, b in enumerate(lista) if b.id == bloco.id)
-        j = i - 1 if direcao == "cima" else i + 1
-        if 0 <= j < len(lista):
-            for n, item in enumerate(lista, start=1):      # renumera a página (evita ordens empatadas) e troca os dois
-                item.write({"ordem": n * 10})
-            lista[i].write({"ordem": (j + 1) * 10})
-            lista[j].write({"ordem": (i + 1) * 10})
-    return RedirectResponse(f"/site/editar?pagina={pagina_id}", status_code=303)
+@router.post("/site/dominio/verificar")
+def post_verificar(request: Request):
+    _DOMINIOS["em"] = 0
+    return _agir(request, lambda env: verificar_dominio(env, site_da_empresa(env)), "Domínio verificado.", "/site")
 
 
-@router.post("/site/bloco/{bid}/excluir")
-def bloco_excluir(request: Request, bid: str):
-    env_of, load_context, _render, toast = _web()
-    ctx = load_context(request)
-    bid = _uuid_ou_404(bid)
-    pagina_id = ""
-    try:
-        with env_of(ctx) as env:
-            _exigir(env, "site.bloco", "unlink")
-            bloco = _bloco_ou_404(env, bid)[0]
-            pagina_id = str(bloco.pagina_id)
-            bloco.unlink()
-        toast(request, "success", "Bloco excluído.")
-    except AccessError as exc:
-        toast(request, "error", str(exc))
-    return RedirectResponse(f"/site/editar?pagina={pagina_id}", status_code=303)
-
-
-@router.post("/site/bloco/{bid}/imagem")
-async def bloco_imagem(request: Request, bid: str, campo: str = Form(...), arquivo: UploadFile = File(...)):
-    """Envia uma imagem para o site e a põe no campo (ou acrescenta à galeria)."""
-    from ..addons.mooduo_site import blocos as B
-    from ..addons.mooduo_site import servico as SV
-
-    env_of, load_context, _render, toast = _web()
-    ctx = load_context(request)
-    bid = _uuid_ou_404(bid)
-    pagina_id = ""
-    try:
-        with env_of(ctx) as env:
-            _exigir(env, "site.imagem", "create")
-            bloco = _bloco_ou_404(env, bid)[0]
-            pagina_id = str(bloco.pagina_id)
-            site = _site_da_pagina(env, bloco.pagina_id)
-            img = SV.guardar_imagem(env, site, arquivo.filename or "imagem", await arquivo.read())
-            conteudo = dict(bloco.conteudo or {})
-            if campo == "galeria" and bloco.tipo == "galeria":
-                itens = list(conteudo.get("itens", []))
-                if len(itens) >= B.GALERIA_MAX:
-                    raise ValueError(f"A galeria aceita no máximo {B.GALERIA_MAX} imagens.")
-                itens.append({"imagem": str(img.id), "legenda": ""})
-                conteudo["itens"] = itens
-            elif campo == "imagem" and any(c.nome == "imagem" for c in B.campos(bloco.tipo)):
-                conteudo["imagem"] = str(img.id)
-            else:
-                raise ValueError("Este bloco não tem campo de imagem.")
-            SV.salvar_bloco(env, site, bloco, bloco.colunas, conteudo)
-        toast(request, "success", "Imagem enviada.")
-    except (ValueError, AccessError) as exc:
-        toast(request, "error", str(exc))
-    return RedirectResponse(f"/site/editar?pagina={pagina_id}", status_code=303)
-
-
-@router.post("/site/bloco/{bid}/galeria/{i}/remover")
-async def galeria_remover(request: Request, bid: str, i: int):
-    from ..addons.mooduo_site import servico as SV
-
-    env_of, load_context, _render, toast = _web()
-    ctx = load_context(request)
-    bid = _uuid_ou_404(bid)
-    pagina_id = ""
-    try:
-        with env_of(ctx) as env:
-            _exigir(env, "site.bloco", "write")
-            bloco = _bloco_ou_404(env, bid)[0]
-            pagina_id = str(bloco.pagina_id)
-            site = _site_da_pagina(env, bloco.pagina_id)
-            conteudo = dict(bloco.conteudo or {})
-            itens = list(conteudo.get("itens", []))
-            if 0 <= i < len(itens):
-                del itens[i]
-            conteudo["itens"] = itens
-            SV.salvar_bloco(env, site, bloco, bloco.colunas, conteudo)
-    except (ValueError, AccessError) as exc:
-        toast(request, "error", str(exc))
-    return RedirectResponse(f"/site/editar?pagina={pagina_id}", status_code=303)
+@router.post("/site/no-ar")
+def post_no_ar(request: Request, ligado: str = Form("1")):
+    return _agir(request, lambda env: definir_no_ar(env, site_da_empresa(env), ligado == "1"),
+                 "O site foi atualizado.", "/site")
 
 
 @router.post("/site/publicar")
-def publicar(request: Request):
-    from ..addons.mooduo_site import servico as SV
-
+def post_publicar(request: Request, volta: str = Form("/site")):
+    """Publica TODAS as páginas ativas (decisão do dono, 24/11/2026). Se o site estava fora do ar, ele volta."""
+    destino = volta if volta.startswith("/site") and "//" not in volta else "/site"   # só volta para telas do site
     env_of, load_context, _render, toast = _web()
     ctx = load_context(request)
     try:
         with env_of(ctx) as env:
-            if not _pode_publicar(env):
-                raise AccessError("Só quem é administrador do site pode publicar. Peça ao administrador.")
-            site = SV.site_da_empresa(env)
-            res = SV.publicar(env, site)
-        toast(request, "success", f"Site publicado: {res['paginas']} página(s), {res['versoes_novas']} versão(ões) nova(s).")
-    except (ValueError, AccessError) as exc:
+            n = publicar_site(env)
+    except (SiteErro, ValueError) as exc:
         toast(request, "error", str(exc))
-    return RedirectResponse("/site/editar", status_code=303)
+    else:
+        toast(request, "success", f"{n} página(s) publicada(s). O site está no ar.")
+    return RedirectResponse(destino, status_code=303)
 
 
-@router.get("/site/modelo/{codigo}", response_class=HTMLResponse)
-def modelo_assistente(request: Request, codigo: str):
-    """Antes de criar o site, o assistente pergunta: marca, cores e o que o site oferece."""
-    from ..addons.mooduo_site import blocos as B
-    from ..addons.mooduo_site import modelos as MO
-    from ..addons.mooduo_site import servico as SV
-
-    env_of, load_context, render, _toast = _web()
-    ctx = load_context(request)
-    if codigo not in MO.PERGUNTAS_POR_MODELO:
-        raise _nao_achado()
-    with env_of(ctx) as env:
-        _exigir(env, "site.pagina", "create")
-        MO.garantir(env)
-        site = SV.site_da_empresa(env)
-        empresa = env["core.company"].browse([env.company_id])
-        modelo = env["site.modelo"].search(Filter.eq("codigo", codigo), limit=1)
-        tema = modelo.dados.get("tema") or {}
-        empresa_cor = B.validar_cor(empresa.report_cor_primaria, "") or None
-        principal = empresa_cor or B.validar_cor(tema.get("cor_principal"), "#0062CC")
-        destaque = B.validar_cor(tema.get("cor_destaque"), "#0062CC")
-        return render(request, "site_modelo.html", ctx, modelo=modelo, codigo=codigo,
-                      perguntas=[(k, MO.PERGUNTAS[k]) for k in MO.PERGUNTAS_POR_MODELO[codigo]],
-                      tem_logo=bool(empresa.logo), nome_empresa=empresa.nome_fantasia or empresa.razao_social,
-                      cor_principal=principal, cor_destaque=destaque,
-                      amostras_principal=_amostras(
-                          (empresa_cor, "Cor da empresa") if empresa_cor else (tema.get("cor_principal"), "Cor do modelo"),
-                          principal),
-                      amostras_destaque=_amostras((tema.get("cor_destaque"), "Cor do modelo"), destaque),
-                      url_publica=_url_publica(site.slug))
-
-
-@router.post("/site/modelo/aplicar")
-async def modelo_aplicar(request: Request):
-    """Cria o site do modelo com as respostas do assistente."""
-    from ..addons.mooduo_site import blocos as B
-    from ..addons.mooduo_site import modelos as MO
-    from ..addons.mooduo_site import servico as SV
-
-    env_of, load_context, _render, toast = _web()
-    ctx = load_context(request)
+@router.post("/site/paginas")
+async def post_pagina(request: Request):
     form = await request.form()
-    codigo = str(form.get("codigo") or "")
+    nome = str(form.get("nome") or "")
+    pai = str(form.get("parent_id") or "") or None
+    return _agir(request, lambda env: criar_pagina(env, nome, uuid.UUID(pai) if pai else None), "Página criada.", "/site")
+
+
+@router.get("/site/paginas/{pid}", response_class=HTMLResponse)
+def editor(request: Request, pid: uuid.UUID):
+    env_of, load_context, render, _toast = _web()
+    ctx = load_context(request)
     try:
-        if codigo not in MO.PERGUNTAS_POR_MODELO:
-            raise ValueError("Modelo não encontrado.")
-        perguntas = MO.PERGUNTAS_POR_MODELO[codigo]
-        cor_p, cor_d = str(form.get("cor_principal") or ""), str(form.get("cor_destaque") or "")
-        for rotulo, cor in (("Cor principal", cor_p), ("Cor de destaque", cor_d)):
-            if not B.HEX_RE.match(cor):
-                raise ValueError(f"{rotulo}: escolha uma cor.")
         with env_of(ctx) as env:
-            _exigir(env, "site.pagina", "create")
-            MO.garantir(env)
-            site = SV.site_da_empresa(env)
-            empresa = env["core.company"].browse([env.company_id])
-            marca = "logo" if (form.get("marca") == "logo" and empresa.logo) else "nome"
-            sim = lambda k: k in perguntas and form.get(k) == "sim"  # noqa: E731
-            escolhas = {"marca": marca, "cor_principal": cor_p, "cor_destaque": cor_d,
-                        "vende_pelo_site": sim("produtos"), "agendamento": sim("agendamento"),
-                        "orcamento": sim("orcamento"), "mostrar_whatsapp": sim("whatsapp")}
-            n = SV.aplicar_modelo(env, site, codigo, escolhas)
-        toast(request, "success", f"Site criado com as suas escolhas: {n} página(s) em rascunho. Revise e publique.")
-    except (ValueError, AccessError) as exc:
+            pagina = _site_pagina(env, pid)
+            site = site_da_empresa(env)
+            dados = {
+                "pagina": pagina, "paginas": list(paginas_ativas(env, site)),
+                "arvore": pagina.rascunho or [], "blocos": BLOCOS,
+                "versoes": [{"id": v.id, "numero": v.numero, "motivo": "Publicação" if v.motivo == "publicar" else "Reversão"}
+                            for v in versoes(env, pagina)],
+            }
+    except SiteErro as exc:
+        from .app import toast
         toast(request, "error", str(exc))
-    return RedirectResponse("/site/editar", status_code=303)
+        return RedirectResponse("/site", status_code=303)
+    return render(request, "site_editor.html", ctx, **dados)
 
 
-@router.get("/site/previa/{pid}", response_class=HTMLResponse)
-def previa(request: Request, pid: str):
-    """Pré-visualização: a página como está no rascunho, com o mesmo template do público (só para quem edita)."""
-    from ..addons.mooduo_site import publico as PB
-    from ..addons.mooduo_site import servico as SV
+@router.post("/site/paginas/{pid}")
+async def post_editor(request: Request, pid: uuid.UUID):
+    form = await request.form()
 
-    env_of, load_context, render, _toast = _web()
-    ctx = load_context(request)
-    pid = _uuid_ou_404(pid)
-    with env_of(ctx) as env:
-        _exigir(env, "site.pagina", "read")
-        pag = _pagina_ou_404(env, pid)[0]
-        site = env["site.site"].browse([pag.site_id])
-        empresa = env["core.company"].browse([env.company_id])
-        blocos_raw = SV.blocos_da_pagina(env, pag)
-        dados = SV._foto_da_pagina(pag, blocos_raw)
-        blocos = PB.montar_blocos(env, site, empresa, dados)
-        paginas = [(p.slug, p.titulo) for p in PB.paginas_publicadas(env, site)]
-        return render(request, "site_publico.html", None, site=site, empresa=empresa, pagina=dados, blocos=blocos,
-                      previa=True, base="", menu=paginas, slug_pagina=pag.slug, pagina_id=str(pag.id),
-                      canonical="", seo={"titulo": dados["seo"]["titulo"] or pag.titulo,
-                                         "descricao": dados["seo"]["descricao"], "palavras": "", "noindex": True},
-                      enviado=False, logo=bool(empresa.logo) and site.marca == 'logo', imagem_og="", sucesso=_sucesso(blocos_raw),
-                      **_aparencia(site, empresa))
+    def fazer(env):
+        pagina = _site_pagina(env, pid)
+        pai = str(form.get("parent_id") or "")
+        atualizar_pagina(
+            env, pagina, nome=str(form.get("nome") or ""),
+            slug=str(form.get("slug")) if "slug" in form else None,
+            parent_id=uuid.UUID(pai) if pai else (None if "parent_id" in form else None),
+            ordem=int(form.get("ordem") or pagina.ordem or 10) if "ordem" in form else None,
+            titulo_seo=str(form.get("titulo_seo") or ""), descricao_seo=str(form.get("descricao_seo") or ""),
+            palavras_chave=str(form.get("palavras_chave") or ""), indexar=form.get("indexar") == "1")
+
+    return _agir(request, fazer, "Página salva.", f"/site/paginas/{pid}")
 
 
-@router.get("/site/contatos", response_class=HTMLResponse)
-def contatos(request: Request):
-    env_of, load_context, render, _toast = _web()
-    ctx = load_context(request)
-    with env_of(ctx) as env:
-        _exigir(env, "site.contato", "read")
-        lista = env["site.contato"].search(Filter.TRUE, order="criado_em desc, id", limit=200)
-        itens = [{"id": str(c.id), "nome": c.nome, "contato": c.contato, "mensagem": c.mensagem, "origem": c.origem or "",
-                  "criado_em": c.criado_em, "estado": c.estado, "resposta": c.resposta_estado,
-                  "erro": c.resposta_erro or ""} for c in lista]
-        return render(request, "site_contatos.html", ctx, contatos=itens)
-
-
-@router.post("/site/contatos/{cid}/lido")
-def contato_lido(request: Request, cid: str):
+@router.put("/site/paginas/{pid}/estrutura")
+async def put_estrutura(request: Request, pid: uuid.UUID):
     env_of, load_context, _render, _toast = _web()
     ctx = load_context(request)
-    cid = _uuid_ou_404(cid)
+    try:
+        corpo = await request.json()
+    except ValueError:                       # corpo que não é JSON
+        corpo = None
+    if not isinstance(corpo, dict):
+        return JSONResponse({"ok": False, "erro": "Envio inválido: esperado {\"arvore\": [...]}."}, status_code=422)
+    try:
+        with env_of(ctx) as env:
+            salvar_estrutura(env, _site_pagina(env, pid), corpo.get("arvore"))
+    except (SiteErro, ValueError) as exc:
+        return JSONResponse({"ok": False, "erro": str(exc)}, status_code=422)
+    return {"ok": True}
+
+
+@router.post("/site/paginas/{pid}/publicar")
+def post_publicar_pagina(request: Request, pid: uuid.UUID):
+    def fazer(env):
+        publicar_pagina(env, _site_pagina(env, pid))
+
+    return _agir(request, fazer, "Página publicada. O site está no ar.", f"/site/paginas/{pid}")
+
+
+@router.post("/site/paginas/{pid}/reverter")
+async def post_reverter(request: Request, pid: uuid.UUID):
+    form = await request.form()
+    vid = str(form.get("versao_id") or "")
+
+    def fazer(env):
+        reverter(env, _site_pagina(env, pid), uuid.UUID(vid))
+
+    return _agir(request, fazer, "A página voltou para essa versão.", f"/site/paginas/{pid}")
+
+
+@router.post("/site/paginas/{pid}/arquivar")
+def post_arquivar(request: Request, pid: uuid.UUID):
+    return _agir(request, lambda env: arquivar_pagina(env, _site_pagina(env, pid)), "Página excluída.", "/site")
+
+
+@router.get("/site/paginas/{pid}/preview", response_class=HTMLResponse)
+def preview(request: Request, pid: uuid.UUID):
+    env_of, load_context, render, _toast = _web()
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            pagina = _site_pagina(env, pid)
+            site = env["site.site"].browse([pagina.site_id])
+            base = f"/s/{site.subdominio}"
+            html = _contexto(
+                env, site, pagina.rascunho or [], site.tema, site.cabecalho, site.rodape, base=base,
+                midia_base="/site/midia", titulo=(pagina.titulo_seo or pagina.nome) + " (prévia)",
+                descricao=pagina.descricao_seo or "", palavras=pagina.palavras_chave or "", indexar=False,
+                preview=True)
+    except SiteErro:                         # página excluída ou de outra empresa: a prévia não existe (não é erro 500)
+        return HTMLResponse("Página não encontrada nesta empresa.", status_code=404)
+    resposta = render(request, "site_publico.html", None, **html)
+    resposta.headers["Cache-Control"] = "no-store"
+    return resposta
+
+
+@router.post("/site/midia")
+async def post_midia(request: Request):
+    env_of, load_context, _render, _toast = _web()
+    ctx = load_context(request)
+    form = await request.form()
+    arquivo = form.get("arquivo")
+    # campo sem arquivo (texto) cai em "Escolha uma imagem", não em erro 500
+    dados = await arquivo.read() if hasattr(arquivo, "read") else b""
+    nome = getattr(arquivo, "filename", None) or "imagem"
+    try:
+        with env_of(ctx) as env:
+            site = site_da_empresa(env)
+            if not site:
+                raise SiteErro("Crie o site antes de enviar uma imagem.")
+            rec = guardar(env, site, nome, dados)
+            ident = str(rec.id)
+    except (SiteErro, ValueError) as exc:
+        return JSONResponse({"ok": False, "erro": str(exc)}, status_code=422)
+    return {"ok": True, "id": ident}
+
+
+@router.get("/site/midia/{mid}")
+def get_midia(request: Request, mid: uuid.UUID):
+    env_of, load_context, _render, _toast = _web()
+    ctx = load_context(request)
     with env_of(ctx) as env:
-        _exigir(env, "site.contato", "write")
-        rows = list(env["site.contato"].search(Filter.eq("id", cid), limit=1))
-        for contato_rec in rows:
-            contato_rec.write({"estado": "lido"})
-    return RedirectResponse("/site/contatos", status_code=303)
+        rec = env["site.midia"].browse([mid])
+        if not rec:
+            return HTMLResponse("Imagem não encontrada.", status_code=404)
+        try:
+            corpo, mime = ler(rec)
+        except SiteErro:
+            return HTMLResponse("Imagem não encontrada.", status_code=404)
+    return Response(corpo, media_type=mime)
 
 
-# ---------------------------------------------------------------------------- público
-PRESETS_COR = [("#1F5A3D", "Verde"), ("#F5D90A", "Amarelo"), ("#1B2A3A", "Azul-marinho"),
-               ("#0062CC", "Azul"), ("#E0457B", "Rosa"), ("#D9480F", "Laranja"),
-               ("#111111", "Preto"), ("#6B7280", "Cinza")]
+@router.get("/site/envios", response_class=HTMLResponse)
+def envios(request: Request):
+    env_of, load_context, render, _toast = _web()
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        site = site_da_empresa(env)
+        linhas = list(env["site.envio"].search(Filter.eq("site_id", site.id), order="criado_em desc", limit=100)) if site else []
+    return render(request, "site_envios.html", ctx, envios=linhas)
 
 
-def _amostras(primeira: tuple | None, atual: str) -> list[tuple[str, str]]:
-    """Amostras de cor para escolher: a primeira (cor da empresa ou do modelo) e as predefinidas, sem repetir."""
-    lista = [primeira] if primeira else []
-    lista += [p for p in PRESETS_COR if p[0].lower() not in {c.lower() for c, _r in lista}]
-    if atual.lower() not in {c.lower() for c, _r in lista}:
-        lista.insert(0, (atual, "Cor atual"))
-    return lista
-
-
-def _texto_sobre(cor: str) -> str:
-    """Cor do texto em cima de um botão: escuro em fundo claro, branco em fundo escuro (contraste)."""
-    r, g, b = (int(cor[i:i + 2], 16) for i in (1, 3, 5))
-    return "#111111" if (0.299 * r + 0.587 * g + 0.114 * b) > 150 else "#FFFFFF"
-
-
-def _aparencia(site, empresa) -> dict:
-    """Cores, fonte, cantos e topo que o público vê. Valor fora da lista ou do formato hex volta ao padrão."""
-    from ..addons.mooduo_site import blocos as B
-
-    cor = B.validar_cor(site.cor_principal, "#0062CC")
-    fonte = site.fonte if site.fonte in ("sistema", "serifada", "condensada", "caps") else "sistema"
-    cantos = site.cantos if site.cantos in ("arredondado", "reto") else "arredondado"
-    hero = site.hero if site.hero in ("solido", "gradiente") else "solido"
-    return {"cor": cor, "apoio": B.validar_cor(site.cor_apoio, "#E5F0FC"),
-            "destaque": B.validar_cor(site.cor_destaque, cor), "fundo": B.validar_cor(site.cor_fundo, "#FFFFFF"),
-            "texto": B.validar_cor(site.cor_texto, "#1D1D1F"), "botao_texto": _texto_sobre(cor),
-            "fonte": fonte, "cantos": cantos, "hero": hero,
-            "empresa_nome": empresa.nome_fantasia or empresa.razao_social or site.nome}
-
-
-def _sucesso(blocos_raw) -> str:
-    for b in blocos_raw:
-        if b.tipo == "contato":
-            return (b.conteudo or {}).get("sucesso", "") or "Recebemos sua mensagem. Obrigado!"
-    return "Recebemos sua mensagem. Obrigado!"
-
-
-def _abrir_publico(slug: str):
-    """Empresa e site a partir do endereço público, num ambiente sem usuário (só leitura do publicado)."""
-    from ..addons.mooduo_site import publico as PB
-
+@router.get("/s/{chave}/midia/{mid}")
+def midia_publica(chave: str, mid: uuid.UUID):
     with db.init_pool().connection() as conn:
-        achado = PB.resolver_site(conn, slug)
-    if achado is None:
-        return None
-    return achado
+        with conn.transaction():
+            achou = achar_endereco(conn, chave)
+    if not achou:
+        return HTMLResponse("Este site não existe.", status_code=404)
+    with db.pooled_env(user_id=None, company_id=achou[0], company_ids=[achou[0]]) as env:
+        rec = env["site.midia"].browse([mid])
+        if not rec or rec.site_id != achou[1]:
+            return HTMLResponse("Imagem não encontrada.", status_code=404)
+        try:
+            corpo, mime = ler(rec)
+        except SiteErro:
+            return HTMLResponse("Imagem não encontrada.", status_code=404)
+    return Response(corpo, media_type=mime, headers={"Cache-Control": "public, max-age=86400"})
 
 
-def _nao_encontrado_html() -> HTMLResponse:
-    return HTMLResponse("<h1>Página não encontrada</h1><p>Este endereço não existe ou não está publicado.</p>",
-                        status_code=404)
-
-
-def _cabecalhos_cache(response: Response, etag: str) -> None:
-    response.headers["ETag"] = etag
-    response.headers["Cache-Control"] = "public, max-age=300"
-
-
-@router.get("/s/{slug}/imagem/{iid}")
-def imagem_publica(slug: str, iid: str):
-    achado = _abrir_publico(slug)
-    if achado is None:
-        return _nao_encontrado_html()
-    cid, sid = achado
-    try:
-        iid = str(uuid.UUID(iid))
-    except ValueError:
-        return _nao_encontrado_html()
-    with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
-        rows = env["site.imagem"].search(Filter.and_(Filter.eq("id", iid), Filter.eq("site_id", sid)), limit=1)
-        if not rows:
-            return _nao_encontrado_html()
-        dados = bytes(rows.dados)
-    resp = Response(content=dados, media_type="image/jpeg")
-    resp.headers["Cache-Control"] = "public, max-age=86400"
-    return resp
-
-
-@router.get("/s/{slug}/logo")
-def logo_publico(slug: str):
-    achado = _abrir_publico(slug)
-    if achado is None:
-        return _nao_encontrado_html()
-    cid, _sid = achado
-    with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
-        empresa = env["core.company"].browse([cid])
-        dados = bytes(empresa.logo) if empresa.logo else b""
-    if not dados:
-        return _nao_encontrado_html()
-    tipo = "image/png" if dados[:4] == b"\x89PNG" else "image/jpeg"
-    resp = Response(content=dados, media_type=tipo)
-    resp.headers["Cache-Control"] = "public, max-age=86400"
-    return resp
-
-
-@router.get("/s/{slug}/robots.txt")
-def robots_publico(request: Request, slug: str):
-    if _abrir_publico(slug) is None:
-        return _nao_encontrado_html()
-    base = str(request.base_url).rstrip("/")
-    corpo = f"User-agent: *\nAllow: /\n\nSitemap: {base}/s/{slug}/sitemap.xml\n"
-    return Response(content=corpo, media_type="text/plain; charset=utf-8")
-
-
-@router.get("/s/{slug}/sitemap.xml")
-def sitemap_publico(request: Request, slug: str):
-    from xml.sax.saxutils import escape
-
-    from ..addons.mooduo_site import publico as PB
-
-    achado = _abrir_publico(slug)
-    if achado is None:
-        return _nao_encontrado_html()
-    cid, sid = achado
-    base = str(request.base_url).rstrip("/")
-    with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
-        site = env["site.site"].browse([sid])
-        if site.estado != "publicado":
-            return _nao_encontrado_html()
-        itens = PB.sitemap_entradas(env, site)
+def _mensagem_do_form(form) -> str:
+    """Agendamento, reserva e orçamento mandam campos extras: viram linhas no começo da mensagem."""
     linhas = []
-    for it in itens:
-        loc = f"{base}/s/{slug}/" + ("" if it["slug"] == "inicio" else it["slug"])
-        data = it["data"].strftime("%Y-%m-%d") if it["data"] else ""
-        linhas.append(f"  <url><loc>{escape(loc)}</loc>" + (f"<lastmod>{data}</lastmod>" if data else "") + "</url>")
-    corpo = ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-             + "\n".join(linhas) + "\n</urlset>\n")
-    return Response(content=corpo, media_type="application/xml")
+    for campo, rotulo in CAMPOS_EXTRAS:
+        valor = str(form.get(campo) or "").strip()[:200]
+        if valor:
+            linhas.append(f"{rotulo}: {valor}")
+    corpo = str(form.get("mensagem") or "").strip()
+    if linhas and corpo:
+        return "\n".join(linhas) + "\n\n" + corpo
+    return "\n".join(linhas) or corpo
 
 
-@router.get("/s/{slug}/", response_class=HTMLResponse)
-def home_publica(request: Request, slug: str):
-    return _pagina_publica(request, slug, "inicio")
-
-
-@router.get("/s/{slug}/{pagina}", response_class=HTMLResponse)
-def pagina_publica(request: Request, slug: str, pagina: str):
-    return _pagina_publica(request, slug, pagina)
-
-
-def _pagina_publica(request: Request, slug: str, pagina_slug: str):
-    from ..addons.mooduo_site import publico as PB
-
-    _env_of, _lc, render, _toast = _web()
-    achado = _abrir_publico(slug)
-    if achado is None:
-        return _nao_encontrado_html()
-    cid, sid = achado
-    with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
-        site = env["site.site"].browse([sid])
-        if site.estado != "publicado":
-            return _nao_encontrado_html()
-        if pagina_slug == "inicio":
-            par = PB.pagina_inicial(env, site)
-        else:
-            par = PB.pagina_publica(env, site, pagina_slug)
-        if par is None:
-            return _nao_encontrado_html()
-        pag, versao = par
-        etag = f'"{versao.id}-{versao.numero}"'
-        if request.headers.get("if-none-match") == etag:
-            resp = Response(status_code=304)
-            _cabecalhos_cache(resp, etag)
-            return resp
-        empresa = env["core.company"].browse([cid])
-        dados = versao.dados
-        blocos = PB.montar_blocos(env, site, empresa, dados)
-        menu = [(p.slug, p.titulo) for p, _v in PB.paginas_publicadas(env, site)]
-        seo = dados.get("seo", {})
-        imagem_og = f"/s/{slug}/imagem/{seo['imagem']}" if seo.get("imagem") else ""
-        base = str(request.base_url).rstrip("/")
-        canonical = f"{base}/s/{slug}/" + ("" if pag.slug == "inicio" else pag.slug)
-        enviado = request.query_params.get("enviado") == "1"
-        sucesso = _sucesso_da_versao(dados)
-        resp = render(request, "site_publico.html", None, site=site, empresa=empresa, pagina=dados, blocos=blocos,
-                      previa=False, base=base, menu=menu, slug_pagina=pag.slug, pagina_id=str(pag.id),
-                      canonical=canonical, seo={"titulo": seo.get("titulo") or dados.get("titulo", ""),
-                                                 "descricao": seo.get("descricao", ""),
-                                                 "palavras": seo.get("palavras", ""),
-                                                 "noindex": bool(seo.get("noindex") or pag.noindex)},
-                      enviado=enviado, logo=bool(empresa.logo) and site.marca == 'logo', imagem_og=imagem_og, sucesso=sucesso,
-                      **_aparencia(site, empresa))
-    _cabecalhos_cache(resp, etag)
-    return resp
-
-
-def _sucesso_da_versao(dados: dict) -> str:
-    for b in dados.get("blocos", []):
-        if b["tipo"] == "contato":
-            return (b.get("conteudo") or {}).get("sucesso", "") or "Recebemos sua mensagem. Obrigado!"
-    return "Recebemos sua mensagem. Obrigado!"
-
-
-def _limite_de_envios(ip: str) -> bool:
-    agora = time.time()
-    fila = _envios[ip]
-    while fila and agora - fila[0] > JANELA_ENVIOS:
-        fila.popleft()
-    if len(fila) >= LIMITE_ENVIOS:
-        return False
-    fila.append(agora)
-    return True
-
-
-@router.post("/s/{slug}/enviar")
-async def enviar_contato(request: Request, slug: str, pagina: str = Form(""), nome: str = Form(""),
-                         contato: str = Form(""), documento: str = Form(""), mensagem: str = Form(""),
-                         aceite: str = Form(""), site_extra: str = Form("")):
-    """Formulário do site: cria o contato e o cliente (sem duplicar), e dispara a resposta e o aviso."""
-    from ..addons.mooduo_site import contato as CT
-    from ..addons.mooduo_site import publico as PB
-
-    _env_of, _lc, _render, toast = _web()
-    achado = _abrir_publico(slug)
-    if achado is None:
-        return _nao_encontrado_html()
-    cid, sid = achado
-    volta = f"/s/{slug}/" + ("" if pagina in ("", "inicio") else pagina)
-    if site_extra.strip():                             # campo oculto preenchido: robô. Finge que deu certo.
-        return RedirectResponse(volta, status_code=303)
-    ip = request.client.host if request.client else "?"
-    if not _limite_de_envios(ip):
-        toast(request, "error", "Muitas mensagens em pouco tempo. Tente de novo daqui a alguns minutos.")
-        return RedirectResponse(volta, status_code=303)
+@router.post("/s/{chave}/envio/{bloco_id}")
+async def envio_publico(request: Request, chave: str, bloco_id: uuid.UUID):
+    form = await request.form()
+    if str(form.get("website") or "").strip():
+        return HTMLResponse("<!doctype html><meta charset=utf-8><title>Mensagem enviada</title><p>Recebemos sua mensagem.</p>")
+    with db.init_pool().connection() as conn:
+        with conn.transaction():
+            achou = achar_endereco(conn, chave)
+    if not achou:
+        return HTMLResponse("Este site não existe.", status_code=404)
     try:
-        with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
-            site = env["site.site"].browse([sid])
-            if site.estado != "publicado" or PB.pagina_publica(env, site, pagina or "inicio") is None:
-                return _nao_encontrado_html()
-            empresa = env["core.company"].browse([cid])
-            reg, _parceiro = CT.registrar_contato(env, site, nome=nome, contato=contato, mensagem=mensagem,
-                                                  documento=documento, aceite=bool(aceite),
-                                                  origem=pagina or "inicio")
-            nome_empresa = empresa.nome_fantasia or empresa.razao_social
-            CT.confirmar_visitante(env, site, reg, nome_empresa)
-            CT.avisar_empresa(env, reg, empresa.email or "")
-            par = PB.pagina_publica(env, site, pagina or "inicio") or PB.pagina_inicial(env, site)
-            msg = _sucesso_da_versao(par[1].dados) if par else "Recebemos sua mensagem. Obrigado!"
-        toast(request, "success", msg)
-    except ValueError as exc:
-        toast(request, "error", str(exc))
-    return RedirectResponse(volta, status_code=303)
+        with db.pooled_env(user_id=None, company_id=achou[0], company_ids=[achou[0]]) as env:
+            site = env["site.site"].browse([achou[1]])
+            registrar_envio(env, site, bloco_id, str(form.get("nome") or ""), str(form.get("email") or ""),
+                            _mensagem_do_form(form), request.client.host if request.client else "")
+    except (SiteErro, ValueError) as exc:
+        return HTMLResponse(f"<!doctype html><meta charset=utf-8><title>Mensagem</title><p>{exc}</p>", status_code=422)
+    return HTMLResponse("<!doctype html><meta charset=utf-8><title>Mensagem enviada</title><p>Recebemos sua mensagem.</p>")
+
+
+@router.get("/s/{chave}", response_class=HTMLResponse)
+def publico_raiz(request: Request, chave: str):
+    return _publico(request, chave, "/")
+
+
+@router.get("/s/{chave}/{caminho:path}", response_class=HTMLResponse)
+def publico_caminho(request: Request, chave: str, caminho: str):
+    return _publico(request, chave, "/" + caminho)

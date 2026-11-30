@@ -43,6 +43,11 @@ os.environ.setdefault("MOODUO_CLOUD_DB_USER", "mooduo_cloud_test")
 os.environ["MOODUO_SEED_DEMO"] = "1"
 os.environ["MOODUO_RELAY_INTERVAL_SECONDS"] = "0"
 os.environ["MOODUO_SCHEDULER_INTERVAL_SECONDS"] = "0"
+# Senha do Administrador só dos testes: descartável, nova a cada sessão (ou MOODUO_TEST_ADMIN_PASSWORD).
+# O seed lê MOODUO_ADMIN_PASSWORD; os testes usam ``from mooduo.seed import ADMIN_PASSWORD``.
+import secrets  # noqa: E402
+
+os.environ["MOODUO_ADMIN_PASSWORD"] = os.environ.get("MOODUO_TEST_ADMIN_PASSWORD") or "teste-" + secrets.token_urlsafe(12)
 # Logs dos testes numa pasta temporária (não suja ./logs do projeto)
 import tempfile  # noqa: E402
 
@@ -54,6 +59,35 @@ from psycopg import sql  # noqa: E402
 
 from mooduo import db  # noqa: E402
 from mooduo.config import settings  # noqa: E402
+
+
+def _csrf_como_o_navegador() -> None:
+    """O TestClient faz o que o /static/csrf.js faz no navegador: todo POST/PUT/PATCH/DELETE leva o cabeçalho
+    X-CSRF-Token com o valor do cookie mooduo_csrf. Testes de CSRF desligam com ``client.sem_csrf_auto = True``."""
+    from starlette.testclient import TestClient
+
+    if getattr(TestClient, "_mooduo_csrf", False):
+        return
+    original = TestClient.request
+
+    def request(self, method, url, *args, **kwargs):
+        if method.upper() not in ("GET", "HEAD", "OPTIONS") and not getattr(self, "sem_csrf_auto", False):
+            try:
+                token = self.cookies.get("mooduo_csrf")
+            except Exception:  # noqa: BLE001 — cookie repetido em domínios diferentes: segue sem cabeçalho
+                token = None
+            if token:
+                headers = dict(kwargs.get("headers") or {})
+                if not any(k.lower() == "x-csrf-token" for k in headers):
+                    headers["X-CSRF-Token"] = token
+                kwargs["headers"] = headers
+        return original(self, method, url, *args, **kwargs)
+
+    TestClient.request = request
+    TestClient._mooduo_csrf = True
+
+
+_csrf_como_o_navegador()
 
 
 def _drop(name: str) -> None:

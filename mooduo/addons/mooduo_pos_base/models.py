@@ -28,6 +28,7 @@ ESTADOS_SESSAO = [("aberta", "Aberta"), ("fechada", "Fechada")]
 TIPOS_MOVIMENTO_CAIXA = [
     ("abertura", "Abertura"),
     ("venda", "Venda"),
+    ("recebimento", "Recebimento de título"),
     ("suprimento", "Suprimento"),
     ("sangria", "Sangria"),
     ("estorno", "Estorno"),
@@ -59,6 +60,8 @@ TIPOS_LOG = [
     ("suprimento", "Suprimento"),
     ("abertura", "Abertura"),
     ("fechamento", "Fechamento"),
+    ("recebimento", "Recebimento de título"),
+    ("transferencia", "Transferência"),
 ]
 
 
@@ -115,6 +118,14 @@ class Caixa(_Sincronizado):
     etiqueta_prefixo = fields.Char(
         "Prefixo da etiqueta", default="2",
         help="Primeiro dígito do código de barras que a balança de etiquetas imprime. O usual é 2.")
+    nome_computador = fields.Char(
+        "Nome do computador", help="Nome da máquina onde o caixa roda. Capturado na criação; pode ser corrigido.")
+    ip_local = fields.Char("IP local", help="Endereço IP da máquina na rede local. Ex.: 192.168.0.20.")
+    mac = fields.Char("Endereço MAC", help="MAC da placa de rede da máquina. Ex.: 00:1A:2B:3C:4D:5E.")
+    identificador_dispositivo = fields.Char(
+        "Identificador do dispositivo", help="Identificador da máquina (GUID do Windows ou id do Linux).")
+    identificador_terminal = fields.Char(
+        "Identificador do terminal", help="Código único deste caixa. Gerado na criação e não muda.")
 
     @computed("codigo", "nome")
     def _compute_display_name(self):
@@ -208,6 +219,9 @@ class Venda(_Sincronizado):
     paga_em = fields.Datetime("Paga em")
     cancelada_em = fields.Datetime("Cancelada em")
     documento_fiscal_id = fields.Many2one("fiscal.emitido", "Documento fiscal", check_company=True)
+    movimento_id = fields.Many2one(
+        "fin.movimento", "Fatura", check_company=True,
+        help="Fatura de cliente gerada ao fechar a venda.")
     item_ids = fields.One2many("pos.venda_item", "venda_id", "Itens", editable=True)
     pagamento_ids = fields.One2many("pos.pagamento", "venda_id", "Pagamentos", editable=True)
 
@@ -354,6 +368,43 @@ def _sessao_hook(model, vals, rec):
     return vals
 
 
+def dinheiro_na_gaveta(env, sessao_id, ignorar_id=None) -> Decimal:
+    """Dinheiro que deve estar na gaveta agora: fundo de troco + vendas, recebimentos e suprimentos em dinheiro
+    - sangrias e estornos em dinheiro. A venda já entra pelo valor pago (o troco não entra na gaveta).
+    Mesma conta da conferência do fechamento (``caixa.sistema_por_forma``)."""
+    sessao = env["fin.sessao_caixa"].browse([sessao_id])
+    if not sessao:
+        return Decimal("0.00")
+    dinheiro = {f.id for f in env["pgto.forma"].search(Filter.eq("tipo", "dinheiro"), limit=500)}
+    saldo = _dinheiro(sessao.fundo_troco)
+    for m in env["fin.movimento_caixa"].search(Filter.eq("sessao_id", sessao.id), limit=20000):
+        if m.id == ignorar_id or m.tipo not in ("venda", "recebimento", "suprimento", "sangria", "estorno"):
+            continue
+        if m.forma_id is not None and m.forma_id not in dinheiro:
+            continue                       # cartão, PIX...: não está na gaveta
+        valor = _dinheiro(m.valor)
+        saldo += valor if m.tipo in ("venda", "recebimento", "suprimento") else -valor
+    return saldo
+
+
+def _checar_sangria(model, sessao_id, valor: Decimal, ignorar_id=None) -> None:
+    """Sangria não tira mais dinheiro do que há na gaveta (vale para a tela, a API e qualquer outro caminho)."""
+    if not sessao_id:
+        return
+    import uuid as _uuid
+
+    try:
+        sessao_id = _uuid.UUID(str(sessao_id))
+    except (ValueError, TypeError, AttributeError):
+        return                              # id inválido: a validação da sessão responde adiante
+    # trava a sessão: duas sangrias ao mesmo tempo não passam juntas do saldo
+    model.env.conn.execute("SELECT 1 FROM fin_sessao_caixa WHERE id = %s FOR UPDATE", (sessao_id,))
+    disponivel = dinheiro_na_gaveta(model.env, sessao_id, ignorar_id)
+    if valor > disponivel:
+        texto = f"{max(disponivel, Decimal('0.00')):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+        raise ValueError(f"A sangria passa do dinheiro que há na gaveta. Disponível agora: R$ {texto}.")
+
+
 def _movimento_hook(model, vals, rec):
     cur = dict(rec._records[0]) if rec else {}
     tipo = vals.get("tipo", cur.get("tipo"))
@@ -363,7 +414,7 @@ def _movimento_hook(model, vals, rec):
         valor = _dinheiro(vals.get("valor", cur.get("valor")))
         if tipo == "abertura" and valor < 0:
             raise ValueError("O fundo de troco não pode ser negativo.")
-        if tipo in ("venda", "suprimento", "sangria", "estorno") and valor <= 0:
+        if tipo in ("venda", "recebimento", "suprimento", "sangria", "estorno") and valor <= 0:
             raise ValueError("Informe um valor maior que zero.")
         vals["valor"] = valor
     if tipo in ("sangria", "suprimento"):
@@ -371,6 +422,9 @@ def _movimento_hook(model, vals, rec):
         if len(motivo) < 3:
             raise ValueError("Informe o motivo da sangria ou do suprimento, com pelo menos 3 caracteres.")
         vals["motivo"] = motivo
+    if tipo == "sangria" and ("valor" in vals or "sessao_id" in vals or rec is None):
+        _checar_sangria(model, vals.get("sessao_id", cur.get("sessao_id")), vals["valor"] if "valor" in vals
+                        else _dinheiro(cur.get("valor")), cur.get("id"))
     if rec is None and "criado_em" not in vals:
         vals["criado_em"] = clock.now()
     return vals
@@ -508,3 +562,6 @@ VendaItem._vals_hooks.append(_item_hook)
 Pagamento._vals_hooks.append(_pagamento_hook)
 RegraGrupo._vals_hooks.append(_regra_hook)
 Log._vals_hooks.append(_log_hook)
+
+from . import terminal as _terminal  # noqa: E402,F401  (computador do caixa, série da NFC-e e impressoras)
+from . import caixa as _caixa  # noqa: E402,F401  (tipo do caixa, recebimento de títulos e comandas no caixa)

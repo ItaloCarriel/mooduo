@@ -457,7 +457,9 @@ def envios(request: Request):
     with env_of(ctx) as env:
         site = site_da_empresa(env)
         linhas = list(env["site.envio"].search(Filter.eq("site_id", site.id), order="criado_em desc", limit=100)) if site else []
-    return render(request, "site_envios.html", ctx, envios=linhas)
+        ids = list({e.parceiro_id for e in linhas if e.parceiro_id})
+        clientes = {p.id: p.nome for p in env["core.parceiro"].browse(ids)} if ids else {}
+    return render(request, "site_envios.html", ctx, envios=linhas, clientes=clientes)
 
 
 @router.get("/s/{chave}/midia/{mid}")
@@ -505,7 +507,8 @@ async def envio_publico(request: Request, chave: str, bloco_id: uuid.UUID):
         with db.pooled_env(user_id=None, company_id=achou[0], company_ids=[achou[0]]) as env:
             site = env["site.site"].browse([achou[1]])
             registrar_envio(env, site, bloco_id, str(form.get("nome") or ""), str(form.get("email") or ""),
-                            _mensagem_do_form(form), request.client.host if request.client else "")
+                            _mensagem_do_form(form), request.client.host if request.client else "",
+                            telefone=str(form.get("telefone") or ""))
     except (SiteErro, ValueError) as exc:
         return HTMLResponse(f"<!doctype html><meta charset=utf-8><title>Mensagem</title><p>{exc}</p>", status_code=422)
     return HTMLResponse("<!doctype html><meta charset=utf-8><title>Mensagem enviada</title><p>Recebemos sua mensagem.</p>")

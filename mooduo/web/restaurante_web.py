@@ -55,6 +55,7 @@ def botoes(rec) -> list[dict]:
                            "confirm_title": "Gerar a fatura?"})
         else:
             out.insert(0, {"url": base + "/nfce", "label": "Emitir NFC-e", "primary": True,
+                           "emitindo": "Emitindo a NFC-e desta comanda…",
                            "confirm": "Emite a NFC-e desta comanda. A empresa precisa estar habilitada na aba Fiscal, com "
                                       "certificado válido. Em Produção a nota vale de verdade.",
                            "confirm_title": "Emitir a NFC-e?"})
@@ -67,7 +68,7 @@ def botoes(rec) -> list[dict]:
         {"url": base + "/enviar", "label": "Enviar à cozinha"},
         {"url": base + "/conferencia?auto=1", "label": "Imprimir conferência", "method": "get"},
         {"url": base + "/conta", "label": "Conta e pagamento", "method": "get"},
-        {"url": base + "/fechar", "label": "Fechar",
+        {"url": base + "/fechar", "label": "Fechar", "emitindo": "Fechando a comanda e emitindo a NFC-e…",
          "confirm": "Só fecha se todos os itens já foram entregues.", "confirm_title": "Fechar a comanda?"},
         {"url": base + "/cancelar", "label": "Cancelar",
          "confirm": "A comanda e os itens ainda não preparados são cancelados e a mesa fica livre.",

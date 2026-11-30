@@ -158,6 +158,7 @@ class Envio(_Empresa):
     bloco_id = fields.UUID("Bloco", required=True)
     nome = fields.Char("Nome", required=True)
     email = fields.Char("E-mail")
+    parceiro_id = fields.Many2one("core.parceiro", "Cliente")
     mensagem = fields.Text("Mensagem", required=True)
     ip = fields.Char("IP")
     criado_em = fields.Datetime("Recebida em")

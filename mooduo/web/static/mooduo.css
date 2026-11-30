@@ -1423,3 +1423,12 @@ dialog.o-modal.o-export[open] {
 .o-acoes-cel .o-dropdown-menu .o-btn:hover { background: var(--mooduo-bg); }
 .o-acoes-cel .o-dropdown-menu form { margin: 0; }
 .o-acoes-cel .o-dropdown-menu kbd { display: none; }
+
+
+/* Tela de espera da emissão fiscal (form[data-emitindo]) */
+.o-emitindo { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; background: var(--mooduo-overlay, rgba(0, 0, 0, 0.32)); }
+.o-emitindo-card { display: flex; flex-direction: column; align-items: center; gap: var(--space-3, 12px); padding: var(--space-6, 24px) var(--space-8, 32px); background: var(--mooduo-surface, #FFFFFF); border-radius: var(--radius-card, 20px); box-shadow: 0 8px 32px rgba(0, 0, 0, 0.18); max-width: 90vw; text-align: center; }
+.o-emitindo-card p { margin: 0; color: var(--mooduo-text, #1D1D1F); font-size: var(--fs-headline, 15px); }
+.o-emitindo-giro { width: 32px; height: 32px; border-radius: 50%; border: 3px solid var(--mooduo-border, #E1E1E6); border-top-color: var(--mooduo-focus, #0A7AFF); animation: o-emitindo-gira 0.9s linear infinite; }
+@keyframes o-emitindo-gira { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .o-emitindo-giro { animation-duration: 3s; } }

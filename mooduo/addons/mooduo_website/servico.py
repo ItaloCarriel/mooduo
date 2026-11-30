@@ -7,6 +7,7 @@ e um evento ``site.pagina.publicada`` na mesma transação.
 from __future__ import annotations
 
 import hashlib
+import logging
 import re
 import unicodedata
 import uuid
@@ -19,6 +20,8 @@ from . import models as _models  # noqa: F401  (registra os modelos)
 from .blocos import PALETA_EMPRESA, paleta, tema_limpo, validar_arvore
 from .modelos import CODIGOS, paginas_do_modelo
 from .servico_erro import SiteErro
+
+_log = logging.getLogger(__name__)
 
 RESERVADOS = {"www", "app", "api", "admin", "mail", "site", "sites", "mooduo", "static", "cdn", "s"}
 _SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -455,7 +458,7 @@ def definir_no_ar(env, site, ligado: bool) -> None:
     site.write({"no_ar": bool(ligado)})
 
 
-def registrar_envio(env, site, bloco_id, nome: str, email: str, mensagem: str, ip: str = "") -> None:
+def registrar_envio(env, site, bloco_id, nome: str, email: str, mensagem: str, ip: str = "", telefone: str = ""):
     nome = (nome or "").strip()
     mensagem = (mensagem or "").strip()
     email = (email or "").strip()
@@ -477,10 +480,25 @@ def registrar_envio(env, site, bloco_id, nome: str, email: str, mensagem: str, i
         raise SiteErro("Formulário desconhecido.") from None
     if not _formulario_publicado(env, site, str(bloco)):
         raise SiteErro("Formulário desconhecido.")
-    env["site.envio"].create({
+    envio = env["site.envio"].create({
         "site_id": site.id, "bloco_id": bloco, "nome": nome[:120], "email": email[:180],
         "mensagem": mensagem, "ip": (ip or "")[:64], "criado_em": clock.now(),
     })
+    _ligar_cliente(env, envio, nome, email, telefone)
+    return envio
+
+
+def _ligar_cliente(env, envio, nome: str, email: str, telefone: str) -> None:
+    """A mensagem vira cliente (acha pelo telefone ou e-mail, ou cria). Se der errado, a mensagem fica do mesmo jeito."""
+    from .cliente import cliente_do_envio
+
+    try:
+        with env.conn.transaction():
+            parceiro = cliente_do_envio(env, nome, email, telefone)
+            if parceiro is not None:
+                envio.write({"parceiro_id": parceiro.id})
+    except Exception:  # noqa: BLE001 - o cadastro do cliente nunca derruba a mensagem do visitante
+        _log.exception("site: n\u00e3o deu para ligar a mensagem %s a um cliente", envio.id)
 
 
 def _formulario_publicado(env, site, bloco_id: str) -> bool:

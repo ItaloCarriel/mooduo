@@ -89,10 +89,18 @@ Vale para toda visão `form` nova e para as que forem mexidas. Usa só o que o r
 - **Lista:** primeira coluna com `widget="link"`; até 8 colunas; situação com `widget="badge"`.
 - **Kanban:** título (`o-k-title`), até 2 linhas de apoio e rodapé com a situação.
 - **Busca:** campos de texto mais procurados + filtros de situação (`domain`) + agrupamentos (`group_by`) pela
-  situação, pelo parceiro e pela data.
+  situação, pelo parceiro e pela data. Separe os blocos com `<separator/>` (no mesmo bloco os filtros somam com
+  "ou"; entre blocos, "e"). Período: `"$hoje"`, `"$amanha"`, `"$inicio_mes"`, `"$inicio_mes_passado"`,
+  `"$inicio_ano"` (campo datetime: "De hoje" é `>= $hoje` e `< $amanha`). "Meus": `"$meu_parceiro"` (parceiro
+  ligado ao usuário — vendedor, comprador, técnico) ou `"$usuario"`. Cadastro com `ativo`: filtro
+  `name="arquivados"` (Inativos).
 
-## Limite conhecido
+## Obrigatórios
 
-O formulário genérico não desenha asterisco nos obrigatórios (o `required` vai só no `<input>`). Para isso
-seria preciso mudar `_arch.html` (`field_row`) para usar a classe `.o-req`, que já existe no CSS — mudança de
-template base, só com autorização.
+O formulário genérico mostra `*` (classe `.o-req`) ao lado do rótulo de todo campo obrigatório — no modelo ou
+por `required` na visão — e no rótulo do título. Por isso, de novo: não marque `required="1"` só para destacar.
+
+## Exceções aceitas
+
+- Formulário de um bloco só, com até 5 campos (banco, área, categoria, marca…), pode ficar sem título de seção.
+- "Outras informações" só existe quando há o que pôr nela (observação, gerencial, códigos raros).

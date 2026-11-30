@@ -647,13 +647,15 @@
     <form string="Apontamento">
       <sheet>
         <group name="ap">
-          <group name="ap_a">
+          <group name="ap_a" string="Registro">
             <field name="ordem_id" readonly="1"/>
             <field name="tecnico_id" readonly="1"/>
+            <field name="observacao" readonly="1"/>
+          </group>
+          <group name="ap_b" string="Tempo">
             <field name="inicio" readonly="1"/>
             <field name="fim" readonly="1"/>
             <field name="minutos" readonly="1"/>
-            <field name="observacao" readonly="1"/>
           </group>
         </group>
       </sheet>
@@ -710,24 +712,26 @@
     <form string="Situação">
       <sheet>
         <group name="sit">
-          <group name="sit_a">
+          <group name="sit_a" string="Situação">
             <field name="nome"/>
             <field name="codigo"/>
             <field name="fase"/>
             <field name="cor"/>
             <field name="sequencia"/>
           </group>
-          <group name="sit_b">
-            <field name="tipo_id"/>
+          <group name="sit_b" string="Orçamento e conclusão">
             <field name="aguarda_aprovacao"/>
             <field name="ao_aprovar"/>
             <field name="ao_recusar"/>
-            <field name="notifica_cliente"/>
             <field name="ao_concluir"/>
+          </group>
+          <group name="sit_c" string="Onde vale">
+            <field name="tipo_id"/>
             <field name="ativo"/>
           </group>
         </group>
-        <group name="sit_msg" class="o-span">
+        <group name="sit_msg" string="Aviso" class="o-span">
+          <field name="notifica_cliente"/>
           <field name="mensagem" showif="notifica_cliente=1" placeholder="Olá {cliente}, a sua OS {os} agora está: {situacao}."/>
         </group>
         <notebook>

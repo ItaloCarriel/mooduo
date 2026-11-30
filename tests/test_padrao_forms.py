@@ -97,3 +97,48 @@ def test_blocos_pouco_usados_ficam_recolhidos(conn):
         assert prod.find(f".//group[@name='{nome}']").get("collapsed") == "1", nome
     pf = _resolver_estrito(conn, "core.parceiro", "mooduo_core.parceiro_form", "")
     assert pf.find(".//group[@name='trab_credito']").get("collapsed") == "1"
+
+
+# Leva 2: demais formulários com aba "Notas" ou sem seções
+LEVA2 = [
+    ("ped.carrinho", "mooduo_fatura.carrinho_form"),
+    ("fin.movimento_linha", "mooduo_fatura.linha_form"),
+    ("frete.viagem", "mooduo_frete.viagem_form"),
+    ("rest.item", "mooduo_pos_restaurant.item_form"),
+    ("fiscal.grupo_tributacao", "mooduo_catalogo.grupo_tributacao_form"),
+    ("rest.mesa", "mooduo_pos_restaurant.mesa_form"),
+    ("rest.comanda", "mooduo_pos_restaurant.comanda_form"),
+    ("rest.grupo_mod", "mooduo_pos_restaurant.grupo_mod_form"),
+    ("svc.apontamento", "mooduo_service.apontamento_form"),
+    ("svc.situacao", "mooduo_service.situacao_form"),
+]
+
+
+@pytest.mark.parametrize("model,xml_id", LEVA2)
+@pytest.mark.parametrize("ramo", RAMOS)
+def test_leva2_secoes_com_titulo_e_sem_aba_notas(conn, model, xml_id, ramo):
+    root = _resolver_estrito(conn, model, xml_id, ramo)
+    assert V.validate_tree(model, "form", root) == []
+    pai = {c: p for p in root.iter() for c in p}
+    for g in root.iter("group"):
+        campos = [c for c in g if c.tag == "field" and c.get("invisible") is None]
+        if not campos:
+            continue
+        coluna = pai.get(g) is not None and pai[g].tag == "group" and pai[g].get("string")
+        assert g.get("string") or coluna, f"{xml_id}: grupo {g.get('name')} sem título"
+        assert len(campos) <= 5, f"{xml_id}: grupo {g.get('name')} com {len(campos)} campos"
+    abas = [p.get("name") for p in root.iter("page")]
+    assert "notas" not in abas
+    if "outros" in abas:
+        assert abas[-1] == "outros"
+
+
+def test_leva2_observacao_e_gerencial_em_outras_informacoes(conn):
+    for model, xml_id in (("ped.carrinho", "mooduo_fatura.carrinho_form"), ("frete.viagem", "mooduo_frete.viagem_form"),
+                          ("fiscal.grupo_tributacao", "mooduo_catalogo.grupo_tributacao_form"),
+                          ("rest.comanda", "mooduo_pos_restaurant.comanda_form")):
+        root = _resolver_estrito(conn, model, xml_id, "")
+        assert root.find(".//page[@name='outros']//field[@name='observacao']") is not None, xml_id
+    linha = _resolver_estrito(conn, "fin.movimento_linha", "mooduo_fatura.linha_form", "")
+    assert linha.find(".//page[@name='outros']//field[@name='etiqueta_ids']") is not None
+    assert linha.find(".//group[@name='b']").get("collapsed") == "1"      # produto recolhido: abre se tiver valor

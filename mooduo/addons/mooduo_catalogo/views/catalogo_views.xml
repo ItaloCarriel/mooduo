@@ -654,7 +654,7 @@
           <h1><field name="nome" string="Nome do grupo" placeholder="ex.: Ração — PIS/COFINS monofásico" required="1"/></h1>
         </div>
         <group name="main">
-          <group name="geral"><field name="uf" placeholder="RO, AC… (em branco: qualquer estado)"/><field name="regime"/><field name="padrao"/></group>
+          <group name="geral" string="Onde vale"><field name="uf" placeholder="RO, AC… (em branco: qualquer estado)"/><field name="regime"/><field name="padrao"/></group>
         </group>
         <notebook>
           <page name="entrada" string="Tributação de entrada">
@@ -682,12 +682,6 @@
               <group name="saida_a" string="Venda">
                 <field name="origem_mercadoria"/>
                 <field name="cfop_saida" class="mono"/>
-                <field name="pis_cst_saida"/>
-                <field name="cofins_cst_saida"/>
-                <field name="pis_percentual_saida"/>
-                <field name="cofins_percentual_saida"/>
-                <field name="ipi_cst_saida"/>
-                <field name="ipi_tipo_aliquota_saida"/>
               </group>
               <group name="saida_b" string="ICMS">
                 <field name="icms_aliquota"/>
@@ -695,6 +689,16 @@
                 <field name="classificacao_fiscal"/>
                 <field name="icms_aliquota_credito"/>
                 <field name="icms_fecoep_percentual"/>
+              </group>
+              <group name="saida_pis" string="PIS e COFINS">
+                <field name="pis_cst_saida"/>
+                <field name="cofins_cst_saida"/>
+                <field name="pis_percentual_saida"/>
+                <field name="cofins_percentual_saida"/>
+              </group>
+              <group name="saida_ipi" string="IPI">
+                <field name="ipi_cst_saida"/>
+                <field name="ipi_tipo_aliquota_saida"/>
               </group>
             </group>
           </page>
@@ -753,18 +757,18 @@
               </group>
             </group>
           </page>
+          <page name="outros" string="Outras informações">
+            <group name="empresa_box">
+              <group name="empresa" string="Empresa">
+                <field name="company_id" widget="company_label" string="Pertence a"/>
+                <field name="shared" widget="share_toggle" string="Vale para todas as empresas do grupo"/>
+              </group>
+            </group>
+            <group name="obs" string="Observação">
+              <field name="observacao" nolabel="1"/>
+            </group>
+          </page>
         </notebook>
-        <group name="obs" string="Observação" collapsible="1" collapsed="1">
-          <group name="obs_a">
-            <field name="observacao" nolabel="1"/>
-          </group>
-        </group>
-        <group name="empresa_box">
-          <group name="empresa" string="Empresa">
-            <field name="company_id" widget="company_label" string="Pertence a"/>
-            <field name="shared" widget="share_toggle" string="Vale para todas as empresas do grupo"/>
-          </group>
-        </group>
       </sheet>
     </form>
   </view>

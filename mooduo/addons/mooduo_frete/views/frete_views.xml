@@ -6,7 +6,7 @@
     <form string="Viagem">
       <sheet>
         <div class="oe_title"><h1><field name="nome" readonly="1" placeholder="Número ao salvar"/></h1></div>
-        <group name="topo">
+        <group name="main">
           <group name="quem" string="Operação">
             <field name="tp_emit" readonly="estado and estado != 'rascunho'"/>
             <field name="tp_transp" readonly="estado and estado != 'rascunho'" showif="tp_emit!=2"/>
@@ -63,12 +63,12 @@
           <!-- Uma aba só para frete e CIOT: o código, a situação na ANTT e a declaração ficam juntos. -->
           <page name="contrato" string="Frete, CIOT e pedágio" showif="tp_emit!=2">
             <group name="ct">
-              <group name="ct_a" string="Transportador">
+              <group name="ct_a" string="Partes do contrato">
                 <field name="rntrc" readonly="estado and estado != 'rascunho'"/>
                 <field name="contratante_id" readonly="estado and estado != 'rascunho'"/>
+                <field name="contratado_id" readonly="estado and estado != 'rascunho'"/>
               </group>
               <group name="ct_b" string="Pagamento do frete">
-                <field name="contratado_id" readonly="estado and estado != 'rascunho'"/>
                 <field name="valor_frete" readonly="estado and estado != 'rascunho'"/>
                 <field name="pix" readonly="estado and estado != 'rascunho'"/>
                 <field name="a_prazo" readonly="estado and estado != 'rascunho'"/>
@@ -106,9 +106,11 @@
           </page>
           <page name="seguro" string="Seguro">
             <group name="sg">
-              <group name="sg_a">
+              <group name="sg_a" string="Seguradora">
                 <field name="seguradora" readonly="estado and estado != 'rascunho'"/>
                 <field name="seguradora_cnpj" readonly="estado and estado != 'rascunho'"/>
+              </group>
+              <group name="sg_b" string="Apólice e averbação">
                 <field name="apolice" readonly="estado and estado != 'rascunho'"/>
                 <field name="averbacao" readonly="estado and estado != 'rascunho'"/>
               </group>
@@ -116,15 +118,17 @@
           </page>
           <page name="mdfe" string="MDF-e">
             <group name="md">
-              <group name="md_a">
+              <group name="md_a" string="Situação na SEFAZ">
                 <field name="mdfe_situacao" readonly="1"/>
                 <field name="mdfe_chave" readonly="1" class="mono"/>
                 <field name="mdfe_protocolo" readonly="1"/>
                 <field name="mdfe_motivo" readonly="1"/>
               </group>
             </group>
-            <group name="obs">
-              <field name="observacao" readonly="estado and estado != 'rascunho'"/>
+          </page>
+          <page name="outros" string="Outras informações">
+            <group name="notas" string="Observação">
+              <field name="observacao" nolabel="1" readonly="estado and estado != 'rascunho'"/>
             </group>
           </page>
         </notebook>

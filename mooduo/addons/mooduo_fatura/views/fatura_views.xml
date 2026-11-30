@@ -8,15 +8,14 @@
           <field name="carrinhos_qtd" widget="statinfo" string="Carrinho" icon="box" href="/vendas/{id}/carrinho"/>
         </div>
         <div class="oe_title"><h1><field name="nome" readonly="1" placeholder="Número ao confirmar"/></h1></div>
+        <!-- Padrão de formulário (docs/ui/PADRAO_FORMS.md): no topo só o que se preenche em toda venda. -->
         <group name="main">
-          <group name="quem">
+          <group name="quem" string="Cliente">
             <field name="parceiro_id" string="Cliente" readonly="estado and estado != 'rascunho'"/>
             <field name="vendedor_id" readonly="estado and estado != 'rascunho'"/>
             <field name="ref" string="Referência" readonly="estado and estado != 'rascunho'"/>
-            <field name="etiqueta_ids" widget="many2many_tags" string="Etiquetas gerenciais"/>
-            <field name="analitica_id" readonly="1" string="Conta analítica (automática)"/>
           </group>
-          <group name="quando">
+          <group name="quando" string="Data e pagamento">
             <field name="data" readonly="estado and estado != 'rascunho'"/>
             <field name="condicao_id" readonly="estado and estado != 'rascunho'"/>
             <field name="forma_pagamento_id" readonly="estado and estado != 'rascunho'"/>
@@ -49,10 +48,14 @@
                 <field name="comissao_percentual" readonly="estado and estado != 'rascunho'"/>
                 <field name="comissao_valor" readonly="1"/>
               </group>
+              <group name="gerencial" string="Gerencial">
+                <field name="etiqueta_ids" widget="many2many_tags" string="Etiquetas gerenciais"/>
+                <field name="analitica_id" readonly="1" string="Conta analítica (automática)"/>
+              </group>
             </group>
-          </page>
-          <page name="notas" string="Notas">
-            <field name="observacao" nolabel="1" readonly="estado == 'cancelado'"/>
+            <group name="notas" string="Observação">
+              <field name="observacao" nolabel="1" readonly="estado == 'cancelado'"/>
+            </group>
           </page>
         </notebook>
       </sheet>
@@ -96,15 +99,14 @@
           <field name="carrinhos_qtd" widget="statinfo" string="Carrinho" icon="box" href="/compras/{id}/carrinho"/>
         </div>
         <div class="oe_title"><h1><field name="nome" readonly="1" placeholder="Número ao confirmar"/></h1></div>
+        <!-- Padrão de formulário (docs/ui/PADRAO_FORMS.md): no topo só o que se preenche em toda compra. -->
         <group name="main">
-          <group name="quem">
+          <group name="quem" string="Fornecedor">
             <field name="parceiro_id" string="Fornecedor" readonly="estado and estado != 'rascunho'"/>
             <field name="comprador_id" readonly="estado and estado != 'rascunho'"/>
-            <field name="comissao_percentual" readonly="estado and estado != 'rascunho'"/>
             <field name="ref" string="Referência" readonly="estado and estado != 'rascunho'"/>
-            <field name="etiqueta_ids" widget="many2many_tags" string="Etiquetas gerenciais"/>
           </group>
-          <group name="quando">
+          <group name="quando" string="Data e pagamento">
             <field name="data" readonly="estado and estado != 'rascunho'"/>
             <field name="condicao_id" readonly="estado and estado != 'rascunho'"/>
             <field name="forma_pagamento_id" readonly="estado and estado != 'rascunho'"/>
@@ -133,13 +135,17 @@
           </page>
           <page name="outros" string="Outras informações">
             <group name="outros_g">
-              <group name="origem_g" string="Origem">
+              <group name="comissao" string="Comissão do comprador">
+                <field name="comissao_percentual" readonly="estado and estado != 'rascunho'"/>
+              </group>
+              <group name="gerencial" string="Gerencial">
+                <field name="etiqueta_ids" widget="many2many_tags" string="Etiquetas gerenciais"/>
                 <field name="origem" readonly="1"/>
               </group>
             </group>
-          </page>
-          <page name="notas" string="Notas">
-            <field name="observacao" nolabel="1" readonly="estado == 'cancelado'"/>
+            <group name="notas" string="Observação">
+              <field name="observacao" nolabel="1" readonly="estado == 'cancelado'"/>
+            </group>
           </page>
         </notebook>
       </sheet>
@@ -175,18 +181,17 @@
     <form string="Fatura ou lançamento">
       <sheet>
         <div class="oe_title"><h1><field name="nome" readonly="1" placeholder="Número ao lançar"/></h1></div>
+        <!-- Padrão de formulário (docs/ui/PADRAO_FORMS.md): tipo, parceiro e datas no topo; o gerencial vai para Outras informações. -->
         <group name="main">
-          <group name="quem">
+          <group name="quem" string="Lançamento">
             <field name="tipo" readonly="estado and estado != 'rascunho'"/>
             <field name="parceiro_id" readonly="estado and estado != 'rascunho'"/>
             <field name="vendedor_id" invisible="tipo != 'venda'" readonly="estado and estado != 'rascunho'"/>
             <field name="comprador_id" invisible="tipo != 'compra'" readonly="estado and estado != 'rascunho'"/>
             <field name="diario_id" readonly="estado and estado != 'rascunho'" groups="mooduo_financeiro.group_contabilidade"/>
             <field name="ref" readonly="estado and estado != 'rascunho'"/>
-            <field name="etiqueta_ids" widget="many2many_tags" string="Etiquetas gerenciais"/>
-            <field name="analitica_id" readonly="1" string="Conta analítica (automática)"/>
           </group>
-          <group name="quando">
+          <group name="quando" string="Datas e pagamento">
             <field name="data" readonly="estado and estado != 'rascunho'"/>
             <field name="data_vencimento" readonly="estado and estado != 'rascunho'"/>
             <field name="condicao_id" readonly="estado and estado != 'rascunho'"/>
@@ -245,17 +250,9 @@
               </list>
             </field>
           </page>
-          <page name="outros" string="Outras informações" invisible="tipo not in ('venda', 'compra', 'devolucao_venda')">
-            <group name="outros_g">
-              <group name="comissao" string="Comissão do vendedor">
-                <field name="comissao_percentual" readonly="estado and estado != 'rascunho'"/>
-                <field name="comissao_valor" readonly="1"/>
-              </group>
-            </group>
-          </page>
           <page name="nota_fiscal" string="Nota fiscal">
             <group name="nota_fiscal_g">
-              <group name="nota_fiscal_a">
+              <group name="nota_fiscal_a" string="Nota vinculada">
                 <field name="entrada_nota_id" invisible="tipo not in ('compra', 'devolucao_compra')"
                        readonly="estado == 'cancelado'"/>
                 <field name="emitido_id" invisible="tipo not in ('venda', 'devolucao_venda', 'devolucao_compra')"
@@ -263,7 +260,7 @@
                 <field name="finalidade_nfe" readonly="1"/>
                 <field name="chave_referenciada" readonly="estado == 'cancelado'"/>
               </group>
-              <group name="nota_fiscal_b">
+              <group name="nota_fiscal_b" string="Complemento">
                 <field name="informacao_complementar" readonly="estado == 'cancelado'"/>
               </group>
             </group>
@@ -271,14 +268,14 @@
           <page name="transporte" string="Transporte"
                 invisible="tipo not in ('devolucao_venda', 'devolucao_compra') or frete_modalidade not in ['0', '3']">
             <group name="transp_g">
-              <group name="transp_a">
+              <group name="transp_a" string="Transportadora">
                 <field name="transportadora_id" required="frete_modalidade in ['0', '3']"/>
                 <field name="frete_veiculo_id"/>
                 <field name="frete_placa" required="frete_modalidade in ['0', '3']"/>
                 <field name="frete_uf" required="frete_modalidade in ['0', '3']"/>
                 <field name="frete_rntc"/>
               </group>
-              <group name="transp_b">
+              <group name="transp_b" string="Volumes e peso">
                 <field name="vol_quantidade" required="frete_modalidade in ['0', '3']"/>
                 <field name="vol_especie" required="frete_modalidade in ['0', '3']"/>
                 <field name="vol_marca"/>
@@ -288,8 +285,20 @@
               </group>
             </group>
           </page>
-          <page name="notas" string="Notas">
-            <field name="observacao" nolabel="1" readonly="estado == 'cancelado'"/>
+          <page name="outros" string="Outras informações">
+            <group name="outros_g">
+              <group name="gerencial" string="Gerencial">
+                <field name="etiqueta_ids" widget="many2many_tags" string="Etiquetas gerenciais"/>
+                <field name="analitica_id" readonly="1" string="Conta analítica (automática)"/>
+              </group>
+              <group name="comissao" string="Comissão do vendedor" invisible="tipo not in ('venda', 'compra', 'devolucao_venda')">
+                <field name="comissao_percentual" readonly="estado and estado != 'rascunho'"/>
+                <field name="comissao_valor" readonly="1"/>
+              </group>
+            </group>
+            <group name="notas" string="Observação">
+              <field name="narracao" nolabel="1" readonly="estado == 'cancelado'"/>
+            </group>
           </page>
         </notebook>
       </sheet>

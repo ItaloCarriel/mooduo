@@ -10,7 +10,6 @@
             <field name="funcionario_id" readonly="estado and estado != 'aberta'"/>
             <field name="tipo" readonly="estado and estado != 'aberta'"/>
             <field name="situacao_id" readonly="1"/>
-            <field name="servico_campo" readonly="estado and estado != 'aberta'"/>
           </group>
           <group name="quando" string="Entrada">
             <field name="data_entrada" readonly="1"/>
@@ -66,22 +65,6 @@
             <group name="eq2">
               <group name="eq_c" string="Complemento">
                 <field name="dados_adicionais" readonly="estado and estado != 'aberta'"/>
-              </group>
-            </group>
-          </page>
-          <page name="selo" string="Selo e Inmetro">
-            <group name="selo">
-              <group name="selo_a" string="Selo e Inmetro">
-                <field name="selo" readonly="estado and estado != 'aberta'"/>
-                <field name="inmetro" readonly="estado and estado != 'aberta'"/>
-              </group>
-            </group>
-          </page>
-          <page name="nota" string="Nota fiscal">
-            <group name="nota">
-              <group name="nota_a" string="Conserto de outra loja">
-                <field name="nf_numero" readonly="estado and estado != 'aberta'"/>
-                <field name="nf_emissao" readonly="estado and estado != 'aberta'"/>
               </group>
             </group>
           </page>
@@ -152,6 +135,27 @@
               </group>
             </group>
           </page>
+          <!-- Padrão de formulário (docs/ui/PADRAO_FORMS.md): o que quase nunca se preenche fica aqui, recolhido.
+               Os blocos recolhidos abrem sozinhos quando a OS já tem algum desses dados. -->
+          <page name="outros" string="Outras informações">
+            <group name="outros_g">
+              <group name="outros_a" string="Atendimento">
+                <field name="servico_campo" readonly="estado and estado != 'aberta'"/>
+              </group>
+            </group>
+            <group name="selo" string="Selo e Inmetro" collapsible="1" collapsed="1">
+              <group name="selo_a">
+                <field name="selo" readonly="estado and estado != 'aberta'"/>
+                <field name="inmetro" readonly="estado and estado != 'aberta'"/>
+              </group>
+            </group>
+            <group name="nota" string="Conserto de outra loja (nota fiscal)" collapsible="1" collapsed="1">
+              <group name="nota_a">
+                <field name="nf_numero" readonly="estado and estado != 'aberta'"/>
+                <field name="nf_emissao" readonly="estado and estado != 'aberta'"/>
+              </group>
+            </group>
+          </page>
         </notebook>
       </sheet>
     </form>
@@ -178,12 +182,12 @@
     <page name="equipamento" position="attributes">
       <attribute name="invisible">ramo == 'petshop'</attribute>
     </page>
-    <page name="selo" position="attributes">
+    <group name="selo" position="attributes">
       <attribute name="invisible">ramo == 'petshop'</attribute>
-    </page>
-    <page name="nota" position="attributes">
+    </group>
+    <group name="nota" position="attributes">
       <attribute name="invisible">ramo == 'petshop'</attribute>
-    </page>
+    </group>
     <field name="tipo" position="after">
       <field name="tipo_id" readonly="estado and estado != 'aberta'"/>
     </field>

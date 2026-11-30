@@ -167,12 +167,12 @@
       <page name="equipamento" position="attributes">
         <attribute name="invisible">ramo == 'petshop' or tipo_codigo == 'petshop' or tipo_codigo == 'consulta'</attribute>
       </page>
-      <page name="selo" position="attributes">
+      <group name="selo" position="attributes">
         <attribute name="invisible">ramo == 'petshop' or tipo_codigo == 'petshop' or tipo_codigo == 'consulta'</attribute>
-      </page>
-      <page name="nota" position="attributes">
+      </group>
+      <group name="nota" position="attributes">
         <attribute name="invisible">ramo == 'petshop' or tipo_codigo == 'petshop' or tipo_codigo == 'consulta'</attribute>
-      </page>
+      </group>
       <!-- abas de oficina: selo e Inmetro, checklist do veículo, recebimento e execução mecânica -->
       <page name="checklist" position="attributes">
         <attribute name="invisible">tipo_codigo == 'petshop' or tipo_codigo == 'consulta'</attribute>

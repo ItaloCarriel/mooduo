@@ -19,8 +19,8 @@ from .. import views as V
 from ..orm import AccessError, Filter, fields as F, registry
 from ..orm.domain import Raw
 from ..orm.safe_api import parse_domain
-from .app import (PAGE_SIZE, company_label, company_setting, env_of, friendly_error, load_context, neighbours,
-                  only_digits, pick_view, plural, record_log, render, templates, toast, url_with)
+from .app import (PAGE_SIZE, company_label, company_setting, eh_celular, env_of, friendly_error, load_context,
+                  neighbours, only_digits, pick_view, plural, record_log, render, templates, toast, url_with)
 from .renderer import FormHelper, ListHelper, SearchSpec, image_type, nested_fields, perfil_do_env, podar_grupos
 from . import busca_avancada as BUSCA
 
@@ -905,19 +905,31 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
         L = ListHelper(env, cls, names=names, active_company=ctx["active_company"])
         L.base = cfg["base"]
         groups = None
-        if g in spec.groups or BUSCA.grupo_valido(spec, g):
+        kanban_root, _p, _e = _visao(env, model, "kanban")
+        vista = pick_view(request, view, cfg["view_key"], cfg["default_view"], kanban_ok=kanban_root is not None)
+        # Kanban com default_group_by (ex.: estado) abre agrupado no computador; o celular segue com cartões paginados.
+        ga = g
+        if not ga and vista == "kanban" and kanban_root is not None and not eh_celular(request):
+            padrao_g = kanban_root.get("default_group_by") or ""
+            if padrao_g in spec.groups or BUSCA.grupo_valido(spec, padrao_g):
+                ga = padrao_g
+        if ga in spec.groups or BUSCA.grupo_valido(spec, ga):
             recs = M.search(dom, limit=1000)
             groups = {}
             for r in recs:
                 row = r._records[0]
-                if g == "empresa":
+                if ga == "empresa":
                     key = company_label(r, names) if "shared" in cls._fields else names.get(row.get("company_id"), "—")
-                elif g == "nuvem":
+                elif ga == "nuvem":
                     key = "Na nuvem" if row.get("sync_status") == "synced" else "Aguardando envio"
                 else:
-                    key = L.display(row, g) or "Sem valor"
+                    key = L.display(row, ga) or "Sem valor"
                 groups.setdefault(key, []).append(r)
-            groups = sorted(groups.items())
+            campo_g = cls._fields.get(ga)
+            ordem = ({rot: i for i, (_v, rot) in enumerate(campo_g.selection)}
+                     if isinstance(campo_g, F.Selection) and ga != g else None)
+            # agrupamento padrão do kanban segue a ordem do fluxo (rascunho → confirmado → …), não a alfabética
+            groups = sorted(groups.items(), key=(lambda kv: (ordem.get(kv[0], len(ordem)), kv[0])) if ordem else None)
             offset = 0
         elif cfg.get("tree"):
             offset = max(0, min(offset, max(total - 1, 0)))
@@ -928,7 +940,6 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
             offset = max(0, min(offset, max(total - 1, 0)))
             recs = M.search(dom, limit=PAGE_SIZE, offset=offset)
         list_root, _lp, _le = _visao(env, model, "list")
-        kanban_root, _p, _e = _visao(env, model, "kanban")
         from . import devtools
 
         dev = devtools.contexto(model, view=_lp, vtype="list", exts=_le, conn=env.conn)
@@ -1009,7 +1020,7 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
                       kanban_arch=kanban_root, bound_actions=bound, search_placeholder=spec.placeholder,
                       filter_options=[(k, v[0], v[1]) for k, v in spec.filters.items()],
                       group_options=list(spec.groups.items()), app_icon_html=_app_icon(cfg, model),
-                      view=pick_view(request, view, cfg["view_key"], cfg["default_view"], kanban_ok=kanban_root is not None), devtools=dev,
+                      view=vista, devtools=dev,
                       search_hidden=search_hidden, de=de, ate=ate, qual=qual)
 
 

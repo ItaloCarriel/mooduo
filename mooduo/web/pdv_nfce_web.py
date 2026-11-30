@@ -30,6 +30,16 @@ def _ligada(env) -> bool:
     return True if v is None else bool(v)
 
 
+def emite_sozinha(env) -> bool:
+    """A NFC-e sai sozinha logo depois de finalizar? (opção do PDV ligada e empresa habilitada). Só lê a configuração."""
+    try:
+        from ..addons.mooduo_fiscal_br import servico as fiscal
+
+        return _ligada(env) and bool(fiscal.habilitado(env, "nfce"))
+    except Exception:  # noqa: BLE001 — sem módulo fiscal ou sem configuração: a tela só diz que abre o cupom
+        return False
+
+
 def emitir_da_venda(ctx: dict, venda_id, *, automatico: bool, contingencia: bool = False) -> tuple[bool | None, str]:
     """Emite a NFC-e numa transação própria (a venda já está paga). Devolve (ok, mensagem); ``None`` = nada a fazer.
 

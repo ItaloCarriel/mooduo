@@ -250,3 +250,8 @@ body.pc-tela-cheia .pc { height: 100vh; min-height: 0; }
 .pc .pc-tabela thead th { background: var(--pc-fundo); color: var(--pc-texto-suave); border-bottom: 1px solid var(--pc-borda);
   position: sticky; top: 0; z-index: 1; font-weight: 600; }
 .pc .pc-tabela thead th.num { text-align: right; }
+
+/* tela de espera ao finalizar (reaproveita .o-emitindo da emissão fiscal): título forte e uma linha de apoio */
+.pdv-espera .o-emitindo-card { min-width: min(360px, 90vw); }
+.pdv-espera .pdv-espera-titulo { font-size: var(--fs-title, 20px); font-weight: 600; }
+.pdv-espera .pdv-espera-detalhe { color: var(--mooduo-text-muted, #6E6E73); font-size: var(--fs-body, 14px); max-width: 44ch; }

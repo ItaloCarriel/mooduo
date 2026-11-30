@@ -1756,3 +1756,26 @@ def imagem(request: Request, model: str, rid: str, field: str):
         return Response(status_code=404)
     return Response(data, media_type=ctype, headers={"Cache-Control": "private, max-age=86400",
                                                       "X-Content-Type-Options": "nosniff"})
+
+
+# --------------------------------------------------------------------------- importar/exportar genérico (io_dados)
+# Toda lista de cadastro ganha /importar, /exportar e /modelo (o menu "Exportar/importar" e os modelos salvos).
+def _rotas_io(model: str, base: str):
+    from .io_dados import baixar_exportacao, gravar_modelo, pagina_importar
+
+    async def importar(request: Request):
+        return await pagina_importar(request, model)
+
+    async def exportar(request: Request):
+        return await baixar_exportacao(request, model)
+
+    async def modelo(request: Request):
+        return await gravar_modelo(request, model)
+
+    router.add_api_route(base + "/importar", importar, methods=["GET", "POST"], response_class=HTMLResponse)
+    router.add_api_route(base + "/exportar", exportar, methods=["POST"])
+    router.add_api_route(base + "/modelo", modelo, methods=["POST"])
+
+
+for _base in sorted({cfg["base"] for cfg in CONFIG.values() if cfg.get("base")}):
+    _rotas_io(next(m for m, cfg in CONFIG.items() if cfg.get("base") == _base), _base)

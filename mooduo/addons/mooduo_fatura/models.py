@@ -935,3 +935,13 @@ class Analitica(_Empresa):
     nome = fields.Char("Conta analítica", required=True)
     venda_id = fields.Many2one("venda.pedido", "Pedido de venda", check_company=True)
     ativo = fields.Boolean("Ativo", default=True)
+
+
+# Vendedor e comprador nascem com o usuário logado (quando ele tem a pessoa ligada com a marca certa).
+# A fatura gerada da venda/compra já informa o vendedor da origem, então herda em vez de usar o logado.
+from mooduo.addons.mooduo_core.usuario_padrao import usar_usuario_logado  # noqa: E402
+
+usar_usuario_logado(PedidoVenda, "vendedor_id", "vendedor")
+usar_usuario_logado(PedidoCompra, "comprador_id", "comprador")
+usar_usuario_logado(Movimento, "vendedor_id", "vendedor", quando=lambda vals: vals.get("tipo") == "venda")
+usar_usuario_logado(Movimento, "comprador_id", "comprador", quando=lambda vals: vals.get("tipo") == "compra")

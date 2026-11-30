@@ -907,3 +907,11 @@ if _apos_apontamento not in post_write_hooks:
 
 if _apos_eventos not in post_write_hooks:
     post_write_hooks.append(_apos_eventos)
+
+
+# Funcionário da OS e técnico do apontamento nascem com o usuário logado (pessoa ligada, ativa e funcionária).
+# O agendamento fica de fora: o técnico ali é quem executa, e a regra de choque de horário não pode pegar a recepção.
+from mooduo.addons.mooduo_core.usuario_padrao import usar_usuario_logado  # noqa: E402
+
+usar_usuario_logado(Ordem, "funcionario_id", "funcionario")
+usar_usuario_logado(Apontamento, "tecnico_id", "funcionario")

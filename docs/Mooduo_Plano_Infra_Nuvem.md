@@ -83,8 +83,10 @@ Remover ou desativar cliente: exige confirmação explícita, backup final e per
 - XML fiscal: retenção mínima de 5 anos, em armazenamento de objetos com versionamento.
 
 ### 3.8 Certificado A1 e segredos
-- Certificado A1 guardado **cifrado** (cifra de envelope), com a chave de cifra fora do banco e fora do repositório (cofre de segredos ou variável de ambiente do provedor).
-- Acesso ao certificado limitado ao processo de emissão fiscal.
+- **Decisão de 30/11/2026:** o certificado A1 fica **instalado localmente** no terminal do PDV, e o agente local faz a assinatura da NFC-e, inclusive offline. A nuvem não é a guarda principal do certificado.
+- O certificado no terminal fica cifrado no disco, com senha fora do código e sem log.
+- Cópia em nuvem, se houver, também cifrada, com a chave fora do banco e do repositório (cofre de segredos ou variável do provedor). Decidir se é necessária para recuperar o certificado quando o terminal quebrar.
+- Acesso ao certificado limitado ao agente de emissão fiscal.
 - Segredos de cliente nunca em log, commit ou chat (regra 9 do AGENTS.md).
 
 ### 3.9 Segurança mínima antes de cliente real
@@ -108,7 +110,17 @@ Remover ou desativar cliente: exige confirmação explícita, backup final e per
 
 ## 4. Custos
 
-Não há cotação. Estimativa de ordem de grandeza, a validar com a simulação da Magalu:
+Não há cotação oficial. Os números abaixo vêm de rastreadores de preço de terceiros e precisam ser confirmados.
+
+| Item | Valor encontrado | Observação |
+|---|---|---|
+| PostgreSQL gerenciado AWS, São Paulo (`db.t4g.medium`, instância única) | ~US$ 100/mês (~US$ 0,137/h) | Multi-AZ ~US$ 0,275/h. Fonte: [Sparecores](https://sparecores.com/database/aws/db.t4g.medium), [Bytebase](https://www.bytebase.com/dbcost/rds/instance/db.t4g.medium/) |
+| VM 4 vCPU / 8 GB, Hetzner (fora do Brasil) | ~€ 5,50 a € 14/mês, conforme o plano e a data | Preços divergentes entre fontes; IPv4 cobrado à parte. Fontes: [bitdoze](https://www.bitdoze.com/hetzner-cloud-cost-optimized-plans/), [Hetzner](https://www.hetzner.com/cloud/cost-optimized) |
+| Magalu Cloud (VM e PostgreSQL gerenciado) | **não encontrado** | Precisa de cotação pelo console ou com comercial |
+
+Interpretação: o banco gerenciado é o item mais caro. Uma VM barata sai bem abaixo disso. Um banco na AWS fica na casa de US$ 100/mês para a instância menor, sem contar armazenamento, backup e transferência.
+
+Estimativa de ordem de grandeza para o dimensionamento, ainda sem preço confirmado:
 - 1 a 10 clientes: VM, banco gerenciado pequeno, armazenamento de objetos e backup.
 - 50 a 500 clientes: cluster de banco maior, 2 a 3 nós de aplicação, load balancer e monitoramento.
 
@@ -130,8 +142,9 @@ Não há cotação. Estimativa de ordem de grandeza, a validar com a simulação
 
 Consequências da escolha:
 - Venda e pagamento são guardados no IndexedDB do terminal e sincronizados quando a conexão volta. Precisa de identificador de venda gerado no terminal (UUID) e de sincronização idempotente no servidor.
-- Estoque e caixa podem ficar defasados até a sincronização. Regra de conflito a definir antes de implementar.
-- Emissão de NFC-e offline (`tpEmis=9`) exige certificado no terminal, o que conflita com a guarda do A1 só na nuvem (seção 3.8). Fica como pendência fiscal: sem resposta, a emissão só ocorre online.
+- **Estoque:** venda offline nunca é recusada por falta de estoque, porque se o item está sendo vendido ele existe. O saldo pode ficar negativo até sincronizar, e o sistema marca a divergência para conferência. Não há regra de conflito entre terminais para estoque.
+- **Caixa:** é por sessão de terminal, então não há disputa entre terminais.
+- **NFC-e offline:** emite direto em contingência (`tpEmis=9`), consultando o certificado A1 **instalado localmente** no terminal. Isso muda a seção 3.8: o certificado sai da guarda exclusiva na nuvem. Um navegador não acessa certificado instalado no sistema operacional, então o terminal precisa de um componente local (agente de assinatura) que guarde o certificado e assine a NFC-e. Esse agente é a parte local que sobra no modelo.
 - O cliente deve ter conexão de backup (4G ou roteador redundante) contratada.
 
 Opções consideradas:
@@ -144,10 +157,10 @@ Opções consideradas:
 
 ## 7. Próximos passos e confirmação
 
-1. Simular o custo na Magalu com o cenário escolhido (seção 4).
+1. Escolher o provedor. Pendente: a Magalu não tem preço encontrado, e a segurança com evidências fica melhor na AWS São Paulo. Os dois precisam de cotação oficial (seção 4).
 2. Estudar o ORM e o roteamento atual antes de mudar a seleção de banco (regra da skill: estudar antes de implementar).
-3. Desenhar a sincronização offline do PDV (IndexedDB, UUID da venda, idempotência, regra de conflito de estoque e caixa).
-4. Definir a pendência fiscal da NFC-e offline.
-5. Revisar [Mooduo_Arquitetura_Hibrida.md](Mooduo_Arquitetura_Hibrida.md) para refletir a decisão de nuvem e o PDV A + C.
+3. Desenhar a sincronização offline do PDV (IndexedDB, UUID da venda, idempotência, saldo de estoque negativo permitido e conferência).
+4. Desenhar o agente local de assinatura da NFC-e (certificado A1 no terminal, contingência `tpEmis=9`, fila de transmissão).
+5. Revisar [Mooduo_Arquitetura_Hibrida.md](Mooduo_Arquitetura_Hibrida.md) para refletir a decisão de nuvem, o PDV A + C e o agente local.
 
 **Confirmação:** o plano está aprovado na parte de nuvem. Os passos 2 a 5 dependem de estudo de código antes de qualquer implementação.

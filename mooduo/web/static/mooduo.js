@@ -1461,6 +1461,9 @@
   });
 
   // Emissão fiscal (form[data-emitindo]): tela de espera até a resposta chegar. Sem notificação depois.
+  // A tela nova (navegação interna ou voltar do navegador) nunca herda a espera da anterior.
+  $$(".o-emitindo").forEach(function (t) { t.remove(); });
+  window.addEventListener("pageshow", function () { $$(".o-emitindo").forEach(function (t) { t.remove(); }); });
   $$("form[data-emitindo]").forEach(function (f) {
     f.addEventListener("submit", function (ev) {
       if (ev.defaultPrevented) return;                  // a confirmação ainda não foi dada

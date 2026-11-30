@@ -8,12 +8,13 @@
 <div class="o-content">
   {% if envios %}
   <table class="o-list">
-    <thead><tr><th>Quando</th><th>Nome</th><th>E-mail</th><th>Mensagem</th></tr></thead>
+    <thead><tr><th>Quando</th><th>Nome</th><th>Cliente</th><th>E-mail</th><th>Mensagem</th></tr></thead>
     <tbody>
     {% for e in envios %}
     <tr>
       <td>{{ e.criado_em }}</td>
       <td>{{ e.nome }}</td>
+      <td>{% if e.parceiro_id %}<a href="/clientes/{{ e.parceiro_id.id }}">{{ e.parceiro_id.nome }}</a>{% else %}—{% endif %}</td>
       <td>{{ e.email or '—' }}</td>
       <td>{{ e.mensagem }}</td>
     </tr>

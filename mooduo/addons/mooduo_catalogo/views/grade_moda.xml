@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<mooduo>
+  <view id="mooduo_catalogo.modelo_moda_list" model="catalogo.modelo_moda" type="list">
+    <list string="Modelos de moda">
+      <field name="referencia"/>
+      <field name="nome" widget="link"/>
+      <field name="cores"/>
+      <field name="tamanhos"/>
+      <field name="preco_base"/>
+      <field name="company_id" widget="company_label"/>
+    </list>
+  </view>
+  <view id="mooduo_catalogo.modelo_moda_search" model="catalogo.modelo_moda" type="search">
+    <search string="Buscar por modelo ou referência…">
+      <field name="nome"/>
+      <field name="referencia"/>
+      <filter name="minha" string="Desta empresa" domain='[["company_id","=","$empresa"]]'/>
+      <filter name="arquivados" string="Arquivados" domain='[["ativo","=",false]]'/>
+    </search>
+  </view>
+  <view id="mooduo_catalogo.modelo_moda_form" model="catalogo.modelo_moda" type="form">
+    <form string="Modelo de moda">
+      <sheet>
+        <div class="oe_title"><h1><field name="nome" placeholder="Ex.: Camiseta básica"/></h1></div>
+        <group name="modelo">
+          <group name="cadastro" string="Modelo">
+            <field name="referencia" placeholder="Ex.: CAM01"/>
+            <field name="preco_base"/>
+            <field name="ncm_id"/>
+            <field name="company_id" widget="company_label"/>
+            <field name="ativo"/>
+          </group>
+          <group name="grade" string="Grade">
+            <field name="cores" placeholder="Azul, Preto"/>
+            <field name="tamanhos" placeholder="P, M, G"/>
+            <p class="o-help">Separe os valores por vírgula. Salve o modelo e abra a grade para escolher as combinações vendidas.</p>
+            <p class="o-help">O preço e o NCM são copiados ao criar cada variação.</p>
+          </group>
+        </group>
+      </sheet>
+    </form>
+  </view>
+</mooduo>

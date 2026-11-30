@@ -1088,6 +1088,8 @@ def produto_vals_hook(model, vals: dict, rec) -> dict:
 
 Produto._vals_hooks.append(produto_vals_hook)
 
+from . import grade_moda  # noqa: E402,F401 — estende o produto já registrado
+
 
 def registrar_estoque(env, quantidades: dict) -> int:
     """Importação de estoque (ex.: inventário ou PDV): grava estoque atual e a data da importação."""

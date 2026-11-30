@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Grade de {{ modelo.nome }}{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Modelos de moda', base ~ '?f=minha'), (modelo.nome, base ~ '/' ~ modelo.id), ('Grade', none)]) }}
+    <div class="o-form-buttons">
+      {% if modelo.ativo %}<button type="submit" form="grade-moda" class="o-btn o-btn-primary">Gerar variações marcadas</button>{% endif %}
+      <a class="o-btn o-btn-secondary" href="{{ base }}/{{ modelo.id }}">Voltar ao modelo</a>
+    </div>
+  </div>
+</div>
+<div class="o-content o-form-view o-form-single">
+  <div class="o-form-renderer">
+    {% if error %}<div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }} {{ error }}</div>{% endif %}
+    <form id="grade-moda" method="post" class="o-form-sheet" data-loading>
+      <div class="o-title"><h1 class="o-title-static">{{ modelo.nome }}</h1></div>
+      <p>Marque as combinações que deseja cadastrar e confira o SKU de cada uma. Para editar uma variação existente, abra o produto pelo SKU.</p>
+      <div class="o-grid"><table class="o-grid-table">
+        <thead><tr><th>Gerar</th><th>Cor</th><th>Tamanho</th><th>SKU</th></tr></thead>
+        <tbody>
+        {% for linha in linhas %}
+          <tr>
+            <td>{% if linha.produto %}Cadastrada{% elif modelo.ativo %}
+              <input type="checkbox" name="combinacao" value="{{ linha.chave }}" aria-label="Gerar {{ linha.cor }} {{ linha.tamanho }}" {% if linha.marcada %}checked{% endif %}>
+            {% endif %}</td>
+            <td>{{ linha.cor }}</td><td>{{ linha.tamanho }}</td>
+            <td>{% if linha.produto %}
+              <a class="o-rel-link mono" href="/produtos/{{ linha.produto.id }}">{{ linha.produto.sku }}</a>
+            {% elif modelo.ativo %}
+              <input class="mono" name="sku.{{ linha.chave }}" aria-label="SKU {{ linha.cor }} {{ linha.tamanho }}" value="{{ linha.sku }}">
+            {% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+    </form>
+  </div>
+</div>
+{% endblock %>

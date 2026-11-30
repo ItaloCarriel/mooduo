@@ -611,6 +611,10 @@ def friendly_error(exc: Exception) -> str:
 def _friendly_error(exc: Exception) -> str | None:
     if isinstance(exc, pgerr.UniqueViolation):
         d = str(exc.diag.constraint_name or "")
+        if d == "core_produto_combinacao_moda":
+            return "A combinação já pertence ao modelo. Variações arquivadas também reservam a cor e o tamanho."
+        if d == "catalogo_modelo_moda_company_id_referencia_key":
+            return "Já existe um modelo com essa referência nesta empresa."
         if "sku" in d or d == "core_produto_company_id_sku_key":
             return "Já existe um produto com esse código nesta empresa. Use outro código."
         if d.startswith(("fiscal_ncm", "fiscal_cest")):
@@ -850,6 +854,7 @@ APPS: list[dict] = [
     {"key": "catalogo", "name": "Catálogo", "href": "/produtos", "module": "mooduo_core",
      "prefixes": ("/produtos", "/catalogo"), "menus": [
          ("Produtos", "/produtos"), ("Cadastrar vários", "/produtos/lote"),
+         ("Modelos de moda", "/catalogo/modelos-moda?f=minha"),
          ("Tabelas", [("Categorias", "/catalogo/categorias"), ("Tipos de produto", "/catalogo/tipos-produto"),
                       ("NCM", "/catalogo/ncm"), ("CEST", "/catalogo/cest"),
                       ("Grupos de tributação", "/catalogo/grupos-tributacao"), ("Fabricantes", "/catalogo/fabricantes"),

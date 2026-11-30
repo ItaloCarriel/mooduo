@@ -1,6 +1,6 @@
 name: mooduo_catalogo
 display_name: "Cadastro de Produto"
-version: "0.2.0"
+version: "0.3.0"
 mooduo_api: ">=0.1,<1.0"
 license: "Proprietary"
 author: "Mooduo"
@@ -12,6 +12,7 @@ runtime: both
 depends: [mooduo_core, mooduo_sync, mooduo_settings, mooduo_financeiro]
 auto_install: false
 models:
+  - catalogo.modelo_moda
   - fiscal.ncm
   - fiscal.cest
   - fiscal.grupo_tributacao
@@ -31,13 +32,15 @@ models:
   - catalogo.produto_preco_filial
   - catalogo.produto_referencia_fornecedor
 multi_company:
-  transactional_models: []
+  transactional_models: [catalogo.modelo_moda]
   shared_models_allowed: [fiscal.ncm, fiscal.cest, fiscal.grupo_tributacao, catalogo.categoria, catalogo.fabricante,
                           catalogo.marca, catalogo.linha, catalogo.sublinha, catalogo.tipo_produto]
   company_field: company_id
 sync:
   contract_version: 1
   publish:
+    - catalogo.modelo_moda.criado@v1
+    - catalogo.modelo_moda.alterado@v1
     - fiscal.ncm.criado@v1
     - fiscal.ncm.alterado@v1
     - fiscal.cest.criado@v1
@@ -58,6 +61,7 @@ sync:
     - catalogo.tipo_produto.alterado@v1
     # as grades do produto vão dentro do evento core.produto.alterado (campos *_ids)
   conflict_policy:
+    catalogo.modelo_moda: cloud_wins_audited
     fiscal.ncm: cloud_wins_audited
     fiscal.cest: cloud_wins_audited
     fiscal.grupo_tributacao: cloud_wins_audited

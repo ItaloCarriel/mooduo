@@ -35,7 +35,7 @@
             <field name="categoria" />
             <field name="ativo" string="Ativo (aparece no caixa)" />
             <field name="company_id" widget="company_label" string="Pertence a" />
-            <field name="shared" widget="share_toggle" string="Todas as empresas" help="Ideal para itens vendidos em todas as lojas." />
+            <field name="shared" widget="share_toggle" invisible="modelo_moda_id" string="Todas as empresas" help="Ideal para itens vendidos em todas as lojas." />
           </group>
         </group>
         <notebook>
@@ -267,7 +267,7 @@
                 <field name="sublinha_id" />
               </group>
               <group name="classif_classes" string="Classes">
-                <field name="cor" />
+                <field name="cor" readonly="modelo_moda_id" />
                 <field name="classe_desconto" />
                 <field name="classe_comissao" />
               </group>
@@ -284,6 +284,10 @@
             </group>
           </page>
           <page name="grades" string="Grades">
+            <group name="variacao_moda" string="Variação de moda" invisible="not modelo_moda_id">
+              <field name="modelo_moda_id" readonly="1"/>
+              <field name="tamanho_moda" readonly="1"/>
+            </group>
             <group name="grades_semelhantes" string="Semelhantes (outros códigos de barras)" collapsible="1" collapsed="0">
               <field name="semelhantes_ids" widget="grid" nolabel="1">
                 <list>
@@ -875,6 +879,7 @@
         <field name="codigo_original"/>
         <field name="codigo_fornecedor"/>
         <field name="referencia_fornecedor"/>
+        <filter name="variacoes" string="Variações de moda" domain='[["modelo_moda_id","preenchido",null]]'/>
       </field>
     </data>
   </view>

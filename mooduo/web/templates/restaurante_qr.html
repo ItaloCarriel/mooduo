@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "_vazio.html" as vz %}
 {% block title %}QR das mesas{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="/static/restaurante.css?v=28">
@@ -19,7 +20,7 @@
       <small class="o-muted qr-url">{{ m.url }}</small>
     </figure>
     {% else %}
-    <p class="o-muted">Nenhuma mesa para imprimir.</p>
+    {{ vz.vazio('Nenhuma mesa para imprimir.', 'Cadastre as mesas no mapa do salão.', app='restaurante') }}
     {% endfor %}
   </div>
 </div>

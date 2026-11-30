@@ -97,7 +97,7 @@
 {% else %}
   <div class="o-nocontent">
     {{ app_icon_html }}
-    <p class="o-nocontent-title">{% if q or f or facets %}Nenhum {{ cfg.one }} encontrado{% if q %} para “{{ q }}”{% endif %}.{% else %}{{ cfg.empty_title }}{% endif %}</p>
+    <p class="o-nocontent-title">{% if q or f or facets %}{% set fem = cfg.female or (cfg.empty_title or '').startswith('Nenhuma') %}Nenhum{{ 'a' if fem }} {{ cfg.one }} encontrad{{ 'a' if fem else 'o' }}{% if q %} para “{{ q }}”{% endif %}.{% else %}{{ cfg.empty_title }}{% endif %}</p>
     <p>{% if q or f or facets %}Tente outra palavra ou remova os filtros da busca.{% else %}{{ cfg.empty_text }}{% endif %}</p>
     <a class="o-btn o-btn-primary o-btn-lg" href="{{ cfg.base }}/novo{% if f %}?filtro={{ f[0] }}{% endif %}">{{ cfg.new_label }}</a>
   </div>

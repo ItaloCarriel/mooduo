@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "_vazio.html" as vz %}
 {% block title %}SPED{% endblock %}
 {% block content %}
 <div class="o-control-panel">
@@ -44,7 +45,7 @@
 
   <h2>Últimas gerações</h2>
   {% if not historico %}
-  <p class="o-muted">Nenhuma geração ainda.</p>
+  {{ vz.vazio('Nenhuma geração ainda.', 'Cada arquivo gerado fica registrado aqui.', compacto=True) }}
   {% else %}
   <table class="o-list">
     <thead><tr><th>Arquivo</th><th>Período</th><th>Finalidade</th><th>Situação</th><th>TXT</th><th>Relatório</th></tr></thead>

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "_vazio.html" as vz %}
 {% block title %}Controle de caixa{% if rel %} · {{ rel.caixa }}{% endif %}{% endblock %}
 {% block head_extra %}{% include "_pdv_pwa.html" %}{% endblock %}
 {% block content %}
@@ -57,7 +58,7 @@
         </td>
       </tr>
     {% else %}
-      <tr><td colspan="5" class="o-muted">Nenhum caixa ativo. Cadastre em <a href="/pdv/caixas/novo">PDV › Cadastros › Caixas</a> e escolha o tipo.</td></tr>
+      {% call vz.linha(5, 'Nenhum caixa ativo.') %}Cadastre em <a href="/pdv/caixas/novo">PDV › Cadastros › Caixas</a> e escolha o tipo.{% endcall %}
     {% endfor %}
     </tbody>
   </table>
@@ -138,7 +139,7 @@
           </td>
         </tr>
       {% else %}
-        <tr><td colspan="6" class="o-muted">Nenhum título em aberto{% if q %} para "{{ q }}"{% endif %}.</td></tr>
+        {{ vz.linha(6, 'Nenhum título em aberto' ~ (' para “' ~ q ~ '”' if q else '') ~ '.', 'Tente outra palavra.' if q else '') }}
       {% endfor %}
       </tbody>
     </table>
@@ -178,7 +179,7 @@
     <h3>Previsto por forma</h3>
     <table class="o-list">
       <thead><tr><th>Forma</th><th class="num">Sistema</th></tr></thead>
-      <tbody>{% for l in rel.conferencia %}<tr><td>{{ l.forma }}</td><td class="num">{{ l.sistema|brl }}</td></tr>{% else %}<tr><td colspan="2" class="o-muted">Nada ainda.</td></tr>{% endfor %}</tbody>
+      <tbody>{% for l in rel.conferencia %}<tr><td>{{ l.forma }}</td><td class="num">{{ l.sistema|brl }}</td></tr>{% else %}{{ vz.linha(2, 'Nada ainda.') }}{% endfor %}</tbody>
     </table>
     <h3>Movimentos do turno</h3>
     {% include "_caixa_movimentos.html" %}

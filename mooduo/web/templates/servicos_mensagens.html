@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "_vazio.html" as vz %}
 {% block title %}Mensagens da {{ os.nome }}{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="/static/mensagens.css">
@@ -37,7 +38,7 @@
       </footer>
     </article>
     {% else %}
-    <p class="o-muted">Nenhuma mensagem ainda. Elas nascem quando {{ 'o atendimento' if pet else 'a OS' }} entra numa situação que avisa {{ 'o tutor' if pet else 'o cliente' }} e quando você pede a aprovação do orçamento.</p>
+    {% call vz.vazio('Nenhuma mensagem ainda.', compacto=True) %}Elas nascem quando {{ 'o atendimento' if pet else 'a OS' }} entra numa situação que avisa {{ 'o tutor' if pet else 'o cliente' }} e quando você pede a aprovação do orçamento.{% endcall %}
     {% endfor %}
   </div>
 

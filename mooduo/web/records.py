@@ -96,7 +96,7 @@ def _aux(base, title, one, plural, new_label, clean=None, empty_text="", female=
     return {"base": base, "title": title, "one": one, "plural": plural, "app": "catalogo",
             "new_title": f"Nov{art} {one}", "new_label": new_label,
             "empty_title": f"Nenhum{'a' if female else ''} {one} cadastrad{art} ainda.",
-            "empty_text": empty_text or f"Cadastre {'a' if female else 'o'} primeir{art} {one}.",
+            "empty_text": empty_text or f"Cadastre {'a' if female else 'o'} primeir{art} {one}.", "female": female,
             "archive_one": "some das buscas do cadastro de produto; os produtos que já usam continuam iguais.",
             "archive_many": "Os registros selecionados somem das buscas; os produtos que já usam continuam iguais.",
             "default_view": "list", "view_key": base.strip("/").replace("/", "_"), "clean": clean, "share_setting": None}

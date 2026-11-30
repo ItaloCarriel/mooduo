@@ -1,3 +1,4 @@
+{% import "_vazio.html" as vz %}
 <table class="o-list">
   <thead><tr><th>Quando</th><th>Movimento</th><th>Forma</th><th>Descrição</th><th>Operador</th><th class="num">Valor</th>{% if modo == 'sessao' %}<th></th>{% endif %}</tr></thead>
   <tbody>
@@ -16,7 +17,7 @@
         </form>{% endif %}</td>{% endif %}
     </tr>
   {% else %}
-    <tr><td colspan="7" class="o-muted">Nenhum movimento.</td></tr>
+    {{ vz.linha(7, 'Nenhum movimento.') }}
   {% endfor %}
   </tbody>
 </table>

@@ -176,6 +176,8 @@
         <filter name="empresa" string="Empresa" group_by="empresa"/>
         <filter name="nuvem" string="Situação na nuvem" group_by="nuvem"/>
       </group>
+      <separator/>
+      <filter name="meus" string="Minha carteira" domain='[["vendedor_id","=","$meu_parceiro"]]'/>
     </search>
   </view>
 </mooduo>

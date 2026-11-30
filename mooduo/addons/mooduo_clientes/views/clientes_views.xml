@@ -739,6 +739,10 @@
     <search string="Buscar classe…">
       <field name="nome"/>
       <filter name="ativas" string="Ativas" domain='[["inativo", "=", false]]'/>
+      <separator/>
+      <filter name="minha" string="Desta empresa" domain='[["company_id", "=", "$empresa"]]'/>
+      <filter name="compartilhados" string="Compartilhados" domain='[["company_id", "vazio", null]]'/>
+      <filter name="empresa" string="Empresa" group_by="empresa"/>
     </search>
   </view>
 
@@ -764,7 +768,12 @@
     </list>
   </view>
   <view id="mooduo_clientes.grupo_search" model="clientes.grupo" type="search" priority="10">
-    <search string="Buscar grupo…"><field name="descricao"/></search>
+    <search string="Buscar grupo…">
+      <field name="descricao"/>
+      <filter name="minha" string="Desta empresa" domain='[["company_id", "=", "$empresa"]]'/>
+      <filter name="compartilhados" string="Compartilhados" domain='[["company_id", "vazio", null]]'/>
+      <filter name="empresa" string="Empresa" group_by="empresa"/>
+    </search>
   </view>
 
   <view id="mooduo_clientes.classe_fiscal_form" model="clientes.classe_fiscal" type="form" priority="10">
@@ -789,7 +798,12 @@
     </list>
   </view>
   <view id="mooduo_clientes.classe_fiscal_search" model="clientes.classe_fiscal" type="search" priority="10">
-    <search string="Buscar classe fiscal…"><field name="nome"/></search>
+    <search string="Buscar classe fiscal…">
+      <field name="nome"/>
+      <filter name="minha" string="Desta empresa" domain='[["company_id", "=", "$empresa"]]'/>
+      <filter name="compartilhados" string="Compartilhados" domain='[["company_id", "vazio", null]]'/>
+      <filter name="empresa" string="Empresa" group_by="empresa"/>
+    </search>
   </view>
 
   <view id="mooduo_clientes.avulso_form" model="clientes.avulso" type="form" priority="10">
@@ -826,6 +840,9 @@
     <search string="Buscar avulso…">
       <field name="nome"/>
       <field name="documento" digits="1"/>
+      <filter name="contexto_cupom" string="Do cupom" domain='[["contexto","=","cupom"]]'/>
+      <filter name="contexto_posto" string="Do posto" domain='[["contexto","=","posto"]]'/>
+      <filter name="group_contexto" string="Origem" group_by="contexto"/>
     </search>
   </view>
   <view id="mooduo_clientes.empresa_form_parceiro" model="core.company" type="form" priority="22"

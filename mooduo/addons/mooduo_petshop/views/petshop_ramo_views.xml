@@ -100,6 +100,7 @@
       <filter name="pecas" position="attributes"><attribute name="string">Só produtos</attribute></filter>
       <filter name="group_funcionario" position="attributes"><attribute name="string">Profissional</attribute></filter>
       <filter name="group_cliente" position="attributes"><attribute name="string">Tutor</attribute></filter>
+      <filter name="meus" position="attributes"><attribute name="string">Meus atendimentos</attribute></filter>
     </data>
   </view>
 

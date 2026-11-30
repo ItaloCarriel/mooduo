@@ -320,6 +320,10 @@
       <filter name="group_entrada" string="Data de entrada" group_by="data_entrada"/>
       <filter name="group_situacao_data" string="Data da situação" group_by="data_situacao"/>
       <filter name="group_cliente" string="Cliente" group_by="parceiro_id"/>
+      <separator/>
+      <filter name="entrada_mes" string="Entrada este mês" domain='[["data_entrada",">=","$inicio_mes"]]'/>
+      <separator/>
+      <filter name="meus" string="Minhas OS" domain='[["funcionario_id","=","$meu_parceiro"]]'/>
     </search>
   </view>
 
@@ -445,6 +449,7 @@
       <field name="nome"/>
       <field name="codigo"/>
       <filter name="arquivados" string="Inativos" domain='[["ativo","=",false]]'/>
+      <filter name="group_tipo_ativo_id" string="Tipo de ativo" group_by="tipo_ativo_id"/>
     </search>
   </view>
 
@@ -615,6 +620,16 @@
         <filter name="por_tecnico" string="Técnico" group_by="tecnico_id"/>
         <filter name="por_estado" string="Situação" group_by="estado"/>
       </group>
+      <separator/>
+      <filter name="concluido" string="Concluídos" domain='[["estado","=","concluido"]]'/>
+      <filter name="faltou" string="Faltas" domain='[["estado","=","faltou"]]'/>
+      <filter name="cancelado" string="Cancelados" domain='[["estado","=","cancelado"]]'/>
+      <separator/>
+      <filter name="hoje" string="De hoje" domain='[["inicio",">=","$hoje"],["inicio","&lt;","$amanha"]]'/>
+      <filter name="este_mes" string="Este mês" domain='[["inicio",">=","$inicio_mes"]]'/>
+      <filter name="mes_passado" string="Mês passado" domain='[["inicio",">=","$inicio_mes_passado"],["inicio","&lt;","$inicio_mes"]]'/>
+      <separator/>
+      <filter name="meus" string="Meus agendamentos" domain='[["tecnico_id","=","$meu_parceiro"]]'/>
     </search>
   </view>
 
@@ -652,6 +667,12 @@
         <filter name="por_tecnico" string="Técnico" group_by="tecnico_id"/>
         <filter name="por_ordem" string="OS" group_by="ordem_id"/>
       </group>
+      <separator/>
+      <filter name="hoje" string="De hoje" domain='[["inicio",">=","$hoje"],["inicio","&lt;","$amanha"]]'/>
+      <filter name="este_mes" string="Este mês" domain='[["inicio",">=","$inicio_mes"]]'/>
+      <filter name="mes_passado" string="Mês passado" domain='[["inicio",">=","$inicio_mes_passado"],["inicio","&lt;","$inicio_mes"]]'/>
+      <separator/>
+      <filter name="meus" string="Meus apontamentos" domain='[["tecnico_id","=","$meu_parceiro"]]'/>
     </search>
   </view>
 
@@ -681,6 +702,7 @@
       <filter name="tecnicos" string="Técnicos" domain='[["papel","=","tecnico"]]'/>
       <filter name="gerentes" string="Gerentes" domain='[["papel","=","gerente"]]'/>
       <filter name="arquivados" string="Inativos" domain='[["ativo","=",false]]'/>
+      <filter name="group_papel" string="Papel" group_by="papel"/>
     </search>
   </view>
 
@@ -735,6 +757,8 @@
       <field name="codigo"/>
       <filter name="aberta" string="Abertas" domain='[["fase","=","aberta"]]'/>
       <filter name="arquivados" string="Inativas" domain='[["ativo","=",false]]'/>
+      <filter name="group_fase" string="Fase" group_by="fase"/>
+      <filter name="group_tipo_id" string="Tipo de atendimento" group_by="tipo_id"/>
     </search>
   </view>
 
@@ -803,6 +827,9 @@
       <field name="marca_id"/>
       <field name="fabricante_id"/>
       <filter name="arquivados" string="Inativos" domain='[["ativo","=",false]]'/>
+      <filter name="group_fabricante_id" string="Fabricante" group_by="fabricante_id"/>
+      <filter name="group_marca_id" string="Marca" group_by="marca_id"/>
+      <filter name="group_cliente_id" string="Cliente" group_by="cliente_id"/>
     </search>
   </view>
 
@@ -851,6 +878,7 @@
       <field name="placa"/>
       <field name="modelo"/>
       <filter name="arquivados" string="Inativos" domain='[["ativo","=",false]]'/>
+      <filter name="group_cliente_id" string="Cliente" group_by="cliente_id"/>
     </search>
   </view>
 
@@ -906,8 +934,12 @@
     </sheet></form>
   </view>
   <view id="mooduo_service.vmarca_search" model="svc.veiculo_marca" type="search" priority="10">
-    <search string="Buscar marca…"><field name="nome"/><field name="fabricante_id"/>
-      <filter name="arquivados" string="Inativas" domain='[["ativo","=",false]]'/></search>
+    <search string="Buscar marca…">
+      <field name="nome"/>
+      <field name="fabricante_id"/>
+      <filter name="arquivados" string="Inativas" domain='[["ativo","=",false]]'/>
+      <filter name="group_fabricante_id" string="Fabricante" group_by="fabricante_id"/>
+    </search>
   </view>
 
   <view id="mooduo_service.vmodelo_list" model="svc.veiculo_modelo" type="list" priority="10">
@@ -920,7 +952,13 @@
     </sheet></form>
   </view>
   <view id="mooduo_service.vmodelo_search" model="svc.veiculo_modelo" type="search" priority="10">
-    <search string="Buscar modelo…"><field name="nome"/><field name="marca_id"/><field name="fabricante_id"/>
-      <filter name="arquivados" string="Inativos" domain='[["ativo","=",false]]'/></search>
+    <search string="Buscar modelo…">
+      <field name="nome"/>
+      <field name="marca_id"/>
+      <field name="fabricante_id"/>
+      <filter name="arquivados" string="Inativos" domain='[["ativo","=",false]]'/>
+      <filter name="group_marca_id" string="Marca" group_by="marca_id"/>
+      <filter name="group_fabricante_id" string="Fabricante" group_by="fabricante_id"/>
+    </search>
   </view>
 </mooduo>

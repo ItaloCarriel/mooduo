@@ -539,6 +539,9 @@
     <search string="Buscar…">
       <field name="codigo"/>
       <field name="descricao"/>
+      <filter name="minha" string="Desta empresa" domain='[["company_id", "=", "$empresa"]]'/>
+      <filter name="compartilhados" string="Compartilhados" domain='[["company_id", "vazio", null]]'/>
+      <filter name="empresa" string="Empresa" group_by="empresa"/>
     </search>
   </view>
 
@@ -624,6 +627,11 @@
       <field name="codigo"/>
       <field name="descricao"/>
       <field name="segmento"/>
+      <filter name="minha" string="Desta empresa" domain='[["company_id", "=", "$empresa"]]'/>
+      <filter name="compartilhados" string="Compartilhados" domain='[["company_id", "vazio", null]]'/>
+      <filter name="empresa" string="Empresa" group_by="empresa"/>
+      <filter name="group_ncm_id" string="NCM" group_by="ncm_id"/>
+      <filter name="group_segmento" string="Segmento" group_by="segmento"/>
     </search>
   </view>
 
@@ -807,6 +815,9 @@
     <search string="Buscar…">
       <field name="nome"/>
       <field name="cnpj"/>
+      <filter name="minha" string="Desta empresa" domain='[["company_id", "=", "$empresa"]]'/>
+      <filter name="compartilhados" string="Compartilhados" domain='[["company_id", "vazio", null]]'/>
+      <filter name="empresa" string="Empresa" group_by="empresa"/>
     </search>
   </view>
 
@@ -909,6 +920,9 @@
   <view id="mooduo_catalogo.categoria_search" model="catalogo.categoria" type="search" priority="10">
     <search string="Buscar…">
       <field name="nome"/>
+      <filter name="minha" string="Desta empresa" domain='[["company_id", "=", "$empresa"]]'/>
+      <filter name="compartilhados" string="Compartilhados" domain='[["company_id", "vazio", null]]'/>
+      <filter name="empresa" string="Empresa" group_by="empresa"/>
     </search>
   </view>
 
@@ -943,6 +957,10 @@
   <view id="mooduo_catalogo.marca_search" model="catalogo.marca" type="search" priority="10">
     <search string="Buscar…">
       <field name="nome"/>
+      <filter name="minha" string="Desta empresa" domain='[["company_id", "=", "$empresa"]]'/>
+      <filter name="compartilhados" string="Compartilhados" domain='[["company_id", "vazio", null]]'/>
+      <filter name="empresa" string="Empresa" group_by="empresa"/>
+      <filter name="group_fabricante_id" string="Fabricante" group_by="fabricante_id"/>
     </search>
   </view>
 
@@ -971,6 +989,9 @@
   <view id="mooduo_catalogo.linha_search" model="catalogo.linha" type="search" priority="10">
     <search string="Buscar…">
       <field name="nome"/>
+      <filter name="minha" string="Desta empresa" domain='[["company_id", "=", "$empresa"]]'/>
+      <filter name="compartilhados" string="Compartilhados" domain='[["company_id", "vazio", null]]'/>
+      <filter name="empresa" string="Empresa" group_by="empresa"/>
     </search>
   </view>
 
@@ -1005,6 +1026,10 @@
   <view id="mooduo_catalogo.sublinha_search" model="catalogo.sublinha" type="search" priority="10">
     <search string="Buscar…">
       <field name="nome"/>
+      <filter name="minha" string="Desta empresa" domain='[["company_id", "=", "$empresa"]]'/>
+      <filter name="compartilhados" string="Compartilhados" domain='[["company_id", "vazio", null]]'/>
+      <filter name="empresa" string="Empresa" group_by="empresa"/>
+      <filter name="group_linha_id" string="Linha" group_by="linha_id"/>
     </search>
   </view>
 
@@ -1050,6 +1075,9 @@
     <search string="Buscar…">
       <field name="nome"/>
       <field name="codigo"/>
+      <filter name="minha" string="Desta empresa" domain='[["company_id", "=", "$empresa"]]'/>
+      <filter name="compartilhados" string="Compartilhados" domain='[["company_id", "vazio", null]]'/>
+      <filter name="empresa" string="Empresa" group_by="empresa"/>
     </search>
   </view>
 </mooduo>

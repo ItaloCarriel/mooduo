@@ -45,6 +45,7 @@
       <field name="nome"/>
       <field name="prefixo_inicial"/>
       <filter name="minha" string="Desta empresa" domain='[["company_id", "=", "$empresa"]]'/>
+      <filter name="group_grupo_pai_id" string="Grupo pai" group_by="grupo_pai_id"/>
     </search>
   </view>
 

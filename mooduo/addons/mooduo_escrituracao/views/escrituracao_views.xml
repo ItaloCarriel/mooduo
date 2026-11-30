@@ -35,7 +35,7 @@
       <field name="dt_ini"/>
       <field name="dt_fin"/>
       <field name="finalidade"/>
-      <field name="status"/>
+      <field name="status" widget="badge"/>
       <field name="criado_em"/>
     </list>
   </view>

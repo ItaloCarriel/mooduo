@@ -457,7 +457,9 @@ def envios(request: Request):
     with env_of(ctx) as env:
         site = site_da_empresa(env)
         linhas = list(env["site.envio"].search(Filter.eq("site_id", site.id), order="criado_em desc", limit=100)) if site else []
-    return render(request, "site_envios.html", ctx, envios=linhas)
+        ids = list({e.parceiro_id for e in linhas if e.parceiro_id})
+        clientes = {p.id: p.nome for p in env["core.parceiro"].browse(ids)} if ids else {}
+    return render(request, "site_envios.html", ctx, envios=linhas, clientes=clientes)
 
 
 @router.get("/s/{chave}/midia/{mid}")

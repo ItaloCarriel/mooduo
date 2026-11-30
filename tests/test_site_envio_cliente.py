@@ -47,11 +47,11 @@ def test_mensagem_com_email_cria_cliente_e_a_segunda_reaproveita(make_env, site_
         site = site_da_empresa(env)
         e1 = registrar_envio(env, site, site_c["bloco"], f"Visitante {marca}", email.upper(), "Oi", "1.1.1.1")
         assert e1.parceiro_id, "a mensagem com e-mail vira cliente"
-        cli = env["core.parceiro"].browse([e1.parceiro_id.id])
+        cli = env["core.parceiro"].browse([e1.parceiro_id])
         assert cli.email == email and cli.nome == f"Visitante {marca}"
         e2 = registrar_envio(env, site, site_c["bloco"], f"Outro nome {marca}", email, "De novo", "1.1.1.2",
                              telefone="(92) 98888-7777")
-        assert e2.parceiro_id.id == cli.id, "mesmo e-mail: não duplica o cliente"
+        assert e2.parceiro_id == cli.id, "mesmo e-mail: não duplica o cliente"
         cli = env["core.parceiro"].browse([cli.id])
         assert cli.nome == f"Visitante {marca}", "nunca troca dado que já existe"
         assert cli.telefone == "92988887777", "completa o que estava vazio"
@@ -64,7 +64,7 @@ def test_telefone_acha_cliente_existente_com_ou_sem_ddi(make_env, site_c):
         site = site_da_empresa(env)
         envio = registrar_envio(env, site, site_c["bloco"], f"Novo {marca}", "", "Quero agendar", "1.1.1.3",
                                 telefone="9233334444")
-        assert envio.parceiro_id.id == antigo.id
+        assert envio.parceiro_id == antigo.id
         assert env["core.parceiro"].search_count(Filter.ilike("nome", f"%{marca}%")) == 1
 
 
@@ -114,7 +114,7 @@ def test_envio_publico_liga_cliente_e_tela_de_mensagens_mostra(make_env):
             with make_env("A") as env:
                 envio = env["site.envio"].search(Filter.eq("nome", f"Pelo site {marca}"), limit=1)
                 assert envio and envio.parceiro_id
-                cli_id = envio.parceiro_id.id
+                cli_id = envio.parceiro_id
                 assert env["core.parceiro"].browse([cli_id]).telefone == "92977771234"
             c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
             r = c.get("/site/envios")

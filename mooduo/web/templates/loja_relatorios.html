@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% import "_vazio.html" as vz %}
+{% block title %}Relatórios da loja{% endblock %}
+{% block content %}
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Loja de roupas', '/loja-roupas/modelos'), ('Relatórios', None)]) }}</div>
+  <div class="o-cp-center"></div>
+  <div class="o-cp-right"><a class="o-btn o-btn-secondary" href="{{ estoque_url }}">Estoque{% if alertas %} <span class="o-count">{{ alertas }}</span>{% endif %}</a></div>
+</div>
+
+<div class="o-content">
+  <form class="o-grid" method="get" action="{{ base }}" data-filtros-relatorio>
+    <div class="o-inner-group">
+      <div class="o-field">
+        <label class="o-label" for="r-inicio">De</label>
+        <div class="o-field-widget"><input class="o-input" id="r-inicio" name="inicio" type="date" value="{{ doc.inicio.isoformat() }}"></div>
+      </div>
+      <div class="o-field">
+        <label class="o-label" for="r-fim">Até</label>
+        <div class="o-field-widget"><input class="o-input" id="r-fim" name="fim" type="date" value="{{ doc.fim.isoformat() }}"></div>
+      </div>
+    </div>
+    <div class="o-inner-group">
+      <div class="o-field">
+        <label class="o-label" for="r-modelo">Modelo</label>
+        <div class="o-field-widget"><select class="o-input" id="r-modelo" name="modelo">
+          <option value="">Todos os modelos</option>
+          {% for m in modelos %}<option value="{{ m.id }}"{% if modelo == m.id|string %} selected{% endif %}>{{ m.nome }}</option>{% endfor %}
+        </select></div>
+      </div>
+      <div class="o-field"><div class="o-field-widget"><button class="o-btn o-btn-primary" type="submit">Aplicar</button></div></div>
+    </div>
+  </form>
+
+  <p class="o-intro" data-cabecalho-relatorio>
+    <b data-empresa>{{ doc.empresa }}</b> · período de <b data-periodo>{{ doc.inicio|dt }} a {{ doc.fim|dt }}</b>{% if modelo %} · modelo filtrado{% endif %}.
+    Faturas de venda pela data; canceladas e estornadas não entram.
+  </p>
+
+  <h2>Vendas por período</h2>
+  <div class="o-inner-group" data-totais>
+    <p>Total vendido: <b data-total-vendido>{{ doc.total_valor|brl }}</b> · Peças: <b data-total-pecas>{{ '%g'|format(doc.total_quantidade|float) }}</b> · Vendas: <b>{{ doc.vendas }}</b> · Variações vendidas: <b>{{ doc.linhas|length }}</b></p>
+  </div>
+
+  <h2>Curva ABC por variação</h2>
+  <p class="o-intro">Variações do maior valor vendido para o menor, com o percentual acumulado. A: até 80% do valor; B: até 95%; C: o resto. Calculada para o período; o "ABC do cadastro" é a classificação manual do produto e não muda aqui.</p>
+  <p>{% for c in 'ABC' %}<span class="o-badge {{ 'o-badge-ok' if c == 'A' else ('o-badge-wait' if c == 'B' else '') }}">{{ c }}</span> {{ doc.por_classe[c].variacoes }} variação(ões), {{ doc.por_classe[c].valor|brl }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+{% if doc.linhas %}
+  <table class="o-list" data-curva-abc>
+    <thead><tr>
+      <th>Classe</th><th>SKU</th><th>Modelo</th><th>Cor</th><th>Tamanho</th><th class="num">Quantidade</th>
+      <th class="num">Valor vendido</th><th class="num">% do total</th><th class="num">% acumulado</th><th>ABC do cadastro</th>
+    </tr></thead>
+    <tbody>
+    {% for r in doc.linhas %}
+      <tr data-sku="{{ r.sku }}" data-classe="{{ r.classe }}">
+        <td data-label="Classe"><span class="o-badge {{ 'o-badge-ok' if r.classe == 'A' else ('o-badge-wait' if r.classe == 'B' else '') }}">{{ r.classe }}</span></td>
+        <td data-label="SKU"><a class="o-row-link mono" href="{{ variacoes_url }}/{{ r.variacao_id }}">{{ r.sku }}</a></td>
+        <td data-label="Modelo">{{ r.modelo }}</td>
+        <td data-label="Cor">{{ r.cor }}</td>
+        <td data-label="Tamanho">{{ r.tamanho }}</td>
+        <td class="num" data-label="Quantidade">{{ '%g'|format(r.quantidade|float) }}</td>
+        <td class="num" data-label="Valor vendido">{{ r.valor|brl }}</td>
+        <td class="num" data-label="% do total">{{ '%.2f'|format(r.percentual|float) }}%</td>
+        <td class="num" data-label="% acumulado">{{ '%.2f'|format(r.acumulado|float) }}%</td>
+        <td data-label="ABC do cadastro">{{ r.abc_cadastro or '—' }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+    <tfoot><tr>
+      <td colspan="5"><b>Total</b></td>
+      <td class="num"><b>{{ '%g'|format(doc.total_quantidade|float) }}</b></td>
+      <td class="num"><b>{{ doc.total_valor|brl }}</b></td><td class="num">100,00%</td><td></td><td></td>
+    </tr></tfoot>
+  </table>
+{% else %}
+  {{ vz.vazio('Nenhuma variação vendida neste período.',
+              'Mude o período ou o modelo. As vendas do caixa entram aqui assim que a fatura é lançada.', compacto=True) }}
+{% endif %}
+
+  <h2>Estoque</h2>
+  <p>Saldo e estoque mínimo por variação ficam no painel de estoque{% if alertas %}: <b>{{ alertas }} variação(ões)</b> no mínimo ou abaixo{% endif %}. <a href="{{ estoque_url }}" data-link-estoque>Abrir o painel de estoque</a>.</p>
+</div>
+{% endblock %}

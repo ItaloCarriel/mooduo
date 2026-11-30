@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% import "_vazio.html" as vz %}
+{% block title %}Compras de {{ hist.cliente.nome }}{% endblock %}
+{% block content %}
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Loja de roupas', '/loja-roupas/modelos'), ('Clientes', clientes_url), (hist.cliente.nome, None)]) }}</div>
+  <div class="o-cp-center"></div>
+  <div class="o-cp-right"></div>
+</div>
+
+<div class="o-content">
+  <p class="o-intro">
+    Compras de <b>{{ hist.cliente.nome }}</b>{% if hist.cliente.cpf_cnpj %} ({{ hist.cliente.cpf_cnpj }}){% endif %}
+    em <b data-empresa>{{ empresa }}</b>: {{ hist.vendas|length }} venda(s), {{ '%g'|format(hist.quantidade|float) }} peça(s),
+    total <b data-total-cliente>{{ hist.total|brl }}</b>. Vendas canceladas ou estornadas não entram.
+  </p>
+{% if hist.vendas %}
+  <table class="o-list" data-historico>
+    <thead><tr>
+      <th>Data</th><th>Número</th><th>Item</th><th>Modelo</th><th>Cor</th><th>Tamanho</th>
+      <th class="num">Quantidade</th><th class="num">Valor unitário</th><th class="num">Valor</th>
+    </tr></thead>
+    <tbody>
+    {% for v in hist.vendas %}
+      {% for i in v.itens %}
+      <tr data-venda="{{ v.numero }}">
+        <td data-label="Data">{% if loop.first %}{{ v.data|dt }}{% endif %}</td>
+        <td data-label="Número">{% if loop.first %}<span class="mono">{{ v.numero }}</span>{% endif %}</td>
+        <td data-label="Item">{% if i.variacao_id %}<a class="o-row-link mono" href="{{ variacoes_url }}/{{ i.variacao_id }}">{{ i.sku }}</a>{% else %}{{ i.descricao or i.sku or '—' }}{% endif %}</td>
+        <td data-label="Modelo">{{ i.modelo or '—' }}</td>
+        <td data-label="Cor">{{ i.cor or '—' }}</td>
+        <td data-label="Tamanho">{{ i.tamanho or '—' }}</td>
+        <td class="num" data-label="Quantidade">{{ '%g'|format(i.quantidade|float) }}</td>
+        <td class="num" data-label="Valor unitário">{{ i.preco_unitario|brl }}</td>
+        <td class="num" data-label="Valor">{{ i.total|brl }}</td>
+      </tr>
+      {% else %}
+      <tr data-venda="{{ v.numero }}">
+        <td data-label="Data">{{ v.data|dt }}</td><td data-label="Número"><span class="mono">{{ v.numero }}</span></td>
+        <td colspan="7">Sem itens de produto.</td>
+      </tr>
+      {% endfor %}
+      <tr class="o-list-subtotal">
+        <td colspan="6"><b>Total da venda {{ v.numero }}</b></td>
+        <td class="num">{{ '%g'|format(v.quantidade|float) }}</td><td></td>
+        <td class="num"><b>{{ v.total|brl }}</b></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+    <tfoot><tr>
+      <td colspan="6"><b>Total do cliente</b></td>
+      <td class="num"><b>{{ '%g'|format(hist.quantidade|float) }}</b></td><td></td>
+      <td class="num"><b>{{ hist.total|brl }}</b></td>
+    </tr></tfoot>
+  </table>
+{% else %}
+  {{ vz.vazio('Nenhuma compra deste cliente nesta empresa.',
+              'As vendas canceladas ou estornadas e as de outras empresas não aparecem.',
+              app='loja_roupas', url=clientes_url, botao='Voltar aos clientes') }}
+{% endif %}
+</div>
+{% endblock %}

@@ -467,6 +467,21 @@ def _restringir_apps(conn, user_id, apps: list[dict]) -> list[dict]:
     return saida
 
 
+def _restringir_vendas_da_loja(conn, user_id, apps: list[dict]) -> None:
+    """Loja de roupas: Clientes e Relatórios (vendas) somem do menu de quem só tem o papel Estoquista."""
+    i = next((n for n, a in enumerate(apps) if a["key"] == "loja_roupas"), None)
+    if i is None:
+        return
+    import types
+
+    from ..addons.mooduo_loja_roupas.acesso import pode_ver_vendas
+    from ..orm.acesso import Acesso
+
+    if not pode_ver_vendas(Acesso(types.SimpleNamespace(conn=conn, user_id=user_id))):
+        fora = ("/loja-roupas/clientes", "/loja-roupas/relatorios")
+        apps[i] = {**apps[i], "menus": [m for m in apps[i].get("menus", []) if m[1] not in fora]}   # cópia: APPS é global
+
+
 def render(request: Request, name: str, ctx: dict | None, **kw):
     toast = request.session.pop("toast", None)
     data = {"request": request, "ctx": ctx, "toast": toast, **kw}
@@ -489,6 +504,7 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
                 # pet shop: o tile Serviços (oficina) não aparece; o módulo continua existindo por trás do pet shop
                 data["apps"] = [x for x in data["apps"] if x["key"] != "servicos"]
             data["apps"] = _restringir_apps(conn, ctx["user"]["id"], data["apps"])
+            _restringir_vendas_da_loja(conn, ctx["user"]["id"], data["apps"])
         if company_setting(ctx, "entrada.habilitar_conferencia") is False:
             for a in data["apps"]:
                 if a["key"] == "entrada":
@@ -1036,6 +1052,11 @@ APPS: list[dict] = [
                             ("Regras contábeis", "/financeiro/regras-contabeis")])]},
     {"key": "site", "name": "Site", "href": "/site", "module": "mooduo_website",
      "prefixes": ("/site", "/s"), "menus": [("Meu site", "/site"), ("Mensagens", "/site/envios")]},
+    # Loja de roupas: ligada por empresa pelo ramo "Varejo › Loja de roupas" (mooduo_core/segmentos.py).
+    {"key": "loja_roupas", "name": "Loja de roupas", "href": "/loja-roupas/modelos", "module": "mooduo_loja_roupas",
+     "prefixes": ("/loja-roupas",), "menus": [("Modelos", "/loja-roupas/modelos"), ("Variações", "/loja-roupas/variacoes"),
+                                              ("Estoque", "/loja-roupas/estoque"), ("Clientes", "/loja-roupas/clientes"),
+                                              ("Relatórios", "/loja-roupas/relatorios")]},
     {"key": "apps", "name": "Apps", "href": "/modulos", "module": "mooduo_core",
      "prefixes": ("/modulos",), "menus": [("Módulos", "/modulos"), ("Técnico", "/configuracoes/tecnico/modelos")]},
     # Como Definições do Odoo: poucos itens na barra; o resto abre em lista sob o item.
@@ -1867,6 +1888,7 @@ ROTAS_SOB_DEMANDA = {
     "mooduo_estoque": ["estoque_web"],
     "mooduo_petshop": ["petshop_web"],                       # telas de pacotes: as genéricas (records); o guarda vale pelo prefixo /petshop
     "mooduo_website": ["site_web"],
+    "mooduo_loja_roupas": ["loja_web"],                     # guarda de instalação; a da empresa é o ramo (guarda_modulos)
 }
 _rotas_carregadas: set[str] = set()
 _modulos_ativos: set[str] | None = None            # None: sem banco para consultar, tudo vale (ferramentas, documentação)

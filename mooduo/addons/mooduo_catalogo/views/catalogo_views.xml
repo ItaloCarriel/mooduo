@@ -40,26 +40,14 @@
         </group>
         <notebook>
           <page name="preco" string="Preços">
+            <!-- Padrão de formulário (docs/ui/PADRAO_FORMS.md): aberto só o que a loja usa (atacado e custo);
+                 os blocos recolhidos abrem sozinhos quando o produto já tem algum valor neles. -->
             <group name="preco_main">
-              <group name="preco_precos" string="Outros preços">
+              <group name="preco_margens" string="Atacado">
                 <field name="preco_atacado" />
-                <field name="preco_prazo" />
-                <field name="preco_caixa" />
-                <field name="preco_revendedor" />
-                <field name="desconto_avista_percentual" />
-              </group>
-              <group name="preco_margens" string="Margens">
                 <field name="margem_atacado" />
-                <field name="margem_revenda" />
                 <field name="percentual_atacado" />
                 <field name="quantidade_minima_atacado" />
-              </group>
-            </group>
-            <group name="preco_custo">
-              <group name="preco_compra" string="Compra">
-                <field name="custo_medio_compra" />
-                <field name="valor_compra_anterior" />
-                <field name="icms_st_compra_valor" />
               </group>
               <group name="preco_custos" string="Custo calculado">
                 <field name="custo_varejo" />
@@ -69,8 +57,8 @@
                 </div>
               </group>
             </group>
-            <group name="preco_promo">
-              <group name="preco_promocao" string="Promoção">
+            <group name="preco_promo" string="Promoção" collapsible="1" collapsed="1">
+              <group name="preco_promocao">
                 <field name="em_promocao" />
                 <field name="preco_promocao" />
                 <field name="percentual_promocao" />
@@ -79,6 +67,22 @@
               </group>
               <group name="preco_promocao_info" invisible="not id">
                 <field name="promocao_vigente" />
+              </group>
+            </group>
+            <group name="preco_outros" string="Outros preços" collapsible="1" collapsed="1">
+              <group name="preco_precos">
+                <field name="preco_prazo" />
+                <field name="preco_caixa" />
+                <field name="preco_revendedor" />
+                <field name="margem_revenda" />
+                <field name="desconto_avista_percentual" />
+              </group>
+            </group>
+            <group name="preco_custo" string="Histórico de compra" collapsible="1" collapsed="1">
+              <group name="preco_compra">
+                <field name="custo_medio_compra" />
+                <field name="valor_compra_anterior" />
+                <field name="icms_st_compra_valor" />
               </group>
             </group>
             <group name="preco_percentuais" string="Percentuais de custo" collapsible="1" collapsed="1">
@@ -125,7 +129,7 @@
                 <field name="icms_fecoep_percentual" />
               </group>
             </group>
-            <group name="trib_icms_reducao" string="Redução da base de cálculo do ICMS (CST 20)">
+            <group name="trib_icms_reducao" string="Redução da base de cálculo do ICMS (CST 20)" collapsible="1" collapsed="1">
               <group name="trib_icms_reducao_a">
                 <field name="icms_reducao_base_percentual" />
                 <field name="icms_reducao_base_fundamento" />
@@ -134,7 +138,7 @@
                 <field name="icms_reducao_base_condicao" />
               </group>
             </group>
-            <group name="trib_reforma" string="Reforma tributária (IBS/CBS e Imposto Seletivo)" collapsible="1" collapsed="0">
+            <group name="trib_reforma" string="Reforma tributária (IBS/CBS e Imposto Seletivo)" collapsible="1" collapsed="1">
               <group name="trib_reforma_a" string="Vem do grupo de tributação">
                 <field name="ibs_cbs_cst" />
                 <field name="ibs_cbs_classe_tributaria" />
@@ -204,7 +208,7 @@
                 </list>
               </field>
             </group>
-            <group name="trib_combustivel" string="Monofásico e combustível" collapsible="1" collapsed="1">
+            <group name="trib_combustivel" string="Monofásico e combustível" collapsible="1" collapsed="1" invisible="not combustivel">
               <group name="trib_comb_a">
                 <field name="combustivel_ad_rem_icms_retido" />
                 <field name="biodiesel_percentual" />
@@ -358,8 +362,8 @@
             </group>
             <group name="op_paf" string="Caixa (PAF) e curva ABC" collapsible="1" collapsed="1">
               <group name="op_paf_a">
-                <field name="ippt" />
-                <field name="iat" />
+                <field name="ippt" groups="base.group_no_one" />
+                <field name="iat" groups="base.group_no_one" />
                 <field name="situacao_abc" />
               </group>
             </group>
@@ -374,7 +378,7 @@
               </field>
             </group>
           </page>
-          <page name="outros" string="Outros">
+          <page name="outros" string="Outras informações">
             <group name="cadastro_obs" string="Observação" collapsible="1" collapsed="0">
               <group name="cadastro_obs_a">
                 <field name="observacao" nolabel="1" />
@@ -416,7 +420,7 @@
                 <field name="preco_alterado_em" />
               </group>
               <group name="ro_estoque" string="Datas">
-                <field name="estoque_importado_em" />
+                <field name="estoque_importado_em" groups="base.group_no_one" />
                 <field name="inativo_desde" invisible="not inativo" readonly="1" />
               </group>
             </group>
@@ -535,6 +539,9 @@
     <search string="Buscar…">
       <field name="codigo"/>
       <field name="descricao"/>
+      <filter name="minha" string="Desta empresa" domain='[["company_id", "=", "$empresa"]]'/>
+      <filter name="compartilhados" string="Compartilhados" domain='[["company_id", "vazio", null]]'/>
+      <filter name="empresa" string="Empresa" group_by="empresa"/>
     </search>
   </view>
 
@@ -620,6 +627,11 @@
       <field name="codigo"/>
       <field name="descricao"/>
       <field name="segmento"/>
+      <filter name="minha" string="Desta empresa" domain='[["company_id", "=", "$empresa"]]'/>
+      <filter name="compartilhados" string="Compartilhados" domain='[["company_id", "vazio", null]]'/>
+      <filter name="empresa" string="Empresa" group_by="empresa"/>
+      <filter name="group_ncm_id" string="NCM" group_by="ncm_id"/>
+      <filter name="group_segmento" string="Segmento" group_by="segmento"/>
     </search>
   </view>
 
@@ -642,7 +654,7 @@
           <h1><field name="nome" string="Nome do grupo" placeholder="ex.: Ração — PIS/COFINS monofásico" required="1"/></h1>
         </div>
         <group name="main">
-          <group name="geral"><field name="uf" placeholder="RO, AC… (em branco: qualquer estado)"/><field name="regime"/><field name="padrao"/></group>
+          <group name="geral" string="Onde vale"><field name="uf" placeholder="RO, AC… (em branco: qualquer estado)"/><field name="regime"/><field name="padrao"/></group>
         </group>
         <notebook>
           <page name="entrada" string="Tributação de entrada">
@@ -670,12 +682,6 @@
               <group name="saida_a" string="Venda">
                 <field name="origem_mercadoria"/>
                 <field name="cfop_saida" class="mono"/>
-                <field name="pis_cst_saida"/>
-                <field name="cofins_cst_saida"/>
-                <field name="pis_percentual_saida"/>
-                <field name="cofins_percentual_saida"/>
-                <field name="ipi_cst_saida"/>
-                <field name="ipi_tipo_aliquota_saida"/>
               </group>
               <group name="saida_b" string="ICMS">
                 <field name="icms_aliquota"/>
@@ -683,6 +689,16 @@
                 <field name="classificacao_fiscal"/>
                 <field name="icms_aliquota_credito"/>
                 <field name="icms_fecoep_percentual"/>
+              </group>
+              <group name="saida_pis" string="PIS e COFINS">
+                <field name="pis_cst_saida"/>
+                <field name="cofins_cst_saida"/>
+                <field name="pis_percentual_saida"/>
+                <field name="cofins_percentual_saida"/>
+              </group>
+              <group name="saida_ipi" string="IPI">
+                <field name="ipi_cst_saida"/>
+                <field name="ipi_tipo_aliquota_saida"/>
               </group>
             </group>
           </page>
@@ -741,18 +757,18 @@
               </group>
             </group>
           </page>
+          <page name="outros" string="Outras informações">
+            <group name="empresa_box">
+              <group name="empresa" string="Empresa">
+                <field name="company_id" widget="company_label" string="Pertence a"/>
+                <field name="shared" widget="share_toggle" string="Vale para todas as empresas do grupo"/>
+              </group>
+            </group>
+            <group name="obs" string="Observação">
+              <field name="observacao" nolabel="1"/>
+            </group>
+          </page>
         </notebook>
-        <group name="obs" string="Observação" collapsible="1" collapsed="1">
-          <group name="obs_a">
-            <field name="observacao" nolabel="1"/>
-          </group>
-        </group>
-        <group name="empresa_box">
-          <group name="empresa" string="Empresa">
-            <field name="company_id" widget="company_label" string="Pertence a"/>
-            <field name="shared" widget="share_toggle" string="Vale para todas as empresas do grupo"/>
-          </group>
-        </group>
       </sheet>
     </form>
   </view>
@@ -760,6 +776,14 @@
     <search string="Buscar…">
       <field name="nome"/>
       <field name="ibs_cbs_classe_tributaria"/>
+      <filter name="padrao" string="Padrão" domain='[["padrao", "=", true]]'/>
+      <separator/>
+      <filter name="simples" string="Simples Nacional" domain='[["regime", "=", "simples"]]'/>
+      <filter name="normal" string="Presumido / Real" domain='[["regime", "=", "normal"]]'/>
+      <group>
+        <filter name="g_regime" string="Regime" group_by="regime"/>
+        <filter name="g_cst" string="CST IBS/CBS" group_by="ibs_cbs_cst"/>
+      </group>
     </search>
   </view>
 
@@ -795,6 +819,9 @@
     <search string="Buscar…">
       <field name="nome"/>
       <field name="cnpj"/>
+      <filter name="minha" string="Desta empresa" domain='[["company_id", "=", "$empresa"]]'/>
+      <filter name="compartilhados" string="Compartilhados" domain='[["company_id", "vazio", null]]'/>
+      <filter name="empresa" string="Empresa" group_by="empresa"/>
     </search>
   </view>
 
@@ -876,11 +903,30 @@
         <field name="codigo_fornecedor"/>
         <field name="referencia_fornecedor"/>
       </field>
+      <!-- QA 27/11: filtros do dia a dia do cadastro e agrupamentos por classificação. -->
+      <filter name="na_nuvem" position="after">
+        <separator/>
+        <filter name="em_promocao" string="Em promoção" domain='[["em_promocao", "=", true]]'/>
+        <separator/>
+        <filter name="sem_gtin" string="Sem código de barras" domain='[["gtin", "vazio", null]]'/>
+        <filter name="sem_ncm" string="Sem NCM" domain='[["ncm_id", "vazio", null]]'/>
+        <filter name="sem_categoria" string="Sem categoria" domain='[["categoria_id", "vazio", null]]'/>
+        <separator/>
+        <filter name="inativos" string="Inativos (fora do caixa)" domain='[["ativo", "=", false]]'/>
+      </filter>
+      <filter name="empresa" position="before">
+        <filter name="g_categoria" string="Categoria" group_by="categoria_id"/>
+        <filter name="g_marca" string="Marca" group_by="marca_id"/>
+        <filter name="g_fabricante" string="Fabricante" group_by="fabricante_id"/>
+      </filter>
     </data>
   </view>
   <view id="mooduo_catalogo.categoria_search" model="catalogo.categoria" type="search" priority="10">
     <search string="Buscar…">
       <field name="nome"/>
+      <filter name="minha" string="Desta empresa" domain='[["company_id", "=", "$empresa"]]'/>
+      <filter name="compartilhados" string="Compartilhados" domain='[["company_id", "vazio", null]]'/>
+      <filter name="empresa" string="Empresa" group_by="empresa"/>
     </search>
   </view>
 
@@ -915,6 +961,10 @@
   <view id="mooduo_catalogo.marca_search" model="catalogo.marca" type="search" priority="10">
     <search string="Buscar…">
       <field name="nome"/>
+      <filter name="minha" string="Desta empresa" domain='[["company_id", "=", "$empresa"]]'/>
+      <filter name="compartilhados" string="Compartilhados" domain='[["company_id", "vazio", null]]'/>
+      <filter name="empresa" string="Empresa" group_by="empresa"/>
+      <filter name="group_fabricante_id" string="Fabricante" group_by="fabricante_id"/>
     </search>
   </view>
 
@@ -943,6 +993,9 @@
   <view id="mooduo_catalogo.linha_search" model="catalogo.linha" type="search" priority="10">
     <search string="Buscar…">
       <field name="nome"/>
+      <filter name="minha" string="Desta empresa" domain='[["company_id", "=", "$empresa"]]'/>
+      <filter name="compartilhados" string="Compartilhados" domain='[["company_id", "vazio", null]]'/>
+      <filter name="empresa" string="Empresa" group_by="empresa"/>
     </search>
   </view>
 
@@ -977,6 +1030,10 @@
   <view id="mooduo_catalogo.sublinha_search" model="catalogo.sublinha" type="search" priority="10">
     <search string="Buscar…">
       <field name="nome"/>
+      <filter name="minha" string="Desta empresa" domain='[["company_id", "=", "$empresa"]]'/>
+      <filter name="compartilhados" string="Compartilhados" domain='[["company_id", "vazio", null]]'/>
+      <filter name="empresa" string="Empresa" group_by="empresa"/>
+      <filter name="group_linha_id" string="Linha" group_by="linha_id"/>
     </search>
   </view>
 
@@ -985,12 +1042,8 @@
     <list string="Tipos de produto">
       <field name="codigo"/>
       <field name="nome" widget="link"/>
-      <field name="conta_despesa_id"/>
-      <field name="conta_receita_id"/>
-      <field name="conta_cmv_id"/>
-      <field name="conta_estoque_id"/>
-      <field name="conta_devolucao_venda_id"/>
-      <field name="conta_devolucao_compra_id"/>
+      <field name="conta_receita_id" groups="mooduo_financeiro.group_contabilidade"/>
+      <field name="conta_cmv_id" groups="mooduo_financeiro.group_contabilidade"/>
       <field name="company_id" string="Empresa" widget="company_label"/>
     </list>
   </view>
@@ -1004,7 +1057,7 @@
           <group name="dados" string="Dados">
             <field name="codigo" class="mono"/>
           </group>
-          <group name="contas" string="Contas">
+          <group name="contas" string="Contas" groups="mooduo_financeiro.group_contabilidade">
             <field name="conta_despesa_id"/>
             <field name="conta_receita_id"/>
             <field name="conta_cmv_id"/>
@@ -1026,6 +1079,9 @@
     <search string="Buscar…">
       <field name="nome"/>
       <field name="codigo"/>
+      <filter name="minha" string="Desta empresa" domain='[["company_id", "=", "$empresa"]]'/>
+      <filter name="compartilhados" string="Compartilhados" domain='[["company_id", "vazio", null]]'/>
+      <filter name="empresa" string="Empresa" group_by="empresa"/>
     </search>
   </view>
 </mooduo>

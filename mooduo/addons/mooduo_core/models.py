@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from mooduo.orm import Model, computed, fields
 
+from . import segmentos as _segmentos
+
 
 def format_cnpj(c: str | None) -> str:
     c = (c or "").strip()
@@ -21,8 +23,7 @@ def format_doc(d: str | None) -> str:
 
 UFS = [(u, u) for u in ("AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT", "PA", "PB",
                        "PE", "PI", "PR", "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO")]
-SEGMENTOS = [("varejo", "Varejo"), ("restaurante", "Restaurante"), ("servicos", "Serviços"),
-             ("vestuario", "Vestuário")]   # vestuário: libera o app Loja de roupas
+SEGMENTOS = [("varejo", "Varejo"), ("restaurante", "Restaurante"), ("servicos", "Serviços")]
 # Cabeçalhos de relatório (o mesmo papel do external layout do Odoo).
 LAYOUTS_DOCUMENTO = [
     ("light", "Claro"), ("boxed", "Caixa"), ("bold", "Forte"), ("striped", "Listrado"),
@@ -226,7 +227,7 @@ class Company(Model):
     _description = "Empresa (CNPJ)"
     _order = "razao_social"
     _rec_name = "razao_social"
-    _vals_hooks = [_company_hook]
+    _vals_hooks = [_company_hook, _segmentos._vals_atividade]
 
     group_id = fields.Many2one("core.company_group", "Grupo", readonly=True)
     parent_id = fields.Many2one("core.company", "Empresa-mãe (matriz)",
@@ -236,6 +237,9 @@ class Company(Model):
     razao_social = fields.Char("Razão social", required=True)
     nome_fantasia = fields.Char("Nome fantasia", help="Nome que aparece no topo da tela e no cupom.")
     segmento = fields.Selection(SEGMENTOS, "Segmento", required=True, default="varejo")
+    atividade = fields.Selection(_segmentos.OPCOES, "Ramo de atividade",
+                                 help="Define os módulos que a empresa usa (pet shop, oficina, restaurante…). "
+                                      "Ajuste fino em Configurações › Módulos por empresa.")
     regime_tributario = fields.Selection(REGIMES, "Regime tributário", required=True, default="simples")
     crt = fields.Integer("CRT", generated=True)
     inscricao_estadual = fields.Char("Inscrição estadual", help="Só os números, ou ISENTO.")
@@ -475,3 +479,6 @@ class EtiquetaGerencial(Model):
     nome = fields.Char("Etiqueta", required=True)
     cor = fields.Integer("Cor", default=_cor_da_etiqueta, help="Índice de cor, de 0 a 11, como nas etiquetas do Odoo.")
     ativo = fields.Boolean("Ativo", default=True)
+
+
+_segmentos.instalar_gancho()          # trocar o ramo da empresa liga os módulos dele (por empresa)

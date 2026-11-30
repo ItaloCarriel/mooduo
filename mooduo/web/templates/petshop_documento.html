@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}{{ doc.nome }}{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/static/mensagens.css">
+<link rel="stylesheet" href="/static/petshop_termos.css">
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([(voltar[0], voltar[1]), (doc.nome, None)]) }}</div>
+</div>
+<div class="o-content">
+  <div class="o-form-sheet pt-doc">
+    <h2>{{ doc.nome }}
+      <span class="o-badge o-badge-{{ 'ok' if doc.estado == 'assinado' else ('muted' if doc.estado == 'cancelado' else 'warn') }}">{{ 'Assinado' if doc.estado == 'assinado' else ('Cancelado' if doc.estado == 'cancelado' else 'Aguardando assinatura') }}</span>
+      {% if not doc.integro %}<span class="o-badge o-badge-err">texto alterado</span>{% endif %}
+    </h2>
+    <dl class="pt-resumo">
+      <dt>Tutor</dt><dd>{{ tutor or '—' }}</dd>
+      <dt>Pet</dt><dd>{{ pet or '—' }}</dd>
+      {% if ordem %}<dt>Atendimento</dt><dd><a href="/servicos/{{ ordem.id }}?app=petshop&amp;tab=termos">{{ ordem.nome }}</a></dd>{% endif %}
+      <dt>Emitido em</dt><dd>{{ doc.criado.strftime('%d/%m/%Y %H:%M') if doc.criado else '—' }}</dd>
+      {% if doc.estado == 'assinado' %}
+      <dt>Assinado em</dt><dd>{{ doc.assinado.strftime('%d/%m/%Y %H:%M') if doc.assinado else '—' }} por {{ doc.assinado_nome }}</dd>
+      {% elif doc.estado == 'pendente' %}
+      <dt>Link válido até</dt><dd>{{ doc.expira.strftime('%d/%m/%Y') if doc.expira else '—' }}{% if expirado %} <span class="o-badge o-badge-err">expirado</span>{% endif %}</dd>
+      {% endif %}
+    </dl>
+
+    {% if doc.estado == 'pendente' %}
+    <h3>Enviar ao tutor</h3>
+    {% if expirado %}<p class="o-field-error">O link deste documento expirou. Emita o termo de novo para gerar um link novo.</p>{% endif %}
+    <div class="pt-acoes">
+      {% if whatsapp %}
+      <a class="o-btn o-btn-primary" href="{{ whatsapp }}" target="_blank" rel="noopener" data-spa="off">Enviar por WhatsApp</a>
+      {% else %}
+      <button class="o-btn o-btn-primary" type="button" disabled>Enviar por WhatsApp</button>
+      {% endif %}
+      {% if email_direto and email %}
+      <form method="post" action="/petshop/documentos/{{ doc.id }}/enviar-email" data-confirm="Enviar o link para {{ email }}?" data-confirm-title="Enviar por e-mail?" data-confirm-ok="Enviar"><button class="o-btn o-btn-secondary" type="submit">Enviar por e-mail</button></form>
+      {% elif mailto %}
+      <a class="o-btn o-btn-secondary" href="{{ mailto }}" data-spa="off">Enviar por e-mail</a>
+      {% else %}
+      <button class="o-btn o-btn-secondary" type="button" disabled>Enviar por e-mail</button>
+      {% endif %}
+      <button class="o-btn o-btn-secondary" type="button" data-copiar="{{ link.url }}">Copiar link</button>
+    </div>
+    {% if not whatsapp %}<p class="o-field-error">{{ aviso_whatsapp or 'O tutor não tem celular cadastrado.' }} Cadastre o celular do tutor para enviar pelo WhatsApp.</p>
+    {% elif aviso_whatsapp %}<p class="o-muted">{{ aviso_whatsapp }}</p>{% endif %}
+    {% if not email %}<p class="o-field-error">O tutor não tem e-mail cadastrado. Cadastre o e-mail do tutor para enviar por e-mail.</p>{% endif %}
+    {% if email and not email_direto %}<p class="o-muted">O botão de e-mail abre o seu programa de e-mail com o texto pronto. Para o sistema enviar sozinho, configure o SMTP e o endereço público em Configurações › Serviços.</p>{% endif %}
+    {% if not link.publico %}<p class="o-muted">O link usa o endereço em que você abriu o sistema ({{ link.url.rsplit('/t/', 1)[0] }}). Para o tutor abrir de fora da loja, informe o <b>Endereço público do sistema</b> em Configurações › Serviços.</p>{% endif %}
+    <p class="pt-link"><small class="o-muted">Link para o tutor:</small> <code>{{ link.url }}</code></p>
+    {% elif doc.estado == 'assinado' %}
+    <p class="o-muted">Assinado por {{ doc.assinado_nome }}. Prova da assinatura (SHA-256): <code>{{ doc.prova }}</code></p>
+    <div class="pt-acoes">
+      <a class="o-btn o-btn-secondary" href="{{ link.caminho }}" target="_blank" rel="noopener" data-spa="off">Ver documento assinado</a>
+      <button class="o-btn o-btn-secondary" type="button" data-copiar="{{ link.url }}">Copiar link</button>
+    </div>
+    {% endif %}
+
+    <details class="pt-texto"><summary>Ver o texto do documento</summary><div class="corpo">{{ doc.texto }}</div></details>
+  </div>
+</div>
+<script src="/static/petshop_termos.js" defer></script>
+{% endblock %}

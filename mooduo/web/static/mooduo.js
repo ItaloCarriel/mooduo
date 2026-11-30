@@ -262,7 +262,7 @@
         // Backspace no campo vazio remove a última faceta (como no Odoo).
         if (ev.key === "Backspace" && !input.value) {
           var rm = $$(".o-facet-remove", sv).pop();
-          if (rm) window.location.href = rm.href;
+          if (rm) (window.mooduoIr || function (u) { window.location.href = u; })(rm.href);
         }
       });
     }
@@ -279,7 +279,7 @@
   $$("tr[data-href], article[data-href]").forEach(function (tr) {
     tr.addEventListener("click", function (ev) {
       if (ev.target.closest("input, a, button, label, details")) return;
-      window.location.href = tr.dataset.href;
+      (window.mooduoIr || function (u) { window.location.href = u; })(tr.dataset.href);
     });
   });
   var bulk = $("form[data-bulk]"), cp = $("[data-control-panel]");
@@ -712,7 +712,7 @@
     if (!hid || !hid.value || !box.dataset.novo) return;
     var base = box.dataset.novo.replace(/\/novo.*$/, "");
     gravarTrilha(migalhasAtuais());
-    window.location = comApp(base + "/" + hid.value);    // a seta abre a tela toda do registro (não uma janela)
+    (window.mooduoIr || function (u) { window.location = u; })(comApp(base + "/" + hid.value));    // a seta abre a tela toda do registro (não uma janela)
   });
   window.addEventListener("message", function (ev) {
     if (ev.origin !== location.origin || !ev.data || typeof ev.data !== "object" || !("mooduoRel" in ev.data)) return;

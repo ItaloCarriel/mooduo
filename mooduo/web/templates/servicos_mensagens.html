@@ -1,10 +1,11 @@
 {% extends "base.html" %}
+{% import "_vazio.html" as vz %}
 {% block title %}Mensagens da {{ os.nome }}{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="/static/mensagens.css">
 <div class="o-control-panel">
   <div class="o-cp-left">
-    {{ ui.breadcrumbs([('Ordens de serviço', '/servicos'), (os.nome, '/servicos/' ~ os.id), ('Mensagens ao cliente', None)]) }}
+    {{ ui.breadcrumbs([('Atendimentos' if pet else 'Ordens de serviço', '/servicos'), (os.nome, '/servicos/' ~ os.id), ('Mensagens ao cliente' if not pet else 'Mensagens ao tutor', None)]) }}
   </div>
 </div>
 
@@ -37,7 +38,7 @@
       </footer>
     </article>
     {% else %}
-    <p class="o-muted">Nenhuma mensagem ainda. Elas nascem quando a OS entra numa situação que avisa o cliente e quando você pede a aprovação do orçamento.</p>
+    {% call vz.vazio('Nenhuma mensagem ainda.', compacto=True) %}Elas nascem quando {{ 'o atendimento' if pet else 'a OS' }} entra numa situação que avisa {{ 'o tutor' if pet else 'o cliente' }} e quando você pede a aprovação do orçamento.{% endcall %}
     {% endfor %}
   </div>
 

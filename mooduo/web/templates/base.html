@@ -134,7 +134,7 @@
             {% endif %}
             <button class="o-dropdown-item {% if c.id == ctx.company_id %}selected{% endif %}" name="company_id" value="{{ c.id }}" role="menuitemradio" aria-checked="{{ 'true' if c.id == ctx.company_id else 'false' }}">
               {% if c.nivel %}<span class="o-tree-branch" aria-hidden="true">↳</span>{% endif %}
-              <span>{{ c.nome }}<small>{% if c.nivel %}Filial · {% endif %}{{ c.segmento_rotulo or c.segmento }}</small></span>
+              <span>{{ c.nome }}<small>{% if c.nivel %}Filial · {% endif %}{{ {'varejo': 'Varejo', 'restaurante': 'Restaurante', 'servicos': 'Serviços'}.get(c.segmento, c.segmento) }}</small></span>
               {% if c.id == ctx.company_id %}<span class="o-badge o-badge-ok">Ativa</span>{% endif %}
             </button>
           </div>

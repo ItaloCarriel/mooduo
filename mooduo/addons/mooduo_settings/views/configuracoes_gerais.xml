@@ -25,7 +25,7 @@
             <field name="cnpj" class="mono" widget="cnpj_lookup" placeholder="Só os 14 números" required="1"
                    help="Digite o CNPJ: os dados da Receita preenchem o cadastro."/>
             <field name="parent_id"/>
-            <field name="segmento" required="1"/>
+            <field name="atividade" required="1"/>
             <field name="regime_tributario" required="1"/>
           </group>
           <group name="fiscal" string="Inscrições e região">
@@ -75,6 +75,9 @@
       <field name="municipio"/>
       <separator/>
       <filter name="arquivados" string="Arquivadas" domain='[["ativo", "=", false]]'/>
+      <filter name="group_regime_tributario" string="Regime tributário" group_by="regime_tributario"/>
+      <filter name="group_uf" string="UF" group_by="uf"/>
+      <filter name="group_segmento" string="Segmento" group_by="segmento"/>
     </search>
   </view>
 

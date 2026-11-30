@@ -23,7 +23,7 @@ def _nat_pj_atividade(empresa) -> str:
     if (empresa.escrituracao_atividade or "1") == "0":
         return "0"
     segmento = getattr(empresa, "segmento", "") or ""
-    if segmento in ("varejo", "vestuario"):       # vestuário é comércio varejista: "2" (decisão do contador pode mudar)
+    if segmento == "varejo":
         return "2"
     if segmento in ("servicos", "restaurante"):
         return "1"

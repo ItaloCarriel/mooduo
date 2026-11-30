@@ -53,7 +53,9 @@ def mensagens_pagina(request: Request, rid: uuid.UUID):
                   "url": MS.url_de_envio(n, base), "erro": n.erro, "automatico": n.canal in ligados}
                  for n in env["svc.notificacao"].search(Filter.eq("ordem_id", rid), order="criada_em desc, id", limit=200)]
         info = {"id": ordem.id, "nome": ordem.nome, "cliente": ordem.cliente_nome or ""}
-    return render(request, "servicos_mensagens.html", ctx, os=info, mensagens=itens)
+        from ..views import ramo_do_env
+        pet = ramo_do_env(env) == "petshop"
+    return render(request, "servicos_mensagens.html", ctx, os=info, mensagens=itens, pet=pet)
 
 
 def _acao(request: Request, fn, ok: str, volta: str):
@@ -151,5 +153,11 @@ def relatorios(request: Request):
         except ValueError:
             tipo_id = None
         dados = RL.resumo(env, de, ate, tipo_id)
-        tipos = [(t.id, t.nome) for t in env["svc.tipo"].search(Filter.TRUE, order="nome", limit=100)]
-    return render(request, "servicos_relatorios.html", ctx, d=dados, tipos=tipos, tipo_sel=str(tipo_id or ""), brl=_brl)
+        from ..views import ramo_do_env
+        from .renderer import dominio_do_ramo
+
+        pet = ramo_do_env(env) == "petshop"               # no pet shop: "atendimentos" e "profissionais", só os tipos dele
+        tipos = [(t.id, t.nome) for t in env["svc.tipo"].search(
+            Filter.and_(Filter.TRUE, dominio_do_ramo(env, "svc.tipo")), order="nome", limit=100)]
+    return render(request, "servicos_relatorios.html", ctx, d=dados, tipos=tipos, tipo_sel=str(tipo_id or ""), brl=_brl,
+                  pet=pet)

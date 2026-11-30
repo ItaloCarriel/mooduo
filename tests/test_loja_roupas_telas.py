@@ -30,16 +30,26 @@ def _chave_do_admin(conn, companies) -> str:
 
 @contextlib.contextmanager
 def _segmento(conn, companies, segmento: str):
-    """Segmento da empresa ativa do admin (gravado de verdade) e desfeito no fim."""
+    """Liga ("vestuario", o ramo Varejo › Loja de roupas) ou desliga a Loja de roupas para a empresa ativa do admin
+    (core_company_module, gravado de verdade: o TestClient usa outra conexão) e desfaz no fim."""
+    from mooduo.addons.mooduo_core import segmentos as SEG
+
     cid = companies[_chave_do_admin(conn, companies)]
-    antes = conn.execute("SELECT segmento FROM core_company WHERE id = %s", (cid,)).fetchone()[0]
+    antes = conn.execute("SELECT module, ativo, origem FROM core_company_module WHERE company_id = %s", (cid,)).fetchall()
     with conn.transaction():
-        conn.execute("UPDATE core_company SET segmento = %s WHERE id = %s", (segmento, cid))
+        conn.execute("""INSERT INTO core_company_module (company_id, module, ativo, origem) VALUES (%s, %s, %s, 'manual')
+                        ON CONFLICT (company_id, module) DO UPDATE SET ativo = EXCLUDED.ativo, origem = 'manual'""",
+                     (cid, MODULO, segmento == "vestuario"))
+    SEG.limpar_cache()
     try:
-        yield
+        yield cid
     finally:
         with conn.transaction():
-            conn.execute("UPDATE core_company SET segmento = %s WHERE id = %s", (antes, cid))
+            conn.execute("DELETE FROM core_company_module WHERE company_id = %s", (cid,))
+            for m, a, o in antes:
+                conn.execute("INSERT INTO core_company_module (company_id, module, ativo, origem) VALUES (%s,%s,%s,%s)",
+                             (cid, m, a, o))
+        SEG.limpar_cache()
 
 
 @contextlib.contextmanager
@@ -89,7 +99,7 @@ def _modelo_com_variacoes(make_env, conn, companies, referencia: str, *, saldo_p
 
 
 # --------------------------------------------------------------------------- as três telas
-def test_telas_abrem_no_segmento_vestuario_e_listam_a_variacao(make_env, conn, companies, limpar):
+def test_telas_abrem_com_a_loja_ligada_e_listam_a_variacao(make_env, conn, companies, limpar):
     ref = limpar + "A"
     modelo_id, skus = _modelo_com_variacoes(make_env, conn, companies, ref, saldo_p=5)
     sku_p = f"{ref}-AZUL-P"

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "_vazio.html" as vz %}
 {% block title %}{{ rotulo }} da fatura{% endblock %}
 {% block content %}
 {% macro valor(nome, padrao) -%}
@@ -595,7 +596,7 @@
                 {{ campo('Motivo', historico.rejeicoes[-1].motivo) }}
                 {{ campo('Chave da tentativa', historico.rejeicoes[-1].chave, 'mono') }}
               {% else %}
-                <p class="o-muted">Nenhuma rejeição gravada para esta devolução.</p>
+                {{ vz.vazio('Nenhuma rejeição gravada para esta devolução.', compacto=True) }}
               {% endif %}
             </div>
           </div>
@@ -614,7 +615,7 @@
           <div class="o-group-title">XML do rascunho</div>
           <pre class="mono small" style="white-space:pre-wrap;word-break:break-all;max-height:70vh;overflow:auto;border:1px solid var(--mooduo-border);border-radius:6px;padding:12px">{{ historico.xml }}</pre>
           {% elif not historico or not historico.rascunho %}
-          <p class="o-muted">Ainda não há rascunho nem eventos para esta NF-e.</p>
+          {{ vz.vazio('Ainda não há rascunho nem eventos para esta NF-e.', compacto=True) }}
           {% endif %}
         </div>
       </div>

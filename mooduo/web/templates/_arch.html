@@ -36,7 +36,7 @@
   {% if fe is not none %}{% set f = R.f(fe.get('name')) %}
   <div class="o-title {% if el.get('avatar') or img is not none %}o-title-with-avatar{% endif %}">
     <div>
-      <label for="f-{{ f.name }}" class="o-title-label">{{ fe.get('string') or f.string }}</label>
+      <label for="f-{{ f.name }}" class="o-title-label">{{ fe.get('string') or f.string }}{% if R.required(fe) and not R.readonly(fe) %} <span class="o-req" aria-hidden="true">*</span>{% endif %}</label>
       <h1>{% if R.readonly(fe) %}<span class="o-readonly">{{ R.display(R.values, f.name) }}</span>{% else %}<input id="f-{{ f.name }}" name="{{ f.name }}" value="{{ R.input(f.name) }}" {% if R.required(fe) %}required{% endif %} {% if R.is_new %}autofocus{% endif %} placeholder="{{ fe.get('placeholder') or '' }}">{% endif %}</h1>
       {% set sub = el.find("div[@name='subtitle']") %}{% if sub is not none %}<div class="o-title-sub">{{ form_children(sub, R) }}</div>{% endif %}
     </div>
@@ -222,7 +222,7 @@
   </div>
 {% else %}
   <div class="o-field {% if el.get('nolabel') == '1' %}o-field-full{% endif %}">
-    {% if el.get('nolabel') != '1' %}{% if R.readonly(el) %}<span class="o-label{% if help %} o-has-legend{% endif %}"{% if help %} title="{{ help }}"{% endif %}>{{ label }}</span>{% else %}<label for="f-{{ f.name }}"{% if help %} title="{{ help }}"{% endif %}>{% if help %}<span class="o-has-legend">{{ label }}</span>{% else %}{{ label }}{% endif %}{% if f.company_dependent %} <small class="o-scope" title="Cada empresa tem o seu valor">por empresa</small>{% endif %}</label>{% endif %}{% endif %}
+    {% if el.get('nolabel') != '1' %}{% if R.readonly(el) %}<span class="o-label{% if help %} o-has-legend{% endif %}"{% if help %} title="{{ help }}"{% endif %}>{{ label }}</span>{% else %}<label for="f-{{ f.name }}"{% if help %} title="{{ help }}"{% endif %}>{% if help %}<span class="o-has-legend">{{ label }}</span>{% else %}{{ label }}{% endif %}{% if R.required(el) %} <span class="o-req" aria-hidden="true">*</span>{% endif %}{% if f.company_dependent %} <small class="o-scope" title="Cada empresa tem o seu valor">por empresa</small>{% endif %}</label>{% endif %}{% endif %}
     <div class="o-field-widget">{{ widget(el, f, R) }}</div>
   </div>
 {% endif %}

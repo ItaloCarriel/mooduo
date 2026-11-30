@@ -5,6 +5,7 @@
     <list string="Caixas">
       <field name="numero"/>
       <field name="nome" widget="link"/>
+      <field name="tipo"/>
       <field name="codigo"/>
       <field name="serie_nfce"/>
       <field name="terminal_id"/>
@@ -19,6 +20,7 @@
         </div>
         <group name="ident">
           <group name="ident_a" string="Caixa">
+            <field name="tipo"/>
             <field name="codigo"/>
             <field name="numero"/>
             <field name="ativo"/>
@@ -66,7 +68,13 @@
     <search string="Buscar caixa…">
       <field name="nome"/>
       <field name="codigo"/>
+      <filter name="tipo_pdv" string="PDV" domain='[["tipo","=","pdv"]]'/>
+      <filter name="tipo_balcao" string="Balcão" domain='[["tipo","=","balcao"]]'/>
+      <filter name="tipo_recebimento" string="Recebimento" domain='[["tipo","=","recebimento"]]'/>
+      <filter name="tipo_comandas" string="Comandas" domain='[["tipo","=","comandas"]]'/>
       <filter name="arquivados" string="Inativos" domain='[["ativo","=",false]]'/>
+      <filter name="group_tipo" string="Tipo" group_by="tipo"/>
+      <filter name="group_ponto_estoque_id" string="Ponto de estoque" group_by="ponto_estoque_id"/>
     </search>
   </view>
 </mooduo>

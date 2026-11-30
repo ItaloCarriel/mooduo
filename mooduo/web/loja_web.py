@@ -5,7 +5,8 @@ Modelos e Variações usam as telas genéricas de cadastro (records: lista, form
 saldo, de mínimo e de geração das variações fica no serviço do módulo; aqui só se chama. Histórico e relatórios (Fase C)
 são consultas de ``mooduo_loja_roupas.relatorios`` e só abrem para quem vê as vendas (``acesso.pode_ver_vendas``).
 
-Só existe com o módulo instalado e para empresa do segmento vestuário (guardas de ``carregar_rotas`` no app).
+Só existe com o módulo instalado (guarda de ``carregar_rotas``) e ligado para a empresa ativa: o ramo
+"Varejo › Loja de roupas" liga o módulo (``mooduo_core/segmentos.py``, guarda em ``web/guarda_modulos.py``).
 """
 
 from __future__ import annotations

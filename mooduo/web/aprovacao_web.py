@@ -47,7 +47,10 @@ def aprovar_pagina(request: Request, cid: uuid.UUID, token: str):
         from datetime import date
 
         vencido = bool(dados["ap"].validade and date.today() > dados["ap"].validade)
-        return render(request, "aprovacao_publica.html", None, **dados, vencido=vencido, cid=cid, token=token)
+        from ..views import ramo_do_env
+
+        return render(request, "aprovacao_publica.html", None, **dados, vencido=vencido, cid=cid, token=token,
+                      pet=ramo_do_env(env) == "petshop")
 
 
 @router.post("/aprovar/{cid}/{token}")

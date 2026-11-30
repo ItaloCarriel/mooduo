@@ -439,6 +439,6 @@ def test_deve_montar_nome_de_exibicao_do_produto_e_do_parceiro(make_env):
 
 def test_deve_listar_unidades_e_segmentos_validos_na_empresa(make_env):
     assert ("un", "Unidade (un)") in K.UNIDADES and len({u for u, _ in K.UNIDADES}) == len(K.UNIDADES)
-    assert dict(K.SEGMENTOS).keys() == {"varejo", "restaurante", "servicos", "vestuario"}
+    assert dict(K.SEGMENTOS).keys() == {"varejo", "restaurante", "servicos"}
     assert dict(K.REGIMES).keys() == {"simples", "simples_excesso", "normal", "presumido", "real", "mei"}
     assert len(K.UFS) == 27

@@ -54,11 +54,9 @@ def _dinheiro(texto: str) -> Decimal:
 
 
 def _abrir(env, caixa, valor, usuario_id):
-    sessao = env["fin.sessao_caixa"].create({
-        "caixa_id": caixa.id, "fundo_troco": valor, "aberta_por": usuario_id})
-    env["fin.movimento_caixa"].create({
-        "sessao_id": sessao.id, "tipo": "abertura", "valor": valor, "usuario_id": usuario_id})
-    return sessao
+    from ..addons.mooduo_pos_base import caixa as C
+
+    return C.abrir(env, caixa.id, valor, usuario_id)
 
 
 def _ponto(env):
@@ -71,7 +69,11 @@ def _ponto(env):
 def _caixas(env) -> list[dict]:
     abertas = {s.caixa_id: s for s in env["fin.sessao_caixa"].search(Filter.eq("estado", "aberta"))}
     linhas = []
+    from ..addons.mooduo_pos_base import caixa as C
+
     for c in env["fin.caixa"].search(Filter.eq("ativo", True), order="codigo, nome"):
+        if not C.capacidades(c)["vende"]:
+            continue                          # caixa de recebimento/comandas abre em PDV › Controle de caixa
         s = abertas.get(c.id)
         linhas.append({
             "id": str(c.id), "codigo": c.codigo, "nome": c.nome, "numero": c.numero, "serie": c.serie_nfce,
@@ -180,6 +182,12 @@ def pdv(request: Request, lista: str = ""):
                       proximo_codigo=f"CX{proximo:02d}", proximo_nome=f"Caixa {proximo:02d}")
     _terminal.garantir_cookie(request, resposta, terminal["token"])
     return resposta
+
+
+@router.get("/pdv/", response_class=HTMLResponse)
+def pdv_barra(request: Request, lista: str = ""):
+    """Mesma lista de caixas, com barra no fim: o manifesto e o service worker usam o escopo /pdv/."""
+    return pdv(request, lista)
 
 
 @router.post("/pdv/caixa")
@@ -609,10 +617,12 @@ async def fechar(request: Request, caixa_id: str):
 
 # ---------------------------------------------------------------- offline: service worker e envio das vendas
 _SERVICE_WORKER = """
-const VERSAO = 'mooduo-pdv-v2';
-const CASCA = ['/static/mooduo.css', '/static/apple.css', '/static/tokens.css', '/static/mooduo.js', '/static/pdv_caixa.css', '/static/pdv_offline.js'];
+const VERSAO = 'mooduo-pdv-v3';
+const CASCA = ['/static/mooduo.css', '/static/apple.css', '/static/tokens.css', '/static/mooduo.js',
+  '/static/pdv_caixa.css', '/static/pdv_offline.js', '/static/pdv_pwa.js',
+  '/static/mooduo-icon-192.png', '/static/mooduo-icon-512.png', '/pdv/offline'];
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSAO).then((c) => c.addAll(CASCA)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSAO).then((c) => Promise.all(CASCA.map((u) => c.add(u).catch(() => null)))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSAO).map((k) => caches.delete(k))))
@@ -637,7 +647,13 @@ self.addEventListener('fetch', (e) => {
       const copia = resp.clone();
       caches.open(VERSAO).then((c) => c.put(req, copia));
       return resp;
-    }).catch(() => caches.match(req)));
+    }).catch(() => caches.match(req).then((r) => r || caches.match('/pdv/offline'))));
+    return;
+  }
+  // Só o necessário para o app instalado: a tela do caixa já tem cache; as demais navegações
+  // caem na página offline simples, sem cache agressivo de vendas ou APIs.
+  if (req.mode === 'navigate' && (url.pathname === '/pdv' || url.pathname.startsWith('/pdv/'))) {
+    e.respondWith(fetch(req).catch(() => caches.match('/pdv/offline')));
   }
 });
 """
@@ -649,6 +665,61 @@ def service_worker():
 
     return Response(_SERVICE_WORKER, media_type="application/javascript",
                     headers={"Service-Worker-Allowed": "/pdv/", "Cache-Control": "no-cache"})
+
+
+_MANIFESTO = {
+    "name": "Mooduo PDV",
+    "short_name": "Mooduo PDV",
+    "description": "Caixa e vendas do Mooduo",
+    "start_url": "/pdv/",
+    "scope": "/pdv/",
+    "display": "standalone",
+    "orientation": "any",
+    "background_color": "#F6F5F1",
+    "theme_color": "#0B6B57",
+    "icons": [
+        {"src": "/static/mooduo-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+        {"src": "/static/mooduo-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+        {"src": "/static/mooduo-icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+        {"src": "/static/mooduo-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"},
+    ],
+}
+
+
+@router.api_route("/pdv/manifest.webmanifest", methods=["GET", "HEAD"])
+def manifesto_pdv():
+    import json
+    from fastapi.responses import Response
+
+    return Response(json.dumps(_MANIFESTO), media_type="application/manifest+json",
+                    headers={"Cache-Control": "public, max-age=3600"})
+
+
+_OFFLINE = """<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0B6B57">
+<title>Mooduo PDV · Sem conexão</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #F6F5F1; color: #1D1D1F;
+         margin: 0; min-height: 100vh; display: grid; place-items: center; }
+  main { max-width: 28rem; padding: 2rem; text-align: center; }
+  h1 { color: #0B6B57; font-size: 1.4rem; }
+  a { color: #0B6B57; }
+</style>
+<main>
+  <h1>Mooduo PDV</h1>
+  <p>Sem conexão com o servidor. Se você já tinha um caixa aberto, volte a ele ou aguarde a rede.</p>
+  <p><a href="/pdv/">Tentar de novo</a></p>
+</main>
+</html>
+"""
+
+
+@router.api_route("/pdv/offline", methods=["GET", "HEAD"])
+def pdv_offline():
+    return HTMLResponse(_OFFLINE, headers={"Cache-Control": "no-cache"})
 
 
 @router.post("/pdv/api/sincronizar")

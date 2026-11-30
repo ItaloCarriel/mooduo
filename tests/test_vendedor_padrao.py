@@ -26,7 +26,9 @@ def _usuario(env, pessoa=None):
     login = f"vend{uuid.uuid4().hex[:6]}"
     u = env["core.user"].create({"login": login, "nome": login, "company_ids": [env.company_id],
                                  "company_id": env.company_id, "is_admin": True, "nova_senha": "senha123"})
-    if pessoa is not None:
+    if pessoa is None:                       # o cadastro do usuário costuma criar a pessoa; aqui, sem ligação nenhuma
+        env.conn.execute("UPDATE core_user SET parceiro_id = NULL WHERE id = %s", (u.id,))
+    else:
         env.conn.execute("UPDATE core_user SET parceiro_id = %s WHERE id = %s", (pessoa.id, u.id))
     return u
 

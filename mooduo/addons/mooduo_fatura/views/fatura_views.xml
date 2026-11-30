@@ -412,13 +412,13 @@
       <sheet>
         <div class="oe_title"><h1><field name="nome" readonly="1" placeholder="Número ao confirmar o pedido"/></h1></div>
         <group name="main">
-          <group name="quem">
+          <group name="quem" string="Pedido">
             <field name="tipo" readonly="1"/>
             <field name="parceiro_id" readonly="1"/>
             <field name="venda_id" readonly="1" invisible="tipo != 'entrega'"/>
             <field name="compra_id" readonly="1" invisible="tipo != 'recebimento'"/>
           </group>
-          <group name="quando">
+          <group name="quando" string="Data">
             <field name="data" readonly="1"/>
           </group>
         </group>
@@ -445,8 +445,10 @@
               </list>
             </field>
           </page>
-          <page name="notas" string="Notas">
-            <field name="observacao" nolabel="1"/>
+          <page name="outros" string="Outras informações">
+            <group name="notas" string="Observação">
+              <field name="observacao" nolabel="1"/>
+            </group>
           </page>
         </notebook>
       </sheet>
@@ -485,23 +487,22 @@
     <form string="Lançamento contábil">
       <sheet>
         <div class="oe_title"><h1><field name="nome" placeholder="Descrição do lançamento"/></h1></div>
-        <group name="a">
-          <group name="a1">
+        <group name="main">
+          <group name="a1" string="Lançamento">
             <field name="movimento_id" readonly="1"/>
             <field name="conta_id"/>
             <field name="parceiro_id"/>
             <field name="tipo_linha" readonly="1"/>
+          </group>
+          <group name="a2" string="Datas e valores">
             <field name="data"/>
             <field name="vencimento"/>
-            <field name="etiqueta_ids" widget="many2many_tags" string="Etiquetas gerenciais"/>
-          </group>
-          <group name="a2">
             <field name="debito"/>
             <field name="credito"/>
             <field name="saldo" readonly="1"/>
           </group>
         </group>
-        <group name="b" string="Produto">
+        <group name="b" string="Produto" collapsible="1" collapsed="1">
           <group name="b1">
             <field name="produto_id"/>
             <field name="codigo" readonly="1"/>
@@ -518,64 +519,110 @@
         <notebook>
           <page name="origem_nfe" string="Nota de origem"
                 invisible="not origem_chave and not origem_numero">
-            <group name="origem_nfe_g">
-              <group name="origem_nfe_a" string="Documento">
+            <group name="origem_nfe_a" string="Documento de origem">
+              <group name="origem_doc_a">
                 <field name="origem_chave" readonly="1"/>
                 <field name="origem_serie" readonly="1"/>
                 <field name="origem_numero" readonly="1"/>
                 <field name="origem_emissao" readonly="1"/>
                 <field name="origem_modelo" readonly="1"/>
-
+              </group>
+              <group name="origem_doc_b">
                 <field name="origem_cnpj" readonly="1"/>
                 <field name="origem_uf" readonly="1"/>
                 <field name="origem_cfop" readonly="1"/>
                 <field name="origem_cst" readonly="1"/>
                 <field name="origem_qtd" readonly="1"/>
+              </group>
+            </group>
+            <group name="origem_icms" string="ICMS e ST na nota de origem">
+              <group name="origem_icms_a">
                 <field name="origem_icms_base" readonly="1"/>
                 <field name="origem_icms_aliquota" readonly="1"/>
                 <field name="origem_mva" readonly="1"/>
                 <field name="origem_mod_bc" readonly="1"/>
                 <field name="origem_icms_reducao" readonly="1"/>
+              </group>
+              <group name="origem_icms_b">
                 <field name="origem_cst_st" readonly="1"/>
                 <field name="origem_mod_bc_st" readonly="1"/>
                 <field name="origem_pred_bc_st" readonly="1"/>
+              </group>
+            </group>
+            <group name="origem_ipi_ibs" string="IPI, IBS e CBS na nota de origem">
+              <group name="origem_ipi_ibs_a">
                 <field name="origem_ipi_cst" readonly="1"/>
                 <field name="origem_ipi_cenq" readonly="1"/>
                 <field name="origem_ibs_cbs_cst" readonly="1"/>
                 <field name="origem_ibs_cbs_classe" readonly="1"/>
+              </group>
+              <group name="origem_ipi_ibs_b">
                 <field name="origem_ibs_uf_aliquota" readonly="1"/>
                 <field name="origem_ibs_mun_aliquota" readonly="1"/>
                 <field name="origem_cbs_aliquota" readonly="1"/>
                 <field name="origem_cbs_diferimento" readonly="1"/>
-                <field name="origem_manual" readonly="1" groups="base.group_no_one"/>
-                <field name="entrada_item_id" readonly="1" groups="base.group_no_one"/>
               </group>
-              <group name="origem_nfe_b" string="Tributos gravados nesta linha">
+            </group>
+            <group name="origem_nfe_b" string="Tributos gravados nesta linha">
+              <group name="trib_icms_a">
                 <field name="cfop" readonly="1"/>
                 <field name="cst_icms" readonly="1"/>
                 <field name="icms_base" readonly="1"/>
                 <field name="icms_aliquota" readonly="1"/>
                 <field name="icms_valor" readonly="1"/>
+              </group>
+              <group name="trib_icms_b">
                 <field name="icms_mod_bc" readonly="1"/>
                 <field name="icms_reducao_base" readonly="1"/>
                 <field name="icms_mod_bc_st" readonly="1"/>
                 <field name="icms_mva" readonly="1"/>
                 <field name="icms_st_reducao" readonly="1"/>
+              </group>
+            </group>
+            <group name="trib_st_ipi" string="ST e IPI gravados">
+              <group name="trib_st_ipi_a">
+                <field name="icms_st_base" readonly="1"/>
+                <field name="icms_st_valor" readonly="1"/>
                 <field name="ipi_cst" readonly="1"/>
                 <field name="ipi_cenq" readonly="1"/>
+              </group>
+              <group name="trib_st_ipi_b">
+                <field name="ipi_base" readonly="1"/>
+                <field name="ipi_valor" readonly="1"/>
+              </group>
+            </group>
+            <group name="trib_reforma" string="IBS e CBS gravados">
+              <group name="trib_reforma_a">
                 <field name="ibs_cbs_cst" readonly="1"/>
                 <field name="ibs_uf_aliquota" readonly="1"/>
                 <field name="ibs_mun_aliquota" readonly="1"/>
+              </group>
+              <group name="trib_reforma_b">
                 <field name="cbs_aliquota" readonly="1"/>
                 <field name="cbs_diferimento" readonly="1"/>
-                <field name="icms_st_base" readonly="1"/>
-                <field name="icms_st_valor" readonly="1"/>
-                <field name="ipi_base" readonly="1"/>
-                <field name="ipi_valor" readonly="1"/>
+              </group>
+            </group>
+            <group name="trib_pis" string="PIS e COFINS gravados">
+              <group name="trib_pis_a">
                 <field name="pis_base" readonly="1"/>
                 <field name="pis_valor" readonly="1"/>
+              </group>
+              <group name="trib_pis_b">
                 <field name="cofins_base" readonly="1"/>
                 <field name="cofins_valor" readonly="1"/>
+              </group>
+            </group>
+            <group name="origem_tecnico" string="Técnico" collapsible="1" collapsed="1" groups="base.group_no_one">
+              <group name="origem_tecnico_a">
+                <field name="origem_manual" readonly="1" groups="base.group_no_one"/>
+                <field name="entrada_item_id" readonly="1" groups="base.group_no_one"/>
+              </group>
+            </group>
+          </page>
+          <page name="outros" string="Outras informações">
+            <group name="outros_g">
+              <group name="gerencial" string="Gerencial">
+                <field name="etiqueta_ids" widget="many2many_tags" string="Etiquetas gerenciais"/>
               </group>
             </group>
           </page>

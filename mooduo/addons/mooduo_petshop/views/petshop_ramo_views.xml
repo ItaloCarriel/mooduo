@@ -38,8 +38,8 @@
       <!-- veículo, equipamento, selo e nota fiscal de conserto não existem no pet shop -->
       <xpath expr="//page[@name='veiculo']" position="replace"/>
       <xpath expr="//page[@name='equipamento']" position="replace"/>
-      <xpath expr="//page[@name='selo']" position="replace"/>
-      <xpath expr="//page[@name='nota']" position="replace"/>
+      <xpath expr="//group[@name='selo']" position="replace"/>
+      <xpath expr="//group[@name='nota']" position="replace"/>
 
       <!-- aba do pet: nome, microchip e atributos da espécie; marca, modelo e ano são de veículo -->
       <xpath expr="//page[@name='ativo']" position="attributes"><attribute name="string">Pet</attribute></xpath>

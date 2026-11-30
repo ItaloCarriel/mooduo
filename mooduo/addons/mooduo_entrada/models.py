@@ -374,3 +374,9 @@ class ConferenciaItem(_Empresa):
 
 from .lotes import lote_hook as _lote_hook  # noqa: E402  (regra de lote de medicamentos e vacinas)
 Movimento._vals_hooks.append(_lote_hook)
+
+
+# Responsável (comprador) da nota de entrada nasce com o usuário logado, se ele for comprador.
+from mooduo.addons.mooduo_core.usuario_padrao import usar_usuario_logado  # noqa: E402
+
+usar_usuario_logado(Nota, "responsavel_id", "comprador")

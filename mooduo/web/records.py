@@ -1173,6 +1173,8 @@ def form_new(request: Request, model: str):
             papel = {"vendas": "venda", "compras": "compra", "lancamentos": "lancamento"}.get(
                 request.query_params.get("filtro") or "")
             defaults["tipo"] = papel or "lancamento"
+        from mooduo.addons.mooduo_core.usuario_padrao import padroes_do_formulario
+        padroes_do_formulario(env, registry.get(model), defaults)   # ex.: fatura de cliente já abre com o vendedor logado
         for campo in config_for(model).get("prefill", ()):      # ex.: clicar num horário da agenda
             valor = (request.query_params.get(campo) or "").strip()
             fld = registry.get(model)._fields.get(campo)

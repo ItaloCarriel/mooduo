@@ -45,6 +45,7 @@
       <field name="nome"/>
       <field name="prefixo_inicial"/>
       <filter name="minha" string="Desta empresa" domain='[["company_id", "=", "$empresa"]]'/>
+      <filter name="group_grupo_pai_id" string="Grupo pai" group_by="grupo_pai_id"/>
     </search>
   </view>
 
@@ -103,7 +104,13 @@
       <filter name="patrimonio" string="Patrimônio" domain='[["grupo_interno", "=", "patrimonio"]]'/>
       <filter name="receita" string="Receita" domain='[["grupo_interno", "=", "receita"]]'/>
       <filter name="despesa" string="Despesa" domain='[["grupo_interno", "=", "despesa"]]'/>
+      <separator/>
       <filter name="minha" string="Desta empresa" domain='[["company_id", "=", "$empresa"]]'/>
+      <group>
+        <filter name="g_grupo_interno" string="Natureza" group_by="grupo_interno"/>
+        <filter name="g_tipo" string="Tipo" group_by="tipo"/>
+        <filter name="g_grupo" string="Grupo de contas" group_by="grupo_id"/>
+      </group>
     </search>
   </view>
 
@@ -153,6 +160,11 @@
       <separator/>
       <filter name="simples" string="Simples Nacional" domain='[["regime", "=", "simples"]]'/>
       <filter name="normal" string="Presumido / Real" domain='[["regime", "=", "normal"]]'/>
+      <group>
+        <filter name="g_grupo" string="Grupo" group_by="grupo"/>
+        <filter name="g_regime" string="Regime" group_by="regime"/>
+        <filter name="g_lancamento" string="Situação" group_by="lancamento"/>
+      </group>
     </search>
   </view>
 </mooduo>

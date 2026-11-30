@@ -553,6 +553,12 @@ def preparar_pessoa(env, vals: dict, rec=None) -> dict:
         raise ValueError("O CPF ou CNPJ do favorecido precisa ter 11 ou 14 números.")
     if vals.get("cpf_cnpj") and len(vals["cpf_cnpj"]) not in (11, 14):
         raise ValueError("CPF precisa ter 11 números e CNPJ 14 números, sem pontos ou traços.")
+    for cmd in vals.get("contas_bancarias_ids") or []:        # a grade é a conta bancária da pessoa: mesma regra do campo antigo
+        linha = cmd if isinstance(cmd, dict) else next((x for x in cmd[1:] if isinstance(x, dict)), None)
+        if linha is not None and "documento_favorecido" in linha:
+            linha["documento_favorecido"] = _digits(linha["documento_favorecido"])
+            if linha["documento_favorecido"] and len(linha["documento_favorecido"]) not in (11, 14):
+                raise ValueError("O CPF ou CNPJ do favorecido da conta bancária precisa ter 11 ou 14 números.")
 
     m = {**cur, **vals}
     if not rec and not m.get("tipo_pessoa"):

@@ -36,6 +36,10 @@
       <separator/>
       <filter name="entradas" string="Entradas" domain='[["grupo","in",["1","2","3"]]]'/>
       <filter name="saidas" string="Saídas" domain='[["grupo","in",["5","6","7"]]]'/>
+      <separator/>
+      <filter name="arquivados" string="Inativos" domain='[["ativo","=",false]]'/>
+      <filter name="group_grupo" string="Grupo" group_by="grupo"/>
+      <filter name="group_ambito" string="Âmbito" group_by="ambito"/>
     </search>
   </view>
   <view id="mooduo_entrada.cfop_regra_list" model="entrada.cfop_regra" type="list" priority="10">
@@ -77,6 +81,8 @@
       <field name="cfop_saida" digits="1"/>
       <field name="cfop_entrada" digits="1"/>
       <field name="nome"/>
+      <filter name="arquivados" string="Inativas" domain='[["ativo","=",false]]'/>
+      <filter name="group_cfop_saida_id" string="CFOP de saída" group_by="cfop_saida_id"/>
     </search>
   </view>
 </mooduo>

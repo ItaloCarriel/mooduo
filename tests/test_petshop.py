@@ -450,7 +450,7 @@ def test_botoes_de_registro_na_ficha_do_pet():
 
     assert RC.CONFIG["svc.ativo"]["flow_buttons"] is PW._botoes_pet
     botoes = PW._botoes_pet(type("R", (), {"id": "abc"})())
-    assert [b["label"] for b in botoes] == ["Registrar consulta", "Registrar banho e tosa"]
+    assert [b["label"] for b in botoes] == ["Registrar consulta", "Registrar banho e tosa", "Emitir termo"]
 
 
 def test_prontuario_da_consulta_e_retorno_no_aviso(make_env):

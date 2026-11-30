@@ -72,7 +72,7 @@
     <p class="local-data">{{ local }}, {{ emitido }}.</p>
 
     {% if doc.estado == 'pendente' %}
-    <form class="assinatura" method="post" action="/petshop/assinar/{{ cid }}/{{ codigo }}">
+    <form class="assinatura" method="post" action="{{ acao or ('/petshop/assinar/' ~ cid ~ '/' ~ codigo) }}">
       <label class="campo">
         <span class="rotulo">Nome completo do responsável</span>
         <input type="text" name="nome" required minlength="5" autocomplete="name">

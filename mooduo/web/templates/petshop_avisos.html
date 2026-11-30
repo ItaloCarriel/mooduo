@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "_vazio.html" as vz %}
 {% block title %}Avisos do dia{% endblock %}
 {% block content %}
 <div class="o-control-panel" data-control-panel>
@@ -25,9 +26,9 @@
     </tbody>
   </table>
   {% elif q %}
-  <p class="o-muted">Nenhum aviso encontrado para “{{ q }}”.</p>
+  {{ vz.vazio('Nenhum aviso encontrado para “' ~ q ~ '”.', 'Tente outra palavra ou limpe a busca.', app='petshop') }}
   {% else %}
-  <p class="o-muted">Nenhum aviso nos próximos 30 dias.</p>
+  {{ vz.vazio('Nenhum aviso nos próximos 30 dias.', 'Vacinas, retornos e outros lembretes dos pets aparecem aqui quando estiverem perto da data.', app='petshop') }}
   {% endif %}
 </div>
 {% endblock %}

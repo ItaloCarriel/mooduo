@@ -81,7 +81,7 @@
                 <field name="mae" />
               </group>
             </group>
-            <group name="conj" collapsible="1" collapsed="1" string="Cônjuge">
+            <group name="conj" collapsible="1" collapsed="1" string="Cônjuge" invisible="estado_civil in ('solteiro', 'divorciado', 'viuvo') and not conjuge_nome">
               <group name="conj_a" string="Cônjuge">
                 <field name="conjuge_nome" />
                 <field name="conjuge_cpf" widget="digits" class="mono" />
@@ -94,10 +94,10 @@
               <group name="mov_casa" string="Moradia">
                 <field name="casa_propria" />
                 <field name="tipo_casa" />
-                <field name="valor_aluguel" />
+                <field name="valor_aluguel" invisible="casa_propria" />
                 <field name="possui_veiculo" />
               </group>
-              <group name="mov_veic_a">
+              <group name="mov_veic_a" invisible="not possui_veiculo and not veiculo_marca and not veiculo_modelo">
                 <field name="veiculo_marca" />
                 <field name="veiculo_modelo" />
               </group>
@@ -115,7 +115,7 @@
                 <field name="usa_requisicao" />
                 <field name="dia_pagamento" />
               </group>
-              <group name="fin_contas" string="Contas">
+              <group name="fin_contas" string="Contas" groups="mooduo_financeiro.group_contabilidade">
                 <field name="conta_recebimento_id" />
                 <field name="conta_pagamento_id" />
               </group>
@@ -142,18 +142,6 @@
                 <field name="cartao_codigo_barras" class="mono" />
                 <field name="administradora" />
                 <field name="dia_vencimento" />
-              </group>
-            </group>
-            <group name="mov_banco" string="Conta bancária" collapsible="1" collapsed="1">
-              <group name="mov_banco_a">
-                <field name="banco" />
-                <field name="agencia" class="mono" />
-                <field name="conta" class="mono" />
-                <field name="digitos" class="mono" />
-                <field name="documento_favorecido" widget="digits" class="mono" />
-              </group>
-              <group name="mov_banco_b">
-                <field name="favorecido_proprio" />
               </group>
             </group>
             <group name="avalista" string="Avalista" collapsible="1" collapsed="1">
@@ -212,7 +200,7 @@
             </group>
           </page>
           <page name="trabalho" string="Trabalho">
-            <group name="trab_credito" string="Análise de crédito">
+            <group name="trab_credito" string="Análise de crédito" collapsible="1" collapsed="1">
               <group name="trab_credito_a">
                 <field name="renda_extra" string="Renda" />
                 <field name="local_trabalho" string="Local" />
@@ -236,7 +224,7 @@
                 <field name="trabalha_para_empresa" />
               </group>
             </group>
-            <group name="trab_func" string="Informações do funcionário">
+            <group name="trab_func" string="Informações do funcionário" invisible="not eh_funcionario and not eh_transporte and not codigo_funcionario">
               <group name="trab_func_a">
                 <field name="codigo_funcionario" class="mono" />
                 <field name="data_admissao" />
@@ -265,7 +253,7 @@
               </group>
             </group>
           </page>
-          <page name="outros" string="Outros">
+          <page name="outros" string="Outras informações">
             <group name="cont_extra">
               <group name="cont_extra_a" string="Contato e venda">
                 <field name="telefone_2" widget="phone" string="WhatsApp" />
@@ -325,7 +313,7 @@
                 </field>
               </group>
             </group>
-            <group name="lig_senha" string="Senha" collapsible="1" collapsed="1">
+            <group name="lig_senha" string="Senha" collapsible="1" collapsed="1" groups="base.group_system">
               <group name="lig_senha_a">
                 <field name="senhas_ids">
                   <list>
@@ -366,7 +354,8 @@
                 </field>
               </group>
             </group>
-            <group name="lig_conta" string="Conta bancária" collapsible="1" collapsed="1">
+            <!-- Conta bancária: só esta grade (os campos soltos antigos saíram da ficha; migração 0010 copiou os dados). -->
+            <group name="lig_conta" string="Contas bancárias" collapsible="1" collapsed="1">
               <group name="lig_conta_a">
                 <field name="contas_bancarias_ids">
                   <list>
@@ -375,6 +364,7 @@
                     <field name="conta" />
                     <field name="digitos" />
                     <field name="documento_favorecido" />
+                    <field name="favorecido_proprio" />
                   </list>
                 </field>
               </group>
@@ -478,7 +468,7 @@
                 <field name="dia_vencimento" />
                 <field name="senha_venda_prazo" />
               </group>
-              <group name="pj_fin_contas" string="Contas">
+              <group name="pj_fin_contas" string="Contas" groups="mooduo_financeiro.group_contabilidade">
                 <field name="conta_recebimento_id" />
                 <field name="conta_pagamento_id" />
               </group>
@@ -496,18 +486,6 @@
                 <field name="carencia_dias" />
                 <field name="dias_atualizar_cadastro" />
                 <field name="exigir_placa_venda" />
-              </group>
-            </group>
-            <group name="out_banco" string="Conta bancária" collapsible="1" collapsed="1">
-              <group name="out_banco_a">
-                <field name="banco" />
-                <field name="agencia" class="mono" />
-                <field name="conta" class="mono" />
-                <field name="digitos" class="mono" />
-                <field name="documento_favorecido" widget="digits" class="mono" />
-              </group>
-              <group name="out_banco_b">
-                <field name="favorecido_proprio" />
               </group>
             </group>
           </page>
@@ -532,7 +510,7 @@
               </group>
             </group>
           </page>
-          <page name="outros" string="Outros">
+          <page name="outros" string="Outras informações">
             <group name="cont_extra">
               <group name="cont_extra_a" string="Contato e venda">
                 <field name="telefone_2" widget="phone" string="WhatsApp" />
@@ -586,7 +564,7 @@
                 </field>
               </group>
             </group>
-            <group name="pj_lig_senha" string="Senha" collapsible="1" collapsed="1">
+            <group name="pj_lig_senha" string="Senha" collapsible="1" collapsed="1" groups="base.group_system">
               <group name="pj_lig_senha_a">
                 <field name="senhas_ids">
                   <list>
@@ -626,13 +604,16 @@
                 </field>
               </group>
             </group>
-            <group name="pj_lig_conta" string="Conta bancária" collapsible="1" collapsed="1">
+            <group name="pj_lig_conta" string="Contas bancárias" collapsible="1" collapsed="1">
               <group name="pj_lig_conta_a">
                 <field name="contas_bancarias_ids">
                   <list>
                     <field name="banco" />
                     <field name="agencia" />
                     <field name="conta" />
+                    <field name="digitos" />
+                    <field name="documento_favorecido" />
+                    <field name="favorecido_proprio" />
                   </list>
                 </field>
               </group>
@@ -678,6 +659,21 @@
         <filter name="fisica" string="Pessoa física" domain='[["tipo_pessoa", "=", "fisica"]]'/>
         <filter name="juridica" string="Pessoa jurídica" domain='[["tipo_pessoa", "=", "juridica"]]'/>
         <separator/>
+        <filter name="clientes" string="Clientes" domain='[["eh_cliente", "=", true]]'/>
+        <filter name="fornecedores" string="Fornecedores" domain='[["eh_fornecedor", "=", true]]'/>
+        <filter name="funcionarios" string="Funcionários" domain='[["eh_funcionario", "=", true]]'/>
+        <filter name="transportadoras" string="Transportadoras" domain='[["eh_transporte", "=", true]]'/>
+        <filter name="representantes" string="Representantes" domain='[["eh_representante", "=", true]]'/>
+        <separator/>
+        <filter name="a_prazo" string="Vende a prazo" domain='[["credito_autorizado", "=", true]]'/>
+        <filter name="bloqueados" string="Bloqueados" domain='[["solicitar_autorizacao_venda", "=", true]]'/>
+        <filter name="vencidos" string="Com débito vencido" domain='[["duplicata_vencida", ">", 0]]'/>
+        <separator/>
+      </filter>
+      <filter name="empresa" position="before">
+        <filter name="g_cidade" string="Cidade" group_by="cidade"/>
+        <filter name="g_vendedor" string="Vendedor" group_by="vendedor_id"/>
+        <filter name="g_classe" string="Classe de cliente" group_by="classe_cliente_id"/>
       </filter>
     </data>
   </view>
@@ -743,6 +739,10 @@
     <search string="Buscar classe…">
       <field name="nome"/>
       <filter name="ativas" string="Ativas" domain='[["inativo", "=", false]]'/>
+      <separator/>
+      <filter name="minha" string="Desta empresa" domain='[["company_id", "=", "$empresa"]]'/>
+      <filter name="compartilhados" string="Compartilhados" domain='[["company_id", "vazio", null]]'/>
+      <filter name="empresa" string="Empresa" group_by="empresa"/>
     </search>
   </view>
 
@@ -768,7 +768,12 @@
     </list>
   </view>
   <view id="mooduo_clientes.grupo_search" model="clientes.grupo" type="search" priority="10">
-    <search string="Buscar grupo…"><field name="descricao"/></search>
+    <search string="Buscar grupo…">
+      <field name="descricao"/>
+      <filter name="minha" string="Desta empresa" domain='[["company_id", "=", "$empresa"]]'/>
+      <filter name="compartilhados" string="Compartilhados" domain='[["company_id", "vazio", null]]'/>
+      <filter name="empresa" string="Empresa" group_by="empresa"/>
+    </search>
   </view>
 
   <view id="mooduo_clientes.classe_fiscal_form" model="clientes.classe_fiscal" type="form" priority="10">
@@ -793,7 +798,12 @@
     </list>
   </view>
   <view id="mooduo_clientes.classe_fiscal_search" model="clientes.classe_fiscal" type="search" priority="10">
-    <search string="Buscar classe fiscal…"><field name="nome"/></search>
+    <search string="Buscar classe fiscal…">
+      <field name="nome"/>
+      <filter name="minha" string="Desta empresa" domain='[["company_id", "=", "$empresa"]]'/>
+      <filter name="compartilhados" string="Compartilhados" domain='[["company_id", "vazio", null]]'/>
+      <filter name="empresa" string="Empresa" group_by="empresa"/>
+    </search>
   </view>
 
   <view id="mooduo_clientes.avulso_form" model="clientes.avulso" type="form" priority="10">
@@ -830,6 +840,9 @@
     <search string="Buscar avulso…">
       <field name="nome"/>
       <field name="documento" digits="1"/>
+      <filter name="contexto_cupom" string="Do cupom" domain='[["contexto","=","cupom"]]'/>
+      <filter name="contexto_posto" string="Do posto" domain='[["contexto","=","posto"]]'/>
+      <filter name="group_contexto" string="Origem" group_by="contexto"/>
     </search>
   </view>
   <view id="mooduo_clientes.empresa_form_parceiro" model="core.company" type="form" priority="22"

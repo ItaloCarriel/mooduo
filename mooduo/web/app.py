@@ -259,6 +259,10 @@ from .csrf import CSRFMiddleware, instalar_jinja as _csrf_jinja  # noqa: E402
 
 app.add_middleware(CSRFMiddleware)
 _csrf_jinja(templates.env)
+# Módulos por empresa (ramo de atividade): por dentro da sessão, para saber a empresa ativa. Ver web/guarda_modulos.py.
+from .guarda_modulos import ModulosDaEmpresaMiddleware  # noqa: E402
+
+app.add_middleware(ModulosDaEmpresaMiddleware)
 # Erros: fica dentro da sessão (sabe quem é o usuário); o SessionMiddleware é o de fora.
 app.add_middleware(ErrorMiddleware, service="app")
 app.add_middleware(SessionMiddleware, secret_key=settings.secret_key, same_site="lax", max_age=60 * 60 * 12)
@@ -476,6 +480,11 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
         _tz.set(company_setting(ctx, "geral.fuso") or "America/Manaus")
         with db.init_pool().connection() as conn:
             data["apps"] = apps_for(installed_modules(conn), conn)
+            from ..addons.mooduo_core.segmentos import desligados as _desligados
+
+            _fora = _desligados(conn, ctx["company_id"])       # módulos que o ramo da empresa não usa: somem da grade
+            if _fora:
+                data["apps"] = [x for x in data["apps"] if x.get("module") not in _fora]
             if "mooduo_petshop" in installed_modules(conn) and company_setting(ctx, "servicos.tipo_padrao") == "petshop":
                 # pet shop: o tile Serviços (oficina) não aparece; o módulo continua existindo por trás do pet shop
                 data["apps"] = [x for x in data["apps"] if x["key"] != "servicos"]
@@ -524,9 +533,71 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
             request.session.pop("crumb_origem", None)
     ca = data.get("current_app")
     if ca and ca.get("menus"):
+        ca = {**ca, "menus": _menus_do_perfil(ctx, ca)}
         ca = {**ca, "menus": _menus_do_usuario(ctx["user"]["id"], ca)}
         data["current_app"] = {**ca, "menus": _menus_no_app(ca)}
     return templates.TemplateResponse(request, name, data)
+
+
+# Tabelas de referência e a configuração fiscal/contábil: quem opera o dia a dia (caixa, vendedor, estoquista) não
+# precisa delas no menu. Aparecem para o administrador do sistema e para quem é "Administrador" do aplicativo
+# (Configurações › Grupos de acesso). As telas continuam abrindo pelo endereço para quem tem permissão.
+MENUS_SO_ADMIN_APP = frozenset({
+    "/clientes/paises", "/clientes/estados", "/clientes/cidades", "/clientes/classes-fiscais",
+    "/catalogo/ncm", "/catalogo/cest", "/catalogo/grupos-tributacao", "/catalogo/tipos-produto",
+    "/entrada/tabelas/cfops", "/entrada/tabelas/cfop",
+})
+# A parte contábil do Financeiro: só para o grupo Financeiro › Contabilidade (e o administrador). Endereço completo,
+# porque "Comissões a faturar" usa a mesma lista de itens de diário com outro filtro e continua para todos.
+MENUS_CONTABEIS = frozenset({
+    "/financeiro/movimentos?f=lancamentos", "/financeiro/lancamentos",
+    "/financeiro/relatorios/dre", "/financeiro/relatorios/balanco", "/financeiro/relatorios/balancete",
+    "/financeiro/relatorios/razao",
+    "/financeiro/grupos", "/financeiro/diarios", "/financeiro/contas", "/financeiro/regras-contabeis",
+})
+
+
+def _href_base(href: str) -> str:
+    return href.split("?", 1)[0]
+
+
+def _so_admin(href: str) -> bool:
+    return _href_base(href) in MENUS_SO_ADMIN_APP
+
+
+def _filtrar_menus_admin(itens: list, tirar=_so_admin) -> list:
+    saida = []
+    for label, href in itens:
+        if isinstance(href, (list, tuple)):
+            sub = [(sl, sh) for sl, sh in href if not (isinstance(sh, str) and tirar(sh))]
+            if sub:
+                saida.append((label, sub))
+        elif not (isinstance(href, str) and tirar(href)):
+            saida.append((label, href))
+    return saida
+
+
+def _menus_do_perfil(ctx: dict, app: dict) -> list:
+    """Menu do app sem as tabelas de administração (para quem não administra o sistema nem o aplicativo) e sem a
+    parte contábil (para quem não é do grupo Financeiro › Contabilidade)."""
+    menus = app["menus"]
+    if ctx["user"].get("is_admin"):
+        return menus
+    def _contabil(h):
+        return h in MENUS_CONTABEIS
+
+    if _filtrar_menus_admin(menus) == list(menus) and _filtrar_menus_admin(menus, _contabil) == list(menus):
+        return menus
+    try:
+        from ..addons.mooduo_settings.acesso_padrao import GRUPO_CONTABILIDADE
+
+        with env_of(ctx) as env:
+            admin_app = env.acesso.tem_grupo(app["key"], "Administrador")
+            contabil = env.acesso.tem_grupo(*GRUPO_CONTABILIDADE)
+    except Exception:  # noqa: BLE001 — banco sem as tabelas de acesso: o menu fica como o app definiu
+        log.exception("menus do perfil")
+        return menus
+    return _filtrar_menus_admin(menus, lambda h: (not admin_app and _so_admin(h)) or (not contabil and _contabil(h)))
 
 
 def _aplicar_menu(itens: list, regras: dict, prefixo: str = "") -> list:
@@ -884,6 +955,7 @@ APPS: list[dict] = [
     {"key": "pdv", "name": "PDV Varejo", "href": "/pdv", "module": "mooduo_pos_retail",
      "prefixes": ("/pdv",), "menus": [
          ("Caixa", "/pdv"),
+         ("Controle de caixa", "/pdv/controle"),
          ("Cadastros", [("Caixas", "/pdv/caixas"), ("Computadores", "/pdv/terminais")])]},
     {"key": "restaurante", "name": "Restaurante", "href": "/restaurante", "module": "mooduo_pos_restaurant",
      "prefixes": ("/restaurante",), "menus": [
@@ -903,7 +975,7 @@ APPS: list[dict] = [
     {"key": "petshop", "name": "Pet shop", "href": "/petshop/pets", "module": "mooduo_petshop", "prefixes": ("/petshop",),
      "menus": [("Pets", "/petshop/pets"), ("Banho e tosa", "/petshop/atendimentos"), ("Pacotes", "/petshop/pacotes"),
                ("Pacotes vendidos", "/petshop/vendas"), ("Avisos do dia", "/petshop/avisos"),
-               ("Termos e documentos", "/petshop/documentos")]},
+               ("Modelos de termo", "/petshop/termos")]},
     {"key": "servicos", "name": "Serviços", "href": "/servicos", "module": "mooduo_service",
      "prefixes": ("/servicos",), "menus": [
          ("Ordens de serviço", "/servicos"),
@@ -975,7 +1047,8 @@ APPS: list[dict] = [
     {"key": "configuracoes", "name": "Configurações", "href": "/configuracoes", "module": "mooduo_settings",
      "prefixes": ("/configuracoes", "/studio"), "menus": [
          ("Configurações Gerais", "/configuracoes"),
-         ("Usuários e Empresas", [("Usuários", "/configuracoes/usuarios"), ("Grupos de acesso", "/configuracoes/grupos"), ("Empresas", "/configuracoes/empresas")]),
+         ("Usuários e Empresas", [("Usuários", "/configuracoes/usuarios"), ("Grupos de acesso", "/configuracoes/grupos"), ("Empresas", "/configuracoes/empresas"),
+                                  ("Módulos por empresa", "/configuracoes/modulos-empresa")]),
          ("Pagamentos", [("Formas de pagamento", "/configuracoes/formas-pagamento"),
                          ("Condições de pagamento", "/configuracoes/condicoes-pagamento")]),
          ("Técnico", [("Sequências", "/configuracoes/sequencias"),
@@ -988,7 +1061,6 @@ APPS: list[dict] = [
                       ("Ações do servidor", "/studio/acoes"),
                       ("Ações programadas", "/studio/agendadas"),
                       ("Regras de automação", "/studio/automacoes"),
-                      ("Módulos (Apps)", "/modulos"),
                       ("Auditoria", "/studio/auditoria"),
                       ("Logs de erro", "/configuracoes/tecnico/logs")])]},
 ]
@@ -1759,6 +1831,7 @@ from .extrato_web import router as _extrato_router  # noqa: E402
 from .grupos_web import router as _grupos_router  # noqa: E402
 from .automacao_web import router as _automacao_router  # noqa: E402
 from .logs_web import router as _logs_router  # noqa: E402
+from .modulos_empresa_web import router as _modulos_empresa_router  # noqa: E402
 from .devmenu_web import router as _devmenu_router  # noqa: E402
 from .busca_web import router as _busca_router  # noqa: E402
 
@@ -1782,6 +1855,7 @@ app.include_router(_devolucao_router)
 app.include_router(_financeiro_router)
 app.include_router(_extrato_router)
 app.include_router(_logs_router)
+app.include_router(_modulos_empresa_router)
 app.include_router(_devmenu_router)
 app.include_router(_busca_router)
 app.include_router(_pdv_router)
@@ -1793,7 +1867,7 @@ app.include_router(_pdv_router)
 ROTAS_SOB_DEMANDA = {
     "mooduo_service": ["servico_web", "aprovacao_web", "agenda_web", "execucao_web", "api_servicos", "mensagens_web", "acesso_web"],
     "mooduo_pos_restaurant": ["restaurante_web"],
-    "mooduo_pos_retail": ["pdv_web", "pdv_caixas_web"],
+    "mooduo_pos_retail": ["pdv_web", "pdv_caixas_web", "caixa_controle_web"],
     "mooduo_frete": ["frete_web"],
     "mooduo_estoque": ["estoque_web"],
     "mooduo_petshop": ["petshop_web"],                       # telas de pacotes: as genéricas (records); o guarda vale pelo prefixo /petshop

@@ -5,9 +5,9 @@
 <section class="o-login">
   <div class="o-login-card" style="max-width: 640px; width: 100%;">
     <div class="o-login-brand"><span class="o-wordmark">{{ empresa }}</span></div>
-    <h1 style="font-size: 1.25rem; margin: 8px 0;">Orçamento da {{ ordem.nome }}</h1>
+    <h1 style="font-size: 1.25rem; margin: 8px 0;">{{ 'Orçamento do atendimento' if pet else 'Orçamento da' }} {{ ordem.nome }}</h1>
     <p class="o-muted">{{ ordem.cliente_nome }}{% if ordem.equipamento %} · {{ ordem.equipamento }}{% endif %}</p>
-    {% if ordem.defeito %}<p><b>Relato:</b> {{ ordem.defeito }}</p>{% endif %}
+    {% if ordem.defeito %}<p><b>{{ 'Observações:' if pet else 'Relato:' }}</b> {{ ordem.defeito }}</p>{% endif %}
     <table class="o-list" style="margin: 12px 0;">
       <thead><tr><th>Item</th><th class="num">Qtd.</th><th class="num">Valor</th><th class="num">Total</th></tr></thead>
       <tbody>

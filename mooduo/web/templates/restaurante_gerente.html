@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "_vazio.html" as vz %}
 {% block title %}Gerente{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="/static/restaurante.css?v=28">{% endblock %}
 {% block content %}
@@ -34,13 +35,13 @@
       <h3>Pratos que mais vendem</h3>
       {% for t in d.top %}
       <div class="gr-barra"><span>{{ t.nome }}</span><i style="width: {{ t.pct }}%"></i><b>{{ t.qtd|int }}× · {{ t.valor|brl }}</b></div>
-      {% else %}<p class="o-muted">Sem vendas no período.</p>{% endfor %}
+      {% else %}{{ vz.vazio('Sem vendas no período.', compacto=True) }}{% endfor %}
     </section>
     <section aria-label="Horário de pico">
       <h3>Horário de pico</h3>
       {% for h in d.pico %}
       <div class="gr-barra"><span>{{ '%02d' % h.hora }}h</span><i style="width: {{ h.pct }}%"></i><b>{{ h.n }}</b></div>
-      {% else %}<p class="o-muted">Sem fechamentos no período.</p>{% endfor %}
+      {% else %}{{ vz.vazio('Sem fechamentos no período.', compacto=True) }}{% endfor %}
     </section>
     <section aria-label="Por tipo de pedido">
       <h3>Por tipo de pedido</h3>
@@ -53,7 +54,7 @@
       <h3>Recebimentos por forma</h3>
       <table class="gr-tabela">
         {% for forma, valor in d.caixa.por_forma %}<tr><td>{{ forma }}</td><td class="num">{{ valor|brl }}</td></tr>
-        {% else %}<tr><td class="o-muted">Nada recebido no período.</td></tr>{% endfor %}
+        {% else %}{{ vz.linha(1, 'Nada recebido no período.') }}{% endfor %}
         <tr class="gr-total"><td>Total recebido</td><td class="num">{{ d.caixa.recebido|brl }}</td></tr>
       </table>
     </section>
@@ -61,7 +62,7 @@
       <h3>Por que cancelaram</h3>
       <table class="gr-tabela">
         {% for motivo, n in d.motivos %}<tr><td>{{ motivo }}</td><td class="num">{{ n }}</td></tr>
-        {% else %}<tr><td class="o-muted">Nenhum item cancelado.</td></tr>{% endfor %}
+        {% else %}{{ vz.linha(1, 'Nenhum item cancelado.') }}{% endfor %}
       </table>
     </section>
   </div>

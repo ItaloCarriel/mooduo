@@ -1,10 +1,11 @@
 {% extends "base.html" %}
+{% import "_vazio.html" as vz %}
 {% block title %}Anexos da {{ os.nome }}{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="/static/anexos.css">
 <div class="o-control-panel">
   <div class="o-cp-left">
-    {{ ui.breadcrumbs([('Ordens de serviço', '/servicos'), (os.nome, '/servicos/' ~ os.id), ('Anexos e assinatura', None)]) }}
+    {{ ui.breadcrumbs([('Atendimentos' if pet else 'Ordens de serviço', '/servicos'), (os.nome, '/servicos/' ~ os.id), ('Anexos e assinatura', None)]) }}
   </div>
 </div>
 
@@ -29,7 +30,7 @@
       </figcaption>
     </figure>
     {% else %}
-    <p class="o-muted">Nenhum anexo ainda. Envie fotos do atendimento e colha a assinatura do cliente.</p>
+    {{ vz.vazio('Nenhum anexo ainda.', 'Envie fotos do atendimento e colha a assinatura do cliente.', compacto=True) }}
     {% endfor %}
   </div>
 

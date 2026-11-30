@@ -28,12 +28,16 @@
   <view id="mooduo_pos_restaurant.grupo_mod_form" model="rest.grupo_mod" type="form" priority="10">
     <form string="Grupo de modificadores">
       <sheet>
-        <group name="gm"><group name="gm_a">
-          <field name="nome"/>
-          <field name="minimo"/>
-          <field name="maximo"/>
-          <field name="ativo"/>
-        </group></group>
+        <group name="gm">
+          <group name="gm_a" string="Grupo">
+            <field name="nome"/>
+            <field name="ativo"/>
+          </group>
+          <group name="gm_b" string="Quantas opções o cliente escolhe">
+            <field name="minimo"/>
+            <field name="maximo"/>
+          </group>
+        </group>
         <notebook>
           <page name="opcoes" string="Opções">
             <field name="modificador_ids" row_modal="1">
@@ -74,8 +78,6 @@
             <field name="categoria_id" readonly="1"/>
             <field name="preco" readonly="1"/>
             <field name="estacao"/>
-            <field name="codigo_ifood"/>
-            <field name="codigo_dmuch"/>
           </group>
           <group name="it_b" string="Disponibilidade">
             <field name="disponivel"/>
@@ -99,7 +101,7 @@
             </group>
           </page>
           <page name="preparo_pg" string="Preparo (cozinha)">
-            <group name="pr" class="o-span">
+            <group name="pr" string="Passo a passo" class="o-span">
               <field name="preparo_pre"/>
               <field name="preparo"/>
               <field name="preparo_montagem"/>
@@ -111,17 +113,21 @@
                 <field name="contem_gluten"/>
                 <field name="contem_lactose"/>
                 <field name="contem_ovo"/>
+                <field name="contem_soja"/>
+              </group>
+              <group name="al_c" string="Contém (oleaginosas e frutos do mar)">
                 <field name="contem_amendoim"/>
                 <field name="contem_castanhas"/>
-                <field name="contem_soja"/>
                 <field name="contem_peixe"/>
                 <field name="contem_frutos_mar"/>
               </group>
-              <group name="al_b" string="Dieta e avisos">
+              <group name="al_b" string="Dieta">
                 <field name="vegetariano"/>
                 <field name="vegano"/>
                 <field name="sem_gluten"/>
                 <field name="sem_lactose"/>
+              </group>
+              <group name="al_d" string="Avisos">
                 <field name="picante"/>
                 <field name="alcool"/>
               </group>
@@ -134,6 +140,14 @@
                 <field name="grupo_id"/>
               </list>
             </field>
+          </page>
+          <page name="outros" string="Outras informações">
+            <group name="outros_g">
+              <group name="integracao" string="Códigos nos aplicativos de entrega">
+                <field name="codigo_ifood"/>
+                <field name="codigo_dmuch"/>
+              </group>
+            </group>
           </page>
         </notebook>
       </sheet>
@@ -156,6 +170,12 @@
       <field name="categoria_id"/>
       <filter name="indisponiveis" string="Indisponíveis" domain='[["disponivel","=",false]]'/>
       <filter name="arquivados" string="Inativos" domain='[["ativo","=",false]]'/>
+      <separator/>
+      <filter name="estacao_cozinha" string="Cozinha" domain='[["estacao","=","cozinha"]]'/>
+      <filter name="estacao_bar" string="Bar" domain='[["estacao","=","bar"]]'/>
+      <filter name="estacao_sobremesa" string="Sobremesa" domain='[["estacao","=","sobremesa"]]'/>
+      <filter name="group_categoria_id" string="Categoria" group_by="categoria_id"/>
+      <filter name="group_estacao" string="Estação" group_by="estacao"/>
     </search>
   </view>
 
@@ -180,20 +200,25 @@
   <view id="mooduo_pos_restaurant.area_search" model="rest.area" type="search" priority="10">
     <search string="Buscar área…">
       <field name="nome"/>
+      <filter name="arquivados" string="Inativas" domain='[["ativo","=",false]]'/>
     </search>
   </view>
   <view id="mooduo_pos_restaurant.mesa_form" model="rest.mesa" type="form" priority="10">
     <form string="Mesa">
       <sheet>
-        <group name="ms"><group name="ms_a">
-          <field name="nome"/>
-          <field name="area_id"/>
-          <field name="lugares"/>
-          <field name="linha"/>
-          <field name="coluna"/>
-          <field name="token" readonly="1"/>
-          <field name="ativo"/>
-        </group></group>
+        <group name="ms">
+          <group name="ms_a" string="Mesa">
+            <field name="nome"/>
+            <field name="area_id"/>
+            <field name="lugares"/>
+            <field name="ativo"/>
+          </group>
+          <group name="ms_b" string="Posição no mapa e QR code">
+            <field name="linha"/>
+            <field name="coluna"/>
+            <field name="token" readonly="1"/>
+          </group>
+        </group>
       </sheet>
     </form>
   </view>
@@ -209,6 +234,7 @@
     <search string="Buscar mesa…">
       <field name="nome"/>
       <filter name="arquivados" string="Inativas" domain='[["ativo","=",false]]'/>
+      <filter name="group_area_id" string="Área" group_by="area_id"/>
     </search>
   </view>
 
@@ -217,20 +243,20 @@
       <sheet>
         <div class="oe_title"><h1><field name="nome" readonly="1" placeholder="Número ao abrir"/></h1></div>
         <group name="cm">
-          <group name="cm_a">
+          <group name="cm_a" string="Atendimento">
             <field name="tipo" readonly="1"/>
             <field name="mesa_id" readonly="1"/>
             <field name="cliente_nome" readonly="estado != 'aberta'"/>
             <field name="consumidor_cpf" readonly="estado != 'aberta'" placeholder="Só números"/>
           </group>
-          <group name="cm_b">
+          <group name="cm_b" string="Situação e valor">
             <field name="estado" readonly="1"/>
             <field name="aberta_em" readonly="1"/>
             <field name="total" readonly="1"/>
             <field name="movimento_id" readonly="1"/>
           </group>
         </group>
-        <group name="cm_f" class="o-span" showif="fiscal_obs"><field name="fiscal_obs" readonly="1"/></group>
+        <group name="cm_f" string="Aviso fiscal" class="o-span" showif="fiscal_obs"><field name="fiscal_obs" readonly="1"/></group>
         <notebook>
           <page name="itens" string="Itens">
             <field name="item_ids">
@@ -244,8 +270,10 @@
               </list>
             </field>
           </page>
+          <page name="outros" string="Outras informações">
+            <group name="cm_o" string="Observação" class="o-span"><field name="observacao" nolabel="1" readonly="estado != 'aberta'"/></group>
+          </page>
         </notebook>
-        <group name="cm_o" class="o-span"><field name="observacao" readonly="estado != 'aberta'"/></group>
       </sheet>
     </form>
   </view>
@@ -257,7 +285,7 @@
       <field name="cliente_nome"/>
       <field name="aberta_em"/>
       <field name="total"/>
-      <field name="estado"/>
+      <field name="estado" widget="badge"/>
     </list>
   </view>
   <view id="mooduo_pos_restaurant.comanda_search" model="rest.comanda" type="search" priority="10">
@@ -266,6 +294,20 @@
       <field name="cliente_nome"/>
       <field name="mesa_id"/>
       <filter name="abertas" string="Abertas" domain='[["estado","=","aberta"]]' default="1"/>
+      <separator/>
+      <filter name="fechadas" string="Fechadas" domain='[["estado","=","fechada"]]'/>
+      <filter name="canceladas" string="Canceladas" domain='[["estado","=","cancelada"]]'/>
+      <separator/>
+      <filter name="tipo_salao" string="Salão" domain='[["tipo","=","salao"]]'/>
+      <filter name="tipo_retirada" string="Retirada" domain='[["tipo","=","retirada"]]'/>
+      <filter name="tipo_delivery" string="Delivery" domain='[["tipo","=","delivery"]]'/>
+      <separator/>
+      <filter name="hoje" string="De hoje" domain='[["aberta_em",">=","$hoje"],["aberta_em","&lt;","$amanha"]]'/>
+      <filter name="este_mes" string="Este mês" domain='[["aberta_em",">=","$inicio_mes"]]'/>
+      <filter name="mes_passado" string="Mês passado" domain='[["aberta_em",">=","$inicio_mes_passado"],["aberta_em","&lt;","$inicio_mes"]]'/>
+      <filter name="group_estado" string="Situação" group_by="estado"/>
+      <filter name="group_tipo" string="Tipo" group_by="tipo"/>
+      <filter name="group_mesa_id" string="Mesa" group_by="mesa_id"/>
     </search>
   </view>
 </mooduo>

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "_vazio.html" as vz %}
 {% block title %}Auditoria do Studio{% endblock %}
 {% block content %}
 <div class="o-control-panel">
@@ -13,7 +14,7 @@
     {% for r in rows %}
     <tr><td class="small">{{ r.at|dt }}</td><td>{{ r.user_name or '—' }}</td><td class="o-strong">{{ r.action }}</td>
       <td class="mono small">{{ r.target }}</td><td class="mono small">{% if r.detail %}{{ r.detail|tojson|truncate(90) }}{% endif %}</td></tr>
-    {% else %}<tr><td colspan="5" class="o-muted">Nada registrado ainda.</td></tr>{% endfor %}
+    {% else %}{{ vz.linha(5, 'Nada registrado ainda.') }}{% endfor %}
     </tbody>
   </table>
 </div>

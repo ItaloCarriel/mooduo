@@ -19,9 +19,9 @@ from .. import views as V
 from ..orm import AccessError, Filter, fields as F, registry
 from ..orm.domain import Raw
 from ..orm.safe_api import parse_domain
-from .app import (PAGE_SIZE, company_label, company_setting, env_of, friendly_error, load_context, neighbours,
-                  only_digits, pick_view, plural, record_log, render, templates, toast, url_with)
-from .renderer import FormHelper, ListHelper, SearchSpec, image_type, nested_fields
+from .app import (PAGE_SIZE, company_label, company_setting, eh_celular, env_of, friendly_error, load_context,
+                  neighbours, only_digits, pick_view, plural, record_log, render, templates, toast, url_with)
+from .renderer import FormHelper, ListHelper, SearchSpec, image_type, nested_fields, perfil_do_env, podar_grupos
 from . import busca_avancada as BUSCA
 
 router = APIRouter()
@@ -96,7 +96,7 @@ def _aux(base, title, one, plural, new_label, clean=None, empty_text="", female=
     return {"base": base, "title": title, "one": one, "plural": plural, "app": "catalogo",
             "new_title": f"Nov{art} {one}", "new_label": new_label,
             "empty_title": f"Nenhum{'a' if female else ''} {one} cadastrad{art} ainda.",
-            "empty_text": empty_text or f"Cadastre {'a' if female else 'o'} primeir{art} {one}.",
+            "empty_text": empty_text or f"Cadastre {'a' if female else 'o'} primeir{art} {one}.", "female": female,
             "archive_one": "some das buscas do cadastro de produto; os produtos que já usam continuam iguais.",
             "archive_many": "Os registros selecionados somem das buscas; os produtos que já usam continuam iguais.",
             "default_view": "list", "view_key": base.strip("/").replace("/", "_"), "clean": clean, "share_setting": None}
@@ -374,8 +374,24 @@ CONFIG.update({
 })
 
 
+# Ajustes de texto da tela por ramo de serviços da empresa (servicos.tipo_padrao): ramo → modelo → o que troca na
+# configuração da tela (título, botão Novo, textos de lista vazia). Os módulos registram o deles (ex.: o pet shop).
+RAMO_CFG: dict[str, dict[str, dict]] = {}
+
+
+def cfg_do_ramo(env, cfg: dict, model: str | None = None) -> dict:
+    """A configuração da tela com os textos do ramo da empresa por cima (pet shop: "atendimento", não "ordem de serviço")."""
+    ramo = V.ramo_do_env(env)
+    over = RAMO_CFG.get(ramo, {}).get(model) if ramo and model else None
+    return {**cfg, **over} if over else cfg
+
+
 def _admin_block(request: Request, ctx: dict, cfg: dict):
     """Telas de Configurações Gerais: só administradores."""
+    fora = cfg.get("ramos_fora")                  # cadastro que o ramo da empresa não usa (ex.: veículos no pet shop)
+    if fora and (company_setting(ctx, "servicos.tipo_padrao") or "") in fora:
+        toast(request, "error", f"{cfg['title']} não é usado no ramo desta empresa.")
+        return RedirectResponse("/", status_code=303)
     if cfg.get("admin_only") and not ctx["user"]["is_admin"]:
         toast(request, "error", f"Só administradores podem gerenciar {cfg['plural']}. Peça a um deles.")
         return RedirectResponse("/configuracoes", status_code=303)
@@ -813,6 +829,12 @@ def _app_icon(cfg: dict, model: str) -> Markup:
 
 # --------------------------------------------------------------------------- lista
 # app -> modelo -> ajustes da lista padrão (título, botão Novo e domínio). O pet shop usa a lista padrão com ?app=petshop.
+
+def _visao(env, model: str, vtype: str, **kw):
+    """``views.resolve`` já sem o que a pessoa não deve ver (``groups=``: administrador, modo desenvolvedor)."""
+    root, prim, exts = V.resolve(env.conn, model, vtype, ramo=V.ramo_do_env(env), **kw)
+    return podar_grupos(root, perfil_do_env(env)), prim, exts
+
 LISTAS_POR_APP: dict = {}
 
 
@@ -828,6 +850,9 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
         return blocked
     q = q.strip()
     with env_of(ctx) as env:
+        cfg = cfg_do_ramo(env, config_for(model), model)
+        if ajuste:
+            cfg = {**cfg, **ajuste["cfg"]}
         if cfg.get("antes_lista"):
             cfg["antes_lista"](env)
         if not request.query_params and request.method == "GET":     # sem parâmetro algum: abre na busca favorita padrão
@@ -836,12 +861,14 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
                 return RedirectResponse(f"{cfg['base']}?{padrao}&pd=1", status_code=303)
         cls = registry.get(model)
         if request.method == "GET" and not any(k in request.query_params for k in ("f", "q", "s", "c", "g", "pd")):
-            raiz_busca, _bp, _be = V.resolve(env.conn, model, "search")
+            raiz_busca, _bp, _be = _visao(env, model, "search")
             padroes = SearchSpec(raiz_busca, cls).padroes
             if padroes:                                            # filtro padrão da visão de busca (default="1")
                 return RedirectResponse(f"{cfg['base']}?" + "&".join(f"f={k}" for k in padroes) + "&pd=1", status_code=303)
-        search_root, _p, _e = V.resolve(env.conn, model, "search")
+        search_root, _p, _e = _visao(env, model, "search")
         spec = SearchSpec(search_root, cls)
+        if len(ctx["companies"]) <= 1 and not getattr(cls, "_company_shareable", False):
+            spec.sem_empresa()
         BUSCA.completar_campos(env, spec, model)
         dom = spec.filter_domain(env, f)
         if cfg.get("active_field") and "arquivados" not in f:
@@ -878,19 +905,31 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
         L = ListHelper(env, cls, names=names, active_company=ctx["active_company"])
         L.base = cfg["base"]
         groups = None
-        if g in spec.groups or BUSCA.grupo_valido(spec, g):
+        kanban_root, _p, _e = _visao(env, model, "kanban")
+        vista = pick_view(request, view, cfg["view_key"], cfg["default_view"], kanban_ok=kanban_root is not None)
+        # Kanban com default_group_by (ex.: estado) abre agrupado no computador; o celular segue com cartões paginados.
+        ga = g
+        if not ga and vista == "kanban" and kanban_root is not None and not eh_celular(request):
+            padrao_g = kanban_root.get("default_group_by") or ""
+            if padrao_g in spec.groups or BUSCA.grupo_valido(spec, padrao_g):
+                ga = padrao_g
+        if ga in spec.groups or BUSCA.grupo_valido(spec, ga):
             recs = M.search(dom, limit=1000)
             groups = {}
             for r in recs:
                 row = r._records[0]
-                if g == "empresa":
+                if ga == "empresa":
                     key = company_label(r, names) if "shared" in cls._fields else names.get(row.get("company_id"), "—")
-                elif g == "nuvem":
+                elif ga == "nuvem":
                     key = "Na nuvem" if row.get("sync_status") == "synced" else "Aguardando envio"
                 else:
-                    key = L.display(row, g) or "Sem valor"
+                    key = L.display(row, ga) or "Sem valor"
                 groups.setdefault(key, []).append(r)
-            groups = sorted(groups.items())
+            campo_g = cls._fields.get(ga)
+            ordem = ({rot: i for i, (_v, rot) in enumerate(campo_g.selection)}
+                     if isinstance(campo_g, F.Selection) and ga != g else None)
+            # agrupamento padrão do kanban segue a ordem do fluxo (rascunho → confirmado → …), não a alfabética
+            groups = sorted(groups.items(), key=(lambda kv: (ordem.get(kv[0], len(ordem)), kv[0])) if ordem else None)
             offset = 0
         elif cfg.get("tree"):
             offset = max(0, min(offset, max(total - 1, 0)))
@@ -900,8 +939,7 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
         else:
             offset = max(0, min(offset, max(total - 1, 0)))
             recs = M.search(dom, limit=PAGE_SIZE, offset=offset)
-        list_root, _lp, _le = V.resolve(env.conn, model, "list")
-        kanban_root, _p, _e = V.resolve(env.conn, model, "kanban")
+        list_root, _lp, _le = _visao(env, model, "list")
         from . import devtools
 
         dev = devtools.contexto(model, view=_lp, vtype="list", exts=_le, conn=env.conn)
@@ -976,13 +1014,13 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
             iod = None
         from .relatorios_listas import opcoes_lista
 
-        return render(request, "record_list.html", ctx, **busca_ctx, cfg=cfg, model=model, report_options=opcoes_lista(model), records=recs, groups=groups, total=total, offset=offset, iod=iod,
+        return render(request, "record_list.html", ctx, **busca_ctx, cfg=cfg, model=model, report_options=opcoes_lista(model, V.ramo_do_env(env)), records=recs, groups=groups, total=total, offset=offset, iod=iod,
                       extra=extra, limit=PAGE_SIZE, names=names, facets=facets, q=q, f=f, g=g, L=L, list_arch=list_root,
                       integracoes_bancos=integracoes_bancos,
                       kanban_arch=kanban_root, bound_actions=bound, search_placeholder=spec.placeholder,
                       filter_options=[(k, v[0], v[1]) for k, v in spec.filters.items()],
                       group_options=list(spec.groups.items()), app_icon_html=_app_icon(cfg, model),
-                      view=pick_view(request, view, cfg["view_key"], cfg["default_view"], kanban_ok=kanban_root is not None), devtools=dev,
+                      view=vista, devtools=dev,
                       search_hidden=search_hidden, de=de, ate=ate, qual=qual)
 
 
@@ -1023,10 +1061,10 @@ def _pessoa_tela(request: Request, model: str, rec=None):
 
 def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None, defaults=None,
               xml_id=None, form_action=None, app_qs: str = "") -> dict:
-    cfg = config_for(model)
+    cfg = cfg_do_ramo(env, config_for(model), model)
     cls = registry.get(model)
     names = {c["id"]: c["nome"] for c in ctx["companies"]}
-    root, _p, _e = V.resolve(env.conn, model, "form", xml_id=xml_id)
+    root, _p, _e = _visao(env, model, "form", xml_id=xml_id)
     if form_action is None:
         form_action = (cfg["base"] if rec is None else f"{cfg['base']}/{rec.id}") + app_qs
     row = dict(rec._records[0]) if rec else dict(defaults or {})
@@ -1210,7 +1248,7 @@ async def form_create(request: Request, model: str):
         files = await _files(form)
         xml_id, tipo, action = _pessoa_tela(request, model)
         with env_of(ctx) as env:
-            root, _p, _e = V.resolve(env.conn, model, "form", xml_id=xml_id)
+            root, _p, _e = _visao(env, model, "form", xml_id=xml_id)
             R = FormHelper(env, registry.get(model), root, row={}, submitted=None, names={}, active_company="")
             vals = R.parse(form, files)
             if tipo:
@@ -1232,8 +1270,21 @@ async def form_create(request: Request, model: str):
             return render(request, "record_form.html", ctx, **data)
     if embed:
         return _resposta_embed(rid, label)
+    if model == "core.company" and _aviso_modulos(request, f"{cfg['one'].capitalize()} {label} salvo."):
+        return RedirectResponse(f"{cfg['base']}/{rid}{_tab_qs(form)}", status_code=303)
     toast(request, "success", f"{cfg['one'].capitalize()} {label} salvo.")
     return RedirectResponse(f"{cfg['base']}/{rid}{_tab_qs(form)}", status_code=303)
+
+
+def _aviso_modulos(request: Request, ok: str) -> bool:
+    """Empresa salva: instala o que o ramo pediu e conta no aviso o que mudou nos módulos dela."""
+    from .modulos_empresa_web import depois_de_salvar_empresa
+
+    r = depois_de_salvar_empresa(request)
+    if not r:
+        return False
+    toast(request, r[0], f"{ok} {r[1]}")
+    return True
 
 
 def _tab_qs(form) -> str:
@@ -1269,7 +1320,7 @@ async def form_save(request: Request, model: str, rid: uuid.UUID):
             if not rec:
                 raise AccessError(f"{cfg['one']} inacessível")
             xml_id, _tipo, action = _pessoa_tela(request, model, rec)
-            root, _p, _e = V.resolve(env.conn, model, "form", xml_id=xml_id)
+            root, _p, _e = _visao(env, model, "form", xml_id=xml_id)
             R = FormHelper(env, registry.get(model), root, row=dict(rec._records[0]), submitted=None, names={},
                            active_company="")
             vals = R.parse(form, files)
@@ -1305,6 +1356,8 @@ async def form_save(request: Request, model: str, rid: uuid.UUID):
             return render(request, "record_form.html", ctx, **data)
     if embed:                                           # na janela: avisa a tela de trás e fecha, sem recarregar a página
         return _resposta_embed(rid, label)
+    if model == "core.company" and changed and _aviso_modulos(request, f"{label} salvo."):
+        return RedirectResponse(f"{cfg['base']}/{rid}{_tab_qs(form)}", status_code=303)
     toast(request, "success", f"{label} salvo." if changed else f"Nada mudou: o {cfg['one']} já estava assim.")
     return RedirectResponse(f"{cfg['base']}/{rid}{_tab_qs(form)}", status_code=303)
 

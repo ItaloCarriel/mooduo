@@ -10,6 +10,7 @@ from datetime import timedelta
 from decimal import Decimal, ROUND_HALF_UP
 
 from mooduo import clock
+from mooduo.addons.mooduo_pos_base import caixa as _C
 from mooduo.addons.mooduo_pos_base.models import PESO, _desconto_da_linha
 from mooduo.addons.mooduo_settings import sequencia as _seq
 from mooduo.addons.mooduo_settings.models import get_value
@@ -117,6 +118,9 @@ def sessao_aberta_do_caixa(env, caixa_id):
 def venda_do_caixa(env, caixa_id, usuario_id=None):
     """A venda em andamento do terminal. Uma por terminal; cria se não houver."""
     caixa = env["fin.caixa"].browse([caixa_id])
+    if caixa and not _C.capacidades(caixa)["vende"]:
+        raise ValueError(f"O {caixa.nome} é um caixa de {_C.tipo_do_caixa(caixa)} e não faz venda no PDV. "
+                         "Use um caixa de PDV ou de balcão.")
     sessao = sessao_aberta_do_caixa(env, caixa.id)
     venda = env["pos.venda"].search(
         Filter.and_(Filter.eq("caixa_id", caixa.id), Filter.eq("estado", "rascunho")), limit=1)
@@ -543,79 +547,31 @@ def cancelar(env, venda_id, justificativa: str):
 
 
 # ---------------------------------------------------------------- caixa: sangria, suprimento, fechamento
+# A lógica do caixa é a mesma para todos os tipos de caixa (PDV, balcão, recebimento, comandas) e mora em
+# ``mooduo_pos_base.caixa``. Aqui ficam os nomes que o PDV Varejo já usava.
 def _sessao_aberta(env, sessao_id):
-    _travar(env, "fin_sessao_caixa", sessao_id)  # fechamento repetido / sangria durante o fechamento esperam
-    sessao = env["fin.sessao_caixa"].browse([sessao_id])
-    if not sessao or sessao.estado != "aberta":
-        raise ValueError("Este caixa não está aberto.")
-    return sessao
+    return _C.sessao_travada(env, sessao_id)
 
 
 def _forma_dinheiro(env):
-    return env["pgto.forma"].search(Filter.and_(Filter.eq("tipo", "dinheiro"), Filter.eq("ativo", True)), limit=1)
+    return _C.forma_dinheiro(env)
 
 
 def sangria(env, sessao_id, valor, motivo: str, usuario_id=None):
-    sessao = _sessao_aberta(env, sessao_id)
-    forma = _forma_dinheiro(env)
-    mov = env["fin.movimento_caixa"].create({"sessao_id": sessao.id, "tipo": "sangria", "valor": valor,
-                                             "forma_id": forma.id if forma else None, "motivo": motivo,
-                                             "usuario_id": usuario_id})
-    env["pos.log"].create({"tipo": "sangria", "sessao_id": sessao.id, "usuario_id": usuario_id,
-                           "detalhe": {"valor": str(_dinheiro(valor)), "motivo": motivo}})
-    return mov
+    return _C.sangria(env, sessao_id, valor, motivo, usuario_id)
 
 
 def suprimento(env, sessao_id, valor, motivo: str, usuario_id=None):
-    sessao = _sessao_aberta(env, sessao_id)
-    forma = _forma_dinheiro(env)
-    mov = env["fin.movimento_caixa"].create({"sessao_id": sessao.id, "tipo": "suprimento", "valor": valor,
-                                             "forma_id": forma.id if forma else None, "motivo": motivo,
-                                             "usuario_id": usuario_id})
-    env["pos.log"].create({"tipo": "suprimento", "sessao_id": sessao.id, "usuario_id": usuario_id,
-                           "detalhe": {"valor": str(_dinheiro(valor)), "motivo": motivo}})
-    return mov
+    return _C.suprimento(env, sessao_id, valor, motivo, usuario_id)
 
 
 def _sistema_por_forma(env, sessao) -> dict:
-    """Valor do sistema por forma: venda e suprimento somam; sangria e estorno tiram; o fundo conta como dinheiro."""
-    dinheiro = _forma_dinheiro(env)
-    por_forma: dict = {}
-    fundo = Decimal(str(sessao.fundo_troco or 0))
-    if fundo:                                      # o fundo de troco é dinheiro da gaveta desde a abertura
-        por_forma[dinheiro.id if dinheiro else None] = fundo
-    for m in env["fin.movimento_caixa"].search(Filter.eq("sessao_id", sessao.id), limit=20000):
-        if m.tipo not in ("venda", "suprimento", "sangria", "estorno"):
-            continue
-        sinal = 1 if m.tipo in ("venda", "suprimento") else -1
-        por_forma[m.forma_id] = por_forma.get(m.forma_id, Decimal("0")) + sinal * Decimal(str(m.valor))
-    return por_forma
+    return _C.sistema_por_forma(env, sessao)
 
 
 def fechar_sessao(env, sessao_id, contagens: dict, usuario_id=None) -> list[dict]:
     """Fecha o caixa conferindo forma a forma. ``contagens``: {forma_id: valor contado}."""
-    sessao = _sessao_aberta(env, sessao_id)
-    sistema = _sistema_por_forma(env, sessao)
-    contados = {k: _dinheiro(v) for k, v in contagens.items()}
-    if any(v < 0 for v in contados.values()):
-        raise ValueError("O valor contado não pode ser negativo.")
-    linhas = []
-    for forma_id in sorted({*sistema.keys(), *[k for k in contados.keys()]}, key=lambda k: str(k or "")):
-        if forma_id is None:
-            continue
-        valor_sistema = _dinheiro(sistema.get(forma_id, 0))
-        valor_contado = contados.get(forma_id, Decimal("0"))
-        env["fin.sessao_forma"].create({"sessao_id": sessao.id, "forma_id": forma_id,
-                                        "valor_sistema": valor_sistema, "valor_contado": valor_contado})
-        linhas.append({"forma_id": forma_id, "valor_sistema": valor_sistema, "valor_contado": valor_contado,
-                       "diferenca": valor_contado - valor_sistema})
-    total_contado = sum((l["valor_contado"] for l in linhas), Decimal("0"))
-    env["fin.movimento_caixa"].create({"sessao_id": sessao.id, "tipo": "fechamento", "valor": total_contado,
-                                       "usuario_id": usuario_id})
-    sessao.write({"estado": "fechada", "fechada_por": usuario_id})
-    env["pos.log"].create({"tipo": "fechamento", "sessao_id": sessao.id, "usuario_id": usuario_id,
-                           "detalhe": {"diferenca_total": str(sum((l["diferenca"] for l in linhas), Decimal("0")))}})
-    return linhas
+    return _C.fechar_sessao(env, sessao_id, contagens, usuario_id)
 
 
 def pode(env, permissao: str) -> bool:
@@ -625,14 +581,7 @@ def pode(env, permissao: str) -> bool:
 
 def previa_fechamento(env, sessao_id) -> list[dict]:
     """O que o sistema espera em cada forma, antes da contagem. Não grava nada."""
-    sessao = _sessao_aberta(env, sessao_id)
-    linhas = []
-    for forma_id, valor in _sistema_por_forma(env, sessao).items():
-        if forma_id is None:
-            continue
-        forma = env["pgto.forma"].browse([forma_id])
-        linhas.append({"forma_id": forma_id, "nome": forma.nome, "valor_sistema": _dinheiro(valor)})
-    return sorted(linhas, key=lambda l: l["nome"] or "")
+    return _C.previa_fechamento(env, sessao_id)
 
 
 # ---------------------------------------------------------------- venda feita offline (sincronização)

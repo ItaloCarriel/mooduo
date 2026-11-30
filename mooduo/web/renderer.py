@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import logging
 import uuid
 import xml.etree.ElementTree as ET
 from decimal import Decimal, InvalidOperation
@@ -18,6 +19,8 @@ from typing import Any
 from ..orm import Filter, fields as F
 from ..orm.safe_api import parse_domain
 from ..orm.safe_eval import _PLAIN, SandboxError, safe_eval
+
+log = logging.getLogger("mooduo.web.renderer")
 
 SYNC_FIELDS = {"sync_status", "version", "local_updated_at", "cloud_synced_at", "hlc", "local_created_at"}
 
@@ -28,6 +31,10 @@ _BADGE_TONE = {
     "faturado": "ok", "faturada": "ok", "pago": "ok", "paga": "ok", "lancado": "ok",
     "autorizada": "ok", "concluido": "ok", "concluida": "ok",
     "cancelado": "err", "cancelada": "err", "denegada": "err", "erro": "err",
+    # situações das listas de escrituração, MDF-e/CT-e, comanda e agenda
+    "validando": "wait", "gerado": "ok", "invalido": "err",
+    "emitido": "ok", "emitida": "ok", "encerrada": "muted",
+    "fechada": "ok", "agendado": "info", "chegou": "wait", "faltou": "err",
 }
 
 
@@ -152,6 +159,69 @@ def eval_attr(el: ET.Element, attr: str, values: dict) -> bool:
         return False
 
 
+# --------------------------------------------------------------------------- grupos (quem vê cada elemento)
+# Como o ``groups=`` do Odoo: o elemento só existe para quem é do grupo. Vale em form, lista, kanban e busca, e
+# o campo que sai da tela também não é gravado pelo formulário (o valor do banco fica como está).
+#   groups="base.group_system" (ou "admin"): só administradores;
+#   groups="base.group_no_one" (ou "dev"): só no modo desenvolvedor (a baratinha), para campos técnicos;
+#   groups="mooduo_financeiro.group_contabilidade" (ou "contabil"): só o grupo de acesso Financeiro › Contabilidade
+#   (e o administrador), para a parte contábil: contas contábeis, diário e a aba Contabilizações.
+# Vários grupos separados por vírgula: basta ser de um deles.
+GRUPOS_ADMIN = frozenset({"admin", "base.group_system", "base.group_erp_manager"})
+GRUPOS_DEV = frozenset({"dev", "base.group_no_one"})
+GRUPOS_CONTABIL = frozenset({"contabil", "mooduo_financeiro.group_contabilidade"})
+
+
+def _e_contabil(env) -> bool:
+    from ..addons.mooduo_settings.acesso_padrao import GRUPO_CONTABILIDADE
+
+    try:
+        return bool(env.acesso.tem_grupo(*GRUPO_CONTABILIDADE))
+    except Exception:  # noqa: BLE001 — sem a conferência de acesso (banco antigo): a tela fica como era
+        log.warning("grupo contábil não conferido", exc_info=True)
+        return True
+
+
+def perfil_do_env(env) -> dict:
+    """{"admin", "dev", "contabil"} de quem usa a tela. Sem usuário (sistema, testes): vê tudo."""
+    cache = getattr(env, "_perfil_visao", None)
+    if cache is not None:
+        return cache
+    if getattr(env, "user_id", None) is None:
+        perfil = {"admin": True, "dev": True, "contabil": True}
+    else:
+        r = env.conn.execute("SELECT is_admin, is_developer AND developer_mode FROM core_user WHERE id = %s",
+                             (env.user_id,)).fetchone()
+        admin = bool(r and r[0])
+        perfil = {"admin": admin, "dev": bool(r and r[1]), "contabil": admin or _e_contabil(env)}
+    try:
+        env._perfil_visao = perfil
+    except AttributeError:          # env sem atributos livres: só não guarda
+        pass
+    return perfil
+
+
+def tem_grupos(spec: str | None, perfil: dict) -> bool:
+    nomes = [t.strip() for t in (spec or "").split(",") if t.strip()]
+    if not nomes:
+        return True
+    return any((n in GRUPOS_ADMIN and perfil.get("admin")) or (n in GRUPOS_DEV and perfil.get("dev"))
+               or (n in GRUPOS_CONTABIL and perfil.get("contabil")) for n in nomes)
+
+
+def podar_grupos(root: ET.Element, perfil: dict) -> ET.Element:
+    """Tira da arquitetura os elementos cujo ``groups`` a pessoa não tem (no lugar; ``resolve`` devolve uma cópia nova)."""
+    for pai in list(root.iter()):
+        for filho in list(pai):
+            if isinstance(filho.tag, str) and filho.get("groups") and not tem_grupos(filho.get("groups"), perfil):
+                pai.remove(filho)
+    return root
+
+
+# Widgets que só dizem "de qual empresa é". Quem trabalha com uma empresa só não precisa da coluna.
+WIDGETS_EMPRESA = frozenset({"company_label", "company_tag"})
+
+
 def filtro_empresa(f, comodel_cls, company_id, env):
     """Campo com check_company: só oferece o que a gravação aceita (compartilhado ou da empresa do registro).
 
@@ -176,6 +246,55 @@ def field_meta(cls, name: str) -> FieldMeta:
     return FieldMeta(name=name, string=f.string, ttype=f.ttype, readonly=f.readonly, required=f.required,
                      help=f.help, selection=getattr(f, "selection", None), comodel=getattr(f, "comodel", None),
                      company_dependent=f.company_dependent, computed=f.compute is not None, column=f.column)
+
+
+# Cadastros que um ramo de serviços não oferece nas listas de escolha dos formulários: (modelo, ramo) → função
+# (env) → filtro. Ex.: no pet shop o tipo de atendimento não oferece "Oficina" nem "Assistência técnica".
+DOMINIO_OPCOES_RAMO: dict[tuple[str, str], object] = {}
+
+
+def dominio_do_ramo(env, modelo: str):
+    """Filtro extra para as opções de um campo que aponta para ``modelo``, conforme o ramo da empresa (ou TRUE)."""
+    from .. import views as _V
+
+    ramo = _V.ramo_do_env(env)
+    fn = DOMINIO_OPCOES_RAMO.get((modelo, ramo)) if ramo else None
+    return fn(env) if fn else Filter.TRUE
+
+
+def aplicar_opcoes(selection, spec: str | None, atual=None) -> list:
+    """Rótulos das opções de um campo de lista de opções, como a visão do ramo pede.
+
+    ``opcoes="peca:Produto;garantia:"``: ``chave:Rótulo`` troca o rótulo; ``chave:`` (sem rótulo) tira a opção da
+    tela, menos quando é o valor que o registro já tem (o dado antigo não some). As demais opções ficam como estão."""
+    if not selection or not spec:
+        return list(selection or [])
+    novos: dict[str, str] = {}
+    for par in spec.split(";"):
+        chave, _, rotulo = par.partition(":")
+        if chave.strip():
+            novos[chave.strip()] = rotulo.strip()
+    out = []
+    for k, rotulo in selection:
+        if k in novos:
+            if not novos[k] and k != atual:
+                continue
+            out.append((k, novos[k] or rotulo))
+        else:
+            out.append((k, rotulo))
+    return out
+
+
+def meta_da_visao(meta: FieldMeta, el, atual=None) -> FieldMeta:
+    """Ajustes que a própria visão faz no campo: ``dica`` (texto de ajuda) e ``opcoes`` (rótulos da lista de opções)."""
+    if el is None:
+        return meta
+    out = FieldMeta(meta)
+    if el.get("dica") is not None:
+        out["help"] = el.get("dica")
+    if el.get("opcoes") and meta.get("selection"):
+        out["selection"] = aplicar_opcoes(meta["selection"], el.get("opcoes"), atual)
+    return out
 
 
 def image_type(data: bytes) -> str | None:
@@ -204,7 +323,11 @@ class ViewHelper:
         return _BADGE_TONE.get(str(value or ""), "muted")
 
     def f(self, name: str) -> FieldMeta:
-        return field_meta(self.cls, name)
+        m = field_meta(self.cls, name)
+        over = getattr(self, "_over", None)
+        if over and name in over:
+            return meta_da_visao(m, over[name], (getattr(self, "values", None) or {}).get(name))
+        return m
 
     def company_label(self, row: dict | None) -> str:
         if not row or not row.get("id"):
@@ -229,6 +352,7 @@ class ViewHelper:
             else:
                 base = Filter.TRUE
             emp = filtro_empresa(f, type(co), (getattr(self, "values", None) or {}).get("company_id"), self.env)
+            extra = Filter.and_(extra, dominio_do_ramo(self.env, f.comodel))
             recs = co.search(Filter.and_(base, extra, emp), limit=300)
             opts = [(r.id, r.display_name) for r in recs]
             cur = (getattr(self, "values", None) or {}).get(name)
@@ -298,6 +422,9 @@ class ViewHelper:
             return txt + (" %" if name.endswith("percentual") or "percentual_" in name or name.startswith("margem")
                           or name.endswith("_aliquota") or name.startswith("aliquota") else "")
         if isinstance(f, F.Selection):
+            over = getattr(self, "_over", None)
+            if over and name in over and over[name].get("opcoes"):
+                return dict(aplicar_opcoes(f.selection, over[name].get("opcoes"), v)).get(v, v)
             return dict(f.selection).get(v, v)
         if isinstance(f, F.Many2one):
             return self.ref_label(f.comodel, v)
@@ -324,6 +451,9 @@ class FormHelper(ViewHelper):
         self.extra: dict = {}  # dados de widgets próprios de um módulo (ex.: a ficha da nota em mooduo_dfe)
         self.values = dict(self.row)
         self.multipart = any(isinstance(cls._fields.get(el.get("name")), F.Binary) for el in root.iter("field"))
+        dentro = nested_fields(root)
+        self._over = {el.get("name"): el for el in root.iter("field")
+                      if el not in dentro and el.get("name") and (el.get("opcoes") or el.get("dica") is not None)}
 
     # expressões
     def hidden(self, el) -> bool:
@@ -573,7 +703,7 @@ class GridHelper:
         return name
 
     def meta(self, c) -> FieldMeta:
-        return field_meta(self.child, c.get("name"))
+        return meta_da_visao(field_meta(self.child, c.get("name")), c)
 
     def options(self, c) -> list[tuple]:
         n = c.get("name")
@@ -666,6 +796,8 @@ class GridHelper:
         if isinstance(f, F.Boolean):
             return "Sim" if v else "Não"
         if isinstance(f, F.Selection):
+            if c.get("opcoes"):
+                return dict(aplicar_opcoes(f.selection, c.get("opcoes"), v)).get(v, v or "")
             return dict(f.selection).get(v, v or "")
         if isinstance(f, F.Many2one):
             return self.R.ref_label(f.comodel, v) if v else ""
@@ -773,8 +905,15 @@ class ListHelper(ViewHelper):
     parents: set = set()
     depth: dict = {}  # nível de cada registro na árvore (empresas: matriz › filiais)
 
+    def uma_empresa(self) -> bool:
+        """A pessoa só tem acesso a uma empresa e o modelo não é compartilhável entre empresas: "Empresa" na lista
+        e no cartão não diz nada a ela. Em produto e parceiro (compartilháveis) a coluna fica."""
+        return len(self.names or {}) <= 1 and not getattr(self.cls, "_company_shareable", False)
+
     def columns(self, root: ET.Element) -> list[ET.Element]:
-        return [c for c in root if c.tag == "field" and c.get("invisible") not in ("1", "True")]
+        mono = self.uma_empresa()
+        return [c for c in root if c.tag == "field" and c.get("invisible") not in ("1", "True")
+                and not (mono and c.get("widget") in WIDGETS_EMPRESA)]
 
     def label(self, el) -> str:
         return el.get("string") or self.f(el.get("name")).string
@@ -786,6 +925,12 @@ class ListHelper(ViewHelper):
     def card(self, root: ET.Element) -> list[ET.Element]:
         t = root.find("./templates/t")
         base = t if t is not None else root
+        if self.uma_empresa():
+            for foot in base.iter("footer"):
+                for c in list(foot):
+                    if c.get("widget") in WIDGETS_EMPRESA:
+                        foot.remove(c)
+            return [c for c in base if c.get("widget") not in WIDGETS_EMPRESA]
         return [c for c in base]
 
     def has_avatar(self, root) -> bool:
@@ -831,6 +976,11 @@ class SearchSpec:
                 for g in el:
                     if g.tag == "filter" and g.get("group_by"):
                         self.groups[g.get("group_by")] = g.get("string") or g.get("group_by")
+
+    def sem_empresa(self) -> None:
+        """Com uma empresa só, agrupar por empresa não separa nada. "Desta empresa"/"Compartilhados" ficam:
+        registros sem empresa (compartilhados) continuam aparecendo para quem tem uma empresa só."""
+        self.groups.pop("empresa", None)
 
     def text_domain(self, q: str):
         if not q or not self.text_fields:

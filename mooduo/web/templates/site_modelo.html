@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}Criar site: {{ modelo.nome }}{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/site_admin.css?v={{ version }}">{% endblock %}
+{% macro amostras(nome, atual, opcoes) %}
+<div class="site-amostras" data-grupo="{{ nome }}">
+  {% for cor, rotulo in opcoes %}
+  <label class="site-amostra{% if cor|lower == atual|lower %} is-atual{% endif %}" title="{{ rotulo }}">
+    <input type="radio" name="{{ nome }}" value="{{ cor }}"{% if cor|lower == atual|lower %} checked{% endif %}>
+    <span class="site-amostra-cor" style="background: {{ cor }};"></span>
+    <span class="site-amostra-rot">{{ rotulo }}</span>
+  </label>
+  {% endfor %}
+  <label class="site-amostra site-amostra-outra">
+    <input type="color" value="{{ atual }}" data-escolhe="{{ nome }}" aria-label="Escolher outra cor">
+    <span class="site-amostra-rot">Outra cor</span>
+  </label>
+</div>
+{% endmacro %}
+{% block content %}
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Site', '/site'), ('Criar com o modelo ' ~ modelo.nome, None)]) }}</div>
+  <div class="o-cp-right"><a class="o-btn o-btn-secondary" href="/site/editar">Cancelar</a></div>
+</div>
+<div class="o-content">
+  <form method="post" action="/site/modelo/aplicar" class="site-wizard">
+    <input type="hidden" name="codigo" value="{{ codigo }}">
+
+    <section class="o-box site-wizard-secao">
+      <h3>Marca no topo</h3>
+      <p class="o-muted">{{ modelo.descricao }}</p>
+      {% if tem_logo %}
+      <label class="site-escolha"><input type="radio" name="marca" value="logo" checked> Logo e nome da empresa</label>
+      <label class="site-escolha"><input type="radio" name="marca" value="nome"> Só o nome</label>
+      {% else %}
+      <input type="hidden" name="marca" value="nome">
+      <p class="o-muted">Sua empresa ainda não tem logo cadastrada. O site mostra o nome <b>{{ nome_empresa }}</b> no lugar. Para usar a logo, cadastre-a no cadastro da empresa.</p>
+      {% endif %}
+    </section>
+
+    <section class="o-box site-wizard-secao">
+      <h3>Cores do site</h3>
+      <p class="o-muted">Já vêm preenchidas com as cores da empresa. Ajuste se quiser.</p>
+      <div class="site-wizard-cores">
+        <div class="site-cor-grupo">
+          <span class="site-cor-titulo">Cor principal (botões e links)</span>
+          {{ amostras("cor_principal", cor_principal, amostras_principal) }}
+        </div>
+        <div class="site-cor-grupo">
+          <span class="site-cor-titulo">Cor de destaque (detalhes)</span>
+          {{ amostras("cor_destaque", cor_destaque, amostras_destaque) }}
+        </div>
+      </div>
+    </section>
+
+    {% if perguntas %}
+    <section class="o-box site-wizard-secao">
+      <h3>Sobre o seu negócio</h3>
+      {% for chave, texto in perguntas %}
+      <fieldset class="site-pergunta">
+        <legend>{{ texto }}</legend>
+        <label class="site-escolha"><input type="radio" name="{{ chave }}" value="sim" {% if chave != 'produtos' %}checked{% endif %}> Sim</label>
+        <label class="site-escolha"><input type="radio" name="{{ chave }}" value="nao" {% if chave == 'produtos' %}checked{% endif %}> Não</label>
+      </fieldset>
+      {% endfor %}
+      <p class="o-muted">O WhatsApp usa o telefone do cadastro da empresa.</p>
+    </section>
+    {% endif %}
+
+    <div class="site-wizard-acoes">
+      <button class="o-btn o-btn-primary" type="submit">Criar site com estas escolhas</button>
+      <a class="o-btn o-btn-secondary" href="/site/editar">Cancelar</a>
+    </div>
+  </form>
+</div>
+<style>
+  .site-wizard { display: grid; gap: 16px; max-width: 760px; }
+  .site-wizard-secao { display: grid; gap: 10px; }
+  .site-wizard-secao h3 { margin: 0; }
+  .site-escolha { display: flex; gap: 8px; align-items: center; }
+  .site-pergunta { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; }
+  .site-pergunta legend { font-weight: 600; margin-bottom: 4px; }
+  .site-wizard-cores { display: grid; gap: 16px; }
+  .site-cor-grupo { display: grid; gap: 8px; }
+  .site-cor-titulo { font-weight: 600; }
+  .site-amostras { display: flex; flex-wrap: wrap; gap: 8px; }
+  .site-amostra { position: relative; display: inline-flex; flex-direction: column; align-items: center; gap: 4px;
+    padding: 8px; width: 96px; border: 1px solid var(--mooduo-border); border-radius: var(--radius-l); cursor: pointer; }
+  .site-amostra input[type="radio"] { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .site-amostra.is-atual, .site-amostra:has(input:checked) { border-color: var(--mooduo-focus); box-shadow: var(--focus-ring); }
+  .site-amostra-cor { width: 48px; height: 48px; border-radius: 50%; border: 1px solid rgba(0,0,0,.12); }
+  .site-amostra-rot { font-size: var(--fs-caption); color: var(--mooduo-text-muted); text-align: center; }
+  .site-amostra-outra input[type="color"] { width: 48px; height: 48px; padding: 0; border: 0; background: none; cursor: pointer; }
+  .site-wizard-acoes { display: flex; gap: 8px; }
+</style>
+<script>
+  document.querySelectorAll('input[data-escolhe]').forEach(function (seletor) {
+    seletor.addEventListener('input', function () {
+      var nome = seletor.getAttribute('data-escolhe');
+      var grupo = seletor.closest('.site-amostras');
+      var escolhida = grupo.querySelector('input[data-personalizada]');
+      if (!escolhida) {
+        escolhida = document.createElement('input');
+        escolhida.type = 'radio';
+        escolhida.name = nome;
+        escolhida.setAttribute('data-personalizada', '1');
+        escolhida.style.display = 'none';
+        grupo.appendChild(escolhida);
+      }
+      escolhida.value = seletor.value;
+      escolhida.checked = true;
+      grupo.querySelectorAll('.site-amostra').forEach(function (a) { a.classList.remove('is-atual'); });
+      seletor.closest('.site-amostra').classList.add('is-atual');
+    });
+  });
+</script>
+{% endblock %}

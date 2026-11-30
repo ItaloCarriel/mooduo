@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ seo.titulo }}{% if empresa_nome %} · {{ empresa_nome }}{% endif %}</title>
+{% if seo.descricao %}<meta name="description" content="{{ seo.descricao }}">{% endif %}
+{% if seo.palavras %}<meta name="keywords" content="{{ seo.palavras }}">{% endif %}
+{% if canonical %}<link rel="canonical" href="{{ canonical }}">{% endif %}
+<meta name="robots" content="{{ 'noindex, nofollow' if seo.noindex else 'index, follow' }}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="{{ seo.titulo }}">
+{% if seo.descricao %}<meta property="og:description" content="{{ seo.descricao }}">{% endif %}
+{% if imagem_og %}<meta property="og:image" content="{{ base }}{{ imagem_og }}">{% endif %}
+<link rel="stylesheet" href="/static/site.css">
+<style>:root { --site-cor: {{ cor }}; --site-apoio: {{ apoio }}; --site-destaque: {{ destaque }}; --site-fundo: {{ fundo }}; --site-texto: {{ texto }}; --site-botao-texto: {{ botao_texto }}; }</style>
+</head>
+<body data-fonte="{{ fonte }}" data-cantos="{{ cantos }}" data-hero="{{ hero }}">
+{% if previa %}
+<div class="site-previa">Pré-visualização do rascunho (ninguém de fora vê isto). <a href="/site/editar?pagina={{ pagina_id }}">Voltar ao editor</a></div>
+{% endif %}
+<header class="site-topo">
+  <a class="site-marca" href="/s/{{ site.slug }}/">
+    {% if logo %}<img src="/s/{{ site.slug }}/logo" alt="" width="40" height="40">{% endif %}
+    <span>{{ empresa_nome }}</span>
+  </a>
+  <nav class="site-menu" aria-label="Menu do site">
+    {% for slug_m, titulo_m in menu %}
+    <a href="/s/{{ site.slug }}/{{ '' if slug_m == 'inicio' else slug_m }}"{% if slug_m == slug_pagina %} aria-current="page"{% endif %}>{{ titulo_m }}</a>
+    {% endfor %}
+  </nav>
+</header>
+
+{% if toast %}
+<div class="site-aviso site-aviso-{{ toast.kind }}" role="status">{{ toast.text }}</div>
+{% endif %}
+
+<main class="site-main">
+{% for b in blocos %}
+  {% if b.tipo == 'cabecalho' %}
+  <section class="site-hero"{% if b.fundo %} style="background-image: url('{{ b.fundo }}');"{% endif %}>
+    <div class="site-in">
+      <h1>{{ b.titulo }}</h1>
+      {% if b.subtitulo %}<p>{{ b.subtitulo }}</p>{% endif %}
+      {% if b.botao and b.botao_href %}<a class="site-btn" href="{{ b.botao_href }}">{{ b.botao }}</a>{% endif %}
+    </div>
+  </section>
+
+  {% elif b.tipo == 'texto' %}
+  <section class="site-bloco">
+    {% if b.titulo %}<h2>{{ b.titulo }}</h2>{% endif %}
+    {% for p in b.paragrafos %}<p>{{ p }}</p>{% endfor %}
+  </section>
+
+  {% elif b.tipo == 'imagem_texto' %}
+  <section class="site-bloco site-imgtexto site-{{ b.posicao }}">
+    {% if b.imagem %}<img src="{{ b.imagem }}" alt="">{% else %}<div class="site-imgvazia" aria-hidden="true"></div>{% endif %}
+    <div>
+      {% if b.titulo %}<h2>{{ b.titulo }}</h2>{% endif %}
+      {% for p in b.paragrafos %}<p>{{ p }}</p>{% endfor %}
+    </div>
+  </section>
+
+  {% elif b.tipo == 'galeria' %}
+  <section class="site-bloco">
+    {% if b.titulo %}<h2>{{ b.titulo }}</h2>{% endif %}
+    <div class="site-grid" style="--site-cols: {{ b.colunas }};">
+      {% for it in b.itens %}
+      <figure><img src="{{ it.url }}" alt="{{ it.legenda }}" loading="lazy">{% if it.legenda %}<figcaption>{{ it.legenda }}</figcaption>{% endif %}</figure>
+      {% endfor %}
+    </div>
+  </section>
+
+  {% elif b.tipo == 'cards' %}
+  <section class="site-bloco">
+    {% if b.titulo %}<h2>{{ b.titulo }}</h2>{% endif %}
+    <div class="site-grid" style="--site-cols: {{ b.colunas }};">
+      {% for it in b.itens %}
+      <article class="site-card">
+        {% if it.icone %}<span class="site-icone" aria-hidden="true">{{ it.icone }}</span>{% endif %}
+        <h3>{{ it.titulo }}</h3>
+        {% if it.texto %}<p>{{ it.texto }}</p>{% endif %}
+      </article>
+      {% endfor %}
+    </div>
+  </section>
+
+  {% elif b.tipo == 'produtos' %}
+  <section class="site-bloco">
+    {% if b.titulo %}<h2>{{ b.titulo }}</h2>{% endif %}
+    {% if b.itens %}
+    <div class="site-grid" style="--site-cols: {{ b.colunas }};">
+      {% for p in b.itens %}
+      <article class="site-produto">
+        <h3>{{ p.nome }}</h3>
+        <p class="site-preco">{{ p.preco }}{% if p.unidade %} <span class="site-unid">/ {{ p.unidade }}</span>{% endif %}</p>
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="site-vazio">Nenhum produto na vitrine no momento.</p>
+    {% endif %}
+  </section>
+
+  {% elif b.tipo == 'contato' %}
+  <section class="site-bloco site-contato" id="contato">
+    {% if b.titulo %}<h2>{{ b.titulo }}</h2>{% endif %}
+    {% for p in b.paragrafos %}<p>{{ p }}</p>{% endfor %}
+    <form method="post" action="/s/{{ site.slug }}/enviar" class="site-form">
+      <input type="hidden" name="pagina" value="{{ slug_pagina }}">
+      <div class="site-hp" aria-hidden="true"><label>Não preencha este campo<input name="site_extra" tabindex="-1" autocomplete="off"></label></div>
+      <label>Nome<input name="nome" required maxlength="120" autocomplete="name"></label>
+      <label>Telefone (com DDD) ou e-mail<input name="contato" required maxlength="120" autocomplete="tel"></label>
+      <label>CPF ou CNPJ (opcional)<input name="documento" maxlength="18" inputmode="numeric"></label>
+      <label>Mensagem<textarea name="mensagem" required rows="4" maxlength="2000"></textarea></label>
+      <label class="site-aceite"><input type="checkbox" name="aceite" value="1" required>
+        <span>Concordo que a {{ empresa_nome }} use meus dados para responder este contato.</span></label>
+      <button class="site-btn" type="submit">Enviar</button>
+    </form>
+  </section>
+
+  {% elif b.tipo == 'mapa_contato' %}
+  <section class="site-bloco site-info">
+    {% if b.titulo %}<h2>{{ b.titulo }}</h2>{% endif %}
+    {% if b.endereco %}<p><b>Endereço</b><br>{{ b.endereco }}</p>{% endif %}
+    {% if b.telefone %}<p><b>Telefone</b><br>{{ b.telefone }}</p>{% endif %}
+    {% if b.email %}<p><b>E-mail</b><br>{{ b.email }}</p>{% endif %}
+    {% if b.horario %}<p><b>Horário</b><br>{% for h in b.horario %}{{ h }}<br>{% endfor %}</p>{% endif %}
+    {% if b.whatsapp %}<p><a class="site-btn" href="{{ b.whatsapp }}" target="_blank" rel="noopener">Chamar no WhatsApp</a></p>{% endif %}
+  </section>
+
+  {% elif b.tipo == 'rodape' %}
+  <footer class="site-rodape">
+    {% if b.texto %}<p>{{ b.texto }}</p>{% else %}<p>© {{ empresa_nome }}</p>{% endif %}
+    <p class="site-redes">
+      {% if b.instagram %}<a href="{{ b.instagram }}" target="_blank" rel="noopener">Instagram</a>{% endif %}
+      {% if b.facebook %}<a href="{{ b.facebook }}" target="_blank" rel="noopener">Facebook</a>{% endif %}
+      {% if b.whatsapp %}<a href="{{ b.whatsapp }}" target="_blank" rel="noopener">WhatsApp</a>{% endif %}
+    </p>
+  </footer>
+  {% endif %}
+{% endfor %}
+</main>
+</body>
+</html>

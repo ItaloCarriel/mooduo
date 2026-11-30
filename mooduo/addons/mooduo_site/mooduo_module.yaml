@@ -1,0 +1,25 @@
+name: mooduo_site
+display_name: "Site da empresa"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
+license: "Proprietary"
+author: "Mooduo"
+category: "Vendas"
+summary: "Site da empresa sem código: páginas com blocos prontos, produtos do catálogo e contato que vira cliente. Instale para usar."
+application: true
+countries: [br]
+runtime: both
+depends: [mooduo_core, mooduo_service]
+auto_install: false
+on_demand: true
+models:
+  - site.site
+  - site.pagina
+  - site.bloco
+  - site.pagina_versao
+  - site.modelo
+  - site.contato
+  - site.imagem
+multi_company:
+  transactional_models: [site.site, site.pagina, site.bloco, site.pagina_versao, site.contato, site.imagem]
+  company_field: company_id

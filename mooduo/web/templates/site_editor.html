@@ -1,0 +1,226 @@
+{% extends "base.html" %}
+{% block title %}Site{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/site_admin.css?v={{ version }}">{% endblock %}
+{% block content %}
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Site', '/site')] + ([(pagina.titulo, None)] if pagina else [('Editar páginas', None)])) }}</div>
+  <div class="o-cp-center"><span class="o-muted">{{ url_publica }}</span></div>
+  <div class="o-cp-right">
+    <a class="o-btn o-btn-secondary" href="/site/configurar">Configurar site</a>
+    {% if publicado %}<a class="o-btn o-btn-secondary" href="{{ url_publica }}" target="_blank" rel="noopener">Ver site</a>{% endif %}
+    {% if pode_publicar %}
+    <form method="post" action="/site/publicar" class="site-ed-inline">
+      <button class="o-btn o-btn-primary" type="submit">Publicar site</button>
+    </form>
+    {% else %}<span class="o-muted">Só o administrador do site publica.</span>{% endif %}
+  </div>
+</div>
+
+<div class="o-content o-form-view">
+  <div class="site-ed">
+    <aside class="site-ed-nav">
+      <div class="site-ed-nav-titulo">Páginas</div>
+      {% for p in paginas %}
+      {% set rotulo_estado = {'rascunho': 'rascunho', 'publicada': 'publicada', 'arquivada': 'arquivada'}[p.estado] %}
+      <a href="/site/editar?pagina={{ p.id }}" class="site-ed-pagina{{ ' is-atual' if pagina and p.id == pagina.id else '' }}">
+        <span>{{ p.titulo }}</span>
+        <span class="o-badge {{ 'o-badge-ok' if p.estado == 'publicada' else 'o-badge-muted' }}">{{ rotulo_estado }}</span>
+      </a>
+      {% else %}
+      <p class="site-ed-nav-vazio">Nenhuma página ainda. Aplique um modelo pronto ou crie uma página.</p>
+      {% endfor %}
+
+      <form method="post" action="/site/pagina/nova" class="site-ed-nova">
+        <label for="f-titulo-nova">Nova página</label>
+        <input id="f-titulo-nova" name="titulo" placeholder="Ex.: Promoções" required maxlength="120">
+        <button class="o-btn o-btn-secondary" type="submit">Criar página</button>
+      </form>
+
+      {% if not paginas %}
+      <div class="site-ed-nav-titulo site-ed-nav-gap">Modelos prontos</div>
+      {% for m in modelos %}
+      <div class="site-ed-modelo">
+        <b>{{ m.nome }}</b>
+        <p>{{ m.descricao }}</p>
+        <a class="o-btn o-btn-primary o-btn-sm" href="/site/modelo/{{ m.codigo }}">Usar este modelo</a>
+      </div>
+      {% endfor %}
+      {% endif %}
+
+      <p class="site-ed-nav-rodape"><a href="/site/contatos">Mensagens recebidas{% if contatos_novos %} ({{ contatos_novos }} novas){% endif %}</a></p>
+    </aside>
+
+    <main class="site-ed-main">
+      {% if pagina %}
+      <div class="o-form-statusbar">
+        <div class="o-statusbar-buttons">
+          <button class="o-btn o-btn-primary" type="submit" form="site-pagina-form">Salvar página</button>
+          <a class="o-btn o-btn-secondary" href="/site/previa/{{ pagina.id }}" target="_blank" rel="noopener">Pré-visualizar</a>
+        </div>
+        <span class="o-muted">Endereço da página: /s/{{ site.slug }}/{{ pagina.slug }}</span>
+      </div>
+
+      <form id="site-pagina-form" method="post" action="/site/pagina/{{ pagina.id }}/salvar" class="o-form-sheet">
+        <div class="o-group-title">Página</div>
+        <div class="site-ed-grupo">
+          <div class="o-field">
+            <label for="p-titulo">Título</label>
+            <div><input id="p-titulo" name="titulo" value="{{ pagina.titulo }}" maxlength="120" required></div>
+          </div>
+          <div class="o-field">
+            <label for="p-slug">Endereço</label>
+            <div>
+              <input id="p-slug" name="slug" value="{{ pagina.slug }}" maxlength="60">
+              <div class="o-help">Depois de /s/{{ site.slug }}/. Ex.: contato.</div>
+            </div>
+          </div>
+          <div class="o-field">
+            <label for="p-estado">Situação</label>
+            <div>
+              <select id="p-estado" name="estado">
+                <option value="rascunho" {% if pagina.estado == 'rascunho' %}selected{% endif %}>Rascunho (não aparece no site)</option>
+                <option value="publicada" {% if pagina.estado == 'publicada' %}selected{% endif %}>Publicada (aparece ao publicar o site)</option>
+                <option value="arquivada" {% if pagina.estado == 'arquivada' %}selected{% endif %}>Arquivada</option>
+              </select>
+            </div>
+          </div>
+          <div class="o-field o-field-check">
+            <div>
+              <label><input type="checkbox" name="noindex" value="1" {% if pagina.noindex %}checked{% endif %}> Não indexar nos buscadores</label>
+              <div class="o-help">Esta página não aparece no Google nem em outros buscadores.</div>
+            </div>
+          </div>
+        </div>
+
+        <details class="o-collapsible">
+          <summary>Buscadores (título, descrição e imagem ao compartilhar)</summary>
+          <div class="o-collapsible-body">
+            <div class="site-ed-grupo">
+              <div class="o-field">
+                <label for="p-seo-t">Título para buscadores</label>
+                <div><input id="p-seo-t" name="seo_titulo" maxlength="70" value="{{ pagina.seo_titulo or '' }}"><div class="o-help">Até 70 caracteres.</div></div>
+              </div>
+              <div class="o-field">
+                <label for="p-seo-p">Palavras-chave</label>
+                <div><input id="p-seo-p" name="seo_palavras" maxlength="200" value="{{ pagina.seo_palavras or '' }}"><div class="o-help">Opcional.</div></div>
+              </div>
+              <div class="o-field o-field-linha">
+                <label for="p-seo-d">Descrição</label>
+                <div><textarea id="p-seo-d" name="seo_descricao" rows="2" maxlength="300">{{ pagina.seo_descricao or '' }}</textarea><div class="o-help">Até 300 caracteres. Aparece nos resultados de busca.</div></div>
+              </div>
+              <div class="o-field">
+                <label for="p-seo-i">Imagem ao compartilhar</label>
+                <div><input id="p-seo-i" name="imagem_seo" value="{{ pagina.seo_imagem_id or '' }}"><div class="o-help">Opcional. Código de uma imagem da galeria ou de um bloco de imagem.</div></div>
+              </div>
+            </div>
+          </div>
+        </details>
+      </form>
+
+      {% for b in blocos %}
+      <section class="o-form-sheet site-ed-bloco">
+        <div class="site-ed-bloco-cab">
+          <div class="site-ed-bloco-nome">{{ b.rotulo }}</div>
+          <div class="site-ed-acoes">
+            <form method="post" action="/site/bloco/{{ b.id }}/mover"><input type="hidden" name="direcao" value="cima"><button class="o-btn o-btn-secondary o-btn-sm" type="submit" aria-label="Subir bloco">↑ Subir</button></form>
+            <form method="post" action="/site/bloco/{{ b.id }}/mover"><input type="hidden" name="direcao" value="baixo"><button class="o-btn o-btn-secondary o-btn-sm" type="submit" aria-label="Descer bloco">↓ Descer</button></form>
+            <form method="post" action="/site/bloco/{{ b.id }}/excluir"><button class="o-btn o-btn-danger o-btn-sm" type="submit">Excluir</button></form>
+          </div>
+        </div>
+
+        <form method="post" action="/site/bloco/{{ b.id }}/salvar">
+          {% if b.tem_colunas or b.campos %}
+          <div class="site-ed-grupo">
+            {% if b.tem_colunas %}
+            <div class="o-field">
+              <label for="c-{{ b.id }}">Colunas</label>
+              <div><input id="c-{{ b.id }}" name="colunas" type="number" min="1" max="4" value="{{ b.colunas }}" class="site-ed-num"><div class="o-help">De 1 a 4.</div></div>
+            </div>
+            {% endif %}
+            {% for c in b.campos %}
+            <div class="o-field{{ ' o-field-linha' if c.tipo == 'longo' else '' }}">
+              <label for="{{ b.id }}-{{ c.nome }}">{{ c.rotulo }}</label>
+              <div>
+                {% if c.tipo == 'longo' %}
+                  <textarea id="{{ b.id }}-{{ c.nome }}" name="{{ c.nome }}" rows="3" maxlength="{{ c.max }}">{{ c.valor }}</textarea>
+                {% elif c.tipo == 'escolha' %}
+                  <select id="{{ b.id }}-{{ c.nome }}" name="{{ c.nome }}">
+                    {% for op in c.opcoes %}<option value="{{ op }}" {% if op == c.valor %}selected{% endif %}>{{ op }}</option>{% endfor %}
+                  </select>
+                {% elif c.tipo == 'inteiro' %}
+                  <input id="{{ b.id }}-{{ c.nome }}" name="{{ c.nome }}" type="number" min="1" max="{{ c.max }}" value="{{ c.valor }}" class="site-ed-num">
+                {% elif c.tipo == 'imagem' %}
+                  <input id="{{ b.id }}-{{ c.nome }}" name="{{ c.nome }}" value="{{ c.valor }}" readonly placeholder="Envie uma imagem abaixo">
+                  <div class="o-help">Use o envio de imagem logo abaixo deste bloco.</div>
+                {% else %}
+                  <input id="{{ b.id }}-{{ c.nome }}" name="{{ c.nome }}" value="{{ c.valor }}" maxlength="{{ c.max }}" {% if c.tipo == 'link' %}placeholder="https://… ou nome de uma página (ex.: contato)"{% endif %}>
+                  {% if c.tipo == 'link' %}<div class="o-help">Endereço completo (https://…) ou o endereço de uma página do site, como contato.</div>{% endif %}
+                {% endif %}
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+          {% endif %}
+
+          {% if b.tem_cartoes %}
+          <div class="o-group-title">Cards ({{ b.min_cartoes }} a {{ b.max_cartoes }})</div>
+          {% for i in range(b.max_cartoes) %}
+          {% set it = b.itens[i] if i < b.itens|length else {} %}
+          <div class="site-ed-cartao">
+            <input name="cartao_icone_{{ i }}" value="{{ it.get('icone', '') }}" maxlength="4" placeholder="🧽" aria-label="Ícone do card {{ i + 1 }}">
+            <div class="site-ed-cartao-titulo">
+              <input name="cartao_titulo_{{ i }}" value="{{ it.get('titulo', '') }}" maxlength="60" placeholder="Título do card {{ i + 1 }}" aria-label="Título do card {{ i + 1 }}">
+              <textarea name="cartao_texto_{{ i }}" rows="2" maxlength="200" placeholder="Texto do card" aria-label="Texto do card {{ i + 1 }}">{{ it.get('texto', '') }}</textarea>
+            </div>
+          </div>
+          {% endfor %}
+          {% endif %}
+
+          {% if b.tem_galeria %}
+          <div class="o-group-title">Imagens da galeria</div>
+          {% for it in b.itens %}
+          <div class="site-ed-galeria">
+            <img src="/s/{{ site.slug }}/imagem/{{ it.imagem }}" alt="">
+            <input name="legenda_{{ loop.index0 }}" value="{{ it.legenda }}" maxlength="120" placeholder="Legenda">
+            <button class="o-btn o-btn-secondary o-btn-sm" type="submit" formaction="/site/bloco/{{ b.id }}/galeria/{{ loop.index0 }}/remover">Remover</button>
+          </div>
+          {% else %}
+          <p class="site-ed-ajuda">Nenhuma imagem ainda. Envie abaixo.</p>
+          {% endfor %}
+          {% endif %}
+
+          <div><button class="o-btn o-btn-primary" type="submit">Salvar bloco</button></div>
+        </form>
+
+        {% if b.imagem_campo or b.tem_galeria %}
+        <form method="post" action="/site/bloco/{{ b.id }}/imagem" enctype="multipart/form-data" class="site-ed-imagem">
+          <input type="hidden" name="campo" value="{{ 'galeria' if b.tem_galeria else 'imagem' }}">
+          <input type="file" name="arquivo" accept="image/*" required>
+          <button class="o-btn o-btn-secondary" type="submit">{{ 'Adicionar imagem à galeria' if b.tem_galeria else 'Enviar imagem' }}</button>
+        </form>
+        {% endif %}
+      </section>
+      {% else %}
+      <div class="o-nocontent"><p class="o-nocontent-title">Esta página ainda não tem blocos</p><p>Escolha um bloco abaixo para começar.</p></div>
+      {% endfor %}
+
+      <form method="post" action="/site/pagina/{{ pagina.id }}/bloco" class="o-form-sheet site-ed-bloco site-ed-adicionar">
+        <div>
+          <label class="o-label" for="novo-tipo">Adicionar bloco</label>
+          <select id="novo-tipo" name="tipo">
+            {% for t, rot in tipos %}<option value="{{ t }}">{{ rot }}</option>{% endfor %}
+          </select>
+        </div>
+        <button class="o-btn o-btn-primary" type="submit">Adicionar ao fim da página</button>
+      </form>
+
+      {% else %}
+      <div class="o-nocontent">
+        <p class="o-nocontent-title">{{ 'Escolha uma página' if paginas else 'Comece pelo seu site' }}</p>
+        <p>{{ 'Escolha uma página na coluna da esquerda para editar os blocos.' if paginas else 'Aplique um modelo pronto ou crie uma página na coluna da esquerda.' }}</p>
+      </div>
+      {% endif %}
+    </main>
+  </div>
+</div>
+{% endblock %}

@@ -864,6 +864,8 @@ APPS: list[dict] = [
      "menus": [("Pets", "/petshop/pets"), ("Banho e tosa", "/petshop/atendimentos"), ("Pacotes", "/petshop/pacotes"),
                ("Pacotes vendidos", "/petshop/vendas"), ("Avisos do dia", "/petshop/avisos"),
                ("Termos e documentos", "/petshop/documentos")]},
+    {"key": "site", "name": "Site", "href": "/site/editar", "module": "mooduo_site", "prefixes": ("/site",),
+     "menus": [("Meu site", "/site"), ("Páginas", "/site/editar"), ("Mensagens recebidas", "/site/contatos")]},
     {"key": "servicos", "name": "Serviços", "href": "/servicos", "module": "mooduo_service",
      "prefixes": ("/servicos",), "menus": [
          ("Ordens de serviço", "/servicos"),
@@ -1677,6 +1679,7 @@ ROTAS_SOB_DEMANDA = {
     "mooduo_frete": ["frete_web"],
     "mooduo_estoque": ["estoque_web"],
     "mooduo_petshop": ["petshop_web"],                       # telas de pacotes: as genéricas (records); o guarda vale pelo prefixo /petshop
+    "mooduo_site": ["site_web"],                             # editor /site/... e site público /s/{endereço}/...
 }
 _rotas_carregadas: set[str] = set()
 _modulos_ativos: set[str] | None = None            # None: sem banco para consultar, tudo vale (ferramentas, documentação)

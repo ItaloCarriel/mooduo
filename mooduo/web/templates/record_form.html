@@ -37,7 +37,7 @@
           {% if b.method == 'get' %}
           <a class="o-btn {{ 'o-btn-primary' if b.primary else 'o-btn-secondary' }}" href="{{ b.url }}">{{ b.label }}</a>
           {% else %}
-          <form method="post" action="{{ b.url }}" {% if b.confirm %}data-confirm="{{ b.confirm }}" data-confirm-title="{{ b.confirm_title or b.label }}" data-confirm-ok="{{ b.label }}"{% endif %}>
+          <form method="post" action="{{ b.url }}" {% if b.confirm %}data-confirm="{{ b.confirm }}" data-confirm-title="{{ b.confirm_title or b.label }}" data-confirm-ok="{{ b.label }}"{% endif %}{% if b.emitindo %} data-emitindo="{{ b.emitindo }}"{% endif %}>
             <button class="o-btn {{ 'o-btn-primary' if b.primary else 'o-btn-secondary' }}" type="submit">{{ b.label }}</button>
           </form>
           {% endif %}

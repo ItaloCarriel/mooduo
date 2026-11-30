@@ -125,6 +125,8 @@ def venda_do_caixa(env, caixa_id, usuario_id=None):
     venda = env["pos.venda"].search(
         Filter.and_(Filter.eq("caixa_id", caixa.id), Filter.eq("estado", "rascunho")), limit=1)
     if venda:
+        if venda.sessao_id != sessao.id:       # rascunho que ficou da sessão anterior: segue na sessão aberta
+            venda.write({"sessao_id": sessao.id})
         return venda
     return env["pos.venda"].create({"caixa_id": caixa.id, "sessao_id": sessao.id, "estado": "rascunho",
                                     "usuario_id": usuario_id})
@@ -356,7 +358,14 @@ def finalizar(env, venda_id, pagamentos: list[dict], vencimento=None, ignorar_bl
     caixa = env["fin.caixa"].browse([venda.caixa_id])
     sessao = env["fin.sessao_caixa"].browse([venda.sessao_id]) if venda.sessao_id else sessao_aberta_do_caixa(env, caixa.id)
     if sessao.estado != "aberta":
-        raise ValueError("O caixa desta venda já foi fechado. Abra o caixa para finalizar.")
+        # Venda em andamento (ou retomada) que ficou da sessão já fechada: ainda não tem pagamento, então passa
+        # para a sessão aberta agora no caixa e é paga nela. Sem sessão aberta, o caixa precisa ser aberto.
+        atual = env["fin.sessao_caixa"].search(
+            Filter.and_(Filter.eq("caixa_id", caixa.id), Filter.eq("estado", "aberta")), limit=1)
+        if not atual:
+            raise ValueError("O caixa desta venda já foi fechado. Abra o caixa para finalizar.")
+        venda.write({"sessao_id": atual.id})
+        sessao = atual
     itens = env["pos.venda_item"].search(Filter.eq("venda_id", venda.id), limit=5000)
     _trava_produtos(env, [i.produto_id for i in itens])
     ponto = _ponto_do_caixa(env, caixa) if _tem(env, "estoque.movimento") else None

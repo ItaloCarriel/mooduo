@@ -78,7 +78,19 @@ def _spec(model):
     return SearchSpec(parse_arch(primary_view(views, model, "search").arch), registry.get(model))
 
 
-@pytest.mark.parametrize("model", sorted(NOVOS))
+def test_filtros_novos_estao_nas_buscas():
+    for model, nomes in NOVOS.items():
+        spec = _spec(model)
+        for nome in nomes:
+            assert nome in spec.filters, f"{model}: filtro {nome} sumiu da busca"
+
+
+# Telas de serviço ficam de fora do teste web: abrir a lista cria os tipos de atendimento do ramo (garantir_tipos)
+# e mudaria o ponto de partida de tests/test_servico_tipos.py.
+WEB = sorted(m for m in NOVOS if not m.startswith("svc."))
+
+
+@pytest.mark.parametrize("model", WEB)
 def test_filtros_e_agrupamentos_abrem_a_lista(web, model):
     from mooduo.web.records import CONFIG
 
@@ -87,8 +99,6 @@ def test_filtros_e_agrupamentos_abrem_a_lista(web, model):
     if web.get(base).status_code != 200:
         pytest.skip(f"{base} não abre para este usuário/instalação")
     spec = _spec(model)
-    for nome in NOVOS[model]:
-        assert nome in spec.filters, f"{model}: filtro {nome} sumiu da busca"
     for nome in spec.filters:
         r = web.get(base, params={"f": nome})
         assert r.status_code == 200, f"{base}?f={nome} → {r.status_code}"

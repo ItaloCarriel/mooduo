@@ -113,8 +113,11 @@ def _ajax(request: Request) -> bool:
     return request.headers.get(AJAX_CABECALHO) == "1"
 
 
-def _resposta_ajax(ok: bool, aviso: str | None, tipo: str) -> JSONResponse:
-    return JSONResponse({"ok": ok, "aviso": aviso or "", "tipo": tipo})
+def _resposta_ajax(ok: bool, aviso: str | None, tipo: str, url: str | None = None) -> JSONResponse:
+    corpo = {"ok": ok, "aviso": aviso or "", "tipo": tipo}
+    if url:
+        corpo["url"] = url              # para onde a tela vai depois (ex.: finalizar -> cupom, que emite a NFC-e)
+    return JSONResponse(corpo)
 
 
 def _acao(request, fn, sucesso: str | None, volta: str):
@@ -133,7 +136,7 @@ def _acao(request, fn, sucesso: str | None, volta: str):
             resultado = fn(env, ctx)
         aviso = (sucesso(resultado) if callable(sucesso) else sucesso) if sucesso else None
         if ajax:
-            return _resposta_ajax(True, aviso, "success")
+            return _resposta_ajax(True, aviso, "success", volta(resultado) if callable(volta) else None)
         if aviso:
             toast(request, "success", aviso)
         return RedirectResponse(volta(resultado) if callable(volta) else volta, status_code=303)
@@ -353,6 +356,9 @@ def _dados_caixa(env, ctx, caixa_id: str) -> dict:
         "impressoras": _T.impressoras_do_caixa(env, c.id),
     }
     dados["caixa"]["numero"], dados["caixa"]["serie"] = c.numero, c.serie_nfce
+    from .pdv_nfce_web import emite_sozinha
+
+    dados["emite_nfce"] = emite_sozinha(env)
     return dados
 
 

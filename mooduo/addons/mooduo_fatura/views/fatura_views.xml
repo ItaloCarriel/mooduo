@@ -71,6 +71,22 @@
       <field name="estado" widget="badge"/>
     </list>
   </view>
+  <!-- Cartões do pedido de venda, agrupados pela situação (rascunho → confirmado → faturado). -->
+  <view id="mooduo_fatura.venda_kanban" model="venda.pedido" type="kanban" priority="10">
+    <kanban default_group_by="estado">
+      <templates>
+        <t t-name="card">
+          <field name="nome" class="o-k-title"/>
+          <field name="parceiro_id" class="o-k-sub"/>
+          <field name="data" class="o-k-sub"/>
+          <footer>
+            <field name="estado" widget="badge"/>
+            <field name="company_id" widget="company_tag"/>
+          </footer>
+        </t>
+      </templates>
+    </kanban>
+  </view>
   <view id="mooduo_fatura.venda_search" model="venda.pedido" type="search" priority="10">
     <search string="Buscar pedido de venda…">
       <field name="nome" string="Número"/>
@@ -164,6 +180,22 @@
       <field name="ref"/>
       <field name="estado" widget="badge"/>
     </list>
+  </view>
+  <!-- Cartões do pedido de compra, agrupados pela situação. -->
+  <view id="mooduo_fatura.compra_kanban" model="compra.pedido" type="kanban" priority="10">
+    <kanban default_group_by="estado">
+      <templates>
+        <t t-name="card">
+          <field name="nome" class="o-k-title"/>
+          <field name="parceiro_id" class="o-k-sub"/>
+          <field name="data" class="o-k-sub"/>
+          <footer>
+            <field name="estado" widget="badge"/>
+            <field name="company_id" widget="company_tag"/>
+          </footer>
+        </t>
+      </templates>
+    </kanban>
   </view>
   <view id="mooduo_fatura.compra_search" model="compra.pedido" type="search" priority="10">
     <search string="Buscar pedido de compra…">
@@ -712,6 +744,23 @@
       <field name="valor_total"/>
       <field name="estado" widget="badge"/>
     </list>
+  </view>
+  <!-- Cartões de fatura e lançamento, agrupados pela situação (rascunho → lançado → cancelado). -->
+  <view id="mooduo_fatura.movimento_kanban" model="fin.movimento" type="kanban" priority="10">
+    <kanban default_group_by="estado">
+      <templates>
+        <t t-name="card">
+          <field name="nome" class="o-k-title"/>
+          <field name="parceiro_id" class="o-k-sub"/>
+          <field name="data" class="o-k-sub"/>
+          <footer>
+            <field name="estado" widget="badge"/>
+            <field name="valor_total"/>
+            <field name="company_id" widget="company_tag"/>
+          </footer>
+        </t>
+      </templates>
+    </kanban>
   </view>
   <view id="mooduo_fatura.movimento_search" model="fin.movimento" type="search" priority="10">
     <search string="Buscar fatura ou lançamento…">

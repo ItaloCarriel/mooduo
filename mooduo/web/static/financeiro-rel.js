@@ -6,7 +6,7 @@
     var periodo = form.querySelector("[data-fin-periodo]");
     if (periodo) {
       periodo.addEventListener("change", function () {
-        if (periodo.value !== "personalizado") { form.submit(); return; }
+        if (periodo.value !== "personalizado") { (form.requestSubmit ? form.requestSubmit() : form.submit()); return; }
         var de = form.querySelector("[name=de]"); if (de) de.focus();
       });
       Array.prototype.forEach.call(form.querySelectorAll("[data-fin-data]"), function (i) {
@@ -16,7 +16,7 @@
     form.addEventListener("change", function (ev) {
       if (periodo && ev.target === periodo && periodo.value === "personalizado") return;   // espera as datas
       if (ev.target.closest("[data-fin-sem-auto]")) return;                                 // a conta do razão usa o botão
-      form.submit();
+      (form.requestSubmit ? form.requestSubmit() : form.submit());
     });
   }
 

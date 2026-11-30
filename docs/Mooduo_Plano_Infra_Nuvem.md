@@ -124,9 +124,17 @@ Não há cotação. Estimativa de ordem de grandeza, a validar com a simulação
 | Fornecedor com preço/SLA incerto | Custo e disponibilidade | Simulação e contrato antes de fechar |
 | Dados de cliente fora do país | LGPD | Região São Paulo, contrato de operador com o provedor |
 
-## 6. PDV offline — decisão pendente
+## 6. PDV offline — decisão: A + C
 
-Você pediu que o PDV funcione offline. Isso **reabre o nó local** (ou parte dele) e precisa de decisão antes de implementar:
+**Decidido em 30/11/2026: opção A + C.** O PDV continua sem nó local. Quedas curtas são cobertas pelo buffer no navegador e a conexão de backup do cliente cobre o resto. Se o cliente precisar operar por dias sem internet, ou se a NFC-e precisar emitir offline, a opção B volta à discussão.
+
+Consequências da escolha:
+- Venda e pagamento são guardados no IndexedDB do terminal e sincronizados quando a conexão volta. Precisa de identificador de venda gerado no terminal (UUID) e de sincronização idempotente no servidor.
+- Estoque e caixa podem ficar defasados até a sincronização. Regra de conflito a definir antes de implementar.
+- Emissão de NFC-e offline (`tpEmis=9`) exige certificado no terminal, o que conflita com a guarda do A1 só na nuvem (seção 3.8). Fica como pendência fiscal: sem resposta, a emissão só ocorre online.
+- O cliente deve ter conexão de backup (4G ou roteador redundante) contratada.
+
+Opções consideradas:
 
 | Opção | O que funciona offline | Limite | Impacto |
 |---|---|---|---|
@@ -134,15 +142,12 @@ Você pediu que o PDV funcione offline. Isso **reabre o nó local** (ou parte de
 | **B. Nó local na loja** (mini-PC com Docker e cópia do banco da loja) | PDV, caixa, estoque e emissão NFC-e em contingência | Enquanto o nó estiver ligado | Mais hardware e suporte por loja; reabre o relay de sincronização |
 | **C. Conexão redundante do cliente** (4G/roteador de backup) | Tudo, enquanto houver conexão de backup | Depende do chip e da cobertura | Não é offline de verdade; cobre queda curta |
 
-Recomendação: **A + C** para quedas de até algumas horas. Se o cliente precisar operar por dias sem internet, ou se a NFC-e precisar emitir offline, a opção **B** é necessária.
-
-Pergunta para decidir: **qual é a duração máxima de queda de internet que o PDV precisa aguentar, e a NFC-e precisa emitir sem internet?**
-
 ## 7. Próximos passos e confirmação
 
-1. Você decide a opção de PDV offline (seção 6).
-2. Simular o custo na Magalu com o cenário escolhido.
-3. Estudar o ORM e o roteamento atual antes de mudar a seleção de banco (regra da skill: estudar antes de implementar).
-4. Revisar [Mooduo_Arquitetura_Hibrida.md](Mooduo_Arquitetura_Hibrida.md) para refletir a decisão de nuvem e o PDV offline.
+1. Simular o custo na Magalu com o cenário escolhido (seção 4).
+2. Estudar o ORM e o roteamento atual antes de mudar a seleção de banco (regra da skill: estudar antes de implementar).
+3. Desenhar a sincronização offline do PDV (IndexedDB, UUID da venda, idempotência, regra de conflito de estoque e caixa).
+4. Definir a pendência fiscal da NFC-e offline.
+5. Revisar [Mooduo_Arquitetura_Hibrida.md](Mooduo_Arquitetura_Hibrida.md) para refletir a decisão de nuvem e o PDV A + C.
 
-**Confirmação:** posso seguir com os passos 2 e 3 agora, ou você quer revisar este plano antes?
+**Confirmação:** o plano está aprovado na parte de nuvem. Os passos 2 a 5 dependem de estudo de código antes de qualquer implementação.

@@ -96,7 +96,7 @@ def test_menu_e_telas(web):
     assert grupos and "Grupo de Contas" in grupos and "Plano de Contas" in grupos
     contas = web.get("/financeiro/contas?q=ESTOQUE").text
     assert "Plano de Contas" in contas and "ESTOQUE DE MERCADORIA PARA REVENDA" in contas
-    assert "Nenhum conta encontrado" in web.get("/financeiro/contas?q=SICOOB").text
+    assert "Nenhuma conta encontrada" in web.get("/financeiro/contas?q=SICOOB").text
     assert "FORNECEDORES" in web.get("/financeiro/grupos?q=FORNECEDORES").text
     novo = web.get("/financeiro/contas/novo").text
     assert "Tipo" in novo and "Permite conciliação" in novo and "Grupo interno" in novo

@@ -6,7 +6,7 @@ import re
 import unicodedata
 from itertools import product
 
-from mooduo.orm import Model, fields, registry
+from mooduo.orm import Filter, Model, fields, registry
 
 MAX_COMBINACOES = 200
 
@@ -51,6 +51,8 @@ class ModeloModa(Model):
     preco_base = fields.Monetary("Preço inicial de venda", default=0)
     ncm_id = fields.Many2one("fiscal.ncm", "NCM", check_company=True)
     ativo = fields.Boolean("Ativo", default=True)
+    variacoes_qtd = fields.Integer("Variações", readonly=True,
+                                   compute=lambda rec: rec.env["core.produto"].search_count(Filter.eq("modelo_moda_id", rec.id)))
     origin_node_id = fields.UUID(readonly=True)
     version = fields.Integer(readonly=True)
     cloud_version = fields.Integer(readonly=True)

@@ -907,6 +907,7 @@
         <field name="codigo_fornecedor"/>
         <field name="referencia_fornecedor"/>
         <filter name="variacoes" string="Variações de moda" domain='[["modelo_moda_id","preenchido",null]]'/>
+        <filter name="group_modelo_moda_id" string="Modelo de moda" group_by="modelo_moda_id"/>
       </field>
       <!-- QA 27/11: filtros do dia a dia do cadastro e agrupamentos por classificação. -->
       <filter name="na_nuvem" position="after">

@@ -7,6 +7,7 @@
       <field name="cores"/>
       <field name="tamanhos"/>
       <field name="preco_base"/>
+      <field name="variacoes_qtd"/>
       <field name="company_id" widget="company_label"/>
     </list>
   </view>
@@ -21,6 +22,9 @@
   <view id="mooduo_catalogo.modelo_moda_form" model="catalogo.modelo_moda" type="form">
     <form string="Modelo de moda">
       <sheet>
+        <div class="oe_button_box" name="button_box" invisible="not id">
+          <field name="variacoes_qtd" widget="statinfo" string="Grade" icon="box" href="/catalogo/modelos-moda/{id}/grade"/>
+        </div>
         <div class="oe_title"><h1><field name="nome" placeholder="Ex.: Camiseta básica"/></h1></div>
         <group name="modelo">
           <group name="cadastro" string="Modelo">
@@ -28,7 +32,6 @@
             <field name="preco_base"/>
             <field name="ncm_id"/>
             <field name="company_id" widget="company_label"/>
-            <field name="ativo"/>
           </group>
           <group name="grade" string="Grade">
             <field name="cores" placeholder="Azul, Preto"/>

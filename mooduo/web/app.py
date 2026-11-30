@@ -1811,6 +1811,7 @@ def api_modulos(request: Request):
 # Telas genéricas (Produtos, Clientes, modelos do Studio) e o Studio
 # ---------------------------------------------------------------------------
 from .records import router as _records_router  # noqa: E402
+from .grade_moda_web import router as _grade_moda_router  # noqa: E402
 from .studio_web import router as _studio_router  # noqa: E402
 from .pdv_api import router as _pdv_router  # noqa: E402
 from .tecnico_web import router as _tecnico_router  # noqa: E402
@@ -1838,6 +1839,7 @@ from .busca_web import router as _busca_router  # noqa: E402
 app.include_router(_clientes_router)
 app.include_router(_grupos_router)
 app.include_router(_records_router)
+app.include_router(_grade_moda_router)
 app.include_router(_studio_router)
 app.include_router(_automacao_router)
 app.include_router(_tecnico_router)

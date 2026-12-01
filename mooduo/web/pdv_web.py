@@ -75,7 +75,9 @@ def _caixas(env) -> list[dict]:
         if not C.capacidades(c)["vende"]:
             continue                          # caixa de recebimento/comandas abre em PDV › Controle de caixa
         s = abertas.get(c.id)
+        pc = env["pos.terminal"].browse([c.terminal_id]) if getattr(c, "terminal_id", None) else None
         linhas.append({
+            "computador": (pc.nome if pc else None) or c.nome_computador or "",
             "id": str(c.id), "codigo": c.codigo, "nome": c.nome, "numero": c.numero, "serie": c.serie_nfce,
             "aberta": s is not None,
             "fundo": s.fundo_troco if s else None,
@@ -164,13 +166,61 @@ def _uuid(valor: str):
         raise ValueError("Registro inválido.") from None
 
 
+# ---------------------------------------------------------------- lista de caixas: busca, filtros e agrupar por
+FILTROS_CAIXA = [("abertos", "situacao", "Abertos"), ("fechados", "situacao", "Fechados"),
+                 ("com_computador", "computador", "Com computador"), ("sem_computador", "computador", "Sem computador")]
+GRUPOS_CAIXA = [("situacao", "Situação"), ("computador", "Computador")]
+
+
+def _url_lista(q: str, f: list[str], g: str) -> str:
+    from urllib.parse import urlencode
+
+    pares = [("lista", "1")] + ([("q", q)] if q else []) + [("f", x) for x in f] + ([("g", g)] if g else [])
+    return "/pdv/?" + urlencode(pares)
+
+
+def _busca_caixas(caixas: list[dict], q: str, f: list[str], g: str) -> dict:
+    """Filtra e agrupa a lista de caixas como a lista padrão (mesmos parâmetros q, f e g)."""
+    validos = {k for k, _grp, _r in FILTROS_CAIXA}
+    f = [x for x in f if x in validos]
+    g = g if g in dict(GRUPOS_CAIXA) else ""
+    termo = (q or "").strip().lower()
+
+    def passa(c: dict) -> bool:
+        if termo and termo not in f"{c['codigo']} {c['nome']} {c['computador']}".lower():
+            return False
+        sit = {x for x in f if x in ("abertos", "fechados")}
+        if sit and not (("abertos" in sit and c["aberta"]) or ("fechados" in sit and not c["aberta"])):
+            return False
+        pc = {x for x in f if x in ("com_computador", "sem_computador")}
+        if pc and not (("com_computador" in pc and c["computador"]) or ("sem_computador" in pc and not c["computador"])):
+            return False
+        return True
+
+    lista = [c for c in caixas if passa(c)]
+    grupos = None
+    if g:
+        grupos = {}
+        for c in lista:
+            chave = ("Aberto" if c["aberta"] else "Fechado") if g == "situacao" else (c["computador"] or "Sem computador")
+            grupos.setdefault(chave, []).append(c)
+        grupos = sorted(grupos.items())
+    rotulos = {k: r for k, _grp, r in FILTROS_CAIXA}
+    facets = ([{"kind": "search", "label": q, "remove": _url_lista("", f, g)}] if termo else []) + \
+        [{"kind": "filter", "label": rotulos[x], "remove": _url_lista(q, [y for y in f if y != x], g)} for x in f] + \
+        ([{"kind": "group", "label": dict(GRUPOS_CAIXA)[g], "remove": _url_lista(q, f, "")}] if g else [])
+    return {"caixas": lista, "groups": grupos, "facets": facets, "q": termo and q.strip(), "f": f, "g": g,
+            "filter_options": FILTROS_CAIXA, "group_options": GRUPOS_CAIXA}
+
+
 # ---------------------------------------------------------------- abertura de caixa (etapa 1)
 @router.get("/pdv", response_class=HTMLResponse)
-def pdv(request: Request, lista: str = ""):
+def pdv(request: Request, lista: str = "", q: str = "", g: str = ""):
     env_of, _erro, load_context, render, _toast = _web()
     ctx = load_context(request)
     if not ctx.get("company_id"):
-        return render(request, "pdv.html", ctx, caixas=[], sem_empresa=True)
+        return render(request, "pdv.html", ctx, caixas=[], sem_empresa=True, q="", f=[], g="", facets=[],
+                      filter_options=[], group_options=[], groups=None, caixas_total=0)
     with env_of(ctx) as env:
         terminal = _terminal.painel(request, env, ctx)
         todos = _caixas(env)
@@ -181,16 +231,17 @@ def pdv(request: Request, lista: str = ""):
         _terminal.garantir_cookie(request, resposta, terminal["token"])
         return resposta
     proximo = len(todos) + 1
-    resposta = render(request, "pdv.html", ctx, caixas=caixas, sem_empresa=False, terminal=terminal,
-                      proximo_codigo=f"CX{proximo:02d}", proximo_nome=f"Caixa {proximo:02d}")
+    busca = _busca_caixas(caixas, q, request.query_params.getlist("f"), g)
+    resposta = render(request, "pdv.html", ctx, sem_empresa=False, terminal=terminal, caixas_total=len(caixas),
+                      proximo_codigo=f"CX{proximo:02d}", proximo_nome=f"Caixa {proximo:02d}", **busca)
     _terminal.garantir_cookie(request, resposta, terminal["token"])
     return resposta
 
 
 @router.get("/pdv/", response_class=HTMLResponse)
-def pdv_barra(request: Request, lista: str = ""):
+def pdv_barra(request: Request, lista: str = "", q: str = "", g: str = ""):
     """Mesma lista de caixas, com barra no fim: o manifesto e o service worker usam o escopo /pdv/."""
-    return pdv(request, lista)
+    return pdv(request, lista, q, g)
 
 
 @router.post("/pdv/caixa")

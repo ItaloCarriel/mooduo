@@ -91,7 +91,9 @@ def test_criar_caixa_captura_a_maquina_e_gera_terminal_unico(web_admin, make_env
     r = web_admin.get("/pdv", follow_redirects=False)   # caixa sem sessão aberta: mostra a lista
     assert r.status_code == 200
     pagina = web_admin.get("/pdv").text
-    assert ca["identificador_terminal"] in pagina and "Editar caixa" in pagina
+    assert f'data-href="/pdv/caixas/{a["id"]}"' in pagina and "Editar caixa" not in pagina   # lista padrão
+    ficha = web_admin.get(f"/pdv/caixas/{a['id']}").text                 # a linha abre o cadastro do caixa
+    assert ca["identificador_terminal"] in ficha and 'name="emitir_nfce"' in ficha
 
 
 def test_editar_caixa_grava_nome_maquina_ip_mac_e_dispositivo(web_admin, make_env):

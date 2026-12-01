@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Seu horário{% endblock %}
+{% block body_class %}o-login-page{% endblock %}
+{% block content %}
+<section class="o-login">
+  <div class="o-login-card" style="max-width: 520px; width: 100%;">
+    <div class="o-login-brand"><span class="o-wordmark">{{ empresa }}</span></div>
+    <h1 style="font-size: 1.25rem; margin: 8px 0;">Seu horário</h1>
+    <p><b>{{ servico }}</b>{% if profissional %} com {{ profissional }}{% endif %}</p>
+    <p style="font-size: 1.1rem;">{{ quando }}</p>
+    {% if ag.estado == 'cancelado' %}
+    <p class="o-badge o-badge-muted">Este horário está cancelado.</p>
+    {% elif ag.estado != 'agendado' or passou %}
+    <p class="o-badge o-badge-muted">Este horário já passou ou foi atendido.</p>
+    {% else %}
+    {% if ag.confirmacao == 'confirmado' %}<p class="o-badge o-badge-ok">Você já confirmou este horário.</p>{% endif %}
+    <form method="post" action="/aprovar/horario/{{ cid }}/{{ token }}" class="o-login-form">
+      <div style="display: flex; gap: 8px; margin-top: 12px;">
+        {% if ag.confirmacao != 'confirmado' %}
+        <button class="o-btn o-btn-primary o-btn-lg" type="submit" name="acao" value="confirmar" style="flex: 1;">Confirmar</button>
+        {% endif %}
+        <button class="o-btn o-btn-secondary o-btn-lg" type="submit" name="acao" value="cancelar" style="flex: 1;">Cancelar horário</button>
+      </div>
+    </form>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

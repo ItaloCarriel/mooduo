@@ -201,6 +201,11 @@ def botoes(rec) -> list[dict]:
     from ..addons.mooduo_service.servico import RAMOS_ATENDIMENTO
 
     ramo_atual = ramo_do_env(rec.env)
+    if ramo_atual in RAMOS_ATENDIMENTO and rec.cliente_id:     # lembrete e confirmação do horário (só enfileiram)
+        if rec.estado == "agendado":
+            out.append({"url": base + "/mensagem/confirmacao", "label": "Pedir confirmação"})
+            out.append({"url": base + "/mensagem/lembrete", "label": "Enviar lembrete"})
+        out.append({"url": base + "/mensagens", "label": "Mensagens", "method": "get"})
     if ramo_atual in RAMOS_ATENDIMENTO:                     # salão: "Gerar atendimento", não "Gerar OS"
         for b in out:
             b["label"] = termos_do_ramo(b["label"], ramo_atual)

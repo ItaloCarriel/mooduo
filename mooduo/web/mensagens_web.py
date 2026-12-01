@@ -31,6 +31,13 @@ def _so_balcao(env):
         raise OsErro("Mensagens e relatórios são do atendente ou do gerente.")
 
 
+def _fila_de(n) -> str:
+    """Volta para a fila da OS, ou para a do agendamento quando a mensagem é do horário."""
+    if n.ordem_id:
+        return f"/servicos/{n.ordem_id}/mensagens"
+    return f"/servicos/agendamentos/{n.agendamento_id}/mensagens"
+
+
 @router.get("/servicos/{rid}/mensagens", response_class=HTMLResponse)
 def mensagens_pagina(request: Request, rid: uuid.UUID):
     env_of, _fe, load_context, render, toast = _web()
@@ -80,7 +87,7 @@ def mensagem_estado(request: Request, nid: uuid.UUID, novo: str):
         if not n:
             raise OsErro("Mensagem não encontrada.")
         MS.marcar(env, n, novo)
-        return f"/servicos/{n.ordem_id}/mensagens"
+        return _fila_de(n)
 
     return _acao(request, mudar, "Mensagem atualizada.", "/servicos")
 
@@ -101,7 +108,7 @@ def mensagem_enviar(request: Request, nid: uuid.UUID):
         base_url = (EV._cfg(env, "url_publica") or base).strip()
         if not EV.enviar_uma(env, n, base_url):
             raise OsErro(env["svc.notificacao"].browse([nid]).erro or "Não foi possível enviar.")
-        return f"/servicos/{n.ordem_id}/mensagens"
+        return _fila_de(n)
 
     return _acao(request, enviar, "Mensagem enviada.", "/servicos")
 

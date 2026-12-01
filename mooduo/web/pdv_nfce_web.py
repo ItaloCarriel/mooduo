@@ -20,7 +20,23 @@ from .app import env_of, load_context, toast
 router = APIRouter()
 
 
-def _ligada(env) -> bool:
+def escolha_do_caixa(env, caixa_id) -> str:
+    """'sim', 'nao' ou 'empresa' (segue a configuração da empresa), do cadastro do caixa."""
+    if not caixa_id:
+        return "empresa"
+    try:
+        caixa = env["fin.caixa"].browse([caixa_id])
+        valor = (caixa.emitir_nfce if caixa else None) or "empresa"
+    except Exception:  # noqa: BLE001 — campo ainda não migrado: segue a empresa
+        return "empresa"
+    return valor if valor in ("sim", "nao") else "empresa"
+
+
+def _ligada(env, caixa_id=None) -> bool:
+    """A NFC-e sai sozinha ao finalizar? O caixa decide (Sim/Não); "Como na empresa" segue Configurações › PDV."""
+    escolha = escolha_do_caixa(env, caixa_id)
+    if escolha != "empresa":
+        return escolha == "sim"
     from ..addons.mooduo_settings.models import get_values
 
     try:
@@ -30,12 +46,12 @@ def _ligada(env) -> bool:
     return True if v is None else bool(v)
 
 
-def emite_sozinha(env) -> bool:
-    """A NFC-e sai sozinha logo depois de finalizar? (opção do PDV ligada e empresa habilitada). Só lê a configuração."""
+def emite_sozinha(env, caixa_id=None) -> bool:
+    """A NFC-e sai sozinha logo depois de finalizar? (opção do caixa/empresa ligada e empresa habilitada). Só lê."""
     try:
         from ..addons.mooduo_fiscal_br import servico as fiscal
 
-        return _ligada(env) and bool(fiscal.habilitado(env, "nfce"))
+        return _ligada(env, caixa_id) and bool(fiscal.habilitado(env, "nfce"))
     except Exception:  # noqa: BLE001 — sem módulo fiscal ou sem configuração: a tela só diz que abre o cupom
         return False
 
@@ -67,7 +83,7 @@ def emitir_da_venda(ctx: dict, venda_id, *, automatico: bool, contingencia: bool
                 return True, "NFC-e em contingência. Será autorizada quando a SEFAZ voltar."
             if doc and doc.situacao != "rejeitada":
                 return None, ""
-        if automatico and not _ligada(env):
+        if automatico and not _ligada(env, venda.caixa_id):   # caixa com "Não": a nota fica para o botão do cupom
             return None, ""
         try:
             fiscal.exigir_habilitado(env, "nfce")

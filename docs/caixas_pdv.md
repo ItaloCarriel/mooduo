@@ -9,11 +9,20 @@ Cada caixa (`fin.caixa`) tem:
 |---|---|
 | Número | Caixa 1, 2, 3… Único na empresa (filial). Vazio, o sistema usa o próximo livre. |
 | Série da NFC-e | Série própria do caixa. Única na empresa. Vazio, usa o número do caixa (ou a próxima série livre). Vai de 1 a 889; 890 a 999 a SEFAZ reserva. |
+| Emitir NFC-e ao finalizar a venda | *Como na empresa* (padrão), *Sim, emite sozinha* ou *Não, emitir pelo cupom*. Detalhes abaixo. |
 | Primeiro número da NFC-e | Só vale se a série ainda não tem nota. Serve para continuar a numeração de outro sistema. |
 | Computador | O PDV desse computador abre só este caixa. |
 | Impressoras | Uma linha por tipo de impressão (abaixo). |
 
 **Numeração da NFC-e.** O número de cada série é o maior já emitido nela + 1. Séries diferentes não se misturam: caixa 1 (série 1) e caixa 2 (série 2) numeram cada um por si. A nota da venda sai na série do caixa onde a venda foi feita. Uma nota rejeitada reaproveita o número e a série que já tinha.
+
+**Emitir NFC-e ao finalizar a venda (aba NFC-e do caixa).**
+- *Sim*: ao finalizar, a NFC-e é pedida à SEFAZ na hora. A tela mostra "Autorizando a NFC-e…" até o cupom abrir com o resultado.
+- *Não*: a venda fecha sem nota ("Abrindo o cupom…"). O cupom mostra o aviso "Venda finalizada sem NFC-e" e o botão **Emitir NFC-e** em destaque, para o operador emitir quando quiser.
+- *Como na empresa* (padrão; os caixas que já existiam ficaram assim na migração 0008): segue **Configurações › PDV › Emitir NFC-e ao finalizar a venda** (`pdv.emitir_nfce`, ligada por padrão).
+- **Ordem:** o caixa com *Sim* ou *Não* vence a configuração da empresa. Em qualquer caso a empresa precisa estar **habilitada para NFC-e** (Fiscal). Sem a habilitação nada sai sozinho, e o botão do cupom explica o motivo.
+- **Venda offline:** quando a venda sem internet sincroniza, a nota em contingência segue a mesma regra. Com *Não*, a venda sincroniza sem nota e a emissão fica para o botão do cupom.
+- O restaurante (fechar comanda) tem o fluxo próprio e não usa esta opção.
 
 **Caixas que já existiam.** A migração 0004 deu número a cada um. O primeiro de cada empresa ficou com a série que a empresa já usava na NFC-e (a configuração ou a última nota emitida), para a numeração fiscal não voltar ao início.
 

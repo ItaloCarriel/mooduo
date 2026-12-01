@@ -33,6 +33,7 @@
           <page name="nfce" string="NFC-e">
             <group name="nfce_g">
               <group name="nfce_a">
+                <field name="emitir_nfce"/>
                 <field name="serie_nfce"/>
                 <field name="nfce_numero_inicial"/>
               </group>

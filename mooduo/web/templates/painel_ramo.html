@@ -9,7 +9,7 @@
 {% set os_url = '/servicos?app=' ~ app_chave ~ '&f=fechada&f=' ~ ('entrada_mes' if mes else 'entrada_hoje') ~ meus %}
 {% set quando = 'neste mês' if mes else 'hoje' %}
 {% macro card(titulo, valor, sub, href, tom='') -%}
-<a class="pr-card {{ tom }}" href="{{ href }}"><span>{{ titulo }}</span><b>{{ valor }}</b><small>{{ sub }}</small></a>
+<a class="pr-card {{ tom }}" href="{{ href }}"><span>{{ titulo }}</span><b>{{ valor }}</b><small>{{ sub }}</small><i class="pr-seta" aria-hidden="true">→</i></a>
 {%- endmacro %}
 {% block content %}
 <div class="o-control-panel">
@@ -25,16 +25,16 @@
 <div class="o-content pr-pagina">
 
   <section class="pr-cards" aria-label="Agenda {{ quando }}">
-    {{ card('Agendamentos ' ~ quando, d.agenda.total, d.agenda.por_estado.agendado ~ ' agendado(s) · ' ~ d.agenda.por_estado.chegou ~ ' esperando', ag_url) }}
+    {{ card('Agendamentos ' ~ quando, d.agenda.total, d.agenda.por_estado.agendado ~ ' agendado(s) · ' ~ d.agenda.por_estado.chegou ~ ' esperando', ag_url, 'pr-info') }}
     {{ card('Concluídos', d.agenda.por_estado.concluido, 'atendimentos feitos ' ~ quando, ag_url ~ '&f=concluido', 'pr-bom') }}
-    {{ card('Faltas', d.agenda.faltas, ('taxa de ' ~ d.agenda.taxa_falta ~ '% dos atendimentos') if d.agenda.taxa_falta is not none else 'ninguém faltou ou ainda sem atendimentos', ag_url ~ '&f=faltou', 'pr-alerta' if d.agenda.faltas else '') }}
-    {{ card('Na fila agora', d.agenda.por_estado.chegou, 'clientes que já chegaram', ag_url ~ '&f=chegou') }}
+    {{ card('Faltas', d.agenda.faltas, ('taxa de ' ~ d.agenda.taxa_falta ~ '% dos atendimentos') if d.agenda.taxa_falta is not none else 'ninguém faltou ou ainda sem atendimentos', ag_url ~ '&f=faltou', ('pr-critico' if (d.agenda.taxa_falta or 0) >= 20 else ('pr-alerta' if d.agenda.faltas else ''))) }}
+    {{ card('Na fila agora', d.agenda.por_estado.chegou, 'clientes que já chegaram', ag_url ~ '&f=chegou', 'pr-info') }}
   </section>
 
   {% if d.financeiro %}
   <section class="pr-cards" aria-label="Faturamento {{ quando }}">
-    {{ card('Faturamento ' ~ quando, d.financeiro.faturamento|brl, d.financeiro.os ~ ' atendimento(s) fechado(s)', os_url, 'pr-bom') }}
-    {{ card('Ticket médio', d.financeiro.ticket|brl, 'por atendimento fechado', os_url) }}
+    {{ card('Faturamento ' ~ quando, d.financeiro.faturamento|brl, d.financeiro.os ~ ' atendimento(s) fechado(s)', os_url, 'pr-destaque') }}
+    {{ card('Ticket médio', d.financeiro.ticket|brl, 'por atendimento fechado', os_url, 'pr-info') }}
     {{ card('Clientes atendidos', d.financeiro.clientes, d.financeiro.novos ~ ' novo(s) ' ~ quando, '/clientes?app=' ~ app_chave) }}
   </section>
   {% endif %}
@@ -82,7 +82,7 @@
           {% endfor %}
         </div>
       </div>
-      {% else %}{{ vz.vazio('Nenhum agendamento para hoje.', compacto=True) }}{% endfor %}
+      {% else %}<div class="pr-vazio-bloco"><svg viewBox="0 0 64 64" aria-hidden="true"><rect x="10" y="14" width="44" height="40" rx="8" fill="none" stroke="var(--mooduo-border-strong)" stroke-width="2"/><path d="M10 26h44M22 8v10M42 8v10" stroke="var(--mooduo-border-strong)" stroke-width="2" stroke-linecap="round"/><path d="M24 40l6 6 10-12" fill="none" stroke="var(--mooduo-primary)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><b>Nenhum agendamento para hoje</b><p>Marque o primeiro horário do dia e ele aparece aqui, por profissional.</p><a class="o-btn o-btn-primary" href="/servicos/agendamentos/novo?app={{ app_chave }}">Novo agendamento</a></div>{% endfor %}
     </section>
 
     <section class="pr-bloco" aria-label="Próximos clientes">

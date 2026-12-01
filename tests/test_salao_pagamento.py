@@ -123,8 +123,8 @@ def test_botao_receber_pagamento_no_salao_e_so_no_salao(salao):  # noqa: F811
     env = salao
     os_ = _comanda(env)
     rotulos = {b["label"]: b for b in botoes(env["svc.ordem"].browse([os_.id]))}
-    assert rotulos["Receber pagamento"]["url"] == f"/servicos/{os_.id}/pagamento"
-    assert rotulos["Receber pagamento"]["primary"] and "Receber" not in rotulos
+    assert rotulos["Finalizar e cobrar"]["url"] == f"/servicos/{os_.id}/pagamento"
+    assert rotulos["Finalizar e cobrar"]["primary"] and "Receber" not in rotulos
 
 
 def test_profissional_nao_recebe_pagamento_pela_tela(salao):  # noqa: F811

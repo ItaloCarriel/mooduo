@@ -206,6 +206,15 @@ def botoes(rec) -> list[dict]:
             out.append({"url": base + "/mensagem/confirmacao", "label": "Pedir confirmação"})
             out.append({"url": base + "/mensagem/lembrete", "label": "Enviar lembrete"})
         out.append({"url": base + "/mensagens", "label": "Mensagens", "method": "get"})
+    if ramo_atual in RAMOS_ATENDIMENTO and rec.estado in ("agendado", "chegou"):
+        # salão e barbearia: um clique inicia (chegou + comanda) e outro finaliza e cobra, no lugar de Gerar/Chegou/Concluir
+        fluxo = {"/gerar-os", "/estado/chegou", "/estado/concluido"}
+        out = [b for b in out if not any(b["url"].endswith(x) for x in fluxo)]
+        if rec.estado == "agendado" or not rec.ordem_id:
+            out.insert(0, {"url": base + "/iniciar", "label": "Iniciar atendimento",
+                           "primary": rec.estado == "agendado"})
+        if rec.estado == "chegou" and rec.cliente_id:
+            out.insert(0, {"url": base + "/finalizar", "label": "Finalizar e cobrar", "primary": True})
     if ramo_atual in RAMOS_ATENDIMENTO:                     # salão: "Gerar atendimento", não "Gerar OS"
         for b in out:
             b["label"] = termos_do_ramo(b["label"], ramo_atual)

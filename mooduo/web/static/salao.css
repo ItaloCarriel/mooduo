@@ -24,3 +24,5 @@
 .sal-fotos figure { margin: 0; display: flex; flex-direction: column; gap: 4px; }
 .sal-fotos img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--mooduo-radius-md); border: 1px solid var(--mooduo-border); }
 .sal-fotos figcaption { font-size: 0.8rem; }
+.sal-recibo { max-width: 640px; }
+@media print { .no-print, .o-sidebar, .o-navbar { display: none !important; } .sal-recibo { max-width: none; } }

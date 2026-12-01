@@ -11,6 +11,7 @@ from decimal import Decimal
 
 from mooduo.orm import Filter
 
+from . import agenda as AG
 from . import servico as SV
 from .servico import OsErro
 
@@ -128,7 +129,30 @@ def pode_receber(env, ordem) -> bool:
     return False
 
 
-def receber_no_balcao(env, ordem_id, pagamentos, usuario_id, chave: str = "") -> dict:
+def _troco(env, itens, recebido) -> Decimal:
+    """Troco do dinheiro: o que a cliente entregou menos o valor pago em dinheiro. Sem valor entregue, sem troco."""
+    if recebido in (None, ""):
+        return ZERO
+    entregue = _din(recebido)
+    em_dinheiro = sum((v for f, v in itens if (env["pgto.forma"].browse([f]).tipo or "") == "dinheiro"), ZERO)
+    if em_dinheiro <= 0:
+        raise OsErro("O dinheiro entregue só vale quando há pagamento em dinheiro.")
+    if entregue < em_dinheiro:
+        raise OsErro(f"A cliente entregou R$ {entregue}, menos que os R$ {em_dinheiro} a pagar em dinheiro.")
+    return entregue - em_dinheiro
+
+
+def concluir_horario(env, ordem_id) -> None:
+    """O atendimento foi pago: o agendamento ligado a ele fica concluído (se a cliente já tinha chegado)."""
+    for ag in env["svc.agendamento"].search(Filter.eq("ordem_id", ordem_id), limit=10):
+        if ag.estado == "agendado":
+            AG.mudar_estado(env, ag, "chegou")
+            ag = env["svc.agendamento"].browse([ag.id])
+        if ag.estado == "chegou":
+            AG.mudar_estado(env, ag, "concluido")
+
+
+def receber_no_balcao(env, ordem_id, pagamentos, usuario_id, chave: str = "", recebido=None) -> dict:
     """Recebe a comanda no balcão: lança a fatura (se ainda não foi), baixa as parcelas com as formas escolhidas e
     registra os movimentos no caixa do usuário. ``pagamentos`` é uma lista de ``(forma_id, valor)``; mais de uma forma
     divide o pagamento. Valor menor que o saldo deixa o resto em aberto na fatura. Devolve a situação nova."""
@@ -146,7 +170,13 @@ def receber_no_balcao(env, ordem_id, pagamentos, usuario_id, chave: str = "") ->
     sessao = C.sessao_para_receber(env, usuario_id)
     if sessao is None:
         raise OsErro("Abra o caixa antes de receber: sem turno aberto o pagamento não entra no fechamento do dia.")
+    troco = _troco(env, itens, recebido)
     if ordem.estado == "aberta":
+        if SV.ramo(env) in SV.RAMOS_ATENDIMENTO:         # a comissão do cadastro entra nas linhas antes de faturar
+            try:
+                SV.lancar_comissao(env, ordem)
+            except OsErro:
+                pass                                       # sem comissão no cadastro ou sem profissional: segue sem
         SV.receber(env, ordem)
         ordem = env["svc.ordem"].browse([ordem_id])
     ordem = env["svc.ordem"].browse([ordem_id])
@@ -175,5 +205,25 @@ def receber_no_balcao(env, ordem_id, pagamentos, usuario_id, chave: str = "") ->
             p = env["fin.parcela"].browse([p.id])
             if p.situacao != "aberta" or _din(p.saldo) <= 0:
                 fila.pop(0)
-    SV.registrar_evento(env, ordem_id, "pagamento", f"Recebido R$ {soma} no balcão")
-    return situacao(env, env["svc.ordem"].browse([ordem_id]), usuario_id)
+    SV.registrar_evento(env, ordem_id, "pagamento", f"Recebido R$ {soma} no balcão"
+                        + (f" (troco R$ {troco})" if troco > 0 else ""))
+    st = situacao(env, env["svc.ordem"].browse([ordem_id]), usuario_id)
+    if st["saldo"] <= 0:
+        concluir_horario(env, ordem_id)
+    st["troco"] = troco
+    return st
+
+
+def recibo(env, ordem) -> dict:
+    """Dados do recibo da comanda: o que foi feito, quanto custou e como foi pago. Não tem valor fiscal."""
+    empresa = env["core.company"].browse([ordem.company_id])
+    itens = []
+    for it in env["svc.item"].search(Filter.eq("ordem_id", ordem.id), order="sequencia, id", limit=200):
+        itens.append({"descricao": it.descricao or it.codigo or "—", "quantidade": it.quantidade,
+                      "preco": _din(it.preco_unitario), "subtotal": _din(it.subtotal)})
+    pro = env["core.parceiro"].browse([ordem.funcionario_id]) if ordem.funcionario_id else None
+    st = situacao(env, ordem)
+    return {"empresa": (empresa.nome_fantasia or empresa.razao_social) if empresa else "", "numero": ordem.nome or "",
+            "cliente": ordem.cliente_nome or "", "profissional": pro.display_name if pro else "",
+            "data": ordem.data_entrada, "itens": itens, "total": st["total"], "pago": st["pago"], "saldo": st["saldo"],
+            "pagamentos": st["pagamentos"], "lancada": st["lancada"]}

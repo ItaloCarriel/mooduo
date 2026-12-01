@@ -37,6 +37,10 @@ def _valor(texto) -> str:
     return str(v.quantize(Decimal("0.01")))
 
 
+def _reais(v) -> str:
+    return "R$ " + f"{Decimal(str(v or 0)):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
 def _so_balcao(env):
     from ..addons.mooduo_service.acesso import pode_receber_pagamento
 
@@ -52,11 +56,13 @@ def _acao(request: Request, fn, ok, volta: str):
             raise OsErro("Escolha a loja no topo.")
         with env_of(ctx) as env:
             _so_balcao(env)
-            fn(env, ctx)
+            resultado = fn(env, ctx)
+            if isinstance(resultado, str) and resultado.startswith("/"):
+                volta = resultado
     except Exception as exc:  # noqa: BLE001
         toast(request, "error", str(exc) if isinstance(exc, (OsErro, ValueError)) else friendly_error(exc))
         return RedirectResponse(volta, status_code=303)
-    toast(request, "success", ok)
+    toast(request, "success", ok(resultado) if callable(ok) else ok)
     return RedirectResponse(volta, status_code=303)
 
 
@@ -104,16 +110,20 @@ def pagamento_abrir_caixa(request: Request, rid: uuid.UUID, caixa_id: str = Form
 @router.post("/servicos/{rid}/pagamento")
 def pagamento_receber(request: Request, rid: uuid.UUID, forma_1: str = Form(""), valor_1: str = Form(""),
                       forma_2: str = Form(""), valor_2: str = Form(""), forma_3: str = Form(""),
-                      valor_3: str = Form(""), chave: str = Form("")):
+                      valor_3: str = Form(""), chave: str = Form(""), entregue: str = Form("")):
     def receber(env, ctx):
         pares = [(forma_1, valor_1), (forma_2, valor_2), (forma_3, valor_3)]
         pagos = []
         for f, v in pares:
             if f and str(v).strip():
                 pagos.append((uuid.UUID(f), _valor(v)))
-        BL.receber_no_balcao(env, rid, pagos, ctx["user"]["id"], chave)
+        return BL.receber_no_balcao(env, rid, pagos, ctx["user"]["id"], chave, _valor(entregue) or None)
 
-    return _acao(request, receber, "Pagamento recebido.", f"/servicos/{rid}/pagamento")
+    def aviso(st):
+        troco = st["troco"] if st else 0
+        return "Pagamento recebido." + (f" Troco: {_reais(troco)}." if troco > 0 else "")
+
+    return _acao(request, receber, aviso, f"/servicos/{rid}/pagamento")
 
 
 @router.post("/servicos/{rid}/pagamento/fechar")
@@ -128,3 +138,50 @@ def pagamento_fechar_sem_receber(request: Request, rid: uuid.UUID):
         SV.receber(env, ordem)
 
     return _acao(request, fechar, "Comanda fechada. O valor ficou a receber na fatura.", f"/servicos/{rid}/pagamento")
+
+
+# ------------------------------------------------------------------ agendamento: iniciar e finalizar e cobrar
+@router.post("/servicos/agendamentos/{rid}/iniciar")
+def horario_iniciar(request: Request, rid: uuid.UUID):
+    """A cliente chegou: abre a comanda com o serviço do horário e leva para ela."""
+    from ..addons.mooduo_service import agenda as AG
+
+    def fazer(env, ctx):
+        ag = env["svc.agendamento"].browse([rid])
+        if not ag:
+            raise OsErro("Agendamento não encontrado nesta empresa.")
+        return f"/servicos/{AG.iniciar(env, ag).id}"
+
+    return _acao(request, fazer, "Atendimento iniciado.", f"/servicos/agendamentos/{rid}")
+
+
+@router.post("/servicos/agendamentos/{rid}/finalizar")
+def horario_finalizar(request: Request, rid: uuid.UUID):
+    """Termina o atendimento e abre a tela de pagamento da comanda."""
+    from ..addons.mooduo_service import agenda as AG
+
+    def fazer(env, ctx):
+        ag = env["svc.agendamento"].browse([rid])
+        if not ag:
+            raise OsErro("Agendamento não encontrado nesta empresa.")
+        return f"/servicos/{AG.finalizar(env, ag).id}/pagamento"
+
+    return _acao(request, fazer, "Atendimento finalizado. Agora é só cobrar.", f"/servicos/agendamentos/{rid}")
+
+
+# ------------------------------------------------------------------ recibo
+@router.get("/servicos/{rid}/recibo", response_class=HTMLResponse)
+def recibo_pagina(request: Request, rid: uuid.UUID):
+    env_of, _fe, load_context, render, toast = _web()
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            _so_balcao(env)
+            ordem = env["svc.ordem"].browse([rid])
+            if not ordem:
+                raise OsErro("Comanda não encontrada nesta empresa.")
+            dados = BL.recibo(env, ordem)
+    except Exception as exc:  # noqa: BLE001
+        toast(request, "error", str(exc))
+        return RedirectResponse("/servicos", status_code=303)
+    return render(request, "servicos_recibo.html", ctx, r=dados, os_id=rid)

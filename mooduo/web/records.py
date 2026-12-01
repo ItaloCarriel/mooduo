@@ -838,6 +838,56 @@ def _visao(env, model: str, vtype: str, **kw):
 LISTAS_POR_APP: dict = {}
 
 
+def consulta_da_lista(request: Request, env, model: str, q: str, f: list[str]):
+    """Domínio da lista do modelo para a requisição atual (exportação usa o mesmo recorte da tela)."""
+    ctx = load_context(request)
+    cfg = cfg_do_ramo(env, config_for(model), model)
+    app_lista = request.query_params.get("app") or ""
+    ajuste = LISTAS_POR_APP.get(app_lista, {}).get(model)
+    if ajuste:
+        cfg = {**cfg, **ajuste["cfg"]}
+    return _dominio_da_lista(request, env, ctx, model, cfg, registry.get(model), (q or "").strip(), list(f), ajuste)
+
+
+def _dominio_da_lista(request, env, ctx, model, cfg, cls, q, f, ajuste):
+    """Domínio da lista: busca, filtros, texto, s/c e extras. Usado pela lista e pela exportação."""
+    search_root, _p, _e = _visao(env, model, "search")
+    spec = SearchSpec(search_root, cls)
+    if len(ctx["companies"]) <= 1 and not getattr(cls, "_company_shareable", False):
+        spec.sem_empresa()
+    BUSCA.completar_campos(env, spec, model)
+    dom = spec.filter_domain(env, f)
+    if cfg.get("active_field") and "arquivados" not in f:
+        dom = Filter.and_(dom, Filter.eq(cfg["active_field"], True))
+    text = spec.text_domain(q)
+    if text is not None:
+        dom = Filter.and_(dom, text)
+    pares_s = BUSCA.parse_s(request.query_params.getlist("s"), spec)
+    if pares_s:
+        dom = Filter.and_(dom, BUSCA.dominio_campos(spec, pares_s))
+    conds_c = BUSCA.parse_c(request.query_params.getlist("c"), cls)
+    if conds_c:
+        dom = Filter.and_(dom, BUSCA.dominio_condicoes(cls, conds_c))
+    if cfg.get("extra_domain"):
+        dom = Filter.and_(dom, cfg["extra_domain"](request, env))
+    if ajuste and ajuste.get("dominio"):
+        dom = Filter.and_(dom, ajuste["dominio"](request, env))
+    if model == "fin.movimento_linha" and ({"contas_pagar", "contas_receber"} & set(f)):
+        from ..addons.mooduo_fatura.servico import contas_em_aberto
+
+        papeis = [p for p, k in (("pagar", "contas_pagar"), ("receber", "contas_receber")) if k in f]
+        ids = set()
+        for papel in papeis:
+            ids.update(contas_em_aberto(env)[papel]["movimentos"])
+        dom = Filter.and_(dom, Filter.in_("movimento_id", [uuid.UUID(i) for i in ids]) if ids
+                          else Filter.in_("movimento_id", []))
+    if model == "fin.movimento_linha":
+        recorte = recorte_do_relatorio(request)
+        if recorte:
+            dom = Filter.and_(dom, _dominio_do_recorte(recorte))
+    return dom, spec
+
+
 def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: str | None, offset: int):
     ctx = load_context(request)
     cfg = config_for(model)
@@ -865,40 +915,7 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
             padroes = SearchSpec(raiz_busca, cls).padroes
             if padroes:                                            # filtro padrão da visão de busca (default="1")
                 return RedirectResponse(f"{cfg['base']}?" + "&".join(f"f={k}" for k in padroes) + "&pd=1", status_code=303)
-        search_root, _p, _e = _visao(env, model, "search")
-        spec = SearchSpec(search_root, cls)
-        if len(ctx["companies"]) <= 1 and not getattr(cls, "_company_shareable", False):
-            spec.sem_empresa()
-        BUSCA.completar_campos(env, spec, model)
-        dom = spec.filter_domain(env, f)
-        if cfg.get("active_field") and "arquivados" not in f:
-            dom = Filter.and_(dom, Filter.eq(cfg["active_field"], True))
-        text = spec.text_domain(q)
-        if text is not None:
-            dom = Filter.and_(dom, text)
-        pares_s = BUSCA.parse_s(request.query_params.getlist("s"), spec)
-        if pares_s:
-            dom = Filter.and_(dom, BUSCA.dominio_campos(spec, pares_s))
-        conds_c = BUSCA.parse_c(request.query_params.getlist("c"), cls)
-        if conds_c:
-            dom = Filter.and_(dom, BUSCA.dominio_condicoes(cls, conds_c))
-        if cfg.get("extra_domain"):
-            dom = Filter.and_(dom, cfg["extra_domain"](request, env))
-        if ajuste and ajuste.get("dominio"):
-            dom = Filter.and_(dom, ajuste["dominio"](request, env))
-        if model == "fin.movimento_linha" and ({"contas_pagar", "contas_receber"} & set(f)):
-            from ..addons.mooduo_fatura.servico import contas_em_aberto
-
-            papeis = [p for p, k in (("pagar", "contas_pagar"), ("receber", "contas_receber")) if k in f]
-            ids = set()
-            for papel in papeis:
-                ids.update(contas_em_aberto(env)[papel]["movimentos"])
-            dom = Filter.and_(dom, Filter.in_("movimento_id", [uuid.UUID(i) for i in ids]) if ids
-                              else Filter.in_("movimento_id", []))
-        if model == "fin.movimento_linha":
-            recorte = recorte_do_relatorio(request)
-            if recorte:
-                dom = Filter.and_(dom, _dominio_do_recorte(recorte))
+        dom, spec = _dominio_da_lista(request, env, ctx, model, cfg, cls, q, f, ajuste)
         M = env[model]
         total = M.search_count(dom)
         names = {c["id"]: c["nome"] for c in ctx["companies"]}

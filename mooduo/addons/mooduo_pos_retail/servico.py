@@ -466,7 +466,7 @@ def _registrar_fatura(env, venda, pagamentos, vencimento):
         mov = faturar_venda(env, pedido)
         crediario = [p for p in pagamentos if env["pgto.forma"].browse([p.forma_id]).tipo == "crediario"]
         if crediario:
-            mov.write({"data_vencimento": vencimento or clock.now().date() + timedelta(days=DIAS_CREDIARIO)})
+            mov.write({"data_vencimento": vencimento or clock.hoje(env) + timedelta(days=DIAS_CREDIARIO)})
         mov.write({"narracao": f"Venda {venda.numero or ''} - PDV".strip(), "origem": f"PDV {venda.numero or ''}".strip(),
                    "ref": venda.numero or None})
         mov = lancar(env, mov)

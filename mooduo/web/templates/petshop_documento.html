@@ -16,11 +16,11 @@
       <dt>Tutor</dt><dd>{{ tutor or '—' }}</dd>
       <dt>Pet</dt><dd>{{ pet or '—' }}</dd>
       {% if ordem %}<dt>Atendimento</dt><dd><a href="/servicos/{{ ordem.id }}?app=petshop&amp;tab=termos">{{ ordem.nome }}</a></dd>{% endif %}
-      <dt>Emitido em</dt><dd>{{ doc.criado.strftime('%d/%m/%Y %H:%M') if doc.criado else '—' }}</dd>
+      <dt>Emitido em</dt><dd>{{ doc.criado|dt if doc.criado else '—' }}</dd>
       {% if doc.estado == 'assinado' %}
-      <dt>Assinado em</dt><dd>{{ doc.assinado.strftime('%d/%m/%Y %H:%M') if doc.assinado else '—' }} por {{ doc.assinado_nome }}</dd>
+      <dt>Assinado em</dt><dd>{{ doc.assinado|dt if doc.assinado else '—' }} por {{ doc.assinado_nome }}</dd>
       {% elif doc.estado == 'pendente' %}
-      <dt>Link válido até</dt><dd>{{ doc.expira.strftime('%d/%m/%Y') if doc.expira else '—' }}{% if expirado %} <span class="o-badge o-badge-err">expirado</span>{% endif %}</dd>
+      <dt>Link válido até</dt><dd>{{ (doc.expira|dt)[:10] if doc.expira else '—' }}{% if expirado %} <span class="o-badge o-badge-err">expirado</span>{% endif %}</dd>
       {% endif %}
     </dl>
 

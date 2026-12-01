@@ -11,6 +11,7 @@ Sem impressora configurada, ou com o programa fora do ar, o PDV imprime pelo nav
 
 from __future__ import annotations
 
+from mooduo import clock
 import html
 import re
 from decimal import Decimal
@@ -51,7 +52,7 @@ def _data(valor) -> str:
     if not valor:
         return ""
     try:
-        return valor.strftime("%d/%m/%Y %H:%M")
+        return clock.local(valor).strftime("%d/%m/%Y %H:%M")
     except AttributeError:
         return str(valor)
 

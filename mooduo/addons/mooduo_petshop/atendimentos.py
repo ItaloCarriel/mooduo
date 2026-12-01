@@ -91,7 +91,7 @@ def _vacina_aplicada(records, action) -> None:
         if not ordem or not ordem.ativo_id:
             continue
         env["petshop.vacina"].create({"ativo_id": ordem.ativo_id, "nome": produto.nome,
-                                      "aplicada_em": clock.now().date(), "lote": None,
+                                      "aplicada_em": clock.hoje(env), "lote": None,
                                       "observacao": f"Aplicada na OS {ordem.nome or ''}".strip()})
 
 

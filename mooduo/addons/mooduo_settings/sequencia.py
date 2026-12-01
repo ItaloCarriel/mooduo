@@ -50,7 +50,7 @@ def formatar(prefixo, sufixo, digitos, numero: int, dia: dt.date) -> str:
 
 
 def previa(rec, dia: dt.date | None = None) -> str:
-    return formatar(rec.prefixo, rec.sufixo, rec.digitos, rec.proximo or 1, dia or clock.now().date())
+    return formatar(rec.prefixo, rec.sufixo, rec.digitos, rec.proximo or 1, dia or clock.hoje(rec.env))
 
 
 def obter(env, codigo: str, dia: dt.date | None = None, inicio: Callable[[], int] | None = None):
@@ -65,7 +65,7 @@ def obter(env, codigo: str, dia: dt.date | None = None, inicio: Callable[[], int
     if achou:
         return achou
     p = PADROES.get(codigo, {"nome": codigo, "prefixo": "", "sufixo": "", "digitos": 5, "reiniciar": "ano"})
-    dia = dia or clock.now().date()
+    dia = dia or clock.hoje(env)
     return S.create({"codigo": codigo, "nome": p["nome"], "prefixo": p["prefixo"], "sufixo": p["sufixo"],
                      "digitos": p["digitos"], "reiniciar": p["reiniciar"], "incremento": 1,
                      "proximo": max(int(inicio() if inicio else 1), 1), "periodo_atual": periodo(p["reiniciar"], dia)})
@@ -131,7 +131,7 @@ def proximo(env, codigo: str, dia: dt.date | None = None, inicio: Callable[[], i
 
     ``company_id``: empresa do documento (padrão: a ativa)."""
     env = na_empresa(env, company_id)
-    dia = dia or clock.now().date()
+    dia = dia or clock.hoje(env)
     seq = obter(env, codigo, dia, inicio)
     row = env.conn.execute(
         "SELECT proximo, incremento, periodo_atual FROM settings_sequencia WHERE id = %s FOR UPDATE", (seq.id,)).fetchone()

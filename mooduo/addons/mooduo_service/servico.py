@@ -991,6 +991,33 @@ def _devolver_estoque(env, ordem) -> None:
         env["svc.equipamento"].browse([ordem.equipamento_id]).write({"ativo": True})
 
 
+def falta_para_receber(env, ordem) -> dict | None:
+    """O que o tipo de atendimento exige e a OS ainda não tem para receber (aprovação, assinatura, foto, checklist).
+
+    ``None`` quando nada falta. Senão ``{"mensagem", "curto", "aba"}``: o texto do erro, um rótulo curto para o botão
+    e a aba da ficha onde se resolve. É a mesma conferência do ``receber`` (a tela usa para não oferecer o botão)."""
+    tipo = _tipo_da_ordem(env, ordem)
+    if not tipo:
+        return None
+    if tipo.exige_aprovacao and not aprovada(env, ordem):
+        return {"mensagem": "Este tipo de atendimento exige o orçamento aprovado pelo cliente antes de receber.",
+                "curto": "falta a aprovação do cliente", "aba": "aprovacao"}
+    from .execucao import conferir_para_receber
+
+    try:
+        conferir_para_receber(env, ordem)
+    except OsErro as exc:
+        texto = str(exc)
+        curto = "falta a assinatura do cliente" if "assinatura" in texto else "falta a foto"
+        return {"mensagem": texto, "curto": curto, "aba": "anexos"}
+    if tipo.exige_checklist:
+        marcas = list(env["svc.ordem_check"].search(Filter.eq("ordem_id", ordem.id), limit=500))
+        if not marcas or any(not m.feito for m in marcas):
+            return {"mensagem": "Este tipo de atendimento exige o checklist todo marcado antes de receber.",
+                    "curto": "falta o checklist", "aba": None}
+    return None
+
+
 def receber(env, ordem):
     """Gera o pedido, a fatura de cliente e lança. Peça e serviço saem em contas diferentes."""
     ordem = env["svc.ordem"].browse([ordem.id])
@@ -1003,17 +1030,9 @@ def receber(env, ordem):
     itens = _itens(env, ordem)
     if not itens:
         raise OsErro("Inclua pelo menos uma peça ou um serviço.")
-    tipo = _tipo_da_ordem(env, ordem)
-    if tipo and tipo.exige_aprovacao and not aprovada(env, ordem):
-        raise OsErro("Este tipo de atendimento exige o orçamento aprovado pelo cliente antes de receber.")
-    if tipo:
-        from .execucao import conferir_para_receber
-
-        conferir_para_receber(env, ordem)
-    if tipo and tipo.exige_checklist:
-        marcas = list(env["svc.ordem_check"].search(Filter.eq("ordem_id", ordem.id), limit=500))
-        if not marcas or any(not m.feito for m in marcas):
-            raise OsErro("Este tipo de atendimento exige o checklist todo marcado antes de receber.")
+    falta = falta_para_receber(env, ordem)
+    if falta:
+        raise OsErro(falta["mensagem"])
     conta_serv = _conta_servico(env)
     linhas = []
     for i, it in enumerate(itens, start=1):

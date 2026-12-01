@@ -5,6 +5,7 @@ Só existem com o módulo instalado. Elas mostram só o que é do pet shop: nada
 
 from __future__ import annotations
 
+from mooduo import clock
 import uuid
 
 from fastapi import APIRouter, Request
@@ -89,8 +90,8 @@ def _folha(env, cid, d, codigo: str, acao: str | None = None) -> dict:
     emp = env["core.company"].browse([cid])
     empresa = (emp.nome_fantasia or emp.razao_social or "") if emp else ""
     local = (getattr(emp, "municipio", "") or "") if emp else ""
-    emitido = d.criado_em.strftime("%d/%m/%Y") if d.criado_em else ""
-    return {"doc": {"nome": d.nome, "texto": d.texto or "", "estado": d.estado, "assinado_em": d.assinado_em,
+    emitido = clock.local(d.criado_em, env).strftime("%d/%m/%Y") if d.criado_em else ""
+    return {"doc": {"nome": d.nome, "texto": d.texto or "", "estado": d.estado, "assinado_em": clock.local(d.assinado_em, env),
                     "assinado_nome": d.assinado_nome or "", "assinado_cpf": d.assinado_cpf or "",
                     "prova": d.assinatura_hash or "", "hash": d.hash_texto or ""},
             "empresa": empresa, "local": local, "emitido": emitido, "cid": cid, "codigo": codigo, "erro": None,

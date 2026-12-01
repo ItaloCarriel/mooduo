@@ -281,7 +281,7 @@ def test_deve_recusar_marca_sem_nome_e_cadastrar_fabricante_linha_e_sublinha(web
     assert _contagem(web_qa.empresa.id, "catalogo_marca") == 0
     assert "salvo" in web_qa.post("/catalogo/fabricantes", data={"nome": "Fabricante QA"}).text
     lid = _rid(web_qa.post("/catalogo/linhas", data={"nome": "Linha QA"}))
-    assert "salvo" in web_qa.post("/catalogo/sublinhas", data={"nome": "Sub QA", "linha_id": lid}).text
+    assert "salva" in web_qa.post("/catalogo/sublinhas", data={"nome": "Sub QA", "linha_id": lid}).text  # feminino
 
 
 def test_deve_cadastrar_classe_de_cliente_e_recusar_estado_sem_pais(web_qa):

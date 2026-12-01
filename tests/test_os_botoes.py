@@ -163,8 +163,9 @@ def test_matriz_oficina_orcamento_execucao_e_pronta(make_env):
 
         ordem = _ir_para(env, ordem, "pronta")
         labels = _rotulos(ordem)
-        assert "Receber" in labels and "Abrir checklist" not in labels
-        assert _principal(ordem) == ["Receber"]
+        # a oficina exige aprovação do cliente: sem ela, o Receber vira o aviso do que falta (SM-39)
+        assert "Receber: falta a aprovação do cliente" in labels and "Receber" not in labels
+        assert "Abrir checklist" not in labels
         assert all(x not in labels for x in ESCONDIDOS)
         assert len(labels) <= 5
 

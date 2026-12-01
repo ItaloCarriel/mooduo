@@ -464,4 +464,4 @@ def test_telas_das_tabelas_de_apoio(web):
     r = web.post("/catalogo/ncm", data={"codigo": "0402", "descricao": "curto"})
     assert "8 números" in r.text
     r = web.post("/catalogo/marcas", data={"nome": "Marca pela tela"})
-    assert "salvo" in r.text
+    assert "Marca pela tela salva" in r.text                     # marca é feminino (SM-39)

@@ -118,11 +118,35 @@ Não há cotação oficial. Os números abaixo vêm de rastreadores de preço de
 |---|---|---|
 | PostgreSQL gerenciado AWS, São Paulo (`db.t4g.medium`, instância única) | ~US$ 100/mês (~US$ 0,137/h) | Multi-AZ ~US$ 0,275/h. Fonte: [Sparecores](https://sparecores.com/database/aws/db.t4g.medium), [Bytebase](https://www.bytebase.com/dbcost/rds/instance/db.t4g.medium/) |
 | VM 4 vCPU / 8 GB, Hetzner (fora do Brasil) | ~€ 5,50 a € 14/mês, conforme o plano e a data | Preços divergentes entre fontes; IPv4 cobrado à parte. Fontes: [bitdoze](https://www.bitdoze.com/hetzner-cloud-cost-optimized-plans/), [Hetzner](https://www.hetzner.com/cloud/cost-optimized) |
-| Magalu Cloud (VM e PostgreSQL gerenciado) | **não encontrado** | Precisa de cotação pelo console ou com comercial |
+| Magalu Cloud (VM, PostgreSQL, armazenamento) | **encontrado no preço oficial**, ver abaixo | [Lista de preços Magalu Cloud](https://docs.magalu.cloud/docs/finops/bss/price/price-list/), região Sudeste (SE1), consulta em 30/11/2026 |
 
 Interpretação: o banco gerenciado é o item mais caro. Uma VM barata sai bem abaixo disso. Um banco na AWS fica na casa de US$ 100/mês para a instância menor, sem contar armazenamento, backup e transferência.
 
-Estimativa de ordem de grandeza para o dimensionamento, ainda sem preço confirmado:
+### 4.1 Preços oficiais Magalu Cloud, região Sudeste (SE1)
+
+Valores em reais, referência mensal de 730 horas, conforme a [lista oficial](https://docs.magalu.cloud/docs/finops/bss/price/price-list/). A cobrança real é por segundo de uso.
+
+| Item | Configuração | Preço de referência/mês |
+|---|---|---|
+| VM Balanced Value (BV) | 4 vCPU, 8 GB RAM, 100 GB disco | R$ 219,99 |
+| PostgreSQL instância única (BV) | 2 vCPU, 4 GB RAM, 10 GB disco | R$ 100,00 |
+| PostgreSQL instância única (BV) | 4 vCPU, 8 GB RAM, 10 GB disco | R$ 188,49 |
+| PostgreSQL alta disponibilidade (BV) | 4 vCPU, 16 GB RAM, 10 GB disco | R$ 249,15 |
+| PostgreSQL alta disponibilidade (BV) | 8 vCPU, 16 GB RAM, 10 GB disco | R$ 324,97 |
+| Object Storage (classe Standard) | por GiB armazenado | R$ 0,10/GiB |
+| Tráfego de saída (outbound) | por GiB transferido | R$ 0,10/GiB |
+| Load balancer e IP público | não localizados na lista | a confirmar |
+
+Observações:
+- O disco do PostgreSQL na lista aparece com 10 GB e 40 GB para as classes DP. Não há preço por GB extra na tabela consultada. **Confirmar** se 50 GB de dados custam mais.
+- Os preços já incluem impostos, segundo a própria lista.
+
+**Estimativa para a fase de 1 a 10 clientes** (VM 4/8 + PostgreSQL 2/4 + 500 GiB de armazenamento + 500 GiB de saída):
+- VM R$ 219,99 + PostgreSQL R$ 100,00 + armazenamento R$ 50,00 + saída R$ 50,00 = **cerca de R$ 420/mês**, sem IP e balanceador.
+
+**Estimativa para a fase de 50 a 500 clientes:** 2 ou 3 VMs de aplicação (R$ 220 cada), PostgreSQL em alta disponibilidade (R$ 249 a R$ 325) e balanceador a confirmar. Ordem de grandeza: **R$ 1.000 a R$ 1.500/mês** sem o balanceador. Depende do tráfego real e do tamanho dos bancos, então é estimativa.
+
+Estimativa de ordem de grandeza para o dimensionamento, anterior à lista oficial e agora superada pela tabela acima:
 - 1 a 10 clientes: VM, banco gerenciado pequeno, armazenamento de objetos e backup.
 - 50 a 500 clientes: cluster de banco maior, 2 a 3 nós de aplicação, load balancer e monitoramento.
 

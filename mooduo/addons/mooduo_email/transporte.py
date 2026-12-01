@@ -141,8 +141,13 @@ def _traduzir(exc: Exception) -> TransporteErro:
     if isinstance(exc, smtplib.SMTPAuthenticationError):
         return TransporteErro("O servidor de e-mail recusou o usuário ou a senha. No Gmail, use uma senha de app.")
     if isinstance(exc, smtplib.SMTPRecipientsRefused):
-        quem = ", ".join(exc.recipients.keys()) if getattr(exc, "recipients", None) else ""
-        return TransporteErro(f"O servidor recusou o destinatário {quem}".strip() + ".", definitivo=True)
+        rec = getattr(exc, "recipients", None) or {}
+        quem = ", ".join(rec.keys())
+        # 4xx = recusa temporária (ex.: domínio não achado agora, caixa cheia): vale tentar de novo; 5xx = definitiva
+        codigos = [int(v[0]) for v in rec.values() if isinstance(v, tuple) and v and str(v[0]).isdigit()]
+        definitivo = not codigos or any(c >= 500 for c in codigos)
+        motivo = "" if definitivo else " por enquanto (recusa temporária; vai tentar de novo)"
+        return TransporteErro(f"O servidor recusou o destinatário {quem}".strip() + motivo + ".", definitivo=definitivo)
     if isinstance(exc, smtplib.SMTPSenderRefused):
         return TransporteErro("O servidor recusou o remetente. Confira se o e-mail do remetente pertence à conta "
                               "ou ao domínio autorizado no provedor.", definitivo=False)

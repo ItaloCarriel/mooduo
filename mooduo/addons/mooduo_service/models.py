@@ -18,6 +18,8 @@ ATENDE = [("veiculo", "Veículo"), ("equipamento", "Equipamento"), ("ativo", "At
           ("nenhum", "Sem ativo")]
 ESTADOS_AGENDA = [("agendado", "Agendado"), ("chegou", "Chegou"), ("concluido", "Concluído"), ("cancelado", "Cancelado"),
                   ("faltou", "Faltou")]
+CONFIRMACOES_AGENDA = [("pendente", "Aguardando resposta"), ("confirmado", "Confirmado"),
+                       ("cancelado", "Cancelado pelo cliente")]
 TIPOS_ANEXO = [("foto", "Foto"), ("documento", "Documento"), ("assinatura", "Assinatura")]
 PAPEIS_SERVICO = [("atendente", "Atendente"), ("tecnico", "Técnico"), ("gerente", "Gerente")]
 CANAIS_NOTIFICACAO = [("whatsapp", "WhatsApp"), ("email", "E-mail")]
@@ -478,6 +480,10 @@ class Agendamento(_EmpresaSync):
     observacao = fields.Text("Observação")
     preco_previsto = fields.Monetary("Valor previsto", readonly=True, compute=lambda rec: _preco_do_tipo(rec),
                                      depends=("tipo_id",), help="Preço padrão do serviço escolhido.")
+    token_confirmacao = fields.Char("Código do link de confirmação")
+    confirmacao = fields.Selection(CONFIRMACOES_AGENDA, "Confirmação do cliente",
+                                   help="Resposta do cliente ao link enviado por mensagem.")
+    confirmacao_em = fields.Datetime("Respondeu em")
 
 
 class OrdemTecnico(_Empresa):
@@ -551,7 +557,9 @@ class Notificacao(_Empresa):
     _order = "criada_em desc, id"
     _embedded = True
 
-    ordem_id = fields.Many2one("svc.ordem", "OS", required=True)
+    ordem_id = fields.Many2one("svc.ordem", "OS")
+    agendamento_id = fields.Many2one("svc.agendamento", "Agendamento",
+                                     help="Mensagem do horário (lembrete e confirmação): sem OS ainda.")
     situacao_id = fields.Many2one("svc.situacao", "Situação")
     canal = fields.Selection(CANAIS_NOTIFICACAO, "Canal", required=True, default="whatsapp")
     destino = fields.Char("Telefone ou e-mail")

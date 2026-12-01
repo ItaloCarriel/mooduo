@@ -163,6 +163,23 @@
     </data>
   </view>
 
+  <!-- ───────────── Agenda: resposta da cliente ao lembrete ───────────── -->
+  <view id="mooduo_service.agendamento_form_confirmacao_ramo" model="svc.agendamento" type="form" priority="61"
+        inherit="mooduo_service.agendamento_form" name="Agendamento do salão: confirmação da cliente">
+    <data ramo="salao,barbearia">
+      <field name="ordem_id" position="after">
+        <field name="confirmacao" readonly="1"/>
+        <field name="confirmacao_em" readonly="1" invisible="not confirmacao"/>
+      </field>
+    </data>
+  </view>
+  <view id="mooduo_service.agendamento_list_confirmacao_ramo" model="svc.agendamento" type="list" priority="61"
+        inherit="mooduo_service.agendamento_list" name="Agendamentos do salão: coluna confirmação">
+    <data ramo="salao,barbearia">
+      <field name="estado" position="after"><field name="confirmacao" widget="badge"/></field>
+    </data>
+  </view>
+
   <!-- ───────────── Acesso: profissional no lugar de técnico ───────────── -->
   <view id="mooduo_service.papel_form_atendimento_ramo" model="svc.papel" type="form" priority="60"
         inherit="mooduo_service.papel_form" name="Acesso do salão: profissional">

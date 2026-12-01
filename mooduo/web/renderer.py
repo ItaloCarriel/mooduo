@@ -86,6 +86,20 @@ def parse_money(s) -> Decimal | None:
     return d.quantize(Decimal("0.01"))
 
 
+# Data e hora digitadas na tela e guardadas como "hora de parede" (10:00 digitado = 10:00 guardado, sem conversão de fuso):
+# a agenda do Serviços. Os demais Datetime são instantes reais (UTC no banco) e aparecem no fuso da empresa.
+HORA_DE_PAREDE = {("svc.agendamento", "inicio"), ("svc.agendamento", "fim")}
+
+
+def fmt_datetime(modelo: str, campo: str, v) -> str:
+    """Data e hora para leitura: agenda como foi digitada; o resto no fuso da empresa (Configurações › Geral)."""
+    if isinstance(v, dt.datetime) and (modelo, campo) in HORA_DE_PAREDE:
+        return v.strftime("%d/%m/%Y %H:%M")
+    from .app import fmt_dt
+
+    return fmt_dt(v)
+
+
 def fmt_input(f, v) -> str:
     """Valor de um campo como texto para um <input> (pt-BR)."""
     if v is None:
@@ -431,9 +445,7 @@ class ViewHelper:
         if isinstance(f, (F.One2many, F.Many2many)):
             return ", ".join(self.ref_label(f.comodel, x) for x in v[:20])
         if isinstance(f, F.Datetime) and isinstance(v, dt.datetime):
-            from .app import fmt_dt
-
-            return fmt_dt(v)
+            return fmt_datetime(self.cls._name, name, v)
         if isinstance(f, F.Date) and isinstance(v, dt.date):
             return v.strftime("%d/%m/%Y")
         if isinstance(f, F.Binary):
@@ -816,6 +828,10 @@ class GridHelper:
                 return dt.date.fromisoformat(str(v)).strftime("%d/%m/%Y")
             except ValueError:
                 return str(v)
+        if isinstance(f, F.Datetime) and v:                    # linha do tempo, mensagens, anexos: no fuso da empresa
+            bruto = (row.get("raw") or {}).get(c.get("name"))
+            if isinstance(bruto, dt.datetime):
+                return fmt_datetime(self.child._name, c.get("name"), bruto)
         return v or ""
 
     def next_index(self) -> int:

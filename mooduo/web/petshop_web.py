@@ -490,7 +490,7 @@ def _ligar_ramo() -> None:
     from .records import CONFIG, RAMO_CFG
 
     RAMO_CFG["petshop"] = {
-        "svc.ordem": {"title": "Banho e tosa e consultas", "one": "atendimento", "plural": "atendimentos",
+        "svc.ordem": {"title": "Banho e tosa e consultas", "one": "atendimento", "plural": "atendimentos", "female": False,
                       "new_title": "Novo atendimento", "new_label": "Novo atendimento",
                       "empty_title": "Nenhum atendimento ainda.",
                       "empty_text": "Abra o atendimento do pet, monte os serviços e produtos e receba pela fatura de cliente.",

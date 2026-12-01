@@ -152,6 +152,11 @@ PRESET_EXECUCAO = {"oficina": (True, True, False, False), "assistencia": (False,
                    "petshop": (False, False, False, False)}
 
 
+# Ramos de atendimento com agenda e comanda, sem veículo, equipamento nem ativo (cabelo, unhas, barba): o formulário não pede
+# defeito nem veículo e os textos falam em "atendimento".
+RAMOS_ATENDIMENTO = ("salao", "barbearia")
+
+
 # Ramo → funções que criam os tipos do ramo (cada módulo de segmento registra o seu, sem o Serviços conhecer o módulo).
 GARANTIDORES_RAMO: dict[str, list] = {}
 
@@ -579,7 +584,10 @@ def preparar_ordem(model, vals, rec):
 
     hoje = _hoje(env)
     tipo = tipo_da_os(env, vals, rec)
-    if tipo and not rec and "atende" not in vals:          # o tipo define o que a OS atende
+    if not rec and ramo(env) in RAMOS_ATENDIMENTO and (vals.get("atende") or "veiculo") in ("veiculo", "equipamento"):
+        # salão e barbearia não têm veículo nem equipamento: o formulário antigo mandava "veiculo" e a OS não abria
+        vals["atende"] = "ativo" if (vals.get("ativo_id") or (tipo and tipo.tipo_ativo_id)) else "nenhum"
+    elif tipo and not rec and "atende" not in vals:          # o tipo define o que a OS atende
         vals["atende"] = "ativo" if (tipo.tipo_ativo_id or vals.get("ativo_id")) else "nenhum"
     if not rec and not vals.get("nome"):
         vals["nome"] = _proximo(env, "svc.ordem", "OS", hoje, codigo="svc.ordem", empresa=vals.get("company_id"))
@@ -637,7 +645,9 @@ def preparar_ordem(model, vals, rec):
     if not rec and not parceiro_id:
         raise OsErro("Informe o cliente.")
     if not rec and not (vals.get("defeito") or "").strip():
-        raise OsErro("Informe o defeito reclamado.")
+        if ramo(env) not in RAMOS_ATENDIMENTO:
+            raise OsErro("Informe o defeito reclamado.")
+        vals["defeito"] = (tipo.nome if tipo else None) or "Atendimento"      # salão e barbearia: a observação é opcional
     if parceiro_id and ("parceiro_id" in vals or not rec):
         pessoa = env["core.parceiro"].browse([parceiro_id])
         _conferir_cliente(env, pessoa)

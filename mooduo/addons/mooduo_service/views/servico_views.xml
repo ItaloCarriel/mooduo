@@ -171,22 +171,22 @@
       <field name="etiqueta_ids" widget="many2many_tags" string="Etiquetas gerenciais"/>
     </field>
     <field name="atende" position="attributes">
-      <attribute name="invisible">ramo == 'petshop'</attribute>
+      <attribute name="invisible">ramo in ('petshop', 'salao', 'barbearia')</attribute>
     </field>
     <field name="servico_campo" position="attributes">
-      <attribute name="invisible">ramo == 'petshop'</attribute>
+      <attribute name="invisible">ramo in ('petshop', 'salao', 'barbearia')</attribute>
     </field>
     <page name="veiculo" position="attributes">
-      <attribute name="invisible">ramo == 'petshop'</attribute>
+      <attribute name="invisible">ramo in ('petshop', 'salao', 'barbearia')</attribute>
     </page>
     <page name="equipamento" position="attributes">
-      <attribute name="invisible">ramo == 'petshop'</attribute>
+      <attribute name="invisible">ramo in ('petshop', 'salao', 'barbearia')</attribute>
     </page>
     <group name="selo" position="attributes">
-      <attribute name="invisible">ramo == 'petshop'</attribute>
+      <attribute name="invisible">ramo in ('petshop', 'salao', 'barbearia')</attribute>
     </group>
     <group name="nota" position="attributes">
-      <attribute name="invisible">ramo == 'petshop'</attribute>
+      <attribute name="invisible">ramo in ('petshop', 'salao', 'barbearia')</attribute>
     </group>
     <field name="tipo" position="after">
       <field name="tipo_id" readonly="estado and estado != 'aberta'"/>

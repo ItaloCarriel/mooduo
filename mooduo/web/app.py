@@ -93,6 +93,17 @@ def brl_cont(v) -> str:
 
 
 templates.env.filters["brl"] = brl
+
+
+def brl_curto(v) -> str:
+    """Valor curto para rótulos de gráfico: 'R$ 265' (sem centavos e sem espaço que quebre)."""
+    from decimal import Decimal
+
+    n = Decimal(str(v or 0)).quantize(Decimal("1"))
+    return "R$" + f"{int(n):,}".replace(",", ".")
+
+
+templates.env.filters["brl_curto"] = brl_curto
 templates.env.filters["brl_cont"] = brl_cont
 
 

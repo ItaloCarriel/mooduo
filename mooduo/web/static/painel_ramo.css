@@ -7,11 +7,11 @@
 .pr-pagina a { text-decoration: none; }
 
 /* ---------------------------------------------------------------- cards de números */
-.pr-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; }
+.pr-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
 .pr-card {
   --pr-cor: var(--mooduo-primary);
   --pr-cor-suave: var(--mooduo-primary-soft);
-  position: relative; display: flex; flex-direction: column; gap: 4px; padding: 16px 18px 16px 20px;
+  position: relative; display: flex; flex-direction: column; gap: 2px; padding: 10px 14px 10px 16px;
   border: var(--mooduo-border-width) solid var(--mooduo-border); border-left: 4px solid var(--pr-cor);
   border-radius: var(--mooduo-radius-lg); background: var(--mooduo-surface); color: inherit;
   box-shadow: var(--mooduo-shadow-sm);
@@ -26,7 +26,7 @@
 .pr-card:focus-visible { outline: none; box-shadow: var(--mooduo-focus-ring), var(--mooduo-shadow-md); }
 .pr-card:active { transform: translateY(0); box-shadow: var(--mooduo-shadow-sm); }
 .pr-card > span { color: var(--mooduo-text-muted); font-size: 13px; font-weight: 500; }
-.pr-card > b { font-size: 1.7rem; line-height: 1.15; font-variant-numeric: tabular-nums; color: var(--mooduo-text); }
+.pr-card > b { font-size: 1.35rem; line-height: 1.15; font-variant-numeric: tabular-nums; color: var(--mooduo-text); }
 .pr-card > small { color: var(--mooduo-text-muted); font-size: 12.5px; }
 .pr-card .pr-seta { position: absolute; top: 14px; right: 14px; color: var(--mooduo-text-muted); opacity: 0;
                     transform: translateX(-4px); transition: opacity var(--mooduo-motion-base) var(--mooduo-ease), transform var(--mooduo-motion-base) var(--mooduo-ease); }
@@ -44,7 +44,7 @@
   background: linear-gradient(135deg, var(--mooduo-primary-soft), var(--mooduo-surface) 70%);
   box-shadow: var(--mooduo-shadow-md);
 }
-.pr-card.pr-destaque > b { font-size: 2.1rem; color: var(--mooduo-primary); }
+.pr-card.pr-destaque > b { font-size: 1.6rem; color: var(--mooduo-primary); }
 
 /* ---------------------------------------------------------------- grade de blocos */
 .pr-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 20px; }
@@ -70,7 +70,7 @@
 .pr-barra b { font-variant-numeric: tabular-nums; font-size: 14px; white-space: nowrap; }
 
 /* colunas do faturamento dos 7 dias */
-.pr-colunas { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; align-items: end; height: 200px; }
+.pr-colunas { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; align-items: end; height: 200px; }
 .pr-col { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; height: 100%;
           color: inherit; min-width: 0; border-radius: var(--mooduo-radius-sm); padding: 4px 0;
           transition: background var(--mooduo-motion-fast) var(--mooduo-ease); }
@@ -80,13 +80,28 @@
             transform-origin: bottom; animation: pr-subir var(--mooduo-motion-base) var(--mooduo-ease) both;
             transition: filter var(--mooduo-motion-fast) var(--mooduo-ease); }
 .pr-col:hover i { filter: brightness(1.08) saturate(1.1); }
-.pr-col b { font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--mooduo-text); }
+.pr-col b { font-size: 10.5px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--mooduo-text);
+            overflow: visible; min-height: 14px; }
 .pr-col span { font-size: 12px; color: var(--mooduo-text-muted); }
 .pr-col.pr-hoje span { font-weight: 700; color: var(--mooduo-primary); }
 
 /* agenda do dia: uma linha por profissional */
-.pr-prof { margin: 10px 0 14px; }
-.pr-prof h4 { margin: 0 0 6px; font-size: .95rem; }
+.pr-agenda-bloco { max-height: 360px; overflow-y: auto; }
+.pr-prof { margin: 0 0 12px; }
+.pr-prof h4 { margin: 0 0 4px; font-size: .9rem; display: flex; align-items: center; gap: 6px; }
+.pr-prof h4 small { font-size: 11px; font-weight: 600; color: var(--mooduo-primary); background: var(--mooduo-primary-soft);
+                    border-radius: var(--mooduo-radius-pill); padding: 0 7px; }
+.pr-agenda { list-style: none; margin: 0; padding: 0; border-left: 3px solid var(--mooduo-border); }
+.pr-agenda li { padding-left: 8px; }
+.pr-agenda li.pr-e-chegou { border-left: 3px solid var(--mooduo-warning); margin-left: -3px; }
+.pr-agenda li.pr-e-faltou { border-left: 3px solid var(--mooduo-danger); margin-left: -3px; background: var(--mooduo-danger-soft); }
+.pr-agenda li.pr-e-concluido { opacity: .7; }
+.pr-agenda a { display: grid; grid-template-columns: 44px 1fr; column-gap: 8px; align-items: baseline; padding: 4px 6px;
+               color: inherit; border-radius: var(--mooduo-radius-sm); transition: background var(--mooduo-motion-fast) var(--mooduo-ease); }
+.pr-agenda a:hover { background: var(--mooduo-primary-tint); }
+.pr-agenda time { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 13px; color: var(--mooduo-primary); }
+.pr-agenda span { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-agenda small { grid-column: 2; font-size: 12px; color: var(--mooduo-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pr-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .pr-chip { display: flex; flex-direction: column; padding: 7px 11px; border-radius: var(--mooduo-radius-md);
            border: var(--mooduo-border-width) solid var(--mooduo-border); border-left: 4px solid var(--mooduo-secondary);
@@ -133,3 +148,8 @@
   .pr-grade { grid-template-columns: 1fr; }
   .pr-colunas { height: 160px; gap: 4px; }
 }
+
+/* Ao sair do painel (clique em um card ou em um horário), a tela antiga não fica esmaecida por cima da nova:
+   a transição de página do sistema (spa.js) só afeta quem sai daqui. Vale só enquanto o painel está aberto. */
+::view-transition-old(root) { display: none; }
+::view-transition-new(root) { animation: none; }

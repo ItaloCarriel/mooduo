@@ -49,8 +49,17 @@
         {% for e in c.eventos %}
         <a class="ag-evento ag-est-{{ e.estado }}" href="/servicos/agendamentos/{{ e.id }}"
            style="top: {{ e.top }}px; height: {{ e.altura }}px; left: calc({{ e.faixa }} * 100% / {{ e.faixas }} + 2px); width: calc(100% / {{ e.faixas }} - 4px)"
-           title="{{ e.titulo }} · {{ e.hora }}{% if e.tecnico %} · {{ e.tecnico }}{% endif %} · {{ estados[e.estado] }}">
-          <b>{{ e.hora }}</b> {{ e.titulo }}{% if e.tecnico %}<small>{{ e.tecnico }}</small>{% endif %}
+           aria-label="{{ e.hora }} {{ e.cliente or e.titulo }}{% if e.servico %}, {{ e.servico }}{% endif %}{% if e.tecnico %}, {{ e.tecnico }}{% endif %}, {{ estados[e.estado] }}">
+          <b>{{ e.hora }}</b> {{ e.cliente or e.titulo }}{% if e.tecnico %}<small>{{ e.tecnico }}</small>{% endif %}
+          <span class="ag-pop" role="tooltip">
+            <strong>{{ e.cliente or e.titulo }}</strong>
+            <em class="ag-pop-est">{{ estados[e.estado] }}</em>
+            <span class="ag-pop-linha">🕒 {{ e.hora }}</span>
+            {% if e.servico %}<span class="ag-pop-linha">✂ {{ e.servico }}</span>{% endif %}
+            {% if e.tecnico %}<span class="ag-pop-linha">👤 {{ e.tecnico }}</span>{% endif %}
+            {% if e.recurso %}<span class="ag-pop-linha">🪑 {{ e.recurso }}</span>{% endif %}
+            {% if e.observacao %}<span class="ag-pop-obs">{{ e.observacao }}</span>{% endif %}
+          </span>
         </a>
         {% endfor %}
       </div>

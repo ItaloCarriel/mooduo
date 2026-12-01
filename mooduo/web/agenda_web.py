@@ -65,11 +65,13 @@ def _faixas(itens: list[dict]) -> None:
     fechar()
 
 
-def _bloco(a, recursos: dict, tecnicos: dict) -> dict:
+def _bloco(a, recursos: dict, tecnicos: dict, clientes: dict | None = None, servicos: dict | None = None) -> dict:
     ini, fim = AG._sem_tz(a.inicio), AG._sem_tz(a.fim)
+    clientes, servicos = clientes or {}, servicos or {}
     return {"id": a.id, "titulo": a.titulo or "Agendamento", "estado": a.estado, "ini": ini, "fim": fim,
             "recurso": recursos.get(a.recurso_id, ""), "tecnico": tecnicos.get(a.tecnico_id, ""),
-            "hora": f"{ini:%H:%M}–{fim:%H:%M}"}
+            "cliente": clientes.get(a.cliente_id, ""), "servico": servicos.get(a.tipo_id, ""),
+            "observacao": (a.observacao or "").strip(), "hora": f"{ini:%H:%M}–{fim:%H:%M}"}
 
 
 def _posicao(e: dict, dia: dt.date) -> None:
@@ -109,7 +111,11 @@ def agenda(request: Request):
         papel, tecnico_logado = papel_do_env(env)
         if papel == "tecnico":                                   # o técnico só enxerga os horários dele
             ags = [a for a in ags if a.tecnico_id == tecnico_logado]
-        blocos = [_bloco(a, nomes_rec, nomes_tec) for a in ags]
+        ids_cli = list({a.cliente_id for a in ags if a.cliente_id})
+        nomes_cli = {p.id: p.display_name for p in env["core.parceiro"].search(
+            Filter.in_("id", ids_cli), limit=max(len(ids_cli), 1))} if ids_cli else {}
+        nomes_srv = {t.id: t.nome for t in env["svc.tipo"].search(Filter.TRUE, limit=200)}
+        blocos = [_bloco(a, nomes_rec, nomes_tec, nomes_cli, nomes_srv) for a in ags]
 
     colunas = []
     if modo == "semana":

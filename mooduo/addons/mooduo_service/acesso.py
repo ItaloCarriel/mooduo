@@ -177,6 +177,30 @@ def pode_mexer_comissao(env) -> bool:
     return pode
 
 
+def pode_receber_pagamento(env) -> bool:
+    """Quem recebe o pagamento da comanda. No salão e na barbearia: a recepção e o gerente (o profissional não
+    mexe no caixa). Nos outros ramos: todo mundo, menos o técnico. Sem usuário (sistema, seed) pode."""
+    if getattr(env, "user_id", None) is None:
+        return True
+    from mooduo.addons.mooduo_core.models import is_admin
+
+    if is_admin(env):
+        return True
+    papel = papel_do_usuario(env.conn, env.user_id, env.company_id, False)[0]
+    if papel == "tecnico":
+        return False
+    from .servico import RAMOS_ATENDIMENTO, ramo
+
+    if ramo(env) not in RAMOS_ATENDIMENTO or papel == "gerente":
+        return True
+    try:
+        return any(env.acesso.tem_grupo(cat, nome)
+                   for cat, nome in (("servicos", "Administrador"), ("salao", "Gerente"), ("salao", "Recepção"),
+                                     ("barbearia", "Gerente"), ("barbearia", "Recepção")))
+    except Exception:  # noqa: BLE001 — sem a conferência de acesso: não libera
+        return False
+
+
 class comissao_do_sistema:
     """Gravações da própria regra (copiar a comissão do cadastro para as linhas) não passam pela trava da tela."""
 

@@ -66,6 +66,15 @@ def _checar_computador(request: Request, env, caixa_id) -> None:
             raise C.CaixaErro(motivo)
 
 
+def _remoto(env, remoto) -> bool:
+    """Fechar de outro computador: só o gerente, e só quando pedido (``remoto=1``)."""
+    if str(remoto or "") != "1":
+        return False
+    if not T.pode_gerenciar_caixas(env):
+        raise C.CaixaErro("Só o administrador ou o gerente do PDV pode fechar um caixa a partir de outro computador.")
+    return True
+
+
 def _sessao(env, sessao_id):
     s = env["fin.sessao_caixa"].browse([_uuid(sessao_id)])
     if not s:
@@ -115,12 +124,14 @@ def painel(request: Request, os: str = ""):
         caixas = C.painel(env)
         turnos = _ultimos_turnos(env)
         sugeridos = C.tipos_da_empresa(env)
+        gerente = T.pode_gerenciar_caixas(env)
     try:
         os_id = str(uuid.UUID(os)) if os else ""
     except ValueError:
         os_id = ""
     return render(request, "caixa_controle.html", ctx, modo="painel", sem_empresa=False, caixas=caixas, turnos=turnos,
-                  tipos=C.TIPOS_CAIXA, sugeridos=sugeridos, rotulos=dict(C.TIPOS_CAIXA), os_id=os_id)
+                  tipos=C.TIPOS_CAIXA, sugeridos=sugeridos, rotulos=dict(C.TIPOS_CAIXA), os_id=os_id,
+                  gerente=gerente)
 
 
 @router.post(BASE + "/{caixa_id}/abrir")
@@ -275,44 +286,57 @@ def estornar(request: Request, sessao_id: str, movimento_id: str, motivo: str = 
 
 # ------------------------------------------------------------------ fechamento e relatório
 @router.get(BASE + "/sessao/{sessao_id}/fechar", response_class=HTMLResponse)
-def conferencia(request: Request, sessao_id: str):
+def conferencia(request: Request, sessao_id: str, remoto: str = ""):
     env_of, erro, load_context, render, toast = _web()
     ctx = load_context(request)
     try:
         with env_of(ctx) as env:
             s = _sessao(env, sessao_id)
-            _checar_computador(request, env, s.caixa_id)
+            de_fora = _remoto(env, remoto)
+            if not de_fora:
+                _checar_computador(request, env, s.caixa_id)
+            elif s.estado != "aberta":
+                raise C.CaixaErro("Este turno já foi fechado.")
             linhas = C.previa_fechamento(env, s.id)
             ja = {str(l["forma_id"]) for l in linhas}
             outras = [{"id": str(f.id), "nome": f.nome} for f in env["pgto.forma"].search(
                 Filter.and_(Filter.eq("ativo", True), Filter.eq("company_id", env.company_id)), order="nome", limit=50)
                 if str(f.id) not in ja and (f.tipo or "") != "crediario"]
             rel = C.relatorio(env, s.id)
-        return render(request, "caixa_controle.html", ctx, modo="fechar", rel=rel, linhas=linhas, outras=outras)
+            computador = T._nome_terminal(env, env["fin.caixa"].browse([s.caixa_id]).terminal_id) if de_fora else ""
+        return render(request, "caixa_controle.html", ctx, modo="fechar", rel=rel, linhas=linhas, outras=outras,
+                      remoto=de_fora, computador=computador)
     except Exception as exc:  # noqa: BLE001
         toast(request, "error", erro(exc))
-        return RedirectResponse(f"{BASE}/sessao/{sessao_id}", status_code=303)
+        return RedirectResponse(BASE if str(remoto) == "1" else f"{BASE}/sessao/{sessao_id}", status_code=303)
 
 
 @router.post(BASE + "/sessao/{sessao_id}/fechar")
 async def fechar(request: Request, sessao_id: str):
     form = await request.form()
 
+    remoto = str(form.get("remoto") or "") == "1"
+
     def fn(env, ctx):
         s = _sessao(env, sessao_id)
-        _checar_computador(request, env, s.caixa_id)
+        de_fora = _remoto(env, form.get("remoto"))
+        if not de_fora:
+            _checar_computador(request, env, s.caixa_id)
         contagens = {}
         for k, v in form.multi_items():
             if k.startswith("contado_"):
                 contagens[_uuid(k[len("contado_"):])] = _valor(v, "Valor contado")
+        if de_fora:
+            return T.fechar_de_outro_computador(env, s.id, contagens, form.get("justificativa"), ctx["user"]["id"])
         return C.fechar_sessao(env, s.id, contagens, ctx["user"]["id"])
 
     def ok(linhas):
         dif = sum((l["diferenca"] for l in linhas), Decimal("0"))
         return f"Caixa fechado. Diferença total R$ {dif}."
 
+    volta_erro = f"{BASE}/sessao/{sessao_id}/fechar" + ("?remoto=1" if remoto else "")
     return _acao(request, fn, ok, lambda r: (f"{BASE}/sessao/{sessao_id}/relatorio?imprimir=fechamento:{sessao_id}"
-                                             if r is not None else f"{BASE}/sessao/{sessao_id}/fechar"))
+                                             if r is not None else volta_erro))
 
 
 @router.get(BASE + "/sessao/{sessao_id}/relatorio", response_class=HTMLResponse)

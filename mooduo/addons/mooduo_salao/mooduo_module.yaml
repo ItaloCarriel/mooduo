@@ -6,7 +6,7 @@ license: "Proprietary"
 author: "Mooduo"
 category: "Serviços"
 summary: "Salão de beleza: serviços de cabelo, unhas e estética sobre a agenda e a comanda do módulo de Serviços. Instale para usar."
-application: false
+application: true
 countries: [br]
 runtime: both
 depends: [mooduo_service, mooduo_clientes, mooduo_catalogo]

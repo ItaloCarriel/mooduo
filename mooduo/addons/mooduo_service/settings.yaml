@@ -56,6 +56,7 @@ sections:
             default: false
           - key: servicos.smtp_host
             label: Servidor de e-mail (SMTP)
+            help: "Em branco (recomendado): usa o servidor de Configurações › E-mail, com fila, novas tentativas e senha cifrada."
             type: str
             scope: company
             max_length: 120

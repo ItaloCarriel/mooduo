@@ -58,12 +58,71 @@ services:
       # Senha inicial do admin (seed). Só no .env; vazia, o seed gera uma aleatória.
       MOODUO_ADMIN_PASSWORD: ${MOODUO_ADMIN_PASSWORD:-}
       MOODUO_LOG_DIR: /app/logs
+      # E-mail (módulo mooduo_email). Servidor padrão = o servidor próprio do Mooduo (serviço "mail" abaixo).
+      # Sem MOODUO_EMAIL_ENVIO_REAL=1, TODO e-mail sai por ele, e ele só entrega na caixa de teste (Mailpit):
+      # nenhum cliente recebe. Para publicar: docs/email/SUBIR_ONLINE.md
+      MOODUO_SMTP_HOST: ${MOODUO_SMTP_HOST:-mail}
+      MOODUO_SMTP_PORTA: ${MOODUO_SMTP_PORTA:-587}
+      MOODUO_SMTP_SEGURANCA: ${MOODUO_SMTP_SEGURANCA:-starttls}
+      # certificado autoassinado do servidor interno (rede do Docker); com certificado do domínio, 1
+      MOODUO_SMTP_VERIFICAR_TLS: ${MOODUO_SMTP_VERIFICAR_TLS:-0}
+      MOODUO_SMTP_USUARIO: ${MOODUO_MAIL_USUARIO:-mooduo@mooduo.local}
+      MOODUO_SMTP_SENHA: ${MOODUO_MAIL_SENHA:-mooduo-senha-de-exemplo}
+      MOODUO_SMTP_REMETENTE: ${MOODUO_SMTP_REMETENTE:-Mooduo <nao-responda@mooduo.local>}
+      MOODUO_EMAIL_ENVIO_REAL: ${MOODUO_EMAIL_ENVIO_REAL:-0}
+      MOODUO_EMAIL_CAIXA_TESTE_URL: ${MOODUO_EMAIL_CAIXA_TESTE_URL:-http://localhost:8025}
+      MOODUO_URL_PUBLICA: ${MOODUO_URL_PUBLICA:-}
     volumes:
       # Logs persistentes (JSON-lines, 10 MB × 10): app.log, errors.log, cloud.log, cloud-errors.log
       - ./logs:/app/logs
       - mooduo_data:/app/data
     ports:
       - "${MOODUO_PORT:-8080}:8080"
+
+  # Servidor de e-mail próprio (Postfix). Só envia quem faz login (587 STARTTLS e 465 SMTPS), assina com DKIM e,
+  # enquanto MOODUO_MAIL_RELAYHOST apontar para o Mailpit (padrão), não entrega nada na internet.
+  mail:
+    image: boky/postfix@sha256:0632783c64183446c4edeae9092a2e015fdc0c4e8a3976bdf8878a7fc2146361
+    restart: unless-stopped
+    hostname: ${MOODUO_MAIL_HOSTNAME:-mail.mooduo.local}
+    depends_on:
+      - mailpit
+    environment:
+      TZ: America/Manaus
+      POSTFIX_myhostname: ${MOODUO_MAIL_HOSTNAME:-mail.mooduo.local}
+      ALLOWED_SENDER_DOMAINS: ${MOODUO_MAIL_DOMINIO:-mooduo.local}
+      SMTPD_SASL_USERS: ${MOODUO_MAIL_USUARIO:-mooduo@mooduo.local}:${MOODUO_MAIL_SENHA:-mooduo-senha-de-exemplo}
+      # nenhuma rede é "confiável": sem login, não envia
+      POSTFIX_mynetworks: 127.0.0.0/8
+      # [mailpit]:1025 = modo de teste. Online: "direto" (porta 25 liberada) ou um relay: "[email-smtp.<região>.amazonaws.com]:587",
+      # "[smtp-relay.brevo.com]:587"… ou entrega direta (veja docs/email/SUBIR_ONLINE.md)
+      RELAYHOST: ${MOODUO_MAIL_RELAYHOST:-[mailpit]:1025}
+      RELAYHOST_USERNAME: ${MOODUO_MAIL_RELAY_USUARIO:-}
+      RELAYHOST_PASSWORD: ${MOODUO_MAIL_RELAY_SENHA:-}
+      DKIM_AUTOGENERATE: "true"
+      DKIM_SELECTOR: ${MOODUO_MAIL_DKIM_SELETOR:-mooduo}
+      POSTFIX_message_size_limit: "31457280"
+    volumes:
+      - mail_dkim:/var/lib/rspamd/dkim
+      - mail_tls:/etc/mooduo-tls
+      - ./docker/mail/10-mooduo-tls.sh:/docker-init.d/10-mooduo-tls.sh:ro
+    ports:
+      # Só nesta máquina por padrão; MOODUO_MAIL_BIND=0.0.0.0 abre para a rede local (o login continua obrigatório)
+      - "${MOODUO_MAIL_BIND:-127.0.0.1}:${MOODUO_MAIL_PORTA_587:-587}:587"
+      - "${MOODUO_MAIL_BIND:-127.0.0.1}:${MOODUO_MAIL_PORTA_465:-465}:465"
+
+  # Caixa de teste: guarda tudo o que o servidor próprio "entregaria". Tela em http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    restart: unless-stopped
+    environment:
+      TZ: America/Manaus
+      MP_DATABASE: /data/mailpit.db
+      MP_MAX_MESSAGES: "5000"
+    volumes:
+      - mailpit_data:/data
+    ports:
+      - "${MOODUO_MAILPIT_BIND:-127.0.0.1}:${MOODUO_MAILPIT_PORTA:-8025}:8025"
 
   cloud:
     build: .
@@ -94,3 +153,6 @@ services:
 volumes:
   pgdata:
   mooduo_data:
+  mail_dkim:
+  mail_tls:
+  mailpit_data:

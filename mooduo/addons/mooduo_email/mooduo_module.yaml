@@ -1,0 +1,25 @@
+name: mooduo_email
+display_name: "E-mail"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
+license: "Proprietary"
+author: "Mooduo"
+category: "Técnico"
+summary: "Envio de e-mail para clientes, de qualquer tipo e de qualquer módulo: servidor SMTP por empresa (ou o servidor próprio do Mooduo), fila com novas tentativas, anexos, modelos editáveis e descadastro (LGPD)"
+application: false
+runtime: node_only        # a fila e a senha do SMTP ficam neste nó; nada viaja para a nuvem
+depends: [mooduo_core, mooduo_settings]
+auto_install: false
+models:
+  - email.servidor
+  - email.modelo
+  - email.mensagem
+  - email.anexo
+  - email.log
+  - email.descadastro
+multi_company:
+  transactional_models: [email.servidor, email.modelo, email.mensagem, email.anexo, email.log, email.descadastro]
+  company_field: company_id
+sync:
+  contract_version: 1
+  publish: []

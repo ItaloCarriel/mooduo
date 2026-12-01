@@ -212,7 +212,8 @@ def _botao_pagamento(rec, out: list[dict]) -> list[dict]:
 
     if not BL.pode_receber(rec.env, rec):
         return out
-    novo = {"url": f"/servicos/{rec.id}/pagamento", "label": "Receber pagamento", "primary": True, "method": "get"}
+    rotulo = "Finalizar e cobrar" if rec.estado == "aberta" else "Receber pagamento"
+    novo = {"url": f"/servicos/{rec.id}/pagamento", "label": rotulo, "primary": True, "method": "get"}
     achou = False
     saida = []
     for b in out:

@@ -90,6 +90,32 @@ def mudar_estado(env, ag, novo: str):
     return env["svc.agendamento"].browse([ag.id])
 
 
+def iniciar(env, ag):
+    """Começa o atendimento: a cliente chegou e a comanda (ou OS) abre com o serviço do agendamento."""
+    ag = env["svc.agendamento"].browse([ag.id])
+    if not ag:
+        raise OsErro("Agendamento não encontrado nesta empresa.")
+    if ag.ordem_id:
+        if ag.estado == "agendado":
+            mudar_estado(env, ag, "chegou")
+        return env["svc.ordem"].browse([ag.ordem_id])
+    return gerar_os(env, ag)
+
+
+def finalizar(env, ag):
+    """Termina o atendimento: garante a comanda, conclui o horário e devolve a comanda para cobrar."""
+    ag = env["svc.agendamento"].browse([ag.id])
+    if not ag:
+        raise OsErro("Agendamento não encontrado nesta empresa.")
+    if ag.estado in ("cancelado", "faltou"):
+        raise OsErro("Agendamento cancelado ou com falta não é finalizado.")
+    ordem = iniciar(env, ag)
+    ag = env["svc.agendamento"].browse([ag.id])
+    if ag.estado == "chegou":
+        mudar_estado(env, ag, "concluido")
+    return env["svc.ordem"].browse([ordem.id])
+
+
 def gerar_os(env, ag):
     """Abre a OS do agendamento e marca que o cliente chegou."""
     ag = env["svc.agendamento"].browse([ag.id])

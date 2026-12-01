@@ -20,6 +20,7 @@
   <p class="o-field-error">Comanda cancelada. Reabra a comanda para receber.</p>
   {% elif st.lancada and st.saldo <= 0 %}
   <p class="sal-ok">Comanda paga. Nada a receber.</p>
+  <p><a class="o-btn o-btn-secondary" href="/servicos/{{ os.id }}/recibo" target="_blank" rel="noopener">Imprimir recibo</a></p>
   {% elif not pode %}
   <p class="o-muted">Inclua os serviços na comanda para poder receber.</p>
   {% elif not caixa_nome %}
@@ -57,6 +58,12 @@
       </div>
     </div>
     {% endfor %}
+    <div class="sal-linha">
+      <div>
+        <label for="sal-entregue">Dinheiro entregue pela cliente (R$) — para calcular o troco</label>
+        <input id="sal-entregue" name="entregue" inputmode="decimal" placeholder="opcional">
+      </div>
+    </div>
     <div class="sal-acoes">
       <button class="o-btn o-btn-primary" type="submit">Receber</button>
     </div>

@@ -86,18 +86,18 @@ def _importavel(fld: F.Field) -> bool:
     return bool(fld.column)
 
 
-def arvore(cls) -> list[dict]:
+def arvore(cls, ocultar=frozenset()) -> list[dict]:
     """Campos que a janela de exportação mostra, com um nível dentro de cada many2one."""
     itens = []
     for nome, fld in cls._fields.items():
-        if not _exportavel(fld):
+        if nome in ocultar or not _exportavel(fld):
             continue
         no = {"path": nome, "label": fld.string or nome, "rotulo": fld.string or nome, "tecnico": nome, "children": []}
         if isinstance(fld, F.Many2one) and fld.comodel in registry:
             outro = registry.get(fld.comodel)
             filhos = []
             for sn, sf in outro._fields.items():
-                if not _filho_simples(sf):
+                if not _filho_simples(sf) or (nome in ("parceiro_id", "cliente_id") and sn in ocultar):
                     continue
                 caminho = f"{nome}/{sn}"
                 filhos.append({"path": caminho, "label": sf.string or sn, "tecnico": caminho,
@@ -143,8 +143,12 @@ def padrao_da_lista(cls, root) -> list[str]:
 
 
 def pacote_lista(env, model: str, list_root, user_id) -> dict:
+    from . import busca_avancada as _busca
+    from ..views import ramo_do_env
+
     cls = registry.get(model)
-    dados = {"campos": arvore(cls), "padrao": padrao_da_lista(cls, list_root),
+    ocultar = _busca.campos_fora_do_ramo(model, ramo_do_env(env))      # salão: sem placa, série, equipamento, pet…
+    dados = {"campos": arvore(cls, ocultar), "padrao": padrao_da_lista(cls, list_root),
              "modelos": listar_modelos(env.conn, user_id, model), "salvar": ""}
     from .records import config_for
 

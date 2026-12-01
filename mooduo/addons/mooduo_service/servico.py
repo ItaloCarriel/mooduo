@@ -156,6 +156,15 @@ PRESET_EXECUCAO = {"oficina": (True, True, False, False), "assistencia": (False,
 # defeito nem veículo e os textos falam em "atendimento".
 RAMOS_ATENDIMENTO = ("salao", "barbearia")
 
+# Campos da OS que são de oficina, assistência ou pet: o salão e a barbearia não os usam, então ficam fora do
+# "Agrupar por", do filtro personalizado, da busca por campo e da exportação da lista de atendimentos.
+CAMPOS_FORA_ATENDIMENTO = frozenset({
+    "veiculo_id", "atende", "ativo_id", "equipamento_id", "equipamento", "equipamento_inativado", "marca", "fabricante",
+    "revenda", "numero_serie", "ano", "modelo", "placa", "renavam", "selo", "inmetro", "quilometragem", "horas",
+    "tempo_gasto", "laudo", "numero_industria", "servico_campo", "nf_numero", "nf_emissao", "dados_adicionais",
+    "atributos", "observacoes_pet", "exame_clinico", "peso_consulta", "temperatura", "diagnostico", "prescricao",
+    "retorno_em"})
+
 
 # Ramo → funções que criam os tipos do ramo (cada módulo de segmento registra o seu, sem o Serviços conhecer o módulo).
 GARANTIDORES_RAMO: dict[str, list] = {}
@@ -749,6 +758,9 @@ def preparar_item(model, vals, rec):
     ordem = env["svc.ordem"].browse([ordem_id]) if ordem_id else None
     if ordem and ordem.estado != "aberta":
         raise OsErro("A OS fechada ou cancelada não aceita alteração de item. Reabra primeiro.")
+    from .acesso import CAMPOS_COMISSAO_ITEM, conferir_comissao
+
+    conferir_comissao(env, vals, rec, CAMPOS_COMISSAO_ITEM)       # salão: comissão só o gerente ou o administrador grava
 
     if not vals.get("produto_id") and vals.get("codigo"):
         achou = _produto_por_codigo(env, vals["codigo"])
@@ -866,6 +878,8 @@ def _tipo_da_ordem(env, ordem):
 
 def lancar_comissao(env, ordem):
     """Copia a comissão do funcionário: venda na peça, serviço na mão de obra."""
+    from .acesso import comissao_do_sistema
+
     ordem = env["svc.ordem"].browse([ordem.id])
     _exigir_aberta(ordem)
     tipo = _tipo_da_ordem(env, ordem)
@@ -885,7 +899,8 @@ def lancar_comissao(env, ordem):
         pct = serv if it.tipo == "servico" else peca
         if pct <= 0 or _pct(it.comissao_percentual) > 0:
             continue
-        it.write({"comissao_percentual": pct})
+        with comissao_do_sistema(env):
+            it.write({"comissao_percentual": pct})
     return env["svc.ordem"].browse([ordem.id])
 
 

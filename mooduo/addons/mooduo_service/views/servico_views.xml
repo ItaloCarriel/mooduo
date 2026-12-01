@@ -80,7 +80,8 @@
                 <field name="desconto"/>
                 <field name="subtotal" readonly="1"/>
                 <field name="localizacao"/>
-                <field name="comissao_percentual"/>
+                <field name="comissao_percentual" groups="comissao"/>
+                <field name="comissao_percentual" readonly="1" groups="sem_comissao"/>
                 <field name="comissao_valor" readonly="1"/>
               </list>
             </field>

@@ -49,7 +49,30 @@ class _Empresa(Model):
     company_id = fields.Many2one("core.company", "Empresa", required=True)
 
 
-class Situacao(_Empresa):
+class _EmpresaSync(_Empresa):
+    """Empresa + colunas de sincronização. Só publica eventos para empresas de ramos registrados em
+    ``sincronizacao.ATIVIDADES_QUE_SINCRONIZAM`` (salão e barbearia); para as demais nada é publicado."""
+
+    _sync_columns = True
+    _sync_publish = True
+
+    origin_node_id = fields.UUID(readonly=True)
+    version = fields.Integer(readonly=True)
+    cloud_version = fields.Integer(readonly=True)
+    hlc = fields.Char(readonly=True)
+    sync_status = fields.Char(readonly=True)
+    local_created_at = fields.Datetime("Cadastrado em", readonly=True)
+    local_updated_at = fields.Datetime("Última alteração", readonly=True)
+    cloud_synced_at = fields.Datetime(readonly=True)
+
+    @classmethod
+    def _sync_publica_para(cls, env, company_id) -> bool:
+        from .sincronizacao import empresa_sincroniza
+
+        return empresa_sincroniza(env, company_id)
+
+
+class Situacao(_EmpresaSync):
     """Cadastro da situação da OS, com a cor da consulta e a fase que o filtro usa."""
 
     _name = "svc.situacao"
@@ -82,6 +105,7 @@ class Transicao(_Empresa):
     _name = "svc.transicao"
     _description = "Transição de situação"
     _embedded = True
+    _sync_pai = ('svc.situacao', 'origem_id')                # a linha viaja no evento do pai
 
     origem_id = fields.Many2one("svc.situacao", "Situação de origem", required=True)
     destino_id = fields.Many2one("svc.situacao", "Pode ir para", required=True, check_company=True,
@@ -343,7 +367,7 @@ class Ativo(_Empresa):
         return definicoes_do_tipo(env, values.get("tipo_id"))
 
 
-class Tipo(_Empresa):
+class Tipo(_EmpresaSync):
     """Tipo de atendimento: o perfil do negócio (oficina, assistência técnica, banho e tosa…) e o que ele liga."""
 
     _name = "svc.tipo"
@@ -385,6 +409,7 @@ class Aprovacao(_Empresa):
     _description = "Aprovação do orçamento"
     _order = "criada_em desc, id"
     _embedded = True
+    _sync_pai = ('svc.ordem', 'ordem_id')                # a linha viaja no evento do pai
 
     ordem_id = fields.Many2one("svc.ordem", "OS", required=True)
     token = fields.Char("Código do link", required=True)
@@ -414,7 +439,7 @@ class Evento(_Empresa):
     usuario = fields.Char("Quem")
 
 
-class Recurso(_Empresa):
+class Recurso(_EmpresaSync):
     """O que o horário ocupa: um box, uma bancada, o banhista…"""
 
     _name = "svc.recurso"
@@ -428,7 +453,7 @@ class Recurso(_Empresa):
     ativo = fields.Boolean("Ativo", default=True)
 
 
-class Agendamento(_Empresa):
+class Agendamento(_EmpresaSync):
     """Um horário reservado. Sem choque no mesmo recurso nem no mesmo técnico."""
 
     _name = "svc.agendamento"
@@ -455,6 +480,7 @@ class OrdemTecnico(_Empresa):
     _name = "svc.ordem_tecnico"
     _description = "Técnico da OS"
     _embedded = True
+    _sync_pai = ('svc.ordem', 'ordem_id')                # a linha viaja no evento do pai
 
     ordem_id = fields.Many2one("svc.ordem", "OS", required=True)
     tecnico_id = fields.Many2one("core.parceiro", "Técnico", required=True, check_company=True, domain=DOMINIO_FUNCIONARIO)
@@ -467,6 +493,7 @@ class Apontamento(_Empresa):
     _description = "Apontamento de horas"
     _order = "inicio desc, id"
     _embedded = True
+    _sync_pai = ('svc.ordem', 'ordem_id')                # a linha viaja no evento do pai
 
     ordem_id = fields.Many2one("svc.ordem", "OS", required=True)
     tecnico_id = fields.Many2one("core.parceiro", "Técnico", check_company=True, domain=DOMINIO_FUNCIONARIO)
@@ -546,7 +573,7 @@ class Checklist(_Empresa):
     ativo = fields.Boolean("Ativo", default=True)
 
 
-class Ordem(_Empresa):
+class Ordem(_EmpresaSync):
     """svc.ordem — a OS. O recebimento gera o pedido e a fatura de cliente."""
 
     _name = "svc.ordem"
@@ -667,6 +694,7 @@ class Item(_Empresa):
     _order = "sequencia, id"
     _rec_name = "descricao"
     _embedded = True
+    _sync_pai = ('svc.ordem', 'ordem_id')                # a linha viaja no evento do pai
 
     ordem_id = fields.Many2one("svc.ordem", "OS", required=True)
     sequencia = fields.Integer("Ordem", default=10)
@@ -703,6 +731,7 @@ class OrdemCheck(_Empresa):
     _order = "grupo, descricao"
     _rec_name = "descricao"
     _embedded = True
+    _sync_pai = ('svc.ordem', 'ordem_id')                # a linha viaja no evento do pai
 
     ordem_id = fields.Many2one("svc.ordem", "OS", required=True)
     checklist_id = fields.Many2one("svc.checklist", "Item do checklist", check_company=True)

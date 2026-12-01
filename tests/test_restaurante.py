@@ -1833,6 +1833,61 @@ def test_tabela_nutricional_do_prato_e_opcional_e_gravada(make_env):
                      "acucares_totais": 0.8, "fibras": 1.1} and p.sodio == 380
 
 
+def test_pizza_preco_por_tamanho_e_meio_a_meio(make_env):
+    from decimal import Decimal
+
+    from mooduo.addons.mooduo_pos_restaurant import pizza as PZ
+    from mooduo.addons.mooduo_pos_restaurant import salao as SL
+
+    with make_env("A") as env:
+        def sabor(nome, preco, regra="maior", meio=True):
+            it = env["rest.item"].create({"nome": nome, "preco": preco, "pizza": True, "meio_a_meio": meio, "regra_meio": regra})
+            env["rest.item_tamanho"].create({"item_id": it.id, "nome": "Individual", "preco": "55"})
+            env["rest.item_tamanho"].create({"item_id": it.id, "nome": "Grande", "preco": str(preco)})
+            return env["rest.item"].browse([it.id])
+
+        calabresa = sabor("Calabresa", "97")
+        diavola = sabor("Diavola", "105")
+        media = sabor("Quatro queijos", "80", regra="media")
+        sem_meio = sabor("Sem meio", "90", meio=False)
+        # um sabor, no tamanho pedido
+        assert PZ.preco_pizza([calabresa], "Grande") == Decimal("97")
+        assert PZ.preco_pizza([calabresa], "Individual") == Decimal("55")
+        # meio a meio com a regra do sabor mais caro (o principal é o primeiro escolhido)
+        assert PZ.preco_pizza([calabresa, diavola], "Grande") == Decimal("105")
+        # meio a meio pela média, arredondada em centavos
+        assert PZ.preco_pizza([media, calabresa], "Grande") == Decimal("88.50")
+        assert PZ.preco_pizza([calabresa, diavola], "Individual") == Decimal("55")
+        # regras de erro
+        for escolhidos, tam, msg in [
+            ([calabresa], None, "Escolha o tamanho"),
+            ([calabresa, sem_meio], "Grande", "não aceita meio a meio"),
+            ([calabresa, diavola, media], "Grande", "no máximo 2"),
+            ([calabresa], "Média", "não tem o tamanho"),
+            ([], "Grande", "Escolha pelo menos um sabor"),
+        ]:
+            try:
+                PZ.preco_pizza(escolhidos, tam)
+            except Exception as e:
+                assert msg in str(e), (msg, str(e))
+            else:
+                raise AssertionError(f"deveria recusar: {msg}")
+        # sabor que não é pizza não entra na pizza
+        bebida = env["rest.item"].create({"nome": "Suco", "preco": "12", "pizza": False})
+        try:
+            PZ.preco_pizza([calabresa, bebida], "Grande")
+        except Exception as e:
+            assert "Só sabor de pizza" in str(e)
+        else:
+            raise AssertionError("deveria recusar sabor que não é pizza")
+        # o cardápio leva tamanhos e o aviso de meio a meio; item que não é pizza não leva nada disso
+        cardapio = {i["id"]: i for _cat, lista in SL.cardapio_disponivel(env) for i in lista}
+        c = cardapio[calabresa.id]
+        assert c["pizza"] is True and c["meio_a_meio"] is True
+        assert c["tamanhos"] == [{"nome": "Individual", "preco": 55.0}, {"nome": "Grande", "preco": 97.0}]
+        assert cardapio[bebida.id]["tamanhos"] == [] and cardapio[bebida.id]["pizza"] is False
+
+
 def test_cardapio_terminal_e_cozinha_levam_a_ficha_sem_carregar_imagem(make_env):
     from mooduo.addons.mooduo_pos_restaurant import salao as SL
     from mooduo.addons.mooduo_pos_restaurant import terminal as TM

@@ -13,6 +13,7 @@ from decimal import Decimal
 from mooduo import clock
 from mooduo.orm import Filter
 
+from .pizza import tamanhos_do_item
 from .servico import (
     RestauranteErro,
     _d,
@@ -59,7 +60,9 @@ def cardapio_disponivel(env) -> list[tuple[str, list[dict]]]:
                       "categoria": cats.get(it.categoria_id, "Sem categoria"), "grupos": grupos,
                       "foto": bool(it.tem_foto), "n_fotos": it.n_fotos or 0, "v": versoes.get(it.id, ""),
                       "tempo": it.tempo_preparo or None, "porcao": it.porcao or "", "calorias": it.calorias or None,
-                      "ingredientes": it.ingredientes or "", "contem": et["contem"], "dieta": et["dieta"], "alcool": et["alcool"]})
+                      "ingredientes": it.ingredientes or "", "contem": et["contem"], "dieta": et["dieta"], "alcool": et["alcool"],
+                      "pizza": bool(it.pizza), "meio_a_meio": bool(it.meio_a_meio and it.pizza),
+                      "tamanhos": tamanhos_do_item(it) if it.pizza else []})
     ordem = list(dict.fromkeys(list(cats.values()) + ["Sem categoria"]))
     por_cat = [(c, [i for i in itens if i["categoria"] == c]) for c in ordem]
     return [(c, lista) for c, lista in por_cat if lista]

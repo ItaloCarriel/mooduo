@@ -120,6 +120,22 @@
               <field name="preparo_montagem"/>
             </group>
           </page>
+          <page name="pizza_pg" string="Pizza">
+            <group name="pz">
+              <group name="pz_a" string="Sabor de pizza">
+                <field name="pizza"/>
+                <field name="meio_a_meio" invisible="not pizza"/>
+                <field name="regra_meio" invisible="not pizza"/>
+              </group>
+            </group>
+            <field name="tamanho_ids" invisible="not pizza" row_modal="1">
+              <list>
+                <field name="sequencia"/>
+                <field name="nome"/>
+                <field name="preco"/>
+              </list>
+            </field>
+          </page>
           <page name="alergenos" string="Alérgenos e dieta">
             <group name="al">
               <group name="al_a" string="Contém">

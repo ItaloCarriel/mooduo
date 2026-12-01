@@ -38,7 +38,8 @@ def _caixa_aberto_no(env, nome_terminal="Balcão 1"):
 
 
 def _logs(env, sessao_id):
-    return env["pos.log"].search(Filter.and_(Filter.eq("sessao_id", sessao_id), Filter.eq("tipo", "computador")))
+    return list(env["pos.log"].search(Filter.and_(Filter.eq("sessao_id", sessao_id),
+                                                  Filter.eq("tipo", "computador"))))
 
 
 # ---------------------------------------------------------------- quem pode

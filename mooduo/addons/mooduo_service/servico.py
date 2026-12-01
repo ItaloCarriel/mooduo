@@ -100,6 +100,7 @@ PRESETS_TIPO = (
 # Situações de cada tipo e para onde cada uma pode ir. Flag: aguarda (espera o cliente), aprova/recusa (resposta dele).
 PRESETS_FLUXO = {
     "salao": (),                                           # ramo do salão: os tipos (cabelo, unhas…) vêm do mooduo_salao
+    "barbearia": (),                                       # ramo da barbearia: os tipos (corte, barba…) vêm do mooduo_barbearia
     "oficina": (
         (("orcamento", "Orçamento", "#245c9a", ""), ("aguardando", "Aguardando aprovação", "#9a6b00", "aguarda"),
          ("aprovada", "Aprovada", "#0b6b57", "aprova"), ("execucao", "Em execução", "#245c9a", ""),
@@ -181,7 +182,7 @@ _PET_MASCULINO = {"fechada": "fechado", "cancelada": "cancelado", "aberta": "abe
 
 def termos_do_ramo(texto: str, ramo_atual: str) -> str:
     """No pet shop, "OS" vira "atendimento" nos textos que o sistema gera (o número "OS/2026/…" não muda)."""
-    if ramo_atual not in ("petshop", "salao") or not texto:
+    if ramo_atual not in ("petshop", "salao", "barbearia") or not texto:
         return texto
     import re
 
@@ -210,6 +211,7 @@ MENUS_FORA = {
                     "Agendamentos", "Recursos da agenda"},
     "petshop": {"Veículos", "Modelos de veículo", "Marcas de veículo", "Fabricantes de veículo", "Equipamentos"},
     "salao": {"Veículos", "Modelos de veículo", "Marcas de veículo", "Fabricantes de veículo", "Equipamentos"},
+    "barbearia": {"Veículos", "Modelos de veículo", "Marcas de veículo", "Fabricantes de veículo", "Equipamentos"},
 }
 
 

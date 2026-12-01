@@ -41,6 +41,8 @@ OPCIONAIS: dict[str, dict] = {
     "mooduo_loja_roupas": {"rotulo": "Loja de roupas", "descricao": "Grade de cores e tamanhos e variações com SKU e estoque próprios."},
     "mooduo_frete": {"rotulo": "Frete", "descricao": "Frota, condutores, MDF-e e CT-e (transporte de carga)."},
     "mooduo_website": {"rotulo": "Site", "descricao": "Site da empresa sem código, com modelo por ramo."},
+    "mooduo_barbearia": {"rotulo": "Barbearia", "descricao": "Serviços de barbearia (corte, barba, navalha) com agenda por barbeiro.",
+                         "depende": ["mooduo_service"]},
     "mooduo_salao": {"rotulo": "Salão de beleza", "descricao": "Serviços de salão (cabelo, unhas, estética) com agenda por profissional.",
                      "depende": ["mooduo_service"]},
 }
@@ -48,7 +50,7 @@ OPCIONAIS: dict[str, dict] = {
 # Ramos de atividade: código, rótulo, módulos opcionais que o ramo liga, ramo do app Serviços (servicos.tipo_padrao).
 # O segmento (varejo, restaurante, serviços) é o primeiro pedaço do código.
 _PDV, _REST, _SVC = "mooduo_pos_retail", "mooduo_pos_restaurant", "mooduo_service"
-_SALAO = "mooduo_salao"
+_SALAO, _BARBEARIA = "mooduo_salao", "mooduo_barbearia"
 ATIVIDADES: list[tuple[str, str, tuple[str, ...], str | None]] = [
     ("varejo", "Varejo (loja em geral)", (_PDV,), None),
     ("varejo.mercado", "Varejo › Mercado, mercearia e conveniência", (_PDV,), None),
@@ -66,7 +68,7 @@ ATIVIDADES: list[tuple[str, str, tuple[str, ...], str | None]] = [
     ("restaurante.padaria", "Restaurante › Padaria e confeitaria", (_REST, _PDV), None),
     ("servicos", "Serviços (em geral)", (_SVC,), None),
     ("servicos.salao", "Serviços › Salão de beleza e estética", (_SVC, _SALAO), "salao"),
-    ("servicos.barbearia", "Serviços › Barbearia", (_SVC,), None),
+    ("servicos.barbearia", "Serviços › Barbearia", (_SVC, _BARBEARIA), "barbearia"),
     ("servicos.clinica", "Serviços › Clínica e consultório", (_SVC,), None),
     ("servicos.academia", "Serviços › Academia e estúdio", (_SVC,), None),
     ("servicos.escritorio", "Serviços › Escritório, contabilidade e consultoria", (_SVC,), None),

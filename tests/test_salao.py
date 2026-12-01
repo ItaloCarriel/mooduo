@@ -18,8 +18,8 @@ def test_mapa_de_ramos_do_salao():
     assert "mooduo_salao" in S.OPCIONAIS
     assert S.ATIVIDADE["servicos.salao"]["ramo_servicos"] == "salao"
     assert S.modulos_da_atividade("servicos.salao") == ["mooduo_service", "mooduo_salao"]
-    # barbearia é outro ramo, sem o módulo do salão
-    assert S.modulos_da_atividade("servicos.barbearia") == ["mooduo_service"]
+    # barbearia é outro ramo, com o módulo próprio (e sem o do salão)
+    assert S.modulos_da_atividade("servicos.barbearia") == ["mooduo_service", "mooduo_barbearia"]
 
 
 def test_ramo_salao_aceito_e_textos_de_atendimento():

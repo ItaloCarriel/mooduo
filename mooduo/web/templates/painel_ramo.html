@@ -24,13 +24,6 @@
 </div>
 <div class="o-content pr-pagina">
 
-  <section class="pr-cards" aria-label="Agenda {{ quando }}">
-    {{ card('Agendamentos ' ~ quando, d.agenda.total, d.agenda.por_estado.agendado ~ ' agendado(s) · ' ~ d.agenda.por_estado.chegou ~ ' esperando', ag_url, 'pr-info') }}
-    {{ card('Concluídos', d.agenda.por_estado.concluido, 'atendimentos feitos ' ~ quando, ag_url ~ '&f=concluido', 'pr-bom') }}
-    {{ card('Faltas', d.agenda.faltas, ('taxa de ' ~ d.agenda.taxa_falta ~ '% dos atendimentos') if d.agenda.taxa_falta is not none else 'ninguém faltou ou ainda sem atendimentos', ag_url ~ '&f=faltou', ('pr-critico' if (d.agenda.taxa_falta or 0) >= 20 else ('pr-alerta' if d.agenda.faltas else ''))) }}
-    {{ card('Na fila agora', d.agenda.por_estado.chegou, 'clientes que já chegaram', ag_url ~ '&f=chegou', 'pr-info') }}
-  </section>
-
   {% if d.financeiro %}
   <section class="pr-cards" aria-label="Faturamento {{ quando }}">
     {{ card('Faturamento ' ~ quando, d.financeiro.faturamento|brl, d.financeiro.os ~ ' atendimento(s) fechado(s)', os_url, 'pr-destaque') }}
@@ -38,6 +31,13 @@
     {{ card('Clientes atendidos', d.financeiro.clientes, d.financeiro.novos ~ ' novo(s) ' ~ quando, '/clientes?app=' ~ app_chave) }}
   </section>
   {% endif %}
+
+  <section class="pr-cards" aria-label="Agenda {{ quando }}">
+    {{ card('Agendamentos ' ~ quando, d.agenda.total, d.agenda.por_estado.agendado ~ ' agendado(s) · ' ~ d.agenda.por_estado.chegou ~ ' esperando', ag_url, 'pr-info') }}
+    {{ card('Concluídos', d.agenda.por_estado.concluido, 'atendimentos feitos ' ~ quando, ag_url ~ '&f=concluido', 'pr-bom') }}
+    {{ card('Faltas', d.agenda.faltas, ('taxa de ' ~ d.agenda.taxa_falta ~ '% dos atendimentos') if d.agenda.taxa_falta is not none else 'ninguém faltou ou ainda sem atendimentos', ag_url ~ '&f=faltou', ('pr-critico' if (d.agenda.taxa_falta or 0) >= 20 else ('pr-alerta' if d.agenda.faltas else ''))) }}
+    {{ card('Na fila agora', d.agenda.por_estado.chegou, 'clientes que já chegaram', ag_url ~ '&f=chegou', 'pr-info') }}
+  </section>
 
   <div class="pr-grade">
     {% if d.financeiro %}

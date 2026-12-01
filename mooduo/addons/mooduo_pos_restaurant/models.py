@@ -156,6 +156,22 @@ class ItemTamanho(_Empresa):
     preco = fields.Monetary("Preço", required=True, default=0)
 
 
+class Promocao(_Empresa):
+    """Promoção que passa na tela de descanso do cardápio do cliente. Sem imagem, aparece só o texto."""
+
+    _name = "rest.promocao"
+    _description = "Promoção da tela de descanso"
+    _order = "sequencia, titulo"
+    _rec_name = "titulo"
+
+    titulo = fields.Char("Título", required=True, help="Ex.: Rodízio de pizza de terça-feira.")
+    texto = fields.Text("Texto", help="Aparece sobre a imagem, na tela de descanso.")
+    imagem = fields.Binary("Imagem", help="Foto ou banner. Use uma imagem na horizontal, de pelo menos 1280 px.")
+    sequencia = fields.Integer("Ordem", default=10)
+    ativo = fields.Boolean("Ativa", default=True)
+    valido_ate = fields.Date("Válida até", help="Vazio: sem data para acabar.")
+
+
 class ItemMidia(_Empresa):
     """As fotos do prato ficam à parte para a consulta do cardápio não carregar imagem nenhuma."""
 

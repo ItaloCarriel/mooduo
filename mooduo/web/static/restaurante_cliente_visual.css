@@ -1,0 +1,52 @@
+/* Cliente do restaurante: tema claro/escuro/sistema, acessibilidade e tela de descanso com promoções.
+ * Carregado depois de restaurante.css; as cores vêm dos mesmos tokens --cl-* definidos em .cl-pagina.
+ */
+body.cl-pagina[data-tema="claro"] {
+  --cl-fundo: #f5f3ee; --cl-lateral: #ffffff; --cl-superficie: #ffffff; --cl-superficie-2: #efece5;
+  --cl-borda: rgba(0, 0, 0, .10); --cl-borda-forte: rgba(0, 0, 0, .22);
+  --cl-texto: #1d1c1a; --cl-texto-2: #5d574e; --cl-acento: #3c7558; --cl-acento-forte: #3c7558; --cl-acento-tinta: #ffffff;
+  --cl-terracota: #9c5a3f; --cl-sombra: 0 1px 2px rgba(0, 0, 0, .06), 0 6px 18px rgba(0, 0, 0, .06);
+}
+@media (prefers-color-scheme: light) {
+  body.cl-pagina[data-tema="sistema"] {
+    --cl-fundo: #f5f3ee; --cl-lateral: #ffffff; --cl-superficie: #ffffff; --cl-superficie-2: #efece5;
+    --cl-borda: rgba(0, 0, 0, .10); --cl-borda-forte: rgba(0, 0, 0, .22);
+    --cl-texto: #1d1c1a; --cl-texto-2: #5d574e; --cl-acento: #3c7558; --cl-acento-forte: #3c7558; --cl-acento-tinta: #ffffff;
+    --cl-terracota: #9c5a3f; --cl-sombra: 0 1px 2px rgba(0, 0, 0, .06), 0 6px 18px rgba(0, 0, 0, .06);
+  }
+}
+body.cl-pagina[data-tema="claro"], body.cl-pagina[data-tema="escuro"], body.cl-pagina[data-tema="sistema"] {
+  background: var(--cl-fundo); color: var(--cl-texto);
+}
+body.cl-pagina[data-contraste-alto] { --cl-texto-2: #e4dfd6; --cl-borda: rgba(255, 255, 255, .35); --cl-borda-forte: rgba(255, 255, 255, .6); }
+body.cl-pagina[data-tema="claro"][data-contraste-alto] { --cl-texto-2: #2b2823; --cl-borda: rgba(0, 0, 0, .4); --cl-borda-forte: rgba(0, 0, 0, .65); }
+body.cl-pagina[data-texto-grande] { font-size: 118%; }
+body.cl-pagina[data-texto-grande] .cl-texto b,
+body.cl-pagina[data-texto-grande] .cl-desc,
+body.cl-pagina[data-texto-grande] .cl-nav,
+body.cl-pagina[data-texto-grande] .cl-tab,
+body.cl-pagina[data-texto-grande] .cl-chip,
+body.cl-pagina[data-texto-grande] .cl-preco { font-size: 1.12em; }
+body.cl-pagina[data-movimento-reduzido] *,
+body.cl-pagina[data-movimento-reduzido] *::before,
+body.cl-pagina[data-movimento-reduzido] *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+@media (prefers-reduced-motion: reduce) {
+  body.cl-pagina *, body.cl-pagina *::before, body.cl-pagina *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}
+body.cl-pagina .cl-opcoes { border: 0; margin: 0 0 14px; padding: 0; display: grid; gap: 10px; }
+body.cl-pagina .cl-opcoes legend { font-weight: 600; margin-bottom: 6px; color: var(--cl-texto); }
+body.cl-pagina .cl-opcoes label { display: flex; align-items: center; gap: 10px; min-height: 44px; color: var(--cl-texto); cursor: pointer; }
+body.cl-pagina .cl-opcoes input { width: 20px; height: 20px; accent-color: var(--cl-acento); }
+body.cl-pagina :focus-visible { outline: 3px solid var(--cl-acento); outline-offset: 2px; }
+
+.cl-descanso { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 18px; padding: 24px; background: #121210; color: #f4f1ea; text-align: center; cursor: pointer; }
+.cl-descanso[hidden], .cl-slide[hidden] { display: none; }
+.cl-slide { margin: 0; display: grid; gap: 14px; justify-items: center; max-width: min(960px, 92vw); }
+.cl-slide img { width: 100%; max-height: 62vh; object-fit: cover; border-radius: 18px; }
+.cl-slide h2 { margin: 0; font-size: clamp(1.6rem, 4vw, 2.8rem); font-weight: 600; }
+.cl-slide p { margin: 0; font-size: clamp(1rem, 2vw, 1.25rem); color: #d9d4ca; }
+.cl-logo img { max-width: min(420px, 70vw); max-height: 42vh; object-fit: contain; }
+.cl-logo h2 { font-size: clamp(2rem, 6vw, 3.4rem); }
+.cl-descanso-dica { margin: 0; font-size: 15px; color: #bdb7ac; }
+.cl-descanso-ok { min-width: 220px; }

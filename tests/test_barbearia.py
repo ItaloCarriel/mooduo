@@ -112,7 +112,7 @@ def test_aplicativo_da_barbearia_esta_registrado_com_icone_e_menus():
 
     app = next(a for a in A.APPS if a["key"] == "barbearia")
     assert app["module"] == "mooduo_barbearia" and app["name"] == "Barbearia"
-    assert app["href"] == "/servicos/agenda?app=barbearia"
+    assert app["href"] == "/barbearia"
     assert {"Agenda", "Atendimentos", "Clientes", "Relatórios"} <= {m[0] for m in app["menus"]}
     assert {a["key"]: a["ready"] for a in A.apps_for({"mooduo_barbearia", "mooduo_service"})}["barbearia"] is True
     assert {a["key"]: a["ready"] for a in A.apps_for({"mooduo_service"})}["barbearia"] is False
@@ -142,13 +142,13 @@ def test_tela_inicial_mostra_a_barbearia_so_para_empresa_com_o_modulo(web, conn,
         assert web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
         web.post("/empresa", data={"company_id": str(c), "modo": ""})
         home = web.get("/").text
-        assert 'href="/servicos/agenda?app=barbearia"' in home and "Barbearia" in home
-        assert 'href="/servicos/agenda?app=salao"' not in home            # módulos separados: o salão não aparece
+        assert 'href="/barbearia"' in home and "Barbearia" in home
+        assert 'href="/salao"' not in home                                # módulos separados: o salão não aparece
         with conn.transaction():
             S.ajustar(conn, c, {"mooduo_service"})
         S.limpar_cache()
         web.post("/empresa", data={"company_id": str(c), "modo": ""})
-        assert 'href="/servicos/agenda?app=barbearia"' not in web.get("/").text
+        assert 'href="/barbearia"' not in web.get("/").text
     finally:
         with conn.transaction():
             conn.execute("DELETE FROM core_company_module WHERE company_id = %s", (c,))

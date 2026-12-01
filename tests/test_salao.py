@@ -90,7 +90,7 @@ def test_aplicativo_do_salao_esta_registrado_com_icone_e_menus():
 
     app = next(a for a in A.APPS if a["key"] == "salao")
     assert app["module"] == "mooduo_salao" and app["name"] == "Salão de beleza"
-    assert app["href"] == "/servicos/agenda?app=salao"            # abre dentro do aplicativo do salão, não do Serviços
+    assert app["href"] == "/salao"                                # abre o painel do salão (não o Serviços)
     rotulos = [m[0] for m in app["menus"]]
     assert {"Agenda", "Atendimentos", "Clientes", "Relatórios"} <= set(rotulos)
     prontos = {a["key"]: a["ready"] for a in A.apps_for({"mooduo_salao", "mooduo_service"})}
@@ -124,13 +124,13 @@ def test_tela_inicial_mostra_o_salao_para_empresa_de_salao(web, conn, companies)
         assert web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
         web.post("/empresa", data={"company_id": str(c), "modo": ""})
         home = web.get("/").text
-        assert 'href="/servicos/agenda?app=salao"' in home and "Salão de beleza" in home
+        assert 'href="/salao"' in home and "Salão de beleza" in home
         # empresa sem o módulo ligado não vê o aplicativo
         with conn.transaction():
             S.ajustar(conn, c, {"mooduo_service"})
         S.limpar_cache()
         web.post("/empresa", data={"company_id": str(c), "modo": ""})
-        assert 'href="/servicos/agenda?app=salao"' not in web.get("/").text
+        assert 'href="/salao"' not in web.get("/").text
     finally:
         with conn.transaction():
             conn.execute("DELETE FROM core_company_module WHERE company_id = %s", (c,))

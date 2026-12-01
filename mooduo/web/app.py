@@ -1011,16 +1011,16 @@ APPS: list[dict] = [
      "menus": [("Pets", "/petshop/pets"), ("Banho e tosa", "/petshop/atendimentos"), ("Pacotes", "/petshop/pacotes"),
                ("Pacotes vendidos", "/petshop/vendas"), ("Avisos do dia", "/petshop/avisos"),
                ("Modelos de termo", "/petshop/termos")]},
-    {"key": "salao", "name": "Salão de beleza", "href": "/servicos/agenda?app=salao", "module": "mooduo_salao",
+    {"key": "salao", "name": "Salão de beleza", "href": "/salao", "module": "mooduo_salao",
      "prefixes": ("/salao",),
-     "menus": [("Agenda", "/servicos/agenda"), ("Atendimentos", "/servicos"), ("Clientes", "/clientes"),
+     "menus": [("Painel", "/salao"), ("Agenda", "/servicos/agenda"), ("Atendimentos", "/servicos"), ("Clientes", "/clientes"),
                ("Relatórios", "/servicos/relatorios"),
                ("Cadastros", [("Serviços do salão", "/servicos/tipos"), ("Cadeiras e salas", "/servicos/recursos"),
                               ("Agendamentos", "/servicos/agendamentos"), ("Situações", "/servicos/situacoes"),
                               ("Acesso aos serviços", "/servicos/acessos")])]},
-    {"key": "barbearia", "name": "Barbearia", "href": "/servicos/agenda?app=barbearia", "module": "mooduo_barbearia",
+    {"key": "barbearia", "name": "Barbearia", "href": "/barbearia", "module": "mooduo_barbearia",
      "prefixes": ("/barbearia",),
-     "menus": [("Agenda", "/servicos/agenda"), ("Atendimentos", "/servicos"), ("Clientes", "/clientes"),
+     "menus": [("Painel", "/barbearia"), ("Agenda", "/servicos/agenda"), ("Atendimentos", "/servicos"), ("Clientes", "/clientes"),
                ("Relatórios", "/servicos/relatorios"),
                ("Cadastros", [("Serviços da barbearia", "/servicos/tipos"), ("Cadeiras", "/servicos/recursos"),
                               ("Agendamentos", "/servicos/agendamentos"), ("Situações", "/servicos/situacoes"),
@@ -1924,6 +1924,8 @@ ROTAS_SOB_DEMANDA = {
     "mooduo_pos_retail": ["pdv_web", "pdv_caixas_web", "caixa_controle_web"],
     "mooduo_frete": ["frete_web"],
     "mooduo_estoque": ["estoque_web"],
+    "mooduo_salao": ["salao_web"],                          # painel inicial do salão (/salao)
+    "mooduo_barbearia": ["barbearia_web"],                  # painel inicial da barbearia (/barbearia)
     "mooduo_petshop": ["petshop_web"],                       # telas de pacotes: as genéricas (records); o guarda vale pelo prefixo /petshop
     "mooduo_website": ["site_web"],
     "mooduo_loja_roupas": ["loja_web"],                     # guarda de instalação; a da empresa é o ramo (guarda_modulos)

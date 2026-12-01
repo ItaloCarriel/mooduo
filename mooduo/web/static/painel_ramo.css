@@ -1,0 +1,62 @@
+/* Painel do salão e da barbearia. Classes próprias (pr-*): não mexe no CSS global. Usa as variáveis de cor do sistema. */
+.pr-pagina { display: flex; flex-direction: column; gap: 20px; }
+.pr-periodo { display: flex; gap: 8px; }
+
+/* cards de números: cada um é um link para a lista que explica o número */
+.pr-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; }
+.pr-card { display: flex; flex-direction: column; gap: 4px; padding: 16px 18px; border: 1px solid var(--mooduo-border, #e3e1da); border-radius: 14px; background: var(--mooduo-surface, #fff); color: inherit; text-decoration: none; }
+.pr-card:hover, .pr-card:focus-visible { border-color: var(--mooduo-primary, #0b6b57); box-shadow: 0 4px 14px rgba(0, 0, 0, .08); }
+.pr-card span { color: var(--mooduo-text-muted, #5f6368); font-size: 13px; }
+.pr-card b { font-size: 1.7rem; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.pr-card small { color: var(--mooduo-text-muted, #5f6368); }
+.pr-card.pr-alerta b { color: #b45309; }
+.pr-card.pr-bom b { color: var(--mooduo-primary, #0b6b57); }
+
+.pr-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 20px; }
+.pr-bloco { border: 1px solid var(--mooduo-border, #e3e1da); border-radius: 14px; background: var(--mooduo-surface, #fff); padding: 16px 18px; min-width: 0; }
+.pr-bloco h3 { margin: 0 0 10px; font-size: 1.02rem; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.pr-bloco h3 a { font-size: 13px; font-weight: 400; }
+
+/* barras horizontais (serviços, comissão) */
+.pr-barra { display: grid; grid-template-columns: minmax(80px, 36%) 1fr auto; gap: 8px; align-items: center; margin: 7px 0; color: inherit; text-decoration: none; }
+.pr-barra:hover i { filter: brightness(.9); }
+.pr-barra span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-barra i { display: block; height: 14px; border-radius: 7px; background: var(--mooduo-primary, #0b6b57); min-width: 3px; }
+.pr-barra b { font-variant-numeric: tabular-nums; font-size: 14px; white-space: nowrap; }
+
+/* colunas (faturamento dos últimos 7 dias) */
+.pr-colunas { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; align-items: end; height: 190px; }
+.pr-col { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; height: 100%; color: inherit; text-decoration: none; min-width: 0; }
+.pr-col i { display: block; width: 100%; max-width: 38px; border-radius: 8px 8px 3px 3px; background: var(--mooduo-primary, #0b6b57); min-height: 3px; }
+.pr-col:hover i { filter: brightness(.9); }
+.pr-col b { font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pr-col span { font-size: 12px; color: var(--mooduo-text-muted, #5f6368); }
+.pr-col.pr-hoje span { font-weight: 700; color: inherit; }
+
+/* agenda do dia: uma linha por profissional */
+.pr-prof { margin: 10px 0 14px; }
+.pr-prof h4 { margin: 0 0 6px; font-size: .95rem; }
+.pr-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.pr-chip { display: flex; flex-direction: column; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--mooduo-border, #e3e1da); border-left: 4px solid #245c9a; color: inherit; text-decoration: none; font-size: 13px; line-height: 1.25; }
+.pr-chip:hover { box-shadow: 0 2px 8px rgba(0, 0, 0, .1); }
+.pr-chip b { font-variant-numeric: tabular-nums; }
+.pr-chip small { color: var(--mooduo-text-muted, #5f6368); }
+.pr-chip.pr-e-chegou { border-left-color: #9a6b00; background: rgba(154, 107, 0, .07); }
+.pr-chip.pr-e-concluido { border-left-color: #0b6b57; opacity: .75; }
+.pr-chip.pr-e-faltou { border-left-color: #b91c1c; opacity: .75; text-decoration: line-through; }
+
+.pr-lista { list-style: none; margin: 0; padding: 0; }
+.pr-lista li { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--mooduo-border, #e3e1da); }
+.pr-lista li:last-child { border-bottom: 0; }
+.pr-lista a { color: inherit; text-decoration: none; display: contents; }
+.pr-lista time { font-variant-numeric: tabular-nums; font-weight: 600; }
+.pr-lista small { color: var(--mooduo-text-muted, #5f6368); }
+.pr-vazio { color: var(--mooduo-text-muted, #5f6368); margin: 6px 0; }
+
+@media (max-width: 640px) {
+  .pr-cards { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .pr-card { padding: 12px 14px; }
+  .pr-card b { font-size: 1.4rem; }
+  .pr-grade { grid-template-columns: 1fr; }
+  .pr-colunas { height: 150px; gap: 4px; }
+}

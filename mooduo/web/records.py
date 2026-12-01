@@ -1001,7 +1001,7 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
                 for chave in ("conta", "diario"):
                     if request.query_params.getlist(chave):
                         search_hidden[chave] = request.query_params.getlist(chave)
-        busca_ctx = {"busca_campos": [{"n": n, "l": rot} for n, rot, _d in spec.campos], "filtro_dados": BUSCA.dados_filtro(cls),
+        busca_ctx = {"busca_campos": [{"n": n, "l": rot} for n, rot, _d in spec.campos], "filtro_dados": BUSCA.dados_filtro(cls, BUSCA.campos_fora_do_ramo(model, V.ramo_do_env(env))),
                      "favoritos": BUSCA.listar_favoritos(env, ctx["user"]["id"], model), "busca_modelo": model,
                      "grupo_campos": [{"n": n, "l": rot} for n, rot, _d in spec.campos if n not in spec.groups]}
         extra = _extra_linhas(env, recs, groups) if model == "fin.movimento_linha" else None

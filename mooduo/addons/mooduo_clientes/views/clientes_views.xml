@@ -218,7 +218,8 @@
                 <field name="eh_comprador" />
                 <field name="cobrador" />
                 <field name="tecnico" />
-                <field name="comissionado" />
+                <field name="comissionado" groups="comissao" />
+                <field name="comissionado" readonly="1" groups="sem_comissao" />
               </group>
               <group name="trab_marcas_b">
                 <field name="trabalha_para_empresa" />
@@ -237,7 +238,8 @@
                 <field name="usuario" />
                 <field name="cota" />
                 <field name="identificador_posto" />
-                <field name="meta_comissao" />
+                <field name="meta_comissao" groups="comissao" />
+                <field name="meta_comissao" readonly="1" groups="sem_comissao" />
               </group>
               <group name="trab_exp_a" string="Expediente">
                 <field name="expediente" />
@@ -247,8 +249,10 @@
                 <field name="segundo_turno" />
               </group>
               <group name="trab_comissao" string="Comissão">
-                <field name="comissao_extra_venda" />
-                <field name="comissao_extra_servico" />
+                <field name="comissao_extra_venda" groups="comissao" />
+                <field name="comissao_extra_venda" readonly="1" groups="sem_comissao" />
+                <field name="comissao_extra_servico" groups="comissao" />
+                <field name="comissao_extra_servico" readonly="1" groups="sem_comissao" />
                 <field name="ativo" />
               </group>
             </group>

@@ -857,6 +857,29 @@ Apontamento._vals_hooks.append(_apontamento_hook)
 Agendamento._vals_hooks.append(_agenda_hook)
 Ativo._vals_hooks.append(_ativo_hook)
 Item._vals_hooks.append(_item_hook)
+
+
+def _parceiro_comissao_hook(model, vals, rec):
+    """Comissão do funcionário (cadastro): no salão e na barbearia só o gerente ou o administrador altera."""
+    from .acesso import CAMPOS_COMISSAO_PARCEIRO, conferir_comissao
+
+    if any(c in vals for c in CAMPOS_COMISSAO_PARCEIRO):
+        conferir_comissao(model.env, vals, rec, CAMPOS_COMISSAO_PARCEIRO)
+    return vals
+
+
+def _ligar_hook_parceiro() -> None:
+    from mooduo.orm import registry
+
+    try:
+        Parceiro = registry.get("core.parceiro")
+    except KeyError:                       # Serviços sem o cadastro de pessoas: nada a travar
+        return
+    if _parceiro_comissao_hook not in Parceiro._vals_hooks:
+        Parceiro._vals_hooks.append(_parceiro_comissao_hook)
+
+
+_ligar_hook_parceiro()
 VeiculoKm._vals_hooks.append(_km_hook)
 
 _marcando = False

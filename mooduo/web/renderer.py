@@ -184,6 +184,9 @@ def eval_attr(el: ET.Element, attr: str, values: dict) -> bool:
 GRUPOS_ADMIN = frozenset({"admin", "base.group_system", "base.group_erp_manager"})
 GRUPOS_DEV = frozenset({"dev", "base.group_no_one"})
 GRUPOS_CONTABIL = frozenset({"contabil", "mooduo_financeiro.group_contabilidade"})
+# groups="comissao": quem grava a comissão (salão e barbearia: administrador ou gerente; nos outros ramos, todos).
+# groups="sem_comissao": o contrário, para mostrar o mesmo campo só para leitura a quem não grava.
+GRUPO_COMISSAO, GRUPO_SEM_COMISSAO = "comissao", "sem_comissao"
 
 
 def _e_contabil(env) -> bool:
@@ -196,18 +199,28 @@ def _e_contabil(env) -> bool:
         return True
 
 
+def _pode_comissao(env) -> bool:
+    try:
+        from ..addons.mooduo_service.acesso import pode_mexer_comissao
+
+        return bool(pode_mexer_comissao(env))
+    except Exception:  # noqa: BLE001 — sem o módulo Serviços: a tela fica como era
+        return True
+
+
 def perfil_do_env(env) -> dict:
-    """{"admin", "dev", "contabil"} de quem usa a tela. Sem usuário (sistema, testes): vê tudo."""
+    """{"admin", "dev", "contabil", "comissao"} de quem usa a tela. Sem usuário (sistema, testes): vê tudo."""
     cache = getattr(env, "_perfil_visao", None)
     if cache is not None:
         return cache
     if getattr(env, "user_id", None) is None:
-        perfil = {"admin": True, "dev": True, "contabil": True}
+        perfil = {"admin": True, "dev": True, "contabil": True, "comissao": True}
     else:
         r = env.conn.execute("SELECT is_admin, is_developer AND developer_mode FROM core_user WHERE id = %s",
                              (env.user_id,)).fetchone()
         admin = bool(r and r[0])
-        perfil = {"admin": admin, "dev": bool(r and r[1]), "contabil": admin or _e_contabil(env)}
+        perfil = {"admin": admin, "dev": bool(r and r[1]), "contabil": admin or _e_contabil(env),
+                  "comissao": admin or _pode_comissao(env)}
     try:
         env._perfil_visao = perfil
     except AttributeError:          # env sem atributos livres: só não guarda
@@ -220,7 +233,9 @@ def tem_grupos(spec: str | None, perfil: dict) -> bool:
     if not nomes:
         return True
     return any((n in GRUPOS_ADMIN and perfil.get("admin")) or (n in GRUPOS_DEV and perfil.get("dev"))
-               or (n in GRUPOS_CONTABIL and perfil.get("contabil")) for n in nomes)
+               or (n in GRUPOS_CONTABIL and perfil.get("contabil"))
+               or (n == GRUPO_COMISSAO and perfil.get("comissao", True))
+               or (n == GRUPO_SEM_COMISSAO and not perfil.get("comissao", True)) for n in nomes)
 
 
 def podar_grupos(root: ET.Element, perfil: dict) -> ET.Element:

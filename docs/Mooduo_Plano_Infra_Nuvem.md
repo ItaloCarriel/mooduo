@@ -37,10 +37,12 @@ Relações que importam:
 ## 3. Plano
 
 ### 3.1 Provedor e região
-- Região: **São Paulo**.
-- Provedor principal: **Magalu Cloud**. Motivos: PostgreSQL gerenciado em disponibilidade geral, preço em reais, armazenamento compatível com S3.
-- Alternativa caso a Magalu não atenda: AWS `sa-east-1` ou Google Cloud `southamerica-east1`.
-- Antes de fechar: simulação com o cenário real, SLA escrito, backup com restauração ponto a ponto e lista de datacenters por escrito (as fontes divergem sobre a quantidade).
+- **Decidido em 30/11/2026: Magalu Cloud.**
+- Região: **São Paulo** (a Magalu tem também Fortaleza; manter os dados em São Paulo).
+- Motivos: PostgreSQL gerenciado em disponibilidade geral, preço em reais, armazenamento compatível com S3, dados no Brasil.
+- Ressalva registrada: não há certificação verificada (ISO 27001 com escopo, SOC 2, contrato de tratamento de dados) publicada pela Magalu. Antes de cliente real, pedir por escrito esses documentos.
+- Antes de fechar contrato: cotação oficial com o cenário real, SLA escrito, backup com restauração ponto a ponto e lista de datacenters por escrito.
+- Alternativa caso a Magalu não atenda nos requisitos acima: AWS `sa-east-1`.
 
 ### 3.2 Topologia inicial (1 a 10 clientes)
 - 1 VM Linux para a aplicação (Docker Compose, Caddy para TLS e subdomínios).
@@ -157,7 +159,7 @@ Opções consideradas:
 
 ## 7. Próximos passos e confirmação
 
-1. Escolher o provedor. Pendente: a Magalu não tem preço encontrado, e a segurança com evidências fica melhor na AWS São Paulo. Os dois precisam de cotação oficial (seção 4).
+1. Cotação oficial da Magalu para o cenário real e pedido das certificações (seção 3.1).
 2. Estudar o ORM e o roteamento atual antes de mudar a seleção de banco (regra da skill: estudar antes de implementar).
 3. Desenhar a sincronização offline do PDV (IndexedDB, UUID da venda, idempotência, saldo de estoque negativo permitido e conferência).
 4. Desenhar o agente local de assinatura da NFC-e (certificado A1 no terminal, contingência `tpEmis=9`, fila de transmissão).

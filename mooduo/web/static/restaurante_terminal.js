@@ -3,7 +3,9 @@
 (function () {
   var raiz = document.getElementById("tm");
   if (!raiz) return;
-  var K_DADOS = "mooduoTerminalDados", K_FILA = "mooduoTerminalFila", K_CARRINHO = "mooduoTerminalCarrinho";
+  // a cópia no aparelho é por empresa: quem troca de empresa não vê as mesas e os pratos da outra (nem pede as fotos dela)
+  var EMPRESA = raiz.getAttribute("data-empresa") || "";
+  var K_DADOS = "mooduoTerminalDados:" + EMPRESA, K_FILA = "mooduoTerminalFila:" + EMPRESA, K_CARRINHO = "mooduoTerminalCarrinho:" + EMPRESA;
   var el = function (id) { return document.getElementById(id); };
   var estado = { dados: null, mesaId: null, carrinho: [], fila: [], enviando: false, online: true };
 
@@ -36,7 +38,7 @@
 
   // ---------------------------------------------------------------- dados (mesas e cardápio)
   function carregarDados() {
-    return fetch("/restaurante/terminal/dados", { credentials: "same-origin" })
+    return fetch("/restaurante/terminal/dados?empresa=" + encodeURIComponent(EMPRESA), { credentials: "same-origin" })   // o SW guarda uma cópia por empresa
       .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
       .then(function (d) { estado.dados = d; gravar(K_DADOS, d); estado.online = true; })
       .catch(function () { estado.online = false; if (!estado.dados) estado.dados = ler(K_DADOS, null); })
@@ -277,6 +279,15 @@
   }
 
   // ---------------------------------------------------------------- início
+  // cópia antiga, sem empresa: o cardápio sai (volta do servidor já da empresa certa); fila e carrinho passam para a empresa atual
+  [["mooduoTerminalFila", K_FILA], ["mooduoTerminalCarrinho", K_CARRINHO], ["mooduoTerminalDados", null]].forEach(function (par) {
+    try {
+      var antigo = localStorage.getItem(par[0]);
+      if (antigo == null) return;
+      if (par[1] && localStorage.getItem(par[1]) == null) localStorage.setItem(par[1], antigo);
+      localStorage.removeItem(par[0]);
+    } catch (e) { /* sem localStorage: segue só na memória */ }
+  });
   estado.fila = ler(K_FILA, []);
   estado.carrinho = ler(K_CARRINHO, []);
   estado.dados = ler(K_DADOS, null);

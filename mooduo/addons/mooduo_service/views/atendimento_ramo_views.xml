@@ -36,6 +36,8 @@
       </xpath>
 
       <!-- veículo, equipamento, ativo, selo, nota de conserto e execução mecânica não existem no salão -->
+      <xpath expr="//field[@name='atende']" position="attributes"><attribute name="invisible">1</attribute></xpath>
+      <xpath expr="//field[@name='servico_campo']" position="attributes"><attribute name="invisible">1</attribute></xpath>
       <xpath expr="//page[@name='veiculo']" position="replace"/>
       <xpath expr="//page[@name='equipamento']" position="replace"/>
       <xpath expr="//page[@name='ativo']" position="replace"/>

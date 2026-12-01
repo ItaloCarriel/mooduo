@@ -39,6 +39,8 @@ def test_ficha_do_atendimento_sem_veiculo_equipamento_nem_pet(ramo):
     # o grupo de pet e consulta do pet shop também fica fora do salão (invisível por ramo)
     for nome in ("pet_obs", "pet_consulta"):
         assert nome not in grupos or ramo in grupos[nome]
+    campos = {f.get("name"): f for f in root.iter("field")}
+    assert campos["atende"].get("invisible") == "1" and campos["servico_campo"].get("invisible") == "1"
     rotulos = {f.get("name"): f.get("string") for f in root.iter("field")}
     assert rotulos["funcionario_id"] == "Profissional"
     assert rotulos["tipo_id"] == "Serviço"
@@ -98,6 +100,11 @@ def test_salao_cria_atendimento_sem_defeito_nem_veiculo(make_env):
         com_obs = env["svc.ordem"].browse([env["svc.ordem"].create(
             {"parceiro_id": cli.id, "tipo_id": tipo.id, "defeito": "Alérgica a amônia"}).id])
         assert com_obs.defeito == "Alérgica a amônia"
+        # o formulário antigo mandava atende=veiculo: no salão vira "nenhum" em vez de "Na oficina, informe o veículo"
+        for atende in ("veiculo", "equipamento", ""):
+            nova = env["svc.ordem"].browse([env["svc.ordem"].create(
+                {"parceiro_id": cli.id, "tipo_id": tipo.id, "atende": atende}).id])
+            assert nova.atende == "nenhum", atende
         set_values(env, {"servicos.tipo_padrao": ""})
 
 

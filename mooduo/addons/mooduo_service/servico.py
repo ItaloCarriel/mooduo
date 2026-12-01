@@ -584,10 +584,11 @@ def preparar_ordem(model, vals, rec):
 
     hoje = _hoje(env)
     tipo = tipo_da_os(env, vals, rec)
-    if tipo and not rec and "atende" not in vals:          # o tipo define o que a OS atende
+    if not rec and ramo(env) in RAMOS_ATENDIMENTO and (vals.get("atende") or "veiculo") in ("veiculo", "equipamento"):
+        # salão e barbearia não têm veículo nem equipamento: o formulário antigo mandava "veiculo" e a OS não abria
+        vals["atende"] = "ativo" if (vals.get("ativo_id") or (tipo and tipo.tipo_ativo_id)) else "nenhum"
+    elif tipo and not rec and "atende" not in vals:          # o tipo define o que a OS atende
         vals["atende"] = "ativo" if (tipo.tipo_ativo_id or vals.get("ativo_id")) else "nenhum"
-    elif not rec and "atende" not in vals and ramo(env) in RAMOS_ATENDIMENTO:
-        vals["atende"] = "ativo" if vals.get("ativo_id") else "nenhum"   # salão sem serviço escolhido: não cai no "veículo" da oficina
     if not rec and not vals.get("nome"):
         vals["nome"] = _proximo(env, "svc.ordem", "OS", hoje, codigo="svc.ordem", empresa=vals.get("company_id"))
     if not vals.get("data_entrada") and not (rec and rec.data_entrada):

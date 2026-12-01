@@ -427,15 +427,16 @@ def _garantir_grupos_de_acesso(conn) -> None:
         import logging
 
         logging.getLogger("mooduo.acesso").warning("grupos de acesso não criados", exc_info=True)
-    if "mooduo_salao" in installed_modules(conn):      # perfis do salão (Recepção, Profissional, Gerente)
-        try:
-            from ..addons.mooduo_salao.acesso import garantir as garantir_salao
+    for _modulo, _nome in (("mooduo_salao", "salão"), ("mooduo_barbearia", "barbearia")):   # perfis dos módulos de ramo
+        if _modulo in installed_modules(conn):
+            try:
+                import importlib
 
-            garantir_salao(conn)
-        except Exception:  # noqa: BLE001
-            import logging
+                importlib.import_module(f"mooduo.addons.{_modulo}.acesso").garantir(conn)
+            except Exception:  # noqa: BLE001
+                import logging
 
-            logging.getLogger("mooduo.acesso").warning("perfis do salão não criados", exc_info=True)
+                logging.getLogger("mooduo.acesso").warning("perfis do %s não criados", _nome, exc_info=True)
 
 
 def _hrefs_por_modelo() -> dict:
@@ -512,8 +513,10 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
             if "mooduo_petshop" in installed_modules(conn) and company_setting(ctx, "servicos.tipo_padrao") == "petshop":
                 # pet shop: o tile Serviços (oficina) não aparece; o módulo continua existindo por trás do pet shop
                 data["apps"] = [x for x in data["apps"] if x["key"] != "servicos"]
-            if "mooduo_salao" in installed_modules(conn) and company_setting(ctx, "servicos.tipo_padrao") == "salao":
-                # salão: o tile Serviços não aparece; o módulo continua existindo por trás do aplicativo do salão
+            _ramo_servicos = company_setting(ctx, "servicos.tipo_padrao")
+            if (_ramo_servicos == "salao" and "mooduo_salao" in installed_modules(conn)) or (
+                    _ramo_servicos == "barbearia" and "mooduo_barbearia" in installed_modules(conn)):
+                # salão e barbearia: o tile Serviços não aparece; o módulo continua por trás do aplicativo do ramo
                 data["apps"] = [x for x in data["apps"] if x["key"] != "servicos"]
             data["apps"] = _restringir_apps(conn, ctx["user"]["id"], data["apps"])
             _restringir_vendas_da_loja(conn, ctx["user"]["id"], data["apps"])
@@ -1006,6 +1009,13 @@ APPS: list[dict] = [
      "menus": [("Agenda", "/servicos/agenda"), ("Atendimentos", "/servicos"), ("Clientes", "/clientes"),
                ("Relatórios", "/servicos/relatorios"),
                ("Cadastros", [("Serviços do salão", "/servicos/tipos"), ("Cadeiras e salas", "/servicos/recursos"),
+                              ("Agendamentos", "/servicos/agendamentos"), ("Situações", "/servicos/situacoes"),
+                              ("Acesso aos serviços", "/servicos/acessos")])]},
+    {"key": "barbearia", "name": "Barbearia", "href": "/servicos/agenda?app=barbearia", "module": "mooduo_barbearia",
+     "prefixes": ("/barbearia",),
+     "menus": [("Agenda", "/servicos/agenda"), ("Atendimentos", "/servicos"), ("Clientes", "/clientes"),
+               ("Relatórios", "/servicos/relatorios"),
+               ("Cadastros", [("Serviços da barbearia", "/servicos/tipos"), ("Cadeiras", "/servicos/recursos"),
                               ("Agendamentos", "/servicos/agendamentos"), ("Situações", "/servicos/situacoes"),
                               ("Acesso aos serviços", "/servicos/acessos")])]},
     {"key": "servicos", "name": "Serviços", "href": "/servicos", "module": "mooduo_service",
@@ -1986,6 +1996,28 @@ async def _modulo_fora_do_ar(request: Request, call_next):
     return await call_next(request)
 
 
+# módulo de ramo → (atividade da empresa, valor de servicos.tipo_padrao)
+RAMOS_DOS_MODULOS = {"mooduo_salao": ("servicos.salao", "salao"), "mooduo_barbearia": ("servicos.barbearia", "barbearia")}
+
+def configurar_empresas_do_ramo(modulo: str) -> list:
+    """Depois de instalar um módulo de ramo: cada empresa ativa daquele ramo ganha ``servicos.tipo_padrao`` (se vazio)
+    e os tipos de serviço do ramo. Idempotente. Devolve os ids das empresas atendidas."""
+    from ..addons.mooduo_core import segmentos as _seg
+    from ..addons.mooduo_service.servico import garantir_tipos
+    from ..addons.mooduo_settings.models import get_value, set_values
+
+    atividade, ramo_codigo = RAMOS_DOS_MODULOS[modulo]
+    with db.init_pool().connection() as conn:
+        ids = [r[0] for r in conn.execute("SELECT id FROM core_company WHERE atividade = %s AND ativo", (atividade,)).fetchall()]
+    for cid in ids:
+        with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
+            if not (get_value(env, "servicos.tipo_padrao") or ""):
+                set_values(env, {"servicos.tipo_padrao": ramo_codigo})
+            garantir_tipos(env)
+    _seg.limpar_cache()
+    return ids
+
+
 @app.post("/modulos/{name}/instalar")
 def modulo_instalar(request: Request, name: str):
     """Instalar em Apps: o módulo e o que ele precisa (migrações, estado, rotas, grupos de acesso). Só administrador."""
@@ -2010,15 +2042,11 @@ def modulo_instalar(request: Request, name: str):
     with db.init_pool().connection() as conn:
         rotulos = {m["name"]: m["display_name"] for m in module_overview(conn, settings.addons_path)}
     nomes = ", ".join(rotulos.get(n, n) for n in novos) or rotulos.get(name, name)
-    if name == "mooduo_salao":                         # cria os tipos do salão na empresa que já é de salão
+    if name in RAMOS_DOS_MODULOS:                      # salão/barbearia: as empresas desse ramo recebem o ramo e os serviços
         try:
-            with env_of(ctx) as env:
-                if company_setting(ctx, "servicos.tipo_padrao") == "salao":
-                    from ..addons.mooduo_service.servico import garantir_tipos
-
-                    garantir_tipos(env)
+            configurar_empresas_do_ramo(name)
         except Exception:  # noqa: BLE001 — a instalação já está feita; os tipos saem ao abrir o Serviços
-            log.warning("tipos do salão não criados", exc_info=True)
+            log.warning("ramo de %s não configurado", name, exc_info=True)
     if name == "mooduo_petshop":                       # ramo vazio vira pet shop: a empresa usa os menus de banho e tosa
         try:
             with env_of(ctx) as env:

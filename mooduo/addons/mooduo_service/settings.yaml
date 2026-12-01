@@ -19,6 +19,7 @@ sections:
               - [assistencia, "Assistência técnica (celular e eletrônicos)"]
               - [petshop, "Banho e tosa (petshop)"]
               - [salao, "Salão de beleza"]
+              - [barbearia, "Barbearia"]
       - key: envio_whatsapp
         label: Envio automático por WhatsApp
         settings:

@@ -512,6 +512,9 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
             if "mooduo_petshop" in installed_modules(conn) and company_setting(ctx, "servicos.tipo_padrao") == "petshop":
                 # pet shop: o tile Serviços (oficina) não aparece; o módulo continua existindo por trás do pet shop
                 data["apps"] = [x for x in data["apps"] if x["key"] != "servicos"]
+            if "mooduo_salao" in installed_modules(conn) and company_setting(ctx, "servicos.tipo_padrao") == "salao":
+                # salão: o tile Serviços não aparece; o módulo continua existindo por trás do aplicativo do salão
+                data["apps"] = [x for x in data["apps"] if x["key"] != "servicos"]
             data["apps"] = _restringir_apps(conn, ctx["user"]["id"], data["apps"])
             _restringir_vendas_da_loja(conn, ctx["user"]["id"], data["apps"])
         if company_setting(ctx, "entrada.habilitar_conferencia") is False:
@@ -998,6 +1001,13 @@ APPS: list[dict] = [
      "menus": [("Pets", "/petshop/pets"), ("Banho e tosa", "/petshop/atendimentos"), ("Pacotes", "/petshop/pacotes"),
                ("Pacotes vendidos", "/petshop/vendas"), ("Avisos do dia", "/petshop/avisos"),
                ("Modelos de termo", "/petshop/termos")]},
+    {"key": "salao", "name": "Salão de beleza", "href": "/servicos/agenda?app=salao", "module": "mooduo_salao",
+     "prefixes": ("/salao",),
+     "menus": [("Agenda", "/servicos/agenda"), ("Atendimentos", "/servicos"), ("Clientes", "/clientes"),
+               ("Relatórios", "/servicos/relatorios"),
+               ("Cadastros", [("Serviços do salão", "/servicos/tipos"), ("Cadeiras e salas", "/servicos/recursos"),
+                              ("Agendamentos", "/servicos/agendamentos"), ("Situações", "/servicos/situacoes"),
+                              ("Acesso aos serviços", "/servicos/acessos")])]},
     {"key": "servicos", "name": "Serviços", "href": "/servicos", "module": "mooduo_service",
      "prefixes": ("/servicos",), "menus": [
          ("Ordens de serviço", "/servicos"),

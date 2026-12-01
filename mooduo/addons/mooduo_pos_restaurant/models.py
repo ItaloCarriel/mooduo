@@ -16,6 +16,7 @@ FORMAS_PAGAMENTO = [("dinheiro", "Dinheiro"), ("cartao_credito", "Cartão de cr�
                     ("cartao_debito", "Cartão de débito"), ("pix", "Pix"), ("online", "Pago online (aplicativo)")]
 ESTADOS_PAGAMENTO = [("pendente", "Pendente"), ("pago", "Pago"), ("cancelado", "Cancelado")]
 ESTACOES = [("cozinha", "Cozinha"), ("bar", "Bar"), ("sobremesa", "Sobremesa"), ("nenhuma", "Sem estação")]
+REGRAS_MEIO = [("maior", "Preço do sabor mais caro"), ("media", "Média dos dois sabores")]
 
 
 class _Empresa(Model):
@@ -103,6 +104,14 @@ class ItemCardapio(_Empresa):
     ingredientes = fields.Text("Ingredientes", help="Aparece para o cliente no cardápio.")
     porcao = fields.Char("Porção", help="Ex.: serve 2 pessoas, 350 g, 500 ml.")
     calorias = fields.Integer("Calorias (kcal)")
+    # tabela nutricional por porção; em branco = não informado
+    carboidratos = fields.Float("Carboidratos (g)")
+    acucares_totais = fields.Float("Açúcares totais (g)")
+    proteinas = fields.Float("Proteínas (g)")
+    gorduras_totais = fields.Float("Gorduras totais (g)")
+    gorduras_saturadas = fields.Float("Gorduras saturadas (g)")
+    fibras = fields.Float("Fibras (g)")
+    sodio = fields.Integer("Sódio (mg)")
     tempo_preparo = fields.Integer("Tempo de preparo (min)", help="Aparece para o cliente e para a cozinha.")
     preparo_pre = fields.Text("Pré-preparo", help="O que deixar pronto antes do serviço (mise en place). Só a cozinha vê.")
     preparo = fields.Text("Modo de preparo", help="Passo a passo. Só a cozinha vê, na tela da cozinha.")
@@ -125,6 +134,26 @@ class ItemCardapio(_Empresa):
     tem_foto_preparo = fields.Boolean("Tem foto da montagem")
     n_fotos = fields.Integer("Fotos no cardápio", default=0)
     grupo_ids = fields.One2many("rest.item_grupo", "item_id", "Grupos de modificadores", editable=True)
+    # pizza: cada sabor é um item; o tamanho define o preço; meio a meio junta dois sabores no mesmo tamanho
+    pizza = fields.Boolean("É pizza", help="Marque para o prato ser um sabor de pizza (tamanhos e meio a meio).")
+    meio_a_meio = fields.Boolean("Aceita meio a meio", help="O cliente pode pedir este sabor dividido com outro.")
+    regra_meio = fields.Selection(REGRAS_MEIO, "Preço do meio a meio", default="maior",
+                                  help="Como se cobra a pizza meio a meio: pelo sabor mais caro ou pela média dos dois.")
+    tamanho_ids = fields.One2many("rest.item_tamanho", "item_id", "Tamanhos", editable=True)
+
+
+class ItemTamanho(_Empresa):
+    """Tamanho de pizza com preço próprio. Sem tamanho cadastrado, vale o preço base do item."""
+
+    _name = "rest.item_tamanho"
+    _description = "Tamanho do item"
+    _order = "sequencia, id"
+    _embedded = True
+
+    item_id = fields.Many2one("rest.item", "Item", required=True)
+    sequencia = fields.Integer("Ordem", default=10)
+    nome = fields.Char("Tamanho", required=True, help="Ex.: Individual, Média, Grande.")
+    preco = fields.Monetary("Preço", required=True, default=0)
 
 
 class ItemMidia(_Empresa):

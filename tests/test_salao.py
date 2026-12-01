@@ -78,7 +78,62 @@ def test_perfis_do_salao_sao_criados_uma_vez(conn):
         segunda = AC.garantir(conn)
         assert segunda["perfis"] == []                     # a segunda chamada não recria nada
         nomes = {r[0] for r in conn.execute("SELECT nome FROM acesso_grupo WHERE categoria = 'salao'").fetchall()}
-        assert nomes == set(AC.PAPEIS)
+        assert set(AC.PAPEIS) <= nomes                     # os três perfis (o app também ganha Usuário e Administrador)
         gerente = conn.execute("SELECT id FROM acesso_grupo WHERE categoria='salao' AND nome='Gerente'").fetchone()[0]
         perms = conn.execute("SELECT count(*) FROM acesso_permissao WHERE grupo_id=%s", (gerente,)).fetchone()[0]
         assert perms == len(AC.MODELOS_SERVICOS)
+
+
+# ----------------------------------------------------------------------------- aplicativo "Salão de beleza" na grade
+def test_aplicativo_do_salao_esta_registrado_com_icone_e_menus():
+    from mooduo.web import app as A
+
+    app = next(a for a in A.APPS if a["key"] == "salao")
+    assert app["module"] == "mooduo_salao" and app["name"] == "Salão de beleza"
+    assert app["href"] == "/servicos/agenda?app=salao"            # abre dentro do aplicativo do salão, não do Serviços
+    rotulos = [m[0] for m in app["menus"]]
+    assert {"Agenda", "Atendimentos", "Clientes", "Relatórios"} <= set(rotulos)
+    prontos = {a["key"]: a["ready"] for a in A.apps_for({"mooduo_salao", "mooduo_service"})}
+    assert prontos["salao"] is True
+    assert {a["key"]: a["ready"] for a in A.apps_for({"mooduo_service"})}["salao"] is False   # sem instalar, não abre
+    # os menus que apontam para o Serviços levam ?app=salao e o contexto do salão se mantém
+    com_app = A._menus_no_app(app)
+    assert ("Agenda", "/servicos/agenda?app=salao") in com_app
+    ui = (__import__("pathlib").Path(A.__file__).parent / "templates" / "_ui.html").read_text(encoding="utf-8")
+    assert "'salao': (" in ui                                     # ícone próprio (não cai no genérico de Apps)
+
+
+@pytest.fixture(scope="module")
+def web():
+    from fastapi.testclient import TestClient
+
+    from mooduo.web.app import app
+
+    with TestClient(app) as cli:
+        yield cli
+
+
+def test_tela_inicial_mostra_o_salao_para_empresa_de_salao(web, conn, companies):
+    from mooduo.seed import ADMIN_PASSWORD
+
+    c = companies["C"]
+    try:
+        with conn.transaction():
+            S.ajustar(conn, c, {"mooduo_service", "mooduo_salao"})
+        S.limpar_cache()
+        assert web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
+        web.post("/empresa", data={"company_id": str(c), "modo": ""})
+        home = web.get("/").text
+        assert 'href="/servicos/agenda?app=salao"' in home and "Salão de beleza" in home
+        # empresa sem o módulo ligado não vê o aplicativo
+        with conn.transaction():
+            S.ajustar(conn, c, {"mooduo_service"})
+        S.limpar_cache()
+        web.post("/empresa", data={"company_id": str(c), "modo": ""})
+        assert 'href="/servicos/agenda?app=salao"' not in web.get("/").text
+    finally:
+        with conn.transaction():
+            conn.execute("DELETE FROM core_company_module WHERE company_id = %s", (c,))
+        S.limpar_cache()
+        web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
+        web.post("/empresa", data={"company_id": str(companies["A"]), "modo": ""})

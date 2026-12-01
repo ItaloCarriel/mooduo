@@ -427,6 +427,15 @@ def _garantir_grupos_de_acesso(conn) -> None:
         import logging
 
         logging.getLogger("mooduo.acesso").warning("grupos de acesso não criados", exc_info=True)
+    if "mooduo_salao" in installed_modules(conn):      # perfis do salão (Recepção, Profissional, Gerente)
+        try:
+            from ..addons.mooduo_salao.acesso import garantir as garantir_salao
+
+            garantir_salao(conn)
+        except Exception:  # noqa: BLE001
+            import logging
+
+            logging.getLogger("mooduo.acesso").warning("perfis do salão não criados", exc_info=True)
 
 
 def _hrefs_por_modelo() -> dict:
@@ -1991,6 +2000,15 @@ def modulo_instalar(request: Request, name: str):
     with db.init_pool().connection() as conn:
         rotulos = {m["name"]: m["display_name"] for m in module_overview(conn, settings.addons_path)}
     nomes = ", ".join(rotulos.get(n, n) for n in novos) or rotulos.get(name, name)
+    if name == "mooduo_salao":                         # cria os tipos do salão na empresa que já é de salão
+        try:
+            with env_of(ctx) as env:
+                if company_setting(ctx, "servicos.tipo_padrao") == "salao":
+                    from ..addons.mooduo_service.servico import garantir_tipos
+
+                    garantir_tipos(env)
+        except Exception:  # noqa: BLE001 — a instalação já está feita; os tipos saem ao abrir o Serviços
+            log.warning("tipos do salão não criados", exc_info=True)
     if name == "mooduo_petshop":                       # ramo vazio vira pet shop: a empresa usa os menus de banho e tosa
         try:
             with env_of(ctx) as env:

@@ -18,6 +18,7 @@ sections:
               - [oficina, "Oficina mecânica"]
               - [assistencia, "Assistência técnica (celular e eletrônicos)"]
               - [petshop, "Banho e tosa (petshop)"]
+              - [salao, "Salão de beleza"]
       - key: envio_whatsapp
         label: Envio automático por WhatsApp
         settings:

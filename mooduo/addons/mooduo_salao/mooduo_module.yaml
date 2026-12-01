@@ -1,0 +1,18 @@
+name: mooduo_salao
+display_name: "Salão de beleza"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
+license: "Proprietary"
+author: "Mooduo"
+category: "Serviços"
+summary: "Salão de beleza: serviços de cabelo, unhas e estética sobre a agenda e a comanda do módulo de Serviços. Instale para usar."
+application: false
+countries: [br]
+runtime: both
+depends: [mooduo_service, mooduo_clientes, mooduo_catalogo]
+auto_install: false
+on_demand: true
+models: []
+sync:
+  contract_version: 1
+  publish: []

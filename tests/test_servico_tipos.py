@@ -463,6 +463,9 @@ def _usuario(env, login, empresa_id, senha="seg123456", admin=False):
         (login, login.title(), hash_password(senha), empresa_id, admin))
     uid = env.conn.execute("SELECT id FROM core_user WHERE login = %s", (login,)).fetchone()[0]
     env.conn.execute("INSERT INTO core_user_company (user_id, company_id) VALUES (%s, %s)", (uid, empresa_id))
+    from mooduo.addons.mooduo_settings import acesso_padrao as AP
+
+    AP.grupos_padrao_para_novo_usuario(env.conn, uid)     # como a tela: entra nos grupos padrão (Usuário de cada app)
     return uid
 
 

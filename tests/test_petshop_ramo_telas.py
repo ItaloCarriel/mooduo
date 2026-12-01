@@ -333,3 +333,26 @@ def test_help_do_tipo_de_pet_e_textos_de_configuracao(conn):
     assert "Exige o ativo na OS" not in lista
     lista_ofi = " | ".join(_textos(_resolve(conn, "svc.tipo", "list", None, "oficina")))
     assert "Exige o pet" not in lista_ofi and "Aprovação do tutor" not in lista_ofi
+
+
+
+def test_aviso_de_salvo_usa_o_nome_do_ramo(make_env, monkeypatch):
+    """Cadastro salvo no pet shop avisa "Pet Rex salvo." (não "Ativo do cliente Rex salvo.")."""
+    from fastapi.testclient import TestClient
+
+    from mooduo.orm import Filter
+
+    with make_env("A") as env:
+        W = _com_ramo(monkeypatch, env, "petshop")
+        with TestClient(W.app) as c:                       # o app sobe antes de gravar na transação do teste
+            c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
+            tipo = env["svc.ativo_tipo"].search(Filter.eq("codigo", "pet"), limit=1)
+            if not tipo:
+                tipo = env["svc.ativo_tipo"].create({"nome": "Pet", "codigo": "pet"})
+            tutor = env["core.parceiro"].create({"nome": "Tutor Aviso"})
+            r = c.post("/servicos/ativos", data={"nome": "Rex Aviso", "cliente_id": str(tutor.id), "tipo_id": str(tipo.id),
+                                                 "ativo": "on", "attr__especie": "Cão", "attr__porte": "Médio"})
+            aviso = re.search(r'class="toast-text">(.*?)</span>', r.text, re.S)
+            assert aviso, _texto_visivel(r.text)[:400]
+            assert aviso.group(1).strip().startswith("Pet Rex Aviso"), aviso.group(1)
+            assert "Ativo do cliente" not in aviso.group(1)

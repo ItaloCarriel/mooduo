@@ -9,6 +9,7 @@ instalação (o servidor próprio, que em teste entrega na caixa de captura Mail
 
 from __future__ import annotations
 
+from email import policy as _policy
 import os
 import re
 import smtplib
@@ -17,6 +18,7 @@ import uuid
 from email.message import EmailMessage
 from email.utils import formataddr, formatdate, getaddresses, make_msgid, parseaddr
 
+_POLITICA = _policy.default.clone(max_line_length=998)   # não quebra cabeçalho longo (List-Unsubscribe)
 EMAIL_RE = re.compile(r"^[^@\s<>,;]+@[^@\s<>,;]+\.[^@\s<>,;]+$")
 
 
@@ -83,7 +85,7 @@ def montar(cfg: dict, *, para: list[str], assunto: str, html: str | None = None,
            cc: list[str] | None = None, responder_para: str | None = None, anexos: list[tuple] | None = None,
            cabecalhos: dict | None = None, nome_remetente: str | None = None) -> EmailMessage:
     """Monta a mensagem MIME. ``anexos`` = [(nome, bytes, mimetype)]. CCO não vai no cabeçalho (só no envelope)."""
-    msg = EmailMessage()
+    msg = EmailMessage(policy=_POLITICA)
     dominio = (cfg["remetente_email"].rsplit("@", 1)[-1] or "mooduo.local").strip()
     msg["From"] = formataddr((nome_remetente or cfg.get("remetente_nome") or "", cfg["remetente_email"]))
     msg["To"] = ", ".join(para)

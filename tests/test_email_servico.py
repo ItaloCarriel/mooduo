@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import datetime as dt
 import smtplib
-from email import message_from_bytes
+from email import message_from_bytes as _mfb
+from email import policy as _pol
 
 import pytest
 
@@ -13,6 +14,12 @@ from mooduo.addons.mooduo_email import cripto
 from mooduo.addons.mooduo_email import servico as EM
 from mooduo.addons.mooduo_email import transporte as T
 from mooduo.orm import Filter
+from tests.test_salao_comissao import salao  # noqa: F401
+from tests.test_salao_lembrete import _horario
+
+
+def message_from_bytes(b):
+    return _mfb(b, policy=_pol.default)
 
 
 class SMTPFalso:
@@ -285,3 +292,23 @@ def test_telas_do_email(make_env, monkeypatch):
                         "/configuracoes/email/modelos", "/configuracoes/email/descadastros",
                         r.headers["location"], "/configuracoes/email/servidores/novo"):
                 assert c.get(url).status_code == 200, url
+
+
+def test_mensagem_de_servicos_por_email_entra_na_fila_unica(salao):  # noqa: F811
+    """Salão/OS: canal e-mail sem SMTP próprio em Serviços usa a fila do módulo E-mail (com log e novas tentativas)."""
+    from mooduo.addons.mooduo_service import envio as EV
+    from mooduo.addons.mooduo_service import lembrete as LB
+    from mooduo.addons.mooduo_settings.models import set_values
+
+    env = salao
+    ag = _horario(env, telefone=None, email="cliente@exemplo.com")
+    n = LB.preparar_mensagem(env, ag, "lembrete")
+    assert n.canal == "email" and EV.canais_ligados(env) == set()
+    set_values(env, {"servicos.envio_email": True, "servicos.url_publica": "https://erp.exemplo"})
+    assert "email" in EV.canais_ligados(env)
+    EV.enviar_pendentes(env)
+    assert env["svc.notificacao"].browse([n.id]).estado == "enviada"
+    msg = env["email.mensagem"].search(Filter.eq("origem_id", n.id), limit=1)
+    assert msg and msg.para == "cliente@exemplo.com" and msg.estado == "fila" and "https://erp.exemplo" in msg.corpo_texto
+    EM.processar_fila(env, smtp_cls=SMTPFalso)
+    assert env["email.mensagem"].browse([msg.id]).estado == "enviado"

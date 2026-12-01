@@ -69,7 +69,7 @@ CONFIG.update({
         select=True, stages=[("rascunho", "Rascunho"), ("fila", "Na fila"), ("enviado", "Enviado"), ("erro", "Erro")],
         bulk_buttons=[("Reenviar", MENSAGENS + "/reenviar")],
         empty_text="Os e-mails que o sistema envia (agenda, cobrança, nota fiscal, recibo, orçamento, avisos) aparecem "
-                   "aqui, com a situação de cada um.")},
+                   "aqui, com a situação de cada um."), "active_field": None},
     "email.modelo": _admin_cfg(
         MODELOS, "Modelos de e-mail", "modelo de e-mail", "modelos de e-mail", "Cadastrar modelo",
         antes_lista=_garantir_modelos,

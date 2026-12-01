@@ -47,7 +47,7 @@ def _hook_senha(model, vals: dict, rec) -> dict:
     prov = vals.get("provedor")
     if prov in PADROES_PROVEDOR and not vals.get("host") and not (rec and rec._records and rec._records[0].get("host")):
         host, porta, seg = PADROES_PROVEDOR[prov]
-        vals.setdefault("host", host)
+        vals["host"] = host
         vals["porta"] = vals.get("porta") or porta
         vals.setdefault("seguranca", seg)
     for campo in ("host", "usuario", "remetente_email", "responder_para"):
@@ -76,16 +76,16 @@ class Servidor(Model):
     senha = fields.Char("Senha", store=False, help="Fica guardada cifrada e nunca aparece na tela. "
                         "Em branco ao salvar: mantém a senha atual. No Gmail use uma senha de app.")
     senha_remover = fields.Boolean("Apagar a senha guardada", store=False)
-    senha_enc = fields.Char(readonly=True)
+    senha_enc = fields.Char()
     remetente_email = fields.Char("E-mail do remetente", required=True, help="Ex.: contato@minhaempresa.com.br")
     remetente_nome = fields.Char("Nome do remetente", help="Ex.: Salão da Ana")
     responder_para = fields.Char("Responder para", help="Para onde vão as respostas do cliente (se diferente do remetente).")
     limite_por_minuto = fields.Integer("Limite por minuto", default=30,
                                        help="Quantos e-mails esta empresa envia por minuto (os provedores limitam).")
     ativo = fields.Boolean("Ativo", default=True)
-    ultimo_teste_em = fields.Datetime("Último teste", readonly=True)
-    ultimo_teste = fields.Char("Resultado do último teste", readonly=True)
-    tem_senha = fields.Boolean("Senha guardada", readonly=True)
+    ultimo_teste_em = fields.Datetime("Último teste")
+    ultimo_teste = fields.Char("Resultado do último teste")
+    tem_senha = fields.Boolean("Senha guardada")
 
 
 Servidor._vals_hooks.append(_hook_senha)
@@ -106,7 +106,7 @@ class Modelo(Model):
     corpo_html = fields.Text("Mensagem (HTML)", help="Variáveis entre {{ }}. Ex.: Olá {{ cliente }}!")
     corpo_texto = fields.Text("Mensagem (texto simples)", help="Em branco: o sistema gera a partir do HTML.")
     marketing = fields.Boolean("É marketing (leva o link de descadastro)")
-    variaveis = fields.Char("Variáveis disponíveis", readonly=True)
+    variaveis = fields.Char("Variáveis disponíveis")
     ativo = fields.Boolean("Ativo", default=True)
 
 
@@ -119,7 +119,7 @@ class Mensagem(Model):
 
     company_id = fields.Many2one("core.company", "Empresa", required=True)
     estado = fields.Selection(ESTADOS, "Situação", default="rascunho")
-    modelo_codigo = fields.Char("Modelo", readonly=True)
+    modelo_codigo = fields.Char("Modelo")
     categoria = fields.Selection(CATEGORIAS, "Tipo", default="aviso")
     marketing = fields.Boolean("Marketing")
     para = fields.Char("Para", required=True, help="Um ou mais e-mails separados por vírgula.")
@@ -129,17 +129,17 @@ class Mensagem(Model):
     assunto = fields.Char("Assunto", required=True)
     corpo_html = fields.Text("Mensagem (HTML)")
     corpo_texto = fields.Text("Mensagem (texto)")
-    origem_modelo = fields.Char("Origem", readonly=True)
-    origem_id = fields.UUID("Registro de origem", readonly=True)
-    tentativas = fields.Integer("Tentativas", readonly=True)
+    origem_modelo = fields.Char("Origem")
+    origem_id = fields.UUID("Registro de origem")
+    tentativas = fields.Integer("Tentativas")
     max_tentativas = fields.Integer("Máximo de tentativas", default=6)
-    proxima_tentativa = fields.Datetime("Próxima tentativa", readonly=True)
-    ultimo_erro = fields.Char("Último erro", readonly=True)
-    servidor_usado = fields.Char("Servidor usado", readonly=True)
-    message_id = fields.Char("Message-ID", readonly=True)
-    criado_em = fields.Datetime("Criado em", readonly=True, default=lambda _r: clock.now())
-    enviado_em = fields.Datetime("Enviado em", readonly=True)
-    usuario = fields.Char("Usuário", readonly=True)
+    proxima_tentativa = fields.Datetime("Próxima tentativa")
+    ultimo_erro = fields.Char("Último erro")
+    servidor_usado = fields.Char("Servidor usado")
+    message_id = fields.Char("Message-ID")
+    criado_em = fields.Datetime("Criado em", default=lambda _r: clock.now())
+    enviado_em = fields.Datetime("Enviado em")
+    usuario = fields.Char("Usuário")
     anexo_ids = fields.One2many("email.anexo", "mensagem_id", "Anexos")
     log_ids = fields.One2many("email.log", "mensagem_id", "Histórico")
 
@@ -185,5 +185,5 @@ class Descadastro(Model):
     origem = fields.Selection([("link", "Link no e-mail"), ("manual", "Cadastro manual"), ("cliente", "Pedido do cliente")],
                               "Origem", default="manual")
     motivo = fields.Char("Motivo")
-    criado_em = fields.Datetime("Quando", readonly=True, default=lambda _r: clock.now())
+    criado_em = fields.Datetime("Quando", default=lambda _r: clock.now())
     ativo = fields.Boolean("Ativo", default=True)

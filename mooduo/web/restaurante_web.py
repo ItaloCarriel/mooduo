@@ -571,13 +571,24 @@ def _publica(cid: uuid.UUID):
     return db.pooled_env(user_id=None, company_id=cid, company_ids=[cid])
 
 
+# Kanban "Meus pedidos" no tablet: cada etapa da cozinha cai numa coluna.
+COLUNAS_PEDIDO = (("Aguardando o garçom", ("Aguardando o garçom",)),
+                  ("Na cozinha", ("Enviado à cozinha", "Preparando")),
+                  ("Pronto ou entregue", ("Pronto", "Entregue")))
+
+
+def _colunas_pedidos(pedidos):
+    return [(titulo, [p for p in pedidos if p["situacao"] in etapas]) for titulo, etapas in COLUNAS_PEDIDO]
+
+
 def _pagina_mesa(request, cid, codigo, env, mesa, erro=None, aviso=None):
     from .app import render
 
     empresa = env["core.company"].browse([cid])
+    pedidos = SL.pedidos_da_mesa(env, mesa)
     return render(request, "restaurante_mesa_publica.html", None, empresa=empresa.nome_fantasia or empresa.razao_social,
                   mesa=mesa.nome, cid=cid, codigo=codigo, categorias=SL.cardapio_disponivel(env), cat_fotos=SL.fotos_das_categorias(env),
-                  pedidos=SL.pedidos_da_mesa(env, mesa), aceita=bool(SL._cfg(env, "pedido_pelo_cliente")), erro=erro,
+                  pedidos=pedidos, colunas=_colunas_pedidos(pedidos), aceita=bool(SL._cfg(env, "pedido_pelo_cliente")), erro=erro,
                   aviso=aviso)
 
 
@@ -730,7 +741,7 @@ async def terminal_lote(request: Request):
 
 
 _SW = """/* Terminal do restaurante: guarda a tela e os dados para abrir sem conexão. Só GET; os envios ficam na fila do aparelho. */
-const CACHE = 'mooduo-terminal-v3';
+const CACHE = 'mooduo-terminal-v4';
 const ARQUIVOS = ['/restaurante/terminal', '/restaurante/terminal/dados', '/static/restaurante.css', '/static/restaurante_terminal.js'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => Promise.all(ARQUIVOS.map((u) => c.add(u).catch(() => null)))).then(() => self.skipWaiting()));
@@ -952,6 +963,36 @@ def foto_publica(cid: uuid.UUID, codigo: str, iid: uuid.UUID, slot: str, t: int 
         if not item or not item.ativo:
             return Response(status_code=404)
         return _resposta_foto(MD.ler_foto(env, iid, slot, bool(t)))
+
+
+@router.post("/m/{cid}/{codigo}/pedir-lote")
+async def mesa_pedir_lote(request: Request, cid: uuid.UUID, codigo: str):
+    """Carrinho do cliente (tablet da mesa): envia os itens em ordem. Para no primeiro recusado e diz quantos já entraram."""
+    try:
+        corpo = await request.json()
+    except ValueError:
+        corpo = None
+    itens = corpo.get("itens") if isinstance(corpo, dict) else None
+    if not isinstance(itens, list) or not itens or len(itens) > 30:
+        return JSONResponse({"ok": False, "enviados": 0, "erro": "Monte o pedido antes de enviar (até 30 itens)."}, status_code=400)
+    enviados = 0
+    with _publica(cid) as env:
+        mesa = SL.mesa_por_codigo(env, codigo)
+        if not mesa:
+            return JSONResponse({"ok": False, "enviados": 0, "erro": "QR não encontrado. Peça ajuda ao garçom."}, status_code=404)
+        for linha in itens:
+            try:
+                SL.pedido_do_cliente(env, mesa, uuid.UUID(str(linha.get("item_id"))),
+                                     quantidade=str(linha.get("quantidade") or "1"),
+                                     modificadores=[uuid.UUID(str(m)) for m in (linha.get("mod") or [])],
+                                     observacao=str(linha.get("observacao") or ""))
+            except RestauranteErro as exc:
+                return JSONResponse({"ok": False, "enviados": enviados, "erro": str(exc)}, status_code=422)
+            except (ValueError, TypeError, AttributeError):
+                return JSONResponse({"ok": False, "enviados": enviados, "erro": "Um dos itens não é válido. Refaça o pedido."},
+                                    status_code=422)
+            enviados += 1
+    return JSONResponse({"ok": True, "enviados": enviados})
 
 
 @router.post("/m/{cid}/{codigo}/chamar", response_class=HTMLResponse)

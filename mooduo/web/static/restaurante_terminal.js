@@ -57,20 +57,42 @@
     el("tm-busca").focus();
   }
 
+  // kanban das mesas: uma coluna por situação (a busca de mesa filtra as colunas)
+  var COLUNAS_MESA = [["livre", "Livre"], ["consumindo", "Consumindo"], ["cliente", "Pedido do cliente"], ["chamado", "Chamando"]];
+  function situacaoDaMesa(m) {
+    return m.chamado ? "chamado" : m.esperando ? "cliente" : m.ocupada ? "consumindo" : "livre";
+  }
+  function textoDaMesa(m, situacao) {
+    if (situacao === "chamado") return "Chamando o garçom";
+    if (situacao === "cliente") return m.esperando + " pedido(s) do cliente";
+    if (situacao === "consumindo") return brl(m.total || 0);
+    return "Livre";
+  }
   function pintarMesas() {
     var box = el("tm-mesas");
     box.textContent = "";
     var d = estado.dados;
     if (!d || !d.mesas.length) { box.appendChild(nó("p", "o-muted", d ? "Nenhuma mesa cadastrada." : "Sem dados guardados: conecte uma vez para carregar.")); return; }
     var vis = mesasVisiveis();
-    if (!vis.length) box.appendChild(nó("p", "o-muted", "Nenhuma mesa com esse nome."));
-    vis.forEach(function (m) {
-      var b = nó("button", "o-btn tm-mesa " + (estado.mesaId === m.id ? "o-btn-primary" : "o-btn-secondary"), m.nome + (m.ocupada ? " •" : ""));
-      b.type = "button";
-      b.setAttribute("aria-pressed", estado.mesaId === m.id ? "true" : "false");
-      b.addEventListener("click", function () { escolherMesa(m.id); });
-      box.appendChild(b);
+    COLUNAS_MESA.forEach(function (c) {
+      var da = vis.filter(function (m) { return situacaoDaMesa(m) === c[0]; });
+      var col = nó("section", "tm-coluna tm-coluna-" + c[0]);
+      var titulo = nó("h4", "tm-coluna-titulo", c[1]);
+      titulo.appendChild(nó("span", "tm-coluna-n", String(da.length)));
+      col.appendChild(titulo);
+      da.forEach(function (m) {
+        var b = nó("button", "tm-mesa tm-mesa-" + c[0] + (estado.mesaId === m.id ? " tm-mesa-escolhida" : ""), "");
+        b.type = "button";
+        b.setAttribute("aria-pressed", estado.mesaId === m.id ? "true" : "false");
+        b.appendChild(nó("span", "tm-mesa-nome", m.nome));
+        b.appendChild(nó("span", "tm-mesa-valor", textoDaMesa(m, c[0])));
+        b.addEventListener("click", function () { escolherMesa(m.id); });
+        col.appendChild(b);
+      });
+      if (!da.length) col.appendChild(nó("p", "tm-vazia", "—"));
+      box.appendChild(col);
     });
+    if (!vis.length) box.appendChild(nó("p", "o-muted", "Nenhuma mesa com esse nome."));
   }
 
   function pintarCardapio() {

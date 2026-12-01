@@ -2072,6 +2072,12 @@ def test_telas_dos_papeis_fotos_cliente_e_chamado_pela_web():
             r2 = cli.post(f"/m/{cid}/{codigo}/chamar", data={"motivo": "garcom"}, follow_redirects=True)
             assert "já foi chamado" in r2.text                                                   # um chamado por minuto
             assert cli.post(f"/m/{cid}/errado/chamar").status_code == 404
+            # carrinho do tablet: código errado não envia; lista vazia ou sem itens é recusada antes de tocar na comanda
+            assert cli.post(f"/m/{cid}/codigo-errado/pedir-lote", json={"itens": [{"item_id": str(iid)}]}).status_code == 404
+            assert cli.post(f"/m/{cid}/{codigo}/pedir-lote", json={"itens": []}).status_code == 400
+            assert cli.post(f"/m/{cid}/{codigo}/pedir-lote", data="lixo").status_code == 400
+            for trecho in ("Meus pedidos", "cl-tabs", "restaurante_cliente.js?v=21"):
+                assert trecho in pub.text, trecho
         painel = c.get("/restaurante/painel")
         assert painel.status_code == 200 and f"PP{suf}" in painel.text and "pediu a conta" in painel.text and "Atendido" in painel.text
         assert f"PP{suf}" in c.get("/restaurante/mapa").text and "Pediu a conta" in c.get("/restaurante/mapa").text
@@ -2094,7 +2100,7 @@ def test_telas_dos_papeis_fotos_cliente_e_chamado_pela_web():
         c.post(f"/restaurante/itens/{iid}/fotos/imagem/remover")
         assert c.get(f"/restaurante/foto/{iid}/imagem").status_code == 404
         sw = c.get("/restaurante/terminal-sw.js").text
-        assert "/restaurante/foto/" in sw and "mooduo-terminal-v3" in sw                           # as fotos abrem sem rede
+        assert "/restaurante/foto/" in sw and "mooduo-terminal-v4" in sw                           # as fotos abrem sem rede
         css = c.get("/static/restaurante.css").text
         for regra in ("@media (max-width: 640px)", "@media (min-width: 1600px)", "env(safe-area-inset-bottom)", ".cl-rodape", ".pn-grade",
                       "orientation: landscape", "prefers-reduced-motion"):

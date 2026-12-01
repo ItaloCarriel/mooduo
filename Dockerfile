@@ -19,9 +19,12 @@ COPY requirements.txt requirements-dev.txt ./
 ARG MOODUO_INSTALL_DEV=0
 RUN if [ "$MOODUO_INSTALL_DEV" = "1" ]; then pip install -r requirements-dev.txt; else pip install -r requirements.txt; fi
 
-COPY . .
+# Usuário antes da cópia do código: o --chown do COPY já deixa os arquivos com o dono certo,
+# sem um chown -R sobre a pasta inteira (que travava o build no Docker Desktop do Windows).
+RUN useradd --create-home --uid 1000 mooduo
+COPY --chown=mooduo:mooduo . .
 # /app/data: chave gerada e o que mais o nó guardar entre restarts (volume mooduo_data no compose)
-RUN useradd --create-home --uid 1000 mooduo && mkdir -p /app/data && chown -R mooduo:mooduo /app
+RUN mkdir -p /app/data && chown mooduo:mooduo /app/data
 USER mooduo
 
 EXPOSE 8080

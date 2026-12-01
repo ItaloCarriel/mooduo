@@ -1819,6 +1819,75 @@ def test_etiquetas_e_receita_do_prato(make_env):
         assert R.receita_do_item(env["rest.item"].create({"nome": "So foto", "preco": "1", "tem_foto_preparo": True}))["foto"] is True
 
 
+def test_tabela_nutricional_do_prato_e_opcional_e_gravada(make_env):
+    with make_env("A") as env:
+        vazio = env["rest.item"].create({"nome": "Sem tabela", "preco": "10"})
+        assert not vazio.proteinas and not vazio.sodio          # em branco = não informado
+        p = env["rest.item"].create({
+            "nome": "Frango grelhado", "preco": "35", "porcao": "200 g", "calorias": 330, "carboidratos": 4.5,
+            "acucares_totais": 0.8, "proteinas": 42.3, "gorduras_totais": 14.0, "gorduras_saturadas": 3.2,
+            "fibras": 1.1, "sodio": 380})
+        p = env["rest.item"].browse(p.id)
+        q = {k: float(getattr(p, k)) for k in ("proteinas", "gorduras_totais", "gorduras_saturadas", "carboidratos", "acucares_totais", "fibras")}
+        assert q == {"proteinas": 42.3, "gorduras_totais": 14.0, "gorduras_saturadas": 3.2, "carboidratos": 4.5,
+                     "acucares_totais": 0.8, "fibras": 1.1} and p.sodio == 380
+
+
+def test_pizza_preco_por_tamanho_e_meio_a_meio(make_env):
+    from decimal import Decimal
+
+    from mooduo.addons.mooduo_pos_restaurant import pizza as PZ
+    from mooduo.addons.mooduo_pos_restaurant import salao as SL
+
+    with make_env("A") as env:
+        def sabor(nome, preco, regra="maior", meio=True):
+            it = env["rest.item"].create({"nome": nome, "preco": preco, "pizza": True, "meio_a_meio": meio, "regra_meio": regra})
+            env["rest.item_tamanho"].create({"item_id": it.id, "nome": "Individual", "preco": "55"})
+            env["rest.item_tamanho"].create({"item_id": it.id, "nome": "Grande", "preco": str(preco)})
+            return env["rest.item"].browse([it.id])
+
+        calabresa = sabor("Calabresa", "97")
+        diavola = sabor("Diavola", "105")
+        media = sabor("Quatro queijos", "80", regra="media")
+        sem_meio = sabor("Sem meio", "90", meio=False)
+        # um sabor, no tamanho pedido
+        assert PZ.preco_pizza([calabresa], "Grande") == Decimal("97")
+        assert PZ.preco_pizza([calabresa], "Individual") == Decimal("55")
+        # meio a meio com a regra do sabor mais caro (o principal é o primeiro escolhido)
+        assert PZ.preco_pizza([calabresa, diavola], "Grande") == Decimal("105")
+        # meio a meio pela média, arredondada em centavos
+        assert PZ.preco_pizza([media, calabresa], "Grande") == Decimal("88.50")
+        assert PZ.preco_pizza([calabresa, diavola], "Individual") == Decimal("55")
+        # regras de erro
+        for escolhidos, tam, msg in [
+            ([calabresa], None, "Escolha o tamanho"),
+            ([calabresa, sem_meio], "Grande", "não aceita meio a meio"),
+            ([calabresa, diavola, media], "Grande", "no máximo 2"),
+            ([calabresa], "Média", "não tem o tamanho"),
+            ([], "Grande", "Escolha pelo menos um sabor"),
+        ]:
+            try:
+                PZ.preco_pizza(escolhidos, tam)
+            except Exception as e:
+                assert msg in str(e), (msg, str(e))
+            else:
+                raise AssertionError(f"deveria recusar: {msg}")
+        # sabor que não é pizza não entra na pizza
+        bebida = env["rest.item"].create({"nome": "Suco", "preco": "12", "pizza": False})
+        try:
+            PZ.preco_pizza([calabresa, bebida], "Grande")
+        except Exception as e:
+            assert "Só sabor de pizza" in str(e)
+        else:
+            raise AssertionError("deveria recusar sabor que não é pizza")
+        # o cardápio leva tamanhos e o aviso de meio a meio; item que não é pizza não leva nada disso
+        cardapio = {i["id"]: i for _cat, lista in SL.cardapio_disponivel(env) for i in lista}
+        c = cardapio[calabresa.id]
+        assert c["pizza"] is True and c["meio_a_meio"] is True
+        assert c["tamanhos"] == [{"nome": "Individual", "preco": 55.0}, {"nome": "Grande", "preco": 97.0}]
+        assert cardapio[bebida.id]["tamanhos"] == [] and cardapio[bebida.id]["pizza"] is False
+
+
 def test_cardapio_terminal_e_cozinha_levam_a_ficha_sem_carregar_imagem(make_env):
     from mooduo.addons.mooduo_pos_restaurant import salao as SL
     from mooduo.addons.mooduo_pos_restaurant import terminal as TM
@@ -2003,6 +2072,12 @@ def test_telas_dos_papeis_fotos_cliente_e_chamado_pela_web():
             r2 = cli.post(f"/m/{cid}/{codigo}/chamar", data={"motivo": "garcom"}, follow_redirects=True)
             assert "já foi chamado" in r2.text                                                   # um chamado por minuto
             assert cli.post(f"/m/{cid}/errado/chamar").status_code == 404
+            # carrinho do tablet: código errado não envia; lista vazia ou sem itens é recusada antes de tocar na comanda
+            assert cli.post(f"/m/{cid}/codigo-errado/pedir-lote", json={"itens": [{"item_id": str(iid)}]}).status_code == 404
+            assert cli.post(f"/m/{cid}/{codigo}/pedir-lote", json={"itens": []}).status_code == 400
+            assert cli.post(f"/m/{cid}/{codigo}/pedir-lote", data="lixo").status_code == 400
+            for trecho in ("Meus pedidos", "cl-tabs", "restaurante_cliente.js?v=21"):
+                assert trecho in pub.text, trecho
         painel = c.get("/restaurante/painel")
         assert painel.status_code == 200 and f"PP{suf}" in painel.text and "pediu a conta" in painel.text and "Atendido" in painel.text
         assert f"PP{suf}" in c.get("/restaurante/mapa").text and "Pediu a conta" in c.get("/restaurante/mapa").text
@@ -2025,7 +2100,7 @@ def test_telas_dos_papeis_fotos_cliente_e_chamado_pela_web():
         c.post(f"/restaurante/itens/{iid}/fotos/imagem/remover")
         assert c.get(f"/restaurante/foto/{iid}/imagem").status_code == 404
         sw = c.get("/restaurante/terminal-sw.js").text
-        assert "/restaurante/foto/" in sw and "mooduo-terminal-v3" in sw                           # as fotos abrem sem rede
+        assert "/restaurante/foto/" in sw and "mooduo-terminal-v4" in sw                           # as fotos abrem sem rede
         css = c.get("/static/restaurante.css").text
         for regra in ("@media (max-width: 640px)", "@media (min-width: 1600px)", "env(safe-area-inset-bottom)", ".cl-rodape", ".pn-grade",
                       "orientation: landscape", "prefers-reduced-motion"):

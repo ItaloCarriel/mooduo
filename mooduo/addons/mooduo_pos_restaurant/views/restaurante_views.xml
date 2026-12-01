@@ -99,6 +99,19 @@
                 <field name="tempo_preparo"/>
               </group>
             </group>
+            <group name="fi_nut" string="Tabela nutricional (por porção)">
+              <group name="fi_nut_a">
+                <field name="carboidratos"/>
+                <field name="acucares_totais"/>
+                <field name="proteinas"/>
+              </group>
+              <group name="fi_nut_b">
+                <field name="gorduras_totais"/>
+                <field name="gorduras_saturadas"/>
+                <field name="fibras"/>
+                <field name="sodio"/>
+              </group>
+            </group>
           </page>
           <page name="preparo_pg" string="Preparo (cozinha)">
             <group name="pr" string="Passo a passo" class="o-span">
@@ -106,6 +119,22 @@
               <field name="preparo"/>
               <field name="preparo_montagem"/>
             </group>
+          </page>
+          <page name="pizza_pg" string="Pizza">
+            <group name="pz">
+              <group name="pz_a" string="Sabor de pizza">
+                <field name="pizza"/>
+                <field name="meio_a_meio" invisible="not pizza"/>
+                <field name="regra_meio" invisible="not pizza"/>
+              </group>
+            </group>
+            <field name="tamanho_ids" invisible="not pizza" row_modal="1">
+              <list>
+                <field name="sequencia"/>
+                <field name="nome"/>
+                <field name="preco"/>
+              </list>
+            </field>
           </page>
           <page name="alergenos" string="Alérgenos e dieta">
             <group name="al">

@@ -1260,6 +1260,11 @@ async def form_create(request: Request, model: str):
             vals = {k: v for k, v in vals.items() if not (v is None and k not in ("shared",))}
             rec = env[model].create(vals)
             label, rid = rec.display_name, rec.id
+            one = cfg_do_ramo(env, cfg, model)["one"]          # no pet shop: "Pet Rex salvo", não "Ativo do cliente"
+            if model == "core.parceiro":                       # cadastro só de fornecedor não é "Cliente … salvo"
+                row = rec._records[0]
+                if row.get("eh_fornecedor") and not row.get("eh_cliente"):
+                    one = "fornecedor"
     except Exception as exc:  # noqa: BLE001
         msg = friendly_error(exc)
         xml_id, _tipo, action = _pessoa_tela(request, model)
@@ -1274,7 +1279,7 @@ async def form_create(request: Request, model: str):
         return _resposta_embed(rid, label)
     if model == "core.company" and _aviso_modulos(request, f"{cfg['one'].capitalize()} {label} salvo."):
         return RedirectResponse(f"{cfg['base']}/{rid}{_tab_qs(form)}", status_code=303)
-    toast(request, "success", f"{cfg['one'].capitalize()} {label} salvo.")
+    toast(request, "success", f"{one.capitalize()} {label} salvo.")
     return RedirectResponse(f"{cfg['base']}/{rid}{_tab_qs(form)}", status_code=303)
 
 
@@ -1343,6 +1348,7 @@ async def form_save(request: Request, model: str, rid: uuid.UUID):
             if changed:
                 rec.write(changed)
             label = rec.display_name
+            one = cfg_do_ramo(env, cfg, model)["one"]
     except Exception as exc:  # noqa: BLE001
         msg = friendly_error(exc)
         with env_of(ctx) as env:
@@ -1360,7 +1366,7 @@ async def form_save(request: Request, model: str, rid: uuid.UUID):
         return _resposta_embed(rid, label)
     if model == "core.company" and changed and _aviso_modulos(request, f"{label} salvo."):
         return RedirectResponse(f"{cfg['base']}/{rid}{_tab_qs(form)}", status_code=303)
-    toast(request, "success", f"{label} salvo." if changed else f"Nada mudou: o {cfg['one']} já estava assim.")
+    toast(request, "success", f"{label} salvo." if changed else f"Nada mudou: o {one} já estava assim.")
     return RedirectResponse(f"{cfg['base']}/{rid}{_tab_qs(form)}", status_code=303)
 
 

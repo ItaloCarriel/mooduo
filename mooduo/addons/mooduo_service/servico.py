@@ -152,6 +152,11 @@ PRESET_EXECUCAO = {"oficina": (True, True, False, False), "assistencia": (False,
                    "petshop": (False, False, False, False)}
 
 
+# Ramos de atendimento com agenda e comanda, sem veículo, equipamento nem ativo (cabelo, unhas, barba): o formulário não pede
+# defeito nem veículo e os textos falam em "atendimento".
+RAMOS_ATENDIMENTO = ("salao", "barbearia")
+
+
 # Ramo → funções que criam os tipos do ramo (cada módulo de segmento registra o seu, sem o Serviços conhecer o módulo).
 GARANTIDORES_RAMO: dict[str, list] = {}
 
@@ -581,6 +586,8 @@ def preparar_ordem(model, vals, rec):
     tipo = tipo_da_os(env, vals, rec)
     if tipo and not rec and "atende" not in vals:          # o tipo define o que a OS atende
         vals["atende"] = "ativo" if (tipo.tipo_ativo_id or vals.get("ativo_id")) else "nenhum"
+    elif not rec and "atende" not in vals and ramo(env) in RAMOS_ATENDIMENTO:
+        vals["atende"] = "ativo" if vals.get("ativo_id") else "nenhum"   # salão sem serviço escolhido: não cai no "veículo" da oficina
     if not rec and not vals.get("nome"):
         vals["nome"] = _proximo(env, "svc.ordem", "OS", hoje, codigo="svc.ordem", empresa=vals.get("company_id"))
     if not vals.get("data_entrada") and not (rec and rec.data_entrada):
@@ -637,7 +644,9 @@ def preparar_ordem(model, vals, rec):
     if not rec and not parceiro_id:
         raise OsErro("Informe o cliente.")
     if not rec and not (vals.get("defeito") or "").strip():
-        raise OsErro("Informe o defeito reclamado.")
+        if ramo(env) not in RAMOS_ATENDIMENTO:
+            raise OsErro("Informe o defeito reclamado.")
+        vals["defeito"] = (tipo.nome if tipo else None) or "Atendimento"      # salão e barbearia: a observação é opcional
     if parceiro_id and ("parceiro_id" in vals or not rec):
         pessoa = env["core.parceiro"].browse([parceiro_id])
         _conferir_cliente(env, pessoa)

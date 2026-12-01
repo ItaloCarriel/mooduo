@@ -10,7 +10,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from ..addons.mooduo_service.servico import (
-    OsErro, abrir_checklist, aviso, cancelar, destinos, enviar, estornar, lancar_comissao, mudar_situacao, pedir_aprovacao, periodo, reabrir, receber,
+    RAMOS_ATENDIMENTO, OsErro, abrir_checklist, aviso, cancelar, destinos, enviar, estornar, lancar_comissao, mudar_situacao, pedir_aprovacao, periodo, reabrir, receber,
     termos_do_ramo,
 )
 from ..views import ramo_do_env
@@ -212,7 +212,7 @@ _PET_BOTOES = (
 
 def _textos_dos_botoes(botoes: list[dict], ramo: str) -> list[dict]:
     """No pet shop: 'Enviar OS' → 'Enviar atendimento', 'Receber esta OS?' → 'Receber este atendimento?', etc."""
-    if ramo != "petshop":
+    if ramo not in ("petshop", *RAMOS_ATENDIMENTO):
         return botoes
     out = []
     for b in botoes:
@@ -223,7 +223,7 @@ def _textos_dos_botoes(botoes: list[dict], ramo: str) -> list[dict]:
             t = nb[k]
             for de, para in _PET_BOTOES:
                 t = t.replace(de, para)
-            nb[k] = termos_do_ramo(t, "petshop")
+            nb[k] = termos_do_ramo(t, ramo)
         out.append(nb)
     return out
 
@@ -445,10 +445,11 @@ def os_credito(request: Request, rid: uuid.UUID):
         if not rec:
             toast(request, "error", "OS não encontrada nesta empresa.")
             return RedirectResponse("/servicos", status_code=303)
-        pet = ramo_do_env(env) == "petshop"
+        ramo_atual = ramo_do_env(env)
+        pet = ramo_atual in ("petshop", *RAMOS_ATENDIMENTO)          # "atendimento", não "OS"
         corpo = (
             f"<div class='page'><h2>Crédito · {html.escape(rec.nome or '')}</h2>"
-            f"<p><strong>{'Tutor' if pet else 'Cliente'}</strong> {html.escape(rec.cliente_nome or '')}</p>"
+            f"<p><strong>{'Tutor' if ramo_atual == 'petshop' else 'Cliente'}</strong> {html.escape(rec.cliente_nome or '')}</p>"
             f"<p><strong>Limite</strong> {_brl(rec.credito_limite)}"
             f" <span class='r-muted'>· Restante {_brl(rec.credito_restante)}</span></p>"
             f"<p><strong>Situação</strong> {html.escape(rec.situacao_credito or '—')}</p>"
@@ -474,8 +475,8 @@ def _consulta(env, request):
     return list(env["svc.ordem"].search(dom, order="data_entrada desc, nome", limit=500))
 
 
-def _tabela(recs, pet: bool = False) -> str:
-    """Tabela das listas gerais. No pet shop: pet no lugar de equipamento, sem placa."""
+def _tabela(recs, pet: bool = False, ramo: str = "") -> str:
+    """Tabela das listas gerais. No pet shop: pet no lugar de equipamento, sem placa. No salão: sem equipamento nem placa."""
     from .app import fmt_dt
 
     linhas = []
@@ -484,13 +485,16 @@ def _tabela(recs, pet: bool = False) -> str:
             "<tr>"
             f"<td>{html.escape(r.nome or '')}</td>"
             f"<td>{html.escape(r.cliente_nome or '')}</td>"
-            f"<td>{html.escape(r.equipamento or '')}</td>"
+            + ("" if ramo in RAMOS_ATENDIMENTO else f"<td>{html.escape(r.equipamento or '')}</td>")
             + ("" if pet else f"<td>{html.escape(r.placa or '')}</td>") +
             f"<td>{html.escape(fmt_dt(r.data_entrada) if r.data_entrada else '')}</td>"
             f"<td class='num'>{_brl(r.total)}</td>"
             "</tr>")
     if not linhas:
         return "<p>Nenhum atendimento neste filtro.</p>" if pet else "<p>Nenhuma OS neste filtro.</p>"
+    if ramo in RAMOS_ATENDIMENTO:
+        return ("<table class='r-grid'><thead><tr><th>Atendimento</th><th>Cliente</th>"
+                "<th>Entrada</th><th class='num'>Total</th></tr></thead><tbody>" + "".join(linhas) + "</tbody></table>")
     if pet:
         return ("<table class='r-grid'><thead><tr><th>Atendimento</th><th>Tutor</th><th>Pet</th>"
                 "<th>Entrada</th><th class='num'>Total</th></tr></thead><tbody>" + "".join(linhas) + "</tbody></table>")
@@ -511,12 +515,13 @@ def os_lista(request: Request, modo: str):
             _toast(request, "error", "As listas gerais são do atendente ou do gerente.")
             return RedirectResponse("/servicos", status_code=303)
         recs = _consulta(env, request)
-        pet = ramo_do_env(env) == "petshop"
+        ramo_atual = ramo_do_env(env)
+        pet = ramo_atual in ("petshop", *RAMOS_ATENDIMENTO)          # "atendimento", não "OS"
         if pet:
             titulos["funcionario"] = "Lista por profissional"
         sem_prof = "Sem profissional" if pet else "Sem funcionário"
         if modo == "simples":
-            corpo = f"<div class='page'><h2>{titulos[modo]}</h2>{_tabela(recs, pet)}</div>"
+            corpo = f"<div class='page'><h2>{titulos[modo]}</h2>{_tabela(recs, pet, ramo_atual)}</div>"
         else:
             grupos: dict[str, list] = {}
             for r in recs:
@@ -525,13 +530,43 @@ def os_lista(request: Request, modo: str):
                 elif modo == "funcionario":
                     chave = sem_prof
                 else:
-                    chave = r.cliente_nome or ("Sem tutor" if pet else "Sem cliente")
+                    chave = r.cliente_nome or ("Sem tutor" if ramo_atual == "petshop" else "Sem cliente")
                 grupos.setdefault(chave, []).append(r)
             blocos = []
             for chave, itens in grupos.items():
                 soma = sum((r.total or 0 for r in itens), Decimal("0"))
-                blocos.append(f"<h3>{html.escape(chave)} <span class='r-muted'>{_brl(soma)}</span></h3>{_tabela(itens, pet)}")
+                blocos.append(f"<h3>{html.escape(chave)} <span class='r-muted'>{_brl(soma)}</span></h3>{_tabela(itens, pet, ramo_atual)}")
             vazio = "<p>Nenhum atendimento neste filtro.</p>" if pet else "<p>Nenhuma OS neste filtro.</p>"
             corpo = f"<div class='page'><h2>{titulos[modo]}</h2>{''.join(blocos) or vazio}</div>"
         lay = layout_efetivo(env, env.company_id)
         return HTMLResponse(pagina(lay, corpo, titulos[modo]))
+
+
+def _ligar_ramo_atendimento() -> None:
+    """Salão e barbearia (Configurações › Serviços › Tipo de atendimento padrão): textos da tela, como no pet shop.
+
+    "Atendimento" no lugar de "ordem de serviço", "serviço" no lugar de "tipo de atendimento", "cadeira" no lugar de
+    "recurso". As telas (campos, colunas, filtros) vêm de ``mooduo_service/views/atendimento_ramo_views.xml``."""
+    from .records import RAMO_CFG
+
+    cfg = {
+        "svc.ordem": {"title": "Atendimentos", "one": "atendimento", "plural": "atendimentos", "female": False,
+                      "new_title": "Novo atendimento", "new_label": "Novo atendimento",
+                      "empty_title": "Nenhum atendimento ainda.",
+                      "empty_text": "Abra o atendimento da cliente (ou gere pela agenda), lance os serviços e os produtos e receba pela fatura de cliente.",
+                      "list_links": [("Lista simples", "/servicos/listas/simples"),
+                                     ("Lista agrupada", "/servicos/listas/cliente"),
+                                     ("Lista por profissional", "/servicos/listas/funcionario")]},
+        "svc.tipo": {"title": "Serviços", "one": "serviço", "plural": "serviços", "female": False,
+                     "new_title": "Novo serviço", "new_label": "Cadastrar serviço",
+                     "empty_text": "Cada serviço (corte, escova, coloração…) define a duração na agenda, o fluxo e a comissão."},
+        "svc.recurso": {"title": "Cadeiras e salas", "one": "cadeira ou sala", "plural": "cadeiras e salas", "female": True,
+                        "new_label": "Cadastrar cadeira ou sala",
+                        "empty_text": "Cadeira, lavatório, sala… cada uma vira uma coluna da agenda."},
+        "svc.papel": {"empty_text": "Escolha o papel de cada usuário: atendente, profissional (só os atendimentos dele) ou gerente."},
+    }
+    for ramo in RAMOS_ATENDIMENTO:
+        RAMO_CFG[ramo] = {modelo: dict(valores) for modelo, valores in cfg.items()}
+
+
+_ligar_ramo_atendimento()

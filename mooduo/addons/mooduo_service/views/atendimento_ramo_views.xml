@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Salão e barbearia: telas dos Serviços sem nada de oficina, pet ou veículo.
+
+     Cada visão abaixo é uma EXTENSÃO com <data ramo="salao,barbearia">: só vale para a empresa cujo ramo de serviços
+     (Configurações › Serviços › Tipo de atendimento padrão) é salão ou barbearia. Nas outras a tela segue como era.
+     Aqui o salão:
+       · troca os rótulos (Técnico → Profissional, Defeito → Observações do atendimento, Recurso → Cadeira…);
+       · tira veículo, equipamento, ativo, selo, nota de conserto, laudo e checklist de oficina da ficha;
+       · tira placa, série e equipamento da lista e da busca;
+       · tira o que é de ativo (pet, veículo) do cadastro dos serviços.
+     Prioridade 60: roda depois das visões do pet shop (30 a 50), que também ficam de fora destes ramos. -->
+<mooduo>
+
+  <!-- ───────────── Atendimento (OS): ficha ───────────── -->
+  <view id="mooduo_service.ordem_form_atendimento_ramo" model="svc.ordem" type="form" priority="60"
+        inherit="mooduo_service.ordem_form" name="Atendimento do salão: rótulos e abas">
+    <data ramo="salao,barbearia">
+      <xpath expr="/form" position="attributes"><attribute name="string">Atendimento</attribute></xpath>
+      <xpath expr="//field[@name='funcionario_id']" position="attributes">
+        <attribute name="string">Profissional</attribute>
+        <attribute name="dica">Quem faz o atendimento. A comissão dele vem do cadastro.</attribute>
+      </xpath>
+      <xpath expr="//field[@name='tipo']" position="attributes">
+        <attribute name="opcoes">garantia:</attribute>
+      </xpath>
+      <xpath expr="//field[@name='tipo_id']" position="attributes">
+        <attribute name="string">Serviço</attribute>
+        <attribute name="dica">Corte, escova, coloração… define a duração e o fluxo do atendimento.</attribute>
+      </xpath>
+      <xpath expr="//field[@name='defeito']" position="attributes">
+        <attribute name="string">Observações do atendimento</attribute>
+        <attribute name="dica">Opcional. Vazio: usa o nome do serviço.</attribute>
+      </xpath>
+      <xpath expr="//field[@name='previsao_entrega']" position="attributes">
+        <attribute name="string">Previsão de término</attribute>
+      </xpath>
+
+      <!-- veículo, equipamento, ativo, selo, nota de conserto e execução mecânica não existem no salão -->
+      <xpath expr="//page[@name='veiculo']" position="replace"/>
+      <xpath expr="//page[@name='equipamento']" position="replace"/>
+      <xpath expr="//page[@name='ativo']" position="replace"/>
+      <xpath expr="//page[@name='execucao']" position="replace"/>
+      <xpath expr="//group[@name='selo']" position="replace"/>
+      <xpath expr="//group[@name='nota']" position="replace"/>
+
+      <!-- serviços e produtos do atendimento -->
+      <xpath expr="//page[@name='orcamento']" position="attributes"><attribute name="string">Serviços e produtos</attribute></xpath>
+      <xpath expr="//field[@name='item_ids']/list/field[@name='tipo']" position="attributes">
+        <attribute name="opcoes">peca:Produto</attribute>
+      </xpath>
+      <xpath expr="//field[@name='item_ids']/list/field[@name='localizacao']" position="replace"/>
+      <xpath expr="//group[@name='produtos_servico']" position="attributes"><attribute name="string">Serviços e produtos</attribute></xpath>
+      <xpath expr="//field[@name='subtotal_peca']" position="attributes"><attribute name="string">Subtotal de produtos</attribute></xpath>
+      <xpath expr="//field[@name='desconto_peca']" position="attributes"><attribute name="string">Desconto de produtos (%)</attribute></xpath>
+      <xpath expr="//field[@name='total_peca']" position="attributes"><attribute name="string">Total de produtos</attribute></xpath>
+      <xpath expr="//field[@name='observacao_pecas']" position="attributes"><attribute name="string">Observação dos produtos</attribute></xpath>
+      <xpath expr="//field[@name='observacao']" position="attributes"><attribute name="string">Descrição dos serviços</attribute></xpath>
+
+      <xpath expr="//page[@name='tecnicos']" position="attributes"><attribute name="string">Profissionais</attribute></xpath>
+      <xpath expr="//page[@name='tecnicos']//field[@name='tecnico_id']" position="attributes"><attribute name="string">Profissional</attribute></xpath>
+    </data>
+  </view>
+
+  <!-- ───────────── Atendimentos: lista e busca ───────────── -->
+  <view id="mooduo_service.ordem_list_atendimento_ramo" model="svc.ordem" type="list" priority="60"
+        inherit="mooduo_service.ordem_list" name="Atendimentos do salão: colunas">
+    <data ramo="salao,barbearia">
+      <xpath expr="/list" position="attributes"><attribute name="string">Atendimentos</attribute></xpath>
+      <field name="equipamento" position="replace"/>
+      <field name="placa" position="replace"/>
+      <field name="funcionario_id" position="attributes"><attribute name="string">Profissional</attribute></field>
+    </data>
+  </view>
+
+  <view id="mooduo_service.ordem_search_atendimento_ramo" model="svc.ordem" type="search" priority="60"
+        inherit="mooduo_service.ordem_search" name="Atendimentos do salão: busca, filtros e agrupamentos">
+    <data ramo="salao,barbearia">
+      <xpath expr="/search" position="attributes"><attribute name="string">Cliente ou número do atendimento</attribute></xpath>
+      <field name="numero_serie" position="replace"/>
+      <field name="placa" position="replace"/>
+      <field name="equipamento" position="replace"/>
+      <field name="modelo" position="replace"/>
+      <filter name="garantia" position="replace"/>
+      <filter name="pecas" position="replace"/>
+      <filter name="servicos" position="replace"/>
+      <filter name="atrasadas" position="attributes"><attribute name="string">Atrasados</attribute></filter>
+      <filter name="entrega_hoje" position="attributes"><attribute name="string">Termina hoje</attribute></filter>
+      <filter name="group_funcionario" position="attributes"><attribute name="string">Profissional</attribute></filter>
+      <filter name="meus" position="attributes"><attribute name="string">Meus atendimentos</attribute></filter>
+    </data>
+  </view>
+
+  <!-- ───────────── Agenda ───────────── -->
+  <view id="mooduo_service.agendamento_form_atendimento_ramo" model="svc.agendamento" type="form" priority="60"
+        inherit="mooduo_service.agendamento_form" name="Agendamento do salão">
+    <data ramo="salao,barbearia">
+      <xpath expr="//field[@name='titulo']" position="attributes">
+        <attribute name="placeholder">Nasce da cliente e do serviço</attribute>
+        <attribute name="dica">Vazio: nasce do nome da cliente.</attribute>
+      </xpath>
+      <xpath expr="//field[@name='recurso_id']" position="attributes">
+        <attribute name="string">Cadeira ou sala</attribute>
+        <attribute name="dica">Duas marcações não ocupam a mesma cadeira ao mesmo tempo.</attribute>
+      </xpath>
+      <xpath expr="//field[@name='tecnico_id']" position="attributes">
+        <attribute name="string">Profissional</attribute>
+        <attribute name="dica">Um profissional não atende duas clientes ao mesmo tempo.</attribute>
+      </xpath>
+      <xpath expr="//field[@name='ativo_id']" position="replace"/>
+      <xpath expr="//field[@name='tipo_id']" position="attributes"><attribute name="string">Serviço</attribute></xpath>
+      <xpath expr="//field[@name='ordem_id']" position="attributes"><attribute name="string">Atendimento</attribute></xpath>
+    </data>
+  </view>
+  <view id="mooduo_service.agendamento_list_atendimento_ramo" model="svc.agendamento" type="list" priority="60"
+        inherit="mooduo_service.agendamento_list" name="Agendamentos do salão: colunas">
+    <data ramo="salao,barbearia">
+      <field name="recurso_id" position="attributes"><attribute name="string">Cadeira ou sala</attribute></field>
+      <field name="tecnico_id" position="attributes"><attribute name="string">Profissional</attribute></field>
+    </data>
+  </view>
+  <view id="mooduo_service.agendamento_search_atendimento_ramo" model="svc.agendamento" type="search" priority="60"
+        inherit="mooduo_service.agendamento_search" name="Agendamentos do salão: agrupamentos">
+    <data ramo="salao,barbearia">
+      <filter name="por_recurso" position="attributes"><attribute name="string">Cadeira ou sala</attribute></filter>
+      <filter name="por_tecnico" position="attributes"><attribute name="string">Profissional</attribute></filter>
+    </data>
+  </view>
+
+  <!-- ───────────── Serviços do salão (tipos de atendimento) ───────────── -->
+  <view id="mooduo_service.tipo_form_atendimento_ramo" model="svc.tipo" type="form" priority="60"
+        inherit="mooduo_service.tipo_form" name="Serviço do salão: sem ativo">
+    <data ramo="salao,barbearia">
+      <xpath expr="/form" position="attributes"><attribute name="string">Serviço</attribute></xpath>
+      <field name="nome" position="attributes"><attribute name="string">Serviço</attribute></field>
+      <field name="tipo_ativo_id" position="replace"/>
+      <field name="exige_ativo" position="replace"/>
+      <field name="usa_agenda" position="attributes"><attribute name="dica">Liga o serviço na agenda, com a duração abaixo.</attribute></field>
+      <field name="duracao_min" position="attributes"><attribute name="dica">Sugere o fim do agendamento.</attribute></field>
+      <field name="multi_tecnico" position="attributes"><attribute name="string">Vários profissionais por atendimento</attribute></field>
+      <field name="baixa_estoque" position="attributes"><attribute name="string">Baixa o estoque dos produtos usados</attribute></field>
+      <field name="usa_comissao" position="attributes"><attribute name="string">Comissão do profissional</attribute></field>
+    </data>
+  </view>
+  <view id="mooduo_service.tipo_list_atendimento_ramo" model="svc.tipo" type="list" priority="60"
+        inherit="mooduo_service.tipo_list" name="Serviços do salão: colunas">
+    <data ramo="salao,barbearia">
+      <xpath expr="/list" position="attributes"><attribute name="string">Serviços</attribute></xpath>
+      <field name="tipo_ativo_id" position="replace"/>
+      <field name="exige_ativo" position="replace"/>
+    </data>
+  </view>
+
+  <!-- ───────────── Acesso: profissional no lugar de técnico ───────────── -->
+  <view id="mooduo_service.papel_form_atendimento_ramo" model="svc.papel" type="form" priority="60"
+        inherit="mooduo_service.papel_form" name="Acesso do salão: profissional">
+    <data ramo="salao,barbearia">
+      <field name="papel" position="attributes"><attribute name="opcoes">tecnico:Profissional</attribute>
+        <attribute name="dica">Profissional vê e age só nos atendimentos dele. Gerente também cuida dos acessos.</attribute></field>
+      <field name="tecnico_id" position="attributes"><attribute name="string">Profissional</attribute>
+        <attribute name="dica">Obrigatório para o profissional: os atendimentos dele são os deste cadastro.</attribute></field>
+    </data>
+  </view>
+  <view id="mooduo_service.papel_list_atendimento_ramo" model="svc.papel" type="list" priority="60"
+        inherit="mooduo_service.papel_list" name="Acesso do salão: coluna profissional">
+    <data ramo="salao,barbearia">
+      <field name="tecnico_id" position="attributes"><attribute name="string">Profissional</attribute></field>
+    </data>
+  </view>
+
+</mooduo>

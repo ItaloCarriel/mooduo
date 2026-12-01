@@ -9,8 +9,9 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from ..addons.mooduo_service import agenda as AG
-from ..addons.mooduo_service.servico import OsErro
+from ..addons.mooduo_service.servico import OsErro, termos_do_ramo
 from ..orm import Filter
+from ..views import ramo_do_env
 from .records import CONFIG
 
 router = APIRouter()
@@ -145,8 +146,10 @@ def _acao(request: Request, rid: uuid.UUID, fn, ok: str, destino=None):
     env_of, friendly_error, load_context, _render, toast, _u = _web()
     ctx = load_context(request)
     volta = f"/servicos/agendamentos/{rid}"
+    ramo_atual = ""
     try:
         with env_of(ctx) as env:
+            ramo_atual = ramo_do_env(env)
             ag = env["svc.agendamento"].browse([rid])
             if not ag:
                 raise OsErro("Agendamento não encontrado nesta empresa.")
@@ -154,9 +157,9 @@ def _acao(request: Request, rid: uuid.UUID, fn, ok: str, destino=None):
             if destino and res:
                 volta = destino(res)
     except Exception as exc:  # noqa: BLE001
-        toast(request, "error", str(exc) if isinstance(exc, OsErro) else friendly_error(exc))
+        toast(request, "error", termos_do_ramo(str(exc) if isinstance(exc, OsErro) else friendly_error(exc), ramo_atual))
         return RedirectResponse(volta, status_code=303)
-    toast(request, "success", ok)
+    toast(request, "success", termos_do_ramo(ok, ramo_atual))      # salão: "Atendimento aberto…", não "OS aberta…"
     return RedirectResponse(volta, status_code=303)
 
 
@@ -189,6 +192,12 @@ def botoes(rec) -> list[dict]:
                     "confirm": "O horário fica livre. Dá para marcar outro depois.", "confirm_title": "Cancelar o agendamento?"})
     if rec.ordem_id:
         out.append({"url": f"/servicos/{rec.ordem_id}", "label": "Abrir OS", "method": "get"})
+    from ..addons.mooduo_service.servico import RAMOS_ATENDIMENTO
+
+    ramo_atual = ramo_do_env(rec.env)
+    if ramo_atual in RAMOS_ATENDIMENTO:                     # salão: "Gerar atendimento", não "Gerar OS"
+        for b in out:
+            b["label"] = termos_do_ramo(b["label"], ramo_atual)
     return out
 
 

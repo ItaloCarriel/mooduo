@@ -185,3 +185,49 @@ def recibo_pagina(request: Request, rid: uuid.UUID):
         toast(request, "error", str(exc))
         return RedirectResponse("/servicos", status_code=303)
     return render(request, "servicos_recibo.html", ctx, r=dados, os_id=rid)
+
+
+# ------------------------------------------------------------------ fechar o caixa do balcão
+@router.get("/servicos/caixa-balcao/fechar", response_class=HTMLResponse)
+def caixa_fechar_pagina(request: Request):
+    env_of, _fe, load_context, render, toast = _web()
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            _so_balcao(env)
+            t = BL.turno_para_fechar(env, ctx["user"]["id"])
+            dados = {"caixa": t["caixa"], "esperado": t["esperado"], "fundo": t["sessao"].fundo_troco or 0,
+                     "linhas": [{"forma_id": str(l["forma_id"]), "nome": l["nome"], "sistema": l["valor_sistema"]}
+                                for l in t["linhas"]]}
+    except Exception as exc:  # noqa: BLE001
+        toast(request, "error", str(exc))
+        return RedirectResponse("/servicos", status_code=303)
+    return render(request, "servicos_caixa_fechar.html", ctx, t=dados)
+
+
+@router.post("/servicos/caixa-balcao/fechar")
+async def caixa_fechar(request: Request):
+    form = await request.form()
+
+    def fechar(env, ctx):
+        contagens = {}
+        for k, v in form.multi_items():
+            if k.startswith("contado_") and str(v).strip():
+                contagens[uuid.UUID(k[len("contado_"):])] = _valor(v)
+        return BL.fechar_turno(env, ctx["user"]["id"], contagens)
+
+    def aviso(linhas):
+        dif = sum((l["diferenca"] for l in linhas), Decimal("0"))
+        return "Caixa fechado. " + ("Conferiu certinho." if dif == 0 else f"Diferença total: {_reais(dif)}.")
+
+    env_of, erro_amigavel, load_context, _render, toast = _web()
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            _so_balcao(env)
+            resultado = fechar(env, ctx)
+    except Exception as exc:  # noqa: BLE001
+        toast(request, "error", str(exc) if isinstance(exc, (OsErro, ValueError)) else erro_amigavel(exc))
+        return RedirectResponse("/servicos/caixa-balcao/fechar", status_code=303)
+    toast(request, "success", aviso(resultado))
+    return RedirectResponse("/servicos", status_code=303)

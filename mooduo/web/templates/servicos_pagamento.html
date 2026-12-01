@@ -16,6 +16,10 @@
     <div><span class="o-muted">Falta receber</span><strong class="{{ 'sal-ok' if st.lancada and st.saldo <= 0 else 'sal-falta' }}">{{ st.saldo|brl }}</strong></div>
   </section>
 
+  {% if caixa_nome %}
+  <p class="o-muted">Caixa aberto: {{ caixa_nome }} · <a href="/servicos/caixa-balcao/fechar">Fechar caixa</a></p>
+  {% endif %}
+
   {% if os.estado == 'cancelada' %}
   <p class="o-field-error">Comanda cancelada. Reabra a comanda para receber.</p>
   {% elif st.lancada and st.saldo <= 0 %}

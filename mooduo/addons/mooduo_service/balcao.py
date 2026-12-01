@@ -222,8 +222,30 @@ def recibo(env, ordem) -> dict:
         itens.append({"descricao": it.descricao or it.codigo or "—", "quantidade": it.quantidade,
                       "preco": _din(it.preco_unitario), "subtotal": _din(it.subtotal)})
     pro = env["core.parceiro"].browse([ordem.funcionario_id]) if ordem.funcionario_id else None
+    cli = env["core.parceiro"].browse([ordem.parceiro_id]) if ordem.parceiro_id else None
     st = situacao(env, ordem)
     return {"empresa": (empresa.nome_fantasia or empresa.razao_social) if empresa else "", "numero": ordem.nome or "",
-            "cliente": ordem.cliente_nome or "", "profissional": pro.display_name if pro else "",
+            "cliente": (cli.nome or "") if cli else "", "profissional": (pro.nome or "") if pro else "",
             "data": ordem.data_entrada, "itens": itens, "total": st["total"], "pago": st["pago"], "saldo": st["saldo"],
             "pagamentos": st["pagamentos"], "lancada": st["lancada"]}
+
+
+def turno_para_fechar(env, usuario_id) -> dict:
+    """O turno aberto do usuário e o que o sistema espera em cada forma (fundo de troco entra no dinheiro)."""
+    C = _caixa()
+    sessao = C.sessao_para_receber(env, usuario_id)
+    if not sessao:
+        raise OsErro("Você não tem caixa aberto para fechar.")
+    caixa = env["fin.caixa"].browse([sessao.caixa_id])
+    linhas = C.previa_fechamento(env, sessao.id)
+    return {"sessao": sessao, "caixa": caixa.nome if caixa else "", "linhas": linhas,
+            "esperado": sum((l["valor_sistema"] for l in linhas), ZERO)}
+
+
+def fechar_turno(env, usuario_id, contagens: dict) -> list[dict]:
+    """Fecha o turno conferindo cada forma (sistema x contado). Toda forma com valor no turno precisa ser contada."""
+    t = turno_para_fechar(env, usuario_id)
+    faltam = [l["nome"] for l in t["linhas"] if l["forma_id"] not in contagens]
+    if faltam:
+        raise OsErro("Informe o valor contado em: " + ", ".join(faltam) + ".")
+    return _caixa().fechar_sessao(env, t["sessao"].id, contagens, usuario_id)

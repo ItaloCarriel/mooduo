@@ -156,3 +156,35 @@ def test_botoes_do_horario_e_da_comanda_no_fluxo_curto(loja):
     botoes = SW._botao_pagamento(
         env["svc.ordem"].browse([ordem.id]), [{"url": f"/servicos/{ordem.id}/receber", "label": "Receber"}])
     assert [b["label"] for b in botoes] == ["Finalizar e cobrar"]
+
+
+def test_fechar_o_caixa_do_balcao_confere_forma_a_forma(loja):
+    env = loja
+    c = _cena(env)
+    ordem = AG.iniciar(env, c["ag"])
+    with pytest.raises(OsErro, match="não tem caixa aberto"):
+        BL.turno_para_fechar(env, c["rec"])
+    BL.abrir_caixa(env, c["rec"], 50)
+    din, pix = _forma(env, "dinheiro", "Dinheiro"), _forma(env, "pix", "PIX")
+    BL.receber_no_balcao(env, ordem.id, [(din.id, "40.00"), (pix.id, "60.00")], c["rec"], "z1")
+    t = BL.turno_para_fechar(env, c["rec"])
+    esperado = {l["nome"]: l["valor_sistema"] for l in t["linhas"]}
+    assert esperado == {"Dinheiro": D("90.00"), "PIX": D("60.00")} and t["esperado"] == D("150.00")   # 50 de fundo + 40
+    with pytest.raises(OsErro, match="Informe o valor contado em"):
+        BL.fechar_turno(env, c["rec"], {din.id: D("90.00")})
+    linhas = BL.fechar_turno(env, c["rec"], {din.id: D("85.00"), pix.id: D("60.00")})
+    assert {l["diferenca"] for l in linhas} == {D("-5.00"), D("0.00")}
+    with pytest.raises(OsErro, match="não tem caixa aberto"):                    # o turno fechou
+        BL.turno_para_fechar(env, c["rec"])
+    sessao = list(env["fin.sessao_caixa"].search(Filter.eq("aberta_por", c["rec"]), limit=5))[0]
+    assert sessao.estado == "fechada"
+
+
+def test_rotas_do_fluxo_do_balcao_estao_no_app():
+    import mooduo.web.app  # noqa: F401
+    from mooduo.web import salao_balcao_web as W
+
+    caminhos = {getattr(r, "path", "") for r in W.router.routes}
+    for p in ("/servicos/agendamentos/{rid}/iniciar", "/servicos/agendamentos/{rid}/finalizar",
+              "/servicos/{rid}/recibo", "/servicos/caixa-balcao/fechar"):
+        assert p in caminhos, p

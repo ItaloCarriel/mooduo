@@ -90,6 +90,16 @@ if "numero" not in Caixa._fields:
     Caixa._add_field("impressora_ids", fields.One2many(
         "pos.caixa_impressora", "caixa_id", "Impressoras", editable=True))
 
+# Emissão da NFC-e ao finalizar, por caixa. "empresa" segue Configurações › PDV › Emitir NFC-e ao finalizar a venda
+# (o padrão, e o valor dos caixas que já existiam); "sim" e "nao" valem só para este caixa. Em qualquer caso a empresa
+# precisa estar habilitada para NFC-e. Desligado, a venda fecha sem nota e o cupom mostra o botão Emitir NFC-e.
+EMITIR_NFCE = [("empresa", "Como na empresa"), ("sim", "Sim, emite sozinha"), ("nao", "Não, emitir pelo cupom")]
+if "emitir_nfce" not in Caixa._fields:
+    Caixa._add_field("emitir_nfce", fields.Selection(
+        EMITIR_NFCE, "Emitir NFC-e ao finalizar a venda", required=True, default="empresa",
+        help="Sim: a nota sai sozinha assim que a venda é paga. Não: a venda fecha sem nota e o operador emite pelo "
+             "botão Emitir NFC-e do cupom. Como na empresa: segue Configurações › PDV."))
+
 
 # ------------------------------------------------------------------ identificação do computador
 def novo_token() -> str:

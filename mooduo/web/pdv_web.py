@@ -358,7 +358,7 @@ def _dados_caixa(env, ctx, caixa_id: str) -> dict:
     dados["caixa"]["numero"], dados["caixa"]["serie"] = c.numero, c.serie_nfce
     from .pdv_nfce_web import emite_sozinha
 
-    dados["emite_nfce"] = emite_sozinha(env)
+    dados["emite_nfce"] = emite_sozinha(env, c.id)
     return dados
 
 
@@ -545,6 +545,9 @@ def cupom(request: Request, venda_id: str):
             from .pdv_nfce_web import dados_fiscais
 
             dados["nfce"] = dados_fiscais(env, venda)
+            from .pdv_nfce_web import escolha_do_caixa
+
+            dados["nfce_pelo_cupom"] = escolha_do_caixa(env, venda.caixa_id) == "nao"
         return render(request, "pdv_cupom.html", ctx, v=dados)
     except Exception as exc:  # noqa: BLE001
         toast(request, "error", erro(exc))

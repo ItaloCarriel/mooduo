@@ -550,6 +550,11 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
                     papel_servicos, _tec = papel_do_usuario(conn, ctx["user"]["id"], ctx["company_id"], ctx["user"]["is_admin"])
                 a["menus"] = menus_do_papel(a["menus"], papel_servicos)
         data["current_app"] = current_app(request.url.path, data["apps"])
+        if request.url.path.startswith("/servicos") and not data["current_app"]:
+            # lista/ficha do Serviços sem ?app=: o aplicativo do ramo da empresa (salão ou barbearia) continua aberto
+            _chave_ramo = {"salao": "salao", "barbearia": "barbearia"}.get(company_setting(ctx, "servicos.tipo_padrao"))
+            if _chave_ramo:
+                data["current_app"] = next((a for a in data["apps"] if a["key"] == _chave_ramo), None)
         # a fatura aberta a partir do pedido continua dentro do módulo de origem (Vendas/Compras), como no Odoo
         # e quem segue um link para um registro de outro módulo (produto, cliente…) também fica onde está: o link
         # leva ?app=<módulo atual>. O módulo de origem vale nas telas de registro; na lista ou no início ele solta.
@@ -1100,7 +1105,7 @@ APPS: list[dict] = [
                             ("Plano de Contas", "/financeiro/contas"),
                             ("Regras contábeis", "/financeiro/regras-contabeis")])]},
     {"key": "site", "name": "Site", "href": "/site", "module": "mooduo_website",
-     "prefixes": ("/site", "/s"), "menus": [("Meu site", "/site"), ("Mensagens", "/site/envios")]},
+     "prefixes": ("/site", "/s/"), "menus": [("Meu site", "/site"), ("Mensagens", "/site/envios")]},
     # Loja de roupas: ligada por empresa pelo ramo "Varejo › Loja de roupas" (mooduo_core/segmentos.py).
     {"key": "loja_roupas", "name": "Loja de roupas", "href": "/loja-roupas/modelos", "module": "mooduo_loja_roupas",
      "prefixes": ("/loja-roupas",), "menus": [("Modelos", "/loja-roupas/modelos"), ("Variações", "/loja-roupas/variacoes"),

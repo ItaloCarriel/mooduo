@@ -99,6 +99,7 @@ PRESETS_TIPO = (
 
 # Situações de cada tipo e para onde cada uma pode ir. Flag: aguarda (espera o cliente), aprova/recusa (resposta dele).
 PRESETS_FLUXO = {
+    "salao": (),                                           # ramo do salão: os tipos (cabelo, unhas…) vêm do mooduo_salao
     "oficina": (
         (("orcamento", "Orçamento", "#245c9a", ""), ("aguardando", "Aguardando aprovação", "#9a6b00", "aguarda"),
          ("aprovada", "Aprovada", "#0b6b57", "aprova"), ("execucao", "Em execução", "#245c9a", ""),
@@ -150,6 +151,10 @@ PRESET_EXECUCAO = {"oficina": (True, True, False, False), "assistencia": (False,
                    "petshop": (False, False, False, False)}
 
 
+# Ramo → funções que criam os tipos do ramo (cada módulo de segmento registra o seu, sem o Serviços conhecer o módulo).
+GARANTIDORES_RAMO: dict[str, list] = {}
+
+
 def ramo(env) -> str:
     """Ramo de serviços da empresa (configuração Tipo de atendimento): oficina, assistencia, petshop ou vazio."""
     try:
@@ -176,7 +181,7 @@ _PET_MASCULINO = {"fechada": "fechado", "cancelada": "cancelado", "aberta": "abe
 
 def termos_do_ramo(texto: str, ramo_atual: str) -> str:
     """No pet shop, "OS" vira "atendimento" nos textos que o sistema gera (o número "OS/2026/…" não muda)."""
-    if ramo_atual != "petshop" or not texto:
+    if ramo_atual not in ("petshop", "salao") or not texto:
         return texto
     import re
 
@@ -204,6 +209,7 @@ MENUS_FORA = {
     "assistencia": {"Veículos", "Modelos de veículo", "Marcas de veículo", "Fabricantes de veículo", "Agenda",
                     "Agendamentos", "Recursos da agenda"},
     "petshop": {"Veículos", "Modelos de veículo", "Marcas de veículo", "Fabricantes de veículo", "Equipamentos"},
+    "salao": {"Veículos", "Modelos de veículo", "Marcas de veículo", "Fabricantes de veículo", "Equipamentos"},
 }
 
 
@@ -256,6 +262,8 @@ def garantir_tipos(env) -> None:
     vazio = not env["svc.tipo"].search_count(Filter.TRUE) and not env["svc.ativo_tipo"].search_count(Filter.TRUE)
     if escolhido:
         _criar_preset(env, escolhido)                      # a escolha da empresa vale mesmo com outros cadastros
+        for garantir in GARANTIDORES_RAMO.get(escolhido, ()):
+            garantir(env)
     elif vazio:
         for codigo in PRESETS_FLUXO:
             _criar_preset(env, codigo)

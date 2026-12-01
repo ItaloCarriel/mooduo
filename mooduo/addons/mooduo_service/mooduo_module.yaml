@@ -43,4 +43,22 @@ multi_company:
   company_field: company_id
 sync:
   contract_version: 1
-  publish: []
+  # Publicado só pelas empresas de salão e barbearia (mooduo_service/sincronizacao.py); oficina e pet shop não publicam.
+  publish:
+    - svc.tipo.criado@v1
+    - svc.tipo.alterado@v1
+    - svc.situacao.criado@v1
+    - svc.situacao.alterado@v1
+    - svc.recurso.criado@v1
+    - svc.recurso.alterado@v1
+    - svc.agendamento.criado@v1
+    - svc.agendamento.alterado@v1
+    - svc.ordem.criado@v1
+    - svc.ordem.alterado@v1
+    # itens, checklist, técnicos, apontamentos e aprovações da OS e as transições da situação vão dentro do evento do pai
+  conflict_policy:
+    svc.tipo: cloud_wins_audited
+    svc.situacao: cloud_wins_audited
+    svc.recurso: cloud_wins_audited
+    svc.agendamento: local_wins
+    svc.ordem: local_wins

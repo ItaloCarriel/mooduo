@@ -73,15 +73,15 @@
     <section class="pr-bloco pr-agenda-bloco" aria-label="Agenda de hoje">
       <h3>Agenda de hoje <a href="/servicos/agenda?app={{ app_chave }}">abrir a agenda</a></h3>
       {% for p in d.agenda_hoje %}
-      <div class="pr-prof">
-        <h4>{{ p.profissional }} <small>{{ p.itens|length }}</small></h4>
+      <details class="pr-prof">
+        <summary><span class="pr-prof-nome">{{ p.profissional }}</span><small class="pr-prof-qtd">{{ p.itens|length }} {{ 'horário' if p.itens|length == 1 else 'horários' }}</small></summary>
         <ul class="pr-agenda">
           {% for i in p.itens %}
           <li class="pr-e-{{ i.estado }}"><a href="/servicos/agendamentos/{{ i.id }}?app={{ app_chave }}" title="{{ i.rotulo }} · {{ i.servico }}">
             <time>{{ i.hora }}</time><span>{{ i.cliente or 'Sem cliente' }}</span><small>{{ i.servico }}</small></a></li>
           {% endfor %}
         </ul>
-      </div>
+      </details>
       {% else %}<div class="pr-vazio-bloco"><svg viewBox="0 0 64 64" aria-hidden="true"><rect x="10" y="14" width="44" height="40" rx="8" fill="none" stroke="var(--mooduo-border-strong)" stroke-width="2"/><path d="M10 26h44M22 8v10M42 8v10" stroke="var(--mooduo-border-strong)" stroke-width="2" stroke-linecap="round"/><path d="M24 40l6 6 10-12" fill="none" stroke="var(--mooduo-primary)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><b>Nenhum agendamento para hoje</b><p>Marque o primeiro horário do dia e ele aparece aqui, por profissional.</p><a class="o-btn o-btn-primary" href="/servicos/agendamentos/novo?app={{ app_chave }}">Novo agendamento</a></div>{% endfor %}
     </section>
 

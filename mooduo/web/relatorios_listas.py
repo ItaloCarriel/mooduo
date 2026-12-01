@@ -345,6 +345,12 @@ def _svc_por_cliente(env, ids):
     return _tabela(["Tutor" if pet else "Cliente", "Atendimentos" if pet else "Ordens"], linhas, ["Total", len(recs)], {1}), len(recs)
 
 
+def _svc_comissao_profissional(env, ids):
+    from .relatorios_salao import comissao_por_profissional
+
+    return comissao_por_profissional(env, ids)
+
+
 # --------------------------------------------------------------------------- registro dos relatórios
 # modelo -> [(chave, rótulo, construtor(env, ids) -> (tabela_html, quantidade))]
 RELATORIOS: dict[str, list] = {
@@ -371,6 +377,7 @@ RELATORIOS: dict[str, list] = {
     "svc.ordem": [
         ("ordens", "Ordens de serviço", _svc_ordens),
         ("por_cliente", "Ordens por cliente", _svc_por_cliente),
+        ("comissao_profissional", "Comissão e faturamento por profissional", _svc_comissao_profissional),
     ],
 }
 

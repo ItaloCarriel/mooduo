@@ -88,6 +88,42 @@ def test_cor_ou_tamanho_fora_da_grade_e_barrado(make_env):
             L.gerar_variacoes(env, sem_tamanho.id)
 
 
+def _linha(env, modelo, tipo):
+    return next(g for g in env["loja.grade"].search(Filter.eq("modelo_id", modelo.id)) if g.tipo == tipo)
+
+
+def test_valor_repetido_na_grade_e_barrado_com_mensagem_clara(make_env):
+    """Log 441: o mesmo tamanho duas vezes caía no índice loja_grade_valor ("Esse registro já existe.")."""
+    with make_env("A") as env:
+        M = env["loja.modelo"]
+        with pytest.raises(ValueError, match=r"o tamanho P aparece mais de uma vez"):
+            M.create({"nome": "Camiseta Dup", "referencia": "CAM-T2",
+                      "grade_ids": [{"tipo": "tamanho", "valor": "P"}, {"tipo": "tamanho", "valor": "p "},
+                                    {"tipo": "cor", "valor": "Azul"}]})
+        assert not M.search(Filter.eq("referencia", "CAMT2"))           # nada gravado pela metade
+        # mesma chave do SKU: "Azul-marinho" e "azul marinho" são a mesma cor
+        with pytest.raises(ValueError, match=r"a cor Azul-marinho / azul marinho aparece mais de uma vez"):
+            M.create({"nome": "Camiseta Dup", "referencia": "CAM-T3",
+                      "grade_ids": [{"tipo": "cor", "valor": "Azul-marinho"}, {"tipo": "cor", "valor": "azul marinho"}]})
+        # o mesmo texto em tipos diferentes pode (ex.: tamanho U e cor U não colidem)
+        modelo = M.create({"nome": "Camiseta Ok", "referencia": "CAM-T4",
+                           "grade_ids": [{"tipo": "tamanho", "valor": "P"}, {"tipo": "cor", "valor": "P"}]})
+        # na alteração vale a grade como ficará: repetir uma linha existente é barrado...
+        with pytest.raises(ValueError, match=r"o tamanho P aparece mais de uma vez"):
+            modelo.write({"grade_ids": [{"tipo": "tamanho", "valor": "P"}]})
+        linha_p = _linha(env, modelo, "tamanho")
+        with pytest.raises(ValueError, match=r"o tamanho M aparece mais de uma vez"):
+            modelo.write({"grade_ids": [("create", {"tipo": "tamanho", "valor": "M"}),
+                                        ("update", str(linha_p.id), {"valor": "M"}),
+                                        ("create", {"tipo": "tamanho", "valor": "P"})]})
+        # ...mas trocar o valor (apagar P e incluir P de novo, ou P vira G e entra outro P) passa
+        modelo.write({"grade_ids": [("delete", str(linha_p.id)), ("create", {"tipo": "tamanho", "valor": "P"})]})
+        linha_p = _linha(env, modelo, "tamanho")
+        modelo.write({"grade_ids": [("update", str(linha_p.id), {"valor": "G"}), ("create", {"tipo": "tamanho", "valor": "P"})]})
+        assert sorted((g.tipo, g.valor) for g in env["loja.grade"].search(Filter.eq("modelo_id", modelo.id))) == [
+            ("cor", "P"), ("tamanho", "G"), ("tamanho", "P")]
+
+
 # --------------------------------------------------------------------------- SKU único
 def test_sku_ja_usado_na_empresa_ganha_sufixo_e_nunca_repete(make_env):
     with make_env("A") as env:

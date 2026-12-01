@@ -929,6 +929,36 @@ def _ligar_hook_parceiro() -> None:
 
 
 _ligar_hook_parceiro()
+
+
+def _atendimentos_do_cliente(rec) -> int:
+    """Quantos atendimentos (comandas ou OS) a pessoa já teve; o botão da ficha da cliente."""
+    if not rec.id or "svc.ordem" not in rec.env:
+        return 0
+    return rec.env["svc.ordem"].search_count(Filter.eq("parceiro_id", rec.id))
+
+
+def _campos_ficha_do_parceiro() -> None:
+    """Ficha da cliente do salão e da barbearia, no cadastro de pessoas: anamnese, alergias e preferências."""
+    from mooduo.orm import registry
+
+    try:
+        Parceiro = registry.get("core.parceiro")
+    except KeyError:
+        return
+    novos = {
+        "salao_anamnese": fields.Text("Anamnese", help="Histórico de saúde e do cabelo/pele: o que a cliente já contou."),
+        "salao_alergias": fields.Text("Alergias e cuidados", help="Alergias, sensibilidades e o que evitar."),
+        "salao_preferencias": fields.Text("Preferências", help="Como gosta de ser atendida, produtos e profissional."),
+        "atendimentos_qtd": fields.Integer("Atendimentos", readonly=True,
+                                           compute=lambda rec: _atendimentos_do_cliente(rec)),
+    }
+    for nome, fld in novos.items():
+        if nome not in Parceiro._fields:
+            Parceiro._add_field(nome, fld)
+
+
+_campos_ficha_do_parceiro()
 VeiculoKm._vals_hooks.append(_km_hook)
 
 _marcando = False

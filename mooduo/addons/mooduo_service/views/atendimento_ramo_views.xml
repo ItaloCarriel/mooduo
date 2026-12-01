@@ -180,6 +180,29 @@
     </data>
   </view>
 
+  <!-- ───────────── Cliente: ficha de atendimento ───────────── -->
+  <view id="mooduo_service.cliente_ficha_salao" model="core.parceiro" type="form" priority="61"
+        inherit="mooduo_clientes.pessoa_fisica_form" name="Cliente do salão: ficha de atendimento">
+    <data ramo="salao,barbearia">
+      <xpath expr="//div[@name='button_box']" position="inside">
+        <field name="atendimentos_qtd" widget="statinfo" string="Atendimentos" icon="trend" href="/clientes/{id}/ficha-salao"/>
+      </xpath>
+      <xpath expr="//page[@name='endereco']" position="before">
+        <page name="ficha_salao" string="Ficha de atendimento">
+          <group name="ficha_alergias" string="Alergias e cuidados" class="o-span">
+            <field name="salao_alergias" nolabel="1" placeholder="O que evitar: alergias, sensibilidades, restrições"/>
+          </group>
+          <group name="ficha_anamnese" string="Anamnese" class="o-span">
+            <field name="salao_anamnese" nolabel="1" placeholder="Histórico de saúde, do cabelo e da pele, química anterior"/>
+          </group>
+          <group name="ficha_pref" string="Preferências" class="o-span">
+            <field name="salao_preferencias" nolabel="1" placeholder="Como gosta de ser atendida, profissional, produtos"/>
+          </group>
+        </page>
+      </xpath>
+    </data>
+  </view>
+
   <!-- ───────────── Acesso: profissional no lugar de técnico ───────────── -->
   <view id="mooduo_service.papel_form_atendimento_ramo" model="svc.papel" type="form" priority="60"
         inherit="mooduo_service.papel_form" name="Acesso do salão: profissional">

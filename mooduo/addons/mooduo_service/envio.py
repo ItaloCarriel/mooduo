@@ -9,11 +9,8 @@ from __future__ import annotations
 import json
 import logging
 import re
-import smtplib
-import ssl
 import urllib.error
 import urllib.request
-from email.message import EmailMessage
 
 from mooduo import clock
 from mooduo.orm import Filter
@@ -42,8 +39,10 @@ def canais_ligados(env) -> set[str]:
     out = set()
     if _cfg(env, "envio_whatsapp", False) and _cfg(env, "wa_url") and _cfg(env, "wa_instancia") and _cfg(env, "wa_chave"):
         out.add("whatsapp")
-    if _cfg(env, "envio_email", False) and _cfg(env, "smtp_host") and _cfg(env, "smtp_remetente"):
-        out.add("email")
+    if _cfg(env, "envio_email", False):
+        c = _config_email(env)
+        if c.get("host") and c.get("remetente"):
+            out.add("email")
     return out
 
 
@@ -70,35 +69,57 @@ def enviar_whatsapp(url: str, instancia: str, chave: str, numero: str, texto: st
 
 
 def enviar_email(cfg: dict, destino: str, assunto: str, texto: str, *, smtp_cls=None) -> None:
+    """Envio direto (texto simples) pelo transporte único do módulo E-mail (``mooduo_email.transporte``).
+
+    Trava: sem ``MOODUO_EMAIL_ENVIO_REAL=1``, sai pelo servidor padrão da instalação (que em teste só captura),
+    nunca pelo SMTP configurado aqui.
+    """
+    from email.utils import parseaddr
+
+    from ..mooduo_email import transporte as T
+
     if "@" not in (destino or ""):
         raise EnvioErro("O cliente não tem e-mail.")
-    msg = EmailMessage()
-    msg["From"], msg["To"], msg["Subject"] = cfg["remetente"], destino, assunto or "Mensagem da sua OS"
-    msg.set_content(texto)
-    seg = (cfg.get("seguranca") or "starttls").lower()
+    nome, email = parseaddr(cfg.get("remetente") or "")
+    c = {"host": cfg.get("host"), "porta": int(cfg.get("porta") or 587), "seguranca": (cfg.get("seguranca") or "starttls"),
+         "verificar_tls": cfg.get("verificar_tls", True), "usuario": cfg.get("usuario"), "senha": cfg.get("senha"),
+         "remetente_email": email or cfg.get("remetente") or "", "remetente_nome": nome or None}
+    if smtp_cls is None and not T.envio_real():
+        padrao = T.config_padrao()
+        if not padrao:
+            raise EnvioErro("O envio real de e-mail está desligado nesta instalação e não há servidor de teste.")
+        c = {**padrao, "remetente_nome": c["remetente_nome"] or padrao.get("remetente_nome")}
+    msg = T.montar(c, para=[destino], assunto=assunto or "Mensagem da sua OS", texto=texto)
     try:
-        if seg == "ssl":
-            servidor = (smtp_cls or smtplib.SMTP_SSL)(cfg["host"], int(cfg["porta"]), timeout=20,
-                                                      context=ssl.create_default_context())
-        else:
-            servidor = (smtp_cls or smtplib.SMTP)(cfg["host"], int(cfg["porta"]), timeout=20)
-        with servidor as s:
-            if seg == "starttls":
-                s.starttls(context=ssl.create_default_context())
-            if cfg.get("usuario"):
-                s.login(cfg["usuario"], cfg.get("senha") or "")
-            s.send_message(msg)
-    except smtplib.SMTPAuthenticationError:
-        raise EnvioErro("O servidor de e-mail recusou o usuário ou a senha.") from None
-    except (smtplib.SMTPException, OSError) as exc:
-        raise EnvioErro(f"Falha ao enviar o e-mail: {exc}") from None
+        T.enviar(c, msg, [destino], smtp_cls=smtp_cls)
+    except T.TransporteErro as exc:
+        raise EnvioErro(str(exc)) from None
 
 
 # ------------------------------------------------------------------ fila
 def _config_email(env) -> dict:
-    return {"host": _cfg(env, "smtp_host"), "porta": _cfg(env, "smtp_porta", 587), "usuario": _cfg(env, "smtp_usuario"),
-            "senha": _cfg(env, "smtp_senha"), "remetente": _cfg(env, "smtp_remetente"),
-            "seguranca": _cfg(env, "smtp_seguranca", "starttls")}
+    """SMTP preenchido aqui (Configurações › Serviços, modo antigo) ou, em branco, o do módulo E-mail."""
+    if _cfg(env, "smtp_host"):
+        return {"host": _cfg(env, "smtp_host"), "porta": _cfg(env, "smtp_porta", 587),
+                "usuario": _cfg(env, "smtp_usuario"), "senha": _cfg(env, "smtp_senha"),
+                "remetente": _cfg(env, "smtp_remetente"), "seguranca": _cfg(env, "smtp_seguranca", "starttls")}
+    return _config_do_modulo_email(env)
+
+
+def _config_do_modulo_email(env) -> dict:
+    from email.utils import formataddr
+
+    try:
+        if "email.servidor" not in env:
+            return {}
+        from ..mooduo_email import servico as EM
+
+        c = EM.config_envio(env)
+    except Exception:  # noqa: BLE001 — sem servidor nenhum: o canal fica desligado
+        return {}
+    return {"host": c["host"], "porta": c["porta"], "usuario": c.get("usuario"), "senha": c.get("senha"),
+            "remetente": formataddr((c.get("remetente_nome") or "", c["remetente_email"])),
+            "seguranca": c.get("seguranca"), "verificar_tls": c.get("verificar_tls", True), "fila_email": True}
 
 
 def enviar_uma(env, n, base: str, *, abrir=urllib.request.urlopen, smtp_cls=None) -> bool:
@@ -113,6 +134,15 @@ def enviar_uma(env, n, base: str, *, abrir=urllib.request.urlopen, smtp_cls=None
         if n.canal == "whatsapp":
             enviar_whatsapp(_cfg(env, "wa_url"), _cfg(env, "wa_instancia"), _cfg(env, "wa_chave"), n.destino or "", texto,
                             abrir=abrir)
+        elif not _cfg(env, "smtp_host") and smtp_cls is None and "email.mensagem" in env:
+            # sem SMTP próprio aqui: entra na fila única de e-mail (novas tentativas e log em Configurações › E-mail)
+            from ..mooduo_email import servico as EM
+
+            try:
+                EM.enviar_email(env, n.destino or "", assunto=n.assunto or "Mensagem", texto=texto,
+                                origem=("svc.notificacao", n.id))
+            except EM.EmailErro as exc:
+                raise EnvioErro(str(exc)) from None
         else:
             enviar_email(_config_email(env), n.destino or "", n.assunto or "", texto, smtp_cls=smtp_cls)
     except EnvioErro as exc:

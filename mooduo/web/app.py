@@ -179,6 +179,13 @@ def _scheduler_loop(interval: int, stop: threading.Event) -> None:
                 tick_envio()
         except Exception:  # noqa: BLE001
             log.exception("envio das mensagens falhou")
+        try:                                   # e-mail: envia a fila vencida (com novas tentativas) de cada empresa
+            if _modulos_ativos is None or "mooduo_email" in _modulos_ativos:
+                from ..addons.mooduo_email.servico import tick_email
+
+                tick_email()
+        except Exception:  # noqa: BLE001
+            log.exception("fila de e-mail falhou")
         try:                                   # restaurante: busca os pedidos do iFood (a cada 30 s por empresa)
             if _modulos_ativos is None or "mooduo_pos_restaurant" in _modulos_ativos:
                 from ..addons.mooduo_pos_restaurant.ifood import tick_ifood
@@ -1121,6 +1128,11 @@ APPS: list[dict] = [
                                   ("Módulos por empresa", "/configuracoes/modulos-empresa")]),
          ("Pagamentos", [("Formas de pagamento", "/configuracoes/formas-pagamento"),
                          ("Condições de pagamento", "/configuracoes/condicoes-pagamento")]),
+         ("E-mail", [("Painel de e-mail", "/configuracoes/email"),
+                     ("Servidor de e-mail", "/configuracoes/email/servidores"),
+                     ("E-mails enviados", "/configuracoes/email/mensagens"),
+                     ("Modelos de e-mail", "/configuracoes/email/modelos"),
+                     ("Descadastros (LGPD)", "/configuracoes/email/descadastros")]),
          ("Técnico", [("Sequências", "/configuracoes/sequencias"),
                       ("Layout de documentos", "/configuracoes/layout"),
                       ("Modelos", "/configuracoes/tecnico/modelos"),
@@ -1135,7 +1147,7 @@ APPS: list[dict] = [
                       ("Logs de erro", "/configuracoes/tecnico/logs")])]},
 ]
 # Menus que só administradores veem (as telas também recusam quem não é).
-ADMIN_MENUS = {"Usuários e Empresas"}
+ADMIN_MENUS = {"Usuários e Empresas", "E-mail"}
 # Módulos técnicos: só quem o administrador marcou como desenvolvedor.
 DEV_MENUS = {"Técnico"}
 MODULE_APP = {a["module"]: a["key"] for a in APPS if not a.get("href")}
@@ -1904,6 +1916,7 @@ from .logs_web import router as _logs_router  # noqa: E402
 from .modulos_empresa_web import router as _modulos_empresa_router  # noqa: E402
 from .devmenu_web import router as _devmenu_router  # noqa: E402
 from .busca_web import router as _busca_router  # noqa: E402
+from .email_web import router as _email_router  # noqa: E402
 
 app.include_router(_clientes_router)
 app.include_router(_grupos_router)
@@ -1928,6 +1941,7 @@ app.include_router(_logs_router)
 app.include_router(_modulos_empresa_router)
 app.include_router(_devmenu_router)
 app.include_router(_busca_router)
+app.include_router(_email_router)
 app.include_router(_pdv_router)
 
 

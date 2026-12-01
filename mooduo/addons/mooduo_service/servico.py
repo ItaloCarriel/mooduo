@@ -876,6 +876,30 @@ def _tipo_da_ordem(env, ordem):
     return env["svc.tipo"].browse([ordem.tipo_id]) if getattr(ordem, "tipo_id", None) else None
 
 
+def item_padrao_do_servico(env, ordem) -> None:
+    """Salão e barbearia: abre a comanda com a linha do serviço escolhido, no preço e na comissão do cadastro do serviço.
+    Se a comanda já veio com itens (a tela mandou), não mexe."""
+    if ramo(env) not in RAMOS_ATENDIMENTO or not ordem.tipo_id:
+        return
+    ordem = env["svc.ordem"].browse([ordem.id])
+    if ordem.item_ids:
+        return
+    tipo = env["svc.tipo"].browse([ordem.tipo_id])
+    if not tipo or not tipo.preco or tipo.preco <= 0:
+        return
+    garantir_servico_padrao(env)
+    prod = env["core.produto"].search(Filter.eq("sku", "SERVICOS"), limit=1) if "core.produto" in env else None
+    vals = {"ordem_id": ordem.id, "tipo": "servico", "descricao": tipo.nome, "quantidade": 1, "preco_unitario": tipo.preco}
+    if prod:
+        vals["produto_id"] = prod.id
+    if tipo.usa_comissao and tipo.comissao_percentual and tipo.comissao_percentual > 0:
+        vals["comissao_percentual"] = tipo.comissao_percentual
+    from .acesso import comissao_do_sistema
+
+    with comissao_do_sistema(env):
+        env["svc.item"].create(vals)
+
+
 def lancar_comissao(env, ordem):
     """Copia a comissão do funcionário: venda na peça, serviço na mão de obra."""
     from .acesso import comissao_do_sistema

@@ -163,6 +163,23 @@ def test_formulario_salva_modelo_e_gera_variacoes(make_env, conn, companies, lim
         assert all(v.estoque_minimo == D("3") and v.saldo == D("0") for v in variacoes)
 
 
+def test_formulario_com_tamanho_repetido_mostra_qual_valor_repete(make_env, conn, companies, limpar):
+    """Log 441: o formulário mostrava só "Esse registro já existe." (índice loja_grade_valor)."""
+    ref = limpar + "D"
+    with _segmento(conn, companies, "vestuario"), _cliente() as c:
+        r = c.post("/loja-roupas/modelos", data={
+            "nome": "Camiseta Dup", "referencia": ref,
+            "grade_ids.0.tipo": "tamanho", "grade_ids.0.valor": "P",
+            "grade_ids.1.tipo": "tamanho", "grade_ids.1.valor": "P",
+            "grade_ids.2.tipo": "cor", "grade_ids.2.valor": "Azul",
+        }, follow_redirects=False)
+        assert r.status_code != 303
+        assert "o tamanho P aparece mais de uma vez" in r.text
+        assert "Esse registro já existe" not in r.text
+    with make_env(_chave_do_admin(conn, companies)) as env:
+        assert not env["loja.modelo"].search(Filter.eq("referencia", ref))
+
+
 def test_variacao_nao_se_cria_pela_tela(conn, companies):
     with _segmento(conn, companies, "vestuario"), _cliente() as c:
         r = c.get("/loja-roupas/variacoes/novo", follow_redirects=False)

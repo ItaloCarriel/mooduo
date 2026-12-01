@@ -8,7 +8,7 @@
     <button class="o-btn o-btn-primary" type="button" data-imprimir-cupom>Imprimir</button>
     {% if v.nfce and v.nfce.doc_id %}<a class="o-btn o-btn-secondary" href="/fiscal/{{ v.nfce.doc_id }}/danfe" target="_blank" rel="noopener" data-spa="off">DANFE NFC-e (PDF)</a>{% endif %}
     {% if v.estado == 'paga' and v.nfce and v.nfce.estado in ('nenhuma', 'rejeitada') %}
-    <form method="post" action="/pdv/venda/{{ v.venda_id }}/emitir-nfce" style="display:inline">
+    <form method="post" action="/pdv/venda/{{ v.venda_id }}/emitir-nfce" style="display:inline" data-emitindo="Autorizando a NFC-e… Aguardando a resposta da SEFAZ.">
       <button class="o-btn o-btn-secondary" type="submit">{{ 'Tentar emitir a NFC-e de novo' if v.nfce.estado == 'rejeitada' else 'Emitir NFC-e' }}</button>
     </form>
     {% endif %}
@@ -19,7 +19,13 @@
   </div>
 </div>
 {% if v.nfce and v.nfce.estado == 'rejeitada' %}
-<p class="o-strong o-no-print" style="margin:8px 16px">NFC-e não emitida: {{ v.nfce.motivo }} A venda continua paga.</p>
+<p class="o-alert o-alert-danger o-strong o-no-print" role="alert" data-nfce-resultado="rejeitada" style="margin:8px 16px">NFC-e não emitida: {{ v.nfce.motivo }} A venda continua paga.</p>
+{% elif v.nfce and v.nfce.estado == 'autorizada' %}
+<p class="o-alert o-alert-info o-strong o-no-print" role="status" data-nfce-resultado="autorizada" style="margin:8px 16px">NFC-e nº {{ v.nfce.numero }} autorizada pela SEFAZ{% if v.nfce.homologacao %} (homologação, sem valor fiscal){% endif %}.</p>
+{% elif v.nfce and v.nfce.estado == 'contingencia' %}
+<p class="o-alert o-alert-warning o-strong o-no-print" role="status" data-nfce-resultado="contingencia" style="margin:8px 16px">NFC-e nº {{ v.nfce.numero }} emitida em contingência. Será autorizada quando a SEFAZ voltar.</p>
+{% elif v.nfce and v.nfce.estado == 'pendente' %}
+<p class="o-alert o-alert-warning o-strong o-no-print" role="status" data-nfce-resultado="pendente" style="margin:8px 16px">NFC-e aguardando a resposta da SEFAZ. Recarregue esta tela em instantes.</p>
 {% endif %}
 
 <article class="o-cupom">

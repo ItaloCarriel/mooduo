@@ -320,7 +320,9 @@
       <filter name="group_entrada" string="Data de entrada" group_by="data_entrada"/>
       <filter name="group_situacao_data" string="Data da situação" group_by="data_situacao"/>
       <filter name="group_cliente" string="Cliente" group_by="parceiro_id"/>
+      <filter name="group_tipo_atendimento" string="Tipo de atendimento" group_by="tipo_id"/>
       <separator/>
+      <filter name="entrada_hoje" string="Entrada hoje" domain='[["data_entrada","=","$hoje"]]'/>
       <filter name="entrada_mes" string="Entrada este mês" domain='[["data_entrada",">=","$inicio_mes"]]'/>
       <separator/>
       <filter name="meus" string="Minhas OS" domain='[["funcionario_id","=","$meu_parceiro"]]'/>

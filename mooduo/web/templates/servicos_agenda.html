@@ -47,7 +47,7 @@
           {% endfor %}
         {% endfor %}
         {% for e in c.eventos %}
-        <a data-spa="off" class="ag-evento ag-est-{{ e.estado }}" href="/servicos/agendamentos/{{ e.id }}"
+        <a data-spa="off" class="ag-evento ag-est-{{ e.estado }}{{ ' ag-curto' if e.altura < 44 else '' }}" href="/servicos/agendamentos/{{ e.id }}"
            style="top: {{ e.top }}px; height: {{ e.altura }}px; left: calc({{ e.faixa }} * 100% / {{ e.faixas }} + 2px); width: calc(100% / {{ e.faixas }} - 4px)"
            aria-label="{{ e.hora }} {{ e.cliente or e.titulo }}{% if e.servico %}, {{ e.servico }}{% endif %}{% if e.tecnico %}, {{ e.tecnico }}{% endif %}, {{ estados[e.estado] }}">
           <b>{{ e.hora }}</b> {{ e.cliente or e.titulo }}{% if e.tecnico %}<small>{{ e.tecnico }}</small>{% endif %}

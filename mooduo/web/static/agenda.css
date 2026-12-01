@@ -5,9 +5,10 @@
 .ag-modo { display: inline-flex; gap: 4px; margin-left: 8px; }
 .ag-periodo { margin: 0 0 8px; font-weight: 600; text-transform: capitalize; color: var(--mooduo-text); }
 
-.ag-quadro { display: flex; overflow-x: auto; border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md);
+.ag-quadro { display: flex; overflow: auto; height: calc(100vh - 230px); min-height: 360px; border: 1px solid var(--mooduo-border);
+  border-radius: var(--mooduo-radius-md); background: var(--mooduo-surface); }
+.ag-horas { flex: 0 0 52px; border-right: 1px solid var(--mooduo-border); position: sticky; left: 0; z-index: 4;
   background: var(--mooduo-surface); }
-.ag-horas { flex: 0 0 52px; border-right: 1px solid var(--mooduo-border); }
 .ag-hora { font-size: 11px; color: var(--mooduo-text-muted); text-align: right; padding: 2px 6px 0 0; box-sizing: border-box;
   border-top: 1px solid var(--mooduo-border); }
 .ag-coluna { flex: 1 1 0; min-width: 140px; border-right: 1px solid var(--mooduo-border); }
@@ -44,3 +45,8 @@
 .ag-evento:hover, .ag-evento:focus-visible { overflow: visible; z-index: 25; box-shadow: var(--mooduo-shadow-md); }
 .ag-evento:hover .ag-pop, .ag-evento:focus-visible .ag-pop { display: block; }
 @media (prefers-reduced-motion: reduce) { .ag-evento { transition: none; } }
+
+/* Agendamento curto (menos de ~44px): texto inteiro numa linha, cortado com reticências se faltar espaço. */
+.ag-curto { padding-top: 1px; padding-bottom: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
+.ag-curto b, .ag-curto small { display: inline; }
+.ag-curto small::before { content: " · "; }

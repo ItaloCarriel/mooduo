@@ -9,7 +9,7 @@
 {% set os_url = '/servicos?app=' ~ app_chave ~ '&f=fechada&f=' ~ ('entrada_mes' if mes else 'entrada_hoje') ~ meus %}
 {% set quando = 'neste mês' if mes else 'hoje' %}
 {% macro card(titulo, valor, sub, href, tom='') -%}
-<a class="pr-card {{ tom }}" href="{{ href }}"><span>{{ titulo }}</span><b>{{ valor }}</b><small>{{ sub }}</small></a>
+<a data-spa="off" class="pr-card {{ tom }}" href="{{ href }}"><span>{{ titulo }}</span><b>{{ valor }}</b><small>{{ sub }}</small></a>
 {%- endmacro %}
 {% block content %}
 <div class="o-control-panel">
@@ -17,7 +17,7 @@
   <div class="o-cp-center">
     <nav class="pr-periodo" aria-label="Período">
       {% for chave, nome in (('hoje', 'Hoje'), ('mes', 'Este mês')) %}
-      <a class="o-btn {{ 'o-btn-primary' if chave == d.periodo else 'o-btn-secondary' }}" href="/{{ app_chave }}?periodo={{ chave }}">{{ nome }}</a>
+      <a data-spa="off" class="o-btn {{ 'o-btn-primary' if chave == d.periodo else 'o-btn-secondary' }}" href="/{{ app_chave }}?periodo={{ chave }}">{{ nome }}</a>
       {% endfor %}
     </nav>
   </div>
@@ -42,10 +42,10 @@
   <div class="pr-grade">
     {% if d.financeiro %}
     <section class="pr-bloco" aria-label="Faturamento dos últimos 7 dias">
-      <h3>Faturamento dos últimos 7 dias <a href="/servicos?app={{ app_chave }}&f=fechada">ver atendimentos</a></h3>
+      <h3>Faturamento dos últimos 7 dias <a data-spa="off" href="/servicos?app={{ app_chave }}&f=fechada">ver atendimentos</a></h3>
       <div class="pr-colunas">
         {% for s in d.financeiro.serie %}
-        <a class="pr-col {{ 'pr-hoje' if loop.last else '' }}" href="/servicos?app={{ app_chave }}&f=fechada" title="{{ s.dia.strftime('%d/%m') }}: {{ s.valor|brl }}">
+        <a data-spa="off" class="pr-col {{ 'pr-hoje' if loop.last else '' }}" href="/servicos?app={{ app_chave }}&f=fechada" title="{{ s.dia.strftime('%d/%m') }}: {{ s.valor|brl }}">
           <b>{{ s.valor|brl_curto if s.valor else '' }}</b><i style="height: {{ s.pct }}%"></i><span>{{ s.rotulo }}</span></a>
         {% endfor %}
       </div>
@@ -53,9 +53,9 @@
     {% endif %}
 
     <section class="pr-bloco" aria-label="Serviços mais realizados">
-      <h3>Serviços mais realizados <a href="{{ os_url }}&g=group_tipo_atendimento">ver por serviço</a></h3>
+      <h3>Serviços mais realizados <a data-spa="off" href="{{ os_url }}&g=group_tipo_atendimento">ver por serviço</a></h3>
       {% for s in d.servicos %}
-      <a class="pr-barra" href="{{ os_url }}&g=group_tipo_atendimento" title="{{ s.nome }}">
+      <a data-spa="off" class="pr-barra" href="{{ os_url }}&g=group_tipo_atendimento" title="{{ s.nome }}">
         <span>{{ s.nome }}</span><i style="width: {{ s.pct }}%"></i>
         <b>{{ s.qtd }}×{% if s.valor is not none %} · {{ s.valor|brl }}{% endif %}</b></a>
       {% else %}{{ vz.vazio('Nenhum atendimento fechado ' ~ quando ~ '.', compacto=True) }}{% endfor %}
@@ -63,33 +63,33 @@
 
     {% if d.comissao is not none %}
     <section class="pr-bloco" aria-label="Comissão por profissional">
-      <h3>{{ 'Minha comissão' if d.tecnico else 'Comissão por ' ~ rotulos.profissional|lower }} <a href="{{ os_url }}&g=group_funcionario">ver atendimentos</a></h3>
+      <h3>{{ 'Minha comissão' if d.tecnico else 'Comissão por ' ~ rotulos.profissional|lower }} <a data-spa="off" href="{{ os_url }}&g=group_funcionario">ver atendimentos</a></h3>
       {% for c in d.comissao %}
-      <a class="pr-barra" href="{{ os_url }}&g=group_funcionario"><span>{{ c.nome }}</span><i style="width: {{ c.pct }}%"></i><b>{{ c.valor|brl }}</b></a>
+      <a data-spa="off" class="pr-barra" href="{{ os_url }}&g=group_funcionario"><span>{{ c.nome }}</span><i style="width: {{ c.pct }}%"></i><b>{{ c.valor|brl }}</b></a>
       {% else %}{{ vz.vazio('Nenhuma comissão ' ~ quando ~ '.', compacto=True) }}{% endfor %}
     </section>
     {% endif %}
 
     <section class="pr-bloco pr-agenda-bloco" aria-label="Agenda de hoje">
-      <h3>Agenda de hoje <a href="/servicos/agenda?app={{ app_chave }}">abrir a agenda</a></h3>
+      <h3>Agenda de hoje <a data-spa="off" href="/servicos/agenda?app={{ app_chave }}">abrir a agenda</a></h3>
       {% for p in d.agenda_hoje %}
       <details class="pr-prof">
         <summary><span class="pr-prof-nome">{{ p.profissional }}</span><small class="pr-prof-qtd">{{ p.itens|length }} {{ 'horário' if p.itens|length == 1 else 'horários' }}</small></summary>
         <ul class="pr-agenda">
           {% for i in p.itens %}
-          <li class="pr-e-{{ i.estado }}"><a href="/servicos/agendamentos/{{ i.id }}?app={{ app_chave }}" title="{{ i.rotulo }} · {{ i.servico }}">
+          <li class="pr-e-{{ i.estado }}"><a data-spa="off" href="/servicos/agendamentos/{{ i.id }}?app={{ app_chave }}" title="{{ i.rotulo }} · {{ i.servico }}">
             <time>{{ i.hora }}</time><span>{{ i.cliente or 'Sem cliente' }}</span><small>{{ i.servico }}</small></a></li>
           {% endfor %}
         </ul>
       </details>
-      {% else %}<div class="pr-vazio-bloco"><svg viewBox="0 0 64 64" aria-hidden="true"><rect x="10" y="14" width="44" height="40" rx="8" fill="none" stroke="var(--mooduo-border-strong)" stroke-width="2"/><path d="M10 26h44M22 8v10M42 8v10" stroke="var(--mooduo-border-strong)" stroke-width="2" stroke-linecap="round"/><path d="M24 40l6 6 10-12" fill="none" stroke="var(--mooduo-primary)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><b>Nenhum agendamento para hoje</b><p>Marque o primeiro horário do dia e ele aparece aqui, por profissional.</p><a class="o-btn o-btn-primary" href="/servicos/agendamentos/novo?app={{ app_chave }}">Novo agendamento</a></div>{% endfor %}
+      {% else %}<div class="pr-vazio-bloco"><svg viewBox="0 0 64 64" aria-hidden="true"><rect x="10" y="14" width="44" height="40" rx="8" fill="none" stroke="var(--mooduo-border-strong)" stroke-width="2"/><path d="M10 26h44M22 8v10M42 8v10" stroke="var(--mooduo-border-strong)" stroke-width="2" stroke-linecap="round"/><path d="M24 40l6 6 10-12" fill="none" stroke="var(--mooduo-primary)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><b>Nenhum agendamento para hoje</b><p>Marque o primeiro horário do dia e ele aparece aqui, por profissional.</p><a data-spa="off" class="o-btn o-btn-primary" href="/servicos/agendamentos/novo?app={{ app_chave }}">Novo agendamento</a></div>{% endfor %}
     </section>
 
     <section class="pr-bloco" aria-label="Próximos clientes">
-      <h3>Próximos clientes <a href="{{ ag_url }}&f=agendado">ver agendados</a></h3>
+      <h3>Próximos clientes <a data-spa="off" href="{{ ag_url }}&f=agendado">ver agendados</a></h3>
       <ul class="pr-lista">
         {% for p in d.proximos %}
-        <li><a href="/servicos/agendamentos/{{ p.id }}?app={{ app_chave }}">
+        <li><a data-spa="off" href="/servicos/agendamentos/{{ p.id }}?app={{ app_chave }}">
           <time>{{ p.quando.strftime('%d/%m %H:%M') }}</time>
           <span>{{ p.cliente or 'Sem cliente' }} <small>· {{ p.servico }}</small></span>
           <small>{{ p.profissional }}</small></a></li>

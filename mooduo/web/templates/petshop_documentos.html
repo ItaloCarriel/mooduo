@@ -18,8 +18,8 @@
         <td>{{ d.tutor or '—' }}</td>
         <td>{{ d.pet or '—' }}</td>
         <td><span class="o-badge o-badge-{{ 'ok' if d.estado == 'assinado' else ('muted' if d.estado == 'cancelado' else 'warn') }}">{{ 'Assinado' if d.estado == 'assinado' else ('Cancelado' if d.estado == 'cancelado' else 'Aguardando assinatura') }}</span></td>
-        <td class="mono">{{ d.criado.strftime('%d/%m/%Y') if d.criado else '—' }}</td>
-        <td class="mono">{{ d.assinado.strftime('%d/%m/%Y %H:%M') if d.assinado else '—' }}</td>
+        <td class="mono">{{ (d.criado|dt)[:10] if d.criado else '—' }}</td>
+        <td class="mono">{{ d.assinado|dt if d.assinado else '—' }}</td>
       </tr>
     {% else %}
       {{ vz.linha(6, 'Nenhum documento emitido.') }}

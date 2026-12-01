@@ -11,7 +11,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 from mooduo import clock
-from mooduo.orm import Filter, Model, fields
+from mooduo.orm import Filter, Model, computed, fields
 from mooduo.orm.registry import post_write_hooks
 
 from ..mooduo_service import models as _servico  # noqa: F401  (a OS precisa estar registrada)
@@ -74,6 +74,16 @@ class Venda(_Empresa):
     situacao = fields.Char("Situação", readonly=True, compute=lambda rec: _situacao(rec),
                            depends=("sessoes", "uso_ids", "validade_ate"))
 
+    @computed("pacote_id", "ativo_id")
+    def _compute_display_name(self):
+        """O nome do pacote e o pet ("Pacote 4 banhos — Rex"), não o id do pacote."""
+        for r in self:
+            row = r._records[0]
+            pacote = r.env["petshop.pacote"].browse([row["pacote_id"]]) if row.get("pacote_id") else None
+            pet = r.env["svc.ativo"].browse([row["ativo_id"]]) if row.get("ativo_id") else None
+            nome = (pacote.nome if pacote else "") or "Pacote"
+            r.display_name = f"{nome} — {pet.nome}" if pet and pet.nome else nome
+
 
 class Uso(_Empresa):
     """Uma sessão descontada, por OS fechada. A OS é única: nunca desconta duas vezes."""
@@ -86,6 +96,14 @@ class Uso(_Empresa):
     venda_id = fields.Many2one("petshop.pacote_venda", "Pacote vendido", required=True, check_company=True)
     ordem_id = fields.Many2one("svc.ordem", "Ordem de serviço", required=True, check_company=True)
     usado_em = fields.Date("Usado em")
+
+    @computed("ordem_id")
+    def _compute_display_name(self):
+        """A OS que usou a sessão (OS/2026/00001), não o id dela."""
+        for r in self:
+            row = r._records[0]
+            ordem = r.env["svc.ordem"].browse([row["ordem_id"]]) if row.get("ordem_id") else None
+            r.display_name = (ordem.nome if ordem else "") or "Sessão usada"
 
 
 def _linha(rec):
@@ -112,7 +130,7 @@ def _situacao(rec) -> str:
         return ""
     if _saldo(rec) <= 0:
         return "Esgotado"
-    if r.get("validade_ate") and r["validade_ate"] < clock.now().date():
+    if r.get("validade_ate") and r["validade_ate"] < clock.hoje(rec.env):
         return "Vencido"
     return "Ativo"
 
@@ -127,7 +145,7 @@ def _preparar_venda(model, vals, rec):
             raise ValueError("Pacote não encontrado.")
         vals.setdefault("sessoes", pacote.sessoes)
         vals.setdefault("preco", pacote.preco)
-        hoje = clock.now().date()
+        hoje = clock.hoje(model.env)
         vals.setdefault("vendido_em", hoje)
         vals.setdefault("validade_ate", hoje + timedelta(days=int(pacote.validade_dias or 90)))
     if int(vals.get("sessoes", 1) or 0) <= 0:
@@ -145,7 +163,7 @@ def _consumir_ao_fechar(records, action) -> None:
     if "estado" not in (getattr(records, "_touched", ()) or ()):
         return
     env = records.env
-    hoje = clock.now().date()
+    hoje = clock.hoje(env)
     for ordem in records:
         o = ordem._records[0]
         if o.get("estado") != "fechada" or not o.get("ativo_id"):
@@ -167,6 +185,6 @@ if _consumir_ao_fechar not in post_write_hooks:
 
 def pacotes_a_renovar(env, dias: int = 15) -> list:
     """Pacotes que acabam: sem saldo ou com 1 sessão, ou vencendo em até ``dias``. Base do aviso de renovação (Fase 3)."""
-    limite = clock.now().date() + timedelta(days=dias)
+    limite = clock.hoje(env) + timedelta(days=dias)
     vendas = env["petshop.pacote_venda"].search(Filter.TRUE, order="validade_ate", limit=2000)
     return [v for v in vendas if v.saldo <= 1 or v.validade_ate <= limite]

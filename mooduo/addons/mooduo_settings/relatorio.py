@@ -8,6 +8,7 @@ usa o da matriz.
 
 from __future__ import annotations
 
+from mooduo import clock
 import base64
 import datetime as dt
 import html
@@ -402,7 +403,7 @@ def _formatar(fld, valor, env) -> str:
     if isinstance(fld, F.Date) and isinstance(valor, dt.date):
         return valor.strftime("%d/%m/%Y")
     if isinstance(fld, F.Datetime) and isinstance(valor, dt.datetime):
-        return valor.strftime("%d/%m/%Y %H:%M")
+        return clock.local(valor).strftime("%d/%m/%Y %H:%M")
     if isinstance(fld, F.Binary):
         return "—"
     return str(valor)

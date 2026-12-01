@@ -314,7 +314,7 @@ def encerrar_viagem(env, viagem_id, *, cod_municipio: str | None = None, data: d
         cod_municipio = _digitos(dict(docs[0]._records[0]).get("cod_municipio")) if docs else ""
     if len(_digitos(cod_municipio)) != 7:
         raise FreteErro("Informe o município (código IBGE) onde a viagem termina.")
-    hoje = data or clock.now().date()
+    hoje = data or clock.hoje(env)
     cstat, motivo, nprot, xml = E.encerrar(soap, ctx.assinador, ambiente=ctx.ambiente, documento=_digitos(env.company.cnpj),
                                           chave=v["mdfe_chave"], protocolo=v["mdfe_protocolo"], data=hoje,
                                           cod_municipio=_digitos(cod_municipio), confirmado=True, em=em)

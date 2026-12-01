@@ -142,9 +142,18 @@ def _botoes_todos(rec) -> list[dict]:
     curto = situacao_curta(rec)
     if rec.estado == "aberta":
         if _mostra_receber(rec):
-            out.append({"url": base + "/receber", "label": "Receber", "primary": True,
-                        "confirm": "Gera a fatura de cliente e lança o recebimento. Peça e mão de obra vão para contas separadas.",
-                        "confirm_title": "Receber esta OS?"})
+            from ..addons.mooduo_service.servico import falta_para_receber
+
+            falta = falta_para_receber(rec.env, rec)
+            if falta:
+                # o tipo exige aprovação/assinatura/foto/checklist que a OS ainda não tem: sem o botão Receber, um aviso
+                # que leva à aba onde se resolve (o POST continua recusando, com a mesma mensagem)
+                aba = f"?tab={falta['aba']}" if falta.get("aba") else ""
+                out.append({"url": f"{base}{aba}", "label": f"Receber: {falta['curto']}", "method": "get"})
+            else:
+                out.append({"url": base + "/receber", "label": "Receber", "primary": True,
+                            "confirm": "Gera a fatura de cliente e lança o recebimento. Peça e mão de obra vão para contas separadas.",
+                            "confirm_title": "Receber esta OS?"})
         tipo = rec.env["svc.tipo"].browse([rec.tipo_id]) if rec.tipo_id else None
         if tipo and tipo.exige_aprovacao and curto in (_SIT_INICIO | {"aguardando"}):
             out.append({"url": base + "/aprovacao", "label": "Pedir aprovação"})

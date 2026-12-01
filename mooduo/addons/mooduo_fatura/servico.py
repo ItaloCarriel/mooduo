@@ -8,6 +8,7 @@ adiada, a fatura ligada a esse pedido.
 
 from __future__ import annotations
 
+from mooduo import clock
 import datetime as dt
 import uuid
 from decimal import ROUND_HALF_UP, Decimal
@@ -100,7 +101,7 @@ def _data(v):
 def _hoje(env) -> dt.date:
     """Data de hoje no fuso da empresa (o do processo, ex.: Manaus). Em UTC, depois das 20h o lançamento caía no dia
     seguinte e sumia dos relatórios "até hoje"."""
-    return dt.datetime.now().date()
+    return clock.hoje(env)
 
 
 def _um(rs):

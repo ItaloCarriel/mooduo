@@ -898,7 +898,7 @@ for _campo, _default in (
 def promocao_vigente(row: dict, hoje: dt.date | None = None) -> bool:
     if not row.get("em_promocao") or not row.get("preco_promocao"):
         return False
-    hoje = hoje or clock.now().date()
+    hoje = hoje or clock.hoje()
     ini, fim = row.get("promocao_inicio"), row.get("promocao_fim")
     return (ini is None or ini <= hoje) and (fim is None or hoje <= fim)
 

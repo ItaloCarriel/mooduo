@@ -108,7 +108,7 @@ def emitir(env, termo, parceiro=None, pet=None, ordem=None) -> object:
         "cpf": _cpf_digitos(getattr(parceiro, "cpf_cnpj", "") if parceiro else ""),
         "pet": (pet.nome if pet else "") or "",
         "empresa": (empresa.nome_fantasia or empresa.razao_social) if empresa else "",
-        "data": agora.strftime("%d/%m/%Y"),
+        "data": clock.local(agora, env).strftime("%d/%m/%Y"),
         "atendimento": (ordem.nome if ordem else "") or "",
     }
     texto = preencher(termo.texto, dados)

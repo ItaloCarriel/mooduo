@@ -24,7 +24,10 @@ postconf -P "465/inet/syslog_name=postfix/smtps" "465/inet/smtpd_tls_wrappermode
   "465/inet/smtpd_sasl_auth_enable=yes" "465/inet/smtpd_relay_restrictions=permit_sasl_authenticated,reject" \
   "465/inet/smtpd_recipient_restrictions=permit_sasl_authenticated,reject"
 case "${RELAYHOST:-}" in
-  *mailpit*) echo "mooduo: modo de teste — todo e-mail vai para a caixa de teste (Mailpit), ninguém recebe." ;;
+  *mailpit*)
+    # em teste aceita qualquer destinatário (ex.: fulano@teste.local), mesmo sem domínio real — nada sai daqui
+    postconf -e "smtpd_recipient_restrictions=reject_non_fqdn_recipient,permit_sasl_authenticated,reject"
+    echo "mooduo: modo de teste — todo e-mail vai para a caixa de teste (Mailpit), ninguém recebe." ;;
   *)
     case "${SMTPD_SASL_USERS:-}" in *:mooduo-senha-de-exemplo*|*:) EXEMPLO=sim ;; *) EXEMPLO=nao ;; esac
     if [ "$EXEMPLO" = "sim" ]; then

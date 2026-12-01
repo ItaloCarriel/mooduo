@@ -312,3 +312,13 @@ def test_mensagem_de_servicos_por_email_entra_na_fila_unica(salao):  # noqa: F81
     assert msg and msg.para == "cliente@exemplo.com" and msg.estado == "fila" and "https://erp.exemplo" in msg.corpo_texto
     EM.processar_fila(env, smtp_cls=SMTPFalso)
     assert env["email.mensagem"].browse([msg.id]).estado == "enviado"
+
+
+def test_recusa_temporaria_de_destinatario_tenta_de_novo():
+    """450 (ex.: domínio não encontrado agora) não é definitivo; 550 é."""
+    import smtplib
+    from mooduo.addons.mooduo_email import transporte as T
+    t = T._traduzir(smtplib.SMTPRecipientsRefused({"a@b.com": (450, b"4.1.2 Domain not found")}))
+    assert t.definitivo is False and "tentar de novo" in str(t)
+    d = T._traduzir(smtplib.SMTPRecipientsRefused({"a@b.com": (550, b"5.1.1 User unknown")}))
+    assert d.definitivo is True

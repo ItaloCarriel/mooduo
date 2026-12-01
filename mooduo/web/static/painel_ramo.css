@@ -47,7 +47,9 @@
 .pr-card.pr-destaque > b { font-size: 1.6rem; color: var(--mooduo-primary); }
 
 /* ---------------------------------------------------------------- grade de blocos */
-.pr-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 20px; }
+.pr-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 20px; align-items: start; }
+.pr-grade > .pr-bloco { height: 340px; overflow-y: auto; scrollbar-width: thin; }
+.pr-agenda-bloco { height: 340px; }
 .pr-bloco {
   border: var(--mooduo-border-width) solid var(--mooduo-border); border-radius: var(--mooduo-radius-lg);
   background: var(--mooduo-surface); padding: 16px 18px; min-width: 0; box-shadow: var(--mooduo-shadow-sm);

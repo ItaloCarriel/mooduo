@@ -58,7 +58,48 @@ def _modelo_hook(model, vals: dict, rec) -> dict:
     for k in ("preco_base", "estoque_minimo"):
         if k in vals and vals[k] not in (None, "") and Decimal(str(vals[k]).replace(",", ".")) < 0:
             raise ValueError("Preço e estoque mínimo não podem ser negativos.")
+    if "grade_ids" in vals:
+        _grade_sem_repeticao(rec, vals["grade_ids"])
     return vals
+
+
+def _grade_sem_repeticao(rec, cmds) -> None:
+    """Barra tamanho ou cor repetido na grade antes de gravar, com mensagem dizendo qual valor se repete.
+
+    Monta a grade como ficará (linhas atuais + comandos do formulário) e compara pelo código do SKU, a mesma chave
+    usada para casar a variação com a grade: ``P`` e ``p`` ou ``Azul-marinho`` e ``Azul marinho`` são o mesmo valor.
+    Sem isso o banco recusava pelo índice ``loja_grade_valor`` e o usuário só via "Esse registro já existe."
+    """
+    linhas: dict = {}
+    if rec:
+        for g in rec.env["loja.grade"].search(Filter.eq("modelo_id", rec.id), limit=1000):
+            linhas[str(g.id)] = {"tipo": g.tipo, "valor": g.valor}
+    novas = 0
+    for cmd in cmds or []:
+        if isinstance(cmd, dict):
+            cmd = ("create", cmd)
+        op = cmd[0]
+        if op == "create":
+            novas += 1
+            linhas[f"nova-{novas}"] = dict(cmd[1])
+        elif op == "update" and str(cmd[1]) in linhas:
+            linhas[str(cmd[1])].update({k: v for k, v in dict(cmd[2]).items() if k in ("tipo", "valor")})
+        elif op == "delete":
+            linhas.pop(str(cmd[1]), None)
+    vistos: dict = {}
+    nomes = dict(TIPOS_GRADE)
+    for ln in linhas.values():
+        chave = (ln.get("tipo"), codigo_sku(ln.get("valor")))
+        if not chave[1]:
+            continue                                  # linha vazia: o gancho da grade dá a mensagem certa
+        if chave in vistos:
+            tipo = nomes.get(chave[0], "Valor").lower()
+            artigo = "a" if chave[0] == "cor" else "o"
+            outro, valor = _limpo(vistos[chave]), _limpo(ln.get("valor"))
+            mesmo = outro if valor.upper() == outro.upper() else f"{outro} / {valor}"
+            raise ValueError(f"Grade: {artigo} {tipo} {mesmo} aparece mais de uma vez. "
+                             "Deixe uma linha só para cada tamanho e cada cor.")
+        vistos[chave] = ln.get("valor")
 
 
 class Modelo(_Sincronizado):

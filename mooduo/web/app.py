@@ -718,6 +718,8 @@ def _friendly_error(exc: Exception) -> str | None:
             return "Já existe uma empresa com esse CNPJ. Procure-a na lista (pode estar arquivada)."
         if d == "core_user_login_key":
             return "Já existe um usuário com esse login. Escolha outro."
+        if d == "loja_grade_valor":
+            return "Grade: há tamanho ou cor repetido neste modelo. Deixe uma linha só para cada tamanho e cada cor."
         return "Esse registro já existe."
     if isinstance(exc, pgerr.CheckViolation):
         d = str(exc.diag.constraint_name or "")

@@ -16,6 +16,9 @@ chmod 600 "$D/privkey.pem"
 postconf -e "smtpd_tls_cert_file=$D/fullchain.pem" "smtpd_tls_key_file=$D/privkey.pem" \
   "smtpd_tls_security_level=may" "smtpd_tls_auth_only=yes" "smtpd_tls_mandatory_protocols=>=TLSv1.2" \
   "smtpd_tls_protocols=>=TLSv1.2"
+# só quem fez login envia (a imagem deixa o envio só para a rede local; aqui é o contrário)
+postconf -e "smtpd_sender_restrictions=reject_non_fqdn_sender,permit_sasl_authenticated,reject" \
+  "smtpd_relay_restrictions=permit_sasl_authenticated,reject"
 postconf -M "465/inet=465 inet n - n - - smtpd"
 postconf -P "465/inet/syslog_name=postfix/smtps" "465/inet/smtpd_tls_wrappermode=yes" \
   "465/inet/smtpd_sasl_auth_enable=yes" "465/inet/smtpd_relay_restrictions=permit_sasl_authenticated,reject" \

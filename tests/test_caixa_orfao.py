@@ -164,10 +164,13 @@ def _limpar(make_env, chave, caixas):
         for cid in caixas:
             env.conn.execute("UPDATE fin_caixa SET terminal_id = NULL WHERE id = %s", (cid,))
         env.conn.execute(f"DELETE FROM pos_log WHERE sessao_id IN ({sess})", (caixas,))
+        env.conn.execute("DELETE FROM pos_venda WHERE caixa_id = ANY(%s)", (caixas,))
         env.conn.execute(f"DELETE FROM fin_sessao_forma WHERE sessao_id IN ({sess})", (caixas,))
         env.conn.execute(f"DELETE FROM fin_movimento_caixa WHERE sessao_id IN ({sess})", (caixas,))
         env.conn.execute("DELETE FROM fin_sessao_caixa WHERE caixa_id = ANY(%s)", (caixas,))
         env.conn.execute("DELETE FROM fin_caixa WHERE id = ANY(%s)", (caixas,))
+        env.conn.execute("UPDATE fin_caixa SET terminal_id = NULL WHERE terminal_id IN (SELECT id FROM pos_terminal "
+                         "WHERE nome LIKE 'ORF-%%' OR ultimo_ip = 'testclient')")
         env.conn.execute("DELETE FROM pos_terminal WHERE nome LIKE 'ORF-%%' OR ultimo_ip = 'testclient'")
 
 

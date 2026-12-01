@@ -9,7 +9,7 @@
   </div>
   <div class="o-cp-right"><span class="kds-conexao" id="tm-status" role="status">Carregando…</span></div>
 </div>
-<div class="o-content rest-pagina tm" id="tm">
+<div class="o-content rest-pagina tm" id="tm" data-empresa="{{ ctx.company_id }}">
   <section class="tm-col" aria-label="Mesas e cardápio">
     <h3>Mesa <small class="o-muted">(• com comanda aberta)</small></h3>
     <label class="tm-rotulo" for="tm-mesa-busca">Digite o número da mesa e tecle Enter</label>
@@ -51,5 +51,5 @@
   </form>
 </dialog>
 <script src="/static/restaurante_atalhos.js?v=20" defer></script>
-<script src="/static/restaurante_terminal.js?v=21" defer></script>
+<script src="/static/restaurante_terminal.js?v=22" defer></script>
 {% endblock %}

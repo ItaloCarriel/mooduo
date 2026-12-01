@@ -2050,3 +2050,53 @@ def test_gerente_so_para_quem_administra(make_env):
             pytest.skip("o usuário comum não entrou")
         assert r.status_code == 303 and r.headers["location"].endswith("/restaurante/painel")
         assert "/restaurante/gerente" not in c.get("/restaurante/painel").text.split("pn-grade")[-1]    # sem o bloco do gerente
+
+
+# ---------------------------------------------------------------- terminal: cópia local por empresa e versão da foto (log 450)
+def test_terminal_guarda_a_copia_local_por_empresa():
+    """O terminal pintava o cardápio guardado no aparelho antes de buscar o novo, com uma chave só para todas as empresas:
+    quem trocava de empresa via os pratos da outra e o aparelho pedia fotos dela (404). Agora a chave leva a empresa."""
+    from fastapi.testclient import TestClient
+
+    from mooduo import db
+    from mooduo.seed import ADMIN_PASSWORD
+    from mooduo.web.app import app
+
+    with db.init_pool().connection() as conn:
+        cid = conn.execute("SELECT company_id FROM core_user WHERE login = 'admin'").fetchone()[0]
+    with TestClient(app) as c:
+        assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
+        html = c.get("/restaurante/terminal").text
+        assert f'id="tm" data-empresa="{cid}"' in html
+        js = c.get("/static/restaurante_terminal.js").text
+        for trecho in ('raiz.getAttribute("data-empresa")', '"mooduoTerminalDados:" + EMPRESA', '"mooduoTerminalFila:" + EMPRESA',
+                       '"mooduoTerminalCarrinho:" + EMPRESA', '"/restaurante/terminal/dados?empresa=" + encodeURIComponent(EMPRESA)'):
+            assert trecho in js, trecho
+        assert 'var K_DADOS = "mooduoTerminalDados",' not in js                                 # a chave única antiga saiu
+        assert c.get(f"/restaurante/terminal/dados?empresa={cid}").status_code == 200            # o servidor ignora o parâmetro
+
+
+def test_versao_da_foto_vai_no_cardapio_e_muda_quando_a_foto_e_trocada(make_env):
+    import datetime as dt
+
+    from mooduo.addons.mooduo_pos_restaurant import midia as MD
+    from mooduo.addons.mooduo_pos_restaurant import salao as SL
+    from mooduo.addons.mooduo_pos_restaurant import terminal as TM
+
+    def v_de(env, iid):
+        return [i for _c, lista in SL.cardapio_disponivel(env) for i in lista if i["id"] == iid][0]["v"]
+
+    with make_env("A") as env:
+        sem = env["rest.item"].create({"nome": "Prato sem foto v", "preco": "10"})
+        com = env["rest.item"].create({"nome": "Prato com foto v", "preco": "12"})
+        MD.salvar_foto(env, com.id, "imagem", _imagem())
+        assert v_de(env, sem.id) == ""
+        v1 = v_de(env, com.id)
+        assert v1                                                                             # antes vinha sempre vazio
+        m = env["rest.item_midia"].search(Filter.eq("item_id", com.id), limit=1)
+        m.write({"atualizado_em": m.atualizado_em + dt.timedelta(seconds=5)})                  # foto trocada
+        v2 = v_de(env, com.id)
+        assert v2 and v2 != v1
+        t = [i for cat in TM.dados_do_terminal(env)["cardapio"] for i in cat["itens"] if i["id"] == str(com.id)][0]
+        assert t["foto"] is True and t["v"] == v2
+        assert MD.versoes_das_fotos(env, []) == {}

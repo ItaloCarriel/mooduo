@@ -148,8 +148,11 @@
   }
 
   function trocarTela(doc, urlFinal, modo) {
-    return sincronizarHead(doc).then(function () {
-      var trocar = function () {
+    // O CSS da tela (sincronizarHead) entra e sai DENTRO da troca: o View Transition tira o instantâneo da tela
+    // antiga antes do callback, então ela ainda aparece com o seu CSS. Antes, o CSS saía antes e o instantâneo
+    // saía sem estilo (o painel aparecia como texto cru ao sair).
+    var trocar = function () {
+      return sincronizarHead(doc).then(function () {
         teardown();
         telaPropria = false;
         document.title = doc.title;
@@ -172,13 +175,13 @@
           window.__mooduoNavs = (window.__mooduoNavs || 0) + 1;     // telas trocadas por dentro (usado nos testes)
           document.dispatchEvent(new CustomEvent("mooduo:tela"));
         });
-      };
-      // View Transitions: a tela nova entra com fade. Sem suporte ou com "reduzir movimento", troca direto.
-      if (document.startViewTransition && !(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) {
-        return document.startViewTransition(trocar).updateCallbackDone;
-      }
-      return trocar();
-    });
+      });
+    };
+    // View Transitions: a tela nova entra com fade. Sem suporte ou com "reduzir movimento", troca direto.
+    if (document.startViewTransition && !(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) {
+      return document.startViewTransition(trocar).updateCallbackDone;
+    }
+    return trocar();
   }
 
   function nomeDoArquivo(r) {

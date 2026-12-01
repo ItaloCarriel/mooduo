@@ -199,7 +199,33 @@ def _botoes_todos(rec) -> list[dict]:
         out.append({"url": f"/financeiro/movimentos/{rec.movimento_id}", "label": "Abrir fatura", "method": "get"})
     out.append({"url": base + "/imprimir", "label": "Imprimir", "method": "get"})
     from ..addons.mooduo_service.servico import ramo as _ramo_atual
-    return _textos_dos_botoes(out, _ramo_atual(rec.env))
+    ramo_atual = _ramo_atual(rec.env)
+    if ramo_atual in RAMOS_ATENDIMENTO:
+        out = _botao_pagamento(rec, out)
+    return _textos_dos_botoes(out, ramo_atual)
+
+
+def _botao_pagamento(rec, out: list[dict]) -> list[dict]:
+    """Salão e barbearia: «Receber pagamento» abre a tela de pagamento da comanda (forma, caixa e baixa de uma vez).
+    No lugar do «Receber» que só lançava a fatura; com saldo em aberto numa comanda já faturada, ele volta ao topo."""
+    from ..addons.mooduo_service import balcao as BL
+
+    if not BL.pode_receber(rec.env, rec):
+        return out
+    novo = {"url": f"/servicos/{rec.id}/pagamento", "label": "Receber pagamento", "primary": True, "method": "get"}
+    achou = False
+    saida = []
+    for b in out:
+        if b["url"].endswith("/receber"):
+            saida.append(novo)
+            achou = True
+        else:
+            saida.append(b)
+    if not achou:
+        if rec.estado != "fechada":
+            return out                    # aberta, mas o tipo ainda exige aprovação/assinatura: o aviso já está no topo
+        saida = [novo] + [dict(b, primary=False) if b.get("primary") else b for b in saida]
+    return saida
 
 
 # Só o texto muda no pet shop; a matriz de visibilidade (estado e situação) fica exatamente como em _botoes_todos.

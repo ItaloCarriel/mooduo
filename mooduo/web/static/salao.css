@@ -1,0 +1,16 @@
+/* Telas do salão e da barbearia (pagamento, confirmação do horário, ficha da cliente, relatório) */
+.sal-resumo { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 12px 0 20px; }
+.sal-resumo div { border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md); padding: 10px 14px;
+  background: var(--mooduo-surface); display: flex; flex-direction: column; gap: 2px; }
+.sal-resumo strong { font-size: 1.15rem; }
+.sal-card { border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md); padding: 16px; margin: 0 0 16px;
+  background: var(--mooduo-surface); display: flex; flex-direction: column; gap: 8px; max-width: 720px; }
+.sal-card h3 { margin: 0 0 4px; font-size: 1rem; }
+.sal-linha { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }
+.sal-linha label { display: block; }
+.sal-acoes { display: flex; gap: 8px; margin-top: 4px; }
+.sal-fechar { margin: 0 0 16px; }
+.sal-ok { color: var(--mooduo-success, #1a7f37); font-weight: 600; }
+.sal-falta { color: var(--mooduo-danger, #b42318); }
+.sal-card .num, .o-table .num { text-align: right; }
+@media (max-width: 600px) { .sal-linha { grid-template-columns: 1fr; } }

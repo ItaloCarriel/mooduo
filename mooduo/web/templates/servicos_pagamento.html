@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}Pagamento da {{ os.nome }}{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/static/salao.css">
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Comandas', '/servicos'), (os.nome, '/servicos/' ~ os.id), ('Pagamento', None)]) }}
+  </div>
+</div>
+
+<div class="o-content">
+  <section class="sal-resumo" aria-label="Resumo da comanda">
+    <div><span class="o-muted">Cliente</span><strong>{{ os.cliente or '—' }}</strong></div>
+    <div><span class="o-muted">Total</span><strong>{{ st.total|brl }}</strong></div>
+    <div><span class="o-muted">Já pago</span><strong>{{ st.pago|brl }}</strong></div>
+    <div><span class="o-muted">Falta receber</span><strong class="{{ 'sal-ok' if st.lancada and st.saldo <= 0 else 'sal-falta' }}">{{ st.saldo|brl }}</strong></div>
+  </section>
+
+  {% if os.estado == 'cancelada' %}
+  <p class="o-field-error">Comanda cancelada. Reabra a comanda para receber.</p>
+  {% elif st.lancada and st.saldo <= 0 %}
+  <p class="sal-ok">Comanda paga. Nada a receber.</p>
+  {% elif not pode %}
+  <p class="o-muted">Inclua os serviços na comanda para poder receber.</p>
+  {% elif not caixa_nome %}
+  <form class="sal-card" method="post" action="/servicos/{{ os.id }}/pagamento/caixa">
+    <h3>Abra o caixa para receber</h3>
+    <p class="o-muted">O pagamento entra no turno do caixa e aparece no fechamento do dia. Você ainda não tem caixa aberto.</p>
+    {% if caixas %}
+    <label for="sal-caixa">Caixa</label>
+    <select id="sal-caixa" name="caixa_id">{% for c in caixas %}<option value="{{ c.id }}">{{ c.nome }}</option>{% endfor %}</select>
+    {% else %}
+    <p class="o-muted">A loja ainda não tem caixa. Ao abrir, o sistema cria o «Caixa do balcão».</p>
+    <input type="hidden" name="caixa_id" value="">
+    {% endif %}
+    <label for="sal-fundo">Dinheiro de troco na gaveta (R$)</label>
+    <input id="sal-fundo" name="fundo" inputmode="decimal" value="0,00">
+    <button class="o-btn o-btn-primary" type="submit">Abrir caixa</button>
+  </form>
+  {% else %}
+  <form class="sal-card" method="post" action="/servicos/{{ os.id }}/pagamento">
+    <h3>Receber no {{ caixa_nome }}</h3>
+    <p class="o-muted">Para dividir em mais de uma forma, preencha a segunda linha. O que sobrar fica a receber.</p>
+    <input type="hidden" name="chave" value="{{ chave }}">
+    {% for n in (1, 2, 3) %}
+    <div class="sal-linha">
+      <div>
+        <label for="sal-forma-{{ n }}">Forma de pagamento{{ '' if n == 1 else ' (opcional)' }}</label>
+        <select id="sal-forma-{{ n }}" name="forma_{{ n }}"{% if n == 1 %} required{% endif %}>
+          {% if n > 1 %}<option value="">—</option>{% endif %}
+          {% for f in formas %}<option value="{{ f.id }}">{{ f.nome }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="sal-valor-{{ n }}">Valor (R$)</label>
+        <input id="sal-valor-{{ n }}" name="valor_{{ n }}" inputmode="decimal"{% if n == 1 %} value="{{ '%.2f'|format(st.saldo)|replace('.', ',') }}" required{% endif %}>
+      </div>
+    </div>
+    {% endfor %}
+    <div class="sal-acoes">
+      <button class="o-btn o-btn-primary" type="submit">Receber</button>
+    </div>
+  </form>
+  {% if not st.lancada %}
+  <form method="post" action="/servicos/{{ os.id }}/pagamento/fechar" class="sal-fechar">
+    <button class="o-btn o-btn-link" type="submit">Fechar a comanda sem receber agora</button>
+  </form>
+  {% endif %}
+  {% endif %}
+
+  <section class="sal-card" aria-label="Pagamentos recebidos">
+    <h3>Pagamentos recebidos</h3>
+    {% if st.pagamentos %}
+    <table class="o-table">
+      <thead><tr><th>Quando</th><th>Forma</th><th>Caixa</th><th class="num">Valor</th></tr></thead>
+      <tbody>
+      {% for p in st.pagamentos %}
+      <tr><td>{{ p.quando|dt }}</td><td>{{ p.forma }}</td><td>{{ p.caixa }}</td><td class="num">{{ p.valor|brl }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="o-muted">Nenhum pagamento ainda.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

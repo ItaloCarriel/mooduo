@@ -710,6 +710,13 @@ def friendly_error(exc: Exception) -> str:
     return msg
 
 
+# Textos genéricos: a restrição do banco não tem mensagem própria (pode ser bug, não só dado do usuário).
+MSG_REGISTRO_REPETIDO = "Esse registro já existe."
+MSG_FORMATO_INVALIDO = "Algum campo está com formato inválido. Confira e tente de novo."
+MSG_EMPRESA_FORMATO_INVALIDO = "Algum dado da empresa está com formato inválido. Confira e tente de novo."
+MENSAGENS_GENERICAS = frozenset({MSG_REGISTRO_REPETIDO, MSG_FORMATO_INVALIDO, MSG_EMPRESA_FORMATO_INVALIDO})
+
+
 def _friendly_error(exc: Exception) -> str | None:
     if isinstance(exc, pgerr.UniqueViolation):
         d = str(exc.diag.constraint_name or "")
@@ -735,7 +742,7 @@ def _friendly_error(exc: Exception) -> str | None:
             return "Já existe um usuário com esse login. Escolha outro."
         if d == "loja_grade_valor":
             return "Grade: há tamanho ou cor repetido neste modelo. Deixe uma linha só para cada tamanho e cada cor."
-        return "Esse registro já existe."
+        return MSG_REGISTRO_REPETIDO
     if isinstance(exc, pgerr.CheckViolation):
         d = str(exc.diag.constraint_name or "")
         if "ncm" in d:
@@ -753,14 +760,14 @@ def _friendly_error(exc: Exception) -> str | None:
                     "core_company_inscricao_estadual_check": "Inscrição estadual: só números (até 14) ou ISENTO.",
                     "core_company_inscricao_municipal_check": "Inscrição municipal: use letras e números.",
                     "core_company_cnpj_check": "O CNPJ precisa ter 14 números."}.get(
-                d, "Algum dado da empresa está com formato inválido. Confira e tente de novo.")
+                d, MSG_EMPRESA_FORMATO_INVALIDO)
         if d.startswith("clientes_estado_aliquota"):
             return "A alíquota vai de 0 a 100."
         if "cpf_cnpj" in d:
             return "CPF precisa ter 11 números e CNPJ 14 números, sem pontos ou traços."
         if "preco" in d:
             return "O preço não pode ser negativo."
-        return "Algum campo está com formato inválido. Confira e tente de novo."
+        return MSG_FORMATO_INVALIDO
     if isinstance(exc, pgerr.InsufficientPrivilege):
         return "Você não tem acesso a essa empresa."
     if isinstance(exc, AccessError) and str(exc).startswith(("Só administradores", "Você não tem permissão")):

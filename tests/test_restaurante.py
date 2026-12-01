@@ -1819,6 +1819,20 @@ def test_etiquetas_e_receita_do_prato(make_env):
         assert R.receita_do_item(env["rest.item"].create({"nome": "So foto", "preco": "1", "tem_foto_preparo": True}))["foto"] is True
 
 
+def test_tabela_nutricional_do_prato_e_opcional_e_gravada(make_env):
+    with make_env("A") as env:
+        vazio = env["rest.item"].create({"nome": "Sem tabela", "preco": "10"})
+        assert not vazio.proteinas and not vazio.sodio          # em branco = não informado
+        p = env["rest.item"].create({
+            "nome": "Frango grelhado", "preco": "35", "porcao": "200 g", "calorias": 330, "carboidratos": 4.5,
+            "acucares_totais": 0.8, "proteinas": 42.3, "gorduras_totais": 14.0, "gorduras_saturadas": 3.2,
+            "fibras": 1.1, "sodio": 380})
+        p = env["rest.item"].browse(p.id)
+        q = {k: float(getattr(p, k)) for k in ("proteinas", "gorduras_totais", "gorduras_saturadas", "carboidratos", "acucares_totais", "fibras")}
+        assert q == {"proteinas": 42.3, "gorduras_totais": 14.0, "gorduras_saturadas": 3.2, "carboidratos": 4.5,
+                     "acucares_totais": 0.8, "fibras": 1.1} and p.sodio == 380
+
+
 def test_cardapio_terminal_e_cozinha_levam_a_ficha_sem_carregar_imagem(make_env):
     from mooduo.addons.mooduo_pos_restaurant import salao as SL
     from mooduo.addons.mooduo_pos_restaurant import terminal as TM

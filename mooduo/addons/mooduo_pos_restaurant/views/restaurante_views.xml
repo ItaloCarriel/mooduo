@@ -99,6 +99,19 @@
                 <field name="tempo_preparo"/>
               </group>
             </group>
+            <group name="fi_nut" string="Tabela nutricional (por porção)">
+              <group name="fi_nut_a">
+                <field name="carboidratos"/>
+                <field name="acucares_totais"/>
+                <field name="proteinas"/>
+              </group>
+              <group name="fi_nut_b">
+                <field name="gorduras_totais"/>
+                <field name="gorduras_saturadas"/>
+                <field name="fibras"/>
+                <field name="sodio"/>
+              </group>
+            </group>
           </page>
           <page name="preparo_pg" string="Preparo (cozinha)">
             <group name="pr" string="Passo a passo" class="o-span">

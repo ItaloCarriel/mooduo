@@ -43,6 +43,7 @@ Relações que importam:
 - Ressalva registrada: não há certificação verificada (ISO 27001 com escopo, SOC 2, contrato de tratamento de dados) publicada pela Magalu. Antes de cliente real, pedir por escrito esses documentos.
 - Antes de fechar contrato: cotação oficial com o cenário real, SLA escrito, backup com restauração ponto a ponto e lista de datacenters por escrito.
 - Alternativa caso a Magalu não atenda nos requisitos acima: AWS `sa-east-1`.
+- **Teste de cliente (30/11/2026): AWS `sa-east-1`, acesso pelo IP público, sem domínio.** Serve para validar o desenho (aplicação em produção, PostgreSQL gerenciado, bucket S3, backup e restauração). Não muda a decisão de produção, que continua pendente entre Magalu e AWS.
 
 ### 3.2 Topologia inicial (1 a 10 clientes)
 - 1 VM Linux para a aplicação (Docker Compose, Caddy para TLS e subdomínios).

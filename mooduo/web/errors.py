@@ -221,10 +221,20 @@ def situacao_4xx(code: int, ctx: dict) -> str:
 
 def _dado_invalido(exc: BaseException) -> bool:
     """Regra de negócio recusada na tela (ValueError e as exceções de domínio que herdam dela).
-    Filtro/manifesto inválido é erro de programação, não do usuário: continua "nova"."""
+    Filtro/manifesto inválido é erro de programação, não do usuário: continua "nova".
+    Duplicidade/formato que o banco recusou e a tela explica com mensagem própria (CPF/CNPJ já cadastrado, código
+    de produto repetido, NCM fora do formato...) também é dado do usuário. Restrição sem mensagem própria cai no texto
+    genérico e continua "nova": pode ser bug."""
+    from psycopg import errors as pgerr
+
     from ..modules.manifest import ManifestError
     from ..orm.domain import DomainError
 
+    if isinstance(exc, (pgerr.UniqueViolation, pgerr.CheckViolation)):
+        from .app import MENSAGENS_GENERICAS, _friendly_error
+
+        msg = _friendly_error(exc)
+        return bool(msg) and msg not in MENSAGENS_GENERICAS
     return isinstance(exc, ValueError) and not isinstance(exc, (DomainError, ManifestError))
 
 

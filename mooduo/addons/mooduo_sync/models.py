@@ -19,7 +19,7 @@ import httpx
 from psycopg.rows import dict_row
 
 from mooduo import clock
-from mooduo.orm import AccessError, Model, fields, post_write_hooks
+from mooduo.orm import AccessError, Model, fields, post_write_hooks, registry
 from mooduo.uuid7 import uuid7
 
 log = logging.getLogger("mooduo.sync")
@@ -103,7 +103,36 @@ class Outbox(Model):
 Outbox._fields.pop("id", None)
 
 
+def _publica_para(modelo, env, company_id) -> bool:
+    """O modelo pode limitar a publicação por empresa (``_sync_publica_para``): ex.: só empresas de certos ramos."""
+    pode = getattr(modelo, "_sync_publica_para", None)
+    return True if pode is None else bool(pode(env, company_id))
+
+
+def _republicar_pai(records: Model, destino: tuple) -> None:
+    """Linha embutida mudou (``_sync_pai = (modelo_pai, campo)``): o evento do pai leva as linhas, então o pai é regravado
+    (versão + 1) e publica de novo. Só para as empresas em que o pai publica."""
+    modelo_pai, campo = destino
+    pai = registry.get(modelo_pai)
+    if pai is None or not getattr(pai, "_sync_publish", False):
+        return
+    env = records.env
+    ids: list = []
+    for rec in records:
+        r = rec._records[0]
+        pid = r.get(campo)
+        cid = r.get("company_id") or env.company_id
+        if pid and pid not in ids and _publica_para(pai, env, cid):
+            ids.append(pid)
+    if ids:
+        env[modelo_pai].browse(ids).write({})
+
+
 def _outbox_hook(records: Model, action: str) -> None:
+    destino = getattr(records, "_sync_pai", None)
+    if destino and records:
+        _republicar_pai(records, destino)
+        return
     if not getattr(records, "_sync_publish", False) or not records:
         return
     env = records.env
@@ -114,6 +143,8 @@ def _outbox_hook(records: Model, action: str) -> None:
         cid = r.get("company_id") or env.company_id  # cadastro global: empresa que originou
         if cid is None:
             raise AccessError("evento de sincronização sem empresa ativa")
+        if not _publica_para(records, env, cid):
+            continue                                 # empresa de um ramo que não sincroniza (ex.: oficina)
         version = r.get("version") or 1
         rows.append({
             "event_id": uuid7(),
@@ -128,7 +159,8 @@ def _outbox_hook(records: Model, action: str) -> None:
             "payload": payload,
             "payload_sha256": hashlib.sha256(canonical_json(payload).encode()).digest(),
         })
-    env["sync.outbox"].create_batch(rows)
+    if rows:
+        env["sync.outbox"].create_batch(rows)
 
 
 if _outbox_hook not in post_write_hooks:

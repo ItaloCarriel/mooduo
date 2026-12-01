@@ -72,6 +72,31 @@ def test_dado_invalido_recusado_na_tela_entra_ignorado_e_erro_de_programacao_nao
     assert not _dado_invalido(RuntimeError("bug"))
 
 
+def _violacao(conn, ddl: str):
+    import psycopg
+
+    conn.execute(ddl)
+    try:
+        with conn.transaction():
+            conn.execute("INSERT INTO t_log454 VALUES ('1')")
+            conn.execute("INSERT INTO t_log454 VALUES ('1')")
+    except psycopg.errors.UniqueViolation as exc:
+        return exc
+    finally:
+        conn.execute("DROP TABLE IF EXISTS t_log454")
+    raise AssertionError("o banco não recusou a duplicidade")
+
+
+def test_duplicidade_que_a_tela_explica_entra_ignorado_e_restricao_sem_mensagem_nao(conn):
+    """Log 454: "Já existe um cliente com esse CPF/CNPJ" (core_parceiro_doc) é recusa do usuário, não bug."""
+    from mooduo.web.errors import _dado_invalido
+
+    conhecida = _violacao(conn, "CREATE TEMP TABLE t_log454 (doc text CONSTRAINT t_log454_parceiro_doc UNIQUE)")
+    assert _dado_invalido(conhecida)
+    generica = _violacao(conn, "CREATE TEMP TABLE t_log454 (doc text CONSTRAINT t_log454_outra_key UNIQUE)")
+    assert not _dado_invalido(generica)
+
+
 def test_erro_igual_a_um_ignorado_soma_no_ignorado(conn):
     msg = f"aviso conhecido {uuid.uuid4().hex[:6]}"
     eid = applog.record_error(origem="client", mensagem=msg, caminho="/ign", conn=conn)

@@ -84,7 +84,8 @@ def dados_do_terminal(env) -> dict:
         return str(v) if isinstance(v, (Decimal, uuid.UUID)) else v
 
     mesas = [{"id": str(m["id"]), "nome": m["nome"], "lugares": m["lugares"], "ocupada": bool(m["comanda_id"]),
-              "comanda": m["comanda"], "linha": m["linha"], "coluna": m["coluna"]} for m in SL.mapa(env)]
+              "comanda": m["comanda"], "linha": m["linha"], "coluna": m["coluna"], "total": _s(m["total"]),
+              "esperando": m["esperando"], "chamado": m["chamado"]} for m in SL.mapa(env)]
     fotos_cat = SL.fotos_das_categorias(env)
     cardapio = [{"categoria": cat, "foto": str(fotos_cat[cat]) if cat in fotos_cat else None, "itens": [
         {"id": str(i["id"]), "nome": i["nome"], "preco": _s(i["preco"]), "descricao": i["descricao"], "foto": i["foto"],

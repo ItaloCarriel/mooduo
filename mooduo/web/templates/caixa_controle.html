@@ -49,6 +49,7 @@
         <td style="white-space:nowrap">
           {% if c.aberta %}
             <a class="o-btn o-btn-primary" href="/pdv/controle/sessao/{{ c.sessao_id }}">Operar</a>
+            {% if c.computador and gerente %}<a class="o-btn o-btn-link" href="/pdv/controle/sessao/{{ c.sessao_id }}/fechar?remoto=1" title="O computador deste caixa quebrou ou sumiu? Feche daqui.">Fechar de outro computador</a>{% endif %}
           {% else %}
             <form method="post" action="/pdv/controle/{{ c.id }}/abrir" style="display:flex;gap:6px;margin:0">
               <input name="fundo" value="0,00" inputmode="decimal" class="num" style="width:7em" aria-label="Fundo de troco de {{ c.nome }}">
@@ -186,8 +187,15 @@
   </div>
 
 {% elif modo == 'fechar' %}
-  <form method="post" action="/pdv/controle/sessao/{{ rel.sessao_id }}/fechar" class="o-form-sheet">
+  <form method="post" action="/pdv/controle/sessao/{{ rel.sessao_id }}/fechar" class="o-form-sheet"
+        {% if remoto %}data-confirm="O {{ rel.caixa }} está aberto em {{ computador or 'outro computador' }}. Ele será fechado daqui com os valores contados abaixo, e o fechamento fica no histórico do caixa com o seu nome e o motivo."
+        data-confirm-title="Fechar o caixa de outro computador?" data-confirm-ok="Fechar o caixa" data-justificativa="1"{% endif %}>
     <h2>Fechar {{ rel.caixa }}</h2>
+    {% if remoto %}
+    <input type="hidden" name="remoto" value="1"><input type="hidden" name="justificativa" value="">
+    <div class="o-alert o-alert-warning" role="status">{{ ui.icon('alert') }}<div>Você está fechando este caixa <b>de outro computador</b>{% if computador %} (ele está aberto em <b>{{ computador }}</b>){% endif %}.
+      Use quando o computador do caixa quebrou ou sumiu. Conte a gaveta aqui; o sistema pede o motivo e registra no histórico do caixa.</div></div>
+    {% endif %}
     <p class="o-muted">Conte cada forma e informe o valor contado. A diferença fica registrada no turno; no dinheiro ela vira quebra de caixa (falta ou sobra).</p>
     <table class="o-list">
       <thead><tr><th>Forma</th><th class="num">Sistema</th><th>Contado (R$)</th></tr></thead>
@@ -204,8 +212,13 @@
     </table>
     <div class="o-modal-acoes">
       <button class="o-btn o-btn-secondary" type="button" onclick="MooduoImpressao.imprimir('relatorio', '{{ rel.sessao_id }}', { manual: true })">Imprimir leitura X</button>
+      {% if remoto %}
+      <a class="o-btn o-btn-secondary" href="/pdv/controle">Voltar</a>
+      <button class="o-btn o-btn-primary" type="submit">Fechar caixa daqui</button>
+      {% else %}
       <a class="o-btn o-btn-secondary" href="/pdv/controle/sessao/{{ rel.sessao_id }}">Voltar ao caixa</a>
       <button class="o-btn o-btn-primary" type="submit" onclick="return window.confirm('Fechar o caixa? Depois disso o turno não recebe mais nada.')">Fechar caixa</button>
+      {% endif %}
     </div>
   </form>
 
@@ -238,6 +251,17 @@
       </tbody>
       {% if rel.estado == 'fechada' %}<tfoot><tr><th colspan="3">Diferença total</th><th class="num">{{ rel.diferenca_total|brl }}</th></tr></tfoot>{% endif %}
     </table>
+    {% if rel.historico %}
+    <h3>Histórico do caixa</h3>
+    <table class="o-list">
+      <thead><tr><th>Quando</th><th>O que aconteceu</th><th>Quem</th><th>Motivo</th></tr></thead>
+      <tbody>
+      {% for h in rel.historico %}
+        <tr><td>{{ h.quando|dt }}</td><td>{{ h.texto }}</td><td>{{ h.usuario }}</td><td>{{ h.motivo }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
     <h3>Movimentos</h3>
     {% include "_caixa_movimentos.html" %}
   </div>

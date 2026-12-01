@@ -107,12 +107,17 @@ def _acao(request: Request, fn, sucesso: str, volta: str = "/pdv/terminais"):
 def terminais(request: Request):
     env_of, erro, load_context, render, toast = _web()
     ctx = load_context(request)
-    if not ctx["user"]["is_admin"]:
-        toast(request, "error", "Só administradores veem os computadores do PDV.")
-        return RedirectResponse("/pdv", status_code=303)
     if not ctx.get("company_id"):
+        if not ctx["user"]["is_admin"]:
+            toast(request, "error", "Só administradores veem os computadores do PDV.")
+            return RedirectResponse("/pdv", status_code=303)
         return render(request, "pdv_terminais.html", ctx, linhas=[], caixas=[], sem_empresa=True, meu="")
     with env_of(ctx) as env:
+        admin = bool(ctx["user"]["is_admin"])
+        gerente = T.pode_gerenciar_caixas(env)
+        if not admin and not gerente:
+            toast(request, "error", "Só administradores e gerentes do PDV veem os computadores do PDV.")
+            return RedirectResponse("/pdv", status_code=303)
         caixas = [{"id": str(c.id), "nome": f"{c.codigo} {c.nome}", "terminal_id": str(c.terminal_id or ""),
                    "serie": c.serie_nfce, "aberto": bool(T._sessao_aberta(env, c.id))}
                   for c in env["fin.caixa"].search(Filter.eq("ativo", True), order="codigo, nome", limit=200)]
@@ -125,8 +130,14 @@ def terminais(request: Request):
                            "este": bool(meu and meu.id == t.id)})
         ligado = T.controle_ligado(env)
         ativo = T.controle_ativo(env)
-    return render(request, "pdv_terminais.html", ctx, linhas=linhas, caixas=caixas, sem_empresa=False,
-                  controle_ligado=ligado, controle_ativo=ativo)
+        orfaos = []
+        if gerente:
+            for o in T.caixas_abertos_em_outro_computador(env, meu):
+                o["destinos"] = T.destinos_para_transferir(env, o["id"])
+                orfaos.append(o)
+    return render(request, "pdv_terminais.html", ctx, linhas=linhas if admin else [], caixas=caixas,
+                  sem_empresa=False, controle_ligado=ligado, controle_ativo=ativo, admin=admin, gerente=gerente,
+                  orfaos=orfaos, meu_id=str(meu.id) if meu else "")
 
 
 @router.post("/pdv/terminais/{terminal_id}/vincular")
@@ -155,6 +166,20 @@ def desvincular(request: Request, caixa_id: str, volta: str = Form("/pdv/termina
     destino = volta if volta.startswith("/pdv") else "/pdv/terminais"
     return _acao(request, lambda env, ctx: T.desvincular(env, _uuid(caixa_id)),
                  "Computador desvinculado do caixa.", destino)
+
+
+@router.post("/pdv/caixas/{caixa_id}/transferir-aberto")
+def transferir_aberto(request: Request, caixa_id: str, terminal_id: str = Form(""), justificativa: str = Form("")):
+    """Caixa aberto num computador perdido: o gerente passa o turno para outro computador (fica no histórico)."""
+    def fn(env, ctx):
+        destino = terminal_id
+        if destino == "este":
+            meu = T.achar_terminal(env, PT.token_do_pedido(request))
+            if meu is None:
+                raise ValueError("Este computador ainda não está registrado. Abra o PDV por aqui uma vez.")
+            destino = meu.id
+        T.transferir_caixa_aberto(env, _uuid(caixa_id), _uuid(destino), justificativa, ctx["user"]["id"])
+    return _acao(request, fn, "Caixa aberto passado para o outro computador. A troca ficou no histórico do caixa.")
 
 
 @router.post("/pdv/terminal/vincular-este")

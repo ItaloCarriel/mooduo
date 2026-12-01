@@ -62,6 +62,7 @@ TIPOS_LOG = [
     ("fechamento", "Fechamento"),
     ("recebimento", "Recebimento de título"),
     ("transferencia", "Transferência"),
+    ("computador", "Caixa de outro computador"),
 ]
 
 

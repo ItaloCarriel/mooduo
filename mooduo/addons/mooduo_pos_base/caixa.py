@@ -625,7 +625,14 @@ def relatorio(env, sessao_id) -> dict:
         "conferencia": conferencia,
         "diferenca_total": sum((l["diferenca"] for l in conferencia if l["diferenca"] is not None), ZERO),
         "movimentos": movimentos,
+        "historico": _historico_computador(env, sessao.id),
     }
+
+
+def _historico_computador(env, sessao_id) -> list[dict]:
+    from .terminal import historico_computador
+
+    return historico_computador(env, sessao_id)
 
 
 def painel(env) -> list[dict]:

@@ -25,16 +25,16 @@
             <field name="numero"/>
             <field name="ativo"/>
           </group>
-          <group name="ident_b" string="Computador">
+          <group name="ident_b" string="NFC-e e computador">
+            <field name="emitir_nfce"/>
+            <field name="serie_nfce"/>
             <field name="terminal_id"/>
           </group>
         </group>
         <notebook>
           <page name="nfce" string="NFC-e">
             <group name="nfce_g">
-              <group name="nfce_a">
-                <field name="emitir_nfce"/>
-                <field name="serie_nfce"/>
+              <group name="nfce_a" string="Numeração da NFC-e">
                 <field name="nfce_numero_inicial"/>
               </group>
             </group>
@@ -52,12 +52,25 @@
           </page>
           <page name="balanca" string="Balança">
             <group name="bal">
-              <group name="bal_a">
+              <group name="bal_a" string="Balança de checkout">
                 <field name="balanca_ativa"/>
                 <field name="balanca_protocolo"/>
                 <field name="balanca_porta"/>
                 <field name="balanca_velocidade"/>
                 <field name="etiqueta_prefixo"/>
+              </group>
+            </group>
+          </page>
+          <page name="outros" string="Outras informações">
+            <group name="maquina" string="Dados da máquina" collapsible="1" collapsed="1">
+              <group name="maquina_a">
+                <field name="nome_computador"/>
+                <field name="ip_local"/>
+                <field name="mac"/>
+              </group>
+              <group name="maquina_b">
+                <field name="identificador_dispositivo"/>
+                <field name="identificador_terminal" readonly="1"/>
               </group>
             </group>
           </page>

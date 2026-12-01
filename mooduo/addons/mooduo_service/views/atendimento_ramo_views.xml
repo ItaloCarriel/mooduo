@@ -111,6 +111,7 @@
       <xpath expr="//field[@name='ativo_id']" position="replace"/>
       <xpath expr="//field[@name='tipo_id']" position="attributes"><attribute name="string">Serviço</attribute></xpath>
       <xpath expr="//field[@name='ordem_id']" position="attributes"><attribute name="string">Atendimento</attribute></xpath>
+      <field name="tipo_id" position="after"><field name="preco_previsto" readonly="1"/></field>
     </data>
   </view>
   <view id="mooduo_service.agendamento_list_atendimento_ramo" model="svc.agendamento" type="list" priority="60"
@@ -118,6 +119,7 @@
     <data ramo="salao,barbearia">
       <field name="recurso_id" position="attributes"><attribute name="string">Cadeira ou sala</attribute></field>
       <field name="tecnico_id" position="attributes"><attribute name="string">Profissional</attribute></field>
+      <field name="tecnico_id" position="after"><field name="preco_previsto"/></field>
     </data>
   </view>
   <view id="mooduo_service.agendamento_search_atendimento_ramo" model="svc.agendamento" type="search" priority="60"
@@ -138,6 +140,11 @@
       <field name="exige_ativo" position="replace"/>
       <field name="usa_agenda" position="attributes"><attribute name="dica">Liga o serviço na agenda, com a duração abaixo.</attribute></field>
       <field name="duracao_min" position="attributes"><attribute name="dica">Sugere o fim do agendamento.</attribute></field>
+      <field name="duracao_min" position="after">
+        <field name="preco" dica="A comanda do atendimento já nasce com esta linha."/>
+        <field name="comissao_percentual" groups="comissao" dica="Vazio: vale a comissão do cadastro do profissional."/>
+        <field name="comissao_percentual" readonly="1" groups="sem_comissao"/>
+      </field>
       <field name="multi_tecnico" position="attributes"><attribute name="string">Vários profissionais por atendimento</attribute></field>
       <field name="baixa_estoque" position="attributes"><attribute name="string">Baixa o estoque dos produtos usados</attribute></field>
       <field name="usa_comissao" position="attributes"><attribute name="string">Comissão do profissional</attribute></field>
@@ -147,6 +154,10 @@
         inherit="mooduo_service.tipo_list" name="Serviços do salão: colunas">
     <data ramo="salao,barbearia">
       <xpath expr="/list" position="attributes"><attribute name="string">Serviços</attribute></xpath>
+      <field name="codigo" position="after">
+        <field name="duracao_min"/>
+        <field name="preco"/>
+      </field>
       <field name="tipo_ativo_id" position="replace"/>
       <field name="exige_ativo" position="replace"/>
     </data>

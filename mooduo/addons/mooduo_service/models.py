@@ -391,6 +391,10 @@ class Tipo(_EmpresaSync):
     prazo_dias = fields.Integer("Prazo padrão (dias)", help="Vazio: vale o prazo da configuração de Serviços.")
     usa_agenda = fields.Boolean("Usa agenda", help="Este tipo de atendimento é marcado por horário.")
     duracao_min = fields.Integer("Duração padrão (min)", help="Sugere o fim do agendamento a partir do início.")
+    preco = fields.Monetary("Preço padrão", default=0,
+                            help="Salão e barbearia: a comanda do atendimento já nasce com esta linha de serviço.")
+    comissao_percentual = fields.Numeric("Comissão do profissional (%)", digits=(8, 4), default=0,
+                                         help="Vazio: vale a comissão do cadastro do profissional.")
     multi_tecnico = fields.Boolean("Vários técnicos por OS", help="Desligado: a OS aceita um técnico só.")
     usa_apontamento = fields.Boolean("Apontamento de horas", help="O técnico inicia e para o tempo na OS.")
     exige_assinatura = fields.Boolean("Assinatura do cliente obrigatória", help="Para receber, a OS precisa ter a assinatura.")
@@ -472,6 +476,8 @@ class Agendamento(_EmpresaSync):
     estado = fields.Selection(ESTADOS_AGENDA, "Situação", required=True, default="agendado")
     ordem_id = fields.Many2one("svc.ordem", "OS", check_company=True)
     observacao = fields.Text("Observação")
+    preco_previsto = fields.Monetary("Valor previsto", readonly=True, compute=lambda rec: _preco_do_tipo(rec),
+                                     depends=("tipo_id",), help="Preço padrão do serviço escolhido.")
 
 
 class OrdemTecnico(_Empresa):
@@ -857,6 +863,41 @@ Apontamento._vals_hooks.append(_apontamento_hook)
 Agendamento._vals_hooks.append(_agenda_hook)
 Ativo._vals_hooks.append(_ativo_hook)
 Item._vals_hooks.append(_item_hook)
+
+
+def _preco_do_tipo(rec):
+    from decimal import Decimal
+
+    if not getattr(rec, "tipo_id", None):
+        return Decimal("0")
+    tipo = rec.env["svc.tipo"].browse([rec.tipo_id])
+    return (tipo.preco if tipo else None) or Decimal("0")
+
+
+def _apos_criar_atendimento(records, action) -> None:
+    """Salão e barbearia: a comanda nova nasce com a linha do serviço (preço e comissão padrão do cadastro)."""
+    if action != "criado" or not records or records._name != "svc.ordem":
+        return
+    from .servico import item_padrao_do_servico
+
+    for o in records:
+        item_padrao_do_servico(records.env, o)
+
+
+if _apos_criar_atendimento not in post_write_hooks:
+    post_write_hooks.append(_apos_criar_atendimento)
+
+
+def _tipo_comissao_hook(model, vals, rec):
+    """Comissão padrão do serviço: no salão e na barbearia só o gerente ou o administrador altera."""
+    from .acesso import conferir_comissao
+
+    if "comissao_percentual" in vals:
+        conferir_comissao(model.env, vals, rec, ("comissao_percentual",))
+    return vals
+
+
+Tipo._vals_hooks.append(_tipo_comissao_hook)
 
 
 def _parceiro_comissao_hook(model, vals, rec):

@@ -87,7 +87,7 @@ def test_vacinas_a_vencer(make_env):
 
     with make_env("A") as env:
         pet = _pet(env, "Venc")
-        hoje = clock.now().date()
+        hoje = clock.hoje()
         env["petshop.vacina"].create({"ativo_id": pet.id, "nome": "Vence", "proxima_em": hoje})
         env["petshop.vacina"].create({"ativo_id": pet.id, "nome": "Longe", "proxima_em": hoje.replace(year=hoje.year + 2)})
         nomes = {v.nome for v in PS.vacinas_vencendo(env, 30)}
@@ -138,7 +138,7 @@ def test_venda_de_pacote_traz_sessoes_preco_e_validade(make_env):
         v = env["petshop.pacote_venda"].create({"pacote_id": p.id, "ativo_id": pet.id})
         v = env["petshop.pacote_venda"].browse([v.id])
         assert v.sessoes == 4 and float(v.preco) == 120.0
-        assert v.validade_ate == clock.now().date() + timedelta(days=30)
+        assert v.validade_ate == clock.hoje() + timedelta(days=30)
         assert v.saldo == 4 and v.situacao == "Ativo"
         with pytest.raises(ValueError, match="uma sessão"):
             _pacote(env, sessoes=0)
@@ -186,7 +186,7 @@ def test_avisos_do_dia_vacina_pacote_e_aniversario(make_env):
 
     with make_env("A") as env:
         pet = _pet(env, "Aviso")
-        hoje = clock.now().date()
+        hoje = clock.hoje()
         env["petshop.vacina"].create({"ativo_id": pet.id, "nome": "V8", "proxima_em": hoje + timedelta(days=5)})
         p = _pacote(env, sessoes=1)
         env["petshop.pacote_venda"].create({"pacote_id": p.id, "ativo_id": pet.id})
@@ -467,7 +467,7 @@ def test_prontuario_da_consulta_e_retorno_no_aviso(make_env):
         o = env["svc.ordem"].browse([ordem.id])
         assert o.tipo_codigo == "consulta"
         o.write({"queixa": "Coceira", "diagnostico": "Dermatite", "peso_consulta": "4.2",
-                 "retorno_em": clock.now().date() + timedelta(days=7)})
+                 "retorno_em": clock.hoje() + timedelta(days=7)})
         o = env["svc.ordem"].browse([ordem.id])
         assert o.queixa == "Coceira" and o.diagnostico == "Dermatite"
         retornos = [a for a in AV.avisos(env, 30) if a["tipo"] == "retorno" and a["pet"] == "Prontuario"]

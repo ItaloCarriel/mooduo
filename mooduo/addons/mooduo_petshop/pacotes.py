@@ -77,12 +77,14 @@ class Venda(_Empresa):
     @computed("pacote_id", "ativo_id")
     def _compute_display_name(self):
         """O nome do pacote e o pet ("Pacote 4 banhos — Rex"), não o id do pacote."""
+        # nomes direto da tabela: browse do pet carrega as relações dele (os pacotes vendidos) e voltaria aqui
+        pacotes = _nomes(self.env, "petshop_pacote", [r._records[0].get("pacote_id") for r in self])
+        pets = _nomes(self.env, "svc_ativo", [r._records[0].get("ativo_id") for r in self])
         for r in self:
             row = r._records[0]
-            pacote = r.env["petshop.pacote"].browse([row["pacote_id"]]) if row.get("pacote_id") else None
-            pet = r.env["svc.ativo"].browse([row["ativo_id"]]) if row.get("ativo_id") else None
-            nome = (pacote.nome if pacote else "") or "Pacote"
-            r.display_name = f"{nome} — {pet.nome}" if pet and pet.nome else nome
+            nome = pacotes.get(str(row.get("pacote_id"))) or "Pacote"
+            pet = pets.get(str(row.get("ativo_id")))
+            r.display_name = f"{nome} — {pet}" if pet else nome
 
 
 class Uso(_Empresa):
@@ -100,10 +102,18 @@ class Uso(_Empresa):
     @computed("ordem_id")
     def _compute_display_name(self):
         """A OS que usou a sessão (OS/2026/00001), não o id dela."""
+        ordens = _nomes(self.env, "svc_ordem", [r._records[0].get("ordem_id") for r in self])
         for r in self:
-            row = r._records[0]
-            ordem = r.env["svc.ordem"].browse([row["ordem_id"]]) if row.get("ordem_id") else None
-            r.display_name = (ordem.nome if ordem else "") or "Sessão usada"
+            r.display_name = ordens.get(str(r._records[0].get("ordem_id"))) or "Sessão usada"
+
+
+def _nomes(env, tabela: str, ids) -> dict:
+    """{id: nome} lido direto da tabela (o RLS da empresa vale do mesmo jeito)."""
+    ids = list({i for i in ids if i})
+    if not ids:
+        return {}
+    rows = env.conn.execute(f"SELECT id, nome FROM {tabela} WHERE id = ANY(%s)", (ids,)).fetchall()
+    return {str(i): n for i, n in rows}
 
 
 def _linha(rec):

@@ -130,7 +130,7 @@ def test_produto_com_gtin_errado_e_recusado_e_certo_ou_vazio_grava(make_env):
         with pytest.raises(ValueError, match="Código de barras inválido"):
             _produto(env, gtin="123")
         assert _produto(env, gtin=EAN_OK).gtin == EAN_OK
-        assert _produto(env, gtin="7891.234.567.895").gtin == EAN_OK
+        assert _produto(env, gtin="7891.234.567.895").gtin == "7891234567895"
         assert _produto(env, gtin="  ").gtin is None
         assert _produto(env).gtin is None
 

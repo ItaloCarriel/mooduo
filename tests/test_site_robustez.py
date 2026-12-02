@@ -63,6 +63,29 @@ def test_previa_de_pagina_excluida_ou_inexistente_responde_404(cliente, site_a):
     assert cliente.get(f"/site/paginas/{site_a['home']}/preview").status_code == 200
 
 
+def test_formulario_de_agendamento_na_previa_do_modelo_envia_sem_403_e_nao_grava(cliente, make_env):
+    """Log de 01/12/2026: o agendamento na prévia do modelo salão postava para a própria prévia ("#/...") e dava 403."""
+    cliente.sem_csrf_auto = True          # a página do site não carrega o csrf.js: vale só o que está no HTML
+    tela = cliente.get("/site/modelos/salao/previa?p=agendamento")
+    assert tela.status_code == 200
+    form = re.search(r'<form class="site-form" id="agendamento" method="post" action="([^"]+)">(.*?)</form>',
+                     tela.text, re.S)
+    assert form, "a prévia do salão deveria ter o formulário de agendamento"
+    acao, corpo = form.group(1), form.group(2)
+    assert acao.startswith("/site/modelos/salao/previa/envio/")
+    token = re.search(r'name="csrf_token" value="([^"]+)"', corpo)
+    assert token, "o formulário da prévia precisa levar o csrf_token"
+    dados = {"csrf_token": token.group(1), "website": "", "nome": "TESTE Previa", "telefone": "+5569999999999",
+             "email": "teste@exemplo.invalid", "opcao": "Corte", "data": "2026-12-01", "periodo": "Manhã",
+             "mensagem": "teste"}
+    r = cliente.post(acao, data=dados, follow_redirects=False)
+    assert r.status_code == 200 and "nada foi enviado" in r.text
+    sem_token = {k: v for k, v in dados.items() if k != "csrf_token"}
+    assert cliente.post(acao, data=sem_token, follow_redirects=False).status_code == 403   # CSRF continua valendo
+    assert cliente.post("/site/modelos/nao-existe/previa/envio/x", data=dados).status_code == 404
+    with make_env("A") as env:
+        assert env["site.envio"].search_count(Filter.eq("nome", "TESTE Previa")) == 0
+
 def test_midia_sem_arquivo_responde_422(cliente, site_a):
     r = cliente.post("/site/midia", data={"arquivo": "texto"})
     assert r.status_code == 422 and r.json()["erro"] == "Escolha uma imagem."

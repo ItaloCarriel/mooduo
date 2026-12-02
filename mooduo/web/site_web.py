@@ -230,12 +230,30 @@ def previa_modelo(request: Request, codigo: str, p: str = ""):
                       titulo=f"{atual['nome']} · modelo {SEGMENTOS[codigo]['rotulo']} (prévia)", descricao="",
                       palavras="", indexar=False, css=css, cabecalho=[], arvore=atual["blocos"], rodape=[],
                       videos=extra["videos"], vitrines=extra["vitrines"], marca=nome, menu=menu, base="",
-                      midia_base="/site/midia", inicio_url=base_previa, envio_base="#", preview=True,
+                      midia_base="/site/midia", inicio_url=base_previa, envio_base=f"{base_previa}/envio", preview=True,
                       empresa=dados, whatsapp=whats, whatsapp_url=f"https://wa.me/{whats}" if whats else "",
                       links=links)
     resposta.headers["Cache-Control"] = "no-store"
     return resposta
 
+
+@router.post("/site/modelos/{codigo}/previa/envio/{bloco_id}", response_class=HTMLResponse)
+def previa_modelo_envio(request: Request, codigo: str, bloco_id: str, p: str = ""):
+    """Formulário (contato, agendamento, reserva, orçamento) enviado na prévia de um modelo: não grava nada.
+
+    O modelo ainda não é site de ninguém, então não há para onde mandar a mensagem. Antes o formulário postava
+    para a própria prévia (``action="#/..."``) e caía no 403 do CSRF; agora confirma que funcionaria e volta.
+    """
+    if codigo not in SEGMENTOS:
+        return HTMLResponse("Modelo não encontrado.", status_code=404)
+    _env_of, load_context, _render, _toast = _web()
+    load_context(request)                                   # só quem está logado vê a prévia
+    volta = f"/site/modelos/{codigo}/previa" + (f"?p={urllib.parse.quote(p)}" if p else "")
+    return HTMLResponse(
+        "<!doctype html><meta charset=utf-8><title>Prévia do modelo</title>"
+        "<p>Prévia do modelo: o formulário funciona, mas nada foi enviado nem gravado.</p>"
+        "<p>Para receber as mensagens, aplique o modelo no seu site e publique.</p>"
+        f'<p><a href="{volta}">Voltar à prévia</a></p>')
 
 @router.post("/site/criar")
 def post_criar(request: Request, modelo: str = Form("varejo")):

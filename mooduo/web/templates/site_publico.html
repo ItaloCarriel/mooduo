@@ -92,6 +92,7 @@
     <strong class="site-form-titulo">{{ n.props.titulo }}</strong>
     {% if n.props.texto %}<p class="site-form-ajuda">{{ n.props.texto }}</p>{% endif %}
     <input class="site-hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+    {% if preview %}{{ csrf_campo() }}{% endif %}{# prévia é tela logada: o POST passa pelo CSRF #}
     <label>Nome<input name="nome" autocomplete="name" required></label>
     {% if modo == 'orcamento' %}<label>Empresa<input name="empresa" autocomplete="organization"></label>{% endif %}
     <div class="site-form-par">

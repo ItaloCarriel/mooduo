@@ -13,7 +13,7 @@ from decimal import Decimal as D
 from mooduo import db
 from mooduo.addons.mooduo_core.usuario_padrao import padroes_do_formulario, parceiro_do_usuario
 from mooduo.addons.mooduo_fatura import servico as F
-from mooduo.orm import Environment, Filter
+from mooduo.orm import Environment
 from mooduo.orm.registry import registry
 
 

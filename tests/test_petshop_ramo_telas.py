@@ -310,7 +310,6 @@ def test_help_do_tipo_de_pet_e_textos_de_configuracao(conn):
     campos = {e.get("name"): e for e in pet.iter("field")}
     assert campos["identificador_rotulo"].get("dica") == "Ex.: Microchip."
     ofi = _resolve(conn, "svc.ativo_tipo", "form", None, "oficina")
-    dicas = " ".join(e.get("dica") or e.get("help") or "" for e in ofi.iter("field"))
     # a ajuda do modelo (Placa, IMEI) continua na oficina: a extensão pet não se aplica
     assert ET.tostring(pet) != ET.tostring(ofi)
 

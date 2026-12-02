@@ -74,7 +74,7 @@
       <field name="para"/>
       <field name="assunto" widget="link"/>
       <field name="categoria"/>
-      <field name="estado"/>
+      <field name="estado" widget="badge"/>
       <field name="tentativas"/>
       <field name="enviado_em"/>
       <field name="ultimo_erro"/>

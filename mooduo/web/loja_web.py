@@ -32,6 +32,14 @@ CLIENTES = BASE + "/clientes"
 RELATORIOS = BASE + "/relatorios"
 
 
+def _doc(valor) -> str:
+    """CPF/CNPJ com pontuação; vazio ou só zeros (consumidor final) vira vazio, e a tela mostra um traço."""
+    from ..addons.mooduo_core.models import format_doc
+
+    d = "".join(ch for ch in str(valor or "") if ch.isdigit())
+    return "" if not d.strip("0") else format_doc(d)
+
+
 def _web():
     from .app import env_of, friendly_error, load_context, render, toast
 
@@ -141,9 +149,11 @@ def gerar_variacoes(request: Request, rid: uuid.UUID):
         toast(request, "error", str(exc) if isinstance(exc, LOJA.LojaErro) else friendly_error(exc))
         return RedirectResponse(f"{MODELOS}/{rid}", status_code=303)
     if criadas:
-        toast(request, "success", f"{criadas} variação(ões) criada(s)" + (f"; {existentes} já existia(m)." if existentes else "."))
+        toast(request, "success", (f"{criadas} variação criada" if criadas == 1 else f"{criadas} variações criadas")
+              + (f"; {existentes} já existia." if existentes == 1 else f"; {existentes} já existiam." if existentes else "."))
     else:
-        toast(request, "info", f"Nenhuma variação nova: as {existentes} combinações da grade já existem.")
+        toast(request, "info", "Nenhuma variação nova: "
+                   + ("a única combinação da grade já existe." if existentes == 1 else f"as {existentes} combinações da grade já existem."))
     return RedirectResponse(f"{VARIACOES}?modelo={rid}", status_code=303)
 
 
@@ -168,7 +178,7 @@ def estoque(request: Request, q: str = "", f: str = ""):
                 row = v._records[0]
                 item = {"id": v.id, "sku": row.get("sku") or "", "modelo": modelos.get(v.modelo_id, ""), "cor": v.cor,
                         "tamanho": v.tamanho, "saldo": row.get("saldo"), "minimo": row.get("estoque_minimo"),
-                        "baixo": v.id in baixos}
+                        "baixo": v.id in baixos, "negativo": (row.get("saldo") or 0) < 0}
                 texto = " ".join(str(item[k]) for k in ("sku", "modelo", "cor", "tamanho")).lower()
                 if termos and not all(t in texto for t in termos):
                     continue
@@ -189,6 +199,8 @@ def clientes(request: Request, q: str = ""):
         exigir_vendas(env)
         if env.company_id:
             itens = REL.clientes_com_compras(env, q)
+            for c in itens:
+                c["cpf_cnpj"] = _doc(c.get("cpf_cnpj"))
             empresa = REL.nome_da_empresa(env)
     return render(request, "loja_clientes.html", ctx, itens=itens, q=q, base=CLIENTES, empresa=empresa)
 
@@ -201,6 +213,7 @@ def compras_do_cliente(request: Request, pid: uuid.UUID):
         exigir_vendas(env)
         try:
             hist = REL.historico_do_cliente(env, pid)
+            hist["cliente"]["cpf_cnpj"] = _doc(hist["cliente"].get("cpf_cnpj"))
             empresa = REL.nome_da_empresa(env)
         except REL.RelatorioErro as exc:
             toast(request, "error", str(exc))

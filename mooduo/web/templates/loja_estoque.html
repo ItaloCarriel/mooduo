@@ -26,7 +26,7 @@
   <div class="o-alert o-alert-warning" role="status" data-alertas-estoque>
     {{ ui.icon('alert') }}
     <div>
-      <b>{{ alertas|length }} variação(ões) no estoque mínimo ou abaixo.</b>
+      <b>{{ plural(alertas|length, 'variação está', 'variações estão') }} no estoque mínimo ou abaixo.</b>
       <ul>
       {% for a in alertas[:20] %}
         <li><a href="{{ variacoes_url }}/{{ a.variacao_id }}"><span class="mono">{{ a.sku }}</span></a> — {{ a.modelo }} {{ a.cor }} / {{ a.tamanho }}: saldo {{ '%g'|format(a.saldo|float) }}, mínimo {{ '%g'|format(a.minimo|float) }} (faltam {{ '%g'|format(a.falta|float) }})</li>
@@ -50,7 +50,7 @@
         <td data-label="Tamanho">{{ i.tamanho }}</td>
         <td class="num" data-label="Saldo">{{ '%g'|format(i.saldo|float) }}</td>
         <td class="num" data-label="Mínimo">{{ '%g'|format(i.minimo|float) if i.minimo else '—' }}</td>
-        <td data-label="Situação">{% if i.baixo %}<span class="o-badge o-badge-wait">Abaixo do mínimo</span>{% else %}<span class="o-badge o-badge-ok">OK</span>{% endif %}</td>
+        <td data-label="Situação">{% if i.negativo %}<span class="o-badge o-badge-err" title="Saiu mais do que entrou: confira a entrada de mercadoria ou o inventário">Saldo negativo</span>{% elif i.baixo %}<span class="o-badge o-badge-wait">Abaixo do mínimo</span>{% else %}<span class="o-badge o-badge-ok">OK</span>{% endif %}</td>
       </tr>
     {% endfor %}
     </tbody>

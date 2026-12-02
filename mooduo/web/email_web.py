@@ -218,22 +218,43 @@ def mensagem_cancelar(request: Request, rid: uuid.UUID):
 @router.post(MENSAGENS + "/reenviar")
 async def mensagens_reenviar_lote(request: Request):
     env_of, load_context, _render, toast, friendly_error = _web()
+    from .app import plural
+
     ctx = load_context(request)
     form = await request.form()
     ids = [i for i in form.getlist("ids") if i]
-    n = 0
+    n, recusados, ja_na_fila = 0, [], 0
     try:
         with env_of(ctx) as env:
             for i in ids:
-                msg = env["email.mensagem"].browse([uuid.UUID(i)])
-                if msg and msg.estado not in ("fila", "enviando"):
+                try:
+                    msg = env["email.mensagem"].browse([uuid.UUID(i)])
+                except ValueError:
+                    continue
+                if not msg:
+                    continue
+                if msg.estado in ("fila", "enviando"):
+                    ja_na_fila += 1
+                    continue
+                try:
                     EM.reenviar(env, msg)
                     n += 1
-        toast(request, "success", f"{n} e-mail(s) de volta na fila." if n else "Nenhum e-mail selecionado para reenviar.")
+                except EM.EmailErro as exc:
+                    recusados.append(str(exc))
+        if n:
+            texto = f"{n} {plural(n, 'e-mail voltou', 'e-mails voltaram')} para a fila."
+            if recusados:
+                texto += f" {len(recusados)} não {plural(len(recusados), 'voltou', 'voltaram')}: {recusados[0]}"
+            toast(request, "success", texto)
+        elif recusados:
+            toast(request, "error", recusados[0])
+        elif ja_na_fila:
+            toast(request, "success", "Os e-mails selecionados já estão na fila.")
+        else:
+            toast(request, "error", "Marque os e-mails que quer reenviar.")
     except Exception as exc:  # noqa: BLE001
         toast(request, "error", friendly_error(exc))
     return RedirectResponse(MENSAGENS, status_code=303)
-
 
 for _m, _b in (("email.servidor", SERVIDORES), ("email.mensagem", MENSAGENS), ("email.modelo", MODELOS),
                ("email.descadastro", DESCADASTROS)):

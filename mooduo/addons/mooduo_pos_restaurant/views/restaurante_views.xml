@@ -339,4 +339,46 @@
       <filter name="group_mesa_id" string="Mesa" group_by="mesa_id"/>
     </search>
   </view>
+  <view id="mooduo_pos_restaurant.promocao_form" model="rest.promocao" type="form" priority="10">
+    <form string="Promoção da tela de descanso">
+      <sheet>
+        <group name="pro"><group name="pro_a">
+          <field name="titulo"/>
+          <field name="texto"/>
+          <field name="valido_ate"/>
+        </group><group name="pro_b">
+          <field name="imagem" widget="image" options="rest.promocao"/>
+          <field name="sequencia"/>
+          <field name="ativo"/>
+        </group></group>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_pos_restaurant.promocao_list" model="rest.promocao" type="list" priority="10">
+    <list string="Promoções da tela de descanso">
+      <field name="titulo" widget="link"/>
+      <field name="valido_ate"/>
+      <field name="sequencia"/>
+      <field name="ativo"/>
+    </list>
+  </view>
+  <view id="mooduo_pos_restaurant.promocao_kanban" model="rest.promocao" type="kanban" priority="10">
+    <kanban default_group_by="ativo">
+      <templates>
+        <t t-name="card">
+          <field name="imagem" widget="image" options="rest.promocao" class="o-k-foto"/>
+          <field name="titulo" class="o-k-title"/>
+          <field name="texto" class="o-k-sub"/>
+          <field name="valido_ate" class="o-k-sub"/>
+        </t>
+      </templates>
+    </kanban>
+  </view>
+  <view id="mooduo_pos_restaurant.promocao_search" model="rest.promocao" type="search" priority="10">
+    <search string="Buscar promoção…">
+      <field name="titulo"/>
+      <field name="texto"/>
+      <filter name="inativas" string="Inativas" domain='[["ativo","=",false]]'/>
+    </search>
+  </view>
 </mooduo>

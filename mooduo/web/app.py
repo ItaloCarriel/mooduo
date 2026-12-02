@@ -775,7 +775,9 @@ def friendly_error(exc: Exception) -> str:
 MSG_REGISTRO_REPETIDO = "Esse registro já existe."
 MSG_FORMATO_INVALIDO = "Algum campo está com formato inválido. Confira e tente de novo."
 MSG_EMPRESA_FORMATO_INVALIDO = "Algum dado da empresa está com formato inválido. Confira e tente de novo."
-MENSAGENS_GENERICAS = frozenset({MSG_REGISTRO_REPETIDO, MSG_FORMATO_INVALIDO, MSG_EMPRESA_FORMATO_INVALIDO})
+MSG_NUMERO_GRANDE_DEMAIS = "Algum número está grande demais para o campo. Confira os valores e tente de novo."
+MENSAGENS_GENERICAS = frozenset({MSG_REGISTRO_REPETIDO, MSG_FORMATO_INVALIDO, MSG_EMPRESA_FORMATO_INVALIDO,
+                                 MSG_NUMERO_GRANDE_DEMAIS})
 
 
 def _friendly_error(exc: Exception) -> str | None:
@@ -829,6 +831,9 @@ def _friendly_error(exc: Exception) -> str | None:
         if "preco" in d:
             return "O preço não pode ser negativo."
         return MSG_FORMATO_INVALIDO
+    if isinstance(exc, pgerr.NumericValueOutOfRange):
+        # o ORM já confere a precisão dos campos; chegar aqui é valor calculado/SQL direto (continua "nova")
+        return MSG_NUMERO_GRANDE_DEMAIS
     if isinstance(exc, pgerr.InsufficientPrivilege):
         return "Você não tem acesso a essa empresa."
     if isinstance(exc, AccessError) and str(exc).startswith(("Só administradores", "Você não tem permissão")):

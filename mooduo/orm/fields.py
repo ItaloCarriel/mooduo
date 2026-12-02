@@ -12,6 +12,7 @@ Além dos campos simples, há os recursos que o Studio usa (``ir.model.fields``)
 from __future__ import annotations
 
 import datetime as dt
+import re
 from decimal import Decimal, InvalidOperation
 from typing import Any, Callable
 
@@ -96,6 +97,10 @@ class Field:
         """Valor vindo de cálculo/tela → tipo do campo (erro claro se não der)."""
         return v
 
+    def check_range(self, v, coluna=None) -> None:
+        """Recusa, com mensagem clara, valor que não cabe na coluna (sem isso o banco dá erro inesperado).
+        ``coluna``: o que o banco diz da coluna — (dígitos, casas) para numeric, bits para inteiro."""
+
     def __repr__(self):
         return f"<{type(self).__name__} {self.name}>"
 
@@ -157,6 +162,17 @@ class Integer(Field):
         except (InvalidOperation, ValueError):
             raise ValueError(f"{self.string}: use um número inteiro.") from None
 
+    def check_range(self, v, coluna=None) -> None:
+        if v is None or v == "" or isinstance(v, bool):
+            return
+        try:
+            n = int(Decimal(str(v)))
+        except (InvalidOperation, ValueError, OverflowError):
+            return
+        bits = coluna if isinstance(coluna, int) else 64
+        if not -(2 ** (bits - 1)) <= n < 2 ** (bits - 1):
+            raise ValueError(f"{self.string}: número grande demais.")
+
 
 class Float(Field):
     sql_type = "double precision"
@@ -188,6 +204,39 @@ class Numeric(Field):
             return Decimal(str(v))
         except InvalidOperation:
             raise ValueError(f"{self.string}: use um número.") from None
+
+    @property
+    def precisao(self) -> tuple[int, int] | None:
+        """(dígitos, casas decimais) da coluna; ``None`` quando é ``numeric`` sem limite."""
+        if self.digits:
+            return int(self.digits[0]), int(self.digits[1])
+        m = re.fullmatch(r"numeric\((\d+),\s*(\d+)\)", self.sql_type)
+        return (int(m.group(1)), int(m.group(2))) if m else None
+
+    def check_range(self, v, coluna=None) -> None:
+        """numeric(p, s) só guarda valor absoluto menor que 10^(p-s), depois de arredondar para s casas.
+        Ex.: percentual numeric(9,4) vai até 99.999,9999; dinheiro numeric(14,2) até 999.999.999.999,99.
+        ``coluna`` (dígitos, casas) vem do banco e vale mais que a declaração do campo (podem divergir)."""
+        p = coluna if isinstance(coluna, tuple) else self.precisao
+        if p is None or v is None or v == "" or isinstance(v, bool):
+            return
+        try:
+            d = v if isinstance(v, Decimal) else Decimal(str(v))
+        except (InvalidOperation, ValueError, TypeError):
+            return  # formato inválido: o convert/o banco explicam
+        if not d.is_finite():
+            return
+        total, casas = p
+        limite = Decimal(10) ** (total - casas)
+        if abs(d) >= limite - Decimal(5).scaleb(-(casas + 1)):   # o banco arredonda meio para cima
+            maximo = limite - Decimal(1).scaleb(-casas)
+            raise ValueError(f"{self.string}: valor grande demais (máximo {_numero_br(maximo)}).")
+
+
+def _numero_br(d: Decimal) -> str:
+    inteiro, _, frac = f"{d:f}".partition(".")
+    inteiro = f"{int(inteiro):,}".replace(",", ".")
+    return inteiro + ("," + frac if frac else "")
 
 
 class Monetary(Numeric):

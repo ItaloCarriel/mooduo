@@ -57,9 +57,9 @@ def test_produto_aceita_gtin_valido_ou_marcado_como_interno(make_env):
 def test_titulo_do_usuario_nao_repete_login(make_env):
     with make_env("A") as env:
         mesmo = env["core.user"].create({"login": "fix.mesmo", "nome": "fix.mesmo", "company_id": env.company_id,
-                                         "company_ids": [("set", [env.company_id])], "nova_senha": "segredo123"})
+                                         "company_ids": [env.company_id], "nova_senha": "segredo123"})
         outro = env["core.user"].create({"login": "fix.outro", "nome": "Maria Fix", "company_id": env.company_id,
-                                         "company_ids": [("set", [env.company_id])], "nova_senha": "segredo123"})
+                                         "company_ids": [env.company_id], "nova_senha": "segredo123"})
         assert mesmo.display_name == "fix.mesmo" and outro.display_name == "Maria Fix (fix.outro)"
 
 
@@ -74,3 +74,4 @@ def test_offset_invalido_volta_para_a_primeira_pagina():
         assert c.get("/clientes?offset=abc", follow_redirects=False).headers["location"] == "/clientes"
         assert c.get("/clientes?offset=0").status_code == 200
         assert c.get("/clientes?offset=abc", headers={"accept": "application/json"}, follow_redirects=False).status_code == 422
+

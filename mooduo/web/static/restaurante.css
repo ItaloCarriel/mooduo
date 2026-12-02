@@ -47,6 +47,7 @@
 .mesa-publica { max-width: 560px; width: 100%; margin: 0 auto; padding: 16px; }
 .mesa-aviso { background: #ecfdf5; border: 1px solid #1a7f4b; border-radius: 8px; padding: 10px 12px; }
 .ifood-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; align-items: start; }
+.ifood-lista > .o-nocontent { grid-column: 1 / -1; }   /* vazio centralizado na largura toda, não espremido na 1ª coluna */
 .ifood-pedido { border: 1px solid var(--o-border, #d1d5db); border-left: 6px solid #9ca3af; border-radius: 10px; padding: 12px; background: var(--o-surface, #fff); display: grid; gap: 4px; }
 .ifood-pedido header { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
 .ifood-pedido p { margin: 0; }

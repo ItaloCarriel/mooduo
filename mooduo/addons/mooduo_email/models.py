@@ -276,8 +276,8 @@ def _hook_conferir_descadastro(model, vals: dict, rec) -> dict:
             raise ValueError("E-mail inválido. Use o formato nome@empresa.com.br.")
         vals["email"] = email
         ja = model.env.conn.execute(
-            "SELECT 1 FROM email_descadastro WHERE ativo AND company_id = %s AND lower(email) = %s AND id <> %s LIMIT 1",
-            (model.env.company_id, email, rec.id if rec else None)).fetchone() if vals.get("ativo", True) else None
+            "SELECT 1 FROM email_descadastro WHERE ativo AND company_id = %s AND lower(email) = %s AND (%s::uuid IS NULL OR id <> %s::uuid) LIMIT 1",
+            (model.env.company_id, email, rec.id if rec else None, rec.id if rec else None)).fetchone() if vals.get("ativo", True) else None
         if ja:
             raise ValueError("Este e-mail já está na lista de descadastros.")
     return vals

@@ -738,7 +738,7 @@ def test_qr_e_pagina_publica_da_mesa():
         folha = c.get(f"/restaurante/qr-das-mesas?mesa={mid}").text
         assert f"https://erp.exemplo.com/m/{cid}/{codigo}" in folha
         mapa = c.get("/restaurante/mapa").text
-        assert f"QR{suf}" in mapa and "pedido(s) do cliente" in mapa
+        assert f"QR{suf}" in mapa and ("pedido do cliente" in mapa or "pedidos do cliente" in mapa)
         r = c.post(f"/restaurante/mapa/mesa/{mid}/abrir", follow_redirects=False)
         assert r.status_code == 303 and r.headers["location"].endswith("/lancar")
         assert "QR da mesa" in c.get(f"/restaurante/mesas/{mid}").text

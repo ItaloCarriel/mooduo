@@ -218,11 +218,11 @@
                 <field name="eh_comprador" />
                 <field name="cobrador" />
                 <field name="tecnico" />
-                <field name="comissionado" groups="comissao" />
-                <field name="comissionado" readonly="1" groups="sem_comissao" />
               </group>
               <group name="trab_marcas_b">
                 <field name="trabalha_para_empresa" />
+                <field name="comissionado" groups="comissao" />
+                <field name="comissionado" readonly="1" groups="sem_comissao" />
               </group>
             </group>
             <group name="trab_func" string="Informações do funcionário" invisible="not eh_funcionario and not eh_transporte and not codigo_funcionario">
@@ -237,6 +237,8 @@
                 <field name="placa_uf" />
                 <field name="usuario" />
                 <field name="cota" />
+              </group>
+              <group name="trab_func_c">
                 <field name="identificador_posto" />
                 <field name="meta_comissao" groups="comissao" />
                 <field name="meta_comissao" readonly="1" groups="sem_comissao" />

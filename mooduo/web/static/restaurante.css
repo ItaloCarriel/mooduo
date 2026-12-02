@@ -821,8 +821,13 @@ html { -webkit-text-size-adjust: 100%; }
   .salao-busca kbd { display: none; }
   .salao-pdv .sm-card > .salao-card { min-height: 190px; padding: 12px 8px; }
   .sm-card strong, .sm-total { font-size: 1.25rem; }
-  .salao-pdv .sm-grade, .salao-pdv.sem-divisao .mapa-areas { padding: 10px; gap: 10px; }
+  .salao-pdv .sm-grade, .salao-pdv.sem-divisao .mapa-areas { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 10px; gap: 10px; }
+  .sm-card .mapa-svg { height: 46px; }
+  .sm-total { font-size: 1.15rem; }
 }
 @media (max-width: 480px) {
   .salao-bt { flex: 1 1 calc(50% - 8px); padding: 0 10px; }
 }
+.salao-cab h2 { font-size: 1.125rem; }
+.salao-cab h2 span { font-size: .8125rem; font-weight: 500; color: var(--mooduo-text-muted, #636366); }
+.salao-cab-linha { flex-wrap: wrap; }

@@ -23,6 +23,13 @@ from . import pdv_terminal as _terminal
 router = APIRouter(dependencies=[Depends(_terminal.guarda)])
 
 
+def _brl(valor) -> str:
+    """Valor em reais nas mensagens ao operador: R$ 1.234,50 (e não R$ 1234.50)."""
+    from .app import brl
+
+    return brl(valor)
+
+
 def _web():
     from .app import env_of, friendly_error, load_context, render, toast
 
@@ -263,7 +270,7 @@ def criar_caixa(request: Request, codigo: str = Form("CX01"), nome: str = Form("
             _terminal.vincular_ao_criar(request, env, ctx, caixa)
             _abrir(env, caixa, valor, ctx["user"]["id"])
             nome = caixa.nome
-        toast(request, "success", f"{nome} aberto com fundo de R$ {valor}.")
+        toast(request, "success", f"{nome} aberto com fundo de {_brl(valor)}.")
     except Exception as exc:  # noqa: BLE001
         toast(request, "error", erro(exc))
     return RedirectResponse("/pdv", status_code=303)
@@ -324,7 +331,7 @@ def abrir(request: Request, caixa_id: str = Form(...), fundo: str = Form("0")):
                 raise ValueError("Este caixa não existe nesta loja.")
             sessao = _abrir(env, caixa, valor, ctx["user"]["id"])
             nome = caixa.nome
-        toast(request, "success", f"{nome} aberto. O fundo de troco é R$ {valor}.")
+        toast(request, "success", f"{nome} aberto. O fundo de troco é {_brl(valor)}.")
         # o comprovante de abertura sai na impressora do caixa (static/pdv_impressao.js lê o pedido na URL)
         return RedirectResponse(f"/pdv?imprimir=abertura:{sessao.id}", status_code=303)
     except Exception as exc:  # noqa: BLE001
@@ -553,8 +560,8 @@ async def finalizar(request: Request, caixa_id: str):
         return S.finalizar(env, venda.id, pagamentos, vencimento=None)
 
     def ok(r):
-        return f"Venda {r['numero']} finalizada. Total R$ {r['total']}" + (
-            f", troco R$ {r['troco']}." if r["troco"] else ".")
+        return f"Venda {r['numero']} finalizada. Total {_brl(r['total'])}" + (
+            f", troco {_brl(r['troco'])}." if r["troco"] else ".")
 
     return _acao(request, fn, ok, lambda r: f"/pdv/venda/{r['venda_id']}/cupom?imprimir=1&emitir=1" if r else f"/pdv/caixa/{caixa_id}")
 
@@ -668,7 +675,7 @@ async def fechar(request: Request, caixa_id: str):
 
     def ok(linhas):
         diferenca = sum((l["diferenca"] for l in linhas), Decimal("0"))
-        return f"Caixa fechado. Diferença total R$ {diferenca}."
+        return f"Caixa fechado. Diferença total {_brl(diferenca)}."
 
     # Recusado (contagem inválida, caixa já fechado...): volta à conferência para corrigir, não à lista de caixas.
     return _acao(request, fn, ok, lambda r: f"/pdv?imprimir=fechamento:{fechada['id']}" if r is not None

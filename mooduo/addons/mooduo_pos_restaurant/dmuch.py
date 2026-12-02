@@ -28,6 +28,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from mooduo import clock
 from mooduo.orm import Filter
+from mooduo.formato import reais
 
 from .ifood import _cancelar_comanda, _entregar_itens
 from .servico import RestauranteErro, _d, _recalcular, avisar_kds, enviar_a_cozinha, fechar_comanda
@@ -300,7 +301,7 @@ def importar_pedido(env, det: dict):
     nota = None if confere else "Conferir os valores: a soma dos itens difere do subtotal informado pela Delivery Much."
     troco = _d((pagto.get("payment_form") or {}).get("change") or pagto.get("change"))
     obs = (f"Pagamento: {'online' if online else ('máquina' if forma == 'MACHINE' else 'dinheiro')}"
-           + (f", troco para R$ {troco}" if troco > 0 and forma == "MONEY" else ""))
+           + (f", troco para {reais(troco)}" if troco > 0 and forma == "MONEY" else ""))
     pedido = env["rest.ifood_pedido"].create({
         "canal": "dmuch", "ifood_id": chave, "display_id": codigo, "comanda_id": comanda.id, "estado": estado_local(det),
         "tipo": "DELIVERY" if metodo == "DELIVERY" else "TAKEOUT", "entregue_por": "DELIVERY_MUCH",

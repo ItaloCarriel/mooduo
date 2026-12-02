@@ -11,7 +11,7 @@
   {% if sit.real %}
   <div class="o-alert o-alert-info" role="status"><div><b>Envio real ligado.</b> Os e-mails saem por {{ sit.via }}.</div></div>
   {% else %}
-  <div class="o-alert o-alert-warning" role="status"><div><b>Modo de teste.</b> Nenhum cliente recebe e-mail: tudo vai para {{ sit.via }}, que guarda as mensagens numa caixa de teste{% if caixa_teste %} (<a href="{{ caixa_teste }}" target="_blank" rel="noopener">abrir a caixa de teste</a>){% endif %}. O envio real é ligado na instalação, depois de configurar o provedor e o domínio.</div></div>
+  <div class="o-alert o-alert-warning" role="status"><div><b>Modo de teste.</b> Nenhum cliente recebe e-mail: tudo fica retido no servidor de teste ({{ sit.via }}), que guarda as mensagens numa caixa de teste{% if caixa_teste %} (<a href="{{ caixa_teste }}" target="_blank" rel="noopener">abrir a caixa de teste</a>){% endif %}. O envio real é ligado na instalação, depois de configurar o provedor e o domínio.</div></div>
   {% endif %}
 
   <h2>Situação</h2>

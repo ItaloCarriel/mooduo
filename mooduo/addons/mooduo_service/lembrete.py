@@ -49,17 +49,24 @@ def garantir_token(env, ag):
     return ag
 
 
+def _nome_curto(pessoa) -> str:
+    """Nome da pessoa sem o CPF/CNPJ do ``display_name``: vai no texto para a cliente e na ficha."""
+    if not pessoa:
+        return ""
+    return (getattr(pessoa, "nome", "") or pessoa.display_name or "").strip()
+
+
 def _dados(env, ag) -> dict:
     cliente = env["core.parceiro"].browse([ag.cliente_id]) if ag.cliente_id else None
     tipo = env["svc.tipo"].browse([ag.tipo_id]) if ag.tipo_id else None
     pro = env["core.parceiro"].browse([ag.tecnico_id]) if ag.tecnico_id else None
     empresa = env["core.company"].browse([ag.company_id])
     ini = AG._sem_tz(ag.inicio)
-    nome = (cliente.display_name if cliente else "") or ""
+    nome = _nome_curto(cliente)
     return {"cliente": nome.split()[0].title() if nome else "cliente",
             "servico": (tipo.nome if tipo else "") or (ag.titulo or "atendimento"),
-            "profissional": (pro.display_name if pro else "") or "",
-            "com": f" com {pro.display_name}" if pro else "",
+            "profissional": _nome_curto(pro),
+            "com": f" com {_nome_curto(pro)}" if pro and _nome_curto(pro) else "",
             "dia": f"{DIAS[ini.weekday()]}, {ini:%d/%m}", "hora": f"{ini:%H:%M}",
             "empresa": ((empresa.nome_fantasia or empresa.razao_social) if empresa else "") or "",
             "link": "{link}"}                                      # o endereço completo entra na hora de mostrar
@@ -132,7 +139,7 @@ def _conferir_aberto(env, ag) -> None:
     if ag.estado != "agendado":
         raise OsErro("Este horário já foi atendido ou encerrado.")
     if AG._sem_tz(ag.inicio).date() < AG.hoje(env):
-        raise OsErro("Este horário já passou. Fale com o salão para marcar outro.")
+        raise OsErro("Este horário já passou. Fale com a empresa para marcar outro.")
 
 
 def responder_horario(env, token: str, confirmar: bool):

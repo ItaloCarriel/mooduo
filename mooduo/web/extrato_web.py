@@ -25,7 +25,10 @@ def _uuid(valor: str | None) -> uuid.UUID | None:
 
 
 def _extrato(env, eid: str):
-    rec = env["fin.extrato"].browse([_uuid(eid)])
+    eid_ok = _uuid(eid)
+    if eid_ok is None:                       # endereço com texto no lugar do id (ex.: /importar): não existe, não é erro
+        raise HTTPException(404)
+    rec = env["fin.extrato"].browse([eid_ok])
     if not rec:
         raise HTTPException(404)
     return rec

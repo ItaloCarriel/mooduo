@@ -17,9 +17,8 @@ from .servico import OsErro, ramo, termos_do_ramo
 PADRAO_SITUACAO = "Olá {cliente}, a sua OS {os} agora está: {situacao}."
 PADRAO_APROVACAO = "Olá {cliente}, segue o orçamento da OS {os}. Para ver e aprovar: {link}"
 
-# mensagens prontas das situações dos presets (código da situação -> texto)
+# mensagens prontas das situações dos presets (código da situação -> texto); os módulos de ramo acrescentam as suas
 MENSAGENS_PRESET = {
-    "oficina_pronta": "Olá {cliente}, o seu veículo (OS {os}) está pronto para retirada. {empresa}",
     "assistencia_pronta": "Olá {cliente}, o seu aparelho (OS {os}) está pronto para retirada. {empresa}",
     "petshop_pronto": "Olá {cliente}, o {ativo} já está pronto para buscar! {empresa}",
     "petshop_chegou": "Olá {cliente}, recebemos o {ativo}. Avisaremos quando ficar pronto. {empresa}",

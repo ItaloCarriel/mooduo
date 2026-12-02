@@ -177,10 +177,11 @@ def botoes_carrinho(rec) -> list[dict]:
     out = []
     if rec.estado in ("pendente", "parcial"):
         feito = "entregue" if rec.tipo == "entrega" else "recebido"
+        coisa = "a entrega" if rec.tipo == "entrega" else "o recebimento"
         out.append({"url": base + "/concluir", "label": "Marcar tudo como " + feito, "primary": True,
-                    "confirm": f"Todos os itens ficam {feito}s. Não gera lançamento contábil.", "confirm_title": "Concluir o carrinho?"})
-        out.append({"url": base + "/cancelar", "label": "Cancelar", "confirm": "O carrinho sai do controle. Dá para reabrir.",
-                    "confirm_title": "Cancelar o carrinho?"})
+                    "confirm": f"Todos os itens ficam {feito}s. Não gera lançamento contábil.", "confirm_title": f"Concluir {coisa}?"})
+        out.append({"url": base + "/cancelar", "label": "Cancelar", "confirm": f"{coisa.capitalize()} sai do controle. Dá para reabrir.",
+                    "confirm_title": f"Cancelar {coisa}?"})
     elif rec.estado == "cancelado":
         out.append({"url": base + "/reabrir", "label": "Reabrir", "primary": True})
     if rec.venda_id:
@@ -214,6 +215,7 @@ def _acao(request, model: str, rid: uuid.UUID, fn, ok: str, *, destino=None):
             if not rec:
                 raise FaturaErro("Registro não encontrado nesta empresa.")
             nome_ped = rec.nome
+            ok = ok(rec) if callable(ok) else ok
             res = fn(env, rec)
             if destino and res:
                 novo = destino(res)
@@ -501,21 +503,21 @@ def boleto_pdf(request: Request, pid: uuid.UUID):
 def carrinho_concluir(request: Request, rid: uuid.UUID):
     from ..addons.mooduo_fatura.servico import concluir_carrinho
 
-    return _acao(request, "ped.carrinho", rid, lambda env, rec: concluir_carrinho(env, rec), "Carrinho concluído.")
+    return _acao(request, "ped.carrinho", rid, lambda env, rec: concluir_carrinho(env, rec), lambda r: "Entrega concluída." if r.tipo == "entrega" else "Recebimento concluído.")
 
 
 @router.post("/carrinhos/{rid}/cancelar")
 def carrinho_cancelar(request: Request, rid: uuid.UUID):
     from ..addons.mooduo_fatura.servico import cancelar_carrinho
 
-    return _acao(request, "ped.carrinho", rid, lambda env, rec: cancelar_carrinho(env, rec), "Carrinho cancelado.")
+    return _acao(request, "ped.carrinho", rid, lambda env, rec: cancelar_carrinho(env, rec), lambda r: "Entrega cancelada." if r.tipo == "entrega" else "Recebimento cancelado.")
 
 
 @router.post("/carrinhos/{rid}/reabrir")
 def carrinho_reabrir(request: Request, rid: uuid.UUID):
     from ..addons.mooduo_fatura.servico import reabrir_carrinho
 
-    return _acao(request, "ped.carrinho", rid, lambda env, rec: reabrir_carrinho(env, rec), "Carrinho reaberto.")
+    return _acao(request, "ped.carrinho", rid, lambda env, rec: reabrir_carrinho(env, rec), lambda r: "Entrega reaberta." if r.tipo == "entrega" else "Recebimento reaberto.")
 
 
 def _abrir_carrinho(request: Request, modelo: str, campo: str, rid: uuid.UUID, app: str):

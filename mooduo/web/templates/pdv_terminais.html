@@ -101,7 +101,7 @@
     </tbody>
   </table>
   {% elif not orfaos %}
-  <div class="o-nocontent"><p class="o-nocontent-title">Nenhum caixa aberto em outro computador agora. O vínculo dos computadores é com o administrador.</p></div>
+  {{ vz.vazio('Nenhum caixa aberto em outro computador agora.', 'O vínculo dos computadores é com o administrador.', compacto=True) }}
   {% endif %}
   {% endif %}
 </div>

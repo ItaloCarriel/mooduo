@@ -10,11 +10,11 @@
       data-url-lote="{{ base_mesa }}/pedir-lote" data-url-pagina="{{ base_mesa }}">
   <aside class="cl-lateral cl-rodape" aria-label="Menu da mesa">
     <div class="cl-mesa"><small>Mesa</small><strong>{{ numero }}</strong></div>
-    <button type="button" class="cl-nav cl-ativo" data-nav="cardapio" aria-current="page">Cardápio</button>
-    <button type="button" class="cl-nav" data-nav="carrinho">Carrinho <span class="cl-contador" id="cl-contador" hidden>0</span></button>
-    <button type="button" class="cl-nav" data-nav="pedidos">Meus pedidos</button>
-    <form method="post" action="{{ base_mesa }}/chamar" class="cl-nav-form"><input type="hidden" name="motivo" value="garcom"><button class="cl-nav" type="submit">Chamar o garçom</button></form>
-    <form method="post" action="{{ base_mesa }}/chamar" class="cl-nav-form"><input type="hidden" name="motivo" value="conta"><button class="cl-nav" type="submit">Pedir a conta</button></form>
+    <button type="button" class="cl-nav cl-ativo" data-nav="cardapio" aria-current="page"><svg class="cl-nav-icone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4h6a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h7z"/></svg><span>Cardápio</span></button>
+    <button type="button" class="cl-nav" data-nav="carrinho"><svg class="cl-nav-icone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg><span>Carrinho <span class="cl-contador" id="cl-contador" hidden>0</span></span></button>
+    <button type="button" class="cl-nav" data-nav="pedidos"><svg class="cl-nav-icone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><path d="M9 12h6M9 16h6"/></svg><span>Meus pedidos</span></button>
+    <form method="post" action="{{ base_mesa }}/chamar" class="cl-nav-form"><input type="hidden" name="motivo" value="garcom"><button class="cl-nav" type="submit"><svg class="cl-nav-icone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><span>Chamar o garçom</span></button></form>
+    <form method="post" action="{{ base_mesa }}/chamar" class="cl-nav-form"><input type="hidden" name="motivo" value="conta"><button class="cl-nav" type="submit"><svg class="cl-nav-icone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2v20l3-2 3 2 3-2 3 2 3-2 3 2V2l-3 2-3-2-3 2-3-2-3 2z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span>Pedir a conta</span></button></form>
   </aside>
 
   <div class="cl-conteudo">
@@ -130,7 +130,7 @@
 
     <section class="cl-painel" id="cl-sec-carrinho" aria-label="Carrinho" hidden>
       <h2>Carrinho</h2>
-      <div class="o-nocontent" id="cl-carrinho-vazio"><p class="o-nocontent-title">Nada no carrinho. Escolha pratos no cardápio.</p></div>
+      {{ vz.vazio('Nada no carrinho.', 'Escolha pratos no cardápio.', compacto=True, id='cl-carrinho-vazio') }}
       <div class="cl-lista" id="cl-carrinho-lista" role="list"></div>
       <p class="o-field-error" id="cl-carrinho-erro" role="alert" hidden></p>
       <div class="cl-resumo"><span>Total estimado</span><b id="cl-total">R$ 0,00</b></div>
@@ -146,11 +146,11 @@
         <section class="cl-coluna" aria-label="{{ titulo }}">
           <h3>{{ titulo }} <span class="o-badge">{{ itens|length }}</span></h3>
           {% for p in itens %}<div class="cl-cartao"><b>{{ p.quantidade }}× {{ p.descricao }}</b><small>{{ p.situacao }}</small></div>
-          {% else %}<div class="o-nocontent"><p class="o-nocontent-title">Nada aqui.</p></div>{% endfor %}
+          {% else %}{{ vz.vazio('Nada aqui.', compacto=True) }}{% endfor %}
         </section>
         {% endfor %}
       </div>
-      {% else %}<div class="o-nocontent"><p class="o-nocontent-title">Nenhum pedido ainda.</p></div>{% endif %}
+      {% else %}{{ vz.vazio('Nenhum pedido ainda.', compacto=True) }}{% endif %}
     </section>
   </div>
 </main>

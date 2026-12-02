@@ -182,7 +182,7 @@
   <view id="mooduo_petshop.agendamento_form_ramo" model="svc.agendamento" type="form" priority="50"
         inherit="mooduo_service.agendamento_form" name="Agendamento do pet">
     <data ramo="petshop">
-      <xpath expr="//field[@name='titulo']" position="attributes"><attribute name="placeholder">Nasce do pet e do tutor</attribute></xpath>
+      <xpath expr="//field[@name='titulo']" position="attributes"><attribute name="placeholder">Gerado a partir do pet e do tutor</attribute></xpath>
       <xpath expr="//field[@name='tecnico_id']" position="attributes"><attribute name="string">Profissional</attribute></xpath>
       <xpath expr="//field[@name='cliente_id']" position="attributes"><attribute name="string">Tutor</attribute></xpath>
       <xpath expr="//field[@name='ativo_id']" position="attributes"><attribute name="string">Pet</attribute></xpath>

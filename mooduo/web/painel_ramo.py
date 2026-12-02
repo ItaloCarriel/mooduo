@@ -1,4 +1,4 @@
-"""Painel inicial do salão e da barbearia (um por aplicativo): cards, gráficos e a agenda do dia.
+"""Painel inicial do salão, da barbearia e da oficina (um por aplicativo): cards, gráficos e a agenda do dia.
 
 A lógica é uma só (``mooduo_service.painel``); cada ramo tem a sua rota (``/salao`` e ``/barbearia``) em um arquivo próprio
 (``salao_web.py`` e ``barbearia_web.py``), para valer pelo módulo dele: sem o módulo instalado, o endereço responde 404.
@@ -14,6 +14,7 @@ from fastapi.responses import HTMLResponse
 RAMOS = {
     "salao": {"nome": "Salão de beleza", "profissional": "Profissional", "profissionais": "profissionais"},
     "barbearia": {"nome": "Barbearia", "profissional": "Barbeiro", "profissionais": "barbeiros"},
+    "oficina": {"nome": "Oficina", "profissional": "Mecânico", "profissionais": "mecânicos"},
 }
 
 

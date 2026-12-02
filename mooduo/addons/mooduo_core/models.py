@@ -385,7 +385,7 @@ class User(Model):
     @computed("nome", "login")
     def _compute_display_name(self):
         for u in self:
-            u.display_name = f"{u.nome} ({u.login})"
+            u.display_name = u.nome if not u.login or u.nome == u.login else f"{u.nome} ({u.login})"
 
 
 class Produto(Model):

@@ -76,6 +76,14 @@ def quantidade(texto) -> Decimal:
     return q
 
 
+def qtd_texto(valor) -> str:
+    """Quantidade para ler: 9 (e não 9.0000), 2,5 (vírgula). Vale para as mensagens ao usuário."""
+    try:
+        return f"{Decimal(str(valor)).normalize():f}".replace(".", ",")
+    except (InvalidOperation, ValueError):
+        return str(valor)
+
+
 def saldo(env, produto_id) -> Decimal:
     r = env.conn.execute("SELECT coalesce(sum(quantidade), 0) FROM estoque_movimento WHERE company_id=%s AND produto_id=%s",
                          (env.company_id, produto_id)).fetchone()
@@ -159,7 +167,7 @@ def lancar(env, *, produto_id, tipo: str, quantidade_: Decimal, parceiro_id=None
         raise EstoqueErro(f"{nome} controla lote e validade: a entrada vem pela NF-e e a saída escolhe o lote sozinha.")
     atual = saldo(env, produto_id)
     if tipo == "saida" and quantidade_ > atual:
-        raise EstoqueErro(f"Saldo insuficiente: {nome} tem {atual:f} e a saída pede {quantidade_:f}.")
+        raise EstoqueErro(f"Saldo insuficiente: {nome} tem {qtd_texto(atual)} e a saída pede {qtd_texto(quantidade_)}.")
     if parceiro_id and not env["core.parceiro"].browse([parceiro_id]):
         raise EstoqueErro("Pessoa ou empresa não encontrada.")
     custo = custo_medio(env, produto_id)               # o ajuste vale pelo custo médio do momento

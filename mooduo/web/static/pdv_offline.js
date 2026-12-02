@@ -266,7 +266,7 @@
     });
     document.getElementById('pdv-off-sincronizar').addEventListener('click', function () {
       if (!navigator.onLine) { aviso('Sem conexão. As vendas continuam guardadas no navegador.'); return; }
-      sincronizar().then(function (r) { aviso(r.enviadas ? r.enviadas + ' venda(s) enviada(s).' : 'Nenhuma venda pendente foi enviada.'); estado(); });
+      sincronizar().then(function (r) { aviso(r.enviadas ? r.enviadas + (r.enviadas === 1 ? ' venda enviada.' : ' vendas enviadas.') : 'Nenhuma venda pendente foi enviada.'); estado(); });
     });
     document.getElementById('pdv-off-sair').addEventListener('click', function () {
       if (!navigator.onLine) { aviso('A conexão ainda não voltou.'); return; }
@@ -377,7 +377,7 @@
       if (!el) return;
       var conexao = navigator.onLine ? 'Com conexão' : 'Sem conexão';
       var comErro = r[1].filter(function (v) { return v.estado === 'erro'; }).length;
-      el.textContent = conexao + ' · ' + r[0].length + ' venda(s) pendente(s) de envio' +
+      el.textContent = conexao + ' · ' + r[0].length + (r[0].length === 1 ? ' venda pendente' : ' vendas pendentes') + ' de envio' +
         (comErro ? ' · ' + comErro + ' com erro (revisar no escritório)' : '');
     });
   }

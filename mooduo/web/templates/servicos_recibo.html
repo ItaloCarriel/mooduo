@@ -1,14 +1,15 @@
 {% extends "base.html" %}
+{% import "_vazio.html" as vz %}
 {% block title %}Recibo {{ r.numero }}{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="/static/salao.css">
 <div class="o-control-panel no-print">
   <div class="o-cp-left">
-    {{ ui.breadcrumbs([('Comandas', '/servicos'), (r.numero, '/servicos/' ~ os_id), ('Recibo', None)]) }}
+    {{ ui.breadcrumbs([('Atendimentos', '/servicos'), (r.numero, '/servicos/' ~ os_id), ('Recibo', None)]) }}
   </div>
   <div class="o-cp-right"><button class="o-btn o-btn-primary" type="button" onclick="window.print()">Imprimir</button></div>
 </div>
-<div class="o-content">
+<div class="o-content sal-pagina">
   <article class="sal-recibo">
     <h2>{{ r.empresa }}</h2>
     <p class="o-muted">Recibo do atendimento {{ r.numero }}{% if r.data %} · {{ r.data.strftime('%d/%m/%Y') }}{% endif %}</p>
@@ -30,7 +31,7 @@
       </tbody>
       <tfoot><tr><th colspan="2" class="num">Pago</th><th class="num">{{ r.pago|brl }}</th></tr></tfoot>
     </table>
-    {% else %}<div class="o-nocontent"><p class="o-nocontent-title">Nenhum pagamento registrado.</p></div>{% endif %}
+    {% else %}{{ vz.vazio('Nenhum pagamento registrado.', compacto=True) }}{% endif %}
     {% if r.saldo > 0 %}<p class="sal-falta">Falta pagar {{ r.saldo|brl }}.</p>{% else %}<p class="sal-ok">Pago. Obrigado!</p>{% endif %}
     <p class="o-muted small">Recibo sem valor fiscal.</p>
   </article>

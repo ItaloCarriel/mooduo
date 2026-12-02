@@ -26,6 +26,13 @@ from ..orm import Filter
 from . import pdv_terminal as PT
 
 router = APIRouter()
+
+
+def _brl(valor) -> str:
+    """Valor em reais nas mensagens ao operador: R$ 1.234,50 (e não R$ 1234.50)."""
+    from .app import brl
+
+    return brl(valor)
 BASE = "/pdv/controle"
 
 
@@ -225,8 +232,8 @@ def receber(request: Request, sessao_id: str, parcela_id: str = Form(...), forma
     def ok(r):
         if r is None:
             return None
-        extra = f" (juros R$ {r.juros}, multa R$ {r.multa})" if (r.juros or r.multa) else ""
-        return f"Recebido R$ {r.valor}{extra}."
+        extra = f" (juros {_brl(r.juros)}, multa {_brl(r.multa)})" if (r.juros or r.multa) else ""
+        return f"Recebido {_brl(r.valor)}{extra}."
 
     def fn(env, ctx):
         s = _sessao(env, sessao_id)
@@ -332,7 +339,7 @@ async def fechar(request: Request, sessao_id: str):
 
     def ok(linhas):
         dif = sum((l["diferenca"] for l in linhas), Decimal("0"))
-        return f"Caixa fechado. Diferença total R$ {dif}."
+        return f"Caixa fechado. Diferença total {_brl(dif)}."
 
     volta_erro = f"{BASE}/sessao/{sessao_id}/fechar" + ("?remoto=1" if remoto else "")
     return _acao(request, fn, ok, lambda r: (f"{BASE}/sessao/{sessao_id}/relatorio?imprimir=fechamento:{sessao_id}"

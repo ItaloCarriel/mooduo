@@ -35,9 +35,11 @@ def test_valores_das_situacoes_tem_cor():
     from mooduo.orm.registry import registry
     import importlib
 
-    for mod in ("mooduo_escrituracao", "mooduo_fatura", "mooduo_frete", "mooduo_pos_restaurant", "mooduo_service"):
+    for mod in ("mooduo_escrituracao", "mooduo_fatura", "mooduo_frete", "mooduo_pos_restaurant", "mooduo_service",
+                "mooduo_email"):
         importlib.import_module(f"mooduo.addons.{mod}.models")
     for model, campo in (("escrituracao.geracao", "status"), ("fin.movimento", "estado"), ("frete.viagem", "estado"),
-                         ("frete.conhecimento", "estado"), ("rest.comanda", "estado"), ("svc.agendamento", "estado")):
+                         ("frete.conhecimento", "estado"), ("rest.comanda", "estado"), ("svc.agendamento", "estado"),
+                         ("email.mensagem", "estado")):
         for valor, _rot in registry.get(model)._fields[campo].selection:
             assert valor in _BADGE_TONE, f"{model}.{campo}={valor} sem cor"

@@ -41,7 +41,7 @@ def horario_pagina(request: Request, cid: uuid.UUID, token: str):
     with _abrir(cid) as env:
         dados = _publico(env, token)
         if dados is None:
-            return HTMLResponse("<h1>Link não encontrado</h1><p>Fale com o salão para receber um novo.</p>",
+            return HTMLResponse("<h1>Link não encontrado</h1><p>Fale com a empresa para receber um novo.</p>",
                                 status_code=404)
         return render(request, "agendamento_publico.html", None, **dados, cid=cid, token=token)
 
@@ -50,6 +50,9 @@ def horario_pagina(request: Request, cid: uuid.UUID, token: str):
 def horario_responder(request: Request, cid: uuid.UUID, token: str, acao: str = Form(...)):
     from .app import toast
 
+    if acao not in ("confirmar", "cancelar"):                      # qualquer outro valor cancelava o horário da cliente
+        toast(request, "error", "Escolha Confirmar ou Cancelar horário.")
+        return RedirectResponse(f"/aprovar/horario/{cid}/{token}", status_code=303)
     try:
         with _abrir(cid) as env:
             LB.responder_horario(env, token, acao == "confirmar")

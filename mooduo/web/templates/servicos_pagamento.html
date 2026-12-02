@@ -1,19 +1,20 @@
 {% extends "base.html" %}
+{% import "_vazio.html" as vz %}
 {% block title %}Pagamento da {{ os.nome }}{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="/static/salao.css">
 <div class="o-control-panel">
   <div class="o-cp-left">
-    {{ ui.breadcrumbs([('Comandas', '/servicos'), (os.nome, '/servicos/' ~ os.id), ('Pagamento', None)]) }}
+    {{ ui.breadcrumbs([('Atendimentos', '/servicos'), (os.nome, '/servicos/' ~ os.id), ('Pagamento', None)]) }}
   </div>
 </div>
 
-<div class="o-content">
+<div class="o-content sal-pagina">
   <section class="sal-resumo" aria-label="Resumo da comanda">
     <div><span class="o-muted">Cliente</span><strong>{{ os.cliente or '—' }}</strong></div>
     <div><span class="o-muted">Total</span><strong>{{ st.total|brl }}</strong></div>
     <div><span class="o-muted">Já pago</span><strong>{{ st.pago|brl }}</strong></div>
-    <div><span class="o-muted">Falta receber</span><strong class="{{ 'sal-ok' if st.lancada and st.saldo <= 0 else 'sal-falta' }}">{{ st.saldo|brl }}</strong></div>
+    <div><span class="o-muted">Falta receber</span><strong class="{{ 'sal-ok' if st.lancada and st.saldo <= 0 else ('sal-falta' if st.saldo > 0 else '') }}">{{ st.saldo|brl }}</strong></div>
   </section>
 
   {% if caixa_nome %}
@@ -64,7 +65,7 @@
     {% endfor %}
     <div class="sal-linha">
       <div>
-        <label for="sal-entregue">Dinheiro entregue pela cliente (R$) — para calcular o troco</label>
+        <label for="sal-entregue">Dinheiro entregue {{ 'pelo cliente' if barbearia else 'pela cliente' }} (R$) — para calcular o troco</label>
         <input id="sal-entregue" name="entregue" inputmode="decimal" placeholder="opcional">
       </div>
     </div>
@@ -91,7 +92,7 @@
       </tbody>
     </table>
     {% else %}
-    <div class="o-nocontent"><p class="o-nocontent-title">Nenhum pagamento ainda.</p></div>
+    {{ vz.vazio('Nenhum pagamento ainda.', compacto=True) }}
     {% endif %}
   </section>
 </div>

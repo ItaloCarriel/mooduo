@@ -64,7 +64,7 @@
   }
   function textoDaMesa(m, situacao) {
     if (situacao === "chamado") return "Chamando o garçom";
-    if (situacao === "cliente") return m.esperando + " pedido(s) do cliente";
+    if (situacao === "cliente") return m.esperando + (m.esperando === 1 ? " pedido do cliente" : " pedidos do cliente");
     if (situacao === "consumindo") return brl(m.total || 0);
     return "Livre";
   }

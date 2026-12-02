@@ -12,6 +12,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 import psycopg
+from fastapi.exceptions import RequestValidationError
 from fastapi import Depends, FastAPI, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -58,6 +59,18 @@ def plural(n: int, um: str, varios: str) -> str:
     return f"{n} {um if n == 1 else varios}"
 
 
+def duracao(minutos) -> str:
+    """Tempo legível: "45 min", "2 h", "25 h 13 min" (antes as telas mostravam "1513 min")."""
+    try:
+        m = max(int(minutos or 0), 0)
+    except (TypeError, ValueError):
+        return ""
+    h, r = divmod(m, 60)
+    if not h:
+        return f"{r} min"
+    return f"{h} h {r} min" if r else f"{h} h"
+
+
 def _asset_version() -> str:
     """Versão dos arquivos estáticos: muda quando qualquer um muda, para o navegador não ficar com JS/CSS velho."""
     try:
@@ -67,7 +80,7 @@ def _asset_version() -> str:
     return f"{__version__}.{stamp}"
 
 
-templates.env.globals.update(EVENT_LABELS=EVENT_LABELS, STATUS_LABELS=STATUS_LABELS, plural=plural,
+templates.env.globals.update(EVENT_LABELS=EVENT_LABELS, STATUS_LABELS=STATUS_LABELS, plural=plural, duracao=duracao,
                              version=_asset_version())
 
 
@@ -328,6 +341,28 @@ async def _http_error(request: Request, exc: StarletteHTTPException):
                         headers=getattr(exc, "headers", None))
 
 
+@app.exception_handler(RequestValidationError)
+async def _endereco_invalido(request: Request, exc: RequestValidationError):
+    """Compras, Site e Configurações: endereço de tela com id que não é um id (ex.: /compras/xyz/pdf) abre a página 404 amigável, não o JSON
+    do 422. Formulário com campo inválido, a API e as telas dos outros módulos seguem com o 422 de sempre."""
+    from fastapi.exception_handlers import request_validation_exception_handler
+
+    from .errors import error_page, wants_json
+
+    rc = request_ctx.get() or {}
+    so_offset = bool(exc.errors()) and all(tuple(e.get("loc", ())) == ("query", "offset") for e in exc.errors())
+    if so_offset and request.method == "GET" and not wants_json(request.scope):     # ?offset=abc: volta para a 1ª página
+        from urllib.parse import urlencode
+
+        resto = [(k, v) for k, v in request.query_params.multi_items() if k != "offset"]
+        return RedirectResponse(request.url.path + ("?" + urlencode(resto) if resto else ""), status_code=303)
+    so_caminho = bool(exc.errors()) and all(e.get("loc", ("",))[0] == "path" for e in exc.errors())
+    nas_compras = request.url.path.startswith(("/compras/", "/devolucao-compra/", "/carrinhos/", "/site/", "/configuracoes/"))
+    if not (so_caminho and nas_compras) or wants_json(request.scope) or not rc.get("request_id"):
+        return await request_validation_exception_handler(request, exc)
+    return HTMLResponse(error_page(rc["request_id"], 404), status_code=404)
+
+
 @app.exception_handler(AccessError)
 async def _sem_permissao(request: Request, exc: AccessError):
     """Sem permissão para o cadastro (grupos de acesso): página 403 com o motivo, em vez de erro do servidor."""
@@ -445,7 +480,8 @@ def _garantir_grupos_de_acesso(conn) -> None:
         import logging
 
         logging.getLogger("mooduo.acesso").warning("grupos de acesso não criados", exc_info=True)
-    for _modulo, _nome in (("mooduo_salao", "salão"), ("mooduo_barbearia", "barbearia")):   # perfis dos módulos de ramo
+    for _modulo, _nome in (("mooduo_salao", "salão"), ("mooduo_barbearia", "barbearia"),
+                           ("mooduo_oficina", "oficina")):                               # perfis dos módulos de ramo
         if _modulo in installed_modules(conn):
             try:
                 import importlib
@@ -533,8 +569,9 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
                 data["apps"] = [x for x in data["apps"] if x["key"] != "servicos"]
             _ramo_servicos = company_setting(ctx, "servicos.tipo_padrao")
             if (_ramo_servicos == "salao" and "mooduo_salao" in installed_modules(conn)) or (
-                    _ramo_servicos == "barbearia" and "mooduo_barbearia" in installed_modules(conn)):
-                # salão e barbearia: o tile Serviços não aparece; o módulo continua por trás do aplicativo do ramo
+                    _ramo_servicos == "barbearia" and "mooduo_barbearia" in installed_modules(conn)) or (
+                    _ramo_servicos == "oficina" and "mooduo_oficina" in installed_modules(conn)):
+                # salão, barbearia e oficina: o tile Serviços não aparece; o módulo continua por trás do aplicativo do ramo
                 data["apps"] = [x for x in data["apps"] if x["key"] != "servicos"]
             data["apps"] = _restringir_apps(conn, ctx["user"]["id"], data["apps"])
             _restringir_vendas_da_loja(conn, ctx["user"]["id"], data["apps"])
@@ -559,7 +596,8 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
         data["current_app"] = current_app(request.url.path, data["apps"])
         if request.url.path.startswith("/servicos") and not data["current_app"]:
             # lista/ficha do Serviços sem ?app=: o aplicativo do ramo da empresa (salão ou barbearia) continua aberto
-            _chave_ramo = {"salao": "salao", "barbearia": "barbearia"}.get(company_setting(ctx, "servicos.tipo_padrao"))
+            _chave_ramo = {"salao": "salao", "barbearia": "barbearia", "oficina": "oficina"}.get(
+                company_setting(ctx, "servicos.tipo_padrao"))
             if _chave_ramo:
                 data["current_app"] = next((a for a in data["apps"] if a["key"] == _chave_ramo), None)
         # a fatura aberta a partir do pedido continua dentro do módulo de origem (Vendas/Compras), como no Odoo
@@ -737,7 +775,9 @@ def friendly_error(exc: Exception) -> str:
 MSG_REGISTRO_REPETIDO = "Esse registro já existe."
 MSG_FORMATO_INVALIDO = "Algum campo está com formato inválido. Confira e tente de novo."
 MSG_EMPRESA_FORMATO_INVALIDO = "Algum dado da empresa está com formato inválido. Confira e tente de novo."
-MENSAGENS_GENERICAS = frozenset({MSG_REGISTRO_REPETIDO, MSG_FORMATO_INVALIDO, MSG_EMPRESA_FORMATO_INVALIDO})
+MSG_NUMERO_GRANDE_DEMAIS = "Algum número está grande demais para o campo. Confira os valores e tente de novo."
+MENSAGENS_GENERICAS = frozenset({MSG_REGISTRO_REPETIDO, MSG_FORMATO_INVALIDO, MSG_EMPRESA_FORMATO_INVALIDO,
+                                 MSG_NUMERO_GRANDE_DEMAIS})
 
 
 def _friendly_error(exc: Exception) -> str | None:
@@ -791,6 +831,9 @@ def _friendly_error(exc: Exception) -> str | None:
         if "preco" in d:
             return "O preço não pode ser negativo."
         return MSG_FORMATO_INVALIDO
+    if isinstance(exc, pgerr.NumericValueOutOfRange):
+        # o ORM já confere a precisão dos campos; chegar aqui é valor calculado/SQL direto (continua "nova")
+        return MSG_NUMERO_GRANDE_DEMAIS
     if isinstance(exc, pgerr.InsufficientPrivilege):
         return "Você não tem acesso a essa empresa."
     if isinstance(exc, AccessError) and str(exc).startswith(("Só administradores", "Você não tem permissão")):
@@ -1049,6 +1092,22 @@ APPS: list[dict] = [
                ("Cadastros", [("Serviços da barbearia", "/servicos/tipos"), ("Cadeiras", "/servicos/recursos"),
                               ("Agendamentos", "/servicos/agendamentos"), ("Situações", "/servicos/situacoes"),
                               ("Acesso aos serviços", "/servicos/acessos")])]},
+    # Oficina antes de Serviços: o cadastro de veículos (/servicos/veiculos…) é do aplicativo da oficina (a primeira
+    # entrada cujo prefixo confere vale para o menu e para a guarda do módulo).
+    {"key": "oficina", "name": "Oficina", "href": "/oficina", "module": "mooduo_oficina",
+     "prefixes": ("/oficina", "/servicos/veiculos"),
+     # ícone de linha (o desenho próprio do app pediria mexer no _ui.html, que é compartilhado)
+     "custom": True, "icon": "box", "color": "#9A4A12",
+     "menus": [("Painel", "/oficina"), ("Ordens de serviço", "/servicos"), ("Agenda", "/servicos/agenda"),
+               ("Veículos", "/servicos/veiculos"), ("Clientes", "/clientes"), ("Relatórios", "/servicos/relatorios"),
+               ("Cadastros", [("Tipos de atendimento", "/servicos/tipos"), ("Situações", "/servicos/situacoes"),
+                              ("Checklist", "/servicos/checklist"),
+                              ("Modelos de veículo", "/servicos/veiculos/modelos"),
+                              ("Marcas de veículo", "/servicos/veiculos/marcas"),
+                              ("Fabricantes de veículo", "/servicos/veiculos/fabricantes"),
+                              ("Recursos da agenda", "/servicos/recursos"), ("Agendamentos", "/servicos/agendamentos"),
+                              ("Apontamentos de horas", "/servicos/apontamentos"),
+                              ("Acesso aos serviços", "/servicos/acessos")])]},
     {"key": "servicos", "name": "Serviços", "href": "/servicos", "module": "mooduo_service",
      "prefixes": ("/servicos",), "menus": [
          ("Ordens de serviço", "/servicos"),
@@ -1062,10 +1121,6 @@ APPS: list[dict] = [
                       ("Tipos de ativo", "/servicos/tipos-ativo"),
                       ("Ativos dos clientes", "/servicos/ativos"),
                       ("Situações", "/servicos/situacoes"),
-                      ("Veículos", "/servicos/veiculos"),
-                     ("Modelos de veículo", "/servicos/veiculos/modelos"),
-                     ("Marcas de veículo", "/servicos/veiculos/marcas"),
-                     ("Fabricantes de veículo", "/servicos/veiculos/fabricantes"),
                       ("Equipamentos", "/servicos/equipamentos"),
                       ("Checklist", "/servicos/checklist")])]},
     {"key": "fiscal", "name": "Fiscal", "href": "/fiscal", "module": "mooduo_fiscal_br", "prefixes": ("/fiscal",),
@@ -1106,8 +1161,8 @@ APPS: list[dict] = [
          ("Configurações", [("Grupo de Contas", "/financeiro/grupos"),
                             ("Bancos", "/financeiro/bancos"),
                             ("Contas bancárias", "/financeiro/contas-bancarias"),
-                            ("Integrações bancárias", "/financeiro/conexoes-bancarias"),
-                            ("Cobranças Pix", "/financeiro/cobrancas-pix"),
+                            # "Integrações bancárias" (/financeiro/conexoes-bancarias) e "Cobranças Pix" (/financeiro/cobrancas-pix)
+                            # voltam ao menu quando as telas existirem: sem rota, o clique dava 404 (SM-47).
                             ("Conciliações", "/financeiro/conciliacoes"),
                             ("Diários", "/financeiro/diarios"),
                             ("Plano de Contas", "/financeiro/contas"),
@@ -1231,6 +1286,12 @@ def flat_menus(menus: list) -> list[tuple[str, str]]:
     return out
 
 
+# Menus que só redirecionam para a tela de outro app: o menu continua marcado nas páginas de destino
+# (Pet shop › Pets abre /servicos/ativos; Banho e tosa abre /servicos). Sem isso, a ficha do pet e o atendimento
+# marcavam sempre o primeiro menu.
+MENU_ALIAS = {"/petshop/pets": ("/servicos/ativos",), "/petshop/atendimentos": ("/servicos",)}
+
+
 def active_menu(request: Request, menus: list) -> str | None:
     """Item de menu do app que corresponde à página atual."""
     menus = flat_menus(menus)
@@ -1240,7 +1301,7 @@ def active_menu(request: Request, menus: list) -> str | None:
         hpath, _, hq = href.partition("?")
         if hpath == path and hq and hq in query:
             return href
-        if hpath == path and best is None:
+        if (hpath == path or path in MENU_ALIAS.get(hpath, ())) and best is None:
             best = href
     if best:
         return best
@@ -1249,8 +1310,9 @@ def active_menu(request: Request, menus: list) -> str | None:
     candidatos = []
     for _label, href in menus:
         hpath = href.partition("?")[0].rstrip("/") or "/"
-        if path == hpath or path.startswith(hpath + "/"):
-            candidatos.append((len(hpath), href))
+        for alvo in (hpath, *MENU_ALIAS.get(hpath, ())):
+            if path == alvo or path.startswith(alvo + "/"):
+                candidatos.append((len(alvo), href))
     if not candidatos:
         return menus[0][1] if menus else None
     maior = max(n for n, _h in candidatos)
@@ -1957,6 +2019,7 @@ ROTAS_SOB_DEMANDA = {
     "mooduo_estoque": ["estoque_web"],
     "mooduo_salao": ["salao_web"],                          # painel inicial do salão (/salao)
     "mooduo_barbearia": ["barbearia_web"],                  # painel inicial da barbearia (/barbearia)
+    "mooduo_oficina": ["oficina_web"],                      # painel inicial da oficina (/oficina); veículos nas telas genéricas
     "mooduo_petshop": ["petshop_web"],                       # telas de pacotes: as genéricas (records); o guarda vale pelo prefixo /petshop
     "mooduo_website": ["site_web"],
     "mooduo_loja_roupas": ["loja_web"],                     # guarda de instalação; a da empresa é o ramo (guarda_modulos)
@@ -2037,7 +2100,8 @@ async def _modulo_fora_do_ar(request: Request, call_next):
 
 
 # módulo de ramo → (atividade da empresa, valor de servicos.tipo_padrao)
-RAMOS_DOS_MODULOS = {"mooduo_salao": ("servicos.salao", "salao"), "mooduo_barbearia": ("servicos.barbearia", "barbearia")}
+RAMOS_DOS_MODULOS = {"mooduo_salao": ("servicos.salao", "salao"), "mooduo_barbearia": ("servicos.barbearia", "barbearia"),
+                     "mooduo_oficina": ("varejo.oficina", "oficina")}
 
 def configurar_empresas_do_ramo(modulo: str) -> list:
     """Depois de instalar um módulo de ramo: cada empresa ativa daquele ramo ganha ``servicos.tipo_padrao`` (se vazio)
@@ -2082,7 +2146,7 @@ def modulo_instalar(request: Request, name: str):
     with db.init_pool().connection() as conn:
         rotulos = {m["name"]: m["display_name"] for m in module_overview(conn, settings.addons_path)}
     nomes = ", ".join(rotulos.get(n, n) for n in novos) or rotulos.get(name, name)
-    if name in RAMOS_DOS_MODULOS:                      # salão/barbearia: as empresas desse ramo recebem o ramo e os serviços
+    if name in RAMOS_DOS_MODULOS:                      # salão/barbearia/oficina: as empresas do ramo recebem o ramo e os tipos
         try:
             configurar_empresas_do_ramo(name)
         except Exception:  # noqa: BLE001 — a instalação já está feita; os tipos saem ao abrir o Serviços

@@ -101,7 +101,7 @@ def test_fluxo_completo_agenda_comanda_pagamento_dividido_baixa_e_comissao(loja)
     assert r["total"] == D("100.00") and r["saldo"] == D("0.00") and len(r["pagamentos"]) == 3
     assert r["cliente"] and r["itens"][0]["subtotal"] == D("100.00")
     eventos = " ".join((e.descricao or "") for e in env["svc.evento"].search(Filter.eq("ordem_id", ordem.id)))
-    assert "troco R$ 20.00" in eventos
+    assert "troco R$ 20,00" in eventos
 
 
 def test_finalizar_sem_ter_iniciado_cria_a_comanda_e_conclui(loja):

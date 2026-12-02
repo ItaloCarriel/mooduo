@@ -10,6 +10,7 @@ from __future__ import annotations
 from decimal import Decimal
 
 from mooduo.orm import Filter
+from mooduo.formato import reais
 
 from . import agenda as AG
 from . import servico as SV
@@ -138,7 +139,7 @@ def _troco(env, itens, recebido) -> Decimal:
     if em_dinheiro <= 0:
         raise OsErro("O dinheiro entregue só vale quando há pagamento em dinheiro.")
     if entregue < em_dinheiro:
-        raise OsErro(f"A cliente entregou R$ {entregue}, menos que os R$ {em_dinheiro} a pagar em dinheiro.")
+        raise OsErro(f"A cliente entregou {reais(entregue)}, menos que os {reais(em_dinheiro)} a pagar em dinheiro.")
     return entregue - em_dinheiro
 
 
@@ -186,7 +187,7 @@ def receber_no_balcao(env, ordem_id, pagamentos, usuario_id, chave: str = "", re
         raise OsErro("Esta comanda já está paga.")
     soma = sum((v for _f, v in itens), ZERO)
     if soma > saldo:
-        raise OsErro(f"O valor (R$ {soma}) passa do que falta receber (R$ {saldo}).")
+        raise OsErro(f"O valor ({reais(soma)}) passa do que falta receber ({reais(saldo)}).")
     chave = (chave or "").strip()
     fila = list(parcelas)
     for n, (forma_id, valor) in enumerate(itens, start=1):
@@ -205,8 +206,8 @@ def receber_no_balcao(env, ordem_id, pagamentos, usuario_id, chave: str = "", re
             p = env["fin.parcela"].browse([p.id])
             if p.situacao != "aberta" or _din(p.saldo) <= 0:
                 fila.pop(0)
-    SV.registrar_evento(env, ordem_id, "pagamento", f"Recebido R$ {soma} no balcão"
-                        + (f" (troco R$ {troco})" if troco > 0 else ""))
+    SV.registrar_evento(env, ordem_id, "pagamento", f"Recebido {reais(soma)} no balcão"
+                        + (f" (troco {reais(troco)})" if troco > 0 else ""))
     st = situacao(env, env["svc.ordem"].browse([ordem_id]), usuario_id)
     if st["saldo"] <= 0:
         concluir_horario(env, ordem_id)

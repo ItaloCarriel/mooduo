@@ -473,7 +473,7 @@ html { -webkit-text-size-adjust: 100%; }
 .sm-chip { font-size: 12px; font-weight: 600; line-height: 1.5; padding: 1px 9px; border-radius: 999px; white-space: nowrap; background: #e3f2e8; color: #14703f; }
 .sm-card .mapa-svg { align-self: center; height: 50px; margin: 4px 0 2px; }
 .sm-total { font-size: 1.25rem; font-weight: 700; letter-spacing: -.01em; font-variant-numeric: tabular-nums; color: #b45309; }
-.sm-meta { font-size: 12px; color: var(--mooduo-text-muted, #636366); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sm-meta { font-size: 12px; line-height: 1.35; color: var(--mooduo-text-muted, #636366); overflow-wrap: anywhere; }
 .sm-falta { color: #8a5300; font-weight: 600; }
 .sm-aviso { align-self: flex-start; margin-top: 2px; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 8px; background: #e5f0fc; color: #0050a8; }
 .sm-mover { position: absolute; top: 4px; right: 4px; z-index: 1; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 999px;
@@ -495,7 +495,7 @@ html { -webkit-text-size-adjust: 100%; }
 .sm-chamando { animation: mapa-pulsa 1.8s ease-in-out infinite; border-color: #ef4444; }
 /* chamado da mesa: faixa com o motivo e o botão Atendido (alvo de 44 px, texto centrado) */
 .sm-chamado { display: grid; gap: 6px; margin: 0; padding: 8px 10px 10px; background: #fdecea; border-top: 1px solid #f6c6c1; }
-.sm-chamado-txt { font-size: 12px; font-weight: 600; color: #b42318; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sm-chamado-txt { font-size: 12px; font-weight: 600; line-height: 1.35; color: #b42318; text-align: center; }
 .salao-pdv .sm-atendido { appearance: none; display: flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; height: auto; margin: 0; padding: 0 14px;
   border: 0; border-radius: 999px; background: var(--mooduo-primary, #0b6b57); color: #fff; font: inherit; font-size: 14px; font-weight: 600; line-height: 1; cursor: pointer; }
 .salao-pdv .sm-atendido:hover { background: var(--mooduo-primary-hover, #08513f); }
@@ -533,6 +533,8 @@ html { -webkit-text-size-adjust: 100%; }
 .salao-cab h2 { font-size: 1.25rem; font-weight: 700; margin: 0; letter-spacing: -.01em; }
 .salao-cab p { margin: 0 0 2px; font-size: 13px; color: var(--mooduo-text-muted, #636366); }
 .salao-cab .salao-msg { margin: 8px 0 0; color: #8a5300; }
+.salao-chamado-msg { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-weight: 600; }
+.salao-chamado-msg form { margin: 0; flex: none; }
 .salao-chip { flex: none; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--mooduo-bg, #f5f5f7); color: var(--mooduo-text-muted, #636366); }
 .salao-chip-ocupada, .salao-chip-pendente { background: #fcefd6; color: #8a5300; }
 .salao-chip-livre, .salao-chip-pago { background: #e3f2e8; color: #14703f; }
@@ -568,7 +570,7 @@ html { -webkit-text-size-adjust: 100%; }
 .salao-acoes .o-btn { width: 100%; justify-content: center; }
 .salao-acoes-par { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .salao-acoes-par .o-btn { padding: 0 10px; }
-.salao-acoes kbd, .salao-formas kbd { margin-left: 8px; background: rgba(255, 255, 255, .85); color: inherit; border-color: currentColor; font-size: 11px; opacity: .8; }
+.salao-acoes kbd, .salao-formas kbd { margin-left: 8px; background: transparent; color: inherit; border-color: currentColor; border-bottom-width: 1px; font-size: 11px; opacity: .85; }
 .salao-links { display: flex; flex-wrap: wrap; gap: 0 16px; justify-content: center; margin-top: 4px; font-size: 13px; }
 .salao-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--mooduo-link, #0062cc); text-decoration: none; }
 .salao-links a:hover { text-decoration: underline; }
@@ -623,7 +625,9 @@ html { -webkit-text-size-adjust: 100%; }
 .salao-conf li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; font-size: 13px; border-bottom: 1px dashed var(--mooduo-border, #d8d8de); }
 .salao-conf .salao-sit { margin-left: 4px; }
 .salao-resumo { margin-top: 10px; }
-.salao-resumo-taxa dd { flex: none; }
+.salao-resumo-taxa { flex-wrap: wrap; }
+.salao-resumo-taxa dt { white-space: nowrap; }
+.salao-resumo-taxa dd { flex: none; margin-left: auto !important; }
 .salao-taxa { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: 13px; }
 .salao-taxa-campo { position: relative; display: inline-flex; align-items: center; }
 .salao-taxa-campo input { width: 84px !important; padding-right: 26px !important; text-align: right; }
@@ -667,6 +671,7 @@ html { -webkit-text-size-adjust: 100%; }
 .salao-formas input:focus-visible + span { outline: 3px solid var(--mooduo-focus, #0a7aff); outline-offset: 2px; }
 .salao-campos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .salao-campos label, .salao-campo-quem { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 500; }
+.salao-campo-quem .o-muted { font-weight: 400; }
 .salao-campo-valor input { font-size: 1.25rem !important; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
 .salao-notas { display: flex; flex-wrap: wrap; gap: 6px; }
 .salao-nota { appearance: none; min-height: 44px; padding: 0 14px; border: 1px solid var(--mooduo-border, #d8d8de); border-radius: 999px; background: var(--mooduo-surface, #fff);

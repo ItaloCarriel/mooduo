@@ -244,11 +244,12 @@ def test_secao_do_pdv_vem_antes_da_do_restaurante_na_tela_de_configuracoes():
 
 
 # --------------------------------------------------------------------------- manifestos de frete e fiscal (contrato)
-def test_manifesto_do_frete_lista_os_seis_modelos_e_a_cadeia_fiscal(manifestos):
+def test_manifesto_do_frete_lista_seus_modelos_e_a_cadeia_fiscal(manifestos):
     m = manifestos["mooduo_frete"]
     assert m.application is True and m.runtime == "node_only" and m.installable is True
     assert {"mooduo_fiscal_br", "mooduo_fatura", "mooduo_clientes"} <= set(m.depends)
-    esperado = {"frete.veiculo", "frete.condutor", "frete.viagem", "frete.viagem_doc", "frete.conhecimento", "frete.conhecimento_doc"}
+    esperado = {"frete.veiculo", "frete.condutor", "frete.viagem", "frete.viagem_doc", "frete.conhecimento", "frete.conhecimento_doc",
+                "frete.tabela", "frete.tabela_linha", "frete.trecho", "frete.praca", "frete.viagem_praca", "frete.posicao", "frete.vale_pedagio"}
     bruto = yaml.safe_load((RAIZ / "mooduo_frete" / MANIFEST_FILE).read_text(encoding="utf-8"))
     assert set(bruto["models"]) == esperado == set(m.multi_company["transactional_models"])
     assert m.multi_company["company_field"] == "company_id"

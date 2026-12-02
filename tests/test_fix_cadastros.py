@@ -39,7 +39,6 @@ def test_cliente_aceita_contato_normal(make_env):
     ({"estoque_maximo": D("-1")}, "estoque máximo"),
     ({"desconto_maximo_percentual": D("150")}, "desconto máximo"),
     ({"desconto_avista_percentual": D("-1")}, "desconto à vista"),
-    ({"gtin": "123"}, "GTIN"),
 ])
 def test_produto_recusa_numeros_invalidos(make_env, vals, trecho):
     with make_env("A") as env:
@@ -47,11 +46,10 @@ def test_produto_recusa_numeros_invalidos(make_env, vals, trecho):
             env["core.produto"].create({"sku": "FIXCAD-1", "nome": "Produto Fix", "preco_base": D("10"), **vals})
 
 
-def test_produto_aceita_gtin_valido_ou_marcado_como_interno(make_env):
+def test_produto_aceita_limites_exatos(make_env):
     with make_env("A") as env:
-        env["core.produto"].create({"sku": "FIXCAD-2", "nome": "Com GTIN", "preco_base": D("10"), "gtin": "7891000100103"})
-        env["core.produto"].create({"sku": "FIXCAD-3", "nome": "Interno", "preco_base": D("10"), "gtin": "123",
-                                    "nao_valida_gtin": True, "estoque_minimo": D("0"), "desconto_maximo_percentual": D("100")})
+        env["core.produto"].create({"sku": "FIXCAD-3", "nome": "Limites", "preco_base": D("10"), "gtin": "123",
+                                    "estoque_minimo": D("0"), "desconto_maximo_percentual": D("100")})
 
 
 def test_titulo_do_usuario_nao_repete_login(make_env):

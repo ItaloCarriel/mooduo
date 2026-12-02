@@ -172,6 +172,10 @@ def testar_servidor(request: Request, rid: uuid.UUID):
     return RedirectResponse(f"{SERVIDORES}/{rid}", status_code=303)
 
 
+_SITUACAO = {"rascunho": "rascunho", "fila": "na fila", "enviando": "enviando", "enviado": "enviado", "erro": "com erro",
+             "cancelado": "cancelado"}
+
+
 def _acao_mensagem(request: Request, rid: uuid.UUID, acao: str):
     env_of, load_context, _render, toast, friendly_error = _web()
     ctx = load_context(request)
@@ -182,6 +186,9 @@ def _acao_mensagem(request: Request, rid: uuid.UUID, acao: str):
             if not msg:
                 raise EM.EmailErro("E-mail não encontrado nesta empresa.")
             if acao == "enviar":
+                if msg.estado != "rascunho":
+                    raise EM.EmailErro(f"Este e-mail não é mais um rascunho (situação: {_SITUACAO.get(msg.estado, msg.estado)}). "
+                                       "Use Reenviar se quiser mandar de novo.")
                 msg.write({"estado": "fila", "proxima_tentativa": None})
                 EM._log(env, msg, "Na fila", EM._usuario(env))
                 ok = EM.enviar_uma(env, msg)
@@ -193,6 +200,8 @@ def _acao_mensagem(request: Request, rid: uuid.UUID, acao: str):
                 destino = novo.id
                 toast(request, "success", "E-mail de volta na fila. Sai na próxima volta do envio (em até 1 minuto).")
             else:
+                if msg.estado not in ("fila", "rascunho", "erro"):
+                    raise EM.EmailErro(f"Este e-mail não pode mais ser cancelado (situação: {_SITUACAO.get(msg.estado, msg.estado)}).")
                 EM.cancelar(env, msg)
                 toast(request, "success", "Envio cancelado.")
     except Exception as exc:  # noqa: BLE001

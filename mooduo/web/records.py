@@ -219,7 +219,7 @@ CONFIG.update({
     "svc.recurso": _fin(
         "/servicos/recursos", "Recursos da agenda", "recurso", "recursos", "Cadastrar recurso",
         app="servicos", active_field="ativo",
-        empty_text="Box, bancada, banhista… cada recurso vira uma coluna da agenda."),
+        empty_text="Box, bancada, sala… cada recurso vira uma coluna da agenda."),
     "svc.agendamento": _fin(
         "/servicos/agendamentos", "Agendamentos", "agendamento", "agendamentos", "Novo agendamento",
         app="servicos", no_archive=True,

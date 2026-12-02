@@ -464,8 +464,8 @@ def registrar_envio(env, site, bloco_id, nome: str, email: str, mensagem: str, i
     email = (email or "").strip()
     if not nome or not mensagem:
         raise SiteErro("Preencha o nome e a mensagem.")
-    if email and "@" not in email:
-        raise SiteErro("O e-mail precisa ter @.")
+    if email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        raise SiteErro("O e-mail não parece certo. Use o formato nome@empresa.com.br.")
     if len(mensagem) > 4000:
         raise SiteErro("A mensagem ficou longa demais.")
     recente = env.conn.execute(

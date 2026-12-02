@@ -343,7 +343,7 @@ async def _http_error(request: Request, exc: StarletteHTTPException):
 
 @app.exception_handler(RequestValidationError)
 async def _endereco_invalido(request: Request, exc: RequestValidationError):
-    """Compras: endereço de tela com id que não é um id (ex.: /compras/xyz/pdf) abre a página 404 amigável, não o JSON
+    """Compras e Site: endereço de tela com id que não é um id (ex.: /compras/xyz/pdf) abre a página 404 amigável, não o JSON
     do 422. Formulário com campo inválido, a API e as telas dos outros módulos seguem com o 422 de sempre."""
     from fastapi.exception_handlers import request_validation_exception_handler
 
@@ -357,7 +357,7 @@ async def _endereco_invalido(request: Request, exc: RequestValidationError):
         resto = [(k, v) for k, v in request.query_params.multi_items() if k != "offset"]
         return RedirectResponse(request.url.path + ("?" + urlencode(resto) if resto else ""), status_code=303)
     so_caminho = bool(exc.errors()) and all(e.get("loc", ("",))[0] == "path" for e in exc.errors())
-    nas_compras = request.url.path.startswith(("/compras/", "/devolucao-compra/", "/carrinhos/"))
+    nas_compras = request.url.path.startswith(("/compras/", "/devolucao-compra/", "/carrinhos/", "/site/"))
     if not (so_caminho and nas_compras) or wants_json(request.scope) or not rc.get("request_id"):
         return await request_validation_exception_handler(request, exc)
     return HTMLResponse(error_page(rc["request_id"], 404), status_code=404)

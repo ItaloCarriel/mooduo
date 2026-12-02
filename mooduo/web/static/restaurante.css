@@ -440,7 +440,7 @@ html { -webkit-text-size-adjust: 100%; }
 .mapa-conta > button.salao-card { background: #fff5f5; border-color: #ef4444; }
 .mapa-conta .mapa-total { color: #b42318; }
 .mapa-mesa form { margin: 0; display: flex; justify-content: center; }
-.salao-pdv .mapa-mesa > form .mapa-atendido { width: auto; min-height: 34px; height: 34px; margin-top: 2px; padding: 0 16px; border-radius: 999px;
+.salao-pdv .mapa-mesa > form .mapa-atendido { display: inline-flex; align-items: center; justify-content: center; width: auto; min-height: 34px; height: 34px; margin-top: 2px; padding: 0 16px; border-radius: 999px;
   border: 0; background: var(--mooduo-primary, #0b6b57); color: #fff; font-weight: 600; font-size: 13px; }
 .salao-pdv .mapa-mesa > form .mapa-atendido:hover { background: var(--mooduo-primary-hover, #08513f); transform: none; box-shadow: none; }
 .salao-sacola .tampo { fill: #fde7bd; stroke: #d97706; }
@@ -553,7 +553,7 @@ html { -webkit-text-size-adjust: 100%; }
 .salao-parte { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0; font-size: 13px; border-bottom: 1px solid var(--mooduo-border, #e1e1e6); }
 .salao-parte > span:first-of-type { flex: 1; }
 .salao-feito { text-align: center; padding: 18px 0; }
-.salao-feito-tit { font-size: 1.125rem; font-weight: 600; color: #14703f; margin-bottom: 8px !important; }
+.salao-modal .salao-feito-tit { font-size: 1.125rem; font-weight: 600; color: #14703f; margin-bottom: 8px !important; }
 
 /* tablet e celular: o painel vira gaveta à direita */
 @media (max-width: 1100px) {

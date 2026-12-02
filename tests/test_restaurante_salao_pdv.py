@@ -79,7 +79,7 @@ def test_painel_da_mesa_ocupada_e_da_livre(web):
     mid, rid, livre, prato, nome = _mesa_com_comanda(cid)
     p = web.get(f"/restaurante/mapa/painel?mesa={mid}")
     assert p.status_code == 200 and "<html" not in p.text.lower()                       # pedaço de tela, sem o layout
-    for trecho in (prato, "4x", "Ana Souza", "4 lugares", "aberta ", "R$ 164,00", "Gerenciar comanda", f'href="/restaurante/{rid}"',
+    for trecho in (prato, "4×", "Ana Souza", "4 lugares", "aberta ", "R$ 164,00", "Gerenciar comanda", f'href="/restaurante/{rid}"',
                    f'data-salao-fechar="{rid}"', 'data-aba="pedidos"', 'data-aba="fechados"', "Enviar à cozinha"):
         assert trecho in p.text, trecho
     assert web.get(f"/restaurante/mapa/painel?comanda={rid}").text.count(prato) == 1
@@ -147,3 +147,88 @@ def test_valor_digitado_aceita_virgula_e_ponto():
     assert _num("R$ 12") == D("12") and _num("") == D("0")
     with pytest.raises(ValueError):
         _num("abc")
+
+
+# ---------------------------------------------------------------- redesenho (SM-50): filtros, chamado, entregar prontos, formas
+def _chamar(cid, mesa_id, motivo="conta", horas=0):
+    from mooduo import clock
+
+    with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
+        env["rest.mesa"].browse([mesa_id]).write({"chamado_em": clock.now() - dt.timedelta(hours=horas), "chamado_motivo": motivo})
+
+
+def test_mapa_tem_filtros_com_contagem_e_chamado_com_atendido(web):
+    cid = _empresa_admin()
+    mid, rid, livre, _p, nome = _mesa_com_comanda(cid)
+    _chamar(cid, mid, "conta")                                   # pediu a conta agora: vermelho, piscando
+    _chamar(cid, livre, "conta", horas=13)                       # chamado velho numa mesa livre: discreto
+    h = web.get("/restaurante/mapa").text
+    for trecho in ('data-filtro="todas"', 'data-filtro="livre"', 'data-filtro="ocupada"', 'data-filtro="conta"', 'data-filtro="chamado"',
+                   "Em aberto", 'class="sm-card', "sm-atendido", "Pediu a conta", "is-antigo", "13 h", 'data-atender'):
+        assert trecho in h, trecho
+    cartao = h.split(f'data-mesa="{mid}"')[0].rsplit('<div class="sm-card', 1)[1]
+    assert "sm-conta" in cartao and "sm-chamando" in cartao and 'data-estado="conta"' in cartao
+    velho = h.split(f'data-mesa="{livre}"')[0].rsplit('<div class="sm-card', 1)[1]
+    assert "sm-livre" in velho and "sm-chamando" not in velho                                  # livre não fica vermelha
+    assert f'/restaurante/mapa/mesa/{mid}/mover' in h and "Mover, juntar ou trocar" in h      # mover é botão de 44 px com nome
+    web.post(f"/restaurante/mapa/mesa/{livre}/atendido")
+    web.post(f"/restaurante/mapa/mesa/{mid}/atendido")                                      # não deixa chamado para os outros testes
+    with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
+        assert env["rest.mesa"].browse([livre]).chamado_em is None
+    css = web.get("/static/restaurante.css").text
+    assert ".sm-atendido" in css and "justify-content: center" in css.split(".salao-pdv .sm-atendido {")[1].split("}")[0]
+
+
+def test_painel_entrega_todos_os_prontos_e_botao_claro(web):
+    cid = _empresa_admin()
+    mid, rid, _l, prato, _n = _mesa_com_comanda(cid)
+    with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
+        item = env["rest.item"].search(Filter.eq("nome", prato), limit=1)
+        R.adicionar_item(env, rid, item.id, quantidade=1, observacao="sem sal")
+    web.post(f"/restaurante/mapa/comanda/{rid}/enviar")
+    with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
+        lids = [i.id for i in env["rest.comanda_item"].search(Filter.eq("comanda_id", rid), limit=10)]
+    for lid in lids:
+        assert web.post(f"/restaurante/kds/item/{lid}/pronto").json()["ok"]
+    p = web.get(f"/restaurante/mapa/painel?comanda={rid}").text
+    assert "Marcar como entregue" in p and "Entregar os 2 prontos" in p and "2 prontos para servir" in p
+    assert "Nenhum item pronto" in web.post(f"/restaurante/mapa/comanda/{_mesa_com_comanda(cid)[1]}/entregar-prontos").text
+    r = web.post(f"/restaurante/mapa/comanda/{rid}/entregar-prontos").text
+    assert "Itens prontos entregues" in r and "2 entregues" in r and "Marcar como entregue" not in r
+    assert f'o-btn-primary o-btn-lg" data-salao-fechar="{rid}"' in r                         # sem pendência: fechar vira a ação principal
+
+
+def test_modal_usa_formas_cadastradas_e_explica_por_que_nao_finaliza(web, sem_nota):
+    cid = _empresa_admin()
+    mid, rid, _l, _p, _n = _mesa_com_comanda(cid)
+    suf = dt.datetime.now().strftime("%H%M%S%f")
+    with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
+        stone = env["pgto.forma"].create({"nome": f"Crédito Stone {suf}", "tipo": "cartao_credito", "ativo": True})
+        boleto = env["pgto.forma"].create({"nome": f"Boleto {suf}", "tipo": "boleto", "ativo": True})
+    try:
+        m = web.get(f"/restaurante/mapa/comanda/{rid}/fechar").text
+        assert f"Crédito Stone {suf}" in m and f"Boleto {suf}" not in m                         # só o que a conta sabe receber
+        assert 'value="cartao_credito"' in m and "Valor exato" in m and "Falta receber R$ 164,00 · 1 item a entregar" in m
+        assert "Conferir" in m and 'aria-current="step"' in m
+        d = web.get(f"/restaurante/mapa/comanda/{rid}/fechar?dividir=2").text
+        assert f"Crédito Stone {suf}</option>" in d
+    finally:
+        with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
+            env["pgto.forma"].browse([stone.id]).write({"ativo": False})
+            env["pgto.forma"].browse([boleto.id]).write({"ativo": False})
+
+
+def test_finalizar_atende_o_pediu_a_conta_e_caixa_abre_o_modal(web, sem_nota):
+    cid = _empresa_admin()
+    mid, rid, _l, _p, _n = _mesa_com_comanda(cid, preco="10", qtd=1)
+    web.post(f"/restaurante/mapa/comanda/{rid}/enviar")
+    with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
+        lid = env["rest.comanda_item"].search(Filter.eq("comanda_id", rid), limit=1).id
+    web.post(f"/restaurante/kds/item/{lid}/pronto")
+    web.post(f"/restaurante/mapa/item/{lid}/entregar")
+    _chamar(cid, mid, "conta")
+    assert f"/restaurante/mapa?fechar={rid}" in web.get("/restaurante/caixa").text           # caixa recebe no mesmo modal
+    web.post(f"/restaurante/mapa/comanda/{rid}/pagar", data={"forma": "dinheiro", "valor": "10,00", "recebido": "20", "chave": f"fin-{rid}"})
+    assert "Conta fechada" in web.post(f"/restaurante/mapa/comanda/{rid}/finalizar").text
+    with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
+        assert env["rest.mesa"].browse([mid]).chamado_em is None                             # não sobra "Pediu a conta" na mesa livre

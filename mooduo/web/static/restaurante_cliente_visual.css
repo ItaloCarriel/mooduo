@@ -61,3 +61,15 @@ body.cl-pagina .cl-icone svg { width: 22px; height: 22px; }
 body.cl-pagina .cl-tema-sol { display: none; }
 body.cl-pagina #cl-tema[data-modo="escuro"] .cl-tema-sol { display: block; }
 body.cl-pagina #cl-tema[data-modo="escuro"] .cl-tema-lua { display: none; }
+
+/* Menu do cliente: ícone pequeno acima do rótulo, para caber em tablet e no rodapé do celular */
+body.cl-pagina .cl-nav { flex-direction: column; gap: 4px; min-height: 64px; font-size: 13px; line-height: 1.2; }
+body.cl-pagina .cl-nav > span { display: block; }
+body.cl-pagina .cl-nav-icone { width: 20px; height: 20px; flex: none; }
+
+/* Abas de categoria: rolagem horizontal com barra fina e borda esmaecida, para a última aba não parecer cortada */
+body.cl-pagina .cl-tabs { scrollbar-width: thin; }
+body.cl-pagina .cl-tabs.cl-tabs-rolavel { padding-right: 32px;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
+body.cl-pagina .cl-tabs::-webkit-scrollbar { display: block; height: 4px; }
+body.cl-pagina .cl-tabs::-webkit-scrollbar-thumb { background: var(--cl-borda-forte); border-radius: 4px; }

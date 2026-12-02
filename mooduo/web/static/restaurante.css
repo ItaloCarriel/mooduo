@@ -739,3 +739,90 @@ html { -webkit-text-size-adjust: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { .salao-painel { transition: none; } .salao-esqueleto i { animation: none; } }
 .is-tela-cheia .salao-painel { top: 16px; }
+
+/* ---------------------------------------------------------------- Salão no estilo Takeat, com a identidade Mooduo (SM-50)
+   Faixa lateral de telas, topo com busca e ícones, cartões grandes em pastel por situação e rodapé de botões. Tudo escopado ao .salao-pdv. */
+@media (min-width: 1101px) {
+  .salao-pdv { grid-template-columns: 76px minmax(0, 1fr) 380px; }
+}
+@media (min-width: 1101px) and (max-width: 1400px) {
+  .salao-pdv { grid-template-columns: 72px minmax(0, 1fr) 340px; gap: 16px; }
+}
+.salao-rail { position: sticky; top: 64px; display: flex; flex-direction: column; gap: 4px; padding: 8px 6px; background: var(--mooduo-surface, #fff);
+  border: 1px solid var(--mooduo-border, #e1e1e6); border-radius: 20px; box-shadow: 0 1px 2px rgba(16, 24, 40, .05); }
+.salao-rail a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 64px; padding: 6px 2px; border-radius: 14px;
+  color: var(--mooduo-text-muted, #636366); font-size: 12px; font-weight: 500; text-decoration: none; }
+.salao-rail a:hover { background: var(--mooduo-bg, #f5f5f7); color: var(--mooduo-text, #1d1d1f); }
+.salao-rail a[aria-current="page"] { background: var(--mooduo-primary-soft, #e2f0ec); color: var(--mooduo-primary, #0b6b57); font-weight: 600; }
+.salao-rail a:focus-visible { outline: 3px solid var(--mooduo-focus, #0a7aff); outline-offset: -3px; }
+.salao-rail svg, .salao-icone svg, .salao-busca svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.salao-rail svg { width: 24px; height: 24px; }
+@media (max-width: 1100px) { .salao-rail { display: none; } }
+
+/* topo: busca e ícones */
+.salao-topo { display: flex; align-items: center; gap: 10px; }
+.salao-busca { position: relative; flex: 1; max-width: 560px; display: flex; align-items: center; margin: 0; }
+.salao-busca svg { position: absolute; left: 14px; width: 20px; height: 20px; color: var(--mooduo-text-muted, #636366); pointer-events: none; }
+.rest-pagina.salao-pdv .salao-busca input[type=search]:not([hidden]) { margin: 0; padding: 0 44px; border-radius: 999px; background: var(--mooduo-surface, #fff); }
+.salao-busca kbd { position: absolute; right: 14px; }
+.salao-icone { position: relative; display: grid; place-items: center; flex: none; width: 44px; height: 44px; min-height: 44px; margin: 0; padding: 0; list-style: none; cursor: pointer;
+  border: 1px solid var(--mooduo-border, #e1e1e6); border-radius: 999px; background: var(--mooduo-surface, #fff); color: var(--mooduo-text, #1d1d1f); }
+.salao-icone::-webkit-details-marker { display: none; }
+.salao-icone:hover { border-color: var(--mooduo-border-strong, #8a8a8e); }
+.salao-icone svg { width: 22px; height: 22px; }
+.salao-icone[aria-pressed="true"] { background: var(--mooduo-primary-soft, #e2f0ec); border-color: var(--mooduo-primary, #0b6b57); color: var(--mooduo-primary, #0b6b57); }
+.salao-icone-n { position: absolute; top: -5px; right: -5px; display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px;
+  background: #b42318; color: #fff; font-size: 11px; font-weight: 700; line-height: 1; }
+.salao-icone-n[hidden] { display: none; }
+.salao-menu { position: relative; flex: none; }
+.salao-menu-lista { position: absolute; right: 0; top: 52px; z-index: 20; display: flex; flex-direction: column; min-width: 200px; padding: 6px; background: var(--mooduo-surface, #fff);
+  border: 1px solid var(--mooduo-border, #e1e1e6); border-radius: 16px; box-shadow: 0 8px 24px rgba(16, 24, 40, .14); }
+.salao-menu-lista a, .salao-menu-lista button { appearance: none; display: flex; align-items: center; min-height: 44px; padding: 0 14px; border: 0; border-radius: 10px; background: none;
+  color: var(--mooduo-text, #1d1d1f); font: inherit; font-size: 14px; text-align: left; text-decoration: none; cursor: pointer; }
+.salao-menu-lista a:hover, .salao-menu-lista button:hover { background: var(--mooduo-bg, #f5f5f7); }
+
+/* cartões grandes em pastel por situação */
+.salao-pdv .sm-grade, .salao-pdv.sem-divisao .mapa-areas { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; padding: 18px; }
+.salao-pdv .sm-card { grid-column: auto !important; grid-row: auto !important; border-radius: 20px; }
+.salao-pdv .sm-card > .salao-card { align-items: center; justify-content: flex-start; gap: 3px; min-height: 212px; padding: 16px 12px 14px; text-align: center; }
+.sm-card .mapa-svg { height: 58px; margin: 4px 0 6px; }
+.sm-card strong { max-width: 100%; font-size: 1.5rem; font-weight: 700; line-height: 1.15; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.sm-chip { margin-top: 2px; padding: 2px 12px; font-size: 13px; background: rgba(255, 255, 255, .8); }
+.sm-total { margin-top: 6px; font-size: 1.5rem; }
+.sm-tempo { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; color: #4a4a4f; }
+.sm-card .sm-meta { text-align: center; }
+.sm-livre { background: #e6f5ec; border-color: #b9e0c9; }
+.sm-ocupada { background: #fff0d2; border-color: #f0cf93; }
+.sm-conta { background: #fde6e3; border-color: #ef4444; }
+.sm-livre .sm-chip { color: #14703f; }
+.sm-ocupada .sm-chip { color: #8a5300; }
+.sm-card .mapa-svg .tampo { fill: #fff; }
+.sm-card .mapa-svg .cadeira { fill: #fff; }
+.sm-livre .mapa-svg .cadeira { stroke: #6fbf94; }
+.sm-ocupada .mapa-svg .cadeira, .sm-conta .mapa-svg .cadeira { stroke: #e4a54b; }
+.sm-conta .mapa-svg .cadeira { stroke: #ef7a7a; }
+.sm-livre .salao-card .sm-meta { margin-top: 8px; font-weight: 500; }
+
+/* sem divisão por área: uma grade só, sem os títulos das áreas */
+.salao-pdv.sem-divisao .mapa-areas { display: grid; border-radius: 20px; background-color: var(--mooduo-bg, #f6f7f8);
+  background-image: radial-gradient(circle, rgba(0, 0, 0, .09) 1px, transparent 1.5px); background-size: 22px 22px; }
+.salao-pdv.sem-divisao .mapa-area, .salao-pdv.sem-divisao .mapa-area .sm-grade { display: contents; }
+.salao-pdv.sem-divisao .mapa-area > .mapa-area-titulo { display: none; }
+
+/* rodapé de botões */
+.salao-rodape { gap: 10px 12px; padding: 10px 16px; }
+.salao-bt { min-height: 44px; padding: 0 20px; }
+.salao-bt[aria-pressed="true"] { background: var(--mooduo-primary-soft, #e2f0ec); border-color: var(--mooduo-primary, #0b6b57); color: var(--mooduo-primary, #0b6b57); font-weight: 600; }
+.salao-link-btn { appearance: none; display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; color: var(--mooduo-link, #0062cc); font: inherit; font-size: 13px; cursor: pointer; }
+.salao-link-btn:hover { text-decoration: underline; }
+.salao-acoes .o-btn { min-height: 48px; }
+@media (max-width: 800px) {
+  .salao-topo { gap: 8px; }
+  .salao-busca kbd { display: none; }
+  .salao-pdv .sm-card > .salao-card { min-height: 190px; padding: 12px 8px; }
+  .sm-card strong, .sm-total { font-size: 1.25rem; }
+  .salao-pdv .sm-grade, .salao-pdv.sem-divisao .mapa-areas { padding: 10px; gap: 10px; }
+}
+@media (max-width: 480px) {
+  .salao-bt { flex: 1 1 calc(50% - 8px); padding: 0 10px; }
+}

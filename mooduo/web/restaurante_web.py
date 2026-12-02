@@ -397,8 +397,11 @@ def mapa_pagina(request: Request):
         soltas = [dict(f, cliente=(env["rest.comanda"].browse([f["id"]]).cliente_nome or ""))
                   for f in fila.values() if f["tipo"] != "salao"]
         dividir_ligado = _dividir_ligado(env)
+        clientes = {m["comanda_id"]: (env["rest.comanda"].browse([m["comanda_id"]]).cliente_nome or "")
+                    for a in areas for m in a["mesas"] if m["comanda_id"]}
     mesas = [m for a in areas for m in a["mesas"]]
     for m in mesas:
+        m["cliente"] = clientes.get(m["comanda_id"], "")
         f = fila.get(m["comanda_id"]) if m["comanda_id"] else None
         m["itens"], m["minutos"] = (f["itens"], f["minutos"]) if f else (0, 0)
         if f:                                   # o cartão mostra o mesmo total do painel e do caixa (com a taxa)
@@ -494,6 +497,7 @@ def _dados_painel(env, mesa_id=None, comanda_id=None) -> dict:
     d["n_itens"] = len(vivos)
     d["novos"] = sum(1 for i in vivos if i.estado == "novo")
     d["pendentes"] = sum(1 for i in vivos if i.estado != "entregue")
+    d["dividir_ligado"] = _dividir_ligado(env)
     d["prontos"] = sum(1 for i in vivos if i.estado == "pronto")
     d["na_cozinha"] = sum(1 for i in vivos if i.estado in ("enviado", "preparando"))
     d["entregues"] = sum(1 for i in vivos if i.estado == "entregue")

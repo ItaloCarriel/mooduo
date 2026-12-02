@@ -1134,6 +1134,8 @@ APPS: list[dict] = [
      "menus": [("Viagens (MDF-e)", "/frete/viagens"),
                ("Fichas de frete (CT-e)", "/frete/conhecimentos"),
                ("Cadastros", [("Frota", "/frete/veiculos"), ("Condutores", "/frete/condutores")]),
+               ("Tabelas de frete", "/frete/tabelas"), ("Trechos (roteirização)", "/frete/trechos"),
+               ("Praças de pedágio", "/frete/pracas"),
                ("Frete recebido (CT-e)", "/dfe?aba=cte"), ("Documentos fiscais emitidos", "/fiscal?aba=documentos")]},
     {"key": "vendas", "name": "Vendas", "href": "/vendas", "module": "mooduo_fatura",
      "prefixes": ("/vendas", "/carrinhos", "/devolucao-venda"), "menus": [("Pedidos de venda", "/vendas"),
@@ -2015,7 +2017,7 @@ ROTAS_SOB_DEMANDA = {
     "mooduo_service": ["servico_web", "aprovacao_web", "agenda_web", "execucao_web", "api_servicos", "mensagens_web", "acesso_web", "salao_balcao_web", "salao_horario_web", "salao_ficha_web"],
     "mooduo_pos_restaurant": ["restaurante_web"],
     "mooduo_pos_retail": ["pdv_web", "pdv_caixas_web", "caixa_controle_web"],
-    "mooduo_frete": ["frete_web"],
+    "mooduo_frete": ["frete_web", "frete_logistica_web"],
     "mooduo_estoque": ["estoque_web"],
     "mooduo_salao": ["salao_web"],                          # painel inicial do salão (/salao)
     "mooduo_barbearia": ["barbearia_web"],                  # painel inicial da barbearia (/barbearia)

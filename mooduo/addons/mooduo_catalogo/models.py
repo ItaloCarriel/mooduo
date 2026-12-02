@@ -955,6 +955,24 @@ def _conferir_numeros_do_produto(vals: dict, m: dict) -> None:
             raise ValueError(f"{rotulo} fica entre 0 e 100%.")
 
 
+def _conferir_gtin(vals: dict, cur: dict, m: dict) -> None:
+    """Código de barras (GTIN) com 8, 12, 13 ou 14 números e o dígito verificador certo. Vazio vale. Só confere o que foi
+    digitado agora e mudou (cadastro antigo não trava) e não confere o produto marcado como "Não valida GTIN"."""
+    from mooduo.addons.mooduo_core.documentos import gtin_valido
+
+    if "gtin" not in vals:
+        return
+    if isinstance(vals["gtin"], str):
+        vals["gtin"] = vals["gtin"].strip() or None
+    novo = vals["gtin"]
+    if not novo or m.get("nao_valida_gtin") or novo == (cur.get("gtin") or None):
+        return
+    if not gtin_valido(novo):
+        raise ValueError("Código de barras inválido: use 8, 12, 13 ou 14 números com o dígito de controle certo "
+                         "(EAN/GTIN). Se o produto não tem código de barras oficial, deixe em branco ou marque "
+                         "\"Não valida GTIN\".")
+
+
 def produto_vals_hook(model, vals: dict, rec) -> dict:
     """Regras do Cadastro de Produto aplicadas antes de gravar (criação e alteração).
 
@@ -978,6 +996,7 @@ def produto_vals_hook(model, vals: dict, rec) -> dict:
     m = {**cur, **vals}
     now = clock.now()
     _conferir_numeros_do_produto(vals, m)
+    _conferir_gtin(vals, cur, m)
 
     if not rec:
         aplicar_genericos(env, vals)

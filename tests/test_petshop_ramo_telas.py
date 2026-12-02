@@ -94,7 +94,11 @@ def test_extensao_do_ramo_nao_se_aplica_sem_o_ramo(conn):
     pet = _resolve(conn, "svc.ordem", "form", "mooduo_service.ordem_form", "petshop")
     ofi = _resolve(conn, "svc.ordem", "form", "mooduo_service.ordem_form", "oficina")
     sem = _resolve(conn, "svc.ordem", "form", "mooduo_service.ordem_form", "")
-    assert ET.tostring(ofi) == ET.tostring(sem)          # oficina e "sem ramo" ficam idênticas: a tela de antes
+    for f in ofi.iter("field"):                          # a oficina só troca o rótulo do funcionário por "Mecânico"
+        if f.get("name") == "funcionario_id":
+            assert f.get("string") == "Mecânico"
+            f.attrib.pop("string"), f.attrib.pop("dica", None)
+    assert ET.tostring(ofi) == ET.tostring(sem)          # fora isso, oficina e "sem ramo" ficam idênticas: a tela de antes
     assert ET.tostring(pet) != ET.tostring(ofi)
 
 

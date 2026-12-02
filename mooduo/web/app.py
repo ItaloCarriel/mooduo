@@ -350,6 +350,12 @@ async def _endereco_invalido(request: Request, exc: RequestValidationError):
     from .errors import error_page, wants_json
 
     rc = request_ctx.get() or {}
+    so_offset = bool(exc.errors()) and all(tuple(e.get("loc", ())) == ("query", "offset") for e in exc.errors())
+    if so_offset and request.method == "GET" and not wants_json(request.scope):     # ?offset=abc: volta para a 1ª página
+        from urllib.parse import urlencode
+
+        resto = [(k, v) for k, v in request.query_params.multi_items() if k != "offset"]
+        return RedirectResponse(request.url.path + ("?" + urlencode(resto) if resto else ""), status_code=303)
     so_caminho = bool(exc.errors()) and all(e.get("loc", ("",))[0] == "path" for e in exc.errors())
     nas_compras = request.url.path.startswith(("/compras/", "/devolucao-compra/", "/carrinhos/"))
     if not (so_caminho and nas_compras) or wants_json(request.scope) or not rc.get("request_id"):

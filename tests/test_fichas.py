@@ -36,7 +36,9 @@ def test_ficha_do_cliente_tem_topo_estrategico_e_cada_campo_uma_vez(conn, tipo, 
     assert V.validate_tree("core.parceiro", "form", root) == []
     dentro_de_grade = {id(c) for g in root.iter("list") for c in g.iter("field")}
     nomes = [fe.get("name") for fe in root.iter("field") if id(fe) not in dentro_de_grade]
-    assert len(nomes) == len(set(nomes)), sorted({n for n in nomes if nomes.count(n) > 1})
+    # campo pode aparecer duas vezes de propósito, para perfis diferentes (editável com o grupo; só leitura sem ele)
+    sem_perfil = [fe.get("name") for fe in root.iter("field") if id(fe) not in dentro_de_grade and not fe.get("groups")]
+    assert len(sem_perfil) == len(set(sem_perfil)), sorted({n for n in sem_perfil if sem_perfil.count(n) > 1})
     for _item, nome, _f, pf, pj in CAMPOS:
         if (pf if tipo == "pf" else pj) and nome not in REMOVIDOS:
             assert nome in nomes, f"{nome} sumiu da ficha {tipo}"

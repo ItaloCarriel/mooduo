@@ -44,7 +44,7 @@
       {% endfor %}
       </tbody>
     </table>
-    {% else %}<p class="o-muted">Nenhum horário marcado.</p>{% endif %}
+    {% else %}<div class="o-nocontent"><p class="o-nocontent-title">Nenhum horário marcado.</p></div>{% endif %}
   </section>
 
   <section class="sal-card sal-larga" aria-label="Histórico de atendimentos">
@@ -78,7 +78,7 @@
       </figure>
       {% endfor %}
     </div>
-    {% else %}<p class="o-muted">Nenhuma foto ainda.</p>{% endif %}
+    {% else %}<div class="o-nocontent"><p class="o-nocontent-title">Nenhuma foto ainda.</p></div>{% endif %}
   </section>
 </div>
 {% endblock %}

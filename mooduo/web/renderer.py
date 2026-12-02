@@ -26,6 +26,7 @@ SYNC_FIELDS = {"sync_status", "version", "local_updated_at", "cloud_synced_at", 
 
 # Cor da etiqueta de uma seleção (widget badge / many2many_tags num campo de situação).
 _BADGE_TONE = {
+    "fila": "wait", "enviando": "wait", "enviado": "ok",  # e-mails (mooduo_email)
     "rascunho": "wait", "pendente": "wait", "aberta": "wait", "aberto": "wait",
     "confirmado": "info", "confirmada": "info",
     "faturado": "ok", "faturada": "ok", "pago": "ok", "paga": "ok", "lancado": "ok",

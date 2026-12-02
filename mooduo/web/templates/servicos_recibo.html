@@ -30,7 +30,7 @@
       </tbody>
       <tfoot><tr><th colspan="2" class="num">Pago</th><th class="num">{{ r.pago|brl }}</th></tr></tfoot>
     </table>
-    {% else %}<p class="o-muted">Nenhum pagamento registrado.</p>{% endif %}
+    {% else %}<div class="o-nocontent"><p class="o-nocontent-title">Nenhum pagamento registrado.</p></div>{% endif %}
     {% if r.saldo > 0 %}<p class="sal-falta">Falta pagar {{ r.saldo|brl }}.</p>{% else %}<p class="sal-ok">Pago. Obrigado!</p>{% endif %}
     <p class="o-muted small">Recibo sem valor fiscal.</p>
   </article>

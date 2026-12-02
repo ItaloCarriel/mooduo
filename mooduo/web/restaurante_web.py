@@ -393,8 +393,252 @@ def mapa_pagina(request: Request):
     with env_of(ctx) as env:
         areas = SL.mapa_por_area(env)
         lista_areas = [(a["id"], a["nome"]) for a in areas if a["id"]]
+        fila = {f["id"]: f for f in PN.fila_caixa(env)}
+        soltas = [dict(f, cliente=(env["rest.comanda"].browse([f["id"]]).cliente_nome or ""))
+                  for f in fila.values() if f["tipo"] != "salao"]
+        dividir_ligado = _dividir_ligado(env)
     mesas = [m for a in areas for m in a["mesas"]]
-    return render(request, "restaurante_mapa.html", ctx, mesas=mesas, areas=areas, lista_areas=lista_areas)
+    for m in mesas:
+        f = fila.get(m["comanda_id"]) if m["comanda_id"] else None
+        m["itens"], m["minutos"] = (f["itens"], f["minutos"]) if f else (0, 0)
+    return render(request, "restaurante_mapa.html", ctx, mesas=mesas, areas=areas, lista_areas=lista_areas, soltas=soltas,
+                  dividir_ligado=dividir_ligado)
+
+
+def _dividir_ligado(env) -> bool:
+    from ..addons.mooduo_settings.models import get_value
+
+    return get_value(env, "restaurante.dividir_conta") is not False
+
+
+# ------------------------------------------------------------------ salão em PDV: painel lateral e modal de fechamento
+# Só cola as telas: as regras são as da conta (CT), da comanda (RS), do salão (SL) e do caixa (PN).
+_SITUACAO_ITEM = {"novo": "Novo", "enviado": "Na cozinha", "preparando": "Preparando", "pronto": "Pronto",
+                  "entregue": "Entregue", "cancelado": "Cancelado"}
+_TIPO_COMANDA = {"salao": "Salão", "retirada": "Balcão", "delivery": "Delivery"}
+
+
+def _num(txt) -> Decimal:
+    """Valor digitado na tela: "1.234,56", "164,00", "164.00" ou "R$ 12"."""
+    s = str(txt or "").replace("R$", "").replace(" ", "").strip()
+    if "," in s:
+        s = s.replace(".", "").replace(",", ".")
+    try:
+        return Decimal(s or "0")
+    except Exception:  # noqa: BLE001
+        raise RestauranteErro("Valor inválido.") from None
+
+
+def _fragmento(request: Request, ctx: dict, nome: str, **kw):
+    """Pedaço de tela (painel ou modal) devolvido ao fetch, no fuso da empresa."""
+    from .app import _tz, company_setting, templates
+
+    _tz.set(company_setting(ctx, "geral.fuso") or "America/Manaus")
+    return templates.TemplateResponse(request, nome, {"request": request, "ctx": ctx, **kw})
+
+
+def _hora(v) -> str:
+    from .app import fmt_dt
+
+    return (fmt_dt(v) or "")[-5:] if v else ""
+
+
+def _minutos(desde) -> int:
+    return max(int((clock_now() - desde).total_seconds() // 60), 0) if desde else 0
+
+
+def _dados_painel(env, mesa_id=None, comanda_id=None) -> dict:
+    mesa = env["rest.mesa"].browse([mesa_id]) if mesa_id else None
+    c = None
+    if comanda_id:
+        c = env["rest.comanda"].browse([comanda_id])
+        if c and c.mesa_id and not mesa:
+            mesa = env["rest.mesa"].browse([c.mesa_id])
+    elif mesa:
+        c = SL.comanda_aberta_da_mesa(env, mesa.id)
+    if (mesa_id and not mesa) or (comanda_id and not c):
+        raise RestauranteErro("Mesa ou comanda não encontrada nesta empresa.")
+    filtro = [Filter.eq("estado", "fechada"), Filter.ge("fechada_em", PN.inicio_do_periodo(1))]
+    if mesa:
+        filtro.append(Filter.eq("mesa_id", mesa.id))
+    fechadas = [{"id": f.id, "nome": f.nome, "hora": _hora(f.fechada_em), "total": CT.conta(env, f.id)["total"],
+                 "cliente": f.cliente_nome or "", "fatura": bool(f.movimento_id), "fiscal_obs": f.fiscal_obs or ""}
+                for f in env["rest.comanda"].search(Filter.and_(*filtro), order="fechada_em desc", limit=30)]
+    d = {"mesa": {"id": mesa.id, "nome": mesa.nome, "lugares": mesa.lugares, "chamado": mesa.chamado_motivo if mesa.chamado_em else None}
+             if mesa else None,
+         "comanda": None, "itens": [], "fechadas": fechadas}
+    if not c:
+        return d
+    itens = [i for i in env["rest.comanda_item"].search(Filter.eq("comanda_id", c.id), order="sequencia, id", limit=500)]
+    vivos = [i for i in itens if i.estado != "cancelado"]
+    d["comanda"] = {"id": c.id, "nome": c.nome, "estado": c.estado, "tipo": _TIPO_COMANDA.get(c.tipo, c.tipo),
+                    "cliente": c.cliente_nome or "", "hora": _hora(c.aberta_em), "minutos": _minutos(c.aberta_em),
+                    "fiscal_obs": c.fiscal_obs or "", "fatura": bool(c.movimento_id)}
+    d["itens"] = [{"id": i.id, "descricao": i.descricao, "quantidade": f"{i.quantidade.normalize():f}", "subtotal": i.subtotal,
+                   "estado": i.estado, "situacao": _SITUACAO_ITEM.get(i.estado, i.estado),
+                   "mods": [m.get("nome", "") for m in (i.modificadores or [])], "observacao": i.observacao or ""}
+                  for i in itens]
+    d["conta"] = CT.conta(env, c.id)
+    d["n_itens"] = len(vivos)
+    d["novos"] = sum(1 for i in vivos if i.estado == "novo")
+    d["pendentes"] = sum(1 for i in vivos if i.estado != "entregue")
+    return d
+
+
+def _dados_fechar(env, rid, dividir: int = 0) -> dict:
+    comanda = env["rest.comanda"].browse([rid])
+    if not comanda:
+        raise RestauranteErro("Comanda não encontrada nesta empresa.")
+    c = CT.conta(env, rid)
+    vivos = [i for i in env["rest.comanda_item"].search(Filter.eq("comanda_id", rid), limit=2000) if i.estado != "cancelado"]
+    pendentes = sum(1 for i in vivos if i.estado != "entregue")
+    partes, aviso = [], None
+    if dividir and comanda.estado == "aberta":
+        try:
+            partes = CT.dividir_igual(env, rid, dividir)
+        except RestauranteErro as exc:
+            aviso = str(exc)
+    pags = [{"id": p.id, "forma": CT._ROTULO_FORMA.get(p.forma, p.forma), "valor": p.valor, "pessoa": p.pessoa or "",
+             "estado": p.estado, "copia_cola": p.pix_copia_cola if p.estado == "pendente" else ""}
+            for p in CT._pagamentos(env, rid)]
+    mesa = env["rest.mesa"].browse([comanda.mesa_id]) if comanda.mesa_id else None
+    return {"id": comanda.id, "nome": comanda.nome, "estado": comanda.estado, "mesa": mesa.nome if mesa else "",
+            "mesa_id": comanda.mesa_id, "tipo": _TIPO_COMANDA.get(comanda.tipo, comanda.tipo), "c": c, "pagamentos": pags,
+            "n_itens": len(vivos), "pendentes": pendentes, "partes": partes, "aviso": aviso, "dividir": dividir,
+            "dividir_ligado": _dividir_ligado(env), "pix_ligado": _pix_ligado(env),
+            "fiscal_obs": comanda.fiscal_obs or "", "fatura": bool(comanda.movimento_id),
+            "pode_fechar": comanda.estado == "aberta" and bool(vivos) and pendentes == 0 and c["a_pagar"] <= 0 and c["pendente"] <= 0}
+
+
+def _erro_txt(exc, friendly_error) -> str:
+    return str(exc) if isinstance(exc, RestauranteErro) else friendly_error(exc)
+
+
+@router.get("/restaurante/mapa/painel", response_class=HTMLResponse)
+def salao_painel(request: Request, mesa: uuid.UUID | None = None, comanda: uuid.UUID | None = None):
+    """Painel lateral do salão: produtos da comanda, cliente, hora, total e as fechadas de hoje."""
+    env_of, friendly_error, load_context, _render, _toast = _web()
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            d = _dados_painel(env, mesa, comanda)
+    except Exception as exc:  # noqa: BLE001
+        return _fragmento(request, ctx, "restaurante_salao_painel.html", d=None, erro=_erro_txt(exc, friendly_error))
+    return _fragmento(request, ctx, "restaurante_salao_painel.html", d=d)
+
+
+def _painel_apos(request, fn, ok: str):
+    """Ação rápida do painel (enviar à cozinha, marcar entregue): devolve o painel atualizado com a mensagem."""
+    env_of, friendly_error, load_context, _render, _toast = _web()
+    ctx = load_context(request)
+    erro = None
+    try:
+        with env_of(ctx) as env:
+            comanda_id = fn(env)
+    except Exception as exc:  # noqa: BLE001
+        erro, comanda_id = _erro_txt(exc, friendly_error), None
+    if comanda_id is None:
+        return _fragmento(request, ctx, "restaurante_salao_painel.html", d=None, erro=erro)
+    with env_of(ctx) as env:
+        d = _dados_painel(env, None, comanda_id)
+    return _fragmento(request, ctx, "restaurante_salao_painel.html", d=d, ok=ok)
+
+
+@router.post("/restaurante/mapa/comanda/{rid}/enviar", response_class=HTMLResponse)
+def salao_enviar(request: Request, rid: uuid.UUID):
+    def f(env):
+        RS.enviar_a_cozinha(env, rid)
+        return rid
+
+    return _painel_apos(request, f, "Itens enviados à cozinha.")
+
+
+@router.post("/restaurante/mapa/item/{lid}/entregar", response_class=HTMLResponse)
+def salao_entregar(request: Request, lid: uuid.UUID):
+    def f(env):
+        linha = RS.mover_item(env, lid, "entregar")
+        return linha.comanda_id
+
+    return _painel_apos(request, f, "Item entregue.")
+
+
+@router.get("/restaurante/mapa/comanda/{rid}/fechar", response_class=HTMLResponse)
+def salao_fechar_modal(request: Request, rid: uuid.UUID, dividir: int = 0):
+    """Modal "Fechar conta": formas de pagamento, taxa, divisão, conferência e a finalização do fluxo atual."""
+    env_of, friendly_error, load_context, _render, _toast = _web()
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            d = _dados_fechar(env, rid, dividir)
+    except Exception as exc:  # noqa: BLE001
+        return _fragmento(request, ctx, "restaurante_salao_fechar.html", d=None, erro=_erro_txt(exc, friendly_error))
+    return _fragmento(request, ctx, "restaurante_salao_fechar.html", d=d)
+
+
+def _modal_apos(request, rid, fn, ok, dividir: int = 0):
+    env_of, friendly_error, load_context, _render, _toast = _web()
+    ctx = load_context(request)
+    msg, erro = None, None
+    try:
+        with env_of(ctx) as env:
+            r = fn(env)
+        msg = ok(r) if callable(ok) else ok
+    except Exception as exc:  # noqa: BLE001
+        erro = _erro_txt(exc, friendly_error)
+    try:
+        with env_of(ctx) as env:
+            d = _dados_fechar(env, rid, dividir)
+    except Exception as exc:  # noqa: BLE001
+        d, erro = None, _erro_txt(exc, friendly_error)
+    return _fragmento(request, ctx, "restaurante_salao_fechar.html", d=d, ok=msg, erro=erro)
+
+
+@router.post("/restaurante/mapa/comanda/{rid}/pagar", response_class=HTMLResponse)
+def salao_pagar(request: Request, rid: uuid.UUID, forma: str = Form("dinheiro"), valor: str = Form("0"),
+                recebido: str = Form(""), pessoa: str = Form(""), chave: str = Form(""), dividir: int = Form(0)):
+    """Registra um pagamento (pagamento misto = vários). No dinheiro, o troco sai do valor recebido."""
+    def f(env):
+        v = _num(valor)
+        troco = Decimal("0")
+        if forma == "dinheiro" and str(recebido).strip():
+            rec = _num(recebido)
+            if rec < v:
+                raise RestauranteErro("O valor recebido é menor que o valor a registrar.")
+            troco = rec - v
+        CT.registrar_pagamento(env, rid, forma, v, pessoa=pessoa.strip(), client_request_id=chave.strip() or None)
+        return troco
+
+    def ok(troco):
+        from ..formato import reais
+
+        return "Pagamento registrado." + (f" Troco: {reais(troco)}." if troco > 0 else "")
+
+    return _modal_apos(request, rid, f, ok, dividir)
+
+
+@router.post("/restaurante/mapa/comanda/{rid}/taxa", response_class=HTMLResponse)
+def salao_taxa(request: Request, rid: uuid.UUID, taxa: str = Form("0")):
+    return _modal_apos(request, rid, lambda env: CT.definir_taxa(env, rid, _num(taxa)), "Taxa de serviço atualizada.")
+
+
+@router.post("/restaurante/mapa/comanda/{rid}/pix/{pid}/verificar", response_class=HTMLResponse)
+def salao_pix_verificar(request: Request, rid: uuid.UUID, pid: uuid.UUID):
+    def f(env):
+        if not CT.confirmar_pix(env, pid):
+            raise RestauranteErro("O Pix ainda não foi pago.")
+
+    return _modal_apos(request, rid, f, "Pix confirmado.")
+
+
+@router.post("/restaurante/mapa/comanda/{rid}/pagamento/{pid}/cancelar", response_class=HTMLResponse)
+def salao_pagamento_cancelar(request: Request, rid: uuid.UUID, pid: uuid.UUID):
+    return _modal_apos(request, rid, lambda env: CT.cancelar_pagamento(env, pid), "Pagamento cancelado.")
+
+
+@router.post("/restaurante/mapa/comanda/{rid}/finalizar", response_class=HTMLResponse)
+def salao_finalizar(request: Request, rid: uuid.UUID):
+    """Fecha pela regra de sempre (RS.fechar_comanda): fatura e NFC-e saem no fluxo atual (ao_fechar)."""
+    return _modal_apos(request, rid, lambda env: RS.fechar_comanda(env, rid), "Conta fechada.")
 
 
 @router.get("/restaurante/catalogo", response_class=HTMLResponse)

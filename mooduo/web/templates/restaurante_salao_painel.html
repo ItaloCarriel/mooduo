@@ -1,0 +1,92 @@
+{# Painel lateral do salão (carregado por fetch): produtos da comanda e as fechadas de hoje. #}
+{% if not d %}
+<div class="salao-msg salao-msg-erro" role="alert">{{ erro or 'Não foi possível carregar.' }}</div>
+{% else %}
+{% set cm = d.comanda %}
+<div class="salao-abas" role="tablist" aria-label="Pedidos e fechados">
+  <button type="button" role="tab" class="salao-aba" data-aba="pedidos" aria-selected="true">Pedidos</button>
+  <button type="button" role="tab" class="salao-aba" data-aba="fechados" aria-selected="false">Fechados{% if d.fechadas %} <small>{{ d.fechadas|length }}</small>{% endif %}</button>
+</div>
+{% if ok %}<div class="salao-msg salao-msg-ok" role="status">{{ ok }}</div>{% endif %}
+{% if erro %}<div class="salao-msg salao-msg-erro" role="alert">{{ erro }}</div>{% endif %}
+<section class="salao-aba-corpo" data-painel-aba="pedidos" role="tabpanel">
+{% if cm %}
+  <header class="salao-cab" data-painel-comanda="{{ cm.id }}"{% if d.mesa %} data-painel-mesa="{{ d.mesa.id }}"{% endif %}>
+    <h2>{{ d.mesa.nome if d.mesa else cm.tipo }} <span>· Comanda {{ cm.nome }}</span></h2>
+    <p>{{ cm.cliente or 'Cliente não informado' }}{% if d.mesa %} · {{ d.mesa.lugares }} lugares{% endif %} · aberta {{ cm.hora }} · {{ duracao(cm.minutos) }}</p>
+    {% if cm.estado != 'aberta' %}<span class="o-badge">{{ 'Fechada' if cm.estado == 'fechada' else 'Cancelada' }}</span>{% endif %}
+    {% if d.mesa and d.mesa.chamado %}<span class="o-badge o-badge-warn mapa-chama">{{ 'Pediu a conta' if d.mesa.chamado == 'conta' else 'Chamando o garçom' }}</span>{% endif %}
+  </header>
+  {% if d.itens %}
+  <ul class="salao-itens">
+    {% for i in d.itens %}
+    <li class="salao-linha{{ ' is-cancelado' if i.estado == 'cancelado' }}">
+      <div class="salao-linha-txt">
+        <b>{{ i.quantidade }}x {{ i.descricao }}</b>
+        {% if i.mods %}<small>{{ i.mods|join(', ') }}</small>{% endif %}
+        {% if i.observacao %}<small>Obs.: {{ i.observacao }}</small>{% endif %}
+        <span class="salao-sit salao-sit-{{ i.estado }}">{{ i.situacao }}</span>
+      </div>
+      <span class="salao-preco">{{ i.subtotal|brl }}</span>
+      {% if i.estado == 'pronto' and cm.estado == 'aberta' %}<button type="button" class="o-btn o-btn-secondary salao-mini" data-salao-post="/restaurante/mapa/item/{{ i.id }}/entregar">Entregue</button>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="o-muted salao-sem-itens">Nenhum item lançado ainda.</p>
+  {% endif %}
+  <dl class="salao-totais">
+    {% if d.conta.taxa > 0 %}
+    <div><dt>Itens</dt><dd>{{ d.conta.subtotal|brl }}</dd></div>
+    <div><dt>Taxa de serviço ({{ d.conta.taxa_pct|float|round(2) }}%)</dt><dd>{{ d.conta.taxa|brl }}</dd></div>
+    {% endif %}
+    <div class="salao-total"><dt>Total</dt><dd>{{ d.conta.total|brl }}</dd></div>
+    {% if d.conta.pago > 0 %}<div><dt>Pago</dt><dd>{{ d.conta.pago|brl }}</dd></div>
+    <div><dt>Falta pagar</dt><dd>{{ d.conta.restante|brl }}</dd></div>{% endif %}
+  </dl>
+  {% if cm.estado == 'aberta' %}
+  {% if d.novos %}<button type="button" class="o-btn o-btn-secondary salao-enviar" data-salao-post="/restaurante/mapa/comanda/{{ cm.id }}/enviar">Enviar à cozinha · {{ plural(d.novos, 'item novo', 'itens novos') }}</button>{% endif %}
+  <div class="salao-acoes">
+    <a class="o-btn o-btn-primary o-btn-lg" href="/restaurante/{{ cm.id }}">Gerenciar comanda</a>
+    <button type="button" class="o-btn o-btn-secondary o-btn-lg" data-salao-fechar="{{ cm.id }}">Fechar conta</button>
+  </div>
+  <nav class="salao-links" aria-label="Mais ações da comanda">
+    <a href="/restaurante/{{ cm.id }}/lancar">Lançar itens</a>
+    <a href="/restaurante/{{ cm.id }}/conferencia?auto=1" target="_blank" rel="noopener">Imprimir conferência</a>
+    {% if d.mesa %}<a href="/restaurante/mapa/mesa/{{ d.mesa.id }}/mover">Mover ou dividir itens</a>{% endif %}
+  </nav>
+  {% else %}
+  {% if cm.fiscal_obs %}<p class="salao-msg salao-msg-aviso">{{ cm.fiscal_obs }}</p>{% endif %}
+  <div class="salao-acoes">
+    <a class="o-btn o-btn-primary o-btn-lg" href="/restaurante/{{ cm.id }}">Abrir comanda</a>
+    <a class="o-btn o-btn-secondary o-btn-lg" href="/restaurante/{{ cm.id }}/conferencia?auto=1" target="_blank" rel="noopener">Imprimir conferência</a>
+  </div>
+  {% endif %}
+{% elif d.mesa %}
+  <header class="salao-cab" data-painel-mesa="{{ d.mesa.id }}">
+    <h2>{{ d.mesa.nome }}</h2>
+    <p>Livre · {{ d.mesa.lugares }} lugares</p>
+  </header>
+  <p class="o-muted">A mesa está livre. Abra a comanda para lançar os pedidos.</p>
+  <form method="post" action="/restaurante/mapa/mesa/{{ d.mesa.id }}/abrir" class="salao-acoes">
+    {{ csrf_campo() }}
+    <button type="submit" class="o-btn o-btn-primary o-btn-lg">Abrir comanda</button>
+  </form>
+{% else %}
+  <div class="salao-vazio"><p class="o-nocontent-title">Escolha uma mesa ou comanda</p>
+    <p class="o-muted">Os produtos, o total e o fechamento da conta aparecem aqui.</p></div>
+{% endif %}
+</section>
+<section class="salao-aba-corpo" data-painel-aba="fechados" role="tabpanel" hidden>
+  <p class="o-muted salao-fechados-tit">{{ 'Fechadas hoje nesta mesa' if d.mesa else 'Fechadas hoje' }}</p>
+  {% for f in d.fechadas %}
+  <a class="salao-fechada" href="/restaurante/{{ f.id }}">
+    <span><b>Comanda {{ f.nome }}</b><small>{{ f.hora }}{% if f.cliente %} · {{ f.cliente }}{% endif %}</small></span>
+    <span class="salao-preco">{{ f.total|brl }}</span>
+    {% if f.fiscal_obs %}<span class="o-badge o-badge-warn">Ver situação fiscal</span>{% elif f.fatura %}<span class="o-badge">Faturada</span>{% endif %}
+  </a>
+  {% else %}
+  <p class="o-muted">Nenhuma conta fechada hoje{{ ' nesta mesa' if d.mesa }}.</p>
+  {% endfor %}
+</section>
+{% endif %}

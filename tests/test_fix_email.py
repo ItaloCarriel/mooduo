@@ -73,7 +73,12 @@ def test_modelo_conferido_ao_salvar(make_env):
 
 def test_modelos_que_vem_com_o_sistema_passam_na_conferencia(make_env):
     with make_env("A") as env:
-        assert EM.garantir_modelos(env) >= 1          # cria as cópias editáveis sem tropeçar nas conferências novas
+        from mooduo.addons.mooduo_email.modelos_padrao import MODELOS
+        from mooduo.orm import Filter
+
+        EM.garantir_modelos(env)          # cria as cópias editáveis sem tropeçar nas conferências novas
+        codigos = {r.codigo for r in env["email.modelo"].search(Filter.TRUE, limit=1000)}
+        assert set(MODELOS) <= codigos
 
 
 def test_reenvio_em_lote_e_acoes_mais_seguras():

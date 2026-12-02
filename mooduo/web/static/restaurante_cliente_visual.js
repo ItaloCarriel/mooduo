@@ -31,6 +31,28 @@
   var pref = ler();
   aplicar(pref);
 
+  // Botão de claro/escuro no topo: alterna a partir do tema que está valendo (inclusive o do celular).
+  var botaoTema = document.getElementById('cl-tema');
+  function temaEfetivo() {
+    if (pref.tema === 'claro' || pref.tema === 'escuro') return pref.tema;
+    return window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'escuro' : 'claro';
+  }
+  function atualizarBotaoTema() {
+    if (!botaoTema) return;
+    var escuro = temaEfetivo() === 'escuro';
+    botaoTema.setAttribute('data-modo', escuro ? 'escuro' : 'claro');
+    botaoTema.setAttribute('aria-label', escuro ? 'Mudar para modo claro' : 'Mudar para modo escuro');
+  }
+  if (botaoTema) {
+    botaoTema.addEventListener('click', function () {
+      pref.tema = temaEfetivo() === 'escuro' ? 'claro' : 'escuro';
+      salvar(pref);
+      aplicar(pref);
+      atualizarBotaoTema();
+    });
+  }
+  atualizarBotaoTema();
+
   function sincronizarDialogo() {
     dialogo.querySelectorAll('input[name=tema]').forEach(function (r) { r.checked = r.value === pref.tema; });
     dialogo.querySelector('input[name=texto_grande]').checked = !!pref.texto_grande;
@@ -48,6 +70,7 @@
       else if (alvo.type === 'checkbox') pref[alvo.name] = alvo.checked;
       salvar(pref);
       aplicar(pref);
+      atualizarBotaoTema();
     });
   }
 

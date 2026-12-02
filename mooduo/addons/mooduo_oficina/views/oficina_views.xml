@@ -45,6 +45,17 @@
     </data>
   </view>
 
+  <!-- Rótulos da OS na oficina: quem faz o serviço é o mecânico (o Serviços chama de Funcionário). Só vale no ramo oficina. -->
+  <view id="mooduo_oficina.ordem_form_ramo" model="svc.ordem" type="form" priority="55" inherit="mooduo_service.ordem_form"
+        name="Oficina: rótulos da OS">
+    <data ramo="oficina">
+      <xpath expr="//field[@name='funcionario_id']" position="attributes">
+        <attribute name="string">Mecânico</attribute>
+        <attribute name="dica">Quem faz o serviço no veículo; a comissão e o painel contam por ele.</attribute>
+      </xpath>
+    </data>
+  </view>
+
   <view id="mooduo_oficina.veiculo_form" model="svc.veiculo" type="form" priority="10">
     <form string="Veículo">
       <sheet>

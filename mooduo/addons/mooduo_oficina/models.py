@@ -125,6 +125,17 @@ class Veiculo(_Empresa):
             r.display_name = " · ".join(x for x in (r.nome, formatar_placa(r.placa)) if x) or "Veículo"
 
 
+def _conferir_ano(valor) -> int:
+    """Ano de fabricação plausível: de 1900 até o ano que vem (modelo do ano seguinte)."""
+    try:
+        ano = int(valor)
+    except (TypeError, ValueError):
+        raise ValueError("Ano inválido. Informe o ano com 4 dígitos, por exemplo 2018.") from None
+    if not 1900 <= ano <= dt.date.today().year + 1:
+        raise ValueError(f"Ano inválido ({ano}). Informe um ano entre 1900 e {dt.date.today().year + 1}.")
+    return ano
+
+
 def _veiculo_hook(model, vals, rec):
     """Modelo → marca → fabricante vêm um do outro; o texto acompanha (a OS copia esses nomes); a placa é conferida."""
     env = model.env
@@ -135,6 +146,8 @@ def _veiculo_hook(model, vals, rec):
             outro = env["svc.veiculo"].search(Filter.and_(Filter.eq("placa", vals["placa"])), limit=3)
             if any(not rec or o.id != rec.id for o in outro):
                 raise ValueError(f"Já existe um veículo com a placa {formatar_placa(vals['placa'])}.")
+    if vals.get("ano") not in (None, ""):
+        vals["ano"] = _conferir_ano(vals["ano"])
     m = {**cur, **vals}
     if vals.get("modelo_id") and str(vals["modelo_id"]) != str(cur.get("modelo_id") or ""):
         mod = env["svc.veiculo_modelo"].browse([vals["modelo_id"]])
@@ -186,6 +199,8 @@ class VeiculoKm(_Empresa):
 
 
 def _km_hook(model, vals, rec):
+    if vals.get("quilometragem") not in (None, "") and int(vals["quilometragem"]) < 0:
+        raise ValueError("A quilometragem não pode ser negativa.")
     if not vals.get("data") and not (rec and rec.data):
         vals["data"] = dt.date.today()
     return vals
@@ -240,6 +255,9 @@ def preparar_ordem_veiculo(env, vals, rec) -> None:
 
 def conferir_ordem_veiculo(env, vals, rec, atende) -> None:
     """OS do veículo sem veículo não abre."""
+    km = vals.get("quilometragem")
+    if km not in (None, "") and int(km) < 0:
+        raise SV.OsErro("A quilometragem não pode ser negativa.")
     veiculo_id = vals.get("veiculo_id", rec.veiculo_id if rec else None)
     if atende == "veiculo" and not veiculo_id and (not rec or "veiculo_id" in vals or "atende" in vals or not rec.veiculo_id):
         raise SV.OsErro("Na oficina, informe o veículo.")

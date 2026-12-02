@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+import re
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
@@ -30,6 +31,8 @@ from . import sequencia as _seq
 SETTINGS_FILE = "settings.yaml"
 TYPES = {"bool", "int", "str", "select", "money", "conta"}
 SCOPES = {"global", "company"}
+_CHAVES_URL = {"email.url_publica", "restaurante.url_publica", "servicos.url_publica", "sync.cloud_url", "servicos.wa_url"}
+_CHAVES_EMAIL = {"restaurante.pix_email", "restaurante.dmuch_usuario"}
 MAX_PER_GROUP = 5  # regra de usabilidade: no máximo 5 campos por bloco visível
 
 
@@ -107,7 +110,26 @@ class SettingDef:
             return s
         if self.max_length and len(s) > self.max_length:
             raise ValueError(f"{self.label}: use no máximo {self.max_length} caracteres.")
+        if s:
+            self._conferir_formato(s)
         return s or None
+
+    def _conferir_formato(self, s: str) -> None:
+        """Texto com formato conhecido (endereço da internet, e-mail, alíquota, código): recusa o que claramente não é."""
+        k = self.key
+        if k in _CHAVES_URL and not re.fullmatch(r"https?://[^\s/]+(/\S*)?", s):
+            raise ValueError(f"{self.label}: informe o endereço completo, começando com https:// (ex.: https://erp.minhaloja.com.br).")
+        if k in _CHAVES_EMAIL and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", s):
+            raise ValueError(f"{self.label}: use um e-mail no formato nome@empresa.com.br.")
+        if k == "fiscal.nfse_ctribnac" and not re.fullmatch(r"\d{6}", re.sub(r"\D", "", s)):
+            raise ValueError(f"{self.label}: o código tem 6 números (ex.: 010101).")
+        if k == "fiscal.nfse_aliquota_iss":
+            try:
+                v = Decimal(s.replace("%", "").replace(" ", "").replace(",", "."))
+            except InvalidOperation:
+                raise ValueError(f"{self.label}: use um percentual como 2,5.") from None
+            if not 0 <= v <= 100:
+                raise ValueError(f"{self.label}: use um percentual entre 0 e 100.")
 
 
 @dataclass
@@ -321,8 +343,8 @@ def set_values(env, values: dict[str, Any]) -> list[str]:
     Model_ = env["settings.value"]
     for key, val in values.items():
         d = definition(key)
-        if current[key] == val:
-            continue
+        if current[key] == val or (current[key] in (None, "") and val in (None, "")):
+            continue         # texto vazio e "sem valor" são a mesma coisa: salvar sem mexer em nada não conta como alteração
         rec = Model_.search(Filter.and_(Filter.eq("key", key), _scope_filter(env, d)))
         if rec:
             rec.write({"value": val})

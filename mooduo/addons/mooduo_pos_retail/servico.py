@@ -25,6 +25,11 @@ ORIGEM_VENDA = "pos.venda"
 _seq.registrar_padrao("pos.venda", "Venda do caixa", "VND/{ano}/", modelo="pos.venda", campo="numero")
 
 
+def _reais(valor) -> str:
+    """R$ 1.234,50: valor em reais para as mensagens ao operador do caixa."""
+    return "R$ " + f"{Decimal(str(valor)):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
 def _dinheiro(valor) -> Decimal:
     return Decimal(str(valor if valor not in (None, "") else 0)).quantize(CENT, ROUND_HALF_UP)
 
@@ -349,8 +354,8 @@ def finalizar(env, venda_id, pagamentos: list[dict], vencimento=None, ignorar_bl
     if soma != total:
         diferenca = total - soma
         if diferenca > 0:
-            raise ValueError(f"Faltam R$ {diferenca} para fechar a venda.")
-        raise ValueError(f"Os pagamentos passaram R$ {-diferenca} do total da venda.")
+            raise ValueError(f"Faltam {_reais(diferenca)} para fechar a venda.")
+        raise ValueError(f"Os pagamentos passaram {_reais(-diferenca)} do total da venda.")
 
     if not venda.cliente_id and not venda.cliente_documento:   # sem cliente nem CPF: consumidor final da empresa
         venda.write({"cliente_id": consumidor_padrao(env, venda).id, "cliente_nome": CONSUMIDOR_NOME})

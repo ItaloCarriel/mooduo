@@ -97,7 +97,7 @@
         inherit="mooduo_service.agendamento_form" name="Agendamento do salão">
     <data ramo="salao,barbearia">
       <xpath expr="//field[@name='titulo']" position="attributes">
-        <attribute name="placeholder">Nasce da cliente e do serviço</attribute>
+        <attribute name="placeholder">Gerado a partir do cliente e do serviço</attribute>
         <attribute name="dica">Vazio: nasce do nome da cliente.</attribute>
       </xpath>
       <xpath expr="//field[@name='recurso_id']" position="attributes">

@@ -1,8 +1,11 @@
 /* Agenda de serviços: quadro do dia/semana. Só transform/posicionamento absoluto, cores pelos tokens do sistema. */
 .ag-filtros { display: flex; gap: 8px; align-items: center; }
 .ag-filtros input, .ag-filtros select { height: 32px; }
+.ag-filtros input[type=date] { padding: 0 8px; border: 1px solid var(--mooduo-border); border-radius: 6px;
+  background: var(--mooduo-surface); color: inherit; font: inherit; }
 .ag-nav { display: flex; gap: 6px; align-items: center; }
 .ag-modo { display: inline-flex; gap: 4px; margin-left: 8px; }
+.ag-pagina { padding: 12px var(--o-gutter, 24px) 24px; box-sizing: border-box; }
 .ag-periodo { margin: 0 0 8px; font-weight: 600; text-transform: capitalize; color: var(--mooduo-text); }
 
 .ag-quadro { display: flex; overflow: auto; height: calc(100vh - 230px); min-height: 360px; border: 1px solid var(--mooduo-border);

@@ -550,7 +550,7 @@
   <view id="mooduo_service.agendamento_form" model="svc.agendamento" type="form" priority="10">
     <form string="Agendamento">
       <sheet>
-        <div class="oe_title"><h1><field name="titulo" placeholder="Nasce do ativo e do cliente"/></h1></div>
+        <div class="oe_title"><h1><field name="titulo" placeholder="Gerado a partir do ativo e do cliente"/></h1></div>
         <group name="ag">
           <group name="ag_a" string="Quando">
             <field name="inicio"/>

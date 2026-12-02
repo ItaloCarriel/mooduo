@@ -9,6 +9,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from ..addons.mooduo_service import agenda as AG
+from ..addons.mooduo_service import lembrete as LB
 from ..addons.mooduo_service.servico import OsErro, termos_do_ramo
 from ..orm import Filter
 from ..views import ramo_do_env
@@ -97,7 +98,8 @@ def agenda(request: Request):
             recurso_id, recurso_sel = None, ""
         recursos_ativos = list(env["svc.recurso"].search(Filter.eq("ativo", True), order="nome", limit=50))
         nomes_rec = {r.id: r.nome for r in env["svc.recurso"].search(Filter.TRUE, limit=200)}
-        nomes_tec = {p.id: p.display_name for p in env["core.parceiro"].search(
+        # na agenda vai só o nome: o display_name leva o CPF/CNPJ, que poluía o bloco e aparecia para a equipe toda
+        nomes_tec = {p.id: LB._nome_curto(p) for p in env["core.parceiro"].search(
             Filter.and_(Filter.eq("ativo", True), Filter.eq("eh_funcionario", True)), limit=200)}
         if modo == "semana":
             inicio = dia - dt.timedelta(days=dia.weekday())
@@ -112,7 +114,7 @@ def agenda(request: Request):
         if papel == "tecnico":                                   # o técnico só enxerga os horários dele
             ags = [a for a in ags if a.tecnico_id == tecnico_logado]
         ids_cli = list({a.cliente_id for a in ags if a.cliente_id})
-        nomes_cli = {p.id: p.display_name for p in env["core.parceiro"].search(
+        nomes_cli = {p.id: LB._nome_curto(p) for p in env["core.parceiro"].search(
             Filter.in_("id", ids_cli), limit=max(len(ids_cli), 1))} if ids_cli else {}
         nomes_srv = {t.id: t.nome for t in env["svc.tipo"].search(Filter.TRUE, limit=200)}
         blocos = [_bloco(a, nomes_rec, nomes_tec, nomes_cli, nomes_srv) for a in ags]

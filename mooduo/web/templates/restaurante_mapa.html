@@ -37,7 +37,7 @@
   <div class="mapa-areas" id="mapa-grade">
   {% for a in areas %}
   <section class="mapa-area">
-    {% if a.nome %}<h2 class="mapa-area-titulo">{{ a.nome }} <small>{{ a.mesas|length }} mesa(s)</small></h2>{% endif %}
+    {% if a.nome %}<h2 class="mapa-area-titulo">{{ a.nome }} <small>{{ plural(a.mesas|length, 'mesa', 'mesas') }}</small></h2>{% endif %}
     <div class="mapa-grade">
     {% for m in a.mesas %}
     <form class="mapa-mesa {{ 'mapa-ocupada' if m.comanda_id else 'mapa-livre' }}" method="post"
@@ -47,8 +47,8 @@
         <strong>{{ m.nome }}</strong>
         <span class="mapa-lugares">{{ m.lugares }} lugares</span>
         {% if m.comanda_id %}<span class="mapa-total">{{ m.total|brl }}</span><span class="mapa-comanda">{{ m.comanda }}</span>{% else %}<span class="mapa-estado">Livre</span>{% endif %}
-        {% if m.chamado %}<span class="o-badge o-badge-warn mapa-chama">{{ 'Pediu a conta' if m.chamado == 'conta' else 'Chamando' }} · {{ m.chamado_min }} min</span>{% endif %}
-        {% if m.esperando %}<span class="o-badge o-badge-warn">{{ m.esperando }} pedido(s) do cliente</span>{% endif %}
+        {% if m.chamado %}<span class="o-badge o-badge-warn mapa-chama">{{ 'Pediu a conta' if m.chamado == 'conta' else 'Chamando' }} · {{ duracao(m.chamado_min) }}</span>{% endif %}
+        {% if m.esperando %}<span class="o-badge o-badge-warn">{{ plural(m.esperando, 'pedido', 'pedidos') }} do cliente</span>{% endif %}
       </button>
       <a class="mapa-mover" href="/restaurante/mapa/mesa/{{ m.id }}/mover" aria-label="Mover {{ m.nome }}" title="Mover, juntar ou trocar de mesa">Mover</a>
       {% if m.chamado %}<button type="submit" class="o-btn o-btn-primary mapa-atendido" formaction="/restaurante/mapa/mesa/{{ m.id }}/atendido">Atendido</button>{% endif %}

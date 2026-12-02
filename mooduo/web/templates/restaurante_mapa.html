@@ -27,9 +27,24 @@
   <rect class="tampo" x="14" y="28" width="48" height="46" rx="9"/>
 </svg>
 {%- endmacro %}
-<link rel="stylesheet" href="/static/restaurante.css?v=33">
+<link rel="stylesheet" href="/static/restaurante.css?v=34">
+{% macro ico(nome) -%}
+{% if nome == 'salao' %}<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="9" width="16" height="7" rx="2.5"/><path d="M8 5.5h2M14 5.5h2M8 19.5h2M14 19.5h2"/></svg>
+{% elif nome == 'comandas' %}<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 3.5h10a1.5 1.5 0 0 1 1.5 1.5v15l-3-1.8-2.5 1.8-2.5-1.8-3 1.8V5A1.5 1.5 0 0 1 7 3.5z"/><path d="M9.5 9h5M9.5 12.5h5"/></svg>
+{% elif nome == 'cozinha' %}<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 14.5a3.5 3.5 0 0 1-.6-6.9 4.5 4.5 0 0 1 8.6-.9 3.5 3.5 0 0 1 2 7.8"/><path d="M7 14.5h10V20H7z"/></svg>
+{% elif nome == 'caixa' %}<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="6" width="17" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 9v.01M17.5 15v.01"/></svg>
+{% elif nome == 'delivery' %}<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 8h12l1 12H5z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></svg>
+{% elif nome == 'gerencia' %}<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.5 19.5h15M7 16v-5M12 16V6.5M17 16v-8"/></svg>
+{% elif nome == 'busca' %}<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
+{% elif nome == 'sino' %}<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 17h12l-1.5-2v-4.5a4.5 4.5 0 0 0-9 0V15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>
+{% elif nome == 'engrenagem' %}<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4L18 18M18 6l-1.6 1.6M7.6 16.4L6 18"/></svg>
+{% endif %}
+{%- endmacro %}
 {% macro icone_mover() -%}
 <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M7 7h11l-3-3M17 17H6l3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+{%- endmacro %}
+{% macro relogio() -%}
+<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
 {%- endmacro %}
 <div class="o-control-panel">
   <div class="o-cp-left">
@@ -37,14 +52,31 @@
   </div>
   <div class="o-cp-right">
     <a class="o-btn o-btn-primary" href="/restaurante/new">Nova comanda</a>
-    <a class="o-btn o-btn-secondary" href="/restaurante/caixa">Caixa</a>
-    <a class="o-btn o-btn-secondary" href="/restaurante/kds">Tela da cozinha</a>
-    <button type="button" class="o-btn o-btn-secondary" data-dialog-open="dlg-gerar-mesas">Gerar mesas</button>
-    <a class="o-btn o-btn-secondary" href="/restaurante/qr-das-mesas">QR das mesas</a>
   </div>
 </div>
 <div class="o-content rest-pagina salao-pdv" id="salao-pdv">
+  <nav class="salao-rail" aria-label="Telas do restaurante">
+    <a href="/restaurante/mapa" aria-current="page">{{ ico('salao') }}<span>Salão</span></a>
+    <a href="/restaurante">{{ ico('comandas') }}<span>Comandas</span></a>
+    <a href="/restaurante/kds">{{ ico('cozinha') }}<span>Cozinha</span></a>
+    <a href="/restaurante/caixa">{{ ico('caixa') }}<span>Caixa</span></a>
+    <a href="/restaurante/delivery">{{ ico('delivery') }}<span>Delivery</span></a>
+    <a href="/restaurante/gerente">{{ ico('gerencia') }}<span>Gerência</span></a>
+  </nav>
   <div class="salao-principal">
+  <div class="salao-topo">
+    <label class="salao-busca">{{ ico('busca') }}<input type="search" id="salao-busca" placeholder="Buscar mesa ou comanda" autocomplete="off" aria-label="Buscar mesa ou comanda" aria-keyshortcuts="/"><kbd aria-hidden="true">/</kbd></label>
+    <button type="button" class="salao-icone" id="salao-sino" data-filtro="chamado" aria-pressed="false" title="Mesas chamando o garçom ou pedindo a conta"
+            aria-label="Mesas chamando: ver só as que estão chamando">{{ ico('sino') }}<span class="salao-icone-n" id="salao-sino-n"{% if not contagem.chamado %} hidden{% endif %}>{{ contagem.chamado }}</span></button>
+    <details class="salao-menu">
+      <summary class="salao-icone" aria-label="Configurar o salão" title="Configurar o salão">{{ ico('engrenagem') }}</summary>
+      <div class="salao-menu-lista">
+        <button type="button" data-dialog-open="dlg-gerar-mesas">Gerar mesas</button>
+        <a href="/restaurante/qr-das-mesas">QR das mesas</a>
+        <a href="/restaurante/itens">Cardápio</a>
+      </div>
+    </details>
+  </div>
   {% if mesas or soltas %}
   <div class="salao-mapa" id="salao-mapa">
     {# resumo do salão que também filtra: a legenda vira os filtros, com as contagens #}
@@ -53,7 +85,6 @@
       <button type="button" class="salao-filtro" data-filtro="livre" aria-pressed="false"><span class="mapa-ponto mapa-ponto-livre"></span>Livres <b>{{ contagem.livre }}</b></button>
       <button type="button" class="salao-filtro" data-filtro="ocupada" aria-pressed="false"><span class="mapa-ponto mapa-ponto-ocupada"></span>Ocupadas <b>{{ contagem.ocupada }}</b></button>
       <button type="button" class="salao-filtro" data-filtro="conta" aria-pressed="false"><span class="mapa-ponto mapa-ponto-conta"></span>Pediu a conta <b>{{ contagem.conta }}</b></button>
-      {% if contagem.chamado %}<button type="button" class="salao-filtro salao-filtro-chamado" data-filtro="chamado" aria-pressed="false">Chamados <b>{{ contagem.chamado }}</b></button>{% endif %}
       <span class="salao-aberto-total" title="Soma do que falta receber nas comandas abertas">Em aberto <b>{{ em_aberto|brl }}</b></span>
     </div>
     <section class="salao-soltas{{ ' is-vazia' if not soltas }}" data-secao="comandas" aria-label="Comandas de balcão e delivery">
@@ -61,13 +92,14 @@
       {% if soltas %}
       <div class="salao-soltas-grade">
       {% for f in soltas %}
-      <div class="sm-card sm-ocupada" data-estado="ocupada">
+      <div class="sm-card sm-ocupada" data-estado="ocupada" data-busca="{{ (('balcão' if f.tipo == 'retirada' else 'delivery') ~ ' ' ~ f.nome ~ ' ' ~ (f.cliente or ''))|lower }}">
         <button type="button" class="salao-card" data-comanda="{{ f.id }}" aria-label="{{ f.onde }}, comanda {{ f.nome }}, {{ f.total|brl }}">
-          <span class="sm-topo"><strong>{{ 'Balcão' if f.tipo == 'retirada' else 'Delivery' }}</strong><span class="sm-chip">Em andamento</span></span>
           {{ sacola_svg() }}
+          <strong>{{ 'Balcão' if f.tipo == 'retirada' else 'Delivery' }}</strong>
+          <span class="sm-chip">Em andamento</span>
           <span class="sm-total">{{ f.total|brl }}</span>
-          <span class="sm-meta">{{ f.cliente or f.nome }}</span>
-          <span class="sm-meta">{{ f.nome }} · {{ plural(f.itens, 'item', 'itens') }} · {{ duracao(f.minutos) }}</span>
+          <span class="sm-tempo">{{ relogio() }}{{ duracao(f.minutos) }}</span>
+          <span class="sm-meta">{{ f.cliente or f.nome }} · {{ plural(f.itens, 'item', 'itens') }}</span>
         </button>
       </div>
       {% endfor %}
@@ -83,20 +115,20 @@
       <div class="mapa-grade sm-grade">
       {% for m in a.mesas %}
       <div class="sm-card sm-{{ m.estado }}{{ ' sm-chamando' if m.chamado and not m.chamado_antigo }}"
-           data-estado="{{ m.estado }}"{% if m.chamado %} data-chamado="1"{% endif %}
-           style="grid-column: {{ m.coluna }}; grid-row: {{ m.linha }};">
+           data-estado="{{ m.estado }}"{% if m.chamado %} data-chamado="1"{% endif %} data-busca="{{ (m.nome ~ ' ' ~ (m.comanda or '') ~ ' ' ~ (m.cliente or ''))|lower }}">
         <button type="button" class="salao-card" data-mesa="{{ m.id }}"{% if m.comanda_id %} data-comanda="{{ m.comanda_id }}"{% endif %}
                 data-abrir="/restaurante/mapa/mesa/{{ m.id }}/abrir"
                 aria-label="{{ m.nome }}, {{ 'ocupada, comanda ' ~ m.comanda ~ ', ' ~ (m.total|brl) if m.comanda_id else 'livre' }}">
-          <span class="sm-topo"><strong>{{ m.nome }}</strong>
-            {% if m.estado == 'conta' %}<span class="sm-chip">Pediu a conta</span>
-            {% elif m.comanda_id %}<span class="sm-chip">Em andamento</span>
-            {% else %}<span class="sm-chip">Livre</span>{% endif %}</span>
           {{ mesa_svg(m.lugares) }}
+          <strong>{{ m.nome }}</strong>
+          {% if m.estado == 'conta' %}<span class="sm-chip">Pediu a conta</span>
+          {% elif m.comanda_id %}<span class="sm-chip">Em andamento</span>
+          {% else %}<span class="sm-chip">Livre</span>{% endif %}
           {% if m.comanda_id %}
           <span class="sm-total">{{ m.total|brl }}</span>
           {% if m.pago and m.pago > 0 %}<span class="sm-meta sm-falta">Falta {{ m.restante|brl }}</span>{% endif %}
-          <span class="sm-meta">{{ m.comanda }} · {{ plural(m.itens, 'item', 'itens') }} · {{ duracao(m.minutos) }}</span>
+          <span class="sm-tempo">{{ relogio() }}{{ duracao(m.minutos) }}</span>
+          <span class="sm-meta">{{ m.comanda }} · {{ plural(m.itens, 'item', 'itens') }}</span>
           {% else %}
           <span class="sm-meta">{{ m.lugares }} lugares</span>
           {% endif %}
@@ -116,8 +148,8 @@
     </section>
     {% endfor %}
     </div>
-    <div class="o-nocontent salao-filtro-vazio" hidden><p class="o-nocontent-title">Nada neste filtro agora.</p>
-      <button type="button" class="o-btn o-btn-secondary" data-filtro="todas">Ver todas</button></div>
+    <div class="o-nocontent salao-filtro-vazio" hidden><p class="o-nocontent-title">Nada encontrado com este filtro ou busca.</p>
+      <button type="button" class="o-btn o-btn-secondary" data-filtro="todas" data-limpar>Limpar filtro e busca</button></div>
   </div>
   {% else %}
   <div class="o-nocontent">{{ ui.app_icon('restaurante', 64) }}
@@ -127,11 +159,11 @@
   </div>
   {% endif %}
   <div class="salao-rodape" role="toolbar" aria-label="Exibição do salão">
-    <label class="o-switch"><input type="checkbox" id="salao-ver-comandas" checked><span class="o-switch-ui"></span>Exibir comandas</label>
-    <label class="o-switch"><input type="checkbox" id="salao-ver-mesas" checked><span class="o-switch-ui"></span>Exibir mesas</label>
+    <button type="button" class="o-btn o-btn-secondary salao-bt" id="salao-ver-comandas" aria-pressed="true">Exibir comandas</button>
+    <button type="button" class="o-btn o-btn-secondary salao-bt" id="salao-ver-mesas" aria-pressed="true">Exibir mesas</button>
     <span class="salao-rodape-espaco"></span>
-    {% if dividir_ligado %}<button type="button" class="o-btn o-btn-secondary" id="salao-dividir" disabled title="Escolha uma mesa ocupada ou uma comanda">Dividir conta</button>{% endif %}
-    <button type="button" class="o-btn o-btn-secondary" id="salao-tela-cheia">Tela cheia</button>
+    <button type="button" class="o-btn o-btn-secondary salao-bt" id="salao-sem-divisao" aria-pressed="false" title="Junta todas as áreas numa grade só, sem os títulos">Tirar divisão</button>
+    <button type="button" class="o-btn o-btn-secondary salao-bt" id="salao-tela-cheia">Tela cheia</button>
   </div>
   </div>
   <div class="salao-veu" data-gaveta-fechar></div>
@@ -142,7 +174,7 @@
         <svg class="salao-vazio-ico" viewBox="0 0 48 48" aria-hidden="true"><rect x="8" y="14" width="32" height="20" rx="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 9h16M16 39h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
         <p class="o-nocontent-title">Escolha uma mesa ou comanda</p>
         <p class="o-muted">Os produtos, o total e o fechamento da conta aparecem aqui.</p>
-        <p class="o-muted salao-vazio-dica">Teclado: setas andam entre as mesas, <kbd>Enter</kbd> abre, <kbd>F</kbd> fecha a conta.</p></div>
+        <p class="o-muted salao-vazio-dica">Teclado: setas andam entre as mesas, <kbd>Enter</kbd> abre, <kbd>F</kbd> fecha a conta, <kbd>/</kbd> busca.</p></div>
     </div>
   </aside>
 </div>
@@ -179,5 +211,5 @@
   })();
 </script>
 <script src="/static/restaurante_atalhos.js?v=21" defer></script>
-<script src="/static/restaurante_mapa.js?v=25" defer></script>
+<script src="/static/restaurante_mapa.js?v=26" defer></script>
 {% endblock %}

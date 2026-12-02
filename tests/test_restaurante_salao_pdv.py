@@ -66,7 +66,7 @@ def test_tela_tem_grade_painel_rodape_e_modal(web):
     mid, rid, livre, _prato, nome = _mesa_com_comanda(cid)
     h = web.get("/restaurante/mapa").text
     for trecho in ('id="salao-pdv"', 'id="salao-painel"', 'id="salao-modal"', "Exibir comandas", "Exibir mesas",
-                   'id="salao-dividir"', "Tela cheia", "Balcão e delivery", "Nova comanda", "restaurante_mapa.js?v=",
+                   "Tela cheia", "Balcão e delivery", "Nova comanda", "restaurante_mapa.js?v=",
                    f'data-mesa="{mid}"', f'data-comanda="{rid}"', f"/restaurante/mapa/mesa/{livre}/abrir", "Em andamento", "Livre"):
         assert trecho in h, trecho
     assert nome in h and "R$ 164,00" in h and "1 item" in h                          # 1 linha (4 unidades)
@@ -79,7 +79,7 @@ def test_painel_da_mesa_ocupada_e_da_livre(web):
     mid, rid, livre, prato, nome = _mesa_com_comanda(cid)
     p = web.get(f"/restaurante/mapa/painel?mesa={mid}")
     assert p.status_code == 200 and "<html" not in p.text.lower()                       # pedaço de tela, sem o layout
-    for trecho in (prato, "4×", "Ana Souza", "4 lugares", "aberta ", "R$ 164,00", "Gerenciar comanda", f'href="/restaurante/{rid}"',
+    for trecho in (prato, "4×", "Ana Souza", "4 lugares", "aberta ", "R$ 164,00", "Gerenciar comanda", f'href="/restaurante/{rid}"', f'data-salao-dividir="{rid}"', "Fechar conta",
                    f'data-salao-fechar="{rid}"', 'data-aba="pedidos"', 'data-aba="fechados"', "Enviar à cozinha"):
         assert trecho in p.text, trecho
     assert web.get(f"/restaurante/mapa/painel?comanda={rid}").text.count(prato) == 1
@@ -232,3 +232,27 @@ def test_finalizar_atende_o_pediu_a_conta_e_caixa_abre_o_modal(web, sem_nota):
     assert "Conta fechada" in web.post(f"/restaurante/mapa/comanda/{rid}/finalizar").text
     with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
         assert env["rest.mesa"].browse([mid]).chamado_em is None                             # não sobra "Pediu a conta" na mesa livre
+
+
+def test_tela_no_estilo_takeat_faixa_busca_icones_e_rodape_de_botoes(web):
+    cid = _empresa_admin()
+    mid, rid, livre, _p, nome = _mesa_com_comanda(cid)
+    h = web.get("/restaurante/mapa").text
+    for trecho in ('class="salao-rail"', 'href="/restaurante/kds"', 'href="/restaurante/caixa"', 'href="/restaurante/delivery"', 'aria-current="page"',
+                   'id="salao-busca"', "Buscar mesa ou comanda", 'id="salao-sino"', "Configurar o salão", "Gerar mesas", "QR das mesas",
+                   'id="salao-ver-comandas"', 'id="salao-ver-mesas"', 'id="salao-sem-divisao"', 'id="salao-tela-cheia"', "Tirar divisão",
+                   'class="sm-tempo"', 'data-busca="', nome.lower()):
+        assert trecho in h, trecho
+    rodape = h.split('class="salao-rodape"')[1].split("</div>")[0]
+    assert "<button" in rodape and 'type="checkbox"' not in rodape and "o-switch" not in rodape        # botões, não toggles
+    assert rodape.count("Tela cheia") == 1 and rodape.count("Exibir comandas") == 1                    # nenhum botão duplicado
+    assert h.count(">Nova comanda<") == 1 and h.count('data-dialog-open="dlg-gerar-mesas"') == 1
+    livre_html = h.split(f'data-mesa="{livre}"')[0].rsplit('<div class="sm-card', 1)[1] + h.split(f'data-mesa="{livre}"')[1].split("</button>")[0]
+    assert "Livre" in livre_html and "Em andamento" not in livre_html                                  # mesa livre nunca diz "Em andamento"
+    js = web.get("/static/restaurante_mapa.js").text
+    for trecho in ("requestFullscreen", "sem-divisao", "salao-busca", "sem-comandas", "sem-mesas"):
+        assert trecho in js, trecho
+    css = web.get("/static/restaurante.css").text
+    assert ".salao-rail" in css and ".sem-divisao" in css and ".sm-livre" in css
+    p = web.get(f"/restaurante/mapa/painel?mesa={mid}").text
+    assert p.count("Gerenciar comanda") == 1 and p.count(">Fechar conta") == 1

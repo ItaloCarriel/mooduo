@@ -3,6 +3,7 @@
    Atualiza quando o servidor avisa que algo mudou (mesmo aviso da tela da cozinha) e, de reserva, a cada 30 s.
    Teclado: setas passam de mesa em mesa, Enter mostra a mesa no painel, F fecha a conta, Esc fecha o painel ou volta às comandas.
    No modal: 1–9 escolhem a forma de pagamento, Enter registra, F finaliza (quando já pode).
+   "/" busca; sino = só as mesas chamando; Exibir comandas/mesas e Tirar divisão ficam lembrados no navegador.
    Filtros (Todas, Livres, Ocupadas, Pediu a conta, Chamados) ficam lembrados na aba; /restaurante/mapa?fechar=<id> já abre a conta. */
 (function () {
   var raiz = document.getElementById("salao-pdv");
@@ -10,10 +11,10 @@
   var corpo = document.getElementById("salao-painel-corpo");
   var modal = document.getElementById("salao-modal");
   var modalCorpo = document.getElementById("salao-modal-corpo");
-  var btnDividir = document.getElementById("salao-dividir");
+  var campoBusca = document.getElementById("salao-busca");
   var btnCheia = document.getElementById("salao-tela-cheia");
   var sel = null, aba = "pedidos", mudouNoModal = false, gradePendente = false, tentativas = 0, wsAberto = false;
-  var filtro = "todas";
+  var filtro = "todas", busca = "";
   try { filtro = sessionStorage.getItem("mooduo.salao.filtro") || "todas"; } catch (e) { /* sem armazenamento */ }
   var ESQUELETO = '<div class="salao-esqueleto" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><p class="sr-only">Carregando…</p>';
   var ERRO_REDE = '<div class="salao-estado salao-estado-erro" role="alert"><p class="o-nocontent-title">Sem conexão com o servidor</p>' +
@@ -46,7 +47,6 @@
       var ok = sel && ((sel.mesa && b.dataset.mesa === sel.mesa) || (!sel.mesa && sel.comanda && b.dataset.comanda === sel.comanda && !b.dataset.mesa));
       b.classList.toggle("is-sel", !!ok);
       b.setAttribute("aria-pressed", ok ? "true" : "false");
-      if (ok && btnDividir) btnDividir.disabled = !b.dataset.comanda;
     });
   }
 
@@ -60,7 +60,6 @@
     ligarPainel();
     var cab = corpo.querySelector("[data-painel-comanda]");
     if (sel) sel.comandaAberta = cab ? cab.getAttribute("data-painel-comanda") : null;
-    if (btnDividir) btnDividir.disabled = !(sel && sel.comandaAberta && corpo.querySelector("[data-salao-fechar]"));
   }
 
   function carregarPainel(avisarErro) {
@@ -97,33 +96,51 @@
           .catch(function () { b.disabled = false; b.classList.remove("is-loading"); corpo.insertAdjacentHTML("afterbegin", '<div class="salao-msg salao-msg-erro" role="alert">Não foi possível salvar. Tente de novo.</div>'); });
       });
     });
+    $$("[data-salao-dividir]", corpo).forEach(function (b) {
+      b.addEventListener("click", function () { abrirModal(b.getAttribute("data-salao-dividir"), 2); });
+    });
     $$("[data-painel-recarregar]", corpo).forEach(function (b) {
       b.addEventListener("click", function () { corpo.innerHTML = ESQUELETO; carregarPainel(true); });
     });
   }
 
   // ------------------------------------------------------------ filtros do salão (a legenda com contagem)
+  function limpo(t) { return String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }
   function aplicarFiltro() {
     var mapa = document.getElementById("salao-mapa");
+    $$("[data-filtro]", raiz).forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.filtro === filtro ? "true" : "false"); });
     if (!mapa) return;
-    var algum = false;
-    $$(".salao-filtro", mapa).forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.filtro === filtro ? "true" : "false"); });
+    var algum = false, filtrando = filtro !== "todas" || !!busca;
     $$(".sm-card", mapa).forEach(function (c) {
-      var ok = filtro === "todas" || c.dataset.estado === filtro || (filtro === "chamado" && c.dataset.chamado === "1");
+      var ok = (filtro === "todas" || c.dataset.estado === filtro || (filtro === "chamado" && c.dataset.chamado === "1")) &&
+               (!busca || limpo(c.dataset.busca).indexOf(busca) >= 0);
       c.hidden = !ok;
       if (ok) algum = true;
     });
     $$(".mapa-area, .salao-soltas", mapa).forEach(function (sec) {
-      sec.hidden = filtro !== "todas" && !sec.querySelector(".sm-card:not([hidden])");
+      sec.hidden = filtrando && !sec.querySelector(".sm-card:not([hidden])");
     });
     var vazio = mapa.querySelector(".salao-filtro-vazio");
-    if (vazio) vazio.hidden = algum || filtro === "todas";
+    if (vazio) vazio.hidden = algum || !filtrando;
+  }
+  if (campoBusca) {
+    campoBusca.addEventListener("input", function () { busca = limpo(campoBusca.value.trim()); aplicarFiltro(); });
+    campoBusca.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape") { ev.stopPropagation(); campoBusca.value = ""; busca = ""; aplicarFiltro(); campoBusca.blur(); }
+      else if (ev.key === "Enter") { var c = cards()[0]; if (c) { ev.preventDefault(); selecionar(c); } }
+    });
+  }
+  var menuCfg = raiz.querySelector(".salao-menu");
+  if (menuCfg) {
+    menuCfg.addEventListener("click", function (ev) { if (ev.target.closest("a, button")) menuCfg.open = false; });
+    document.addEventListener("click", function (ev) { if (menuCfg.open && !menuCfg.contains(ev.target)) menuCfg.open = false; });
   }
 
   raiz.addEventListener("click", function (ev) {
     var fb = ev.target.closest("[data-filtro]");
     if (fb && raiz.contains(fb)) {
-      filtro = fb.dataset.filtro;
+      filtro = fb.dataset.filtro === filtro && filtro !== "todas" ? "todas" : fb.dataset.filtro;     // clicar de novo no filtro ativo desfaz
+      if (fb.hasAttribute("data-limpar") && campoBusca) { campoBusca.value = ""; busca = ""; }
       try { sessionStorage.setItem("mooduo.salao.filtro", filtro); } catch (e) { /* */ }
       aplicarFiltro();
       return;
@@ -227,20 +244,44 @@
     if (mudouNoModal || gradePendente) { mudouNoModal = false; atualizarGrade(true); }
   });
 
-  // ------------------------------------------------------------ rodapé: exibir, dividir e tela cheia
-  function lembrar(id, classe) {
+  // ------------------------------------------------------------ rodapé: exibir comandas/mesas, tirar divisão e tela cheia
+  // Botões (aria-pressed mostra se estão ligados). Sempre fica uma das duas visões: ligar uma ao desligar a outra troca de visão.
+  function guardado(k, padrao) { try { var v = localStorage.getItem("mooduo.salao." + k); return v === null ? padrao : v === "1"; } catch (e) { return padrao; } }
+  function guardar(k, v) { try { localStorage.setItem("mooduo.salao." + k, v ? "1" : "0"); } catch (e) { /* */ } }
+  function botaoVisao(id, classe, outroId) {
     var el = document.getElementById(id);
-    if (!el) return;
-    var k = "mooduo.salao." + id;
-    try { if (localStorage.getItem(k) === "0") el.checked = false; } catch (e) { /* sem armazenamento */ }
-    var aplicar = function () { raiz.classList.toggle(classe, !el.checked); try { localStorage.setItem(k, el.checked ? "1" : "0"); } catch (e) { /* */ } };
-    el.addEventListener("change", aplicar);
-    aplicar();
+    if (!el) return null;
+    var obj = { el: el, ligado: guardado(id, true) };
+    obj.por = function (v) {
+      obj.ligado = v;
+      el.setAttribute("aria-pressed", v ? "true" : "false");
+      raiz.classList.toggle(classe, !v);
+      guardar(id, v);
+    };
+    el.addEventListener("click", function () {
+      var outro = document.getElementById(outroId);
+      if (obj.ligado && outro && outro.getAttribute("aria-pressed") === "false") outro.click();
+      obj.por(!obj.ligado);
+    });
+    return obj;
   }
-  lembrar("salao-ver-comandas", "sem-comandas");
-  lembrar("salao-ver-mesas", "sem-mesas");
-
-  if (btnDividir) btnDividir.addEventListener("click", function () { if (sel && sel.comandaAberta) abrirModal(sel.comandaAberta, 2); });
+  var vComandas = botaoVisao("salao-ver-comandas", "sem-comandas", "salao-ver-mesas");
+  var vMesas = botaoVisao("salao-ver-mesas", "sem-mesas", "salao-ver-comandas");
+  if (vComandas && vMesas) {
+    if (!vComandas.ligado && !vMesas.ligado) { vComandas.ligado = vMesas.ligado = true; }
+    vComandas.por(vComandas.ligado); vMesas.por(vMesas.ligado);
+  }
+  var btnDivisao = document.getElementById("salao-sem-divisao");
+  if (btnDivisao) {
+    var tirar = function (v) {
+      raiz.classList.toggle("sem-divisao", v);
+      btnDivisao.setAttribute("aria-pressed", v ? "true" : "false");
+      btnDivisao.textContent = v ? "Pôr divisão" : "Tirar divisão";
+      guardar("sem-divisao", v);
+    };
+    btnDivisao.addEventListener("click", function () { tirar(btnDivisao.getAttribute("aria-pressed") !== "true"); });
+    tirar(guardado("sem-divisao", false));
+  }
   if (btnCheia) {
     if (!document.documentElement.requestFullscreen) btnCheia.hidden = true;
     btnCheia.addEventListener("click", function () {
@@ -260,7 +301,10 @@
     espera = setTimeout(function () {
       gradePendente = false;
       pedir("/restaurante/mapa").then(function (html) {
-        var novo = new DOMParser().parseFromString(html, "text/html").getElementById("salao-mapa");
+        var doc = new DOMParser().parseFromString(html, "text/html");
+        var novo = doc.getElementById("salao-mapa");
+        var sinoN = doc.getElementById("salao-sino-n"), sinoA = document.getElementById("salao-sino-n");
+        if (sinoN && sinoA) { sinoA.textContent = sinoN.textContent; sinoA.hidden = sinoN.hidden; }
         var atual = document.getElementById("salao-mapa");
         if (!novo || !atual) return;
         var foco = document.activeElement && document.activeElement.classList.contains("salao-card")
@@ -318,6 +362,7 @@
       { tecla: "Enter", descricao: "Mostrar a mesa no painel", curto: "abrir", dica: true, fn: function () {
           var a = document.activeElement; if (a && a.classList.contains("salao-card")) selecionar(a); } },
       { tecla: "f", descricao: "Fechar a conta da mesa escolhida", curto: "fechar conta", dica: true, fn: function () { if (!modal.open && sel && sel.comandaAberta) abrirModal(sel.comandaAberta, 0); } },
+      { tecla: "/", descricao: "Buscar mesa ou comanda", curto: "buscar", dica: true, fn: function () { if (campoBusca) { campoBusca.focus(); campoBusca.select(); } } },
       { tecla: "t", descricao: "Ir para a tela da cozinha", fn: function () { location.href = "/restaurante/kds"; } },
       { tecla: "Escape", descricao: "Fechar o painel ou voltar às comandas", curto: "voltar", dica: true, fn: function () {
           if (modal.open) return;

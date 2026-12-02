@@ -18,12 +18,11 @@
 {% if cm %}
   <header class="salao-cab" data-painel-comanda="{{ cm.id }}"{% if d.mesa %} data-painel-mesa="{{ d.mesa.id }}"{% endif %}>
     <div class="salao-cab-linha">
-      <h2>{{ d.mesa.nome if d.mesa else cm.tipo }}</h2>
+      <h2>{{ d.mesa.nome if d.mesa else cm.tipo }} <span>· Comanda {{ cm.nome }}</span></h2>
       {% if cm.estado == 'aberta' %}<span class="salao-chip salao-chip-ocupada">Em andamento</span>
       {% else %}<span class="salao-chip">{{ 'Fechada' if cm.estado == 'fechada' else 'Cancelada' }}</span>{% endif %}
     </div>
-    <p>Comanda {{ cm.nome }} · {{ cm.cliente or 'Cliente não informado' }}</p>
-    <p>{% if d.mesa %}{{ d.mesa.lugares }} lugares · {% endif %}aberta {{ cm.hora }} · {{ duracao(cm.minutos) }}</p>
+    <p>{{ cm.cliente or 'Cliente não informado' }}{% if d.mesa %} · {{ d.mesa.lugares }} lugares{% endif %} · aberta {{ cm.hora }} · {{ duracao(cm.minutos) }}</p>
     {% if d.mesa and d.mesa.chamado %}<div class="salao-msg salao-msg-aviso salao-chamado-msg"><span>{{ 'Pediu a conta' if d.mesa.chamado == 'conta' else 'Chamando o garçom' }}</span>
       <form class="salao-chamado-painel" method="post" action="/restaurante/mapa/mesa/{{ d.mesa.id }}/atendido" data-atender>{{ csrf_campo() }}<button type="submit" class="o-btn o-btn-secondary">Atendido</button></form></div>{% endif %}
   </header>
@@ -70,19 +69,20 @@
     <div class="salao-total"><dt>{{ 'Falta pagar' if d.conta.pago > 0 else 'Total' }}</dt><dd>{{ (d.conta.restante if d.conta.pago > 0 else d.conta.total)|brl }}</dd></div>
   </dl>
   {% if cm.estado == 'aberta' %}
+  {% set acao = d.novos or d.prontos > 1 %}
+  {% set fechar_primeiro = not acao and d.pendentes == 0 and d.n_itens %}
   <div class="salao-acoes">
     {% if d.novos %}
     <button type="button" class="o-btn o-btn-primary o-btn-lg salao-enviar" data-salao-post="/restaurante/mapa/comanda/{{ cm.id }}/enviar">Enviar à cozinha · {{ plural(d.novos, 'item novo', 'itens novos') }}</button>
     {% elif d.prontos > 1 %}
     <button type="button" class="o-btn o-btn-primary o-btn-lg" data-salao-post="/restaurante/mapa/comanda/{{ cm.id }}/entregar-prontos">Entregar os {{ d.prontos }} prontos</button>
     {% endif %}
-    <button type="button" class="o-btn {{ 'o-btn-secondary' if d.novos or d.prontos > 1 else 'o-btn-primary' }} o-btn-lg" data-salao-fechar="{{ cm.id }}">Fechar conta <kbd>F</kbd></button>
-    <div class="salao-acoes-par">
-      <a class="o-btn o-btn-secondary" href="/restaurante/{{ cm.id }}/lancar">Lançar itens</a>
-      <a class="o-btn o-btn-secondary" href="/restaurante/{{ cm.id }}">Gerenciar comanda</a>
-    </div>
+    <a class="o-btn {{ 'o-btn-secondary' if acao or fechar_primeiro else 'o-btn-primary' }} o-btn-lg" href="/restaurante/{{ cm.id }}">Gerenciar comanda</a>
+    <button type="button" class="o-btn {{ 'o-btn-primary' if fechar_primeiro else 'o-btn-secondary' }} o-btn-lg" data-salao-fechar="{{ cm.id }}">Fechar conta <kbd>F</kbd></button>
   </div>
   <nav class="salao-links" aria-label="Mais ações da comanda">
+    <a href="/restaurante/{{ cm.id }}/lancar">Lançar itens</a>
+    {% if d.dividir_ligado %}<button type="button" class="salao-link-btn" data-salao-dividir="{{ cm.id }}">Dividir conta</button>{% endif %}
     <a href="/restaurante/{{ cm.id }}/conferencia?auto=1" target="_blank" rel="noopener">Imprimir conferência</a>
     {% if d.mesa %}<a href="/restaurante/mapa/mesa/{{ d.mesa.id }}/mover">Mover ou dividir itens</a>{% endif %}
   </nav>

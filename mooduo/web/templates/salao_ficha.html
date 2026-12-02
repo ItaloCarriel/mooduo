@@ -44,7 +44,7 @@
       {% endfor %}
       </tbody>
     </table>
-    {% else %}<p class="o-muted">Nenhum horário marcado.</p>{% endif %}
+    {% else %}{{ vz.vazio('Nenhum horário marcado.', compacto=True) }}{% endif %}
   </section>
 
   <section class="sal-card sal-larga" aria-label="Histórico de atendimentos">
@@ -78,7 +78,7 @@
       </figure>
       {% endfor %}
     </div>
-    {% else %}<p class="o-muted">Nenhuma foto ainda.</p>{% endif %}
+    {% else %}{{ vz.vazio('Nenhuma foto ainda.', compacto=True) }}{% endif %}
   </section>
 </div>
 {% endblock %}

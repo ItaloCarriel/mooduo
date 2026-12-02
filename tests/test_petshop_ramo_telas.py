@@ -224,6 +224,9 @@ def test_telas_do_pet_shop_sem_termo_de_oficina(make_env, monkeypatch):
 
     problemas = []
     with make_env("A") as env:
+        # OS que outros testes confirmaram na empresa A (oficina, assistência) não são do pet shop: saem do período
+        # dos relatórios só dentro desta transação, que é desfeita no fim
+        env.conn.execute("UPDATE svc_ordem SET data_entrada = data_entrada - interval '20 years'")
         W = _com_ramo(monkeypatch, env, "petshop")
         with TestClient(W.app) as c:
             c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})

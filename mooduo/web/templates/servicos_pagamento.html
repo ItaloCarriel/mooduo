@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "_vazio.html" as vz %}
 {% block title %}Pagamento da {{ os.nome }}{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="/static/salao.css">
@@ -91,7 +92,7 @@
       </tbody>
     </table>
     {% else %}
-    <p class="o-muted">Nenhum pagamento ainda.</p>
+    {{ vz.vazio('Nenhum pagamento ainda.', compacto=True) }}
     {% endif %}
   </section>
 </div>

@@ -13,7 +13,7 @@
     {% for c in chamados %}
     <form method="post" action="/restaurante/mapa/mesa/{{ c.id }}/atendido" class="pn-chamado">
       <strong>{{ c.mesa }}</strong>
-      <span>{{ 'pediu a conta' if c.motivo == 'conta' else 'chamou o garçom' }} · há {{ c.minutos }} min</span>
+      <span>{{ 'pediu a conta' if c.motivo == 'conta' else 'chamou o garçom' }} · há {{ duracao(c.minutos) }}</span>
       <button class="o-btn o-btn-primary" type="submit">Atendido</button>
     </form>
     {% endfor %}
@@ -31,7 +31,7 @@
       {% if n.cozinha or n.prontos %}<em class="pn-aviso">{{ n.cozinha }} a fazer · {{ n.prontos }} prontos</em>{% endif %}<kbd>K</kbd></a>
     <a class="pn-tile" href="/restaurante/caixa" data-tecla="c">
       <b>Caixa</b><span>Receber, conferir a conta e fechar</span>
-      {% if n.abertas %}<em class="pn-aviso">{{ n.abertas }} comanda(s) aberta(s)</em>{% endif %}<kbd>C</kbd></a>
+      {% if n.abertas %}<em class="pn-aviso">{{ plural(n.abertas, 'comanda aberta', 'comandas abertas') }}</em>{% endif %}<kbd>C</kbd></a>
     <a class="pn-tile" href="/restaurante/delivery" data-tecla="d">
       <b>Delivery</b><span>iFood e Delivery Much</span>
       {% if n.delivery %}<em class="pn-aviso">{{ n.delivery }} para aceitar</em>{% endif %}<kbd>D</kbd></a>

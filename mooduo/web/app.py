@@ -58,6 +58,18 @@ def plural(n: int, um: str, varios: str) -> str:
     return f"{n} {um if n == 1 else varios}"
 
 
+def duracao(minutos) -> str:
+    """Tempo legível: "45 min", "2 h", "25 h 13 min" (antes as telas mostravam "1513 min")."""
+    try:
+        m = max(int(minutos or 0), 0)
+    except (TypeError, ValueError):
+        return ""
+    h, r = divmod(m, 60)
+    if not h:
+        return f"{r} min"
+    return f"{h} h {r} min" if r else f"{h} h"
+
+
 def _asset_version() -> str:
     """Versão dos arquivos estáticos: muda quando qualquer um muda, para o navegador não ficar com JS/CSS velho."""
     try:
@@ -67,7 +79,7 @@ def _asset_version() -> str:
     return f"{__version__}.{stamp}"
 
 
-templates.env.globals.update(EVENT_LABELS=EVENT_LABELS, STATUS_LABELS=STATUS_LABELS, plural=plural,
+templates.env.globals.update(EVENT_LABELS=EVENT_LABELS, STATUS_LABELS=STATUS_LABELS, plural=plural, duracao=duracao,
                              version=_asset_version())
 
 

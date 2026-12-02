@@ -668,6 +668,44 @@ def test_pedido_do_cliente_espera_o_garcom_e_tem_limites(make_env):
             SL.pedido_do_cliente(env, outra, indisponivel.id)
 
 
+def test_tela_de_descanso_promocoes_e_aparencia_do_cliente():
+    import datetime as dt
+
+    from fastapi.testclient import TestClient
+
+    from mooduo import db
+    from mooduo.addons.mooduo_settings.models import set_values
+    from mooduo.web.app import app
+
+    png = b"\x89PNG\r\n\x1a\n" + b"0" * 32
+    with db.init_pool().connection() as conn:
+        cid = conn.execute("SELECT company_id FROM core_user WHERE login = 'admin'").fetchone()[0]
+    suf = dt.datetime.now().strftime("%H%M%S%f")
+    hoje = dt.date.today()
+    with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
+        set_values(env, {"restaurante.pedido_pelo_cliente": True, "restaurante.descanso_segundos": 45})
+        mesa = env["rest.mesa"].create({"nome": f"DSC{suf}"})
+        ativa = env["rest.promocao"].create({"titulo": f"Promo ativa {suf}", "texto": "Terça com 20% off", "imagem": png,
+                                              "valido_ate": hoje + dt.timedelta(days=3)})
+        env["rest.promocao"].create({"titulo": f"Promo vencida {suf}", "valido_ate": hoje - dt.timedelta(days=1)})
+        env["rest.promocao"].create({"titulo": f"Promo desligada {suf}", "ativo": False})
+        codigo, aid = mesa.token, str(ativa.id)
+    with TestClient(app) as c:
+        pagina = c.get(f"/m/{cid}/{codigo}")
+        assert pagina.status_code == 200
+        assert 'data-descanso="45"' in pagina.text and f"Promo ativa {suf}" in pagina.text and "Terça com 20% off" in pagina.text
+        assert f"Promo vencida {suf}" not in pagina.text and f"Promo desligada {suf}" not in pagina.text
+        assert "restaurante_cliente_visual.js" in pagina.text and 'id="cl-aparencia"' in pagina.text
+        img = c.get(f"/m/{cid}/{codigo}/promocao/{aid}/imagem")
+        assert img.status_code == 200 and img.headers["content-type"] == "image/png" and img.content == png
+        assert c.get(f"/m/{cid}/{codigo}/promocao/{aid}/imagem".replace(aid, "00000000-0000-0000-0000-000000000000")).status_code == 404
+        assert c.get(f"/m/{cid}/{codigo}/logo").status_code == 404      # sem logo cadastrada
+    with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
+        set_values(env, {"restaurante.descanso_segundos": 0})
+    with TestClient(app) as c:
+        assert 'data-descanso="0"' in c.get(f"/m/{cid}/{codigo}").text
+
+
 def test_qr_e_pagina_publica_da_mesa():
     import datetime as dt
 
@@ -2076,7 +2114,7 @@ def test_telas_dos_papeis_fotos_cliente_e_chamado_pela_web():
             assert cli.post(f"/m/{cid}/codigo-errado/pedir-lote", json={"itens": [{"item_id": str(iid)}]}).status_code == 404
             assert cli.post(f"/m/{cid}/{codigo}/pedir-lote", json={"itens": []}).status_code == 400
             assert cli.post(f"/m/{cid}/{codigo}/pedir-lote", data="lixo").status_code == 400
-            for trecho in ("Meus pedidos", "cl-tabs", "restaurante_cliente.js?v=21"):
+            for trecho in ("Meus pedidos", "cl-tabs", "restaurante_cliente.js?v=22"):
                 assert trecho in pub.text, trecho
         painel = c.get("/restaurante/painel")
         assert painel.status_code == 200 and f"PP{suf}" in painel.text and "pediu a conta" in painel.text and "Atendido" in painel.text

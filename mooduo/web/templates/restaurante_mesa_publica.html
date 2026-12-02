@@ -4,15 +4,16 @@
 {% set base_mesa = '/m/' ~ cid ~ '/' ~ codigo %}
 {% block title %}Cardápio — {{ 'Mesa ' ~ numero }}{% endblock %}
 {% block body_class %}o-login-page cl-pagina{% endblock %}
-{% block head_extra %}<meta name="theme-color" content="#1d1c1a"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap"><link rel="stylesheet" href="/static/restaurante.css?v=31">{% endblock %}
+{% block head_extra %}<meta name="theme-color" content="#1d1c1a"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap"><link rel="stylesheet" href="/static/restaurante.css?v=32"><link rel="stylesheet" href="/static/restaurante_cliente_visual.css?v=1">{% endblock %}
 {% block content %}
-<main class="mesa-publica cl-tablet" id="cl-raiz" data-cid="{{ cid }}" data-codigo="{{ codigo }}" data-aceita="{{ 1 if aceita else 0 }}"
+<main class="mesa-publica cl-tablet" id="cl-raiz" data-cid="{{ cid }}" data-codigo="{{ codigo }}" data-aceita="{{ 1 if aceita else 0 }}" data-descanso="{{ descanso }}"
       data-url-lote="{{ base_mesa }}/pedir-lote" data-url-pagina="{{ base_mesa }}">
   <aside class="cl-lateral cl-rodape" aria-label="Menu da mesa">
     <div class="cl-mesa"><small>Mesa</small><strong>{{ numero }}</strong></div>
     <button type="button" class="cl-nav cl-ativo" data-nav="cardapio" aria-current="page">Cardápio</button>
     <button type="button" class="cl-nav" data-nav="carrinho">Carrinho <span class="cl-contador" id="cl-contador" hidden>0</span></button>
     <button type="button" class="cl-nav" data-nav="pedidos">Meus pedidos</button>
+    <button type="button" class="cl-nav" id="cl-abrir-aparencia" aria-haspopup="dialog">Aparência</button>
     <form method="post" action="{{ base_mesa }}/chamar" class="cl-nav-form"><input type="hidden" name="motivo" value="garcom"><button class="cl-nav" type="submit">Chamar o garçom</button></form>
     <form method="post" action="{{ base_mesa }}/chamar" class="cl-nav-form"><input type="hidden" name="motivo" value="conta"><button class="cl-nav" type="submit">Pedir a conta</button></form>
   </aside>
@@ -144,5 +145,42 @@
     </section>
   </div>
 </main>
-<script src="/static/restaurante_cliente.js?v=21" defer></script>
+
+<dialog id="cl-aparencia" class="o-dialog cl-detalhe cl-aparencia" aria-labelledby="cl-aparencia-titulo">
+  <form method="dialog" class="cl-form">
+    <h3 id="cl-aparencia-titulo">Aparência e acessibilidade</h3>
+    <fieldset class="cl-opcoes">
+      <legend>Tema</legend>
+      <label><input type="radio" name="tema" value="sistema"> Igual ao celular</label>
+      <label><input type="radio" name="tema" value="claro"> Claro</label>
+      <label><input type="radio" name="tema" value="escuro"> Escuro</label>
+    </fieldset>
+    <fieldset class="cl-opcoes">
+      <legend>Acessibilidade</legend>
+      <label><input type="checkbox" name="texto_grande"> Texto maior</label>
+      <label><input type="checkbox" name="contraste_alto"> Contraste alto</label>
+      <label><input type="checkbox" name="movimento_reduzido"> Reduzir animações</label>
+    </fieldset>
+    <div class="cl-botoes"><button class="o-btn o-btn-primary o-btn-lg" type="submit" value="ok">Pronto</button></div>
+  </form>
+</dialog>
+
+<section class="cl-descanso" id="cl-descanso" role="dialog" aria-modal="true" aria-label="Promoções" hidden>
+  {% if promocoes %}
+  {% for p in promocoes %}
+  <figure class="cl-slide" data-slide{% if not loop.first %} hidden{% endif %}>
+    {% if p.tem_imagem %}<img src="/m/{{ cid }}/{{ codigo }}/promocao/{{ p.id }}/imagem" alt="" loading="lazy">{% endif %}
+    <figcaption><h2>{{ p.titulo }}</h2>{% if p.texto %}<p>{{ p.texto }}</p>{% endif %}</figcaption>
+  </figure>
+  {% endfor %}
+  {% elif tem_logo %}
+  <figure class="cl-slide cl-logo" data-slide><img src="/m/{{ cid }}/{{ codigo }}/logo" alt="{{ empresa }}"></figure>
+  {% else %}
+  <figure class="cl-slide cl-logo" data-slide><h2>{{ empresa }}</h2></figure>
+  {% endif %}
+  <p class="cl-descanso-dica">Toque na tela para continuar</p>
+  <button type="button" class="o-btn o-btn-primary o-btn-lg cl-descanso-ok" id="cl-descanso-ok">Ver o cardápio</button>
+</section>
+<script src="/static/restaurante_cliente.js?v=22" defer></script>
+<script src="/static/restaurante_cliente_visual.js?v=1" defer></script>
 {% endblock %}

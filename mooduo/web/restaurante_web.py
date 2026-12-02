@@ -589,7 +589,64 @@ def _pagina_mesa(request, cid, codigo, env, mesa, erro=None, aviso=None):
     return render(request, "restaurante_mesa_publica.html", None, empresa=empresa.nome_fantasia or empresa.razao_social,
                   mesa=mesa.nome, cid=cid, codigo=codigo, categorias=SL.cardapio_disponivel(env), cat_fotos=SL.fotos_das_categorias(env),
                   pedidos=pedidos, colunas=_colunas_pedidos(pedidos), aceita=bool(SL._cfg(env, "pedido_pelo_cliente")), erro=erro,
-                  aviso=aviso)
+                  aviso=aviso, descanso=_descanso(env, empresa), promocoes=_promocoes_ativas(env),
+                  tem_logo=bool(empresa.logo))
+
+
+def _descanso(env, empresa) -> int:
+    """Segundos sem toque até a tela de descanso. 0 desliga. Valor inválido cai no padrão de 60."""
+    valor = SL._cfg(env, "descanso_segundos")
+    try:
+        return max(0, min(3600, int(60 if valor is None else valor)))
+    except (TypeError, ValueError):
+        return 60
+
+
+def _promocoes_ativas(env) -> list[dict]:
+    """Promoções ativas e dentro da validade, na ordem cadastrada. A imagem só é lida pela rota pública."""
+    from zoneinfo import ZoneInfo
+
+    from mooduo import clock
+
+    hoje = clock.now().astimezone(ZoneInfo("America/Manaus")).date()
+    lista = []
+    for p in env["rest.promocao"].search(Filter.eq("ativo", True), order="sequencia, titulo", limit=30):
+        if p.valido_ate and p.valido_ate < hoje:
+            continue
+        lista.append({"id": p.id, "titulo": p.titulo, "texto": p.texto or "", "tem_imagem": bool(p.imagem)})
+    return lista
+
+
+def _tipo_imagem(dados: bytes) -> str:
+    if dados[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if dados[:4] == b"RIFF" and dados[8:12] == b"WEBP":
+        return "image/webp"
+    return "image/jpeg"
+
+
+@router.get("/m/{cid}/{codigo}/promocao/{pid}/imagem")
+def imagem_promocao_publica(cid: uuid.UUID, codigo: str, pid: uuid.UUID):
+    with _publica(cid) as env:
+        if not SL.mesa_por_codigo(env, codigo):
+            return Response(status_code=404)
+        p = env["rest.promocao"].browse([pid])
+        if not p or not p.ativo or not p.imagem:
+            return Response(status_code=404)
+        dados = bytes(p.imagem)
+        return Response(content=dados, media_type=_tipo_imagem(dados), headers={"Cache-Control": "public, max-age=300"})
+
+
+@router.get("/m/{cid}/{codigo}/logo")
+def logo_publica(cid: uuid.UUID, codigo: str):
+    with _publica(cid) as env:
+        if not SL.mesa_por_codigo(env, codigo):
+            return Response(status_code=404)
+        empresa = env["core.company"].browse([cid])
+        if not empresa or not empresa.logo:
+            return Response(status_code=404)
+        dados = bytes(empresa.logo)
+        return Response(content=dados, media_type=_tipo_imagem(dados), headers={"Cache-Control": "public, max-age=300"})
 
 
 @router.get("/m/{cid}/{codigo}", response_class=HTMLResponse)

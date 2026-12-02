@@ -60,6 +60,14 @@ sections:
             type: bool
             scope: company
             default: false
+          - key: restaurante.descanso_segundos
+            label: Tela de descanso após (segundos)
+            help: Sem toque no cardápio por esse tempo, aparecem as promoções da empresa (ou a logo). 0 desliga.
+            type: int
+            scope: company
+            default: 60
+            min: 0
+            max: 3600
           - key: restaurante.url_publica
             label: Endereço público do sistema
             help: Vai dentro do QR. Ex. https://erp.minhaloja.com.br

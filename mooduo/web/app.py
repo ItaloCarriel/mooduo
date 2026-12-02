@@ -1027,6 +1027,7 @@ APPS: list[dict] = [
          ("Gerente", "/restaurante/gerente"),
          ("Cadastros", [("Trazer do catálogo", "/restaurante/catalogo"), ("Itens do cardápio", "/restaurante/itens"),
                         ("Categorias", "/restaurante/categorias"),
+                        ("Promoções da tela de descanso", "/restaurante/promocoes"),
                         ("Grupos de modificadores", "/restaurante/modificadores"),
                         ("Áreas do salão", "/restaurante/areas"), ("Mesas", "/restaurante/mesas"),
                         ("QR das mesas", "/restaurante/qr-das-mesas")])]},

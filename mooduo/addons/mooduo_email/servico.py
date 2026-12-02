@@ -56,7 +56,8 @@ def _cfg(env, chave: str):
 
 
 def url_publica(env) -> str:
-    for v in (_cfg(env, "email.url_publica"), _cfg(env, "servicos.url_publica"), os.getenv("MOODUO_URL_PUBLICA")):
+    for v in (_cfg(env, "email.url_publica"), _cfg(env, "servicos.url_publica"), _cfg(env, "geral.url_publica"),
+              os.getenv("MOODUO_URL_PUBLICA")):
         if v and str(v).strip():
             return str(v).strip().rstrip("/")
     return ""

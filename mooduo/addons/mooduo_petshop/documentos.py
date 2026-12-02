@@ -201,6 +201,8 @@ def achar_por_codigo_curto(conn, codigo: str):
 def endereco_publico(env, base: str = "") -> tuple[str, bool]:
     """Endereço base dos links: o configurado em Configurações › Serviços ("Endereço público do sistema") ou, na falta,
     o endereço em que a tela foi aberta. O segundo valor diz se é o configurado (só ele serve para o tutor fora da loja)."""
+    from ..mooduo_settings.models import endereco_publico
+
     try:
         from ..mooduo_service import envio as EV
 
@@ -211,7 +213,7 @@ def endereco_publico(env, base: str = "") -> tuple[str, bool]:
         if "://" not in cfg:
             cfg = "https://" + cfg
         return cfg.rstrip("/"), True
-    return (base or "").strip().rstrip("/"), False
+    return endereco_publico(env, base=base)          # Configurações › Geral, MOODUO_URL_PUBLICA ou o endereço da tela
 
 
 def link_do_tutor(env, documento, base: str = "") -> dict:

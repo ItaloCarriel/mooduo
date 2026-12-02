@@ -131,7 +131,7 @@ def test_venda_da_variacao_no_pdv_baixa_estoque_fatura_e_monta_a_nfce(make_env):
 
 def test_variacao_sem_saldo_e_recusada_com_bloqueio_ligado(make_env):
     with make_env("A") as env:
-        set_values(env, {"pdv.bloquear_sem_estoque": True})
+        set_values(env, {"pdv.estoque_negativo": "bloquear"})
         _g, _m, p = _variacao(env)
         caixa, _sessao, ponto = _loja(env)
         assert _saldo(env, p, ponto) == D("0")

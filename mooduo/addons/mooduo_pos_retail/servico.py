@@ -60,8 +60,24 @@ def _checar_desconto(env, percentual: Decimal) -> None:
             f"Desconto acima de {_limite_desconto(env)}% precisa de autorização de quem pode autorizar desconto.")
 
 
+ESTOQUE_NEGATIVO = ("permitir", "avisar", "bloquear")
+
+
+def modo_estoque_negativo(env) -> str:
+    """O que o caixa faz com item maior que o saldo: ``permitir`` (padrão), ``avisar`` ou ``bloquear``."""
+    valor = get_value(env, "pdv.estoque_negativo")
+    return valor if valor in ESTOQUE_NEGATIVO else "permitir"
+
+
 def _bloqueia_sem_estoque(env) -> bool:
-    return bool(get_value(env, "pdv.bloquear_sem_estoque"))
+    return modo_estoque_negativo(env) == "bloquear"
+
+
+def _avisar_estoque(env, texto: str) -> None:
+    """Guarda o aviso de saldo para a tela mostrar ao operador (a venda não é recusada)."""
+    if not hasattr(env, "avisos_estoque"):
+        env.avisos_estoque = []
+    env.avisos_estoque.append(texto)
 
 
 # ---------------------------------------------------------------- estoque
@@ -88,14 +104,23 @@ def _trava_produtos(env, produto_ids) -> None:
 
 
 def _conferir_estoque(env, caixa, produto, quantidade: Decimal) -> None:
-    if not _bloqueia_sem_estoque(env) or not _tem(env, "estoque.movimento"):
+    """Item maior que o saldo: ``bloquear`` recusa; ``avisar`` deixa passar e guarda o aviso; ``permitir`` não faz nada."""
+    if not _tem(env, "estoque.movimento"):
+        return
+    bloqueia = _bloqueia_sem_estoque(env)
+    if not bloqueia and modo_estoque_negativo(env) != "avisar":
         return
     ponto = _ponto_do_caixa(env, caixa)
     if not ponto:
-        raise ValueError("Este caixa não tem ponto de estoque. Escolha o ponto do terminal.")
+        if bloqueia:
+            raise ValueError("Este caixa não tem ponto de estoque. Escolha o ponto do terminal.")
+        return
     saldo = _saldo(env, produto.id, ponto.id)
     if quantidade > saldo:
-        raise ValueError(f"Sem estoque de {produto.nome}: saldo {saldo} {produto.uom or 'un'}.")
+        if bloqueia:
+            raise ValueError(f"Sem estoque de {produto.nome}: saldo {saldo} {produto.uom or 'un'}.")
+        _avisar_estoque(env, f"Atenção: {produto.nome} está com saldo {saldo.normalize():f} {produto.uom or 'un'}. "
+                             "A venda segue e o estoque fica negativo.")
 
 
 # ---------------------------------------------------------------- venda em andamento

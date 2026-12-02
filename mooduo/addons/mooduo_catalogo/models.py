@@ -941,6 +941,25 @@ def _eh_linha_generica(env, linha_id) -> bool:
         return False
 
 
+def _conferir_numeros_do_produto(vals: dict, m: dict) -> None:
+    """Estoque mínimo e máximo não são negativos, descontos ficam entre 0 e 100% e o código de barras numérico tem o
+    tamanho de um GTIN (8, 12, 13 ou 14 números), a não ser que o produto marque "Não valida GTIN"."""
+    for campo, rotulo in (("estoque_minimo", "O estoque mínimo"), ("estoque_maximo", "O estoque máximo")):
+        v = vals.get(campo)
+        if v is not None and Decimal(str(v)) < 0:
+            raise ValueError(f"{rotulo} não pode ser negativo.")
+    for campo, rotulo in (("desconto_maximo_percentual", "O desconto máximo"),
+                          ("desconto_avista_percentual", "O desconto à vista")):
+        v = vals.get(campo)
+        if v is not None and not (0 <= Decimal(str(v)) <= 100):
+            raise ValueError(f"{rotulo} fica entre 0 e 100%.")
+    gtin = vals.get("gtin")
+    if isinstance(gtin, str) and gtin.strip().isdigit() and len(gtin.strip()) not in (8, 12, 13, 14) \
+            and not m.get("nao_valida_gtin"):
+        raise ValueError("O código de barras (GTIN) tem 8, 12, 13 ou 14 números. Para um código interno, "
+                         "marque \"Não valida GTIN\" na aba Venda e PDV.")
+
+
 def produto_vals_hook(model, vals: dict, rec) -> dict:
     """Regras do Cadastro de Produto aplicadas antes de gravar (criação e alteração).
 
@@ -963,6 +982,7 @@ def produto_vals_hook(model, vals: dict, rec) -> dict:
             vals[k] = f.convert(vals[k].replace(",", ".")) if vals[k].strip() else None
     m = {**cur, **vals}
     now = clock.now()
+    _conferir_numeros_do_produto(vals, m)
 
     if not rec:
         aplicar_genericos(env, vals)

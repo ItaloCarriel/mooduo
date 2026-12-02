@@ -11,7 +11,7 @@
 <div class="o-content">
   <p class="o-intro">
     Compras de <b>{{ hist.cliente.nome }}</b>{% if hist.cliente.cpf_cnpj %} ({{ hist.cliente.cpf_cnpj }}){% endif %}
-    em <b data-empresa>{{ empresa }}</b>: {{ hist.vendas|length }} venda(s), {{ '%g'|format(hist.quantidade|float) }} peça(s),
+    em <b data-empresa>{{ empresa }}</b>: {{ plural(hist.vendas|length, 'venda', 'vendas') }}, {{ plural(hist.quantidade|int, 'peça', 'peças') }},
     total <b data-total-cliente>{{ hist.total|brl }}</b>. Vendas canceladas ou estornadas não entram.
   </p>
 {% if hist.vendas %}

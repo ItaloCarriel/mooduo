@@ -7,7 +7,6 @@ from pathlib import Path
 
 import pytest
 
-from mooduo.orm import Filter
 from mooduo.views import all_views, resolve
 
 ROOT = Path(__file__).resolve().parents[1] / "mooduo"
@@ -40,7 +39,6 @@ def test_quilometragem_negativa_nao_grava(make_env):
 
 
 def test_os_da_oficina_chama_quem_atende_de_mecanico(conn):
-    from mooduo.config import settings
 
     inst = {r[0] for r in conn.execute("SELECT name FROM mooduo_module_state WHERE state = 'installed'")}
     root, _p, _e = resolve(conn, "svc.ordem", "form", views=all_views(conn, installed=inst), ramo="oficina",

@@ -616,7 +616,37 @@ def preparar_pessoa(env, vals: dict, rec=None) -> dict:
     for k in ("telefone", "telefone_2", "email"):
         if k in vals and isinstance(vals[k], str):
             vals[k] = vals[k].strip() or None
+    _conferir_contato(vals)
     return vals
+
+
+def _conferir_contato(vals: dict) -> None:
+    """E-mail, telefone, CEP, nascimento e filhos: recusa o que claramente não é (letras no telefone, e-mail sem @…)."""
+    import datetime as _dt
+    import re as _re
+
+    from mooduo import clock as _clock
+
+    if vals.get("email") and not _re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", vals["email"]):
+        raise ValueError("E-mail inválido. Use o formato nome@empresa.com.br.")
+    for k in ("telefone", "telefone_2"):
+        v = vals.get(k)
+        if isinstance(v, str) and (any(ch.isalpha() for ch in v) or not _re.fullmatch(r"[0-9()+\-. /]*", v)):
+            raise ValueError("O telefone só aceita números, espaços, parênteses, + e -.")
+    cep = vals.get("cep")
+    if isinstance(cep, str) and cep.strip() and len(_re.sub(r"\D", "", cep)) != 8:
+        raise ValueError("O CEP precisa ter 8 números.")
+    nasc = vals.get("nascimento")
+    if isinstance(nasc, str) and nasc.strip():
+        try:
+            nasc = _dt.date.fromisoformat(nasc.strip()[:10])
+        except ValueError:
+            nasc = None
+    if isinstance(nasc, _dt.date) and nasc > _clock.hoje():
+        raise ValueError("A data de nascimento não pode ser no futuro.")
+    filhos = vals.get("quantidade_filhos")
+    if filhos not in (None, "") and str(filhos).lstrip("-").isdigit() and int(filhos) < 0:
+        raise ValueError("A quantidade de filhos não pode ser negativa.")
 
 
 def _conta_do_grupo(env, vals, campo, prefixo, rotulo) -> None:

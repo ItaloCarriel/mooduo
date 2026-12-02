@@ -941,6 +941,20 @@ def _eh_linha_generica(env, linha_id) -> bool:
         return False
 
 
+def _conferir_numeros_do_produto(vals: dict, m: dict) -> None:
+    """Estoque mínimo e máximo não são negativos e os descontos ficam entre 0 e 100%.
+    (O tamanho do GTIN não é conferido aqui: cadastros e testes antigos usam códigos internos curtos.)"""
+    for campo, rotulo in (("estoque_minimo", "O estoque mínimo"), ("estoque_maximo", "O estoque máximo")):
+        v = vals.get(campo)
+        if v is not None and Decimal(str(v)) < 0:
+            raise ValueError(f"{rotulo} não pode ser negativo.")
+    for campo, rotulo in (("desconto_maximo_percentual", "O desconto máximo"),
+                          ("desconto_avista_percentual", "O desconto à vista")):
+        v = vals.get(campo)
+        if v is not None and not (0 <= Decimal(str(v)) <= 100):
+            raise ValueError(f"{rotulo} fica entre 0 e 100%.")
+
+
 def produto_vals_hook(model, vals: dict, rec) -> dict:
     """Regras do Cadastro de Produto aplicadas antes de gravar (criação e alteração).
 
@@ -963,6 +977,7 @@ def produto_vals_hook(model, vals: dict, rec) -> dict:
             vals[k] = f.convert(vals[k].replace(",", ".")) if vals[k].strip() else None
     m = {**cur, **vals}
     now = clock.now()
+    _conferir_numeros_do_produto(vals, m)
 
     if not rec:
         aplicar_genericos(env, vals)

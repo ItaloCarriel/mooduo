@@ -27,7 +27,7 @@
   <rect class="tampo" x="14" y="28" width="48" height="46" rx="9"/>
 </svg>
 {%- endmacro %}
-<link rel="stylesheet" href="/static/restaurante.css?v=32">
+<link rel="stylesheet" href="/static/restaurante.css?v=33">
 {% macro icone_mover() -%}
 <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M7 7h11l-3-3M17 17H6l3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
 {%- endmacro %}
@@ -106,7 +106,7 @@
         {% if m.chamado %}
         <form class="sm-chamado{{ ' is-antigo' if m.chamado_antigo }}" method="post" action="/restaurante/mapa/mesa/{{ m.id }}/atendido" data-atender>
           {{ csrf_campo() }}
-          <span class="sm-chamado-txt mapa-chama">{{ 'Pediu a conta' if m.chamado == 'conta' else 'Chamando' }} · {{ duracao(m.chamado_min) }}</span>
+          <span class="sm-chamado-txt">{{ 'Pediu a conta' if m.chamado == 'conta' else 'Chamando' }} · {{ duracao(m.chamado_min) }}</span>
           <button type="submit" class="sm-atendido" aria-label="Marcar o chamado da {{ m.nome }} como atendido">Atendido</button>
         </form>
         {% endif %}
@@ -179,5 +179,5 @@
   })();
 </script>
 <script src="/static/restaurante_atalhos.js?v=21" defer></script>
-<script src="/static/restaurante_mapa.js?v=24" defer></script>
+<script src="/static/restaurante_mapa.js?v=25" defer></script>
 {% endblock %}

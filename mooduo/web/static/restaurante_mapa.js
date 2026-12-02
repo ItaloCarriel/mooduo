@@ -15,7 +15,7 @@
   var sel = null, aba = "pedidos", mudouNoModal = false, gradePendente = false, tentativas = 0, wsAberto = false;
   var filtro = "todas";
   try { filtro = sessionStorage.getItem("mooduo.salao.filtro") || "todas"; } catch (e) { /* sem armazenamento */ }
-  var ESQUELETO = '<div class="salao-esqueleto" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><p class="o-sr-only sr-only">Carregando…</p>';
+  var ESQUELETO = '<div class="salao-esqueleto" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><p class="sr-only">Carregando…</p>';
   var ERRO_REDE = '<div class="salao-estado salao-estado-erro" role="alert"><p class="o-nocontent-title">Sem conexão com o servidor</p>' +
     '<p>Confira a internet e tente de novo. Nada foi perdido.</p><button type="button" class="o-btn o-btn-secondary" data-painel-recarregar>Tentar de novo</button></div>';
 

@@ -24,7 +24,8 @@
     </div>
     <p>Comanda {{ cm.nome }} · {{ cm.cliente or 'Cliente não informado' }}</p>
     <p>{% if d.mesa %}{{ d.mesa.lugares }} lugares · {% endif %}aberta {{ cm.hora }} · {{ duracao(cm.minutos) }}</p>
-    {% if d.mesa and d.mesa.chamado %}<p class="salao-msg salao-msg-aviso mapa-chama">{{ 'Pediu a conta' if d.mesa.chamado == 'conta' else 'Chamando o garçom' }}</p>{% endif %}
+    {% if d.mesa and d.mesa.chamado %}<div class="salao-msg salao-msg-aviso salao-chamado-msg"><span>{{ 'Pediu a conta' if d.mesa.chamado == 'conta' else 'Chamando o garçom' }}</span>
+      <form class="salao-chamado-painel" method="post" action="/restaurante/mapa/mesa/{{ d.mesa.id }}/atendido" data-atender>{{ csrf_campo() }}<button type="submit" class="o-btn o-btn-secondary">Atendido</button></form></div>{% endif %}
   </header>
   {% if d.itens %}
   {% if cm.estado == 'aberta' %}
@@ -97,7 +98,8 @@
   <header class="salao-cab" data-painel-mesa="{{ d.mesa.id }}">
     <div class="salao-cab-linha"><h2>{{ d.mesa.nome }}</h2><span class="salao-chip salao-chip-livre">Livre</span></div>
     <p>{{ d.mesa.lugares }} lugares</p>
-    {% if d.mesa.chamado %}<p class="salao-msg salao-msg-aviso mapa-chama">Chamado antigo nesta mesa: {{ 'pediu a conta' if d.mesa.chamado == 'conta' else 'chamou o garçom' }}. Marque como atendido no mapa.</p>{% endif %}
+    {% if d.mesa.chamado %}<div class="salao-msg salao-msg-aviso salao-chamado-msg"><span>Chamado antigo nesta mesa: {{ 'pediu a conta' if d.mesa.chamado == 'conta' else 'chamou o garçom' }}.</span>
+      <form class="salao-chamado-painel" method="post" action="/restaurante/mapa/mesa/{{ d.mesa.id }}/atendido" data-atender>{{ csrf_campo() }}<button type="submit" class="o-btn o-btn-secondary">Atendido</button></form></div>{% endif %}
   </header>
   <div class="salao-livre">
     <p class="o-muted">A mesa está livre. Abra a comanda para lançar os pedidos.</p>

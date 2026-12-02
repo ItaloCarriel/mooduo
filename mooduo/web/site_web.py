@@ -318,7 +318,9 @@ def post_publicar(request: Request, volta: str = Form("/site")):
     except (SiteErro, ValueError) as exc:
         toast(request, "error", str(exc))
     else:
-        toast(request, "success", f"{n} página(s) publicada(s). O site está no ar.")
+        from .app import plural
+
+        toast(request, "success", f"{plural(n, 'página publicada', 'páginas publicadas')}. O site está no ar.")
     return RedirectResponse(destino, status_code=303)
 
 

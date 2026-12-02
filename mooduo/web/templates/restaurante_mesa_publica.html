@@ -130,7 +130,7 @@
 
     <section class="cl-painel" id="cl-sec-carrinho" aria-label="Carrinho" hidden>
       <h2>Carrinho</h2>
-      <p class="o-muted" id="cl-carrinho-vazio">Nada no carrinho. Escolha pratos no cardápio.</p>
+      {{ vz.vazio('Nada no carrinho.', 'Escolha pratos no cardápio.', compacto=True, id='cl-carrinho-vazio') }}
       <div class="cl-lista" id="cl-carrinho-lista" role="list"></div>
       <p class="o-field-error" id="cl-carrinho-erro" role="alert" hidden></p>
       <div class="cl-resumo"><span>Total estimado</span><b id="cl-total">R$ 0,00</b></div>
@@ -146,11 +146,11 @@
         <section class="cl-coluna" aria-label="{{ titulo }}">
           <h3>{{ titulo }} <span class="o-badge">{{ itens|length }}</span></h3>
           {% for p in itens %}<div class="cl-cartao"><b>{{ p.quantidade }}× {{ p.descricao }}</b><small>{{ p.situacao }}</small></div>
-          {% else %}<p class="o-muted">Nada aqui.</p>{% endfor %}
+          {% else %}{{ vz.vazio('Nada aqui.', compacto=True) }}{% endfor %}
         </section>
         {% endfor %}
       </div>
-      {% else %}<p class="o-muted">Nenhum pedido ainda.</p>{% endif %}
+      {% else %}{{ vz.vazio('Nenhum pedido ainda.', compacto=True) }}{% endif %}
     </section>
   </div>
 </main>

@@ -235,6 +235,4 @@
           location.href = "/restaurante"; } },
     ]);
   }
-  var primeiro = cards()[0];
-  if (primeiro) primeiro.focus({ preventScroll: true });
 })();

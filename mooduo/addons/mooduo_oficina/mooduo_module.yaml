@@ -1,0 +1,26 @@
+name: mooduo_oficina
+display_name: "Oficina mecânica"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
+license: "Proprietary"
+author: "Mooduo"
+category: "Serviços"
+summary: "Oficina mecânica: veículos, quilometragem, selo e Inmetro sobre a agenda e a ordem de serviço do módulo de Serviços. Instale para usar."
+application: true
+countries: [br]
+runtime: both
+depends: [mooduo_service, mooduo_clientes, mooduo_catalogo]
+auto_install: false
+on_demand: true
+models:
+  - svc.veiculo_fabricante
+  - svc.veiculo_marca
+  - svc.veiculo_modelo
+  - svc.veiculo
+  - svc.veiculo_km
+multi_company:
+  transactional_models: [svc.veiculo, svc.veiculo_km, svc.veiculo_fabricante, svc.veiculo_marca, svc.veiculo_modelo]
+  company_field: company_id
+sync:
+  contract_version: 1
+  publish: []

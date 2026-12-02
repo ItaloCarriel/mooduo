@@ -256,3 +256,19 @@ def test_tela_no_estilo_takeat_faixa_busca_icones_e_rodape_de_botoes(web):
     assert ".salao-rail" in css and ".sem-divisao" in css and ".sm-livre" in css
     p = web.get(f"/restaurante/mapa/painel?mesa={mid}").text
     assert p.count("Gerenciar comanda") == 1 and p.count(">Fechar conta") == 1
+
+
+def test_proporcao_altura_total_cartao_com_faixa_e_grade_fluida(web):
+    cid = _empresa_admin()
+    mid, rid, livre, _p, nome = _mesa_com_comanda(cid)
+    h = web.get("/restaurante/mapa").text
+    assert h.count('class="sm-faixa"') >= 2 and h.count('class="sm-corpo"') >= 2                      # cartão = faixa na cor da situação + corpo
+    assert 'class="salao-topo"' in h and h.index('id="salao-sino"') > h.index('id="salao-busca"')       # sino e engrenagem na mesma barra da busca
+    assert h.index('class="salao-rodape"') > h.index('id="salao-mapa"')                                 # rodapé depois da lista que rola
+    css = web.get("/static/restaurante.css").text
+    for trecho in ("minmax(clamp(150px, 14vw, 200px), 1fr)", "clamp(300px, 28vw, 420px)", "100dvh - var(--salao-topo)", ".sm-faixa", "max-width: 900px"):
+        assert trecho in css, trecho
+    js = web.get("/static/restaurante_mapa.js").text
+    assert "medirAltura" in js and "--salao-topo" in js and "max-width: 1100px" not in js
+    p = web.get(f"/restaurante/mapa/painel?mesa={mid}").text
+    assert p.index('class="salao-links"') < p.index('class="salao-painel-pe"')                         # atalhos rolam com a lista; total e botões ficam presos

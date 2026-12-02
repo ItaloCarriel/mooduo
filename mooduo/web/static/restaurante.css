@@ -701,7 +701,7 @@ html { -webkit-text-size-adjust: 100%; }
   .salao-pdv .sm-card { grid-column: auto !important; grid-row: auto !important; }
 }
 /* tablet e celular: o painel vira gaveta à direita */
-@media (max-width: 1100px) {
+@media (max-width: 900px) {
   .salao-pdv { grid-template-columns: minmax(0, 1fr); }
   .salao-painel { position: fixed; top: 0; right: 0; bottom: 0; z-index: 1000; width: min(420px, 100vw); max-height: none; border-radius: 20px 0 0 20px;
     transform: translateX(105%); transition: transform 200ms ease; padding-top: 4px; }
@@ -742,10 +742,10 @@ html { -webkit-text-size-adjust: 100%; }
 
 /* ---------------------------------------------------------------- Salão no estilo Takeat, com a identidade Mooduo (SM-50)
    Faixa lateral de telas, topo com busca e ícones, cartões grandes em pastel por situação e rodapé de botões. Tudo escopado ao .salao-pdv. */
-@media (min-width: 1101px) {
+@media (min-width: 901px) {
   .salao-pdv { grid-template-columns: 76px minmax(0, 1fr) 380px; }
 }
-@media (min-width: 1101px) and (max-width: 1400px) {
+@media (min-width: 901px) and (max-width: 1400px) {
   .salao-pdv { grid-template-columns: 72px minmax(0, 1fr) 340px; gap: 16px; }
 }
 .salao-rail { position: sticky; top: 64px; display: flex; flex-direction: column; gap: 4px; padding: 8px 6px; background: var(--mooduo-surface, #fff);
@@ -757,7 +757,7 @@ html { -webkit-text-size-adjust: 100%; }
 .salao-rail a:focus-visible { outline: 3px solid var(--mooduo-focus, #0a7aff); outline-offset: -3px; }
 .salao-rail svg, .salao-icone svg, .salao-busca svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .salao-rail svg { width: 24px; height: 24px; }
-@media (max-width: 1100px) { .salao-rail { display: none; } }
+@media (max-width: 900px) { .salao-rail { display: none; } }
 
 /* topo: busca e ícones */
 .salao-topo { display: flex; align-items: center; gap: 10px; }
@@ -831,3 +831,116 @@ html { -webkit-text-size-adjust: 100%; }
 .salao-cab h2 { font-size: 1.125rem; }
 .salao-cab h2 span { font-size: .8125rem; font-weight: 500; color: var(--mooduo-text-muted, #636366); }
 .salao-cab-linha { flex-wrap: wrap; }
+
+/* ---------------------------------------------------------------- Proporção do salão (SM-50)
+   Em tela larga o salão ocupa a altura toda (faixa | área central | painel), sem rolagem na página: só a lista de mesas e a
+   lista do painel rolam por dentro. A altura vem de --salao-topo (medida pelo JS) e --salao-atalhos (barra de atalhos). */
+.salao-pdv { --salao-topo: 120px; --salao-atalhos: 40px; }
+.salao-faixa-tela { display: none; }
+@media (min-width: 901px) {
+  .rest-pagina.salao-pdv { flex: none; box-sizing: border-box; height: calc(100dvh - var(--salao-topo) - var(--salao-atalhos)); min-height: 380px; overflow: hidden;
+    padding: 12px clamp(12px, 1.6vw, 24px); grid-template-columns: clamp(64px, 5.6vw, 84px) minmax(0, 1fr) clamp(300px, 28vw, 420px);
+    gap: clamp(12px, 1.4vw, 20px); align-items: stretch; grid-template-rows: minmax(0, 1fr); }
+  .rest-pagina.salao-pdv > * { min-height: 0; }
+  .salao-principal { height: 100%; gap: 10px; }
+  .salao-rail { position: static; height: 100%; justify-content: space-around; gap: 2px; padding: 8px 6px; }
+  .salao-rail a { flex: 1 1 0; max-height: 92px; min-height: 56px; }
+  .salao-painel { position: static; height: 100%; max-height: none; overflow-y: auto; overflow-x: hidden; }
+  .salao-vazio { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 24px 8px; }
+  .salao-principal > .salao-mapa > * { flex-shrink: 0; }
+  .salao-principal > .salao-mapa { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; gap: 14px; padding: 0 2px 4px; scrollbar-gutter: stable; }
+  .salao-principal > .o-nocontent { flex: 1; min-height: 0; overflow: auto; }
+  .salao-rodape { position: static; flex: none; box-sizing: border-box; height: 56px; padding: 5px 12px; flex-wrap: nowrap; }
+}
+@media (min-width: 901px) and (max-height: 620px) {
+  body:has(.salao-pdv) .rest-atalhos { display: none; }
+}
+
+/* busca: uma barra só, na largura da área central, com o sino e a engrenagem dentro */
+.salao-topo { flex: none; gap: 2px; height: 52px; padding: 0 6px 0 0; background: var(--mooduo-surface, #fff); border: 1px solid var(--mooduo-border, #e1e1e6); border-radius: 999px; }
+.salao-topo:focus-within { border-color: var(--mooduo-primary, #0b6b57); box-shadow: 0 0 0 3px var(--mooduo-primary-soft, #e2f0ec); }
+.salao-topo .salao-busca { flex: 1; max-width: none; height: 100%; min-width: 0; }
+.rest-pagina.salao-pdv .salao-topo .salao-busca input[type=search]:not([hidden]) { height: 100%; min-height: 0; padding: 0 52px 0 48px; border: 0; border-radius: 999px;
+  background: transparent; box-shadow: none; outline: none; }
+.salao-topo .salao-busca svg { left: 18px; }
+.salao-topo .salao-busca kbd { right: 12px; }
+.salao-topo .salao-icone { border: 0; background: transparent; }
+.salao-topo .salao-icone:hover { background: var(--mooduo-bg, #f5f5f7); }
+.salao-topo .salao-icone[aria-pressed="true"] { background: var(--mooduo-primary-soft, #e2f0ec); }
+.salao-topo #salao-sino { margin-left: 4px; }
+.salao-topo #salao-sino::before { content: ""; position: absolute; left: -5px; top: 10px; bottom: 10px; width: 1px; background: var(--mooduo-border, #e1e1e6); }
+.salao-topo .salao-icone-n { top: 3px; right: 3px; }
+.salao-topo .salao-menu-lista { top: 48px; }
+
+/* filtros presos no topo da lista que rola */
+.salao-filtros { position: sticky; top: 0; z-index: 3; margin: 0; padding: 2px 0 8px; background: var(--mooduo-surface, #fff); }
+@media (max-width: 900px) { .salao-filtros { position: static; } }
+.salao-filtros { overflow-y: hidden; gap: 6px; }
+.salao-filtro { min-height: 44px; padding: 0 clamp(10px, 1vw, 14px); font-size: clamp(13px, .95vw, 14px); }
+.salao-filtro .mapa-ponto { flex: none; }
+@media (min-width: 901px) and (max-width: 1180px) {
+  .salao-aberto-total { padding-left: 4px; font-size: 11px; }
+  .salao-aberto-total b { font-size: 1rem; }
+}
+
+/* cartões das mesas: faixa na cor da situação com a mesa vista de cima, nome, situação, valor e tempo */
+.rest-pagina.salao-pdv .sm-grade, .rest-pagina.salao-pdv.sem-divisao .mapa-areas { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(150px, 14vw, 200px), 1fr));
+  gap: clamp(10px, 1.2vw, 18px); padding: 0; border: 0; border-radius: 0; background: none; }
+.rest-pagina.salao-pdv .salao-soltas-grade { grid-template-columns: repeat(auto-fill, minmax(clamp(150px, 14vw, 200px), 1fr)); gap: clamp(10px, 1.2vw, 18px); padding: 0; background: none; border-radius: 0; }
+.rest-pagina.salao-pdv.sem-divisao .mapa-areas { background: none; }
+.salao-pdv .mapa-area-titulo { margin: 0 0 10px; }
+.salao-pdv .sm-card { --sm-faixa: #dff1e6; --sm-borda: #b9e0c9; --sm-fundo: #f6fbf8; background: var(--sm-fundo); border: 1.5px solid var(--sm-borda); border-radius: 18px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .05); }
+.salao-pdv .sm-ocupada { --sm-faixa: #ffe9c2; --sm-borda: #f0cf93; --sm-fundo: #fffaf1; }
+.salao-pdv .sm-conta { --sm-faixa: #fcd5d0; --sm-borda: #ef4444; --sm-fundo: #fff6f5; }
+.salao-pdv .sm-card > .salao-card { flex: 1; align-items: stretch; justify-content: flex-start; gap: 0; min-height: 0; padding: 0; text-align: center; border-radius: 0; }
+.sm-faixa { display: flex; align-items: center; justify-content: center; padding: clamp(10px, 1.1vw, 16px) 12px clamp(8px, .9vw, 12px); background: var(--sm-faixa); }
+.salao-pdv .sm-card .mapa-svg { height: clamp(46px, 4.4vw, 66px); margin: 0; }
+.salao-pdv .sm-card .mapa-svg .tampo { fill: #fff; }
+.salao-pdv .sm-card .mapa-svg .cadeira { fill: #fff; }
+.sm-corpo { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: clamp(8px, .9vw, 12px) 10px clamp(10px, 1vw, 14px); min-width: 0; }
+.sm-card strong { font-size: clamp(1.125rem, 1.5vw, 1.5rem); line-height: 1.15; }
+.sm-corpo .sm-chip { margin: 0; padding: 2px 12px; font-size: clamp(11.5px, .9vw, 13px); }
+.sm-livre .sm-corpo .sm-chip { background: #dff1e6; }
+.sm-ocupada .sm-corpo .sm-chip { background: #fcefd6; }
+.sm-conta .sm-corpo .sm-chip { background: #fdecea; }
+.sm-corpo .sm-total { margin-top: 4px; font-size: clamp(1.0625rem, 1.35vw, 1.4rem); }
+.sm-corpo .sm-meta { text-align: center; }
+.sm-livre .sm-corpo .sm-meta { margin-top: 2px; font-weight: 500; font-size: 13px; }
+.sm-corpo .sm-aviso { align-self: center; margin-top: 4px; }
+.salao-pdv .sm-mover { top: 6px; right: 6px; background: rgba(255, 255, 255, .6); }
+.salao-pdv .sm-chamado { border-top: 1px solid var(--sm-borda); }
+.salao-pdv .sm-card:has(> .salao-card.is-sel) { border-color: var(--mooduo-primary, #0b6b57); box-shadow: 0 0 0 3px var(--mooduo-primary-soft, #e2f0ec), 0 8px 18px rgba(16, 24, 40, .1); }
+.salao-pdv .sm-card:has(> .salao-card.is-sel) .sm-faixa { box-shadow: inset 0 -3px 0 var(--mooduo-primary, #0b6b57); }
+
+/* rodapé compacto, preso embaixo da área central */
+.salao-rodape { gap: 8px 10px; box-shadow: none; }
+.salao-rodape .salao-bt { min-height: 44px; padding: 0 clamp(12px, 1.4vw, 20px); font-size: clamp(13px, 1vw, 14px); }
+.salao-painel .salao-aba-corpo { min-height: 0; }
+
+@media (max-width: 900px) {
+  .rest-pagina.salao-pdv { height: auto; overflow: visible; }
+  .salao-topo { height: 48px; }
+}
+@media (max-width: 480px) {
+  .rest-pagina.salao-pdv .sm-grade, .rest-pagina.salao-pdv.sem-divisao .mapa-areas, .rest-pagina.salao-pdv .salao-soltas-grade { gap: 10px; }
+  .salao-pdv .sm-card .mapa-svg { height: 44px; }
+}
+
+/* painel: os atalhos rolam junto com a lista; só o total e os botões ficam presos embaixo */
+.salao-links { margin: 8px 0 0; padding-bottom: 8px; }
+@media (min-width: 901px) {
+  .salao-painel-pe .salao-acoes { gap: 6px; }
+  .salao-painel-pe .salao-acoes .o-btn { min-height: 46px; }
+  .salao-totais { margin: 2px 0 8px; gap: 4px; }
+}
+@media (min-width: 901px) and (max-height: 760px) {
+  .salao-painel-pe .salao-totais > div:not(.salao-total) { display: none; }
+  .salao-painel-pe .salao-acoes .o-btn { min-height: 44px; }
+  .salao-painel-pe { padding-top: 8px; }
+  .salao-abas .salao-aba { min-height: 44px; padding: 8px; }
+}
+@media (min-width: 901px) and (max-width: 1100px) {
+  .salao-rail a { font-size: 11px; }
+  .salao-rail { padding-left: 4px; padding-right: 4px; }
+}

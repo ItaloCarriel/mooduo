@@ -27,7 +27,7 @@
   <rect class="tampo" x="14" y="28" width="48" height="46" rx="9"/>
 </svg>
 {%- endmacro %}
-<link rel="stylesheet" href="/static/restaurante.css?v=35">
+<link rel="stylesheet" href="/static/restaurante.css?v=36">
 {% macro ico(nome) -%}
 {% if nome == 'salao' %}<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="9" width="16" height="7" rx="2.5"/><path d="M8 5.5h2M14 5.5h2M8 19.5h2M14 19.5h2"/></svg>
 {% elif nome == 'comandas' %}<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 3.5h10a1.5 1.5 0 0 1 1.5 1.5v15l-3-1.8-2.5 1.8-2.5-1.8-3 1.8V5A1.5 1.5 0 0 1 7 3.5z"/><path d="M9.5 9h5M9.5 12.5h5"/></svg>
@@ -94,12 +94,14 @@
       {% for f in soltas %}
       <div class="sm-card sm-ocupada" data-estado="ocupada" data-busca="{{ (('balcão' if f.tipo == 'retirada' else 'delivery') ~ ' ' ~ f.nome ~ ' ' ~ (f.cliente or ''))|lower }}">
         <button type="button" class="salao-card" data-comanda="{{ f.id }}" aria-label="{{ f.onde }}, comanda {{ f.nome }}, {{ f.total|brl }}">
-          {{ sacola_svg() }}
-          <strong>{{ 'Balcão' if f.tipo == 'retirada' else 'Delivery' }}</strong>
-          <span class="sm-chip">Em andamento</span>
-          <span class="sm-total">{{ f.total|brl }}</span>
-          <span class="sm-tempo">{{ relogio() }}{{ duracao(f.minutos) }}</span>
-          <span class="sm-meta">{{ f.cliente or f.nome }} · {{ plural(f.itens, 'item', 'itens') }}</span>
+          <span class="sm-faixa">{{ sacola_svg() }}</span>
+          <span class="sm-corpo">
+            <strong>{{ 'Balcão' if f.tipo == 'retirada' else 'Delivery' }}</strong>
+            <span class="sm-chip">Em andamento</span>
+            <span class="sm-total">{{ f.total|brl }}</span>
+            <span class="sm-tempo">{{ relogio() }}{{ duracao(f.minutos) }}</span>
+            <span class="sm-meta">{{ f.cliente or f.nome }} · {{ plural(f.itens, 'item', 'itens') }}</span>
+          </span>
         </button>
       </div>
       {% endfor %}
@@ -119,20 +121,22 @@
         <button type="button" class="salao-card" data-mesa="{{ m.id }}"{% if m.comanda_id %} data-comanda="{{ m.comanda_id }}"{% endif %}
                 data-abrir="/restaurante/mapa/mesa/{{ m.id }}/abrir"
                 aria-label="{{ m.nome }}, {{ 'ocupada, comanda ' ~ m.comanda ~ ', ' ~ (m.total|brl) if m.comanda_id else 'livre' }}">
-          {{ mesa_svg(m.lugares) }}
-          <strong>{{ m.nome }}</strong>
-          {% if m.estado == 'conta' %}<span class="sm-chip">Pediu a conta</span>
-          {% elif m.comanda_id %}<span class="sm-chip">Em andamento</span>
-          {% else %}<span class="sm-chip">Livre</span>{% endif %}
-          {% if m.comanda_id %}
-          <span class="sm-total">{{ m.total|brl }}</span>
-          {% if m.pago and m.pago > 0 %}<span class="sm-meta sm-falta">Falta {{ m.restante|brl }}</span>{% endif %}
-          <span class="sm-tempo">{{ relogio() }}{{ duracao(m.minutos) }}</span>
-          <span class="sm-meta">{{ m.comanda }} · {{ plural(m.itens, 'item', 'itens') }}</span>
-          {% else %}
-          <span class="sm-meta">{{ m.lugares }} lugares</span>
-          {% endif %}
-          {% if m.esperando %}<span class="sm-aviso">{{ plural(m.esperando, 'pedido', 'pedidos') }} do cliente</span>{% endif %}
+          <span class="sm-faixa">{{ mesa_svg(m.lugares) }}</span>
+          <span class="sm-corpo">
+            <strong>{{ m.nome }}</strong>
+            {% if m.estado == 'conta' %}<span class="sm-chip">Pediu a conta</span>
+            {% elif m.comanda_id %}<span class="sm-chip">Em andamento</span>
+            {% else %}<span class="sm-chip">Livre</span>{% endif %}
+            {% if m.comanda_id %}
+            <span class="sm-total">{{ m.total|brl }}</span>
+            {% if m.pago and m.pago > 0 %}<span class="sm-meta sm-falta">Falta {{ m.restante|brl }}</span>{% endif %}
+            <span class="sm-tempo">{{ relogio() }}{{ duracao(m.minutos) }}</span>
+            <span class="sm-meta">{{ m.comanda }} · {{ plural(m.itens, 'item', 'itens') }}</span>
+            {% else %}
+            <span class="sm-meta">{{ plural(m.lugares, 'lugar', 'lugares') }}</span>
+            {% endif %}
+            {% if m.esperando %}<span class="sm-aviso">{{ plural(m.esperando, 'pedido', 'pedidos') }} do cliente</span>{% endif %}
+          </span>
         </button>
         <a class="sm-mover" href="/restaurante/mapa/mesa/{{ m.id }}/mover" aria-label="Mover, juntar ou trocar {{ m.nome }}" title="Mover, juntar ou trocar de mesa">{{ icone_mover() }}</a>
         {% if m.chamado %}
@@ -211,5 +215,5 @@
   })();
 </script>
 <script src="/static/restaurante_atalhos.js?v=21" defer></script>
-<script src="/static/restaurante_mapa.js?v=26" defer></script>
+<script src="/static/restaurante_mapa.js?v=27" defer></script>
 {% endblock %}

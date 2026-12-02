@@ -21,11 +21,12 @@ def test_id_invalido_no_endereco_da_tela_abre_404_e_a_api_segue_422():
 
     with TestClient(app) as c:
         _login(c)
-        for u in ("/compras/xyz/pdf", "/compras/xyz/devolucao", "/devolucao-compra/nova/xyz", "/vendas/xyz/carrinho"):
+        for u in ("/compras/xyz/pdf", "/compras/xyz/devolucao", "/devolucao-compra/nova/xyz"):
             r = c.get(u)
             assert r.status_code == 404 and "text/html" in r.headers["content-type"], u
         r = c.get("/compras/xyz/pdf", headers={"accept": "application/json"})
         assert r.status_code == 422                                   # quem pede JSON continua com o detalhe técnico
+        assert c.get("/fiscal/nao-e-uuid").status_code == 422         # fora de Compras nada muda
 
 
 def test_botao_do_pedido_de_compra_diz_recebimento():

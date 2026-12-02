@@ -79,7 +79,8 @@ def test_erro_nao_tratado_mostra_codigo_grava_arquivo_e_banco(web, boom_routes, 
     assert r.status_code == 500
     rid = r.headers["x-request-id"]
     assert len(rid) == 8
-    assert f"Algo deu errado. Código: {rid}" in r.text and "text/html" in r.headers["content-type"]
+    assert "Eita! Nosso servidor tropeçou no próprio cabo." in r.text and f"Código: {rid}" in r.text
+    assert "text/html" in r.headers["content-type"]
     # errors.log: linha JSON com traceback completo e o contexto da requisição
     err = [e for e in _lines("errors.log") if e.get("request_id") == rid]
     assert err and "RuntimeError: explodiu de propósito 42" in err[0]["traceback"]

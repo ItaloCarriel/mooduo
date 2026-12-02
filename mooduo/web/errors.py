@@ -6,7 +6,6 @@ a empresa). Não depende do app: o stub de nuvem usa o mesmo, sem banco.
 
 from __future__ import annotations
 
-import html
 import json
 import logging
 import secrets
@@ -17,6 +16,7 @@ import urllib.parse
 from starlette.concurrency import run_in_threadpool
 
 from ..applog import mask, record_error, request_ctx
+from .paginas_erro import error_page  # noqa: F401 — as telas importam daqui
 
 log = logging.getLogger("mooduo.http")
 MAX_BODY = 256 * 1024
@@ -24,40 +24,8 @@ MAX_BODY = 256 * 1024
 QUIET_PREFIXES = ("/static/", "/design/", "/favicon", "/api/br/", "/api/log/", "/health", "/apple-touch")
 QUIET_STATUS = {401}
 
-PAGE = """<!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{title} · Mooduo</title><link rel="stylesheet" href="/static/mooduo.css">
-<style>
- body{{font-family:Inter,system-ui,sans-serif;background:#f6f7f9;color:#1f2933;margin:0}}
- .o-error-page{{max-width:520px;margin:12vh auto;padding:32px;background:#fff;border-radius:12px;
-   box-shadow:0 1px 3px rgba(0,0,0,.08);text-align:center}}
- .o-error-page h1{{font-size:22px;margin:0 0 8px}} .o-error-page p{{color:#52606d;line-height:1.5}}
- .o-error-code{{display:inline-block;font:600 18px/1.2 ui-monospace,monospace;letter-spacing:.08em;
-   background:#f1f3f5;border-radius:8px;padding:8px 14px;margin:8px 0 16px;user-select:all}}
- .o-error-page a{{display:inline-block;margin:0 6px;color:#714b67;font-weight:600;text-decoration:none}}
-</style></head>
-<body><main class="o-error-page" data-request-id="{rid}">
-<h1>{title}</h1>
-<p>{text}</p>
-<div class="o-error-code">Código: {rid}</div>
-<p class="o-muted">Se precisar de ajuda, informe este código ao suporte.</p>
-<p><a href="javascript:history.back()">Voltar</a><a href="/">Ir para o início</a></p>
-</main></body></html>"""
-
-
 def new_request_id() -> str:
     return secrets.token_hex(4).upper()
-
-
-def error_page(rid: str, status: int = 500, motivo: str = "") -> str:
-    if status == 404:
-        title, text = "Página não encontrada", "O endereço não existe ou o registro foi removido."
-    elif status == 403:
-        title, text = "Sem acesso", motivo or "Você não tem acesso a esta página."
-    else:
-        title, text = f"Algo deu errado. Código: {rid}", \
-            "Não conseguimos concluir esta ação. O erro foi registrado e será corrigido."
-    return PAGE.format(title=html.escape(title), text=html.escape(text), rid=html.escape(rid))
 
 
 def wants_json(scope) -> bool:

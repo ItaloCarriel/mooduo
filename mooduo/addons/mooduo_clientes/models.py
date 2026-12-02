@@ -439,6 +439,8 @@ class TanqueLeite(_Linha):
 import contextvars as _cv  # noqa: E402
 
 AUTOMATICO: "_cv.ContextVar[bool]" = _cv.ContextVar("parceiro_automatico", default=False)
+# Documento que vem pronto de um XML fiscal (fornecedor da NF-e importada): vale o que a nota diz, sem conferir os dígitos.
+DOCUMENTO_DE_FONTE_FISCAL: "_cv.ContextVar[bool]" = _cv.ContextVar("parceiro_documento_fiscal", default=False)
 
 Pessoa = registry.get("core.parceiro")
 
@@ -538,6 +540,23 @@ def _checar_grades(env, pessoa_id, vals):
             raise ValueError(f"Dá para guardar até {limite} {rotulo}.")
 
 
+DOCUMENTOS_CONFERIDOS = (("cpf", "CPF"), ("cnpj", "CNPJ"), ("cpf_cnpj", "CPF/CNPJ"), ("conjuge_cpf", "CPF do cônjuge"),
+                         ("documento_favorecido", "CPF/CNPJ do favorecido"))
+
+
+def _conferir_documentos(vals: dict, cur: dict) -> None:
+    """Dígitos verificadores de CPF e CNPJ, só do que foi digitado agora e mudou: o cadastro antigo não é mexido nem
+    impede salvar outros campos. O "consumidor final" (000.000.000-00) do caixa e o documento de XML fiscal passam."""
+    from mooduo.addons.mooduo_core.documentos import conferir_cpf_ou_cnpj, so_digitos
+
+    if AUTOMATICO.get() or DOCUMENTO_DE_FONTE_FISCAL.get():
+        return
+    for campo, rotulo in DOCUMENTOS_CONFERIDOS:
+        novo = so_digitos(vals.get(campo))
+        if novo and novo != so_digitos(cur.get(campo)):
+            conferir_cpf_ou_cnpj(novo, rotulo)
+
+
 def preparar_pessoa(env, vals: dict, rec=None) -> dict:
     cur = dict(rec._records[0]) if rec else {}
     for k in ("cpf", "cnpj", "cpf_cnpj", "conjuge_cpf", "documento_favorecido"):
@@ -559,6 +578,8 @@ def preparar_pessoa(env, vals: dict, rec=None) -> dict:
             linha["documento_favorecido"] = _digits(linha["documento_favorecido"])
             if linha["documento_favorecido"] and len(linha["documento_favorecido"]) not in (11, 14):
                 raise ValueError("O CPF ou CNPJ do favorecido da conta bancária precisa ter 11 ou 14 números.")
+
+    _conferir_documentos(vals, cur)
 
     m = {**cur, **vals}
     if not rec and not m.get("tipo_pessoa"):

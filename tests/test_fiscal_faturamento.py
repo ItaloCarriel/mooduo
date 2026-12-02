@@ -48,7 +48,7 @@ def preparar(env, *, ibs=True, cbs=True, cst_ibs="000", crt_normal=True):
         "cfop_saida": "5102", "icms_cst_csosn": "00", "icms_aliquota": D("17.5"), "pis_cst_saida": "01",
         "pis_percentual_saida": D("1.65"), "cofins_cst_saida": "01", "cofins_percentual_saida": D("7.6")})
     cli = env["core.parceiro"].create({
-        "nome": "Cliente SA", "cpf_cnpj": "98765432000110", "tipo_pessoa": "juridica", "inscricao_estadual": "123456",
+        "nome": "Cliente SA", "cpf_cnpj": "98765432000198", "tipo_pessoa": "juridica", "inscricao_estadual": "123456",
         "estado": "RO", "municipio_ibge": "1100205", "logradouro": "RUA B", "numero": "5", "bairro": "CENTRO",
         "cidade": "Porto Velho", "cep": "76800000"})
     ped = env["venda.pedido"].create({"parceiro_id": cli.id, "item_ids": [("create", {
@@ -169,7 +169,7 @@ def test_nota_montada_da_fatura_igual_a_do_pedido(make_env):
         da_fatura = FT.montar_nota_da_fatura(env, fat.id, emissao=emissao, numero=1)
         do_pedido = FT.montar_nota_da_venda(env, ped.id, emissao=emissao, numero=1)
         assert da_fatura.itens[0].ibscbs["cbs"]["v"] == do_pedido.itens[0].ibscbs["cbs"]["v"] == D("0.90")
-        assert da_fatura.pagamentos[0].valor == D("100.00") and da_fatura.destinatario.documento == "98765432000110"
+        assert da_fatura.pagamentos[0].valor == D("100.00") and da_fatura.destinatario.documento == "98765432000198"
         with pytest.raises(FT.DadoFiscalAusente, match="fatura de cliente"):
             FT.montar_nota_da_fatura(env, ped.id)                      # um pedido não é fatura
 
@@ -343,7 +343,7 @@ def test_servico_vai_para_a_nfse_e_produto_para_a_nfe(make_env, monkeypatch):
         assert [i.descricao for i in nf.itens] == ["Notebook"]                  # o serviço NÃO entra na NF-e
         dps = FT.montar_dps_da_fatura(env, fat.id, emissao=dt.datetime(2026, 11, 19, 10, tzinfo=dt.timezone(dt.timedelta(hours=-4))))
         assert dps.servico.valor == D("80.00") and dps.servico.codigo_tributacao_nacional == "010101"
-        assert "Manutencao" in dps.servico.descricao and dps.tomador.documento == "98765432000110" and dps.numero == 1
+        assert "Manutencao" in dps.servico.descricao and dps.tomador.documento == "98765432000198" and dps.numero == 1
 
 
 def test_nfse_exige_codigo_de_tributacao_e_servico_na_fatura(make_env, monkeypatch):

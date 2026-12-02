@@ -56,20 +56,20 @@ def mdfe(**kw) -> B.MDFe:
 
 def prestador(**kw) -> B.MDFe:
     """Transportadora (ETC) com CIOT, vale-pedágio, contratante, pagamento a prazo e seguro."""
-    pag = B.PagamentoFrete("98765432000110", "AUTONOMO TESTE",
+    pag = B.PagamentoFrete("98765432000198", "AUTONOMO TESTE",
                            [B.ComponenteFrete("04", D("1000")), B.ComponenteFrete("01", D("80"))], D("1080"),
                            a_prazo=True, parcelas=[B.Parcela("1", dt.date(2026, 12, 20), D("540")),
                                                    B.Parcela("2", dt.date(2027, 1, 20), D("540"))], pix="69999999999")
     args = dict(
         tp_emit=1, tp_transp=1, rntrc="12345678", ciots=[B.Ciot("123456789012", "12345678000195")],
         vales=[B.ValePedagio("11222333000181", D("80"), cnpj_pagador="12345678000195", n_compra="987654", tipo="01")],
-        categoria_veiculo="04", contratantes=[B.Contratante("55666777000199", "CLIENTE CONTRATANTE", numero_contrato="C-1",
+        categoria_veiculo="04", contratantes=[B.Contratante("55666777000181", "CLIENTE CONTRATANTE", numero_contrato="C-1",
                                                            valor_contrato=D("1080"))],
         pagamentos=[pag],
         seguros=[B.Seguro(1, seguradora="SEGURADORA TESTE", seguradora_cnpj="33444555000166", apolice="AP-123",
                           averbacoes=["AV-1"])],
         reboques=[B.Veiculo("XYZ9K88", 6000, cap_kg=25000, tp_car="03", uf="RO",
-                            proprietario=B.Proprietario("98765432000110", "87654321", "AUTONOMO TESTE", "ISENTO", "RO", "1"))],
+                            proprietario=B.Proprietario("98765432000198", "87654321", "AUTONOMO TESTE", "ISENTO", "RO", "1"))],
         descargas=[B.Descarga(B.Local("1200401", "RIO BRANCO"), [B.DocTransportado(CH_CTE, "cte")])],
         info_complementar="Viagem de teste")
     args.update(kw)

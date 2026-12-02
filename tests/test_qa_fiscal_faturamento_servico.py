@@ -220,7 +220,7 @@ def test_numero_da_origem_recusa_quando_ja_ha_autorizada(make_env):
 
 # =========================================================================== destinatário e cidade do cliente
 def _cliente(env, **kw):
-    base = {"nome": "Cliente QA", "cpf_cnpj": "98765432000110", "tipo_pessoa": "juridica", "inscricao_estadual": "123456", "estado": "RO",
+    base = {"nome": "Cliente QA", "cpf_cnpj": "98765432000198", "tipo_pessoa": "juridica", "inscricao_estadual": "123456", "estado": "RO",
             "municipio_ibge": "1100205", "logradouro": "RUA B", "numero": "5", "bairro": "CENTRO", "cidade": "Porto Velho", "cep": "76800000"}
     base.update(kw)
     return env["core.parceiro"].create(base)
@@ -471,7 +471,7 @@ def test_dps_tomador_sem_endereco_completo_leva_so_documento_e_nome(make_env, mo
         ped, fat = _fatura_com_servico(env)
         env.conn.execute("UPDATE core_parceiro SET logradouro=NULL WHERE id=%s", (ped.parceiro_id,))
         dps = FT.montar_dps_da_fatura(env, fat.id, emissao=EMISSAO)
-        assert dps.tomador.documento == "98765432000110" and dps.tomador.logradouro == "" and dps.tomador.cod_municipio == ""
+        assert dps.tomador.documento == "98765432000198" and dps.tomador.logradouro == "" and dps.tomador.cod_municipio == ""
 
 
 def test_dps_tomador_sem_documento_vai_sem_tomador(make_env, monkeypatch):

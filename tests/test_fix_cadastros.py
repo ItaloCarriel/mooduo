@@ -48,7 +48,7 @@ def test_produto_recusa_numeros_invalidos(make_env, vals, trecho):
 
 def test_produto_aceita_limites_exatos(make_env):
     with make_env("A") as env:
-        env["core.produto"].create({"sku": "FIXCAD-3", "nome": "Limites", "preco_base": D("10"), "gtin": "123",
+        env["core.produto"].create({"sku": "FIXCAD-3", "nome": "Limites", "preco_base": D("10"), "gtin": "7891000100103",
                                     "estoque_minimo": D("0"), "desconto_maximo_percentual": D("100")})
 
 

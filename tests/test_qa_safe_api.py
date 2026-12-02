@@ -64,9 +64,9 @@ def test_deve_aplicar_cada_operador_de_comparacao(make_env, op, valor, esperados
 
 def test_deve_aceitar_in_not_in_vazio_preenchido_e_ou_nao(make_env):
     with make_env("A") as env:
-        _produto(env, "QI-1", gtin="789")
+        _produto(env, "QI-1", gtin="7891000100103")
         _produto(env, "QI-2")
-        _produto(env, "QI-3", gtin="790")
+        _produto(env, "QI-3", gtin="036000291452")
         M = env["core.produto"]
         base = ["sku", "contém", "QI-"]
 

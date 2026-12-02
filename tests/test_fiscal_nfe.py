@@ -49,7 +49,7 @@ def assinador():
 def nota(**kw) -> B.NotaFiscal:
     end = B.Endereco("RUA TESTE", "100", "CENTRO", "1100205", "PORTO VELHO", "RO", "76800000")
     emit = B.Emitente("12345678000195", "EMPRESA TESTE LTDA", end, ie="00000000000000", crt=3)
-    dest = B.Destinatario("98765432000110", "CLIENTE LTDA", end, ind_ie=1, ie="00000000000001")
+    dest = B.Destinatario("98765432000198", "CLIENTE LTDA", end, ind_ie=1, ie="00000000000001")
     ib = B.calcular_ibscbs(D("100"), D("0.1"), D("0"), D("0.9"), cst="000", c_class_trib="000001")
     it = B.Item("P1", "PRODUTO", "84713012", "5102", "UN", D("2"), D("50"),
                 icms={"cst": "00", "base": D("100"), "aliquota": D("17.5"), "valor": D("17.50")},

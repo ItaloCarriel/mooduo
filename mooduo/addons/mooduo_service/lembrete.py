@@ -139,7 +139,7 @@ def _conferir_aberto(env, ag) -> None:
     if ag.estado != "agendado":
         raise OsErro("Este horário já foi atendido ou encerrado.")
     if AG._sem_tz(ag.inicio).date() < AG.hoje(env):
-        raise OsErro("Este horário já passou. Fale com o salão para marcar outro.")
+        raise OsErro("Este horário já passou. Fale com a empresa para marcar outro.")
 
 
 def responder_horario(env, token: str, confirmar: bool):

@@ -13,6 +13,7 @@ from mooduo.orm import Filter
 from .servico import OsErro, _hoje
 
 ESTADOS_QUE_OCUPAM = ("agendado", "chegou", "concluido")
+ANO_MIN, ANO_MAX = 2000, 2100                              # janela aceita para o horário (e para o dia do quadro)
 
 
 def _sem_tz(v):
@@ -45,6 +46,9 @@ def preparar_agendamento(model, vals, rec):
         padrao = tipo_do_ramo(env)
         if padrao:
             tipo_id = vals["tipo_id"] = padrao.id
+    for rotulo, valor in (("início", inicio), ("fim", fim)):
+        if isinstance(valor, dt.datetime) and not ANO_MIN <= valor.year <= ANO_MAX:
+            raise OsErro(f"O {rotulo} do agendamento precisa estar entre os anos {ANO_MIN} e {ANO_MAX}.")
     if inicio and not fim and tipo_id:                        # a duração padrão do tipo sugere o fim
         tipo = env["svc.tipo"].browse([tipo_id])
         if tipo and tipo.duracao_min:

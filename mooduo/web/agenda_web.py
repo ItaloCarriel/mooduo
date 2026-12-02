@@ -29,10 +29,13 @@ def _web():
 
 
 def _data(v: str | None, padrao: dt.date) -> dt.date:
+    """Dia pedido na URL. Fora de 2000–2100 (ou ilegível) volta ao padrão: ``?dia=9999-12-31`` estourava a conta do
+    dia seguinte e dava erro 500."""
     try:
-        return dt.date.fromisoformat(v) if v else padrao
+        dia = dt.date.fromisoformat(v) if v else padrao
     except ValueError:
         return padrao
+    return dia if AG.ANO_MIN <= dia.year <= AG.ANO_MAX else padrao
 
 
 def _faixas(itens: list[dict]) -> None:

@@ -778,20 +778,38 @@ def _totais(rec) -> dict:
     }
 
 
-def _credito(rec, campo: str):
+def _credito_do_cliente(rec) -> dict | None:
+    """Limite, crédito restante e situação do cliente da OS, lidos uma vez só por cliente.
+
+    Os três campos de crédito são calculados para cada OS da lista; sem guardar, cada OS abria o cadastro do cliente
+    três vezes (e o cadastro calcula as duplicatas em aberto), o que deixava a lista de atendimentos com segundos de
+    espera. A memória vive no ``env`` da requisição: um ``env`` novo (outra tela) lê de novo.
+    """
     if not rec.parceiro_id:
+        return None
+    memoria = getattr(rec.env, "_svc_credito_cliente", None)
+    if memoria is None:
+        memoria = {}
+        rec.env._svc_credito_cliente = memoria
+    chave = rec.parceiro_id
+    if chave not in memoria:
+        pessoa = rec.env["core.parceiro"].browse([rec.parceiro_id])
+        memoria[chave] = ({"limite_credito": getattr(pessoa, "limite_credito", None),
+                           "credito_restante": getattr(pessoa, "credito_restante", None),
+                           "situacao_credito": getattr(pessoa, "situacao_credito", None)} if pessoa else None)
+    return memoria[chave]
+
+
+def _credito(rec, campo: str):
+    dados = _credito_do_cliente(rec)
+    if not dados:
         return Decimal("0.00")
-    pessoa = rec.env["core.parceiro"].browse([rec.parceiro_id])
-    if not pessoa:
-        return Decimal("0.00")
-    return _dinheiro(getattr(pessoa, campo, None))
+    return _dinheiro(dados.get(campo))
 
 
 def _situacao_credito(rec) -> str:
-    if not rec.parceiro_id:
-        return ""
-    pessoa = rec.env["core.parceiro"].browse([rec.parceiro_id])
-    return (getattr(pessoa, "situacao_credito", None) or "") if pessoa else ""
+    dados = _credito_do_cliente(rec)
+    return (dados.get("situacao_credito") or "") if dados else ""
 
 
 def marcar_movimento(env, ordem_id) -> None:

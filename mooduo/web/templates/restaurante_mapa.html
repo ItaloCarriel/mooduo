@@ -27,77 +27,97 @@
   <rect class="tampo" x="14" y="28" width="48" height="46" rx="9"/>
 </svg>
 {%- endmacro %}
-<link rel="stylesheet" href="/static/restaurante.css?v=31">
+<link rel="stylesheet" href="/static/restaurante.css?v=32">
+{% macro icone_mover() -%}
+<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M7 7h11l-3-3M17 17H6l3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+{%- endmacro %}
 <div class="o-control-panel">
   <div class="o-cp-left">
     {{ ui.breadcrumbs([('Comandas', '/restaurante'), ('Salão', None)]) }}
   </div>
   <div class="o-cp-right">
     <a class="o-btn o-btn-primary" href="/restaurante/new">Nova comanda</a>
+    <a class="o-btn o-btn-secondary" href="/restaurante/caixa">Caixa</a>
+    <a class="o-btn o-btn-secondary" href="/restaurante/kds">Tela da cozinha</a>
     <button type="button" class="o-btn o-btn-secondary" data-dialog-open="dlg-gerar-mesas">Gerar mesas</button>
     <a class="o-btn o-btn-secondary" href="/restaurante/qr-das-mesas">QR das mesas</a>
-    <a class="o-btn o-btn-secondary" href="/restaurante/kds">Tela da cozinha</a>
   </div>
 </div>
 <div class="o-content rest-pagina salao-pdv" id="salao-pdv">
   <div class="salao-principal">
   {% if mesas or soltas %}
-  <p class="mapa-legenda"><span class="mapa-ponto mapa-ponto-livre"></span> Livre <span class="mapa-ponto mapa-ponto-ocupada"></span> Ocupada, com a comanda aberta <span class="mapa-ponto mapa-ponto-conta"></span> Pediu a conta</p>
   <div class="salao-mapa" id="salao-mapa">
-    <section class="salao-soltas" data-secao="comandas" aria-label="Comandas de balcão e delivery">
+    {# resumo do salão que também filtra: a legenda vira os filtros, com as contagens #}
+    <div class="salao-filtros" role="toolbar" aria-label="Filtrar o salão">
+      <button type="button" class="salao-filtro" data-filtro="todas" aria-pressed="true">Todas <b>{{ contagem.todas }}</b></button>
+      <button type="button" class="salao-filtro" data-filtro="livre" aria-pressed="false"><span class="mapa-ponto mapa-ponto-livre"></span>Livres <b>{{ contagem.livre }}</b></button>
+      <button type="button" class="salao-filtro" data-filtro="ocupada" aria-pressed="false"><span class="mapa-ponto mapa-ponto-ocupada"></span>Ocupadas <b>{{ contagem.ocupada }}</b></button>
+      <button type="button" class="salao-filtro" data-filtro="conta" aria-pressed="false"><span class="mapa-ponto mapa-ponto-conta"></span>Pediu a conta <b>{{ contagem.conta }}</b></button>
+      {% if contagem.chamado %}<button type="button" class="salao-filtro salao-filtro-chamado" data-filtro="chamado" aria-pressed="false">Chamados <b>{{ contagem.chamado }}</b></button>{% endif %}
+      <span class="salao-aberto-total" title="Soma do que falta receber nas comandas abertas">Em aberto <b>{{ em_aberto|brl }}</b></span>
+    </div>
+    <section class="salao-soltas{{ ' is-vazia' if not soltas }}" data-secao="comandas" aria-label="Comandas de balcão e delivery">
       <h2 class="mapa-area-titulo">Balcão e delivery <small>{{ plural(soltas|length, 'comanda aberta', 'comandas abertas') }}</small></h2>
       {% if soltas %}
       <div class="salao-soltas-grade">
       {% for f in soltas %}
-      <div class="mapa-mesa mapa-ocupada salao-solta">
+      <div class="sm-card sm-ocupada" data-estado="ocupada">
         <button type="button" class="salao-card" data-comanda="{{ f.id }}" aria-label="{{ f.onde }}, comanda {{ f.nome }}, {{ f.total|brl }}">
+          <span class="sm-topo"><strong>{{ 'Balcão' if f.tipo == 'retirada' else 'Delivery' }}</strong><span class="sm-chip">Em andamento</span></span>
           {{ sacola_svg() }}
-          <strong>{{ 'Balcão' if f.tipo == 'retirada' else 'Delivery' }}</strong>
-          <span class="salao-status">{{ f.cliente or 'Em andamento' }}</span>
-          <span class="mapa-total">{{ f.total|brl }}</span>
-          <span class="mapa-comanda">{{ f.nome }} · {{ duracao(f.minutos) }}</span>
-          <span class="salao-n-itens">{{ plural(f.itens, 'item', 'itens') }}</span>
+          <span class="sm-total">{{ f.total|brl }}</span>
+          <span class="sm-meta">{{ f.cliente or f.nome }}</span>
+          <span class="sm-meta">{{ f.nome }} · {{ plural(f.itens, 'item', 'itens') }} · {{ duracao(f.minutos) }}</span>
         </button>
       </div>
       {% endfor %}
       </div>
       {% else %}
-      <div class="o-nocontent salao-soltas-vazio"><p class="o-nocontent-title">Nenhuma comanda de balcão ou delivery aberta.</p></div>
+      <p class="salao-soltas-vazio">Nenhuma comanda de balcão ou delivery aberta. <a href="/restaurante/new">Abrir uma</a></p>
       {% endif %}
     </section>
     <div class="mapa-areas" id="mapa-grade" data-secao="mesas">
     {% for a in areas %}
     <section class="mapa-area">
       {% if a.nome %}<h2 class="mapa-area-titulo">{{ a.nome }} <small>{{ plural(a.mesas|length, 'mesa', 'mesas') }}</small></h2>{% endif %}
-      <div class="mapa-grade">
+      <div class="mapa-grade sm-grade">
       {% for m in a.mesas %}
-      <div class="mapa-mesa {{ 'mapa-ocupada' if m.comanda_id else 'mapa-livre' }}{{ ' mapa-conta' if m.chamado == 'conta' }}"
+      <div class="sm-card sm-{{ m.estado }}{{ ' sm-chamando' if m.chamado and not m.chamado_antigo }}"
+           data-estado="{{ m.estado }}"{% if m.chamado %} data-chamado="1"{% endif %}
            style="grid-column: {{ m.coluna }}; grid-row: {{ m.linha }};">
         <button type="button" class="salao-card" data-mesa="{{ m.id }}"{% if m.comanda_id %} data-comanda="{{ m.comanda_id }}"{% endif %}
                 data-abrir="/restaurante/mapa/mesa/{{ m.id }}/abrir"
-                aria-label="{{ m.nome }}, {{ 'ocupada, comanda ' ~ m.comanda if m.comanda_id else 'livre' }}">
+                aria-label="{{ m.nome }}, {{ 'ocupada, comanda ' ~ m.comanda ~ ', ' ~ (m.total|brl) if m.comanda_id else 'livre' }}">
+          <span class="sm-topo"><strong>{{ m.nome }}</strong>
+            {% if m.estado == 'conta' %}<span class="sm-chip">Pediu a conta</span>
+            {% elif m.comanda_id %}<span class="sm-chip">Em andamento</span>
+            {% else %}<span class="sm-chip">Livre</span>{% endif %}</span>
           {{ mesa_svg(m.lugares) }}
-          <strong>{{ m.nome }}</strong>
           {% if m.comanda_id %}
-          <span class="salao-status">Em andamento</span>
-          <span class="mapa-total">{{ m.total|brl }}</span>
-          <span class="mapa-comanda">{{ m.comanda }} · {{ duracao(m.minutos) }}</span>
-          <span class="salao-n-itens">{{ plural(m.itens, 'item', 'itens') }}</span>
+          <span class="sm-total">{{ m.total|brl }}</span>
+          {% if m.pago and m.pago > 0 %}<span class="sm-meta sm-falta">Falta {{ m.restante|brl }}</span>{% endif %}
+          <span class="sm-meta">{{ m.comanda }} · {{ plural(m.itens, 'item', 'itens') }} · {{ duracao(m.minutos) }}</span>
           {% else %}
-          <span class="mapa-estado">Livre</span>
-          <span class="mapa-lugares">{{ m.lugares }} lugares</span>
+          <span class="sm-meta">{{ m.lugares }} lugares</span>
           {% endif %}
-          {% if m.chamado %}<span class="o-badge o-badge-warn mapa-chama">{{ 'Pediu a conta' if m.chamado == 'conta' else 'Chamando' }} · {{ duracao(m.chamado_min) }}</span>{% endif %}
-          {% if m.esperando %}<span class="o-badge o-badge-warn">{{ plural(m.esperando, 'pedido', 'pedidos') }} do cliente</span>{% endif %}
+          {% if m.esperando %}<span class="sm-aviso">{{ plural(m.esperando, 'pedido', 'pedidos') }} do cliente</span>{% endif %}
         </button>
-        <a class="mapa-mover" href="/restaurante/mapa/mesa/{{ m.id }}/mover" aria-label="Mover {{ m.nome }}" title="Mover, juntar ou trocar de mesa">Mover</a>
-        {% if m.chamado %}<form method="post" action="/restaurante/mapa/mesa/{{ m.id }}/atendido"><button type="submit" class="o-btn o-btn-primary mapa-atendido">Atendido</button></form>{% endif %}
+        <a class="sm-mover" href="/restaurante/mapa/mesa/{{ m.id }}/mover" aria-label="Mover, juntar ou trocar {{ m.nome }}" title="Mover, juntar ou trocar de mesa">{{ icone_mover() }}</a>
+        {% if m.chamado %}
+        <form class="sm-chamado{{ ' is-antigo' if m.chamado_antigo }}" method="post" action="/restaurante/mapa/mesa/{{ m.id }}/atendido" data-atender>
+          {{ csrf_campo() }}
+          <span class="sm-chamado-txt mapa-chama">{{ 'Pediu a conta' if m.chamado == 'conta' else 'Chamando' }} · {{ duracao(m.chamado_min) }}</span>
+          <button type="submit" class="sm-atendido" aria-label="Marcar o chamado da {{ m.nome }} como atendido">Atendido</button>
+        </form>
+        {% endif %}
       </div>
       {% endfor %}
       </div>
     </section>
     {% endfor %}
     </div>
+    <div class="o-nocontent salao-filtro-vazio" hidden><p class="o-nocontent-title">Nada neste filtro agora.</p>
+      <button type="button" class="o-btn o-btn-secondary" data-filtro="todas">Ver todas</button></div>
   </div>
   {% else %}
   <div class="o-nocontent">{{ ui.app_icon('restaurante', 64) }}
@@ -118,8 +138,11 @@
   <aside class="salao-painel" id="salao-painel" aria-label="Mesa ou comanda escolhida" aria-live="polite">
     <button type="button" class="salao-x salao-gaveta-x" data-gaveta-fechar aria-label="Fechar o painel">&times;</button>
     <div id="salao-painel-corpo">
-      <div class="salao-vazio"><p class="o-nocontent-title">Escolha uma mesa ou comanda</p>
-        <p class="o-muted">Os produtos, o total e o fechamento da conta aparecem aqui.</p></div>
+      <div class="salao-vazio">
+        <svg class="salao-vazio-ico" viewBox="0 0 48 48" aria-hidden="true"><rect x="8" y="14" width="32" height="20" rx="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 9h16M16 39h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <p class="o-nocontent-title">Escolha uma mesa ou comanda</p>
+        <p class="o-muted">Os produtos, o total e o fechamento da conta aparecem aqui.</p>
+        <p class="o-muted salao-vazio-dica">Teclado: setas andam entre as mesas, <kbd>Enter</kbd> abre, <kbd>F</kbd> fecha a conta.</p></div>
     </div>
   </aside>
 </div>
@@ -156,5 +179,5 @@
   })();
 </script>
 <script src="/static/restaurante_atalhos.js?v=21" defer></script>
-<script src="/static/restaurante_mapa.js?v=23" defer></script>
+<script src="/static/restaurante_mapa.js?v=24" defer></script>
 {% endblock %}

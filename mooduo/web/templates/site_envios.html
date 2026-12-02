@@ -16,7 +16,7 @@
       <td>{{ e.nome }}</td>
       <td>{% if e.parceiro_id %}<a href="/clientes/{{ e.parceiro_id }}">{{ clientes.get(e.parceiro_id, 'Ver cliente') }}</a>{% else %}—{% endif %}</td>
       <td>{{ e.email or '—' }}</td>
-      <td>{{ e.mensagem }}</td>
+      <td style="white-space:pre-line">{{ e.mensagem }}</td>
     </tr>
     {% endfor %}
     </tbody>

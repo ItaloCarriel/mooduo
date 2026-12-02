@@ -50,7 +50,7 @@
       <div class="o-inner-group o-span">
         <div class="o-field">
           <label class="o-label" for="f-motivo">Motivo da devolução</label>
-          <div class="o-field-widget"><textarea class="o-input" id="f-motivo" name="motivo" rows="3" maxlength="255" required placeholder="Ex.: produto com defeito, item errado, cliente desistiu"></textarea></div>
+          <div class="o-field-widget"><textarea class="o-input" id="f-motivo" name="motivo" rows="3" maxlength="255" required placeholder="{% if cfg.app == 'vendas' %}Ex.: produto com defeito, item errado, cliente desistiu{% else %}Ex.: produto com defeito, item errado, veio a mais do que o pedido{% endif %}"></textarea></div>
         </div>
         <div class="o-field">
           <span class="o-label">Nota fiscal de devolução</span>

@@ -50,3 +50,14 @@ body.cl-pagina :focus-visible { outline: 3px solid var(--cl-acento); outline-off
 .cl-logo h2 { font-size: clamp(2rem, 6vw, 3.4rem); }
 .cl-descanso-dica { margin: 0; font-size: 15px; color: #bdb7ac; }
 .cl-descanso-ok { min-width: 220px; }
+
+/* Topo do cardápio: botões de modo claro/escuro e de acessibilidade, à direita */
+body.cl-pagina .cl-topo { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+body.cl-pagina .cl-acoes { display: flex; gap: 8px; flex-shrink: 0; }
+body.cl-pagina .cl-icone { width: 44px; height: 44px; display: inline-grid; place-items: center; padding: 0; border-radius: 12px;
+  border: 1px solid var(--cl-borda); background: var(--cl-superficie); color: var(--cl-texto); cursor: pointer; box-shadow: var(--cl-sombra); }
+body.cl-pagina .cl-icone:hover { border-color: var(--cl-borda-forte); }
+body.cl-pagina .cl-icone svg { width: 22px; height: 22px; }
+body.cl-pagina .cl-tema-sol { display: none; }
+body.cl-pagina #cl-tema[data-modo="escuro"] .cl-tema-sol { display: block; }
+body.cl-pagina #cl-tema[data-modo="escuro"] .cl-tema-lua { display: none; }

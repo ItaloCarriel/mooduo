@@ -173,6 +173,25 @@ def test_telas_do_restaurante_abrem():
         assert "Comandas" in c.get("/restaurante").text
 
 
+def test_todos_os_links_do_menu_do_restaurante_abrem():
+    """Cada endereço do menu do Restaurante tem rota (log 482: /restaurante/promocoes estava no menu e no CONFIG
+    das telas genéricas, mas sem rota registrada, e o clique dava 404)."""
+    from fastapi.testclient import TestClient
+
+    from mooduo.seed import ADMIN_PASSWORD
+    from mooduo.web.app import APPS, app
+
+    menu = next(a for a in APPS if a["key"] == "restaurante")["menus"]
+    rotas = [href for _nome, alvo in menu for href in ([alvo] if isinstance(alvo, str) else [h for _n, h in alvo])]
+    assert "/restaurante/promocoes" in rotas
+    with TestClient(app) as c:
+        assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
+        for rota in rotas:
+            assert c.get(rota).status_code == 200, rota
+        assert c.get("/restaurante/promocoes/novo").status_code == 200
+        assert "Promoções da tela de descanso" in c.get("/restaurante/promocoes").text
+
+
 # ---------------------------------------------------------------- incremento 2: KDS
 def _fila_pronta(env, nome="Mesa K"):
     pizza = env["rest.item"].create({"nome": "Pizza K", "preco": "50"})

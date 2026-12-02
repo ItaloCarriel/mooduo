@@ -1706,7 +1706,8 @@ CONFIG.update({
     "rest.mesa": _rest("/restaurante/mesas", "Mesas", "mesa", "mesas", "Nova mesa", female=True, active_field="ativo",
                        empty_text="Cadastre as mesas do salão. Cada mesa aberta tem uma comanda."),
 })
-for _m in ("rest.comanda", "rest.item", "rest.categoria", "rest.grupo_mod", "rest.area", "rest.mesa", "acesso.grupo",
+for _m in ("rest.comanda", "rest.item", "rest.promocao", "rest.categoria", "rest.grupo_mod", "rest.area", "rest.mesa",
+           "acesso.grupo",
            "petshop.pacote", "petshop.pacote_venda"):
     _routes(_m, CONFIG[_m]["base"])
 

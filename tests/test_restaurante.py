@@ -503,7 +503,7 @@ def test_faturar_comanda_so_fechada_e_idempotente(make_env, monkeypatch):
         R.fechar_comanda(env, comanda.id)
         mov = FT.faturar_comanda(env, comanda.id)
         assert mov.tipo == "venda" and mov.valor_total == D("80.00")          # os itens; a taxa fica de fora
-        assert mov.narracao and "Taxa de serviço de R$ 8.00" in mov.narracao
+        assert mov.narracao and "Taxa de serviço de R$ 8,00" in mov.narracao
         assert env["core.parceiro"].browse([mov.parceiro_id]).nome == "Consumidor final"
         linhas = list(env["fin.movimento_linha"].search(Filter.eq("movimento_id", mov.id)))
         assert [ln.produto_id for ln in linhas if ln.tipo_linha == "produto"] == [prod.id]
@@ -1176,7 +1176,7 @@ def test_fluxo_completo_varias_mesas_lancar_cozinha_pagar_fechar_e_faturar(make_
         f1, f2, f3 = (FT.faturar_comanda(env, c.id) for c in (c1, c2, c3))
         assert [f.valor_total for f in (f1, f2, f3)] == [D("100.00"), D("50.00"), D("30.00")]
         assert len({f1.id, f2.id, f3.id}) == 3 and all(f.tipo == "venda" for f in (f1, f2, f3))
-        assert "Taxa de serviço de R$ 10.00" in f1.narracao and "Taxa" not in (f2.narracao or "")
+        assert "Taxa de serviço de R$ 10,00" in f1.narracao and "Taxa" not in (f2.narracao or "")
         linhas1 = list(env["fin.movimento_linha"].search(Filter.eq("movimento_id", f1.id), order="sequencia"))
         assert [(ln.produto_id, ln.quantidade) for ln in linhas1 if ln.tipo_linha == "produto"] == [
             (prod_a.id, D("2")), (prod_b.id, D("2"))]

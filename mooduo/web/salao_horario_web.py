@@ -103,6 +103,9 @@ def mensagens_do_horario_pagina(request: Request, rid: uuid.UUID):
             from ..addons.mooduo_service.envio import canais_ligados
 
             ligados = canais_ligados(env)
+            from ..addons.mooduo_service.envio import base_publica
+
+            base = base_publica(env, base)      # o link da cliente nunca sai com localhost quando há endereço público
             itens = [{"id": n.id, "canal": n.canal, "destino": n.destino or "", "assunto": n.assunto or "",
                       "texto": MS.texto_final(n, base), "estado": n.estado, "quando": n.criada_em,
                       "enviada": n.enviada_em, "url": MS.url_de_envio(n, base), "erro": n.erro,

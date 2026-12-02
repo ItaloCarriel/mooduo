@@ -372,7 +372,9 @@ def os_aprovacao(request: Request, rid: uuid.UUID):
 
     def pedir(env, ordem):
         ap = pedir_aprovacao(env, ordem)
-        caixa["link"] = f"{str(request.base_url).rstrip('/')}/aprovar/{ap.company_id}/{ap.token}"
+        from ..addons.mooduo_service.envio import base_publica
+
+        caixa["link"] = f"{base_publica(env, str(request.base_url)).rstrip('/')}/aprovar/{ap.company_id}/{ap.token}"
         return env["svc.ordem"].browse([ordem.id])
 
     return _acao(request, rid, pedir, lambda: f"Link de aprovação para enviar ao cliente: {caixa['link']}")

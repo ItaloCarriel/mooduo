@@ -190,7 +190,9 @@ def mesa_por_codigo(env, codigo: str):
 
 
 def url_da_mesa(env, mesa, base: str = "") -> str:
-    raiz = (_cfg(env, "url_publica") or base or "").strip().rstrip("/")
+    from ..mooduo_settings.models import endereco_publico
+
+    raiz = endereco_publico(env, "restaurante.url_publica", base=base)[0]
     return f"{raiz}/m/{env.company_id}/{mesa.token}"
 
 

@@ -47,7 +47,7 @@ class _Manter:
 
 MANTER = _Manter()
 SCOPES = {"global", "company"}
-_CHAVES_URL = {"email.url_publica", "restaurante.url_publica", "servicos.url_publica", "sync.cloud_url", "servicos.wa_url"}
+_CHAVES_URL = {"geral.url_publica", "email.url_publica", "restaurante.url_publica", "servicos.url_publica", "sync.cloud_url", "servicos.wa_url"}
 _CHAVES_EMAIL = {"restaurante.pix_email", "restaurante.dmuch_usuario"}
 MAX_PER_GROUP = 5  # regra de usabilidade: no máximo 5 campos por bloco visível
 
@@ -356,6 +356,38 @@ def get_values(env, keys: list[str]) -> dict[str, Any]:
 
 def get_value(env, key: str) -> Any:
     return get_values(env, [key])[key]
+
+
+def endereco_publico(env, *chaves: str, base: str = "") -> tuple[str, bool]:
+    """Endereço base dos links que vão para fora (cliente, tutor, mesa, e-mail): ``(endereço, é_o_configurado)``.
+
+    Ordem: as chaves específicas do módulo (ex.: ``servicos.url_publica``), depois **Configurações › Geral › Endereço
+    público do sistema** (``geral.url_publica``), depois a variável de ambiente ``MOODUO_URL_PUBLICA`` e, por último,
+    ``base`` (o endereço em que a tela foi aberta, ex.: ``request.base_url``). Só os três primeiros servem para quem
+    está fora da loja: o último pode ser ``localhost`` quando a recepção usa o sistema no próprio PC.
+    Sem ``https://`` na frente, entra ``https://``. Nunca termina em ``/``.
+    """
+    import os
+
+    candidatos = [*chaves, "geral.url_publica"]
+    for chave in candidatos:
+        try:
+            v = get_value(env, chave)
+        except Exception:  # noqa: BLE001 — chave de módulo que não está instalado
+            v = None
+        if v and str(v).strip():
+            return _com_esquema(str(v)), True
+    v = os.getenv("MOODUO_URL_PUBLICA")
+    if v and v.strip():
+        return _com_esquema(v), True
+    return (base or "").strip().rstrip("/"), False
+
+
+def _com_esquema(valor: str) -> str:
+    v = valor.strip()
+    if "://" not in v:
+        v = "https://" + v
+    return v.rstrip("/")
 
 
 def set_values(env, values: dict[str, Any]) -> list[str]:

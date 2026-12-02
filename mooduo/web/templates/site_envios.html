@@ -12,7 +12,7 @@
     <tbody>
     {% for e in envios %}
     <tr>
-      <td>{{ e.criado_em }}</td>
+      <td data-label="Quando">{{ e.criado_em|dt }}</td>
       <td>{{ e.nome }}</td>
       <td>{% if e.parceiro_id %}<a href="/clientes/{{ e.parceiro_id }}">{{ clientes.get(e.parceiro_id, 'Ver cliente') }}</a>{% else %}—{% endif %}</td>
       <td>{{ e.email or '—' }}</td>

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% import "_vazio.html" as vz %}
-{% block title %}Mapa do salão{% endblock %}
+{% block title %}Salão{% endblock %}
 {% block content %}
 {# Mesa vista de cima, em traço fino: o formato muda com o número de lugares (redonda, quadrada ou comprida). #}
 {% macro mesa_svg(lugares) -%}
@@ -20,43 +20,84 @@
 </svg>
 {% endif %}
 {%- endmacro %}
-<link rel="stylesheet" href="/static/restaurante.css?v=28">
+{# Comanda sem mesa (balcão ou delivery): sacola vista de frente, no mesmo traço. #}
+{% macro sacola_svg() -%}
+<svg class="mapa-svg salao-sacola" viewBox="0 0 76 84" aria-hidden="true" focusable="false">
+  <path class="cadeira" d="M27 30 v-6 a11 11 0 0 1 22 0 v6" fill="none"/>
+  <rect class="tampo" x="14" y="28" width="48" height="46" rx="9"/>
+</svg>
+{%- endmacro %}
+<link rel="stylesheet" href="/static/restaurante.css?v=29">
 <div class="o-control-panel">
   <div class="o-cp-left">
-    {{ ui.breadcrumbs([('Comandas', '/restaurante'), ('Mapa do salão', None)]) }}
+    {{ ui.breadcrumbs([('Comandas', '/restaurante'), ('Salão', None)]) }}
   </div>
   <div class="o-cp-right">
-    <button type="button" class="o-btn o-btn-primary" data-dialog-open="dlg-gerar-mesas">Gerar mesas</button>
+    <a class="o-btn o-btn-primary" href="/restaurante/new">Nova comanda</a>
+    <button type="button" class="o-btn o-btn-secondary" data-dialog-open="dlg-gerar-mesas">Gerar mesas</button>
     <a class="o-btn o-btn-secondary" href="/restaurante/qr-das-mesas">QR das mesas</a>
     <a class="o-btn o-btn-secondary" href="/restaurante/kds">Tela da cozinha</a>
   </div>
 </div>
-<div class="o-content rest-pagina">
-  {% if mesas %}
-  <p class="mapa-legenda"><span class="mapa-ponto mapa-ponto-livre"></span> Livre <span class="mapa-ponto mapa-ponto-ocupada"></span> Ocupada, com a comanda aberta</p>
-  <div class="mapa-areas" id="mapa-grade">
-  {% for a in areas %}
-  <section class="mapa-area">
-    {% if a.nome %}<h2 class="mapa-area-titulo">{{ a.nome }} <small>{{ plural(a.mesas|length, 'mesa', 'mesas') }}</small></h2>{% endif %}
-    <div class="mapa-grade">
-    {% for m in a.mesas %}
-    <form class="mapa-mesa {{ 'mapa-ocupada' if m.comanda_id else 'mapa-livre' }}" method="post"
-          action="/restaurante/mapa/mesa/{{ m.id }}/abrir" style="grid-column: {{ m.coluna }}; grid-row: {{ m.linha }};">
-      <button type="submit" aria-label="{{ m.nome }}, {{ 'ocupada, comanda ' ~ m.comanda if m.comanda_id else 'livre' }}">
-        {{ mesa_svg(m.lugares) }}
-        <strong>{{ m.nome }}</strong>
-        <span class="mapa-lugares">{{ m.lugares }} lugares</span>
-        {% if m.comanda_id %}<span class="mapa-total">{{ m.total|brl }}</span><span class="mapa-comanda">{{ m.comanda }}</span>{% else %}<span class="mapa-estado">Livre</span>{% endif %}
-        {% if m.chamado %}<span class="o-badge o-badge-warn mapa-chama">{{ 'Pediu a conta' if m.chamado == 'conta' else 'Chamando' }} · {{ duracao(m.chamado_min) }}</span>{% endif %}
-        {% if m.esperando %}<span class="o-badge o-badge-warn">{{ plural(m.esperando, 'pedido', 'pedidos') }} do cliente</span>{% endif %}
-      </button>
-      <a class="mapa-mover" href="/restaurante/mapa/mesa/{{ m.id }}/mover" aria-label="Mover {{ m.nome }}" title="Mover, juntar ou trocar de mesa">Mover</a>
-      {% if m.chamado %}<button type="submit" class="o-btn o-btn-primary mapa-atendido" formaction="/restaurante/mapa/mesa/{{ m.id }}/atendido">Atendido</button>{% endif %}
-    </form>
+<div class="o-content rest-pagina salao-pdv" id="salao-pdv">
+  <div class="salao-principal">
+  {% if mesas or soltas %}
+  <p class="mapa-legenda"><span class="mapa-ponto mapa-ponto-livre"></span> Livre <span class="mapa-ponto mapa-ponto-ocupada"></span> Ocupada, com a comanda aberta <span class="mapa-ponto mapa-ponto-conta"></span> Pediu a conta</p>
+  <div class="salao-mapa" id="salao-mapa">
+    <section class="salao-soltas" data-secao="comandas" aria-label="Comandas de balcão e delivery">
+      <h2 class="mapa-area-titulo">Balcão e delivery <small>{{ plural(soltas|length, 'comanda aberta', 'comandas abertas') }}</small></h2>
+      {% if soltas %}
+      <div class="salao-soltas-grade">
+      {% for f in soltas %}
+      <div class="mapa-mesa mapa-ocupada salao-solta">
+        <button type="button" class="salao-card" data-comanda="{{ f.id }}" aria-label="{{ f.onde }}, comanda {{ f.nome }}, {{ f.total|brl }}">
+          {{ sacola_svg() }}
+          <strong>{{ 'Balcão' if f.tipo == 'retirada' else 'Delivery' }}</strong>
+          <span class="salao-status">{{ f.cliente or 'Em andamento' }}</span>
+          <span class="mapa-total">{{ f.total|brl }}</span>
+          <span class="mapa-comanda">{{ f.nome }} · {{ duracao(f.minutos) }}</span>
+          <span class="salao-n-itens">{{ plural(f.itens, 'item', 'itens') }}</span>
+        </button>
+      </div>
+      {% endfor %}
+      </div>
+      {% else %}
+      <p class="o-muted salao-soltas-vazio">Nenhuma comanda de balcão ou delivery aberta.</p>
+      {% endif %}
+    </section>
+    <div class="mapa-areas" id="mapa-grade" data-secao="mesas">
+    {% for a in areas %}
+    <section class="mapa-area">
+      {% if a.nome %}<h2 class="mapa-area-titulo">{{ a.nome }} <small>{{ plural(a.mesas|length, 'mesa', 'mesas') }}</small></h2>{% endif %}
+      <div class="mapa-grade">
+      {% for m in a.mesas %}
+      <div class="mapa-mesa {{ 'mapa-ocupada' if m.comanda_id else 'mapa-livre' }}{{ ' mapa-conta' if m.chamado == 'conta' }}"
+           style="grid-column: {{ m.coluna }}; grid-row: {{ m.linha }};">
+        <button type="button" class="salao-card" data-mesa="{{ m.id }}"{% if m.comanda_id %} data-comanda="{{ m.comanda_id }}"{% endif %}
+                data-abrir="/restaurante/mapa/mesa/{{ m.id }}/abrir"
+                aria-label="{{ m.nome }}, {{ 'ocupada, comanda ' ~ m.comanda if m.comanda_id else 'livre' }}">
+          {{ mesa_svg(m.lugares) }}
+          <strong>{{ m.nome }}</strong>
+          {% if m.comanda_id %}
+          <span class="salao-status">Em andamento</span>
+          <span class="mapa-total">{{ m.total|brl }}</span>
+          <span class="mapa-comanda">{{ m.comanda }} · {{ duracao(m.minutos) }}</span>
+          <span class="salao-n-itens">{{ plural(m.itens, 'item', 'itens') }}</span>
+          {% else %}
+          <span class="mapa-estado">Livre</span>
+          <span class="mapa-lugares">{{ m.lugares }} lugares</span>
+          {% endif %}
+          {% if m.chamado %}<span class="o-badge o-badge-warn mapa-chama">{{ 'Pediu a conta' if m.chamado == 'conta' else 'Chamando' }} · {{ duracao(m.chamado_min) }}</span>{% endif %}
+          {% if m.esperando %}<span class="o-badge o-badge-warn">{{ plural(m.esperando, 'pedido', 'pedidos') }} do cliente</span>{% endif %}
+        </button>
+        <a class="mapa-mover" href="/restaurante/mapa/mesa/{{ m.id }}/mover" aria-label="Mover {{ m.nome }}" title="Mover, juntar ou trocar de mesa">Mover</a>
+        {% if m.chamado %}<form method="post" action="/restaurante/mapa/mesa/{{ m.id }}/atendido"><button type="submit" class="o-btn o-btn-primary mapa-atendido">Atendido</button></form>{% endif %}
+      </div>
+      {% endfor %}
+      </div>
+    </section>
     {% endfor %}
     </div>
-  </section>
-  {% endfor %}
   </div>
   {% else %}
   <div class="o-nocontent">{{ ui.app_icon('restaurante', 64) }}
@@ -65,7 +106,26 @@
     <button type="button" class="o-btn o-btn-primary o-btn-lg" data-dialog-open="dlg-gerar-mesas">Gerar mesas</button>
   </div>
   {% endif %}
+  <div class="salao-rodape" role="toolbar" aria-label="Exibição do salão">
+    <label class="o-switch"><input type="checkbox" id="salao-ver-comandas" checked><span class="o-switch-ui"></span>Exibir comandas</label>
+    <label class="o-switch"><input type="checkbox" id="salao-ver-mesas" checked><span class="o-switch-ui"></span>Exibir mesas</label>
+    <span class="salao-rodape-espaco"></span>
+    {% if dividir_ligado %}<button type="button" class="o-btn o-btn-secondary" id="salao-dividir" disabled title="Escolha uma mesa ocupada ou uma comanda">Dividir conta</button>{% endif %}
+    <button type="button" class="o-btn o-btn-secondary" id="salao-tela-cheia">Tela cheia</button>
+  </div>
+  </div>
+  <div class="salao-veu" data-gaveta-fechar></div>
+  <aside class="salao-painel" id="salao-painel" aria-label="Mesa ou comanda escolhida" aria-live="polite">
+    <button type="button" class="salao-x salao-gaveta-x" data-gaveta-fechar aria-label="Fechar o painel">&times;</button>
+    <div id="salao-painel-corpo">
+      <div class="salao-vazio"><p class="o-nocontent-title">Escolha uma mesa ou comanda</p>
+        <p class="o-muted">Os produtos, o total e o fechamento da conta aparecem aqui.</p></div>
+    </div>
+  </aside>
 </div>
+<dialog class="o-modal salao-modal" id="salao-modal" aria-labelledby="salao-modal-titulo">
+  <div id="salao-modal-corpo"></div>
+</dialog>
 <dialog class="o-modal o-dialog" id="dlg-gerar-mesas" aria-labelledby="dlg-gerar-titulo">
   <form method="post" action="/restaurante/mapa/gerar" class="mapa-gerar">
     <header><h2 id="dlg-gerar-titulo">Gerar mesas</h2></header>
@@ -96,5 +156,5 @@
   })();
 </script>
 <script src="/static/restaurante_atalhos.js?v=21" defer></script>
-<script src="/static/restaurante_mapa.js?v=21" defer></script>
+<script src="/static/restaurante_mapa.js?v=22" defer></script>
 {% endblock %}

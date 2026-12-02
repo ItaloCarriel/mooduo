@@ -172,7 +172,7 @@ def test_desconto_ou_isencao_de_juros_e_multa_pede_permissao(make_env, monkeypat
         monkeypatch.setattr(C, "pode_dispensar_encargos", lambda env: True)
         r = C.receber_titulo(env, s.id, parcela.id, din.id, juros="0", multa="1.00")      # isenta juros, meia multa
         assert (r.valor, r.juros, r.multa, r.desconto_encargos) == (D("101.00"), D("0.00"), D("1.00"), D("1.33"))
-        assert "dispensado R$ 1.33" in r.motivo
+        assert "dispensado R$ 1,33" in r.motivo
         assert C.relatorio(env, s.id)["totais"]["encargos_dispensados"] == D("1.33")
 
 

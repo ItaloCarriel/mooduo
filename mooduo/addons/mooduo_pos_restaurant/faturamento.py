@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 
 from mooduo.orm import Filter
+from mooduo.formato import reais
 
 from ..mooduo_fatura.servico import FaturaErro, _hoje, confirmar_venda, faturar_venda, lancar
 from .servico import RestauranteErro
@@ -58,7 +59,7 @@ def faturar_comanda(env, comanda_id):
     from .conta import conta
 
     c = conta(env, comanda.id)
-    nota = f"Comanda {comanda.nome}" + (f". Taxa de serviço de R$ {c['taxa']} cobrada à parte." if c["taxa"] > 0 else "")
+    nota = f"Comanda {comanda.nome}" + (f". Taxa de serviço de {reais(c['taxa'])} cobrada à parte." if c["taxa"] > 0 else "")
     try:
         with env.conn.transaction():          # ponto de retorno: se algo falhar, pedido e fatura pela metade não ficam
             pedido = env["venda.pedido"].create({

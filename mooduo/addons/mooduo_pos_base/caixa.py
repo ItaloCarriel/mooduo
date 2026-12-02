@@ -449,9 +449,9 @@ def receber_titulo(env, sessao_id, parcela_id, forma_id, valor=None, usuario_id=
     texto = f"Recebimento {mov.nome or ''} parcela {parcela.numero or 1}" + (
         f" — {parceiro.display_name}" if parceiro else "")
     if v_juros or v_multa:
-        texto += f" (juros R$ {v_juros}, multa R$ {v_multa})"
+        texto += f" (juros {_reais(v_juros)}, multa {_reais(v_multa)})"
     if dispensado > 0:
-        texto += f" — dispensado R$ {dispensado}"
+        texto += f" — dispensado {_reais(dispensado)}"
     total = valor + v_juros + v_multa
     rec = env["fin.movimento_caixa"].create({
         "sessao_id": sessao.id, "tipo": "recebimento", "valor": total, "forma_id": forma.id, "usuario_id": usuario_id,

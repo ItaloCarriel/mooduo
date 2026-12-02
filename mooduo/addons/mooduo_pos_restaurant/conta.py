@@ -10,6 +10,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from mooduo import clock
 from mooduo.orm import Filter
+from mooduo.formato import reais
 
 from . import gateways
 from .servico import RestauranteErro, _comanda_aberta, _d
@@ -90,7 +91,7 @@ def registrar_pagamento(env, comanda_id, forma: str, valor, *, pessoa: str = "",
     if c["total"] <= 0:
         raise RestauranteErro("A conta está zerada.")
     if valor > c["restante"]:
-        raise RestauranteErro(f"O valor passa do que falta pagar (R$ {c['restante']}).")
+        raise RestauranteErro(f"O valor passa do que falta pagar ({reais(c['restante'])}).")
     agora = clock.now()
     vals = {"comanda_id": comanda.id, "forma": forma, "valor": valor, "pessoa": pessoa or None,
             "client_request_id": client_request_id or None, "criado_em": agora}

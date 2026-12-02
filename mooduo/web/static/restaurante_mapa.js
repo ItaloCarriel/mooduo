@@ -16,6 +16,15 @@
   var sel = null, aba = "pedidos", mudouNoModal = false, gradePendente = false, tentativas = 0, wsAberto = false;
   var filtro = "todas", busca = "";
   try { filtro = sessionStorage.getItem("mooduo.salao.filtro") || "todas"; } catch (e) { /* sem armazenamento */ }
+  // Altura do salão = a janela menos o que fica acima dele (barra, caminho) e a barra de atalhos; o CSS faz a conta com estas duas medidas.
+  function medirAltura() {
+    var topo = raiz.getBoundingClientRect().top + (window.pageYOffset || 0);
+    var atalhos = document.getElementById("rest-atalhos");
+    raiz.style.setProperty("--salao-topo", Math.max(0, Math.round(topo)) + "px");
+    raiz.style.setProperty("--salao-atalhos", (atalhos && atalhos.offsetHeight ? atalhos.offsetHeight : 0) + "px");
+  }
+  medirAltura(); window.addEventListener("load", medirAltura); window.addEventListener("resize", medirAltura);
+  setTimeout(medirAltura, 300); setTimeout(medirAltura, 1200);
   var ESQUELETO = '<div class="salao-esqueleto" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><p class="sr-only">Carregando…</p>';
   var ERRO_REDE = '<div class="salao-estado salao-estado-erro" role="alert"><p class="o-nocontent-title">Sem conexão com o servidor</p>' +
     '<p>Confira a internet e tente de novo. Nada foi perdido.</p><button type="button" class="o-btn o-btn-secondary" data-painel-recarregar>Tentar de novo</button></div>';
@@ -366,7 +375,7 @@
       { tecla: "t", descricao: "Ir para a tela da cozinha", fn: function () { location.href = "/restaurante/kds"; } },
       { tecla: "Escape", descricao: "Fechar o painel ou voltar às comandas", curto: "voltar", dica: true, fn: function () {
           if (modal.open) return;
-          if (raiz.classList.contains("salao-aberto") && window.matchMedia("(max-width: 1100px)").matches) { raiz.classList.remove("salao-aberto"); return; }
+          if (raiz.classList.contains("salao-aberto") && window.matchMedia("(max-width: 900px)").matches) { raiz.classList.remove("salao-aberto"); return; }
           location.href = "/restaurante"; } },
     ]);
   }

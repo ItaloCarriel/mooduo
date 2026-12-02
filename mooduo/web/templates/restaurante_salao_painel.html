@@ -59,6 +59,14 @@
   <div class="o-nocontent salao-sem-itens"><p class="o-nocontent-title">Nenhum item lançado ainda.</p>
     {% if cm.estado == 'aberta' %}<a class="o-btn o-btn-primary" href="/restaurante/{{ cm.id }}/lancar">Lançar itens</a>{% endif %}</div>
   {% endif %}
+  {% if cm.estado == 'aberta' %}
+  <nav class="salao-links" aria-label="Mais ações da comanda">
+    <a href="/restaurante/{{ cm.id }}/lancar">Lançar itens</a>
+    {% if d.dividir_ligado %}<button type="button" class="salao-link-btn" data-salao-dividir="{{ cm.id }}">Dividir conta</button>{% endif %}
+    <a href="/restaurante/{{ cm.id }}/conferencia?auto=1" target="_blank" rel="noopener">Imprimir conferência</a>
+    {% if d.mesa %}<a href="/restaurante/mapa/mesa/{{ d.mesa.id }}/mover">Mover ou dividir itens</a>{% endif %}
+  </nav>
+  {% endif %}
   <div class="salao-painel-pe">
   <dl class="salao-totais">
     {% if d.conta.taxa > 0 %}
@@ -80,12 +88,6 @@
     <a class="o-btn {{ 'o-btn-secondary' if acao or fechar_primeiro else 'o-btn-primary' }} o-btn-lg" href="/restaurante/{{ cm.id }}">Gerenciar comanda</a>
     <button type="button" class="o-btn {{ 'o-btn-primary' if fechar_primeiro else 'o-btn-secondary' }} o-btn-lg" data-salao-fechar="{{ cm.id }}">Fechar conta <kbd>F</kbd></button>
   </div>
-  <nav class="salao-links" aria-label="Mais ações da comanda">
-    <a href="/restaurante/{{ cm.id }}/lancar">Lançar itens</a>
-    {% if d.dividir_ligado %}<button type="button" class="salao-link-btn" data-salao-dividir="{{ cm.id }}">Dividir conta</button>{% endif %}
-    <a href="/restaurante/{{ cm.id }}/conferencia?auto=1" target="_blank" rel="noopener">Imprimir conferência</a>
-    {% if d.mesa %}<a href="/restaurante/mapa/mesa/{{ d.mesa.id }}/mover">Mover ou dividir itens</a>{% endif %}
-  </nav>
   {% else %}
   {% if cm.fiscal_obs %}<p class="salao-msg salao-msg-aviso">{{ cm.fiscal_obs }}</p>{% endif %}
   <div class="salao-acoes">

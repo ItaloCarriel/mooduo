@@ -3,13 +3,14 @@
 {% block title %}Mensagens do horário{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="/static/mensagens.css">
+<link rel="stylesheet" href="/static/salao.css">
 <div class="o-control-panel">
   <div class="o-cp-left">
     {{ ui.breadcrumbs([('Agenda', '/servicos/agenda'), (ag.titulo, '/servicos/agendamentos/' ~ ag.id), ('Mensagens ao cliente', None)]) }}
   </div>
 </div>
 
-<div class="o-content">
+<div class="o-content sal-pagina">
   <p class="o-muted">Cada mensagem fica pronta para enviar: abra no WhatsApp ou no e-mail, confira e envie. Depois marque como enviada. A cliente confirma ou cancela pelo link que vai no texto.</p>
   <p>Resposta da cliente:
     {% if ag.confirmacao == 'confirmado' %}<span class="o-badge o-badge-ok">Confirmado</span>

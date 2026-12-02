@@ -9,13 +9,13 @@ import uuid
 from decimal import Decimal as D
 
 import pytest
-from fastapi.testclient import TestClient
 
 from mooduo.addons.mooduo_fatura import servico as F
 from mooduo.addons.mooduo_financeiro import lancamentos_auto as L
 from mooduo.addons.mooduo_pos_base import caixa as C
 from mooduo.orm import Filter
-from tests.test_caixa_controle import _caixa, _entrar, _forma, _lancamento, _titulo
+from tests.qa_helpers import empresa_isolada, web_qa  # noqa: F401  (fixtures)
+from tests.test_caixa_controle import _caixa, _forma, _lancamento, _titulo
 
 
 def _vencer(env, parcela, dias):
@@ -227,52 +227,44 @@ def test_botao_receber_no_caixa_na_os_e_na_os_do_pet_shop(make_env):
         assert "Receber no caixa" not in [b["label"] for b in botoes]
 
 
-def test_tela_do_atalho_da_os_sem_caixa_orienta_e_com_caixa_recebe(make_env, conn, companies):
-    from mooduo.web.app import app
+def test_tela_do_atalho_da_os_sem_caixa_orienta_e_com_caixa_recebe(web_qa):
+    # Empresa isolada (apagada no fim): antes rodava na empresa do admin com commit e deixava a OS de R$ 45 recebida
+    # hoje, o que quebrava o painel do salão e o relatório de comissão que rodam depois na mesma empresa.
+    from tests.qa_helpers import _admin, env_commit
 
-    row = conn.execute("SELECT company_id, id FROM core_user WHERE login = 'admin'").fetchone()
-    chave = next(k for k, v in companies.items() if v == row[0])
-    cid = oid = None
-    try:
-        with TestClient(app) as c:
-            _entrar(c)
-            with make_env(chave, rollback=False) as env:
-                din = _forma(env, "dinheiro", "Dinheiro")
-                ordem = _ordem(env, "45")
-                cx = _caixa(env, "recebimento", "Caixa OS Web")
-                cid, oid = cx.id, ordem.id
-            r = c.get(f"/pdv/controle/os/{oid}", follow_redirects=False)
-            assert r.status_code == 303 and r.headers["location"] == f"/pdv/controle?os={oid}"
-            r = c.get(r.headers["location"])
-            assert r.status_code == 200 and "abra um caixa de" in r.text
-            r = c.post(f"/pdv/controle/{cid}/abrir", data={"fundo": "0,00"}, follow_redirects=False)
-            sid = r.headers["location"].split("/sessao/")[1].split("?")[0]
-            r = c.get(f"/pdv/controle/os/{oid}", follow_redirects=False)
-            assert r.status_code == 303 and r.headers["location"] == f"/pdv/controle/sessao/{sid}?os={oid}"
-            r = c.get(r.headers["location"])
-            assert r.status_code == 200 and "Lançar o recebimento da OS" in r.text
-            r = c.post(f"/pdv/controle/os/{oid}/lancar", follow_redirects=False)
-            assert r.status_code == 303 and r.headers["location"] == f"/pdv/controle/sessao/{sid}?os={oid}"
-            with make_env(chave) as env:
-                ordem = env["svc.ordem"].browse([oid])
-                parcelas = list(env["fin.parcela"].search(Filter.eq("movimento_id", ordem.movimento_id)))
-            r = c.get(f"/pdv/controle/sessao/{sid}?os={oid}")
-            assert r.status_code == 200 and str(parcelas[0].id) in r.text
-            for p in parcelas:
-                r = c.post(f"/pdv/controle/sessao/{sid}/receber",
-                           data={"parcela_id": str(p.id), "forma_id": str(din.id), "chave": f"os-{p.id}",
-                                 "os": str(oid)}, follow_redirects=False)
-                assert r.status_code == 303 and f"?os={oid}" in r.headers["location"]
-            with make_env(chave) as env:
-                assert all(env["fin.parcela"].browse([p.id]).situacao == "paga" for p in parcelas)
-            r = c.post(f"/pdv/controle/sessao/{sid}/fechar", data={f"contado_{din.id}": "45,00"},
-                       follow_redirects=False)
-            assert r.status_code == 303
-    finally:
-        if cid is not None:
-            with make_env(chave, rollback=False) as env:
-                for tabela in ("pos_log", "fin_sessao_forma", "fin_movimento_caixa"):
-                    env.conn.execute(f"DELETE FROM {tabela} WHERE sessao_id IN "  # noqa: S608 — nomes fixos
-                                     "(SELECT id FROM fin_sessao_caixa WHERE caixa_id = %s)", (cid,))
-                env.conn.execute("DELETE FROM fin_sessao_caixa WHERE caixa_id = %s", (cid,))
-                env.conn.execute("DELETE FROM fin_caixa WHERE id = %s", (cid,))
+    c, cid_emp = web_qa, web_qa.empresa.id
+    adm = _admin()                                        # o atalho é do administrador (abre caixa e recebe)
+    adm.execute("UPDATE core_user SET is_admin = true WHERE id = %s", (web_qa.empresa.user_id,))
+    adm.close()
+    with env_commit(cid_emp) as env:
+        din = _forma(env, "dinheiro", "Dinheiro")
+        ordem = _ordem(env, "45")
+        cx = _caixa(env, "recebimento", "Caixa OS Web")
+        cid, oid = cx.id, ordem.id
+    r = c.get(f"/pdv/controle/os/{oid}", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == f"/pdv/controle?os={oid}"
+    r = c.get(r.headers["location"])
+    assert r.status_code == 200 and "abra um caixa de" in r.text
+    r = c.post(f"/pdv/controle/{cid}/abrir", data={"fundo": "0,00"}, follow_redirects=False)
+    sid = r.headers["location"].split("/sessao/")[1].split("?")[0]
+    r = c.get(f"/pdv/controle/os/{oid}", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == f"/pdv/controle/sessao/{sid}?os={oid}"
+    r = c.get(r.headers["location"])
+    assert r.status_code == 200 and "Lançar o recebimento da OS" in r.text
+    r = c.post(f"/pdv/controle/os/{oid}/lancar", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == f"/pdv/controle/sessao/{sid}?os={oid}"
+    with env_commit(cid_emp) as env:
+        ordem = env["svc.ordem"].browse([oid])
+        parcelas = list(env["fin.parcela"].search(Filter.eq("movimento_id", ordem.movimento_id)))
+    r = c.get(f"/pdv/controle/sessao/{sid}?os={oid}")
+    assert r.status_code == 200 and str(parcelas[0].id) in r.text
+    for p in parcelas:
+        r = c.post(f"/pdv/controle/sessao/{sid}/receber",
+                   data={"parcela_id": str(p.id), "forma_id": str(din.id), "chave": f"os-{p.id}",
+                         "os": str(oid)}, follow_redirects=False)
+        assert r.status_code == 303 and f"?os={oid}" in r.headers["location"]
+    with env_commit(cid_emp) as env:
+        assert all(env["fin.parcela"].browse([p.id]).situacao == "paga" for p in parcelas)
+    r = c.post(f"/pdv/controle/sessao/{sid}/fechar", data={f"contado_{din.id}": "45,00"},
+               follow_redirects=False)
+    assert r.status_code == 303

@@ -1432,3 +1432,13 @@ dialog.o-modal.o-export[open] {
 .o-emitindo-giro { width: 32px; height: 32px; border-radius: 50%; border: 3px solid var(--mooduo-border, #E1E1E6); border-top-color: var(--mooduo-focus, #0A7AFF); animation: o-emitindo-gira 0.9s linear infinite; }
 @keyframes o-emitindo-gira { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .o-emitindo-giro { animation-duration: 3s; } }
+
+/* Celular estreito (até 480 px, ex.: 375 px). Nada muda acima disso.
+   1) Os botões de ação do formulário (Abrir fatura, Devolução, Imprimir…) quebram de linha em vez de sair cortados pela direita.
+   2) A grade de itens (Compras, Vendas, OS) rola dentro do próprio quadro: o "position: relative" prende os rótulos
+      .sr-only das colunas (position: absolute), que ficavam fora do quadro e alargavam a página inteira. */
+@media (max-width: 480px) {
+  .o-statusbar-buttons { flex-wrap: wrap; max-width: 100%; }
+  .o-control-panel .o-form-buttons { flex-wrap: wrap; }
+  .o-grid { position: relative; max-width: 100%; }
+}

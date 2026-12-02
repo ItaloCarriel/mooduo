@@ -29,7 +29,23 @@ from . import pagamento as _pg
 from . import sequencia as _seq
 
 SETTINGS_FILE = "settings.yaml"
-TYPES = {"bool", "int", "str", "select", "money", "conta"}
+TYPES = {"bool", "int", "str", "select", "money", "conta", "secret"}
+# Campo "secret" (token, senha, chave de API): a tela nunca recebe o valor de volta. Vazio ao salvar mantém o que está
+# gravado (``MANTER``); a opção "limpar" manda ``LIMPAR`` e apaga.
+LIMPAR = "__limpar__"
+
+
+class _Manter:
+    """Marca de "não mexer no valor gravado" (campo secreto deixado em branco)."""
+
+    def __repr__(self) -> str:
+        return "MANTER"
+
+    def __bool__(self) -> bool:
+        return False
+
+
+MANTER = _Manter()
 SCOPES = {"global", "company"}
 _CHAVES_URL = {"geral.url_publica", "email.url_publica", "restaurante.url_publica", "servicos.url_publica", "sync.cloud_url", "servicos.wa_url"}
 _CHAVES_EMAIL = {"restaurante.pix_email", "restaurante.dmuch_usuario"}
@@ -76,6 +92,14 @@ class SettingDef:
         if t == "bool":
             return raw not in (None, "", "0", "false", False, "off")
         s = "" if raw is None else str(raw).strip()
+        if t == "secret":
+            if raw is MANTER or s == "":
+                return MANTER
+            if s == LIMPAR:
+                return None
+            if self.max_length and len(s) > self.max_length:
+                raise ValueError(f"{self.label}: use no máximo {self.max_length} caracteres.")
+            return s
         if t == "int":
             try:
                 v = int(s)
@@ -375,6 +399,8 @@ def set_values(env, values: dict[str, Any]) -> list[str]:
     Model_ = env["settings.value"]
     for key, val in values.items():
         d = definition(key)
+        if val is MANTER:
+            continue         # campo secreto em branco: o valor gravado fica como está
         if current[key] == val or (current[key] in (None, "") and val in (None, "")):
             continue         # texto vazio e "sem valor" são a mesma coisa: salvar sem mexer em nada não conta como alteração
         rec = Model_.search(Filter.and_(Filter.eq("key", key), _scope_filter(env, d)))
@@ -394,6 +420,7 @@ def set_values(env, values: dict[str, Any]) -> list[str]:
 def set_company_values(env, company_id, values: dict[str, Any]) -> list[str]:
     """Grava configurações de uma empresa (tela da empresa), mesmo que não seja a ativa."""
     parsed = {k: definition(k).parse(v) for k, v in values.items() if v not in (None, "")}
+    parsed = {k: v for k, v in parsed.items() if v is not MANTER}
     if not parsed:
         return []
     with for_company(env, company_id) as e2:

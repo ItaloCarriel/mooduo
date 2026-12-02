@@ -17,6 +17,14 @@
     <input type="number" name="{{ name }}" value="{{ val if val is not none else '' }}" {% if d.min is not none %}min="{{ d.min }}"{% endif %} {% if d.max is not none %}max="{{ d.max }}"{% endif %} class="num o-input-short" {% if not enabled %}disabled{% endif %} aria-label="{{ d.label }}">
   {% elif d.type == 'money' %}
     <span class="o-money"><span>R$</span><input name="{{ name }}" inputmode="decimal" value="{{ (val|string).replace('.', ',') if val is not none else '' }}" class="num o-input-short" {% if not enabled %}disabled{% endif %} aria-label="{{ d.label }}"></span>
+  {% elif d.type == 'secret' %}
+    {# Token, senha ou chave: o valor gravado NUNCA volta para a tela. Em branco ao salvar = mantém; "Limpar" apaga.
+       O checkbox vem DEPOIS do campo no HTML de propósito: com os dois enviados, vale o último (limpar). #}
+    <div class="o-secret" style="display:flex;flex-direction:column;gap:6px">
+      <input type="password" name="{{ name }}" value="" autocomplete="new-password" style="order:2" placeholder="{{ 'Deixe em branco para manter o valor atual' if val else (d.placeholder or 'Cole aqui') }}" {% if d.max_length %}maxlength="{{ d.max_length }}"{% endif %} {% if not enabled %}disabled{% endif %} aria-label="{{ d.label }}">
+      {% if val %}<label class="o-muted small" style="order:3"><input type="checkbox" name="{{ name }}" value="__limpar__" {% if not enabled %}disabled{% endif %}> Limpar o valor salvo</label>{% endif %}
+      <span style="order:1">{% if val %}<span class="o-badge o-badge-ok">••••••••  definido</span>{% elif errors %}<span class="o-badge o-badge-muted">sem alteração</span>{% else %}<span class="o-badge o-badge-muted">não definido</span>{% endif %}</span>
+    </div>
   {% else %}
     <input name="{{ name }}" value="{{ val if val is not none else '' }}" placeholder="{{ d.placeholder }}" {% if d.max_length %}maxlength="{{ d.max_length }}"{% endif %} {% if not enabled %}disabled{% endif %} aria-label="{{ d.label }}" class="{% if d.max_length and d.max_length < 12 %}o-input-short{% endif %}">
   {% endif %}

@@ -35,7 +35,7 @@ sections:
           - key: fiscal.nfce_csc
             label: CSC da NFC-e
             help: Código de Segurança do Contribuinte. Sem isto a SEFAZ recusa o cupom. Homologação usa o CSC de teste do credenciamento.
-            type: str
+            type: secret
             scope: company
             max_length: 36
             placeholder: informado no credenciamento NFC-e

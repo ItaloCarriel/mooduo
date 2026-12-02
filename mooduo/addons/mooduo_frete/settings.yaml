@@ -10,7 +10,7 @@ sections:
           - key: frete.ciot_chave_gerador
             label: Chave de API do gerador de CIOT
             help: Chave do serviço de geração do identificador do CIOT da ANTT (a mesma do GeradorCIOT oficial). Sem ela o botão Gerar CIOT não funciona.
-            type: str
+            type: secret
             scope: company
             default: ""
             max_length: 80

@@ -43,7 +43,7 @@ sections:
           - key: servicos.wa_chave
             label: Chave da API (apikey)
             help: Fica só nesta empresa; use uma chave exclusiva para o Mooduo.
-            type: str
+            type: secret
             scope: company
             max_length: 200
       - key: envio_email
@@ -86,7 +86,7 @@ sections:
         settings:
           - key: servicos.smtp_senha
             label: Senha do e-mail
-            type: str
+            type: secret
             scope: company
             max_length: 200
           - key: servicos.smtp_remetente

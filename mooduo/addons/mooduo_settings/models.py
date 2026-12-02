@@ -563,7 +563,7 @@ def _linha_hook(model, vals, rec):
             except Exception:  # noqa: BLE001
                 raise ValueError(f"{rot}: use um número.") from None
             if n < 0 or (lim and n > lim):
-                raise ValueError(f"{rot}: informe um valor entre 0 e {lim}." if lim else f"{rot}: use 0 ou mais (0 = no ato).")
+                raise ValueError(f"{rot}: informe um valor entre 0 e {lim}." if lim else f"{rot}: informe um valor de 0 ou mais (0 = no ato).")
             vals[k] = int(n) if k == "dias" else n
     return vals
 

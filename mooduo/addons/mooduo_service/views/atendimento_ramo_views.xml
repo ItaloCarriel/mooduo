@@ -42,6 +42,9 @@
       <xpath expr="//page[@name='equipamento']" position="replace"/>
       <xpath expr="//page[@name='ativo']" position="replace"/>
       <xpath expr="//page[@name='execucao']" position="replace"/>
+      <!-- checklist de oficina e a aba de pagamento da OS da oficina: o salão recebe pelo balcão (caixa), sem estas abas -->
+      <xpath expr="//page[@name='checklist']" position="replace"/>
+      <xpath expr="//page[@name='recebimento']" position="replace"/>
       <xpath expr="//group[@name='selo']" position="replace"/>
       <xpath expr="//group[@name='nota']" position="replace"/>
 
@@ -138,6 +141,7 @@
       <field name="nome" position="attributes"><attribute name="string">Serviço</attribute></field>
       <field name="tipo_ativo_id" position="replace"/>
       <field name="exige_ativo" position="replace"/>
+      <field name="exige_checklist" position="replace"/>
       <field name="usa_agenda" position="attributes"><attribute name="dica">Liga o serviço na agenda, com a duração abaixo.</attribute></field>
       <field name="duracao_min" position="attributes"><attribute name="dica">Sugere o fim do agendamento.</attribute></field>
       <field name="duracao_min" position="after">
@@ -160,6 +164,7 @@
       </field>
       <field name="tipo_ativo_id" position="replace"/>
       <field name="exige_ativo" position="replace"/>
+      <field name="exige_checklist" position="replace"/>
     </data>
   </view>
 

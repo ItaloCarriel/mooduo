@@ -163,7 +163,8 @@ class ErrorMiddleware:
                               ensure_ascii=False).encode()
             ctype = b"application/json"
         else:
-            body = error_page(rid, code).encode()
+            tema = (scope.get("session") or {}).get("tema")
+            body = error_page(rid, code, tema=tema).encode()
             ctype = b"text/html; charset=utf-8"
         await send({"type": "http.response.start", "status": code,
                     "headers": [(b"content-type", ctype), (b"content-length", str(len(body)).encode()),

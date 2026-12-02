@@ -426,6 +426,9 @@ def load_context(request: Request) -> dict:
         visible = [active, *[c for c in allowed if c in extra and c != active]]
     else:
         modo, visible = "", [active]
+    # o tema da pessoa também fica na sessão: a página de erro (que não consulta o banco) segue a mesma escolha
+    if request.session.get("tema") != (user[7] or "system"):
+        request.session["tema"] = user[7] or "system"
     info = {c[0]: c for c in companies}
     return {
         "user": {"id": user[0], "login": user[1], "nome": user[2], "is_admin": bool(user[4]),
@@ -901,6 +904,7 @@ def conta_tema(request: Request, tema: str = Form("system"), next: str = Form("/
     with db.init_pool().connection() as conn:
         with conn.transaction():
             conn.execute("UPDATE core_user SET tema=%s WHERE id=%s", (tema, ctx["user"]["id"]))
+    request.session["tema"] = tema
     destino = next if next.startswith("/") and not next.startswith("//") else "/"
     return RedirectResponse(destino, status_code=303)
 

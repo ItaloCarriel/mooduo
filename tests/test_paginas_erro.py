@@ -31,3 +31,11 @@ def test_502_503_504_429_tem_copy_proprio():
 def test_4xx_sem_copy_proprio_nao_fala_em_servidor():
     h = error_page("X1", 405)
     assert "Erro 405" in h and "tropeçou" not in h
+
+
+def test_segue_o_tema_escolhido_pela_pessoa():
+    assert '<html lang="pt-BR" data-theme="dark">' in error_page("X1", 404, tema="dark")
+    assert '<html lang="pt-BR" data-theme="light">' in error_page("X1", 404, tema="light")
+    # "system" (ou sem escolha) não força tema: vale o do sistema operacional
+    assert 'lang="pt-BR" data-theme' not in error_page("X1", 404, tema="system")
+    assert 'lang="pt-BR" data-theme' not in error_page("X1", 404)

@@ -33,7 +33,7 @@
     {% endfor %}
   </ul>
   {% else %}
-  <p class="o-muted salao-sem-itens">Nenhum item lançado ainda.</p>
+  <div class="o-nocontent salao-sem-itens"><p class="o-nocontent-title">Nenhum item lançado ainda.</p></div>
   {% endif %}
   <dl class="salao-totais">
     {% if d.conta.taxa > 0 %}
@@ -86,7 +86,7 @@
     {% if f.fiscal_obs %}<span class="o-badge o-badge-warn">Ver situação fiscal</span>{% elif f.fatura %}<span class="o-badge">Faturada</span>{% endif %}
   </a>
   {% else %}
-  <p class="o-muted">Nenhuma conta fechada hoje{{ ' nesta mesa' if d.mesa }}.</p>
+  <div class="o-nocontent"><p class="o-nocontent-title">Nenhuma conta fechada hoje{{ ' nesta mesa' if d.mesa }}.</p></div>
   {% endfor %}
 </section>
 {% endif %}

@@ -131,8 +131,10 @@ _JS = """
 """
 
 
-def error_page(rid: str, status: int = 500, motivo: str = "") -> str:
-    """HTML da página de erro. ``rid`` é o código do erro ("-" quando não há requisição registrada)."""
+def error_page(rid: str, status: int = 500, motivo: str = "", tema: str | None = None) -> str:
+    """HTML da página de erro. ``rid`` é o código do erro ("-" quando não há requisição registrada).
+    ``tema`` é a escolha da pessoa ("light" ou "dark"); sem ela (ou "system") a página segue o sistema."""
+    tema_attr = f' data-theme="{tema}"' if tema in ("light", "dark") else ""
     if status in _COPY:
         rotulo, titulo, texto, acao = _COPY[status]
     elif status < 500:  # 4xx sem texto próprio: não é erro do servidor
@@ -164,7 +166,7 @@ def error_page(rid: str, status: int = 500, motivo: str = "") -> str:
               if rid and rid != "-" else "")
     aviso_suporte = ("Informe este código ao suporte." if rid and rid != "-" and status >= 500 else "")
     return f"""<!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR"{tema_attr}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">

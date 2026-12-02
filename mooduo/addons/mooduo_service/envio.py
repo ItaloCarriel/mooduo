@@ -35,6 +35,14 @@ def _cfg(env, chave: str, padrao=None):
     return padrao if v in (None, "") else v
 
 
+def base_publica(env, base: str = "") -> str:
+    """Endereço dos links para a cliente: o do serviço (Configurações › Serviços), o geral (Configurações › Geral), o de
+    ``MOODUO_URL_PUBLICA`` ou, sem nenhum, ``base`` (o endereço em que a tela foi aberta)."""
+    from ..mooduo_settings.models import endereco_publico
+
+    return endereco_publico(env, "servicos.url_publica", base=base)[0]
+
+
 def canais_ligados(env) -> set[str]:
     out = set()
     if _cfg(env, "envio_whatsapp", False) and _cfg(env, "wa_url") and _cfg(env, "wa_instancia") and _cfg(env, "wa_chave"):
@@ -158,7 +166,7 @@ def enviar_pendentes(env, *, limite: int = LOTE, abrir=urllib.request.urlopen, s
     res = {"enviadas": 0, "falhas": 0}
     if not ligados:
         return res
-    base = (_cfg(env, "url_publica") or "").strip()
+    base = base_publica(env)
     dom = Filter.and_(Filter.eq("estado", "pendente"), Filter.lt("tentativas", MAX_TENTATIVAS),
                       Filter.in_("canal", sorted(ligados)))
     for n in env["svc.notificacao"].search(dom, order="criada_em, id", limit=limite):

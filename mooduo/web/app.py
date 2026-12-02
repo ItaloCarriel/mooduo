@@ -1246,6 +1246,12 @@ def flat_menus(menus: list) -> list[tuple[str, str]]:
     return out
 
 
+# Menus que só redirecionam para a tela de outro app: o menu continua marcado nas páginas de destino
+# (Pet shop › Pets abre /servicos/ativos; Banho e tosa abre /servicos). Sem isso, a ficha do pet e o atendimento
+# marcavam sempre o primeiro menu.
+MENU_ALIAS = {"/petshop/pets": ("/servicos/ativos",), "/petshop/atendimentos": ("/servicos",)}
+
+
 def active_menu(request: Request, menus: list) -> str | None:
     """Item de menu do app que corresponde à página atual."""
     menus = flat_menus(menus)
@@ -1255,7 +1261,7 @@ def active_menu(request: Request, menus: list) -> str | None:
         hpath, _, hq = href.partition("?")
         if hpath == path and hq and hq in query:
             return href
-        if hpath == path and best is None:
+        if (hpath == path or path in MENU_ALIAS.get(hpath, ())) and best is None:
             best = href
     if best:
         return best
@@ -1264,8 +1270,9 @@ def active_menu(request: Request, menus: list) -> str | None:
     candidatos = []
     for _label, href in menus:
         hpath = href.partition("?")[0].rstrip("/") or "/"
-        if path == hpath or path.startswith(hpath + "/"):
-            candidatos.append((len(hpath), href))
+        for alvo in (hpath, *MENU_ALIAS.get(hpath, ())):
+            if path == alvo or path.startswith(alvo + "/"):
+                candidatos.append((len(alvo), href))
     if not candidatos:
         return menus[0][1] if menus else None
     maior = max(n for n, _h in candidatos)

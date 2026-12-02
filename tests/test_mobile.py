@@ -88,10 +88,10 @@ def test_lancar_itens_tem_abas_cardapio_e_comanda(web):
 
 
 def test_produto_busca_por_nome_e_por_codigos(web):
-    web.post("/produtos", data={"nome": "Geleia de cupuaçu ZB", "sku": "ZB-CUP-1", "gtin": "7891234560017", "preco_base": "12,00"})
+    web.post("/produtos", data={"nome": "Geleia de cupuaçu ZB", "sku": "ZB-CUP-1", "gtin": "7891234560018", "preco_base": "12,00"})
     assert "Geleia de cupuaçu ZB" in web.get("/produtos?q=cupua%C3%A7u").text            # nome
     assert "Geleia de cupuaçu ZB" in web.get("/produtos?q=ZB-CUP").text                  # código
-    assert "Geleia de cupuaçu ZB" in web.get("/produtos?q=7891234560017").text           # código de barras
+    assert "Geleia de cupuaçu ZB" in web.get("/produtos?q=7891234560018").text           # código de barras
     cards = web.get("/produtos?view=kanban&q=ZB-CUP").text
     assert "o-k-code" in cards and "ZB-CUP-1" in cards
 

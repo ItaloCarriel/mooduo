@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% import "_vazio.html" as vz %}
+{% set badge = {'rascunho': 'o-badge-muted', 'enviado': 'o-badge-info', 'aprovado': 'o-badge-ok', 'recusado': 'o-badge-err', 'expirado': 'o-badge-warn', 'convertido': 'o-badge-ok'} %}
+{% set rotulo = {'rascunho': 'Rascunho', 'enviado': 'Enviado', 'aprovado': 'Aprovado', 'recusado': 'Recusado', 'expirado': 'Expirado', 'convertido': 'Convertido em venda'} %}
+{% block title %}Orçamentos{% endblock %}
+{% block content %}
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Loja de roupas', '/loja-roupas/modelos'), ('Orçamentos', None)]) }}</div>
+  <div class="o-cp-center">
+    <div class="o-searchview">
+      <form class="o-search-input" method="get" action="{{ base }}" role="search">
+        {{ ui.icon('search', 'o-search-ico') }}
+        {% if f %}<input type="hidden" name="f" value="{{ f }}">{% endif %}
+        <input type="search" name="q" value="{{ q }}" placeholder="Buscar por cliente ou número…" aria-label="Buscar orçamento" autocomplete="off">
+      </form>
+    </div>
+  </div>
+  <div class="o-cp-right"><a class="o-btn o-btn-primary" href="{{ nova_url }}">Novo orçamento</a></div>
+</div>
+
+<div class="o-content">
+  <div class="o-switch-view" role="group" aria-label="Situação">
+  {% for key, label in filtros %}
+    {% set n = contagem.values()|sum if key == '' else contagem.get(key, 0) %}
+    <a class="o-btn-icon{% if f == key %} active{% endif %}" style="width:auto;padding:0 12px"
+       href="{{ base }}{% if key %}?f={{ key }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}{% elif q %}?q={{ q|urlencode }}{% endif %}">{{ label }} <span class="o-count">{{ n }}</span></a>
+  {% endfor %}
+  </div>
+
+  {% if linhas %}
+  <table class="o-list" data-orcamentos>
+    <thead><tr>
+      <th>Número</th><th>Cliente</th><th>Válido até</th><th>Situação</th><th class="num">Total</th>
+    </tr></thead>
+    <tbody>
+    {% for l in linhas %}
+      <tr>
+        <td data-label="Número"><a class="o-row-link mono" href="{{ base }}/{{ l.id }}">{{ l.numero }}</a></td>
+        <td data-label="Cliente">{{ l.cliente }}</td>
+        <td data-label="Válido até">{{ l.validade.strftime('%d/%m/%Y') }}</td>
+        <td data-label="Situação"><span class="o-badge {{ badge.get(l.situacao, 'o-badge-muted') }}">{{ rotulo.get(l.situacao, l.situacao) }}</span></td>
+        <td class="num" data-label="Total">{{ l.total|brl }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    {{ vz.vazio('Nenhum orçamento aqui.', 'Monte a sacola, salve como orçamento e envie para a cliente aprovar.', app='loja_roupas', url=nova_url, botao='Novo orçamento') }}
+  {% endif %}
+</div>
+{% endblock %}

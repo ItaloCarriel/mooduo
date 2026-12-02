@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% set badge = {'rascunho': 'o-badge-muted', 'enviado': 'o-badge-info', 'aprovado': 'o-badge-ok', 'recusado': 'o-badge-err', 'expirado': 'o-badge-warn', 'convertido': 'o-badge-ok'} %}
+{% set rotulo = {'rascunho': 'Rascunho', 'enviado': 'Enviado', 'aprovado': 'Aprovado', 'recusado': 'Recusado', 'expirado': 'Expirado', 'convertido': 'Convertido em venda'} %}
+{% block title %}Orçamento {{ o.numero }}{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Loja de roupas', '/loja-roupas/modelos'), ('Orçamentos', base), (o.numero, None)]) }}</div>
+  <div class="o-cp-right"><a class="o-btn o-btn-secondary" href="{{ base }}">Voltar</a></div>
+</div>
+
+<div class="o-content o-form-view">
+  <div class="o-form-sheet" data-orcamento="{{ o.id }}">
+    <div class="o-title o-title-big"><div>
+      <h1><span class="mono">{{ o.numero }}</span> <span class="o-badge {{ badge.get(o.situacao, 'o-badge-muted') }}">{{ rotulo.get(o.situacao, o.situacao) }}</span></h1>
+      <span class="o-title-partner">{{ o.cliente }} · válido até {{ o.validade.strftime('%d/%m/%Y') }} · total {{ total|brl }}</span>
+    </div></div>
+
+    {% if o.situacao == 'expirado' %}
+    <div class="o-alert o-alert-warning" role="status">{{ ui.icon('alert') }}<div>A validade passou sem decisão. Defina uma nova validade para enviar, aprovar ou converter.</div></div>
+    {% elif o.situacao == 'recusado' and o.motivo_recusa %}
+    <div class="o-alert o-alert-info" role="status">{{ ui.icon('info') }}<div>Motivo da recusa: {{ o.motivo_recusa }}</div></div>
+    {% endif %}
+
+    <table class="o-list" data-pecas-orcamento>
+      <thead><tr><th>Peça</th><th class="num">Qtd</th><th class="num">Preço</th><th class="num">Total</th></tr></thead>
+      <tbody>
+      {% for l in linhas %}
+        <tr>
+          <td data-label="Peça">{{ l.descricao }}</td>
+          <td class="num" data-label="Qtd">{{ l.quantidade|int }}</td>
+          <td class="num" data-label="Preço">{{ l.preco|brl }}</td>
+          <td class="num" data-label="Total">{{ l.total|brl }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+
+    <div class="o-inner-group" style="margin-top:1rem">
+      <div class="o-field">
+        <label class="o-label" for="texto-orcamento">Texto para enviar à cliente</label>
+        <div class="o-field-widget">
+          <textarea class="o-input" id="texto-orcamento" rows="{{ linhas|length + 3 }}" readonly>Orçamento {{ o.numero }} (válido até {{ o.validade.strftime('%d/%m/%Y') }})
+{% for l in linhas %}- {{ l.descricao }} x{{ l.quantidade|int }}: {{ l.total|brl }}
+{% endfor %}Total: {{ total|brl }}</textarea>
+        </div>
+      </div>
+    </div>
+
+    {% if o.situacao != 'recusado' and o.situacao != 'convertido' %}
+    <div class="o-statusbar-buttons" style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:1rem">
+      {% if o.situacao in ('rascunho', 'enviado') and o.situacao != 'expirado' %}
+      <form method="post" action="{{ base }}/{{ o.id }}/enviar">{{ csrf_campo() }}<button class="o-btn o-btn-secondary" type="submit">Marcar como enviado</button></form>
+      {% endif %}
+      {% if o.situacao in ('rascunho', 'enviado', 'aprovado') %}
+      <form method="post" action="{{ base }}/{{ o.id }}/aprovar">{{ csrf_campo() }}<button class="o-btn o-btn-secondary" type="submit">Aprovado pela cliente</button></form>
+      {% endif %}
+    </div>
+
+    {% if o.situacao in ('rascunho', 'enviado', 'aprovado') %}
+    <form method="post" action="{{ base }}/{{ o.id }}/converter" style="margin-top:1rem">
+      {{ csrf_campo() }}
+      <div class="o-inner-group">
+        <div class="o-field">
+          <label class="o-label" for="caixa_id">Caixa para converter em venda</label>
+          <div class="o-field-widget">
+            <select class="o-input" id="caixa_id" name="caixa_id">
+              {% for cx in caixas %}<option value="{{ cx.id }}">{{ cx.nome }}</option>{% endfor %}
+            </select>
+          </div>
+        </div>
+      </div>
+      {% if not caixas %}<p class="o-intro">Nenhum caixa de venda está aberto. Abra um caixa no PDV para converter.</p>{% endif %}
+      <button class="o-btn o-btn-primary" type="submit" {% if not caixas or o.situacao == 'expirado' %}disabled{% endif %}>Converter em venda</button>
+    </form>
+    {% endif %}
+
+    <form method="post" action="{{ base }}/{{ o.id }}/recusar" style="margin-top:1rem;display:flex;gap:.5rem;flex-wrap:wrap;align-items:flex-end">
+      {{ csrf_campo() }}
+      <div class="o-field" style="min-width:16rem">
+        <label class="o-label" for="motivo">Recusar: motivo</label>
+        <div class="o-field-widget"><input class="o-input" id="motivo" name="motivo" type="text" maxlength="200" required></div>
+      </div>
+      <button class="o-btn o-btn-secondary" type="submit">Registrar recusa</button>
+    </form>
+    {% endif %}
+
+    {% if o.situacao != 'convertido' and o.situacao != 'recusado' %}
+    <form method="post" action="{{ base }}/{{ o.id }}/validade" style="margin-top:1rem;display:flex;gap:.5rem;flex-wrap:wrap;align-items:flex-end">
+      {{ csrf_campo() }}
+      <div class="o-field">
+        <label class="o-label" for="validade">Válido até</label>
+        <div class="o-field-widget"><input class="o-input" id="validade" name="validade" type="date" value="{{ o.validade.isoformat() }}" required></div>
+      </div>
+      <button class="o-btn o-btn-secondary" type="submit">Definir validade</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

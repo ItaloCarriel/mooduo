@@ -1,6 +1,6 @@
 name: mooduo_loja_roupas
 display_name: "Loja de roupas"
-version: "0.2.0"
+version: "0.3.0"
 mooduo_api: ">=0.1,<1.0"
 license: "Proprietary"
 author: "Mooduo"
@@ -9,15 +9,19 @@ summary: "Loja de roupas: modelo (produto-pai), grade de cores e tamanhos e vari
 application: true
 countries: [br]
 runtime: node_first        # o saldo da variação vem dos movimentos de estoque do balcão (mooduo_entrada)
-depends: [mooduo_core, mooduo_sync, mooduo_settings, mooduo_catalogo, mooduo_entrada]
+depends: [mooduo_core, mooduo_sync, mooduo_settings, mooduo_catalogo, mooduo_entrada, mooduo_pos_retail]
 auto_install: false
 on_demand: true
 models:
   - loja.modelo
   - loja.grade
   - loja.variacao
+  - loja.condicional
+  - loja.condicional_item
+  - loja.orcamento
+  - loja.orcamento_item
 multi_company:
-  transactional_models: [loja.variacao]
+  transactional_models: [loja.variacao, loja.condicional, loja.orcamento]
   shared_models_allowed: [loja.modelo]      # o modelo pode valer para o grupo; variação, SKU e estoque são da empresa
   company_field: company_id
 sync:
@@ -29,8 +33,16 @@ sync:
     - loja.variacao.criado@v1
     - loja.variacao.alterado@v1
     - loja.variacao.arquivado@v1
-    # a grade (cores e tamanhos) vai dentro do evento do modelo (linhas _embedded)
+    - loja.condicional.criado@v1
+    - loja.condicional.alterado@v1
+    - loja.condicional.arquivado@v1
+    - loja.orcamento.criado@v1
+    - loja.orcamento.alterado@v1
+    - loja.orcamento.arquivado@v1
+    # a grade (cores e tamanhos), as peças da condicional e do orçamento vão dentro do evento do cabeçalho (_embedded)
     # o produto de cada variação publica core.produto.criado/alterado (mooduo_core)
   conflict_policy:
     loja.modelo: cloud_wins_audited
     loja.variacao: cloud_wins_audited
+    loja.condicional: cloud_wins_audited
+    loja.orcamento: cloud_wins_audited

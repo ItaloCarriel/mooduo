@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% import "_vazio.html" as vz %}
+{% block title %}Nova condicional{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Loja de roupas', '/loja-roupas/modelos'), ('Condicionais', base), ('Nova', None)]) }}</div>
+  <div class="o-cp-right"><a class="o-btn o-btn-secondary" href="{{ voltar }}">Cancelar</a></div>
+</div>
+
+<div class="o-content o-form-view">
+  <form class="o-searchview" method="get" action="{{ base }}/nova" role="search" style="margin-bottom:1rem">
+    <input type="search" name="q" value="{{ q }}" placeholder="Buscar peça por SKU, modelo, cor ou tamanho…" aria-label="Buscar peça" autocomplete="off" class="o-input">
+  </form>
+
+  <form class="o-form-renderer o-form-wide" method="post" action="{{ base }}" data-form-condicional-nova>
+    {{ csrf_campo() }}
+    <div class="o-statusbar-buttons" style="display:flex;gap:.5rem;justify-content:flex-end;margin-bottom:1rem">
+      <button class="o-btn o-btn-primary" type="submit">Registrar condicional</button>
+    </div>
+    <div class="o-form-sheet">
+      <div class="o-inner-group">
+        <div class="o-field">
+          <label class="o-label" for="cliente_id">Cliente</label>
+          <div class="o-field-widget">
+            <select class="o-input" id="cliente_id" name="cliente_id" required>
+              <option value="">Escolha a cliente…</option>
+              {% for c in clientes %}<option value="{{ c.id }}">{{ c.nome }}</option>{% endfor %}
+            </select>
+          </div>
+        </div>
+        <div class="o-field">
+          <label class="o-label" for="prazo">Devolver até</label>
+          <div class="o-field-widget"><input class="o-input" id="prazo" name="prazo" type="date" min="{{ hoje_iso }}" value="{{ prazo_padrao }}" required></div>
+        </div>
+      </div>
+      <div class="o-field">
+        <label class="o-label" for="observacao">Observação</label>
+        <div class="o-field-widget"><input class="o-input" id="observacao" name="observacao" type="text" maxlength="300"></div>
+      </div>
+
+      {% if pecas %}
+      <table class="o-list" data-pecas-disponiveis>
+        <thead><tr><th>Levar</th><th>SKU</th><th>Peça</th></tr></thead>
+        <tbody>
+        {% for p in pecas %}
+          <tr>
+            <td data-label="Levar"><input type="checkbox" name="variacao_ids" value="{{ p.id }}" aria-label="Levar {{ p.sku }}"></td>
+            <td data-label="SKU" class="mono">{{ p.sku }}</td>
+            <td data-label="Peça">{{ p.descricao }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+        {{ vz.vazio('Nenhuma peça disponível.', 'Todas as peças estão com outra cliente ou sem saldo. Confira o Estoque.', app='loja_roupas') }}
+      {% endif %}
+    </div>
+  </form>
+</div>
+{% endblock %}

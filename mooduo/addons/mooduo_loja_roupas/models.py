@@ -232,3 +232,92 @@ class Variacao(_Sincronizado):
     def _compute_display_name(self):
         for v in self:
             v.display_name = f"{v.cor} / {v.tamanho}"
+
+
+# --------------------------------------------------------------------------- condicional (peças com a cliente)
+SITUACOES_CONDICIONAL = [("aberta", "Aberta"), ("encerrada", "Encerrada")]
+SITUACOES_PECA = [("aberta", "Com a cliente"), ("devolvida", "Devolvida"), ("vendida", "Vendida")]
+
+
+class Condicional(_Sincronizado):
+    """Peças que a cliente leva para experimentar. Cada peça fica "aberta" até ser devolvida ou virar venda."""
+
+    _name = "loja.condicional"
+    _description = "Condicional (peças com a cliente)"
+    _order = "data_saida desc, id"
+    _rec_name = "numero"
+    _company_scoped = True
+    _sync_publish = True
+
+    company_id = fields.Many2one("core.company", "Empresa", required=True)
+    numero = fields.Char("Número")
+    cliente_id = fields.Many2one("core.parceiro", "Cliente", required=True, check_company=True)
+    data_saida = fields.Date("Saída", required=True)
+    prazo = fields.Date("Devolver até", required=True)
+    situacao = fields.Selection(SITUACOES_CONDICIONAL, "Situação", required=True, default="aberta")
+    observacao = fields.Text("Observação")
+    encerrada_em = fields.Datetime("Encerrada em")
+    item_ids = fields.One2many("loja.condicional_item", "condicional_id", "Peças", editable=True)
+
+
+class CondicionalItem(Model):
+    _name = "loja.condicional_item"
+    _description = "Peça da condicional"
+    _rec_name = "descricao"
+    _embedded = True
+
+    condicional_id = fields.Many2one("loja.condicional", "Condicional", required=True)
+    produto_id = fields.Many2one("core.produto", "Produto", required=True)
+    descricao = fields.Char("Peça", required=True)
+    quantidade = fields.Numeric("Quantidade", digits=(14, 3), default=Decimal("1"))
+    preco = fields.Numeric("Preço", digits=(14, 2), default=Decimal("0"))
+    situacao = fields.Selection(SITUACOES_PECA, "Situação", required=True, default="aberta")
+    venda_id = fields.Many2one("pos.venda", "Venda do PDV")
+    baixa_em = fields.Datetime("Devolvida ou vendida em")
+
+    def _rule_domain(self):
+        return Raw("EXISTS (SELECT 1 FROM loja_condicional c WHERE c.id = t.condicional_id)", ())
+
+
+# --------------------------------------------------------------------------- orçamento
+SITUACOES_ORCAMENTO = [("rascunho", "Rascunho"), ("enviado", "Enviado"), ("aprovado", "Aprovado"),
+                       ("recusado", "Recusado"), ("convertido", "Convertido em venda")]
+
+
+class Orcamento(_Sincronizado):
+    """Proposta de preço. Não reserva estoque. O status "expirado" é calculado pela validade, na tela."""
+
+    _name = "loja.orcamento"
+    _description = "Orçamento da loja"
+    _order = "validade desc, id"
+    _rec_name = "numero"
+    _company_scoped = True
+    _sync_publish = True
+
+    company_id = fields.Many2one("core.company", "Empresa", required=True)
+    numero = fields.Char("Número")
+    cliente_id = fields.Many2one("core.parceiro", "Cliente", check_company=True)
+    situacao = fields.Selection(SITUACOES_ORCAMENTO, "Situação", required=True, default="rascunho")
+    validade = fields.Date("Válido até", required=True)
+    enviado_em = fields.Datetime("Enviado em")
+    decidido_em = fields.Datetime("Decidido em")
+    motivo_recusa = fields.Char("Motivo da recusa")
+    venda_id = fields.Many2one("pos.venda", "Venda do PDV")
+    observacao = fields.Text("Observação")
+    item_ids = fields.One2many("loja.orcamento_item", "orcamento_id", "Peças", editable=True)
+
+
+class OrcamentoItem(Model):
+    _name = "loja.orcamento_item"
+    _description = "Peça do orçamento"
+    _rec_name = "descricao"
+    _embedded = True
+
+    orcamento_id = fields.Many2one("loja.orcamento", "Orçamento", required=True)
+    produto_id = fields.Many2one("core.produto", "Produto", required=True)
+    descricao = fields.Char("Peça", required=True)
+    quantidade = fields.Numeric("Quantidade", digits=(14, 3), default=Decimal("1"))
+    preco = fields.Numeric("Preço", digits=(14, 2), default=Decimal("0"))
+
+    def _rule_domain(self):
+        return Raw("EXISTS (SELECT 1 FROM loja_orcamento o WHERE o.id = t.orcamento_id)", ())

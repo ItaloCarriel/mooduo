@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% set badge = {'late': 'o-badge-err', 'cond': 'o-badge-warn', 'orc': 'o-badge-info', 'muted': 'o-badge-muted'} %}
+{% block title %}Condicional {{ c.numero }}{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Loja de roupas', '/loja-roupas/modelos'), ('Condicionais', base), (c.numero, None)]) }}</div>
+  <div class="o-cp-right"><a class="o-btn o-btn-secondary" href="{{ base }}">Voltar</a></div>
+</div>
+
+<div class="o-content o-form-view">
+  <div class="o-form-sheet" data-condicional="{{ c.id }}">
+    <div class="o-title o-title-big"><div>
+      <h1><span class="mono">{{ c.numero }}</span> <span class="o-badge {{ badge.get(est.classe, 'o-badge-muted') }}">{{ est.rotulo }}</span></h1>
+      <span class="o-title-partner">{{ c.cliente }} · saída {{ c.saida.strftime('%d/%m/%Y') }} · devolver até {{ c.prazo.strftime('%d/%m/%Y') }}</span>
+    </div></div>
+
+    {% if est.chave in ('vencida', 'hoje') %}
+    <div class="o-alert o-alert-warning" role="status">
+      {{ ui.icon('alert') }}
+      <div>{% if est.chave == 'vencida' %}Prazo vencido em {{ c.prazo.strftime('%d/%m/%Y') }}. Cobre a devolução ou converta as peças em venda.{% else %}O prazo de devolução é hoje.{% endif %}</div>
+    </div>
+    {% endif %}
+
+    <div class="o-alert o-alert-info" role="status">
+      {{ ui.icon('info') }}
+      <div>As peças com a cliente não contam como disponíveis para venda. Devolver libera a peça. Converter a coloca numa venda do PDV, e a baixa acontece quando a venda é paga.</div>
+    </div>
+
+    {% if linhas %}
+    <form method="post" data-form-condicional>
+      {{ csrf_campo() }}
+      <table class="o-list" data-pecas>
+        <thead><tr>
+          <th>Escolher</th><th>Peça</th><th class="num">Qtd</th><th class="num">Preço</th><th>Situação</th>
+        </tr></thead>
+        <tbody>
+        {% for l in linhas %}
+          <tr>
+            <td data-label="Escolher">
+              {% if l.situacao == 'aberta' and not l.venda_id %}
+                <input type="checkbox" name="item_ids" value="{{ l.id }}" checked aria-label="Escolher {{ l.descricao }}">
+              {% endif %}
+            </td>
+            <td data-label="Peça">{{ l.descricao }}</td>
+            <td class="num" data-label="Qtd">{{ l.quantidade|int }}</td>
+            <td class="num" data-label="Preço">{{ l.preco|brl }}</td>
+            <td data-label="Situação">
+              {% if l.situacao == 'aberta' and l.venda_id %}<span class="o-badge o-badge-info">Na venda do PDV</span>
+              {% elif l.situacao == 'aberta' %}<span class="o-badge o-badge-warn">Com a cliente</span>
+              {% elif l.situacao == 'vendida' %}<span class="o-badge o-badge-ok">Vendida</span>
+              {% else %}<span class="o-badge o-badge-muted">Devolvida</span>{% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+
+      {% if est.chave != 'encerrada' %}
+      <div class="o-inner-group" style="margin-top:1rem">
+        <div class="o-field">
+          <label class="o-label" for="caixa_id">Caixa para converter em venda</label>
+          <div class="o-field-widget">
+            <select class="o-input" id="caixa_id" name="caixa_id">
+              {% for cx in caixas %}<option value="{{ cx.id }}">{{ cx.nome }}</option>{% endfor %}
+            </select>
+          </div>
+        </div>
+      </div>
+      {% if not caixas %}<p class="o-intro">Nenhum caixa de venda está aberto. Abra um caixa no PDV para converter em venda.</p>{% endif %}
+      <div class="o-statusbar-buttons" style="margin-top:1rem;display:flex;gap:.5rem;flex-wrap:wrap">
+        <button class="o-btn o-btn-secondary" type="submit" name="total" value="1" formaction="{{ base }}/{{ c.id }}/devolver">Devolução total</button>
+        <button class="o-btn o-btn-secondary" type="submit" formaction="{{ base }}/{{ c.id }}/devolver">Registrar devolução das escolhidas</button>
+        <button class="o-btn o-btn-primary" type="submit" formaction="{{ base }}/{{ c.id }}/converter" {% if not caixas %}disabled{% endif %}>Converter em venda</button>
+      </div>
+      {% endif %}
+    </form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

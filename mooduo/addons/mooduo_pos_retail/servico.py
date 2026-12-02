@@ -82,13 +82,23 @@ def _trava_produtos(env, produto_ids) -> None:
         env.conn.execute("SELECT id FROM core_produto WHERE id = ANY(%s::uuid[]) ORDER BY id FOR UPDATE", (ids,))
 
 
+def _com_cliente(env, produto_id) -> Decimal:
+    """Quantidade do produto que está com a cliente em condicional (só existe com a loja de roupas instalada)."""
+    if not _tem(env, "loja.condicional_item"):
+        return Decimal("0")
+    from mooduo.addons.mooduo_loja_roupas.vendas import reservado
+
+    return reservado(env, [produto_id]).get(str(produto_id), Decimal("0"))
+
+
 def _conferir_estoque(env, caixa, produto, quantidade: Decimal) -> None:
     if not _bloqueia_sem_estoque(env) or not _tem(env, "estoque.movimento"):
         return
     ponto = _ponto_do_caixa(env, caixa)
     if not ponto:
         raise ValueError("Este caixa não tem ponto de estoque. Escolha o ponto do terminal.")
-    saldo = _saldo(env, produto.id, ponto.id)
+    # Peça que está com a cliente em condicional (loja de roupas) não conta como disponível para venda.
+    saldo = _saldo(env, produto.id, ponto.id) - _com_cliente(env, produto.id)
     if quantidade > saldo:
         raise ValueError(f"Sem estoque de {produto.nome}: saldo {saldo} {produto.uom or 'un'}.")
 

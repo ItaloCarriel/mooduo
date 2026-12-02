@@ -506,7 +506,7 @@ def _restringir_vendas_da_loja(conn, user_id, apps: list[dict]) -> None:
     from ..orm.acesso import Acesso
 
     if not pode_ver_vendas(Acesso(types.SimpleNamespace(conn=conn, user_id=user_id))):
-        fora = ("/loja-roupas/clientes", "/loja-roupas/relatorios")
+        fora = ("/loja-roupas/clientes", "/loja-roupas/relatorios", "/loja-roupas/condicionais", "/loja-roupas/orcamentos")
         apps[i] = {**apps[i], "menus": [m for m in apps[i].get("menus", []) if m[1] not in fora]}   # cópia: APPS é global
 
 
@@ -1117,7 +1117,8 @@ APPS: list[dict] = [
     # Loja de roupas: ligada por empresa pelo ramo "Varejo › Loja de roupas" (mooduo_core/segmentos.py).
     {"key": "loja_roupas", "name": "Loja de roupas", "href": "/loja-roupas/modelos", "module": "mooduo_loja_roupas",
      "prefixes": ("/loja-roupas",), "menus": [("Modelos", "/loja-roupas/modelos"), ("Variações", "/loja-roupas/variacoes"),
-                                              ("Estoque", "/loja-roupas/estoque"), ("Clientes", "/loja-roupas/clientes"),
+                                              ("Estoque", "/loja-roupas/estoque"), ("Condicionais", "/loja-roupas/condicionais"),
+                                              ("Orçamentos", "/loja-roupas/orcamentos"), ("Clientes", "/loja-roupas/clientes"),
                                               ("Relatórios", "/loja-roupas/relatorios")]},
     {"key": "apps", "name": "Apps", "href": "/modulos", "module": "mooduo_core",
      "prefixes": ("/modulos",), "menus": [("Módulos", "/modulos"), ("Técnico", "/configuracoes/tecnico/modelos")]},

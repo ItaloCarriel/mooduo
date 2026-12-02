@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% import "_vazio.html" as vz %}
+{% set badge = {'late': 'o-badge-err', 'cond': 'o-badge-warn', 'orc': 'o-badge-info', 'muted': 'o-badge-muted'} %}
+{% block title %}Condicionais{% endblock %}
+{% block content %}
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Loja de roupas', '/loja-roupas/modelos'), ('Condicionais', None)]) }}</div>
+  <div class="o-cp-center">
+    <div class="o-searchview">
+      <form class="o-search-input" method="get" action="{{ base }}" role="search">
+        {{ ui.icon('search', 'o-search-ico') }}
+        {% if f %}<input type="hidden" name="f" value="{{ f }}">{% endif %}
+        <input type="search" name="q" value="{{ q }}" placeholder="Buscar por cliente ou número…" aria-label="Buscar condicional" autocomplete="off">
+      </form>
+    </div>
+  </div>
+  <div class="o-cp-right">
+    <a class="o-btn o-btn-primary" href="{{ nova_url }}">Nova condicional</a>
+  </div>
+</div>
+
+<div class="o-content">
+  <div class="o-switch-view" role="group" aria-label="Situação">
+  {% for key, label in filtros %}
+    {% set n = kpi.get('ativas', 0) if key == '' else contagem.get(key, 0) %}
+    <a class="o-btn-icon{% if f == key %} active{% endif %}" style="width:auto;padding:0 12px"
+       href="{{ base }}{% if key %}?f={{ key }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}{% elif q %}?q={{ q|urlencode }}{% endif %}">{{ label }} <span class="o-count">{{ n }}</span></a>
+  {% endfor %}
+  </div>
+
+  {% if kpi %}
+  <p class="o-kpis" data-kpis style="display:flex;flex-wrap:wrap;gap:1.5rem;margin:.75rem 0">
+    <span><b>{{ kpi.pecas|int }}</b> peças com clientes</span>
+    <span><b>{{ kpi.vencidas }}</b> vencidas</span>
+    <span><b>{{ kpi.hoje }}</b> vencem hoje</span>
+    <span>Em aberto <b>{{ kpi.valor|brl }}</b></span>
+  </p>
+  {% endif %}
+
+  {% if linhas %}
+  <table class="o-list" data-condicionais>
+    <thead><tr>
+      <th>Número</th><th>Cliente</th><th>Saída</th><th>Devolver até</th><th>Situação</th>
+      <th class="num">Peças com a cliente</th><th class="num">Valor em aberto</th>
+    </tr></thead>
+    <tbody>
+    {% for l in linhas %}
+      <tr data-situacao="{{ l.estado.chave }}">
+        <td data-label="Número"><a class="o-row-link mono" href="{{ base }}/{{ l.id }}">{{ l.numero }}</a></td>
+        <td data-label="Cliente">{{ l.cliente }}</td>
+        <td data-label="Saída">{{ l.saida.strftime('%d/%m/%Y') }}</td>
+        <td data-label="Devolver até">{{ l.prazo.strftime('%d/%m/%Y') }}</td>
+        <td data-label="Situação"><span class="o-badge {{ badge.get(l.estado.classe, 'o-badge-muted') }}">{{ l.estado.rotulo }}</span></td>
+        <td class="num" data-label="Peças">{{ l.pecas|int }}</td>
+        <td class="num" data-label="Valor em aberto">{{ l.valor|brl }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    {{ vz.vazio('Nenhuma condicional aqui.', 'Registre a saída de peças para a cliente experimentar em casa.', app='loja_roupas', url=nova_url, botao='Nova condicional') }}
+  {% endif %}
+</div>
+{% endblock %}

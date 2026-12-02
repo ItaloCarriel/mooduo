@@ -24,6 +24,7 @@ def test_app_tem_menus_de_cadastro_estoque_e_vendas():
     app = next(a for a in W.APPS if a["key"] == "loja_roupas")
     assert app["module"] == MODULO
     assert [m[1] for m in app["menus"]] == ["/loja-roupas/modelos", "/loja-roupas/variacoes", "/loja-roupas/estoque",
+                                            "/loja-roupas/condicionais", "/loja-roupas/orcamentos",
                                             "/loja-roupas/clientes", "/loja-roupas/relatorios"]
     assert W.ROTAS_SOB_DEMANDA[MODULO] == ["loja_web"]
 

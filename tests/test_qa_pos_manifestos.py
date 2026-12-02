@@ -125,8 +125,9 @@ def test_a_tela_do_caixa_importa_o_pdv_de_varejo():
         texto = arq.read_text(encoding="utf-8", errors="ignore")
         if any(f"addons.{nome}" in texto for nome in ("mooduo_pos_base", "mooduo_pos_retail")):
             donos.append(arq.name)
-    # a tela do caixa, o controle de caixa e as telas do cadastro de caixas/computadores (as únicas que conhecem o PDV)
-    assert sorted(donos) == ["caixa_controle_web.py", "pdv_caixas_web.py", "pdv_terminal.py", "pdv_web.py"]
+    # a tela do caixa, o controle de caixa, as telas do cadastro de caixas/computadores e o balcão do salão/barbearia
+    # (recebe a comanda no caixa aberto, SM-43) — as únicas que conhecem o PDV
+    assert sorted(donos) == ["balcao.py", "caixa_controle_web.py", "pdv_caixas_web.py", "pdv_terminal.py", "pdv_web.py"]
 
 
 # --------------------------------------------------------------------------- estado no banco e no menu

@@ -958,14 +958,17 @@ def _conferir_numeros_do_produto(vals: dict, m: dict) -> None:
 def _conferir_gtin(vals: dict, cur: dict, m: dict) -> None:
     """Código de barras (GTIN) com 8, 12, 13 ou 14 números e o dígito verificador certo. Vazio vale. Só confere o que foi
     digitado agora e mudou (cadastro antigo não trava) e não confere o produto marcado como "Não valida GTIN"."""
-    from mooduo.addons.mooduo_core.documentos import gtin_valido
+    from mooduo.addons.mooduo_core.documentos import gtin_valido, so_digitos
 
     if "gtin" not in vals:
         return
-    if isinstance(vals["gtin"], str):
-        vals["gtin"] = vals["gtin"].strip() or None
+    bruto = vals["gtin"].strip() if isinstance(vals["gtin"], str) else vals["gtin"]
+    if m.get("nao_valida_gtin"):
+        vals["gtin"] = bruto or None
+        return
+    vals["gtin"] = so_digitos(bruto) or None
     novo = vals["gtin"]
-    if not novo or m.get("nao_valida_gtin") or novo == (cur.get("gtin") or None):
+    if not novo or novo == (so_digitos(cur.get("gtin")) or None):
         return
     if not gtin_valido(novo):
         raise ValueError("Código de barras inválido: use 8, 12, 13 ou 14 números com o dígito de controle certo "

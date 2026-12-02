@@ -51,7 +51,7 @@ def _mesa_com_comanda(cid, preco="41", qtd=4, cliente="Ana Souza"):
 
     suf = dt.datetime.now().strftime("%H%M%S%f")
     with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
-        prod = env["core.produto"].create({"sku": f"SPDV-{suf}", "nome": f"Picanha {suf}", "preco_base": preco})
+        prod = env["core.produto"].create({"sku": f"SPDV-{suf}", "nome": f"Picanha na chapa {suf}", "preco_base": preco})
         item = env["rest.item"].create({"nome": f"Picanha na chapa {suf}", "preco": preco, "produto_id": prod.id})
         mesa = env["rest.mesa"].create({"nome": f"MP{suf}", "lugares": 4})
         livre = env["rest.mesa"].create({"nome": f"ML{suf}", "lugares": 2})

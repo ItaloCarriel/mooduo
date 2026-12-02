@@ -46,7 +46,8 @@ def preparar_agendamento(model, vals, rec):
         padrao = tipo_do_ramo(env)
         if padrao:
             tipo_id = vals["tipo_id"] = padrao.id
-    for rotulo, valor in (("início", inicio), ("fim", fim)):
+    for rotulo, campo in (("início", "inicio"), ("fim", "fim")):       # só o que está sendo gravado: horário antigo ainda cancela
+        valor = vals.get(campo)
         if isinstance(valor, dt.datetime) and not ANO_MIN <= valor.year <= ANO_MAX:
             raise OsErro(f"O {rotulo} do agendamento precisa estar entre os anos {ANO_MIN} e {ANO_MAX}.")
     if inicio and not fim and tipo_id:                        # a duração padrão do tipo sugere o fim

@@ -82,3 +82,17 @@ def test_textos_publicos_do_horario_valem_para_qualquer_ramo():
     fontes = [pathlib.Path(W.__file__).read_text(encoding="utf-8"), pathlib.Path(LB.__file__).read_text(encoding="utf-8")]
     assert all("Fale com o salão" not in f for f in fontes)
     assert all("Fale com a empresa" in f for f in fontes)
+
+
+def test_horario_antigo_fora_da_janela_ainda_pode_ser_cancelado(salao):  # noqa: F811
+    """A janela 2000–2100 vale para o que se grava agora; agendamento antigo com ano absurdo não fica preso."""
+    from mooduo.addons.mooduo_service import agenda as AG
+
+    env = salao
+    antigo = types.SimpleNamespace(inicio=dt.datetime(1, 1, 1, 9), fim=dt.datetime(1, 1, 1, 10), tipo_id=None,
+                                   estado="agendado", titulo="legado", recurso_id=None, tecnico_id=None,
+                                   cliente_id=None, ativo_id=None, id=uuid.uuid4())
+    vals = AG.preparar_agendamento(env["svc.agendamento"], {"estado": "cancelado"}, antigo)
+    assert vals["estado"] == "cancelado"
+    with pytest.raises(OsErro, match="entre os anos"):
+        AG.preparar_agendamento(env["svc.agendamento"], {"inicio": dt.datetime(9999, 1, 1, 9)}, antigo)

@@ -129,6 +129,11 @@ def _resposta_ajax(ok: bool, aviso: str | None, tipo: str, url: str | None = Non
     return JSONResponse(corpo)
 
 
+def _avisos_estoque(env) -> str | None:
+    """Aviso de saldo (modo "Permitir e avisar") para o operador ver junto com a ação; sem aviso, nada aparece."""
+    return " ".join(getattr(env, "avisos_estoque", [])) or None
+
+
 def _acao(request, fn, sucesso: str | None, volta: str):
     """Roda a ação do serviço; regra recusada vira aviso e volta para a tela."""
     env_of, erro, load_context, _render, toast = _web()
@@ -470,15 +475,18 @@ async def incluir_item(request: Request, caixa_id: str):
             origem = "etiqueta" if caixa_rec.balanca_protocolo == "etiqueta" else "balanca"
         item = S.incluir_item(env, venda.id, _uuid(form.get("produto_id")), _num(form.get("quantidade"), "1"),
                               origem=origem, leitura=leitura, estavel=bool(form.get("estavel")))
-        return item
+        return item, _avisos_estoque(env)
 
-    return _acao(request, fn, None, f"/pdv/caixa/{caixa_id}")
+    return _acao(request, fn, lambda r: r[1], f"/pdv/caixa/{caixa_id}")
 
 
 @router.post("/pdv/item/{item_id}/quantidade")
 async def quantidade_item(request: Request, item_id: str, caixa_id: str = Form(...), quantidade: str = Form(...)):
-    return _acao(request, lambda env, ctx: S.alterar_quantidade(env, _uuid(item_id), _num(quantidade)), None,
-                 f"/pdv/caixa/{caixa_id}")
+    def fn(env, ctx):
+        item = S.alterar_quantidade(env, _uuid(item_id), _num(quantidade))
+        return item, _avisos_estoque(env)
+
+    return _acao(request, fn, lambda r: r[1], f"/pdv/caixa/{caixa_id}")
 
 
 @router.post("/pdv/item/{item_id}/tirar")

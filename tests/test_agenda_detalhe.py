@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import datetime as dt
 
-from mooduo.orm import Filter
-
 
 def test_bloco_leva_cliente_servico_e_observacao(make_env):
     from mooduo.web.app import app  # noqa: F401  (o app carrega antes: evita o ciclo records <-> agenda)

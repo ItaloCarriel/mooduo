@@ -77,7 +77,7 @@
     <div class="salao-campos">
       <label>Valor<input name="valor" inputmode="decimal" value="{{ valor_campo(c.restante) }}" required data-valor></label>
       <label data-so-dinheiro>Recebido<input name="recebido" inputmode="decimal" placeholder="{{ valor_campo(c.restante) }}" data-recebido></label>
-      <label>Quem paga <small class="o-muted">(opcional)</small><input name="pessoa" maxlength="60"></label>
+      <label>Quem paga<input name="pessoa" maxlength="60" placeholder="Opcional"></label>
     </div>
     <p class="salao-troco" data-so-dinheiro>Troco: <b data-troco>R$ 0,00</b></p>
     <button type="submit" class="o-btn o-btn-primary o-btn-lg">Registrar pagamento</button>

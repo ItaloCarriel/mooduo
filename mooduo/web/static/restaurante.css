@@ -439,6 +439,9 @@ html { -webkit-text-size-adjust: 100%; }
 .mapa-conta > button.salao-card { background: #fff5f5; border-color: #ef4444; }
 .mapa-conta .mapa-total { color: #b42318; }
 .mapa-mesa form { margin: 0; display: flex; justify-content: center; }
+.salao-pdv .mapa-mesa > form .mapa-atendido { width: auto; min-height: 34px; height: 34px; margin-top: 2px; padding: 0 16px; border-radius: 999px;
+  border: 0; background: var(--mooduo-primary, #0b6b57); color: #fff; font-weight: 600; font-size: 13px; }
+.salao-pdv .mapa-mesa > form .mapa-atendido:hover { background: var(--mooduo-primary-hover, #08513f); transform: none; box-shadow: none; }
 .salao-sacola .tampo { fill: #fde7bd; stroke: #d97706; }
 .salao-sacola .cadeira { fill: none; stroke: #d97706; stroke-width: 3; }
 .salao-soltas-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 16px; padding: 20px; border-radius: 20px;

@@ -74,6 +74,14 @@
     });
   }
 
+  // Abas de categoria: o esmaecimento na borda só aparece quando há aba cortada (rolagem possível).
+  var abas = document.querySelector('.cl-tabs');
+  function marcarRolagem() {
+    if (abas) abas.classList.toggle('cl-tabs-rolavel', abas.scrollWidth > abas.clientWidth + 1);
+  }
+  marcarRolagem();
+  window.addEventListener('resize', marcarRolagem);
+
   // Tela de descanso: sem toque por N segundos, mostra as promoções (ou a logo). Qualquer toque volta ao cardápio.
   var segundos = parseInt(main.getAttribute('data-descanso') || '0', 10);
   if (!descanso || !(segundos > 0)) return;

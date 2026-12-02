@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Oficina mecânica: telas do veículo e o que a oficina acrescenta à OS do Serviços. -->
+<mooduo>
+  <!-- OS da oficina: a aba Veículo (veículo cadastrado, placa, quilometragem da visita) e o bloco Selo e Inmetro.
+       Prioridade 12: entra antes das extensões do Serviços (20), do pet shop (30-50) e do salão/barbearia (60), que
+       continuam escondendo estes blocos nos ramos delas. Sem o módulo, o Serviços só tem as âncoras vazias e escondidas. -->
+  <view id="mooduo_oficina.ordem_form_oficina" model="svc.ordem" type="form" priority="12" inherit="mooduo_service.ordem_form"
+        name="Oficina: veículo, quilometragem, selo e Inmetro na OS">
+    <data>
+      <page name="veiculo" position="replace">
+          <page name="veiculo" string="Veículo" showif="atende=veiculo" invisible="ramo in ('petshop', 'salao', 'barbearia')">
+            <group name="ve">
+              <group name="ve_a" string="Identificação">
+                <field name="veiculo_id" readonly="estado and estado != 'aberta'"/>
+                <field name="equipamento" string="Veículo" readonly="estado and estado != 'aberta'"/>
+                <field name="modelo" readonly="estado and estado != 'aberta'"/>
+                <field name="marca" readonly="estado and estado != 'aberta'"/>
+                <field name="fabricante" readonly="estado and estado != 'aberta'"/>
+              </group>
+              <group name="ve_b" string="Série">
+                <field name="numero_serie" readonly="estado and estado != 'aberta'"/>
+                <field name="placa" readonly="estado and estado != 'aberta'"/>
+                <field name="renavam" readonly="estado and estado != 'aberta'"/>
+                <field name="ano" readonly="estado and estado != 'aberta'"/>
+                <field name="revenda" readonly="estado and estado != 'aberta'"/>
+              </group>
+            </group>
+            <group name="ve2">
+              <group name="ve_c" string="Nesta visita">
+                <field name="quilometragem" readonly="estado and estado != 'aberta'"/>
+                <field name="dados_adicionais" readonly="estado and estado != 'aberta'"/>
+              </group>
+            </group>
+          </page>
+      </page>
+      <group name="selo" position="replace">
+            <group name="selo" string="Selo e Inmetro" collapsible="1" collapsed="1"
+                   invisible="ramo in ('petshop', 'salao', 'barbearia')">
+              <group name="selo_a">
+                <field name="selo" readonly="estado and estado != 'aberta'"/>
+                <field name="inmetro" readonly="estado and estado != 'aberta'"/>
+              </group>
+            </group>
+      </group>
+    </data>
+  </view>
+
+  <view id="mooduo_oficina.veiculo_form" model="svc.veiculo" type="form" priority="10">
+    <form string="Veículo">
+      <sheet>
+        <div class="oe_title"><h1><field name="nome" readonly="1" placeholder="Marca + Modelo + Placa"/></h1></div>
+        <group name="ve">
+          <group name="ve_a" string="Identificação">
+            <field name="cliente_id"/>
+            <field name="modelo_id"/>
+            <field name="marca_id"/>
+            <field name="fabricante_id"/>
+            <field name="ativo"/>
+          </group>
+          <group name="ve_b" string="Série">
+            <field name="numero_serie"/>
+            <field name="placa" class="mono" placeholder="ABC-1234 ou ABC1D23"/>
+            <field name="renavam"/>
+            <field name="ano"/>
+            <field name="revenda"/>
+          </group>
+        </group>
+        <group name="ve_obs" class="o-span">
+          <field name="observacao"/>
+        </group>
+        <notebook>
+          <page name="selo" string="Selo e Inmetro">
+            <group name="selo">
+              <group name="selo_a" string="Selo e Inmetro">
+                <field name="selo"/>
+                <field name="inmetro"/>
+              </group>
+            </group>
+          </page>
+          <page name="km" string="Quilometragem">
+            <field name="km_ids">
+              <list>
+                <field name="data"/>
+                <field name="quilometragem"/>
+                <field name="ordem_id"/>
+              </list>
+            </field>
+          </page>
+        </notebook>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_oficina.veiculo_list" model="svc.veiculo" type="list" priority="10">
+    <list string="Veículos">
+      <field name="nome" widget="link"/>
+      <field name="cliente_id"/>
+      <field name="placa"/>
+      <field name="modelo_id"/>
+      <field name="marca_id"/>
+      <field name="fabricante_id"/>
+      <field name="ano"/>
+    </list>
+  </view>
+  <view id="mooduo_oficina.veiculo_search" model="svc.veiculo" type="search" priority="10">
+    <search string="Cliente, veículo, série ou placa">
+      <field name="nome"/>
+      <field name="placa"/>
+      <field name="numero_serie"/>
+      <field name="modelo_id"/>
+      <field name="marca_id"/>
+      <field name="fabricante_id"/>
+      <filter name="arquivados" string="Inativos" domain='[["ativo","=",false]]'/>
+      <filter name="group_fabricante_id" string="Fabricante" group_by="fabricante_id"/>
+      <filter name="group_marca_id" string="Marca" group_by="marca_id"/>
+      <filter name="group_cliente_id" string="Cliente" group_by="cliente_id"/>
+    </search>
+  </view>
+
+  <view id="mooduo_oficina.vfab_list" model="svc.veiculo_fabricante" type="list" priority="10">
+    <list string="Fabricantes de veículo"><field name="nome" widget="link"/></list>
+  </view>
+  <view id="mooduo_oficina.vfab_form" model="svc.veiculo_fabricante" type="form" priority="10">
+    <form string="Fabricante de veículo"><sheet>
+      <div class="oe_title"><h1><field name="nome" placeholder="ex.: Volkswagen"/></h1></div>
+      <group name="a"><group name="a1"><field name="ativo"/></group></group>
+    </sheet></form>
+  </view>
+  <view id="mooduo_oficina.vfab_search" model="svc.veiculo_fabricante" type="search" priority="10">
+    <search string="Buscar fabricante…"><field name="nome"/>
+      <filter name="arquivados" string="Inativos" domain='[["ativo","=",false]]'/></search>
+  </view>
+
+  <view id="mooduo_oficina.vmarca_list" model="svc.veiculo_marca" type="list" priority="10">
+    <list string="Marcas de veículo"><field name="nome" widget="link"/><field name="fabricante_id"/></list>
+  </view>
+  <view id="mooduo_oficina.vmarca_form" model="svc.veiculo_marca" type="form" priority="10">
+    <form string="Marca de veículo"><sheet>
+      <div class="oe_title"><h1><field name="nome" placeholder="ex.: VW"/></h1></div>
+      <group name="a"><group name="a1"><field name="fabricante_id"/><field name="ativo"/></group></group>
+    </sheet></form>
+  </view>
+  <view id="mooduo_oficina.vmarca_search" model="svc.veiculo_marca" type="search" priority="10">
+    <search string="Buscar marca…">
+      <field name="nome"/>
+      <field name="fabricante_id"/>
+      <filter name="arquivados" string="Inativas" domain='[["ativo","=",false]]'/>
+      <filter name="group_fabricante_id" string="Fabricante" group_by="fabricante_id"/>
+    </search>
+  </view>
+
+  <view id="mooduo_oficina.vmodelo_list" model="svc.veiculo_modelo" type="list" priority="10">
+    <list string="Modelos de veículo"><field name="nome" widget="link"/><field name="marca_id"/><field name="fabricante_id"/></list>
+  </view>
+  <view id="mooduo_oficina.vmodelo_form" model="svc.veiculo_modelo" type="form" priority="10">
+    <form string="Modelo de veículo"><sheet>
+      <div class="oe_title"><h1><field name="nome" placeholder="ex.: Gol 1.0"/></h1></div>
+      <group name="a"><group name="a1"><field name="marca_id"/><field name="fabricante_id"/><field name="ativo"/></group></group>
+    </sheet></form>
+  </view>
+  <view id="mooduo_oficina.vmodelo_search" model="svc.veiculo_modelo" type="search" priority="10">
+    <search string="Buscar modelo…">
+      <field name="nome"/>
+      <field name="marca_id"/>
+      <field name="fabricante_id"/>
+      <filter name="arquivados" string="Inativos" domain='[["ativo","=",false]]'/>
+      <filter name="group_marca_id" string="Marca" group_by="marca_id"/>
+      <filter name="group_fabricante_id" string="Fabricante" group_by="fabricante_id"/>
+    </search>
+  </view>
+</mooduo>

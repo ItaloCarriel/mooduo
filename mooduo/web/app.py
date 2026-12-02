@@ -445,7 +445,8 @@ def _garantir_grupos_de_acesso(conn) -> None:
         import logging
 
         logging.getLogger("mooduo.acesso").warning("grupos de acesso não criados", exc_info=True)
-    for _modulo, _nome in (("mooduo_salao", "salão"), ("mooduo_barbearia", "barbearia")):   # perfis dos módulos de ramo
+    for _modulo, _nome in (("mooduo_salao", "salão"), ("mooduo_barbearia", "barbearia"),
+                           ("mooduo_oficina", "oficina")):                               # perfis dos módulos de ramo
         if _modulo in installed_modules(conn):
             try:
                 import importlib
@@ -533,8 +534,9 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
                 data["apps"] = [x for x in data["apps"] if x["key"] != "servicos"]
             _ramo_servicos = company_setting(ctx, "servicos.tipo_padrao")
             if (_ramo_servicos == "salao" and "mooduo_salao" in installed_modules(conn)) or (
-                    _ramo_servicos == "barbearia" and "mooduo_barbearia" in installed_modules(conn)):
-                # salão e barbearia: o tile Serviços não aparece; o módulo continua por trás do aplicativo do ramo
+                    _ramo_servicos == "barbearia" and "mooduo_barbearia" in installed_modules(conn)) or (
+                    _ramo_servicos == "oficina" and "mooduo_oficina" in installed_modules(conn)):
+                # salão, barbearia e oficina: o tile Serviços não aparece; o módulo continua por trás do aplicativo do ramo
                 data["apps"] = [x for x in data["apps"] if x["key"] != "servicos"]
             data["apps"] = _restringir_apps(conn, ctx["user"]["id"], data["apps"])
             _restringir_vendas_da_loja(conn, ctx["user"]["id"], data["apps"])
@@ -559,7 +561,8 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
         data["current_app"] = current_app(request.url.path, data["apps"])
         if request.url.path.startswith("/servicos") and not data["current_app"]:
             # lista/ficha do Serviços sem ?app=: o aplicativo do ramo da empresa (salão ou barbearia) continua aberto
-            _chave_ramo = {"salao": "salao", "barbearia": "barbearia"}.get(company_setting(ctx, "servicos.tipo_padrao"))
+            _chave_ramo = {"salao": "salao", "barbearia": "barbearia", "oficina": "oficina"}.get(
+                company_setting(ctx, "servicos.tipo_padrao"))
             if _chave_ramo:
                 data["current_app"] = next((a for a in data["apps"] if a["key"] == _chave_ramo), None)
         # a fatura aberta a partir do pedido continua dentro do módulo de origem (Vendas/Compras), como no Odoo
@@ -1049,6 +1052,22 @@ APPS: list[dict] = [
                ("Cadastros", [("Serviços da barbearia", "/servicos/tipos"), ("Cadeiras", "/servicos/recursos"),
                               ("Agendamentos", "/servicos/agendamentos"), ("Situações", "/servicos/situacoes"),
                               ("Acesso aos serviços", "/servicos/acessos")])]},
+    # Oficina antes de Serviços: o cadastro de veículos (/servicos/veiculos…) é do aplicativo da oficina (a primeira
+    # entrada cujo prefixo confere vale para o menu e para a guarda do módulo).
+    {"key": "oficina", "name": "Oficina", "href": "/oficina", "module": "mooduo_oficina",
+     "prefixes": ("/oficina", "/servicos/veiculos"),
+     # ícone de linha (o desenho próprio do app pediria mexer no _ui.html, que é compartilhado)
+     "custom": True, "icon": "box", "color": "#9A4A12",
+     "menus": [("Painel", "/oficina"), ("Ordens de serviço", "/servicos"), ("Agenda", "/servicos/agenda"),
+               ("Veículos", "/servicos/veiculos"), ("Clientes", "/clientes"), ("Relatórios", "/servicos/relatorios"),
+               ("Cadastros", [("Tipos de atendimento", "/servicos/tipos"), ("Situações", "/servicos/situacoes"),
+                              ("Checklist", "/servicos/checklist"),
+                              ("Modelos de veículo", "/servicos/veiculos/modelos"),
+                              ("Marcas de veículo", "/servicos/veiculos/marcas"),
+                              ("Fabricantes de veículo", "/servicos/veiculos/fabricantes"),
+                              ("Recursos da agenda", "/servicos/recursos"), ("Agendamentos", "/servicos/agendamentos"),
+                              ("Apontamentos de horas", "/servicos/apontamentos"),
+                              ("Acesso aos serviços", "/servicos/acessos")])]},
     {"key": "servicos", "name": "Serviços", "href": "/servicos", "module": "mooduo_service",
      "prefixes": ("/servicos",), "menus": [
          ("Ordens de serviço", "/servicos"),
@@ -1062,10 +1081,6 @@ APPS: list[dict] = [
                       ("Tipos de ativo", "/servicos/tipos-ativo"),
                       ("Ativos dos clientes", "/servicos/ativos"),
                       ("Situações", "/servicos/situacoes"),
-                      ("Veículos", "/servicos/veiculos"),
-                     ("Modelos de veículo", "/servicos/veiculos/modelos"),
-                     ("Marcas de veículo", "/servicos/veiculos/marcas"),
-                     ("Fabricantes de veículo", "/servicos/veiculos/fabricantes"),
                       ("Equipamentos", "/servicos/equipamentos"),
                       ("Checklist", "/servicos/checklist")])]},
     {"key": "fiscal", "name": "Fiscal", "href": "/fiscal", "module": "mooduo_fiscal_br", "prefixes": ("/fiscal",),
@@ -1957,6 +1972,7 @@ ROTAS_SOB_DEMANDA = {
     "mooduo_estoque": ["estoque_web"],
     "mooduo_salao": ["salao_web"],                          # painel inicial do salão (/salao)
     "mooduo_barbearia": ["barbearia_web"],                  # painel inicial da barbearia (/barbearia)
+    "mooduo_oficina": ["oficina_web"],                      # painel inicial da oficina (/oficina); veículos nas telas genéricas
     "mooduo_petshop": ["petshop_web"],                       # telas de pacotes: as genéricas (records); o guarda vale pelo prefixo /petshop
     "mooduo_website": ["site_web"],
     "mooduo_loja_roupas": ["loja_web"],                     # guarda de instalação; a da empresa é o ramo (guarda_modulos)
@@ -2037,7 +2053,8 @@ async def _modulo_fora_do_ar(request: Request, call_next):
 
 
 # módulo de ramo → (atividade da empresa, valor de servicos.tipo_padrao)
-RAMOS_DOS_MODULOS = {"mooduo_salao": ("servicos.salao", "salao"), "mooduo_barbearia": ("servicos.barbearia", "barbearia")}
+RAMOS_DOS_MODULOS = {"mooduo_salao": ("servicos.salao", "salao"), "mooduo_barbearia": ("servicos.barbearia", "barbearia"),
+                     "mooduo_oficina": ("varejo.oficina", "oficina")}
 
 def configurar_empresas_do_ramo(modulo: str) -> list:
     """Depois de instalar um módulo de ramo: cada empresa ativa daquele ramo ganha ``servicos.tipo_padrao`` (se vazio)
@@ -2082,7 +2099,7 @@ def modulo_instalar(request: Request, name: str):
     with db.init_pool().connection() as conn:
         rotulos = {m["name"]: m["display_name"] for m in module_overview(conn, settings.addons_path)}
     nomes = ", ".join(rotulos.get(n, n) for n in novos) or rotulos.get(name, name)
-    if name in RAMOS_DOS_MODULOS:                      # salão/barbearia: as empresas desse ramo recebem o ramo e os serviços
+    if name in RAMOS_DOS_MODULOS:                      # salão/barbearia/oficina: as empresas do ramo recebem o ramo e os tipos
         try:
             configurar_empresas_do_ramo(name)
         except Exception:  # noqa: BLE001 — a instalação já está feita; os tipos saem ao abrir o Serviços

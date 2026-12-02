@@ -243,19 +243,19 @@ CONFIG.update({
         empty_text="A cor e a fase de cada situação da consulta. Aberta, em execução, fechada e cancelada já vêm prontas."),
     "svc.veiculo": _fin(
         "/servicos/veiculos", "Veículos", "veículo", "veículos", "Cadastrar veículo",
-        app="servicos", active_field="ativo",
+        app="oficina", active_field="ativo",
         empty_text="Cliente, modelo, placa, Renavam, marca e ano. A quilometragem fica no histórico de cada visita."),
     "svc.veiculo_modelo": _fin(
         "/servicos/veiculos/modelos", "Modelos de veículo", "modelo de veículo", "modelos de veículo", "Cadastrar modelo",
-        app="servicos", active_field="ativo",
+        app="oficina", active_field="ativo",
         empty_text="O modelo sabe a marca e o fabricante: ao escolher o modelo no veículo, os dois vêm junto."),
     "svc.veiculo_marca": _fin(
         "/servicos/veiculos/marcas", "Marcas de veículo", "marca de veículo", "marcas de veículo", "Cadastrar marca",
-        app="servicos", active_field="ativo", female=True,
+        app="oficina", active_field="ativo", female=True,
         empty_text="A marca sabe o fabricante."),
     "svc.veiculo_fabricante": _fin(
         "/servicos/veiculos/fabricantes", "Fabricantes de veículo", "fabricante de veículo", "fabricantes de veículo",
-        "Cadastrar fabricante", app="servicos", active_field="ativo"),
+        "Cadastrar fabricante", app="oficina", active_field="ativo"),
     "svc.equipamento": _fin(
         "/servicos/equipamentos", "Equipamentos", "equipamento", "equipamentos", "Cadastrar equipamento",
         app="servicos", active_field="ativo",
@@ -1693,9 +1693,9 @@ for _m in ("rest.comanda", "rest.item", "rest.categoria", "rest.grupo_mod", "res
     _routes(_m, CONFIG[_m]["base"])
 
 
-# Cadastro padrão de veículo (fabricantes, marcas e modelos): nasce na primeira vez que uma tela de veículo abre
+# Cadastro padrão de veículo (fabricantes, marcas e modelos, do mooduo_oficina): nasce na primeira vez que uma tela de veículo abre
 def _garantir_veiculos(env):
-    from ..addons.mooduo_service import veiculo_dados
+    from ..addons.mooduo_oficina import veiculo_dados
 
     veiculo_dados.garantir_padroes(env)
 

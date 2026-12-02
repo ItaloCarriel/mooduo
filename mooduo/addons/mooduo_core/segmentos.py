@@ -35,7 +35,7 @@ OPCIONAIS: dict[str, dict] = {
                           "dados_de": "mooduo_pos_base"},
     "mooduo_pos_restaurant": {"rotulo": "Restaurante",
                               "descricao": "Comandas, mesas e salão, terminal do garçom, tela da cozinha, delivery e iFood."},
-    "mooduo_service": {"rotulo": "Serviços", "descricao": "Ordens de serviço, agenda, checklist, veículos e equipamentos dos clientes."},
+    "mooduo_service": {"rotulo": "Serviços", "descricao": "Ordens de serviço, agenda, checklist e equipamentos dos clientes."},
     "mooduo_petshop": {"rotulo": "Pet shop", "descricao": "Pets, banho e tosa, pacotes, vacinas, termos e avisos do dia.",
                        "depende": ["mooduo_service"]},
     "mooduo_loja_roupas": {"rotulo": "Loja de roupas", "descricao": "Grade de cores e tamanhos e variações com SKU e estoque próprios."},
@@ -45,17 +45,19 @@ OPCIONAIS: dict[str, dict] = {
                          "depende": ["mooduo_service"]},
     "mooduo_salao": {"rotulo": "Salão de beleza", "descricao": "Serviços de salão (cabelo, unhas, estética) com agenda por profissional.",
                      "depende": ["mooduo_service"]},
+    "mooduo_oficina": {"rotulo": "Oficina mecânica", "descricao": "Veículos dos clientes, quilometragem, selo e Inmetro na ordem de serviço.",
+                       "depende": ["mooduo_service"]},
 }
 
 # Ramos de atividade: código, rótulo, módulos opcionais que o ramo liga, ramo do app Serviços (servicos.tipo_padrao).
 # O segmento (varejo, restaurante, serviços) é o primeiro pedaço do código.
 _PDV, _REST, _SVC = "mooduo_pos_retail", "mooduo_pos_restaurant", "mooduo_service"
-_SALAO, _BARBEARIA = "mooduo_salao", "mooduo_barbearia"
+_SALAO, _BARBEARIA, _OFICINA = "mooduo_salao", "mooduo_barbearia", "mooduo_oficina"
 ATIVIDADES: list[tuple[str, str, tuple[str, ...], str | None]] = [
     ("varejo", "Varejo (loja em geral)", (_PDV,), None),
     ("varejo.mercado", "Varejo › Mercado, mercearia e conveniência", (_PDV,), None),
     ("varejo.petshop", "Varejo › Pet shop", (_PDV, _SVC, "mooduo_petshop"), "petshop"),
-    ("varejo.oficina", "Varejo › Oficina mecânica e autopeças", (_PDV, _SVC), "oficina"),
+    ("varejo.oficina", "Varejo › Oficina mecânica e autopeças", (_PDV, _SVC, _OFICINA), "oficina"),
     ("varejo.assistencia", "Varejo › Assistência técnica (celular e eletrônicos)", (_PDV, _SVC), "assistencia"),
     ("varejo.vestuario", "Varejo › Loja de roupas e vestuário", (_PDV, "mooduo_loja_roupas"), None),
     ("varejo.farmacia", "Varejo › Farmácia e drogaria", (_PDV,), None),

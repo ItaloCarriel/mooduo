@@ -187,3 +187,100 @@ class Descadastro(Model):
     motivo = fields.Char("Motivo")
     criado_em = fields.Datetime("Quando", default=lambda _r: clock.now())
     ativo = fields.Boolean("Ativo", default=True)
+
+
+# --------------------------------------------------------------------------- conferências de cadastro (SM-47)
+def _enderecos_validos(texto, rotulo: str) -> None:
+    """Cada e-mail do campo (separados por vírgula) precisa ter o formato nome@dominio.com."""
+    from . import transporte as T
+
+    for e in T.lista_emails(texto if isinstance(texto, str) else None):
+        if not T.email_valido(e):
+            raise ValueError(f"{rotulo}: '{e}' não parece um e-mail. Use o formato nome@empresa.com.br.")
+    if isinstance(texto, str) and texto.strip() and not T.lista_emails(texto):
+        raise ValueError(f"{rotulo}: informe um e-mail no formato nome@empresa.com.br.")
+
+
+def _hook_conferir_servidor(model, vals: dict, rec) -> dict:
+    import re as _re
+
+    porta = vals.get("porta")
+    if porta not in (None, ""):
+        try:
+            ok = 1 <= int(porta) <= 65535
+        except (TypeError, ValueError):
+            ok = False
+        if not ok:
+            raise ValueError("A porta precisa ser um número de 1 a 65535 (587 e 465 são as mais usadas).")
+    limite = vals.get("limite_por_minuto")
+    if limite not in (None, ""):
+        try:
+            ok = int(limite) >= 1
+        except (TypeError, ValueError):
+            ok = False
+        if not ok:
+            raise ValueError("O limite por minuto precisa ser 1 ou mais.")
+    host = vals.get("host")
+    if isinstance(host, str) and host.strip() and not _re.fullmatch(r"[A-Za-z0-9.\-_]+", host.strip()):
+        raise ValueError("O servidor (host) não pode ter espaços nem símbolos. Exemplo: smtp.gmail.com.")
+    if vals.get("remetente_email"):
+        _enderecos_validos(vals["remetente_email"], "E-mail do remetente")
+    if vals.get("responder_para"):
+        _enderecos_validos(vals["responder_para"], "Responder para")
+    return vals
+
+
+Servidor._vals_hooks.append(_hook_conferir_servidor)
+
+
+def _hook_conferir_modelo(model, vals: dict, rec) -> dict:
+    import re as _re
+
+    from jinja2.sandbox import SandboxedEnvironment
+
+    if isinstance(vals.get("codigo"), str):
+        codigo = vals["codigo"].strip().lower()
+        if not _re.fullmatch(r"[a-z0-9_]+", codigo):
+            raise ValueError("O código só aceita letras sem acento, números e _ (ex.: agenda_lembrete).")
+        vals["codigo"] = codigo
+    for campo, rotulo in (("assunto", "Assunto"), ("corpo_html", "Mensagem (HTML)"), ("corpo_texto", "Texto simples")):
+        if isinstance(vals.get(campo), str) and vals[campo].strip():
+            try:
+                SandboxedEnvironment().parse(vals[campo])
+            except Exception as exc:  # noqa: BLE001 — erro de sintaxe do modelo, em português
+                raise ValueError(f"{rotulo}: há um erro nas variáveis do modelo ({exc}). "
+                                 "Confira se cada {{ abre e fecha com }}.") from None
+    return vals
+
+
+Modelo._vals_hooks.append(_hook_conferir_modelo)
+
+
+def _hook_conferir_mensagem(model, vals: dict, rec) -> dict:
+    for campo, rotulo in (("para", "Para"), ("cc", "Cópia (CC)"), ("bcc", "Cópia oculta (CCO)"),
+                          ("responder_para", "Responder para")):
+        if vals.get(campo):
+            _enderecos_validos(vals[campo], rotulo)
+    return vals
+
+
+Mensagem._vals_hooks.append(_hook_conferir_mensagem)
+
+
+def _hook_conferir_descadastro(model, vals: dict, rec) -> dict:
+    from . import transporte as T
+
+    if isinstance(vals.get("email"), str):
+        email = vals["email"].strip().lower()
+        if not T.email_valido(email):
+            raise ValueError("E-mail inválido. Use o formato nome@empresa.com.br.")
+        vals["email"] = email
+        ja = model.env.conn.execute(
+            "SELECT 1 FROM email_descadastro WHERE ativo AND company_id = %s AND lower(email) = %s AND id <> %s LIMIT 1",
+            (model.env.company_id, email, rec.id if rec else None)).fetchone() if vals.get("ativo", True) else None
+        if ja:
+            raise ValueError("Este e-mail já está na lista de descadastros.")
+    return vals
+
+
+Descadastro._vals_hooks.append(_hook_conferir_descadastro)

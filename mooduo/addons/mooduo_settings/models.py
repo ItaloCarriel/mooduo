@@ -467,6 +467,12 @@ def _sequencia_hook(model, vals, rec):
             if k == "digitos" and n > 12:
                 raise ValueError("Dígitos: o máximo é 12.")
             vals[k] = n
+    for k, rotulo in (("prefixo", "Prefixo"), ("sufixo", "Sufixo")):
+        texto = vals.get(k)
+        if isinstance(texto, str):
+            sobra = re.sub(r"\{(ano|ano2|mes|dia)\}", "", texto)
+            if "{" in sobra or "}" in sobra:
+                raise ValueError(f"{rotulo}: só aceita {{ano}}, {{ano2}}, {{mes}} e {{dia}} entre chaves.")
     if vals.get("codigo"):
         vals["codigo"] = str(vals["codigo"]).strip().lower()
     return vals

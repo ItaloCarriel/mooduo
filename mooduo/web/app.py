@@ -1133,8 +1133,8 @@ APPS: list[dict] = [
          ("Configurações", [("Grupo de Contas", "/financeiro/grupos"),
                             ("Bancos", "/financeiro/bancos"),
                             ("Contas bancárias", "/financeiro/contas-bancarias"),
-                            ("Integrações bancárias", "/financeiro/conexoes-bancarias"),
-                            ("Cobranças Pix", "/financeiro/cobrancas-pix"),
+                            # "Integrações bancárias" (/financeiro/conexoes-bancarias) e "Cobranças Pix" (/financeiro/cobrancas-pix)
+                            # voltam ao menu quando as telas existirem: sem rota, o clique dava 404 (SM-47).
                             ("Conciliações", "/financeiro/conciliacoes"),
                             ("Diários", "/financeiro/diarios"),
                             ("Plano de Contas", "/financeiro/contas"),

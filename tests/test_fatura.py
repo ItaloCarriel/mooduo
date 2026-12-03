@@ -58,7 +58,8 @@ def test_venda_confirma_e_lancar_gera_receber_receita_e_custo(make_env):
         })]})
         ped = F.confirmar_venda(env, ped)
         assert ped.estado == "confirmado" and ped.nome.startswith("PED/")
-        assert env["fin.movimento"].search_count(Filter.eq("venda_id", ped.id)) == 0
+        rascunho = env["fin.movimento"].search(Filter.eq("venda_id", ped.id), limit=1)
+        assert rascunho and rascunho.estado == "rascunho"                 # confirmar já registra a fatura
         fat = F.lancar(env, F.faturar_venda(env, ped))
         assert fat.tipo == "venda" and fat.estado == "lancado" and fat.origem == ped.nome and fat.valor_total == D("30.00")
         assert env["venda.pedido"].browse([ped.id]).estado == "faturado"
@@ -173,7 +174,7 @@ def test_menus_de_venda_compra_e_lancamento(web):
     lista = web.get("/financeiro/movimentos?f=lancamentos")
     assert lista.status_code == 200 and "Lançamentos" in lista.text
     novo = web.get("/financeiro/movimentos/novo?filtro=compras").text
-    assert "Fatura de fornecedor" in novo and "Contabilizações" in novo and "Parcelamento" in novo and "Produtos/Serviços" in novo
+    assert "Fatura de fornecedor" in novo and "Contabilizações" in novo and "Parcelamento" in novo and "Produtos e serviços" in novo
 
 
 def test_contas_do_tipo_de_produto_valem_na_venda_e_na_compra(make_env):
@@ -391,7 +392,8 @@ def test_confirmar_pedido_gera_o_carrinho_que_controla_entrega_e_recebimento(mak
         ped = F.confirmar_venda(env, ped)
         car = env["ped.carrinho"].search(Filter.eq("venda_id", ped.id), limit=1)
         assert car and car.tipo == "entrega" and car.nome.startswith("CAR/") and car.estado == "pendente"
-        assert env["fin.movimento"].search_count(Filter.eq("venda_id", ped.id)) == 0      # sem lançamento contábil
+        fat = env["fin.movimento"].search(Filter.eq("venda_id", ped.id), limit=1)
+        assert fat and fat.estado == "rascunho"                            # fatura registrada, ainda sem lançamento contábil
         itens = list(env["ped.carrinho_item"].search(Filter.eq("carrinho_id", car.id), order="sequencia, id"))
         assert [i.quantidade for i in itens] == [D("4"), D("2")] and all(i.pendente == i.quantidade for i in itens)
         F.registrar_no_carrinho(env, car, {itens[0].id: D("3")})

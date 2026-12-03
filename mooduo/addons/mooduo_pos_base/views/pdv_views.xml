@@ -5,6 +5,7 @@
     <list string="Caixas">
       <field name="numero"/>
       <field name="nome" widget="link"/>
+      <field name="tipo"/>
       <field name="codigo"/>
       <field name="serie_nfce"/>
       <field name="terminal_id"/>
@@ -19,19 +20,21 @@
         </div>
         <group name="ident">
           <group name="ident_a" string="Caixa">
+            <field name="tipo"/>
             <field name="codigo"/>
             <field name="numero"/>
             <field name="ativo"/>
           </group>
-          <group name="ident_b" string="Computador">
+          <group name="ident_b" string="NFC-e e computador">
+            <field name="emitir_nfce"/>
+            <field name="serie_nfce"/>
             <field name="terminal_id"/>
           </group>
         </group>
         <notebook>
           <page name="nfce" string="NFC-e">
             <group name="nfce_g">
-              <group name="nfce_a">
-                <field name="serie_nfce"/>
+              <group name="nfce_a" string="Numeração da NFC-e">
                 <field name="nfce_numero_inicial"/>
               </group>
             </group>
@@ -49,12 +52,25 @@
           </page>
           <page name="balanca" string="Balança">
             <group name="bal">
-              <group name="bal_a">
+              <group name="bal_a" string="Balança de checkout">
                 <field name="balanca_ativa"/>
                 <field name="balanca_protocolo"/>
                 <field name="balanca_porta"/>
                 <field name="balanca_velocidade"/>
                 <field name="etiqueta_prefixo"/>
+              </group>
+            </group>
+          </page>
+          <page name="outros" string="Outras informações">
+            <group name="maquina" string="Dados da máquina" collapsible="1" collapsed="1">
+              <group name="maquina_a">
+                <field name="nome_computador"/>
+                <field name="ip_local"/>
+                <field name="mac"/>
+              </group>
+              <group name="maquina_b">
+                <field name="identificador_dispositivo"/>
+                <field name="identificador_terminal" readonly="1"/>
               </group>
             </group>
           </page>
@@ -66,7 +82,13 @@
     <search string="Buscar caixa…">
       <field name="nome"/>
       <field name="codigo"/>
+      <filter name="tipo_pdv" string="PDV" domain='[["tipo","=","pdv"]]'/>
+      <filter name="tipo_balcao" string="Balcão" domain='[["tipo","=","balcao"]]'/>
+      <filter name="tipo_recebimento" string="Recebimento" domain='[["tipo","=","recebimento"]]'/>
+      <filter name="tipo_comandas" string="Comandas" domain='[["tipo","=","comandas"]]'/>
       <filter name="arquivados" string="Inativos" domain='[["ativo","=",false]]'/>
+      <filter name="group_tipo" string="Tipo" group_by="tipo"/>
+      <filter name="group_ponto_estoque_id" string="Ponto de estoque" group_by="ponto_estoque_id"/>
     </search>
   </view>
 </mooduo>

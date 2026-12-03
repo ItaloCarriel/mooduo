@@ -13,6 +13,7 @@ from mooduo.orm import Filter
 from .servico import OsErro, _hoje
 
 ESTADOS_QUE_OCUPAM = ("agendado", "chegou", "concluido")
+ANO_MIN, ANO_MAX = 2000, 2100                              # janela aceita para o horário (e para o dia do quadro)
 
 
 def _sem_tz(v):
@@ -45,6 +46,10 @@ def preparar_agendamento(model, vals, rec):
         padrao = tipo_do_ramo(env)
         if padrao:
             tipo_id = vals["tipo_id"] = padrao.id
+    for rotulo, campo in (("início", "inicio"), ("fim", "fim")):       # só o que está sendo gravado: horário antigo ainda cancela
+        valor = vals.get(campo)
+        if isinstance(valor, dt.datetime) and not ANO_MIN <= valor.year <= ANO_MAX:
+            raise OsErro(f"O {rotulo} do agendamento precisa estar entre os anos {ANO_MIN} e {ANO_MAX}.")
     if inicio and not fim and tipo_id:                        # a duração padrão do tipo sugere o fim
         tipo = env["svc.tipo"].browse([tipo_id])
         if tipo and tipo.duracao_min:
@@ -88,6 +93,32 @@ def mudar_estado(env, ag, novo: str):
         raise OsErro("Este agendamento não pode ir para esse estado agora.")
     ag.write({"estado": novo})
     return env["svc.agendamento"].browse([ag.id])
+
+
+def iniciar(env, ag):
+    """Começa o atendimento: a cliente chegou e a comanda (ou OS) abre com o serviço do agendamento."""
+    ag = env["svc.agendamento"].browse([ag.id])
+    if not ag:
+        raise OsErro("Agendamento não encontrado nesta empresa.")
+    if ag.ordem_id:
+        if ag.estado == "agendado":
+            mudar_estado(env, ag, "chegou")
+        return env["svc.ordem"].browse([ag.ordem_id])
+    return gerar_os(env, ag)
+
+
+def finalizar(env, ag):
+    """Termina o atendimento: garante a comanda, conclui o horário e devolve a comanda para cobrar."""
+    ag = env["svc.agendamento"].browse([ag.id])
+    if not ag:
+        raise OsErro("Agendamento não encontrado nesta empresa.")
+    if ag.estado in ("cancelado", "faltou"):
+        raise OsErro("Agendamento cancelado ou com falta não é finalizado.")
+    ordem = iniciar(env, ag)
+    ag = env["svc.agendamento"].browse([ag.id])
+    if ag.estado == "chegou":
+        mudar_estado(env, ag, "concluido")
+    return env["svc.ordem"].browse([ordem.id])
 
 
 def gerar_os(env, ag):

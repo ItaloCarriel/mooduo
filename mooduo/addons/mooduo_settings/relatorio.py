@@ -8,18 +8,19 @@ usa o da matriz.
 
 from __future__ import annotations
 
+from mooduo import clock
 import base64
 import datetime as dt
 import html
 import re
 import xml.etree.ElementTree as ET
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
 
 from mooduo.addons.mooduo_core.models import LAYOUTS_DOCUMENTO, ancestors, format_cnpj
 from mooduo.orm import Filter, fields as F
 from mooduo.orm import registry
-from mooduo.views import ViewError, ler_folha, resolve
+from mooduo.views import ViewError, ler_folha, ramo_do_env, resolve
 
 COR_PRIMARIA = "#0b6b57"
 COR_SECUNDARIA = "#245c9a"
@@ -61,7 +62,7 @@ PREVIA_CORPO = """
 
 def _brl(v) -> str:
     try:
-        d = Decimal(str(v or 0)).quantize(Decimal("0.01"))
+        d = Decimal(str(v or 0)).quantize(Decimal("0.01"), ROUND_HALF_UP)
     except InvalidOperation:
         return str(v)
     s = f"{d:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
@@ -280,7 +281,7 @@ def render_corpo(env, model: str, rec, root) -> str:
 
 
 def conteudo_do_relatorio(env, model: str, rec, *, xml_id: str | None = None) -> dict:
-    root, _prim, _exts = resolve(env.conn, model, "report", xml_id=xml_id)
+    root, _prim, _exts = resolve(env.conn, model, "report", xml_id=xml_id, ramo=ramo_do_env(env))
     if root.tag != "report":
         raise ViewError("A visão de relatório precisa começar com <report>.")
     lay = layout_efetivo(env, getattr(rec, "company_id", None) or env.company_id)
@@ -402,7 +403,7 @@ def _formatar(fld, valor, env) -> str:
     if isinstance(fld, F.Date) and isinstance(valor, dt.date):
         return valor.strftime("%d/%m/%Y")
     if isinstance(fld, F.Datetime) and isinstance(valor, dt.datetime):
-        return valor.strftime("%d/%m/%Y %H:%M")
+        return clock.local(valor).strftime("%d/%m/%Y %H:%M")
     if isinstance(fld, F.Binary):
         return "—"
     return str(valor)

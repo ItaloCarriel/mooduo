@@ -39,12 +39,12 @@ COOKIE = "mooduo_csrf"
 METODOS_SEGUROS = frozenset({"GET", "HEAD", "OPTIONS", "TRACE"})
 # Não criam sessão nem precisam de token: arquivos, saúde e páginas públicas.
 SEM_SESSAO = ("/static/", "/design/", "/health", "/favicon", "/apple-touch", "/s/", "/m/", "/aprovar/",
-              "/petshop/assinar/", "/api/v1/", "/api/restaurante/pix/aviso/")
+              "/petshop/assinar/", "/t/", "/api/v1/", "/api/restaurante/pix/aviso/", "/email/sair/")
 # Dispensam o token (têm outra garantia), mas passam pela checagem de origem.
-ISENTOS_TOKEN = ("/api/v1/servicos/", "/aprovar/", "/m/", "/petshop/assinar/", "/s/", "/api/log/client",
+ISENTOS_TOKEN = ("/api/v1/servicos/", "/email/sair/", "/aprovar/", "/m/", "/petshop/assinar/", "/t/", "/s/", "/api/log/client",
                  "/login", "/logout", "/pdv/api/sincronizar", "/restaurante/terminal/lote")
 # Dispensam também a checagem de origem: chamadas de servidor para servidor e o site público em domínio próprio.
-ISENTOS_TOTAL = ("/api/restaurante/pix/aviso/", "/s/")
+ISENTOS_TOTAL = ("/api/restaurante/pix/aviso/", "/s/", "/email/sair/")   # descadastro: o token assinado é a garantia
 LIMITE_LEITURA = 8 * 1024 * 1024        # até onde o corpo multipart é lido à procura do campo
 
 

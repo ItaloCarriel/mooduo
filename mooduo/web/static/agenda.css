@@ -1,13 +1,17 @@
 /* Agenda de serviços: quadro do dia/semana. Só transform/posicionamento absoluto, cores pelos tokens do sistema. */
 .ag-filtros { display: flex; gap: 8px; align-items: center; }
 .ag-filtros input, .ag-filtros select { height: 32px; }
+.ag-filtros input[type=date] { padding: 0 8px; border: 1px solid var(--mooduo-border); border-radius: 6px;
+  background: var(--mooduo-surface); color: inherit; font: inherit; }
 .ag-nav { display: flex; gap: 6px; align-items: center; }
 .ag-modo { display: inline-flex; gap: 4px; margin-left: 8px; }
+.ag-pagina { padding: 12px var(--o-gutter, 24px) 24px; box-sizing: border-box; }
 .ag-periodo { margin: 0 0 8px; font-weight: 600; text-transform: capitalize; color: var(--mooduo-text); }
 
-.ag-quadro { display: flex; overflow-x: auto; border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md);
+.ag-quadro { display: flex; overflow: auto; height: calc(100vh - 230px); min-height: 360px; border: 1px solid var(--mooduo-border);
+  border-radius: var(--mooduo-radius-md); background: var(--mooduo-surface); }
+.ag-horas { flex: 0 0 52px; border-right: 1px solid var(--mooduo-border); position: sticky; left: 0; z-index: 4;
   background: var(--mooduo-surface); }
-.ag-horas { flex: 0 0 52px; border-right: 1px solid var(--mooduo-border); }
 .ag-hora { font-size: 11px; color: var(--mooduo-text-muted); text-align: right; padding: 2px 6px 0 0; box-sizing: border-box;
   border-top: 1px solid var(--mooduo-border); }
 .ag-coluna { flex: 1 1 0; min-width: 140px; border-right: 1px solid var(--mooduo-border); }
@@ -28,3 +32,24 @@
 .ag-est-concluido { border-left-color: #0b6b57; background: color-mix(in srgb, #0b6b57 18%, var(--mooduo-surface)); }
 .ag-est-cancelado, .ag-est-faltou { border-left-color: #6b7280; background: color-mix(in srgb, #6b7280 14%, var(--mooduo-surface));
   text-decoration: line-through; opacity: 0.75; }
+
+/* Cartão de detalhes ao passar o mouse (ou focar) no agendamento: mostra o que o bloco curto corta. */
+.ag-pop { display: none; position: absolute; top: 0; left: calc(100% + 8px); z-index: 30; width: max-content; min-width: 220px;
+  max-width: 300px; padding: 12px 14px; border-radius: var(--mooduo-radius-lg); background: var(--mooduo-surface);
+  border: 1px solid var(--mooduo-border); box-shadow: var(--mooduo-shadow-lg); color: var(--mooduo-text); font-size: 13px;
+  line-height: 1.4; white-space: normal; cursor: pointer; text-align: left; }
+.ag-pop strong { display: block; font-size: 14px; margin-bottom: 2px; }
+.ag-pop-est { display: inline-block; font-style: normal; font-size: 11px; font-weight: 600; padding: 1px 8px; margin-bottom: 6px;
+  border-radius: var(--mooduo-radius-pill); background: var(--mooduo-primary-soft); color: var(--mooduo-primary); }
+.ag-pop-linha { display: block; color: var(--mooduo-text-muted); }
+.ag-pop-obs { display: block; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--mooduo-border); color: var(--mooduo-text-muted); font-style: italic; }
+/* colunas da direita: o cartão abre para a esquerda para não sair da tela */
+.ag-coluna:nth-last-child(-n+2) .ag-pop { left: auto; right: calc(100% + 8px); }
+.ag-evento:hover, .ag-evento:focus-visible { overflow: visible; z-index: 25; box-shadow: var(--mooduo-shadow-md); }
+.ag-evento:hover .ag-pop, .ag-evento:focus-visible .ag-pop { display: block; }
+@media (prefers-reduced-motion: reduce) { .ag-evento { transition: none; } }
+
+/* Agendamento curto (menos de ~44px): texto inteiro numa linha, cortado com reticências se faltar espaço. */
+.ag-curto { padding-top: 1px; padding-bottom: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
+.ag-curto b, .ag-curto small { display: inline; }
+.ag-curto small::before { content: " · "; }

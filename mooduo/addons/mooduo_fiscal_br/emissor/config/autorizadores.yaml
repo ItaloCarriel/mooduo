@@ -9,12 +9,404 @@
 # O mapa uf_autorizador diz qual autorizador atende cada UF por documento. UF ausente = erro explícito
 # (ErroConfiguracao), nunca um palpite.
 
+
+# Relação de web services NF-e (modelo 55) e NFC-e (modelo 65), versão 4.00, por UF/autorizador.
+# GERADO a partir de páginas oficiais lidas em 2026-11-24. Nada aqui foi escrito de memória.
+#
+# FONTES (todas lidas em 2026-11-24):
+#   [A] Portal Nacional da NF-e, Relação de Serviços Web, PRODUÇÃO:
+#       https://www.nfe.fazenda.gov.br/portal/webservices.aspx (só tem produção)
+#   [B] Portal Nacional da NF-e, Relação de Serviços Web, HOMOLOGAÇÃO:
+#       http://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=
+#   [C] Portal SVRS NF-e, Relação de Serviços Web (Produção e Homologação):
+#       https://dfe-portal.svrs.rs.gov.br/Nfe/Servicos
+#   [D] Portal SVRS NFC-e, Relação de Serviços Web (Produção e Homologação):
+#       https://dfe-portal.svrs.rs.gov.br/Nfce/Servicos
+#   [E] Portal Nacional NFC-e (ENCAT), Webservices Produção/Homologação:
+#       https://nfce.encat.org/desenvolvedor/webservices-p/  e  https://nfce.encat.org/desenvolvedor/webservices-h/
+#       (páginas datadas de 2015, com conteúdo legado 2.00/3.10; usadas só para MG e como conferência)
+#   [F] Portal Nacional NFC-e (ENCAT), URL por UF utilizada QR code:
+#       https://nfce.encat.org/desenvolvedor/qrcode/
+#   [G] Portal Nacional NFC-e (ENCAT), URL por UF utilizada para consulta chave - Qr Code versão 2.0:
+#       https://nfce.encat.org/desenvolvedor/httpnfce-encat-orgconsulte-sua-nota-qr-code-versao-2-0/
+#
+# CONFERÊNCIA: para NF-e, [A]/[B] (portal nacional) e [C] (SVRS) trazem as MESMAS URLs em todos os autorizadores
+# (AM, BA, GO, MG, MS, MT, PE, PR, RS, SP, SVAN, SVRS), nos dois ambientes. A única diferença é o sufixo "?wsdl" que
+# [A]/[B] trazem em GO, MT, PR (prod e hom) e PE (hom): REMOVIDO aqui. [C] avisa que o WSDL se obtém acrescentando ?wsdl.
+# Para NFC-e, [D] e [E] trazem as mesmas URLs 4.00 de AM, GO, MS, MT, PR, RS, SP e SVRS (conferido por script).
+#
+# Chaves: autorizacao=NFeAutorizacao, retautorizacao=NFeRetAutorizacao, consulta=NfeConsultaProtocolo,
+#         status=NfeStatusServico, evento=RecepcaoEvento, inutilizacao=NfeInutilizacao.
+# NfeConsultaCadastro NÃO entra (fora do escopo pedido).
+# verificado: true = URL lida em página oficial. "verificar: true" = vínculo UF->autorizador NÃO está escrito numa página oficial.
+
 ambientes: {producao: 1, homologacao: 2}
 
 autorizadores:
+  AM:
+    nfe:
+      # Fonte: [C] https://dfe-portal.svrs.rs.gov.br/Nfe/Servicos (seções "AM - Produção/Homologação"); idêntico a [A] (prod) e [B] (hom).
+      verificado: true
+      conferido_em: "2026-11-24"
+      1:
+        autorizacao: https://nfe.sefaz.am.gov.br/services2/services/NfeAutorizacao4
+        retautorizacao: https://nfe.sefaz.am.gov.br/services2/services/NfeRetAutorizacao4
+        consulta: https://nfe.sefaz.am.gov.br/services2/services/NfeConsulta4
+        status: https://nfe.sefaz.am.gov.br/services2/services/NfeStatusServico4
+        evento: https://nfe.sefaz.am.gov.br/services2/services/RecepcaoEvento4
+        inutilizacao: https://nfe.sefaz.am.gov.br/services2/services/NfeInutilizacao4
+      2:
+        autorizacao: https://homnfe.sefaz.am.gov.br/services2/services/NfeAutorizacao4
+        retautorizacao: https://homnfe.sefaz.am.gov.br/services2/services/NfeRetAutorizacao4
+        consulta: https://homnfe.sefaz.am.gov.br/services2/services/NfeConsulta4
+        status: https://homnfe.sefaz.am.gov.br/services2/services/NfeStatusServico4
+        evento: https://homnfe.sefaz.am.gov.br/services2/services/RecepcaoEvento4
+        inutilizacao: https://homnfe.sefaz.am.gov.br/services2/services/NfeInutilizacao4
+    nfce:
+      # Fonte: [D] https://dfe-portal.svrs.rs.gov.br/Nfce/Servicos (seções "AM - Produção/Homologação"); idêntico a [E].
+      verificado: true
+      conferido_em: "2026-11-24"
+      1:
+        autorizacao: https://nfce.sefaz.am.gov.br/nfce-services/services/NfeAutorizacao4
+        retautorizacao: https://nfce.sefaz.am.gov.br/nfce-services/services/NfeRetAutorizacao4
+        consulta: https://nfce.sefaz.am.gov.br/nfce-services/services/NfeConsulta4
+        status: https://nfce.sefaz.am.gov.br/nfce-services/services/NfeStatusServico4
+        evento: https://nfce.sefaz.am.gov.br/nfce-services/services/RecepcaoEvento4
+        inutilizacao: https://nfce.sefaz.am.gov.br/nfce-services/services/NfeInutilizacao4
+      2:
+        autorizacao: https://homnfce.sefaz.am.gov.br/nfce-services/services/NfeAutorizacao4
+        retautorizacao: https://homnfce.sefaz.am.gov.br/nfce-services/services/NfeRetAutorizacao4
+        consulta: https://homnfce.sefaz.am.gov.br/nfce-services/services/NfeConsulta4
+        status: https://homnfce.sefaz.am.gov.br/nfce-services/services/NfeStatusServico4
+        evento: https://homnfce.sefaz.am.gov.br/nfce-services/services/RecepcaoEvento4
+        inutilizacao: https://homnfce.sefaz.am.gov.br/nfce-services/services/NfeInutilizacao4
+  BA:
+    nfe:
+      # Fonte: [C] https://dfe-portal.svrs.rs.gov.br/Nfe/Servicos (seções "BA - Produção/Homologação"); idêntico a [A] (prod) e [B] (hom).
+      verificado: true
+      conferido_em: "2026-11-24"
+      1:
+        autorizacao: https://nfe.sefaz.ba.gov.br/webservices/NFeAutorizacao4/NFeAutorizacao4.asmx
+        retautorizacao: https://nfe.sefaz.ba.gov.br/webservices/NFeRetAutorizacao4/NFeRetAutorizacao4.asmx
+        consulta: https://nfe.sefaz.ba.gov.br/webservices/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx
+        status: https://nfe.sefaz.ba.gov.br/webservices/NFeStatusServico4/NFeStatusServico4.asmx
+        evento: https://nfe.sefaz.ba.gov.br/webservices/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx
+        inutilizacao: https://nfe.sefaz.ba.gov.br/webservices/NFeInutilizacao4/NFeInutilizacao4.asmx
+      2:
+        autorizacao: https://hnfe.sefaz.ba.gov.br/webservices/NFeAutorizacao4/NFeAutorizacao4.asmx
+        retautorizacao: https://hnfe.sefaz.ba.gov.br/webservices/NFeRetAutorizacao4/NFeRetAutorizacao4.asmx
+        consulta: https://hnfe.sefaz.ba.gov.br/webservices/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx
+        status: https://hnfe.sefaz.ba.gov.br/webservices/NFeStatusServico4/NFeStatusServico4.asmx
+        evento: https://hnfe.sefaz.ba.gov.br/webservices/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx
+        inutilizacao: https://hnfe.sefaz.ba.gov.br/webservices/NFeInutilizacao4/NFeInutilizacao4.asmx
+  GO:
+    nfe:
+      # Fonte: [C] https://dfe-portal.svrs.rs.gov.br/Nfe/Servicos (seções "GO - Produção/Homologação"); idêntico a [A] (prod) e [B] (hom).
+      # [A]/[B] trazem "?wsdl" aqui (ambientes [1, 2]): REMOVIDO.
+      verificado: true
+      conferido_em: "2026-11-24"
+      1:
+        autorizacao: https://nfe.sefaz.go.gov.br/nfe/services/NFeAutorizacao4
+        retautorizacao: https://nfe.sefaz.go.gov.br/nfe/services/NFeRetAutorizacao4
+        consulta: https://nfe.sefaz.go.gov.br/nfe/services/NFeConsultaProtocolo4
+        status: https://nfe.sefaz.go.gov.br/nfe/services/NFeStatusServico4
+        evento: https://nfe.sefaz.go.gov.br/nfe/services/NFeRecepcaoEvento4
+        inutilizacao: https://nfe.sefaz.go.gov.br/nfe/services/NFeInutilizacao4
+      2:
+        autorizacao: https://homolog.sefaz.go.gov.br/nfe/services/NFeAutorizacao4
+        retautorizacao: https://homolog.sefaz.go.gov.br/nfe/services/NFeRetAutorizacao4
+        consulta: https://homolog.sefaz.go.gov.br/nfe/services/NFeConsultaProtocolo4
+        status: https://homolog.sefaz.go.gov.br/nfe/services/NFeStatusServico4
+        evento: https://homolog.sefaz.go.gov.br/nfe/services/NFeRecepcaoEvento4
+        inutilizacao: https://homolog.sefaz.go.gov.br/nfe/services/NFeInutilizacao4
+    nfce:
+      # Fonte: [D] https://dfe-portal.svrs.rs.gov.br/Nfce/Servicos (seções "GO - Produção/Homologação"); idêntico a [E].
+      # GO: a NFC-e usa os MESMOS endereços do NF-e de GO (hosts nfe.sefaz.go.gov.br / homolog.sefaz.go.gov.br).
+      verificado: true
+      conferido_em: "2026-11-24"
+      1:
+        autorizacao: https://nfe.sefaz.go.gov.br/nfe/services/NFeAutorizacao4
+        retautorizacao: https://nfe.sefaz.go.gov.br/nfe/services/NFeRetAutorizacao4
+        consulta: https://nfe.sefaz.go.gov.br/nfe/services/NFeConsultaProtocolo4
+        status: https://nfe.sefaz.go.gov.br/nfe/services/NFeStatusServico4
+        evento: https://nfe.sefaz.go.gov.br/nfe/services/NFeRecepcaoEvento4
+        inutilizacao: https://nfe.sefaz.go.gov.br/nfe/services/NFeInutilizacao4
+      2:
+        autorizacao: https://homolog.sefaz.go.gov.br/nfe/services/NFeAutorizacao4
+        retautorizacao: https://homolog.sefaz.go.gov.br/nfe/services/NFeRetAutorizacao4
+        consulta: https://homolog.sefaz.go.gov.br/nfe/services/NFeConsultaProtocolo4
+        status: https://homolog.sefaz.go.gov.br/nfe/services/NFeStatusServico4
+        evento: https://homolog.sefaz.go.gov.br/nfe/services/NFeRecepcaoEvento4
+        inutilizacao: https://homolog.sefaz.go.gov.br/nfe/services/NFeInutilizacao4
+  MG:
+    nfe:
+      # Fonte: [C] https://dfe-portal.svrs.rs.gov.br/Nfe/Servicos (seções "MG - Produção/Homologação"); idêntico a [A] (prod) e [B] (hom).
+      verificado: true
+      conferido_em: "2026-11-24"
+      1:
+        autorizacao: https://nfe.fazenda.mg.gov.br/nfe2/services/NFeAutorizacao4
+        retautorizacao: https://nfe.fazenda.mg.gov.br/nfe2/services/NFeRetAutorizacao4
+        consulta: https://nfe.fazenda.mg.gov.br/nfe2/services/NFeConsultaProtocolo4
+        status: https://nfe.fazenda.mg.gov.br/nfe2/services/NFeStatusServico4
+        evento: https://nfe.fazenda.mg.gov.br/nfe2/services/NFeRecepcaoEvento4
+        inutilizacao: https://nfe.fazenda.mg.gov.br/nfe2/services/NFeInutilizacao4
+      2:
+        autorizacao: https://hnfe.fazenda.mg.gov.br/nfe2/services/NFeAutorizacao4
+        retautorizacao: https://hnfe.fazenda.mg.gov.br/nfe2/services/NFeRetAutorizacao4
+        consulta: https://hnfe.fazenda.mg.gov.br/nfe2/services/NFeConsultaProtocolo4
+        status: https://hnfe.fazenda.mg.gov.br/nfe2/services/NFeStatusServico4
+        evento: https://hnfe.fazenda.mg.gov.br/nfe2/services/NFeRecepcaoEvento4
+        inutilizacao: https://hnfe.fazenda.mg.gov.br/nfe2/services/NFeInutilizacao4
+    nfce:
+      # Fonte: [E] https://nfce.encat.org/desenvolvedor/webservices-p/ e /webservices-h/ (seção "Minas Gerais", versão 4.00).
+      # ATENÇÃO: MG NÃO aparece em [D] (SVRS NFC-e); a página [E] é de 2015. Confirmar com a SEFAZ-MG antes de usar em produção.
+      verificado: false
+      conferido_em: "2026-11-24"
+      1:
+        autorizacao: https://nfce.fazenda.mg.gov.br/nfce/services/NFeAutorizacao4
+        retautorizacao: https://nfce.fazenda.mg.gov.br/nfce/services/NFeRetAutorizacao4
+        consulta: https://nfce.fazenda.mg.gov.br/nfce/services/NFeConsultaProtocolo4
+        status: https://nfce.fazenda.mg.gov.br/nfce/services/NFeStatusServico4
+        evento: https://nfce.fazenda.mg.gov.br/nfce/services/NFeRecepcaoEvento4
+        inutilizacao: https://nfce.fazenda.mg.gov.br/nfce/services/NFeInutilizacao4
+      2:
+        autorizacao: https://hnfce.fazenda.mg.gov.br/nfce/services/NFeAutorizacao4
+        retautorizacao: https://hnfce.fazenda.mg.gov.br/nfce/services/NFeRetAutorizacao4
+        consulta: https://hnfce.fazenda.mg.gov.br/nfce/services/NFeConsultaProtocolo4
+        status: https://hnfce.fazenda.mg.gov.br/nfce/services/NFeStatusServico4
+        evento: https://hnfce.fazenda.mg.gov.br/nfce/services/NFeRecepcaoEvento4
+        inutilizacao: https://hnfce.fazenda.mg.gov.br/nfce/services/NFeInutilizacao4
+  MS:
+    nfe:
+      # Fonte: [C] https://dfe-portal.svrs.rs.gov.br/Nfe/Servicos (seções "MS - Produção/Homologação"); idêntico a [A] (prod) e [B] (hom).
+      verificado: true
+      conferido_em: "2026-11-24"
+      1:
+        autorizacao: https://nfe.sefaz.ms.gov.br/ws/NFeAutorizacao4
+        retautorizacao: https://nfe.sefaz.ms.gov.br/ws/NFeRetAutorizacao4
+        consulta: https://nfe.sefaz.ms.gov.br/ws/NFeConsultaProtocolo4
+        status: https://nfe.sefaz.ms.gov.br/ws/NFeStatusServico4
+        evento: https://nfe.sefaz.ms.gov.br/ws/NFeRecepcaoEvento4
+        inutilizacao: https://nfe.sefaz.ms.gov.br/ws/NFeInutilizacao4
+      2:
+        autorizacao: https://hom.nfe.sefaz.ms.gov.br/ws/NFeAutorizacao4
+        retautorizacao: https://hom.nfe.sefaz.ms.gov.br/ws/NFeRetAutorizacao4
+        consulta: https://hom.nfe.sefaz.ms.gov.br/ws/NFeConsultaProtocolo4
+        status: https://hom.nfe.sefaz.ms.gov.br/ws/NFeStatusServico4
+        evento: https://hom.nfe.sefaz.ms.gov.br/ws/NFeRecepcaoEvento4
+        inutilizacao: https://hom.nfe.sefaz.ms.gov.br/ws/NFeInutilizacao4
+    nfce:
+      # Fonte: [D] https://dfe-portal.svrs.rs.gov.br/Nfce/Servicos (seções "MS - Produção/Homologação"); idêntico a [E].
+      verificado: true
+      conferido_em: "2026-11-24"
+      1:
+        autorizacao: https://nfce.sefaz.ms.gov.br/ws/NFeAutorizacao4
+        retautorizacao: https://nfce.sefaz.ms.gov.br/ws/NFeRetAutorizacao4
+        consulta: https://nfce.sefaz.ms.gov.br/ws/NFeConsultaProtocolo4
+        status: https://nfce.sefaz.ms.gov.br/ws/NFeStatusServico4
+        evento: https://nfce.sefaz.ms.gov.br/ws/NFeRecepcaoEvento4
+        inutilizacao: https://nfce.sefaz.ms.gov.br/ws/NFeInutilizacao4
+      2:
+        autorizacao: https://hom.nfce.sefaz.ms.gov.br/ws/NFeAutorizacao4
+        retautorizacao: https://hom.nfce.sefaz.ms.gov.br/ws/NFeRetAutorizacao4
+        consulta: https://hom.nfce.sefaz.ms.gov.br/ws/NFeConsultaProtocolo4
+        status: https://hom.nfce.sefaz.ms.gov.br/ws/NFeStatusServico4
+        evento: https://hom.nfce.sefaz.ms.gov.br/ws/NFeRecepcaoEvento4
+        inutilizacao: https://hom.nfce.sefaz.ms.gov.br/ws/NFeInutilizacao4
+  MT:
+    nfe:
+      # Fonte: [C] https://dfe-portal.svrs.rs.gov.br/Nfe/Servicos (seções "MT - Produção/Homologação"); idêntico a [A] (prod) e [B] (hom).
+      # [A]/[B] trazem "?wsdl" aqui (ambientes [1, 2]): REMOVIDO.
+      verificado: true
+      conferido_em: "2026-11-24"
+      1:
+        autorizacao: https://nfe.sefaz.mt.gov.br/nfews/v2/services/NfeAutorizacao4
+        retautorizacao: https://nfe.sefaz.mt.gov.br/nfews/v2/services/NfeRetAutorizacao4
+        consulta: https://nfe.sefaz.mt.gov.br/nfews/v2/services/NfeConsulta4
+        status: https://nfe.sefaz.mt.gov.br/nfews/v2/services/NfeStatusServico4
+        evento: https://nfe.sefaz.mt.gov.br/nfews/v2/services/RecepcaoEvento4
+        inutilizacao: https://nfe.sefaz.mt.gov.br/nfews/v2/services/NfeInutilizacao4
+      2:
+        autorizacao: https://homologacao.sefaz.mt.gov.br/nfews/v2/services/NfeAutorizacao4
+        retautorizacao: https://homologacao.sefaz.mt.gov.br/nfews/v2/services/NfeRetAutorizacao4
+        consulta: https://homologacao.sefaz.mt.gov.br/nfews/v2/services/NfeConsulta4
+        status: https://homologacao.sefaz.mt.gov.br/nfews/v2/services/NfeStatusServico4
+        evento: https://homologacao.sefaz.mt.gov.br/nfews/v2/services/RecepcaoEvento4
+        inutilizacao: https://homologacao.sefaz.mt.gov.br/nfews/v2/services/NfeInutilizacao4
+    nfce:
+      # Fonte: [D] https://dfe-portal.svrs.rs.gov.br/Nfce/Servicos (seções "MT - Produção/Homologação"); idêntico a [E].
+      verificado: true
+      conferido_em: "2026-11-24"
+      1:
+        autorizacao: https://nfce.sefaz.mt.gov.br/nfcews/services/NfeAutorizacao4
+        retautorizacao: https://nfce.sefaz.mt.gov.br/nfcews/services/NfeRetAutorizacao4
+        consulta: https://nfce.sefaz.mt.gov.br/nfcews/services/NfeConsulta4
+        status: https://nfce.sefaz.mt.gov.br/nfcews/services/NfeStatusServico4
+        evento: https://nfce.sefaz.mt.gov.br/nfcews/services/RecepcaoEvento4
+        inutilizacao: https://nfce.sefaz.mt.gov.br/nfcews/services/NfeInutilizacao4
+      2:
+        autorizacao: https://homologacao.sefaz.mt.gov.br/nfcews/services/NfeAutorizacao4
+        retautorizacao: https://homologacao.sefaz.mt.gov.br/nfcews/services/NfeRetAutorizacao4
+        consulta: https://homologacao.sefaz.mt.gov.br/nfcews/services/NfeConsulta4
+        status: https://homologacao.sefaz.mt.gov.br/nfcews/services/NfeStatusServico4
+        evento: https://homologacao.sefaz.mt.gov.br/nfcews/services/RecepcaoEvento4
+        inutilizacao: https://homologacao.sefaz.mt.gov.br/nfcews/services/NfeInutilizacao4
+  PE:
+    nfe:
+      # Fonte: [C] https://dfe-portal.svrs.rs.gov.br/Nfe/Servicos (seções "PE - Produção/Homologação"); idêntico a [A] (prod) e [B] (hom).
+      # [A]/[B] trazem "?wsdl" aqui (ambientes [2]): REMOVIDO.
+      verificado: true
+      conferido_em: "2026-11-24"
+      1:
+        autorizacao: https://nfe.sefaz.pe.gov.br/nfe-service/services/NFeAutorizacao4
+        retautorizacao: https://nfe.sefaz.pe.gov.br/nfe-service/services/NFeRetAutorizacao4
+        consulta: https://nfe.sefaz.pe.gov.br/nfe-service/services/NFeConsultaProtocolo4
+        status: https://nfe.sefaz.pe.gov.br/nfe-service/services/NFeStatusServico4
+        evento: https://nfe.sefaz.pe.gov.br/nfe-service/services/NFeRecepcaoEvento4
+        inutilizacao: https://nfe.sefaz.pe.gov.br/nfe-service/services/NFeInutilizacao4
+      2:
+        autorizacao: https://nfehomolog.sefaz.pe.gov.br/nfe-service/services/NFeAutorizacao4
+        retautorizacao: https://nfehomolog.sefaz.pe.gov.br/nfe-service/services/NFeRetAutorizacao4
+        consulta: https://nfehomolog.sefaz.pe.gov.br/nfe-service/services/NFeConsultaProtocolo4
+        status: https://nfehomolog.sefaz.pe.gov.br/nfe-service/services/NFeStatusServico4
+        evento: https://nfehomolog.sefaz.pe.gov.br/nfe-service/services/NFeRecepcaoEvento4
+        inutilizacao: https://nfehomolog.sefaz.pe.gov.br/nfe-service/services/NFeInutilizacao4
+  PR:
+    nfe:
+      # Fonte: [C] https://dfe-portal.svrs.rs.gov.br/Nfe/Servicos (seções "PR - Produção/Homologação"); idêntico a [A] (prod) e [B] (hom).
+      # [A]/[B] trazem "?wsdl" aqui (ambientes [1, 2]): REMOVIDO.
+      verificado: true
+      conferido_em: "2026-11-24"
+      1:
+        autorizacao: https://nfe.sefa.pr.gov.br/nfe/NFeAutorizacao4
+        retautorizacao: https://nfe.sefa.pr.gov.br/nfe/NFeRetAutorizacao4
+        consulta: https://nfe.sefa.pr.gov.br/nfe/NFeConsultaProtocolo4
+        status: https://nfe.sefa.pr.gov.br/nfe/NFeStatusServico4
+        evento: https://nfe.sefa.pr.gov.br/nfe/NFeRecepcaoEvento4
+        inutilizacao: https://nfe.sefa.pr.gov.br/nfe/NFeInutilizacao4
+      2:
+        autorizacao: https://homologacao.nfe.sefa.pr.gov.br/nfe/NFeAutorizacao4
+        retautorizacao: https://homologacao.nfe.sefa.pr.gov.br/nfe/NFeRetAutorizacao4
+        consulta: https://homologacao.nfe.sefa.pr.gov.br/nfe/NFeConsultaProtocolo4
+        status: https://homologacao.nfe.sefa.pr.gov.br/nfe/NFeStatusServico4
+        evento: https://homologacao.nfe.sefa.pr.gov.br/nfe/NFeRecepcaoEvento4
+        inutilizacao: https://homologacao.nfe.sefa.pr.gov.br/nfe/NFeInutilizacao4
+    nfce:
+      # Fonte: [D] https://dfe-portal.svrs.rs.gov.br/Nfce/Servicos (seções "PR - Produção/Homologação"); idêntico a [E].
+      verificado: true
+      conferido_em: "2026-11-24"
+      1:
+        autorizacao: https://nfce.sefa.pr.gov.br/nfce/NFeAutorizacao4
+        retautorizacao: https://nfce.sefa.pr.gov.br/nfce/NFeRetAutorizacao4
+        consulta: https://nfce.sefa.pr.gov.br/nfce/NFeConsultaProtocolo4
+        status: https://nfce.sefa.pr.gov.br/nfce/NFeStatusServico4
+        evento: https://nfce.sefa.pr.gov.br/nfce/NFeRecepcaoEvento4
+        inutilizacao: https://nfce.sefa.pr.gov.br/nfce/NFeInutilizacao4
+      2:
+        autorizacao: https://homologacao.nfce.sefa.pr.gov.br/nfce/NFeAutorizacao4
+        retautorizacao: https://homologacao.nfce.sefa.pr.gov.br/nfce/NFeRetAutorizacao4
+        consulta: https://homologacao.nfce.sefa.pr.gov.br/nfce/NFeConsultaProtocolo4
+        status: https://homologacao.nfce.sefa.pr.gov.br/nfce/NFeStatusServico4
+        evento: https://homologacao.nfce.sefa.pr.gov.br/nfce/NFeRecepcaoEvento4
+        inutilizacao: https://homologacao.nfce.sefa.pr.gov.br/nfce/NFeInutilizacao4
+  RS:
+    nfe:
+      # Fonte: [C] https://dfe-portal.svrs.rs.gov.br/Nfe/Servicos (seções "RS - Produção/Homologação"); idêntico a [A] (prod) e [B] (hom).
+      verificado: true
+      conferido_em: "2026-11-24"
+      1:
+        autorizacao: https://nfe.sefazrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx
+        retautorizacao: https://nfe.sefazrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx
+        consulta: https://nfe.sefazrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx
+        status: https://nfe.sefazrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx
+        evento: https://nfe.sefazrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx
+        inutilizacao: https://nfe.sefazrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx
+      2:
+        autorizacao: https://nfe-homologacao.sefazrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx
+        retautorizacao: https://nfe-homologacao.sefazrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx
+        consulta: https://nfe-homologacao.sefazrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx
+        status: https://nfe-homologacao.sefazrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx
+        evento: https://nfe-homologacao.sefazrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx
+        inutilizacao: https://nfe-homologacao.sefazrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx
+    nfce:
+      # Fonte: [D] https://dfe-portal.svrs.rs.gov.br/Nfce/Servicos (seções "RS - Produção/Homologação"); idêntico a [E].
+      verificado: true
+      conferido_em: "2026-11-24"
+      1:
+        autorizacao: https://nfce.sefazrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx
+        retautorizacao: https://nfce.sefazrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx
+        consulta: https://nfce.sefazrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx
+        status: https://nfce.sefazrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx
+        evento: https://nfce.sefazrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx
+        inutilizacao: https://nfce.sefazrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx
+      2:
+        autorizacao: https://nfce-homologacao.sefazrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx
+        retautorizacao: https://nfce-homologacao.sefazrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx
+        consulta: https://nfce-homologacao.sefazrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx
+        status: https://nfce-homologacao.sefazrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx
+        evento: https://nfce-homologacao.sefazrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx
+        inutilizacao: https://nfce-homologacao.sefazrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx
+  SP:
+    nfe:
+      # Fonte: [C] https://dfe-portal.svrs.rs.gov.br/Nfe/Servicos (seções "SP - Produção/Homologação"); idêntico a [A] (prod) e [B] (hom).
+      verificado: true
+      conferido_em: "2026-11-24"
+      1:
+        autorizacao: https://nfe.fazenda.sp.gov.br/ws/nfeautorizacao4.asmx
+        retautorizacao: https://nfe.fazenda.sp.gov.br/ws/nferetautorizacao4.asmx
+        consulta: https://nfe.fazenda.sp.gov.br/ws/nfeconsultaprotocolo4.asmx
+        status: https://nfe.fazenda.sp.gov.br/ws/nfestatusservico4.asmx
+        evento: https://nfe.fazenda.sp.gov.br/ws/nferecepcaoevento4.asmx
+        inutilizacao: https://nfe.fazenda.sp.gov.br/ws/nfeinutilizacao4.asmx
+      2:
+        autorizacao: https://homologacao.nfe.fazenda.sp.gov.br/ws/nfeautorizacao4.asmx
+        retautorizacao: https://homologacao.nfe.fazenda.sp.gov.br/ws/nferetautorizacao4.asmx
+        consulta: https://homologacao.nfe.fazenda.sp.gov.br/ws/nfeconsultaprotocolo4.asmx
+        status: https://homologacao.nfe.fazenda.sp.gov.br/ws/nfestatusservico4.asmx
+        evento: https://homologacao.nfe.fazenda.sp.gov.br/ws/nferecepcaoevento4.asmx
+        inutilizacao: https://homologacao.nfe.fazenda.sp.gov.br/ws/nfeinutilizacao4.asmx
+    nfce:
+      # Fonte: [D] https://dfe-portal.svrs.rs.gov.br/Nfce/Servicos (seções "SP - Produção/Homologação"); idêntico a [E].
+      verificado: true
+      conferido_em: "2026-11-24"
+      1:
+        autorizacao: https://nfce.fazenda.sp.gov.br/ws/NFeAutorizacao4.asmx
+        retautorizacao: https://nfce.fazenda.sp.gov.br/ws/NFeRetAutorizacao4.asmx
+        consulta: https://nfce.fazenda.sp.gov.br/ws/NFeConsultaProtocolo4.asmx
+        status: https://nfce.fazenda.sp.gov.br/ws/NFeStatusServico4.asmx
+        evento: https://nfce.fazenda.sp.gov.br/ws/NFeRecepcaoEvento4.asmx
+        inutilizacao: https://nfce.fazenda.sp.gov.br/ws/NFeInutilizacao4.asmx
+      2:
+        autorizacao: https://homologacao.nfce.fazenda.sp.gov.br/ws/NFeAutorizacao4.asmx
+        retautorizacao: https://homologacao.nfce.fazenda.sp.gov.br/ws/NFeRetAutorizacao4.asmx
+        consulta: https://homologacao.nfce.fazenda.sp.gov.br/ws/NFeConsultaProtocolo4.asmx
+        status: https://homologacao.nfce.fazenda.sp.gov.br/ws/NFeStatusServico4.asmx
+        evento: https://homologacao.nfce.fazenda.sp.gov.br/ws/NFeRecepcaoEvento4.asmx
+        inutilizacao: https://homologacao.nfce.fazenda.sp.gov.br/ws/NFeInutilizacao4.asmx
+  SVAN:
+    nfe:
+      # Fonte: [C] https://dfe-portal.svrs.rs.gov.br/Nfe/Servicos (seções "SVAN - Produção/Homologação"); idêntico a [A] (prod) e [B] (hom).
+      verificado: true
+      conferido_em: "2026-11-24"
+      1:
+        autorizacao: https://www.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx
+        retautorizacao: https://www.sefazvirtual.fazenda.gov.br/NFeRetAutorizacao4/NFeRetAutorizacao4.asmx
+        consulta: https://www.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx
+        status: https://www.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx
+        evento: https://www.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx
+        inutilizacao: https://www.sefazvirtual.fazenda.gov.br/NFeInutilizacao4/NFeInutilizacao4.asmx
+      2:
+        autorizacao: https://hom.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx
+        retautorizacao: https://hom.sefazvirtual.fazenda.gov.br/NFeRetAutorizacao4/NFeRetAutorizacao4.asmx
+        consulta: https://hom.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx
+        status: https://hom.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx
+        evento: https://hom.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx
+        inutilizacao: https://hom.sefazvirtual.fazenda.gov.br/NFeInutilizacao4/NFeInutilizacao4.asmx
   SVRS:
     nfe:
-      verificado: false
+      # Fonte: [C] https://dfe-portal.svrs.rs.gov.br/Nfe/Servicos (seções "SVRS - Produção/Homologação"); idêntico a [A] (prod) e [B] (hom).
+      verificado: true
+      conferido_em: "2026-11-24"
       1:
         autorizacao: https://nfe.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx
         retautorizacao: https://nfe.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx
@@ -30,19 +422,23 @@ autorizadores:
         evento: https://nfe-homologacao.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx
         inutilizacao: https://nfe-homologacao.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx
     nfce:
-      verificado: false
+      # Fonte: [D] https://dfe-portal.svrs.rs.gov.br/Nfce/Servicos (seções "SVRS - Produção/Homologação"); idêntico a [E].
+      verificado: true
+      conferido_em: "2026-11-24"
       1:
         autorizacao: https://nfce.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx
         retautorizacao: https://nfce.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx
         consulta: https://nfce.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx
         status: https://nfce.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx
         evento: https://nfce.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx
+        inutilizacao: https://nfce.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx
       2:
         autorizacao: https://nfce-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx
         retautorizacao: https://nfce-homologacao.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx
         consulta: https://nfce-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx
         status: https://nfce-homologacao.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx
         evento: https://nfce-homologacao.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx
+        inutilizacao: https://nfce-homologacao.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx
   SVC-AN:
     nfe:
       verificado: false
@@ -61,6 +457,37 @@ autorizadores:
 
   # MDF-e: autorizador ÚNICO (SVRS, Ambiente Nacional) para todas as UFs. URLs copiadas da Relação de Serviços Web do
   # Portal do MDF-e (https://dfe-portal.svrs.rs.gov.br/Mdfe/Servicos), conferidas em 20/11/2026.
+  SVC-RS:
+    nfe:
+      # Fonte: [A] (prod) e [B] (hom), seção "(SVC-RS)" da Relação de Serviços Web; [C] não traz SVC.
+      # SVC-RS não tem NfeInutilizacao na relação.
+      verificado: true
+      conferido_em: "2026-11-24"
+      1:
+        autorizacao: https://nfe.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx
+        retautorizacao: https://nfe.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx
+        consulta: https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx
+        status: https://nfe.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx
+        evento: https://nfe.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx
+      2:
+        autorizacao: https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx
+        retautorizacao: https://nfe-homologacao.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx
+        consulta: https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx
+        status: https://nfe-homologacao.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx
+        evento: https://nfe-homologacao.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx
+  # Ambiente Nacional (AN): serviços nacionais, independem da UF.
+  AN:
+    nfe:
+      # Fonte: [A]/[B] seção "Ambiente Nacional - (AN)".
+      verificado: true
+      conferido_em: "2026-11-24"
+      1:
+        distribuicao_dfe: https://www1.nfe.fazenda.gov.br/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx
+        evento: https://www.nfe.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx
+      2:
+        distribuicao_dfe: https://hom1.nfe.fazenda.gov.br/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx
+        evento: https://hom1.nfe.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx
+
   SVRS-MDFE:
     mdfe:
       verificado: true
@@ -98,22 +525,306 @@ autorizadores:
         consulta: https://cte-homologacao.svrs.rs.gov.br/ws/CTeConsultaV4/CTeConsultaV4.asmx
         status: https://cte-homologacao.svrs.rs.gov.br/ws/CTeStatusServicoV4/CTeStatusServicoV4.asmx
 
-# UF -> autorizador por documento. Preencher/conferir com a Relação de Webservices oficial.
-# Rondônia entrou como SVRS para NF-e/NFC-e por conhecimento do desenvolvedor, NÃO conferido (por isso
-# `verificar`): produção só depois de confirmar na relação oficial.
+# ---------------------------------------------------------------------------------------------------------------
+# UF -> autorizador por documento.
+# NF-e: vínculo ESCRITO na fonte [A]/[B] (Portal Nacional NF-e, Relação de Serviços Web, cabeçalho da página):
+#   "UF que utilizam a SVAN: MA"; "UF que utilizam a SVRS (demais serviços da NF-e): AC, AL, AP, CE, DF, ES, PA, PB, PI, RJ, RN, RO, RR, SC, SE, TO";
+#   autorizadores próprios (tabelas AM, BA, GO, MG, MS, MT, PE, PR, RS, SP): cada UF usa o seu.
+# NFC-e: NENHUMA página oficial lida traz a lista "UF que utilizam a SVRS" da NFC-e. A relação [D] (SVRS NFC-e) só tem
+#   AM, GO, MS, MT, PR, RS, SP e SVRS; por isso: as 7 UFs com tabela própria em [D] são próprias; MG é própria SÓ segundo
+#   a página legada [E] (2015); as demais UFs foram atribuídas à SVRS por EXCLUSÃO (não constam como autorizador próprio
+#   em [D]) e levam "verificar: true".
+# ---------------------------------------------------------------------------------------------------------------
 uf_autorizador:
   nfe:
-    RO: {autorizador: SVRS, verificar: true}
+    AC: {autorizador: SVRS}
+    AL: {autorizador: SVRS}
+    AM: {autorizador: AM}
+    AP: {autorizador: SVRS}
+    BA: {autorizador: BA}
+    CE: {autorizador: SVRS}
+    DF: {autorizador: SVRS}
+    ES: {autorizador: SVRS}
+    GO: {autorizador: GO}
+    MA: {autorizador: SVAN}
+    MG: {autorizador: MG}
+    MS: {autorizador: MS}
+    MT: {autorizador: MT}
+    PA: {autorizador: SVRS}
+    PB: {autorizador: SVRS}
+    PE: {autorizador: PE}
+    PI: {autorizador: SVRS}
+    PR: {autorizador: PR}
+    RJ: {autorizador: SVRS}
+    RN: {autorizador: SVRS}
+    RO: {autorizador: SVRS}
+    RR: {autorizador: SVRS}
+    RS: {autorizador: RS}
+    SC: {autorizador: SVRS}
+    SE: {autorizador: SVRS}
+    SP: {autorizador: SP}
+    TO: {autorizador: SVRS}
   nfce:
-    RO: {autorizador: SVRS, verificar: true}
+    AC: {autorizador: SVRS, verificar: true}   # por exclusão: sem tabela própria em [D]
+    AL: {autorizador: SVRS, verificar: true}   # por exclusão: sem tabela própria em [D]
+    AM: {autorizador: AM}
+    AP: {autorizador: SVRS, verificar: true}   # por exclusão: sem tabela própria em [D]
+    BA: {autorizador: SVRS, verificar: true}   # por exclusão: sem tabela própria em [D]
+    CE: {autorizador: SVRS, verificar: true}   # por exclusão: sem tabela própria em [D]
+    DF: {autorizador: SVRS, verificar: true}   # por exclusão: sem tabela própria em [D]
+    ES: {autorizador: SVRS, verificar: true}   # por exclusão: sem tabela própria em [D]
+    GO: {autorizador: GO}
+    MA: {autorizador: SVRS, verificar: true}   # por exclusão: sem tabela própria em [D]
+    MG: {autorizador: MG, verificar: true}   # só na página legada [E]; ausente em [D]
+    MS: {autorizador: MS}
+    MT: {autorizador: MT}
+    PA: {autorizador: SVRS, verificar: true}   # por exclusão: sem tabela própria em [D]
+    PB: {autorizador: SVRS, verificar: true}   # por exclusão: sem tabela própria em [D]
+    PE: {autorizador: SVRS, verificar: true}   # por exclusão: sem tabela própria em [D]
+    PI: {autorizador: SVRS, verificar: true}   # por exclusão: sem tabela própria em [D]
+    PR: {autorizador: PR}
+    RJ: {autorizador: SVRS, verificar: true}   # por exclusão: sem tabela própria em [D]
+    RN: {autorizador: SVRS, verificar: true}   # por exclusão: sem tabela própria em [D]
+    RO: {autorizador: SVRS, verificar: true}   # por exclusão: sem tabela própria em [D]
+    RR: {autorizador: SVRS, verificar: true}   # por exclusão: sem tabela própria em [D]
+    RS: {autorizador: RS}
+    SC: {autorizador: SVRS, verificar: true}   # por exclusão: sem tabela própria em [D]
+    SE: {autorizador: SVRS, verificar: true}   # por exclusão: sem tabela própria em [D]
+    SP: {autorizador: SP}
+    TO: {autorizador: SVRS, verificar: true}   # por exclusão: sem tabela própria em [D]
+
   # CT-e: Rondônia no SVRS por conhecimento do desenvolvedor, NÃO conferido (a página não lista as UFs): `verificar`.
   cte:
     RO: {autorizador: SVRS-CTE, verificar: true}
   # nfse_nacional: preencher na fase do documento, a partir das relações oficiais.
 
+
 # Contingência (o que cada modalidade usa quando a UF não responde). SVC-AN/SVC-RS são autorizadores próprios.
 contingencia:
   nfe: [SVC-AN, SVC-RS]
+
+# Endereços do QR Code e da consulta por chave da NFC-e (1 = produção, 2 = homologação), como a página do Portal NFC-e publica.
+# Fonte qrcode: [F] https://nfce.encat.org/desenvolvedor/qrcode/ ; fonte consulta_chave: [G] ... Qr Code versão 2.0 (ver topo).
+# Valores copiados SEM acrescentar "http://" onde a página não traz. Onde a página mostra datas de troca (GO, MG, PB, RJ, RN),
+# foi usado o endereço "a partir de" já vigente em 24/11/2026.
+qrcode_uf:
+  nfce:
+    AC:
+      qrcode:
+        1: http://www.sefaznet.ac.gov.br/nfce/qrcode?
+        2: http://www.hml.sefaznet.ac.gov.br/nfce/qrcode?
+      consulta_chave:
+        1: www.sefaznet.ac.gov.br/nfce/consulta
+        2: www.sefaznet.ac.gov.br/nfce/consulta
+    AL:
+      qrcode:
+        1: http://nfce.sefaz.al.gov.br/QRCode/consultarNFCe.jsp
+        2: http://nfce.sefaz.al.gov.br/QRCode/consultarNFCe.jsp
+      consulta_chave:
+        1: www.sefaz.al.gov.br/nfce/consulta
+        2: www.sefaz.al.gov.br/nfce/consulta
+    AM:
+      qrcode:
+        1: sistemas.sefaz.am.gov.br/nfceweb/consultarNFCe.jsp
+        2: homnfce.sefaz.am.gov.br/nfceweb/consultarNFCe.jsp
+      consulta_chave:
+        1: www.sefaz.am.gov.br/nfce/consulta
+        2: www.sefaz.am.gov.br/nfce/consulta
+    AP:
+      qrcode:
+        1: https://www.sefaz.ap.gov.br/nfce/nfcep.php
+        2: https://www.sefaz.ap.gov.br/nfcehml/nfce.php
+      consulta_chave:
+        1: www.sefaz.ap.gov.br/nfce/consulta
+        2: www.sefaz.ap.gov.br/nfce/consulta
+    BA:
+      qrcode:
+        1: http://nfe.sefaz.ba.gov.br/servicos/nfce/qrcode.aspx
+        2: http://hnfe.sefaz.ba.gov.br/servicos/nfce/qrcode.aspx
+      consulta_chave:
+        1: www.sefaz.ba.gov.br/nfce/consulta
+        2: http://hinternet.sefaz.ba.gov.br/nfce/consulta
+    CE:
+      qrcode:
+        1: http://nfce.sefaz.ce.gov.br/pages/ShowNFCe.html?
+        2: http://nfceh.sefaz.ce.gov.br/pages/ShowNFCe.html?
+      consulta_chave:
+        1: www.sefaz.ce.gov.br/nfce/consulta
+        2: www.sefaz.ce.gov.br/nfce/consulta
+    DF:
+      qrcode:
+        1: http://www.fazenda.df.gov.br/nfce/qrcode?
+        2: http://www.fazenda.df.gov.br/nfce/qrcode?
+      consulta_chave:
+        1: www.fazenda.df.gov.br/nfce/consulta
+        2: www.fazenda.df.gov.br/nfce/consulta
+    ES:
+      qrcode:
+        1: http://app.sefaz.es.gov.br/ConsultaNFCe/
+        2: http://homologacao.sefaz.es.gov.br/ConsultaNFCe/
+      consulta_chave:
+        1: www.sefaz.es.gov.br/nfce/consulta
+        2: www.sefaz.es.gov.br/nfce/consulta
+    GO:
+      qrcode:
+        1: https://nfeweb.sefaz.go.gov.br/nfeweb/sites/nfce/danfeNFCe
+        2: https://nfewebhomolog.sefaz.go.gov.br/nfeweb/sites/nfce/danfeNFCe
+      consulta_chave:
+        1: www.sefaz.go.gov.br/nfce/consulta
+        2: www.sefaz.go.gov.br/nfce/consulta
+    MA:
+      qrcode:
+        1: nfce.sefaz.ma.gov.br/portal/consultarNFCe.jsp
+        2: homolog acao.sefaz.ma.gov.br/portal/consultarNFCe.jsp
+      consulta_chave:
+        1: www.sefaz.ma.gov.br/nfce/consulta
+        2: www.sefaz.ma.gov.br/nfce/consulta
+    MG:
+      qrcode:
+        1: https://portalsped.fazenda.mg.gov.br/portalnfce/sistema/qrcode.xhtml
+        2: https://portalsped.fazenda.mg.gov.br/portalnfce/sistema/qrcode.xhtml
+      consulta_chave:
+        1: http://nfce.fazenda.mg.gov.br/portalnfce
+        2: http://hnfce.fazenda.mg.gov.br/portalnfce/
+    MS:
+      qrcode:
+        1: http://www.dfe.ms.gov.br/nfce/qrcode?
+        2: http://www.dfe.ms.gov.br/nfce/qrcode?
+      consulta_chave:
+        1: www.dfe.ms.gov.br/nfce/consulta
+        2: www.dfe.ms.gov.br/nfce/consulta
+    MT:
+      qrcode:
+        1: http://www.sefaz.mt.gov.br/nfce/consultanfce
+        2: http://homologacao.sefaz.mt.gov.br/nfce/consultanfce
+      consulta_chave:
+        1: http://www.sefaz.mt.gov.br/nfce/consultanfce
+        2: http://homologacao.sefaz.mt.gov.br/nfce/consultanfce
+    PA:
+      qrcode:
+        1: https://appnfc.sefa.pa.gov.br/portal/view/consultas/nfce/nfceForm.seam
+        2: https://appnfc.sefa.pa.gov.br/portal-homologacao/view/consultas/nfce/nfceForm.seam
+      consulta_chave:
+        1: www.sefa.pa.gov.br/nfce/consulta
+        2: www.sefa.pa.gov.br/nfce/consulta
+    PB:
+      qrcode:
+        1: http://www.sefaz.pb.gov.br/nfce
+        2: http://www.sefaz.pb.gov.br/nfcehom
+      consulta_chave:
+        1: www.receita.pb.gov.br/nfce/consulta
+        2: www.receita.pb.gov.br/nfcehom
+    PE:
+      qrcode:
+        1: http://nfce.sefaz.pe.gov.br/nfce/consulta
+        2: http://nfcehomolog.sefaz.pe.gov.br/nfce/consulta
+      consulta_chave:
+        1: nfce.sefaz.pe.gov.br/nfce/consulta
+        2: nfce.sefaz.pe.gov.br/nfce/consulta
+    PI:
+      qrcode:
+        1: http://www.sefaz.pi.gov.br/nfce/qrcode
+        2: http://www.sefaz.pi.gov.br/nfce/qrcode
+      consulta_chave:
+        1: www.sefaz.pi.gov.br/nfce/consulta
+        2: www.sefaz.pi.gov.br/nfce/consulta
+    PR:
+      qrcode:
+        1: http://www.fazenda.pr.gov.br/nfce/qrcode?
+        2: http://www.fazenda.pr.gov.br/nfce/qrcode?
+      consulta_chave:
+        1: http://www.fazenda.pr.gov.br/nfce/consulta
+        2: http://www.fazenda.pr.gov.br/nfce/consulta
+    RJ:
+      qrcode:
+        1: https://consultadfe.fazenda.rj.gov.br/consultaNFCe/QRCode
+        2: https://consultadfe.fazenda.rj.gov.br/consultaNFCe/QRCode
+      consulta_chave:
+        1: www.fazenda.rj.gov.br/nfce/consulta
+        2: www.fazenda.rj.gov.br/nfce/consulta
+    RN:
+      qrcode:
+        1: https://nfce.sefaz.rn.gov.br/consultarNFCe.aspx
+        2: https://hom.nfce.sefaz.rn.gov.br/consultarNFCe.aspx
+      consulta_chave:
+        1: www.set.rn.gov.br/nfce/consulta
+        2: www.set.rn.gov.br/nfce/consulta
+    RO:
+      qrcode:
+        1: http://www.nfce.sefin.ro.gov.br/consultanfce/consulta.jsp
+        2: http://www.nfce.sefin.ro.gov.br/consultanfce/consulta.jsp
+      consulta_chave:
+        1: www.sefin.ro.gov.br/nfce/consulta
+        2: www.sefin.ro.gov.br/nfce/consulta
+    RR:
+      qrcode:
+        1: https://www.sefaz.rr.gov.br/nfce/servlet/qrcode
+        2: http://200.174.88.103:8080/nfce/servlet/qrcode
+      consulta_chave:
+        1: www.sefaz.rr.gov.br/nfce/consulta
+        2: www.sefaz.rr.gov.br/nfce/consulta
+    RS:
+      qrcode:
+        1: https://www.sefaz.rs.gov.br/NFCE/NFCE-COM.aspx
+        2: https://www.sefaz.rs.gov.br/NFCE/NFCE-COM.aspx
+      consulta_chave:
+        1: www.sefaz.rs.gov.br/nfce/consulta
+        2: www.sefaz.rs.gov.br/nfce/consulta
+    SC:
+      qrcode:
+        1: https://sat.sef.sc.gov.br/nfce/consulta?
+        2: https://hom.sat.sef.sc.gov.br/nfce/consulta?
+      consulta_chave:
+        1: https://sat.sef.sc.gov.br/nfce/consulta
+        2: https://hom.sat.sef.sc.gov.br/nfce/consulta
+    SE:
+      qrcode:
+        1: http://www.nfce.se.gov.br/nfce/qrcode?
+        2: http://www.hom.nfe.se.gov.br/nfce/qrcode?
+      consulta_chave:
+        1: http://www.nfce.se.gov.br/nfce/consulta
+        2: http://www.hom.nfe.se.gov.br/nfce/consulta
+    SP:
+      qrcode:
+        1: https://www.nfce.fazenda.sp.gov.br/NFCeConsultaPublica/Paginas/ConsultaQRCode.aspx
+        2: https://www.homologacao.nfce.fazenda.sp.gov.br/NFCeConsultaPublica/Paginas/ConsultaQRCode.aspx
+      consulta_chave:
+        1: https://www.nfce.fazenda.sp.gov.br/consulta
+        2: https://www.homologacao.nfce.fazenda.sp.gov.br/consulta
+    TO:
+      qrcode:
+        1: http://www.sefaz.to.gov.br/nfce/qrcode
+        2: http://homologacao.sefaz.to.gov.br/nfce/qrcode
+      consulta_chave:
+        1: www.sefaz.to.gov.br/nfce/consulta
+        2: http://homologacao.sefaz.to.gov.br/nfce/consulta.jsf
+
+# ---------------------------------------------------------------------------------------------------------------
+# NÃO CONFIRMADO / PONTOS DE ATENÇÃO (nada abaixo foi preenchido com palpite)
+# 1. NFC-e, vínculo UF->SVRS: não há lista oficial lida. AC, AL, AP, BA, CE, DF, ES, MA, PA, PB, PE, PI, RJ, RN, RO, RR, SC, SE, TO
+#    estão como SVRS por exclusão. Em especial BA e PE (têm autorizador próprio de NF-e, mas não de NFC-e em [D]) e MA (SVAN na NF-e).
+# 2. NFC-e MG: só a página legada [E] (2015) traz URLs; [D] não lista MG. Estado: verificado: false.
+# 3. NFC-e QR Code de SP: [F] traz DOIS endereços por ambiente (".../NFCeConsultaPublica/Paginas/ConsultaQRCode.aspx" e
+#    "https://www.nfce.fazenda.sp.gov.br/qrcode", hom: "https://www.homologacao.nfce.fazenda.sp.gov.br/qrcode"); a página não diz qual
+#    é o vigente. Gravado o primeiro; o segundo é alternativa.
+# 4. NFC-e QR Code de AM: [F] mostra "sistemas.sefaz.am.gov.br/nfceweb/consultarNFCe.jsp?chNFe=1315...." (exemplo truncado com reticências);
+#    gravado só o endereço-base, sem o "?chNFe=...", e sem "http://" (a página não traz).
+# 5. NFC-e QR Code de MA, homologação: [F] traz "homolog acao.sefaz.ma.gov.br/portal/consultarNFCe.jsp" (com ESPAÇO, erro de digitação
+#    da página). Gravado EXATAMENTE como a página traz: corrigir/confirmar com a SEFAZ-MA antes de usar.
+# 6. NFC-e QR Code de RR, homologação: [F] traz IP "http://200.174.88.103:8080/nfce/servlet/qrcode" (gravado como publicado).
+# 7. NFC-e consulta_chave: a página [G] tem uma tabela "HOMOLOGAÇÃO e PRODUÇÃO" (19 UFs, mesmo endereço nos dois ambientes) e tabelas
+#    separadas de produção e de homologação para BA, MG, MT, PB, SC, SP, SE, TO. Aviso: a página [G] é de 2018 (QR Code v2.0).
+#    O Portal tem também "URL por UF utilizada para consulta chave" (https://nfce.encat.org/url-por-uf-utilizada-para-consulta-chave/),
+#    mas a tabela dessa página não veio no texto (vazia); a versão 2.0 acima foi a usada. Também a "Consulte sua Nota - QR Code v1.0"
+#    (https://nfce.encat.org/consulte-sua-nota/) traz endereços DIFERENTES (legado v1): não usados.
+# 8. SVC-AN: [A]/[B] listam os mesmos endereços da SVAN, diferente do autorizadores.yaml do projeto (svc.fazenda.gov.br). Confirmar.
+# 9. NFC-e SVC: nenhuma relação oficial lida (SVRS NFC-e, ENCAT) traz SVC para modelo 65.
+# 10. Servidor oficial www.nfce.fazenda.gov.br não resolve DNS e nfce.encat.org/desenvolvedor/qrcode devolve 502 por proxy do Firecrawl
+#     (lido por curl direto). Páginas ENCAT: sem data de revisão confiável (algumas de 2014-2018), mas com entradas de 2025/2026
+#     (GO 16/06/2025, RN 25/05/2026).
+# 11. Não há tabela oficial lida com cUF->autorizador em formato máquina; os vínculos acima vêm de texto de página.
+# ---------------------------------------------------------------------------------------------------------------
+
 
 # APIs REST (NFS-e Nacional). Fonte: portal gov.br/nfse, página "APIs - Prod. Restrita e Produção" (docs/index de cada
 # ambiente); o caminho-base foi derivado dele e confirmado só numa cópia pública do swagger. `verificado: false` até

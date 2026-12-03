@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Módulos por empresa{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Configurações Gerais', '/configuracoes'), ('Módulos por empresa', None)]) }}</div>
+  <div class="o-cp-center"></div>
+  <div class="o-cp-right"></div>
+</div>
+<div class="o-content">
+  <div class="o-form-sheet o-modulos-empresa">
+    <p class="o-muted">O ramo de atividade do cadastro da empresa liga os módulos que ela usa. Aqui você liga ou desliga os extras de cada empresa.
+      Módulo desligado some do menu e da tela inicial dela; os dados continuam guardados.</p>
+    {% if empresas|length > 1 %}
+    <nav class="o-menus-apps" aria-label="Empresas">
+      {% for e in empresas %}<a class="o-btn {{ 'o-btn-primary' if alvo and e.id == alvo.id else 'o-btn-secondary' }}" href="{{ base }}?empresa={{ e.id }}">{{ e.nome }}</a>{% endfor %}
+    </nav>
+    {% endif %}
+    {% if alvo %}
+    <div class="o-grid">
+      <div class="o-inner-group">
+        <p><strong>{{ alvo.nome }}</strong> · ramo: {{ alvo.ramo_rotulo }}
+          (<a href="/configuracoes/empresas/{{ alvo.id }}">trocar no cadastro</a>)</p>
+      </div>
+    </div>
+    {% if not configurada %}
+    <div class="o-alert o-alert-info" role="status">Esta empresa ainda vê todos os módulos instalados. Salve ou reaplique o ramo para mostrar só o que ela usa.</div>
+    {% endif %}
+    {% if faltando %}
+    <div class="o-alert o-alert-warning" role="status">O ramo pede {{ faltando|join(', ') }}, que ainda não existe nesta versão do sistema.</div>
+    {% endif %}
+    <form method="post" action="{{ base }}">
+      <input type="hidden" name="empresa" value="{{ alvo.id }}">
+      <table class="o-menus-tab">
+        <thead><tr><th>Ligado</th><th>Módulo</th><th>Situação</th></tr></thead>
+        <tbody>
+        {% for l in linhas %}
+          <tr>
+            <td><input type="checkbox" name="ligado" value="{{ l.modulo }}" {% if l.ligado %}checked{% endif %} aria-label="Ligar {{ l.rotulo }}"></td>
+            <td><strong>{{ l.rotulo }}</strong><br><span class="o-muted">{{ l.descricao }}{% if l.depende %} Precisa de {{ l.depende|join(', ') }}.{% endif %}</span></td>
+            <td>
+              {% if l.do_ramo %}<span class="o-badge o-badge-ok">Do ramo</span>{% elif l.ligado and l.origem == 'em_uso' %}<span class="o-badge o-badge-warn">Ligado porque tem dados</span>{% elif l.ligado %}<span class="o-badge o-badge-muted">Extra</span>{% endif %}
+              {% if l.dados %}<span class="o-badge o-badge-wait">Tem dados</span>{% endif %}
+              {% if not l.instalado %}<span class="o-badge o-badge-muted">Instala ao ligar</span>{% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      <div class="o-menus-acoes">
+        <button class="o-btn o-btn-primary" type="submit" name="acao" value="salvar">Salvar</button>
+        <button class="o-btn o-btn-secondary" type="submit" name="acao" value="reaplicar">Reaplicar o ramo</button>
+      </div>
+    </form>
+    {% endif %}
+  </div>
+</div>
+<style>
+  .o-menus-apps { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 16px; }
+  .o-menus-tab { width: 100%; border-collapse: collapse; margin-top: 12px; }
+  .o-menus-tab th, .o-menus-tab td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--mooduo-border); vertical-align: top; }
+  .o-menus-tab input[type=checkbox] { width: 20px; height: 20px; }
+  .o-menus-acoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+  @media (max-width: 700px) {
+    .o-menus-tab thead { display: none; }
+    .o-menus-tab, .o-menus-tab tbody, .o-menus-tab tr, .o-menus-tab td { display: block; width: 100%; box-sizing: border-box; }
+    .o-menus-tab td { border: 0; padding: 4px 6px; }
+  }
+</style>
+{% endblock %}

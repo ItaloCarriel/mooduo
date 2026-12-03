@@ -20,7 +20,6 @@ import logging.handlers
 import os
 import re
 import sys
-import traceback as tb
 from pathlib import Path
 
 log = logging.getLogger("mooduo.erros")
@@ -255,7 +254,9 @@ _SINCE = re.compile(r"^\s*(\d+)\s*([smhdw]?)\s*$", re.I)
 
 
 def parse_since(s: str) -> dt.datetime:
-    """``6h``, ``30m``, ``2d``, ``1w`` ou data/hora ISO (``2026-11-17T08:00``; sem fuso = fuso do servidor)."""
+    """``6h``, ``30m``, ``2d``, ``1w``, ``tudo`` ou data/hora ISO (``2026-11-17T08:00``; sem fuso = fuso do servidor)."""
+    if (s or "").strip().lower() in ("tudo", "all"):
+        return dt.datetime(2000, 1, 1, tzinfo=dt.timezone.utc)
     m = _SINCE.match(s or "")
     if m:
         n, unit = int(m.group(1)), (m.group(2) or "h").lower()
@@ -265,7 +266,7 @@ def parse_since(s: str) -> dt.datetime:
     try:
         t = dt.datetime.fromisoformat(s.strip())
     except ValueError as exc:
-        raise ValueError(f"--since inválido: {s!r} (use 6h, 30m, 2d ou 2026-11-17T08:00)") from exc
+        raise ValueError(f"--since inválido: {s!r} (use 6h, 30m, 2d, tudo ou 2026-11-17T08:00)") from exc
     return t if t.tzinfo else t.astimezone()
 
 
@@ -292,6 +293,18 @@ def recent_errors(conn, since: dt.datetime, *, situacao: str | None = "nova", ni
         d["company_id"] = str(d["company_id"]) if d["company_id"] else None
         out.append(d)
     return out
+
+
+def pending_summary(conn, since: dt.datetime) -> dict:
+    """Fila de revisão inteira (o número do filtro "Novos" da tela), não só o que aconteceu na janela.
+
+    ``--since`` filtra pela última ocorrência: um erro novo que parou de acontecer sai da janela e continua
+    pendente. Sem este resumo a revisão por hora via "nada" com 53 novos na tela (27/11/2026)."""
+    total, fora, antiga = conn.execute(
+        "SELECT count(*), count(*) FILTER (WHERE ultima_vez < %s), min(ultima_vez) FROM mooduo_log_erro "
+        "WHERE situacao = 'nova'", (since,)).fetchone()
+    return {"novas_total": total, "novas_fora_da_janela": fora,
+            "mais_antiga": antiga.astimezone().isoformat(timespec="seconds") if antiga else None}
 
 
 def file_entries(since: dt.datetime, directory: Path | None = None, *, min_level: str = "WARNING") -> list[dict]:

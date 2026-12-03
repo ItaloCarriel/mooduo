@@ -123,6 +123,42 @@ def desinstalar_modulo(conn: psycopg.Connection, addons_path: Path, name: str) -
     return saem
 
 
+# Módulos que saíram de dentro de outro (o código era do pai e as tabelas continuam as mesmas): num banco que já usava,
+# o filho é instalado sozinho na atualização, para nada sumir. Chave: o filho; valor: (pai, consulta "está em uso?").
+# A consulta roda com todas as empresas liberadas para o RLS só dentro da transação.
+DESMEMBRADOS: dict[str, tuple[str, str]] = {
+    "mooduo_oficina": ("mooduo_service", """
+        SELECT EXISTS (SELECT 1 FROM svc_veiculo)
+            OR EXISTS (SELECT 1 FROM svc_ordem WHERE veiculo_id IS NOT NULL OR atende = 'veiculo')
+            OR EXISTS (SELECT 1 FROM core_company WHERE atividade = 'varejo.oficina')
+            OR EXISTS (SELECT 1 FROM settings_value WHERE key = 'servicos.tipo_padrao' AND value = '"oficina"'::jsonb
+                       AND deleted_at IS NULL)"""),
+}
+
+
+def _desmembrados_em_uso(conn: psycopg.Connection, manifests: dict, ja: set[str]) -> set[str]:
+    """Filhos de DESMEMBRADOS a instalar agora: o pai está instalado, o filho nunca foi registrado neste banco e o banco usa."""
+    out: set[str] = set()
+    for filho, (pai, consulta) in DESMEMBRADOS.items():
+        if filho not in manifests or pai not in ja or filho in ja:
+            continue
+        if conn.execute("SELECT 1 FROM mooduo_module_state WHERE name = %s", (filho,)).fetchone():
+            continue                                     # já conhecido (desinstalado de propósito ou instalado): não mexe
+        try:
+            with conn.transaction():
+                conn.execute("SELECT set_config('mooduo.allowed_company_ids', "
+                             "coalesce((SELECT '{' || string_agg(id::text, ',') || '}' FROM core_company), '{}'), true)")
+                usa = bool(conn.execute(consulta).fetchone()[0])
+                conn.execute("SELECT set_config('mooduo.allowed_company_ids', '', true)")
+        except psycopg.Error:
+            log.warning("não deu para conferir se o banco usa %s", filho, exc_info=True)
+            usa = False
+        if usa:
+            log.info("%s saiu de %s e este banco usa: instalando junto", filho, pai)
+            out.add(filho)
+    return out
+
+
 def install_all(conn: psycopg.Connection, addons_path: Path) -> list[str]:
     """Instala/atualiza todos os módulos instaláveis, na ordem topológica.
 
@@ -133,6 +169,7 @@ def install_all(conn: psycopg.Connection, addons_path: Path) -> list[str]:
     with conn.transaction():
         conn.execute(META_DDL)
     ja = {r[0] for r in conn.execute("SELECT name FROM mooduo_module_state WHERE state = 'installed'")}
+    ja |= _desmembrados_em_uso(conn, manifests, ja)
     tudo = os.environ.get("MOODUO_INSTALL_ALL") == "1"       # testes e bancos de demonstração: instala também os sob demanda
     targets = [n for n, m in manifests.items()
                if m.installable and not m.auto_install and (not m.on_demand or tudo or n in ja)]

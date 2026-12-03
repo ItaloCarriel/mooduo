@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import pytest
 
-from mooduo.addons.mooduo_service.models import formatar_placa, normalizar_placa
+from mooduo.addons.mooduo_oficina.models import formatar_placa, normalizar_placa
 
 
 @pytest.mark.parametrize("entrada,saida", [("abc-1234", "ABC1234"), ("ABC 1234", "ABC1234"), ("abc1d23", "ABC1D23"),
@@ -43,7 +44,7 @@ def test_modelo_traz_marca_e_fabricante_e_placa_nao_repete(make_env):
 
 
 def test_cadastro_padrao_de_veiculo_nasce_uma_vez(make_env):
-    from mooduo.addons.mooduo_service import veiculo_dados as D
+    from mooduo.addons.mooduo_oficina import veiculo_dados as D
     from mooduo.orm import Filter
 
     with make_env("A") as env:
@@ -62,7 +63,7 @@ def test_salvar_pela_janela_do_campo_nao_recarrega_a_pagina_inteira():
     from mooduo.web.app import app
 
     with TestClient(app) as web:
-        web.post("/login", data={"login": "admin", "senha": "mooduo"})
+        web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         r = web.get("/clientes?")
         import re
         rid = re.search(r'href="/clientes/([0-9a-f-]{36})"', r.text).group(1)

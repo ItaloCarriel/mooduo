@@ -3,6 +3,7 @@ isolamento entre empresas, certificado A1 e manifestação assinada."""
 
 from __future__ import annotations
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import base64
 import contextlib
 import datetime as dt
@@ -259,7 +260,6 @@ def test_documentos_de_uma_empresa_nao_aparecem_em_outra(make_env, companies):
         assert len(docs(env)) == 0
         assert env.conn.execute("SELECT count(*) FROM dfe_documento").fetchone()[0] == 0   # RLS do banco
         assert n_a == 1
-        from mooduo.orm import AccessError
 
         with pytest.raises(Exception):  # SQL escrito à mão também não grava na outra empresa
             env.conn.execute("INSERT INTO dfe_erro (id, company_id, etapa, mensagem) VALUES (gen_random_uuid(), %s, 'x', 'y')",
@@ -367,7 +367,7 @@ def test_remover_certificado_e_trocar_so_a_senha(make_env, tmp_path):
 
 
 def test_tela_da_empresa_tem_a_aba_do_certificado(web):
-    web.post("/login", data={"login": "admin", "senha": "mooduo"})
+    web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
     r = web.get("/configuracoes/empresas")
     assert r.status_code == 200
     from mooduo import db
@@ -526,7 +526,6 @@ def test_tela_de_notas_recebidas(web, conn, companies):
         assert "FORNECEDOR LTDA" in t and "R$ 150,50" in t and "Autorizada" in t and "data-href" in t
         assert "FORNECEDOR" in web.get("/dfe?q=fornecedor").text
         assert "Nenhum documento encontrado" in web.get("/dfe?q=nao-existe").text
-        rid = conn.execute("SELECT id FROM dfe_documento WHERE chave=%s", (chave(42),)).fetchone() or None
     finally:
         with db.env_transaction(conn, user_id=None, company_id=companies["A"], company_ids=[companies["A"]]) as env:
             env.conn.execute("DELETE FROM dfe_documento WHERE nsu = '000000000000042'")

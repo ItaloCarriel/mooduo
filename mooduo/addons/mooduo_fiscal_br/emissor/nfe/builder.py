@@ -139,6 +139,9 @@ class Item:
         return (d(self.quantidade) * d(self.valor_unitario)).quantize(CENT, ROUND_HALF_UP)
 
 
+TPAG_COM_CARD = ("03", "04", "17")        # cartão de crédito, cartão de débito e PIX pedem o grupo card
+
+
 @dataclass
 class Pagamento:
     forma: str                   # tPag: 01 dinheiro, 03 cartão crédito, 15 boleto, 17 PIX, 90 sem pagamento, 99 outros
@@ -176,6 +179,7 @@ class NotaFiscal:
     docs_referenciados: list[dict] = field(default_factory=list)  # refNF modelo 01/02: cuf,aamm,cnpj,mod,serie,numero
     transporte: dict | None = None  # {transporta, veiculo, volume} quando modFrete 0 ou 3
     responsavel_tecnico: dict | None = None  # {cnpj, contato, email, fone}
+    troco: Decimal = Decimal("0")            # vTroco: quanto o cliente recebeu de volta (pagamento em dinheiro acima do total)
 
 
 # --------------------------------------------------------------------------- XML
@@ -687,6 +691,12 @@ def montar(nf: NotaFiscal) -> tuple[etree._Element, str]:
         if p.forma == "99":
             _el(dp, "xPag", p.descricao or "OUTROS")
         _el(dp, "vPag", dinheiro(p.valor))
+        if p.forma in TPAG_COM_CARD:                  # rejeição 391: a SEFAZ exige o grupo card junto de cartão e PIX
+            card = _el(dp, "card")
+            _el(card, "tpIntegra", 2)                  # 2 = pagamento não integrado ao sistema da empresa
+
+    if nf.troco and Decimal(str(nf.troco)) > 0:
+        _el(pag, "vTroco", dinheiro(nf.troco))
 
     if nf.informacao_complementar:
         ia = _el(inf, "infAdic")

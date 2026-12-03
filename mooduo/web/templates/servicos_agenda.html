@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Agenda{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="/static/agenda.css">
+<link rel="stylesheet" href="/static/agenda.css?v=3">
 <div class="o-control-panel">
   <div class="o-cp-left">
-    <a class="o-btn o-btn-primary" href="/servicos/agendamentos/novo">Novo</a>
+    <a data-spa="off" class="o-btn o-btn-primary" href="/servicos/agendamentos/novo">Novo</a>
     {{ ui.breadcrumbs([('Agenda', None)]) }}
   </div>
   <div class="o-cp-center">
@@ -18,17 +18,17 @@
     </form>
   </div>
   <div class="o-cp-right ag-nav">
-    <a class="o-btn o-btn-secondary" href="{{ anterior }}" aria-label="Anterior">‹</a>
-    <a class="o-btn o-btn-secondary" href="{{ hoje_url }}">Hoje</a>
-    <a class="o-btn o-btn-secondary" href="{{ proximo }}" aria-label="Próximo">›</a>
+    <a data-spa="off" class="o-btn o-btn-secondary" href="{{ anterior }}" aria-label="Anterior">‹</a>
+    <a data-spa="off" class="o-btn o-btn-secondary" href="{{ hoje_url }}">Hoje</a>
+    <a data-spa="off" class="o-btn o-btn-secondary" href="{{ proximo }}" aria-label="Próximo">›</a>
     <span class="ag-modo" role="group" aria-label="Visão">
-      <a class="o-btn {{ 'o-btn-primary' if modo == 'dia' else 'o-btn-secondary' }}" href="{{ url_dia }}">Dia</a>
-      <a class="o-btn {{ 'o-btn-primary' if modo == 'semana' else 'o-btn-secondary' }}" href="{{ url_semana }}">Semana</a>
+      <a data-spa="off" class="o-btn {{ 'o-btn-primary' if modo == 'dia' else 'o-btn-secondary' }}" href="{{ url_dia }}">Dia</a>
+      <a data-spa="off" class="o-btn {{ 'o-btn-primary' if modo == 'semana' else 'o-btn-secondary' }}" href="{{ url_semana }}">Semana</a>
     </span>
   </div>
 </div>
 
-<div class="o-content">
+<div class="o-content ag-pagina">
   <p class="ag-periodo">{{ titulo_periodo }}</p>
   <div class="ag-quadro" style="--hpx: {{ hpx }}px; --cols: {{ colunas|length }}">
     <div class="ag-horas" aria-hidden="true">
@@ -41,16 +41,25 @@
       <div class="ag-corpo" style="height: {{ hpx * horas|length }}px">
         {% for h in horas %}
           {% for m in (0, 30) %}
-          <a class="ag-slot" style="top: {{ ((h - horas[0]) * 60 + m) * hpx // 60 }}px; height: {{ hpx // 2 }}px"
+          <a data-spa="off" class="ag-slot" style="top: {{ ((h - horas[0]) * 60 + m) * hpx // 60 }}px; height: {{ hpx // 2 }}px"
              href="/servicos/agendamentos/novo?inicio={{ c.dia.isoformat() }}T{{ '%02d' % h }}:{{ '%02d' % m }}{% if c.recurso_id %}&recurso_id={{ c.recurso_id }}{% endif %}"
              aria-label="Agendar {{ '%02d' % h }}:{{ '%02d' % m }}"></a>
           {% endfor %}
         {% endfor %}
         {% for e in c.eventos %}
-        <a class="ag-evento ag-est-{{ e.estado }}" href="/servicos/agendamentos/{{ e.id }}"
+        <a data-spa="off" class="ag-evento ag-est-{{ e.estado }}{{ ' ag-curto' if e.altura < 44 else '' }}" href="/servicos/agendamentos/{{ e.id }}"
            style="top: {{ e.top }}px; height: {{ e.altura }}px; left: calc({{ e.faixa }} * 100% / {{ e.faixas }} + 2px); width: calc(100% / {{ e.faixas }} - 4px)"
-           title="{{ e.titulo }} · {{ e.hora }}{% if e.tecnico %} · {{ e.tecnico }}{% endif %} · {{ estados[e.estado] }}">
-          <b>{{ e.hora }}</b> {{ e.titulo }}{% if e.tecnico %}<small>{{ e.tecnico }}</small>{% endif %}
+           aria-label="{{ e.hora }} {{ e.cliente or e.titulo }}{% if e.servico %}, {{ e.servico }}{% endif %}{% if e.tecnico %}, {{ e.tecnico }}{% endif %}, {{ estados[e.estado] }}">
+          <b>{{ e.hora }}</b> {{ e.cliente or e.titulo }}{% if e.tecnico %}<small>{{ e.tecnico }}</small>{% endif %}
+          <span class="ag-pop" role="tooltip">
+            <strong>{{ e.cliente or e.titulo }}</strong>
+            <em class="ag-pop-est">{{ estados[e.estado] }}</em>
+            <span class="ag-pop-linha">🕒 {{ e.hora }}</span>
+            {% if e.servico %}<span class="ag-pop-linha">✂ {{ e.servico }}</span>{% endif %}
+            {% if e.tecnico %}<span class="ag-pop-linha">👤 {{ e.tecnico }}</span>{% endif %}
+            {% if e.recurso %}<span class="ag-pop-linha">🪑 {{ e.recurso }}</span>{% endif %}
+            {% if e.observacao %}<span class="ag-pop-obs">{{ e.observacao }}</span>{% endif %}
+          </span>
         </a>
         {% endfor %}
       </div>
@@ -58,7 +67,10 @@
     {% endfor %}
   </div>
   {% if not colunas or not recursos %}
-  <p class="o-muted">Cadastre os recursos (box, bancada, banhista…) em Serviços → Tabelas → Recursos para ver uma coluna para cada um.</p>
+  {% set app_key = current_app.key if current_app else '' %}
+  {% if app_key == 'salao' %}<p class="o-muted">Cadastre as cadeiras e salas em Cadastros › Cadeiras e salas para ver uma coluna para cada uma.</p>
+  {% elif app_key == 'barbearia' %}<p class="o-muted">Cadastre as cadeiras em Cadastros › Cadeiras para ver uma coluna para cada uma.</p>
+  {% else %}<p class="o-muted">Cadastre os recursos (bancada, sala, box…) em Serviços › Tabelas › Recursos da agenda para ver uma coluna para cada um.</p>{% endif %}
   {% endif %}
 </div>
 {% endblock %}

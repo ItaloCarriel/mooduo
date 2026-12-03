@@ -12,6 +12,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from mooduo import clock
 from mooduo.orm import Filter
+from mooduo.formato import reais
 
 ABERTOS = ("novo", "enviado", "preparando", "pronto", "entregue")
 CANCELA_LIVRE = ("novo", "enviado")
@@ -123,7 +124,7 @@ def preparar_comanda(model, vals, rec):
     if not vals.get("nome"):
         from ..mooduo_settings import sequencia as seq
 
-        vals["nome"] = f"C{seq.proximo(env, 'rest.comanda', clock.now().date(), company_id=vals.get('company_id'))}"
+        vals["nome"] = f"C{seq.proximo(env, 'rest.comanda', clock.hoje(env), company_id=vals.get('company_id'))}"
     vals.setdefault("aberta_em", clock.now())
     return vals
 
@@ -227,7 +228,7 @@ def fechar_comanda(env, comanda_id):
     if c["pendente"] > 0:
         raise RestauranteErro("Há Pix aguardando confirmação.")
     if c["a_pagar"] > 0:
-        raise RestauranteErro(f"Falta pagar R$ {c['a_pagar']} da conta.")
+        raise RestauranteErro(f"Falta pagar {reais(c['a_pagar'])} da conta.")
     comanda.write({"estado": "fechada", "fechada_em": clock.now()})
     from .faturamento import ao_fechar
 

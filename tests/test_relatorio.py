@@ -1,5 +1,6 @@
 """Relatórios como visões e o layout de documento (cabeçalho e cores por empresa)."""
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 from decimal import Decimal as D
 
 import pytest
@@ -32,7 +33,7 @@ def test_visao_de_relatorio_valida_os_campos(make_env):
 
 
 def test_folha_a4_paisagem_e_tamanho_personalizado(make_env):
-    with make_env("A") as env:
+    with make_env("A"):
         paisagem = V.parse_arch(
             '<report string="Pedido" paper="A4" orientation="landscape"><div class="page"><h2>T</h2></div></report>')
         assert V.validate_tree("venda.pedido", "report", paisagem) == []
@@ -99,7 +100,7 @@ def web():
 
 
 def test_tela_de_layout_salva_cores_e_so_admin_altera(web, make_env, companies):
-    web.post("/login", data={"login": "admin", "senha": "mooduo"})
+    web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
     page = web.get("/configuracoes/layout")
     assert page.status_code == 200
     for nome in ("Claro", "Caixa", "Forte", "Listrado", "Bolhas", "Onda", "Pasta"):

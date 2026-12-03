@@ -84,7 +84,8 @@ def test_erro_de_verdade_no_envio_nao_pede_nova_tentativa(web_admin, monkeypatch
     assert res["ok"] is False and res["tentar_depois"] is False and "já foi fechado" in res["erro"]
 
 
-@pytest.mark.parametrize("caminho", ["/pdv/sw.js", "/restaurante/terminal-sw.js",
+@pytest.mark.parametrize("caminho", ["/pdv/sw.js", "/pdv/manifest.webmanifest", "/pdv/offline",
+                                     "/restaurante/terminal-sw.js",
                                      "/restaurante/manifest.webmanifest", "/health"])
 def test_rotas_pwa_e_health_aceitam_head(caminho):
     from mooduo.web.app import app

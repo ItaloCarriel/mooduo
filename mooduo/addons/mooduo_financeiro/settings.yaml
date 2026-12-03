@@ -31,6 +31,39 @@ sections:
             type: conta
             tipos: [expense, expense_direct_cost]
             scope: company
+      - key: encargos_atraso
+        label: Juros e multa por atraso (títulos a receber)
+        settings:
+          - key: financeiro.multa_atraso
+            label: Multa por atraso (%)
+            help: Cobrada uma vez sobre o saldo do título vencido, ao receber no caixa. O título pode ter a própria.
+            type: select
+            scope: company
+            default: "2"
+            options:
+              - ["0", "Sem multa"]
+              - ["1", "1%"]
+              - ["2", "2% (máximo do Código de Defesa do Consumidor)"]
+          - key: financeiro.juros_mora_mes
+            label: Juros de mora ao mês (%)
+            help: Juros simples, proporcionais aos dias de atraso (mês de 30 dias), sobre o saldo do título.
+            type: select
+            scope: company
+            default: "1"
+            options:
+              - ["0", "Sem juros"]
+              - ["0.5", "0,5% ao mês"]
+              - ["1", "1% ao mês"]
+              - ["2", "2% ao mês"]
+              - ["3", "3% ao mês"]
+          - key: financeiro.carencia_atraso
+            label: Carência (dias)
+            help: Dias depois do vencimento sem juros nem multa.
+            type: int
+            scope: company
+            default: 0
+            min: 0
+            max: 30
       - key: caixa
         label: Caixa e pagamentos
         settings:
@@ -46,3 +79,12 @@ sections:
             type: money
             scope: company
             default: "200.00"
+      - key: justificativa
+        label: Cancelamento e estorno
+        settings:
+          - key: financeiro.exigir_justificativa
+            label: Exigir justificativa ao cancelar e ao estornar
+            help: Com isto ligado, cancelar ou estornar no financeiro pede um texto. Ele fica no histórico do lançamento.
+            type: bool
+            scope: company
+            default: false

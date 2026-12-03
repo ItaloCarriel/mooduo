@@ -17,7 +17,8 @@
     id: raiz.dataset.caixaId,
     codigo: raiz.dataset.caixaCodigo || 'CX',
     sessao: raiz.dataset.sessaoId,
-    usuario: raiz.dataset.usuarioId || null
+    usuario: raiz.dataset.usuarioId || null,
+    empresa: raiz.dataset.empresaId || ''
   };
   var FORMAS = [];
   try { FORMAS = JSON.parse(raiz.dataset.formas || '[]'); } catch (e) { FORMAS = []; }
@@ -104,6 +105,17 @@
   }
 
   /* ------------------------------------------------------------ venda local */
+  // Código curto deste navegador: evita dois números locais iguais quando o mesmo caixa vende em dois computadores.
+  function codigoDispositivo() {
+    var k = 'mooduo-pdv-dispositivo', c = null;
+    try { c = localStorage.getItem(k); } catch (e) { c = null; }
+    if (!c) {
+      c = Math.random().toString(36).slice(2, 6).toUpperCase();
+      try { localStorage.setItem(k, c); } catch (e) { /* sem localStorage: o código fica só nesta sessão */ }
+    }
+    return c;
+  }
+
   function proximoNumero() {
     return abrir().then(function (base) {
       return new Promise(function (ok, falha) {
@@ -141,12 +153,12 @@
                                                    : 'Os pagamentos passaram ' + moeda(pago - total) + ' do total.'));
     }
     return proximoNumero().then(function (seq) {
-      var numero = 'OFF/' + CAIXA.codigo + '/' + String(seq).padStart(5, '0');
+      var numero = 'OFF/' + CAIXA.codigo + '-' + codigoDispositivo() + '/' + String(seq).padStart(5, '0');
       var venda = {
         uuid: gerarUuid(), numero_local: numero, estado: 'pendente', erro: null, numero_servidor: null,
         caixa_id: CAIXA.id, sessao_id: CAIXA.sessao, usuario_id: CAIXA.usuario,
         criado_em: new Date().toISOString(), total: total,
-        itens: rascunho.itens.map(function (i) { return { produto_id: i.id, quantidade: i.quantidade, descricao: i.nome, subtotal: i.subtotal }; }),
+        itens: rascunho.itens.map(function (i) { return { produto_id: i.id, quantidade: i.quantidade, descricao: i.nome, preco_unitario: (i.preco / 100).toFixed(2), subtotal: i.subtotal }; }),
         pagamentos: pagamentos.map(function (p) { return { forma_id: p.forma_id, forma: p.forma, valor: (p.valor / 100).toFixed(2), valor_recebido: (p.recebido / 100).toFixed(2), troco: p.recebido - p.valor }; })
       };
       return salvarVenda(venda).then(function () { return venda; });
@@ -168,7 +180,7 @@
       var lote = lista.slice(0, 20).map(function (v) {
         return { uuid: v.uuid, caixa_id: v.caixa_id, sessao_id: v.sessao_id, usuario_id: v.usuario_id,
                  criado_em: v.criado_em,
-                 itens: v.itens.map(function (i) { return { produto_id: i.produto_id, quantidade: i.quantidade }; }),
+                 itens: v.itens.map(function (i) { return { produto_id: i.produto_id, quantidade: i.quantidade, preco_unitario: i.preco_unitario }; }),
                  pagamentos: v.pagamentos.map(function (p) { return { forma_id: p.forma_id, valor: p.valor, valor_recebido: p.valor_recebido }; }) };
       });
       return fetch('/pdv/api/sincronizar', {
@@ -190,7 +202,11 @@
           });
         })).then(function () { enviando = false; return { enviadas: feitas }; });
       });
-    }).catch(function () { enviando = false; return { enviadas: 0, falhou: true }; });
+    }).catch(function () {
+      enviando = false;
+      if (!navigator.onLine) mostrarOffline();   // falha de rede: o caixa passa para o modo offline
+      return { enviadas: 0, falhou: true };
+    });
   }
 
   /* ------------------------------------------------------------ tela offline */
@@ -250,7 +266,7 @@
     });
     document.getElementById('pdv-off-sincronizar').addEventListener('click', function () {
       if (!navigator.onLine) { aviso('Sem conexão. As vendas continuam guardadas no navegador.'); return; }
-      sincronizar().then(function (r) { aviso(r.enviadas ? r.enviadas + ' venda(s) enviada(s).' : 'Nenhuma venda pendente foi enviada.'); estado(); });
+      sincronizar().then(function (r) { aviso(r.enviadas ? r.enviadas + (r.enviadas === 1 ? ' venda enviada.' : ' vendas enviadas.') : 'Nenhuma venda pendente foi enviada.'); estado(); });
     });
     document.getElementById('pdv-off-sair').addEventListener('click', function () {
       if (!navigator.onLine) { aviso('A conexão ainda não voltou.'); return; }
@@ -360,7 +376,9 @@
       var el = document.getElementById('pdv-off-estado');
       if (!el) return;
       var conexao = navigator.onLine ? 'Com conexão' : 'Sem conexão';
-      el.textContent = conexao + ' · ' + r[0].length + ' venda(s) pendente(s) de envio';
+      var comErro = r[1].filter(function (v) { return v.estado === 'erro'; }).length;
+      el.textContent = conexao + ' · ' + r[0].length + (r[0].length === 1 ? ' venda pendente' : ' vendas pendentes') + ' de envio' +
+        (comErro ? ' · ' + comErro + ' com erro (revisar no escritório)' : '');
     });
   }
 
@@ -378,21 +396,43 @@
   }
 
   /* ------------------------------------------------------------ arranque */
+  // Catálogo guardado é da empresa: se o navegador trocou de empresa, descarta o catálogo antigo.
+  function trocarEmpresaSeNecessario() {
+    return abrir().then(function (base) {
+      return new Promise(function (ok, falha) {
+        var tx = base.transaction(['meta', 'catalogo'], 'readwrite');
+        var meta = tx.objectStore('meta');
+        var leitura = meta.get('empresa');
+        leitura.onsuccess = function () {
+          var anterior = leitura.result && leitura.result.valor;
+          if (anterior !== CAIXA.empresa) {
+            tx.objectStore('catalogo').clear();
+            meta.put({ chave: 'empresa', valor: CAIXA.empresa });
+          }
+        };
+        tx.oncomplete = function () { ok(); };
+        tx.onerror = function () { falha(tx.error); };
+      });
+    });
+  }
+
   function inicio() {
-    atualizarCatalogo();
+    trocarEmpresaSeNecessario().then(atualizarCatalogo);
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/pdv/sw.js', { scope: '/pdv/' }).catch(function () {});
     }
+    // Sem conexão, o caixa passa sozinho para o modo offline (venda guardada no navegador).
+    // Voltou a conexão: envia o que ficou pendente e volta ao caixa online.
     window.addEventListener('online', function () {
-      sincronizar().then(function () { estado(); });
-      atualizarCatalogo();
+      sincronizar().then(function () {
+        atualizarCatalogo();
+        if (tela && !tela.hidden) sair();
+      });
     });
     window.addEventListener('offline', mostrarOffline);
     window.setInterval(function () {
       if (navigator.onLine) pendentes().then(function (l) { if (l.length) sincronizar(); });
     }, 30000);
-    var botao = document.querySelector('[data-pdv-offline]');
-    if (botao) botao.addEventListener('click', mostrarOffline);
     if (!navigator.onLine) mostrarOffline();
     else pendentes().then(function (l) { if (l.length) sincronizar(); });
   }

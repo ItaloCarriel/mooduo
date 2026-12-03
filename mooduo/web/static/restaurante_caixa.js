@@ -1,4 +1,4 @@
-/* Caixa: "/" busca a mesa; setas escolhem a comanda; Enter abre a conta; I imprime a conferência; F fecha a que está quitada. */
+/* Caixa: "/" busca a mesa; setas escolhem a comanda; Enter abre o fechamento da conta no salão; I imprime a conferência; F fecha a que está quitada. */
 (function () {
   var lista = document.getElementById("cx-lista");
   var busca = document.getElementById("cx-busca");
@@ -18,18 +18,18 @@
   }
   busca.addEventListener("input", filtrar);
   busca.addEventListener("keydown", function (e) {
-    if (e.key === "Enter") { e.preventDefault(); var c = cards()[0]; if (c) location.href = c.dataset.conta; }
+    if (e.key === "Enter") { e.preventDefault(); var c = cards()[0]; if (c) location.href = c.dataset.receber || c.dataset.conta; }
     else if (e.key === "ArrowDown") { e.preventDefault(); andar(1); }
   });
   lista.addEventListener("click", function (e) {
     var c = e.target.closest(".cx-card");
-    if (c && !e.target.closest("a, button, form")) location.href = c.dataset.conta;
+    if (c && !e.target.closest("a, button, form")) location.href = c.dataset.receber || c.dataset.conta;
   });
   RestAtalhos.registrar([
     { tecla: "/", descricao: "Buscar mesa ou comanda", curto: "buscar", dica: true, fn: function () { busca.focus(); busca.select(); } },
     { tecla: "ArrowDown", descricao: "Próxima comanda", curto: "escolher", dica: true, fn: function () { andar(1); } },
     { tecla: "ArrowUp", descricao: "Comanda anterior", fn: function () { andar(-1); } },
-    { tecla: "Enter", descricao: "Abrir a conta da comanda escolhida", curto: "receber", dica: true, fn: function () { var c = atual(); if (c) location.href = c.dataset.conta; } },
+    { tecla: "Enter", descricao: "Abrir a conta da comanda escolhida", curto: "receber", dica: true, fn: function () { var c = atual(); if (c) location.href = c.dataset.receber || c.dataset.conta; } },
     { tecla: "i", descricao: "Imprimir a conferência da comanda escolhida", curto: "conferência", dica: true, fn: function () {
         var c = atual(); if (c) window.open(c.dataset.conta.replace("/conta", "/conferencia?auto=1"), "_blank", "noopener"); } },
     { tecla: "f", descricao: "Fechar a comanda escolhida (se estiver quitada)", curto: "fechar", dica: true, fn: function () {

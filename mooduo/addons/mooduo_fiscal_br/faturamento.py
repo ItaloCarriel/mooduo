@@ -25,7 +25,7 @@ Regras desta versão (levantam erro explícito quando não cobertas, em vez de a
 from __future__ import annotations
 
 import datetime as dt
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from mooduo.addons.mooduo_settings.models import get_values
 from mooduo.addons.mooduo_settings.pagamento import CODIGO_NFE
@@ -190,7 +190,7 @@ def _destinatario(env, parceiro: dict, empresa_uf: str, modelo: int = 55) -> tup
     NFC-e o consumidor é opcional e só identifica CPF/CNPJ e nome."""
     if modelo == 65:
         doc = _digitos((parceiro or {}).get("cpf_cnpj"))
-        if len(doc) in (11, 14):
+        if len(doc) in (11, 14) and doc.strip("0"):   # 000.000.000-00 é o consumidor final padrão: sem CPF na nota
             return B.Destinatario(doc, parceiro["nome"], None, ind_ie=9), empresa_uf, ""
         return None, empresa_uf, ""
     if not parceiro:
@@ -390,7 +390,8 @@ def _pendencias(env, linhas: list[dict], exige_ibscbs: bool) -> list[str]:
 
 
 def _montar(env, parceiro_id, forma_id, linhas: list[dict], observacao, *, serie: int = 1, modelo: int = 55,
-            emissao: dt.datetime | None = None, numero: int | None = None) -> B.NotaFiscal:
+            emissao: dt.datetime | None = None, numero: int | None = None, pagamentos: list | None = None,
+            troco: Decimal | None = None, consumidor: dict | None = None) -> B.NotaFiscal:
     from .servico import emitente_da_empresa
 
     emissao = emissao or dt.datetime.now().astimezone()
@@ -402,7 +403,7 @@ def _montar(env, parceiro_id, forma_id, linhas: list[dict], observacao, *, serie
         raise DadoFiscalAusente("O cadastro da empresa está incompleto para a NF-e: falta " + ", ".join(faltam)
                                 + " (Configurações › Empresas).")
     emit_uf = emit.endereco.uf
-    parceiro = _reg(env, "core.parceiro", parceiro_id)
+    parceiro = consumidor or _reg(env, "core.parceiro", parceiro_id)     # consumidor: CPF digitado no caixa, sem cadastro
     dest, uf_dest, mun_dest = _destinatario(env, parceiro, emit_uf, modelo)
     interestadual = uf_dest != emit_uf
     mun_dest = mun_dest or emit.endereco.cod_municipio
@@ -448,9 +449,13 @@ def _montar(env, parceiro_id, forma_id, linhas: list[dict], observacao, *, serie
             cfop = "6" + cfop[1:]
         qtd, preco = _d(i.get("quantidade")), _d(i.get("preco_unitario"))
         bruto = (qtd * preco).quantize(CENT, ROUND_HALF_UP)
-        fator = 1 - _d(i.get("desconto")) / CEM
-        liquido = (bruto * fator).quantize(CENT, ROUND_HALF_UP)
-        desconto = bruto - liquido
+        if i.get("desconto_valor") is not None:          # PDV: o desconto já é um valor em reais, sem arredondar de novo
+            desconto = min(bruto, _d(i["desconto_valor"]).quantize(CENT, ROUND_HALF_UP))
+            liquido = bruto - desconto
+        else:
+            fator = 1 - _d(i.get("desconto")) / CEM
+            liquido = (bruto * fator).quantize(CENT, ROUND_HALF_UP)
+            desconto = bruto - liquido
         cest = _reg(env, "fiscal.cest", prod.get("cest_id")).get("codigo") or ""
 
         ib = None
@@ -472,17 +477,93 @@ def _montar(env, parceiro_id, forma_id, linhas: list[dict], observacao, *, serie
             pis=_pis_cofins(prod, liquido, "pis"), cofins=_pis_cofins(prod, liquido, "cofins"), ibscbs=ib))
 
     total = sum((it.valor_produto - it.desconto for it in out), ZERO)
-    forma = _reg(env, "pgto.forma", forma_id)
-    t_pag = CODIGO_NFE.get(forma.get("tipo") or "outros", "99")
+    if pagamentos:                                       # PDV: uma ou mais formas, com o valor entregue pelo cliente
+        pags = []
+        for fid, valor in pagamentos:
+            t = CODIGO_NFE.get(_reg(env, "pgto.forma", fid).get("tipo") or "outros", "99")
+            pags.append(B.Pagamento(t, _d(valor), "OUTROS" if t == "99" else ""))
+    else:
+        forma = _reg(env, "pgto.forma", forma_id)
+        t_pag = CODIGO_NFE.get(forma.get("tipo") or "outros", "99")
+        pags = [B.Pagamento(t_pag, total, "OUTROS" if t_pag == "99" else "")]
     nfce = modelo == 65
     return B.NotaFiscal(
-        emitente=emit, itens=out, pagamentos=[B.Pagamento(t_pag, total, "OUTROS" if t_pag == "99" else "")],
+        emitente=emit, itens=out, pagamentos=pags, troco=_d(troco) if troco else ZERO,
         numero=numero or proximo_numero(env, "nfce" if nfce else "nfe", serie), serie=serie, modelo=modelo,
         destinatario=dest, emissao=emissao, id_dest=2 if interestadual else 1,
         natureza="VENDA AO CONSUMIDOR" if nfce else "VENDA DE MERCADORIA",
         ind_final=1 if nfce or not dest or dest.ind_ie == 9 else 0, ind_pres=1,
         cod_municipio_ibs=mun_dest if gera_ibscbs else "",
         informacao_complementar=(observacao or "")[:2000])
+
+
+def _linhas_do_pdv(env, venda: dict) -> list[dict]:
+    """Itens da venda do PDV com o desconto final de cada um (do item + a parte do desconto no total, rateada)."""
+    itens = [dict(i._records[0]) for i in env["pos.venda_item"].search(
+        Filter.eq("venda_id", venda["id"]), order="sequencia", limit=5000)]
+    desc_itens = sum((_d(i.get("desconto")) for i in itens), ZERO)
+    desc_total = max(ZERO, _d(venda.get("desconto")) - desc_itens)
+    liquidos = [_d(i.get("subtotal")) for i in itens]
+    base = sum(liquidos, ZERO)
+    restante, linhas = desc_total, []
+    for n, i in enumerate(itens):
+        rateio = restante if n == len(itens) - 1 else (desc_total * liquidos[n] / base).quantize(CENT, ROUND_HALF_UP) if base else ZERO
+        rateio = min(rateio, liquidos[n], restante)
+        restante -= rateio
+        linhas.append({"produto_id": i["produto_id"], "descricao": i.get("descricao"), "quantidade": i["quantidade"],
+                       "preco_unitario": i["preco_unitario"], "desconto_valor": _d(i.get("desconto")) + rateio})
+    return linhas
+
+
+def montar_nota_do_pdv(env, venda_id, *, serie: int = 1, numero: int | None = None,
+                       emissao: dt.datetime | None = None) -> B.NotaFiscal:
+    """NFC-e a partir da venda paga no PDV: itens com o desconto rateado, as formas de pagamento e o troco."""
+    venda = _reg(env, "pos.venda", venda_id)
+    if not venda:
+        raise DadoFiscalAusente("A venda não existe nesta loja.")
+    if venda.get("estado") != "paga":
+        raise DadoFiscalAusente("A NFC-e sai de uma venda paga. Finalize a venda no caixa primeiro.")
+    linhas = _linhas_do_pdv(env, venda)
+    pags = [dict(p._records[0]) for p in env["pos.pagamento"].search(Filter.eq("venda_id", venda["id"]), order="criado_em", limit=50)]
+    pagamentos, troco = [], ZERO
+    for p in pags:
+        tipo = _reg(env, "pgto.forma", p["forma_id"]).get("tipo")
+        pagamentos.append((p["forma_id"], p["valor_recebido"] if tipo == "dinheiro" else p["valor"]))
+        troco += _d(p.get("troco"))
+    doc = _digitos(venda.get("cliente_documento"))
+    consumidor = None
+    if not venda.get("cliente_id") and len(doc) in (11, 14):
+        consumidor = {"cpf_cnpj": doc, "nome": venda.get("cliente_nome") or "CONSUMIDOR"}
+    return _montar(env, venda.get("cliente_id"), None, linhas, f"Venda {venda.get('numero') or ''} - PDV".strip(),
+                   serie=serie, modelo=65, emissao=emissao, numero=numero, pagamentos=pagamentos, troco=troco,
+                   consumidor=consumidor)
+
+
+def emitir_venda_pdv(env, venda_id, *, permitir_producao: bool = False, em=None, contingencia: bool = False):
+    """Emite a NFC-e da venda do PDV e liga o documento à venda. O número reservado é reaproveitado na rejeição.
+
+    ``contingencia=True`` é a venda feita sem conexão: a NFC-e já nasce offline (tpEmis 9) e, se a SEFAZ
+    responder, é autorizada na hora.
+    """
+    from . import servico
+
+    origem = ("pos.venda", str(venda_id))
+    emissao = dt.datetime.combine(em, dt.time(12), tzinfo=dt.timezone.utc) if em else None
+
+    def montar(e):
+        da_venda = _SERIE_DO_PDV["da_venda"]
+        serie = (da_venda(e, venda_id) if da_venda is not None else None) or serie_padrao(e, "nfce")
+        numero, serie = numero_da_origem(e, origem, "nfce", serie)
+        return montar_nota_do_pdv(e, venda_id, serie=serie, numero=numero, emissao=emissao)
+
+    r = _emitir(env, "nfce", origem, montar,
+                lambda e, nf, origem, permitir_producao: servico.emitir_nfe(
+                    e, nf, permitir_producao=permitir_producao, em=em, origem=origem, contingencia=contingencia),
+                permitir_producao=permitir_producao)
+    doc = env["fiscal.emitido"].search(Filter.and_(Filter.eq("documento", "nfce"), Filter.eq("chave", r.chave)), limit=1)
+    if doc:
+        env["pos.venda"].browse([venda_id]).write({"documento_fiscal_id": doc.id})
+    return r
 
 
 def aplicar_ajustes(nf: B.NotaFiscal, ajustes: dict | None) -> B.NotaFiscal:
@@ -511,7 +592,66 @@ def aplicar_ajustes(nf: B.NotaFiscal, ajustes: dict | None) -> B.NotaFiscal:
         cfop = "".join(c for c in str(itens[i].get("cfop") or "") if c.isdigit())
         if cfop:
             item.cfop = cfop
+    aplicar_tributos(nf, ajustes)
     return nf
+
+
+def _so_digitos(valor, n_min: int, n_max: int, nome: str) -> str:
+    v = "".join(c for c in str(valor or "") if c.isdigit())
+    if not (n_min <= len(v) <= n_max):
+        faixa = f"{n_min}" if n_min == n_max else f"{n_min} a {n_max}"
+        raise DadoFiscalAusente(f"{nome} precisa ter {faixa} dígitos.")
+    return v
+
+
+def _aliquota_ajustada(valor, nome: str) -> Decimal:
+    try:
+        a = Decimal(str(valor).strip().replace(",", "."))
+    except InvalidOperation:
+        raise DadoFiscalAusente(f"{nome}: alíquota inválida.") from None
+    if not (ZERO <= a <= Decimal("100")):
+        raise DadoFiscalAusente(f"{nome}: a alíquota precisa estar entre 0 e 100.")
+    return a
+
+
+def _recalcula_imposto(grupo: dict) -> None:
+    """Se o grupo tem base e alíquota, o valor do imposto segue a alteração (base × alíquota)."""
+    if grupo.get("base") is not None and grupo.get("aliquota") is not None:
+        base = Decimal(str(grupo["base"]))
+        grupo["valor"] = (base * Decimal(str(grupo["aliquota"])) / Decimal("100")).quantize(CENT, ROUND_HALF_UP)
+
+
+def aplicar_tributos(nf: B.NotaFiscal, ajustes: dict | None) -> None:
+    """Tributação alterada na tela da NF-e, por item: CST/CSOSN, origem, alíquota de ICMS, PIS, COFINS e IBS/CBS.
+    Só o que foi preenchido muda; o resto continua vindo do cadastro e da fatura."""
+    itens = (ajustes or {}).get("itens") or []
+    for i, item in enumerate(nf.itens):
+        if i >= len(itens) or not itens[i]:
+            continue
+        t = itens[i]
+        rotulo = f"O item {i + 1}"
+        if t.get("icms_cst"):
+            chave = "csosn" if "csosn" in item.icms else "cst"
+            item.icms[chave] = _so_digitos(t["icms_cst"], 2, 3, f"O CST/CSOSN do {rotulo.lower()}")
+        if t.get("icms_orig"):
+            origem = _so_digitos(t["icms_orig"], 1, 1, f"A origem do {rotulo.lower()}")
+            if int(origem) > 8:
+                raise DadoFiscalAusente(f"A origem do {rotulo.lower()} vai de 0 a 8.")
+            item.icms["orig"] = origem
+        if t.get("icms_aliq"):
+            item.icms["aliquota"] = _aliquota_ajustada(t["icms_aliq"], f"ICMS do {rotulo.lower()}")
+            _recalcula_imposto(item.icms)
+        for grupo, pref in ((item.pis, "pis"), (item.cofins, "cofins")):
+            if t.get(f"{pref}_cst"):
+                grupo["cst"] = _so_digitos(t[f"{pref}_cst"], 2, 2, f"O CST de {pref.upper()} do {rotulo.lower()}")
+            if t.get(f"{pref}_aliq"):
+                grupo["aliquota"] = _aliquota_ajustada(t[f"{pref}_aliq"], f"{pref.upper()} do {rotulo.lower()}")
+                _recalcula_imposto(grupo)
+        if item.ibscbs is not None:
+            if t.get("ibs_cst"):
+                item.ibscbs["cst"] = _so_digitos(t["ibs_cst"], 3, 3, f"O CST do IBS/CBS do {rotulo.lower()}")
+            if t.get("ibs_classe"):
+                item.ibscbs["c_class_trib"] = _so_digitos(t["ibs_classe"], 6, 6, f"A classe tributária do {rotulo.lower()}")
 
 
 def _emitir(env, documento: str, origem: tuple[str, str], montar, emitir, *, permitir_producao: bool):
@@ -598,8 +738,10 @@ def montar_dps_da_fatura(env, movimento_id, *, serie: int | None = None, emissao
                            parceiro.get("email") or "")
     simples = (c.regime_tributario or "") == "simples"
     serie_dps = int(serie or cfg["fiscal.nfse_serie"] or 1)
+    # a rejeição (ou o 403 do servidor) reaproveita o número já reservado desta fatura em vez de gastar outro
+    numero_dps, serie_dps = numero_da_origem(env, ("fin.movimento", str(movimento_id)), "nfse_nacional", serie_dps)
     return N.DPS(prestador=prestador_da_empresa(env), servico=N.Servico(ctrib, descricao, total, c.municipio_ibge),
-                 numero=proximo_numero(env, "nfse_nacional", serie_dps), serie=serie_dps, tomador=tomador,
+                 numero=numero_dps, serie=serie_dps, tomador=tomador,
                  emissao=emissao, op_simp_nac=3 if simples else 1, reg_ap_trib_sn=1 if simples else None,
                  aliquota_issqn=_d(cfg["fiscal.nfse_aliquota_iss"], None))
 

@@ -12,6 +12,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 import psycopg
+from fastapi.exceptions import RequestValidationError
 from fastapi import Depends, FastAPI, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -58,6 +59,18 @@ def plural(n: int, um: str, varios: str) -> str:
     return f"{n} {um if n == 1 else varios}"
 
 
+def duracao(minutos) -> str:
+    """Tempo legível: "45 min", "2 h", "25 h 13 min" (antes as telas mostravam "1513 min")."""
+    try:
+        m = max(int(minutos or 0), 0)
+    except (TypeError, ValueError):
+        return ""
+    h, r = divmod(m, 60)
+    if not h:
+        return f"{r} min"
+    return f"{h} h {r} min" if r else f"{h} h"
+
+
 def _asset_version() -> str:
     """Versão dos arquivos estáticos: muda quando qualquer um muda, para o navegador não ficar com JS/CSS velho."""
     try:
@@ -67,7 +80,7 @@ def _asset_version() -> str:
     return f"{__version__}.{stamp}"
 
 
-templates.env.globals.update(EVENT_LABELS=EVENT_LABELS, STATUS_LABELS=STATUS_LABELS, plural=plural,
+templates.env.globals.update(EVENT_LABELS=EVENT_LABELS, STATUS_LABELS=STATUS_LABELS, plural=plural, duracao=duracao,
                              version=_asset_version())
 
 
@@ -93,6 +106,17 @@ def brl_cont(v) -> str:
 
 
 templates.env.filters["brl"] = brl
+
+
+def brl_curto(v) -> str:
+    """Valor curto para rótulos de gráfico: 'R$ 265' (sem centavos e sem espaço que quebre)."""
+    from decimal import Decimal
+
+    n = Decimal(str(v or 0)).quantize(Decimal("1"))
+    return "R$" + f"{int(n):,}".replace(",", ".")
+
+
+templates.env.filters["brl_curto"] = brl_curto
 templates.env.filters["brl_cont"] = brl_cont
 
 
@@ -101,11 +125,29 @@ _tz: contextvars.ContextVar[str] = contextvars.ContextVar("mooduo_tz", default="
 
 
 def fmt_dt(v) -> str:
+    """Data em dd/mm/aaaa. Hora só quando o valor é data e hora, no fuso da empresa."""
     if not v:
         return ""
+    from datetime import date, datetime
     from zoneinfo import ZoneInfo
 
-    return v.astimezone(ZoneInfo(_tz.get())).strftime("%d/%m/%Y %H:%M")
+    if isinstance(v, str):
+        texto = v.strip()
+        if len(texto) >= 10 and texto[4] == "-" and texto[7] == "-":
+            try:
+                if "T" in texto or " " in texto[:19]:
+                    v = datetime.fromisoformat(texto.replace("Z", "+00:00"))
+                else:
+                    v = date.fromisoformat(texto[:10])
+            except ValueError:
+                return texto
+        else:
+            return texto
+    if isinstance(v, datetime):
+        return v.astimezone(ZoneInfo(_tz.get())).strftime("%d/%m/%Y %H:%M")
+    if isinstance(v, date):
+        return v.strftime("%d/%m/%Y")
+    return str(v)
 
 
 templates.env.filters["dt"] = fmt_dt
@@ -150,6 +192,13 @@ def _scheduler_loop(interval: int, stop: threading.Event) -> None:
                 tick_envio()
         except Exception:  # noqa: BLE001
             log.exception("envio das mensagens falhou")
+        try:                                   # e-mail: envia a fila vencida (com novas tentativas) de cada empresa
+            if _modulos_ativos is None or "mooduo_email" in _modulos_ativos:
+                from ..addons.mooduo_email.servico import tick_email
+
+                tick_email()
+        except Exception:  # noqa: BLE001
+            log.exception("fila de e-mail falhou")
         try:                                   # restaurante: busca os pedidos do iFood (a cada 30 s por empresa)
             if _modulos_ativos is None or "mooduo_pos_restaurant" in _modulos_ativos:
                 from ..addons.mooduo_pos_restaurant.ifood import tick_ifood
@@ -212,8 +261,10 @@ async def lifespan(app: FastAPI):
     from ..addons.mooduo_catalogo.fiscal_dados import garantir as garantir_fiscal
     from ..addons.mooduo_fatura.sincronizacao import garantir as garantir_sincronizacao_financeiro
     from ..addons.mooduo_clientes.cadastro_automatico import garantir as garantir_parceiros_do_sistema
+    from ..seed import garantir_administrador
 
     with db.init_pool().connection() as conn:
+        garantir_administrador(conn)
         garantir(conn)
         garantir_contas_cliente(conn)
         garantir_contas_bancarias(conn)
@@ -234,6 +285,15 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Mooduo", version=__version__, lifespan=lifespan)
+# CSRF: o mais de dentro (lê o token da sessão e tira o campo csrf_token do corpo antes das rotas). Ver web/csrf.py.
+from .csrf import CSRFMiddleware, instalar_jinja as _csrf_jinja  # noqa: E402
+
+app.add_middleware(CSRFMiddleware)
+_csrf_jinja(templates.env)
+# Módulos por empresa (ramo de atividade): por dentro da sessão, para saber a empresa ativa. Ver web/guarda_modulos.py.
+from .guarda_modulos import ModulosDaEmpresaMiddleware  # noqa: E402
+
+app.add_middleware(ModulosDaEmpresaMiddleware)
 # Erros: fica dentro da sessão (sabe quem é o usuário); o SessionMiddleware é o de fora.
 app.add_middleware(ErrorMiddleware, service="app")
 app.add_middleware(SessionMiddleware, secret_key=settings.secret_key, same_site="lax", max_age=60 * 60 * 12)
@@ -281,6 +341,28 @@ async def _http_error(request: Request, exc: StarletteHTTPException):
                         headers=getattr(exc, "headers", None))
 
 
+@app.exception_handler(RequestValidationError)
+async def _endereco_invalido(request: Request, exc: RequestValidationError):
+    """Compras, Site e Configurações: endereço de tela com id que não é um id (ex.: /compras/xyz/pdf) abre a página 404 amigável, não o JSON
+    do 422. Formulário com campo inválido, a API e as telas dos outros módulos seguem com o 422 de sempre."""
+    from fastapi.exception_handlers import request_validation_exception_handler
+
+    from .errors import error_page, wants_json
+
+    rc = request_ctx.get() or {}
+    so_offset = bool(exc.errors()) and all(tuple(e.get("loc", ())) == ("query", "offset") for e in exc.errors())
+    if so_offset and request.method == "GET" and not wants_json(request.scope):     # ?offset=abc: volta para a 1ª página
+        from urllib.parse import urlencode
+
+        resto = [(k, v) for k, v in request.query_params.multi_items() if k != "offset"]
+        return RedirectResponse(request.url.path + ("?" + urlencode(resto) if resto else ""), status_code=303)
+    so_caminho = bool(exc.errors()) and all(e.get("loc", ("",))[0] == "path" for e in exc.errors())
+    nas_compras = request.url.path.startswith(("/compras/", "/devolucao-compra/", "/carrinhos/", "/site/", "/configuracoes/"))
+    if not (so_caminho and nas_compras) or wants_json(request.scope) or not rc.get("request_id"):
+        return await request_validation_exception_handler(request, exc)
+    return HTMLResponse(error_page(rc["request_id"], 404), status_code=404)
+
+
 @app.exception_handler(AccessError)
 async def _sem_permissao(request: Request, exc: AccessError):
     """Sem permissão para o cadastro (grupos de acesso): página 403 com o motivo, em vez de erro do servidor."""
@@ -305,8 +387,10 @@ def load_context(request: Request) -> dict:
     if not uid:
         raise NotLogged()
     with db.init_pool().connection() as conn:
-        user = conn.execute("SELECT id, login, nome, company_id, is_admin, tema FROM core_user WHERE id=%s AND ativo",
-                            (uid,)).fetchone()
+        user = conn.execute(
+            """SELECT id, login, nome, company_id, is_admin, is_developer, developer_mode, tema
+                 FROM core_user WHERE id=%s AND ativo""",
+            (uid,)).fetchone()
         if not user:
             request.session.clear()
             raise NotLogged()
@@ -342,9 +426,13 @@ def load_context(request: Request) -> dict:
         visible = [active, *[c for c in allowed if c in extra and c != active]]
     else:
         modo, visible = "", [active]
+    # o tema da pessoa também fica na sessão: a página de erro (que não consulta o banco) segue a mesma escolha
+    if request.session.get("tema") != (user[7] or "system"):
+        request.session["tema"] = user[7] or "system"
     info = {c[0]: c for c in companies}
     return {
-        "user": {"id": user[0], "login": user[1], "nome": user[2], "is_admin": bool(user[4]), "tema": user[5] or "system"},
+        "user": {"id": user[0], "login": user[1], "nome": user[2], "is_admin": bool(user[4]),
+                 "is_developer": bool(user[5]), "developer_mode": bool(user[6]), "tema": user[7] or "system"},
         "companies": [{"id": cid, "nome": info[cid][1], "cnpj": info[cid][2], "segmento": info[cid][3],
                        "nivel": nivel, "visivel": cid in visible} for cid, _n, nivel, _p in tree],
         "company_id": active,
@@ -395,6 +483,17 @@ def _garantir_grupos_de_acesso(conn) -> None:
         import logging
 
         logging.getLogger("mooduo.acesso").warning("grupos de acesso não criados", exc_info=True)
+    for _modulo, _nome in (("mooduo_salao", "salão"), ("mooduo_barbearia", "barbearia"),
+                           ("mooduo_oficina", "oficina")):                               # perfis dos módulos de ramo
+        if _modulo in installed_modules(conn):
+            try:
+                import importlib
+
+                importlib.import_module(f"mooduo.addons.{_modulo}.acesso").garantir(conn)
+            except Exception:  # noqa: BLE001
+                import logging
+
+                logging.getLogger("mooduo.acesso").warning("perfis do %s não criados", _nome, exc_info=True)
 
 
 def _hrefs_por_modelo() -> dict:
@@ -435,23 +534,50 @@ def _restringir_apps(conn, user_id, apps: list[dict]) -> list[dict]:
     return saida
 
 
+def _restringir_vendas_da_loja(conn, user_id, apps: list[dict]) -> None:
+    """Loja de roupas: Clientes e Relatórios (vendas) somem do menu de quem só tem o papel Estoquista."""
+    i = next((n for n, a in enumerate(apps) if a["key"] == "loja_roupas"), None)
+    if i is None:
+        return
+    import types
+
+    from ..addons.mooduo_loja_roupas.acesso import pode_ver_vendas
+    from ..orm.acesso import Acesso
+
+    if not pode_ver_vendas(Acesso(types.SimpleNamespace(conn=conn, user_id=user_id))):
+        fora = ("/loja-roupas/clientes", "/loja-roupas/relatorios")
+        apps[i] = {**apps[i], "menus": [m for m in apps[i].get("menus", []) if m[1] not in fora]}   # cópia: APPS é global
+
+
 def render(request: Request, name: str, ctx: dict | None, **kw):
     toast = request.session.pop("toast", None)
     data = {"request": request, "ctx": ctx, "toast": toast, **kw}
     if ctx:
         from . import devtools
 
-        devtools.atualizar_sessao(request)
+        devtools.atualizar_sessao(request, ctx)
         data["debug"] = devtools.ligado(request, ctx)
-        data["debug_value"] = request.session.get("debug")
+        data["debug_value"] = request.session.get("debug") or ("1" if ctx["user"].get("developer_mode") else "")
         data["sync"] = sync_status(ctx)
         _tz.set(company_setting(ctx, "geral.fuso") or "America/Manaus")
         with db.init_pool().connection() as conn:
             data["apps"] = apps_for(installed_modules(conn), conn)
+            from ..addons.mooduo_core.segmentos import desligados as _desligados
+
+            _fora = _desligados(conn, ctx["company_id"])       # módulos que o ramo da empresa não usa: somem da grade
+            if _fora:
+                data["apps"] = [x for x in data["apps"] if x.get("module") not in _fora]
             if "mooduo_petshop" in installed_modules(conn) and company_setting(ctx, "servicos.tipo_padrao") == "petshop":
                 # pet shop: o tile Serviços (oficina) não aparece; o módulo continua existindo por trás do pet shop
                 data["apps"] = [x for x in data["apps"] if x["key"] != "servicos"]
+            _ramo_servicos = company_setting(ctx, "servicos.tipo_padrao")
+            if (_ramo_servicos == "salao" and "mooduo_salao" in installed_modules(conn)) or (
+                    _ramo_servicos == "barbearia" and "mooduo_barbearia" in installed_modules(conn)) or (
+                    _ramo_servicos == "oficina" and "mooduo_oficina" in installed_modules(conn)):
+                # salão, barbearia e oficina: o tile Serviços não aparece; o módulo continua por trás do aplicativo do ramo
+                data["apps"] = [x for x in data["apps"] if x["key"] != "servicos"]
             data["apps"] = _restringir_apps(conn, ctx["user"]["id"], data["apps"])
+            _restringir_vendas_da_loja(conn, ctx["user"]["id"], data["apps"])
         if company_setting(ctx, "entrada.habilitar_conferencia") is False:
             for a in data["apps"]:
                 if a["key"] == "entrada":
@@ -471,6 +597,12 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
                     papel_servicos, _tec = papel_do_usuario(conn, ctx["user"]["id"], ctx["company_id"], ctx["user"]["is_admin"])
                 a["menus"] = menus_do_papel(a["menus"], papel_servicos)
         data["current_app"] = current_app(request.url.path, data["apps"])
+        if request.url.path.startswith("/servicos") and not data["current_app"]:
+            # lista/ficha do Serviços sem ?app=: o aplicativo do ramo da empresa (salão ou barbearia) continua aberto
+            _chave_ramo = {"salao": "salao", "barbearia": "barbearia", "oficina": "oficina"}.get(
+                company_setting(ctx, "servicos.tipo_padrao"))
+            if _chave_ramo:
+                data["current_app"] = next((a for a in data["apps"] if a["key"] == _chave_ramo), None)
         # a fatura aberta a partir do pedido continua dentro do módulo de origem (Vendas/Compras), como no Odoo
         # e quem segue um link para um registro de outro módulo (produto, cliente…) também fica onde está: o link
         # leva ?app=<módulo atual>. O módulo de origem vale nas telas de registro; na lista ou no início ele solta.
@@ -496,9 +628,71 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
             request.session.pop("crumb_origem", None)
     ca = data.get("current_app")
     if ca and ca.get("menus"):
+        ca = {**ca, "menus": _menus_do_perfil(ctx, ca)}
         ca = {**ca, "menus": _menus_do_usuario(ctx["user"]["id"], ca)}
         data["current_app"] = {**ca, "menus": _menus_no_app(ca)}
     return templates.TemplateResponse(request, name, data)
+
+
+# Tabelas de referência e a configuração fiscal/contábil: quem opera o dia a dia (caixa, vendedor, estoquista) não
+# precisa delas no menu. Aparecem para o administrador do sistema e para quem é "Administrador" do aplicativo
+# (Configurações › Grupos de acesso). As telas continuam abrindo pelo endereço para quem tem permissão.
+MENUS_SO_ADMIN_APP = frozenset({
+    "/clientes/paises", "/clientes/estados", "/clientes/cidades", "/clientes/classes-fiscais",
+    "/catalogo/ncm", "/catalogo/cest", "/catalogo/grupos-tributacao", "/catalogo/tipos-produto",
+    "/entrada/tabelas/cfops", "/entrada/tabelas/cfop",
+})
+# A parte contábil do Financeiro: só para o grupo Financeiro › Contabilidade (e o administrador). Endereço completo,
+# porque "Comissões a faturar" usa a mesma lista de itens de diário com outro filtro e continua para todos.
+MENUS_CONTABEIS = frozenset({
+    "/financeiro/movimentos?f=lancamentos", "/financeiro/lancamentos",
+    "/financeiro/relatorios/dre", "/financeiro/relatorios/balanco", "/financeiro/relatorios/balancete",
+    "/financeiro/relatorios/razao",
+    "/financeiro/grupos", "/financeiro/diarios", "/financeiro/contas", "/financeiro/regras-contabeis",
+})
+
+
+def _href_base(href: str) -> str:
+    return href.split("?", 1)[0]
+
+
+def _so_admin(href: str) -> bool:
+    return _href_base(href) in MENUS_SO_ADMIN_APP
+
+
+def _filtrar_menus_admin(itens: list, tirar=_so_admin) -> list:
+    saida = []
+    for label, href in itens:
+        if isinstance(href, (list, tuple)):
+            sub = [(sl, sh) for sl, sh in href if not (isinstance(sh, str) and tirar(sh))]
+            if sub:
+                saida.append((label, sub))
+        elif not (isinstance(href, str) and tirar(href)):
+            saida.append((label, href))
+    return saida
+
+
+def _menus_do_perfil(ctx: dict, app: dict) -> list:
+    """Menu do app sem as tabelas de administração (para quem não administra o sistema nem o aplicativo) e sem a
+    parte contábil (para quem não é do grupo Financeiro › Contabilidade)."""
+    menus = app["menus"]
+    if ctx["user"].get("is_admin"):
+        return menus
+    def _contabil(h):
+        return h in MENUS_CONTABEIS
+
+    if _filtrar_menus_admin(menus) == list(menus) and _filtrar_menus_admin(menus, _contabil) == list(menus):
+        return menus
+    try:
+        from ..addons.mooduo_settings.acesso_padrao import GRUPO_CONTABILIDADE
+
+        with env_of(ctx) as env:
+            admin_app = env.acesso.tem_grupo(app["key"], "Administrador")
+            contabil = env.acesso.tem_grupo(*GRUPO_CONTABILIDADE)
+    except Exception:  # noqa: BLE001 — banco sem as tabelas de acesso: o menu fica como o app definiu
+        log.exception("menus do perfil")
+        return menus
+    return _filtrar_menus_admin(menus, lambda h: (not admin_app and _so_admin(h)) or (not contabil and _contabil(h)))
 
 
 def _aplicar_menu(itens: list, regras: dict, prefixo: str = "") -> list:
@@ -580,6 +774,15 @@ def friendly_error(exc: Exception) -> str:
     return msg
 
 
+# Textos genéricos: a restrição do banco não tem mensagem própria (pode ser bug, não só dado do usuário).
+MSG_REGISTRO_REPETIDO = "Esse registro já existe."
+MSG_FORMATO_INVALIDO = "Algum campo está com formato inválido. Confira e tente de novo."
+MSG_EMPRESA_FORMATO_INVALIDO = "Algum dado da empresa está com formato inválido. Confira e tente de novo."
+MSG_NUMERO_GRANDE_DEMAIS = "Algum número está grande demais para o campo. Confira os valores e tente de novo."
+MENSAGENS_GENERICAS = frozenset({MSG_REGISTRO_REPETIDO, MSG_FORMATO_INVALIDO, MSG_EMPRESA_FORMATO_INVALIDO,
+                                 MSG_NUMERO_GRANDE_DEMAIS})
+
+
 def _friendly_error(exc: Exception) -> str | None:
     if isinstance(exc, pgerr.UniqueViolation):
         d = str(exc.diag.constraint_name or "")
@@ -603,7 +806,9 @@ def _friendly_error(exc: Exception) -> str | None:
             return "Já existe uma empresa com esse CNPJ. Procure-a na lista (pode estar arquivada)."
         if d == "core_user_login_key":
             return "Já existe um usuário com esse login. Escolha outro."
-        return "Esse registro já existe."
+        if d == "loja_grade_valor":
+            return "Grade: há tamanho ou cor repetido neste modelo. Deixe uma linha só para cada tamanho e cada cor."
+        return MSG_REGISTRO_REPETIDO
     if isinstance(exc, pgerr.CheckViolation):
         d = str(exc.diag.constraint_name or "")
         if "ncm" in d:
@@ -621,14 +826,17 @@ def _friendly_error(exc: Exception) -> str | None:
                     "core_company_inscricao_estadual_check": "Inscrição estadual: só números (até 14) ou ISENTO.",
                     "core_company_inscricao_municipal_check": "Inscrição municipal: use letras e números.",
                     "core_company_cnpj_check": "O CNPJ precisa ter 14 números."}.get(
-                d, "Algum dado da empresa está com formato inválido. Confira e tente de novo.")
+                d, MSG_EMPRESA_FORMATO_INVALIDO)
         if d.startswith("clientes_estado_aliquota"):
             return "A alíquota vai de 0 a 100."
         if "cpf_cnpj" in d:
             return "CPF precisa ter 11 números e CNPJ 14 números, sem pontos ou traços."
         if "preco" in d:
             return "O preço não pode ser negativo."
-        return "Algum campo está com formato inválido. Confira e tente de novo."
+        return MSG_FORMATO_INVALIDO
+    if isinstance(exc, pgerr.NumericValueOutOfRange):
+        # o ORM já confere a precisão dos campos; chegar aqui é valor calculado/SQL direto (continua "nova")
+        return MSG_NUMERO_GRANDE_DEMAIS
     if isinstance(exc, pgerr.InsufficientPrivilege):
         return "Você não tem acesso a essa empresa."
     if isinstance(exc, AccessError) and str(exc).startswith(("Só administradores", "Você não tem permissão")):
@@ -666,13 +874,18 @@ def login_page(request: Request):
 @app.post("/login")
 def login(request: Request, login: str = Form(...), senha: str = Form(...)):
     with db.init_pool().connection() as conn:
-        row = conn.execute("SELECT id, password_hash, company_id FROM core_user WHERE login=%s AND ativo",
-                           (login.strip().lower(),)).fetchone()
+        row = conn.execute(
+            """SELECT id, password_hash, company_id, is_developer, developer_mode
+                 FROM core_user WHERE login=%s AND ativo""",
+            (login.strip().lower(),)).fetchone()
     if not row or not verify_password(senha, row[1]):
         toast(request, "error", "Usuário ou senha incorretos. Confira e tente de novo.")
         return RedirectResponse("/login", status_code=303)
     request.session.clear()
-    request.session.update({"uid": str(row[0]), "company_id": str(row[2])})
+    sess = {"uid": str(row[0]), "company_id": str(row[2])}
+    if row[3] and row[4]:
+        sess["debug"] = "1"
+    request.session.update(sess)
     return RedirectResponse("/", status_code=303)
 
 
@@ -691,6 +904,7 @@ def conta_tema(request: Request, tema: str = Form("system"), next: str = Form("/
     with db.init_pool().connection() as conn:
         with conn.transaction():
             conn.execute("UPDATE core_user SET tema=%s WHERE id=%s", (tema, ctx["user"]["id"]))
+    request.session["tema"] = tema
     destino = next if next.startswith("/") and not next.startswith("//") else "/"
     return RedirectResponse(destino, status_code=303)
 
@@ -846,6 +1060,7 @@ APPS: list[dict] = [
     {"key": "pdv", "name": "PDV Varejo", "href": "/pdv", "module": "mooduo_pos_retail",
      "prefixes": ("/pdv",), "menus": [
          ("Caixa", "/pdv"),
+         ("Controle de caixa", "/pdv/controle"),
          ("Cadastros", [("Caixas", "/pdv/caixas"), ("Computadores", "/pdv/terminais")])]},
     {"key": "restaurante", "name": "Restaurante", "href": "/restaurante", "module": "mooduo_pos_restaurant",
      "prefixes": ("/restaurante",), "menus": [
@@ -859,13 +1074,44 @@ APPS: list[dict] = [
          ("Gerente", "/restaurante/gerente"),
          ("Cadastros", [("Trazer do catálogo", "/restaurante/catalogo"), ("Itens do cardápio", "/restaurante/itens"),
                         ("Categorias", "/restaurante/categorias"),
+                        ("Promoções da tela de descanso", "/restaurante/promocoes"),
                         ("Grupos de modificadores", "/restaurante/modificadores"),
                         ("Áreas do salão", "/restaurante/areas"), ("Mesas", "/restaurante/mesas"),
                         ("QR das mesas", "/restaurante/qr-das-mesas")])]},
     {"key": "petshop", "name": "Pet shop", "href": "/petshop/pets", "module": "mooduo_petshop", "prefixes": ("/petshop",),
      "menus": [("Pets", "/petshop/pets"), ("Banho e tosa", "/petshop/atendimentos"), ("Pacotes", "/petshop/pacotes"),
                ("Pacotes vendidos", "/petshop/vendas"), ("Avisos do dia", "/petshop/avisos"),
-               ("Termos e documentos", "/petshop/documentos")]},
+               ("Modelos de termo", "/petshop/termos")]},
+    {"key": "salao", "name": "Salão de beleza", "href": "/salao", "module": "mooduo_salao",
+     "prefixes": ("/salao",),
+     "menus": [("Painel", "/salao"), ("Agenda", "/servicos/agenda"), ("Atendimentos", "/servicos"), ("Clientes", "/clientes"),
+               ("Relatórios", "/servicos/relatorios"),
+               ("Cadastros", [("Serviços do salão", "/servicos/tipos"), ("Cadeiras e salas", "/servicos/recursos"),
+                              ("Agendamentos", "/servicos/agendamentos"), ("Situações", "/servicos/situacoes"),
+                              ("Acesso aos serviços", "/servicos/acessos")])]},
+    {"key": "barbearia", "name": "Barbearia", "href": "/barbearia", "module": "mooduo_barbearia",
+     "prefixes": ("/barbearia",),
+     "menus": [("Painel", "/barbearia"), ("Agenda", "/servicos/agenda"), ("Atendimentos", "/servicos"), ("Clientes", "/clientes"),
+               ("Relatórios", "/servicos/relatorios"),
+               ("Cadastros", [("Serviços da barbearia", "/servicos/tipos"), ("Cadeiras", "/servicos/recursos"),
+                              ("Agendamentos", "/servicos/agendamentos"), ("Situações", "/servicos/situacoes"),
+                              ("Acesso aos serviços", "/servicos/acessos")])]},
+    # Oficina antes de Serviços: o cadastro de veículos (/servicos/veiculos…) é do aplicativo da oficina (a primeira
+    # entrada cujo prefixo confere vale para o menu e para a guarda do módulo).
+    {"key": "oficina", "name": "Oficina", "href": "/oficina", "module": "mooduo_oficina",
+     "prefixes": ("/oficina", "/servicos/veiculos"),
+     # ícone de linha (o desenho próprio do app pediria mexer no _ui.html, que é compartilhado)
+     "custom": True, "icon": "box", "color": "#9A4A12",
+     "menus": [("Painel", "/oficina"), ("Ordens de serviço", "/servicos"), ("Agenda", "/servicos/agenda"),
+               ("Veículos", "/servicos/veiculos"), ("Clientes", "/clientes"), ("Relatórios", "/servicos/relatorios"),
+               ("Cadastros", [("Tipos de atendimento", "/servicos/tipos"), ("Situações", "/servicos/situacoes"),
+                              ("Checklist", "/servicos/checklist"),
+                              ("Modelos de veículo", "/servicos/veiculos/modelos"),
+                              ("Marcas de veículo", "/servicos/veiculos/marcas"),
+                              ("Fabricantes de veículo", "/servicos/veiculos/fabricantes"),
+                              ("Recursos da agenda", "/servicos/recursos"), ("Agendamentos", "/servicos/agendamentos"),
+                              ("Apontamentos de horas", "/servicos/apontamentos"),
+                              ("Acesso aos serviços", "/servicos/acessos")])]},
     {"key": "servicos", "name": "Serviços", "href": "/servicos", "module": "mooduo_service",
      "prefixes": ("/servicos",), "menus": [
          ("Ordens de serviço", "/servicos"),
@@ -879,16 +1125,13 @@ APPS: list[dict] = [
                       ("Tipos de ativo", "/servicos/tipos-ativo"),
                       ("Ativos dos clientes", "/servicos/ativos"),
                       ("Situações", "/servicos/situacoes"),
-                      ("Veículos", "/servicos/veiculos"),
-                     ("Modelos de veículo", "/servicos/veiculos/modelos"),
-                     ("Marcas de veículo", "/servicos/veiculos/marcas"),
-                     ("Fabricantes de veículo", "/servicos/veiculos/fabricantes"),
                       ("Equipamentos", "/servicos/equipamentos"),
                       ("Checklist", "/servicos/checklist")])]},
     {"key": "fiscal", "name": "Fiscal", "href": "/fiscal", "module": "mooduo_fiscal_br", "prefixes": ("/fiscal",),
      "menus": [("Documentos emitidos", "/fiscal?aba=documentos"), ("Eventos", "/fiscal?aba=eventos"),
                ("Tentativas e rejeições", "/fiscal?aba=tentativas"),
-               ("Habilitação das empresas", "/fiscal?aba=habilitacao")]},
+               ("Habilitação das empresas", "/fiscal?aba=habilitacao"),
+               ("SPED", "/fiscal/sped"), ("NFS-e do Portal", "/fiscal/nfse-portal")]},
     {"key": "estoque", "name": "Estoque", "href": "/estoque", "module": "mooduo_estoque", "prefixes": ("/estoque",),
      "menus": [("Saldo", "/estoque"), ("Movimentos", "/estoque/movimentos")]},
     {"key": "frete", "name": "Frete", "href": "/frete/viagens", "module": "mooduo_frete", "prefixes": ("/frete",),
@@ -912,7 +1155,8 @@ APPS: list[dict] = [
                        ("Lançamentos", "/financeiro/movimentos?f=lancamentos"),
                        ("Itens de diário", "/financeiro/lancamentos"),
                        ("Comissões a faturar", "/financeiro/lancamentos?f=comissao"),
-                       ("Débitos de comissão", "/financeiro/movimentos?f=debitos_comissao")]),
+                       ("Débitos de comissão", "/financeiro/movimentos?f=debitos_comissao"),
+                       ("Extrato bancário", "/financeiro/extratos-bancarios")]),
          ("Relatórios", [("DRE", "/financeiro/relatorios/dre"),
                          ("Balanço patrimonial", "/financeiro/relatorios/balanco"),
                          ("Livro de caixa", "/financeiro/relatorios/caixa"),
@@ -921,18 +1165,34 @@ APPS: list[dict] = [
          ("Configurações", [("Grupo de Contas", "/financeiro/grupos"),
                             ("Bancos", "/financeiro/bancos"),
                             ("Contas bancárias", "/financeiro/contas-bancarias"),
+                            # "Integrações bancárias" (/financeiro/conexoes-bancarias) e "Cobranças Pix" (/financeiro/cobrancas-pix)
+                            # voltam ao menu quando as telas existirem: sem rota, o clique dava 404 (SM-47).
+                            ("Conciliações", "/financeiro/conciliacoes"),
                             ("Diários", "/financeiro/diarios"),
                             ("Plano de Contas", "/financeiro/contas"),
                             ("Regras contábeis", "/financeiro/regras-contabeis")])]},
+    {"key": "site", "name": "Site", "href": "/site", "module": "mooduo_website",
+     "prefixes": ("/site", "/s/"), "menus": [("Meu site", "/site"), ("Mensagens", "/site/envios")]},
+    # Loja de roupas: ligada por empresa pelo ramo "Varejo › Loja de roupas" (mooduo_core/segmentos.py).
+    {"key": "loja_roupas", "name": "Loja de roupas", "href": "/loja-roupas/modelos", "module": "mooduo_loja_roupas",
+     "prefixes": ("/loja-roupas",), "menus": [("Modelos", "/loja-roupas/modelos"), ("Variações", "/loja-roupas/variacoes"),
+                                              ("Estoque", "/loja-roupas/estoque"), ("Clientes", "/loja-roupas/clientes"),
+                                              ("Relatórios", "/loja-roupas/relatorios")]},
     {"key": "apps", "name": "Apps", "href": "/modulos", "module": "mooduo_core",
      "prefixes": ("/modulos",), "menus": [("Módulos", "/modulos"), ("Técnico", "/configuracoes/tecnico/modelos")]},
     # Como Definições do Odoo: poucos itens na barra; o resto abre em lista sob o item.
     {"key": "configuracoes", "name": "Configurações", "href": "/configuracoes", "module": "mooduo_settings",
      "prefixes": ("/configuracoes", "/studio"), "menus": [
          ("Configurações Gerais", "/configuracoes"),
-         ("Usuários e Empresas", [("Usuários", "/configuracoes/usuarios"), ("Grupos de acesso", "/configuracoes/grupos"), ("Empresas", "/configuracoes/empresas")]),
+         ("Usuários e Empresas", [("Usuários", "/configuracoes/usuarios"), ("Grupos de acesso", "/configuracoes/grupos"), ("Empresas", "/configuracoes/empresas"),
+                                  ("Módulos por empresa", "/configuracoes/modulos-empresa")]),
          ("Pagamentos", [("Formas de pagamento", "/configuracoes/formas-pagamento"),
                          ("Condições de pagamento", "/configuracoes/condicoes-pagamento")]),
+         ("E-mail", [("Painel de e-mail", "/configuracoes/email"),
+                     ("Servidor de e-mail", "/configuracoes/email/servidores"),
+                     ("E-mails enviados", "/configuracoes/email/mensagens"),
+                     ("Modelos de e-mail", "/configuracoes/email/modelos"),
+                     ("Descadastros (LGPD)", "/configuracoes/email/descadastros")]),
          ("Balanças", [("Balanças", "/configuracoes/balancas"),
                        ("Log de testes", "/configuracoes/balancas/log")]),
          ("Técnico", [("Sequências", "/configuracoes/sequencias"),
@@ -945,12 +1205,13 @@ APPS: list[dict] = [
                       ("Ações do servidor", "/studio/acoes"),
                       ("Ações programadas", "/studio/agendadas"),
                       ("Regras de automação", "/studio/automacoes"),
-                      ("Módulos (Apps)", "/modulos"),
                       ("Auditoria", "/studio/auditoria"),
                       ("Logs de erro", "/configuracoes/tecnico/logs")])]},
 ]
 # Menus que só administradores veem (as telas também recusam quem não é).
-ADMIN_MENUS = {"Usuários e Empresas", "Técnico"}
+ADMIN_MENUS = {"Usuários e Empresas", "E-mail"}
+# Módulos técnicos: só quem o administrador marcou como desenvolvedor.
+DEV_MENUS = {"Técnico"}
 MODULE_APP = {a["module"]: a["key"] for a in APPS if not a.get("href")}
 MODULE_APP.update({"mooduo_core": "catalogo", "mooduo_sync": "sincronizacao", "mooduo_pos_base": "pdv",
                    "mooduo_pos_retail": "pdv", "mooduo_settings": "configuracoes"})
@@ -1031,6 +1292,12 @@ def flat_menus(menus: list) -> list[tuple[str, str]]:
     return out
 
 
+# Menus que só redirecionam para a tela de outro app: o menu continua marcado nas páginas de destino
+# (Pet shop › Pets abre /servicos/ativos; Banho e tosa abre /servicos). Sem isso, a ficha do pet e o atendimento
+# marcavam sempre o primeiro menu.
+MENU_ALIAS = {"/petshop/pets": ("/servicos/ativos",), "/petshop/atendimentos": ("/servicos",)}
+
+
 def active_menu(request: Request, menus: list) -> str | None:
     """Item de menu do app que corresponde à página atual."""
     menus = flat_menus(menus)
@@ -1040,15 +1307,28 @@ def active_menu(request: Request, menus: list) -> str | None:
         hpath, _, hq = href.partition("?")
         if hpath == path and hq and hq in query:
             return href
-        if hpath == path and best is None:
+        if (hpath == path or path in MENU_ALIAS.get(hpath, ())) and best is None:
             best = href
     if best:
         return best
-    prefixes = [h for _l, h in menus if path.startswith(h.partition("?")[0])]
-    return max(prefixes, key=len) if prefixes else (menus[0][1] if menus else None)
+    # Página de um registro (/fiscal/…): vale o caminho mais específico; se vários menus dividem o mesmo
+    # caminho (só muda a aba), fica o primeiro — a seção principal do app.
+    candidatos = []
+    for _label, href in menus:
+        hpath = href.partition("?")[0].rstrip("/") or "/"
+        for alvo in (hpath, *MENU_ALIAS.get(hpath, ())):
+            if path == alvo or path.startswith(alvo + "/"):
+                candidatos.append((len(alvo), href))
+    if not candidatos:
+        return menus[0][1] if menus else None
+    maior = max(n for n, _h in candidatos)
+    for n, href in candidatos:
+        if n == maior:
+            return href
+    return None
 
 
-templates.env.globals.update(url_with=url_with, active_menu=active_menu, ADMIN_MENUS=ADMIN_MENUS)
+templates.env.globals.update(url_with=url_with, active_menu=active_menu, ADMIN_MENUS=ADMIN_MENUS, DEV_MENUS=DEV_MENUS)
 
 
 def initials(nome: str) -> str:
@@ -1158,6 +1438,7 @@ TRACKED = {
                      ("grupo_tributacao_id", "Grupo de tributação"), ("inativo", "Inativo"), ("company_id", "Empresa")],
     "core.parceiro": [("nome", "Nome"), ("cpf_cnpj", "CPF/CNPJ"), ("telefone", "Telefone"),
                       ("email", "E-mail"), ("company_id", "Empresa")],
+    "fin.movimento": [("estado", "Situação"), ("estornado", "Estornado"), ("narracao", "Notas")],
 }
 
 
@@ -1235,7 +1516,14 @@ def record_log(env, model: str, rid: uuid.UUID, names: dict) -> list[dict]:
                     "status": e.status, "version": e.aggregate_version, "changes": changes,
                     "action": e.event_type.rsplit(".", 1)[-1]})
         prev = pl
-    out.reverse()
+    if "settings.justificativa" in env:
+        for j in env["settings.justificativa"].search(Filter.and_(
+                Filter.eq("modelo", model), Filter.eq("registro_id", rid)), order="criado_em", limit=50):
+            rotulo = "Cancelamento" if j.acao == "cancelar" else "Estorno"
+            out.append({"title": f"Justificativa do {rotulo.lower()}", "when": j.criado_em, "status": "local",
+                        "version": "", "changes": [{"label": "Justificativa", "old": "—", "new": j.texto}],
+                        "action": j.acao})
+    out.sort(key=lambda e: e["when"] or "", reverse=True)
     return out
 
 
@@ -1446,7 +1734,8 @@ def _settings_page(request: Request, ctx: dict, submitted: dict | None = None, e
             "SELECT razao_social, coalesce(nome_fantasia, razao_social), cnpj, segmento, uf FROM core_company WHERE id=%s",
             (ctx["company_id"],)).fetchone()
         users = env.conn.execute(
-            """SELECT u.nome, u.login, u.is_admin, array_agg(coalesce(c.nome_fantasia, c.razao_social) ORDER BY c.razao_social)
+            """SELECT u.nome, u.login, u.is_admin, u.is_developer,
+                      array_agg(coalesce(c.nome_fantasia, c.razao_social) ORDER BY c.razao_social)
                  FROM core_user u JOIN core_user_company uc ON uc.user_id = u.id JOIN core_company c ON c.id = uc.company_id
                 WHERE u.ativo AND u.id IN (SELECT user_id FROM core_user_company WHERE company_id = ANY(%s))
                 GROUP BY u.id ORDER BY u.is_admin DESC, u.nome""",
@@ -1471,7 +1760,8 @@ def _settings_page(request: Request, ctx: dict, submitted: dict | None = None, e
         conta_opcoes = {d.key: [(str(c.id), f"{c.codigo} {c.nome}") for c in contas if c.tipo in d.tipos]
                         for s in sections if s.installed for g in s.groups for d in g.settings if d.type == "conta"}
     return render(request, "configuracoes.html", ctx, sections=sections, values=values, company=company, conta_opcoes=conta_opcoes,
-                  users=[{"nome": u[0], "login": u[1], "is_admin": u[2], "empresas": u[3]} for u in users],
+                  users=[{"nome": u[0], "login": u[1], "is_admin": u[2], "is_developer": u[3], "empresas": u[4]}
+                         for u in users],
                   herdados=herdados, can_edit=ctx["user"]["is_admin"], errors=errors or {})
 
 
@@ -1517,6 +1807,28 @@ async def configuracoes_salvar(request: Request):
         toast(request, "success", f"Configurações salvas ({plural(len(changed), 'alteração', 'alterações')}).")
     else:
         toast(request, "success", "Nada mudou: as configurações já estavam assim.")
+    return RedirectResponse("/configuracoes", status_code=303)
+
+
+@app.post("/configuracoes/desenvolvedor")
+async def desenvolvedor_salvar(request: Request):
+    """O próprio desenvolvedor liga ou desliga a baratinha. Fica salvo no usuário."""
+    ctx = load_context(request)
+    if not ctx["user"].get("is_developer"):
+        toast(request, "error", "Só desenvolvedores ligam o modo desenvolvedor. Peça a um administrador.")
+        return RedirectResponse("/configuracoes", status_code=303)
+    form = await request.form()
+    ligado = "1" in form.getlist("developer_mode")
+    with db.init_pool().connection() as conn:
+        with conn.transaction():
+            conn.execute("UPDATE core_user SET developer_mode=%s WHERE id=%s AND is_developer",
+                         (ligado, ctx["user"]["id"]))
+    if ligado:
+        request.session["debug"] = "1"
+        toast(request, "success", "Modo desenvolvedor ligado. A baratinha aparece em todas as telas.")
+    else:
+        request.session.pop("debug", None)
+        toast(request, "success", "Modo desenvolvedor desligado.")
     return RedirectResponse("/configuracoes", status_code=303)
 
 
@@ -1639,7 +1951,9 @@ async def api_produtos_criar(request: Request):
 
 
 @app.get("/api/modulos")
-def api_modulos():
+def api_modulos(request: Request):
+    """Módulos e estado (tela Apps). Só com login: a lista mostra versões e o que está instalado."""
+    load_context(request)
     with db.init_pool().connection() as conn:
         return {"modulos": module_overview(conn, settings.addons_path)}
 
@@ -1654,16 +1968,24 @@ from .tecnico_web import router as _tecnico_router  # noqa: E402
 from .clientes_web import router as _clientes_router  # noqa: E402
 from .br_api import router as _br_router  # noqa: E402
 from .dfe_web import router as _dfe_router  # noqa: E402
+from .relatorios_listas import router as _relatorios_listas_router  # noqa: E402
 from .fiscal_web import router as _fiscal_router  # noqa: E402
+from .escrituracao_web import router as _escrituracao_router  # noqa: E402
+from .nfse_portal_web import router as _nfse_portal_router  # noqa: E402
+from .pdv_nfce_web import router as _pdv_nfce_router  # noqa: E402
+from .fiscal_nfse_web import router as _fiscal_nfse_router  # noqa: E402
 from .entrada_web import router as _entrada_router  # noqa: E402
 from .fatura_web import router as _fatura_router  # noqa: E402
 from .devolucao_web import router as _devolucao_router  # noqa: E402
 from .financeiro_web import router as _financeiro_router  # noqa: E402
+from .extrato_web import router as _extrato_router  # noqa: E402
 from .grupos_web import router as _grupos_router  # noqa: E402
 from .automacao_web import router as _automacao_router  # noqa: E402
 from .logs_web import router as _logs_router  # noqa: E402
+from .modulos_empresa_web import router as _modulos_empresa_router  # noqa: E402
 from .devmenu_web import router as _devmenu_router  # noqa: E402
 from .busca_web import router as _busca_router  # noqa: E402
+from .email_web import router as _email_router  # noqa: E402
 from .balancas_web import router as _balancas_router  # noqa: E402
 
 app.include_router(_clientes_router)
@@ -1674,27 +1996,41 @@ app.include_router(_automacao_router)
 app.include_router(_tecnico_router)
 app.include_router(_br_router)
 app.include_router(_dfe_router)
+app.include_router(_relatorios_listas_router)
+app.include_router(_escrituracao_router)
+app.include_router(_nfse_portal_router)
+app.include_router(_pdv_nfce_router)
+app.include_router(_fiscal_nfse_router)
 app.include_router(_fiscal_router)
 app.include_router(_entrada_router)
 app.include_router(_fatura_router)
 app.include_router(_devolucao_router)
 app.include_router(_financeiro_router)
+app.include_router(_extrato_router)
 app.include_router(_logs_router)
+app.include_router(_modulos_empresa_router)
 app.include_router(_devmenu_router)
 app.include_router(_busca_router)
+app.include_router(_email_router)
 app.include_router(_pdv_router)
 app.include_router(_balancas_router)
+
 
 # ---------------------------------------------------------------------------
 # Módulos sob demanda (como o Odoo): só existem para quem clicou em Instalar em Apps. Sem instalar, o código nem é carregado.
 # ---------------------------------------------------------------------------
 ROTAS_SOB_DEMANDA = {
-    "mooduo_service": ["servico_web", "aprovacao_web", "agenda_web", "execucao_web", "api_servicos", "mensagens_web", "acesso_web"],
+    "mooduo_service": ["servico_web", "aprovacao_web", "agenda_web", "execucao_web", "api_servicos", "mensagens_web", "acesso_web", "salao_balcao_web", "salao_horario_web", "salao_ficha_web"],
     "mooduo_pos_restaurant": ["restaurante_web"],
-    "mooduo_pos_retail": ["pdv_web", "pdv_caixas_web"],
+    "mooduo_pos_retail": ["pdv_web", "pdv_caixas_web", "caixa_controle_web"],
     "mooduo_frete": ["frete_web"],
     "mooduo_estoque": ["estoque_web"],
+    "mooduo_salao": ["salao_web"],                          # painel inicial do salão (/salao)
+    "mooduo_barbearia": ["barbearia_web"],                  # painel inicial da barbearia (/barbearia)
+    "mooduo_oficina": ["oficina_web"],                      # painel inicial da oficina (/oficina); veículos nas telas genéricas
     "mooduo_petshop": ["petshop_web"],                       # telas de pacotes: as genéricas (records); o guarda vale pelo prefixo /petshop
+    "mooduo_website": ["site_web"],
+    "mooduo_loja_roupas": ["loja_web"],                     # guarda de instalação; a da empresa é o ramo (guarda_modulos)
 }
 _rotas_carregadas: set[str] = set()
 _modulos_ativos: set[str] | None = None            # None: sem banco para consultar, tudo vale (ferramentas, documentação)
@@ -1771,6 +2107,29 @@ async def _modulo_fora_do_ar(request: Request, call_next):
     return await call_next(request)
 
 
+# módulo de ramo → (atividade da empresa, valor de servicos.tipo_padrao)
+RAMOS_DOS_MODULOS = {"mooduo_salao": ("servicos.salao", "salao"), "mooduo_barbearia": ("servicos.barbearia", "barbearia"),
+                     "mooduo_oficina": ("varejo.oficina", "oficina")}
+
+def configurar_empresas_do_ramo(modulo: str) -> list:
+    """Depois de instalar um módulo de ramo: cada empresa ativa daquele ramo ganha ``servicos.tipo_padrao`` (se vazio)
+    e os tipos de serviço do ramo. Idempotente. Devolve os ids das empresas atendidas."""
+    from ..addons.mooduo_core import segmentos as _seg
+    from ..addons.mooduo_service.servico import garantir_tipos
+    from ..addons.mooduo_settings.models import get_value, set_values
+
+    atividade, ramo_codigo = RAMOS_DOS_MODULOS[modulo]
+    with db.init_pool().connection() as conn:
+        ids = [r[0] for r in conn.execute("SELECT id FROM core_company WHERE atividade = %s AND ativo", (atividade,)).fetchall()]
+    for cid in ids:
+        with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
+            if not (get_value(env, "servicos.tipo_padrao") or ""):
+                set_values(env, {"servicos.tipo_padrao": ramo_codigo})
+            garantir_tipos(env)
+    _seg.limpar_cache()
+    return ids
+
+
 @app.post("/modulos/{name}/instalar")
 def modulo_instalar(request: Request, name: str):
     """Instalar em Apps: o módulo e o que ele precisa (migrações, estado, rotas, grupos de acesso). Só administrador."""
@@ -1795,6 +2154,11 @@ def modulo_instalar(request: Request, name: str):
     with db.init_pool().connection() as conn:
         rotulos = {m["name"]: m["display_name"] for m in module_overview(conn, settings.addons_path)}
     nomes = ", ".join(rotulos.get(n, n) for n in novos) or rotulos.get(name, name)
+    if name in RAMOS_DOS_MODULOS:                      # salão/barbearia/oficina: as empresas do ramo recebem o ramo e os tipos
+        try:
+            configurar_empresas_do_ramo(name)
+        except Exception:  # noqa: BLE001 — a instalação já está feita; os tipos saem ao abrir o Serviços
+            log.warning("ramo de %s não configurado", name, exc_info=True)
     if name == "mooduo_petshop":                       # ramo vazio vira pet shop: a empresa usa os menus de banho e tosa
         try:
             with env_of(ctx) as env:
@@ -1828,3 +2192,17 @@ def modulo_desinstalar(request: Request, name: str):
     toast(request, "success", "Desinstalado: " + ", ".join(saem) + ". Os dados continuam guardados.")
     return RedirectResponse("/modulos", status_code=303)
 
+
+@app.middleware("http")
+async def _site_por_host(request: Request, call_next):
+    """Domínio do site (loja.sites.mooduo.app ou domínio verificado) abre a página publicada."""
+    path = request.scope.get("path") or "/"
+    if not path.startswith(("/static", "/design", "/s/")):
+        from .site_web import chave_do_host
+
+        chave = chave_do_host(request.url.hostname or "")
+        if chave:
+            novo = "/s/" + chave + ("" if path == "/" else path)
+            request.scope["path"] = novo
+            request.scope["raw_path"] = novo.encode()
+    return await call_next(request)

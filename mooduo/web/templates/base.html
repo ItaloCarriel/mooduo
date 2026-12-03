@@ -4,6 +4,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() if csrf_token is defined else '' }}">
+  <script src="/static/csrf.js?v={{ version }}"></script>
   <title>{% block title %}Mooduo{% endblock %} · Mooduo</title>
   <link rel="icon" href="/static/mooduo-icon.svg" type="image/svg+xml">
   {# Inter (variável, OFL) é servida localmente: funciona offline, sem CDN. #}
@@ -34,6 +36,7 @@
   </script>
   {% block head_extra %}{% endblock %}
   <script src="/static/spa.js?v={{ version }}" defer></script>
+  <script src="/static/python-editor.js?v={{ version }}" defer></script>
   <script src="/static/mooduo.js?v={{ version }}" defer></script>
   <script src="/static/frete.js?v={{ version }}" defer></script>
 </head>
@@ -47,7 +50,7 @@
     {{ ui.icon('menu') }}<span>Menu</span></button>
   {% set act = active_menu(request, current_app.menus) %}
   <nav class="o-menu-sections" id="o-menu-sections" aria-label="Menu do app">
-    {% for label, href in current_app.menus if ctx.user.is_admin or label not in ADMIN_MENUS %}
+    {% for label, href in current_app.menus if (ctx.user.is_admin or label not in ADMIN_MENUS) and (ctx.user.is_developer or label not in DEV_MENUS) %}
     {% if href is string %}<a href="{{ href }}" class="{% if href == act %}active{% endif %}">{{ label }}</a>
     {% else %}{% set sub_active = act in (href|map('last')|list) %}
     <details class="o-dropdown o-menu-drop {% if sub_active %}active{% endif %}" data-dropdown>
@@ -83,6 +86,11 @@
         <a class="o-dropdown-item" href="/studio/visoes/nova?model={{ devtools.model }}&vtype={{ devtools.vtype }}&inherit={{ devtools.view }}&voltar={{ dev_volta }}">Criar visão herdada</a>
         {% endif %}
         <a class="o-dropdown-item" href="/studio/visoes?q={{ devtools.model }}">Todas as visões do modelo</a>
+        {% for xid, rotulo, prio in devtools.search_chain %}
+        <a class="o-dropdown-item" href="/studio/visoes/{{ xid }}?voltar={{ dev_volta }}" title="{{ xid }}">Editar filtros: {{ rotulo|lower }}<small class="mono o-muted"> {{ xid }}{% if prio %} · prioridade {{ prio }}{% endif %}</small></a>
+        {% else %}
+        <a class="o-dropdown-item" href="/studio/visoes/nova?model={{ devtools.model }}&vtype=search&voltar={{ dev_volta }}">Criar filtros da busca</a>
+        {% endfor %}
         <div class="o-dropdown-header">Automação</div>
         <a class="o-dropdown-item" href="/studio/acoes?q={{ devtools.model }}">Ações do servidor</a>
         <a class="o-dropdown-item" href="/studio/automacoes?q={{ devtools.model }}">Regras de automação</a>
@@ -95,6 +103,7 @@
         <a class="o-dropdown-item" href="/studio/agendadas">Ações programadas</a>
         <a class="o-dropdown-item" href="/configuracoes/tecnico/logs">Logs de erro</a>
         <a class="o-dropdown-item" href="/studio/auditoria">Auditoria</a>
+        <a class="o-dropdown-item" href="/studio/terminal{% if devtools %}?model={{ devtools.model }}{% if devtools.rid %}&id={{ devtools.rid }}{% endif %}{% endif %}">Terminal</a>
         <hr>
         <a class="o-dropdown-item" href="{{ url_with(request, debug='0') }}">Sair do modo desenvolvedor</a>
       </div>
@@ -231,6 +240,10 @@
   <form method="dialog">
     <header><h2 id="confirm-title">Tem certeza?</h2></header>
     <p id="confirm-text"></p>
+    <label id="confirm-justificativa-wrap" hidden style="display:block;margin:0 0 12px">
+      <span>Justificativa</span>
+      <textarea id="confirm-justificativa" rows="3" maxlength="2000" style="width:100%"></textarea>
+    </label>
     <footer>
       <button class="o-btn o-btn-danger" value="ok" id="confirm-ok">Confirmar</button>
       <button class="o-btn o-btn-secondary" value="cancel">Cancelar</button>

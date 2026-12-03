@@ -215,6 +215,11 @@ def dados_da_nota(env, dev_id) -> dict:
 
 
 # --------------------------------------------------------------------------- criar a devolução
+def _txt(valor) -> str:
+    """Quantidade para ler na mensagem: 1 (não 1.0000) e vírgula como decimal."""
+    return f"{Decimal(str(valor)).normalize():f}".replace(".", ",")
+
+
 def _qtd(v) -> Decimal:
     try:
         q = Decimal(str(v).strip().replace(" ", "").replace(".", "").replace(",", ".") if "," in str(v) else str(v).strip())
@@ -443,8 +448,8 @@ def devolver(env, fatura_id, itens: dict, motivo: str, data=None, frete=None):
         q = _qtd(bruto)
         if q > item["disponivel"]:
             quando = "recebido" if item["recebido"] is not None else "faturado"
-            raise DevolucaoErro(f"{item['descricao']}: só dá para devolver {item['disponivel']:f} (já devolvido "
-                                f"{item['devolvido']:f} do {quando} {(item['recebido'] if item['recebido'] is not None else item['faturado']):f}).")
+            raise DevolucaoErro(f"{item['descricao']}: só dá para devolver {_txt(item['disponivel'])} (já devolvido "
+                                f"{_txt(item['devolvido'])} do {quando} {_txt(item['recebido'] if item['recebido'] is not None else item['faturado'])}).")
         escolhidos.append((env["fin.movimento_linha"].browse([linha_id]), q))
     dia = data or F._hoje(env)
     from . import nfe_devolucao as ND

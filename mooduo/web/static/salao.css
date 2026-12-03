@@ -1,0 +1,30 @@
+/* Telas do salão e da barbearia (pagamento, confirmação do horário, ficha da cliente, relatório) */
+/* conteúdo das telas do balcão com a mesma margem das listas e formulários (SM-47) */
+.sal-pagina { padding: 4px var(--o-gutter, 24px) 32px; box-sizing: border-box; }
+.sal-resumo { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 12px 0 20px; }
+.sal-resumo div { border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md); padding: 10px 14px;
+  background: var(--mooduo-surface); display: flex; flex-direction: column; gap: 2px; }
+.sal-resumo strong { font-size: 1.15rem; }
+.sal-card { border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md); padding: 16px; margin: 0 0 16px;
+  background: var(--mooduo-surface); display: flex; flex-direction: column; gap: 8px; max-width: 720px; }
+.sal-card h3 { margin: 0 0 4px; font-size: 1rem; }
+.sal-linha { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }
+.sal-linha label { display: block; }
+.sal-acoes { display: flex; gap: 8px; margin-top: 4px; }
+.sal-fechar { margin: 0 0 16px; }
+.sal-ok { color: var(--mooduo-success, #1a7f37); font-weight: 600; }
+.sal-falta { color: var(--mooduo-danger, #b42318); }
+.sal-card .num, .o-table .num { text-align: right; }
+@media (max-width: 600px) { .sal-linha { grid-template-columns: 1fr; } }
+.sal-larga { max-width: none; }
+.sal-alerta { border: 1px solid var(--mooduo-danger, #b42318); border-left-width: 6px; border-radius: var(--mooduo-radius-md);
+  padding: 10px 14px; margin: 12px 0; background: var(--mooduo-surface); }
+.sal-ficha { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+.sal-ficha dt { font-weight: 600; }
+.sal-ficha dd { margin: 0; white-space: pre-wrap; }
+.sal-fotos { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
+.sal-fotos figure { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.sal-fotos img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--mooduo-radius-md); border: 1px solid var(--mooduo-border); }
+.sal-fotos figcaption { font-size: 0.8rem; }
+.sal-recibo { max-width: 640px; }
+@media print { .no-print, .o-sidebar, .o-navbar { display: none !important; } .sal-recibo { max-width: none; } }

@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% import "_vazio.html" as vz %}
+{% block title %}Estoque das variações{% endblock %}
+{% block content %}
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Loja de roupas', '/loja-roupas/modelos'), ('Estoque', None)]) }}</div>
+  <div class="o-cp-center">
+    <div class="o-searchview">
+      <form class="o-search-input" method="get" action="{{ base }}" role="search">
+        {{ ui.icon('search', 'o-search-ico') }}
+        {% if f %}<input type="hidden" name="f" value="{{ f }}">{% endif %}
+        <input type="search" name="q" value="{{ q }}" placeholder="Buscar por SKU, modelo, cor ou tamanho…" aria-label="Buscar variação" autocomplete="off">
+      </form>
+    </div>
+  </div>
+  <div class="o-cp-right">
+    <div class="o-switch-view" role="group" aria-label="Filtro">
+      <a class="o-btn-icon{% if not f %} active{% endif %}" style="width:auto;padding:0 12px" href="{{ base }}{% if q %}?q={{ q|urlencode }}{% endif %}">Todas</a>
+      <a class="o-btn-icon{% if f == 'baixo' %} active{% endif %}" style="width:auto;padding:0 12px" href="{{ base }}?f=baixo{% if q %}&q={{ q|urlencode }}{% endif %}">Abaixo do mínimo{% if alertas %} <span class="o-count">{{ alertas|length }}</span>{% endif %}</a>
+    </div>
+  </div>
+</div>
+
+<div class="o-content">
+{% if alertas %}
+  <div class="o-alert o-alert-warning" role="status" data-alertas-estoque>
+    {{ ui.icon('alert') }}
+    <div>
+      <b>{{ plural(alertas|length, 'variação está', 'variações estão') }} no estoque mínimo ou abaixo.</b>
+      <ul>
+      {% for a in alertas[:20] %}
+        <li><a href="{{ variacoes_url }}/{{ a.variacao_id }}"><span class="mono">{{ a.sku }}</span></a> — {{ a.modelo }} {{ a.cor }} / {{ a.tamanho }}: saldo {{ '%g'|format(a.saldo|float) }}, mínimo {{ '%g'|format(a.minimo|float) }} (faltam {{ '%g'|format(a.falta|float) }})</li>
+      {% endfor %}
+      </ul>
+      {% if alertas|length > 20 %}<a href="{{ variacoes_url }}?f=abaixo_minimo">Ver todas as {{ alertas|length }}</a>{% endif %}
+    </div>
+  </div>
+{% endif %}
+{% if itens %}
+  <table class="o-list">
+    <thead><tr>
+      <th>SKU</th><th>Modelo</th><th>Cor</th><th>Tamanho</th><th class="num">Saldo</th><th class="num">Mínimo</th><th>Situação</th>
+    </tr></thead>
+    <tbody>
+    {% for i in itens %}
+      <tr>
+        <td data-label="SKU"><a class="o-row-link mono" href="{{ variacoes_url }}/{{ i.id }}">{{ i.sku or '—' }}</a></td>
+        <td data-label="Modelo">{{ i.modelo }}</td>
+        <td data-label="Cor">{{ i.cor }}</td>
+        <td data-label="Tamanho">{{ i.tamanho }}</td>
+        <td class="num" data-label="Saldo">{{ '%g'|format(i.saldo|float) }}</td>
+        <td class="num" data-label="Mínimo">{{ '%g'|format(i.minimo|float) if i.minimo else '—' }}</td>
+        <td data-label="Situação">{% if i.negativo %}<span class="o-badge o-badge-err" title="Saiu mais do que entrou: confira a entrada de mercadoria ou o inventário">Saldo negativo</span>{% elif i.baixo %}<span class="o-badge o-badge-wait">Abaixo do mínimo</span>{% else %}<span class="o-badge o-badge-ok">OK</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  {% if q or f %}
+  {{ vz.vazio('Nenhuma variação encontrada.', 'Tente outra palavra ou veja Todas.', app='loja_roupas') }}
+  {% else %}
+  {{ vz.vazio('Nenhuma variação nesta empresa.', 'Abra um modelo e use Gerar variações: elas aparecem aqui com o saldo.',
+              app='loja_roupas', url='/loja-roupas/modelos', botao='Ver modelos') }}
+  {% endif %}
+{% endif %}
+</div>
+{% endblock %}

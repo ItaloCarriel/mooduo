@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Fechar caixa{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/static/salao.css">
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Atendimentos', '/servicos'), ('Fechar caixa', None)]) }}
+  </div>
+</div>
+<div class="o-content sal-pagina">
+  <form class="sal-card" method="post" action="/servicos/caixa-balcao/fechar">
+    <h3>Fechar o {{ t.caixa }}</h3>
+    <p class="o-muted">Conte o que tem em cada forma e escreva ao lado. O sistema compara com o que foi recebido no turno{% if t.fundo %} (o dinheiro inclui o fundo de troco de {{ t.fundo|brl }}){% endif %}.</p>
+    <table class="o-table">
+      <thead><tr><th>Forma de pagamento</th><th class="num">O sistema espera</th><th class="num">Valor contado (R$)</th></tr></thead>
+      <tbody>
+      {% for l in t.linhas %}
+      <tr>
+        <td>{{ l.nome }}</td>
+        <td class="num">{{ l.sistema|brl }}</td>
+        <td class="num"><input name="contado_{{ l.forma_id }}" inputmode="decimal" required aria-label="Valor contado em {{ l.nome }}"></td>
+      </tr>
+      {% endfor %}
+      </tbody>
+      <tfoot><tr><th>Total</th><th class="num">{{ t.esperado|brl }}</th><th></th></tr></tfoot>
+    </table>
+    <div class="sal-acoes">
+      <button class="o-btn o-btn-primary" type="submit">Fechar caixa</button>
+      <a class="o-btn o-btn-secondary" href="/servicos">Voltar</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

@@ -12,14 +12,13 @@ from urllib.parse import quote
 from mooduo import clock
 from mooduo.orm import Filter
 
-from .servico import OsErro
+from .servico import OsErro, ramo, termos_do_ramo
 
 PADRAO_SITUACAO = "Olá {cliente}, a sua OS {os} agora está: {situacao}."
 PADRAO_APROVACAO = "Olá {cliente}, segue o orçamento da OS {os}. Para ver e aprovar: {link}"
 
-# mensagens prontas das situações dos presets (código da situação -> texto)
+# mensagens prontas das situações dos presets (código da situação -> texto); os módulos de ramo acrescentam as suas
 MENSAGENS_PRESET = {
-    "oficina_pronta": "Olá {cliente}, o seu veículo (OS {os}) está pronto para retirada. {empresa}",
     "assistencia_pronta": "Olá {cliente}, o seu aparelho (OS {os}) está pronto para retirada. {empresa}",
     "petshop_pronto": "Olá {cliente}, o {ativo} já está pronto para buscar! {empresa}",
     "petshop_chegou": "Olá {cliente}, recebemos o {ativo}. Avisaremos quando ficar pronto. {empresa}",
@@ -79,12 +78,14 @@ def criar_notificacao(env, ordem, texto: str, *, assunto: str = "", link: str | 
         raise OsErro("OS não encontrada nesta empresa.")
     canal_padrao, destino = _contato(env, ordem)
     canal = canal or canal_padrao
+    texto = termos_do_ramo(texto, ramo(env))
+    assunto = termos_do_ramo(assunto or f"OS {ordem.nome}", ramo(env))
     if canal == "email" and "@" not in destino:
         pessoa = env["core.parceiro"].browse([ordem.parceiro_id]) if ordem.parceiro_id else None
         destino = (getattr(pessoa, "email", "") or "").strip() if pessoa else ""
     return env["svc.notificacao"].create({
         "ordem_id": ordem.id, "situacao_id": situacao_id, "canal": canal, "destino": destino or None,
-        "assunto": assunto or f"OS {ordem.nome}", "texto": texto, "link": link, "estado": "pendente",
+        "assunto": assunto, "texto": texto, "link": link, "estado": "pendente",
         "criada_em": clock.now(), "usuario": _usuario(env)})
 
 

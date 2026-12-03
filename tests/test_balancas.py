@@ -14,7 +14,7 @@ import pytest
 from mooduo.addons.mooduo_settings.balancas import adaptadores as A
 from mooduo.addons.mooduo_settings.balancas import servico
 from mooduo.orm import Filter
-from mooduo.seed import DEMO_PASSWORD
+from mooduo.seed import ADMIN_PASSWORD
 
 
 @pytest.fixture()
@@ -220,7 +220,7 @@ def test_telas_de_balancas_e_fluxo_de_teste_pela_web(servidor_falso):
     porta = servidor_falso()
     nome = f"Balança web {uuid.uuid4().hex[:6]}"
     with TestClient(W.app) as c:
-        c.post("/login", data={"login": "admin", "senha": DEMO_PASSWORD})
+        c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         assert c.get("/configuracoes/balancas").status_code == 200
         log = c.get("/configuracoes/balancas/log")
         assert log.status_code == 200
@@ -256,7 +256,7 @@ def test_teste_pela_web_com_porta_fechada_mostra_erro():
 
     nome = f"Balança fechada {uuid.uuid4().hex[:6]}"
     with TestClient(W.app) as c:
-        c.post("/login", data={"login": "admin", "senha": DEMO_PASSWORD})
+        c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         r = c.post("/configuracoes/balancas", data={"nome": nome, "marca": "generico", "ip": "127.0.0.1",
                                                     "porta": str(_porta_fechada()), "tempo_limite": "5", "ativo": "on"},
                    follow_redirects=False)

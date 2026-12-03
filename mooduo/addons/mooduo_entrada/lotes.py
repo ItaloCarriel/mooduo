@@ -38,7 +38,7 @@ def escolher_lote(env, produto_id, ponto_id=None) -> dict | None:
 
 def vencendo(env, dias: int = 30) -> list[dict]:
     """Lotes de produtos que controlam lote, com saldo, que vencem até ``dias`` a partir de hoje."""
-    limite = clock.now().date() + timedelta(days=dias)
+    limite = clock.hoje(env) + timedelta(days=dias)
     rows = env.conn.execute(
         """SELECT p.nome, m.lote, m.validade, sum(m.quantidade)
              FROM estoque_movimento m

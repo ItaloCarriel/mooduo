@@ -131,6 +131,159 @@ class ContaBancaria(_Sincronizado):
             r.display_name = r.nome
 
 
+class ConexaoBancaria(_Sincronizado):
+    """Credenciais e capacidades de uma integração bancária por empresa/conta.
+
+    Segredos não ficam nesta tabela: ``segredo_ref`` aponta para o cofre de
+    segredos configurado pelo ambiente. A conexão pode existir antes da
+    homologação e mantém o estado para a tela de configuração.
+    """
+
+    _name = "fin.conexao_bancaria"
+    _description = "Conexão bancária"
+    _order = "provedor, nome"
+    _rec_name = "nome"
+
+    nome = fields.Char("Nome", required=True)
+    conta_bancaria_id = fields.Many2one("fin.conta_bancaria", "Conta bancária", required=True, check_company=True)
+    provedor = fields.Char("Provedor", required=True, help="Identificador do adaptador, por exemplo sicoob, bb ou inter.")
+    versao_api = fields.Char("Versão da API")
+    base_url = fields.Char("URL-base da API", help="Preenchida conforme o portal oficial do provedor; não usar URL presumida.")
+    token_url = fields.Char("URL de autenticação")
+    documentacao_url = fields.Char("Documentação oficial")
+    ambiente = fields.Selection([("sandbox", "Homologação"), ("producao", "Produção")], "Ambiente", required=True,
+                                default="sandbox")
+    status = fields.Selection([("rascunho", "Rascunho"), ("habilitada", "Habilitada"), ("bloqueada", "Bloqueada")],
+                              "Situação", required=True, default="rascunho")
+    client_id = fields.Char("Client ID")
+    escopos = fields.Char("Escopos")
+    chave_pix = fields.Char("Chave Pix", help="Chave Pix da conta; não é um segredo de autenticação.")
+    segredo_ref = fields.Char("Referência do segredo", help="Nome lógico do segredo no cofre; nunca o segredo em si.")
+    certificado_ref = fields.Char("Referência do certificado", help="Nome lógico do certificado no cofre.")
+    webhook_url = fields.Char("URL do webhook")
+    ultima_sincronizacao = fields.Datetime("Última sincronização", readonly=True)
+    ultima_falha = fields.Text("Última falha", readonly=True)
+    ativo = fields.Boolean("Ativo", default=True)
+
+    @computed("nome", "provedor", "ambiente")
+    def _compute_display_name(self):
+        for r in self:
+            r.display_name = f"{r.nome} ({r.provedor}/{r.ambiente})"
+
+
+class CobrancaPix(_Sincronizado):
+    """Cobrança Pix canônica, independente do banco/adaptador."""
+
+    _name = "fin.cobranca_pix"
+    _description = "Cobrança Pix"
+    _order = "criado_em desc"
+    _rec_name = "txid"
+
+    conexao_id = fields.Many2one("fin.conexao_bancaria", "Conexão", required=True, check_company=True)
+    parcela_id = fields.Many2one("fin.parcela", "Parcela", check_company=True)
+    provedor = fields.Char("Provedor", required=True)
+    txid = fields.Char("TXID", required=True)
+    e2eid = fields.Char("End to End ID")
+    estado = fields.Selection([("pendente", "Pendente"), ("ativa", "Ativa"), ("concluida", "Concluída"),
+                               ("expirada", "Expirada"), ("removida", "Removida"), ("erro", "Erro")],
+                              "Situação", required=True, default="pendente")
+    valor = fields.Monetary("Valor", required=True)
+    pix_copia_cola = fields.Text("Pix copia e cola")
+    payload = fields.Json("Payload")
+    expira_em = fields.Datetime("Expira em")
+    confirmado_em = fields.Datetime("Confirmado em")
+    idempotency_key = fields.Char("Chave de idempotência", required=True)
+    ultimo_erro = fields.Text("Último erro")
+    criado_em = fields.Datetime("Criado em", readonly=True)
+
+
+class EventoWebhookBancario(_Sincronizado):
+    """Evento recebido de banco/gateway, guardado antes de qualquer efeito financeiro."""
+
+    _name = "fin.evento_webhook_bancario"
+    _description = "Evento de webhook bancário"
+    _order = "recebido_em desc"
+    _rec_name = "chave_evento"
+
+    conexao_id = fields.Many2one("fin.conexao_bancaria", "Conexão", required=True, check_company=True)
+    provedor = fields.Char("Provedor", required=True)
+    chave_evento = fields.Char("Chave do evento", required=True)
+    tipo = fields.Char("Tipo")
+    corpo = fields.Json("Corpo", required=True)
+    hash_corpo = fields.Char("Hash do corpo", required=True)
+    estado = fields.Selection([("recebido", "Recebido"), ("processado", "Processado"), ("ignorado", "Ignorado"),
+                               ("erro", "Erro")], "Situação", required=True, default="recebido")
+    tentativas = fields.Integer("Tentativas", default=0)
+    erro = fields.Text("Erro")
+    recebido_em = fields.Datetime("Recebido em", readonly=True)
+    processado_em = fields.Datetime("Processado em", readonly=True)
+
+
+class Extrato(_Sincronizado):
+    """account.bank.statement — o arquivo importado, com saldo e as linhas que vieram nele."""
+
+    _name = "fin.extrato"
+    _description = "Extrato bancário"
+    _order = "data_fim desc, nome"
+    _rec_name = "nome"
+
+    conta_bancaria_id = fields.Many2one("fin.conta_bancaria", "Conta bancária", required=True, check_company=True)
+    nome = fields.Char("Nome", required=True)
+    formato = fields.Selection([("ofx", "OFX"), ("csv", "CSV")], "Formato", required=True)
+    data_inicio = fields.Date("De")
+    data_fim = fields.Date("Até")
+    saldo_inicial = fields.Monetary("Saldo inicial")
+    saldo_final = fields.Monetary("Saldo final")
+    arquivo_nome = fields.Char("Arquivo")
+    conta_arquivo = fields.Char("Conta no arquivo", help="Número da conta lido do OFX, para conferir com a conta escolhida.")
+    estado = fields.Selection([("aberto", "Aberto"), ("conciliado", "Conciliado")], "Situação", required=True, default="aberto")
+
+
+class LancamentoExtratoBancario(_Sincronizado):
+    """Linha normalizada de extrato, com chave externa para reimportação segura."""
+
+    _name = "fin.extrato_bancario"
+    _description = "Lançamento de extrato bancário"
+    _order = "data, id"
+    _rec_name = "descricao"
+
+    extrato_id = fields.Many2one("fin.extrato", "Extrato", check_company=True)
+    conexao_id = fields.Many2one("fin.conexao_bancaria", "Conexão", check_company=True)
+    conta_bancaria_id = fields.Many2one("fin.conta_bancaria", "Conta bancária", required=True, check_company=True)
+    parceiro_id = fields.Many2one("core.parceiro", "Parceiro", check_company=True)
+    identificador_externo = fields.Char("Identificador externo", required=True)
+    data = fields.Date("Data", required=True)
+    valor = fields.Monetary("Valor", required=True)
+    tipo = fields.Selection([("credito", "Crédito"), ("debito", "Débito")], "Tipo", required=True)
+    descricao = fields.Char("Descrição")
+    documento = fields.Char("Documento")
+    txid = fields.Char("TXID")
+    e2eid = fields.Char("End to End ID")
+    saldo = fields.Monetary("Saldo")
+    conciliado = fields.Boolean("Conciliado", default=False)
+    movimento_id = fields.Many2one("fin.movimento", "Lançamento", check_company=True)
+    importado_em = fields.Datetime("Importado em", readonly=True)
+
+
+class ConciliacaoBancaria(_Sincronizado):
+    """Vínculo auditável entre extrato e movimento financeiro."""
+
+    _name = "fin.conciliacao_bancaria"
+    _description = "Conciliação bancária"
+    _order = "criado_em desc"
+    _rec_name = "estado"
+
+    extrato_id = fields.Many2one("fin.extrato_bancario", "Lançamento de extrato", required=True, check_company=True)
+    movimento_id = fields.Many2one("fin.movimento", "Movimento", required=True, check_company=True)
+    estado = fields.Selection([("sugerida", "Sugerida"), ("confirmada", "Confirmada"), ("rejeitada", "Rejeitada")],
+                              "Situação", required=True, default="sugerida")
+    regra = fields.Char("Regra aplicada")
+    confianca = fields.Numeric("Confiança (%)", digits=(5, 2), default=0)
+    diferenca = fields.Monetary("Diferença", default=0)
+    observacao = fields.Text("Observação")
+    criado_em = fields.Datetime("Criado em", readonly=True)
+
+
 class Diario(_Sincronizado):
     """account.journal — onde o documento é numerado."""
 
@@ -174,6 +327,11 @@ class PedidoVenda(_Empresa):
     condicao_id = fields.Many2one("pgto.condicao", "Condição de pagamento", check_company=True)
     desconto_percentual = fields.Numeric("Desconto do pedido (%)", digits=(8, 4), default=0)
     observacao = fields.Text("Notas")
+    analitica_id = fields.Many2one("fin.analitica", "Conta analítica", check_company=True,
+                                   help="Criada sozinha na confirmação; os itens e a fatura herdam.")
+    etiqueta_ids = fields.Many2many(
+        "etiqueta.gerencial", "venda_pedido_etiqueta", "Etiquetas gerenciais",
+        column1="pedido_id", column2="etiqueta_id", help="Classificação gerencial para relatórios.")
     faturas_qtd = fields.Integer("Faturas", readonly=True, compute=lambda rec: _qtd_faturas(rec, "venda_id"),
                                  depends=("movimento_ids",))
     carrinhos_qtd = fields.Integer("Carrinho", readonly=True, compute=lambda rec: _qtd_carrinhos(rec, "venda_id"))
@@ -208,6 +366,14 @@ def totais_do_pedido(rec, modelo: str) -> dict:
     desc_ped = base * Decimal(str(rec.desconto_percentual or 0)) / Decimal("100")
     q = lambda v: v.quantize(cent, ROUND_HALF_UP)  # noqa: E731
     return {"subtotal": q(bruto), "desconto_valor": q(desc_itens + desc_ped), "total": q(base - desc_ped)}
+
+
+def _soma_itens(rec, campo: str):
+    """Soma de um campo das linhas de produto/serviço da fatura (o subtotal e o desconto dos itens)."""
+    from decimal import Decimal
+
+    linhas = rec.env["fin.movimento_linha"].search(Filter.and_(Filter.eq("movimento_id", rec.id), Filter.eq("tipo_linha", "produto")))
+    return sum((Decimal(str(getattr(ln, campo) or 0)) for ln in linhas), Decimal("0"))
 
 
 def _soma_partidas(rec, campo: str):
@@ -253,6 +419,7 @@ class ItemVenda(_Empresa):
     preco_unitario = fields.Numeric("Preço", digits=(18, 6), default=0)
     desconto = fields.Numeric("Desconto %", digits=(8, 4), default=0)
     conta_id = fields.Many2one("fin.conta", "Conta de receita", check_company=True)
+    analitica_id = fields.Many2one("fin.analitica", "Conta analítica", check_company=True)
     subtotal = fields.Monetary("Subtotal")
 
 
@@ -299,6 +466,9 @@ class PedidoCompra(_Empresa):
     item_ids = fields.One2many("compra.item", "pedido_id", "Itens", editable=True)
     movimento_ids = fields.One2many("fin.movimento", "compra_id", "Faturas")
     observacao = fields.Text("Notas")
+    etiqueta_ids = fields.Many2many(
+        "etiqueta.gerencial", "compra_pedido_etiqueta", "Etiquetas gerenciais",
+        column1="pedido_id", column2="etiqueta_id", help="Classificação gerencial para relatórios.")
     faturas_qtd = fields.Integer("Faturas", readonly=True, compute=lambda rec: _qtd_faturas(rec, "compra_id"),
                                  depends=("movimento_ids",))
     carrinhos_qtd = fields.Integer("Carrinho", readonly=True, compute=lambda rec: _qtd_carrinhos(rec, "compra_id"))
@@ -397,6 +567,17 @@ class Movimento(_Sincronizado):
     peso_liquido = fields.Numeric("Peso líquido (kg)", digits=(16, 3))
     peso_bruto = fields.Numeric("Peso bruto (kg)", digits=(16, 3))
     estornado = fields.Boolean("Estornado", default=False)
+    analitica_id = fields.Many2one("fin.analitica", "Conta analítica", check_company=True,
+                                   help="Rastreia os lançamentos do pedido até a conta analítica.")
+    etiqueta_ids = fields.Many2many(
+        "etiqueta.gerencial", "fin_movimento_etiqueta", "Etiquetas gerenciais",
+        column1="movimento_id", column2="etiqueta_id", help="Classificação gerencial para relatórios.")
+    subtotal_itens = fields.Monetary("Subtotal", readonly=True, compute=lambda rec: _soma_itens(rec, "subtotal"),
+                                     depends=("item_ids",))
+    valor_desconto_itens = fields.Monetary("Desconto total", readonly=True,
+                                           compute=lambda rec: _soma_itens(rec, "valor_desconto"), depends=("item_ids",))
+    desconto_percentual = fields.Numeric("Desconto do pedido (%)", digits=(8, 4), default=0,
+                                         help="Desconto do pedido de venda que gerou esta fatura.")
     linha_ids = fields.One2many("fin.movimento_linha", "movimento_id", "Linhas", editable=True)
     item_ids = fields.One2many("fin.movimento_linha", "movimento_id", "Produtos e serviços", editable=True)
     total_debito = fields.Monetary("Total de débitos", readonly=True, compute=lambda rec: _soma_partidas(rec, "debito"),
@@ -437,6 +618,25 @@ class Parcela(_Empresa):
     pago = fields.Monetary("Pago", default=0, help="Quanto desta parcela já foi pago ou recebido (baixa parcial).")
     saldo = fields.Monetary("Saldo", default=0, readonly=True, help="O que ainda falta receber ou pagar nesta parcela.")
     boleto_codigo = fields.Char("Código de barras do boleto", help="Linha digitável ou código de barras do boleto desta parcela.")
+    multa_pct = fields.Numeric("Multa por atraso (%)", digits=(5, 2),
+                               help="Vazio: vale a multa das Configurações › Financeiro.")
+    juros_mes_pct = fields.Numeric("Juros de mora ao mês (%)", digits=(5, 2),
+                                   help="Vazio: valem os juros das Configurações › Financeiro.")
+
+
+class ParcelaBaixa(_Sincronizado):
+    """Quanto de uma parcela um pagamento aplicou. O estorno devolve exatamente este valor."""
+
+    _name = "fin.parcela_baixa"
+    _description = "Baixa de parcela"
+    _order = "id"
+    _rec_name = "valor"
+
+    parcela_id = fields.Many2one("fin.parcela", "Parcela", required=True)
+    pagamento_id = fields.Many2one("fin.movimento", "Pagamento", required=True, check_company=True)
+    linha_id = fields.Many2one("fin.movimento_linha", "Linha a pagar ou a receber", check_company=True)
+    valor = fields.Monetary("Valor aplicado", required=True)
+    estornada = fields.Boolean("Estornada", default=False)
 
 
 class ParcelaBoleto(_Sincronizado):
@@ -470,9 +670,13 @@ class Linha(_Empresa):
     _embedded = True
 
     movimento_id = fields.Many2one("fin.movimento", "Documento", required=True)
+    etiqueta_ids = fields.Many2many(
+        "etiqueta.gerencial", "fin_movimento_linha_etiqueta", "Etiquetas gerenciais",
+        column1="linha_id", column2="etiqueta_id", help="Classificação gerencial deste lançamento contábil.")
     sequencia = fields.Integer("Ordem", default=10)
     tipo_linha = fields.Selection(TIPOS_LINHA, "Tipo da linha", default="produto")
     conta_id = fields.Many2one("fin.conta", "Conta", check_company=True)
+    analitica_id = fields.Many2one("fin.analitica", "Conta analítica", check_company=True)
     parceiro_id = fields.Many2one("core.parceiro", "Parceiro", check_company=True)
     nome = fields.Char("Descrição")
     produto_id = fields.Many2one("core.produto", "Produto", check_company=True)
@@ -718,3 +922,26 @@ def _item_compra_hook(model, vals, rec):
 
 
 ItemCompra._vals_hooks.append(_item_compra_hook)
+
+
+class Analitica(_Empresa):
+    """Conta analítica: nasce sozinha no pedido de venda e marca cada lançamento da fatura (rastreio contábil)."""
+
+    _name = "fin.analitica"
+    _description = "Conta analítica"
+    _order = "nome"
+    _rec_name = "nome"
+
+    nome = fields.Char("Conta analítica", required=True)
+    venda_id = fields.Many2one("venda.pedido", "Pedido de venda", check_company=True)
+    ativo = fields.Boolean("Ativo", default=True)
+
+
+# Vendedor e comprador nascem com o usuário logado (quando ele tem a pessoa ligada com a marca certa).
+# A fatura gerada da venda/compra já informa o vendedor da origem, então herda em vez de usar o logado.
+from mooduo.addons.mooduo_core.usuario_padrao import usar_usuario_logado  # noqa: E402
+
+usar_usuario_logado(PedidoVenda, "vendedor_id", "vendedor")
+usar_usuario_logado(PedidoCompra, "comprador_id", "comprador")
+usar_usuario_logado(Movimento, "vendedor_id", "vendedor", quando=lambda vals: vals.get("tipo") == "venda")
+usar_usuario_logado(Movimento, "comprador_id", "comprador", quando=lambda vals: vals.get("tipo") == "compra")

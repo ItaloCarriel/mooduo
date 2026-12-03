@@ -14,7 +14,7 @@ from ..addons.mooduo_pos_base import terminal as T
 from ..orm import Filter
 
 # Telas e ações que não pedem computador vinculado (o service worker, a lista de caixas que registra o computador)
-_LIVRES = ("/pdv", "/pdv/sw.js")
+_LIVRES = ("/pdv", "/pdv/", "/pdv/sw.js", "/pdv/manifest.webmanifest", "/pdv/offline")
 
 
 def _web():
@@ -100,6 +100,7 @@ def painel(request: Request, env, ctx: dict) -> dict:
         "token": token, "id": str(terminal.id), "nome": terminal.nome, "estado": terminal.estado,
         "navegador": terminal.navegador or "", "ativo": T.controle_ativo(env), "admin": admin,
         "caixa_id": str(meu.id) if meu else "", "caixa": f"{meu.codigo} {meu.nome}" if meu else "",
+        "caixa_aberto": bool(meu and T.caixa_esta_aberto(env, meu.id)),
         "serie": meu.serie_nfce if meu else None, "livres": livres,
     }
 

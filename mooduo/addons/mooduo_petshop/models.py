@@ -125,13 +125,14 @@ def _historico_do_pet(rec):
             """SELECT o.nome, o.data_entrada, o.estado, coalesce(s.nome, '')
                  FROM svc_ordem o LEFT JOIN svc_situacao s ON s.id = o.situacao_id
                 WHERE o.ativo_id = %s ORDER BY o.data_entrada DESC NULLS LAST LIMIT 200""", (r["id"],)).fetchall():
-        quando = entrada.strftime("%d/%m/%Y %H:%M") if entrada else "—"
+        quando = clock.local(entrada, rec.env).strftime("%d/%m/%Y %H:%M") if entrada else "—"
         itens.append((entrada, "atendimento", quando, nome or "Atendimento", situacao or estado or ""))
     for nome, criado, estado, assinado in conn.execute(
             """SELECT nome, criado_em, estado, assinado_em FROM petshop_documento
                 WHERE ativo_id = %s ORDER BY criado_em DESC NULLS LAST LIMIT 200""", (r["id"],)).fetchall():
         momento = assinado or criado
-        quando = assinado.strftime("%d/%m/%Y %H:%M") if assinado else (criado.strftime("%d/%m/%Y") if criado else "—")
+        quando = (clock.local(assinado, rec.env).strftime("%d/%m/%Y %H:%M") if assinado
+                  else (clock.local(criado, rec.env).strftime("%d/%m/%Y") if criado else "—"))
         situ = "assinado" if estado == "assinado" else ("cancelado" if estado == "cancelado" else "aguardando assinatura")
         itens.append((momento, "termo", quando, nome or "Termo", situ))
     if not itens:
@@ -225,7 +226,7 @@ _acrescentar_no_servico()
 
 def vacinas_vencendo(env, dias: int = 30) -> list:
     """Vacinas com dose a vencer em até ``dias`` (base da Fase 3: alerta e lembrete)."""
-    limite = clock.now().date()
+    limite = clock.hoje(env)
     from datetime import timedelta
 
     return list(env["petshop.vacina"].search(

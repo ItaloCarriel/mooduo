@@ -7,8 +7,6 @@ from xml.etree import ElementTree as ET  # noqa: F401
 
 import pytest
 
-pytest_plugins = ("tests.test_fiscal_nfe",)
-
 from mooduo.addons.mooduo_entrada.cfop_padrao import USO_DEV_COMPRA, USO_DEV_VENDA, USO_ENTRADA, cfop_destino
 from mooduo.addons.mooduo_fatura import devolucao as DV
 from mooduo.addons.mooduo_fatura import nfe_devolucao as ND
@@ -18,7 +16,8 @@ from mooduo.orm import Filter
 
 from tests.test_devolucao_modulos import _linha, _venda
 from tests.test_entrada import _produto
-from tests.test_fatura import _cliente
+
+pytest_plugins = ("tests.test_fiscal_nfe",)
 
 
 def test_cfop_padrao_semente_e_fallback_st_bonificacao(make_env):
@@ -185,9 +184,9 @@ def test_frete_remetente_vai_para_a_devolucao_e_sem_frete_nao_exige(make_env):
 
 def test_vinculo_manual_e_automatico_da_compra(make_env):
     with make_env("A") as env:
-        forn = env["core.parceiro"].create({"nome": "Fornecedor", "eh_fornecedor": True, "cpf_cnpj": "33444555000120",
+        forn = env["core.parceiro"].create({"nome": "Fornecedor", "eh_fornecedor": True, "cpf_cnpj": "33444555000181",
                                             "tipo_pessoa": "juridica"})
-        prod = _produto(env, "SM14-C")
+        _produto(env, "SM14-C")
         from mooduo import clock
         fat = env["fin.movimento"].create({
             "tipo": "compra", "parceiro_id": forn.id, "estado": "lancado",

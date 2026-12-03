@@ -30,3 +30,22 @@ sections:
             default: BRL
             options:
               - [BRL, "Real (R$)"]
+      - key: endereco_publico
+        label: Endereço do sistema
+        settings:
+          - key: geral.url_publica
+            label: Endereço público do sistema
+            help: "Vai nos links que saem para clientes (confirmação de horário, aprovação, termo do pet, QR da mesa, e-mails). Ex.: https://erp.minhaempresa.com.br. Vazio: usa MOODUO_URL_PUBLICA do servidor ou o endereço em que a tela foi aberta (que não serve fora da loja)."
+            type: str
+            scope: company
+            max_length: 200
+            placeholder: https://erp.minhaempresa.com.br
+      - key: justificativa
+        label: Cancelamento e estorno
+        settings:
+          - key: geral.exigir_justificativa
+            label: Exigir justificativa ao cancelar e ao estornar
+            help: Com isto ligado, cancelar ou estornar pede um texto. Ele fica no histórico do registro.
+            type: bool
+            scope: company
+            default: false

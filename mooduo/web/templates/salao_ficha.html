@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% import "_vazio.html" as vz %}
+{% block title %}Ficha de {{ f.nome }}{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/static/salao.css">
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Clientes', '/clientes'), (f.nome, '/clientes/' ~ f.id), ('Ficha de atendimento', None)]) }}
+  </div>
+  <div class="o-cp-right"><a class="o-btn o-btn-secondary" href="/clientes/{{ f.id }}">Editar cadastro e ficha</a></div>
+</div>
+
+<div class="o-content sal-pagina">
+  {% if f.alergias %}
+  <div class="sal-alerta" role="alert"><b>Alergias e cuidados:</b> {{ f.alergias }}</div>
+  {% endif %}
+
+  <section class="sal-resumo" aria-label="Resumo">
+    <div><span class="o-muted">Atendimentos</span><strong>{{ f.resumo.atendimentos }}</strong></div>
+    <div><span class="o-muted">Já pagos</span><strong>{{ f.resumo.pagos }}</strong></div>
+    <div><span class="o-muted">Total gasto</span><strong>{{ f.resumo.gasto|brl }}</strong></div>
+    <div><span class="o-muted">Ticket médio</span><strong>{{ f.resumo.ticket|brl }}</strong></div>
+    <div><span class="o-muted">Último atendimento</span><strong>{{ f.resumo.ultima.strftime('%d/%m/%Y') if f.resumo.ultima else '—' }}</strong></div>
+  </section>
+
+  <section class="sal-card sal-larga" aria-label="Ficha">
+    <h3>Ficha</h3>
+    <dl class="sal-ficha">
+      <dt>Contato</dt><dd>{{ f.telefone or '—' }}{% if f.email %} · {{ f.email }}{% endif %}</dd>
+      <dt>Anamnese</dt><dd>{{ f.anamnese or '—' }}</dd>
+      <dt>Preferências</dt><dd>{{ f.preferencias or '—' }}</dd>
+    </dl>
+  </section>
+
+  <section class="sal-card sal-larga" aria-label="Próximos horários">
+    <h3>Próximos horários</h3>
+    {% if f.proximos %}
+    <table class="o-table">
+      <thead><tr><th>Quando</th><th>Serviço</th><th>Profissional</th><th>Confirmação</th></tr></thead>
+      <tbody>
+      {% for p in f.proximos %}
+      <tr><td><a href="/servicos/agendamentos/{{ p.id }}">{{ p.quando.strftime('%d/%m/%Y %H:%M') }}</a></td><td>{{ p.servico }}</td><td>{{ p.profissional }}</td>
+        <td>{{ {'confirmado': 'Confirmado', 'cancelado': 'Cancelou', '': 'Aguardando'}.get(p.confirmacao, 'Aguardando') }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}{{ vz.vazio('Nenhum horário marcado.', compacto=True) }}{% endif %}
+  </section>
+
+  <section class="sal-card sal-larga" aria-label="Histórico de atendimentos">
+    <h3>Histórico de atendimentos</h3>
+    {% if f.historico %}
+    <table class="o-table">
+      <thead><tr><th>Data</th><th>Atendimento</th><th>Serviços</th><th>Profissional</th><th>Situação</th><th class="num">Total</th></tr></thead>
+      <tbody>
+      {% for h in f.historico %}
+      <tr><td>{{ h.data.strftime('%d/%m/%Y') if h.data else '' }}</td>
+        <td><a href="/servicos/{{ h.id }}">{{ h.nome }}</a></td><td>{{ h.servicos }}</td><td>{{ h.profissional }}</td>
+        <td>{{ {'aberta': 'Aberta', 'fechada': 'Paga', 'cancelada': 'Cancelada'}.get(h.estado, h.estado) }}</td>
+        <td class="num">{{ h.total|brl }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    {% call vz.vazio('Nenhum atendimento ainda.', compacto=True) %}Os atendimentos desta cliente aparecem aqui.{% endcall %}
+    {% endif %}
+  </section>
+
+  <section class="sal-card sal-larga" aria-label="Fotos">
+    <h3>Fotos dos atendimentos</h3>
+    <p class="o-muted">As fotos vêm dos anexos de cada atendimento (abra o atendimento › Anexos para incluir uma).</p>
+    {% if f.fotos %}
+    <div class="sal-fotos">
+      {% for ft in f.fotos %}
+      <figure>
+        <a href="/servicos/anexos/{{ ft.id }}/arquivo" target="_blank" rel="noopener"><img src="/servicos/anexos/{{ ft.id }}/arquivo" alt="{{ ft.legenda or 'Foto do atendimento ' ~ ft.ordem }}" loading="lazy"></a>
+        <figcaption><a href="/servicos/{{ ft.ordem_id }}/anexos">{{ ft.ordem }}</a>{% if ft.legenda %} · {{ ft.legenda }}{% endif %}{% if ft.quando %} · {{ ft.quando|dt }}{% endif %}</figcaption>
+      </figure>
+      {% endfor %}
+    </div>
+    {% else %}{{ vz.vazio('Nenhuma foto ainda.', compacto=True) }}{% endif %}
+  </section>
+</div>
+{% endblock %}

@@ -8,6 +8,9 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
+import os
+import secrets
+import sys
 from decimal import Decimal
 
 import psycopg
@@ -15,12 +18,36 @@ import psycopg
 from . import db
 from .config import settings
 from .orm import Filter
-from .security import hash_password
+from .security import hash_password, verify_password
 from .uuid7 import uuid7
 
 log = logging.getLogger("mooduo.seed")
 
 DEMO_PASSWORD = "mooduo"
+ADMIN_LOGIN = "admin"
+ADMIN_NOME = "Administrador"
+
+
+def _senha_admin() -> tuple[str, bool]:
+    """Senha inicial do Administrador: ``MOODUO_ADMIN_PASSWORD`` (do ``.env``) ou, sem ela, uma aleatória.
+
+    Devolve ``(senha, gerada)``. A senha nunca vai para o log; a aleatória só aparece no terminal do seed.
+    """
+    senha = os.environ.get("MOODUO_ADMIN_PASSWORD", "").strip()
+    if senha:
+        return senha, False
+    return secrets.token_urlsafe(12), True
+
+
+ADMIN_PASSWORD, ADMIN_PASSWORD_GERADA = _senha_admin()
+
+
+def _avisar_senha_gerada() -> None:
+    """Sem ``MOODUO_ADMIN_PASSWORD``: avisa no log (sem a senha) e mostra a senha só no stdout de um terminal."""
+    log.warning("MOODUO_ADMIN_PASSWORD não definida: o Administrador foi criado com uma senha aleatória. "
+                "Defina MOODUO_ADMIN_PASSWORD no .env e troque a senha do admin.")
+    if sys.stdout.isatty():
+        print(f"Senha inicial do usuário {ADMIN_LOGIN}: {ADMIN_PASSWORD}  (troque no primeiro acesso)")
 
 
 def cnpj_com_dv(base12: str) -> str:
@@ -42,7 +69,7 @@ EMPRESAS = [
 ]
 
 USUARIOS = [
-    ("admin", "Administrador do Grupo", ["A", "B", "C"], "A"),
+    (ADMIN_LOGIN, ADMIN_NOME, ["A", "B", "C"], "A"),
     ("ana", "Ana (gerente do Empório)", ["A"], "A"),
     ("bruno", "Bruno (gerente da Cantina)", ["B"], "B"),
     ("carla", "Carla (coordenadora da Oficina)", ["C"], "C"),
@@ -51,6 +78,37 @@ USUARIOS = [
 
 def is_seeded(conn: psycopg.Connection) -> bool:
     return conn.execute("SELECT EXISTS (SELECT 1 FROM core_company)").fetchone()[0]
+
+
+def garantir_administrador(conn: psycopg.Connection) -> None:
+    """O usuário padrão se chama Administrador e entra com a senha de ``MOODUO_ADMIN_PASSWORD``.
+
+    Bancos de demonstração em que o admin ainda está na senha de demonstração (``mooduo``) ou no nome
+    antigo são atualizados; a senha só muda se ``MOODUO_ADMIN_PASSWORD`` estiver definida. Uma senha
+    que a pessoa já trocou não é mexida.
+    """
+    row = conn.execute(
+        "SELECT id, nome, password_hash FROM core_user WHERE login=%s", (ADMIN_LOGIN,)).fetchone()
+    if not row:
+        return
+    uid, nome, ph = row
+    novo_nome = ADMIN_NOME if nome in ("admin", "Admin", "Administrador do Grupo") else None
+    nova_senha = None
+    if ph and verify_password(DEMO_PASSWORD, ph):
+        if ADMIN_PASSWORD_GERADA:
+            log.warning("O admin ainda usa a senha de demonstração. Defina MOODUO_ADMIN_PASSWORD no .env "
+                        "para trocá-la no próximo início.")
+        else:
+            nova_senha = hash_password(ADMIN_PASSWORD)
+    if not novo_nome and not nova_senha:
+        return
+    with conn.transaction():
+        if novo_nome and nova_senha:
+            conn.execute("UPDATE core_user SET nome=%s, password_hash=%s WHERE id=%s", (novo_nome, nova_senha, uid))
+        elif novo_nome:
+            conn.execute("UPDATE core_user SET nome=%s WHERE id=%s", (novo_nome, uid))
+        else:
+            conn.execute("UPDATE core_user SET password_hash=%s WHERE id=%s", (nova_senha, uid))
 
 
 def ensure_node(conn: psycopg.Connection) -> None:
@@ -82,14 +140,19 @@ def seed(conn: psycopg.Connection) -> bool:
             conn.execute("INSERT INTO sync_node_company (node_id, company_id) VALUES (%s,%s)", (node_id, ids[k]))
         for login, nome, emps, padrao in USUARIOS:
             uid = uuid7()
+            desenvolvedor = login == ADMIN_LOGIN
             conn.execute(
-                "INSERT INTO core_user (id, login, nome, password_hash, company_id) VALUES (%s,%s,%s,%s,%s)",
-                (uid, login, nome, hash_password(DEMO_PASSWORD), ids[padrao]),
+                """INSERT INTO core_user (id, login, nome, password_hash, company_id, is_developer, developer_mode)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s)""",
+                (uid, login, nome, hash_password(ADMIN_PASSWORD if desenvolvedor else DEMO_PASSWORD), ids[padrao],
+                 desenvolvedor, desenvolvedor),
             )
             for e in emps:
                 conn.execute("INSERT INTO core_user_company (user_id, company_id) VALUES (%s,%s)", (uid, ids[e]))
-        # Só o administrador do grupo altera as Configurações
-        conn.execute("UPDATE core_user SET is_admin = (login = 'admin')")
+        # Só o Administrador altera as Configurações. Ele já nasce desenvolvedor, com o modo ligado.
+        conn.execute("UPDATE core_user SET is_admin = (login = %s)", (ADMIN_LOGIN,))
+    if ADMIN_PASSWORD_GERADA:
+        _avisar_senha_gerada()
 
     def env_for(k):
         return db.env_transaction(conn, user_id=None, company_id=ids[k], company_ids=list(ids.values()))

@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% import "_vazio.html" as vz %}
+{% block title %}Emitir termo{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/static/petshop_termos.css">
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([(voltar[0], voltar[1]), ('Emitir termo', None)]) }}</div>
+</div>
+<div class="o-content">
+  <form method="post" action="/petshop/documentos/emitir" class="o-form-sheet pt-emitir">
+    <h2>Emitir termo para assinatura</h2>
+    <p class="o-muted">O texto é preenchido com os dados abaixo. Depois de emitir, você envia o link ao tutor pelo WhatsApp ou pelo e-mail.</p>
+    <dl class="pt-resumo">
+      <dt>Tutor</dt><dd>{% if tutor %}{{ tutor.nome }}<input type="hidden" name="tutor_id" value="{{ tutor.id }}">{% else %}
+        <select name="tutor_id" required><option value="">Escolha o tutor</option>{% for p in tutores %}<option value="{{ p.id }}">{{ p.nome }}</option>{% endfor %}</select>{% endif %}</dd>
+      <dt>Pet</dt><dd>{% if pet %}{{ pet.nome }}<input type="hidden" name="pet_id" value="{{ pet.id }}">{% else %}—{% endif %}</dd>
+      {% if ordem %}<dt>Atendimento</dt><dd>{{ ordem.nome }}<input type="hidden" name="ordem_id" value="{{ ordem.id }}"></dd>{% endif %}
+    </dl>
+    <fieldset class="pt-termos">
+      <legend>Termo</legend>
+      {% for t in termos %}
+      <label class="pt-termo"><input type="radio" name="termo_id" value="{{ t.id }}" required {% if loop.first %}checked{% endif %}> <b>{{ t.nome }}</b></label>
+      {% else %}
+      {{ vz.vazio('Nenhum modelo de termo ativo.', 'Cadastre um modelo para emitir o documento.', url='/petshop/termos', botao='Modelos de termo', compacto=True) }}
+      {% endfor %}
+    </fieldset>
+    <button class="o-btn o-btn-primary" type="submit"{% if not termos %} disabled{% endif %}>Emitir documento</button>
+    <a class="o-btn o-btn-secondary" href="{{ voltar[1] }}">Cancelar</a>
+  </form>
+</div>
+{% endblock %}

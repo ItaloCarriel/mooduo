@@ -49,7 +49,7 @@ def assinador():
 def nota(**kw) -> B.NotaFiscal:
     end = B.Endereco("RUA TESTE", "100", "CENTRO", "1100205", "PORTO VELHO", "RO", "76800000")
     emit = B.Emitente("12345678000195", "EMPRESA TESTE LTDA", end, ie="00000000000000", crt=3)
-    dest = B.Destinatario("98765432000110", "CLIENTE LTDA", end, ind_ie=1, ie="00000000000001")
+    dest = B.Destinatario("98765432000198", "CLIENTE LTDA", end, ind_ie=1, ie="00000000000001")
     ib = B.calcular_ibscbs(D("100"), D("0.1"), D("0"), D("0.9"), cst="000", c_class_trib="000001")
     it = B.Item("P1", "PRODUTO", "84713012", "5102", "UN", D("2"), D("50"),
                 icms={"cst": "00", "base": D("100"), "aliquota": D("17.5"), "valor": D("17.50")},
@@ -187,6 +187,24 @@ def test_falha_de_schema_nao_chega_a_rede(assinador):
     nf.itens[0].ncm = "1"
     with pytest.raises(ErroSchema):
         T.emitir(nf, assinador, soap, T.RepositorioMemoria(), em=HOJE)
+    assert chamadas == []
+
+
+def test_emite_nfce_com_qrcode_e_valida_proc(assinador):
+    soap, chamadas = sefaz(lambda s, ch: resposta_soap(lote(ch)))
+    r = T.emitir(nota(modelo=65, destinatario=None, ind_pres=1), assinador, soap, T.RepositorioMemoria(), em=HOJE,
+                 csc="CSC-DE-TESTE", id_token="1", url_qr="https://exemplo.sefaz.test/nfce/qrcode",
+                 url_chave="https://exemplo.sefaz.test/nfce/consulta")
+    assert r.situacao == "autorizada" and chamadas == ["autorizacao"]
+    proc = etree.fromstring(r.xml_autorizado)
+    assert proc.xpath("string(//*[local-name()='mod'])") == "65" and proc.xpath("string(//*[local-name()='qrCode'])")
+    V.validar_proc(proc, modelo=65, em=HOJE)
+
+
+def test_nfce_sem_csc_nao_chega_a_rede(assinador):
+    soap, chamadas = sefaz(lambda s, ch: resposta_soap(lote(ch)))
+    with pytest.raises(ErroConfiguracao):
+        T.emitir(nota(modelo=65, destinatario=None), assinador, soap, T.RepositorioMemoria(), em=HOJE)
     assert chamadas == []
 
 

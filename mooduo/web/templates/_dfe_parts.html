@@ -1,3 +1,4 @@
+{% import "_vazio.html" as vz %}
 {# Peças da ficha da nota (NF-e/CT-e) usadas como widgets nas visões de mooduo_dfe: <field name="xml" widget="dfe_itens"/> etc.
    Os dados vêm de R.extra (montado em web/dfe_web.py). Sem R.extra (prévia do Studio) mostram um aviso. #}
 {% macro campo(rotulo, valor, cls='') -%}
@@ -70,14 +71,14 @@
   {% if cte %}
     {{ campo('Percurso', dados.percurso) }}
     <div class="o-group-title">Notas ligadas</div>
-    {% for c in dados.notas_ligadas or [] %}<p class="mono">{{ c }}</p>{% else %}<p class="o-muted">Nenhuma nota ligada.</p>{% endfor %}
+    {% for c in dados.notas_ligadas or [] %}<p class="mono">{{ c }}</p>{% else %}{{ vz.vazio('Nenhuma nota ligada.', compacto=True) }}{% endfor %}
   {% else %}
   <div class="o-group">{{ campo('Frete', dados.frete) }}{{ campo('Transportadora', dados.transportadora) }}{{ campo('Volumes', dados.volumes) }}</div>
   {% endif %}
 {% elif w == 'dfe_cobranca' %}
   <div class="o-inner-group">
     <div class="o-group"><div class="o-group-title">Duplicatas</div>
-      {% for p in dados.duplicatas or [] %}{{ campo((p.numero or 'Parcela') ~ ' · vence ' ~ p.vencimento, p.valor|brl if p.valor is not none else '', 'num') }}{% else %}<p class="o-muted">Sem duplicatas.</p>{% endfor %}</div>
+      {% for p in dados.duplicatas or [] %}{{ campo((p.numero or 'Parcela') ~ ' · vence ' ~ (p.vencimento|dt), p.valor|brl if p.valor is not none else '', 'num') }}{% else %}<p class="o-muted">Sem duplicatas.</p>{% endfor %}</div>
     <div class="o-group"><div class="o-group-title">Pagamento</div>
       {% for p in dados.pagamentos or [] %}{{ campo(p.forma, p.valor|brl if p.valor is not none else '', 'num') }}{% else %}<p class="o-muted">Sem forma de pagamento informada.</p>{% endfor %}</div>
   </div>

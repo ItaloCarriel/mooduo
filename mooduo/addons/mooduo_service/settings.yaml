@@ -18,6 +18,8 @@ sections:
               - [oficina, "Oficina mecânica"]
               - [assistencia, "Assistência técnica (celular e eletrônicos)"]
               - [petshop, "Banho e tosa (petshop)"]
+              - [salao, "Salão de beleza"]
+              - [barbearia, "Barbearia"]
       - key: envio_whatsapp
         label: Envio automático por WhatsApp
         settings:
@@ -41,7 +43,7 @@ sections:
           - key: servicos.wa_chave
             label: Chave da API (apikey)
             help: Fica só nesta empresa; use uma chave exclusiva para o Mooduo.
-            type: str
+            type: secret
             scope: company
             max_length: 200
       - key: envio_email
@@ -54,6 +56,7 @@ sections:
             default: false
           - key: servicos.smtp_host
             label: Servidor de e-mail (SMTP)
+            help: "Em branco (recomendado): usa o servidor de Configurações › E-mail, com fila, novas tentativas e senha cifrada."
             type: str
             scope: company
             max_length: 120
@@ -83,7 +86,7 @@ sections:
         settings:
           - key: servicos.smtp_senha
             label: Senha do e-mail
-            type: str
+            type: secret
             scope: company
             max_length: 200
           - key: servicos.smtp_remetente
@@ -146,3 +149,12 @@ sections:
             default: 100
             min: 0
             max: 100
+      - key: justificativa
+        label: Cancelamento e estorno
+        settings:
+          - key: servicos.exigir_justificativa
+            label: Exigir justificativa ao cancelar e ao estornar
+            help: Com isto ligado, cancelar ou estornar a ordem de serviço pede um texto. Ele fica no histórico da OS.
+            type: bool
+            scope: company
+            default: false

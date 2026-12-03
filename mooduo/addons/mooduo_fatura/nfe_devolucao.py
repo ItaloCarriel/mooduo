@@ -6,7 +6,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from mooduo.orm import Filter
 
-from .devolucao import DevolucaoErro, NATUREZA, TIPO_DEVOLUCAO, _d, _q, chave_da_original
+from .devolucao import DevolucaoErro, NATUREZA, TIPO_DEVOLUCAO, _d, chave_da_original
 from . import vinculo_fiscal as VF
 
 ZERO = Decimal("0")

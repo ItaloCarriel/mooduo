@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ titulo }}</title>
+  {% if not indexar %}<meta name="robots" content="noindex">{% endif %}
+  {% if descricao %}<meta name="description" content="{{ descricao }}">{% endif %}
+  {% if palavras %}<meta name="keywords" content="{{ palavras }}">{% endif %}
+  <meta name="theme-color" content="{{ css.primaria }}">
+  {% if css.fonte_nome == 'Inter' %}
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+  {% endif %}
+  <link rel="stylesheet" href="/static/site.css">
+  <style>
+    :root {
+      --site-primaria: {{ css.primaria }};
+      --site-primaria-escura: {{ css.primaria_escura }};
+      --site-primaria-suave: {{ css.primaria_suave }};
+      --site-secundaria: {{ css.secundaria }};
+      --site-secundaria-suave: {{ css.secundaria_suave }};
+      --site-tinta: {{ css.tinta }};
+      --site-tinta-secundaria: {{ css.tinta_secundaria }};
+      --site-superficie: {{ css.superficie }};
+      --site-texto: {{ css.texto }};
+      --site-suave: {{ css.suave }};
+      --site-linha: {{ css.linha }};
+      --site-fundo: {{ css.fundo }};
+      --site-fonte: {{ css.fonte }};
+      --site-raio: {{ css.raio }};
+    }
+  </style>
+</head>
+<body class="site-pagina">
+{% macro link(u) %}{% if links and u in links %}{{ links[u] }}{% elif u and u.startswith('/') %}{{ base }}{{ u }}{% else %}{{ u or '#' }}{% endif %}{% endmacro %}
+{% macro foto_vazia(rotulo) %}{% if preview %}<div class="site-foto-vazia"><span>{{ rotulo }}</span></div>{% endif %}{% endmacro %}
+{% macro bloco(n) %}
+  {% if n.tipo == 'secao' %}
+  <section class="site-secao" data-fundo="{{ n.props.fundo if n.props.fundo in ('fundo','superficie','primaria','secundaria','texto') else 'fundo' }}" data-espaco="{{ n.props.espaco }}" data-borda="{{ n.props.borda }}"{% if n.props.fundo is string and n.props.fundo.startswith('#') %} style="background: {{ n.props.fundo }}"{% endif %}>
+    <div class="site-miolo">{% for f in n.filhos %}{{ bloco(f) }}{% endfor %}</div>
+  </section>
+
+  {% elif n.tipo == 'grade' %}
+  <div class="site-grade" data-colunas="{{ n.props.colunas }}">{% for f in n.filhos %}<div class="site-celula">{{ bloco(f) }}</div>{% endfor %}</div>
+
+  {% elif n.tipo == 'texto' %}
+  {% if n.props.estilo == 'titulo' %}<h2 class="site-titulo">{{ n.props.texto }}</h2>
+  {% elif n.props.estilo == 'destaque' %}<p class="site-texto site-lead">{{ n.props.texto }}</p>
+  {% else %}<p class="site-texto">{{ n.props.texto }}</p>{% endif %}
+
+  {% elif n.tipo == 'imagem' %}
+  {% if n.props.midia_id %}<img class="site-imagem" src="{{ midia_base }}/{{ n.props.midia_id }}" alt="{{ n.props.alt }}" loading="lazy">
+  {% else %}{{ foto_vazia(n.props.alt or 'Foto') }}{% endif %}
+
+  {% elif n.tipo == 'botao' and n.props.rotulo %}
+  <p><a class="site-botao" href="{{ link(n.props.url) }}">{{ n.props.rotulo }}</a></p>
+
+  {% elif n.tipo == 'divisor' %}
+  <hr class="site-divisor">
+
+  {% elif n.tipo == 'banner' %}
+  {% set estilo = n.props.estilo or 'cheio' %}
+  {% set tem_foto = n.props.midia_id %}
+  <header class="site-banner" data-estilo="{{ estilo }}"{% if tem_foto and estilo == 'cheio' %} data-com-foto style="background-image: linear-gradient(90deg, #000a, #0004), url('{{ midia_base }}/{{ n.props.midia_id }}')"{% endif %}{% if estilo == 'dividido' and not tem_foto and not preview %} data-sem-foto{% endif %}>
+    <div class="site-miolo site-banner-miolo">
+      <div class="site-banner-texto">
+        {% if n.props.selo %}<span class="site-selo">{{ n.props.selo }}</span>{% endif %}
+        <h1>{{ n.props.titulo }}</h1>
+        {% if n.props.subtitulo %}<p>{{ n.props.subtitulo }}</p>{% endif %}
+        {% if n.props.botao or n.props.botao2 %}
+        <div class="site-acoes">
+          {% if n.props.botao %}<a class="site-botao" href="{{ link(n.props.url) }}">{{ n.props.botao }}</a>{% endif %}
+          {% if n.props.botao2 %}<a class="site-botao site-botao-2" href="{{ link(n.props.url2) }}">{{ n.props.botao2 }}</a>{% endif %}
+        </div>
+        {% endif %}
+      </div>
+      {% if estilo == 'dividido' %}
+        {% if tem_foto %}<img class="site-banner-foto" src="{{ midia_base }}/{{ n.props.midia_id }}" alt="">
+        {% else %}{{ foto_vazia('Foto principal (fachada, produto ou equipe)') }}{% endif %}
+      {% endif %}
+    </div>
+  </header>
+
+  {% elif n.tipo == 'video' and videos.get(n.id) %}
+  <div class="site-video"><iframe src="{{ videos[n.id] }}" title="Vídeo" loading="lazy" referrerpolicy="strict-origin" allowfullscreen></iframe></div>
+
+  {% elif n.tipo == 'formulario' %}
+  {% set modo = n.props.modo or 'contato' %}
+  <form class="site-form" id="{{ modo }}" method="post" action="{{ envio_base }}/{{ n.id }}">
+    <strong class="site-form-titulo">{{ n.props.titulo }}</strong>
+    {% if n.props.texto %}<p class="site-form-ajuda">{{ n.props.texto }}</p>{% endif %}
+    <input class="site-hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+    {% if preview %}{{ csrf_campo() }}{% endif %}{# prévia é tela logada: o POST passa pelo CSRF #}
+    <label>Nome<input name="nome" autocomplete="name" required></label>
+    {% if modo == 'orcamento' %}<label>Empresa<input name="empresa" autocomplete="organization"></label>{% endif %}
+    <div class="site-form-par">
+      <label>Telefone ou WhatsApp<input name="telefone" type="tel" autocomplete="tel" {% if modo in ('agendamento', 'reserva') %}required{% endif %}></label>
+      <label>E-mail<input name="email" type="email" autocomplete="email"></label>
+    </div>
+    {% if n.props.opcoes %}
+    <label>{{ {'agendamento': 'Serviço', 'reserva': 'Quantas pessoas', 'orcamento': 'Assunto'}.get(modo, 'Assunto') }}
+      <select name="opcao">{% for o in n.props.opcoes %}<option>{{ o }}</option>{% endfor %}</select>
+    </label>
+    {% endif %}
+    {% if modo in ('agendamento', 'reserva') %}
+    <div class="site-form-par">
+      <label>Dia<input name="data" type="date" required></label>
+      <label>Período
+        <select name="periodo">
+          {% if modo == 'reserva' %}<option>Almoço</option><option>Jantar</option>
+          {% else %}<option>Manhã</option><option>Tarde</option><option>Noite</option>{% endif %}
+        </select>
+      </label>
+    </div>
+    <label>Observações<textarea name="mensagem" rows="3"></textarea></label>
+    {% elif modo == 'orcamento' %}
+    <label>O que você precisa<textarea name="mensagem" rows="5" required></textarea></label>
+    {% else %}
+    <label>Mensagem<textarea name="mensagem" rows="4" required></textarea></label>
+    {% endif %}
+    <button type="submit" class="site-botao">{{ n.props.botao }}</button>
+  </form>
+
+  {% elif n.tipo == 'vitrine' %}
+  <div class="site-bloco-lista">
+    {% if n.props.titulo %}<h2 class="site-titulo">{{ n.props.titulo }}</h2>{% endif %}
+    <div class="site-vitrine" data-estilo="{{ n.props.estilo or 'cards' }}">
+      {% for item in vitrines.get(n.id, []) %}
+      <article class="site-card">
+        <strong>{{ item.nome }}</strong>
+        {% if item.descricao %}<p>{{ item.descricao }}</p>{% endif %}
+        <span class="site-preco">{{ item.preco }}</span>
+        {% if whatsapp_url %}<a class="site-card-pedir" href="{{ whatsapp_url }}?text={{ ('Olá! Tenho interesse em: ' ~ item.nome)|urlencode }}">Pedir</a>{% endif %}
+      </article>
+      {% else %}
+      <p class="site-vazio">Nenhum item para mostrar.</p>
+      {% endfor %}
+    </div>
+  </div>
+
+  {% elif n.tipo == 'destaques' and n.props.itens %}
+  <div class="site-bloco-lista">
+    {% if n.props.titulo %}<h2 class="site-titulo">{{ n.props.titulo }}</h2>{% endif %}
+    <ol class="site-destaques" data-estilo="{{ n.props.estilo or 'lista' }}">
+      {% for d in n.props.itens %}<li><strong>{{ d.titulo }}</strong>{% if d.texto %}<span>{{ d.texto }}</span>{% endif %}</li>{% endfor %}
+    </ol>
+  </div>
+
+  {% elif n.tipo == 'servicos' and n.props.itens %}
+  <div class="site-bloco-lista">
+    {% if n.props.titulo %}<h2 class="site-titulo">{{ n.props.titulo }}</h2>{% endif %}
+    <ul class="site-servicos">
+      {% for s in n.props.itens %}
+      <li>
+        <div><strong>{{ s.nome }}</strong>{% if s.descricao %}<p>{{ s.descricao }}</p>{% endif %}</div>
+        <div class="site-servico-meta">{% if s.preco %}<span class="site-preco">{{ s.preco }}</span>{% endif %}{% if s.duracao %}<small>{{ s.duracao }}</small>{% endif %}</div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% if n.props.botao %}<p><a class="site-botao" href="{{ link(n.props.url) }}">{{ n.props.botao }}</a></p>{% endif %}
+  </div>
+
+  {% elif n.tipo == 'depoimentos' and n.props.itens %}
+  <div class="site-bloco-lista">
+    {% if n.props.titulo %}<h2 class="site-titulo">{{ n.props.titulo }}</h2>{% endif %}
+    <div class="site-depoimentos">
+      {% for d in n.props.itens %}
+      <figure class="site-depoimento">
+        <blockquote>{{ d.texto }}</blockquote>
+        <figcaption><strong>{{ d.autor }}</strong>{% if d.detalhe %}<span>{{ d.detalhe }}</span>{% endif %}</figcaption>
+      </figure>
+      {% endfor %}
+    </div>
+  </div>
+
+  {% elif n.tipo == 'galeria' %}
+  {% set fotos = n.props.itens|selectattr('midia_id')|list %}
+  {% if fotos or preview %}
+  <div class="site-bloco-lista">
+    {% if n.props.titulo %}<h2 class="site-titulo">{{ n.props.titulo }}</h2>{% endif %}
+    <div class="site-galeria" data-colunas="{{ n.props.colunas or 3 }}">
+      {% for g in n.props.itens %}
+        {% if g.midia_id %}
+        <figure><img src="{{ midia_base }}/{{ g.midia_id }}" alt="{{ g.legenda }}" loading="lazy">{% if g.legenda %}<figcaption>{{ g.legenda }}</figcaption>{% endif %}</figure>
+        {% elif preview %}<figure>{{ foto_vazia(g.legenda or 'Foto') }}</figure>{% endif %}
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  {% elif n.tipo == 'contato' %}
+  <div class="site-contato">
+    {% if n.props.titulo %}<h2 class="site-titulo">{{ n.props.titulo }}</h2>{% endif %}
+    <dl>
+      {% if empresa.linhas %}<div><dt>Endereço</dt><dd>{% for l in empresa.linhas %}{{ l }}<br>{% endfor %}{% if empresa.mapa %}<a href="https://www.google.com/maps/search/?api=1&query={{ empresa.mapa }}" target="_blank" rel="noopener">Ver no mapa</a>{% endif %}</dd></div>{% endif %}
+      {% if whatsapp_url %}<div><dt>WhatsApp</dt><dd><a href="{{ whatsapp_url }}">Chamar no WhatsApp</a></dd></div>{% endif %}
+      {% if empresa.telefone %}<div><dt>Telefone</dt><dd><a href="tel:{{ empresa.telefone }}">{{ empresa.telefone }}</a></dd></div>{% endif %}
+      {% if empresa.email %}<div><dt>E-mail</dt><dd><a href="mailto:{{ empresa.email }}">{{ empresa.email }}</a></dd></div>{% endif %}
+      {% if n.props.horario %}<div><dt>Horário</dt><dd class="site-quebra">{{ n.props.horario }}</dd></div>{% endif %}
+    </dl>
+  </div>
+
+  {% elif n.tipo == 'whatsapp' and whatsapp_url %}
+  {% set wurl = whatsapp_url ~ ('?text=' ~ (n.props.mensagem|urlencode) if n.props.mensagem else '') %}
+  {% if n.props.estilo == 'botao' %}
+  <p><a class="site-botao site-botao-whats" href="{{ wurl }}" target="_blank" rel="noopener">{{ n.props.rotulo }}</a></p>
+  {% else %}
+  <section class="site-faixa-whats">
+    <div class="site-miolo">
+      <div>{% if n.props.titulo %}<h2>{{ n.props.titulo }}</h2>{% endif %}{% if n.props.texto %}<p>{{ n.props.texto }}</p>{% endif %}</div>
+      <a class="site-botao" href="{{ wurl }}" target="_blank" rel="noopener">{{ n.props.rotulo }}</a>
+    </div>
+  </section>
+  {% endif %}
+  {% endif %}
+{% endmacro %}
+
+<header class="site-topo">
+  <div class="site-miolo site-topo-miolo">
+    <a class="site-marca" href="{{ inicio_url or (base ~ '/') }}">
+      {% if empresa.logo %}<img src="{{ empresa.logo }}" alt="{{ marca }}">{% else %}{{ marca }}{% endif %}
+    </a>
+    <nav class="site-nav" aria-label="Páginas">
+      {% for item in menu %}
+      <a href="{{ item.url }}">{{ item.rotulo }}</a>
+      {% for filho in item.filhos %}<a href="{{ filho.url }}">{{ filho.rotulo }}</a>{% endfor %}
+      {% endfor %}
+    </nav>
+    <details class="site-menu">
+      <summary>Menu</summary>
+      <nav class="site-nav-celular" aria-label="Páginas (celular)">
+        {% for item in menu %}
+        <a href="{{ item.url }}">{{ item.rotulo }}</a>
+        {% for filho in item.filhos %}<a href="{{ filho.url }}">{{ filho.rotulo }}</a>{% endfor %}
+        {% endfor %}
+      </nav>
+    </details>
+    {% if whatsapp_url %}<a class="site-botao site-topo-cta" href="{{ whatsapp_url }}" target="_blank" rel="noopener">WhatsApp</a>{% endif %}
+  </div>
+</header>
+<main>
+  {% for n in cabecalho %}{{ bloco(n) }}{% endfor %}
+  {% for n in arvore %}{{ bloco(n) }}{% endfor %}
+  {% for n in rodape %}{{ bloco(n) }}{% endfor %}
+</main>
+<footer class="site-rodape">
+  <div class="site-miolo site-rodape-miolo">
+    <div>
+      <strong class="site-rodape-marca">{{ marca }}</strong>
+      {% for l in empresa.linhas %}<p>{{ l }}</p>{% endfor %}
+    </div>
+    <div>
+      {% if empresa.telefone %}<p><a href="tel:{{ empresa.telefone }}">{{ empresa.telefone }}</a></p>{% endif %}
+      {% if empresa.email %}<p><a href="mailto:{{ empresa.email }}">{{ empresa.email }}</a></p>{% endif %}
+      {% if whatsapp_url %}<p><a href="{{ whatsapp_url }}" target="_blank" rel="noopener">WhatsApp</a></p>{% endif %}
+    </div>
+    <nav aria-label="Páginas do rodapé">
+      {% for item in menu %}<a href="{{ item.url }}">{{ item.rotulo }}</a>{% for filho in item.filhos %}<a href="{{ filho.url }}">{{ filho.rotulo }}</a>{% endfor %}{% endfor %}
+    </nav>
+  </div>
+</footer>
+{% if whatsapp_url %}<a class="site-whats-flutuante" href="{{ whatsapp_url }}" target="_blank" rel="noopener" aria-label="Conversar no WhatsApp">WhatsApp</a>{% endif %}
+</body>
+</html>

@@ -3,6 +3,8 @@
 * ``/pdv/caixas``: lista e formulário do caixa (número, série da NFC-e, computador, balança, impressoras).
 * ``/pdv/terminais``: os computadores que abriram o PDV, com vincular, desvincular, bloquear e renomear.
 * ``/pdv/terminal/*``: ações do próprio computador e a lista de impressoras do caixa dele (JSON).
+* ``/pdv/impressao/{tipo}/{id}``: texto pronto de uma impressão do PDV e a impressora do caixa para ela (JSON);
+  ``…/pagina`` é a mesma impressão em HTML, para o navegador quando não há impressora ou programa local.
 """
 
 from __future__ import annotations
@@ -11,6 +13,8 @@ import uuid
 
 from fastapi import APIRouter, Form, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+
+from ..addons.mooduo_pos_base import impressao as IMP
 
 from ..addons.mooduo_pos_base import terminal as T
 from ..addons.mooduo_pos_base.models import PROTOCOLOS_BALANCA  # noqa: F401  (registra o PDV base)
@@ -103,12 +107,17 @@ def _acao(request: Request, fn, sucesso: str, volta: str = "/pdv/terminais"):
 def terminais(request: Request):
     env_of, erro, load_context, render, toast = _web()
     ctx = load_context(request)
-    if not ctx["user"]["is_admin"]:
-        toast(request, "error", "Só administradores veem os computadores do PDV.")
-        return RedirectResponse("/pdv", status_code=303)
     if not ctx.get("company_id"):
+        if not ctx["user"]["is_admin"]:
+            toast(request, "error", "Só administradores veem os computadores do PDV.")
+            return RedirectResponse("/pdv", status_code=303)
         return render(request, "pdv_terminais.html", ctx, linhas=[], caixas=[], sem_empresa=True, meu="")
     with env_of(ctx) as env:
+        admin = bool(ctx["user"]["is_admin"])
+        gerente = T.pode_gerenciar_caixas(env)
+        if not admin and not gerente:
+            toast(request, "error", "Só administradores e gerentes do PDV veem os computadores do PDV.")
+            return RedirectResponse("/pdv", status_code=303)
         caixas = [{"id": str(c.id), "nome": f"{c.codigo} {c.nome}", "terminal_id": str(c.terminal_id or ""),
                    "serie": c.serie_nfce, "aberto": bool(T._sessao_aberta(env, c.id))}
                   for c in env["fin.caixa"].search(Filter.eq("ativo", True), order="codigo, nome", limit=200)]
@@ -121,8 +130,14 @@ def terminais(request: Request):
                            "este": bool(meu and meu.id == t.id)})
         ligado = T.controle_ligado(env)
         ativo = T.controle_ativo(env)
-    return render(request, "pdv_terminais.html", ctx, linhas=linhas, caixas=caixas, sem_empresa=False,
-                  controle_ligado=ligado, controle_ativo=ativo)
+        orfaos = []
+        if gerente:
+            for o in T.caixas_abertos_em_outro_computador(env, meu):
+                o["destinos"] = T.destinos_para_transferir(env, o["id"])
+                orfaos.append(o)
+    return render(request, "pdv_terminais.html", ctx, linhas=linhas if admin else [], caixas=caixas,
+                  sem_empresa=False, controle_ligado=ligado, controle_ativo=ativo, admin=admin, gerente=gerente,
+                  orfaos=orfaos, meu_id=str(meu.id) if meu else "")
 
 
 @router.post("/pdv/terminais/{terminal_id}/vincular")
@@ -153,6 +168,20 @@ def desvincular(request: Request, caixa_id: str, volta: str = Form("/pdv/termina
                  "Computador desvinculado do caixa.", destino)
 
 
+@router.post("/pdv/caixas/{caixa_id}/transferir-aberto")
+def transferir_aberto(request: Request, caixa_id: str, terminal_id: str = Form(""), justificativa: str = Form("")):
+    """Caixa aberto num computador perdido: o gerente passa o turno para outro computador (fica no histórico)."""
+    def fn(env, ctx):
+        destino = terminal_id
+        if destino == "este":
+            meu = T.achar_terminal(env, PT.token_do_pedido(request))
+            if meu is None:
+                raise ValueError("Este computador ainda não está registrado. Abra o PDV por aqui uma vez.")
+            destino = meu.id
+        T.transferir_caixa_aberto(env, _uuid(caixa_id), _uuid(destino), justificativa, ctx["user"]["id"])
+    return _acao(request, fn, "Caixa aberto passado para o outro computador. A troca ficou no histórico do caixa.")
+
+
 @router.post("/pdv/terminal/vincular-este")
 def vincular_este(request: Request, caixa_id: str = Form(...)):
     """Do próprio computador (tela do PDV): o administrador liga este computador a um caixa livre."""
@@ -178,3 +207,29 @@ def impressoras(request: Request):
             return JSONResponse({"caixa": None, "impressoras": {}})
         return JSONResponse({"caixa": {"id": str(caixa.id), "nome": caixa.nome, "serie_nfce": caixa.serie_nfce},
                              "impressoras": T.impressoras_do_caixa(env, caixa.id)})
+
+
+def _impressao(request: Request, tipo: str, registro_id: str, fn):
+    env_of, erro, load_context, _render, _toast = _web()
+    ctx = load_context(request)
+    if not ctx.get("company_id"):
+        return JSONResponse({"erro": "Escolha a loja no topo."}, status_code=422)
+    try:
+        with env_of(ctx) as env:
+            return fn(env, tipo, _uuid(registro_id))
+    except (IMP.ImpressaoErro, ValueError) as exc:
+        return JSONResponse({"erro": str(exc)}, status_code=404)
+    except Exception as exc:  # noqa: BLE001
+        return JSONResponse({"erro": erro(exc)}, status_code=500)
+
+
+@router.get("/pdv/impressao/{tipo}/{registro_id}")
+def impressao(request: Request, tipo: str, registro_id: str):
+    """Texto da impressão (cupom, NFC-e, sangria, fechamento…) e a impressora do caixa para o tipo."""
+    return _impressao(request, tipo, registro_id, lambda env, t, i: JSONResponse(IMP.montar(env, t, i)))
+
+
+@router.get("/pdv/impressao/{tipo}/{registro_id}/pagina", response_class=HTMLResponse)
+def impressao_pagina(request: Request, tipo: str, registro_id: str):
+    """A mesma impressão em HTML, para imprimir pelo navegador."""
+    return _impressao(request, tipo, registro_id, lambda env, t, i: HTMLResponse(IMP.pagina_html(env, t, i)))

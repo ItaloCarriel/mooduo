@@ -615,8 +615,8 @@ def reaplicar_em_produtos(env, ncm_ids=(), cest_ids=()) -> int:
         conds.append(Filter.in_("cest_id", list(cest_ids)))
     n = 0
     for p in P.search(Filter.and_(Filter.or_(*conds), Filter.is_null("grupo_tributacao_id")), limit=100000):
-        if p.usar_tributacao_padrao:
-            continue
+        if p.usar_tributacao_padrao or getattr(p, "travar_tributacao", False):
+            continue                                   # padrão do grupo, ou travado pelo usuário: não sobrescreve
         dados, achou = dados_fiscais(env, p.ncm_id, p.cest_id, p.company_id)
         vals = {k: v for k, v in dados.items() if k in GRUPO_COPIA}
         if achou and vals:
@@ -740,6 +740,8 @@ def _grupo_write(self, vals):
         P = self.env["core.produto"]
         for g in self:
             for p in P.search(Filter.eq("grupo_tributacao_id", g.id), limit=100000):
+                if getattr(p, "travar_tributacao", False):
+                    continue                           # produto travado: a mudança do grupo não o sobrescreve
                 novos = valores_do_grupo(self.env, g.id, p)
                 if novos:
                     p.write(novos)
@@ -851,6 +853,26 @@ for _aba, _bloco, _item, _nome, _fld in CAMPOS:
     if _fld is not None and _nome not in Produto._fields:
         Produto._add_field(_nome, _fld)
 
+# Trava contra a reaplicação em massa (mudança da tributação do NCM/CEST/UF ou do grupo): migração 0025.
+Produto._add_field("travar_tributacao", fields.Boolean(
+    "Travar tributação", default=False,
+    help="Ligado, mudar a tributação do NCM, do CEST, do estado ou do grupo não altera este produto. "
+         "Editar o próprio produto continua valendo."))
+
+
+def _disponivel_do_produto(rec):
+    """Quantidade disponível = soma dos movimentos de estoque (entrada, saída, estorno), a mesma conta da tela de estoque."""
+    from ..mooduo_estoque.servico import saldo
+
+    return saldo(rec.env, rec.id)
+
+
+# O campo deixa de ser um número digitado/importado: é o saldo real dos movimentos (antes ficava zerado).
+if "estoque_atual" in Produto._fields:
+    Produto._remove_field("estoque_atual")
+Produto._add_field("estoque_atual", fields.Numeric("Quantidade disponível", digits=(14, 3), readonly=True,
+                                                compute=_disponivel_do_produto))
+
 
 def _tipo_padrao(env):
     if "catalogo.tipo_produto" not in env:
@@ -876,7 +898,7 @@ for _campo, _default in (
 def promocao_vigente(row: dict, hoje: dt.date | None = None) -> bool:
     if not row.get("em_promocao") or not row.get("preco_promocao"):
         return False
-    hoje = hoje or clock.now().date()
+    hoje = hoje or clock.hoje()
     ini, fim = row.get("promocao_inicio"), row.get("promocao_fim")
     return (ini is None or ini <= hoje) and (fim is None or hoje <= fim)
 
@@ -909,6 +931,51 @@ Q2 = Decimal("0.01")
 Q4 = Decimal("0.0001")
 
 
+def _eh_linha_generica(env, linha_id) -> bool:
+    """A linha "genérica" é o padrão de produto novo: escolher uma sublinha de outra linha troca por ela."""
+    from .generico import id_generico
+
+    try:
+        return str(id_generico(env, "catalogo.linha")) == str(linha_id)
+    except Exception:  # noqa: BLE001 — sem os genéricos, nada a trocar
+        return False
+
+
+def _conferir_numeros_do_produto(vals: dict, m: dict) -> None:
+    """Estoque mínimo e máximo não são negativos e os descontos ficam entre 0 e 100%.
+    (O tamanho do GTIN não é conferido aqui: cadastros e testes antigos usam códigos internos curtos.)"""
+    for campo, rotulo in (("estoque_minimo", "O estoque mínimo"), ("estoque_maximo", "O estoque máximo")):
+        v = vals.get(campo)
+        if v is not None and Decimal(str(v)) < 0:
+            raise ValueError(f"{rotulo} não pode ser negativo.")
+    for campo, rotulo in (("desconto_maximo_percentual", "O desconto máximo"),
+                          ("desconto_avista_percentual", "O desconto à vista")):
+        v = vals.get(campo)
+        if v is not None and not (0 <= Decimal(str(v)) <= 100):
+            raise ValueError(f"{rotulo} fica entre 0 e 100%.")
+
+
+def _conferir_gtin(vals: dict, cur: dict, m: dict) -> None:
+    """Código de barras (GTIN) com 8, 12, 13 ou 14 números e o dígito verificador certo. Vazio vale. Só confere o que foi
+    digitado agora e mudou (cadastro antigo não trava) e não confere o produto marcado como "Não valida GTIN"."""
+    from mooduo.addons.mooduo_core.documentos import gtin_valido, so_digitos
+
+    if "gtin" not in vals:
+        return
+    bruto = vals["gtin"].strip() if isinstance(vals["gtin"], str) else vals["gtin"]
+    if m.get("nao_valida_gtin"):
+        vals["gtin"] = bruto or None
+        return
+    vals["gtin"] = so_digitos(bruto) or None
+    novo = vals["gtin"]
+    if not novo or novo == (so_digitos(cur.get("gtin")) or None):
+        return
+    if not gtin_valido(novo):
+        raise ValueError("Código de barras inválido: use 8, 12, 13 ou 14 números com o dígito de controle certo "
+                         "(EAN/GTIN). Se o produto não tem código de barras oficial, deixe em branco ou marque "
+                         "\"Não valida GTIN\".")
+
+
 def produto_vals_hook(model, vals: dict, rec) -> dict:
     """Regras do Cadastro de Produto aplicadas antes de gravar (criação e alteração).
 
@@ -931,6 +998,8 @@ def produto_vals_hook(model, vals: dict, rec) -> dict:
             vals[k] = f.convert(vals[k].replace(",", ".")) if vals[k].strip() else None
     m = {**cur, **vals}
     now = clock.now()
+    _conferir_numeros_do_produto(vals, m)
+    _conferir_gtin(vals, cur, m)
 
     if not rec:
         aplicar_genericos(env, vals)
@@ -995,8 +1064,8 @@ def produto_vals_hook(model, vals: dict, rec) -> dict:
         sub = env["catalogo.sublinha"].browse([m["sublinha_id"]])
         if not sub:
             raise ValueError("Sublinha: escolha uma opção da lista.")
-        if not m.get("linha_id"):
-            vals["linha_id"] = sub.linha_id
+        if not m.get("linha_id") or (sub.linha_id != m["linha_id"] and _eh_linha_generica(env, m["linha_id"])):
+            vals["linha_id"] = sub.linha_id          # linha vazia ou a genérica (padrão do cadastro): vem da sublinha
         elif sub.linha_id != m["linha_id"]:
             raise ValueError("A sublinha escolhida não pertence à linha do produto. Troque a linha ou a sublinha.")
 

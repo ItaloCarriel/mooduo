@@ -10,7 +10,16 @@ sections:
           - key: frete.ciot_chave_gerador
             label: Chave de API do gerador de CIOT
             help: Chave do serviço de geração do identificador do CIOT da ANTT (a mesma do GeradorCIOT oficial). Sem ela o botão Gerar CIOT não funciona.
-            type: str
+            type: secret
             scope: company
             default: ""
             max_length: 80
+      - key: justificativa
+        label: Cancelamento e estorno
+        settings:
+          - key: frete.exigir_justificativa
+            label: Exigir justificativa ao cancelar e ao estornar
+            help: O frete já pede justificativa no CT-e e na viagem. Com isto ligado, o texto também fica obrigatório nas outras ações de cancelar e estornar e entra no histórico.
+            type: bool
+            scope: company
+            default: false

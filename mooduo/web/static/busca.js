@@ -141,7 +141,7 @@
 
   // ---------------------------------------------------------------- agrupamento personalizado
   $$("[data-grupo-sel]").forEach(function (sel) {
-    sel.addEventListener("change", function () { if (sel.value) window.location.href = sel.value; });
+    sel.addEventListener("change", function () { if (sel.value) (window.mooduoIr || function (u) { window.location.href = u; })(sel.value); });
   });
 
   // ---------------------------------------------------------------- favoritos
@@ -159,7 +159,7 @@
         .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
         .then(function (res) {
           if (!res.ok || !res.d.ok) { erro.textContent = (res.d && res.d.mensagem) || "Não foi possível salvar."; erro.hidden = false; return; }
-          window.location.reload();
+          (window.mooduoRecarregar || function () { window.location.reload(); })();
         });
     }
     $("[data-fav-salvar]", box).addEventListener("click", salvar);
@@ -169,7 +169,7 @@
         ev.preventDefault(); ev.stopPropagation();
         if (!window.confirm("Excluir esta busca favorita?")) return;
         fetch("/busca/favoritos/" + b.dataset.favDel + "/excluir", { method: "POST", credentials: "same-origin" })
-          .then(function () { window.location.reload(); });
+          .then(function () { (window.mooduoRecarregar || function () { window.location.reload(); })(); });
       });
     });
   });

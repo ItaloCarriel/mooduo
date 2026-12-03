@@ -12,11 +12,11 @@
             <field name="foto" widget="image"/>
           </div>
           <group name="pet_cabecalho">
-            <group name="pet_cab_a">
+            <group name="pet_cab_a" string="Tutor">
               <field name="cliente_id" string="Tutor"/>
               <field name="tipo_id" string="Tipo"/>
             </group>
-            <group name="pet_cab_b">
+            <group name="pet_cab_b" string="Identificação">
               <field name="identificador" class="mono" string="Microchip / identificação"/>
               <field name="ativo"/>
             </group>
@@ -56,13 +56,24 @@
                 </list>
               </field>
             </page>
+            <page name="pet_termos" string="Termos e documentos" invisible="tipo_codigo != 'pet' or not id">
+              <p>Termos do pet e dos atendimentos dele. Clique numa linha para enviar ao tutor por WhatsApp ou e-mail. Para emitir um novo, use o botão <b>Emitir termo</b> no topo da ficha.</p>
+              <field name="documento_ids" readonly="1" row_href="/petshop/documentos" nolabel="1">
+                <list>
+                  <field name="nome"/>
+                  <field name="estado" widget="badge"/>
+                  <field name="criado_em"/>
+                  <field name="assinado_em"/>
+                </list>
+              </field>
+            </page>
             <page name="pet_historico" string="Histórico">
               <group name="pet_hist" string="Linha do tempo: atendimentos, banhos e termos" class="o-span">
                 <field name="historico" widget="timeline" readonly="1" nolabel="1"/>
               </group>
             </page>
-            <page name="pet_obs" string="Observação">
-              <group name="pet_obs_main">
+            <page name="pet_obs" string="Outras informações">
+              <group name="pet_obs_main" string="Observação">
                 <field name="observacao" nolabel="1"/>
               </group>
             </page>
@@ -78,12 +89,12 @@
     <data>
       <!-- Ordem lógica da consulta: cliente e pet, entrada, defeito (a queixa do tutor), depois o exame e o diagnóstico -->
       <xpath expr="//group[@name='cliente']" position="after">
-        <group name="pet_obs" string="Pet" class="o-span">
+        <group name="pet_obs" string="Pet" class="o-span" invisible="ramo in ('oficina', 'assistencia', 'salao', 'barbearia')">
           <field name="observacoes_pet" readonly="1"/>
         </group>
       </xpath>
       <xpath expr="//group[@name='defeito']" position="after">
-        <group name="pet_consulta" string="Consulta" class="o-span" invisible="tipo_codigo != 'consulta'">
+        <group name="pet_consulta" string="Consulta" class="o-span" invisible="ramo in ('oficina', 'assistencia', 'salao', 'barbearia') or tipo_codigo != 'consulta'">
           <group name="pet_consulta_a" string="Exame clínico">
             <field name="exame_clinico"/>
             <field name="peso_consulta"/>
@@ -95,6 +106,19 @@
             <field name="retorno_em"/>
           </group>
         </group>
+      </xpath>
+      <xpath expr="//notebook" position="inside">
+        <page name="termos" string="Termos e documentos" invisible="not id or (tipo_codigo != 'petshop' and tipo_codigo != 'consulta' and ramo != 'petshop')">
+          <p>Termos deste atendimento. Clique numa linha para enviar ao tutor por WhatsApp ou e-mail. Para emitir um novo, use o botão <b>Emitir termo</b> no topo da ficha.</p>
+          <field name="documento_ids" readonly="1" row_href="/petshop/documentos" nolabel="1">
+            <list>
+                  <field name="nome"/>
+                  <field name="estado" widget="badge"/>
+                  <field name="criado_em"/>
+                  <field name="assinado_em"/>
+                </list>
+          </field>
+        </page>
       </xpath>
     </data>
   </view>
@@ -116,11 +140,12 @@
   </view>
 
 
-  <!-- Produto: marca se é medicamento ou vacina (vacina aplicada na OS do pet vai para a ficha de vacinas). -->
+  <!-- Produto: marca se é medicamento ou vacina (vacina aplicada na OS do pet vai para a ficha de vacinas).
+       Fica no bloco Tipo da aba Venda e PDV: o bloco Venda do topo já tem os 5 campos do limite. -->
   <view id="mooduo_petshop.produto_form_farmaco" model="core.produto" type="form" priority="40" inherit="mooduo_catalogo.produto_form"
         name="Produto: tipo na clínica">
     <data>
-      <xpath expr="//group[@name='venda']" position="inside">
+      <xpath expr="//group[@name='op_tipo_a']" position="inside">
         <field name="farmaco"/>
       </xpath>
     </data>
@@ -137,17 +162,17 @@
         <attribute name="invisible">ramo == 'petshop' or tipo_codigo == 'petshop' or tipo_codigo == 'consulta'</attribute>
       </field>
       <page name="veiculo" position="attributes">
-        <attribute name="invisible">ramo in ('assistencia', 'petshop') or tipo_codigo == 'petshop' or tipo_codigo == 'consulta'</attribute>
+        <attribute name="invisible">ramo == 'petshop' or tipo_codigo == 'petshop' or tipo_codigo == 'consulta'</attribute>
       </page>
       <page name="equipamento" position="attributes">
-        <attribute name="invisible">ramo in ('oficina', 'petshop') or tipo_codigo == 'petshop' or tipo_codigo == 'consulta'</attribute>
-      </page>
-      <page name="selo" position="attributes">
         <attribute name="invisible">ramo == 'petshop' or tipo_codigo == 'petshop' or tipo_codigo == 'consulta'</attribute>
       </page>
-      <page name="nota" position="attributes">
+      <group name="selo" position="attributes">
         <attribute name="invisible">ramo == 'petshop' or tipo_codigo == 'petshop' or tipo_codigo == 'consulta'</attribute>
-      </page>
+      </group>
+      <group name="nota" position="attributes">
+        <attribute name="invisible">ramo == 'petshop' or tipo_codigo == 'petshop' or tipo_codigo == 'consulta'</attribute>
+      </group>
       <!-- abas de oficina: selo e Inmetro, checklist do veículo, recebimento e execução mecânica -->
       <page name="checklist" position="attributes">
         <attribute name="invisible">tipo_codigo == 'petshop' or tipo_codigo == 'consulta'</attribute>

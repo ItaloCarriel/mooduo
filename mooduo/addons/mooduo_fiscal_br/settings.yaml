@@ -24,6 +24,21 @@ sections:
             default: 1
             min: 1
             max: 999
+          - key: fiscal.nfce_id_csc
+            label: Identificador do CSC
+            help: Número do token (idCSC) cadastrado na SEFAZ junto com o CSC. Em homologação use o de teste.
+            type: int
+            scope: company
+            default: 1
+            min: 1
+            max: 999999
+          - key: fiscal.nfce_csc
+            label: CSC da NFC-e
+            help: Código de Segurança do Contribuinte. Sem isto a SEFAZ recusa o cupom. Homologação usa o CSC de teste do credenciamento.
+            type: secret
+            scope: company
+            max_length: 36
+            placeholder: informado no credenciamento NFC-e
       - key: nfse
         label: NFS-e Nacional
         settings:
@@ -48,3 +63,12 @@ sections:
             type: str
             scope: company
             max_length: 8
+      - key: justificativa
+        label: Cancelamento e estorno
+        settings:
+          - key: fiscal.exigir_justificativa
+            label: Exigir justificativa ao cancelar e ao estornar
+            help: Com isto ligado, cancelar ou estornar no fiscal pede um texto. Ele fica no histórico do registro.
+            type: bool
+            scope: company
+            default: false

@@ -67,6 +67,32 @@ def destino(documento: str, uf: str, servico: str, ambiente: int, *, autorizador
     return Destino(url=url, autorizador=autorizador, verificado=verificado)
 
 
+@dataclass(frozen=True)
+class UrlsQrcode:
+    qr: str
+    consulta: str
+    autorizador: str
+
+
+def urls_qrcode(documento: str, uf: str, ambiente: int) -> UrlsQrcode:
+    """URL do QR Code e da consulta por chave da NFC-e, por autorizador da UF (MOC / portal da SEFAZ)."""
+    if ambiente not in (PRODUCAO, HOMOLOGACAO):
+        raise ErroConfiguracao(f"ambiente inválido: {ambiente!r} (1 = produção, 2 = homologação)")
+    autorizador, uf_ok = autorizador_da_uf(documento, uf)
+    bloco = ((tabela().get("autorizadores") or {}).get(autorizador) or {}).get(documento) or {}
+    # a SEFAZ confere o endereço do QR Code com o que a UF cadastrou (rejeição 395): o da UF vale mais que o do autorizador
+    da_uf = (((tabela().get("qrcode_uf") or {}).get(documento) or {}).get((uf or "").upper()) or {})
+    qr = (da_uf.get("qrcode") or {}).get(ambiente) or (bloco.get("qrcode") or {}).get(ambiente)
+    consulta = (da_uf.get("consulta_chave") or {}).get(ambiente) or (bloco.get("consulta_chave") or {}).get(ambiente)
+    if not qr or not consulta:
+        raise ErroConfiguracao(f"{documento}: o autorizador {autorizador} não tem URL de QR Code/consulta "
+                               f"para o ambiente {ambiente}. Preencha qrcode e consulta_chave em autorizadores.yaml.")
+    verificado = bool(bloco.get("verificado")) and uf_ok
+    if ambiente == PRODUCAO and not verificado:
+        raise ErroConfiguracao(f"{documento}/{autorizador}: URL do QR Code ainda não conferida; produção bloqueada.")
+    return UrlsQrcode(qr=qr, consulta=consulta, autorizador=autorizador)
+
+
 def contingencias(documento: str) -> list[str]:
     return list((tabela().get("contingencia") or {}).get(documento, []))
 

@@ -1,7 +1,8 @@
 {% extends "base.html" %}
+{% import "_vazio.html" as vz %}
 {% block title %}QR das mesas{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="/static/restaurante.css?v=28">
+<link rel="stylesheet" href="/static/restaurante.css?v=38">
 <div class="o-control-panel">
   <div class="o-cp-left">
     {{ ui.breadcrumbs([('Mesas', '/restaurante/mesas'), ('QR das mesas', None)]) }}
@@ -19,7 +20,7 @@
       <small class="o-muted qr-url">{{ m.url }}</small>
     </figure>
     {% else %}
-    <p class="o-muted">Nenhuma mesa para imprimir.</p>
+    {{ vz.vazio('Nenhuma mesa para imprimir.', 'Cadastre as mesas no mapa do salão.', app='restaurante') }}
     {% endfor %}
   </div>
 </div>

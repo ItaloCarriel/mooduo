@@ -1,0 +1,166 @@
+/* Painel do salão e da barbearia. Classes próprias (pr-*). Só usa os tokens do design (mooduo_design/tokens): cores,
+   sombras, raios e movimento. Sem sublinhado nos links; o movimento respeita prefers-reduced-motion (os tokens zeram). */
+
+.pr-pagina { display: flex; flex-direction: column; gap: 20px; box-sizing: border-box;
+             padding: 24px clamp(16px, 2.4vw, 32px) 40px; width: 100%; }
+.pr-periodo { display: flex; gap: 8px; }
+.pr-pagina a { text-decoration: none; }
+
+/* ---------------------------------------------------------------- cards de números */
+.pr-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.pr-card {
+  --pr-cor: var(--mooduo-primary);
+  --pr-cor-suave: var(--mooduo-primary-soft);
+  position: relative; display: flex; flex-direction: column; gap: 2px; padding: 10px 14px 10px 16px;
+  border: var(--mooduo-border-width) solid var(--mooduo-border); border-left: 4px solid var(--pr-cor);
+  border-radius: var(--mooduo-radius-lg); background: var(--mooduo-surface); color: inherit;
+  box-shadow: var(--mooduo-shadow-sm);
+  transition: transform var(--mooduo-motion-base) var(--mooduo-ease), box-shadow var(--mooduo-motion-base) var(--mooduo-ease),
+              border-color var(--mooduo-motion-fast) var(--mooduo-ease);
+  animation: pr-entrar var(--mooduo-motion-base) var(--mooduo-ease) both;
+}
+.pr-card:nth-child(2) { animation-delay: 40ms; }
+.pr-card:nth-child(3) { animation-delay: 80ms; }
+.pr-card:nth-child(4) { animation-delay: 120ms; }
+.pr-card:hover, .pr-card:focus-visible { transform: translateY(-2px); box-shadow: var(--mooduo-shadow-md); border-color: var(--pr-cor); }
+.pr-card:focus-visible { outline: none; box-shadow: var(--mooduo-focus-ring), var(--mooduo-shadow-md); }
+.pr-card:active { transform: translateY(0); box-shadow: var(--mooduo-shadow-sm); }
+.pr-card > span { color: var(--mooduo-text-muted); font-size: 13px; font-weight: 500; }
+.pr-card > b { font-size: 1.35rem; line-height: 1.15; font-variant-numeric: tabular-nums; color: var(--mooduo-text); }
+.pr-card > small { color: var(--mooduo-text-muted); font-size: 12.5px; }
+.pr-card .pr-seta { position: absolute; top: 14px; right: 14px; color: var(--mooduo-text-muted); opacity: 0;
+                    transform: translateX(-4px); transition: opacity var(--mooduo-motion-base) var(--mooduo-ease), transform var(--mooduo-motion-base) var(--mooduo-ease); }
+.pr-card:hover .pr-seta, .pr-card:focus-visible .pr-seta { opacity: 1; transform: translateX(0); }
+
+/* tons semânticos (verde = bom, âmbar = atenção, vermelho = exige ação, azul = informação) */
+.pr-card.pr-info  { --pr-cor: var(--mooduo-secondary); --pr-cor-suave: var(--mooduo-secondary-soft); }
+.pr-card.pr-bom   { --pr-cor: var(--mooduo-success);   --pr-cor-suave: var(--mooduo-success-soft); }
+.pr-card.pr-bom > b { color: var(--mooduo-success); }
+.pr-card.pr-alerta { --pr-cor: var(--mooduo-warning); --pr-cor-suave: var(--mooduo-warning-soft); }
+.pr-card.pr-alerta > b { color: var(--mooduo-warning); }
+.pr-card.pr-critico { --pr-cor: var(--mooduo-danger); --pr-cor-suave: var(--mooduo-danger-soft); }
+.pr-card.pr-critico > b { color: var(--mooduo-danger); }
+.pr-card.pr-destaque {                                     /* o número principal da linha */
+  background: linear-gradient(135deg, var(--mooduo-primary-soft), var(--mooduo-surface) 70%);
+  box-shadow: var(--mooduo-shadow-md);
+}
+.pr-card.pr-destaque > b { font-size: 1.6rem; color: var(--mooduo-primary); }
+
+/* ---------------------------------------------------------------- grade de blocos */
+.pr-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 20px; align-items: start; }
+.pr-grade > .pr-bloco { height: clamp(440px, 62vh, 640px); overflow-y: auto; scrollbar-width: thin; }
+.pr-bloco {
+  border: var(--mooduo-border-width) solid var(--mooduo-border); border-radius: var(--mooduo-radius-lg);
+  background: var(--mooduo-surface); padding: 16px 18px; min-width: 0; box-shadow: var(--mooduo-shadow-sm);
+  animation: pr-entrar var(--mooduo-motion-base) var(--mooduo-ease) both;
+}
+.pr-bloco h3 { margin: 0 0 12px; font-size: 1.02rem; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.pr-bloco h3 a { font-size: 13px; font-weight: 500; color: var(--mooduo-primary); padding: 2px 8px; border-radius: var(--mooduo-radius-pill);
+                 transition: background var(--mooduo-motion-fast) var(--mooduo-ease); }
+.pr-bloco h3 a:hover { background: var(--mooduo-primary-soft); }
+
+/* barras horizontais (serviços, comissão) */
+.pr-barra { display: grid; grid-template-columns: minmax(90px, 36%) 1fr auto; gap: 10px; align-items: center; margin: 9px 0;
+            color: inherit; border-radius: var(--mooduo-radius-sm); padding: 2px 4px; margin-left: -4px; margin-right: -4px;
+            transition: background var(--mooduo-motion-fast) var(--mooduo-ease); }
+.pr-barra:hover { background: var(--mooduo-primary-tint); }
+.pr-barra span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-barra i { display: block; height: 12px; border-radius: var(--mooduo-radius-pill); min-width: 4px;
+              background: linear-gradient(90deg, var(--mooduo-primary), var(--mooduo-primary-hover));
+              transform-origin: left; animation: pr-crescer var(--mooduo-motion-base) var(--mooduo-ease) both; }
+.pr-barra b { font-variant-numeric: tabular-nums; font-size: 14px; white-space: nowrap; }
+
+/* colunas do faturamento dos 7 dias */
+.pr-colunas { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; align-items: end; height: clamp(240px, 42vh, 380px); }
+.pr-col { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; height: 100%;
+          color: inherit; min-width: 0; border-radius: var(--mooduo-radius-sm); padding: 4px 0;
+          transition: background var(--mooduo-motion-fast) var(--mooduo-ease); }
+.pr-col:hover { background: var(--mooduo-primary-tint); }
+.pr-col i { display: block; width: 100%; max-width: 38px; border-radius: var(--mooduo-radius-sm) var(--mooduo-radius-sm) 3px 3px;
+            background: linear-gradient(180deg, var(--mooduo-primary-hover), var(--mooduo-primary)); min-height: 3px;
+            transform-origin: bottom; animation: pr-subir var(--mooduo-motion-base) var(--mooduo-ease) both;
+            transition: filter var(--mooduo-motion-fast) var(--mooduo-ease); }
+.pr-col:hover i { filter: brightness(1.08) saturate(1.1); }
+.pr-col b { font-size: 10.5px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--mooduo-text);
+            overflow: visible; min-height: 14px; }
+.pr-col span { font-size: 12px; color: var(--mooduo-text-muted); }
+.pr-col.pr-hoje span { font-weight: 700; color: var(--mooduo-primary); }
+
+/* agenda do dia: uma linha por profissional */
+.pr-prof { margin: 0 0 8px; border-bottom: 1px solid var(--mooduo-border); padding-bottom: 6px; }
+.pr-prof > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 6px 4px;
+  border-radius: var(--mooduo-radius-sm); font-weight: 600; font-size: .92rem; transition: background var(--mooduo-motion-fast) var(--mooduo-ease); }
+.pr-prof > summary::-webkit-details-marker { display: none; }
+.pr-prof > summary::before { content: "›"; display: inline-block; width: 14px; color: var(--mooduo-text-muted);
+  transition: transform var(--mooduo-motion-base) var(--mooduo-ease); }
+.pr-prof[open] > summary::before { transform: rotate(90deg); }
+.pr-prof > summary:hover { background: var(--mooduo-primary-tint); }
+.pr-prof-nome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-prof-qtd { font-weight: 600; font-size: 11px; color: var(--mooduo-primary); background: var(--mooduo-primary-soft);
+  border-radius: var(--mooduo-radius-pill); padding: 1px 8px; white-space: nowrap; }
+.pr-prof > .pr-agenda { margin-top: 4px; }
+.pr-prof h4 { margin: 0 0 4px; font-size: .9rem; display: flex; align-items: center; gap: 6px; }
+.pr-prof h4 small { font-size: 11px; font-weight: 600; color: var(--mooduo-primary); background: var(--mooduo-primary-soft);
+                    border-radius: var(--mooduo-radius-pill); padding: 0 7px; }
+.pr-agenda { list-style: none; margin: 0; padding: 0; border-left: 3px solid var(--mooduo-border); }
+.pr-agenda li { padding-left: 8px; }
+.pr-agenda li.pr-e-chegou { border-left: 3px solid var(--mooduo-warning); margin-left: -3px; }
+.pr-agenda li.pr-e-faltou { border-left: 3px solid var(--mooduo-danger); margin-left: -3px; background: var(--mooduo-danger-soft); }
+.pr-agenda li.pr-e-concluido { opacity: .7; }
+.pr-agenda a { display: grid; grid-template-columns: 44px 1fr; column-gap: 8px; align-items: baseline; padding: 4px 6px;
+               color: inherit; border-radius: var(--mooduo-radius-sm); transition: background var(--mooduo-motion-fast) var(--mooduo-ease); }
+.pr-agenda a:hover { background: var(--mooduo-primary-tint); }
+.pr-agenda time { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 13px; color: var(--mooduo-primary); }
+.pr-agenda span { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-agenda small { grid-column: 2; font-size: 12px; color: var(--mooduo-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.pr-chip { display: flex; flex-direction: column; padding: 7px 11px; border-radius: var(--mooduo-radius-md);
+           border: var(--mooduo-border-width) solid var(--mooduo-border); border-left: 4px solid var(--mooduo-secondary);
+           background: var(--mooduo-surface); color: inherit; font-size: 13px; line-height: 1.25; box-shadow: var(--mooduo-shadow-sm);
+           transition: transform var(--mooduo-motion-fast) var(--mooduo-ease), box-shadow var(--mooduo-motion-fast) var(--mooduo-ease); }
+.pr-chip:hover { transform: translateY(-1px); box-shadow: var(--mooduo-shadow-md); }
+.pr-chip b { font-variant-numeric: tabular-nums; }
+.pr-chip small { color: var(--mooduo-text-muted); }
+.pr-chip.pr-e-chegou { border-left-color: var(--mooduo-warning); background: var(--mooduo-warning-soft); }
+.pr-chip.pr-e-concluido { border-left-color: var(--mooduo-success); opacity: .8; }
+.pr-chip.pr-e-faltou { border-left-color: var(--mooduo-danger); background: var(--mooduo-danger-soft); }
+
+/* lista de próximos clientes */
+.pr-lista { list-style: none; margin: 0; padding: 0; }
+.pr-lista li { border-bottom: var(--mooduo-border-width) solid var(--mooduo-border); }
+.pr-lista li:last-child { border-bottom: 0; }
+.pr-lista a { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; padding: 9px 8px; margin: 0 -8px;
+              color: inherit; border-radius: var(--mooduo-radius-sm); transition: background var(--mooduo-motion-fast) var(--mooduo-ease); }
+.pr-lista a:hover { background: var(--mooduo-primary-tint); }
+.pr-lista time { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--mooduo-primary); white-space: nowrap; }
+.pr-lista small { color: var(--mooduo-text-muted); }
+.pr-vazio { color: var(--mooduo-text-muted); margin: 6px 0; }
+
+/* estados vazios: quem atende entende o que fazer em seguida */
+.pr-vazio-bloco { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 18px 8px; text-align: center; }
+.pr-vazio-bloco svg { width: 56px; height: 56px; }
+.pr-vazio-bloco b { font-size: .98rem; }
+.pr-vazio-bloco p { margin: 0; color: var(--mooduo-text-muted); font-size: 13px; max-width: 30ch; }
+
+/* ---------------------------------------------------------------- movimento */
+@keyframes pr-entrar { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes pr-crescer { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes pr-subir { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .pr-card, .pr-bloco, .pr-barra i, .pr-col i, .pr-card .pr-seta { animation: none; transition: none; }
+  .pr-card:hover, .pr-card:focus-visible { transform: none; }
+}
+
+@media (max-width: 640px) {
+  .pr-cards { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .pr-card { padding: 12px 14px 12px 16px; }
+  .pr-card > b { font-size: 1.4rem; }
+  .pr-card.pr-destaque { grid-column: 1 / -1; }
+  .pr-grade { grid-template-columns: 1fr; }
+  .pr-colunas { height: 220px; gap: 4px; }
+}
+
+/* Ao sair do painel (clique em um card ou em um horário), a tela antiga não fica esmaecida por cima da nova:
+   a transição de página do sistema (spa.js) só afeta quem sai daqui. Vale só enquanto o painel está aberto. */
+::view-transition-old(root) { display: none; }
+::view-transition-new(root) { animation: none; }

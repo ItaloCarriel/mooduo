@@ -125,8 +125,9 @@ def test_a_tela_do_caixa_importa_o_pdv_de_varejo():
         texto = arq.read_text(encoding="utf-8", errors="ignore")
         if any(f"addons.{nome}" in texto for nome in ("mooduo_pos_base", "mooduo_pos_retail")):
             donos.append(arq.name)
-    # a tela do caixa e as telas do cadastro de caixas/computadores (as únicas que conhecem o PDV)
-    assert sorted(donos) == ["pdv_caixas_web.py", "pdv_terminal.py", "pdv_web.py"]
+    # a tela do caixa, o controle de caixa, as telas do cadastro de caixas/computadores e o balcão do salão/barbearia
+    # (recebe a comanda no caixa aberto, SM-43) — as únicas que conhecem o PDV
+    assert sorted(donos) == ["balcao.py", "caixa_controle_web.py", "pdv_caixas_web.py", "pdv_terminal.py", "pdv_web.py"]
 
 
 # --------------------------------------------------------------------------- estado no banco e no menu
@@ -173,9 +174,9 @@ def test_varejo_declara_as_configuracoes_do_caixa():
     (sec,) = _secoes("mooduo_pos_retail")
     assert sec.key == "pdv" and sec.order == 50 and sec.module == "mooduo_pos_retail"
     defs = {d.key: d for g in sec.groups for d in g.settings}
-    assert set(defs) - {"pdv.emitir_nfce"} == {"pdv.venda_offline", "pdv.pedir_cpf", "pdv.bloquear_sem_estoque",
+    assert set(defs) - {"pdv.emitir_nfce"} == {"pdv.venda_offline", "pdv.pedir_cpf", "pdv.estoque_negativo",
                                                "pdv.limite_desconto", "pdv.exigir_justificativa", "pdv.controle_terminal"}
-    assert defs["pdv.bloquear_sem_estoque"].type == "bool" and defs["pdv.bloquear_sem_estoque"].default is False
+    assert defs["pdv.estoque_negativo"].type == "select" and defs["pdv.estoque_negativo"].default == "permitir"
     assert defs["pdv.limite_desconto"].type == "int" and defs["pdv.limite_desconto"].default == 10
     assert defs["pdv.venda_offline"].default is True and defs["pdv.pedir_cpf"].default is True
 
@@ -216,7 +217,7 @@ def test_chaves_do_pdv_nao_colidem_com_as_de_outros_modulos():
     registro = SM.load_registry(RAIZ)
     chaves = [d.key for s in registro for g in s.groups for d in g.settings]
     assert len(chaves) == len(set(chaves))
-    assert {"pdv.venda_offline", "pdv.pedir_cpf", "pdv.bloquear_sem_estoque", "pdv.limite_desconto",
+    assert {"pdv.venda_offline", "pdv.pedir_cpf", "pdv.estoque_negativo", "pdv.limite_desconto",
             "restaurante.taxa_servico", "restaurante.dividir_conta"} <= set(chaves)
 
 

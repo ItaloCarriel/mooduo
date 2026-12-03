@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from mooduo.addons.mooduo_service import servico as S
 from mooduo.orm import Filter
+from tests.qa_helpers import empresa_isolada  # noqa: F401  (fixture)
 
 
 def _cliente(env, nome="Dona do pet"):
@@ -463,6 +464,9 @@ def _usuario(env, login, empresa_id, senha="seg123456", admin=False):
         (login, login.title(), hash_password(senha), empresa_id, admin))
     uid = env.conn.execute("SELECT id FROM core_user WHERE login = %s", (login,)).fetchone()[0]
     env.conn.execute("INSERT INTO core_user_company (user_id, company_id) VALUES (%s, %s)", (uid, empresa_id))
+    from mooduo.addons.mooduo_settings import acesso_padrao as AP
+
+    AP.grupos_padrao_para_novo_usuario(env.conn, uid)     # como a tela: entra nos grupos padrão (Usuário de cada app)
     return uid
 
 
@@ -504,15 +508,17 @@ def test_papel_tecnico_exige_funcionario_e_menus_e_filtro_seguem_o_papel(make_en
         assert AC.papel_do_usuario(env.conn, uid, env.company_id)[0] == "atendente"                      # acesso inativo
 
 
-def test_api_do_tecnico_login_escopo_idempotencia_e_logout():
+def test_api_do_tecnico_login_escopo_idempotencia_e_logout(empresa_isolada):
     import base64
     import datetime as dt
 
     from mooduo import db
     from mooduo.web.app import app
 
-    with db.init_pool().connection() as conn:
-        cid = conn.execute("SELECT company_id FROM core_user WHERE login = 'admin'").fetchone()[0]
+    # empresa isolada (apagada no fim): na empresa do admin as OS confirmadas ficavam para os testes seguintes
+    # (o pet shop via "Técnico API…" e "Oficina" na lista e nos relatórios)
+    cid = empresa_isolada.id
+    db.init_pool()
     suf = dt.datetime.now().strftime("%H%M%S%f")
     login = f"api.tec.{suf}"
     with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
@@ -560,15 +566,15 @@ def test_api_do_tecnico_login_escopo_idempotencia_e_logout():
         assert c.get("/api/v1/servicos/minhas-os", headers=h).status_code == 401                       # token revogado
 
 
-def test_telas_respeitam_o_papel_do_tecnico():
+def test_telas_respeitam_o_papel_do_tecnico(empresa_isolada):
     import datetime as dt
 
     from mooduo import db
     from mooduo.seed import ADMIN_PASSWORD
     from mooduo.web.app import app
 
-    with db.init_pool().connection() as conn:
-        cid = conn.execute("SELECT company_id FROM core_user WHERE login = 'admin'").fetchone()[0]
+    cid = empresa_isolada.id                                   # empresa isolada: nada fica para os outros testes
+    db.init_pool()
     suf = dt.datetime.now().strftime("%H%M%S%f")
     login = f"web.tec.{suf}"
     with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:

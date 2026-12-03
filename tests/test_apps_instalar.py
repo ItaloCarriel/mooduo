@@ -1,5 +1,6 @@
 """Apps como no Odoo: módulo sob demanda só existe depois de instalado; instalar traz as dependências; desinstalar guarda os dados."""
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import pytest
 
 from mooduo import db
@@ -43,9 +44,11 @@ def test_base_do_sistema_nao_se_desinstala(conn):
         IN.a_desinstalar(conn, settings.addons_path, "mooduo_catalogo")
 
 
-def test_modulo_nao_instalavel_da_erro_claro(conn):
-    with pytest.raises(ValueError, match="ainda não pode"):
-        IN.a_instalar(conn, settings.addons_path, "mooduo_pos_retail")
+def test_pdv_de_varejo_instala_a_base_junto(conn, monkeypatch):
+    monkeypatch.setattr(IN, "import_models", lambda nomes: None)
+    with conn.transaction(force_rollback=True):
+        conn.execute("UPDATE mooduo_module_state SET state = 'uninstalled' WHERE name IN ('mooduo_pos_retail', 'mooduo_pos_base')")
+        assert IN.a_instalar(conn, settings.addons_path, "mooduo_pos_retail") == ["mooduo_pos_base", "mooduo_pos_retail"]
 
 
 def test_rotas_do_modulo_so_respondem_se_instalado():
@@ -54,7 +57,7 @@ def test_rotas_do_modulo_so_respondem_se_instalado():
     from mooduo.web import app as W
 
     with TestClient(W.app) as c:
-        c.post("/login", data={"login": "admin", "senha": "19980618"})
+        c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         assert c.get("/restaurante/painel").status_code == 200
         antes = set(W._modulos_ativos or set())
         try:
@@ -70,7 +73,7 @@ def test_tela_de_apps_mostra_instalar_e_desinstalar():
     from mooduo.web import app as W
 
     with TestClient(W.app) as c:
-        c.post("/login", data={"login": "admin", "senha": "19980618"})
+        c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         h = c.get("/modulos?q=restaurante").text
         assert "/modulos/mooduo_pos_restaurant/desinstalar" in h            # instalado e sob demanda: dá para desinstalar
         antes = set(W._modulos_ativos or set())

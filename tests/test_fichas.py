@@ -35,7 +35,10 @@ def test_ficha_do_cliente_tem_topo_estrategico_e_cada_campo_uma_vez(conn, tipo, 
     root = _form(conn, xml_id)
     assert V.validate_tree("core.parceiro", "form", root) == []
     dentro_de_grade = {id(c) for g in root.iter("list") for c in g.iter("field")}
-    nomes = [fe.get("name") for fe in root.iter("field") if id(fe) not in dentro_de_grade]
+    # groups="sem_comissao" é a cópia só leitura do mesmo campo para quem não grava comissão (renderer.GRUPO_SEM_COMISSAO):
+    # um dos dois aparece, nunca os dois
+    nomes = [fe.get("name") for fe in root.iter("field")
+             if id(fe) not in dentro_de_grade and fe.get("groups") != "sem_comissao"]
     assert len(nomes) == len(set(nomes)), sorted({n for n in nomes if nomes.count(n) > 1})
     for _item, nome, _f, pf, pj in CAMPOS:
         if (pf if tipo == "pf" else pj) and nome not in REMOVIDOS:
@@ -51,7 +54,7 @@ def test_ficha_do_cliente_tem_topo_estrategico_e_cada_campo_uma_vez(conn, tipo, 
     assert root.find(".//group[@name='papeis']").get("class") == "o-flags"
     for g in root.iter("group"):  # no máximo 5 campos por bloco
         if not any(c.tag == "group" for c in g):
-            assert len([c for c in g if c.tag == "field"]) <= 5, g.get("name")
+            assert len([c for c in g if c.tag == "field" and c.get("groups") != "sem_comissao"]) <= 5, g.get("name")
 
 
 def test_situacao_e_credito_disponivel(conn):
@@ -87,7 +90,7 @@ def test_imagem_do_produto_sobe_aparece_e_respeita_a_empresa(web):
     web.post("/login", data={"login": "bruno", "senha": "mooduo"})
     pid = web.get("/api/pdv/produtos/PF-FRANGO").json()["id"]
     page = web.get(f"/produtos/{pid}").text
-    assert 'class="o-button-box"' in page and "Em estoque" in page and "data-image-input" in page
+    assert 'class="o-button-box"' in page and "Quantidade disponível" in page and "data-image-input" in page
     assert 'enctype="multipart/form-data"' in page
     vals = dict(re.findall(r'<input id="f-(nome|sku)" name="\1" value="([^"]*)"', page))
     base = {"nome": vals.get("nome") or "Frango", "sku": "PF-FRANGO", "preco_base": "10,00"}
@@ -111,7 +114,7 @@ def test_imagem_do_produto_sobe_aparece_e_respeita_a_empresa(web):
 def test_listas_mostram_colunas_estrategicas(web):
     web.post("/login", data={"login": "ana", "senha": "mooduo"})
     prod = web.get("/produtos?view=list").text
-    for col in ("Categoria", "Estoque", "Margem", "Preço"):
+    for col in ("Categoria", "Disponível", "Margem", "Preço"):
         assert f">{col}<" in prod, col
     cli = web.get("/clientes?view=list").text
     for col in ("Código", "CPF/CNPJ", "Cidade", "Limite", "Em aberto"):

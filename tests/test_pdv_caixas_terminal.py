@@ -293,8 +293,13 @@ def test_caixa_antigo_sem_numero_ganha_numero_e_a_serie_que_a_empresa_ja_usava(m
         a, b = _caixa(env, "Caixa A"), _caixa(env, "Caixa B")
         env.conn.execute("UPDATE fin_caixa SET numero = NULL, serie_nfce = NULL WHERE id = ANY(%s)", ([a.id, b.id],))
         serie_da_empresa = FT.serie_padrao(env, "nfce")
+        # outros testes podem ter gravado caixas na empresa A: a numeração continua depois do maior número
+        maior, outros_com_serie = env.conn.execute(
+            "SELECT coalesce(max(numero), 0), count(serie_nfce) FROM fin_caixa WHERE company_id = %s AND NOT id = ANY(%s)",
+            (env.company_id, [a.id, b.id])).fetchone()
         assert T.garantir_numeracao(env) == 2
         a, b = env["fin.caixa"].browse([a.id]), env["fin.caixa"].browse([b.id])
-        assert {a.numero, b.numero} == {1, 2} and a.serie_nfce != b.serie_nfce
-        assert serie_da_empresa in (a.serie_nfce, b.serie_nfce)       # o mais antigo mantém a série em uso
+        assert {a.numero, b.numero} == {maior + 1, maior + 2} and a.serie_nfce != b.serie_nfce
+        if not outros_com_serie:
+            assert serie_da_empresa in (a.serie_nfce, b.serie_nfce)   # o mais antigo mantém a série em uso
         assert T.garantir_numeracao(env) == 0                          # só numera uma vez

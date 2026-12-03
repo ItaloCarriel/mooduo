@@ -191,10 +191,10 @@ def test_formulario_novo_ja_traz_generico(web, make_env):
     web.post("/login", data={"login": "ana", "senha": "mooduo"})
     page = web.get("/produtos/novo").text
     assert page.count("Genérico") >= 4
-    assert f'name="fabricante_id"' in page and fab in page
-    assert f'name="marca_id"' in page and marca in page
-    assert f'name="linha_id"' in page and lin in page
-    assert f'name="sublinha_id"' in page and sub in page
+    assert 'name="fabricante_id"' in page and fab in page
+    assert 'name="marca_id"' in page and marca in page
+    assert 'name="linha_id"' in page and lin in page
+    assert 'name="sublinha_id"' in page and sub in page
     r = web.post("/produtos", data={"nome": "Pela tela Genérico", "sku": "GEN-TELA"})
     assert "salvo" in r.text
     with make_env("A") as env:

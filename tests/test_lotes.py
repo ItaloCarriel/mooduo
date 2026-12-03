@@ -32,7 +32,7 @@ def test_produto_tem_o_campo_controla_lote(make_env):
 
 
 def test_entrada_de_produto_com_lote_exige_lote_e_validade(make_env):
-    hoje = clock.now().date()
+    hoje = clock.hoje()
     with make_env("A") as env:
         prod, pt = _produto(env), _ponto(env)
         with pytest.raises(ValueError, match="lote da entrada"):
@@ -44,7 +44,7 @@ def test_entrada_de_produto_com_lote_exige_lote_e_validade(make_env):
 
 
 def test_saida_sem_lote_usa_o_que_vence_primeiro(make_env):
-    hoje = clock.now().date()
+    hoje = clock.hoje()
     with make_env("A") as env:
         prod, pt = _produto(env), _ponto(env)
         _mov(env, prod, pt, "entrada", 10, lote="L-B", validade=hoje + timedelta(days=200))
@@ -65,7 +65,7 @@ def test_produto_sem_controle_de_lote_nao_exige_nada(make_env):
 
 
 def test_lote_que_vence_aparece_nos_avisos(make_env):
-    hoje = clock.now().date()
+    hoje = clock.hoje()
     with make_env("A") as env:
         prod, pt = _produto(env, "Vacina teste"), _ponto(env)
         _mov(env, prod, pt, "entrada", 4, lote="L-V", validade=hoje + timedelta(days=5))

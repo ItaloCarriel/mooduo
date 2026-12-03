@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% import "_vazio.html" as vz %}
+{% import "_dfe_parts.html" as dfe %}
+{% block title %}{{ (rotulo_doc.get(d.documento, d.documento) ~ ' ' ~ d.serie ~ '/' ~ d.numero) if d.numero else 'Documento fiscal' }}{% endblock %}
+{% block content %}
+{% set titulo = (rotulo_doc.get(d.documento, d.documento) ~ ' ' ~ (d.serie or '') ~ ' / ' ~ (d.numero or '')) if d.numero else d.chave %}
+{% set completa = dados and not dados.erro %}
+{% macro campo(rotulo, valor, cls='') -%}
+<div class="o-field"><span class="o-label">{{ rotulo }}</span><div class="o-field-widget"><span class="o-readonly {{ cls }}">{{ valor if valor not in (none, '') else '—' }}</span></div></div>
+{%- endmacro %}
+
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Fiscal', '/fiscal'), ('Documentos emitidos', '/fiscal?aba=documentos'), (titulo, None)]) }}</div>
+  <div class="o-cp-right">{% if nav %}{{ ui.record_pager(nav, '/fiscal') }}{% endif %}</div>
+</div>
+
+<div class="o-content o-form-view">
+  <div class="o-form-renderer o-form-wide">
+    <div class="o-form-statusbar">
+      <div class="o-statusbar-buttons">
+        {% if danfe_ok %}{% set rotulo_pdf = d.rotulo_pdf %}
+        <a class="o-btn o-btn-primary" href="/fiscal/{{ d.id }}/danfe" target="_blank" rel="noopener" data-spa="off">Imprimir {{ rotulo_pdf }}</a>
+        <a class="o-btn o-btn-secondary" href="/fiscal/{{ d.id }}/danfe?baixar=1" data-spa="off">Baixar {{ rotulo_pdf }} (PDF)</a>{% endif %}
+        {% if xml %}<a class="o-btn o-btn-secondary" href="/fiscal/{{ d.id }}/xml" data-spa="off">Baixar XML</a>{% endif %}
+        {% if d.origem_modelo == 'fin.movimento' and d.origem_id %}<a class="o-btn o-btn-secondary" href="/financeiro/movimentos/{{ d.origem_id }}">Abrir fatura</a>{% endif %}
+      </div>
+      {{ ui.statusbar(etapas, etapa) }}
+    </div>
+
+    <div class="o-form-sheet {{ 'o-has-ribbon' if situacao }}">
+      {% if situacao %}<div class="o-ribbon o-ribbon-{{ tom }}" aria-label="Situação">{{ situacao }}</div>{% endif %}
+      <div class="o-title o-title-big"><div>
+        <h1><span class="o-readonly">{{ titulo }}</span></h1>
+        <span class="o-title-partner">{{ (dados.destinatario.nome if completa and dados.destinatario else '') or '—' }}</span>
+      </div></div>
+
+      {% if d.situacao == 'rejeitada' %}
+      <div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }}<div><b>Rejeitada pela SEFAZ.</b> {{ d.cstat }} · {{ d.motivo }}. Corrija o cadastro apontado e emita de novo: o número {{ d.serie }} / {{ d.numero }} é o mesmo.</div></div>
+      {% elif d.ambiente == 2 %}
+      <div class="o-alert o-alert-info" role="status">{{ ui.icon('lock') }}<div>Emitida em <b>homologação</b>: sem valor fiscal.</div></div>
+      {% endif %}
+
+      <div class="o-inner-group">
+        <div class="o-group">
+          <div class="o-group-title">Identificação</div>
+          {{ campo('Documento', rotulo_doc.get(d.documento, d.documento)) }}
+          {{ campo('Série / número', (d.serie or '') ~ ' / ' ~ (d.numero or '')) }}
+          {{ campo('Situação', situacao) }}
+          {{ campo('cStat / motivo', ((d.cstat ~ ' · ') if d.cstat else '') ~ (d.motivo or '')) }}
+          {{ campo('Protocolo', d.protocolo, 'mono') }}
+        </div>
+        <div class="o-group">
+          <div class="o-group-title">Chave e rastreio</div>
+          {{ campo('Chave de acesso', d.chave, 'mono') }}
+          {{ campo('Ambiente', 'Homologação' if d.ambiente == 2 else 'Produção') }}
+          {{ campo('Leiaute (pacote XSD)', d.pacote_xsd) }}
+          {{ campo('Criado em', d.criado_em|dt if d.criado_em else '') }}
+          {{ campo('XML', (d.xml_kb ~ ' KB') if d.xml_kb else '') }}
+        </div>
+      </div>
+
+      <div class="o-notebook" data-tabs>
+        <div class="o-notebook-headers" role="tablist">
+          {% if completa %}
+          <button type="button" role="tab" data-tab="part" class="active">Participantes</button>
+          <button type="button" role="tab" data-tab="itens">Itens</button>
+          <button type="button" role="tab" data-tab="totais">Totais</button>
+          <button type="button" role="tab" data-tab="cobr">Cobrança e pagamento</button>
+          <button type="button" role="tab" data-tab="adic">Informações adicionais</button>
+          <button type="button" role="tab" data-tab="prot">Protocolo</button>
+          {% endif %}
+          {% if danfe_ok %}<button type="button" role="tab" data-tab="danfe" class="{{ '' if completa else 'active' }}">{{ d.rotulo_pdf }}</button>{% endif %}
+          <button type="button" role="tab" data-tab="tent" class="{{ '' if completa or danfe_ok else 'active' }}">Comunicação</button>
+          {% if xml %}<button type="button" role="tab" data-tab="xml">XML</button>{% endif %}
+        </div>
+        {% if completa %}
+        <div class="o-notebook-page" data-tab-page="part" role="tabpanel">{{ dfe.parte('dfe_participantes', pecas) }}</div>
+        <div class="o-notebook-page" data-tab-page="itens" role="tabpanel">{{ dfe.parte('dfe_itens', pecas) }}</div>
+        <div class="o-notebook-page" data-tab-page="totais" role="tabpanel">{{ dfe.parte('dfe_totais', pecas) }}</div>
+        <div class="o-notebook-page" data-tab-page="cobr" role="tabpanel">{{ dfe.parte('dfe_cobranca', pecas) }}</div>
+        <div class="o-notebook-page" data-tab-page="adic" role="tabpanel">{{ dfe.parte('dfe_adicional', pecas) }}</div>
+        <div class="o-notebook-page" data-tab-page="prot" role="tabpanel">{{ dfe.parte('dfe_protocolo', pecas) }}</div>
+        {% endif %}
+        {% if danfe_ok %}
+        <div class="o-notebook-page" data-tab-page="danfe" role="tabpanel">
+          <iframe src="/fiscal/{{ d.id }}/danfe" title="{{ d.rotulo_pdf }}" style="width:100%;height:80vh;border:1px solid var(--mooduo-border);border-radius:6px"></iframe>
+        </div>
+        {% endif %}
+        <div class="o-notebook-page" data-tab-page="tent" role="tabpanel">
+          {% if tentativas or eventos %}
+          <table class="o-list">
+            <thead><tr><th>Quando</th><th>Etapa / evento</th><th>cStat / motivo</th><th>Chamadas HTTP</th></tr></thead>
+            <tbody>
+              {% for t in tentativas %}<tr><td class="o-muted">{{ t.momento|dt }}</td><td>{{ t.etapa }}</td><td>{% if t.cstat %}{{ t.cstat }} · {% endif %}{{ t.motivo or '' }}</td><td>{{ t.http or '' }}</td></tr>{% endfor %}
+              {% for e in eventos %}<tr><td class="o-muted">{{ e.momento|dt }}</td><td>Evento {{ e.tp_evento }} (seq. {{ e.n_seq }})</td><td>{% if e.cstat %}{{ e.cstat }} · {% endif %}{{ e.motivo or '' }}</td><td></td></tr>{% endfor %}
+            </tbody>
+          </table>
+          {% else %}{{ vz.vazio('Nenhuma comunicação registrada.', compacto=True) }}{% endif %}
+        </div>
+        {% if xml %}
+        <div class="o-notebook-page" data-tab-page="xml" role="tabpanel">
+          <pre class="mono small" style="white-space:pre-wrap;word-break:break-all;max-height:70vh;overflow:auto;border:1px solid var(--mooduo-border);border-radius:6px;padding:12px">{{ xml }}</pre>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <aside class="o-chatter" aria-label="Histórico">
+    <div class="o-chatter-head">{{ ui.icon('history') }}<h2>Histórico</h2></div>
+    {% if log %}
+    <ol class="o-thread">
+      {% for m in log %}
+      <li class="o-message">
+        <span class="o-msg-avatar o-msg-{{ m.action }}" aria-hidden="true"><svg viewBox="0 0 56 24"><rect x="2" y="3" width="18" height="18" rx="3" fill="currentColor"/><rect x="33" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2"/></svg></span>
+        <div class="o-msg-body">
+          <div class="o-msg-head"><b>{{ m.title }}</b><time>{{ m.when|dt }}</time></div>
+          {% if m.texto %}<p class="o-msg-text">{{ m.texto }}</p>{% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ol>
+    {% else %}<p class="o-chatter-empty">O histórico do documento aparece aqui.</p>{% endif %}
+  </aside>
+</div>
+{% endblock %}

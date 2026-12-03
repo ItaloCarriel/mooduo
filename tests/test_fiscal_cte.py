@@ -39,7 +39,7 @@ def end(cmun="1100205", mun="PORTO VELHO", uf="RO"):
 def cte(**kw) -> B.CTe:
     emit = B.EmitenteCTe("12345678000195", "TRANSPORTADORA TESTE LTDA", end(), "00000000000000", crt=3)
     rem = B.Parte("11222333000181", "REMETENTE LTDA", end(), ie="123456")
-    dest = B.Parte("98765432000110", "DESTINATARIO LTDA", end("1200401", "RIO BRANCO", "AC"), ie="654321")
+    dest = B.Parte("98765432000198", "DESTINATARIO LTDA", end("1200401", "RIO BRANCO", "AC"), ie="654321")
     args = dict(emitente=emit, numero=1, cfop="6353", natureza="PRESTACAO DE SERVICO DE TRANSPORTE", remetente=rem,
                 destinatario=dest, valor_prestacao=D("1000"), carga_valor=D("1500.50"), carga_peso=D("820.5"),
                 produto="CARGA GERAL", chaves_nfe=[CH_NFE], mun_ini=("1100205", "PORTO VELHO", "RO"),
@@ -69,8 +69,8 @@ def test_chave_e_xml_do_ct_e_passam_no_xsd_oficial(assinador):
     dict(icms={"cst": "40"}),
     dict(icms={"simples": True}, emitente=B.EmitenteCTe("12345678000195", "TRANSPORTADORA SN", end(), "00000000000000", crt=1)),
     dict(tomador=3, ind_ie_toma=1),
-    dict(tomador=1, expedidor=B.Parte("55666777000199", "EXPEDIDOR", end(), ie="1")),
-    dict(tomador=4, tomador_outro=B.Parte("55666777000199", "TOMADOR TERCEIRO", end(), ie="1")),
+    dict(tomador=1, expedidor=B.Parte("55666777000181", "EXPEDIDOR", end(), ie="1")),
+    dict(tomador=4, tomador_outro=B.Parte("55666777000181", "TOMADOR TERCEIRO", end(), ie="1")),
     dict(ibscbs=calcular_ibscbs(D("1000"), D("0.1"), D("0"), D("0.9"), cst="000", c_class_trib="000001")),
 ])
 def test_variacoes_de_tomador_icms_e_ibscbs_passam_no_xsd(assinador, ajuste):
@@ -125,6 +125,16 @@ def sefaz(comportamento):
         return comportamento(servico, chave)
 
     return ClienteSoap(httpx.Client(transport=httpx.MockTransport(h)), dormir=lambda s: None), chamadas
+
+
+def test_homologacao_usa_a_razao_social_exigida_no_remetente():
+    """Rejeição 646: em homologação a SEFAZ exige o texto fixo na razão social do remetente; em produção vai o nome real."""
+    def nome_rem(ambiente):
+        el, _ = B.montar(cte(ambiente=ambiente))
+        return el.xpath("string(//*[local-name()='rem']/*[local-name()='xNome'])")
+
+    assert nome_rem(2) == "CTE EMITIDO EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL"
+    assert nome_rem(1) == "REMETENTE LTDA"
 
 
 def test_emissao_idempotente(assinador):

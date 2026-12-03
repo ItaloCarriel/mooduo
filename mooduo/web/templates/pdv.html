@@ -1,45 +1,128 @@
 {% extends "base.html" %}
-{% block title %}PDV Varejo{% endblock %}
+{% import "_vazio.html" as vz %}
+{% block title %}Caixas · PDV Varejo{% endblock %}
+{% block head_extra %}{% include "_pdv_pwa.html" %}{% endblock %}
 {% block content %}
-<div class="o-control-panel">
-  <div class="o-cp-left">{{ ui.breadcrumbs([('PDV Varejo', None)]) }}</div>
+{# Caixas desta loja no padrão de lista: busca com filtros e agrupar por, Novo, situação com etiqueta e a linha
+   abre o cadastro do caixa (PDV › Cadastros › Caixas). Vender e Abrir caixa ficam como botão na linha. #}
+{% set pode_cadastrar = (not sem_empresa) and terminal and terminal.admin %}
+{% set novo_rapido = (not sem_empresa) and not (terminal and terminal.ativo) %}
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">
+    {% if novo_rapido %}<button class="o-btn o-btn-primary" type="button" data-abrir-dlg="dlg-novo-caixa">Novo</button>
+    {% elif pode_cadastrar %}<a class="o-btn o-btn-primary" href="/pdv/caixas/novo">Novo</a>{% endif %}
+    {{ ui.breadcrumbs([('PDV Varejo', None), ('Caixas desta loja', None)]) }}
+  </div>
+  {% if not sem_empresa %}
+  <div class="o-cp-center">
+    {{ ui.searchview('/pdv/', q, facets, filter_options, f, group_options, g, {'lista': '1', 'f': f, 'g': g}, 'Buscar caixa, código ou computador…') }}
+  </div>
+  {% endif %}
+  <div class="o-cp-right" id="pdv-acoes-pwa">{% if not sem_empresa %}<span class="o-pager-value">{{ plural(caixas|length, 'caixa', 'caixas') }}</span>{% endif %}</div>
 </div>
 <div class="o-content">
   {% if sem_empresa %}
-  <p class="o-banner o-banner-warn">Escolha a loja no topo. O caixa vende por uma empresa.</p>
-  {% else %}{% if terminal %}{% include "_pdv_terminal.html" %}{% endif %}
-  {% if not caixas and not (terminal and terminal.ativo) %}
-  <h1>Abrir o primeiro caixa</h1>
-  <p class="o-muted">O caixa é o terminal desta loja. Quem entrar depois opera este mesmo caixa.</p>
-  <form method="post" action="/pdv/caixa" class="o-form">
-    <label>Código <input name="codigo" value="CX01" required maxlength="12" autofocus></label>
-    <label>Nome <input name="nome" value="Caixa 1" required maxlength="40"></label>
-    <label>Fundo de troco (R$) <input name="fundo" value="0,00" inputmode="decimal" required></label>
-    <button class="o-btn o-btn-primary" type="submit">Abrir caixa</button>
-  </form>
-  {% elif caixas %}
-  <h1>Caixas desta loja</h1>
-  <div class="o-kanban">
-    {% for c in caixas %}
-    <article class="o-kanban-record">
-      <div class="o-k-main">
-        <div class="o-k-title">{{ c.codigo }} {{ c.nome }}</div>
-        {% if c.serie %}<p class="o-muted">Caixa {{ c.numero }} · NFC-e série {{ c.serie }}</p>{% endif %}
-        {% if c.aberta %}
-        <p>Aberto. Fundo de troco R$ {{ c.fundo }}.</p>
-        <span class="o-badge o-badge-ok">Caixa aberto</span>
-        {% else %}
-        <form method="post" action="/pdv/abrir">
-          <input type="hidden" name="caixa_id" value="{{ c.id }}">
-          <label>Fundo de troco (R$) <input name="fundo" value="0,00" inputmode="decimal" required></label>
-          <button class="o-btn o-btn-primary" type="submit">Abrir caixa</button>
-        </form>
-        {% endif %}
-      </div>
-    </article>
-    {% endfor %}
+  {{ vz.vazio('Escolha a loja no topo.', 'O caixa vende por uma empresa.', app='pdv') }}
+  {% else %}
+  {% if terminal %}{% include "_pdv_terminal.html" %}{% endif %}
+
+  {% macro linha(c) %}
+    <tr{% if pode_cadastrar %} data-href="/pdv/caixas/{{ c.id }}"{% endif %}>
+      <td class="mono" data-label="Código">{{ c.codigo }}</td>
+      <td data-label="Nome do caixa">{% if pode_cadastrar %}<a href="/pdv/caixas/{{ c.id }}">{{ c.nome }}</a>{% else %}{{ c.nome }}{% endif %}</td>
+      <td data-label="Situação">{% if c.aberta %}<span class="o-badge o-badge-ok">Aberto · fundo {{ c.fundo|brl }}</span>{% else %}<span class="o-badge o-badge-muted">Fechado</span>{% endif %}</td>
+      <td data-label="Computador">{{ c.computador or '—' }}</td>
+      <td class="o-grid-act" style="white-space: nowrap">{% if c.aberta %}<a class="o-btn o-btn-primary o-btn-sm" href="/pdv/caixa/{{ c.id }}">Vender</a>{% else %}<button class="o-btn o-btn-secondary o-btn-sm" type="button" data-abrir-caixa="{{ c.id }}" data-nome="{{ c.nome }}">Abrir caixa</button>{% endif %}</td>
+    </tr>
+  {% endmacro %}
+
+  {% if caixas %}
+  <table class="o-list">
+    <thead><tr><th>Código</th><th>Nome do caixa</th><th>Situação</th><th>Computador</th><th class="o-grid-act"><span class="sr-only">Ação</span></th></tr></thead>
+    {% if groups %}
+      {% for label, itens in groups %}
+      <tbody class="o-list-group" data-group>
+        <tr class="o-group-header" data-group-toggle><th colspan="5">{{ ui.icon('chev-down', 'o-group-caret') }} {{ label }} <span class="o-count">{{ itens|length }}</span></th></tr>
+        {% for c in itens %}{{ linha(c) }}{% endfor %}
+      </tbody>
+      {% endfor %}
+    {% else %}
+      <tbody>{% for c in caixas %}{{ linha(c) }}{% endfor %}</tbody>
+    {% endif %}
+  </table>
+  {% elif q or f %}
+  {{ vz.vazio('Nenhum caixa encontrado' ~ (' para “' ~ q ~ '”' if q else '') ~ '.', 'Tente outra palavra ou remova os filtros da busca.', app='pdv') }}
+  {% elif novo_rapido %}
+  <div class="o-nocontent">
+    {{ ui.app_icon('pdv', 64) }}
+    <p class="o-nocontent-title">Nenhum caixa nesta loja.</p>
+    <p>O caixa é o terminal desta loja. Quem entrar depois opera este mesmo caixa.</p>
+    <button class="o-btn o-btn-primary o-btn-lg" type="button" data-abrir-dlg="dlg-novo-caixa">Abrir o primeiro caixa</button>
   </div>
+  {% else %}
+  {{ vz.vazio('Nenhum caixa para este computador.', 'Peça a um administrador para vincular este computador a um caixa em PDV › Computadores.', app='pdv') }}
   {% endif %}
   {% endif %}
 </div>
+
+{% if not sem_empresa %}
+{% if caixas|rejectattr('aberta')|list %}
+<dialog id="dlg-abrir-caixa" class="o-modal" aria-labelledby="h-abrir-caixa">
+  <form method="post" action="/pdv/abrir" class="o-form-sheet">
+    <input type="hidden" name="caixa_id" value="">
+    <h2 id="h-abrir-caixa">Abrir caixa</h2>
+    <label class="o-field">Fundo de troco (R$) <span class="o-req" aria-hidden="true">*</span>
+      <input name="fundo" value="0,00" inputmode="decimal" required>
+    </label>
+    <div class="o-modal-acoes">
+      <button class="o-btn o-btn-secondary" type="button" data-fechar-dlg>Cancelar</button>
+      <button class="o-btn o-btn-primary" type="submit">Abrir caixa</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
+{% if novo_rapido %}
+<dialog id="dlg-novo-caixa" class="o-modal" aria-labelledby="h-novo-caixa">
+  <form method="post" action="/pdv/caixa" class="o-form-sheet">
+    <h2 id="h-novo-caixa">{{ 'Novo caixa' if caixas_total else 'Abrir caixa' }}</h2>
+    <p class="o-muted">Nome do computador, IP local, MAC e identificadores são capturados desta máquina ao criar o caixa. Dá para corrigir depois, no cadastro do caixa.</p>
+    <div class="o-group">
+      <label class="o-field">Código <span class="o-req" aria-hidden="true">*</span>
+        <input name="codigo" value="{{ proximo_codigo or 'CX01' }}" required maxlength="12">
+      </label>
+      <label class="o-field">Nome <span class="o-req" aria-hidden="true">*</span>
+        <input name="nome" value="{{ proximo_nome or 'Caixa 1' }}" required maxlength="40">
+      </label>
+      <label class="o-field">Fundo de troco (R$) <span class="o-req" aria-hidden="true">*</span>
+        <input name="fundo" value="0,00" inputmode="decimal" required>
+      </label>
+    </div>
+    <div class="o-modal-acoes">
+      <button class="o-btn o-btn-secondary" type="button" data-fechar-dlg>Cancelar</button>
+      <button class="o-btn o-btn-primary" type="submit">{{ 'Criar e abrir caixa' if caixas_total else 'Abrir caixa' }}</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
+<script>
+(function () {
+  function abrir(id) { var d = document.getElementById(id); if (d && d.showModal) { d.showModal(); var i = d.querySelector('input:not([type=hidden])'); if (i) i.select(); } }
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    var cx = t.closest('[data-abrir-caixa]');
+    if (cx) {
+      var d = document.getElementById('dlg-abrir-caixa');
+      d.querySelector('input[name=caixa_id]').value = cx.getAttribute('data-abrir-caixa');
+      d.querySelector('h2').textContent = 'Abrir ' + (cx.getAttribute('data-nome') || 'caixa');
+      abrir('dlg-abrir-caixa'); return;
+    }
+    var b = t.closest('[data-abrir-dlg]');
+    if (b) { abrir(b.getAttribute('data-abrir-dlg')); return; }
+    var f = t.closest('[data-fechar-dlg]');
+    if (f) { var dl = f.closest('dialog'); if (dl) dl.close(); }
+  });
+})();
+</script>
+{% endif %}
+<script src="/static/pdv_impressao.js"></script>
 {% endblock %}

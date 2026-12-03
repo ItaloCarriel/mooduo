@@ -27,8 +27,10 @@ models:
   - rest.ifood_pedido
   - rest.ifood_evento
   - rest.terminal_op
+  - rest.item_tamanho
+  - rest.promocao
 multi_company:
-  transactional_models: [rest.area, rest.categoria, rest.grupo_mod, rest.modificador, rest.item, rest.item_grupo, rest.item_midia, rest.mesa, rest.comanda, rest.comanda_item, rest.pagamento, rest.ifood_pedido, rest.ifood_evento, rest.terminal_op]
+  transactional_models: [rest.area, rest.categoria, rest.grupo_mod, rest.modificador, rest.item, rest.item_grupo, rest.item_midia, rest.mesa, rest.comanda, rest.comanda_item, rest.pagamento, rest.ifood_pedido, rest.ifood_evento, rest.terminal_op, rest.item_tamanho, rest.promocao]
   company_field: company_id
 sync:
   contract_version: 1

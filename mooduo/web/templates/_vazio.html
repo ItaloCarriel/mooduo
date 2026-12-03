@@ -1,0 +1,18 @@
+{# Estado vazio padrão: o mesmo bloco centralizado da lista padrão (ícone, título, dica e ação).
+   vazio(): página ou seção. compacto=True: dentro de abas, painéis e forms (sem ícone).
+   linha(): linha de tabela vazia, centralizada e compacta. Aceitam {% call %} para dica com link. #}
+{% import "_ui.html" as ui %}
+{% macro vazio(titulo, texto='', app=None, url=None, botao=None, compacto=False, id=None, hidden=False) -%}
+<div class="o-nocontent{% if compacto %} o-nocontent-sm{% endif %}"{% if id %} id="{{ id }}"{% endif %}{% if hidden %} hidden{% endif %}>
+  {%- if app and not compacto %}{{ ui.app_icon(app, 64) }}{% endif %}
+  <p class="o-nocontent-title">{{ titulo }}</p>
+  {%- if caller is defined %}<p>{{ caller() }}</p>{% elif texto %}<p>{{ texto }}</p>{% endif %}
+  {%- if url and botao %}<a class="o-btn o-btn-primary{% if not compacto %} o-btn-lg{% endif %}" href="{{ url }}">{{ botao }}</a>{% endif %}
+</div>
+{%- endmacro %}
+{% macro linha(colspan, titulo, texto='') -%}
+<tr class="o-nocontent-row"><td colspan="{{ colspan }}"><div class="o-nocontent o-nocontent-sm">
+  <p class="o-nocontent-title">{{ titulo }}</p>
+  {%- if caller is defined %}<p>{{ caller() }}</p>{% elif texto %}<p>{{ texto }}</p>{% endif %}
+</div></td></tr>
+{%- endmacro %}

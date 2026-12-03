@@ -13,6 +13,7 @@ caixa já tem computador vinculado. Antes disso o PDV funciona como sempre funci
 
 from __future__ import annotations
 
+import contextvars
 import hashlib
 import secrets
 
@@ -36,6 +37,9 @@ SERIE_MAX = 889          # 890 a 999 a SEFAZ reserva (NF-e avulsa e contingênci
 COOKIE = "mooduo_terminal"
 CONTROLE = "pdv.controle_terminal"
 _RENOVA_ACESSO_S = 60    # o "último acesso" do computador não vira escrita a cada página
+# Só ``transferir_caixa_aberto`` liga: troca o computador de um caixa aberto (o gerente já conferiu e registrou).
+_TROCA_COM_CAIXA_ABERTO: contextvars.ContextVar[bool] = contextvars.ContextVar("mooduo_troca_caixa_aberto",
+                                                                              default=False)
 
 
 class Terminal(_Empresa):
@@ -90,6 +94,16 @@ if "numero" not in Caixa._fields:
     Caixa._add_field("impressora_ids", fields.One2many(
         "pos.caixa_impressora", "caixa_id", "Impressoras", editable=True))
 
+# Emissão da NFC-e ao finalizar, por caixa. "empresa" segue Configurações › PDV › Emitir NFC-e ao finalizar a venda
+# (o padrão, e o valor dos caixas que já existiam); "sim" e "nao" valem só para este caixa. Em qualquer caso a empresa
+# precisa estar habilitada para NFC-e. Desligado, a venda fecha sem nota e o cupom mostra o botão Emitir NFC-e.
+EMITIR_NFCE = [("empresa", "Como na empresa"), ("sim", "Sim, emite sozinha"), ("nao", "Não, emitir pelo cupom")]
+if "emitir_nfce" not in Caixa._fields:
+    Caixa._add_field("emitir_nfce", fields.Selection(
+        EMITIR_NFCE, "Emitir NFC-e ao finalizar a venda", required=True, default="empresa",
+        help="Sim: a nota sai sozinha assim que a venda é paga. Não: a venda fecha sem nota e o operador emite pelo "
+             "botão Emitir NFC-e do cupom. Como na empresa: segue Configurações › PDV."))
+
 
 # ------------------------------------------------------------------ identificação do computador
 def novo_token() -> str:
@@ -143,6 +157,10 @@ def caixa_do_terminal(env, terminal):
 def _sessao_aberta(env, caixa_id):
     return env["fin.sessao_caixa"].search(
         Filter.and_(Filter.eq("caixa_id", caixa_id), Filter.eq("estado", "aberta")), limit=1) or None
+
+
+def caixa_esta_aberto(env, caixa_id) -> bool:
+    return _sessao_aberta(env, caixa_id) is not None
 
 
 def controle_ligado(env) -> bool:
@@ -275,6 +293,157 @@ def renomear(env, terminal_id, nome: str):
     return terminal
 
 
+# ------------------------------------------------------------------ caixa órfão (computador perdido com o caixa aberto)
+MOTIVO_MIN = 5
+
+
+def pode_gerenciar_caixas(env) -> bool:
+    """Gerente do caixa: administrador da empresa ou do grupo "PDV › Administrador"."""
+    from mooduo.addons.mooduo_core.models import is_admin
+
+    if is_admin(env):
+        return True
+    acesso = getattr(env, "acesso", None)
+    try:
+        return bool(acesso and acesso.tem_grupo("pdv", "Administrador"))
+    except Exception:  # noqa: BLE001 — sem perfil carregado: não é gerente
+        return False
+
+
+def _exigir_gerente(env, o_que: str) -> None:
+    if not pode_gerenciar_caixas(env):
+        from mooduo.orm import AccessError
+
+        raise AccessError(f"Só o administrador ou o gerente do PDV pode {o_que}.")
+
+
+def _motivo(motivo) -> str:
+    texto = " ".join(str(motivo or "").split())
+    if len(texto) < MOTIVO_MIN:
+        raise ValueError("Diga o motivo (por exemplo: o computador do caixa quebrou). Ele fica no histórico do caixa.")
+    return texto[:500]
+
+
+def _nome_terminal(env, terminal_id) -> str:
+    if not terminal_id:
+        return ""
+    t = env["pos.terminal"].browse([terminal_id])
+    return t.nome if t else ""
+
+
+def _log_computador(env, sessao, usuario_id, motivo: str, detalhe: dict) -> None:
+    env["pos.log"].create({"tipo": "computador", "sessao_id": sessao.id, "usuario_id": usuario_id,
+                           "justificativa": motivo, "detalhe": detalhe})
+
+
+def caixas_abertos_em_outro_computador(env, terminal_atual=None) -> list[dict]:
+    """Caixas abertos ligados a um computador que não é este: os que o gerente pode transferir ou fechar daqui."""
+    saida = []
+    for c in env["fin.caixa"].search(Filter.and_(Filter.eq("ativo", True), Filter.not_null("terminal_id")),
+                                     order="codigo, nome", limit=200):
+        if terminal_atual is not None and c.terminal_id == terminal_atual.id:
+            continue
+        s = _sessao_aberta(env, c.id)
+        if s is None:
+            continue
+        t = env["pos.terminal"].browse([c.terminal_id])
+        saida.append({"id": str(c.id), "nome": f"{c.codigo} {c.nome}", "sessao_id": str(s.id),
+                      "aberta_em": s.aberta_em, "terminal_id": str(c.terminal_id), "computador": t.nome if t else "",
+                      "ultimo_acesso": t.ultimo_acesso if t else None})
+    return saida
+
+
+def destinos_para_transferir(env, caixa_id) -> list[dict]:
+    """Computadores que podem receber o caixa aberto: não bloqueados e sem outro caixa aberto."""
+    saida = []
+    for t in env["pos.terminal"].search(Filter.ne("estado", "bloqueado"), order="nome", limit=500):
+        atual = caixa_do_terminal(env, t)
+        if atual is not None and str(atual.id) == str(caixa_id):
+            continue
+        if atual is not None and _sessao_aberta(env, atual.id):
+            continue
+        saida.append({"id": str(t.id), "nome": t.nome, "caixa": f"{atual.codigo} {atual.nome}" if atual else ""})
+    return saida
+
+
+def transferir_caixa_aberto(env, caixa_id, terminal_id, motivo, usuario_id=None):
+    """Passa um caixa ABERTO para outro computador (o dele quebrou, sumiu, travou). O turno continua o mesmo:
+    vendas, gaveta e numeração da NFC-e seguem. O computador antigo fica aguardando vínculo e a troca vai para o
+    histórico do caixa com o motivo."""
+    _exigir_gerente(env, "transferir um caixa aberto para outro computador")
+    motivo = _motivo(motivo)
+    caixa = env["fin.caixa"].browse([caixa_id])
+    terminal = env["pos.terminal"].browse([terminal_id])
+    if not caixa or not terminal:
+        raise ValueError("Computador ou caixa não encontrado nesta empresa.")
+    sessao = _sessao_aberta(env, caixa.id)
+    if sessao is None:
+        raise ValueError(f"O {caixa.nome} está fechado. Para trocar o computador de um caixa fechado use Vincular.")
+    if terminal.estado == "bloqueado":
+        raise ValueError(f"{terminal.nome} está bloqueado. Libere o computador antes de passar o caixa para ele.")
+    if caixa.terminal_id == terminal.id:
+        raise ValueError(f"O {caixa.nome} já está em {terminal.nome}.")
+    anterior = caixa_do_terminal(env, terminal)
+    if anterior is not None and anterior.id != caixa.id:
+        if _sessao_aberta(env, anterior.id):
+            raise ValueError(f"{terminal.nome} está com o {anterior.nome} aberto. Feche aquele caixa antes.")
+        anterior.write({"terminal_id": None})
+    de_id = caixa.terminal_id
+    de_nome = _nome_terminal(env, de_id)
+    marca = _TROCA_COM_CAIXA_ABERTO.set(True)
+    try:
+        caixa.write({"terminal_id": terminal.id})
+    finally:
+        _TROCA_COM_CAIXA_ABERTO.reset(marca)
+    if de_id:
+        antigo = env["pos.terminal"].browse([de_id])
+        if antigo and antigo.estado == "ativo":
+            antigo.write({"estado": "pendente"})
+    if terminal.estado != "ativo":
+        terminal.write({"estado": "ativo"})
+    _log_computador(env, sessao, usuario_id, motivo, {
+        "acao": "transferir", "de_terminal_id": str(de_id or ""), "de": de_nome,
+        "para_terminal_id": str(terminal.id), "para": terminal.nome,
+        "anterior_caixa_id": str(anterior.id) if anterior is not None and anterior.id != caixa.id else ""})
+    return caixa
+
+
+def fechar_de_outro_computador(env, sessao_id, contagens: dict, motivo, usuario_id=None) -> list[dict]:
+    """Fecha um caixa aberto a partir de qualquer computador (o dele não volta). É o fechamento normal, com a
+    conferência por forma; antes fica no histórico quem fechou, de onde e por quê."""
+    _exigir_gerente(env, "fechar um caixa a partir de outro computador")
+    motivo = _motivo(motivo)
+    sessao = env["fin.sessao_caixa"].browse([sessao_id])
+    if not sessao:
+        raise ValueError("Sessão de caixa não encontrada.")
+    if sessao.estado != "aberta":
+        raise ValueError("Este turno já foi fechado.")
+    caixa = env["fin.caixa"].browse([sessao.caixa_id])
+    _log_computador(env, sessao, usuario_id, motivo, {
+        "acao": "fechar", "terminal_id": str(caixa.terminal_id or "") if caixa else "",
+        "computador": _nome_terminal(env, caixa.terminal_id) if caixa else ""})
+    from .caixa import fechar_sessao
+
+    return fechar_sessao(env, sessao.id, contagens, usuario_id)
+
+
+def historico_computador(env, sessao_id) -> list[dict]:
+    """O que o gerente fez no turno por outro computador (transferência e fechamento), do mais antigo ao mais novo."""
+    saida = []
+    for g in env["pos.log"].search(Filter.and_(Filter.eq("sessao_id", sessao_id), Filter.eq("tipo", "computador")),
+                                   limit=200):
+        d = g.detalhe or {}
+        if d.get("acao") == "transferir":
+            texto = f"Caixa aberto passado de {d.get('de') or 'outro computador'} para {d.get('para') or '—'}"
+        else:
+            texto = f"Fechado de outro computador (o caixa estava em {d.get('computador') or 'outro computador'})"
+        u = env["core.user"].browse([g.usuario_id]) if g.usuario_id else None
+        saida.append({"quando": g.criado_em, "texto": texto, "motivo": g.justificativa or "",
+                      "usuario": (u.display_name if u else "") or "—"})
+    saida.sort(key=lambda x: str(x["quando"] or ""))
+    return saida
+
+
 # ------------------------------------------------------------------ série e numeração da NFC-e
 def serie_do_caixa(env, caixa_id) -> int | None:
     """Série da NFC-e do caixa; ``None`` se o caixa não existe ou ainda não tem série."""
@@ -399,7 +568,8 @@ def _caixa_terminal_hook(model, vals, rec):
             (term.id, cur.get("id"))).fetchone()
         if outro:
             raise ValueError(f"{term.nome} já opera o caixa {outro[0]}. Um computador opera um caixa só.")
-        if rec is not None and cur.get("terminal_id") and _sessao_aberta(env, cur["id"]):
+        if rec is not None and cur.get("terminal_id") and not _TROCA_COM_CAIXA_ABERTO.get() \
+                and _sessao_aberta(env, cur["id"]):
             raise ValueError(f"O caixa {cur.get('nome')} está aberto. Feche o caixa antes de trocar o computador dele.")
     if rec is not None and vals.get("ativo") is False and cur.get("ativo") and _sessao_aberta(env, cur["id"]):
         raise ValueError(f"O caixa {cur.get('nome')} está aberto. Feche o caixa antes de desativar.")

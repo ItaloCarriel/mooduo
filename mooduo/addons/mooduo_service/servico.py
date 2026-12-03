@@ -19,7 +19,7 @@ from ..mooduo_fatura.servico import (
     _desconto_efetivo, _hoje, _proximo, aviso_de_credito, confirmar_venda, estornar_movimento, faturar_venda, lancar,
 )
 from ..mooduo_settings.models import get_value
-from .models import _COPIA_EQUIPAMENTO, _COPIA_VEICULO, _dinheiro
+from .models import _COPIA_EQUIPAMENTO, _dinheiro
 
 ZERO = Decimal("0")
 CENT = Decimal("0.01")
@@ -70,12 +70,8 @@ def _pct(v) -> Decimal:
 
 
 # ---------------------------------------------------------------------------- tipo de atendimento e ativo
-PRESETS_ATIVO = (
-    ("veiculo", "Veículo", "Placa", (
-        ("combustivel", "Combustível", "selecao", False, "Gasolina, Etanol, Flex, Diesel, Elétrico"),
-        ("cor", "Cor", "texto", False, ""),
-        ("quilometragem", "Quilometragem", "numero", False, ""),
-    )),
+# Os módulos de ramo acrescentam os seus (a oficina traz o tipo de ativo "veiculo" e o tipo de atendimento "oficina").
+PRESETS_ATIVO = [
     ("aparelho", "Aparelho", "IMEI ou série", (
         ("acessorios", "Acessórios que acompanham", "texto", False, ""),
         ("estado_fisico", "Estado físico", "texto", False, ""),
@@ -88,25 +84,19 @@ PRESETS_ATIVO = (
         ("nascimento", "Nascimento", "data", False, ""),
         ("alergias", "Alergias ou cuidados", "texto", False, ""),
     )),
-)
+]
 # (código, nome, tipo de ativo, exige ativo, checklist, aprovação, validade, baixa estoque, comissão, prazo)
-PRESETS_TIPO = (
-    ("oficina", "Oficina", "veiculo", True, False, True, 15, True, True, 5),
+PRESETS_TIPO = [
     ("assistencia", "Assistência técnica", "aparelho", True, False, True, 7, True, True, 7),
     ("petshop", "Banho e tosa", "pet", True, False, False, None, True, True, 0),
-)
+]
 
 
 # Situações de cada tipo e para onde cada uma pode ir. Flag: aguarda (espera o cliente), aprova/recusa (resposta dele).
 PRESETS_FLUXO = {
-    "oficina": (
-        (("orcamento", "Orçamento", "#245c9a", ""), ("aguardando", "Aguardando aprovação", "#9a6b00", "aguarda"),
-         ("aprovada", "Aprovada", "#0b6b57", "aprova"), ("execucao", "Em execução", "#245c9a", ""),
-         ("peca", "Aguardando peça", "#9a6b00", ""), ("pronta", "Pronta", "#0b6b57", ""),
-         ("recusada", "Recusada", "#9b2c2c", "recusa")),
-        (("orcamento", "aguardando"), ("aguardando", "aprovada"), ("aguardando", "recusada"), ("recusada", "orcamento"),
-         ("aprovada", "execucao"), ("execucao", "peca"), ("peca", "execucao"), ("execucao", "pronta")),
-    ),
+    "salao": (),                                           # ramo do salão: os tipos (cabelo, unhas…) vêm do mooduo_salao
+    "barbearia": (),                                       # ramo da barbearia: os tipos (corte, barba…) vêm do mooduo_barbearia
+    # "oficina": vem do mooduo_oficina (sem o módulo instalado, o ramo oficina não existe)
     "assistencia": (
         (("recebido", "Recebido", "#245c9a", ""), ("diagnostico", "Em diagnóstico", "#245c9a", ""),
          ("aguardando", "Aguardando aprovação", "#9a6b00", "aguarda"), ("aprovada", "Aprovada", "#0b6b57", "aprova"),
@@ -123,7 +113,7 @@ PRESETS_FLUXO = {
 }
 
 
-CONCLUI = {"oficina_pronta", "assistencia_pronta", "petshop_pronto"}   # situações que concluem (se o tipo fatura sozinho)
+CONCLUI = {"assistencia_pronta", "petshop_pronto"}   # situações que concluem (se o tipo fatura sozinho)
 
 
 def _criar_fluxo(env, tipo) -> None:
@@ -144,10 +134,34 @@ def _criar_fluxo(env, tipo) -> None:
         T_.create({"origem_id": ids[a], "destino_id": ids[b]})
 
 
-PRESET_AGENDA = {"oficina": (True, 60), "assistencia": (False, None), "petshop": (True, 45)}
+PRESET_AGENDA = {"assistencia": (False, None), "petshop": (True, 45)}
 # vários técnicos, apontamento de horas, assinatura obrigatória, foto obrigatória
-PRESET_EXECUCAO = {"oficina": (True, True, False, False), "assistencia": (False, True, True, False),
+PRESET_EXECUCAO = {"assistencia": (False, True, True, False),
                    "petshop": (False, False, False, False)}
+
+
+# Ramos de atendimento com agenda e comanda, sem veículo, equipamento nem ativo (cabelo, unhas, barba): o formulário não pede
+# defeito nem veículo e os textos falam em "atendimento".
+RAMOS_ATENDIMENTO = ("salao", "barbearia")
+
+# Campos da OS que são de oficina, assistência ou pet: o salão e a barbearia não os usam, então ficam fora do
+# "Agrupar por", do filtro personalizado, da busca por campo e da exportação da lista de atendimentos.
+CAMPOS_FORA_ATENDIMENTO = frozenset({
+    "veiculo_id", "atende", "ativo_id", "equipamento_id", "equipamento", "equipamento_inativado", "marca", "fabricante",
+    "revenda", "numero_serie", "ano", "modelo", "placa", "renavam", "selo", "inmetro", "quilometragem", "horas",
+    "tempo_gasto", "laudo", "numero_industria", "servico_campo", "nf_numero", "nf_emissao", "dados_adicionais",
+    "atributos", "observacoes_pet", "exame_clinico", "peso_consulta", "temperatura", "diagnostico", "prescricao",
+    "retorno_em"})
+
+
+# Ramo → funções que criam os tipos do ramo (cada módulo de segmento registra o seu, sem o Serviços conhecer o módulo).
+GARANTIDORES_RAMO: dict[str, list] = {}
+
+# Ganchos da OS para os módulos de ramo, chamados ao gravar a OS aberta:
+# PREPARADORES_ORDEM(env, vals, rec) antes de conferir o cliente (ex.: copiar os dados do veículo e o dono dele);
+# CONFERIDORES_ORDEM(env, vals, rec, atende) junto das outras conferências (ex.: "informe o veículo").
+PREPARADORES_ORDEM: list = []
+CONFERIDORES_ORDEM: list = []
 
 
 def ramo(env) -> str:
@@ -160,6 +174,36 @@ def ramo(env) -> str:
     return v if v in PRESETS_FLUXO else ""
 
 
+# Pet shop: o texto que o sistema escreve (linha do tempo, avisos, mensagens ao tutor) fala em "atendimento", não em "OS".
+_PET_TERMOS = (
+    ("a sua OS", "o seu atendimento"), ("A sua OS", "O seu atendimento"), ("sua OS", "seu atendimento"),
+    ("uma OS", "um atendimento"), ("Uma OS", "Um atendimento"), ("Esta OS", "Este atendimento"), ("Essa OS", "Esse atendimento"), ("esta OS", "este atendimento"),
+    ("essa OS", "esse atendimento"), ("Da OS", "Do atendimento"), ("da OS", "do atendimento"),
+    ("Na OS", "No atendimento"), ("na OS", "no atendimento"), ("Pela OS", "Pelo atendimento"),
+    ("pela OS", "pelo atendimento"), ("à OS", "ao atendimento"), ("A OS", "O atendimento"), ("a OS", "o atendimento"),
+    ("das OS", "dos atendimentos"), ("As OS", "Os atendimentos"), ("as OS", "os atendimentos"),
+    ("Ordem de serviço", "Atendimento"), ("ordem de serviço", "atendimento"),
+)
+_PET_MASCULINO = {"fechada": "fechado", "cancelada": "cancelado", "aberta": "aberto", "reaberta": "reaberto",
+                  "recebida": "recebido", "pronta": "pronto", "enviada": "enviado", "aprovada": "aprovado"}
+
+
+def termos_do_ramo(texto: str, ramo_atual: str) -> str:
+    """No pet shop, "OS" vira "atendimento" nos textos que o sistema gera (o número "OS/2026/…" não muda)."""
+    if ramo_atual not in ("petshop", "salao", "barbearia") or not texto:
+        return texto
+    import re
+
+    t = texto
+    for de, para in _PET_TERMOS:
+        t = re.sub(rf"(?<![\w/]){re.escape(de)}(?![\w/])", para, t)
+    t = re.sub(r"(?<![\w/])OS(?![\w/])", "atendimento", t)
+    if "tendimento" in t:                                  # "atendimento fechada" → "atendimento fechado"
+        t = re.sub(r"\b(" + "|".join(_PET_MASCULINO) + r")\b", lambda m: _PET_MASCULINO[m.group(1)], t)
+    t = t.replace("voltou a aberto", "voltou a ficar aberto")
+    return t[0].upper() + t[1:] if texto[0].isupper() else t
+
+
 def tipo_do_ramo(env):
     """O tipo de atendimento que o ramo da empresa usa por padrão, ou nada."""
     codigo = ramo(env)
@@ -169,11 +213,14 @@ def tipo_do_ramo(env):
 
 
 # Menus que cada ramo não usa (o ramo vazio mostra tudo, como antes da configuração).
+# A oficina (mooduo_oficina) registra o ramo dela aqui. Os veículos ficam no aplicativo Oficina; os rótulos de veículo
+# continuam nas listas para menus antigos ou personalizados que ainda os tenham.
+_VEICULOS = {"Veículos", "Modelos de veículo", "Marcas de veículo", "Fabricantes de veículo"}
 MENUS_FORA = {
-    "oficina": {"Equipamentos"},
-    "assistencia": {"Veículos", "Modelos de veículo", "Marcas de veículo", "Fabricantes de veículo", "Agenda",
-                    "Agendamentos", "Recursos da agenda"},
-    "petshop": {"Veículos", "Modelos de veículo", "Marcas de veículo", "Fabricantes de veículo", "Equipamentos"},
+    "assistencia": _VEICULOS | {"Agenda", "Agendamentos", "Recursos da agenda"},
+    "petshop": _VEICULOS | {"Equipamentos"},
+    "salao": _VEICULOS | {"Equipamentos"},
+    "barbearia": _VEICULOS | {"Equipamentos"},
 }
 
 
@@ -226,6 +273,8 @@ def garantir_tipos(env) -> None:
     vazio = not env["svc.tipo"].search_count(Filter.TRUE) and not env["svc.ativo_tipo"].search_count(Filter.TRUE)
     if escolhido:
         _criar_preset(env, escolhido)                      # a escolha da empresa vale mesmo com outros cadastros
+        for garantir in GARANTIDORES_RAMO.get(escolhido, ()):
+            garantir(env)
     elif vazio:
         for codigo in PRESETS_FLUXO:
             _criar_preset(env, codigo)
@@ -326,6 +375,7 @@ def registrar_evento(env, ordem_id, tipo: str, descricao: str) -> None:
             usuario = linha[0] if linha else None
     except Exception:  # noqa: BLE001 — a linha do tempo nunca derruba a OS
         usuario = None
+    descricao = termos_do_ramo(descricao, ramo(env))
     env["svc.evento"].create({"ordem_id": ordem_id, "quando": clock.now(), "tipo": tipo, "descricao": descricao,
                               "usuario": usuario})
 
@@ -538,7 +588,10 @@ def preparar_ordem(model, vals, rec):
 
     hoje = _hoje(env)
     tipo = tipo_da_os(env, vals, rec)
-    if tipo and not rec and "atende" not in vals:          # o tipo define o que a OS atende
+    if not rec and ramo(env) in RAMOS_ATENDIMENTO and (vals.get("atende") or "veiculo") in ("veiculo", "equipamento"):
+        # salão e barbearia não têm veículo nem equipamento: o formulário antigo mandava "veiculo" e a OS não abria
+        vals["atende"] = "ativo" if (vals.get("ativo_id") or (tipo and tipo.tipo_ativo_id)) else "nenhum"
+    elif tipo and not rec and "atende" not in vals:          # o tipo define o que a OS atende
         vals["atende"] = "ativo" if (tipo.tipo_ativo_id or vals.get("ativo_id")) else "nenhum"
     if not rec and not vals.get("nome"):
         vals["nome"] = _proximo(env, "svc.ordem", "OS", hoje, codigo="svc.ordem", empresa=vals.get("company_id"))
@@ -557,17 +610,8 @@ def preparar_ordem(model, vals, rec):
         vals["data_situacao"] = hoje
 
     equip_id = vals.get("equipamento_id", rec.equipamento_id if rec else None)
-    veiculo_id = vals.get("veiculo_id", rec.veiculo_id if rec else None)
-    if vals.get("veiculo_id"):
-        veiculo = env["svc.veiculo"].browse([vals["veiculo_id"]])
-        if veiculo:
-            for origem, destino in _COPIA_VEICULO:
-                if not vals.get(destino) and not (rec and getattr(rec, destino, None)):
-                    valor = getattr(veiculo, origem, None)
-                    if valor not in (None, ""):
-                        vals[destino] = valor
-            if not vals.get("parceiro_id") and not (rec and rec.parceiro_id) and veiculo.cliente_id:
-                vals["parceiro_id"] = veiculo.cliente_id
+    for preparar in PREPARADORES_ORDEM:                    # módulos de ramo (a oficina copia os dados do veículo)
+        preparar(env, vals, rec)
     if vals.get("ativo_id"):
         ativo = env["svc.ativo"].browse([vals["ativo_id"]])
         if ativo:
@@ -596,7 +640,9 @@ def preparar_ordem(model, vals, rec):
     if not rec and not parceiro_id:
         raise OsErro("Informe o cliente.")
     if not rec and not (vals.get("defeito") or "").strip():
-        raise OsErro("Informe o defeito reclamado.")
+        if ramo(env) not in RAMOS_ATENDIMENTO:
+            raise OsErro("Informe o defeito reclamado.")
+        vals["defeito"] = (tipo.nome if tipo else None) or "Atendimento"      # salão e barbearia: a observação é opcional
     if parceiro_id and ("parceiro_id" in vals or not rec):
         pessoa = env["core.parceiro"].browse([parceiro_id])
         _conferir_cliente(env, pessoa)
@@ -617,13 +663,13 @@ def preparar_ordem(model, vals, rec):
             vals["estado"] = sit.fase
         vals["data_situacao"] = hoje
 
-    atende = vals.get("atende", rec.atende if rec else None) or "veiculo"
+    atende = vals.get("atende", rec.atende if rec else None) or "nenhum"
     ativo_os = vals.get("ativo_id", rec.ativo_id if rec else None)
     if atende == "ativo" and tipo and tipo.exige_ativo and not ativo_os and (not rec or "ativo_id" in vals or "atende" in vals):
         nome_ativo = (tipo.tipo_ativo_id and env["svc.ativo_tipo"].browse([tipo.tipo_ativo_id]).nome) or "ativo"
         raise OsErro(f"Neste tipo de atendimento, informe o {nome_ativo.lower()}.")
-    if atende == "veiculo" and not veiculo_id and (not rec or "veiculo_id" in vals or "atende" in vals or not rec.veiculo_id):
-        raise OsErro("Na oficina, informe o veículo.")
+    for conferir in CONFERIDORES_ORDEM:                    # módulos de ramo (a oficina exige o veículo na OS do veículo)
+        conferir(env, vals, rec, atende)
     if _cfg_bool(env, "servicos.equipamento_do_cadastro", False) and atende == "equipamento" and not equip_id and (not rec or "equipamento_id" in vals):
         raise OsErro("Escolha o equipamento no cadastro da ordem de serviço.")
     if vals.get("funcionario_id"):
@@ -698,6 +744,9 @@ def preparar_item(model, vals, rec):
     ordem = env["svc.ordem"].browse([ordem_id]) if ordem_id else None
     if ordem and ordem.estado != "aberta":
         raise OsErro("A OS fechada ou cancelada não aceita alteração de item. Reabra primeiro.")
+    from .acesso import CAMPOS_COMISSAO_ITEM, conferir_comissao
+
+    conferir_comissao(env, vals, rec, CAMPOS_COMISSAO_ITEM)       # salão: comissão só o gerente ou o administrador grava
 
     if not vals.get("produto_id") and vals.get("codigo"):
         achou = _produto_por_codigo(env, vals["codigo"])
@@ -720,8 +769,10 @@ def preparar_item(model, vals, rec):
             vals["quantidade"] = 1
         if not vals.get("localizacao") and not (rec and rec.localizacao):
             vals["localizacao"] = getattr(prod, "localizacao", None)
-        if trocou or (not rec and "tipo" not in vals):
-            vals["tipo"] = _tipo_do_produto(env, prod)           # cadastro 09 (Serviço) é serviço; o resto é peça
+        derivado = _tipo_do_produto(env, prod)
+        # cadastro 09 (Serviço) ou mão de obra é serviço, mesmo que a tela mande o padrão "Peça" da linha nova
+        if trocou or (not rec and ("tipo" not in vals or derivado == "servico")):
+            vals["tipo"] = derivado
     if not vals.get("tipo") and not (rec and rec.tipo):
         vals["tipo"] = "peca"
 
@@ -740,25 +791,6 @@ def preparar_item(model, vals, rec):
         pct = _pct(vals.get("comissao_percentual", rec.comissao_percentual if rec else 0))
         vals["comissao_valor"] = _dinheiro(_pct(vals["subtotal"]) * pct / Decimal("100"))
     return vals
-
-
-def registrar_km(env, ordem_id) -> None:
-    """Cada visita com quilometragem vira uma linha. Vazio não gera linha e não apaga as anteriores de outra OS."""
-    ordem = env["svc.ordem"].browse([ordem_id])
-    if not ordem or not ordem.veiculo_id:
-        return
-    Km = env["svc.veiculo_km"]
-    achou = Km.search(Filter.eq("ordem_id", ordem.id), limit=1)
-    km = ordem.quilometragem
-    if km in (None, ""):
-        if achou:
-            achou.unlink()
-        return
-    vals = {"veiculo_id": ordem.veiculo_id, "data": ordem.data_entrada or _hoje(env), "quilometragem": int(km)}
-    if achou:
-        achou.write(vals)
-    else:
-        Km.create({**vals, "ordem_id": ordem.id})
 
 
 def _exigir_aberta(ordem) -> None:
@@ -794,8 +826,11 @@ def abrir_checklist(env, ordem):
     garantir_padroes(env)                                  # empresa nova: traz o checklist padrão
     ja = {c.checklist_id for c in env["svc.ordem_check"].search(Filter.eq("ordem_id", ordem.id)) if c.checklist_id}
     novos = []
+    from .checklist_dados import PADRAO_OFICINA
+
+    pet = ramo(env) == "petshop"
     for item in env["svc.checklist"].search(Filter.eq("ativo", True), order="grupo, descricao", limit=500):
-        if item.id in ja:
+        if item.id in ja or (pet and item.descricao in PADRAO_OFICINA):
             continue
         novos.append({"ordem_id": ordem.id, "checklist_id": item.id, "descricao": item.descricao, "grupo": item.grupo})
     if not novos:
@@ -808,8 +843,34 @@ def _tipo_da_ordem(env, ordem):
     return env["svc.tipo"].browse([ordem.tipo_id]) if getattr(ordem, "tipo_id", None) else None
 
 
+def item_padrao_do_servico(env, ordem) -> None:
+    """Salão e barbearia: abre a comanda com a linha do serviço escolhido, no preço e na comissão do cadastro do serviço.
+    Se a comanda já veio com itens (a tela mandou), não mexe."""
+    if ramo(env) not in RAMOS_ATENDIMENTO or not ordem.tipo_id:
+        return
+    ordem = env["svc.ordem"].browse([ordem.id])
+    if ordem.item_ids:
+        return
+    tipo = env["svc.tipo"].browse([ordem.tipo_id])
+    if not tipo or not tipo.preco or tipo.preco <= 0:
+        return
+    garantir_servico_padrao(env)
+    prod = env["core.produto"].search(Filter.eq("sku", "SERVICOS"), limit=1) if "core.produto" in env else None
+    vals = {"ordem_id": ordem.id, "tipo": "servico", "descricao": tipo.nome, "quantidade": 1, "preco_unitario": tipo.preco}
+    if prod:
+        vals["produto_id"] = prod.id
+    if tipo.usa_comissao and tipo.comissao_percentual and tipo.comissao_percentual > 0:
+        vals["comissao_percentual"] = tipo.comissao_percentual
+    from .acesso import comissao_do_sistema
+
+    with comissao_do_sistema(env):
+        env["svc.item"].create(vals)
+
+
 def lancar_comissao(env, ordem):
     """Copia a comissão do funcionário: venda na peça, serviço na mão de obra."""
+    from .acesso import comissao_do_sistema
+
     ordem = env["svc.ordem"].browse([ordem.id])
     _exigir_aberta(ordem)
     tipo = _tipo_da_ordem(env, ordem)
@@ -829,7 +890,8 @@ def lancar_comissao(env, ordem):
         pct = serv if it.tipo == "servico" else peca
         if pct <= 0 or _pct(it.comissao_percentual) > 0:
             continue
-        it.write({"comissao_percentual": pct})
+        with comissao_do_sistema(env):
+            it.write({"comissao_percentual": pct})
     return env["svc.ordem"].browse([ordem.id])
 
 
@@ -947,6 +1009,33 @@ def _devolver_estoque(env, ordem) -> None:
         env["svc.equipamento"].browse([ordem.equipamento_id]).write({"ativo": True})
 
 
+def falta_para_receber(env, ordem) -> dict | None:
+    """O que o tipo de atendimento exige e a OS ainda não tem para receber (aprovação, assinatura, foto, checklist).
+
+    ``None`` quando nada falta. Senão ``{"mensagem", "curto", "aba"}``: o texto do erro, um rótulo curto para o botão
+    e a aba da ficha onde se resolve. É a mesma conferência do ``receber`` (a tela usa para não oferecer o botão)."""
+    tipo = _tipo_da_ordem(env, ordem)
+    if not tipo:
+        return None
+    if tipo.exige_aprovacao and not aprovada(env, ordem):
+        return {"mensagem": "Este tipo de atendimento exige o orçamento aprovado pelo cliente antes de receber.",
+                "curto": "falta a aprovação do cliente", "aba": "aprovacao"}
+    from .execucao import conferir_para_receber
+
+    try:
+        conferir_para_receber(env, ordem)
+    except OsErro as exc:
+        texto = str(exc)
+        curto = "falta a assinatura do cliente" if "assinatura" in texto else "falta a foto"
+        return {"mensagem": texto, "curto": curto, "aba": "anexos"}
+    if tipo.exige_checklist:
+        marcas = list(env["svc.ordem_check"].search(Filter.eq("ordem_id", ordem.id), limit=500))
+        if not marcas or any(not m.feito for m in marcas):
+            return {"mensagem": "Este tipo de atendimento exige o checklist todo marcado antes de receber.",
+                    "curto": "falta o checklist", "aba": None}
+    return None
+
+
 def receber(env, ordem):
     """Gera o pedido, a fatura de cliente e lança. Peça e serviço saem em contas diferentes."""
     ordem = env["svc.ordem"].browse([ordem.id])
@@ -959,17 +1048,9 @@ def receber(env, ordem):
     itens = _itens(env, ordem)
     if not itens:
         raise OsErro("Inclua pelo menos uma peça ou um serviço.")
-    tipo = _tipo_da_ordem(env, ordem)
-    if tipo and tipo.exige_aprovacao and not aprovada(env, ordem):
-        raise OsErro("Este tipo de atendimento exige o orçamento aprovado pelo cliente antes de receber.")
-    if tipo:
-        from .execucao import conferir_para_receber
-
-        conferir_para_receber(env, ordem)
-    if tipo and tipo.exige_checklist:
-        marcas = list(env["svc.ordem_check"].search(Filter.eq("ordem_id", ordem.id), limit=500))
-        if not marcas or any(not m.feito for m in marcas):
-            raise OsErro("Este tipo de atendimento exige o checklist todo marcado antes de receber.")
+    falta = falta_para_receber(env, ordem)
+    if falta:
+        raise OsErro(falta["mensagem"])
     conta_serv = _conta_servico(env)
     linhas = []
     for i, it in enumerate(itens, start=1):
@@ -1067,27 +1148,46 @@ def aviso(env, ordem) -> str | None:
     return aviso_de_credito(env, ped) if ped else None
 
 
-def cancelar(env, ordem):
+def _justificativa_os(env, texto, *chaves):
+    from mooduo.addons.mooduo_settings.justificativa import conferir_justificativa
+
+    try:
+        return conferir_justificativa(env, chaves, texto)
+    except ValueError as exc:
+        raise OsErro(str(exc)) from None
+
+
+def cancelar(env, ordem, justificativa: str | None = None):
     ordem = env["svc.ordem"].browse([ordem.id])
     _exigir_aberta(ordem)
     if ordem.movimento_id:
         raise OsErro("Esta OS já tem fatura. Estorne o recebimento em vez de cancelar.")
+    texto = _justificativa_os(env, justificativa, "servicos.exigir_justificativa")
     ordem.write({"estado": "cancelada", "situacao_id": situacao(env, "cancelada").id})
+    if texto:
+        from mooduo.addons.mooduo_settings.justificativa import registrar_justificativa
+
+        registrar_justificativa(env, modelo="svc.ordem", registro_id=ordem.id, acao="cancelar", texto=texto)
     return env["svc.ordem"].browse([ordem.id])
 
 
-def estornar(env, ordem):
+def estornar(env, ordem, justificativa: str | None = None):
     """Estorna a fatura lançada, devolve o estoque e reabre a OS."""
     ordem = env["svc.ordem"].browse([ordem.id])
     if not ordem or ordem.estado != "fechada":
         raise OsErro("Só uma OS fechada pode ser estornada.")
     if not ordem.movimento_id:
         raise OsErro("Esta OS não tem fatura para estornar.")
+    texto = _justificativa_os(env, justificativa, "servicos.exigir_justificativa", "financeiro.exigir_justificativa")
     mov = env["fin.movimento"].browse([ordem.movimento_id])
     if mov and mov.estado == "lancado" and not mov.estornado:
-        estornar_movimento(env, mov)
+        estornar_movimento(env, mov, justificativa=texto or None)
     elif mov and mov.estado == "rascunho":
         mov.write({"estado": "cancelado"})
+    if texto:
+        from mooduo.addons.mooduo_settings.justificativa import registrar_justificativa
+
+        registrar_justificativa(env, modelo="svc.ordem", registro_id=ordem.id, acao="estornar", texto=texto)
     _devolver_estoque(env, ordem)
     ordem.write({
         "estado": "aberta", "situacao_id": situacao(env, "aberta").id,

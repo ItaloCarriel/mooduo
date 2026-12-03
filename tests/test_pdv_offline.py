@@ -88,3 +88,28 @@ def test_service_worker_e_servido_com_escopo_do_pdv(make_env):
         assert r.status_code == 200
         assert r.headers["service-worker-allowed"] == "/pdv/"
         assert "caches.open" in r.text
+
+
+def test_venda_offline_usa_o_preco_pago_e_avisa_quando_o_cadastro_mudou(make_env):
+    with make_env("A") as env:
+        dinheiro = _forma(env, "dinheiro", "Dinheiro")
+        arroz = _produto(env, preco="10.00")
+        caixa, sessao, _p = _loja(env)
+        dados = _payload(caixa, sessao, arroz, dinheiro, qtd="2", valor="16.00")
+        dados["itens"][0]["preco_unitario"] = "8.00"          # preço que o cliente pagou no navegador
+        r = S.sincronizar_venda(env, dados)
+        venda = env["pos.venda"].search(Filter.eq("uuid_local", uuid.UUID(dados["uuid"])), limit=1)
+        assert r["numero"] and venda.total_liquido == Decimal("16.00")
+        assert "Preço mudou" in (venda.aviso_sincronizacao or "")
+
+
+def test_venda_offline_sem_mudanca_de_preco_nao_tem_aviso(make_env):
+    with make_env("A") as env:
+        dinheiro = _forma(env, "dinheiro", "Dinheiro")
+        arroz = _produto(env, preco="10.00")
+        caixa, sessao, _p = _loja(env)
+        dados = _payload(caixa, sessao, arroz, dinheiro, qtd="1", valor="10.00")
+        dados["itens"][0]["preco_unitario"] = "10.00"
+        S.sincronizar_venda(env, dados)
+        venda = env["pos.venda"].search(Filter.eq("uuid_local", uuid.UUID(dados["uuid"])), limit=1)
+        assert not venda.aviso_sincronizacao

@@ -1,5 +1,6 @@
 """O cardápio nasce do catálogo: produto de venda e categoria (com foto)."""
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import io
 from decimal import Decimal as D
 
@@ -87,7 +88,7 @@ def test_telas_do_catalogo_no_restaurante():
     from mooduo.web.app import app
 
     with TestClient(app) as c:
-        c.post("/login", data={"login": "admin", "senha": "19980618"})
+        c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         assert c.get("/catalogo/categorias").status_code == 200
         assert c.get("/catalogo/categorias/novo").status_code == 200
         h = c.get("/restaurante/catalogo")

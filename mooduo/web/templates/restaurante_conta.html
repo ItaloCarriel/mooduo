@@ -1,7 +1,8 @@
 {% extends "base.html" %}
+{% import "_vazio.html" as vz %}
 {% block title %}Conta — {{ comanda.nome }}{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="/static/restaurante.css?v=28">
+<link rel="stylesheet" href="/static/restaurante.css?v=38">
 <div class="o-control-panel">
   <div class="o-cp-left">
     {{ ui.breadcrumbs([('Comandas', '/restaurante'), (comanda.nome, '/restaurante/' ~ comanda.id), ('Conta e pagamento', None)]) }}
@@ -49,7 +50,7 @@
     </div>
     {% endif %}
     {% else %}
-    <p class="o-muted">Nenhum pagamento ainda.</p>
+    {{ vz.vazio('Nenhum pagamento ainda.', compacto=True) }}
     {% endfor %}
 
     {% if comanda.estado == 'aberta' and c.restante > 0 %}

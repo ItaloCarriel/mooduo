@@ -17,7 +17,6 @@ import datetime as dt
 import gzip
 import json
 import logging
-import re
 from dataclasses import dataclass
 
 from lxml import etree
@@ -108,7 +107,11 @@ def emitir(dps: builder.DPS, assinador: assinatura.Assinador, rest: ClienteRest,
     repo.gravar(id_dps, situacao="assinada", xml_assinado=xml, ambiente=dps.ambiente, numero=dps.numero,
                 serie=dps.serie)
 
-    chave = consultar_dps(rest, id_dps)                                 # idempotência: já existe NFS-e para este Id?
+    try:
+        chave = consultar_dps(rest, id_dps)                             # idempotência: já existe NFS-e para este Id?
+    except ErroTransporte as erro:                                      # servidor recusou antes de olhar a nota (ex.: 403)
+        repo.registrar_tentativa(id_dps, "consulta", cstat=None, motivo=f"HTTP {erro.status or '?'}: {str(erro)[:300]}", http=1)
+        raise
     adotado = chave is not None
     tentativas = 1
     if chave:

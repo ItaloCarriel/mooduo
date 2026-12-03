@@ -1,122 +1,195 @@
 {% extends "base.html" %}
-{% block title %}Cardápio — {{ mesa if mesa.lower().startswith('mesa') else 'Mesa ' ~ mesa }}{% endblock %}
+{% import "_vazio.html" as vz %}
+{% set numero = mesa[5:] if mesa.lower().startswith('mesa ') else mesa %}
+{% set base_mesa = '/m/' ~ cid ~ '/' ~ codigo %}
+{% block title %}Cardápio — {{ 'Mesa ' ~ numero }}{% endblock %}
 {% block body_class %}o-login-page cl-pagina{% endblock %}
-{% block head_extra %}<meta name="theme-color" content="#0b6b57"><link rel="stylesheet" href="/static/restaurante.css?v=28">{% endblock %}
+{% block head_extra %}<meta name="theme-color" content="#1d1c1a"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap"><link rel="stylesheet" href="/static/restaurante.css?v=38"><link rel="stylesheet" href="/static/restaurante_cliente_visual.css?v=2">{% endblock %}
 {% block content %}
-<main class="mesa-publica" id="cl-raiz">
-  <header class="cl-topo">
-    <div>
-      <h1>{{ empresa }}</h1>
-      <p class="o-muted">{{ mesa if mesa.lower().startswith('mesa') else 'Mesa ' ~ mesa }}</p>
-    </div>
-  </header>
-  {% if aviso %}<p class="mesa-aviso" role="status">{{ aviso }}</p>{% endif %}
-  {% if erro %}<p class="o-field-error" role="alert">{{ erro }}</p>{% endif %}
-  {% if not aceita %}<p class="o-muted">Para pedir, chame o garçom.</p>{% endif %}
+<main class="mesa-publica cl-tablet" id="cl-raiz" data-cid="{{ cid }}" data-codigo="{{ codigo }}" data-aceita="{{ 1 if aceita else 0 }}" data-descanso="{{ descanso }}"
+      data-url-lote="{{ base_mesa }}/pedir-lote" data-url-pagina="{{ base_mesa }}">
+  <aside class="cl-lateral cl-rodape" aria-label="Menu da mesa">
+    <div class="cl-mesa"><small>Mesa</small><strong>{{ numero }}</strong></div>
+    <button type="button" class="cl-nav cl-ativo" data-nav="cardapio" aria-current="page"><svg class="cl-nav-icone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4h6a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h7z"/></svg><span>Cardápio</span></button>
+    <button type="button" class="cl-nav" data-nav="carrinho"><svg class="cl-nav-icone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg><span>Carrinho <span class="cl-contador" id="cl-contador" hidden>0</span></span></button>
+    <button type="button" class="cl-nav" data-nav="pedidos"><svg class="cl-nav-icone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><path d="M9 12h6M9 16h6"/></svg><span>Meus pedidos</span></button>
+    <form method="post" action="{{ base_mesa }}/chamar" class="cl-nav-form"><input type="hidden" name="motivo" value="garcom"><button class="cl-nav" type="submit"><svg class="cl-nav-icone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><span>Chamar o garçom</span></button></form>
+    <form method="post" action="{{ base_mesa }}/chamar" class="cl-nav-form"><input type="hidden" name="motivo" value="conta"><button class="cl-nav" type="submit"><svg class="cl-nav-icone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2v20l3-2 3 2 3-2 3 2 3-2 3 2V2l-3 2-3-2-3 2-3-2-3 2z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span>Pedir a conta</span></button></form>
+  </aside>
 
-  {% if pedidos %}
-  <section aria-label="Seus pedidos">
-    <h2>Pedidos da mesa</h2>
-    {% for p in pedidos %}
-    <div class="rest-linha"><span>{{ p.quantidade }}× {{ p.descricao }}</span><span class="o-badge">{{ p.situacao }}</span></div>
-    {% endfor %}
-  </section>
-  {% endif %}
-
-  <div class="cl-filtros" role="search">
-    <label class="tm-rotulo" for="cl-busca">Buscar no cardápio</label>
-    <input id="cl-busca" class="tm-campo" type="search" autocomplete="off" placeholder="Buscar prato ou ingrediente">
-    <div class="cl-chips" role="group" aria-label="Filtrar por dieta e alérgenos">
-      <button type="button" class="cl-chip" data-dieta="Vegano">Vegano</button>
-      <button type="button" class="cl-chip" data-dieta="Vegetariano">Vegetariano</button>
-      <button type="button" class="cl-chip" data-dieta="Sem glúten">Sem glúten</button>
-      <button type="button" class="cl-chip" data-dieta="Sem lactose">Sem lactose</button>
-      <button type="button" class="cl-chip cl-chip-nao" data-nao="amendoim">Sem amendoim</button>
-      <button type="button" class="cl-chip cl-chip-nao" data-nao="frutos do mar">Sem frutos do mar</button>
-      <button type="button" class="cl-chip cl-chip-nao" data-nao="ovo">Sem ovo</button>
-    </div>
-  </div>
-
-  {% if categorias %}
-  <nav class="cl-categorias" aria-label="Categorias">
-    {% for cat, lista in categorias %}<a href="#cat-{{ loop.index }}">{% if cat_fotos and cat in cat_fotos %}<img class="cl-cat-mini" src="/m/{{ cid }}/{{ codigo }}/categoria/{{ cat_fotos[cat] }}" alt="" loading="lazy">{% endif %}{{ cat }}</a>{% endfor %}
-  </nav>
-  {% endif %}
-
-  {% for cat, lista in categorias %}
-  <section class="rest-cat cl-cat" id="cat-{{ loop.index }}">
-    <h2 class="cl-cat-titulo">{% if cat_fotos and cat in cat_fotos %}<img class="cl-cat-foto" src="/m/{{ cid }}/{{ codigo }}/categoria/{{ cat_fotos[cat] }}" alt="" loading="lazy">{% endif %}{{ cat }}</h2>
-    <div class="cl-grade">
-      {% for it in lista %}
-      <article class="cl-item" data-busca="{{ (it.nome ~ ' ' ~ it.descricao ~ ' ' ~ it.ingredientes)|lower }}"
-               data-dieta="{{ it.dieta|join('|') }}" data-contem="{{ it.contem|join('|') }}">
-        <button type="button" class="cl-card" data-abrir="d-{{ it.id }}" aria-label="Ver {{ it.nome }}">
-          {% if it.foto %}<img class="cl-foto" src="/m/{{ cid }}/{{ codigo }}/foto/{{ it.id }}/imagem?t=1&v={{ it.v }}" alt="" loading="lazy">
-          {% else %}<span class="cl-foto cl-sem-foto" aria-hidden="true"></span>{% endif %}
-          <span class="cl-texto">
-            <b>{{ it.nome }}</b>
-            {% if it.descricao %}<span class="cl-desc">{{ it.descricao }}</span>{% endif %}
-            <span class="cl-linha"><span class="cl-preco">{{ it.preco|brl }}</span>
-              {% if it.tempo %}<small>{{ it.tempo }} min</small>{% endif %}
-              {% for d in it.dieta %}<small class="cl-etiqueta">{{ d }}</small>{% endfor %}
-              {% if it.alcool %}<small class="cl-etiqueta cl-alerta">+18</small>{% endif %}</span>
-          </span>
+  <div class="cl-conteudo">
+    <header class="cl-topo"><div><h1>{{ empresa }}</h1><p class="o-muted">{{ 'Mesa ' ~ numero }}</p></div>
+      <div class="cl-acoes">
+        <button type="button" class="cl-icone" id="cl-tema" aria-label="Mudar para modo escuro" title="Modo claro e escuro">
+          <svg class="cl-tema-lua" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+          <svg class="cl-tema-sol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
         </button>
-        <dialog class="o-dialog cl-detalhe" id="d-{{ it.id }}" aria-label="{{ it.nome }}">
-          <form method="post" action="/m/{{ cid }}/{{ codigo }}/pedir">
-            <input type="hidden" name="item_id" value="{{ it.id }}">
-            {% if it.foto %}
-            <div class="cl-galeria">
-              <img class="cl-grande" src="/m/{{ cid }}/{{ codigo }}/foto/{{ it.id }}/imagem?v={{ it.v }}" alt="{{ it.nome }}" loading="lazy">
-              {% if it.n_fotos > 1 %}<div class="cl-miniaturas">
-                {% for slot in ('imagem', 'imagem2', 'imagem3') %}
-                <button type="button" class="cl-mini" data-slot="{{ slot }}" aria-label="Foto {{ loop.index }}"><img src="/m/{{ cid }}/{{ codigo }}/foto/{{ it.id }}/{{ slot }}?t=1&v={{ it.v }}" alt="" loading="lazy" onerror="this.closest('button').remove()"></button>
-                {% endfor %}</div>{% endif %}
-            </div>{% endif %}
-            <h3>{{ it.nome }} <span class="cl-preco">{{ it.preco|brl }}</span></h3>
-            {% if it.descricao %}<p>{{ it.descricao }}</p>{% endif %}
-            {% if it.ingredientes %}<p><b>Ingredientes:</b> {{ it.ingredientes }}</p>{% endif %}
-            <p class="cl-infos">
-              {% if it.tempo %}<span>Preparo: {{ it.tempo }} min</span>{% endif %}
-              {% if it.porcao %}<span>{{ it.porcao }}</span>{% endif %}
-              {% if it.calorias %}<span>{{ it.calorias }} kcal</span>{% endif %}
-            </p>
-            {% if it.contem %}<p class="cl-contem"><b>Contém:</b> {{ it.contem|join(', ') }}.</p>{% endif %}
-            {% if it.dieta %}<p>{% for d in it.dieta %}<small class="cl-etiqueta">{{ d }}</small> {% endfor %}</p>{% endif %}
-            {% if it.alcool %}<p class="cl-contem">Contém álcool. Venda proibida para menores de 18 anos.</p>{% endif %}
-            {% if aceita %}
-            {% for g in it.grupos %}
-            <fieldset class="rest-grupo">
-              <legend>{{ g.nome }}{% if g.minimo %} <small class="o-muted">(escolha ao menos {{ g.minimo }})</small>{% endif %}{% if g.maximo %} <small class="o-muted">(até {{ g.maximo }})</small>{% endif %}</legend>
-              {% for o in g.opcoes %}
-              <label><input type="{{ 'radio' if g.maximo == 1 else 'checkbox' }}" name="mod" value="{{ o.id }}"> {{ o.nome }}{% if o.extra and o.extra|float > 0 %} <small class="o-muted">+ {{ o.extra|brl }}</small>{% endif %}</label>
-              {% endfor %}
-            </fieldset>
-            {% endfor %}
-            <label for="q-{{ it.id }}">Quantidade</label>
-            <input id="q-{{ it.id }}" type="number" name="quantidade" value="1" min="1" max="10" inputmode="numeric">
-            <label for="o-{{ it.id }}">Observação</label>
-            <input id="o-{{ it.id }}" name="observacao" maxlength="120" placeholder="Sem cebola, bem quente…">
-            <div class="cl-botoes"><button class="o-btn o-btn-primary o-btn-lg" type="submit">Pedir</button>
-              <button class="o-btn o-btn-secondary o-btn-lg" type="button" data-fechar>Voltar</button></div>
-            {% else %}
-            <div class="cl-botoes"><button class="o-btn o-btn-secondary o-btn-lg" type="button" data-fechar>Voltar</button></div>
-            {% endif %}
-          </form>
-        </dialog>
-      </article>
+        <button type="button" class="cl-icone" id="cl-abrir-aparencia" aria-haspopup="dialog" aria-label="Acessibilidade e aparência" title="Acessibilidade e aparência">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="7.5" r="1.3"/><path d="M8 10.2h8M12 10.2v4l-2.2 3.3M12 14.2l2.2 3.3"/></svg>
+        </button>
+      </div>
+    </header>
+    {% if aviso %}<p class="mesa-aviso" role="status">{{ aviso }}</p>{% endif %}
+    {% if erro %}<p class="o-field-error" role="alert">{{ erro }}</p>{% endif %}
+    <p class="mesa-aviso" id="cl-aviso" role="status" hidden></p>
+    {% if not aceita %}<p class="o-muted">Para pedir, chame o garçom.</p>{% endif %}
+
+    <section class="cl-painel" id="cl-sec-cardapio" aria-label="Cardápio">
+      <div class="cl-busca" role="search">
+        <label class="tm-rotulo" for="cl-busca">Buscar no cardápio</label>
+        <input id="cl-busca" class="tm-campo" type="search" autocomplete="off" placeholder="Buscar prato ou ingrediente">
+        <div class="cl-chips" role="group" aria-label="Filtrar por dieta e alérgenos">
+          <button type="button" class="cl-chip" data-dieta="Vegano">Vegano</button>
+          <button type="button" class="cl-chip" data-dieta="Vegetariano">Vegetariano</button>
+          <button type="button" class="cl-chip" data-dieta="Sem glúten">Sem glúten</button>
+          <button type="button" class="cl-chip" data-dieta="Sem lactose">Sem lactose</button>
+          <button type="button" class="cl-chip cl-chip-nao" data-nao="amendoim">Sem amendoim</button>
+          <button type="button" class="cl-chip cl-chip-nao" data-nao="frutos do mar">Sem frutos do mar</button>
+          <button type="button" class="cl-chip cl-chip-nao" data-nao="ovo">Sem ovo</button>
+        </div>
+      </div>
+
+      {% if categorias %}
+      <nav class="cl-tabs" aria-label="Categorias">
+        {% for cat, lista in categorias %}<button type="button" class="cl-tab{% if loop.first %} cl-ativo{% endif %}" data-cat="cat-{{ loop.index }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{% if cat_fotos and cat in cat_fotos %}<img class="cl-cat-mini" src="/m/{{ cid }}/{{ codigo }}/categoria/{{ cat_fotos[cat] }}" alt="" loading="lazy">{% endif %}{{ cat }}</button>{% endfor %}
+      </nav>
+      {% endif %}
+
+      {% for cat, lista in categorias %}
+      <section class="rest-cat cl-cat" id="cat-{{ loop.index }}"{% if not loop.first %} hidden{% endif %}>
+        <h2 class="cl-cat-titulo">{% if cat_fotos and cat in cat_fotos %}<img class="cl-cat-foto" src="/m/{{ cid }}/{{ codigo }}/categoria/{{ cat_fotos[cat] }}" alt="" loading="lazy">{% endif %}{{ cat }}</h2>
+        <div class="cl-lista" role="list">
+          {% for it in lista %}
+          <article class="cl-item" role="listitem" data-busca="{{ (it.nome ~ ' ' ~ it.descricao ~ ' ' ~ it.ingredientes)|lower }}"
+                   data-dieta="{{ it.dieta|join('|') }}" data-contem="{{ it.contem|join('|') }}">
+            {% if it.foto %}<img class="cl-foto" src="/m/{{ cid }}/{{ codigo }}/foto/{{ it.id }}/imagem?t=1&v={{ it.v }}" alt="" loading="lazy">
+            {% else %}<span class="cl-foto cl-sem-foto" aria-hidden="true"></span>{% endif %}
+            <div class="cl-texto">
+              <b>{{ it.nome }}</b>
+              {% if it.descricao %}<span class="cl-desc">{{ it.descricao }}</span>{% endif %}
+              <span class="cl-linha"><span class="cl-preco">{{ it.preco|brl }}</span>
+                {% if it.tempo %}<small>{{ it.tempo }} min</small>{% endif %}
+                {% for d in it.dieta %}<small class="cl-etiqueta">{{ d }}</small>{% endfor %}
+                {% if it.alcool %}<small class="cl-etiqueta cl-alerta">+18</small>{% endif %}</span>
+            </div>
+            <button type="button" class="o-btn o-btn-primary cl-add" data-abrir="d-{{ it.id }}"
+                    aria-label="{{ ('Adicionar ' ~ it.nome ~ ' ao carrinho') if aceita else ('Ver ' ~ it.nome) }}">{{ 'Adicionar ao carrinho' if aceita else 'Ver prato' }}</button>
+            <dialog class="o-dialog cl-detalhe" id="d-{{ it.id }}" aria-label="{{ it.nome }}" data-id="{{ it.id }}" data-nome="{{ it.nome }}"
+                    data-preco="{{ it.preco }}" data-foto="{% if it.foto %}/m/{{ cid }}/{{ codigo }}/foto/{{ it.id }}/imagem?t=1&v={{ it.v }}{% endif %}">
+              <form method="post" action="{{ base_mesa }}/pedir" class="cl-form">
+                <input type="hidden" name="item_id" value="{{ it.id }}">
+                {% if it.foto %}
+                <div class="cl-galeria">
+                  <img class="cl-grande" src="/m/{{ cid }}/{{ codigo }}/foto/{{ it.id }}/imagem?v={{ it.v }}" alt="{{ it.nome }}" loading="lazy">
+                  {% if it.n_fotos > 1 %}<div class="cl-miniaturas">
+                    {% for slot in ('imagem', 'imagem2', 'imagem3') %}
+                    <button type="button" class="cl-mini" data-slot="{{ slot }}" aria-label="Foto {{ loop.index }}"><img src="/m/{{ cid }}/{{ codigo }}/foto/{{ it.id }}/{{ slot }}?t=1&v={{ it.v }}" alt="" loading="lazy" onerror="this.closest('button').remove()"></button>
+                    {% endfor %}</div>{% endif %}
+                </div>{% endif %}
+                <h3>{{ it.nome }} <span class="cl-preco">{{ it.preco|brl }}</span></h3>
+                {% if it.descricao %}<p>{{ it.descricao }}</p>{% endif %}
+                {% if it.ingredientes %}<p><b>Ingredientes:</b> {{ it.ingredientes }}</p>{% endif %}
+                <p class="cl-infos">
+                  {% if it.tempo %}<span>Preparo: {{ it.tempo }} min</span>{% endif %}
+                  {% if it.porcao %}<span>{{ it.porcao }}</span>{% endif %}
+                  {% if it.calorias %}<span>{{ it.calorias }} kcal</span>{% endif %}
+                </p>
+                {% if it.contem %}<p class="cl-contem"><b>Contém:</b> {{ it.contem|join(', ') }}.</p>{% endif %}
+                {% if it.dieta %}<p>{% for d in it.dieta %}<small class="cl-etiqueta">{{ d }}</small> {% endfor %}</p>{% endif %}
+                {% if it.alcool %}<p class="cl-contem">Contém álcool. Venda proibida para menores de 18 anos.</p>{% endif %}
+                {% if aceita %}
+                {% for g in it.grupos %}
+                <fieldset class="rest-grupo" data-nome="{{ g.nome }}" data-minimo="{{ g.minimo or 0 }}" data-maximo="{{ g.maximo or 0 }}">
+                  <legend>{{ g.nome }}{% if g.minimo %} <small class="o-muted">(escolha ao menos {{ g.minimo }})</small>{% endif %}{% if g.maximo %} <small class="o-muted">(até {{ g.maximo }})</small>{% endif %}</legend>
+                  {% for o in g.opcoes %}
+                  <label><input type="{{ 'radio' if g.maximo == 1 else 'checkbox' }}" name="mod" value="{{ o.id }}" data-nome="{{ o.nome }}" data-extra="{{ o.extra or 0 }}"> {{ o.nome }}{% if o.extra and o.extra|float > 0 %} <small class="o-muted">+ {{ o.extra|brl }}</small>{% endif %}</label>
+                  {% endfor %}
+                </fieldset>
+                {% endfor %}
+                <label for="q-{{ it.id }}">Quantidade</label>
+                <input id="q-{{ it.id }}" type="number" name="quantidade" value="1" min="1" max="10" inputmode="numeric">
+                <label for="o-{{ it.id }}">Observação</label>
+                <input id="o-{{ it.id }}" name="observacao" maxlength="120" placeholder="Sem cebola, bem quente…">
+                <p class="o-field-error cl-erro" role="alert" hidden></p>
+                <div class="cl-botoes"><button class="o-btn o-btn-primary o-btn-lg" type="submit">Adicionar ao carrinho</button>
+                  <button class="o-btn o-btn-secondary o-btn-lg" type="button" data-fechar>Voltar</button></div>
+                {% else %}
+                <div class="cl-botoes"><button class="o-btn o-btn-secondary o-btn-lg" type="button" data-fechar>Voltar</button></div>
+                {% endif %}
+              </form>
+            </dialog>
+          </article>
+          {% endfor %}
+        </div>
+      </section>
       {% endfor %}
-    </div>
-  </section>
-  {% else %}
-  <p class="o-muted">O cardápio não está disponível agora.</p>
-  {% endfor %}
-  <p class="o-muted" id="cl-vazio" hidden>Nenhum prato combina com a busca e os filtros.</p>
-  <p class="o-muted cl-legal">Informações de alérgenos servem de orientação: em caso de alergia grave, avise o garçom.</p>
+      {% if not categorias %}<p class="o-muted">O cardápio não está disponível agora.</p>{% endif %}
+      {{ vz.vazio('Nenhum prato encontrado.', 'Tente outra palavra ou remova os filtros.', compacto=True, id='cl-vazio', hidden=True) }}
+      <p class="o-muted cl-legal">Informações de alérgenos servem de orientação: em caso de alergia grave, avise o garçom.</p>
+    </section>
+
+    <section class="cl-painel" id="cl-sec-carrinho" aria-label="Carrinho" hidden>
+      <h2>Carrinho</h2>
+      {{ vz.vazio('Nada no carrinho.', 'Escolha pratos no cardápio.', compacto=True, id='cl-carrinho-vazio') }}
+      <div class="cl-lista" id="cl-carrinho-lista" role="list"></div>
+      <p class="o-field-error" id="cl-carrinho-erro" role="alert" hidden></p>
+      <div class="cl-resumo"><span>Total estimado</span><b id="cl-total">R$ 0,00</b></div>
+      <button id="cl-enviar" class="o-btn o-btn-primary o-btn-lg cl-enviar" type="button" disabled>Enviar pedido ao garçom</button>
+      <p class="o-muted cl-legal">O valor final é conferido pela casa.</p>
+    </section>
+
+    <section class="cl-painel" id="cl-sec-pedidos" aria-label="Meus pedidos" hidden>
+      <h2>Meus pedidos</h2>
+      {% if pedidos %}
+      <div class="cl-kanban">
+        {% for titulo, itens in colunas %}
+        <section class="cl-coluna" aria-label="{{ titulo }}">
+          <h3>{{ titulo }} <span class="o-badge">{{ itens|length }}</span></h3>
+          {% for p in itens %}<div class="cl-cartao"><b>{{ p.quantidade }}× {{ p.descricao }}</b><small>{{ p.situacao }}</small></div>
+          {% else %}{{ vz.vazio('Nada aqui.', compacto=True) }}{% endfor %}
+        </section>
+        {% endfor %}
+      </div>
+      {% else %}{{ vz.vazio('Nenhum pedido ainda.', compacto=True) }}{% endif %}
+    </section>
+  </div>
 </main>
-<div class="cl-rodape">
-  <form method="post" action="/m/{{ cid }}/{{ codigo }}/chamar"><input type="hidden" name="motivo" value="garcom"><button class="o-btn o-btn-secondary o-btn-lg" type="submit">Chamar o garçom</button></form>
-  <form method="post" action="/m/{{ cid }}/{{ codigo }}/chamar"><input type="hidden" name="motivo" value="conta"><button class="o-btn o-btn-primary o-btn-lg" type="submit">Pedir a conta</button></form>
-</div>
-<script src="/static/restaurante_cliente.js?v=20" defer></script>
+
+<dialog id="cl-aparencia" class="o-dialog cl-detalhe cl-aparencia" aria-labelledby="cl-aparencia-titulo">
+  <form method="dialog" class="cl-form">
+    <h3 id="cl-aparencia-titulo">Aparência e acessibilidade</h3>
+    <fieldset class="cl-opcoes">
+      <legend>Tema</legend>
+      <label><input type="radio" name="tema" value="sistema"> Igual ao celular</label>
+      <label><input type="radio" name="tema" value="claro"> Claro</label>
+      <label><input type="radio" name="tema" value="escuro"> Escuro</label>
+    </fieldset>
+    <fieldset class="cl-opcoes">
+      <legend>Acessibilidade</legend>
+      <label><input type="checkbox" name="texto_grande"> Texto maior</label>
+      <label><input type="checkbox" name="contraste_alto"> Contraste alto</label>
+      <label><input type="checkbox" name="movimento_reduzido"> Reduzir animações</label>
+    </fieldset>
+    <div class="cl-botoes"><button class="o-btn o-btn-primary o-btn-lg" type="submit" value="ok">Pronto</button></div>
+  </form>
+</dialog>
+
+<section class="cl-descanso" id="cl-descanso" role="dialog" aria-modal="true" aria-label="Promoções" hidden>
+  {% if promocoes %}
+  {% for p in promocoes %}
+  <figure class="cl-slide" data-slide{% if not loop.first %} hidden{% endif %}>
+    {% if p.tem_imagem %}<img src="/m/{{ cid }}/{{ codigo }}/promocao/{{ p.id }}/imagem" alt="" loading="lazy">{% endif %}
+    <figcaption><h2>{{ p.titulo }}</h2>{% if p.texto %}<p>{{ p.texto }}</p>{% endif %}</figcaption>
+  </figure>
+  {% endfor %}
+  {% elif tem_logo %}
+  <figure class="cl-slide cl-logo" data-slide><img src="/m/{{ cid }}/{{ codigo }}/logo" alt="{{ empresa }}"></figure>
+  {% else %}
+  <figure class="cl-slide cl-logo" data-slide><h2>{{ empresa }}</h2></figure>
+  {% endif %}
+  <p class="cl-descanso-dica">Toque na tela para continuar</p>
+  <button type="button" class="o-btn o-btn-primary o-btn-lg cl-descanso-ok" id="cl-descanso-ok">Ver o cardápio</button>
+</section>
+<script src="/static/restaurante_cliente.js?v=22" defer></script>
+<script src="/static/restaurante_cliente_visual.js?v=2" defer></script>
 {% endblock %}

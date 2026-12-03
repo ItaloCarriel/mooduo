@@ -33,12 +33,12 @@
         {% for i in itens %}
           <tr>
             <td>{{ i.descricao }}</td>
-            <td class="num">{{ '%g'|format(i.faturado|float) }}</td>
-            {% if i.recebido is not none %}<td class="num">{{ '%g'|format(i.recebido|float) }}</td>{% endif %}
-            <td class="num">{{ '%g'|format(i.devolvido|float) }}</td>
-            <td class="num">{{ '%g'|format(i.disponivel|float) }}</td>
+            <td class="num">{{ ('%g'|format(i.faturado|float))|replace('.', ',') }}</td>
+            {% if i.recebido is not none %}<td class="num">{{ ('%g'|format(i.recebido|float))|replace('.', ',') }}</td>{% endif %}
+            <td class="num">{{ ('%g'|format(i.devolvido|float))|replace('.', ',') }}</td>
+            <td class="num">{{ ('%g'|format(i.disponivel|float))|replace('.', ',') }}</td>
             <td class="num">{{ i.preco_unitario|brl }}</td>
-            <td class="num"><input class="o-input" name="qtd_{{ i.linha_id }}" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Quantidade a devolver de {{ i.descricao }}"{% if not i.disponivel %} disabled{% endif %}></td>
+            <td class="num"><input class="o-input" style="text-align:right;min-width:5rem" name="qtd_{{ i.linha_id }}" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Quantidade a devolver de {{ i.descricao }}"{% if not i.disponivel %} disabled{% endif %}></td>
           </tr>
         {% endfor %}
         </tbody>
@@ -50,13 +50,13 @@
       <div class="o-inner-group o-span">
         <div class="o-field">
           <label class="o-label" for="f-motivo">Motivo da devolução</label>
-          <div class="o-field-widget"><textarea class="o-input" id="f-motivo" name="motivo" rows="3" maxlength="255" required placeholder="Ex.: produto com defeito, item errado, cliente desistiu"></textarea></div>
+          <div class="o-field-widget"><textarea class="o-input" id="f-motivo" name="motivo" rows="3" maxlength="255" required placeholder="{% if cfg.app == 'vendas' %}Ex.: produto com defeito, item errado, cliente desistiu{% else %}Ex.: produto com defeito, item errado, veio a mais do que o pedido{% endif %}"></textarea></div>
         </div>
         <div class="o-field">
           <span class="o-label">Nota fiscal de devolução</span>
           <div class="o-field-widget"><small class="o-field-help">
             Finalidade {{ nota.finalidade }}, natureza “{{ nota.natureza }}”, nota de {{ nota.tipo_operacao }}, CFOP {{ nota.cfops|join(', ') }} (ou o de substituição tributária quando o item tem ST).
-            {% if nota.chave %}NF-e original referenciada: <span class="mono">{{ nota.chave }}</span>.{% else %}Esta fatura não tem NF-e original autorizada: sem chave para referenciar.{% endif %}
+            {% if nota.chave %}NF-e original referenciada: <span class="mono">{{ nota.chave }}</span>.{% else %}Esta fatura não tem NF-e vinculada: você pode devolver mesmo assim e, na tela de emissão, informar a chave ou os dados da nota e a tributação de origem.{% endif %}
             {% if docs_origem %}
               Notas de origem:
               {% for d in docs_origem %}{{ d.rotulo }} série {{ d.serie or '—' }} nº {{ d.numero or '—' }}{% if not loop.last %}; {% endif %}{% endfor %}.

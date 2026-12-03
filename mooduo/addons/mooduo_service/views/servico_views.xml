@@ -10,7 +10,6 @@
             <field name="funcionario_id" readonly="estado and estado != 'aberta'"/>
             <field name="tipo" readonly="estado and estado != 'aberta'"/>
             <field name="situacao_id" readonly="1"/>
-            <field name="servico_campo" readonly="estado and estado != 'aberta'"/>
           </group>
           <group name="quando" string="Entrada">
             <field name="data_entrada" readonly="1"/>
@@ -22,30 +21,8 @@
           <field name="defeito" readonly="estado and estado != 'aberta'"/>
         </group>
         <notebook>
-          <page name="veiculo" string="Veículo" showif="atende=veiculo">
-            <group name="ve">
-              <group name="ve_a" string="Identificação">
-                <field name="veiculo_id" readonly="estado and estado != 'aberta'"/>
-                <field name="equipamento" string="Veículo" readonly="estado and estado != 'aberta'"/>
-                <field name="modelo" readonly="estado and estado != 'aberta'"/>
-                <field name="marca" readonly="estado and estado != 'aberta'"/>
-                <field name="fabricante" readonly="estado and estado != 'aberta'"/>
-              </group>
-              <group name="ve_b" string="Série">
-                <field name="numero_serie" readonly="estado and estado != 'aberta'"/>
-                <field name="placa" readonly="estado and estado != 'aberta'"/>
-                <field name="renavam" readonly="estado and estado != 'aberta'"/>
-                <field name="ano" readonly="estado and estado != 'aberta'"/>
-                <field name="revenda" readonly="estado and estado != 'aberta'"/>
-              </group>
-            </group>
-            <group name="ve2">
-              <group name="ve_c" string="Nesta visita">
-                <field name="quilometragem" readonly="estado and estado != 'aberta'"/>
-                <field name="dados_adicionais" readonly="estado and estado != 'aberta'"/>
-              </group>
-            </group>
-          </page>
+          <!-- âncora: o conteúdo (veículo cadastrado, placa, quilometragem) vem do mooduo_oficina -->
+          <page name="veiculo" string="Veículo" showif="atende=veiculo" invisible="1"/>
           <page name="equipamento" string="Equipamento" showif="atende=equipamento">
             <group name="eq">
               <group name="eq_a" string="Identificação">
@@ -69,22 +46,6 @@
               </group>
             </group>
           </page>
-          <page name="selo" string="Selo e Inmetro">
-            <group name="selo">
-              <group name="selo_a" string="Selo e Inmetro">
-                <field name="selo" readonly="estado and estado != 'aberta'"/>
-                <field name="inmetro" readonly="estado and estado != 'aberta'"/>
-              </group>
-            </group>
-          </page>
-          <page name="nota" string="Nota fiscal">
-            <group name="nota">
-              <group name="nota_a" string="Conserto de outra loja">
-                <field name="nf_numero" readonly="estado and estado != 'aberta'"/>
-                <field name="nf_emissao" readonly="estado and estado != 'aberta'"/>
-              </group>
-            </group>
-          </page>
           <page name="orcamento" string="Orçamento">
             <field name="item_ids" readonly="estado and estado != 'aberta'" picker="produto_id" picker_preco="preco_base" row_modal="1">
               <list>
@@ -97,7 +58,8 @@
                 <field name="desconto"/>
                 <field name="subtotal" readonly="1"/>
                 <field name="localizacao"/>
-                <field name="comissao_percentual"/>
+                <field name="comissao_percentual" groups="comissao"/>
+                <field name="comissao_percentual" readonly="1" groups="sem_comissao"/>
                 <field name="comissao_valor" readonly="1"/>
               </list>
             </field>
@@ -152,6 +114,23 @@
               </group>
             </group>
           </page>
+          <!-- Padrão de formulário (docs/ui/PADRAO_FORMS.md): o que quase nunca se preenche fica aqui, recolhido.
+               Os blocos recolhidos abrem sozinhos quando a OS já tem algum desses dados. -->
+          <page name="outros" string="Outras informações">
+            <group name="outros_g">
+              <group name="outros_a" string="Atendimento">
+                <field name="servico_campo" readonly="estado and estado != 'aberta'"/>
+              </group>
+            </group>
+            <!-- âncora: Selo e Inmetro vêm do mooduo_oficina -->
+            <group name="selo" invisible="1"/>
+            <group name="nota" string="Conserto de outra loja (nota fiscal)" collapsible="1" collapsed="1">
+              <group name="nota_a">
+                <field name="nf_numero" readonly="estado and estado != 'aberta'"/>
+                <field name="nf_emissao" readonly="estado and estado != 'aberta'"/>
+              </group>
+            </group>
+          </page>
         </notebook>
       </sheet>
     </form>
@@ -163,24 +142,21 @@
     <field name="nome" position="after">
       <field name="ramo" invisible="1"/>
     </field>
+    <field name="servico_campo" position="after">
+      <field name="etiqueta_ids" widget="many2many_tags" string="Etiquetas gerenciais"/>
+    </field>
     <field name="atende" position="attributes">
-      <attribute name="invisible">ramo == 'petshop'</attribute>
+      <attribute name="invisible">ramo in ('petshop', 'salao', 'barbearia')</attribute>
     </field>
     <field name="servico_campo" position="attributes">
-      <attribute name="invisible">ramo == 'petshop'</attribute>
+      <attribute name="invisible">ramo in ('petshop', 'salao', 'barbearia')</attribute>
     </field>
-    <page name="veiculo" position="attributes">
-      <attribute name="invisible">ramo in ('assistencia', 'petshop')</attribute>
-    </page>
     <page name="equipamento" position="attributes">
-      <attribute name="invisible">ramo in ('oficina', 'petshop')</attribute>
+      <attribute name="invisible">ramo in ('petshop', 'salao', 'barbearia')</attribute>
     </page>
-    <page name="selo" position="attributes">
-      <attribute name="invisible">ramo == 'petshop'</attribute>
-    </page>
-    <page name="nota" position="attributes">
-      <attribute name="invisible">ramo == 'petshop'</attribute>
-    </page>
+    <group name="nota" position="attributes">
+      <attribute name="invisible">ramo in ('petshop', 'salao', 'barbearia')</attribute>
+    </group>
     <field name="tipo" position="after">
       <field name="tipo_id" readonly="estado and estado != 'aberta'"/>
     </field>
@@ -276,17 +252,11 @@
     <list string="Ordens de serviço">
       <field name="nome" widget="link"/>
       <field name="cliente_nome"/>
-      <field name="endereco"/>
       <field name="equipamento"/>
-      <field name="marca"/>
-      <field name="modelo"/>
       <field name="placa"/>
-      <field name="ano"/>
-      <field name="nf_numero"/>
       <field name="data_entrada"/>
       <field name="previsao_entrega"/>
-      <field name="tipo"/>
-      <field name="situacao_id"/>
+      <field name="situacao_id" widget="badge"/>
       <field name="funcionario_id"/>
       <field name="total"/>
     </list>
@@ -310,12 +280,43 @@
       <filter name="pecas" string="Só peças" domain='[["tem_peca","=",true],["tem_servico","=",false]]'/>
       <filter name="servicos" string="Só serviços" domain='[["tem_servico","=",true],["tem_peca","=",false]]'/>
       <separator/>
+      <filter name="atrasadas" string="Atrasadas" domain='[["estado","=","aberta"],["previsao_entrega","&lt;","$hoje"]]'/>
+      <filter name="entrega_hoje" string="Entrega hoje" domain='[["estado","=","aberta"],["previsao_entrega","=","$hoje"]]'/>
+      <separator/>
       <filter name="group_situacao" string="Situação" group_by="situacao_id"/>
       <filter name="group_funcionario" string="Funcionário" group_by="funcionario_id"/>
       <filter name="group_tipo" string="Tipo" group_by="tipo"/>
       <filter name="group_entrada" string="Data de entrada" group_by="data_entrada"/>
       <filter name="group_situacao_data" string="Data da situação" group_by="data_situacao"/>
+      <filter name="group_cliente" string="Cliente" group_by="parceiro_id"/>
+      <filter name="group_tipo_atendimento" string="Tipo de atendimento" group_by="tipo_id"/>
+      <separator/>
+      <filter name="entrada_hoje" string="Entrada hoje" domain='[["data_entrada","=","$hoje"]]'/>
+      <filter name="entrada_mes" string="Entrada este mês" domain='[["data_entrada",">=","$inicio_mes"]]'/>
+      <separator/>
+      <filter name="meus" string="Minhas OS" domain='[["funcionario_id","=","$meu_parceiro"]]'/>
     </search>
+  </view>
+
+  <!-- Cartões da OS (no celular a lista vira cartões): número, cliente, o que veio, situação e total.
+       O pet shop tem a grade dele (mooduo_petshop.ordem_kanban, prioridade 10), que continua valendo onde ele está. -->
+  <view id="mooduo_service.ordem_kanban" model="svc.ordem" type="kanban" priority="20">
+    <kanban>
+      <templates>
+        <t t-name="card">
+          <field name="nome" class="o-k-title"/>
+          <field name="cliente_nome" class="o-k-sub"/>
+          <field name="equipamento" class="o-k-line"/>
+          <field name="placa" class="o-k-line"/>
+          <field name="previsao_entrega" class="o-k-line"/>
+          <footer>
+            <field name="situacao_id" widget="badge"/>
+            <field name="total"/>
+            <field name="company_id" widget="company_tag"/>
+          </footer>
+        </t>
+      </templates>
+    </kanban>
   </view>
 
   <view id="mooduo_service.ordem_report" model="svc.ordem" type="report" priority="10">
@@ -377,19 +378,26 @@
             <field name="prazo_dias"/>
             <field name="ativo"/>
           </group>
-          <group name="tp_b" string="O que este tipo liga">
+        </group>
+        <!-- QA 27/11: as 14 opções estavam num bloco só; agora em 3 blocos pelo momento da OS (máx. 5 por bloco). -->
+        <group name="tp_opcoes" string="O que este tipo liga" class="o-cols-3">
+          <group name="tp_b" string="Na abertura">
             <field name="exige_ativo"/>
             <field name="exige_checklist"/>
             <field name="exige_aprovacao"/>
             <field name="validade_orcamento_dias" showif="exige_aprovacao=1"/>
-            <field name="baixa_estoque"/>
-            <field name="usa_comissao"/>
+            <field name="exige_anexo"/>
+          </group>
+          <group name="tp_c" string="Na execução">
             <field name="usa_agenda"/>
             <field name="duracao_min" showif="usa_agenda=1"/>
             <field name="multi_tecnico"/>
             <field name="usa_apontamento"/>
+            <field name="baixa_estoque"/>
+          </group>
+          <group name="tp_d" string="No fechamento">
             <field name="exige_assinatura"/>
-            <field name="exige_anexo"/>
+            <field name="usa_comissao"/>
             <field name="fatura_automatica"/>
             <field name="emite_nfse_automatica"/>
           </group>
@@ -405,7 +413,6 @@
       <field name="exige_ativo"/>
       <field name="exige_aprovacao"/>
       <field name="exige_checklist"/>
-      <field name="ativo"/>
     </list>
   </view>
   <view id="mooduo_service.tipo_search" model="svc.tipo" type="search" priority="10">
@@ -413,6 +420,7 @@
       <field name="nome"/>
       <field name="codigo"/>
       <filter name="arquivados" string="Inativos" domain='[["ativo","=",false]]'/>
+      <filter name="group_tipo_ativo_id" string="Tipo de ativo" group_by="tipo_ativo_id"/>
     </search>
   </view>
 
@@ -449,7 +457,6 @@
       <field name="nome" widget="link"/>
       <field name="codigo"/>
       <field name="identificador_rotulo"/>
-      <field name="ativo"/>
     </list>
   </view>
   <view id="mooduo_service.ativo_tipo_search" model="svc.ativo_tipo" type="search" priority="10">
@@ -530,7 +537,6 @@
     <list string="Recursos da agenda">
       <field name="nome" widget="link"/>
       <field name="codigo"/>
-      <field name="ativo"/>
     </list>
   </view>
   <view id="mooduo_service.recurso_search" model="svc.recurso" type="search" priority="10">
@@ -544,7 +550,7 @@
   <view id="mooduo_service.agendamento_form" model="svc.agendamento" type="form" priority="10">
     <form string="Agendamento">
       <sheet>
-        <div class="oe_title"><h1><field name="titulo" placeholder="Nasce do ativo e do cliente"/></h1></div>
+        <div class="oe_title"><h1><field name="titulo" placeholder="Gerado a partir do ativo e do cliente"/></h1></div>
         <group name="ag">
           <group name="ag_a" string="Quando">
             <field name="inicio"/>
@@ -585,6 +591,16 @@
         <filter name="por_tecnico" string="Técnico" group_by="tecnico_id"/>
         <filter name="por_estado" string="Situação" group_by="estado"/>
       </group>
+      <separator/>
+      <filter name="concluido" string="Concluídos" domain='[["estado","=","concluido"]]'/>
+      <filter name="faltou" string="Faltas" domain='[["estado","=","faltou"]]'/>
+      <filter name="cancelado" string="Cancelados" domain='[["estado","=","cancelado"]]'/>
+      <separator/>
+      <filter name="hoje" string="De hoje" domain='[["inicio",">=","$hoje"],["inicio","&lt;","$amanha"]]'/>
+      <filter name="este_mes" string="Este mês" domain='[["inicio",">=","$inicio_mes"]]'/>
+      <filter name="mes_passado" string="Mês passado" domain='[["inicio",">=","$inicio_mes_passado"],["inicio","&lt;","$inicio_mes"]]'/>
+      <separator/>
+      <filter name="meus" string="Meus agendamentos" domain='[["tecnico_id","=","$meu_parceiro"]]'/>
     </search>
   </view>
 
@@ -602,13 +618,15 @@
     <form string="Apontamento">
       <sheet>
         <group name="ap">
-          <group name="ap_a">
+          <group name="ap_a" string="Registro">
             <field name="ordem_id" readonly="1"/>
             <field name="tecnico_id" readonly="1"/>
+            <field name="observacao" readonly="1"/>
+          </group>
+          <group name="ap_b" string="Tempo">
             <field name="inicio" readonly="1"/>
             <field name="fim" readonly="1"/>
             <field name="minutos" readonly="1"/>
-            <field name="observacao" readonly="1"/>
           </group>
         </group>
       </sheet>
@@ -622,6 +640,12 @@
         <filter name="por_tecnico" string="Técnico" group_by="tecnico_id"/>
         <filter name="por_ordem" string="OS" group_by="ordem_id"/>
       </group>
+      <separator/>
+      <filter name="hoje" string="De hoje" domain='[["inicio",">=","$hoje"],["inicio","&lt;","$amanha"]]'/>
+      <filter name="este_mes" string="Este mês" domain='[["inicio",">=","$inicio_mes"]]'/>
+      <filter name="mes_passado" string="Mês passado" domain='[["inicio",">=","$inicio_mes_passado"],["inicio","&lt;","$inicio_mes"]]'/>
+      <separator/>
+      <filter name="meus" string="Meus apontamentos" domain='[["tecnico_id","=","$meu_parceiro"]]'/>
     </search>
   </view>
 
@@ -644,7 +668,6 @@
       <field name="user_id" widget="link"/>
       <field name="papel" widget="badge"/>
       <field name="tecnico_id"/>
-      <field name="ativo"/>
     </list>
   </view>
   <view id="mooduo_service.papel_search" model="svc.papel" type="search" priority="10">
@@ -652,6 +675,7 @@
       <filter name="tecnicos" string="Técnicos" domain='[["papel","=","tecnico"]]'/>
       <filter name="gerentes" string="Gerentes" domain='[["papel","=","gerente"]]'/>
       <filter name="arquivados" string="Inativos" domain='[["ativo","=",false]]'/>
+      <filter name="group_papel" string="Papel" group_by="papel"/>
     </search>
   </view>
 
@@ -659,24 +683,26 @@
     <form string="Situação">
       <sheet>
         <group name="sit">
-          <group name="sit_a">
+          <group name="sit_a" string="Situação">
             <field name="nome"/>
             <field name="codigo"/>
             <field name="fase"/>
             <field name="cor"/>
             <field name="sequencia"/>
           </group>
-          <group name="sit_b">
-            <field name="tipo_id"/>
+          <group name="sit_b" string="Orçamento e conclusão">
             <field name="aguarda_aprovacao"/>
             <field name="ao_aprovar"/>
             <field name="ao_recusar"/>
-            <field name="notifica_cliente"/>
             <field name="ao_concluir"/>
+          </group>
+          <group name="sit_c" string="Onde vale">
+            <field name="tipo_id"/>
             <field name="ativo"/>
           </group>
         </group>
-        <group name="sit_msg" class="o-span">
+        <group name="sit_msg" string="Aviso" class="o-span">
+          <field name="notifica_cliente"/>
           <field name="mensagem" showif="notifica_cliente=1" placeholder="Olá {cliente}, a sua OS {os} agora está: {situacao}."/>
         </group>
         <notebook>
@@ -698,7 +724,6 @@
       <field name="tipo_id"/>
       <field name="fase"/>
       <field name="cor"/>
-      <field name="ativo"/>
     </list>
   </view>
   <view id="mooduo_service.situacao_search" model="svc.situacao" type="search" priority="10">
@@ -707,76 +732,8 @@
       <field name="codigo"/>
       <filter name="aberta" string="Abertas" domain='[["fase","=","aberta"]]'/>
       <filter name="arquivados" string="Inativas" domain='[["ativo","=",false]]'/>
-    </search>
-  </view>
-
-  <view id="mooduo_service.veiculo_form" model="svc.veiculo" type="form" priority="10">
-    <form string="Veículo">
-      <sheet>
-        <div class="oe_title"><h1><field name="nome" readonly="1" placeholder="Marca + Modelo + Placa"/></h1></div>
-        <group name="ve">
-          <group name="ve_a" string="Identificação">
-            <field name="cliente_id"/>
-            <field name="modelo_id"/>
-            <field name="marca_id"/>
-            <field name="fabricante_id"/>
-            <field name="ativo"/>
-          </group>
-          <group name="ve_b" string="Série">
-            <field name="numero_serie"/>
-            <field name="placa" class="mono" placeholder="ABC-1234 ou ABC1D23"/>
-            <field name="renavam"/>
-            <field name="ano"/>
-            <field name="revenda"/>
-          </group>
-        </group>
-        <group name="ve_obs" class="o-span">
-          <field name="observacao"/>
-        </group>
-        <notebook>
-          <page name="selo" string="Selo e Inmetro">
-            <group name="selo">
-              <group name="selo_a" string="Selo e Inmetro">
-                <field name="selo"/>
-                <field name="inmetro"/>
-              </group>
-            </group>
-          </page>
-          <page name="km" string="Quilometragem">
-            <field name="km_ids">
-              <list>
-                <field name="data"/>
-                <field name="quilometragem"/>
-                <field name="ordem_id"/>
-              </list>
-            </field>
-          </page>
-        </notebook>
-      </sheet>
-    </form>
-  </view>
-  <view id="mooduo_service.veiculo_list" model="svc.veiculo" type="list" priority="10">
-    <list string="Veículos">
-      <field name="nome" widget="link"/>
-      <field name="cliente_id"/>
-      <field name="placa"/>
-      <field name="modelo_id"/>
-      <field name="marca_id"/>
-      <field name="fabricante_id"/>
-      <field name="ano"/>
-      <field name="ativo"/>
-    </list>
-  </view>
-  <view id="mooduo_service.veiculo_search" model="svc.veiculo" type="search" priority="10">
-    <search string="Cliente, veículo, série ou placa">
-      <field name="nome"/>
-      <field name="placa"/>
-      <field name="numero_serie"/>
-      <field name="modelo_id"/>
-      <field name="marca_id"/>
-      <field name="fabricante_id"/>
-      <filter name="ativos" string="Ativos" domain='[["ativo","=",true]]'/>
-      <filter name="arquivados" string="Inativos" domain='[["ativo","=",false]]'/>
+      <filter name="group_fase" string="Fase" group_by="fase"/>
+      <filter name="group_tipo_id" string="Tipo de atendimento" group_by="tipo_id"/>
     </search>
   </view>
 
@@ -816,7 +773,6 @@
       <field name="placa"/>
       <field name="serie"/>
       <field name="ano"/>
-      <field name="ativo"/>
     </list>
   </view>
   <view id="mooduo_service.equipamento_search" model="svc.equipamento" type="search" priority="10">
@@ -825,8 +781,8 @@
       <field name="serie"/>
       <field name="placa"/>
       <field name="modelo"/>
-      <filter name="ativos" string="Ativos" domain='[["ativo","=",true]]'/>
       <filter name="arquivados" string="Inativos" domain='[["ativo","=",false]]'/>
+      <filter name="group_cliente_id" string="Cliente" group_by="cliente_id"/>
     </search>
   </view>
 
@@ -847,58 +803,15 @@
     <list string="Checklist">
       <field name="descricao" widget="link"/>
       <field name="grupo"/>
-      <field name="ativo"/>
     </list>
   </view>
   <view id="mooduo_service.checklist_search" model="svc.checklist" type="search" priority="10">
     <search string="Buscar checklist…">
       <field name="descricao"/>
       <field name="grupo"/>
-      <filter name="ativos" string="Ativos" domain='[["ativo","=",true]]'/>
       <filter name="arquivados" string="Inativos" domain='[["ativo","=",false]]'/>
       <filter name="group_grupo" string="Grupo" group_by="grupo"/>
     </search>
   </view>
 
-  <view id="mooduo_service.vfab_list" model="svc.veiculo_fabricante" type="list" priority="10">
-    <list string="Fabricantes de veículo"><field name="nome" widget="link"/><field name="ativo"/></list>
-  </view>
-  <view id="mooduo_service.vfab_form" model="svc.veiculo_fabricante" type="form" priority="10">
-    <form string="Fabricante de veículo"><sheet>
-      <div class="oe_title"><h1><field name="nome" placeholder="ex.: Volkswagen"/></h1></div>
-      <group name="a"><group name="a1"><field name="ativo"/></group></group>
-    </sheet></form>
-  </view>
-  <view id="mooduo_service.vfab_search" model="svc.veiculo_fabricante" type="search" priority="10">
-    <search string="Buscar fabricante…"><field name="nome"/>
-      <filter name="arquivados" string="Inativos" domain='[["ativo","=",false]]'/></search>
-  </view>
-
-  <view id="mooduo_service.vmarca_list" model="svc.veiculo_marca" type="list" priority="10">
-    <list string="Marcas de veículo"><field name="nome" widget="link"/><field name="fabricante_id"/><field name="ativo"/></list>
-  </view>
-  <view id="mooduo_service.vmarca_form" model="svc.veiculo_marca" type="form" priority="10">
-    <form string="Marca de veículo"><sheet>
-      <div class="oe_title"><h1><field name="nome" placeholder="ex.: VW"/></h1></div>
-      <group name="a"><group name="a1"><field name="fabricante_id"/><field name="ativo"/></group></group>
-    </sheet></form>
-  </view>
-  <view id="mooduo_service.vmarca_search" model="svc.veiculo_marca" type="search" priority="10">
-    <search string="Buscar marca…"><field name="nome"/><field name="fabricante_id"/>
-      <filter name="arquivados" string="Inativas" domain='[["ativo","=",false]]'/></search>
-  </view>
-
-  <view id="mooduo_service.vmodelo_list" model="svc.veiculo_modelo" type="list" priority="10">
-    <list string="Modelos de veículo"><field name="nome" widget="link"/><field name="marca_id"/><field name="fabricante_id"/><field name="ativo"/></list>
-  </view>
-  <view id="mooduo_service.vmodelo_form" model="svc.veiculo_modelo" type="form" priority="10">
-    <form string="Modelo de veículo"><sheet>
-      <div class="oe_title"><h1><field name="nome" placeholder="ex.: Gol 1.0"/></h1></div>
-      <group name="a"><group name="a1"><field name="marca_id"/><field name="fabricante_id"/><field name="ativo"/></group></group>
-    </sheet></form>
-  </view>
-  <view id="mooduo_service.vmodelo_search" model="svc.veiculo_modelo" type="search" priority="10">
-    <search string="Buscar modelo…"><field name="nome"/><field name="marca_id"/><field name="fabricante_id"/>
-      <filter name="arquivados" string="Inativos" domain='[["ativo","=",false]]'/></search>
-  </view>
 </mooduo>

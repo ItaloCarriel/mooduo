@@ -1,19 +1,20 @@
 {% extends "base.html" %}
-{% block title %}Terminal do garçom{% endblock %}
+{% import "_vazio.html" as vz %}
+{% block title %}Garçom{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="/static/restaurante.css?v=28">
+<link rel="stylesheet" href="/static/restaurante.css?v=38">
 <div class="o-control-panel">
   <div class="o-cp-left">
-    {{ ui.breadcrumbs([('Comandas', '/restaurante'), ('Terminal do garçom', None)]) }}
+    {{ ui.breadcrumbs([('Restaurante', '/restaurante/painel'), ('Garçom', None)]) }}
   </div>
   <div class="o-cp-right"><span class="kds-conexao" id="tm-status" role="status">Carregando…</span></div>
 </div>
-<div class="o-content rest-pagina tm" id="tm">
+<div class="o-content rest-pagina tm" id="tm" data-empresa="{{ ctx.company_id }}">
   <section class="tm-col" aria-label="Mesas e cardápio">
-    <h3>Mesa <small class="o-muted">(• com comanda aberta)</small></h3>
+    <h3>Mesas</h3>
     <label class="tm-rotulo" for="tm-mesa-busca">Digite o número da mesa e tecle Enter</label>
     <input id="tm-mesa-busca" class="tm-campo" type="search" autocomplete="off" inputmode="search" placeholder="Mesa… (atalho M)">
-    <div class="tm-mesas" id="tm-mesas"></div>
+    <div class="tm-kanban" id="tm-mesas"></div>
     <h3>Cardápio</h3>
     <label class="tm-rotulo" for="tm-busca">Buscar prato</label>
     <input id="tm-busca" class="tm-campo" type="search" autocomplete="off" inputmode="search" placeholder="Buscar prato… (atalho /)">
@@ -24,7 +25,7 @@
     <div id="tm-carrinho"></div>
     <button class="o-btn o-btn-primary o-btn-lg" type="button" id="tm-enviar" disabled>Enviar pedido à cozinha</button>
     <h3>Fila do aparelho</h3>
-    <p class="o-muted" id="tm-fila-vazia">Nada esperando.</p>
+    {{ vz.vazio('Nada esperando.', compacto=True, id='tm-fila-vazia') }}
     <div id="tm-fila"></div>
   </aside>
 </div>
@@ -50,5 +51,5 @@
   </form>
 </dialog>
 <script src="/static/restaurante_atalhos.js?v=20" defer></script>
-<script src="/static/restaurante_terminal.js?v=21" defer></script>
+<script src="/static/restaurante_terminal.js?v=23" defer></script>
 {% endblock %}

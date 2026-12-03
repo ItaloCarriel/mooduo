@@ -11,7 +11,7 @@
 {% endset %}
 {% set where = {'both': 'Balcão e nuvem', 'node_first': 'Balcão primeiro', 'node_only': 'Só no balcão', 'cloud_only': 'Só na nuvem'} %}
 <div class="o-control-panel">
-  <div class="o-cp-left">{% if ctx.user.is_admin %}<a class="o-btn o-btn-primary" href="/studio/modulos/novo">Novo módulo</a>{% endif %}{{ ui.breadcrumbs([('Módulos', None)]) }}</div>
+  <div class="o-cp-left">{% if ctx.user.is_developer %}<a class="o-btn o-btn-primary" href="/studio/modulos/novo">Novo módulo</a>{% endif %}{{ ui.breadcrumbs([('Módulos', None)]) }}</div>
   <div class="o-cp-center">{{ ui.searchview('/modulos', q, facets, hidden={'f': f}, placeholder='Buscar módulo…', custom_filters=filter_panel) }}</div>
   <div class="o-cp-right"><span class="o-pager-value">{{ plural(mods|length, 'módulo', 'módulos') }}</span>{{ ui.view_switcher(view) }}</div>
 </div>
@@ -21,10 +21,10 @@
 {% if view == 'kanban' %}
   <div class="o-kanban o-kanban-apps">
   {% for m in mods %}
-    <article class="o-kanban-record o-module {% if m.state != 'installed' %}is-soon{% endif %}" {% if m.data and ctx.user.is_admin %}data-href="/studio/modulos/{{ m.name }}"{% endif %}>
+    <article class="o-kanban-record o-module {% if m.state != 'installed' %}is-soon{% endif %}" {% if m.data and ctx.user.is_developer %}data-href="/studio/modulos/{{ m.name }}"{% endif %}>
       {% if m.data %}{{ ui.custom_icon(m.icon, m.color, 48) }}{% else %}{{ ui.app_icon(module_app.get(m.name, 'apps'), 48) }}{% endif %}
       <div class="o-k-main">
-        <div class="o-k-title">{% if m.data and ctx.user.is_admin %}<a href="/studio/modulos/{{ m.name }}">{{ m.display_name }}</a>{% else %}{{ m.display_name }}{% endif %}{% if m.data %} <span class="o-tag">Studio</span>{% endif %}</div>
+        <div class="o-k-title">{% if m.data and ctx.user.is_developer %}<a href="/studio/modulos/{{ m.name }}">{{ m.display_name }}</a>{% else %}{{ m.display_name }}{% endif %}{% if m.data %} <span class="o-tag">Studio</span>{% endif %}</div>
         <div class="o-k-sub mono">{{ m.name }} {{ m.version }}</div>
         <p class="o-k-desc">{{ m.summary }}</p>
         <div class="o-k-foot">
@@ -45,7 +45,7 @@
     <thead><tr><th class="num">#</th><th>Módulo</th><th>Depende de</th><th>Onde roda</th><th>Situação</th></tr></thead>
     <tbody>
     {% for m in mods %}
-    <tr {% if m.data and ctx.user.is_admin %}data-href="/studio/modulos/{{ m.name }}"{% endif %}>
+    <tr {% if m.data and ctx.user.is_developer %}data-href="/studio/modulos/{{ m.name }}"{% endif %}>
       <td class="num o-muted">{{ m.ordem }}</td>
       <td><span class="o-strong">{{ m.display_name }}</span>{% if m.data %} <span class="o-tag">Studio</span>{% endif %} <small class="mono o-muted">{{ m.name }} {{ m.version }}</small><br><small class="o-muted">{{ m.summary }}</small></td>
       <td>{% for d in m.depends %}<span class="o-tag mono">{{ d }}</span> {% else %}<small class="o-muted">—</small>{% endfor %}</td>

@@ -173,6 +173,44 @@ def test_telas_do_restaurante_abrem():
         assert "Comandas" in c.get("/restaurante").text
 
 
+def test_todos_os_links_do_menu_do_restaurante_abrem():
+    """Cada endereço do menu do Restaurante tem rota (log 482: /restaurante/promocoes estava no menu e no CONFIG
+    das telas genéricas, mas sem rota registrada, e o clique dava 404)."""
+    from fastapi.testclient import TestClient
+
+    from mooduo.seed import ADMIN_PASSWORD
+    from mooduo.web.app import APPS, app
+
+    menu = next(a for a in APPS if a["key"] == "restaurante")["menus"]
+    rotas = [href for _nome, alvo in menu for href in ([alvo] if isinstance(alvo, str) else [h for _n, h in alvo])]
+    assert "/restaurante/promocoes" in rotas
+    with TestClient(app) as c:
+        assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
+        for rota in rotas:
+            assert c.get(rota).status_code == 200, rota
+        assert c.get("/restaurante/promocoes/novo").status_code == 200
+        assert "Promoções da tela de descanso" in c.get("/restaurante/promocoes").text
+
+
+def test_links_da_tela_do_salao_abrem():
+    """Os links da tela /restaurante/mapa têm rota (log 737: "Nova comanda" e "Abrir uma" apontavam para
+    /restaurante/new, que não existe; a tela genérica de comanda nova é /restaurante/novo)."""
+    import re
+
+    from fastapi.testclient import TestClient
+
+    from mooduo.seed import ADMIN_PASSWORD
+    from mooduo.web.app import app
+
+    with TestClient(app) as c:
+        assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
+        r = c.get("/restaurante/mapa")
+        assert r.status_code == 200
+        links = set(re.findall(r'href="(/restaurante[^"#?]*)', r.text))
+        assert "/restaurante/novo" in links and "/restaurante/new" not in links
+        for link in sorted(links):
+            assert c.get(link).status_code == 200, link
+
 # ---------------------------------------------------------------- incremento 2: KDS
 def _fila_pronta(env, nome="Mesa K"):
     pizza = env["rest.item"].create({"nome": "Pizza K", "preco": "50"})
@@ -488,9 +526,14 @@ def _comanda_paga(env, nome, preco="40", cpf=None, taxa=0):
     return env["rest.comanda"].browse([cmd.id]), prod
 
 
-def test_faturar_comanda_so_fechada_e_idempotente(make_env):
+def test_faturar_comanda_so_fechada_e_idempotente(make_env, monkeypatch):
+    from mooduo.addons.mooduo_fiscal_br import faturamento as FB
     from mooduo.addons.mooduo_pos_restaurant import faturamento as FT
 
+    class _Res:
+        situacao = "autorizada"
+
+    monkeypatch.setattr(FB, "emitir_fatura", lambda *a, **k: _Res())
     with make_env("A") as env:
         comanda, prod = _comanda_paga(env, "F1", taxa=10)
         with pytest.raises(R.RestauranteErro, match="Só a comanda fechada"):
@@ -498,7 +541,7 @@ def test_faturar_comanda_so_fechada_e_idempotente(make_env):
         R.fechar_comanda(env, comanda.id)
         mov = FT.faturar_comanda(env, comanda.id)
         assert mov.tipo == "venda" and mov.valor_total == D("80.00")          # os itens; a taxa fica de fora
-        assert mov.narracao and "Taxa de serviço de R$ 8.00" in mov.narracao
+        assert mov.narracao and "Taxa de serviço de R$ 8,00" in mov.narracao
         assert env["core.parceiro"].browse([mov.parceiro_id]).nome == "Consumidor final"
         linhas = list(env["fin.movimento_linha"].search(Filter.eq("movimento_id", mov.id)))
         assert [ln.produto_id for ln in linhas if ln.tipo_linha == "produto"] == [prod.id]
@@ -537,10 +580,11 @@ def test_nfce_chama_o_emissor_e_erro_vira_texto_na_comanda(make_env, monkeypatch
     monkeypatch.setattr(FB, "emitir_fatura", falso)
     with make_env("A") as env:
         comanda, _ = _comanda_paga(env, "F3")
-        R.fechar_comanda(env, comanda.id)
-        assert FT.emitir_nfce(env, comanda.id) == "autorizada"                 # gera a fatura que faltava
+        R.fechar_comanda(env, comanda.id)                                       # o fechamento já emite a NFC-e
         mov_id = env["rest.comanda"].browse([comanda.id]).movimento_id
         assert chamadas == [(mov_id, "nfce", False)]                           # homologação: sem permitir produção
+        assert FT.emitir_nfce(env, comanda.id) == "autorizada"
+        assert len(chamadas) == 2
 
         def quebra(env, movimento_id, *, documento, permitir_producao):
             raise RuntimeError("certificado vencido")
@@ -554,7 +598,6 @@ def test_nfce_chama_o_emissor_e_erro_vira_texto_na_comanda(make_env, monkeypatch
 
 def test_fatura_e_nfce_automaticas_ao_fechar(make_env, monkeypatch):
     from mooduo.addons.mooduo_fiscal_br import faturamento as FB
-    from mooduo.addons.mooduo_settings.models import set_values
 
     chamadas = []
 
@@ -564,16 +607,8 @@ def test_fatura_e_nfce_automaticas_ao_fechar(make_env, monkeypatch):
     monkeypatch.setattr(FB, "emitir_fatura", lambda env, mid, *, documento, permitir_producao: chamadas.append(documento) or _Res())
     with make_env("A") as env:
         c1, _ = _comanda_paga(env, "F4")
-        R.fechar_comanda(env, c1.id)                                           # tudo desligado: nada acontece
-        assert env["rest.comanda"].browse([c1.id]).movimento_id is None and not chamadas
-        set_values(env, {"restaurante.faturar_ao_fechar": True})
-        c2, _ = _comanda_paga(env, "F5")
-        R.fechar_comanda(env, c2.id)
-        assert env["rest.comanda"].browse([c2.id]).movimento_id and not chamadas   # só a fatura
-        set_values(env, {"restaurante.nfce_automatica": True})
-        c3, _ = _comanda_paga(env, "F6")
-        R.fechar_comanda(env, c3.id)
-        assert env["rest.comanda"].browse([c3.id]).movimento_id and chamadas == ["nfce"]
+        R.fechar_comanda(env, c1.id)                                           # fatura e NFC-e saem ao fechar a comanda ou a mesa
+        assert env["rest.comanda"].browse([c1.id]).movimento_id and chamadas == ["nfce"]
         # item sem preço válido: a fatura falha, a comanda continua fechada e o motivo fica anotado
         item = env["rest.item"].create({"nome": "Cortesia", "preco": "0"})
         c4 = R.abrir_comanda(env, tipo="retirada")
@@ -612,9 +647,8 @@ def test_botoes_e_telas_da_comanda_fechada():
         cmd_id = str(cmd.id)
     with TestClient(app) as c:
         assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
-        assert "Gerar fatura" in c.get(f"/restaurante/{cmd_id}").text
-        r = c.post(f"/restaurante/{cmd_id}/faturar", follow_redirects=True)
-        assert "Emitir NFC-e" in r.text and "Abrir fatura" in r.text
+        r = c.get(f"/restaurante/{cmd_id}")                                        # fechar já gera a fatura (ao_fechar)
+        assert "Gerar fatura" not in r.text and "Emitir NFC-e" in r.text and "Abrir fatura" in r.text
         r = c.post(f"/restaurante/{cmd_id}/nfce", follow_redirects=True)           # sem habilitação fiscal: erro em texto
         assert r.status_code == 200 and "NFC-e não emitida" in c.get(f"/restaurante/{cmd_id}").text
 
@@ -672,6 +706,44 @@ def test_pedido_do_cliente_espera_o_garcom_e_tem_limites(make_env):
             SL.pedido_do_cliente(env, outra, indisponivel.id)
 
 
+def test_tela_de_descanso_promocoes_e_aparencia_do_cliente():
+    import datetime as dt
+
+    from fastapi.testclient import TestClient
+
+    from mooduo import db
+    from mooduo.addons.mooduo_settings.models import set_values
+    from mooduo.web.app import app
+
+    png = b"\x89PNG\r\n\x1a\n" + b"0" * 32
+    with db.init_pool().connection() as conn:
+        cid = conn.execute("SELECT company_id FROM core_user WHERE login = 'admin'").fetchone()[0]
+    suf = dt.datetime.now().strftime("%H%M%S%f")
+    hoje = dt.date.today()
+    with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
+        set_values(env, {"restaurante.pedido_pelo_cliente": True, "restaurante.descanso_segundos": 45})
+        mesa = env["rest.mesa"].create({"nome": f"DSC{suf}"})
+        ativa = env["rest.promocao"].create({"titulo": f"Promo ativa {suf}", "texto": "Terça com 20% off", "imagem": png,
+                                              "valido_ate": hoje + dt.timedelta(days=3)})
+        env["rest.promocao"].create({"titulo": f"Promo vencida {suf}", "valido_ate": hoje - dt.timedelta(days=1)})
+        env["rest.promocao"].create({"titulo": f"Promo desligada {suf}", "ativo": False})
+        codigo, aid = mesa.token, str(ativa.id)
+    with TestClient(app) as c:
+        pagina = c.get(f"/m/{cid}/{codigo}")
+        assert pagina.status_code == 200
+        assert 'data-descanso="45"' in pagina.text and f"Promo ativa {suf}" in pagina.text and "Terça com 20% off" in pagina.text
+        assert f"Promo vencida {suf}" not in pagina.text and f"Promo desligada {suf}" not in pagina.text
+        assert "restaurante_cliente_visual.js" in pagina.text and 'id="cl-aparencia"' in pagina.text
+        img = c.get(f"/m/{cid}/{codigo}/promocao/{aid}/imagem")
+        assert img.status_code == 200 and img.headers["content-type"] == "image/png" and img.content == png
+        assert c.get(f"/m/{cid}/{codigo}/promocao/{aid}/imagem".replace(aid, "00000000-0000-0000-0000-000000000000")).status_code == 404
+        assert c.get(f"/m/{cid}/{codigo}/logo").status_code == 404      # sem logo cadastrada
+    with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
+        set_values(env, {"restaurante.descanso_segundos": 0})
+    with TestClient(app) as c:
+        assert 'data-descanso="0"' in c.get(f"/m/{cid}/{codigo}").text
+
+
 def test_qr_e_pagina_publica_da_mesa():
     import datetime as dt
 
@@ -704,7 +776,7 @@ def test_qr_e_pagina_publica_da_mesa():
         folha = c.get(f"/restaurante/qr-das-mesas?mesa={mid}").text
         assert f"https://erp.exemplo.com/m/{cid}/{codigo}" in folha
         mapa = c.get("/restaurante/mapa").text
-        assert f"QR{suf}" in mapa and "pedido(s) do cliente" in mapa
+        assert f"QR{suf}" in mapa and ("pedido do cliente" in mapa or "pedidos do cliente" in mapa)
         r = c.post(f"/restaurante/mapa/mesa/{mid}/abrir", follow_redirects=False)
         assert r.status_code == 303 and r.headers["location"].endswith("/lancar")
         assert "QR da mesa" in c.get(f"/restaurante/mesas/{mid}").text
@@ -1142,7 +1214,7 @@ def test_fluxo_completo_varias_mesas_lancar_cozinha_pagar_fechar_e_faturar(make_
         f1, f2, f3 = (FT.faturar_comanda(env, c.id) for c in (c1, c2, c3))
         assert [f.valor_total for f in (f1, f2, f3)] == [D("100.00"), D("50.00"), D("30.00")]
         assert len({f1.id, f2.id, f3.id}) == 3 and all(f.tipo == "venda" for f in (f1, f2, f3))
-        assert "Taxa de serviço de R$ 10.00" in f1.narracao and "Taxa" not in (f2.narracao or "")
+        assert "Taxa de serviço de R$ 10,00" in f1.narracao and "Taxa" not in (f2.narracao or "")
         linhas1 = list(env["fin.movimento_linha"].search(Filter.eq("movimento_id", f1.id), order="sequencia"))
         assert [(ln.produto_id, ln.quantidade) for ln in linhas1 if ln.tipo_linha == "produto"] == [
             (prod_a.id, D("2")), (prod_b.id, D("2"))]
@@ -1823,6 +1895,75 @@ def test_etiquetas_e_receita_do_prato(make_env):
         assert R.receita_do_item(env["rest.item"].create({"nome": "So foto", "preco": "1", "tem_foto_preparo": True}))["foto"] is True
 
 
+def test_tabela_nutricional_do_prato_e_opcional_e_gravada(make_env):
+    with make_env("A") as env:
+        vazio = env["rest.item"].create({"nome": "Sem tabela", "preco": "10"})
+        assert not vazio.proteinas and not vazio.sodio          # em branco = não informado
+        p = env["rest.item"].create({
+            "nome": "Frango grelhado", "preco": "35", "porcao": "200 g", "calorias": 330, "carboidratos": 4.5,
+            "acucares_totais": 0.8, "proteinas": 42.3, "gorduras_totais": 14.0, "gorduras_saturadas": 3.2,
+            "fibras": 1.1, "sodio": 380})
+        p = env["rest.item"].browse(p.id)
+        q = {k: float(getattr(p, k)) for k in ("proteinas", "gorduras_totais", "gorduras_saturadas", "carboidratos", "acucares_totais", "fibras")}
+        assert q == {"proteinas": 42.3, "gorduras_totais": 14.0, "gorduras_saturadas": 3.2, "carboidratos": 4.5,
+                     "acucares_totais": 0.8, "fibras": 1.1} and p.sodio == 380
+
+
+def test_pizza_preco_por_tamanho_e_meio_a_meio(make_env):
+    from decimal import Decimal
+
+    from mooduo.addons.mooduo_pos_restaurant import pizza as PZ
+    from mooduo.addons.mooduo_pos_restaurant import salao as SL
+
+    with make_env("A") as env:
+        def sabor(nome, preco, regra="maior", meio=True):
+            it = env["rest.item"].create({"nome": nome, "preco": preco, "pizza": True, "meio_a_meio": meio, "regra_meio": regra})
+            env["rest.item_tamanho"].create({"item_id": it.id, "nome": "Individual", "preco": "55"})
+            env["rest.item_tamanho"].create({"item_id": it.id, "nome": "Grande", "preco": str(preco)})
+            return env["rest.item"].browse([it.id])
+
+        calabresa = sabor("Calabresa", "97")
+        diavola = sabor("Diavola", "105")
+        media = sabor("Quatro queijos", "80", regra="media")
+        sem_meio = sabor("Sem meio", "90", meio=False)
+        # um sabor, no tamanho pedido
+        assert PZ.preco_pizza([calabresa], "Grande") == Decimal("97")
+        assert PZ.preco_pizza([calabresa], "Individual") == Decimal("55")
+        # meio a meio com a regra do sabor mais caro (o principal é o primeiro escolhido)
+        assert PZ.preco_pizza([calabresa, diavola], "Grande") == Decimal("105")
+        # meio a meio pela média, arredondada em centavos
+        assert PZ.preco_pizza([media, calabresa], "Grande") == Decimal("88.50")
+        assert PZ.preco_pizza([calabresa, diavola], "Individual") == Decimal("55")
+        # regras de erro
+        for escolhidos, tam, msg in [
+            ([calabresa], None, "Escolha o tamanho"),
+            ([calabresa, sem_meio], "Grande", "não aceita meio a meio"),
+            ([calabresa, diavola, media], "Grande", "no máximo 2"),
+            ([calabresa], "Média", "não tem o tamanho"),
+            ([], "Grande", "Escolha pelo menos um sabor"),
+        ]:
+            try:
+                PZ.preco_pizza(escolhidos, tam)
+            except Exception as e:
+                assert msg in str(e), (msg, str(e))
+            else:
+                raise AssertionError(f"deveria recusar: {msg}")
+        # sabor que não é pizza não entra na pizza
+        bebida = env["rest.item"].create({"nome": "Suco", "preco": "12", "pizza": False})
+        try:
+            PZ.preco_pizza([calabresa, bebida], "Grande")
+        except Exception as e:
+            assert "Só sabor de pizza" in str(e)
+        else:
+            raise AssertionError("deveria recusar sabor que não é pizza")
+        # o cardápio leva tamanhos e o aviso de meio a meio; item que não é pizza não leva nada disso
+        cardapio = {i["id"]: i for _cat, lista in SL.cardapio_disponivel(env) for i in lista}
+        c = cardapio[calabresa.id]
+        assert c["pizza"] is True and c["meio_a_meio"] is True
+        assert c["tamanhos"] == [{"nome": "Individual", "preco": 55.0}, {"nome": "Grande", "preco": 97.0}]
+        assert cardapio[bebida.id]["tamanhos"] == [] and cardapio[bebida.id]["pizza"] is False
+
+
 def test_cardapio_terminal_e_cozinha_levam_a_ficha_sem_carregar_imagem(make_env):
     from mooduo.addons.mooduo_pos_restaurant import salao as SL
     from mooduo.addons.mooduo_pos_restaurant import terminal as TM
@@ -2007,6 +2148,12 @@ def test_telas_dos_papeis_fotos_cliente_e_chamado_pela_web():
             r2 = cli.post(f"/m/{cid}/{codigo}/chamar", data={"motivo": "garcom"}, follow_redirects=True)
             assert "já foi chamado" in r2.text                                                   # um chamado por minuto
             assert cli.post(f"/m/{cid}/errado/chamar").status_code == 404
+            # carrinho do tablet: código errado não envia; lista vazia ou sem itens é recusada antes de tocar na comanda
+            assert cli.post(f"/m/{cid}/codigo-errado/pedir-lote", json={"itens": [{"item_id": str(iid)}]}).status_code == 404
+            assert cli.post(f"/m/{cid}/{codigo}/pedir-lote", json={"itens": []}).status_code == 400
+            assert cli.post(f"/m/{cid}/{codigo}/pedir-lote", data="lixo").status_code == 400
+            for trecho in ("Meus pedidos", "cl-tabs", "restaurante_cliente.js?v=22"):
+                assert trecho in pub.text, trecho
         painel = c.get("/restaurante/painel")
         assert painel.status_code == 200 and f"PP{suf}" in painel.text and "pediu a conta" in painel.text and "Atendido" in painel.text
         assert f"PP{suf}" in c.get("/restaurante/mapa").text and "Pediu a conta" in c.get("/restaurante/mapa").text
@@ -2029,7 +2176,7 @@ def test_telas_dos_papeis_fotos_cliente_e_chamado_pela_web():
         c.post(f"/restaurante/itens/{iid}/fotos/imagem/remover")
         assert c.get(f"/restaurante/foto/{iid}/imagem").status_code == 404
         sw = c.get("/restaurante/terminal-sw.js").text
-        assert "/restaurante/foto/" in sw and "mooduo-terminal-v3" in sw                           # as fotos abrem sem rede
+        assert "/restaurante/foto/" in sw and "mooduo-terminal-v4" in sw                           # as fotos abrem sem rede
         css = c.get("/static/restaurante.css").text
         for regra in ("@media (max-width: 640px)", "@media (min-width: 1600px)", "env(safe-area-inset-bottom)", ".cl-rodape", ".pn-grade",
                       "orientation: landscape", "prefers-reduced-motion"):
@@ -2054,3 +2201,53 @@ def test_gerente_so_para_quem_administra(make_env):
             pytest.skip("o usuário comum não entrou")
         assert r.status_code == 303 and r.headers["location"].endswith("/restaurante/painel")
         assert "/restaurante/gerente" not in c.get("/restaurante/painel").text.split("pn-grade")[-1]    # sem o bloco do gerente
+
+
+# ---------------------------------------------------------------- terminal: cópia local por empresa e versão da foto (log 450)
+def test_terminal_guarda_a_copia_local_por_empresa():
+    """O terminal pintava o cardápio guardado no aparelho antes de buscar o novo, com uma chave só para todas as empresas:
+    quem trocava de empresa via os pratos da outra e o aparelho pedia fotos dela (404). Agora a chave leva a empresa."""
+    from fastapi.testclient import TestClient
+
+    from mooduo import db
+    from mooduo.seed import ADMIN_PASSWORD
+    from mooduo.web.app import app
+
+    with db.init_pool().connection() as conn:
+        cid = conn.execute("SELECT company_id FROM core_user WHERE login = 'admin'").fetchone()[0]
+    with TestClient(app) as c:
+        assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
+        html = c.get("/restaurante/terminal").text
+        assert f'id="tm" data-empresa="{cid}"' in html
+        js = c.get("/static/restaurante_terminal.js").text
+        for trecho in ('raiz.getAttribute("data-empresa")', '"mooduoTerminalDados:" + EMPRESA', '"mooduoTerminalFila:" + EMPRESA',
+                       '"mooduoTerminalCarrinho:" + EMPRESA', '"/restaurante/terminal/dados?empresa=" + encodeURIComponent(EMPRESA)'):
+            assert trecho in js, trecho
+        assert 'var K_DADOS = "mooduoTerminalDados",' not in js                                 # a chave única antiga saiu
+        assert c.get(f"/restaurante/terminal/dados?empresa={cid}").status_code == 200            # o servidor ignora o parâmetro
+
+
+def test_versao_da_foto_vai_no_cardapio_e_muda_quando_a_foto_e_trocada(make_env):
+    import datetime as dt
+
+    from mooduo.addons.mooduo_pos_restaurant import midia as MD
+    from mooduo.addons.mooduo_pos_restaurant import salao as SL
+    from mooduo.addons.mooduo_pos_restaurant import terminal as TM
+
+    def v_de(env, iid):
+        return [i for _c, lista in SL.cardapio_disponivel(env) for i in lista if i["id"] == iid][0]["v"]
+
+    with make_env("A") as env:
+        sem = env["rest.item"].create({"nome": "Prato sem foto v", "preco": "10"})
+        com = env["rest.item"].create({"nome": "Prato com foto v", "preco": "12"})
+        MD.salvar_foto(env, com.id, "imagem", _imagem())
+        assert v_de(env, sem.id) == ""
+        v1 = v_de(env, com.id)
+        assert v1                                                                             # antes vinha sempre vazio
+        m = env["rest.item_midia"].search(Filter.eq("item_id", com.id), limit=1)
+        m.write({"atualizado_em": m.atualizado_em + dt.timedelta(seconds=5)})                  # foto trocada
+        v2 = v_de(env, com.id)
+        assert v2 and v2 != v1
+        t = [i for cat in TM.dados_do_terminal(env)["cardapio"] for i in cat["itens"] if i["id"] == str(com.id)][0]
+        assert t["foto"] is True and t["v"] == v2
+        assert MD.versoes_das_fotos(env, []) == {}

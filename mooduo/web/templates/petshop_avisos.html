@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "_vazio.html" as vz %}
 {% block title %}Avisos do dia{% endblock %}
 {% block content %}
 <div class="o-control-panel" data-control-panel>
@@ -6,7 +7,7 @@
   <div class="o-cp-center">
     {{ ui.searchview('/petshop/avisos', q, [], [], [], [], '', {}, 'Buscar aviso, pet ou tutor…') }}
   </div>
-  <div class="o-cp-right"><span class="o-pager-value">{{ avisos|length }} aviso(s) nos próximos 30 dias</span></div>
+  <div class="o-cp-right"><span class="o-pager-value">{{ plural(avisos|length, 'aviso', 'avisos') }} nos próximos 30 dias</span></div>
 </div>
 <div class="o-content">
   {% if avisos %}
@@ -25,9 +26,9 @@
     </tbody>
   </table>
   {% elif q %}
-  <p class="o-muted">Nenhum aviso encontrado para “{{ q }}”.</p>
+  {{ vz.vazio('Nenhum aviso encontrado para “' ~ q ~ '”.', 'Tente outra palavra ou limpe a busca.', app='petshop') }}
   {% else %}
-  <p class="o-muted">Nenhum aviso nos próximos 30 dias.</p>
+  {{ vz.vazio('Nenhum aviso nos próximos 30 dias.', 'Vacinas, retornos e outros lembretes dos pets aparecem aqui quando estiverem perto da data.', app='petshop') }}
   {% endif %}
 </div>
 {% endblock %}

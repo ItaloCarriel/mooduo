@@ -227,7 +227,8 @@ def test_empresa_nova_ja_nasce_com_as_regras(make_env, companies):
     with make_env("A", allowed="ABC") as env:
         plano_padrao.aplicar(env)
         c = env["core.company"].create({
-            "razao_social": "Filial Regras Ltda", "cnpj": cnpj_com_dv("112223330077"), "uf": "AM",
+            "razao_social": "Filial Regras Ltda", "cnpj": cnpj_com_dv("774411220099"),  # só deste teste: o outro é gravado pela tela
+            "uf": "AM",
             "municipio_ibge": "1302603", "segmento": "varejo", "regime_tributario": "normal"})
         from mooduo.orm import Environment
         e2 = Environment(env.conn, user_id=None, company_id=c.id, company_ids=[*env.company_ids, c.id],

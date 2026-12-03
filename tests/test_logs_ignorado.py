@@ -5,6 +5,7 @@ ignorado = não é bug; 4xx entra assim automaticamente (menos link quebrado den
 
 from __future__ import annotations
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import json
 import uuid
 from pathlib import Path
@@ -32,7 +33,7 @@ def _rows(conn, like: str):
 
 
 def _login_admin(web):
-    for senha in ("19980618", "mooduo"):           # a senha do admin de teste mudou entre versões do seed
+    for senha in (ADMIN_PASSWORD, "mooduo"):           # a senha do admin de teste mudou entre versões do seed
         web.post("/login", data={"login": "admin", "senha": senha})
         if web.get("/configuracoes/tecnico/logs", follow_redirects=False).status_code == 200:
             return
@@ -69,6 +70,31 @@ def test_dado_invalido_recusado_na_tela_entra_ignorado_e_erro_de_programacao_nao
     assert not _dado_invalido(DomainError("filtro inválido"))
     assert not _dado_invalido(PermissionError("sem acesso"))
     assert not _dado_invalido(RuntimeError("bug"))
+
+
+def _violacao(conn, ddl: str):
+    import psycopg
+
+    conn.execute(ddl)
+    try:
+        with conn.transaction():
+            conn.execute("INSERT INTO t_log454 VALUES ('1')")
+            conn.execute("INSERT INTO t_log454 VALUES ('1')")
+    except psycopg.errors.UniqueViolation as exc:
+        return exc
+    finally:
+        conn.execute("DROP TABLE IF EXISTS t_log454")
+    raise AssertionError("o banco não recusou a duplicidade")
+
+
+def test_duplicidade_que_a_tela_explica_entra_ignorado_e_restricao_sem_mensagem_nao(conn):
+    """Log 454: "Já existe um cliente com esse CPF/CNPJ" (core_parceiro_doc) é recusa do usuário, não bug."""
+    from mooduo.web.errors import _dado_invalido
+
+    conhecida = _violacao(conn, "CREATE TEMP TABLE t_log454 (doc text CONSTRAINT t_log454_parceiro_doc UNIQUE)")
+    assert _dado_invalido(conhecida)
+    generica = _violacao(conn, "CREATE TEMP TABLE t_log454 (doc text CONSTRAINT t_log454_outra_key UNIQUE)")
+    assert not _dado_invalido(generica)
 
 
 def test_erro_igual_a_um_ignorado_soma_no_ignorado(conn):

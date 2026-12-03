@@ -6,7 +6,7 @@
     <form string="Viagem">
       <sheet>
         <div class="oe_title"><h1><field name="nome" readonly="1" placeholder="Número ao salvar"/></h1></div>
-        <group name="topo">
+        <group name="main">
           <group name="quem" string="Operação">
             <field name="tp_emit" readonly="estado and estado != 'rascunho'"/>
             <field name="tp_transp" readonly="estado and estado != 'rascunho'" showif="tp_emit!=2"/>
@@ -15,7 +15,7 @@
           </group>
           <group name="rota" string="Rota">
             <field name="uf_ini" readonly="estado and estado != 'rascunho'"/>
-            <field name="cidade_carga_id" readonly="estado and estado != 'rascunho'"/>
+            <field name="cidade_carga_id" widget="cidades_do_estado" estado="uf_ini" readonly="estado and estado != 'rascunho'"/>
             <field name="uf_fim" readonly="estado and estado != 'rascunho'"/>
           </group>
         </group>
@@ -26,7 +26,8 @@
                 <field name="emitido_id"/>
                 <field name="tipo"/>
                 <field name="chave"/>
-                <field name="municipio"/>
+                <field name="uf"/>
+                <field name="cidade_id" uf_field="uf"/>
                 <field name="cod_municipio"/>
                 <field name="valor"/>
                 <field name="peso"/>
@@ -59,21 +60,15 @@
               </group>
             </group>
           </page>
+          <!-- Uma aba só para frete e CIOT: o código, a situação na ANTT e a declaração ficam juntos. -->
           <page name="contrato" string="Frete, CIOT e pedágio" showif="tp_emit!=2">
             <group name="ct">
-              <group name="ct_a" string="Transportador">
+              <group name="ct_a" string="Partes do contrato">
                 <field name="rntrc" readonly="estado and estado != 'rascunho'"/>
-                <field name="ciot" readonly="estado and estado != 'rascunho'"/>
-                <field name="ciot_responsavel" readonly="estado and estado != 'rascunho'"/>
-                <field name="ciot_dispensado" readonly="estado and estado != 'rascunho'"/>
-                <field name="ciot_estado" readonly="1"/>
-                <field name="ciot_verificador" readonly="1"/>
-                <field name="ciot_aviso" readonly="1"/>
-                <field name="ciot_motivo" readonly="1"/>
                 <field name="contratante_id" readonly="estado and estado != 'rascunho'"/>
+                <field name="contratado_id" readonly="estado and estado != 'rascunho'"/>
               </group>
               <group name="ct_b" string="Pagamento do frete">
-                <field name="contratado_id" readonly="estado and estado != 'rascunho'"/>
                 <field name="valor_frete" readonly="estado and estado != 'rascunho'"/>
                 <field name="pix" readonly="estado and estado != 'rascunho'"/>
                 <field name="a_prazo" readonly="estado and estado != 'rascunho'"/>
@@ -81,7 +76,26 @@
                 <field name="adiantamento" readonly="estado and estado != 'rascunho'"/>
               </group>
             </group>
-            <group name="vp">
+            <group name="ciot_grp">
+              <group name="ciot_a" string="CIOT">
+                <field name="ciot" readonly="estado and estado != 'rascunho'"/>
+                <field name="ciot_responsavel" readonly="estado and estado != 'rascunho'"/>
+                <field name="ciot_dispensado" readonly="estado and estado != 'rascunho'"/>
+              </group>
+              <group name="ciot_b" string="Situação na ANTT">
+                <field name="ciot_estado" readonly="1"/>
+                <field name="ciot_verificador" readonly="1"/>
+                <field name="ciot_aviso" readonly="1"/>
+                <field name="ciot_motivo" readonly="1"/>
+              </group>
+            </group>
+            <group name="ca">
+              <group name="ca_a" string="Declaração à ANTT">
+                <field name="ciot_destinatario" readonly="estado and estado != 'rascunho'"/>
+                <field name="ciot_natureza" readonly="estado and estado != 'rascunho'"/>
+                <field name="ciot_distancia" readonly="estado and estado != 'rascunho'"/>
+                <field name="ciot_fim_viagem" readonly="estado and estado != 'rascunho'"/>
+              </group>
               <group name="vp_a" string="Vale-pedágio">
                 <field name="vale_fornecedor" readonly="estado and estado != 'rascunho'"/>
                 <field name="vale_valor" readonly="estado and estado != 'rascunho'"/>
@@ -90,21 +104,13 @@
               </group>
             </group>
           </page>
-          <page name="ciotapi" string="CIOT (ANTT)" showif="tp_emit!=2">
-            <group name="ca">
-              <group name="ca_a" string="Declaração à ANTT">
-                <field name="ciot_destinatario" readonly="estado and estado != 'rascunho'"/>
-                <field name="ciot_natureza" readonly="estado and estado != 'rascunho'"/>
-                <field name="ciot_distancia" readonly="estado and estado != 'rascunho'"/>
-                <field name="ciot_fim_viagem" readonly="estado and estado != 'rascunho'"/>
-              </group>
-            </group>
-          </page>
           <page name="seguro" string="Seguro">
             <group name="sg">
-              <group name="sg_a">
+              <group name="sg_a" string="Seguradora">
                 <field name="seguradora" readonly="estado and estado != 'rascunho'"/>
                 <field name="seguradora_cnpj" readonly="estado and estado != 'rascunho'"/>
+              </group>
+              <group name="sg_b" string="Apólice e averbação">
                 <field name="apolice" readonly="estado and estado != 'rascunho'"/>
                 <field name="averbacao" readonly="estado and estado != 'rascunho'"/>
               </group>
@@ -112,15 +118,17 @@
           </page>
           <page name="mdfe" string="MDF-e">
             <group name="md">
-              <group name="md_a">
+              <group name="md_a" string="Situação na SEFAZ">
                 <field name="mdfe_situacao" readonly="1"/>
                 <field name="mdfe_chave" readonly="1" class="mono"/>
                 <field name="mdfe_protocolo" readonly="1"/>
                 <field name="mdfe_motivo" readonly="1"/>
               </group>
             </group>
-            <group name="obs">
-              <field name="observacao" readonly="estado and estado != 'rascunho'"/>
+          </page>
+          <page name="outros" string="Outras informações">
+            <group name="notas" string="Observação">
+              <field name="observacao" nolabel="1" readonly="estado and estado != 'rascunho'"/>
             </group>
           </page>
         </notebook>
@@ -135,7 +143,7 @@
       <field name="uf_fim"/>
       <field name="veiculo_id"/>
       <field name="condutor_id"/>
-      <field name="estado"/>
+      <field name="estado" widget="badge"/>
       <field name="mdfe_situacao"/>
     </list>
   </view>
@@ -153,6 +161,11 @@
       <filter name="group_estado" string="Situação" group_by="estado"/>
       <filter name="group_veiculo" string="Veículo" group_by="veiculo_id"/>
       <filter name="group_condutor" string="Condutor" group_by="condutor_id"/>
+      <separator/>
+      <filter name="hoje" string="De hoje" domain='[["inicio_viagem",">=","$hoje"],["inicio_viagem","&lt;","$amanha"]]'/>
+      <filter name="este_mes" string="Este mês" domain='[["inicio_viagem",">=","$inicio_mes"]]'/>
+      <filter name="mes_passado" string="Mês passado" domain='[["inicio_viagem",">=","$inicio_mes_passado"],["inicio_viagem","&lt;","$inicio_mes"]]'/>
+      <filter name="group_inicio_viagem" string="Início da viagem" group_by="inicio_viagem"/>
     </search>
   </view>
 
@@ -201,7 +214,6 @@
       <field name="tara"/>
       <field name="cap_kg"/>
       <field name="proprio"/>
-      <field name="ativo"/>
     </list>
   </view>
   <view id="mooduo_frete.veiculo_search" model="frete.veiculo" type="search" priority="10">
@@ -212,6 +224,8 @@
       <filter name="reboque" string="Reboques" domain='[["tipo","=","reboque"]]'/>
       <filter name="terceiros" string="De terceiros" domain='[["proprio","=",false]]'/>
       <filter name="arquivados" string="Inativos" domain='[["ativo","=",false]]'/>
+      <filter name="group_tipo" string="Tipo" group_by="tipo"/>
+      <filter name="group_uf" string="UF" group_by="uf"/>
     </search>
   </view>
 
@@ -235,7 +249,6 @@
       <field name="nome" widget="link"/>
       <field name="cpf"/>
       <field name="telefone"/>
-      <field name="ativo"/>
     </list>
   </view>
   <view id="mooduo_frete.condutor_search" model="frete.condutor" type="search" priority="10">
@@ -309,7 +322,7 @@
       <field name="remetente_id"/>
       <field name="destinatario_id"/>
       <field name="valor_frete"/>
-      <field name="estado"/>
+      <field name="estado" widget="badge"/>
       <field name="cte_situacao"/>
     </list>
   </view>
@@ -321,6 +334,9 @@
       <filter name="emitido" string="CT-e emitido" domain='[["estado","=","emitido"]]'/>
       <separator/>
       <filter name="group_estado" string="Situação" group_by="estado"/>
+      <separator/>
+      <filter name="cancelado" string="Cancelados" domain='[["estado","=","cancelado"]]'/>
+      <filter name="group_tomador" string="Tomador" group_by="tomador"/>
     </search>
   </view>
 </mooduo>

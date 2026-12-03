@@ -4,7 +4,7 @@
 {% set base_mesa = '/m/' ~ cid ~ '/' ~ codigo %}
 {% block title %}Cardápio — {{ 'Mesa ' ~ numero }}{% endblock %}
 {% block body_class %}o-login-page cl-pagina{% endblock %}
-{% block head_extra %}<meta name="theme-color" content="#1d1c1a"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap"><link rel="stylesheet" href="/static/restaurante.css?v=37"><link rel="stylesheet" href="/static/restaurante_cliente_visual.css?v=2">{% endblock %}
+{% block head_extra %}<meta name="theme-color" content="#1d1c1a"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap"><link rel="stylesheet" href="/static/restaurante.css?v=38"><link rel="stylesheet" href="/static/restaurante_cliente_visual.css?v=2">{% endblock %}
 {% block content %}
 <main class="mesa-publica cl-tablet" id="cl-raiz" data-cid="{{ cid }}" data-codigo="{{ codigo }}" data-aceita="{{ 1 if aceita else 0 }}" data-descanso="{{ descanso }}"
       data-url-lote="{{ base_mesa }}/pedir-lote" data-url-pagina="{{ base_mesa }}">

@@ -50,7 +50,11 @@ GRUPOS = (
 
 def papeis_do_usuario(env) -> frozenset | None:
     """Papéis do restaurante da pessoa; None = sem restrição (administrador ou quem não tem nenhum papel do restaurante)."""
-    ac = env.acesso
+    return papeis_de(env.acesso)
+
+
+def papeis_de(ac) -> frozenset | None:
+    """O mesmo, a partir do objeto de acesso (o menu do topo só tem esse, não um ambiente)."""
     if ac.e_super():
         return None
     meus = frozenset(p for p in PAPEIS if ac.tem_grupo(CATEGORIA, p))
@@ -81,12 +85,13 @@ def pode_cadastros(meus) -> bool:
     return _pode(("Gerente",), meus)
 
 
-def menus_topo() -> list:
+def menus_topo(meus=None) -> list:
     """O menu do topo no formato do APPS (rótulo, endereço) ou (rótulo, [(rótulo, endereço), ...]).
 
-    Grupo com um item só (Caixa) vira link direto. O APPS do app.py deve usar esta função (ver SM-51)."""
+    Grupo com um item só (Caixa) vira link direto. ``meus`` recorta pelo papel (None = tudo), como a faixa e o Painel.
+    O APPS do app.py usa esta função, e o _restringir_apps a chama de novo com os papéis da pessoa."""
     menus = []
-    for g in GRUPOS:
+    for g in grupos_visiveis(meus):
         itens = [(i["nome"], i["href"]) for i in g["itens"]]
         menus.append((itens[0][0], itens[0][1]) if len(itens) == 1 else (g["nome"], itens))
     return menus

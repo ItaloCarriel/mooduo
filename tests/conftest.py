@@ -13,10 +13,12 @@ import urllib.parse
 
 import pytest
 
-from tests._banco_teste import e_banco_de_teste, nome_banco_teste
+from tests._banco_teste import e_banco_de_teste, nome_banco_teste, papel_banco_teste
 
+# As duas travas rodam antes de qualquer conexão: banco só mooduo_test*, papel só de teste (nunca mooduo_app).
 try:
     TEST_DB = nome_banco_teste()
+    TEST_DB_USER, TEST_DB_PASSWORD = papel_banco_teste()
 except RuntimeError as exc:
     pytest.exit(str(exc), returncode=2)
 
@@ -41,8 +43,8 @@ os.environ.setdefault("MOODUO_INSTALL_ALL", "1")          # nos testes os módul
 os.environ["MOODUO_DB_HOST"] = _q.get("host", [_parsed.hostname or "localhost"])[0]
 os.environ["MOODUO_DB_PORT"] = str(_parsed.port or 5432)
 os.environ["MOODUO_DB_NAME"] = TEST_DB
-os.environ.setdefault("MOODUO_DB_USER", "mooduo_app_test")
-os.environ.setdefault("MOODUO_DB_PASSWORD", "mooduo_app_test")
+os.environ["MOODUO_DB_USER"] = TEST_DB_USER          # sobrescreve o MOODUO_DB_USER de produção do container
+os.environ["MOODUO_DB_PASSWORD"] = TEST_DB_PASSWORD
 os.environ["MOODUO_CLOUD_DB_NAME"] = TEST_DB + "_cloud"
 os.environ.setdefault("MOODUO_CLOUD_DB_USER", "mooduo_cloud_test")
 os.environ["MOODUO_SEED_DEMO"] = "1"

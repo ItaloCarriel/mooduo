@@ -78,6 +78,7 @@ docker compose exec app python -m mooduo logs --since 2026-11-17T08:00 --json --
 ```
 
 Linux/macOS/WSL: `make test` (ou `./scripts/test.sh`). Sem Docker: `pip install -r requirements-dev.txt pgserver` e `python -m pytest` (sobe um PostgreSQL embutido), ou defina `MOODUO_TEST_ADMIN_DATABASE_URL`.
+Em qualquer caso defina o papel só de teste, `MOODUO_TEST_DB_USER` e `MOODUO_TEST_DB_PASSWORD` (veja `.env.example`): os testes recusam `mooduo_app`.
 
 ## O que já existe
 

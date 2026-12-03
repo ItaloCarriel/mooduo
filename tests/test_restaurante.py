@@ -307,7 +307,7 @@ def test_kds_web_pagina_dados_acoes_e_websocket():
             with c.websocket_connect("/restaurante/kds/ws"):
                 pass
         assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
-        assert "Tela da cozinha" in c.get("/restaurante/kds").text
+        assert "Cozinha" in c.get("/restaurante/kds").text
         dados = c.get("/restaurante/kds/dados").json()["itens"]
         assert any(i["id"] == lid and i["estado"] == "enviado" for i in dados)
         with c.websocket_connect("/restaurante/kds/ws") as ws:
@@ -1137,7 +1137,7 @@ def test_terminal_web_pagina_dados_lote_e_service_worker():
         assert sw.status_code == 200 and sw.headers["service-worker-allowed"] == "/restaurante/"
         assert "javascript" in sw.headers["content-type"] and "mooduo-terminal" in sw.text
         assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
-        assert "Terminal do garçom" in c.get("/restaurante/terminal").text
+        assert "Garçom" in c.get("/restaurante/terminal").text
         dados = c.get("/restaurante/terminal/dados").json()
         assert any(m["id"] == mid for m in dados["mesas"]) and dados["gerado_em"]
         lote = {"operacoes": [_lancar_op(f"w1-{suf}", mid, iid, 3), {"chave": f"w2-{suf}", "tipo": "enviar", "mesa_id": mid}]}
@@ -1150,7 +1150,7 @@ def test_terminal_web_pagina_dados_lote_e_service_worker():
         itens = c.get("/restaurante/kds/dados").json()["itens"]
         mine = [i for i in itens if i["descricao"] == f"Prato terminal {suf}"]
         assert len(mine) == 1 and mine[0]["quantidade"] == "3"                             # chegou uma vez só na cozinha
-        assert "Terminal do garçom" in c.get("/restaurante").text                          # no menu
+        assert "Garçom" in c.get("/restaurante").text                          # no menu
         c.post(f"/restaurante/{mine[0]['comanda']}/cancelar")
 
 
@@ -1286,7 +1286,7 @@ def test_telas_do_restaurante_tem_margem_menu_agrupado_e_arquivos_versionados():
             assert "rest-pagina" in html, rota                                        # margem lateral como no resto do sistema
             assert "/static/restaurante.css?v=" in html, rota                         # o navegador guarda estáticos por um ano
         menu = c.get("/restaurante").text
-        for rotulo in ("Salão", "Cadastros", "Delivery", "Mapa do salão", "Terminal do garçom", "Tela da cozinha", "QR das mesas"):
+        for rotulo in ("Operação", "Gestão", "Cadastros", "Delivery", "Salão", "Garçom", "Cozinha", "QR das mesas"):
             assert rotulo in menu, rotulo
         css = c.get("/static/restaurante.css").text
         assert ".rest-pagina" in css and ".mapa-legenda" in css
@@ -2168,7 +2168,7 @@ def test_telas_dos_papeis_fotos_cliente_e_chamado_pela_web():
             assert c.get(f"/restaurante/gerente?dias={dias}").status_code == 200
         assert c.get("/restaurante/gerente?dias=999").status_code == 200                           # período inválido volta para hoje
         menu = c.get("/restaurante").text
-        for rotulo in ("Painel", "Caixa", "Gerente", "Salão", "Cadastros", "Delivery"):
+        for rotulo in ("Painel", "Caixa", "Gerência", "Salão", "Cadastros", "Delivery"):
             assert rotulo in menu, rotulo
         for arq in ("painel", "caixa", "gerente", "cliente", "atalhos"):
             js = c.get(f"/static/restaurante_{arq}.js")

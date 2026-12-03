@@ -118,3 +118,32 @@ def test_gerencia_abre_para_o_papel_gerente():
     from mooduo.web import restaurante_web
 
     assert 'tem_grupo(NAV.CATEGORIA, "Gerente")' in inspect.getsource(restaurante_web.gerente_pagina)
+
+
+def test_menu_do_topo_segue_o_papel(make_env):
+    """O menu do topo recorta pelo papel, como a faixa e o Painel; o APPS global fica intacto."""
+    from mooduo.addons.mooduo_settings import acesso_padrao as P
+    from mooduo.web.app import APPS, _restringir_apps
+
+    def usuario(env, login, papel):
+        u = env["core.user"].create({"login": login, "nome": login.title(), "company_ids": [env.company_id],
+                                     "company_id": env.company_id, "is_admin": False, "nova_senha": "senha123"})
+        gid = env.conn.execute("SELECT id FROM acesso_grupo WHERE categoria='restaurante' AND nome=%s", (papel,)).fetchone()[0]
+        env.conn.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s", (u.id,))
+        env.conn.execute("INSERT INTO acesso_usuario_grupo (grupo_id, user_id) VALUES (%s,%s)", (gid, u.id))
+        return u
+
+    def menu(env, u):
+        apps = _restringir_apps(env.conn, u.id, [a for a in APPS if a["key"] == "restaurante"])
+        return apps[0]["menus"] if apps else []
+
+    with make_env("A") as env:
+        P.garantir(env.conn, [("restaurante", "Restaurante")])
+        garcom, caixa, gerente = (usuario(env, f"{p.lower()}.mt", p) for p in ("Garçom", "Caixa", "Gerente"))
+        assert _hrefs_do_menu(menu(env, garcom)) == _hrefs(NAV.grupos_visiveis(frozenset({"Garçom"})))
+        assert "/restaurante/caixa" not in _hrefs_do_menu(menu(env, garcom))
+        assert "/restaurante/gerente" not in _hrefs_do_menu(menu(env, garcom))
+        assert [m[0] for m in menu(env, garcom)] == ["Operação", "Painel"]               # Gestão só com o Painel vira link direto
+        assert "/restaurante/caixa" in _hrefs_do_menu(menu(env, caixa)) and "/restaurante/gerente" not in _hrefs_do_menu(menu(env, caixa))
+        assert [m[0] for m in menu(env, gerente)] == ["Operação", "Caixa", "Gestão", "Cadastros"]
+        assert [m[0] for m in _menu_do_app()] == ["Operação", "Caixa", "Gestão", "Cadastros"]        # APPS global intacto

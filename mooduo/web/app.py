@@ -23,6 +23,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from ..applog import record_error, request_ctx, setup_logging
 from .errors import ErrorMiddleware
+from .restaurante_nav import menus_topo as restaurante_menus, papeis_de as restaurante_papeis
 
 from .. import __version__, db
 from ..config import settings
@@ -523,7 +524,8 @@ def _restringir_apps(conn, user_id, apps: list[dict]) -> list[dict]:
         if not ac.app_visivel(a["key"]):
             continue
         menus = []
-        for label, href in a.get("menus", []):
+        fonte = restaurante_menus(restaurante_papeis(ac)) if a["key"] == "restaurante" else a.get("menus", [])   # só o que o papel usa
+        for label, href in fonte:
             if isinstance(href, (list, tuple)):
                 sub_ = [(sl, sh) for sl, sh in href if pode(sh)]
                 if sub_:
@@ -1062,22 +1064,8 @@ APPS: list[dict] = [
          ("Caixa", "/pdv"),
          ("Controle de caixa", "/pdv/controle"),
          ("Cadastros", [("Caixas", "/pdv/caixas"), ("Computadores", "/pdv/terminais")])]},
-    {"key": "restaurante", "name": "Restaurante", "href": "/restaurante", "module": "mooduo_pos_restaurant",
-     "prefixes": ("/restaurante",), "menus": [
-         ("Painel", "/restaurante/painel"),
-         ("Comandas", "/restaurante"),
-         ("Salão", [("Mapa do salão", "/restaurante/mapa"),
-                    ("Terminal do garçom", "/restaurante/terminal"),
-                    ("Tela da cozinha", "/restaurante/kds"),
-                    ("Caixa", "/restaurante/caixa")]),
-         ("Delivery", "/restaurante/delivery"),
-         ("Gerente", "/restaurante/gerente"),
-         ("Cadastros", [("Trazer do catálogo", "/restaurante/catalogo"), ("Itens do cardápio", "/restaurante/itens"),
-                        ("Categorias", "/restaurante/categorias"),
-                        ("Promoções da tela de descanso", "/restaurante/promocoes"),
-                        ("Grupos de modificadores", "/restaurante/modificadores"),
-                        ("Áreas do salão", "/restaurante/areas"), ("Mesas", "/restaurante/mesas"),
-                        ("QR das mesas", "/restaurante/qr-das-mesas")])]},
+    {"key": "restaurante", "name": "Restaurante", "href": "/restaurante/painel", "module": "mooduo_pos_restaurant",
+     "prefixes": ("/restaurante",), "menus": restaurante_menus()},
     {"key": "petshop", "name": "Pet shop", "href": "/petshop/pets", "module": "mooduo_petshop", "prefixes": ("/petshop",),
      "menus": [("Pets", "/petshop/pets"), ("Banho e tosa", "/petshop/atendimentos"), ("Pacotes", "/petshop/pacotes"),
                ("Pacotes vendidos", "/petshop/vendas"), ("Avisos do dia", "/petshop/avisos"),

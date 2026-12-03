@@ -362,6 +362,14 @@ CONFIG.update({
         antes_lista=_garantir_sequencias, empty_text="Os documentos criam a sequência deles no primeiro número.",
         archive_one="deixa de aparecer; o documento volta a usar o padrão do módulo.",
         archive_many="As sequências selecionadas deixam de aparecer."),
+    "settings.balanca": _admin_cfg(
+        "/configuracoes/balancas", "Balanças", "balança", "balanças", "Cadastrar balança", female=True,
+        empty_text="Cadastre a balança com o IP e a porta TCP do equipamento, depois use Testar conexão.",
+        archive_one="deixa de aparecer; o log de testes dela continua guardado.",
+        archive_many="As balanças selecionadas deixam de aparecer; os logs continuam guardados."),
+    "settings.balanca_log": _admin_cfg(
+        "/configuracoes/balancas/log", "Log de balanças", "registro do log", "registros do log", "", no_new=True,
+        no_archive=True, somente_leitura=True, active_field=None, empty_text="Nenhum teste ou envio de balança ainda."),
     "core.company": _admin_cfg(
         "/configuracoes/empresas", "Empresas", "empresa", "empresas", "Cadastrar empresa", female=True,
         tree="parent_id", row_extra=_company_extra,
@@ -1658,6 +1666,7 @@ _routes("core.user", "/configuracoes/usuarios")
 _routes("settings.sequencia", "/configuracoes/sequencias")
 _routes("pgto.forma", "/configuracoes/formas-pagamento")
 _routes("pgto.condicao", "/configuracoes/condicoes-pagamento")
+_routes("settings.balanca", "/configuracoes/balancas")
 def _grupos_da_empresa(request, env):
     """A lista de grupos mostra só os do estado e do regime da empresa ativa."""
     return parse_domain([{"ou": [["uf", "vazio", None], ["uf", "=", "$uf_empresa"]]},

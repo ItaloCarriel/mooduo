@@ -1181,6 +1181,8 @@ APPS: list[dict] = [
                      ("E-mails enviados", "/configuracoes/email/mensagens"),
                      ("Modelos de e-mail", "/configuracoes/email/modelos"),
                      ("Descadastros (LGPD)", "/configuracoes/email/descadastros")]),
+         ("Balanças", [("Balanças", "/configuracoes/balancas"),
+                       ("Log de testes", "/configuracoes/balancas/log")]),
          ("Técnico", [("Sequências", "/configuracoes/sequencias"),
                       ("Layout de documentos", "/configuracoes/layout"),
                       ("Modelos", "/configuracoes/tecnico/modelos"),
@@ -1972,6 +1974,7 @@ from .modulos_empresa_web import router as _modulos_empresa_router  # noqa: E402
 from .devmenu_web import router as _devmenu_router  # noqa: E402
 from .busca_web import router as _busca_router  # noqa: E402
 from .email_web import router as _email_router  # noqa: E402
+from .balancas_web import router as _balancas_router  # noqa: E402
 
 app.include_router(_clientes_router)
 app.include_router(_grupos_router)
@@ -1998,6 +2001,7 @@ app.include_router(_devmenu_router)
 app.include_router(_busca_router)
 app.include_router(_email_router)
 app.include_router(_pdv_router)
+app.include_router(_balancas_router)
 
 
 # ---------------------------------------------------------------------------

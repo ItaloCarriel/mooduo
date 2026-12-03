@@ -52,10 +52,15 @@ Use um banco de teste com o nome do agente, nunca o banco de produção:
 ```powershell
 docker run --rm --network mooduo_default -v ${PWD}:/app -w /app `
   -e MOODUO_TEST_ADMIN_DATABASE_URL -e MOODUO_TEST_DB_NAME=mooduo_test_<agente> `
+  -e MOODUO_TEST_DB_USER -e MOODUO_TEST_DB_PASSWORD `
   -e MOODUO_SECRET_KEY=chave-so-do-teste <imagem-com-pytest> python -m pytest -q tests/test_xxx.py
 ```
 
 `MOODUO_TEST_ADMIN_DATABASE_URL` é montada a partir do `.env` (não escreva a senha em lugar nenhum).
+`MOODUO_TEST_DB_USER`/`MOODUO_TEST_DB_PASSWORD` (papel `mooduo_test`) ficam no `.env` de `C:\PROJETOS\mooduo`; todas
+as worktrees usam o mesmo par. Os scripts (`scripts/test.ps1`, `test.sh`, `test_docker.sh`) leem o `.env` da pasta
+onde rodam: numa worktree sem `.env`, exporte as duas variáveis antes (lidas do `.env` principal, sem exibir). Sem eles, ou com `mooduo_app`, o conftest para antes de conectar: o bootstrap
+faz `ALTER ROLE` no papel usado e trocaria a senha do papel de produção.
 
 
 ### CI no GitHub

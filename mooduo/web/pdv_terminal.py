@@ -1,5 +1,8 @@
 """Computador do PDV: reconhece o navegador (cookie), mostra o painel na tela do PDV e barra quem não pode operar o caixa.
 
+Visitar o PDV **não** cadastra computador: o cadastro nasce do botão "Vincular este computador" do caixa
+(``pdv_caixas_web``). Aqui só se reconhece o token que já foi vinculado.
+
 O ``guarda`` entra como dependência do roteador do PDV (``pdv_web``). O controle só vale quando a empresa liga
 ``pdv.controle_terminal`` e algum caixa já tem computador vinculado (``terminal.controle_ativo``).
 """
@@ -11,7 +14,6 @@ import uuid
 from fastapi import HTTPException, Request
 
 from ..addons.mooduo_pos_base import terminal as T
-from ..orm import Filter
 
 # Telas e ações que não pedem computador vinculado (o service worker, a lista de caixas que registra o computador)
 _LIVRES = ("/pdv", "/pdv/", "/pdv/sw.js", "/pdv/manifest.webmanifest", "/pdv/offline")
@@ -32,8 +34,8 @@ def ip_do_pedido(request: Request) -> str:
 
 
 def garantir_cookie(request: Request, response, token: str) -> None:
-    """Guarda o token no navegador (10 anos). Só mexe no cookie se ele ainda não é este."""
-    if request.cookies.get(T.COOKIE) == token:
+    """Guarda o token no navegador (10 anos). Só mexe no cookie se ele ainda não é este. Sem token, não faz nada."""
+    if not token or request.cookies.get(T.COOKIE) == token:
         return
     response.set_cookie(T.COOKIE, token, max_age=10 * 365 * 86400, httponly=True, samesite="lax",
                         secure=request.url.scheme == "https", path="/")
@@ -86,22 +88,21 @@ async def guarda(request: Request) -> None:
 
 
 def painel(request: Request, env, ctx: dict) -> dict:
-    """Situação deste computador para a tela inicial do PDV. Registra o computador na primeira visita."""
+    """Situação deste computador para a tela inicial do PDV. Reconhece o computador; nunca cadastra."""
     T.garantir_numeracao(env)
-    token = token_do_pedido(request) or T.novo_token()
-    terminal = T.registrar_terminal(env, token, request.headers.get("user-agent", ""), ip_do_pedido(request))
-    meu = T.caixa_do_terminal(env, terminal)
-    admin = bool(ctx["user"].get("is_admin"))
-    livres = []
-    if admin:
-        livres = [{"id": str(c.id), "nome": f"{c.codigo} {c.nome}"} for c in env["fin.caixa"].search(
-            Filter.and_(Filter.eq("ativo", True), Filter.is_null("terminal_id")), order="codigo, nome", limit=100)]
+    token = token_do_pedido(request)
+    ip = ip_do_pedido(request)
+    terminal = T.reconhecer_terminal(env, token, request.headers.get("user-agent", ""), ip)
+    meu = T.caixa_do_terminal(env, terminal) if terminal is not None else None
     return {
-        "token": token, "id": str(terminal.id), "nome": terminal.nome, "estado": terminal.estado,
-        "navegador": terminal.navegador or "", "ativo": T.controle_ativo(env), "admin": admin,
+        "token": token if terminal is not None else "", "registrado": terminal is not None,
+        "id": str(terminal.id) if terminal is not None else "", "nome": terminal.nome if terminal is not None else "",
+        "estado": terminal.estado if terminal is not None else "",
+        "navegador": (terminal.navegador or "") if terminal is not None else "",
+        "ativo": T.controle_ativo(env), "admin": bool(ctx["user"].get("is_admin")),
         "caixa_id": str(meu.id) if meu else "", "caixa": f"{meu.codigo} {meu.nome}" if meu else "",
         "caixa_aberto": bool(meu and T.caixa_esta_aberto(env, meu.id)),
-        "serie": meu.serie_nfce if meu else None, "livres": livres,
+        "serie": meu.serie_nfce if meu else None, "aviso_ip": T.aviso_de_ip(meu, ip) if meu else None,
     }
 
 
@@ -113,7 +114,7 @@ def filtrar_caixas(info: dict, caixas: list[dict]) -> list[dict]:
 
 
 def vincular_ao_criar(request: Request, env, ctx: dict, caixa) -> None:
-    """Quem cria um caixa a partir de um computador já registrado e livre passa a operá-lo (se for administrador)."""
+    """Quem cria um caixa a partir de um computador já vinculado antes e hoje livre passa a operá-lo (administrador)."""
     if not ctx["user"].get("is_admin"):
         return
     terminal = T.achar_terminal(env, token_do_pedido(request))

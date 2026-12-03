@@ -62,6 +62,12 @@ as worktrees usam o mesmo par. Os scripts (`scripts/test.ps1`, `test.sh`, `test_
 onde rodam: numa worktree sem `.env`, exporte as duas variáveis antes (lidas do `.env` principal, sem exibir). Sem eles, ou com `mooduo_app`, o conftest para antes de conectar: o bootstrap
 faz `ALTER ROLE` no papel usado e trocaria a senha do papel de produção.
 
+**Senha do papel `mooduo_test` é uma só para todas as worktrees.** O papel existe uma vez no servidor e o bootstrap
+de cada sessão faz `ALTER ROLE mooduo_test PASSWORD ...` com o `MOODUO_TEST_DB_PASSWORD` que recebeu. Use sempre o
+valor do `.env` de `C:\PROJETOS\mooduo`; não invente outro na sua worktree. Trocar a senha enquanto outra worktree
+roda a suíte derruba as conexões novas dela (o pool reconecta com a senha antiga e falha). A senha não pode ter espaço,
+aspas, barra invertida nem quebra de linha: o conftest recusa antes de conectar.
+
 
 ### CI no GitHub
 

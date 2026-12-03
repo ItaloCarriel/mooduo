@@ -192,6 +192,25 @@ def test_todos_os_links_do_menu_do_restaurante_abrem():
         assert "Promoções da tela de descanso" in c.get("/restaurante/promocoes").text
 
 
+def test_links_da_tela_do_salao_abrem():
+    """Os links da tela /restaurante/mapa têm rota (log 737: "Nova comanda" e "Abrir uma" apontavam para
+    /restaurante/new, que não existe; a tela genérica de comanda nova é /restaurante/novo)."""
+    import re
+
+    from fastapi.testclient import TestClient
+
+    from mooduo.seed import ADMIN_PASSWORD
+    from mooduo.web.app import app
+
+    with TestClient(app) as c:
+        assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
+        r = c.get("/restaurante/mapa")
+        assert r.status_code == 200
+        links = set(re.findall(r'href="(/restaurante[^"#?]*)', r.text))
+        assert "/restaurante/novo" in links and "/restaurante/new" not in links
+        for link in sorted(links):
+            assert c.get(link).status_code == 200, link
+
 # ---------------------------------------------------------------- incremento 2: KDS
 def _fila_pronta(env, nome="Mesa K"):
     pizza = env["rest.item"].create({"nome": "Pizza K", "preco": "50"})

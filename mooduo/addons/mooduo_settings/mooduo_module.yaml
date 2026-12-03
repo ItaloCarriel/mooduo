@@ -1,6 +1,6 @@
 name: mooduo_settings
 display_name: "Configurações"
-version: "0.2.0"
+version: "0.3.0"
 mooduo_api: ">=0.1,<1.0"
 license: "Proprietary"
 author: "Mooduo"
@@ -20,8 +20,10 @@ models:
   - acesso.permissao
   - acesso.regra
   - settings.justificativa
+  - settings.balanca
+  - settings.balanca_log
 multi_company:
-  transactional_models: [settings.sequencia, pgto.forma, pgto.condicao, pgto.condicao_linha, settings.justificativa]
+  transactional_models: [settings.sequencia, pgto.forma, pgto.condicao, pgto.condicao_linha, settings.justificativa, settings.balanca, settings.balanca_log]
   shared_models_allowed: [settings.value]   # company_id NULL = vale para todas as empresas
   company_field: company_id
 sync:

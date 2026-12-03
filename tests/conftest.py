@@ -13,7 +13,12 @@ import urllib.parse
 
 import pytest
 
-TEST_DB = os.environ.get("MOODUO_TEST_DB_NAME", "mooduo_test")
+from tests._banco_teste import e_banco_de_teste, nome_banco_teste
+
+try:
+    TEST_DB = nome_banco_teste()
+except RuntimeError as exc:
+    pytest.exit(str(exc), returncode=2)
 
 
 def _admin_url() -> str:
@@ -91,6 +96,8 @@ _csrf_como_o_navegador()
 
 
 def _drop(name: str) -> None:
+    if not e_banco_de_teste(name):
+        raise RuntimeError(f"DROP DATABASE recusado em {name!r}: não é um banco de teste.")
     with psycopg.connect(ADMIN_URL, autocommit=True) as c:
         c.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name)))
 

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Painel{% endblock %}
 {% block head_extra %}<link rel="manifest" href="/restaurante/manifest.webmanifest"><meta name="theme-color" content="#0b6b57">
-<link rel="stylesheet" href="/static/restaurante.css?v=37">{% endblock %}
+<link rel="stylesheet" href="/static/restaurante.css?v=38">{% endblock %}
 {% block content %}
 <div class="o-control-panel">
   <div class="o-cp-left">{{ ui.breadcrumbs([('Restaurante', '/restaurante'), ('Painel', None)]) }}</div>
@@ -21,8 +21,9 @@
   {% endif %}
 
   {# Central de acessos: os mesmos grupos, nomes e ordem do menu e da faixa lateral do salão (restaurante_nav.py). #}
+  <div class="pn-grupos">
   {% for g in grupos %}
-  <section class="pn-grupo" aria-labelledby="pn-g-{{ g.chave }}">
+  <section class="pn-grupo pn-grupo-{{ g.chave }}" aria-labelledby="pn-g-{{ g.chave }}">
     <h2 class="pn-grupo-titulo" id="pn-g-{{ g.chave }}">{{ g.nome }}</h2>
     <div class="pn-grade{{ ' pn-grade-mini' if g.chave == 'cadastros' }}">
       {% for it in g.itens %}
@@ -37,6 +38,7 @@
     </div>
   </section>
   {% endfor %}
+  </div>
 </div>
 <script src="/static/restaurante_atalhos.js?v=20" defer></script>
 <script src="/static/restaurante_painel.js?v=21" defer></script>

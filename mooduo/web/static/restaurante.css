@@ -961,3 +961,12 @@ html { -webkit-text-size-adjust: 100%; }
   .salao-rail .salao-rail-grupo > a { flex: 1 1 0; min-height: 52px; max-height: 88px; }
 }
 @media (min-width: 901px) and (max-height: 700px) { .salao-rail a { min-height: 48px; gap: 2px; font-size: 10.5px; } .salao-rail svg { width: 22px; height: 22px; } }
+
+/* Painel em telas largas: Operação numa linha só (5 telas), Caixa e Gerência lado a lado, Cadastros embaixo. */
+@media (min-width: 1101px) {
+  .pn-grupos { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); column-gap: 16px; }
+  .pn-grupos .pn-grupo { grid-column: 1 / -1; }
+  .pn-grupos .pn-grupo-caixa, .pn-grupos .pn-grupo-gestao { grid-column: span 1; }
+  .pn-grupos .pn-grupo-operacao .pn-grade { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .pn-grupos .pn-grupo-caixa .pn-grade, .pn-grupos .pn-grupo-gestao .pn-grade { grid-template-columns: minmax(0, 1fr); }
+}

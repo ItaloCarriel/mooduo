@@ -1063,7 +1063,7 @@ APPS: list[dict] = [
      "prefixes": ("/pdv",), "menus": [
          ("Caixa", "/pdv"),
          ("Controle de caixa", "/pdv/controle"),
-         ("Cadastros", [("Caixas", "/pdv/caixas"), ("Computadores", "/pdv/terminais")])]},
+         ("Cadastros", [("Caixas", "/pdv/caixas")])]},
     {"key": "restaurante", "name": "Restaurante", "href": "/restaurante/painel", "module": "mooduo_pos_restaurant",
      "prefixes": ("/restaurante",), "menus": restaurante_menus()},
     {"key": "petshop", "name": "Pet shop", "href": "/petshop/pets", "module": "mooduo_petshop", "prefixes": ("/petshop",),

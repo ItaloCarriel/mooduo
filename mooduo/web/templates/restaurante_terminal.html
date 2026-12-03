@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% import "_vazio.html" as vz %}
-{% block title %}Terminal do garçom{% endblock %}
+{% block title %}Garçom{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="/static/restaurante.css?v=29">
+<link rel="stylesheet" href="/static/restaurante.css?v=37">
 <div class="o-control-panel">
   <div class="o-cp-left">
-    {{ ui.breadcrumbs([('Comandas', '/restaurante'), ('Terminal do garçom', None)]) }}
+    {{ ui.breadcrumbs([('Restaurante', '/restaurante/painel'), ('Garçom', None)]) }}
   </div>
   <div class="o-cp-right"><span class="kds-conexao" id="tm-status" role="status">Carregando…</span></div>
 </div>

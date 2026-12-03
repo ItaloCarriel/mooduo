@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block title %}Painel do restaurante{% endblock %}
+{% block title %}Painel{% endblock %}
 {% block head_extra %}<link rel="manifest" href="/restaurante/manifest.webmanifest"><meta name="theme-color" content="#0b6b57">
-<link rel="stylesheet" href="/static/restaurante.css?v=28">{% endblock %}
+<link rel="stylesheet" href="/static/restaurante.css?v=37">{% endblock %}
 {% block content %}
 <div class="o-control-panel">
   <div class="o-cp-left">{{ ui.breadcrumbs([('Restaurante', '/restaurante'), ('Painel', None)]) }}</div>
@@ -20,31 +20,24 @@
   </section>
   {% endif %}
 
-  <div class="pn-grade">
-    <a class="pn-tile" href="/restaurante/terminal" data-tecla="g">
-      <b>Garçom</b><span>Lançar pedidos nas mesas, mesmo sem internet</span><kbd>G</kbd></a>
-    <a class="pn-tile" href="/restaurante/mapa" data-tecla="m">
-      <b>Mapa do salão</b><span>Mesas livres, ocupadas e chamando</span>
-      {% if n.chamados %}<em class="pn-aviso">{{ n.chamados }} chamando</em>{% endif %}<kbd>M</kbd></a>
-    <a class="pn-tile" href="/restaurante/kds" data-tecla="k">
-      <b>Cozinha</b><span>Pedidos para preparar, com a receita</span>
-      {% if n.cozinha or n.prontos %}<em class="pn-aviso">{{ n.cozinha }} a fazer · {{ n.prontos }} prontos</em>{% endif %}<kbd>K</kbd></a>
-    <a class="pn-tile" href="/restaurante/caixa" data-tecla="c">
-      <b>Caixa</b><span>Receber, conferir a conta e fechar</span>
-      {% if n.abertas %}<em class="pn-aviso">{{ plural(n.abertas, 'comanda aberta', 'comandas abertas') }}</em>{% endif %}<kbd>C</kbd></a>
-    <a class="pn-tile" href="/restaurante/delivery" data-tecla="d">
-      <b>Delivery</b><span>iFood e Delivery Much</span>
-      {% if n.delivery %}<em class="pn-aviso">{{ n.delivery }} para aceitar</em>{% endif %}<kbd>D</kbd></a>
-    {% if gerente %}
-    <a class="pn-tile" href="/restaurante/gerente" data-tecla="e">
-      <b>Gerente</b><span>Vendas, pratos mais pedidos e atrasos</span><kbd>E</kbd></a>
-    {% endif %}
-    <a class="pn-tile" href="/restaurante/qr-das-mesas" data-tecla="q">
-      <b>Cliente (QR da mesa)</b><span>Imprimir os QR e ver o cardápio do cliente</span><kbd>Q</kbd></a>
-    <a class="pn-tile" href="/restaurante/itens" data-tecla="i">
-      <b>Cardápio</b><span>Pratos, fotos, preparo e alérgenos</span><kbd>I</kbd></a>
-  </div>
+  {# Central de acessos: os mesmos grupos, nomes e ordem do menu e da faixa lateral do salão (restaurante_nav.py). #}
+  {% for g in grupos %}
+  <section class="pn-grupo" aria-labelledby="pn-g-{{ g.chave }}">
+    <h2 class="pn-grupo-titulo" id="pn-g-{{ g.chave }}">{{ g.nome }}</h2>
+    <div class="pn-grade{{ ' pn-grade-mini' if g.chave == 'cadastros' }}">
+      {% for it in g.itens %}
+      <a class="pn-tile" href="{{ it.href }}"{% if it.tecla %} data-tecla="{{ it.tecla }}"{% endif %}>
+        <b>{{ it.nome }}</b><span>{{ it.desc }}</span>
+        {% if it.chave == 'salao' and n.chamados %}<em class="pn-aviso">{{ n.chamados }} chamando</em>
+        {% elif it.chave == 'cozinha' and (n.cozinha or n.prontos) %}<em class="pn-aviso">{{ n.cozinha }} a fazer · {{ n.prontos }} prontos</em>
+        {% elif it.chave == 'caixa' and n.abertas %}<em class="pn-aviso">{{ plural(n.abertas, 'comanda aberta', 'comandas abertas') }}</em>
+        {% elif it.chave == 'delivery' and n.delivery %}<em class="pn-aviso">{{ n.delivery }} para aceitar</em>{% endif %}
+        {% if it.tecla %}<kbd>{{ it.tecla|upper }}</kbd>{% endif %}</a>
+      {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
 </div>
 <script src="/static/restaurante_atalhos.js?v=20" defer></script>
-<script src="/static/restaurante_painel.js?v=20" defer></script>
+<script src="/static/restaurante_painel.js?v=21" defer></script>
 {% endblock %}

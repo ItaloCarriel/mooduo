@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% import "_vazio.html" as vz %}
 {% block title %}Caixa{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="/static/restaurante.css?v=36">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/restaurante.css?v=37">{% endblock %}
 {% block content %}
 <div class="o-control-panel">
   <div class="o-cp-left">{{ ui.breadcrumbs([('Restaurante', '/restaurante/painel'), ('Caixa', None)]) }}</div>
-  <div class="o-cp-right"><a class="o-btn o-btn-secondary" href="/restaurante/gerente">Resumo da gerência</a></div>
+  <div class="o-cp-right">{% if pode_gerencia %}<a class="o-btn o-btn-secondary" href="/restaurante/gerente">Gerência</a>{% endif %}</div>
 </div>
 <div class="o-content rest-pagina">
   <section class="cx-resumo" aria-label="Resumo do dia">

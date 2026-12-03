@@ -944,3 +944,20 @@ html { -webkit-text-size-adjust: 100%; }
   .salao-rail a { font-size: 11px; }
   .salao-rail { padding-left: 4px; padding-right: 4px; }
 }
+
+/* ---------------------------------------------------------------- Acessos (SM-51): central do Painel e faixa lateral em grupos */
+.pn-grupo { margin: 0 0 22px; }
+.pn-grupo-titulo { margin: 0 0 10px; font-size: .8125rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--mooduo-text-muted, #636366); }
+.pn-grade-mini { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.pn-grade-mini .pn-tile { min-height: 92px; padding: 14px 16px; }
+.pn-grade-mini .pn-tile b { font-size: 1rem; }
+.pn-grade-mini .pn-tile span { font-size: 13px; }
+.salao-rail { overflow-y: auto; scrollbar-width: none; }
+.salao-rail::-webkit-scrollbar { display: none; }
+.salao-rail-grupo { display: flex; flex-direction: column; gap: 2px; flex: var(--n, 1) 1 0; min-height: calc(var(--n, 1) * 52px); }
+.salao-rail-grupo + .salao-rail-grupo { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--mooduo-border, #e1e1e6); }
+@media (min-width: 901px) {
+  .salao-rail { justify-content: flex-start; gap: 0; }
+  .salao-rail .salao-rail-grupo > a { flex: 1 1 0; min-height: 52px; max-height: 88px; }
+}
+@media (min-width: 901px) and (max-height: 700px) { .salao-rail a { min-height: 48px; gap: 2px; font-size: 10.5px; } .salao-rail svg { width: 22px; height: 22px; } }

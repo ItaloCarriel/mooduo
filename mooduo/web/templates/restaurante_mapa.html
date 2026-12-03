@@ -53,7 +53,7 @@
     {{ ui.breadcrumbs([('Restaurante', '/restaurante/painel'), ('Salão', None)]) }}
   </div>
   <div class="o-cp-right">
-    <a class="o-btn o-btn-primary" href="/restaurante/new">Nova comanda</a>
+    <a class="o-btn o-btn-primary" href="/restaurante/novo">Nova comanda</a>
   </div>
 </div>
 <div class="o-content rest-pagina salao-pdv" id="salao-pdv">
@@ -113,7 +113,7 @@
       {% endfor %}
       </div>
       {% else %}
-      <p class="salao-soltas-vazio">Nenhuma comanda de balcão ou delivery aberta. <a href="/restaurante/new">Abrir uma</a></p>
+      <p class="salao-soltas-vazio">Nenhuma comanda de balcão ou delivery aberta. <a href="/restaurante/novo">Abrir uma</a></p>
       {% endif %}
     </section>
     <div class="mapa-areas" id="mapa-grade" data-secao="mesas">

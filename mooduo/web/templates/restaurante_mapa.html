@@ -27,7 +27,7 @@
   <rect class="tampo" x="14" y="28" width="48" height="46" rx="9"/>
 </svg>
 {%- endmacro %}
-<link rel="stylesheet" href="/static/restaurante.css?v=36">
+<link rel="stylesheet" href="/static/restaurante.css?v=37">
 {% macro ico(nome) -%}
 {% if nome == 'salao' %}<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="9" width="16" height="7" rx="2.5"/><path d="M8 5.5h2M14 5.5h2M8 19.5h2M14 19.5h2"/></svg>
 {% elif nome == 'comandas' %}<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 3.5h10a1.5 1.5 0 0 1 1.5 1.5v15l-3-1.8-2.5 1.8-2.5-1.8-3 1.8V5A1.5 1.5 0 0 1 7 3.5z"/><path d="M9.5 9h5M9.5 12.5h5"/></svg>
@@ -35,6 +35,8 @@
 {% elif nome == 'caixa' %}<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="6" width="17" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 9v.01M17.5 15v.01"/></svg>
 {% elif nome == 'delivery' %}<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 8h12l1 12H5z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></svg>
 {% elif nome == 'gerencia' %}<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.5 19.5h15M7 16v-5M12 16V6.5M17 16v-8"/></svg>
+{% elif nome == 'garcom' %}<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg>
+{% elif nome == 'painel' %}<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>
 {% elif nome == 'busca' %}<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
 {% elif nome == 'sino' %}<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 17h12l-1.5-2v-4.5a4.5 4.5 0 0 0-9 0V15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>
 {% elif nome == 'engrenagem' %}<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4L18 18M18 6l-1.6 1.6M7.6 16.4L6 18"/></svg>
@@ -48,20 +50,22 @@
 {%- endmacro %}
 <div class="o-control-panel">
   <div class="o-cp-left">
-    {{ ui.breadcrumbs([('Comandas', '/restaurante'), ('Salão', None)]) }}
+    {{ ui.breadcrumbs([('Restaurante', '/restaurante/painel'), ('Salão', None)]) }}
   </div>
   <div class="o-cp-right">
     <a class="o-btn o-btn-primary" href="/restaurante/new">Nova comanda</a>
   </div>
 </div>
 <div class="o-content rest-pagina salao-pdv" id="salao-pdv">
-  <nav class="salao-rail" aria-label="Telas do restaurante">
-    <a href="/restaurante/mapa" aria-current="page">{{ ico('salao') }}<span>Salão</span></a>
-    <a href="/restaurante">{{ ico('comandas') }}<span>Comandas</span></a>
-    <a href="/restaurante/kds">{{ ico('cozinha') }}<span>Cozinha</span></a>
-    <a href="/restaurante/caixa">{{ ico('caixa') }}<span>Caixa</span></a>
-    <a href="/restaurante/delivery">{{ ico('delivery') }}<span>Delivery</span></a>
-    <a href="/restaurante/gerente">{{ ico('gerencia') }}<span>Gerência</span></a>
+  {# Faixa lateral = os grupos do menu (restaurante_nav.py): mesmos nomes e mesma ordem; o item da tela aberta fica destacado. #}
+  <nav class="salao-rail" aria-label="Acessos do restaurante">
+    {% for g in trilho %}
+    <div class="salao-rail-grupo" role="group" aria-label="{{ g.nome }}" style="--n: {{ g.itens|length }}">
+      {% for it in g.itens %}
+      <a href="{{ it.href }}" title="{{ g.nome }} · {{ it.nome }}"{% if it.chave == 'salao' %} aria-current="page"{% endif %}>{{ ico(it.icone) }}<span>{{ it.nome }}</span></a>
+      {% endfor %}
+    </div>
+    {% endfor %}
   </nav>
   <div class="salao-principal">
   <div class="salao-topo">
@@ -72,8 +76,10 @@
       <summary class="salao-icone" aria-label="Configurar o salão" title="Configurar o salão">{{ ico('engrenagem') }}</summary>
       <div class="salao-menu-lista">
         <button type="button" data-dialog-open="dlg-gerar-mesas">Gerar mesas</button>
+        {% if pode_cadastros %}<a href="/restaurante/areas">Áreas do salão</a>
+        <a href="/restaurante/mesas">Mesas</a>{% endif %}
         <a href="/restaurante/qr-das-mesas">QR das mesas</a>
-        <a href="/restaurante/itens">Cardápio</a>
+        {% if pode_cadastros %}<a href="/restaurante/itens">Itens do cardápio</a>{% endif %}
       </div>
     </details>
   </div>

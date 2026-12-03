@@ -21,6 +21,7 @@ from ..addons.mooduo_pos_restaurant import salao as SL
 from ..addons.mooduo_pos_restaurant import servico as RS
 from ..addons.mooduo_pos_restaurant.servico import RestauranteErro
 from ..orm import Filter
+from . import restaurante_nav as NAV
 from .records import CONFIG
 
 router = APIRouter()
@@ -397,6 +398,7 @@ def mapa_pagina(request: Request):
         soltas = [dict(f, cliente=(env["rest.comanda"].browse([f["id"]]).cliente_nome or ""))
                   for f in fila.values() if f["tipo"] != "salao"]
         dividir_ligado = _dividir_ligado(env)
+        meus = NAV.papeis_do_usuario(env)
         clientes = {m["comanda_id"]: (env["rest.comanda"].browse([m["comanda_id"]]).cliente_nome or "")
                     for a in areas for m in a["mesas"] if m["comanda_id"]}
     mesas = [m for a in areas for m in a["mesas"]]
@@ -413,7 +415,8 @@ def mapa_pagina(request: Request):
                 "chamado": sum(1 for m in mesas if m["chamado"]), "soltas": len(soltas)}
     em_aberto = sum((f["restante"] for f in fila.values()), Decimal("0"))
     return render(request, "restaurante_mapa.html", ctx, mesas=mesas, areas=areas, lista_areas=lista_areas, soltas=soltas,
-                  dividir_ligado=dividir_ligado, contagem=contagem, em_aberto=em_aberto)
+                  dividir_ligado=dividir_ligado, contagem=contagem, em_aberto=em_aberto,
+                  trilho=NAV.grupos_visiveis(meus, so_trilho=True), pode_cadastros=NAV.pode_cadastros(meus))
 
 
 # Chamado da mesa com mais de 2 h (ou numa mesa já livre) é sobra de um atendimento: aparece discreto, sem piscar.
@@ -1254,7 +1257,8 @@ def painel_pagina(request: Request):
         agora = clock_now()
         for c in chamados:
             c["minutos"] = int((agora - c["desde"]).total_seconds() // 60) if c["desde"] else 0
-    return render(request, "restaurante_painel.html", ctx, n=numeros, chamados=chamados, gerente=bool(ctx["user"].get("is_admin")))
+        grupos = NAV.grupos_visiveis(NAV.papeis_do_usuario(env), sem=("painel",))     # a central de acessos: tudo que o papel usa
+    return render(request, "restaurante_painel.html", ctx, n=numeros, chamados=chamados, grupos=grupos)
 
 
 @router.get("/restaurante/caixa", response_class=HTMLResponse)
@@ -1264,8 +1268,9 @@ def caixa_pagina(request: Request):
     with env_of(ctx) as env:
         fila = PN.fila_caixa(env)
         resumo = PN.resumo_caixa(env, PN.inicio_do_periodo(1))
+        pode_gerencia = NAV.pode_gerencia(NAV.papeis_do_usuario(env))
     a_receber = sum((f["restante"] for f in fila), Decimal("0"))
-    return render(request, "restaurante_caixa.html", ctx, fila=fila, resumo=resumo, a_receber=a_receber)
+    return render(request, "restaurante_caixa.html", ctx, fila=fila, resumo=resumo, a_receber=a_receber, pode_gerencia=pode_gerencia)
 
 
 @router.post("/restaurante/caixa/{rid}/fechar")
@@ -1286,11 +1291,11 @@ def caixa_fechar(request: Request, rid: uuid.UUID):
 def gerente_pagina(request: Request, dias: int = 1):
     env_of, _fe, load_context, render, toast = _web()
     ctx = load_context(request)
-    if not ctx["user"].get("is_admin"):
-        toast(request, "error", "Os números da gerência são de quem administra a empresa.")
-        return RedirectResponse("/restaurante/painel", status_code=303)
     dias = dias if dias in (1, 7, 30) else 1
     with env_of(ctx) as env:
+        if not (ctx["user"].get("is_admin") or env.acesso.tem_grupo(NAV.CATEGORIA, "Gerente")):
+            toast(request, "error", "Os números da gerência são do Gerente e de quem administra a empresa.")
+            return RedirectResponse("/restaurante/painel", status_code=303)
         d = PN.indicadores(env, dias)
     return render(request, "restaurante_gerente.html", ctx, d=d, dias=dias)
 

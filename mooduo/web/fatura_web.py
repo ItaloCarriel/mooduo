@@ -92,18 +92,17 @@ def _botoes_nfse(rec, fiscal, lancado: bool) -> list[dict]:
         return []
     from ..addons.mooduo_fiscal_br import faturamento
 
-    emitida = env["fiscal.emitido"].search(Filter.and_(
-        Filter.eq("origem_modelo", "fin.movimento"), Filter.eq("origem_id", str(rec.id)),
-        Filter.eq("documento", "nfse_nacional"), Filter.eq("situacao", "autorizada")), limit=1)
-    if emitida:
-        return [{"url": f"/fiscal/{emitida.id}", "label": "Ver NFS-e", "method": "get"}]
-    if not faturamento._linhas_da_fatura(env, rec.id, servicos=True):
-        return []
+    from .fiscal_nfse_web import botoes_nfse
+
+    tem_servico = bool(faturamento._linhas_da_fatura(env, rec.id, servicos=True))
     producao = fiscal.ambiente_configurado(env) == 1
     texto = ("Será emitida a NFS-e desta fatura em PRODUÇÃO, com valor fiscal." if producao else
              "Será emitida a NFS-e desta fatura em HOMOLOGAÇÃO (teste, sem valor fiscal).")
-    return [{"url": f"/fiscal/fatura/{rec.id}/emitir-nfse", "label": "Emitir NFS-e", "primary": lancado,
-             "confirm": texto + " Soma as linhas de serviço da fatura.", "confirm_title": "Emitir a NFS-e?"}]
+    emitir = ({"url": f"/fiscal/fatura/{rec.id}/emitir-nfse", "label": "Emitir NFS-e", "primary": lancado,
+               "confirm": texto + " Soma as linhas de serviço da fatura.", "confirm_title": "Emitir a NFS-e?"}
+              if tem_servico else None)
+    # com NFS-e autorizada: "Ver NFS-e" (e "Cancelar NFS-e" para gerente/administrador); rejeitada: "Tentar de novo"
+    return botoes_nfse(env, rec.id, emitir)
 
 
 def botoes_compra(rec) -> list[dict]:

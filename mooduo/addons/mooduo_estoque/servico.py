@@ -90,6 +90,40 @@ def saldo(env, produto_id) -> Decimal:
     return Decimal(r[0])
 
 
+# De onde vêm o "Comprado" e o "Vendido" do cadastro do produto. Tudo sai do mesmo livro (``estoque.movimento``) e é
+# líquido: o estorno e a devolução do documento entram com o sinal contrário e abatem a quantidade.
+#   comprado = NF-e de entrada + fatura de fornecedor avulsa + entrada manual por compra, menos devolução de compra
+#   vendido  = fatura de venda + venda do PDV + peças da ordem de serviço, menos devolução de venda
+# Ajuste de inventário e saída manual (entrega, perda) não são compra nem venda e ficam de fora.
+ORIGENS_COMPRADO = ("nfe_entrada", "fatura_compra", "devolucao_compra")
+ORIGENS_VENDIDO = ("fatura_venda", "devolucao_venda", "pos.venda", "ordem_servico")
+SUFIXOS_ESTORNO = ("_estorno", ".estorno")
+
+
+def _com_estorno(origens) -> list[str]:
+    return [*origens, *(o + suf for o in origens for suf in SUFIXOS_ESTORNO)]
+
+
+def comprado(env, produto_id) -> Decimal:
+    """Quantidade comprada (líquida de estorno e de devolução de compra): NF-e de entrada, fatura de fornecedor avulsa e
+    entrada manual por compra."""
+    r = env.conn.execute(
+        """SELECT coalesce(sum(quantidade), 0) FROM estoque_movimento
+            WHERE company_id = %s AND produto_id = %s
+              AND (origem = ANY(%s) OR (origem = 'manual' AND tipo = 'entrada' AND motivo = 'compra'))""",
+        (env.company_id, produto_id, _com_estorno(ORIGENS_COMPRADO))).fetchone()
+    return Decimal(r[0])
+
+
+def vendido(env, produto_id) -> Decimal:
+    """Quantidade vendida (líquida de estorno e de devolução de venda): fatura de venda, PDV e peças da ordem de serviço."""
+    r = env.conn.execute(
+        """SELECT coalesce(-sum(quantidade), 0) FROM estoque_movimento
+            WHERE company_id = %s AND produto_id = %s AND origem = ANY(%s)""",
+        (env.company_id, produto_id, _com_estorno(ORIGENS_VENDIDO))).fetchone()
+    return Decimal(r[0])
+
+
 def _baixo(saldo_: Decimal, minimo: Decimal) -> bool:
     """Baixo: tem mínimo definido e o saldo chegou nele ou ficou abaixo."""
     return minimo > ZERO and saldo_ <= minimo

@@ -552,6 +552,31 @@ def _restringir_vendas_da_loja(conn, user_id, apps: list[dict]) -> None:
         apps[i] = {**apps[i], "menus": [m for m in apps[i].get("menus", []) if m[1] not in fora]}   # cópia: APPS é global
 
 
+def _apps_dentro_de_outro(apps: list[dict]) -> list[dict]:
+    """App com ``dentro_de`` (o Estoque dentro do Catálogo) não ganha ícone na grade: os menus dele passam para o app
+    de destino, num submenu com o nome dele, e os endereços dele (``prefixes``) passam a valer como os do destino.
+
+    Só entram os menus de quem está pronto e que a pessoa pode ver (``apps`` já vem filtrado por módulo, ramo e acesso).
+    Sem o app de destino na lista, nada muda. O módulo continua existindo: a guarda de módulo instalado olha ``APPS``."""
+    saida = []
+    for a in apps:
+        alvo_key = a.get("dentro_de")
+        alvo = next((x for x in apps if x["key"] == alvo_key), None) if alvo_key else None
+        if alvo is None:
+            saida.append(a)
+    for a in apps:
+        alvo_key = a.get("dentro_de")
+        i = next((n for n, x in enumerate(saida) if x["key"] == alvo_key), None) if alvo_key else None
+        if i is None or not a.get("ready") or not a.get("menus"):
+            continue
+        alvo = saida[i]
+        menus = list(alvo.get("menus", []))
+        antes_das_tabelas = next((n for n, m in enumerate(menus) if isinstance(m[1], (list, tuple))), len(menus))
+        menus.insert(antes_das_tabelas, (a["name"], list(a["menus"])))
+        saida[i] = {**alvo, "menus": menus, "prefixes": tuple(alvo.get("prefixes", ())) + tuple(a.get("prefixes", ()))}
+    return saida
+
+
 def render(request: Request, name: str, ctx: dict | None, **kw):
     toast = request.session.pop("toast", None)
     data = {"request": request, "ctx": ctx, "toast": toast, **kw}
@@ -583,6 +608,7 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
                 data["apps"] = [x for x in data["apps"] if x["key"] != "servicos"]
             data["apps"] = _restringir_apps(conn, ctx["user"]["id"], data["apps"])
             _restringir_vendas_da_loja(conn, ctx["user"]["id"], data["apps"])
+            data["apps"] = _apps_dentro_de_outro(data["apps"])
         if company_setting(ctx, "entrada.habilitar_conferencia") is False:
             for a in data["apps"]:
                 if a["key"] == "entrada":
@@ -1142,7 +1168,9 @@ APPS: list[dict] = [
                ("Tentativas e rejeições", "/fiscal?aba=tentativas"),
                ("Habilitação das empresas", "/fiscal?aba=habilitacao"),
                ("SPED", "/fiscal/sped"), ("NFS-e do Portal", "/fiscal/nfse-portal")]},
+    # Estoque: sem ícone na grade; Saldo e Movimentos aparecem no Catálogo (``dentro_de``, ver _apps_dentro_de_outro)
     {"key": "estoque", "name": "Estoque", "href": "/estoque", "module": "mooduo_estoque", "prefixes": ("/estoque",),
+     "dentro_de": "catalogo",
      "menus": [("Saldo", "/estoque"), ("Movimentos", "/estoque/movimentos")]},
     {"key": "frete", "name": "Frete", "href": "/frete/viagens", "module": "mooduo_frete", "prefixes": ("/frete",),
      "menus": [("Viagens (MDF-e)", "/frete/viagens"),

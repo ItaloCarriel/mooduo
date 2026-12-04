@@ -135,5 +135,17 @@
         "xsd": 10
       }
     ]
+  },
+  "nfse_abrasf/ABRASF_2.02": {
+    "instalado_em": "2026-12-04T16:20:00",
+    "zips": [
+      {
+        "nome": "nfse-v2-02-schema.zip",
+        "origem": "https://abrasf.org.br/biblioteca/arquivos-publicos/nfs-e/versao-2-02",
+        "subpasta": "",
+        "sha256": "be07167223779855fba935a3eada78ca40ba4b6d7ef5c2a65dbcbe5fe29228f6",
+        "xsd": 2
+      }
+    ]
   }
 }

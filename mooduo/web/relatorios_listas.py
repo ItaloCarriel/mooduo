@@ -530,11 +530,17 @@ def _bloqueio(request: Request, ctx: dict, cfg: dict):
 
 
 def _selecao(request: Request, env, model: str, ids: list[str]) -> Selecao:
-    """Marcados na lista; sem marcação, o cadastro inteiro (o recorte do filtro da lista vem na etapa seguinte)."""
+    """Marcados na lista; sem marcação, o que a lista mostra: a mesma busca, filtros, período e recortes da tela
+    (``records.consulta_da_lista``, a mesma da exportação), lidos da query string que a lista manda."""
     validos = _ids_validos(ids)
     if validos:
         return Selecao(validos, "selecao")
-    return Selecao((), "cadastro")
+    from .records import consulta_da_lista
+
+    qp = request.query_params
+    dom, _spec = consulta_da_lista(request, env, model, qp.get("q") or "", list(qp.getlist("f")))
+    total = env[model].search_count(dom)
+    return Selecao([r.id for r in env[model].search(dom, limit=LIMITE)], "filtro", total)
 
 
 def _render_pagina(request: Request, ctx: dict, *, titulo: str, lay: dict, corpo: str, acao_pdf: str, ids: list,

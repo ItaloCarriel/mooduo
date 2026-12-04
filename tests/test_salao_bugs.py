@@ -70,7 +70,8 @@ def test_cadastro_do_servico_sem_ativo_e_agenda_com_cadeira(ramo):
     assert {"usa_agenda", "duracao_min", "usa_comissao"} <= _campos(tipo)
     ag = _arch("svc.agendamento", "form", ramo)
     assert "ativo_id" not in _campos(ag)
-    assert {f.get("name"): f.get("string") for f in ag.iter("field")}["recurso_id"] == "Cadeira ou sala"
+    cadeira = "Cadeira" if ramo == "barbearia" else "Cadeira ou sala"   # barbearia: só cadeira (mooduo_barbearia)
+    assert {f.get("name"): f.get("string") for f in ag.iter("field")}["recurso_id"] == cadeira
     assert "ativo_id" in _campos(_arch("svc.agendamento", "form", "oficina"))
 
 

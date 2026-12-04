@@ -62,7 +62,7 @@
       </tbody>
     </table>
     {% else %}
-    {% call vz.vazio('Nenhum atendimento ainda.', compacto=True) %}Os atendimentos desta cliente aparecem aqui.{% endcall %}
+    {% call vz.vazio('Nenhum atendimento ainda.', compacto=True) %}Os atendimentos {{ 'deste cliente' if barbearia else 'desta cliente' }} aparecem aqui.{% endcall %}
     {% endif %}
   </section>
 

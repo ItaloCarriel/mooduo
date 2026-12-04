@@ -207,6 +207,7 @@ def _publico(request: Request, chave: str, caminho: str):
             midia_base=f"{base}/midia", titulo=versao.titulo_seo or pagina.nome,
             descricao=versao.descricao_seo or "", palavras=versao.palavras_chave or "", indexar=bool(pagina.indexar),
             preview=False)
+        ctx.update(_seo_publico(site, pagina, versao))
     resposta = render(request, "site_publico.html", None, **ctx)
     resposta.headers["Cache-Control"] = "public, max-age=60"
     return resposta
@@ -598,6 +599,101 @@ async def envio_publico(request: Request, chave: str, bloco_id: uuid.UUID):
     except (SiteErro, ValueError) as exc:
         return HTMLResponse(f"<!doctype html><meta charset=utf-8><title>Mensagem</title><p>{exc}</p>", status_code=422)
     return HTMLResponse("<!doctype html><meta charset=utf-8><title>Mensagem enviada</title><p>Recebemos sua mensagem.</p>")
+
+
+# --------------------------------------------------------------------------- SEO técnico
+def origem_publica(site) -> str:
+    """Endereço oficial do site: o domínio próprio verificado ou o subdomínio em sites.mooduo.app."""
+    dominio = (site.dominio_personalizado or "").strip().lower()
+    if dominio and site.dominio_status == "verificado":
+        return "https://" + dominio
+    return f"https://{site.subdominio}.sites.mooduo.app"
+
+
+def _primeira_midia(*arvores) -> str | None:
+    """Primeira imagem do conteúdo (imagem, banner ou galeria), para a prévia nas redes (og:image)."""
+    pilha = [a for a in arvores if a]
+    while pilha:
+        atual = pilha.pop(0)
+        if isinstance(atual, list):
+            pilha[:0] = atual
+        elif isinstance(atual, dict):
+            mid = atual.get("midia_id")
+            if isinstance(mid, str) and mid:
+                return mid
+            pilha[:0] = [v for v in atual.values() if isinstance(v, (list, dict))]
+    return None
+
+
+def _seo_publico(site, pagina, versao) -> dict:
+    origem = origem_publica(site)
+    caminho = pagina.caminho or "/"
+    mid = _primeira_midia(versao.arvore, versao.cabecalho)
+    return {"canonical": origem + caminho, "og_url": origem + caminho, "og_site": site.nome,
+            "og_image": f"{origem}/midia/{mid}" if mid else ""}
+
+
+def _endereco_do_site(chave: str):
+    with db.init_pool().connection() as conn:
+        with conn.transaction():
+            achou = achar_endereco(conn, chave)
+    return achou
+
+
+def _paginas_do_sitemap(env, site) -> list:
+    saida = []
+    for pagina in paginas_ativas(env, site):
+        if not pagina.publicado_versao_id or not pagina.indexar:
+            continue
+        versao = env["site.versao"].browse([pagina.publicado_versao_id])
+        if not versao:
+            continue
+        quando = str(versao.criado_em)[:10] if versao.criado_em else ""
+        saida.append((pagina.caminho or "/", quando))
+    saida.sort(key=lambda x: (x[0] != "/", x[0]))
+    return saida
+
+
+@router.get("/s/{chave}/sitemap.xml")
+def sitemap(chave: str):
+    """Só páginas publicadas e indexadas. Site fora do ar não tem sitemap."""
+    from xml.sax.saxutils import escape
+
+    achou = _endereco_do_site(chave)
+    if not achou:
+        return Response("Este site não existe.", status_code=404, media_type="text/plain")
+    with db.pooled_env(user_id=None, company_id=achou[0], company_ids=[achou[0]]) as env:
+        site = env["site.site"].browse([achou[1]])
+        if not site or not site.no_ar:
+            return Response("Este site não está no ar.", status_code=404, media_type="text/plain")
+        origem = origem_publica(site)
+        linhas = ['<?xml version="1.0" encoding="UTF-8"?>',
+                  '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
+        for caminho, quando in _paginas_do_sitemap(env, site):
+            item = f"  <url><loc>{escape(origem + caminho)}</loc>"
+            if quando:
+                item += f"<lastmod>{quando}</lastmod>"
+            linhas.append(item + "</url>")
+        linhas.append("</urlset>")
+    return Response("\n".join(linhas) + "\n", media_type="application/xml",
+                    headers={"Cache-Control": "public, max-age=300"})
+
+
+@router.get("/s/{chave}/robots.txt")
+def robots(chave: str):
+    """No ar: libera e aponta o sitemap. Fora do ar: pede para não indexar nada."""
+    achou = _endereco_do_site(chave)
+    if not achou:
+        return Response("Este site não existe.", status_code=404, media_type="text/plain")
+    with db.pooled_env(user_id=None, company_id=achou[0], company_ids=[achou[0]]) as env:
+        site = env["site.site"].browse([achou[1]])
+        if not site:
+            return Response("Este site não existe.", status_code=404, media_type="text/plain")
+        if not site.no_ar:
+            corpo = "User-agent: *\nDisallow: /\n"
+        else:
+            corpo = f"User-agent: *\nAllow: /\n\nSitemap: {origem_publica(site)}/sitemap.xml\n"
+    return Response(corpo, media_type="text/plain", headers={"Cache-Control": "public, max-age=300"})
 
 
 @router.get("/s/{chave}", response_class=HTMLResponse)

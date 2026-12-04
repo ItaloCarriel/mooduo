@@ -415,3 +415,16 @@ def test_celular_deve_ter_regras_para_livros_balancete_cabecalho_e_botao_pdf(web
     assert "fin-tab-balancete" in bal and 'data-rot="Anterior"' in bal and 'data-rot="Saldo"' in bal
     razao = web_qa.get("/financeiro/relatorios/caixa?de=2026-01-01&ate=2026-12-31").text
     assert "fin-deb" in razao and "fin-cred fin-zero" in razao and "fin-hist" in razao and "fin-sld" in razao
+
+
+def test_balancete_deve_ter_a_linha_de_datas_so_para_o_celular_com_as_datas_do_cabecalho(web_qa):
+    _lancar_qa(web_qa.empresa.id)
+    t = web_qa.get("/financeiro/relatorios/balancete?de=2026-02-01&ate=2026-11-30").text
+    assert "Anterior até 31/01/2026 · Saldo até 30/11/2026" in t          # as mesmas datas das caixas "Até ..." do cabeçalho
+    assert "Até 31/01/2026" in t and "Até 30/11/2026" in t
+    for chave in ("dre", "balanco", "razao", "caixa"):
+        assert "fin-datas-nota" not in web_qa.get(f"/financeiro/relatorios/{chave}?de=2026-02-01&ate=2026-11-30").text
+    css = (pathlib.Path(__file__).resolve().parents[1] / "mooduo" / "web" / "static" / "financeiro-rel.css").read_text(encoding="utf-8")
+    assert ".fin-tab-balancete tr.fin-cab-datas { display: none; }" in css.split("@media (max-width: 700px)")[0]
+    cel = css.split("@media (max-width: 700px)")[1].split("tema escuro")[0]
+    assert "font-size: 11px; font-weight: 400; color: var(--fr-muted)" in cel and "font-variant-numeric: tabular-nums" in cel

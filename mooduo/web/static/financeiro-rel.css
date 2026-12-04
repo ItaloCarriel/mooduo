@@ -139,6 +139,8 @@ tr[data-aberto].fin-livro-conta .fin-resumo { color: transparent; }
   .fin-tab .fin-nome { padding-left: calc(4px + var(--n, 0) * 14px); }
 }
 
+.fin-tab-balancete tr.fin-cab-datas { display: none; }
+
 /* ---------------------------------------------------------------- celular (até 700 px): sem rolagem horizontal */
 @media (max-width: 700px) {
   /* PDF do mesmo tamanho dos outros botões */
@@ -185,12 +187,15 @@ tr[data-aberto].fin-livro-conta .fin-resumo { color: transparent; }
   .fin-tab-balancete tbody tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--fr-linha); background: var(--fr-folha); padding: 6px 0 4px; }
   .fin-tab-balancete tbody td { display: block; min-width: 0; padding: 0; border: 0; background: transparent; }
   .fin-tab-balancete tbody td.fin-nome { grid-column: 1 / -1; padding-top: 2px; padding-bottom: 4px; padding-left: calc(4px + var(--n, 0) * 8px); overflow-wrap: anywhere; }
-  .fin-tab-balancete tbody td.num { width: auto; padding: 0 4px; font-size: 12px; text-align: right; white-space: nowrap; }
-  .fin-tab-balancete tbody td.num::before { content: attr(data-rot); display: block; margin-bottom: 1px; font-size: 11px; font-weight: 400; color: var(--fr-muted); }
+  .fin-tab.fin-tab-balancete tbody td.num { width: auto; padding: 0 4px; font-size: 12px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .fin-tab-balancete tbody td.num::before { content: attr(data-rot); display: block; text-align: right; margin-bottom: 1px; font-size: 11px; font-weight: 400; color: var(--fr-muted); }
   .fin-tab-balancete tr.fin-subtotal, .fin-tab-balancete tr.fin-final, .fin-tab-balancete tr.fin-diferenca { background: var(--fr-faixa); border-top: 6px solid var(--fr-folha); border-bottom: 0; background-clip: padding-box; padding: 8px 0; }
   .fin-tab-balancete tr.fin-final { background-color: var(--fr-final); }
   .fin-tab-balancete tr[data-abre]:hover td { background: transparent; }
   .fin-tab-balancete thead th.num:not(:nth-child(3)) { display: none; }
+  .fin-tab-balancete thead tr:first-child { padding-bottom: 4px; }
+  .fin-tab-balancete tr.fin-cab-datas { display: flex; padding-top: 0; }
+  .fin-tab-balancete .fin-datas-nota { flex: 0 0 100%; font-size: 11px; font-weight: 400; color: var(--fr-muted); white-space: normal; text-align: left; }
   .fin-tab-balancete tr.fin-subtotal td, .fin-tab-balancete tr.fin-final td, .fin-tab-balancete tr.fin-diferenca td,
   .fin-tab-livro tr.fin-subtotal td { border-top: 0; background-color: transparent; }
 }

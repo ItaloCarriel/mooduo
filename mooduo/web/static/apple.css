@@ -39,10 +39,10 @@ h1, h2, h3 { letter-spacing: var(--ls-large); }
 .o-rel-item, .o-rel-action { border-radius: var(--radius-s); }
 @keyframes ap-pop { from { opacity: 0; transform: scale(.97) translateY(-4px); } to { opacity: 1; transform: none; } }
 
-/* ---------------------------------------------------------------- Botões: pílula, toque a 0.97 */
-.o-btn { border-radius: var(--radius-pill); height: 34px; padding: 0 16px; transition: transform var(--dur-tap) var(--ease-standard); }
+/* ---------------------------------------------------------------- Botões: canto de 4 px (modelo Odoo), toque a 0.97 */
+.o-btn { border-radius: 4px; height: 34px; padding: 0 16px; transition: transform var(--dur-tap) var(--ease-standard); }
 .o-btn-lg { height: 44px; padding: 0 24px; }
-.o-btn-primary { box-shadow: 0 1px 2px color-mix(in srgb, var(--mooduo-primary) 35%, transparent); }
+.o-btn-primary { box-shadow: none; }
 .o-btn-secondary { background: var(--mooduo-surface); border-color: var(--mooduo-border-strong); }
 .o-btn-link { border-radius: var(--radius-s); }
 .o-btn:active:not([disabled]):not(.is-loading), .o-btn-icon:active:not(.disabled),
@@ -56,8 +56,8 @@ h1, h2, h3 { letter-spacing: var(--ls-large); }
 .o-segmented { border-radius: var(--radius-pill); }
 
 /* ---------------------------------------------------------------- Campos: foco com anel suave */
-.o-search-input { border-radius: var(--radius-pill); background: var(--mooduo-bg); border-color: transparent; padding-inline: 4px; }
-.o-search-input:focus-within { border-color: var(--mooduo-primary); background: var(--mooduo-surface); box-shadow: var(--focus-ring); }
+.o-search-input { border-radius: 4px; background: var(--mooduo-surface); border: 1px solid color-mix(in srgb, var(--mooduo-border-strong) 45%, var(--mooduo-border)); padding-inline: 4px; }
+.o-search-input:focus-within { border-color: var(--mooduo-primary); background: var(--mooduo-surface); box-shadow: none; }
 .o-facet { border-radius: var(--radius-pill); overflow: hidden; }
 .o-busca-search input, .o-login-form input, .o-setting-control input:not([type=checkbox]), .o-setting-control select,
 .o-preco input, .o-search-period select, .o-search-period input { border-radius: var(--radius-m); }

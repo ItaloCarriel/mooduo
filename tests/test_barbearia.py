@@ -114,7 +114,8 @@ def test_aplicativo_da_barbearia_esta_registrado_com_icone_e_menus():
     app = next(a for a in A.APPS if a["key"] == "barbearia")
     assert app["module"] == "mooduo_barbearia" and app["name"] == "Barbearia"
     assert app["href"] == "/barbearia"
-    assert {"Agenda", "Atendimentos", "Clientes", "Relatórios"} <= {m[0] for m in app["menus"]}
+    assert {"Agenda", "Atendimentos", "Clientes"} <= {m[0] for m in app["menus"]}
+    assert "Relatórios" not in [m[0] for m in app["menus"]]
     assert {a["key"]: a["ready"] for a in A.apps_for({"mooduo_barbearia", "mooduo_service"})}["barbearia"] is True
     assert {a["key"]: a["ready"] for a in A.apps_for({"mooduo_service"})}["barbearia"] is False
     assert ("Agenda", "/servicos/agenda?app=barbearia") in A._menus_no_app(app)

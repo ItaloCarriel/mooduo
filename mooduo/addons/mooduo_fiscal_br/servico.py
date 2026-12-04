@@ -249,6 +249,10 @@ def cancelar_documento(env, doc, justificativa: str, *, permitir_producao: bool 
     texto = " ".join(str(justificativa or "").split())
     if doc.documento == "nfse_nacional":
         return _cancelar_nfse(env, doc, texto, cod_motivo=cod_motivo, permitir_producao=permitir_producao)
+    if doc.documento == "nfse_municipal":
+        from . import nfse_municipal
+
+        return nfse_municipal.cancelar_documento(env, doc, texto, cod_motivo=cod_motivo, permitir_producao=permitir_producao)
     if doc.situacao == "contingencia":
         doc.write({"situacao": "cancelada", "motivo": (texto or "Cancelada antes da autorização")[:255]})
         return None

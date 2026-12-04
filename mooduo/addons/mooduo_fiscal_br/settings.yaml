@@ -73,6 +73,31 @@ sections:
               - ["", "Não se aplica"]
               - ["2", "2 – Tributos federais pelo Simples e ISSQN por fora do Simples"]
               - ["3", "3 – Tributos federais e ISSQN por fora do Simples"]
+      - key: nfse_municipal
+        label: NFS-e municipal (Vilhena e Porto Velho)
+        settings:
+          - key: fiscal.nfse_canal
+            label: Canal da NFS-e
+            help: "Padrão: NFS-e Nacional. O emissor municipal só vale para empresa de Vilhena/RO (WebISS) ou Porto Velho/RO (API da prefeitura), em qualquer regime, inclusive Simples e MEI. Fora desses municípios a emissão recusa o municipal."
+            type: select
+            scope: company
+            default: nacional
+            options:
+              - [nacional, NFS-e Nacional (padrão)]
+              - [municipal, Emissor municipal (Vilhena ou Porto Velho)]
+          - key: fiscal.nfse_item_lista_servico
+            label: Item da lista de serviço (Vilhena, ABRASF)
+            help: "Só para o emissor municipal de Vilhena. Em branco: sai do código de tributação nacional (ex.: 060101 vira 06.01). Confira com a prefeitura o formato aceito."
+            type: str
+            scope: company
+            max_length: 5
+            placeholder: "06.01"
+          - key: fiscal.nfse_cod_tributacao_municipio
+            label: Código de tributação do município (Vilhena, ABRASF)
+            help: Opcional. Só para o emissor municipal de Vilhena, quando a prefeitura pedir.
+            type: str
+            scope: company
+            max_length: 20
       - key: justificativa
         label: Cancelamento e estorno
         settings:

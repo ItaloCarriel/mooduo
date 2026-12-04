@@ -474,6 +474,7 @@ class Ordem(_EmpresaSync):
     horas = fields.Numeric("Horas", digits=(16, 4))
     tempo_gasto = fields.Char("Tempo gasto")
     laudo = fields.Text("Laudo técnico")
+    solucao = fields.Text("Solução aplicada", help="O que foi feito para resolver o defeito. Sai na impressão da OS.")
     item_ids = fields.One2many("svc.item", "ordem_id", "Itens", editable=True)
     check_ids = fields.One2many("svc.ordem_check", "ordem_id", "Checklist", editable=True)
     aprovacao_ids = fields.One2many("svc.aprovacao", "ordem_id", "Aprovações", editable=True)

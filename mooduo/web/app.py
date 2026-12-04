@@ -515,6 +515,9 @@ def _restringir_apps(conn, user_id, apps: list[dict]) -> list[dict]:
     ac = Acesso(types.SimpleNamespace(conn=conn, user_id=user_id))
     if ac.e_super():
         return apps
+    # Apps (instalar e desinstalar módulos) só para o administrador do sistema, como no Odoo 19 (base.group_system):
+    # os grupos "Usuário" do app são dados a todos, então o filtro é explícito. Nenhum grupo é apagado.
+    apps = [a for a in apps if a["key"] != "apps"]
     base = _hrefs_por_modelo()
 
     def pode(href) -> bool:
@@ -975,18 +978,34 @@ def conta_tema(request: Request, tema: str = Form("system"), next: str = Form("/
 
 
 def _app_do_menu(request: Request, key: str):
+    """App cujo menu a pessoa personaliza, com os apps de dentro já fundidos no dono (Estoque no Catálogo, por
+    exemplo), igual ao menu que ela vê: o submenu de dentro é editável como parte do dono."""
     with db.init_pool().connection() as conn:
-        apps = apps_for(installed_modules(conn), conn)
+        apps = _apps_dentro_de_outro(apps_for(installed_modules(conn), conn))
     return next((a for a in apps if a["key"] == key), None), apps
+
+
+def _dono_do_menu(key: str) -> str | None:
+    """App de destino de quem fica dentro de outro (``dentro_de``): o menu dele se personaliza no destino."""
+    return next((a["dentro_de"] for a in APPS if a["key"] == key and a.get("dentro_de")), None)
 
 
 @app.get("/conta/menus", response_class=HTMLResponse)
 def conta_menus(request: Request, app_key: str = Query("", alias="app")):
     """Cada pessoa escolhe o que aparece no menu de cada app: mostrar, renomear e reordenar."""
     ctx = load_context(request)
+    dono = _dono_do_menu(app_key)
+    if dono:                         # link antigo (?app=estoque, ?app=dfe…): o menu agora é o do app dono
+        return RedirectResponse(f"/conta/menus?app={dono}", status_code=303)
     alvo, apps = _app_do_menu(request, app_key)
+    with db.init_pool().connection() as conn:
+        from ..addons.mooduo_core.segmentos import desligados as _desligados
+
+        _fora = _desligados(conn, ctx["company_id"])
+    # na lista e na escolha padrão, só os apps que a empresa usa, na ordem da tela inicial (o ramo primeiro)
+    apps = [a for a in apps if a.get("menus") and a.get("ready") and a.get("module") not in _fora]
     if not alvo:
-        alvo = next((a for a in apps if a.get("menus")), None)
+        alvo = next(iter(apps), None)
     if not alvo:
         return RedirectResponse("/", status_code=303)
     with db.init_pool().connection() as conn:
@@ -1005,7 +1024,7 @@ def conta_menus(request: Request, app_key: str = Query("", alias="app")):
                 somar(href, 1)
 
     somar(alvo["menus"], 0)
-    return render(request, "conta_menus.html", ctx, alvo=alvo, apps=[a for a in apps if a.get("menus")], linhas=linhas,
+    return render(request, "conta_menus.html", ctx, alvo=alvo, apps=apps, linhas=linhas,
                   personalizado=bool(regras), current_app=None)
 
 
@@ -1043,6 +1062,7 @@ async def conta_menus_salvar(request: Request):
 @app.post("/conta/menus/restaurar")
 def conta_menus_restaurar(request: Request, app_key: str = Form("", alias="app")):
     ctx = load_context(request)
+    app_key = _dono_do_menu(app_key) or app_key
     with db.init_pool().connection() as conn:
         with conn.transaction():
             conn.execute("DELETE FROM settings_menu_usuario WHERE user_id=%s AND app_key=%s", (ctx["user"]["id"], app_key))
@@ -1092,43 +1112,11 @@ def switch_company(request: Request, company_id: str = Form(""), show_all: str |
 # ---------------------------------------------------------------------------
 # Cada app tem: chave, nome, rota inicial, módulo que o habilita e menus próprios.
 # Apps de módulos ainda não instalados aparecem na grade como "Em breve".
+# A ordem da lista é a ordem da tela inicial (como o ``sequence`` do Odoo 19): primeiro o app do ramo, depois PDV,
+# Vendas, Compras, Catálogo, Clientes, Financeiro, Fiscal, Frete, Site, os apps do Studio (apps_for), Apps e
+# Configurações. Os apps de ramo ficam antes de Serviços (o primeiro prefixo que confere vale). No fim, os que não têm
+# ícone e aparecem dentro de outro app (``dentro_de``). Decisão do Italo em 04/12 (plano-menus-home, D1).
 APPS: list[dict] = [
-    {"key": "catalogo", "name": "Catálogo", "href": "/produtos", "module": "mooduo_core",
-     "prefixes": ("/produtos", "/catalogo"), "menus": [
-         ("Produtos", "/produtos"), ("Cadastrar vários", "/produtos/lote"),
-         ("Tabelas", [("Categorias", "/catalogo/categorias"), ("Tipos de produto", "/catalogo/tipos-produto"),
-                      ("NCM", "/catalogo/ncm"), ("CEST", "/catalogo/cest"),
-                      ("Grupos de tributação", "/catalogo/grupos-tributacao"), ("Fabricantes", "/catalogo/fabricantes"),
-                      ("Marcas", "/catalogo/marcas"), ("Linhas", "/catalogo/linhas"),
-                      ("Sublinhas", "/catalogo/sublinhas")])]},
-    {"key": "contatos", "name": "Clientes", "href": "/clientes", "module": "mooduo_core",
-     "prefixes": ("/clientes",), "menus": [
-         ("Clientes", "/clientes"),
-         ("Tabelas", [("Classes de cliente", "/clientes/classes"), ("Grupos de clientes", "/clientes/grupos"),
-                      ("Classes fiscais", "/clientes/classes-fiscais"),
-                      ("Países", "/clientes/paises"), ("Estados", "/clientes/estados"),
-                      ("Cidades", "/clientes/cidades")]),
-         ("Consulta na venda", "/clientes/consulta"),
-         ("Atalhos", [("Pagamento à vista", "/clientes/a-vista"), ("Clientes avulsos", "/clientes/avulsos")])]},
-    {"key": "sincronizacao", "name": "Sincronização", "href": "/sincronizacao", "module": "mooduo_sync",
-     "prefixes": ("/sincronizacao",),
-     "menus": [("Aguardando envio", "/sincronizacao?ver=pendentes"), ("Histórico", "/sincronizacao?ver=todos")]},
-    # Notas recebidas e Entrada de mercadoria: sem ícone na grade; os menus aparecem em Compras (``dentro_de``)
-    {"key": "dfe", "name": "Notas recebidas", "href": "/dfe", "module": "mooduo_dfe", "prefixes": ("/dfe",),
-     "dentro_de": "compras", "antes_de": "Devolução de Compra",
-     "menus": [("NF-e recebidas", "/dfe?aba=nfe"), ("CT-e tomados", "/dfe?aba=cte"),
-               ("Resumos e eventos", "/dfe?aba=resumos"), ("Erros", "/dfe?aba=erros")]},
-    {"key": "entrada", "name": "Entrada de mercadoria", "href": "/entrada", "module": "mooduo_entrada",
-     "prefixes": ("/entrada",), "dentro_de": "compras", "antes_de": "Devolução de Compra",
-     "menus": [("Notas de entrada", "/entrada"), ("Conferências", "/entrada/conferencias/lista"),
-               ("Contas a pagar", "/entrada/parcelas/lista"),
-               ("Tabelas", [("CFOP", "/entrada/tabelas/cfops"),
-                            ("CFOP de entrada", "/entrada/tabelas/cfop")])]},
-    {"key": "pdv", "name": "PDV Varejo", "href": "/pdv", "module": "mooduo_pos_retail",
-     "prefixes": ("/pdv",), "menus": [
-         ("Caixa", "/pdv"),
-         ("Controle de caixa", "/pdv/controle"),
-         ("Cadastros", [("Caixas", "/pdv/caixas")])]},
     {"key": "restaurante", "name": "Restaurante", "href": "/restaurante/painel", "module": "mooduo_pos_restaurant",
      "prefixes": ("/restaurante",), "menus": restaurante_menus()},
     {"key": "petshop", "name": "Pet shop", "href": "/petshop/pets", "module": "mooduo_petshop", "prefixes": ("/petshop",),
@@ -1173,6 +1161,11 @@ APPS: list[dict] = [
                               ("Equipamentos dos clientes", "/servicos/ativos"),
                               ("Recursos da agenda", "/servicos/recursos"),
                               ("Acesso aos serviços", "/servicos/acessos")])]},
+    # Loja de roupas: ligada por empresa pelo ramo "Varejo › Loja de roupas" (mooduo_core/segmentos.py).
+    {"key": "loja_roupas", "name": "Loja de roupas", "href": "/loja-roupas/modelos", "module": "mooduo_loja_roupas",
+     "prefixes": ("/loja-roupas",), "menus": [("Modelos", "/loja-roupas/modelos"), ("Variações", "/loja-roupas/variacoes"),
+                                              ("Estoque", "/loja-roupas/estoque"), ("Clientes", "/loja-roupas/clientes"),
+                                              ("Relatórios", "/loja-roupas/relatorios")]},
     {"key": "servicos", "name": "Serviços", "href": "/servicos", "module": "mooduo_service",
      "prefixes": ("/servicos",), "menus": [
          ("Ordens de serviço", "/servicos"),
@@ -1188,20 +1181,11 @@ APPS: list[dict] = [
                       ("Situações", "/servicos/situacoes"),
                       ("Equipamentos", "/servicos/equipamentos"),
                       ("Checklist", "/servicos/checklist")])]},
-    {"key": "fiscal", "name": "Fiscal", "href": "/fiscal", "module": "mooduo_fiscal_br", "prefixes": ("/fiscal",),
-     "menus": [("Documentos emitidos", "/fiscal?aba=documentos"), ("Eventos", "/fiscal?aba=eventos"),
-               ("Tentativas e rejeições", "/fiscal?aba=tentativas"),
-               ("Habilitação das empresas", "/fiscal?aba=habilitacao"),
-               ("SPED", "/fiscal/sped"), ("NFS-e do Portal", "/fiscal/nfse-portal")]},
-    # Estoque: sem ícone na grade; Saldo e Movimentos aparecem no Catálogo (``dentro_de``, ver _apps_dentro_de_outro)
-    {"key": "estoque", "name": "Estoque", "href": "/estoque", "module": "mooduo_estoque", "prefixes": ("/estoque",),
-     "dentro_de": "catalogo",
-     "menus": [("Saldo", "/estoque"), ("Movimentos", "/estoque/movimentos")]},
-    {"key": "frete", "name": "Frete", "href": "/frete/viagens", "module": "mooduo_frete", "prefixes": ("/frete",),
-     "menus": [("Viagens (MDF-e)", "/frete/viagens"),
-               ("Fichas de frete (CT-e)", "/frete/conhecimentos"),
-               ("Cadastros", [("Frota", "/frete/veiculos"), ("Condutores", "/frete/condutores")]),
-               ("Frete recebido (CT-e)", "/dfe?aba=cte"), ("Documentos fiscais emitidos", "/fiscal?aba=documentos")]},
+    {"key": "pdv", "name": "PDV Varejo", "href": "/pdv", "module": "mooduo_pos_retail",
+     "prefixes": ("/pdv",), "menus": [
+         ("Caixa", "/pdv"),
+         ("Controle de caixa", "/pdv/controle"),
+         ("Cadastros", [("Caixas", "/pdv/caixas")])]},
     {"key": "vendas", "name": "Vendas", "href": "/vendas", "module": "mooduo_fatura",
      "prefixes": ("/vendas", "/carrinhos", "/devolucao-venda"), "menus": [("Pedidos de venda", "/vendas"),
                                                     ("Entregas", "/carrinhos?f=entrega&app=vendas"),
@@ -1209,7 +1193,24 @@ APPS: list[dict] = [
     {"key": "compras", "name": "Compras", "href": "/compras", "module": "mooduo_fatura",
      "prefixes": ("/compras", "/devolucao-compra"), "menus": [("Pedidos de compra", "/compras"),
                                         ("Recebimentos", "/carrinhos?f=recebimento&app=compras"),
-                                        ("Devolução de Compra", "/financeiro/movimentos?f=devolucoes_compra&app=compras")]},
+                                        ("Devoluções de compra", "/financeiro/movimentos?f=devolucoes_compra&app=compras")]},
+    {"key": "catalogo", "name": "Catálogo", "href": "/produtos", "module": "mooduo_core",
+     "prefixes": ("/produtos", "/catalogo"), "menus": [
+         ("Produtos", "/produtos"), ("Cadastrar vários", "/produtos/lote"),
+         ("Tabelas", [("Categorias", "/catalogo/categorias"), ("Tipos de produto", "/catalogo/tipos-produto"),
+                      ("NCM", "/catalogo/ncm"), ("CEST", "/catalogo/cest"),
+                      ("Grupos de tributação", "/catalogo/grupos-tributacao"), ("Fabricantes", "/catalogo/fabricantes"),
+                      ("Marcas", "/catalogo/marcas"), ("Linhas", "/catalogo/linhas"),
+                      ("Sublinhas", "/catalogo/sublinhas")])]},
+    {"key": "contatos", "name": "Clientes", "href": "/clientes", "module": "mooduo_core",
+     "prefixes": ("/clientes",), "menus": [
+         ("Clientes", "/clientes"),
+         ("Tabelas", [("Classes de cliente", "/clientes/classes"), ("Grupos de clientes", "/clientes/grupos"),
+                      ("Classes fiscais", "/clientes/classes-fiscais"),
+                      ("Países", "/clientes/paises"), ("Estados", "/clientes/estados"),
+                      ("Cidades", "/clientes/cidades")]),
+         ("Consulta na venda", "/clientes/consulta"),
+         ("Atalhos", [("Pagamento à vista", "/clientes/a-vista"), ("Clientes avulsos", "/clientes/avulsos")])]},
     {"key": "financeiro", "name": "Financeiro", "href": "/financeiro/painel", "module": "mooduo_financeiro",
      "prefixes": ("/financeiro",), "menus": [
          ("Painel", "/financeiro/painel"),
@@ -1234,15 +1235,20 @@ APPS: list[dict] = [
                             ("Diários", "/financeiro/diarios"),
                             ("Plano de Contas", "/financeiro/contas"),
                             ("Regras contábeis", "/financeiro/regras-contabeis")])]},
+    {"key": "fiscal", "name": "Fiscal", "href": "/fiscal", "module": "mooduo_fiscal_br", "prefixes": ("/fiscal",),
+     "menus": [("Documentos emitidos", "/fiscal?aba=documentos"), ("Eventos", "/fiscal?aba=eventos"),
+               ("Tentativas e rejeições", "/fiscal?aba=tentativas"),
+               ("Habilitação das empresas", "/fiscal?aba=habilitacao"),
+               ("SPED", "/fiscal/sped"), ("NFS-e do Portal", "/fiscal/nfse-portal")]},
+    {"key": "frete", "name": "Frete", "href": "/frete/viagens", "module": "mooduo_frete", "prefixes": ("/frete",),
+     "menus": [("Viagens (MDF-e)", "/frete/viagens"),
+               ("Fichas de frete (CT-e)", "/frete/conhecimentos"),
+               ("Cadastros", [("Frota", "/frete/veiculos"), ("Condutores", "/frete/condutores")]),
+               ("Frete recebido (CT-e)", "/dfe?aba=cte"), ("Documentos fiscais emitidos", "/fiscal?aba=documentos")]},
     {"key": "site", "name": "Site", "href": "/site", "module": "mooduo_website",
      "prefixes": ("/site", "/s/"), "menus": [("Meu site", "/site"), ("Mensagens", "/site/envios")]},
-    # Loja de roupas: ligada por empresa pelo ramo "Varejo › Loja de roupas" (mooduo_core/segmentos.py).
-    {"key": "loja_roupas", "name": "Loja de roupas", "href": "/loja-roupas/modelos", "module": "mooduo_loja_roupas",
-     "prefixes": ("/loja-roupas",), "menus": [("Modelos", "/loja-roupas/modelos"), ("Variações", "/loja-roupas/variacoes"),
-                                              ("Estoque", "/loja-roupas/estoque"), ("Clientes", "/loja-roupas/clientes"),
-                                              ("Relatórios", "/loja-roupas/relatorios")]},
     {"key": "apps", "name": "Apps", "href": "/modulos", "module": "mooduo_core",
-     "prefixes": ("/modulos",), "menus": [("Módulos", "/modulos"), ("Técnico", "/configuracoes/tecnico/modelos")]},
+     "prefixes": ("/modulos",), "menus": [("Módulos", "/modulos")]},   # Técnico fica em Configurações
     # Como Definições do Odoo: poucos itens na barra; o resto abre em lista sob o item.
     {"key": "configuracoes", "name": "Configurações", "href": "/configuracoes", "module": "mooduo_settings",
      "prefixes": ("/configuracoes", "/studio"), "menus": [
@@ -1270,6 +1276,26 @@ APPS: list[dict] = [
                       ("Regras de automação", "/studio/automacoes"),
                       ("Auditoria", "/studio/auditoria"),
                       ("Logs de erro", "/configuracoes/tecnico/logs")])]},
+    # Sincronização: sem ícone na grade; o submenu fica em Configurações, antes do Técnico (a pílula do cabeçalho
+    # continua sendo a entrada do dia a dia)
+    {"key": "sincronizacao", "name": "Sincronização", "href": "/sincronizacao", "module": "mooduo_sync",
+     "prefixes": ("/sincronizacao",), "dentro_de": "configuracoes", "antes_de": "Técnico",
+     "menus": [("Aguardando envio", "/sincronizacao?ver=pendentes"), ("Histórico", "/sincronizacao?ver=todos")]},
+    # Notas recebidas e Entrada de mercadoria: sem ícone na grade; os menus aparecem em Compras (``dentro_de``)
+    {"key": "dfe", "name": "Notas recebidas", "href": "/dfe", "module": "mooduo_dfe", "prefixes": ("/dfe",),
+     "dentro_de": "compras", "antes_de": "Devoluções de compra",
+     "menus": [("NF-e recebidas", "/dfe?aba=nfe"), ("CT-e tomados", "/dfe?aba=cte"),
+               ("Resumos e eventos", "/dfe?aba=resumos"), ("Erros", "/dfe?aba=erros")]},
+    {"key": "entrada", "name": "Entrada de mercadoria", "href": "/entrada", "module": "mooduo_entrada",
+     "prefixes": ("/entrada",), "dentro_de": "compras", "antes_de": "Devoluções de compra",
+     "menus": [("Notas de entrada", "/entrada"), ("Conferências", "/entrada/conferencias/lista"),
+               ("Contas a pagar", "/entrada/parcelas/lista"),
+               ("Tabelas", [("CFOP", "/entrada/tabelas/cfops"),
+                            ("CFOP de entrada", "/entrada/tabelas/cfop")])]},
+    # Estoque: sem ícone na grade; Saldo e Movimentos aparecem no Catálogo (``dentro_de``, ver _apps_dentro_de_outro)
+    {"key": "estoque", "name": "Estoque", "href": "/estoque", "module": "mooduo_estoque", "prefixes": ("/estoque",),
+     "dentro_de": "catalogo",
+     "menus": [("Saldo", "/estoque"), ("Movimentos", "/estoque/movimentos")]},
 ]
 # Menus que só administradores veem (as telas também recusam quem não é).
 ADMIN_MENUS = {"Usuários e Empresas", "E-mail"}

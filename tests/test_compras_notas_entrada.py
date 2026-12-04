@@ -40,7 +40,7 @@ def test_notas_e_entrada_saem_da_grade_e_viram_menus_de_compras():
     for _l, href in _compras(novos)["menus"]:
         assert isinstance(href, str) or all(isinstance(sh, str) for _sl, sh in href)
     assert [m[0] for m in _compras(novos)["menus"]] == ["Pedidos de compra", "Recebimentos", "Notas recebidas",
-                                                        "Entrada de mercadoria", "Devolução de Compra", "Configuração"]
+                                                        "Entrada de mercadoria", "Devoluções de compra", "Configuração"]
 
 
 def test_menu_ativo_funciona_nas_telas_de_compras():

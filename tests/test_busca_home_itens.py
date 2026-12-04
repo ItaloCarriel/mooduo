@@ -184,12 +184,12 @@ def test_menus_de_administrador_e_desenvolvedor(web):
 
     tudo = com(True, True)
     assert ("Configurações", "Usuários e Empresas") in tudo and ("Configurações", "Técnico") in tudo
-    assert ("Apps", "Técnico") in tudo and ("Configurações", "E-mail") in tudo
+    assert ("Configurações", "E-mail") in tudo
+    assert ("Apps", "Técnico") not in tudo           # o Técnico do app Apps repetia Configurações › Técnico e saiu
     nem = com(False, False)
     assert not any(c[1] in ("Usuários e Empresas", "E-mail", "Técnico") for c in nem if len(c) > 1)
     so_admin = com(True, False)
     assert ("Configurações", "Usuários e Empresas") in so_admin and ("Configurações", "Técnico") not in so_admin
-    assert ("Apps", "Técnico") not in so_admin
 
 
 # 5 ----------------------------------------------------------------------------------------------------------------

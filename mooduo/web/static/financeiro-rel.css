@@ -5,7 +5,7 @@
   --fr-fundo: #F5F5F7; --fr-folha: #FFFFFF; --fr-texto: #1D1D1F; --fr-muted: #636366;
   --fr-borda: #E1E1E6; --fr-borda-botao: #D2D2D7; --fr-linha: #EFEFF2;
   --fr-faixa: #E9E9EC; --fr-final: #DCDCE1; --fr-nota: #EAF3EF; --fr-nota-borda: #D7E8E0; --fr-hover: #F5F5F7;
-  --fr-vermelho: var(--mooduo-danger, #B42318);
+  --fr-vermelho: var(--mooduo-danger, #B42318); --fr-det: var(--mooduo-primary-tint, #EEF5F2);
 }
 body:has(.fin-rel) { background: var(--fr-fundo); }
 
@@ -15,6 +15,9 @@ body:has(.fin-rel) { background: var(--fr-fundo); }
 .fin-cp-busca { display: block; min-width: 0; }
 .fin-filtros { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; margin: 0; }
 .fin-opt { position: relative; }
+.fin-opts { display: contents; }
+.fin-opts > .fin-opt:first-of-type, .fin-conta { order: -1; }
+.fin-filtro-btn, .fin-filtros-titulo, .fin-filtros-acoes { display: none; }   /* só no celular */
 .fin-opt > summary, .fin-conta .o-rel-input, .fin-busca {
   box-sizing: border-box; height: 34px; font: 400 13px/1 var(--mooduo-font-body, inherit); color: var(--fr-texto);
   background: var(--fr-folha); border: 1px solid var(--fr-borda-botao); border-radius: 4px; box-shadow: none;
@@ -139,65 +142,167 @@ tr[data-aberto].fin-livro-conta .fin-resumo { color: transparent; }
   .fin-tab .fin-nome { padding-left: calc(4px + var(--n, 0) * 14px); }
 }
 
-.fin-tab-balancete tr.fin-cab-datas { display: none; }
+.fin-tab-balancete tr.fin-cab-datas, .fin-tab tr.fin-cab-cel { display: none; }
 
-/* ---------------------------------------------------------------- celular (até 700 px): sem rolagem horizontal */
+/* ====================================================================================================================
+   Celular (até 700 px), versão 2: uma linha por conta, detalhe só ao tocar, barra de controles compacta.
+   Só seletores .fin-*; nada global.
+   ==================================================================================================================== */
 @media (max-width: 700px) {
-  /* PDF do mesmo tamanho dos outros botões */
-  .o-control-panel.fin-cp .o-cp-left .o-btn { box-sizing: border-box; height: 34px; min-height: 34px; padding: 0 14px; font-size: 13px; line-height: 1; }
-  .fin-tab tr[hidden] { display: none !important; }
-  .fin-folha-rolagem { overflow-x: visible; }
-  /* recuo de 8 px por nível */
-  .fin-tab .fin-nome { padding-left: calc(4px + var(--n, 0) * 8px); }
-  /* cabeçalho: empresa numa linha e a caixa de período abaixo, numa linha só */
-  .fin-tab thead tr { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-bottom: 8px; }
-  .fin-tab thead th { display: block; padding: 0; border: 0; white-space: nowrap; }
-  .fin-tab thead th.fin-col-nome { flex: 0 0 100%; }
-  .fin-tab thead th.num { flex: 0 0 auto; }
-  .fin-tab thead .fin-colnome { display: none; }
-  .fin-tab thead .fin-caixa { display: inline-block; padding: 4px 8px; font-size: 12px; white-space: nowrap; }
 
-  /* razão e livro de caixa: dois blocos de linha por lançamento */
+  /* ------------------------------------------------ barra de controles: PDF, título e botão de filtro numa linha; busca embaixo */
+  .o-control-panel.fin-cp { position: static; grid-template-columns: minmax(0, 1fr); gap: 0; padding: 8px 12px;
+    background: var(--fr-folha); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .o-control-panel.fin-cp .o-cp-left { order: 1; flex-wrap: nowrap; gap: 10px; min-width: 0; }
+  .o-control-panel.fin-cp .o-cp-left .o-btn { box-sizing: border-box; flex: none; height: 34px; min-height: 34px; padding: 0 12px; font-size: 13px; line-height: 1; border-radius: 4px; }
+  .fin-cp .o-breadcrumb { flex: 1 1 auto; min-width: 0; font-size: 15px; }
+  .fin-cp .o-breadcrumb li:first-child { flex: none; }
+  .fin-cp-busca { order: 2; grid-column: 1; grid-row: auto; margin-top: 8px; }
+  .fin-cp-opcoes { order: 3; grid-column: 1; grid-row: auto; }
+  .fin-busca { height: 34px; }
+
+  /* botão de filtro: quadrado de 34 px, funil de traço 1,5 px; contador verde em pílula quando há filtro fora do padrão */
+  .fin-filtro-btn { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
+    width: 34px; height: 34px; margin: 0 0 0 auto; padding: 0; color: var(--fr-texto); background: var(--fr-folha);
+    border: 1px solid var(--fr-borda); border-radius: 4px; box-shadow: none; cursor: pointer; }
+  .fin-filtro-btn:focus-visible { outline: 2px solid color-mix(in srgb, var(--fr-verde) 35%, transparent); outline-offset: 1px; }
+  .fin-filtro-btn[aria-expanded="true"], .fin-filtro-btn.on { border-color: var(--fr-verde); }
+  .fin-filtro-ico { display: block; width: 18px; height: 18px; }
+  .fin-filtro-n { position: absolute; top: -6px; right: -6px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box;
+    font: 600 10px/16px var(--mooduo-font-body, inherit); color: #FFFFFF; text-align: center; background: var(--fr-verde);
+    border: 0; border-radius: 999px; font-variant-numeric: tabular-nums; }
+
+  /* opções: fora da barra; o formulário só mostra a conta do razão (linha própria) */
+  .fin-filtros { display: block; width: 100%; min-width: 0; }
+  .fin-conta { width: 100%; margin-top: 8px; }
+  .fin-opts { display: none; }
+
+  /* folha de filtros (sobe do rodapé, com cortina): todas as opções agrupadas, Aplicar e Limpar no fim */
+  .fin-cp.fin-filtro-aberto .fin-cp-opcoes::before { content: ""; position: fixed; inset: 0; z-index: 290; background: rgba(29, 29, 31, .32); }
+  .fin-cp.fin-filtro-aberto .fin-opts { position: fixed; z-index: 300; left: 0; right: 0; bottom: 0; display: block; max-height: 85vh; overflow-y: auto;
+    overscroll-behavior: contain; padding: 0; background: var(--fr-folha); border-top: 1px solid var(--fr-borda-botao); border-radius: 4px 4px 0 0; }
+  .fin-filtros-titulo { display: block; margin: 0; padding: 14px 16px 6px; font-size: 15px; font-weight: 600; color: var(--fr-texto); }
+  .fin-cp.fin-filtro-aberto .fin-opt { display: block; padding: 10px 16px 12px; border-bottom: 1px solid var(--fr-linha); }
+  .fin-cp.fin-filtro-aberto .fin-opt > summary { display: none; }
+  .fin-cp.fin-filtro-aberto .fin-opt-menu { position: static; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;
+    min-width: 0; max-width: none; padding: 0; background: none; border: 0; border-radius: 0; }
+  .fin-cp.fin-filtro-aberto .fin-opt-menu::before { content: attr(data-grupo); grid-column: 1 / -1; margin-bottom: 2px; font-size: 12px; font-weight: 600; color: var(--fr-muted); }
+  .fin-cp.fin-filtro-aberto .fin-opt-menu hr { display: none; }
+  .fin-cp.fin-filtro-aberto .fin-opt-item { box-sizing: border-box; min-height: 36px; padding: 6px 10px; font-size: 13px; line-height: 1.25;
+    border: 1px solid var(--fr-borda-botao); border-radius: 4px; background: var(--fr-folha); }
+  .fin-cp.fin-filtro-aberto .fin-opt-item:has(input[type="checkbox"]) { grid-column: 1 / -1; }
+  .fin-cp.fin-filtro-aberto .fin-opt-item:has(input:checked), .fin-cp.fin-filtro-aberto .fin-opt-item.marcado {
+    color: var(--fr-verde); border-color: var(--fr-verde); background: var(--fr-det); font-weight: 600; }
+  .fin-cp.fin-filtro-aberto .fin-opt-datas { grid-column: 1 / -1; margin: 2px 0 0; padding: 4px 0 0; border-top: 0; }
+  .fin-cp.fin-filtro-aberto .fin-opt-data { grid-column: 1 / -1; padding: 4px 0 0; }
+  .fin-cp.fin-filtro-aberto .fin-opt-data input { height: 36px; }
+  .fin-filtros-acoes { display: none; }
+  .fin-cp.fin-filtro-aberto .fin-filtros-acoes { position: sticky; bottom: 0; display: flex; align-items: center; gap: 16px;
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); background: var(--fr-folha); border-top: 1px solid var(--fr-borda); }
+  .fin-limpar { flex: none; font-size: 13px; color: var(--mooduo-secondary, #0062CC); text-decoration: none; }
+  .fin-limpar:hover { text-decoration: underline; }
+  .fin-cp .fin-aplicar { flex: 1 1 auto; height: 40px; min-height: 40px; font-size: 14px; border-radius: 4px; box-shadow: none; }
+  html.fin-sem-rolagem, html.fin-sem-rolagem body { overflow: hidden; }
+
+  /* faixa de nota */
+  .fin-nota-faixa { padding: 8px 12px; font-size: 12px; line-height: 1.4; text-align: left; }
+
+  /* ------------------------------------------------ folha encostada nas bordas, sem borda dupla */
+  .fin-rel { padding: 0 0 24px; }
+  .fin-folha { max-width: none; padding: 0; border: 0; border-radius: 0; }
+  .fin-folha-rolagem { overflow-x: visible; }
+  .fin-tab tr[hidden] { display: none !important; }
+
+  /* cabeçalho: empresa e período na mesma linha; abaixo, as datas de Anterior e Saldo e o título das colunas */
+  .fin-tab thead tr { display: flex; flex-wrap: nowrap; align-items: baseline; gap: 8px; padding: 10px 12px 6px; }
+  .fin-tab thead th { display: block; padding: 0; border: 0; background: none; white-space: nowrap; font-size: 12px; font-weight: 400; color: var(--fr-muted); }
+  .fin-tab thead th.fin-col-nome { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .fin-tab thead th.num { flex: none; }
+  .fin-tab thead .fin-colnome { display: none; }
+  .fin-tab thead .fin-caixa { display: inline; padding: 0; border: 0; border-radius: 0; background: none; font-size: 12px; color: var(--fr-texto); white-space: nowrap; }
+  .fin-tab-balancete thead tr:first-child th.num:not(:nth-child(3)) { display: none; }
+  .fin-tab:not(.fin-tab-livro) thead th.num { width: auto; }
+  .fin-tab-balancete tr.fin-cab-datas { display: flex; padding-top: 0; padding-bottom: 8px; }
+  .fin-tab-balancete .fin-datas-nota { flex: 1 1 100%; font-size: 11px; color: var(--fr-muted); white-space: normal; text-align: left; }
+  .fin-tab tr.fin-cab-cel { display: flex; justify-content: space-between; gap: 12px; padding: 6px 12px; border-top: 1px solid var(--fr-borda); border-bottom: 1px solid var(--fr-borda); }
+  .fin-tab tr.fin-cab-cel th { font-size: 11px; color: var(--fr-muted); }
+  .fin-tab tr.fin-cab-cel th.fin-col-nome { flex: 1 1 0; }
+  .fin-tab tr.fin-cab-cel th.num { min-width: 52px; text-align: right; }
+  .fin-tab-livro .fin-cab-cols { display: none; }
+  .fin-multi tr.fin-cab-cel, .fin-multi thead th.num { display: none; }
+
+  /* ------------------------------------------------ árvore (DRE, balanço, balancete): uma linha por conta */
+  .fin-tab:not(.fin-tab-livro) tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) max-content max-content; align-items: center; padding: 0 12px;
+    background: var(--fr-folha); border-bottom: 1px solid var(--fr-linha); }
+  .fin-tab:not(.fin-tab-livro) tbody td { display: block; min-width: 0; padding: 0; border: 0; background: transparent; }
+  /* nome: seta (alvo de toque de 28 px) + código e nome, no máximo 2 linhas; recuo de 12 px por nível */
+  .fin-tab:not(.fin-tab-livro) tbody td.fin-nome { display: flex; align-items: stretch; min-height: 40px; padding-left: calc(var(--n, 0) * 12px); }
+  .fin-tab:not(.fin-tab-livro) .fin-caret { flex: none; display: flex; align-items: center; justify-content: center; width: 28px; margin: 0; font-size: 11px; }
+  .fin-tab:not(.fin-tab-livro) .fin-rot { flex: 1 1 0; min-width: 0; align-self: center; padding: 6px 8px 6px 0; line-height: 1.35; overflow-wrap: anywhere;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .fin-tab:not(.fin-tab-livro) .fin-cod { margin-right: 4px; }
+  /* números: Saldo à direita, 13 px */
+  .fin-tab:not(.fin-tab-livro) tbody td.num { width: auto; padding-left: 6px; font-size: 13px; text-align: right; white-space: nowrap; }
+  .fin-tab:not(.fin-tab-livro) tbody td.num.fin-vazio { display: none; }
+  .fin-tab:not(.fin-tab-livro) tbody td.fin-av, .fin-tab:not(.fin-tab-livro) tbody td.fin-var { min-width: 52px; font-size: 11px; color: var(--fr-muted); }
+  .fin-tab tbody tr.fin-bloco td, .fin-tab tbody tr.fin-bloco td.fin-nome { font-weight: 600; }
+  .fin-tab:not(.fin-tab-livro) tbody tr[data-abre]:hover td { background: transparent; }
+  .fin-tab:not(.fin-tab-livro) tbody tr:not(.fin-subtotal):not(.fin-final):not(.fin-diferenca):active { background: var(--fr-hover); }
+
+  /* subtotal, total e resultado: faixa cinza de largura total (o resultado final é mais escuro) */
+  .fin-tab:not(.fin-tab-livro) tbody tr.fin-subtotal, .fin-tab:not(.fin-tab-livro) tbody tr.fin-final, .fin-tab:not(.fin-tab-livro) tbody tr.fin-diferenca,
+  .fin-tab-livro tbody tr.fin-subtotal {
+    background: var(--fr-faixa); border-top: 6px solid var(--fr-folha); border-bottom: 0; background-clip: padding-box; min-height: 40px; }
+  .fin-tab:not(.fin-tab-livro) tbody tr.fin-final, .fin-tab tbody tr[data-id="s:resultado"] { background: var(--fr-final); border-top: 6px solid var(--fr-folha); border-bottom: 0; background-clip: padding-box; }
+  .fin-tab tbody tr.fin-subtotal td, .fin-tab tbody tr.fin-final td, .fin-tab tbody tr.fin-diferenca td, .fin-tab tbody tr[data-id="s:resultado"] td { font-weight: 700; border: 0; background-color: transparent; }
+  .fin-tab tbody tr.fin-diferenca td { color: var(--fr-vermelho); }
+  .fin-tab:not(.fin-tab-livro) tbody tr.fin-subtotal .fin-caret, .fin-tab:not(.fin-tab-livro) tbody tr.fin-final .fin-caret,
+  .fin-tab:not(.fin-tab-livro) tbody tr.fin-diferenca .fin-caret { display: none; }
+  .fin-tab:not(.fin-tab-livro) tbody tr.fin-subtotal td.fin-nome, .fin-tab:not(.fin-tab-livro) tbody tr.fin-final td.fin-nome,
+  .fin-tab:not(.fin-tab-livro) tbody tr.fin-diferenca td.fin-nome { padding-left: 0; }
+
+  /* ------------------------------------------------ balancete e DRE com comparação: Saldo na linha; o resto só ao tocar */
+  .fin-tab-balancete tbody td.num:not(:nth-child(5)):not(.fin-vazio), .fin-multi tbody td.num:not(:nth-child(2)) { display: none; }
+  .fin-tab-balancete tbody td.num:nth-child(5) { grid-column: 2; grid-row: 1; }
+  .fin-multi tbody td.num:nth-child(2) { grid-column: 2; grid-row: 1; }
+  .fin-tab-balancete tbody tr.fin-final td.num:not(.fin-vazio) { grid-column: 1 / -1; }
+  .fin-tab-balancete tbody tr.fin-final td.num.fin-vazio:nth-child(5) { display: none; }
+  .fin-tab-balancete tbody tr.fin-det td.num:not(.fin-vazio):not(:nth-child(5)), .fin-multi tbody tr.fin-det td.num:not(:nth-child(2)):not(.fin-vazio),
+  .fin-tab-balancete tbody tr.fin-final td.num:not(.fin-vazio):not(:nth-child(5)) {
+    display: grid; grid-template-columns: 1fr 108px; justify-items: end; column-gap: 10px; grid-column: 1 / -1; grid-row: auto; margin: 0 -12px; padding: 4px 12px; font-size: 13px; background: var(--fr-det); }
+  .fin-tab-balancete tbody tr.fin-final td.num:not(.fin-vazio):not(:nth-child(5)) { background: transparent; }
+  .fin-multi tbody tr.fin-subtotal.fin-det td.num:not(.fin-vazio):not(:nth-child(2)), .fin-multi tbody tr.fin-final.fin-det td.num:not(.fin-vazio):not(:nth-child(2)) { background: transparent; }
+  .fin-tab-balancete tbody tr.fin-det td.num:not(.fin-vazio):not(:nth-child(5)) ~ td.num:nth-child(5) { grid-row: 1; }
+  .fin-tab-balancete tbody tr.fin-det > td.num:nth-child(2), .fin-multi tbody tr.fin-det > td.num:nth-child(3) { padding-top: 8px; }
+  .fin-tab-balancete tbody tr.fin-det > td.num:nth-child(4), .fin-multi tbody tr.fin-det > td.num:last-child { padding-bottom: 8px; }
+  .fin-tab-balancete tbody td.num[data-rot]:not(:nth-child(5))::before, .fin-multi tbody td.num[data-rot]:not(:nth-child(2))::before { content: attr(data-rot); font-size: 12px; font-weight: 400; color: var(--fr-muted); }
+  /* o valor da linha só leva ao diário depois de aberta; fechada, tocar no valor abre o detalhe */
+  .fin-tab-balancete tbody tr:not(.fin-det):not(.fin-final) a.fin-valor, .fin-multi tbody tr:not(.fin-det) a.fin-valor { pointer-events: none; }
+  .fin-tab-balancete tbody tr.fin-det a.fin-valor, .fin-multi tbody tr.fin-det a.fin-valor { text-decoration: underline; text-decoration-color: #B5B5BA; text-underline-offset: 3px; }
+
+  /* ------------------------------------------------ razão e caixa: dois blocos de linha por lançamento (igual ao anterior, só harmonizado) */
   .fin-tab-livro { min-width: 0; table-layout: auto; display: block; }
   .fin-tab-livro thead, .fin-tab-livro tbody { display: block; }
-  .fin-tab-livro .fin-cab-cols { display: none; }
-  .fin-tab-livro .fin-cab-empresa th { flex: 0 0 auto; padding: 0 !important; }
-  .fin-tab-livro .fin-cab-empresa th.fin-col-nome { flex: 0 0 100%; }
-  .fin-tab-livro tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; border-bottom: 1px solid var(--fr-linha); background: var(--fr-folha); }
+  .fin-tab-livro .fin-cab-empresa th { flex: none; }
+  .fin-tab-livro .fin-cab-empresa th.fin-col-nome { flex: 1 1 0; }
+  .fin-tab-livro tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; padding: 9px 12px; background: var(--fr-folha); border-bottom: 1px solid var(--fr-linha); }
   .fin-tab-livro tbody td { display: block; min-width: 0; padding: 0; border: 0; background: transparent; }
-  .fin-tab-livro .fin-livro-conta, .fin-tab-livro .fin-anterior, .fin-tab-livro .fin-subtotal { padding: 9px 0; }
-  .fin-tab-livro .fin-livro-conta td.fin-nome, .fin-tab-livro .fin-anterior td.fin-nome, .fin-tab-livro .fin-subtotal td.fin-nome { padding-left: calc(4px + var(--n, 0) * 8px); }
+  .fin-tab-livro tbody td.fin-nome { padding-left: 0; }
   .fin-tab-livro .fin-livro-conta td.fin-nome { overflow-wrap: anywhere; }
+  .fin-tab-livro .fin-caret { width: 16px; margin-right: 2px; }
+  .fin-tab-livro .fin-grupo-txt { display: block; margin-left: 18px; font-size: 12px; }
+  .fin-tab-livro tbody td.num { padding-left: 8px; }
   .fin-tab-livro tr.fin-livro-conta[data-aberto] .fin-resumo { color: transparent; }
-  .fin-tab-livro .fin-grupo-txt { display: block; margin-left: 18px; }
-  .fin-tab-livro .fin-anterior td.num, .fin-tab-livro .fin-subtotal td.num, .fin-tab-livro .fin-livro-conta td.num { padding-left: 8px; padding-right: 4px; }
-  .fin-tab-livro tr.fin-subtotal { background: var(--fr-faixa); border-top: 6px solid var(--fr-folha); border-bottom: 0; background-clip: padding-box; }
-  .fin-tab-livro tr.fin-lancamento { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "data doc saldo" "hist hist mov"; column-gap: 10px; row-gap: 2px; padding: 8px 4px; }
-  .fin-tab-livro tr.fin-lancamento td.fin-nome { grid-area: data; padding: 0; font-size: 13px; }
+  .fin-tab-livro tr.fin-lancamento { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "data doc saldo" "hist hist mov"; column-gap: 10px; row-gap: 2px; padding: 8px 12px; }
+  .fin-tab-livro tr.fin-lancamento td.fin-nome { grid-area: data; font-size: 13px; }
   .fin-tab-livro tr.fin-lancamento .fin-caret { display: none; }
   .fin-tab-livro tr.fin-lancamento td.fin-doc { grid-area: doc; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .fin-tab-livro tr.fin-lancamento td.fin-sld { grid-area: saldo; font-size: 13px; font-weight: 700; }
+  .fin-tab-livro tr.fin-lancamento td.fin-sld { grid-area: saldo; font-size: 13px; font-weight: 700; padding-left: 0; }
   .fin-tab-livro tr.fin-lancamento td.fin-hist { grid-area: hist; font-size: 12px; color: var(--fr-muted); overflow-wrap: anywhere; }
-  .fin-tab-livro tr.fin-lancamento td.fin-deb, .fin-tab-livro tr.fin-lancamento td.fin-cred { grid-area: mov; font-size: 12px; }
+  .fin-tab-livro tr.fin-lancamento td.fin-deb, .fin-tab-livro tr.fin-lancamento td.fin-cred { grid-area: mov; font-size: 12px; padding-left: 0; }
   .fin-tab-livro tr.fin-lancamento td.fin-zero { display: none; }
   .fin-tab-livro tr.fin-lancamento td.fin-cred::before { content: "("; }
   .fin-tab-livro tr.fin-lancamento td.fin-cred::after { content: ")"; }
-
-  /* balancete: nome da conta numa linha inteira e, abaixo, a grade de 4 valores com rótulo */
-  .fin-tab-balancete tbody tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--fr-linha); background: var(--fr-folha); padding: 6px 0 4px; }
-  .fin-tab-balancete tbody td { display: block; min-width: 0; padding: 0; border: 0; background: transparent; }
-  .fin-tab-balancete tbody td.fin-nome { grid-column: 1 / -1; padding-top: 2px; padding-bottom: 4px; padding-left: calc(4px + var(--n, 0) * 8px); overflow-wrap: anywhere; }
-  .fin-tab.fin-tab-balancete tbody td.num { width: auto; padding: 0 4px; font-size: 12px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .fin-tab-balancete tbody td.num::before { content: attr(data-rot); display: block; text-align: right; margin-bottom: 1px; font-size: 11px; font-weight: 400; color: var(--fr-muted); }
-  .fin-tab-balancete tr.fin-subtotal, .fin-tab-balancete tr.fin-final, .fin-tab-balancete tr.fin-diferenca { background: var(--fr-faixa); border-top: 6px solid var(--fr-folha); border-bottom: 0; background-clip: padding-box; padding: 8px 0; }
-  .fin-tab-balancete tr.fin-final { background-color: var(--fr-final); }
-  .fin-tab-balancete tr[data-abre]:hover td { background: transparent; }
-  .fin-tab-balancete thead th.num:not(:nth-child(3)) { display: none; }
-  .fin-tab-balancete thead tr:first-child { padding-bottom: 4px; }
-  .fin-tab-balancete tr.fin-cab-datas { display: flex; padding-top: 0; }
-  .fin-tab-balancete .fin-datas-nota { flex: 0 0 100%; font-size: 11px; font-weight: 400; color: var(--fr-muted); white-space: normal; text-align: left; }
-  .fin-tab-balancete tr.fin-subtotal td, .fin-tab-balancete tr.fin-final td, .fin-tab-balancete tr.fin-diferenca td,
-  .fin-tab-livro tr.fin-subtotal td { border-top: 0; background-color: transparent; }
 }
 
 /* ---------------------------------------------------------------- tema escuro (tokens do tema; claro usa os valores do desenho) */
@@ -207,6 +312,7 @@ tr[data-aberto].fin-livro-conta .fin-resumo { color: transparent; }
     --fr-borda: var(--hairline, #3A3A3C); --fr-borda-botao: var(--mooduo-border-strong); --fr-linha: var(--hairline, #3A3A3C);
     --fr-faixa: var(--surface-sunken, #2C2C2E); --fr-final: color-mix(in srgb, var(--mooduo-text) 18%, var(--mooduo-surface));
     --fr-nota: color-mix(in srgb, var(--mooduo-primary) 14%, var(--mooduo-surface)); --fr-nota-borda: var(--hairline, #3A3A3C); --fr-hover: var(--surface-sunken, #2C2C2E);
+    --fr-det: color-mix(in srgb, var(--mooduo-primary) 12%, var(--mooduo-surface));
   }
 }
 :root[data-theme="dark"] {
@@ -214,6 +320,7 @@ tr[data-aberto].fin-livro-conta .fin-resumo { color: transparent; }
   --fr-borda: var(--hairline, #3A3A3C); --fr-borda-botao: var(--mooduo-border-strong); --fr-linha: var(--hairline, #3A3A3C);
   --fr-faixa: var(--surface-sunken, #2C2C2E); --fr-final: color-mix(in srgb, var(--mooduo-text) 18%, var(--mooduo-surface));
   --fr-nota: color-mix(in srgb, var(--mooduo-primary) 14%, var(--mooduo-surface)); --fr-nota-borda: var(--hairline, #3A3A3C); --fr-hover: var(--surface-sunken, #2C2C2E);
+  --fr-det: color-mix(in srgb, var(--mooduo-primary) 12%, var(--mooduo-surface));
 }
 :root[data-theme="dark"] .fin-tab tr.fin-conta td, :root[data-theme="dark"] .fin-tab tr.fin-anterior td, :root[data-theme="dark"] .fin-tab tr.fin-lancamento td { color: var(--fr-texto); }
 

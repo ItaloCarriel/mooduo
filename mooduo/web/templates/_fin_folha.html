@@ -11,7 +11,7 @@
 {% set query_extra = ('&rascunho=1' if f.rascunho else '') ~ ('&diario=' ~ f.diarios[0] if f.diarios else '') %}
 <div class="fin-folha">
   <div class="fin-folha-rolagem">
-    <table class="fin-tab fin-tab-{{ doc.chave }}" data-fin-folha>
+    <table class="fin-tab fin-tab-{{ doc.chave }}{% if doc.chave == 'dre' and cols|length > 1 %} fin-multi{% endif %}" data-fin-folha>
       <thead>
         <tr>
           <th class="fin-col-nome"><span class="fin-empresa">{{ empresa }}</span></th>
@@ -24,6 +24,10 @@
         {# Só o balancete, só no celular: de quando é o Anterior e o Saldo (as mesmas datas das caixas do cabeçalho). #}
         {% if doc.chave == 'balancete' and doc.janelas %}
         <tr class="fin-cab-datas"><th class="fin-datas-nota" colspan="{{ cols|length + 1 }}">Anterior até {{ doc.janelas[0][1].strftime('%d/%m/%Y') }} · Saldo até {{ doc.janelas[-1][1].strftime('%d/%m/%Y') }}</th></tr>
+        {% endif %}
+        {# Só no celular: título das colunas da folha (Saldo, e % da receita na DRE). Escondido no desktop e na DRE com comparação. #}
+        {% if doc.chave != 'dre' or cols|length == 1 %}
+        <tr class="fin-cab-cel"><th class="fin-col-nome">{{ 'Conta · toque para detalhar' if doc.chave == 'balancete' else 'Conta' }}</th><th class="num">Saldo</th>{% if doc.av and cols|length == 1 %}<th class="num fin-av">% rec.</th>{% endif %}</tr>
         {% endif %}
       </thead>
       <tbody>
@@ -39,13 +43,13 @@
         {% set pai = raiz.pula.get(ln.pai, ln.pai) if ln.pai else None %}
         <tr class="fin-{{ ln.tipo }}" data-id="{{ ln.id }}" {% if pai %}data-pai="{{ pai }}"{% endif %} {% if ln.tem_filhos %}data-abre{% endif %} {% if ln.oculto %}hidden{% endif %}>
           <td class="fin-nome" style="--n: {{ nivel }}">
-            {%- if ln.tem_filhos %}<span class="fin-caret" aria-hidden="true"></span>{% else %}<span class="fin-caret fin-caret-vazio"></span>{% endif %}
+            {%- if ln.tem_filhos %}<span class="fin-caret" aria-hidden="true"></span>{% else %}<span class="fin-caret fin-caret-vazio"></span>{% endif %}<span class="fin-rot">
             {%- if ln.codigo %}<span class="fin-cod">{{ ln.codigo }}</span> {% endif %}
-            {%- if ln.conta_id and doc.chave == 'dre' %}<a class="o-rel-link" href="/financeiro/relatorios/razao?conta={{ ln.conta_id }}&de={{ doc.de.isoformat() }}&ate={{ doc.periodos[-1].ate.isoformat() if doc.mensal else doc.ate.isoformat() }}{{ query_extra }}" title="Ver o razão desta conta">{{ ln.nome }}</a>{% else %}{{ ln.nome }}{% endif %}
+            {%- if ln.conta_id and doc.chave == 'dre' %}<a class="o-rel-link" href="/financeiro/relatorios/razao?conta={{ ln.conta_id }}&de={{ doc.de.isoformat() }}&ate={{ doc.periodos[-1].ate.isoformat() if doc.mensal else doc.ate.isoformat() }}{{ query_extra }}" title="Ver o razão desta conta">{{ ln.nome }}</a>{% else %}{{ ln.nome }}{% endif %}</span>
           </td>
-          {% for v in ln.valores %}<td class="num {% if v is not none and v < 0 and ln.tipo in ('subtotal', 'final', 'diferenca') %}fin-neg{% endif %}" data-rot="{{ cols[loop.index0] }}">{{ filtros.celula(doc, f, ln, v, loop.index0) }}</td>{% endfor %}
-          {% if doc.av %}{% for a in ln.avs %}<td class="num fin-av">{{ a|pct_cont }}</td>{% endfor %}{% endif %}
-          {% if doc.variacao %}<td class="num fin-var">{{ ln.var|num_cont }}</td><td class="num fin-var">{{ ln.var_pct|pct_cont }}</td>{% endif %}
+          {% for v in ln.valores %}<td class="num {% if v is none %}fin-vazio{% elif v < 0 and ln.tipo in ('subtotal', 'final', 'diferenca') %}fin-neg{% endif %}" data-rot="{{ cols[loop.index0] }}">{{ filtros.celula(doc, f, ln, v, loop.index0) }}</td>{% endfor %}
+          {% if doc.av %}{% for a in ln.avs %}<td class="num fin-av" data-rot="{{ '% rec. líquida' if cols|length == 1 else '% ' ~ cols[loop.index0] }}">{{ a|pct_cont }}</td>{% endfor %}{% endif %}
+          {% if doc.variacao %}<td class="num fin-var" data-rot="Variação">{{ ln.var|num_cont }}</td><td class="num fin-var" data-rot="Variação %">{{ ln.var_pct|pct_cont }}</td>{% endif %}
         </tr>
         {% endif %}
         {% endfor %}

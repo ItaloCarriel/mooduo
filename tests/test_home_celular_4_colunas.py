@@ -27,7 +27,10 @@ def test_home_no_celular_tem_quatro_colunas_fixas():
 
 def test_grade_e_icone_fora_do_celular_nao_mudaram():
     fora = BLOCO.sub("", CSS)
-    assert ".o-apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 28px 12px; justify-items: center; }" in fora
+    assert (
+        ".o-apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 28px 12px; justify-items: center; }"
+        in fora
+    )
     assert "width: 116px; padding: 10px 4px 8px;" in fora
     assert ".o-app .o-app-icon { width: 72px; height: 72px;" in fora
     assert "body.o-home .o-apps" not in fora

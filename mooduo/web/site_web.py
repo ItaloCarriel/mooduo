@@ -26,7 +26,6 @@ from ..addons.mooduo_website.servico import (
     reaplicar_modelo, resolver_publico, reverter, salvar_estrutura, salvar_layout, site_da_empresa, versoes,
     verificar_dominio,
 )
-from ..orm import Filter
 
 router = APIRouter()
 _DOMINIOS = {"em": 0.0, "chaves": frozenset()}
@@ -479,18 +478,6 @@ def get_midia(request: Request, mid: uuid.UUID):
         except SiteErro:
             return HTMLResponse("Imagem não encontrada.", status_code=404)
     return Response(corpo, media_type=mime)
-
-
-@router.get("/site/envios", response_class=HTMLResponse)
-def envios(request: Request):
-    env_of, load_context, render, _toast = _web()
-    ctx = load_context(request)
-    with env_of(ctx) as env:
-        site = site_da_empresa(env)
-        linhas = list(env["site.envio"].search(Filter.eq("site_id", site.id), order="criado_em desc", limit=100)) if site else []
-        ids = list({e.parceiro_id for e in linhas if e.parceiro_id})
-        clientes = {p.id: p.nome for p in env["core.parceiro"].browse(ids)} if ids else {}
-    return render(request, "site_envios.html", ctx, envios=linhas, clientes=clientes)
 
 
 @router.get("/s/{chave}/midia/{mid}")

@@ -874,6 +874,13 @@ Produto._add_field("estoque_atual", fields.Numeric("Quantidade disponível", dig
                                                 compute=_disponivel_do_produto))
 
 
+# Comprado e vendido: só para mostrar no cadastro do produto. Sem coluna e sem cálculo na leitura (senão cada busca de
+# produto faria duas somas por linha): a tela do produto os preenche (``web/records.py::estoque_do_produto``) com
+# ``mooduo_estoque.servico.comprado`` e ``vendido``.
+Produto._add_field("qtd_comprada", fields.Numeric("Comprado", digits=(14, 3), readonly=True, store=False))
+Produto._add_field("qtd_vendida", fields.Numeric("Vendido", digits=(14, 3), readonly=True, store=False))
+
+
 def _tipo_padrao(env):
     if "catalogo.tipo_produto" not in env:
         return None

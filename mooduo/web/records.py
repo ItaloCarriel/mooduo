@@ -965,6 +965,10 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
         else:
             offset = max(0, min(offset, max(total - 1, 0)))
             recs = M.search(dom, limit=PAGE_SIZE, offset=offset)
+        if model == "core.produto" and recs and "estoque.movimento" in env:
+            saldos = _saldos(env, [r.id for r in recs])           # "Disponível" da lista e do kanban: o saldo real
+            for r in recs._records:
+                r["estoque_atual"] = saldos.get(str(r.get("id")), Decimal("0"))
         list_root, _lp, _le = _visao(env, model, "list")
         from . import devtools
 
@@ -1085,6 +1089,19 @@ def _pessoa_tela(request: Request, model: str, rec=None):
     return xml_id, tipo, action
 
 
+def estoque_do_produto(env, produto_id) -> dict:
+    """Disponível, comprado e vendido do produto, do livro de estoque (``estoque.movimento``) da empresa ativa.
+
+    O ``estoque_atual`` da coluna é um número importado e fica desatualizado; o que a tela mostra é o saldo real.
+    Sem o livro de estoque (módulo de entrada não instalado), devolve vazio e a tela mantém o que tinha."""
+    if "estoque.movimento" not in env:
+        return {}
+    from ..addons.mooduo_estoque import servico as E
+
+    return {"estoque_atual": E.saldo(env, produto_id), "qtd_comprada": E.comprado(env, produto_id),
+            "qtd_vendida": E.vendido(env, produto_id)}
+
+
 def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None, defaults=None,
               xml_id=None, form_action=None, app_qs: str = "") -> dict:
     cfg = cfg_do_ramo(env, config_for(model), model)
@@ -1096,6 +1113,8 @@ def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None
     row = dict(rec._records[0]) if rec else dict(defaults or {})
     if cfg.get("row_extra"):
         row = {**cfg["row_extra"](env, rec), **row}
+    if model == "core.produto" and rec:
+        row.update(estoque_do_produto(env, rec.id))             # disponível, comprado e vendido de verdade
     R = FormHelper(env, cls, root, row=row, submitted=submitted, names=names, active_company=ctx["active_company"],
                    tab=tab or _tab_for_error(error, root, cls), error=error)
     # pré-carrega opções e rótulos (a transação fecha antes de desenhar)

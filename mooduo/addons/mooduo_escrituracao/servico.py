@@ -9,6 +9,7 @@ from mooduo.orm import Filter
 
 from .coleta import coletar
 from .leiautes.efd_contribuicoes import v006
+from .leiautes.efd_contribuicoes.apuracao import ApuracaoErro, excecoes_cfop_da_empresa
 from .leiautes.efd_icms_ipi import v020
 from .leiautes.registro import codificar
 from .validacao import conferir
@@ -46,9 +47,10 @@ def gerar(env, *, tipo: str, ini: date, fim: date, finalidade: str = "original")
     pacote = _PACOTE[tipo]
     cont = env["escrituracao.contabilista"].search(Filter.TRUE, limit=1)
     docs, avisos = coletar(env, ini, fim)
+    excecoes = excecoes_cfop_da_empresa(env, empresa) if tipo == "contribuicoes" else {}
     erros, mais = conferir(
         env, tipo=tipo, ini=ini, fim=fim, finalidade=finalidade, docs=docs, empresa=empresa,
-        contabilista=cont or None)
+        contabilista=cont or None, excecoes_cfop=excecoes)
     avisos = avisos + mais
     anterior = None
     if finalidade == "retificadora":
@@ -63,14 +65,30 @@ def gerar(env, *, tipo: str, ini: date, fim: date, finalidade: str = "original")
         "relatorio": {"erros": erros, "avisos": avisos}, "resumo": resumo_do_relatorio(erros, avisos),
         "usuario_id": env.user_id,
     }
+    if not erros and tipo == "contribuicoes":
+        try:
+            ap = v006.apurar([d for d in docs if d.situacao == "autorizada" and not d.so_reforma],
+                             empresa.regime_tributario or "", excecoes=excecoes)
+            avisos = avisos + ap.avisos
+        except ApuracaoErro as exc:
+            erros.append(str(exc))
+        valores["relatorio"] = {"erros": erros, "avisos": avisos}
+        valores["resumo"] = resumo_do_relatorio(erros, avisos)
     if erros:
         return env["escrituracao.geracao"].create({**valores, "status": "invalido"})
     if tipo == "icms_ipi":
         linhas = pacote.montar(empresa, cont, docs, finalidade=finalidade, ini=ini, fim=fim,
                                incluir_ibs=bool(empresa.escrituracao_incluir_ibs))
     else:
-        linhas = pacote.montar(empresa, cont, docs, finalidade=finalidade, ini=ini, fim=fim,
-                               regime=empresa.regime_tributario or "", incluir_ibs=bool(empresa.escrituracao_incluir_ibs))
+        try:
+            linhas = pacote.montar(empresa, cont, docs, finalidade=finalidade, ini=ini, fim=fim,
+                                   regime=empresa.regime_tributario or "",
+                                   incluir_ibs=bool(empresa.escrituracao_incluir_ibs), excecoes_cfop=excecoes)
+        except ApuracaoErro as exc:          # invariante do bloco M quebrada: grava como erro, sem TXT
+            erros.append(str(exc))
+            valores["relatorio"] = {"erros": erros, "avisos": avisos}
+            valores["resumo"] = resumo_do_relatorio(erros, avisos)
+            return env["escrituracao.geracao"].create({**valores, "status": "invalido"})
     bruto = codificar([ln.texto for ln in linhas])
     geracao = env["escrituracao.geracao"].create({
         **valores, "status": "gerado", "txt": bruto.decode("latin-1"), "sha256": hashlib.sha256(bruto).hexdigest(),

@@ -11,6 +11,7 @@
         <field name="escrituracao_ind_apro_cred"/>
         <field name="escrituracao_incluir_ibs"/>
         <field name="escrituracao_dia_fechamento"/>
+        <field name="papel_monofasico"/>
       </group>
     </xpath>
   </view>

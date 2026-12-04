@@ -101,22 +101,38 @@
     </data>
   </view>
 
-  <!-- Equipamento do cliente: a mesma tela de ativo do Serviços, com os nomes da refrigeração. Só campos que existem
-       também quando o pet shop está instalado (ele troca a folha da ficha), senão a extensão inteira fica de fora. -->
+  <!-- Equipamento do cliente: a folha do ativo do Serviços (a de 03/12), com os nomes da refrigeração. Troca a folha
+       inteira, com ou sem o pet shop (ele também troca a folha, para a ficha do pet): a ficha da refrigeração não leva
+       foto, abas, linha do tempo nem tutor do pet. O dado do pet continua gravado. -->
   <view id="mooduo_refrigeracao.ativo_form_ramo" model="svc.ativo" type="form" priority="56" inherit="mooduo_service.ativo_form"
         name="Refrigeração: equipamento do cliente">
     <data ramo="refrigeracao">
       <xpath expr="/form" position="attributes">
         <attribute name="string">Equipamento do cliente</attribute>
       </xpath>
-      <xpath expr="//field[@name='nome']" position="attributes">
-        <attribute name="placeholder">ex.: Geladeira Brastemp da cozinha</attribute>
-      </xpath>
-      <xpath expr="//field[@name='tipo_id']" position="attributes">
-        <attribute name="string">Tipo de cadastro</attribute>
-      </xpath>
-      <xpath expr="//field[@name='identificador']" position="attributes">
-        <attribute name="string">Número de série</attribute>
+      <xpath expr="//sheet" position="replace">
+        <sheet>
+          <group name="av">
+            <group name="av_a" string="Identificação">
+              <field name="nome" placeholder="ex.: Geladeira Brastemp da cozinha"/>
+              <field name="cliente_id" string="Cliente"/>
+              <field name="tipo_id" string="Tipo de cadastro"/>
+              <field name="identificador" string="Número de série" class="mono"/>
+              <field name="ativo"/>
+            </group>
+            <group name="av_b" string="Dados">
+              <field name="marca"/>
+              <field name="modelo"/>
+              <field name="ano"/>
+            </group>
+          </group>
+          <group name="av_attr" string="Dados do equipamento (tipo, capacidade, gás, tensão)" class="o-span">
+            <field name="atributos" widget="svc_atributos" nolabel="1"/>
+          </group>
+          <group name="av_obs" class="o-span">
+            <field name="observacao"/>
+          </group>
+        </sheet>
       </xpath>
     </data>
   </view>

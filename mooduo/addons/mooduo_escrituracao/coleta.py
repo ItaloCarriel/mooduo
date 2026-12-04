@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta
+from decimal import Decimal
 
 from mooduo.orm import Filter
 
@@ -42,10 +43,56 @@ def _no_mes(docs: list[Documento], ini: date, fim: date) -> list[Documento]:
     return [d for d in docs if d is not None and ini <= d.data <= fim]
 
 
+def _cst2(valor) -> str:
+    v = str(valor or "").strip()
+    return v.zfill(2) if v else ""
+
+
+def _preencher_saida(env, doc: Documento, cache: dict) -> None:
+    """Natureza da receita da saída própria: do cadastro do produto (cProd = SKU). Sem produto, fica vazia e a
+    validação bloqueia o CST que exige (nunca chuta pela NCM)."""
+    if "core.produto" not in env:
+        return
+    for it in doc.itens:
+        if not it.cod or it.nat_rec:
+            continue
+        if it.cod not in cache:
+            prod = env["core.produto"].search(Filter.eq("sku", it.cod), limit=1)
+            cache[it.cod] = (getattr(prod, "natureza_receita", None) or "") if prod else ""
+        it.nat_rec = cache[it.cod]
+
+
+def _preencher_entrada(env, doc: Documento, nota) -> None:
+    """CST de entrada e crédito do adquirente, pela linha da Entrada (o mesmo valor que a fatura grava em
+    fin.movimento_linha.pis_credito/cofins_credito, com o ICMS fora da base) e pelo cadastro (grupo de tributação
+    do item ou produto). O CST e o PIS do XML do fornecedor não entram."""
+    if "entrada.item" not in env:
+        return
+    por_n = {int(i.n or 0): i for i in env["entrada.item"].search(Filter.eq("nota_id", nota.id), limit=5000)}
+    for it in doc.itens:
+        linha = por_n.get(it.num)
+        if linha is None:
+            continue
+        cfop = "".join(ch for ch in str(linha.cfop_entrada or "") if ch.isdigit())
+        if len(cfop) == 4:
+            it.cfop = cfop                    # CFOP de entrada do adquirente, não o de saída do fornecedor
+        it.credito_pis = Decimal(str(linha.pis_credito or 0))
+        it.credito_cofins = Decimal(str(linha.cofins_credito or 0))
+        fonte = None
+        if linha.grupo_tributacao_id and "fiscal.grupo_tributacao" in env:
+            fonte = env["fiscal.grupo_tributacao"].browse([linha.grupo_tributacao_id])
+        if (not fonte or not getattr(fonte, "pis_cst_entrada", None)) and linha.produto_id and "core.produto" in env:
+            fonte = env["core.produto"].browse([linha.produto_id])
+        if fonte:
+            it.cst_pis_entrada = _cst2(getattr(fonte, "pis_cst_entrada", None))
+            it.cst_cofins_entrada = _cst2(getattr(fonte, "cofins_cst_entrada", None)) or it.cst_pis_entrada
+
+
 def coletar(env, ini: date, fim: date) -> tuple[list[Documento], list[str]]:
     preencher_datas(env)
     avisos: list[str] = []
     por_chave: dict[str, Documento] = {}
+    produtos: dict[str, str] = {}
     borda_ini = datetime.combine(ini - _DIA, time.min)
     borda_fim = datetime.combine(fim + _DIA, time.max)
 
@@ -70,6 +117,8 @@ def coletar(env, ini: date, fim: date) -> tuple[list[Documento], list[str]]:
             doc.chave = rec.chave
         if rec.situacao == "cancelada" and rec.documento == "nfce":
             avisos.append(f"NFC-e cancelada {doc.chave}.")
+        if doc.ind_oper == "1" and doc.situacao == "autorizada":
+            _preencher_saida(env, doc, produtos)
         por_chave[doc.chave] = doc
 
     if "entrada.nota" in env:
@@ -84,6 +133,7 @@ def coletar(env, ini: date, fim: date) -> tuple[list[Documento], list[str]]:
                 avisos.append(f"Entrada {nota.chave}: XML não pôde ser lido.")
                 continue
             doc.chave = doc.chave or nota.chave
+            _preencher_entrada(env, doc, nota)
             por_chave[doc.chave] = doc
 
     if "dfe.documento" in env:

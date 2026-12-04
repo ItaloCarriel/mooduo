@@ -62,6 +62,15 @@ def _agir(request: Request, fn, ok: str, volta: str):
     return RedirectResponse(volta, status_code=303)
 
 
+class _RelMeta:
+    """O que o campo de busca (many2one) pede à tela: se cria na hora e o endereço do cadastro."""
+
+    def rel_meta(self, model: str) -> dict:
+        from .records import meta_relacao
+
+        return meta_relacao(model)
+
+
 def _site_pagina(env, pid):
     pagina = env["site.pagina"].browse([pid])
     if not pagina or not pagina.ativo:
@@ -199,7 +208,7 @@ def inicio(request: Request):
         tema = site.tema if site and isinstance(site.tema, dict) else {}
         cores = cores_da_empresa(env) or {}
         css = tema_css(env, tema)
-    return render(request, "site_inicio.html", ctx, site=site, paginas=paginas, pais=pais, tema=tema,
+    return render(request, "site_inicio.html", ctx, site=site, paginas=paginas, pais=pais, tema=tema, rel_r=_RelMeta(),
                   paletas=PALETAS_TELA, paleta_atual=css["paleta"], modelos=ROTULOS, galeria=catalogo(),
                   cores_empresa={"primaria": cores.get("primaria") or "", "secundaria": cores.get("secundaria") or ""},
                   fontes=list(FONTES), raios=[("0", "Reto"), ("8px", "Leve"), ("16px", "Redondo")])
@@ -350,7 +359,7 @@ def editor(request: Request, pid: uuid.UUID):
         from .app import toast
         toast(request, "error", str(exc))
         return RedirectResponse("/site", status_code=303)
-    return render(request, "site_editor.html", ctx, **dados)
+    return render(request, "site_editor.html", ctx, rel_r=_RelMeta(), **dados)
 
 
 @router.post("/site/paginas/{pid}")
@@ -363,10 +372,12 @@ async def post_editor(request: Request, pid: uuid.UUID):
         atualizar_pagina(
             env, pagina, nome=str(form.get("nome") or ""),
             slug=str(form.get("slug")) if "slug" in form else None,
-            parent_id=uuid.UUID(pai) if pai else (None if "parent_id" in form else None),
+            # "Dentro de" vazio = na raiz do site (o campo de busca manda o valor vazio)
+            parent_id=uuid.UUID(pai) if pai else ("" if "parent_id" in form else None),
             ordem=int(form.get("ordem") or pagina.ordem or 10) if "ordem" in form else None,
             titulo_seo=str(form.get("titulo_seo") or ""), descricao_seo=str(form.get("descricao_seo") or ""),
-            palavras_chave=str(form.get("palavras_chave") or ""), indexar=form.get("indexar") == "1")
+            palavras_chave=str(form.get("palavras_chave") or ""), indexar=form.get("indexar") == "1",
+            no_menu=(form.get("no_menu") == "1") if "no_menu_campo" in form else None)
 
     return _agir(request, fazer, "Página salva.", f"/site/paginas/{pid}")
 
@@ -542,3 +553,9 @@ def publico_raiz(request: Request, chave: str):
 @router.get("/s/{chave}/{caminho:path}", response_class=HTMLResponse)
 def publico_caminho(request: Request, chave: str, caminho: str):
     return _publico(request, chave, "/" + caminho)
+
+
+# Listas com a barra padrão (Páginas, Mensagens, Redirecionamentos): só leitura, em site_listas.py
+from .site_listas import router as _listas_router  # noqa: E402
+
+router.include_router(_listas_router)

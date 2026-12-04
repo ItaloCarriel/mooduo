@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Site: listas da retaguarda com a barra padrão (texto, filtros, agrupar, favoritos).
+     As listas são só leitura: criar, mudar endereço, menu e redirecionamento passam pelo serviço do site
+     (editor da página em /site/paginas/{id}). -->
+<mooduo>
+  <!-- ================================================================= Páginas -->
+  <view id="mooduo_website.pagina_list" model="site.pagina" type="list" priority="10">
+    <list string="Páginas do site">
+      <field name="nome" string="Título da página" widget="link"/>
+      <field name="caminho" string="URL da página"/>
+      <field name="indexar" string="Está indexado"/>
+      <field name="no_menu" string="Está no menu"/>
+      <field name="otimizado" string="Otimizado"/>
+      <field name="publicado" string="Está publicado"/>
+    </list>
+  </view>
+  <view id="mooduo_website.pagina_kanban" model="site.pagina" type="kanban" priority="10">
+    <kanban>
+      <templates>
+        <t t-name="card">
+          <field name="nome" class="o-k-title"/>
+          <field name="caminho" class="o-k-sub"/>
+          <footer>
+            <field name="publicado"/>
+          </footer>
+        </t>
+      </templates>
+    </kanban>
+  </view>
+  <view id="mooduo_website.pagina_search" model="site.pagina" type="search" priority="10">
+    <search string="Página ou endereço">
+      <field name="nome" string="Título"/>
+      <field name="caminho" string="URL"/>
+      <field name="titulo_seo"/>
+      <filter name="publicadas" string="Publicadas" domain='[["publicado_versao_id","preenchido",null]]'/>
+      <filter name="nao_publicadas" string="Não publicadas" domain='[["publicado_versao_id","vazio",null]]'/>
+      <separator/>
+      <filter name="indexadas" string="Indexadas" domain='[["indexar","=",true]]'/>
+      <filter name="nao_indexadas" string="Não indexadas" domain='[["indexar","=",false]]'/>
+      <separator/>
+      <filter name="no_menu" string="No menu" domain='[["no_menu","=",true]]'/>
+      <filter name="fora_do_menu" string="Fora do menu" domain='[["no_menu","=",false]]'/>
+      <separator/>
+      <filter name="otimizadas" string="Otimizadas" domain='[["titulo_seo","preenchido",null],["titulo_seo","!=",""],["descricao_seo","preenchido",null],["descricao_seo","!=",""]]'/>
+      <filter name="sem_seo" string="Sem SEO" domain='{"ou":[["titulo_seo","vazio",null],["titulo_seo","=",""],["descricao_seo","vazio",null],["descricao_seo","=",""]]}'/>
+      <separator/>
+      <filter name="arquivados" string="Arquivadas" domain='[["ativo","=",false]]'/>
+      <separator/>
+      <filter name="group_parent_id" string="Página pai" group_by="parent_id"/>
+    </search>
+  </view>
+</mooduo>

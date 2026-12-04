@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "_arch.html" as arch %}
 {% block title %}Site{% endblock %}
 {% block content %}
 {% macro galeria_modelos(acao, botao, atual) %}
@@ -44,6 +45,12 @@
     </div>
     {% endif %}
   </div>
+  {% if site %}
+  <nav class="o-cp-right o-form-buttons" aria-label="Telas do site">
+    <a class="o-btn o-btn-secondary" href="/site/conteudo/paginas">Páginas</a>
+    <a class="o-btn o-btn-secondary" href="/site/envios">Mensagens</a>
+  </nav>
+  {% endif %}
 </div>
 <div class="o-content o-form-view">
   <div class="o-form-renderer">
@@ -166,6 +173,7 @@
 
       <div class="o-group">
         <div class="o-group-title">Páginas</div>
+        <p class="o-muted" style="margin:0 0 8px">Para pesquisar, filtrar e salvar buscas favoritas, abra a <a href="/site/conteudo/paginas">lista de páginas</a>.</p>
         <table class="o-list">
           <thead><tr><th>Página</th><th>Endereço</th><th>Dentro de</th><th></th></tr></thead>
           <tbody>
@@ -188,7 +196,7 @@
         </table>
       </div>
 
-      <form method="post" action="/site/paginas" class="o-group">
+      <form method="post" action="/site/paginas" class="o-group" id="nova-pagina">
         <div class="o-group-title">Nova página</div>
         <div class="o-field">
           <label for="nome_pagina">Nome</label>
@@ -197,10 +205,8 @@
         <div class="o-field">
           <label for="parent_id">Dentro de</label>
           <div class="o-field-widget">
-            <select id="parent_id" name="parent_id">
-              <option value="">Página inicial</option>
-              {% for p in paginas %}<option value="{{ p.id }}">{{ p.nome }}</option>{% endfor %}
-            </select>
+            {# busca relacional (digitar filtra, Pesquisar mais); vazio = dentro da página inicial #}
+            {{ arch.rel_box(rel_r, 'many2one', 'site.pagina', 'site.pagina', 'parent_id', 'parent_id', [], false, '', 'parent_id', 'Página inicial', 'Dentro de') }}
           </div>
         </div>
         <div class="o-form-buttons">

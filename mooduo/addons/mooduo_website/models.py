@@ -71,6 +71,13 @@ class Pagina(_Empresa):
     rascunho_em = fields.Datetime("Rascunho salvo em")
     publicado_versao_id = fields.Many2one("site.versao", "Versão no ar")
     ativo = fields.Boolean("Ativa", default=True)
+    # "Está no menu": desligado, o item de menu da página fica inativo (a página continua no ar pelo endereço)
+    no_menu = fields.Boolean("Está no menu", default=True)
+    # calculados só para a lista (os filtros usam os campos guardados)
+    otimizado = fields.Boolean("Otimizado", readonly=True, compute=lambda rec: _otimizado(rec),
+                               depends=("titulo_seo", "descricao_seo"))
+    publicado = fields.Boolean("Está publicado", readonly=True, compute=lambda rec: bool(rec.publicado_versao_id),
+                               depends=("publicado_versao_id",))
     origin_node_id = fields.UUID(readonly=True)
     version = fields.Integer(readonly=True)
     cloud_version = fields.Integer(readonly=True)
@@ -79,6 +86,11 @@ class Pagina(_Empresa):
     local_created_at = fields.Datetime(readonly=True)
     local_updated_at = fields.Datetime(readonly=True)
     cloud_synced_at = fields.Datetime(readonly=True)
+
+
+def _otimizado(rec) -> bool:
+    """Otimizada para a busca: título e descrição na busca preenchidos."""
+    return bool((rec.titulo_seo or "").strip() and (rec.descricao_seo or "").strip())
 
 
 class Menu(_Empresa):

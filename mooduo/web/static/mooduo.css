@@ -385,6 +385,12 @@ a.o-kanban-record:hover { text-decoration: none; border-color: color-mix(in srgb
 .o-k-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
 .o-k-desc { margin: 4px 0 0; font-size: var(--o-fs-sm); color: var(--mooduo-text-muted); }
 .o-kanban-contact, .o-module { flex-direction: row; gap: 14px; align-items: flex-start; }
+/* Kanban de contato: cartões mais largos (máx. ~5 por linha em 1920 px), rodapé na base, nome em até 2 linhas. A regra geral de 260 px fica. */
+.o-kanban:has(.o-kanban-contact) { grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); }
+.o-kanban-record.o-kanban-contact { align-items: stretch; }
+.o-kanban-record.o-kanban-contact > .o-avatar { align-self: flex-start; flex-shrink: 0; }
+.o-kanban-contact .o-k-title { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.o-kanban-contact .o-k-foot .o-tag { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .o-module.is-soon .o-app-icon { filter: grayscale(.5) opacity(.6); }
 .o-kanban-grouped { display: flex; gap: 14px; overflow-x: auto; padding: 16px var(--o-gutter) 32px; background: var(--mooduo-bg); align-items: flex-start; min-height: 100%; }
 .o-kanban-group { flex: 0 0 300px; display: flex; flex-direction: column; gap: 10px; }
@@ -823,6 +829,7 @@ body.o-login-page::before {
   .o-list tbody tr { box-sizing: border-box; }
   .o-list tbody tr:hover td { background: transparent; }
   .o-kanban { grid-template-columns: 1fr; }
+  .o-kanban:has(.o-kanban-contact) { grid-template-columns: minmax(0, 1fr); }   /* contato: 1 coluna sem o conteúdo alargar o cartão */
   .o-control-panel .o-cp-left { flex-wrap: wrap; }
   .o-btn { min-height: 44px; }
 }

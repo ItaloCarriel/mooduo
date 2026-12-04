@@ -38,6 +38,8 @@ class Site(_Empresa):
     dominio_token = fields.Char("Código de verificação")
     no_ar = fields.Boolean("No ar", default=False)
     homepage_id = fields.Many2one("site.pagina", "Página inicial")
+    favicon_midia_id = fields.Many2one("site.midia", "Ícone da aba")
+    imagem_social_midia_id = fields.Many2one("site.midia", "Imagem ao compartilhar")
     origin_node_id = fields.UUID(readonly=True)
     version = fields.Integer(readonly=True)
     cloud_version = fields.Integer(readonly=True)

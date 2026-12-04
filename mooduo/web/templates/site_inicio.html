@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% import "_arch.html" as arch %}
+{% import "_site_config.html" as cfg with context %}
 {% block title %}Site{% endblock %}
 {% block content %}
 {% macro galeria_modelos(acao, botao, atual) %}
@@ -51,6 +52,7 @@
     <a class="o-btn o-btn-secondary" href="/site/menu">Editor de menu</a>
     <a class="o-btn o-btn-secondary" href="/site/redirecionamentos">Redirecionamentos</a>
     <a class="o-btn o-btn-secondary" href="/site/envios">Mensagens</a>
+    <a class="o-btn o-btn-secondary" href="/site/definicoes">Definições</a>
   </nav>
   {% endif %}
 </div>
@@ -73,99 +75,9 @@
         {% if site.no_ar %}<a href="/s/{{ site.subdominio }}/">/s/{{ site.subdominio }}/</a>
         {% else %}<span class="mono">/s/{{ site.subdominio }}/</span> (só abre depois de colocar o site no ar){% endif %}</p>
 
-      <form method="post" action="/site/dominio" class="o-group">
-        <div class="o-group-title">Endereço</div>
-        <div class="o-field">
-          <label for="subdominio">Subdomínio</label>
-          <div class="o-field-widget"><input id="subdominio" name="subdominio" value="{{ site.subdominio }}" required> <span class="o-muted">.sites.mooduo.app</span></div>
-        </div>
-        <div class="o-field">
-          <label for="dominio">Domínio próprio</label>
-          <div class="o-field-widget"><input id="dominio" name="dominio" value="{{ site.dominio_personalizado or '' }}" placeholder="loja.com.br"></div>
-        </div>
-        <div class="o-field">
-          <span class="o-label"></span>
-          <div class="o-field-widget o-field-help">{% if site.dominio_personalizado %}Aponte o domínio para este servidor e clique em Verificar domínio. Situação: {{ {'pendente': 'aguardando a verificação', 'verificado': 'verificado', 'erro': 'não deu certo, confira o apontamento'}.get(site.dominio_status, site.dominio_status) }}.{% else %}Tem um domínio próprio? Informe acima, salve e aponte o domínio para este servidor.{% endif %}</div>
-        </div>
-        <div class="o-form-buttons">
-          <button class="o-btn o-btn-primary" type="submit">Salvar endereço</button>
-          {% if site.dominio_personalizado %}
-          <button class="o-btn o-btn-secondary" type="submit" formaction="/site/dominio/verificar">Verificar domínio</button>
-          {% endif %}
-        </div>
-      </form>
+      {{ cfg.endereco() }}
 
-      <form method="post" action="/site/tema" class="o-group">
-        <div class="o-group-title">Visual</div>
-        <div class="o-field">
-          <label for="paleta">Paleta</label>
-          <div class="o-field-widget">
-            <select id="paleta" name="paleta">
-              {% for codigo, rotulo in paletas %}
-              <option value="{{ codigo }}" {% if paleta_atual == codigo %}selected{% endif %}>{{ rotulo }}</option>
-              {% endfor %}
-            </select>
-          </div>
-        </div>
-        {% if paleta_atual == 'empresa' %}
-        <div class="o-field">
-          <span class="o-label">Cores</span>
-          <div class="o-field-widget" style="display:flex;flex-wrap:wrap;align-items:center;gap:12px">
-            <span class="mono" style="display:inline-flex;align-items:center;gap:6px"><span style="width:18px;height:18px;border-radius:4px;background:{{ cores_empresa.primaria }}"></span>{{ cores_empresa.primaria }}</span>
-            <span class="mono" style="display:inline-flex;align-items:center;gap:6px"><span style="width:18px;height:18px;border-radius:4px;background:{{ cores_empresa.secundaria }}"></span>{{ cores_empresa.secundaria }}</span>
-            <a href="/configuracoes/layout">Mudar em Layout de documentos</a>
-          </div>
-        </div>
-        {% else %}
-        <div class="o-field">
-          <label for="primaria">Cor principal</label>
-          <div class="o-field-widget"><input id="primaria" name="primaria" class="mono" value="{{ tema.primaria }}" placeholder="#0B6B57"></div>
-        </div>
-        <div class="o-field">
-          <label for="secundaria">Cor de apoio</label>
-          <div class="o-field-widget"><input id="secundaria" name="secundaria" class="mono" value="{{ tema.secundaria or '' }}" placeholder="#245C9A"></div>
-        </div>
-        <div class="o-field">
-          <label for="superficie">Superfície</label>
-          <div class="o-field-widget"><input id="superficie" name="superficie" class="mono" value="{{ tema.superficie }}"></div>
-        </div>
-        {% endif %}
-        <div class="o-field">
-          <label for="fundo">Fundo</label>
-          <div class="o-field-widget"><input id="fundo" name="fundo" class="mono" value="{{ tema.fundo }}"></div>
-        </div>
-        <div class="o-field">
-          <label for="texto">Texto</label>
-          <div class="o-field-widget"><input id="texto" name="texto" class="mono" value="{{ tema.texto }}"></div>
-        </div>
-        <div class="o-field">
-          <label for="whatsapp">WhatsApp</label>
-          <div class="o-field-widget"><input id="whatsapp" name="whatsapp" value="{{ tema.whatsapp or '' }}" placeholder="(11) 98888-7777" inputmode="tel"></div>
-        </div>
-        <div class="o-field">
-          <label for="fonte">Fonte</label>
-          <div class="o-field-widget">
-            <select id="fonte" name="fonte">
-              {% for fonte in fontes %}
-              <option value="{{ fonte }}" {% if tema.fonte == fonte %}selected{% endif %}>{{ fonte }}</option>
-              {% endfor %}
-            </select>
-          </div>
-        </div>
-        <div class="o-field">
-          <label for="raio">Cantos</label>
-          <div class="o-field-widget">
-            <select id="raio" name="raio">
-              {% for raio, rotulo in raios %}
-              <option value="{{ raio }}" {% if tema.raio == raio %}selected{% endif %}>{{ rotulo }}</option>
-              {% endfor %}
-            </select>
-          </div>
-        </div>
-        <div class="o-form-buttons">
-          <button class="o-btn o-btn-primary" type="submit">Salvar visual</button>
-        </div>
-      </form>
+      {{ cfg.visual() }}
 
       <div class="o-group">
         <div class="o-group-title">Modelos</div>

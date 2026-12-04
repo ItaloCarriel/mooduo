@@ -22,9 +22,10 @@ from ..addons.mooduo_website.modelos import ROTULOS, SEGMENTOS, catalogo, pagina
 from ..addons.mooduo_website.render import fonte_css, preparar
 from ..addons.mooduo_website.servico import (
     SiteErro, achar_endereco, adicionar_item_menu, arquivar_pagina, atualizar_item_menu, atualizar_pagina,
-    criar_pagina, criar_site, definir_dominio, definir_no_ar, definir_subdominio, excluir_item_menu, itens_do_editor,
-    menu_ativo, mover_item_menu, paginas_ativas, publicar_pagina, publicar_site, registrar_envio, reaplicar_modelo,
-    resolver_publico, reverter, salvar_estrutura, salvar_layout, site_da_empresa, versoes, verificar_dominio,
+    criar_pagina, criar_site, definir_dominio, definir_imagem_do_site, definir_no_ar, definir_nome,
+    definir_subdominio, excluir_item_menu, itens_do_editor, menu_ativo, mover_item_menu, paginas_ativas,
+    publicar_pagina, publicar_site, registrar_envio, reaplicar_modelo, resolver_publico, reverter, salvar_estrutura,
+    salvar_layout, site_da_empresa, versoes, verificar_dominio,
 )
 
 router = APIRouter()
@@ -155,6 +156,7 @@ def _contexto(env, site, arvore, tema, cabecalho, rodape, *, base: str, midia_ba
         "inicio_url": (previews or {}).get(site.homepage_id) or base + "/",
         "envio_base": f"{base}/envio", "preview": preview, "empresa": empresa,
         "whatsapp": whats, "whatsapp_url": f"https://wa.me/{whats}" if whats else "", "links": {},
+        "favicon": f"{midia_base}/{site.favicon_midia_id}" if site.favicon_midia_id else "",
     }
 
 
@@ -221,13 +223,69 @@ def inicio(request: Request):
         site = site_da_empresa(env)
         paginas = list(paginas_ativas(env, site)) if site else []
         pais = {str(p.id): p.nome for p in paginas}
-        tema = site.tema if site and isinstance(site.tema, dict) else {}
-        cores = cores_da_empresa(env) or {}
-        css = tema_css(env, tema)
-    return render(request, "site_inicio.html", ctx, site=site, paginas=paginas, pais=pais, tema=tema, rel_r=_RelMeta(),
-                  paletas=PALETAS_TELA, paleta_atual=css["paleta"], modelos=ROTULOS, galeria=catalogo(),
-                  cores_empresa={"primaria": cores.get("primaria") or "", "secundaria": cores.get("secundaria") or ""},
-                  fontes=list(FONTES), raios=[("0", "Reto"), ("8px", "Leve"), ("16px", "Redondo")])
+        visual = _dados_visual(env, site)
+    return render(request, "site_inicio.html", ctx, site=site, paginas=paginas, pais=pais, rel_r=_RelMeta(),
+                  modelos=ROTULOS, galeria=catalogo(), **visual)
+
+
+def _dados_visual(env, site) -> dict:
+    """O que os formulários de Endereço e Visual (_site_config.html) usam, em /site e em /site/definicoes."""
+    tema = site.tema if site and isinstance(site.tema, dict) else {}
+    cores = cores_da_empresa(env) or {}
+    css = tema_css(env, tema)
+    return {"tema": tema, "paletas": PALETAS_TELA, "paleta_atual": css["paleta"],
+            "cores_empresa": {"primaria": cores.get("primaria") or "", "secundaria": cores.get("secundaria") or ""},
+            "fontes": list(FONTES), "raios": [("0", "Reto"), ("8px", "Leve"), ("16px", "Redondo")]}
+
+
+def _volta(valor, padrao: str = "/site") -> str:
+    """Só volta para telas do site (/site...), nunca para outro endereço."""
+    valor = str(valor or "")
+    return valor if valor.startswith("/site") and "//" not in valor and "\\" not in valor else padrao
+
+
+DEFINICOES = "/site/definicoes"
+
+
+@router.get(DEFINICOES, response_class=HTMLResponse)
+def definicoes(request: Request):
+    env_of, load_context, render, _toast = _web()
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        site = site_da_empresa(env)
+        if not site:
+            return RedirectResponse("/site", status_code=303)
+        visual = _dados_visual(env, site)
+    return render(request, "site_definicoes.html", ctx, site=site, volta=DEFINICOES, **visual)
+
+
+@router.post(DEFINICOES + "/nome")
+def post_nome(request: Request, nome: str = Form("")):
+    def fazer(env):
+        site = site_da_empresa(env)
+        if not site:
+            raise SiteErro("Crie o site antes.")
+        definir_nome(env, site, nome)
+
+    return _agir(request, fazer, "Nome do site salvo.", DEFINICOES)
+
+
+@router.post(DEFINICOES + "/imagem")
+async def post_imagem_site(request: Request):
+    form = await request.form()
+    campo = str(form.get("campo") or "")
+    remover = form.get("remover") == "1"
+    arquivo = form.get("arquivo")
+    dados = await arquivo.read() if hasattr(arquivo, "read") else b""
+    nome = getattr(arquivo, "filename", None) or campo
+
+    def fazer(env):
+        site = site_da_empresa(env)
+        if not site:
+            raise SiteErro("Crie o site antes.")
+        definir_imagem_do_site(env, site, campo, nome, None if remover else dados)
+
+    return _agir(request, fazer, "Imagem removida." if remover else "Imagem salva.", DEFINICOES)
 
 
 @router.get("/site/modelos/{codigo}/previa", response_class=HTMLResponse)
@@ -302,7 +360,7 @@ async def post_tema(request: Request):
             raise SiteErro("Crie o site antes de mudar o visual.")
         salvar_layout(env, site, tema)
 
-    return _agir(request, fazer, "Visual salvo.", "/site")
+    return _agir(request, fazer, "Visual salvo.", _volta(form.get("volta")))
 
 
 @router.post("/site/dominio")
@@ -316,19 +374,20 @@ async def post_dominio(request: Request):
         definir_subdominio(env, site, str(form.get("subdominio") or ""))
         definir_dominio(env, site, str(form.get("dominio") or ""))
 
-    return _agir(request, fazer, "Endereço salvo.", "/site")
+    return _agir(request, fazer, "Endereço salvo.", _volta(form.get("volta")))
 
 
 @router.post("/site/dominio/verificar")
-def post_verificar(request: Request):
+def post_verificar(request: Request, volta: str = Form("/site")):
     _DOMINIOS["em"] = 0
-    return _agir(request, lambda env: verificar_dominio(env, site_da_empresa(env)), "Domínio verificado.", "/site")
+    return _agir(request, lambda env: verificar_dominio(env, site_da_empresa(env)), "Domínio verificado.",
+                 _volta(volta))
 
 
 @router.post("/site/no-ar")
-def post_no_ar(request: Request, ligado: str = Form("1")):
+def post_no_ar(request: Request, ligado: str = Form("1"), volta: str = Form("/site")):
     return _agir(request, lambda env: definir_no_ar(env, site_da_empresa(env), ligado == "1"),
-                 "O site foi atualizado.", "/site")
+                 "O site foi atualizado.", _volta(volta))
 
 
 @router.post("/site/publicar")
@@ -628,7 +687,9 @@ def _primeira_midia(*arvores) -> str | None:
 def _seo_publico(site, pagina, versao) -> dict:
     origem = origem_publica(site)
     caminho = pagina.caminho or "/"
-    mid = _primeira_midia(versao.arvore, versao.cabecalho)
+    # a imagem escolhida em Definições vale para todas as páginas; sem ela, a primeira imagem da página
+    mid = str(site.imagem_social_midia_id) if site.imagem_social_midia_id else _primeira_midia(versao.arvore,
+                                                                                             versao.cabecalho)
     return {"canonical": origem + caminho, "og_url": origem + caminho, "og_site": site.nome,
             "og_image": f"{origem}/midia/{mid}" if mid else ""}
 

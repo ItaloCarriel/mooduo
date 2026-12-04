@@ -14,6 +14,9 @@ RAIZ = pathlib.Path(__file__).resolve().parents[1]
 
 def test_endereco_publico_so_e_link_com_o_site_no_ar():
     t = (RAIZ / "mooduo/web/templates/site_inicio.html").read_text("utf-8")
+    # o formulário de Endereço é o mesmo em /site e em /site/definicoes (macro em _site_config.html)
+    assert "{{ cfg.endereco() }}" in t
+    t += (RAIZ / "mooduo/web/templates/_site_config.html").read_text("utf-8")
     assert "{% if site.no_ar %}<a href=\"/s/{{ site.subdominio }}/\">" in t
     assert "só abre depois de colocar o site no ar" in t
     assert "{% if site.dominio_personalizado %}Aponte o domínio" in t and "Tem um domínio próprio?" in t

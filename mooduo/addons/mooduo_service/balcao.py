@@ -1,8 +1,9 @@
 """Pagamento e baixa no balcão, dentro da comanda (salão e barbearia).
 
 Reaproveita o que já existe: ``servico.receber`` (fatura da comanda), as formas de pagamento (``pgto.forma``) e o caixa
-(``mooduo_pos_base.caixa``: sessão aberta, ``receber_titulo`` baixa a parcela e registra o movimento do caixa). Nada
-aqui emite nota fiscal nem manda mensagem.
+(``mooduo_pos_base.caixa``: sessão aberta, ``receber_titulo`` baixa a parcela e registra o movimento do caixa). Não
+manda mensagem. A NFS-e automática (opcional, desligada por padrão no serviço) sai só DEPOIS da baixa no caixa
+(``servico.emitir_nfse_automatica``): falha da nota vira aviso na comanda e não desfaz o pagamento.
 """
 
 from __future__ import annotations
@@ -172,13 +173,14 @@ def receber_no_balcao(env, ordem_id, pagamentos, usuario_id, chave: str = "", re
     if sessao is None:
         raise OsErro("Abra o caixa antes de receber: sem turno aberto o pagamento não entra no fechamento do dia.")
     troco = _troco(env, itens, recebido)
-    if ordem.estado == "aberta":
+    faturou_agora = ordem.estado == "aberta"
+    if faturou_agora:
         if SV.ramo(env) in SV.RAMOS_ATENDIMENTO:         # a comissão do cadastro entra nas linhas antes de faturar
             try:
                 SV.lancar_comissao(env, ordem)
             except OsErro:
                 pass                                       # sem comissão no cadastro ou sem profissional: segue sem
-        SV.receber(env, ordem)
+        SV.receber(env, ordem, emitir_nfse=False)        # a NFS-e automática sai depois da baixa no caixa
         ordem = env["svc.ordem"].browse([ordem_id])
     ordem = env["svc.ordem"].browse([ordem_id])
     parcelas = [p for p in _parcelas(env, ordem) if p.situacao == "aberta" and _din(p.saldo) > 0]
@@ -212,7 +214,25 @@ def receber_no_balcao(env, ordem_id, pagamentos, usuario_id, chave: str = "", re
     if st["saldo"] <= 0:
         concluir_horario(env, ordem_id)
     st["troco"] = troco
+    # só quando este pagamento lançou a fatura: comanda já faturada pelo «Receber» já tentou a nota lá
+    st["nfse"] = _nfse_depois_da_baixa(env, ordem_id) if faturou_agora else None
     return st
+
+
+def _nfse_depois_da_baixa(env, ordem_id) -> str | None:
+    """NFS-e automática da comanda, depois do pagamento já baixado no caixa. Só tenta se o serviço manda (opção
+    desligada por padrão) e se a fatura ainda não tem NFS-e autorizada; nunca levanta erro."""
+    ordem = env["svc.ordem"].browse([ordem_id])
+    if not ordem or not ordem.movimento_id:
+        return None
+    try:
+        if "fiscal.emitido" in env and env["fiscal.emitido"].search(Filter.and_(
+                Filter.eq("origem_modelo", "fin.movimento"), Filter.eq("origem_id", str(ordem.movimento_id)),
+                Filter.eq("documento", "nfse_nacional"), Filter.eq("situacao", "autorizada")), limit=1):
+            return None                                     # já emitida (segundo pagamento da mesma comanda)
+        return SV.emitir_nfse_automatica(env, ordem, env["fin.movimento"].browse([ordem.movimento_id]))
+    except Exception as exc:  # noqa: BLE001 — a nota nunca derruba o pagamento
+        return f"NFS-e automática não emitida: {exc}"[:300]
 
 
 def recibo(env, ordem) -> dict:

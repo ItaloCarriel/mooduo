@@ -1,0 +1,92 @@
+{# Folha branca dos relatórios contábeis: cabeçalho (empresa e período), linhas que abrem e fecham e faixas de total. #}
+{% import "_fin_filtros.html" as filtros with context %}
+
+{% macro janela_rotulo(j) -%}
+{%- if j[0] %}{{ j[0].strftime('%d/%m/%Y') }} a {{ j[1].strftime('%d/%m/%Y') }}{% else %}Até {{ j[1].strftime('%d/%m/%Y') }}{% endif -%}
+{%- endmacro %}
+
+{# DRE, balanço e balancete: uma árvore de linhas (bloco › grupo › conta) com faixas de subtotal e total. #}
+{% macro arvore(doc, f, empresa) %}
+{% set cols = doc.colunas %}
+{% set query_extra = ('&rascunho=1' if f.rascunho else '') ~ ('&diario=' ~ f.diarios[0] if f.diarios else '') %}
+<div class="fin-folha">
+  <div class="fin-folha-rolagem">
+    <table class="fin-tab" data-fin-folha>
+      <thead>
+        <tr>
+          <th class="fin-col-nome"><span class="fin-empresa">{{ empresa }}</span></th>
+          {% for rot in cols %}
+          <th class="num"><span class="fin-caixa">{% if doc.chave == 'dre' %}{{ rot }}{% elif doc.janelas and loop.index0 < doc.janelas|length %}{{ janela_rotulo(doc.janelas[loop.index0]) }}{% else %}{{ rot }}{% endif %}</span><span class="fin-colnome">{{ 'Saldo' if doc.chave == 'dre' else rot }}</span></th>
+          {% endfor %}
+          {% if doc.av %}{% for rot in cols %}<th class="num fin-av"><span class="fin-colnome">{{ '% rec. líquida' if cols|length == 1 else '% ' ~ rot }}</span></th>{% endfor %}{% endif %}
+          {% if doc.variacao %}<th class="num fin-var"><span class="fin-colnome">Variação</span></th><th class="num fin-var"><span class="fin-colnome">%</span></th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for ln in doc.linhas %}
+        <tr class="fin-{{ ln.tipo }}" data-id="{{ ln.id }}" {% if ln.pai %}data-pai="{{ ln.pai }}"{% endif %} {% if ln.tem_filhos %}data-abre{% endif %} {% if ln.oculto %}hidden{% endif %}>
+          <td class="fin-nome" style="--n: {{ ln.nivel }}">
+            {%- if ln.tem_filhos %}<span class="fin-caret" aria-hidden="true"></span>{% else %}<span class="fin-caret fin-caret-vazio"></span>{% endif %}
+            {%- if ln.codigo %}<span class="fin-cod">{{ ln.codigo }}</span> {% endif %}
+            {%- if ln.conta_id and doc.chave == 'dre' %}<a class="o-rel-link" href="/financeiro/relatorios/razao?conta={{ ln.conta_id }}&de={{ doc.de.isoformat() }}&ate={{ doc.periodos[-1].ate.isoformat() if doc.mensal else doc.ate.isoformat() }}{{ query_extra }}" title="Ver o razão desta conta">{{ ln.nome }}</a>{% else %}{{ ln.nome }}{% endif %}
+          </td>
+          {% for v in ln.valores %}<td class="num {% if v is not none and v < 0 and ln.tipo in ('subtotal', 'final', 'diferenca') %}fin-neg{% endif %}">{{ filtros.celula(doc, f, ln, v, loop.index0) }}</td>{% endfor %}
+          {% if doc.av %}{% for a in ln.avs %}<td class="num fin-av">{{ a|pct_cont }}</td>{% endfor %}{% endif %}
+          {% if doc.variacao %}<td class="num fin-var">{{ ln.var|num_cont }}</td><td class="num fin-var">{{ ln.var_pct|pct_cont }}</td>{% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="fin-sem-resultado" data-fin-sem-resultado hidden>Nenhuma linha encontrada.</p>
+</div>
+{% endmacro %}
+
+{# Razão e caixa: uma folha, uma linha por conta que se abre (saldo anterior, lançamentos e faixa de saldo final). #}
+{% macro livros(doc, f, empresa) %}
+{% set abertas = doc.conta or doc.livros|length == 1 %}
+<div class="fin-folha">
+  <div class="fin-folha-rolagem">
+    <table class="fin-tab fin-tab-livro" data-fin-folha>
+      <thead>
+        <tr class="fin-cab-empresa">
+          <th colspan="3" class="fin-col-nome"><span class="fin-empresa">{{ empresa }}</span></th>
+          <th colspan="3" class="num"><span class="fin-caixa">{{ doc.de.strftime('%d/%m/%Y') }} a {{ doc.ate.strftime('%d/%m/%Y') }}</span></th>
+        </tr>
+        <tr class="fin-cab-cols">
+          <th class="fin-col-nome">Conta / Data</th><th>Documento</th><th>Histórico</th>
+          <th class="num">Débito</th><th class="num">Crédito</th><th class="num">Saldo</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for livro in doc.livros %}
+        {% set lid = 'l:' ~ livro.conta_id %}
+        <tr class="fin-bloco fin-livro-conta" data-id="{{ lid }}" data-abre {% if abertas %}data-aberto="1"{% endif %}>
+          <td colspan="5" class="fin-nome" style="--n: 0"><span class="fin-caret" aria-hidden="true"></span><span class="fin-cod">{{ livro.codigo }}</span> <span class="fin-livro-nome">{{ livro.nome }}</span>{% if livro.grupo %} <span class="fin-grupo-txt">· grupo {{ livro.grupo }}</span>{% endif %}</td>
+          <td class="num fin-resumo">{{ livro.final|num_cont }}</td>
+        </tr>
+        <tr class="fin-anterior" data-id="{{ lid }}:a" data-pai="{{ lid }}" {% if not abertas %}hidden{% endif %}>
+          <td class="fin-nome" colspan="5" style="--n: 1"><span class="fin-caret fin-caret-vazio"></span>Saldo anterior</td>
+          <td class="num">{{ livro.anterior|num_cont }}</td>
+        </tr>
+        {% for ln in livro.linhas %}
+        <tr class="fin-lancamento" data-id="{{ lid }}:{{ loop.index }}" data-pai="{{ lid }}" {% if not abertas %}hidden{% endif %}>
+          <td class="fin-nome" style="--n: 1"><span class="fin-caret fin-caret-vazio"></span>{{ ln.data.strftime('%d/%m/%Y') if ln.data else '' }}</td>
+          <td>{% if ln.movimento_id %}<a href="/financeiro/movimentos/{{ ln.movimento_id }}">{{ ln.documento or 'Lançamento' }}</a>{% else %}{{ ln.documento }}{% endif %}</td>
+          <td>{{ ln.historico }}</td>
+          <td class="num">{{ ln.debito|num_cont }}</td>
+          <td class="num">{{ ln.credito|num_cont }}</td>
+          <td class="num">{{ ln.saldo|num_cont }}</td>
+        </tr>
+        {% endfor %}
+        <tr class="fin-subtotal" data-id="{{ lid }}:f" data-pai="{{ lid }}" {% if not abertas %}hidden{% endif %}>
+          <td class="fin-nome" colspan="5" style="--n: 1"><span class="fin-caret fin-caret-vazio"></span>Saldo final da conta</td>
+          <td class="num">{{ livro.final|num_cont }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="fin-sem-resultado" data-fin-sem-resultado hidden>Nenhuma linha encontrada.</p>
+</div>
+{% endmacro %}

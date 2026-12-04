@@ -20,9 +20,23 @@
       {% endif %}
     {% endfor %}
   </div>
-  <p class="o-home-foot">
-    Você está em <b>{{ ctx.active_company }}</b>{% if ctx.modo == 'todas' %}, vendo todas as suas empresas{% elif ctx.modo == 'filiais' %}, vendo também as filiais{% elif ctx.show_all %}, vendo dados de {{ ctx.company_ids|length }} empresas{% endif %}
-    · {{ plural(n_prod, 'produto', 'produtos') }} · {{ plural(n_cli, 'cliente', 'clientes') }}
-  </p>
+  <style>
+    .o-home-brand { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 56px; color: var(--mooduo-text); pointer-events: none; }
+    .o-home-brand svg { display: block; width: 168px; height: auto; }
+    .o-home-brand-slogan { font-size: var(--o-fs-sm); font-weight: 500; color: var(--mooduo-text-muted); }
+    @media (min-width: 1360px) {
+      .o-home-brand { position: fixed; left: 32px; bottom: 28px; margin: 0; z-index: 1; }
+    }
+  </style>
+  <div class="o-home-brand">
+    <svg viewBox="0 0 220 40" role="img" aria-label="Mooduo">
+      <g transform="translate(0 8)">
+        <rect x="0" y="0" width="24" height="24" rx="6" fill="#0B6B57"/>
+        <rect x="32" y="2" width="20" height="20" rx="4.5" fill="none" stroke="#0B6B57" stroke-width="4"/>
+      </g>
+      <text x="64" y="30" font-family="Inter, system-ui, sans-serif" font-weight="700" font-size="28" letter-spacing="-1.26" fill="currentColor">Mooduo</text>
+    </svg>
+    <span class="o-home-brand-slogan">Acompanhando seu sucesso!</span>
+  </div>
 </section>
 {% endblock %}

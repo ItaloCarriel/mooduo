@@ -43,8 +43,9 @@ def _menu(html):
     return nav
 
 
-@pytest.mark.parametrize(("login", "senha"), [("admin", ADMIN_PASSWORD), ("ana", DEMO_PASSWORD)])
-def test_tela_abre_em_configuracoes_para_qualquer_um(login, senha):
+@pytest.mark.parametrize("login", ["admin", "ana"])
+def test_tela_abre_em_configuracoes_para_qualquer_um(login):
+    senha = ADMIN_PASSWORD if login == "admin" else DEMO_PASSWORD
     with TestClient(_web().app) as c:
         assert c.post("/login", data={"login": login, "senha": senha}).status_code == 200
         home = c.get("/").text

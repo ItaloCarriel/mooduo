@@ -106,6 +106,7 @@ class Menu(_Empresa):
     url = fields.Char("Endereço")
     ordem = fields.Integer("Ordem", default=10)
     ativo = fields.Boolean("Ativo", default=True)
+    personalizado = fields.Boolean("Mudado no editor de menu", default=False)
 
 
 class Versao(_Empresa):

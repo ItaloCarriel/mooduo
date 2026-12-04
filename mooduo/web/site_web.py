@@ -21,10 +21,10 @@ from ..addons.mooduo_website.midia import guardar, ler
 from ..addons.mooduo_website.modelos import ROTULOS, SEGMENTOS, catalogo, paginas_do_modelo
 from ..addons.mooduo_website.render import fonte_css, preparar
 from ..addons.mooduo_website.servico import (
-    SiteErro, achar_endereco, arquivar_pagina, atualizar_pagina, criar_pagina, criar_site, definir_dominio,
-    definir_no_ar, definir_subdominio, menu_ativo, paginas_ativas, publicar_pagina, publicar_site, registrar_envio,
-    reaplicar_modelo, resolver_publico, reverter, salvar_estrutura, salvar_layout, site_da_empresa, versoes,
-    verificar_dominio,
+    SiteErro, achar_endereco, adicionar_item_menu, arquivar_pagina, atualizar_item_menu, atualizar_pagina,
+    criar_pagina, criar_site, definir_dominio, definir_no_ar, definir_subdominio, excluir_item_menu, itens_do_editor,
+    menu_ativo, mover_item_menu, paginas_ativas, publicar_pagina, publicar_site, registrar_envio, reaplicar_modelo,
+    resolver_publico, reverter, salvar_estrutura, salvar_layout, site_da_empresa, versoes, verificar_dominio,
 )
 
 router = APIRouter()
@@ -82,21 +82,34 @@ def _menu(env, site, base: str, previews: dict | None = None) -> list:
     if previews is None:
         publicadas = {p.id for p in paginas_ativas(env, site) if p.publicado_versao_id}
         itens = [item for item in itens if not item.pagina_id or item.pagina_id in publicadas]
+    ids = {item.id for item in itens}
     por_pai: dict = {}
-    for item in itens:
-        por_pai.setdefault(item.parent_id, []).append(item)
+    for item in itens:                      # submenu de item escondido sobe para o primeiro nível
+        por_pai.setdefault(item.parent_id if item.parent_id in ids else None, []).append(item)
 
-    def ramo(pai):
+    def ramo(pai, vistos=frozenset()):
         saida = []
         for item in por_pai.get(pai, []):
+            if item.id in vistos:
+                continue
             if previews and item.pagina_id in previews:
                 url = previews[item.pagina_id]
             else:
-                url = base + (item.url or "/")
-            saida.append({"rotulo": item.rotulo, "url": url, "filhos": ramo(item.id)})
+                url = _url_do_item(base, item.url)
+            saida.append({"rotulo": item.rotulo, "url": url, "filhos": ramo(item.id, vistos | {item.id})})
         return saida
 
     return ramo(None)
+
+
+def _url_do_item(base: str, url: str | None) -> str:
+    """Caminho do site ganha o endereço público na frente; link externo (https://, mailto:, tel:) e âncora vão como estão."""
+    url = url or "/"
+    if url.startswith("/") and not url.startswith("//"):
+        return base + url
+    if url.lower().startswith(("https://", "http://", "mailto:", "tel:", "#")):
+        return url
+    return base + "/"
 
 
 def _css(env, tema) -> dict:
@@ -478,6 +491,58 @@ def get_midia(request: Request, mid: uuid.UUID):
         except SiteErro:
             return HTMLResponse("Imagem não encontrada.", status_code=404)
     return Response(corpo, media_type=mime)
+
+
+# --------------------------------------------------------------------------- editor de menu
+@router.get("/site/menu", response_class=HTMLResponse)
+def menu_editor(request: Request):
+    env_of, load_context, render, _toast = _web()
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        site = site_da_empresa(env)
+        if not site:
+            return RedirectResponse("/site", status_code=303)
+        publicadas = {p.id for p in paginas_ativas(env, site) if p.publicado_versao_id}
+        itens = [{"item": item, "nivel": nivel, "pagina": bool(item.pagina_id),
+                  "publicada": (not item.pagina_id) or item.pagina_id in publicadas,
+                  "externo": not (item.url or "/").startswith("/")}
+                 for item, nivel in itens_do_editor(env, site)]
+    return render(request, "site_menu.html", ctx, site=site, itens=itens, rel_r=_RelMeta())
+
+
+@router.post("/site/menu")
+async def post_menu_novo(request: Request):
+    form = await request.form()
+    pid = str(form.get("pagina_id") or "")
+
+    def fazer(env):
+        tipo = "pagina" if str(form.get("tipo") or "") == "pagina" else "externo"
+        adicionar_item_menu(env, str(form.get("rotulo") or ""), tipo=tipo,
+                            pagina_id=uuid.UUID(pid) if pid and tipo == "pagina" else None,
+                            url=str(form.get("url") or ""))
+
+    return _agir(request, fazer, "Item adicionado ao menu.", "/site/menu")
+
+
+@router.post("/site/menu/{mid}")
+async def post_menu_item(request: Request, mid: uuid.UUID):
+    form = await request.form()
+
+    def fazer(env):
+        atualizar_item_menu(env, mid, rotulo=str(form.get("rotulo") or ""), ativo=form.get("ativo") == "1",
+                            url=str(form.get("url")) if "url" in form else None)
+
+    return _agir(request, fazer, "Menu salvo.", "/site/menu")
+
+
+@router.post("/site/menu/{mid}/mover")
+def post_menu_mover(request: Request, mid: uuid.UUID, acao: str = Form("")):
+    return _agir(request, lambda env: mover_item_menu(env, mid, acao), "", "/site/menu")
+
+
+@router.post("/site/menu/{mid}/excluir")
+def post_menu_excluir(request: Request, mid: uuid.UUID):
+    return _agir(request, lambda env: excluir_item_menu(env, mid), "Item excluído do menu.", "/site/menu")
 
 
 @router.get("/s/{chave}/midia/{mid}")

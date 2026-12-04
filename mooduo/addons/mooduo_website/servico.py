@@ -95,8 +95,9 @@ def _sincronizar_menu(env, pagina, rotulo: str | None = None) -> None:
         if pai:
             achou = _menu_da_pagina(env, pai)
             pai_menu = achou.id if achou else None
+    # página fora do menu ("Está no menu" desligado) deixa o item inativo; a página continua no ar
     vals = {"rotulo": rotulo or pagina.nome, "url": pagina.caminho, "ordem": pagina.ordem or 10,
-            "parent_id": pai_menu, "ativo": bool(pagina.ativo)}
+            "parent_id": pai_menu, "ativo": bool(pagina.ativo) and pagina.no_menu is not False}
     if menu:
         menu.write(vals)
         return
@@ -262,7 +263,7 @@ def criar_pagina(env, nome: str, parent_id=None):
 
 
 def atualizar_pagina(env, pagina, *, nome=None, slug=None, parent_id=None, ordem=None,
-                     titulo_seo=None, descricao_seo=None, palavras_chave=None, indexar=None):
+                     titulo_seo=None, descricao_seo=None, palavras_chave=None, indexar=None, no_menu=None):
     if pagina.eh_inicio and (slug not in (None, "", pagina.slug) or (parent_id not in (None, "", pagina.parent_id) and parent_id)):
         raise SiteErro("A página inicial fica na raiz do site.")
     vals = {}
@@ -279,6 +280,8 @@ def atualizar_pagina(env, pagina, *, nome=None, slug=None, parent_id=None, ordem
         vals["palavras_chave"] = palavras_chave.strip()[:300]
     if indexar is not None:
         vals["indexar"] = bool(indexar)
+    if no_menu is not None:
+        vals["no_menu"] = bool(no_menu)
     if ordem is not None:
         vals["ordem"] = int(ordem)
     if vals:

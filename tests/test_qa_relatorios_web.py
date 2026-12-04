@@ -239,8 +239,12 @@ def test_tela_do_relatorio_deve_ter_control_panel_em_uma_linha_sem_icone_e_sem_a
     t = web_qa.get(f"/financeiro/relatorios/{chave}?de=2026-01-01&ate=2026-12-31").text
     assert 'class="o-control-panel fin-cp"' in t and ">PDF</a>" in t and "Imprimir" not in t
     assert "data-fin-busca" in t and "fin-nota-faixa" in t and 'class="fin-folha"' in t
-    assert "XLSX" not in t and "Aplicar</button>" not in t.split("<noscript>")[0]      # sem XLSX; o Aplicar só no noscript
-    assert "fin-filtros" in t and "Mais filtros" not in t and "<svg" not in t.split('class="fin-folha"')[0].split("o-control-panel fin-cp")[1]
+    assert "XLSX" not in t
+    # O Aplicar fora do noscript é só o da folha de filtros do celular (escondida no desktop pelo CSS).
+    assert t.split("<noscript>")[0].count("Aplicar</button>") == 1 and 'class="fin-filtros-acoes"' in t
+    painel = t.split('class="fin-folha"')[0].split("o-control-panel fin-cp")[1]
+    assert "fin-filtros" in t and "Mais filtros" not in t
+    assert painel.count("<svg") == 1 and 'class="fin-filtro-ico"' in painel    # o funil do botão de filtro é o único ícone
     assert "fin-rel-mais" not in t and "data-fin-sem-auto" not in t
     corpo = t.split('class="fin-folha"')[1]
     assert "R$" not in corpo, "a moeda fica só na nota, não nas células"
@@ -279,9 +283,9 @@ def test_balanco_deve_levar_o_total_para_o_fim_da_secao_sem_mudar_os_numeros(web
         assert achou, padrao
         return achou.start()
 
-    ordem = [pos(p) for p in (r'data-id="b:ativo"', "CAIXA FOLHA QA", r"Total do ativo\s*</td>", r'data-id="b:passivo"',
-                              r"Total do passivo\s*</td>", r'data-id="b:pl"', r"Total do patrimônio líquido\s*</td>",
-                              r"Total do passivo e do patrimônio líquido\s*</td>")]
+    ordem = [pos(p) for p in (r'data-id="b:ativo"', "CAIXA FOLHA QA", r"Total do ativo\s*(?:</span>\s*)?</td>", r'data-id="b:passivo"',
+                              r"Total do passivo\s*(?:</span>\s*)?</td>", r'data-id="b:pl"', r"Total do patrimônio líquido\s*(?:</span>\s*)?</td>",
+                              r"Total do passivo e do patrimônio líquido\s*(?:</span>\s*)?</td>")]
     assert ordem == sorted(ordem), "o total vem depois das linhas da seção"
     with env_commit(web_qa.empresa.id) as env:
         doc = R.montar_balanco(env, de, ate)
@@ -405,11 +409,11 @@ def test_balanco_nao_deve_repetir_a_conta_raiz_dentro_da_secao(web_qa):
 def test_celular_deve_ter_regras_para_livros_balancete_cabecalho_e_botao_pdf(web_qa):
     css = (pathlib.Path(__file__).resolve().parents[1] / "mooduo" / "web" / "static" / "financeiro-rel.css").read_text(encoding="utf-8")
     cel = css.split("@media (max-width: 700px)")[1].split("tema escuro")[0]
-    assert "height: 34px" in cel and "calc(4px + var(--n, 0) * 8px)" in cel                  # PDF 34 px e recuo de 8 px por nível
-    assert "font-size: 12px; white-space: nowrap" in cel                                      # caixa de período numa linha
-    assert ".fin-cab-cols { display: none; }" in cel and 'grid-template-areas: "data doc saldo" "hist hist mov"' in cel
+    assert "height: 34px" in cel and "calc(var(--n, 0) * 12px)" in cel                       # PDF 34 px e recuo de 12 px por nível
+    assert ".fin-filtro-btn" in cel and "width: 34px; height: 34px" in cel                    # botão de filtro 34x34
+    assert ".fin-tab-livro .fin-cab-cols { display: none; }" in cel and 'grid-template-areas: "data doc saldo" "hist hist mov"' in cel
     assert "td.fin-zero { display: none; }" in cel and 'content: "("' in cel                  # só o lado com valor; crédito entre parênteses
-    assert "grid-template-columns: repeat(4, minmax(0, 1fr))" in cel and "attr(data-rot)" in cel
+    assert "background: var(--fr-det)" in cel and "content: attr(data-rot)" in cel           # detalhe do balancete ao tocar, com rótulo
     _lancar_qa(web_qa.empresa.id)
     bal = web_qa.get("/financeiro/relatorios/balancete?de=2026-01-01&ate=2026-12-31").text
     assert "fin-tab-balancete" in bal and 'data-rot="Anterior"' in bal and 'data-rot="Saldo"' in bal
@@ -425,6 +429,20 @@ def test_balancete_deve_ter_a_linha_de_datas_so_para_o_celular_com_as_datas_do_c
     for chave in ("dre", "balanco", "razao", "caixa"):
         assert "fin-datas-nota" not in web_qa.get(f"/financeiro/relatorios/{chave}?de=2026-02-01&ate=2026-11-30").text
     css = (pathlib.Path(__file__).resolve().parents[1] / "mooduo" / "web" / "static" / "financeiro-rel.css").read_text(encoding="utf-8")
-    assert ".fin-tab-balancete tr.fin-cab-datas { display: none; }" in css.split("@media (max-width: 700px)")[0]
+    assert ".fin-tab-balancete tr.fin-cab-datas, .fin-tab tr.fin-cab-cel { display: none; }" in css.split("@media (max-width: 700px)")[0]
     cel = css.split("@media (max-width: 700px)")[1].split("tema escuro")[0]
-    assert "font-size: 11px; font-weight: 400; color: var(--fr-muted)" in cel and "font-variant-numeric: tabular-nums" in cel
+    assert ".fin-tab-balancete tr.fin-cab-datas" in cel and "font-variant-numeric: tabular-nums" in cel
+
+def test_celular_deve_ter_botao_de_filtro_com_contador_e_folha_escondidos_no_desktop(web_qa):
+    _lancar_qa(web_qa.empresa.id)
+    padrao = web_qa.get("/financeiro/relatorios/balancete").text
+    assert 'class="fin-filtro-btn"' in padrao and "fin-filtro-n" not in padrao          # tudo no padrão: sem contador
+    assert 'id="fin-filtros-folha"' in padrao and 'data-grupo="Período"' in padrao and 'class="fin-limpar"' in padrao
+    com = web_qa.get("/financeiro/relatorios/balancete?rascunho=1").text
+    assert 'class="fin-filtro-btn on"' in com and '<span class="fin-filtro-n" aria-hidden="true">1</span>' in com
+    razao = web_qa.get("/financeiro/relatorios/razao").text
+    assert razao.index('id="fin-filtros-folha"') < razao.index('class="fin-conta')       # conta do razão fora da folha
+    css = (pathlib.Path(__file__).resolve().parents[1] / "mooduo" / "web" / "static" / "financeiro-rel.css").read_text(encoding="utf-8")
+    desktop = css.split("@media (max-width: 700px)")[0]
+    assert ".fin-filtro-btn, .fin-filtros-titulo, .fin-filtros-acoes { display: none; }" in desktop
+    assert ".fin-opts { display: contents; }" in desktop

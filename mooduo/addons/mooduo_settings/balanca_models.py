@@ -1,7 +1,8 @@
-"""Balanças (Configurações › Balanças): cadastro e log de testes e envios.
+"""Balanças (Configurações › Balanças): cadastro, log de testes e envios, e agendamento de envio.
 
 A balança é cadastrada com IP e porta TCP. O adaptador (``balancas/adaptadores.py``) é escolhido pela marca.
-O log guarda cada teste de conexão e cada envio: data, balança, operação, resultado e mensagem de erro.
+O modelo do equipamento e o modelo de etiqueta são listas. O agendamento guarda quando enviar a carga de
+produtos; nada é transmitido à balança enquanto o protocolo do fabricante não estiver confirmado.
 """
 
 from __future__ import annotations
@@ -12,9 +13,33 @@ from mooduo import clock
 from mooduo.orm import Model, fields
 
 MARCAS = [("generico", "Genérica (TCP/IP)"), ("toledo", "Toledo"), ("filizola", "Filizola")]
+# Modelos citados no próprio cadastro (placeholder "Prix 3 Fit") e no padrão de integração do Italo
+# (Toledo 9091 e Prix III). Não há outra lista de modelos no código.
+MODELOS = [
+    ("prix_3_fit", "Prix 3 Fit"),
+    ("prix_iii", "Prix III"),
+    ("toledo_9091", "Toledo 9091"),
+]
+MODELOS_ETIQUETA = [
+    ("padrao", "Padrão"),
+    ("validade", "Com validade"),
+    ("codigo_barras", "Com código de barras"),
+]
 # marca → adaptador: o adaptador é o que fala com o equipamento; a marca é só o cadastro.
 ADAPTADOR_DA_MARCA = {"generico": "tcp", "toledo": "toledo", "filizola": "filizola"}
-OPERACOES = [("teste_conexao", "Teste de conexão"), ("leitura_peso", "Leitura de peso"), ("envio_plu", "Envio de PLU")]
+OPERACOES = [
+    ("teste_conexao", "Teste de conexão"),
+    ("leitura_peso", "Leitura de peso"),
+    ("envio_plu", "Envio de PLU"),
+    ("agendamento_envio", "Agendamento de envio"),
+]
+RECORRENCIAS = [("unica", "Uma vez"), ("diaria", "Todo dia"), ("semanal", "Toda semana")]
+CONTEUDOS_ENVIO = [("carga_produtos", "Carga de produtos")]
+SITUACOES_AGENDAMENTO = [("agendado", "Agendado"), ("cancelado", "Cancelado")]
+
+AVISO_PROTOCOLO = (
+    "O envio fica agendado. Nada é transmitido à balança enquanto o protocolo do fabricante não estiver confirmado."
+)
 
 
 def validar_ip(ip: str) -> str:
@@ -55,7 +80,8 @@ class Balanca(Model):
     company_id = fields.Many2one("core.company", "Empresa", required=True)
     nome = fields.Char("Nome", required=True)
     marca = fields.Selection(MARCAS, "Marca", required=True, default="generico")
-    modelo = fields.Char("Modelo")
+    modelo = fields.Selection(MODELOS, "Modelo")
+    modelo_etiqueta = fields.Selection(MODELOS_ETIQUETA, "Modelo de etiqueta")
     adaptador = fields.Char("Adaptador", default="tcp",
                             help="Definido pela marca. Diz qual protocolo o Mooduo usa para falar com a balança.")
     ip = fields.Char("IP", required=True, help="Endereço na rede local, por exemplo 192.168.0.50.")
@@ -68,9 +94,30 @@ class Balanca(Model):
     ultimo_teste_em = fields.Datetime("Último teste")
     ultimo_resultado = fields.Selection([("ok", "Conectou"), ("erro", "Falhou")], "Resultado do último teste")
     ultima_mensagem = fields.Text("Mensagem do último teste")
+    agendamento_ids = fields.One2many("settings.balanca_agendamento", "balanca_id", "Envios agendados")
 
 
 Balanca._vals_hooks.append(_balanca_hook)
+
+
+class BalancaAgendamento(Model):
+    """Envio programado da carga de produtos. Guardar o horário não transmite nada à balança."""
+
+    _name = "settings.balanca_agendamento"
+    _table = "settings_balanca_agendamento"
+    _description = "Agendamento de envio da balança"
+    _order = "enviar_em"
+    _rec_name = "enviar_em"
+    _company_scoped = True
+
+    company_id = fields.Many2one("core.company", "Empresa", required=True)
+    balanca_id = fields.Many2one("settings.balanca", "Balança", required=True)
+    enviar_em = fields.Datetime("Enviar em", required=True)
+    recorrencia = fields.Selection(RECORRENCIAS, "Repetição", required=True, default="unica")
+    conteudo = fields.Selection(CONTEUDOS_ENVIO, "O que enviar", required=True, default="carga_produtos")
+    situacao = fields.Selection(SITUACOES_AGENDAMENTO, "Situação", required=True, default="agendado")
+    observacao = fields.Text("Observação")
+    criado_em = fields.Datetime("Criado em", required=True)
 
 
 class BalancaLog(Model):

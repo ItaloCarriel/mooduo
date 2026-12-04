@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Configurações › Balanças (fase de teste): cadastro com IP e porta, e o log de testes e envios. Só administradores. -->
+<!-- Configurações › Balanças (fase de teste): cadastro com IP e porta, modelo em lista, etiqueta e log. Só administradores. -->
 <mooduo>
   <view id="mooduo_settings.balanca_list" model="settings.balanca" type="list" priority="10">
     <list string="Balanças">
       <field name="nome" widget="link"/>
       <field name="marca"/>
       <field name="modelo"/>
+      <field name="modelo_etiqueta"/>
       <field name="ip"/>
       <field name="porta"/>
       <field name="ultimo_resultado"/>
@@ -21,7 +22,8 @@
         <group name="main">
           <group name="equipamento" string="Equipamento">
             <field name="marca"/>
-            <field name="modelo" placeholder="ex.: Prix 3 Fit"/>
+            <field name="modelo"/>
+            <field name="modelo_etiqueta"/>
             <field name="adaptador" readonly="1"/>
           </group>
           <group name="conexao" string="Conexão TCP/IP">

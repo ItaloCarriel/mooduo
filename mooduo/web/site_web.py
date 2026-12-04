@@ -195,7 +195,10 @@ def _publico(request: Request, chave: str, caminho: str):
         if not resolvido:
             return HTMLResponse("Esta página não está no ar.", status_code=404)
         if resolvido["redireciona"]:
-            return RedirectResponse(f"/s/{chave}{resolvido['redireciona']}", status_code=302)
+            destino = resolvido["redireciona"]
+            if destino.startswith("/"):
+                destino = f"/s/{chave}{destino}"
+            return RedirectResponse(destino, status_code=resolvido.get("tipo") or 302)
         versao = resolvido["versao"]
         pagina = resolvido["pagina"]
         base = f"/s/{chave}"

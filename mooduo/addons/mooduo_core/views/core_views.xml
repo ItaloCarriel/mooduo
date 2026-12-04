@@ -148,7 +148,7 @@
     <kanban class="o-kanban-contact">
       <templates>
         <t t-name="card">
-          <field name="nome" widget="avatar"/>
+          <field name="nome" widget="avatar" foto="foto"/>
           <field name="nome" class="o-k-title"/>
           <field name="cpf_cnpj" widget="document" class="o-k-sub mono"/>
           <field name="telefone" widget="phone" class="o-k-line"/>

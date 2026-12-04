@@ -4,7 +4,10 @@
      Regra: uma extensão cujo xpath não acha o alvo cai inteira, em silêncio (views.resolve). Por isso o que depende de
      elemento do pet shop fica numa <view> separada, e as visões abaixo só miram elementos do Serviços. -->
 <mooduo>
-  <!-- OS da refrigeração: quem faz é o técnico; o ativo do cliente é o equipamento (geladeira, freezer, ar-condicionado). -->
+  <!-- OS da refrigeração: quem faz é o técnico; o ativo do cliente é o equipamento (geladeira, freezer, ar-condicionado).
+       "OS de" (atende) some: a OS da refrigeração sempre atende o equipamento do cliente. A aba Equipamento deixa de
+       depender dele (sem showif) e o preparador da refrigeração (models.py) grava atende = "ativo" na criação, para a
+       conferência "informe o equipamento" continuar valendo. A aba do equipamento avulso (svc.equipamento) não vale aqui. -->
   <view id="mooduo_refrigeracao.ordem_form_ramo" model="svc.ordem" type="form" priority="56" inherit="mooduo_service.ordem_form"
         name="Refrigeração: rótulos da OS">
     <data ramo="refrigeracao">
@@ -12,8 +15,13 @@
         <attribute name="string">Técnico</attribute>
         <attribute name="dica">Quem faz o serviço no equipamento; a comissão e o painel contam por ele.</attribute>
       </xpath>
+      <xpath expr="//field[@name='atende']" position="attributes">
+        <attribute name="invisible">1</attribute>
+      </xpath>
+      <xpath expr="//page[@name='equipamento']" position="replace"/>
       <xpath expr="//page[@name='ativo']" position="attributes">
         <attribute name="string">Equipamento</attribute>
+        <attribute name="showif"></attribute>
       </xpath>
       <xpath expr="//group[@name='at_a']" position="attributes">
         <attribute name="string">Equipamento do cliente</attribute>
@@ -30,6 +38,15 @@
       <xpath expr="//field[@name='defeito']" position="attributes">
         <attribute name="string">Defeito relatado</attribute>
       </xpath>
+    </data>
+  </view>
+
+  <!-- O pet shop põe a seção "Pet" (observações do pet) logo abaixo do cliente em toda OS. Na refrigeração ela sai e a
+       coluna da direita volta a ser Entrada. Visão separada: sem o pet shop o alvo não existe e só esta cai. -->
+  <view id="mooduo_refrigeracao.ordem_form_sem_pet" model="svc.ordem" type="form" priority="57" inherit="mooduo_service.ordem_form"
+        name="Refrigeração: OS sem as observações do pet">
+    <data ramo="refrigeracao">
+      <xpath expr="//group[@name='pet_obs']" position="replace"/>
     </data>
   </view>
 

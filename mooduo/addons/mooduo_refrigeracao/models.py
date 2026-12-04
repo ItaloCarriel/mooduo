@@ -11,10 +11,23 @@ from ..mooduo_service import servico as SV
 from . import servicos as S
 
 
+def preparar_ordem_refrigeracao(env, vals, rec) -> None:
+    """OS nova da refrigeração atende o equipamento do cliente (``atende = "ativo"``).
+
+    A tela da refrigeração esconde "OS de" (``mooduo_refrigeracao.ordem_form_ramo``), então o formulário não manda o
+    campo. Sem isto a conferência do Serviços leria "nenhum" e deixaria passar a OS sem o equipamento. Só na criação e
+    só quando ninguém informou o campo: a OS que já existe não muda, e os outros ramos não passam por aqui."""
+    if rec or vals.get("atende") or SV.ramo(env) != S.RAMO:
+        return
+    vals["atende"] = "ativo"
+
+
 def _ligar() -> None:
     S.registrar_ramo()
     if S.garantir_servicos not in SV.GARANTIDORES_RAMO.setdefault(S.RAMO, []):
         SV.GARANTIDORES_RAMO[S.RAMO].append(S.garantir_servicos)
+    if preparar_ordem_refrigeracao not in SV.PREPARADORES_ORDEM:
+        SV.PREPARADORES_ORDEM.append(preparar_ordem_refrigeracao)
 
 
 _ligar()

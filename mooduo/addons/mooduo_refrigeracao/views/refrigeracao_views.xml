@@ -142,9 +142,20 @@
       <xpath expr="/list" position="attributes">
         <attribute name="string">Equipamentos dos clientes</attribute>
       </xpath>
+      <xpath expr="//field[@name='tipo_id']" position="attributes">
+        <attribute name="string">Tipo de equipamento</attribute>
+      </xpath>
       <xpath expr="//field[@name='identificador']" position="attributes">
         <attribute name="string">Número de série</attribute>
       </xpath>
+    </data>
+  </view>
+  <view id="mooduo_refrigeracao.ativo_search_ramo" model="svc.ativo" type="search" priority="56" inherit="mooduo_service.ativo_search"
+        name="Refrigeração: busca de equipamentos">
+    <data ramo="refrigeracao">
+      <xpath expr="/search" position="attributes"><attribute name="string">Buscar equipamento…</attribute></xpath>
+      <field name="identificador" position="attributes"><attribute name="string">Número de série</attribute></field>
+      <filter name="por_tipo" position="attributes"><attribute name="string">Tipo de equipamento</attribute></filter>
     </data>
   </view>
 </mooduo>

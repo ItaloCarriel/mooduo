@@ -514,6 +514,9 @@ def _restringir_apps(conn, user_id, apps: list[dict]) -> list[dict]:
     ac = Acesso(types.SimpleNamespace(conn=conn, user_id=user_id))
     if ac.e_super():
         return apps
+    # Apps (instalar e desinstalar módulos) só para o administrador do sistema, como no Odoo 19 (base.group_system):
+    # os grupos "Usuário" do app são dados a todos, então o filtro é explícito. Nenhum grupo é apagado.
+    apps = [a for a in apps if a["key"] != "apps"]
     base = _hrefs_por_modelo()
 
     def pode(href) -> bool:
@@ -950,15 +953,25 @@ def conta_tema(request: Request, tema: str = Form("system"), next: str = Form("/
 
 
 def _app_do_menu(request: Request, key: str):
+    """App cujo menu a pessoa personaliza, com os apps de dentro já fundidos no dono (Estoque no Catálogo, por
+    exemplo), igual ao menu que ela vê: o submenu de dentro é editável como parte do dono."""
     with db.init_pool().connection() as conn:
-        apps = apps_for(installed_modules(conn), conn)
+        apps = _apps_dentro_de_outro(apps_for(installed_modules(conn), conn))
     return next((a for a in apps if a["key"] == key), None), apps
+
+
+def _dono_do_menu(key: str) -> str | None:
+    """App de destino de quem fica dentro de outro (``dentro_de``): o menu dele se personaliza no destino."""
+    return next((a["dentro_de"] for a in APPS if a["key"] == key and a.get("dentro_de")), None)
 
 
 @app.get("/conta/menus", response_class=HTMLResponse)
 def conta_menus(request: Request, app_key: str = Query("", alias="app")):
     """Cada pessoa escolhe o que aparece no menu de cada app: mostrar, renomear e reordenar."""
     ctx = load_context(request)
+    dono = _dono_do_menu(app_key)
+    if dono:                         # link antigo (?app=estoque, ?app=dfe…): o menu agora é o do app dono
+        return RedirectResponse(f"/conta/menus?app={dono}", status_code=303)
     alvo, apps = _app_do_menu(request, app_key)
     if not alvo:
         alvo = next((a for a in apps if a.get("menus")), None)
@@ -1018,6 +1031,7 @@ async def conta_menus_salvar(request: Request):
 @app.post("/conta/menus/restaurar")
 def conta_menus_restaurar(request: Request, app_key: str = Form("", alias="app")):
     ctx = load_context(request)
+    app_key = _dono_do_menu(app_key) or app_key
     with db.init_pool().connection() as conn:
         with conn.transaction():
             conn.execute("DELETE FROM settings_menu_usuario WHERE user_id=%s AND app_key=%s", (ctx["user"]["id"], app_key))
@@ -1215,7 +1229,7 @@ APPS: list[dict] = [
                                               ("Estoque", "/loja-roupas/estoque"), ("Clientes", "/loja-roupas/clientes"),
                                               ("Relatórios", "/loja-roupas/relatorios")]},
     {"key": "apps", "name": "Apps", "href": "/modulos", "module": "mooduo_core",
-     "prefixes": ("/modulos",), "menus": [("Módulos", "/modulos"), ("Técnico", "/configuracoes/tecnico/modelos")]},
+     "prefixes": ("/modulos",), "menus": [("Módulos", "/modulos")]},   # Técnico fica em Configurações
     # Como Definições do Odoo: poucos itens na barra; o resto abre em lista sob o item.
     {"key": "configuracoes", "name": "Configurações", "href": "/configuracoes", "module": "mooduo_settings",
      "prefixes": ("/configuracoes", "/studio"), "menus": [

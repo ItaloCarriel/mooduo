@@ -233,14 +233,22 @@ def autorizar_contingencias(env, *, permitir_producao: bool | None = None, em=No
     return feitos
 
 
-def cancelar_documento(env, doc, justificativa: str, *, permitir_producao: bool = False):
-    """Cancela a NF-e/NFC-e na SEFAZ. Contingência ainda não enviada só é baixada aqui, para não ser autorizada depois."""
+MOTIVOS_CANCELAMENTO_NFSE = {"1": "Erro na emissão", "2": "Serviço não prestado", "9": "Outros"}   # TSCodJustCanc
+
+
+def cancelar_documento(env, doc, justificativa: str, *, permitir_producao: bool = False, cod_motivo: str | None = None):
+    """Cancela a NF-e/NFC-e na SEFAZ, ou a NFS-e Nacional na Sefin (evento 101101, pela chave de acesso).
+
+    Contingência ainda não enviada só é baixada aqui, para não ser autorizada depois. ``cod_motivo`` (1, 2 ou 9) só
+    vale para a NFS-e."""
     if not doc:
         return None
     doc = env["fiscal.emitido"].browse([doc.id])
     if not doc:
         return None
     texto = " ".join(str(justificativa or "").split())
+    if doc.documento == "nfse_nacional":
+        return _cancelar_nfse(env, doc, texto, cod_motivo=cod_motivo, permitir_producao=permitir_producao)
     if doc.situacao == "contingencia":
         doc.write({"situacao": "cancelada", "motivo": (texto or "Cancelada antes da autorização")[:255]})
         return None
@@ -273,6 +281,50 @@ def cancelar_documento(env, doc, justificativa: str, *, permitir_producao: bool 
     RepositorioBanco(env, documento).registrar_evento(
         doc.chave, "110111", cstat=cstat, motivo=motivo, protocolo=nprot or "", xml=xml)
     return cstat
+
+
+def _cancelar_nfse(env, doc, texto: str, *, cod_motivo: str | None, permitir_producao: bool):
+    """NFS-e Nacional: evento 101101 na Sefin com a chave de acesso (a NFS-e não tem protocolo como a NF-e).
+
+    A empresa é a do documento, não a ativa na sessão. Rejeição da Sefin (ex.: fora do prazo do município) sobe com o
+    código e a descrição devolvidos; nada é marcado como cancelado nesse caso."""
+    if doc.situacao == "cancelada":
+        return None
+    if doc.situacao != "autorizada":
+        raise ErroFiscal("Só uma NFS-e autorizada pode ser cancelada.")
+    if doc.company_id and doc.company_id != env.company_id:
+        env = env.with_company(doc.company_id)
+        doc = env["fiscal.emitido"].browse([doc.id])
+    if int(doc.ambiente or 0) == 1 and not permitir_producao:
+        raise ErroConfiguracao("cancelamento em PRODUÇÃO bloqueado: passe permitir_producao=True só após confirmação "
+                               "explícita do responsável.")
+    cod = str(cod_motivo or "").strip()
+    if cod not in MOTIVOS_CANCELAMENTO_NFSE:
+        raise ErroFiscal("Escolha o motivo do cancelamento da NFS-e: 1 Erro na emissão, 2 Serviço não prestado ou 9 Outros.")
+    if not 15 <= len(texto) <= 255:
+        raise ErroFiscal("A justificativa do cancelamento precisa ter entre 15 e 255 caracteres.")
+    chave = (doc.chave_acesso or "").strip()
+    if not chave:
+        raise ErroFiscal("A NFS-e autorizada está sem a chave de acesso: não dá para cancelar pela Sefin. "
+                         "Traga a nota do Portal Nacional (Fiscal › NFS-e do Portal) e tente de novo.")
+    ctx = contexto_emissao(env, "nfse_nacional")
+    cnpj = "".join(x for x in env.company.cnpj if x.isdigit())
+    rest = nfse_transmitter.cliente_rest(ctx.sessao, int(doc.ambiente))
+    repo = RepositorioBanco(env, "nfse_nacional")
+    try:
+        xml = nfse_transmitter.cancelar(ctx.assinador, rest, ambiente=int(doc.ambiente), cnpj=cnpj, chave=chave,
+                                        cod_motivo=cod, motivo=texto, confirmado=True)
+    except ErroRejeicao as exc:
+        repo.registrar_tentativa(doc.chave, "cancelamento", motivo=f"{exc.cstat}: {exc.motivo}"[:500], http=1)
+        raise
+    except ErroTransporte as exc:
+        repo.registrar_tentativa(doc.chave, "cancelamento", motivo=f"HTTP {exc.status or '?'}: {str(exc)[:300]}", http=1)
+        raise
+    motivo = f"Cancelada ({MOTIVOS_CANCELAMENTO_NFSE[cod]}): {texto}"[:255]
+    doc.write({"situacao": "cancelada", "motivo": motivo})
+    repo.registrar_tentativa(doc.chave, "cancelamento", motivo="NFS-e cancelada", http=1)
+    repo.registrar_evento(doc.chave, "101101", motivo=motivo, xml=xml)
+    return "101101"
 
 
 def prestador_da_empresa(env) -> nfse_builder.Pessoa:

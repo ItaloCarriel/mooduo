@@ -922,7 +922,8 @@ def _cancelar_parcelas(env, mov) -> None:
 
 
 def _cancelar_notas_fiscais(env, mov, texto: str) -> None:
-    """NF-e/NFC-e ligada à fatura: autorizada cancela na SEFAZ; contingência é baixada para não ser autorizada depois."""
+    """NF-e/NFC-e ligada à fatura: autorizada cancela na SEFAZ; contingência é baixada para não ser autorizada depois.
+    NFS-e autorizada: o estorno para e pede o cancelamento da NFS-e antes (com motivo, pela tela da nota)."""
     if "fiscal.emitido" not in env:
         return
     docs = list(env["fiscal.emitido"].search(Filter.and_(
@@ -930,6 +931,12 @@ def _cancelar_notas_fiscais(env, mov, texto: str) -> None:
         Filter.in_("situacao", ["autorizada", "contingencia"])), limit=10))
     if not docs:
         return
+    nfse = [d for d in docs if d.documento == "nfse_nacional" and d.situacao == "autorizada"]
+    if nfse:
+        # A NFS-e pede motivo (1, 2 ou 9) e é irreversível: cancela-se pela tela da nota, não de carona no estorno.
+        d = nfse[0]
+        raise FaturaErro(f"Esta fatura tem a NFS-e {d.serie or 1}/{d.numero or ''} autorizada. Cancele a NFS-e antes de "
+                         "estornar: abra a nota (Ver NFS-e) e use Cancelar NFS-e. Depois estorne de novo.")
     from mooduo.addons.mooduo_fiscal_br import servico as fiscal
     from mooduo.addons.mooduo_fiscal_br.emissor.nucleo.erros import ErroFiscal
 

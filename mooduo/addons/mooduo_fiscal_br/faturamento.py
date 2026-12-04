@@ -694,6 +694,7 @@ def emitir_fatura(env, movimento_id, *, documento: str = "nfe", serie: int | Non
         _ligar_emitido(env, movimento_id)
         return res
     if documento == "nfse_nacional":
+        env = env_do_documento(env, movimento_id)        # número, prestador e certificado: os da empresa da fatura
         return _emitir(env, documento, origem,
                        lambda e: montar_dps_da_fatura(e, movimento_id, serie=serie, emissao=emissao),
                        lambda e, dps, origem, permitir_producao: servico.emitir_nfse(
@@ -702,18 +703,53 @@ def emitir_fatura(env, movimento_id, *, documento: str = "nfe", serie: int | Non
     raise ErroFiscal(f"documento fiscal desconhecido: {documento!r}")
 
 
+def env_do_documento(env, movimento_id):
+    """Ambiente na empresa DONA da fatura. A NFS-e sai com o CNPJ, a numeração, a configuração e o certificado da
+    empresa do documento, não da empresa ativa na sessão (quem vê matriz e filial pode estar com outra ativa)."""
+    mov = _reg(env, "fin.movimento", movimento_id)
+    cid = mov.get("company_id")
+    if cid and cid != env.company_id:
+        return env.with_company(cid)
+    return env
+
+
+# regime_tributario da empresa -> (opSimpNac, regApTribSN) da DPS (XSD 1.01, tiposComplexos: TSOpSimpNac/TSRegApTribSN)
+REG_AP_TRIB_SN_OPCOES = ("2", "3")
+
+
+def regime_da_dps(regime: str | None, reg_ap_trib_sn=None) -> tuple[int, int | None]:
+    """``mei`` -> 2 sem regApTribSN; ``simples`` -> 3 com regApTribSN 1; ``simples_excesso`` -> 3 com regApTribSN 2 ou 3,
+    vindo de Configurações › Fiscal › NFS-e Nacional (sem valor não emite: o sistema não escolhe por você);
+    os demais (normal, presumido, real) -> 1 sem regApTribSN. regApTribSN só existe para optante ME/EPP (E0162)."""
+    r = (regime or "").strip().lower()
+    if r == "mei":
+        return 2, None
+    if r == "simples":
+        return 3, 1
+    if r == "simples_excesso":
+        v = _digitos(reg_ap_trib_sn)
+        if v not in REG_AP_TRIB_SN_OPCOES:
+            raise DadoFiscalAusente(
+                "A empresa está no Simples Nacional com excesso de sublimite: informe o regime de apuração da NFS-e "
+                "(2 ou 3) em Configurações › Fiscal › NFS-e Nacional. O valor vem do contador.")
+        return 3, int(v)
+    return 1, None
+
+
 def montar_dps_da_fatura(env, movimento_id, *, serie: int | None = None, emissao: dt.datetime | None = None):
     """DPS da NFS-e Nacional a partir das linhas de SERVIÇO da fatura (a soma vira um só serviço da nota)."""
     from .emissor.nfse_nacional import builder as N
     from .servico import prestador_da_empresa
 
+    env = env_do_documento(env, movimento_id)
     mov = _reg(env, "fin.movimento", movimento_id)
     if not mov or mov.get("tipo") != "venda":
         raise DadoFiscalAusente("A NFS-e sai de uma fatura de cliente (venda).")
     linhas = _linhas_da_fatura(env, movimento_id, servicos=True)
     if not linhas:
         raise DadoFiscalAusente("A fatura não tem serviço: marque o tipo do produto como Serviço para emitir NFS-e.")
-    cfg = get_values(env, ["fiscal.nfse_serie", "fiscal.nfse_ctribnac", "fiscal.nfse_aliquota_iss"])
+    cfg = get_values(env, ["fiscal.nfse_serie", "fiscal.nfse_ctribnac", "fiscal.nfse_aliquota_iss",
+                           "fiscal.nfse_reg_ap_trib_sn"])
     ctrib = _digitos(cfg["fiscal.nfse_ctribnac"])
     if len(ctrib) != 6:
         raise DadoFiscalAusente("Informe o código de tributação nacional do serviço (6 números) em Configurações › Fiscal › "
@@ -736,14 +772,16 @@ def montar_dps_da_fatura(env, movimento_id, *, serie: int | None = None, emissao
                            parceiro.get("logradouro") if completo else "", parceiro.get("numero") or "S/N",
                            parceiro.get("bairro") or "", parceiro.get("complemento") or "", "", "",
                            parceiro.get("email") or "")
-    simples = (c.regime_tributario or "") == "simples"
+    op_simp_nac, reg_ap_trib_sn = regime_da_dps(c.regime_tributario, cfg.get("fiscal.nfse_reg_ap_trib_sn"))
+    # pAliq: o MEI nunca informa (E0600). Nos outros regimes só vai quando a configuração está preenchida; se o
+    # município de incidência já está no Sistema Nacional, a conferência avisa para deixar em branco (E0617/E0625).
+    aliquota = None if op_simp_nac == 2 else _d(cfg["fiscal.nfse_aliquota_iss"], None)
     serie_dps = int(serie or cfg["fiscal.nfse_serie"] or 1)
     # a rejeição (ou o 403 do servidor) reaproveita o número já reservado desta fatura em vez de gastar outro
     numero_dps, serie_dps = numero_da_origem(env, ("fin.movimento", str(movimento_id)), "nfse_nacional", serie_dps)
     return N.DPS(prestador=prestador_da_empresa(env), servico=N.Servico(ctrib, descricao, total, c.municipio_ibge),
                  numero=numero_dps, serie=serie_dps, tomador=tomador,
-                 emissao=emissao, op_simp_nac=3 if simples else 1, reg_ap_trib_sn=1 if simples else None,
-                 aliquota_issqn=_d(cfg["fiscal.nfse_aliquota_iss"], None))
+                 emissao=emissao, op_simp_nac=op_simp_nac, reg_ap_trib_sn=reg_ap_trib_sn, aliquota_issqn=aliquota)
 
 
 def emitir_venda(env, pedido_id, *, serie: int = 1, permitir_producao: bool = False, em=None):

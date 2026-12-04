@@ -131,6 +131,9 @@ class Versao(_Empresa):
     criado_por = fields.UUID("Publicada por")
 
 
+TIPOS_REDIRECIONAMENTO = [("301", "Permanente (301)"), ("302", "Temporário (302)")]
+
+
 class Redirecionamento(_Empresa):
     _name = "site.redirecionamento"
     _description = "Endereço antigo"
@@ -141,6 +144,9 @@ class Redirecionamento(_Empresa):
     pagina_id = fields.Many2one("site.pagina", "Página", check_company=True)
     caminho_antigo = fields.Char("Endereço antigo", required=True)
     caminho_novo = fields.Char("Endereço novo", required=True)
+    tipo = fields.Selection(TIPOS_REDIRECIONAMENTO, "Tipo", default="302")
+    manual = fields.Boolean("Criado à mão", default=False)
+    ativo = fields.Boolean("Ativo", default=True)
 
 
 class Midia(_Empresa):

@@ -111,4 +111,44 @@
       <filter name="group_pagina_id" string="Página" group_by="pagina_id"/>
     </search>
   </view>
+  <!-- ================================================================= Redirecionamentos -->
+  <view id="mooduo_website.redirecionamento_list" model="site.redirecionamento" type="list" priority="10">
+    <list string="Redirecionamentos">
+      <field name="caminho_antigo" widget="link"/>
+      <field name="caminho_novo"/>
+      <field name="tipo"/>
+      <field name="manual"/>
+      <field name="pagina_id"/>
+      <field name="ativo"/>
+    </list>
+  </view>
+  <view id="mooduo_website.redirecionamento_kanban" model="site.redirecionamento" type="kanban" priority="10">
+    <kanban>
+      <templates>
+        <t t-name="card">
+          <field name="caminho_antigo" class="o-k-title"/>
+          <field name="caminho_novo" class="o-k-sub"/>
+          <footer>
+            <field name="tipo"/>
+          </footer>
+        </t>
+      </templates>
+    </kanban>
+  </view>
+  <view id="mooduo_website.redirecionamento_search" model="site.redirecionamento" type="search" priority="10">
+    <search string="Endereço antigo ou novo">
+      <field name="caminho_antigo"/>
+      <field name="caminho_novo"/>
+      <filter name="permanentes" string="Permanentes (301)" domain='[["tipo","=","301"]]'/>
+      <filter name="temporarios" string="Temporários (302)" domain='[["tipo","=","302"]]'/>
+      <separator/>
+      <filter name="manuais" string="Criados à mão" domain='[["manual","=",true]]'/>
+      <filter name="automaticos" string="Automáticos" domain='[["manual","=",false]]'/>
+      <separator/>
+      <filter name="arquivados" string="Desligados" domain='[["ativo","=",false]]'/>
+      <separator/>
+      <filter name="group_tipo" string="Tipo" group_by="tipo"/>
+      <filter name="group_pagina_id" string="Página" group_by="pagina_id"/>
+    </search>
+  </view>
 </mooduo>

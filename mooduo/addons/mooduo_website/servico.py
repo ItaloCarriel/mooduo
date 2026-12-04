@@ -126,7 +126,7 @@ def _redirecionar(env, site_id, pagina_id, antigo: str, novo: str) -> None:
     ja = env["site.redirecionamento"].search(
         Filter.and_(Filter.eq("site_id", site_id), Filter.eq("caminho_antigo", antigo)), limit=1)
     if ja:
-        ja.write({"caminho_novo": novo, "pagina_id": pagina_id})
+        ja.write({"caminho_novo": novo, "pagina_id": pagina_id, "ativo": True})
     else:
         env["site.redirecionamento"].create({
             "site_id": site_id, "pagina_id": pagina_id, "caminho_antigo": antigo, "caminho_novo": novo})
@@ -717,10 +717,91 @@ def resolver_publico(env, site, caminho: str):
         if versao:
             return {"pagina": pagina, "versao": versao, "redireciona": None}
     redir = env["site.redirecionamento"].search(
-        Filter.and_(Filter.eq("site_id", site.id), Filter.eq("caminho_antigo", caminho)), limit=1)
+        Filter.and_(Filter.eq("site_id", site.id), Filter.eq("caminho_antigo", caminho), Filter.eq("ativo", True)),
+        limit=1)
     if redir:
-        return {"pagina": None, "versao": None, "redireciona": redir.caminho_novo}
+        return {"pagina": None, "versao": None, "redireciona": redir.caminho_novo,
+                "tipo": 301 if redir.tipo == "301" else 302}
     return None
+
+
+# --------------------------------------------------------------------------- redirecionamentos à mão
+# Cada registro guarda o tipo (301 permanente ou 302 temporário). Os automáticos, criados quando o endereço da
+# página muda, continuam 302 como antes.
+
+def _caminho_redir(valor: str, rotulo: str, *, externo: bool = False) -> str:
+    url = (valor or "").strip()
+    if externo and url.lower().startswith(("https://", "http://")):
+        if any(c.isspace() for c in url) or len(url) > 300:
+            raise SiteErro(f"{rotulo}: endereço inválido.")
+        return url
+    if not url.startswith("/") or url.startswith("//") or any(c.isspace() for c in url) or len(url) > 300:
+        dica = " ou https://" if externo else ""
+        raise SiteErro(f"{rotulo}: comece com /{dica}, como /promocao.")
+    url = url.split("#", 1)[0].split("?", 1)[0]
+    return url.rstrip("/") if len(url) > 1 else url
+
+
+def _validar_redirecionamento(env, site, origem: str, destino: str, tipo: str, rid=None) -> tuple:
+    origem = _caminho_redir(origem, "Endereço antigo")
+    destino = _caminho_redir(destino, "Endereço novo", externo=True)
+    if tipo not in ("301", "302"):
+        raise SiteErro("Escolha o tipo: permanente (301) ou temporário (302).")
+    if origem == "/":
+        raise SiteErro("A página inicial não pode ser redirecionada.")
+    if origem == destino:
+        raise SiteErro("O endereço novo é igual ao antigo.")
+    pagina = env["site.pagina"].search(
+        Filter.and_(Filter.eq("site_id", site.id), Filter.eq("caminho", origem), Filter.eq("ativo", True)), limit=1)
+    if pagina:
+        raise SiteErro(f"Já existe uma página em {origem}. Mude o endereço da página no editor dela.")
+    outro = env["site.redirecionamento"].search(
+        Filter.and_(Filter.eq("site_id", site.id), Filter.eq("caminho_antigo", origem)), limit=1)
+    if outro and outro.id != rid:
+        raise SiteErro(f"Já existe um redirecionamento de {origem}.")
+    # recusa laço: seguindo os redirecionamentos ativos a partir do destino, não pode voltar à origem
+    vistos, atual = set(), destino
+    while atual.startswith("/") and atual not in vistos and len(vistos) < 50:
+        if atual == origem:
+            raise SiteErro("Esse redirecionamento faria um laço (o endereço voltaria para ele mesmo).")
+        vistos.add(atual)
+        prox = env["site.redirecionamento"].search(
+            Filter.and_(Filter.eq("site_id", site.id), Filter.eq("caminho_antigo", atual), Filter.eq("ativo", True),
+                        Filter.ne("id", rid) if rid else Filter.TRUE), limit=1)
+        if not prox:
+            break
+        atual = prox.caminho_novo
+    return origem, destino
+
+
+def criar_redirecionamento(env, origem: str, destino: str, tipo: str = "301"):
+    site = site_da_empresa(env)
+    if not site:
+        raise SiteErro("Crie o site antes de criar um redirecionamento.")
+    origem, destino = _validar_redirecionamento(env, site, origem, destino, tipo)
+    return env["site.redirecionamento"].create({
+        "site_id": site.id, "caminho_antigo": origem, "caminho_novo": destino, "tipo": tipo,
+        "manual": True, "ativo": True})
+
+
+def _redirecionamento(env, rid):
+    site = site_da_empresa(env)
+    redir = env["site.redirecionamento"].browse([rid]) if rid else None
+    if not site or not redir or redir.site_id != site.id:
+        raise SiteErro("Redirecionamento não encontrado neste site.")
+    return site, redir
+
+
+def atualizar_redirecionamento(env, rid, origem: str, destino: str, tipo: str, ativo: bool):
+    site, redir = _redirecionamento(env, rid)
+    origem, destino = _validar_redirecionamento(env, site, origem, destino, tipo, rid=redir.id)
+    redir.write({"caminho_antigo": origem, "caminho_novo": destino, "tipo": tipo, "ativo": bool(ativo)})
+    return env["site.redirecionamento"].browse([redir.id])
+
+
+def excluir_redirecionamento(env, rid) -> None:
+    _site, redir = _redirecionamento(env, rid)
+    env.conn.execute("DELETE FROM site_redirecionamento WHERE id = %s", (redir.id,))
 
 
 def remover_site(env) -> None:

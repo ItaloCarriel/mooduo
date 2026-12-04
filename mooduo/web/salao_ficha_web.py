@@ -28,7 +28,10 @@ def ficha_pagina(request: Request, rid: uuid.UUID):
 
                 filtro = ordens_do_tecnico(env, tecnico_id)
             dados = FH.ficha_da_cliente(env, rid, filtro)
+            from ..views import ramo_do_env
+
+            barbearia = ramo_do_env(env) == "barbearia"     # "deste cliente" no lugar de "desta cliente"
     except OsErro as exc:
         toast(request, "error", str(exc))
         return RedirectResponse("/clientes", status_code=303)
-    return render(request, "salao_ficha.html", ctx, f=dados)
+    return render(request, "salao_ficha.html", ctx, f=dados, barbearia=barbearia)

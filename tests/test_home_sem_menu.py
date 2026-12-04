@@ -16,7 +16,7 @@ HOME = (RAIZ / "mooduo" / "web" / "templates" / "home.html").read_text("utf-8")
 
 def test_botao_escondido_so_na_home():
     assert "body.o-home .o-navbar .o-menu-toggle { display: none; }" in CSS
-    assert '{% block body_class %}o-home{% endblock %}' in HOME
+    assert "{% block body_class %}o-home{% endblock %}" in HOME
 
 
 def test_botao_continua_nas_outras_telas():

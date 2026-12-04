@@ -8,6 +8,7 @@ Casos em docs/qa/financeiro.md.
 from __future__ import annotations
 
 import datetime as dt
+import pathlib
 import uuid
 from decimal import Decimal as D
 
@@ -385,3 +386,32 @@ def test_pdf_do_relatorio_deve_trazer_empresa_hierarquia_e_valores_sem_moeda(web
     for faixa in faixas:
         assert faixa in corpo, faixa
     assert "#E9E9EC" in html and "#DCDCE1" in html
+
+
+# ------------------------------------------------------------------ ajustes depois do PR #164
+def test_balanco_nao_deve_repetir_a_conta_raiz_dentro_da_secao(web_qa):
+    import re
+    _lancar_qa(web_qa.empresa.id)
+    t = web_qa.get("/financeiro/relatorios/balanco?ate=2026-12-31").text
+    assert '<span class="fin-cod">1</span>' not in t and '<span class="fin-cod">2</span>' not in t     # sem "1 ATIVO" nem "2 PASSIVO"
+    assert '<span class="fin-cod">1.1</span>' in t                                                      # a árvore começa no nível 2
+    ids = set(re.findall(r'data-id="([^"]+)"', t))
+    pais = set(re.findall(r'data-pai="([^"]+)"', t))
+    assert pais <= ids, "todo filho aponta para uma linha que existe (a seção, quando a raiz sai)"
+    assert re.search(r'data-pai="b:ativo"', t), "o nível 2 passa a abrir e fechar junto com a seção"
+    assert "CAIXA FOLHA QA" in t and "Total do ativo" in t
+
+
+def test_celular_deve_ter_regras_para_livros_balancete_cabecalho_e_botao_pdf(web_qa):
+    css = (pathlib.Path(__file__).resolve().parents[1] / "mooduo" / "web" / "static" / "financeiro-rel.css").read_text(encoding="utf-8")
+    cel = css.split("@media (max-width: 700px)")[1].split("tema escuro")[0]
+    assert "height: 34px" in cel and "calc(4px + var(--n, 0) * 8px)" in cel                  # PDF 34 px e recuo de 8 px por nível
+    assert "font-size: 12px; white-space: nowrap" in cel                                      # caixa de período numa linha
+    assert ".fin-cab-cols { display: none; }" in cel and 'grid-template-areas: "data doc saldo" "hist hist mov"' in cel
+    assert "td.fin-zero { display: none; }" in cel and 'content: "("' in cel                  # só o lado com valor; crédito entre parênteses
+    assert "grid-template-columns: repeat(4, minmax(0, 1fr))" in cel and "attr(data-rot)" in cel
+    _lancar_qa(web_qa.empresa.id)
+    bal = web_qa.get("/financeiro/relatorios/balancete?de=2026-01-01&ate=2026-12-31").text
+    assert "fin-tab-balancete" in bal and 'data-rot="Anterior"' in bal and 'data-rot="Saldo"' in bal
+    razao = web_qa.get("/financeiro/relatorios/caixa?de=2026-01-01&ate=2026-12-31").text
+    assert "fin-deb" in razao and "fin-cred fin-zero" in razao and "fin-hist" in razao and "fin-sld" in razao

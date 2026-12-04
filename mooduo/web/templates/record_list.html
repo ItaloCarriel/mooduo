@@ -12,6 +12,15 @@
     {% if not cfg.no_new %}<a class="o-btn o-btn-primary" href="{{ cfg.base }}/novo{% if f %}?filtro={{ f[0] }}{% endif %}">Novo</a>{% endif %}
     {% endif %}
     {% with parte='menu' %}{% include "_io.html" %}{% endwith %}
+    {% if report_options and records %}{# Imprimir: com linhas marcadas, as marcadas; sem marcação, o que a lista mostra (filtro, busca, período) #}
+    <details class="o-dropdown o-action-menu o-imprimir-menu" data-imprimir-filtro>
+      <summary class="o-btn o-btn-secondary">Imprimir</summary>
+      <div class="o-dropdown-menu">
+        {% for url, rotulo in report_options %}<button type="submit" form="{{ 'imprimir-filtro' if view == 'kanban' else 'bulk-form' }}" formaction="{{ url }}{% if request.url.query %}?{{ request.url.query }}{% endif %}" class="o-dropdown-item" data-no-confirm>{{ rotulo }}</button>{% endfor %}
+      </div>
+    </details>
+    <form id="imprimir-filtro" method="post" hidden><input type="hidden" name="back" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}"></form>
+    {% endif %}
     {{ ui.breadcrumbs([(cfg.title, None)]) }}
   </div>
   <div class="o-cp-center">

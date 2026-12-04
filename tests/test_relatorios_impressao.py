@@ -85,3 +85,29 @@ def test_volta_so_aceita_caminho_interno():
     RL = _rl()
     assert RL._volta("/vendas?f=x", "/b") == "/vendas?f=x"
     assert RL._volta("//evil.example", "/b") == "/b" and RL._volta("https://x", "/b") == "/b"
+
+
+# ------------------------------------------------------------------ PR 2: sem seleção, o filtro atual da lista
+def test_sem_selecao_imprime_o_que_o_filtro_da_lista_mostra(web_qa):
+    _produtos(web_qa.empresa.id, "FILTROSM44-A", "OUTROSM44-B")
+    r = web_qa.post("/relatorios/lista/core.produto/precos?q=FILTROSM44", data={"back": "/produtos?q=FILTROSM44"})
+    assert r.status_code == 200, r.text[:300]
+    assert "Produto FILTROSM44-A" in r.text and "Produto OUTROSM44-B" not in r.text
+    assert "conforme o filtro da lista" in r.text
+    assert 'action="/relatorios/lista/core.produto/precos.pdf?q=FILTROSM44"' in r.text
+    pdf = web_qa.post("/relatorios/lista/core.produto/precos.pdf?q=FILTROSM44", data={})
+    assert pdf.status_code == 200 and pdf.content[:4] == b"%PDF"
+
+
+def test_filtro_sem_resultado_nao_imprime_o_cadastro_inteiro(web_qa):
+    _produtos(web_qa.empresa.id, "NADA-SM44")
+    r = web_qa.get("/relatorios/lista/core.produto/precos?q=zzzz-nao-existe-sm44")
+    assert r.status_code == 200 and "Nenhum registro." in r.text and "Produto NADA-SM44" not in r.text
+
+
+def test_lista_tem_imprimir_fora_da_barra_com_a_query_da_tela(web_qa):
+    _produtos(web_qa.empresa.id, "LISTA-SM44")
+    t = web_qa.get("/produtos?q=LISTA-SM44").text
+    assert "data-imprimir-filtro" in t
+    assert 'formaction="/relatorios/lista/core.produto/precos?q=LISTA-SM44"' in t
+    assert 'form="bulk-form"' in t                    # com linhas marcadas, o mesmo menu imprime as marcadas

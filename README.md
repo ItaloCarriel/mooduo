@@ -22,12 +22,12 @@ Quando aparecer `Uvicorn running on http://0.0.0.0:8080` (porta interna do conta
 
 | O quê | Endereço |
 |---|---|
-| **Mooduo (nó local)** | http://localhost:8180 |
+| **Mooduo (nó local)** | http://localhost:8080 |
 | Nuvem simulada (eventos recebidos por empresa) | http://localhost:8090 |
-| Saúde (JSON) | http://localhost:8180/health |
+| Saúde (JSON) | http://localhost:8080/health |
 | PostgreSQL 16 (opcional, p/ DBeaver/pgAdmin) | `localhost:5433`, usuário `postgres`, senha `postgres` |
 
-A porta do Mooduo no navegador é a de `MOODUO_PORT` no `.env` (8180 nesta instalação; sem `MOODUO_PORT` o padrão do `docker-compose.yml` é 8080). A porta 8069 **não** é usada de propósito, para não confundir com o Odoo.
+A porta do Mooduo no navegador é a de `MOODUO_PORT` no `.env` (padrão 8080, como no `.env.example` e no `docker-compose.yml`). Na máquina de execução compartilhada (`C:\PROJETOS\mooduo`) ela é 8180, definida por `MOODUO_PORT=8180` no `.env`. A porta 8069 **não** é usada de propósito, para não confundir com o Odoo.
 
 **Logins de demonstração** (senha de todos: `mooduo`):
 

@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Refrigeração: só rótulos e ordem dos campos nas telas do Serviços, no ramo "refrigeracao". Nenhum campo novo. -->
+<!-- Refrigeração: rótulos, ordem dos campos e o que sai das telas do Serviços, no ramo "refrigeracao". Nenhum campo novo
+     e nenhum dado apagado: o que é do pet shop ou da oficina só deixa de aparecer nesta empresa.
+     Regra: uma extensão cujo xpath não acha o alvo cai inteira, em silêncio (views.resolve). Por isso o que depende de
+     elemento do pet shop fica numa <view> separada, e as visões abaixo só miram elementos do Serviços. -->
 <mooduo>
   <!-- OS da refrigeração: quem faz é o técnico; o ativo do cliente é o equipamento (geladeira, freezer, ar-condicionado). -->
   <view id="mooduo_refrigeracao.ordem_form_ramo" model="svc.ordem" type="form" priority="56" inherit="mooduo_service.ordem_form"
@@ -27,6 +30,46 @@
       <xpath expr="//field[@name='defeito']" position="attributes">
         <attribute name="string">Defeito relatado</attribute>
       </xpath>
+    </data>
+  </view>
+
+  <!-- Lista de OS da refrigeração: sem placa (é de veículo) e com o técnico. -->
+  <view id="mooduo_refrigeracao.ordem_list_ramo" model="svc.ordem" type="list" priority="56" inherit="mooduo_service.ordem_list"
+        name="Refrigeração: colunas da lista de OS">
+    <data ramo="refrigeracao">
+      <field name="placa" position="replace"/>
+      <field name="funcionario_id" position="attributes"><attribute name="string">Técnico</attribute></field>
+    </data>
+  </view>
+
+  <view id="mooduo_refrigeracao.ordem_search_ramo" model="svc.ordem" type="search" priority="56" inherit="mooduo_service.ordem_search"
+        name="Refrigeração: busca da lista de OS">
+    <data ramo="refrigeracao">
+      <xpath expr="/search" position="attributes"><attribute name="string">Cliente, equipamento, série ou número da OS</attribute></xpath>
+      <field name="placa" position="replace"/>
+      <filter name="group_funcionario" position="attributes"><attribute name="string">Técnico</attribute></filter>
+    </data>
+  </view>
+
+  <!-- Cartão do celular. Só a visão primária recebe extensões e ela muda com o pet shop instalado (o cartão dele tem
+       prioridade 10): uma visão para cada caso, as duas só na refrigeração. -->
+  <view id="mooduo_refrigeracao.ordem_kanban_ramo" model="svc.ordem" type="kanban" priority="56" inherit="mooduo_service.ordem_kanban"
+        name="Refrigeração: cartão da OS sem placa">
+    <data ramo="refrigeracao">
+      <field name="placa" position="replace"/>
+    </data>
+  </view>
+  <view id="mooduo_refrigeracao.ordem_kanban_ramo_pet" model="svc.ordem" type="kanban" priority="56" inherit="mooduo_petshop.ordem_kanban"
+        name="Refrigeração: cartão da OS sem as observações do pet">
+    <data ramo="refrigeracao">
+      <field name="observacoes_pet" position="replace">
+        <field name="equipamento" class="o-k-line"/>
+        <field name="previsao_entrega" class="o-k-line"/>
+      </field>
+      <field name="company_id" position="before">
+        <field name="situacao_id" widget="badge"/>
+        <field name="total"/>
+      </field>
     </data>
   </view>
 

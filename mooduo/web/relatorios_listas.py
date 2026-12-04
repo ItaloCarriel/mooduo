@@ -407,6 +407,13 @@ RELATORIOS: dict[str, list] = {
     ],
 }
 
+def _registrar_modulos() -> None:
+    """Relatórios que moram em arquivos próprios (serviços); a comissão do salão continua registrada acima."""
+    from .relatorios_servicos import registrar_todos
+
+    registrar_todos()
+
+
 # estoque não é uma lista de registros: o relatório é do saldo inteiro
 ESTOQUE: list = [
     ("inventario", "Inventário (saldo e valor)", _estoque_inventario),
@@ -781,3 +788,6 @@ def relatorio_registro_outro(request: Request, model: str, rid: str, chave: str)
 @router.get("/relatorios/registro/{model}/{rid}", response_class=HTMLResponse)
 def relatorio_registro(request: Request, model: str, rid: str):
     return _relatorio_registro(request, model, rid, "ficha", False)
+
+
+_registrar_modulos()

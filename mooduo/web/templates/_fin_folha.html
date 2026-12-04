@@ -21,6 +21,10 @@
           {% if doc.av %}{% for rot in cols %}<th class="num fin-av"><span class="fin-colnome">{{ '% rec. líquida' if cols|length == 1 else '% ' ~ rot }}</span></th>{% endfor %}{% endif %}
           {% if doc.variacao %}<th class="num fin-var"><span class="fin-colnome">Variação</span></th><th class="num fin-var"><span class="fin-colnome">%</span></th>{% endif %}
         </tr>
+        {# Só o balancete, só no celular: de quando é o Anterior e o Saldo (as mesmas datas das caixas do cabeçalho). #}
+        {% if doc.chave == 'balancete' and doc.janelas %}
+        <tr class="fin-cab-datas"><th class="fin-datas-nota" colspan="{{ cols|length + 1 }}">Anterior até {{ doc.janelas[0][1].strftime('%d/%m/%Y') }} · Saldo até {{ doc.janelas[-1][1].strftime('%d/%m/%Y') }}</th></tr>
+        {% endif %}
       </thead>
       <tbody>
         {# Balanço: a seção (Ativo, Passivo, Patrimônio líquido) já é o título; a conta raiz de nível 1 não se repete.

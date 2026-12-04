@@ -90,7 +90,9 @@ def test_imagem_do_produto_sobe_aparece_e_respeita_a_empresa(web):
     web.post("/login", data={"login": "bruno", "senha": "mooduo"})
     pid = web.get("/api/pdv/produtos/PF-FRANGO").json()["id"]
     page = web.get(f"/produtos/{pid}").text
-    assert 'class="o-button-box"' in page and "Quantidade disponível" in page and "data-image-input" in page
+    # botões do PR #147: "Disponível", "Comprado" e "Vendido" (antes "Quantidade disponível")
+    assert 'class="o-button-box"' in page and "data-image-input" in page
+    assert ">Disponível<" in page and ">Comprado<" in page and ">Vendido<" in page
     assert 'enctype="multipart/form-data"' in page
     vals = dict(re.findall(r'<input id="f-(nome|sku)" name="\1" value="([^"]*)"', page))
     base = {"nome": vals.get("nome") or "Frango", "sku": "PF-FRANGO", "preco_base": "10,00"}

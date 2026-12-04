@@ -1430,6 +1430,18 @@
     $$("a", buttons || document.createElement("div")).forEach(function (a) { a.addEventListener("click", function () { dirty = false; }); });
   });
 
+  // Descartar: abandona o que não foi salvo (nada é gravado nem apagado) e volta à tela anterior.
+  // Veio de outra tela do sistema: volta no histórico (mantém busca, filtro e página). Senão: segue o href (a lista).
+  $$("a[data-descartar]").forEach(function (a) {
+    a.addEventListener("click", function (ev) {
+      if (ev.button !== 0 || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey) return;
+      var ref = null;
+      try { ref = document.referrer ? new URL(document.referrer) : null; } catch (e) { ref = null; }
+      if (ref && ref.origin === location.origin && ref.pathname !== location.pathname && history.length > 1) {
+        ev.preventDefault(); window.__mooduoLeaving = true; history.back();
+      }
+    });
+  });
   // Confirmação apenas para ações destrutivas (form[data-confirm]).
   var dlg = document.getElementById("confirm-dialog");
   $$("form[data-confirm]").forEach(function (f) {

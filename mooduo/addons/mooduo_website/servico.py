@@ -467,6 +467,33 @@ def definir_no_ar(env, site, ligado: bool) -> None:
     site.write({"no_ar": bool(ligado)})
 
 
+def definir_nome(env, site, nome: str) -> None:
+    """Nome do site: aparece na marca do cabeçalho e no título das redes (og:site_name)."""
+    nome = (nome or "").strip()
+    if not nome:
+        raise SiteErro("Dê um nome para o site.")
+    if len(nome) > 120:
+        raise SiteErro("O nome do site pode ter até 120 letras.")
+    site.write({"nome": nome})
+
+
+IMAGENS_DO_SITE = {"favicon": "favicon_midia_id", "imagem_social": "imagem_social_midia_id"}
+
+
+def definir_imagem_do_site(env, site, campo: str, nome: str = "", dados: bytes | None = None) -> None:
+    """Ícone da aba ou imagem ao compartilhar. Sem ``dados``, tira a imagem."""
+    from .midia import guardar
+
+    coluna = IMAGENS_DO_SITE.get(campo)
+    if not coluna:
+        raise SiteErro("Imagem desconhecida.")
+    if dados is None:
+        site.write({coluna: None})
+        return
+    rec = guardar(env, site, nome or campo, dados)
+    site.write({coluna: rec.id})
+
+
 def registrar_envio(env, site, bloco_id, nome: str, email: str, mensagem: str, ip: str = "", telefone: str = ""):
     nome = (nome or "").strip()
     mensagem = (mensagem or "").strip()
@@ -815,7 +842,8 @@ def remover_site(env) -> None:
     cid = site.id
     env.conn.execute("UPDATE site_menu SET parent_id = NULL WHERE site_id = %s", (cid,))
     env.conn.execute("UPDATE site_pagina SET parent_id = NULL, publicado_versao_id = NULL WHERE site_id = %s", (cid,))
-    env.conn.execute("UPDATE site_site SET homepage_id = NULL WHERE id = %s", (cid,))
+    env.conn.execute("UPDATE site_site SET homepage_id = NULL, favicon_midia_id = NULL, imagem_social_midia_id = NULL"
+                     " WHERE id = %s", (cid,))
     env.conn.execute("DELETE FROM site_endereco WHERE site_id = %s", (cid,))
     env.conn.execute("DELETE FROM site_site WHERE id = %s", (cid,))
     apagar_arquivos(chaves)

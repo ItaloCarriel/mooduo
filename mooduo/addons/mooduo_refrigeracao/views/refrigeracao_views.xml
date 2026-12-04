@@ -41,12 +41,14 @@
     </data>
   </view>
 
-  <!-- O pet shop põe a seção "Pet" (observações do pet) logo abaixo do cliente em toda OS. Na refrigeração ela sai e a
-       coluna da direita volta a ser Entrada. Visão separada: sem o pet shop o alvo não existe e só esta cai. -->
+  <!-- O pet shop põe a seção "Pet" (observações do pet) logo abaixo do cliente em toda OS, e o prontuário "Consulta"
+       (aparece na OS nova, antes de escolher o tipo). Na refrigeração os dois saem e a coluna da direita volta a ser
+       Entrada. Visão separada: sem o pet shop os alvos não existem e só esta cai. O dado continua gravado. -->
   <view id="mooduo_refrigeracao.ordem_form_sem_pet" model="svc.ordem" type="form" priority="57" inherit="mooduo_service.ordem_form"
-        name="Refrigeração: OS sem as observações do pet">
+        name="Refrigeração: OS sem as observações do pet e sem a consulta">
     <data ramo="refrigeracao">
       <xpath expr="//group[@name='pet_obs']" position="replace"/>
+      <xpath expr="//group[@name='pet_consulta']" position="replace"/>
     </data>
   </view>
 

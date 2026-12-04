@@ -74,6 +74,8 @@ def test_os_da_refrigeracao_sem_pet_e_sem_os_de(conn):
     root = _arch(conn, "svc.ordem", "form", "refrigeracao", xml_id="mooduo_service.ordem_form")
     campos = _campos(root)
     assert not _por_nome(root, "group", "pet_obs") and "observacoes_pet" not in campos
+    assert not _por_nome(root, "group", "pet_consulta")                       # prontuário do pet (aparecia na OS nova)
+    assert not {"exame_clinico", "peso_consulta", "temperatura", "diagnostico", "prescricao", "retorno_em"} & set(campos)
     quando = _por_nome(root, "group", "quando")
     assert quando and quando[0].get("string") == "Entrada"
     assert campos["atende"].get("invisible") == "1"
@@ -87,7 +89,7 @@ def test_os_da_refrigeracao_sem_pet_e_sem_os_de(conn):
 def test_os_dos_outros_ramos_mantem_pet_os_de_e_aba_com_showif(conn):
     pet = _arch(conn, "svc.ordem", "form", "petshop", xml_id="mooduo_service.ordem_form")
     if "mooduo_petshop" in _instalados(conn):
-        assert _por_nome(pet, "group", "pet_obs")
+        assert _por_nome(pet, "group", "pet_obs") and _por_nome(pet, "group", "pet_consulta")
     for ramo in ("oficina", "assistencia"):
         root = _arch(conn, "svc.ordem", "form", ramo, xml_id="mooduo_service.ordem_form")
         assert _campos(root)["atende"].get("invisible") != "1"
@@ -317,6 +319,7 @@ def test_telas_da_refrigeracao_na_web(make_env, monkeypatch):
             novo = c.get("/servicos/novo").text
             nt = _texto(novo)
             assert "Observações do pet" not in nt and 'name="atende"' not in novo and "Entrada" in nt
+            assert "Exame clínico" not in nt and 'name="exame_clinico"' not in novo
             assert 'name="ativo_id"' in novo
             os_lista = _texto(c.get("/servicos").text)
             assert "Placa" not in os_lista and "Técnico" in os_lista

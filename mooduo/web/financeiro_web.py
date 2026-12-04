@@ -108,6 +108,99 @@ def _posicoes(f: dict) -> list[tuple[str, str, bool]]:
     return [(nome, f"/financeiro/relatorios/balanco?ate={d.isoformat()}{extra}", d == f["ate"]) for nome, d in itens]
 
 
+# ------------------------------------------------------------------ só apresentação da folha
+# O que vem de relatorios.py não muda (valores, ordem das contas, conferências). Aqui as linhas ganham id, pai e tipo
+# para a folha abrir e fechar, e o balanço leva o total para o fim de cada seção, como no Odoo.
+_SECOES_BALANCO = {"Ativo": ("ativo", "Total do ativo"), "Passivo": ("passivo", "Total do passivo"),
+                   "Patrimônio líquido": ("pl", None)}
+
+
+def _com_pai(linhas: list[dict], base: tuple[int, str] | None = None) -> None:
+    """Dá id e pai às linhas de grupo e conta pelo nível (o grupo vem antes das suas contas)."""
+    pilha: list[tuple[int, str]] = [base] if base else []
+    pref = base[1] if base else "r"
+    for i, ln in enumerate(linhas):
+        if ln.get("pai") or ln.get("id") or ln.get("tipo") in ("subtotal", "final", "diferenca", "bloco"):
+            continue
+        while pilha and pilha[-1][0] >= ln["nivel"]:
+            pilha.pop()
+        ln["id"] = f"{ln['classe'][0]}:{pref}:{i}"
+        ln["pai"] = pilha[-1][1] if pilha else None
+        if ln["classe"] == "grupo":
+            pilha.append((ln["nivel"], ln["id"]))
+
+
+def _marcar_filhos(linhas: list[dict]) -> None:
+    com_filhos = {ln["pai"] for ln in linhas if ln.get("pai")}
+    for ln in linhas:
+        ln["tem_filhos"] = ln.get("id") in com_filhos
+        ln.setdefault("oculto", False)
+
+
+def _balanco_visual(linhas: list[dict]) -> list[dict]:
+    saida: list[dict] = []
+    pendente: dict | None = None            # total da seção que fecha quando a próxima começa
+    secao = None
+    pilha_base: tuple[int, str] | None = None
+    bloco: list[dict] = []
+
+    def fechar_bloco() -> None:
+        nonlocal bloco
+        _com_pai(bloco, pilha_base)
+        saida.extend(bloco)
+        bloco = []
+
+    for ln in linhas:
+        nome, nivel, classe = ln["nome"], ln["nivel"], ln["classe"]
+        if classe == "total" and nivel == 0 and nome in _SECOES_BALANCO:
+            fechar_bloco()
+            if pendente:
+                saida.append(pendente)
+                pendente = None
+            secao, titulo_total = _SECOES_BALANCO[nome]
+            pilha_base = (0, f"b:{secao}")
+            saida.append({**ln, "tipo": "bloco", "id": f"b:{secao}", "pai": None, "valores": [None] * len(ln["valores"]),
+                          "contas": []})
+            if titulo_total:
+                pendente = {**ln, "nome": titulo_total, "tipo": "subtotal", "id": f"t:{secao}", "pai": None}
+        elif classe == "total" and nome == "Total do patrimônio líquido":
+            fechar_bloco()
+            saida.append({**ln, "tipo": "subtotal", "id": "t:pl", "pai": None})
+        elif classe == "total" and nome.startswith("Total do passivo e do patrimônio"):
+            saida.append({**ln, "tipo": "final", "id": "t:final", "pai": None})
+        elif classe == "total" and nome == "Diferença de balanço":
+            saida.append({**ln, "tipo": "diferenca", "id": "t:diferenca", "pai": None})
+        elif classe == "total":                                  # Resultado nas contas de receita, custo e despesa
+            bloco.append({**ln, "tipo": "conta", "classe": "conta"})
+        else:
+            bloco.append({**ln, "tipo": classe})
+    fechar_bloco()
+    _marcar_filhos(saida)
+    return saida
+
+
+def _balancete_visual(linhas: list[dict]) -> list[dict]:
+    saida = []
+    for ln in linhas:
+        if ln["classe"] == "total":
+            saida.append({**ln, "tipo": "final", "id": "t:total", "pai": None})
+        else:
+            saida.append({**ln, "tipo": ln["classe"]})
+    arvore = [ln for ln in saida if ln["tipo"] != "final"]
+    _com_pai(arvore)
+    _marcar_filhos(saida)
+    return saida
+
+
+def _visual(doc: dict) -> dict:
+    """Prepara as linhas para a folha (tela e PDF) sem mexer nos números."""
+    if doc["chave"] == "balanco":
+        doc["linhas"] = _balanco_visual(doc["linhas"])
+    elif doc["chave"] == "balancete":
+        doc["linhas"] = _balancete_visual(doc["linhas"])
+    return doc
+
+
 def _doc(request: Request, chave: str):
     f = _filtros(request, chave)
     ctx = load_context(request)
@@ -131,12 +224,14 @@ def _pdf_url(request: Request, doc: dict) -> str:
 
 def _pagina(request: Request, chave: str):
     ctx, doc, f = _doc(request, chave)
+    _visual(doc)
     modelo = "financeiro_dre.html" if chave == "dre" else "financeiro_relatorio.html"
     return render(request, modelo, ctx, doc=doc, f=f, pdf=_pdf_url(request, doc))
 
 
 def _pdf(request: Request, chave: str):
     ctx, doc, _f = _doc(request, chave)
+    _visual(doc)
     from ..addons.mooduo_settings.relatorio import COR_PRIMARIA, layout_efetivo, tinta
 
     with env_of(ctx) as env:
@@ -144,7 +239,7 @@ def _pdf(request: Request, chave: str):
     if not re.fullmatch(r"#[0-9A-Fa-f]{6}", cor or ""):
         cor = COR_PRIMARIA
     html = templates.get_template("financeiro_relatorio_pdf.html").render(
-        doc=doc, cor=cor, tinta=tinta(cor))
+        doc=doc, cor=cor, tinta=tinta(cor), empresa=ctx["active_company"])
     try:
         from weasyprint import HTML
         conteudo = HTML(string=html).write_pdf()

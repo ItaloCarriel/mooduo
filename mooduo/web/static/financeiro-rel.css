@@ -139,6 +139,62 @@ tr[data-aberto].fin-livro-conta .fin-resumo { color: transparent; }
   .fin-tab .fin-nome { padding-left: calc(4px + var(--n, 0) * 14px); }
 }
 
+/* ---------------------------------------------------------------- celular (até 700 px): sem rolagem horizontal */
+@media (max-width: 700px) {
+  /* PDF do mesmo tamanho dos outros botões */
+  .o-control-panel.fin-cp .o-cp-left .o-btn { box-sizing: border-box; height: 34px; min-height: 34px; padding: 0 14px; font-size: 13px; line-height: 1; }
+  .fin-tab tr[hidden] { display: none !important; }
+  .fin-folha-rolagem { overflow-x: visible; }
+  /* recuo de 8 px por nível */
+  .fin-tab .fin-nome { padding-left: calc(4px + var(--n, 0) * 8px); }
+  /* cabeçalho: empresa numa linha e a caixa de período abaixo, numa linha só */
+  .fin-tab thead tr { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-bottom: 8px; }
+  .fin-tab thead th { display: block; padding: 0; border: 0; white-space: nowrap; }
+  .fin-tab thead th.fin-col-nome { flex: 0 0 100%; }
+  .fin-tab thead th.num { flex: 0 0 auto; }
+  .fin-tab thead .fin-colnome { display: none; }
+  .fin-tab thead .fin-caixa { display: inline-block; padding: 4px 8px; font-size: 12px; white-space: nowrap; }
+
+  /* razão e livro de caixa: dois blocos de linha por lançamento */
+  .fin-tab-livro { min-width: 0; table-layout: auto; display: block; }
+  .fin-tab-livro thead, .fin-tab-livro tbody { display: block; }
+  .fin-tab-livro .fin-cab-cols { display: none; }
+  .fin-tab-livro .fin-cab-empresa th { flex: 0 0 auto; padding: 0 !important; }
+  .fin-tab-livro .fin-cab-empresa th.fin-col-nome { flex: 0 0 100%; }
+  .fin-tab-livro tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; border-bottom: 1px solid var(--fr-linha); background: var(--fr-folha); }
+  .fin-tab-livro tbody td { display: block; min-width: 0; padding: 0; border: 0; background: transparent; }
+  .fin-tab-livro .fin-livro-conta, .fin-tab-livro .fin-anterior, .fin-tab-livro .fin-subtotal { padding: 9px 0; }
+  .fin-tab-livro .fin-livro-conta td.fin-nome, .fin-tab-livro .fin-anterior td.fin-nome, .fin-tab-livro .fin-subtotal td.fin-nome { padding-left: calc(4px + var(--n, 0) * 8px); }
+  .fin-tab-livro .fin-livro-conta td.fin-nome { overflow-wrap: anywhere; }
+  .fin-tab-livro tr.fin-livro-conta[data-aberto] .fin-resumo { color: transparent; }
+  .fin-tab-livro .fin-grupo-txt { display: block; margin-left: 18px; }
+  .fin-tab-livro .fin-anterior td.num, .fin-tab-livro .fin-subtotal td.num, .fin-tab-livro .fin-livro-conta td.num { padding-left: 8px; padding-right: 4px; }
+  .fin-tab-livro tr.fin-subtotal { background: var(--fr-faixa); border-top: 6px solid var(--fr-folha); border-bottom: 0; background-clip: padding-box; }
+  .fin-tab-livro tr.fin-lancamento { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "data doc saldo" "hist hist mov"; column-gap: 10px; row-gap: 2px; padding: 8px 4px; }
+  .fin-tab-livro tr.fin-lancamento td.fin-nome { grid-area: data; padding: 0; font-size: 13px; }
+  .fin-tab-livro tr.fin-lancamento .fin-caret { display: none; }
+  .fin-tab-livro tr.fin-lancamento td.fin-doc { grid-area: doc; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fin-tab-livro tr.fin-lancamento td.fin-sld { grid-area: saldo; font-size: 13px; font-weight: 700; }
+  .fin-tab-livro tr.fin-lancamento td.fin-hist { grid-area: hist; font-size: 12px; color: var(--fr-muted); overflow-wrap: anywhere; }
+  .fin-tab-livro tr.fin-lancamento td.fin-deb, .fin-tab-livro tr.fin-lancamento td.fin-cred { grid-area: mov; font-size: 12px; }
+  .fin-tab-livro tr.fin-lancamento td.fin-zero { display: none; }
+  .fin-tab-livro tr.fin-lancamento td.fin-cred::before { content: "("; }
+  .fin-tab-livro tr.fin-lancamento td.fin-cred::after { content: ")"; }
+
+  /* balancete: nome da conta numa linha inteira e, abaixo, a grade de 4 valores com rótulo */
+  .fin-tab-balancete tbody tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--fr-linha); background: var(--fr-folha); padding: 6px 0 4px; }
+  .fin-tab-balancete tbody td { display: block; min-width: 0; padding: 0; border: 0; background: transparent; }
+  .fin-tab-balancete tbody td.fin-nome { grid-column: 1 / -1; padding-top: 2px; padding-bottom: 4px; padding-left: calc(4px + var(--n, 0) * 8px); overflow-wrap: anywhere; }
+  .fin-tab-balancete tbody td.num { width: auto; padding: 0 4px; font-size: 12px; text-align: right; white-space: nowrap; }
+  .fin-tab-balancete tbody td.num::before { content: attr(data-rot); display: block; margin-bottom: 1px; font-size: 11px; font-weight: 400; color: var(--fr-muted); }
+  .fin-tab-balancete tr.fin-subtotal, .fin-tab-balancete tr.fin-final, .fin-tab-balancete tr.fin-diferenca { background: var(--fr-faixa); border-top: 6px solid var(--fr-folha); border-bottom: 0; background-clip: padding-box; padding: 8px 0; }
+  .fin-tab-balancete tr.fin-final { background-color: var(--fr-final); }
+  .fin-tab-balancete tr[data-abre]:hover td { background: transparent; }
+  .fin-tab-balancete thead th.num:not(:nth-child(3)) { display: none; }
+  .fin-tab-balancete tr.fin-subtotal td, .fin-tab-balancete tr.fin-final td, .fin-tab-balancete tr.fin-diferenca td,
+  .fin-tab-livro tr.fin-subtotal td { border-top: 0; background-color: transparent; }
+}
+
 /* ---------------------------------------------------------------- tema escuro (tokens do tema; claro usa os valores do desenho) */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {

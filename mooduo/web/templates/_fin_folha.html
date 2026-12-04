@@ -11,7 +11,7 @@
 {% set query_extra = ('&rascunho=1' if f.rascunho else '') ~ ('&diario=' ~ f.diarios[0] if f.diarios else '') %}
 <div class="fin-folha">
   <div class="fin-folha-rolagem">
-    <table class="fin-tab" data-fin-folha>
+    <table class="fin-tab fin-tab-{{ doc.chave }}" data-fin-folha>
       <thead>
         <tr>
           <th class="fin-col-nome"><span class="fin-empresa">{{ empresa }}</span></th>
@@ -23,17 +23,27 @@
         </tr>
       </thead>
       <tbody>
+        {# Balanço: a seção (Ativo, Passivo, Patrimônio líquido) já é o título; a conta raiz de nível 1 não se repete.
+           Os filhos dela passam a pertencer à linha da seção e a árvore começa no nível 2. #}
+        {% set raiz = namespace(secao=None, pula={}) %}
         {% for ln in doc.linhas %}
-        <tr class="fin-{{ ln.tipo }}" data-id="{{ ln.id }}" {% if ln.pai %}data-pai="{{ ln.pai }}"{% endif %} {% if ln.tem_filhos %}data-abre{% endif %} {% if ln.oculto %}hidden{% endif %}>
-          <td class="fin-nome" style="--n: {{ ln.nivel }}">
+        {% if ln.tipo == 'bloco' %}{% set raiz.secao = ln.id %}{% endif %}
+        {% if doc.chave == 'balanco' and ln.tipo == 'grupo' and ln.nivel == 1 and ln.tem_filhos %}
+        {% set _ = raiz.pula.update({ln.id: raiz.secao}) %}
+        {% else %}
+        {% set nivel = ln.nivel - 1 if doc.chave == 'balanco' and ln.nivel >= 2 else ln.nivel %}
+        {% set pai = raiz.pula.get(ln.pai, ln.pai) if ln.pai else None %}
+        <tr class="fin-{{ ln.tipo }}" data-id="{{ ln.id }}" {% if pai %}data-pai="{{ pai }}"{% endif %} {% if ln.tem_filhos %}data-abre{% endif %} {% if ln.oculto %}hidden{% endif %}>
+          <td class="fin-nome" style="--n: {{ nivel }}">
             {%- if ln.tem_filhos %}<span class="fin-caret" aria-hidden="true"></span>{% else %}<span class="fin-caret fin-caret-vazio"></span>{% endif %}
             {%- if ln.codigo %}<span class="fin-cod">{{ ln.codigo }}</span> {% endif %}
             {%- if ln.conta_id and doc.chave == 'dre' %}<a class="o-rel-link" href="/financeiro/relatorios/razao?conta={{ ln.conta_id }}&de={{ doc.de.isoformat() }}&ate={{ doc.periodos[-1].ate.isoformat() if doc.mensal else doc.ate.isoformat() }}{{ query_extra }}" title="Ver o razão desta conta">{{ ln.nome }}</a>{% else %}{{ ln.nome }}{% endif %}
           </td>
-          {% for v in ln.valores %}<td class="num {% if v is not none and v < 0 and ln.tipo in ('subtotal', 'final', 'diferenca') %}fin-neg{% endif %}">{{ filtros.celula(doc, f, ln, v, loop.index0) }}</td>{% endfor %}
+          {% for v in ln.valores %}<td class="num {% if v is not none and v < 0 and ln.tipo in ('subtotal', 'final', 'diferenca') %}fin-neg{% endif %}" data-rot="{{ cols[loop.index0] }}">{{ filtros.celula(doc, f, ln, v, loop.index0) }}</td>{% endfor %}
           {% if doc.av %}{% for a in ln.avs %}<td class="num fin-av">{{ a|pct_cont }}</td>{% endfor %}{% endif %}
           {% if doc.variacao %}<td class="num fin-var">{{ ln.var|num_cont }}</td><td class="num fin-var">{{ ln.var_pct|pct_cont }}</td>{% endif %}
         </tr>
+        {% endif %}
         {% endfor %}
       </tbody>
     </table>
@@ -72,11 +82,11 @@
         {% for ln in livro.linhas %}
         <tr class="fin-lancamento" data-id="{{ lid }}:{{ loop.index }}" data-pai="{{ lid }}" {% if not abertas %}hidden{% endif %}>
           <td class="fin-nome" style="--n: 1"><span class="fin-caret fin-caret-vazio"></span>{{ ln.data.strftime('%d/%m/%Y') if ln.data else '' }}</td>
-          <td>{% if ln.movimento_id %}<a href="/financeiro/movimentos/{{ ln.movimento_id }}">{{ ln.documento or 'Lançamento' }}</a>{% else %}{{ ln.documento }}{% endif %}</td>
-          <td>{{ ln.historico }}</td>
-          <td class="num">{{ ln.debito|num_cont }}</td>
-          <td class="num">{{ ln.credito|num_cont }}</td>
-          <td class="num">{{ ln.saldo|num_cont }}</td>
+          <td class="fin-doc">{% if ln.movimento_id %}<a href="/financeiro/movimentos/{{ ln.movimento_id }}">{{ ln.documento or 'Lançamento' }}</a>{% else %}{{ ln.documento }}{% endif %}</td>
+          <td class="fin-hist">{{ ln.historico }}</td>
+          <td class="num fin-deb{% if not ln.debito %} fin-zero{% endif %}">{{ ln.debito|num_cont }}</td>
+          <td class="num fin-cred{% if not ln.credito %} fin-zero{% endif %}">{{ ln.credito|num_cont }}</td>
+          <td class="num fin-sld">{{ ln.saldo|num_cont }}</td>
         </tr>
         {% endfor %}
         <tr class="fin-subtotal" data-id="{{ lid }}:f" data-pai="{{ lid }}" {% if not abertas %}hidden{% endif %}>

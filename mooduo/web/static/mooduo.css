@@ -183,6 +183,7 @@ body.o-home::before {
 body.o-home .o-navbar { background: transparent; border-bottom-color: transparent; }
 body.o-home .o-company > summary:hover, body.o-home .o-user > summary:hover,
 body.o-home .o-menu-toggle:hover { background: rgba(255,255,255,.55); }
+body.o-home .o-navbar .o-menu-toggle { display: none; }  /* a home já é a grade de apps: o botão é redundante (pedido do Italo, 04/12) */
 .o-home-menu { width: 100%; max-width: 880px; margin: 0 auto; padding: clamp(32px, 9vh, 96px) 24px 48px; }
 .o-apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 28px 12px; justify-items: center; }
 .o-app {

@@ -485,7 +485,8 @@ def _garantir_grupos_de_acesso(conn) -> None:
 
         logging.getLogger("mooduo.acesso").warning("grupos de acesso não criados", exc_info=True)
     for _modulo, _nome in (("mooduo_salao", "salão"), ("mooduo_barbearia", "barbearia"),
-                           ("mooduo_oficina", "oficina")):                               # perfis dos módulos de ramo
+                           ("mooduo_oficina", "oficina"),
+                           ("mooduo_refrigeracao", "refrigeração")):                     # perfis dos módulos de ramo
         if _modulo in installed_modules(conn):
             try:
                 import importlib
@@ -575,8 +576,10 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
             _ramo_servicos = company_setting(ctx, "servicos.tipo_padrao")
             if (_ramo_servicos == "salao" and "mooduo_salao" in installed_modules(conn)) or (
                     _ramo_servicos == "barbearia" and "mooduo_barbearia" in installed_modules(conn)) or (
-                    _ramo_servicos == "oficina" and "mooduo_oficina" in installed_modules(conn)):
-                # salão, barbearia e oficina: o tile Serviços não aparece; o módulo continua por trás do aplicativo do ramo
+                    _ramo_servicos == "oficina" and "mooduo_oficina" in installed_modules(conn)) or (
+                    _ramo_servicos == "refrigeracao" and "mooduo_refrigeracao" in installed_modules(conn)):
+                # salão, barbearia, oficina e refrigeração: o tile Serviços não aparece; o módulo continua por trás do
+                # aplicativo do ramo
                 data["apps"] = [x for x in data["apps"] if x["key"] != "servicos"]
             data["apps"] = _restringir_apps(conn, ctx["user"]["id"], data["apps"])
             _restringir_vendas_da_loja(conn, ctx["user"]["id"], data["apps"])
@@ -598,10 +601,19 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
                 with db.init_pool().connection() as conn:
                     papel_servicos, _tec = papel_do_usuario(conn, ctx["user"]["id"], ctx["company_id"], ctx["user"]["is_admin"])
                 a["menus"] = menus_do_papel(a["menus"], papel_servicos)
+        for a in data["apps"]:                 # refrigeração: o menu Cadastros só aparece para o gerente e o administrador
+            if a["key"] == "refrigeracao":
+                from ..addons.mooduo_refrigeracao.acesso import e_gerente
+                from ..addons.mooduo_refrigeracao.acesso import menus_do_papel as menus_da_refrigeracao
+
+                with db.init_pool().connection() as conn:
+                    gerente = e_gerente(conn, ctx["user"]["id"], ctx["company_id"], ctx["user"]["is_admin"])
+                a["menus"] = menus_da_refrigeracao(a["menus"], gerente)
         data["current_app"] = current_app(request.url.path, data["apps"])
         if request.url.path.startswith("/servicos") and not data["current_app"]:
             # lista/ficha do Serviços sem ?app=: o aplicativo do ramo da empresa (salão ou barbearia) continua aberto
-            _chave_ramo = {"salao": "salao", "barbearia": "barbearia", "oficina": "oficina"}.get(
+            _chave_ramo = {"salao": "salao", "barbearia": "barbearia", "oficina": "oficina",
+                           "refrigeracao": "refrigeracao"}.get(
                 company_setting(ctx, "servicos.tipo_padrao"))
             if _chave_ramo:
                 data["current_app"] = next((a for a in data["apps"] if a["key"] == _chave_ramo), None)
@@ -1099,6 +1111,16 @@ APPS: list[dict] = [
                               ("Fabricantes de veículo", "/servicos/veiculos/fabricantes"),
                               ("Recursos da agenda", "/servicos/recursos"), ("Agendamentos", "/servicos/agendamentos"),
                               ("Apontamentos de horas", "/servicos/apontamentos"),
+                              ("Acesso aos serviços", "/servicos/acessos")])]},
+    # refrigeração: só painel, OS e agenda (sem Relatórios); o "Cadastros" é do gerente e do administrador
+    # (mooduo_refrigeracao/acesso.py::menus_do_papel). OS e agenda são as do Serviços, sem duplicar.
+    {"key": "refrigeracao", "name": "Refrigeração", "href": "/refrigeracao", "module": "mooduo_refrigeracao",
+     "prefixes": ("/refrigeracao",),
+     "menus": [("Painel", "/refrigeracao"), ("Ordens de serviço", "/servicos"), ("Agenda", "/servicos/agenda"),
+               ("Cadastros", [("Tipos de atendimento", "/servicos/tipos"), ("Situações", "/servicos/situacoes"),
+                              ("Checklist", "/servicos/checklist"),
+                              ("Equipamentos dos clientes", "/servicos/ativos"),
+                              ("Recursos da agenda", "/servicos/recursos"),
                               ("Acesso aos serviços", "/servicos/acessos")])]},
     {"key": "servicos", "name": "Serviços", "href": "/servicos", "module": "mooduo_service",
      "prefixes": ("/servicos",), "menus": [
@@ -2016,6 +2038,7 @@ ROTAS_SOB_DEMANDA = {
     "mooduo_salao": ["salao_web"],                          # painel inicial do salão (/salao)
     "mooduo_barbearia": ["barbearia_web"],                  # painel inicial da barbearia (/barbearia)
     "mooduo_oficina": ["oficina_web"],                      # painel inicial da oficina (/oficina); veículos nas telas genéricas
+    "mooduo_refrigeracao": ["refrigeracao_web"],            # painel inicial da refrigeração (/refrigeracao)
     "mooduo_petshop": ["petshop_web"],                       # telas de pacotes: as genéricas (records); o guarda vale pelo prefixo /petshop
     "mooduo_website": ["site_web"],
     "mooduo_loja_roupas": ["loja_web"],                     # guarda de instalação; a da empresa é o ramo (guarda_modulos)
@@ -2097,7 +2120,8 @@ async def _modulo_fora_do_ar(request: Request, call_next):
 
 # módulo de ramo → (atividade da empresa, valor de servicos.tipo_padrao)
 RAMOS_DOS_MODULOS = {"mooduo_salao": ("servicos.salao", "salao"), "mooduo_barbearia": ("servicos.barbearia", "barbearia"),
-                     "mooduo_oficina": ("varejo.oficina", "oficina")}
+                     "mooduo_oficina": ("varejo.oficina", "oficina"),
+                     "mooduo_refrigeracao": ("varejo.refrigeracao", "refrigeracao")}
 
 def configurar_empresas_do_ramo(modulo: str) -> list:
     """Depois de instalar um módulo de ramo: cada empresa ativa daquele ramo ganha ``servicos.tipo_padrao`` (se vazio)

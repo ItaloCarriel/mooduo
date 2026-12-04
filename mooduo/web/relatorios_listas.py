@@ -655,3 +655,129 @@ def relatorio_estoque(request: Request, chave: str):
 @router.get("/relatorios/estoque/{chave}", response_class=HTMLResponse)
 def relatorio_estoque_get(request: Request, chave: str):
     return _relatorio_estoque(request, chave, False)
+
+
+# --------------------------------------------------------------------------- formulário: Imprimir do registro
+def botao_imprimir_registro(model: str, rec, botoes: list) -> list:
+    """Botão "Imprimir" no formulário (``flow_buttons``). Quem já tem o seu (pedido, OS, DANFE…) fica com ele."""
+    if rec is None or any(str(b.get("label") or "").startswith("Imprimir") for b in botoes):
+        return botoes
+    return [*botoes, {"url": f"/relatorios/registro/{model}/{rec.id}", "label": "Imprimir", "method": "get"}]
+
+
+def _invisivel(el) -> bool:
+    return (el.get("invisible") or "").strip().lower() in ("1", "true")
+
+
+def _ficha(model: str):
+    """Ficha do registro a partir da visão de formulário (a mesma que a pessoa vê): rótulo e valor de cada campo,
+    separados pelas abas. Grades (itens) e arquivos ficam de fora; campo vazio não entra."""
+
+    def construir(env, sel):
+        from ..orm import fields as F
+        from .records import _visao
+        from .renderer import ListHelper, nested_fields
+
+        recs = _registros(env, model, sel)
+        if not recs:
+            return _tabela(["Campo", "Valor"], []), 0
+        root, _p, _e = _visao(env, model, "form")
+        cls = type(recs[0])
+        L = ListHelper(env, cls, names={}, active_company="")
+        aninhados = nested_fields(root)
+        partes = []
+        for rec in recs:
+            row = rec._records[0]
+            linhas, vistos = [], set()
+
+            def andar(el, aba):
+                for filho in list(el):
+                    if _invisivel(filho):
+                        continue
+                    if filho.tag == "page":
+                        andar(filho, filho.get("string") or aba)
+                        continue
+                    if filho.tag == "field" and filho not in aninhados:
+                        nome = filho.get("name")
+                        fld = cls._fields.get(nome)
+                        if (fld is None or nome in vistos or isinstance(fld, (F.One2many, F.Binary))
+                                or nome in ("id", "company_id")):
+                            continue
+                        vistos.add(nome)
+                        valor = L.display(row, nome, filho.get("widget"))
+                        if valor not in ("", None):
+                            linhas.append((aba, filho.get("string") or fld.string or nome, valor))
+                        continue
+                    andar(filho, aba)
+
+            andar(root, "")
+            corpo, aba_atual = [], None
+            for aba, rotulo, valor in linhas:
+                if aba and aba != aba_atual:
+                    corpo.append([f"— {aba} —", ""])
+                    aba_atual = aba
+                corpo.append([rotulo, valor])
+            if len(recs) > 1:
+                partes.append(f"<h3>{_e(rec.display_name)}</h3>")
+            partes.append(_tabela(["Campo", "Valor"], corpo))
+        return "".join(partes), len(recs)
+
+    return construir
+
+
+def _relatorio_registro(request: Request, model: str, rid: str, chave: str, pdf: bool):
+    from fastapi.responses import RedirectResponse
+
+    from .app import toast
+
+    cfg = _cfg_lista(model)
+    validos = _ids_validos([rid])
+    if cfg is None or not validos:
+        return HTMLResponse("Registro não encontrado.", status_code=404)
+    item = ("ficha", "Ficha", _ficha(model)) if chave == "ficha" else _achar(RELATORIOS.get(model, []), chave)
+    if item is None:
+        return HTMLResponse("Relatório não existe para este cadastro.", status_code=404)
+    ctx = load_context(request)
+    bloqueado = _bloqueio(request, ctx, cfg)
+    if bloqueado is not None:
+        return bloqueado
+    destino = f"{cfg['base']}/{validos[0]}"
+    sel = Selecao(validos, "registro")
+    try:
+        with env_of(ctx) as env:
+            from ..views import ramo_do_env
+
+            recs = _registros(env, model, sel)
+            if not recs:
+                toast(request, "error", "Registro não encontrado nesta empresa.")
+                return RedirectResponse(cfg["base"], status_code=303)
+            nome = recs[0].display_name
+            ramo = ramo_do_env(env)
+            titulo = f"{(cfg.get('one') or 'registro').capitalize()} {nome}" if chave == "ficha" else \
+                f"{_rotulo(model, chave, item[1], ramo)} · {nome}"
+            corpo = montar_corpo(env, titulo, item[2], sel)
+            lay = layout_efetivo(env)
+    except Exception as exc:  # noqa: BLE001
+        return _erro(request, exc, destino)
+    if pdf:
+        return _pdf(lay, corpo, titulo)
+    base = f"/relatorios/registro/{model}/{validos[0]}"
+    outras = [(f"{base}/ficha", "Ficha")] if chave != "ficha" else []
+    outras += [(f"{base}/{c}", _rotulo(model, c, r, ramo)) for c, r, _f in RELATORIOS.get(model, []) if c != chave]
+    return _render_pagina(request, ctx, titulo=titulo, lay=lay, corpo=corpo, acao_pdf=f"{base}/{chave}.pdf", ids=[],
+                          rotulo=nome, voltar=destino, outras=outras)
+
+
+@router.api_route("/relatorios/registro/{model}/{rid}/{chave}.pdf", methods=["GET", "POST"])
+def relatorio_registro_pdf(request: Request, model: str, rid: str, chave: str):
+    return _relatorio_registro(request, model, rid, chave, True)
+
+
+@router.get("/relatorios/registro/{model}/{rid}/{chave}", response_class=HTMLResponse)
+def relatorio_registro_outro(request: Request, model: str, rid: str, chave: str):
+    return _relatorio_registro(request, model, rid, chave, False)
+
+
+@router.get("/relatorios/registro/{model}/{rid}", response_class=HTMLResponse)
+def relatorio_registro(request: Request, model: str, rid: str):
+    return _relatorio_registro(request, model, rid, "ficha", False)

@@ -19,9 +19,14 @@ def test_endereco_publico_so_e_link_com_o_site_no_ar():
     assert "{% if site.dominio_personalizado %}Aponte o domínio" in t and "Tem um domínio próprio?" in t
 
 
-def test_mensagens_do_site_com_data_formatada_e_quebras_de_linha():
-    t = (RAIZ / "mooduo/web/templates/site_envios.html").read_text("utf-8")
-    assert "e.criado_em|dt" in t and "white-space:pre-line" in t
+def test_mensagens_do_site_com_data_formatada_e_mensagem_inteira():
+    """Mensagens passaram para a lista padrão (barra de pesquisa): a data é coluna Datetime (formatada no fuso da
+    empresa pela lista) e a mensagem inteira abre no formulário, num campo de texto que mantém as quebras de linha."""
+    t = (RAIZ / "mooduo/addons/mooduo_website/views/site_views.xml").read_text("utf-8")
+    lista = t.split('id="mooduo_website.envio_list"', 1)[1].split("</view>", 1)[0]
+    assert '<field name="criado_em" string="Quando"/>' in lista
+    form = t.split('id="mooduo_website.envio_form"', 1)[1].split("</view>", 1)[0]
+    assert '<field name="mensagem" readonly="1"/>' in form
 
 
 @pytest.mark.parametrize("email", ["abc", "a@b", "a b@c.com", "@c.com", "a@.com "])

@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Cancelar NFS-e {{ d.numero or '' }}{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Fiscal', '/fiscal'), ('NFS-e ' ~ (d.numero or ''), '/fiscal/' ~ d.id), ('Cancelar', None)]) }}
+  </div>
+</div>
+
+<div class="o-content o-form-view">
+  <div class="o-form-renderer">
+    <form class="o-form-sheet" method="post" action="/fiscal/nfse/{{ d.id }}/cancelar">
+      <h2>Cancelar a NFS-e {{ d.numero or '' }}</h2>
+      <div class="o-alert {{ 'o-alert-danger' if producao else 'o-alert-info' }}" role="alert">
+        {{ ui.icon('alert') }}<div><b>Ambiente: {{ ambiente }}.</b>
+        O cancelamento vai ao Portal Nacional (evento 101101) e não tem volta.</div>
+      </div>
+      <p class="o-muted small">Chave de acesso: {{ d.chave }}</p>
+      <div class="o-field">
+        <label for="nfse-motivo">Motivo</label>
+        <div class="o-field-widget">
+          <select id="nfse-motivo" name="cod_motivo" required>
+            <option value="">Escolha…</option>
+            {% for cod, nome in motivos %}<option value="{{ cod }}">{{ cod }} · {{ nome }}</option>{% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="o-field">
+        <label for="nfse-just">Justificativa (15 a 255 caracteres)</label>
+        <div class="o-field-widget"><textarea id="nfse-just" name="justificativa" rows="3" minlength="15" maxlength="255" required></textarea></div>
+      </div>
+      <p><label><input type="checkbox" name="confirmar" value="1" required>
+        Confirmo o cancelamento desta NFS-e em {{ ambiente }}.</label></p>
+      <p>
+        <button class="o-btn o-btn-primary" type="submit">Cancelar NFS-e</button>
+        <a class="o-btn o-btn-secondary" href="/fiscal/{{ d.id }}">Voltar</a>
+      </p>
+    </form>
+  </div>
+</div>
+{% endblock %}

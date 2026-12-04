@@ -22,6 +22,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
 from ..applog import record_error, request_ctx, setup_logging
+from .busca_menus import itens_busca, menus_finais
 from .errors import ErrorMiddleware
 from .restaurante_nav import menus_topo as restaurante_menus, papeis_de as restaurante_papeis
 
@@ -688,9 +689,8 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
             request.session.pop("crumb_origem", None)
     ca = data.get("current_app")
     if ca and ca.get("menus"):
-        ca = {**ca, "menus": _menus_do_perfil(ctx, ca)}
-        ca = {**ca, "menus": _menus_do_usuario(ctx["user"]["id"], ca)}
-        data["current_app"] = {**ca, "menus": _menus_no_app(ca)}
+        # perfil, personalização e ?app=: a mesma função monta a busca da home (busca_menus.itens_busca)
+        data["current_app"] = {**ca, "menus": menus_finais(ctx, ca)}
     return templates.TemplateResponse(request, name, data)
 
 
@@ -732,9 +732,10 @@ def _filtrar_menus_admin(itens: list, tirar=_so_admin) -> list:
     return saida
 
 
-def _menus_do_perfil(ctx: dict, app: dict) -> list:
+def _menus_do_perfil(ctx: dict, app: dict, acesso=None) -> list:
     """Menu do app sem as tabelas de administração (para quem não administra o sistema nem o aplicativo) e sem a
-    parte contábil (para quem não é do grupo Financeiro › Contabilidade)."""
+    parte contábil (para quem não é do grupo Financeiro › Contabilidade). ``acesso`` (algo com ``tem_grupo``) vem da
+    busca da home, que monta o menu de todos os apps com uma consulta só; sem ele, o perfil é lido no banco."""
     menus = app["menus"]
     if ctx["user"].get("is_admin"):
         return menus
@@ -746,9 +747,13 @@ def _menus_do_perfil(ctx: dict, app: dict) -> list:
     try:
         from ..addons.mooduo_settings.acesso_padrao import GRUPO_CONTABILIDADE
 
-        with env_of(ctx) as env:
-            admin_app = env.acesso.tem_grupo(app["key"], "Administrador")
-            contabil = env.acesso.tem_grupo(*GRUPO_CONTABILIDADE)
+        if acesso is not None:
+            admin_app = acesso.tem_grupo(app["key"], "Administrador")
+            contabil = acesso.tem_grupo(*GRUPO_CONTABILIDADE)
+        else:
+            with env_of(ctx) as env:
+                admin_app = env.acesso.tem_grupo(app["key"], "Administrador")
+                contabil = env.acesso.tem_grupo(*GRUPO_CONTABILIDADE)
     except Exception:  # noqa: BLE001 — banco sem as tabelas de acesso: o menu fica como o app definiu
         log.exception("menus do perfil")
         return menus
@@ -1386,7 +1391,8 @@ def active_menu(request: Request, menus: list) -> str | None:
     return None
 
 
-templates.env.globals.update(url_with=url_with, active_menu=active_menu, ADMIN_MENUS=ADMIN_MENUS, DEV_MENUS=DEV_MENUS)
+templates.env.globals.update(url_with=url_with, active_menu=active_menu, ADMIN_MENUS=ADMIN_MENUS, DEV_MENUS=DEV_MENUS,
+                             itens_busca=itens_busca)   # busca de apps e menus da home (busca_menus.py)
 
 
 def initials(nome: str) -> str:

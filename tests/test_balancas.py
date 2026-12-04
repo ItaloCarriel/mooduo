@@ -134,7 +134,7 @@ def test_adaptador_desconhecido_e_recusado():
 # --- cadastro, serviço e log (com banco) --------------------------------------------------------------------
 
 def _balanca(env, **kw):
-    dados = {"nome": f"Balança {uuid.uuid4().hex[:6]}", "marca": "generico", "modelo": "Teste", "ip": "127.0.0.1",
+    dados = {"nome": f"Balança {uuid.uuid4().hex[:6]}", "marca": "generico", "modelo": "prix_3_fit", "ip": "127.0.0.1",
              "porta": 4001, "tempo_limite": 5, "ativo": True}
     dados.update(kw)
     return env["settings.balanca"].create(dados)
@@ -226,7 +226,7 @@ def test_telas_de_balancas_e_fluxo_de_teste_pela_web(servidor_falso):
         assert log.status_code == 200
         assert "Novo" not in log.text  # o log não tem botão de criar
 
-        r = c.post("/configuracoes/balancas", data={"nome": nome, "marca": "generico", "modelo": "Teste",
+        r = c.post("/configuracoes/balancas", data={"nome": nome, "marca": "generico", "modelo": "prix_3_fit",
                                                     "ip": "127.0.0.1", "porta": str(porta), "tempo_limite": "5",
                                                     "ativo": "on"}, follow_redirects=False)
         assert r.status_code == 303, r.text[:500]
@@ -264,3 +264,89 @@ def test_teste_pela_web_com_porta_fechada_mostra_erro():
         c.post(f"/configuracoes/balancas/{rid}/testar", follow_redirects=False)
         ficha = c.get(f"/configuracoes/balancas/{rid}").text
         assert "Porta fechada" in ficha
+
+
+# --- modelo em lista, agendamento de envio e prévia de etiqueta ---------------------------------------------
+
+def test_modelo_da_balanca_aceita_so_as_opcoes_da_lista(make_env):
+    with make_env("A") as env:
+        b = _balanca(env, modelo="prix_iii")
+        assert b.modelo == "prix_iii"
+        with pytest.raises(ValueError, match="Modelo"):
+            _balanca(env, modelo="Teste")
+
+
+def test_agendar_envio_grava_sem_falar_com_a_balanca(make_env):
+    from datetime import datetime, timezone
+
+    with make_env("A") as env:
+        b = _balanca(env)
+        quando = datetime(2026, 12, 10, 8, 30, tzinfo=timezone.utc)
+        ag = servico.agendar_envio(env, b, quando, recorrencia="diaria", observacao="carga da manhã")
+        assert ag.situacao == "agendado"
+        assert ag.recorrencia == "diaria"
+        assert ag.conteudo == "carga_produtos"
+        log = list(env["settings.balanca_log"].search(Filter.eq("balanca_id", b.id), limit=10))
+        assert len(log) == 1
+        assert log[0].operacao == "agendamento_envio"
+        assert "Nada é transmitido" in log[0].mensagem
+
+        servico.cancelar_agendamento(env, ag)
+        ag = env["settings.balanca_agendamento"].browse([ag.id])
+        assert ag.situacao == "cancelado"
+        log = list(env["settings.balanca_log"].search(Filter.eq("balanca_id", b.id), limit=10))
+        assert len(log) == 2
+        assert any("cancelado" in (item.mensagem or "") for item in log)
+
+
+def test_telas_de_agendamento_e_etiqueta_pela_web():
+    from fastapi.testclient import TestClient
+
+    from mooduo.web import app as W
+
+    nome = f"Balança agenda {uuid.uuid4().hex[:6]}"
+    with TestClient(W.app) as c:
+        c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
+        r = c.post("/configuracoes/balancas", data={
+            "nome": nome, "marca": "toledo", "modelo": "toledo_9091", "ip": "127.0.0.1",
+            "porta": "4001", "tempo_limite": "5", "ativo": "on",
+        }, follow_redirects=False)
+        assert r.status_code == 303, r.text[:500]
+        rid = r.headers["location"].rstrip("/").split("/")[-1]
+
+        ficha = c.get(f"/configuracoes/balancas/{rid}")
+        assert ficha.status_code == 200
+        assert "Testar conexão" in ficha.text
+        assert "Agendar envio" in ficha.text
+        assert "Visualizar modelo de etiquetas" in ficha.text
+        assert 'value="toledo_9091"' in ficha.text
+        assert "Toledo 9091" in ficha.text
+
+        tela = c.get(f"/configuracoes/balancas/{rid}/agendar")
+        assert tela.status_code == 200
+        assert "Nada é transmitido à balança" in tela.text
+
+        r = c.post(f"/configuracoes/balancas/{rid}/agendar", data={
+            "enviar_em": "2026-12-10T08:30",
+            "recorrencia": "semanal",
+            "conteudo": "carga_produtos",
+            "observacao": "segunda de manhã",
+        }, follow_redirects=False)
+        assert r.status_code == 303, r.text[:500]
+
+        tela = c.get(f"/configuracoes/balancas/{rid}/agendar").text
+        assert "Toda semana" in tela
+        assert "segunda de manhã" in tela
+        assert "Agendado" in tela
+
+        etiquetas = c.get(f"/configuracoes/balancas/{rid}/etiquetas")
+        assert etiquetas.status_code == 200
+        assert "Prévia com dados de exemplo" in etiquetas.text
+        assert "Coxão mole" in etiquetas.text
+        assert "Com código de barras" in etiquetas.text
+
+        r = c.post(f"/configuracoes/balancas/{rid}/etiquetas", data={"modelo_etiqueta": "validade"},
+                   follow_redirects=False)
+        assert r.status_code == 303
+        etiquetas = c.get(f"/configuracoes/balancas/{rid}/etiquetas").text
+        assert "escolhido" in etiquetas

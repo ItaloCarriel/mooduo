@@ -10,6 +10,7 @@
   <div class="o-cp-left">
     <a class="o-btn o-btn-primary" href="{{ pdf }}">PDF</a>
     {{ ui.breadcrumbs([('Financeiro', '/financeiro/painel'), (doc.titulo, None)]) }}
+    {{ filtros.botao_filtro(doc, f) }}
   </div>
   <div class="o-cp-center fin-cp-opcoes">{{ filtros.barra(doc, f) }}</div>
   <div class="o-cp-right fin-cp-busca">{{ filtros.busca(doc) }}</div>

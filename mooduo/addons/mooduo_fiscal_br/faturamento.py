@@ -277,6 +277,10 @@ def _pis_cofins(prod: dict, base: Decimal, tributo: str) -> dict:
     cst = str(prod.get(f"{tributo}_cst_saida") or "")
     if not cst:
         raise DadoFiscalAusente(f"O produto {prod.get('nome')} não tem o CST do {tributo.upper()} de saída.")
+    if cst == "03":            # por unidade de medida: falta o grupo PISQtde/COFINSQtde no XML
+        raise DadoFiscalAusente(
+            f"O produto {prod.get('nome')} está com CST 03 de {tributo.upper()} (alíquota por unidade de medida). "
+            "O Mooduo ainda não emite nota com esse CST. Ajuste o cadastro ou fale com o Fiscal antes de emitir.")
     if cst in ("01", "02") or ("49" <= cst <= "99"):
         aliq = _d(prod.get(f"{tributo}_percentual_saida"))
         return {"cst": cst, "base": base, "aliquota": aliq, "valor": (base * aliq / CEM).quantize(CENT, ROUND_HALF_UP)}

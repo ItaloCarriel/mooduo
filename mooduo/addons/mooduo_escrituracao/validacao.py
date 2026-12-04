@@ -8,6 +8,10 @@ from decimal import Decimal
 from mooduo.orm import Filter
 
 from .documento import Documento
+from .leiautes.efd_contribuicoes import apuracao as AP
+
+MSG_SIMPLES_CONTRIB = ("Simples Nacional não entrega EFD-Contribuições: empresa do Simples ou MEI apura PIS e COFINS "
+                       "no DAS. O arquivo não é gerado para este regime.")
 
 
 def digito_chave(chave: str) -> int | None:
@@ -21,10 +25,12 @@ def digito_chave(chave: str) -> int | None:
     return 0 if resto < 2 else 11 - resto
 
 
-def _regime(empresa) -> tuple[list[str], list[str], str]:
+def _regime(empresa, tipo: str = "icms_ipi") -> tuple[list[str], list[str], str]:
     erros, avisos = [], []
     regime = empresa.regime_tributario or ""
-    if regime == "mei":
+    if tipo == "contribuicoes" and regime in ("simples", "simples_excesso", "mei"):
+        erros.append(MSG_SIMPLES_CONTRIB)          # bloqueia mesmo com a marca de obrigada
+    elif regime == "mei":
         erros.append("MEI não gera EFD.")
     elif regime == "normal":
         erros.append("O regime da empresa ainda é o valor antigo. Escolha Lucro Presumido ou Lucro Real no cadastro.")
@@ -33,13 +39,45 @@ def _regime(empresa) -> tuple[list[str], list[str], str]:
     return erros, avisos, regime
 
 
+def _pis_cofins_item(doc, it, regime: str, excecoes: dict[str, bool] | None, erros: list[str], avisos: list[str]):
+    """CST por direção, CFOP da tabela oficial, monofásico (CST 04) e natureza da receita."""
+    ref = f"Documento {doc.numero}, item {it.num}"
+    if AP.eh_saida_propria(doc):
+        for nome, cst in (("PIS", it.cst_pis), ("COFINS", it.cst_cofins or it.cst_pis)):
+            if cst and cst.zfill(2) not in AP.CST_SAIDA:
+                erros.append(f"{ref}: CST de {nome} {cst} não é de saída (01 a 09, 49 ou 99).")
+        gera = True if doc.modelo == "nfse" else AP.gera_receita(it.cfop, doc.data, excecoes)
+        if gera is None:
+            erros.append(f"{ref}: CFOP {it.cfop or '(vazio)'} não está na tabela de CFOP que geram receita. "
+                         "Revisar com o Fiscal; CFOP desconhecido não entra na apuração.")
+            return
+        if not gera:
+            return
+        cst = AP.cst_saida(it)
+        if cst in AP.CST_RECUSADO_SAIDA:
+            erros.append(f"{ref}: CST {cst} de PIS/COFINS ainda não é apurado no bloco M. Revisar com o Fiscal.")
+        if cst == "04" and (it.pis > 0 or it.cofins > 0):
+            erros.append(f"{ref}: CST 04 (monofásico na revenda) não pode ter PIS ou COFINS destacado.")
+        if cst in AP.CST_DESONERADA and not (it.nat_rec.isdigit() and len(it.nat_rec) == 3):
+            erros.append(f"{ref} ({it.cod}, NCM {it.ncm or 'sem NCM'}): CST {cst} sem natureza da receita "
+                         "(3 números). Informe no cadastro do produto.")
+        if cst in AP.CST_DEBITO and it.bc_pis > 0 and it.pis == 0:
+            avisos.append(f"{ref}: CST {cst} com base de PIS e sem valor destacado.")
+        return
+    if doc.ind_oper == "0":
+        cst = AP.cst_entrada(it)
+        if cst and cst not in AP.CST_ENTRADA:
+            erros.append(f"{ref}: CST de entrada {cst} não é do adquirente (50 a 56, 60 a 66, 70 a 75, 98 ou 99). "
+                         "O CST do fornecedor não vale na entrada: lance a nota pela Entrada ou ajuste o cadastro.")
+        if regime == "presumido" and cst in AP.CST_CREDITO:
+            erros.append(f"{ref}: Lucro Presumido é cumulativo e a entrada está com CST {cst}, que gera crédito.")
+
+
 def conferir(env, *, tipo: str, ini: date, fim: date, finalidade: str, docs: list[Documento],
-             empresa, contabilista) -> tuple[list[str], list[str]]:
-    erros, avisos, regime = _regime(empresa)
+             empresa, contabilista, excecoes_cfop: dict[str, bool] | None = None) -> tuple[list[str], list[str]]:
+    erros, avisos, regime = _regime(empresa, tipo)
     if tipo == "icms_ipi" and regime in ("simples", "simples_excesso") and not empresa.escrituracao_obrigada_icms:
         erros.append("Simples Nacional só gera a EFD ICMS/IPI se a empresa estiver marcada como obrigada.")
-    if tipo == "contribuicoes" and regime in ("simples", "simples_excesso") and not empresa.escrituracao_obrigada_contrib:
-        erros.append("Simples Nacional só gera a EFD Contribuições se a empresa estiver marcada como obrigada.")
     if tipo == "icms_ipi" and ini.year < 2026:
         erros.append("Competência de 2025 usa o leiaute 019, e esse pacote ainda não está neste Mooduo.")
     if tipo == "icms_ipi" and ini.year > 2026:
@@ -92,6 +130,8 @@ def conferir(env, *, tipo: str, ini: date, fim: date, finalidade: str, docs: lis
                     erros.append(f"NF-e {doc.numero}, item {it.num}: CST de ICMS vazio.")
             if tipo == "contribuicoes" and doc.modelo in ("55", "65") and not it.cst_pis:
                 erros.append(f"Documento {doc.numero}, item {it.num}: CST de PIS/COFINS vazio.")
+            if tipo == "contribuicoes" and regime in ("presumido", "real") and doc.modelo in ("55", "65", "57", "nfse"):
+                _pis_cofins_item(doc, it, regime, excecoes_cfop, erros, avisos)
             if it.cod:
                 ncm = vistos.get(it.cod)
                 if ncm is None:

@@ -36,8 +36,8 @@ _SUPORTE = "Se o problema persistir, fale com a equipe Mooduo. Prometemos respon
 
 # Acessório da Duca por tipo de erro (desenhado no mesmo viewBox 300×300 do mascote)
 _ACESSORIO = {
-    "404": '<circle cx="232" cy="200" r="20" fill="none" stroke="#3A2E24" stroke-width="5"/>'
-           '<line x1="246" y1="214" x2="262" y2="232" stroke="#3A2E24" stroke-width="6" stroke-linecap="round"/>',
+    "404": '<circle class="tinta" cx="232" cy="200" r="20" fill="none" stroke-width="5"/>'
+           '<line class="tinta" x1="246" y1="214" x2="262" y2="232" stroke-width="6" stroke-linecap="round"/>',
     "500": '<path d="M98 112 Q150 40 202 112 Z" fill="#FFD60A" stroke="#E0B500" stroke-width="3"/>'
            '<rect x="92" y="108" width="116" height="9" rx="4" fill="#E0B500"/>',
     "403": '<line x1="236" y1="62" x2="236" y2="104" stroke="#8B6B4A" stroke-width="4"/>'
@@ -93,6 +93,7 @@ main{width:100%;max-width:440px;text-align:center}
 .rotulo{margin:24px 0 0;font-size:13px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--accent)}
 h1{margin:8px 0 0;font-size:28px;line-height:1.2;font-weight:700;letter-spacing:-.02em}
 .apoio{margin:12px 0 0;font-size:16px;line-height:1.5;color:var(--muted)}
+.duca .tinta{stroke:var(--tinta)}
 .acoes{margin-top:28px;display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
 .botao{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 22px;border-radius:999px;
   font-family:inherit;font-size:15px;font-weight:600;text-decoration:none;cursor:pointer;border:1px solid var(--line);background:var(--surface);

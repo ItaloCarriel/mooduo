@@ -16,6 +16,7 @@ sections:
             options:
               - ["", "Não definido (mostra tudo)"]
               - [oficina, "Oficina mecânica"]
+              - [refrigeracao, "Refrigeração (geladeira, freezer, ar-condicionado)"]
               - [assistencia, "Assistência técnica (celular e eletrônicos)"]
               - [petshop, "Banho e tosa (petshop)"]
               - [salao, "Salão de beleza"]

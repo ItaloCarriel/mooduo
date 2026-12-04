@@ -149,7 +149,7 @@ RAMOS_ATENDIMENTO = ("salao", "barbearia")
 CAMPOS_FORA_ATENDIMENTO = frozenset({
     "veiculo_id", "atende", "ativo_id", "equipamento_id", "equipamento", "equipamento_inativado", "marca", "fabricante",
     "revenda", "numero_serie", "ano", "modelo", "placa", "renavam", "selo", "inmetro", "quilometragem", "horas",
-    "tempo_gasto", "laudo", "numero_industria", "servico_campo", "nf_numero", "nf_emissao", "dados_adicionais",
+    "tempo_gasto", "laudo", "solucao", "numero_industria", "servico_campo", "nf_numero", "nf_emissao", "dados_adicionais",
     "atributos", "observacoes_pet", "exame_clinico", "peso_consulta", "temperatura", "diagnostico", "prescricao",
     "retorno_em"})
 
@@ -826,11 +826,12 @@ def abrir_checklist(env, ordem):
     garantir_padroes(env)                                  # empresa nova: traz o checklist padrão
     ja = {c.checklist_id for c in env["svc.ordem_check"].search(Filter.eq("ordem_id", ordem.id)) if c.checklist_id}
     novos = []
-    from .checklist_dados import PADRAO_OFICINA
+    from .checklist_dados import PADRAO_OFICINA, PADROES_DO_RAMO
 
-    pet = ramo(env) == "petshop"
+    proprio = PADROES_DO_RAMO.get(ramo(env))           # pet shop, refrigeração…: sem os itens de veículo
+    do_ramo = {d for itens in proprio.values() for d in itens} if proprio else set()
     for item in env["svc.checklist"].search(Filter.eq("ativo", True), order="grupo, descricao", limit=500):
-        if item.id in ja or (pet and item.descricao in PADRAO_OFICINA):
+        if item.id in ja or (proprio and item.descricao in PADRAO_OFICINA and item.descricao not in do_ramo):
             continue
         novos.append({"ordem_id": ordem.id, "checklist_id": item.id, "descricao": item.descricao, "grupo": item.grupo})
     if not novos:

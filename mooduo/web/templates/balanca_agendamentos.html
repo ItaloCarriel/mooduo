@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}Agendar envio · {{ balanca.nome }}{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Configurações', '/configuracoes'), ('Balanças', '/configuracoes/balancas'), (balanca.nome, '/configuracoes/balancas/' ~ balanca.id), ('Agendar envio', None)]) }}
+  </div>
+</div>
+
+<div class="o-content o-form-view">
+  <div class="o-form-renderer o-form-wide">
+    <div class="o-form-statusbar">
+      <div class="o-statusbar-buttons">
+        <a class="o-btn o-btn-secondary" href="/configuracoes/balancas/{{ balanca.id }}">Voltar à balança</a>
+      </div>
+    </div>
+    <div class="o-form-sheet">
+      <div class="o-title o-title-big"><div>
+        <h1><span class="o-readonly">Agendar envio</span></h1>
+        <span class="o-title-partner">{{ balanca.nome }}</span>
+      </div></div>
+      <div class="o-alert o-alert-info" role="status">{{ ui.icon('alert') }}<div>{{ aviso }}</div></div>
+      {% if erro %}<div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }}<div>{{ erro }}</div></div>{% endif %}
+
+      <form method="post" action="/configuracoes/balancas/{{ balanca.id }}/agendar">
+        <div class="o-inner-group">
+          <div class="o-field">
+            <label class="o-label" for="f-enviar_em">Enviar em</label>
+            <div class="o-field-widget">
+              <input class="o-input" id="f-enviar_em" name="enviar_em" type="datetime-local" required>
+            </div>
+          </div>
+          <div class="o-field">
+            <label class="o-label" for="f-recorrencia">Repetição</label>
+            <div class="o-field-widget">
+              <select id="f-recorrencia" name="recorrencia">
+                {% for k, lbl in recorrencias %}
+                <option value="{{ k }}" {% if k == 'unica' %}selected{% endif %}>{{ lbl }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="o-field">
+            <label class="o-label" for="f-conteudo">O que enviar</label>
+            <div class="o-field-widget">
+              <select id="f-conteudo" name="conteudo">
+                {% for k, lbl in conteudos %}
+                <option value="{{ k }}">{{ lbl }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="o-field">
+            <label class="o-label" for="f-observacao">Observação</label>
+            <div class="o-field-widget">
+              <textarea class="o-input" id="f-observacao" name="observacao" rows="2"></textarea>
+            </div>
+          </div>
+        </div>
+        <div class="o-statusbar-buttons" style="margin-top:12px">
+          <button class="o-btn o-btn-primary" type="submit">Agendar envio</button>
+        </div>
+      </form>
+
+      <h2 style="margin-top:24px">Envios agendados</h2>
+      <div class="o-grid">
+        <table class="o-grid-table">
+          <thead>
+            <tr>
+              <th>Enviar em</th>
+              <th>Repetição</th>
+              <th>O que enviar</th>
+              <th>Situação</th>
+              <th>Observação</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for a in agendamentos %}
+            <tr>
+              <td>{{ a.enviar_em|dt }}</td>
+              <td>{{ a.recorrencia }}</td>
+              <td>{{ a.conteudo }}</td>
+              <td>{{ a.situacao }}</td>
+              <td>{{ a.observacao or '—' }}</td>
+              <td>
+                {% if a.situacao_chave == 'agendado' %}
+                <form method="post" action="/configuracoes/balancas/{{ balanca.id }}/agendamentos/{{ a.id }}/cancelar">
+                  <button class="o-btn o-btn-secondary" type="submit">Cancelar</button>
+                </form>
+                {% endif %}
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6" class="o-muted">Nenhum envio agendado para esta balança.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

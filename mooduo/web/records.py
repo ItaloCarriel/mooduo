@@ -1131,6 +1131,10 @@ def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None
     from . import devtools
 
     flow = cfg["flow_buttons"](rec) if rec and cfg.get("flow_buttons") else []
+    if rec:                                                    # Imprimir do registro (ficha e relatórios do modelo)
+        from .relatorios_listas import botao_imprimir_registro
+
+        flow = botao_imprimir_registro(model, rec, flow)
     data = {"cfg": cfg, "R": R, "form_arch": root, "record": rec, "error": error, "header_buttons": header,
             "flow_buttons": flow, "bound_actions": _bound(env, model), "has_sync": "sync_status" in cls._fields, "log": [],
             "form_action": form_action,

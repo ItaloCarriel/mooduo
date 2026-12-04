@@ -73,6 +73,17 @@
     </data>
   </view>
 
+  <!-- Impressão da OS: o equipamento e a série, sem placa e sem os traços de marca, modelo e ano vazios. -->
+  <view id="mooduo_refrigeracao.ordem_report_ramo" model="svc.ordem" type="report" priority="56" inherit="mooduo_service.ordem_report"
+        name="Refrigeração: equipamento na impressão da OS">
+    <data ramo="refrigeracao">
+      <xpath expr="//p[strong='Equipamento']" position="replace">
+        <p><strong>Equipamento</strong> <field name="equipamento"/>
+          <span class="r-muted"> · Série </span><field name="numero_serie"/></p>
+      </xpath>
+    </data>
+  </view>
+
   <!-- Equipamento do cliente: a mesma tela de ativo do Serviços, com os nomes da refrigeração. Só campos que existem
        também quando o pet shop está instalado (ele troca a folha da ficha), senão a extensão inteira fica de fora. -->
   <view id="mooduo_refrigeracao.ativo_form_ramo" model="svc.ativo" type="form" priority="56" inherit="mooduo_service.ativo_form"

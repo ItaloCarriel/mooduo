@@ -1,5 +1,5 @@
 """Personalizar menus enxerga o menu fundido: Estoque dentro do Catálogo, Notas recebidas e Entrada de mercadoria
-dentro de Compras e Sincronização dentro de Configurações são editáveis como parte do app dono; a migração 0009 leva
+dentro de Compras e Sincronização dentro de Configurações são editáveis como parte do app dono; a migração 0010 leva
 as regras antigas para o dono e apaga as órfãs."""
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 
 MIGRACAO = (Path(__file__).resolve().parents[1] / "mooduo" / "addons" / "mooduo_settings" / "migrations"
-            / "0009_menu_do_usuario_fusao.sql")
+            / "0010_menu_do_usuario_fusao.sql")
 
 
 @pytest.fixture(scope="module")

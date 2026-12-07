@@ -35,15 +35,22 @@ _VAZIO_SUB = {"funil": "Sem negócios", "agenda": "Próximos dias", "negociacoes
 _TITULO = {"funil": "Funil de vendas", "agenda": "Demos e visitas", "negociacoes": "Negociações em andamento", "implantacao": "Implantação em andamento", "fila": "Fila de suporte", "situacao": "Chamados por situação", "saude": "Saúde dos clientes", "chamados_dia": "Chamados por dia", "acesso": "Acesso rápido"}
 _LINK = {"funil": "Abrir Vendas", "agenda": "Abrir agenda", "negociacoes": "Ver todas", "implantacao": "Todas", "fila": "Abrir Suporte", "situacao": "Ver filas", "saude": "Abrir Clientes", "chamados_dia": "", "acesso": ""}
 _VAZIO = {
-    "funil": ("Nenhum lead neste mês", "O funil aparece quando o ERP tiver oportunidades de venda.", None),
+    "funil": ("Nenhum lead neste mês", "O funil aparece quando o ERP tiver oportunidades de venda.", ("Novo lead", "pri")),
     "agenda": ("Agenda livre nos próximos 7 dias", "Marque uma demo com um lead ou uma visita técnica.", ("Agendar", "sec")),
-    "negociacoes": ("Nenhuma negociação em andamento", "Quando houver propostas, o próximo passo de cada uma aparece aqui.", None),
+    "negociacoes": ("Nenhuma negociação em andamento", "Quando houver propostas, o próximo passo de cada uma aparece aqui.", ("Novo lead", "sec")),
     "implantacao": ("Nenhuma implantação em andamento", "Quando um negócio for fechado, as etapas aparecem aqui, com o responsável de cada uma.", None),
-    "fila": ("Nenhum chamado na fila", "As ordens de serviço abertas da Mooduo aparecem aqui como chamados.", None),
+    "fila": ("Nenhum chamado na fila", "As ordens de serviço abertas da Mooduo aparecem aqui como chamados.", ("Novo chamado", "sec")),
     "situacao": ("Nenhum chamado aberto", "A fila está vazia.", None),
     "saude": ("Sem sincronização dos clientes ainda", "Versão, certificado A1 e NF-e rejeitadas chegam quando as lojas enviarem o batimento.", None),
     "chamados_dia": ("Nenhum chamado nos últimos 14 dias", "Os chamados abertos e resolvidos por dia aparecem aqui.", None),
     "acesso": ("Nenhum cliente com login cadastrado", "Cada cliente aparece aqui com o endereço do login dele, quando o cadastro de clientes e subdomínios existir.", None),
+}
+
+_ICONE_VAZIO = {"funil": "vendas", "agenda": "agenda", "negociacoes": "prop", "implantacao": "impl", "fila": "chamado", "situacao": "chamado", "saude": "clientes", "chamados_dia": "chamado", "acesso": "clientes"}
+# Botões da faixa que continuam mesmo sem dados (a ação não depende da fonte)
+ACOES_PADRAO = {
+    "vendedor": [("Novo lead", "branco"), ("Agendar demo", "contorno")],
+    "suporte": [("Pegar o próximo da fila", "branco"), ("Novo chamado", "contorno")],
 }
 
 
@@ -110,7 +117,15 @@ def _fila(d, pg):
         for i in itens[:5]
     ]
     cols = [("Cliente", "cli"), ("Assunto", "suj"), ("Prior.", ""), ("SLA", ""), ("Resp.", ""), ("Situação", "")]
+    if d.get("campo"):
+        return f"Chamados de campo · {len(itens)}", c.tabela(cols, linhas, cel)
     return f"Mais urgentes primeiro · {len(itens)} de {d.get('total', len(itens))}", c.tabela(cols, linhas, cel)
+
+
+def so_campo(d: dict) -> dict | None:
+    """Técnico: só chamados de campo (``campo=True``). Fonte sem esse campo = nenhum chamado de campo."""
+    itens = [i for i in d.get("itens", []) if i.get("campo")]
+    return dict(d, itens=itens, total=len(itens), campo=True) if itens else None
 
 
 def _situacao(d, pg):
@@ -123,12 +138,20 @@ def _saude(d, pg):
 
     linhas = [(i["cliente"], i["versao"], i["sincronizou"], a1(i), i["nfe"], c.pil(i["tom"], i["sit"])) for i in d]
     cel = [
-        c.M('<b>{a}</b><span class="dir">{p}</span><small>{v}sincronizou {s} · A1 {x}</small><span class="dir"><small>{n} NF-e rejeitadas (7 d)</small></span>',
-            a=i["cliente"], p=c.pil(i["tom"], i["sit"]), v=("v" + i["versao"] + " · ") if i["versao"] != "—" else "", s=i["sincronizou"], x=i["a1"], n=i["nfe"])
+        c.M('<b>{a}</b><span class="dir">{p}</span><small>{v}sincronizou {s} · A1 {x}</small>{n}',
+            a=i["cliente"], p=c.pil(i["tom"], i["sit"]), v=("v" + i["versao"] + " · ") if i["versao"] != "—" else "", s=i["sincronizou"], x=i["a1"],
+            n=c.M('<span class="dir"><small>{n} NF-e rejeitadas (7 d)</small></span>', n=i["nfe"]) if _positivo(i["nfe"]) else "")
         for i in d[:5]
     ]
     cols = [("Cliente", ""), ("Versão", ""), ("Sincronizou", ""), ("Certificado A1", ""), ("NF-e rej. 7 d", "dir"), ("Saúde", "")]
     return "Versão, sincronização, certificado A1 e NF-e rejeitadas", c.tabela(cols, linhas, cel)
+
+
+def _positivo(n) -> bool:
+    try:
+        return int(str(n)) > 0
+    except ValueError:
+        return False
 
 
 def _chamados_dia(d, pg):
@@ -147,9 +170,11 @@ def desenhar_bloco(bid: str, cls: str, pg: Pagina, ctx: Contexto) -> Markup:
     titulo, link = _TITULO[bid], _LINK[bid]
     try:
         dados = pg.fonte.bloco(bid, ctx)
+        if bid == "fila" and dados and pg.papel == "tecnico":
+            dados = so_campo(dados)
         if not dados:
             vt, vp, va = _VAZIO[bid]
-            return c.bloco(bid, cls, titulo, _VAZIO_SUB[bid], c.vazio(vt, vp, va), link)
+            return c.bloco(bid, cls, titulo, _VAZIO_SUB[bid], c.vazio(vt, vp, va, _ICONE_VAZIO[bid]), link)
         sub, corpo = _DESENHO[bid](dados, pg)
         return c.bloco(bid, cls, titulo, sub, corpo, link)
     except Exception:
@@ -190,7 +215,7 @@ def _faixa(pg: Pagina, ctx: Contexto) -> Markup:
     quando = f"{_SEMANA[d.weekday()]}, {d:%d/%m/%Y}."
     primeiro = pg.usuario.split()[0] if pg.usuario else ""
     if not f:
-        return c.faixa(f"{_saudacao(pg)}, {primeiro}", f"{quando} Ainda não há dados para este painel.", [], None)
+        return c.faixa(f"{_saudacao(pg)}, {primeiro}", f"{quando} Ainda não há dados para este painel.", ACOES_PADRAO.get(pg.papel, []), None)
     return c.faixa(f"{_saudacao(pg)}, {primeiro}", f"{quando} {f['texto']}", f.get("acoes", []), f.get("meta"))
 
 
@@ -216,7 +241,8 @@ def miolo(pg: Pagina, ctx: Contexto) -> Markup:
     blocos = c.juntar(desenhar_bloco(b, cls, pg, ctx) for b, cls in BLOCOS[pg.papel])
     rodape = "Dados de exemplo. Empresas e pessoas são fictícias." if pg.exemplo else ""
     return c.M(
-        '{f}{v}{k}<div class="cd-grade">{b}</div>{r}',
+        '{f}{v}{k}<div class="cd-grade v-{p}">{b}</div>{r}',
+        p=pg.papel,
         f=_faixa(pg, ctx),
         v=c.visao(pg.papel, pg.papeis, pg.escopo, pg.todos),
         k=_kpis(pg, ctx),

@@ -254,7 +254,7 @@ body.cd-pagina{margin:0;background:var(--cd-fundo);color:var(--cd-texto);font:40
   .cd-nav a .cd-cont{position:absolute;top:2px;right:2px;padding:0 5px;font-size:10px}
   .cd-lat-rodape{align-items:center;padding:12px 8px}
   .cd-sync{font-size:0;gap:0;padding:6px}
-  .cd-grade{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cd-grade{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:row dense}
   .cd-g2{grid-column:1/-1}
   .cd-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
   .cd-kpi{grid-template-columns:1fr}.cd-kpi .cd-ico{display:none}
@@ -380,3 +380,7 @@ body.cd-pagina{margin:0;background:var(--cd-fundo);color:var(--cd-texto);font:40
 /* o painel troca o desenho do gráfico por largura */
 .so-cel{display:none}
 @media (max-width:640px){.so-desk{display:none}.so-cel{display:block}}
+/* revisão C1: 1280–1439 em 2 colunas no suporte e no técnico (o vendedor fica com 3) */
+@media (min-width:1280px) and (max-width:1439px){.cd-grade.v-suporte,.cd-grade.v-tecnico{grid-template-columns:repeat(2,minmax(0,1fr))} .cd-grade.v-suporte .cd-g2,.cd-grade.v-tecnico .cd-g2{grid-column:1/-1}}
+.cd-tab td,.cd-agenda .dia,.cd-passos small{font-variant-numeric:tabular-nums}
+.cd-vazio svg.ic{width:32px;height:32px;color:#8A8A8E;margin-bottom:4px}

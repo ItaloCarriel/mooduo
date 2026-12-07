@@ -178,9 +178,10 @@ def bloco(bid: str, cls: str, titulo: str, sub, corpo, link: str = "", ocupado: 
 
 
 # ---------------------------------------------------------------- estados
-def vazio(titulo: str, texto: str, acao: tuple[str, str] | None = None) -> Markup:
+def vazio(titulo: str, texto: str, acao: tuple[str, str] | None = None, icone: str | None = None) -> Markup:
+    """Estado vazio: ícone de traço (32px) acima do título, uma frase e, se houver, uma ação (padrão do _vazio do ERP)."""
     bt = M('<a class="cd-bt {c}" href="#">{t}</a>', t=acao[0], c=acao[1]) if acao else ""
-    return M('<div class="cd-vazio"><b>{t}</b><p>{p}</p>{a}</div>', t=titulo, p=texto, a=bt)
+    return M('<div class="cd-vazio">{i}<b>{t}</b><p>{p}</p>{a}</div>', i=ic(icone) if icone else "", t=titulo, p=texto, a=bt)
 
 
 def erro(titulo: str, texto: str, bid: str) -> Markup:

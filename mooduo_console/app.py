@@ -117,6 +117,7 @@ def _rotas_telas(app: FastAPI, tpl: Jinja2Templates, membro) -> None:
                 lateral=c.lateral(itens, m.nome, m.cargo, m.iniciais, config="/configuracoes" if m.admin else None, config_ativo=(tela.area == "configuracoes")),
                 barra=c.barra(tela.titulo, m.nome, m.iniciais),
                 corpo=corpo,
+                titulo_area=tela.titulo,
             ),
         )
 

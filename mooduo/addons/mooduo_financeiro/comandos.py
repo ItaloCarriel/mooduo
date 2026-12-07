@@ -64,7 +64,18 @@ def _diagnostico(env, cid, a) -> dict:
 CORRECOES_TIPO: dict[str, tuple[str, str, str]] = {
     "1.5.01.001.001": ("asset_current", "off_balance", "fin_mig_0004_bkp"),
     "2.6.01.001.001": ("liability_current", "off_balance", "fin_mig_0004_bkp"),
+    **{f"1.1.02.004.00{n}": ("asset_cash", "asset_current", "fin_mig_0005_bkp") for n in range(2, 8)},
+    "2.1.01.002.001": ("asset_cash", "liability_current", "fin_mig_0005_bkp"),
 }
+ADIANTAMENTO_CLIENTE = "2.1.01.002.001"
+
+
+def _devedora(env, conta_id) -> bool:
+    row = env.conn.execute(
+        """SELECT COALESCE(SUM(l.debito - l.credito), 0) FROM fin_movimento_linha l
+             JOIN fin_movimento m ON m.id = l.movimento_id
+            WHERE l.conta_id = %s AND m.estado = 'lancado'""", (conta_id,)).fetchone()
+    return row[0] > 0
 
 
 def _misto(env, conta_id) -> bool:
@@ -93,6 +104,9 @@ def _tipos(env, cid, a) -> dict:
             continue
         if novo == "off_balance" and _misto(env, conta_id):
             mantidas.append({**item, "motivo": "lançamento misto com conta que não é de compensação"})
+            continue
+        if codigo == ADIANTAMENTO_CLIENTE and _devedora(env, conta_id):
+            mantidas.append({**item, "motivo": "saldo devedor: só move com decisão do Contador"})
             continue
         mudadas.append(item)
         if a.aplicar:

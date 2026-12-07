@@ -47,7 +47,7 @@
             {%- if ln.codigo %}<span class="fin-cod">{{ ln.codigo }}</span> {% endif %}
             {%- if ln.conta_id and doc.chave == 'dre' %}<a class="o-rel-link" href="/financeiro/relatorios/razao?conta={{ ln.conta_id }}&de={{ doc.de.isoformat() }}&ate={{ doc.periodos[-1].ate.isoformat() if doc.mensal else doc.ate.isoformat() }}{{ query_extra }}" title="Ver o razão desta conta">{{ ln.nome }}</a>{% else %}{{ ln.nome }}{% endif %}</span>
           </td>
-          {% for v in ln.valores %}<td class="num {% if v is none %}fin-vazio{% elif v < 0 and ln.tipo in ('subtotal', 'final', 'diferenca') %}fin-neg{% endif %}" data-rot="{{ cols[loop.index0] }}">{{ filtros.celula(doc, f, ln, v, loop.index0) }}</td>{% endfor %}
+          {% for v in ln.valores %}{% set dc = ln.ind and doc.chave == 'balancete' and loop.index0 in (0, 3) and v is not none %}<td class="num {% if v is none %}fin-vazio{% elif v < 0 and ln.tipo in ('subtotal', 'final', 'diferenca') %}fin-neg{% endif %}" data-rot="{{ cols[loop.index0] }}">{% if dc %}{{ filtros.celula(doc, f, ln, v|abs, loop.index0) }} <span class="fin-dc">{{ ln.ind[0 if loop.index0 == 0 else 1] }}</span>{% else %}{{ filtros.celula(doc, f, ln, v, loop.index0) }}{% endif %}</td>{% endfor %}
           {% if doc.av %}{% for a in ln.avs %}<td class="num fin-av" data-rot="{{ '% rec. líquida' if cols|length == 1 else '% ' ~ cols[loop.index0] }}">{{ a|pct_cont }}</td>{% endfor %}{% endif %}
           {% if doc.variacao %}<td class="num fin-var" data-rot="Variação">{{ ln.var|num_cont }}</td><td class="num fin-var" data-rot="Variação %">{{ ln.var_pct|pct_cont }}</td>{% endif %}
         </tr>

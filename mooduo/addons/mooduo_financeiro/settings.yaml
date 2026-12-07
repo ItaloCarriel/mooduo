@@ -88,3 +88,25 @@ sections:
             type: bool
             scope: company
             default: false
+      - key: exercicio
+        label: Exercício social
+        settings:
+          - key: financeiro.exercicio_inicio
+            label: Início do exercício social
+            help: No balancete, as contas de receita e despesa começam zeradas neste dia. Vale o da matriz para todo o grupo.
+            type: select
+            scope: company
+            default: "01-01"
+            options:
+              - ["01-01", "1º de janeiro"]
+              - ["02-01", "1º de fevereiro"]
+              - ["03-01", "1º de março"]
+              - ["04-01", "1º de abril"]
+              - ["05-01", "1º de maio"]
+              - ["06-01", "1º de junho"]
+              - ["07-01", "1º de julho"]
+              - ["08-01", "1º de agosto"]
+              - ["09-01", "1º de setembro"]
+              - ["10-01", "1º de outubro"]
+              - ["11-01", "1º de novembro"]
+              - ["12-01", "1º de dezembro"]

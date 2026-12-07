@@ -800,13 +800,32 @@ class _RespostaOk:
         return False
 
 
-def test_envio_automatico_whatsapp_e_email_com_tentativas_e_erro(make_env):
+def test_envio_automatico_whatsapp_e_email_com_tentativas_e_erro(make_env, monkeypatch):
+    import io
     import json
     import urllib.error
 
     from mooduo.addons.mooduo_service import envio as EV
     from mooduo.addons.mooduo_service import mensagens as MS
     from mooduo.addons.mooduo_settings.models import set_values
+
+    monkeypatch.setenv("MOODUO_WA_CENTRAL", "1")
+    monkeypatch.setenv("MOODUO_WHATSAPP_ENVIO_REAL", "1")
+
+    class _RespostaMeta:
+        status = 200
+
+        def __init__(self):
+            self._corpo = json.dumps({"messages": [{"id": "wamid.TESTE1"}]}).encode()
+
+        def read(self):
+            return self._corpo
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
 
     with make_env("A") as env:
         t = _tipo(env, "oficina")
@@ -818,27 +837,36 @@ def test_envio_automatico_whatsapp_e_email_com_tentativas_e_erro(make_env):
                                    link="/aprovar/x/y", canal="whatsapp")
         n_em = MS.criar_notificacao(env, os_, "Sua OS está pronta.", assunto="OS pronta", canal="email")
         assert EV.enviar_pendentes(env)["enviadas"] == 0                                 # tudo desligado: nada sai
-        set_values(env, {"servicos.envio_whatsapp": True, "servicos.wa_url": "http://evo:8080/", "servicos.wa_instancia": "loja",
-                         "servicos.wa_chave": "SEGREDO"})
+        set_values(env, {"servicos.envio_whatsapp": True, "servicos.wa_phone_number_id": "123456",
+                         "servicos.wa_token": "TOKEN-DE-TESTE", "servicos.wa_api_versao": "v27.0"})
         assert EV.canais_ligados(env) == {"whatsapp"}
-        EV.enviar_pendentes(env, limite=1000, abrir=lambda req, timeout: _RespostaOk())                # o banco é compartilhado: confere a nossa
+        # janela de 24 h fechada e sem modelo aprovado: não chama a Meta e não gasta tentativa
+        EV.enviar_pendentes(env, limite=1000, abrir=lambda req, timeout: _RespostaMeta())
+        parada = env["svc.notificacao"].browse([n_wa.id])
+        assert parada.estado == "pendente" and parada.tentativas == 0 and "Sem modelo aprovado" in parada.erro
+        env["wa.modelo"].create({"tipo": "*", "nome_meta": "aviso_os", "idioma": "pt_BR", "status_meta": "APPROVED"})
+        EV.enviar_pendentes(env, limite=1000, abrir=lambda req, timeout: _RespostaMeta())
         assert "endereço público" in env["svc.notificacao"].browse([n_wa.id]).erro        # tem link e falta o endereço público
         set_values(env, {"servicos.url_publica": "https://erp.exemplo.com"})
         vistos = []
 
         def abrir(req, timeout):
             vistos.append(req)
-            return _RespostaOk()
+            return _RespostaMeta()
 
         EV.enviar_pendentes(env, limite=1000, abrir=abrir)
-        meus = [r for r in vistos if "Olá Rita, https://erp.exemplo.com/aprovar/x/y" in json.loads(r.data)["text"]]
+        meus = [r for r in vistos if "Olá Rita, https://erp.exemplo.com/aprovar/x/y" in json.dumps(json.loads(r.data), ensure_ascii=False)]
         assert len(meus) == 1
         req = meus[0]
         corpo = json.loads(req.data)
-        assert req.full_url == "http://evo:8080/message/sendText/loja" and req.get_header("Apikey") == "SEGREDO"
-        assert corpo["number"] == "5569988887777" and corpo["text"] == "Olá Rita, https://erp.exemplo.com/aprovar/x/y"
+        assert req.full_url == "https://graph.facebook.com/v27.0/123456/messages"
+        assert req.get_header("Authorization") == "Bearer TOKEN-DE-TESTE"
+        assert corpo["type"] == "template" and corpo["template"]["name"] == "aviso_os"
+        assert corpo["to"] == "5569988887777"
         feita = env["svc.notificacao"].browse([n_wa.id])
         assert feita.estado == "enviada" and feita.enviada_em is not None and feita.erro is None
+        assert env.conn.execute("SELECT wa_mensagem_id FROM svc_notificacao WHERE id = %s", (n_wa.id,)).fetchone()[0] \
+            == "wamid.TESTE1"
         assert env["svc.notificacao"].browse([n_em.id]).estado == "pendente"             # e-mail segue desligado
 
         def cai(req, timeout):
@@ -849,6 +877,15 @@ def test_envio_automatico_whatsapp_e_email_com_tentativas_e_erro(make_env):
             EV.enviar_pendentes(env, limite=1000, abrir=cai)
         n2 = env["svc.notificacao"].browse([n2.id])
         assert n2.estado == "pendente" and n2.tentativas == EV.MAX_TENTATIVAS and "Sem conexão" in n2.erro   # para nas 3 tentativas
+
+        def recusa(req, timeout):
+            raise urllib.error.HTTPError(req.full_url, 401, "Unauthorized", {}, io.BytesIO(
+                json.dumps({"error": {"code": 190, "message": "Invalid OAuth access token"}}).encode()))
+
+        n3 = MS.criar_notificacao(env, os_, "Terceira", canal="whatsapp")
+        EV.enviar_pendentes(env, limite=1000, abrir=recusa)
+        n3 = env["svc.notificacao"].browse([n3.id])
+        assert n3.tentativas == EV.MAX_TENTATIVAS and "token" in n3.erro.lower()          # 4xx definitivo: não repete
 
         enviados = []
 
@@ -881,8 +918,10 @@ def test_envio_automatico_whatsapp_e_email_com_tentativas_e_erro(make_env):
         assert ("rita@exemplo.com", "OS pronta", "Sua OS está pronta.") in enviados
         with pytest.raises(EV.EnvioErro, match="não tem e-mail"):
             EV.enviar_email({"host": "h", "porta": 25, "remetente": "a@b.c"}, "sem-arroba", "x", "y", smtp_cls=SMTPFalso)
-        with pytest.raises(EV.EnvioErro, match="não tem telefone"):
-            EV.enviar_whatsapp("http://x", "i", "k", "", "texto")
+        from mooduo.addons.mooduo_whatsapp.cloud_api import WhatsAppErro, normalizar_numero
+
+        with pytest.raises(WhatsAppErro, match="não tem telefone"):
+            normalizar_numero("")
 
 
 def test_tela_de_tokens_gera_mostra_uma_vez_e_revoga():

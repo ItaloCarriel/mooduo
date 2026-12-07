@@ -146,3 +146,12 @@ def make_env(conn, companies):
             yield env
 
     return _make
+
+
+@pytest.fixture(autouse=True)
+def _limite_de_login_zerado():
+    """O limite de tentativas de login vive na memória do processo: cada teste começa do zero."""
+    from mooduo.web import limite_login
+
+    limite_login.zerar()
+    yield

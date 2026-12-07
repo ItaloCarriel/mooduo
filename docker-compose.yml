@@ -53,6 +53,13 @@ services:
       MOODUO_CSRF: ${MOODUO_CSRF:-bloquear}
       # Cookie de sessão Secure (mooduo/web/cookie_seguro.py): auto (só em HTTPS; padrão) | 1 (sempre; nuvem) | 0 (nunca)
       MOODUO_COOKIE_SECURE: ${MOODUO_COOKIE_SECURE:-auto}
+      # Limite de tentativas de login (mooduo/web/limite_login.py); vazio = padrão (8 por usuário, 30 por IP, 15 min)
+      MOODUO_LOGIN_MAX_POR_USUARIO: ${MOODUO_LOGIN_MAX_POR_USUARIO:-}
+      MOODUO_LOGIN_MAX_POR_IP: ${MOODUO_LOGIN_MAX_POR_IP:-}
+      MOODUO_LOGIN_JANELA_SEGUNDOS: ${MOODUO_LOGIN_JANELA_SEGUNDOS:-}
+      MOODUO_LOGIN_BLOQUEIO_SEGUNDOS: ${MOODUO_LOGIN_BLOQUEIO_SEGUNDOS:-}
+      # IPs/CIDRs de proxies de confiança (ex.: cloudflared): só deles o CF-Connecting-IP vale
+      MOODUO_PROXIES_CONFIAVEIS: ${MOODUO_PROXIES_CONFIAVEIS:-}
       MOODUO_NODE_NAME: ${MOODUO_NODE_NAME:-Nó local (Docker)}
       MOODUO_CLOUD_URL: http://cloud:8090
       MOODUO_RELAY_INTERVAL_SECONDS: ${MOODUO_RELAY_INTERVAL_SECONDS:-20}

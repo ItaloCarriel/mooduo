@@ -945,14 +945,27 @@ def login_page(request: Request):
 
 @app.post("/login")
 def login(request: Request, login: str = Form(...), senha: str = Form(...)):
+    from . import limite_login as _lim
+
+    ip = _lim.ip_do_cliente(request)
+    espera = _lim.segundos_bloqueado(ip, login)
+    if espera:
+        log.warning("login recusado (limite de tentativas): usuário=%s ip=%s", login.strip().lower()[:60], ip)
+        toast(request, "error", _lim.mensagem(espera))
+        resp = render(request, "login.html", None)
+        resp.status_code = 429
+        resp.headers["Retry-After"] = str(espera)
+        return resp
     with db.init_pool().connection() as conn:
         row = conn.execute(
             """SELECT id, password_hash, company_id, is_developer, developer_mode
                  FROM core_user WHERE login=%s AND ativo""",
             (login.strip().lower(),)).fetchone()
     if not row or not verify_password(senha, row[1]):
+        _lim.registrar_falha(ip, login)
         toast(request, "error", "Usuário ou senha incorretos. Confira e tente de novo.")
         return RedirectResponse("/login", status_code=303)
+    _lim.registrar_sucesso(login)
     request.session.clear()
     sess = {"uid": str(row[0]), "company_id": str(row[2])}
     if row[3] and row[4]:

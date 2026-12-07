@@ -65,6 +65,37 @@ class FonteVazia:
     def bloco(self, nome, ctx):
         return None
 
+    # -- telas da lateral: fonte ligada, porém sem registros (prints e testes do estado vazio)
+    def clientes(self, ctx):
+        return []
+
+    def cliente(self, cid, ctx):
+        return None
+
+    def chamados(self, ctx):
+        return []
+
+    def chamado(self, cid, ctx):
+        return None
+
+    def agenda(self, ctx):
+        return []
+
+    def funil(self, ctx):
+        return None  # mooduo_crm ainda não existe
+
+    def implantacoes(self, ctx):
+        return None  # implantação ainda não existe
+
+    def demos(self, ctx):
+        return None  # sem fonte de demos
+
+    def acesso_liberado(self, alvo, ctx):
+        return None
+
+    def destino_login(self, alvo):
+        return None
+
 
 def _exemplo():
     from .exemplo import FonteExemplo

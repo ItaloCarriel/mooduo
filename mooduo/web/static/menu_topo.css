@@ -46,3 +46,10 @@
   .o-sync-ponto-local { color: var(--mooduo-offline, #8A5300); }
   .o-sync-ponto-error { color: var(--mooduo-danger); }
 }
+
+/* Avatar do usuário na barra: quadrado com canto de 4 px, o padrão (antes saía arredondado em 12 px). */
+.o-navbar .o-avatar { border-radius: 4px; }
+
+/* /modulos: o rodapé do cartão quebra linha, para "Desinstalar" não vazar do cartão nem criar rolagem lateral. */
+.o-kanban-record.o-module .o-k-foot { flex-wrap: wrap; row-gap: 4px; min-width: 0; }
+.o-kanban-record.o-module .o-k-main { min-width: 0; }

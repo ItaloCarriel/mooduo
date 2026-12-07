@@ -49,6 +49,8 @@ def test_css_rede_de_seguranca_e_cantos():
         for r in re.findall(r"border-radius:\s*(\d+)px", regra):
             assert int(r) <= 4, regra
     assert "--mooduo-shadow-pop" in css
+    assert re.search(r"\.o-navbar \.o-avatar\s*\{\s*border-radius:\s*4px", css)              # avatar: canto de 4 px
+    assert re.search(r"\.o-module \.o-k-foot\s*\{[^}]*flex-wrap:\s*wrap", css)              # Desinstalar não vaza
 
 
 def test_tela_renderizada_carrega_o_menu_do_topo():

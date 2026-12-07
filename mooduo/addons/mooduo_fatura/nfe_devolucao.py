@@ -1031,6 +1031,7 @@ def aviso_refnfe_de_ambientes(ambiente_emissao, origem_tpamb, chave, *, chave_ok
 def aviso_refnfe_ambiente(env, dev_id, ambiente_emissao: int | None = None) -> dict | None:
     """Monta o aviso 267 (ou de chave inválida) para a tela de emissão da NF-e de devolução."""
     from mooduo.addons.mooduo_fiscal_br.servico import ambiente_configurado
+    from mooduo.config import ambiente_fiscal_travado
 
     dev = env["fin.movimento"].browse([dev_id])
     if not dev or dev.tipo not in TIPO_DEVOLUCAO.values():
@@ -1041,6 +1042,8 @@ def aviso_refnfe_ambiente(env, dev_id, ambiente_emissao: int | None = None) -> d
     if not chave:
         return None
     amb = ambiente_emissao if ambiente_emissao in (1, 2) else ambiente_configurado(env)
+    if amb == 1 and ambiente_fiscal_travado():
+        amb = 2
     return aviso_refnfe_de_ambientes(amb, tp_amb_da_chave_origem(env, chave), chave,
                                      chave_ok=chave_nfe_valida(chave))
 

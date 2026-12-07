@@ -372,7 +372,7 @@ body.o-home .o-navbar .o-menu-toggle { display: none; }  /* a home já é a grad
 .o-content:has(.o-kanban) { background: var(--mooduo-bg); }
 .o-kanban-record {
   display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; background: var(--mooduo-surface); color: var(--mooduo-text);
-  border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-lg); box-shadow: var(--mooduo-shadow-sm); text-decoration: none;
+  border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-lg); box-shadow: none; text-decoration: none;
   transition: box-shadow 120ms ease, border-color 120ms ease;
 }
 a.o-kanban-record:hover { text-decoration: none; border-color: color-mix(in srgb, var(--mooduo-primary) 45%, var(--mooduo-border)); box-shadow: var(--mooduo-shadow-md); }

@@ -36,3 +36,32 @@ Antes (suíte inteira, `logs/cov_base.json`): `mooduo/cli.py` 67% (37 linhas sem
 de cobertura no relatório da rodada (`docs/qa/web_app.md`). Lacuna deliberada: o `migrate()` real e o `serve` real (processo
 uvicorn) não são exercitados aqui; o `migrate()` real é exercitado pelo `conftest` a cada sessão e o `serve` só faz sentido em teste de
 fumaça no Docker (`docker compose up`), fora do pytest.
+
+## `criar-empresa --perfil` (instalação limpa com perfil)
+
+Comando: `MOODUO_SEED_DEMO=0 MOODUO_ADMIN_PASSWORD=… python -m mooduo criar-empresa --perfil mooduo_interno --cnpj … --razao-social …`
+(perfil em `mooduo/addons/mooduo_core/segmentos.py::PERFIS`). Grava o perfil em `mooduo_install_profile` **antes** de instalar, instala
+só o fecho do perfil, nunca roda o seed, cria uma empresa e o administrador (senha só da variável, nunca impressa), aplica o ramo e liga só
+os documentos fiscais do perfil. Banco sem perfil (clientes e demonstrações) segue igual.
+
+Arquivos: `tests/test_perfil_mooduo_interno.py` (mapa, fecho, import de varejo sem guarda) e
+`tests/perfil_interno/cenarios_mooduo_interno.py` (a base de verdade, num banco de teste próprio, rodada por um pytest filho sem o
+`tests/conftest.py`).
+
+| Caso de teste | Resultado esperado | Arquivo::teste |
+|---|---|---|
+| Perfis válidos | `validar_perfis` e `validar_mapa` sem erro | `test_perfil_mooduo_interno.py::test_mapa_e_perfis_validos` |
+| Fecho | nenhum proibido; core, sync, studio, service, fiscal_br, dfe, email, financeiro e fatura dentro | `::test_fecho_do_perfil_sem_proibidos_e_com_o_que_a_mooduo_usa` |
+| Manifesto puxando varejo | `validar_perfis` acusa | `::test_fecho_quebra_se_um_manifesto_passar_a_puxar_varejo` |
+| Import de varejo sem guarda | falha com import novo de estoque/entrada/PDV/escrituração nos módulos do perfil | `::test_modulos_do_perfil_nao_importam_varejo_sem_guarda` |
+| Banco sem perfil | nada escondido; `"estoque.movimento" in env` continua verdadeiro | `::test_sem_perfil_nada_fica_escondido_nem_fora_do_env` |
+| Empresa e admin | 1 empresa (RO, Porto Velho, simples, ramo servicos), só o admin, nenhuma senha `mooduo` | `cenarios_mooduo_interno.py::test_cria_uma_empresa_e_so_o_administrador_sem_senha_publica` |
+| Instalados | exatamente o fecho do perfil | `::test_instalados_sao_exatamente_o_fecho_do_perfil` |
+| Tabelas | nenhuma tabela de Estoque, Entrada, PDV ou Escrituração | `::test_tabelas_de_varejo_nao_existem` |
+| Reexecução | `criar-empresa` e `migrate` de novo não duplicam nem instalam fora do fecho | `::test_reexecutar_criar_empresa_e_migrate_nao_duplica_nem_instala_fora_do_fecho` |
+| Recusas | `MOODUO_INSTALL_ALL=1`, `MOODUO_SEED_DEMO=1`, sem senha, outro CNPJ, outro perfil, Instalar Estoque/Entrada/PDV/Frete/Site | `::test_install_all_com_install_all_1_aborta`, `::test_instalar_modulo_proibido_e_recusado`, `::test_criar_empresa_recusa_*` |
+| Rotas | `/estoque`, `/entrada`, `/pdv`, `/vendas`, `/compras`, `/dfe`, `/fiscal/sped` = 404 para o admin; home, Serviços, Clientes, Catálogo, Financeiro e Fiscal = 200 | `::test_rotas_de_varejo_404_para_o_admin`, `::test_health_e_telas_que_ficam` |
+| Produto de serviço | abre e salva sem Estoque | `::test_produto_de_servico_abre_e_salva_sem_estoque` |
+| NFS-e | O.S. → fatura → NFS-e (ADN simulado) autorizada; NF-e e NFC-e = `nao_habilitada` | `::test_ciclo_os_fatura_nfse_recebimento_e_estorno_sem_varejo` |
+| O.S. sem varejo | recebimento, estorno do pagamento e da O.S. sem `UndefinedTable` | `::test_os_recebida_e_estornada_sem_varejo`, `::test_os_recebida_sem_estoque_nao_baixa_nem_quebra` |
+| Regressão sem perfil | banco novo sem perfil instala o mesmo conjunto de antes (com o varejo) | `::test_sem_perfil_install_all_instala_o_mesmo_conjunto_de_hoje` |

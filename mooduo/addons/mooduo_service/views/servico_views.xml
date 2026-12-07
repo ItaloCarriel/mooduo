@@ -200,7 +200,7 @@
           </list>
         </field>
       </page>
-      <page name="mensagens" string="Mensagens" invisible="not id">
+      <page name="mensagens" string="Mensagens ao cliente" invisible="not id">
         <field name="notificacao_ids" readonly="1">
           <list>
             <field name="criada_em"/>

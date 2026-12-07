@@ -51,7 +51,18 @@ _ICONE_VAZIO = {"funil": "vendas", "agenda": "agenda", "negociacoes": "prop", "i
 ACOES_PADRAO = {
     "vendedor": [("Novo lead", "branco"), ("Agendar demo", "contorno")],
     "suporte": [("Pegar o próximo da fila", "branco"), ("Novo chamado", "contorno")],
+    "tecnico": [("Ver visitas de hoje", "branco"), ("Registrar visita", "contorno")],
+    "implantador": [("Abrir implantações", "branco"), ("Agendar treinamento", "contorno")],
 }
+# Fila do técnico sem chamados de campo (hoje a O.S. não tem como ser marcada "de campo")
+_VAZIO_CAMPO = (
+    "Chamados de campo",
+    "Nenhum chamado de campo",
+    "Nenhum chamado de campo por enquanto",
+    "Os chamados que pedem visita ao cliente vão aparecer aqui quando a ordem de serviço puder ser marcada como “de campo”. "
+    "Até lá, veja todos os chamados em Suporte.",
+    ("Abrir Suporte", "sec"),
+)
 
 
 @dataclass
@@ -170,8 +181,11 @@ def desenhar_bloco(bid: str, cls: str, pg: Pagina, ctx: Contexto) -> Markup:
     titulo, link = _TITULO[bid], _LINK[bid]
     try:
         dados = pg.fonte.bloco(bid, ctx)
-        if bid == "fila" and dados and pg.papel == "tecnico":
-            dados = so_campo(dados)
+        if bid == "fila" and pg.papel == "tecnico":
+            dados = so_campo(dados) if dados else None
+            if not dados:
+                ct, cs, vt, vp, va = _VAZIO_CAMPO
+                return c.bloco(bid, cls, ct, cs, c.vazio(vt, vp, va, _ICONE_VAZIO[bid]), link)
         if not dados:
             vt, vp, va = _VAZIO[bid]
             return c.bloco(bid, cls, titulo, _VAZIO_SUB[bid], c.vazio(vt, vp, va, _ICONE_VAZIO[bid]), link)

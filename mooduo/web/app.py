@@ -958,7 +958,7 @@ def login(request: Request, login: str = Form(...), senha: str = Form(...)):
         return resp
     with db.init_pool().connection() as conn:
         row = conn.execute(
-            """SELECT id, password_hash, company_id, is_developer, developer_mode
+            """SELECT id, password_hash, company_id, is_developer, developer_mode, is_admin
                  FROM core_user WHERE login=%s AND ativo""",
             (login.strip().lower(),)).fetchone()
     if not row or not verify_password(senha, row[1]):
@@ -966,6 +966,11 @@ def login(request: Request, login: str = Form(...), senha: str = Form(...)):
         toast(request, "error", "Usuário ou senha incorretos. Confira e tente de novo.")
         return RedirectResponse("/login", status_code=303)
     _lim.registrar_sucesso(login)
+    from . import doisfatores as _2fa
+
+    etapa2 = _2fa.apos_senha(request, row, login)       # 2FA ligado (ou exigido do admin): falta o código
+    if etapa2 is not None:
+        return etapa2
     request.session.clear()
     sess = {"uid": str(row[0]), "company_id": str(row[2])}
     if row[3] and row[4]:
@@ -1270,6 +1275,7 @@ APPS: list[dict] = [
     {"key": "configuracoes", "name": "Configurações", "href": "/configuracoes", "module": "mooduo_settings",
      "prefixes": ("/configuracoes", "/studio"), "menus": [
          ("Configurações Gerais", "/configuracoes"),
+         ("Minha segurança", "/conta/seguranca"),
          ("Usuários e Empresas", [("Usuários", "/configuracoes/usuarios"), ("Grupos de acesso", "/configuracoes/grupos"), ("Empresas", "/configuracoes/empresas"),
                                   ("Módulos por empresa", "/configuracoes/modulos-empresa")]),
          ("Pagamentos", [("Formas de pagamento", "/configuracoes/formas-pagamento"),
@@ -2093,9 +2099,11 @@ from .modulos_empresa_web import router as _modulos_empresa_router  # noqa: E402
 from .devmenu_web import router as _devmenu_router  # noqa: E402
 from .busca_web import router as _busca_router  # noqa: E402
 from .email_web import router as _email_router  # noqa: E402
+from .doisfatores import router as _2fa_router  # noqa: E402
 from .balancas_web import router as _balancas_router  # noqa: E402
 
 app.include_router(_clientes_router)
+app.include_router(_2fa_router)
 app.include_router(_grupos_router)
 app.include_router(_records_router)
 app.include_router(_studio_router)

@@ -29,6 +29,7 @@ from mooduo.addons.mooduo_fiscal_br.emissor.nfe import events
 from mooduo.addons.mooduo_fiscal_br.emissor.nucleo.transporte import ClienteSoap, PoliticaRetentativa
 from mooduo.addons.mooduo_pos_retail import servico as S
 from mooduo.orm import Filter
+from mooduo.web import app as _app  # noqa: F401 — carrega as rotas antes de pdv_nfce_web (import circular)
 
 from .test_fiscal_faturamento import assinador, lote, preparar, resposta_soap  # noqa: F401
 from .test_fiscal_nfe import prot
@@ -115,6 +116,7 @@ def _venda_paga(env, prod, caixa, qtd="1"):
 
 def _em_contingencia(env, prod, caixa, sim, n=1):
     """``n`` vendas emitidas com a SEFAZ fora: NFC-e em contingência na fila."""
+    env["core.produto"].browse([prod.id]).write({"preco_base": D("50")})
     sim.fora = True
     docs = []
     for _ in range(n):
@@ -123,6 +125,7 @@ def _em_contingencia(env, prod, caixa, sim, n=1):
         assert r.situacao == "contingencia"
         docs.append(env["fiscal.emitido"].search(Filter.eq("chave", r.chave), limit=1))
     sim.fora = False
+    sim.chamadas.clear()                 # só conta o que a fila transmitir daqui em diante
     FS._OFFLINE_ATE.clear()
     return docs
 
@@ -519,3 +522,34 @@ def test_responsavel_tecnico_da_configuracao_vai_no_xml(make_env, sefaz_sim):
         rt = etree.fromstring(doc.xml_assinado.encode()).xpath("//*[local-name()='infRespTec']")[0]
         assert rt.xpath("string(*[local-name()='CNPJ'])") == "11222333000181"
         assert rt.xpath("string(*[local-name()='fone'])") == "9230000000"
+
+
+# ------------------------------------------------------------------ rev 2.8 do plano: quem cancela e quem aprova
+def test_operador_cancela_a_propria_venda_da_sessao_aberta_e_nao_a_dos_outros(make_env, monkeypatch):
+    from .test_pdv_fluxo import _produto
+
+    with make_env("A") as env:
+        prod = _produto(env)
+        caixa, _s, _p = _loja(env)
+        minha = _venda_paga(env, prod, caixa)
+        outra = _venda_paga(env, prod, caixa)
+        operador = env.conn.execute("SELECT id FROM core_user ORDER BY id LIMIT 1").fetchone()[0]
+        minha.write({"usuario_id": operador})
+        monkeypatch.setattr(env, "user_id", operador)
+        monkeypatch.setattr(S, "_pode", lambda env, perm: False)            # operador sem pode_cancelar
+        with pytest.raises(ValueError, match="não pode cancelar"):
+            S.cancelar(env, outra.id, "Cliente desistiu logo depois de pagar.")
+        S.cancelar(env, minha.id, "Cliente desistiu logo depois de pagar.")
+        assert env["pos.venda"].browse([minha.id]).estado == "cancelada"
+        monkeypatch.setattr(S, "_pode", lambda env, perm: perm == "pode_cancelar")   # o gerente cancela qualquer uma
+        S.cancelar(env, outra.id, "Cliente desistiu logo depois de pagar.")
+        assert env["pos.venda"].browse([outra.id]).estado == "cancelada"
+
+
+def test_aprovacao_da_venda_recuperada_e_do_gerente(make_env, monkeypatch):
+    with make_env("A") as env:
+        assert S.e_gerente_da_loja(env) is True                             # administrador do sistema
+        monkeypatch.setattr(S, "_pode", lambda env, perm: True)             # pode cancelar não basta
+        monkeypatch.setattr(S, "e_gerente_da_loja", lambda env: False)
+        with pytest.raises(ValueError, match="gerente"):
+            S.conciliar_venda_recuperada(env, uuid.uuid4(), "Conferido com o gerente da loja.")

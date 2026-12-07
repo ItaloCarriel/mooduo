@@ -1,5 +1,5 @@
--- Venda feita offline: hora real da venda (vira o dhEmi da NFC-e de contingência), venda recuperada de sessão já
--- fechada (aceita e ligada à sessão em que aconteceu, com conciliação do gerente) e pendência fiscal visível.
+-- Venda feita offline: hora real da venda (registro do caixa; a NFC-e da venda recuperada sai com a hora atual e esta
+-- data no infCpl), venda recuperada de sessão já fechada (aceita, ligada à sessão em que aconteceu, aprovação do gerente) e pendência fiscal visível.
 -- Plano PDV, etapas E5/E6 (pdv_web.py:828-834 e pos_retail/servico.py:648-650).
 ALTER TABLE pos_venda ADD COLUMN IF NOT EXISTS vendida_em timestamptz;
 ALTER TABLE pos_venda ADD COLUMN IF NOT EXISTS recuperada_de_sessao_id uuid REFERENCES fin_sessao_caixa(id);

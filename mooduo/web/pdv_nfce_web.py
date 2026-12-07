@@ -155,7 +155,7 @@ def dados_fiscais(env, venda) -> dict:
             return {"estado": "rejeitada", "motivo": ultima.motivo or "Rejeitada pela SEFAZ."}
         pendencia = getattr(venda, "pendencia_fiscal", None) if "pendencia_fiscal" in venda._fields else None
         if pendencia:
-            return {"estado": "rejeitada", "motivo": pendencia}
+            return {"estado": "rejeitada", "motivo": "Pendente de documento fiscal: " + pendencia}
         return {"estado": "nenhuma", "motivo": ""}
     if doc.situacao == "rejeitada":
         return {"estado": "rejeitada", "motivo": doc.motivo or "Rejeitada pela SEFAZ."}

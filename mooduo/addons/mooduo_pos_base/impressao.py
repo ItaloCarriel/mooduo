@@ -287,8 +287,9 @@ def _via_nfce(env, venda, doc, xml: str, colunas: int, qr: bool, via: str = "") 
     t.traco()
     doc_cli = re.sub(r"\D", "", venda.cliente_documento or "")
     t.centro(f"CONSUMIDOR {'CPF' if len(doc_cli) == 11 else 'CNPJ'} {doc_cli}" if doc_cli else "CONSUMIDOR NAO IDENTIFICADO")
-    t.centro(f"NFC-e n. {doc.numero or ''} Serie {doc.serie or ''} {_emissao_do_xml(xml, env, venda)}"
-             + (f" {via}" if via else ""))
+    t.centro(f"NFC-e n. {doc.numero or ''} Serie {doc.serie or ''} {_emissao_do_xml(xml, env, venda)}")
+    if via:
+        t.centro(via)
     if contingencia:
         t.centro("EMITIDA EM CONTINGENCIA")
         t.centro("Pendente de autorizacao")

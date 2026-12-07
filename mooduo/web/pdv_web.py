@@ -612,13 +612,15 @@ def cupom(request: Request, venda_id: str):
 
                 fiscal.autorizar_contingencias(env)
             except Exception:  # noqa: BLE001 — o cupom abre mesmo se a fila de contingência não sair agora
-                pass
+                import logging
+
+                logging.getLogger("mooduo.pdv").exception("fila de NFC-e em contingência não processada no cupom")
             dados = {"numero": venda.numero, "estado": venda.estado, "itens": itens, "pagamentos": pags,
                      "total": venda.total_liquido, "bruto": venda.total_bruto, "desconto": venda.desconto,
                      "cliente": venda.cliente_nome or "", "documento": venda.cliente_documento or "",
                      "paga_em": venda.paga_em, "caixa": env["fin.caixa"].browse([venda.caixa_id]).nome,
                      "caixa_id": str(venda.caixa_id), "venda_id": str(venda.id),
-                     "pode_cancelar": S.pode(env, "pode_cancelar")}
+                     "pode_cancelar": S.pode_cancelar_venda(env, venda)}
             from .pdv_nfce_web import dados_fiscais
 
             dados["nfce"] = dados_fiscais(env, venda)

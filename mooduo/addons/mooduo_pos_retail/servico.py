@@ -51,6 +51,39 @@ def _pode(env, permissao: str) -> bool:
     return any(str(r.grupo_id) in grupos for r in regras)
 
 
+def e_gerente_da_loja(env) -> bool:
+    """Gerente (ou administrador) da loja: quem aprova a venda recuperada (plano do PDV rev 2.8, D22b, decisão do
+    Italo). Administrador do sistema ou usuário num grupo "Gerente"/"Administrador" de qualquer área."""
+    acesso = env.acesso
+    if acesso.e_super():
+        return True
+    try:
+        linha = env.conn.execute("SELECT is_admin FROM core_user WHERE id = %s", (env.user_id,)).fetchone()
+        if linha and linha[0]:
+            return True
+        acesso._carregar()
+        grupos = [str(g) for g in acesso.grupos]
+        if not grupos:
+            return False
+        return bool(env.conn.execute(
+            "SELECT 1 FROM acesso_grupo WHERE ativo AND nome IN ('Gerente', 'Administrador') AND id = ANY(%s::uuid[]) "
+            "LIMIT 1", (grupos,)).fetchone())
+    except Exception:  # noqa: BLE001 — sem como conferir: não aprova
+        return False
+
+
+def pode_cancelar_venda(env, venda) -> bool:
+    """Quem cancela (plano do PDV rev 2.8, E21/D22, decisão do Italo: "o cancelamento pode ser pelo usuario, ou
+    gerente"): o gerente (grupo com ``pode_cancelar`` no PDV) cancela qualquer venda da loja; o operador cancela a
+    **própria** venda da sessão ainda aberta. O prazo legal da NFC-e continua valendo para os dois."""
+    if _pode(env, "pode_cancelar"):
+        return True
+    if not venda or not venda.usuario_id or str(venda.usuario_id) != str(env.user_id):
+        return False
+    sessao = env["fin.sessao_caixa"].browse([venda.sessao_id]) if venda.sessao_id else None
+    return bool(sessao) and sessao.estado == "aberta"
+
+
 def _limite_desconto(env) -> int:
     return int(get_value(env, "pdv.limite_desconto") or 0)
 
@@ -540,7 +573,7 @@ def cancelar(env, venda_id, justificativa: str):
         raise ValueError("Esta venda não existe nesta loja.")
     if venda.estado != "paga":
         raise ValueError("Só dá para cancelar venda paga. Venda em andamento se descarta.")
-    if not _pode(env, "pode_cancelar"):
+    if not pode_cancelar_venda(env, venda):
         raise ValueError("Seu grupo não pode cancelar venda. Peça a quem tem essa permissão.")
     texto = " ".join(str(justificativa or "").split())
     if len(texto) < 15 or len(texto) > 255:
@@ -725,7 +758,7 @@ def sincronizar_venda(env, dados: dict) -> dict:
         partes.append(f"Venda offline recebida depois do fechamento do caixa{quando}: conferir na conciliação.")
     if avisos:
         partes.append("Preço mudou durante a venda offline. " + " | ".join(avisos))
-    if aviso_relogio:
+    if aviso_relogio and vendida_em is not None:
         partes.append("Hora da venda não confirmada: " + aviso_relogio)
     if partes:
         venda.write({"aviso_sincronizacao": " ".join(partes)})
@@ -740,9 +773,11 @@ def sincronizar_venda(env, dados: dict) -> dict:
 
 
 def conciliar_venda_recuperada(env, venda_id, nota: str, usuario_id=None):
-    """O gerente confere a venda offline que chegou depois do fechamento do caixa (quem, quando e o que viu)."""
-    if not _pode(env, "pode_cancelar"):
-        raise ValueError("Só quem pode cancelar venda pode conciliar venda recuperada.")
+    """O gerente da loja aprova a venda offline que chegou depois do fechamento do caixa (quem, quando e o que viu).
+
+    Plano do PDV rev 2.8 (D22b, decisão do Italo): a aprovação é do **gerente**, não de quem só pode cancelar."""
+    if not e_gerente_da_loja(env):
+        raise ValueError("Só o gerente da loja aprova venda recuperada.")
     venda = env["pos.venda"].browse([venda_id])
     if not venda or venda.conciliacao != "pendente":
         raise ValueError("Esta venda não está esperando conciliação.")

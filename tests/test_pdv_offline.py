@@ -68,7 +68,11 @@ def test_venda_de_sessao_fechada_e_aceita_como_recuperada_para_conciliar(make_en
         assert env["fin.sessao_caixa"].browse([sessao.id]).estado == "fechada"      # o caixa não reabre
         # reenvio continua idempotente
         assert S.sincronizar_venda(env, dados)["duplicada"] is True
-        _liberar(monkeypatch)
+        _liberar(monkeypatch)                                     # pode cancelar, mas não é gerente
+        monkeypatch.setattr(S, "e_gerente_da_loja", lambda env: False)
+        with pytest.raises(ValueError, match="gerente"):
+            S.conciliar_venda_recuperada(env, venda.id, "Dinheiro conferido na gaveta do dia seguinte.")
+        monkeypatch.setattr(S, "e_gerente_da_loja", lambda env: True)  # o gerente aprova
         with pytest.raises(ValueError, match="pelo menos 10"):
             S.conciliar_venda_recuperada(env, venda.id, "ok")
         S.conciliar_venda_recuperada(env, venda.id, "Dinheiro conferido na gaveta do dia seguinte.")

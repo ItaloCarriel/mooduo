@@ -12,6 +12,7 @@
     <a class="o-btn o-btn-secondary" href="/servicos/atividades">Minhas atividades</a>
     {% if pode_configurar %}
     <a class="o-btn o-btn-link" href="/servicos/atividades/tipos">Tipos de atividade</a>
+    <a class="o-btn o-btn-link" href="/servicos/atividades/planos">Planos</a>
     {% endif %}
   </div>
 </div>
@@ -140,6 +141,18 @@
           <button class="o-btn o-btn-primary" type="submit">Agendar</button>
         </form>
       </details>
+      {% if planos %}
+      <details class="cv-form">
+        <summary>Iniciar plano de atividades</summary>
+        <form method="post" action="/servicos/{{ os.id }}/conversa/plano" data-loading>
+          <label class="o-label" for="pl-plano">Plano</label>
+          <select id="pl-plano" name="plano_id" required>{% for p in planos %}<option value="{{ p.id }}">{{ p.nome }}</option>{% endfor %}</select>
+          <label class="o-label" for="pl-resp">Responsável dos passos "escolhido ao iniciar"</label>
+          <select id="pl-resp" name="responsavel_id">{% for u in usuarios %}<option value="{{ u.id }}"{% if u.id == eu %} selected{% endif %}>{{ u.nome }}</option>{% endfor %}</select>
+          <button class="o-btn o-btn-primary" type="submit">Iniciar plano</button>
+        </form>
+      </details>
+      {% endif %}
       {% endif %}
     </section>
 

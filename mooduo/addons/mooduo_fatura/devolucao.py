@@ -147,7 +147,7 @@ def cfop_devolucao(modo: str, mesma_uf: bool, st: bool, cfop_origem=None, env=No
 
     Se houver tabela de padronização e CFOP de origem, a regra cadastrada manda.
     """
-    if env is not None and cfop_origem:
+    if env is not None and cfop_origem and "entrada.cfop_regra" in env:     # tabela de padronização (Entrada)
         from mooduo.addons.mooduo_entrada.cfop_padrao import USO_DEV_COMPRA, USO_DEV_VENDA, cfop_destino
         uso = USO_DEV_VENDA if modo == "venda" else USO_DEV_COMPRA
         achado = cfop_destino(env, cfop_origem, uso)

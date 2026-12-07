@@ -8,7 +8,8 @@ from mooduo.addons.mooduo_mensagens import atividades as AT
 from mooduo.addons.mooduo_mensagens import servico as M
 from tests.msg_helpers import os_, png
 
-TABELAS = ["msg_fio", "msg_mensagem", "msg_seguidor", "msg_notificacao", "msg_arquivo", "msg_anexo", "msg_atividade"]
+TABELAS = ["msg_fio", "msg_mensagem", "msg_seguidor", "msg_notificacao", "msg_arquivo", "msg_anexo", "msg_plano",
+           "msg_plano_passo", "msg_plano_execucao", "msg_atividade"]
 
 
 def test_tabelas_com_rls_forcado(conn):

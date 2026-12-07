@@ -11,6 +11,7 @@
     {% else %}<a class="o-btn o-btn-link" href="/servicos/atividades?concluidas=1">Mostrar concluídas</a>{% endif %}
     {% if pode_configurar %}
     <a class="o-btn o-btn-link" href="/servicos/atividades/tipos">Tipos de atividade</a>
+    <a class="o-btn o-btn-link" href="/servicos/atividades/planos">Planos</a>
     {% endif %}
   </div>
 </div>
@@ -27,7 +28,7 @@
   </form>
 
   {% if total == 0 %}
-  {{ vz.vazio('Nenhuma atividade para você.', 'As atividades agendadas nas OS em que você é o responsável aparecem aqui.') }}
+  {{ vz.vazio('Nenhuma atividade para você.', 'As atividades agendadas nas OS (e as dos planos) em que você é o responsável aparecem aqui.') }}
   {% endif %}
   {% for chave, lista in grupos.items() if lista %}
   <section class="cv-grupo">

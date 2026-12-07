@@ -36,7 +36,7 @@
 /* Cartão de detalhes ao passar o mouse (ou focar) no agendamento: mostra o que o bloco curto corta. */
 .ag-pop { display: none; position: absolute; top: 0; left: calc(100% + 8px); z-index: 30; width: max-content; min-width: 220px;
   max-width: 300px; padding: 12px 14px; border-radius: var(--mooduo-radius-lg); background: var(--mooduo-surface);
-  border: 1px solid var(--mooduo-border); box-shadow: var(--mooduo-shadow-lg); color: var(--mooduo-text); font-size: 13px;
+  border: 1px solid var(--mooduo-border); box-shadow: var(--mooduo-shadow-pop); color: var(--mooduo-text); font-size: 13px;
   line-height: 1.4; white-space: normal; cursor: pointer; text-align: left; }
 .ag-pop strong { display: block; font-size: 14px; margin-bottom: 2px; }
 .ag-pop-est { display: inline-block; font-style: normal; font-size: 11px; font-weight: 600; padding: 1px 8px; margin-bottom: 6px;
@@ -45,7 +45,7 @@
 .ag-pop-obs { display: block; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--mooduo-border); color: var(--mooduo-text-muted); font-style: italic; }
 /* colunas da direita: o cartão abre para a esquerda para não sair da tela */
 .ag-coluna:nth-last-child(-n+2) .ag-pop { left: auto; right: calc(100% + 8px); }
-.ag-evento:hover, .ag-evento:focus-visible { overflow: visible; z-index: 25; box-shadow: var(--mooduo-shadow-md); }
+.ag-evento:hover, .ag-evento:focus-visible { overflow: visible; z-index: 25; border-color: var(--mooduo-primary); }
 .ag-evento:hover .ag-pop, .ag-evento:focus-visible .ag-pop { display: block; }
 @media (prefers-reduced-motion: reduce) { .ag-evento { transition: none; } }
 

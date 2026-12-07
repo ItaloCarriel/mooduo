@@ -58,7 +58,57 @@ def _diagnostico(env, cid, a) -> dict:
     return diagnosticar(env, cid)
 
 
-ACOES = {"diagnostico": _diagnostico}
+# Cópias da conta com company_id próprio: tipo antigo do padrão → tipo novo, e a tabela _bkp da migração
+# que corrigiu a conta compartilhada. Só muda onde o tipo ainda é o antigo (conta que o contador já
+# ajustou não é tocada).
+CORRECOES_TIPO: dict[str, tuple[str, str, str]] = {
+    "1.5.01.001.001": ("asset_current", "off_balance", "fin_mig_0004_bkp"),
+    "2.6.01.001.001": ("liability_current", "off_balance", "fin_mig_0004_bkp"),
+}
+
+
+def _misto(env, conta_id) -> bool:
+    return bool(env.conn.execute(
+        """SELECT 1 FROM fin_movimento_linha l JOIN fin_movimento m ON m.id = l.movimento_id
+            WHERE l.conta_id = %s AND m.estado = 'lancado'
+              AND EXISTS (SELECT 1 FROM fin_movimento_linha x JOIN fin_conta k ON k.id = x.conta_id
+                           WHERE x.movimento_id = m.id AND (x.debito <> 0 OR x.credito <> 0)
+                             AND k.grupo_interno IS DISTINCT FROM 'fora'
+                             AND k.codigo NOT LIKE '1.5.%%' AND k.codigo NOT LIKE '2.6.%%')
+            LIMIT 1""", (conta_id,)).fetchone())
+
+
+def _tipos(env, cid, a) -> dict:
+    """Aplica às cópias da empresa a correção de tipo que as migrações fizeram nas contas compartilhadas."""
+    rows = env.conn.execute(
+        """SELECT id, codigo, tipo FROM fin_conta
+            WHERE company_id = %s AND deleted_at IS NULL AND codigo = ANY(%s) ORDER BY codigo""",
+        (cid, list(CORRECOES_TIPO))).fetchall()
+    mudadas, mantidas = [], []
+    for conta_id, codigo, tipo in rows:
+        antigo, novo, bkp = CORRECOES_TIPO[codigo]
+        item = {"conta_id": str(conta_id), "codigo": codigo, "tipo": tipo, "tipo_novo": novo}
+        if tipo != antigo:
+            mantidas.append({**item, "motivo": "tipo já não é o padrão antigo"})
+            continue
+        if novo == "off_balance" and _misto(env, conta_id):
+            mantidas.append({**item, "motivo": "lançamento misto com conta que não é de compensação"})
+            continue
+        mudadas.append(item)
+        if a.aplicar:
+            vals = {"tipo": novo}
+            if novo == "off_balance":
+                vals["conciliavel"] = False
+            env.conn.execute(
+                f"INSERT INTO {bkp} (tabela, id, coluna, valor_antigo, valor_novo, motivo) "
+                "VALUES ('fin_conta', %s, 'tipo', %s, %s, %s)",
+                (conta_id, tipo, novo, f"contabil tipos --por {a.por}"))
+            env["fin.conta"].browse([conta_id]).write(vals)
+    return {"empresa_id": str(cid), "acao": "tipos", "aplicado": bool(a.aplicar), "por": a.por,
+            "mudadas": mudadas, "mantidas": mantidas}
+
+
+ACOES = {"diagnostico": _diagnostico, "tipos": _tipos}
 SO_LEITURA = {"diagnostico"}
 
 

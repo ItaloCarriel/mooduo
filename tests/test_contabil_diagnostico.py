@@ -29,6 +29,11 @@ def _lancar(env, data, *partidas, ref="EXEMPLO"):
     return F.lancar(env, mov)
 
 
+def _trocar_conta(env, mov, de, para):
+    env.conn.execute("UPDATE fin_movimento_linha SET conta_id = %s WHERE movimento_id = %s AND conta_id = %s",
+                     (_conta(env, para).id, mov.id, _conta(env, de).id))
+
+
 def _contagem(conn):
     return {t: conn.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in TABELAS}
 
@@ -46,7 +51,8 @@ def test_diagnostico_lista_cada_caso_e_nao_grava(make_env):
         env["fin.conta"].create({"codigo": "1.1.02.005.001", "nome": "TÍTULOS (EXEMPLO)", "tipo": "asset_cash"})
         env["fin.conta"].create({"codigo": "1.1.01.004.001", "nome": "APLICAÇÃO (EXEMPLO)", "tipo": "asset_current"})
         # 2 e 3: compensação misturada com caixa; adiantamento de cliente com saldo devedor
-        misto = _lancar(env, dt.date(2026, 3, 10), ("1.5.01.001.001", "100", "0"), (OUTROS, "0", "100"))
+        misto = _lancar(env, dt.date(2026, 3, 10), ("1.1.02.005.001", "100", "0"), (OUTROS, "0", "100"))
+        _trocar_conta(env, misto, "1.1.02.005.001", "1.5.01.001.001")   # histórico misto (a confirmação recusa)
         _lancar(env, dt.date(2026, 3, 11), ("2.1.01.002.001", "50", "0"), (OUTROS, "0", "50"))
         # 4: linha com data diferente do cabeçalho, no mesmo mês e cruzando o mês
         mesmo = _lancar(env, dt.date(2026, 4, 20), (OUTROS, "10", "0"), ("3.1.01.001.001", "0", "10"))
@@ -65,7 +71,7 @@ def test_diagnostico_lista_cada_caso_e_nao_grava(make_env):
         c1 = doc["1_contas"]
         assert "1.1.02.005.001" in _codigos(c1["tipo_diferente_do_padrao"])
         alvo = _codigos(c1["tipo_a_corrigir_nas_etapas_2_a_4"])
-        assert {"1.5.01.001.001", "2.1.01.002.001", "1.1.02.004.002"} <= alvo
+        assert {"2.1.01.002.001", "1.1.02.004.002"} <= alvo and "1.5.01.001.001" not in alvo
         assert "1.2.1.004.003" in _codigos(c1["fora_da_mascara_atual"])
         assert c1["fora_da_mascara_c31_aviso"]["total"] > 0
         mistos = doc["2_lancamentos_mistos_compensacao"]["itens"]
@@ -89,7 +95,8 @@ def test_diagnostico_lista_cada_caso_e_nao_grava(make_env):
 def test_diagnostico_nao_mostra_outra_empresa(make_env):
     with make_env("B", allowed="BC") as env:
         plano_padrao.aplicar(env)
-        _lancar(env, dt.date(2026, 3, 10), ("1.5.01.001.001", "70", "0"), (OUTROS, "0", "70"))
+        mov = _lancar(env, dt.date(2026, 3, 10), ("1.1.02.005.001", "70", "0"), (OUTROS, "0", "70"))
+        _trocar_conta(env, mov, "1.1.02.005.001", "1.5.01.001.001")
         outra = [cid for cid in env.company_ids if cid != env.company_id][0]
         doc = G.diagnosticar(env, outra, hoje=dt.date(2026, 12, 7))
         assert doc["2_lancamentos_mistos_compensacao"]["total"] == 0

@@ -63,9 +63,15 @@ def assert_balancete_fecha(doc: dict) -> None:
 
 
 def dump(conn, tabelas: list[str]) -> dict:
-    """Retrato das tabelas (todas as linhas, ordenadas), para comparar antes e depois de uma migração."""
+    """Retrato das tabelas (todas as linhas, ordenadas), para comparar antes e depois de uma migração.
+
+    Cada item é o nome de uma tabela ou uma consulta ``SELECT`` (para olhar só as colunas afetadas).
+    """
     out = {}
     for t in tabelas:
+        if t.lstrip().upper().startswith("SELECT"):
+            out[t] = conn.execute(t).fetchall()
+            continue
         existe = conn.execute("SELECT to_regclass(%s)", (t,)).fetchone()[0]
         out[t] = (conn.execute(f"SELECT * FROM {t} ORDER BY 1").fetchall() if existe else None)
     return out

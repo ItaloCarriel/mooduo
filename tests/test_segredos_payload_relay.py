@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 import hashlib
 import json
 import uuid
@@ -178,3 +179,87 @@ def test_central_limpa_segredo_antigo(cloud):
         assert C.limpar_segredos(c) >= 1
         n = c.execute("SELECT count(*) FROM cloud_aggregate_state WHERE payload::text LIKE %s", (f"%{CSC}%",)).fetchone()[0]
         assert n == 0
+
+
+# ---------------------------------------------------------------------------
+# Genérico (§5.6.1 do plano de mensagens): TODO campo de configuração declarado ``type: secret``
+# ---------------------------------------------------------------------------
+def _secretas_declaradas_nos_yaml() -> set[str]:
+    """Lê os settings.yaml direto do disco (sem passar pelo código de segredos), inclusive de módulo ainda não instalado."""
+    import yaml
+
+    from mooduo.modules.manifest import load_manifests
+    from mooduo.config import settings as cfg
+
+    achadas = set()
+
+    def anda(obj):
+        if isinstance(obj, dict):
+            if obj.get("type") == "secret" and obj.get("key"):
+                achadas.add(obj["key"])
+            for v in obj.values():
+                anda(v)
+        elif isinstance(obj, list):
+            for v in obj:
+                anda(v)
+
+    for m in load_manifests(cfg.addons_path).values():
+        f = (m.path or Path(".")) / "settings.yaml"
+        if f.is_file():
+            anda(yaml.safe_load(f.read_text(encoding="utf-8")))
+    return achadas
+
+
+def test_todo_campo_de_configuracao_secreto_declarado_fica_fora_do_outbox(make_env):
+    declaradas = _secretas_declaradas_nos_yaml()
+    assert "fiscal.nfce_csc" in declaradas and len(declaradas) >= 9
+    assert declaradas <= segredos.chaves_secretas(), declaradas - segredos.chaves_secretas()
+    with make_env("A") as env:
+        for k in sorted(declaradas):
+            S.set_values(env, {k: f"SEGREDO-DECL-{k}-q7"})
+        for k in sorted(declaradas):
+            ev = env.conn.execute(
+                "SELECT payload FROM sync_outbox WHERE aggregate_type='settings.value' AND payload->>'key'=%s", (k,)).fetchall()
+            assert ev, f"evento da configuração {k} deve existir (só sem o valor)"
+            for (payload,) in ev:
+                assert "value" not in payload and payload.get("valor_protegido") is True, k
+            _fora_do_outbox(env, f"SEGREDO-DECL-{k}-q7")
+
+
+def test_segredo_de_modulo_ainda_nao_presente_tambem_fica_fora(make_env):
+    """servicos.wa_token (mooduo_whatsapp, PR #222, ainda não mesclado): mesmo sem a declaração aqui, o nome denuncia."""
+    chave = "servicos.wa_token"
+    assert segredos.chave_e_segredo(chave)
+    payload = {"key": chave, "value": "WA-TOKEN-ZZ9", "company_id": "c"}
+    novo, n = segredos.limpar_payload("settings.value", payload)
+    assert n == 1 and "value" not in novo and novo["valor_protegido"] is True
+    assert segredos.payload_tem_segredo("settings.value", payload)
+    with make_env("A") as env:
+        _inserir_evento_antigo(env, chave, "WA-TOKEN-ZZ9-ANTIGO")
+        segredos.garantir(env.conn)
+        _fora_do_outbox(env, "WA-TOKEN-ZZ9-ANTIGO")
+
+
+def test_central_recusa_e_limpa_todo_segredo_declarado(cloud):
+    from cloud_stub import app as C
+
+    declaradas = sorted(_secretas_declaradas_nos_yaml() | {"servicos.wa_token"})
+    company = str(uuid.uuid4())
+    for k in declaradas:
+        ev = _evento(company, {"key": k, "value": f"SEGREDO-CENTRAL-{k}", "company_id": company})
+        r = cloud.post("/sync/v1/events:batch", json={"company_id": company, "events": [ev]}).json()["results"][0]
+        assert r["status"] == "rejected" and "segredo_no_payload" in r["reason"], k
+    with C.pool().connection() as c:
+        for k in declaradas:
+            c.execute("""INSERT INTO cloud_aggregate_state (aggregate_type, aggregate_id, company_id, last_version, last_event_id, payload)
+                         VALUES ('settings.value', %s, %s, 1, %s, %s)""",
+                      (str(uuid.uuid4()), company, str(uuid.uuid4()), Jsonb({"key": k, "value": f"ANTIGO-{k}-c3"})))
+            c.execute("""INSERT INTO cloud_inbox (event_id, idempotency_key, company_id, event_type, schema_version, aggregate_type,
+                             aggregate_id, aggregate_version, hlc, payload, status)
+                         VALUES (%s, %s, %s, 'settings.value.alterado', 1, 'settings.value', %s, 1, 'h', %s, 'applied')""",
+                      (str(uuid.uuid4()), f"t:{uuid.uuid4()}", company, str(uuid.uuid4()), Jsonb({"key": k, "value": f"ANTIGO-{k}-c3"})))
+        C.limpar_segredos(c)
+        for k in declaradas:
+            for tabela in ("cloud_inbox", "cloud_aggregate_state"):
+                n = c.execute(f"SELECT count(*) FROM {tabela} WHERE payload::text LIKE %s", (f"%ANTIGO-{k}-c3%",)).fetchone()[0]
+                assert n == 0, (tabela, k)

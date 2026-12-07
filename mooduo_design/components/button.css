@@ -4,7 +4,7 @@
   display: inline-flex; align-items: center; justify-content: center; gap: var(--mooduo-space-sm);
   min-height: var(--_h); padding: 0 var(--mooduo-space-md);
   font: var(--mooduo-weight-semibold) var(--mooduo-fs-control)/1 var(--mooduo-font-body);
-  border: var(--mooduo-border-width) solid transparent; border-radius: var(--mooduo-radius-md);
+  border: var(--mooduo-border-width) solid transparent; border-radius: 4px;
   cursor: pointer; text-decoration: none; white-space: nowrap; user-select: none;
   transition: background-color var(--mooduo-motion-fast) var(--mooduo-ease), border-color var(--mooduo-motion-fast), color var(--mooduo-motion-fast);
 }
@@ -30,7 +30,7 @@
 
 .mo-btn--sm { --_h: var(--mooduo-control-sm); padding: 0 var(--mooduo-space-sm); font-size: var(--mooduo-fs-label); }
 .mo-btn--lg { --_h: var(--mooduo-control-lg); padding: 0 var(--mooduo-space-lg); font-size: var(--mooduo-fs-h3); }
-.mo-btn--xl { --_h: var(--mooduo-control-xl); padding: 0 var(--mooduo-space-lg); font-size: var(--mooduo-fs-body-touch); border-radius: var(--mooduo-radius-lg); }
+.mo-btn--xl { --_h: var(--mooduo-control-xl); padding: 0 var(--mooduo-space-lg); font-size: var(--mooduo-fs-body-touch); border-radius: 4px; }
 .mo-btn--block { width: 100%; }
 .mo-btn--icon { padding: 0; width: var(--_h); }
 
@@ -50,8 +50,8 @@
 .mo-dropdown { position: relative; display: inline-block; }
 .mo-dropdown__menu {
   position: absolute; right: 0; top: calc(100% + 4px); min-width: 200px; z-index: var(--mooduo-z-dropdown);
-  background: var(--mooduo-surface); border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md);
-  box-shadow: var(--mooduo-shadow-md); padding: var(--mooduo-space-xs) 0; display: none;
+  background: var(--mooduo-surface); border: 1px solid var(--mooduo-border); border-radius: 4px;
+  box-shadow: var(--mooduo-shadow-pop, 0 4px 12px rgba(0, 0, 0, .12)); padding: var(--mooduo-space-xs) 0; display: none;
 }
 .mo-dropdown[open] .mo-dropdown__menu, .mo-dropdown.is-open .mo-dropdown__menu { display: block; }
 .mo-dropdown__item { display: flex; gap: var(--mooduo-space-sm); align-items: center; width: 100%; padding: var(--mooduo-space-sm) var(--mooduo-space-md); background: none; border: 0; text-align: left; font: inherit; font-size: var(--mooduo-fs-control); color: var(--mooduo-text); cursor: pointer; }

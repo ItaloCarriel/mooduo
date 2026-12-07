@@ -66,6 +66,7 @@ CORRECOES_TIPO: dict[str, tuple[str, str, str]] = {
     "2.6.01.001.001": ("liability_current", "off_balance", "fin_mig_0004_bkp"),
     **{f"1.1.02.004.00{n}": ("asset_cash", "asset_current", "fin_mig_0005_bkp") for n in range(2, 8)},
     "2.1.01.002.001": ("asset_cash", "liability_current", "fin_mig_0005_bkp"),
+    **{f"1.2.1.004.00{n}": ("asset_non_current", "asset_fixed", "fin_mig_0006_bkp") for n in range(1, 8)},
 }
 ADIANTAMENTO_CLIENTE = "2.1.01.002.001"
 
@@ -122,7 +123,34 @@ def _tipos(env, cid, a) -> dict:
             "mudadas": mudadas, "mantidas": mantidas}
 
 
-ACOES = {"diagnostico": _diagnostico, "tipos": _tipos}
+def _reagrupar(env, cid, a) -> dict:
+    """Grupos da empresa (company_id próprio): a mesma faixa do RLP da migração 0006, e o reclassificar de verdade.
+
+    Sem ``--aplicar`` roda dentro de um ponto de salvamento desfeito no fim: o relatório mostra o que mudaria.
+    """
+    from . import models
+
+    def retrato():
+        g = dict(env.conn.execute("SELECT id, grupo_pai_id FROM fin_grupo_conta WHERE company_id = %s", (cid,)).fetchall())
+        c = dict(env.conn.execute("SELECT id, grupo_id FROM fin_conta WHERE company_id = %s", (cid,)).fetchall())
+        return g, c
+
+    antes_g, antes_c = retrato()
+    faixas = []
+    with env.conn.transaction(force_rollback=not a.aplicar):
+        for g in env["fin.grupo_conta"].search():
+            if str(g.company_id) == str(cid) and g.prefixo_inicial == "1.2.01" and (g.prefixo_final or "1.2.01") == "1.2.01":
+                faixas.append(str(g.id))
+                g.write({"prefixo_inicial": "1.2.01.00", "prefixo_final": "1.2.01.002"})
+        models.reclassificar(env)
+        depois_g, depois_c = retrato()
+    return {"empresa_id": str(cid), "acao": "reagrupar", "aplicado": bool(a.aplicar), "por": a.por,
+            "faixas_ajustadas": faixas,
+            "grupos_com_pai_novo": [str(k) for k, v in depois_g.items() if antes_g.get(k) != v],
+            "contas_com_grupo_novo": [str(k) for k, v in depois_c.items() if antes_c.get(k) != v]}
+
+
+ACOES = {"diagnostico": _diagnostico, "tipos": _tipos, "reagrupar": _reagrupar}
 SO_LEITURA = {"diagnostico"}
 
 

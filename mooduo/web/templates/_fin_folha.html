@@ -57,6 +57,7 @@
     </table>
   </div>
   <p class="fin-sem-resultado" data-fin-sem-resultado hidden>Nenhuma linha encontrada.</p>
+  {% if doc.nota_reclassificacao %}<p class="fin-nota-faixa fin-nota-reclassificacao">{{ doc.nota_reclassificacao }}</p>{% endif %}
 </div>
 {% endmacro %}
 

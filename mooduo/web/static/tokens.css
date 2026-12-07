@@ -14,8 +14,8 @@
 
   /* Cantos (escala Apple) */
   --radius-s: 8px;        /* chips, itens de menu, campos pequenos */
-  --radius-m: 12px;       /* botões de ícone, campos, menus */
-  --radius-l: 16px;       /* painéis, caixas, toasts */
+  --radius-m: 4px;        /* botões de ícone, campos, menus (padrão Mooduo) */
+  --radius-l: 8px;        /* painéis, caixas, toasts (padrão Mooduo) */
   --radius-card: 8px;     /* cards, folhas de formulário, kanban (padrão Mooduo) */
   --radius-sheet: 8px;    /* modais e sheets (padrão Mooduo) */
   --radius-pill: 999px;   /* só badges, etiquetas e indicadores */

@@ -205,7 +205,7 @@ Mapa geral:
 
 | Elemento | Especificação |
 |---|---|
-| Coluna | 300px, fundo Linha 45% sobre Papel, raio 12px, título Inter 600 15px + contador tabular, barra de progresso 4px |
+| Coluna | 300px, borda 45% sobre fundo, raio 8px, título Inter 600 15px + contador tabular, barra de progresso 4px |
 | Card | Branco, borda 1px, raio 12px, sombra sm → md no hover; header título + valor; rodapé badge de status + ações rápidas (ícones 18px em botões 32px) |
 | Faixa de status | Barra 4px à esquerda (equivalente ao `highlight_color`) + badge com texto |
 | Drag-and-drop | Retaguarda e OS: card inclina 2° com sombra lg; coluna destino com contorno tracejado 2px `--mooduo-primary` e fundo tint. **PDV Restaurante: sem drag-and-drop** — toque abre a mesa |

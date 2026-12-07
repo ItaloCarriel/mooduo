@@ -20,9 +20,18 @@
   <p class="o-muted o-intro">Na ordem em que são instalados. Cada módulo só entra depois de tudo de que ele depende.</p>
 {% if view == 'kanban' %}
   <div class="o-kanban o-kanban-apps">
+{# Ícone de cada módulo em /modulos (ícones v2): chave do APP_SVG do _ui.html. O que não está aqui cai no MODULE_APP do app.py. #}
+{% set MOD_ICON = {
+  'mooduo_dfe': 'dfe', 'mooduo_email': 'email', 'mooduo_financeiro': 'financeiro', 'mooduo_catalogo': 'catalogo',
+  'mooduo_clientes': 'contatos', 'mooduo_fatura': 'vendas', 'mooduo_fiscal_br': 'fiscal', 'mooduo_escrituracao': 'fiscal',
+  'mooduo_pos_restaurant': 'restaurante', 'mooduo_service': 'servicos', 'mooduo_barbearia': 'barbearia',
+  'mooduo_oficina': 'oficina', 'mooduo_petshop': 'petshop', 'mooduo_refrigeracao': 'refrigeracao', 'mooduo_salao': 'salao',
+  'mooduo_estoque': 'estoque', 'mooduo_frete': 'frete', 'mooduo_loja_roupas': 'loja_roupas', 'mooduo_website': 'site',
+  'mooduo_sync_receptor': 'sincronizacao', 'mooduo_entrada': 'entrada', 'mooduo_studio': 'configuracoes'
+} %}
   {% for m in mods %}
     <article class="o-kanban-record o-module {% if m.state != 'installed' %}is-soon{% endif %}" {% if m.data and ctx.user.is_developer %}data-href="/studio/modulos/{{ m.name }}"{% endif %}>
-      {% if m.data %}{{ ui.custom_icon(m.icon, m.color, 48) }}{% else %}{{ ui.app_icon(module_app.get(m.name, 'apps'), 48) }}{% endif %}
+      {% if m.data %}{{ ui.custom_icon(m.icon, m.color, 48) }}{% else %}{{ ui.app_icon(MOD_ICON.get(m.name) or module_app.get(m.name, 'apps'), 48) }}{% endif %}
       <div class="o-k-main">
         <div class="o-k-title">{% if m.data and ctx.user.is_developer %}<a href="/studio/modulos/{{ m.name }}">{{ m.display_name }}</a>{% else %}{{ m.display_name }}{% endif %}{% if m.data %} <span class="o-tag">Studio</span>{% endif %}</div>
         <div class="o-k-sub mono">{{ m.name }} {{ m.version }}</div>

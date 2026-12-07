@@ -4,7 +4,7 @@ Arquivo: `deploy/compose.cloud.yml` (não mexe no `docker-compose.yml` de desenv
 
 ## O que sobe
 - `db` (PostgreSQL 16), `app` (Mooduo) e `cloudflared` (Cloudflare Tunnel). Sem `mailpit` e sem o receptor simulado `cloud`.
-- **Nenhuma porta publicada no host**: o tráfego entra só pelo túnel. A rede `interna` (db + app) é `internal: true`; a rede `borda` (app + cloudflared) tem faixa fixa `172.31.250.0/29`, com o cloudflared em `.2`, para o app confiar no `CF-Connecting-IP` só dele (`MOODUO_PROXIES_CONFIAVEIS`).
+- **Nenhuma porta publicada no host**: o tráfego entra só pelo túnel. A rede `interna` (db + app) é `internal: true`; a rede `borda` (app + cloudflared) tem faixa fixa `172.31.250.0/28`, com o cloudflared em `.2` e o app em `.10`, para o app confiar no `CF-Connecting-IP` só dele (`MOODUO_PROXIES_CONFIAVEIS`).
 
 ## Travas já ligadas na demo
 - `MOODUO_AMBIENTE=producao`, `MOODUO_AMBIENTE_FISCAL=homologacao` (nunca fala com a SEFAZ/ADN de produção), `MOODUO_COOKIE_SECURE=1`, `MOODUO_CSRF=bloquear`, `MOODUO_2FA_OBRIGATORIO_ADMIN=1`, `MOODUO_RELAY_INTERVAL_SECONDS=0`, `MOODUO_EMAIL_ENVIO_REAL=0`.

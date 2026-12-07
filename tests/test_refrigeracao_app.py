@@ -41,7 +41,7 @@ def test_app_refrigeracao_registrado_antes_de_servicos_com_menu_fixo():
     cad = dict(menus["Cadastros"])
     assert {"Tipos de atendimento", "Situações", "Checklist", "Recursos da agenda", "Equipamentos dos clientes"} <= set(cad)
     assert cad["Equipamentos dos clientes"] == "/servicos/ativos" and cad["Checklist"] == "/servicos/checklist"
-    assert not app.get("custom")                                    # ícone próprio (APP_ART), não o pictograma de linha
+    assert not app.get("custom")                                    # ícone próprio (APP_SVG), não o pictograma de linha
     assert ("Agenda", "/servicos/agenda?app=refrigeracao") in A._menus_no_app(app)
     assert {a["key"]: a["ready"] for a in A.apps_for({"mooduo_refrigeracao", "mooduo_service"})}["refrigeracao"] is True
     assert {a["key"]: a["ready"] for a in A.apps_for({"mooduo_service"})}["refrigeracao"] is False
@@ -60,9 +60,8 @@ def test_rotas_ramo_painel_e_icone_do_app():
     assert G.modulo_do_caminho("/servicos/agenda", A.APPS) == "mooduo_service"      # OS e agenda continuam do Serviços
     assert A.current_app("/servicos/123")["key"] == "servicos"
     ui = (pathlib.Path(A.__file__).parent / "templates" / "_ui.html").read_text(encoding="utf-8")
-    assert "'refrigeracao': ('#0B7190', '#5FC4DC'," in ui
-    trecho = ui.split("'refrigeracao': (", 1)[1].split("'),", 1)[0]
-    assert "<rect x=\"9.5\" y=\"8.5\"" in trecho and "rotate(300)" in trecho    # split + ar ondulado + floco
+    assert "'refrigeracao': 'refrigeracao'" in ui                    # ícones v2: desenho do pacote (07/12)
+    assert (pathlib.Path(A.__file__).parent / "templates" / "icones" / "apps" / "refrigeracao.svg").is_file()
 
 
 # --------------------------------------------------------------------------- Cadastros só do gerente/admin
@@ -143,7 +142,8 @@ def test_tela_inicial_da_refrigeracao_tem_o_tile_e_esconde_servicos(web_refrig):
     home = web.get("/").text
     assert 'href="/refrigeracao"' in home and "Refrigeração" in home
     assert 'href="/servicos"' not in home
-    assert 'id="g-refrigeracao"' in home                                          # ícone próprio do app
+    svg = pathlib.Path(__file__).resolve().parents[1] / "mooduo" / "web" / "templates" / "icones" / "apps" / "refrigeracao.svg"
+    assert svg.read_text(encoding="utf-8").strip() in home                        # ícone próprio do app (v2)
     painel = web.get("/refrigeracao")
     assert painel.status_code == 200
     for item in ("/servicos?app=refrigeracao", "/servicos/agenda?app=refrigeracao", "/servicos/tipos?app=refrigeracao"):

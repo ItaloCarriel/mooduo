@@ -171,4 +171,52 @@ class Anexo(_Empresa):
     origem_id = fields.UUID("Origem (registro)", readonly=True)
 
 
+class AtividadeTipo(_PadraoOuEmpresa):
+    _name = "msg.atividade_tipo"
+    _description = "Tipo de atividade"
+    _order = "sequencia, nome"
+
+    codigo = fields.Char("Código")
+    nome = fields.Char("Nome", required=True)
+    icone = fields.Char("Ícone")
+    resumo_padrao = fields.Char("Resumo padrão")
+    nota_padrao = fields.Text("Nota padrão")
+    prazo_qtd = fields.Integer("Prazo", default=0)
+    prazo_unidade = fields.Selection(UNIDADES_PRAZO, "Unidade do prazo", required=True, default="dias")
+    prazo_a_partir = fields.Selection(A_PARTIR_TIPO, "Prazo a partir", required=True, default="conclusao")
+    encadeamento = fields.Selection(ENCADEAMENTO, "Próxima atividade", required=True, default="sugerir")
+    proximo_tipo_id = fields.Many2one("msg.atividade_tipo", "Próximo tipo")
+    categoria = fields.Selection(CATEGORIAS, "Categoria", required=True, default="padrao")
+    modelo = fields.Char("Só para o modelo")
+    responsavel_padrao_id = fields.Many2one("core.user", "Responsável padrão")
+    sequencia = fields.Integer("Ordem", default=10)
+    ativo = fields.Boolean("Ativo", default=True)
+
+
+class Atividade(_Empresa):
+    _name = "msg.atividade"
+    _description = "Atividade"
+    _order = "prazo, id"
+    _rec_name = "resumo"
+
+    fio_id = fields.Many2one("msg.fio", "Fio")
+    tipo_id = fields.Many2one("msg.atividade_tipo", "Tipo", required=True)
+    resumo = fields.Char("Resumo")
+    nota = fields.Text("Nota")
+    prazo = fields.Date("Prazo", required=True)
+    responsavel_id = fields.Many2one("core.user", "Responsável", required=True)
+    criado_por = fields.Many2one("core.user", "Criada por")
+    criado_em = fields.Datetime("Criada em")
+    automatica = fields.Boolean("Automática", default=False)
+    plano_execucao_id = fields.UUID("Plano")
+    plano_passo_id = fields.UUID("Passo do plano")
+    anterior_id = fields.Many2one("msg.atividade", "Atividade anterior")
+    ativo = fields.Boolean("Aberta", default=True)
+    concluida_em = fields.Datetime("Concluída em")
+    concluida_por = fields.Many2one("core.user", "Concluída por")
+    retorno = fields.Text("Retorno")
+    cancelada_em = fields.Datetime("Cancelada em")
+    mensagem_id = fields.Many2one("msg.mensagem", "Mensagem da conclusão")
+
+
 from . import ganchos  # noqa: E402,F401  — métodos de mixin nos modelos com _mensagens (env_open_hooks)

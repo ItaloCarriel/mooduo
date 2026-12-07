@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% import "_vazio.html" as vz %}
+{% block title %}Conversa da {{ os.nome }}{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/static/conversa.css">
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Atendimentos' if pet else 'Ordens de serviço', '/servicos'), (os.nome, '/servicos/' ~ os.id), ('Conversa', None)]) }}
+  </div>
+</div>
+
+<div class="o-content cv-grade">
+  <section class="cv-principal" aria-label="Conversa">
+    {% if pode_nota or pode_escrever %}
+    <form class="cv-composer" method="post" action="/servicos/{{ os.id }}/conversa/nota" enctype="multipart/form-data" data-loading>
+      <label class="o-label" for="cv-corpo">Escrever</label>
+      <textarea id="cv-corpo" name="corpo" rows="3" maxlength="20000" placeholder="Nota interna para a equipe (o cliente não vê)…"></textarea>
+      <div class="cv-composer-pe">
+        <input type="file" name="arquivo" multiple aria-label="Anexar arquivos" accept="image/*,application/pdf,.txt,.csv,.xlsx,.docx,.zip,.xml">
+        <small class="o-muted">Até {{ limite_mb }} MB por arquivo.</small>
+        <span class="cv-espaco"></span>
+        {% if pode_nota %}<button class="o-btn o-btn-secondary" type="submit" data-loading-text="Gravando…">Registrar nota interna</button>{% endif %}
+        {% if pode_escrever %}
+        <button class="o-btn o-btn-primary" type="submit" formaction="/servicos/{{ os.id }}/conversa/mensagem"
+                title="Canal simulado até o M2 (e-mail/WhatsApp)">Mensagem ao cliente</button>
+        {% endif %}
+      </div>
+      {% if pode_escrever %}
+      <small class="o-muted">Mensagem ao cliente: {% if os.destino %}iria para {{ os.destino }}{% else %}o cliente não tem e-mail nem telefone{% endif %} — por enquanto fica registrada no canal simulado (sem envio).</small>
+      {% endif %}
+    </form>
+    {% endif %}
+
+    <nav class="cv-filtros" aria-label="Filtrar a conversa">
+      {% for chave, rotulo in filtros %}
+      <a class="o-tag{% if chave == filtro %} cv-ativo{% endif %}" href="?filtro={{ chave }}"{% if chave == filtro %} aria-current="true"{% endif %}>{{ rotulo }}</a>
+      {% endfor %}
+    </nav>
+
+    {% if msgs %}
+    <ol class="o-thread cv-thread">
+      {% for m in msgs %}
+      <li class="o-message cv-{{ m.classe }}">
+        <span class="o-msg-avatar cv-avatar" aria-hidden="true">{{ (m.autor or 'Sistema')|initials }}</span>
+        <div class="o-msg-body">
+          <div class="o-msg-head">
+            <span><b>{{ m.autor or 'Sistema' }}</b>
+              {% if m.classe == 'nota' %}<span class="o-badge o-badge-wait">Nota interna</span>
+              {% elif m.classe == 'mensagem' %}<span class="o-badge o-badge-info">{{ 'Para o cliente' if m.direcao == 'saida' else 'Mensagem' }}{% if m.canal == 'simulado' %} · simulado{% endif %}</span>
+              {% elif m.classe == 'atividade' %}<span class="o-badge o-badge-ok">Atividade concluída</span>
+              {% elif m.classe == 'alteracao' %}<span class="o-badge o-badge-muted">Alteração</span>
+              {% endif %}
+              {% if m.migrada %}<span class="o-tag" title="Copiado do histórico antigo da OS">histórico</span>{% endif %}
+            </span>
+            <time>{{ m.quando|dt }}</time>
+          </div>
+          {% if m.corpo %}<div class="cv-corpo">{{ m.corpo }}</div>{% endif %}
+          {% if m.changes %}
+          <ul class="o-tracking">
+            {% for c in m.changes %}<li><span class="o-track-old">{{ c.old }}</span> → <span class="o-track-new">{{ c.new }}</span> <small>({{ c.label }})</small></li>{% endfor %}
+          </ul>
+          {% endif %}
+          {% if m.anexos %}
+          <ul class="cv-anexos">
+            {% for a in m.anexos %}
+            <li class="{% if a.removido %}cv-removido{% endif %}">
+              {% if a.mime.startswith('image/') %}
+              <a href="/servicos/conversa/anexos/{{ a.id }}" target="_blank" rel="noopener"><img src="/servicos/conversa/anexos/{{ a.id }}" alt="{{ a.legenda or a.nome }}" loading="lazy"></a>
+              {% else %}
+              <a class="cv-doc" href="/servicos/conversa/anexos/{{ a.id }}?baixar=1">{{ a.nome }}</a>
+              {% endif %}
+              {% if a.removido %}<small class="o-muted">removido da OS (cópia guardada)</small>{% endif %}
+            </li>
+            {% endfor %}
+          </ul>
+          {% endif %}
+          {% if m.status_entrega and m.direcao == 'saida' %}<div class="o-msg-foot"><small class="o-muted">{{ {'enfileirado': 'Na fila', 'enviado': 'Enviado', 'entregue': 'Entregue', 'lido': 'Lido', 'falhou': 'Falhou'}.get(m.status_entrega, m.status_entrega) }}{% if m.destino %} · {{ m.destino }}{% endif %}</small></div>{% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ol>
+    {% else %}
+    {{ vz.vazio('Nada por aqui ainda.', 'Notas internas, mensagens, anexos e o histórico da OS aparecem nesta linha do tempo.', compacto=True) }}
+    {% endif %}
+  </section>
+
+  <aside class="cv-lado" aria-label="Seguidores">
+    <section class="cv-bloco">
+      <h2>Seguidores {% if seguidores %}<span class="o-count">{{ seguidores|length }}</span>{% endif %}</h2>
+      <ul class="cv-seguidores">
+        {% for s in seguidores %}
+        <li><span>{{ s.nome }}</span>
+          {% if s.usuario_id == eu or pode_escrever %}
+          <form method="post" action="/servicos/{{ os.id }}/conversa/deixar"><input type="hidden" name="usuario_id" value="{{ s.usuario_id }}"><button class="o-btn o-btn-link" type="submit" aria-label="Remover {{ s.nome }}">Remover</button></form>
+          {% endif %}
+        </li>
+        {% else %}
+        <li class="o-chatter-empty">Ninguém segue esta OS.</li>
+        {% endfor %}
+      </ul>
+      {% if not eu_sigo %}
+      <form method="post" action="/servicos/{{ os.id }}/conversa/seguir"><button class="o-btn o-btn-secondary" type="submit">Seguir esta OS</button></form>
+      {% endif %}
+      {% if pode_escrever %}
+      <form class="cv-add-seg" method="post" action="/servicos/{{ os.id }}/conversa/seguir">
+        <select name="usuario_id" aria-label="Incluir seguidor">{% for u in usuarios %}<option value="{{ u.id }}">{{ u.nome }}</option>{% endfor %}</select>
+        <button class="o-btn o-btn-link" type="submit">Incluir</button>
+      </form>
+      {% endif %}
+      <small class="o-muted">Seguidores recebem aviso de novas mensagens e notas.</small>
+    </section>
+  </aside>
+</div>
+{% endblock %}

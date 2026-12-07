@@ -1,4 +1,4 @@
-"""API do chatter: fio do registro, mensagens, notas, anexos e seguidores.
+"""API do chatter: fio do registro, mensagens, notas, anexos, seguidores e o histórico migrado da O.S.
 
 Uso (o acesso é sempre conferido pelo registro pai)::
 
@@ -8,7 +8,7 @@ Uso (o acesso é sempre conferido pelo registro pai)::
     M.seguir(env, "svc.ordem", os_id)
 
 Modelos com ``_mensagens = True`` ganham também os métodos ``rec.postar(...)``, ``rec.nota(...)``,
-``rec.registrar_sistema(...)`` e ``rec.seguir(...)`` (as etapas seguintes incluem os delas).
+``rec.registrar_sistema(...)`` e ``rec.seguir(...)`` (atividades.py e planos.py incluem os deles).
 """
 
 from __future__ import annotations
@@ -64,6 +64,14 @@ def fio(env, rec, *, criar: bool = True):
            ON CONFLICT (company_id, modelo, registro_id) DO NOTHING""", (uuid7(), cid, modelo, rec.id, clock.now()))
     return env["msg.fio"].search(Filter.and_(Filter.eq("company_id", cid), Filter.eq("modelo", modelo),
                                              Filter.eq("registro_id", rec.id)), limit=1)
+
+
+def garantir_legado(env, modelo: str, registro_id) -> int:
+    """Confere o histórico antigo do registro (hoje só a O.S.: svc.evento e svc.anexo) e copia o que faltar para o fio.
+    Idempotente. Também marca como removido o anexo que saiu da O.S. depois de copiado."""
+    if modelo != "svc.ordem" or not instalado(env):
+        return 0
+    return int(env.conn.execute("SELECT msg_migrar_legado_servicos(%s)", (registro_id,)).fetchone()[0] or 0)
 
 
 def _contar(env, fio_rec) -> None:
@@ -253,6 +261,7 @@ def mensagens(env, modelo: str, registro_id, *, filtro: str = "tudo", externo: b
     ``filtro``: tudo | mensagens | notas | sistema | atividades. ``externo=True`` (portal/contato de fora): só o que não
     é interno — nota interna e evento do sistema nunca aparecem."""
     rec = registro(env, modelo, registro_id, "read")
+    garantir_legado(env, modelo, rec.id)
     f = fio(env, rec, criar=False)
     if not f:
         return []
@@ -334,3 +343,22 @@ def _instalar_metodos() -> None:
             for nome, fabrica in CAMPOS.items():
                 if nome not in cls._fields:
                     cls._add_field(nome, fabrica())
+
+
+def _qtd_mensagens(rec) -> int:
+    """Mensagens no fio do registro (botão inteligente da ficha; uma consulta pelo índice do fio, 0 sem o módulo)."""
+    row = rec._records[0] if rec._records else {}
+    if not row.get("id") or not instalado(rec.env):
+        return 0
+    achou = rec.env.conn.execute("SELECT qtd FROM msg_fio WHERE company_id = %s AND modelo = %s AND registro_id = %s",
+                                 (row.get("company_id"), rec._name, row["id"])).fetchone()
+    return int(achou[0] or 0) if achou else 0
+
+
+def _campo_mensagens():
+    from mooduo.orm import fields as F
+
+    return F.Integer("Conversa", readonly=True, compute=_qtd_mensagens)
+
+
+CAMPOS["mensagens_qtd"] = _campo_mensagens

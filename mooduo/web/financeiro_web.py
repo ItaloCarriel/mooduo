@@ -180,14 +180,23 @@ def _balanco_visual(linhas: list[dict]) -> list[dict]:
 
 
 def _balancete_visual(linhas: list[dict]) -> list[dict]:
-    saida = []
+    saida, quadro = [], []
     for ln in linhas:
-        if ln["classe"] == "total":
+        if ln.get("quadro") == "compensacao":                   # quadro à parte, depois do total do período
+            if ln["classe"] == "total" and not quadro:
+                quadro.append({**ln, "tipo": "bloco", "id": "b:comp", "pai": None, "contas": []})
+            elif ln["classe"] == "total":
+                quadro.append({**ln, "tipo": "subtotal", "id": "t:comp", "pai": None})
+            else:
+                quadro.append({**ln, "tipo": ln["classe"]})
+        elif ln["classe"] == "total":
             saida.append({**ln, "tipo": "final", "id": "t:total", "pai": None})
         else:
             saida.append({**ln, "tipo": ln["classe"]})
     arvore = [ln for ln in saida if ln["tipo"] != "final"]
     _com_pai(arvore)
+    _com_pai([ln for ln in quadro if ln["tipo"] not in ("bloco", "subtotal")], (0, "b:comp"))
+    saida.extend(quadro)
     _marcar_filhos(saida)
     return saida
 

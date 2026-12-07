@@ -331,6 +331,16 @@ def _exigir_balanceadas(linhas) -> Decimal:
     return debito
 
 
+def _exigir_compensacao(env, linhas) -> None:
+    """Partida em conta de compensação (fora do balanço) só fecha com outra de compensação (E1, C4)."""
+    ids = {ln.conta_id for ln in linhas if ln.conta_id and (_dinheiro(ln.debito) or _dinheiro(ln.credito))}
+    if not ids:
+        return
+    fora = {c.id for c in env["fin.conta"].browse(list(ids)) if c.grupo_interno == "fora"}
+    if fora and fora != ids:
+        raise FaturaErro("Lançamento de compensação usa só contas de compensação.")
+
+
 def _completar_fatura(env, mov) -> None:
     """Itens com quantidade e preço viram partidas, mais a contrapartida a receber ou a pagar."""
     if mov.tipo not in ("venda", "compra", "devolucao_venda", "devolucao_compra"):
@@ -827,6 +837,7 @@ def lancar(env, mov):
         linhas = _linhas(env, mov)
         total = _exigir_balanceadas(linhas)
         comercial = _total_comercial(linhas)
+    _exigir_compensacao(env, linhas)
     data = mov.data or _hoje(env)
     for ln in linhas:
         if not ln.data:

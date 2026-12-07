@@ -22,7 +22,7 @@ def test_prefixo_como_no_odoo():
     assert grupo_interno("expense") == "despesa"
     assert traz_saldo_inicial("asset_cash")
     assert not traz_saldo_inicial("income")
-    assert not traz_saldo_inicial("off_balance")
+    assert traz_saldo_inicial("off_balance")          # compensação traz o saldo (Odoo 19, plano 2.3)
 
 
 def test_grupo_pelo_prefixo_pai_e_conciliacao(make_env):

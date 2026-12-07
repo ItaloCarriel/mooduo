@@ -52,8 +52,12 @@ def grupo_interno(tipo: str | None) -> str | None:
 
 
 def traz_saldo_inicial(tipo: str | None) -> bool:
-    """Ativo, passivo e patrimônio levam o saldo para o ano seguinte. Receita e despesa zerão."""
-    return grupo_interno(tipo) in {"ativo", "passivo", "patrimonio"}
+    """Ativo, passivo, patrimônio e compensação levam o saldo para o ano seguinte. Receita e despesa zeram.
+
+    Como no Odoo 19 (``include_initial_balance``): só receita e despesa começam zeradas; a conta de
+    compensação (``off_balance``) traz o saldo (plano contábil, seção 2.3).
+    """
+    return grupo_interno(tipo) in {"ativo", "passivo", "patrimonio", "fora"}
 
 
 # A receber e a pagar sempre conciliam (fatura com pagamento).

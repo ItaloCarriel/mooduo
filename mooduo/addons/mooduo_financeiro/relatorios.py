@@ -84,8 +84,8 @@ def _sinal(debito, credito, natureza: str) -> Decimal:
     return debito - credito if natureza == "devedora" else credito - debito
 
 
-def _casa(prefixo: str, codigo: str) -> bool:
-    return bool(prefixo) and cabe_no_prefixo(prefixo, prefixo, codigo)
+def _casa(prefixo: str, codigo: str, fim: str | None = None) -> bool:
+    return bool(prefixo) and cabe_no_prefixo(prefixo, fim or prefixo, codigo)
 
 
 def _grupos(env) -> list[dict]:
@@ -97,7 +97,8 @@ def _grupos(env) -> list[dict]:
         ini = (row.get("prefixo_inicial") or "").strip()
         if not ini:
             continue
-        out.append({"id": r.id, "prefixo": ini, "nome": r.nome or "", "pai": r.grupo_pai_id})
+        fim = (row.get("prefixo_final") or "").strip() or ini
+        out.append({"id": r.id, "prefixo": ini, "fim": fim, "nome": r.nome or "", "pai": r.grupo_pai_id})
     return out
 
 
@@ -148,7 +149,7 @@ def _saldos(env, de: dt.date, ate: dt.date, diarios=None, rascunho: bool = False
 
 def _caminho(codigo: str, grupos: list[dict]) -> list[tuple[str, str]]:
     """Grupos que contêm o código, do prefixo mais curto ao mais longo."""
-    casam = [g for g in grupos if _casa(g["prefixo"], codigo)]
+    casam = [g for g in grupos if _casa(g["prefixo"], codigo, g.get("fim"))]
     casam.sort(key=lambda g: (len(g["prefixo"]), g["prefixo"]))
     return [(g["prefixo"], g["nome"]) for g in casam]
 
@@ -265,6 +266,8 @@ def montar_dre(env, de: dt.date, ate: dt.date, **filtros) -> dict:
 def _secao_balanco(conta: dict) -> str | None:
     codigo = conta["codigo"]
     interno = grupo_interno(conta["tipo"])
+    if interno == "fora":                   # compensação fica fora do Balanço (E1), antes de qualquer regra
+        return None
     if codigo.startswith(("2.5", "2.7")) or interno == "patrimonio":
         return "pl"
     if interno == "ativo" or codigo.startswith("1"):
@@ -312,7 +315,7 @@ def montar_balanco(env, de: dt.date, ate: dt.date, diarios=None, rascunho: bool 
 def montar_balancete(env, de: dt.date, ate: dt.date, diarios=None, rascunho: bool = False) -> dict:
     grupos, contas, _saldos_map = _base(env, de, ate, diarios, rascunho)
     campos = ("anterior", "deb", "cred", "saldo")
-    itens = []
+    itens, compensacao = [], []
     for conta in contas:
         if conta["anterior"] == ZERO and conta["deb"] == ZERO and conta["cred"] == ZERO:
             continue
@@ -320,13 +323,22 @@ def montar_balancete(env, de: dt.date, ate: dt.date, diarios=None, rascunho: boo
         # No balancete o saldo é devedor: positivo no débito, credor entre parênteses. A coluna fecha.
         item["anterior"] = _sinal(conta["deb_ant"], conta["cred_ant"], "devedora")
         item["saldo"] = _sinal(conta["deb_ant"] + conta["deb"], conta["cred_ant"] + conta["cred"], "devedora")
-        itens.append(item)
+        (compensacao if grupo_interno(conta["tipo"]) == "fora" else itens).append(item)
     linhas = _linhas_da_arvore(itens, grupos, campos)
     deb = sum((c["deb"] for c in itens), ZERO)
     cred = sum((c["cred"] for c in itens), ZERO)
     linhas.append(_total("Total do período", [None, deb, cred, None]))
     fecha = "Débitos e créditos do período conferem." if deb == cred else "Os débitos do período não fecham com os créditos."
     nota = fecha + " Saldo devedor é positivo. Saldo credor aparece entre parênteses."
+    if compensacao:
+        # Quadro à parte (E1): as contas de compensação não entram no total do período.
+        linhas.append({**_total("Contas de compensação", [None] * 4), "quadro": "compensacao"})
+        for ln in _linhas_da_arvore(compensacao, grupos, campos, nivel=1):
+            linhas.append({**ln, "quadro": "compensacao"})
+        cd = sum((c["deb"] for c in compensacao), ZERO)
+        cc = sum((c["cred"] for c in compensacao), ZERO)
+        linhas.append({**_total("Total das contas de compensação", [None, cd, cc, None]), "quadro": "compensacao"})
+        nota += " As contas de compensação ficam em quadro próprio, fora do total do período."
     doc = _pacote("Balancete de verificação", "balancete", de, ate,
                   ("Anterior", "Débito", "Crédito", "Saldo"), linhas, nota=nota)
     doc["janelas"] = [(None, de - dt.timedelta(days=1)), (de, ate), (de, ate), (None, ate)]

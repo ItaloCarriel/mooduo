@@ -1,4 +1,4 @@
-"""Linha de comando: ``python -m mooduo {serve,migrate,relay,logs}``.
+"""Linha de comando: ``python -m mooduo {serve,migrate,relay,logs,contabil}``.
 
 Erros recentes (no Docker)::
 
@@ -165,6 +165,9 @@ def main(argv: list[str] | None = None) -> int:
     r2.add_argument("login", help="login do usuário")
     ms = sub.add_parser("modulos-segmento", help="liga os módulos de cada empresa pelo ramo dela (backfill), sem desligar o que tem dados")
     ms.add_argument("--aplicar", action="store_true", help="grava (sem isto só mostra o plano)")
+    from .addons.mooduo_financeiro.comandos import registrar as registrar_contabil
+
+    registrar_contabil(sub)
     lg = sub.add_parser("logs", help="erros recentes (tabela mooduo_log_erro e arquivos em logs/)")
     lg.add_argument("--since", default="6h", help="6h, 30m, 2d, 1w ou 2026-11-17T08:00 (padrão 6h)")
     lg.add_argument("--json", action="store_true", help="saída em JSON")
@@ -224,6 +227,10 @@ def main(argv: list[str] | None = None) -> int:
         return reset_2fa_cmd(a)
     elif a.cmd == "modulos-segmento":
         return modulos_segmento_cmd(a)
+    elif a.cmd == "contabil":
+        from .addons.mooduo_financeiro.comandos import executar as contabil_cmd
+
+        return contabil_cmd(a)
     elif a.cmd == "serve":
         import uvicorn
 

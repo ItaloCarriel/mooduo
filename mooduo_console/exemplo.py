@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from .componentes import hl
 from .dados import Contexto, KpiValor
+from .telas.exemplo_telas import FonteExemploTelas
 
 _AGENDA_VENDEDOR = [
     dict(dia="07", mes="dez", hoje=True, titulo="Demo · Mercadinho Aurora", apoio="14:00 · Varejo · online", tom="info", tag="Demo"),
@@ -117,7 +118,7 @@ _FAIXA = {
 }
 
 
-class FonteExemplo:
+class FonteExemplo(FonteExemploTelas):
     def faixa(self, ctx: Contexto):
         return _FAIXA.get(ctx.papel)
 

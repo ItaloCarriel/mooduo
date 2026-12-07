@@ -7,7 +7,8 @@ Fontes (nada digitado de novo):
   (Cadastros › Estados/Cidades) e as reduções do produto.
 
 Regras desta versão (levantam erro explícito quando não cobertas, em vez de adivinhar):
-* IBS/CBS é OBRIGATÓRIO quando o pacote vigente é o da Reforma Tributária (PL_010h, matriz de versões) e o emitente é
+* IBS/CBS é OBRIGATÓRIO quando o pacote vigente na data de emissão tem leiaute da Reforma Tributária
+  (``nivel_rtc >= 1`` na matriz de versões: PL_010h, PL_010i e os seguintes; nunca pelo NOME do pacote) e o emitente é
   CRT 3: item sem CST/cClassTrib/CBS, ou estado/município sem alíquota de IBS cadastrada, bloqueia a emissão. Para
   CRT 1/2 o grupo não é gerado (o Simples usa grupo próprio, ainda não suportado).
 * O destino do IBS é o município do cliente (``municipio_ibge``); sem isso, o da empresa.
@@ -32,8 +33,8 @@ from mooduo.addons.mooduo_settings.pagamento import CODIGO_NFE
 from mooduo.orm import Filter
 
 from .emissor.nfe import builder as B
-from .emissor.nucleo.erros import ErroFiscal
-from .emissor.nucleo.matriz import pacote_vigente
+from .emissor.nucleo.erros import ErroConfiguracao, ErroFiscal
+from .emissor.nucleo.matriz import NIVEL_RTC_IBSCBS, inicio_ibscbs, pacote_vigente
 
 ZERO = Decimal("0")
 CEM = Decimal("100")
@@ -69,8 +70,32 @@ def _reg(env, modelo: str, rid):
     return dict(rec._records[0]) if rec else {}
 
 
+# IBS/CBS obrigatórios em produção para o CRT 3 (início do PL_010h). Rede de segurança da guarda abaixo: mesmo que
+# uma matriz trocada não tenha nenhum pacote com nivel_rtc >= 1, depois desta data o CRT 3 não sai sem o grupo.
+INICIO_IBSCBS_CRT3 = dt.date(2026, 8, 3)
+
+
+def _ibscbs_ligado(crt, dia: dt.date) -> bool:
+    """CRT 3 + pacote vigente com leiaute da RTC (``nivel_rtc >= NIVEL_RTC_IBSCBS``). Se o CRT é 3, a data já passou
+    do início do IBS/CBS e o pacote vigente NÃO tem o leiaute, levanta :class:`ErroConfiguracao` (erro alto) em vez
+    de emitir a nota sem o grupo IBS/CBS em silêncio."""
+    if int(crt) != 3:
+        return False
+    p = pacote_vigente("nfe", dia)
+    if (p.nivel_rtc or 0) >= NIVEL_RTC_IBSCBS:
+        return True
+    inicio = min(filter(None, (inicio_ibscbs("nfe"), INICIO_IBSCBS_CRT3)))
+    if dia >= inicio:
+        raise ErroConfiguracao(
+            f"pacote vigente sem leiaute IBS/CBS: em {dia:%d/%m/%Y} a matriz de versões aponta {p.id} "
+            f"(nivel_rtc={p.nivel_rtc}) e o emitente é CRT 3, que precisa do grupo IBS/CBS desde "
+            f"{inicio:%d/%m/%Y}. Corrija a matriz (emissor/config/matriz_versoes.yaml ou MOODUO_FISCAL_MATRIZ); "
+            "a nota não foi emitida.")
+    return False
+
+
 def ibscbs_obrigatorio(crt: int, dia: dt.date) -> bool:
-    return int(crt) == 3 and pacote_vigente("nfe", dia).id == "PL_010h"
+    return _ibscbs_ligado(crt, dia)
 
 
 def aliquotas_ibs(env, uf: str, municipio_ibge: str) -> tuple[Decimal, Decimal]:
@@ -413,7 +438,7 @@ def _montar(env, parceiro_id, forma_id, linhas: list[dict], observacao, *, serie
     mun_dest = mun_dest or emit.endereco.cod_municipio
 
     obrigatorio = ibscbs_obrigatorio(emit.crt, emissao.date())
-    gera_ibscbs = int(emit.crt) == 3 and pacote_vigente("nfe", emissao.date()).id == "PL_010h"
+    gera_ibscbs = obrigatorio          # a mesma regra (CRT 3 + nivel_rtc >= 1); antes era a condição repetida
     p_uf = p_mun = None
     if gera_ibscbs:
         p_uf, p_mun = aliquotas_ibs(env, uf_dest, mun_dest)

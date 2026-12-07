@@ -73,7 +73,7 @@
         </tr>
         <tr class="fin-cab-cols">
           <th class="fin-col-nome">Conta / Data</th><th>Documento</th><th>Histórico</th>
-          <th class="num">Débito</th><th class="num">Crédito</th><th class="num">Saldo</th>
+          <th class="num">Débito</th><th class="num">Crédito</th><th class="num">Saldo D/C</th>
         </tr>
       </thead>
       <tbody>
@@ -81,11 +81,11 @@
         {% set lid = 'l:' ~ livro.conta_id %}
         <tr class="fin-bloco fin-livro-conta" data-id="{{ lid }}" data-abre {% if abertas %}data-aberto="1"{% endif %}>
           <td colspan="5" class="fin-nome" style="--n: 0"><span class="fin-caret" aria-hidden="true"></span><span class="fin-cod">{{ livro.codigo }}</span> <span class="fin-livro-nome">{{ livro.nome }}</span>{% if livro.grupo %} <span class="fin-grupo-txt">· grupo {{ livro.grupo }}</span>{% endif %}</td>
-          <td class="num fin-resumo">{{ livro.final|num_cont }}</td>
+          <td class="num fin-resumo">{{ livro.final_dc|num_cont }} <span class="fin-dc">{{ livro.final_ind }}</span></td>
         </tr>
         <tr class="fin-anterior" data-id="{{ lid }}:a" data-pai="{{ lid }}" {% if not abertas %}hidden{% endif %}>
           <td class="fin-nome" colspan="5" style="--n: 1"><span class="fin-caret fin-caret-vazio"></span>Saldo anterior</td>
-          <td class="num">{{ livro.anterior|num_cont }}</td>
+          <td class="num">{{ livro.anterior_dc|num_cont }} <span class="fin-dc">{{ livro.anterior_ind }}</span></td>
         </tr>
         {% for ln in livro.linhas %}
         <tr class="fin-lancamento" data-id="{{ lid }}:{{ loop.index }}" data-pai="{{ lid }}" {% if not abertas %}hidden{% endif %}>
@@ -94,12 +94,12 @@
           <td class="fin-hist">{{ ln.historico }}</td>
           <td class="num fin-deb{% if not ln.debito %} fin-zero{% endif %}">{{ ln.debito|num_cont }}</td>
           <td class="num fin-cred{% if not ln.credito %} fin-zero{% endif %}">{{ ln.credito|num_cont }}</td>
-          <td class="num fin-sld">{{ ln.saldo|num_cont }}</td>
+          <td class="num fin-sld">{{ ln.saldo_dc|num_cont }} <span class="fin-dc">{{ ln.saldo_ind }}</span></td>
         </tr>
         {% endfor %}
         <tr class="fin-subtotal" data-id="{{ lid }}:f" data-pai="{{ lid }}" {% if not abertas %}hidden{% endif %}>
           <td class="fin-nome" colspan="5" style="--n: 1"><span class="fin-caret fin-caret-vazio"></span>Saldo final da conta</td>
-          <td class="num">{{ livro.final|num_cont }}</td>
+          <td class="num">{{ livro.final_dc|num_cont }} <span class="fin-dc">{{ livro.final_ind }}</span></td>
         </tr>
         {% endfor %}
       </tbody>

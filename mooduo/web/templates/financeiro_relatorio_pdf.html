@@ -62,7 +62,7 @@
   {% if doc.livros %}
   <table>
     <thead>
-      <tr><th>Conta / Data</th><th>Documento</th><th>Histórico</th><th class="num">Débito</th><th class="num">Crédito</th><th class="num">Saldo</th></tr>
+      <tr><th>Conta / Data</th><th>Documento</th><th>Histórico</th><th class="num">Débito</th><th class="num">Crédito</th><th class="num">Saldo D/C</th></tr>
     </thead>
     <tbody>
       {% for livro in doc.livros %}
@@ -70,7 +70,7 @@
         <td colspan="5"><span class="cod">{{ livro.codigo }}</span> {{ livro.nome }}{% if livro.grupo %} <span class="grupo-txt">· grupo {{ livro.grupo }}</span>{% endif %}</td>
         <td class="num"></td>
       </tr>
-      <tr class="anterior"><td colspan="5" style="padding-left: 20px">Saldo anterior</td><td class="num">{{ livro.anterior|num_cont }}</td></tr>
+      <tr class="anterior"><td colspan="5" style="padding-left: 20px">Saldo anterior</td><td class="num">{{ livro.anterior_dc|num_cont }} {{ livro.anterior_ind }}</td></tr>
       {% for ln in livro.linhas %}
       <tr class="lancamento">
         <td style="padding-left: 20px">{{ ln.data.strftime('%d/%m/%Y') if ln.data else '' }}</td>
@@ -78,10 +78,10 @@
         <td>{{ ln.historico }}</td>
         <td class="num">{{ ln.debito|num_cont }}</td>
         <td class="num">{{ ln.credito|num_cont }}</td>
-        <td class="num">{{ ln.saldo|num_cont }}</td>
+        <td class="num">{{ ln.saldo_dc|num_cont }} {{ ln.saldo_ind }}</td>
       </tr>
       {% endfor %}
-      <tr class="subtotal"><td colspan="5" style="padding-left: 20px">Saldo final da conta</td><td class="num">{{ livro.final|num_cont }}</td></tr>
+      <tr class="subtotal"><td colspan="5" style="padding-left: 20px">Saldo final da conta</td><td class="num">{{ livro.final_dc|num_cont }} {{ livro.final_ind }}</td></tr>
       {% endfor %}
     </tbody>
   </table>

@@ -373,7 +373,17 @@ def _lancamentos(env, de, ate, ids: list, diarios=None, rascunho: bool = False) 
     } for r in rows]
 
 
+def indicador_dc(saldo: Decimal, natureza: str) -> tuple[Decimal, str]:
+    """Saldo positivo e o lado real dele (D ou C), como o IND_DC do I155. Saldo zero: o lado da natureza."""
+    lado = "D" if natureza == "devedora" else "C"
+    if saldo < ZERO:
+        lado = "C" if lado == "D" else "D"
+    return abs(saldo), lado
+
+
 def _livros(contas: list[dict], linhas: list[dict]) -> list[dict]:
+    """Razão e caixa. ``saldo``/``anterior``/``final`` seguem com sinal pela natureza (cálculo e testes);
+    ``*_dc`` e ``*_ind`` são o que a tela e o PDF mostram: valor positivo e o lado real do saldo (Etapa 14, O4)."""
     por_conta: dict = {}
     for ln in linhas:
         por_conta.setdefault(ln["conta_id"], []).append(ln)
@@ -387,10 +397,14 @@ def _livros(contas: list[dict], linhas: list[dict]) -> list[dict]:
         saida = []
         for ln in movimentos:
             saldo += _sinal(ln["debito"], ln["credito"], natureza)
-            saida.append({**ln, "saldo": saldo})
+            valor, ind = indicador_dc(saldo, natureza)
+            saida.append({**ln, "saldo": saldo, "saldo_dc": valor, "saldo_ind": ind})
+        ant_dc, ant_ind = indicador_dc(conta["anterior"], natureza)
+        fim_dc, fim_ind = indicador_dc(saldo, natureza)
         livros.append({
             "conta_id": conta["id"], "codigo": conta["codigo"], "nome": conta["nome"],
             "grupo": conta["grupo"], "anterior": conta["anterior"], "final": saldo, "linhas": saida,
+            "natureza": natureza, "anterior_dc": ant_dc, "anterior_ind": ant_ind, "final_dc": fim_dc, "final_ind": fim_ind,
         })
     return livros
 
@@ -400,7 +414,8 @@ def montar_caixa(env, de: dt.date, ate: dt.date, diarios=None, rascunho: bool = 
     caixas = [c for c in contas if _eh_caixa(c)]
     livros = _livros(caixas, _lancamentos(env, de, ate, [c["id"] for c in caixas], diarios, rascunho))
     return _pacote("Livro de caixa", "caixa", de, ate, (), [], livros=livros,
-                   nota="Contas de banco e caixa, e as do grupo Disponibilidades (1.1.01). Saldo em natureza devedora.")
+                   nota="Contas de banco e caixa, e as do grupo Disponibilidades (1.1.01). Saldo positivo, com D (devedor) "
+                        "ou C (credor) pelo lado real do saldo.")
 
 
 def montar_razao(env, de: dt.date, ate: dt.date, conta_id: uuid.UUID | None = None, diarios=None,
@@ -417,7 +432,8 @@ def montar_razao(env, de: dt.date, ate: dt.date, conta_id: uuid.UUID | None = No
         if achou:
             escolhida = {"id": achou.id, "nome": achou.display_name}
     return _pacote("Livro razão", "razao", de, ate, (), [], livros=livros, conta=escolhida,
-                   nota="Cada conta abre com o grupo do plano a que o código está vinculado.")
+                   nota="Cada conta abre com o grupo do plano a que o código está vinculado. O saldo é positivo, com D "
+                        "(devedor) ou C (credor) pelo lado real do saldo.")
 
 
 def _pacote(titulo, chave, de, ate, colunas, linhas, *, nota="", livros=None, conta=None) -> dict:

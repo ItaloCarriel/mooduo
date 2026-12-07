@@ -85,7 +85,7 @@ def test_ativar_logout_e_entrar_com_codigo(app_cliente, empresa_isolada):
     assert c.get("/login/2fa").status_code == 200
     # código errado
     r = c.post("/login/2fa", data={"codigo": "000000"}, follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"] == "/login/2fa"
+    assert r.status_code == 400 and DF.ERRO_CODIGO_LOGIN in r.text and 'aria-invalid="true"' in r.text
     assert c.get("/", follow_redirects=False).headers["location"] == "/login"
     # código válido (o seguinte, para não colidir com o que ativou)
     bom = totp.codigo(seg, totp.passo_atual() + 1)
@@ -96,7 +96,7 @@ def test_ativar_logout_e_entrar_com_codigo(app_cliente, empresa_isolada):
     c.post("/logout")
     _entrar(c, ctx)
     r = c.post("/login/2fa", data={"codigo": bom}, follow_redirects=False)
-    assert r.headers["location"] == "/login/2fa"
+    assert r.status_code == 400
     assert c.get("/", follow_redirects=False).headers["location"] == "/login"
 
 
@@ -110,7 +110,7 @@ def test_recuperacao_vale_uma_vez(app_cliente, empresa_isolada):
     c.post("/logout")
     _entrar(c, ctx)
     r = c.post("/login/2fa", data={"codigo": codigos[0]}, follow_redirects=False)                # já gasto
-    assert r.headers["location"] == "/login/2fa"
+    assert r.status_code == 400
     r = c.post("/login/2fa", data={"codigo": codigos[1].replace("-", "")}, follow_redirects=False)  # outro vale
     assert r.headers["location"] == "/"
     with db.init_pool().connection() as conn:
@@ -155,7 +155,7 @@ def test_codigo_errado_conta_no_limite(app_cliente, empresa_isolada, monkeypatch
     c.post("/logout")
     _entrar(c, ctx)
     for _ in range(3):
-        assert c.post("/login/2fa", data={"codigo": "111111"}, follow_redirects=False).status_code == 303
+        assert c.post("/login/2fa", data={"codigo": "111111"}, follow_redirects=False).status_code == 400
     r = c.post("/login/2fa", data={"codigo": totp.codigo(seg, totp.passo_atual() + 1)}, follow_redirects=False)
     assert r.status_code == 429 and "Muitas tentativas" in r.text and int(r.headers["Retry-After"]) > 0
     assert c.get("/", follow_redirects=False).headers["location"] == "/login"
@@ -165,8 +165,10 @@ def test_ativacao_com_codigo_errado_nao_ativa(app_cliente, empresa_isolada):
     c, ctx = app_cliente, empresa_isolada
     assert _entrar(c, ctx).headers["location"] == "/"
     c.get("/conta/seguranca/ativar")
+    seg = _segredo_do_banco(ctx.user_id)
     r = c.post("/conta/seguranca/ativar", data={"codigo": "000000"}, follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"] == "/conta/seguranca/ativar"
+    assert r.status_code == 400 and DF.ERRO_CODIGO_ATIVAR in r.text and 'aria-invalid="true"' in r.text
+    assert _segredo_do_banco(ctx.user_id) == seg and seg[:4] in r.text.replace(" ", "")     # a mesma chave continua
     with db.init_pool().connection() as conn:
         assert DF.ativo(conn, ctx.user_id) is False
     c.post("/logout")
@@ -177,6 +179,7 @@ def test_desativar_pede_senha_e_codigo(app_cliente, empresa_isolada):
     c, ctx = app_cliente, empresa_isolada
     seg, codigos = _ativar(c, ctx)
     r = c.post("/conta/seguranca/desativar", data={"senha": "errada", "codigo": codigos[0]}, follow_redirects=False)
+    assert r.status_code == 400 and DF.ERRO_SENHA_CODIGO in r.text and 'id="f-erro2"' in r.text
     with db.init_pool().connection() as conn:
         assert DF.ativo(conn, ctx.user_id) is True and DF.codigos_restantes(conn, ctx.user_id) == 10
     r = c.post("/conta/seguranca/desativar", data={"senha": ctx.senha, "codigo": codigos[0]}, follow_redirects=False)
@@ -195,16 +198,17 @@ def test_novos_codigos_invalidam_os_antigos(app_cliente, empresa_isolada):
     assert len(novos) == 10 and not set(novos) & set(antigos)
     c.post("/logout")
     _entrar(c, ctx)
-    assert c.post("/login/2fa", data={"codigo": antigos[1]}, follow_redirects=False).headers["location"] == "/login/2fa"
+    assert c.post("/login/2fa", data={"codigo": antigos[1]}, follow_redirects=False).status_code == 400
     assert c.post("/login/2fa", data={"codigo": novos[0]}, follow_redirects=False).headers["location"] == "/"
 
 
 def test_pagina_minha_seguranca(app_cliente, empresa_isolada):
     c, ctx = app_cliente, empresa_isolada
     _entrar(c, ctx)
-    assert "desativada" in c.get("/conta/seguranca").text
+    assert 'o-badge-muted">Desativada' in c.get("/conta/seguranca").text
     _ativar(c, ctx)
-    assert "ativa" in c.get("/conta/seguranca").text
+    pag = c.get("/conta/seguranca").text
+    assert 'o-badge-ok">Ativa' in pag and "Zona de risco" in pag and "o-btn-perigo" in pag and "window.confirm" in pag
     assert "Minha segurança" in c.get("/configuracoes").text                        # entrada no menu Configurações
 
 
@@ -225,8 +229,8 @@ def test_admin_sem_2fa_e_levado_a_ativar_quando_obrigatorio(app_cliente, empresa
     pag = c.get("/login/2fa/ativar")
     assert pag.status_code == 200 and "<svg" in pag.text and "exige" in pag.text
     # código errado: continua fora
-    assert c.post("/login/2fa/ativar", data={"codigo": "000000"}, follow_redirects=False).headers["location"] == \
-        "/login/2fa/ativar"
+    r = c.post("/login/2fa/ativar", data={"codigo": "000000"}, follow_redirects=False)
+    assert r.status_code == 400 and DF.ERRO_CODIGO_ATIVAR in r.text and "exige" in r.text
     assert c.get("/", follow_redirects=False).headers["location"] == "/login"
     seg = _segredo_do_banco(ctx.user_id)
     r = c.post("/login/2fa/ativar", data={"codigo": totp.codigo(seg, totp.passo_atual())})
@@ -261,3 +265,33 @@ def test_reset_2fa_pela_linha_de_comando(app_cliente, empresa_isolada, capsys):
     assert "desativada" in capsys.readouterr().out
     assert _entrar(c, ctx).headers["location"] == "/"
     assert cli.main(["reset-2fa", "nao-existe-xyz"]) == 1
+
+
+def _input(html: str, ident: str) -> str:
+    m = re.search(r'<input id="' + ident + r'"[^>]*>', html)
+    assert m, ident
+    return m.group(0)
+
+
+def test_campos_que_aceitam_codigo_de_recuperacao_usam_teclado_de_texto(app_cliente, empresa_isolada):
+    """A7: os códigos de recuperação têm letras; no celular o teclado numérico não deixa digitá-los."""
+    c, ctx = app_cliente, empresa_isolada
+    _seg, _cod = _ativar(c, ctx)
+    pag = c.get("/conta/seguranca").text
+    for ident in ("f-cod1", "f-cod2"):
+        tag = _input(pag, ident)
+        assert 'inputmode="text"' in tag and 'autocapitalize="none"' in tag and 'spellcheck="false"' in tag
+        assert 'inputmode="numeric"' not in tag
+    c.post("/logout")
+    _entrar(c, ctx)
+    tag = _input(c.get("/login/2fa").text, "f-codigo")
+    assert 'inputmode="text"' in tag and 'autocorrect="off"' in tag and 'inputmode="numeric"' not in tag
+
+
+def test_ativacao_mantem_teclado_numerico_com_pattern(app_cliente, empresa_isolada):
+    c, ctx = app_cliente, empresa_isolada
+    _entrar(c, ctx)
+    pag = c.get("/conta/seguranca/ativar").text
+    tag = _input(pag, "f-codigo")
+    assert 'inputmode="numeric"' in tag and 'pattern="[0-9 ]{6,7}"' in tag
+    assert "Copiar chave" in pag

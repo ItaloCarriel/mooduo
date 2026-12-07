@@ -26,9 +26,9 @@ _AGENDA_SUPORTE = [
 ]
 _IMPL = dict(
     cliente="Padaria Trigo Dourado",
-    sub="Fechada em 02/12 · plano Varejo · entrada em produção em 14/12",
+    sub="Fechada em 02/12 · plano Profissional · entrada em produção em 14/12",
     linhas=[
-        ("Contrato assinado", "02/12 · mensalidade R$ 790,00", "Marina Souza", "MS", "feito"),
+        ("Contrato assinado", "02/12", "Marina Souza", "MS", "feito"),
         ("Cadastro da empresa e certificado A1", "Dados fiscais e ambiente de homologação", "Rafael Lima", "RL", "feito"),
         ("Importar produtos e clientes", "Planilha enviada pelo cliente · 1.240 itens", "Rafael Lima", "RL", "atual"),
         ("Treinamento da equipe", "Previsto para 10/12 · 2 horas", "Paulo Reis", "PR", "pend"),

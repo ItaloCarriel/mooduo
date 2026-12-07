@@ -22,7 +22,7 @@ def _resp(r: str) -> Markup:
 
 
 def lista(todas: list[dict]) -> Markup:
-    cols = [("Cliente", "dois"), ("Etapa atual", ""), ("Progresso", ""), ("Responsável", ""), ("Início", "num opc"), ("Produção prevista", "num opc"), ("Prazo", ""), ("Situação", "")]
+    cols = [("Cliente", "dois"), ("Etapa atual", ""), ("Progresso", "opc"), ("Responsável", ""), ("Início", "num opc"), ("Produção prevista", "num"), ("Prazo", ""), ("Situação", "")]
     andamento = [x for x in todas if x["situacao"] != "Concluída"]
     feitas = [x for x in todas if x["situacao"] == "Concluída"]
     linhas, cel, grupos, gcel = [], [], {}, {}
@@ -77,7 +77,6 @@ def ficha(x: dict, pode_abrir: bool, liberado: str | None) -> Markup:
     smart = ui.smart([("/clientes", "clientes", "Cliente", "Ficha"), ("/agenda", "agenda", "—", "Na agenda")])
     g = c.M('<div class="cd-grupos">{a}{b}</div>', a=ui.grupo("Implantação", [
         ui.campo("Cliente", c.M('<span class="lnk">{n}</span>', n=x["cliente"]), True),
-        ui.campo("Plano", "—"),
         ui.campo("Endereço", "—"),
     ]), b=ui.grupo("Pessoas e prazos", [
         ui.campo("Responsável", ui.av(x["resp"]) if x.get("resp") else "—", True),

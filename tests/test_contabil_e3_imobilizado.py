@@ -77,7 +77,10 @@ def test_grupos_depois_do_sql_e_reclassificar_nao_muda_nada(make_env):
         plano_padrao.aplicar(env)
         _estado_antigo(env)
         codigos = env.conn.execute("SELECT codigo FROM fin_conta ORDER BY id").fetchall()
+        visiveis = env.conn.execute("SELECT current_setting('mooduo.allowed_company_ids', true)").fetchone()[0]
         rodar_sql(env.conn, MIG)
+        # o cabeçalho da migração abre todas as empresas; volta à visão do teste para comparar
+        env.conn.execute("SELECT set_config('mooduo.allowed_company_ids', %s, true)", (visiveis,))
         rlp, anc, dep = _grupo(env, "1.2.01.00"), _grupo(env, "1.2"), _grupo(env, "1.2.1.004")
         assert _grupo_da_conta(env, "1.2.01.001.001") == _grupo(env, "1.2.01.001")                  # (a)
         assert _pai(env, _grupo(env, "1.2.01.001")) == rlp

@@ -893,7 +893,11 @@ Produto._add_field("travar_tributacao", fields.Boolean(
 
 
 def _disponivel_do_produto(rec):
-    """Quantidade disponível = soma dos movimentos de estoque (entrada, saída, estorno), a mesma conta da tela de estoque."""
+    """Quantidade disponível = soma dos movimentos de estoque (entrada, saída, estorno), a mesma conta da tela de estoque.
+
+    Sem o livro de estoque (instalação sem Entrada/Estoque, ex.: perfil ``mooduo_interno``), é zero."""
+    if "estoque.movimento" not in rec.env:
+        return Decimal("0")
     from ..mooduo_estoque.servico import saldo
 
     return saldo(rec.env, rec.id)

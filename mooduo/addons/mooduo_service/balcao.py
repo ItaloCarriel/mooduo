@@ -21,11 +21,15 @@ ZERO = Decimal("0.00")
 CENT = Decimal("0.01")
 
 
-def _caixa():
-    try:
-        from mooduo.addons.mooduo_pos_base import caixa as C
-    except ImportError:  # pragma: no cover — módulo de caixa fora da instalação
-        raise OsErro("O módulo de Caixa não está instalado nesta empresa.") from None
+def _caixa(env, obrigatorio: bool = True):
+    """O serviço de caixa (``mooduo_pos_base``). O código está sempre no disco: quem diz se o módulo existe neste banco
+    é o ``env`` (instalação com perfil sem PDV, ex.: ``mooduo_interno``)."""
+    if "fin.caixa" not in env:
+        if not obrigatorio:
+            return None
+        raise OsErro("O módulo de Caixa não está instalado nesta empresa.")
+    from mooduo.addons.mooduo_pos_base import caixa as C
+
     return C
 
 
@@ -44,7 +48,7 @@ def formas_de_balcao(env) -> list:
 
 def caixas_para_abrir(env) -> list:
     """Caixas ativos de balcão ou de recebimento (os que recebem título)."""
-    C = _caixa()
+    C = _caixa(env)
     return [c for c in env["fin.caixa"].search(Filter.eq("ativo", True), order="codigo", limit=50)
             if C.tipo_do_caixa(c) in C.TIPOS_DO_ATALHO]
 
@@ -54,14 +58,14 @@ def garantir_caixa(env):
     achados = caixas_para_abrir(env)
     if achados:
         return achados[0]
-    C = _caixa()
+    C = _caixa(env)
     tipo = "recebimento" if "recebimento" in C.tipos_da_empresa(env) else "balcao"
     return env["fin.caixa"].create({"codigo": "BALCAO", "nome": "Caixa do balcão", "tipo": tipo})
 
 
 def abrir_caixa(env, usuario_id, fundo=0, caixa_id=None):
     """Abre o turno do usuário no caixa escolhido (ou no do balcão). Já tendo turno aberto, devolve o dele."""
-    C = _caixa()
+    C = _caixa(env)
     atual = C.sessao_para_receber(env, usuario_id)
     if atual is not None:
         return atual
@@ -108,7 +112,7 @@ def pagamentos_da_ordem(env, ordem) -> list[dict]:
 
 def situacao(env, ordem, usuario_id=None) -> dict:
     """Total, pago, saldo e o turno do usuário: o que a tela de pagamento da comanda mostra."""
-    C = _caixa()
+    C = _caixa(env, obrigatorio=False)
     parcelas = _parcelas(env, ordem)
     if parcelas:
         total = sum((_din(p.valor) for p in parcelas), ZERO)
@@ -116,7 +120,7 @@ def situacao(env, ordem, usuario_id=None) -> dict:
     else:
         total = _din(getattr(ordem, "total", 0))
         saldo = total
-    sessao = C.sessao_para_receber(env, usuario_id)
+    sessao = C.sessao_para_receber(env, usuario_id) if C else None
     return {"total": total, "saldo": saldo, "pago": total - saldo, "lancada": bool(parcelas),
             "sessao": sessao, "pagamentos": pagamentos_da_ordem(env, ordem)}
 
@@ -158,7 +162,7 @@ def receber_no_balcao(env, ordem_id, pagamentos, usuario_id, chave: str = "", re
     """Recebe a comanda no balcão: lança a fatura (se ainda não foi), baixa as parcelas com as formas escolhidas e
     registra os movimentos no caixa do usuário. ``pagamentos`` é uma lista de ``(forma_id, valor)``; mais de uma forma
     divide o pagamento. Valor menor que o saldo deixa o resto em aberto na fatura. Devolve a situação nova."""
-    C = _caixa()
+    C = _caixa(env)
     ordem = env["svc.ordem"].browse([ordem_id])
     if not ordem:
         raise OsErro("Comanda não encontrada nesta empresa.")
@@ -253,7 +257,7 @@ def recibo(env, ordem) -> dict:
 
 def turno_para_fechar(env, usuario_id) -> dict:
     """O turno aberto do usuário e o que o sistema espera em cada forma (fundo de troco entra no dinheiro)."""
-    C = _caixa()
+    C = _caixa(env)
     sessao = C.sessao_para_receber(env, usuario_id)
     if not sessao:
         raise OsErro("Você não tem caixa aberto para fechar.")
@@ -269,4 +273,4 @@ def fechar_turno(env, usuario_id, contagens: dict) -> list[dict]:
     faltam = [l["nome"] for l in t["linhas"] if l["forma_id"] not in contagens]
     if faltam:
         raise OsErro("Informe o valor contado em: " + ", ".join(faltam) + ".")
-    return _caixa().fechar_sessao(env, t["sessao"].id, contagens, usuario_id)
+    return _caixa(env).fechar_sessao(env, t["sessao"].id, contagens, usuario_id)

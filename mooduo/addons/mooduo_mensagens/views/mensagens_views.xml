@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mensagens: botão inteligente na ficha da O.S. (docs/ui/PADRAO_FORMS.md, item 2) que leva à conversa
+     (/servicos/{id}/conversa). Só entra com o módulo instalado. -->
+<mooduo>
+  <view id="mooduo_mensagens.ordem_form_conversa" model="svc.ordem" type="form" priority="90"
+        inherit="mooduo_service.ordem_form" name="OS: conversa">
+    <data>
+      <xpath expr="//div[@class='oe_title']" position="before">
+        <div class="oe_button_box" name="button_box" invisible="not id">
+          <field name="mensagens_qtd" widget="statinfo" string="Conversa" icon="history" href="/servicos/{id}/conversa"/>
+        </div>
+      </xpath>
+    </data>
+  </view>
+</mooduo>

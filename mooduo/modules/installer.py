@@ -28,6 +28,12 @@ CREATE TABLE IF NOT EXISTS mooduo_module_state (
   installed_at timestamptz,
   updated_at   timestamptz NOT NULL DEFAULT now()
 );
+-- Perfil da instalação (no máximo 1 linha), gravado antes da primeira instalação pelo ``criar-empresa --perfil``.
+CREATE TABLE IF NOT EXISTS mooduo_install_profile (
+  unica       boolean PRIMARY KEY DEFAULT true CHECK (unica),
+  nome        text NOT NULL,
+  aplicado_em timestamptz NOT NULL DEFAULT now()
+);
 CREATE TABLE IF NOT EXISTS mooduo_migration (
   module     text NOT NULL,
   filename   text NOT NULL,
@@ -81,13 +87,55 @@ def instalados(conn: psycopg.Connection) -> set[str]:
     return {r[0] for r in conn.execute("SELECT name FROM mooduo_module_state WHERE state = 'installed'")}
 
 
+class PerfilError(RuntimeError):
+    """Operação que o perfil gravado na instalação não permite."""
+
+
+def perfil_gravado(conn: psycopg.Connection) -> str | None:
+    """Nome do perfil da instalação (``mooduo_install_profile``) ou None (banco sem perfil: comportamento de sempre)."""
+    if conn.execute("SELECT to_regclass('mooduo_install_profile')").fetchone()[0] is None:
+        return None
+    row = conn.execute("SELECT nome FROM mooduo_install_profile").fetchone()
+    return row[0] if row else None
+
+
+def _perfil(nome: str) -> dict:
+    from ..addons.mooduo_core.segmentos import PERFIS
+
+    if nome not in PERFIS:
+        raise PerfilError(f"Perfil de instalação desconhecido: {nome!r}.")
+    return PERFIS[nome]
+
+
+def gravar_perfil(conn: psycopg.Connection, nome: str) -> None:
+    """Grava o perfil **antes** da primeira instalação. Regravar o mesmo não faz nada; trocar por outro é recusado."""
+    _perfil(nome)
+    with conn.transaction():
+        conn.execute(META_DDL)
+        atual = perfil_gravado(conn)
+        if atual == nome:
+            return
+        if atual is not None:
+            raise PerfilError(f"Esta instalação já tem o perfil {atual!r}; não dá para trocar por {nome!r}.")
+        conn.execute("INSERT INTO mooduo_install_profile (nome) VALUES (%s)", (nome,))
+    from ..addons.mooduo_core.segmentos import limpar_cache
+
+    limpar_cache()
+
+
 def a_instalar(conn: psycopg.Connection, addons_path: Path, name: str) -> list[str]:
     """O que o clique em Instalar traz junto: o módulo e as dependências que ainda não estão instaladas, na ordem."""
     manifests = load_manifests(addons_path)
     if name not in manifests or not manifests[name].installable:
         raise ValueError("Este módulo ainda não pode ser instalado.")
     ja = instalados(conn)
-    return [n for n in resolve_order(manifests, [name]) if n not in ja]
+    novos = [n for n in resolve_order(manifests, [name]) if n not in ja]
+    nome_perfil = perfil_gravado(conn)
+    if nome_perfil:
+        fora = [manifests[n].display_name or n for n in novos if n in _perfil(nome_perfil)["proibidos"]]
+        if fora:
+            raise ValueError("Não dá para instalar: " + ", ".join(fora) + " fica fora do perfil da instalação.")
+    return novos
 
 
 def instalar_modulo(conn: psycopg.Connection, addons_path: Path, name: str) -> list[str]:
@@ -164,19 +212,42 @@ def install_all(conn: psycopg.Connection, addons_path: Path) -> list[str]:
 
     Cada módulo roda suas migrações numa transação própria; se uma falhar, nada
     daquele módulo é gravado (rollback) e o processo para.
+
+    Com perfil gravado (``mooduo_install_profile``), o alvo é só o fecho dos módulos do perfil mais os já instalados,
+    ``auto_install`` só vale dentro desse fecho e ``MOODUO_INSTALL_ALL=1`` é recusado. Sem perfil, nada muda.
     """
     manifests = load_manifests(addons_path)
     with conn.transaction():
         conn.execute(META_DDL)
     ja = {r[0] for r in conn.execute("SELECT name FROM mooduo_module_state WHERE state = 'installed'")}
-    ja |= _desmembrados_em_uso(conn, manifests, ja)
     tudo = os.environ.get("MOODUO_INSTALL_ALL") == "1"       # testes e bancos de demonstração: instala também os sob demanda
-    targets = [n for n, m in manifests.items()
-               if m.installable and not m.auto_install and (not m.on_demand or tudo or n in ja)]
+    nome_perfil = perfil_gravado(conn)
+    if nome_perfil:
+        perfil = _perfil(nome_perfil)
+        if tudo:
+            raise PerfilError(f"MOODUO_INSTALL_ALL=1 não vale nesta instalação (perfil {nome_perfil!r}): "
+                              "ela instala só os módulos do perfil.")
+        from ..addons.mooduo_core.segmentos import fecho_do_perfil
+
+        fecho = set(fecho_do_perfil(nome_perfil, manifests))
+        proibidos = sorted((fecho | ja) & set(perfil["proibidos"]))
+        if proibidos:
+            raise PerfilError(f"Perfil {nome_perfil!r}: módulo(s) proibido(s) no alvo da instalação: "
+                              + ", ".join(proibidos))
+        ja |= {n for n in _desmembrados_em_uso(conn, manifests, ja) if n in fecho}
+        targets = sorted(n for n in fecho | ja if n in manifests)
+        order = resolve_order(manifests, targets)
+        for extra in auto_install_candidates(manifests, set(order)):
+            if extra in fecho:
+                order = resolve_order(manifests, order + [extra])
+    else:
+        ja |= _desmembrados_em_uso(conn, manifests, ja)
+        targets = [n for n, m in manifests.items()
+                   if m.installable and not m.auto_install and (not m.on_demand or tudo or n in ja)]
+        order = resolve_order(manifests, targets)
+        for extra in auto_install_candidates(manifests, set(order)):
+            order = resolve_order(manifests, order + [extra])
     installed: set[str] = set()
-    order = resolve_order(manifests, targets)
-    for extra in auto_install_candidates(manifests, set(order)):
-        order = resolve_order(manifests, order + [extra])
     for name in order:
         m = manifests[name]
         if not m.installable:

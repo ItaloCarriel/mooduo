@@ -29,7 +29,7 @@ Quando aparecer `Uvicorn running on http://0.0.0.0:8080` (porta interna do conta
 
 A porta do Mooduo no navegador é a de `MOODUO_PORT` no `.env` (8180 nesta instalação; sem `MOODUO_PORT` o padrão do `docker-compose.yml` é 8080). A porta 8069 **não** é usada de propósito, para não confundir com o Odoo.
 
-**Logins de demonstração** (senha de todos: `mooduo`):
+**Logins de demonstração** (no desenvolvimento local a senha de ana, bruno e carla é `mooduo`; com `MOODUO_AMBIENTE=producao` o seed gera uma senha aleatória para eles, a menos que `MOODUO_DEMO_PASSWORD` esteja definida):
 
 | Usuário | Empresas que acessa |
 |---|---|

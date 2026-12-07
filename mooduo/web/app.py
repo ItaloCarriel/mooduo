@@ -263,10 +263,11 @@ async def lifespan(app: FastAPI):
     from ..addons.mooduo_catalogo.fiscal_dados import garantir as garantir_fiscal
     from ..addons.mooduo_fatura.sincronizacao import garantir as garantir_sincronizacao_financeiro
     from ..addons.mooduo_clientes.cadastro_automatico import garantir as garantir_parceiros_do_sistema
-    from ..seed import garantir_administrador
+    from ..seed import avisar_senhas_publicas, garantir_administrador
 
     with db.init_pool().connection() as conn:
         garantir_administrador(conn)
+        avisar_senhas_publicas(conn)
         garantir(conn)
         garantir_contas_cliente(conn)
         garantir_contas_bancarias(conn)
@@ -1440,8 +1441,11 @@ def active_menu(request: Request, menus: list) -> str | None:
     return None
 
 
+from ..seed import dica_de_login as _dica_de_login  # noqa: E402
+
 templates.env.globals.update(url_with=url_with, active_menu=active_menu, ADMIN_MENUS=ADMIN_MENUS, DEV_MENUS=DEV_MENUS,
-                             itens_busca=itens_busca)   # busca de apps e menus da home (busca_menus.py)
+                             itens_busca=itens_busca,   # busca de apps e menus da home (busca_menus.py)
+                             dica_login_demo=_dica_de_login)
 
 
 def initials(nome: str) -> str:

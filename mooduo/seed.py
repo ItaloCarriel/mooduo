@@ -16,14 +16,16 @@ from decimal import Decimal
 import psycopg
 
 from . import db
-from .config import settings
+from .config import em_producao, settings
 from .orm import Filter
 from .security import hash_password, verify_password
 from .uuid7 import uuid7
 
 log = logging.getLogger("mooduo.seed")
 
-DEMO_PASSWORD = "mooduo"
+# Senha pública que sempre esteve no repositório (README, tela de login). Só vale no desenvolvimento local; em produção
+# ou demonstração publicada o seed nunca a usa (veja ``_senha_demo``). Aqui ela só serve para reconhecer bancos antigos.
+SENHA_PUBLICA_ANTIGA = "mooduo"
 ADMIN_LOGIN = "admin"
 ADMIN_NOME = "Administrador"
 
@@ -40,6 +42,53 @@ def _senha_admin() -> tuple[str, bool]:
 
 
 ADMIN_PASSWORD, ADMIN_PASSWORD_GERADA = _senha_admin()
+
+
+def _senha_demo() -> tuple[str, bool]:
+    """Senha de ana, bruno e carla (usuários de demonstração).
+
+    * ``MOODUO_DEMO_PASSWORD`` definida: é ela (o jeito de uma demo publicada deixar clientes entrarem).
+    * Sem ela e fora de produção (desenvolvimento local): a senha pública de sempre, para o README continuar valendo.
+    * Sem ela e com ``MOODUO_AMBIENTE=producao``: uma senha aleatória, que ninguém conhece e nunca é impressa; esses
+      três usuários só entram depois que o Administrador definir a senha deles.
+
+    Devolve ``(senha, aleatoria)``.
+    """
+    senha = os.environ.get("MOODUO_DEMO_PASSWORD", "").strip()
+    if senha:
+        return senha, False
+    if em_producao():
+        return secrets.token_urlsafe(18), True
+    return SENHA_PUBLICA_ANTIGA, False
+
+
+DEMO_PASSWORD, DEMO_PASSWORD_ALEATORIA = _senha_demo()
+LOGINS_DEMO = ("ana", "bruno", "carla")
+
+
+def dica_de_login() -> str:
+    """O que a tela de login diz sobre os usuários de demonstração: ``publica`` (desenvolvimento, senha do README),
+    ``variavel`` (demonstração com senha definida na instalação) ou vazio (nada a mostrar)."""
+    if not settings.seed_demo:
+        return ""
+    if DEMO_PASSWORD_ALEATORIA:
+        return ""
+    return "publica" if DEMO_PASSWORD == SENHA_PUBLICA_ANTIGA else "variavel"
+
+
+def avisar_senhas_publicas(conn: psycopg.Connection) -> None:
+    """Produção com ana/bruno/carla ainda na senha pública do repositório: avisa no log (sem mexer: pode ser uso real)."""
+    if not em_producao():
+        return
+    try:
+        linhas = conn.execute("SELECT login, password_hash FROM core_user WHERE login = ANY(%s)",
+                              (list(LOGINS_DEMO),)).fetchall()
+    except psycopg.Error:
+        return
+    abertos = [login for login, ph in linhas if ph and verify_password(SENHA_PUBLICA_ANTIGA, ph)]
+    if abertos:
+        log.warning("MOODUO_AMBIENTE=producao e os usuários %s ainda usam a senha pública de demonstração do "
+                    "repositório. Troque a senha deles (ou desative-os) em Configurações › Usuários.", ", ".join(abertos))
 
 
 def _avisar_senha_gerada() -> None:
@@ -94,7 +143,7 @@ def garantir_administrador(conn: psycopg.Connection) -> None:
     uid, nome, ph = row
     novo_nome = ADMIN_NOME if nome in ("admin", "Admin", "Administrador do Grupo") else None
     nova_senha = None
-    if ph and verify_password(DEMO_PASSWORD, ph):
+    if ph and verify_password(SENHA_PUBLICA_ANTIGA, ph):
         if ADMIN_PASSWORD_GERADA:
             log.warning("O admin ainda usa a senha de demonstração. Defina MOODUO_ADMIN_PASSWORD no .env "
                         "para trocá-la no próximo início.")
@@ -153,6 +202,9 @@ def seed(conn: psycopg.Connection) -> bool:
         conn.execute("UPDATE core_user SET is_admin = (login = %s)", (ADMIN_LOGIN,))
     if ADMIN_PASSWORD_GERADA:
         _avisar_senha_gerada()
+    if DEMO_PASSWORD_ALEATORIA:
+        log.warning("MOODUO_AMBIENTE=producao sem MOODUO_DEMO_PASSWORD: ana, bruno e carla foram criados com senha "
+                    "aleatória (ninguém a conhece). Defina MOODUO_DEMO_PASSWORD para usá-los na demonstração.")
 
     def env_for(k):
         return db.env_transaction(conn, user_id=None, company_id=ids[k], company_ids=list(ids.values()))

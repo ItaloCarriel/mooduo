@@ -299,6 +299,10 @@ app.add_middleware(ModulosDaEmpresaMiddleware)
 # Erros: fica dentro da sessão (sabe quem é o usuário); o SessionMiddleware é o de fora.
 app.add_middleware(ErrorMiddleware, service="app")
 app.add_middleware(SessionMiddleware, secret_key=settings.secret_key, same_site="lax", max_age=60 * 60 * 12)
+# Cookie Secure quando o acesso é por HTTPS (MOODUO_COOKIE_SECURE=auto|sempre|nunca). Ver web/cookie_seguro.py.
+from .cookie_seguro import CookieSeguroMiddleware  # noqa: E402
+
+app.add_middleware(CookieSeguroMiddleware)
 class _EstaticosComCache(StaticFiles):
     """Fontes e ícones quase nunca mudam: o navegador guarda por um ano (a letra não pisca ao trocar de página)."""
 

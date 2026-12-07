@@ -116,7 +116,12 @@
   // sem impressora configurada ou sem o programa, sai pelo navegador (padrão do Windows, --kiosk-printing).
   var tipoCupom = '{{ 'nfce' if v.nfce and v.nfce.estado in ('autorizada', 'cancelada', 'contingencia') else 'comprovante' }}';
   function imprimirCupom(manual) {
-    MooduoImpressao.imprimir(tipoCupom, '{{ v.venda_id }}', { manual: manual, navegador: function () { window.print(); } });
+    // N1 (Fiscal): sem impressora térmica, a NFC-e sai pela página de impressão do servidor
+    // (/pdv/impressao/nfce/<id>/pagina), que traz o texto do DANFE com o emitente e, em contingência, as duas vias
+    // (consumidor e estabelecimento) separadas por quebra de página. O comprovante sem nota continua nesta tela.
+    var opcoes = { manual: manual };
+    if (tipoCupom !== 'nfce') { opcoes.navegador = function () { window.print(); }; }
+    MooduoImpressao.imprimir(tipoCupom, '{{ v.venda_id }}', opcoes);
   }
   document.querySelectorAll('[data-imprimir-cupom]').forEach(function (b) { b.addEventListener('click', function () { imprimirCupom(true); }); });
   if (new URLSearchParams(location.search).get('imprimir') === '1') { window.addEventListener('load', function () { imprimirCupom(false); }); }

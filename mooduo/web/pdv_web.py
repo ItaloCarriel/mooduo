@@ -858,8 +858,9 @@ async def sincronizar(request: Request):
 def _nfce_da_venda_offline(ctx, r: dict, venda: dict) -> dict:
     """NFC-e da venda que o caixa fez sem conexão e que só chegou agora (venda recuperada, sem NFC-e gerada no
     momento da venda). Orientação do Fiscal Mooduo: nunca dhEmi retroativo (rejeição 704). Sai NFC-e normal com a
-    data e hora atuais (se a SEFAZ não responder agora, contingência tpEmis 9 também com a hora atual) e a data
-    original da venda vai no ``infCpl``. A venda já está gravada: falha aqui não desfaz a venda, mas aparece no
+    data e hora atuais e a data original da venda vai no ``infCpl``. Se a SEFAZ não responder, a venda fica
+    **pendente de documento fiscal** (``pendencia_fiscal``): o servidor NUNCA gera tpEmis 9 para venda recuperada
+    (Fiscal, revisão do PR #205, B1). A NFC-e normal sai quando a SEFAZ voltar. A venda já está gravada: falha aqui não desfaz a venda, mas aparece no
     envio, no cupom (pendência fiscal) e no log."""
     import logging
 

@@ -548,14 +548,23 @@ def pagina_html(env, tipo: str, registro_id) -> str:
     marca = "@@QRCODE@@"
     limpo = re.sub(r"\x1d\(k.*?\x1d\(k\x03\x001Q0", marca, texto, flags=re.S)
     limpo = re.sub(r"\x1ba[\x00-\x02]", "", limpo)
+    quebra = "@@QUEBRA@@"
+    limpo = limpo.replace(CORTE_PARCIAL, quebra)       # N1: o corte entre as vias vira quebra de página
     limpo = re.sub(r"[\x00-\x09\x0b-\x1f]", "", limpo)
-    if imagem:
-        corpo = ("</pre><div class=\"qr\">" + imagem + "</div><pre>").join(html.escape(p) for p in limpo.split(marca))
-    else:
-        corpo = html.escape(limpo.replace(marca, ""))
+    partes = re.split("(" + marca + "|" + quebra + ")", limpo)
+    pedacos = []
+    for p in partes:
+        if p == marca:
+            pedacos.append("</pre><div class=\"qr\">" + imagem + "</div><pre>" if imagem else "")
+        elif p == quebra:
+            pedacos.append('</pre><div class="quebra"></div><pre>')
+        else:
+            pedacos.append(html.escape(p))
+    corpo = "".join(pedacos)
     largura_mm = {"80mm": "72mm", "58mm": "48mm", "a4": "190mm"}.get(dados["papel"], "72mm")
-    return ("<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Impressão</title><style>"
+    return ("<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>" + ("DANFE NFC-e" if tipo == "nfce" else "Impressão") + "</title><style>"
             f"@page{{margin:2mm}}body{{margin:0;width:{largura_mm}}}"
             "pre{font:12px/1.25 'Courier New',monospace;margin:0;white-space:pre-wrap}"
-            ".qr{text-align:center;margin:4px 0}</style></head><body><pre>" + corpo + "</pre>"
+            ".qr{text-align:center;margin:4px 0}"
+            ".quebra{break-after:page;page-break-after:always;height:0}</style></head><body><pre>" + corpo + "</pre>"
             "<script>window.addEventListener('load',function(){window.print();});</script></body></html>")

@@ -8,7 +8,7 @@ from mooduo.orm import Model, fields
 DOCUMENTOS = [("nfe", "NF-e"), ("nfce", "NFC-e"), ("cte", "CT-e"), ("mdfe", "MDF-e"), ("nfse_nacional", "NFS-e Nacional")]
 SITUACOES = [("rascunho", "Rascunho"), ("assinada", "Assinada"), ("autorizada", "Autorizada"), ("denegada", "Denegada"),
              ("rejeitada", "Rejeitada"), ("cancelada", "Cancelada"), ("inutilizada", "Inutilizada"),
-             ("contingencia", "Contingência")]
+             ("contingencia", "Contingência"), ("retorno_desconhecido", "Retorno desconhecido")]
 
 
 class Emitido(Model):
@@ -113,6 +113,12 @@ class FilaNfce(Model):
     cancelar_pedido_em = fields.Datetime("Cancelamento pedido em")
     cancelar_pedido_por = fields.Many2one("core.user", "Cancelamento pedido por")
     cancelamento_estado = fields.Selection(ESTADOS_CANCELAMENTO, "Cancelamento")
+    normal_emitido_id = fields.Many2one("fiscal.emitido", "Tentativa normal sem retorno")
+    normal_conferencia = fields.Selection(
+        [("pendente", "Conferir as duas chaves"), ("so_contingencia", "Só a contingência autorizada"),
+         ("so_normal", "Só a normal autorizada"), ("nenhuma", "Nenhuma autorizada"),
+         ("conciliacao", "As duas autorizadas: conciliação do gerente")], "Conferência da normal")
+    normal_conferida_em = fields.Datetime("Normal conferida em")
     criado_em = fields.Datetime("Criado em")
     atualizado_em = fields.Datetime("Atualizado em")
 

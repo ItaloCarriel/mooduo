@@ -27,7 +27,9 @@
   var db = null;
   var rascunho = { itens: [], pagamentos: [] };
   var enviando = false;
-  // Quando o caixa ficou sem conexão nesta queda: vira o dhCont da NFC-e de contingência (o mesmo para a mesma queda).
+  // Quando o caixa ficou sem conexão nesta queda. Vai no envio (offline_desde) só como registro da queda: o servidor
+  // NÃO usa esse campo como dhCont, porque a venda sincronizada depois é venda recuperada e sai NFC-e normal
+  // (tpEmis 1) com a hora da emissão. O dhCont só existiria numa contingência feita no próprio caixa (.exe futuro).
   var offlineDesde = null;
 
   /* ------------------------------------------------------------ IndexedDB */
@@ -210,7 +212,7 @@
         })).then(function () {
           enviando = false;
           return pendentes().then(function (resto) {
-            if (!resto.length) offlineDesde = null;      // fila do caixa vazia: a próxima queda começa outro dhCont
+            if (!resto.length) offlineDesde = null;      // fila do caixa vazia: a próxima queda começa outro registro
             return { enviadas: feitas };
           });
         });

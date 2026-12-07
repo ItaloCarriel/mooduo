@@ -589,8 +589,18 @@ def _data_do_xml(xml: str, tag: str) -> dt.datetime | None:
         return None
 
 
+def venda_recuperada(env, venda_id) -> bool:
+    """A venda veio do caixa sem conexão e chegou depois pela sincronização (tem ``uuid_local``/``vendida_em``)."""
+    venda = env["pos.venda"].browse([venda_id])
+    if not venda:
+        return False
+    campos = venda._fields
+    return bool(("uuid_local" in campos and venda.uuid_local) or ("vendida_em" in campos and venda.vendida_em))
+
+
 def emitir_venda_pdv(env, venda_id, *, permitir_producao: bool = False, em=None, contingencia: bool = False,
-                     venda_offline_em: dt.datetime | None = None, relogio_divergente: str | None = None):
+                     venda_offline_em: dt.datetime | None = None, relogio_divergente: str | None = None,
+                     sem_contingencia: bool = False):
     """Emite a NFC-e da venda do PDV e liga o documento à venda. O número reservado é reaproveitado na rejeição.
 
     O ``dhEmi`` é sempre o momento da emissão (no fuso da empresa). ``contingencia=True`` emite direto offline
@@ -610,12 +620,16 @@ def emitir_venda_pdv(env, venda_id, *, permitir_producao: bool = False, em=None,
     origem = ("pos.venda", str(venda_id))
     emissao: dt.datetime | None = None
     contingencia_desde: dt.datetime | None = None
-    complemento = texto_venda_offline(env, venda_offline_em, relogio_divergente) if venda_offline_em else ""
+    if not sem_contingencia and venda_recuperada(env, venda_id):
+        sem_contingencia = True                   # B1: venda recuperada nunca vira tpEmis 9 gerada pelo servidor
+        if venda_offline_em is None and "vendida_em" in env["pos.venda"]._fields:
+            venda_offline_em = env["pos.venda"].browse([venda_id]).vendida_em
+    recuperada_relogio = relogio_divergente
     if em:
         emissao = dt.datetime.combine(em, dt.time(12), tzinfo=clock.fuso(env))
     codigo_numerico = None
     anterior = _contingencia_rejeitada(env, origem)
-    if anterior is not None:
+    if anterior is not None and not sem_contingencia:
         emissao = _data_do_xml(anterior.xml_assinado, "dhEmi") or emissao
         contingencia_desde = _data_do_xml(anterior.xml_assinado, "dhCont") or contingencia_desde
         chave = anterior.chave or ""
@@ -627,17 +641,24 @@ def emitir_venda_pdv(env, venda_id, *, permitir_producao: bool = False, em=None,
         serie = (da_venda(e, venda_id) if da_venda is not None else None) or serie_padrao(e, "nfce")
         numero, serie = numero_da_origem(e, origem, "nfce", serie)
         nf = montar_nota_do_pdv(e, venda_id, serie=serie, numero=numero, emissao=emissao)
+        if nf.emissao is None:                    # o mesmo instante vira o dhEmi (servico._fixar_data_e_responsavel)
+            nf.fuso = nf.fuso or clock.fuso(e)
+            nf.emissao = clock.now().astimezone(nf.fuso).replace(microsecond=0)
         if contingencia_desde is not None:
             nf.contingencia_em = contingencia_desde
         if codigo_numerico is not None:
             nf.codigo_numerico = codigo_numerico
-        if complemento and complemento not in (nf.informacao_complementar or ""):
-            nf.informacao_complementar = " ".join(x for x in (nf.informacao_complementar, complemento) if x)[:2000]
+        if venda_offline_em:
+            complemento = texto_venda_offline(e, venda_offline_em, recuperada_relogio, emitida_em=nf.emissao)
+            if complemento not in (nf.informacao_complementar or ""):
+                nf.informacao_complementar = " ".join(
+                    x for x in (nf.informacao_complementar, complemento) if x)[:2000]
         return nf
 
     r = _emitir(env, "nfce", origem, montar,
                 lambda e, nf, origem, permitir_producao: servico.emitir_nfe(
-                    e, nf, permitir_producao=permitir_producao, em=em, origem=origem, contingencia=contingencia),
+                    e, nf, permitir_producao=permitir_producao, em=em, origem=origem, contingencia=contingencia,
+                    permitir_contingencia=not sem_contingencia),
                 permitir_producao=permitir_producao)
     doc = env["fiscal.emitido"].search(Filter.and_(Filter.eq("documento", "nfce"), Filter.eq("chave", r.chave)), limit=1)
     if doc:
@@ -645,14 +666,18 @@ def emitir_venda_pdv(env, venda_id, *, permitir_producao: bool = False, em=None,
     return r
 
 
-def texto_venda_offline(env, vendida_em: dt.datetime, relogio_divergente: str | None = None) -> str:
-    """O que vai no ``infCpl`` da NFC-e da venda recuperada: a data original da venda feita sem conexão."""
-    quando = vendida_em.astimezone(clock.fuso(env))
-    texto = (f"Venda realizada em {quando:%d/%m/%Y %H:%M} (horario local) no caixa sem conexao; "
-             "NFC-e emitida na sincronizacao.")
+def texto_venda_offline(env, vendida_em: dt.datetime, relogio_divergente: str | None = None,
+                        emitida_em: dt.datetime | None = None) -> str:
+    """O ``infCpl`` da NFC-e da venda recuperada (modelo da orientação do Fiscal, N7): a data original da venda feita
+    sem conexão e a hora em que a NFC-e foi emitida (dhEmi)."""
+    fuso = clock.fuso(env)
+    quando = vendida_em.astimezone(fuso)
+    emissao = (emitida_em or clock.now()).astimezone(fuso)
+    texto = (f"Venda realizada em {quando:%d/%m/%Y %H:%M} (horario local); "
+             f"NFC-e emitida em {emissao:%d/%m/%Y %H:%M} por falha de conexao do caixa")
     if relogio_divergente:
-        texto += " Hora informada pelo caixa, com relogio divergente do servidor."
-    return texto
+        texto += " (hora da venda informada pelo caixa, com relogio divergente do servidor)"
+    return texto + "."
 
 
 def aplicar_ajustes(nf: B.NotaFiscal, ajustes: dict | None) -> B.NotaFiscal:

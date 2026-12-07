@@ -22,6 +22,10 @@ from __future__ import annotations
 import datetime as dt
 import logging
 
+from lxml import etree
+
+from .emissor.nfe import transmitter as nfe_transmitter
+
 from mooduo import clock
 from mooduo.orm import Filter
 
@@ -111,11 +115,34 @@ def _dh_emi_do_xml(doc) -> dt.datetime | None:
         return None
 
 
+def dh_recbto_do_protocolo(doc) -> dt.datetime | None:
+    """O ``dhRecbto`` do protocolo de autorização (``protNFe``) no XML autorizado: a hora em que a SEFAZ autorizou."""
+    import re
+
+    xml = (doc.xml_autorizado or "") if doc else ""
+    if isinstance(xml, bytes):
+        xml = xml.decode("utf-8", "replace")
+    prot = re.search(r"<(?:\w+:)?protNFe\b.*?</(?:\w+:)?protNFe>", xml, re.S)
+    achado = re.search(r"<(?:\w+:)?dhRecbto>([^<]+)<", prot.group(0) if prot else "")
+    if not achado:
+        return None
+    try:
+        return dt.datetime.fromisoformat(achado.group(1).strip())
+    except ValueError:
+        return None
+
+
 def _inicio_janela_cancelamento(env, item, agora: dt.datetime) -> dt.datetime:
     """30 min contados da autorização (AS 19/16 cl. 15); no AM, da emissão (Decreto 34.459/2014 art. 7º II)."""
     if (env.company.uf or "").upper() == "AM":
         return item.dh_emi
-    return item.autorizada_em or agora
+    # N3 (Fiscal): fora do AM, 30 min da autorização de uso (AS 19/16 cl. 15) = dhRecbto do protocolo, não a hora em
+    # que o servidor processou a fila (a autorização pode ter vindo de uma tentativa cuja resposta se perdeu).
+    doc = env["fiscal.emitido"].browse([item.emitido_id])
+    recebida = dh_recbto_do_protocolo(doc)
+    if recebida is not None and item.dh_emi is not None and recebida < item.dh_emi:
+        recebida = None                           # protocolo incoerente: usa a hora registrada pela fila
+    return recebida or item.autorizada_em or agora
 
 
 def _cancelar_depois_da_autorizacao(env, item, *, permitir_producao: bool, agora: dt.datetime) -> None:
@@ -164,7 +191,9 @@ def processar(env, *, permitir_producao: bool | None = None, em=None, agora: dt.
     pendentes = Filter.and_(Filter.in_("estado", list(PENDENTES)),
                             Filter.or_(Filter.is_null("proxima_tentativa_em"), Filter.le("proxima_tentativa_em", agora)))
     if not env["fiscal.fila_nfce"].search_count(pendentes) and not env["fiscal.fila_nfce"].search_count(Filter.and_(
-            Filter.eq("estado", "autorizada"), Filter.eq("cancelamento_estado", "pendente"))):
+            Filter.eq("estado", "autorizada"), Filter.eq("cancelamento_estado", "pendente"))) and not (
+            _tem_coluna_normal(env) and env["fiscal.fila_nfce"].search_count(
+                Filter.eq("normal_conferencia", "pendente"))):
         return []
     got = env.conn.execute("SELECT pg_try_advisory_xact_lock(hashtext(%s))",
                            ("fiscal.fila_nfce:" + str(env.company_id),)).fetchone()[0]
@@ -230,6 +259,7 @@ def processar(env, *, permitir_producao: bool | None = None, em=None, agora: dt.
             _cancelar_depois_da_autorizacao(env, env["fiscal.fila_nfce"].browse([item.id]),
                                             permitir_producao=permitir_producao, agora=agora)
     _cancelamentos_pendentes(env, permitir_producao=permitir_producao, agora=agora)
+    conferir_normais_desconhecidas(env, soap, repo, uf=uf, em=em, agora=agora)
     return feitos
 
 
@@ -276,3 +306,94 @@ def alerta(env, agora: dt.datetime | None = None) -> dict | None:
                  "antes do prazo de 24 h.")
     return {"nivel": nivel, "quantidade": len(itens), "vencidas": len(vencidas), "em_alerta": len(em_alerta),
             "paradas": len(paradas), "texto": texto, "prazo_em": mais_antiga + PRAZO}
+
+
+def _tem_coluna_normal(env) -> bool:
+    return "normal_conferencia" in env["fiscal.fila_nfce"]._fields
+
+
+def _situacao_na_sefaz(xml, soap, repo, *, uf, ambiente, em) -> str:
+    """``autorizada`` | ``denegada`` | ``cancelada`` | ``nao_consta`` para a chave do XML (consulta, sem enviar)."""
+    from types import SimpleNamespace
+
+    if isinstance(xml, str):
+        xml = xml.encode()
+    nfe = etree.fromstring(xml)
+    chave = nfe.xpath("string(//*[local-name()='infNFe']/@Id)")[3:]
+    nf = SimpleNamespace(ambiente=ambiente, modelo=65, emitente=SimpleNamespace(endereco=SimpleNamespace(uf=uf)))
+    c = nfe_transmitter.consultar_chave(soap, nf, chave)
+    repo.registrar_tentativa(chave, "consulta", cstat=int(nfe_transmitter._q(c.corpo, "cStat") or 0),
+                             motivo=nfe_transmitter._q(c.corpo, "xMotivo"), http=c.tentativas)
+    cstat = int(nfe_transmitter._q(c.corpo, "cStat") or 0)
+    if cstat in nfe_transmitter.CANCELADA_NA_SEFAZ:
+        return "cancelada"
+    pc = c.corpo.xpath(".//*[local-name()='protNFe']")
+    if not pc:
+        return "nao_consta"
+    pcst, _m, _p = nfe_transmitter._interpretar_protocolo(pc[0], chave)
+    if pcst in nfe_transmitter.AUTORIZADA:
+        return "autorizada"
+    if pcst in nfe_transmitter.DENEGADA:
+        return "denegada"
+    return "nao_consta"
+
+
+def conferir_normais_desconhecidas(env, soap, repo, *, uf, em=None, agora: dt.datetime | None = None) -> None:
+    """B2 (Fiscal, revisão do PR #205): contingência gerada sem saber se a tentativa normal foi autorizada.
+
+    Quando a rede volta, consulta as duas chaves (a normal e a de contingência). Se as duas estiverem autorizadas,
+    ``normal_conferencia = conciliacao``: a conciliação do gerente (substituição 110112 em até 168 h). Se só a normal
+    estiver autorizada, a contingência não é mais transmitida (ocorrência). Sem rede, continua pendente."""
+    if not _tem_coluna_normal(env):
+        return
+    agora = agora or clock.now()
+    itens = env["fiscal.fila_nfce"].search(Filter.eq("normal_conferencia", "pendente"), order="serie, numero", limit=30)
+    for item in itens:
+        normal = env["fiscal.emitido"].browse([item.normal_emitido_id]) if item.normal_emitido_id else None
+        cont = env["fiscal.emitido"].browse([item.emitido_id])
+        if not normal or not normal.xml_assinado or not cont:
+            item.write({"normal_conferencia": "nenhuma", "normal_conferida_em": agora, "atualizado_em": agora})
+            continue
+        try:
+            s_normal = _situacao_na_sefaz(normal.xml_assinado, soap, repo, uf=uf, ambiente=int(normal.ambiente or 2),
+                                         em=em)
+            if cont.situacao in ("autorizada", "denegada"):
+                s_cont = cont.situacao
+            elif cont.situacao == "contingencia" or item.estado in PENDENTES:
+                s_cont = _situacao_na_sefaz(cont.xml_assinado, soap, repo, uf=uf, ambiente=int(cont.ambiente or 2),
+                                            em=em)
+            else:
+                s_cont = "nao_consta"
+        except ErroTransporte:
+            return                                   # ainda sem rede: tenta na próxima passagem
+        normal_ok = s_normal in ("autorizada", "denegada")
+        cont_ok = s_cont in ("autorizada", "denegada")
+        vals = {"normal_conferida_em": agora, "atualizado_em": agora}
+        if normal_ok and cont_ok:
+            vals["normal_conferencia"] = "conciliacao"
+            vals["ultimo_erro"] = ("A NFC-e normal e a de contingência desta venda estão autorizadas na SEFAZ: "
+                                   "conciliação do gerente (substituição 110112 em até 168 h).")[:255]
+            log.error("NFC-e %s e a normal %s autorizadas: conciliação do gerente (110112)", item.chave, normal.chave)
+        elif normal_ok:
+            vals["normal_conferencia"] = "so_normal"
+            if item.estado in PENDENTES:
+                vals.update({"estado": "ocorrencia",
+                             "ultimo_erro": "A tentativa normal desta venda já está autorizada na SEFAZ: a "
+                                            "contingência não é transmitida. Conferir com o Fiscal."})
+        elif cont_ok:
+            vals["normal_conferencia"] = "so_contingencia"
+        else:
+            # nenhuma autorizada ainda: se a contingência já foi transmitida e rejeitada, ou ainda está na fila,
+            # continua conferindo enquanto houver algo pendente; sem nada pendente, encerra.
+            if item.estado in PENDENTES:
+                continue
+            vals["normal_conferencia"] = "nenhuma"
+        if normal.situacao == "retorno_desconhecido":
+            if normal_ok:
+                normal.write({"situacao": "autorizada" if s_normal == "autorizada" else "denegada"})
+            elif s_normal == "cancelada":
+                normal.write({"situacao": "cancelada"})
+            elif vals.get("normal_conferencia") in ("so_contingencia", "nenhuma"):
+                normal.write({"situacao": "rejeitada",
+                              "motivo": "Envio normal interrompido; a consulta confirmou que a SEFAZ não a autorizou."})
+        item.write(vals)

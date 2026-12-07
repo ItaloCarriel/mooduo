@@ -187,28 +187,83 @@ def _emitir_contingencia(env, nf, ctx, repo, *, permitir_producao: bool, em, ext
     return r
 
 
-def _descartar_envio_interrompido(env, origem) -> None:
-    """O XML normal já assinado não foi aceito: a venda segue na NFC-e de contingência, com o mesmo número."""
+def _normais_interrompidas(env, origem):
+    """As tentativas normais (tpEmis 1) desta origem que ficaram só "assinadas" (enviadas sem retorno) ou já marcadas
+    "retorno desconhecido"."""
     if not origem:
-        return
-    docs = env["fiscal.emitido"].search(Filter.and_(
+        return []
+    return list(env["fiscal.emitido"].search(Filter.and_(
         Filter.eq("origem_modelo", origem[0]), Filter.eq("origem_id", str(origem[1])),
-        Filter.eq("situacao", "assinada")), limit=5)
-    for doc in docs:
-        if (doc.tp_emis or 1) == 1:
-            doc.write({"situacao": "rejeitada",
-                       "motivo": "Sem conexão com a SEFAZ. A NFC-e seguiu em contingência."})
+        Filter.in_("situacao", ["assinada", "retorno_desconhecido"]),
+        Filter.or_(Filter.is_null("tp_emis"), Filter.eq("tp_emis", 1))), limit=5))
+
+
+def _consultar_antes_da_contingencia(env, origem, soap, repo, *, uf, ambiente, em):
+    """Fiscal (revisão do PR #205, B2): antes de gerar a contingência depois de um envio normal interrompido (rede ou
+    108/109), consulta a chave da tentativa normal. Timeout ou queda depois do envio não quer dizer que a SEFAZ não
+    autorizou.
+
+    Devolve ``(resultado_adotado, normais_desconhecidas)``:
+    * ``resultado_adotado``: a normal já está autorizada (ou denegada) na SEFAZ; foi adotada e NÃO se gera contingência;
+    * ``normais_desconhecidas``: a consulta também falhou (sem rede) ou a normal está cancelada na SEFAZ; gera a
+      contingência, mas a normal fica "retorno desconhecido" e é conferida quando a rede voltar
+      (``fila.conferir_normais_desconhecidas``).
+    Consulta que responde "não consta" (217): a normal não foi autorizada; fica como estava ("assinada")."""
+    adotada = None
+    desconhecidas = []
+    for doc in _normais_interrompidas(env, origem):
+        if not doc.xml_assinado:
+            continue
+        try:
+            r = nfe_transmitter.adotar_da_consulta(doc.xml_assinado, soap, repo, uf=uf, ambiente=int(doc.ambiente or ambiente),
+                                                   em=em)
+        except ErroTransporte:
+            if doc.situacao != "retorno_desconhecido":
+                doc.write({"situacao": "retorno_desconhecido",
+                           "motivo": "Envio normal interrompido e sem rede para consultar a chave: retorno desconhecido. "
+                                     "Será conferida quando a conexão voltar."})
+            desconhecidas.append(doc)
+            continue
+        except ErroRejeicao as exc:                 # cancelada na SEFAZ: alguém mexeu na nota por fora
+            doc.write({"situacao": "retorno_desconhecido",
+                       "motivo": f"Normal cancelada na SEFAZ (cStat {getattr(exc, 'cstat', '')}): conferir."[:255]})
+            desconhecidas.append(doc)
+            continue
+        if r is not None:
+            adotada = r
+    return adotada, desconhecidas
+
+
+def _ligar_normal_desconhecida(env, resultado_contingencia, normais) -> None:
+    """A contingência gerada sem saber o retorno da normal: a fila guarda a normal para conferir as duas chaves."""
+    from . import fila
+
+    if not normais or getattr(resultado_contingencia, "situacao", "") != "contingencia":
+        return
+    item = fila._do_documento(env, resultado_contingencia.chave)
+    if item:
+        item.write({"normal_emitido_id": normais[0].id, "normal_conferencia": "pendente",
+                    "atualizado_em": clock.now()})
 
 
 SEFAZ_PARALISADA = {108, 109}
 
 
+class SefazIndisponivel(ErroTransporte):
+    """A SEFAZ não respondeu e esta emissão não pode sair em contingência (venda recuperada, B1). A venda fica
+    pendente de documento fiscal e a NFC-e normal (tpEmis 1) sai quando a SEFAZ voltar."""
+
+
 def emitir_nfe(env, nf: nfe_builder.NotaFiscal, *, permitir_producao: bool = False, em=None, origem=None,
-               contingencia: bool = False):
+               contingencia: bool = False, permitir_contingencia: bool = True):
     """NF-e/NFC-e: trava de habilitação + certificado, ambiente da configuração, gravação no banco.
 
     NFC-e com a SEFAZ fora do ar sai em contingência (tpEmis 9) na hora. ``contingencia=True`` é a venda
     que já nasceu offline: o XML é de contingência e, se a SEFAZ responder, é autorizado em seguida.
+
+    ``permitir_contingencia=False`` é a venda **recuperada** (offline, sincronizada depois, sem NFC-e nem DANFE na
+    hora da venda): o servidor NUNCA gera tpEmis 9 para ela (Fiscal, revisão do PR #205, B1). Sem SEFAZ (rede,
+    108/109 ou janela de 180 s) levanta :class:`SefazIndisponivel` e a venda fica pendente de documento fiscal.
     """
     documento = "nfce" if nf.modelo == 65 else "nfe"
     ctx = contexto_emissao(env, documento)
@@ -223,29 +278,49 @@ def emitir_nfe(env, nf: nfe_builder.NotaFiscal, *, permitir_producao: bool = Fal
         extra = {"csc": csc, "id_token": token, "url_qr": url_qr, "url_chave": url_chave}
     repo = RepositorioBanco(env, documento, origem=origem)
     soap = ClienteSoap(ctx.sessao)
-    if nf.modelo == 65 and (contingencia or _na_janela(env.company_id)):
+    if nf.modelo == 65 and not permitir_contingencia:
+        contingencia = False                      # venda recuperada: nunca tpEmis 9 gerada pelo servidor
+        # a janela de 180 s não vale aqui: a normal é tentada e, sem resposta, a venda fica pendente
+    elif nf.modelo == 65 and (contingencia or _na_janela(env.company_id)):
         r = _emitir_contingencia(env, nf, ctx, repo, permitir_producao=permitir_producao, em=em, extra=extra)
         if contingencia:
             return _autorizar_esta(env, r, permitir_producao=permitir_producao, em=em)
         return r
     try:
         r = nfe_transmitter.emitir(nf, ctx.assinador, soap, repo, permitir_producao=permitir_producao, em=em, **extra)
-    except ErroTransporte:
+    except ErroTransporte as exc:
         if nf.modelo != 65:
             raise
         _abrir_janela(env.company_id)
-        _descartar_envio_interrompido(env, origem)
-        return _emitir_contingencia(env, nf, ctx, repo, permitir_producao=permitir_producao, em=em, extra=extra)
+        return _apos_envio_normal_interrompido(env, nf, ctx, repo, soap, origem, permitir_producao=permitir_producao,
+                                               em=em, extra=extra, permitir_contingencia=permitir_contingencia,
+                                               causa=f"Sem conexão com a SEFAZ: {exc}")
     except ErroRejeicao as exc:
         # SEFAZ paralisada (108/109): a nota não foi processada. Plano do PDV rev 2.10: tenta a contingência offline
         # antes de deixar a venda "pendente de documento fiscal" (a pendência só vale quando nem a contingência dá).
         if nf.modelo != 65 or int(getattr(exc, "cstat", 0) or 0) not in SEFAZ_PARALISADA:
             raise
         _abrir_janela(env.company_id)
-        _descartar_envio_interrompido(env, origem)
-        return _emitir_contingencia(env, nf, ctx, repo, permitir_producao=permitir_producao, em=em, extra=extra)
+        return _apos_envio_normal_interrompido(env, nf, ctx, repo, soap, origem, permitir_producao=permitir_producao,
+                                               em=em, extra=extra, permitir_contingencia=permitir_contingencia,
+                                               causa=f"SEFAZ paralisada ({exc.cstat})")
     _fechar_janela(env.company_id)
     autorizar_contingencias(env, permitir_producao=permitir_producao, em=em)
+    return r
+
+
+def _apos_envio_normal_interrompido(env, nf, ctx, repo, soap, origem, *, permitir_producao, em, extra,
+                                    permitir_contingencia: bool, causa: str):
+    """O envio normal da NFC-e não teve retorno. Consulta a chave da normal antes de qualquer contingência (B2)."""
+    adotada, desconhecidas = _consultar_antes_da_contingencia(env, origem, soap, repo, uf=nf.emitente.endereco.uf,
+                                                             ambiente=nf.ambiente, em=em)
+    if adotada is not None:
+        _fechar_janela(env.company_id)
+        return adotada
+    if not permitir_contingencia:
+        raise SefazIndisponivel(causa)
+    r = _emitir_contingencia(env, nf, ctx, repo, permitir_producao=permitir_producao, em=em, extra=extra)
+    _ligar_normal_desconhecida(env, r, desconhecidas)
     return r
 
 

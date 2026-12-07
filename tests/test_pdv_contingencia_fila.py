@@ -51,13 +51,16 @@ class Sefaz:
         self.perder_resposta = False          # autoriza e "perde" a resposta (timeout depois de processar)
         self.cstat_lote: dict[str, int] = {}  # chave -> cStat do protocolo (539, 108...)
         self.paralisada: int | None = None    # 108/109 para toda nota normal (tpEmis 1)
+        self.consulta_fora = False            # só a consulta sem rede
+        self.envio_normal_cai: str | None = None   # "depois": a SEFAZ autoriza a normal e a resposta se perde;
+        #                                           "antes": a normal não chega à SEFAZ
 
     def handler(self, req):
         arvore = etree.fromstring(req.content)
         if arvore.xpath("//*[local-name()='consSitNFe']"):
             chave = arvore.xpath("string(//*[local-name()='chNFe'])")
             self.chamadas.append(("consulta", chave))
-            if self.fora:
+            if self.fora or self.consulta_fora:
                 raise httpx.ConnectError("sem rede")
             if chave in self.autorizadas:
                 return resposta_soap(
@@ -68,6 +71,8 @@ class Sefaz:
             return resposta_soap(nao_consta(chave))
         chave = arvore.xpath("string(//*[local-name()='infNFe']/@Id)")[3:]
         self.chamadas.append(("autorizacao", chave))
+        if self.envio_normal_cai == "antes" and chave[34] == "1":
+            raise httpx.ConnectError("não chegou à SEFAZ")
         if self.fora:
             raise httpx.ConnectError("sem rede")
         cstat = self.cstat_lote.get(chave) or (self.paralisada if chave[34] == "1" else None)
@@ -79,6 +84,8 @@ class Sefaz:
         if cstat:
             return resposta_soap(lote(chave, cstat, "Rejeicao: Duplicidade de NF-e com diferenca na Chave de Acesso"))
         self.autorizadas.add(chave)
+        if self.envio_normal_cai == "depois" and chave[34] == "1":
+            raise httpx.ReadTimeout("resposta perdida")
         if self.perder_resposta:
             raise httpx.ReadTimeout("resposta perdida")
         return resposta_soap(lote(chave))
@@ -221,14 +228,14 @@ def _sincronizada(env, monkeypatch, sim, *, sefaz_fora: bool, fechar_sessao: boo
     r = S.sincronizar_venda(env, dados)
     res = _nfce_da_venda_offline(_ctx_do_teste(monkeypatch, env), r, dados)
     venda = env["pos.venda"].browse([uuid.UUID(r["venda_id"])])
-    doc = env["fiscal.emitido"].browse([venda.documento_fiscal_id])
+    doc = env["fiscal.emitido"].browse([venda.documento_fiscal_id]) if venda.documento_fiscal_id else None
     return vendida, r, res, venda, doc
 
 
 def _info_cpl_tem_a_data_da_venda(env, xml, vendida):
     inf = _tag(xml, "infCpl")
     assert f"Venda realizada em {vendida.astimezone(MANAUS):%d/%m/%Y %H:%M}" in inf
-    assert "sem conexao" in inf
+    assert "por falha de conexao do caixa" in inf
 
 
 def test_venda_recuperada_sai_nfce_normal_com_hora_atual_e_data_original_no_infcpl(make_env, monkeypatch, sefaz_sim):
@@ -245,18 +252,43 @@ def test_venda_recuperada_sai_nfce_normal_com_hora_atual_e_data_original_no_infc
         assert not _item(env, doc.chave)                                      # autorizada: não entra na fila
 
 
-def test_venda_recuperada_com_sefaz_fora_vai_em_contingencia_mas_com_a_hora_atual(make_env, monkeypatch, sefaz_sim):
+def test_venda_recuperada_com_sefaz_fora_fica_pendente_e_nunca_sai_tpemis_9(make_env, monkeypatch, sefaz_sim):
+    """B1 (Fiscal, revisão do PR #205): o servidor nunca gera tpEmis 9 para a venda recuperada. Sem SEFAZ, a venda
+    fica pendente de documento fiscal; quando a SEFAZ volta, sai NFC-e normal (tpEmis 1) com a hora da emissão."""
     with make_env("A") as env:
-        vendida, _r, res, _venda, doc = _sincronizada(env, monkeypatch, sefaz_sim, sefaz_fora=True)
-        assert res["ok"] is True and "contingência" in res["mensagem"]
-        assert doc.situacao == "contingencia" and doc.tp_emis == 9
-        dh_emi = dt.datetime.fromisoformat(_tag(doc.xml_assinado, "dhEmi"))
-        dh_cont = dt.datetime.fromisoformat(_tag(doc.xml_assinado, "dhCont"))
-        assert dh_emi == AGORA_EMISSAO and dh_emi != vendida                 # tpEmis 9 gerada AGORA, não na venda
-        assert dh_cont == dh_emi                                             # o browser offline não vira dhCont
-        _info_cpl_tem_a_data_da_venda(env, doc.xml_assinado, vendida)
-        item = _item(env, doc.chave)
-        assert item.estado == "contingencia" and item.dh_emi == dh_emi
+        vendida, _r, res, venda, doc = _sincronizada(env, monkeypatch, sefaz_sim, sefaz_fora=True)
+        assert res["ok"] is False and "Pendente de documento fiscal" in res["mensagem"]
+        assert not doc or doc.situacao != "contingencia"
+        assert not env["fiscal.emitido"].search(Filter.eq("tp_emis", 9))
+        assert not env["fiscal.fila_nfce"].search(Filter.eq("estado", "contingencia"))
+        venda = env["pos.venda"].browse([venda.id])
+        assert venda.estado == "paga" and "Pendente de documento fiscal" in (venda.pendencia_fiscal or "")
+        # a SEFAZ volta e a nota é emitida (botão do cupom): NFC-e normal com a hora da emissão
+        sefaz_sim.fora = False
+        FS._fechar_janela(env.company_id)
+        from mooduo.web import pdv_nfce_web
+
+        ok, msg = pdv_nfce_web.emitir_da_venda(_ctx_do_teste(monkeypatch, env), venda.id, automatico=False)
+        assert ok is True and msg == "NFC-e autorizada."
+        venda = env["pos.venda"].browse([venda.id])
+        doc = env["fiscal.emitido"].browse([venda.documento_fiscal_id])
+        assert doc.situacao == "autorizada" and doc.tp_emis == 1 and doc.chave[34] == "1"
+        xml = doc.xml_autorizado
+        assert dt.datetime.fromisoformat(_tag(xml, "dhEmi")) == AGORA_EMISSAO
+        inf = _tag(xml, "infCpl")
+        assert f"Venda realizada em {vendida.astimezone(MANAUS):%d/%m/%Y %H:%M}" in inf
+        assert "NFC-e emitida em 19/11/2026 12:00 por falha de conexao do caixa" in inf
+        assert not (venda.pendencia_fiscal or "")
+
+
+def test_venda_recuperada_nao_usa_a_janela_de_contingencia_de_180_s(make_env, monkeypatch, sefaz_sim):
+    with make_env("A") as env:
+        FS._abrir_janela(env.company_id)                  # outra nota falhou há pouco
+        try:
+            _v, _r, res, _venda, doc = _sincronizada(env, monkeypatch, sefaz_sim, sefaz_fora=False)
+        finally:
+            FS._fechar_janela(env.company_id)
+        assert res["ok"] is True and doc.tp_emis == 1 and doc.situacao == "autorizada"
 
 
 def test_contingencia_gerada_no_momento_da_venda_mantem_a_data_da_venda_ate_a_autorizacao(make_env, sefaz_sim):
@@ -413,10 +445,11 @@ def test_sefaz_paralisada_108_mantem_em_contingencia_com_espera(make_env, sefaz_
         assert FS.autorizar_contingencias(env, em=EM) == []
         item = _item(env, doc.chave)
         assert item.estado == "contingencia" and item.ultimo_cstat == 108 and item.proxima_tentativa_em
-        antes = len(sefaz_sim.chamadas)
+        antes = len(sefaz_sim.enviadas())
         FS._OFFLINE_ATE.clear()
-        assert FS.autorizar_contingencias(env, em=EM) == []                  # ainda na espera: nem tenta
-        assert len(sefaz_sim.chamadas) == antes
+        assert item.proxima_tentativa_em > clock.now()
+        assert FS.autorizar_contingencias(env, em=EM) == []                  # ainda na espera: não reenvia a nota
+        assert len(sefaz_sim.enviadas()) == antes
 
 
 def test_sefaz_paralisada_na_venda_tenta_a_contingencia_antes_da_pendencia(make_env, sefaz_sim):
@@ -594,3 +627,135 @@ def test_aprovacao_da_venda_recuperada_e_do_gerente(make_env, monkeypatch):
         monkeypatch.setattr(S, "e_gerente_da_loja", lambda env: False)
         with pytest.raises(ValueError, match="gerente"):
             S.conciliar_venda_recuperada(env, uuid.uuid4(), "Conferido com o gerente da loja.")
+
+
+# ------------------------------------------------------------------ B2: normal interrompida antes da contingência
+def _docs_da_venda(env, venda):
+    return list(env["fiscal.emitido"].search(Filter.and_(Filter.eq("origem_modelo", "pos.venda"),
+                                                         Filter.eq("origem_id", str(venda.id))), order="criado_em"))
+
+
+def _venda_online_interrompida(env, prod, caixa, sim, *, queda: str, consulta_responde: bool):
+    """Venda online cuja NFC-e normal (tpEmis 1) foi enviada e ficou sem retorno."""
+    env["core.produto"].browse([prod.id]).write({"preco_base": D("50")})
+    venda = _venda_paga(env, prod, caixa)
+    sim.envio_normal_cai = queda
+    sim.consulta_fora = not consulta_responde
+    r = FT.emitir_venda_pdv(env, venda.id)
+    sim.envio_normal_cai = None
+    return venda, r
+
+
+def _normal(env, venda):
+    return [d for d in _docs_da_venda(env, venda) if (d.tp_emis or 1) == 1]
+
+
+def test_b2_normal_autorizada_com_resposta_perdida_e_adotada_pela_consulta_sem_contingencia(make_env, sefaz_sim):
+    with make_env("A") as env:
+        _habilitar(env)
+        _ped, prod = preparar(env)
+        caixa, _s, _p = _loja(env)
+        venda, r = _venda_online_interrompida(env, prod, caixa, sefaz_sim, queda="depois", consulta_responde=True)
+        assert r.situacao == "autorizada" and r.chave[34] == "1" and r.adotado_da_consulta
+        assert [d.situacao for d in _docs_da_venda(env, venda)] == ["autorizada"]
+        assert not env["fiscal.emitido"].search(Filter.eq("tp_emis", 9))
+        assert ("consulta", r.chave) in sefaz_sim.chamadas
+
+
+def test_b2_consulta_diz_nao_consta_gera_contingencia_sem_marcar_a_normal_desconhecida(make_env, sefaz_sim):
+    with make_env("A") as env:
+        _habilitar(env)
+        _ped, prod = preparar(env)
+        caixa, _s, _p = _loja(env)
+        venda, r = _venda_online_interrompida(env, prod, caixa, sefaz_sim, queda="antes", consulta_responde=True)
+        assert r.situacao == "contingencia" and r.chave[34] == "9"
+        normal = _normal(env, venda)
+        assert len(normal) == 1 and normal[0].situacao == "assinada"
+        assert not _item(env, r.chave).normal_conferencia
+
+
+def test_b2_sem_rede_para_consultar_gera_contingencia_e_marca_a_normal_retorno_desconhecido(make_env, sefaz_sim):
+    with make_env("A") as env:
+        _habilitar(env)
+        _ped, prod = preparar(env)
+        caixa, _s, _p = _loja(env)
+        venda, r = _venda_online_interrompida(env, prod, caixa, sefaz_sim, queda="antes", consulta_responde=False)
+        assert r.situacao == "contingencia"
+        normal = _normal(env, venda)
+        assert len(normal) == 1 and normal[0].situacao == "retorno_desconhecido"
+        item = _item(env, r.chave)
+        assert item.normal_emitido_id == normal[0].id and item.normal_conferencia == "pendente"
+
+
+def _voltar_a_rede(env, sim):
+    sim.fora = False
+    sim.consulta_fora = False
+    FS._fechar_janela(env.company_id)
+    env.conn.execute("UPDATE fiscal_fila_nfce SET proxima_tentativa_em = NULL")
+
+
+def test_b2_quando_a_rede_volta_as_duas_autorizadas_vao_para_a_conciliacao(make_env, sefaz_sim):
+    with make_env("A") as env:
+        _habilitar(env)
+        _ped, prod = preparar(env)
+        caixa, _s, _p = _loja(env)
+        venda, r = _venda_online_interrompida(env, prod, caixa, sefaz_sim, queda="depois", consulta_responde=False)
+        assert r.situacao == "contingencia" and _item(env, r.chave).normal_conferencia == "pendente"
+        _voltar_a_rede(env, sefaz_sim)
+        FS.autorizar_contingencias(env, em=EM)             # transmite a contingência e confere a normal
+        item = _item(env, r.chave)
+        assert item.estado == "autorizada" and item.normal_conferencia == "conciliacao"
+        assert "110112" in item.ultimo_erro
+        assert _normal(env, venda)[0].situacao == "autorizada"
+
+
+def test_b2_so_a_normal_autorizada_tira_a_contingencia_da_fila(make_env, sefaz_sim):
+    with make_env("A") as env:
+        _habilitar(env)
+        _ped, prod = preparar(env)
+        caixa, _s, _p = _loja(env)
+        venda, r = _venda_online_interrompida(env, prod, caixa, sefaz_sim, queda="depois", consulta_responde=False)
+        _voltar_a_rede(env, sefaz_sim)
+        sefaz_sim.cstat_lote[r.chave] = 108                 # a contingência ainda não consegue ser transmitida
+        FS.autorizar_contingencias(env, em=EM)
+        item = _item(env, r.chave)
+        assert item.normal_conferencia == "so_normal" and item.estado == "ocorrencia"
+        assert _normal(env, venda)[0].situacao == "autorizada"
+
+
+def test_b2_nenhuma_das_duas_na_sefaz_a_normal_deixa_de_ser_desconhecida(make_env, sefaz_sim):
+    with make_env("A") as env:
+        _habilitar(env)
+        _ped, prod = preparar(env)
+        caixa, _s, _p = _loja(env)
+        venda, r = _venda_online_interrompida(env, prod, caixa, sefaz_sim, queda="antes", consulta_responde=False)
+        _voltar_a_rede(env, sefaz_sim)
+        FS.autorizar_contingencias(env, em=EM)
+        item = _item(env, r.chave)
+        assert item.estado == "autorizada" and item.normal_conferencia == "so_contingencia"
+        assert _normal(env, venda)[0].situacao == "rejeitada"
+
+
+# ------------------------------------------------------------------ N1: página do navegador com as duas vias
+def test_n1_pagina_do_navegador_tem_titulo_danfe_emitente_e_quebra_entre_as_vias(make_env, sefaz_sim):
+    from mooduo.addons.mooduo_pos_base import impressao as IMP
+
+    with make_env("A") as env:
+        _habilitar(env)
+        _ped, prod = preparar(env)
+        caixa, _s, _p = _loja(env)
+        (doc,) = _em_contingencia(env, prod, caixa, sefaz_sim)
+        venda = env["pos.venda"].search(Filter.eq("documento_fiscal_id", doc.id), limit=1)
+        html = IMP.pagina_html(env, "nfce", venda.id)
+        assert "<title>DANFE NFC-e</title>" in html
+        assert "CNPJ" in html and "DANFE NFC-e - Documento Auxiliar" in html
+        assert html.count('class="quebra"') == 1 and "page-break-after" in html
+        assert "Via Consumidor" in html and "Via Estabelecimento" in html
+        assert IMP.CORTE_PARCIAL not in html
+
+
+def test_n1_cupom_do_navegador_usa_a_pagina_de_impressao_do_servidor():
+    from pathlib import Path
+
+    html = Path("mooduo/web/templates/pdv_cupom.html").read_text(encoding="utf-8")
+    assert "if (tipoCupom !== 'nfce') { opcoes.navegador" in html

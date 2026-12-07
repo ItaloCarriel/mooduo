@@ -130,6 +130,9 @@ def _emitir_da_venda(ctx: dict, venda_id, *, automatico: bool, contingencia: boo
             if getattr(r, "situacao", "") == "contingencia":
                 return True, "NFC-e em contingência. Será autorizada quando a SEFAZ voltar."
             return True, "NFC-e autorizada."
+        except fiscal.SefazIndisponivel as exc:
+            return False, ("Pendente de documento fiscal: a SEFAZ não respondeu e a venda recuperada não sai em "
+                           f"contingência. A NFC-e normal sai quando a SEFAZ voltar ({exc})."[:500])
         except (ErroFiscal, ErroCertificado, NotImplementedError, ValueError) as exc:
             codigo = getattr(exc, "cstat", None) or getattr(exc, "codigo", None)
             return False, f"NFC-e não emitida{f' (rejeição {codigo})' if codigo and str(codigo).isdigit() else ''}: " \

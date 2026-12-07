@@ -120,7 +120,7 @@ def test_aplicativo_da_barbearia_esta_registrado_com_icone_e_menus():
     assert {a["key"]: a["ready"] for a in A.apps_for({"mooduo_service"})}["barbearia"] is False
     assert ("Agenda", "/servicos/agenda?app=barbearia") in A._menus_no_app(app)
     ui = (pathlib.Path(A.__file__).parent / "templates" / "_ui.html").read_text(encoding="utf-8")
-    assert "'barbearia': (" in ui
+    assert "'barbearia': 'barbearia'" in ui
 
 
 @pytest.fixture(scope="module")

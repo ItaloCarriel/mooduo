@@ -97,20 +97,22 @@ def lateral(itens: Sequence[dict], nome: str, cargo: str, iniciais: str, config:
         )
         for it in itens
     )
+    cfgl = (
+        M('<a href="{cfg}" title="Configurações"{cfga}{dnav}>{ci}<span>Configurações</span></a>', cfg=config, cfga=Markup(' aria-current="page"') if config_ativo else "", dnav=Markup(" data-nav"), ci=ic("config"))
+        if config
+        else ""
+    )
     return M(
         '<aside class="cd-lat" id="cd-lateral" aria-label="Navegação">'
         '<div class="cd-marca">{marca}<b>Mooduo</b><span class="cd-tag claro">Cloud · Equipe</span></div>'
         '<p class="cd-aviso-int">Uso interno da equipe Mooduo.</p>'
         '<nav class="cd-nav"><h6>Trabalho</h6>{nav}<hr>'
-        '<a href="{cfg}" title="Configurações"{cfga}{dnav}>{ci}<span>Configurações</span></a><a href="#" title="Sair">{si}<span>Sair</span></a></nav>'
+        '{cfgl}<a href="#" title="Sair">{si}<span>Sair</span></a></nav>'
         '<div class="cd-lat-rodape"><div class="cd-usuario"><span class="cd-avatar">{ini}</span><span><b>{nome}</b><small>{cargo} · Equipe Mooduo</small></span></div></div>'
         "</aside>",
         marca=MARCA,
         nav=nav,
-        ci=ic("config"),
-        cfg=config or "",
-        cfga=Markup(' aria-current="page"') if config_ativo else "",
-        dnav=Markup(" data-nav") if config else "",
+        cfgl=cfgl,
         si=ic("sair"),
         ini=iniciais,
         nome=nome,

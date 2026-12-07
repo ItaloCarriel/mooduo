@@ -331,6 +331,8 @@ def test_d8_configuracoes_so_gerente_e_link_escondido_na_lateral():
     for t in (MARINA, RAFAEL, PAULO, CARLA):
         assert get(c, "/configuracoes", t).status_code == 403
         assert 'href="/configuracoes"' not in get(c, "/clientes", t).text
+        assert "Configurações" not in get(c, "/clientes", t).text  # o item some da lateral, não só o link
+        assert "Configurações" not in get(c, "/", t).text
     r = get(c, "/configuracoes", ANA)
     assert r.status_code == 200 and 'href="/configuracoes"' in r.text
     # D9: planos, SLA e metas no estado vazio, sem valores inventados

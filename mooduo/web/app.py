@@ -1441,11 +1441,12 @@ def active_menu(request: Request, menus: list) -> str | None:
     return None
 
 
+from ..addons.mooduo_settings.models import travada_pela_instalacao as _chave_travada  # noqa: E402
 from ..seed import dica_de_login as _dica_de_login  # noqa: E402
 
 templates.env.globals.update(url_with=url_with, active_menu=active_menu, ADMIN_MENUS=ADMIN_MENUS, DEV_MENUS=DEV_MENUS,
                              itens_busca=itens_busca,   # busca de apps e menus da home (busca_menus.py)
-                             dica_login_demo=_dica_de_login)
+                             dica_login_demo=_dica_de_login, chave_travada=_chave_travada)
 
 
 def initials(nome: str) -> str:

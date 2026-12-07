@@ -80,6 +80,19 @@ def test_estornar_devolucao_nao_reabre_a_baixa_em_dinheiro_feita_depois(make_env
         assert not env["fin.movimento"].browse([pag.id]).estornado
         _soma_baixas_igual_pago(env, fat)
 
+def test_estornar_devolucao_de_fatura_nao_paga_reabre_a_original_e_estorna_as_baixas(make_env):
+    with make_env("A") as env:
+        fat = _venda_em_duas(env)
+        dev = DV.devolver(env, fat.id, {_linha(env, fat): "3"}, "Produto com defeito")       # abate 30 da 1ª
+        [b] = _baixas_vivas(env, _parcelas(env, fat)[0].id)
+        DV.estornar_devolucao(env, dev.id)
+        p1, p2 = _parcelas(env, fat)
+        assert (p1.situacao, p1.pago, p1.saldo) == ("aberta", D("0"), D("50.00"))
+        assert (p2.situacao, p2.pago) == ("aberta", D("0"))
+        assert env["fin.parcela_baixa"].browse([b.id]).estornada
+        assert not _baixas_vivas(env, p1.id)
+        _soma_baixas_igual_pago(env, fat)
+
 
 def test_estornar_a_original_nao_trata_a_devolucao_como_pagamento(make_env):
     with make_env("A") as env:

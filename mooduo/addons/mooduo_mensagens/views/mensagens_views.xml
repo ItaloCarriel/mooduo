@@ -7,7 +7,7 @@
     <data>
       <xpath expr="//div[@class='oe_title']" position="before">
         <div class="oe_button_box" name="button_box" invisible="not id">
-          <field name="mensagens_qtd" widget="statinfo" string="Conversa" icon="history" href="/servicos/{id}/conversa"/>
+          <field name="mensagens_qtd" widget="statinfo" string="Conversa e atividades" icon="history" href="/servicos/{id}/conversa"/>
         </div>
       </xpath>
     </data>

@@ -1,4 +1,5 @@
-"""Tela da conversa da O.S. (HTTP): nota com anexo, download protegido, histórico de alterações, botão na ficha, acesso pelo registro pai (outra empresa: nada) e módulo desinstalado: 404."""
+"""Telas da conversa e das atividades da O.S. (HTTP): nota com anexo, download protegido, atividade agendada e concluída,
+botão na ficha, acesso pelo registro pai (outra empresa: nada) e módulo desinstalado: 404."""
 
 from __future__ import annotations
 
@@ -33,13 +34,13 @@ def _uid(web):
     return web.empresa.user_id
 
 
-def test_nota_anexo_e_botao(web_qa):
+def test_nota_anexo_atividade_e_botao(web_qa):
     cid = web_qa.empresa.id
     rid = _os(cid)
     r = web_qa.get(f"/servicos/{rid}")
     assert r.status_code == 200 and f"/servicos/{rid}/conversa" in r.text           # botão na ficha da OS
     r = web_qa.get(f"/servicos/{rid}/conversa")
-    assert r.status_code == 200 and "Conversa" in r.text and "Registrar nota interna" in r.text
+    assert r.status_code == 200 and "Conversa e atividades" in r.text and "Registrar nota interna" in r.text
     r = web_qa.post(f"/servicos/{rid}/conversa/nota", data={"corpo": "Cliente pediu orçamento por escrito"},
                     files=[("arquivo", ("porta.png", png(b"web"), "image/png"))], follow_redirects=False)
     assert r.status_code == 303
@@ -54,8 +55,27 @@ def test_nota_anexo_e_botao(web_qa):
                 files=[("arquivo", ("foto.png", b"<html><script>alert(1)</script>", "image/png"))])
     assert "alert(1)" not in web_qa.get(f"/servicos/{rid}/conversa").text
 
-    r = web_qa.get(f"/servicos/{rid}/conversa?filtro=alteracoes")                         # histórico de alterações
-    assert r.status_code == 200 and "Cliente pediu orçamento" not in r.text
+    r = web_qa.post(f"/servicos/{rid}/conversa/atividade", data={
+        "tipo_id": _tipo(cid, "ligar"), "resumo": "Ligar para aprovar", "responsavel_id": str(_uid(web_qa))},
+        follow_redirects=False)
+    assert r.status_code == 303
+    pagina = web_qa.get(f"/servicos/{rid}/conversa").text
+    assert "Ligar para aprovar" in pagina
+    atv = re.search(r"/servicos/atividades/([0-9a-f-]{36})/concluir", pagina).group(1)
+    assert "Ligar para aprovar" in web_qa.get("/servicos/atividades").text                       # minhas atividades
+    web_qa.post(f"/servicos/atividades/{atv}/concluir", data={"retorno": "Aprovado por telefone",
+                                                               "volta": f"/servicos/{rid}/conversa"})
+    pagina = web_qa.get(f"/servicos/{rid}/conversa?filtro=atividades").text
+    assert "Atividade concluída" in pagina and "Aprovado por telefone" in pagina
+    r = web_qa.post(f"/servicos/atividades/{atv}/concluir", data={"volta": "https://fora.example/x"},
+                    follow_redirects=False)
+    assert r.headers["location"] == "/servicos/atividades"                                       # sem redirecionar para fora
+
+
+def _tipo(cid, codigo):
+    with env_commit(cid) as env:
+        return str(env.conn.execute("SELECT id FROM msg_atividade_tipo WHERE codigo = %s AND company_id IS NULL",
+                                    (codigo,)).fetchone()[0])
 
 
 def _apagar_os_confirmada(rid) -> None:
@@ -109,6 +129,19 @@ def _outra_empresa(web_qa, companies, rid_a):
         assert env.conn.execute("SELECT count(*) FROM msg_mensagem WHERE corpo = 'invasão'").fetchone()[0] == 0
 
 
+def test_tipos_de_atividade_so_admin(web_qa):
+    assert web_qa.get("/servicos/atividades/tipos").status_code == 403
+    adm = _admin()
+    adm.execute("UPDATE core_user SET is_admin = true WHERE id = %s", (web_qa.empresa.user_id,))
+    try:
+        web_qa.post("/servicos/atividades/tipos", data={"nome": "Conferir peça", "prazo_qtd": "2",
+                                                        "prazo_unidade": "dias_uteis", "encadeamento": "sugerir"})
+        assert "Conferir peça" in web_qa.get("/servicos/atividades/tipos").text
+    finally:
+        adm.execute("UPDATE core_user SET is_admin = false WHERE id = %s", (web_qa.empresa.user_id,))
+        adm.close()
+
+
 def test_modulo_desinstalado_responde_404(web_qa):
     """O módulo é base (D1) e não sai pela tela; mas num banco que ainda não o tem (antes de atualizar), nada aparece."""
     rid = _os(web_qa.empresa.id)
@@ -116,6 +149,7 @@ def test_modulo_desinstalado_responde_404(web_qa):
     adm.execute("UPDATE mooduo_module_state SET state = 'uninstalled' WHERE name = 'mooduo_mensagens'")
     try:
         assert web_qa.get(f"/servicos/{rid}/conversa").status_code == 404
+        assert web_qa.get("/servicos/atividades").status_code == 404
         assert f"/servicos/{rid}/conversa" not in web_qa.get(f"/servicos/{rid}").text
     finally:
         adm.execute("UPDATE mooduo_module_state SET state = 'installed' WHERE name = 'mooduo_mensagens'")

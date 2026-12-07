@@ -429,10 +429,34 @@ def test_d2_d3_caixa_de_acesso_na_ficha():
     assert "liberado até" not in sem
     assert 'action="/acesso/2"' in sem and "cd-acesso aviso" in sem  # D3: botão clicável, aviso âmbar
     vend = get(c, "/clientes/1", MARINA).text  # vendedor: sem botão em base de cliente
-    assert 'action="/acesso/1"' not in vend and "Vendedor: o botão não aparece" in vend
+    assert 'action="/acesso/1"' not in vend and "Seu papel abre só as demos" in vend
 
 
 def test_d5_conversa_do_chamado_so_registro():
     h = get(cliente_telas(), "/suporte/1042", CARLA).text
     assert "só registro" in h and "Nota interna" in h
     assert "Responder ao cliente" not in h and ">Enviar<" not in h
+
+
+def test_acabamento_revisao_pr196():
+    c = cliente_telas()
+    # A3: Clientes sem alternador de vista (só lista)
+    assert 'aria-label="Vista kanban"' not in get(c, "/clientes", ANA).text
+    # A1 mantido: implantador vê plano e mensalidade
+    h = get(c, "/clientes", RAFAEL).text
+    assert "Mensalidade" in h and "R$ 149,00" in h
+    # A6: estados vazios das fichas com ícone
+    for caminho, tok in (("/clientes/1", ANA), ("/suporte/1042", CARLA), ("/demos/demo-varejo", MARINA)):
+        h = get(c, caminho, tok).text
+        assert 'class="cd-vz neutro mini"><span class="ico">' in h, caminho
+    # A7: ficha da implantação sem "Plano —"
+    assert ">Plano<" not in get(c, "/implantacao/i3", RAFAEL).text
+    # A8: Reiniciar desligado
+    for caminho in ("/demos", "/demos/demo-varejo"):
+        h = get(c, caminho, MARINA).text
+        assert 'aria-disabled="true" title="Ainda não ligado"' in h
+    # S2: sem alças de arrastar nas etapas
+    assert "⋮⋮" not in get(c, "/configuracoes", ANA).text
+    # A5: painel sem mensalidade no contrato e plano coerente com a ficha
+    p = get(c, "/", ANA).text
+    assert "R$ 790,00" not in p and "plano Varejo" not in p

@@ -44,13 +44,20 @@ def test_css_rede_de_seguranca_e_cantos():
     assert re.search(r"\.o-navbar\s*\{\s*overflow-x:\s*clip;", css)
     assert re.search(r"\.o-systray\s*\{[^}]*flex:\s*none", css)
     assert re.search(r"@media \(min-width: 901px\)\s*\{\s*\.o-menu-sections > \[data-no-mais\]", css)
-    assert re.search(r"@media \(min-width: 701px\) and \(max-width: 900px\)\s*\{\s*\.o-menu-burger\s*\{\s*margin-left:\s*0", css)
     for regra in re.findall(r"\.o-menu-mais[^{]*\{[^}]*\}", css):
         for r in re.findall(r"border-radius:\s*(\d+)px", regra):
             assert int(r) <= 4, regra
     assert "--mooduo-shadow-pop" in css
     assert re.search(r"\.o-navbar \.o-avatar\s*\{\s*border-radius:\s*4px", css)              # avatar: canto de 4 px
     assert re.search(r"\.o-module \.o-k-foot\s*\{[^}]*flex-wrap:\s*wrap", css)              # Desinstalar não vaza
+
+
+def test_botao_menu_entre_701_e_900_encosta_no_nome_com_canto_de_4px():
+    css = CSS.read_text(encoding="utf-8")
+    m = re.search(r"@media \(min-width: 701px\) and \(max-width: 900px\)\s*\{\s*\.o-menu-burger\s*\{([^}]*)\}", css)
+    assert m, "regra do botão Menu entre 701 e 900 px"
+    assert re.search(r"(^|;)\s*margin-left:\s*8px\s*(;|$)", m.group(1).strip())
+    assert re.search(r"(^|;)\s*border-radius:\s*4px\s*(;|$)", m.group(1).strip())
 
 
 def test_tela_renderizada_carrega_o_menu_do_topo():

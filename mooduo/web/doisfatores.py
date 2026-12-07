@@ -222,6 +222,11 @@ def _web():
     return load_context, render, toast
 
 
+ERRO_CODIGO_LOGIN = "Código incorreto ou já usado. Confira o aplicativo ou use um código de recuperação."
+ERRO_CODIGO_ATIVAR = "Código incorreto. Digite o código de 6 dígitos que o aplicativo mostra agora."
+ERRO_SENHA_CODIGO = "Senha ou código incorretos. Confira e tente de novo."
+
+
 def _recusa_por_limite(request: Request, render, toast, template: str, espera: int, **kw):
     toast(request, "error", _lim.mensagem(espera))
     resp = render(request, template, None, **kw)
@@ -255,20 +260,23 @@ def login_2fa(request: Request, codigo: str = Form("")):
     if not ok:
         _lim.registrar_falha(ip, chave)
         log.warning("2FA: código incorreto ou já usado: usuário=%s ip=%s", p["login"][:60], ip)
-        toast(request, "error", "Código incorreto ou já usado. Confira o aplicativo (ou use um código de recuperação).")
-        return RedirectResponse("/login/2fa", status_code=303)
+        # o erro fica junto do campo (mesma tela, 400), não num aviso no topo
+        resp = render(request, "login_2fa.html", None, erro=ERRO_CODIGO_LOGIN)
+        resp.status_code = 400
+        return resp
     _concluir(request, p)
     return RedirectResponse("/", status_code=303)
 
 
-def _pagina_ativar(request: Request, uid, login: str, *, modo: str, ctx=None, status: int = 200):
+def _pagina_ativar(request: Request, uid, login: str, *, modo: str, ctx=None, status: int = 200,
+                   erro: str | None = None):
     _, render, _t = _web()
     with db.init_pool().connection() as conn:
         with conn.transaction():
             segredo = segredo_pendente(conn, uid)
     resp = render(request, "doisfatores_ativar.html", ctx, modo=modo, segredo=formatar_segredo(segredo),
                   qr=qr_svg(totp.uri(segredo, login)),
-                  acao="/login/2fa/ativar" if modo == "login" else "/conta/seguranca/ativar")
+                  acao="/login/2fa/ativar" if modo == "login" else "/conta/seguranca/ativar", erro=erro)
     resp.status_code = status
     return resp
 
@@ -296,8 +304,8 @@ def login_ativar(request: Request, codigo: str = Form("")):
             codigos = confirmar_ativacao(conn, p["uid"], codigo)
     if not codigos:
         _lim.registrar_falha(ip, chave)
-        toast(request, "error", "Código incorreto. Digite o código de 6 dígitos que o aplicativo mostra agora.")
-        return RedirectResponse("/login/2fa/ativar", status_code=303)
+        # mesma tela com o erro no campo; o segredo pendente é o mesmo (o QR já escaneado continua valendo)
+        return _pagina_ativar(request, p["uid"], p["login"], modo="login", status=400, erro=ERRO_CODIGO_ATIVAR)
     _concluir(request, p)
     return render(request, "doisfatores_codigos.html", load_context(request), codigos=codigos)
 
@@ -305,13 +313,20 @@ def login_ativar(request: Request, codigo: str = Form("")):
 # ------------------------------------------------------------------ Minha segurança (logado)
 @router.get("/conta/seguranca")
 def conta_seguranca(request: Request):
-    load_context, render, _t = _web()
-    ctx = load_context(request)
+    load_context, _r, _t = _web()
+    return _pagina_seguranca(request, load_context(request))
+
+
+def _pagina_seguranca(request: Request, ctx, *, status: int = 200, erro: str | None = None,
+                      erro_form: str | None = None):
+    _, render, _t = _web()
     with db.init_pool().connection() as conn:
         ligado = ativo(conn, ctx["user"]["id"])
         restantes = codigos_restantes(conn, ctx["user"]["id"]) if ligado else 0
-    return render(request, "conta_seguranca.html", ctx, ligado=ligado, restantes=restantes,
-                  obrigatorio=obrigatorio_para_admin() and ctx["user"]["is_admin"])
+    resp = render(request, "conta_seguranca.html", ctx, ligado=ligado, restantes=restantes,
+                  obrigatorio=obrigatorio_para_admin() and ctx["user"]["is_admin"], erro=erro, erro_form=erro_form)
+    resp.status_code = status
+    return resp
 
 
 @router.get("/conta/seguranca/ativar")
@@ -340,14 +355,15 @@ def conta_ativar(request: Request, codigo: str = Form("")):
             codigos = confirmar_ativacao(conn, uid, codigo)
     if not codigos:
         _lim.registrar_falha(ip, chave)
-        toast(request, "error", "Código incorreto. Digite o código de 6 dígitos que o aplicativo mostra agora.")
-        return RedirectResponse("/conta/seguranca/ativar", status_code=303)
+        return _pagina_ativar(request, uid, ctx["user"]["login"], modo="conta", ctx=ctx, status=400,
+                              erro=ERRO_CODIGO_ATIVAR)
     _lim.registrar_sucesso(chave)
     return render(request, "doisfatores_codigos.html", ctx, codigos=codigos)
 
 
-def _senha_e_codigo(request: Request, ctx, senha: str, codigo: str, toast) -> bool:
-    """Ações sensíveis (desativar, novos códigos) pedem a senha e um código válido, com o mesmo limite do login."""
+def _senha_e_codigo(request: Request, ctx, senha: str, codigo: str, toast) -> bool | None:
+    """Ações sensíveis (desativar, novos códigos) pedem a senha e um código válido, com o mesmo limite do login.
+    True = conferiu; False = bloqueado pelo limite (aviso no topo); None = senha ou código incorretos."""
     uid = ctx["user"]["id"]
     ip, chave = _lim.ip_do_cliente(request), "2fa:" + str(uid)
     espera = _lim.segundos_bloqueado(ip, chave)
@@ -360,8 +376,7 @@ def _senha_e_codigo(request: Request, ctx, senha: str, codigo: str, toast) -> bo
             ok = bool(h and verify_password(senha, h[0])) and conferir(conn, uid, codigo)
     if not ok:
         _lim.registrar_falha(ip, chave)
-        toast(request, "error", "Senha ou código incorretos. Confira e tente de novo.")
-        return False
+        return None
     _lim.registrar_sucesso(chave)
     return True
 
@@ -373,7 +388,10 @@ def conta_desativar(request: Request, senha: str = Form(""), codigo: str = Form(
     if obrigatorio_para_admin() and ctx["user"]["is_admin"]:
         toast(request, "error", "A instalação exige a verificação em duas etapas para administradores.")
         return RedirectResponse("/conta/seguranca", status_code=303)
-    if _senha_e_codigo(request, ctx, senha, codigo, toast):
+    ok = _senha_e_codigo(request, ctx, senha, codigo, toast)
+    if ok is None:
+        return _pagina_seguranca(request, ctx, status=400, erro=ERRO_SENHA_CODIGO, erro_form="desativar")
+    if ok:
         with db.init_pool().connection() as conn:
             with conn.transaction():
                 desativar(conn, ctx["user"]["id"])
@@ -385,7 +403,10 @@ def conta_desativar(request: Request, senha: str = Form(""), codigo: str = Form(
 def conta_novos_codigos(request: Request, senha: str = Form(""), codigo: str = Form("")):
     load_context, render, toast = _web()
     ctx = load_context(request)
-    if not _senha_e_codigo(request, ctx, senha, codigo, toast):
+    ok = _senha_e_codigo(request, ctx, senha, codigo, toast)
+    if ok is None:
+        return _pagina_seguranca(request, ctx, status=400, erro=ERRO_SENHA_CODIGO, erro_form="codigos")
+    if not ok:
         return RedirectResponse("/conta/seguranca", status_code=303)
     with db.init_pool().connection() as conn:
         with conn.transaction():

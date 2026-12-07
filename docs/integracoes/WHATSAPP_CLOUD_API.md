@@ -58,7 +58,7 @@ As rotas entram pelo roteador de mensagens do Serviços (`mooduo/web/mensagens_w
 * `statuses` (`sent`, `delivered`, `read`, `failed`) → `svc_notificacao.entrega_estado` / `entrega_em` pela `wa_mensagem_id`
   (wamid). Idempotente; evento atrasado não faz o estado voltar.
 * `messages` (cliente respondeu) → atualiza `wa_janela` do número. Não há chat.
-* `phone_number_id` desconhecido ou repetido em mais de uma empresa → gravado sem empresa e registrado no log.
+* `phone_number_id` desconhecido ou repetido em mais de uma empresa → vai para a quarentena `wa_evento_quarentena` e é registrado no log.
 
 ## Tentativas
 
@@ -85,3 +85,42 @@ Erro definitivo (4xx, token inválido, modelo inexistente, número sem WhatsApp)
 6. Em **WhatsApp › Modelos de mensagem**: criar e aprovar os modelos (categoria *utility*) e cadastrá-los em `wa_modelo`.
 
 **Envio real só depois que o Italo autorizar** (`MOODUO_WHATSAPP_ENVIO_REAL=1`).
+
+## Revisão do PR #222: segredos fora da sincronização e quarentena
+
+### B1 — token fora de `settings_value`
+
+`settings.value` publica na sincronização (`_sync_publish = True`), e o payload leva o valor gravado. Por isso o token
+não fica mais em `settings_value`:
+
+* **`wa_credencial`** (uma linha por empresa): `company_id NOT NULL`, `phone_number_id`, `waba_id` (cópias, não são
+  segredos), `token_enc` (token cifrado), `kid`, `criado_em`, `atualizado_em`. RLS `FORCE` só pela empresa.
+* **`wa_credencial_arquivo`**: guarda, cifrada, a chave antiga da Evolution (`servicos.wa_chave`). Nada é apagado.
+* **Cifra**: a mesma do `mooduo_email/cripto.py` (Fernet, chave derivada de `MOODUO_SECRET_KEY`). Nenhuma cifra nova.
+  `kid` = `mooduo-email-smtp:sha256(MOODUO_SECRET_KEY)`. Se a chave do servidor mudar, o token precisa ser digitado de novo.
+* **Fora da sincronização**: a sincronização só publica pelo ORM, para modelos com `_sync_publish`. Essas tabelas não têm
+  modelo publicado (o manifesto declara `sync.publish: []`). Teste: `test_tabelas_novas_ficam_fora_da_sincronizacao`.
+* **Tela** (Configurações › WhatsApp): continua com o campo `servicos.wa_token`. `mooduo_whatsapp/credenciais.py`
+  embrulha `set_values` e `get_values_info` do `mooduo_settings` (sem mexer no `app.py` nem no template): gravar vai,
+  cifrado, para `wa_credencial`; ler devolve só o marcador "definido" ou nada. Em branco mantém; "Limpar" apaga o token
+  da `wa_credencial`.
+* **Valores antigos**: `migrar_segredos_antigos` copia, cifrado, `servicos.wa_token` para `wa_credencial` e
+  `servicos.wa_chave` para `wa_credencial_arquivo`, e só depois esvazia o valor em `settings_value` (`value = NULL`; a
+  linha fica). Roda quando a tela de Configurações lê essas chaves (idempotente). O SQL não cifra com Fernet, por isso
+  a migração 0002 só cria as tabelas.
+* **Sincronização**: `mooduo_sync/models.py` pula só as chaves `servicos.wa_token` e `servicos.wa_chave` ao publicar
+  `settings.value` (`SETTINGS_LOCAIS`). As demais configurações seguem iguais. Eventos antigos já gravados na
+  `sync_outbox` com esses segredos não foram alterados.
+* Linhas globais (`company_id` nulo) dessas chaves não cabem nas tabelas por empresa: ficam em `settings_value`, não
+  sincronizam e a tela não mostra o conteúdo.
+
+### B2 — eventos sem empresa
+
+* `wa_evento_entrada.company_id` agora é `NOT NULL`, e a política de RLS não libera mais linhas sem empresa.
+* **`wa_evento_quarentena`**: eventos de número desconhecido, de número repetido em mais de uma empresa ou com corpo
+  ilegível. RLS `FORCE` com política que só libera quando a transação marca `mooduo.wa_sistema = '1'` (`SET LOCAL`),
+  feito só pelo webhook. O repositório não tem papel de sistema separado (o papel da aplicação é dono das tabelas), então
+  `REVOKE` não resolveria. É uma separação lógica, não um papel de banco diferente.
+* A migração 0002 move (copia e tira) os eventos antigos sem empresa da `wa_evento_entrada` para a quarentena.
+* Log estruturado: `extra={"evento": "wa_webhook_quarentena", "motivo": ..., "phone_number_id": ...}`.
+* A 0001 não está no `main`, mas pode já ter rodado em bancos do branch; por isso a mudança ficou numa 0002 nova.

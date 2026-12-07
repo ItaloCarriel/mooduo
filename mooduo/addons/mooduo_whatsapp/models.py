@@ -48,14 +48,14 @@ class Janela(Model):
 
 
 class EventoEntrada(Model):
-    """Evento recebido pelo webhook da Meta, com o corpo bruto. Sem empresa = número desconhecido (para conferir)."""
+    """Evento recebido pelo webhook da Meta, com o corpo bruto. Sempre com empresa; número desconhecido ou repetido vai para a quarentena (wa_evento_quarentena)."""
 
     _name = "wa.evento_entrada"
     _description = "Evento recebido do WhatsApp"
     _order = "recebido_em desc"
     _company_scoped = True
 
-    company_id = fields.Many2one("core.company", "Empresa")
+    company_id = fields.Many2one("core.company", "Empresa", required=True)
     phone_number_id = fields.Char("ID do número na Meta")
     tipo = fields.Selection(TIPOS_EVENTO, "Tipo", required=True, default="outro")
     chave = fields.Char("Chave de idempotência")
@@ -63,3 +63,8 @@ class EventoEntrada(Model):
     recebido_em = fields.Datetime("Recebido em")
     processado_em = fields.Datetime("Processado em")
     resultado = fields.Char("Resultado")
+
+
+from .credenciais import instalar_ganchos  # noqa: E402
+
+instalar_ganchos()

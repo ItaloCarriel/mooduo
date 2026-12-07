@@ -66,7 +66,9 @@ async def whatsapp_evento(request: Request):
             with db.env_transaction(conn, user_id=None, company_id=None, company_ids=[]):
                 from mooduo.uuid7 import uuid7
 
-                conn.execute("INSERT INTO wa_evento_entrada (id, tipo, bruto) VALUES (%s, 'outro', %s::jsonb)",
+                WH._marcar_sistema(conn)
+                conn.execute("INSERT INTO wa_evento_quarentena (id, tipo, motivo, bruto) "
+                             "VALUES (%s, 'outro', 'corpo ilegível', %s::jsonb)",
                              (uuid7(), json.dumps({"ilegivel": corpo[:2000].decode("utf-8", "replace")}),))
         return JSONResponse({"ok": True})
     from starlette.concurrency import run_in_threadpool

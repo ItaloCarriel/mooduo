@@ -318,9 +318,11 @@ def test_numero_desconhecido_fica_registrado(make_env):
         _configurar(env)
         r = _processar_no_env(env, _payload_status("999999", "wamid.X1", "sent"))
         assert r["sem_empresa"] == 1
-        row = env.conn.execute("SELECT company_id, resultado FROM wa_evento_entrada WHERE phone_number_id = '999999'"
-                               ).fetchone()
-        assert row and row[0] is None and "desconhecido" in row[1]
+        assert env.conn.execute("SELECT count(*) FROM wa_evento_entrada WHERE phone_number_id = '999999'"
+                                ).fetchone()[0] == 0
+        WH._marcar_sistema(env.conn)
+        row = env.conn.execute("SELECT motivo FROM wa_evento_quarentena WHERE phone_number_id = '999999'").fetchone()
+        assert row and "desconhecido" in row[0]
 
 
 def test_status_de_modelo_atualiza_o_cadastro(make_env):

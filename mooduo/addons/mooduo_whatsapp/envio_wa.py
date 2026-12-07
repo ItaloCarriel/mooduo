@@ -41,9 +41,21 @@ def _cfg(env, chave: str, padrao=None):
     return padrao if v in (None, "") else v
 
 
+def _token(env) -> str | None:
+    """Token de acesso: da tabela própria wa_credencial (cifrado); settings só se a migração 0002 ainda não rodou."""
+    from . import credenciais as CR
+
+    if CR.disponivel(env.conn):
+        return CR.token(env)
+    return _cfg(env, "wa_token")
+
+
 def configurado(env) -> bool:
     """A empresa ligou o WhatsApp automático e preencheu ID do número e token?"""
-    return bool(_cfg(env, "envio_whatsapp", False) and _cfg(env, "wa_phone_number_id") and _cfg(env, "wa_token"))
+    from . import credenciais as CR
+
+    tem_token = bool(CR.token(env)) if CR.disponivel(env.conn) else bool(_cfg(env, "wa_token"))
+    return bool(_cfg(env, "envio_whatsapp", False) and _cfg(env, "wa_phone_number_id") and tem_token)
 
 
 # ------------------------------------------------------------------ tipo de aviso e modelo
@@ -112,7 +124,7 @@ def enviar_notificacao(env, n, texto: str, *, abrir=None) -> dict:
         raise CA.WhatsAppErro("Informe o endereço público do sistema em Configurações › Serviços para enviar o link.",
                               conta_tentativa=True)
     kw = {"abrir": abrir} if abrir is not None else {}
-    res = CA.chamar(str(_cfg(env, "wa_phone_number_id") or ""), str(_cfg(env, "wa_token") or ""), corpo,
+    res = CA.chamar(str(_cfg(env, "wa_phone_number_id") or ""), str(_token(env) or ""), corpo,
                     versao=_cfg(env, "wa_api_versao"), **kw)
     env.conn.execute(
         "UPDATE svc_notificacao SET wa_mensagem_id = %s, entrega_estado = NULL, entrega_em = NULL, entrega_erro = NULL"

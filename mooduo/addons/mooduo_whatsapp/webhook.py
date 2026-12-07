@@ -6,8 +6,8 @@
   com ``hmac.compare_digest``. Assinatura ausente ou errada → 403 e nada gravado.
 * Válido: grava o bruto em ``wa_evento_entrada``, processa e responde 200 depois de gravar.
 * A empresa sai do ``metadata.phone_number_id`` do evento, procurado em ``servicos.wa_phone_number_id`` de cada empresa
-  (cada consulta dentro do contexto RLS daquela empresa). Número desconhecido, ou repetido em mais de uma empresa, fica
-  gravado sem empresa e no log: nunca é descartado em silêncio e nunca entra no fio de outra empresa.
+  (cada consulta dentro do contexto RLS daquela empresa). Número desconhecido, ou repetido em mais de uma empresa, vai para a quarentena
+  (`wa_evento_quarentena`, sem acesso pelas empresas) e para o log: nunca é descartado em silêncio e nunca entra no fio de outra empresa.
 
 Só a central atende o webhook (``MOODUO_WA_CENTRAL=1``); fora dela responde 404.
 """
@@ -25,7 +25,10 @@ from mooduo import clock
 from mooduo.uuid7 import uuid7
 
 from .cloud_api import normalizar_numero
+from .credenciais import instalar_ganchos
 from .envio_wa import modulo_instalado
+
+instalar_ganchos()  # tela de Configurações grava/lê o token em wa_credencial
 
 log = logging.getLogger("mooduo.whatsapp.webhook")
 
@@ -93,6 +96,24 @@ def _fim(env, chave, resultado) -> None:
     if chave:
         env.conn.execute("UPDATE wa_evento_entrada SET processado_em = %s, resultado = %s WHERE chave = %s",
                          (clock.now(), (resultado or "")[:300], chave))
+
+
+def _marcar_sistema(conn) -> None:
+    """Libera a quarentena só nesta transação (política RLS wa_evento_quarentena_sistema)."""
+    conn.execute("SELECT set_config('mooduo.wa_sistema', '1', true)")
+
+
+def _gravar_quarentena(conn, phone_number_id, tipo, chave, bruto, motivo) -> bool:
+    """Grava na quarentena (sem acesso pelas empresas). False se já existia (idempotência pela chave)."""
+    row = conn.execute(
+        """INSERT INTO wa_evento_quarentena (id, phone_number_id, tipo, chave, motivo, bruto, recebido_em,
+                                             processado_em, resultado)
+           VALUES (%s, %s, %s, %s, %s, %s::jsonb, %s, %s, %s)
+           ON CONFLICT (chave) WHERE chave IS NOT NULL DO NOTHING
+           RETURNING id""",
+        (uuid7(), phone_number_id or None, tipo, chave, motivo, json.dumps(bruto, ensure_ascii=False), clock.now(),
+         clock.now(), motivo)).fetchone()
+    return bool(row)
 
 
 def _quando(ts) -> dt.datetime:
@@ -193,15 +214,17 @@ def processar(payload: dict, resolver=empresas_do_numero) -> dict:
             motivo = "número desconhecido" if not empresas else "número em mais de uma empresa"
             with db.init_pool().connection() as conn:
                 with db.env_transaction(conn, user_id=None, company_id=None, company_ids=[]) as env:
+                    _marcar_sistema(env.conn)
                     for tipo, chave, item in partes:
                         chave_sem = f"{chave}:sem_empresa:{phone_number_id}" if chave else None
-                        novo = _gravar_evento(env, None, phone_number_id, tipo, chave_sem,
-                                              {"campo": campo, "item": item})
+                        novo = _gravar_quarentena(env.conn, phone_number_id, tipo, chave_sem,
+                                                  {"campo": campo, "item": item}, motivo)
                         resumo["gravados" if novo else "repetidos"] += 1
-                        _fim(env, chave_sem, motivo)
             resumo["sem_empresa"] += len(partes)
-            log.warning("webhook whatsapp: %s (phone_number_id=%s); evento guardado sem empresa", motivo,
-                        phone_number_id or "-")
+            log.warning("webhook whatsapp: %s (phone_number_id=%s); evento guardado na quarentena", motivo,
+                        phone_number_id or "-",
+                        extra={"evento": "wa_webhook_quarentena", "motivo": motivo,
+                               "phone_number_id": phone_number_id or None, "itens": len(partes)})
             continue
 
         cid = empresas[0]

@@ -428,6 +428,7 @@ class Parceiro(Model):
     _company_shareable = True
     _sync_columns = True
     _sync_publish = True
+    _sync_segredos = ("senha_venda_prazo",)       # senha de autorização da venda a prazo: não sobe no sync
 
     company_id = fields.Many2one("core.company", "Empresa")
     shared = fields.Boolean("Compartilhado", generated=True)

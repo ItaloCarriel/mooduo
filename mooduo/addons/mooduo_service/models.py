@@ -245,6 +245,7 @@ class Aprovacao(_Empresa):
     _name = "svc.aprovacao"
     _description = "Aprovação do orçamento"
     _order = "criada_em desc, id"
+    _sync_segredos = ("token",)                           # código do link do cliente: não sobe no sync
     _embedded = True
     _sync_pai = ('svc.ordem', 'ordem_id')                # a linha viaja no evento do pai
 
@@ -297,6 +298,7 @@ class Agendamento(_EmpresaSync):
     _description = "Agendamento"
     _order = "inicio, id"
     _rec_name = "titulo"
+    _sync_segredos = ("token_confirmacao",)   # código do link de confirmação: não sobe no sync
 
     titulo = fields.Char("Título", help="Vazio: nasce do ativo e do cliente.")
     cliente_id = fields.Many2one("core.parceiro", "Cliente", check_company=True)

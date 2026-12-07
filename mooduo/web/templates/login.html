@@ -16,7 +16,9 @@
       <input id="f-senha" name="senha" type="password" autocomplete="current-password" required>
       <button class="o-btn o-btn-primary o-btn-lg o-btn-block" type="submit" data-loading-text="Entrando…">Entrar</button>
     </form>
-    <p class="o-login-hint">Demonstração: <b>ana</b>, <b>bruno</b> ou <b>carla</b>, senha <b>mooduo</b>. O Administrador entra com <b>admin</b> e a senha definida na instalação.</p>
+    {% set dica = dica_login_demo() %}
+    {% if dica == "publica" %}<p class="o-login-hint">Demonstração: <b>ana</b>, <b>bruno</b> ou <b>carla</b>, senha <b>mooduo</b>. O Administrador entra com <b>admin</b> e a senha definida na instalação.</p>
+    {% elif dica == "variavel" %}<p class="o-login-hint">Demonstração: <b>ana</b>, <b>bruno</b> ou <b>carla</b>, com a senha definida na instalação.</p>{% endif %}
   </div>
 </section>
 {% endblock %}

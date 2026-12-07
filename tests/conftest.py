@@ -48,6 +48,7 @@ os.environ["MOODUO_DB_PASSWORD"] = TEST_DB_PASSWORD
 os.environ["MOODUO_CLOUD_DB_NAME"] = TEST_DB + "_cloud"
 os.environ.setdefault("MOODUO_CLOUD_DB_USER", "mooduo_cloud_test")
 os.environ["MOODUO_SEED_DEMO"] = "1"
+os.environ["MOODUO_DEMO_PASSWORD"] = "mooduo"          # os testes entram como ana/bruno/carla (em produção o seed gera outra)
 os.environ["MOODUO_RELAY_INTERVAL_SECONDS"] = "0"
 os.environ["MOODUO_SCHEDULER_INTERVAL_SECONDS"] = "0"
 # Senha do Administrador só dos testes: descartável, nova a cada sessão (ou MOODUO_TEST_ADMIN_PASSWORD).

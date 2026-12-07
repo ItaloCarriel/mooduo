@@ -62,6 +62,9 @@ services:
       MOODUO_LOGIN_BLOQUEIO_SEGUNDOS: ${MOODUO_LOGIN_BLOQUEIO_SEGUNDOS:-}
       # IPs/CIDRs de proxies de confiança (ex.: cloudflared): só deles o CF-Connecting-IP vale
       MOODUO_PROXIES_CONFIAVEIS: ${MOODUO_PROXIES_CONFIAVEIS:-}
+      # Matriz de versões fiscal alternativa (ROLLBACK 2 do PL_010i, sem rebuild): vazio = a do repositório.
+      # Ex.: /app/mooduo/addons/mooduo_fiscal_br/emissor/config/matriz_versoes_pl010h.yaml
+      MOODUO_FISCAL_MATRIZ: ${MOODUO_FISCAL_MATRIZ:-}
       MOODUO_NODE_NAME: ${MOODUO_NODE_NAME:-Nó local (Docker)}
       MOODUO_CLOUD_URL: http://cloud:8090
       MOODUO_RELAY_INTERVAL_SECONDS: ${MOODUO_RELAY_INTERVAL_SECONDS:-20}

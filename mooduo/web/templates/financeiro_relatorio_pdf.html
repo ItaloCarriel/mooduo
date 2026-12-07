@@ -58,6 +58,7 @@
       {% endfor %}
     </tbody>
   </table>
+  {% if doc.nota_reclassificacao %}<p class="nota-reclassificacao">{{ doc.nota_reclassificacao }}</p>{% endif %}
   {% endif %}
   {% if doc.livros %}
   <table>

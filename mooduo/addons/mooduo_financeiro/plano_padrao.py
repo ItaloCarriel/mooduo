@@ -93,13 +93,13 @@ _CONTAS_BRUTAS: list[tuple[str, str, str, bool]] = [
     ("1.2.01.003.009", "INSTALAÇÕES PERMANENTES", "asset_non_current", False),
     ("1.2.01.005.001", "SOFTWARE", "asset_non_current", False),
     ("1.2.01.006.001", "(-) AMORTIZAÇÃO DE SOFTWARE", "asset_non_current", False),
-    ("1.2.1.004.001", "(-) DEPRECIAÇÃO DE VEÍCULOS", "asset_non_current", False),
-    ("1.2.1.004.002", "(-) DEPRECIAÇÃO DE MÓVEIS E UTENSÍLIOS", "asset_non_current", False),
-    ("1.2.1.004.003", "(-) DEPRECIAÇÃO DE MÁQUINAS E EQUIPAMENTOS", "asset_non_current", False),
-    ("1.2.1.004.004", "(-) DEPRECIAÇÃO DE IMÓVEIS", "asset_non_current", False),
-    ("1.2.1.004.005", "(-) DEPRECIAÇÃO DE COMPUTADORES E PERIFÉRIOS", "asset_non_current", False),
-    ("1.2.1.004.006", "(-) DEPRECIAÇÃO DE INSTALAÇÕES", "asset_non_current", False),
-    ("1.2.1.004.007", "(-) PLACAS FOTOVOLTAICAS", "asset_non_current", False),
+    ("1.2.1.004.001", "(-) DEPRECIAÇÃO DE VEÍCULOS", "asset_fixed", False),
+    ("1.2.1.004.002", "(-) DEPRECIAÇÃO DE MÓVEIS E UTENSÍLIOS", "asset_fixed", False),
+    ("1.2.1.004.003", "(-) DEPRECIAÇÃO DE MÁQUINAS E EQUIPAMENTOS", "asset_fixed", False),
+    ("1.2.1.004.004", "(-) DEPRECIAÇÃO DE IMÓVEIS", "asset_fixed", False),
+    ("1.2.1.004.005", "(-) DEPRECIAÇÃO DE COMPUTADORES E PERIFÉRIOS", "asset_fixed", False),
+    ("1.2.1.004.006", "(-) DEPRECIAÇÃO DE INSTALAÇÕES", "asset_fixed", False),
+    ("1.2.1.004.007", "(-) PLACAS FOTOVOLTAICAS", "asset_fixed", False),
     ("1.3.01.001.001", "TRANSITÓRIA TRABALHISTA", "asset_non_current", False),
     ("1.3.01.001.002", "TRANSFERÊNCIA ENTRE FILIAL", "asset_non_current", False),
     ("1.3.01.001.003", "TRANSITÓRIA DE EXTRATO BANCÁRIO", "asset_non_current", True),
@@ -340,9 +340,11 @@ _CONTAS_BRUTAS: list[tuple[str, str, str, bool]] = [
     ("5.1.05.001.003", "MULTA DE TRÂNSITO", "expense", False),
 ]
 
-# prefixo, nome. Os de 4 e 5 e alguns de 3 não tinham xml id; o nome do pai
-# repete o do filho, como o resto deste plano faz (1.3, 1.3.01, 1.3.01.001).
-_GRUPOS_BRUTOS: list[tuple[str, str]] = [
+# prefixo, nome e, opcional, o prefixo final (intervalo). Os de 4 e 5 e alguns de 3 não tinham xml id;
+# o nome do pai repete o do filho, como o resto deste plano faz (1.3, 1.3.01, 1.3.01.001).
+# O RLP (1.2.01) vai só de 1.2.01.00 a 1.2.01.002: imobilizado, depreciação e intangível ficam direto
+# no ANC (Etapa 4 do plano contábil, E3; a migração 0006 faz o mesmo nos bancos que já existem).
+_GRUPOS_BRUTOS: list[tuple] = [
     ("1", "ATIVO"),
     ("1.1", "ATIVO CIRCULANTE"),
     ("1.1.01", "DISPONIBILIDADES"),
@@ -362,13 +364,14 @@ _GRUPOS_BRUTOS: list[tuple[str, str]] = [
     ("1.1.02.008", "ESTOQUES"),
     ("1.1.02.009", "DESPESAS ANTECIPADAS"),
     ("1.2", "ATIVO NÃO CIRCULANTE"),
-    ("1.2.01", "ATIVO REALIZÁVEL A LONGO PRAZO"),
+    ("1.2.01.00", "ATIVO REALIZÁVEL A LONGO PRAZO", "1.2.01.002"),
     ("1.2.01.001", "OUTROS CRÉDITOS - LONGO PRAZO"),
     ("1.2.01.002", "ESTOQUES LONGO PRAZO"),
     ("1.2.01.003", "IMOBILIZADO"),
     ("1.2.01.004", "(-) DEPRECIAÇÃO"),
     ("1.2.01.005", "BEM INCORPÓREO"),
     ("1.2.01.006", "(-) AMORTIZAÇÃO BEM INCORPÓREO"),
+    ("1.2.1.004", "(-) DEPRECIAÇÃO ACUMULADA"),
     ("1.3", "CONTAS TRANSITÓRIAS"),
     ("1.3.01", "CONTAS TRANSITÓRIAS"),
     ("1.3.01.001", "CONTAS TRANSITÓRIAS"),
@@ -486,7 +489,9 @@ def tipo_da_conta(codigo: str, tipo: str) -> str:
     return tipo
 
 
-GRUPOS: list[tuple[str, str]] = [(_espaco(p), _espaco(n)) for p, n in _GRUPOS_BRUTOS]
+GRUPOS: list[tuple[str, str, str]] = [
+    (_espaco(g[0]), _espaco(g[1]), _espaco(g[2]) if len(g) > 2 else _espaco(g[0])) for g in _GRUPOS_BRUTOS
+]
 CONTAS: list[tuple[str, str, str, bool]] = [
     (c, _espaco(n), tipo_da_conta(c, t), conc)
     for c, n, t, conc in _CONTAS_BRUTAS
@@ -501,8 +506,8 @@ def aplicar(env) -> None:
     models._reclassificando = True
     try:
         env["fin.grupo_conta"].create_batch([
-            {"shared": True, "nome": nome, "prefixo_inicial": prefixo}
-            for prefixo, nome in GRUPOS
+            {"shared": True, "nome": nome, "prefixo_inicial": prefixo, "prefixo_final": final}
+            for prefixo, nome, final in GRUPOS
         ])
         env["fin.conta"].create_batch([
             {"shared": True, "codigo": codigo, "nome": nome, "tipo": tipo, "conciliavel": conc}

@@ -261,7 +261,8 @@ def test_vazios_com_acao_icone_e_botoes_da_faixa():
 
 def test_tecnico_so_ve_chamados_de_campo_e_sem_demos():
     t = get(cliente(FonteExemplo()), "/?visao=tecnico", jwt("ana@mooduo.test")).text
-    assert "Chamados de campo · 2" in t and "Não consigo imprimir a OS" in t and "Barbearia Navalha Fina</b><small>#1042" not in t
+    assert "Chamados de campo · 4" in t and "Não consigo imprimir a OS" in t and "Dúvida sobre a tributação" not in t
+    assert t.count('cd-tag urgente') == 1 and "Ver visitas de hoje" in t
     assert "Demo · " not in t
     # fonte sem o campo "campo" (hoje, a fonte Mooduo): fila do técnico vazia
     class SemCampo(FonteExemplo):
@@ -271,7 +272,11 @@ def test_tecnico_so_ve_chamados_de_campo_e_sem_demos():
                 d = dict(d, itens=[{k: v for k, v in i.items() if k != "campo"} for i in d["itens"]])
             return d
 
-    assert "Nenhum chamado na fila" in get(cliente(SemCampo()), "/?visao=tecnico", jwt("ana@mooduo.test")).text
+    v = get(cliente(SemCampo()), "/?visao=tecnico", jwt("ana@mooduo.test")).text
+    assert "Nenhum chamado de campo por enquanto" in v and "<h4>Chamados de campo</h4><p>Nenhum chamado de campo</p>" in v
+    assert 'href="#">Abrir Suporte</a></div>' in v and "Novo chamado" not in v.split('id="b-fila"')[1].split("</section>")[0]
+    vz = get(cliente(), "/?visao=implantador", jwt("ana@mooduo.test")).text
+    assert "Abrir implantações" in vz and "Agendar treinamento" in vz
 
 
 def test_saude_no_celular_so_mostra_rejeitadas_maior_que_zero():

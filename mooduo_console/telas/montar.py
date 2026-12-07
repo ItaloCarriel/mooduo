@@ -42,7 +42,7 @@ def _vistas(area: str, opcoes: list[str], atual: str) -> list[tuple[str, str]]:
 # ---------------------------------------------------------------- listas
 def tela_clientes(fonte, m: Membro, ctx: Contexto, vista: str, exemplo: bool) -> Tela:
     f = da_fonte(fonte)
-    cp = ui.cp_lista("Clientes", novo="Novo", q="Buscar por nome, CNPJ ou endereço…", facetas=[("filtro", "Situação: ", "Ativo ou Em implantação")] if exemplo else [], pager="1–12 / 48" if exemplo else "", vistas=_vistas("clientes", ["lista", "kanban"], "lista"), atual=vista if vista in ("lista", "kanban") else "lista")
+    cp = ui.cp_lista("Clientes", novo="Novo", q="Buscar por nome, CNPJ ou endereço…", facetas=[("filtro", "Situação: ", "Ativo ou Em implantação")] if exemplo else [], pager="1–12 / 48" if exemplo else "", vistas=(), atual="lista")
     try:
         dados = f.clientes(ctx)
         if dados is None:

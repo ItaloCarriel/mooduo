@@ -39,10 +39,10 @@ _FILA = dict(
     itens=[
         dict(num="#1042", cliente="Barbearia Navalha Fina", assunto="NFC-e rejeitada: erro 539 ao vender", prio="Urgente", prio_tom="urgente", sla="atrasado 1 h 40", atrasado=True, resp="Carla", sit="Atrasado", sit_tom="perigo"),
         dict(num="#1041", cliente="Restaurante Sabor do Rio", assunto="Cozinha não recebe os pedidos do salão", prio="Alta", prio_tom="aviso", sla="atrasado 25 min", atrasado=True, resp="Carla", sit="Atrasado", sit_tom="perigo"),
-        dict(num="#1039", cliente="Oficina Irmãos Pacheco", assunto="Não consigo imprimir a OS", prio="Alta", prio_tom="aviso", sla="restam 2 h 10", atrasado=False, resp="Paulo", sit="Em atendimento", sit_tom="info"),
+        dict(num="#1039", cliente="Oficina Irmãos Pacheco", assunto="Não consigo imprimir a OS", prio="Alta", prio_tom="aviso", sla="restam 2 h 10", atrasado=False, resp="Paulo", sit="Em atendimento", sit_tom="info", campo=True),
         dict(num="#1038", cliente="Mercadinho Aurora", assunto="Dúvida sobre a tributação do NCM 2202", prio="Normal", prio_tom="neutro", sla="restam 5 h", atrasado=False, resp="Carla", sit="Em atendimento", sit_tom="info"),
         dict(num="#1036", cliente="Studio Bella Donna", assunto="Sincronização parada desde ontem", prio="Alta", prio_tom="aviso", sla="restam 3 h 30", atrasado=False, resp="", sit="Novo", sit_tom="neutro"),
-        dict(num="#1033", cliente="Auto Peças Boa Vista", assunto="Trocar a impressora do caixa", prio="Normal", prio_tom="neutro", sla="aguardando o cliente", atrasado=False, resp="Rafael", sit="Aguardando cliente", sit_tom="aviso"),
+        dict(num="#1033", cliente="Auto Peças Boa Vista", assunto="Trocar a impressora do caixa", prio="Normal", prio_tom="neutro", sla="aguardando o cliente", atrasado=False, resp="Rafael", sit="Aguardando cliente", sit_tom="aviso", campo=True),
     ],
 )
 _SAUDE = [
@@ -135,7 +135,9 @@ class FonteExemplo:
                 conversoes=[("45%", "lead → demo"), ("58%", "demo → proposta"), ("64%", "proposta → fechado"), ("17%", "lead → fechado")],
             )
         if nome == "agenda":
-            return _AGENDA_SUPORTE if ctx.papel in ("suporte", "tecnico") else _AGENDA_VENDEDOR
+            if ctx.papel == "tecnico":  # técnico: só visitas e treinamentos, sem demos
+                return sorted((i for i in _AGENDA_SUPORTE + _AGENDA_VENDEDOR if i["tag"] in ("Visita", "Implantação")), key=lambda i: i["dia"])
+            return _AGENDA_SUPORTE if ctx.papel == "suporte" else _AGENDA_VENDEDOR
         if nome == "negociacoes":
             return _NEG
         if nome == "implantacao":

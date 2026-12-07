@@ -10,7 +10,9 @@ Fora desta fonte (vazio por enquanto, de propósito):
 * funil, negociações, implantação: não existem no ERP (viram campo/módulo no ERP depois; decisão do Italo, plano 5.10.4);
 * saúde dos clientes: depende da telemetria (etapa C4) e da tabela ``telemetria_instancia``;
 * acesso rápido: depende de ``cliente ↔ subdomínio`` (etapa C3);
-* prioridade e SLA da O.S.: não existem em ``svc_ordem``; a fila mostra "Normal" e "—" até lá.
+* prioridade e SLA da O.S.: não existem em ``svc_ordem``; a fila mostra "Normal" e "—" até lá;
+* "chamado de campo" (visão Técnico): ``svc_ordem`` não tem campo que diga se a O.S. é de campo, então os itens saem sem
+  ``campo`` e a fila do técnico fica vazia; a agenda também não distingue demo de visita (falta tipo). Decidir o campo no ERP.
 """
 
 from __future__ import annotations

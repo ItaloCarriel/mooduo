@@ -243,3 +243,37 @@ def test_fonte_mooduo_le_os_do_erp_e_e_somente_leitura(make_env, companies):
 
     with pytest.raises(psycopg.errors.ReadOnlySqlTransaction):
         f._consultar("DELETE FROM svc_ordem WHERE company_id = %s")
+
+
+# ---------------------------------------------------------------- revisão C1 (Design)
+def test_grade_marca_a_visao():
+    t = get(cliente(), "/?visao=tecnico", jwt("ana@mooduo.test")).text
+    assert 'class="cd-grade v-tecnico"' in t
+
+
+def test_vazios_com_acao_icone_e_botoes_da_faixa():
+    v = get(cliente(), "/", jwt("marina@mooduo.test")).text
+    assert "Nenhum lead neste mês" in v and 'class="cd-bt pri" href="#">Novo lead' in v and 'class="cd-bt sec" href="#">Novo lead' in v
+    assert 'href="#">Agendar demo' in v and '<div class="cd-vazio"><svg class="ic"' in v
+    s = get(cliente(), "/", jwt("carla@mooduo.test")).text
+    assert 'class="cd-bt sec" href="#">Novo chamado' in s and "Pegar o próximo da fila" in s
+
+
+def test_tecnico_so_ve_chamados_de_campo_e_sem_demos():
+    t = get(cliente(FonteExemplo()), "/?visao=tecnico", jwt("ana@mooduo.test")).text
+    assert "Chamados de campo · 2" in t and "Não consigo imprimir a OS" in t and "Barbearia Navalha Fina</b><small>#1042" not in t
+    assert "Demo · " not in t
+    # fonte sem o campo "campo" (hoje, a fonte Mooduo): fila do técnico vazia
+    class SemCampo(FonteExemplo):
+        def bloco(self, nome, ctx):
+            d = super().bloco(nome, ctx)
+            if nome == "fila":
+                d = dict(d, itens=[{k: v for k, v in i.items() if k != "campo"} for i in d["itens"]])
+            return d
+
+    assert "Nenhum chamado na fila" in get(cliente(SemCampo()), "/?visao=tecnico", jwt("ana@mooduo.test")).text
+
+
+def test_saude_no_celular_so_mostra_rejeitadas_maior_que_zero():
+    t = get(cliente(FonteExemplo()), "/", jwt("carla@mooduo.test")).text
+    assert "9 NF-e rejeitadas (7 d)" in t and "0 NF-e rejeitadas" not in t and "— NF-e rejeitadas" not in t

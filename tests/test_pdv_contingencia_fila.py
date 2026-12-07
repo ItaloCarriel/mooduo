@@ -802,8 +802,8 @@ def test_nt2026005_fila_passa_o_momento_da_transmissao_no_fuso_da_empresa(make_e
         _transmissao_em(monkeypatch, dt.datetime(2026, 12, 14, 3, 30, tzinfo=dt.timezone.utc))
         feitos = FS.autorizar_contingencias(env)                                # sem ``em``: a fila calcula
         assert [f.chave for f in feitos] == [doc.chave]
-        assert [p for p, _em in vistos] == ["PL_010h"]
-        (_p, em), = vistos
+        assert [p for p, _em in vistos] == ["PL_010h", "PL_010i"]             # vigente (fuso da empresa) + janela
+        (_p, em) = vistos[0]
         assert isinstance(em, dt.datetime) and em.utcoffset() == dt.timedelta(hours=-4)
         assert (em.date(), em.hour, em.minute) == (dt.date(2026, 12, 13), 23, 30)
 
@@ -822,7 +822,8 @@ def test_nt2026005_contingencia_recusada_pelo_pacote_da_transmissao_fica_pendent
         _transmissao_em(monkeypatch, dt.datetime(2026, 12, 15, 13, 0, tzinfo=dt.timezone.utc))   # 15/12 09:00 Manaus
         assert FS.autorizar_contingencias(env) == []
         assert [p for p, _em in vistos] == ["PL_010i"]                          # pacote da transmissão, não o do dhEmi
-        assert sefaz_sim.chamadas == []                                        # nada foi à rede
+        # a contingência não foi enviada (nada foi à rede); sobram só as consultas prévias da chave
+        assert sefaz_sim.enviadas() == [] and {t for t, _c in sefaz_sim.chamadas} <= {"consulta"}
         doc = env["fiscal.emitido"].browse([doc.id])
         item = _item(env, doc.chave)
         assert doc.situacao == "contingencia" and item.estado == "contingencia"

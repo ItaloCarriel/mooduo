@@ -119,7 +119,7 @@
         <h3>{{ g.label }}</h3>
         <div class="o-settings-grid">
           {% for d in g.settings %}
-          {% set enabled = can_edit and s.installed %}
+          {% set enabled = can_edit and s.installed and not chave_travada(d.key) %}
           <div class="o-setting-box {% if d.type == 'bool' %}o-setting-bool{% endif %} {% if d.key in errors %}has-error{% endif %}" data-search="{{ d.label }} {{ d.help }} {{ s.label }} {{ g.label }}">
             {% if d.type == 'bool' %}<div class="o-setting-left">{{ control(d, values[d.key], enabled) }}</div>{% endif %}
             <div class="o-setting-right">
@@ -127,6 +127,7 @@
                 <span class="o-scope" title="{{ 'Vale só para ' ~ ctx.active_company if d.scope == 'company' else 'Vale para todas as empresas deste balcão' }}">{{ ui.icon('building' if d.scope == 'company' else 'layers') }}{{ 'Esta empresa' if d.scope == 'company' else 'Todas as empresas' }}</span>
               </div>
               {% if d.help %}<div class="o-setting-help">{{ d.help }}</div>{% endif %}
+              {% if chave_travada(d.key) %}<div class="o-setting-help"><span class="o-badge o-badge-muted" title="Definido na instalação (variável MOODUO_AMBIENTE_FISCAL). Não dá para mudar por aqui.">{{ ui.icon('alert') }} Ambiente travado pela instalação</span></div>{% endif %}
               {% if d.key in herdados %}<div class="o-setting-help"><span class="o-badge o-badge-muted o-inherited" title="Esta filial ainda não tem valor próprio: usa o da matriz. Mude e salve para ter um valor só desta empresa.">{{ ui.icon('layers') }} Herdado da matriz ({{ herdados[d.key] }})</span></div>{% endif %}
               {% if d.type != 'bool' %}<div class="o-setting-control">{{ control(d, values[d.key], enabled) }}</div>{% endif %}
               {% if d.key in errors %}<div class="o-field-error">{{ errors[d.key] }}</div>{% endif %}

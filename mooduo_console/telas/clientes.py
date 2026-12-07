@@ -97,7 +97,7 @@ def ficha(x: dict, valores: bool, pode_abrir: bool, liberado: str | None) -> Mar
         ui.campo("Suporte", c.M("{a}", a=ui.av(x["sup"])) if x.get("sup") else "—", True),
     ]))
     abas = ui.abas([("Contatos", None), ("Chamados", None), ("Implantação", None), ("Acessos à base", None)])
-    sem_abas = c.M('<div class="cd-vz neutro" style="min-height:120px;padding:20px"><b>Ainda sem dados</b><p>Contatos, chamados do cliente e acessos à base aparecem quando a fonte for ligada.</p></div>')
+    sem_abas = ui.vz("pulso", "Ainda sem dados", "Contatos, chamados do cliente e acessos à base aparecem quando a fonte for ligada.", "", "neutro mini")
     sheet = c.M('<div class="cd-sheet"><div class="cd-sheet-topo">{t}{s}</div>{sf}{a}<div class="cd-grupos">{g}</div>{ab}{sa}</div>',
                 t=titulo, s=smart, sf=saude_faixa, a=acesso, g=c.juntar(grupos), ab=abas, sa=sem_abas)
     botoes = c.juntar([ui.botao("Novo chamado", "pri", "/suporte", nav=True), ui.botao("Agendar visita", "sec", "/agenda", nav=True)])

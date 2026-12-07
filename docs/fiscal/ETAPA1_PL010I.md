@@ -45,6 +45,28 @@ Nenhuma fonte oficial diz se o schema vale pelo dhEmi ou pelo recebimento. A reg
 - Testes: `tests/test_fiscal_pl010i_ressalvas.py`. `MOODUO_TESTE_HOJE` agora fixa `matriz.agora()` (o dia pedido às
   12h, fora da janela).
 
+### Rodada 2 da revisão (PR #197): ajustes recomendados pela Fiscal
+- **Janela estrita por virada** (`janela_estrita` no pacote que começa a virada; padrão `false`). Com `true` (PL_010i,
+  em nfe e nfce), recusa no outro pacote dentro da janela = `ErroJanelaVirada`, não transmite. Sem a marca, a recusa
+  vira aviso: log + tentativa `aviso_virada` no documento, e a nota segue no pacote vigente. Recusa no pacote
+  VIGENTE bloqueia sempre. Para as etapas de 2027: marcar `true` só se o pacote novo for aditivo ao anterior.
+- **Janela também no horário de Brasília** (a SEFAZ vira às 00:00 BRT): vale a janela no fuso da empresa OU em
+  America/Sao_Paulo. No AC (UTC-5) a janela abre às 20:00 locais de 13/12 (22:00 BRT); em Manaus, às 21:00.
+- **Emissão normal recusada na janela** (virada estrita): a nota fica `rejeitada` com cStat 0, motivo
+  "Recusada na validação local, não enviada à SEFAZ (...)" e tentativa `validacao`. Nada vai à rede.
+- **Raio do erro de carga**: erro de nível, vigência ou `janela_estrita` em nfe/nfce (ou nfe ≠ nfce) bloqueia só
+  NF-e e NFC-e; CT-e, MDF-e e NFS-e continuam emitindo.
+- **Checagem no build/deploy, não no caixa**: `emissor/checagem.py` carrega a matriz, confere um pacote vigente em
+  nfe/nfce de hoje até hoje+30 dias e roda `xsd.faltando()`.
+  - Build: o `Dockerfile` roda a checagem; matriz do repositório ou XSD quebrados param o build e o container antigo
+    segue no ar.
+  - **Deploy (passo novo, antes do `up -d`)**, que confere o ambiente real, inclusive `MOODUO_FISCAL_MATRIZ`:
+    `docker compose --env-file C:\PROJETOS\mooduo\.env run --rm --no-deps -T app python -m mooduo checar-fiscal`
+    Saída diferente de 0 = não fazer o deploy.
+  - Partida (`serve`): o mesmo resultado só vai para o log (`mooduo.fiscal`); o servidor sobe.
+  - Em 07/12/2026 o `.env` de produção não define `MOODUO_FISCAL_MATRIZ` e o container no ar a recebe vazia, ou
+    seja, usa a matriz do repositório.
+
 ### Pendência (não implementada)
 - **Evento e211120**: o `Eventos_RTC.zip` baixado da SVRS em 07/12/2026 traz o `e211120`, que não está na pasta Evento
   do PL_010h nem do PL_010i instalados no repositório (pode ser outra versão do zip). Conferir quando o sistema passar

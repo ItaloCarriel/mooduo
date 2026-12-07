@@ -1,0 +1,122 @@
+"""Tela da conversa da O.S. (HTTP): nota com anexo, download protegido, histórico de alterações, botão na ficha, acesso pelo registro pai (outra empresa: nada) e módulo desinstalado: 404."""
+
+from __future__ import annotations
+
+import re
+
+import pytest
+
+from tests.msg_helpers import os_, png
+from tests.qa_helpers import _admin, empresa_isolada, env_commit  # noqa: F401 — fixtures
+from tests.qa_helpers import web_qa as _web_qa  # noqa: F401
+
+
+@pytest.fixture()
+def web_qa(_web_qa):
+    """O usuário da empresa isolada com os grupos padrão de um usuário novo (como a tela de usuários cria)."""
+    from mooduo.addons.mooduo_settings import acesso_padrao as AP
+
+    adm = _admin()
+    try:
+        AP.grupos_padrao_para_novo_usuario(adm, _web_qa.empresa.user_id)
+    finally:
+        adm.close()
+    return _web_qa
+
+
+def _os(cid):
+    with env_commit(cid) as env:
+        return os_(env, "Tela da conversa").id
+
+
+def _uid(web):
+    return web.empresa.user_id
+
+
+def test_nota_anexo_e_botao(web_qa):
+    cid = web_qa.empresa.id
+    rid = _os(cid)
+    r = web_qa.get(f"/servicos/{rid}")
+    assert r.status_code == 200 and f"/servicos/{rid}/conversa" in r.text           # botão na ficha da OS
+    r = web_qa.get(f"/servicos/{rid}/conversa")
+    assert r.status_code == 200 and "Conversa" in r.text and "Registrar nota interna" in r.text
+    r = web_qa.post(f"/servicos/{rid}/conversa/nota", data={"corpo": "Cliente pediu orçamento por escrito"},
+                    files=[("arquivo", ("porta.png", png(b"web"), "image/png"))], follow_redirects=False)
+    assert r.status_code == 303
+    pagina = web_qa.get(f"/servicos/{rid}/conversa").text
+    assert "Cliente pediu orçamento por escrito" in pagina and "Nota interna" in pagina
+    aid = re.search(r"/servicos/conversa/anexos/([0-9a-f-]{36})", pagina).group(1)
+    arq = web_qa.get(f"/servicos/conversa/anexos/{aid}")
+    assert arq.status_code == 200 and arq.headers["content-type"] == "image/png"
+    assert arq.headers["x-content-type-options"] == "nosniff" and arq.content.startswith(b"\x89PNG")
+    # anexo HTML disfarçado: recusado pelo conteúdo
+    web_qa.post(f"/servicos/{rid}/conversa/nota", data={"corpo": "x"},
+                files=[("arquivo", ("foto.png", b"<html><script>alert(1)</script>", "image/png"))])
+    assert "alert(1)" not in web_qa.get(f"/servicos/{rid}/conversa").text
+
+    r = web_qa.get(f"/servicos/{rid}/conversa?filtro=alteracoes")                         # histórico de alterações
+    assert r.status_code == 200 and "Cliente pediu orçamento" not in r.text
+
+
+def _apagar_os_confirmada(rid) -> None:
+    """Desfaz o que o teste confirmou na empresa de demonstração A (os outros testes contam as OS dela)."""
+    adm = _admin()
+    try:
+        adm.execute("SET session_replication_role = replica")
+        fios = [r[0] for r in adm.execute("SELECT id FROM msg_fio WHERE registro_id = %s", (rid,))]
+        arqs = [r[0] for r in adm.execute("SELECT arquivo_id FROM msg_anexo WHERE fio_id = ANY(%s)", (fios,))]
+        adm.execute("DELETE FROM msg_notificacao WHERE mensagem_id IN (SELECT id FROM msg_mensagem WHERE fio_id = ANY(%s))",
+                    (fios,))
+        if adm.execute("SELECT to_regclass('msg_atividade')").fetchone()[0]:                    # etapa M4 em diante
+            adm.execute("""DELETE FROM msg_notificacao
+                            WHERE atividade_id IN (SELECT id FROM msg_atividade WHERE fio_id = ANY(%s))""", (fios,))
+            adm.execute("DELETE FROM msg_atividade WHERE fio_id = ANY(%s)", (fios,))
+        for t in ("msg_anexo", "msg_seguidor", "msg_mensagem"):
+            adm.execute(f"DELETE FROM {t} WHERE fio_id = ANY(%s)", (fios,))  # noqa: S608 — nomes fixos
+        adm.execute("DELETE FROM msg_arquivo WHERE id = ANY(%s)", (arqs,))
+        adm.execute("DELETE FROM msg_fio WHERE id = ANY(%s)", (fios,))
+        cli = adm.execute("SELECT parceiro_id FROM svc_ordem WHERE id = %s", (rid,)).fetchone()
+        for t in ("svc_evento", "svc_anexo"):
+            adm.execute(f"DELETE FROM {t} WHERE ordem_id = %s", (rid,))  # noqa: S608
+        adm.execute("DELETE FROM svc_ordem WHERE id = %s", (rid,))
+        if cli:
+            adm.execute("DELETE FROM core_parceiro WHERE id = %s", (cli[0],))
+    finally:
+        adm.execute("SET session_replication_role = origin")
+        adm.close()
+
+
+def test_outra_empresa_nao_ve_nem_baixa(web_qa, companies):
+    rid_a = _os(companies["A"])
+    try:
+        _outra_empresa(web_qa, companies, rid_a)
+    finally:
+        _apagar_os_confirmada(rid_a)
+
+
+def _outra_empresa(web_qa, companies, rid_a):
+    with env_commit(companies["A"]) as env:
+        from mooduo.addons.mooduo_mensagens import servico as M
+
+        M.nota(env, "svc.ordem", rid_a, "Segredo da A", anexos=[("a.png", png(b"empresa A"))])
+        aid = env.conn.execute("SELECT a.id FROM msg_anexo a JOIN msg_fio f ON f.id = a.fio_id WHERE f.registro_id = %s",
+                               (rid_a,)).fetchone()[0]
+    r = web_qa.get(f"/servicos/{rid_a}/conversa")
+    assert r.status_code in (403, 404) and "Segredo da A" not in r.text
+    assert web_qa.get(f"/servicos/conversa/anexos/{aid}").status_code == 404
+    r = web_qa.post(f"/servicos/{rid_a}/conversa/nota", data={"corpo": "invasão"}, follow_redirects=False)
+    with env_commit(companies["A"]) as env:
+        assert env.conn.execute("SELECT count(*) FROM msg_mensagem WHERE corpo = 'invasão'").fetchone()[0] == 0
+
+
+def test_modulo_desinstalado_responde_404(web_qa):
+    """O módulo é base (D1) e não sai pela tela; mas num banco que ainda não o tem (antes de atualizar), nada aparece."""
+    rid = _os(web_qa.empresa.id)
+    adm = _admin()
+    adm.execute("UPDATE mooduo_module_state SET state = 'uninstalled' WHERE name = 'mooduo_mensagens'")
+    try:
+        assert web_qa.get(f"/servicos/{rid}/conversa").status_code == 404
+        assert f"/servicos/{rid}/conversa" not in web_qa.get(f"/servicos/{rid}").text
+    finally:
+        adm.execute("UPDATE mooduo_module_state SET state = 'installed' WHERE name = 'mooduo_mensagens'")
+        adm.close()

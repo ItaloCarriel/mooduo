@@ -65,8 +65,8 @@ services:
       MOODUO_COOKIE_SECURE: "1"
       MOODUO_2FA_OBRIGATORIO_ADMIN: ${MOODUO_2FA_OBRIGATORIO_ADMIN:-1}
       # Só o cloudflared pode dizer quem é o cliente (CF-Connecting-IP).
-      MOODUO_PROXIES_CONFIAVEIS: ${MOODUO_PROXIES_CONFIAVEIS:-172.31.250.0/29}
-      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-172.31.250.0/29}
+      MOODUO_PROXIES_CONFIAVEIS: ${MOODUO_PROXIES_CONFIAVEIS:-172.31.250.0/28}
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-172.31.250.0/28}
       MOODUO_URL_PUBLICA: ${MOODUO_URL_PUBLICA:-}
       MOODUO_NODE_NAME: ${MOODUO_NODE_NAME:-Nuvem (demo)}
       # O nó de nuvem não reenvia para si mesmo.
@@ -114,7 +114,7 @@ networks:
   borda:
     ipam:
       config:
-        - subnet: 172.31.250.0/29
+        - subnet: 172.31.250.0/28
 
 volumes:
   pgdata:

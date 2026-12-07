@@ -263,11 +263,10 @@ async def lifespan(app: FastAPI):
     from ..addons.mooduo_catalogo.fiscal_dados import garantir as garantir_fiscal
     from ..addons.mooduo_fatura.sincronizacao import garantir as garantir_sincronizacao_financeiro
     from ..addons.mooduo_clientes.cadastro_automatico import garantir as garantir_parceiros_do_sistema
-    from ..seed import avisar_senhas_publicas, desativar_usuarios_demo_com_senha_publica, garantir_administrador
+    from ..seed import avisar_senhas_publicas, garantir_administrador
 
     with db.init_pool().connection() as conn:
         garantir_administrador(conn)
-        desativar_usuarios_demo_com_senha_publica(conn)
         avisar_senhas_publicas(conn)
         garantir(conn)
         garantir_contas_cliente(conn)

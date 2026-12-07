@@ -840,7 +840,7 @@ def lancar(env, mov):
     _exigir_compensacao(env, linhas)
     data = mov.data or _hoje(env)
     for ln in linhas:
-        if not ln.data:
+        if ln.data != data:                          # data contábil única: toda linha na data do cabeçalho (E6)
             ln.write({"data": data})
     nome = mov.nome or _proximo(env, "fin.movimento", PREFIXO[mov.tipo], data, codigo=f"fin.movimento.{mov.tipo}")
     _conferir_parcelas(env, mov, comercial or total)
@@ -1454,6 +1454,8 @@ def _linha_vals(model, vals, rec):
         raise FaturaErro("Lançamento já confirmado. Para corrigir, estorne.")
     if mov and mov.tipo == "lancamento" and rec is None and vals.get("tipo_linha") in (None, "produto"):
         vals["tipo_linha"] = "lancamento"
+    if mov and mov.estado == "rascunho" and mov.data and ("data" in vals or rec is None):
+        vals["data"] = mov.data                      # em rascunho, a linha segue a data do movimento (E6)
     debito = _d(vals.get("debito", rec.debito if rec else 0))
     credito = _d(vals.get("credito", rec.credito if rec else 0))
     if debito > 0 and credito > 0:

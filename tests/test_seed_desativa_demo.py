@@ -53,3 +53,17 @@ def test_admin_nunca_e_desativado(conn, monkeypatch):
                  (hash_password(seed.SENHA_PUBLICA_ANTIGA),))
     seed.desativar_usuarios_demo_com_senha_publica(conn)
     assert conn.execute("SELECT ativo FROM core_user WHERE login = 'admin'").fetchone()[0] is True
+
+def test_cli_plano_e_aplicar(conn, monkeypatch, capsys):
+    from mooduo import cli
+
+    monkeypatch.setenv("MOODUO_AMBIENTE", "producao")
+    _por_na_senha_publica(conn, ["bruno"])
+    conn.commit()
+    assert cli.main(["desativar-demo-senha-publica"]) == 0
+    saida = capsys.readouterr().out
+    assert "seria desativado" in saida and "so o plano" in saida
+    assert _estado(conn)["bruno"] is True
+    assert cli.main(["desativar-demo-senha-publica", "--aplicar"]) == 0
+    assert "desativados: bruno" in capsys.readouterr().out
+    assert _estado(conn)["bruno"] is False

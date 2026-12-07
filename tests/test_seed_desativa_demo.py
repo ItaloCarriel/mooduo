@@ -84,3 +84,16 @@ def test_cli_plano_e_aplicar(conn, monkeypatch, capsys):
     assert cli.main(["desativar-demo-senha-publica", "--aplicar"]) == 0
     assert "bruno" in capsys.readouterr().out.split("desativados: ")[1]
     assert _estado(conn)["bruno"] is False
+
+
+def test_aviso_de_senha_publica_ignora_usuarios_inativos(conn, monkeypatch, caplog):
+    monkeypatch.setenv("MOODUO_AMBIENTE", "producao")
+    _por_na_senha_publica(conn, ["ana", "bruno", "carla"])
+    conn.execute("UPDATE core_user SET ativo = false WHERE login = ANY(%s)", (["ana", "bruno", "carla"],))
+    with caplog.at_level("WARNING", logger="mooduo.seed"):
+        seed.avisar_senhas_publicas(conn)
+    assert "senha pública" not in caplog.text
+    conn.execute("UPDATE core_user SET ativo = true WHERE login = 'carla'")
+    with caplog.at_level("WARNING", logger="mooduo.seed"):
+        seed.avisar_senhas_publicas(conn)
+    assert "carla" in caplog.text and "ana" not in caplog.text

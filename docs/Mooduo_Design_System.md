@@ -553,9 +553,9 @@ Tracking dos títulos: `--mooduo-tracking-heading` = −0,01em (Inter já é com
 | Verde Mooduo | `#0B6B57` | Primária: logo, botões principais (6,5:1 sobre branco) |
 | Azul Nuvem | `#2F5BD3` | Secundária: links, destaques, tudo que é nuvem e sincronização |
 | Grafite | `#1B1D21` | Texto, menus escuros, moldura do PDV |
-| Papel | `#F6F5F1` | Fundo |
+| Papel | `#F6F5F1` | **Não usar em tela** (neutro quente). Fundo vigente: `#F5F5F7` |
 | Cinza Médio | `#5B5F66` | Texto secundário, legendas |
-| Linha | `#E3E1DA` | Bordas, divisores, campos |
+| Linha | `#E3E1DA` | **Não usar em tela** (neutro quente). Borda vigente: `#E1E1E6` |
 | Sincronizado | `#14703F` | Status |
 | Sincronizando | `#2F5BD3` | Status (reusa Azul Nuvem) |
 | Operando local | `#8A5300` sobre `#FCEFD6` | Status: atenção, não erro |
@@ -573,12 +573,12 @@ Proporção: 60% Papel/Branco · 25% Grafite · 10% Verde · 5% Azul e status. I
 | `--mooduo-primary-soft` | `#E2F0EC` | DER | Linha selecionada, facet, etapa concluída |
 | `--mooduo-primary-tint` | `#EEF5F2` | DER | Hover de linha/item |
 | `--mooduo-secondary` / `--mooduo-link` | `#2F5BD3` | BB | Links, breadcrumb, foco, "nuvem" |
-| `--mooduo-bg` | `#F6F5F1` | BB | Fundo de página |
+| `--mooduo-bg` | `#F5F5F7` | Mooduo | Fundo de página (o Papel `#F6F5F1` não é usado) |
 | `--mooduo-surface` | `#FFFFFF` | BB (branco) | Sheet, card, modal |
 | `--mooduo-surface-dark` | `#1B1D21` | BB | Menu lateral, moldura PDV, toast, barra em lote |
 | `--mooduo-text` | `#1B1D21` | BB | Texto principal |
 | `--mooduo-text-muted` | `#5B5F66` | BB | Texto secundário |
-| `--mooduo-border` | `#E3E1DA` | BB | Bordas e divisores |
+| `--mooduo-border` | `#E1E1E6` | Mooduo | Bordas e divisores (a Linha `#E3E1DA` não é usada) |
 | `--mooduo-border-strong` | `#8C9097` | DER | Borda de input (3,2:1, contraste não textual) |
 | `--mooduo-success` (+`-soft`) | `#14703F` / `#E3F2E8` | BB / DER | Sincronizado, autorizado |
 | `--mooduo-syncing` (+`-soft`) | `#2F5BD3` / `#E6ECFA` | BB / DER | Sincronizando |

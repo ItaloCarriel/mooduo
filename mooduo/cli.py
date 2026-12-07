@@ -134,6 +134,31 @@ def modulos_segmento_cmd(a) -> int:
     return 0
 
 
+def desativar_demo_cmd(a) -> int:
+    """Produção: desativa ana, bruno e carla que ainda entram com a senha pública do repositório (nunca apaga)."""
+    from .config import em_producao
+    from .security import verify_password
+    from .seed import LOGINS_DEMO, SENHA_PUBLICA_ANTIGA, desativar_usuarios_demo_com_senha_publica
+
+    if not em_producao():
+        print("MOODUO_AMBIENTE nao e producao: nada a fazer (no desenvolvimento local a senha de demonstracao e a esperada).")
+        return 0
+    if not a.aplicar:
+        with db.connect(settings) as conn:
+            linhas = conn.execute("SELECT login, password_hash, ativo FROM core_user WHERE login = ANY(%s) ORDER BY login",
+                                  (list(LOGINS_DEMO),)).fetchall()
+        for login, ph, ativo in linhas:
+            publica = bool(ph and verify_password(SENHA_PUBLICA_ANTIGA, ph))
+            alvo = " -> seria desativado" if publica and ativo else ""
+            print(login + ": " + ("ativo" if ativo else "inativo") + "; senha publica: " + ("sim" if publica else "nao") + alvo)
+        print("so o plano: rode com --aplicar para desativar")
+        return 0
+    with db.connect(settings) as conn:
+        feitos = desativar_usuarios_demo_com_senha_publica(conn)
+    print("desativados: " + (", ".join(feitos) if feitos else "nenhum"))
+    return 0
+
+
 def reset_2fa_cmd(a) -> int:
     """Quem perdeu o celular e os códigos de recuperação volta a entrar só com a senha (e ativa de novo)."""
     with db.connect(settings) as conn:
@@ -193,6 +218,9 @@ def main(argv: list[str] | None = None) -> int:
     ap = sub.add_parser("apurar-impostos", help="apuração mensal: compensa créditos e gera as guias de imposto a pagar")
     ap.add_argument("--mes", required=True, help="competência AAAA-MM, ex.: 2026-11")
     ap.add_argument("--das-real", default=None, help="Simples: valor do DAS calculado no PGDAS, para acertar o estimado")
+    dd = sub.add_parser("desativar-demo-senha-publica",
+                        help="producao: desativa ana, bruno e carla que ainda usam a senha publica do repositorio")
+    dd.add_argument("--aplicar", action="store_true", help="grava (sem isto so mostra quem seria desativado)")
     r2 = sub.add_parser("reset-2fa", help="desativa a verificação em duas etapas de um usuário (perdeu o celular e os códigos)")
     r2.add_argument("login", help="login do usuário")
     ms = sub.add_parser("modulos-segmento", help="liga os módulos de cada empresa pelo ramo dela (backfill), sem desligar o que tem dados")
@@ -258,6 +286,8 @@ def main(argv: list[str] | None = None) -> int:
         print(chr(10).join(str(r) for r in resumos) or "nenhuma empresa com certificado configurado")
     elif a.cmd == "apurar-impostos":
         return apurar_cmd(a)
+    elif a.cmd == "desativar-demo-senha-publica":
+        return desativar_demo_cmd(a)
     elif a.cmd == "reset-2fa":
         return reset_2fa_cmd(a)
     elif a.cmd == "modulos-segmento":

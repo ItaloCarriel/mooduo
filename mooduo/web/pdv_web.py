@@ -763,7 +763,7 @@ _MANIFESTO = {
     "scope": "/pdv/",
     "display": "standalone",
     "orientation": "any",
-    "background_color": "#F6F5F1",
+    "background_color": "#F5F5F7",
     "theme_color": "#0B6B57",
     "icons": [
         {"src": "/static/mooduo-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
@@ -790,7 +790,7 @@ _OFFLINE = """<!doctype html>
 <meta name="theme-color" content="#0B6B57">
 <title>Mooduo PDV · Sem conexão</title>
 <style>
-  body { font-family: system-ui, sans-serif; background: #F6F5F1; color: #1D1D1F;
+  body { font-family: system-ui, sans-serif; background: #F5F5F7; color: #1D1D1F;
          margin: 0; min-height: 100vh; display: grid; place-items: center; }
   main { max-width: 28rem; padding: 2rem; text-align: center; }
   h1 { color: #0B6B57; font-size: 1.4rem; }

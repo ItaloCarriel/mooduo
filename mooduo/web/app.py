@@ -1162,8 +1162,6 @@ APPS: list[dict] = [
     # entrada cujo prefixo confere vale para o menu e para a guarda do módulo).
     {"key": "oficina", "name": "Oficina", "href": "/oficina", "module": "mooduo_oficina",
      "prefixes": ("/oficina", "/servicos/veiculos"),
-     # ícone de linha (o desenho próprio do app pediria mexer no _ui.html, que é compartilhado)
-     "custom": True, "icon": "box", "color": "#9A4A12",
      "menus": [("Painel", "/oficina"), ("Ordens de serviço", "/servicos"), ("Agenda", "/servicos/agenda"),
                ("Veículos", "/servicos/veiculos"), ("Clientes", "/clientes"),
                ("Cadastros", [("Tipos de atendimento", "/servicos/tipos"), ("Situações", "/servicos/situacoes"),
@@ -1441,11 +1439,12 @@ def active_menu(request: Request, menus: list) -> str | None:
     return None
 
 
+from ..addons.mooduo_settings.models import travada_pela_instalacao as _chave_travada  # noqa: E402
 from ..seed import dica_de_login as _dica_de_login  # noqa: E402
 
 templates.env.globals.update(url_with=url_with, active_menu=active_menu, ADMIN_MENUS=ADMIN_MENUS, DEV_MENUS=DEV_MENUS,
                              itens_busca=itens_busca,   # busca de apps e menus da home (busca_menus.py)
-                             dica_login_demo=_dica_de_login)
+                             dica_login_demo=_dica_de_login, chave_travada=_chave_travada)
 
 
 def initials(nome: str) -> str:

@@ -17,7 +17,7 @@ def _resp(r: str) -> Markup:
 
 
 def lista(fila: list[dict], campo_apenas: bool = False) -> Markup:
-    cols = [("Nº", "num"), ("Cliente", ""), ("Assunto", ""), ("Prioridade", ""), ("Prazo (SLA)", ""), ("Resp.", ""), ("Canal", ""), ("Aberto", "num"), ("Situação", "")]
+    cols = [("Nº", "num"), ("Cliente", ""), ("Assunto", ""), ("Prioridade", ""), ("Prazo (SLA)", ""), ("Resp.", ""), ("Canal", "opc"), ("Aberto", "num opc"), ("Situação", "")]
     linhas, cel = [], []
     for x in fila:
         href = f"/suporte/{x['id']}"

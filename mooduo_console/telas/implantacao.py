@@ -22,7 +22,7 @@ def _resp(r: str) -> Markup:
 
 
 def lista(todas: list[dict]) -> Markup:
-    cols = [("Cliente", "dois"), ("Etapa atual", ""), ("Progresso", ""), ("Responsável", ""), ("Início", "num"), ("Produção prevista", "num"), ("Prazo", ""), ("Situação", "")]
+    cols = [("Cliente", "dois"), ("Etapa atual", ""), ("Progresso", ""), ("Responsável", ""), ("Início", "num opc"), ("Produção prevista", "num opc"), ("Prazo", ""), ("Situação", "")]
     andamento = [x for x in todas if x["situacao"] != "Concluída"]
     feitas = [x for x in todas if x["situacao"] == "Concluída"]
     linhas, cel, grupos, gcel = [], [], {}, {}

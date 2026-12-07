@@ -4,18 +4,18 @@ from __future__ import annotations
 
 import pytest
 
+from mooduo.addons.mooduo_mensagens import atividades as AT
 from mooduo.addons.mooduo_mensagens import servico as M
 from tests.msg_helpers import os_, png
 
-TABELAS = ["msg_fio", "msg_mensagem", "msg_seguidor", "msg_notificacao", "msg_arquivo", "msg_anexo"]
-PADRAO = ["msg_subtipo"]
+TABELAS = ["msg_fio", "msg_mensagem", "msg_seguidor", "msg_notificacao", "msg_arquivo", "msg_anexo", "msg_atividade"]
 
 
 def test_tabelas_com_rls_forcado(conn):
     rows = dict((r[0], (r[1], r[2])) for r in conn.execute(
         "SELECT relname, relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname = ANY(%s)",
-        (TABELAS + PADRAO,)).fetchall())
-    assert all(rows.get(t) == (True, True) for t in TABELAS + PADRAO), rows
+        (TABELAS + ["msg_subtipo", "msg_atividade_tipo"],)).fetchall())
+    assert all(rows.get(t) == (True, True) for t in TABELAS + ["msg_subtipo", "msg_atividade_tipo"]), rows
 
 
 def _contar(conn, tabela, empresas) -> int:
@@ -31,8 +31,10 @@ def test_empresa_a_nao_le_b_nem_por_sql(make_env, companies):
         envA.apply_db_context()
         o = os_(envA)
         M.nota(envA, "svc.ordem", o.id, "Nota da empresa A", anexos=[("foto.png", png(b"A"))])
+        from tests.msg_helpers import usuario
+        AT.agendar(envA, "svc.ordem", o.id, "ligar", responsavel_id=usuario(envA, "resp.rls", companies["A"]))
         base = {t: _contar(env.conn, t, [companies["A"]]) for t in ("msg_fio", "msg_mensagem", "msg_anexo",
-                                                                     "msg_arquivo")}
+                                                                     "msg_arquivo", "msg_atividade")}
         assert all(v >= 1 for v in base.values()), base
         for t in base:
             assert _contar(env.conn, f"{t} WHERE company_id = '{companies['A']}'", [companies["B"]]) == 0, t  # SQL com a B: nada da A
@@ -53,12 +55,12 @@ def test_empresa_a_nao_le_b_nem_por_sql(make_env, companies):
                     (companies["A"], o.id))
 
 
-def test_subtipos_padrao_valem_para_todas_e_os_da_empresa_so_para_ela(make_env, companies):
+def test_tipos_padrao_valem_para_todas_e_os_da_empresa_so_para_ela(make_env, companies):
     with make_env("A") as env:
-        padrao_a = _contar(env.conn, "msg_subtipo WHERE company_id IS NULL", [companies["A"]])
+        padrao_a = _contar(env.conn, "msg_atividade_tipo WHERE company_id IS NULL", [companies["A"]])
         assert padrao_a >= 5
-        assert padrao_a == _contar(env.conn, "msg_subtipo WHERE company_id IS NULL", [companies["B"]])
+        assert padrao_a == _contar(env.conn, "msg_atividade_tipo WHERE company_id IS NULL", [companies["B"]])
         env.apply_db_context()
-        env["msg.subtipo"].create({"codigo": "so_a", "nome": "Só da A"})
-        assert _contar(env.conn, "msg_subtipo WHERE nome = 'Só da A'", [companies["A"]]) == 1
-        assert _contar(env.conn, "msg_subtipo WHERE nome = 'Só da A'", [companies["B"]]) == 0
+        env["msg.atividade_tipo"].create({"nome": "Só da A"})
+        assert _contar(env.conn, "msg_atividade_tipo WHERE nome = 'Só da A'", [companies["A"]]) == 1
+        assert _contar(env.conn, "msg_atividade_tipo WHERE nome = 'Só da A'", [companies["B"]]) == 0

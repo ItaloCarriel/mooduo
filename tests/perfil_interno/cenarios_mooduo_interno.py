@@ -297,6 +297,35 @@ def test_produto_de_servico_abre_e_salva_sem_estoque(web, env):
     assert web.get(f"/produtos/{pid}").status_code == 200
 
 
+def test_mensagens_instalado_e_telas_abrem(web, conn, base):
+    """Mensagens e atividades vem por padrao (plano de Mensagens rev 1.6): instalado e com as telas no ar."""
+    import uuid
+
+    from mooduo import db
+    from mooduo.orm import Environment
+
+    assert "mooduo_mensagens" in _instalados(conn)
+    cid = uuid.UUID(base["empresa_id"])
+    node_id, tag = db.node_identity(conn)
+    with conn.transaction():                                   # gravada de verdade: a tela lê por outra conexão
+        e = Environment(conn, user_id=None, company_id=cid, company_ids=[cid], node_id=node_id, node_tag=tag)
+        e.apply_db_context()
+        cli = e["core.parceiro"].create({"nome": "Cliente da conversa", "eh_cliente": True})
+        ordem = e["svc.ordem"].create({"parceiro_id": cli.id, "defeito": "Conversa", "atende": "equipamento"})
+    for caminho in (f"/servicos/{ordem.id}/conversa", "/servicos/atividades", "/servicos/atividades/tipos",
+                    "/servicos/atividades/planos"):
+        r = web.get(caminho, follow_redirects=True)
+        assert r.status_code == 200, (caminho, r.status_code, r.text[:300])
+    r = web.post(f"/servicos/{ordem.id}/conversa/nota", data={"corpo": "Nota interna da implantação"},
+                 follow_redirects=False)
+    assert r.status_code in (200, 302, 303), (r.status_code, r.text[:300])
+    with conn.transaction():
+        conn.execute("SELECT set_config('mooduo.allowed_company_ids', %s, true)", ("{" + str(cid) + "}",))
+        n = conn.execute("SELECT count(*) FROM msg_mensagem WHERE corpo LIKE %s",
+                         ("%Nota interna da implantação%",)).fetchone()[0]
+    assert n == 1
+
+
 def test_estoque_atual_do_produto_e_zero_sem_o_livro_de_estoque(env):
     from mooduo.addons.mooduo_catalogo.models import _disponivel_do_produto
 

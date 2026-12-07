@@ -16,9 +16,9 @@
   --radius-s: 8px;        /* chips, itens de menu, campos pequenos */
   --radius-m: 12px;       /* botões de ícone, campos, menus */
   --radius-l: 16px;       /* painéis, caixas, toasts */
-  --radius-card: 20px;    /* cards, folhas de formulário, kanban */
-  --radius-sheet: 28px;   /* modais e sheets */
-  --radius-pill: 999px;   /* botões, etiquetas, indicadores */
+  --radius-card: 8px;     /* cards, folhas de formulário, kanban (padrão Mooduo) */
+  --radius-sheet: 8px;    /* modais e sheets (padrão Mooduo) */
+  --radius-pill: 999px;   /* só badges, etiquetas e indicadores */
   --mooduo-radius-sm: var(--radius-s);
   --mooduo-radius-md: var(--radius-m);
   --mooduo-radius-lg: var(--radius-l);
@@ -93,11 +93,13 @@
   --material-edge: rgba(0, 0, 0, 0.08);   /* fio de luz na borda do material */
   --hairline: color-mix(in srgb, var(--mooduo-border) 80%, transparent);
 
-  /* Sombras em camadas suaves */
+  /* Sombras: card e bloco parado não têm sombra (só borda de 1px).
+     Sombra só em sobreposição (menu, popover, toast, modal): um único --mooduo-shadow-pop. */
+  --mooduo-shadow-pop: 0 4px 12px rgba(0, 0, 0, 0.12);
   --mooduo-shadow-sm: 0 1px 1px rgba(0, 0, 0, 0.03), 0 1px 2px rgba(0, 0, 0, 0.04);
-  --mooduo-shadow-md: 0 1px 2px rgba(0, 0, 0, 0.03), 0 4px 8px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.05);
-  --mooduo-shadow-lg: 0 2px 4px rgba(0, 0, 0, 0.04), 0 8px 16px rgba(0, 0, 0, 0.06), 0 24px 48px rgba(0, 0, 0, 0.10);
-  --shadow-sheet: 0 4px 8px rgba(0, 0, 0, 0.05), 0 16px 32px rgba(0, 0, 0, 0.10), 0 40px 80px rgba(0, 0, 0, 0.16);
+  --mooduo-shadow-md: none;
+  --mooduo-shadow-lg: var(--mooduo-shadow-pop);
+  --shadow-sheet: var(--mooduo-shadow-pop);
 }
 
 /* ----- Tema escuro --------------------------------------------------------
@@ -130,9 +132,10 @@
     --mooduo-overlay: rgba(0, 0, 0, 0.55);
     --material-edge: rgba(255, 255, 255, 0.10);
     --mooduo-shadow-sm: 0 1px 1px rgba(0, 0, 0, 0.30), 0 1px 2px rgba(0, 0, 0, 0.30);
-    --mooduo-shadow-md: 0 1px 2px rgba(0, 0, 0, 0.30), 0 4px 8px rgba(0, 0, 0, 0.30), 0 8px 24px rgba(0, 0, 0, 0.32);
-    --mooduo-shadow-lg: 0 2px 4px rgba(0, 0, 0, 0.35), 0 8px 16px rgba(0, 0, 0, 0.38), 0 24px 48px rgba(0, 0, 0, 0.45);
-    --shadow-sheet: 0 4px 8px rgba(0, 0, 0, 0.35), 0 16px 32px rgba(0, 0, 0, 0.45), 0 40px 80px rgba(0, 0, 0, 0.55);
+    --mooduo-shadow-pop: 0 4px 12px rgba(0, 0, 0, 0.45);
+    --mooduo-shadow-md: none;
+    --mooduo-shadow-lg: var(--mooduo-shadow-pop);
+    --shadow-sheet: var(--mooduo-shadow-pop);
   }
 }
 :root[data-theme="dark"] {
@@ -149,9 +152,10 @@
   --mooduo-danger: #FF8A80; --mooduo-danger-hover: #FFA8A0; --mooduo-danger-soft: #3D1A17;
   --mooduo-overlay: rgba(0, 0, 0, 0.55); --material-edge: rgba(255, 255, 255, 0.10);
   --mooduo-shadow-sm: 0 1px 1px rgba(0, 0, 0, 0.30), 0 1px 2px rgba(0, 0, 0, 0.30);
-  --mooduo-shadow-md: 0 1px 2px rgba(0, 0, 0, 0.30), 0 4px 8px rgba(0, 0, 0, 0.30), 0 8px 24px rgba(0, 0, 0, 0.32);
-  --mooduo-shadow-lg: 0 2px 4px rgba(0, 0, 0, 0.35), 0 8px 16px rgba(0, 0, 0, 0.38), 0 24px 48px rgba(0, 0, 0, 0.45);
-  --shadow-sheet: 0 4px 8px rgba(0, 0, 0, 0.35), 0 16px 32px rgba(0, 0, 0, 0.45), 0 40px 80px rgba(0, 0, 0, 0.55);
+  --mooduo-shadow-pop: 0 4px 12px rgba(0, 0, 0, 0.45);
+  --mooduo-shadow-md: none;
+  --mooduo-shadow-lg: var(--mooduo-shadow-pop);
+  --shadow-sheet: var(--mooduo-shadow-pop);
 }
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }

@@ -7,7 +7,7 @@ dialog.o-linha > header { display: flex; align-items: center; justify-content: s
 .o-dev-modal-btn svg { width: 18px; height: 18px; }
 .o-dev-modal-menu { position: absolute; z-index: 60; top: 36px; right: 0; width: max-content; min-width: 260px; max-width: 360px; max-height: 60vh; overflow: auto;
   padding: 6px; background: var(--mooduo-surface); border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md);
-  box-shadow: var(--mooduo-shadow-md); font-size: 13px; text-align: left; }
+  box-shadow: var(--mooduo-shadow-pop); font-size: 13px; text-align: left; }
 .o-dev-modal-menu[hidden] { display: none; }
 .o-dev-modal-cab { padding: 8px 8px 4px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--mooduo-text-muted); }
 .o-dev-modal-menu a { display: block; padding: 6px 8px; color: var(--mooduo-text); text-decoration: none; border-radius: 6px; }

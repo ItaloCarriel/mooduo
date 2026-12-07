@@ -1384,6 +1384,6 @@ def manifesto():
     import json
 
     corpo = {"name": "Mooduo Restaurante", "short_name": "Restaurante", "start_url": "/restaurante/painel", "scope": "/restaurante/",
-             "display": "standalone", "orientation": "any", "background_color": "#f6f5f1", "theme_color": "#0b6b57",
+             "display": "standalone", "orientation": "any", "background_color": "#F5F5F7", "theme_color": "#0b6b57",
              "icons": [{"src": "/static/mooduo-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}]}
     return Response(json.dumps(corpo), media_type="application/manifest+json", headers={"Cache-Control": "public, max-age=3600"})

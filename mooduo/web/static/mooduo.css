@@ -8,8 +8,8 @@
   --mooduo-primary: #0B6B57; --mooduo-primary-hover: #08513F; --mooduo-primary-active: #063F31;
   --mooduo-primary-soft: #E2F0EC; --mooduo-primary-tint: #EEF5F2; --mooduo-on-primary: #fff;
   --mooduo-secondary: #2F5BD3; --mooduo-secondary-soft: #E6ECFA; --mooduo-link: #2F5BD3;
-  --mooduo-bg: #F6F5F1; --mooduo-surface: #fff; --mooduo-text: #1B1D21; --mooduo-text-muted: #5B5F66;
-  --mooduo-border: #E3E1DA; --mooduo-border-strong: #8C9097; --mooduo-focus: #2F5BD3;
+  --mooduo-bg: #F5F5F7; --mooduo-surface: #fff; --mooduo-text: #1D1D1F; --mooduo-text-muted: #636366;
+  --mooduo-border: #E1E1E6; --mooduo-border-strong: #8A8A8E; --mooduo-focus: #2F5BD3;
   --mooduo-success: #14703F; --mooduo-success-soft: #E3F2E8; --mooduo-syncing: #2F5BD3; --mooduo-syncing-soft: #E6ECFA;
   --mooduo-offline: #8A5300; --mooduo-offline-soft: #FCEFD6; --mooduo-danger: #B42318; --mooduo-danger-hover: #8F1C13; --mooduo-danger-soft: #FDECEA;
   --mooduo-font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -17,7 +17,7 @@
   --mooduo-font-body: var(--mooduo-font-family);
   --mooduo-font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
   --mooduo-radius-sm: 6px; --mooduo-radius-md: 8px; --mooduo-radius-lg: 12px; --mooduo-radius-pill: 999px;
-  --mooduo-shadow-sm: 0 1px 2px rgba(27,29,33,.06); --mooduo-shadow-md: 0 2px 8px rgba(27,29,33,.08); --mooduo-shadow-lg: 0 12px 32px rgba(27,29,33,.18);
+  --mooduo-shadow-sm: 0 1px 2px rgba(0,0,0,.06); --mooduo-shadow-pop: 0 4px 12px rgba(0,0,0,.12); --mooduo-shadow-md: none; --mooduo-shadow-lg: var(--mooduo-shadow-pop);
   --mooduo-overlay: rgba(27,29,33,.48);
 }
 
@@ -90,19 +90,19 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .o-menu-sections > a:hover { background: var(--mooduo-bg); text-decoration: none; }
 .o-menu-drop { position: relative; display: flex; align-items: stretch; }
 .o-menu-drop > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 4px; height: 100%; padding: 0 12px;
-  border-bottom: 2px solid transparent; color: var(--mooduo-text); white-space: nowrap; }
+  border: 1px solid transparent; border-bottom: 2px solid transparent; color: var(--mooduo-text); white-space: nowrap; }
 .o-menu-drop > summary::-webkit-details-marker { display: none; }
 .o-menu-drop > summary .o-icon { width: 12px; height: 12px; }
 .o-menu-drop > summary:hover { background: var(--mooduo-bg); }
 .o-menu-drop.active > summary { border-bottom-color: var(--mooduo-primary); font-weight: 600; color: var(--mooduo-primary); }
 .o-menu-drop[open] > summary {
   background: var(--mooduo-surface); color: var(--mooduo-text); font-weight: 500;
-  border-bottom-color: transparent; box-shadow: inset 0 0 0 1px var(--mooduo-border); z-index: 302;
+  border: 1px solid var(--mooduo-border); border-bottom: 2px solid transparent; z-index: 302;
 }
 .o-menu-drop .o-dropdown-menu {
   left: 0; right: auto; top: 100%; min-width: max(100%, 200px); width: max-content;
   margin: 0; padding: 6px 0; border-radius: 0; z-index: 301;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, .1);
+  box-shadow: var(--mooduo-shadow-pop);
 }
 .o-menu-drop .o-dropdown-menu a {
   display: block; height: auto; padding: 7px 16px; margin: 0; border: 0; border-radius: 0;

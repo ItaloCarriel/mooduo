@@ -1,4 +1,4 @@
-"""Conversa da O.S. (módulo Mensagens): mensagens, notas internas, anexos, seguidores e o histórico de alterações.
+"""Conversa e atividades da O.S. (módulo Mensagens): mensagens, notas internas, anexos, seguidores e atividades.
 
 Entra pelo roteador de ``servico_web`` (o registro de rotas sob demanda em ``app.py`` fica para o M1b). Sem o módulo
 ``mooduo_mensagens`` instalado, todo endereço daqui responde 404. Sem acesso ao registro dono do fio: 403 (AccessError)."""
@@ -13,14 +13,15 @@ from urllib.parse import quote
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
-from ..orm import AccessError
+from .. import clock
+from ..orm import AccessError, Filter
 
 router = APIRouter()
 
 MODELO = "svc.ordem"
 _LIMITE_LEITURA = 20 * 1024 * 1024 + 1          # lê no máximo isto de cada arquivo (o limite real vem da configuração)
-FILTROS = [("tudo", "Tudo"), ("mensagens", "Mensagens"), ("notas", "Notas internas"), ("alteracoes", "Alterações"),
-           ("sistema", "Sistema")]
+FILTROS = [("tudo", "Tudo"), ("mensagens", "Mensagens"), ("notas", "Notas internas"), ("atividades", "Atividades"),
+           ("alteracoes", "Alterações"), ("sistema", "Sistema")]
 
 
 def _web():
@@ -31,9 +32,10 @@ def _web():
 
 def _mods():
     from ..addons.mooduo_mensagens import acesso as AC
+    from ..addons.mooduo_mensagens import atividades as AT
     from ..addons.mooduo_mensagens import servico as SV
 
-    return AC, SV
+    return AC, SV, AT
 
 
 def _exigir_instalado(env) -> None:
@@ -81,6 +83,18 @@ async def _ler_arquivos(request, form, volta: str):
     except MensagensErro as exc:
         _web()[4](request, "error", str(exc))
         return [], RedirectResponse(volta, status_code=303)
+
+
+def _data(txt) -> dt.date | None:
+    txt = str(txt or "").strip()
+    if not txt:
+        return None
+    try:
+        return dt.date.fromisoformat(txt)
+    except ValueError:
+        from ..addons.mooduo_mensagens.acesso import MensagensErro
+
+        raise MensagensErro("Data inválida.") from None
 
 
 def _uuid(txt):
@@ -148,7 +162,7 @@ def _tipo_msg(m: dict) -> str:
 @router.get("/servicos/{rid}/conversa", response_class=HTMLResponse)
 def conversa(request: Request, rid: uuid.UUID, filtro: str = "tudo"):
     env_of, _fe, load_context, render, _toast = _web()
-    AC, SV = _mods()
+    AC, SV, AT = _mods()
     ctx = load_context(request)
     filtro = filtro if filtro in dict(FILTROS) else "tudo"
     with env_of(ctx) as env:
@@ -165,6 +179,7 @@ def conversa(request: Request, rid: uuid.UUID, filtro: str = "tudo"):
         pode_escrever = AC.pode(env, MODELO, rid, "write")
         pode_nota = AC.pode(env, MODELO, rid, AC.perm_nota(env))
         segs = SV.seguidores(env, MODELO, rid)
+        atividades = AT.do_registro(env, MODELO, rid)
         info = {"id": ordem.id, "nome": ordem.nome or "", "cliente": getattr(ordem, "cliente_nome", "") or "",
                 "destino": SV.destino_do_registro(env, ordem) or ""}
         from ..views import ramo_do_env
@@ -174,10 +189,11 @@ def conversa(request: Request, rid: uuid.UUID, filtro: str = "tudo"):
 
         dados = dict(
             os=info, msgs=msgs, filtro=filtro, filtros=filtros, seguidores=segs,
-            eu_sigo=any(s["usuario_id"] == env.user_id for s in segs),
+            eu_sigo=any(s["usuario_id"] == env.user_id for s in segs), atividades=atividades,
+            tipos=[{"id": t.id, "nome": t.nome} for t in AT.tipos(env, MODELO)] if pode_escrever else [],
             usuarios=usuarios(env) if pode_escrever else [],
-            pode_escrever=pode_escrever, pode_nota=pode_nota,
-            eu=env.user_id, limite_mb=ARM.limite_bytes(env) // (1024 * 1024), pet=pet)
+            pode_escrever=pode_escrever, pode_nota=pode_nota, pode_configurar=AC.pode_configurar(env),
+            eu=env.user_id, limite_mb=ARM.limite_bytes(env) // (1024 * 1024), hoje=clock.hoje(env), pet=pet)
     return render(request, "servicos_conversa.html", ctx, **dados)
 
 
@@ -188,7 +204,7 @@ async def conversa_nota(request: Request, rid: uuid.UUID):
     if erro:
         return erro
     corpo = str(form.get("corpo") or "")
-    _AC, SV = _mods()
+    _AC, SV, _AT = _mods()
     return _acao(request, f"/servicos/{rid}/conversa", lambda env: SV.nota(env, MODELO, rid, corpo, anexos=arquivos),
                  "Nota registrada.")
 
@@ -200,7 +216,7 @@ async def conversa_mensagem(request: Request, rid: uuid.UUID):
     if erro:
         return erro
     corpo = str(form.get("corpo") or "")
-    _AC, SV = _mods()
+    _AC, SV, _AT = _mods()
     return _acao(request, f"/servicos/{rid}/conversa", lambda env: SV.postar(env, MODELO, rid, corpo, anexos=arquivos),
                  "Mensagem registrada. O envio real (e-mail/WhatsApp) entra no M2 — por enquanto fica no canal simulado.")
 
@@ -209,7 +225,7 @@ async def conversa_mensagem(request: Request, rid: uuid.UUID):
 async def conversa_seguir(request: Request, rid: uuid.UUID):
     form = await request.form()
     ids = [u for u in (_uuid(x) for x in form.getlist("usuario_id")) if u] or None
-    _AC, SV = _mods()
+    _AC, SV, _AT = _mods()
     return _acao(request, f"/servicos/{rid}/conversa", lambda env: SV.seguir(env, MODELO, rid, ids),
                  lambda n: "Seguidor incluído." if ids else "Agora você segue esta OS.")
 
@@ -218,15 +234,33 @@ async def conversa_seguir(request: Request, rid: uuid.UUID):
 async def conversa_deixar(request: Request, rid: uuid.UUID):
     form = await request.form()
     uid = _uuid(form.get("usuario_id"))
-    _AC, SV = _mods()
+    _AC, SV, _AT = _mods()
     return _acao(request, f"/servicos/{rid}/conversa", lambda env: SV.deixar_de_seguir(env, MODELO, rid, uid),
                  "Seguidor removido.")
+
+
+@router.post("/servicos/{rid}/conversa/atividade")
+async def conversa_atividade(request: Request, rid: uuid.UUID):
+    form = await request.form()
+    _AC, _SV, AT = _mods()
+
+    def fazer(env):
+        tipo = _uuid(form.get("tipo_id"))
+        if not tipo:
+            from ..addons.mooduo_mensagens.acesso import MensagensErro
+
+            raise MensagensErro("Escolha o tipo de atividade.")
+        return AT.agendar(env, MODELO, rid, tipo, prazo=_data(form.get("prazo")),
+                          responsavel_id=_uuid(form.get("responsavel_id")), resumo=str(form.get("resumo") or ""),
+                          nota=str(form.get("nota") or ""))
+
+    return _acao(request, f"/servicos/{rid}/conversa", fazer, "Atividade agendada.")
 
 
 @router.get("/servicos/conversa/anexos/{aid}")
 def conversa_anexo(request: Request, aid: uuid.UUID, baixar: int = 0):
     env_of, _fe, load_context, _render, _toast = _web()
-    _AC, SV = _mods()
+    _AC, SV, _AT = _mods()
     ctx = load_context(request)
     with env_of(ctx) as env:
         _exigir_instalado(env)
@@ -241,3 +275,131 @@ def conversa_anexo(request: Request, aid: uuid.UUID, baixar: int = 0):
         "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
         "Content-Disposition": f"{disp}; filename=\"{html.escape(seguro, quote=True)}\"; filename*=UTF-8''{quote(seguro)}"})
+
+
+# ------------------------------------------------------------------ ações na atividade
+@router.post("/servicos/atividades/{aid}/concluir")
+async def atividade_concluir(request: Request, aid: uuid.UUID):
+    form = await request.form()
+    arquivos, erro = await _ler_arquivos(request, form, _volta(form, "/servicos/atividades"))
+    if erro:
+        return erro
+    retorno = str(form.get("retorno") or "")
+    _AC, _SV, AT = _mods()
+
+    def ok(res):
+        if res.get("proxima"):
+            return "Atividade concluída. A próxima já foi agendada."
+        if res.get("sugerida"):
+            return "Atividade concluída. Sugestão: agende a próxima atividade."
+        return "Atividade concluída."
+
+    return _acao(request, _volta(form, "/servicos/atividades"),
+                 lambda env: AT.concluir(env, aid, retorno, anexos=arquivos), ok)
+
+
+@router.post("/servicos/atividades/{aid}/adiar")
+async def atividade_adiar(request: Request, aid: uuid.UUID):
+    form = await request.form()
+    _AC, _SV, AT = _mods()
+    try:
+        dias = int(form.get("dias") or 1)
+    except (TypeError, ValueError):
+        dias = 1
+    return _acao(request, _volta(form, "/servicos/atividades"), lambda env: AT.adiar(env, aid, dias),
+                 f"Prazo adiado em {dias} dia(s).")
+
+
+@router.post("/servicos/atividades/{aid}/cancelar")
+async def atividade_cancelar(request: Request, aid: uuid.UUID):
+    form = await request.form()
+    _AC, _SV, AT = _mods()
+    return _acao(request, _volta(form, "/servicos/atividades"), lambda env: AT.cancelar(env, aid), "Atividade cancelada.")
+
+
+# ------------------------------------------------------------------ minhas atividades
+@router.get("/servicos/atividades", response_class=HTMLResponse)
+def minhas_atividades(request: Request, concluidas: int = 0):
+    env_of, _fe, load_context, render, _toast = _web()
+    AC, _SV, AT = _mods()
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        _exigir_instalado(env)
+        lista = AT.minhas(env, incluir_concluidas=bool(concluidas))
+        nomes = {}
+        ids = [a["registro_id"] for a in lista if a["modelo"] == MODELO and a["registro_id"]]
+        if ids:
+            nomes = {o.id: o.nome for o in env["svc.ordem"].search(Filter.in_("id", ids), limit=len(ids))}
+        for a in lista:
+            a["registro_nome"] = nomes.get(a["registro_id"]) if a["modelo"] == MODELO else None
+            a["url"] = f"/servicos/{a['registro_id']}/conversa" if a["registro_nome"] else None
+        grupos = {k: [a for a in lista if a["estado"] == k] for k in ("atrasada", "hoje", "planejada", "concluida", "cancelada")}
+        dados = dict(grupos=grupos, total=len(lista), concluidas=bool(concluidas),
+                     tipos=[{"id": t.id, "nome": t.nome} for t in AT.tipos(env)],
+                     pode_configurar=AC.pode_configurar(env),
+                     relatorio=AT.relatorio(env) if AC.pode_configurar(env) else [])
+    return render(request, "servicos_atividades.html", ctx, **dados)
+
+
+@router.post("/servicos/atividades/tarefa")
+async def tarefa_pessoal(request: Request):
+    form = await request.form()
+    _AC, _SV, AT = _mods()
+
+    def fazer(env):
+        tipo = _uuid(form.get("tipo_id")) or "a_fazer"
+        return AT.tarefa_pessoal(env, tipo, prazo=_data(form.get("prazo")), resumo=str(form.get("resumo") or ""),
+                                 nota=str(form.get("nota") or ""))
+
+    return _acao(request, "/servicos/atividades", fazer, "Tarefa criada.")
+
+
+# ------------------------------------------------------------------ configurar: tipos de atividade
+def _opcoes_tipo():
+    from ..addons.mooduo_mensagens.models import ENCADEAMENTO, UNIDADES_PRAZO
+
+    return {"unidades": UNIDADES_PRAZO, "encadeamentos": ENCADEAMENTO, "nomes_unidade": dict(UNIDADES_PRAZO),
+            "nomes_encad": dict(ENCADEAMENTO)}
+
+
+@router.get("/servicos/atividades/tipos", response_class=HTMLResponse)
+def tipos_pagina(request: Request, editar: str = ""):
+    env_of, _fe, load_context, render, _toast = _web()
+    AC, _SV, _AT = _mods()
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        _exigir_instalado(env)
+        AC.exigir_configurar(env)
+        todos = env["msg.atividade_tipo"].search(Filter.TRUE, order="sequencia, nome", limit=500)
+        nomes = {t.id: t.nome for t in todos}
+        lista = [{"id": t.id, "nome": t.nome, "padrao": not t.company_id, "ativo": t.ativo, "prazo_qtd": t.prazo_qtd or 0,
+                  "prazo_unidade": t.prazo_unidade, "encadeamento": t.encadeamento, "proximo_tipo_id": t.proximo_tipo_id,
+                  "proximo": nomes.get(t.proximo_tipo_id) or "", "resumo_padrao": t.resumo_padrao or "",
+                  "responsavel_padrao_id": t.responsavel_padrao_id} for t in todos]
+        atual = next((t for t in lista if str(t["id"]) == editar and not t["padrao"]), None)
+        dados = dict(tipos=lista, atual=atual, usuarios=usuarios(env), **_opcoes_tipo())
+    return render(request, "servicos_atividade_tipos.html", ctx, **dados)
+
+
+def _form_tipo(form) -> dict:
+    return {"nome": form.get("nome"), "resumo_padrao": form.get("resumo_padrao"), "prazo_qtd": form.get("prazo_qtd"),
+            "prazo_unidade": form.get("prazo_unidade"), "encadeamento": form.get("encadeamento"),
+            "proximo_tipo_id": _uuid(form.get("proximo_tipo_id")),
+            "responsavel_padrao_id": _uuid(form.get("responsavel_padrao_id")), "ativo": bool(form.get("ativo"))}
+
+
+@router.post("/servicos/atividades/tipos")
+async def tipo_criar(request: Request):
+    form = await request.form()
+    _AC, _SV, AT = _mods()
+    dados = _form_tipo(form)
+    dados["ativo"] = True
+    return _acao(request, "/servicos/atividades/tipos", lambda env: AT.salvar_tipo(env, dados), "Tipo criado.")
+
+
+@router.post("/servicos/atividades/tipos/{tid}")
+async def tipo_salvar(request: Request, tid: uuid.UUID):
+    form = await request.form()
+    _AC, _SV, AT = _mods()
+    return _acao(request, "/servicos/atividades/tipos", lambda env: AT.salvar_tipo(env, _form_tipo(form), tid),
+                 "Tipo salvo.")

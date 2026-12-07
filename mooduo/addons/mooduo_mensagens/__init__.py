@@ -7,4 +7,4 @@ Uso nos módulos::
     M.nota(env, "svc.ordem", os_id, "Cliente avisado por telefone")
 """
 
-from . import legado, models  # noqa: F401
+from . import atividades, legado, models  # noqa: F401

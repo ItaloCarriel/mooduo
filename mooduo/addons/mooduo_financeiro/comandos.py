@@ -161,3 +161,20 @@ def registrar(sub) -> None:
     c.add_argument("--aplicar", action="store_true", help="grava (sem isto só simula)")
     c.add_argument("--por", help="quem autorizou a aplicação (obrigatório com --aplicar)")
     c.add_argument("--saida", default="var/contabil", help="pasta do JSON (padrão var/contabil)")
+
+
+# Plano A Pagar/A Receber, etapas 1 e 2 (núcleo financeiro): rastro das devoluções e do crediário do PDV, duplicatas
+# da Entrada ligadas ao título. Fica no fim do arquivo para não disputar linha com as etapas do plano contábil.
+def _titulos(env, cid, a) -> dict:
+    from ..mooduo_fatura.rastro_titulos import corrigir
+
+    return corrigir(env, cid, a)
+
+
+def _titulos_reverter(env, cid, a) -> dict:
+    from ..mooduo_fatura.rastro_titulos import reverter
+
+    return reverter(env, cid, a)
+
+
+ACOES.update({"titulos": _titulos, "titulos-reverter": _titulos_reverter})

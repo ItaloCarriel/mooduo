@@ -1,7 +1,7 @@
 /* Busca no padrão do Odoo: sugestões, filtro personalizado e favoritos. */
 .o-search-input { position: relative; }
 .o-search-sug { position: absolute; z-index: 50; top: calc(100% + 4px); left: 0; right: 0; margin: 0; padding: 4px; list-style: none;
-  background: var(--mooduo-surface); border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md); box-shadow: var(--mooduo-shadow-md);
+  background: var(--mooduo-surface); border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md); box-shadow: var(--mooduo-shadow-pop);
   max-height: 60vh; overflow: auto; font-size: 14px; }
 .o-search-sug[hidden] { display: none; }
 .o-search-sug li { padding: 7px 10px; border-radius: 6px; cursor: pointer; }

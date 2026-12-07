@@ -23,12 +23,15 @@ from datetime import timedelta
 
 from .dados import Contexto, KpiValor
 from .painel import agora
+from .telas.fonte_mooduo_telas import FonteMooduoTelas
 
 _UUID = re.compile(r"^[0-9a-fA-F-]{36}$")
 
 
-class FonteMooduo:
+
+class FonteMooduo(FonteMooduoTelas):
     def __init__(self, url: str | None = None, empresa_id: str | None = None):
+        FonteMooduoTelas.__init__(self, self)
         self._url = url if url is not None else os.getenv("MOODUO_CONSOLE_DB_URL", "")
         self._empresa = (empresa_id if empresa_id is not None else os.getenv("MOODUO_CONSOLE_EMPRESA_ID", "")).strip()
         if self._empresa and not _UUID.match(self._empresa):

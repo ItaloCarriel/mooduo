@@ -7,13 +7,13 @@
   --pc-secundaria: var(--mooduo-secondary);
   --pc-tinta: var(--mooduo-on-primary);
   --pc-grafite: #1B1D21;              /* moldura do PDV (Brand Book) */
-  --pc-papel: #F6F5F1;                /* fundo */
-  --pc-fundo: #F6F5F1;
+  --pc-papel: #F5F5F7;                /* fundo Mooduo */
+  --pc-fundo: #F5F5F7;
   --pc-superficie: #FFFFFF;
-  --pc-texto: #1B1D21;
-  --pc-texto-suave: #5B5F66;
-  --pc-borda: #E3E1DA;                /* Linha */
-  --pc-borda-forte: #8C9097;          /* borda de campo */
+  --pc-texto: #1D1D1F;
+  --pc-texto-suave: #636366;
+  --pc-borda: #E1E1E6;                /* borda Mooduo */
+  --pc-borda-forte: #8A8A8E;          /* borda de campo */
   --pc-perigo: #B42318;
   --pc-sucesso: #14703F;              /* Sincronizado */
   --pc-sucesso-suave: #E3F2E8;
@@ -57,7 +57,7 @@
 .pc-opcao-menu > summary::-webkit-details-marker { display: none; }
 .pc-menu { position: absolute; z-index: 20; min-width: 240px; padding: 6px; margin-top: 4px;
   background: var(--pc-superficie); color: var(--pc-texto); border: 1px solid var(--pc-borda);
-  border-radius: var(--radius-m); box-shadow: var(--mooduo-shadow-md); }
+  border-radius: var(--radius-m); box-shadow: var(--mooduo-shadow-pop); }
 .pc-menu-item { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 8px 10px;
   border-radius: var(--radius-s); cursor: pointer; color: var(--pc-texto); font: inherit; }
 .pc-menu-item:hover { background: var(--pc-fundo); }
@@ -69,8 +69,8 @@
   border-bottom: 1px solid var(--pc-borda); }
 
 /* cartões do design system */
-.pc-card { background: var(--pc-superficie); border: 1px solid var(--pc-borda); border-radius: var(--radius-card);
-  box-shadow: var(--mooduo-shadow-sm); }
+.pc-card { background: var(--pc-superficie); border: 1px solid var(--pc-borda); border-radius: 8px;
+  box-shadow: none; }
 
 /* corpo: produto em destaque, campos e cupom */
 .pc-corpo { display: grid; grid-template-columns: minmax(240px, 30%) minmax(0, 1fr); gap: 16px; padding: 16px; flex: 1; min-height: 0; overflow: auto; }
@@ -99,7 +99,7 @@
 .pc-linha-campos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .pc-sugestoes { position: absolute; top: 100%; left: 0; right: 0; z-index: 30; list-style: none; margin: 4px 0 0; padding: 4px;
   background: var(--pc-superficie); color: var(--pc-texto); border: 1px solid var(--pc-borda); border-radius: var(--radius-m);
-  box-shadow: var(--mooduo-shadow-lg); max-height: 260px; overflow: auto; }
+  box-shadow: var(--mooduo-shadow-pop); max-height: 260px; overflow: auto; }
 .pc-sugestoes li + li { border-top: 1px solid var(--pc-borda); }
 .pc-sugestao { width: 100%; text-align: left; padding: 10px 10px; background: none; border: 0; border-radius: var(--radius-s);
   cursor: pointer; font: inherit; font-size: var(--fs-body); color: var(--pc-texto); }
@@ -108,8 +108,8 @@
 /* cupom: lista do design system dentro de um cartão */
 .pc-cupom-titulo { font-size: var(--fs-caption); font-weight: 600; color: var(--pc-texto-suave); text-transform: uppercase;
   letter-spacing: .04em; padding: 0 4px; }
-.pc-cupom { background: var(--pc-superficie); border: 1px solid var(--pc-borda); border-radius: var(--radius-card);
-  flex: 1; min-height: 160px; overflow: auto; box-shadow: var(--mooduo-shadow-sm); }
+.pc-cupom { background: var(--pc-superficie); border: 1px solid var(--pc-borda); border-radius: 8px;
+  flex: 1; min-height: 160px; overflow: auto; box-shadow: none; }
 .pc-tabela { font-size: var(--fs-body); }
 .pc-tabela th { position: sticky; top: 0; z-index: 1; background: var(--surface-sunken, var(--pc-fundo)); text-align: left;
   padding: 8px 10px; font-size: var(--fs-caption); font-weight: 600; color: var(--pc-texto-suave); }
@@ -135,7 +135,7 @@
 .pc-rodape { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(240px, 1fr); align-items: stretch; gap: 16px;
   padding: 12px 16px; background: var(--pc-superficie); border-top: 1px solid var(--pc-borda); }
 .pc-status { align-self: center; font-weight: 600; font-size: var(--fs-title-3); text-align: center; min-width: 180px;
-  padding: 12px 18px; border-radius: var(--radius-card); }
+  padding: 12px 18px; border-radius: 8px; }
 .pc-ocupado { background: var(--pc-primaria); color: var(--pc-tinta); }
 .pc-livre { background: var(--pc-fundo); color: var(--pc-texto); border: 1px solid var(--pc-borda); }
 .pc-cliente { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-body); min-width: 0; }
@@ -209,7 +209,7 @@
   background: var(--mooduo-surface); border: 1px solid var(--mooduo-border); border-radius: var(--radius-m); }
 .pdv-off-achado:hover { background: var(--mooduo-bg); }
 .pdv-off-venda { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 14px; background: var(--mooduo-surface);
-  border: 1px solid var(--mooduo-border); border-radius: var(--radius-card); box-shadow: var(--mooduo-shadow-sm); }
+  border: 1px solid var(--mooduo-border); border-radius: 8px; box-shadow: none; }
 .pdv-off-venda .o-list { font-size: var(--fs-body); }
 .pdv-off-total { display: flex; justify-content: space-between; align-items: baseline; font-size: var(--fs-title-2); font-weight: 600;
   font-variant-numeric: tabular-nums; }

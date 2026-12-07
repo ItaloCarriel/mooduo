@@ -1,7 +1,7 @@
 sections:
   - key: email
     label: E-mail
-    icon: configuracoes
+    icon: email
     order: 75
     groups:
       - key: email_endereco

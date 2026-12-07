@@ -47,9 +47,10 @@
   </div>
 </div>
 <style>
-  .o-content > .o-form-sheet.o-2fa { max-width: 640px; margin-left: auto; margin-right: auto; }
+  .o-content > .o-form-sheet.o-2fa { max-width:none; margin-left:max(var(--o-gutter), calc((100% - 640px) / 2)); margin-right:max(var(--o-gutter), calc((100% - 640px) / 2)); }
   .o-2fa h2 { margin: 0 0 8px; } .o-2fa h3 { margin: 22px 0 6px; }
   .o-form-sheet.o-2fa .o-login-form .o-btn { align-self: flex-start; }
+  @media (max-width:560px){ .o-form-sheet.o-2fa .o-login-form .o-btn{ align-self:stretch; } }
   #f-cod1, #f-cod2 { font-variant-numeric: tabular-nums; letter-spacing: .12em; }
   .o-login-form input[aria-invalid="true"] { border-color: var(--mooduo-danger); }
   .o-login-form .o-field-error { margin: -4px 0 4px; }

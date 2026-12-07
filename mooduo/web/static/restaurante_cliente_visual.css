@@ -43,7 +43,7 @@ body.cl-pagina :focus-visible { outline: 3px solid var(--cl-acento); outline-off
   gap: 18px; padding: 24px; background: #121214; color: #F5F5F7; text-align: center; cursor: pointer; }
 .cl-descanso[hidden], .cl-slide[hidden] { display: none; }
 .cl-slide { margin: 0; display: grid; gap: 14px; justify-items: center; max-width: min(960px, 92vw); }
-.cl-slide img { width: 100%; max-height: 62vh; object-fit: cover; border-radius: 18px; }
+.cl-slide img { width: 100%; max-height: 62vh; object-fit: cover; border-radius: 8px; }
 .cl-slide h2 { margin: 0; font-size: clamp(1.6rem, 4vw, 2.8rem); font-weight: 600; }
 .cl-slide p { margin: 0; font-size: clamp(1rem, 2vw, 1.25rem); color: #F5F5F7; }
 .cl-logo img { max-width: min(420px, 70vw); max-height: 42vh; object-fit: contain; }

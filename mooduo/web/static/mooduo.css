@@ -186,7 +186,7 @@ body.o-home .o-navbar .o-menu-toggle { display: none; }  /* a home já é a grad
 .o-app:hover { text-decoration: none; }
 .o-app .o-app-icon { width: 72px; height: 72px; transition: transform 160ms ease; }
 .o-app:hover .o-app-icon, .o-app:focus-visible .o-app-icon { transform: translateY(-3px) scale(1.04); }
-.o-caption { font-size: .8125rem; font-weight: 500; text-align: center; line-height: 1.25; text-shadow: 0 1px 0 rgba(255,255,255,.6); }
+.o-caption { font-size: .8125rem; font-weight: 500; text-align: center; line-height: 1.25; }
 .o-app.is-soon .o-app-icon { opacity: .45; }
 .o-app.is-soon .o-caption { color: var(--mooduo-text-muted); }
 .o-app.is-soon:hover .o-app-icon { transform: none; opacity: .6; }
@@ -372,7 +372,7 @@ body.o-home .o-navbar .o-menu-toggle { display: none; }  /* a home já é a grad
 .o-content:has(.o-kanban) { background: var(--mooduo-bg); }
 .o-kanban-record {
   display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; background: var(--mooduo-surface); color: var(--mooduo-text);
-  border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-lg); box-shadow: var(--mooduo-shadow-sm); text-decoration: none;
+  border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-lg); box-shadow: none; text-decoration: none;
   transition: box-shadow 120ms ease, border-color 120ms ease;
 }
 a.o-kanban-record:hover { text-decoration: none; border-color: color-mix(in srgb, var(--mooduo-primary) 45%, var(--mooduo-border)); box-shadow: var(--mooduo-shadow-md); }

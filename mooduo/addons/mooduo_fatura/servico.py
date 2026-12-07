@@ -412,12 +412,31 @@ def _provisionar_comissao(env, mov, total) -> None:
 ORIGEM_DEBITO_COMISSAO = "Débito de comissão"        # lançamento do débito do vendedor, gerado pela devolução de venda
 
 
+TIPOS_A_RECEBER = ("venda", "devolucao_compra")      # sem partida para olhar: o lado vem do tipo do documento
+
+
+def lado_da_partida(debito, credito, mov_tipo: str | None = None) -> str:
+    """Critério único de lado do título (a receber ou a pagar), o mesmo da baixa, dos cards e dos filtros.
+
+    Vale o lado da partida da contrapartida: débito na conta do parceiro é direito (a receber), crédito é obrigação
+    (a pagar). Assim a devolução de venda já paga fica a pagar ao cliente, a devolução de compra já paga fica a receber
+    do fornecedor, e os títulos em lançamento (ICMS-ST/IPI do cliente, débito de comissão, guias) caem no lado certo.
+    Sem valor na partida, o lado vem do tipo do documento (venda e devolução de compra a receber; o resto a pagar)."""
+    liquido = _d(debito) - _d(credito)
+    if liquido > 0:
+        return "receber"
+    if liquido < 0:
+        return "pagar"
+    return "receber" if mov_tipo in TIPOS_A_RECEBER else "pagar"
+
+
 def acao_da_linha(mov_tipo: str, ln=None) -> str:
-    """O que a linha de contrapartida pede: receber (venda, devolução de compra, débito de comissão do vendedor) ou
-    pagar (compra, devolução de venda)."""
-    if mov_tipo == "lancamento" and ln is not None and _d(ln.debito) > 0:
-        return "receber"                         # lançamento com título a receber (débito do vendedor)
-    return "receber" if mov_tipo in ("venda", "devolucao_compra") else "pagar"
+    """O que a linha de contrapartida pede: receber (débito na conta do parceiro: venda, devolução de compra, ICMS-ST/IPI
+    do cliente, débito de comissão do vendedor) ou pagar (crédito: compra, devolução de venda, guia de imposto).
+    Mesmo critério de ``lado_da_partida``, usado também pelos cards e filtros de contas a pagar e a receber."""
+    if ln is None:
+        return lado_da_partida(ZERO, ZERO, mov_tipo)
+    return lado_da_partida(ln.debito, ln.credito, mov_tipo)
 
 
 def diarios_de_pagamento(env) -> list:
@@ -934,6 +953,8 @@ def _pagamentos_da_fatura(env, mov) -> list:
         if baixa.pagamento_id in vistos or baixa.pagamento_id == mov.id:
             continue
         pag = env["fin.movimento"].browse([baixa.pagamento_id])
+        if pag and pag.devolucao_de_id:
+            continue            # abatimento de devolução: não é pagamento; desfaz-se pelo estorno da própria devolução
         if pag and pag.estado == "lancado" and not pag.estornado:
             vistos.append(pag.id)
             achados.append(pag)
@@ -1652,18 +1673,81 @@ def confirmar_e_faturar_venda(env, pedido):
 
 
 # --------------------------------------------------------------------------- contas a pagar e a receber (cards do Financeiro)
-def contas_em_aberto(env) -> dict:
-    """Parcelas em aberto de fatura de compra (a pagar) e de venda (a receber): total do saldo e quantidade.
-
-    É a mesma regra dos filtros de "Contas a pagar" e "Contas a receber" na lista de itens de diário, assim o card e
-    a lista sempre mostram o mesmo número."""
-    out = {}
-    for papel, tipos in (("pagar", ("compra", "devolucao_compra")), ("receber", ("venda", "devolucao_venda"))):
-        movs = env["fin.movimento"].search(Filter.in_("tipo", list(tipos)), limit=100000)
-        ids = [m.id for m in movs]
-        parcelas = env["fin.parcela"].search(
-            Filter.and_(Filter.in_("movimento_id", ids), Filter.eq("situacao", "aberta")), limit=100000) if ids else []
-        total = sum((_d(p.saldo) for p in parcelas), ZERO)
-        out[papel] = {"total": total, "quantidade": len(parcelas),
-                      "movimentos": sorted({str(p.movimento_id) for p in parcelas})}
+def titulos_em_aberto(env) -> list[dict]:
+    """Parcelas em aberto de documentos lançados e em vigor (nem estornados nem documento de estorno), cada uma com o
+    seu lado pelo critério único (``lado_da_partida``): a partida da contrapartida ligada à parcela; sem linha ligada,
+    a soma das contrapartidas do documento; sem contrapartida, o tipo do documento. Entram também os títulos em
+    documento ``lancamento`` (ICMS-ST/IPI do cliente, guias de imposto, débito de comissão)."""
+    if "fin.parcela" not in env:
+        return []
+    rows = env.conn.execute(
+        """SELECT p.id, p.movimento_id, p.saldo, m.tipo,
+                  lig.debito AS lig_debito, lig.credito AS lig_credito,
+                  doc.debito AS doc_debito, doc.credito AS doc_credito
+             FROM fin_parcela p
+             JOIN fin_movimento m ON m.id = p.movimento_id
+             LEFT JOIN LATERAL (SELECT l.debito, l.credito FROM fin_movimento_linha l
+                                 WHERE l.parcela_id = p.id AND l.tipo_linha = 'contrapartida'
+                                 ORDER BY l.sequencia, l.id LIMIT 1) lig ON true
+             LEFT JOIN LATERAL (SELECT COALESCE(SUM(l.debito), 0) AS debito, COALESCE(SUM(l.credito), 0) AS credito
+                                  FROM fin_movimento_linha l
+                                 WHERE l.movimento_id = p.movimento_id AND l.tipo_linha = 'contrapartida') doc ON true
+            WHERE p.company_id = %s AND p.situacao = 'aberta'
+              AND m.estado = 'lancado' AND NOT COALESCE(m.estornado, false) AND m.estorno_de IS NULL""",
+        (env.company_id,)).fetchall()
+    out = []
+    for pid, mid, saldo, tipo, ld, lc, dd, dc in rows:
+        lado = lado_da_partida(ld, lc, tipo) if (ld is not None and (_d(ld) or _d(lc))) else lado_da_partida(dd, dc, tipo)
+        out.append({"parcela_id": pid, "movimento_id": mid, "saldo": _d(saldo), "lado": lado})
     return out
+
+
+def lado_do_titulo(env, parcela) -> str:
+    """Lado ("pagar" ou "receber") de uma parcela pelo critério único (ver ``titulos_em_aberto``)."""
+    ligadas = list(env["fin.movimento_linha"].search(Filter.and_(
+        Filter.eq("parcela_id", parcela.id), Filter.eq("tipo_linha", "contrapartida")), order="sequencia", limit=1))
+    mov = env["fin.movimento"].browse([parcela.movimento_id])
+    if ligadas and (_d(ligadas[0].debito) or _d(ligadas[0].credito)):
+        return lado_da_partida(ligadas[0].debito, ligadas[0].credito, mov.tipo)
+    contras = [ln for ln in _linhas(env, mov) if ln.tipo_linha == "contrapartida"]
+    return lado_da_partida(sum((_d(ln.debito) for ln in contras), ZERO), sum((_d(ln.credito) for ln in contras), ZERO),
+                           mov.tipo)
+
+
+def contas_em_aberto(env) -> dict:
+    """Contas a pagar e a receber em aberto: total do saldo, quantidade de parcelas, documentos e linhas a pagar ou a
+    receber de cada lado. O lado é o da baixa (``lado_da_partida``), não o tipo do documento.
+
+    É a mesma regra dos filtros de "Contas a pagar" e "Contas a receber" na lista de itens de diário, assim o card, a
+    lista e o botão Pagar/Receber sempre concordam."""
+    titulos = titulos_em_aberto(env)
+    out = {}
+    for papel in ("pagar", "receber"):
+        do_lado = [t for t in titulos if t["lado"] == papel]
+        out[papel] = {"total": sum((t["saldo"] for t in do_lado), ZERO), "quantidade": len(do_lado),
+                      "movimentos": sorted({str(t["movimento_id"]) for t in do_lado}),
+                      "parcelas": sorted({str(t["parcela_id"]) for t in do_lado})}
+    return out
+
+
+def linhas_em_aberto(env, papel: str) -> list[str]:
+    """Linhas a pagar ou a receber (contrapartida) com título em aberto do lado pedido: a linha ligada à parcela ou,
+    sem vínculo, as contrapartidas do documento que são daquele lado."""
+    titulos = [t for t in titulos_em_aberto(env) if t["lado"] == papel]
+    if not titulos:
+        return []
+    pids = [t["parcela_id"] for t in titulos]
+    mids = list({t["movimento_id"] for t in titulos})
+    rows = env.conn.execute(
+        """SELECT l.id, l.debito, l.credito, l.parcela_id, l.movimento_id, m.tipo
+             FROM fin_movimento_linha l JOIN fin_movimento m ON m.id = l.movimento_id
+            WHERE l.tipo_linha = 'contrapartida' AND l.movimento_id = ANY(%s)""", (mids,)).fetchall()
+    abertas = {str(p) for p in pids}
+    out = set()
+    for lid, deb, cred, pid, _mid, tipo in rows:
+        if pid is not None:
+            if str(pid) in abertas:
+                out.add(str(lid))
+        elif lado_da_partida(deb, cred, tipo) == papel:
+            out.add(str(lid))
+    return sorted(out)

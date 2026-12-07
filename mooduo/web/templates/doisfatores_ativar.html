@@ -17,21 +17,28 @@
   <h3>1. Escaneie o QR code</h3>
   <p class="o-muted">Abra um aplicativo autenticador (Google Authenticator, Microsoft Authenticator, Authy, 1Password…) e escaneie.</p>
   <div class="o-2fa-qr" role="img" aria-label="QR code para o aplicativo autenticador">{{ qr|safe }}</div>
-  <p class="o-muted">Sem câmera? Digite esta chave no aplicativo (tipo "baseada em tempo"): <code class="o-2fa-chave">{{ segredo }}</code></p>
+  <p class="o-muted">Sem câmera? Digite esta chave no aplicativo (tipo "baseada em tempo"): <code class="o-2fa-chave">{{ segredo }}</code><button class="o-btn o-btn-link" type="button" id="chave-copiar">Copiar chave</button></p>
   <h3>2. Confirme com o código</h3>
   <form method="post" action="{{ acao }}" class="o-login-form" data-loading>
     {% if modo == 'conta' %}{{ csrf_campo() }}{% endif %}
     <label for="f-codigo">Código de 6 dígitos que o aplicativo mostra agora</label>
-    <input id="f-codigo" name="codigo" inputmode="numeric" autocomplete="one-time-code" required autofocus maxlength="7" placeholder="000000">
+    <input id="f-codigo" name="codigo" inputmode="numeric" pattern="[0-9 ]{6,7}" spellcheck="false" autocomplete="one-time-code" required autofocus maxlength="7" placeholder="000000"{% if erro %} aria-invalid="true" aria-describedby="f-codigo-erro"{% endif %}>
+    {% if erro %}<p id="f-codigo-erro" class="o-field-error" role="alert">{{ erro }}</p>{% endif %}
     <button class="o-btn o-btn-primary o-btn-lg" type="submit" data-loading-text="Confirmando…">Ativar</button>
     {% if modo == 'conta' %}<a class="o-btn o-btn-secondary o-btn-lg" href="/conta/seguranca">Cancelar</a>{% endif %}
   </form>
 {% if modo == 'conta' %}</div></div>{% else %}</div></section>{% endif %}
+<script>(function(){var b=document.getElementById('chave-copiar'),c=b&&b.previousElementSibling;if(!b||!c||!navigator.clipboard)return;
+  b.onclick=function(){navigator.clipboard.writeText(c.textContent.replace(/\s/g,'')).then(function(){b.textContent='Chave copiada';setTimeout(function(){b.textContent='Copiar chave'},2000)})};})();</script>
 <style>
-  .o-2fa h2 { margin: 0 0 8px; } .o-2fa h3 { margin: 18px 0 6px; font-size: 1rem; }
-  .o-2fa { max-width: 520px; }
+  .o-content > .o-form-sheet.o-2fa { max-width: 640px; margin-left: auto; margin-right: auto; }
+  .o-2fa h2 { margin: 0 0 8px; } .o-2fa h3 { margin: 18px 0 6px; }
+  .o-form-sheet.o-2fa .o-login-form .o-btn { align-self: flex-start; }
   .o-2fa-qr { background: #fff; padding: 8px; border-radius: 8px; display: inline-block; line-height: 0; }
   .o-2fa-qr svg { width: 220px; height: 220px; }
-  .o-2fa-chave { display: inline-block; letter-spacing: .08em; word-break: break-all; user-select: all; }
+  .o-2fa-chave { display: block; margin: 4px 0 2px; font-family: var(--mooduo-font-mono); font-size: 14px; border-radius: 4px; letter-spacing: .08em; white-space: normal; word-break: normal; overflow-wrap: normal; user-select: all; }
+  #f-codigo { font-variant-numeric: tabular-nums; letter-spacing: .12em; }
+  .o-login-form input[aria-invalid="true"] { border-color: var(--mooduo-danger); }
+  .o-login-form .o-field-error { margin: -4px 0 4px; }
 </style>
 {% endblock %}

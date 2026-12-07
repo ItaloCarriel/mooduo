@@ -160,32 +160,27 @@ def _limite_de_login_zerado():
 
 @pytest.fixture(scope="session", autouse=True)
 def _hoje_da_matriz_fiscal():
-    """Ensaio de virada do PL_010i (NT 2026.005, Etapa 1): ``MOODUO_TESTE_HOJE=2026-12-14`` fixa o "hoje" da matriz de
-    versões fiscal (``pacote_vigente`` sem data) na suíte inteira. Sem a variável, nada muda.
+    """Ensaio de virada do PL_010i (NT 2026.005, Etapa 1): ``MOODUO_TESTE_HOJE=2026-12-14`` fixa o "agora" da matriz de
+    versões fiscal (``pacote_vigente`` sem data e o momento da transmissão) na suíte inteira. Sem a variável, nada muda.
 
-    Troca só o ``dt`` do módulo ``matriz`` por um espelho do ``datetime`` cujo ``date.today()`` devolve o dia pedido
-    (o ``datetime`` global, usado pelo resto do sistema e pelo psycopg, não é tocado). Rode a suíte fiscal com 13/12 e
-    com 14/12 (ver o roteiro do PR da Etapa 1)."""
+    Troca só ``matriz.agora`` por uma função que devolve o dia pedido às 12h (fora da janela de virada), no fuso
+    pedido (o ``datetime`` global, usado pelo resto do sistema e pelo psycopg, não é tocado). Rode a suíte fiscal com
+    13/12 e com 14/12 (ver docs/fiscal/ETAPA1_PL010I.md)."""
     valor = os.environ.get("MOODUO_TESTE_HOJE", "").strip()
     if not valor:
         yield
         return
     import datetime as _dt
-    import types
 
     from mooduo.addons.mooduo_fiscal_br.emissor.nucleo import matriz as _matriz
 
     dia = _dt.date.fromisoformat(valor)
 
-    class _Data(_dt.date):
-        @classmethod
-        def today(cls):
-            return dia
+    def _agora(fuso=None):
+        return _dt.datetime.combine(dia, _dt.time(12), fuso or _matriz.fuso_padrao())
 
-    espelho = types.SimpleNamespace(**{k: getattr(_dt, k) for k in dir(_dt) if not k.startswith("__")})
-    espelho.date = _Data
     mp = pytest.MonkeyPatch()
-    mp.setattr(_matriz, "dt", espelho)
+    mp.setattr(_matriz, "agora", _agora)
     _matriz._carregar.cache_clear()
     print(f"\n[ensaio de virada] matriz fiscal com hoje = {dia:%d/%m/%Y}")
     try:

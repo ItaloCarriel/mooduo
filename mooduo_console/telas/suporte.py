@@ -85,12 +85,11 @@ def ficha(x: dict, pode_abrir: bool, liberado: str | None) -> Markup:
     ]))
     # D5: a conversa só é registrada, sem envio por WhatsApp ou e-mail
     conversa = c.M(
-        '<section class="cd-grupo largo"><h3>Conversa <em>só registro</em></h3>'
-        '<div class="cd-vz neutro" style="min-height:120px;padding:20px"><b>Nenhuma conversa registrada</b>'
-        '<p>A conversa feita fora (WhatsApp, telefone, e-mail) pode ser registrada aqui como nota. O console não envia mensagens ao cliente.</p></div>'
+        '<section class="cd-grupo largo"><h3>Conversa <em>só registro</em></h3>{vz}'
         '<div class="cd-compor"><div class="tabs" role="tablist"><a href="#" role="tab" aria-selected="true">Nota interna</a></div>'
         '<div class="txt">Registre a conversa ou uma nota…</div><div class="pe"><span>Fica só no histórico do chamado; nada é enviado ao cliente.</span>'
-        '<a class="cd-bt pri peq" href="#" aria-disabled="true">Registrar</a></div></div></section>'
+        '<a class="cd-bt pri peq" href="#" aria-disabled="true">Registrar</a></div></div></section>',
+        vz=ui.vz("nota", "Nenhuma conversa registrada", "A conversa feita fora (WhatsApp, telefone, e-mail) pode ser registrada aqui como nota. O console não envia mensagens ao cliente.", "", "neutro mini"),
     )
     sheet = c.M('<div class="cd-sheet"><div class="cd-sheet-topo">{t}{s}</div>{a}{g}{cv}</div>', t=titulo, s=smart, a=acesso, g=g, cv=conversa)
     botoes = c.juntar([ui.botao("Resolver", "pri"), ui.botao("Aguardar cliente", "sec"), ui.botao("Transferir", "sec cheio")])

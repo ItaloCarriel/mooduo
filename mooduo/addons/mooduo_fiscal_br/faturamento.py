@@ -76,16 +76,19 @@ def _reg(env, modelo: str, rid):
 INICIO_IBSCBS_CRT3 = dt.date(2026, 8, 3)
 
 
-def _ibscbs_ligado(crt, dia: dt.date) -> bool:
-    """CRT 3 + pacote vigente com leiaute da RTC (``nivel_rtc >= NIVEL_RTC_IBSCBS``). Se o CRT é 3, a data já passou
-    do início do IBS/CBS e o pacote vigente NÃO tem o leiaute, levanta :class:`ErroConfiguracao` (erro alto) em vez
-    de emitir a nota sem o grupo IBS/CBS em silêncio."""
+def _ibscbs_ligado(crt, dia: dt.date, documento: str = "nfe") -> bool:
+    """CRT 3 + pacote vigente DO DOCUMENTO (``nfe`` ou ``nfce``) com leiaute da RTC (``nivel_rtc >= NIVEL_RTC_IBSCBS``).
+    Se o CRT é 3, a data já passou do início do IBS/CBS e o pacote vigente NÃO tem o leiaute, levanta
+    :class:`ErroConfiguracao` (erro alto) em vez de emitir a nota sem o grupo IBS/CBS em silêncio. A NFC-e pergunta
+    o pacote de ``nfce`` (a carga da matriz garante que nfe e nfce viram no mesmo dia e nível)."""
     if int(crt) != 3:
         return False
-    p = pacote_vigente("nfe", dia)
+    if documento not in ("nfe", "nfce"):
+        raise ErroConfiguracao(f"guarda do IBS/CBS só vale para nfe/nfce, não {documento!r}")
+    p = pacote_vigente(documento, dia)
     if (p.nivel_rtc or 0) >= NIVEL_RTC_IBSCBS:
         return True
-    inicio = min(filter(None, (inicio_ibscbs("nfe"), INICIO_IBSCBS_CRT3)))
+    inicio = min(filter(None, (inicio_ibscbs(documento), INICIO_IBSCBS_CRT3)))
     if dia >= inicio:
         raise ErroConfiguracao(
             f"pacote vigente sem leiaute IBS/CBS: em {dia:%d/%m/%Y} a matriz de versões aponta {p.id} "
@@ -95,8 +98,8 @@ def _ibscbs_ligado(crt, dia: dt.date) -> bool:
     return False
 
 
-def ibscbs_obrigatorio(crt: int, dia: dt.date) -> bool:
-    return _ibscbs_ligado(crt, dia)
+def ibscbs_obrigatorio(crt: int, dia: dt.date, documento: str = "nfe") -> bool:
+    return _ibscbs_ligado(crt, dia, documento)
 
 
 def aliquotas_ibs(env, uf: str, municipio_ibge: str) -> tuple[Decimal, Decimal]:
@@ -438,7 +441,7 @@ def _montar(env, parceiro_id, forma_id, linhas: list[dict], observacao, *, serie
     interestadual = uf_dest != emit_uf
     mun_dest = mun_dest or emit.endereco.cod_municipio
 
-    obrigatorio = ibscbs_obrigatorio(emit.crt, emissao.date())
+    obrigatorio = ibscbs_obrigatorio(emit.crt, emissao.date(), "nfce" if int(modelo) == 65 else "nfe")
     gera_ibscbs = obrigatorio          # a mesma regra (CRT 3 + nivel_rtc >= 1); antes era a condição repetida
     p_uf = p_mun = None
     if gera_ibscbs:

@@ -87,6 +87,151 @@ OPCOES = [(c, r) for c, r, _m, _s in ATIVIDADES]
 LEGADO = {"vestuario": "varejo.vestuario"}
 
 
+# --------------------------------------------------------------------------- perfis de instalação
+# Um perfil é gravado no banco (``mooduo_install_profile``) **antes** da primeira instalação, só pelo comando
+# ``python -m mooduo criar-empresa --perfil <nome>``. Com perfil, o ``install_all`` instala só o fecho dos ``modulos``
+# (mais os ``modulos_previstos`` que já existirem no disco), recusa ``MOODUO_INSTALL_ALL=1`` e o botão Instalar recusa
+# os ``proibidos``. Banco sem perfil (clientes, demonstrações) segue exatamente como antes.
+PERFIS: dict[str, dict] = {
+    "mooduo_interno": {
+        "rotulo": "Mooduo (base central: ERP interno, console e site)",
+        "ramo": "servicos",                       # ATIVIDADES: liga só o mooduo_service
+        "modulos": [                              # pedido explícito; o fecho sai dos manifestos
+            "mooduo_core", "mooduo_settings", "mooduo_studio", "mooduo_clientes", "mooduo_catalogo",
+            "mooduo_service",                     # O.S., serviços e agenda
+            "mooduo_financeiro", "mooduo_fatura", # financeiro e contabilidade
+            "mooduo_fiscal_br",                   # só NFS-e (``fiscal``, abaixo); traz o mooduo_dfe
+            "mooduo_email",                       # e-mail do lead e da O.S.
+            "mooduo_mensagens",                   # conversa, notas, anexos e atividades (padrão em toda instalação, rev 1.6)
+        ],
+        # Módulos novos do plano da base central (CRM, planos, institucional): entram no alvo quando existirem.
+        "modulos_previstos": ["mooduo_crm", "mooduo_planos", "mooduo_institucional"],
+        "proibidos": ["mooduo_estoque", "mooduo_entrada", "mooduo_pos_base", "mooduo_pos_retail",
+                      "mooduo_pos_restaurant", "mooduo_escrituracao", "mooduo_frete", "mooduo_loja_roupas",
+                      "mooduo_website", "mooduo_petshop", "mooduo_salao", "mooduo_barbearia",
+                      "mooduo_oficina", "mooduo_refrigeracao"],
+        "apps_ocultos": ["vendas", "compras", "dfe", "entrada", "estoque", "pdv"],
+        "menus_ocultos": ["/fiscal/sped"],
+        # Endereços que respondem 404 na base do perfil (guarda_modulos), mesmo com o módulo necessário instalado.
+        "prefixos_ocultos": ["/vendas", "/compras", "/devolucao-venda", "/devolucao-compra", "/dfe", "/entrada",
+                             "/estoque", "/pdv", "/fiscal/sped"],
+        "fiscal": {"fiscal_emite_nfse": True},    # NF-e, NFC-e, CT-e e MDF-e ficam false
+        "empresa": {"regime_tributario": "simples", "uf": "RO", "municipio": "Porto Velho",
+                    "municipio_ibge": "1100205"},
+    },
+}
+DOCUMENTOS_FISCAIS = ("fiscal_emite_nfe", "fiscal_emite_nfce", "fiscal_emite_cte", "fiscal_emite_mdfe",
+                      "fiscal_emite_nfse")
+
+
+def modulos_do_perfil(nome: str, manifests: dict) -> list[str]:
+    """Pedido do perfil que existe no disco: os ``modulos`` e os ``modulos_previstos`` já criados."""
+    p = PERFIS[nome]
+    return list(p["modulos"]) + [m for m in p.get("modulos_previstos", []) if m in manifests]
+
+
+def fecho_do_perfil(nome: str, manifests: dict) -> list[str]:
+    """Ordem de instalação do perfil (módulos pedidos e as dependências deles, pelos manifestos)."""
+    from mooduo.modules.manifest import resolve_order
+
+    return resolve_order(manifests, modulos_do_perfil(nome, manifests))
+
+
+def validar_perfis(manifests: dict) -> list[str]:
+    """Erros dos perfis (usado nos testes e no criar-empresa): módulo inexistente, proibido no fecho, ramo inválido."""
+    erros = []
+    for nome, p in PERFIS.items():
+        for m in p["modulos"]:
+            if m not in manifests:
+                erros.append(f"perfil {nome}: {m} não existe nos manifestos")
+        for m in p["proibidos"]:
+            if m not in manifests:
+                erros.append(f"perfil {nome}: proibido {m} não existe nos manifestos")
+        if p["ramo"] not in ATIVIDADE:
+            erros.append(f"perfil {nome}: ramo {p['ramo']} não existe")
+        if erros:
+            continue
+        try:
+            fecho = set(fecho_do_perfil(nome, manifests))
+        except ValueError as exc:                 # ManifestError: dependência ausente ou ciclo
+            erros.append(f"perfil {nome}: fecho de dependências inválido: {exc}")
+            continue
+        for m in sorted(fecho & set(p["proibidos"])):
+            erros.append(f"perfil {nome}: {m} é proibido, mas entra pelo fecho de dependências")
+        for m in modulos_da_atividade(p["ramo"]):
+            if m not in fecho:
+                erros.append(f"perfil {nome}: o ramo {p['ramo']} liga {m}, que está fora do fecho")
+        for k in p.get("fiscal", {}):
+            if k not in DOCUMENTOS_FISCAIS:
+                erros.append(f"perfil {nome}: documento fiscal desconhecido {k}")
+    return erros
+
+
+_perfil_cache: list = []          # [(instante, nome do perfil | None)]: o perfil é por banco e quase nunca muda
+
+
+def perfil_gravado(conn) -> str | None:
+    """Nome do perfil gravado no banco (cache curto, a guarda das rotas consulta a cada requisição)."""
+    agora = time.monotonic()
+    if _perfil_cache and agora - _perfil_cache[0][0] < _TTL:
+        return _perfil_cache[0][1]
+    try:
+        from mooduo.modules.installer import perfil_gravado as _ler
+
+        nome = _ler(conn)
+    except Exception:  # noqa: BLE001 — banco sem a tabela (antes da migração): sem perfil
+        log.debug("perfil da instalação indisponível", exc_info=True)
+        nome = None
+    _perfil_cache[:] = [(agora, nome)]
+    return nome
+
+
+def perfil_em_cache() -> tuple[bool, str | None]:
+    """``(fresco, nome)`` sem ir ao banco: a guarda das rotas só abre conexão quando o cache venceu."""
+    if _perfil_cache and time.monotonic() - _perfil_cache[0][0] < _TTL:
+        return True, _perfil_cache[0][1]
+    return False, None
+
+
+def addon_do_modelo(cls) -> str | None:
+    """Módulo (pasta em ``mooduo/addons``) que define a classe do modelo: ``mooduo.addons.mooduo_entrada.models`` →
+    ``mooduo_entrada``."""
+    partes = (getattr(cls, "__module__", "") or "").split(".")
+    return partes[2] if len(partes) > 2 and partes[:2] == ["mooduo", "addons"] else None
+
+
+def modelo_fora_do_perfil(conn, cls) -> bool:
+    """O modelo é de um módulo proibido pelo perfil da instalação? (Sem perfil: nunca.)"""
+    fresco, nome = perfil_em_cache()
+    if not fresco:
+        if conn is None:
+            return False
+        nome = perfil_gravado(conn)
+    if not nome:
+        return False
+    return addon_do_modelo(cls) in PERFIS.get(nome, {}).get("proibidos", ())
+
+
+def _do_perfil(conn, chave: str) -> set[str]:
+    nome = perfil_gravado(conn)
+    return set(PERFIS.get(nome, {}).get(chave, ())) if nome else set()
+
+
+def apps_ocultos(conn) -> set[str]:
+    """Chaves de ``APPS`` que o perfil da instalação esconde (vazio sem perfil)."""
+    return _do_perfil(conn, "apps_ocultos")
+
+
+def menus_ocultos(conn) -> set[str]:
+    """Endereços de itens de menu que o perfil da instalação esconde (vazio sem perfil)."""
+    return _do_perfil(conn, "menus_ocultos")
+
+
+def prefixos_ocultos(conn) -> set[str]:
+    """Endereços que respondem 404 na base do perfil (vazio sem perfil)."""
+    return _do_perfil(conn, "prefixos_ocultos")
+
+
 def segmento_de(atividade: str | None) -> str | None:
     """Segmento (primeiro pedaço) de um ramo: ``varejo.petshop`` → ``varejo``."""
     return atividade.split(".", 1)[0] if atividade else None
@@ -118,9 +263,15 @@ def modulos_da_atividade(atividade: str | None, segmento: str | None = None) -> 
     return com_dependencias(ATIVIDADE[atividade_efetiva(atividade, segmento)]["modulos"])
 
 
-def validar_mapa() -> list[str]:
-    """Erros do mapa (usado nos testes): ramo com módulo que não é opcional, segmento sem ramo-raiz etc."""
-    erros = []
+def validar_mapa(manifests: dict | None = None) -> list[str]:
+    """Erros do mapa (usado nos testes): ramo com módulo que não é opcional, segmento sem ramo-raiz, perfil com
+    módulo inexistente ou com proibido no fecho etc."""
+    if manifests is None:
+        from mooduo.config import settings
+        from mooduo.modules.manifest import load_manifests
+
+        manifests = load_manifests(settings.addons_path)
+    erros = validar_perfis(manifests)
     for c, _r, mods, _s in ATIVIDADES:
         for m in mods:
             if m not in OPCIONAIS:
@@ -144,6 +295,7 @@ _TTL = 3.0
 
 def limpar_cache() -> None:
     _cache.clear()
+    _perfil_cache.clear()
 
 
 def estado(conn, company_id) -> dict[str, bool] | None:

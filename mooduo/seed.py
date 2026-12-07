@@ -278,7 +278,9 @@ def seed(conn: psycopg.Connection) -> bool:
         )
         env["core.parceiro"].create_batch([
             {"shared": True, "nome": "Consumidor final"},
-            {"nome": "Maria Souza", "cpf_cnpj": "52998224725", "email": "maria@example.com", "telefone": "(92) 99111-2233"},
+            # CPF fictício: base 000000001 com os dígitos de controle calculados só para passar no validador (o antigo,
+            # 529.982.247-25, é o exemplo de tutorial e é um número válido que pode ser de alguém).
+            {"nome": "Maria Souza", "cpf_cnpj": "00000000191", "email": "maria@example.com", "telefone": "(92) 99111-2233"},
             {"nome": "José Lima", "cpf_cnpj": "11144477735", "telefone": "(92) 98444-5566"},
         ])
     with env_for("B") as env:

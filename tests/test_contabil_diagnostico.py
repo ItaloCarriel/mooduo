@@ -71,7 +71,9 @@ def test_diagnostico_lista_cada_caso_e_nao_grava(make_env):
         c1 = doc["1_contas"]
         assert "1.1.02.005.001" in _codigos(c1["tipo_diferente_do_padrao"])
         alvo = _codigos(c1["tipo_a_corrigir_nas_etapas_2_a_4"])
-        assert {"2.1.01.002.001", "1.1.02.004.002"} <= alvo and "1.5.01.001.001" not in alvo
+        esperado = {c for c, (t, _e) in G.TIPO_ALVO.items()
+                    if R.conta_por_codigo(env, c) is not None and R.conta_por_codigo(env, c).tipo != t}
+        assert alvo == esperado
         assert "1.2.1.004.003" in _codigos(c1["fora_da_mascara_atual"])
         assert c1["fora_da_mascara_c31_aviso"]["total"] > 0
         mistos = doc["2_lancamentos_mistos_compensacao"]["itens"]

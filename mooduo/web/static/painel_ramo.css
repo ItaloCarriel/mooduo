@@ -22,9 +22,8 @@
 .pr-card:nth-child(2) { animation-delay: 40ms; }
 .pr-card:nth-child(3) { animation-delay: 80ms; }
 .pr-card:nth-child(4) { animation-delay: 120ms; }
-.pr-card:hover, .pr-card:focus-visible { transform: translateY(-2px); box-shadow: var(--mooduo-shadow-md); border-color: var(--pr-cor); }
-.pr-card:focus-visible { outline: none; box-shadow: var(--mooduo-focus-ring), var(--mooduo-shadow-md); }
-.pr-card:active { transform: translateY(0); box-shadow: var(--mooduo-shadow-sm); }
+.pr-card:hover, .pr-card:focus-visible { border-color: var(--pr-cor); }
+.pr-card:focus-visible { outline: none; box-shadow: var(--mooduo-focus-ring); }
 .pr-card > span { color: var(--mooduo-text-muted); font-size: 13px; font-weight: 500; }
 .pr-card > b { font-size: 1.35rem; line-height: 1.15; font-variant-numeric: tabular-nums; color: var(--mooduo-text); }
 .pr-card > small { color: var(--mooduo-text-muted); font-size: 12.5px; }
@@ -41,8 +40,8 @@
 .pr-card.pr-critico { --pr-cor: var(--mooduo-danger); --pr-cor-suave: var(--mooduo-danger-soft); }
 .pr-card.pr-critico > b { color: var(--mooduo-danger); }
 .pr-card.pr-destaque {                                     /* o número principal da linha */
-  background: linear-gradient(135deg, var(--mooduo-primary-soft), var(--mooduo-surface) 70%);
-  box-shadow: var(--mooduo-shadow-md);
+  background: var(--mooduo-primary-tint);
+  box-shadow: none;
 }
 .pr-card.pr-destaque > b { font-size: 1.6rem; color: var(--mooduo-primary); }
 
@@ -118,7 +117,7 @@
            border: var(--mooduo-border-width) solid var(--mooduo-border); border-left: 4px solid var(--mooduo-secondary);
            background: var(--mooduo-surface); color: inherit; font-size: 13px; line-height: 1.25; box-shadow: var(--mooduo-shadow-sm);
            transition: transform var(--mooduo-motion-fast) var(--mooduo-ease), box-shadow var(--mooduo-motion-fast) var(--mooduo-ease); }
-.pr-chip:hover { transform: translateY(-1px); box-shadow: var(--mooduo-shadow-md); }
+.pr-chip:hover { border-color: var(--mooduo-border-strong); }
 .pr-chip b { font-variant-numeric: tabular-nums; }
 .pr-chip small { color: var(--mooduo-text-muted); }
 .pr-chip.pr-e-chegou { border-left-color: var(--mooduo-warning); background: var(--mooduo-warning-soft); }

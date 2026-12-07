@@ -7,6 +7,7 @@ na outbox, como aconteceria numa loja de verdade.
 from __future__ import annotations
 
 import datetime as dt
+import json
 import logging
 import os
 import secrets
@@ -81,7 +82,7 @@ def avisar_senhas_publicas(conn: psycopg.Connection) -> None:
     if not em_producao():
         return
     try:
-        linhas = conn.execute("SELECT login, password_hash FROM core_user WHERE login = ANY(%s)",
+        linhas = conn.execute("SELECT login, password_hash FROM core_user WHERE login = ANY(%s) AND ativo",
                               (list(LOGINS_DEMO),)).fetchall()
     except psycopg.Error:
         return
@@ -89,6 +90,41 @@ def avisar_senhas_publicas(conn: psycopg.Connection) -> None:
     if abertos:
         log.warning("MOODUO_AMBIENTE=producao e os usuários %s ainda usam a senha pública de demonstração do "
                     "repositório. Troque a senha deles (ou desative-os) em Configurações › Usuários.", ", ".join(abertos))
+
+
+def desativar_usuarios_demo_com_senha_publica(conn: psycopg.Connection) -> list[str]:
+    """Produção: desativa (``ativo = false``, nunca apaga) ana, bruno e carla que ainda entram com a senha pública do
+    repositório. Só esses três logins e só se a senha conferir com a pública: quem já trocou a senha não é mexido.
+    Fica registrado em ``studio_audit`` (sem senha). Fora de produção não faz nada. Devolve os logins desativados."""
+    if not em_producao():
+        return []
+    desativados: list[str] = []
+    try:
+        with conn.transaction():
+            linhas = conn.execute("SELECT id, login, password_hash FROM core_user WHERE login = ANY(%s) AND ativo",
+                                  (list(LOGINS_DEMO),)).fetchall()
+            for uid, login, ph in linhas:
+                if ph and verify_password(SENHA_PUBLICA_ANTIGA, ph):
+                    conn.execute("UPDATE core_user SET ativo = false WHERE id = %s", (uid,))
+                    desativados.append(login)
+            if desativados:
+                try:
+                    with conn.transaction():
+                        conn.execute(
+                            """INSERT INTO studio_audit (user_name, action, target, detail)
+                               VALUES (%s, %s, %s, %s::jsonb)""",
+                            ("instalação", "desativar", "core.user",
+                             json.dumps({"logins": desativados, "motivo": "senha pública de demonstração em produção"})))
+                except psycopg.Error:
+                    pass                          # banco sem o Studio: o log abaixo basta
+    except psycopg.Error:
+        log.warning("não consegui conferir os usuários de demonstração", exc_info=True)
+        return []
+    if desativados:
+        log.warning("MOODUO_AMBIENTE=producao: desativei os usuários de demonstração %s, que ainda usavam a senha "
+                    "pública do repositório (nada foi apagado; para reativar, defina antes uma senha nova em "
+                    "Configurações › Usuários).", ", ".join(desativados))
+    return desativados
 
 
 def _avisar_senha_gerada() -> None:
@@ -163,8 +199,9 @@ def garantir_administrador(conn: psycopg.Connection) -> None:
 def ensure_node(conn: psycopg.Connection) -> None:
     with conn.transaction():
         if not conn.execute("SELECT 1 FROM core_node").fetchone():
-            conn.execute("INSERT INTO core_node (id, nome, tag) VALUES (%s, %s, 'n1')",
-                         (uuid7(), settings.node_name))
+            nid = uuid7()
+            conn.execute("INSERT INTO core_node (id, nome, tag, codigo_numeracao) VALUES (%s, %s, 'n1', %s)",
+                         (nid, settings.node_name, db.codigo_do_id(nid)))
 
 
 def seed(conn: psycopg.Connection) -> bool:

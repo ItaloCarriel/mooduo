@@ -27,11 +27,11 @@ h1, h2, h3 { letter-spacing: var(--ls-large); }
 }
 /* Menus e painéis que nascem dentro de uma barra com blur ficam opacos: o blur de dentro não enxerga a página */
 .o-menu-drop .o-dropdown-menu, .o-dropdown-menu, .o-search-panel, .o-rel-menu {
-  background: var(--surface-raised); border-color: var(--hairline); border-radius: var(--radius-l); box-shadow: var(--mooduo-shadow-lg);
+  background: var(--surface-raised); border-color: var(--hairline); border-radius: 8px; box-shadow: var(--mooduo-shadow-pop);
 }
-.o-menu-drop .o-dropdown-menu { margin-top: 4px; padding: 6px; border-radius: var(--radius-l); }
-.o-menu-drop .o-dropdown-menu a { border-radius: var(--radius-s); padding: 7px 12px; }
-.o-menu-drop[open] > summary { border-radius: var(--radius-s) var(--radius-s) 0 0; box-shadow: none; background: var(--mooduo-bg); }
+.o-menu-drop .o-dropdown-menu { margin-top: 4px; padding: 6px; border-radius: 4px; }
+.o-menu-drop .o-dropdown-menu a { border-radius: 4px; padding: 7px 12px; }
+.o-menu-drop[open] > summary { border-radius: 4px 4px 0 0; box-shadow: none; background: var(--mooduo-bg); }
 .o-dropdown-item { border-radius: var(--radius-s); }
 .o-dropdown[open] > .o-dropdown-menu, .o-search-panel:not([hidden]) { animation: ap-pop var(--dur-fade) var(--ease-emphasized); transform-origin: top left; }
 .o-dropdown-menu.o-dropdown-end { transform-origin: top right; }
@@ -47,20 +47,20 @@ h1, h2, h3 { letter-spacing: var(--ls-large); }
 .o-btn-link { border-radius: var(--radius-s); }
 .o-btn:active:not([disabled]):not(.is-loading), .o-btn-icon:active:not(.disabled),
 .o-menu-toggle:active, .o-search-toggle:active, .o-busca-x:active { transform: scale(var(--press-scale)); }
-.o-btn-icon, .o-menu-toggle, .o-search-toggle, .o-busca-x { border-radius: var(--radius-m); transition: transform var(--dur-tap) var(--ease-standard); }
+.o-btn-icon, .o-menu-toggle, .o-search-toggle, .o-busca-x { border-radius: 4px; transition: transform var(--dur-tap) var(--ease-standard); }
 .o-sync { transition: transform var(--dur-tap) var(--ease-standard); }
 .o-sync:active { transform: scale(var(--press-scale)); }
-.o-switch-view { border-radius: var(--radius-pill); padding: 3px; background: var(--mooduo-bg); border-color: transparent; }
-.o-switch-view .o-btn-icon { border-radius: var(--radius-pill); width: 32px; }
+.o-switch-view { border-radius: 4px; padding: 3px; background: var(--mooduo-bg); border-color: transparent; }
+.o-switch-view .o-btn-icon { border-radius: 4px; width: 32px; }
 .o-switch-view .o-btn-icon.active { background: var(--surface-raised); color: var(--mooduo-primary); box-shadow: var(--mooduo-shadow-sm); }
-.o-segmented { border-radius: var(--radius-pill); }
+.o-segmented { border-radius: 4px; }
 
 /* ---------------------------------------------------------------- Campos: foco com anel suave */
 .o-search-input { border-radius: 4px; background: var(--mooduo-surface); border: 1px solid color-mix(in srgb, var(--mooduo-border-strong) 45%, var(--mooduo-border)); padding-inline: 4px; }
 .o-search-input:focus-within { border-color: var(--mooduo-primary); background: var(--mooduo-surface); box-shadow: none; }
 .o-facet { border-radius: var(--radius-pill); overflow: hidden; }
 .o-busca-search input, .o-login-form input, .o-setting-control input:not([type=checkbox]), .o-setting-control select,
-.o-preco input, .o-search-period select, .o-search-period input { border-radius: var(--radius-m); }
+.o-preco input, .o-search-period select, .o-search-period input { border-radius: 4px; }
 .o-busca-search input:focus, .o-login-form input:focus, .o-setting-control input:focus, .o-setting-control select:focus,
 .o-preco input:focus, .o-search-period select:focus, .o-search-period input:focus, .o-form-sheet textarea:focus {
   outline: 0; border-color: var(--mooduo-primary); box-shadow: var(--focus-ring);
@@ -75,12 +75,12 @@ h1, h2, h3 { letter-spacing: var(--ls-large); }
 .o-switch input:focus-visible + .o-switch-ui { outline: var(--focus-ring-w) solid color-mix(in srgb, var(--mooduo-focus) 45%, transparent); }
 select, input, textarea { accent-color: var(--mooduo-primary); }
 
-/* ---------------------------------------------------------------- Cards: cantos de 20px e sombras em camadas */
+/* ---------------------------------------------------------------- Cards: canto de 8px, borda 1px, sem sombra */
 .o-form-sheet, .o-setting-group, .o-login-card {
-  border-radius: var(--radius-card); border-color: var(--hairline); box-shadow: var(--mooduo-shadow-md);
+  border-radius: 8px; border-color: var(--mooduo-border); box-shadow: none;
 }
-.o-kanban-record { border-radius: var(--radius-l); border-color: var(--hairline); transition: transform var(--dur-tap) var(--ease-standard); }
-a.o-kanban-record:hover { transform: translateY(-2px); box-shadow: var(--mooduo-shadow-md); }
+.o-kanban-record { border-radius: 8px; border-color: var(--hairline); transition: border-color var(--dur-tap) var(--ease-standard); }
+a.o-kanban-record:hover { transform: none; box-shadow: none; border-color: var(--mooduo-primary); }
 a.o-kanban-record:active { transform: scale(var(--press-scale)); }
 .o-alert, .o-sync-banner, .o-collapsible { border-radius: var(--radius-l); }
 .o-badge, .o-tag, .o-count, .o-sync, .o-company-more { border-radius: var(--radius-pill); }
@@ -94,9 +94,9 @@ a.o-kanban-record:active { transform: scale(var(--press-scale)); }
 .o-app:focus-visible .o-app-icon { filter: drop-shadow(0 0 0 transparent) drop-shadow(0 0 6px color-mix(in srgb, var(--mooduo-focus) 60%, transparent)); }
 
 /* ---------------------------------------------------------------- Abas (notebook) como controle segmentado */
-.o-notebook-headers { display: inline-flex; max-width: 100%; overflow-x: auto; gap: 2px; padding: 3px; border-bottom: 0; background: var(--mooduo-bg); border-radius: var(--radius-pill); scrollbar-width: none; }
+.o-notebook-headers { display: inline-flex; max-width: 100%; overflow-x: auto; gap: 2px; padding: 3px; border-bottom: 0; background: var(--mooduo-bg); border-radius: 4px; scrollbar-width: none; }
 .o-notebook-headers::-webkit-scrollbar { display: none; }
-.o-notebook-headers button { border: 0; margin: 0; border-radius: var(--radius-pill); padding: 6px 16px; white-space: nowrap; transition: transform var(--dur-tap) var(--ease-standard); }
+.o-notebook-headers button { border: 0; margin: 0; border-radius: 4px; padding: 6px 16px; white-space: nowrap; transition: transform var(--dur-tap) var(--ease-standard); }
 .o-notebook-headers button:hover { background: transparent; }
 .o-notebook-headers button:active { transform: scale(var(--press-scale)); }
 .o-notebook-headers button.active { background: var(--surface-raised); color: var(--mooduo-primary); box-shadow: var(--mooduo-shadow-sm); }
@@ -108,7 +108,7 @@ a.o-kanban-record:active { transform: scale(var(--press-scale)); }
 
 /* ---------------------------------------------------------------- Modais / sheets: sobem com escala e fade (350ms, mola) */
 dialog.o-modal {
-  border-radius: var(--radius-sheet); border: 1px solid var(--material-edge); box-shadow: var(--shadow-sheet);
+  border-radius: 8px; border: 1px solid var(--material-edge); box-shadow: var(--mooduo-shadow-pop);
   background: var(--mooduo-surface);
 }
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
@@ -136,7 +136,7 @@ dialog.o-modal::backdrop { background: var(--mooduo-overlay); }
 .o-notifications { top: calc(var(--o-navbar-h) + 12px); right: 50%; transform: translateX(50%); align-items: center; width: max-content; max-width: min(460px, calc(100vw - 32px)); pointer-events: none; }
 .toast {
   pointer-events: auto; border-radius: var(--radius-l); border: 1px solid var(--material-edge); background: var(--mooduo-surface);
-  box-shadow: var(--mooduo-shadow-lg); padding: 12px 12px 12px 14px;
+  box-shadow: var(--mooduo-shadow-pop); padding: 12px 12px 12px 14px;
   animation: ap-toast-in var(--dur-sheet) var(--ease-spring) backwards;
   transition: opacity var(--dur-fade) var(--ease-standard), transform var(--dur-fade) var(--ease-standard);
 }
@@ -206,8 +206,8 @@ dialog.o-modal::backdrop { background: var(--mooduo-overlay); }
 /* ---------------------------------------------------------------- Menu do avatar: escolha rápida de tema */
 .o-theme-menu { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 10px; }
 .o-theme-menu-label { font-size: var(--o-fs-sm); color: var(--mooduo-text-muted); font-weight: 500; }
-.o-theme-seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: var(--radius-pill); background: var(--mooduo-bg); }
-.o-theme-seg button { border: 0; background: none; cursor: pointer; padding: 4px 12px; border-radius: var(--radius-pill); font-size: var(--o-fs-sm); font-weight: 500; color: var(--mooduo-text-muted); transition: transform var(--dur-tap) var(--ease-standard); }
+.o-theme-seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 4px; background: var(--mooduo-bg); }
+.o-theme-seg button { border: 0; background: none; cursor: pointer; padding: 4px 12px; border-radius: 4px; font-size: var(--o-fs-sm); font-weight: 500; color: var(--mooduo-text-muted); transition: transform var(--dur-tap) var(--ease-standard); }
 .o-theme-seg button:active { transform: scale(var(--press-scale)); }
 .o-theme-seg button[aria-pressed="true"] { background: var(--surface-raised); color: var(--mooduo-primary); font-weight: 600; box-shadow: var(--mooduo-shadow-sm); }
 
@@ -246,5 +246,5 @@ select option { background: var(--mooduo-surface); color: var(--mooduo-text); }
 button.o-search-opt { width: 100%; border: 0; background: none; text-align: left; font: inherit; color: inherit; cursor: pointer; border-radius: var(--radius-s); }
 button.o-search-opt:hover { background: var(--mooduo-primary-tint); }
 button.o-search-opt:active { transform: scale(var(--press-scale)); }
-.o-fav-form input[type="text"] { border-radius: var(--radius-m); }
+.o-fav-form input[type="text"] { border-radius: 4px; }
 .o-fav-form input[type="text"]:focus { outline: 0; border-color: var(--mooduo-primary); box-shadow: var(--focus-ring); }

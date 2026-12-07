@@ -36,7 +36,7 @@ BLOCOS = [
     ("vitrine", "Vitrine"), ("destaques", "Destaques"), ("servicos", "Serviços e preços"),
     ("depoimentos", "Depoimentos"), ("galeria", "Galeria"), ("contato", "Contato"), ("whatsapp", "WhatsApp"),
 ]
-PALETAS_TELA = [(PALETA_EMPRESA, "Cores da empresa"), ("mata", "Mata"), ("noite", "Noite"), ("barro", "Barro")]
+PALETAS_TELA = [(PALETA_EMPRESA, "Cores da empresa"), ("mata", "Mata"), ("noite", "Noite")]
 # campos extras dos formulários de agendamento, reserva e orçamento: entram no texto da mensagem
 CAMPOS_EXTRAS = (("opcao", "Escolha"), ("telefone", "Telefone"), ("empresa", "Empresa"), ("data", "Data"),
                  ("periodo", "Período"), ("quantidade", "Quantidade"))

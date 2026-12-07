@@ -134,6 +134,31 @@ def modulos_segmento_cmd(a) -> int:
     return 0
 
 
+def desativar_demo_cmd(a) -> int:
+    """Produção: desativa ana, bruno e carla que ainda entram com a senha pública do repositório (nunca apaga)."""
+    from .config import em_producao
+    from .security import verify_password
+    from .seed import LOGINS_DEMO, SENHA_PUBLICA_ANTIGA, desativar_usuarios_demo_com_senha_publica
+
+    if not em_producao():
+        print("MOODUO_AMBIENTE nao e producao: nada a fazer (no desenvolvimento local a senha de demonstracao e a esperada).")
+        return 0
+    if not a.aplicar:
+        with db.connect(settings) as conn:
+            linhas = conn.execute("SELECT login, password_hash, ativo FROM core_user WHERE login = ANY(%s) ORDER BY login",
+                                  (list(LOGINS_DEMO),)).fetchall()
+        for login, ph, ativo in linhas:
+            publica = bool(ph and verify_password(SENHA_PUBLICA_ANTIGA, ph))
+            alvo = " -> seria desativado" if publica and ativo else ""
+            print(login + ": " + ("ativo" if ativo else "inativo") + "; senha publica: " + ("sim" if publica else "nao") + alvo)
+        print("so o plano: rode com --aplicar para desativar")
+        return 0
+    with db.connect(settings) as conn:
+        feitos = desativar_usuarios_demo_com_senha_publica(conn)
+    print("desativados: " + (", ".join(feitos) if feitos else "nenhum"))
+    return 0
+
+
 def reset_2fa_cmd(a) -> int:
     """Quem perdeu o celular e os códigos de recuperação volta a entrar só com a senha (e ativa de novo)."""
     with db.connect(settings) as conn:
@@ -145,6 +170,38 @@ def reset_2fa_cmd(a) -> int:
         n = conn.execute("DELETE FROM core_user_2fa WHERE user_id=%s", (r[0],)).rowcount
         conn.commit()
     print("verificação em duas etapas desativada" if n else "o usuário não tinha verificação em duas etapas")
+    return 0
+
+
+def no_codigo_cmd(a) -> int:
+    """Mostra ou redefine o código de numeração deste nó (Etapa 11a). Só redefine se nenhum lançamento
+    confirmado usa o código de agora: o número já emitido não muda."""
+    import re
+
+    novo = None
+    with db.connect(settings) as conn:
+        with conn.transaction():
+            conn.execute("SELECT set_config('mooduo.allowed_company_ids', coalesce((SELECT '{' || "
+                         "string_agg(id::text, ',') || '}' FROM core_company), '{}'), true)")
+            node_id, atual = conn.execute(
+                "SELECT id, codigo_numeracao FROM core_node ORDER BY criado_em LIMIT 1").fetchone()
+            if not a.definir:
+                print(atual or "(sem código)")
+                return 0
+            novo = a.definir.strip().upper()
+            if not re.fullmatch(r"[A-Z2-7]{4}", novo):
+                print("código inválido: 4 caracteres de A a Z ou de 2 a 7 (base32), ex.: K7QM")
+                return 2
+            if atual and conn.execute("SELECT to_regclass('fin_movimento')").fetchone()[0] is not None:
+                usado = conn.execute(
+                    "SELECT 1 FROM fin_movimento WHERE estado <> 'rascunho' AND nome LIKE %s LIMIT 1",
+                    (f"%/{atual}/%",)).fetchone()
+                if usado:
+                    print(f"o código {atual} já está em lançamento confirmado: não pode ser trocado")
+                    return 1
+            conn.execute("UPDATE core_node SET codigo_numeracao=%s WHERE id=%s", (novo, node_id))
+    db.esquecer_codigo_numeracao()
+    print(f"código de numeração deste nó: {novo}")
     return 0
 
 
@@ -161,6 +218,9 @@ def main(argv: list[str] | None = None) -> int:
     ap = sub.add_parser("apurar-impostos", help="apuração mensal: compensa créditos e gera as guias de imposto a pagar")
     ap.add_argument("--mes", required=True, help="competência AAAA-MM, ex.: 2026-11")
     ap.add_argument("--das-real", default=None, help="Simples: valor do DAS calculado no PGDAS, para acertar o estimado")
+    dd = sub.add_parser("desativar-demo-senha-publica",
+                        help="producao: desativa ana, bruno e carla que ainda usam a senha publica do repositorio")
+    dd.add_argument("--aplicar", action="store_true", help="grava (sem isto so mostra quem seria desativado)")
     r2 = sub.add_parser("reset-2fa", help="desativa a verificação em duas etapas de um usuário (perdeu o celular e os códigos)")
     r2.add_argument("login", help="login do usuário")
     ms = sub.add_parser("modulos-segmento", help="liga os módulos de cada empresa pelo ramo dela (backfill), sem desligar o que tem dados")
@@ -168,6 +228,9 @@ def main(argv: list[str] | None = None) -> int:
     from .addons.mooduo_financeiro.comandos import registrar as registrar_contabil
 
     registrar_contabil(sub)
+    no = sub.add_parser("no", help="este computador (nó): código de numeração dos lançamentos")
+    no.add_argument("acao", choices=["codigo"])
+    no.add_argument("--definir", help="novo código (4 caracteres A-Z/2-7); só antes do primeiro lançamento com o atual")
     lg = sub.add_parser("logs", help="erros recentes (tabela mooduo_log_erro e arquivos em logs/)")
     lg.add_argument("--since", default="6h", help="6h, 30m, 2d, 1w ou 2026-11-17T08:00 (padrão 6h)")
     lg.add_argument("--json", action="store_true", help="saída em JSON")
@@ -223,10 +286,14 @@ def main(argv: list[str] | None = None) -> int:
         print(chr(10).join(str(r) for r in resumos) or "nenhuma empresa com certificado configurado")
     elif a.cmd == "apurar-impostos":
         return apurar_cmd(a)
+    elif a.cmd == "desativar-demo-senha-publica":
+        return desativar_demo_cmd(a)
     elif a.cmd == "reset-2fa":
         return reset_2fa_cmd(a)
     elif a.cmd == "modulos-segmento":
         return modulos_segmento_cmd(a)
+    elif a.cmd == "no":
+        return no_codigo_cmd(a)
     elif a.cmd == "contabil":
         from .addons.mooduo_financeiro.comandos import executar as contabil_cmd
 

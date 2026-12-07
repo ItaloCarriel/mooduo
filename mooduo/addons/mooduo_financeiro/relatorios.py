@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import calendar
 import datetime as dt
+import re
 import uuid
 from decimal import Decimal
 
@@ -277,6 +278,29 @@ def _secao_balanco(conta: dict) -> str | None:
     return None
 
 
+NOTA_RECLASSIFICACAO = (
+    "Reclassificação de apresentação: os grupos do Ativo não circulante foram separados em Realizável a longo prazo, "
+    "Imobilizado, (−) Depreciação acumulada e Intangível a partir de {data}. Os saldos de períodos anteriores aparecem "
+    "na nova apresentação. Nenhum valor, total ou resultado foi alterado (CPC 26, §41).")
+
+
+def nota_reclassificacao(env) -> str | None:
+    """Nota do Contador (C1, C27) quando a migração 0006 reclassificou um banco que já existia."""
+    try:
+        with env.conn.transaction():
+            if env.conn.execute("SELECT to_regclass('fin_mig_0006_bkp')").fetchone()[0] is None:
+                return None
+            row = env.conn.execute(
+                "SELECT valor_novo FROM fin_mig_0006_bkp WHERE tabela = 'nota' AND coluna = 'aplicada_em' LIMIT 1"
+            ).fetchone()
+    except Exception:  # noqa: BLE001 — sem a tabela de migração, sem nota
+        return None
+    if not row or not row[0]:
+        return None
+    data = dt.date.fromisoformat(row[0])
+    return NOTA_RECLASSIFICACAO.format(data=f"{data:%d/%m/%Y}")
+
+
 def montar_balanco(env, de: dt.date, ate: dt.date, diarios=None, rascunho: bool = False) -> dict:
     grupos, contas, _saldos_map = _base(env, de, ate, diarios, rascunho)
     linhas: list[dict] = []
@@ -309,31 +333,100 @@ def montar_balanco(env, de: dt.date, ate: dt.date, diarios=None, rascunho: bool 
         nota = "A diferença é ativo menos passivo e patrimônio. Um lançamento que não fecha deixa saldo aqui."
     doc = _pacote("Balanço patrimonial", "balanco", de, ate, ("Saldo",), linhas, nota=nota)
     doc["janelas"] = [(None, ate)]                        # saldo acumulado até a data
+    doc["nota_reclassificacao"] = nota_reclassificacao(env)
     return doc
 
 
+SINTETICA_RESULTADO = "Resultados de exercícios anteriores não encerrados"
+
+
+def exercicio_inicio(env) -> str:
+    """``MM-DD`` do início do exercício social, lido da matriz da raiz (C21, C30). Padrão 01-01."""
+    raiz = env.company_id
+    try:
+        from mooduo.addons.mooduo_core.models import ancestors
+        from mooduo.addons.mooduo_settings.models import get_value
+
+        cadeia = ancestors(env.conn, env.company_id) if env.company_id else []
+        if cadeia:
+            raiz = cadeia[-1][0]
+        alvo = env if raiz == env.company_id else env.with_company(raiz)
+        valor = str(get_value(alvo, "financeiro.exercicio_inicio") or "01-01")
+    except Exception:  # noqa: BLE001 — sem o módulo de configurações (ou a raiz fora das empresas permitidas)
+        valor = "01-01"
+    return valor if re.fullmatch(r"(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])", valor) else "01-01"
+
+
+def inicio_exercicio(env, dia: dt.date) -> dt.date:
+    """Primeiro dia do exercício social que contém ``dia``."""
+    mes, d = (int(x) for x in exercicio_inicio(env).split("-"))
+    ini = dt.date(dia.year, mes, min(d, 28) if mes == 2 else d)
+    return ini if ini <= dia else ini.replace(year=dia.year - 1)
+
+
+def _lados(conta_ou_grupo: dict, valores: list) -> list[str]:
+    """D/C do Anterior e do Atual pelo lado real do saldo (valores com sinal devedor); zero pela natureza."""
+    natureza = _natureza(conta_ou_grupo["tipo"]) if conta_ou_grupo.get("tipo") else (
+        "devedora" if (conta_ou_grupo.get("codigo") or "1")[:1] in ("1", "4", "5") else "credora")
+    out = []
+    for v in (valores[0], valores[3]):
+        v = v or ZERO
+        out.append("D" if v > 0 else "C" if v < 0 else ("D" if natureza == "devedora" else "C"))
+    return out
+
+
 def montar_balancete(env, de: dt.date, ate: dt.date, diarios=None, rascunho: bool = False) -> dict:
+    """Balancete de verificação (Etapa 13a, O5): receita e despesa zeradas no início do exercício social, com o
+    resultado dos exercícios anteriores ainda sem encerramento numa linha sintética; D/C pelo lado real do saldo
+    (``ind``: Anterior e Atual); compensação em quadro próprio (Etapa 2). Os ``valores`` seguem com sinal
+    devedor (positivo devedor, negativo credor): as conferências somam direto."""
     grupos, contas, _saldos_map = _base(env, de, ate, diarios, rascunho)
+    ini = inicio_exercicio(env, de)
+    antes = _saldos(env, ini, ini, diarios, rascunho) if ini > dt.date.min else {}
     campos = ("anterior", "deb", "cred", "saldo")
     itens, compensacao = [], []
+    sintetica = ZERO
     for conta in contas:
         if conta["anterior"] == ZERO and conta["deb"] == ZERO and conta["cred"] == ZERO:
             continue
         item = dict(conta)
-        # No balancete o saldo é devedor: positivo no débito, credor entre parênteses. A coluna fecha.
-        item["anterior"] = _sinal(conta["deb_ant"], conta["cred_ant"], "devedora")
-        item["saldo"] = _sinal(conta["deb_ant"] + conta["deb"], conta["cred_ant"] + conta["cred"], "devedora")
+        deb_ant, cred_ant = conta["deb_ant"], conta["cred_ant"]
+        if grupo_interno(conta["tipo"]) in {"receita", "despesa"}:
+            # o que é de exercício anterior sai da conta e vai para a linha sintética (até existir o encerramento)
+            fora = antes.get(conta["id"], {"deb_ant": ZERO, "cred_ant": ZERO})
+            sintetica += _sinal(fora["deb_ant"], fora["cred_ant"], "devedora")
+            deb_ant, cred_ant = deb_ant - fora["deb_ant"], cred_ant - fora["cred_ant"]
+        # No balancete o saldo é devedor: positivo no débito, credor negativo. A coluna fecha.
+        item["anterior"] = _sinal(deb_ant, cred_ant, "devedora")
+        item["saldo"] = _sinal(deb_ant + conta["deb"], cred_ant + conta["cred"], "devedora")
+        if item["anterior"] == ZERO and conta["deb"] == ZERO and conta["cred"] == ZERO:
+            continue
         (compensacao if grupo_interno(conta["tipo"]) == "fora" else itens).append(item)
     linhas = _linhas_da_arvore(itens, grupos, campos)
+    por_codigo = {c["codigo"]: c for c in itens + compensacao}
+    for ln in linhas:
+        ln["ind"] = _lados(por_codigo.get(ln["codigo"], {"codigo": ln["codigo"]}) if ln["classe"] == "conta"
+                           else {"codigo": ln["codigo"]}, ln["valores"])
     deb = sum((c["deb"] for c in itens), ZERO)
     cred = sum((c["cred"] for c in itens), ZERO)
+    nota = ""
+    if sintetica != ZERO:
+        sint = {"nivel": 0, "classe": "sintetica", "codigo": "", "nome": SINTETICA_RESULTADO, "grupo": "",
+                "valores": [sintetica, ZERO, ZERO, sintetica], "contas": []}
+        sint["ind"] = _lados({"codigo": "2"}, sint["valores"])
+        linhas.append(sint)
+        nota += (f" A linha \"{SINTETICA_RESULTADO}\" é transitória e gerencial: soma receitas e despesas de antes de "
+                 f"{ini:%d/%m/%Y} enquanto o encerramento do exercício não é lançado.")
     linhas.append(_total("Total do período", [None, deb, cred, None]))
     fecha = "Débitos e créditos do período conferem." if deb == cred else "Os débitos do período não fecham com os créditos."
-    nota = fecha + " Saldo devedor é positivo. Saldo credor aparece entre parênteses."
+    nota = fecha + " Saldos com D (devedor) ou C (credor) pelo lado real. Receitas e despesas começam no exercício " \
+        f"iniciado em {ini:%d/%m/%Y}." + nota
     if compensacao:
         # Quadro à parte (E1): as contas de compensação não entram no total do período.
         linhas.append({**_total("Contas de compensação", [None] * 4), "quadro": "compensacao"})
         for ln in _linhas_da_arvore(compensacao, grupos, campos, nivel=1):
+            ln["ind"] = _lados(por_codigo.get(ln["codigo"], {"codigo": ln["codigo"]}) if ln["classe"] == "conta"
+                               else {"codigo": "9"}, ln["valores"])
             linhas.append({**ln, "quadro": "compensacao"})
         cd = sum((c["deb"] for c in compensacao), ZERO)
         cc = sum((c["cred"] for c in compensacao), ZERO)
@@ -342,6 +435,7 @@ def montar_balancete(env, de: dt.date, ate: dt.date, diarios=None, rascunho: boo
     doc = _pacote("Balancete de verificação", "balancete", de, ate,
                   ("Anterior", "Débito", "Crédito", "Saldo"), linhas, nota=nota)
     doc["janelas"] = [(None, de - dt.timedelta(days=1)), (de, ate), (de, ate), (None, ate)]
+    doc["exercicio_inicio"] = ini
     return doc
 
 
@@ -418,9 +512,22 @@ def montar_caixa(env, de: dt.date, ate: dt.date, diarios=None, rascunho: bool = 
                         "ou C (credor) pelo lado real do saldo.")
 
 
+def _zerar_resultado_no_exercicio(env, contas, de, diarios=None, rascunho: bool = False) -> None:
+    """Razão: o anterior das contas de receita e despesa começa no início do exercício (Etapa 13a, como o balancete)."""
+    ini = inicio_exercicio(env, de)
+    antes = _saldos(env, ini, ini, diarios, rascunho)
+    for c in contas:
+        fora = antes.get(c["id"])
+        if fora and grupo_interno(c["tipo"]) in {"receita", "despesa"}:
+            c["deb_ant"] -= fora["deb_ant"]
+            c["cred_ant"] -= fora["cred_ant"]
+            c["anterior"] = _sinal(c["deb_ant"], c["cred_ant"], c["natureza"])
+
+
 def montar_razao(env, de: dt.date, ate: dt.date, conta_id: uuid.UUID | None = None, diarios=None,
                  rascunho: bool = False) -> dict:
     _grupos_lista, contas, _saldos_map = _base(env, de, ate, diarios, rascunho)
+    _zerar_resultado_no_exercicio(env, contas, de, diarios, rascunho)
     if conta_id:
         contas = [c for c in contas if c["id"] == conta_id]
     else:

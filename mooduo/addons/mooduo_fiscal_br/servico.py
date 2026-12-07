@@ -21,6 +21,7 @@ from dataclasses import dataclass
 import httpx
 
 from mooduo.addons.mooduo_dfe import servico as dfe_servico
+from mooduo.config import ambiente_fiscal_travado
 from mooduo.addons.mooduo_settings.models import get_values
 from mooduo.orm import Filter
 
@@ -59,6 +60,8 @@ def exigir_habilitado(env, documento: str) -> None:
 
 
 def ambiente_configurado(env) -> int:
+    if ambiente_fiscal_travado():          # trava da instalação (demo): vale mais que a configuração da empresa
+        return 2
     return 1 if get_values(env, ["fiscal.ambiente"])["fiscal.ambiente"] == "producao" else 2
 
 

@@ -51,13 +51,14 @@
       {% for ln in doc.linhas if not ln.oculto %}
       <tr class="{{ ln.tipo }}">
         <td style="padding-left: {{ 6 + ln.nivel * 14 }}px">{% if ln.codigo %}<span class="cod">{{ ln.codigo }}</span> {% endif %}{{ ln.nome }}</td>
-        {% for v in ln.valores %}<td class="num{% if v is not none and v < 0 and ln.tipo in ('subtotal', 'final', 'diferenca') %} neg{% endif %}">{% if v is not none %}{{ v|num_cont }}{% endif %}</td>{% endfor %}
+        {% for v in ln.valores %}<td class="num{% if v is not none and v < 0 and ln.tipo in ('subtotal', 'final', 'diferenca') %} neg{% endif %}">{% if v is not none %}{% if ln.ind and doc.chave == 'balancete' and loop.index0 in (0, 3) %}{{ (v|abs)|num_cont }} {{ ln.ind[0 if loop.index0 == 0 else 1] }}{% else %}{{ v|num_cont }}{% endif %}{% endif %}</td>{% endfor %}
         {% if doc.av %}{% for a in ln.avs %}<td class="num">{{ a|pct_cont }}</td>{% endfor %}{% endif %}
         {% if doc.variacao %}<td class="num">{{ ln.var|num_cont }}</td><td class="num">{{ ln.var_pct|pct_cont }}</td>{% endif %}
       </tr>
       {% endfor %}
     </tbody>
   </table>
+  {% if doc.nota_reclassificacao %}<p class="nota-reclassificacao">{{ doc.nota_reclassificacao }}</p>{% endif %}
   {% endif %}
   {% if doc.livros %}
   <table>

@@ -237,15 +237,15 @@ def contexto(pg: Pagina, email: str = "") -> Contexto:
     return Contexto(papel=pg.papel, escopo=pg.escopo, usuario=pg.usuario, email=email)
 
 
-def lateral_itens(pg: Pagina, ctx: Contexto) -> list[dict]:
+def lateral_itens(pg: Pagina, ctx: Contexto, ativo: str = "painel") -> list[dict]:
     try:
         cont = pg.fonte.contadores(ctx)
     except Exception:
         log.exception("console: contadores falharam")
         cont = {}
-    base = [("painel", "Painel", "/"), ("clientes", "Clientes", "#"), ("vendas", "Vendas", "#"), ("impl", "Implantação", "#"), ("suporte", "Suporte", "#"), ("agenda", "Agenda", "#"), ("demo", "Demos", "#")]
+    base = [("painel", "Painel", "/"), ("clientes", "Clientes", "/clientes"), ("vendas", "Vendas", "/vendas"), ("impl", "Implantação", "/implantacao"), ("suporte", "Suporte", "/suporte"), ("agenda", "Agenda", "/agenda"), ("demo", "Demos", "/demos")]
     return [
-        dict(icone=k, nome=n, href=h, ativo=(k == "painel"), contador=cont.get(k, ""), alerta=(k == "suporte" and pg.papel == "suporte" and bool(cont.get(k))))
+        dict(icone=k, nome=n, href=h, ativo=(k == ativo), contador=cont.get(k, ""), alerta=(k == "suporte" and pg.papel == "suporte" and bool(cont.get(k))))
         for k, n, h in base
     ]
 

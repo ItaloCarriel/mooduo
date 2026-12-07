@@ -55,6 +55,8 @@ services:
       MOODUO_COOKIE_SECURE: ${MOODUO_COOKIE_SECURE:-auto}
       # 2FA (TOTP) obrigatório para administradores: 1 liga (mooduo/web/doisfatores.py); vazio/0 = opcional por usuário
       MOODUO_2FA_OBRIGATORIO_ADMIN: ${MOODUO_2FA_OBRIGATORIO_ADMIN:-}
+      # Trava fiscal da instalação: homologacao = nunca fala com a SEFAZ/ADN de produção (demo/testes); vazio = sem trava
+      MOODUO_AMBIENTE_FISCAL: ${MOODUO_AMBIENTE_FISCAL:-}
       # Limite de tentativas de login (mooduo/web/limite_login.py); vazio = padrão (8 por usuário, 30 por IP, 15 min)
       MOODUO_LOGIN_MAX_POR_USUARIO: ${MOODUO_LOGIN_MAX_POR_USUARIO:-}
       MOODUO_LOGIN_MAX_POR_IP: ${MOODUO_LOGIN_MAX_POR_IP:-}

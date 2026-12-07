@@ -102,6 +102,7 @@ PERFIS: dict[str, dict] = {
             "mooduo_financeiro", "mooduo_fatura", # financeiro e contabilidade
             "mooduo_fiscal_br",                   # só NFS-e (``fiscal``, abaixo); traz o mooduo_dfe
             "mooduo_email",                       # e-mail do lead e da O.S.
+            "mooduo_mensagens",                   # conversa, notas, anexos e atividades (padrão em toda instalação, rev 1.6)
         ],
         # Módulos novos do plano da base central (CRM, planos, institucional): entram no alvo quando existirem.
         "modulos_previstos": ["mooduo_crm", "mooduo_planos", "mooduo_institucional"],

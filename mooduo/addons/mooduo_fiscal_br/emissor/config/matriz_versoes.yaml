@@ -56,9 +56,16 @@ documentos:
       - id: PL_010h
         nt: "2025.002 v1.50 (RTC: IBS/CBS/IS); NT 2026.005, 2026.006, 2026.008; publicado em 13/11/2026"
         vigencia_inicio: "2026-08-03"   # informado pelo usuário: IBS/CBS obrigatórios em produção p/ CRT=3; conferir na NT
+        vigencia_fim: "2026-12-13"      # véspera do PL_010i (Ato Técnico Conjunto 13/2026)
         xsd: *xsd_nfe
         verificar: true
         nivel_rtc: 1
+      - id: PL_010i
+        nt: "2025.002 v1.60 (etapa 1); NT 2026.005 v1.01; NT 2026.011"
+        vigencia_inicio: "2026-12-14"   # produção: NT 2025.002 v1.60 (cronograma) e Ato Técnico Conjunto 13/2026 art. 1º
+        xsd: *xsd_nfe
+        verificar: true
+        nivel_rtc: 2
 
   nfce:
     rotulo: NFC-e (modelo 65)
@@ -78,9 +85,16 @@ documentos:
       - id: PL_010h
         nt: "2025.002 v1.50 (RTC)"
         vigencia_inicio: "2026-08-03"
+        vigencia_fim: "2026-12-13"
         xsd: *xsd_nfe
         verificar: true
         nivel_rtc: 1
+      - id: PL_010i
+        nt: "2025.002 v1.60 (etapa 1); NT 2026.005 v1.01; NT 2026.011"
+        vigencia_inicio: "2026-12-14"
+        xsd: *xsd_nfe
+        verificar: true
+        nivel_rtc: 2
 
   cte:
     rotulo: CT-e (modelo 57)

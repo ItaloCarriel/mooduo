@@ -29,9 +29,9 @@ h1, h2, h3 { letter-spacing: var(--ls-large); }
 .o-menu-drop .o-dropdown-menu, .o-dropdown-menu, .o-search-panel, .o-rel-menu {
   background: var(--surface-raised); border-color: var(--hairline); border-radius: 8px; box-shadow: var(--mooduo-shadow-pop);
 }
-.o-menu-drop .o-dropdown-menu { margin-top: 4px; padding: 6px; border-radius: var(--radius-l); }
-.o-menu-drop .o-dropdown-menu a { border-radius: var(--radius-s); padding: 7px 12px; }
-.o-menu-drop[open] > summary { border-radius: var(--radius-s) var(--radius-s) 0 0; box-shadow: none; background: var(--mooduo-bg); }
+.o-menu-drop .o-dropdown-menu { margin-top: 4px; padding: 6px; border-radius: 4px; }
+.o-menu-drop .o-dropdown-menu a { border-radius: 4px; padding: 7px 12px; }
+.o-menu-drop[open] > summary { border-radius: 4px 4px 0 0; box-shadow: none; background: var(--mooduo-bg); }
 .o-dropdown-item { border-radius: var(--radius-s); }
 .o-dropdown[open] > .o-dropdown-menu, .o-search-panel:not([hidden]) { animation: ap-pop var(--dur-fade) var(--ease-emphasized); transform-origin: top left; }
 .o-dropdown-menu.o-dropdown-end { transform-origin: top right; }

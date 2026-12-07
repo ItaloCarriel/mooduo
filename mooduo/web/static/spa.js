@@ -167,6 +167,7 @@
         corpo.replaceChildren(frag);
         if (modo === "push") history.pushState({ y: 0 }, "", urlFinal);
         else if (urlFinal && urlFinal !== location.href) history.replaceState(history.state, "", urlFinal);
+        paginaAtual = semAncora(location.href);
         return rodarScriptsDoApp().then(function () {
           rodarScriptsDaTela();
           var y = modo === "pop" && history.state && history.state.y || 0;
@@ -264,6 +265,10 @@
   // para não deixar timers dela rodando sobre elementos que não existem mais.
   var telaPropria = !telaComum(document);
 
+  // endereço da tela que está montada agora, sem a âncora: âncora diferente na mesma tela não é troca de tela
+  function semAncora(u) { return String(u).split("#")[0]; }
+  var paginaAtual = semAncora(location.href);
+
   // para os scripts do app: abrir uma tela ou recarregar a atual por dentro
   window.mooduoIr = function (url) { if (urlInterna(url)) navegar(String(url), "push"); else carregarNormal(url); };
   window.mooduoRecarregar = function () { navegar(location.href, "replace"); };
@@ -321,6 +326,16 @@
     });
   });
 
-  nativeAdd.call(window, "popstate", function () { navegar(location.href, "pop"); });
+  // Clicar numa âncora da mesma tela (ex.: menu lateral de Configurações) também dispara "popstate" no navegador.
+  // Aí a tela é a mesma: só rola até a seção, sem buscar a tela de novo. Buscar de novo jogava a rolagem para o
+  // topo no meio do salto e apagava o que estava digitado e ainda não salvo.
+  nativeAdd.call(window, "popstate", function () {
+    if (semAncora(location.href) === paginaAtual) {
+      var alvo = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+      if (alvo) alvo.scrollIntoView(); else window.scrollTo(0, history.state && history.state.y || 0);
+      return;
+    }
+    navegar(location.href, "pop");
+  });
   try { history.scrollRestoration = "manual"; } catch (e) { /* ignora */ }
 })();

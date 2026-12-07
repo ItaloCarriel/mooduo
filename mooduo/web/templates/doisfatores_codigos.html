@@ -9,20 +9,30 @@
 <div class="o-content">
   <div class="o-form-sheet o-2fa-cod">
     <h2>Guarde seus códigos de recuperação</h2>
-    <p class="o-muted">A verificação em duas etapas está ativa. Se você perder o celular, cada código abaixo entra uma vez no lugar do código do aplicativo.
-      <b>Eles não aparecem de novo</b>: guarde num lugar seguro (gerenciador de senhas ou papel).</p>
+    <p class="o-muted">A verificação em duas etapas está ativa. Se você perder o celular, cada código abaixo entra uma vez no lugar do código do aplicativo.</p>
+    <div class="o-alert o-alert-warning" role="note"><div><b>Eles não aparecem de novo.</b> Guarde num lugar seguro (gerenciador de senhas ou papel).</div></div>
     <ul class="o-2fa-lista" aria-label="Códigos de recuperação">
       {% for c in codigos %}<li><code>{{ c }}</code></li>{% endfor %}
     </ul>
-    <div class="o-menus-acoes">
+    <div class="o-2fa-acoes">
+      <button class="o-btn o-btn-secondary" type="button" id="cod-copiar">Copiar</button>
+      <button class="o-btn o-btn-secondary" type="button" id="cod-baixar">Baixar .txt</button>
       <button class="o-btn o-btn-secondary" type="button" onclick="window.print()">Imprimir</button>
       <a class="o-btn o-btn-primary" href="/conta/seguranca">Já guardei, continuar</a>
     </div>
   </div>
 </div>
+<script>(function(){var t=[].map.call(document.querySelectorAll('.o-2fa-lista code'),function(c){return c.textContent}).join('\n');
+  var cp=document.getElementById('cod-copiar');
+  cp.onclick=function(){if(navigator.clipboard)navigator.clipboard.writeText(t).then(function(){cp.textContent='Copiados';setTimeout(function(){cp.textContent='Copiar'},2000)})};
+  document.getElementById('cod-baixar').onclick=function(){var a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['Mooduo - códigos de recuperação\n'+t+'\n'],{type:'text/plain'}));a.download='mooduo-codigos-recuperacao.txt';a.click();};})();</script>
 <style>
-  .o-2fa-cod { max-width: 520px; }
+  .o-content > .o-form-sheet.o-2fa-cod { max-width: 640px; margin-left: auto; margin-right: auto; }
+  .o-2fa-cod .o-alert { margin: 12px 0 0; }
   .o-2fa-lista { list-style: none; padding: 0; margin: 12px 0 16px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-  .o-2fa-lista code { display: block; padding: 8px 10px; border: 1px solid var(--o-border, #ddd); border-radius: 6px; font-size: 1.05rem; letter-spacing: .06em; user-select: all; }
+  .o-2fa-lista code { display: block; padding: 8px 10px; border: 1px solid var(--mooduo-border); border-radius: 4px; font-family: var(--mooduo-font-mono); font-size: 14px; letter-spacing: .06em; font-variant-numeric: tabular-nums; user-select: all; }
+  .o-2fa-acoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+  .o-2fa-acoes .o-btn-primary { margin-left: auto; }
+  @media (max-width: 560px) { .o-2fa-acoes .o-btn { flex: 1 1 45%; } .o-2fa-acoes .o-btn-primary { flex-basis: 100%; margin-left: 0; } }
 </style>
 {% endblock %}

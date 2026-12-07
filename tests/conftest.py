@@ -156,3 +156,40 @@ def _limite_de_login_zerado():
 
     limite_login.zerar()
     yield
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _hoje_da_matriz_fiscal():
+    """Ensaio de virada do PL_010i (NT 2026.005, Etapa 1): ``MOODUO_TESTE_HOJE=2026-12-14`` fixa o "hoje" da matriz de
+    versões fiscal (``pacote_vigente`` sem data) na suíte inteira. Sem a variável, nada muda.
+
+    Troca só o ``dt`` do módulo ``matriz`` por um espelho do ``datetime`` cujo ``date.today()`` devolve o dia pedido
+    (o ``datetime`` global, usado pelo resto do sistema e pelo psycopg, não é tocado). Rode a suíte fiscal com 13/12 e
+    com 14/12 (ver o roteiro do PR da Etapa 1)."""
+    valor = os.environ.get("MOODUO_TESTE_HOJE", "").strip()
+    if not valor:
+        yield
+        return
+    import datetime as _dt
+    import types
+
+    from mooduo.addons.mooduo_fiscal_br.emissor.nucleo import matriz as _matriz
+
+    dia = _dt.date.fromisoformat(valor)
+
+    class _Data(_dt.date):
+        @classmethod
+        def today(cls):
+            return dia
+
+    espelho = types.SimpleNamespace(**{k: getattr(_dt, k) for k in dir(_dt) if not k.startswith("__")})
+    espelho.date = _Data
+    mp = pytest.MonkeyPatch()
+    mp.setattr(_matriz, "dt", espelho)
+    _matriz._carregar.cache_clear()
+    print(f"\n[ensaio de virada] matriz fiscal com hoje = {dia:%d/%m/%Y}")
+    try:
+        yield
+    finally:
+        mp.undo()
+        _matriz._carregar.cache_clear()

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Códigos de recuperação{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Minha segurança', '/conta/seguranca'), ('Códigos de recuperação', None)]) }}</div>
+  <div class="o-cp-center"></div>
+  <div class="o-cp-right"></div>
+</div>
+<div class="o-content">
+  <div class="o-form-sheet o-2fa-cod">
+    <h2>Guarde seus códigos de recuperação</h2>
+    <p class="o-muted">A verificação em duas etapas está ativa. Se você perder o celular, cada código abaixo entra uma vez no lugar do código do aplicativo.
+      <b>Eles não aparecem de novo</b>: guarde num lugar seguro (gerenciador de senhas ou papel).</p>
+    <ul class="o-2fa-lista" aria-label="Códigos de recuperação">
+      {% for c in codigos %}<li><code>{{ c }}</code></li>{% endfor %}
+    </ul>
+    <div class="o-menus-acoes">
+      <button class="o-btn o-btn-secondary" type="button" onclick="window.print()">Imprimir</button>
+      <a class="o-btn o-btn-primary" href="/conta/seguranca">Já guardei, continuar</a>
+    </div>
+  </div>
+</div>
+<style>
+  .o-2fa-cod { max-width: 520px; }
+  .o-2fa-lista { list-style: none; padding: 0; margin: 12px 0 16px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .o-2fa-lista code { display: block; padding: 8px 10px; border: 1px solid var(--o-border, #ddd); border-radius: 6px; font-size: 1.05rem; letter-spacing: .06em; user-select: all; }
+</style>
+{% endblock %}

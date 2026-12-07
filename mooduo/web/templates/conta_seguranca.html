@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Minha segurança{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Minha segurança', None)]) }}</div>
+  <div class="o-cp-center"></div>
+  <div class="o-cp-right"></div>
+</div>
+<div class="o-content">
+  <div class="o-form-sheet o-2fa">
+    <h2>Verificação em duas etapas</h2>
+    {% if ligado %}
+    <p>Situação: <b>ativa</b>. Para entrar, além da senha, você digita o código do aplicativo autenticador.
+      Códigos de recuperação que ainda valem: <b>{{ restantes }}</b>.</p>
+    <h3>Gerar novos códigos de recuperação</h3>
+    <p class="o-muted">Os códigos antigos deixam de valer. Confirme com a sua senha e um código.</p>
+    <form method="post" action="/conta/seguranca/codigos" class="o-login-form">
+      {{ csrf_campo() }}
+      <label for="f-senha1">Senha</label>
+      <input id="f-senha1" name="senha" type="password" autocomplete="current-password" required>
+      <label for="f-cod1">Código do aplicativo ou de recuperação</label>
+      <input id="f-cod1" name="codigo" inputmode="numeric" autocomplete="one-time-code" required maxlength="20">
+      <button class="o-btn o-btn-secondary" type="submit">Gerar novos códigos</button>
+    </form>
+    <h3>Desativar</h3>
+    {% if obrigatorio %}
+    <p class="o-muted">Esta instalação exige a verificação em duas etapas para administradores; não é possível desativar.</p>
+    {% else %}
+    <form method="post" action="/conta/seguranca/desativar" class="o-login-form">
+      {{ csrf_campo() }}
+      <label for="f-senha2">Senha</label>
+      <input id="f-senha2" name="senha" type="password" autocomplete="current-password" required>
+      <label for="f-cod2">Código do aplicativo ou de recuperação</label>
+      <input id="f-cod2" name="codigo" inputmode="numeric" autocomplete="one-time-code" required maxlength="20">
+      <button class="o-btn o-btn-secondary" type="submit">Desativar a verificação em duas etapas</button>
+    </form>
+    {% endif %}
+    {% else %}
+    <p>Situação: <b>desativada</b>. Com ela, além da senha você precisa de um código de 6 dígitos de um aplicativo autenticador no celular.
+      {% if obrigatorio %}Esta instalação a exige para administradores.{% else %}É opcional e protege a sua conta se a senha vazar.{% endif %}</p>
+    <a class="o-btn o-btn-primary" href="/conta/seguranca/ativar">Ativar</a>
+    {% endif %}
+  </div>
+</div>
+<style>
+  .o-2fa { max-width: 520px; } .o-2fa h2 { margin: 0 0 8px; } .o-2fa h3 { margin: 22px 0 6px; font-size: 1rem; }
+</style>
+{% endblock %}

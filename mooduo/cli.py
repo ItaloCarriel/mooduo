@@ -134,6 +134,20 @@ def modulos_segmento_cmd(a) -> int:
     return 0
 
 
+def reset_2fa_cmd(a) -> int:
+    """Quem perdeu o celular e os códigos de recuperação volta a entrar só com a senha (e ativa de novo)."""
+    with db.connect(settings) as conn:
+        r = conn.execute("SELECT id FROM core_user WHERE login=%s", (a.login.strip().lower(),)).fetchone()
+        if not r:
+            print(f"usuário {a.login!r} não existe")
+            return 1
+        conn.execute("DELETE FROM core_user_2fa_recuperacao WHERE user_id=%s", (r[0],))
+        n = conn.execute("DELETE FROM core_user_2fa WHERE user_id=%s", (r[0],)).rowcount
+        conn.commit()
+    print("verificação em duas etapas desativada" if n else "o usuário não tinha verificação em duas etapas")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="mooduo")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -147,6 +161,8 @@ def main(argv: list[str] | None = None) -> int:
     ap = sub.add_parser("apurar-impostos", help="apuração mensal: compensa créditos e gera as guias de imposto a pagar")
     ap.add_argument("--mes", required=True, help="competência AAAA-MM, ex.: 2026-11")
     ap.add_argument("--das-real", default=None, help="Simples: valor do DAS calculado no PGDAS, para acertar o estimado")
+    r2 = sub.add_parser("reset-2fa", help="desativa a verificação em duas etapas de um usuário (perdeu o celular e os códigos)")
+    r2.add_argument("login", help="login do usuário")
     ms = sub.add_parser("modulos-segmento", help="liga os módulos de cada empresa pelo ramo dela (backfill), sem desligar o que tem dados")
     ms.add_argument("--aplicar", action="store_true", help="grava (sem isto só mostra o plano)")
     lg = sub.add_parser("logs", help="erros recentes (tabela mooduo_log_erro e arquivos em logs/)")
@@ -204,6 +220,8 @@ def main(argv: list[str] | None = None) -> int:
         print(chr(10).join(str(r) for r in resumos) or "nenhuma empresa com certificado configurado")
     elif a.cmd == "apurar-impostos":
         return apurar_cmd(a)
+    elif a.cmd == "reset-2fa":
+        return reset_2fa_cmd(a)
     elif a.cmd == "modulos-segmento":
         return modulos_segmento_cmd(a)
     elif a.cmd == "serve":

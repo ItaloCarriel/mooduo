@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Verificação em duas etapas{% endblock %}
+{% block body_class %}o-login-page{% endblock %}
+{% block content %}
+<section class="o-login">
+  <div class="o-login-card">
+    <div class="o-login-brand">
+      <svg viewBox="0 0 56 24" class="o-login-mark" aria-hidden="true"><rect x="1" y="1" width="22" height="22" rx="3" fill="currentColor"/><rect x="32" y="2" width="20" height="20" rx="3" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
+      <span class="o-wordmark">Mooduo</span>
+    </div>
+    <p class="o-tagline">Verificação em duas etapas</p>
+    <form method="post" action="/login/2fa" class="o-login-form" data-loading>
+      <label for="f-codigo">Código do aplicativo autenticador</label>
+      <input id="f-codigo" name="codigo" inputmode="numeric" autocomplete="one-time-code" required autofocus maxlength="20" placeholder="000000">
+      <p class="o-login-hint">Sem o celular? Digite um dos seus códigos de recuperação (cada um vale uma vez).</p>
+      <button class="o-btn o-btn-primary o-btn-lg o-btn-block" type="submit" data-loading-text="Verificando…">Entrar</button>
+    </form>
+    <p class="o-login-hint"><a href="/login">Voltar e entrar com outro usuário</a></p>
+  </div>
+</section>
+{% endblock %}

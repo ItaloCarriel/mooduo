@@ -50,6 +50,7 @@ class Sefaz:
         self.fora = False
         self.perder_resposta = False          # autoriza e "perde" a resposta (timeout depois de processar)
         self.cstat_lote: dict[str, int] = {}  # chave -> cStat do protocolo (539, 108...)
+        self.paralisada: int | None = None    # 108/109 para toda nota normal (tpEmis 1)
 
     def handler(self, req):
         arvore = etree.fromstring(req.content)
@@ -69,7 +70,7 @@ class Sefaz:
         self.chamadas.append(("autorizacao", chave))
         if self.fora:
             raise httpx.ConnectError("sem rede")
-        cstat = self.cstat_lote.get(chave)
+        cstat = self.cstat_lote.get(chave) or (self.paralisada if chave[34] == "1" else None)
         if cstat in (108, 109):
             return resposta_soap(
                 f'<retEnviNFe xmlns="{NS_NFE}" versao="4.00"><tpAmb>2</tpAmb><verAplic>SVRS</verAplic>'
@@ -416,6 +417,46 @@ def test_sefaz_paralisada_108_mantem_em_contingencia_com_espera(make_env, sefaz_
         FS._OFFLINE_ATE.clear()
         assert FS.autorizar_contingencias(env, em=EM) == []                  # ainda na espera: nem tenta
         assert len(sefaz_sim.chamadas) == antes
+
+
+def test_sefaz_paralisada_na_venda_tenta_a_contingencia_antes_da_pendencia(make_env, sefaz_sim):
+    """Plano rev 2.10: a pendência de documento fiscal só vale quando nem a contingência offline é possível."""
+    with make_env("A") as env:
+        _habilitar(env)
+        _ped, prod = preparar(env)
+        env["core.produto"].browse([prod.id]).write({"preco_base": D("50")})
+        caixa, _s, _p = _loja(env)
+        sefaz_sim.paralisada = 108
+        venda = _venda_paga(env, prod, caixa)
+        r = FT.emitir_venda_pdv(env, venda.id)
+        assert r.situacao == "contingencia" and r.chave[34] == "9"
+        venda = env["pos.venda"].browse([venda.id])
+        assert not (venda.pendencia_fiscal or "")
+        doc = env["fiscal.emitido"].browse([venda.documento_fiscal_id])
+        assert doc.tp_emis == 9 and _item(env, doc.chave).estado == "contingencia"
+        FS._fechar_janela(env.company_id)
+
+
+def test_sem_certificado_nem_contingencia_e_possivel_e_a_venda_fica_pendente(make_env, monkeypatch, sefaz_sim):
+    from mooduo.web import pdv_nfce_web
+    from mooduo.addons.mooduo_dfe.sefaz.certificado import ErroCertificado
+
+    def sem_a1(env, doc):
+        raise ErroCertificado("certificado A1 vencido")
+
+    with make_env("A") as env:
+        _habilitar(env)
+        _ped, prod = preparar(env)
+        env["core.produto"].browse([prod.id]).write({"preco_base": D("50")})
+        caixa, _s, _p = _loja(env)
+        venda = _venda_paga(env, prod, caixa)
+        monkeypatch.setattr(FS, "contexto_emissao", sem_a1)
+        ok, msg = pdv_nfce_web.emitir_da_venda(_ctx_do_teste(monkeypatch, env), venda.id, automatico=True)
+        assert ok is False and "vencido" in msg
+        venda = env["pos.venda"].browse([venda.id])
+        assert venda.estado == "paga" and "vencido" in venda.pendencia_fiscal            # a venda não é bloqueada
+        assert pdv_nfce_web.dados_fiscais(env, venda)["motivo"].startswith("Pendente de documento fiscal")
+        assert sefaz_sim.chamadas == []
 
 
 # ------------------------------------------------------------------ E5: cancelamento de contingência entra na fila

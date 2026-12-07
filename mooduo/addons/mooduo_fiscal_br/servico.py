@@ -197,6 +197,9 @@ def _descartar_envio_interrompido(env, origem) -> None:
                        "motivo": "Sem conexão com a SEFAZ. A NFC-e seguiu em contingência."})
 
 
+SEFAZ_PARALISADA = {108, 109}
+
+
 def emitir_nfe(env, nf: nfe_builder.NotaFiscal, *, permitir_producao: bool = False, em=None, origem=None,
                contingencia: bool = False):
     """NF-e/NFC-e: trava de habilitação + certificado, ambiente da configuração, gravação no banco.
@@ -226,6 +229,14 @@ def emitir_nfe(env, nf: nfe_builder.NotaFiscal, *, permitir_producao: bool = Fal
         r = nfe_transmitter.emitir(nf, ctx.assinador, soap, repo, permitir_producao=permitir_producao, em=em, **extra)
     except ErroTransporte:
         if nf.modelo != 65:
+            raise
+        _abrir_janela(env.company_id)
+        _descartar_envio_interrompido(env, origem)
+        return _emitir_contingencia(env, nf, ctx, repo, permitir_producao=permitir_producao, em=em, extra=extra)
+    except ErroRejeicao as exc:
+        # SEFAZ paralisada (108/109): a nota não foi processada. Plano do PDV rev 2.10: tenta a contingência offline
+        # antes de deixar a venda "pendente de documento fiscal" (a pendência só vale quando nem a contingência dá).
+        if nf.modelo != 65 or int(getattr(exc, "cstat", 0) or 0) not in SEFAZ_PARALISADA:
             raise
         _abrir_janela(env.company_id)
         _descartar_envio_interrompido(env, origem)

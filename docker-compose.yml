@@ -51,6 +51,8 @@ services:
       MOODUO_AMBIENTE: ${MOODUO_AMBIENTE:-desenvolvimento}
       # CSRF (mooduo/web/csrf.py): bloquear | registrar (só avisa no log, para diagnóstico) | desligado
       MOODUO_CSRF: ${MOODUO_CSRF:-bloquear}
+      # Cookie de sessão Secure (mooduo/web/cookie_seguro.py): auto (só em HTTPS; padrão) | 1 (sempre; nuvem) | 0 (nunca)
+      MOODUO_COOKIE_SECURE: ${MOODUO_COOKIE_SECURE:-auto}
       MOODUO_NODE_NAME: ${MOODUO_NODE_NAME:-Nó local (Docker)}
       MOODUO_CLOUD_URL: http://cloud:8090
       MOODUO_RELAY_INTERVAL_SECONDS: ${MOODUO_RELAY_INTERVAL_SECONDS:-20}

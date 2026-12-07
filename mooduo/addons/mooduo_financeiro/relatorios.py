@@ -277,6 +277,29 @@ def _secao_balanco(conta: dict) -> str | None:
     return None
 
 
+NOTA_RECLASSIFICACAO = (
+    "Reclassificação de apresentação: os grupos do Ativo não circulante foram separados em Realizável a longo prazo, "
+    "Imobilizado, (−) Depreciação acumulada e Intangível a partir de {data}. Os saldos de períodos anteriores aparecem "
+    "na nova apresentação. Nenhum valor, total ou resultado foi alterado (CPC 26, §41).")
+
+
+def nota_reclassificacao(env) -> str | None:
+    """Nota do Contador (C1, C27) quando a migração 0006 reclassificou um banco que já existia."""
+    try:
+        with env.conn.transaction():
+            if env.conn.execute("SELECT to_regclass('fin_mig_0006_bkp')").fetchone()[0] is None:
+                return None
+            row = env.conn.execute(
+                "SELECT valor_novo FROM fin_mig_0006_bkp WHERE tabela = 'nota' AND coluna = 'aplicada_em' LIMIT 1"
+            ).fetchone()
+    except Exception:  # noqa: BLE001 — sem a tabela de migração, sem nota
+        return None
+    if not row or not row[0]:
+        return None
+    data = dt.date.fromisoformat(row[0])
+    return NOTA_RECLASSIFICACAO.format(data=f"{data:%d/%m/%Y}")
+
+
 def montar_balanco(env, de: dt.date, ate: dt.date, diarios=None, rascunho: bool = False) -> dict:
     grupos, contas, _saldos_map = _base(env, de, ate, diarios, rascunho)
     linhas: list[dict] = []
@@ -309,6 +332,7 @@ def montar_balanco(env, de: dt.date, ate: dt.date, diarios=None, rascunho: bool 
         nota = "A diferença é ativo menos passivo e patrimônio. Um lançamento que não fecha deixa saldo aqui."
     doc = _pacote("Balanço patrimonial", "balanco", de, ate, ("Saldo",), linhas, nota=nota)
     doc["janelas"] = [(None, ate)]                        # saldo acumulado até a data
+    doc["nota_reclassificacao"] = nota_reclassificacao(env)
     return doc
 
 

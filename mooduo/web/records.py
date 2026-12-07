@@ -870,14 +870,14 @@ def _dominio_da_lista(request, env, ctx, model, cfg, cls, q, f, ajuste):
     if ajuste and ajuste.get("dominio"):
         dom = Filter.and_(dom, ajuste["dominio"](request, env))
     if model == "fin.movimento_linha" and ({"contas_pagar", "contas_receber"} & set(f)):
-        from ..addons.mooduo_fatura.servico import contas_em_aberto
+        from ..addons.mooduo_fatura.servico import linhas_em_aberto
 
+        # mesmo critério de lado do card e da baixa (partida da contrapartida), linha a linha
         papeis = [p for p, k in (("pagar", "contas_pagar"), ("receber", "contas_receber")) if k in f]
         ids = set()
         for papel in papeis:
-            ids.update(contas_em_aberto(env)[papel]["movimentos"])
-        dom = Filter.and_(dom, Filter.in_("movimento_id", [uuid.UUID(i) for i in ids]) if ids
-                          else Filter.in_("movimento_id", []))
+            ids.update(linhas_em_aberto(env, papel))
+        dom = Filter.and_(dom, Filter.in_("id", [uuid.UUID(i) for i in ids]) if ids else Filter.in_("id", []))
     if model == "fin.movimento_linha":
         recorte = recorte_do_relatorio(request)
         if recorte:

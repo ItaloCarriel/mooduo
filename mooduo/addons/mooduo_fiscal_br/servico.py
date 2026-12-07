@@ -29,6 +29,7 @@ from .emissor.nfe import builder as nfe_builder
 from .emissor.nfe import transmitter as nfe_transmitter
 from .emissor.nucleo import assinatura, confianca, roteamento
 from .emissor.nucleo.erros import ErroConfiguracao, ErroFiscal, ErroRejeicao, ErroTransporte
+from .emissor.nucleo.matriz import momento_transmissao
 from .emissor.nfse_nacional import builder as nfse_builder
 from .emissor.nfse_nacional import transmitter as nfse_transmitter
 from .emissor.nucleo.transporte import ClienteSoap
@@ -157,6 +158,8 @@ def emitir_nfe(env, nf: nfe_builder.NotaFiscal, *, permitir_producao: bool = Fal
     """
     documento = "nfce" if nf.modelo == 65 else "nfe"
     ctx = contexto_emissao(env, documento)
+    # pacote XSD = o do momento da transmissão no fuso da empresa (não o dhEmi nem o fuso do processo)
+    em = em if em is not None else momento_transmissao(env)
     cnpj_empresa = "".join(x for x in env.company.cnpj if x.isalnum())
     if nf.emitente.cnpj != cnpj_empresa:
         raise ErroFiscal(f"o emitente da nota ({nf.emitente.cnpj}) não é a empresa ativa ({cnpj_empresa})")
@@ -222,9 +225,11 @@ def autorizar_contingencias(env, *, permitir_producao: bool | None = None, em=No
         if not doc.xml_assinado:
             continue
         try:
+            # contingência: o pacote é o da TRANSMISSÃO (agora, fuso da empresa); recusa = fica pendente com motivo
             r = nfe_transmitter.autorizar_xml(
                 doc.xml_assinado, soap, repo, uf=env.company.uf, ambiente=int(doc.ambiente), modelo=65,
-                permitir_producao=permitir_producao or int(doc.ambiente) != 1, em=em)
+                permitir_producao=permitir_producao or int(doc.ambiente) != 1,
+                em=em if em is not None else momento_transmissao(env))
         except ErroTransporte:
             _abrir_janela(env.company_id)
             break

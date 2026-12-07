@@ -417,12 +417,12 @@ def _receber_venda_pdv_faturada(env, venda) -> None:
     fatura = env["fin.movimento"].browse([venda.movimento_id])
     if not fatura or fatura.estado != "lancado" or fatura.estornado:
         return
-    pagos, crediario = [], False
+    pagos = []
     for p in env["pos.pagamento"].search(Filter.eq("venda_id", venda.id), limit=500):
         forma = env["pgto.forma"].browse([p.forma_id])
         if (forma.tipo or "") == "crediario":
-            crediario = True
-        elif _d(p.valor) > 0:
+            continue                                    # o crediário fica em aberto na parcela
+        if _d(p.valor) > 0:
             pagos.append((p, forma))
     total = sum((_d(p.valor) for p, _f in pagos), ZERO)
     contras = [ln for ln in F._linhas(env, fatura) if ln.tipo_linha == "contrapartida"]
@@ -445,11 +445,8 @@ def _receber_venda_pdv_faturada(env, venda) -> None:
     mov = lancar_partidas(env, ref, partidas, narracao=nome, parceiro_id=fatura.parceiro_id)
     if mov is None:
         return
-    if crediario:
-        # o crediário continua em aberto na parcela; o que já foi pago no caixa sai do valor dela
-        for parcela in abertas[:1]:
-            parcela.write({"valor": max(_d(parcela.valor) - total, ZERO)})
-        return
+    # O que foi pago no caixa é baixa da parcela (aumenta ``pago`` e grava ``fin.parcela_baixa``), também quando o resto
+    # vai para o crediário: o valor original do título não muda e o crediário fica com o saldo em aberto.
     sobra = total
     for parcela in abertas:
         if sobra <= 0:
@@ -458,7 +455,8 @@ def _receber_venda_pdv_faturada(env, venda) -> None:
         novo_pago = _d(parcela.pago) + usado
         parcela.write({"pago": novo_pago, "situacao": "paga"} if _d(parcela.saldo) - usado <= 0 else {"pago": novo_pago})
         if "fin.parcela_baixa" in env:
-            env["fin.parcela_baixa"].create({"parcela_id": parcela.id, "pagamento_id": mov.id, "linha_id": contra.id,
+            ligada = next((ln.id for ln in contras if ln.parcela_id == parcela.id), contra.id)
+            env["fin.parcela_baixa"].create({"parcela_id": parcela.id, "pagamento_id": mov.id, "linha_id": ligada,
                                              "valor": usado})
         sobra -= usado
     if F.residual_da_linha(env, env["fin.movimento_linha"].browse([contra.id]), fatura) <= 0:

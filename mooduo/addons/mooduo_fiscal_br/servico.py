@@ -20,6 +20,7 @@ from dataclasses import dataclass
 
 import httpx
 
+from mooduo import clock
 from mooduo.addons.mooduo_dfe import servico as dfe_servico
 from mooduo.addons.mooduo_settings.models import get_values
 from mooduo.orm import Filter
@@ -122,14 +123,65 @@ def _fechar_janela(company_id) -> None:
     _OFFLINE_ATE.pop(str(company_id), None)
 
 
-def _preparar_contingencia(nf: nfe_builder.NotaFiscal) -> None:
+def _preparar_contingencia(env, nf: nfe_builder.NotaFiscal) -> None:
+    """tpEmis 9 com ``dhCont`` = entrada na contingência (o mesmo para a mesma queda) e ``xJust`` de 15+ caracteres.
+
+    ``dhEmi`` não muda aqui: é a hora real da venda, já fixada em :func:`emitir_nfe`."""
+    from . import fila
+
     nf.tp_emis = 9
-    quando = nf.contingencia_em or nf.emissao or dt.datetime.now().astimezone()
+    quando = nf.contingencia_em or fila.contingencia_desde(env) or nf.emissao or clock.now()
     if quando.tzinfo is None:
-        quando = quando.replace(tzinfo=dt.timezone.utc)
+        quando = quando.replace(tzinfo=nf.fuso or dt.timezone.utc)
+    if nf.emissao is not None and quando > nf.emissao:
+        quando = nf.emissao                       # a contingência não pode começar depois da própria venda
     nf.contingencia_em = quando
     motivo = (nf.contingencia_motivo or MOTIVO_CONTINGENCIA).strip()
     nf.contingencia_motivo = motivo if len(motivo) >= 15 else MOTIVO_CONTINGENCIA
+
+
+def responsavel_tecnico(env) -> dict | None:
+    """``infRespTec``: a software house (Mooduo), não o lojista. Vem de Configurações › Fiscal › Responsável técnico.
+
+    Sem CNPJ, contato, e-mail e telefone completos o grupo não vai (como antes). AM valida o CNPJ (rej. 972/974)."""
+    try:
+        v = get_values(env, ["fiscal.resp_tec_cnpj", "fiscal.resp_tec_contato", "fiscal.resp_tec_email",
+                             "fiscal.resp_tec_fone"])
+    except Exception:  # noqa: BLE001 — configuração ainda não migrada
+        return None
+    cnpj = "".join(x for x in str(v.get("fiscal.resp_tec_cnpj") or "") if x.isalnum()).upper()
+    fone = "".join(x for x in str(v.get("fiscal.resp_tec_fone") or "") if x.isdigit())
+    contato = " ".join(str(v.get("fiscal.resp_tec_contato") or "").split())
+    email = str(v.get("fiscal.resp_tec_email") or "").strip()
+    if len(cnpj) != 14 or not contato or "@" not in email or not 6 <= len(fone) <= 14:
+        return None
+    return {"cnpj": cnpj, "contato": contato[:60], "email": email[:60], "fone": fone}
+
+
+def _fixar_data_e_responsavel(env, nf: nfe_builder.NotaFiscal) -> None:
+    """dhEmi/dhCont no fuso fiscal da empresa (nunca UTC nem o TZ do processo) e o mesmo dhEmi nas duas tentativas
+    (normal e, se a SEFAZ não responder, contingência)."""
+    nf.fuso = nf.fuso or clock.fuso(env)
+    if nf.emissao is None:
+        nf.emissao = clock.now().astimezone(nf.fuso).replace(microsecond=0)
+    elif nf.emissao.tzinfo is None:
+        nf.emissao = nf.emissao.replace(tzinfo=nf.fuso)
+    else:
+        nf.emissao = nf.emissao.astimezone(nf.fuso)
+    if nf.responsavel_tecnico is None:
+        nf.responsavel_tecnico = responsavel_tecnico(env)
+
+
+def _emitir_contingencia(env, nf, ctx, repo, *, permitir_producao: bool, em, extra: dict):
+    """Monta, assina e GRAVA a NFC-e de contingência e a põe na fila de transmissão (antes de qualquer impressão)."""
+    from . import fila
+
+    _preparar_contingencia(env, nf)
+    r = nfe_transmitter.emitir_contingencia(nf, ctx.assinador, repo, permitir_producao=permitir_producao, em=em, **extra)
+    doc = env["fiscal.emitido"].search(Filter.and_(Filter.eq("documento", "nfce"), Filter.eq("chave", r.chave)), limit=1)
+    if doc and doc.situacao == "contingencia":
+        fila.enfileirar(env, doc, dh_emi=nf.emissao, dh_cont=nf.contingencia_em)
+    return r
 
 
 def _descartar_envio_interrompido(env, origem) -> None:
@@ -158,6 +210,7 @@ def emitir_nfe(env, nf: nfe_builder.NotaFiscal, *, permitir_producao: bool = Fal
     if nf.emitente.cnpj != cnpj_empresa:
         raise ErroFiscal(f"o emitente da nota ({nf.emitente.cnpj}) não é a empresa ativa ({cnpj_empresa})")
     nf.ambiente = ctx.ambiente                       # o ambiente é da configuração, não de quem monta a nota
+    _fixar_data_e_responsavel(env, nf)
     extra = {}
     if nf.modelo == 65:
         csc, token, url_qr, url_chave = credenciais_nfce(env, nf.emitente.endereco.uf, nf.ambiente)
@@ -165,8 +218,7 @@ def emitir_nfe(env, nf: nfe_builder.NotaFiscal, *, permitir_producao: bool = Fal
     repo = RepositorioBanco(env, documento, origem=origem)
     soap = ClienteSoap(ctx.sessao)
     if nf.modelo == 65 and (contingencia or _na_janela(env.company_id)):
-        _preparar_contingencia(nf)
-        r = nfe_transmitter.emitir_contingencia(nf, ctx.assinador, repo, permitir_producao=permitir_producao, em=em, **extra)
+        r = _emitir_contingencia(env, nf, ctx, repo, permitir_producao=permitir_producao, em=em, extra=extra)
         if contingencia:
             return _autorizar_esta(env, r, permitir_producao=permitir_producao, em=em)
         return r
@@ -177,8 +229,7 @@ def emitir_nfe(env, nf: nfe_builder.NotaFiscal, *, permitir_producao: bool = Fal
             raise
         _abrir_janela(env.company_id)
         _descartar_envio_interrompido(env, origem)
-        _preparar_contingencia(nf)
-        return nfe_transmitter.emitir_contingencia(nf, ctx.assinador, repo, permitir_producao=permitir_producao, em=em, **extra)
+        return _emitir_contingencia(env, nf, ctx, repo, permitir_producao=permitir_producao, em=em, extra=extra)
     _fechar_janela(env.company_id)
     autorizar_contingencias(env, permitir_producao=permitir_producao, em=em)
     return r
@@ -202,35 +253,13 @@ def _autorizar_esta(env, resultado, *, permitir_producao: bool, em=None):
 
 
 def autorizar_contingencias(env, *, permitir_producao: bool | None = None, em=None) -> list:
-    """Envia as NFC-e em contingência. Falha de rede reabre a janela offline e para a fila; rejeição fica no documento."""
-    if "fiscal.emitido" not in env or not habilitado(env, "nfce"):
+    """Transmite a fila de NFC-e em contingência (``fila.processar``): consulta a chave antes de cada envio, adota o
+    protocolo que já existir, para a passagem na falha de rede e deixa a rejeição registrada na nota e na fila."""
+    if "fiscal.emitido" not in env:
         return []
-    docs = list(env["fiscal.emitido"].search(Filter.and_(
-        Filter.eq("documento", "nfce"), Filter.eq("situacao", "contingencia")), order="criado_em", limit=30))
-    if not docs:
-        return []
-    if permitir_producao is None:
-        permitir_producao = ambiente_configurado(env) == 1
-    ctx = contexto_emissao(env, "nfce")
-    soap = ClienteSoap(ctx.sessao)
-    repo = RepositorioBanco(env, "nfce")
-    feitos = []
-    for doc in docs:
-        if not doc.xml_assinado:
-            continue
-        try:
-            r = nfe_transmitter.autorizar_xml(
-                doc.xml_assinado, soap, repo, uf=env.company.uf, ambiente=int(doc.ambiente), modelo=65,
-                permitir_producao=permitir_producao or int(doc.ambiente) != 1, em=em)
-        except ErroTransporte:
-            _abrir_janela(env.company_id)
-            break
-        except ErroFiscal:
-            continue
-        else:
-            _fechar_janela(env.company_id)
-            feitos.append(r)
-    return feitos
+    from . import fila
+
+    return fila.processar(env, permitir_producao=permitir_producao, em=em)
 
 
 MOTIVOS_CANCELAMENTO_NFSE = {"1": "Erro na emissão", "2": "Serviço não prestado", "9": "Outros"}   # TSCodJustCanc
@@ -239,8 +268,9 @@ MOTIVOS_CANCELAMENTO_NFSE = {"1": "Erro na emissão", "2": "Serviço não presta
 def cancelar_documento(env, doc, justificativa: str, *, permitir_producao: bool = False, cod_motivo: str | None = None):
     """Cancela a NF-e/NFC-e na SEFAZ, ou a NFS-e Nacional na Sefin (evento 101101, pela chave de acesso).
 
-    Contingência ainda não enviada só é baixada aqui, para não ser autorizada depois. ``cod_motivo`` (1, 2 ou 9) só
-    vale para a NFS-e."""
+    NFC-e em contingência ainda não autorizada NÃO é baixada: depois de impressa ela existe e precisa ser transmitida.
+    O pedido de cancelamento fica na fila e o evento vai logo depois da autorização (``fila.pedir_cancelamento``).
+    ``cod_motivo`` (1, 2 ou 9) só vale para a NFS-e."""
     if not doc:
         return None
     doc = env["fiscal.emitido"].browse([doc.id])
@@ -250,7 +280,9 @@ def cancelar_documento(env, doc, justificativa: str, *, permitir_producao: bool 
     if doc.documento == "nfse_nacional":
         return _cancelar_nfse(env, doc, texto, cod_motivo=cod_motivo, permitir_producao=permitir_producao)
     if doc.situacao == "contingencia":
-        doc.write({"situacao": "cancelada", "motivo": (texto or "Cancelada antes da autorização")[:255]})
+        from . import fila
+
+        fila.pedir_cancelamento(env, doc, texto)
         return None
     if doc.situacao != "autorizada":
         return None

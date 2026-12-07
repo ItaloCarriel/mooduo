@@ -1,0 +1,521 @@
+"""PDV E5/E6 (plano do PDV .exe, parecer do Fiscal): contingência offline da NFC-e e fila de transmissão.
+
+Cobre: QR offline do manual v5.0 (hex minúsculo, sem CPF); dhEmi/dhCont no fuso fiscal da empresa; venda recuperada
+(offline, reenviada depois) sai com a hora atual e a data original no infCpl, nunca dhEmi retroativo (rejeição 704,
+orientação do Fiscal), enquanto a tpEmis 9 gerada no momento da venda mantém a data da venda até a autorização; falha
+da NFC-e visível (sem ``except: pass``); relógio do caixa fora de 5 min fica ressalvado; alerta de 12 h e vencimento de 24 h; reinício no meio da fila não duplica; 539
+para a nota; cancelamento de contingência vai para a fila; DANFE em contingência com as 2 linhas em 2 lugares e a
+via do estabelecimento; ``infRespTec`` da configuração. Nada vai para a SEFAZ: tudo é simulado.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import datetime as dt
+import uuid
+from decimal import Decimal as D
+from zoneinfo import ZoneInfo
+
+import httpx
+import pytest
+from lxml import etree
+
+from mooduo import clock
+from mooduo.addons.mooduo_fiscal_br import faturamento as FT
+from mooduo.addons.mooduo_fiscal_br import fila as FILA
+from mooduo.addons.mooduo_fiscal_br import servico as FS
+from mooduo.addons.mooduo_fiscal_br.emissor.nfe import builder as B
+from mooduo.addons.mooduo_fiscal_br.emissor.nfe import events
+from mooduo.addons.mooduo_fiscal_br.emissor.nucleo.transporte import ClienteSoap, PoliticaRetentativa
+from mooduo.addons.mooduo_pos_retail import servico as S
+from mooduo.orm import Filter
+
+from .test_fiscal_faturamento import assinador, lote, preparar, resposta_soap  # noqa: F401
+from .test_fiscal_nfe import prot
+from .test_pdv_fluxo import _forma, _loja
+from .test_pdv_nfce import NS_NFE, nao_consta
+
+EM = dt.date(2026, 11, 19)          # pacote de leiaute dos testes (PL_010h)
+MANAUS = ZoneInfo("America/Manaus")
+
+
+# ------------------------------------------------------------------ SEFAZ simulada
+class Sefaz:
+    """Simulador: responde consulta (217 ou autorizada) e autorização, e pode falhar a rede ou devolver um cStat."""
+
+    def __init__(self):
+        self.chamadas: list[tuple[str, str]] = []
+        self.autorizadas: set[str] = set()
+        self.fora = False
+        self.perder_resposta = False          # autoriza e "perde" a resposta (timeout depois de processar)
+        self.cstat_lote: dict[str, int] = {}  # chave -> cStat do protocolo (539, 108...)
+
+    def handler(self, req):
+        arvore = etree.fromstring(req.content)
+        if arvore.xpath("//*[local-name()='consSitNFe']"):
+            chave = arvore.xpath("string(//*[local-name()='chNFe'])")
+            self.chamadas.append(("consulta", chave))
+            if self.fora:
+                raise httpx.ConnectError("sem rede")
+            if chave in self.autorizadas:
+                return resposta_soap(
+                    f'<retConsSitNFe xmlns="{NS_NFE}" versao="4.00"><tpAmb>2</tpAmb><verAplic>SVRS</verAplic>'
+                    f'<cStat>100</cStat><xMotivo>Autorizado o uso da NF-e</xMotivo><cUF>11</cUF>'
+                    f'<dhRecbto>2026-11-19T10:00:05-04:00</dhRecbto><chNFe>{chave}</chNFe>{prot(chave)}'
+                    f'</retConsSitNFe>')
+            return resposta_soap(nao_consta(chave))
+        chave = arvore.xpath("string(//*[local-name()='infNFe']/@Id)")[3:]
+        self.chamadas.append(("autorizacao", chave))
+        if self.fora:
+            raise httpx.ConnectError("sem rede")
+        cstat = self.cstat_lote.get(chave)
+        if cstat in (108, 109):
+            return resposta_soap(
+                f'<retEnviNFe xmlns="{NS_NFE}" versao="4.00"><tpAmb>2</tpAmb><verAplic>SVRS</verAplic>'
+                f'<cStat>{cstat}</cStat><xMotivo>Servico Paralisado Momentaneamente</xMotivo><cUF>11</cUF>'
+                f'<dhRecbto>2026-11-19T10:00:05-04:00</dhRecbto></retEnviNFe>')
+        if cstat:
+            return resposta_soap(lote(chave, cstat, "Rejeicao: Duplicidade de NF-e com diferenca na Chave de Acesso"))
+        self.autorizadas.add(chave)
+        if self.perder_resposta:
+            raise httpx.ReadTimeout("resposta perdida")
+        return resposta_soap(lote(chave))
+
+    def enviadas(self):
+        return [c for s, c in self.chamadas if s == "autorizacao"]
+
+
+@pytest.fixture()
+def sefaz_sim(monkeypatch, assinador):  # noqa: F811
+    sim = Sefaz()
+    soap = ClienteSoap(httpx.Client(transport=httpx.MockTransport(sim.handler)), PoliticaRetentativa(tentativas=1),
+                       dormir=lambda _s: None)
+    monkeypatch.setattr(FS, "ClienteSoap", lambda sessao, *a, **k: soap)
+    monkeypatch.setattr(FS, "contexto_emissao", lambda env, doc: FS.Contexto(assinador, soap.sessao, 2, None))
+    monkeypatch.setattr(FS, "credenciais_nfce", lambda env, uf, amb: (
+        "CSC-DE-TESTE", "1", "https://exemplo.sefaz.test/nfce/qrcode", "https://exemplo.sefaz.test/nfce/consulta"))
+    original = FT.emitir_venda_pdv
+    monkeypatch.setattr(FT, "emitir_venda_pdv", lambda *a, **k: original(*a, **{"em": EM, **k}))
+    yield sim
+    FS._OFFLINE_ATE.clear()
+
+
+def _habilitar(env):
+    env.conn.execute("UPDATE core_company SET fiscal_emite_nfce = true WHERE id=%s", (env.company_id,))
+
+
+def _venda_paga(env, prod, caixa, qtd="1"):
+    venda = S.venda_do_caixa(env, caixa.id)
+    S.incluir_item(env, venda.id, prod.id, D(qtd))
+    total = S.totais(env, venda.id)["total_liquido"]
+    dinheiro = _forma(env, "dinheiro", "Dinheiro")
+    S.finalizar(env, venda.id, [{"forma_id": dinheiro.id, "valor": str(total), "valor_recebido": str(total)}])
+    return env["pos.venda"].browse([venda.id])
+
+
+def _em_contingencia(env, prod, caixa, sim, n=1):
+    """``n`` vendas emitidas com a SEFAZ fora: NFC-e em contingência na fila."""
+    sim.fora = True
+    docs = []
+    for _ in range(n):
+        venda = _venda_paga(env, prod, caixa)
+        r = FT.emitir_venda_pdv(env, venda.id)
+        assert r.situacao == "contingencia"
+        docs.append(env["fiscal.emitido"].search(Filter.eq("chave", r.chave), limit=1))
+    sim.fora = False
+    FS._OFFLINE_ATE.clear()
+    return docs
+
+
+def _item(env, chave):
+    return env["fiscal.fila_nfce"].search(Filter.eq("chave", chave), limit=1)
+
+
+def _tag(xml: str, nome: str) -> str:
+    return etree.fromstring(xml.encode()).xpath(f"string(//*[local-name()='{nome}'])")
+
+
+# ------------------------------------------------------------------ E5: QR offline (Manual DANFE NFC-e v5.0 §4.4.2)
+def test_qr_offline_confere_com_o_exemplo_do_manual_hex_minusculo_e_sem_cpf():
+    url = events.qrcode_nfce("28170800156225000131650110000151349562040824", 1, "1",
+                             "SEU-CODIGO-CSC-CONTRIBUINTE-36-CARACTERES", "https://qr.test", offline=True,
+                             dh_emi="2017-08-02T10:00:00-03:00", v_nf="60.90", dig_val="yzGYhUx1/XYYzksWB+fPR3Qc50c=",
+                             cpf_dest="12345678909")
+    p = url.split("?p=", 1)[1].split("|")
+    assert p[:6] == ["28170800156225000131650110000151349562040824", "2", "1", "02", "60.90",
+                     "797a4759685578312f5859597a6b7357422b6650523351633530633d"]
+    assert p[6] == "1" and "12345678909" not in url
+    assert p[7] == "4615A93BB0D7C4E780F8D30EE77EDD5BA55C7D66"          # hash do manual
+
+
+# ------------------------------------------------------------------ E5: fuso fiscal da empresa (Docker em UTC)
+@pytest.mark.parametrize("fuso,offset", [("America/Manaus", "-04:00"), ("America/Rio_Branco", "-05:00"),
+                                         ("America/Belem", "-03:00")])
+def test_dhemi_e_dhcont_saem_no_fuso_da_empresa_mesmo_com_o_processo_em_utc(monkeypatch, fuso, offset):
+    from .test_fiscal_nfe import nota
+
+    monkeypatch.setenv("TZ", "UTC")
+    venda_utc = dt.datetime(2026, 11, 19, 14, 30, tzinfo=dt.timezone.utc)
+    nf = nota(emissao=venda_utc, modelo=65, tp_emis=9, contingencia_em=venda_utc - dt.timedelta(minutes=20),
+              contingencia_motivo="Sem acesso a internet para autorizacao da NFC-e", fuso=ZoneInfo(fuso))
+    nfe, _ = B.montar(nf)
+    xml = etree.tostring(nfe, encoding="unicode")
+    dh_emi, dh_cont = _tag(xml, "dhEmi"), _tag(xml, "dhCont")
+    assert dh_emi.endswith(offset) and dh_cont.endswith(offset)
+    assert dt.datetime.fromisoformat(dh_emi) == venda_utc                      # o mesmo instante, só o offset muda
+    assert dt.datetime.fromisoformat(dh_cont) == venda_utc - dt.timedelta(minutes=20)
+
+
+def test_xjust_curta_e_recusada():
+    from .test_fiscal_nfe import nota
+
+    nf = nota(modelo=65, tp_emis=9, contingencia_em=dt.datetime(2026, 11, 19, 10, tzinfo=MANAUS),
+              contingencia_motivo="sem rede")
+    with pytest.raises(ValueError, match="15 a 256"):
+        B.montar(nf)
+
+
+# ------------------------------------------------------------------ E5: venda recuperada x contingência no momento da venda
+# Orientação do Fiscal Mooduo: venda recuperada (offline, reenviada depois, sem NFC-e gerada no momento da venda)
+# NUNCA sai com dhEmi retroativo (rejeição 704): NFC-e normal com a hora atual e a data original no infCpl. A data
+# da venda só vale para a contingência tpEmis 9 gerada de fato no momento da venda.
+AGORA_EMISSAO = dt.datetime(2026, 11, 19, 12, tzinfo=MANAUS)   # "agora" da emissão nos testes (em=EM fixa 12:00)
+
+
+def _ctx_do_teste(monkeypatch, env):
+    """``emitir_da_venda`` abre a própria transação; no teste ela usa o env do teste (nada é gravado de verdade)."""
+    from mooduo.web import pdv_nfce_web
+
+    monkeypatch.setattr(pdv_nfce_web, "env_of", lambda ctx: contextlib.nullcontext(env))
+    return {"user": {"id": env.user_id}, "company_id": env.company_id, "company_ids": [env.company_id]}
+
+
+def _venda_offline(caixa, sessao, prod, forma, *, criado_em, relogio=None, offline_desde=None, total="50.00"):
+    return {"uuid": str(uuid.uuid4()), "caixa_id": str(caixa.id), "sessao_id": str(sessao.id),
+            "criado_em": criado_em.isoformat(), "relogio_caixa": (relogio or clock.now()).isoformat(),
+            "offline_desde": offline_desde.isoformat() if offline_desde else None,
+            "itens": [{"produto_id": str(prod.id), "quantidade": "1", "preco_unitario": total}],
+            "pagamentos": [{"forma_id": str(forma.id), "valor": total, "valor_recebido": total}]}
+
+
+def _sincronizada(env, monkeypatch, sim, *, sefaz_fora: bool, fechar_sessao: bool = False):
+    from mooduo.web.pdv_web import _nfce_da_venda_offline
+
+    _habilitar(env)
+    _ped, prod = preparar(env)
+    env["core.produto"].browse([prod.id]).write({"preco_base": D("50")})
+    caixa, sessao, _p = _loja(env)
+    env.conn.execute("UPDATE fin_sessao_caixa SET aberta_em = now() - interval '4 hours' WHERE id=%s", (sessao.id,))
+    if fechar_sessao:
+        env.conn.execute("UPDATE fin_sessao_caixa SET estado='fechada', fechada_em = now() - interval '1 hour' "
+                         "WHERE id=%s", (sessao.id,))
+    dinheiro = _forma(env, "dinheiro", "Dinheiro")
+    vendida = clock.now().replace(microsecond=0) - dt.timedelta(hours=2, minutes=13)
+    dados = _venda_offline(caixa, sessao, prod, dinheiro, criado_em=vendida,
+                           offline_desde=vendida - dt.timedelta(minutes=7))
+    sim.fora = sefaz_fora
+    r = S.sincronizar_venda(env, dados)
+    res = _nfce_da_venda_offline(_ctx_do_teste(monkeypatch, env), r, dados)
+    venda = env["pos.venda"].browse([uuid.UUID(r["venda_id"])])
+    doc = env["fiscal.emitido"].browse([venda.documento_fiscal_id])
+    return vendida, r, res, venda, doc
+
+
+def _info_cpl_tem_a_data_da_venda(env, xml, vendida):
+    inf = _tag(xml, "infCpl")
+    assert f"Venda realizada em {vendida.astimezone(MANAUS):%d/%m/%Y %H:%M}" in inf
+    assert "sem conexao" in inf
+
+
+def test_venda_recuperada_sai_nfce_normal_com_hora_atual_e_data_original_no_infcpl(make_env, monkeypatch, sefaz_sim):
+    with make_env("A") as env:
+        vendida, r, res, venda, doc = _sincronizada(env, monkeypatch, sefaz_sim, sefaz_fora=False, fechar_sessao=True)
+        assert r["recuperada"] and res["ok"] is True and res["mensagem"] == "NFC-e autorizada."
+        assert venda.paga_em == vendida and venda.vendida_em == vendida      # o caixa/relatório guardam a hora real
+        assert doc.situacao == "autorizada" and doc.tp_emis == 1 and doc.chave[34] == "1"
+        xml = doc.xml_autorizado or doc.xml_assinado
+        dh_emi = dt.datetime.fromisoformat(_tag(xml, "dhEmi"))
+        assert dh_emi == AGORA_EMISSAO and dh_emi != vendida                  # nunca retroativo (rejeição 704)
+        assert _tag(xml, "tpEmis") == "1" and "dhCont" not in xml and "xJust" not in xml
+        _info_cpl_tem_a_data_da_venda(env, xml, vendida)
+        assert not _item(env, doc.chave)                                      # autorizada: não entra na fila
+
+
+def test_venda_recuperada_com_sefaz_fora_vai_em_contingencia_mas_com_a_hora_atual(make_env, monkeypatch, sefaz_sim):
+    with make_env("A") as env:
+        vendida, _r, res, _venda, doc = _sincronizada(env, monkeypatch, sefaz_sim, sefaz_fora=True)
+        assert res["ok"] is True and "contingência" in res["mensagem"]
+        assert doc.situacao == "contingencia" and doc.tp_emis == 9
+        dh_emi = dt.datetime.fromisoformat(_tag(doc.xml_assinado, "dhEmi"))
+        dh_cont = dt.datetime.fromisoformat(_tag(doc.xml_assinado, "dhCont"))
+        assert dh_emi == AGORA_EMISSAO and dh_emi != vendida                 # tpEmis 9 gerada AGORA, não na venda
+        assert dh_cont == dh_emi                                             # o browser offline não vira dhCont
+        _info_cpl_tem_a_data_da_venda(env, doc.xml_assinado, vendida)
+        item = _item(env, doc.chave)
+        assert item.estado == "contingencia" and item.dh_emi == dh_emi
+
+
+def test_contingencia_gerada_no_momento_da_venda_mantem_a_data_da_venda_ate_a_autorizacao(make_env, sefaz_sim):
+    """O outro caso: o servidor vendeu com a SEFAZ fora e gerou a tpEmis 9 NA HORA. Essa data é a da venda e
+    vale até a autorização, mesmo transmitida horas depois (a SEFAZ aceita até o prazo da contingência)."""
+    with make_env("A") as env:
+        _habilitar(env)
+        _ped, prod = preparar(env)
+        caixa, _s, _p = _loja(env)
+        (doc,) = _em_contingencia(env, prod, caixa, sefaz_sim)
+        dh_emi = _tag(doc.xml_assinado, "dhEmi")
+        assert dt.datetime.fromisoformat(dh_emi) == AGORA_EMISSAO and doc.tp_emis == 9
+        assert "Venda realizada em" not in (_tag(doc.xml_assinado, "infCpl") or "")
+        feitos = FS.autorizar_contingencias(env, em=EM)
+        assert [f.chave for f in feitos] == [doc.chave]                       # a mesma chave, sem reemitir
+        autorizado = env["fiscal.emitido"].browse([doc.id])
+        assert autorizado.situacao == "autorizada" and _tag(autorizado.xml_autorizado, "dhEmi") == dh_emi
+        assert _tag(autorizado.xml_autorizado, "tpEmis") == "9"
+
+
+def test_falha_da_nfce_da_venda_offline_fica_visivel_e_nao_e_engolida(make_env, monkeypatch, sefaz_sim):
+    from mooduo.web import pdv_nfce_web
+    from mooduo.web.pdv_web import _nfce_da_venda_offline
+
+    def quebra(*_a, **_k):
+        raise RuntimeError("certificado ilegível")
+
+    with make_env("A") as env:
+        _habilitar(env)
+        _ped, prod = preparar(env)
+        env["core.produto"].browse([prod.id]).write({"preco_base": D("50")})
+        caixa, sessao, _p = _loja(env)
+        dinheiro = _forma(env, "dinheiro", "Dinheiro")
+        dados = _venda_offline(caixa, sessao, prod, dinheiro, criado_em=clock.now() - dt.timedelta(minutes=3))
+        r = S.sincronizar_venda(env, dados)
+        ctx = _ctx_do_teste(monkeypatch, env)
+        monkeypatch.setattr(FT, "emitir_venda_pdv", quebra)
+        res = _nfce_da_venda_offline(ctx, r, dados)
+        assert res["ok"] is False and "certificado ilegível" in res["mensagem"]
+        venda = env["pos.venda"].browse([uuid.UUID(r["venda_id"])])
+        assert "certificado ilegível" in (venda.pendencia_fiscal or "")
+        d = pdv_nfce_web.dados_fiscais(env, venda)                 # o cupom mostra a pendência
+        assert d["estado"] == "rejeitada" and "certificado ilegível" in d["motivo"]
+
+
+def test_relogio_do_caixa_adiantado_6_min_nao_vira_hora_da_venda_e_fica_ressalvado(make_env, monkeypatch, sefaz_sim):
+    from mooduo.web.pdv_web import _nfce_da_venda_offline
+
+    with make_env("A") as env:
+        _habilitar(env)
+        _ped, prod = preparar(env)
+        env["core.produto"].browse([prod.id]).write({"preco_base": D("50")})
+        caixa, sessao, _p = _loja(env)
+        dinheiro = _forma(env, "dinheiro", "Dinheiro")
+        adiantado = (clock.now() + dt.timedelta(minutes=6)).replace(microsecond=0)
+        dados = _venda_offline(caixa, sessao, prod, dinheiro, criado_em=adiantado, relogio=adiantado)
+        r = S.sincronizar_venda(env, dados)
+        assert "adiantado" in r["aviso_relogio"] and r["vendida_em"] is None
+        res = _nfce_da_venda_offline(_ctx_do_teste(monkeypatch, env), r, dados)
+        assert res["ok"] is True and "adiantado" in res["mensagem"]       # a nota sai (hora atual) com o aviso
+        venda = env["pos.venda"].browse([uuid.UUID(r["venda_id"])])
+        assert venda.paga_em != adiantado and "Hora da venda não confirmada" in venda.aviso_sincronizacao
+        doc = env["fiscal.emitido"].browse([venda.documento_fiscal_id])
+        assert dt.datetime.fromisoformat(_tag(doc.xml_autorizado, "dhEmi")) == AGORA_EMISSAO
+        assert "relogio divergente" in _tag(doc.xml_autorizado, "infCpl")
+
+
+def test_relogio_dentro_de_5_min_passa():
+    agora = dt.datetime(2026, 12, 7, 15, tzinfo=dt.timezone.utc)
+    assert S.conferir_relogio(agora - dt.timedelta(minutes=1), agora + dt.timedelta(minutes=4), None, agora) is None
+    assert "atrasado" in S.conferir_relogio(agora, agora - dt.timedelta(minutes=6), None, agora)
+
+
+# ------------------------------------------------------------------ E6: fila — prazos
+def test_alerta_de_12_h_e_vencimento_de_24_h(make_env, sefaz_sim):
+    with make_env("A") as env:
+        _habilitar(env)
+        _ped, prod = preparar(env)
+        caixa, _s, _p = _loja(env)
+        d1, d2 = _em_contingencia(env, prod, caixa, sefaz_sim, n=2)
+        i1, i2 = _item(env, d1.chave), _item(env, d2.chave)
+        agora = max(i1.dh_emi, i2.dh_emi)
+        assert FILA.alerta(env, agora=agora + dt.timedelta(hours=1))["nivel"] == "info"
+        a = FILA.alerta(env, agora=i1.dh_emi + dt.timedelta(hours=12, minutes=1))
+        assert a["nivel"] == "alerta" and a["em_alerta"] == 2 and "12 h" in a["texto"]
+        assert _item(env, d1.chave).alertado_em                          # registrado na primeira vez
+        v = FILA.alerta(env, agora=i1.dh_emi + dt.timedelta(hours=24, minutes=1))
+        assert v["nivel"] == "vencida" and v["vencidas"] == 2 and "24 h" in v["texto"]
+        assert v["prazo_em"] == min(i1.dh_emi, i2.dh_emi) + dt.timedelta(hours=24)
+
+
+def test_painel_do_caixa_mostra_o_alerta_da_fila(make_env, sefaz_sim):
+    from mooduo.web import pdv_web
+    from mooduo.web.app import templates
+
+    with make_env("A") as env:
+        _habilitar(env)
+        _ped, prod = preparar(env)
+        caixa, _s, _p = _loja(env)
+        (doc,) = _em_contingencia(env, prod, caixa, sefaz_sim)
+        env.conn.execute("UPDATE fiscal_fila_nfce SET dh_emi = now() - interval '13 hours' WHERE chave=%s", (doc.chave,))
+        ctx = {"user": {"id": env.user_id}, "company_id": env.company_id, "company_ids": [env.company_id]}
+        dados = pdv_web._dados_caixa(env, ctx, str(caixa.id))
+        assert dados["alerta_fila"]["nivel"] == "alerta"
+        html = templates.get_template("pdv_caixa_painel.html").render({"d": dados, "request": None})
+        assert 'data-alerta-fila="alerta"' in html and "mais de 12 h" in html
+
+
+# ------------------------------------------------------------------ E6: fila — transmissão idempotente
+def test_reinicio_no_meio_da_fila_nao_duplica_nem_perde_nota(make_env, sefaz_sim):
+    with make_env("A") as env:
+        _habilitar(env)
+        _ped, prod = preparar(env)
+        caixa, _s, _p = _loja(env)
+        (doc,) = _em_contingencia(env, prod, caixa, sefaz_sim)
+        sefaz_sim.perder_resposta = True              # a SEFAZ autoriza, mas o servidor cai antes de gravar
+        assert FS.autorizar_contingencias(env, em=EM) == []
+        item = _item(env, doc.chave)
+        assert item.estado == "contingencia" and item.tentativas == 1 and item.proxima_tentativa_em
+        assert env["fiscal.emitido"].browse([doc.id]).situacao == "contingencia"
+        sefaz_sim.perder_resposta = False
+        env.conn.execute("UPDATE fiscal_fila_nfce SET proxima_tentativa_em = NULL WHERE id=%s", (item.id,))
+        feitos = FS.autorizar_contingencias(env, em=EM)        # depois do "reinício": consulta e adota
+        assert len(feitos) == 1 and feitos[0].adotado_da_consulta
+        assert sefaz_sim.enviadas() == [doc.chave]              # enviada uma vez só
+        assert env["fiscal.emitido"].browse([doc.id]).situacao == "autorizada"
+        assert _item(env, doc.chave).estado == "autorizada"
+
+
+def test_539_para_a_nota_e_nao_trava_as_outras_na_ordem_da_serie(make_env, sefaz_sim):
+    with make_env("A") as env:
+        _habilitar(env)
+        _ped, prod = preparar(env)
+        caixa, _s, _p = _loja(env)
+        d1, d2 = _em_contingencia(env, prod, caixa, sefaz_sim, n=2)
+        assert d1.numero < d2.numero
+        sefaz_sim.cstat_lote[d1.chave] = 539
+        feitos = FS.autorizar_contingencias(env, em=EM)
+        assert [f.chave for f in feitos] == [d2.chave]
+        assert sefaz_sim.enviadas() == [d1.chave, d2.chave]                 # número crescente
+        i1 = _item(env, d1.chave)
+        assert i1.estado == "ocorrencia" and i1.ultimo_cstat == 539
+        FS.autorizar_contingencias(env, em=EM)                               # parada: não reenvia sozinha
+        assert sefaz_sim.enviadas().count(d1.chave) == 1
+
+
+def test_sefaz_paralisada_108_mantem_em_contingencia_com_espera(make_env, sefaz_sim):
+    with make_env("A") as env:
+        _habilitar(env)
+        _ped, prod = preparar(env)
+        caixa, _s, _p = _loja(env)
+        (doc,) = _em_contingencia(env, prod, caixa, sefaz_sim)
+        sefaz_sim.cstat_lote[doc.chave] = 108
+        assert FS.autorizar_contingencias(env, em=EM) == []
+        item = _item(env, doc.chave)
+        assert item.estado == "contingencia" and item.ultimo_cstat == 108 and item.proxima_tentativa_em
+        antes = len(sefaz_sim.chamadas)
+        FS._OFFLINE_ATE.clear()
+        assert FS.autorizar_contingencias(env, em=EM) == []                  # ainda na espera: nem tenta
+        assert len(sefaz_sim.chamadas) == antes
+
+
+# ------------------------------------------------------------------ E5: cancelamento de contingência entra na fila
+def test_cancelar_contingencia_nao_baixa_local_transmite_e_cancela_depois(make_env, monkeypatch, sefaz_sim):
+    from .test_pdv_fluxo import _liberar
+
+    enviados = []
+
+    def falso_cancelar(*_a, **kw):
+        enviados.append(kw)
+        return 135, "Evento registrado e vinculado a NF-e", "135260000000001", b"<evt/>"
+
+    monkeypatch.setattr(events, "cancelar", falso_cancelar)
+    with make_env("A") as env:
+        _habilitar(env)
+        _ped, prod = preparar(env)
+        caixa, _s, _p = _loja(env)
+        (doc,) = _em_contingencia(env, prod, caixa, sefaz_sim)
+        venda = env["pos.venda"].search(Filter.eq("documento_fiscal_id", doc.id), limit=1)
+        _liberar(monkeypatch)
+        sefaz_sim.fora = True
+        S.cancelar(env, venda.id, "Cliente desistiu logo depois de pagar.")
+        doc = env["fiscal.emitido"].browse([doc.id])
+        assert doc.situacao == "contingencia"                                 # não é baixada localmente
+        item = _item(env, doc.chave)
+        assert item.cancelamento_estado == "pendente" and item.cancelar_justificativa
+        assert env["pos.venda"].browse([venda.id]).estado == "cancelada"
+        sefaz_sim.fora = False
+        FS._OFFLINE_ATE.clear()
+        FS.autorizar_contingencias(env, em=EM)
+        assert sefaz_sim.enviadas() == [doc.chave]                            # transmitida...
+        assert enviados and enviados[0]["chave"] == doc.chave                 # ...e cancelada em seguida
+        assert env["fiscal.emitido"].browse([doc.id]).situacao == "cancelada"
+        assert _item(env, doc.chave).cancelamento_estado == "feito"
+
+
+def test_cancelamento_fora_da_janela_vai_para_a_conciliacao(make_env, monkeypatch, sefaz_sim):
+    monkeypatch.setattr(events, "cancelar", lambda *a, **k: pytest.fail("não pode cancelar fora da janela"))
+    with make_env("A") as env:
+        _habilitar(env)
+        _ped, prod = preparar(env)
+        caixa, _s, _p = _loja(env)
+        (doc,) = _em_contingencia(env, prod, caixa, sefaz_sim)
+        env.conn.execute("UPDATE core_company SET uf='AM' WHERE id=%s", (env.company_id,))   # AM: 30 min da emissão
+        FILA.pedir_cancelamento(env, doc, "Venda desfeita pelo cliente no balcão.")
+        item = _item(env, doc.chave)
+        FILA.processar(env, em=EM, agora=item.dh_emi + dt.timedelta(minutes=45))
+        item = _item(env, doc.chave)
+        assert item.estado == "autorizada" and item.cancelamento_estado == "conciliacao"
+        assert env["fiscal.emitido"].browse([doc.id]).situacao == "autorizada"
+
+
+# ------------------------------------------------------------------ E5: rejeição depois que o cliente saiu
+def test_contingencia_rejeitada_volta_com_o_mesmo_numero_chave_e_dhemi(make_env, sefaz_sim):
+    with make_env("A") as env:
+        _habilitar(env)
+        _ped, prod = preparar(env)
+        caixa, _s, _p = _loja(env)
+        (doc,) = _em_contingencia(env, prod, caixa, sefaz_sim)
+        venda = env["pos.venda"].search(Filter.eq("documento_fiscal_id", doc.id), limit=1)
+        dh_emi = _tag(doc.xml_assinado, "dhEmi")
+        sefaz_sim.cstat_lote[doc.chave] = 778               # rejeição de negócio qualquer
+        FS.autorizar_contingencias(env, em=EM)
+        assert env["fiscal.emitido"].browse([doc.id]).situacao == "rejeitada"
+        assert _item(env, doc.chave).estado == "rejeitada"
+        sefaz_sim.cstat_lote.pop(doc.chave)
+        sefaz_sim.fora = True
+        r = FT.emitir_venda_pdv(env, venda.id)              # corrigir e transmitir de novo
+        assert r.chave == doc.chave and r.situacao == "contingencia"
+        novo = env["fiscal.emitido"].browse([doc.id])
+        assert novo.numero == doc.numero and _tag(novo.xml_assinado, "dhEmi") == dh_emi
+        assert _item(env, doc.chave).estado == "contingencia"
+
+
+# ------------------------------------------------------------------ E5: DANFE em contingência
+def test_danfe_de_contingencia_tem_as_2_linhas_em_2_lugares_e_a_via_do_estabelecimento(make_env, sefaz_sim):
+    from mooduo.addons.mooduo_pos_base import impressao as IMP
+
+    with make_env("A") as env:
+        _habilitar(env)
+        _ped, prod = preparar(env)
+        caixa, _s, _p = _loja(env)
+        (doc,) = _em_contingencia(env, prod, caixa, sefaz_sim)
+        venda = env["pos.venda"].search(Filter.eq("documento_fiscal_id", doc.id), limit=1)
+        texto = IMP.texto_nfce(env, venda.id)
+        consumidor, estabelecimento = texto.split(IMP.CORTE_PARCIAL)
+        for via, rotulo in ((consumidor, "Via Consumidor"), (estabelecimento, "Via Estabelecimento")):
+            assert via.count("EMITIDA EM CONTINGENCIA") == 2 and via.count("Pendente de autorizacao") == 2
+            assert rotulo in via and "Protocolo de autorizacao" not in via
+
+
+# ------------------------------------------------------------------ E5: infRespTec
+def test_responsavel_tecnico_da_configuracao_vai_no_xml(make_env, sefaz_sim):
+    from mooduo.addons.mooduo_settings.models import set_values
+
+    with make_env("A") as env:
+        _habilitar(env)
+        _ped, prod = preparar(env)
+        caixa, _s, _p = _loja(env)
+        assert FS.responsavel_tecnico(env) is None                       # sem configuração: não vai (como antes)
+        set_values(env, {"fiscal.resp_tec_cnpj": "11.222.333/0001-81", "fiscal.resp_tec_contato": "Suporte Mooduo",
+                         "fiscal.resp_tec_email": "fiscal@mooduo.test", "fiscal.resp_tec_fone": "(92) 3000-0000"})
+        (doc,) = _em_contingencia(env, prod, caixa, sefaz_sim)
+        rt = etree.fromstring(doc.xml_assinado.encode()).xpath("//*[local-name()='infRespTec']")[0]
+        assert rt.xpath("string(*[local-name()='CNPJ'])") == "11222333000181"
+        assert rt.xpath("string(*[local-name()='fone'])") == "9230000000"

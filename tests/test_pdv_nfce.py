@@ -16,6 +16,15 @@ from mooduo.orm import Filter
 from .test_fiscal_faturamento import assinador, lote, preparar, resposta_soap, sefaz  # noqa: F401
 from .test_pdv_fluxo import _forma, _loja
 
+NS_NFE = "http://www.portalfiscal.inf.br/nfe"
+
+
+def nao_consta(chave):
+    """Resposta da consulta (NfeConsultaProtocolo) para chave que a SEFAZ não tem: cStat 217."""
+    return (f'<retConsSitNFe xmlns="{NS_NFE}" versao="4.00"><tpAmb>2</tpAmb><verAplic>SVRS202611</verAplic>'
+            f'<cStat>217</cStat><xMotivo>Rejeicao: NF-e nao consta na base de dados da SEFAZ</xMotivo><cUF>11</cUF>'
+            f'<dhRecbto>2026-11-19T10:00:05-04:00</dhRecbto><chNFe>{chave}</chNFe></retConsSitNFe>')
+
 EMISSAO = dt.datetime(2026, 11, 24, 10, tzinfo=dt.timezone(dt.timedelta(hours=-4)))
 
 
@@ -146,7 +155,10 @@ def test_sefaz_fora_emite_em_contingencia_e_autoriza_ao_voltar(make_env, monkeyp
         chamadas.append(1)
         if modo["off"]:
             raise httpx.ConnectError("sem rede")
-        chave = etree.fromstring(req.content).xpath("string(//*[local-name()='infNFe']/@Id)")[3:]
+        arvore = etree.fromstring(req.content)
+        if arvore.xpath("//*[local-name()='consSitNFe']"):            # a fila consulta a chave antes de enviar
+            return resposta_soap(nao_consta(arvore.xpath("string(//*[local-name()='chNFe'])")))
+        chave = arvore.xpath("string(//*[local-name()='infNFe']/@Id)")[3:]
         return resposta_soap(lote(chave))
 
     soap = ClienteSoap(httpx.Client(transport=httpx.MockTransport(h)), PoliticaRetentativa(tentativas=1), dormir=lambda _s: None)

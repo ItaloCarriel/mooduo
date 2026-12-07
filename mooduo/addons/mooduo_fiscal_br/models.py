@@ -78,6 +78,45 @@ class Tentativa(Model):
     momento = fields.Datetime("Momento")
 
 
+ESTADOS_FILA = [("contingencia", "Aguardando transmissão"), ("transmitindo", "Transmitindo"), ("autorizada", "Autorizada"),
+                ("rejeitada", "Rejeitada"), ("denegada", "Denegada"), ("duplicada", "Duplicada"),
+                ("ocorrencia", "Ocorrência (parada)")]
+ESTADOS_CANCELAMENTO = [("pendente", "Pendente"), ("feito", "Feito"), ("conciliacao", "Conciliação do gerente")]
+
+
+class FilaNfce(Model):
+    """NFC-e em contingência (tpEmis 9) esperando a transmissão. O XML assinado fica no documento (``fiscal.emitido``)."""
+
+    _name = "fiscal.fila_nfce"
+    _description = "Fila de transmissão da NFC-e em contingência"
+    _order = "serie, numero"
+    _rec_name = "chave"
+    _company_scoped = True
+
+    company_id = fields.Many2one("core.company", "Empresa", required=True)
+    emitido_id = fields.Many2one("fiscal.emitido", "Documento", required=True)
+    chave = fields.Char("Chave de acesso", required=True)
+    serie = fields.Integer("Série")
+    numero = fields.Integer("Número")
+    dh_emi = fields.Datetime("Emitida em", required=True)
+    dh_cont = fields.Datetime("Contingência desde")
+    estado = fields.Selection(ESTADOS_FILA, "Situação na fila", required=True, default="contingencia")
+    tentativas = fields.Integer("Tentativas", default=0)
+    ultimo_cstat = fields.Integer("Último cStat")
+    ultimo_erro = fields.Char("Último erro")
+    proxima_tentativa_em = fields.Datetime("Próxima tentativa")
+    transmitindo_desde = fields.Datetime("Transmitindo desde")
+    recibo = fields.Char("Recibo do lote")
+    autorizada_em = fields.Datetime("Autorizada em")
+    alertado_em = fields.Datetime("Alerta de 12 h em")
+    cancelar_justificativa = fields.Char("Justificativa do cancelamento pedido")
+    cancelar_pedido_em = fields.Datetime("Cancelamento pedido em")
+    cancelar_pedido_por = fields.Many2one("core.user", "Cancelamento pedido por")
+    cancelamento_estado = fields.Selection(ESTADOS_CANCELAMENTO, "Cancelamento")
+    criado_em = fields.Datetime("Criado em")
+    atualizado_em = fields.Datetime("Atualizado em")
+
+
 # --------------------------------------------------------------------------- habilitação no cadastro da empresa
 # Colunas criadas pela migração 0002 em core_company; a tela da empresa ganha a aba "Fiscal".
 from mooduo.addons.mooduo_core.models import Company  # noqa: E402

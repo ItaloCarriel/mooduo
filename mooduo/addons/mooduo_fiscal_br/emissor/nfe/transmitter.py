@@ -183,10 +183,8 @@ def emitir_contingencia(nf: builder.NotaFiscal, assinador: assinatura.Assinador,
     dig = nfe.xpath("string(//*[local-name()='DigestValue'])")
     dh = nfe.xpath("string(//*[local-name()='dhEmi'])")
     vnf = nfe.xpath("string(//*[local-name()='vNF'])")
-    cpf = nfe.xpath("string(//*[local-name()='dest']/*[local-name()='CPF'] | //*[local-name()='dest']/*[local-name()='CNPJ'])")
     events.inf_nfe_supl(nfe, events.qrcode_nfce(
-        chave, nf.ambiente, id_token, csc, url_qr, offline=True, dh_emi=dh, v_nf=vnf, dig_val=dig, cpf_dest=cpf),
-        url_chave)
+        chave, nf.ambiente, id_token, csc, url_qr, offline=True, dh_emi=dh, v_nf=vnf, dig_val=dig), url_chave)
     pacote = validator.validar_nfe(nfe, modelo=65, em=em)
     xml = etree.tostring(nfe)
     repo.gravar(chave, situacao="contingencia", xml_assinado=xml, ambiente=nf.ambiente, modelo=65, serie=nf.serie,
@@ -243,3 +241,42 @@ def _concluir(nfe, chave, resp, repo, soap, nf, *, autorizador, em) -> Resultado
         return Resultado(chave, situacao, cstat, motivo, nprot, xml, adotado, resp.tentativas)
     repo.gravar(chave, situacao="rejeitada", cstat=cstat, motivo=motivo)
     raise ErroRejeicao(cstat, motivo, etree.tostring(prot[0], encoding="unicode"))
+
+
+CANCELADA_NA_SEFAZ = {101, 151, 155}
+
+
+def adotar_da_consulta(xml, soap: ClienteSoap, repo: Repositorio, *, uf: str, ambiente: int, modelo: int = 65,
+                       em: dt.date | None = None) -> Resultado | None:
+    """Antes de (re)enviar um XML já assinado, consulta a chave na SEFAZ (``NfeConsultaProtocolo``).
+
+    * já autorizada ou denegada (o retorno de uma tentativa anterior se perdeu): adota o protocolo, grava o procNFe e
+      devolve o resultado, sem reenviar;
+    * a SEFAZ não tem a nota (217 ou qualquer outro código sem protocolo): devolve ``None`` e o envio pode seguir;
+    * cancelada na SEFAZ (101/151/155): ``ErroRejeicao``, porque alguém mexeu na nota por fora e o envio tem de parar.
+
+    Falha de rede sobe como ``ErroTransporte`` (a nota continua na fila)."""
+    from types import SimpleNamespace
+
+    if isinstance(xml, str):
+        xml = xml.encode()
+    nfe = etree.fromstring(xml)
+    chave = nfe.xpath("string(//*[local-name()='infNFe']/@Id)")[3:]
+    nf = SimpleNamespace(ambiente=ambiente, modelo=modelo, emitente=SimpleNamespace(endereco=SimpleNamespace(uf=uf)))
+    c = consultar_chave(soap, nf, chave)
+    cstat = int(_q(c.corpo, "cStat") or 0)
+    motivo = _q(c.corpo, "xMotivo") or ""
+    repo.registrar_tentativa(chave, "consulta", cstat=cstat, motivo=motivo, http=c.tentativas)
+    if cstat in CANCELADA_NA_SEFAZ:
+        raise ErroRejeicao(cstat, motivo or "a nota já está cancelada na SEFAZ", etree.tostring(c.corpo, encoding="unicode"))
+    pc = c.corpo.xpath(".//*[local-name()='protNFe']")
+    if not pc:
+        return None
+    pcst, pmotivo, nprot = _interpretar_protocolo(pc[0], chave)
+    if pcst not in AUTORIZADA and pcst not in DENEGADA:
+        return None
+    proc = montar_proc(nfe, pc[0])
+    validator.validar_proc(etree.fromstring(proc), modelo=modelo, em=em)
+    situacao = "autorizada" if pcst in AUTORIZADA else "denegada"
+    repo.gravar(chave, situacao=situacao, cstat=pcst, motivo=pmotivo, protocolo=nprot, xml_autorizado=proc)
+    return Resultado(chave, situacao, pcst, pmotivo, nprot, proc, adotado_da_consulta=True, tentativas_http=c.tentativas)

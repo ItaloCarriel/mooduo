@@ -7,6 +7,7 @@ motivo e o botão para tentar de novo. O número da nota reservado é reaproveit
 from __future__ import annotations
 
 import base64
+import logging
 import re
 import uuid
 from io import BytesIO
@@ -18,6 +19,7 @@ from ..orm import Filter
 from .app import env_of, load_context, toast
 
 router = APIRouter()
+log = logging.getLogger("mooduo.pdv.nfce")
 
 
 def escolha_do_caixa(env, caixa_id) -> str:
@@ -56,12 +58,43 @@ def emite_sozinha(env, caixa_id=None) -> bool:
         return False
 
 
-def emitir_da_venda(ctx: dict, venda_id, *, automatico: bool, contingencia: bool = False) -> tuple[bool | None, str]:
+def anotar_pendencia(ctx: dict, venda_id, texto: str | None) -> None:
+    """Grava (ou limpa) por que a NFC-e da venda não saiu, numa transação própria. Aparece no cupom."""
+    try:
+        with env_of(ctx) as env:
+            if "pendencia_fiscal" not in env["pos.venda"]._fields:
+                return
+            venda = env["pos.venda"].browse([venda_id])
+            if venda and (venda.pendencia_fiscal or None) != (texto or None):
+                venda.write({"pendencia_fiscal": (texto or None) and texto[:1000]})
+    except Exception:  # noqa: BLE001 — a anotação nunca derruba a venda nem o envio
+        log.exception("não consegui anotar a pendência fiscal da venda %s", venda_id)
+
+
+def emitir_da_venda(ctx: dict, venda_id, *, automatico: bool, contingencia: bool = False,
+                    venda_offline_em=None, relogio_divergente=None) -> tuple[bool | None, str]:
     """Emite a NFC-e numa transação própria (a venda já está paga). Devolve (ok, mensagem); ``None`` = nada a fazer.
 
-    ``contingencia=True`` é a venda que o caixa fez sem conexão: a NFC-e já nasce offline e, se a SEFAZ responder,
-    é autorizada nesta mesma passagem.
+    ``venda_offline_em`` é a venda recuperada (o caixa vendeu sem conexão e ela chegou depois): a NFC-e sai normal,
+    com a hora atual como dhEmi e a data original da venda no ``infCpl`` (nunca dhEmi retroativo: rejeição 704).
+    Falha (inclusive erro inesperado) fica registrada na venda (``pendencia_fiscal``) e no log; nunca some.
     """
+    try:
+        ok, msg = _emitir_da_venda(ctx, venda_id, automatico=automatico, contingencia=contingencia,
+                                   venda_offline_em=venda_offline_em, relogio_divergente=relogio_divergente)
+    except Exception as exc:  # noqa: BLE001 — a venda já está paga: o erro vira aviso visível, não 500 nem silêncio
+        log.exception("NFC-e da venda %s não emitida", venda_id)
+        ok, msg = False, f"NFC-e não emitida por erro inesperado: {exc}"[:500]
+    if ok is True:
+        anotar_pendencia(ctx, venda_id, None)
+    elif ok is False:
+        log.warning("NFC-e da venda %s não emitida: %s", venda_id, msg)
+        anotar_pendencia(ctx, venda_id, msg)
+    return ok, msg
+
+
+def _emitir_da_venda(ctx: dict, venda_id, *, automatico: bool, contingencia: bool, venda_offline_em,
+                     relogio_divergente) -> tuple[bool | None, str]:
     from ..addons.mooduo_dfe.sefaz.certificado import ErroCertificado
     from ..addons.mooduo_fiscal_br import faturamento
     from ..addons.mooduo_fiscal_br import servico as fiscal
@@ -71,7 +104,7 @@ def emitir_da_venda(ctx: dict, venda_id, *, automatico: bool, contingencia: bool
         try:
             fiscal.autorizar_contingencias(env)
         except Exception:  # noqa: BLE001 — a fila não impede o cupom da venda que acabou de ser paga
-            pass
+            log.exception("fila de NFC-e em contingência não processada agora")
         venda = env["pos.venda"].browse([venda_id])
         if not venda or venda.estado != "paga":
             return None, ""
@@ -91,11 +124,13 @@ def emitir_da_venda(ctx: dict, venda_id, *, automatico: bool, contingencia: bool
             return (None, "") if automatico else (False, str(exc))
         try:
             producao = fiscal.ambiente_configurado(env) == 1
-            r = faturamento.emitir_venda_pdv(env, venda_id, permitir_producao=producao, contingencia=contingencia)
+            r = faturamento.emitir_venda_pdv(env, venda_id, permitir_producao=producao, contingencia=contingencia,
+                                             venda_offline_em=venda_offline_em,
+                                             relogio_divergente=relogio_divergente)
             if getattr(r, "situacao", "") == "contingencia":
                 return True, "NFC-e em contingência. Será autorizada quando a SEFAZ voltar."
             return True, "NFC-e autorizada."
-        except (ErroFiscal, ErroCertificado, NotImplementedError) as exc:
+        except (ErroFiscal, ErroCertificado, NotImplementedError, ValueError) as exc:
             codigo = getattr(exc, "cstat", None) or getattr(exc, "codigo", None)
             return False, f"NFC-e não emitida{f' (rejeição {codigo})' if codigo and str(codigo).isdigit() else ''}: " \
                           f"{getattr(exc, 'motivo', None) or exc}"
@@ -118,6 +153,9 @@ def dados_fiscais(env, venda) -> dict:
             order="criado_em desc", limit=1)
         if ultima and ultima.situacao == "rejeitada":
             return {"estado": "rejeitada", "motivo": ultima.motivo or "Rejeitada pela SEFAZ."}
+        pendencia = getattr(venda, "pendencia_fiscal", None) if "pendencia_fiscal" in venda._fields else None
+        if pendencia:
+            return {"estado": "rejeitada", "motivo": pendencia}
         return {"estado": "nenhuma", "motivo": ""}
     if doc.situacao == "rejeitada":
         return {"estado": "rejeitada", "motivo": doc.motivo or "Rejeitada pela SEFAZ."}
@@ -130,7 +168,17 @@ def dados_fiscais(env, venda) -> dict:
         return (m.group(1).strip() if m else "")
 
     chave = doc.chave_acesso or doc.chave
-    return {"estado": doc.situacao, "doc_id": str(doc.id), "numero": doc.numero, "serie": doc.serie,
+    emissao = ""
+    if t("dhEmi"):
+        import datetime as _dt
+
+        from .. import clock
+
+        try:
+            emissao = clock.local(_dt.datetime.fromisoformat(t("dhEmi")), env).strftime("%d/%m/%Y %H:%M:%S")
+        except ValueError:
+            emissao = ""
+    return {"estado": doc.situacao, "emissao": emissao, "doc_id": str(doc.id), "numero": doc.numero, "serie": doc.serie,
             "chave": " ".join(chave[i:i + 4] for i in range(0, len(chave), 4)), "protocolo": t("nProt"),
             "homologacao": doc.ambiente == 2, "qr": _qr_png(t("qrCode").replace("&amp;", "&")) if t("qrCode") else "",
             "consulta": t("urlChave")}

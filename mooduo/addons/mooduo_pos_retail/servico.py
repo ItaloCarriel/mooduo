@@ -6,6 +6,7 @@ título de crediário) ou não grava nada. Venda paga não se altera; só se can
 
 from __future__ import annotations
 
+import datetime as dt
 from datetime import timedelta
 from decimal import Decimal, ROUND_HALF_UP
 
@@ -350,10 +351,12 @@ def consumidor_padrao(env, venda):
 
 
 def finalizar(env, venda_id, pagamentos: list[dict], vencimento=None, ignorar_bloqueio: bool = False,
-              em_sincronizacao: bool = False) -> dict:
+              em_sincronizacao: bool = False, recuperada: bool = False, paga_em=None) -> dict:
     """Fecha a venda: pagamentos somam o total; troco só em dinheiro; baixa o estoque; crediário vira título aberto.
 
-    ``pagamentos``: [{"forma_id", "valor", "valor_recebido" (opcional, para troco)}]."""
+    ``pagamentos``: [{"forma_id", "valor", "valor_recebido" (opcional, para troco)}].
+    ``recuperada`` (só no envio offline): a venda fica na sessão em que aconteceu, mesmo já fechada, para a
+    conciliação do gerente. ``paga_em``: a hora real da venda feita sem conexão."""
     _travar(env, "pos_venda", venda_id)          # dois "Finalizar" na mesma venda: o segundo vê a venda já paga
     venda = env["pos.venda"].browse([venda_id])
     if not venda:
@@ -387,7 +390,7 @@ def finalizar(env, venda_id, pagamentos: list[dict], vencimento=None, ignorar_bl
 
     caixa = env["fin.caixa"].browse([venda.caixa_id])
     sessao = env["fin.sessao_caixa"].browse([venda.sessao_id]) if venda.sessao_id else sessao_aberta_do_caixa(env, caixa.id)
-    if sessao.estado != "aberta":
+    if sessao.estado != "aberta" and not (recuperada and em_sincronizacao):
         # Venda em andamento (ou retomada) que ficou da sessão já fechada: ainda não tem pagamento, então passa
         # para a sessão aberta agora no caixa e é paga nela. Sem sessão aberta, o caixa precisa ser aberto.
         atual = env["fin.sessao_caixa"].search(
@@ -430,8 +433,11 @@ def finalizar(env, venda_id, pagamentos: list[dict], vencimento=None, ignorar_bl
             "criado_em": agora})
         item.write({"movimento_estoque_id": mov.id})
 
-    venda.write({"estado": "paga", "numero": numero, "sessao_id": sessao.id, "total_bruto": t["total_bruto"],
-                 "desconto": t["desconto"], "total_liquido": t["total_liquido"], "usuario_id": venda.usuario_id})
+    fechamento = {"estado": "paga", "numero": numero, "sessao_id": sessao.id, "total_bruto": t["total_bruto"],
+                  "desconto": t["desconto"], "total_liquido": t["total_liquido"], "usuario_id": venda.usuario_id}
+    if paga_em is not None and em_sincronizacao:
+        fechamento["paga_em"] = paga_em
+    venda.write(fechamento)
     venda = env["pos.venda"].browse([venda.id])
     _registrar_fatura(env, venda, pagamentos_criados, vencimento)
     troco = sum((Decimal(str(p.troco)) for p in pagamentos_criados), Decimal("0"))
@@ -624,12 +630,52 @@ def previa_fechamento(env, sessao_id) -> list[dict]:
 
 
 # ---------------------------------------------------------------- venda feita offline (sincronização)
+DESVIO_RELOGIO = dt.timedelta(minutes=5)          # Arquitetura_Hibrida.md:1184; MOC B09-10 (rej. 703, dhEmi no futuro)
+
+
+def _instante(valor):
+    """Data/hora ISO vinda do navegador (``toISOString``, em UTC). Sem fuso, vale UTC. Inválida ou vazia: ``None``."""
+    if not valor:
+        return None
+    try:
+        quando = dt.datetime.fromisoformat(str(valor).strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return quando if quando.tzinfo is not None else quando.replace(tzinfo=dt.timezone.utc)
+
+
+def conferir_relogio(vendida_em, relogio_caixa, sessao, agora) -> str | None:
+    """Por que a hora da venda offline informada pelo caixa não é confiável (``None`` quando é).
+
+    Relógio do caixa mais de 5 min fora do servidor no envio, venda "no futuro" ou antes da abertura da sessão: a
+    hora não vira ``paga_em`` e vai para o ``infCpl`` com a ressalva; a venda fica com o aviso para a conciliação."""
+    if vendida_em is None:
+        return "A venda chegou sem a hora em que foi feita no caixa."
+    if relogio_caixa is not None and abs(agora - relogio_caixa) > DESVIO_RELOGIO:
+        minutos = int(abs(agora - relogio_caixa).total_seconds() // 60)
+        lado = "adiantado" if relogio_caixa > agora else "atrasado"
+        return f"O relógio do caixa está {lado} {minutos} min em relação ao servidor."
+    if vendida_em > agora + DESVIO_RELOGIO:
+        return "A hora da venda está no futuro: o relógio do caixa está adiantado."
+    aberta_em = getattr(sessao, "aberta_em", None)
+    if aberta_em is not None and vendida_em < aberta_em - DESVIO_RELOGIO:
+        return "A hora da venda é anterior à abertura do caixa: o relógio do caixa está errado."
+    return None
+
+
 def sincronizar_venda(env, dados: dict) -> dict:
     """Recebe uma venda que o navegador fez sem conexão e grava como venda paga.
 
     Idempotente: o uuid do navegador identifica a venda; se já existe, devolve o número dela e não grava de novo.
     O preço é o do servidor. O estoque é baixado mesmo que o saldo tenha ficado negativo: a venda já aconteceu.
     Não depende da venda em andamento do terminal: entra como suspensa e segue para paga.
+
+    A hora real da venda (``criado_em`` do navegador) fica em ``vendida_em`` e em ``paga_em`` (se o relógio do caixa
+    confere, :func:`conferir_relogio`). Ela NÃO vira dhEmi: a NFC-e da venda recuperada sai com a hora atual e a data
+    original no ``infCpl`` (orientação do Fiscal: dhEmi retroativo dá rejeição 704).
+
+    Sessão já fechada: a venda **é aceita** como "recuperada", fica na sessão em que aconteceu (sem reabrir nem
+    mudar o fechamento gravado), marcada com a sessão de origem, a hora do envio e conciliação pendente.
     """
     import uuid as _uuid
 
@@ -646,11 +692,22 @@ def sincronizar_venda(env, dados: dict) -> dict:
     if existe:
         return {"uuid": str(uuid_local), "numero": existe.numero, "duplicada": True}
     sessao = env["fin.sessao_caixa"].browse([sessao_id])
-    if not sessao or sessao.estado != "aberta" or sessao.caixa_id != caixa_id:
+    if not sessao or sessao.caixa_id != caixa_id:
+        raise ValueError("A venda offline é de um caixa ou de uma sessão que não existe nesta loja.")
+    agora = clock.now()
+    vendida_em = _instante(dados.get("criado_em"))
+    aviso_relogio = conferir_relogio(vendida_em, _instante(dados.get("relogio_caixa")), sessao, agora)
+    recuperada = sessao.estado != "aberta"
+    vals = {"caixa_id": caixa_id, "sessao_id": sessao.id, "estado": "suspensa",
+            "usuario_id": dados.get("usuario_id") or None, "uuid_local": uuid_local}
+    if "vendida_em" in env["pos.venda"]._fields:
+        vals["vendida_em"] = vendida_em
+        if recuperada:
+            vals.update({"recuperada_de_sessao_id": sessao.id, "recuperada_em": agora, "conciliacao": "pendente"})
+    elif recuperada:
         raise ValueError("O caixa desta venda já foi fechado. A venda offline precisa ser revista no escritório.")
     # Entra como suspensa: não disputa a vaga do rascunho do terminal (a tela do caixa pode estar com uma venda aberta).
-    venda = env["pos.venda"].create({"caixa_id": caixa_id, "sessao_id": sessao.id, "estado": "suspensa",
-                                     "usuario_id": dados.get("usuario_id") or None, "uuid_local": uuid_local})
+    venda = env["pos.venda"].create(vals)
     avisos = []
     for it in dados.get("itens") or []:
         produto_id = _uuid.UUID(str(it["produto_id"]))
@@ -662,9 +719,36 @@ def sincronizar_venda(env, dados: dict) -> dict:
         if preco_pago is not None and _dinheiro(preco_pago) != atual:
             avisos.append(f"{env['core.produto'].browse([produto_id]).nome}: pago {_dinheiro(preco_pago)}, "
                           f"cadastro agora {atual}")
+    partes = []
+    if recuperada:
+        quando = f" ({clock.local(sessao.fechada_em, env):%d/%m/%Y %H:%M})" if sessao.fechada_em else ""
+        partes.append(f"Venda offline recebida depois do fechamento do caixa{quando}: conferir na conciliação.")
     if avisos:
-        venda.write({"aviso_sincronizacao": "Preço mudou durante a venda offline. " + " | ".join(avisos)})
+        partes.append("Preço mudou durante a venda offline. " + " | ".join(avisos))
+    if aviso_relogio:
+        partes.append("Hora da venda não confirmada: " + aviso_relogio)
+    if partes:
+        venda.write({"aviso_sincronizacao": " ".join(partes)})
     pagamentos = [{"forma_id": _uuid.UUID(str(p["forma_id"])), "valor": p["valor"],
                    "valor_recebido": p.get("valor_recebido", p["valor"])} for p in dados.get("pagamentos") or []]
-    r = finalizar(env, venda.id, pagamentos, ignorar_bloqueio=True, em_sincronizacao=True)
-    return {"uuid": str(uuid_local), "numero": r["numero"], "duplicada": False, "venda_id": str(r["venda_id"])}
+    paga_em = vendida_em if (vendida_em is not None and not aviso_relogio) else None
+    r = finalizar(env, venda.id, pagamentos, ignorar_bloqueio=True, em_sincronizacao=True, recuperada=recuperada,
+                  paga_em=paga_em)
+    return {"uuid": str(uuid_local), "numero": r["numero"], "duplicada": False, "venda_id": str(r["venda_id"]),
+            "vendida_em": paga_em, "vendida_em_caixa": vendida_em, "recuperada": recuperada,
+            "aviso_relogio": aviso_relogio}
+
+
+def conciliar_venda_recuperada(env, venda_id, nota: str, usuario_id=None):
+    """O gerente confere a venda offline que chegou depois do fechamento do caixa (quem, quando e o que viu)."""
+    if not _pode(env, "pode_cancelar"):
+        raise ValueError("Só quem pode cancelar venda pode conciliar venda recuperada.")
+    venda = env["pos.venda"].browse([venda_id])
+    if not venda or venda.conciliacao != "pendente":
+        raise ValueError("Esta venda não está esperando conciliação.")
+    texto = " ".join(str(nota or "").split())
+    if len(texto) < 10:
+        raise ValueError("Escreva o que foi conferido (pelo menos 10 caracteres).")
+    venda.write({"conciliacao": "conciliada", "conciliada_por": usuario_id or env.user_id, "conciliada_em": clock.now(),
+                 "conciliacao_nota": texto[:1000]})
+    return env["pos.venda"].browse([venda.id])

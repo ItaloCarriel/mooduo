@@ -759,3 +759,75 @@ def test_n1_cupom_do_navegador_usa_a_pagina_de_impressao_do_servidor():
 
     html = Path("mooduo/web/templates/pdv_cupom.html").read_text(encoding="utf-8")
     assert "if (tipoCupom !== 'nfce') { opcoes.navegador" in html
+
+
+# ------------------------------------------------------------------ NT 2026.005 (#197): pacote da transmissão na fila
+def _espiao_validacao(monkeypatch, *, recusar: str | None = None):
+    """Registra (pacote, em) de cada validação local antes da transmissão; opcionalmente recusa um pacote."""
+    from mooduo.addons.mooduo_fiscal_br.emissor.nfe import validator as V
+    from mooduo.addons.mooduo_fiscal_br.emissor.nucleo import matriz
+    from mooduo.addons.mooduo_fiscal_br.emissor.nucleo.erros import ErroSchema
+
+    vistos = []
+    original = V.validar_envio
+
+    def espiao(e, *, modelo=55, em=None, pacote=None):
+        vistos.append((pacote or matriz.pacote_vigente("nfce" if int(modelo) == 65 else "nfe", em).id, em))
+        if recusar and vistos[-1][0] == recusar:
+            raise ErroSchema("XML recusado (dublê)", [(7, "campo obrigatório ausente")])
+        return original(e, modelo=modelo, em=em, pacote=pacote)
+
+    monkeypatch.setattr(V, "validar_envio", espiao)
+    return vistos
+
+
+def _transmissao_em(monkeypatch, instante_utc: dt.datetime):
+    """"Agora" da matriz num instante fixo; a empresa em Manaus e o processo (servidor) em UTC."""
+    from mooduo.addons.mooduo_fiscal_br.emissor.nucleo import matriz
+
+    monkeypatch.setenv("TZ", "UTC")
+    monkeypatch.setattr(clock, "fuso", lambda env=None: MANAUS if env is not None else dt.timezone.utc)
+    monkeypatch.setattr(matriz, "agora", lambda fuso=None: instante_utc.astimezone(fuso or dt.timezone.utc))
+
+
+def test_nt2026005_fila_passa_o_momento_da_transmissao_no_fuso_da_empresa(make_env, monkeypatch, sefaz_sim):
+    """03:30 UTC de 14/12 = 23:30 de 13/12 em Manaus: a contingência da fila valida no PL_010h (fuso da empresa),
+    não no PL_010i que o fuso do servidor (UTC) escolheria."""
+    with make_env("A") as env:
+        _habilitar(env)
+        _ped, prod = preparar(env)
+        caixa, _s, _p = _loja(env)
+        (doc,) = _em_contingencia(env, prod, caixa, sefaz_sim)
+        vistos = _espiao_validacao(monkeypatch)
+        _transmissao_em(monkeypatch, dt.datetime(2026, 12, 14, 3, 30, tzinfo=dt.timezone.utc))
+        feitos = FS.autorizar_contingencias(env)                                # sem ``em``: a fila calcula
+        assert [f.chave for f in feitos] == [doc.chave]
+        assert [p for p, _em in vistos] == ["PL_010h"]
+        (_p, em), = vistos
+        assert isinstance(em, dt.datetime) and em.utcoffset() == dt.timedelta(hours=-4)
+        assert (em.date(), em.hour, em.minute) == (dt.date(2026, 12, 13), 23, 30)
+
+
+def test_nt2026005_contingencia_recusada_pelo_pacote_da_transmissao_fica_pendente_sem_mexer_no_dhemi(
+        make_env, monkeypatch, sefaz_sim):
+    """Contingência transmitida depois da virada: se o pacote vigente na transmissão recusar, nada vai à SEFAZ, a nota
+    e o item da fila continuam em contingencia com o erro no motivo, e dhEmi e XML ficam como foram assinados."""
+    with make_env("A") as env:
+        _habilitar(env)
+        _ped, prod = preparar(env)
+        caixa, _s, _p = _loja(env)
+        (doc,) = _em_contingencia(env, prod, caixa, sefaz_sim)
+        xml, dh_emi = doc.xml_assinado, _tag(doc.xml_assinado, "dhEmi")
+        vistos = _espiao_validacao(monkeypatch, recusar="PL_010i")
+        _transmissao_em(monkeypatch, dt.datetime(2026, 12, 15, 13, 0, tzinfo=dt.timezone.utc))   # 15/12 09:00 Manaus
+        assert FS.autorizar_contingencias(env) == []
+        assert [p for p, _em in vistos] == ["PL_010i"]                          # pacote da transmissão, não o do dhEmi
+        assert sefaz_sim.chamadas == []                                        # nada foi à rede
+        doc = env["fiscal.emitido"].browse([doc.id])
+        item = _item(env, doc.chave)
+        assert doc.situacao == "contingencia" and item.estado == "contingencia"
+        for texto in (doc.motivo or "", item.ultimo_erro or ""):
+            assert "Pendente: o XML assinado não passou no pacote PL_010i" in texto
+            assert "15/12/2026 09:00" in texto
+        assert doc.xml_assinado == xml and _tag(doc.xml_assinado, "dhEmi") == dh_emi
+        assert item.proxima_tentativa_em                                       # espera antes de revalidar

@@ -29,7 +29,8 @@ from .emissor.nfe import transmitter as nfe_transmitter
 from mooduo import clock
 from mooduo.orm import Filter
 
-from .emissor.nucleo.erros import ErroFiscal, ErroRejeicao, ErroTransporte
+from .emissor.nucleo.erros import ErroFiscal, ErroRejeicao, ErroSchema, ErroTransporte
+from .emissor.nucleo.matriz import momento_transmissao
 
 log = logging.getLogger("mooduo.fiscal.fila")
 
@@ -205,6 +206,8 @@ def processar(env, *, permitir_producao: bool | None = None, em=None, agora: dt.
     soap = servico.ClienteSoap(ctx.sessao)
     repo = RepositorioBanco(env, "nfce")
     uf = env.company.uf
+    # NT 2026.005: o pacote XSD é o do momento da TRANSMISSÃO no fuso da empresa, não o do dhEmi nem o do processo
+    em = em if em is not None else momento_transmissao(env)
     feitos = []
     for item in env["fiscal.fila_nfce"].search(pendentes, order="serie, numero", limit=limite):
         doc = env["fiscal.emitido"].browse([item.emitido_id])
@@ -244,6 +247,14 @@ def processar(env, *, permitir_producao: bool | None = None, em=None, agora: dt.
             if doc.situacao == "contingencia":
                 doc.write({"situacao": "rejeitada", "cstat": cstat or None, "motivo": motivo[:255]})
             log.warning("NFC-e %s rejeitada na transmissão da contingência (cStat %s): %s", item.chave, cstat, motivo)
+            continue
+        except ErroSchema as exc:
+            # NT 2026.005 (main #197): o pacote XSD é o do momento da TRANSMISSÃO (``em``, fuso da empresa). Uma
+            # contingência transmitida depois valida no pacote dessa hora; se ele recusar, nada foi à rede: a nota e o
+            # item da fila continuam pendentes (contingencia), com o erro no motivo, e o dhEmi e o XML ficam como
+            # foram assinados. A espera crescente evita revalidar a cada passagem.
+            _voltar_para_contingencia(item, str(exc), agora)
+            log.warning("NFC-e %s em contingência recusada pelo pacote da transmissão: %s", item.chave, exc)
             continue
         except ErroFiscal as exc:                     # schema, configuração: corrigir o emissor, a nota fica parada
             item.write({"estado": "rejeitada", "ultimo_erro": str(exc)[:255], "transmitindo_desde": None,

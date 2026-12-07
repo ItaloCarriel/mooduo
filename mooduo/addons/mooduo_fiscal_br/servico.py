@@ -32,8 +32,9 @@ from .emissor.nucleo.erros import ErroConfiguracao, ErroFiscal, ErroRejeicao, Er
 from .emissor.nfse_nacional import builder as nfse_builder
 from .emissor.nfse_nacional import transmitter as nfse_transmitter
 from .emissor.nucleo.transporte import ClienteSoap
+from . import cancelamento
 from .models import HABILITACOES
-from .repositorio import RepositorioBanco
+from .repositorio import InstanteSemFuso, RepositorioBanco, XmlIlegivel, instante_cancelamento
 
 CAMPO = {doc: campo for doc, campo, _ in HABILITACOES}
 ROTULO = {doc: rotulo for doc, _, rotulo in HABILITACOES}
@@ -253,7 +254,9 @@ def cancelar_documento(env, doc, justificativa: str, *, permitir_producao: bool 
     if doc.documento == "nfse_nacional":
         return _cancelar_nfse(env, doc, texto, cod_motivo=cod_motivo, permitir_producao=permitir_producao)
     if doc.situacao == "contingencia":
-        doc.write({"situacao": "cancelada", "motivo": (texto or "Cancelada antes da autorização")[:255]})
+        # baixa local sem evento fiscal: a data é o relógio do sistema, com origem própria ("local")
+        doc.write({"situacao": "cancelada", "motivo": (texto or "Cancelada antes da autorização")[:255],
+                   **cancelamento.campos(doc, None, "local")})
         return None
     if doc.situacao != "autorizada":
         return None
@@ -278,11 +281,19 @@ def cancelar_documento(env, doc, justificativa: str, *, permitir_producao: bool 
     except ErroRejeicao as exc:
         if int(getattr(exc, "cstat", 0) or 0) not in _EVENTO_JA_REGISTRADO:
             raise
-        cstat, motivo, nprot, xml = exc.cstat, exc.motivo, doc.protocolo, ""
-    doc.write({"situacao": "cancelada", "cstat": cstat, "motivo": (motivo or texto)[:255],
-               "protocolo": nprot or doc.protocolo})
-    RepositorioBanco(env, documento).registrar_evento(
-        doc.chave, "110111", cstat=cstat, motivo=motivo, protocolo=nprot or "", xml=xml)
+        cstat, motivo, nprot, xml = exc.cstat, exc.motivo, "", ""
+    repo = RepositorioBanco(env, documento)
+    try:
+        instante = instante_cancelamento(documento, xml)
+        # 573/580 (já registrado) ou retorno sem dhRegEvento: o evento existe, a data é estimada pelo relógio
+        datas = cancelamento.campos(doc, instante, "retorno" if instante else "estimada")
+    except (InstanteSemFuso, XmlIlegivel, cancelamento.AntesDaEmissao) as exc:
+        repo.registrar_tentativa(doc.chave, "cancelamento", cstat=cstat, motivo=str(exc)[:500], http=1)
+        raise ErroFiscal(f"Cancelamento registrado na SEFAZ, mas o retorno veio sem data válida ({exc}). "
+                         "Nada foi gravado: consulte a nota e tente de novo.") from None
+    # o protocolo continua o da AUTORIZAÇÃO; o nProt do evento fica no fiscal_evento
+    doc.write({"situacao": "cancelada", "cstat": cstat, "motivo": (motivo or texto)[:255], **datas})
+    repo.registrar_evento(doc.chave, "110111", cstat=cstat, motivo=motivo, protocolo=nprot or "", xml=xml)
     return cstat
 
 
@@ -324,7 +335,14 @@ def _cancelar_nfse(env, doc, texto: str, *, cod_motivo: str | None, permitir_pro
         repo.registrar_tentativa(doc.chave, "cancelamento", motivo=f"HTTP {exc.status or '?'}: {str(exc)[:300]}", http=1)
         raise
     motivo = f"Cancelada ({MOTIVOS_CANCELAMENTO_NFSE[cod]}): {texto}"[:255]
-    doc.write({"situacao": "cancelada", "motivo": motivo})
+    try:
+        instante = instante_cancelamento("nfse_nacional", xml)          # evento/infEvento/dhProc da Sefin
+        datas = cancelamento.campos(doc, instante, "retorno" if instante else "estimada")
+    except (InstanteSemFuso, XmlIlegivel, cancelamento.AntesDaEmissao) as exc:
+        repo.registrar_tentativa(doc.chave, "cancelamento", motivo=str(exc)[:500], http=1)
+        raise ErroFiscal(f"Cancelamento registrado na Sefin, mas o retorno veio sem data válida ({exc}). "
+                         "Nada foi gravado: consulte a nota e tente de novo.") from None
+    doc.write({"situacao": "cancelada", "motivo": motivo, **datas})
     repo.registrar_tentativa(doc.chave, "cancelamento", motivo="NFS-e cancelada", http=1)
     repo.registrar_evento(doc.chave, "101101", motivo=motivo, xml=xml)
     return "101101"

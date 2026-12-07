@@ -24,6 +24,7 @@ from .transmitter import _chamar, _q
 
 NS = builder.NS
 EVENTO_REGISTRADO = {135, 136}       # registrado e vinculado / registrado sem vinculação
+CANCELAMENTO_REGISTRADO = {135, 155}  # 155 = cancelamento fora do prazo (spec 6a)
 TP_CANCELAMENTO, TP_ENCERRAMENTO, TP_INCLUSAO_CONDUTOR = "110111", "110112", "110114"
 
 
@@ -91,7 +92,7 @@ def montar_inclusao_condutor(ambiente, documento, chave, nome, cpf, seq):
     return _evento(ambiente, documento, chave, TP_INCLUSAO_CONDUTOR, seq, det)
 
 
-def _enviar(soap: ClienteSoap, assinador, ev, ident, papel_det, ambiente, *, em):
+def _enviar(soap: ClienteSoap, assinador, ev, ident, papel_det, ambiente, *, em, aceitos=EVENTO_REGISTRADO):
     p = pacote_vigente("mdfe", em)
     det = ev.find(f".//{{{NS}}}detEvento")
     validator.validar_det_evento(det[0], papel_det, em=em)             # regras do próprio evento
@@ -102,9 +103,22 @@ def _enviar(soap: ClienteSoap, assinador, ev, ident, papel_det, ambiente, *, em)
     alvo = alvo[0] if alvo else ret
     cstat = int(_q(alvo, "cStat") or 0)
     motivo = _q(alvo, "xMotivo") or ""
-    if cstat not in EVENTO_REGISTRADO:
+    if cstat not in aceitos:
         raise ErroRejeicao(cstat, motivo, etree.tostring(ret, encoding="unicode"))
-    return cstat, motivo, _q(alvo, "nProt") or "", etree.tostring(ev)
+    return cstat, motivo, _q(alvo, "nProt") or "", montar_proc_evento(ev, ret)
+
+
+def montar_proc_evento(ev, ret) -> bytes:
+    """``procEventoMDFe`` (evento + retorno): guarda o ``dhRegEvento``."""
+    import copy
+
+    from . import builder
+
+    proc = etree.Element(f"{{{NS}}}procEventoMDFe", nsmap={None: NS}, versao=builder.VERSAO)
+    proc.append(copy.deepcopy(ev))
+    ret_ev = ret.xpath(".//*[local-name()='retEventoMDFe']") or ret.xpath(".//*[local-name()='retEvento']")
+    proc.append(copy.deepcopy(ret_ev[0] if ret_ev else ret))
+    return etree.tostring(proc)
 
 
 def cancelar(soap: ClienteSoap, assinador, *, ambiente, documento, chave, protocolo, justificativa,
@@ -112,7 +126,7 @@ def cancelar(soap: ClienteSoap, assinador, *, ambiente, documento, chave, protoc
     if not confirmado:
         raise ErroConfiguracao("cancelamento é irreversível: passe confirmado=True após a decisão do responsável.")
     ev, ident = montar_cancelamento(ambiente, documento, chave, protocolo, justificativa)
-    return _enviar(soap, assinador, ev, ident, "ev_cancelamento", ambiente, em=em)
+    return _enviar(soap, assinador, ev, ident, "ev_cancelamento", ambiente, em=em, aceitos=CANCELAMENTO_REGISTRADO)
 
 
 def encerrar(soap: ClienteSoap, assinador, *, ambiente, documento, chave, protocolo, data, cod_municipio,

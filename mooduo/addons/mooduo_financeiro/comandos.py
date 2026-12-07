@@ -150,8 +150,15 @@ def _reagrupar(env, cid, a) -> dict:
             "contas_com_grupo_novo": [str(k) for k, v in depois_c.items() if antes_c.get(k) != v]}
 
 
-ACOES = {"diagnostico": _diagnostico, "tipos": _tipos, "reagrupar": _reagrupar}
-SO_LEITURA = {"diagnostico"}
+def _data_cancelamento(env, cid, a) -> dict:
+    from mooduo.addons.mooduo_fiscal_br.relatorio_cancelamento import relatorio
+
+    return relatorio(env, cid)
+
+
+ACOES = {"diagnostico": _diagnostico, "tipos": _tipos, "reagrupar": _reagrupar,
+         "data-cancelamento": _data_cancelamento}
+SO_LEITURA = {"diagnostico", "data-cancelamento"}
 
 
 def registrar(sub) -> None:

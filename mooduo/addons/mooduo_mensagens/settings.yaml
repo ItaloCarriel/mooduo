@@ -19,3 +19,12 @@ sections:
             type: int
             scope: company
             default: 20
+      - key: planos
+        label: Planos de atividades
+        settings:
+          - key: mensagens.planos_por_situacao
+            label: Iniciar os planos sozinhos quando a OS muda de situação
+            help: "Ligado: um plano ligado a uma situação começa quando a OS entra nela (uma vez por OS enquanto o plano tiver atividade aberta)."
+            type: bool
+            scope: company
+            default: true

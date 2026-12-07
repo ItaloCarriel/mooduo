@@ -33,7 +33,7 @@
 .o-menu-mais .o-dropdown-header:not(:first-child) { border-top: 1px solid var(--mooduo-border); margin-top: 4px; }
 @media (max-width: 900px) { .o-menu-mais { display: none !important; } }
 /* Entre 701 e 900 px o botão "Menu" (gaveta) encosta no nome do app, em vez de ficar no meio da barra. */
-@media (min-width: 701px) and (max-width: 900px) { .o-menu-burger { margin-left: 0; } }
+@media (min-width: 701px) and (max-width: 900px) { .o-menu-burger { margin-left: 8px; border-radius: 4px; } }
 
 /* Celular: ponto do estado da sincronização na barra (a pílula completa fica no menu do usuário). */
 .o-sync-ponto { display: none; }

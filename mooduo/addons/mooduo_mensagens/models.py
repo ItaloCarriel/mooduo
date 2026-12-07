@@ -193,6 +193,52 @@ class AtividadeTipo(_PadraoOuEmpresa):
     ativo = fields.Boolean("Ativo", default=True)
 
 
+class Plano(_Empresa):
+    _name = "msg.plano"
+    _description = "Plano de atividades"
+    _order = "nome"
+
+    nome = fields.Char("Nome", required=True)
+    modelo = fields.Char("Modelo", required=True, default="svc.ordem")
+    gatilho_campo = fields.Char("Gatilho (campo)")
+    gatilho_valor = fields.UUID("Gatilho (valor)")
+    ativo = fields.Boolean("Ativo", default=True)
+
+
+class PlanoPasso(_Empresa):
+    _name = "msg.plano_passo"
+    _description = "Passo do plano de atividades"
+    _order = "sequencia, id"
+    _rec_name = "resumo"
+
+    plano_id = fields.Many2one("msg.plano", "Plano", required=True)
+    sequencia = fields.Integer("Ordem", default=10)
+    tipo_id = fields.Many2one("msg.atividade_tipo", "Tipo de atividade", required=True)
+    resumo = fields.Char("Resumo")
+    nota = fields.Text("Nota")
+    prazo_qtd = fields.Integer("Prazo", default=0)
+    prazo_unidade = fields.Selection(UNIDADES_PRAZO, "Unidade do prazo", required=True, default="dias")
+    prazo_a_partir = fields.Selection(A_PARTIR_PASSO, "Prazo a partir", required=True, default="inicio_plano")
+    responsavel_tipo = fields.Selection(RESPONSAVEL_TIPO, "Responsável", required=True, default="ao_iniciar")
+    responsavel_id = fields.Many2one("core.user", "Usuário responsável")
+    responsavel_campo = fields.Char("Campo do responsável")
+    ativo = fields.Boolean("Ativo", default=True)
+
+
+class PlanoExecucao(_Empresa):
+    _name = "msg.plano_execucao"
+    _description = "Plano iniciado"
+    _order = "iniciado_em desc, id desc"
+    _rec_name = "id"
+
+    plano_id = fields.Many2one("msg.plano", "Plano", required=True)
+    fio_id = fields.Many2one("msg.fio", "Fio", required=True)
+    iniciado_por = fields.Many2one("core.user", "Iniciado por")
+    iniciado_em = fields.Datetime("Iniciado em")
+    gatilho = fields.Selection(GATILHOS, "Gatilho", required=True, default="manual")
+    responsavel_ao_iniciar = fields.Many2one("core.user", "Responsável escolhido")
+
+
 class Atividade(_Empresa):
     _name = "msg.atividade"
     _description = "Atividade"

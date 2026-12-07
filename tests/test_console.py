@@ -460,3 +460,9 @@ def test_acabamento_revisao_pr196():
     # A5: painel sem mensalidade no contrato e plano coerente com a ficha
     p = get(c, "/", ANA).text
     assert "R$ 790,00" not in p and "plano Varejo" not in p
+
+def test_etapas_de_configuracoes_sem_coluna_da_alca():
+    css = (Path(mooduo_console.__file__).parent / "static" / "console.css").read_text(encoding="utf-8")
+    assert ".cd-ord li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;" in css
+    assert ".cd-ord li{grid-template-columns:24px minmax(0,1fr) auto}" in css
+    assert "16px 24px minmax(0,1fr)" not in css and "28px minmax(0,1fr) auto auto" not in css

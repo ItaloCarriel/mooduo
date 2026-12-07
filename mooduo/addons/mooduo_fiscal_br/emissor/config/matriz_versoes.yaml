@@ -7,7 +7,8 @@
 # Pacote
 #   id                 pasta em emissor/xsd/<documento>/ (a mesma chave de fontes_xsd.yaml)
 #   nt                 nota(s) técnica(s) que o introduziram
-#   vigencia_inicio    primeiro dia em que o pacote vale para quem EMITE; null = já vigente
+#   vigencia_inicio    primeiro dia em que o pacote vale para a transmissão/validação (data da transmissão no fuso
+#                      da empresa, não o dhEmi); null = já vigente. nfe e nfce precisam das mesmas datas e níveis
 #   vigencia_fim       último dia; null = sem fim definido
 #   xsd                papel -> arquivo de entrada (caminho relativo à pasta do pacote; eventos ficam em subpastas)
 #                      Se o papel for {assinado:, sem_assinatura:}, o validador escolhe pela presença de <ds:Signature>.

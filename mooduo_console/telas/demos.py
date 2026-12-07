@@ -19,7 +19,7 @@ def cartoes(demos: list[dict]) -> Markup:
             if d["situacao"] == "No ar"
             else c.M('<a class="cd-bt sec" href="#" aria-disabled="true">Abrir o login {e}</a>', e=c.ic("ext"))
         )
-        rein = c.M('<a class="cd-bt sec" href="#" aria-disabled="true">{i}Reiniciando…</a>', i=c.ic("reiniciar")) if reiniciando else c.M('<a class="cd-bt sec" href="#">{i}Reiniciar</a>', i=c.ic("reiniciar"))
+        rein = c.M('<a class="cd-bt sec" href="#" aria-disabled="true">{i}Reiniciando…</a>', i=c.ic("reiniciar")) if reiniciando else c.M('<a class="cd-bt sec" href="#" aria-disabled="true" title="Ainda não ligado">{i}Reiniciar</a>', i=c.ic("reiniciar"))
         out.append(c.M(
             '<article class="cd-demo"><header><div><h4><a href="/demos/{id}" data-nav style="color:inherit">{n}</a></h4><span class="end">{s}.mooduo.com.br</span></div>{st}</header>'
             '<dl><dt>Ramo</dt><dd>{r}</dd><dt>Ambiente</dt><dd>{h}</dd><dt>Último reinício</dt><dd>{u}</dd><dt>Reinício automático</dt><dd>{a}</dd><dt>Uso</dt><dd>{us}</dd></dl>'
@@ -46,9 +46,9 @@ def ficha(d: dict) -> Markup:
         ui.campo("Reinício automático", d.get("auto", "—")),
         ui.campo("Homologação forçada", c.M('<span class="cd-sw on"><i></i>Sempre ligada</span> {c}', c=c.ic("cadeado")), ro=True, dica="Trava do plano (Etapa 7d): a demo nunca emite em produção nem usa A1 real."),
     ]))
-    usuarios = c.M('<section class="cd-grupo largo"><h3>Usuários de demonstração <em>a senha fica no cofre da equipe, nunca nesta tela</em></h3>'
-                   '<div class="cd-vz neutro" style="min-height:100px;padding:16px"><b>Ainda sem dados</b><p>A lista de usuários de demonstração aparece quando a fonte for ligada.</p></div></section>')
+    usuarios = c.M('<section class="cd-grupo largo"><h3>Usuários de demonstração <em>a senha fica no cofre da equipe, nunca nesta tela</em></h3>{vz}</section>',
+                   vz=ui.vz("pessoa", "Ainda sem dados", "A lista de usuários de demonstração aparece quando a fonte for ligada.", "", "neutro mini"))
     sheet = c.M('<div class="cd-sheet"><div class="cd-sheet-topo">{t}</div>{g}{u}</div>', t=titulo, g=g, u=usuarios)
     abrir = c.M('<form method="post" action="/acesso/{a}" target="_blank" style="display:inline"><button class="cd-bt pri" type="submit">Abrir o login {e}</button></form>', a=d["id"], e=c.ic("ext"))
-    botoes = c.juntar([abrir, c.M('<a class="cd-bt sec" href="#">{i}Reiniciar agora</a>', i=c.ic("reiniciar"))])
+    botoes = c.juntar([abrir, c.M('<a class="cd-bt sec" href="#" aria-disabled="true" title="Ainda não ligado">{i}Reiniciar agora</a>', i=c.ic("reiniciar"))])
     return ui.ficha(ui.fluxo(botoes), sheet, ui.hist([], extra_bt=False))

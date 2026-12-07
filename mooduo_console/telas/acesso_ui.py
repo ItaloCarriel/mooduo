@@ -20,7 +20,7 @@ def caixa_acesso(alvo: str, sub: str, liberado: str | None, pode_abrir: bool, no
         aviso = " aviso"
         texto = "O cliente precisa liberar o acesso de suporte em Configurações › Acesso do suporte Mooduo para o seu usuário entrar. O botão abre só a tela de login, em nova aba; o console registra quem abriu e quando."
     if not pode_abrir:
-        botao = c.M('<p class="cd-muted" style="font-size:12px;margin:0">Vendedor: o botão não aparece em base de cliente, só nas demos.</p>')
+        botao = c.M('<p class="cd-muted" style="font-size:12px;margin:0">Seu papel abre só as demos. Para entrar na base deste cliente, chame o suporte.</p>')
     elif not sub:
         botao = c.M('<a class="cd-bt sec" href="#" aria-disabled="true">Abrir o login {e}</a>', e=c.ic("ext"))
     else:

@@ -12,6 +12,11 @@ Regras de segurança:
 * Rejeição (cStat que não é 100/110/150/301/302/303) levanta ``ErroRejeicao`` e fica registrada com código e
   motivo; nunca é repetida sozinha.
 * Produção só com ``ambiente=1`` explícito na nota E ``permitir_producao=True`` aqui.
+
+Pacote XSD: o vigente no MOMENTO DA TRANSMISSÃO (``em``; o serviço passa ``matriz.momento_transmissao(env)``, no
+fuso da empresa), nunca o do dhEmi. Contingência transmitida depois valida no pacote da transmissão; se ele recusar,
+a nota fica pendente (situação mantida, motivo explícito), sem alterar o dhEmi nem remontar o XML. Na janela de
+virada o XML é validado nos dois pacotes (``validator.validar_transmissao``).
 """
 
 from __future__ import annotations
@@ -24,7 +29,8 @@ from typing import Protocol
 from lxml import etree
 
 from ..nucleo import assinatura, roteamento, xsd
-from ..nucleo.erros import ErroConfiguracao, ErroRejeicao
+from ..nucleo import matriz as _matriz
+from ..nucleo.erros import ErroConfiguracao, ErroRejeicao, ErroSchema
 from ..nucleo.matriz import pacote_vigente
 from ..nucleo.transporte import ClienteSoap
 from . import builder, validator
@@ -85,7 +91,7 @@ def _q(e, caminho: str) -> str | None:
     return (r[0].text or "").strip() if r else None
 
 
-def assinar_nfe(nfe, assinador: assinatura.Assinador, *, modelo: int = 55, em: dt.date | None = None) -> None:
+def assinar_nfe(nfe, assinador: assinatura.Assinador, *, modelo: int = 55, em: dt.date | dt.datetime | None = None) -> None:
     p = pacote_vigente("nfce" if modelo == 65 else "nfe", em)
     inf = nfe.find(f"{{{NS}}}infNFe")
     assinatura.assinar(nfe, id_referencia=inf.get("Id"), assinador=assinador, algoritmo=p.algoritmo_assinatura)
@@ -136,11 +142,12 @@ def _interpretar_protocolo(prot, chave: str):
 
 def emitir(nf: builder.NotaFiscal, assinador: assinatura.Assinador, soap: ClienteSoap, repo: Repositorio, *,
            permitir_producao: bool = False, id_lote: str | None = None, autorizador: str | None = None,
-           em: dt.date | None = None, csc: str = "", id_token: str = "", url_qr: str = "",
+           em: dt.date | dt.datetime | None = None, csc: str = "", id_token: str = "", url_qr: str = "",
            url_chave: str = "") -> Resultado:
     if nf.ambiente == 1 and not permitir_producao:
         raise ErroConfiguracao("emissão em PRODUÇÃO bloqueada: passe permitir_producao=True só após confirmação "
                                "explícita do responsável.")
+    em = em if em is not None else _matriz.agora()      # momento da transmissão (escolhe o pacote XSD)
     doc = "nfce" if nf.modelo == 65 else "nfe"
     nfe, chave = builder.montar(nf)
     if nf.modelo == 65:
@@ -152,7 +159,7 @@ def emitir(nf: builder.NotaFiscal, assinador: assinatura.Assinador, soap: Client
                          anterior.get("xml_autorizado", b""), adotado_da_consulta=True)
     assinar_nfe(nfe, assinador, modelo=nf.modelo, em=em)
     envi = montar_envio(nfe, id_lote=id_lote or dt.datetime.now().strftime("%Y%m%d%H%M%S"))
-    pacote = validator.validar_envio(envi, modelo=nf.modelo, em=em)  # sem rede se o XSD recusar
+    pacote = validator.validar_transmissao(envi, modelo=nf.modelo, em=em)  # sem rede se o XSD recusar
     repo.gravar(chave, situacao="assinada", xml_assinado=etree.tostring(nfe), ambiente=nf.ambiente, modelo=nf.modelo,
                 serie=nf.serie, numero=nf.numero, tp_emis=nf.tp_emis, pacote_xsd=pacote.id)
 
@@ -161,7 +168,7 @@ def emitir(nf: builder.NotaFiscal, assinador: assinatura.Assinador, soap: Client
 
 
 def emitir_contingencia(nf: builder.NotaFiscal, assinador: assinatura.Assinador, repo: Repositorio, *,
-                        permitir_producao: bool = False, em: dt.date | None = None, csc: str = "",
+                        permitir_producao: bool = False, em: dt.date | dt.datetime | None = None, csc: str = "",
                         id_token: str = "", url_qr: str = "", url_chave: str = "") -> Resultado:
     """NFC-e offline (tpEmis 9): assina, grava o QR de contingência e NÃO chama a SEFAZ.
 
@@ -197,8 +204,12 @@ def emitir_contingencia(nf: builder.NotaFiscal, assinador: assinatura.Assinador,
 
 
 def autorizar_xml(xml, soap: ClienteSoap, repo: Repositorio, *, uf: str, ambiente: int, modelo: int = 65,
-                  permitir_producao: bool = False, em: dt.date | None = None, id_lote: str | None = None) -> Resultado:
-    """Envia um XML já assinado (NFC-e em contingência) para autorização, sem montar de novo."""
+                  permitir_producao: bool = False, em: dt.date | dt.datetime | None = None,
+                  id_lote: str | None = None) -> Resultado:
+    """Envia um XML já assinado (NFC-e em contingência) para autorização, sem montar de novo.
+
+    Valida no pacote vigente em ``em`` (momento da TRANSMISSÃO, não o dhEmi). Se o XSD recusar, nada vai à rede: a
+    nota continua pendente (mesma situação, motivo explícito), com o mesmo XML e o mesmo dhEmi."""
     if ambiente == 1 and not permitir_producao:
         raise ErroConfiguracao("emissão em PRODUÇÃO bloqueada: passe permitir_producao=True só após confirmação "
                                "explícita do responsável.")
@@ -210,9 +221,19 @@ def autorizar_xml(xml, soap: ClienteSoap, repo: Repositorio, *, uf: str, ambient
     if anterior and anterior.get("situacao") in ("autorizada", "denegada"):
         return Resultado(chave, anterior["situacao"], anterior["cstat"], anterior["motivo"], anterior.get("protocolo", ""),
                          anterior.get("xml_autorizado", b""), adotado_da_consulta=True)
-    envi = montar_envio(nfe, id_lote=id_lote or dt.datetime.now().strftime("%Y%m%d%H%M%S"))
-    validator.validar_envio(envi, modelo=modelo, em=em)
+    em = em if em is not None else _matriz.agora()      # momento da transmissão (escolhe o pacote XSD)
     doc = "nfce" if modelo == 65 else "nfe"
+    envi = montar_envio(nfe, id_lote=id_lote or dt.datetime.now().strftime("%Y%m%d%H%M%S"))
+    try:
+        pacote = validator.validar_transmissao(envi, modelo=modelo, em=em)
+    except ErroSchema as exc:
+        quando = em.strftime("%d/%m/%Y %H:%M") if isinstance(em, dt.datetime) else f"{em:%d/%m/%Y}"
+        motivo = (f"Pendente: o XML assinado não passou no pacote {pacote_vigente(doc, em).id}, vigente na "
+                  f"transmissão ({quando}). Não foi enviado; dhEmi e XML não foram alterados. {exc}")
+        repo.gravar(chave, situacao=(anterior or {}).get("situacao") or "contingencia", motivo=motivo[:255])
+        repo.registrar_tentativa(chave, "validacao", cstat=0, motivo=motivo[:255], http=0)
+        raise ErroSchema(motivo, exc.erros) from exc
+    repo.gravar(chave, pacote_xsd=pacote.id)          # rastreio: o pacote é o da transmissão
     resp = _chamar(soap, doc, uf, "autorizacao", ambiente, envi)
     from types import SimpleNamespace
 

@@ -137,6 +137,20 @@ def _acao(request: Request, volta: str, fn, ok):
 _MUITO_ANTES = dt.datetime(1970, 1, 1, tzinfo=dt.timezone.utc)
 
 
+def _telefone_fmt(destino: str) -> str:
+    """Telefone brasileiro legível: "69988887777" vira "(69) 98888-7777". E-mail e outros formatos voltam como vieram."""
+    if not destino or "@" in destino:
+        return destino
+    d = "".join(ch for ch in destino if ch.isdigit())
+    if d.startswith("55") and len(d) in (12, 13):
+        d = d[2:]
+    if len(d) == 11:
+        return f"({d[:2]}) {d[2:7]}-{d[7:]}"
+    if len(d) == 10:
+        return f"({d[:2]}) {d[2:6]}-{d[6:]}"
+    return destino
+
+
 def _alteracoes(env, rid) -> list[dict]:
     """Histórico de alterações da O.S. que já existe (``record_log``, lido da outbox), no mesmo formato das mensagens."""
     from .app import record_log
@@ -183,6 +197,7 @@ def conversa(request: Request, rid: uuid.UUID, filtro: str = "tudo"):
         atividades = AT.do_registro(env, MODELO, rid)
         info = {"id": ordem.id, "nome": ordem.nome or "", "cliente": getattr(ordem, "cliente_nome", "") or "",
                 "destino": SV.destino_do_registro(env, ordem) or ""}
+        info["destino_fmt"] = _telefone_fmt(info["destino"])
         from ..views import ramo_do_env
 
         pet = ramo_do_env(env) in ("petshop", "salao", "barbearia")

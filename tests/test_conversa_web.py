@@ -46,6 +46,7 @@ def test_nota_anexo_atividade_e_botao(web_qa):
     assert r.status_code == 303
     pagina = web_qa.get(f"/servicos/{rid}/conversa").text
     assert "Cliente pediu orçamento por escrito" in pagina and "Nota interna" in pagina
+    assert 'class="cv-dia"' in pagina and "Registrar nota interna" in pagina                    # separador por dia
     aid = re.search(r"/servicos/conversa/anexos/([0-9a-f-]{36})", pagina).group(1)
     arq = web_qa.get(f"/servicos/conversa/anexos/{aid}")
     assert arq.status_code == 200 and arq.headers["content-type"] == "image/png"
@@ -168,3 +169,12 @@ def test_modulo_desinstalado_responde_404(web_qa):
     finally:
         adm.execute("UPDATE mooduo_module_state SET state = 'installed' WHERE name = 'mooduo_mensagens'")
         adm.close()
+
+
+def test_telefone_do_destino_formatado():
+    from mooduo.web.conversa_web import _telefone_fmt
+
+    assert _telefone_fmt("69988887777") == "(69) 98888-7777"
+    assert _telefone_fmt("+55 (92) 3234-5678") == "(92) 3234-5678"
+    assert _telefone_fmt("cliente@exemplo.com") == "cliente@exemplo.com"
+    assert _telefone_fmt("") == ""

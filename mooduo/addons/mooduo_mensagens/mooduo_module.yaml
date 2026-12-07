@@ -1,0 +1,27 @@
+name: mooduo_mensagens
+display_name: "Mensagens e atividades"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
+license: "Proprietary"
+author: "Mooduo"
+category: "Produtividade"
+summary: "Chatter dos registros: mensagens, notas internas, anexos e seguidores. Começa pela ordem de serviço."
+application: false
+runtime: node_only        # sincronização das mensagens é uma etapa à parte (depois do relay com credencial e https)
+depends: [mooduo_core, mooduo_settings, mooduo_sync, mooduo_email]
+auto_install: false
+on_demand: false          # D1 (rev 1.6): vem por padrão e não pode ser desinstalado
+models:
+  - msg.subtipo
+  - msg.fio
+  - msg.mensagem
+  - msg.seguidor
+  - msg.notificacao
+  - msg.arquivo
+  - msg.anexo
+multi_company:
+  transactional_models: [msg.fio, msg.mensagem, msg.seguidor, msg.notificacao, msg.arquivo, msg.anexo]
+  company_field: company_id
+sync:
+  contract_version: 1
+  publish: []

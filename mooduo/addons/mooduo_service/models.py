@@ -425,6 +425,7 @@ class Ordem(_EmpresaSync):
     _description = "Ordem de serviço"
     _order = "data_entrada desc, nome"
     _rec_name = "nome"
+    _mensagens = True              # chatter, atividades e planos (módulo mooduo_mensagens, se instalado)
 
     nome = fields.Char("Número")
     parceiro_id = fields.Many2one("core.parceiro", "Cliente", check_company=True)

@@ -36,7 +36,9 @@
   b.onclick=function(){navigator.clipboard.writeText(c.textContent.replace(/\s/g,'')).then(function(){b.textContent='Chave copiada';setTimeout(function(){b.textContent='Copiar chave'},2000)})};})();</script>
 <style>
   .o-content > .o-form-sheet.o-2fa { max-width:none; margin-left:max(var(--o-gutter), calc((100% - 640px) / 2)); margin-right:max(var(--o-gutter), calc((100% - 640px) / 2)); }
-  .o-2fa h2 { margin: 0 0 8px; } .o-2fa h3 { margin: 18px 0 6px; }
+  .o-2fa h2 { margin: 0 0 8px; }
+  .o-login-card.o-2fa > .o-login-brand + h2 { margin-top: 20px; }
+  .o-2fa h3 { margin: 18px 0 6px; }
   .o-form-sheet.o-2fa .o-login-form .o-btn { align-self: flex-start; }
   @media (max-width:560px){ .o-form-sheet.o-2fa .o-login-form .o-btn{ align-self:stretch; } }
   .o-2fa-qr { background: #fff; padding: 8px; border-radius: 8px; display: inline-block; line-height: 0; }

@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% import "_vazio.html" as vz %}
+{% block title %}Planos de atividades{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/static/conversa.css">
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Serviços', '/servicos'), ('Minhas atividades', '/servicos/atividades'), ('Planos de atividades', '/servicos/atividades/planos' if editar else None)] + ([(atual.nome if atual else 'Novo plano', None)] if editar else [])) }}</div>
+  <div class="o-cp-right cv-links">
+    <a class="o-btn o-btn-link" href="/servicos/atividades/tipos">Tipos de atividade</a>
+    {% if not editar %}<a class="o-btn o-btn-primary" href="?editar=novo">Novo plano</a>{% endif %}
+  </div>
+</div>
+<div class="o-content cv-pagina">
+  {% if editar %}
+  {% set p = atual or {} %}
+  <form class="cv-grupo" method="post" action="/servicos/atividades/planos{% if atual %}/{{ atual.id }}{% endif %}" data-loading>
+    <input type="hidden" name="linhas" value="{{ linhas|length }}">
+    {% if not atual %}<input type="hidden" name="novo" value="1">{% endif %}
+    <h2>{{ 'Editar plano' if atual else 'Novo plano' }}</h2>
+    <div class="cv-form-linha">
+      <label>Nome<input name="nome" maxlength="120" required value="{{ p.nome or '' }}" placeholder="Ex.: Aguardando peça"></label>
+      <label>Iniciar sozinho quando a OS entrar na situação
+        <select name="gatilho_valor"><option value="">Só manual (pelo botão na conversa)</option>
+          {% for s in situacoes %}<option value="{{ s.id }}"{% if p.gatilho_valor == s.id %} selected{% endif %}>{{ s.nome }}</option>{% endfor %}
+        </select></label>
+      {% if atual %}<label class="o-field-check"><span><input type="checkbox" name="ativo" value="1"{% if p.ativo %} checked{% endif %}> Ativo</span></label>{% endif %}
+    </div>
+    <h2>Passos</h2>
+    <div class="o-table-wrap">
+    <table class="o-list cv-passos">
+      <thead><tr><th>#</th><th>Tipo</th><th>Resumo</th><th>Prazo</th><th>Contado a partir</th><th>Responsável</th></tr></thead>
+      <tbody>
+      {% for l in linhas %}{% set i = loop.index0 %}
+      <tr>
+        <td>{{ loop.index }}</td>
+        <td><select name="p{{ i }}_tipo_id" aria-label="Tipo do passo {{ loop.index }}"><option value="">—</option>{% for t in tipos %}<option value="{{ t.id }}"{% if l.tipo_id == t.id %} selected{% endif %}>{{ t.nome }}</option>{% endfor %}</select></td>
+        <td><input name="p{{ i }}_resumo" maxlength="200" value="{{ l.resumo or '' }}" aria-label="Resumo do passo {{ loop.index }}"></td>
+        <td><input type="number" name="p{{ i }}_prazo_qtd" min="0" max="365" value="{{ l.prazo_qtd or 0 }}" aria-label="Prazo">
+            <select name="p{{ i }}_prazo_unidade" aria-label="Unidade">{% for v, r in unidades %}<option value="{{ v }}"{% if l.prazo_unidade == v %} selected{% endif %}>{{ r }}</option>{% endfor %}</select></td>
+        <td><select name="p{{ i }}_prazo_a_partir" aria-label="Contado a partir">{% for v, r in a_partir %}<option value="{{ v }}"{% if l.prazo_a_partir == v %} selected{% endif %}>{{ r }}</option>{% endfor %}</select></td>
+        <td><select name="p{{ i }}_responsavel_tipo" aria-label="Como escolher o responsável">{% for v, r in responsavel_tipos %}<option value="{{ v }}"{% if l.responsavel_tipo == v %} selected{% endif %}>{{ r }}</option>{% endfor %}</select>
+            <select name="p{{ i }}_responsavel_id" aria-label="Usuário fixo"><option value="">(usuário fixo)</option>{% for u in usuarios %}<option value="{{ u.id }}"{% if l.responsavel_id == u.id %} selected{% endif %}>{{ u.nome }}</option>{% endfor %}</select>
+            <select name="p{{ i }}_responsavel_campo" aria-label="Campo da OS"><option value="">(campo da OS)</option>{% for v, r in campos %}<option value="{{ v }}"{% if l.responsavel_campo == v %} selected{% endif %}>{{ r }}</option>{% endfor %}</select></td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    <small class="o-muted">Linhas sem tipo são ignoradas. Salve para ganhar mais linhas em branco. Passo já usado em uma OS é arquivado (não apagado) quando o plano muda.</small>
+    <div class="cv-links"><button class="o-btn o-btn-primary" type="submit">Salvar plano</button><a class="o-btn o-btn-link" href="/servicos/atividades/planos">Voltar</a></div>
+  </form>
+  {% else %}
+  {% if planos %}
+  <section class="cv-grupo">
+    <table class="o-list">
+      <thead><tr><th>Plano</th><th>Passos</th><th>Início automático</th><th></th></tr></thead>
+      <tbody>
+      {% for pl in planos %}
+      <tr{% if not pl.ativo %} class="o-muted"{% endif %}>
+        <td><a href="?editar={{ pl.id }}">{{ pl.nome }}</a>{% if not pl.ativo %} <span class="o-tag">inativo</span>{% endif %}</td>
+        <td>{{ pl.passos }}</td>
+        <td>{% if pl.gatilho %}Situação: {{ pl.gatilho }}{% else %}<span class="o-muted">manual</span>{% endif %}</td>
+        <td><a href="?editar={{ pl.id }}">Editar</a></td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  {% else %}
+  {{ vz.vazio('Nenhum plano ainda.', 'Um plano agenda várias atividades de uma vez — na mão, pela conversa da OS, ou sozinho quando a OS entra numa situação.', url='?editar=novo', botao='Criar plano') }}
+  {% endif %}
+  {% endif %}
+</div>
+{% endblock %}

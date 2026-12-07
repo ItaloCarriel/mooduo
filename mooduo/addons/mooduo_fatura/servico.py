@@ -953,6 +953,8 @@ def _pagamentos_da_fatura(env, mov) -> list:
         if baixa.pagamento_id in vistos or baixa.pagamento_id == mov.id:
             continue
         pag = env["fin.movimento"].browse([baixa.pagamento_id])
+        if pag and pag.devolucao_de_id:
+            continue            # abatimento de devolução: não é pagamento; desfaz-se pelo estorno da própria devolução
         if pag and pag.estado == "lancado" and not pag.estornado:
             vistos.append(pag.id)
             achados.append(pag)

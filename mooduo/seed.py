@@ -163,8 +163,9 @@ def garantir_administrador(conn: psycopg.Connection) -> None:
 def ensure_node(conn: psycopg.Connection) -> None:
     with conn.transaction():
         if not conn.execute("SELECT 1 FROM core_node").fetchone():
-            conn.execute("INSERT INTO core_node (id, nome, tag) VALUES (%s, %s, 'n1')",
-                         (uuid7(), settings.node_name))
+            nid = uuid7()
+            conn.execute("INSERT INTO core_node (id, nome, tag, codigo_numeracao) VALUES (%s, %s, 'n1', %s)",
+                         (nid, settings.node_name, db.codigo_do_id(nid)))
 
 
 def seed(conn: psycopg.Connection) -> bool:

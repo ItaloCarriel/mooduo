@@ -63,7 +63,8 @@ try:  # o padrão de cada número; o administrador ajusta em Configurações ›
     _seq.registrar_padrao("ped.carrinho", "Carrinho", "CAR/{ano}/", modelo="ped.carrinho")
     for _tipo, _nome in (("venda", "Fatura de cliente"), ("compra", "Fatura de fornecedor"), ("lancamento", "Lançamento"),
                          ("devolucao_venda", "Devolução de venda"), ("devolucao_compra", "Devolução de compra")):
-        _seq.registrar_padrao(f"fin.movimento.{_tipo}", _nome, f"{PREFIXO[_tipo]}/{{ano}}/", modelo="fin.movimento")
+        # {no}: o código do computador (nó). Cada nó numera offline na própria série (Etapa 11a, risco 20).
+        _seq.registrar_padrao(f"fin.movimento.{_tipo}", _nome, f"{PREFIXO[_tipo]}/{{no}}/{{ano}}/", modelo="fin.movimento")
 except Exception:  # noqa: BLE001 — sem o módulo de configurações a numeração usa o formato fixo
     pass
 
@@ -210,11 +211,24 @@ def _proximo(env, modelo: str, prefixo: str, data=None, codigo: str | None = Non
     """Número do documento pela sequência configurada (Configurações › Sequências), na empresa do documento."""
     env = _na_empresa(env, empresa)
     data = data or _hoje(env)
+    if modelo == "fin.movimento":
+        prefixo = f"{prefixo}/{_codigo_no(env)}"     # LCT/K7QM/2026/00001: único entre nós (Etapa 11a)
     if "settings.sequencia" in env:
         from ..mooduo_settings import sequencia as seq
 
         return seq.proximo(env, codigo or modelo, data, inicio=lambda: _maior_numero(env, modelo, prefixo, data) + 1)
     return f"{prefixo}/{data.year}/{_maior_numero(env, modelo, prefixo, data) + 1:05d}"
+
+
+def _codigo_no(env) -> str:
+    """Código de numeração deste nó; sem ele o lançamento não é confirmado (o número poderia repetir entre nós)."""
+    from mooduo.db import codigo_numeracao
+
+    no = codigo_numeracao(env.conn)
+    if not no:
+        raise FaturaErro("Este computador não tem código de numeração, e o número do lançamento precisa dele para "
+                         "não repetir entre computadores. Peça ao administrador: python -m mooduo no codigo --definir XXXX.")
+    return no
 
 
 def _subtotal(quantidade, preco, desconto) -> Decimal:
@@ -839,6 +853,7 @@ def lancar(env, mov):
         comercial = _total_comercial(linhas)
     _exigir_compensacao(env, linhas)
     data = mov.data or _hoje(env)
+    _codigo_no(env)                                  # nó sem código de numeração não confirma (Etapa 11a)
     for ln in linhas:
         if ln.data != data:                          # data contábil única: toda linha na data do cabeçalho (E6)
             ln.write({"data": data})

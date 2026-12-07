@@ -39,8 +39,21 @@ def canonical_json(obj: Any) -> str:
     return json.dumps(obj, default=_json_default, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
-def idempotency_key(aggregate_type: str, aggregate_id: uuid.UUID, version: int) -> str:
+def idempotency_key(aggregate_type: str, aggregate_id: uuid.UUID, version: int, geracao: int | None = None) -> str:
+    """``tipo:id:v<versão>``; com a geração do banco (F5, Etapa 11b), ``tipo:id:g<geração>:v<versão>``.
+
+    Geração ausente ou zero = a chave de sempre: quem já recebeu os eventos não vê chave nova."""
+    if geracao:
+        return f"{aggregate_type}:{aggregate_id}:g{int(geracao)}:v{version}"
     return f"{aggregate_type}:{aggregate_id}:v{version}"
+
+
+def fonte(node_id, codigo_numeracao: str | None = None, geracao: int | None = None) -> dict:
+    """``source`` do envelope: o nó, o código de numeração dele (Etapa 11a) e, opcional, a geração do banco."""
+    src = {"node_id": str(node_id) if node_id else None, "codigo_numeracao": codigo_numeracao}
+    if geracao:
+        src["geracao"] = int(geracao)
+    return src
 
 
 class Outbox(Model):
@@ -79,7 +92,8 @@ class Outbox(Model):
         for e in self:
             e.display_name = f"#{e.seq} {e.event_type}"
 
-    def envelope(self, group_id: uuid.UUID | None, node_id: uuid.UUID | None) -> dict:
+    def envelope(self, group_id: uuid.UUID | None, node_id: uuid.UUID | None,
+                 codigo_numeracao: str | None = None, geracao: int | None = None) -> dict:
         e = self._records[0]
         return {
             "envelope_version": ENVELOPE_VERSION,
@@ -89,7 +103,7 @@ class Outbox(Model):
             "schema_version": e["schema_version"],
             "company_id": str(e["company_id"]),
             "group_id": str(group_id) if group_id else None,
-            "source": {"node_id": str(node_id) if node_id else None},
+            "source": fonte(node_id, codigo_numeracao, geracao),
             "aggregate": {"type": e["aggregate_type"], "id": str(e["aggregate_id"]),
                           "version": e["aggregate_version"]},
             "hlc": e["hlc"],
@@ -180,9 +194,10 @@ def relay_once(conn, cloud_url: str, *, batch_size: int = 500, timeout: float = 
     Roda com ``allowed_company_ids`` = empresas assinadas pelo nó. Lotes são
     separados por empresa (o relay nunca mistura company_id num mesmo POST).
     """
-    from mooduo.db import node_identity
+    from mooduo.db import codigo_numeracao, node_identity
 
     node_id, _tag = node_identity(conn)
+    codigo_no = codigo_numeracao(conn)
     cids = node_company_ids(conn)
     summary = {"enviados": 0, "acked": 0, "duplicate": 0, "rejected": 0, "erro": None}
     if not cids:
@@ -209,7 +224,7 @@ def relay_once(conn, cloud_url: str, *, batch_size: int = 500, timeout: float = 
                 group_id = r.pop("group_id")
                 rec = Outbox.__new__(Outbox)
                 object.__setattr__(rec, "_records", [r])
-                envelopes.append(Outbox.envelope(rec, group_id, node_id))
+                envelopes.append(Outbox.envelope(rec, group_id, node_id, codigo_no))
             try:
                 resp = httpx.post(
                     f"{cloud_url.rstrip('/')}/sync/v1/events:batch",

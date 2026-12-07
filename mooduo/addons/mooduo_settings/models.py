@@ -502,7 +502,8 @@ class Sequencia(Model):
     codigo = fields.Char("Documento", required=True,
                          help="Identifica o documento que usa esta sequência. Ex.: venda.pedido.")
     nome = fields.Char("Nome", required=True)
-    prefixo = fields.Char("Prefixo", help="Aceita {ano}, {ano2}, {mes} e {dia}. Ex.: PED/{ano}/")
+    prefixo = fields.Char("Prefixo", help="Aceita {ano}, {ano2}, {mes}, {dia} e {no} (código deste computador). "
+                                          "Ex.: PED/{ano}/. Lançamentos levam {no}: LCT/{no}/{ano}/")
     sufixo = fields.Char("Sufixo", help="Aceita as mesmas variáveis do prefixo.")
     digitos = fields.Integer("Dígitos", default=5, help="Quantos dígitos tem o número, com zeros à esquerda.")
     proximo = fields.Integer("Próximo número", default=1)
@@ -529,11 +530,18 @@ def _sequencia_hook(model, vals, rec):
     for k, rotulo in (("prefixo", "Prefixo"), ("sufixo", "Sufixo")):
         texto = vals.get(k)
         if isinstance(texto, str):
-            sobra = re.sub(r"\{(ano|ano2|mes|dia)\}", "", texto)
+            sobra = re.sub(r"\{(ano|ano2|mes|dia|no)\}", "", texto)
             if "{" in sobra or "}" in sobra:
-                raise ValueError(f"{rotulo}: só aceita {{ano}}, {{ano2}}, {{mes}} e {{dia}} entre chaves.")
+                raise ValueError(f"{rotulo}: só aceita {{ano}}, {{ano2}}, {{mes}}, {{dia}} e {{no}} entre chaves.")
     if vals.get("codigo"):
         vals["codigo"] = str(vals["codigo"]).strip().lower()
+    codigo = vals.get("codigo") or (rec.codigo if rec else "")
+    if _seq.exige_no(codigo) and ({"prefixo", "sufixo", "codigo"} & set(vals)):
+        prefixo = vals["prefixo"] if "prefixo" in vals else (rec.prefixo if rec else "")
+        sufixo = vals["sufixo"] if "sufixo" in vals else (rec.sufixo if rec else "")
+        if "{no}" not in (prefixo or "") + (sufixo or ""):
+            raise ValueError("Lançamentos precisam de {no} no prefixo ou no sufixo (ex.: LCT/{no}/{ano}/): "
+                             "assim o número não se repete entre os computadores que lançam offline.")
     return vals
 
 

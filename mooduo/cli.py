@@ -148,6 +148,38 @@ def reset_2fa_cmd(a) -> int:
     return 0
 
 
+def no_codigo_cmd(a) -> int:
+    """Mostra ou redefine o código de numeração deste nó (Etapa 11a). Só redefine se nenhum lançamento
+    confirmado usa o código de agora: o número já emitido não muda."""
+    import re
+
+    novo = None
+    with db.connect(settings) as conn:
+        with conn.transaction():
+            conn.execute("SELECT set_config('mooduo.allowed_company_ids', coalesce((SELECT '{' || "
+                         "string_agg(id::text, ',') || '}' FROM core_company), '{}'), true)")
+            node_id, atual = conn.execute(
+                "SELECT id, codigo_numeracao FROM core_node ORDER BY criado_em LIMIT 1").fetchone()
+            if not a.definir:
+                print(atual or "(sem código)")
+                return 0
+            novo = a.definir.strip().upper()
+            if not re.fullmatch(r"[A-Z2-7]{4}", novo):
+                print("código inválido: 4 caracteres de A a Z ou de 2 a 7 (base32), ex.: K7QM")
+                return 2
+            if atual and conn.execute("SELECT to_regclass('fin_movimento')").fetchone()[0] is not None:
+                usado = conn.execute(
+                    "SELECT 1 FROM fin_movimento WHERE estado <> 'rascunho' AND nome LIKE %s LIMIT 1",
+                    (f"%/{atual}/%",)).fetchone()
+                if usado:
+                    print(f"o código {atual} já está em lançamento confirmado: não pode ser trocado")
+                    return 1
+            conn.execute("UPDATE core_node SET codigo_numeracao=%s WHERE id=%s", (novo, node_id))
+    db.esquecer_codigo_numeracao()
+    print(f"código de numeração deste nó: {novo}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="mooduo")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -168,6 +200,9 @@ def main(argv: list[str] | None = None) -> int:
     from .addons.mooduo_financeiro.comandos import registrar as registrar_contabil
 
     registrar_contabil(sub)
+    no = sub.add_parser("no", help="este computador (nó): código de numeração dos lançamentos")
+    no.add_argument("acao", choices=["codigo"])
+    no.add_argument("--definir", help="novo código (4 caracteres A-Z/2-7); só antes do primeiro lançamento com o atual")
     lg = sub.add_parser("logs", help="erros recentes (tabela mooduo_log_erro e arquivos em logs/)")
     lg.add_argument("--since", default="6h", help="6h, 30m, 2d, 1w ou 2026-11-17T08:00 (padrão 6h)")
     lg.add_argument("--json", action="store_true", help="saída em JSON")
@@ -227,6 +262,8 @@ def main(argv: list[str] | None = None) -> int:
         return reset_2fa_cmd(a)
     elif a.cmd == "modulos-segmento":
         return modulos_segmento_cmd(a)
+    elif a.cmd == "no":
+        return no_codigo_cmd(a)
     elif a.cmd == "contabil":
         from .addons.mooduo_financeiro.comandos import executar as contabil_cmd
 

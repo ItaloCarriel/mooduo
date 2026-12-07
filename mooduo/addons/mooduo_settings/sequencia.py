@@ -6,7 +6,9 @@ quando recomeça (nunca, todo ano ou todo mês). Os módulos registram o seu pad
 sequência é criada na primeira vez que o documento pede um número (ou ao abrir Configurações › Sequências) e o
 administrador ajusta depois.
 
-Variáveis aceitas no prefixo e no sufixo: ``{ano}`` (2026), ``{ano2}`` (26), ``{mes}`` (01–12), ``{dia}``.
+Variáveis aceitas no prefixo e no sufixo: ``{ano}`` (2026), ``{ano2}`` (26), ``{mes}`` (01–12), ``{dia}`` e
+``{no}`` (o código de numeração deste computador, ex.: K7QM). Os lançamentos (``fin.movimento.*``) levam ``{no}``:
+cada nó numera offline na própria série e o número não se repete entre nós (plano contábil, Etapa 11a).
 """
 
 from __future__ import annotations
@@ -36,21 +38,43 @@ def registrar_padrao(codigo: str, nome: str, prefixo: str = "", *, digitos: int 
                        "modelo": modelo, "campo": campo}
 
 
-def _vars(texto: str, dia: dt.date) -> str:
-    return (texto or "").replace("{ano}", f"{dia.year:04d}").replace("{ano2}", f"{dia.year % 100:02d}") \
+class SemCodigoDoNo(ValueError):
+    pass
+
+
+def exige_no(codigo: str) -> bool:
+    """Sequências que precisam de {no}: as dos lançamentos (o número viaja entre nós)."""
+    return (codigo or "").startswith("fin.movimento.")
+
+
+def codigo_no(env) -> str | None:
+    from mooduo.db import codigo_numeracao
+
+    return codigo_numeracao(env.conn)
+
+
+def _vars(texto: str, dia: dt.date, no: str | None = None) -> str:
+    texto = (texto or "").replace("{ano}", f"{dia.year:04d}").replace("{ano2}", f"{dia.year % 100:02d}") \
         .replace("{mes}", f"{dia.month:02d}").replace("{dia}", f"{dia.day:02d}")
+    if "{no}" in texto:
+        if not no:
+            raise SemCodigoDoNo("Este computador não tem código de numeração: o número do lançamento precisa dele. "
+                                "Peça ao administrador: python -m mooduo no codigo --definir XXXX.")
+        texto = texto.replace("{no}", no)
+    return texto
 
 
 def periodo(reiniciar: str, dia: dt.date) -> str:
     return {"ano": f"{dia.year:04d}", "mes": f"{dia.year:04d}{dia.month:02d}"}.get(reiniciar or "nunca", "")
 
 
-def formatar(prefixo, sufixo, digitos, numero: int, dia: dt.date) -> str:
-    return f"{_vars(prefixo, dia)}{int(numero):0{max(int(digitos or 1), 1)}d}{_vars(sufixo, dia)}"
+def formatar(prefixo, sufixo, digitos, numero: int, dia: dt.date, no: str | None = None) -> str:
+    return f"{_vars(prefixo, dia, no)}{int(numero):0{max(int(digitos or 1), 1)}d}{_vars(sufixo, dia, no)}"
 
 
 def previa(rec, dia: dt.date | None = None) -> str:
-    return formatar(rec.prefixo, rec.sufixo, rec.digitos, rec.proximo or 1, dia or clock.hoje(rec.env))
+    return formatar(rec.prefixo, rec.sufixo, rec.digitos, rec.proximo or 1, dia or clock.hoje(rec.env),
+                    codigo_no(rec.env) or "????")
 
 
 def obter(env, codigo: str, dia: dt.date | None = None, inicio: Callable[[], int] | None = None):
@@ -79,7 +103,7 @@ def garantir_padroes(env) -> None:
         obter(env, codigo)
 
 
-def _livre(env, codigo: str, seq, prox: int, inc: int, dia: dt.date) -> int:
+def _livre(env, codigo: str, seq, prox: int, inc: int, dia: dt.date, no: str | None = None) -> int:
     """Primeiro número a partir de ``prox`` que ainda não está gravado no documento.
 
     Consulta a tabela direto (não pelo ORM): o índice único do número enxerga também os documentos arquivados
@@ -96,12 +120,12 @@ def _livre(env, codigo: str, seq, prox: int, inc: int, dia: dt.date) -> int:
 
     def usado(n: int) -> bool:
         q = sql.SQL("SELECT 1 FROM {} WHERE ").format(tabela) + filtro + sql.SQL("{} = %s LIMIT 1").format(coluna)
-        return env.conn.execute(q, base + (formatar(seq.prefixo, seq.sufixo, seq.digitos, n, dia),)).fetchone() is not None
+        return env.conn.execute(q, base + (formatar(seq.prefixo, seq.sufixo, seq.digitos, n, dia, no),)).fetchone() is not None
 
     if not usado(prox):
         return prox
     # já existe: salta para depois do maior número gravado com esse prefixo (arquivados incluídos)
-    pref, suf = _vars(seq.prefixo, dia), _vars(seq.sufixo, dia)
+    pref, suf = _vars(seq.prefixo, dia, no), _vars(seq.sufixo, dia, no)
     rx = re.compile("^" + re.escape(pref) + r"(\d+)" + re.escape(suf) + "$")
     like = pref.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
     q = sql.SQL("SELECT {} FROM {} WHERE ").format(coluna, tabela) + filtro + sql.SQL("{} LIKE %s").format(coluna)
@@ -136,10 +160,13 @@ def proximo(env, codigo: str, dia: dt.date | None = None, inicio: Callable[[], i
     row = env.conn.execute(
         "SELECT proximo, incremento, periodo_atual FROM settings_sequencia WHERE id = %s FOR UPDATE", (seq.id,)).fetchone()
     prox, inc, per = int(row[0]), int(row[1] or 1), row[2]
+    no = codigo_no(env)
+    if exige_no(codigo) and "{no}" not in (seq.prefixo or "") + (seq.sufixo or ""):
+        raise ValueError(f"A sequência {codigo} precisa de {{no}} no prefixo ou no sufixo (Configurações › Sequências).")
     chave = periodo(seq.reiniciar, dia)
     if seq.reiniciar != "nunca" and per and per != chave:
         prox = 1                                   # virou o ano (ou o mês): recomeça
-    prox = _livre(env, codigo, seq, prox, inc, dia)
+    prox = _livre(env, codigo, seq, prox, inc, dia, no)
     env.conn.execute("UPDATE settings_sequencia SET proximo = %s, periodo_atual = %s WHERE id = %s",
                      (prox + max(inc, 1), chave, seq.id))
-    return formatar(seq.prefixo, seq.sufixo, seq.digitos, prox, dia)
+    return formatar(seq.prefixo, seq.sufixo, seq.digitos, prox, dia, no)

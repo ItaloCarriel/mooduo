@@ -15,6 +15,8 @@ import time
 
 import httpx
 
+from mooduo.config import MENSAGEM_TRAVA_FISCAL, ambiente_fiscal_travado
+
 log = logging.getLogger("mooduo.dfe")
 
 SERVICOS = {
@@ -42,6 +44,19 @@ URL_RECEPCAO_EVENTO = {
     1: "https://www1.nfe.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
     2: "https://hom1.nfe.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
 }
+
+def url_distribuicao(servico: str, ambiente: int) -> str:
+    """URL da distribuição DF-e. Com a trava de homologação da instalação, produção é recusada aqui, na fonte."""
+    if ambiente == 1 and ambiente_fiscal_travado():
+        raise ErroComunicacao(MENSAGEM_TRAVA_FISCAL)
+    return URL_DISTRIBUICAO[servico][ambiente]
+
+
+def url_recepcao_evento(ambiente: int) -> str:
+    if ambiente == 1 and ambiente_fiscal_travado():
+        raise ErroComunicacao(MENSAGEM_TRAVA_FISCAL)
+    return URL_RECEPCAO_EVENTO[ambiente]
+
 
 CODIGO_UF = {
     "RO": 11, "AC": 12, "AM": 13, "RR": 14, "PA": 15, "AP": 16, "TO": 17, "MA": 21, "PI": 22, "CE": 23,

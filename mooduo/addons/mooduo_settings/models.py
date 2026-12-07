@@ -302,6 +302,18 @@ def for_company(env, company_id):
         env.apply_db_context()
 
 
+# Chaves cujo valor a INSTALAÇÃO impõe por variável de ambiente (valem mais que o banco e a empresa; a tela mostra
+# "travado" e não grava). Só há a do ambiente fiscal (MOODUO_AMBIENTE_FISCAL=homologacao).
+def travada_pela_instalacao(key: str) -> bool:
+    from mooduo.config import ambiente_fiscal_travado
+
+    return key in ("fiscal.ambiente", "dfe.ambiente") and ambiente_fiscal_travado()
+
+
+def _valor_travado(key: str):
+    return "homologacao" if key == "fiscal.ambiente" else "2"
+
+
 def get_values_info(env, keys: list[str]) -> dict[str, dict]:
     """Valor efetivo de cada chave e de onde ele vem.
 
@@ -346,6 +358,8 @@ def get_values_info(env, keys: list[str]) -> dict[str, dict]:
             out[k] = {"value": inherited[k][0], "source": "herdado", "from": inherited[k][1]}
         else:
             out[k] = {"value": d.default_value(), "source": "padrao", "from": None}
+        if travada_pela_instalacao(k):
+            out[k] = {"value": _valor_travado(k), "source": "instalacao", "from": None}
     return out
 
 
@@ -401,6 +415,8 @@ def set_values(env, values: dict[str, Any]) -> list[str]:
         d = definition(key)
         if val is MANTER:
             continue         # campo secreto em branco: o valor gravado fica como está
+        if travada_pela_instalacao(key):
+            continue         # a instalação manda (MOODUO_AMBIENTE_FISCAL): nada é gravado
         if current[key] == val or (current[key] in (None, "") and val in (None, "")):
             continue         # texto vazio e "sem valor" são a mesma coisa: salvar sem mexer em nada não conta como alteração
         rec = Model_.search(Filter.and_(Filter.eq("key", key), _scope_filter(env, d)))

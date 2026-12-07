@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 
 from lxml import etree
 
+from ...config import MENSAGEM_TRAVA_FISCAL, ambiente_fiscal_travado
 from ...orm import Filter
 from . import servico as fiscal
 from .repositorio import RepositorioBanco
@@ -33,6 +34,13 @@ MAX_LOTES = 20
 
 class NfseDistribuicaoErro(Exception):
     """Falha ao consultar o ADN (rejeição, rede ou resposta fora do contrato)."""
+
+
+def base_adn(ambiente: int) -> str:
+    """URL-base do ADN. Com a trava de homologação da instalação, produção é recusada aqui, na fonte."""
+    if ambiente == 1 and ambiente_fiscal_travado():
+        raise NfseDistribuicaoErro(MENSAGEM_TRAVA_FISCAL)
+    return ADN[ambiente]
 
 
 @dataclass
@@ -153,7 +161,7 @@ def importar(env, *, max_lotes: int = MAX_LOTES) -> Resumo:
     """Busca no ADN o que há de novo desde o último NSU e guarda. Só leitura no Portal: nada é emitido."""
     ctx = fiscal.contexto_emissao(env, DOC)                      # habilitação, certificado e ambiente da empresa
     ambiente = ctx.ambiente
-    base = ADN[ambiente]
+    base = base_adn(ambiente)
     cnpj = _digitos(env.company.cnpj)
     repo = RepositorioBanco(env, DOC)
     resumo = Resumo(ambiente=ambiente)

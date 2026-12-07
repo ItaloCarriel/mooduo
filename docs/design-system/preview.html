@@ -12,11 +12,11 @@
   .pv-section > p { margin: 0 0 20px; color: var(--mooduo-text-muted); font-size: 14px; max-width: 760px; }
   .pv-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 16px; }
   .pv-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
-  .pv-swatch { border: 1px solid var(--mooduo-border); border-radius: 12px; overflow: hidden; background: var(--mooduo-surface); font-size: 13px; }
+  .pv-swatch { border: 1px solid var(--mooduo-border); border-radius: 8px; overflow: hidden; background: var(--mooduo-surface); font-size: 13px; }
   .pv-swatch div { height: 64px; }
   .pv-swatch p { margin: 0; padding: 8px 10px; line-height: 1.35; }
   .pv-swatch code { font-size: 11px; color: var(--mooduo-text-muted); }
-  .pv-frame { border: 1px solid var(--mooduo-border); border-radius: 12px; overflow: hidden; background: var(--mooduo-bg); }
+  .pv-frame { border: 1px solid var(--mooduo-border); border-radius: 8px; overflow: hidden; background: var(--mooduo-bg); }
   .pv-hero { background: var(--mooduo-surface-dark); color: #fff; }
   .pv-hero .pv-section { display: flex; align-items: center; gap: 20px; padding-block: 28px; }
   .pv-hero h1 { margin: 0; color: #fff; }
@@ -27,7 +27,7 @@
   .pv-type > * { margin: 0 0 8px; }
   .pv-pos { display: grid; grid-template-columns: 1fr 360px; min-height: 380px; background: var(--mooduo-surface); }
   .pv-pos__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; padding: 16px; background: var(--mooduo-bg); align-content: start; }
-  .pv-pos__item { min-height: 88px; padding: 12px; border: 1px solid var(--mooduo-border); border-radius: 12px; background: var(--mooduo-surface); font-size: 16px; cursor: pointer; text-align: left; }
+  .pv-pos__item { min-height: 88px; padding: 12px; border: 1px solid var(--mooduo-border); border-radius: 8px; background: var(--mooduo-surface); font-size: 16px; cursor: pointer; text-align: left; }
   .pv-pos__item strong { display: block; margin-top: 8px; font-size: 20px; font-variant-numeric: tabular-nums; }
   .pv-pos__ticket { padding: 16px; border-left: 1px solid var(--mooduo-border); display: flex; flex-direction: column; gap: 8px; }
   .pv-pos__line { display: flex; justify-content: space-between; font-size: 16px; font-variant-numeric: tabular-nums; }
@@ -86,13 +86,13 @@
 <!-- CORES -->
 <section class="pv-section" id="cores">
   <h2>Cores</h2>
-  <p>Valores do Brand Book v1.0 §05 (Paleta). Proporção: 60% Papel/Branco · 25% Grafite · 10% Verde Mooduo · 5% Azul Nuvem e status.</p>
+  <p>Valores do Brand Book v1.0 §05 (Paleta). Proporção: 60% Fundo/Branco · 25% Grafite · 10% Verde Mooduo · 5% Azul Nuvem e status.</p>
   <div class="pv-swatches">
     <div class="pv-swatch"><div style="background:var(--mooduo-primary)"></div><p><b>Verde Mooduo</b><br><code>--mooduo-primary · #0B6B57</code></p></div>
     <div class="pv-swatch"><div style="background:var(--mooduo-secondary)"></div><p><b>Azul Nuvem</b><br><code>--mooduo-secondary · #2F5BD3</code></p></div>
-    <div class="pv-swatch"><div style="background:var(--mooduo-text)"></div><p><b>Grafite</b><br><code>--mooduo-text · #1B1D21</code></p></div>
+    <div class="pv-swatch"><div style="background:var(--mooduo-text)"></div><p><b>Grafite</b><br><code>--mooduo-text · #1D1D1F</code></p></div>
     <div class="pv-swatch"><div style="background:var(--mooduo-bg)"></div><p><b>Fundo</b><br><code>--mooduo-bg · #F5F5F7</code> (Papel #F6F5F1: não usar)</p></div>
-    <div class="pv-swatch"><div style="background:var(--mooduo-text-muted)"></div><p><b>Cinza Médio</b><br><code>--mooduo-text-muted · #5B5F66</code></p></div>
+    <div class="pv-swatch"><div style="background:var(--mooduo-text-muted)"></div><p><b>Cinza Médio</b><br><code>--mooduo-text-muted · #636366</code></p></div>
     <div class="pv-swatch"><div style="background:var(--mooduo-border)"></div><p><b>Borda</b><br><code>--mooduo-border · #E1E1E6</code> (Linha #E3E1DA: não usar)</p></div>
     <div class="pv-swatch"><div style="background:var(--mooduo-success)"></div><p><b>Sincronizado</b><br><code>--mooduo-success · #14703F</code></p></div>
     <div class="pv-swatch"><div style="background:var(--mooduo-syncing)"></div><p><b>Sincronizando</b><br><code>--mooduo-syncing · #2F5BD3</code></p></div>

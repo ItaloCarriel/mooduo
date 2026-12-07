@@ -13,9 +13,9 @@
   --mooduo-green-25:  #EEF5F2;   /* [DER] tint para hover de linha */
   --mooduo-blue-500:  #2F5BD3;   /* [BB] Azul Nuvem (secundária) */
   --mooduo-blue-50:   #E6ECFA;   /* [DER] tint de sincronizando */
-  --mooduo-graphite:  #1B1D21;   /* [BB] Grafite (texto) */
-  --mooduo-gray-500:  #5B5F66;   /* [BB] Cinza Médio (apoio) */
-  --mooduo-gray-400:  #8C9097;   /* [DER] borda de controle (3,2:1 — UI não textual) */
+  --mooduo-graphite:  #1D1D1F;   /* texto Mooduo (o Grafite #1B1D21 do Brand Book saiu) */
+  --mooduo-gray-500:  #636366;   /* texto secundário Mooduo */
+  --mooduo-gray-400:  #8A8A8E;   /* borda forte Mooduo (3,2:1 — UI não textual) */
   /* Papel #F6F5F1 e Linha #E3E1DA do Brand Book saíram: são neutros quentes (fora do padrão Mooduo). */
   --mooduo-gray-50:   #F5F5F7;   /* fundo Mooduo */
   --mooduo-line:      #E1E1E6;   /* borda Mooduo (nome mantido para quem já usa --mooduo-line) */
@@ -66,12 +66,14 @@
   --mooduo-chart-3: #9AA0A6; /* [DER] cinza de série (não textual) */
 
   /* --- Overlay --------------------------------------------------------- */
-  --mooduo-overlay: rgba(27, 29, 33, 0.48); /* Grafite 48% */
+  --mooduo-overlay: rgba(0, 0, 0, 0.32);
 
   /* --- Sombras --------------------------------------------------------- */
-  --mooduo-shadow-sm: 0 1px 2px rgba(27, 29, 33, 0.06);
-  --mooduo-shadow-md: 0 2px 8px rgba(27, 29, 33, 0.08);
-  --mooduo-shadow-lg: 0 12px 32px rgba(27, 29, 33, 0.18);
+  /* Card parado sem sombra; sombra só em sobreposição (menu, popover, toast, modal) */
+  --mooduo-shadow-pop: 0 4px 12px rgba(0, 0, 0, 0.12);
+  --mooduo-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06);
+  --mooduo-shadow-md: none;
+  --mooduo-shadow-lg: var(--mooduo-shadow-pop);
 }
 
 /* Dark mode — PROVISÓRIO [DER], fora do MVP. Não definido no Brand Book. */

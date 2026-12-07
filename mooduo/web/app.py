@@ -1162,8 +1162,6 @@ APPS: list[dict] = [
     # entrada cujo prefixo confere vale para o menu e para a guarda do módulo).
     {"key": "oficina", "name": "Oficina", "href": "/oficina", "module": "mooduo_oficina",
      "prefixes": ("/oficina", "/servicos/veiculos"),
-     # ícone de linha (o desenho próprio do app pediria mexer no _ui.html, que é compartilhado)
-     "custom": True, "icon": "box", "color": "#9A4A12",
      "menus": [("Painel", "/oficina"), ("Ordens de serviço", "/servicos"), ("Agenda", "/servicos/agenda"),
                ("Veículos", "/servicos/veiculos"), ("Clientes", "/clientes"),
                ("Cadastros", [("Tipos de atendimento", "/servicos/tipos"), ("Situações", "/servicos/situacoes"),

@@ -2,8 +2,25 @@
 
 from __future__ import annotations
 
+import pytest
+
 from mooduo import seed
 from mooduo.security import hash_password
+
+
+@pytest.fixture(autouse=True)
+def _restaura_usuarios_demo(conn):
+    """Estes testes desativam ana/bruno/carla (e um deles confirma a transação): devolve o estado de antes no fim,
+    para não afetar os outros testes da sessão."""
+    antes = conn.execute("SELECT login, ativo, password_hash FROM core_user WHERE login = ANY(%s)",
+                         (list(seed.LOGINS_DEMO) + ["admin"],)).fetchall()
+    conn.commit()
+    yield
+    conn.rollback()
+    for login, ativo, ph in antes:
+        conn.execute("UPDATE core_user SET ativo = %s, password_hash = %s WHERE login = %s", (ativo, ph, login))
+    conn.execute("DELETE FROM studio_audit WHERE action = 'desativar' AND target = 'core.user'")
+    conn.commit()
 
 
 def _estado(conn):
@@ -65,5 +82,5 @@ def test_cli_plano_e_aplicar(conn, monkeypatch, capsys):
     assert "seria desativado" in saida and "so o plano" in saida
     assert _estado(conn)["bruno"] is True
     assert cli.main(["desativar-demo-senha-publica", "--aplicar"]) == 0
-    assert "desativados: bruno" in capsys.readouterr().out
+    assert "bruno" in capsys.readouterr().out.split("desativados: ")[1]
     assert _estado(conn)["bruno"] is False

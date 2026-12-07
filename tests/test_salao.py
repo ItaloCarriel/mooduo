@@ -100,7 +100,7 @@ def test_aplicativo_do_salao_esta_registrado_com_icone_e_menus():
     com_app = A._menus_no_app(app)
     assert ("Agenda", "/servicos/agenda?app=salao") in com_app
     ui = (__import__("pathlib").Path(A.__file__).parent / "templates" / "_ui.html").read_text(encoding="utf-8")
-    assert "'salao': (" in ui                                     # ícone próprio (não cai no genérico de Apps)
+    assert "'salao': 'salao_beleza'" in ui                                     # ícone próprio (não cai no genérico de Apps)
 
 
 @pytest.fixture(scope="module")

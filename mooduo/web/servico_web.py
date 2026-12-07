@@ -603,3 +603,14 @@ def _ligar_ramo_atendimento() -> None:
 
 
 _ligar_ramo_atendimento()
+
+
+def _ligar_conversa() -> None:
+    """As rotas da conversa da O.S. (módulo Mensagens) entram por este roteador enquanto ``ROTAS_SOB_DEMANDA`` não as lista (M1b).
+    As rotas respondem 404 sozinhas quando o módulo não está instalado."""
+    from .conversa_web import router as conversa_router
+
+    router.include_router(conversa_router)
+
+
+_ligar_conversa()

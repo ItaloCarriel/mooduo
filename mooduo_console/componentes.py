@@ -31,6 +31,21 @@ P = {
     "chamado": '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',
     "relogio": '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/>',
     "check": '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    "car": '<path d="M8 10l4 4 4-4"/>',
+    "esq": '<path d="M14 6l-6 6 6 6"/>', "dir": '<path d="M10 6l6 6-6 6"/>',
+    "lista": '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
+    "kanban": '<rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="10" rx="1"/><rect x="17" y="4" width="4" height="13" rx="1"/>',
+    "filtro": '<path d="M4 5h16l-6 7.5V19l-4-2v-4.5z"/>',
+    "grupo": '<path d="M4 6h16M7 12h10M10 18h4"/>',
+    "estrela": '<path d="M12 4l2.4 5 5.4.6-4 3.7 1.1 5.3L12 16l-4.9 2.6 1.1-5.3-4-3.7 5.4-.6z"/>',
+    "mais": '<path d="M12 5v14M5 12h14"/>',
+    "cadeado": '<rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 018 0v3"/>',
+    "reiniciar": '<path d="M4 12a8 8 0 1 0 2.3-5.6"/><path d="M4 4v4h4"/>',
+    "pessoa": '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.4-5.5 7-5.5s6.2 1.9 7 5.5"/>',
+    "doc": '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h4"/>',
+    "alerta": '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/>',
+    "nota": '<path d="M5 4h14v12l-4 4H5z"/><path d="M15 20v-4h4"/>',
+    "pulso": '<path d="M3 12h4l2-5 4 10 2-5h6"/>',
     "ext": '<path d="M14 4h6v6M20 4l-9 9M18 14v5H5V6h5"/>',
 }
 MARCA = Markup(
@@ -69,10 +84,11 @@ def hl(destaque: str, resto: str, tom: str = "") -> Markup:
 
 
 # ---------------------------------------------------------------- estrutura da página
-def lateral(itens: Sequence[dict], nome: str, cargo: str, iniciais: str) -> Markup:
+def lateral(itens: Sequence[dict], nome: str, cargo: str, iniciais: str, config: str | None = "/configuracoes", config_ativo: bool = False) -> Markup:
+    """``config``: link de Configurações (None = esconde, D8: só gerente/admin). Os itens de trabalho levam ``data-nav``."""
     nav = juntar(
         M(
-            '<a href="{href}" title="{n}"{at}>{i}<span>{n}</span>{c}</a>',
+            '<a href="{href}" data-nav title="{n}"{at}>{i}<span>{n}</span>{c}</a>',
             href=it.get("href", "#"),
             n=it["nome"],
             at=Markup(' aria-current="page"') if it.get("ativo") else "",
@@ -81,17 +97,22 @@ def lateral(itens: Sequence[dict], nome: str, cargo: str, iniciais: str) -> Mark
         )
         for it in itens
     )
+    cfgl = (
+        M('<a href="{cfg}" title="Configurações"{cfga}{dnav}>{ci}<span>Configurações</span></a>', cfg=config, cfga=Markup(' aria-current="page"') if config_ativo else "", dnav=Markup(" data-nav"), ci=ic("config"))
+        if config
+        else ""
+    )
     return M(
         '<aside class="cd-lat" id="cd-lateral" aria-label="Navegação">'
         '<div class="cd-marca">{marca}<b>Mooduo</b><span class="cd-tag claro">Cloud · Equipe</span></div>'
         '<p class="cd-aviso-int">Uso interno da equipe Mooduo.</p>'
         '<nav class="cd-nav"><h6>Trabalho</h6>{nav}<hr>'
-        '<a href="#" title="Configurações">{ci}<span>Configurações</span></a><a href="#" title="Sair">{si}<span>Sair</span></a></nav>'
+        '{cfgl}<a href="#" title="Sair">{si}<span>Sair</span></a></nav>'
         '<div class="cd-lat-rodape"><div class="cd-usuario"><span class="cd-avatar">{ini}</span><span><b>{nome}</b><small>{cargo} · Equipe Mooduo</small></span></div></div>'
         "</aside>",
         marca=MARCA,
         nav=nav,
-        ci=ic("config"),
+        cfgl=cfgl,
         si=ic("sair"),
         ini=iniciais,
         nome=nome,

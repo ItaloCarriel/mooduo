@@ -82,7 +82,7 @@ def avisar_senhas_publicas(conn: psycopg.Connection) -> None:
     if not em_producao():
         return
     try:
-        linhas = conn.execute("SELECT login, password_hash FROM core_user WHERE login = ANY(%s)",
+        linhas = conn.execute("SELECT login, password_hash FROM core_user WHERE login = ANY(%s) AND ativo",
                               (list(LOGINS_DEMO),)).fetchall()
     except psycopg.Error:
         return

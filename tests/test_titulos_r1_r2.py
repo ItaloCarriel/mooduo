@@ -338,9 +338,11 @@ def test_desconto_do_debito_de_comissao_grava_baixa_e_o_estorno_reabre_uma_vez(m
         prov2 = next(ln for ln in _comissao_linhas(env, fat2) if ln.credito > 0)
         [fc] = F.gerar_fatura_comissao(env, [prov2.id])
         [p] = _parcelas(env, deb)
+        assert (p.situacao, p.pago) == ("aberta", Z) and not _baixas_vivas(env, p.id)   # G2: rascunho não desconta
+        fc = F.lancar(env, fc)
+        [p] = _parcelas(env, deb)
         [b] = _baixas_vivas(env, p.id)
         assert (p.situacao, p.pago, b.pagamento_id, b.valor) == ("paga", D("6.00"), fc.id, D("6.00"))
-        fc = F.lancar(env, fc)
         F.estornar_movimento(env, fc)
         p = env["fin.parcela"].browse([p.id])
         assert (p.situacao, p.pago, p.saldo) == ("aberta", Z, D("6.00"))           # reabre 6, não 12
@@ -395,3 +397,100 @@ def test_json_da_correcao_traz_cada_baixa_da_devolucao_e_quantas_foram_examinada
         assert dets == [("devolucao_na_original", fat.nome, "30.00", dev.nome),
                         ("devolucao_na_propria", dev.nome, "30.00", dev.nome)]
         assert sim["resumo"]["baixas"] == 2 and sim["resumo"]["valor_das_baixas"] == "60.00"
+
+# --------------------------------------------------------------------------- G1 e G2 (parecer do Contador, §10)
+def _saldo_razao(env, conta_id):
+    row = env.conn.execute(
+        """SELECT COALESCE(SUM(l.debito - l.credito), 0) FROM fin_movimento_linha l
+             JOIN fin_movimento m ON m.id = l.movimento_id
+            WHERE l.conta_id = %s AND m.estado = 'lancado' AND m.company_id = %s""", (conta_id, env.company_id)).fetchone()
+    return D(str(row[0]))
+
+
+def test_g1_estorno_de_fatura_paga_em_parte_zera_o_razao_e_cancela_a_parcela(make_env):
+    with make_env("A") as env:
+        fat, _p, cli = _venda(env)                                               # 100
+        F.pagar_ou_receber(env, _contra(env, fat)[0].id, F.diarios_de_pagamento(env)[0].id, valor=D("40"))
+        conta = F.conta_do_parceiro(env, cli.id, "receber")
+        assert _saldo_razao(env, conta.id) == D("60.00")
+        F.estornar_movimento(env, fat)
+        assert all(p.situacao == "cancelada" for p in _parcelas(env, fat))
+        assert _saldo_razao(env, conta.id) == Z
+        assert not _lado_no_card(env, fat)
+
+
+def test_g1_estorno_de_fatura_com_devolucao_em_vigor_e_recusado(make_env):
+    with make_env("A") as env:
+        fat, _p, _c = _venda(env)                                                # 100
+        dev = DV.devolver(env, fat.id, {_linha(env, fat): "3"}, "Produto com defeito")   # 30 abatidos
+        antes = [(p.situacao, p.pago) for p in _parcelas(env, fat)]
+        with pytest.raises(F.FaturaErro, match=f"Estorne antes a devolução {dev.nome}"):
+            F.estornar_movimento(env, fat)
+        fat = env["fin.movimento"].browse([fat.id])
+        assert not fat.estornado and [(p.situacao, p.pago) for p in _parcelas(env, fat)] == antes
+        DV.estornar_devolucao(env, dev.id)                                        # estornada a devolução, o estorno passa
+        F.estornar_movimento(env, env["fin.movimento"].browse([fat.id]))
+        assert env["fin.movimento"].browse([fat.id]).estornado
+
+
+def test_g1_estorno_de_debito_de_comissao_descontado_e_recusado(make_env):
+    with make_env("A") as env:
+        cli, vend, prod, deb = _comissao_com_debito(env)
+        fat2 = _venda_de(env, cli, prod, 10, "20", vendedor=vend, comissao=10)
+        prov2 = next(ln for ln in _comissao_linhas(env, fat2) if ln.credito > 0)
+        fc = F.lancar(env, F.gerar_fatura_comissao(env, [prov2.id])[0])
+        with pytest.raises(F.FaturaErro, match=f"Estorne antes a fatura de comissão {fc.nome}"):
+            F.estornar_movimento(env, deb)
+        assert not env["fin.movimento"].browse([deb.id]).estornado
+        assert [p.situacao for p in _parcelas(env, deb)] == ["paga"]
+        F.estornar_movimento(env, fc)                                             # a fatura de comissão se estorna
+        [p] = _parcelas(env, deb)
+        assert (p.situacao, p.pago) == ("aberta", Z)
+
+
+def test_g2_rascunho_da_fatura_de_comissao_nao_desconta_e_o_lancamento_desconta(make_env):
+    with make_env("A") as env:
+        cli, vend, prod, deb = _comissao_com_debito(env)
+        fat2 = _venda_de(env, cli, prod, 10, "20", vendedor=vend, comissao=10)
+        prov2 = next(ln for ln in _comissao_linhas(env, fat2) if ln.credito > 0)
+        [fc] = F.gerar_fatura_comissao(env, [prov2.id])
+        [p] = _parcelas(env, deb)
+        assert (p.situacao, p.saldo) == ("aberta", D("6.00")) and not _baixas_vivas(env, p.id)
+        fc = F.lancar(env, fc)
+        [p] = _parcelas(env, deb)
+        [b] = _baixas_vivas(env, p.id)
+        assert (p.situacao, p.pago, b.pagamento_id) == ("paga", D("6.00"), fc.id)
+
+
+def test_g2_rascunho_antigo_que_ja_descontou_o_pago_nao_desconta_de_novo_ao_lancar(make_env):
+    with make_env("A") as env:
+        cli, vend, prod, deb = _comissao_com_debito(env)
+        fat2 = _venda_de(env, cli, prod, 10, "20", vendedor=vend, comissao=10)
+        prov2 = next(ln for ln in _comissao_linhas(env, fat2) if ln.credito > 0)
+        [fc] = F.gerar_fatura_comissao(env, [prov2.id])
+        [p] = _parcelas(env, deb)
+        p.write({"pago": D("6.00"), "situacao": "paga"})                          # como a regra antiga deixava o rascunho
+        sim = RT.corrigir(env, env.company_id, _args(aplicar=False))
+        assert sim["descontos_de_comissao"] == []
+        [c] = sim["descontos_de_comissao_para_conferir"]
+        assert (c["parcela_id"], c["valor"], c["fatura_comissao_id"]) == (str(p.id), "6.00", str(fc.id))
+        F.lancar(env, fc)
+        [p] = _parcelas(env, deb)
+        [b] = _baixas_vivas(env, p.id)
+        assert (p.situacao, p.pago, b.valor) == ("paga", D("6.00"), D("6.00"))   # não 12
+
+
+def test_g2_segunda_fatura_de_comissao_em_rascunho_nao_desconta_o_mesmo_debito(make_env):
+    with make_env("A") as env:
+        cli, vend, prod, deb = _comissao_com_debito(env)
+        fat2 = _venda_de(env, cli, prod, 10, "20", vendedor=vend, comissao=10)
+        prov2 = next(ln for ln in _comissao_linhas(env, fat2) if ln.credito > 0)
+        [fc1] = F.gerar_fatura_comissao(env, [prov2.id])
+        fat3 = _venda_de(env, cli, prod, 10, "20", vendedor=vend, comissao=10)
+        prov3 = next(ln for ln in _comissao_linhas(env, fat3) if ln.credito > 0)
+        [fc2] = F.gerar_fatura_comissao(env, [prov3.id])                          # os dois rascunhos preveem o mesmo débito
+        F.lancar(env, fc1)
+        with pytest.raises(F.FaturaErro, match="não tem mais saldo"):
+            F.lancar(env, fc2)
+        [p] = _parcelas(env, deb)
+        assert p.pago == D("6.00") and len(_baixas_vivas(env, p.id)) == 1

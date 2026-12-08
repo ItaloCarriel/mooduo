@@ -792,6 +792,48 @@ def debitos_de_comissao_abertos(env, pessoa_id) -> list:
     return sorted(ps, key=lambda p: (str(p.vencimento), p.numero or 0, str(p.id)))
 
 
+def _aplicar_descontos_de_comissao(env, mov) -> None:
+    """G2 (parecer do Contador, §10.4): a fatura de comissão lançada desconta os débitos do vendedor: soma ao ``pago`` da
+    parcela do débito e grava a baixa (pagamento = a fatura de comissão). Rascunho gerado antes desta regra já tinha
+    descontado o ``pago``; para ele, só a parte que falta no ``pago`` é somada, e a baixa cobre o desconto inteiro."""
+    if (mov.origem or "") != "Comissão" or "fin.parcela_baixa" not in env:
+        return
+    for ln in _linhas(env, mov):
+        if not ln.parcela_id or _d(ln.credito) <= 0 or (ln.tipo_linha or "") != "lancamento":
+            continue
+        p = env["fin.parcela"].browse([ln.parcela_id])
+        if not p:
+            continue
+        env.conn.execute("SELECT 1 FROM fin_parcela WHERE id = %s FOR UPDATE", (p.id,))
+        p = env["fin.parcela"].browse([p.id])
+        if p.situacao == "cancelada":
+            deb = env["fin.movimento"].browse([p.movimento_id])
+            raise FaturaErro(f"O débito de comissão {deb.nome or ''} desta fatura está cancelado ou estornado. "
+                             "Cancele este rascunho e gere a fatura de comissão de novo.")
+        ja = sum((_d(b.valor) for b in env["fin.parcela_baixa"].search(Filter.and_(
+            Filter.eq("parcela_id", p.id), Filter.eq("pagamento_id", mov.id), Filter.eq("estornada", False)),
+            limit=100)), ZERO)
+        falta = _d(ln.credito) - ja
+        if falta <= 0:
+            continue
+        saldo = max(_d(p.valor) - _d(p.pago), ZERO)
+        aplicar_pago = min(falta, saldo)
+        sem_rastro = max(_d(p.pago) - _baixado_vivo(env, p.id), ZERO)
+        if falta - aplicar_pago > sem_rastro:
+            deb = env["fin.movimento"].browse([p.movimento_id])
+            raise FaturaErro(f"O débito de comissão {deb.nome or ''} não tem mais saldo para o desconto desta fatura "
+                             "(outra fatura de comissão já o descontou). Cancele este rascunho e gere de novo.")
+        if aplicar_pago > 0:
+            novo_pago = _d(p.pago) + aplicar_pago
+            p.write({"pago": novo_pago, "situacao": "paga"} if _d(p.valor) - novo_pago <= 0 else {"pago": novo_pago})
+        _baixa_do_desconto_de_comissao(env, mov, p, falta)
+
+
+def _baixado_vivo(env, parcela_id) -> Decimal:
+    return sum((_d(b.valor) for b in env["fin.parcela_baixa"].search(Filter.and_(
+        Filter.eq("parcela_id", parcela_id), Filter.eq("estornada", False)), limit=1000)), ZERO)
+
+
 def _baixa_do_desconto_de_comissao(env, fatura_comissao, parcela, valor) -> None:
     """O desconto do débito do vendedor na fatura de comissão é uma baixa da parcela do débito: grava o rastro em
     ``fin.parcela_baixa`` (pagamento = a fatura de comissão; linha = a contrapartida do débito)."""
@@ -801,7 +843,7 @@ def _baixa_do_desconto_de_comissao(env, fatura_comissao, parcela, valor) -> None
                                      "linha_id": contra.id if contra else None, "valor": valor})
 
 
-def _reabrir_debitos_de_comissao(env, mov) -> None:
+def _reabrir_debitos_de_comissao(env, mov, rascunho: bool = False) -> None:
     """Fatura de comissão cancelada ou estornada: o que ela descontou dos débitos do vendedor volta a ficar em aberto.
 
     O desconto com rastro (``fin.parcela_baixa``) que o estorno já reabriu (``_reabrir_baixas``) não reabre de novo;
@@ -818,6 +860,8 @@ def _reabrir_debitos_de_comissao(env, mov) -> None:
                 Filter.eq("parcela_id", p.id), Filter.eq("pagamento_id", mov.id)), limit=100))
             vivas = [b for b in baixas if not b.estornada]
             ja_reaberto = sum((_d(b.valor) for b in baixas if b.estornada), ZERO)
+            if rascunho and not baixas:
+                continue        # G2: rascunho gerado pela regra nova não descontou nada; rascunho antigo é "para conferir"
             tira = max(_d(ln.credito) - ja_reaberto, ZERO)
             for b in vivas:
                 b.write({"estornada": True})
@@ -859,10 +903,7 @@ def gerar_fatura_comissao(env, ids) -> list:
             partidas.append({"tipo_linha": "lancamento", "conta_id": contra.id, "parceiro_id": pessoa,
                              "nome": f"Comissão a pagar — {nome}", "debito": ZERO, "credito": restante})
         mov.write({"linha_ids": [("create", p) for p in partidas]})
-        for p, uso in descontos:
-            novo_pago = _d(p.pago) + uso
-            p.write({"pago": novo_pago, "situacao": "paga"} if _d(p.valor) - novo_pago <= 0 else {"pago": novo_pago})
-            _baixa_do_desconto_de_comissao(env, mov, p, uso)
+        # G2: o desconto do débito (pago e baixa) só é aplicado quando a fatura de comissão é lançada (``lancar``).
         for ln in linhas:
             ln.write({"comissao_fatura_id": mov.id})
         faturas.append(env["fin.movimento"].browse([mov.id]))
@@ -965,6 +1006,7 @@ def lancar(env, mov):
     _conferir_parcelas(env, mov, comercial or total)
     mov.write({"estado": "lancado", "nome": nome, "data": data, "valor_total": comercial or total})
     _ligar_parcelas(env, mov)
+    _aplicar_descontos_de_comissao(env, mov)      # G2: o desconto do débito do vendedor vale a partir do lançamento
     for campo, modelo in (("compra_id", "compra.pedido"), ("venda_id", "venda.pedido")):
         pid = getattr(mov, campo)
         if not pid:
@@ -1023,6 +1065,45 @@ def _reabrir_baixas(env, pagamento) -> None:
         fat = env["fin.movimento"].browse([fid])
         if fat:
             fat.write({})
+
+
+def _abatimentos_em_vigor(env, mov) -> list[tuple[str, object]]:
+    """Baixas vivas das parcelas de ``mov`` vindas de devolução ou de fatura de comissão (as fontes que
+    ``_pagamentos_da_fatura`` pula), sem contar as baixas do próprio ``mov``. Devolve [(fonte, documento)]."""
+    parcelas = list(env["fin.parcela"].search(Filter.eq("movimento_id", mov.id), limit=1000))
+    if not parcelas:
+        return []
+    achados, vistos = [], set()
+    for baixa in env["fin.parcela_baixa"].search(Filter.and_(
+            Filter.in_("parcela_id", [p.id for p in parcelas]), Filter.eq("estornada", False)), limit=1000):
+        if not baixa.pagamento_id or baixa.pagamento_id == mov.id or baixa.pagamento_id in vistos:
+            continue
+        pag = env["fin.movimento"].browse([baixa.pagamento_id])
+        if not pag or pag.estornado or pag.estado == "cancelado":
+            continue
+        if pag.devolucao_de_id:
+            fonte = "devolucao"
+        elif (pag.origem or "") == "Comissão":
+            fonte = "comissao"
+        else:
+            continue
+        vistos.add(pag.id)
+        achados.append((fonte, pag))
+    return achados
+
+
+def _recusar_estorno_com_abatimento(env, mov) -> None:
+    """G1 (parecer do Contador, §10.1): estornar um documento cujas parcelas têm baixa viva de devolução ou de fatura de
+    comissão deixaria saldo no Razão da conta do parceiro sem título no card. A devolução e a fatura de comissão se
+    estornam pelo próprio documento."""
+    fontes = _abatimentos_em_vigor(env, mov)
+    if not fontes:
+        return
+    partes = []
+    for fonte, doc in fontes:
+        nome = doc.nome or doc.ref or str(doc.id)
+        partes.append(f"a devolução {nome}" if fonte == "devolucao" else f"a fatura de comissão {nome}")
+    raise FaturaErro("Este documento tem abatimento em vigor. Estorne antes " + " e ".join(partes) + ".")
 
 
 def _pagamentos_da_fatura(env, mov) -> list:
@@ -1091,7 +1172,7 @@ def cancelar(env, mov, justificativa: str | None = None):
     if texto:
         atual = (mov.narracao or "").strip()
         vals["narracao"] = f"{atual}\nCancelamento: {texto}".strip() if atual else f"Cancelamento: {texto}"
-    _reabrir_debitos_de_comissao(env, mov)
+    _reabrir_debitos_de_comissao(env, mov, rascunho=True)
     mov.write(vals)
     _anotar_justificativa(env, mov, "cancelar", texto)
     return mov
@@ -1123,13 +1204,15 @@ def estornar_movimento(env, mov, justificativa: str | None = None):
     if not mov or mov.estado == "cancelado" or mov.estornado:
         return None
     texto = _texto_justificativa(env, justificativa)
+    if mov.estado != "rascunho":
+        _recusar_estorno_com_abatimento(env, mov)   # G1: antes de mexer em nota fiscal, pagamento ou parcela
     _cancelar_notas_fiscais(env, mov, texto)
     if mov.estado == "rascunho":
         vals = {"estado": "cancelado"}
         if texto:
             atual = (mov.narracao or "").strip()
             vals["narracao"] = f"{atual}\nCancelamento: {texto}".strip() if atual else f"Cancelamento: {texto}"
-        _reabrir_debitos_de_comissao(env, mov)
+        _reabrir_debitos_de_comissao(env, mov, rascunho=True)
         mov.write(vals)
         _anotar_justificativa(env, mov, "cancelar", texto)
         return None

@@ -13,7 +13,7 @@
   color-scheme: light dark;
 
   /* Cantos (escala Apple) */
-  --radius-s: 8px;        /* chips, itens de menu, campos pequenos */
+  --radius-s: 4px;        /* chips, itens de menu, campos pequenos */
   --radius-m: 4px;        /* botões de ícone, campos, menus (padrão Mooduo) */
   --radius-l: 8px;        /* painéis, caixas, toasts (padrão Mooduo) */
   --radius-card: 8px;     /* cards, folhas de formulário, kanban (padrão Mooduo) */

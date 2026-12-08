@@ -9,6 +9,8 @@ DOCUMENTOS = [("nfe", "NF-e"), ("nfce", "NFC-e"), ("cte", "CT-e"), ("mdfe", "MDF
 SITUACOES = [("rascunho", "Rascunho"), ("assinada", "Assinada"), ("autorizada", "Autorizada"), ("denegada", "Denegada"),
              ("rejeitada", "Rejeitada"), ("cancelada", "Cancelada"), ("inutilizada", "Inutilizada"),
              ("contingencia", "Contingência")]
+ORIGENS_CANCELAMENTO = [("retorno", "Retorno do autorizador"), ("estimada", "Estimada pelo registro do evento"),
+                        ("local", "Baixa local sem evento")]
 
 
 class Emitido(Model):
@@ -38,8 +40,27 @@ class Emitido(Model):
                                  help="Competência da escrituração. Sai da data de emissão do XML, não da data em que o registro foi gravado.")
     origem_modelo = fields.Char("Modelo de origem")
     origem_id = fields.Char("Registro de origem")
+    data_cancelamento = fields.Datetime(
+        "Cancelada em", help="Instante oficial do cancelamento (dhRegEvento/dhProc do autorizador). A data contábil é "
+        "esse instante no fuso da empresa. Uma vez gravado, não muda.")
+    data_cancelamento_origem = fields.Selection(ORIGENS_CANCELAMENTO, "Origem da data do cancelamento")
     criado_em = fields.Datetime("Criado em")
     atualizado_em = fields.Datetime("Atualizado em")
+
+    # Fatos derivados do que já está gravado (spec do Fiscal §5): não há coluna de "extemporâneo".
+    @property
+    def fora_do_prazo(self) -> bool:
+        """O autorizador homologou o cancelamento fora do prazo (cStat 155 no evento; 151 se vier da consulta)."""
+        from .cancelamento import fora_do_prazo
+
+        return fora_do_prazo(self.env, self)
+
+    @property
+    def competencia_posterior(self) -> bool:
+        """O cancelamento caiu num mês (no fuso da empresa) depois do mês da emissão."""
+        from .cancelamento import competencia_posterior
+
+        return competencia_posterior(self.env, self)
 
 
 class Evento(Model):

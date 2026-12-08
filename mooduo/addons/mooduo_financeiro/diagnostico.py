@@ -273,6 +273,84 @@ def item_raiz(env, cid) -> dict:
     return {"cnpj_raiz": row[0], "matriz": row[1] is None}
 
 
+def _tem_data_cancelamento(env) -> bool:
+    return bool(env.conn.execute(
+        "SELECT 1 FROM information_schema.columns WHERE table_name = 'fiscal_emitido' "
+        "AND column_name = 'data_cancelamento_origem'").fetchone())
+
+
+def item_cancelamento_estimado(env, cid) -> dict:
+    """Etapa 6a: notas canceladas cuja data veio do momento local do evento (origem ``estimada``), e não do instante
+    oficial do autorizador. A data contábil do estorno fica a conferir pelo Contador (ITG 2000: o lançamento se apoia
+    em documento; parecer 6.5, observação 1)."""
+    if not _tem_data_cancelamento(env):
+        return {"nota": "Sem a migração 0008 do Fiscal."}
+    from mooduo import clock
+
+    rows = env.conn.execute(
+        """SELECT id, documento, chave, ambiente, data_documento, data_cancelamento
+             FROM fiscal_emitido
+            WHERE company_id = %s AND situacao = 'cancelada' AND data_cancelamento_origem = 'estimada'
+            ORDER BY data_cancelamento, chave""", (cid,)).fetchall()
+    return {**_lista([{"emitido_id": str(r[0]), "documento": r[1], "chave": r[2], "ambiente": r[3],
+                       "data_documento": str(r[4]) if r[4] else None, "data_cancelamento": r[5].isoformat(),
+                       "data_local": clock.local(r[5], env).date().isoformat(), "origem": "estimada",
+                       "situacao_da_data": "a conferir pelo Contador"} for r in rows]),
+            "nota": "Data estimada pelo momento local do evento: a conferir pelo Contador antes do estorno."}
+
+
+def _venda_pdv_tem_fatura(env) -> bool:
+    return bool(env.conn.execute(
+        "SELECT 1 FROM information_schema.columns WHERE table_name = 'pos_venda' AND column_name = 'movimento_id'"
+    ).fetchone())
+
+
+def item_lancamento_de_cancelada_local(env, cid) -> dict:
+    """Etapa 6a: nota baixada localmente (origem ``local``) nunca teve efeito fiscal e não pode ter lançamento de
+    imposto (``auto:impostos_venda|st_ipi_venda|das_venda:<chave>``). Lista os que existirem, e à parte o lançamento
+    da origem da nota (fatura) ainda confirmado, para o Contador ver se a venda subsiste sem a nota."""
+    if not _tem_data_cancelamento(env):
+        return {"nota": "Sem a migração 0008 do Fiscal."}
+    impostos = env.conn.execute(
+        """SELECT m.id, m.nome, m.ref, m.data, e.documento, e.chave
+             FROM fiscal_emitido e
+             JOIN fin_movimento m ON m.company_id = e.company_id AND split_part(m.ref, ':', 3) = e.chave
+            WHERE e.company_id = %s AND e.data_cancelamento_origem = 'local' AND m.estado = 'lancado'
+              AND (m.ref LIKE %s OR m.ref LIKE %s OR m.ref LIKE %s)
+            ORDER BY m.data, m.nome""", (cid, *(p + "%" for p in IMPOSTOS_AUTO))).fetchall()
+    origem = env.conn.execute(
+        """SELECT m.id, m.nome, m.data, e.documento, e.chave
+             FROM fiscal_emitido e
+             JOIN fin_movimento m ON m.company_id = e.company_id AND m.id::text = e.origem_id::text
+            WHERE e.company_id = %s AND e.data_cancelamento_origem = 'local' AND e.origem_modelo = 'fin.movimento'
+              AND m.estado = 'lancado'
+            ORDER BY m.data, m.nome""", (cid,)).fetchall()
+    if _venda_pdv_tem_fatura(env):
+        # NFC-e do PDV (a contingência baixada é o caso típico): a origem é a venda, e a fatura é pos_venda.movimento_id.
+        # Traz também o estado da venda e o recebimento próprio do PDV (auto:pdv_recebimento:<venda>), que é um
+        # movimento separado da fatura (parecer do Contador 7.2, ajuste 1). O CMV está dentro da fatura.
+        origem += env.conn.execute(
+            """SELECT m.id, m.nome, m.data, e.documento, e.chave, v.estado, r.id, r.nome
+                 FROM fiscal_emitido e
+                 JOIN pos_venda v ON v.company_id = e.company_id AND v.id::text = e.origem_id::text
+                 JOIN fin_movimento m ON m.company_id = e.company_id AND m.id = v.movimento_id
+                 LEFT JOIN fin_movimento r ON r.company_id = e.company_id AND r.estado = 'lancado'
+                                          AND NOT COALESCE(r.estornado, false) AND r.estorno_de IS NULL
+                                          AND r.ref = 'auto:pdv_recebimento:' || v.id::text
+                WHERE e.company_id = %s AND e.data_cancelamento_origem = 'local' AND e.origem_modelo = 'pos.venda'
+                  AND m.estado = 'lancado'
+                ORDER BY m.data, m.nome""", (cid,)).fetchall()
+    return {**_lista([{"movimento_id": str(r[0]), "nome": r[1], "ref": r[2], "data": str(r[3]), "documento": r[4],
+                       "chave": r[5]} for r in impostos]),
+            "origem_confirmada": _lista([{"movimento_id": str(r[0]), "nome": r[1], "data": str(r[2]),
+                                          "documento": r[3], "chave": r[4],
+                                          **({"venda_estado": r[5],
+                                              "recebimento_pdv": ({"movimento_id": str(r[6]), "nome": r[7]}
+                                                                  if r[6] else None)} if len(r) > 5 else {})}
+                                         for r in origem]),
+            "nota": "Esperado zero: o lançamento automático de imposto só nasce na autorização em produção."}
+
+
 def diagnosticar(env, cid, hoje: dt.date | None = None) -> dict:
     hoje = hoje or dt.date.today()
     contas = _contas(env, cid)
@@ -293,6 +371,8 @@ def diagnosticar(env, cid, hoje: dt.date | None = None) -> dict:
         "10_balancete_antes": item10_balancete(env, cid, hoje),
         "nomes_repetidos_entre_nos": item_nomes_repetidos(env, cid),
         "raiz": item_raiz(env, cid),
+        "11_cancelamento_data_estimada": item_cancelamento_estimado(env, cid),
+        "12_lancamento_de_nota_cancelada_localmente": item_lancamento_de_cancelada_local(env, cid),
     }
 
 

@@ -1,0 +1,218 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Barbearia: telas do Serviços só com o que é da barbearia (proposta do Design Mooduo, 04/12/2026).
+
+     Tudo com <data ramo="barbearia">: só vale na empresa com Configurações › Serviços › Tipo de atendimento padrão =
+     Barbearia. Prioridade 65: roda depois das telas comuns de salão e barbearia (atendimento_ramo_views.xml, 60-61),
+     que continuam valendo para o salão sem mudança.
+     Nenhum campo novo e nenhum dado apagado: o que é de oficina, de orçamento ou do pet shop só deixa de aparecer aqui.
+     Campo escondido (invisible) não entra no salvamento da tela, então o valor gravado continua o mesmo.
+     O rótulo "Profissional" fica como está (decisão do Italo, 04/12).
+     Regra: uma extensão cujo xpath não acha o alvo cai inteira, em silêncio (views.resolve). O que depende de elemento do
+     pet shop fica numa <view> separada; as outras só miram elementos do Serviços e do Financeiro. -->
+<mooduo>
+
+  <!-- ───────────── Atendimento (OS): formulário ───────────── -->
+  <!-- Sem o campo Tipo (Serviço/Orçamento): a OS da barbearia é sempre serviço (padrão do campo). Dica do serviço sem
+       os exemplos do salão. -->
+  <view id="mooduo_barbearia.ordem_form_ramo" model="svc.ordem" type="form" priority="65" inherit="mooduo_service.ordem_form"
+        name="Barbearia: atendimento sem Tipo e com os exemplos da barbearia">
+    <data ramo="barbearia">
+      <xpath expr="//field[@name='tipo']" position="attributes">
+        <attribute name="invisible">1</attribute>
+      </xpath>
+      <xpath expr="//field[@name='tipo_id']" position="attributes">
+        <attribute name="dica">Corte, barba, navalha… define a duração e o fluxo do atendimento.</attribute>
+      </xpath>
+    </data>
+  </view>
+
+  <!-- Aprovação do cliente (link de aprovação de orçamento) é da oficina e da assistência. Visão separada, com invisible
+       e não replace: a aprovação gravada continua no banco. -->
+  <view id="mooduo_barbearia.ordem_form_sem_aprovacao" model="svc.ordem" type="form" priority="65" inherit="mooduo_service.ordem_form"
+        name="Barbearia: atendimento sem a aba de aprovação de orçamento">
+    <data ramo="barbearia">
+      <xpath expr="//page[@name='aprovacao']" position="attributes">
+        <attribute name="invisible">1</attribute>
+      </xpath>
+    </data>
+  </view>
+
+  <!-- Seções do pet (Pet e Consulta) e a aba Termos e documentos: na barbearia já ficavam escondidas pela condição do
+       pet shop; aqui saem da tela, para não depender dela. Visão separada: sem o pet shop os alvos não existem e só esta
+       cai. O dado continua gravado. -->
+  <view id="mooduo_barbearia.ordem_form_sem_pet" model="svc.ordem" type="form" priority="66" inherit="mooduo_service.ordem_form"
+        name="Barbearia: atendimento sem as seções do pet shop">
+    <data ramo="barbearia">
+      <xpath expr="//group[@name='pet_obs']" position="replace"/>
+      <xpath expr="//group[@name='pet_consulta']" position="replace"/>
+      <xpath expr="//page[@name='termos']" position="replace"/>
+    </data>
+  </view>
+
+  <!-- ───────────── Atendimentos: lista e busca ───────────── -->
+  <view id="mooduo_barbearia.ordem_list_ramo" model="svc.ordem" type="list" priority="65" inherit="mooduo_service.ordem_list"
+        name="Barbearia: colunas da lista de atendimentos">
+    <data ramo="barbearia">
+      <field name="cliente_nome" position="after">
+        <field name="tipo_id" string="Serviço"/>
+      </field>
+      <field name="previsao_entrega" position="attributes">
+        <attribute name="string">Previsão de término</attribute>
+      </field>
+    </data>
+  </view>
+
+  <view id="mooduo_barbearia.ordem_search_ramo" model="svc.ordem" type="search" priority="65" inherit="mooduo_service.ordem_search"
+        name="Barbearia: busca sem orçamento e sem agrupar por Tipo">
+    <data ramo="barbearia">
+      <filter name="orcamento" position="replace"/>
+      <filter name="group_tipo" position="replace"/>
+      <filter name="group_tipo_atendimento" position="attributes"><attribute name="string">Serviço</attribute></filter>
+    </data>
+  </view>
+
+  <!-- ───────────── Cartão do celular ───────────── -->
+  <!-- Só a visão primária recebe extensões e ela muda com o pet shop instalado (o cartão dele tem prioridade 10): uma
+       visão para cada caso, as duas só na barbearia. -->
+  <view id="mooduo_barbearia.ordem_kanban_ramo" model="svc.ordem" type="kanban" priority="65" inherit="mooduo_service.ordem_kanban"
+        name="Barbearia: cartão sem equipamento e placa">
+    <data ramo="barbearia">
+      <field name="equipamento" position="replace">
+        <field name="tipo_id" class="o-k-line"/>
+        <field name="funcionario_id" class="o-k-line"/>
+      </field>
+      <field name="placa" position="replace"/>
+    </data>
+  </view>
+  <view id="mooduo_barbearia.ordem_kanban_ramo_pet" model="svc.ordem" type="kanban" priority="65" inherit="mooduo_petshop.ordem_kanban"
+        name="Barbearia: cartão sem as observações do pet">
+    <data ramo="barbearia">
+      <field name="observacoes_pet" position="replace">
+        <field name="tipo_id" class="o-k-line"/>
+        <field name="funcionario_id" class="o-k-line"/>
+        <field name="previsao_entrega" class="o-k-line"/>
+      </field>
+      <field name="company_id" position="before">
+        <field name="situacao_id" widget="badge"/>
+        <field name="total"/>
+      </field>
+    </data>
+  </view>
+
+  <!-- ───────────── Impressão do atendimento (botão Imprimir e PDF) ───────────── -->
+  <!-- Folha inteira trocada, como o pet shop: sem Ordem de serviço, Equipamento, Placa, Série, Nota, Laudo técnico,
+       Solução aplicada, coluna Tipo e Peças. -->
+  <view id="mooduo_barbearia.ordem_report_ramo" model="svc.ordem" type="report" priority="65" inherit="mooduo_service.ordem_report"
+        name="Barbearia: impressão do atendimento">
+    <data ramo="barbearia">
+      <xpath expr="/report" position="attributes"><attribute name="string">Atendimento</attribute></xpath>
+      <xpath expr="//div[@class='page']" position="replace">
+        <div class="page">
+          <h2>Atendimento <field name="nome"/></h2>
+          <p><strong>Cliente</strong> <field name="parceiro_id"/>
+            <span class="r-muted"> · </span><field name="endereco"/></p>
+          <p><strong>Serviço</strong> <field name="tipo_id"/></p>
+          <p><strong>Entrada</strong> <field name="data_entrada"/>
+            <span class="r-muted"> · Previsão de término </span><field name="previsao_entrega"/>
+            <span class="r-muted"> · </span><field name="situacao_id"/></p>
+          <p><strong>Profissional</strong> <field name="funcionario_id"/></p>
+          <p><strong>Observações do atendimento</strong> <field name="defeito"/></p>
+          <table class="r-grid">
+            <thead><tr>
+              <th>Código</th><th>Descrição</th>
+              <th class="num">Qtd.</th><th class="num">Valor</th><th class="num">Total</th>
+            </tr></thead>
+            <tbody>
+              <field name="item_ids">
+                <tr>
+                  <td><field name="codigo"/></td>
+                  <td><field name="descricao"/></td>
+                  <td class="num"><field name="quantidade"/></td>
+                  <td class="num"><field name="preco_unitario"/></td>
+                  <td class="num"><field name="subtotal"/></td>
+                </tr>
+              </field>
+            </tbody>
+          </table>
+          <div class="r-totals">
+            <div><span>Serviços</span><span><field name="total_servico"/></span></div>
+            <div><span>Produtos</span><span><field name="total_peca"/></span></div>
+            <div class="r-total-final"><span>Total geral</span><span><field name="total"/></span></div>
+          </div>
+          <p><field name="observacao"/></p>
+        </div>
+      </xpath>
+    </data>
+  </view>
+
+  <!-- ───────────── Agenda ───────────── -->
+  <view id="mooduo_barbearia.agendamento_form_ramo" model="svc.agendamento" type="form" priority="65" inherit="mooduo_service.agendamento_form"
+        name="Barbearia: agendamento com os textos da barbearia">
+    <data ramo="barbearia">
+      <xpath expr="//field[@name='titulo']" position="attributes">
+        <attribute name="dica">Vazio: nasce do nome do cliente.</attribute>
+      </xpath>
+      <xpath expr="//field[@name='recurso_id']" position="attributes">
+        <attribute name="string">Cadeira</attribute>
+      </xpath>
+      <xpath expr="//field[@name='tecnico_id']" position="attributes">
+        <attribute name="dica">Um profissional não atende dois clientes ao mesmo tempo.</attribute>
+      </xpath>
+    </data>
+  </view>
+  <view id="mooduo_barbearia.agendamento_list_ramo" model="svc.agendamento" type="list" priority="65" inherit="mooduo_service.agendamento_list"
+        name="Barbearia: coluna cadeira na agenda">
+    <data ramo="barbearia">
+      <field name="recurso_id" position="attributes"><attribute name="string">Cadeira</attribute></field>
+    </data>
+  </view>
+  <view id="mooduo_barbearia.agendamento_search_ramo" model="svc.agendamento" type="search" priority="65" inherit="mooduo_service.agendamento_search"
+        name="Barbearia: agrupar por cadeira">
+    <data ramo="barbearia">
+      <filter name="por_recurso" position="attributes"><attribute name="string">Cadeira</attribute></filter>
+    </data>
+  </view>
+
+  <!-- ───────────── Serviços da barbearia (tipos de atendimento) ───────────── -->
+  <!-- Só a dica da NFS-e automática. As opções do serviço ficam como estão. -->
+  <view id="mooduo_barbearia.tipo_form_ramo" model="svc.tipo" type="form" priority="65" inherit="mooduo_service.tipo_form"
+        name="Barbearia: dica da NFS-e no serviço">
+    <data ramo="barbearia">
+      <field name="emite_nfse_automatica" position="attributes">
+        <attribute name="dica">Ao cobrar a comanda, emite a NFS-e dos serviços. Confira antes em Fiscal › NFS-e: pronto para emitir?</attribute>
+      </field>
+    </data>
+  </view>
+  <view id="mooduo_barbearia.tipo_list_ramo" model="svc.tipo" type="list" priority="65" inherit="mooduo_service.tipo_list"
+        name="Barbearia: coluna da NFS-e automática na lista de serviços">
+    <data ramo="barbearia">
+      <xpath expr="/list" position="inside"><field name="emite_nfse_automatica" string="NFS-e automática"/></xpath>
+    </data>
+  </view>
+
+  <!-- ───────────── Cliente: ficha de atendimento ───────────── -->
+  <view id="mooduo_barbearia.cliente_ficha_ramo" model="core.parceiro" type="form" priority="65" inherit="mooduo_clientes.pessoa_fisica_form"
+        name="Barbearia: textos da ficha do cliente">
+    <data ramo="barbearia">
+      <xpath expr="//field[@name='salao_preferencias']" position="attributes">
+        <attribute name="placeholder">Como gosta de ser atendido, profissional, produtos</attribute>
+      </xpath>
+    </data>
+  </view>
+
+  <!-- ───────────── Fatura de venda ───────────── -->
+  <!-- Finalidade da nota e chave da NF-e referenciada servem à devolução e ao complemento de NF-e: saem só da venda.
+       Na devolução continuam. -->
+  <view id="mooduo_barbearia.fatura_venda_ramo" model="fin.movimento" type="form" priority="65" inherit="mooduo_fatura.movimento_form"
+        name="Barbearia: fatura de venda sem finalidade e chave referenciada">
+    <data ramo="barbearia">
+      <xpath expr="//field[@name='finalidade_nfe']" position="attributes">
+        <attribute name="invisible">tipo == 'venda'</attribute>
+      </xpath>
+      <xpath expr="//field[@name='chave_referenciada']" position="attributes">
+        <attribute name="invisible">tipo == 'venda'</attribute>
+      </xpath>
+    </data>
+  </view>
+
+</mooduo>

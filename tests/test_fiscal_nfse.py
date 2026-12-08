@@ -57,7 +57,7 @@ def _chave_do_fisco(assinador):
 
 def dps(**kw) -> B.DPS:
     p = B.Pessoa("12345678000195", "EMPRESA TESTE LTDA", "1100205", "76800000", "RUA TESTE", "100", "CENTRO")
-    t = B.Pessoa("98765432000110", "CLIENTE LTDA", "1100205", "76800000", "RUA B", "5", "CENTRO")
+    t = B.Pessoa("98765432000198", "CLIENTE LTDA", "1100205", "76800000", "RUA B", "5", "CENTRO")
     args = dict(prestador=p, servico=B.Servico("010101", "Servico de teste", D("100"), "1100205"), numero=1, tomador=t,
                 emissao=dt.datetime(2026, 11, 19, 10, 0, tzinfo=FUSO))
     args.update(kw)

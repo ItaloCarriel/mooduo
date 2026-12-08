@@ -1,7 +1,10 @@
-"""Cadastro dos caixas do PDV e dos computadores que os operam (PDV › Caixas e PDV › Computadores).
+"""Cadastro dos caixas do PDV, com o computador que opera cada um (PDV › Caixas).
 
 * ``/pdv/caixas``: lista e formulário do caixa (número, série da NFC-e, computador, balança, impressoras).
-* ``/pdv/terminais``: os computadores que abriram o PDV, com vincular, desvincular, bloquear e renomear.
+  Novo cria o caixa; no caixa salvo, o botão **Vincular este computador** liga o computador de quem clicou e guarda
+  os dados dele (nome, IP, identificador) no próprio caixa. É o único caminho de vínculo.
+* ``/pdv/terminais``: os computadores já vinculados, e o que sobra de gestão (bloquear, renomear, arquivar os que só
+  visitaram o PDV e passar um caixa aberto para outro computador). Não é mais por onde se vincula.
 * ``/pdv/terminal/*``: ações do próprio computador e a lista de impressoras do caixa dele (JSON).
 * ``/pdv/impressao/{tipo}/{id}``: texto pronto de uma impressão do PDV e a impressora do caixa para ela (JSON);
   ``…/pagina`` é a mesma impressão em HTML, para o navegador quando não há impressora ou programa local.
@@ -24,8 +27,28 @@ from .records import CONFIG, _fin, bulk_archive, form_create, form_new, form_ope
 
 router = APIRouter()
 
+
+
+def _botoes_caixa(rec) -> list[dict]:
+    """Botões do caixa salvo: vincular (ou buscar de novo) os dados do computador de quem está na tela."""
+    base = f"/pdv/caixas/{rec.id}"
+    if not rec.terminal_id:
+        return [{"label": "Vincular este computador", "url": f"{base}/vincular-computador", "method": "post",
+                 "primary": True, "confirm": f"O PDV deste computador passa a abrir só o {rec.nome}, e o {rec.nome} "
+                 "não abre em outro computador. Use este botão no computador que será o caixa.",
+                 "confirm_title": "Vincular este computador ao caixa?"}]
+    return [{"label": "Buscar dados deste computador", "url": f"{base}/vincular-computador", "method": "post",
+             "confirm": "Atualiza o nome, o IP e o identificador guardados no caixa com os deste computador. "
+             "Se este não for o computador vinculado, o caixa passa para ele (só com o caixa fechado).",
+             "confirm_title": "Buscar os dados deste computador?"},
+            {"label": "Desvincular computador", "url": f"{base}/desvincular-computador", "method": "post",
+             "confirm": f"O {rec.nome} fica sem computador. Quem opera o PDV por ele deixa de abrir este caixa.",
+             "confirm_title": "Desvincular o computador do caixa?"}]
+
+
 CONFIG["fin.caixa"] = _fin(
     "/pdv/caixas", "Caixas", "caixa", "caixas", "Novo caixa", app="pdv", active_field="ativo", admin_only=True,
+    flow_buttons=_botoes_caixa,
     empty_text="Cada caixa tem número, série própria da NFC-e e o computador que o opera.")
 
 
@@ -103,6 +126,54 @@ def _acao(request: Request, fn, sucesso: str, volta: str = "/pdv/terminais"):
     return RedirectResponse(volta, status_code=303)
 
 
+@router.post("/pdv/caixas/{caixa_id}/vincular-computador")
+def vincular_computador(request: Request, caixa_id: str):
+    """Botão Vincular este computador: cadastra o computador de quem clicou, liga ao caixa e guarda os dados nele."""
+    env_of, erro, load_context, _render, toast = _web()
+    ctx = load_context(request)
+    volta = f"/pdv/caixas/{caixa_id}"
+    try:
+        if not ctx.get("company_id"):
+            raise ValueError("Escolha a loja no topo.")
+        with env_of(ctx) as env:
+            caixa, _terminal, token, trocou = T.vincular_este_computador(
+                env, _uuid(caixa_id), PT.token_do_pedido(request), request.headers.get("user-agent", ""),
+                PT.ip_do_pedido(request))
+            texto = (f"Este computador agora opera o {caixa.nome}." if trocou
+                     else f"Dados deste computador atualizados no {caixa.nome}.")
+            texto += f" Nome {caixa.nome_computador}, IP {caixa.ip_local}."
+    except Exception as exc:  # noqa: BLE001
+        toast(request, "error", erro(exc))
+        return RedirectResponse(volta, status_code=303)
+    toast(request, "success", texto)
+    resposta = RedirectResponse(volta, status_code=303)
+    PT.garantir_cookie(request, resposta, token)
+    return resposta
+
+
+@router.post("/pdv/caixas/{caixa_id}/desvincular-computador")
+def desvincular_computador(request: Request, caixa_id: str):
+    return _acao(request, lambda env, ctx: T.desvincular(env, _uuid(caixa_id)),
+                 "Computador desvinculado do caixa.", f"/pdv/caixas/{caixa_id}")
+
+
+@router.post("/pdv/terminais/arquivar-pendentes")
+def arquivar_pendentes(request: Request):
+    """Tira da lista os computadores que só visitaram o PDV. Nada é apagado."""
+    env_of, erro, load_context, _render, toast = _web()
+    ctx = load_context(request)
+    try:
+        if not ctx.get("company_id"):
+            raise ValueError("Escolha a loja no topo.")
+        with env_of(ctx) as env:
+            quantos = T.arquivar_pendentes(env)
+        toast(request, "success", (f"{quantos} computador(es) saíram da lista. O cadastro continua salvo." if quantos
+                                   else "Nenhum computador pendente para arquivar."))
+    except Exception as exc:  # noqa: BLE001
+        toast(request, "error", erro(exc))
+    return RedirectResponse("/pdv/terminais", status_code=303)
+
+
 @router.get("/pdv/terminais", response_class=HTMLResponse)
 def terminais(request: Request):
     env_of, erro, load_context, render, toast = _web()
@@ -124,7 +195,11 @@ def terminais(request: Request):
         por_terminal = {c["terminal_id"]: c for c in caixas if c["terminal_id"]}
         meu = T.achar_terminal(env, PT.token_do_pedido(request))
         linhas = []
-        for t in env["pos.terminal"].search(Filter.eq("company_id", ctx["company_id"]), order="nome", limit=500):
+        todos_t = env["pos.terminal"].search(Filter.eq("company_id", ctx["company_id"]), order="nome", limit=1000)
+        arquivados = sum(1 for t in todos_t if t.ativo is False)
+        pendentes = sum(1 for t in todos_t if t.ativo is not False and t.estado == "pendente"
+                        and str(t.id) not in por_terminal)
+        for t in (t for t in todos_t if t.ativo is not False):
             linhas.append({"id": str(t.id), "nome": t.nome, "estado": t.estado, "navegador": t.navegador or "",
                            "ip": t.ultimo_ip or "", "acesso": t.ultimo_acesso, "caixa": por_terminal.get(str(t.id)),
                            "este": bool(meu and meu.id == t.id)})
@@ -137,7 +212,7 @@ def terminais(request: Request):
                 orfaos.append(o)
     return render(request, "pdv_terminais.html", ctx, linhas=linhas if admin else [], caixas=caixas,
                   sem_empresa=False, controle_ligado=ligado, controle_ativo=ativo, admin=admin, gerente=gerente,
-                  orfaos=orfaos, meu_id=str(meu.id) if meu else "")
+                  orfaos=orfaos, meu_id=str(meu.id) if meu else "", arquivados=arquivados, pendentes=pendentes)
 
 
 @router.post("/pdv/terminais/{terminal_id}/vincular")
@@ -171,26 +246,43 @@ def desvincular(request: Request, caixa_id: str, volta: str = Form("/pdv/termina
 @router.post("/pdv/caixas/{caixa_id}/transferir-aberto")
 def transferir_aberto(request: Request, caixa_id: str, terminal_id: str = Form(""), justificativa: str = Form("")):
     """Caixa aberto num computador perdido: o gerente passa o turno para outro computador (fica no histórico)."""
+    novo_token = [None]
+
     def fn(env, ctx):
         destino = terminal_id
         if destino == "este":
-            meu = T.achar_terminal(env, PT.token_do_pedido(request))
-            if meu is None:
-                raise ValueError("Este computador ainda não está registrado. Abra o PDV por aqui uma vez.")
+            _exigir_gerente_aqui(env)
+            meu, token = T.registrar_computador(env, PT.token_do_pedido(request), request.headers.get("user-agent", ""),
+                                                PT.ip_do_pedido(request), "Computador novo do caixa")
             destino = meu.id
         T.transferir_caixa_aberto(env, _uuid(caixa_id), _uuid(destino), justificativa, ctx["user"]["id"])
-    return _acao(request, fn, "Caixa aberto passado para o outro computador. A troca ficou no histórico do caixa.")
+        if terminal_id == "este":
+            novo_token[0] = token
+    resposta = _acao(request, fn, "Caixa aberto passado para o outro computador. A troca ficou no histórico do caixa.")
+    PT.garantir_cookie(request, resposta, novo_token[0])
+    return resposta
+
+
+def _exigir_gerente_aqui(env) -> None:
+    from ..orm import AccessError
+
+    if not T.pode_gerenciar_caixas(env):
+        raise AccessError("Só o administrador ou o gerente do PDV pode passar um caixa aberto para este computador.")
 
 
 @router.post("/pdv/terminal/vincular-este")
 def vincular_este(request: Request, caixa_id: str = Form(...)):
     """Do próprio computador (tela do PDV): o administrador liga este computador a um caixa livre."""
+    novo_token = [None]
+
     def fn(env, ctx):
-        terminal = T.achar_terminal(env, PT.token_do_pedido(request))
-        if terminal is None:
-            raise ValueError("Este computador ainda não está registrado. Recarregue a tela do PDV.")
-        T.vincular(env, terminal.id, _uuid(caixa_id))
-    return _acao(request, fn, "Este computador agora opera o caixa escolhido.", "/pdv")
+        _caixa, _terminal, token, _trocou = T.vincular_este_computador(
+            env, _uuid(caixa_id), PT.token_do_pedido(request), request.headers.get("user-agent", ""),
+            PT.ip_do_pedido(request))
+        novo_token[0] = token
+    resposta = _acao(request, fn, "Este computador agora opera o caixa escolhido.", "/pdv")
+    PT.garantir_cookie(request, resposta, novo_token[0])
+    return resposta
 
 
 @router.get("/pdv/terminal/impressoras")

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "_arch.html" as arch %}
 {% block title %}{{ pagina.nome }} · Site{% endblock %}
 {% block head_extra %}
 <link rel="stylesheet" href="/static/site.css?v={{ version }}">
@@ -38,13 +39,9 @@
         <div class="o-field o-field-top">
           <label for="pagina-pai">Dentro de</label>
           <div class="o-field-widget">
-            <select id="pagina-pai" name="parent_id" aria-describedby="pagina-pai-ajuda">
-              <option value="">Na raiz do site</option>
-              {% for p in paginas if p.id != pagina.id %}
-              <option value="{{ p.id }}" {% if p.id == pagina.parent_id %}selected{% endif %}>{{ p.nome }}</option>
-              {% endfor %}
-            </select>
-            <p id="pagina-pai-ajuda" class="o-field-help">A página passa a ficar dentro da escolhida.</p>
+            {% set pai = paginas|selectattr('id', 'equalto', pagina.parent_id)|first if pagina.parent_id else none %}
+            {{ arch.rel_box(rel_r, 'many2one', 'site.pagina', 'site.pagina', 'parent_id', 'parent_id', ([(pagina.parent_id|string, pai.nome)] if pai else []), false, '', 'pagina-pai', 'Na raiz do site', 'Dentro de') }}
+            <p id="pagina-pai-ajuda" class="o-field-help">A página passa a ficar dentro da escolhida. Vazio: na raiz do site.</p>
           </div>
         </div>
         <div class="o-field">
@@ -52,6 +49,14 @@
           <div class="o-field-widget"><input id="pagina-ordem" name="ordem" type="number" min="0" max="9999" step="1" inputmode="numeric" value="{{ pagina.ordem }}"></div>
         </div>
         {% endif %}
+        <div class="o-field o-field-check">
+          <input type="hidden" name="no_menu_campo" value="1">
+          <label class="o-switch">
+            <input type="checkbox" id="pagina-no-menu" name="no_menu" value="1" {% if pagina.no_menu is not false %}checked{% endif %}>
+            <span class="o-switch-ui" aria-hidden="true"></span>
+            <span>Está no menu<small>Desligado, a página sai do menu do site, mas continua no ar pelo endereço.</small></span>
+          </label>
+        </div>
       </fieldset>
       <fieldset class="o-group">
         <legend class="o-group-title">Busca</legend>

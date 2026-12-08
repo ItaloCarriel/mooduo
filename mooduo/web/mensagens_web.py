@@ -14,7 +14,12 @@ from ..addons.mooduo_service.servico import OsErro
 from ..addons.mooduo_settings.relatorio import _brl
 from ..orm import Filter
 
+# Webhook da WhatsApp Cloud API (módulo opcional mooduo_whatsapp): entra por aqui para não mexer no app.py.
+from ..addons.mooduo_whatsapp.webhook_web import router as _whatsapp_webhook_router
+
 router = APIRouter()
+
+router.include_router(_whatsapp_webhook_router)
 
 
 def _web():
@@ -55,6 +60,9 @@ def mensagens_pagina(request: Request, rid: uuid.UUID):
         from ..addons.mooduo_service.envio import canais_ligados
 
         ligados = canais_ligados(env)
+        from ..addons.mooduo_service.envio import base_publica
+
+        base = base_publica(env, base)          # o link da cliente nunca sai com localhost quando há endereço público
         itens = [{"id": n.id, "canal": n.canal, "destino": n.destino or "", "assunto": n.assunto or "",
                   "texto": MS.texto_final(n, base), "estado": n.estado, "quando": n.criada_em, "enviada": n.enviada_em,
                   "url": MS.url_de_envio(n, base), "erro": n.erro, "automatico": n.canal in ligados}
@@ -105,7 +113,7 @@ def mensagem_enviar(request: Request, nid: uuid.UUID):
             raise OsErro("Mensagem não encontrada.")
         if n.estado == "enviada":
             raise OsErro("Esta mensagem já foi enviada.")
-        base_url = (EV._cfg(env, "url_publica") or base).strip()
+        base_url = EV.base_publica(env, base)
         if not EV.enviar_uma(env, n, base_url):
             raise OsErro(env["svc.notificacao"].browse([nid]).erro or "Não foi possível enviar.")
         return _fila_de(n)

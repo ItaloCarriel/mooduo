@@ -573,9 +573,9 @@ def test_deve_buscar_relacao_filtrando_inativos_e_aplicando_dominio_do_campo_de_
 
 def test_deve_buscar_produto_com_colunas_proprias_e_extras(make_env):
     with make_env("A") as env:
-        env["core.produto"].create({"sku": "BR-1", "nome": "Busca relação", "gtin": "789", "preco_base": D("2.5")})
+        env["core.produto"].create({"sku": "BR-1", "nome": "Busca relação", "gtin": "7891000100103", "preco_base": D("2.5")})
         r = RC.buscar_relacao(env, "core.produto", q="busca relação")
-        assert r["colunas"] == RC.COLUNAS_BUSCA_PRODUTO and r["itens"][0]["extra"][1] == "789"
+        assert r["colunas"] == RC.COLUNAS_BUSCA_PRODUTO and r["itens"][0]["extra"][1] == "7891000100103"
         assert r["itens"][0]["extra"][2] == "R$ 2,50"
 
 

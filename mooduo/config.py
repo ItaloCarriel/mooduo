@@ -30,6 +30,22 @@ def em_producao() -> bool:
     return os.getenv("MOODUO_AMBIENTE", "desenvolvimento").strip().lower() in AMBIENTES_PRODUCAO
 
 
+MENSAGEM_TRAVA_FISCAL = ("Ambiente fiscal travado em homologação pela instalação (MOODUO_AMBIENTE_FISCAL=homologacao): "
+                         "nada é emitido nem consultado em produção.")
+
+
+def ambiente_fiscal_travado() -> bool:
+    """``MOODUO_AMBIENTE_FISCAL=homologacao``: a instalação (demonstração, testes) nunca fala com a SEFAZ/ADN de
+    produção, seja qual for o que estiver gravado no banco ou na empresa. Vazio = sem trava (comportamento de sempre).
+    Qualquer outro valor é erro de configuração: o servidor não sobe (``Settings`` lê na partida)."""
+    v = os.getenv("MOODUO_AMBIENTE_FISCAL", "").strip().lower().replace("ç", "c").replace("ã", "a")
+    if not v:
+        return False
+    if v == "homologacao":
+        return True
+    raise RuntimeError(f"MOODUO_AMBIENTE_FISCAL={v!r} não é válida: deixe vazia ou use homologacao.")
+
+
 def resolver_chave_secreta() -> str:
     """Chave que assina o cookie de sessão e cifra a senha do certificado (mooduo_dfe/cripto.py).
 
@@ -104,6 +120,8 @@ class Settings:
         default_factory=lambda: int(os.getenv("MOODUO_SCHEDULER_INTERVAL_SECONDS", "30"))
     )
     seed_demo: bool = field(default_factory=lambda: _bool("MOODUO_SEED_DEMO", True))
+    # Trava de homologação da instalação (valida o valor já na partida; a regra lê ambiente_fiscal_travado())
+    ambiente_fiscal_travado: bool = field(default_factory=ambiente_fiscal_travado)
     addons_path: Path = field(
         default_factory=lambda: Path(os.getenv("MOODUO_ADDONS_PATH", str(Path(__file__).parent / "addons")))
     )

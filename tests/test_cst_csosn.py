@@ -166,7 +166,7 @@ def test_emissao_no_simples_converte_00_em_102(make_env):
         # o gancho já converteu no create; força CST 00 por SQL para testar a emissão
         env.conn.execute("UPDATE core_produto SET icms_cst_csosn='00' WHERE id=%s", (p.id,))
         cli = env["core.parceiro"].create({
-            "nome": "Cliente SA", "cpf_cnpj": "98765432000110", "tipo_pessoa": "juridica",
+            "nome": "Cliente SA", "cpf_cnpj": "98765432000198", "tipo_pessoa": "juridica",
             "inscricao_estadual": "123456", "estado": "RO", "municipio_ibge": "1100205",
             "logradouro": "RUA B", "numero": "5", "bairro": "CENTRO", "cidade": "Porto Velho",
             "cep": "76800000"})

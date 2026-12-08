@@ -23,6 +23,13 @@ from . import pdv_terminal as _terminal
 router = APIRouter(dependencies=[Depends(_terminal.guarda)])
 
 
+def _brl(valor) -> str:
+    """Valor em reais nas mensagens ao operador: R$ 1.234,50 (e não R$ 1234.50)."""
+    from .app import brl
+
+    return brl(valor)
+
+
 def _web():
     from .app import env_of, friendly_error, load_context, render, toast
 
@@ -120,6 +127,11 @@ def _resposta_ajax(ok: bool, aviso: str | None, tipo: str, url: str | None = Non
     if url:
         corpo["url"] = url              # para onde a tela vai depois (ex.: finalizar -> cupom, que emite a NFC-e)
     return JSONResponse(corpo)
+
+
+def _avisos_estoque(env) -> str | None:
+    """Aviso de saldo (modo "Permitir e avisar") para o operador ver junto com a ação; sem aviso, nada aparece."""
+    return " ".join(getattr(env, "avisos_estoque", [])) or None
 
 
 def _acao(request, fn, sucesso: str | None, volta: str):
@@ -263,7 +275,7 @@ def criar_caixa(request: Request, codigo: str = Form("CX01"), nome: str = Form("
             _terminal.vincular_ao_criar(request, env, ctx, caixa)
             _abrir(env, caixa, valor, ctx["user"]["id"])
             nome = caixa.nome
-        toast(request, "success", f"{nome} aberto com fundo de R$ {valor}.")
+        toast(request, "success", f"{nome} aberto com fundo de {_brl(valor)}.")
     except Exception as exc:  # noqa: BLE001
         toast(request, "error", erro(exc))
     return RedirectResponse("/pdv", status_code=303)
@@ -324,7 +336,7 @@ def abrir(request: Request, caixa_id: str = Form(...), fundo: str = Form("0")):
                 raise ValueError("Este caixa não existe nesta loja.")
             sessao = _abrir(env, caixa, valor, ctx["user"]["id"])
             nome = caixa.nome
-        toast(request, "success", f"{nome} aberto. O fundo de troco é R$ {valor}.")
+        toast(request, "success", f"{nome} aberto. O fundo de troco é {_brl(valor)}.")
         # o comprovante de abertura sai na impressora do caixa (static/pdv_impressao.js lê o pedido na URL)
         return RedirectResponse(f"/pdv?imprimir=abertura:{sessao.id}", status_code=303)
     except Exception as exc:  # noqa: BLE001
@@ -410,7 +422,18 @@ def _dados_caixa(env, ctx, caixa_id: str) -> dict:
     from .pdv_nfce_web import emite_sozinha
 
     dados["emite_nfce"] = emite_sozinha(env, c.id)
+    dados["alerta_fila"] = _alerta_fila_nfce(env)
     return dados
+
+
+def _alerta_fila_nfce(env):
+    """Aviso da fila de NFC-e em contingência (12 h sem autorização, 24 h vencida, nota parada) para o caixa."""
+    try:
+        from ..addons.mooduo_fiscal_br import fila
+
+        return fila.alerta(env)
+    except Exception:  # noqa: BLE001 — sem módulo fiscal: a tela do caixa abre sem o aviso
+        return None
 
 
 @router.get("/pdv/caixa/{caixa_id}", response_class=HTMLResponse)
@@ -463,15 +486,18 @@ async def incluir_item(request: Request, caixa_id: str):
             origem = "etiqueta" if caixa_rec.balanca_protocolo == "etiqueta" else "balanca"
         item = S.incluir_item(env, venda.id, _uuid(form.get("produto_id")), _num(form.get("quantidade"), "1"),
                               origem=origem, leitura=leitura, estavel=bool(form.get("estavel")))
-        return item
+        return item, _avisos_estoque(env)
 
-    return _acao(request, fn, None, f"/pdv/caixa/{caixa_id}")
+    return _acao(request, fn, lambda r: r[1], f"/pdv/caixa/{caixa_id}")
 
 
 @router.post("/pdv/item/{item_id}/quantidade")
 async def quantidade_item(request: Request, item_id: str, caixa_id: str = Form(...), quantidade: str = Form(...)):
-    return _acao(request, lambda env, ctx: S.alterar_quantidade(env, _uuid(item_id), _num(quantidade)), None,
-                 f"/pdv/caixa/{caixa_id}")
+    def fn(env, ctx):
+        item = S.alterar_quantidade(env, _uuid(item_id), _num(quantidade))
+        return item, _avisos_estoque(env)
+
+    return _acao(request, fn, lambda r: r[1], f"/pdv/caixa/{caixa_id}")
 
 
 @router.post("/pdv/item/{item_id}/tirar")
@@ -553,8 +579,8 @@ async def finalizar(request: Request, caixa_id: str):
         return S.finalizar(env, venda.id, pagamentos, vencimento=None)
 
     def ok(r):
-        return f"Venda {r['numero']} finalizada. Total R$ {r['total']}" + (
-            f", troco R$ {r['troco']}." if r["troco"] else ".")
+        return f"Venda {r['numero']} finalizada. Total {_brl(r['total'])}" + (
+            f", troco {_brl(r['troco'])}." if r["troco"] else ".")
 
     return _acao(request, fn, ok, lambda r: f"/pdv/venda/{r['venda_id']}/cupom?imprimir=1&emitir=1" if r else f"/pdv/caixa/{caixa_id}")
 
@@ -586,13 +612,15 @@ def cupom(request: Request, venda_id: str):
 
                 fiscal.autorizar_contingencias(env)
             except Exception:  # noqa: BLE001 — o cupom abre mesmo se a fila de contingência não sair agora
-                pass
+                import logging
+
+                logging.getLogger("mooduo.pdv").exception("fila de NFC-e em contingência não processada no cupom")
             dados = {"numero": venda.numero, "estado": venda.estado, "itens": itens, "pagamentos": pags,
                      "total": venda.total_liquido, "bruto": venda.total_bruto, "desconto": venda.desconto,
                      "cliente": venda.cliente_nome or "", "documento": venda.cliente_documento or "",
                      "paga_em": venda.paga_em, "caixa": env["fin.caixa"].browse([venda.caixa_id]).nome,
                      "caixa_id": str(venda.caixa_id), "venda_id": str(venda.id),
-                     "pode_cancelar": S.pode(env, "pode_cancelar")}
+                     "pode_cancelar": S.pode_cancelar_venda(env, venda)}
             from .pdv_nfce_web import dados_fiscais
 
             dados["nfce"] = dados_fiscais(env, venda)
@@ -668,7 +696,7 @@ async def fechar(request: Request, caixa_id: str):
 
     def ok(linhas):
         diferenca = sum((l["diferenca"] for l in linhas), Decimal("0"))
-        return f"Caixa fechado. Diferença total R$ {diferenca}."
+        return f"Caixa fechado. Diferença total {_brl(diferenca)}."
 
     # Recusado (contagem inválida, caixa já fechado...): volta à conferência para corrigir, não à lista de caixas.
     return _acao(request, fn, ok, lambda r: f"/pdv?imprimir=fechamento:{fechada['id']}" if r is not None
@@ -735,7 +763,7 @@ _MANIFESTO = {
     "scope": "/pdv/",
     "display": "standalone",
     "orientation": "any",
-    "background_color": "#F6F5F1",
+    "background_color": "#F5F5F7",
     "theme_color": "#0B6B57",
     "icons": [
         {"src": "/static/mooduo-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
@@ -762,7 +790,7 @@ _OFFLINE = """<!doctype html>
 <meta name="theme-color" content="#0B6B57">
 <title>Mooduo PDV · Sem conexão</title>
 <style>
-  body { font-family: system-ui, sans-serif; background: #F6F5F1; color: #1D1D1F;
+  body { font-family: system-ui, sans-serif; background: #F5F5F7; color: #1D1D1F;
          margin: 0; min-height: 100vh; display: grid; place-items: center; }
   main { max-width: 28rem; padding: 2rem; text-align: center; }
   h1 { color: #0B6B57; font-size: 1.4rem; }
@@ -807,17 +835,17 @@ async def sincronizar(request: Request):
                                "erro": "Venda offline sem identificação válida."})
             continue
         venda["usuario_id"] = str(ctx["user"]["id"])
+        if isinstance(corpo, dict) and corpo.get("relogio_caixa") and not venda.get("relogio_caixa"):
+            venda["relogio_caixa"] = corpo.get("relogio_caixa")
         try:
             with env_of(ctx) as env:
                 r = S.sincronizar_venda(env, venda)
+            res = {"uuid": r["uuid"], "ok": True, "numero": r["numero"], "duplicada": r["duplicada"]}
+            if r.get("recuperada"):
+                res["recuperada"] = True
             if r.get("venda_id") and not r.get("duplicada"):
-                try:
-                    from .pdv_nfce_web import emitir_da_venda
-
-                    emitir_da_venda(ctx, r["venda_id"], automatico=True, contingencia=True)
-                except Exception:  # noqa: BLE001 — a venda offline já está gravada; a NFC-e tenta de novo no cupom
-                    pass
-            resultados.append({"uuid": r["uuid"], "ok": True, "numero": r["numero"], "duplicada": r["duplicada"]})
+                res["nfce"] = _nfce_da_venda_offline(ctx, r, venda)
+            resultados.append(res)
         except Exception as exc:  # noqa: BLE001
             if _transitorio(exc):           # disputa passageira no banco: o navegador tenta de novo, sem poluir os logs
                 resultados.append({"uuid": venda.get("uuid"), "ok": False, "tentar_depois": True,
@@ -825,6 +853,32 @@ async def sincronizar(request: Request):
                 continue
             resultados.append({"uuid": venda.get("uuid"), "ok": False, "erro": erro(exc), "tentar_depois": False})
     return {"resultados": resultados}
+
+
+def _nfce_da_venda_offline(ctx, r: dict, venda: dict) -> dict:
+    """NFC-e da venda que o caixa fez sem conexão e que só chegou agora (venda recuperada, sem NFC-e gerada no
+    momento da venda). Orientação do Fiscal Mooduo: nunca dhEmi retroativo (rejeição 704). Sai NFC-e normal com a
+    data e hora atuais e a data original da venda vai no ``infCpl``. Se a SEFAZ não responder, a venda fica
+    **pendente de documento fiscal** (``pendencia_fiscal``): o servidor NUNCA gera tpEmis 9 para venda recuperada
+    (Fiscal, revisão do PR #205, B1). A NFC-e normal sai quando a SEFAZ voltar. A venda já está gravada: falha aqui não desfaz a venda, mas aparece no
+    envio, no cupom (pendência fiscal) e no log."""
+    import logging
+
+    from .pdv_nfce_web import anotar_pendencia, emitir_da_venda
+
+    del venda
+    try:
+        ok, msg = emitir_da_venda(ctx, r["venda_id"], automatico=True, venda_offline_em=r.get("vendida_em_caixa"),
+                                  relogio_divergente=r.get("aviso_relogio"))
+    except Exception as exc:  # noqa: BLE001 — a venda já está gravada; a falha fica visível, não some
+        logging.getLogger("mooduo.pdv").exception("NFC-e da venda offline %s não emitida", r.get("venda_id"))
+        ok, msg = False, f"NFC-e não emitida: {exc}"[:500]
+        anotar_pendencia(ctx, r["venda_id"], msg)
+    if ok is None:
+        return {"ok": None, "mensagem": msg or ""}
+    if ok and r.get("aviso_relogio"):
+        msg = f"{msg} {r['aviso_relogio']} Confira a hora da venda na conciliação."
+    return {"ok": bool(ok), "mensagem": msg}
 
 
 def _transitorio(exc: BaseException) -> bool:

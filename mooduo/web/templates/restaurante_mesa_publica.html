@@ -4,7 +4,7 @@
 {% set base_mesa = '/m/' ~ cid ~ '/' ~ codigo %}
 {% block title %}Cardápio — {{ 'Mesa ' ~ numero }}{% endblock %}
 {% block body_class %}o-login-page cl-pagina{% endblock %}
-{% block head_extra %}<meta name="theme-color" content="#1d1c1a"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap"><link rel="stylesheet" href="/static/restaurante.css?v=32"><link rel="stylesheet" href="/static/restaurante_cliente_visual.css?v=2">{% endblock %}
+{% block head_extra %}<meta name="theme-color" content="#1d1c1a"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap"><link rel="stylesheet" href="/static/restaurante.css?v=38"><link rel="stylesheet" href="/static/restaurante_cliente_visual.css?v=2">{% endblock %}
 {% block content %}
 <main class="mesa-publica cl-tablet" id="cl-raiz" data-cid="{{ cid }}" data-codigo="{{ codigo }}" data-aceita="{{ 1 if aceita else 0 }}" data-descanso="{{ descanso }}"
       data-url-lote="{{ base_mesa }}/pedir-lote" data-url-pagina="{{ base_mesa }}">
@@ -130,7 +130,7 @@
 
     <section class="cl-painel" id="cl-sec-carrinho" aria-label="Carrinho" hidden>
       <h2>Carrinho</h2>
-      <p class="o-muted" id="cl-carrinho-vazio">Nada no carrinho. Escolha pratos no cardápio.</p>
+      {{ vz.vazio('Nada no carrinho.', 'Escolha pratos no cardápio.', compacto=True, id='cl-carrinho-vazio') }}
       <div class="cl-lista" id="cl-carrinho-lista" role="list"></div>
       <p class="o-field-error" id="cl-carrinho-erro" role="alert" hidden></p>
       <div class="cl-resumo"><span>Total estimado</span><b id="cl-total">R$ 0,00</b></div>
@@ -146,11 +146,11 @@
         <section class="cl-coluna" aria-label="{{ titulo }}">
           <h3>{{ titulo }} <span class="o-badge">{{ itens|length }}</span></h3>
           {% for p in itens %}<div class="cl-cartao"><b>{{ p.quantidade }}× {{ p.descricao }}</b><small>{{ p.situacao }}</small></div>
-          {% else %}<p class="o-muted">Nada aqui.</p>{% endfor %}
+          {% else %}{{ vz.vazio('Nada aqui.', compacto=True) }}{% endfor %}
         </section>
         {% endfor %}
       </div>
-      {% else %}<p class="o-muted">Nenhum pedido ainda.</p>{% endif %}
+      {% else %}{{ vz.vazio('Nenhum pedido ainda.', compacto=True) }}{% endif %}
     </section>
   </div>
 </main>

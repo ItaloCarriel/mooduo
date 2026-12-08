@@ -11,8 +11,9 @@
   {% if sem_empresa %}
   <div class="o-alert o-alert-warning" role="status">{{ ui.icon('alert') }}<div>Escolha a loja no topo. Os computadores são cadastrados por loja.</div></div>
   {% else %}
-  <div class="o-alert o-alert-info" role="status">{{ ui.icon('info') }}<div>Cada computador que abre o PDV aparece aqui sozinho, aguardando vínculo. Vincule ao caixa que ele vai operar:
-    dali em diante o PDV daquele computador abre só aquele caixa, e o caixa não abre em outro computador.
+  <div class="o-alert o-alert-info" role="status">{{ ui.icon('info') }}<div>O computador é vinculado no cadastro do caixa: abra o caixa em <a href="/pdv/caixas">PDV › Caixas</a> no computador que vai operá-lo
+    e clique em <b>Vincular este computador</b>. Dali em diante o PDV daquele computador abre só aquele caixa, e o caixa não abre em outro computador.
+    Esta tela mostra os computadores já vinculados e cuida de caixa aberto em computador perdido.
     {% if not controle_ligado %}<b>O controle está desligado em Configurações › PDV.</b>
     {% elif not controle_ativo %}O controle liga quando o primeiro computador for vinculado.{% else %}O controle está ligado nesta loja.{% endif %}</div></div>
   {% if gerente and orfaos %}
@@ -33,9 +34,10 @@
                 data-confirm-title="Passar o caixa aberto para outro computador?" data-confirm-ok="Passar o caixa" data-justificativa="1">
             <input type="hidden" name="justificativa" value="">
             <select name="terminal_id" aria-label="Computador que recebe o {{ o.nome }}" required>
+              {% if not meu_id %}<option value="este" selected>Este computador (novo)</option>{% endif %}
               {% for d in o.destinos %}<option value="{{ 'este' if d.id == meu_id else d.id }}" {{ 'selected' if d.id == meu_id }}>{{ d.nome }}{% if d.id == meu_id %} (este computador){% endif %}{% if d.caixa %} · hoje no {{ d.caixa }}, fechado{% endif %}</option>{% endfor %}
             </select>
-            <button class="o-btn o-btn-secondary" type="submit" {% if not o.destinos %}disabled title="Nenhum computador livre: abra o PDV no novo computador para ele aparecer aqui."{% endif %}>Passar para este</button>
+            <button class="o-btn o-btn-secondary" type="submit" {% if not o.destinos and meu_id %}disabled title="Nenhum computador livre para receber o caixa."{% endif %}>Passar para este</button>
           </form>
           <a class="o-btn o-btn-link" href="/pdv/controle/sessao/{{ o.sessao_id }}/fechar?remoto=1">Fechar daqui</a>
         </td>
@@ -46,6 +48,19 @@
   <h3>Computadores</h3>
   {% endif %}
   {% if admin %}
+  {% if pendentes or arquivados %}
+  <div class="o-muted" style="display:flex;gap:12px;align-items:center;margin:0 0 8px">
+    {% if pendentes %}
+    <span>{{ pendentes }} computador(es) só visitaram o PDV e não têm caixa.</span>
+    <form method="post" action="/pdv/terminais/arquivar-pendentes" style="margin:0"
+          data-confirm="Os {{ pendentes }} computadores sem caixa saem desta lista. Nada é apagado: se um deles for vinculado a um caixa, volta sozinho."
+          data-confirm-title="Arquivar os computadores sem caixa?" data-confirm-ok="Arquivar">
+      <button class="o-btn o-btn-secondary" type="submit">Arquivar os que não têm caixa</button>
+    </form>
+    {% endif %}
+    {% if arquivados %}<span>{{ arquivados }} arquivado(s), fora da lista.</span>{% endif %}
+  </div>
+  {% endif %}
   <table class="o-list">
     <thead><tr><th>Computador</th><th>Situação</th><th>Caixa</th><th>Último acesso</th><th></th></tr></thead>
     <tbody>
@@ -71,14 +86,6 @@
         </td>
         <td>{{ t.acesso|dt if t.acesso else '—' }}</td>
         <td style="white-space:nowrap">
-          {% if t.estado != 'bloqueado' %}
-          <form method="post" action="/pdv/terminais/{{ t.id }}/vincular" style="display:inline-flex;gap:6px;margin:0">
-            <select name="caixa_id" aria-label="Caixa" required>
-              {% for c in caixas %}<option value="{{ c.id }}" {{ 'selected' if t.caixa and t.caixa.id == c.id }}>{{ c.nome }}{% if c.terminal_id and c.terminal_id != t.id %} (já tem computador){% endif %}</option>{% endfor %}
-            </select>
-            <button class="o-btn o-btn-secondary" type="submit" {% if not caixas %}disabled{% endif %}>Vincular</button>
-          </form>
-          {% endif %}
           {% if t.caixa %}
           <form method="post" action="/pdv/caixas/{{ t.caixa.id }}/desvincular" style="display:inline;margin:0">
             <button class="o-btn o-btn-link" type="submit">Desvincular</button>
@@ -96,12 +103,12 @@
         </td>
       </tr>
     {% else %}
-      {{ vz.linha(5, 'Nenhum computador ainda.', 'Abra o PDV no computador do caixa para ele aparecer aqui.') }}
+      {{ vz.linha(5, 'Nenhum computador vinculado.', 'Abra o caixa em PDV › Caixas, no computador que vai operá-lo, e clique em Vincular este computador.') }}
     {% endfor %}
     </tbody>
   </table>
   {% elif not orfaos %}
-  <p class="o-muted">Nenhum caixa aberto em outro computador agora. O vínculo dos computadores é com o administrador.</p>
+  {{ vz.vazio('Nenhum caixa aberto em outro computador agora.', 'O vínculo dos computadores é com o administrador.', compacto=True) }}
   {% endif %}
   {% endif %}
 </div>

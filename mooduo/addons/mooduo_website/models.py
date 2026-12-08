@@ -38,6 +38,8 @@ class Site(_Empresa):
     dominio_token = fields.Char("Código de verificação")
     no_ar = fields.Boolean("No ar", default=False)
     homepage_id = fields.Many2one("site.pagina", "Página inicial")
+    favicon_midia_id = fields.Many2one("site.midia", "Ícone da aba")
+    imagem_social_midia_id = fields.Many2one("site.midia", "Imagem ao compartilhar")
     origin_node_id = fields.UUID(readonly=True)
     version = fields.Integer(readonly=True)
     cloud_version = fields.Integer(readonly=True)
@@ -71,6 +73,13 @@ class Pagina(_Empresa):
     rascunho_em = fields.Datetime("Rascunho salvo em")
     publicado_versao_id = fields.Many2one("site.versao", "Versão no ar")
     ativo = fields.Boolean("Ativa", default=True)
+    # "Está no menu": desligado, o item de menu da página fica inativo (a página continua no ar pelo endereço)
+    no_menu = fields.Boolean("Está no menu", default=True)
+    # calculados só para a lista (os filtros usam os campos guardados)
+    otimizado = fields.Boolean("Otimizado", readonly=True, compute=lambda rec: _otimizado(rec),
+                               depends=("titulo_seo", "descricao_seo"))
+    publicado = fields.Boolean("Está publicado", readonly=True, compute=lambda rec: bool(rec.publicado_versao_id),
+                               depends=("publicado_versao_id",))
     origin_node_id = fields.UUID(readonly=True)
     version = fields.Integer(readonly=True)
     cloud_version = fields.Integer(readonly=True)
@@ -79,6 +88,11 @@ class Pagina(_Empresa):
     local_created_at = fields.Datetime(readonly=True)
     local_updated_at = fields.Datetime(readonly=True)
     cloud_synced_at = fields.Datetime(readonly=True)
+
+
+def _otimizado(rec) -> bool:
+    """Otimizada para a busca: título e descrição na busca preenchidos."""
+    return bool((rec.titulo_seo or "").strip() and (rec.descricao_seo or "").strip())
 
 
 class Menu(_Empresa):
@@ -94,6 +108,7 @@ class Menu(_Empresa):
     url = fields.Char("Endereço")
     ordem = fields.Integer("Ordem", default=10)
     ativo = fields.Boolean("Ativo", default=True)
+    personalizado = fields.Boolean("Mudado no editor de menu", default=False)
 
 
 class Versao(_Empresa):
@@ -118,6 +133,9 @@ class Versao(_Empresa):
     criado_por = fields.UUID("Publicada por")
 
 
+TIPOS_REDIRECIONAMENTO = [("301", "Permanente (301)"), ("302", "Temporário (302)")]
+
+
 class Redirecionamento(_Empresa):
     _name = "site.redirecionamento"
     _description = "Endereço antigo"
@@ -128,6 +146,9 @@ class Redirecionamento(_Empresa):
     pagina_id = fields.Many2one("site.pagina", "Página", check_company=True)
     caminho_antigo = fields.Char("Endereço antigo", required=True)
     caminho_novo = fields.Char("Endereço novo", required=True)
+    tipo = fields.Selection(TIPOS_REDIRECIONAMENTO, "Tipo", default="302")
+    manual = fields.Boolean("Criado à mão", default=False)
+    ativo = fields.Boolean("Ativo", default=True)
 
 
 class Midia(_Empresa):

@@ -11,6 +11,7 @@ from decimal import Decimal
 from mooduo.orm import Filter
 
 from . import agenda as AG
+from . import lembrete as LB
 from .servico import OsErro
 
 ZERO = Decimal("0.00")
@@ -51,7 +52,7 @@ def ficha_da_cliente(env, cliente_id, filtro_ordens=None) -> dict:
             gasto += total
             ultima = ultima or o.data_entrada
         historico.append({"id": o.id, "nome": o.nome or "", "data": o.data_entrada, "estado": o.estado,
-                          "servicos": _servicos_da_ordem(env, o), "profissional": pro.display_name if pro else "",
+                          "servicos": _servicos_da_ordem(env, o), "profissional": LB._nome_curto(pro),
                           "total": total})
     hoje = AG.hoje(env)
     proximos = []
@@ -62,7 +63,7 @@ def ficha_da_cliente(env, cliente_id, filtro_ordens=None) -> dict:
             tipo = env["svc.tipo"].browse([a.tipo_id]) if a.tipo_id else None
             pro = env["core.parceiro"].browse([a.tecnico_id]) if a.tecnico_id else None
             proximos.append({"id": a.id, "quando": ini, "servico": tipo.nome if tipo else (a.titulo or ""),
-                             "profissional": pro.display_name if pro else "", "confirmacao": a.confirmacao or ""})
+                             "profissional": LB._nome_curto(pro), "confirmacao": a.confirmacao or ""})
     fotos = []
     ids = [o.id for o in ordens]
     if ids:

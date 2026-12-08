@@ -99,6 +99,10 @@ def test_matriz_escolhe_pacote_pela_vigencia():
     assert matriz.pacote_vigente("nfe", dt.date(2026, 8, 2)).id == "PL_009g"
     assert matriz.pacote_vigente("nfe", dt.date(2026, 8, 3)).id == "PL_010h"
     assert "2025.002" in matriz.pacote_vigente("nfe", dt.date(2026, 8, 3)).nt
+    # virada do PL_010i (NT 2025.002 v1.60 etapa 1): por data, nos dois documentos
+    for doc in ("nfe", "nfce"):
+        assert matriz.pacote_vigente(doc, dt.date(2026, 12, 13)).id == "PL_010h"
+        assert matriz.pacote_vigente(doc, dt.date(2026, 12, 14)).id == "PL_010i"
     # homologar o leiaute novo antes da vigência
     assert matriz.pacote_vigente("nfe", dt.date(2026, 1, 1), forcar="PL_010h").id == "PL_010h"
     with pytest.raises(ErroConfiguracao):

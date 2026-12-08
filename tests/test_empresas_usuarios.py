@@ -225,7 +225,9 @@ def test_telas_de_empresas_e_usuarios(web, companies):
     # escolher empresa a empresa (caixinha), sem trocar a ativa
     web.post("/empresa", data={"company_id": str(companies["A"]), "modo": ""})
     page = web.post("/empresa", data={"alternar": str(companies["C"])}).text
-    assert "Vendo dados de 2 empresas" in page and "vendo dados de 2 empresas" in page
+    # aviso (toast) e o seletor com "+1"; a linha "Você está em ..." saiu da home a pedido do Italo (PR #151)
+    assert "Vendo dados de 2 empresas" in page and '<span class="o-company-more">+1</span>' in page
+    assert "Você está em" not in page
     web.post("/empresa", data={"company_id": str(companies["A"]), "modo": ""})
 
     # usuário: empresa padrão precisa estar entre as permitidas

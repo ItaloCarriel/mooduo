@@ -35,10 +35,34 @@ sections:
           - key: fiscal.nfce_csc
             label: CSC da NFC-e
             help: Código de Segurança do Contribuinte. Sem isto a SEFAZ recusa o cupom. Homologação usa o CSC de teste do credenciamento.
-            type: str
+            type: secret
             scope: company
             max_length: 36
             placeholder: informado no credenciamento NFC-e
+      - key: resp_tec
+        label: Responsável técnico (infRespTec)
+        settings:
+          - key: fiscal.resp_tec_cnpj
+            label: CNPJ do responsável técnico
+            help: "CNPJ da empresa que desenvolve o sistema (a Mooduo), não o da loja. Vai no grupo infRespTec da NF-e e da NFC-e. Sem CNPJ, contato, e-mail e telefone o grupo não é enviado. AM confere este CNPJ."
+            type: str
+            scope: company
+            max_length: 18
+          - key: fiscal.resp_tec_contato
+            label: Nome do contato técnico
+            type: str
+            scope: company
+            max_length: 60
+          - key: fiscal.resp_tec_email
+            label: E-mail do contato técnico
+            type: str
+            scope: company
+            max_length: 60
+          - key: fiscal.resp_tec_fone
+            label: Telefone do contato técnico (com DDD)
+            type: str
+            scope: company
+            max_length: 14
       - key: nfse
         label: NFS-e Nacional
         settings:
@@ -63,6 +87,16 @@ sections:
             type: str
             scope: company
             max_length: 8
+          - key: fiscal.nfse_reg_ap_trib_sn
+            label: Regime de apuração no Simples com excesso de sublimite (regApTribSN)
+            help: "Só para empresa no Simples Nacional com excesso de sublimite. O contador informa 2 ou 3. MEI, Simples dentro do sublimite e regime normal não usam este campo."
+            type: select
+            scope: company
+            default: ""
+            options:
+              - ["", "Não se aplica"]
+              - ["2", "2 – Tributos federais pelo Simples e ISSQN por fora do Simples"]
+              - ["3", "3 – Tributos federais e ISSQN por fora do Simples"]
       - key: justificativa
         label: Cancelamento e estorno
         settings:

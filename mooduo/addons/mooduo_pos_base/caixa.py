@@ -80,6 +80,11 @@ class CaixaErro(ValueError):
     """Operação de caixa recusada: a mensagem diz o que fazer."""
 
 
+def _reais(valor) -> str:
+    """R$ 1.234,50: valor em reais para as mensagens ao operador do caixa."""
+    return "R$ " + f"{Decimal(str(valor)):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
 def _registrar_campos() -> None:
     if "tipo" not in Caixa._fields:
         Caixa._add_field("tipo", fields.Selection(
@@ -384,7 +389,7 @@ def _encargo(informado, calculado: Decimal, rotulo: str) -> Decimal:
     if v < 0:
         raise CaixaErro(f"{rotulo} não pode ser negativo.")
     if v > calculado:
-        raise CaixaErro(f"{rotulo} passa do calculado (R$ {calculado}). O caixa só cobra o que o Financeiro calcula.")
+        raise CaixaErro(f"{rotulo} passa do calculado ({_reais(calculado)}). O caixa só cobra o que o Financeiro calcula.")
     return v
 
 
@@ -428,7 +433,7 @@ def receber_titulo(env, sessao_id, parcela_id, forma_id, valor=None, usuario_id=
     if valor <= 0:
         raise CaixaErro("Informe um valor maior que zero.")
     if valor > saldo:
-        raise CaixaErro(f"O valor passa do saldo da parcela (R$ {saldo}). Juros e multa entram nos campos próprios.")
+        raise CaixaErro(f"O valor passa do saldo da parcela ({_reais(saldo)}). Juros e multa entram nos campos próprios.")
     calc = F.encargos_de_atraso(env, parcela, saldo=valor)
     v_juros = _encargo(juros, calc["juros"], "Juros")
     v_multa = _encargo(multa, calc["multa"], "Multa")
@@ -444,9 +449,9 @@ def receber_titulo(env, sessao_id, parcela_id, forma_id, valor=None, usuario_id=
     texto = f"Recebimento {mov.nome or ''} parcela {parcela.numero or 1}" + (
         f" — {parceiro.display_name}" if parceiro else "")
     if v_juros or v_multa:
-        texto += f" (juros R$ {v_juros}, multa R$ {v_multa})"
+        texto += f" (juros {_reais(v_juros)}, multa {_reais(v_multa)})"
     if dispensado > 0:
-        texto += f" — dispensado R$ {dispensado}"
+        texto += f" — dispensado {_reais(dispensado)}"
     total = valor + v_juros + v_multa
     rec = env["fin.movimento_caixa"].create({
         "sessao_id": sessao.id, "tipo": "recebimento", "valor": total, "forma_id": forma.id, "usuario_id": usuario_id,

@@ -28,6 +28,10 @@ from .registry import post_write_hooks, pre_write_hooks, registry
 
 # Tipos em que '' (campo vazio da tela) não é valor válido no banco: grava NULL em vez de estourar
 # "invalid input syntax for type numeric/integer/uuid/date".
+# Precisão real das colunas numéricas/inteiras, por tabela (lida do banco uma vez por processo).
+_COLUNAS_NUMERICAS: dict[str, dict[str, tuple[int, int] | int]] = {}
+_BITS_INTEIRO = {"smallint": 16, "integer": 32, "bigint": 64}
+
 _VAZIO_E_NULO = frozenset({"integer", "float", "numeric", "monetary", "date", "datetime", "many2one", "uuid"})
 _SYNC_COLUMNS = ("origin_node_id", "version", "hlc", "sync_status", "local_created_at", "local_updated_at")
 
@@ -56,6 +60,8 @@ class Model:
     _sync_columns: bool = False
     # Escritas geram eventos na outbox (se mooduo_sync estiver instalado).
     _sync_publish: bool = False
+    # Campos que são segredo (senha, token): nunca entram no payload do evento de sync (ver mooduo/segredos.py).
+    _sync_segredos: tuple = ()
     # Linhas de grade (one2many editável): apagadas de verdade e enviadas dentro do
     # evento do registro pai (não têm evento próprio).
     _embedded: bool = False
@@ -466,6 +472,7 @@ class Model:
                 raise ValueError(f"{self._name}: campo obrigatório {fname!r}" if not fld.custom
                                  else f"Preencha o campo {fld.string}.")
         row.pop("__computing__", None)
+        self._check_ranges(row)
         for fld in self._f_company_dep:
             if fld.name in row:
                 if env.company_id is None:
@@ -631,6 +638,32 @@ class Model:
             raise ValueError(f"{self._name} não suporta arquivamento")
         return self._do_write({"deleted_at": clock.now()}, "arquivado")
 
+    def _check_ranges(self, vals: dict) -> None:
+        """Número que não cabe na coluna (ex.: margem 99999999 num numeric(9,4)) vira ValueError com o nome do
+        campo, em vez de NumericValueOutOfRange do banco ("erro inesperado ao salvar")."""
+        cols = None
+        for k, v in vals.items():
+            fld = self._fields.get(k)
+            if fld is not None and v is not None and fld.column and not fld.company_dependent:
+                if cols is None and isinstance(fld, (F.Numeric, F.Integer)):
+                    cols = self._colunas_numericas()
+                fld.check_range(v, (cols or {}).get(k))
+
+    def _colunas_numericas(self) -> dict:
+        """{coluna: (dígitos, casas) | bits} como o banco declara (a migração manda; o campo Python pode divergir,
+        ex.: core.produto.preco_base é Numeric sem precisão no modelo e numeric(14,2) no banco)."""
+        t = self._table
+        if t not in _COLUNAS_NUMERICAS:
+            with self.env.conn.cursor() as cur:
+                cur.execute("SELECT column_name, data_type, numeric_precision, numeric_scale "
+                            "FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = %s "
+                            "AND data_type IN ('numeric', 'smallint', 'integer', 'bigint')", (t,))
+                linhas = cur.fetchall()
+            _COLUNAS_NUMERICAS[t] = {
+                c: (_BITS_INTEIRO[tipo] if tipo in _BITS_INTEIRO else (int(p), int(s)))
+                for c, tipo, p, s in linhas if tipo in _BITS_INTEIRO or p is not None}
+        return _COLUNAS_NUMERICAS[t]
+
     def _do_write(self, vals: dict, action: str) -> "Model":
         if not self._records:
             return self
@@ -646,6 +679,7 @@ class Model:
         for k, cmds in o2m.items():
             for rec in self:
                 self._apply_o2m(self._fields[k], rec.id, cmds)
+        self._check_ranges(vals)
         sets, params = [], []
         for k, v in vals.items():
             fld = self._fields.get(k)
@@ -717,6 +751,8 @@ class Model:
                     lines = self.env[f.comodel].search(Filter.eq(f.inverse, r["id"]), order="id")
                     out[k] = [{kk: vv for kk, vv in ln._sync_payload().items() if kk != f.inverse} for ln in lines]
                 continue
+            if k in self._sync_segredos:
+                continue  # segredo não viaja no evento
             if k not in r or (f.compute is not None and not f.store) or isinstance(f, F.Binary):
                 continue  # arquivo/foto não viaja no evento: sem chave, o outro lado não apaga o que tem
             v = raw.get(k, r.get(k))

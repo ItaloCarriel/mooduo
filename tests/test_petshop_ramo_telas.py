@@ -94,7 +94,11 @@ def test_extensao_do_ramo_nao_se_aplica_sem_o_ramo(conn):
     pet = _resolve(conn, "svc.ordem", "form", "mooduo_service.ordem_form", "petshop")
     ofi = _resolve(conn, "svc.ordem", "form", "mooduo_service.ordem_form", "oficina")
     sem = _resolve(conn, "svc.ordem", "form", "mooduo_service.ordem_form", "")
-    assert ET.tostring(ofi) == ET.tostring(sem)          # oficina e "sem ramo" ficam idênticas: a tela de antes
+    for f in ofi.iter("field"):                          # a oficina só troca o rótulo do funcionário por "Mecânico"
+        if f.get("name") == "funcionario_id":
+            assert f.get("string") == "Mecânico"
+            f.attrib.pop("string"), f.attrib.pop("dica", None)
+    assert ET.tostring(ofi) == ET.tostring(sem)          # fora isso, oficina e "sem ramo" ficam idênticas: a tela de antes
     assert ET.tostring(pet) != ET.tostring(ofi)
 
 
@@ -224,6 +228,9 @@ def test_telas_do_pet_shop_sem_termo_de_oficina(make_env, monkeypatch):
 
     problemas = []
     with make_env("A") as env:
+        # OS que outros testes confirmaram na empresa A (oficina, assistência) não são do pet shop: saem do período
+        # dos relatórios só dentro desta transação, que é desfeita no fim
+        env.conn.execute("UPDATE svc_ordem SET data_entrada = data_entrada - interval '20 years'")
         W = _com_ramo(monkeypatch, env, "petshop")
         with TestClient(W.app) as c:
             c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
@@ -310,7 +317,6 @@ def test_help_do_tipo_de_pet_e_textos_de_configuracao(conn):
     campos = {e.get("name"): e for e in pet.iter("field")}
     assert campos["identificador_rotulo"].get("dica") == "Ex.: Microchip."
     ofi = _resolve(conn, "svc.ativo_tipo", "form", None, "oficina")
-    dicas = " ".join(e.get("dica") or e.get("help") or "" for e in ofi.iter("field"))
     # a ajuda do modelo (Placa, IMEI) continua na oficina: a extensão pet não se aplica
     assert ET.tostring(pet) != ET.tostring(ofi)
 

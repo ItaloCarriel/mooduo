@@ -26,6 +26,8 @@ from typing import NamedTuple
 
 from mooduo.orm import Filter
 
+from . import aliquotas_pis_cofins as _aliq
+
 log = logging.getLogger("mooduo.financeiro.regras")
 
 SIMPLES = ("simples", "simples_excesso", "mei")
@@ -36,8 +38,9 @@ REGIMES = [("todos", "Todos os regimes"), ("simples", "Simples Nacional / MEI"),
            ("normal", "Lucro Presumido / Real"), (PRESUMIDO, "Lucro Presumido (cumulativo)"),
            (REAL, "Lucro Real (não cumulativo)")]
 
-# PIS e COFINS sobre a receita (Leis 9.718/98 e 10.637/02, 10.833/03): (PIS %, COFINS %)
-ALIQUOTAS_PIS_COFINS = {PRESUMIDO: (Decimal("0.65"), Decimal("3.00")), REAL: (Decimal("1.65"), Decimal("7.60"))}
+# PIS e COFINS sobre a receita (Leis 9.718/98 e 10.637/02, 10.833/03): (PIS %, COFINS %), da tabela com vigência
+# (data/aliquotas_pis_cofins.csv). O dicionário fica para quem já o importava; a conta usa ``aliquotas_pis_cofins``.
+ALIQUOTAS_PIS_COFINS = {PRESUMIDO: _aliq.par(PRESUMIDO), REAL: _aliq.par(REAL)}
 LANCAMENTOS = [("automatico", "Já lança"), ("configurada", "Só configurada")]
 
 
@@ -459,7 +462,7 @@ def aliquotas_pis_cofins(env) -> tuple[Decimal, Decimal]:
     reg = regime_detalhado(env)
     if reg == "simples":
         return Decimal("0"), Decimal("0")
-    return ALIQUOTAS_PIS_COFINS[PRESUMIDO if reg == PRESUMIDO else REAL]
+    return _aliq.par(PRESUMIDO if reg == PRESUMIDO else REAL)
 
 
 def _cache(env) -> dict:

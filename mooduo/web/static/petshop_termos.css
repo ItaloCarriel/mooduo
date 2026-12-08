@@ -4,7 +4,7 @@
 .pt-resumo dd { margin: 0; }
 .pt-acoes { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0 12px; }
 .pt-acoes form { margin: 0; }
-.pt-link code { word-break: break-all; }
+.pt-link code, .pt-prova code { word-break: break-all; }
 .pt-texto { margin-top: 18px; }
 .pt-texto .corpo { white-space: pre-wrap; margin-top: 8px; padding: 12px; border: 1px solid var(--linha, #d9dee5); border-radius: 6px; max-height: 50vh; overflow: auto; }
 .pt-termos { border: 0; padding: 0; margin: 12px 0 18px; }

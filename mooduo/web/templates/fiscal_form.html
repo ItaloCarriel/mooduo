@@ -22,6 +22,7 @@
         <a class="o-btn o-btn-primary" href="/fiscal/{{ d.id }}/danfe" target="_blank" rel="noopener" data-spa="off">Imprimir {{ rotulo_pdf }}</a>
         <a class="o-btn o-btn-secondary" href="/fiscal/{{ d.id }}/danfe?baixar=1" data-spa="off">Baixar {{ rotulo_pdf }} (PDF)</a>{% endif %}
         {% if xml %}<a class="o-btn o-btn-secondary" href="/fiscal/{{ d.id }}/xml" data-spa="off">Baixar XML</a>{% endif %}
+        {% if pode_cancelar_nfse %}<a class="o-btn o-btn-secondary" href="/fiscal/nfse/{{ d.id }}/cancelar">Cancelar NFS-e</a>{% endif %}
         {% if d.origem_modelo == 'fin.movimento' and d.origem_id %}<a class="o-btn o-btn-secondary" href="/financeiro/movimentos/{{ d.origem_id }}">Abrir fatura</a>{% endif %}
       </div>
       {{ ui.statusbar(etapas, etapa) }}

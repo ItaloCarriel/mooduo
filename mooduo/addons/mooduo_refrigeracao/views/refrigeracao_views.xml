@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Refrigeração: rótulos, ordem dos campos e o que sai das telas do Serviços, no ramo "refrigeracao". Nenhum campo novo
+     e nenhum dado apagado: o que é do pet shop ou da oficina só deixa de aparecer nesta empresa.
+     Regra: uma extensão cujo xpath não acha o alvo cai inteira, em silêncio (views.resolve). Por isso o que depende de
+     elemento do pet shop fica numa <view> separada, e as visões abaixo só miram elementos do Serviços. -->
+<mooduo>
+  <!-- OS da refrigeração: quem faz é o técnico; o ativo do cliente é o equipamento (geladeira, freezer, ar-condicionado).
+       "OS de" (atende) some: a OS da refrigeração sempre atende o equipamento do cliente. A aba Equipamento deixa de
+       depender dele (sem showif) e o preparador da refrigeração (models.py) grava atende = "ativo" na criação, para a
+       conferência "informe o equipamento" continuar valendo. A aba do equipamento avulso (svc.equipamento) não vale aqui. -->
+  <view id="mooduo_refrigeracao.ordem_form_ramo" model="svc.ordem" type="form" priority="56" inherit="mooduo_service.ordem_form"
+        name="Refrigeração: rótulos da OS">
+    <data ramo="refrigeracao">
+      <xpath expr="//field[@name='funcionario_id']" position="attributes">
+        <attribute name="string">Técnico</attribute>
+        <attribute name="dica">Quem faz o serviço no equipamento; a comissão e o painel contam por ele.</attribute>
+      </xpath>
+      <xpath expr="//field[@name='atende']" position="attributes">
+        <attribute name="invisible">1</attribute>
+      </xpath>
+      <xpath expr="//page[@name='equipamento']" position="replace"/>
+      <xpath expr="//page[@name='ativo']" position="attributes">
+        <attribute name="string">Equipamento</attribute>
+        <attribute name="showif"></attribute>
+      </xpath>
+      <xpath expr="//group[@name='at_a']" position="attributes">
+        <attribute name="string">Equipamento do cliente</attribute>
+      </xpath>
+      <xpath expr="//field[@name='ativo_id']" position="attributes">
+        <attribute name="string">Equipamento</attribute>
+      </xpath>
+      <xpath expr="//field[@name='numero_serie'][@string='Identificador']" position="attributes">
+        <attribute name="string">Número de série</attribute>
+      </xpath>
+      <xpath expr="//group[@name='at_attr']" position="attributes">
+        <attribute name="string">Dados do equipamento (tipo, capacidade, gás, tensão)</attribute>
+      </xpath>
+      <xpath expr="//field[@name='defeito']" position="attributes">
+        <attribute name="string">Defeito relatado</attribute>
+      </xpath>
+    </data>
+  </view>
+
+  <!-- O pet shop põe a seção "Pet" (observações do pet) logo abaixo do cliente em toda OS, e o prontuário "Consulta"
+       (aparece na OS nova, antes de escolher o tipo). Na refrigeração os dois saem e a coluna da direita volta a ser
+       Entrada. Visão separada: sem o pet shop os alvos não existem e só esta cai. O dado continua gravado. -->
+  <view id="mooduo_refrigeracao.ordem_form_sem_pet" model="svc.ordem" type="form" priority="57" inherit="mooduo_service.ordem_form"
+        name="Refrigeração: OS sem as observações do pet e sem a consulta">
+    <data ramo="refrigeracao">
+      <xpath expr="//group[@name='pet_obs']" position="replace"/>
+      <xpath expr="//group[@name='pet_consulta']" position="replace"/>
+    </data>
+  </view>
+
+  <!-- Lista de OS da refrigeração: sem placa (é de veículo) e com o técnico. -->
+  <view id="mooduo_refrigeracao.ordem_list_ramo" model="svc.ordem" type="list" priority="56" inherit="mooduo_service.ordem_list"
+        name="Refrigeração: colunas da lista de OS">
+    <data ramo="refrigeracao">
+      <field name="placa" position="replace"/>
+      <field name="funcionario_id" position="attributes"><attribute name="string">Técnico</attribute></field>
+    </data>
+  </view>
+
+  <view id="mooduo_refrigeracao.ordem_search_ramo" model="svc.ordem" type="search" priority="56" inherit="mooduo_service.ordem_search"
+        name="Refrigeração: busca da lista de OS">
+    <data ramo="refrigeracao">
+      <xpath expr="/search" position="attributes"><attribute name="string">Cliente, equipamento, série ou número da OS</attribute></xpath>
+      <field name="placa" position="replace"/>
+      <filter name="group_funcionario" position="attributes"><attribute name="string">Técnico</attribute></filter>
+    </data>
+  </view>
+
+  <!-- Cartão do celular. Só a visão primária recebe extensões e ela muda com o pet shop instalado (o cartão dele tem
+       prioridade 10): uma visão para cada caso, as duas só na refrigeração. -->
+  <view id="mooduo_refrigeracao.ordem_kanban_ramo" model="svc.ordem" type="kanban" priority="56" inherit="mooduo_service.ordem_kanban"
+        name="Refrigeração: cartão da OS sem placa">
+    <data ramo="refrigeracao">
+      <field name="placa" position="replace"/>
+    </data>
+  </view>
+  <view id="mooduo_refrigeracao.ordem_kanban_ramo_pet" model="svc.ordem" type="kanban" priority="56" inherit="mooduo_petshop.ordem_kanban"
+        name="Refrigeração: cartão da OS sem as observações do pet">
+    <data ramo="refrigeracao">
+      <field name="observacoes_pet" position="replace">
+        <field name="equipamento" class="o-k-line"/>
+        <field name="previsao_entrega" class="o-k-line"/>
+      </field>
+      <field name="company_id" position="before">
+        <field name="situacao_id" widget="badge"/>
+        <field name="total"/>
+      </field>
+    </data>
+  </view>
+
+  <!-- Impressão da OS: o equipamento e a série, sem placa e sem os traços de marca, modelo e ano vazios. -->
+  <view id="mooduo_refrigeracao.ordem_report_ramo" model="svc.ordem" type="report" priority="56" inherit="mooduo_service.ordem_report"
+        name="Refrigeração: equipamento na impressão da OS">
+    <data ramo="refrigeracao">
+      <xpath expr="//p[strong='Equipamento']" position="replace">
+        <p><strong>Equipamento</strong> <field name="equipamento"/>
+          <span class="r-muted"> · Série </span><field name="numero_serie"/></p>
+      </xpath>
+    </data>
+  </view>
+
+  <!-- Equipamento do cliente: a folha do ativo do Serviços (a de 03/12), com os nomes da refrigeração. Troca a folha
+       inteira, com ou sem o pet shop (ele também troca a folha, para a ficha do pet): a ficha da refrigeração não leva
+       foto, abas, linha do tempo nem tutor do pet. O dado do pet continua gravado. -->
+  <view id="mooduo_refrigeracao.ativo_form_ramo" model="svc.ativo" type="form" priority="56" inherit="mooduo_service.ativo_form"
+        name="Refrigeração: equipamento do cliente">
+    <data ramo="refrigeracao">
+      <xpath expr="/form" position="attributes">
+        <attribute name="string">Equipamento do cliente</attribute>
+      </xpath>
+      <xpath expr="//sheet" position="replace">
+        <sheet>
+          <group name="av">
+            <group name="av_a" string="Identificação">
+              <field name="nome" placeholder="ex.: Geladeira Brastemp da cozinha"/>
+              <field name="cliente_id" string="Cliente"/>
+              <field name="tipo_id" string="Tipo de cadastro"/>
+              <field name="identificador" string="Número de série" class="mono"/>
+              <field name="ativo"/>
+            </group>
+            <group name="av_b" string="Dados">
+              <field name="marca"/>
+              <field name="modelo"/>
+              <field name="ano"/>
+            </group>
+          </group>
+          <group name="av_attr" string="Dados do equipamento (tipo, capacidade, gás, tensão)" class="o-span">
+            <field name="atributos" widget="svc_atributos" nolabel="1"/>
+          </group>
+          <group name="av_obs" class="o-span">
+            <field name="observacao"/>
+          </group>
+        </sheet>
+      </xpath>
+    </data>
+  </view>
+  <view id="mooduo_refrigeracao.ativo_list_ramo" model="svc.ativo" type="list" priority="56" inherit="mooduo_service.ativo_list"
+        name="Refrigeração: lista de equipamentos">
+    <data ramo="refrigeracao">
+      <xpath expr="/list" position="attributes">
+        <attribute name="string">Equipamentos dos clientes</attribute>
+      </xpath>
+      <xpath expr="//field[@name='tipo_id']" position="attributes">
+        <attribute name="string">Tipo de equipamento</attribute>
+      </xpath>
+      <xpath expr="//field[@name='identificador']" position="attributes">
+        <attribute name="string">Número de série</attribute>
+      </xpath>
+    </data>
+  </view>
+  <view id="mooduo_refrigeracao.ativo_search_ramo" model="svc.ativo" type="search" priority="56" inherit="mooduo_service.ativo_search"
+        name="Refrigeração: busca de equipamentos">
+    <data ramo="refrigeracao">
+      <xpath expr="/search" position="attributes"><attribute name="string">Buscar equipamento…</attribute></xpath>
+      <field name="identificador" position="attributes"><attribute name="string">Número de série</attribute></field>
+      <filter name="por_tipo" position="attributes"><attribute name="string">Tipo de equipamento</attribute></filter>
+    </data>
+  </view>
+</mooduo>

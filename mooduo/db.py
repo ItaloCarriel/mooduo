@@ -133,6 +133,35 @@ def close_pool() -> None:
         _pool.close()
         _pool = None
     _node = None
+    _codigo.clear()
+
+
+BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+_codigo: list = []          # cache do código de numeração do nó ([] = não lido)
+
+
+def codigo_do_id(node_id: uuid.UUID) -> str:
+    """Código de numeração padrão do nó: os últimos 20 bits do id (uuid7, parte aleatória) em base32.
+
+    É o mesmo cálculo da migração mooduo_core/0017_no_codigo_numeracao.sql."""
+    v = int(uuid.UUID(str(node_id)).hex[-5:], 16)
+    return "".join(BASE32[(v >> s) & 31] for s in (15, 10, 5, 0))
+
+
+def codigo_numeracao(conn: psycopg.Connection) -> str | None:
+    """Código de 4 letras deste nó no número dos lançamentos (LCT/{no}/{ano}/…). ``None`` se o nó não tem."""
+    if not _codigo:
+        try:
+            with conn.transaction():
+                row = conn.execute("SELECT codigo_numeracao FROM core_node ORDER BY criado_em LIMIT 1").fetchone()
+        except psycopg.errors.UndefinedColumn:
+            row = None                                      # banco antes da migração 0017
+        _codigo.append(row[0] if row else None)
+    return _codigo[0]
+
+
+def esquecer_codigo_numeracao() -> None:
+    _codigo.clear()
 
 
 def node_identity(conn: psycopg.Connection) -> tuple[uuid.UUID, str]:

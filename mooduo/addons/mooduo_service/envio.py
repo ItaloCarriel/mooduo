@@ -1,14 +1,13 @@
-"""Envio automático das mensagens ao cliente: WhatsApp (Evolution API) e e-mail (SMTP).
+"""Envio automático das mensagens ao cliente: WhatsApp (Cloud API oficial da Meta, módulo opcional ``mooduo_whatsapp``)
+e e-mail (SMTP).
 
-Nada sai sem a empresa ligar o canal em Configurações › Serviços e preencher o acesso. O agendador do servidor chama
+Nada sai sem a empresa ligar o canal nas Configurações e preencher o acesso. O agendador do servidor chama
 ``tick_envio`` a cada volta; cada mensagem tem até ``MAX_TENTATIVAS`` tentativas e o último erro fica gravado nela.
 """
 
 from __future__ import annotations
 
-import json
 import logging
-import re
 import urllib.error
 import urllib.request
 
@@ -35,9 +34,28 @@ def _cfg(env, chave: str, padrao=None):
     return padrao if v in (None, "") else v
 
 
+def base_publica(env, base: str = "") -> str:
+    """Endereço dos links para a cliente: o do serviço (Configurações › Serviços), o geral (Configurações › Geral), o de
+    ``MOODUO_URL_PUBLICA`` ou, sem nenhum, ``base`` (o endereço em que a tela foi aberta)."""
+    from ..mooduo_settings.models import endereco_publico
+
+    return endereco_publico(env, "servicos.url_publica", base=base)[0]
+
+
+def whatsapp_automatico_disponivel(env) -> bool:
+    """O WhatsApp automático pode sair desta instalação? Precisa do módulo ``mooduo_whatsapp`` instalado, de esta
+    instalação ser a central (``MOODUO_WA_CENTRAL=1``) e da empresa ter ligado e preenchido ID do número e token."""
+    from ..mooduo_whatsapp import envio_wa as WA
+    from ..mooduo_whatsapp.cloud_api import eh_central
+
+    if not eh_central() or not WA.modulo_instalado(env.conn):
+        return False
+    return WA.configurado(env)
+
+
 def canais_ligados(env) -> set[str]:
     out = set()
-    if _cfg(env, "envio_whatsapp", False) and _cfg(env, "wa_url") and _cfg(env, "wa_instancia") and _cfg(env, "wa_chave"):
+    if whatsapp_automatico_disponivel(env):
         out.add("whatsapp")
     if _cfg(env, "envio_email", False):
         c = _config_email(env)
@@ -47,25 +65,18 @@ def canais_ligados(env) -> set[str]:
 
 
 # ------------------------------------------------------------------ transporte
-def enviar_whatsapp(url: str, instancia: str, chave: str, numero: str, texto: str, *, abrir=urllib.request.urlopen) -> None:
-    """Evolution API: POST {url}/message/sendText/{instancia} com a chave no cabeçalho ``apikey``."""
-    digitos = re.sub(r"\D", "", numero or "")
-    if not digitos:
-        raise EnvioErro("O cliente não tem telefone.")
-    if len(digitos) in (10, 11):
-        digitos = "55" + digitos
-    req = urllib.request.Request(
-        f"{url.rstrip('/')}/message/sendText/{instancia}", method="POST",
-        data=json.dumps({"number": digitos, "text": texto}).encode(),
-        headers={"Content-Type": "application/json", "apikey": chave})
+def enviar_whatsapp(env, n, texto: str, *, abrir=None) -> dict:
+    """WhatsApp pela Cloud API oficial da Meta (módulo ``mooduo_whatsapp``). A Evolution API saiu (decisão de 07/12/2026)."""
+    from ..mooduo_whatsapp import envio_wa as WA
+    from ..mooduo_whatsapp.cloud_api import WhatsAppErro
+
     try:
-        with abrir(req, timeout=15) as resp:
-            if resp.status >= 300:
-                raise EnvioErro(f"WhatsApp respondeu {resp.status}.")
-    except urllib.error.HTTPError as exc:
-        raise EnvioErro(f"WhatsApp recusou o envio ({exc.code}).") from None
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        raise EnvioErro(f"Sem conexão com o WhatsApp: {getattr(exc, 'reason', exc)}") from None
+        return WA.enviar_notificacao(env, n, texto, abrir=abrir)
+    except WhatsAppErro as exc:
+        erro = EnvioErro(str(exc))
+        erro.permanente = exc.permanente
+        erro.conta_tentativa = exc.conta_tentativa
+        raise erro from None
 
 
 def enviar_email(cfg: dict, destino: str, assunto: str, texto: str, *, smtp_cls=None) -> None:
@@ -125,15 +136,18 @@ def _config_do_modulo_email(env) -> dict:
 def enviar_uma(env, n, base: str, *, abrir=urllib.request.urlopen, smtp_cls=None) -> bool:
     """Tenta enviar a mensagem pelo canal dela. Devolve True se saiu; grava a tentativa e o erro."""
     ligados = canais_ligados(env)
+    if n.canal == "whatsapp" and n.canal not in ligados:
+        # Sem módulo, fora da central ou sem configuração: fica pendente para o envio manual pelo link wa.me,
+        # sem gastar tentativas (a central pode enviar depois, quando a mensagem subir pela sincronização).
+        return False
     try:
         if n.canal not in ligados:
             raise EnvioErro("O envio automático deste canal está desligado ou incompleto em Configurações › Serviços.")
-        if n.link and not base:
+        if n.link and not base and n.canal != "whatsapp":
             raise EnvioErro("Informe o endereço público do sistema em Configurações › Serviços para enviar o link.")
         texto = MS.texto_final(n, base)
         if n.canal == "whatsapp":
-            enviar_whatsapp(_cfg(env, "wa_url"), _cfg(env, "wa_instancia"), _cfg(env, "wa_chave"), n.destino or "", texto,
-                            abrir=abrir)
+            enviar_whatsapp(env, n, texto, abrir=abrir)
         elif not _cfg(env, "smtp_host") and smtp_cls is None and "email.mensagem" in env:
             # sem SMTP próprio aqui: entra na fila única de e-mail (novas tentativas e log em Configurações › E-mail)
             from ..mooduo_email import servico as EM
@@ -146,7 +160,12 @@ def enviar_uma(env, n, base: str, *, abrir=urllib.request.urlopen, smtp_cls=None
         else:
             enviar_email(_config_email(env), n.destino or "", n.assunto or "", texto, smtp_cls=smtp_cls)
     except EnvioErro as exc:
-        n.write({"tentativas": (n.tentativas or 0) + 1, "erro": str(exc)[:300]})
+        tentativas = n.tentativas or 0
+        if getattr(exc, "conta_tentativa", True):
+            tentativas += 1
+        if getattr(exc, "permanente", False):
+            tentativas = MAX_TENTATIVAS          # erro definitivo da Meta: não adianta tentar de novo
+        n.write({"tentativas": tentativas, "erro": str(exc)[:300]})
         return False
     n.write({"estado": "enviada", "enviada_em": clock.now(), "erro": None, "tentativas": (n.tentativas or 0) + 1})
     return True
@@ -158,7 +177,7 @@ def enviar_pendentes(env, *, limite: int = LOTE, abrir=urllib.request.urlopen, s
     res = {"enviadas": 0, "falhas": 0}
     if not ligados:
         return res
-    base = (_cfg(env, "url_publica") or "").strip()
+    base = base_publica(env)
     dom = Filter.and_(Filter.eq("estado", "pendente"), Filter.lt("tentativas", MAX_TENTATIVAS),
                       Filter.in_("canal", sorted(ligados)))
     for n in env["svc.notificacao"].search(dom, order="criada_em, id", limit=limite):
@@ -166,11 +185,41 @@ def enviar_pendentes(env, *, limite: int = LOTE, abrir=urllib.request.urlopen, s
     return res
 
 
+_wa_segredos_migrados = False
+
+
+def migrar_segredos_whatsapp(conn) -> dict | None:
+    """Tira os tokens antigos do WhatsApp de settings_value na primeira volta do agendador (revisão do #222, R-b).
+
+    O instalador só roda migrações .sql, e a migração Python (``credenciais.migrar_segredos_antigos``) antes só rodava
+    quando alguém abria Configurações. Aqui ela roda uma vez por processo, logo na primeira volta; é idempotente, então
+    vários processos ao mesmo tempo não atrapalham. Sem o módulo ``mooduo_whatsapp`` instalado, não faz nada. Se falhar,
+    tenta de novo na volta seguinte. Devolve o resumo (só contagens) ou None quando não rodou.
+    """
+    global _wa_segredos_migrados
+    if _wa_segredos_migrados:
+        return None
+    from ..mooduo_whatsapp import credenciais as CR
+    from ..mooduo_whatsapp import envio_wa as WA
+
+    if not WA.modulo_instalado(conn) or not CR.disponivel(conn):
+        _wa_segredos_migrados = True
+        return None
+    with conn.transaction():
+        resumo = CR.migrar_segredos_antigos(conn)
+    _wa_segredos_migrados = True
+    return resumo
+
+
 def tick_envio() -> None:
     """Chamado pelo agendador do servidor: percorre as empresas e envia as mensagens pendentes."""
     from mooduo import db
 
     with db.init_pool().connection() as conn:
+        try:
+            migrar_segredos_whatsapp(conn)
+        except Exception:  # noqa: BLE001 — a migração nunca derruba o envio; tenta de novo na próxima volta
+            log.exception("migração dos tokens antigos do WhatsApp falhou")
         empresas = [r[0] for r in conn.execute("SELECT id FROM core_company").fetchall()]
     for cid in empresas:
         try:

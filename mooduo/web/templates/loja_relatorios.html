@@ -44,7 +44,7 @@
 
   <h2>Curva ABC por variação</h2>
   <p class="o-intro">Variações do maior valor vendido para o menor, com o percentual acumulado. A: até 80% do valor; B: até 95%; C: o resto. Calculada para o período; o "ABC do cadastro" é a classificação manual do produto e não muda aqui.</p>
-  <p>{% for c in 'ABC' %}<span class="o-badge {{ 'o-badge-ok' if c == 'A' else ('o-badge-wait' if c == 'B' else '') }}">{{ c }}</span> {{ doc.por_classe[c].variacoes }} variação(ões), {{ doc.por_classe[c].valor|brl }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+  <p>{% for c in 'ABC' %}<span class="o-badge {{ 'o-badge-ok' if c == 'A' else ('o-badge-wait' if c == 'B' else '') }}">{{ c }}</span> {{ plural(doc.por_classe[c].variacoes, 'variação', 'variações') }}, {{ doc.por_classe[c].valor|brl }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
 {% if doc.linhas %}
   <table class="o-list" data-curva-abc>
     <thead><tr>
@@ -79,6 +79,6 @@
 {% endif %}
 
   <h2>Estoque</h2>
-  <p>Saldo e estoque mínimo por variação ficam no painel de estoque{% if alertas %}: <b>{{ alertas }} variação(ões)</b> no mínimo ou abaixo{% endif %}. <a href="{{ estoque_url }}" data-link-estoque>Abrir o painel de estoque</a>.</p>
+  <p>Saldo e estoque mínimo por variação ficam no painel de estoque{% if alertas %}: <b>{{ plural(alertas, 'variação está', 'variações estão') }}</b> no mínimo ou abaixo{% endif %}. <a href="{{ estoque_url }}" data-link-estoque>Abrir o painel de estoque</a>.</p>
 </div>
 {% endblock %}

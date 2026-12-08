@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+import re
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
@@ -28,8 +29,26 @@ from . import pagamento as _pg
 from . import sequencia as _seq
 
 SETTINGS_FILE = "settings.yaml"
-TYPES = {"bool", "int", "str", "select", "money", "conta"}
+TYPES = {"bool", "int", "str", "select", "money", "conta", "secret"}
+# Campo "secret" (token, senha, chave de API): a tela nunca recebe o valor de volta. Vazio ao salvar mantém o que está
+# gravado (``MANTER``); a opção "limpar" manda ``LIMPAR`` e apaga.
+LIMPAR = "__limpar__"
+
+
+class _Manter:
+    """Marca de "não mexer no valor gravado" (campo secreto deixado em branco)."""
+
+    def __repr__(self) -> str:
+        return "MANTER"
+
+    def __bool__(self) -> bool:
+        return False
+
+
+MANTER = _Manter()
 SCOPES = {"global", "company"}
+_CHAVES_URL = {"geral.url_publica", "email.url_publica", "restaurante.url_publica", "servicos.url_publica", "sync.cloud_url", "servicos.wa_url"}
+_CHAVES_EMAIL = {"restaurante.pix_email", "restaurante.dmuch_usuario"}
 MAX_PER_GROUP = 5  # regra de usabilidade: no máximo 5 campos por bloco visível
 
 
@@ -73,6 +92,14 @@ class SettingDef:
         if t == "bool":
             return raw not in (None, "", "0", "false", False, "off")
         s = "" if raw is None else str(raw).strip()
+        if t == "secret":
+            if raw is MANTER or s == "":
+                return MANTER
+            if s == LIMPAR:
+                return None
+            if self.max_length and len(s) > self.max_length:
+                raise ValueError(f"{self.label}: use no máximo {self.max_length} caracteres.")
+            return s
         if t == "int":
             try:
                 v = int(s)
@@ -107,7 +134,26 @@ class SettingDef:
             return s
         if self.max_length and len(s) > self.max_length:
             raise ValueError(f"{self.label}: use no máximo {self.max_length} caracteres.")
+        if s:
+            self._conferir_formato(s)
         return s or None
+
+    def _conferir_formato(self, s: str) -> None:
+        """Texto com formato conhecido (endereço da internet, e-mail, alíquota, código): recusa o que claramente não é."""
+        k = self.key
+        if k in _CHAVES_URL and not re.fullmatch(r"https?://[^\s/]+(/\S*)?", s):
+            raise ValueError(f"{self.label}: informe o endereço completo, começando com https:// (ex.: https://erp.minhaloja.com.br).")
+        if k in _CHAVES_EMAIL and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", s):
+            raise ValueError(f"{self.label}: use um e-mail no formato nome@empresa.com.br.")
+        if k == "fiscal.nfse_ctribnac" and not re.fullmatch(r"\d{6}", re.sub(r"\D", "", s)):
+            raise ValueError(f"{self.label}: o código tem 6 números (ex.: 010101).")
+        if k == "fiscal.nfse_aliquota_iss":
+            try:
+                v = Decimal(s.replace("%", "").replace(" ", "").replace(",", "."))
+            except InvalidOperation:
+                raise ValueError(f"{self.label}: use um percentual como 2,5.") from None
+            if not 0 <= v <= 100:
+                raise ValueError(f"{self.label}: use um percentual entre 0 e 100.")
 
 
 @dataclass
@@ -256,6 +302,18 @@ def for_company(env, company_id):
         env.apply_db_context()
 
 
+# Chaves cujo valor a INSTALAÇÃO impõe por variável de ambiente (valem mais que o banco e a empresa; a tela mostra
+# "travado" e não grava). Só há a do ambiente fiscal (MOODUO_AMBIENTE_FISCAL=homologacao).
+def travada_pela_instalacao(key: str) -> bool:
+    from mooduo.config import ambiente_fiscal_travado
+
+    return key in ("fiscal.ambiente", "dfe.ambiente") and ambiente_fiscal_travado()
+
+
+def _valor_travado(key: str):
+    return "homologacao" if key == "fiscal.ambiente" else "2"
+
+
 def get_values_info(env, keys: list[str]) -> dict[str, dict]:
     """Valor efetivo de cada chave e de onde ele vem.
 
@@ -300,6 +358,8 @@ def get_values_info(env, keys: list[str]) -> dict[str, dict]:
             out[k] = {"value": inherited[k][0], "source": "herdado", "from": inherited[k][1]}
         else:
             out[k] = {"value": d.default_value(), "source": "padrao", "from": None}
+        if travada_pela_instalacao(k):
+            out[k] = {"value": _valor_travado(k), "source": "instalacao", "from": None}
     return out
 
 
@@ -312,6 +372,38 @@ def get_value(env, key: str) -> Any:
     return get_values(env, [key])[key]
 
 
+def endereco_publico(env, *chaves: str, base: str = "") -> tuple[str, bool]:
+    """Endereço base dos links que vão para fora (cliente, tutor, mesa, e-mail): ``(endereço, é_o_configurado)``.
+
+    Ordem: as chaves específicas do módulo (ex.: ``servicos.url_publica``), depois **Configurações › Geral › Endereço
+    público do sistema** (``geral.url_publica``), depois a variável de ambiente ``MOODUO_URL_PUBLICA`` e, por último,
+    ``base`` (o endereço em que a tela foi aberta, ex.: ``request.base_url``). Só os três primeiros servem para quem
+    está fora da loja: o último pode ser ``localhost`` quando a recepção usa o sistema no próprio PC.
+    Sem ``https://`` na frente, entra ``https://``. Nunca termina em ``/``.
+    """
+    import os
+
+    candidatos = [*chaves, "geral.url_publica"]
+    for chave in candidatos:
+        try:
+            v = get_value(env, chave)
+        except Exception:  # noqa: BLE001 — chave de módulo que não está instalado
+            v = None
+        if v and str(v).strip():
+            return _com_esquema(str(v)), True
+    v = os.getenv("MOODUO_URL_PUBLICA")
+    if v and v.strip():
+        return _com_esquema(v), True
+    return (base or "").strip().rstrip("/"), False
+
+
+def _com_esquema(valor: str) -> str:
+    v = valor.strip()
+    if "://" not in v:
+        v = "https://" + v
+    return v.rstrip("/")
+
+
 def set_values(env, values: dict[str, Any]) -> list[str]:
     """Grava (já convertidos por ``SettingDef.parse``) só o que mudou. Devolve as chaves alteradas."""
     if not is_admin(env):
@@ -321,8 +413,12 @@ def set_values(env, values: dict[str, Any]) -> list[str]:
     Model_ = env["settings.value"]
     for key, val in values.items():
         d = definition(key)
-        if current[key] == val:
-            continue
+        if val is MANTER:
+            continue         # campo secreto em branco: o valor gravado fica como está
+        if travada_pela_instalacao(key):
+            continue         # a instalação manda (MOODUO_AMBIENTE_FISCAL): nada é gravado
+        if current[key] == val or (current[key] in (None, "") and val in (None, "")):
+            continue         # texto vazio e "sem valor" são a mesma coisa: salvar sem mexer em nada não conta como alteração
         rec = Model_.search(Filter.and_(Filter.eq("key", key), _scope_filter(env, d)))
         if rec:
             rec.write({"value": val})
@@ -340,6 +436,7 @@ def set_values(env, values: dict[str, Any]) -> list[str]:
 def set_company_values(env, company_id, values: dict[str, Any]) -> list[str]:
     """Grava configurações de uma empresa (tela da empresa), mesmo que não seja a ativa."""
     parsed = {k: definition(k).parse(v) for k, v in values.items() if v not in (None, "")}
+    parsed = {k: v for k, v in parsed.items() if v is not MANTER}
     if not parsed:
         return []
     with for_company(env, company_id) as e2:
@@ -421,7 +518,8 @@ class Sequencia(Model):
     codigo = fields.Char("Documento", required=True,
                          help="Identifica o documento que usa esta sequência. Ex.: venda.pedido.")
     nome = fields.Char("Nome", required=True)
-    prefixo = fields.Char("Prefixo", help="Aceita {ano}, {ano2}, {mes} e {dia}. Ex.: PED/{ano}/")
+    prefixo = fields.Char("Prefixo", help="Aceita {ano}, {ano2}, {mes}, {dia} e {no} (código deste computador). "
+                                          "Ex.: PED/{ano}/. Lançamentos levam {no}: LCT/{no}/{ano}/")
     sufixo = fields.Char("Sufixo", help="Aceita as mesmas variáveis do prefixo.")
     digitos = fields.Integer("Dígitos", default=5, help="Quantos dígitos tem o número, com zeros à esquerda.")
     proximo = fields.Integer("Próximo número", default=1)
@@ -445,8 +543,21 @@ def _sequencia_hook(model, vals, rec):
             if k == "digitos" and n > 12:
                 raise ValueError("Dígitos: o máximo é 12.")
             vals[k] = n
+    for k, rotulo in (("prefixo", "Prefixo"), ("sufixo", "Sufixo")):
+        texto = vals.get(k)
+        if isinstance(texto, str):
+            sobra = re.sub(r"\{(ano|ano2|mes|dia|no)\}", "", texto)
+            if "{" in sobra or "}" in sobra:
+                raise ValueError(f"{rotulo}: só aceita {{ano}}, {{ano2}}, {{mes}}, {{dia}} e {{no}} entre chaves.")
     if vals.get("codigo"):
         vals["codigo"] = str(vals["codigo"]).strip().lower()
+    codigo = vals.get("codigo") or (rec.codigo if rec else "")
+    if _seq.exige_no(codigo) and ({"prefixo", "sufixo", "codigo"} & set(vals)):
+        prefixo = vals["prefixo"] if "prefixo" in vals else (rec.prefixo if rec else "")
+        sufixo = vals["sufixo"] if "sufixo" in vals else (rec.sufixo if rec else "")
+        if "{no}" not in (prefixo or "") + (sufixo or ""):
+            raise ValueError("Lançamentos precisam de {no} no prefixo ou no sufixo (ex.: LCT/{no}/{ano}/): "
+                             "assim o número não se repete entre os computadores que lançam offline.")
     return vals
 
 
@@ -535,7 +646,7 @@ def _linha_hook(model, vals, rec):
             except Exception:  # noqa: BLE001
                 raise ValueError(f"{rot}: use um número.") from None
             if n < 0 or (lim and n > lim):
-                raise ValueError(f"{rot}: informe um valor entre 0 e {lim or 'o prazo desejado'}.")
+                raise ValueError(f"{rot}: informe um valor entre 0 e {lim}." if lim else f"{rot}: informe um valor de 0 ou mais (0 = no ato).")
             vals[k] = int(n) if k == "dias" else n
     return vals
 
@@ -563,3 +674,4 @@ class Justificativa(Model):
 
 
 from . import acesso_models  # noqa: E402,F401  (grupos, permissões e regras de acesso)
+from . import balanca_models  # noqa: E402,F401  (balanças e log de testes)

@@ -18,7 +18,7 @@ copy .env.example .env        # opcional: tudo tem valor padrão
 docker compose up --build
 ```
 
-Quando aparecer `Uvicorn running on http://0.0.0.0:8080`, abra:
+Quando aparecer `Uvicorn running on http://0.0.0.0:8080` (porta interna do container), abra:
 
 | O quê | Endereço |
 |---|---|
@@ -27,9 +27,9 @@ Quando aparecer `Uvicorn running on http://0.0.0.0:8080`, abra:
 | Saúde (JSON) | http://localhost:8080/health |
 | PostgreSQL 16 (opcional, p/ DBeaver/pgAdmin) | `localhost:5433`, usuário `postgres`, senha `postgres` |
 
-A porta 8069 **não** é usada de propósito, para não confundir com o Odoo.
+A porta do Mooduo no navegador é a de `MOODUO_PORT` no `.env` (padrão 8080, como no `.env.example` e no `docker-compose.yml`). Na máquina de execução compartilhada (`C:\PROJETOS\mooduo`) ela é 8180, definida por `MOODUO_PORT=8180` no `.env`. A porta 8069 **não** é usada de propósito, para não confundir com o Odoo.
 
-**Logins de demonstração** (senha de todos: `mooduo`):
+**Logins de demonstração** (no desenvolvimento local a senha de ana, bruno e carla é `mooduo`; com `MOODUO_AMBIENTE=producao` o seed gera uma senha aleatória para eles, a menos que `MOODUO_DEMO_PASSWORD` esteja definida):
 
 | Usuário | Empresas que acessa |
 |---|---|
@@ -78,6 +78,7 @@ docker compose exec app python -m mooduo logs --since 2026-11-17T08:00 --json --
 ```
 
 Linux/macOS/WSL: `make test` (ou `./scripts/test.sh`). Sem Docker: `pip install -r requirements-dev.txt pgserver` e `python -m pytest` (sobe um PostgreSQL embutido), ou defina `MOODUO_TEST_ADMIN_DATABASE_URL`.
+Em qualquer caso defina o papel só de teste, `MOODUO_TEST_DB_USER` e `MOODUO_TEST_DB_PASSWORD` (veja `.env.example`): os testes recusam `mooduo_app`.
 
 ## O que já existe
 

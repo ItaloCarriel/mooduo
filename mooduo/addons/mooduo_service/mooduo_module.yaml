@@ -1,11 +1,11 @@
 name: mooduo_service
 display_name: "Serviços"
-version: "0.1.1"
+version: "0.2.0"
 mooduo_api: ">=0.1,<1.0"
 license: "Proprietary"
 author: "Mooduo"
 category: "Serviços"
-summary: "Ordem de serviço da oficina: consulta, orçamento de peças e mão de obra, e recebimento pela fatura de cliente."
+summary: "Ordem de serviço: agenda, consulta, orçamento de peças e mão de obra, e recebimento pela fatura de cliente. Base dos apps de ramo (oficina, salão, barbearia, pet shop)."
 application: true
 countries: [br]
 runtime: both
@@ -29,17 +29,12 @@ models:
   - svc.papel
   - svc.notificacao
   - svc.equipamento
-  - svc.veiculo
-  - svc.veiculo_km
-  - svc.veiculo_fabricante
-  - svc.veiculo_marca
-  - svc.veiculo_modelo
   - svc.checklist
   - svc.ordem
   - svc.item
   - svc.ordem_check
 multi_company:
-  transactional_models: [svc.notificacao, svc.papel, svc.ordem_tecnico, svc.apontamento, svc.anexo, svc.recurso, svc.agendamento, svc.transicao, svc.aprovacao, svc.evento, svc.ativo_tipo, svc.ativo_atributo, svc.ativo, svc.tipo, svc.situacao, svc.equipamento, svc.veiculo, svc.veiculo_km, svc.veiculo_fabricante, svc.veiculo_marca, svc.veiculo_modelo, svc.checklist, svc.ordem, svc.item, svc.ordem_check]
+  transactional_models: [svc.notificacao, svc.papel, svc.ordem_tecnico, svc.apontamento, svc.anexo, svc.recurso, svc.agendamento, svc.transicao, svc.aprovacao, svc.evento, svc.ativo_tipo, svc.ativo_atributo, svc.ativo, svc.tipo, svc.situacao, svc.equipamento, svc.checklist, svc.ordem, svc.item, svc.ordem_check]
   company_field: company_id
 sync:
   contract_version: 1

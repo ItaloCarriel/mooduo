@@ -7,7 +7,7 @@
   <div class="o-cp-center">
     {{ ui.searchview('/petshop/avisos', q, [], [], [], [], '', {}, 'Buscar aviso, pet ou tutor…') }}
   </div>
-  <div class="o-cp-right"><span class="o-pager-value">{{ avisos|length }} aviso(s) nos próximos 30 dias</span></div>
+  <div class="o-cp-right"><span class="o-pager-value">{{ plural(avisos|length, 'aviso', 'avisos') }} nos próximos 30 dias</span></div>
 </div>
 <div class="o-content">
   {% if avisos %}

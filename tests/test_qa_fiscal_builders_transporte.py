@@ -118,16 +118,16 @@ def test_mdfe_inicio_de_viagem_sem_fuso_assume_o_local():
 
 
 def _prestador(**kw):
-    pag = M.PagamentoFrete("98765432000110", "AUTONOMO", [M.ComponenteFrete("04", D("1000")),
+    pag = M.PagamentoFrete("98765432000198", "AUTONOMO", [M.ComponenteFrete("04", D("1000")),
                                                           M.ComponenteFrete("99", D("5"), "Outros")],
                            D("1005"), a_prazo=True, parcelas=[M.Parcela("1", dt.date(2026, 12, 20), D("1005"))], pix="69999999999",
                            adiantamento=D("100"), alto_desempenho=True)
     args = dict(tp_emit=1, tp_transp=1, rntrc="1234567", ciots=[M.Ciot("123456789012", "12345678000195")],
                 vales=[M.ValePedagio("11222333000181", D("80"), cpf_pagador="12345678909", n_compra="9876", tipo="01")],
                 categoria_veiculo="04",
-                contratantes=[M.Contratante("55666777000199", "CONTRATANTE", numero_contrato="C-1", valor_contrato=D("1005"))],
+                contratantes=[M.Contratante("55666777000181", "CONTRATANTE", numero_contrato="C-1", valor_contrato=D("1005"))],
                 pagamentos=[pag],
-                seguros=[M.Seguro(2, resp_documento="55666777000199", seguradora="SEG", seguradora_cnpj="33444555000166",
+                seguros=[M.Seguro(2, resp_documento="55666777000181", seguradora="SEG", seguradora_cnpj="33444555000166",
                                   apolice="AP1", averbacoes=["A1", "A2"])],
                 reboques=[M.Veiculo("XYZ9K88", 6000, cap_kg=25000, tp_car="03", uf="RO")])
     args.update(kw)
@@ -147,19 +147,19 @@ def test_mdfe_prestador_deve_gerar_antt_ciot_vale_pagamento_e_seguro():
     assert _x(raiz, p + "n:indAltoDesemp", NSM) == "1" and _x(raiz, p + "n:vAdiant", NSM) == "100.00"
     assert _x(raiz, p + "n:Comp[2]/n:xComp", NSM) == "Outros"
     s = "n:infMDFe/n:seg/"
-    assert _x(raiz, s + "n:infResp/n:respSeg", NSM) == "2" and _x(raiz, s + "n:infResp/n:CNPJ", NSM) == "55666777000199"
+    assert _x(raiz, s + "n:infResp/n:respSeg", NSM) == "2" and _x(raiz, s + "n:infResp/n:CNPJ", NSM) == "55666777000181"
     assert [e.text for e in raiz.xpath("//n:nAver", namespaces={"n": NSM})] == ["A1", "A2"]
     assert _x(raiz, "n:infMDFe/n:infModal/n:rodo/n:veicReboque/n:capKG", NSM) == "25000"
 
 
 def test_mdfe_pagamento_a_vista_e_formas_de_conta_bancaria_ou_ipef():
-    pag = M.PagamentoFrete("98765432000110", "", [M.ComponenteFrete("04", D("10"))], D("10"), cod_banco="001",
+    pag = M.PagamentoFrete("98765432000198", "", [M.ComponenteFrete("04", D("10"))], D("10"), cod_banco="001",
                            cod_agencia="1234-5")
     raiz, _ = M.montar(_prestador(pagamentos=[pag]))
     b = "n:infMDFe/n:infModal/n:rodo/n:infANTT/n:infPag/"
     assert _x(raiz, b + "n:indPag", NSM) == "0" and _x(raiz, b + "n:infPrazo", NSM) is None
     assert _x(raiz, b + "n:infBanc/n:codBanco", NSM) == "001" and _x(raiz, b + "n:infBanc/n:codAgencia", NSM) == "12345"
-    pag2 = M.PagamentoFrete("98765432000110", "X", [M.ComponenteFrete("04", D("10"))], D("10"), cnpj_ipef="11.222.333/0001-81")
+    pag2 = M.PagamentoFrete("98765432000198", "X", [M.ComponenteFrete("04", D("10"))], D("10"), cnpj_ipef="11.222.333/0001-81")
     raiz2, _ = M.montar(_prestador(pagamentos=[pag2]))
     assert _x(raiz2, b + "n:infBanc/n:CNPJIPEF", NSM) == "11222333000181"
 
@@ -171,7 +171,7 @@ def test_mdfe_contratante_estrangeiro_usa_id_estrangeiro():
 
 
 def test_mdfe_proprietario_isento_do_veiculo_de_terceiro():
-    prop = M.Proprietario("98765432000110", "87654321", "DONO", "isento", "RO", "1")
+    prop = M.Proprietario("98765432000198", "87654321", "DONO", "isento", "RO", "1")
     tr = M.Veiculo("ABC1D23", 8000, cap_kg=10, proprietario=prop)
     raiz, _ = M.montar(_mdfe(tracao=tr))
     t = "n:infMDFe/n:infModal/n:rodo/n:veicTracao/n:prop/"
@@ -240,7 +240,7 @@ def _cend(cmun="1100205", mun="PORTO VELHO", uf="RO"):
 def _cte(**kw):
     emit = C.EmitenteCTe("12345678000195", "TRANSPORTADORA TESTE LTDA", _cend(), "00000000000000", crt=3, fantasia="TRANSP")
     rem = C.Parte("11222333000181", "REMETENTE LTDA", _cend(), ie="123456", fantasia="REM", email="r@x.com", fone="69999999999")
-    dest = C.Parte("98765432000110", "DESTINATARIO LTDA", _cend("1200401", "RIO BRANCO", "AC"), ie="ISENTO")
+    dest = C.Parte("98765432000198", "DESTINATARIO LTDA", _cend("1200401", "RIO BRANCO", "AC"), ie="ISENTO")
     args = dict(emitente=emit, numero=3, cfop="6353", natureza="PRESTACAO DE SERVICO DE TRANSPORTE", remetente=rem,
                 destinatario=dest, valor_prestacao=D("1000"), carga_valor=D("1500.50"), carga_peso=D("820.5"),
                 produto="CARGA GERAL", chaves_nfe=[CH1, CH2], mun_ini=("1100205", "PORTO VELHO", "RO"),
@@ -284,14 +284,14 @@ def test_cte_ibscbs_gera_grupo_com_reducao():
 
 
 def test_cte_tomador_terceiro_gera_toma4_com_endereco():
-    outro = C.Parte("55666777000199", "TERCEIRO", _cend(), ie="1", email="t@x.com", fone="69911112222")
+    outro = C.Parte("55666777000181", "TERCEIRO", _cend(), ie="1", email="t@x.com", fone="69911112222")
     raiz, _ = C.montar(_cte(tomador=4, tomador_outro=outro))
     assert _x(raiz, "n:infCte/n:ide/n:toma4/n:toma", NSC) == "4" and _x(raiz, "n:infCte/n:ide/n:toma4/n:email", NSC) == "t@x.com"
     assert _x(raiz, "n:infCte/n:ide/n:toma4/n:enderToma/n:UF", NSC) == "RO"
 
 
 def test_cte_expedidor_e_recebedor_e_observacao():
-    exp = C.Parte("55666777000199", "EXP", _cend(), ie="1")
+    exp = C.Parte("55666777000181", "EXP", _cend(), ie="1")
     rec = C.Parte("55666777000138", "REC", _cend(), ie="1")
     raiz, _ = C.montar(_cte(expedidor=exp, recebedor=rec, observacao="obs", autorizados=["11222333000181"]))
     assert _x(raiz, "n:infCte/n:exped/n:xNome", NSC) == "EXP" and _x(raiz, "n:infCte/n:receb/n:xNome", NSC) == "REC"
@@ -338,7 +338,7 @@ NSN = N.NS
 def _dps(**kw):
     prest = N.Pessoa("12345678000195", "PRESTADORA LTDA", "1100205", "76800-000", "RUA A", "", "CENTRO", im="123",
                      fone="(69) 9999-9999", email="p@x.com")
-    toma = N.Pessoa("98765432000110", "TOMADOR LTDA", "1100205", "76800000", "RUA B", "10", "BAIRRO", complemento="AP 1")
+    toma = N.Pessoa("98765432000198", "TOMADOR LTDA", "1100205", "76800000", "RUA B", "10", "BAIRRO", complemento="AP 1")
     serv = N.Servico("010101", "Servico de analise", D("1234.567"), "1100205", codigo_tributacao_municipal="001",
                      nbs="115090000")
     args = dict(prestador=prest, servico=serv, numero=9, tomador=toma, emissao=dt.datetime(2026, 11, 20, 9, tzinfo=FUSO))

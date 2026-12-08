@@ -10,7 +10,7 @@
   <div class="o-cp-right"><a class="o-btn o-btn-secondary" href="/clientes/{{ f.id }}">Editar cadastro e ficha</a></div>
 </div>
 
-<div class="o-content">
+<div class="o-content sal-pagina">
   {% if f.alergias %}
   <div class="sal-alerta" role="alert"><b>Alergias e cuidados:</b> {{ f.alergias }}</div>
   {% endif %}
@@ -44,7 +44,7 @@
       {% endfor %}
       </tbody>
     </table>
-    {% else %}<p class="o-muted">Nenhum horário marcado.</p>{% endif %}
+    {% else %}{{ vz.vazio('Nenhum horário marcado.', compacto=True) }}{% endif %}
   </section>
 
   <section class="sal-card sal-larga" aria-label="Histórico de atendimentos">
@@ -62,7 +62,7 @@
       </tbody>
     </table>
     {% else %}
-    {% call vz.vazio('Nenhum atendimento ainda.', compacto=True) %}Os atendimentos desta cliente aparecem aqui.{% endcall %}
+    {% call vz.vazio('Nenhum atendimento ainda.', compacto=True) %}Os atendimentos {{ 'deste cliente' if barbearia else 'desta cliente' }} aparecem aqui.{% endcall %}
     {% endif %}
   </section>
 
@@ -78,7 +78,7 @@
       </figure>
       {% endfor %}
     </div>
-    {% else %}<p class="o-muted">Nenhuma foto ainda.</p>{% endif %}
+    {% else %}{{ vz.vazio('Nenhuma foto ainda.', compacto=True) }}{% endif %}
   </section>
 </div>
 {% endblock %}

@@ -523,7 +523,10 @@ def grupo_do_ncm_cest(env, ncm_id, cest_id):
 
 
 def contexto_fiscal(env, company_id=None) -> tuple[str, str]:
-    """(UF, regime do grupo) da empresa ativa: 'simples' vale para Simples Nacional e MEI, 'normal' para o resto."""
+    """(UF, regime do grupo) da empresa ativa: 'simples' vale para Simples Nacional e MEI, 'normal' para o resto.
+
+    Serve para escolher o grupo de tributação (que só distingue simples × normal). Para PIS/COFINS use
+    ``regime_pis_cofins``, que separa Lucro Presumido de Lucro Real."""
     cid = company_id or env.company_id
     emp = env["core.company"].browse([cid]) if cid else None
     uf = (getattr(emp, "uf", "") or "").strip().upper()
@@ -531,34 +534,62 @@ def contexto_fiscal(env, company_id=None) -> tuple[str, str]:
     return uf, ("simples" if reg in ("simples", "simples_excesso", "mei") else "normal")
 
 
-def ajustar_ao_regime(vals: dict, regime: str) -> dict:
+def regime_pis_cofins(env, company_id=None) -> tuple[str, str]:
+    """(regime, papel no monofásico) da empresa: regime 'simples', 'presumido', 'real' ou 'normal' (valor antigo)."""
+    cid = company_id or env.company_id
+    emp = env["core.company"].browse([cid]) if cid else None
+    reg = getattr(emp, "regime_tributario", "") or ""
+    papel = (getattr(emp, "papel_monofasico", "") or "") if emp else ""
+    if reg in ("simples", "simples_excesso", "mei"):
+        return "simples", papel
+    return (reg if reg in ("presumido", "real") else "normal"), papel
+
+
+CST_ENTRADA_COM_CREDITO = ("50", "51", "52", "53", "54", "55", "56", "60", "61", "62", "63", "64", "65", "66")
+PAPEIS_MONOFASICO = [("revendedor", "Revendedor (atacado ou varejo)"), ("fabricante", "Fabricante"),
+                     ("importador", "Importador")]
+
+
+def ajustar_ao_regime(vals: dict, regime: str, papel: str | None = None) -> dict:
     """PIS/COFINS e CST/CSOSN do ICMS conforme o regime da empresa.
 
-    Alíquota zero de PIS/COFINS vira CST 05. Simples e MEI: o que era tributado (01) vira 99 sem alíquota, e a entrada
-    não gera crédito (CST 70, sem alíquota). Lucro presumido/real: as alíquotas ficam. O CST/CSOSN do ICMS é convertido
-    pela tabela de equivalência (00 ↔ 102 no Simples; ver cst_csosn.py)."""
+    * CST 06 (alíquota zero) continua 06; CST 01 sem alíquota continua 01 e fica como pendência do cadastro
+      (nunca vira 05, que é substituição tributária).
+    * Lucro Presumido e Lucro Real: a alíquota do CST 01 sai da tabela com vigência do regime
+      (mooduo_financeiro/data/aliquotas_pis_cofins.csv). No Presumido a entrada nunca gera crédito (CST 70).
+    * Monofásico (saída 04 ou 02 na regra): o papel da empresa decide. Revendedor: CST 04, alíquota zero.
+      Fabricante ou importador: CST 02 com a alíquota da regra (03, por unidade, ainda não é emitido).
+    * Simples e MEI: o que era tributado (01) vira 99 sem alíquota, e a entrada não gera crédito (CST 70).
+    * O CST/CSOSN do ICMS é convertido pela tabela de equivalência (00 ↔ 102 no Simples; ver cst_csosn.py)."""
+    from mooduo.addons.mooduo_financeiro import aliquotas_pis_cofins as aliq
+
     out = dict(vals)
-
-    def nulo(v):
-        return v in (None, "") or Decimal(str(v)) == 0
-
     for pre in ("pis", "cofins"):
-        cst, pct = out.get(f"{pre}_cst_saida"), out.get(f"{pre}_percentual_saida")
-        if cst == "06" or (cst == "01" and nulo(pct)):
-            out[f"{pre}_cst_saida"] = cst = "05"
-        if regime == "simples":
-            if cst == "01":
+        cst = out.get(f"{pre}_cst_saida")
+        if regime in ("presumido", "real", "normal") and papel and cst in ("02", "04"):
+            if papel == "revendedor":
+                cst = out[f"{pre}_cst_saida"] = "04"
+                out[f"{pre}_percentual_saida"] = Decimal("0")
+            elif papel in ("fabricante", "importador"):
+                out[f"{pre}_cst_saida"] = cst = "02"
+        if regime in ("presumido", "real") and cst == "01":
+            out[f"{pre}_percentual_saida"] = aliq.aliquota(regime, pre)
+        if regime == "real" and (out.get(f"{pre}_cst_entrada") or "") in CST_ENTRADA_COM_CREDITO:
+            out[f"{pre}_percentual_entrada"] = aliq.aliquota(regime, pre)
+        if regime in ("simples", "presumido"):
+            if regime == "simples" and cst == "01":
                 out[f"{pre}_cst_saida"], out[f"{pre}_percentual_saida"] = "99", Decimal("0")
-            if (out.get(f"{pre}_cst_entrada") or "") in ("50", "51", "52", "53", "54", "55", "56", "60", "61", "62", "63", "64", "65", "66"):
+            if (out.get(f"{pre}_cst_entrada") or "") in CST_ENTRADA_COM_CREDITO:
                 out[f"{pre}_cst_entrada"] = "70"
             if f"{pre}_percentual_entrada" in out:
                 out[f"{pre}_percentual_entrada"] = Decimal("0")
     if out.get("icms_cst_csosn"):
-        novo = alinhar_cst_csosn(out["icms_cst_csosn"], regime)
+        grupo = "simples" if regime == "simples" else "normal"
+        novo = alinhar_cst_csosn(out["icms_cst_csosn"], grupo)
         if novo:
             out["icms_cst_csosn"] = novo
-        out["icms_cst_csosn"] = cst_com_reducao(out["icms_cst_csosn"], out.get("icms_reducao_base_percentual"), regime)
-        if regime != "simples" and out["icms_cst_csosn"] not in ("00", "10", "20", "70"):
+        out["icms_cst_csosn"] = cst_com_reducao(out["icms_cst_csosn"], out.get("icms_reducao_base_percentual"), grupo)
+        if grupo != "simples" and out["icms_cst_csosn"] not in ("00", "10", "20", "70"):
             for k in REDUCAO_BASE:          # isenção, suspensão, ST retido…: não há base a reduzir
                 if k in out:
                     out[k] = None
@@ -571,7 +602,8 @@ def dados_fiscais(env, ncm_id, cest_id, company_id=None) -> tuple[dict, bool]:
     PIS, COFINS e IPI (federais) vêm do próprio NCM/CEST; ICMS, CFOP e MVA, da linha do estado da empresa.
     Já ajustada ao regime da empresa. ``achou`` é falso quando nada está cadastrado.
     A redução da base do ICMS acompanha a regra: se a regra do estado não tem redução, o produto fica sem (None)."""
-    uf, regime = contexto_fiscal(env, company_id)
+    uf, _grupo = contexto_fiscal(env, company_id)
+    regime, papel = regime_pis_cofins(env, company_id)
     out: dict = {}
     achou = False
     achou_icms = False
@@ -592,7 +624,7 @@ def dados_fiscais(env, ncm_id, cest_id, company_id=None) -> tuple[dict, bool]:
     if achou_icms:
         for k in REDUCAO_BASE:
             out.setdefault(k, None)
-    return (ajustar_ao_regime(out, regime) if out else {}), achou
+    return (ajustar_ao_regime(out, regime, papel) if out else {}), achou
 
 
 def tributacao_do_ncm_cest(env, ncm_id, cest_id, company_id=None) -> dict:
@@ -861,7 +893,11 @@ Produto._add_field("travar_tributacao", fields.Boolean(
 
 
 def _disponivel_do_produto(rec):
-    """Quantidade disponível = soma dos movimentos de estoque (entrada, saída, estorno), a mesma conta da tela de estoque."""
+    """Quantidade disponível = soma dos movimentos de estoque (entrada, saída, estorno), a mesma conta da tela de estoque.
+
+    Sem o livro de estoque (instalação sem Entrada/Estoque, ex.: perfil ``mooduo_interno``), é zero."""
+    if "estoque.movimento" not in rec.env:
+        return Decimal("0")
     from ..mooduo_estoque.servico import saldo
 
     return saldo(rec.env, rec.id)
@@ -872,6 +908,13 @@ if "estoque_atual" in Produto._fields:
     Produto._remove_field("estoque_atual")
 Produto._add_field("estoque_atual", fields.Numeric("Quantidade disponível", digits=(14, 3), readonly=True,
                                                 compute=_disponivel_do_produto))
+
+
+# Comprado e vendido: só para mostrar no cadastro do produto. Sem coluna e sem cálculo na leitura (senão cada busca de
+# produto faria duas somas por linha): a tela do produto os preenche (``web/records.py::estoque_do_produto``) com
+# ``mooduo_estoque.servico.comprado`` e ``vendido``.
+Produto._add_field("qtd_comprada", fields.Numeric("Comprado", digits=(14, 3), readonly=True, store=False))
+Produto._add_field("qtd_vendida", fields.Numeric("Vendido", digits=(14, 3), readonly=True, store=False))
 
 
 def _tipo_padrao(env):
@@ -941,6 +984,41 @@ def _eh_linha_generica(env, linha_id) -> bool:
         return False
 
 
+def _conferir_numeros_do_produto(vals: dict, m: dict) -> None:
+    """Estoque mínimo e máximo não são negativos e os descontos ficam entre 0 e 100%.
+    (O tamanho do GTIN não é conferido aqui: cadastros e testes antigos usam códigos internos curtos.)"""
+    for campo, rotulo in (("estoque_minimo", "O estoque mínimo"), ("estoque_maximo", "O estoque máximo")):
+        v = vals.get(campo)
+        if v is not None and Decimal(str(v)) < 0:
+            raise ValueError(f"{rotulo} não pode ser negativo.")
+    for campo, rotulo in (("desconto_maximo_percentual", "O desconto máximo"),
+                          ("desconto_avista_percentual", "O desconto à vista")):
+        v = vals.get(campo)
+        if v is not None and not (0 <= Decimal(str(v)) <= 100):
+            raise ValueError(f"{rotulo} fica entre 0 e 100%.")
+
+
+def _conferir_gtin(vals: dict, cur: dict, m: dict) -> None:
+    """Código de barras (GTIN) com 8, 12, 13 ou 14 números e o dígito verificador certo. Vazio vale. Só confere o que foi
+    digitado agora e mudou (cadastro antigo não trava) e não confere o produto marcado como "Não valida GTIN"."""
+    from mooduo.addons.mooduo_core.documentos import gtin_valido, so_digitos
+
+    if "gtin" not in vals:
+        return
+    bruto = vals["gtin"].strip() if isinstance(vals["gtin"], str) else vals["gtin"]
+    if m.get("nao_valida_gtin"):
+        vals["gtin"] = bruto or None
+        return
+    vals["gtin"] = so_digitos(bruto) or None
+    novo = vals["gtin"]
+    if not novo or novo == (so_digitos(cur.get("gtin")) or None):
+        return
+    if not gtin_valido(novo):
+        raise ValueError("Código de barras inválido: use 8, 12, 13 ou 14 números com o dígito de controle certo "
+                         "(EAN/GTIN). Se o produto não tem código de barras oficial, deixe em branco ou marque "
+                         "\"Não valida GTIN\".")
+
+
 def produto_vals_hook(model, vals: dict, rec) -> dict:
     """Regras do Cadastro de Produto aplicadas antes de gravar (criação e alteração).
 
@@ -963,6 +1041,8 @@ def produto_vals_hook(model, vals: dict, rec) -> dict:
             vals[k] = f.convert(vals[k].replace(",", ".")) if vals[k].strip() else None
     m = {**cur, **vals}
     now = clock.now()
+    _conferir_numeros_do_produto(vals, m)
+    _conferir_gtin(vals, cur, m)
 
     if not rec:
         aplicar_genericos(env, vals)
@@ -1168,3 +1248,13 @@ def pdv_record(env, rec, hoje: dt.date | None = None) -> dict:
     }
 
 wrap_company_write()
+
+
+# --------------------------------------------------------------------------- papel da empresa no monofásico
+from mooduo.addons.mooduo_core.models import Company as _Company  # noqa: E402
+
+if "papel_monofasico" not in _Company._fields:
+    _Company._add_field("papel_monofasico", fields.Selection(
+        PAPEIS_MONOFASICO, "Papel no PIS/COFINS monofásico",
+        help="Revendedor: produto monofásico sai com CST 04, sem PIS/COFINS, e precisa da natureza da receita. "
+             "Fabricante ou importador: sai com CST 02, com a alíquota da lei. Em branco, a regra do NCM fica como está."))

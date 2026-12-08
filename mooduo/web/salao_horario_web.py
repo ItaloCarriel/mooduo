@@ -41,7 +41,7 @@ def horario_pagina(request: Request, cid: uuid.UUID, token: str):
     with _abrir(cid) as env:
         dados = _publico(env, token)
         if dados is None:
-            return HTMLResponse("<h1>Link não encontrado</h1><p>Fale com o salão para receber um novo.</p>",
+            return HTMLResponse("<h1>Link não encontrado</h1><p>Fale com a empresa para receber um novo.</p>",
                                 status_code=404)
         return render(request, "agendamento_publico.html", None, **dados, cid=cid, token=token)
 
@@ -50,6 +50,9 @@ def horario_pagina(request: Request, cid: uuid.UUID, token: str):
 def horario_responder(request: Request, cid: uuid.UUID, token: str, acao: str = Form(...)):
     from .app import toast
 
+    if acao not in ("confirmar", "cancelar"):                      # qualquer outro valor cancelava o horário da cliente
+        toast(request, "error", "Escolha Confirmar ou Cancelar horário.")
+        return RedirectResponse(f"/aprovar/horario/{cid}/{token}", status_code=303)
     try:
         with _abrir(cid) as env:
             LB.responder_horario(env, token, acao == "confirmar")
@@ -100,6 +103,9 @@ def mensagens_do_horario_pagina(request: Request, rid: uuid.UUID):
             from ..addons.mooduo_service.envio import canais_ligados
 
             ligados = canais_ligados(env)
+            from ..addons.mooduo_service.envio import base_publica
+
+            base = base_publica(env, base)      # o link da cliente nunca sai com localhost quando há endereço público
             itens = [{"id": n.id, "canal": n.canal, "destino": n.destino or "", "assunto": n.assunto or "",
                       "texto": MS.texto_final(n, base), "estado": n.estado, "quando": n.criada_em,
                       "enviada": n.enviada_em, "url": MS.url_de_envio(n, base), "erro": n.erro,

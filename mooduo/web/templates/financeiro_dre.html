@@ -2,50 +2,22 @@
 {% import "_vazio.html" as vz %}
 {% import "_ui.html" as ui with context %}
 {% import "_fin_filtros.html" as filtros with context %}
+{% import "_fin_folha.html" as folha with context %}
 {% block title %}{{ doc.titulo }}{% endblock %}
 {% block content %}
-{% set cols = doc.colunas %}
-{% set query_extra = ('&rascunho=1' if f.rascunho else '') ~ ('&diario=' ~ f.diarios[0] if f.diarios else '') %}
-<div class="o-control-panel">
-  <div class="o-cp-left">
-    <a class="o-btn o-btn-primary" href="{{ pdf }}">Imprimir</a>
-    {{ ui.breadcrumbs([('Financeiro', '/financeiro/painel'), (doc.titulo, None)]) }}
-  </div>
-  <div class="o-cp-right fin-rel-acoes">
-    <button type="button" class="o-btn o-btn-secondary" data-fin-expandir>Expandir tudo</button>
-    <button type="button" class="o-btn o-btn-secondary" data-fin-recolher>Recolher</button>
-  </div>
-</div>
 <link rel="stylesheet" href="/static/financeiro-rel.css?v={{ version }}">
-<div class="o-content fin-rel">
-  {{ filtros.barra(doc, f) }}
-  <p class="fin-rel-nota">{{ doc.nota }} Valores em reais.</p>
-  <div class="fin-dre-wrap">
-    <table class="fin-dre" data-fin-dre>
-      <thead>
-        <tr>
-          <th class="fin-col-nome">Demonstração do resultado</th>
-          {% for rot in cols %}<th class="num">{{ rot }}</th>{% endfor %}
-          {% if doc.av %}{% for rot in cols %}<th class="num fin-av">{{ '% rec. líquida' if cols|length == 1 else '% ' ~ rot }}</th>{% endfor %}{% endif %}
-          {% if doc.variacao %}<th class="num fin-var">Variação</th><th class="num fin-var">%</th>{% endif %}
-        </tr>
-      </thead>
-      <tbody>
-        {% for ln in doc.linhas %}
-        <tr class="fin-{{ ln.tipo }}" data-id="{{ ln.id }}" {% if ln.pai %}data-pai="{{ ln.pai }}"{% endif %} {% if ln.tem_filhos %}data-abre{% endif %} {% if ln.oculto %}hidden{% endif %}>
-          <td class="fin-nome" style="--n: {{ ln.nivel }}">
-            {%- if ln.tem_filhos %}<span class="fin-caret" aria-hidden="true">›</span>{% else %}<span class="fin-caret"></span>{% endif %}
-            {%- if ln.codigo %}<span class="fin-cod">{{ ln.codigo }}</span> {% endif %}
-            {%- if ln.conta_id %}<a class="o-rel-link" href="/financeiro/relatorios/razao?conta={{ ln.conta_id }}&de={{ doc.de.isoformat() }}&ate={{ doc.periodos[-1].ate.isoformat() if doc.mensal else doc.ate.isoformat() }}{{ query_extra }}" title="Ver o razão desta conta">{{ ln.nome }}</a>{% else %}{{ ln.nome }}{% endif %}
-          </td>
-          {% for v in ln.valores %}<td class="num {% if v < 0 and ln.tipo == 'subtotal' %}fin-neg{% endif %}">{{ filtros.celula(doc, f, ln, v, loop.index0) }}</td>{% endfor %}
-          {% if doc.av %}{% for a in ln.avs %}<td class="num fin-av">{{ a|pct_cont }}</td>{% endfor %}{% endif %}
-          {% if doc.variacao %}<td class="num fin-var">{{ ln.var|num_cont }}</td><td class="num fin-var">{{ ln.var_pct|pct_cont }}</td>{% endif %}
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+<div class="o-control-panel fin-cp">
+  <div class="o-cp-left">
+    <a class="o-btn o-btn-primary" href="{{ pdf }}">PDF</a>
+    {{ ui.breadcrumbs([('Financeiro', '/financeiro/painel'), (doc.titulo, None)]) }}
+    {{ filtros.botao_filtro(doc, f) }}
   </div>
+  <div class="o-cp-center fin-cp-opcoes">{{ filtros.barra(doc, f) }}</div>
+  <div class="o-cp-right fin-cp-busca">{{ filtros.busca(doc) }}</div>
+</div>
+<p class="fin-nota-faixa">{{ doc.nota }} Valores em reais.</p>
+<div class="o-content fin-rel">
+  {% if doc.linhas %}{{ folha.arvore(doc, f, ctx.active_company) }}{% endif %}
   {% if not doc.linhas %}{{ vz.vazio('Nenhum lançamento confirmado neste período.', 'Escolha outro período ou confirme os lançamentos.', compacto=True) }}{% endif %}
 </div>
 <script src="/static/financeiro-rel.js?v={{ version }}" defer></script>

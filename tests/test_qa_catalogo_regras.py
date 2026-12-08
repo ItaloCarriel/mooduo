@@ -92,14 +92,15 @@ def test_deve_tratar_percentual_ilegivel_como_zero_no_custo():
 
 
 # ------------------------------------------------------------------ ajuste ao regime
-def test_deve_trocar_cst_06_por_05_e_manter_aliquotas_no_regime_normal():
+def test_cst_06_continua_06_e_mantem_aliquotas_no_regime_normal():
+    # CST 06 é alíquota zero; 05 é substituição tributária. A conversão antiga (06 → 05) foi retirada.
     out = M.ajustar_ao_regime({"pis_cst_saida": "06", "cofins_cst_saida": "01", "cofins_percentual_saida": D("3")}, "normal")
-    assert out["pis_cst_saida"] == "05" and out["cofins_cst_saida"] == "01" and out["cofins_percentual_saida"] == D("3")
+    assert out["pis_cst_saida"] == "06" and out["cofins_cst_saida"] == "01" and out["cofins_percentual_saida"] == D("3")
 
 
-def test_deve_virar_cst_05_quando_cst_01_sem_aliquota():
+def test_cst_01_sem_aliquota_fica_01_como_pendencia_do_cadastro():
     out = M.ajustar_ao_regime({"pis_cst_saida": "01", "pis_percentual_saida": D("0")}, "normal")
-    assert out["pis_cst_saida"] == "05"
+    assert out["pis_cst_saida"] == "01"
 
 
 def test_deve_zerar_pis_cofins_no_simples_e_entrada_sem_credito():

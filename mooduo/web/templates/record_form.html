@@ -7,8 +7,8 @@
   <div class="o-cp-left">
     {{ ui.breadcrumbs((crumb_origem if crumb_origem and cfg.base == '/financeiro/movimentos' else [(cfg.title, cfg.base ~ app_qs)]) + [('Novo' if is_new else record.display_name, None)]) }}
     <div class="o-form-buttons" data-form-buttons>
-      <button type="submit" form="record-form" class="o-btn o-btn-primary" data-loading-text="Salvando…">Salvar</button>
-      <a class="o-btn o-btn-secondary" href="{{ (cfg.base ~ app_qs) if is_new else (cfg.base ~ '/' ~ record.id ~ app_qs) }}">Descartar</a>
+      {% if not cfg.somente_leitura %}<button type="submit" form="record-form" class="o-btn o-btn-primary" data-loading-text="Salvando…">Salvar</button>{% endif %}
+      <a class="o-btn o-btn-secondary" href="{{ cfg.base ~ app_qs }}" data-descartar>Descartar</a>
     </div>
     {% if not is_new and bound_actions %}
     <details class="o-dropdown o-action-menu">
@@ -27,6 +27,7 @@
 <div class="o-content o-form-view">
   <div class="o-form-renderer o-form-wide">
     {% if error %}<div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }}<div><b>Não foi salvo.</b> {{ error }}</div></div>{% endif %}
+    {% for a in flow_avisos or [] %}<div class="o-alert o-alert-warning" role="alert" data-aviso>{{ ui.icon('alert') }}<div><b>{{ a.titulo }}</b> {{ a.texto }}{% if a.url %} <a href="{{ a.url }}">Ver detalhes</a>{% endif %}</div></div>{% endfor %}
     <div class="o-form-statusbar">
       <div class="o-statusbar-buttons">
         {% if not is_new %}
@@ -35,7 +36,7 @@
         {% endfor %}
         {% for b in flow_buttons or [] %}
           {% if b.method == 'get' %}
-          <a class="o-btn {{ 'o-btn-primary' if b.primary else 'o-btn-secondary' }}" href="{{ b.url }}"{% if b.target %} target="{{ b.target }}" rel="noopener"{% endif %}{% if b.spa == 'off' %} data-spa="off"{% endif %}>{{ b.label }}</a>
+          <a class="o-btn {{ 'o-btn-primary' if b.primary else 'o-btn-secondary' }}" href="{{ b.url }}"{% if b.target %} target="{{ b.target }}" rel="noopener"{% endif %}{% if b.spa == 'off' %} data-spa="off"{% endif %}{% if b.modal == 'entregas' %} data-entregas-modal{% endif %}>{{ b.label }}</a>
           {% else %}
           <form method="post" action="{{ b.url }}" {% if b.confirm %}data-confirm="{{ b.confirm }}" data-confirm-title="{{ b.confirm_title or b.label }}" data-confirm-ok="{{ b.label }}"{% endif %}{% if b.justificativa %} data-justificativa="1"{% endif %}{% if b.emitindo %} data-emitindo="{{ b.emitindo }}"{% endif %}>
             {% if b.justificativa %}<input type="hidden" name="justificativa" value="">{% endif %}
@@ -75,5 +76,9 @@
     <button class="o-btn o-btn-secondary" type="button" data-dialog-close>Cancelar</button>
   </footer>
 </dialog>
+{% endif %}
+{% if not is_new and (flow_buttons or [])|selectattr('modal', 'equalto', 'entregas')|list %}
+<dialog class="o-modal o-modal-wide" id="entregas-modal" aria-label="Registrar entrega ou recebimento"><div data-entregas-body></div></dialog>
+<script src="/static/entregas.js?v={{ version }}" defer></script>
 {% endif %}
 {% endblock %}

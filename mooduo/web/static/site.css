@@ -220,7 +220,7 @@
 /* ---------------------------------------------------------------- editor (retaguarda) */
 .site-editor { display: grid; grid-template-columns: 200px minmax(0, 1fr) 280px; gap: 12px; align-items: start; }
 .site-bib, .site-props { background: var(--mooduo-surface, #fff); border: 1px solid var(--mooduo-border, #ddd);
-  border-radius: 12px; padding: 12px; }
+  border-radius: 8px; padding: 12px; }
 .site-bib button, .site-bloco { cursor: grab; }
 .site-bib button { display: block; width: 100%; text-align: left; margin: 0 0 6px; }
 .site-canvas { min-height: 240px; display: grid; gap: 8px; }
@@ -228,7 +228,7 @@
 .site-bloco.selecionado { border-color: var(--mooduo-primary, #0B6B57); }
 .site-bloco header { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: #555; }
 .site-drop { min-height: 28px; border: 1px dashed #c8c8c8; border-radius: 8px; margin-top: 6px; padding: 4px; }
-.site-previa { margin-top: 12px; height: 640px; width: 100%; border: 1px solid #ddd; border-radius: 12px; background: #fff; }
+.site-previa { margin-top: 12px; height: 640px; width: 100%; border: 1px solid #ddd; border-radius: 8px; background: #fff; }
 .site-largura { display: flex; gap: 6px; margin-bottom: 8px; }
 .site-props label { display: grid; gap: 4px; margin: 0 0 10px; font-size: 13px; }
 .site-props textarea { min-height: 96px; font-family: inherit; }

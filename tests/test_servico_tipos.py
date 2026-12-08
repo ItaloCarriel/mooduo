@@ -129,7 +129,7 @@ def test_os_do_tipo_comeca_na_primeira_situacao_e_so_segue_as_transicoes(make_en
         os_ = S.mudar_situacao(env, os_, ag.id)
         assert env["svc.situacao"].browse([os_.situacao_id]).nome == "Aguardando aprovação"
         textos = [e.descricao for e in env["svc.evento"].search(Filter.eq("ordem_id", os_.id), order="quando, id")]
-        assert textos[0].startswith("OS ") and "Situação: Orçamento" in textos and "Situação: Aguardando aprovação" in textos
+        assert textos[0].endswith(" aberta") and not textos[0].startswith("OS OS") and "Situação: Orçamento" in textos and "Situação: Aguardando aprovação" in textos
 
 
 def test_aprovacao_do_cliente_libera_o_recebimento(make_env):

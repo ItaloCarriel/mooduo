@@ -46,6 +46,9 @@ def migrate() -> list[str]:
         from .addons.mooduo_fatura.sincronizacao import garantir as garantir_sincronizacao_financeiro
 
         garantir_sincronizacao_financeiro(conn)
+        from .segredos import garantir as garantir_segredos
+
+        garantir_segredos(conn)       # limpa segredos do outbox/inbox do nó (eventos antigos; só contagens no log)
     return order
 
 

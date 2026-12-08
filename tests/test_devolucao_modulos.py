@@ -262,7 +262,7 @@ def test_menus_rotas_e_telas_da_devolucao_ficam_em_vendas_e_compras_nao_no_estoq
 
     apps = {a["key"]: a for a in web.APPS}
     assert ("Devolução de Venda", "/financeiro/movimentos?f=devolucoes_venda&app=vendas") in apps["vendas"]["menus"]
-    assert ("Devolução de Compra", "/financeiro/movimentos?f=devolucoes_compra&app=compras") in apps["compras"]["menus"]
+    assert ("Devoluções de compra", "/financeiro/movimentos?f=devolucoes_compra&app=compras") in apps["compras"]["menus"]
     assert "/devolucao-venda" in apps["vendas"]["prefixes"] and "/devolucao-compra" in apps["compras"]["prefixes"]
     assert not any("evolu" in rotulo for rotulo, _ in apps["estoque"]["menus"])
     from mooduo.web import devolucao_web

@@ -8,12 +8,29 @@ que também contém este.
 
 from __future__ import annotations
 
+import datetime as dt
+import logging
+import re
+
 from mooduo.orm import Model, computed, fields, post_write_hooks
 
 from .regras_contabeis import LANCAMENTOS, REGIMES, limpar_cache
 from .tabelas import CONCILIA_SEMPRE, GRUPOS_INTERNOS, TIPOS_CONTA, grupo_interno, traz_saldo_inicial
 
 _reclassificando = False
+log = logging.getLogger("mooduo.financeiro")
+
+# Máscara do Plano Referencial (C31). Até a migração do referencial, só aviso no log: nenhuma conta
+# de hoje casa com ela (plano contábil, seção 5.3 e risco 15). O bloqueio entra na Etapa 7b.
+MASCARA_C31 = (re.compile(r"^[1-3](\.\d{2}){4,5}\.(\d{3}|\d{5})$"), re.compile(r"^9(\.\d{2}){3}\.\d{3}$"))
+_avisados: set[str] = set()
+
+
+def _avisar_mascara(codigo: str) -> None:
+    if _reclassificando or not codigo or codigo in _avisados or any(m.match(codigo) for m in MASCARA_C31):
+        return
+    _avisados.add(codigo)
+    log.warning("conta %s fora da máscara do Plano Referencial (C31): só aviso até a migração", codigo)
 
 
 def cabe_no_prefixo(inicio: str | None, fim: str | None, codigo: str | None) -> bool:
@@ -236,6 +253,11 @@ def _conta_hook(model, vals, rec):
     vals["traz_saldo_inicial"] = traz_saldo_inicial(tipo)
     if tipo in CONCILIA_SEMPRE:
         vals["conciliavel"] = True
+    if tipo == "off_balance" and vals.get("conciliavel", m.get("conciliavel")):
+        # Odoo (account_account.py:184-193): conta de compensação não concilia nem leva imposto
+        raise ValueError("Conta de compensação (fora do balanço) não pode permitir conciliação.")
+    if "codigo" in vals or rec is None:
+        _avisar_mascara(vals.get("codigo", codigo))
     cid = _empresa(model, vals, rec)
     vals["grupo_id"] = _melhor(_linhas(model.env, "fin.grupo_conta"), vals.get("codigo", codigo), cid)
     return vals
@@ -270,7 +292,71 @@ def _apos_gravar(records, action) -> None:
         reclassificar(records.env)
     finally:
         _reclassificando = False
+log = logging.getLogger("mooduo.financeiro")
+
+# Máscara do Plano Referencial (C31). Até a migração do referencial, só aviso no log: nenhuma conta
+# de hoje casa com ela (plano contábil, seção 5.3 e risco 15). O bloqueio entra na Etapa 7b.
+MASCARA_C31 = (re.compile(r"^[1-3](\.\d{2}){4,5}\.(\d{3}|\d{5})$"), re.compile(r"^9(\.\d{2}){3}\.\d{3}$"))
+_avisados: set[str] = set()
+
+
+def _avisar_mascara(codigo: str) -> None:
+    if _reclassificando or not codigo or codigo in _avisados or any(m.match(codigo) for m in MASCARA_C31):
+        return
+    _avisados.add(codigo)
+    log.warning("conta %s fora da máscara do Plano Referencial (C31): só aviso até a migração", codigo)
 
 
 if _apos_gravar not in post_write_hooks:
     post_write_hooks.append(_apos_gravar)
+
+
+# --------------------------------------------------------------------------- histórico da conta (fin_conta_versao)
+def versionar(env, conta_ids, hoje=None) -> int:
+    """Código, nome e tipo de cada conta com vigência (plano contábil, Etapa 4; spec 3.3).
+
+    A conta sem versão ganha a inicial. Se o código, o nome ou o tipo mudou, a versão aberta fecha na
+    véspera e abre outra a partir de hoje (no mesmo dia, a versão aberta de hoje é só atualizada).
+    Devolve quantas versões foram gravadas.
+    """
+    if not conta_ids:
+        return 0
+    if env.conn.execute("SELECT to_regclass('fin_conta_versao')").fetchone()[0] is None:
+        return 0                                         # banco antes da migração 0006
+    from mooduo import clock
+
+    hoje = hoje or clock.hoje(env)
+    gravadas = 0
+    rows = env.conn.execute(
+        """SELECT c.id, c.company_id, c.codigo, c.nome, c.tipo, v.id, v.codigo, v.nome, v.tipo, v.valido_de
+             FROM fin_conta c
+             LEFT JOIN fin_conta_versao v ON v.conta_id = c.id AND v.valido_ate IS NULL
+            WHERE c.id = ANY(%s)""", (list(conta_ids),)).fetchall()
+    for cid, emp, codigo, nome, tipo, vid, vcod, vnome, vtipo, vde in rows:
+        if vid is not None and (vcod, vnome, vtipo) == (codigo, nome, tipo):
+            continue
+        if vid is not None and vde >= hoje:
+            env.conn.execute("UPDATE fin_conta_versao SET codigo=%s, nome=%s, tipo=%s WHERE id=%s",
+                             (codigo, nome, tipo, vid))
+        else:
+            motivo = "versão inicial"
+            if vid is not None:
+                env.conn.execute("UPDATE fin_conta_versao SET valido_ate=%s WHERE id=%s",
+                                 (hoje - dt.timedelta(days=1), vid))
+                motivo = "alteração de " + ", ".join(
+                    n for n, a, b in (("código", vcod, codigo), ("nome", vnome, nome), ("tipo", vtipo, tipo)) if a != b)
+            env.conn.execute(
+                """INSERT INTO fin_conta_versao (id, company_id, conta_id, codigo, nome, tipo, valido_de, motivo)
+                   VALUES (gen_random_uuid(), %s, %s, %s, %s, %s, %s, %s)""",
+                (emp, cid, codigo, nome, tipo, hoje, motivo))
+        gravadas += 1
+    return gravadas
+
+
+def _versionar_apos_gravar(records, action) -> None:
+    if records and records._name == "fin.conta" and action != "arquivado":
+        versionar(records.env, [r.id for r in records])
+
+
+if _versionar_apos_gravar not in post_write_hooks:
+    post_write_hooks.append(_versionar_apos_gravar)

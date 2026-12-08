@@ -26,14 +26,14 @@
 
   {% if d.financeiro %}
   <section class="pr-cards" aria-label="Faturamento {{ quando }}">
-    {{ card('Faturamento ' ~ quando, d.financeiro.faturamento|brl, d.financeiro.os ~ ' atendimento(s) fechado(s)', os_url, 'pr-destaque') }}
+    {{ card('Faturamento ' ~ quando, d.financeiro.faturamento|brl, plural(d.financeiro.os, 'atendimento fechado', 'atendimentos fechados'), os_url, 'pr-destaque') }}
     {{ card('Ticket médio', d.financeiro.ticket|brl, 'por atendimento fechado', os_url, 'pr-info') }}
-    {{ card('Clientes atendidos', d.financeiro.clientes, d.financeiro.novos ~ ' novo(s) ' ~ quando, '/clientes?app=' ~ app_chave) }}
+    {{ card('Clientes atendidos', d.financeiro.clientes, plural(d.financeiro.novos, 'novo', 'novos') ~ ' ' ~ quando, '/clientes?app=' ~ app_chave) }}
   </section>
   {% endif %}
 
   <section class="pr-cards" aria-label="Agenda {{ quando }}">
-    {{ card('Agendamentos ' ~ quando, d.agenda.total, d.agenda.por_estado.agendado ~ ' agendado(s) · ' ~ d.agenda.por_estado.chegou ~ ' esperando', ag_url, 'pr-info') }}
+    {{ card('Agendamentos ' ~ quando, d.agenda.total, plural(d.agenda.por_estado.agendado, 'agendado', 'agendados') ~ ' · ' ~ d.agenda.por_estado.chegou ~ ' esperando', ag_url, 'pr-info') }}
     {{ card('Concluídos', d.agenda.por_estado.concluido, 'atendimentos feitos ' ~ quando, ag_url ~ '&f=concluido', 'pr-bom') }}
     {{ card('Faltas', d.agenda.faltas, ('taxa de ' ~ d.agenda.taxa_falta ~ '% dos atendimentos') if d.agenda.taxa_falta is not none else 'ninguém faltou ou ainda sem atendimentos', ag_url ~ '&f=faltou', ('pr-critico' if (d.agenda.taxa_falta or 0) >= 20 else ('pr-alerta' if d.agenda.faltas else ''))) }}
     {{ card('Na fila agora', d.agenda.por_estado.chegou, 'clientes que já chegaram', ag_url ~ '&f=chegou', 'pr-info') }}
@@ -82,7 +82,7 @@
           {% endfor %}
         </ul>
       </details>
-      {% else %}<div class="pr-vazio-bloco"><svg viewBox="0 0 64 64" aria-hidden="true"><rect x="10" y="14" width="44" height="40" rx="8" fill="none" stroke="var(--mooduo-border-strong)" stroke-width="2"/><path d="M10 26h44M22 8v10M42 8v10" stroke="var(--mooduo-border-strong)" stroke-width="2" stroke-linecap="round"/><path d="M24 40l6 6 10-12" fill="none" stroke="var(--mooduo-primary)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><b>Nenhum agendamento para hoje</b><p>Marque o primeiro horário do dia e ele aparece aqui, por profissional.</p><a data-spa="off" class="o-btn o-btn-primary" href="/servicos/agendamentos/novo?app={{ app_chave }}">Novo agendamento</a></div>{% endfor %}
+      {% else %}<div class="pr-vazio-bloco"><svg viewBox="0 0 64 64" aria-hidden="true"><rect x="10" y="14" width="44" height="40" rx="8" fill="none" stroke="var(--mooduo-border-strong)" stroke-width="2"/><path d="M10 26h44M22 8v10M42 8v10" stroke="var(--mooduo-border-strong)" stroke-width="2" stroke-linecap="round"/><path d="M24 40l6 6 10-12" fill="none" stroke="var(--mooduo-primary)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><b>Nenhum agendamento para hoje</b><p>Marque o primeiro horário do dia e ele aparece aqui, por {{ rotulos.profissional|lower }}.</p><a data-spa="off" class="o-btn o-btn-primary" href="/servicos/agendamentos/novo?app={{ app_chave }}">Novo agendamento</a></div>{% endfor %}
     </section>
 
     <section class="pr-bloco" aria-label="Próximos clientes">

@@ -173,6 +173,44 @@ def test_telas_do_restaurante_abrem():
         assert "Comandas" in c.get("/restaurante").text
 
 
+def test_todos_os_links_do_menu_do_restaurante_abrem():
+    """Cada endereço do menu do Restaurante tem rota (log 482: /restaurante/promocoes estava no menu e no CONFIG
+    das telas genéricas, mas sem rota registrada, e o clique dava 404)."""
+    from fastapi.testclient import TestClient
+
+    from mooduo.seed import ADMIN_PASSWORD
+    from mooduo.web.app import APPS, app
+
+    menu = next(a for a in APPS if a["key"] == "restaurante")["menus"]
+    rotas = [href for _nome, alvo in menu for href in ([alvo] if isinstance(alvo, str) else [h for _n, h in alvo])]
+    assert "/restaurante/promocoes" in rotas
+    with TestClient(app) as c:
+        assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
+        for rota in rotas:
+            assert c.get(rota).status_code == 200, rota
+        assert c.get("/restaurante/promocoes/novo").status_code == 200
+        assert "Promoções da tela de descanso" in c.get("/restaurante/promocoes").text
+
+
+def test_links_da_tela_do_salao_abrem():
+    """Os links da tela /restaurante/mapa têm rota (log 737: "Nova comanda" e "Abrir uma" apontavam para
+    /restaurante/new, que não existe; a tela genérica de comanda nova é /restaurante/novo)."""
+    import re
+
+    from fastapi.testclient import TestClient
+
+    from mooduo.seed import ADMIN_PASSWORD
+    from mooduo.web.app import app
+
+    with TestClient(app) as c:
+        assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
+        r = c.get("/restaurante/mapa")
+        assert r.status_code == 200
+        links = set(re.findall(r'href="(/restaurante[^"#?]*)', r.text))
+        assert "/restaurante/novo" in links and "/restaurante/new" not in links
+        for link in sorted(links):
+            assert c.get(link).status_code == 200, link
+
 # ---------------------------------------------------------------- incremento 2: KDS
 def _fila_pronta(env, nome="Mesa K"):
     pizza = env["rest.item"].create({"nome": "Pizza K", "preco": "50"})
@@ -269,7 +307,7 @@ def test_kds_web_pagina_dados_acoes_e_websocket():
             with c.websocket_connect("/restaurante/kds/ws"):
                 pass
         assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
-        assert "Tela da cozinha" in c.get("/restaurante/kds").text
+        assert "Cozinha" in c.get("/restaurante/kds").text
         dados = c.get("/restaurante/kds/dados").json()["itens"]
         assert any(i["id"] == lid and i["estado"] == "enviado" for i in dados)
         with c.websocket_connect("/restaurante/kds/ws") as ws:
@@ -503,7 +541,7 @@ def test_faturar_comanda_so_fechada_e_idempotente(make_env, monkeypatch):
         R.fechar_comanda(env, comanda.id)
         mov = FT.faturar_comanda(env, comanda.id)
         assert mov.tipo == "venda" and mov.valor_total == D("80.00")          # os itens; a taxa fica de fora
-        assert mov.narracao and "Taxa de serviço de R$ 8.00" in mov.narracao
+        assert mov.narracao and "Taxa de serviço de R$ 8,00" in mov.narracao
         assert env["core.parceiro"].browse([mov.parceiro_id]).nome == "Consumidor final"
         linhas = list(env["fin.movimento_linha"].search(Filter.eq("movimento_id", mov.id)))
         assert [ln.produto_id for ln in linhas if ln.tipo_linha == "produto"] == [prod.id]
@@ -738,7 +776,7 @@ def test_qr_e_pagina_publica_da_mesa():
         folha = c.get(f"/restaurante/qr-das-mesas?mesa={mid}").text
         assert f"https://erp.exemplo.com/m/{cid}/{codigo}" in folha
         mapa = c.get("/restaurante/mapa").text
-        assert f"QR{suf}" in mapa and "pedido(s) do cliente" in mapa
+        assert f"QR{suf}" in mapa and ("pedido do cliente" in mapa or "pedidos do cliente" in mapa)
         r = c.post(f"/restaurante/mapa/mesa/{mid}/abrir", follow_redirects=False)
         assert r.status_code == 303 and r.headers["location"].endswith("/lancar")
         assert "QR da mesa" in c.get(f"/restaurante/mesas/{mid}").text
@@ -1099,7 +1137,7 @@ def test_terminal_web_pagina_dados_lote_e_service_worker():
         assert sw.status_code == 200 and sw.headers["service-worker-allowed"] == "/restaurante/"
         assert "javascript" in sw.headers["content-type"] and "mooduo-terminal" in sw.text
         assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
-        assert "Terminal do garçom" in c.get("/restaurante/terminal").text
+        assert "Garçom" in c.get("/restaurante/terminal").text
         dados = c.get("/restaurante/terminal/dados").json()
         assert any(m["id"] == mid for m in dados["mesas"]) and dados["gerado_em"]
         lote = {"operacoes": [_lancar_op(f"w1-{suf}", mid, iid, 3), {"chave": f"w2-{suf}", "tipo": "enviar", "mesa_id": mid}]}
@@ -1112,7 +1150,7 @@ def test_terminal_web_pagina_dados_lote_e_service_worker():
         itens = c.get("/restaurante/kds/dados").json()["itens"]
         mine = [i for i in itens if i["descricao"] == f"Prato terminal {suf}"]
         assert len(mine) == 1 and mine[0]["quantidade"] == "3"                             # chegou uma vez só na cozinha
-        assert "Terminal do garçom" in c.get("/restaurante").text                          # no menu
+        assert "Garçom" in c.get("/restaurante").text                          # no menu
         c.post(f"/restaurante/{mine[0]['comanda']}/cancelar")
 
 
@@ -1176,7 +1214,7 @@ def test_fluxo_completo_varias_mesas_lancar_cozinha_pagar_fechar_e_faturar(make_
         f1, f2, f3 = (FT.faturar_comanda(env, c.id) for c in (c1, c2, c3))
         assert [f.valor_total for f in (f1, f2, f3)] == [D("100.00"), D("50.00"), D("30.00")]
         assert len({f1.id, f2.id, f3.id}) == 3 and all(f.tipo == "venda" for f in (f1, f2, f3))
-        assert "Taxa de serviço de R$ 10.00" in f1.narracao and "Taxa" not in (f2.narracao or "")
+        assert "Taxa de serviço de R$ 10,00" in f1.narracao and "Taxa" not in (f2.narracao or "")
         linhas1 = list(env["fin.movimento_linha"].search(Filter.eq("movimento_id", f1.id), order="sequencia"))
         assert [(ln.produto_id, ln.quantidade) for ln in linhas1 if ln.tipo_linha == "produto"] == [
             (prod_a.id, D("2")), (prod_b.id, D("2"))]
@@ -1248,7 +1286,7 @@ def test_telas_do_restaurante_tem_margem_menu_agrupado_e_arquivos_versionados():
             assert "rest-pagina" in html, rota                                        # margem lateral como no resto do sistema
             assert "/static/restaurante.css?v=" in html, rota                         # o navegador guarda estáticos por um ano
         menu = c.get("/restaurante").text
-        for rotulo in ("Salão", "Cadastros", "Delivery", "Mapa do salão", "Terminal do garçom", "Tela da cozinha", "QR das mesas"):
+        for rotulo in ("Operação", "Gestão", "Cadastros", "Delivery", "Salão", "Garçom", "Cozinha", "QR das mesas"):
             assert rotulo in menu, rotulo
         css = c.get("/static/restaurante.css").text
         assert ".rest-pagina" in css and ".mapa-legenda" in css
@@ -2130,7 +2168,7 @@ def test_telas_dos_papeis_fotos_cliente_e_chamado_pela_web():
             assert c.get(f"/restaurante/gerente?dias={dias}").status_code == 200
         assert c.get("/restaurante/gerente?dias=999").status_code == 200                           # período inválido volta para hoje
         menu = c.get("/restaurante").text
-        for rotulo in ("Painel", "Caixa", "Gerente", "Salão", "Cadastros", "Delivery"):
+        for rotulo in ("Painel", "Caixa", "Gerência", "Salão", "Cadastros", "Delivery"):
             assert rotulo in menu, rotulo
         for arq in ("painel", "caixa", "gerente", "cliente", "atalhos"):
             js = c.get(f"/static/restaurante_{arq}.js")

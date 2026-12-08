@@ -7,7 +7,8 @@ Fontes (nada digitado de novo):
   (Cadastros › Estados/Cidades) e as reduções do produto.
 
 Regras desta versão (levantam erro explícito quando não cobertas, em vez de adivinhar):
-* IBS/CBS é OBRIGATÓRIO quando o pacote vigente é o da Reforma Tributária (PL_010h, matriz de versões) e o emitente é
+* IBS/CBS é OBRIGATÓRIO quando o pacote vigente na data de emissão tem leiaute da Reforma Tributária
+  (``nivel_rtc >= 1`` na matriz de versões: PL_010h, PL_010i e os seguintes; nunca pelo NOME do pacote) e o emitente é
   CRT 3: item sem CST/cClassTrib/CBS, ou estado/município sem alíquota de IBS cadastrada, bloqueia a emissão. Para
   CRT 1/2 o grupo não é gerado (o Simples usa grupo próprio, ainda não suportado).
 * O destino do IBS é o município do cliente (``municipio_ibge``); sem isso, o da empresa.
@@ -27,13 +28,14 @@ from __future__ import annotations
 import datetime as dt
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
+from mooduo import clock
 from mooduo.addons.mooduo_settings.models import get_values
 from mooduo.addons.mooduo_settings.pagamento import CODIGO_NFE
 from mooduo.orm import Filter
 
 from .emissor.nfe import builder as B
-from .emissor.nucleo.erros import ErroFiscal
-from .emissor.nucleo.matriz import pacote_vigente
+from .emissor.nucleo.erros import ErroConfiguracao, ErroFiscal
+from .emissor.nucleo.matriz import NIVEL_RTC_IBSCBS, inicio_ibscbs, pacote_vigente
 
 ZERO = Decimal("0")
 CEM = Decimal("100")
@@ -69,8 +71,35 @@ def _reg(env, modelo: str, rid):
     return dict(rec._records[0]) if rec else {}
 
 
-def ibscbs_obrigatorio(crt: int, dia: dt.date) -> bool:
-    return int(crt) == 3 and pacote_vigente("nfe", dia).id == "PL_010h"
+# IBS/CBS obrigatórios em produção para o CRT 3 (início do PL_010h). Rede de segurança da guarda abaixo: mesmo que
+# uma matriz trocada não tenha nenhum pacote com nivel_rtc >= 1, depois desta data o CRT 3 não sai sem o grupo.
+INICIO_IBSCBS_CRT3 = dt.date(2026, 8, 3)
+
+
+def _ibscbs_ligado(crt, dia: dt.date, documento: str = "nfe") -> bool:
+    """CRT 3 + pacote vigente DO DOCUMENTO (``nfe`` ou ``nfce``) com leiaute da RTC (``nivel_rtc >= NIVEL_RTC_IBSCBS``).
+    Se o CRT é 3, a data já passou do início do IBS/CBS e o pacote vigente NÃO tem o leiaute, levanta
+    :class:`ErroConfiguracao` (erro alto) em vez de emitir a nota sem o grupo IBS/CBS em silêncio. A NFC-e pergunta
+    o pacote de ``nfce`` (a carga da matriz garante que nfe e nfce viram no mesmo dia e nível)."""
+    if int(crt) != 3:
+        return False
+    if documento not in ("nfe", "nfce"):
+        raise ErroConfiguracao(f"guarda do IBS/CBS só vale para nfe/nfce, não {documento!r}")
+    p = pacote_vigente(documento, dia)
+    if (p.nivel_rtc or 0) >= NIVEL_RTC_IBSCBS:
+        return True
+    inicio = min(filter(None, (inicio_ibscbs(documento), INICIO_IBSCBS_CRT3)))
+    if dia >= inicio:
+        raise ErroConfiguracao(
+            f"pacote vigente sem leiaute IBS/CBS: em {dia:%d/%m/%Y} a matriz de versões aponta {p.id} "
+            f"(nivel_rtc={p.nivel_rtc}) e o emitente é CRT 3, que precisa do grupo IBS/CBS desde "
+            f"{inicio:%d/%m/%Y}. Corrija a matriz (emissor/config/matriz_versoes.yaml ou MOODUO_FISCAL_MATRIZ); "
+            "a nota não foi emitida.")
+    return False
+
+
+def ibscbs_obrigatorio(crt: int, dia: dt.date, documento: str = "nfe") -> bool:
+    return _ibscbs_ligado(crt, dia, documento)
 
 
 def aliquotas_ibs(env, uf: str, municipio_ibge: str) -> tuple[Decimal, Decimal]:
@@ -277,6 +306,10 @@ def _pis_cofins(prod: dict, base: Decimal, tributo: str) -> dict:
     cst = str(prod.get(f"{tributo}_cst_saida") or "")
     if not cst:
         raise DadoFiscalAusente(f"O produto {prod.get('nome')} não tem o CST do {tributo.upper()} de saída.")
+    if cst == "03":            # por unidade de medida: falta o grupo PISQtde/COFINSQtde no XML
+        raise DadoFiscalAusente(
+            f"O produto {prod.get('nome')} está com CST 03 de {tributo.upper()} (alíquota por unidade de medida). "
+            "O Mooduo ainda não emite nota com esse CST. Ajuste o cadastro ou fale com o Fiscal antes de emitir.")
     if cst in ("01", "02") or ("49" <= cst <= "99"):
         aliq = _d(prod.get(f"{tributo}_percentual_saida"))
         return {"cst": cst, "base": base, "aliquota": aliq, "valor": (base * aliq / CEM).quantize(CENT, ROUND_HALF_UP)}
@@ -394,7 +427,7 @@ def _montar(env, parceiro_id, forma_id, linhas: list[dict], observacao, *, serie
             troco: Decimal | None = None, consumidor: dict | None = None) -> B.NotaFiscal:
     from .servico import emitente_da_empresa
 
-    emissao = emissao or dt.datetime.now().astimezone()
+    emissao = emissao or clock.now().astimezone(clock.fuso(env))      # fuso fiscal da empresa, não o do processo
     emit = emitente_da_empresa(env)
     faltam = [r for r, v in (("Endereço", emit.endereco.logradouro), ("Bairro", emit.endereco.bairro),
                              ("CEP", emit.endereco.cep), ("Código IBGE da cidade", emit.endereco.cod_municipio),
@@ -408,8 +441,8 @@ def _montar(env, parceiro_id, forma_id, linhas: list[dict], observacao, *, serie
     interestadual = uf_dest != emit_uf
     mun_dest = mun_dest or emit.endereco.cod_municipio
 
-    obrigatorio = ibscbs_obrigatorio(emit.crt, emissao.date())
-    gera_ibscbs = int(emit.crt) == 3 and pacote_vigente("nfe", emissao.date()).id == "PL_010h"
+    obrigatorio = ibscbs_obrigatorio(emit.crt, emissao.date(), "nfce" if int(modelo) == 65 else "nfe")
+    gera_ibscbs = obrigatorio          # a mesma regra (CRT 3 + nivel_rtc >= 1); antes era a condição repetida
     p_uf = p_mun = None
     if gera_ibscbs:
         p_uf, p_mun = aliquotas_ibs(env, uf_dest, mun_dest)
@@ -539,31 +572,120 @@ def montar_nota_do_pdv(env, venda_id, *, serie: int = 1, numero: int | None = No
                    consumidor=consumidor)
 
 
-def emitir_venda_pdv(env, venda_id, *, permitir_producao: bool = False, em=None, contingencia: bool = False):
+def _contingencia_rejeitada(env, origem: tuple[str, str]):
+    """A última NFC-e de contingência (tpEmis 9) desta venda que a SEFAZ rejeitou depois, se houver."""
+    docs = env["fiscal.emitido"].search(Filter.and_(
+        Filter.eq("documento", "nfce"), Filter.eq("origem_modelo", origem[0]), Filter.eq("origem_id", origem[1]),
+        Filter.eq("situacao", "rejeitada"), Filter.eq("tp_emis", 9)), order="criado_em desc", limit=1)
+    return docs or None
+
+
+def _data_do_xml(xml: str, tag: str) -> dt.datetime | None:
+    import re
+
+    achado = re.search(rf"<(?:\w+:)?{tag}>([^<]+)<", xml or "")
+    if not achado:
+        return None
+    try:
+        return dt.datetime.fromisoformat(achado.group(1).strip())
+    except ValueError:
+        return None
+
+
+def venda_recuperada(env, venda_id) -> bool:
+    """A venda veio do caixa sem conexão e chegou depois pela sincronização (tem ``uuid_local``/``vendida_em``)."""
+    venda = env["pos.venda"].browse([venda_id])
+    if not venda:
+        return False
+    campos = venda._fields
+    return bool(("uuid_local" in campos and venda.uuid_local) or ("vendida_em" in campos and venda.vendida_em))
+
+
+def emitir_venda_pdv(env, venda_id, *, permitir_producao: bool = False, em=None, contingencia: bool = False,
+                     venda_offline_em: dt.datetime | None = None, relogio_divergente: str | None = None,
+                     sem_contingencia: bool = False):
     """Emite a NFC-e da venda do PDV e liga o documento à venda. O número reservado é reaproveitado na rejeição.
 
-    ``contingencia=True`` é a venda feita sem conexão: a NFC-e já nasce offline (tpEmis 9) e, se a SEFAZ
-    responder, é autorizada na hora.
+    O ``dhEmi`` é sempre o momento da emissão (no fuso da empresa). ``contingencia=True`` emite direto offline
+    (tpEmis 9), ainda com a hora atual.
+
+    Venda **recuperada** (o caixa vendeu sem conexão e a venda chegou depois, sem NFC-e gerada no momento da venda):
+    orientação do Fiscal Mooduo, nunca dhEmi retroativo (rejeição 704). Sai NFC-e normal com a data e hora atuais e
+    a data original da venda (``venda_offline_em``) vai no ``infCpl``; ``relogio_divergente`` avisa que essa hora
+    veio de um relógio de caixa que não confere.
+
+    NFC-e de contingência (tpEmis 9) gerada de fato no momento da venda e rejeitada depois que o cliente saiu é
+    corrigida e transmitida de novo com o **mesmo número, a mesma série, o mesmo dhEmi e a mesma chave**
+    (AS 19/16 cl. 11 §1º III). Nunca vira nota nova. Só nesse caso o dhEmi é anterior ao envio.
     """
     from . import servico
 
+    venda_atual = env["pos.venda"].browse([venda_id])
+    if venda_atual and venda_atual.estado == "cancelada":
+        # N4 (Fiscal, #205): venda cancelada não emite NFC-e nem "corrige e transmite" uma contingência rejeitada
+        raise ErroFiscal("A venda está cancelada: a NFC-e não é emitida nem transmitida de novo. Conciliação do "
+                         "gerente.")
     origem = ("pos.venda", str(venda_id))
-    emissao = dt.datetime.combine(em, dt.time(12), tzinfo=dt.timezone.utc) if em else None
+    emissao: dt.datetime | None = None
+    contingencia_desde: dt.datetime | None = None
+    if not sem_contingencia and venda_recuperada(env, venda_id):
+        sem_contingencia = True                   # B1: venda recuperada nunca vira tpEmis 9 gerada pelo servidor
+        if venda_offline_em is None and "vendida_em" in env["pos.venda"]._fields:
+            venda_offline_em = env["pos.venda"].browse([venda_id]).vendida_em
+    recuperada_relogio = relogio_divergente
+    if em:
+        emissao = dt.datetime.combine(em, dt.time(12), tzinfo=clock.fuso(env))
+    codigo_numerico = None
+    anterior = _contingencia_rejeitada(env, origem)
+    if anterior is not None and not sem_contingencia:
+        emissao = _data_do_xml(anterior.xml_assinado, "dhEmi") or emissao
+        contingencia_desde = _data_do_xml(anterior.xml_assinado, "dhCont") or contingencia_desde
+        chave = anterior.chave or ""
+        codigo_numerico = int(chave[35:43]) if len(chave) == 44 and chave[35:43].isdigit() else None
+        contingencia = True
 
     def montar(e):
         da_venda = _SERIE_DO_PDV["da_venda"]
         serie = (da_venda(e, venda_id) if da_venda is not None else None) or serie_padrao(e, "nfce")
         numero, serie = numero_da_origem(e, origem, "nfce", serie)
-        return montar_nota_do_pdv(e, venda_id, serie=serie, numero=numero, emissao=emissao)
+        nf = montar_nota_do_pdv(e, venda_id, serie=serie, numero=numero, emissao=emissao)
+        if nf.emissao is None:                    # o mesmo instante vira o dhEmi (servico._fixar_data_e_responsavel)
+            nf.fuso = nf.fuso or clock.fuso(e)
+            nf.emissao = clock.now().astimezone(nf.fuso).replace(microsecond=0)
+        if contingencia_desde is not None:
+            nf.contingencia_em = contingencia_desde
+        if codigo_numerico is not None:
+            nf.codigo_numerico = codigo_numerico
+        if venda_offline_em:
+            complemento = texto_venda_offline(e, venda_offline_em, recuperada_relogio, emitida_em=nf.emissao)
+            if complemento not in (nf.informacao_complementar or ""):
+                nf.informacao_complementar = " ".join(
+                    x for x in (nf.informacao_complementar, complemento) if x)[:2000]
+        return nf
 
     r = _emitir(env, "nfce", origem, montar,
                 lambda e, nf, origem, permitir_producao: servico.emitir_nfe(
-                    e, nf, permitir_producao=permitir_producao, em=em, origem=origem, contingencia=contingencia),
+                    e, nf, permitir_producao=permitir_producao, em=em, origem=origem, contingencia=contingencia,
+                    permitir_contingencia=not sem_contingencia),
                 permitir_producao=permitir_producao)
     doc = env["fiscal.emitido"].search(Filter.and_(Filter.eq("documento", "nfce"), Filter.eq("chave", r.chave)), limit=1)
     if doc:
         env["pos.venda"].browse([venda_id]).write({"documento_fiscal_id": doc.id})
     return r
+
+
+def texto_venda_offline(env, vendida_em: dt.datetime, relogio_divergente: str | None = None,
+                        emitida_em: dt.datetime | None = None) -> str:
+    """O ``infCpl`` da NFC-e da venda recuperada (modelo da orientação do Fiscal, N7): a data original da venda feita
+    sem conexão e a hora em que a NFC-e foi emitida (dhEmi)."""
+    fuso = clock.fuso(env)
+    quando = vendida_em.astimezone(fuso)
+    emissao = (emitida_em or clock.now()).astimezone(fuso)
+    texto = (f"Venda realizada em {quando:%d/%m/%Y %H:%M} (horario local); "
+             f"NFC-e emitida em {emissao:%d/%m/%Y %H:%M} por falha de conexao do caixa")
+    if relogio_divergente:
+        texto += " (hora da venda informada pelo caixa, com relogio divergente do servidor)"
+    return texto + "."
 
 
 def aplicar_ajustes(nf: B.NotaFiscal, ajustes: dict | None) -> B.NotaFiscal:
@@ -694,6 +816,7 @@ def emitir_fatura(env, movimento_id, *, documento: str = "nfe", serie: int | Non
         _ligar_emitido(env, movimento_id)
         return res
     if documento == "nfse_nacional":
+        env = env_do_documento(env, movimento_id)        # número, prestador e certificado: os da empresa da fatura
         return _emitir(env, documento, origem,
                        lambda e: montar_dps_da_fatura(e, movimento_id, serie=serie, emissao=emissao),
                        lambda e, dps, origem, permitir_producao: servico.emitir_nfse(
@@ -702,18 +825,53 @@ def emitir_fatura(env, movimento_id, *, documento: str = "nfe", serie: int | Non
     raise ErroFiscal(f"documento fiscal desconhecido: {documento!r}")
 
 
+def env_do_documento(env, movimento_id):
+    """Ambiente na empresa DONA da fatura. A NFS-e sai com o CNPJ, a numeração, a configuração e o certificado da
+    empresa do documento, não da empresa ativa na sessão (quem vê matriz e filial pode estar com outra ativa)."""
+    mov = _reg(env, "fin.movimento", movimento_id)
+    cid = mov.get("company_id")
+    if cid and cid != env.company_id:
+        return env.with_company(cid)
+    return env
+
+
+# regime_tributario da empresa -> (opSimpNac, regApTribSN) da DPS (XSD 1.01, tiposComplexos: TSOpSimpNac/TSRegApTribSN)
+REG_AP_TRIB_SN_OPCOES = ("2", "3")
+
+
+def regime_da_dps(regime: str | None, reg_ap_trib_sn=None) -> tuple[int, int | None]:
+    """``mei`` -> 2 sem regApTribSN; ``simples`` -> 3 com regApTribSN 1; ``simples_excesso`` -> 3 com regApTribSN 2 ou 3,
+    vindo de Configurações › Fiscal › NFS-e Nacional (sem valor não emite: o sistema não escolhe por você);
+    os demais (normal, presumido, real) -> 1 sem regApTribSN. regApTribSN só existe para optante ME/EPP (E0162)."""
+    r = (regime or "").strip().lower()
+    if r == "mei":
+        return 2, None
+    if r == "simples":
+        return 3, 1
+    if r == "simples_excesso":
+        v = _digitos(reg_ap_trib_sn)
+        if v not in REG_AP_TRIB_SN_OPCOES:
+            raise DadoFiscalAusente(
+                "A empresa está no Simples Nacional com excesso de sublimite: informe o regime de apuração da NFS-e "
+                "(2 ou 3) em Configurações › Fiscal › NFS-e Nacional. O valor vem do contador.")
+        return 3, int(v)
+    return 1, None
+
+
 def montar_dps_da_fatura(env, movimento_id, *, serie: int | None = None, emissao: dt.datetime | None = None):
     """DPS da NFS-e Nacional a partir das linhas de SERVIÇO da fatura (a soma vira um só serviço da nota)."""
     from .emissor.nfse_nacional import builder as N
     from .servico import prestador_da_empresa
 
+    env = env_do_documento(env, movimento_id)
     mov = _reg(env, "fin.movimento", movimento_id)
     if not mov or mov.get("tipo") != "venda":
         raise DadoFiscalAusente("A NFS-e sai de uma fatura de cliente (venda).")
     linhas = _linhas_da_fatura(env, movimento_id, servicos=True)
     if not linhas:
         raise DadoFiscalAusente("A fatura não tem serviço: marque o tipo do produto como Serviço para emitir NFS-e.")
-    cfg = get_values(env, ["fiscal.nfse_serie", "fiscal.nfse_ctribnac", "fiscal.nfse_aliquota_iss"])
+    cfg = get_values(env, ["fiscal.nfse_serie", "fiscal.nfse_ctribnac", "fiscal.nfse_aliquota_iss",
+                           "fiscal.nfse_reg_ap_trib_sn"])
     ctrib = _digitos(cfg["fiscal.nfse_ctribnac"])
     if len(ctrib) != 6:
         raise DadoFiscalAusente("Informe o código de tributação nacional do serviço (6 números) em Configurações › Fiscal › "
@@ -736,14 +894,16 @@ def montar_dps_da_fatura(env, movimento_id, *, serie: int | None = None, emissao
                            parceiro.get("logradouro") if completo else "", parceiro.get("numero") or "S/N",
                            parceiro.get("bairro") or "", parceiro.get("complemento") or "", "", "",
                            parceiro.get("email") or "")
-    simples = (c.regime_tributario or "") == "simples"
+    op_simp_nac, reg_ap_trib_sn = regime_da_dps(c.regime_tributario, cfg.get("fiscal.nfse_reg_ap_trib_sn"))
+    # pAliq: o MEI nunca informa (E0600). Nos outros regimes só vai quando a configuração está preenchida; se o
+    # município de incidência já está no Sistema Nacional, a conferência avisa para deixar em branco (E0617/E0625).
+    aliquota = None if op_simp_nac == 2 else _d(cfg["fiscal.nfse_aliquota_iss"], None)
     serie_dps = int(serie or cfg["fiscal.nfse_serie"] or 1)
     # a rejeição (ou o 403 do servidor) reaproveita o número já reservado desta fatura em vez de gastar outro
     numero_dps, serie_dps = numero_da_origem(env, ("fin.movimento", str(movimento_id)), "nfse_nacional", serie_dps)
     return N.DPS(prestador=prestador_da_empresa(env), servico=N.Servico(ctrib, descricao, total, c.municipio_ibge),
                  numero=numero_dps, serie=serie_dps, tomador=tomador,
-                 emissao=emissao, op_simp_nac=3 if simples else 1, reg_ap_trib_sn=1 if simples else None,
-                 aliquota_issqn=_d(cfg["fiscal.nfse_aliquota_iss"], None))
+                 emissao=emissao, op_simp_nac=op_simp_nac, reg_ap_trib_sn=reg_ap_trib_sn, aliquota_issqn=aliquota)
 
 
 def emitir_venda(env, pedido_id, *, serie: int = 1, permitir_producao: bool = False, em=None):

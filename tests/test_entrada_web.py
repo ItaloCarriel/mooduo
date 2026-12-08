@@ -29,8 +29,9 @@ def test_fluxo_pelas_telas(web, conn, companies):
         S.gravar_documento(env, "nfe", resposta.Documento("000000000009001", "procNFe_v4.00.xsd", nfe_xml().encode()))
         did = env.conn.execute("SELECT id FROM dfe_documento WHERE nsu = %s", ("000000000009001",)).fetchone()[0]
     try:
-        # o app aparece na grade e a lista abre vazia, com o botão de entrar pela nota recebida
-        assert "Entrada de mercadoria" in web.get("/").text
+        # o app não tem ícone na grade (abre por Compras › Entrada de mercadoria); a lista abre vazia, com o botão
+        # de entrar pela nota recebida
+        assert 'data-app="entrada"' not in web.get("/").text
         tabela = web.get("/entrada/tabelas/cfops?q=1.102").text
         assert "1102" in tabela and "Compra para comercialização" in tabela
         t = web.get("/entrada").text

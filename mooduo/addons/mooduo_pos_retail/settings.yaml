@@ -25,12 +25,16 @@ sections:
             type: bool
             scope: company
             default: true
-          - key: pdv.bloquear_sem_estoque
-            label: Bloquear venda sem estoque
-            help: Desligado, a venda usa o saldo do sistema e pode deixar o produto negativo. Ligado, o caixa recusa o item sem quantidade.
-            type: bool
+          - key: pdv.estoque_negativo
+            label: Venda de produto sem estoque
+            help: Escolha o que o caixa faz quando o item pedido é maior que o saldo do sistema. "Permitir" vende e deixa o saldo negativo, sem aviso (como sempre foi). "Permitir e avisar" vende e mostra um aviso ao operador no momento de lançar o item. "Bloquear" recusa o item sem saldo.
+            type: select
             scope: company
-            default: false
+            default: permitir
+            options:
+              - ["permitir", "Permitir a venda"]
+              - ["avisar", "Permitir e avisar o operador"]
+              - ["bloquear", "Bloquear a venda"]
           - key: pdv.controle_terminal
             label: Cada computador abre só o caixa dele
             help: Depois que um caixa for vinculado a um computador (PDV › Computadores), o PDV de cada computador abre só o caixa vinculado a ele, e um caixa aberto não abre em outro computador. Desligado, qualquer computador abre qualquer caixa.

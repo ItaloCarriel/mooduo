@@ -120,7 +120,7 @@ def test_exporta_atualiza_e_cria_por_planilha(web):
     fab = web.post("/catalogo/fabricantes", data={"nome": f"Fab {token}"})
     fab_id = str(fab.url).split("?")[0].rsplit("/", 1)[-1]
     marca = web.post("/catalogo/marcas", data={"nome": f"Marca {token}", "fabricante_id": fab_id})
-    assert "salvo" in marca.text
+    assert "salva." in marca.text  # marca é feminina: "Marca … salva."
     marca_id = str(marca.url).split("?")[0].rsplit("/", 1)[-1]
     assert web.post("/catalogo/marcas", data={"nome": f"Outra {token}"}).status_code == 200
 

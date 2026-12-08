@@ -48,11 +48,11 @@ def ok(servico, corpo):
 
 
 def viagem_ciot(env):
-    contratante = env["core.parceiro"].create({"nome": "Contratante SA", "cpf_cnpj": "55666777000199",
+    contratante = env["core.parceiro"].create({"nome": "Contratante SA", "cpf_cnpj": "55666777000181",
                                                "tipo_pessoa": "juridica", "estado": "RO"})
     v, tracao = preparar(env, tp_emit="1", tp_transp="1", rntrc="12345678", ciot="123456789012",
                          contratante_id=contratante.id, valor_frete=D("1000"), pix="69999999999",
-                         ciot_destinatario="98765432000110", ciot_natureza="0001", ciot_distancia=1500,
+                         ciot_destinatario="98765432000198", ciot_natureza="0001", ciot_distancia=1500,
                          ciot_fim_viagem=dt.date(2026, 11, 28), inicio_viagem=dt.datetime(2026, 11, 22, 10))
     tracao.write({"n_eixos": 3})
     env["frete.veiculo"].browse([v.reboque_id]).write({"n_eixos": 2})
@@ -75,7 +75,7 @@ def test_declaracao_monta_o_corpo_do_contrato_da_antt(make_env, monkeypatch, ass
         corpo = chamadas[1][1]
         assert corpo["IdOperacaoTransporte"] == "123456789012" and corpo["TipoOperacao"] == 1
         assert corpo["CpfCnpjContratado"] == "12345678000195" and corpo["RNTRCContratado"] == "012345678"
-        assert corpo["CpfCnpjContratante"] == "55666777000199" and corpo["CpfCnpjDestinatario"] == "98765432000110"
+        assert corpo["CpfCnpjContratante"] == "55666777000181" and corpo["CpfCnpjDestinatario"] == "98765432000198"
         assert corpo["ValorFrete"] == 1000.0 and corpo["DataDeclaracao"] == "2026-11-22T09:00:00"
         assert corpo["DataInicioViagem"] == "2026-11-22" and corpo["DataFimViagem"] == "2026-11-28"
         assert corpo["IndContingencia"] is False and corpo["InfIndicadoresOperacionais"]["ComposicaoVeicular"] is True
@@ -251,7 +251,7 @@ def preparar_outra(env):
 # --------------------------------------------------------------------------- preenchimento ao selecionar
 def test_veiculo_de_terceiro_preenche_dono_e_rntrc_e_so_isso(make_env):
     with make_env("A") as env:
-        dono = env["core.parceiro"].create({"nome": "Dono Terceiro", "cpf_cnpj": "98765432000110", "tipo_pessoa": "juridica",
+        dono = env["core.parceiro"].create({"nome": "Dono Terceiro", "cpf_cnpj": "98765432000198", "tipo_pessoa": "juridica",
                                             "estado": "RO"})
         ve = env["frete.veiculo"].create({"placa": "DEF4G56", "tipo": "tracao", "tara": 7000, "proprio": False,
                                           "prop_parceiro_id": dono.id, "prop_rntrc": "87654321"})
@@ -273,8 +273,8 @@ def test_cidade_de_carga_preenche_a_uf_e_tipo_prestador_sugere_etc(make_env):
 def test_cfop_do_frete_sai_da_ufs_do_remetente_e_do_destinatario(make_env):
     with make_env("A") as env:
         a = env["core.parceiro"].create({"nome": "Rem RO", "cpf_cnpj": "11222333000181", "tipo_pessoa": "juridica", "estado": "RO"})
-        b = env["core.parceiro"].create({"nome": "Dest RO", "cpf_cnpj": "55666777000199", "tipo_pessoa": "juridica", "estado": "RO"})
-        c = env["core.parceiro"].create({"nome": "Dest AC", "cpf_cnpj": "98765432000110", "tipo_pessoa": "juridica", "estado": "AC"})
+        b = env["core.parceiro"].create({"nome": "Dest RO", "cpf_cnpj": "55666777000181", "tipo_pessoa": "juridica", "estado": "RO"})
+        c = env["core.parceiro"].create({"nome": "Dest AC", "cpf_cnpj": "98765432000198", "tipo_pessoa": "juridica", "estado": "AC"})
         assert FR.sugestoes(env, "frete.conhecimento", "destinatario_id", b.id, {"remetente_id": str(a.id)})["cfop_id"]["label"].startswith("5.353")
         assert FR.sugestoes(env, "frete.conhecimento", "destinatario_id", c.id, {"remetente_id": str(a.id)})["cfop_id"]["label"].startswith("6.353")
         assert FR.sugestoes(env, "frete.conhecimento", "destinatario_id", c.id, {}) == {}

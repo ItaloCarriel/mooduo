@@ -311,7 +311,7 @@ def test_montar_item_valor_zero_deve_gerar_totais_zero_sem_divisao_por_zero():
 
 
 def test_montar_homologacao_troca_nome_do_destinatario_e_do_primeiro_produto():
-    dest = B.Destinatario("98765432000110", "CLIENTE REAL LTDA", _end(), ind_ie=1, ie="123")
+    dest = B.Destinatario("98765432000198", "CLIENTE REAL LTDA", _end(), ind_ie=1, ie="123")
     raiz, _ = B.montar(_nota(destinatario=dest, itens=[_item(), _item(descricao="SEGUNDO")]))
     assert "HOMOLOGACAO" in _txt(raiz, "n:infNFe/n:dest/n:xNome")
     assert "HOMOLOGACAO" in _txt(raiz, "n:infNFe/n:det[1]/n:prod/n:xProd")
@@ -319,7 +319,7 @@ def test_montar_homologacao_troca_nome_do_destinatario_e_do_primeiro_produto():
 
 
 def test_montar_producao_mantem_o_nome_real():
-    dest = B.Destinatario("98765432000110", "CLIENTE REAL LTDA", _end(), ind_ie=1, ie="123")
+    dest = B.Destinatario("98765432000198", "CLIENTE REAL LTDA", _end(), ind_ie=1, ie="123")
     raiz, _ = B.montar(_nota(destinatario=dest, ambiente=1))
     assert _txt(raiz, "n:infNFe/n:dest/n:xNome") == "CLIENTE REAL LTDA"
     assert _txt(raiz, "n:infNFe/n:det/n:prod/n:xProd") == "PRODUTO"
@@ -417,7 +417,7 @@ def test_nota_qa_completa_assinada_valida_no_xsd_oficial(assinador_qa):
     if xsd.faltando("nfe"):
         pytest.skip("XSD oficiais da NF-e não instalados")
     ib = B.calcular_ibscbs(D("100"), D("0.1"), D("0"), D("0.9"), cst="000", c_class_trib="000001")
-    dest = B.Destinatario("98765432000110", "CLIENTE LTDA", _end(), ind_ie=1, ie="00000000000001")
+    dest = B.Destinatario("98765432000198", "CLIENTE LTDA", _end(), ind_ie=1, ie="00000000000001")
     nf = _nota(destinatario=dest, itens=[_item(ibscbs=ib, frete=D("10"), desconto=D("5"))],
                pagamentos=[B.Pagamento("17", D("105"))], informacao_complementar="QA")
     raiz, _ = B.montar(nf)

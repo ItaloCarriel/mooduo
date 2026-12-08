@@ -13,6 +13,7 @@ import uuid
 from decimal import ROUND_HALF_UP, Decimal
 
 from mooduo import clock
+from mooduo.addons.mooduo_core.documentos import gtin_valido
 from mooduo.orm import Filter
 
 from . import xml_entrada
@@ -92,7 +93,13 @@ def criar_fornecedor(env, nota):
             "telefone": dados["fone"], "cep": dados["cep"], "logradouro": dados["logradouro"], "numero": dados["numero"],
             "bairro": dados["bairro"], "cidade": dados["cidade"], "estado": dados["uf"]}
     vals = {k: v for k, v in vals.items() if v and k in P._fields}
-    forn = P.create(vals)
+    from mooduo.addons.mooduo_clientes.models import DOCUMENTO_DE_FONTE_FISCAL
+
+    token = DOCUMENTO_DE_FONTE_FISCAL.set(True)      # o CNPJ veio da nota fiscal: a importação não trava por ele
+    try:
+        forn = P.create(vals)
+    finally:
+        DOCUMENTO_DE_FONTE_FISCAL.reset(token)
     return vincular_fornecedor(env, nota, forn.id)
 
 
@@ -168,7 +175,7 @@ def sincronizar_cadastro(env, nota, item, prod) -> None:
     * o código de barras: vira o do produto se ele não tem; se tem outro, entra como código de barras semelhante;
     * o código do fornecedor: vira a referência do produto naquele fornecedor, com a conversão da embalagem."""
     gtin = "".join(c for c in (item.gtin or "") if c.isdigit())
-    if len(gtin) in (8, 12, 13, 14):
+    if gtin_valido(gtin):                       # GTIN com dígito errado na nota não vai para o cadastro
         if not prod.gtin:
             prod.write({"gtin": gtin})
         elif prod.gtin != gtin and "catalogo.produto_semelhante" in env:
@@ -240,7 +247,7 @@ def cadastrar_produto_do_item(env, nota, item, *, sku: str | None = None):
     # o SKU não é o código do fornecedor: nasce provisório e vira o código interno (a nossa sequência) logo abaixo;
     # o código do fornecedor fica na referência do produto naquele fornecedor
     vals = {"sku": (sku or f"TMP-{uuid.uuid4().hex[:10]}").strip().upper(),
-            "nome": (item.descricao or "").strip() or f"Item {item.n}", "gtin": item.gtin or None}
+            "nome": (item.descricao or "").strip() or f"Item {item.n}", "gtin": item.gtin if gtin_valido(item.gtin) else None}
     un = (item.unidade or "").strip().lower()
     if un and _tem(P, "uom") and un in {k for k, _ in P._fields["uom"].selection}:
         vals["uom"] = un
@@ -303,7 +310,7 @@ def converter_unidade(env, nota, item, *, qtd_embalagem: Decimal | None):
 
 
 CST_CREDITO = ("00", "10", "20", "70")      # CST em que o ICMS próprio destacado gera crédito
-CST_CREDITO_PIS_COFINS = ("50", "51", "52", "53", "56", "60")      # CST de entrada de PIS/COFINS com direito a crédito
+CST_CREDITO_PIS_COFINS = ("50", "51", "52", "53", "54", "55", "56", "60", "61", "62", "63", "64", "65", "66")  # CST de entrada com crédito
 # alíquota interna de ICMS por UF (modelo geral; a da tabela Estados, quando preenchida, vale mais)
 ALIQUOTA_INTERNA_PADRAO = {
     "AC": 19, "AL": 19, "AM": 20, "AP": 18, "BA": 20.5, "CE": 20, "DF": 20, "ES": 17, "GO": 19, "MA": 22, "MG": 18,

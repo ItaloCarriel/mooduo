@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Modelos de etiqueta · {{ balanca.nome }}{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Configurações', '/configuracoes'), ('Balanças', '/configuracoes/balancas'), (balanca.nome, '/configuracoes/balancas/' ~ balanca.id), ('Modelos de etiqueta', None)]) }}
+  </div>
+</div>
+
+<div class="o-content o-form-view">
+  <div class="o-form-renderer o-form-wide">
+    <div class="o-form-statusbar">
+      <div class="o-statusbar-buttons">
+        <a class="o-btn o-btn-secondary" href="/configuracoes/balancas/{{ balanca.id }}">Voltar à balança</a>
+      </div>
+    </div>
+    <div class="o-form-sheet">
+      <div class="o-title o-title-big"><div>
+        <h1><span class="o-readonly">Modelos de etiqueta</span></h1>
+        <span class="o-title-partner">{{ balanca.nome }}</span>
+      </div></div>
+      <div class="o-alert o-alert-info" role="status">{{ ui.icon('alert') }}<div>Prévia com dados de exemplo. Não é uma etiqueta impressa pela balança.</div></div>
+
+      <form method="post" action="/configuracoes/balancas/{{ balanca.id }}/etiquetas">
+        <div class="o-inner-group">
+          <div class="o-field">
+            <label class="o-label" for="f-modelo_etiqueta">Modelo de etiqueta desta balança</label>
+            <div class="o-field-widget">
+              <select id="f-modelo_etiqueta" name="modelo_etiqueta">
+                <option value="">—</option>
+                {% for k, lbl in modelos %}
+                <option value="{{ k }}" {% if k == selecionado %}selected{% endif %}>{{ lbl }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+        </div>
+        <div class="o-statusbar-buttons" style="margin-top:12px">
+          <button class="o-btn o-btn-primary" type="submit">Salvar modelo</button>
+        </div>
+      </form>
+
+      <div class="bal-etiquetas">
+        {% for m in modelos %}
+        <section class="bal-etiqueta-card {% if m[0] == selecionado %}is-selected{% endif %}">
+          <h2>{{ m[1] }}{% if m[0] == selecionado %} · escolhido{% endif %}</h2>
+          <div class="bal-etiqueta" aria-label="Prévia da etiqueta {{ m[1] }}">
+            <div class="bal-etiqueta-loja">Açougue</div>
+            <div class="bal-etiqueta-produto">Coxão mole</div>
+            <div class="bal-etiqueta-linha"><span>Peso</span><strong>0,850 kg</strong></div>
+            <div class="bal-etiqueta-linha"><span>Preço/kg</span><strong>R$ 39,90</strong></div>
+            <div class="bal-etiqueta-linha bal-etiqueta-total"><span>Total</span><strong>R$ 33,92</strong></div>
+            {% if m[0] in ('validade', 'codigo_barras') %}
+            <div class="bal-etiqueta-linha"><span>Validade</span><strong>10/12/2026</strong></div>
+            {% endif %}
+            {% if m[0] == 'codigo_barras' %}
+            <div class="bal-etiqueta-codigo" aria-hidden="true"></div>
+            <div class="bal-etiqueta-codigo-num">2 000123 008509</div>
+            {% endif %}
+          </div>
+        </section>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+<style>
+  .bal-etiquetas { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 20px; }
+  .bal-etiqueta-card { flex: 1 1 240px; max-width: 320px; }
+  .bal-etiqueta-card h2 { font-size: 14px; margin: 0 0 8px; }
+  .bal-etiqueta-card.is-selected .bal-etiqueta { outline: 2px solid var(--mooduo-primary); }
+  .bal-etiqueta {
+    background: #fff;
+    color: #111;
+    border: 1px solid var(--mooduo-border);
+    border-radius: 6px;
+    padding: 12px 14px;
+    font-family: ui-monospace, Consolas, monospace;
+  }
+  .bal-etiqueta-loja { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+  .bal-etiqueta-produto { font-size: 18px; font-weight: 700; margin: 4px 0 8px; }
+  .bal-etiqueta-linha { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; margin-top: 2px; }
+  .bal-etiqueta-total { margin-top: 6px; font-size: 15px; }
+  .bal-etiqueta-codigo {
+    height: 36px;
+    margin-top: 10px;
+    background: repeating-linear-gradient(90deg, #111 0 2px, #fff 2px 4px, #111 4px 5px, #fff 5px 8px);
+  }
+  .bal-etiqueta-codigo-num { text-align: center; font-size: 11px; margin-top: 4px; letter-spacing: .12em; }
+</style>
+{% endblock %}

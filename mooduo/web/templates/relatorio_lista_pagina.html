@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{# Página de impressão dos relatórios das listas e do formulário: Imprimir (navegador) e Baixar PDF (servidor). #}
+{% block title %}{{ titulo }}{% endblock %}
+{% block head_extra %}
+<link rel="stylesheet" href="/static/relatorio.css?v={{ version }}">
+<style>{{ css_pagina|safe }}</style>
+{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    <button class="o-btn o-btn-primary" type="button" onclick="window.print()" data-imprimir-relatorio>Imprimir</button>
+    <form method="post" action="{{ acao_pdf }}" data-spa="off" data-baixar-pdf>
+      {% for i in ids %}<input type="hidden" name="ids" value="{{ i }}">{% endfor %}
+      <button class="o-btn o-btn-secondary" type="submit">Baixar PDF</button>
+    </form>
+    {{ ui.breadcrumbs([(rotulo, voltar), (titulo, None)]) }}
+  </div>
+  {% if outras %}
+  <div class="o-cp-right">
+    <details class="o-dropdown o-action-menu o-imprimir-menu">
+      <summary class="o-btn o-btn-secondary">Outros relatórios</summary>
+      <div class="o-dropdown-menu">
+        {% for url, rotulo_outro in outras %}<a class="o-dropdown-item" href="{{ url }}">{{ rotulo_outro }}</a>{% endfor %}
+      </div>
+    </details>
+  </div>
+  {% endif %}
+</div>
+<div class="o-content o-report">
+  {{ folha_html|safe }}
+</div>
+{% endblock %}

@@ -170,8 +170,10 @@ def _limpar(make_env, chave, caixas):
         env.conn.execute("DELETE FROM fin_sessao_caixa WHERE caixa_id = ANY(%s)", (caixas,))
         env.conn.execute("DELETE FROM fin_caixa WHERE id = ANY(%s)", (caixas,))
         env.conn.execute("UPDATE fin_caixa SET terminal_id = NULL WHERE terminal_id IN (SELECT id FROM pos_terminal "
-                         "WHERE nome LIKE 'ORF-%%' OR ultimo_ip = 'testclient')")
-        env.conn.execute("DELETE FROM pos_terminal WHERE nome LIKE 'ORF-%%' OR ultimo_ip = 'testclient'")
+                         "WHERE nome LIKE 'ORF-%%' OR nome = 'Computador novo do caixa' OR nome LIKE 'Computador do Caixa ORF%%' "
+                         "OR ultimo_ip = 'testclient')")
+        env.conn.execute("DELETE FROM pos_terminal WHERE nome LIKE 'ORF-%%' OR nome = 'Computador novo do caixa' "
+                         "OR nome LIKE 'Computador do Caixa ORF%%' OR ultimo_ip = 'testclient'")
 
 
 def test_telas_transferir_e_fechar_de_outro_computador(make_env, conn, companies):
@@ -184,14 +186,12 @@ def test_telas_transferir_e_fechar_de_outro_computador(make_env, conn, companies
             ids = [cx1.id, cx2.id]
         with TestClient(app) as perdido, TestClient(app) as gerente:
             _entrar(perdido), _entrar(gerente)
-            perdido.get("/pdv")
-            gerente.get("/pdv")
+            # o computador "perdido" foi vinculado ao caixa 1 pelo botão do cadastro; o do gerente nunca foi cadastrado
+            perdido.post(f"/pdv/caixas/{cx1.id}/vincular-computador")
             # o computador "perdido" opera os dois caixas, um de cada vez, e os deixa abertos
             with make_env(chave, rollback=False) as env:
                 tp = T.achar_terminal(env, perdido.cookies.get(T.COOKIE))
                 tp.write({"nome": "ORF-perdido"})
-                tg = T.achar_terminal(env, gerente.cookies.get(T.COOKIE))
-                tg.write({"nome": "ORF-gerente"})
                 T.vincular(env, tp.id, cx1.id)
                 s1 = C.abrir(env, cx1.id, 0)
                 s1_id = s1.id if hasattr(s1, "id") else T._sessao_aberta(env, cx1.id).id
@@ -213,13 +213,13 @@ def test_telas_transferir_e_fechar_de_outro_computador(make_env, conn, companies
             r = gerente.post(f"/pdv/caixas/{cx1.id}/transferir-aberto",
                              data={"terminal_id": "este", "justificativa": "computador do caixa queimou"},
                              follow_redirects=True)
-            assert "A troca ficou no histórico do caixa" in r.text
+            assert "A troca ficou no histórico do caixa" in r.text and T.COOKIE in gerente.cookies   # cadastrou este computador
             assert gerente.get(f"/pdv/caixa/{cx1.id}").status_code == 200
             r = perdido.get(f"/pdv/caixa/{cx1.id}", follow_redirects=True)
             assert "não está vinculado a um caixa" in r.text
             r = gerente.get(f"/pdv/controle/sessao/{s1_id}/relatorio")
             assert "Histórico do caixa" in r.text and "computador do caixa queimou" in r.text \
-                and "ORF-perdido para ORF-gerente" in r.text
+                and "ORF-perdido para Computador novo do caixa" in r.text
             # fechar de outro computador: sem remoto=1 continua barrado; com remoto=1 pede confirmação e motivo
             r = gerente.get(f"/pdv/controle/sessao/{s2_id}/fechar", follow_redirects=True)
             assert "O Caixa ORF2 é de outro computador" in r.text or "é de outro computador" in r.text

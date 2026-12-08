@@ -86,7 +86,7 @@ async def lancar(request: Request):
         return RedirectResponse(voltar, status_code=303)
     rotulo = "Entrada" if tipo == "entrada" else "Saída"
     if r["baixo"]:
-        toast(request, "info", f"{rotulo} registrada. Estoque baixo: {r['produto']} está com {r['saldo']:f} (mínimo {r['minimo']:f}).")
+        toast(request, "info", f"{rotulo} registrada. Estoque baixo: {r['produto']} está com {E.qtd_texto(r['saldo'])} (mínimo {E.qtd_texto(r['minimo'])}).")
     else:
-        toast(request, "success", f"{rotulo} registrada. {r['produto']} está com {r['saldo']:f}.")
+        toast(request, "success", f"{rotulo} registrada. {r['produto']} está com {E.qtd_texto(r['saldo'])}.")
     return RedirectResponse("/estoque", status_code=303)

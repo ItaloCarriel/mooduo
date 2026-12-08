@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from lxml import etree
 
 from ..nucleo import assinatura, roteamento, xsd
-from ..nucleo.erros import ErroConfiguracao, ErroRejeicao, ErroTransporte
+from ..nucleo.erros import ErroConfiguracao, ErroFiscal, ErroRejeicao, ErroTransporte
 from ..nucleo.matriz import pacote_vigente
 from ..nucleo.transporte import ClienteRest
 from . import builder
@@ -91,6 +91,41 @@ def consultar_nfse(rest: ClienteRest, chave: str) -> bytes:
     return descompactar(json.loads(corpo)["nfseXmlGZipB64"])
 
 
+class NfseDivergente(ErroFiscal):
+    """Já existe na Sefin uma NFS-e com o mesmo Id de DPS, mas com outro valor ou outro tomador: não é desta fatura."""
+    codigo = "nfse_divergente"
+
+
+def conferir_adotada(dps: builder.DPS, xml_nfse: bytes) -> list[str]:
+    """Compara a NFS-e já existente (DPS embutida em ``infNFSe``) com a DPS que íamos enviar: valor e tomador.
+
+    Devolve as divergências; lista vazia = é a mesma nota e pode ser adotada."""
+    try:
+        raiz = etree.fromstring(xml_nfse)
+    except etree.XMLSyntaxError:
+        return ["o XML devolvido pela consulta não pôde ser lido"]
+    inf = raiz.find(f".//{{{NS}}}DPS/{{{NS}}}infDPS")
+    if inf is None:
+        return ["a NFS-e devolvida pela consulta não traz a DPS para conferir"]
+    out = []
+    v = inf.findtext(f"{{{NS}}}valores/{{{NS}}}vServPrest/{{{NS}}}vServ")
+    esperado = builder.dinheiro(dps.servico.valor)
+    try:
+        igual = v is not None and builder.dinheiro(v) == esperado
+    except ArithmeticError:
+        igual = False
+    if not igual:
+        out.append(f"o valor do serviço é {v or 'vazio'} e o desta fatura é {esperado}")
+    toma = inf.find(f"{{{NS}}}toma")
+    doc_nota = ""
+    if toma is not None:
+        doc_nota = (toma.findtext(f"{{{NS}}}CNPJ") or toma.findtext(f"{{{NS}}}CPF") or "").strip()
+    doc_aqui = dps.tomador.documento if dps.tomador else ""
+    if doc_nota != doc_aqui:
+        out.append(f"o tomador é {doc_nota or 'não identificado'} e o desta fatura é {doc_aqui or 'não identificado'}")
+    return out
+
+
 def emitir(dps: builder.DPS, assinador: assinatura.Assinador, rest: ClienteRest, repo, *,
            permitir_producao: bool = False, em: dt.date | None = None) -> Resultado:
     if dps.ambiente == 1 and not permitir_producao:
@@ -116,6 +151,14 @@ def emitir(dps: builder.DPS, assinador: assinatura.Assinador, rest: ClienteRest,
     tentativas = 1
     if chave:
         xml_nfse = consultar_nfse(rest, chave)
+        divergencias = conferir_adotada(dps, xml_nfse)
+        if divergencias:                                                # outra nota com o mesmo Id: não adota
+            motivo = ("Já existe na NFS-e Nacional uma nota com este número de DPS "
+                      f"({dps.serie}/{dps.numero}, chave {chave}), mas " + "; ".join(divergencias)
+                      + ". A nota não foi adotada. Confira no Portal Nacional antes de emitir de novo.")
+            repo.registrar_tentativa(id_dps, "consulta", cstat=None, motivo=motivo[:500], http=1)
+            repo.gravar(id_dps, situacao="rejeitada", motivo=motivo[:500])
+            raise NfseDivergente(motivo)
     else:
         status, corpo, tentativas = rest.post_json("/nfse", {"dpsXmlGZipB64": compactar(xml)})
         if status != 201:

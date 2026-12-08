@@ -385,7 +385,7 @@ class User(Model):
     @computed("nome", "login")
     def _compute_display_name(self):
         for u in self:
-            u.display_name = f"{u.nome} ({u.login})"
+            u.display_name = u.nome if not u.login or u.nome == u.login else f"{u.nome} ({u.login})"
 
 
 class Produto(Model):
@@ -428,6 +428,7 @@ class Parceiro(Model):
     _company_shareable = True
     _sync_columns = True
     _sync_publish = True
+    _sync_segredos = ("senha_venda_prazo",)       # senha de autorização da venda a prazo: não sobe no sync
 
     company_id = fields.Many2one("core.company", "Empresa")
     shared = fields.Boolean("Compartilhado", generated=True)

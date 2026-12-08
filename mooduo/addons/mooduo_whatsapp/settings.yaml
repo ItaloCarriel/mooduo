@@ -1,0 +1,40 @@
+sections:
+  - key: whatsapp
+    label: WhatsApp
+    icon: configuracoes
+    order: 72
+    groups:
+      - key: envio_whatsapp
+        label: Envio automático por WhatsApp (Cloud API oficial da Meta)
+        settings:
+          - key: servicos.envio_whatsapp
+            label: Enviar mensagens por WhatsApp sozinho
+            help: "Desligado: as mensagens ficam prontas e você envia com um clique pelo link do WhatsApp. Ligado: a central envia pela API oficial da Meta (Cloud API). O envio real ainda depende da liberação da instalação."
+            type: bool
+            scope: company
+            default: false
+          - key: servicos.wa_phone_number_id
+            label: ID do número de telefone na Meta (phone_number_id)
+            help: "Meta for Developers › seu app › WhatsApp › Configuração da API. É o ID do número, não o número."
+            type: str
+            scope: company
+            max_length: 40
+          - key: servicos.wa_waba_id
+            label: ID da conta do WhatsApp Business (WABA)
+            help: "Na mesma tela da Configuração da API, em \"Identificação da conta do WhatsApp Business\"."
+            type: str
+            scope: company
+            max_length: 40
+          - key: servicos.wa_api_versao
+            label: Versão da Graph API
+            help: "Ex.: v27.0 (versão atual em 07/12/2026, https://developers.facebook.com/docs/graph-api/changelog). Em branco: usa a versão padrão do módulo."
+            type: str
+            scope: company
+            max_length: 10
+            placeholder: v27.0
+          - key: servicos.wa_token
+            label: Token de acesso (usuário do sistema)
+            help: "Token permanente do usuário do sistema do Business Manager, com as permissões whatsapp_business_messaging e whatsapp_business_management. Fica guardado como segredo e nunca volta para a tela."
+            type: secret
+            scope: company
+            max_length: 500

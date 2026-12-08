@@ -85,7 +85,7 @@ CONFIG = {
         "empty_title": "Nenhum cliente ainda nesta empresa.", "empty_text": "Cadastre o primeiro cliente.",
         "archive_one": "some das listas, mas o histórico continua salvo.",
         "archive_many": "Os clientes selecionados somem das listas, mas o histórico continua salvo.",
-        "default_view": "kanban", "view_key": "clientes", "clean": _clean_parceiro,
+        "default_view": "list", "view_key": "clientes", "clean": _clean_parceiro,
         "share_setting": "contatos.compartilhar_padrao",
     },
 }
@@ -219,7 +219,7 @@ CONFIG.update({
     "svc.recurso": _fin(
         "/servicos/recursos", "Recursos da agenda", "recurso", "recursos", "Cadastrar recurso",
         app="servicos", active_field="ativo",
-        empty_text="Box, bancada, banhista… cada recurso vira uma coluna da agenda."),
+        empty_text="Box, bancada, sala… cada recurso vira uma coluna da agenda."),
     "svc.agendamento": _fin(
         "/servicos/agendamentos", "Agendamentos", "agendamento", "agendamentos", "Novo agendamento",
         app="servicos", no_archive=True,
@@ -243,19 +243,19 @@ CONFIG.update({
         empty_text="A cor e a fase de cada situação da consulta. Aberta, em execução, fechada e cancelada já vêm prontas."),
     "svc.veiculo": _fin(
         "/servicos/veiculos", "Veículos", "veículo", "veículos", "Cadastrar veículo",
-        app="servicos", active_field="ativo",
+        app="oficina", active_field="ativo",
         empty_text="Cliente, modelo, placa, Renavam, marca e ano. A quilometragem fica no histórico de cada visita."),
     "svc.veiculo_modelo": _fin(
         "/servicos/veiculos/modelos", "Modelos de veículo", "modelo de veículo", "modelos de veículo", "Cadastrar modelo",
-        app="servicos", active_field="ativo",
+        app="oficina", active_field="ativo",
         empty_text="O modelo sabe a marca e o fabricante: ao escolher o modelo no veículo, os dois vêm junto."),
     "svc.veiculo_marca": _fin(
         "/servicos/veiculos/marcas", "Marcas de veículo", "marca de veículo", "marcas de veículo", "Cadastrar marca",
-        app="servicos", active_field="ativo", female=True,
+        app="oficina", active_field="ativo", female=True,
         empty_text="A marca sabe o fabricante."),
     "svc.veiculo_fabricante": _fin(
         "/servicos/veiculos/fabricantes", "Fabricantes de veículo", "fabricante de veículo", "fabricantes de veículo",
-        "Cadastrar fabricante", app="servicos", active_field="ativo"),
+        "Cadastrar fabricante", app="oficina", active_field="ativo"),
     "svc.equipamento": _fin(
         "/servicos/equipamentos", "Equipamentos", "equipamento", "equipamentos", "Cadastrar equipamento",
         app="servicos", active_field="ativo",
@@ -362,6 +362,14 @@ CONFIG.update({
         antes_lista=_garantir_sequencias, empty_text="Os documentos criam a sequência deles no primeiro número.",
         archive_one="deixa de aparecer; o documento volta a usar o padrão do módulo.",
         archive_many="As sequências selecionadas deixam de aparecer."),
+    "settings.balanca": _admin_cfg(
+        "/configuracoes/balancas", "Balanças", "balança", "balanças", "Cadastrar balança", female=True,
+        empty_text="Cadastre a balança com o IP e a porta TCP do equipamento, depois use Testar conexão.",
+        archive_one="deixa de aparecer; o log de testes dela continua guardado.",
+        archive_many="As balanças selecionadas deixam de aparecer; os logs continuam guardados."),
+    "settings.balanca_log": _admin_cfg(
+        "/configuracoes/balancas/log", "Log de balanças", "registro do log", "registros do log", "", no_new=True,
+        no_archive=True, somente_leitura=True, active_field=None, empty_text="Nenhum teste ou envio de balança ainda."),
     "core.company": _admin_cfg(
         "/configuracoes/empresas", "Empresas", "empresa", "empresas", "Cadastrar empresa", female=True,
         tree="parent_id", row_extra=_company_extra,
@@ -838,6 +846,57 @@ def _visao(env, model: str, vtype: str, **kw):
 LISTAS_POR_APP: dict = {}
 
 
+def _dominio_da_lista(request, env, ctx, model, cfg, cls, q, f, ajuste):
+    """Domínio da lista: busca, filtros, s/c, extras e recortes. Usado pela lista e pela exportação (mesmo recorte)."""
+    search_root, _p, _e = _visao(env, model, "search")
+    spec = SearchSpec(search_root, cls)
+    if len(ctx["companies"]) <= 1 and not getattr(cls, "_company_shareable", False):
+        spec.sem_empresa()
+    BUSCA.completar_campos(env, spec, model)
+    dom = spec.filter_domain(env, f)
+    if cfg.get("active_field") and "arquivados" not in f:
+        dom = Filter.and_(dom, Filter.eq(cfg["active_field"], True))
+    text = spec.text_domain(q)
+    if text is not None:
+        dom = Filter.and_(dom, text)
+    pares_s = BUSCA.parse_s(request.query_params.getlist("s"), spec)
+    if pares_s:
+        dom = Filter.and_(dom, BUSCA.dominio_campos(spec, pares_s))
+    conds_c = BUSCA.parse_c(request.query_params.getlist("c"), cls)
+    if conds_c:
+        dom = Filter.and_(dom, BUSCA.dominio_condicoes(cls, conds_c))
+    if cfg.get("extra_domain"):
+        dom = Filter.and_(dom, cfg["extra_domain"](request, env))
+    if ajuste and ajuste.get("dominio"):
+        dom = Filter.and_(dom, ajuste["dominio"](request, env))
+    if model == "fin.movimento_linha" and ({"contas_pagar", "contas_receber"} & set(f)):
+        from ..addons.mooduo_fatura.servico import linhas_em_aberto
+
+        # mesmo critério de lado do card e da baixa (partida da contrapartida), linha a linha
+        papeis = [p for p, k in (("pagar", "contas_pagar"), ("receber", "contas_receber")) if k in f]
+        ids = set()
+        for papel in papeis:
+            ids.update(linhas_em_aberto(env, papel))
+        dom = Filter.and_(dom, Filter.in_("id", [uuid.UUID(i) for i in ids]) if ids else Filter.in_("id", []))
+    if model == "fin.movimento_linha":
+        recorte = recorte_do_relatorio(request)
+        if recorte:
+            dom = Filter.and_(dom, _dominio_do_recorte(recorte))
+    return dom, spec
+
+
+def consulta_da_lista(request: Request, env, model: str, q: str, f: list[str]):
+    """Recorte da lista do modelo para a requisição atual: a exportação respeita busca, filtros e s/c da tela."""
+    ctx = load_context(request)
+    cfg = cfg_do_ramo(env, config_for(model), model)
+    ajuste = LISTAS_POR_APP.get(request.query_params.get("app") or "", {}).get(model)
+    if ajuste:
+        cfg = {**cfg, **ajuste["cfg"]}
+    dom, _spec = _dominio_da_lista(request, env, ctx, model, cfg, registry.get(model), (q or "").strip(),
+                                   list(f), ajuste)
+    return dom, _spec
+
+
 def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: str | None, offset: int):
     ctx = load_context(request)
     cfg = config_for(model)
@@ -865,40 +924,7 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
             padroes = SearchSpec(raiz_busca, cls).padroes
             if padroes:                                            # filtro padrão da visão de busca (default="1")
                 return RedirectResponse(f"{cfg['base']}?" + "&".join(f"f={k}" for k in padroes) + "&pd=1", status_code=303)
-        search_root, _p, _e = _visao(env, model, "search")
-        spec = SearchSpec(search_root, cls)
-        if len(ctx["companies"]) <= 1 and not getattr(cls, "_company_shareable", False):
-            spec.sem_empresa()
-        BUSCA.completar_campos(env, spec, model)
-        dom = spec.filter_domain(env, f)
-        if cfg.get("active_field") and "arquivados" not in f:
-            dom = Filter.and_(dom, Filter.eq(cfg["active_field"], True))
-        text = spec.text_domain(q)
-        if text is not None:
-            dom = Filter.and_(dom, text)
-        pares_s = BUSCA.parse_s(request.query_params.getlist("s"), spec)
-        if pares_s:
-            dom = Filter.and_(dom, BUSCA.dominio_campos(spec, pares_s))
-        conds_c = BUSCA.parse_c(request.query_params.getlist("c"), cls)
-        if conds_c:
-            dom = Filter.and_(dom, BUSCA.dominio_condicoes(cls, conds_c))
-        if cfg.get("extra_domain"):
-            dom = Filter.and_(dom, cfg["extra_domain"](request, env))
-        if ajuste and ajuste.get("dominio"):
-            dom = Filter.and_(dom, ajuste["dominio"](request, env))
-        if model == "fin.movimento_linha" and ({"contas_pagar", "contas_receber"} & set(f)):
-            from ..addons.mooduo_fatura.servico import contas_em_aberto
-
-            papeis = [p for p, k in (("pagar", "contas_pagar"), ("receber", "contas_receber")) if k in f]
-            ids = set()
-            for papel in papeis:
-                ids.update(contas_em_aberto(env)[papel]["movimentos"])
-            dom = Filter.and_(dom, Filter.in_("movimento_id", [uuid.UUID(i) for i in ids]) if ids
-                              else Filter.in_("movimento_id", []))
-        if model == "fin.movimento_linha":
-            recorte = recorte_do_relatorio(request)
-            if recorte:
-                dom = Filter.and_(dom, _dominio_do_recorte(recorte))
+        dom, spec = _dominio_da_lista(request, env, ctx, model, cfg, cls, q, f, ajuste)
         M = env[model]
         total = M.search_count(dom)
         names = {c["id"]: c["nome"] for c in ctx["companies"]}
@@ -939,6 +965,10 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
         else:
             offset = max(0, min(offset, max(total - 1, 0)))
             recs = M.search(dom, limit=PAGE_SIZE, offset=offset)
+        if model == "core.produto" and recs and "estoque.movimento" in env:
+            saldos = _saldos(env, [r.id for r in recs])           # "Disponível" da lista e do kanban: o saldo real
+            for r in recs._records:
+                r["estoque_atual"] = saldos.get(str(r.get("id")), Decimal("0"))
         list_root, _lp, _le = _visao(env, model, "list")
         from . import devtools
 
@@ -1059,6 +1089,19 @@ def _pessoa_tela(request: Request, model: str, rec=None):
     return xml_id, tipo, action
 
 
+def estoque_do_produto(env, produto_id) -> dict:
+    """Disponível, comprado e vendido do produto, do livro de estoque (``estoque.movimento``) da empresa ativa.
+
+    O ``estoque_atual`` da coluna é um número importado e fica desatualizado; o que a tela mostra é o saldo real.
+    Sem o livro de estoque (módulo de entrada não instalado), devolve vazio e a tela mantém o que tinha."""
+    if "estoque.movimento" not in env:
+        return {}
+    from ..addons.mooduo_estoque import servico as E
+
+    return {"estoque_atual": E.saldo(env, produto_id), "qtd_comprada": E.comprado(env, produto_id),
+            "qtd_vendida": E.vendido(env, produto_id)}
+
+
 def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None, defaults=None,
               xml_id=None, form_action=None, app_qs: str = "") -> dict:
     cfg = cfg_do_ramo(env, config_for(model), model)
@@ -1070,6 +1113,8 @@ def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None
     row = dict(rec._records[0]) if rec else dict(defaults or {})
     if cfg.get("row_extra"):
         row = {**cfg["row_extra"](env, rec), **row}
+    if model == "core.produto" and rec:
+        row.update(estoque_do_produto(env, rec.id))             # disponível, comprado e vendido de verdade
     R = FormHelper(env, cls, root, row=row, submitted=submitted, names=names, active_company=ctx["active_company"],
                    tab=tab or _tab_for_error(error, root, cls), error=error)
     # pré-carrega opções e rótulos (a transação fecha antes de desenhar)
@@ -1105,8 +1150,13 @@ def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None
     from . import devtools
 
     flow = cfg["flow_buttons"](rec) if rec and cfg.get("flow_buttons") else []
+    if rec:                                                    # Imprimir do registro (ficha e relatórios do modelo)
+        from .relatorios_listas import botao_imprimir_registro
+
+        flow = botao_imprimir_registro(model, rec, flow)
+    avisos = cfg["flow_avisos"](rec) if rec and cfg.get("flow_avisos") else []   # ex.: NFS-e rejeitada
     data = {"cfg": cfg, "R": R, "form_arch": root, "record": rec, "error": error, "header_buttons": header,
-            "flow_buttons": flow, "bound_actions": _bound(env, model), "has_sync": "sync_status" in cls._fields, "log": [],
+            "flow_buttons": flow, "flow_avisos": avisos, "bound_actions": _bound(env, model), "has_sync": "sync_status" in cls._fields, "log": [],
             "form_action": form_action,
             "app_qs": app_qs,
             "devtools": devtools.contexto(model, rec=rec, view=_p, vtype="form", exts=_e, conn=env.conn)}
@@ -1640,6 +1690,7 @@ _routes("core.user", "/configuracoes/usuarios")
 _routes("settings.sequencia", "/configuracoes/sequencias")
 _routes("pgto.forma", "/configuracoes/formas-pagamento")
 _routes("pgto.condicao", "/configuracoes/condicoes-pagamento")
+_routes("settings.balanca", "/configuracoes/balancas")
 def _grupos_da_empresa(request, env):
     """A lista de grupos mostra só os do estado e do regime da empresa ativa."""
     return parse_domain([{"ou": [["uf", "vazio", None], ["uf", "=", "$uf_empresa"]]},
@@ -1688,14 +1739,15 @@ CONFIG.update({
     "rest.mesa": _rest("/restaurante/mesas", "Mesas", "mesa", "mesas", "Nova mesa", female=True, active_field="ativo",
                        empty_text="Cadastre as mesas do salão. Cada mesa aberta tem uma comanda."),
 })
-for _m in ("rest.comanda", "rest.item", "rest.categoria", "rest.grupo_mod", "rest.area", "rest.mesa", "acesso.grupo",
+for _m in ("rest.comanda", "rest.item", "rest.promocao", "rest.categoria", "rest.grupo_mod", "rest.area", "rest.mesa",
+           "acesso.grupo",
            "petshop.pacote", "petshop.pacote_venda"):
     _routes(_m, CONFIG[_m]["base"])
 
 
-# Cadastro padrão de veículo (fabricantes, marcas e modelos): nasce na primeira vez que uma tela de veículo abre
+# Cadastro padrão de veículo (fabricantes, marcas e modelos, do mooduo_oficina): nasce na primeira vez que uma tela de veículo abre
 def _garantir_veiculos(env):
-    from ..addons.mooduo_service import veiculo_dados
+    from ..addons.mooduo_oficina import veiculo_dados
 
     veiculo_dados.garantir_padroes(env)
 
@@ -1770,3 +1822,26 @@ def imagem(request: Request, model: str, rid: str, field: str):
         return Response(status_code=404)
     return Response(data, media_type=ctype, headers={"Cache-Control": "private, max-age=86400",
                                                       "X-Content-Type-Options": "nosniff"})
+
+
+# --------------------------------------------------------------------------- importar/exportar genérico (io_dados)
+# Toda lista de cadastro ganha /importar, /exportar e /modelo (o menu "Exportar/importar" e os modelos salvos).
+def _rotas_io(model: str, base: str):
+    from .io_dados import baixar_exportacao, gravar_modelo, pagina_importar
+
+    async def importar(request: Request):
+        return await pagina_importar(request, model)
+
+    async def exportar(request: Request):
+        return await baixar_exportacao(request, model)
+
+    async def modelo(request: Request):
+        return await gravar_modelo(request, model)
+
+    router.add_api_route(base + "/importar", importar, methods=["GET", "POST"], response_class=HTMLResponse)
+    router.add_api_route(base + "/exportar", exportar, methods=["POST"])
+    router.add_api_route(base + "/modelo", modelo, methods=["POST"])
+
+
+for _base in sorted({cfg["base"] for cfg in CONFIG.values() if cfg.get("base")}):
+    _rotas_io(next(m for m, cfg in CONFIG.items() if cfg.get("base") == _base), _base)

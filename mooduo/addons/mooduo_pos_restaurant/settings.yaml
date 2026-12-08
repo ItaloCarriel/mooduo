@@ -36,7 +36,7 @@ sections:
           - key: restaurante.pix_token
             label: Token de acesso (Mercado Pago)
             help: Use um token exclusivo do Mooduo. Fica só nesta empresa.
-            type: str
+            type: secret
             scope: company
             max_length: 300
           - key: restaurante.pix_email
@@ -48,7 +48,7 @@ sections:
           - key: restaurante.pix_webhook
             label: Segredo do aviso de pagamento
             help: "Vai no fim do endereço de aviso: /api/restaurante/pix/aviso/EMPRESA/SEGREDO"
-            type: str
+            type: secret
             scope: company
             max_length: 80
       - key: qr
@@ -91,7 +91,7 @@ sections:
           - key: restaurante.ifood_client_secret
             label: Client Secret do aplicativo
             help: Fica só nesta empresa.
-            type: str
+            type: secret
             scope: company
             max_length: 200
           - key: restaurante.ifood_merchant_id
@@ -141,7 +141,7 @@ sections:
           - key: restaurante.dmuch_client_secret
             label: Client Secret do aplicativo
             help: Fica só nesta empresa.
-            type: str
+            type: secret
             scope: company
             max_length: 200
           - key: restaurante.dmuch_usuario
@@ -152,7 +152,7 @@ sections:
           - key: restaurante.dmuch_senha
             label: Senha da loja
             help: A mesma do gestor de pedidos da Delivery Much. Fica só nesta empresa.
-            type: str
+            type: secret
             scope: company
             max_length: 200
           - key: restaurante.dmuch_loja

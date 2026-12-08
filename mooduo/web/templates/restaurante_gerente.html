@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% import "_vazio.html" as vz %}
-{% block title %}Gerente{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="/static/restaurante.css?v=28">{% endblock %}
+{% block title %}Gerência{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/restaurante.css?v=38">{% endblock %}
 {% block content %}
 <div class="o-control-panel">
-  <div class="o-cp-left">{{ ui.breadcrumbs([('Restaurante', '/restaurante/painel'), ('Gerente', None)]) }}</div>
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Restaurante', '/restaurante/painel'), ('Gerência', None)]) }}</div>
   <div class="o-cp-center">
     <nav class="kds-estacoes" aria-label="Período">
       {% for n, nome in ((1, 'Hoje'), (7, '7 dias'), (30, '30 dias')) %}
@@ -16,18 +16,18 @@
 <div class="o-content rest-pagina">
   {% if d.atrasados or d.chamados or d.paradas %}
   <section class="gr-alertas" role="alert">
-    {% if d.atrasados %}<p><b>{{ d.atrasados }}</b> item(ns) na cozinha há mais de 15 minutos. <a href="/restaurante/kds">Ver a cozinha</a></p>{% endif %}
-    {% if d.chamados %}<p><b>{{ d.chamados }}</b> mesa(s) chamando. <a href="/restaurante/painel">Ver quais</a></p>{% endif %}
-    {% for p in d.paradas %}<p>{{ p.onde }} ({{ p.nome }}) está aberta há {{ p.minutos // 60 }} h {{ p.minutos % 60 }} min com {{ p.total|brl }}.</p>{% endfor %}
+    {% if d.atrasados %}<p><b>{{ d.atrasados }}</b> {{ 'item' if d.atrasados == 1 else 'itens' }} na cozinha há mais de 15 minutos. <a href="/restaurante/kds">Ver a cozinha</a></p>{% endif %}
+    {% if d.chamados %}<p><b>{{ d.chamados }}</b> {{ 'mesa chamando' if d.chamados == 1 else 'mesas chamando' }}. <a href="/restaurante/painel">Ver quais</a></p>{% endif %}
+    {% for p in d.paradas %}<p>{{ p.onde }} ({{ p.nome }}) está aberta há {{ duracao(p.minutos) }} com {{ p.total|brl }}.</p>{% endfor %}
   </section>
   {% endif %}
 
   <section class="cx-resumo" aria-label="Números do período">
-    <div class="kpi"><span>Vendas</span><b>{{ d.vendas|brl }}</b><small>{{ d.comandas }} comanda(s) fechada(s)</small></div>
+    <div class="kpi"><span>Vendas</span><b>{{ d.vendas|brl }}</b><small>{{ plural(d.comandas, 'comanda fechada', 'comandas fechadas') }}</small></div>
     <div class="kpi"><span>Ticket médio</span><b>{{ d.ticket|brl }}</b><small>por comanda</small></div>
     <div class="kpi"><span>Taxa de serviço</span><b>{{ d.taxa_servico|brl }}</b><small>cobrada à parte, fora das vendas</small></div>
     <div class="kpi"><span>Abertas agora</span><b>{{ d.abertas }}</b><small>{{ d.abertas_valor|brl }} a receber</small></div>
-    <div class="kpi"><span>Cancelamentos</span><b>{{ d.canceladas }}</b><small>{{ d.itens_cancelados }} item(ns) cancelado(s)</small></div>
+    <div class="kpi"><span>Cancelamentos</span><b>{{ d.canceladas }}</b><small>{{ plural(d.itens_cancelados, 'item cancelado', 'itens cancelados') }}</small></div>
   </section>
 
   <div class="gr-colunas">

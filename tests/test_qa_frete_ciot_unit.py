@@ -100,10 +100,10 @@ def test_resposta_nao_json_vira_erro_com_trecho_do_corpo():
 
 def test_consultar_transportador_completa_rntrc_com_9_digitos_e_limpa_documentos():
     reg = []
-    _antt({"Codigo": "111"}, reg).consultar_transportador("12.345.678/0001-95", "98.765.432/0001-10", "1234567")
+    _antt({"Codigo": "111"}, reg).consultar_transportador("12.345.678/0001-95", "98.765.432/0001-98", "1234567")
     servico, corpo = reg[0]
     assert servico == "ConsultarSituacaoTransportador"
-    assert corpo == {"CpfCnpjInteressado": "12345678000195", "CpfCnpjTransportador": "98765432000110",
+    assert corpo == {"CpfCnpjInteressado": "12345678000195", "CpfCnpjTransportador": "98765432000198",
                      "RNTRCTransportador": "001234567"}
 
 
@@ -265,7 +265,7 @@ def test_gerador_falha_de_rede_vira_erro_ciot_com_codigo_rede():
 # --------------------------------------------------------------------------- montar_declaracao / montar_pagamento
 def _decl(**kw):
     args = dict(id_operacao="123456789012", contratado="12.345.678/0001-95", rntrc_contratado="1234567",
-                contratante="55.666.777/0001-99", destinatario="98765432000110", valor_frete=D("1000.004"),
+                contratante="55.666.777/0001-81", destinatario="98765432000198", valor_frete=D("1000.004"),
                 agora=dt.datetime(2026, 11, 22, 9, 5, 7), inicio=dt.date(2026, 11, 22), fim=dt.date(2026, 11, 28),
                 veiculos=[{"Placa": "ABC1D23"}], origem_ibge="1100205", destino_ibge="1200401", distancia_km=1500,
                 natureza="0001", peso_kg=D("820.5"), tipo_carga=5, pagamento={"TipoPagamento": 6}, composicao=True)

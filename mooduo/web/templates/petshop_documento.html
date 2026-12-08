@@ -49,7 +49,7 @@
     {% if not link.publico %}<p class="o-muted">O link usa o endereço em que você abriu o sistema ({{ link.url.rsplit('/t/', 1)[0] }}). Para o tutor abrir de fora da loja, informe o <b>Endereço público do sistema</b> em Configurações › Serviços.</p>{% endif %}
     <p class="pt-link"><small class="o-muted">Link para o tutor:</small> <code>{{ link.url }}</code></p>
     {% elif doc.estado == 'assinado' %}
-    <p class="o-muted">Assinado por {{ doc.assinado_nome }}. Prova da assinatura (SHA-256): <code>{{ doc.prova }}</code></p>
+    <p class="o-muted pt-prova">Assinado por {{ doc.assinado_nome }}. Prova da assinatura (SHA-256): <code>{{ doc.prova }}</code></p>
     <div class="pt-acoes">
       <a class="o-btn o-btn-secondary" href="{{ link.caminho }}" target="_blank" rel="noopener" data-spa="off">Ver documento assinado</a>
       <button class="o-btn o-btn-secondary" type="button" data-copiar="{{ link.url }}">Copiar link</button>

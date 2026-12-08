@@ -184,7 +184,7 @@ def test_frete_remetente_vai_para_a_devolucao_e_sem_frete_nao_exige(make_env):
 
 def test_vinculo_manual_e_automatico_da_compra(make_env):
     with make_env("A") as env:
-        forn = env["core.parceiro"].create({"nome": "Fornecedor", "eh_fornecedor": True, "cpf_cnpj": "33444555000120",
+        forn = env["core.parceiro"].create({"nome": "Fornecedor", "eh_fornecedor": True, "cpf_cnpj": "33444555000181",
                                             "tipo_pessoa": "juridica"})
         _produto(env, "SM14-C")
         from mooduo import clock

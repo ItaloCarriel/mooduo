@@ -9,9 +9,18 @@
       <a class="o-btn {{ 'o-btn-primary' if loop.first else 'o-btn-secondary' }}" href="{{ href }}">{{ label }}</a>
       {% endfor %}
     {% else %}
-    <a class="o-btn o-btn-primary" href="{{ cfg.base }}/novo{% if f %}?filtro={{ f[0] }}{% endif %}">Novo</a>
+    {% if not cfg.no_new %}<a class="o-btn o-btn-primary" href="{{ cfg.base }}/novo{% if f %}?filtro={{ f[0] }}{% endif %}">Novo</a>{% endif %}
     {% endif %}
     {% with parte='menu' %}{% include "_io.html" %}{% endwith %}
+    {% if report_options and records %}{# Imprimir: com linhas marcadas, as marcadas; sem marcação, o que a lista mostra (filtro, busca, período) #}
+    <details class="o-dropdown o-action-menu o-imprimir-menu" data-imprimir-filtro>
+      <summary class="o-btn o-btn-secondary">Imprimir</summary>
+      <div class="o-dropdown-menu">
+        {% for url, rotulo in report_options %}<button type="submit" form="{{ 'imprimir-filtro' if view == 'kanban' else 'bulk-form' }}" formaction="{{ url }}{% if request.url.query %}?{{ request.url.query }}{% endif %}" class="o-dropdown-item" data-no-confirm>{{ rotulo }}</button>{% endfor %}
+      </div>
+    </details>
+    <form id="imprimir-filtro" method="post" hidden><input type="hidden" name="back" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}"></form>
+    {% endif %}
     {{ ui.breadcrumbs([(cfg.title, None)]) }}
   </div>
   <div class="o-cp-center">
@@ -77,7 +86,7 @@
           {% if model == 'fin.banco' %}{% set integ = integracoes_bancos.get(r.id|string, {}) %}<td data-label="Integração no sistema"><span class="o-badge o-badge-{{ integ.sistema_tone or 'muted' }}" title="Desenvolvimento do adapter bancário no Mooduo">{{ integ.sistema or 'Não implementada' }}</span></td><td data-label="Conexão da empresa"><span class="o-badge o-badge-{{ integ.tone or 'muted' }}" title="{{ integ.provedores or 'Nenhuma conexão bancária cadastrada' }}">{{ integ.status or 'Não configurada' }}</span>{% if integ.provedores %}<small class="o-muted"> {{ integ.provedores }}</small>{% endif %}</td>{% endif %}
           {% if extra is not none %}
           <td class="num" style="white-space: nowrap">{% if x %}{{ x.residual }}{% endif %}</td>
-          <td class="o-grid-act" style="white-space: nowrap">{% if x and x.parcela %}<a class="o-boleto-link{% if x.boleto %} tem{% endif %}" data-pay-modal href="{{ cfg.base }}/{{ r.id }}/boleto" title="Boleto: código de barras e PDF">Boleto</a> {% endif %}{% if x %}{% if x.aberto %}<a class="o-btn o-btn-primary o-btn-sm o-pay-btn" data-pay-modal href="{{ cfg.base }}/{{ r.id }}/pagamento">{{ x.acao }}</a>{% elif x.pagamento_id %}<a class="o-badge o-badge-ok" href="/financeiro/movimentos/{{ x.pagamento_id }}">{{ 'Recebido' if x.acao == 'Receber' else 'Pago' }}</a>{% endif %}{% endif %}</td>
+          <td class="o-grid-act" style="white-space: nowrap">{% if x and x.parcela %}<a class="o-boleto-link{% if x.boleto %} tem{% endif %}" data-pay-modal href="{{ cfg.base }}/{{ r.id }}/boleto" title="Boleto: código de barras e PDF">Boleto</a> {% endif %}{% if x %}{% if x.aberto %}<a class="o-btn o-btn-primary o-btn-sm o-pay-btn" data-pay-modal href="{{ cfg.base }}/{{ r.id }}/pagamento">{{ ui.icon('credit-card' if x.acao == 'Receber' else 'banknote') }} {{ x.acao }}</a>{% elif x.pagamento_id %}<a class="o-badge o-badge-ok" href="/financeiro/movimentos/{{ x.pagamento_id }}">{{ 'Recebido' if x.acao == 'Receber' else 'Pago' }}</a>{% endif %}{% endif %}</td>
           {% endif %}
         </tr>
       {% endmacro %}
@@ -99,7 +108,7 @@
     {{ app_icon_html }}
     <p class="o-nocontent-title">{% if q or f or facets %}{% set fem = cfg.female or (cfg.empty_title or '').startswith('Nenhuma') %}Nenhum{{ 'a' if fem }} {{ cfg.one }} encontrad{{ 'a' if fem else 'o' }}{% if q %} para “{{ q }}”{% endif %}.{% else %}{{ cfg.empty_title }}{% endif %}</p>
     <p>{% if q or f or facets %}Tente outra palavra ou remova os filtros da busca.{% else %}{{ cfg.empty_text }}{% endif %}</p>
-    <a class="o-btn o-btn-primary o-btn-lg" href="{{ cfg.base }}/novo{% if f %}?filtro={{ f[0] }}{% endif %}">{{ cfg.new_label }}</a>
+    {% if not cfg.no_new %}<a class="o-btn o-btn-primary o-btn-lg" href="{{ cfg.base }}/novo{% if f %}?filtro={{ f[0] }}{% endif %}">{{ cfg.new_label }}</a>{% endif %}
   </div>
 {% endif %}
 </div>

@@ -33,12 +33,12 @@
         {% for i in itens %}
           <tr>
             <td>{{ i.descricao }}</td>
-            <td class="num">{{ '%g'|format(i.faturado|float) }}</td>
-            {% if i.recebido is not none %}<td class="num">{{ '%g'|format(i.recebido|float) }}</td>{% endif %}
-            <td class="num">{{ '%g'|format(i.devolvido|float) }}</td>
-            <td class="num">{{ '%g'|format(i.disponivel|float) }}</td>
+            <td class="num">{{ ('%g'|format(i.faturado|float))|replace('.', ',') }}</td>
+            {% if i.recebido is not none %}<td class="num">{{ ('%g'|format(i.recebido|float))|replace('.', ',') }}</td>{% endif %}
+            <td class="num">{{ ('%g'|format(i.devolvido|float))|replace('.', ',') }}</td>
+            <td class="num">{{ ('%g'|format(i.disponivel|float))|replace('.', ',') }}</td>
             <td class="num">{{ i.preco_unitario|brl }}</td>
-            <td class="num"><input class="o-input" name="qtd_{{ i.linha_id }}" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Quantidade a devolver de {{ i.descricao }}"{% if not i.disponivel %} disabled{% endif %}></td>
+            <td class="num"><input class="o-input" style="text-align:right;min-width:5rem" name="qtd_{{ i.linha_id }}" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Quantidade a devolver de {{ i.descricao }}"{% if not i.disponivel %} disabled{% endif %}></td>
           </tr>
         {% endfor %}
         </tbody>
@@ -50,7 +50,7 @@
       <div class="o-inner-group o-span">
         <div class="o-field">
           <label class="o-label" for="f-motivo">Motivo da devolução</label>
-          <div class="o-field-widget"><textarea class="o-input" id="f-motivo" name="motivo" rows="3" maxlength="255" required placeholder="Ex.: produto com defeito, item errado, cliente desistiu"></textarea></div>
+          <div class="o-field-widget"><textarea class="o-input" id="f-motivo" name="motivo" rows="3" maxlength="255" required placeholder="{% if cfg.app == 'vendas' %}Ex.: produto com defeito, item errado, cliente desistiu{% else %}Ex.: produto com defeito, item errado, veio a mais do que o pedido{% endif %}"></textarea></div>
         </div>
         <div class="o-field">
           <span class="o-label">Nota fiscal de devolução</span>

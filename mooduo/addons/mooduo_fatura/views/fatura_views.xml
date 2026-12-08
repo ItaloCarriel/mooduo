@@ -116,7 +116,7 @@
       <sheet>
         <div class="oe_button_box" name="button_box" invisible="not id">
           <field name="faturas_qtd" widget="statinfo" string="Faturas" icon="wallet" href="/compras/{id}/faturas"/>
-          <field name="carrinhos_qtd" widget="statinfo" string="Carrinho" icon="box" href="/compras/{id}/carrinho"/>
+          <field name="carrinhos_qtd" widget="statinfo" string="Recebimento" icon="box" href="/compras/{id}/carrinho"/>
         </div>
         <div class="oe_title"><h1><field name="nome" readonly="1" placeholder="Número ao confirmar"/></h1></div>
         <!-- Padrão de formulário (docs/ui/PADRAO_FORMS.md): no topo só o que se preenche em toda compra. -->

@@ -1,4 +1,7 @@
 fastapi==0.163.1
+# fastapi 0.163.1 puxa opentelemetry-api>=1.44.0 sem teto. A 1.46.0 tornou 'version' e 'logger_provider' de _logs.get_logger() so por nome,
+# e fastapi/telemetry/_asgi.py ainda chama com argumentos posicionais (TypeError -> HTTP 500 em toda requisicao). Tire o teto quando o fastapi corrigir.
+opentelemetry-api==1.45.3
 uvicorn[standard]==0.54.0
 jinja2==3.1.6
 psycopg[binary]==3.3.9

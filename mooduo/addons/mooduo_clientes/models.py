@@ -439,6 +439,8 @@ class TanqueLeite(_Linha):
 import contextvars as _cv  # noqa: E402
 
 AUTOMATICO: "_cv.ContextVar[bool]" = _cv.ContextVar("parceiro_automatico", default=False)
+# Documento que vem pronto de um XML fiscal (fornecedor da NF-e importada): vale o que a nota diz, sem conferir os dígitos.
+DOCUMENTO_DE_FONTE_FISCAL: "_cv.ContextVar[bool]" = _cv.ContextVar("parceiro_documento_fiscal", default=False)
 
 Pessoa = registry.get("core.parceiro")
 
@@ -538,6 +540,23 @@ def _checar_grades(env, pessoa_id, vals):
             raise ValueError(f"Dá para guardar até {limite} {rotulo}.")
 
 
+DOCUMENTOS_CONFERIDOS = (("cpf", "CPF"), ("cnpj", "CNPJ"), ("cpf_cnpj", "CPF/CNPJ"), ("conjuge_cpf", "CPF do cônjuge"),
+                         ("documento_favorecido", "CPF/CNPJ do favorecido"))
+
+
+def _conferir_documentos(vals: dict, cur: dict) -> None:
+    """Dígitos verificadores de CPF e CNPJ, só do que foi digitado agora e mudou: o cadastro antigo não é mexido nem
+    impede salvar outros campos. O "consumidor final" (000.000.000-00) do caixa e o documento de XML fiscal passam."""
+    from mooduo.addons.mooduo_core.documentos import conferir_cpf_ou_cnpj, so_digitos
+
+    if AUTOMATICO.get() or DOCUMENTO_DE_FONTE_FISCAL.get():
+        return
+    for campo, rotulo in DOCUMENTOS_CONFERIDOS:
+        novo = so_digitos(vals.get(campo))
+        if novo and novo != so_digitos(cur.get(campo)):
+            conferir_cpf_ou_cnpj(novo, rotulo)
+
+
 def preparar_pessoa(env, vals: dict, rec=None) -> dict:
     cur = dict(rec._records[0]) if rec else {}
     for k in ("cpf", "cnpj", "cpf_cnpj", "conjuge_cpf", "documento_favorecido"):
@@ -559,6 +578,8 @@ def preparar_pessoa(env, vals: dict, rec=None) -> dict:
             linha["documento_favorecido"] = _digits(linha["documento_favorecido"])
             if linha["documento_favorecido"] and len(linha["documento_favorecido"]) not in (11, 14):
                 raise ValueError("O CPF ou CNPJ do favorecido da conta bancária precisa ter 11 ou 14 números.")
+
+    _conferir_documentos(vals, cur)
 
     m = {**cur, **vals}
     if not rec and not m.get("tipo_pessoa"):
@@ -616,7 +637,37 @@ def preparar_pessoa(env, vals: dict, rec=None) -> dict:
     for k in ("telefone", "telefone_2", "email"):
         if k in vals and isinstance(vals[k], str):
             vals[k] = vals[k].strip() or None
+    _conferir_contato(vals)
     return vals
+
+
+def _conferir_contato(vals: dict) -> None:
+    """E-mail, telefone, CEP, nascimento e filhos: recusa o que claramente não é (letras no telefone, e-mail sem @…)."""
+    import datetime as _dt
+    import re as _re
+
+    from mooduo import clock as _clock
+
+    if vals.get("email") and not _re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", vals["email"]):
+        raise ValueError("E-mail inválido. Use o formato nome@empresa.com.br.")
+    for k in ("telefone", "telefone_2"):
+        v = vals.get(k)
+        if isinstance(v, str) and (any(ch.isalpha() for ch in v) or not _re.fullmatch(r"[0-9()+\-. /]*", v)):
+            raise ValueError("O telefone só aceita números, espaços, parênteses, + e -.")
+    cep = vals.get("cep")
+    if isinstance(cep, str) and cep.strip() and len(_re.sub(r"\D", "", cep)) != 8:
+        raise ValueError("O CEP precisa ter 8 números.")
+    nasc = vals.get("nascimento")
+    if isinstance(nasc, str) and nasc.strip():
+        try:
+            nasc = _dt.date.fromisoformat(nasc.strip()[:10])
+        except ValueError:
+            nasc = None
+    if isinstance(nasc, _dt.date) and nasc > _clock.hoje():
+        raise ValueError("A data de nascimento não pode ser no futuro.")
+    filhos = vals.get("quantidade_filhos")
+    if filhos not in (None, "") and str(filhos).lstrip("-").isdigit() and int(filhos) < 0:
+        raise ValueError("A quantidade de filhos não pode ser negativa.")
 
 
 def _conta_do_grupo(env, vals, campo, prefixo, rotulo) -> None:

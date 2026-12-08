@@ -1,8 +1,9 @@
 """Caixa do PDV ligado a um computador, com série própria da NFC-e e impressora por tipo de impressão.
 
-* **Computador (terminal):** o navegador recebe um token na primeira visita ao PDV e o guarda num cookie. O banco
-  guarda só o hash do token (``pos.terminal``). Um administrador vincula o computador a um caixa; dali em diante
-  o PDV desse computador abre só o caixa dele.
+* **Computador (terminal):** quem cria o vínculo é o administrador, no cadastro do caixa, com o botão **Vincular
+  este computador**. Aí o navegador recebe um token (cookie) e o banco guarda só o hash dele (``pos.terminal``) e os
+  dados do computador no próprio caixa (nome, IP, identificador). Visitar o PDV não cadastra computador nenhum: o PDV
+  só reconhece o token que já foi vinculado, e daí o PDV desse computador abre só o caixa dele.
 * **Série da NFC-e:** cada caixa tem a sua (caixa 1 = série 1, caixa 2 = série 2…). A numeração de cada série segue
   sozinha, uma série não interfere na outra (``faturamento.proximo_numero`` conta por série).
 * **Impressoras:** cada caixa guarda a impressora (nome no Windows), o papel e as cópias de cada tipo de impressão.
@@ -15,7 +16,9 @@ from __future__ import annotations
 
 import contextvars
 import hashlib
+import ipaddress
 import secrets
+import socket
 
 from mooduo import clock
 from mooduo.addons.mooduo_pos_base.models import Caixa, _Empresa
@@ -57,6 +60,7 @@ class Terminal(_Empresa):
     ultimo_ip = fields.Char("Último endereço")
     ultimo_acesso = fields.Datetime("Último acesso")
     registrado_em = fields.Datetime("Registrado em")
+    ativo = fields.Boolean("Ativo", default=True, help="Desmarcado: sai da lista de computadores. O cadastro continua salvo.")
     caixa_ids = fields.One2many("fin.caixa", "terminal_id", "Caixa")
 
 
@@ -132,7 +136,8 @@ def achar_terminal(env, token: str | None):
 
 
 def registrar_terminal(env, token: str, user_agent: str = "", ip: str = ""):
-    """Reconhece o computador; se for a primeira vez nesta empresa, cadastra como pendente."""
+    """Cadastra o computador como pendente se este token é novo na empresa (a web não chama: o cadastro sai do botão
+    Vincular este computador; fica para testes e rotinas)."""
     agora = clock.now()
     rec = achar_terminal(env, token)
     if rec is None:
@@ -145,6 +150,22 @@ def registrar_terminal(env, token: str, user_agent: str = "", ip: str = ""):
     if visto is None or (agora - visto).total_seconds() > _RENOVA_ACESSO_S or (ip and ip != rec.ultimo_ip):
         rec.write({"ultimo_acesso": agora, "ultimo_ip": (ip or rec.ultimo_ip or "")[:60],
                    "navegador": _nome_do_navegador(user_agent)[:120] or rec.navegador})
+    return rec
+
+
+def _renovar_acesso(rec, user_agent: str = "", ip: str = "") -> None:
+    agora = clock.now()
+    visto = rec.ultimo_acesso
+    if visto is None or (agora - visto).total_seconds() > _RENOVA_ACESSO_S or (ip and ip != rec.ultimo_ip):
+        rec.write({"ultimo_acesso": agora, "ultimo_ip": (ip or rec.ultimo_ip or "")[:60],
+                   "navegador": _nome_do_navegador(user_agent)[:120] or rec.navegador})
+
+
+def reconhecer_terminal(env, token: str | None, user_agent: str = "", ip: str = ""):
+    """O computador que já foi vinculado por este token, ou ``None``. Nunca cadastra: visitar o PDV não cria computador."""
+    rec = achar_terminal(env, token)
+    if rec is not None:
+        _renovar_acesso(rec, user_agent, ip)
     return rec
 
 
@@ -188,13 +209,14 @@ def verificar_acesso(env, token: str | None, caixa_id=None) -> str | None:
         return None
     terminal = achar_terminal(env, token)
     if terminal is None:
-        return "Este computador ainda não está registrado. Abra o PDV por aqui para registrar e peça a um administrador vincular a um caixa."
+        return ("Este computador ainda não está registrado. Peça a um administrador abrir o cadastro do caixa "
+                "(PDV › Caixas) neste computador e clicar em Vincular este computador.")
     if terminal.estado == "bloqueado":
         return "Este computador está bloqueado no PDV. Peça a um administrador."
     meu = caixa_do_terminal(env, terminal)
     if meu is None:
-        return ("Este computador não está vinculado a um caixa. "
-                "Peça a um administrador vincular em PDV › Computadores.")
+        return ("Este computador não está vinculado a um caixa. Peça a um administrador abrir o cadastro do caixa "
+                "(PDV › Caixas) neste computador e clicar em Vincular este computador.")
     if caixa_id is not None and str(caixa_id) != str(meu.id):
         outro = env["fin.caixa"].browse([caixa_id])
         if outro and outro.terminal_id:
@@ -244,6 +266,98 @@ def vincular(env, terminal_id, caixa_id):
     if terminal.estado != "ativo":
         terminal.write({"estado": "ativo"})
     return caixa
+
+
+def _loopback(ip: str | None) -> bool:
+    try:
+        return ipaddress.ip_address((ip or "").strip()).is_loopback
+    except ValueError:
+        return False
+
+
+def impressao_digital(token: str) -> str:
+    """Identificador do computador que fica no caixa: início do hash do token (o token em si nunca é guardado)."""
+    return hash_token(token)[:32]
+
+
+def dados_do_computador(token: str, user_agent: str = "", ip: str = "") -> dict:
+    """O que o servidor consegue saber de quem está pedindo: o navegador não entrega nome da máquina nem MAC.
+
+    * ``identificador_dispositivo``: impressão digital do token que este navegador guarda (único por computador/perfil);
+    * ``ip_local``: o endereço de onde o pedido veio (de um navegador na rede) ou, se o navegador está no próprio
+      servidor, o da placa de rede dele;
+    * ``nome_computador``: o nome da máquina quando o navegador está no próprio servidor; senão o navegador e o
+      sistema (Chrome em Windows). O administrador corrige no cadastro."""
+    from mooduo.addons.mooduo_pos_base import identidade
+
+    navegador = _nome_do_navegador(user_agent)
+    nome = (socket.gethostname() if (_loopback(ip) or not ip) else "") or navegador
+    return {"nome_computador": nome[:60], "ip_local": identidade.ip_local(ip or None),
+            "identificador_dispositivo": impressao_digital(token), "navegador": navegador}
+
+
+def aviso_de_ip(caixa, ip_atual: str | None) -> str | None:
+    """Texto de alerta quando o IP de hoje não é o que o caixa guardou. Não bloqueia: quem reconhece é o token."""
+    guardado = (caixa.ip_local or "").strip() if caixa is not None else ""
+    ip_atual = (ip_atual or "").strip()
+    if not guardado or not ip_atual or _loopback(ip_atual) or ip_atual == guardado:
+        return None
+    return (f"Este computador está com o IP {ip_atual}, e o {caixa.nome} foi vinculado com o IP {guardado}. "
+            "Deixe o IP fixo (reserva no roteador ou IP manual no Windows) e, se mudou de vez, use Buscar dados deste computador.")
+
+
+def registrar_computador(env, token: str | None, user_agent: str = "", ip: str = "", nome: str = "Computador"):
+    """Cadastra o computador de quem pede (ou reconhece, se o token já é conhecido). Só por ação explícita do
+    administrador: vincular ao caixa ou receber um caixa aberto. Devolve ``(terminal, token)``."""
+    token = token or novo_token()
+    agora = clock.now()
+    navegador = _nome_do_navegador(user_agent)[:120]
+    terminal = achar_terminal(env, token)
+    if terminal is None:
+        terminal = env["pos.terminal"].create({
+            "company_id": env.company_id, "nome": (nome or "Computador")[:60], "token_hash": hash_token(token),
+            "estado": "pendente", "navegador": navegador, "ultimo_ip": (ip or "")[:60],
+            "ultimo_acesso": agora, "registrado_em": agora})
+    else:
+        vals = {"ultimo_acesso": agora, "ultimo_ip": (ip or terminal.ultimo_ip or "")[:60],
+                "navegador": navegador or terminal.navegador}
+        if terminal.ativo is False:
+            vals["ativo"] = True
+        terminal.write(vals)
+    return terminal, token
+
+
+def vincular_este_computador(env, caixa_id, token: str | None, user_agent: str = "", ip: str = ""):
+    """Botão do cadastro do caixa: liga o computador de quem clicou a este caixa e guarda os dados dele no caixa.
+
+    O computador é cadastrado aqui, por escolha do administrador, e só aqui. Sem token ainda, cria um e o chamador
+    entrega no cookie. Clicar de novo no mesmo computador só atualiza os dados (IP, nome). Clicar noutro computador
+    passa o caixa para ele (se o caixa está fechado). Devolve ``(caixa, terminal, token, trocou)``."""
+    _admin(env, "o computador de cada caixa")
+    caixa = env["fin.caixa"].browse([caixa_id])
+    if not caixa:
+        raise ValueError("Caixa não encontrado nesta empresa.")
+    terminal, token = registrar_computador(env, token, user_agent, ip, f"Computador do {caixa.nome}")
+    dados = dados_do_computador(token, user_agent, ip)
+    trocou = caixa.terminal_id != terminal.id
+    vincular(env, terminal.id, caixa.id)
+    caixa = env["fin.caixa"].browse([caixa_id])
+    caixa.write({"nome_computador": dados["nome_computador"], "ip_local": dados["ip_local"],
+                 "identificador_dispositivo": dados["identificador_dispositivo"]})
+    return caixa, terminal, token, trocou
+
+
+def arquivar_pendentes(env) -> int:
+    """Tira da lista os computadores que só visitaram o PDV (aguardando vínculo, sem caixa). Não apaga nada:
+    o cadastro continua salvo e o computador volta sozinho se for vinculado de novo."""
+    _admin(env, "os computadores do PDV")
+    n = 0
+    for t in env["pos.terminal"].search(Filter.and_(Filter.eq("estado", "pendente"), Filter.eq("ativo", True)),
+                                        limit=1000):
+        if caixa_do_terminal(env, t) is None:
+            t.write({"ativo": False})
+            n += 1
+    return n
 
 
 def desvincular(env, caixa_id):
@@ -356,7 +470,8 @@ def caixas_abertos_em_outro_computador(env, terminal_atual=None) -> list[dict]:
 def destinos_para_transferir(env, caixa_id) -> list[dict]:
     """Computadores que podem receber o caixa aberto: não bloqueados e sem outro caixa aberto."""
     saida = []
-    for t in env["pos.terminal"].search(Filter.ne("estado", "bloqueado"), order="nome", limit=500):
+    for t in env["pos.terminal"].search(Filter.and_(Filter.ne("estado", "bloqueado"), Filter.ne("ativo", False)),
+                                        order="nome", limit=500):
         atual = caixa_do_terminal(env, t)
         if atual is not None and str(atual.id) == str(caixa_id):
             continue

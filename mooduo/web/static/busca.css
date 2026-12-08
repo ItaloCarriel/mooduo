@@ -1,7 +1,7 @@
 /* Busca no padrão do Odoo: sugestões, filtro personalizado e favoritos. */
 .o-search-input { position: relative; }
 .o-search-sug { position: absolute; z-index: 50; top: calc(100% + 4px); left: 0; right: 0; margin: 0; padding: 4px; list-style: none;
-  background: var(--mooduo-surface); border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md); box-shadow: var(--mooduo-shadow-md);
+  background: var(--mooduo-surface); border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md); box-shadow: var(--mooduo-shadow-pop);
   max-height: 60vh; overflow: auto; font-size: 14px; }
 .o-search-sug[hidden] { display: none; }
 .o-search-sug li { padding: 7px 10px; border-radius: 6px; cursor: pointer; }
@@ -35,7 +35,7 @@ dialog.o-filtro > header h2 { margin: 0; font-size: 1.15rem; font-weight: 600; }
 dialog.o-filtro .o-busca-x { border: 0; background: none; width: 36px; height: 36px; border-radius: var(--mooduo-radius-md); font-size: 22px; line-height: 1; cursor: pointer; color: var(--mooduo-text-muted); }
 dialog.o-filtro .o-busca-x:hover { color: var(--mooduo-text); background: var(--mooduo-bg); }
 .o-modal.o-busca .o-busca-search { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-height: 38px; padding: 2px 10px 2px 36px;
-  background: var(--mooduo-surface); border: 1px solid var(--mooduo-border-strong); border-radius: var(--mooduo-radius-md); }
+  background: var(--mooduo-surface); border: 1px solid var(--mooduo-border-strong); border-radius: 4px; }
 .o-modal.o-busca .o-busca-search:focus-within { border-color: var(--mooduo-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--mooduo-primary) 16%, transparent); }
 .o-modal.o-busca .o-busca-search input { flex: 1 1 90px; width: auto; min-width: 90px; height: 32px; border: 0; padding: 0; background: transparent; box-shadow: none; }
 .o-modal.o-busca .o-busca-search input:focus { box-shadow: none; border: 0; }

@@ -217,13 +217,13 @@ def test_ciot_usa_o_responsavel_informado_ou_o_cnpj_da_empresa(make_env):
     with make_env("A") as env:
         v, _ = preparar(env, tp_emit="1", tp_transp="1", rntrc="12345678", ciot="123456789012")
         assert FR.montar_mdfe(env, v.id).ciots[0].responsavel == "12345678000195"
-        v.write({"ciot_responsavel": "98.765.432/0001-10"})
-        assert FR.montar_mdfe(env, v.id).ciots[0].responsavel == "98765432000110"
+        v.write({"ciot_responsavel": "98.765.432/0001-98"})
+        assert FR.montar_mdfe(env, v.id).ciots[0].responsavel == "98765432000198"
 
 
 def test_pagamento_a_prazo_sem_vencimento_e_sem_pix_sao_barrados(make_env):
     with make_env("A") as env:
-        dono = env["core.parceiro"].create({"nome": "Autônomo", "cpf_cnpj": "98765432000110", "tipo_pessoa": "juridica",
+        dono = env["core.parceiro"].create({"nome": "Autônomo", "cpf_cnpj": "98765432000198", "tipo_pessoa": "juridica",
                                             "estado": "RO"})
         v, _ = preparar(env, tp_emit="1", tp_transp="1", rntrc="12345678", ciot="123456789012", valor_frete=D("500"),
                         contratado_id=dono.id)
@@ -315,10 +315,10 @@ def test_cancelar_cte_so_vale_para_ficha_emitida(make_env):
 
 # =========================================================================== CIOT
 def _viagem_ciot(env, **extra):
-    contratante = env["core.parceiro"].create({"nome": "Contratante SA", "cpf_cnpj": "55666777000199",
+    contratante = env["core.parceiro"].create({"nome": "Contratante SA", "cpf_cnpj": "55666777000181",
                                                "tipo_pessoa": "juridica", "estado": "RO"})
     base = dict(tp_emit="1", tp_transp="1", rntrc="12345678", ciot="123456789012", contratante_id=contratante.id,
-                valor_frete=D("1000"), pix="69999999999", ciot_destinatario="98765432000110", ciot_natureza="0001",
+                valor_frete=D("1000"), pix="69999999999", ciot_destinatario="98765432000198", ciot_natureza="0001",
                 ciot_distancia=1500, ciot_fim_viagem=dt.date(2026, 11, 28), inicio_viagem=dt.datetime(2026, 11, 22, 10))
     base.update(extra)
     v, tracao = preparar(env, **base)

@@ -18,7 +18,7 @@
     {{ ui.searchview('/pdv/', q, facets, filter_options, f, group_options, g, {'lista': '1', 'f': f, 'g': g}, 'Buscar caixa, código ou computador…') }}
   </div>
   {% endif %}
-  <div class="o-cp-right" id="pdv-acoes-pwa">{% if not sem_empresa %}<span class="o-pager-value">{{ caixas|length }} caixa(s)</span>{% endif %}</div>
+  <div class="o-cp-right" id="pdv-acoes-pwa">{% if not sem_empresa %}<span class="o-pager-value">{{ plural(caixas|length, 'caixa', 'caixas') }}</span>{% endif %}</div>
 </div>
 <div class="o-content">
   {% if sem_empresa %}
@@ -30,7 +30,7 @@
     <tr{% if pode_cadastrar %} data-href="/pdv/caixas/{{ c.id }}"{% endif %}>
       <td class="mono" data-label="Código">{{ c.codigo }}</td>
       <td data-label="Nome do caixa">{% if pode_cadastrar %}<a href="/pdv/caixas/{{ c.id }}">{{ c.nome }}</a>{% else %}{{ c.nome }}{% endif %}</td>
-      <td data-label="Situação">{% if c.aberta %}<span class="o-badge o-badge-ok">Aberto · fundo R$ {{ c.fundo }}</span>{% else %}<span class="o-badge o-badge-muted">Fechado</span>{% endif %}</td>
+      <td data-label="Situação">{% if c.aberta %}<span class="o-badge o-badge-ok">Aberto · fundo {{ c.fundo|brl }}</span>{% else %}<span class="o-badge o-badge-muted">Fechado</span>{% endif %}</td>
       <td data-label="Computador">{{ c.computador or '—' }}</td>
       <td class="o-grid-act" style="white-space: nowrap">{% if c.aberta %}<a class="o-btn o-btn-primary o-btn-sm" href="/pdv/caixa/{{ c.id }}">Vender</a>{% else %}<button class="o-btn o-btn-secondary o-btn-sm" type="button" data-abrir-caixa="{{ c.id }}" data-nome="{{ c.nome }}">Abrir caixa</button>{% endif %}</td>
     </tr>
@@ -60,7 +60,7 @@
     <button class="o-btn o-btn-primary o-btn-lg" type="button" data-abrir-dlg="dlg-novo-caixa">Abrir o primeiro caixa</button>
   </div>
   {% else %}
-  {{ vz.vazio('Nenhum caixa para este computador.', 'Peça a um administrador para vincular este computador a um caixa em PDV › Computadores.', app='pdv') }}
+  {{ vz.vazio('Nenhum caixa para este computador.', 'Peça a um administrador abrir o caixa em PDV › Caixas neste computador e clicar em Vincular este computador.', app='pdv') }}
   {% endif %}
   {% endif %}
 </div>

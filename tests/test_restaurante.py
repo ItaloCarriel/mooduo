@@ -2067,7 +2067,7 @@ def test_caixa_fila_resumo_do_dia_e_indicadores_do_gerente(make_env):
         nomes = {t["nome"]: t for t in d["top"]}
         assert nomes["Prato caixa"]["qtd"] >= 2 and nomes["Prato caixa"]["valor"] >= D("80.00") and 0 < nomes["Prato caixa"]["pct"] <= 100
         assert d["pico"] and sum(h["n"] for h in d["pico"]) >= 1 and d["cozinha"] >= 1
-        assert {t[0] for t in d["por_tipo"]} == {"Salão", "Retirada", "Delivery"} and set(d["delivery_por_canal"]) == {"iFood", "Delivery Much"}
+        assert {t[0] for t in d["por_tipo"]} == {"Salão", "Retirada", "Delivery"} and set(d["delivery_por_canal"]) == {"iFood", "Delivery Much", "99Food"}
         assert PN.indicadores(env, 30)["inicio"] < d["inicio"]                       # 30 dias começa antes de hoje
 
 

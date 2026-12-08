@@ -106,6 +106,27 @@ sections:
             type: bool
             scope: company
             default: false
+      - key: food99_acesso
+        label: 99Food, credenciais
+        settings:
+          - key: restaurante.food99_client_id
+            label: Client ID do aplicativo
+            help: Fornecido pela 99Food quando o acesso de parceiro for liberado. A integração ainda não recebe pedidos.
+            type: str
+            scope: company
+            max_length: 120
+          - key: restaurante.food99_client_secret
+            label: Client Secret do aplicativo
+            help: Fica só nesta empresa.
+            type: secret
+            scope: company
+            max_length: 200
+          - key: restaurante.food99_loja_id
+            label: Código da loja na 99Food
+            help: Só os pedidos dessa loja entram.
+            type: str
+            scope: company
+            max_length: 80
       - key: dmuch
         label: Delivery Much
         settings:

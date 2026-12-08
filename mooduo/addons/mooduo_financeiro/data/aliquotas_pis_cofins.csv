@@ -1,0 +1,5 @@
+regime,tributo,aliquota,vigencia_inicio,vigencia_fim,fonte
+presumido,pis,0.65,1999-02-01,,Lei 9.718/1998 (regime cumulativo)
+presumido,cofins,3.00,1999-02-01,,Lei 9.718/1998 (regime cumulativo)
+real,pis,1.65,2002-12-01,,Lei 10.637/2002 (não cumulativo)
+real,cofins,7.60,2004-02-01,,Lei 10.833/2003 (não cumulativo)

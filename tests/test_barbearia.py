@@ -27,7 +27,8 @@ def test_mapa_de_ramos_da_barbearia():
 def test_ramos_dos_modulos_batem_com_o_mapa():
     from mooduo.web.app import RAMOS_DOS_MODULOS
 
-    assert set(RAMOS_DOS_MODULOS) == {"mooduo_salao", "mooduo_barbearia", "mooduo_oficina"}
+    assert set(RAMOS_DOS_MODULOS) == {"mooduo_salao", "mooduo_barbearia", "mooduo_oficina",
+                                      "mooduo_refrigeracao"}
     for modulo, (atividade, ramo) in RAMOS_DOS_MODULOS.items():
         assert S.ATIVIDADE[atividade]["ramo_servicos"] == ramo
         assert modulo in S.ATIVIDADE[atividade]["modulos"]
@@ -113,12 +114,13 @@ def test_aplicativo_da_barbearia_esta_registrado_com_icone_e_menus():
     app = next(a for a in A.APPS if a["key"] == "barbearia")
     assert app["module"] == "mooduo_barbearia" and app["name"] == "Barbearia"
     assert app["href"] == "/barbearia"
-    assert {"Agenda", "Atendimentos", "Clientes", "Relatórios"} <= {m[0] for m in app["menus"]}
+    assert {"Agenda", "Atendimentos", "Clientes"} <= {m[0] for m in app["menus"]}
+    assert "Relatórios" not in [m[0] for m in app["menus"]]
     assert {a["key"]: a["ready"] for a in A.apps_for({"mooduo_barbearia", "mooduo_service"})}["barbearia"] is True
     assert {a["key"]: a["ready"] for a in A.apps_for({"mooduo_service"})}["barbearia"] is False
     assert ("Agenda", "/servicos/agenda?app=barbearia") in A._menus_no_app(app)
     ui = (pathlib.Path(A.__file__).parent / "templates" / "_ui.html").read_text(encoding="utf-8")
-    assert "'barbearia': (" in ui
+    assert "'barbearia': 'barbearia'" in ui
 
 
 @pytest.fixture(scope="module")

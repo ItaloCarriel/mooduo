@@ -9,6 +9,7 @@ import pytest
 from mooduo.addons.mooduo_fiscal_br import faturamento as FT
 from mooduo.addons.mooduo_pos_base import terminal as T
 from mooduo.addons.mooduo_pos_retail import servico as S
+from mooduo.orm import Filter
 
 
 def _caixa(env, nome="Caixa", **extra):
@@ -303,3 +304,119 @@ def test_caixa_antigo_sem_numero_ganha_numero_e_a_serie_que_a_empresa_ja_usava(m
         if not outros_com_serie:
             assert serie_da_empresa in (a.serie_nfce, b.serie_nfce)   # o mais antigo mantém a série em uso
         assert T.garantir_numeracao(env) == 0                          # só numera uma vez
+
+
+# ---------------------------------------------------------------- vínculo pelo cadastro do caixa (sem tela de Computadores)
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+
+
+def test_botao_vincular_cadastra_o_computador_liga_ao_caixa_e_guarda_os_dados_no_caixa(make_env):
+    with make_env("A") as env:
+        a = _caixa(env, "Caixa A")
+        caixa, terminal, token, trocou = T.vincular_este_computador(env, a.id, None, UA, "192.168.0.20")
+        terminal = env["pos.terminal"].browse([terminal.id])
+        assert trocou and token and caixa.terminal_id == terminal.id and terminal.estado == "ativo"
+        assert terminal.token_hash == T.hash_token(token) and token not in terminal.token_hash   # só o hash fica
+        assert caixa.ip_local == "192.168.0.20"                          # IP de quem clicou (navegador na rede)
+        assert caixa.nome_computador == "Chrome em Windows"
+        assert caixa.identificador_dispositivo == T.impressao_digital(token)
+        assert T.caixa_do_terminal(env, T.reconhecer_terminal(env, token, UA, "192.168.0.20")).id == a.id
+
+
+def test_clicar_de_novo_no_mesmo_computador_so_atualiza_os_dados_e_nao_cria_outro(make_env):
+    with make_env("A") as env:
+        a = _caixa(env, "Caixa A")
+        _c, t1, token, _ = T.vincular_este_computador(env, a.id, None, UA, "192.168.0.20")
+        caixa, t2, token2, trocou = T.vincular_este_computador(env, a.id, token, UA, "192.168.0.25")
+        assert t2.id == t1.id and token2 == token and not trocou
+        assert caixa.ip_local == "192.168.0.25"                          # o IP novo substitui o antigo
+        assert env["pos.terminal"].search_count(Filter.eq("company_id", env.company_id)) == 1
+
+
+def test_outro_computador_assume_o_caixa_fechado_e_o_antigo_volta_a_pendente(make_env):
+    with make_env("A") as env:
+        a = _caixa(env, "Caixa A")
+        _c, antigo, _t, _ = T.vincular_este_computador(env, a.id, None, UA, "10.0.0.1")
+        caixa, novo, _t2, trocou = T.vincular_este_computador(env, a.id, None, UA, "10.0.0.2")
+        assert trocou and caixa.terminal_id == novo.id and novo.id != antigo.id
+        assert env["pos.terminal"].browse([antigo.id]).estado == "pendente"
+        assert caixa.ip_local == "10.0.0.2"
+
+
+def test_caixa_aberto_nao_troca_de_computador_pelo_botao(make_env):
+    with make_env("A") as env:
+        a = _caixa(env, "Caixa A")
+        T.vincular_este_computador(env, a.id, None, UA, "10.0.0.1")
+        _abrir(env, a)
+        with pytest.raises(ValueError, match="está aberto"):
+            T.vincular_este_computador(env, a.id, None, UA, "10.0.0.2")
+
+
+def test_computador_bloqueado_nao_vincula_pelo_botao(make_env):
+    with make_env("A") as env:
+        a = _caixa(env, "Caixa A")
+        token, t = _terminal(env)
+        T.bloquear(env, t.id)
+        with pytest.raises(ValueError, match="bloqueado"):
+            T.vincular_este_computador(env, a.id, token, UA, "10.0.0.1")
+
+
+def test_navegador_no_proprio_servidor_usa_o_nome_da_maquina_e_nao_o_loopback(make_env):
+    import socket
+
+    dados = T.dados_do_computador("tok", UA, "127.0.0.1")
+    assert dados["nome_computador"] == (socket.gethostname() or "Chrome em Windows")[:60]
+    assert dados["ip_local"]                                              # a interface do servidor (ou o loopback sem rede)
+    assert dados["identificador_dispositivo"] == T.hash_token("tok")[:32]
+
+
+def test_aviso_de_ip_so_quando_o_ip_mudou_e_nunca_bloqueia(make_env):
+    with make_env("A") as env:
+        a = _caixa(env, "Caixa A")
+        caixa, _t, token, _ = T.vincular_este_computador(env, a.id, None, UA, "192.168.0.20")
+        assert T.aviso_de_ip(caixa, "192.168.0.20") is None
+        assert T.aviso_de_ip(caixa, "127.0.0.1") is None                 # o próprio servidor
+        assert "192.168.0.99" in T.aviso_de_ip(caixa, "192.168.0.99")
+        assert T.verificar_acesso(env, token, a.id) is None             # IP diferente não tira o acesso: o token reconhece
+
+
+def test_reconhecer_nao_cadastra_computador_nenhum(make_env):
+    with make_env("A") as env:
+        antes = env["pos.terminal"].search_count(Filter.eq("company_id", env.company_id))
+        for _ in range(5):
+            assert T.reconhecer_terminal(env, T.novo_token(), UA, "10.0.0.7") is None
+        assert T.reconhecer_terminal(env, None, UA, "10.0.0.7") is None
+        assert env["pos.terminal"].search_count(Filter.eq("company_id", env.company_id)) == antes
+
+
+def test_arquivar_pendentes_tira_da_lista_sem_apagar_e_poupa_quem_tem_caixa(make_env):
+    with make_env("A") as env:
+        a = _caixa(env, "Caixa A")
+        T.vincular_este_computador(env, a.id, None, UA, "10.0.0.1")
+        pendentes = [_terminal(env)[1] for _ in range(3)]
+        assert T.arquivar_pendentes(env) == 3
+        for p in pendentes:
+            reg = env["pos.terminal"].browse([p.id])
+            assert reg and reg.ativo is False and reg.estado == "pendente"   # continua no banco
+        a = env["fin.caixa"].browse([a.id])
+        assert env["pos.terminal"].browse([a.terminal_id]).ativo is not False
+        assert T.arquivar_pendentes(env) == 0
+
+
+def test_computador_arquivado_volta_sozinho_ao_ser_vinculado(make_env):
+    with make_env("A") as env:
+        a = _caixa(env, "Caixa A")
+        token, t = _terminal(env)
+        T.arquivar_pendentes(env)
+        assert env["pos.terminal"].browse([t.id]).ativo is False
+        _c, t2, _tok, _ = T.vincular_este_computador(env, a.id, token, UA, "10.0.0.1")
+        assert t2.id == t.id and env["pos.terminal"].browse([t.id]).ativo is True
+
+
+def test_computador_arquivado_nao_aparece_como_destino_de_caixa_aberto(make_env):
+    with make_env("A") as env:
+        a = _caixa(env, "Caixa A")
+        _token, t = _terminal(env)
+        assert t.id in {uuid.UUID(str(d["id"])) for d in T.destinos_para_transferir(env, a.id)}
+        T.arquivar_pendentes(env)
+        assert t.id not in {uuid.UUID(str(d["id"])) for d in T.destinos_para_transferir(env, a.id)}

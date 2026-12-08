@@ -1,7 +1,7 @@
 sections:
   - key: frete
     label: Frete
-    icon: fiscal
+    icon: frete
     order: 85
     groups:
       - key: ciot

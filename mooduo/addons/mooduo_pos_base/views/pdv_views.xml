@@ -25,10 +25,17 @@
             <field name="numero"/>
             <field name="ativo"/>
           </group>
-          <group name="ident_b" string="NFC-e e computador">
+          <group name="ident_b" string="NFC-e">
             <field name="emitir_nfce"/>
             <field name="serie_nfce"/>
-            <field name="terminal_id"/>
+          </group>
+          <group name="ident_c" string="Computador do caixa">
+            <field name="terminal_id" readonly="1"/>
+            <field name="nome_computador"/>
+            <field name="ip_local"/>
+            <field name="identificador_dispositivo" readonly="1"/>
+            <p class="o-muted" invisible="terminal_id">Para vincular, abra este caixa no computador que vai operá-lo e clique em Vincular este computador. O sistema guarda aqui o nome, o IP e o identificador dele.</p>
+            <p class="o-muted" invisible="not terminal_id">O IP deve ser fixo (reserva no roteador ou IP manual no Windows), senão o aviso de IP diferente aparece no PDV. Quem reconhece o computador é o identificador guardado no navegador, não o IP.</p>
           </group>
         </group>
         <notebook>
@@ -62,14 +69,11 @@
             </group>
           </page>
           <page name="outros" string="Outras informações">
-            <group name="maquina" string="Dados da máquina" collapsible="1" collapsed="1">
+            <group name="maquina" string="Dados avançados da máquina" collapsible="1" collapsed="1">
               <group name="maquina_a">
-                <field name="nome_computador"/>
-                <field name="ip_local"/>
                 <field name="mac"/>
               </group>
               <group name="maquina_b">
-                <field name="identificador_dispositivo"/>
                 <field name="identificador_terminal" readonly="1"/>
               </group>
             </group>

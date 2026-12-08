@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Site: listas da retaguarda com a barra padrão (texto, filtros, agrupar, favoritos).
+     As listas são só leitura: criar, mudar endereço, menu e redirecionamento passam pelo serviço do site
+     (editor da página em /site/paginas/{id}). -->
+<mooduo>
+  <!-- ================================================================= Páginas -->
+  <view id="mooduo_website.pagina_list" model="site.pagina" type="list" priority="10">
+    <list string="Páginas do site">
+      <field name="nome" string="Título da página" widget="link"/>
+      <field name="caminho" string="URL da página"/>
+      <field name="indexar" string="Está indexado"/>
+      <field name="no_menu" string="Está no menu"/>
+      <field name="otimizado" string="Otimizado"/>
+      <field name="publicado" string="Está publicado"/>
+    </list>
+  </view>
+  <view id="mooduo_website.pagina_kanban" model="site.pagina" type="kanban" priority="10">
+    <kanban>
+      <templates>
+        <t t-name="card">
+          <field name="nome" class="o-k-title"/>
+          <field name="caminho" class="o-k-sub"/>
+          <footer>
+            <field name="publicado"/>
+          </footer>
+        </t>
+      </templates>
+    </kanban>
+  </view>
+  <view id="mooduo_website.pagina_search" model="site.pagina" type="search" priority="10">
+    <search string="Página ou endereço">
+      <field name="nome" string="Título"/>
+      <field name="caminho" string="URL"/>
+      <field name="titulo_seo"/>
+      <filter name="publicadas" string="Publicadas" domain='[["publicado_versao_id","preenchido",null]]'/>
+      <filter name="nao_publicadas" string="Não publicadas" domain='[["publicado_versao_id","vazio",null]]'/>
+      <separator/>
+      <filter name="indexadas" string="Indexadas" domain='[["indexar","=",true]]'/>
+      <filter name="nao_indexadas" string="Não indexadas" domain='[["indexar","=",false]]'/>
+      <separator/>
+      <filter name="no_menu" string="No menu" domain='[["no_menu","=",true]]'/>
+      <filter name="fora_do_menu" string="Fora do menu" domain='[["no_menu","=",false]]'/>
+      <separator/>
+      <filter name="otimizadas" string="Otimizadas" domain='[["titulo_seo","preenchido",null],["titulo_seo","!=",""],["descricao_seo","preenchido",null],["descricao_seo","!=",""]]'/>
+      <filter name="sem_seo" string="Sem SEO" domain='{"ou":[["titulo_seo","vazio",null],["titulo_seo","=",""],["descricao_seo","vazio",null],["descricao_seo","=",""]]}'/>
+      <separator/>
+      <filter name="arquivados" string="Arquivadas" domain='[["ativo","=",false]]'/>
+      <separator/>
+      <filter name="group_parent_id" string="Página pai" group_by="parent_id"/>
+    </search>
+  </view>
+  <!-- ================================================================= Mensagens (formulário do site) -->
+  <view id="mooduo_website.envio_list" model="site.envio" type="list" priority="10">
+    <list string="Mensagens do site">
+      <field name="criado_em" string="Quando"/>
+      <field name="nome" widget="link"/>
+      <field name="parceiro_id"/>
+      <field name="email"/>
+      <field name="pagina_id"/>
+      <field name="mensagem"/>
+    </list>
+  </view>
+  <view id="mooduo_website.envio_kanban" model="site.envio" type="kanban" priority="10">
+    <kanban>
+      <templates>
+        <t t-name="card">
+          <field name="nome" class="o-k-title"/>
+          <field name="email" class="o-k-sub" widget="email"/>
+          <field name="mensagem" class="o-k-sub"/>
+          <footer>
+            <field name="criado_em"/>
+          </footer>
+        </t>
+      </templates>
+    </kanban>
+  </view>
+  <view id="mooduo_website.envio_form" model="site.envio" type="form" priority="10">
+    <form string="Mensagem do site">
+      <sheet>
+        <div class="oe_title"><h1><field name="nome" readonly="1"/></h1></div>
+        <group name="topo">
+          <group name="contato" string="Contato">
+            <field name="email" readonly="1"/>
+            <field name="parceiro_id" readonly="1"/>
+          </group>
+          <group name="origem" string="Origem">
+            <field name="criado_em" readonly="1"/>
+            <field name="pagina_id" readonly="1"/>
+          </group>
+        </group>
+        <notebook>
+          <page name="mensagem" string="Mensagem">
+            <field name="mensagem" readonly="1"/>
+          </page>
+        </notebook>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_website.envio_search" model="site.envio" type="search" priority="10">
+    <search string="Nome, e-mail ou mensagem">
+      <field name="nome"/>
+      <field name="email"/>
+      <field name="mensagem"/>
+      <filter name="com_cliente" string="Com cliente" domain='[["parceiro_id","preenchido",null]]'/>
+      <filter name="sem_cliente" string="Sem cliente" domain='[["parceiro_id","vazio",null]]'/>
+      <separator/>
+      <!-- o período sai do extra_domain da lista (site_listas.py): o domínio da visão não tem "há N dias" -->
+      <filter name="ultimos_7" string="Últimos 7 dias" domain='[]'/>
+      <filter name="ultimos_30" string="Últimos 30 dias" domain='[]'/>
+      <separator/>
+      <filter name="group_pagina_id" string="Página" group_by="pagina_id"/>
+    </search>
+  </view>
+  <!-- ================================================================= Redirecionamentos -->
+  <view id="mooduo_website.redirecionamento_list" model="site.redirecionamento" type="list" priority="10">
+    <list string="Redirecionamentos">
+      <field name="caminho_antigo" widget="link"/>
+      <field name="caminho_novo"/>
+      <field name="tipo"/>
+      <field name="manual"/>
+      <field name="pagina_id"/>
+      <field name="ativo"/>
+    </list>
+  </view>
+  <view id="mooduo_website.redirecionamento_kanban" model="site.redirecionamento" type="kanban" priority="10">
+    <kanban>
+      <templates>
+        <t t-name="card">
+          <field name="caminho_antigo" class="o-k-title"/>
+          <field name="caminho_novo" class="o-k-sub"/>
+          <footer>
+            <field name="tipo"/>
+          </footer>
+        </t>
+      </templates>
+    </kanban>
+  </view>
+  <view id="mooduo_website.redirecionamento_search" model="site.redirecionamento" type="search" priority="10">
+    <search string="Endereço antigo ou novo">
+      <field name="caminho_antigo"/>
+      <field name="caminho_novo"/>
+      <filter name="permanentes" string="Permanentes (301)" domain='[["tipo","=","301"]]'/>
+      <filter name="temporarios" string="Temporários (302)" domain='[["tipo","=","302"]]'/>
+      <separator/>
+      <filter name="manuais" string="Criados à mão" domain='[["manual","=",true]]'/>
+      <filter name="automaticos" string="Automáticos" domain='[["manual","=",false]]'/>
+      <separator/>
+      <filter name="arquivados" string="Desligados" domain='[["ativo","=",false]]'/>
+      <separator/>
+      <filter name="group_tipo" string="Tipo" group_by="tipo"/>
+      <filter name="group_pagina_id" string="Página" group_by="pagina_id"/>
+    </search>
+  </view>
+</mooduo>

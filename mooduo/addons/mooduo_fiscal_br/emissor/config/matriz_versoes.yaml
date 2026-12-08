@@ -7,12 +7,23 @@
 # Pacote
 #   id                 pasta em emissor/xsd/<documento>/ (a mesma chave de fontes_xsd.yaml)
 #   nt                 nota(s) técnica(s) que o introduziram
-#   vigencia_inicio    primeiro dia em que o pacote vale para quem EMITE; null = já vigente
+#   vigencia_inicio    primeiro dia em que o pacote vale para a transmissão/validação (data da transmissão no fuso
+#                      da empresa, não o dhEmi); null = já vigente. nfe e nfce precisam das mesmas datas e níveis
 #   vigencia_fim       último dia; null = sem fim definido
 #   xsd                papel -> arquivo de entrada (caminho relativo à pasta do pacote; eventos ficam em subpastas)
 #                      Se o papel for {assinado:, sem_assinatura:}, o validador escolhe pela presença de <ds:Signature>.
 #   verificar          true = vigência/dado ainda por conferir na NT oficial (os ARQUIVOS já foram conferidos na
 #                      instalação: scripts/fiscal_baixar_artefatos.py --conferir)
+#   nivel_rtc          OBRIGATÓRIO em nfe e nfce: nível do leiaute da Reforma Tributária (IBS/CBS/IS).
+#                      0 = sem IBS/CBS (PL_009g) · 1 = PL_010h (NT 2025.002 v1.50) · 2 = PL_010i (v1.60 etapa 1) ·
+#                      pacotes futuros >= 2. O faturamento gera IBS/CBS do CRT 3 quando o pacote vigente tem
+#                      nivel_rtc >= 1 (nunca pelo nome do pacote). Faltar, diminuir no tempo, ou haver lacuna ou
+#                      sobreposição de vigência em nfe/nfce = ErroConfiguracao na carga (emissão parada com mensagem).
+#                      Ao incluir um pacote: feche o vigencia_fim do anterior na véspera do início do novo.
+#   janela_estrita     (opcional, padrão false; só nfe/nfce) vale para a virada que COMEÇA neste pacote. Na janela
+#                      (22h da véspera às 2h do dia, no fuso da empresa ou de Brasília) o XML é validado também no
+#                      outro pacote: true = recusa no outro bloqueia a transmissão; false = vira aviso registrado
+#                      (tentativa aviso_virada) e a nota segue no pacote vigente. Use true só com pacote novo aditivo.
 # Documento
 #   algoritmo_assinatura   sha1 | sha256, conforme o MOC do documento
 #   elemento_assinado      tag com o atributo Id que recebe a assinatura
@@ -46,11 +57,21 @@ documentos:
           evento_cce: evento_cce/envCCe_v1.00.xsd
           evento_epec: evento_epec/envEPEC_v1.00.xsd
         verificar: false
+        nivel_rtc: 0
       - id: PL_010h
         nt: "2025.002 v1.50 (RTC: IBS/CBS/IS); NT 2026.005, 2026.006, 2026.008; publicado em 13/11/2026"
         vigencia_inicio: "2026-08-03"   # informado pelo usuário: IBS/CBS obrigatórios em produção p/ CRT=3; conferir na NT
+        vigencia_fim: "2026-12-13"      # véspera do PL_010i (Ato Técnico Conjunto 13/2026)
         xsd: *xsd_nfe
         verificar: true
+        nivel_rtc: 1
+      - id: PL_010i
+        nt: "2025.002 v1.60 (etapa 1); NT 2026.005 v1.01; NT 2026.011"
+        vigencia_inicio: "2026-12-14"   # produção: NT 2025.002 v1.60 (cronograma) e Ato Técnico Conjunto 13/2026 art. 1º
+        xsd: *xsd_nfe
+        verificar: true
+        nivel_rtc: 2
+        janela_estrita: true            # PL_010i é aditivo ao PL_010h: exigir os dois na janela não bloqueia nota válida
 
   nfce:
     rotulo: NFC-e (modelo 65)
@@ -66,11 +87,21 @@ documentos:
         vigencia_fim: "2026-08-02"
         xsd: *xsd_nfe
         verificar: false
+        nivel_rtc: 0
       - id: PL_010h
         nt: "2025.002 v1.50 (RTC)"
         vigencia_inicio: "2026-08-03"
+        vigencia_fim: "2026-12-13"
         xsd: *xsd_nfe
         verificar: true
+        nivel_rtc: 1
+      - id: PL_010i
+        nt: "2025.002 v1.60 (etapa 1); NT 2026.005 v1.01; NT 2026.011"
+        vigencia_inicio: "2026-12-14"
+        xsd: *xsd_nfe
+        verificar: true
+        nivel_rtc: 2
+        janela_estrita: true            # PL_010i é aditivo ao PL_010h: exigir os dois na janela não bloqueia nota válida
 
   cte:
     rotulo: CT-e (modelo 57)

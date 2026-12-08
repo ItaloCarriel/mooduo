@@ -1,16 +1,30 @@
-{# Modal "Fechar conta" do salão (carregado por fetch). As regras são as da conta de sempre (conta.py e servico.py). #}
+{# Modal "Fechar conta" do salão (carregado por fetch). As regras são as da conta de sempre (conta.py e servico.py).
+   Duas colunas: à esquerda o que se está cobrando (conferir), à direita o recebimento (pagar); embaixo, finalizar. #}
 {% macro valor_campo(v) %}{{ '%.2f'|format(v|float)|replace('.', ',') }}{% endmacro %}
+{% macro icone_forma(codigo) -%}
+{% if codigo == 'dinheiro' %}<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/></svg>
+{% elif codigo == 'pix' %}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l8.5 8.5-8.5 8.5L3.5 12z"/><path d="M8.5 12h7"/></svg>
+{% else %}<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 15h4"/></svg>{% endif %}
+{%- endmacro %}
 {% if not d %}
 <header class="salao-modal-cab"><h2 id="salao-modal-titulo">Fechar conta</h2>
   <button type="button" class="salao-x" data-modal-fechar aria-label="Fechar">&times;</button></header>
-<div class="o-modal-body"><div class="salao-msg salao-msg-erro" role="alert">{{ erro or 'Comanda não encontrada.' }}</div></div>
+<div class="o-modal-body"><div class="salao-estado salao-estado-erro" role="alert"><p>{{ erro or 'Comanda não encontrada.' }}</p></div></div>
 {% else %}
 {% set c = d.c %}
+{% set passo = 3 if d.pode_fechar else (2 if d.estado == 'aberta' else 4) %}
 <header class="salao-modal-cab" data-modal-comanda="{{ d.id }}">
   <div>
     <h2 id="salao-modal-titulo">{{ 'Fechar conta' if d.estado == 'aberta' else ('Conta fechada' if d.estado == 'fechada' else 'Comanda cancelada') }}</h2>
     <p>{{ d.mesa or d.tipo }} · Comanda {{ d.nome }} · {{ plural(d.n_itens, 'item', 'itens') }}</p>
   </div>
+  {% if d.estado == 'aberta' %}
+  <ol class="salao-passos" aria-label="Etapas do fechamento">
+    <li class="is-feito">Conferir</li>
+    <li class="{{ 'is-atual' if passo == 2 else 'is-feito' }}"{% if passo == 2 %} aria-current="step"{% endif %}>Receber</li>
+    <li class="{{ 'is-atual' if passo == 3 }}"{% if passo == 3 %} aria-current="step"{% endif %}>Finalizar</li>
+  </ol>
+  {% endif %}
   <button type="button" class="salao-x" data-modal-fechar aria-label="Fechar">&times;</button>
 </header>
 <div class="o-modal-body salao-modal-corpo">
@@ -18,114 +32,143 @@
   {% if erro %}<div class="salao-msg salao-msg-erro" role="alert">{{ erro }}</div>{% endif %}
   {% if d.estado == 'fechada' %}
   <div class="salao-feito">
+    <svg class="salao-feito-ico" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21"/><path d="M14 24.5l7 7 13-14"/></svg>
     <p class="salao-feito-tit">Conta fechada · {{ c.total|brl }}</p>
     {% if d.fiscal_obs %}<p class="salao-msg salao-msg-aviso">{{ d.fiscal_obs }}</p>
     {% elif d.fatura %}<p class="o-muted">A fatura foi gerada e a NFC-e seguiu o fluxo fiscal da empresa. Confira a situação na comanda.</p>{% endif %}
   </div>
   {% elif d.estado == 'aberta' %}
-  <dl class="salao-resumo">
-    <div><dt>Itens</dt><dd>{{ c.subtotal|brl }}</dd></div>
-    <div><dt>Taxa de serviço ({{ c.taxa_pct|float|round(2) }}%)</dt><dd>{{ c.taxa|brl }}</dd></div>
-    <div class="salao-total"><dt>Total</dt><dd>{{ c.total|brl }}</dd></div>
-    <div><dt>Pago</dt><dd>{{ c.pago|brl }}</dd></div>
-    {% if c.pendente > 0 %}<div><dt>Pix aguardando</dt><dd>{{ c.pendente|brl }}</dd></div>{% endif %}
-    <div class="salao-falta"><dt>Falta pagar</dt><dd data-falta="{{ c.restante }}">{{ c.restante|brl }}</dd></div>
-  </dl>
-  {% if d.pendentes %}<p class="salao-msg salao-msg-aviso">{{ plural(d.pendentes, 'item ainda não foi entregue', 'itens ainda não foram entregues') }}. Marque como entregue no painel ou na tela da cozinha para poder finalizar.</p>{% endif %}
-
-  <form class="salao-taxa" method="post" action="/restaurante/mapa/comanda/{{ d.id }}/taxa" data-salao-form>
-    {{ csrf_campo() }}
-    <label for="sf-taxa">Taxa de serviço (%)</label>
-    <input id="sf-taxa" name="taxa" inputmode="decimal" value="{{ c.taxa_pct|float|round(2) }}" size="5">
-    <button type="submit" class="o-btn o-btn-secondary">Aplicar</button>
-    <small class="o-muted">O cliente pode recusar (0).</small>
-  </form>
-
-  {% if d.pagamentos %}
-  <h3 class="salao-sub">Pagamentos</h3>
-  <ul class="salao-pags">
-    {% for p in d.pagamentos %}
-    <li class="{{ 'is-cancelado' if p.estado == 'cancelado' }}">
-      <span>{{ p.forma }}{% if p.pessoa %} · {{ p.pessoa }}{% endif %}</span>
-      <span class="o-badge">{{ {'pendente': 'Aguardando', 'pago': 'Pago', 'cancelado': 'Cancelado'}[p.estado] }}</span>
-      <span class="salao-preco">{{ p.valor|brl }}</span>
-      {% if p.copia_cola %}
-      <div class="salao-pix">
-        <label for="pix-{{ p.id }}">Pix copia e cola</label>
-        <textarea id="pix-{{ p.id }}" readonly rows="2">{{ p.copia_cola }}</textarea>
-        <form method="post" action="/restaurante/mapa/comanda/{{ d.id }}/pix/{{ p.id }}/verificar" data-salao-form>{{ csrf_campo() }}<button class="o-btn o-btn-primary" type="submit">Verificar pagamento</button></form>
-        <form method="post" action="/restaurante/mapa/comanda/{{ d.id }}/pagamento/{{ p.id }}/cancelar" data-salao-form>{{ csrf_campo() }}<button class="o-btn o-btn-link" type="submit">Cancelar Pix</button></form>
-      </div>
-      {% endif %}
-    </li>
-    {% endfor %}
-  </ul>
-  {% endif %}
-
-  {% if c.restante > 0 %}
-  <form class="salao-pagar" method="post" action="/restaurante/mapa/comanda/{{ d.id }}/pagar" data-salao-form data-pagar>
-    {{ csrf_campo() }}
-    <input type="hidden" name="chave" data-chave>
-    <input type="hidden" name="dividir" value="{{ d.dividir }}">
-    <fieldset class="salao-formas">
-      <legend>Forma de pagamento</legend>
-      <label><input type="radio" name="forma" value="dinheiro" checked><span>Dinheiro</span></label>
-      <label><input type="radio" name="forma" value="cartao_credito"><span>Crédito</span></label>
-      <label><input type="radio" name="forma" value="cartao_debito"><span>Débito</span></label>
-      {% if d.pix_ligado %}<label><input type="radio" name="forma" value="pix"><span>Pix</span></label>{% endif %}
-    </fieldset>
-    <div class="salao-campos">
-      <label>Valor<input name="valor" inputmode="decimal" value="{{ valor_campo(c.restante) }}" required data-valor></label>
-      <label data-so-dinheiro>Recebido<input name="recebido" inputmode="decimal" placeholder="{{ valor_campo(c.restante) }}" data-recebido></label>
-      <label>Quem paga<input name="pessoa" maxlength="60" placeholder="Opcional"></label>
+  <div class="salao-fechar-grade">
+  {# ---------------------------------------------------------------- conferir #}
+  <section class="salao-col salao-col-conta" aria-label="Conferir a conta">
+    <h3 class="salao-sub">Conta</h3>
+    <ul class="salao-conf">
+      {% for i in d.itens %}<li><span>{{ i.quantidade }}× {{ i.descricao }}{% if not i.entregue %} <small class="salao-sit salao-sit-enviado">a entregar</small>{% endif %}</span><span class="salao-preco">{{ i.subtotal|brl }}</span></li>{% endfor %}
+    </ul>
+    <dl class="salao-resumo">
+      <div><dt>Itens</dt><dd>{{ c.subtotal|brl }}</dd></div>
+      <div class="salao-resumo-taxa"><dt>Taxa de serviço</dt>
+        <dd><form class="salao-taxa" method="post" action="/restaurante/mapa/comanda/{{ d.id }}/taxa" data-salao-form>
+          {{ csrf_campo() }}
+          <label for="sf-taxa" class="sr-only">Taxa de serviço (%)</label>
+          <span class="salao-taxa-campo"><input id="sf-taxa" name="taxa" inputmode="decimal" value="{{ c.taxa_pct|float|round(2) }}" aria-describedby="sf-taxa-dica"><span aria-hidden="true">%</span></span>
+          <button type="submit" class="o-btn o-btn-secondary">Aplicar</button>
+          <span class="salao-preco">{{ c.taxa|brl }}</span>
+        </form></dd></div>
+      <p class="salao-dica" id="sf-taxa-dica">O cliente pode recusar a taxa: use 0.</p>
+      <div class="salao-total"><dt>Total</dt><dd>{{ c.total|brl }}</dd></div>
+    </dl>
+    {% if d.pagamentos %}
+    <h3 class="salao-sub">Pagamentos</h3>
+    <ul class="salao-pags">
+      {% for p in d.pagamentos %}
+      <li class="{{ 'is-cancelado' if p.estado == 'cancelado' }}">
+        <span>{{ p.forma }}{% if p.pessoa %} · {{ p.pessoa }}{% endif %}</span>
+        <span class="salao-chip salao-chip-{{ p.estado }}">{{ {'pendente': 'Aguardando', 'pago': 'Pago', 'cancelado': 'Cancelado'}[p.estado] }}</span>
+        <span class="salao-preco">{{ p.valor|brl }}</span>
+        {% if p.copia_cola %}
+        <div class="salao-pix">
+          <label for="pix-{{ p.id }}">Pix copia e cola</label>
+          <textarea id="pix-{{ p.id }}" readonly rows="2">{{ p.copia_cola }}</textarea>
+          <form method="post" action="/restaurante/mapa/comanda/{{ d.id }}/pix/{{ p.id }}/verificar" data-salao-form>{{ csrf_campo() }}<button class="o-btn o-btn-primary" type="submit">Verificar pagamento</button></form>
+          <form method="post" action="/restaurante/mapa/comanda/{{ d.id }}/pagamento/{{ p.id }}/cancelar" data-salao-form>{{ csrf_campo() }}<button class="o-btn o-btn-link" type="submit">Cancelar Pix</button></form>
+        </div>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </section>
+  {# ---------------------------------------------------------------- receber #}
+  <section class="salao-col salao-col-pagar" aria-label="Receber">
+    {% set pct = ((c.pago / c.total * 100) if c.total > 0 else 0)|float %}
+    <div class="salao-placar">
+      <div class="salao-falta"><span>Falta pagar</span><b data-falta="{{ c.restante }}">{{ c.restante|brl }}</b></div>
+      <div class="salao-barra" role="progressbar" aria-label="Quanto já foi pago" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ pct|round|int }}"><span style="width: {{ [pct, 100]|min }}%"></span></div>
+      <p>Pago {{ c.pago|brl }} de {{ c.total|brl }}{% if c.pendente > 0 %} · Pix aguardando {{ c.pendente|brl }}{% endif %}</p>
     </div>
-    <p class="salao-troco" data-so-dinheiro>Troco: <b data-troco>R$ 0,00</b></p>
-    <button type="submit" class="o-btn o-btn-primary o-btn-lg">Registrar pagamento</button>
-    <p class="o-muted salao-dica">Pagamento misto: registre uma forma de cada vez até zerar o que falta.</p>
-  </form>
-
-  {% if d.dividir_ligado %}
-  <section class="salao-dividir" id="salao-dividir-sec" aria-label="Dividir a conta">
-    <h3 class="salao-sub">Dividir a conta</h3>
-    <form class="salao-taxa" method="get" action="/restaurante/mapa/comanda/{{ d.id }}/fechar" data-salao-get>
-      <label for="sf-dividir">Entre quantas pessoas</label>
-      <input id="sf-dividir" type="number" name="dividir" min="2" max="30" value="{{ d.dividir if d.dividir and d.dividir > 1 else 2 }}">
-      <button type="submit" class="o-btn o-btn-secondary">Calcular</button>
-    </form>
-    {% if d.aviso %}<p class="o-field-error">{{ d.aviso }}</p>{% endif %}
-    {% for v in d.partes %}
-    <form class="salao-parte" method="post" action="/restaurante/mapa/comanda/{{ d.id }}/pagar" data-salao-form>
+    {% if d.pendentes %}<p class="salao-msg salao-msg-aviso">{{ plural(d.pendentes, 'item ainda não foi entregue', 'itens ainda não foram entregues') }}. Marque como entregue no painel ou na tela da cozinha para poder finalizar.</p>{% endif %}
+    {% if c.restante > 0 %}
+    <form class="salao-pagar" method="post" action="/restaurante/mapa/comanda/{{ d.id }}/pagar" data-salao-form data-pagar>
       {{ csrf_campo() }}
       <input type="hidden" name="chave" data-chave>
       <input type="hidden" name="dividir" value="{{ d.dividir }}">
-      <input type="hidden" name="valor" value="{{ valor_campo(v) }}">
-      <input type="hidden" name="pessoa" value="Pessoa {{ loop.index }}">
-      <span>Pessoa {{ loop.index }}</span>
-      <select name="forma" aria-label="Forma da pessoa {{ loop.index }}">
-        <option value="dinheiro">Dinheiro</option><option value="cartao_credito">Crédito</option>
-        <option value="cartao_debito">Débito</option>{% if d.pix_ligado %}<option value="pix">Pix</option>{% endif %}
-      </select>
-      <span class="salao-preco">{{ v|brl }}</span>
-      <button class="o-btn o-btn-secondary" type="submit">Receber</button>
+      <fieldset class="salao-formas">
+        <legend>Forma de pagamento</legend>
+        {% for f in d.formas %}
+        <label><input type="radio" name="forma" value="{{ f.codigo }}" {{ 'checked' if loop.first }} data-tecla="{{ loop.index if loop.index < 10 }}">
+          <span>{{ icone_forma(f.codigo) }}<b>{{ f.nome }}</b>{% if loop.index < 10 %}<kbd>{{ loop.index }}</kbd>{% endif %}</span></label>
+        {% endfor %}
+      </fieldset>
+      <div class="salao-campos">
+        <label class="salao-campo-valor">Valor a registrar<input name="valor" inputmode="decimal" value="{{ valor_campo(c.restante) }}" required data-valor autocomplete="off"></label>
+        <label data-so-dinheiro>Recebido em dinheiro<input name="recebido" inputmode="decimal" placeholder="{{ valor_campo(c.restante) }}" data-recebido autocomplete="off"></label>
+      </div>
+      <div class="salao-notas" data-so-dinheiro role="group" aria-label="Valor recebido rápido">
+        <button type="button" class="salao-nota" data-nota="exato">Valor exato</button>
+        {# notas que o cliente costuma dar: o valor arredondado para cima em 10, 50 e 100 #}
+        {% set r = c.restante|float %}
+        {% for n in [((r / 10)|round(0, 'ceil') * 10)|int, ((r / 50)|round(0, 'ceil') * 50)|int, ((r / 100)|round(0, 'ceil') * 100)|int]|unique %}{% if n > r %}<button type="button" class="salao-nota" data-nota="{{ n }}">R$ {{ n }}</button>{% endif %}{% endfor %}
+      </div>
+      <p class="salao-troco" data-so-dinheiro aria-live="polite">Troco <b data-troco>R$ 0,00</b></p>
+      <label class="salao-campo-quem"><span>Quem paga <span class="o-muted">(opcional)</span></span><input name="pessoa" maxlength="60" placeholder="ex.: Ana"></label>
+      <button type="submit" class="o-btn o-btn-primary o-btn-lg salao-registrar">Registrar pagamento</button>
+      <p class="o-muted salao-dica">Pagamento misto: registre uma forma de cada vez até zerar o que falta.</p>
     </form>
-    {% endfor %}
+    {% else %}
+    <div class="salao-quitado"><b>Conta paga.</b> {{ 'Falta só entregar os itens.' if d.pendentes else 'Pode finalizar.' }}</div>
+    {% endif %}
+
+    {% if d.dividir_ligado and c.restante > 0 %}
+    <details class="salao-dividir" id="salao-dividir-sec"{% if d.dividir %} open{% endif %}>
+      <summary class="salao-sub">Dividir a conta</summary>
+      <form class="salao-taxa" method="get" action="/restaurante/mapa/comanda/{{ d.id }}/fechar" data-salao-get>
+        <label for="sf-dividir">Entre quantas pessoas</label>
+        <input id="sf-dividir" type="number" name="dividir" min="2" max="30" value="{{ d.dividir if d.dividir and d.dividir > 1 else 2 }}">
+        <button type="submit" class="o-btn o-btn-secondary">Calcular</button>
+      </form>
+      {% if d.aviso %}<p class="o-field-error">{{ d.aviso }}</p>{% endif %}
+      {% for v in d.partes %}
+      <form class="salao-parte" method="post" action="/restaurante/mapa/comanda/{{ d.id }}/pagar" data-salao-form>
+        {{ csrf_campo() }}
+        <input type="hidden" name="chave" data-chave>
+        <input type="hidden" name="dividir" value="{{ d.dividir }}">
+        <input type="hidden" name="valor" value="{{ valor_campo(v) }}">
+        <input type="hidden" name="pessoa" value="Pessoa {{ loop.index }}">
+        <span>Pessoa {{ loop.index }}</span>
+        <select name="forma" aria-label="Forma da pessoa {{ loop.index }}">
+          {% for f in d.formas %}<option value="{{ f.codigo }}">{{ f.nome }}</option>{% endfor %}
+        </select>
+        <span class="salao-preco">{{ v|brl }}</span>
+        <button class="o-btn o-btn-secondary" type="submit">Receber</button>
+      </form>
+      {% endfor %}
+    </details>
+    {% endif %}
   </section>
-  {% endif %}
-  {% endif %}
+  </div>
   {% endif %}
 </div>
 <footer class="salao-modal-rodape">
   <a class="o-btn o-btn-secondary" href="/restaurante/{{ d.id }}/conferencia?auto=1" target="_blank" rel="noopener">Emitir conferência</a>
+  <span class="salao-rodape-espaco"></span>
   {% if d.estado == 'aberta' %}
-  <form method="post" action="/restaurante/mapa/comanda/{{ d.id }}/finalizar" data-salao-form
+  {# o porquê de não poder finalizar fica escrito ao lado do botão (não só no title) #}
+  {% set motivo = '' if d.pode_fechar else ([('Falta receber ' ~ (c.restante|brl)) if c.restante > 0 else '',
+       'Pix aguardando confirmação' if c.pendente > 0 else '',
+       plural(d.pendentes, 'item a entregar', 'itens a entregar') if d.pendentes else '',
+       'A comanda não tem itens' if not d.n_itens else '']|select|join(' · ')) %}
+  {% if motivo %}<span class="salao-motivo" id="sf-motivo">{{ motivo }}</span>{% endif %}
+  <button type="button" class="o-btn o-btn-secondary" data-modal-fechar>Voltar</button>
+  <form method="post" action="/restaurante/mapa/comanda/{{ d.id }}/finalizar" data-salao-form data-finalizar
         data-confirmar="Fechar a conta? A fatura e a NFC-e saem pelo fluxo de sempre. Em Produção a nota vale de verdade.">
     {{ csrf_campo() }}
-    <button type="submit" class="o-btn o-btn-primary" {{ 'disabled' if not d.pode_fechar }}
-            title="{{ '' if d.pode_fechar else ('Falta pagar a conta' if c.a_pagar > 0 or c.pendente > 0 else 'Há itens não entregues') }}">Finalizar e fechar</button>
+    <button type="submit" class="o-btn o-btn-primary" {{ 'disabled aria-describedby=sf-motivo' if not d.pode_fechar }}
+            title="{{ motivo }}">Finalizar e fechar</button>
   </form>
   {% else %}
+  <button type="button" class="o-btn o-btn-secondary" data-modal-fechar>Voltar</button>
   <a class="o-btn o-btn-primary" href="/restaurante/{{ d.id }}">Abrir comanda</a>
   {% endif %}
-  <button type="button" class="o-btn o-btn-secondary" data-modal-fechar>Voltar</button>
 </footer>
 {% endif %}

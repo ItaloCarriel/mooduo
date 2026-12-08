@@ -87,7 +87,7 @@ def _menu_da_pagina(env, pagina):
     return env["site.menu"].search(Filter.eq("pagina_id", pagina.id), limit=1)
 
 
-def _sincronizar_menu(env, pagina, rotulo: str | None = None) -> None:
+def _sincronizar_menu(env, pagina, rotulo: str | None = None, nome_antes: str | None = None) -> None:
     menu = _menu_da_pagina(env, pagina)
     pai_menu = None
     if pagina.parent_id:
@@ -95,9 +95,15 @@ def _sincronizar_menu(env, pagina, rotulo: str | None = None) -> None:
         if pai:
             achou = _menu_da_pagina(env, pai)
             pai_menu = achou.id if achou else None
+    # página fora do menu ("Está no menu" desligado) deixa o item inativo; a página continua no ar
     vals = {"rotulo": rotulo or pagina.nome, "url": pagina.caminho, "ordem": pagina.ordem or 10,
-            "parent_id": pai_menu, "ativo": bool(pagina.ativo)}
+            "parent_id": pai_menu, "ativo": bool(pagina.ativo) and pagina.no_menu is not False}
     if menu:
+        if menu.personalizado:               # ordem e item pai escolhidos no editor de menu ficam
+            novo = {"url": vals["url"], "ativo": vals["ativo"]}
+            if rotulo and nome_antes is not None and menu.rotulo == nome_antes:
+                novo["rotulo"] = rotulo      # o rótulo era o nome da página: acompanha a troca de nome
+            vals = novo
         menu.write(vals)
         return
     env["site.menu"].create({**vals, "site_id": pagina.site_id, "pagina_id": pagina.id})
@@ -120,7 +126,7 @@ def _redirecionar(env, site_id, pagina_id, antigo: str, novo: str) -> None:
     ja = env["site.redirecionamento"].search(
         Filter.and_(Filter.eq("site_id", site_id), Filter.eq("caminho_antigo", antigo)), limit=1)
     if ja:
-        ja.write({"caminho_novo": novo, "pagina_id": pagina_id})
+        ja.write({"caminho_novo": novo, "pagina_id": pagina_id, "ativo": True})
     else:
         env["site.redirecionamento"].create({
             "site_id": site_id, "pagina_id": pagina_id, "caminho_antigo": antigo, "caminho_novo": novo})
@@ -262,10 +268,11 @@ def criar_pagina(env, nome: str, parent_id=None):
 
 
 def atualizar_pagina(env, pagina, *, nome=None, slug=None, parent_id=None, ordem=None,
-                     titulo_seo=None, descricao_seo=None, palavras_chave=None, indexar=None):
+                     titulo_seo=None, descricao_seo=None, palavras_chave=None, indexar=None, no_menu=None):
     if pagina.eh_inicio and (slug not in (None, "", pagina.slug) or (parent_id not in (None, "", pagina.parent_id) and parent_id)):
         raise SiteErro("A página inicial fica na raiz do site.")
     vals = {}
+    nome_antes = pagina.nome
     if nome is not None:
         nome = nome.strip()
         if not nome:
@@ -279,6 +286,8 @@ def atualizar_pagina(env, pagina, *, nome=None, slug=None, parent_id=None, ordem
         vals["palavras_chave"] = palavras_chave.strip()[:300]
     if indexar is not None:
         vals["indexar"] = bool(indexar)
+    if no_menu is not None:
+        vals["no_menu"] = bool(no_menu)
     if ordem is not None:
         vals["ordem"] = int(ordem)
     if vals:
@@ -299,7 +308,7 @@ def atualizar_pagina(env, pagina, *, nome=None, slug=None, parent_id=None, ordem
                     raise SiteErro("Uma página não pode ficar dentro dela mesma.")
                 novo_pai = pai.id
         _aplicar_caminho(env, pagina, novo_slug, novo_pai)
-    _sincronizar_menu(env, env["site.pagina"].browse([pagina.id]), vals.get("nome"))
+    _sincronizar_menu(env, env["site.pagina"].browse([pagina.id]), vals.get("nome"), nome_antes)
     return env["site.pagina"].browse([pagina.id])
 
 
@@ -458,6 +467,33 @@ def definir_no_ar(env, site, ligado: bool) -> None:
     site.write({"no_ar": bool(ligado)})
 
 
+def definir_nome(env, site, nome: str) -> None:
+    """Nome do site: aparece na marca do cabeçalho e no título das redes (og:site_name)."""
+    nome = (nome or "").strip()
+    if not nome:
+        raise SiteErro("Dê um nome para o site.")
+    if len(nome) > 120:
+        raise SiteErro("O nome do site pode ter até 120 letras.")
+    site.write({"nome": nome})
+
+
+IMAGENS_DO_SITE = {"favicon": "favicon_midia_id", "imagem_social": "imagem_social_midia_id"}
+
+
+def definir_imagem_do_site(env, site, campo: str, nome: str = "", dados: bytes | None = None) -> None:
+    """Ícone da aba ou imagem ao compartilhar. Sem ``dados``, tira a imagem."""
+    from .midia import guardar
+
+    coluna = IMAGENS_DO_SITE.get(campo)
+    if not coluna:
+        raise SiteErro("Imagem desconhecida.")
+    if dados is None:
+        site.write({coluna: None})
+        return
+    rec = guardar(env, site, nome or campo, dados)
+    site.write({coluna: rec.id})
+
+
 def registrar_envio(env, site, bloco_id, nome: str, email: str, mensagem: str, ip: str = "", telefone: str = ""):
     nome = (nome or "").strip()
     mensagem = (mensagem or "").strip()
@@ -533,6 +569,157 @@ def menu_ativo(env, site):
         Filter.and_(Filter.eq("site_id", site.id), Filter.eq("ativo", True)), order="ordem, rotulo")
 
 
+# --------------------------------------------------------------------------- editor de menu
+# Dois níveis (item e submenu), como o cabeçalho público mostra. Mega menu fica de fora.
+
+def itens_do_editor(env, site) -> list:
+    """Itens do menu na ordem da árvore, com o nível (0 ou 1). Itens de página excluída ficam de fora."""
+    ativas = {p.id for p in paginas_ativas(env, site)}
+    itens = [i for i in env["site.menu"].search(Filter.eq("site_id", site.id), order="ordem, rotulo")
+             if not i.pagina_id or i.pagina_id in ativas]
+    ids = {i.id for i in itens}
+    por_pai: dict = {}
+    for item in itens:
+        por_pai.setdefault(item.parent_id if item.parent_id in ids else None, []).append(item)
+    saida = []
+
+    def ramo(pai, nivel, vistos):
+        for item in por_pai.get(pai, []):
+            if item.id in vistos:
+                continue
+            saida.append((item, min(nivel, 1)))
+            ramo(item.id, nivel + 1, vistos | {item.id})
+
+    ramo(None, 0, frozenset())
+    return saida
+
+
+def _item_menu(env, site, item_id):
+    item = env["site.menu"].browse([item_id]) if item_id else None
+    if not item or item.site_id != site.id:
+        raise SiteErro("Item de menu não encontrado neste site.")
+    return item
+
+
+def _site_do_menu(env):
+    site = site_da_empresa(env)
+    if not site:
+        raise SiteErro("Crie o site antes de mexer no menu.")
+    return site
+
+
+def _rotulo_menu(rotulo: str) -> str:
+    rotulo = (rotulo or "").strip()
+    if not rotulo:
+        raise SiteErro("Dê um nome para o item do menu.")
+    return rotulo[:80]
+
+
+def _url_menu(env, site, tipo: str, pagina_id, url: str) -> str:
+    """Link interno (uma página do site) ou externo (https://, mailto:, tel:, caminho /...). Recusa javascript: e afins."""
+    from .blocos import _url
+
+    if tipo == "pagina":
+        pagina = env["site.pagina"].browse([pagina_id]) if pagina_id else None
+        if not pagina or pagina.site_id != site.id or not pagina.ativo:
+            raise SiteErro("Escolha uma página deste site.")
+        return pagina.caminho
+    limpa = _url(url)
+    if not limpa:
+        raise SiteErro("Informe o endereço do item, como https://loja.com.br ou /contato.")
+    return limpa
+
+
+def _irmaos(env, site, parent_id) -> list:
+    dom = Filter.and_(Filter.eq("site_id", site.id),
+                      Filter.eq("parent_id", parent_id) if parent_id else Filter.is_null("parent_id"))
+    return list(env["site.menu"].search(dom, order="ordem, rotulo"))
+
+
+def _renumerar(itens) -> None:
+    for i, item in enumerate(itens, start=1):
+        if item.ordem != i * 10 or not item.personalizado:
+            item.write({"ordem": i * 10, "personalizado": True})
+
+
+def adicionar_item_menu(env, rotulo: str, *, tipo: str = "externo", pagina_id=None, url: str = ""):
+    """Item novo no fim do primeiro nível. Vira submenu com a seta "para dentro"."""
+    site = _site_do_menu(env)
+    rotulo = _rotulo_menu(rotulo)
+    destino = _url_menu(env, site, tipo, pagina_id, url)
+    ultimo = _irmaos(env, site, None)
+    ordem = ((ultimo[-1].ordem or 0) + 10) if ultimo else 10
+    return env["site.menu"].create({"site_id": site.id, "rotulo": rotulo, "url": destino, "ordem": ordem,
+                                    "ativo": True, "personalizado": True})
+
+
+def atualizar_item_menu(env, item_id, *, rotulo: str, ativo: bool, url: str | None = None):
+    """Rótulo e "Mostrar no menu". Item de página segue o endereço da página e o "Está no menu" dela."""
+    site = _site_do_menu(env)
+    item = _item_menu(env, site, item_id)
+    vals = {"rotulo": _rotulo_menu(rotulo), "personalizado": True}
+    if item.pagina_id:
+        pagina = env["site.pagina"].browse([item.pagina_id])
+        if pagina:
+            pagina.write({"no_menu": bool(ativo)})
+            vals["ativo"] = bool(ativo) and bool(pagina.ativo)
+    else:
+        vals["ativo"] = bool(ativo)
+        if url is not None:
+            vals["url"] = _url_menu(env, site, "externo", None, url)
+    item.write(vals)
+    return env["site.menu"].browse([item.id])
+
+
+def mover_item_menu(env, item_id, acao: str) -> None:
+    """subir/descer entre os irmãos; dentro = submenu do item de cima; fora = volta ao primeiro nível."""
+    site = _site_do_menu(env)
+    item = _item_menu(env, site, item_id)
+    irmaos = _irmaos(env, site, item.parent_id)
+    pos = next(i for i, x in enumerate(irmaos) if x.id == item.id)
+    if acao in ("subir", "descer"):
+        alvo = pos - 1 if acao == "subir" else pos + 1
+        if 0 <= alvo < len(irmaos):
+            irmaos[pos], irmaos[alvo] = irmaos[alvo], irmaos[pos]
+        _renumerar(irmaos)
+        return
+    if acao == "dentro":
+        if item.parent_id:
+            raise SiteErro("Este item já é submenu. O menu tem dois níveis.")
+        if pos == 0:
+            raise SiteErro("Não há item acima para este virar submenu.")
+        if _irmaos(env, site, item.id):
+            raise SiteErro("Este item tem itens dentro dele e não pode virar submenu.")
+        pai = irmaos[pos - 1]
+        filhos = _irmaos(env, site, pai.id)
+        item.write({"parent_id": pai.id, "ordem": ((filhos[-1].ordem or 0) + 10) if filhos else 10,
+                    "personalizado": True})
+        _renumerar([x for x in irmaos if x.id != item.id])
+        return
+    if acao == "fora":
+        if not item.parent_id:
+            raise SiteErro("Este item já está no primeiro nível.")
+        pai = env["site.menu"].browse([item.parent_id])
+        topo = [x for x in _irmaos(env, site, pai.parent_id if pai else None)]
+        lugar = next((i for i, x in enumerate(topo) if pai and x.id == pai.id), len(topo) - 1)
+        item.write({"parent_id": pai.parent_id if pai else None, "personalizado": True})
+        topo.insert(lugar + 1, env["site.menu"].browse([item.id]))
+        _renumerar(topo)
+        _renumerar([x for x in irmaos if x.id != item.id])
+        return
+    raise SiteErro("Movimento desconhecido.")
+
+
+def excluir_item_menu(env, item_id) -> None:
+    """Só item avulso (link interno ou externo). Item de página sai do menu pelo "Mostrar no menu"."""
+    site = _site_do_menu(env)
+    item = _item_menu(env, site, item_id)
+    if item.pagina_id:
+        raise SiteErro("Este item é de uma página: desligue \"Mostrar no menu\" em vez de excluir.")
+    env.conn.execute("UPDATE site_menu SET parent_id = %s WHERE parent_id = %s", (item.parent_id, item.id))
+    env.conn.execute("DELETE FROM site_menu WHERE id = %s", (item.id,))
+
+
 def versoes(env, pagina):
     return env["site.versao"].search(Filter.eq("pagina_id", pagina.id), order="numero desc")
 
@@ -557,10 +744,91 @@ def resolver_publico(env, site, caminho: str):
         if versao:
             return {"pagina": pagina, "versao": versao, "redireciona": None}
     redir = env["site.redirecionamento"].search(
-        Filter.and_(Filter.eq("site_id", site.id), Filter.eq("caminho_antigo", caminho)), limit=1)
+        Filter.and_(Filter.eq("site_id", site.id), Filter.eq("caminho_antigo", caminho), Filter.eq("ativo", True)),
+        limit=1)
     if redir:
-        return {"pagina": None, "versao": None, "redireciona": redir.caminho_novo}
+        return {"pagina": None, "versao": None, "redireciona": redir.caminho_novo,
+                "tipo": 301 if redir.tipo == "301" else 302}
     return None
+
+
+# --------------------------------------------------------------------------- redirecionamentos à mão
+# Cada registro guarda o tipo (301 permanente ou 302 temporário). Os automáticos, criados quando o endereço da
+# página muda, continuam 302 como antes.
+
+def _caminho_redir(valor: str, rotulo: str, *, externo: bool = False) -> str:
+    url = (valor or "").strip()
+    if externo and url.lower().startswith(("https://", "http://")):
+        if any(c.isspace() for c in url) or len(url) > 300:
+            raise SiteErro(f"{rotulo}: endereço inválido.")
+        return url
+    if not url.startswith("/") or url.startswith("//") or any(c.isspace() for c in url) or len(url) > 300:
+        dica = " ou https://" if externo else ""
+        raise SiteErro(f"{rotulo}: comece com /{dica}, como /promocao.")
+    url = url.split("#", 1)[0].split("?", 1)[0]
+    return url.rstrip("/") if len(url) > 1 else url
+
+
+def _validar_redirecionamento(env, site, origem: str, destino: str, tipo: str, rid=None) -> tuple:
+    origem = _caminho_redir(origem, "Endereço antigo")
+    destino = _caminho_redir(destino, "Endereço novo", externo=True)
+    if tipo not in ("301", "302"):
+        raise SiteErro("Escolha o tipo: permanente (301) ou temporário (302).")
+    if origem == "/":
+        raise SiteErro("A página inicial não pode ser redirecionada.")
+    if origem == destino:
+        raise SiteErro("O endereço novo é igual ao antigo.")
+    pagina = env["site.pagina"].search(
+        Filter.and_(Filter.eq("site_id", site.id), Filter.eq("caminho", origem), Filter.eq("ativo", True)), limit=1)
+    if pagina:
+        raise SiteErro(f"Já existe uma página em {origem}. Mude o endereço da página no editor dela.")
+    outro = env["site.redirecionamento"].search(
+        Filter.and_(Filter.eq("site_id", site.id), Filter.eq("caminho_antigo", origem)), limit=1)
+    if outro and outro.id != rid:
+        raise SiteErro(f"Já existe um redirecionamento de {origem}.")
+    # recusa laço: seguindo os redirecionamentos ativos a partir do destino, não pode voltar à origem
+    vistos, atual = set(), destino
+    while atual.startswith("/") and atual not in vistos and len(vistos) < 50:
+        if atual == origem:
+            raise SiteErro("Esse redirecionamento faria um laço (o endereço voltaria para ele mesmo).")
+        vistos.add(atual)
+        prox = env["site.redirecionamento"].search(
+            Filter.and_(Filter.eq("site_id", site.id), Filter.eq("caminho_antigo", atual), Filter.eq("ativo", True),
+                        Filter.ne("id", rid) if rid else Filter.TRUE), limit=1)
+        if not prox:
+            break
+        atual = prox.caminho_novo
+    return origem, destino
+
+
+def criar_redirecionamento(env, origem: str, destino: str, tipo: str = "301"):
+    site = site_da_empresa(env)
+    if not site:
+        raise SiteErro("Crie o site antes de criar um redirecionamento.")
+    origem, destino = _validar_redirecionamento(env, site, origem, destino, tipo)
+    return env["site.redirecionamento"].create({
+        "site_id": site.id, "caminho_antigo": origem, "caminho_novo": destino, "tipo": tipo,
+        "manual": True, "ativo": True})
+
+
+def _redirecionamento(env, rid):
+    site = site_da_empresa(env)
+    redir = env["site.redirecionamento"].browse([rid]) if rid else None
+    if not site or not redir or redir.site_id != site.id:
+        raise SiteErro("Redirecionamento não encontrado neste site.")
+    return site, redir
+
+
+def atualizar_redirecionamento(env, rid, origem: str, destino: str, tipo: str, ativo: bool):
+    site, redir = _redirecionamento(env, rid)
+    origem, destino = _validar_redirecionamento(env, site, origem, destino, tipo, rid=redir.id)
+    redir.write({"caminho_antigo": origem, "caminho_novo": destino, "tipo": tipo, "ativo": bool(ativo)})
+    return env["site.redirecionamento"].browse([redir.id])
+
+
+def excluir_redirecionamento(env, rid) -> None:
+    _site, redir = _redirecionamento(env, rid)
+    env.conn.execute("DELETE FROM site_redirecionamento WHERE id = %s", (redir.id,))
 
 
 def remover_site(env) -> None:
@@ -574,7 +842,8 @@ def remover_site(env) -> None:
     cid = site.id
     env.conn.execute("UPDATE site_menu SET parent_id = NULL WHERE site_id = %s", (cid,))
     env.conn.execute("UPDATE site_pagina SET parent_id = NULL, publicado_versao_id = NULL WHERE site_id = %s", (cid,))
-    env.conn.execute("UPDATE site_site SET homepage_id = NULL WHERE id = %s", (cid,))
+    env.conn.execute("UPDATE site_site SET homepage_id = NULL, favicon_midia_id = NULL, imagem_social_midia_id = NULL"
+                     " WHERE id = %s", (cid,))
     env.conn.execute("DELETE FROM site_endereco WHERE site_id = %s", (cid,))
     env.conn.execute("DELETE FROM site_site WHERE id = %s", (cid,))
     apagar_arquivos(chaves)

@@ -1,43 +1,22 @@
-{# Situação deste computador no PDV: registrado, vinculado a um caixa e a opção do administrador de vincular. #}
+{# Situação deste computador no PDV. O vínculo se faz no cadastro do caixa (PDV › Caixas › Vincular este computador). #}
 {% if terminal.caixa_id %}
-<section class="o-alert o-alert-info" role="status"><div><p style="margin:0">Este computador opera o <b>{{ terminal.caixa }}</b>.</p></div></section>
-{% else %}
-<section class="o-alert {{ 'o-alert-warning' if terminal.ativo and not terminal.caixa_id else 'o-alert-info' }}" role="status"><div>
-  <p style="margin:0 0 6px">
-    <b>Este computador: {{ terminal.nome }}</b>
-    {% if terminal.estado == 'ativo' %}<span class="o-badge o-badge-ok">Ativo</span>
-    {% elif terminal.estado == 'bloqueado' %}<span class="o-badge o-badge-err">Bloqueado</span>
-    {% else %}<span class="o-badge o-badge-wait">Aguardando vínculo</span>{% endif %}
-    {% if terminal.navegador %}<span class="o-muted"> · {{ terminal.navegador }}</span>{% endif %}
-  </p>
-  {% if terminal.caixa_id %}
-  <p style="margin:0">Opera o <b>{{ terminal.caixa }}</b>{% if terminal.serie %} · NFC-e série {{ terminal.serie }}{% endif %}.
-    Só este caixa abre aqui, e ele não abre em outro computador.</p>
-  {% elif terminal.estado == 'bloqueado' %}
+<section class="o-alert o-alert-info" role="status"><div>
+  <p style="margin:0">Este computador opera o <b>{{ terminal.caixa }}</b>{% if terminal.serie %} · NFC-e série {{ terminal.serie }}{% endif %}.</p>
+  {% if terminal.aviso_ip %}<p class="o-muted" style="margin:4px 0 0">{{ terminal.aviso_ip }}</p>{% endif %}
+</div></section>
+{% elif terminal.estado == 'bloqueado' %}
+<section class="o-alert o-alert-warning" role="status"><div>
   <p style="margin:0">Este computador está bloqueado no PDV. Peça a um administrador.</p>
-  {% elif terminal.ativo %}
+</div></section>
+{% elif terminal.ativo %}
+<section class="o-alert o-alert-warning" role="status"><div>
   <p style="margin:0">Este computador não está vinculado a um caixa, por isso não abre nenhum.
-    {% if not terminal.admin %}Peça a um administrador vincular em PDV › Computadores.{% endif %}</p>
-  {% else %}
+    {% if terminal.admin %}Para vincular, abra o caixa em <a href="/pdv/caixas">PDV › Caixas</a> neste computador e clique em <b>Vincular este computador</b>.
+    {% else %}Peça a um administrador vincular: PDV › Caixas › Vincular este computador.{% endif %}</p>
+</div></section>
+{% elif terminal.admin %}
+<section class="o-alert o-alert-info" role="status"><div>
   <p style="margin:0" class="o-muted">Nenhum caixa tem computador vinculado ainda, então qualquer computador abre qualquer caixa.
-    Ao vincular o primeiro, cada computador passa a abrir só o caixa dele.</p>
-  {% endif %}
-  {% if terminal.admin and not terminal.caixa_id and terminal.estado != 'bloqueado' %}
-  <form method="post" action="/pdv/terminal/vincular-este" class="o-form" style="margin-top:8px">
-    {% if terminal.livres %}
-    <label>Vincular este computador ao caixa
-      <select name="caixa_id" required>
-        {% for c in terminal.livres %}<option value="{{ c.id }}">{{ c.nome }}</option>{% endfor %}
-      </select>
-    </label>
-    <button class="o-btn o-btn-primary" type="submit">Vincular este computador</button>
-    {% else %}
-    <p class="o-muted" style="margin:0">Todos os caixas já têm computador. Cadastre outro em PDV › Caixas.</p>
-    {% endif %}
-  </form>
-  {% endif %}
-  {% if terminal.admin %}
-  <p style="margin:8px 0 0"><a href="/pdv/caixas">Caixas e impressoras</a> · <a href="/pdv/terminais">Computadores</a></p>
-  {% endif %}
+    Para ligar este computador a um caixa, abra o caixa em <a href="/pdv/caixas">PDV › Caixas</a> e clique em <b>Vincular este computador</b>.</p>
 </div></section>
 {% endif %}

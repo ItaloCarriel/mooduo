@@ -51,18 +51,24 @@ def tipo_do_campo(f) -> str | None:
     return None
 
 
+# Ramo → modelo → campos que o ramo não usa, registrados pelo módulo do ramo (ex.: a refrigeração não tem placa na OS).
+CAMPOS_FORA_RAMO: dict[str, dict[str, frozenset]] = {}
+
+
 def campos_fora_do_ramo(model: str, ramo: str) -> frozenset:
     """Campos que o ramo não usa e que não devem aparecer nas escolhas (agrupar, filtrar, exportar). Salão e barbearia
-    não têm veículo, equipamento nem pet na OS; a placa e a série também saem do cadastro de clientes."""
+    não têm veículo, equipamento nem pet na OS; a placa e a série também saem do cadastro de clientes. Os módulos de
+    ramo acrescentam os deles em ``CAMPOS_FORA_RAMO``."""
     from ..addons.mooduo_service.servico import CAMPOS_FORA_ATENDIMENTO, RAMOS_ATENDIMENTO
 
+    extra = frozenset(CAMPOS_FORA_RAMO.get(ramo or "", {}).get(model, ()))
     if ramo not in RAMOS_ATENDIMENTO:
-        return frozenset()
+        return extra
     if model == "svc.ordem":
-        return CAMPOS_FORA_ATENDIMENTO
+        return CAMPOS_FORA_ATENDIMENTO | extra
     if model in ("core.parceiro", "svc.agendamento"):
-        return frozenset({"placa", "numero_serie", "ativo_id"})
-    return frozenset()
+        return frozenset({"placa", "numero_serie", "ativo_id"}) | extra
+    return extra
 
 
 def campos_filtro(cls, ocultar=frozenset()) -> list[dict]:

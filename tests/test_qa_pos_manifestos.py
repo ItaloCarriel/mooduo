@@ -158,7 +158,7 @@ def test_menu_do_varejo_abre_o_caixa_quando_o_modulo_esta_instalado(conn):
     pdv = next(a for a in APPS if a["key"] == "pdv")
     rest = next(a for a in APPS if a["key"] == "restaurante")
     assert pdv["module"] == "mooduo_pos_retail" and pdv["href"] == "/pdv"
-    assert rest["href"] == "/restaurante"
+    assert rest["href"] == "/restaurante/painel"
 
 
 # --------------------------------------------------------------------------- settings.yaml

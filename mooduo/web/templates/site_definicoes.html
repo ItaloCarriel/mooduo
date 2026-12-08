@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% import "_site_config.html" as cfg with context %}
+{% block title %}Definições · Site{% endblock %}
+{% block content %}
+{% macro imagem(campo, titulo, ajuda, mid) %}
+<form method="post" action="/site/definicoes/imagem" enctype="multipart/form-data" class="o-group">
+  <div class="o-group-title">{{ titulo }}</div>
+  <input type="hidden" name="campo" value="{{ campo }}">
+  <div class="o-field">
+    <span class="o-label">Agora</span>
+    <div class="o-field-widget">
+      {% if mid %}<img src="/site/midia/{{ mid }}" alt="{{ titulo }} atual" style="max-height:64px;max-width:200px;border:1px solid var(--mooduo-border,#dcdfdd);border-radius:6px">
+      {% else %}<span class="o-muted">Nenhuma imagem.</span>{% endif %}
+    </div>
+  </div>
+  <div class="o-field">
+    <label for="arquivo-{{ campo }}">Nova imagem</label>
+    <div class="o-field-widget">
+      <input id="arquivo-{{ campo }}" type="file" name="arquivo" accept="image/png,image/jpeg,image/webp" aria-describedby="ajuda-{{ campo }}">
+      <p id="ajuda-{{ campo }}" class="o-field-help">{{ ajuda }}</p>
+    </div>
+  </div>
+  <div class="o-form-buttons">
+    <button class="o-btn o-btn-primary" type="submit">Salvar imagem</button>
+    {% if mid %}<button class="o-btn o-btn-secondary" type="submit" name="remover" value="1" formnovalidate>Tirar imagem</button>{% endif %}
+  </div>
+</form>
+{% endmacro %}
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Site', '/site'), ('Definições', None)]) }}</div>
+</div>
+<div class="o-content o-form-view">
+  <div class="o-form-renderer">
+    <div class="o-form-sheet">
+      <div class="o-title">
+        <h1>Definições do site</h1>
+        {% if site.no_ar %}<span class="o-badge o-badge-ok">No ar</span>{% else %}<span class="o-badge o-badge-wait">Fora do ar</span>{% endif %}
+      </div>
+
+      <form method="post" action="/site/definicoes/nome" class="o-group">
+        <div class="o-group-title">Nome do site</div>
+        <div class="o-field">
+          <label for="nome-site">Nome</label>
+          <div class="o-field-widget">
+            <input id="nome-site" name="nome" value="{{ site.nome }}" required maxlength="120" aria-describedby="nome-site-ajuda">
+            <p id="nome-site-ajuda" class="o-field-help">Aparece na marca do cabeçalho e quando alguém compartilha o site.</p>
+          </div>
+        </div>
+        <div class="o-form-buttons"><button class="o-btn o-btn-primary" type="submit">Salvar nome</button></div>
+      </form>
+
+      <div class="o-group">
+        <div class="o-group-title">No ar</div>
+        <p class="o-muted" style="margin:0 0 8px">{% if site.no_ar %}O site está no ar em <a href="/s/{{ site.subdominio }}/" target="_blank" rel="noopener">/s/{{ site.subdominio }}/</a>. Fora do ar, as páginas, o sitemap e o robots.txt deixam de liberar o site para os buscadores.{% else %}O site está fora do ar: ninguém abre as páginas e os buscadores não indexam.{% endif %}</p>
+        <form method="post" action="/site/no-ar" class="o-form-buttons">
+          <input type="hidden" name="volta" value="{{ volta }}">
+          <button class="o-btn {{ 'o-btn-secondary' if site.no_ar else 'o-btn-primary' }}" name="ligado" value="{{ '0' if site.no_ar else '1' }}">{{ 'Tirar do ar' if site.no_ar else 'Colocar no ar' }}</button>
+        </form>
+      </div>
+
+      {{ cfg.endereco(volta) }}
+
+      {{ imagem('favicon', 'Ícone da aba (favicon)', 'Imagem quadrada, de preferência 512 × 512. Aparece na aba do navegador.', site.favicon_midia_id) }}
+
+      {{ imagem('imagem_social', 'Imagem ao compartilhar', 'Mostrada no WhatsApp e nas redes quando alguém envia um link do site (1200 × 630 fica melhor). Sem ela, vale a primeira imagem da página.', site.imagem_social_midia_id) }}
+
+      {{ cfg.visual(volta) }}
+    </div>
+  </div>
+</div>
+{% endblock %}

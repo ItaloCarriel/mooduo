@@ -4,66 +4,88 @@
   <meta charset="utf-8">
   <title>{{ doc.titulo }}</title>
   <style>
-    body { font: 12px/1.4 Arial, sans-serif; color: #212529; margin: 0; }
+    @page { size: A4; margin: 14mm 12mm; }
+    body { font: 11px/1.4 Arial, sans-serif; color: #1D1D1F; margin: 0; }
     h1 { font-size: 18px; margin: 0 0 4px; }
     p { margin: 0 0 12px; color: #444; }
+    .cab { display: table; width: 100%; margin: 0 0 8px; }
+    .cab > div { display: table-cell; vertical-align: bottom; }
+    .empresa { color: #636366; font-size: 12px; }
+    .periodo { text-align: right; }
+    .periodo span { display: inline-block; border: 1px solid #D2D2D7; border-radius: 4px; padding: 4px 10px; font-size: 11px; }
     table { width: 100%; border-collapse: collapse; margin: 0 0 16px; }
-    th, td { padding: 4px 6px; text-align: left; border-bottom: 1px solid #e5e5e5; vertical-align: top; }
-    th { background: {{ cor }}; color: {{ tinta }}; font-weight: 600; }
+    th, td { padding: 4px 6px; text-align: left; border-bottom: 1px solid #EFEFF2; vertical-align: top; }
+    th { background: {{ cor }}; color: {{ tinta }}; font-weight: 600; border-bottom: 0; }
+    th .sub { display: block; font-weight: 400; font-size: 9px; opacity: .85; }
     .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-    .grupo td { font-weight: 700; background: #f4f7f6; }
-    .total td { font-weight: 700; border-top: 2px solid #212529; }
+    .bloco td { font-weight: 700; }
+    .grupo td { font-weight: 600; }
+    .conta td, .anterior td, .lancamento td { color: #3A3A3C; }
+    .subtotal td, .final td, .diferenca td { font-weight: 700; background: #E9E9EC; border-top: 6px solid #fff; border-bottom: 0; }
+    .final td { background: #DCDCE1; }
+    .diferenca td { color: #B42318; }
+    .neg { color: #B42318; }
     .cod { color: #555; }
-    h2 { font-size: 14px; margin: 16px 0 2px; }
+    .grupo-txt { font-weight: 400; font-size: 9px; color: #636366; }
+    tr { page-break-inside: avoid; }
   </style>
 </head>
 <body>
   <h1>{{ doc.titulo }}</h1>
-  <p>{{ doc.nota }} De {{ doc.de.strftime('%d/%m/%Y') }} a {{ doc.ate.strftime('%d/%m/%Y') }}.</p>
+  <div class="cab">
+    <div class="empresa">{{ empresa }}</div>
+    <div class="periodo"><span>{% if doc.chave == 'balanco' %}Em {{ doc.ate.strftime('%d/%m/%Y') }}{% else %}{{ doc.de.strftime('%d/%m/%Y') }} a {{ doc.ate.strftime('%d/%m/%Y') }}{% endif %}</span></div>
+  </div>
+  <p>{{ doc.nota }} Valores em reais.</p>
   {% if doc.linhas %}
   <table>
     <thead>
       <tr>
         <th>{{ 'Demonstração do resultado' if doc.chave == 'dre' else 'Conta' }}</th>
-        {% for col in doc.colunas %}<th class="num">{{ col }}</th>{% endfor %}
+        {% for col in doc.colunas %}<th class="num">{{ col }}{% if doc.chave == 'dre' %}<span class="sub">Saldo</span>{% endif %}</th>{% endfor %}
         {% if doc.av %}{% for col in doc.colunas %}<th class="num">{{ '% rec. líq.' if doc.colunas|length == 1 else '% ' ~ col }}</th>{% endfor %}{% endif %}
         {% if doc.variacao %}<th class="num">Variação</th><th class="num">%</th>{% endif %}
       </tr>
     </thead>
     <tbody>
       {% for ln in doc.linhas if not ln.oculto %}
-      <tr class="{{ ln.classe }}">
-        <td style="padding-left: {{ 6 + ln.nivel * 12 }}px">{% if ln.codigo %}<span class="cod">{{ ln.codigo }}</span> {% endif %}{{ ln.nome }}</td>
-        {% for v in ln.valores %}<td class="num">{% if v is not none %}{{ v|num_cont if doc.chave == 'dre' else v|brl_cont }}{% endif %}</td>{% endfor %}
+      <tr class="{{ ln.tipo }}">
+        <td style="padding-left: {{ 6 + ln.nivel * 14 }}px">{% if ln.codigo %}<span class="cod">{{ ln.codigo }}</span> {% endif %}{{ ln.nome }}</td>
+        {% for v in ln.valores %}<td class="num{% if v is not none and v < 0 and ln.tipo in ('subtotal', 'final', 'diferenca') %} neg{% endif %}">{% if v is not none %}{% if ln.ind and doc.chave == 'balancete' and loop.index0 in (0, 3) %}{{ (v|abs)|num_cont }} {{ ln.ind[0 if loop.index0 == 0 else 1] }}{% else %}{{ v|num_cont }}{% endif %}{% endif %}</td>{% endfor %}
         {% if doc.av %}{% for a in ln.avs %}<td class="num">{{ a|pct_cont }}</td>{% endfor %}{% endif %}
         {% if doc.variacao %}<td class="num">{{ ln.var|num_cont }}</td><td class="num">{{ ln.var_pct|pct_cont }}</td>{% endif %}
       </tr>
       {% endfor %}
     </tbody>
   </table>
+  {% if doc.nota_reclassificacao %}<p class="nota-reclassificacao">{{ doc.nota_reclassificacao }}</p>{% endif %}
   {% endif %}
-  {% for livro in doc.livros %}
-  <h2><span class="cod">{{ livro.codigo }}</span> {{ livro.nome }}</h2>
-  {% if livro.grupo %}<p>Grupo {{ livro.grupo }}</p>{% endif %}
+  {% if doc.livros %}
   <table>
     <thead>
-      <tr><th>Data</th><th>Documento</th><th>Histórico</th><th class="num">Débito</th><th class="num">Crédito</th><th class="num">Saldo</th></tr>
+      <tr><th>Conta / Data</th><th>Documento</th><th>Histórico</th><th class="num">Débito</th><th class="num">Crédito</th><th class="num">Saldo D/C</th></tr>
     </thead>
     <tbody>
-      <tr class="total"><td colspan="5">Saldo anterior</td><td class="num">{{ livro.anterior|brl_cont }}</td></tr>
+      {% for livro in doc.livros %}
+      <tr class="bloco">
+        <td colspan="5"><span class="cod">{{ livro.codigo }}</span> {{ livro.nome }}{% if livro.grupo %} <span class="grupo-txt">· grupo {{ livro.grupo }}</span>{% endif %}</td>
+        <td class="num"></td>
+      </tr>
+      <tr class="anterior"><td colspan="5" style="padding-left: 20px">Saldo anterior</td><td class="num">{{ livro.anterior_dc|num_cont }} {{ livro.anterior_ind }}</td></tr>
       {% for ln in livro.linhas %}
-      <tr>
-        <td>{{ ln.data.strftime('%d/%m/%Y') if ln.data else '' }}</td>
+      <tr class="lancamento">
+        <td style="padding-left: 20px">{{ ln.data.strftime('%d/%m/%Y') if ln.data else '' }}</td>
         <td>{{ ln.documento }}</td>
         <td>{{ ln.historico }}</td>
-        <td class="num">{{ ln.debito|brl_cont }}</td>
-        <td class="num">{{ ln.credito|brl_cont }}</td>
-        <td class="num">{{ ln.saldo|brl_cont }}</td>
+        <td class="num">{{ ln.debito|num_cont }}</td>
+        <td class="num">{{ ln.credito|num_cont }}</td>
+        <td class="num">{{ ln.saldo_dc|num_cont }} {{ ln.saldo_ind }}</td>
       </tr>
       {% endfor %}
-      <tr class="total"><td colspan="5">Saldo final</td><td class="num">{{ livro.final|brl_cont }}</td></tr>
+      <tr class="subtotal"><td colspan="5" style="padding-left: 20px">Saldo final da conta</td><td class="num">{{ livro.final_dc|num_cont }} {{ livro.final_ind }}</td></tr>
+      {% endfor %}
     </tbody>
   </table>
-  {% endfor %}
+  {% endif %}
 </body>
 </html>

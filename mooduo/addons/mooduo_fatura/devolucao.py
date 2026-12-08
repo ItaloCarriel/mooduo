@@ -147,7 +147,7 @@ def cfop_devolucao(modo: str, mesma_uf: bool, st: bool, cfop_origem=None, env=No
 
     Se houver tabela de padronização e CFOP de origem, a regra cadastrada manda.
     """
-    if env is not None and cfop_origem:
+    if env is not None and cfop_origem and "entrada.cfop_regra" in env:     # tabela de padronização (Entrada)
         from mooduo.addons.mooduo_entrada.cfop_padrao import USO_DEV_COMPRA, USO_DEV_VENDA, cfop_destino
         uso = USO_DEV_VENDA if modo == "venda" else USO_DEV_COMPRA
         achado = cfop_destino(env, cfop_origem, uso)
@@ -407,8 +407,19 @@ def _parcelas(env, dev, original, total: Decimal, data) -> Decimal:
     return abatido
 
 
-def _abater_titulos_da_original(env, original, valor: Decimal) -> None:
-    """Desconta da(s) parcela(s) em aberto da fatura original, do mais antigo ao mais novo."""
+def _contrapartida_da_parcela(env, mov, parcela):
+    """Linha a pagar ou a receber que a parcela representa (ou, sem vínculo, a primeira contrapartida do documento)."""
+    contras = [ln for ln in F._linhas(env, mov) if ln.tipo_linha == "contrapartida"]
+    ligada = next((ln for ln in contras if ln.parcela_id == parcela.id), None)
+    return ligada or (contras[0] if contras else None)
+
+
+def _abater_titulos_da_original(env, original, valor: Decimal, dev=None) -> None:
+    """Desconta da(s) parcela(s) em aberto da fatura original, do mais antigo ao mais novo.
+
+    Cada abatimento grava ``fin.parcela_baixa`` com a devolução no lugar do pagamento (é ela que abate), e a parcela
+    da própria devolução que nasceu paga ganha a baixa correspondente. Assim a soma das baixas é o ``pago`` de cada
+    parcela, e o estorno da devolução desfaz só o que ela aplicou (um recebimento em dinheiro feito depois continua)."""
     abertas = [p for p in F._parcelas_abertas(env, original) if _d(p.saldo) > 0]
     abertas.sort(key=lambda p: (str(p.vencimento), p.numero or 0))
     sobra = valor
@@ -418,7 +429,18 @@ def _abater_titulos_da_original(env, original, valor: Decimal) -> None:
         uso = min(_d(p.saldo), sobra)
         novo_pago = _d(p.pago) + uso
         p.write({"pago": novo_pago, "situacao": "paga"} if _d(p.valor) - novo_pago <= 0 else {"pago": novo_pago})
+        if dev is not None and uso > 0:
+            ln = _contrapartida_da_parcela(env, original, p)
+            env["fin.parcela_baixa"].create({"parcela_id": p.id, "pagamento_id": dev.id, "linha_id": ln.id if ln else None,
+                                             "valor": uso})
         sobra -= uso
+    if dev is None:
+        return
+    for p in env["fin.parcela"].search(Filter.eq("movimento_id", dev.id), limit=500):
+        if p.situacao == "paga" and _d(p.pago) > 0:
+            ln = _contrapartida_da_parcela(env, dev, p)
+            env["fin.parcela_baixa"].create({"parcela_id": p.id, "pagamento_id": dev.id, "linha_id": ln.id if ln else None,
+                                             "valor": _d(p.pago)})
 
 
 def devolver(env, fatura_id, itens: dict, motivo: str, data=None, frete=None):
@@ -490,7 +512,7 @@ def devolver(env, fatura_id, itens: dict, motivo: str, data=None, frete=None):
             Filter.and_(Filter.eq("movimento_id", dev.id), Filter.eq("tipo_linha", "produto")), order="sequencia", limit=5000)))
     abatido = _parcelas(env, dev, fatura, total, dia)
     dev = F.lancar(env, dev)                                  # lança e mexe no estoque físico (ver ``estoque``)
-    _abater_titulos_da_original(env, fatura, abatido)
+    _abater_titulos_da_original(env, fatura, abatido, dev=dev)
     if modo == "venda":
         from ..mooduo_financeiro import lancamentos_auto as L
 
@@ -526,6 +548,13 @@ def estornar_devolucao(env, dev_id, justificativa: str | None = None):
     compensado = sum((_d(p.pago) for p in parcelas if p.situacao == "paga"), ZERO)
     if any(_d(p.pago) > 0 and p.situacao != "paga" for p in parcelas):
         raise DevolucaoErro("Já há pagamento ou devolução do dinheiro desta devolução. Estorne o pagamento antes.")
+    # o que a devolução abateu com rastro (fin.parcela_baixa) volta pelo estorno do documento; só o abatimento antigo,
+    # sem rastro, ainda é reaberto pela regra de antes (do mais novo ao mais antigo)
+    rastreado = ZERO
+    if original:
+        ids_original = {p.id for p in env["fin.parcela"].search(Filter.eq("movimento_id", original.id), limit=500)}
+        rastreado = sum((_d(b.valor) for b in F._baixas_do_pagamento(env, dev.id) if b.parcela_id in ids_original), ZERO)
+    compensado = max(compensado - rastreado, ZERO)
     rev = F.estornar_movimento(env, dev, **({"justificativa": justificativa} if justificativa else {}))
     for p in parcelas:
         p.write({"situacao": "cancelada"})

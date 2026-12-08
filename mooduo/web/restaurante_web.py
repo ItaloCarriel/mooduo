@@ -21,6 +21,7 @@ from ..addons.mooduo_pos_restaurant import salao as SL
 from ..addons.mooduo_pos_restaurant import servico as RS
 from ..addons.mooduo_pos_restaurant.servico import RestauranteErro
 from ..orm import Filter
+from . import restaurante_nav as NAV
 from .records import CONFIG
 
 router = APIRouter()
@@ -397,12 +398,29 @@ def mapa_pagina(request: Request):
         soltas = [dict(f, cliente=(env["rest.comanda"].browse([f["id"]]).cliente_nome or ""))
                   for f in fila.values() if f["tipo"] != "salao"]
         dividir_ligado = _dividir_ligado(env)
+        meus = NAV.papeis_do_usuario(env)
+        clientes = {m["comanda_id"]: (env["rest.comanda"].browse([m["comanda_id"]]).cliente_nome or "")
+                    for a in areas for m in a["mesas"] if m["comanda_id"]}
     mesas = [m for a in areas for m in a["mesas"]]
     for m in mesas:
+        m["cliente"] = clientes.get(m["comanda_id"], "")
         f = fila.get(m["comanda_id"]) if m["comanda_id"] else None
         m["itens"], m["minutos"] = (f["itens"], f["minutos"]) if f else (0, 0)
+        if f:                                   # o cartão mostra o mesmo total do painel e do caixa (com a taxa)
+            m["total"], m["pago"], m["restante"], m["pendentes"] = f["total"], f["pago"], f["restante"], f["pendentes"]
+        m["chamado_antigo"] = bool(m["chamado"]) and (not m["comanda_id"] or m["chamado_min"] >= _CHAMADO_ANTIGO_MIN)
+        m["estado"] = ("conta" if m["chamado"] == "conta" and not m["chamado_antigo"] else "ocupada") if m["comanda_id"] else "livre"
+    contagem = {"todas": len(mesas) + len(soltas), "livre": sum(1 for m in mesas if m["estado"] == "livre"),
+                "ocupada": sum(1 for m in mesas if m["estado"] == "ocupada"), "conta": sum(1 for m in mesas if m["estado"] == "conta"),
+                "chamado": sum(1 for m in mesas if m["chamado"]), "soltas": len(soltas)}
+    em_aberto = sum((f["restante"] for f in fila.values()), Decimal("0"))
     return render(request, "restaurante_mapa.html", ctx, mesas=mesas, areas=areas, lista_areas=lista_areas, soltas=soltas,
-                  dividir_ligado=dividir_ligado)
+                  dividir_ligado=dividir_ligado, contagem=contagem, em_aberto=em_aberto,
+                  trilho=NAV.grupos_visiveis(meus, so_trilho=True), pode_cadastros=NAV.pode_cadastros(meus))
+
+
+# Chamado da mesa com mais de 2 h (ou numa mesa já livre) é sobra de um atendimento: aparece discreto, sem piscar.
+_CHAMADO_ANTIGO_MIN = 120
 
 
 def _dividir_ligado(env) -> bool:
@@ -482,6 +500,10 @@ def _dados_painel(env, mesa_id=None, comanda_id=None) -> dict:
     d["n_itens"] = len(vivos)
     d["novos"] = sum(1 for i in vivos if i.estado == "novo")
     d["pendentes"] = sum(1 for i in vivos if i.estado != "entregue")
+    d["dividir_ligado"] = _dividir_ligado(env)
+    d["prontos"] = sum(1 for i in vivos if i.estado == "pronto")
+    d["na_cozinha"] = sum(1 for i in vivos if i.estado in ("enviado", "preparando"))
+    d["entregues"] = sum(1 for i in vivos if i.estado == "entregue")
     return d
 
 
@@ -502,12 +524,35 @@ def _dados_fechar(env, rid, dividir: int = 0) -> dict:
              "estado": p.estado, "copia_cola": p.pix_copia_cola if p.estado == "pendente" else ""}
             for p in CT._pagamentos(env, rid)]
     mesa = env["rest.mesa"].browse([comanda.mesa_id]) if comanda.mesa_id else None
-    return {"id": comanda.id, "nome": comanda.nome, "estado": comanda.estado, "mesa": mesa.nome if mesa else "",
+    pix_ligado = _pix_ligado(env)
+    itens = [{"descricao": i.descricao, "quantidade": f"{i.quantidade.normalize():f}", "subtotal": i.subtotal,
+              "entregue": i.estado == "entregue"} for i in vivos]
+    return {"id": comanda.id, "itens": itens, "formas": _formas_salao(env, pix_ligado), "nome": comanda.nome, "estado": comanda.estado, "mesa": mesa.nome if mesa else "",
             "mesa_id": comanda.mesa_id, "tipo": _TIPO_COMANDA.get(comanda.tipo, comanda.tipo), "c": c, "pagamentos": pags,
             "n_itens": len(vivos), "pendentes": pendentes, "partes": partes, "aviso": aviso, "dividir": dividir,
-            "dividir_ligado": _dividir_ligado(env), "pix_ligado": _pix_ligado(env),
+            "dividir_ligado": _dividir_ligado(env), "pix_ligado": pix_ligado,
             "fiscal_obs": comanda.fiscal_obs or "", "fatura": bool(comanda.movimento_id),
             "pode_fechar": comanda.estado == "aberta" and bool(vivos) and pendentes == 0 and c["a_pagar"] <= 0 and c["pendente"] <= 0}
+
+
+_FORMAS_PADRAO = [("dinheiro", "Dinheiro"), ("cartao_credito", "Crédito"), ("cartao_debito", "Débito"), ("pix", "Pix")]
+_ORDEM_FORMA = {k: i for i, (k, _n) in enumerate(_FORMAS_PADRAO)}
+
+
+def _formas_salao(env, pix_ligado: bool) -> list[dict]:
+    """Formas de Configurações › Pagamentos que a conta do restaurante sabe receber (dinheiro, cartão e Pix).
+
+    O pagamento continua gravado pelo tipo (registrar_pagamento); o cadastro decide quais aparecem e com que nome.
+    Sem nenhuma cadastrada, ficam as 4 de sempre."""
+    vistas = []
+    if "pgto.forma" in env:
+        for f in env["pgto.forma"].search(Filter.eq("ativo", True), order="nome", limit=50):
+            if f.tipo in _ORDEM_FORMA and (f.tipo != "pix" or pix_ligado):
+                vistas.append({"codigo": f.tipo, "nome": f.nome})
+    if not vistas:
+        vistas = [{"codigo": k, "nome": n} for k, n in _FORMAS_PADRAO if k != "pix" or pix_ligado]
+    vistas.sort(key=lambda f: (_ORDEM_FORMA[f["codigo"]], f["nome"]))
+    return vistas
 
 
 def _erro_txt(exc, friendly_error) -> str:
@@ -560,6 +605,20 @@ def salao_entregar(request: Request, lid: uuid.UUID):
         return linha.comanda_id
 
     return _painel_apos(request, f, "Item entregue.")
+
+
+@router.post("/restaurante/mapa/comanda/{rid}/entregar-prontos", response_class=HTMLResponse)
+def salao_entregar_prontos(request: Request, rid: uuid.UUID):
+    """Garçom levou a bandeja inteira: marca como entregue tudo que a cozinha já deixou pronto."""
+    def f(env):
+        prontos = env["rest.comanda_item"].search(Filter.and_(Filter.eq("comanda_id", rid), Filter.eq("estado", "pronto")), limit=500)
+        if not prontos:
+            raise RestauranteErro("Nenhum item pronto para entregar.")
+        for i in prontos:
+            RS.mover_item(env, i.id, "entregar")
+        return rid
+
+    return _painel_apos(request, f, "Itens prontos entregues.")
 
 
 @router.get("/restaurante/mapa/comanda/{rid}/fechar", response_class=HTMLResponse)
@@ -638,7 +697,14 @@ def salao_pagamento_cancelar(request: Request, rid: uuid.UUID, pid: uuid.UUID):
 @router.post("/restaurante/mapa/comanda/{rid}/finalizar", response_class=HTMLResponse)
 def salao_finalizar(request: Request, rid: uuid.UUID):
     """Fecha pela regra de sempre (RS.fechar_comanda): fatura e NFC-e saem no fluxo atual (ao_fechar)."""
-    return _modal_apos(request, rid, lambda env: RS.fechar_comanda(env, rid), "Conta fechada.")
+    def f(env):
+        RS.fechar_comanda(env, rid)
+        c = env["rest.comanda"].browse([rid])
+        mesa = env["rest.mesa"].browse([c.mesa_id]) if c and c.mesa_id else None
+        if mesa and mesa.chamado_em:            # conta paga: o "pediu a conta" da mesa foi atendido
+            PN.atender_chamado(env, mesa.id)
+
+    return _modal_apos(request, rid, f, "Conta fechada.")
 
 
 @router.get("/restaurante/catalogo", response_class=HTMLResponse)
@@ -1191,7 +1257,8 @@ def painel_pagina(request: Request):
         agora = clock_now()
         for c in chamados:
             c["minutos"] = int((agora - c["desde"]).total_seconds() // 60) if c["desde"] else 0
-    return render(request, "restaurante_painel.html", ctx, n=numeros, chamados=chamados, gerente=bool(ctx["user"].get("is_admin")))
+        grupos = NAV.grupos_visiveis(NAV.papeis_do_usuario(env), sem=("painel",))     # a central de acessos: tudo que o papel usa
+    return render(request, "restaurante_painel.html", ctx, n=numeros, chamados=chamados, grupos=grupos)
 
 
 @router.get("/restaurante/caixa", response_class=HTMLResponse)
@@ -1201,8 +1268,9 @@ def caixa_pagina(request: Request):
     with env_of(ctx) as env:
         fila = PN.fila_caixa(env)
         resumo = PN.resumo_caixa(env, PN.inicio_do_periodo(1))
+        pode_gerencia = NAV.pode_gerencia(NAV.papeis_do_usuario(env))
     a_receber = sum((f["restante"] for f in fila), Decimal("0"))
-    return render(request, "restaurante_caixa.html", ctx, fila=fila, resumo=resumo, a_receber=a_receber)
+    return render(request, "restaurante_caixa.html", ctx, fila=fila, resumo=resumo, a_receber=a_receber, pode_gerencia=pode_gerencia)
 
 
 @router.post("/restaurante/caixa/{rid}/fechar")
@@ -1223,11 +1291,11 @@ def caixa_fechar(request: Request, rid: uuid.UUID):
 def gerente_pagina(request: Request, dias: int = 1):
     env_of, _fe, load_context, render, toast = _web()
     ctx = load_context(request)
-    if not ctx["user"].get("is_admin"):
-        toast(request, "error", "Os números da gerência são de quem administra a empresa.")
-        return RedirectResponse("/restaurante/painel", status_code=303)
     dias = dias if dias in (1, 7, 30) else 1
     with env_of(ctx) as env:
+        if not (ctx["user"].get("is_admin") or env.acesso.tem_grupo(NAV.CATEGORIA, "Gerente")):
+            toast(request, "error", "Os números da gerência são do Gerente e de quem administra a empresa.")
+            return RedirectResponse("/restaurante/painel", status_code=303)
         d = PN.indicadores(env, dias)
     return render(request, "restaurante_gerente.html", ctx, d=d, dias=dias)
 
@@ -1316,6 +1384,6 @@ def manifesto():
     import json
 
     corpo = {"name": "Mooduo Restaurante", "short_name": "Restaurante", "start_url": "/restaurante/painel", "scope": "/restaurante/",
-             "display": "standalone", "orientation": "any", "background_color": "#f6f5f1", "theme_color": "#0b6b57",
+             "display": "standalone", "orientation": "any", "background_color": "#F5F5F7", "theme_color": "#0b6b57",
              "icons": [{"src": "/static/mooduo-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}]}
     return Response(json.dumps(corpo), media_type="application/manifest+json", headers={"Cache-Control": "public, max-age=3600"})

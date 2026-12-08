@@ -79,8 +79,37 @@ def test_site_usa_as_cores_da_empresa(make_env):
         assert css["primaria"] == "#aa3300" and css["secundaria"] == "#225588"
         assert css["tinta"] == "#ffffff"
         # paleta própria do site ignora a cor da empresa
-        css = tema_css(env, {**site.tema, "paleta": "barro"})
-        assert css["primaria"] == "#8c4a2f"
+        css = tema_css(env, {**site.tema, "paleta": "noite"})
+        assert css["primaria"] == "#2f5bd3"
+
+
+def test_site_sem_barro_nem_georgia(make_env):
+    """A paleta "barro" e a fonte Georgia saíram do editor (sem estética Claude): o site gravado com elas
+    mostra a paleta mata e Inter, sem perder a cor que o cliente personalizou."""
+    from pathlib import Path
+
+    from mooduo.addons.mooduo_website.blocos import FONTES, PALETAS
+    from mooduo.addons.mooduo_website.render import fonte_css
+
+    assert "Georgia" not in FONTES and "barro" not in PALETAS
+    assert "serif" not in fonte_css({"fonte": "Georgia"}).replace("sans-serif", "")
+    antigo = {"paleta": "barro", "primaria": "#8C4A2F", "secundaria": "#C48A2C", "superficie": "#F8F3EE",
+              "texto": "#123456", "fundo": "#FFFCF8", "fonte": "Georgia", "raio": "16px"}
+    with make_env("A") as env:
+        css = tema_css(env, antigo)
+        assert css["paleta"] == "mata" and css["primaria"] == "#0b6b57" and css["fundo"] == "#ffffff"
+        assert css["texto"] == "#123456" and css["fonte_nome"] == "Inter" and css["raio"] == "16px"
+        site = criar_site(env)
+        env.conn.execute("UPDATE site_site SET tema = %s::jsonb, publicado_tema = %s::jsonb WHERE id = %s",
+                         (json.dumps(antigo), json.dumps(antigo), site.id))
+        sql = Path(__file__).resolve().parents[1] / "mooduo/addons/mooduo_website/migrations/0007_tema_sem_barro_georgia.sql"
+        env.conn.execute(sql.read_text(encoding="utf-8"))
+        tema, publicado = env.conn.execute("SELECT tema, publicado_tema FROM site_site WHERE id = %s",
+                                           (site.id,)).fetchone()
+        for t in (tema, publicado):
+            assert t["paleta"] == "mata" and t["fonte"] == "Inter" and t["raio"] == "16px"
+            assert t["primaria"] == "#0b6b57" and t["secundaria"] == "#245c9a" and t["fundo"] == "#ffffff"
+            assert t["texto"] == "#123456"   # cor personalizada fica
 
 
 def test_rascunho_recusa_bloco_desconhecido_e_script(make_env):

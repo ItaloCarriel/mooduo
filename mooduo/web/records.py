@@ -85,7 +85,7 @@ CONFIG = {
         "empty_title": "Nenhum cliente ainda nesta empresa.", "empty_text": "Cadastre o primeiro cliente.",
         "archive_one": "some das listas, mas o histórico continua salvo.",
         "archive_many": "Os clientes selecionados somem das listas, mas o histórico continua salvo.",
-        "default_view": "kanban", "view_key": "clientes", "clean": _clean_parceiro,
+        "default_view": "list", "view_key": "clientes", "clean": _clean_parceiro,
         "share_setting": "contatos.compartilhar_padrao",
     },
 }

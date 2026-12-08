@@ -638,6 +638,61 @@ def _apps_dentro_de_outro(apps: list[dict]) -> list[dict]:
     return saida
 
 
+def apps_visiveis(ctx: dict) -> list:
+    """Apps que a pessoa vê na grade e na barra: módulos instalados, ramo da empresa, grupos de acesso, papel e
+    ``dentro_de``. Usado por ``render()`` em toda tela e pela busca de apps e menus (``/busca/menus``)."""
+    with db.init_pool().connection() as conn:
+        apps = apps_for(installed_modules(conn), conn)
+        from ..addons.mooduo_core.segmentos import desligados as _desligados
+
+        _fora = _desligados(conn, ctx["company_id"])       # módulos que o ramo da empresa não usa: somem da grade
+        if _fora:
+            apps = [x for x in apps if x.get("module") not in _fora]
+        if "mooduo_petshop" in installed_modules(conn) and company_setting(ctx, "servicos.tipo_padrao") == "petshop":
+            # pet shop: o tile Serviços (oficina) não aparece; o módulo continua existindo por trás do pet shop
+            apps = [x for x in apps if x["key"] != "servicos"]
+        _ramo_servicos = company_setting(ctx, "servicos.tipo_padrao")
+        if (_ramo_servicos == "salao" and "mooduo_salao" in installed_modules(conn)) or (
+                _ramo_servicos == "barbearia" and "mooduo_barbearia" in installed_modules(conn)) or (
+                _ramo_servicos == "oficina" and "mooduo_oficina" in installed_modules(conn)) or (
+                _ramo_servicos == "refrigeracao" and "mooduo_refrigeracao" in installed_modules(conn)):
+            # salão, barbearia, oficina e refrigeração: o tile Serviços não aparece; o módulo continua por trás do
+            # aplicativo do ramo
+            apps = [x for x in apps if x["key"] != "servicos"]
+        apps = _restringir_apps(conn, ctx["user"]["id"], apps)
+        _restringir_vendas_da_loja(conn, ctx["user"]["id"], apps)
+        if "mooduo_entregas" in installed_modules(conn) and "mooduo_entregas" not in _fora:
+            apps = _entregas_assume_carrinhos(apps, conn, ctx)
+    if company_setting(ctx, "entrada.habilitar_conferencia") is False:
+        for a in apps:
+            if a["key"] == "entrada":
+                a["menus"] = [m for m in a["menus"] if m[1] != "/entrada/conferencias/lista"]
+    apps = _apps_dentro_de_outro(apps)      # depois dos recortes: Estoque, Notas e Entrada viram menus
+    ramo_servicos = company_setting(ctx, "servicos.tipo_padrao")
+    if ramo_servicos:                       # o ramo da empresa esconde os menus de Serviços que ele não usa
+        from ..addons.mooduo_service.servico import menus_do_ramo
+
+        for a in apps:
+            if a["key"] == "servicos":
+                a["menus"] = menus_do_ramo(a["menus"], ramo_servicos)
+    for a in apps:                          # o papel (atendente, técnico, gerente) também recorta o menu de Serviços
+        if a["key"] == "servicos":
+            from ..addons.mooduo_service.acesso import menus_do_papel, papel_do_usuario
+
+            with db.init_pool().connection() as conn:
+                papel_servicos, _tec = papel_do_usuario(conn, ctx["user"]["id"], ctx["company_id"], ctx["user"]["is_admin"])
+            a["menus"] = menus_do_papel(a["menus"], papel_servicos)
+    for a in apps:                          # refrigeração: o menu Cadastros só aparece para o gerente e o administrador
+        if a["key"] == "refrigeracao":
+            from ..addons.mooduo_refrigeracao.acesso import e_gerente
+            from ..addons.mooduo_refrigeracao.acesso import menus_do_papel as menus_da_refrigeracao
+
+            with db.init_pool().connection() as conn:
+                gerente = e_gerente(conn, ctx["user"]["id"], ctx["company_id"], ctx["user"]["is_admin"])
+            a["menus"] = menus_da_refrigeracao(a["menus"], gerente)
+    return apps
+
+
 def render(request: Request, name: str, ctx: dict | None, **kw):
     toast = request.session.pop("toast", None)
     data = {"request": request, "ctx": ctx, "toast": toast, **kw}
@@ -649,55 +704,7 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
         data["debug_value"] = request.session.get("debug") or ("1" if ctx["user"].get("developer_mode") else "")
         data["sync"] = sync_status(ctx)
         _tz.set(company_setting(ctx, "geral.fuso") or "America/Manaus")
-        with db.init_pool().connection() as conn:
-            data["apps"] = apps_for(installed_modules(conn), conn)
-            from ..addons.mooduo_core.segmentos import desligados as _desligados
-
-            _fora = _desligados(conn, ctx["company_id"])       # módulos que o ramo da empresa não usa: somem da grade
-            if _fora:
-                data["apps"] = [x for x in data["apps"] if x.get("module") not in _fora]
-            if "mooduo_petshop" in installed_modules(conn) and company_setting(ctx, "servicos.tipo_padrao") == "petshop":
-                # pet shop: o tile Serviços (oficina) não aparece; o módulo continua existindo por trás do pet shop
-                data["apps"] = [x for x in data["apps"] if x["key"] != "servicos"]
-            _ramo_servicos = company_setting(ctx, "servicos.tipo_padrao")
-            if (_ramo_servicos == "salao" and "mooduo_salao" in installed_modules(conn)) or (
-                    _ramo_servicos == "barbearia" and "mooduo_barbearia" in installed_modules(conn)) or (
-                    _ramo_servicos == "oficina" and "mooduo_oficina" in installed_modules(conn)) or (
-                    _ramo_servicos == "refrigeracao" and "mooduo_refrigeracao" in installed_modules(conn)):
-                # salão, barbearia, oficina e refrigeração: o tile Serviços não aparece; o módulo continua por trás do
-                # aplicativo do ramo
-                data["apps"] = [x for x in data["apps"] if x["key"] != "servicos"]
-            data["apps"] = _restringir_apps(conn, ctx["user"]["id"], data["apps"])
-            _restringir_vendas_da_loja(conn, ctx["user"]["id"], data["apps"])
-            if "mooduo_entregas" in installed_modules(conn) and "mooduo_entregas" not in _fora:
-                data["apps"] = _entregas_assume_carrinhos(data["apps"], conn, ctx)
-        if company_setting(ctx, "entrada.habilitar_conferencia") is False:
-            for a in data["apps"]:
-                if a["key"] == "entrada":
-                    a["menus"] = [m for m in a["menus"] if m[1] != "/entrada/conferencias/lista"]
-        data["apps"] = _apps_dentro_de_outro(data["apps"])   # depois dos recortes: Estoque, Notas e Entrada viram menus
-        ramo_servicos = company_setting(ctx, "servicos.tipo_padrao")
-        if ramo_servicos:                      # o ramo da empresa esconde os menus de Serviços que ele não usa
-            from ..addons.mooduo_service.servico import menus_do_ramo
-
-            for a in data["apps"]:
-                if a["key"] == "servicos":
-                    a["menus"] = menus_do_ramo(a["menus"], ramo_servicos)
-        for a in data["apps"]:                 # o papel (atendente, técnico, gerente) também recorta o menu de Serviços
-            if a["key"] == "servicos":
-                from ..addons.mooduo_service.acesso import menus_do_papel, papel_do_usuario
-
-                with db.init_pool().connection() as conn:
-                    papel_servicos, _tec = papel_do_usuario(conn, ctx["user"]["id"], ctx["company_id"], ctx["user"]["is_admin"])
-                a["menus"] = menus_do_papel(a["menus"], papel_servicos)
-        for a in data["apps"]:                 # refrigeração: o menu Cadastros só aparece para o gerente e o administrador
-            if a["key"] == "refrigeracao":
-                from ..addons.mooduo_refrigeracao.acesso import e_gerente
-                from ..addons.mooduo_refrigeracao.acesso import menus_do_papel as menus_da_refrigeracao
-
-                with db.init_pool().connection() as conn:
-                    gerente = e_gerente(conn, ctx["user"]["id"], ctx["company_id"], ctx["user"]["is_admin"])
-                a["menus"] = menus_da_refrigeracao(a["menus"], gerente)
+        data["apps"] = apps_visiveis(ctx)
         data["current_app"] = current_app(request.url.path, data["apps"])
         if request.url.path.startswith("/servicos") and not data["current_app"]:
             # lista/ficha do Serviços sem ?app=: o aplicativo do ramo da empresa (salão ou barbearia) continua aberto
@@ -1705,6 +1712,19 @@ def home(request: Request):
         mods = [r[0] for r in env.conn.execute(
             "SELECT name FROM mooduo_module_state WHERE state='installed' ORDER BY installed_at")]
     return render(request, "home.html", ctx, n_prod=n_prod, n_cli=n_cli, n_shared=n_shared, mods=mods)
+
+
+@app.get("/busca/menus", response_class=HTMLResponse)
+def busca_menus_paleta(request: Request):
+    """Caixa de busca de apps e menus para as telas que não a trazem embutida (a home traz). O script global
+    (home_busca.js) busca este trecho na primeira letra digitada. Não passa por ``render()`` (que mexe na sessão:
+    aviso, módulo de origem); a lista sai do mesmo ``apps_visiveis`` + ``itens_busca`` da barra e da home."""
+    ctx = load_context(request)
+    apps = apps_visiveis(ctx)
+    r = templates.TemplateResponse(request, "_busca_menus.html",
+                                   {"request": request, "ctx": ctx, "apps": apps})
+    r.headers["Cache-Control"] = "no-store"
+    return r
 
 
 # ---------------------------------------------------------------------------

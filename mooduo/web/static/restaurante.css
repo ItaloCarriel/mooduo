@@ -604,6 +604,8 @@ html { -webkit-text-size-adjust: 100%; }
 
 /* modal "Fechar conta" */
 .o-modal.salao-modal { width: min(960px, calc(100vw - 32px)); max-height: calc(100vh - 32px); }
+/* Fechar conta: modal sólido, sem o vidro do apple.css (o Salão atrás vazava pelo fundo). Seletor com duas classes para vencer dialog.o-modal. */
+.o-modal.salao-modal { background: var(--mooduo-surface); backdrop-filter: none; -webkit-backdrop-filter: none; }
 .salao-modal > div { display: flex; flex-direction: column; max-height: calc(100vh - 32px); }
 .salao-modal p { padding: 0; }
 .salao-modal-cab { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; padding: 16px 16px 12px 22px !important;

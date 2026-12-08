@@ -1,12 +1,12 @@
 /* ==========================================================================
    tokens/radius.css — raios derivados do símbolo e das aplicações (BB §05/§06).
-   Ícones: raio 2px. Controles: 8px. Cards/sheet/modal: 12px. Status: pílula.
+   Controles: 4px. Cards/sheet/modal: 8px. Status: pílula.
    ========================================================================== */
 :root {
   --mooduo-radius-xs: 2px;
-  --mooduo-radius-sm: 6px;
-  --mooduo-radius-md: 8px;
-  --mooduo-radius-lg: 12px;
+  --mooduo-radius-sm: 4px;
+  --mooduo-radius-md: 4px;
+  --mooduo-radius-lg: 8px;
   --mooduo-radius-pill: 999px;
   --mooduo-border-width: 1px;
   --mooduo-focus-ring: 0 0 0 3px color-mix(in srgb, var(--mooduo-focus) 35%, transparent);

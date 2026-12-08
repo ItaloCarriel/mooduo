@@ -11,6 +11,7 @@
     {% else %}<a class="o-btn o-btn-link" href="/servicos/atividades?concluidas=1">Mostrar concluídas</a>{% endif %}
     {% if pode_configurar %}
     <a class="o-btn o-btn-link" href="/servicos/atividades/tipos">Tipos de atividade</a>
+    <a class="o-btn o-btn-link" href="/servicos/atividades/planos">Planos</a>
     {% endif %}
   </div>
 </div>
@@ -27,24 +28,34 @@
   </form>
 
   {% if total == 0 %}
-  {{ vz.vazio('Nenhuma atividade para você.', 'As atividades agendadas nas OS em que você é o responsável aparecem aqui.') }}
+  {{ vz.vazio('Nenhuma atividade para você.', 'As atividades agendadas nas OS (e as dos planos) em que você é o responsável aparecem aqui.', app='servicos', url='/servicos', botao='Ver ordens de serviço') }}
   {% endif %}
   {% for chave, lista in grupos.items() if lista %}
   <section class="cv-grupo">
-    <h2><span class="o-badge {{ titulos[chave][1] }}">{{ titulos[chave][0] }}</span> <span class="o-count">{{ lista|length }}</span></h2>
+    <h2 class="cv-grupo-tit cv-grupo-{{ chave }}">{{ titulos[chave][0] }} <span class="o-count">{{ lista|length }}</span></h2>
     <table class="o-list">
-      <thead><tr><th>Prazo</th><th>Atividade</th><th>Onde</th><th>Ações</th></tr></thead>
+      <thead><tr><th>Prazo</th><th>Atividade</th><th>Onde</th><th aria-label="Ações"></th></tr></thead>
       <tbody>
       {% for a in lista %}
       <tr>
-        <td>{{ a.prazo.strftime('%d/%m/%Y') if a.prazo else '' }}</td>
+        <td class="cv-prazo{% if chave == 'atrasada' %} cv-atrasada{% endif %}">{{ a.prazo.strftime('%d/%m/%Y') if a.prazo else '' }}</td>
         <td><b>{{ a.tipo }}</b>{% if a.resumo %} — {{ a.resumo }}{% endif %}{% if a.retorno %}<br><small class="o-muted">{{ a.retorno }}</small>{% endif %}</td>
         <td>{% if a.url %}<a href="{{ a.url }}">{{ a.registro_nome }}</a>{% elif not a.modelo %}<span class="o-tag">pessoal</span>{% endif %}</td>
         <td>
           {% if chave in ('atrasada', 'hoje', 'planejada') %}
           <div class="cv-ativ-acoes">
-            <form method="post" action="/servicos/atividades/{{ a.id }}/concluir"><button class="o-btn o-btn-link" type="submit">Concluir</button></form>
+            <details class="cv-concluir">
+              <summary class="o-btn o-btn-link">Concluir…</summary>
+              <form method="post" action="/servicos/atividades/{{ a.id }}/concluir" enctype="multipart/form-data" data-loading>
+                <input type="hidden" name="volta" value="/servicos/atividades">
+                <label class="o-label" for="ret-{{ a.id }}">Retorno (opcional)</label>
+                <textarea id="ret-{{ a.id }}" name="retorno" rows="2" maxlength="5000"></textarea>
+                <input type="file" name="arquivo" multiple aria-label="Anexar ao concluir">
+                <button class="o-btn o-btn-primary" type="submit">Marcar como concluída</button>
+              </form>
+            </details>
             <form method="post" action="/servicos/atividades/{{ a.id }}/adiar"><input type="hidden" name="dias" value="1"><button class="o-btn o-btn-link" type="submit">+1 dia</button></form>
+            <form method="post" action="/servicos/atividades/{{ a.id }}/adiar"><input type="hidden" name="dias" value="7"><button class="o-btn o-btn-link" type="submit">+1 semana</button></form>
             <form method="post" action="/servicos/atividades/{{ a.id }}/cancelar" data-confirm="Cancelar esta atividade?"><button class="o-btn o-btn-link" type="submit">Cancelar</button></form>
           </div>
           {% endif %}
@@ -60,10 +71,10 @@
   <section class="cv-grupo">
     <h2>Relatório da equipe</h2>
     <table class="o-list">
-      <thead><tr><th>Tipo</th><th>Responsável</th><th>Abertas</th><th>Atrasadas</th><th>Concluídas</th><th>No prazo</th></tr></thead>
+      <thead><tr><th>Tipo</th><th>Responsável</th><th class="num">Abertas</th><th class="num">Atrasadas</th><th class="num">Concluídas</th><th class="num">No prazo</th></tr></thead>
       <tbody>
       {% for r in relatorio %}
-      <tr><td>{{ r.tipo }}</td><td>{{ r.responsavel or '' }}</td><td>{{ r.abertas }}</td><td>{{ r.atrasadas }}</td><td>{{ r.concluidas }}</td><td>{{ r.no_prazo }}</td></tr>
+      <tr><td>{{ r.tipo }}</td><td>{{ r.responsavel or '' }}</td><td class="num">{{ r.abertas }}</td><td class="num{% if r.atrasadas %} cv-atrasada{% endif %}">{{ r.atrasadas }}</td><td class="num">{{ r.concluidas }}</td><td class="num">{{ r.no_prazo }}</td></tr>
       {% endfor %}
       </tbody>
     </table>

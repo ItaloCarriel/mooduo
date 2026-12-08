@@ -206,7 +206,7 @@ def home():
 <style>body{{font-family:Inter,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:#F5F5F7;color:#1D1D1F;max-width:1000px;margin:2rem auto;padding:0 1rem}}
 h1{{font-weight:600;letter-spacing:-.01em}} table{{border-collapse:collapse;width:100%;background:#fff;margin-bottom:2rem}}
 td,th{{border-bottom:1px solid #E1E1E6;padding:.5rem;text-align:left}} .m{{font-family:'JetBrains Mono',monospace;font-size:.85em}}
-.tag{{display:inline-block;background:#E6ECFB;color:#2F5BD3;padding:.2rem .6rem;border-radius:999px}}</style>
+.tag{{display:inline-block;background:#E5F0FC;color:#0062CC;padding:.2rem .6rem;border-radius:999px}}</style>
 <h1>Mooduo · Nuvem <span class=tag>simulada</span></h1>
 <p>Eventos recebidos dos nós locais, separados por empresa (company_id). Atualize a página após sincronizar.</p>
 <h2>Por empresa</h2><table><tr><th>company_id</th><th>eventos</th><th>último</th></tr>{rows}</table>

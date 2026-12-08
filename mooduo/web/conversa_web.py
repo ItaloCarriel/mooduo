@@ -1,4 +1,4 @@
-"""Conversa e atividades da O.S. (módulo Mensagens): mensagens, notas internas, anexos, seguidores e atividades.
+"""Conversa e atividades da O.S. (módulo Mensagens): mensagens, notas internas, anexos, seguidores, atividades e planos.
 
 Entra pelo roteador de ``servico_web`` (o registro de rotas sob demanda em ``app.py`` fica para o M1b). Sem o módulo
 ``mooduo_mensagens`` instalado, todo endereço daqui responde 404. Sem acesso ao registro dono do fio: 403 (AccessError)."""
@@ -33,9 +33,10 @@ def _web():
 def _mods():
     from ..addons.mooduo_mensagens import acesso as AC
     from ..addons.mooduo_mensagens import atividades as AT
+    from ..addons.mooduo_mensagens import planos as PL
     from ..addons.mooduo_mensagens import servico as SV
 
-    return AC, SV, AT
+    return AC, SV, AT, PL
 
 
 def _exigir_instalado(env) -> None:
@@ -136,6 +137,20 @@ def _acao(request: Request, volta: str, fn, ok):
 _MUITO_ANTES = dt.datetime(1970, 1, 1, tzinfo=dt.timezone.utc)
 
 
+def _telefone_fmt(destino: str) -> str:
+    """Telefone brasileiro legível: "69988887777" vira "(69) 98888-7777". E-mail e outros formatos voltam como vieram."""
+    if not destino or "@" in destino:
+        return destino
+    d = "".join(ch for ch in destino if ch.isdigit())
+    if d.startswith("55") and len(d) in (12, 13):
+        d = d[2:]
+    if len(d) == 11:
+        return f"({d[:2]}) {d[2:7]}-{d[7:]}"
+    if len(d) == 10:
+        return f"({d[:2]}) {d[2:6]}-{d[6:]}"
+    return destino
+
+
 def _alteracoes(env, rid) -> list[dict]:
     """Histórico de alterações da O.S. que já existe (``record_log``, lido da outbox), no mesmo formato das mensagens."""
     from .app import record_log
@@ -162,7 +177,7 @@ def _tipo_msg(m: dict) -> str:
 @router.get("/servicos/{rid}/conversa", response_class=HTMLResponse)
 def conversa(request: Request, rid: uuid.UUID, filtro: str = "tudo"):
     env_of, _fe, load_context, render, _toast = _web()
-    AC, SV, AT = _mods()
+    AC, SV, AT, PL = _mods()
     ctx = load_context(request)
     filtro = filtro if filtro in dict(FILTROS) else "tudo"
     with env_of(ctx) as env:
@@ -182,6 +197,7 @@ def conversa(request: Request, rid: uuid.UUID, filtro: str = "tudo"):
         atividades = AT.do_registro(env, MODELO, rid)
         info = {"id": ordem.id, "nome": ordem.nome or "", "cliente": getattr(ordem, "cliente_nome", "") or "",
                 "destino": SV.destino_do_registro(env, ordem) or ""}
+        info["destino_fmt"] = _telefone_fmt(info["destino"])
         from ..views import ramo_do_env
 
         pet = ramo_do_env(env) in ("petshop", "salao", "barbearia")
@@ -192,6 +208,7 @@ def conversa(request: Request, rid: uuid.UUID, filtro: str = "tudo"):
             eu_sigo=any(s["usuario_id"] == env.user_id for s in segs), atividades=atividades,
             tipos=[{"id": t.id, "nome": t.nome} for t in AT.tipos(env, MODELO)] if pode_escrever else [],
             usuarios=usuarios(env) if pode_escrever else [],
+            planos=[{"id": p.id, "nome": p.nome} for p in PL.planos_do_modelo(env, MODELO)] if pode_escrever else [],
             pode_escrever=pode_escrever, pode_nota=pode_nota, pode_configurar=AC.pode_configurar(env),
             eu=env.user_id, limite_mb=ARM.limite_bytes(env) // (1024 * 1024), hoje=clock.hoje(env), pet=pet)
     return render(request, "servicos_conversa.html", ctx, **dados)
@@ -204,7 +221,7 @@ async def conversa_nota(request: Request, rid: uuid.UUID):
     if erro:
         return erro
     corpo = str(form.get("corpo") or "")
-    _AC, SV, _AT = _mods()
+    _AC, SV, _AT, _PL = _mods()
     return _acao(request, f"/servicos/{rid}/conversa", lambda env: SV.nota(env, MODELO, rid, corpo, anexos=arquivos),
                  "Nota registrada.")
 
@@ -216,7 +233,7 @@ async def conversa_mensagem(request: Request, rid: uuid.UUID):
     if erro:
         return erro
     corpo = str(form.get("corpo") or "")
-    _AC, SV, _AT = _mods()
+    _AC, SV, _AT, _PL = _mods()
     return _acao(request, f"/servicos/{rid}/conversa", lambda env: SV.postar(env, MODELO, rid, corpo, anexos=arquivos),
                  "Mensagem registrada. O envio real (e-mail/WhatsApp) entra no M2 — por enquanto fica no canal simulado.")
 
@@ -225,7 +242,7 @@ async def conversa_mensagem(request: Request, rid: uuid.UUID):
 async def conversa_seguir(request: Request, rid: uuid.UUID):
     form = await request.form()
     ids = [u for u in (_uuid(x) for x in form.getlist("usuario_id")) if u] or None
-    _AC, SV, _AT = _mods()
+    _AC, SV, _AT, _PL = _mods()
     return _acao(request, f"/servicos/{rid}/conversa", lambda env: SV.seguir(env, MODELO, rid, ids),
                  lambda n: "Seguidor incluído." if ids else "Agora você segue esta OS.")
 
@@ -234,7 +251,7 @@ async def conversa_seguir(request: Request, rid: uuid.UUID):
 async def conversa_deixar(request: Request, rid: uuid.UUID):
     form = await request.form()
     uid = _uuid(form.get("usuario_id"))
-    _AC, SV, _AT = _mods()
+    _AC, SV, _AT, _PL = _mods()
     return _acao(request, f"/servicos/{rid}/conversa", lambda env: SV.deixar_de_seguir(env, MODELO, rid, uid),
                  "Seguidor removido.")
 
@@ -242,7 +259,7 @@ async def conversa_deixar(request: Request, rid: uuid.UUID):
 @router.post("/servicos/{rid}/conversa/atividade")
 async def conversa_atividade(request: Request, rid: uuid.UUID):
     form = await request.form()
-    _AC, _SV, AT = _mods()
+    _AC, _SV, AT, _PL = _mods()
 
     def fazer(env):
         tipo = _uuid(form.get("tipo_id"))
@@ -257,10 +274,26 @@ async def conversa_atividade(request: Request, rid: uuid.UUID):
     return _acao(request, f"/servicos/{rid}/conversa", fazer, "Atividade agendada.")
 
 
+@router.post("/servicos/{rid}/conversa/plano")
+async def conversa_plano(request: Request, rid: uuid.UUID):
+    form = await request.form()
+    _AC, _SV, _AT, PL = _mods()
+
+    def fazer(env):
+        pid = _uuid(form.get("plano_id"))
+        if not pid:
+            from ..addons.mooduo_mensagens.acesso import MensagensErro
+
+            raise MensagensErro("Escolha o plano.")
+        return PL.iniciar_plano(env, MODELO, rid, pid, responsavel_ao_iniciar=_uuid(form.get("responsavel_id")))
+
+    return _acao(request, f"/servicos/{rid}/conversa", fazer, "Plano iniciado.")
+
+
 @router.get("/servicos/conversa/anexos/{aid}")
 def conversa_anexo(request: Request, aid: uuid.UUID, baixar: int = 0):
     env_of, _fe, load_context, _render, _toast = _web()
-    _AC, SV, _AT = _mods()
+    _AC, SV, _AT, _PL = _mods()
     ctx = load_context(request)
     with env_of(ctx) as env:
         _exigir_instalado(env)
@@ -285,7 +318,7 @@ async def atividade_concluir(request: Request, aid: uuid.UUID):
     if erro:
         return erro
     retorno = str(form.get("retorno") or "")
-    _AC, _SV, AT = _mods()
+    _AC, _SV, AT, _PL = _mods()
 
     def ok(res):
         if res.get("proxima"):
@@ -301,7 +334,7 @@ async def atividade_concluir(request: Request, aid: uuid.UUID):
 @router.post("/servicos/atividades/{aid}/adiar")
 async def atividade_adiar(request: Request, aid: uuid.UUID):
     form = await request.form()
-    _AC, _SV, AT = _mods()
+    _AC, _SV, AT, _PL = _mods()
     try:
         dias = int(form.get("dias") or 1)
     except (TypeError, ValueError):
@@ -313,7 +346,7 @@ async def atividade_adiar(request: Request, aid: uuid.UUID):
 @router.post("/servicos/atividades/{aid}/cancelar")
 async def atividade_cancelar(request: Request, aid: uuid.UUID):
     form = await request.form()
-    _AC, _SV, AT = _mods()
+    _AC, _SV, AT, _PL = _mods()
     return _acao(request, _volta(form, "/servicos/atividades"), lambda env: AT.cancelar(env, aid), "Atividade cancelada.")
 
 
@@ -321,7 +354,7 @@ async def atividade_cancelar(request: Request, aid: uuid.UUID):
 @router.get("/servicos/atividades", response_class=HTMLResponse)
 def minhas_atividades(request: Request, concluidas: int = 0):
     env_of, _fe, load_context, render, _toast = _web()
-    AC, _SV, AT = _mods()
+    AC, _SV, AT, _PL = _mods()
     ctx = load_context(request)
     with env_of(ctx) as env:
         _exigir_instalado(env)
@@ -344,7 +377,7 @@ def minhas_atividades(request: Request, concluidas: int = 0):
 @router.post("/servicos/atividades/tarefa")
 async def tarefa_pessoal(request: Request):
     form = await request.form()
-    _AC, _SV, AT = _mods()
+    _AC, _SV, AT, _PL = _mods()
 
     def fazer(env):
         tipo = _uuid(form.get("tipo_id")) or "a_fazer"
@@ -365,7 +398,7 @@ def _opcoes_tipo():
 @router.get("/servicos/atividades/tipos", response_class=HTMLResponse)
 def tipos_pagina(request: Request, editar: str = ""):
     env_of, _fe, load_context, render, _toast = _web()
-    AC, _SV, _AT = _mods()
+    AC, _SV, _AT, _PL = _mods()
     ctx = load_context(request)
     with env_of(ctx) as env:
         _exigir_instalado(env)
@@ -391,7 +424,7 @@ def _form_tipo(form) -> dict:
 @router.post("/servicos/atividades/tipos")
 async def tipo_criar(request: Request):
     form = await request.form()
-    _AC, _SV, AT = _mods()
+    _AC, _SV, AT, _PL = _mods()
     dados = _form_tipo(form)
     dados["ativo"] = True
     return _acao(request, "/servicos/atividades/tipos", lambda env: AT.salvar_tipo(env, dados), "Tipo criado.")
@@ -400,6 +433,98 @@ async def tipo_criar(request: Request):
 @router.post("/servicos/atividades/tipos/{tid}")
 async def tipo_salvar(request: Request, tid: uuid.UUID):
     form = await request.form()
-    _AC, _SV, AT = _mods()
+    _AC, _SV, AT, _PL = _mods()
     return _acao(request, "/servicos/atividades/tipos", lambda env: AT.salvar_tipo(env, _form_tipo(form), tid),
                  "Tipo salvo.")
+
+
+# ------------------------------------------------------------------ configurar: planos
+def _campos_responsavel() -> list[tuple[str, str]]:
+    """Campos da O.S. que apontam para um usuário ou um funcionário (parceiro com usuário ligado)."""
+    from ..orm import registry
+
+    cls = registry.get(MODELO)
+    out = []
+    for nome, f in cls._fields.items():
+        alvo = getattr(f, "comodel_name", None) or getattr(f, "comodel", None)
+        if alvo in ("core.user", "core.parceiro") and nome not in ("parceiro_id", "company_id", "write_uid", "create_uid"):
+            out.append((nome, getattr(f, "string", None) or nome))
+    return out
+
+
+def _situacoes(env) -> list[dict]:
+    try:
+        return [{"id": s.id, "nome": s.nome} for s in env["svc.situacao"].search(Filter.eq("ativo", True), order="sequencia, nome", limit=200)]
+    except Exception:  # noqa: BLE001
+        return [{"id": s.id, "nome": s.nome} for s in env["svc.situacao"].search(Filter.TRUE, limit=200)]
+
+
+@router.get("/servicos/atividades/planos", response_class=HTMLResponse)
+def planos_pagina(request: Request, editar: str = ""):
+    env_of, _fe, load_context, render, _toast = _web()
+    AC, _SV, AT, PL = _mods()
+    from ..addons.mooduo_mensagens.models import A_PARTIR_PASSO, RESPONSAVEL_TIPO, UNIDADES_PRAZO
+
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        _exigir_instalado(env)
+        AC.exigir_configurar(env)
+        sits = _situacoes(env)
+        nomes_sit = {s["id"]: s["nome"] for s in sits}
+        planos = env["msg.plano"].search(Filter.eq("modelo", MODELO), order="nome", limit=200)
+        lista = [{"id": p.id, "nome": p.nome, "ativo": p.ativo, "gatilho": nomes_sit.get(p.gatilho_valor) if p.gatilho_campo else None,
+                  "passos": len(PL.passos(env, p.id))} for p in planos]
+        atual, passos = None, []
+        pid = _uuid(editar)
+        if pid:
+            p = env["msg.plano"].browse([pid])
+            if p:
+                atual = {"id": p.id, "nome": p.nome, "ativo": p.ativo, "gatilho_valor": p.gatilho_valor if p.gatilho_campo else None}
+                passos = [{"tipo_id": s.tipo_id, "resumo": s.resumo or "", "prazo_qtd": s.prazo_qtd or 0,
+                           "prazo_unidade": s.prazo_unidade, "prazo_a_partir": s.prazo_a_partir,
+                           "responsavel_tipo": s.responsavel_tipo, "responsavel_id": s.responsavel_id,
+                           "responsavel_campo": s.responsavel_campo or ""} for s in PL.passos(env, p.id)]
+        linhas = passos + [{} for _ in range(3 if passos else 4)]
+        dados = dict(planos=lista, atual=atual, editar=bool(editar), linhas=linhas, situacoes=sits,
+                     tipos=[{"id": t.id, "nome": t.nome} for t in AT.tipos(env, MODELO)], usuarios=usuarios(env),
+                     campos=_campos_responsavel(), unidades=UNIDADES_PRAZO, a_partir=A_PARTIR_PASSO,
+                     responsavel_tipos=RESPONSAVEL_TIPO)
+    return render(request, "servicos_planos.html", ctx, **dados)
+
+
+def _form_plano(form) -> tuple[dict, list[dict]]:
+    gatilho = _uuid(form.get("gatilho_valor"))
+    dados = {"nome": form.get("nome"), "modelo": MODELO, "gatilho_campo": "situacao_id" if gatilho else None,
+             "gatilho_valor": gatilho, "ativo": bool(form.get("ativo")) or form.get("novo") == "1"}
+    passos = []
+    try:
+        n = min(int(form.get("linhas") or 0), 50)
+    except (TypeError, ValueError):
+        n = 0
+    for i in range(n):
+        tipo = _uuid(form.get(f"p{i}_tipo_id"))
+        if not tipo:
+            continue                                            # linha em branco
+        passos.append({"tipo_id": tipo, "resumo": form.get(f"p{i}_resumo"), "prazo_qtd": form.get(f"p{i}_prazo_qtd") or 0,
+                       "prazo_unidade": form.get(f"p{i}_prazo_unidade"), "prazo_a_partir": form.get(f"p{i}_prazo_a_partir"),
+                       "responsavel_tipo": form.get(f"p{i}_responsavel_tipo"),
+                       "responsavel_id": _uuid(form.get(f"p{i}_responsavel_id")),
+                       "responsavel_campo": form.get(f"p{i}_responsavel_campo") or None})
+    return dados, passos
+
+
+@router.post("/servicos/atividades/planos")
+async def plano_criar(request: Request):
+    form = await request.form()
+    _AC, _SV, _AT, PL = _mods()
+    dados, passos = _form_plano(form)
+    return _acao(request, "/servicos/atividades/planos", lambda env: PL.salvar_plano(env, dados, passos), "Plano criado.")
+
+
+@router.post("/servicos/atividades/planos/{pid}")
+async def plano_salvar(request: Request, pid: uuid.UUID):
+    form = await request.form()
+    _AC, _SV, _AT, PL = _mods()
+    dados, passos = _form_plano(form)
+    return _acao(request, f"/servicos/atividades/planos?editar={pid}",
+                 lambda env: PL.salvar_plano(env, dados, passos, plano_id=pid), "Plano salvo.")

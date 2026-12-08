@@ -57,7 +57,7 @@ def pagina(equipe: list[Membro]) -> Markup:
                    ui.vz("vendas", "Ainda sem dados", "As etapas do funil aparecem quando o módulo de oportunidades (mooduo_crm) existir.", "", "neutro"))
 
     il = c.juntar(
-        c.M('<li><span class="h">⋮⋮</span><span class="n">{i}</span><span><b style="font-weight:600">{n}</b></span><small>Responsável padrão: {r}</small></li>', i=i, n=n, r=r)
+        c.M('<li><span class="n">{i}</span><span><b style="font-weight:600">{n}</b></span><small>Responsável padrão: {r}</small></li>', i=i, n=n, r=r)
         for i, (n, r) in enumerate(ETAPAS_IMPL, 1)
     )
     impl = _secao("impl", "Etapas da implantação", "As 5 etapas (D6): Certificado A1, Importação, Homologação, Treinamento e Produção. O contrato fica em Vendas.",

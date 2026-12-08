@@ -20,7 +20,7 @@
   // telas com script próprio de tempo real (PDV, restaurante, editor do site): carregamento normal
   var SCRIPT_PROPRIO = /\/static\/(pdv_|restaurante_|site-editor)/;
   // scripts da barra do app que rodam de novo a cada troca de tela (o spa.js e o csrf.js ficam como estão)
-  var REINICIAR = /\/static\/(python-editor|mooduo)\.js/;
+  var REINICIAR = /\/static\/(python-editor|mooduo|menu_topo)\.js/;
 
   // O mooduo.js e os scripts das telas ligam ouvintes no document/window e criam timers.
   // Anotamos cada um para soltar antes de rodá-los de novo.

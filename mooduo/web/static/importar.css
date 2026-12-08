@@ -12,7 +12,7 @@
 .imp-passos li.feito b { background: var(--mooduo-primary-tint); border-color: var(--mooduo-primary); color: var(--mooduo-primary); }
 
 .imp-card { background: var(--mooduo-surface); border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-lg);
-  box-shadow: var(--mooduo-shadow-sm); padding: 24px; }
+  box-shadow: none; padding: 24px; }
 .imp-card h1 { font-size: 1.25rem; margin: 0 0 4px; }
 .imp-sub { margin: 0 0 18px; color: var(--mooduo-text-muted); font-size: 14px; }
 

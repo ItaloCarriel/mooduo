@@ -4,6 +4,7 @@
 <link rel="stylesheet" href="/static/conversa.css">
 <div class="o-control-panel">
   <div class="o-cp-left">{{ ui.breadcrumbs([('Serviços', '/servicos'), ('Minhas atividades', '/servicos/atividades'), ('Tipos de atividade', None)]) }}</div>
+  <div class="o-cp-right cv-links"><a class="o-btn o-btn-link" href="/servicos/atividades/planos">Planos</a></div>
 </div>
 <div class="o-content cv-pagina">
   {% set t = atual or {} %}
@@ -21,6 +22,7 @@
       <label>Responsável padrão<select name="responsavel_padrao_id"><option value="">Quem agenda</option>{% for u in usuarios %}<option value="{{ u.id }}"{% if t.responsavel_padrao_id == u.id %} selected{% endif %}>{{ u.nome }}</option>{% endfor %}</select></label>
       {% if atual %}<label class="o-field-check"><span><input type="checkbox" name="ativo" value="1"{% if t.ativo %} checked{% endif %}> Ativo</span></label>{% endif %}
     </div>
+    <small class="o-muted cv-dica">Prazo 0 = vence no mesmo dia em que a atividade é agendada. "Ao concluir" só vale com um próximo tipo: "Sugerir a próxima" oferece o próximo para você agendar; "Criar a próxima sozinho" já agenda o próximo na mesma O.S., para o mesmo responsável.</small>
     <div class="cv-links">
       <button class="o-btn o-btn-primary" type="submit">{{ 'Salvar' if atual else 'Criar tipo' }}</button>
       {% if atual %}<a class="o-btn o-btn-link" href="/servicos/atividades/tipos">Novo tipo</a>{% endif %}

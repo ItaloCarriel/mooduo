@@ -21,6 +21,35 @@ antes; até 13/12 tudo sai no PL_010h, de 14/12 em diante no PL_010i.
 - Testes: `tests/test_fiscal_pl010i.py` (guarda, invariantes, XSD, rollback); `tests/conftest.py` ganhou
   `MOODUO_TESTE_HOJE` para o ensaio de virada.
 
+## Data que escolhe o pacote: o momento da transmissão (ressalvas da Fiscal, revisão do PR #186)
+Nenhuma fonte oficial diz se o schema vale pelo dhEmi ou pelo recebimento. A regra segura adotada:
+
+- **O pacote XSD é o vigente no momento da transmissão/validação, no fuso da empresa** (`clock.fuso(env)`, via
+  `matriz.momento_transmissao(env)`), e não o dhEmi nem o `date.today()` do processo. O dhEmi continua sendo a hora
+  real da venda/emissão. `pacote_vigente` aceita `date` ou `datetime` com fuso; sem data usa `matriz.agora()` (fuso
+  padrão de `mooduo.clock`). Pontos: `emissor/nucleo/matriz.py` (`dia_de`, `agora`, `momento_transmissao`),
+  `emissor/nfe/transmitter.py` (`emitir`, `autorizar_xml`), `servico.py` (`emitir_nfe`, `autorizar_contingencias`),
+  `mooduo_fatura/nfe_devolucao.py` (rascunho: pacote de agora no fuso da empresa; a emissão regrava o da transmissão).
+- **Contingência transmitida depois** (NFC-e tpEmis 9 de 13/12 enviada em 14/12 ou depois): valida no pacote vigente
+  na transmissão. Se o pacote recusar, nada vai à rede e a nota **fica pendente** (situação `contingencia` mantida,
+  `motivo` explícito com o pacote e a hora da tentativa, tentativa `validacao` registrada), **sem alterar o dhEmi nem
+  remontar o XML**. O `pacote_xsd` só é regravado quando a validação da transmissão passa.
+- **Janela de virada**: das 22h da véspera às 2h do dia em que um pacote começa (para o PL_010i: 13/12 22:00 a 14/12
+  02:00, no fuso da empresa), `validator.validar_transmissao` valida o XML **nos dois pacotes** (o vigente e o outro,
+  `matriz.pacote_da_janela`). Recusa em qualquer um = `ErroSchema` e não transmite. Fora da janela, um pacote só.
+  Vale para as viradas seguintes (etapas de 2027) sem mudar código.
+- **nfe e nfce viram juntas**: a carga da matriz para com `ErroConfiguracao` se `nfe` e `nfce` tiverem vigências ou
+  `nivel_rtc` diferentes. A guarda do IBS/CBS (`faturamento._ibscbs_ligado`) pergunta o pacote do próprio documento
+  (`nfce` para o modelo 65).
+- `matriz_versoes.yaml`: `vigencia_inicio` é o primeiro dia em que o pacote vale para a transmissão/validação.
+- Testes: `tests/test_fiscal_pl010i_ressalvas.py`. `MOODUO_TESTE_HOJE` agora fixa `matriz.agora()` (o dia pedido às
+  12h, fora da janela).
+
+### Pendência (não implementada)
+- **Evento e211120**: o `Eventos_RTC.zip` baixado da SVRS em 07/12/2026 traz o `e211120`, que não está na pasta Evento
+  do PL_010h nem do PL_010i instalados no repositório (pode ser outra versão do zip). Conferir quando o sistema passar
+  a gerar eventos RTC; hoje não gera, então não há impacto.
+
 ## Ensaio de virada (antes de cada deploy que mexa na matriz)
 ```
 docker compose run --rm -T -e MOODUO_TESTE_HOJE=2026-12-13 app python -m pytest -q tests/test_fiscal_*.py tests/test_qa_fiscal_*.py tests/test_nfse_*.py tests/test_pdv_nfce.py tests/test_nfe_devolucao_aviso_ambiente.py

@@ -270,7 +270,10 @@ def garantir_tipos(env) -> None:
     if env.company_id is None:
         return
     escolhido = ramo(env)
-    vazio = not env["svc.tipo"].search_count(Filter.TRUE) and not env["svc.ativo_tipo"].search_count(Filter.TRUE)
+    # "Vazio" é a empresa sem cadastro próprio. Os tipos de ativo dos presets são compartilhados (company_id nulo):
+    # os que outra empresa do banco já criou não contam, senão a empresa nova ficava sem nenhum tipo de atendimento.
+    vazio = not env["svc.tipo"].search_count(Filter.TRUE) and not env["svc.ativo_tipo"].search_count(
+        Filter.eq("company_id", env.company_id))
     if escolhido:
         _criar_preset(env, escolhido)                      # a escolha da empresa vale mesmo com outros cadastros
         for garantir in GARANTIDORES_RAMO.get(escolhido, ()):

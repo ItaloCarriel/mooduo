@@ -977,6 +977,10 @@ def _recusar_titulos_dos_dois_lados(env, mov, linhas) -> None:
 
 def lancar(env, mov):
     """Posta o documento. Fatura sem partidas é completada; lançamento manual só confere o balanço."""
+    # Trava a linha até o fim da transação: dois cliques (ou duas abas) no mesmo rascunho não podem lançá-lo duas
+    # vezes (número da sequência gasto duas vezes, estoque e parcelas repetidos). O segundo espera o primeiro
+    # confirmar e então vê que já não é rascunho.
+    env.conn.execute("SELECT 1 FROM fin_movimento WHERE id = %s FOR UPDATE", (mov.id,))
     mov = env["fin.movimento"].browse([mov.id])
     if not mov:
         raise FaturaErro("Lançamento não encontrado.")

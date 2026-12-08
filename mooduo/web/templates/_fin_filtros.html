@@ -1,84 +1,141 @@
-{# Barra de filtros dos relatórios contábeis: controles compactos (rótulo dentro do campo), aplicam sozinhos. #}
+{# Opções dos relatórios contábeis: botões de opção com menu, sem ícone, no centro do control panel. #}
+{# Os nomes dos parâmetros da URL (periodo, de, ate, comparar, detalhe, av, rascunho, diario, conta) não mudam. #}
 {# Valor do relatório que abre os itens de diário (mesma conta, mesmas datas, mesmo diário e rascunho). #}
 {% macro celula(doc, f, ln, v, k) %}
 {%- set j = doc.janelas[k] if doc.janelas and k < doc.janelas|length else none -%}
 {%- set ids = ln.contas or [] -%}
 {%- if j and ids and ids|length <= 150 and v is not none and v != 0 -%}
-<a class="fin-valor" href="/financeiro/lancamentos?{% for c in ids %}conta={{ c }}&{% endfor %}{% if j[0] %}de={{ j[0].isoformat() }}&{% endif %}ate={{ j[1].isoformat() }}{% if f.rascunho %}&rascunho=1{% endif %}{% for d in f.diarios %}&diario={{ d }}{% endfor %}" title="Ver os itens do diário deste valor">{{ v|num_cont if doc.chave == 'dre' else v|brl_cont }}</a>
-{%- else -%}{{ (v|num_cont if doc.chave == 'dre' else v|brl_cont) if v is not none else '' }}{%- endif -%}
+<a class="fin-valor" href="/financeiro/lancamentos?{% for c in ids %}conta={{ c }}&{% endfor %}{% if j[0] %}de={{ j[0].isoformat() }}&{% endif %}ate={{ j[1].isoformat() }}{% if f.rascunho %}&rascunho=1{% endif %}{% for d in f.diarios %}&diario={{ d }}{% endfor %}" title="Ver os itens do diário deste valor">{{ v|num_cont }}</a>
+{%- else -%}{{ (v|num_cont) if v is not none else '' }}{%- endif -%}
 {% endmacro %}
+
+{# Um botão de opção: o resumo mostra o valor atual; o menu (caller) traz as escolhas. #}
+{# grupo: título da opção na folha de filtros do celular (no desktop não aparece). #}
+{% macro opcao(rotulo, ativo=false, classe='', grupo='') %}
+<details class="fin-opt{% if ativo %} on{% endif %}{% if classe %} {{ classe }}{% endif %}" data-fin-opt>
+  <summary>{{ rotulo }}</summary>
+  <div class="fin-opt-menu"{% if grupo %} data-grupo="{{ grupo }}"{% endif %}>{{ caller() }}</div>
+</details>
+{% endmacro %}
+
+{% macro item(nome, valor, marcado, rotulo, tipo='radio', extra='') %}
+<label class="fin-opt-item"><input type="{{ tipo }}" name="{{ nome }}" value="{{ valor }}" {% if marcado %}checked{% endif %} {{ extra|safe }}><span>{{ rotulo }}</span></label>
+{% endmacro %}
+
+{% macro data_br(d) %}{{ d.strftime('%d/%m/%Y') }}{% endmacro %}
 
 {% macro barra(doc, f) %}
 {% set chave = doc.chave %}
-{% set mais_n = (1 if f.diarios else 0) + (1 if f.rascunho else 0) + ((1 if f.detalhe != 'grupos' else 0) + (1 if ((f.av and f.comparar) or (not f.av and not f.comparar)) else 0) if chave == 'dre' else 0) %}
-<form class="fin-rel-filtros" method="get" action="/financeiro/relatorios/{{ chave }}" data-fin-filtros>
+{% set comp_nome = {'anterior': 'Período anterior', 'ano': 'Ano anterior', 'mensal': 'Mês a mês'} %}
+{% set det_nome = {'resumo': 'Só os totais', 'grupos': 'Por grupo de contas', 'contas': 'Por conta'} %}
+{% set diario_atual = (f.diarios_opcoes | selectattr(0, 'equalto', f.diarios[0]|string) | list | first) if f.diarios else none %}
+<form class="fin-filtros" method="get" action="/financeiro/relatorios/{{ chave }}" data-fin-filtros>
+  {# Desktop: o wrapper some (display: contents) e as opções ficam na linha de hoje. Celular: vira a folha de filtros. #}
+  <div class="fin-opts" id="fin-filtros-folha" role="dialog" aria-label="Filtros">
+  <p class="fin-filtros-titulo">Filtros</p>
   {% if chave == 'balanco' %}
-  <div class="fin-chips" role="group" aria-label="Atalhos de data">
-    {% for nome, url, ativo in f.posicoes %}<a class="fin-chip {% if ativo %}on{% endif %}" href="{{ url }}">{{ nome }}</a>{% endfor %}
-  </div>
-  <label class="fin-f"><span>Posição em</span><input type="date" name="ate" value="{{ f.ate.isoformat() }}"></label>
+  {% call opcao('Posição em ' ~ f.ate.strftime('%d/%m/%Y'), true, grupo='Data da posição') %}
+    {% for nome, url, ativo in f.posicoes %}<a class="fin-opt-item{% if ativo %} marcado{% endif %}" href="{{ url }}"><span>{{ nome }}</span></a>{% endfor %}
+    <label class="fin-opt-data"><span>Outra data</span><input type="date" name="ate" value="{{ f.ate.isoformat() }}" data-fin-data></label>
+  {% endcall %}
   {% else %}
-  <label class="fin-f"><span>Período</span>
-    <select name="periodo" data-fin-periodo>
-      {% for k, nome in f.periodos %}<option value="{{ k }}" {% if k == f.periodo %}selected{% endif %}>{{ nome }}</option>{% endfor %}
-    </select>
-  </label>
-  <label class="fin-f"><span>De</span><input type="date" name="de" value="{{ f.de.isoformat() }}" data-fin-data></label>
-  <label class="fin-f"><span>Até</span><input type="date" name="ate" value="{{ f.ate.isoformat() }}" data-fin-data></label>
+  {% call opcao(dict(f.periodos)[f.periodo] if f.periodo != 'personalizado' else (f.de.strftime('%d/%m/%Y') ~ ' a ' ~ f.ate.strftime('%d/%m/%Y')), true, grupo='Período') %}
+    {% for k, nome in f.periodos %}{{ item('periodo', k, k == f.periodo, nome, 'radio', 'data-fin-periodo') }}{% endfor %}
+    <div class="fin-opt-datas">
+      <label class="fin-opt-data"><span>De</span><input type="date" name="de" value="{{ f.de.isoformat() }}" data-fin-data></label>
+      <label class="fin-opt-data"><span>Até</span><input type="date" name="ate" value="{{ f.ate.isoformat() }}" data-fin-data></label>
+    </div>
+  {% endcall %}
   {% endif %}
+
+
   {% if chave == 'dre' %}
-  <label class="fin-f"><span>Colunas</span>
-    <select name="comparar">
-      <option value="" {% if not f.comparar %}selected{% endif %}>Só o período</option>
-      <option value="anterior" {% if f.comparar == 'anterior' %}selected{% endif %}>Comparar com o período anterior</option>
-      <option value="ano" {% if f.comparar == 'ano' %}selected{% endif %}>Comparar com o ano anterior</option>
-      <option value="mensal" {% if f.comparar == 'mensal' %}selected{% endif %}>Mês a mês</option>
-    </select>
-  </label>
+  {% call opcao(comp_nome[f.comparar] if f.comparar else 'Comparação', f.comparar, grupo='Comparação') %}
+    {{ item('comparar', '', not f.comparar, 'Só o período') }}
+    {{ item('comparar', 'anterior', f.comparar == 'anterior', 'Comparar com o período anterior') }}
+    {{ item('comparar', 'ano', f.comparar == 'ano', 'Comparar com o ano anterior') }}
+    {{ item('comparar', 'mensal', f.comparar == 'mensal', 'Mês a mês') }}
+  {% endcall %}
   {% endif %}
+
+  {% if f.diarios_opcoes %}
+  {% call opcao(diario_atual[1] if diario_atual else 'Todos os diários', diario_atual, grupo='Diários') %}
+    {{ item('diario', '', not f.diarios, 'Todos os diários') }}
+    {% for did, dnome in f.diarios_opcoes %}{{ item('diario', did, f.diarios and f.diarios[0]|string == did, dnome) }}{% endfor %}
+  {% endcall %}
+  {% endif %}
+
+  {% if chave == 'dre' %}
+  {% call opcao(det_nome[f.detalhe], f.detalhe != 'grupos', grupo='Agrupamento') %}
+    {{ item('detalhe', 'resumo', f.detalhe == 'resumo', 'Só os totais') }}
+    {{ item('detalhe', 'grupos', f.detalhe == 'grupos', 'Por grupo de contas') }}
+    {{ item('detalhe', 'contas', f.detalhe == 'contas', 'Por conta') }}
+    <hr>
+    <button type="button" class="fin-opt-item" data-fin-expandir><span>Expandir tudo</span></button>
+    <button type="button" class="fin-opt-item" data-fin-recolher><span>Recolher</span></button>
+  {% endcall %}
+  {% if f.comparar != 'mensal' %}
+  {% call opcao('% da receita líquida' if f.av else 'Só os valores', f.av, grupo='Percentual') %}
+    {{ item('av', 'sim', f.av, 'Mostrar % da receita líquida') }}
+    {{ item('av', 'nao', not f.av, 'Só os valores') }}
+  {% endcall %}
+  {% endif %}
+  {% elif chave != 'razao' or not doc.conta %}
+  {% call opcao('Detalhe', grupo='Detalhe') %}
+    <button type="button" class="fin-opt-item" data-fin-expandir><span>Expandir tudo</span></button>
+    <button type="button" class="fin-opt-item" data-fin-recolher><span>Recolher</span></button>
+  {% endcall %}
+  {% endif %}
+
+  {% call opcao('Com rascunho' if f.rascunho else 'Só confirmados', f.rascunho, grupo='Situação') %}
+    {{ item('rascunho', '1', f.rascunho, 'Incluir lançamentos em rascunho', 'checkbox') }}
+  {% endcall %}
+  <div class="fin-filtros-acoes">
+    <a class="fin-limpar" href="/financeiro/relatorios/{{ chave }}{% if chave == 'razao' and doc.conta %}?conta={{ doc.conta.id }}{% endif %}">Limpar</a>
+    <button type="submit" class="o-btn o-btn-primary fin-aplicar">Aplicar</button>
+  </div>
+  </div>
   {% if chave == 'razao' %}
-  <label class="fin-rel-conta" data-fin-sem-auto>Conta
+  <div class="fin-conta{% if doc.conta %} on{% endif %}">
     <div class="o-rel{% if doc.conta %} has-value{% endif %}" data-rel="many2one" data-model="fin.conta" data-source="" data-field="conta_id" data-input-name="conta" data-title="Conta">
       <div class="o-rel-control">
         <input type="text" class="o-rel-input" value="{{ doc.conta.nome if doc.conta else '' }}" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" placeholder="Todas as contas" aria-label="Conta">
         <input type="hidden" name="conta" value="{{ doc.conta.id if doc.conta else '' }}">
-        <button type="button" class="o-rel-caret" tabindex="-1" aria-label="Abrir a lista">{{ ui.icon('chev-down') }}</button>
+        <button type="button" class="o-rel-caret" tabindex="-1" aria-label="Abrir a lista" hidden></button>
       </div>
     </div>
-  </label>
+  </div>
   {% endif %}
-  <details class="fin-rel-mais">
-    <summary>Mais filtros{% if mais_n %} <span class="fin-rel-n">{{ mais_n }}</span>{% endif %}</summary>
-    <div class="fin-rel-mais-caixa">
-      {% if f.diarios_opcoes %}
-      <label>Diário
-        <select name="diario">
-          <option value="">Todos os diários</option>
-          {% for did, dnome in f.diarios_opcoes %}<option value="{{ did }}" {% if f.diarios and f.diarios[0]|string == did %}selected{% endif %}>{{ dnome }}</option>{% endfor %}
-        </select>
-      </label>
-      {% endif %}
-      {% if chave == 'dre' %}
-      <label>Detalhe
-        <select name="detalhe">
-          <option value="resumo" {% if f.detalhe == 'resumo' %}selected{% endif %}>Só os totais</option>
-          <option value="grupos" {% if f.detalhe == 'grupos' %}selected{% endif %}>Por grupo de contas</option>
-          <option value="contas" {% if f.detalhe == 'contas' %}selected{% endif %}>Por conta</option>
-        </select>
-      </label>
-      {% if f.comparar != 'mensal' %}
-      <label>Análise
-        <select name="av">
-          <option value="sim" {% if f.av %}selected{% endif %}>Mostrar % da receita líquida</option>
-          <option value="nao" {% if not f.av %}selected{% endif %}>Só os valores</option>
-        </select>
-      </label>
-      {% endif %}
-      {% endif %}
-      <label class="fin-rel-check"><input type="checkbox" name="rascunho" value="1" {% if f.rascunho %}checked{% endif %}> Incluir lançamentos em rascunho</label>
-    </div>
-  </details>
-  {% if chave == 'razao' %}<button class="o-btn o-btn-primary" type="submit">Aplicar</button>{% endif %}
   <noscript><button class="o-btn o-btn-primary" type="submit">Aplicar</button></noscript>
 </form>
+{% endmacro %}
+
+{# Quantas opções estão fora do padrão (o mesmo padrão de _filtros em financeiro_web.py). A conta do razão não conta:
+   ela fica à mostra, fora da folha de filtros. #}
+{% macro n_ativos(doc, f) -%}
+{%- set n = namespace(v=0) -%}
+{%- if doc.chave == 'balanco' -%}{%- if not (f.posicoes and f.posicoes[0][2]) %}{% set n.v = n.v + 1 %}{% endif -%}
+{%- elif f.periodo != 'ano_hoje' %}{% set n.v = n.v + 1 %}{% endif -%}
+{%- if f.diarios %}{% set n.v = n.v + 1 %}{% endif -%}
+{%- if f.rascunho %}{% set n.v = n.v + 1 %}{% endif -%}
+{%- if doc.chave == 'dre' -%}
+{%- if f.comparar %}{% set n.v = n.v + 1 %}{% endif -%}
+{%- if f.detalhe != 'grupos' %}{% set n.v = n.v + 1 %}{% endif -%}
+{%- if f.comparar != 'mensal' and f.av != (not f.comparar) %}{% set n.v = n.v + 1 %}{% endif -%}
+{%- endif -%}
+{{ n.v }}
+{%- endmacro %}
+
+{# Botão de filtro: só no celular (no desktop fica escondido pelo CSS). Funil de traço 1,5 px; contador em pílula. #}
+{% macro botao_filtro(doc, f) %}
+{%- set n = n_ativos(doc, f)|int -%}
+<button type="button" class="fin-filtro-btn{% if n %} on{% endif %}" data-fin-filtro aria-haspopup="dialog" aria-expanded="false" aria-controls="fin-filtros-folha" aria-label="Filtros{% if n %} ({{ n }} ativos){% endif %}" title="Filtros">
+  <svg class="fin-filtro-ico" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M3.75 5.25h16.5l-6.5 7.6v5.4l-3.5 1.5v-6.9z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+  {%- if n %}<span class="fin-filtro-n" aria-hidden="true">{{ n }}</span>{% endif %}
+</button>
+{%- endmacro %}
+
+{# Busca da folha: filtra as linhas no navegador (financeiro-rel.js). #}
+{% macro busca(doc) %}
+<input type="search" class="fin-busca" data-fin-busca autocomplete="off" placeholder="{{ 'Buscar documento' if doc.chave in ('razao', 'caixa') else 'Buscar conta' }}" aria-label="{{ 'Buscar documento' if doc.chave in ('razao', 'caixa') else 'Buscar conta' }}">
 {% endmacro %}

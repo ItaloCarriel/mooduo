@@ -22,7 +22,9 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
 from ..applog import record_error, request_ctx, setup_logging
+from .busca_menus import itens_busca, menus_finais
 from .errors import ErrorMiddleware
+from .restaurante_nav import menus_topo as restaurante_menus, papeis_de as restaurante_papeis
 
 from .. import __version__, db
 from ..config import settings
@@ -261,10 +263,11 @@ async def lifespan(app: FastAPI):
     from ..addons.mooduo_catalogo.fiscal_dados import garantir as garantir_fiscal
     from ..addons.mooduo_fatura.sincronizacao import garantir as garantir_sincronizacao_financeiro
     from ..addons.mooduo_clientes.cadastro_automatico import garantir as garantir_parceiros_do_sistema
-    from ..seed import garantir_administrador
+    from ..seed import avisar_senhas_publicas, garantir_administrador
 
     with db.init_pool().connection() as conn:
         garantir_administrador(conn)
+        avisar_senhas_publicas(conn)
         garantir(conn)
         garantir_contas_cliente(conn)
         garantir_contas_bancarias(conn)
@@ -297,6 +300,10 @@ app.add_middleware(ModulosDaEmpresaMiddleware)
 # Erros: fica dentro da sessão (sabe quem é o usuário); o SessionMiddleware é o de fora.
 app.add_middleware(ErrorMiddleware, service="app")
 app.add_middleware(SessionMiddleware, secret_key=settings.secret_key, same_site="lax", max_age=60 * 60 * 12)
+# Cookie Secure quando o acesso é por HTTPS (MOODUO_COOKIE_SECURE=auto|sempre|nunca). Ver web/cookie_seguro.py.
+from .cookie_seguro import CookieSeguroMiddleware  # noqa: E402
+
+app.add_middleware(CookieSeguroMiddleware)
 class _EstaticosComCache(StaticFiles):
     """Fontes e ícones quase nunca mudam: o navegador guarda por um ano (a letra não pisca ao trocar de página)."""
 
@@ -426,6 +433,9 @@ def load_context(request: Request) -> dict:
         visible = [active, *[c for c in allowed if c in extra and c != active]]
     else:
         modo, visible = "", [active]
+    # o tema da pessoa também fica na sessão: a página de erro (que não consulta o banco) segue a mesma escolha
+    if request.session.get("tema") != (user[7] or "system"):
+        request.session["tema"] = user[7] or "system"
     info = {c[0]: c for c in companies}
     return {
         "user": {"id": user[0], "login": user[1], "nome": user[2], "is_admin": bool(user[4]),
@@ -481,7 +491,8 @@ def _garantir_grupos_de_acesso(conn) -> None:
 
         logging.getLogger("mooduo.acesso").warning("grupos de acesso não criados", exc_info=True)
     for _modulo, _nome in (("mooduo_salao", "salão"), ("mooduo_barbearia", "barbearia"),
-                           ("mooduo_oficina", "oficina")):                               # perfis dos módulos de ramo
+                           ("mooduo_oficina", "oficina"),
+                           ("mooduo_refrigeracao", "refrigeração")):                     # perfis dos módulos de ramo
         if _modulo in installed_modules(conn):
             try:
                 import importlib
@@ -509,6 +520,9 @@ def _restringir_apps(conn, user_id, apps: list[dict]) -> list[dict]:
     ac = Acesso(types.SimpleNamespace(conn=conn, user_id=user_id))
     if ac.e_super():
         return apps
+    # Apps (instalar e desinstalar módulos) só para o administrador do sistema, como no Odoo 19 (base.group_system):
+    # os grupos "Usuário" do app são dados a todos, então o filtro é explícito. Nenhum grupo é apagado.
+    apps = [a for a in apps if a["key"] != "apps"]
     base = _hrefs_por_modelo()
 
     def pode(href) -> bool:
@@ -520,7 +534,8 @@ def _restringir_apps(conn, user_id, apps: list[dict]) -> list[dict]:
         if not ac.app_visivel(a["key"]):
             continue
         menus = []
-        for label, href in a.get("menus", []):
+        fonte = restaurante_menus(restaurante_papeis(ac)) if a["key"] == "restaurante" else a.get("menus", [])   # só o que o papel usa
+        for label, href in fonte:
             if isinstance(href, (list, tuple)):
                 sub_ = [(sl, sh) for sl, sh in href if pode(sh)]
                 if sub_:
@@ -546,6 +561,138 @@ def _restringir_vendas_da_loja(conn, user_id, apps: list[dict]) -> None:
         apps[i] = {**apps[i], "menus": [m for m in apps[i].get("menus", []) if m[1] not in fora]}   # cópia: APPS é global
 
 
+def _entregas_assume_carrinhos(apps: list[dict], conn, ctx: dict) -> list[dict]:
+    """App Entregas instalado e ligado para a empresa: Entregas e Recebimentos saem dos menus de Vendas e Compras (nos
+    pedidos fica o botão do topo) e a lista de carrinhos (``/carrinhos``) passa a abrir dentro do app Entregas.
+
+    Quem não tem acesso ao app também não vê os itens em Vendas e Compras; a lista continua no contexto de Vendas para
+    essa pessoa (o botão do pedido abre o carrinho com ``?app=vendas``). "Notas em conferência" só aparece com a Entrada
+    de mercadoria instalada, com a conferência ligada e para quem vê a Entrada (a lista e a regra são as dela)."""
+    import types
+
+    from ..orm.acesso import Acesso
+
+    tem_entregas = any(a["key"] == "entregas" for a in apps)
+
+    def sem_carrinhos(menus):
+        return [m for m in menus if not (isinstance(m[1], str) and m[1].partition("?")[0] == "/carrinhos")]
+
+    saida = []
+    for a in apps:
+        if a["key"] in ("vendas", "compras"):
+            a = {**a, "menus": sem_carrinhos(a.get("menus", []))}
+            if tem_entregas:
+                a["prefixes"] = tuple(p for p in a.get("prefixes", ()) if p != "/carrinhos")
+        elif a["key"] == "entregas":
+            conferencia = ("mooduo_entrada" in installed_modules(conn)
+                           and company_setting(ctx, "entrada.habilitar_conferencia") is not False
+                           and Acesso(types.SimpleNamespace(conn=conn, user_id=ctx["user"]["id"])).app_visivel("entrada"))
+            menus = [m for m in a.get("menus", []) if conferencia or not str(m[1]).startswith("/entrada/")]
+            a = {**a, "menus": menus, "prefixes": tuple(a.get("prefixes", ())) + ("/carrinhos",)}
+        saida.append(a)
+    return saida
+
+
+def _apps_dentro_de_outro(apps: list[dict]) -> list[dict]:
+    """App com ``dentro_de`` (o Estoque dentro do Catálogo; Notas recebidas e Entrada de mercadoria dentro de Compras)
+    não ganha ícone na grade: os menus dele passam para o app de destino, num submenu com o nome dele, e os endereços
+    dele (``prefixes``) passam a valer como os do destino.
+
+    O submenu entra antes do item ``antes_de`` (rótulo no destino) ou, sem ele, antes do primeiro submenu próprio do
+    destino (as Tabelas do Catálogo). A navbar só desenha um nível de submenu: um submenu do app que entra (as Tabelas
+    da Entrada) vai para o grupo "Configuração" do destino, no fim, em vez de virar submenu dentro de submenu.
+
+    Só entram os menus de quem está pronto e que a pessoa pode ver (``apps`` já vem filtrado por módulo, ramo e acesso).
+    Sem o app de destino na lista, nada muda. O módulo continua existindo: a guarda de módulo instalado olha ``APPS``."""
+    chaves = {x["key"] for x in apps}
+    saida = [a for a in apps if a.get("dentro_de") not in chaves]
+    entrou: dict[str, set] = {}                  # rótulos dos submenus que cada destino já ganhou
+    for a in apps:
+        alvo_key = a.get("dentro_de")
+        i = next((n for n, x in enumerate(saida) if x["key"] == alvo_key), None) if alvo_key else None
+        if i is None or not a.get("ready") or not a.get("menus"):
+            continue
+        alvo = saida[i]
+        menus = list(alvo.get("menus", []))
+        itens, config = [], []
+        for label, href in a["menus"]:
+            (config if isinstance(href, (list, tuple)) else itens).extend(href if isinstance(href, (list, tuple))
+                                                                          else [(label, href)])
+        ja = entrou.setdefault(alvo_key, set())
+        pos = next((n for n, m in enumerate(menus) if m[0] == a.get("antes_de")), None)
+        if pos is None:
+            pos = next((n for n, m in enumerate(menus) if isinstance(m[1], (list, tuple)) and m[0] not in ja
+                        and m[0] != "Configuração"), None)
+        if pos is None:
+            pos = next((n for n, m in enumerate(menus) if m[0] == "Configuração"), len(menus))
+        if itens:
+            menus.insert(pos, (a["name"], itens))
+            ja.add(a["name"])
+        if config:
+            n = next((n for n, m in enumerate(menus) if m[0] == "Configuração" and isinstance(m[1], (list, tuple))), None)
+            if n is None:
+                menus.append(("Configuração", config))
+            else:
+                menus[n] = ("Configuração", list(menus[n][1]) + config)
+        saida[i] = {**alvo, "menus": menus, "prefixes": tuple(alvo.get("prefixes", ())) + tuple(a.get("prefixes", ()))}
+    return saida
+
+
+def apps_visiveis(ctx: dict) -> list:
+    """Apps que a pessoa vê na grade e na barra: módulos instalados, ramo da empresa, grupos de acesso, papel e
+    ``dentro_de``. Usado por ``render()`` em toda tela e pela busca de apps e menus (``/busca/menus``)."""
+    with db.init_pool().connection() as conn:
+        apps = apps_for(installed_modules(conn), conn)
+        from ..addons.mooduo_core.segmentos import desligados as _desligados
+
+        _fora = _desligados(conn, ctx["company_id"])       # módulos que o ramo da empresa não usa: somem da grade
+        if _fora:
+            apps = [x for x in apps if x.get("module") not in _fora]
+        if "mooduo_petshop" in installed_modules(conn) and company_setting(ctx, "servicos.tipo_padrao") == "petshop":
+            # pet shop: o tile Serviços (oficina) não aparece; o módulo continua existindo por trás do pet shop
+            apps = [x for x in apps if x["key"] != "servicos"]
+        _ramo_servicos = company_setting(ctx, "servicos.tipo_padrao")
+        if (_ramo_servicos == "salao" and "mooduo_salao" in installed_modules(conn)) or (
+                _ramo_servicos == "barbearia" and "mooduo_barbearia" in installed_modules(conn)) or (
+                _ramo_servicos == "oficina" and "mooduo_oficina" in installed_modules(conn)) or (
+                _ramo_servicos == "refrigeracao" and "mooduo_refrigeracao" in installed_modules(conn)):
+            # salão, barbearia, oficina e refrigeração: o tile Serviços não aparece; o módulo continua por trás do
+            # aplicativo do ramo
+            apps = [x for x in apps if x["key"] != "servicos"]
+        apps = _restringir_apps(conn, ctx["user"]["id"], apps)
+        _restringir_vendas_da_loja(conn, ctx["user"]["id"], apps)
+        if "mooduo_entregas" in installed_modules(conn) and "mooduo_entregas" not in _fora:
+            apps = _entregas_assume_carrinhos(apps, conn, ctx)
+    if company_setting(ctx, "entrada.habilitar_conferencia") is False:
+        for a in apps:
+            if a["key"] == "entrada":
+                a["menus"] = [m for m in a["menus"] if m[1] != "/entrada/conferencias/lista"]
+    apps = _apps_dentro_de_outro(apps)      # depois dos recortes: Estoque, Notas e Entrada viram menus
+    ramo_servicos = company_setting(ctx, "servicos.tipo_padrao")
+    if ramo_servicos:                       # o ramo da empresa esconde os menus de Serviços que ele não usa
+        from ..addons.mooduo_service.servico import menus_do_ramo
+
+        for a in apps:
+            if a["key"] == "servicos":
+                a["menus"] = menus_do_ramo(a["menus"], ramo_servicos)
+    for a in apps:                          # o papel (atendente, técnico, gerente) também recorta o menu de Serviços
+        if a["key"] == "servicos":
+            from ..addons.mooduo_service.acesso import menus_do_papel, papel_do_usuario
+
+            with db.init_pool().connection() as conn:
+                papel_servicos, _tec = papel_do_usuario(conn, ctx["user"]["id"], ctx["company_id"], ctx["user"]["is_admin"])
+            a["menus"] = menus_do_papel(a["menus"], papel_servicos)
+    for a in apps:                          # refrigeração: o menu Cadastros só aparece para o gerente e o administrador
+        if a["key"] == "refrigeracao":
+            from ..addons.mooduo_refrigeracao.acesso import e_gerente
+            from ..addons.mooduo_refrigeracao.acesso import menus_do_papel as menus_da_refrigeracao
+
+            with db.init_pool().connection() as conn:
+                gerente = e_gerente(conn, ctx["user"]["id"], ctx["company_id"], ctx["user"]["is_admin"])
+            a["menus"] = menus_da_refrigeracao(a["menus"], gerente)
+    return apps
+
+
 def render(request: Request, name: str, ctx: dict | None, **kw):
     toast = request.session.pop("toast", None)
     data = {"request": request, "ctx": ctx, "toast": toast, **kw}
@@ -557,46 +704,12 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
         data["debug_value"] = request.session.get("debug") or ("1" if ctx["user"].get("developer_mode") else "")
         data["sync"] = sync_status(ctx)
         _tz.set(company_setting(ctx, "geral.fuso") or "America/Manaus")
-        with db.init_pool().connection() as conn:
-            data["apps"] = apps_for(installed_modules(conn), conn)
-            from ..addons.mooduo_core.segmentos import desligados as _desligados
-
-            _fora = _desligados(conn, ctx["company_id"])       # módulos que o ramo da empresa não usa: somem da grade
-            if _fora:
-                data["apps"] = [x for x in data["apps"] if x.get("module") not in _fora]
-            if "mooduo_petshop" in installed_modules(conn) and company_setting(ctx, "servicos.tipo_padrao") == "petshop":
-                # pet shop: o tile Serviços (oficina) não aparece; o módulo continua existindo por trás do pet shop
-                data["apps"] = [x for x in data["apps"] if x["key"] != "servicos"]
-            _ramo_servicos = company_setting(ctx, "servicos.tipo_padrao")
-            if (_ramo_servicos == "salao" and "mooduo_salao" in installed_modules(conn)) or (
-                    _ramo_servicos == "barbearia" and "mooduo_barbearia" in installed_modules(conn)) or (
-                    _ramo_servicos == "oficina" and "mooduo_oficina" in installed_modules(conn)):
-                # salão, barbearia e oficina: o tile Serviços não aparece; o módulo continua por trás do aplicativo do ramo
-                data["apps"] = [x for x in data["apps"] if x["key"] != "servicos"]
-            data["apps"] = _restringir_apps(conn, ctx["user"]["id"], data["apps"])
-            _restringir_vendas_da_loja(conn, ctx["user"]["id"], data["apps"])
-        if company_setting(ctx, "entrada.habilitar_conferencia") is False:
-            for a in data["apps"]:
-                if a["key"] == "entrada":
-                    a["menus"] = [m for m in a["menus"] if m[1] != "/entrada/conferencias/lista"]
-        ramo_servicos = company_setting(ctx, "servicos.tipo_padrao")
-        if ramo_servicos:                      # o ramo da empresa esconde os menus de Serviços que ele não usa
-            from ..addons.mooduo_service.servico import menus_do_ramo
-
-            for a in data["apps"]:
-                if a["key"] == "servicos":
-                    a["menus"] = menus_do_ramo(a["menus"], ramo_servicos)
-        for a in data["apps"]:                 # o papel (atendente, técnico, gerente) também recorta o menu de Serviços
-            if a["key"] == "servicos":
-                from ..addons.mooduo_service.acesso import menus_do_papel, papel_do_usuario
-
-                with db.init_pool().connection() as conn:
-                    papel_servicos, _tec = papel_do_usuario(conn, ctx["user"]["id"], ctx["company_id"], ctx["user"]["is_admin"])
-                a["menus"] = menus_do_papel(a["menus"], papel_servicos)
+        data["apps"] = apps_visiveis(ctx)
         data["current_app"] = current_app(request.url.path, data["apps"])
         if request.url.path.startswith("/servicos") and not data["current_app"]:
             # lista/ficha do Serviços sem ?app=: o aplicativo do ramo da empresa (salão ou barbearia) continua aberto
-            _chave_ramo = {"salao": "salao", "barbearia": "barbearia", "oficina": "oficina"}.get(
+            _chave_ramo = {"salao": "salao", "barbearia": "barbearia", "oficina": "oficina",
+                           "refrigeracao": "refrigeracao"}.get(
                 company_setting(ctx, "servicos.tipo_padrao"))
             if _chave_ramo:
                 data["current_app"] = next((a for a in data["apps"] if a["key"] == _chave_ramo), None)
@@ -625,9 +738,8 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
             request.session.pop("crumb_origem", None)
     ca = data.get("current_app")
     if ca and ca.get("menus"):
-        ca = {**ca, "menus": _menus_do_perfil(ctx, ca)}
-        ca = {**ca, "menus": _menus_do_usuario(ctx["user"]["id"], ca)}
-        data["current_app"] = {**ca, "menus": _menus_no_app(ca)}
+        # perfil, personalização e ?app=: a mesma função monta a busca da home (busca_menus.itens_busca)
+        data["current_app"] = {**ca, "menus": menus_finais(ctx, ca)}
     return templates.TemplateResponse(request, name, data)
 
 
@@ -669,9 +781,10 @@ def _filtrar_menus_admin(itens: list, tirar=_so_admin) -> list:
     return saida
 
 
-def _menus_do_perfil(ctx: dict, app: dict) -> list:
+def _menus_do_perfil(ctx: dict, app: dict, acesso=None) -> list:
     """Menu do app sem as tabelas de administração (para quem não administra o sistema nem o aplicativo) e sem a
-    parte contábil (para quem não é do grupo Financeiro › Contabilidade)."""
+    parte contábil (para quem não é do grupo Financeiro › Contabilidade). ``acesso`` (algo com ``tem_grupo``) vem da
+    busca da home, que monta o menu de todos os apps com uma consulta só; sem ele, o perfil é lido no banco."""
     menus = app["menus"]
     if ctx["user"].get("is_admin"):
         return menus
@@ -683,9 +796,13 @@ def _menus_do_perfil(ctx: dict, app: dict) -> list:
     try:
         from ..addons.mooduo_settings.acesso_padrao import GRUPO_CONTABILIDADE
 
-        with env_of(ctx) as env:
-            admin_app = env.acesso.tem_grupo(app["key"], "Administrador")
-            contabil = env.acesso.tem_grupo(*GRUPO_CONTABILIDADE)
+        if acesso is not None:
+            admin_app = acesso.tem_grupo(app["key"], "Administrador")
+            contabil = acesso.tem_grupo(*GRUPO_CONTABILIDADE)
+        else:
+            with env_of(ctx) as env:
+                admin_app = env.acesso.tem_grupo(app["key"], "Administrador")
+                contabil = env.acesso.tem_grupo(*GRUPO_CONTABILIDADE)
     except Exception:  # noqa: BLE001 — banco sem as tabelas de acesso: o menu fica como o app definiu
         log.exception("menus do perfil")
         return menus
@@ -870,14 +987,32 @@ def login_page(request: Request):
 
 @app.post("/login")
 def login(request: Request, login: str = Form(...), senha: str = Form(...)):
+    from . import limite_login as _lim
+
+    ip = _lim.ip_do_cliente(request)
+    espera = _lim.segundos_bloqueado(ip, login)
+    if espera:
+        log.warning("login recusado (limite de tentativas): usuário=%s ip=%s", login.strip().lower()[:60], ip)
+        toast(request, "error", _lim.mensagem(espera))
+        resp = render(request, "login.html", None)
+        resp.status_code = 429
+        resp.headers["Retry-After"] = str(espera)
+        return resp
     with db.init_pool().connection() as conn:
         row = conn.execute(
-            """SELECT id, password_hash, company_id, is_developer, developer_mode
+            """SELECT id, password_hash, company_id, is_developer, developer_mode, is_admin
                  FROM core_user WHERE login=%s AND ativo""",
             (login.strip().lower(),)).fetchone()
     if not row or not verify_password(senha, row[1]):
+        _lim.registrar_falha(ip, login)
         toast(request, "error", "Usuário ou senha incorretos. Confira e tente de novo.")
         return RedirectResponse("/login", status_code=303)
+    _lim.registrar_sucesso(login)
+    from . import doisfatores as _2fa
+
+    etapa2 = _2fa.apos_senha(request, row, login)       # 2FA ligado (ou exigido do admin): falta o código
+    if etapa2 is not None:
+        return etapa2
     request.session.clear()
     sess = {"uid": str(row[0]), "company_id": str(row[2])}
     if row[3] and row[4]:
@@ -901,23 +1036,40 @@ def conta_tema(request: Request, tema: str = Form("system"), next: str = Form("/
     with db.init_pool().connection() as conn:
         with conn.transaction():
             conn.execute("UPDATE core_user SET tema=%s WHERE id=%s", (tema, ctx["user"]["id"]))
+    request.session["tema"] = tema
     destino = next if next.startswith("/") and not next.startswith("//") else "/"
     return RedirectResponse(destino, status_code=303)
 
 
 def _app_do_menu(request: Request, key: str):
+    """App cujo menu a pessoa personaliza, com os apps de dentro já fundidos no dono (Estoque no Catálogo, por
+    exemplo), igual ao menu que ela vê: o submenu de dentro é editável como parte do dono."""
     with db.init_pool().connection() as conn:
-        apps = apps_for(installed_modules(conn), conn)
+        apps = _apps_dentro_de_outro(apps_for(installed_modules(conn), conn))
     return next((a for a in apps if a["key"] == key), None), apps
+
+
+def _dono_do_menu(key: str) -> str | None:
+    """App de destino de quem fica dentro de outro (``dentro_de``): o menu dele se personaliza no destino."""
+    return next((a["dentro_de"] for a in APPS if a["key"] == key and a.get("dentro_de")), None)
 
 
 @app.get("/conta/menus", response_class=HTMLResponse)
 def conta_menus(request: Request, app_key: str = Query("", alias="app")):
     """Cada pessoa escolhe o que aparece no menu de cada app: mostrar, renomear e reordenar."""
     ctx = load_context(request)
+    dono = _dono_do_menu(app_key)
+    if dono:                         # link antigo (?app=estoque, ?app=dfe…): o menu agora é o do app dono
+        return RedirectResponse(f"/conta/menus?app={dono}", status_code=303)
     alvo, apps = _app_do_menu(request, app_key)
+    with db.init_pool().connection() as conn:
+        from ..addons.mooduo_core.segmentos import desligados as _desligados
+
+        _fora = _desligados(conn, ctx["company_id"])
+    # na lista e na escolha padrão, só os apps que a empresa usa, na ordem da tela inicial (o ramo primeiro)
+    apps = [a for a in apps if a.get("menus") and a.get("ready") and a.get("module") not in _fora]
     if not alvo:
-        alvo = next((a for a in apps if a.get("menus")), None)
+        alvo = next(iter(apps), None)
     if not alvo:
         return RedirectResponse("/", status_code=303)
     with db.init_pool().connection() as conn:
@@ -936,7 +1088,7 @@ def conta_menus(request: Request, app_key: str = Query("", alias="app")):
                 somar(href, 1)
 
     somar(alvo["menus"], 0)
-    return render(request, "conta_menus.html", ctx, alvo=alvo, apps=[a for a in apps if a.get("menus")], linhas=linhas,
+    return render(request, "conta_menus.html", ctx, alvo=alvo, apps=apps, linhas=linhas,
                   personalizado=bool(regras), current_app=None)
 
 
@@ -974,6 +1126,7 @@ async def conta_menus_salvar(request: Request):
 @app.post("/conta/menus/restaurar")
 def conta_menus_restaurar(request: Request, app_key: str = Form("", alias="app")):
     ctx = load_context(request)
+    app_key = _dono_do_menu(app_key) or app_key
     with db.init_pool().connection() as conn:
         with conn.transaction():
             conn.execute("DELETE FROM settings_menu_usuario WHERE user_id=%s AND app_key=%s", (ctx["user"]["id"], app_key))
@@ -1023,7 +1176,92 @@ def switch_company(request: Request, company_id: str = Form(""), show_all: str |
 # ---------------------------------------------------------------------------
 # Cada app tem: chave, nome, rota inicial, módulo que o habilita e menus próprios.
 # Apps de módulos ainda não instalados aparecem na grade como "Em breve".
+# A ordem da lista é a ordem da tela inicial (como o ``sequence`` do Odoo 19): primeiro o app do ramo, depois PDV,
+# Vendas, Compras, Catálogo, Clientes, Financeiro, Fiscal, Frete, Site, os apps do Studio (apps_for), Apps e
+# Configurações. Os apps de ramo ficam antes de Serviços (o primeiro prefixo que confere vale). No fim, os que não têm
+# ícone e aparecem dentro de outro app (``dentro_de``). Decisão do Italo em 04/12 (plano-menus-home, D1).
 APPS: list[dict] = [
+    {"key": "restaurante", "name": "Restaurante", "href": "/restaurante/painel", "module": "mooduo_pos_restaurant",
+     "prefixes": ("/restaurante",), "menus": restaurante_menus()},
+    {"key": "petshop", "name": "Pet shop", "href": "/petshop/pets", "module": "mooduo_petshop", "prefixes": ("/petshop",),
+     "menus": [("Pets", "/petshop/pets"), ("Banho e tosa", "/petshop/atendimentos"), ("Pacotes", "/petshop/pacotes"),
+               ("Pacotes vendidos", "/petshop/vendas"), ("Avisos do dia", "/petshop/avisos"),
+               ("Modelos de termo", "/petshop/termos")]},
+    {"key": "salao", "name": "Salão de beleza", "href": "/salao", "module": "mooduo_salao",
+     "prefixes": ("/salao",),
+     "menus": [("Painel", "/salao"), ("Agenda", "/servicos/agenda"), ("Atendimentos", "/servicos"), ("Clientes", "/clientes"),
+               ("Cadastros", [("Serviços do salão", "/servicos/tipos"), ("Cadeiras e salas", "/servicos/recursos"),
+                              ("Agendamentos", "/servicos/agendamentos"), ("Situações", "/servicos/situacoes"),
+                              ("Acesso aos serviços", "/servicos/acessos")])]},
+    {"key": "barbearia", "name": "Barbearia", "href": "/barbearia", "module": "mooduo_barbearia",
+     "prefixes": ("/barbearia",),
+     "menus": [("Painel", "/barbearia"), ("Agenda", "/servicos/agenda"), ("Atendimentos", "/servicos"), ("Clientes", "/clientes"),
+               ("Cadastros", [("Serviços da barbearia", "/servicos/tipos"), ("Cadeiras", "/servicos/recursos"),
+                              ("Agendamentos", "/servicos/agendamentos"), ("Situações", "/servicos/situacoes"),
+                              ("Acesso aos serviços", "/servicos/acessos")])]},
+    # Oficina antes de Serviços: o cadastro de veículos (/servicos/veiculos…) é do aplicativo da oficina (a primeira
+    # entrada cujo prefixo confere vale para o menu e para a guarda do módulo).
+    {"key": "oficina", "name": "Oficina", "href": "/oficina", "module": "mooduo_oficina",
+     "prefixes": ("/oficina", "/servicos/veiculos"),
+     "menus": [("Painel", "/oficina"), ("Ordens de serviço", "/servicos"), ("Agenda", "/servicos/agenda"),
+               ("Veículos", "/servicos/veiculos"), ("Clientes", "/clientes"),
+               ("Cadastros", [("Tipos de atendimento", "/servicos/tipos"), ("Situações", "/servicos/situacoes"),
+                              ("Checklist", "/servicos/checklist"),
+                              ("Modelos de veículo", "/servicos/veiculos/modelos"),
+                              ("Marcas de veículo", "/servicos/veiculos/marcas"),
+                              ("Fabricantes de veículo", "/servicos/veiculos/fabricantes"),
+                              ("Recursos da agenda", "/servicos/recursos"), ("Agendamentos", "/servicos/agendamentos"),
+                              ("Apontamentos de horas", "/servicos/apontamentos"),
+                              ("Acesso aos serviços", "/servicos/acessos")])]},
+    # refrigeração: só painel, OS e agenda (sem Relatórios); o "Cadastros" é do gerente e do administrador
+    # (mooduo_refrigeracao/acesso.py::menus_do_papel). OS e agenda são as do Serviços, sem duplicar.
+    {"key": "refrigeracao", "name": "Refrigeração", "href": "/refrigeracao", "module": "mooduo_refrigeracao",
+     "prefixes": ("/refrigeracao",),
+     "menus": [("Painel", "/refrigeracao"), ("Ordens de serviço", "/servicos"), ("Agenda", "/servicos/agenda"),
+               ("Cadastros", [("Tipos de atendimento", "/servicos/tipos"), ("Situações", "/servicos/situacoes"),
+                              ("Checklist", "/servicos/checklist"),
+                              ("Equipamentos dos clientes", "/servicos/ativos"),
+                              ("Recursos da agenda", "/servicos/recursos"),
+                              ("Acesso aos serviços", "/servicos/acessos")])]},
+    # Loja de roupas: ligada por empresa pelo ramo "Varejo › Loja de roupas" (mooduo_core/segmentos.py).
+    {"key": "loja_roupas", "name": "Loja de roupas", "href": "/loja-roupas/modelos", "module": "mooduo_loja_roupas",
+     "prefixes": ("/loja-roupas",), "menus": [("Modelos", "/loja-roupas/modelos"), ("Variações", "/loja-roupas/variacoes"),
+                                              ("Estoque", "/loja-roupas/estoque"), ("Clientes", "/loja-roupas/clientes"),
+                                              ("Relatórios", "/loja-roupas/relatorios")]},
+    {"key": "servicos", "name": "Serviços", "href": "/servicos", "module": "mooduo_service",
+     "prefixes": ("/servicos",), "menus": [
+         ("Ordens de serviço", "/servicos"),
+         ("Agenda", "/servicos/agenda"),
+         ("Relatórios", "/servicos/relatorios"),
+         ("Tabelas", [("Acesso aos serviços", "/servicos/acessos"),
+                      ("Apontamentos de horas", "/servicos/apontamentos"),
+                      ("Agendamentos", "/servicos/agendamentos"),
+                      ("Recursos da agenda", "/servicos/recursos"),
+                      ("Tipos de atendimento", "/servicos/tipos"),
+                      ("Tipos de ativo", "/servicos/tipos-ativo"),
+                      ("Ativos dos clientes", "/servicos/ativos"),
+                      ("Situações", "/servicos/situacoes"),
+                      ("Equipamentos", "/servicos/equipamentos"),
+                      ("Checklist", "/servicos/checklist")])]},
+    {"key": "pdv", "name": "PDV Varejo", "href": "/pdv", "module": "mooduo_pos_retail",
+     "prefixes": ("/pdv",), "menus": [
+         ("Caixa", "/pdv"),
+         ("Controle de caixa", "/pdv/controle"),
+         ("Cadastros", [("Caixas", "/pdv/caixas")])]},
+    {"key": "vendas", "name": "Vendas", "href": "/vendas", "module": "mooduo_fatura",
+     "prefixes": ("/vendas", "/carrinhos", "/devolucao-venda"), "menus": [("Pedidos de venda", "/vendas"),
+                                                    ("Entregas", "/carrinhos?f=entrega&app=vendas"),
+                                                    ("Devolução de Venda", "/financeiro/movimentos?f=devolucoes_venda&app=vendas")]},
+    {"key": "compras", "name": "Compras", "href": "/compras", "module": "mooduo_fatura",
+     "prefixes": ("/compras", "/devolucao-compra"), "menus": [("Pedidos de compra", "/compras"),
+                                        ("Recebimentos", "/carrinhos?f=recebimento&app=compras"),
+                                        ("Devoluções de compra", "/financeiro/movimentos?f=devolucoes_compra&app=compras")]},
+    # Entregas (opcional, por empresa): com o app ligado, /carrinhos passa a ser dele e Entregas/Recebimentos saem de
+    # Vendas e Compras (_entregas_assume_carrinhos). O prefixo /carrinhos não entra aqui: sem o app, a guarda de módulo
+    # (que lê APPS) e o menu continuam tratando a lista como de Vendas.
+    {"key": "entregas", "name": "Entregas", "href": "/entregas", "module": "mooduo_entregas", "prefixes": ("/entregas",),
+     "menus": [("Painel", "/entregas"), ("Entregas", "/carrinhos?f=entrega"), ("Recebimentos", "/carrinhos?f=recebimento"),
+               ("Todos", "/carrinhos"), ("Notas em conferência", "/entrada/conferencias/lista?f=est_aberta")]},
     {"key": "catalogo", "name": "Catálogo", "href": "/produtos", "module": "mooduo_core",
      "prefixes": ("/produtos", "/catalogo"), "menus": [
          ("Produtos", "/produtos"), ("Cadastrar vários", "/produtos/lote"),
@@ -1041,108 +1279,6 @@ APPS: list[dict] = [
                       ("Cidades", "/clientes/cidades")]),
          ("Consulta na venda", "/clientes/consulta"),
          ("Atalhos", [("Pagamento à vista", "/clientes/a-vista"), ("Clientes avulsos", "/clientes/avulsos")])]},
-    {"key": "sincronizacao", "name": "Sincronização", "href": "/sincronizacao", "module": "mooduo_sync",
-     "prefixes": ("/sincronizacao",),
-     "menus": [("Aguardando envio", "/sincronizacao?ver=pendentes"), ("Histórico", "/sincronizacao?ver=todos")]},
-    {"key": "dfe", "name": "Notas recebidas", "href": "/dfe", "module": "mooduo_dfe", "prefixes": ("/dfe",),
-     "menus": [("NF-e recebidas", "/dfe?aba=nfe"), ("CT-e tomados", "/dfe?aba=cte"),
-               ("Resumos e eventos", "/dfe?aba=resumos"), ("Erros", "/dfe?aba=erros")]},
-    {"key": "entrada", "name": "Entrada de mercadoria", "href": "/entrada", "module": "mooduo_entrada",
-     "prefixes": ("/entrada",),
-     "menus": [("Notas de entrada", "/entrada"), ("Conferências", "/entrada/conferencias/lista"),
-               ("Contas a pagar", "/entrada/parcelas/lista"),
-               ("Tabelas", [("CFOP", "/entrada/tabelas/cfops"),
-                            ("CFOP de entrada", "/entrada/tabelas/cfop")])]},
-    {"key": "pdv", "name": "PDV Varejo", "href": "/pdv", "module": "mooduo_pos_retail",
-     "prefixes": ("/pdv",), "menus": [
-         ("Caixa", "/pdv"),
-         ("Controle de caixa", "/pdv/controle"),
-         ("Cadastros", [("Caixas", "/pdv/caixas"), ("Computadores", "/pdv/terminais")])]},
-    {"key": "restaurante", "name": "Restaurante", "href": "/restaurante", "module": "mooduo_pos_restaurant",
-     "prefixes": ("/restaurante",), "menus": [
-         ("Painel", "/restaurante/painel"),
-         ("Comandas", "/restaurante"),
-         ("Salão", [("Mapa do salão", "/restaurante/mapa"),
-                    ("Terminal do garçom", "/restaurante/terminal"),
-                    ("Tela da cozinha", "/restaurante/kds"),
-                    ("Caixa", "/restaurante/caixa")]),
-         ("Delivery", "/restaurante/delivery"),
-         ("Gerente", "/restaurante/gerente"),
-         ("Cadastros", [("Trazer do catálogo", "/restaurante/catalogo"), ("Itens do cardápio", "/restaurante/itens"),
-                        ("Categorias", "/restaurante/categorias"),
-                        ("Promoções da tela de descanso", "/restaurante/promocoes"),
-                        ("Grupos de modificadores", "/restaurante/modificadores"),
-                        ("Áreas do salão", "/restaurante/areas"), ("Mesas", "/restaurante/mesas"),
-                        ("QR das mesas", "/restaurante/qr-das-mesas")])]},
-    {"key": "petshop", "name": "Pet shop", "href": "/petshop/pets", "module": "mooduo_petshop", "prefixes": ("/petshop",),
-     "menus": [("Pets", "/petshop/pets"), ("Banho e tosa", "/petshop/atendimentos"), ("Pacotes", "/petshop/pacotes"),
-               ("Pacotes vendidos", "/petshop/vendas"), ("Avisos do dia", "/petshop/avisos"),
-               ("Modelos de termo", "/petshop/termos")]},
-    {"key": "salao", "name": "Salão de beleza", "href": "/salao", "module": "mooduo_salao",
-     "prefixes": ("/salao",),
-     "menus": [("Painel", "/salao"), ("Agenda", "/servicos/agenda"), ("Atendimentos", "/servicos"), ("Clientes", "/clientes"),
-               ("Relatórios", "/servicos/relatorios"),
-               ("Cadastros", [("Serviços do salão", "/servicos/tipos"), ("Cadeiras e salas", "/servicos/recursos"),
-                              ("Agendamentos", "/servicos/agendamentos"), ("Situações", "/servicos/situacoes"),
-                              ("Acesso aos serviços", "/servicos/acessos")])]},
-    {"key": "barbearia", "name": "Barbearia", "href": "/barbearia", "module": "mooduo_barbearia",
-     "prefixes": ("/barbearia",),
-     "menus": [("Painel", "/barbearia"), ("Agenda", "/servicos/agenda"), ("Atendimentos", "/servicos"), ("Clientes", "/clientes"),
-               ("Relatórios", "/servicos/relatorios"),
-               ("Cadastros", [("Serviços da barbearia", "/servicos/tipos"), ("Cadeiras", "/servicos/recursos"),
-                              ("Agendamentos", "/servicos/agendamentos"), ("Situações", "/servicos/situacoes"),
-                              ("Acesso aos serviços", "/servicos/acessos")])]},
-    # Oficina antes de Serviços: o cadastro de veículos (/servicos/veiculos…) é do aplicativo da oficina (a primeira
-    # entrada cujo prefixo confere vale para o menu e para a guarda do módulo).
-    {"key": "oficina", "name": "Oficina", "href": "/oficina", "module": "mooduo_oficina",
-     "prefixes": ("/oficina", "/servicos/veiculos"),
-     # ícone de linha (o desenho próprio do app pediria mexer no _ui.html, que é compartilhado)
-     "custom": True, "icon": "box", "color": "#9A4A12",
-     "menus": [("Painel", "/oficina"), ("Ordens de serviço", "/servicos"), ("Agenda", "/servicos/agenda"),
-               ("Veículos", "/servicos/veiculos"), ("Clientes", "/clientes"), ("Relatórios", "/servicos/relatorios"),
-               ("Cadastros", [("Tipos de atendimento", "/servicos/tipos"), ("Situações", "/servicos/situacoes"),
-                              ("Checklist", "/servicos/checklist"),
-                              ("Modelos de veículo", "/servicos/veiculos/modelos"),
-                              ("Marcas de veículo", "/servicos/veiculos/marcas"),
-                              ("Fabricantes de veículo", "/servicos/veiculos/fabricantes"),
-                              ("Recursos da agenda", "/servicos/recursos"), ("Agendamentos", "/servicos/agendamentos"),
-                              ("Apontamentos de horas", "/servicos/apontamentos"),
-                              ("Acesso aos serviços", "/servicos/acessos")])]},
-    {"key": "servicos", "name": "Serviços", "href": "/servicos", "module": "mooduo_service",
-     "prefixes": ("/servicos",), "menus": [
-         ("Ordens de serviço", "/servicos"),
-         ("Agenda", "/servicos/agenda"),
-         ("Relatórios", "/servicos/relatorios"),
-         ("Tabelas", [("Acesso aos serviços", "/servicos/acessos"),
-                      ("Apontamentos de horas", "/servicos/apontamentos"),
-                      ("Agendamentos", "/servicos/agendamentos"),
-                      ("Recursos da agenda", "/servicos/recursos"),
-                      ("Tipos de atendimento", "/servicos/tipos"),
-                      ("Tipos de ativo", "/servicos/tipos-ativo"),
-                      ("Ativos dos clientes", "/servicos/ativos"),
-                      ("Situações", "/servicos/situacoes"),
-                      ("Equipamentos", "/servicos/equipamentos"),
-                      ("Checklist", "/servicos/checklist")])]},
-    {"key": "fiscal", "name": "Fiscal", "href": "/fiscal", "module": "mooduo_fiscal_br", "prefixes": ("/fiscal",),
-     "menus": [("Documentos emitidos", "/fiscal?aba=documentos"), ("Eventos", "/fiscal?aba=eventos"),
-               ("Tentativas e rejeições", "/fiscal?aba=tentativas"),
-               ("Habilitação das empresas", "/fiscal?aba=habilitacao"),
-               ("SPED", "/fiscal/sped"), ("NFS-e do Portal", "/fiscal/nfse-portal")]},
-    {"key": "estoque", "name": "Estoque", "href": "/estoque", "module": "mooduo_estoque", "prefixes": ("/estoque",),
-     "menus": [("Saldo", "/estoque"), ("Movimentos", "/estoque/movimentos")]},
-    {"key": "frete", "name": "Frete", "href": "/frete/viagens", "module": "mooduo_frete", "prefixes": ("/frete",),
-     "menus": [("Viagens (MDF-e)", "/frete/viagens"),
-               ("Fichas de frete (CT-e)", "/frete/conhecimentos"),
-               ("Cadastros", [("Frota", "/frete/veiculos"), ("Condutores", "/frete/condutores")]),
-               ("Frete recebido (CT-e)", "/dfe?aba=cte"), ("Documentos fiscais emitidos", "/fiscal?aba=documentos")]},
-    {"key": "vendas", "name": "Vendas", "href": "/vendas", "module": "mooduo_fatura",
-     "prefixes": ("/vendas", "/carrinhos", "/devolucao-venda"), "menus": [("Pedidos de venda", "/vendas"),
-                                                    ("Entregas", "/carrinhos?f=entrega&app=vendas"),
-                                                    ("Devolução de Venda", "/financeiro/movimentos?f=devolucoes_venda&app=vendas")]},
-    {"key": "compras", "name": "Compras", "href": "/compras", "module": "mooduo_fatura",
-     "prefixes": ("/compras", "/devolucao-compra"), "menus": [("Pedidos de compra", "/compras"),
-                                        ("Recebimentos", "/carrinhos?f=recebimento&app=compras"),
-                                        ("Devolução de Compra", "/financeiro/movimentos?f=devolucoes_compra&app=compras")]},
     {"key": "financeiro", "name": "Financeiro", "href": "/financeiro/painel", "module": "mooduo_financeiro",
      "prefixes": ("/financeiro",), "menus": [
          ("Painel", "/financeiro/painel"),
@@ -1167,19 +1303,25 @@ APPS: list[dict] = [
                             ("Diários", "/financeiro/diarios"),
                             ("Plano de Contas", "/financeiro/contas"),
                             ("Regras contábeis", "/financeiro/regras-contabeis")])]},
+    {"key": "fiscal", "name": "Fiscal", "href": "/fiscal", "module": "mooduo_fiscal_br", "prefixes": ("/fiscal",),
+     "menus": [("Documentos emitidos", "/fiscal?aba=documentos"), ("Eventos", "/fiscal?aba=eventos"),
+               ("Tentativas e rejeições", "/fiscal?aba=tentativas"),
+               ("Habilitação das empresas", "/fiscal?aba=habilitacao"),
+               ("SPED", "/fiscal/sped"), ("NFS-e do Portal", "/fiscal/nfse-portal")]},
+    {"key": "frete", "name": "Frete", "href": "/frete/viagens", "module": "mooduo_frete", "prefixes": ("/frete",),
+     "menus": [("Viagens (MDF-e)", "/frete/viagens"),
+               ("Fichas de frete (CT-e)", "/frete/conhecimentos"),
+               ("Cadastros", [("Frota", "/frete/veiculos"), ("Condutores", "/frete/condutores")]),
+               ("Frete recebido (CT-e)", "/dfe?aba=cte"), ("Documentos fiscais emitidos", "/fiscal?aba=documentos")]},
     {"key": "site", "name": "Site", "href": "/site", "module": "mooduo_website",
      "prefixes": ("/site", "/s/"), "menus": [("Meu site", "/site"), ("Mensagens", "/site/envios")]},
-    # Loja de roupas: ligada por empresa pelo ramo "Varejo › Loja de roupas" (mooduo_core/segmentos.py).
-    {"key": "loja_roupas", "name": "Loja de roupas", "href": "/loja-roupas/modelos", "module": "mooduo_loja_roupas",
-     "prefixes": ("/loja-roupas",), "menus": [("Modelos", "/loja-roupas/modelos"), ("Variações", "/loja-roupas/variacoes"),
-                                              ("Estoque", "/loja-roupas/estoque"), ("Clientes", "/loja-roupas/clientes"),
-                                              ("Relatórios", "/loja-roupas/relatorios")]},
     {"key": "apps", "name": "Apps", "href": "/modulos", "module": "mooduo_core",
-     "prefixes": ("/modulos",), "menus": [("Módulos", "/modulos"), ("Técnico", "/configuracoes/tecnico/modelos")]},
+     "prefixes": ("/modulos",), "menus": [("Módulos", "/modulos")]},   # Técnico fica em Configurações
     # Como Definições do Odoo: poucos itens na barra; o resto abre em lista sob o item.
     {"key": "configuracoes", "name": "Configurações", "href": "/configuracoes", "module": "mooduo_settings",
      "prefixes": ("/configuracoes", "/studio"), "menus": [
          ("Configurações Gerais", "/configuracoes"),
+         ("Minha segurança", "/conta/seguranca"),
          ("Usuários e Empresas", [("Usuários", "/configuracoes/usuarios"), ("Grupos de acesso", "/configuracoes/grupos"), ("Empresas", "/configuracoes/empresas"),
                                   ("Módulos por empresa", "/configuracoes/modulos-empresa")]),
          ("Pagamentos", [("Formas de pagamento", "/configuracoes/formas-pagamento"),
@@ -1189,6 +1331,8 @@ APPS: list[dict] = [
                      ("E-mails enviados", "/configuracoes/email/mensagens"),
                      ("Modelos de e-mail", "/configuracoes/email/modelos"),
                      ("Descadastros (LGPD)", "/configuracoes/email/descadastros")]),
+         ("Balanças", [("Balanças", "/configuracoes/balancas"),
+                       ("Log de testes", "/configuracoes/balancas/log")]),
          ("Técnico", [("Sequências", "/configuracoes/sequencias"),
                       ("Layout de documentos", "/configuracoes/layout"),
                       ("Modelos", "/configuracoes/tecnico/modelos"),
@@ -1201,6 +1345,26 @@ APPS: list[dict] = [
                       ("Regras de automação", "/studio/automacoes"),
                       ("Auditoria", "/studio/auditoria"),
                       ("Logs de erro", "/configuracoes/tecnico/logs")])]},
+    # Sincronização: sem ícone na grade; o submenu fica em Configurações, antes do Técnico (a pílula do cabeçalho
+    # continua sendo a entrada do dia a dia)
+    {"key": "sincronizacao", "name": "Sincronização", "href": "/sincronizacao", "module": "mooduo_sync",
+     "prefixes": ("/sincronizacao",), "dentro_de": "configuracoes", "antes_de": "Técnico",
+     "menus": [("Aguardando envio", "/sincronizacao?ver=pendentes"), ("Histórico", "/sincronizacao?ver=todos")]},
+    # Notas recebidas e Entrada de mercadoria: sem ícone na grade; os menus aparecem em Compras (``dentro_de``)
+    {"key": "dfe", "name": "Notas recebidas", "href": "/dfe", "module": "mooduo_dfe", "prefixes": ("/dfe",),
+     "dentro_de": "compras", "antes_de": "Devoluções de compra",
+     "menus": [("NF-e recebidas", "/dfe?aba=nfe"), ("CT-e tomados", "/dfe?aba=cte"),
+               ("Resumos e eventos", "/dfe?aba=resumos"), ("Erros", "/dfe?aba=erros")]},
+    {"key": "entrada", "name": "Entrada de mercadoria", "href": "/entrada", "module": "mooduo_entrada",
+     "prefixes": ("/entrada",), "dentro_de": "compras", "antes_de": "Devoluções de compra",
+     "menus": [("Notas de entrada", "/entrada"), ("Conferências", "/entrada/conferencias/lista"),
+               ("Contas a pagar", "/entrada/parcelas/lista"),
+               ("Tabelas", [("CFOP", "/entrada/tabelas/cfops"),
+                            ("CFOP de entrada", "/entrada/tabelas/cfop")])]},
+    # Estoque: sem ícone na grade; Saldo e Movimentos aparecem no Catálogo (``dentro_de``, ver _apps_dentro_de_outro)
+    {"key": "estoque", "name": "Estoque", "href": "/estoque", "module": "mooduo_estoque", "prefixes": ("/estoque",),
+     "dentro_de": "catalogo",
+     "menus": [("Saldo", "/estoque"), ("Movimentos", "/estoque/movimentos")]},
 ]
 # Menus que só administradores veem (as telas também recusam quem não é).
 ADMIN_MENUS = {"Usuários e Empresas", "E-mail"}
@@ -1322,7 +1486,12 @@ def active_menu(request: Request, menus: list) -> str | None:
     return None
 
 
-templates.env.globals.update(url_with=url_with, active_menu=active_menu, ADMIN_MENUS=ADMIN_MENUS, DEV_MENUS=DEV_MENUS)
+from ..addons.mooduo_settings.models import travada_pela_instalacao as _chave_travada  # noqa: E402
+from ..seed import dica_de_login as _dica_de_login  # noqa: E402
+
+templates.env.globals.update(url_with=url_with, active_menu=active_menu, ADMIN_MENUS=ADMIN_MENUS, DEV_MENUS=DEV_MENUS,
+                             itens_busca=itens_busca,   # busca de apps e menus da home (busca_menus.py)
+                             dica_login_demo=_dica_de_login, chave_travada=_chave_travada)
 
 
 def initials(nome: str) -> str:
@@ -1543,6 +1712,19 @@ def home(request: Request):
         mods = [r[0] for r in env.conn.execute(
             "SELECT name FROM mooduo_module_state WHERE state='installed' ORDER BY installed_at")]
     return render(request, "home.html", ctx, n_prod=n_prod, n_cli=n_cli, n_shared=n_shared, mods=mods)
+
+
+@app.get("/busca/menus", response_class=HTMLResponse)
+def busca_menus_paleta(request: Request):
+    """Caixa de busca de apps e menus para as telas que não a trazem embutida (a home traz). O script global
+    (home_busca.js) busca este trecho na primeira letra digitada. Não passa por ``render()`` (que mexe na sessão:
+    aviso, módulo de origem); a lista sai do mesmo ``apps_visiveis`` + ``itens_busca`` da barra e da home."""
+    ctx = load_context(request)
+    apps = apps_visiveis(ctx)
+    r = templates.TemplateResponse(request, "_busca_menus.html",
+                                   {"request": request, "ctx": ctx, "apps": apps})
+    r.headers["Cache-Control"] = "no-store"
+    return r
 
 
 # ---------------------------------------------------------------------------
@@ -1980,8 +2162,11 @@ from .modulos_empresa_web import router as _modulos_empresa_router  # noqa: E402
 from .devmenu_web import router as _devmenu_router  # noqa: E402
 from .busca_web import router as _busca_router  # noqa: E402
 from .email_web import router as _email_router  # noqa: E402
+from .doisfatores import router as _2fa_router  # noqa: E402
+from .balancas_web import router as _balancas_router  # noqa: E402
 
 app.include_router(_clientes_router)
+app.include_router(_2fa_router)
 app.include_router(_grupos_router)
 app.include_router(_records_router)
 app.include_router(_studio_router)
@@ -2006,6 +2191,7 @@ app.include_router(_devmenu_router)
 app.include_router(_busca_router)
 app.include_router(_email_router)
 app.include_router(_pdv_router)
+app.include_router(_balancas_router)
 
 
 # ---------------------------------------------------------------------------
@@ -2020,9 +2206,11 @@ ROTAS_SOB_DEMANDA = {
     "mooduo_salao": ["salao_web"],                          # painel inicial do salão (/salao)
     "mooduo_barbearia": ["barbearia_web"],                  # painel inicial da barbearia (/barbearia)
     "mooduo_oficina": ["oficina_web"],                      # painel inicial da oficina (/oficina); veículos nas telas genéricas
+    "mooduo_refrigeracao": ["refrigeracao_web"],            # painel inicial da refrigeração (/refrigeracao)
     "mooduo_petshop": ["petshop_web"],                       # telas de pacotes: as genéricas (records); o guarda vale pelo prefixo /petshop
     "mooduo_website": ["site_web"],
     "mooduo_loja_roupas": ["loja_web"],                     # guarda de instalação; a da empresa é o ramo (guarda_modulos)
+    "mooduo_entregas": ["entregas_web"],                    # painel (/entregas) e registro por item
 }
 _rotas_carregadas: set[str] = set()
 _modulos_ativos: set[str] | None = None            # None: sem banco para consultar, tudo vale (ferramentas, documentação)
@@ -2101,7 +2289,8 @@ async def _modulo_fora_do_ar(request: Request, call_next):
 
 # módulo de ramo → (atividade da empresa, valor de servicos.tipo_padrao)
 RAMOS_DOS_MODULOS = {"mooduo_salao": ("servicos.salao", "salao"), "mooduo_barbearia": ("servicos.barbearia", "barbearia"),
-                     "mooduo_oficina": ("varejo.oficina", "oficina")}
+                     "mooduo_oficina": ("varejo.oficina", "oficina"),
+                     "mooduo_refrigeracao": ("varejo.refrigeracao", "refrigeracao")}
 
 def configurar_empresas_do_ramo(modulo: str) -> list:
     """Depois de instalar um módulo de ramo: cada empresa ativa daquele ramo ganha ``servicos.tipo_padrao`` (se vazio)

@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% import "_vazio.html" as vz %}
 {% block title %}Caixa{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="/static/restaurante.css?v=28">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/restaurante.css?v=38">{% endblock %}
 {% block content %}
 <div class="o-control-panel">
   <div class="o-cp-left">{{ ui.breadcrumbs([('Restaurante', '/restaurante/painel'), ('Caixa', None)]) }}</div>
-  <div class="o-cp-right"><a class="o-btn o-btn-secondary" href="/restaurante/gerente">Resumo da gerência</a></div>
+  <div class="o-cp-right">{% if pode_gerencia %}<a class="o-btn o-btn-secondary" href="/restaurante/gerente">Gerência</a>{% endif %}</div>
 </div>
 <div class="o-content rest-pagina">
   <section class="cx-resumo" aria-label="Resumo do dia">
@@ -20,7 +20,7 @@
 
   <div class="cx-lista" id="cx-lista">
     {% for f in fila %}
-    <article class="cx-card {{ 'cx-parada' if f.parada }}" data-busca="{{ (f.onde ~ ' ' ~ f.nome)|lower }}" tabindex="0" data-conta="/restaurante/{{ f.id }}/conta">
+    <article class="cx-card {{ 'cx-parada' if f.parada }}" data-busca="{{ (f.onde ~ ' ' ~ f.nome)|lower }}" tabindex="0" data-conta="/restaurante/{{ f.id }}/conta" data-receber="/restaurante/mapa?fechar={{ f.id }}">
       <header><strong>{{ f.onde }}</strong><span class="o-muted">{{ f.nome }} · aberta há {{ duracao(f.minutos) }}</span></header>
       <div class="cx-valores">
         <span>Total <b>{{ f.total|brl }}</b></span>
@@ -34,7 +34,7 @@
         {% if f.pix_aguardando > 0 %}<b>Pix aguardando {{ f.pix_aguardando|brl }}.</b>{% endif %}
       </p>
       <footer class="kds-acoes">
-        <a class="o-btn o-btn-primary" href="/restaurante/{{ f.id }}/conta">Receber</a>
+        <a class="o-btn o-btn-primary" href="/restaurante/mapa?fechar={{ f.id }}" title="Abre o fechamento da conta no salão">Receber</a>
         <a class="o-btn o-btn-secondary" href="/restaurante/{{ f.id }}/conferencia?auto=1" target="_blank" rel="noopener">Conferência</a>
         {% if f.pode_fechar %}
         <form method="post" action="/restaurante/caixa/{{ f.id }}/fechar"><button class="o-btn o-btn-secondary" type="submit">Fechar</button></form>
@@ -47,5 +47,5 @@
   </div>
 </div>
 <script src="/static/restaurante_atalhos.js?v=20" defer></script>
-<script src="/static/restaurante_caixa.js?v=20" defer></script>
+<script src="/static/restaurante_caixa.js?v=21" defer></script>
 {% endblock %}

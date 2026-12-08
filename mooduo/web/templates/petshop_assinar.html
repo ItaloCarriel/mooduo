@@ -8,10 +8,10 @@
     :root { --mesa: #e9ebef; --folha: #ffffff; --tinta: #1b1f24; --cinza: #5f6670; --linha: #c9ced6; --pri: #0b6b57; --ok: #0b6b57; --err: #b42318; }
     @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --mesa: #0f1215; --folha: #ffffff; } }
     * { box-sizing: border-box; }
-    body { margin: 0; background: var(--mesa); color: var(--tinta); font-family: "Times New Roman", Georgia, "Liberation Serif", serif; }
+    body { margin: 0; background: var(--mesa); color: var(--tinta); font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
     .mesa { padding: 24px 12px 48px; }
     /* A4: 210 x 297 mm, margens de 2,5 cm; no celular a folha ocupa a largura da tela */
-    .folha { background: var(--folha); width: 210mm; min-height: 297mm; margin: 0 auto; padding: 22mm 22mm 20mm; box-shadow: 0 2px 10px rgba(0,0,0,.18), 0 0 0 1px rgba(0,0,0,.05); display: flex; flex-direction: column; }
+    .folha { background: var(--folha); width: 210mm; min-height: 297mm; margin: 0 auto; padding: 22mm 22mm 20mm; border: 1px solid #E1E1E6; box-shadow: none; display: flex; flex-direction: column; }
     .cabecalho { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1.5px solid var(--tinta); padding-bottom: 8px; margin-bottom: 22px; font-family: Arial, Helvetica, sans-serif; }
     .cabecalho .empresa { font-weight: 700; font-size: 13px; text-transform: uppercase; letter-spacing: .03em; }
     .cabecalho .sub { font-size: 11px; color: var(--cinza); }
@@ -27,7 +27,7 @@
     .linha-assinatura { border-top: 1px solid var(--tinta); margin-top: 52px; padding-top: 4px; font-size: 12px; text-align: center; font-family: Arial, Helvetica, sans-serif; color: var(--cinza); }
     .aceite { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; }
     .aceite input { width: 16px; height: 16px; margin-top: 3px; accent-color: var(--pri); }
-    .botao { font-family: Arial, Helvetica, sans-serif; font-weight: 700; font-size: 15px; min-height: 48px; border: 0; border-radius: 6px; background: var(--pri); color: #fff; padding: 0 24px; cursor: pointer; margin-top: 10px; align-self: center; }
+    .botao { font-family: Arial, Helvetica, sans-serif; font-weight: 700; font-size: 15px; min-height: 48px; border: 0; border-radius: 4px; background: var(--pri); color: #fff; padding: 0 24px; cursor: pointer; margin-top: 10px; align-self: center; }
     .erro { color: var(--err); font-family: Arial, Helvetica, sans-serif; font-size: 13px; border: 1px solid var(--err); padding: 10px 12px; border-radius: 6px; margin-bottom: 14px; }
     .assinado-faixa { border: 2px solid var(--ok); color: var(--ok); font-family: Arial, Helvetica, sans-serif; text-align: center; padding: 10px; margin: 0 0 18px; border-radius: 6px; font-size: 13px; }
     .assinado-faixa b { font-size: 15px; letter-spacing: .04em; text-transform: uppercase; }

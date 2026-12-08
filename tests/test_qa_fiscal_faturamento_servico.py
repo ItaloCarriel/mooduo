@@ -113,9 +113,16 @@ def test_pis_cofins_tributado_calcula_valor(cst):
     assert r == {"cst": cst, "base": D("200"), "aliquota": D("1.65"), "valor": D("3.30")}
 
 
-@pytest.mark.parametrize("cst", ["04", "05", "06", "07", "08", "09", "03"])
+@pytest.mark.parametrize("cst", ["04", "05", "06", "07", "08", "09"])
 def test_pis_cofins_nao_tributado_devolve_so_o_cst(cst):
     assert FT._pis_cofins({"nome": "P", "cofins_cst_saida": cst}, D("200"), "cofins") == {"cst": cst}
+
+
+@pytest.mark.parametrize("tributo", ["pis", "cofins"])
+def test_pis_cofins_cst_03_e_barrado_com_mensagem_clara(tributo):
+    """CST 03 (por unidade) precisa do grupo PISQtde/COFINSQtde, que o emissor ainda não monta: a emissão para antes."""
+    with pytest.raises(FT.DadoFiscalAusente, match="CST 03"):
+        FT._pis_cofins({"nome": "P", f"{tributo}_cst_saida": "03"}, D("200"), tributo)
 
 
 def test_pis_cofins_sem_cst_e_barrado_com_o_nome_do_tributo():

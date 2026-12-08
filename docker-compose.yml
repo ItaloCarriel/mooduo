@@ -51,6 +51,22 @@ services:
       MOODUO_AMBIENTE: ${MOODUO_AMBIENTE:-desenvolvimento}
       # CSRF (mooduo/web/csrf.py): bloquear | registrar (só avisa no log, para diagnóstico) | desligado
       MOODUO_CSRF: ${MOODUO_CSRF:-bloquear}
+      # Cookie de sessão Secure (mooduo/web/cookie_seguro.py): auto (só em HTTPS; padrão) | 1 (sempre; nuvem) | 0 (nunca)
+      MOODUO_COOKIE_SECURE: ${MOODUO_COOKIE_SECURE:-auto}
+      # 2FA (TOTP) obrigatório para administradores: 1 liga (mooduo/web/doisfatores.py); vazio/0 = opcional por usuário
+      MOODUO_2FA_OBRIGATORIO_ADMIN: ${MOODUO_2FA_OBRIGATORIO_ADMIN:-}
+      # Trava fiscal da instalação: homologacao = nunca fala com a SEFAZ/ADN de produção (demo/testes); vazio = sem trava
+      MOODUO_AMBIENTE_FISCAL: ${MOODUO_AMBIENTE_FISCAL:-}
+      # Limite de tentativas de login (mooduo/web/limite_login.py); vazio = padrão (8 por usuário, 30 por IP, 15 min)
+      MOODUO_LOGIN_MAX_POR_USUARIO: ${MOODUO_LOGIN_MAX_POR_USUARIO:-}
+      MOODUO_LOGIN_MAX_POR_IP: ${MOODUO_LOGIN_MAX_POR_IP:-}
+      MOODUO_LOGIN_JANELA_SEGUNDOS: ${MOODUO_LOGIN_JANELA_SEGUNDOS:-}
+      MOODUO_LOGIN_BLOQUEIO_SEGUNDOS: ${MOODUO_LOGIN_BLOQUEIO_SEGUNDOS:-}
+      # IPs/CIDRs de proxies de confiança (ex.: cloudflared): só deles o CF-Connecting-IP vale
+      MOODUO_PROXIES_CONFIAVEIS: ${MOODUO_PROXIES_CONFIAVEIS:-}
+      # Matriz de versões fiscal alternativa (ROLLBACK 2 do PL_010i, sem rebuild): vazio = a do repositório.
+      # Ex.: /app/mooduo/addons/mooduo_fiscal_br/emissor/config/matriz_versoes_pl010h.yaml
+      MOODUO_FISCAL_MATRIZ: ${MOODUO_FISCAL_MATRIZ:-}
       MOODUO_NODE_NAME: ${MOODUO_NODE_NAME:-Nó local (Docker)}
       MOODUO_CLOUD_URL: http://cloud:8090
       MOODUO_RELAY_INTERVAL_SECONDS: ${MOODUO_RELAY_INTERVAL_SECONDS:-20}

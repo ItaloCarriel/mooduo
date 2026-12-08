@@ -5,8 +5,10 @@ CBS, IBS e IS não são somados em PIS nem em COFINS. A partir de 2027 o serviç
 
 from __future__ import annotations
 
+from dataclasses import replace
 from decimal import Decimal
 
+from . import apuracao
 from ..comum import Linha, bloco_9, c100, c170, fechar, sem_movimento
 from ..registro import data, dinheiro, numero
 
@@ -100,6 +102,20 @@ def _bloco_a(docs) -> list[Linha]:
     return fechar("A", miolo, "0" if miolo else "1")
 
 
+def _item_c170(doc, it):
+    """Na entrada o C170 leva o CST do adquirente e o crédito dele, não o CST e o PIS destacados pelo fornecedor."""
+    if doc.ind_oper != "0" or not it.cst_pis_entrada:
+        return it
+    credito = it.cst_pis_entrada in apuracao.CST_CREDITO
+    base = max(it.vl - it.desc - it.icms, Decimal("0")) if credito else Decimal("0")
+    return replace(
+        it, cst_pis=it.cst_pis_entrada, cst_cofins=it.cst_cofins_entrada or it.cst_pis_entrada,
+        bc_pis=base, bc_cofins=base,
+        aliq_pis=(it.credito_pis * 100 / base).quantize(Decimal("0.0001")) if credito and base else Decimal("0"),
+        aliq_cofins=(it.credito_cofins * 100 / base).quantize(Decimal("0.0001")) if credito and base else Decimal("0"),
+        pis=it.credito_pis if credito else Decimal("0"), cofins=it.credito_cofins if credito else Decimal("0"))
+
+
 def _bloco_c(docs) -> list[Linha]:
     miolo = []
     for doc in docs:
@@ -107,7 +123,7 @@ def _bloco_c(docs) -> list[Linha]:
             continue
         miolo.append(c100(doc))
         for it in doc.itens:
-            gerado = c170(doc, it, "A")
+            gerado = c170(doc, _item_c170(doc, it), "A")
             if gerado:
                 miolo.append(gerado)
     return fechar("C", miolo, "0" if miolo else "1")
@@ -127,59 +143,66 @@ def _bloco_d(docs) -> list[Linha]:
     return fechar("D", miolo, "0" if miolo else "1")
 
 
-def _apuracao(codigo_m: str, codigo_det: str, cod_cont: str, base: Decimal, aliq: Decimal, valor: Decimal,
-              creditos: Decimal, cumulativo: bool) -> list[Linha]:
-    if cumulativo:
-        m = Linha("M", codigo_m, [
-            dinheiro(0), dinheiro(0), dinheiro(0), dinheiro(0), dinheiro(0), dinheiro(0), dinheiro(0),
-            dinheiro(valor), dinheiro(0), dinheiro(0), dinheiro(valor), dinheiro(valor),
-        ])
-    else:
-        usar = min(creditos, valor)
-        rec = valor - usar
-        m = Linha("M", codigo_m, [
-            dinheiro(valor), dinheiro(usar), dinheiro(0), dinheiro(0), dinheiro(0), dinheiro(0), dinheiro(rec),
-            dinheiro(0), dinheiro(0), dinheiro(0), dinheiro(0), dinheiro(rec),
-        ])
-    det = Linha("M", codigo_det, [
-        cod_cont, dinheiro(base), dinheiro(base), dinheiro(aliq), "", "", dinheiro(valor),
-        dinheiro(0), dinheiro(0), dinheiro(0), dinheiro(0), dinheiro(valor),
+def _m100(cod: str, cred: apuracao.Credito, usado: Decimal) -> Linha:
+    disp = cred.valor
+    return Linha("M", cod, [
+        cred.cod_cred, "0", dinheiro(cred.bc), numero(cred.aliq, 4), "", "", dinheiro(cred.valor), dinheiro(0),
+        dinheiro(0), dinheiro(0), dinheiro(disp), "0" if usado == disp else "1", dinheiro(usado), dinheiro(disp - usado),
     ])
-    return [m, det]
 
 
-def _bloco_m(docs, regime: str) -> list[Linha]:
+def _m105(cod: str, cred: apuracao.Credito) -> list[Linha]:
+    return [Linha("M", cod, [nat, cst, dinheiro(bc), "", dinheiro(bc), dinheiro(bc), "", "", ""])
+            for (nat, cst), bc in sorted(cred.detalhe.items())]
+
+
+def _m210(cod: str, c: apuracao.Contribuicao) -> Linha:
+    # Leiaute desde 01/2019: ajustes de base (campos 05 a 07) antes da alíquota
+    return Linha("M", cod, [
+        c.cod_cont, dinheiro(c.rec_brt), dinheiro(c.bc), dinheiro(0), dinheiro(0), dinheiro(c.bc), numero(c.aliq, 4),
+        "", "", dinheiro(c.valor), dinheiro(0), dinheiro(0), dinheiro(0), dinheiro(0), dinheiro(c.valor),
+    ])
+
+
+def _tributo(ap: apuracao.Apuracao, trib: apuracao.Tributo, cods: dict[str, str]) -> tuple[list[Linha], list[Linha]]:
+    """(linhas do crédito e da contribuição, linhas da receita sem contribuição) de um tributo."""
+    tot = apuracao.totais(ap, trib)
+    apuracao.conferir_invariantes(trib, tot)
+    linhas: list[Linha] = []
+    for cred, usado in tot.creditos:
+        linhas.append(_m100(cods["cred"], cred, usado))
+        linhas += _m105(cods["cred_det"], cred)
+    linhas.append(Linha("M", cods["tot"], [dinheiro(v) for v in tot.campos]))
+    linhas += [Linha("M", cods["rec"], [campo, cod, dinheiro(v)]) for campo, cod, v in tot.m205]
+    linhas += [_m210(cods["det"], c) for _, c in sorted(trib.contribuicoes.items())]
+    deson: list[Linha] = []
+    for cst, d in sorted(trib.desoneradas.items()):
+        deson.append(Linha("M", cods["nt"], [cst, dinheiro(d.total), "", ""]))
+        deson += [Linha("M", cods["nt_det"], [nat, dinheiro(v), "", ""]) for nat, v in sorted(d.por_nat.items())]
+    return linhas, deson
+
+
+PIS = {"cred": "M100", "cred_det": "M105", "tot": "M200", "rec": "M205", "det": "M210", "nt": "M400", "nt_det": "M410"}
+COFINS = {"cred": "M500", "cred_det": "M505", "tot": "M600", "rec": "M605", "det": "M610", "nt": "M800", "nt_det": "M810"}
+
+
+def apurar(docs, regime: str, *, excecoes: dict[str, bool] | None = None) -> apuracao.Apuracao:
+    return apuracao.agrupar(docs, regime, excecoes=excecoes)
+
+
+def _bloco_m(docs, regime: str, excecoes: dict[str, bool] | None = None) -> list[Linha]:
     vivos = [d for d in docs if d.situacao == "autorizada" and not d.so_reforma]
     if not vivos:
         return sem_movimento("M")
-    base = sum((d.vl_doc for d in vivos), Decimal("0"))
-    pis = sum((d.vl_pis for d in vivos), Decimal("0"))
-    cofins = sum((d.vl_cofins for d in vivos), Decimal("0"))
-    cred_pis = sum((it.pis for d in vivos if d.ind_oper == "0" for it in d.itens), Decimal("0")) if regime == "real" else Decimal("0")
-    cred_cof = sum((it.cofins for d in vivos if d.ind_oper == "0" for it in d.itens), Decimal("0")) if regime == "real" else Decimal("0")
-    aliq_pis = (pis / base * 100) if base else Decimal("0")
-    aliq_cof = (cofins / base * 100) if base else Decimal("0")
-    cumulativo = regime != "real"
-    cod = "51" if cumulativo else "01"
-    miolo = []
-    if regime == "real" and (cred_pis or cred_cof):
-        miolo.append(Linha("M", "M100", [
-            "101", "0", dinheiro(base), dinheiro(aliq_pis), "", "", dinheiro(cred_pis), dinheiro(0), dinheiro(0),
-            dinheiro(0), dinheiro(cred_pis), "1" if cred_pis <= pis else "0", dinheiro(min(cred_pis, pis)),
-            dinheiro(max(cred_pis - pis, 0)),
-        ]))
-    miolo += _apuracao("M200", "M210", cod, base, aliq_pis, pis, cred_pis, cumulativo)
-    if regime == "real" and cred_cof:
-        miolo.append(Linha("M", "M500", [
-            "101", "0", dinheiro(base), dinheiro(aliq_cof), "", "", dinheiro(cred_cof), dinheiro(0), dinheiro(0),
-            dinheiro(0), dinheiro(cred_cof), "1" if cred_cof <= cofins else "0", dinheiro(min(cred_cof, cofins)),
-            dinheiro(max(cred_cof - cofins, 0)),
-        ]))
-    miolo += _apuracao("M600", "M610", cod, base, aliq_cof, cofins, cred_cof, cumulativo)
-    return fechar("M", miolo, "0")
+    ap = apurar(vivos, regime, excecoes=excecoes)
+    pis, pis_nt = _tributo(ap, ap.pis, PIS)
+    cofins, cofins_nt = _tributo(ap, ap.cofins, COFINS)
+    # ordem do Guia: M100/M105, M200/M205/M210, M400/M410, M500/M505, M600/M605/M610, M800/M810
+    return fechar("M", [*pis, *pis_nt, *cofins, *cofins_nt], "0")
 
 
-def montar(empresa, cont, docs, *, finalidade: str, ini, fim, regime: str, incluir_ibs: bool = False) -> list[Linha]:
+def montar(empresa, cont, docs, *, finalidade: str, ini, fim, regime: str, incluir_ibs: bool = False,
+           excecoes_cfop: dict[str, bool] | None = None) -> list[Linha]:
     del incluir_ibs  # o leiaute 006 não tem campo; o valor continua só no documento fiscal
     anteriores = [
         *_bloco_0(empresa, cont, docs, finalidade, ini, fim, regime),
@@ -188,7 +211,7 @@ def montar(empresa, cont, docs, *, finalidade: str, ini, fim, regime: str, inclu
         *_bloco_d(docs),
         *sem_movimento("F"),
         *sem_movimento("I"),
-        *_bloco_m(docs, regime),
+        *_bloco_m(docs, regime, excecoes_cfop),
         *sem_movimento("P"),
         *sem_movimento("1"),
     ]

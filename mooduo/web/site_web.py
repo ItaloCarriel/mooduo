@@ -21,12 +21,12 @@ from ..addons.mooduo_website.midia import guardar, ler
 from ..addons.mooduo_website.modelos import ROTULOS, SEGMENTOS, catalogo, paginas_do_modelo
 from ..addons.mooduo_website.render import fonte_css, preparar
 from ..addons.mooduo_website.servico import (
-    SiteErro, achar_endereco, arquivar_pagina, atualizar_pagina, criar_pagina, criar_site, definir_dominio,
-    definir_no_ar, definir_subdominio, menu_ativo, paginas_ativas, publicar_pagina, publicar_site, registrar_envio,
-    reaplicar_modelo, resolver_publico, reverter, salvar_estrutura, salvar_layout, site_da_empresa, versoes,
-    verificar_dominio,
+    SiteErro, achar_endereco, adicionar_item_menu, arquivar_pagina, atualizar_item_menu, atualizar_pagina,
+    criar_pagina, criar_site, definir_dominio, definir_imagem_do_site, definir_no_ar, definir_nome,
+    definir_subdominio, excluir_item_menu, itens_do_editor, menu_ativo, mover_item_menu, paginas_ativas,
+    publicar_pagina, publicar_site, registrar_envio, reaplicar_modelo, resolver_publico, reverter, salvar_estrutura,
+    salvar_layout, site_da_empresa, versoes, verificar_dominio,
 )
-from ..orm import Filter
 
 router = APIRouter()
 _DOMINIOS = {"em": 0.0, "chaves": frozenset()}
@@ -36,7 +36,7 @@ BLOCOS = [
     ("vitrine", "Vitrine"), ("destaques", "Destaques"), ("servicos", "Serviços e preços"),
     ("depoimentos", "Depoimentos"), ("galeria", "Galeria"), ("contato", "Contato"), ("whatsapp", "WhatsApp"),
 ]
-PALETAS_TELA = [(PALETA_EMPRESA, "Cores da empresa"), ("mata", "Mata"), ("noite", "Noite"), ("barro", "Barro")]
+PALETAS_TELA = [(PALETA_EMPRESA, "Cores da empresa"), ("mata", "Mata"), ("noite", "Noite")]
 # campos extras dos formulários de agendamento, reserva e orçamento: entram no texto da mensagem
 CAMPOS_EXTRAS = (("opcao", "Escolha"), ("telefone", "Telefone"), ("empresa", "Empresa"), ("data", "Data"),
                  ("periodo", "Período"), ("quantidade", "Quantidade"))
@@ -62,6 +62,15 @@ def _agir(request: Request, fn, ok: str, volta: str):
     return RedirectResponse(volta, status_code=303)
 
 
+class _RelMeta:
+    """O que o campo de busca (many2one) pede à tela: se cria na hora e o endereço do cadastro."""
+
+    def rel_meta(self, model: str) -> dict:
+        from .records import meta_relacao
+
+        return meta_relacao(model)
+
+
 def _site_pagina(env, pid):
     pagina = env["site.pagina"].browse([pid])
     if not pagina or not pagina.ativo:
@@ -74,21 +83,34 @@ def _menu(env, site, base: str, previews: dict | None = None) -> list:
     if previews is None:
         publicadas = {p.id for p in paginas_ativas(env, site) if p.publicado_versao_id}
         itens = [item for item in itens if not item.pagina_id or item.pagina_id in publicadas]
+    ids = {item.id for item in itens}
     por_pai: dict = {}
-    for item in itens:
-        por_pai.setdefault(item.parent_id, []).append(item)
+    for item in itens:                      # submenu de item escondido sobe para o primeiro nível
+        por_pai.setdefault(item.parent_id if item.parent_id in ids else None, []).append(item)
 
-    def ramo(pai):
+    def ramo(pai, vistos=frozenset()):
         saida = []
         for item in por_pai.get(pai, []):
+            if item.id in vistos:
+                continue
             if previews and item.pagina_id in previews:
                 url = previews[item.pagina_id]
             else:
-                url = base + (item.url or "/")
-            saida.append({"rotulo": item.rotulo, "url": url, "filhos": ramo(item.id)})
+                url = _url_do_item(base, item.url)
+            saida.append({"rotulo": item.rotulo, "url": url, "filhos": ramo(item.id, vistos | {item.id})})
         return saida
 
     return ramo(None)
+
+
+def _url_do_item(base: str, url: str | None) -> str:
+    """Caminho do site ganha o endereço público na frente; link externo (https://, mailto:, tel:) e âncora vão como estão."""
+    url = url or "/"
+    if url.startswith("/") and not url.startswith("//"):
+        return base + url
+    if url.lower().startswith(("https://", "http://", "mailto:", "tel:", "#")):
+        return url
+    return base + "/"
 
 
 def _css(env, tema) -> dict:
@@ -134,6 +156,7 @@ def _contexto(env, site, arvore, tema, cabecalho, rodape, *, base: str, midia_ba
         "inicio_url": (previews or {}).get(site.homepage_id) or base + "/",
         "envio_base": f"{base}/envio", "preview": preview, "empresa": empresa,
         "whatsapp": whats, "whatsapp_url": f"https://wa.me/{whats}" if whats else "", "links": {},
+        "favicon": f"{midia_base}/{site.favicon_midia_id}" if site.favicon_midia_id else "",
     }
 
 
@@ -174,7 +197,10 @@ def _publico(request: Request, chave: str, caminho: str):
         if not resolvido:
             return HTMLResponse("Esta página não está no ar.", status_code=404)
         if resolvido["redireciona"]:
-            return RedirectResponse(f"/s/{chave}{resolvido['redireciona']}", status_code=302)
+            destino = resolvido["redireciona"]
+            if destino.startswith("/"):
+                destino = f"/s/{chave}{destino}"
+            return RedirectResponse(destino, status_code=resolvido.get("tipo") or 302)
         versao = resolvido["versao"]
         pagina = resolvido["pagina"]
         base = f"/s/{chave}"
@@ -183,6 +209,7 @@ def _publico(request: Request, chave: str, caminho: str):
             midia_base=f"{base}/midia", titulo=versao.titulo_seo or pagina.nome,
             descricao=versao.descricao_seo or "", palavras=versao.palavras_chave or "", indexar=bool(pagina.indexar),
             preview=False)
+        ctx.update(_seo_publico(site, pagina, versao))
     resposta = render(request, "site_publico.html", None, **ctx)
     resposta.headers["Cache-Control"] = "public, max-age=60"
     return resposta
@@ -196,13 +223,69 @@ def inicio(request: Request):
         site = site_da_empresa(env)
         paginas = list(paginas_ativas(env, site)) if site else []
         pais = {str(p.id): p.nome for p in paginas}
-        tema = site.tema if site and isinstance(site.tema, dict) else {}
-        cores = cores_da_empresa(env) or {}
-        css = tema_css(env, tema)
-    return render(request, "site_inicio.html", ctx, site=site, paginas=paginas, pais=pais, tema=tema,
-                  paletas=PALETAS_TELA, paleta_atual=css["paleta"], modelos=ROTULOS, galeria=catalogo(),
-                  cores_empresa={"primaria": cores.get("primaria") or "", "secundaria": cores.get("secundaria") or ""},
-                  fontes=list(FONTES), raios=[("0", "Reto"), ("8px", "Leve"), ("16px", "Redondo")])
+        visual = _dados_visual(env, site)
+    return render(request, "site_inicio.html", ctx, site=site, paginas=paginas, pais=pais, rel_r=_RelMeta(),
+                  modelos=ROTULOS, galeria=catalogo(), **visual)
+
+
+def _dados_visual(env, site) -> dict:
+    """O que os formulários de Endereço e Visual (_site_config.html) usam, em /site e em /site/definicoes."""
+    tema = site.tema if site and isinstance(site.tema, dict) else {}
+    cores = cores_da_empresa(env) or {}
+    css = tema_css(env, tema)
+    return {"tema": tema, "paletas": PALETAS_TELA, "paleta_atual": css["paleta"],
+            "cores_empresa": {"primaria": cores.get("primaria") or "", "secundaria": cores.get("secundaria") or ""},
+            "fontes": list(FONTES), "raios": [("0", "Reto"), ("8px", "Leve"), ("16px", "Redondo")]}
+
+
+def _volta(valor, padrao: str = "/site") -> str:
+    """Só volta para telas do site (/site...), nunca para outro endereço."""
+    valor = str(valor or "")
+    return valor if valor.startswith("/site") and "//" not in valor and "\\" not in valor else padrao
+
+
+DEFINICOES = "/site/definicoes"
+
+
+@router.get(DEFINICOES, response_class=HTMLResponse)
+def definicoes(request: Request):
+    env_of, load_context, render, _toast = _web()
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        site = site_da_empresa(env)
+        if not site:
+            return RedirectResponse("/site", status_code=303)
+        visual = _dados_visual(env, site)
+    return render(request, "site_definicoes.html", ctx, site=site, volta=DEFINICOES, **visual)
+
+
+@router.post(DEFINICOES + "/nome")
+def post_nome(request: Request, nome: str = Form("")):
+    def fazer(env):
+        site = site_da_empresa(env)
+        if not site:
+            raise SiteErro("Crie o site antes.")
+        definir_nome(env, site, nome)
+
+    return _agir(request, fazer, "Nome do site salvo.", DEFINICOES)
+
+
+@router.post(DEFINICOES + "/imagem")
+async def post_imagem_site(request: Request):
+    form = await request.form()
+    campo = str(form.get("campo") or "")
+    remover = form.get("remover") == "1"
+    arquivo = form.get("arquivo")
+    dados = await arquivo.read() if hasattr(arquivo, "read") else b""
+    nome = getattr(arquivo, "filename", None) or campo
+
+    def fazer(env):
+        site = site_da_empresa(env)
+        if not site:
+            raise SiteErro("Crie o site antes.")
+        definir_imagem_do_site(env, site, campo, nome, None if remover else dados)
+
+    return _agir(request, fazer, "Imagem removida." if remover else "Imagem salva.", DEFINICOES)
 
 
 @router.get("/site/modelos/{codigo}/previa", response_class=HTMLResponse)
@@ -277,7 +360,7 @@ async def post_tema(request: Request):
             raise SiteErro("Crie o site antes de mudar o visual.")
         salvar_layout(env, site, tema)
 
-    return _agir(request, fazer, "Visual salvo.", "/site")
+    return _agir(request, fazer, "Visual salvo.", _volta(form.get("volta")))
 
 
 @router.post("/site/dominio")
@@ -291,19 +374,20 @@ async def post_dominio(request: Request):
         definir_subdominio(env, site, str(form.get("subdominio") or ""))
         definir_dominio(env, site, str(form.get("dominio") or ""))
 
-    return _agir(request, fazer, "Endereço salvo.", "/site")
+    return _agir(request, fazer, "Endereço salvo.", _volta(form.get("volta")))
 
 
 @router.post("/site/dominio/verificar")
-def post_verificar(request: Request):
+def post_verificar(request: Request, volta: str = Form("/site")):
     _DOMINIOS["em"] = 0
-    return _agir(request, lambda env: verificar_dominio(env, site_da_empresa(env)), "Domínio verificado.", "/site")
+    return _agir(request, lambda env: verificar_dominio(env, site_da_empresa(env)), "Domínio verificado.",
+                 _volta(volta))
 
 
 @router.post("/site/no-ar")
-def post_no_ar(request: Request, ligado: str = Form("1")):
+def post_no_ar(request: Request, ligado: str = Form("1"), volta: str = Form("/site")):
     return _agir(request, lambda env: definir_no_ar(env, site_da_empresa(env), ligado == "1"),
-                 "O site foi atualizado.", "/site")
+                 "O site foi atualizado.", _volta(volta))
 
 
 @router.post("/site/publicar")
@@ -350,7 +434,7 @@ def editor(request: Request, pid: uuid.UUID):
         from .app import toast
         toast(request, "error", str(exc))
         return RedirectResponse("/site", status_code=303)
-    return render(request, "site_editor.html", ctx, **dados)
+    return render(request, "site_editor.html", ctx, rel_r=_RelMeta(), **dados)
 
 
 @router.post("/site/paginas/{pid}")
@@ -363,10 +447,12 @@ async def post_editor(request: Request, pid: uuid.UUID):
         atualizar_pagina(
             env, pagina, nome=str(form.get("nome") or ""),
             slug=str(form.get("slug")) if "slug" in form else None,
-            parent_id=uuid.UUID(pai) if pai else (None if "parent_id" in form else None),
+            # "Dentro de" vazio = na raiz do site (o campo de busca manda o valor vazio)
+            parent_id=uuid.UUID(pai) if pai else ("" if "parent_id" in form else None),
             ordem=int(form.get("ordem") or pagina.ordem or 10) if "ordem" in form else None,
             titulo_seo=str(form.get("titulo_seo") or ""), descricao_seo=str(form.get("descricao_seo") or ""),
-            palavras_chave=str(form.get("palavras_chave") or ""), indexar=form.get("indexar") == "1")
+            palavras_chave=str(form.get("palavras_chave") or ""), indexar=form.get("indexar") == "1",
+            no_menu=(form.get("no_menu") == "1") if "no_menu_campo" in form else None)
 
     return _agir(request, fazer, "Página salva.", f"/site/paginas/{pid}")
 
@@ -470,16 +556,56 @@ def get_midia(request: Request, mid: uuid.UUID):
     return Response(corpo, media_type=mime)
 
 
-@router.get("/site/envios", response_class=HTMLResponse)
-def envios(request: Request):
+# --------------------------------------------------------------------------- editor de menu
+@router.get("/site/menu", response_class=HTMLResponse)
+def menu_editor(request: Request):
     env_of, load_context, render, _toast = _web()
     ctx = load_context(request)
     with env_of(ctx) as env:
         site = site_da_empresa(env)
-        linhas = list(env["site.envio"].search(Filter.eq("site_id", site.id), order="criado_em desc", limit=100)) if site else []
-        ids = list({e.parceiro_id for e in linhas if e.parceiro_id})
-        clientes = {p.id: p.nome for p in env["core.parceiro"].browse(ids)} if ids else {}
-    return render(request, "site_envios.html", ctx, envios=linhas, clientes=clientes)
+        if not site:
+            return RedirectResponse("/site", status_code=303)
+        publicadas = {p.id for p in paginas_ativas(env, site) if p.publicado_versao_id}
+        itens = [{"item": item, "nivel": nivel, "pagina": bool(item.pagina_id),
+                  "publicada": (not item.pagina_id) or item.pagina_id in publicadas,
+                  "externo": not (item.url or "/").startswith("/")}
+                 for item, nivel in itens_do_editor(env, site)]
+    return render(request, "site_menu.html", ctx, site=site, itens=itens, rel_r=_RelMeta())
+
+
+@router.post("/site/menu")
+async def post_menu_novo(request: Request):
+    form = await request.form()
+    pid = str(form.get("pagina_id") or "")
+
+    def fazer(env):
+        tipo = "pagina" if str(form.get("tipo") or "") == "pagina" else "externo"
+        adicionar_item_menu(env, str(form.get("rotulo") or ""), tipo=tipo,
+                            pagina_id=uuid.UUID(pid) if pid and tipo == "pagina" else None,
+                            url=str(form.get("url") or ""))
+
+    return _agir(request, fazer, "Item adicionado ao menu.", "/site/menu")
+
+
+@router.post("/site/menu/{mid}")
+async def post_menu_item(request: Request, mid: uuid.UUID):
+    form = await request.form()
+
+    def fazer(env):
+        atualizar_item_menu(env, mid, rotulo=str(form.get("rotulo") or ""), ativo=form.get("ativo") == "1",
+                            url=str(form.get("url")) if "url" in form else None)
+
+    return _agir(request, fazer, "Menu salvo.", "/site/menu")
+
+
+@router.post("/site/menu/{mid}/mover")
+def post_menu_mover(request: Request, mid: uuid.UUID, acao: str = Form("")):
+    return _agir(request, lambda env: mover_item_menu(env, mid, acao), "", "/site/menu")
+
+
+@router.post("/site/menu/{mid}/excluir")
+def post_menu_excluir(request: Request, mid: uuid.UUID):
+    return _agir(request, lambda env: excluir_item_menu(env, mid), "Item excluído do menu.", "/site/menu")
 
 
 @router.get("/s/{chave}/midia/{mid}")
@@ -534,6 +660,103 @@ async def envio_publico(request: Request, chave: str, bloco_id: uuid.UUID):
     return HTMLResponse("<!doctype html><meta charset=utf-8><title>Mensagem enviada</title><p>Recebemos sua mensagem.</p>")
 
 
+# --------------------------------------------------------------------------- SEO técnico
+def origem_publica(site) -> str:
+    """Endereço oficial do site: o domínio próprio verificado ou o subdomínio em sites.mooduo.app."""
+    dominio = (site.dominio_personalizado or "").strip().lower()
+    if dominio and site.dominio_status == "verificado":
+        return "https://" + dominio
+    return f"https://{site.subdominio}.sites.mooduo.app"
+
+
+def _primeira_midia(*arvores) -> str | None:
+    """Primeira imagem do conteúdo (imagem, banner ou galeria), para a prévia nas redes (og:image)."""
+    pilha = [a for a in arvores if a]
+    while pilha:
+        atual = pilha.pop(0)
+        if isinstance(atual, list):
+            pilha[:0] = atual
+        elif isinstance(atual, dict):
+            mid = atual.get("midia_id")
+            if isinstance(mid, str) and mid:
+                return mid
+            pilha[:0] = [v for v in atual.values() if isinstance(v, (list, dict))]
+    return None
+
+
+def _seo_publico(site, pagina, versao) -> dict:
+    origem = origem_publica(site)
+    caminho = pagina.caminho or "/"
+    # a imagem escolhida em Definições vale para todas as páginas; sem ela, a primeira imagem da página
+    mid = str(site.imagem_social_midia_id) if site.imagem_social_midia_id else _primeira_midia(versao.arvore,
+                                                                                             versao.cabecalho)
+    return {"canonical": origem + caminho, "og_url": origem + caminho, "og_site": site.nome,
+            "og_image": f"{origem}/midia/{mid}" if mid else ""}
+
+
+def _endereco_do_site(chave: str):
+    with db.init_pool().connection() as conn:
+        with conn.transaction():
+            achou = achar_endereco(conn, chave)
+    return achou
+
+
+def _paginas_do_sitemap(env, site) -> list:
+    saida = []
+    for pagina in paginas_ativas(env, site):
+        if not pagina.publicado_versao_id or not pagina.indexar:
+            continue
+        versao = env["site.versao"].browse([pagina.publicado_versao_id])
+        if not versao:
+            continue
+        quando = str(versao.criado_em)[:10] if versao.criado_em else ""
+        saida.append((pagina.caminho or "/", quando))
+    saida.sort(key=lambda x: (x[0] != "/", x[0]))
+    return saida
+
+
+@router.get("/s/{chave}/sitemap.xml")
+def sitemap(chave: str):
+    """Só páginas publicadas e indexadas. Site fora do ar não tem sitemap."""
+    from xml.sax.saxutils import escape
+
+    achou = _endereco_do_site(chave)
+    if not achou:
+        return Response("Este site não existe.", status_code=404, media_type="text/plain")
+    with db.pooled_env(user_id=None, company_id=achou[0], company_ids=[achou[0]]) as env:
+        site = env["site.site"].browse([achou[1]])
+        if not site or not site.no_ar:
+            return Response("Este site não está no ar.", status_code=404, media_type="text/plain")
+        origem = origem_publica(site)
+        linhas = ['<?xml version="1.0" encoding="UTF-8"?>',
+                  '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
+        for caminho, quando in _paginas_do_sitemap(env, site):
+            item = f"  <url><loc>{escape(origem + caminho)}</loc>"
+            if quando:
+                item += f"<lastmod>{quando}</lastmod>"
+            linhas.append(item + "</url>")
+        linhas.append("</urlset>")
+    return Response("\n".join(linhas) + "\n", media_type="application/xml",
+                    headers={"Cache-Control": "public, max-age=300"})
+
+
+@router.get("/s/{chave}/robots.txt")
+def robots(chave: str):
+    """No ar: libera e aponta o sitemap. Fora do ar: pede para não indexar nada."""
+    achou = _endereco_do_site(chave)
+    if not achou:
+        return Response("Este site não existe.", status_code=404, media_type="text/plain")
+    with db.pooled_env(user_id=None, company_id=achou[0], company_ids=[achou[0]]) as env:
+        site = env["site.site"].browse([achou[1]])
+        if not site:
+            return Response("Este site não existe.", status_code=404, media_type="text/plain")
+        if not site.no_ar:
+            corpo = "User-agent: *\nDisallow: /\n"
+        else:
+            corpo = f"User-agent: *\nAllow: /\n\nSitemap: {origem_publica(site)}/sitemap.xml\n"
+    return Response(corpo, media_type="text/plain", headers={"Cache-Control": "public, max-age=300"})
+
+
 @router.get("/s/{chave}", response_class=HTMLResponse)
 def publico_raiz(request: Request, chave: str):
     return _publico(request, chave, "/")
@@ -542,3 +765,9 @@ def publico_raiz(request: Request, chave: str):
 @router.get("/s/{chave}/{caminho:path}", response_class=HTMLResponse)
 def publico_caminho(request: Request, chave: str, caminho: str):
     return _publico(request, chave, "/" + caminho)
+
+
+# Listas com a barra padrão (Páginas, Mensagens, Redirecionamentos): só leitura, em site_listas.py
+from .site_listas import router as _listas_router  # noqa: E402
+
+router.include_router(_listas_router)

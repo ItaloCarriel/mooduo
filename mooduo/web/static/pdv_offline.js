@@ -27,6 +27,10 @@
   var db = null;
   var rascunho = { itens: [], pagamentos: [] };
   var enviando = false;
+  // Quando o caixa ficou sem conexão nesta queda. Vai no envio (offline_desde) só como registro da queda: o servidor
+  // NÃO usa esse campo como dhCont, porque a venda sincronizada depois é venda recuperada e sai NFC-e normal
+  // (tpEmis 1) com a hora da emissão. O dhCont só existiria numa contingência feita no próprio caixa (.exe futuro).
+  var offlineDesde = null;
 
   /* ------------------------------------------------------------ IndexedDB */
   function abrir() {
@@ -157,7 +161,7 @@
       var venda = {
         uuid: gerarUuid(), numero_local: numero, estado: 'pendente', erro: null, numero_servidor: null,
         caixa_id: CAIXA.id, sessao_id: CAIXA.sessao, usuario_id: CAIXA.usuario,
-        criado_em: new Date().toISOString(), total: total,
+        criado_em: new Date().toISOString(), offline_desde: offlineDesde, total: total,
         itens: rascunho.itens.map(function (i) { return { produto_id: i.id, quantidade: i.quantidade, descricao: i.nome, preco_unitario: (i.preco / 100).toFixed(2), subtotal: i.subtotal }; }),
         pagamentos: pagamentos.map(function (p) { return { forma_id: p.forma_id, forma: p.forma, valor: (p.valor / 100).toFixed(2), valor_recebido: (p.recebido / 100).toFixed(2), troco: p.recebido - p.valor }; })
       };
@@ -179,13 +183,14 @@
       if (!lista.length) { enviando = false; return { enviadas: 0 }; }
       var lote = lista.slice(0, 20).map(function (v) {
         return { uuid: v.uuid, caixa_id: v.caixa_id, sessao_id: v.sessao_id, usuario_id: v.usuario_id,
-                 criado_em: v.criado_em,
+                 criado_em: v.criado_em, offline_desde: v.offline_desde || null,
                  itens: v.itens.map(function (i) { return { produto_id: i.produto_id, quantidade: i.quantidade, preco_unitario: i.preco_unitario }; }),
                  pagamentos: v.pagamentos.map(function (p) { return { forma_id: p.forma_id, valor: p.valor, valor_recebido: p.valor_recebido }; }) };
       });
       return fetch('/pdv/api/sincronizar', {
         method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ vendas: lote })
+        // relogio_caixa: o servidor confere o relógio deste computador (> 5 min de diferença: a NFC-e não sai sozinha)
+        body: JSON.stringify({ vendas: lote, relogio_caixa: new Date().toISOString() })
       }).then(function (r) {
         if (!r.ok) throw new Error('servidor');
         return r.json();
@@ -195,12 +200,22 @@
           return todos('vendas').then(function (todas) {
             var v = todas.filter(function (x) { return x.uuid === res.uuid; })[0];
             if (!v) return;
-            if (res.ok) { v.estado = 'enviada'; v.numero_servidor = res.numero; v.erro = null; feitas++; }
+            if (res.ok) {
+              v.estado = 'enviada'; v.numero_servidor = res.numero; v.erro = null; feitas++;
+              // A venda entrou, mas a NFC-e não saiu sozinha: o motivo fica visível aqui e no cupom da venda.
+              v.aviso_fiscal = (res.nfce && res.nfce.ok === false) ? res.nfce.mensagem : null;
+            }
             else if (res.tentar_depois) { v.erro = res.erro; }
             else { v.estado = 'erro'; v.erro = res.erro; }
             return salvarVenda(v);
           });
-        })).then(function () { enviando = false; return { enviadas: feitas }; });
+        })).then(function () {
+          enviando = false;
+          return pendentes().then(function (resto) {
+            if (!resto.length) offlineDesde = null;      // fila do caixa vazia: a próxima queda começa outro registro
+            return { enviadas: feitas };
+          });
+        });
       });
     }).catch(function () {
       enviando = false;
@@ -377,12 +392,15 @@
       if (!el) return;
       var conexao = navigator.onLine ? 'Com conexão' : 'Sem conexão';
       var comErro = r[1].filter(function (v) { return v.estado === 'erro'; }).length;
+      var semNota = r[1].filter(function (v) { return v.estado === 'enviada' && v.aviso_fiscal; });
       el.textContent = conexao + ' · ' + r[0].length + (r[0].length === 1 ? ' venda pendente' : ' vendas pendentes') + ' de envio' +
-        (comErro ? ' · ' + comErro + ' com erro (revisar no escritório)' : '');
+        (comErro ? ' · ' + comErro + ' com erro (revisar no escritório)' : '') +
+        (semNota.length ? ' · ' + semNota.length + ' sem NFC-e: ' + semNota[semNota.length - 1].aviso_fiscal : '');
     });
   }
 
   function mostrarOffline() {
+    if (!offlineDesde) offlineDesde = new Date().toISOString();
     montarTela().hidden = false;
     document.body.classList.add('pdv-offline-ativo');
     estado();

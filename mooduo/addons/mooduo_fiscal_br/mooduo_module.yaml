@@ -15,8 +15,9 @@ models:
   - fiscal.emitido
   - fiscal.evento
   - fiscal.tentativa
+  - fiscal.fila_nfce
 multi_company:
-  transactional_models: [fiscal.emitido, fiscal.evento, fiscal.tentativa]
+  transactional_models: [fiscal.emitido, fiscal.evento, fiscal.tentativa, fiscal.fila_nfce]
   company_field: company_id
 sync:
   contract_version: 1

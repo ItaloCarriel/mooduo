@@ -1,0 +1,18 @@
+name: mooduo_entregas
+display_name: "Entregas"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
+license: "Proprietary"
+author: "Mooduo"
+category: "Logística"
+summary: "Entregas ao cliente e recebimentos do fornecedor num app só: painel, lista com filtros e registro por item. Usa o carrinho do pedido (Faturas); não move estoque. Instale para usar."
+application: true
+countries: [br]
+runtime: both
+depends: [mooduo_fatura]
+auto_install: false
+on_demand: true
+models: []
+sync:
+  contract_version: 1
+  publish: []

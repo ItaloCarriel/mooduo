@@ -9,6 +9,8 @@ adiada, a fatura ligada a esse pedido.
 from __future__ import annotations
 
 from mooduo import clock
+import contextlib
+import contextvars
 import datetime as dt
 import uuid
 from decimal import ROUND_HALF_UP, Decimal
@@ -63,7 +65,8 @@ try:  # o padrão de cada número; o administrador ajusta em Configurações ›
     _seq.registrar_padrao("ped.carrinho", "Carrinho", "CAR/{ano}/", modelo="ped.carrinho")
     for _tipo, _nome in (("venda", "Fatura de cliente"), ("compra", "Fatura de fornecedor"), ("lancamento", "Lançamento"),
                          ("devolucao_venda", "Devolução de venda"), ("devolucao_compra", "Devolução de compra")):
-        _seq.registrar_padrao(f"fin.movimento.{_tipo}", _nome, f"{PREFIXO[_tipo]}/{{ano}}/", modelo="fin.movimento")
+        # {no}: o código do computador (nó). Cada nó numera offline na própria série (Etapa 11a, risco 20).
+        _seq.registrar_padrao(f"fin.movimento.{_tipo}", _nome, f"{PREFIXO[_tipo]}/{{no}}/{{ano}}/", modelo="fin.movimento")
 except Exception:  # noqa: BLE001 — sem o módulo de configurações a numeração usa o formato fixo
     pass
 
@@ -210,11 +213,24 @@ def _proximo(env, modelo: str, prefixo: str, data=None, codigo: str | None = Non
     """Número do documento pela sequência configurada (Configurações › Sequências), na empresa do documento."""
     env = _na_empresa(env, empresa)
     data = data or _hoje(env)
+    if modelo == "fin.movimento":
+        prefixo = f"{prefixo}/{_codigo_no(env)}"     # LCT/K7QM/2026/00001: único entre nós (Etapa 11a)
     if "settings.sequencia" in env:
         from ..mooduo_settings import sequencia as seq
 
         return seq.proximo(env, codigo or modelo, data, inicio=lambda: _maior_numero(env, modelo, prefixo, data) + 1)
     return f"{prefixo}/{data.year}/{_maior_numero(env, modelo, prefixo, data) + 1:05d}"
+
+
+def _codigo_no(env) -> str:
+    """Código de numeração deste nó; sem ele o lançamento não é confirmado (o número poderia repetir entre nós)."""
+    from mooduo.db import codigo_numeracao
+
+    no = codigo_numeracao(env.conn)
+    if not no:
+        raise FaturaErro("Este computador não tem código de numeração, e o número do lançamento precisa dele para "
+                         "não repetir entre computadores. Peça ao administrador: python -m mooduo no codigo --definir XXXX.")
+    return no
 
 
 def _subtotal(quantidade, preco, desconto) -> Decimal:
@@ -247,6 +263,42 @@ def _gerar_parcelas(env, mov, pedido) -> None:
                "data_vencimento": ps[0]["vencimento"]})
 
 
+# Parcela de fatura lançada não muda de valor pela tela (seção 9.3, D2, do parecer do Contador): editar o valor deixa a
+# situação e o ``pago`` incoerentes e tira a parcela do card sem baixa. Só a correção com rastro (``contabil titulos``,
+# que grava antes e depois em ``fin_mig_0034_bkp``) muda o valor, dentro de ``permitir_valor_de_parcela_lancada()``.
+_VALOR_LANCADO_LIVRE = contextvars.ContextVar("mooduo_valor_parcela_lancada", default=False)
+
+
+@contextlib.contextmanager
+def permitir_valor_de_parcela_lancada():
+    """Libera a troca do valor de parcela de fatura lançada só dentro do bloco (correção com rastro e a reversão dela)."""
+    token = _VALOR_LANCADO_LIVRE.set(True)
+    try:
+        yield
+    finally:
+        _VALOR_LANCADO_LIVRE.reset(token)
+
+
+def _conferir_parcela(mov, vals, rec, situacao, valor, pago) -> None:
+    """Recusa a gravação que deixa a parcela incoerente: ``paga`` com ``valor − pago > 0`` ou ``aberta`` já quitada, e
+    a troca do valor de parcela de fatura lançada. Só confere quando a gravação mexe em valor, pago ou situação: a
+    parcela antiga já incoerente não trava outras edições e não é corrigida sem o rito do Contador."""
+    if rec is not None and not any(k in vals for k in ("valor", "pago", "situacao")):
+        return
+    if (rec is not None and "valor" in vals and _d(vals["valor"]) != _d(rec.valor) and mov and mov.estado == "lancado"
+            and not _VALOR_LANCADO_LIVRE.get()):
+        raise FaturaErro(f"A parcela {rec.numero or ''} é de fatura lançada: o valor não pode ser alterado. Para corrigir, "
+                         "estorne a fatura e lance de novo, ou peça a correção com rastro ao Contador.")
+    if situacao == "cancelada":
+        return
+    resta = valor - pago
+    if situacao == "paga" and resta > 0:
+        raise FaturaErro(f"Parcela marcada como paga com R$ {resta:,.2f} ainda em aberto (valor − pago). Registre o "
+                         "pagamento pela baixa, que grava o pago e o rastro.".replace(",", "X").replace(".", ",").replace("X", "."))
+    if situacao == "aberta" and valor > 0 and resta <= 0:
+        raise FaturaErro("Parcela aberta já quitada (pago igual ou maior que o valor): a situação deve ser paga.")
+
+
 def _parcela_hook(model, vals, rec):
     """A parcela guarda a conta do parceiro (a receber ou a pagar) e o saldo: o valor enquanto está aberta, zero depois."""
     env = model.env
@@ -261,6 +313,7 @@ def _parcela_hook(model, vals, rec):
     valor = vals["valor"] if "valor" in vals else (rec.valor if rec else 0)
     pago = _d(vals["pago"]) if "pago" in vals else (_d(rec.pago) if rec else ZERO)
     vals["saldo"] = max(_d(valor) - pago, ZERO) if situacao == "aberta" else ZERO     # valor menos o já pago
+    _conferir_parcela(mov, vals, rec, situacao, _d(valor), pago)
     return vals
 
 
@@ -331,6 +384,16 @@ def _exigir_balanceadas(linhas) -> Decimal:
     return debito
 
 
+def _exigir_compensacao(env, linhas) -> None:
+    """Partida em conta de compensação (fora do balanço) só fecha com outra de compensação (E1, C4)."""
+    ids = {ln.conta_id for ln in linhas if ln.conta_id and (_dinheiro(ln.debito) or _dinheiro(ln.credito))}
+    if not ids:
+        return
+    fora = {c.id for c in env["fin.conta"].browse(list(ids)) if c.grupo_interno == "fora"}
+    if fora and fora != ids:
+        raise FaturaErro("Lançamento de compensação usa só contas de compensação.")
+
+
 def _completar_fatura(env, mov) -> None:
     """Itens com quantidade e preço viram partidas, mais a contrapartida a receber ou a pagar."""
     if mov.tipo not in ("venda", "compra", "devolucao_venda", "devolucao_compra"):
@@ -388,12 +451,31 @@ def _provisionar_comissao(env, mov, total) -> None:
 ORIGEM_DEBITO_COMISSAO = "Débito de comissão"        # lançamento do débito do vendedor, gerado pela devolução de venda
 
 
+TIPOS_A_RECEBER = ("venda", "devolucao_compra")      # sem partida para olhar: o lado vem do tipo do documento
+
+
+def lado_da_partida(debito, credito, mov_tipo: str | None = None) -> str:
+    """Critério único de lado do título (a receber ou a pagar), o mesmo da baixa, dos cards e dos filtros.
+
+    Vale o lado da partida da contrapartida: débito na conta do parceiro é direito (a receber), crédito é obrigação
+    (a pagar). Assim a devolução de venda já paga fica a pagar ao cliente, a devolução de compra já paga fica a receber
+    do fornecedor, e os títulos em lançamento (ICMS-ST/IPI do cliente, débito de comissão, guias) caem no lado certo.
+    Sem valor na partida, o lado vem do tipo do documento (venda e devolução de compra a receber; o resto a pagar)."""
+    liquido = _d(debito) - _d(credito)
+    if liquido > 0:
+        return "receber"
+    if liquido < 0:
+        return "pagar"
+    return "receber" if mov_tipo in TIPOS_A_RECEBER else "pagar"
+
+
 def acao_da_linha(mov_tipo: str, ln=None) -> str:
-    """O que a linha de contrapartida pede: receber (venda, devolução de compra, débito de comissão do vendedor) ou
-    pagar (compra, devolução de venda)."""
-    if mov_tipo == "lancamento" and ln is not None and _d(ln.debito) > 0:
-        return "receber"                         # lançamento com título a receber (débito do vendedor)
-    return "receber" if mov_tipo in ("venda", "devolucao_compra") else "pagar"
+    """O que a linha de contrapartida pede: receber (débito na conta do parceiro: venda, devolução de compra, ICMS-ST/IPI
+    do cliente, débito de comissão do vendedor) ou pagar (crédito: compra, devolução de venda, guia de imposto).
+    Mesmo critério de ``lado_da_partida``, usado também pelos cards e filtros de contas a pagar e a receber."""
+    if ln is None:
+        return lado_da_partida(ZERO, ZERO, mov_tipo)
+    return lado_da_partida(ln.debito, ln.credito, mov_tipo)
 
 
 def diarios_de_pagamento(env) -> list:
@@ -410,8 +492,8 @@ def _ligar_parcelas(env, mov) -> None:
     if "fin.parcela" not in env:
         return
     mov = env["fin.movimento"].browse([mov.id])
-    if mov.tipo in ("venda", "compra", "devolucao_venda", "devolucao_compra") and not env["fin.parcela"].search_count(
-            Filter.eq("movimento_id", mov.id)) and _d(mov.valor_total) > 0:
+    if mov.tipo in ("venda", "compra", "devolucao_venda", "devolucao_compra") and not mov.estorno_de and not env[
+            "fin.parcela"].search_count(Filter.eq("movimento_id", mov.id)) and _d(mov.valor_total) > 0:   # estorno não é título
         env["fin.parcela"].create({"movimento_id": mov.id, "numero": 1, "situacao": "aberta", "valor": _d(mov.valor_total),
                                    "vencimento": mov.data_vencimento or mov.data or _hoje(env)})   # sem condição: uma parcela só
     contras = [ln for ln in _linhas(env, mov) if ln.tipo_linha == "contrapartida"]
@@ -573,6 +655,8 @@ def pagar_ou_receber(env, linha_id, diario_id, data=None, valor=None, diferenca=
     mov = env["fin.movimento"].browse([ln.movimento_id])
     if mov.estado != "lancado":
         raise FaturaErro("Lance a fatura antes de pagar ou receber.")
+    if mov.estornado or mov.estorno_de:
+        raise FaturaErro("Documento estornado (ou documento de estorno) não tem título a pagar ou a receber.")
     residual = residual_da_linha(env, ln, mov)
     if residual <= 0:
         raise FaturaErro("Esta linha já foi baixada.")
@@ -708,15 +792,81 @@ def debitos_de_comissao_abertos(env, pessoa_id) -> list:
     return sorted(ps, key=lambda p: (str(p.vencimento), p.numero or 0, str(p.id)))
 
 
-def _reabrir_debitos_de_comissao(env, mov) -> None:
-    """Fatura de comissão cancelada ou estornada: o que ela descontou dos débitos do vendedor volta a ficar em aberto."""
+def _aplicar_descontos_de_comissao(env, mov) -> None:
+    """G2 (parecer do Contador, §10.4): a fatura de comissão lançada desconta os débitos do vendedor: soma ao ``pago`` da
+    parcela do débito e grava a baixa (pagamento = a fatura de comissão). Rascunho gerado antes desta regra já tinha
+    descontado o ``pago``; para ele, só a parte que falta no ``pago`` é somada, e a baixa cobre o desconto inteiro."""
+    if (mov.origem or "") != "Comissão" or "fin.parcela_baixa" not in env:
+        return
+    for ln in _linhas(env, mov):
+        if not ln.parcela_id or _d(ln.credito) <= 0 or (ln.tipo_linha or "") != "lancamento":
+            continue
+        p = env["fin.parcela"].browse([ln.parcela_id])
+        if not p:
+            continue
+        env.conn.execute("SELECT 1 FROM fin_parcela WHERE id = %s FOR UPDATE", (p.id,))
+        p = env["fin.parcela"].browse([p.id])
+        if p.situacao == "cancelada":
+            deb = env["fin.movimento"].browse([p.movimento_id])
+            raise FaturaErro(f"O débito de comissão {deb.nome or ''} desta fatura está cancelado ou estornado. "
+                             "Cancele este rascunho e gere a fatura de comissão de novo.")
+        ja = sum((_d(b.valor) for b in env["fin.parcela_baixa"].search(Filter.and_(
+            Filter.eq("parcela_id", p.id), Filter.eq("pagamento_id", mov.id), Filter.eq("estornada", False)),
+            limit=100)), ZERO)
+        falta = _d(ln.credito) - ja
+        if falta <= 0:
+            continue
+        saldo = max(_d(p.valor) - _d(p.pago), ZERO)
+        aplicar_pago = min(falta, saldo)
+        sem_rastro = max(_d(p.pago) - _baixado_vivo(env, p.id), ZERO)
+        if falta - aplicar_pago > sem_rastro:
+            deb = env["fin.movimento"].browse([p.movimento_id])
+            raise FaturaErro(f"O débito de comissão {deb.nome or ''} não tem mais saldo para o desconto desta fatura "
+                             "(outra fatura de comissão já o descontou). Cancele este rascunho e gere de novo.")
+        if aplicar_pago > 0:
+            novo_pago = _d(p.pago) + aplicar_pago
+            p.write({"pago": novo_pago, "situacao": "paga"} if _d(p.valor) - novo_pago <= 0 else {"pago": novo_pago})
+        _baixa_do_desconto_de_comissao(env, mov, p, falta)
+
+
+def _baixado_vivo(env, parcela_id) -> Decimal:
+    return sum((_d(b.valor) for b in env["fin.parcela_baixa"].search(Filter.and_(
+        Filter.eq("parcela_id", parcela_id), Filter.eq("estornada", False)), limit=1000)), ZERO)
+
+
+def _baixa_do_desconto_de_comissao(env, fatura_comissao, parcela, valor) -> None:
+    """O desconto do débito do vendedor na fatura de comissão é uma baixa da parcela do débito: grava o rastro em
+    ``fin.parcela_baixa`` (pagamento = a fatura de comissão; linha = a contrapartida do débito)."""
+    contra = next(iter(env["fin.movimento_linha"].search(Filter.and_(
+        Filter.eq("parcela_id", parcela.id), Filter.eq("tipo_linha", "contrapartida")), limit=1)), None)
+    env["fin.parcela_baixa"].create({"parcela_id": parcela.id, "pagamento_id": fatura_comissao.id,
+                                     "linha_id": contra.id if contra else None, "valor": valor})
+
+
+def _reabrir_debitos_de_comissao(env, mov, rascunho: bool = False) -> None:
+    """Fatura de comissão cancelada ou estornada: o que ela descontou dos débitos do vendedor volta a ficar em aberto.
+
+    O desconto com rastro (``fin.parcela_baixa``) que o estorno já reabriu (``_reabrir_baixas``) não reabre de novo;
+    a baixa ainda viva (cancelamento do rascunho) reabre aqui e fica estornada; o desconto antigo, sem baixa, reabre
+    pela regra de antes."""
     if (mov.origem or "") != "Comissão":
         return
     for ln in _linhas(env, mov):
         if ln.parcela_id and _d(ln.credito) > 0 and (ln.tipo_linha or "") == "lancamento":
             p = env["fin.parcela"].browse([ln.parcela_id])
-            if p and p.situacao != "cancelada":
-                p.write({"pago": max(_d(p.pago) - _d(ln.credito), ZERO), "situacao": "aberta"})
+            if not p or p.situacao == "cancelada":
+                continue
+            baixas = list(env["fin.parcela_baixa"].search(Filter.and_(
+                Filter.eq("parcela_id", p.id), Filter.eq("pagamento_id", mov.id)), limit=100))
+            vivas = [b for b in baixas if not b.estornada]
+            ja_reaberto = sum((_d(b.valor) for b in baixas if b.estornada), ZERO)
+            if rascunho and not baixas:
+                continue        # G2: rascunho gerado pela regra nova não descontou nada; rascunho antigo é "para conferir"
+            tira = max(_d(ln.credito) - ja_reaberto, ZERO)
+            for b in vivas:
+                b.write({"estornada": True})
+            if tira > 0:
+                p.write({"pago": max(_d(p.pago) - tira, ZERO), "situacao": "aberta"})
 
 
 def gerar_fatura_comissao(env, ids) -> list:
@@ -753,9 +903,7 @@ def gerar_fatura_comissao(env, ids) -> list:
             partidas.append({"tipo_linha": "lancamento", "conta_id": contra.id, "parceiro_id": pessoa,
                              "nome": f"Comissão a pagar — {nome}", "debito": ZERO, "credito": restante})
         mov.write({"linha_ids": [("create", p) for p in partidas]})
-        for p, uso in descontos:
-            novo_pago = _d(p.pago) + uso
-            p.write({"pago": novo_pago, "situacao": "paga"} if _d(p.valor) - novo_pago <= 0 else {"pago": novo_pago})
+        # G2: o desconto do débito (pago e baixa) só é aplicado quando a fatura de comissão é lançada (``lancar``).
         for ln in linhas:
             ln.write({"comissao_fatura_id": mov.id})
         faturas.append(env["fin.movimento"].browse([mov.id]))
@@ -807,6 +955,26 @@ def _total_comercial(linhas) -> Decimal:
     return total
 
 
+def _recusar_titulos_dos_dois_lados(env, mov, linhas) -> None:
+    """Título a receber e título a pagar no mesmo documento só com cada parcela ligada à sua partida. Sem o vínculo
+    (número de contrapartidas diferente do de parcelas), o lado sairia da soma do documento e todas as parcelas iriam
+    para um lado só (parecer do Contador, 7.2 e T4)."""
+    if "fin.parcela" not in env:
+        return
+    contras = [ln for ln in linhas if ln.tipo_linha == "contrapartida"]
+    if not (any(_d(ln.debito) > 0 for ln in contras) and any(_d(ln.credito) > 0 for ln in contras)):
+        return
+    parcelas = [p for p in env["fin.parcela"].search(Filter.eq("movimento_id", mov.id), limit=1000)
+                if p.situacao != "cancelada"]
+    if not parcelas or len(contras) == len(parcelas):
+        return                                       # sem título, ou ``_ligar_parcelas`` liga uma a uma
+    ligadas = {ln.parcela_id for ln in contras if ln.parcela_id}
+    if all(p.id in ligadas for p in parcelas):
+        return
+    raise FaturaErro("Este documento tem título a receber e título a pagar. Ligue cada parcela à sua partida a "
+                     "receber ou a pagar, ou separe em dois lançamentos.")
+
+
 def lancar(env, mov):
     """Posta o documento. Fatura sem partidas é completada; lançamento manual só confere o balanço."""
     mov = env["fin.movimento"].browse([mov.id])
@@ -827,14 +995,18 @@ def lancar(env, mov):
         linhas = _linhas(env, mov)
         total = _exigir_balanceadas(linhas)
         comercial = _total_comercial(linhas)
+    _exigir_compensacao(env, linhas)
     data = mov.data or _hoje(env)
+    _codigo_no(env)                                  # nó sem código de numeração não confirma (Etapa 11a)
     for ln in linhas:
-        if not ln.data:
+        if ln.data != data:                          # data contábil única: toda linha na data do cabeçalho (E6)
             ln.write({"data": data})
+    _recusar_titulos_dos_dois_lados(env, mov, linhas)
     nome = mov.nome or _proximo(env, "fin.movimento", PREFIXO[mov.tipo], data, codigo=f"fin.movimento.{mov.tipo}")
     _conferir_parcelas(env, mov, comercial or total)
     mov.write({"estado": "lancado", "nome": nome, "data": data, "valor_total": comercial or total})
     _ligar_parcelas(env, mov)
+    _aplicar_descontos_de_comissao(env, mov)      # G2: o desconto do débito do vendedor vale a partir do lançamento
     for campo, modelo in (("compra_id", "compra.pedido"), ("venda_id", "venda.pedido")):
         pid = getattr(mov, campo)
         if not pid:
@@ -895,6 +1067,45 @@ def _reabrir_baixas(env, pagamento) -> None:
             fat.write({})
 
 
+def _abatimentos_em_vigor(env, mov) -> list[tuple[str, object]]:
+    """Baixas vivas das parcelas de ``mov`` vindas de devolução ou de fatura de comissão (as fontes que
+    ``_pagamentos_da_fatura`` pula), sem contar as baixas do próprio ``mov``. Devolve [(fonte, documento)]."""
+    parcelas = list(env["fin.parcela"].search(Filter.eq("movimento_id", mov.id), limit=1000))
+    if not parcelas:
+        return []
+    achados, vistos = [], set()
+    for baixa in env["fin.parcela_baixa"].search(Filter.and_(
+            Filter.in_("parcela_id", [p.id for p in parcelas]), Filter.eq("estornada", False)), limit=1000):
+        if not baixa.pagamento_id or baixa.pagamento_id == mov.id or baixa.pagamento_id in vistos:
+            continue
+        pag = env["fin.movimento"].browse([baixa.pagamento_id])
+        if not pag or pag.estornado or pag.estado == "cancelado":
+            continue
+        if pag.devolucao_de_id:
+            fonte = "devolucao"
+        elif (pag.origem or "") == "Comissão":
+            fonte = "comissao"
+        else:
+            continue
+        vistos.add(pag.id)
+        achados.append((fonte, pag))
+    return achados
+
+
+def _recusar_estorno_com_abatimento(env, mov) -> None:
+    """G1 (parecer do Contador, §10.1): estornar um documento cujas parcelas têm baixa viva de devolução ou de fatura de
+    comissão deixaria saldo no Razão da conta do parceiro sem título no card. A devolução e a fatura de comissão se
+    estornam pelo próprio documento."""
+    fontes = _abatimentos_em_vigor(env, mov)
+    if not fontes:
+        return
+    partes = []
+    for fonte, doc in fontes:
+        nome = doc.nome or doc.ref or str(doc.id)
+        partes.append(f"a devolução {nome}" if fonte == "devolucao" else f"a fatura de comissão {nome}")
+    raise FaturaErro("Este documento tem abatimento em vigor. Estorne antes " + " e ".join(partes) + ".")
+
+
 def _pagamentos_da_fatura(env, mov) -> list:
     """Pagamentos ainda válidos que baixaram parcelas desta fatura."""
     parcelas = list(env["fin.parcela"].search(Filter.eq("movimento_id", mov.id), limit=1000))
@@ -908,6 +1119,10 @@ def _pagamentos_da_fatura(env, mov) -> list:
         if baixa.pagamento_id in vistos or baixa.pagamento_id == mov.id:
             continue
         pag = env["fin.movimento"].browse([baixa.pagamento_id])
+        if pag and pag.devolucao_de_id:
+            continue            # abatimento de devolução: não é pagamento; desfaz-se pelo estorno da própria devolução
+        if pag and (pag.origem or "") == "Comissão":
+            continue            # desconto na fatura de comissão: desfaz-se pelo estorno da própria fatura de comissão
         if pag and pag.estado == "lancado" and not pag.estornado:
             vistos.append(pag.id)
             achados.append(pag)
@@ -922,7 +1137,8 @@ def _cancelar_parcelas(env, mov) -> None:
 
 
 def _cancelar_notas_fiscais(env, mov, texto: str) -> None:
-    """NF-e/NFC-e ligada à fatura: autorizada cancela na SEFAZ; contingência é baixada para não ser autorizada depois."""
+    """NF-e/NFC-e ligada à fatura: autorizada cancela na SEFAZ; contingência é baixada para não ser autorizada depois.
+    NFS-e autorizada: o estorno para e pede o cancelamento da NFS-e antes (com motivo, pela tela da nota)."""
     if "fiscal.emitido" not in env:
         return
     docs = list(env["fiscal.emitido"].search(Filter.and_(
@@ -930,6 +1146,12 @@ def _cancelar_notas_fiscais(env, mov, texto: str) -> None:
         Filter.in_("situacao", ["autorizada", "contingencia"])), limit=10))
     if not docs:
         return
+    nfse = [d for d in docs if d.documento == "nfse_nacional" and d.situacao == "autorizada"]
+    if nfse:
+        # A NFS-e pede motivo (1, 2 ou 9) e é irreversível: cancela-se pela tela da nota, não de carona no estorno.
+        d = nfse[0]
+        raise FaturaErro(f"Esta fatura tem a NFS-e {d.serie or 1}/{d.numero or ''} autorizada. Cancele a NFS-e antes de "
+                         "estornar: abra a nota (Ver NFS-e) e use Cancelar NFS-e. Depois estorne de novo.")
     from mooduo.addons.mooduo_fiscal_br import servico as fiscal
     from mooduo.addons.mooduo_fiscal_br.emissor.nucleo.erros import ErroFiscal
 
@@ -950,10 +1172,26 @@ def cancelar(env, mov, justificativa: str | None = None):
     if texto:
         atual = (mov.narracao or "").strip()
         vals["narracao"] = f"{atual}\nCancelamento: {texto}".strip() if atual else f"Cancelamento: {texto}"
-    _reabrir_debitos_de_comissao(env, mov)
+    _reabrir_debitos_de_comissao(env, mov, rascunho=True)
     mov.write(vals)
     _anotar_justificativa(env, mov, "cancelar", texto)
     return mov
+
+
+def _sinalizar_pagamentos_sem_baixa(env, mov) -> str:
+    """Recebimento ou pagamento em vigor da fatura sem ``fin.parcela_baixa`` (antigo, do PDV ou do extrato): o estorno
+    não o acha nem o estorna. Não gera lançamento (a correção depende da decisão do Contador e do Italo, D4): só avisa
+    no log e devolve o texto que vai na narração do documento de estorno."""
+    from .conciliacao_card_razao import aviso_pagamentos_sem_baixa, pagamentos_sem_baixa
+
+    pags = pagamentos_sem_baixa(env, mov)
+    if not pags:
+        return ""
+    import logging
+
+    logging.getLogger(__name__).warning("estorno de %s: pagamento sem baixa não estornado: %s", mov.nome,
+                                        ", ".join(p.nome or str(p.id) for p in pags))
+    return "\n" + aviso_pagamentos_sem_baixa(pags)
 
 
 def estornar_movimento(env, mov, justificativa: str | None = None):
@@ -966,13 +1204,15 @@ def estornar_movimento(env, mov, justificativa: str | None = None):
     if not mov or mov.estado == "cancelado" or mov.estornado:
         return None
     texto = _texto_justificativa(env, justificativa)
+    if mov.estado != "rascunho":
+        _recusar_estorno_com_abatimento(env, mov)   # G1: antes de mexer em nota fiscal, pagamento ou parcela
     _cancelar_notas_fiscais(env, mov, texto)
     if mov.estado == "rascunho":
         vals = {"estado": "cancelado"}
         if texto:
             atual = (mov.narracao or "").strip()
             vals["narracao"] = f"{atual}\nCancelamento: {texto}".strip() if atual else f"Cancelamento: {texto}"
-        _reabrir_debitos_de_comissao(env, mov)
+        _reabrir_debitos_de_comissao(env, mov, rascunho=True)
         mov.write(vals)
         _anotar_justificativa(env, mov, "cancelar", texto)
         return None
@@ -993,7 +1233,7 @@ def estornar_movimento(env, mov, justificativa: str | None = None):
         })
     if not linhas:
         raise FaturaErro("Não há partidas para estornar.")
-    nota = f"Estorno de {mov.nome}" + (f"\n{texto}" if texto else "")
+    nota = f"Estorno de {mov.nome}" + (f"\n{texto}" if texto else "") + _sinalizar_pagamentos_sem_baixa(env, mov)
     rev = env["fin.movimento"].create({
         "tipo": ESTORNO.get(mov.tipo, "lancamento"), "parceiro_id": mov.parceiro_id,
         "diario_id": mov.diario_id, "data": _hoje(env), "ref": mov.nome, "origem": mov.nome,
@@ -1002,8 +1242,8 @@ def estornar_movimento(env, mov, justificativa: str | None = None):
     })
     rev.write({"linha_ids": [("create", ln) for ln in linhas]})
     lancar(env, rev)
-    if mov.tipo != "lancamento":
-        _cancelar_parcelas(env, mov)
+    _cancelar_parcelas(env, rev)                   # o documento de estorno não é título (R1)
+    _cancelar_parcelas(env, mov)                   # nem o estornado, fatura ou lançamento com título (guia, ST/IPI, débito)
     _reabrir_debitos_de_comissao(env, mov)
     mov.write({"estornado": True})
     _anotar_justificativa(env, mov, "estornar", texto)
@@ -1436,6 +1676,8 @@ def _linha_vals(model, vals, rec):
         raise FaturaErro("Lançamento já confirmado. Para corrigir, estorne.")
     if mov and mov.tipo == "lancamento" and rec is None and vals.get("tipo_linha") in (None, "produto"):
         vals["tipo_linha"] = "lancamento"
+    if mov and mov.estado == "rascunho" and mov.data and ("data" in vals or rec is None):
+        vals["data"] = mov.data                      # em rascunho, a linha segue a data do movimento (E6)
     debito = _d(vals.get("debito", rec.debito if rec else 0))
     credito = _d(vals.get("credito", rec.credito if rec else 0))
     if debito > 0 and credito > 0:
@@ -1617,18 +1859,81 @@ def confirmar_e_faturar_venda(env, pedido):
 
 
 # --------------------------------------------------------------------------- contas a pagar e a receber (cards do Financeiro)
-def contas_em_aberto(env) -> dict:
-    """Parcelas em aberto de fatura de compra (a pagar) e de venda (a receber): total do saldo e quantidade.
-
-    É a mesma regra dos filtros de "Contas a pagar" e "Contas a receber" na lista de itens de diário, assim o card e
-    a lista sempre mostram o mesmo número."""
-    out = {}
-    for papel, tipos in (("pagar", ("compra", "devolucao_compra")), ("receber", ("venda", "devolucao_venda"))):
-        movs = env["fin.movimento"].search(Filter.in_("tipo", list(tipos)), limit=100000)
-        ids = [m.id for m in movs]
-        parcelas = env["fin.parcela"].search(
-            Filter.and_(Filter.in_("movimento_id", ids), Filter.eq("situacao", "aberta")), limit=100000) if ids else []
-        total = sum((_d(p.saldo) for p in parcelas), ZERO)
-        out[papel] = {"total": total, "quantidade": len(parcelas),
-                      "movimentos": sorted({str(p.movimento_id) for p in parcelas})}
+def titulos_em_aberto(env) -> list[dict]:
+    """Parcelas em aberto de documentos lançados e em vigor (nem estornados nem documento de estorno), cada uma com o
+    seu lado pelo critério único (``lado_da_partida``): a partida da contrapartida ligada à parcela; sem linha ligada,
+    a soma das contrapartidas do documento; sem contrapartida, o tipo do documento. Entram também os títulos em
+    documento ``lancamento`` (ICMS-ST/IPI do cliente, guias de imposto, débito de comissão)."""
+    if "fin.parcela" not in env:
+        return []
+    rows = env.conn.execute(
+        """SELECT p.id, p.movimento_id, p.saldo, m.tipo,
+                  lig.debito AS lig_debito, lig.credito AS lig_credito,
+                  doc.debito AS doc_debito, doc.credito AS doc_credito
+             FROM fin_parcela p
+             JOIN fin_movimento m ON m.id = p.movimento_id
+             LEFT JOIN LATERAL (SELECT l.debito, l.credito FROM fin_movimento_linha l
+                                 WHERE l.parcela_id = p.id AND l.tipo_linha = 'contrapartida'
+                                 ORDER BY l.sequencia, l.id LIMIT 1) lig ON true
+             LEFT JOIN LATERAL (SELECT COALESCE(SUM(l.debito), 0) AS debito, COALESCE(SUM(l.credito), 0) AS credito
+                                  FROM fin_movimento_linha l
+                                 WHERE l.movimento_id = p.movimento_id AND l.tipo_linha = 'contrapartida') doc ON true
+            WHERE p.company_id = %s AND p.situacao = 'aberta'
+              AND m.estado = 'lancado' AND NOT COALESCE(m.estornado, false) AND m.estorno_de IS NULL""",
+        (env.company_id,)).fetchall()
+    out = []
+    for pid, mid, saldo, tipo, ld, lc, dd, dc in rows:
+        lado = lado_da_partida(ld, lc, tipo) if (ld is not None and (_d(ld) or _d(lc))) else lado_da_partida(dd, dc, tipo)
+        out.append({"parcela_id": pid, "movimento_id": mid, "saldo": _d(saldo), "lado": lado})
     return out
+
+
+def lado_do_titulo(env, parcela) -> str:
+    """Lado ("pagar" ou "receber") de uma parcela pelo critério único (ver ``titulos_em_aberto``)."""
+    ligadas = list(env["fin.movimento_linha"].search(Filter.and_(
+        Filter.eq("parcela_id", parcela.id), Filter.eq("tipo_linha", "contrapartida")), order="sequencia", limit=1))
+    mov = env["fin.movimento"].browse([parcela.movimento_id])
+    if ligadas and (_d(ligadas[0].debito) or _d(ligadas[0].credito)):
+        return lado_da_partida(ligadas[0].debito, ligadas[0].credito, mov.tipo)
+    contras = [ln for ln in _linhas(env, mov) if ln.tipo_linha == "contrapartida"]
+    return lado_da_partida(sum((_d(ln.debito) for ln in contras), ZERO), sum((_d(ln.credito) for ln in contras), ZERO),
+                           mov.tipo)
+
+
+def contas_em_aberto(env) -> dict:
+    """Contas a pagar e a receber em aberto: total do saldo, quantidade de parcelas, documentos e linhas a pagar ou a
+    receber de cada lado. O lado é o da baixa (``lado_da_partida``), não o tipo do documento.
+
+    É a mesma regra dos filtros de "Contas a pagar" e "Contas a receber" na lista de itens de diário, assim o card, a
+    lista e o botão Pagar/Receber sempre concordam."""
+    titulos = titulos_em_aberto(env)
+    out = {}
+    for papel in ("pagar", "receber"):
+        do_lado = [t for t in titulos if t["lado"] == papel]
+        out[papel] = {"total": sum((t["saldo"] for t in do_lado), ZERO), "quantidade": len(do_lado),
+                      "movimentos": sorted({str(t["movimento_id"]) for t in do_lado}),
+                      "parcelas": sorted({str(t["parcela_id"]) for t in do_lado})}
+    return out
+
+
+def linhas_em_aberto(env, papel: str) -> list[str]:
+    """Linhas a pagar ou a receber (contrapartida) com título em aberto do lado pedido: a linha ligada à parcela ou,
+    sem vínculo, as contrapartidas do documento que são daquele lado."""
+    titulos = [t for t in titulos_em_aberto(env) if t["lado"] == papel]
+    if not titulos:
+        return []
+    pids = [t["parcela_id"] for t in titulos]
+    mids = list({t["movimento_id"] for t in titulos})
+    rows = env.conn.execute(
+        """SELECT l.id, l.debito, l.credito, l.parcela_id, l.movimento_id, m.tipo
+             FROM fin_movimento_linha l JOIN fin_movimento m ON m.id = l.movimento_id
+            WHERE l.tipo_linha = 'contrapartida' AND l.movimento_id = ANY(%s)""", (mids,)).fetchall()
+    abertas = {str(p) for p in pids}
+    out = set()
+    for lid, deb, cred, pid, _mid, tipo in rows:
+        if pid is not None:
+            if str(pid) in abertas:
+                out.add(str(lid))
+        elif lado_da_partida(deb, cred, tipo) == papel:
+            out.add(str(lid))
+    return sorted(out)

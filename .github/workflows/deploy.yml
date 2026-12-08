@@ -1,0 +1,111 @@
+# Imagem de produção do Mooduo no GHCR (Etapa 2 do plano do cloud).
+# - push no main: constrói a imagem de produção (sem dependências de desenvolvimento), confere que o pytest NÃO está
+#   nela, publica ghcr.io/<dono>/mooduo:sha-<7> e grava o digest no resumo da execução;
+# - workflow_dispatch em qualquer branch: o mesmo, para ensaiar (publica com a tag sha- do commit da branch);
+# - pull_request que mexe na imagem: só constrói e confere, não publica.
+# A imagem deve ficar PRIVADA: o último passo tenta baixá-la sem login e falha o job se conseguir.
+# O deploy no servidor (Etapa 10) ainda não existe; ele vai usar o digest registrado aqui.
+name: Imagem
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - requirements.txt
+      - .github/workflows/deploy.yml
+  workflow_dispatch:
+
+concurrency:
+  group: imagem-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      PUBLICAR: ${{ github.event_name != 'pull_request' }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Nome da imagem
+        id: nome
+        run: |
+          dono="${GITHUB_REPOSITORY_OWNER,,}"
+          curto="${GITHUB_SHA::7}"
+          echo "imagem=ghcr.io/${dono}/mooduo" >> "$GITHUB_OUTPUT"
+          echo "tag=sha-${curto}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Login no GHCR
+        if: env.PUBLICAR == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Construir (produção, sem dependências de desenvolvimento)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          build-args: MOODUO_INSTALL_DEV=0
+          load: true
+          push: false
+          tags: ${{ steps.nome.outputs.imagem }}:${{ steps.nome.outputs.tag }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: A imagem não leva o pytest nem o .env
+        run: |
+          img="${{ steps.nome.outputs.imagem }}:${{ steps.nome.outputs.tag }}"
+          if docker run --rm --entrypoint pip "$img" show pytest >/dev/null 2>&1; then
+            echo "::error::pytest está na imagem de produção (MOODUO_INSTALL_DEV deveria ser 0)"; exit 1
+          fi
+          if docker run --rm --entrypoint sh "$img" -c 'test -e /app/.env'; then
+            echo "::error::/app/.env está na imagem"; exit 1
+          fi
+          docker run --rm --entrypoint python "$img" -c "import mooduo; print('import ok')"
+
+      - name: Publicar
+        id: push
+        if: env.PUBLICAR == 'true'
+        run: |
+          img="${{ steps.nome.outputs.imagem }}:${{ steps.nome.outputs.tag }}"
+          docker push "$img"
+          digest="$(docker inspect --format '{{index .RepoDigests 0}}' "$img")"
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Imagem publicada"
+            echo
+            echo "- Tag: \`${img}\`"
+            echo "- Digest (use este no servidor): \`${digest}\`"
+            echo "- Commit: \`${GITHUB_SHA}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: A imagem é privada (download sem login precisa falhar)
+        if: env.PUBLICAR == 'true'
+        run: |
+          repo="${{ steps.nome.outputs.imagem }}"; repo="${repo#ghcr.io/}"
+          token="$(curl -fsS "https://ghcr.io/token?scope=repository:${repo}:pull" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("token",""))' || true)"
+          codigo="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer ${token}" \
+            -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.v2+json' \
+            "https://ghcr.io/v2/${repo}/manifests/${{ steps.nome.outputs.tag }}")"
+          echo "download anônimo: HTTP ${codigo}"
+          if [ "$codigo" = "200" ]; then
+            echo "::error::A imagem ${repo} está PÚBLICA. Em github.com > Packages > mooduo > Package settings, mude para Private."
+            exit 1
+          fi

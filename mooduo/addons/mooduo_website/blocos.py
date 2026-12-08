@@ -15,7 +15,9 @@ COM_FILHOS = {"secao", "grade"}
 ESPACOS = ("s", "m", "l")
 BORDAS = ("nenhuma", "fina", "card")
 FUNDOS = ("fundo", "superficie", "primaria", "secundaria", "texto")
-FONTES = ("Inter", "Georgia", "system-ui")
+FONTES = ("Inter", "system-ui")
+# Fontes que saíram do editor (serifa fora do padrão Mooduo): o site gravado com elas passa a usar Inter.
+FONTES_ANTIGAS = {"Georgia": "Inter"}
 RAIOS = ("0", "8px", "16px")
 ESTILOS_TEXTO = ("corpo", "titulo", "destaque")
 ESTILOS_BANNER = ("cheio", "dividido", "centro")
@@ -27,10 +29,16 @@ PALETA_EMPRESA = "empresa"
 PALETAS = {
     "mata": {"primaria": "#0B6B57", "secundaria": "#245C9A", "superficie": "#F3F7F5", "texto": "#1C2421", "fundo": "#FFFFFF"},
     "noite": {"primaria": "#2F5BD3", "secundaria": "#0B6B57", "superficie": "#EEF1F8", "texto": "#1A1D27", "fundo": "#FFFFFF"},
-    "barro": {"primaria": "#8C4A2F", "secundaria": "#C48A2C", "superficie": "#F8F3EE", "texto": "#2A211C", "fundo": "#FFFCF8"},
+}
+# Paletas que saíram do editor ("barro": terracota e creme, fora do padrão Mooduo). O site que ainda tiver
+# uma delas gravada passa para a paleta indicada, e as cores-padrão antigas não contam como personalização.
+PALETAS_ANTIGAS = {
+    "barro": ("mata", {"primaria": "#8C4A2F", "secundaria": "#C48A2C", "superficie": "#F8F3EE", "texto": "#2A211C",
+                       "fundo": "#FFFCF8"}),
 }
 CORES = ("primaria", "secundaria", "superficie", "texto", "fundo")
-_PADROES = {chave: {p[chave].lower() for p in PALETAS.values()} for chave in CORES}
+_PADROES = {chave: {p[chave].lower() for p in [*PALETAS.values(), *(c for _, c in PALETAS_ANTIGAS.values())]}
+            for chave in CORES}
 _HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 _YT = re.compile(r"(?:youtube\.com/watch\?v=|youtu\.be/|youtube\.com/embed/)([A-Za-z0-9_-]{6,})")
 _VIMEO = re.compile(r"vimeo\.com/(\d+)")
@@ -59,6 +67,8 @@ def tema_limpo(dados: dict | None, *, base: str = PALETA_EMPRESA) -> dict:
     (ver ``site_web._css``); as cores gravadas aqui ficam como reserva para quando a empresa não tiver cor."""
     bruto = dados or {}
     codigo = str(bruto.get("paleta") or base)
+    if codigo in PALETAS_ANTIGAS:
+        codigo = PALETAS_ANTIGAS[codigo][0]
     if codigo != PALETA_EMPRESA and codigo not in PALETAS:
         codigo = PALETA_EMPRESA
     cores = paleta("mata" if codigo == PALETA_EMPRESA else codigo)
@@ -74,6 +84,7 @@ def tema_limpo(dados: dict | None, *, base: str = PALETA_EMPRESA) -> dict:
             cores[chave] = cor.lower()
     cores = {k: v.lower() for k, v in cores.items()}
     fonte = str(bruto.get("fonte") or "Inter")
+    fonte = FONTES_ANTIGAS.get(fonte, fonte)
     if fonte not in FONTES:
         raise SiteErro("Escolha uma das fontes do site.")
     raio = str(bruto.get("raio") or "8px")

@@ -360,6 +360,11 @@ def ficha(request: Request, rid: uuid.UUID):
         d = dict(rec._records[0])
         tentativas = [dict(t._records[0]) for t in env["fiscal.tentativa"].search(Filter.eq("chave", d["chave"]), limit=50)]
         eventos = [dict(e._records[0]) for e in env["fiscal.evento"].search(Filter.eq("chave", d["chave"]), limit=50)]
+        pode_cancelar = False
+        if d["documento"] == "nfse_nacional" and d["situacao"] == "autorizada":
+            from .fiscal_nfse_web import pode_cancelar_nfse
+
+            pode_cancelar = pode_cancelar_nfse(env)
         ids = [r[0] for r in env.conn.execute(
             "SELECT id FROM fiscal_emitido WHERE company_id = ANY(%s) "
             "ORDER BY criado_em DESC NULLS LAST LIMIT 1000", (list(env.company_ids),)).fetchall()]
@@ -381,7 +386,7 @@ def ficha(request: Request, rid: uuid.UUID):
     return render(request, "fiscal_form.html", ctx, d=d, dados=dados, pecas=pecas, situacao=situacao,
                   tom=TOM_SITUACAO.get(d["situacao"], ""), rotulo_doc=ROTULO_DOC, tentativas=tentativas, eventos=eventos,
                   log=_historico(d, tentativas, eventos), nav=nav, danfe_ok=danfe_ok, etapas=etapas, etapa=etapa,
-                  cstat=cstat, xml=xml)
+                  cstat=cstat, xml=xml, pode_cancelar_nfse=pode_cancelar)
 
 
 @router.get("/fiscal/{rid}/danfe")

@@ -12,7 +12,8 @@ from mooduo.addons.mooduo_service import lembrete as LB
 from mooduo.addons.mooduo_service import mensagens as MS
 from mooduo.addons.mooduo_settings import models as S
 from mooduo.addons.mooduo_settings.models import endereco_publico, set_values
-from mooduo.seed import ADMIN_PASSWORD
+from tests.qa_helpers import _admin, env_commit
+from tests.qa_helpers import empresa_isolada  # noqa: F401  (fixture)
 
 LOCAL = "http://localhost:8180/"
 CHAVES_URL = ("geral.url_publica", "servicos.url_publica", "restaurante.url_publica", "email.url_publica")
@@ -81,23 +82,31 @@ def test_link_da_cliente_usa_o_endereco_publico_e_nao_o_da_tela(env_limpo, monke
     assert DC.endereco_publico(env, LOCAL) == ("https://erp.loja.com.br", True)
 
 
-@pytest.fixture(scope="module")
-def web():
+@pytest.fixture
+def web(empresa_isolada):
+    """Tela aberta em localhost:8180 pelo usuário da empresa isolada, administrador como o ``admin`` de antes (sem
+    depender dos grupos de acesso que outros testes já criaram no banco)."""
     from mooduo.web.app import app
 
+    with _admin() as adm:
+        adm.execute("UPDATE core_user SET is_admin = true WHERE id = %s", (empresa_isolada.user_id,))
     with TestClient(app, base_url="http://localhost:8180") as c:
-        assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
+        r = c.post("/login", data={"login": empresa_isolada.login, "senha": empresa_isolada.senha}, follow_redirects=False)
+        assert r.status_code == 303
+        c.empresa = empresa_isolada
         yield c
 
 
-def test_tela_de_mensagens_do_horario_mostra_o_link_publico(web, make_env):
+def test_tela_de_mensagens_do_horario_mostra_o_link_publico(web):
+    """Grava de verdade (a tela lê em outra conexão), então roda numa empresa isolada, apagada no fim: os tipos do
+    salão confirmados na empresa A faziam o Serviços achar que ela já tinha tipos e não criar os presets."""
     from mooduo.addons.mooduo_salao import acesso as AC
     from mooduo.addons.mooduo_salao import servicos as SA
     from mooduo.addons.mooduo_settings import acesso_padrao as AP
     from tests.test_salao_lembrete import _horario
 
-    with make_env("A", rollback=False) as env:
-        env.conn.execute("DELETE FROM settings_value WHERE key = ANY(%s)", (list(CHAVES_URL),))
+    cid = web.empresa.id
+    with env_commit(cid) as env:
         set_values(env, {"servicos.tipo_padrao": "salao"})
         AP.garantir(env.conn, [("servicos", "Serviços")])
         AC.garantir(env.conn)
@@ -105,14 +114,14 @@ def test_tela_de_mensagens_do_horario_mostra_o_link_publico(web, make_env):
         ag = _horario(env, quando=dt.datetime(2031, 8, 12, 10, 0))
         LB.preparar_mensagem(env, ag, "confirmacao")
         aid = ag.id
-    try:
-        antes = web.get(f"/servicos/agendamentos/{aid}/mensagens").text
-        assert "localhost" in antes                                         # sem endereço público: o da tela, como antes
-        with make_env("A", rollback=False) as env:
-            set_values(env, {"geral.url_publica": "https://erp.loja.com.br"})
-        depois = web.get(f"/servicos/agendamentos/{aid}/mensagens").text
-        assert "https://erp.loja.com.br/aprovar/horario/" in depois or "https%3A//erp.loja.com.br/aprovar/horario/" in depois
-        assert "localhost:8180/aprovar" not in depois and "localhost%3A8180/aprovar" not in depois
-    finally:
-        with make_env("A", rollback=False) as env:
-            env.conn.execute("DELETE FROM settings_value WHERE key IN ('geral.url_publica', 'servicos.tipo_padrao')")
+    r = web.get(f"/servicos/agendamentos/{aid}/mensagens", follow_redirects=False)
+    assert r.status_code == 200                                             # a tela abriu (não voltou para a agenda)
+    antes = r.text
+    assert "localhost:8180/aprovar/horario/" in antes or "localhost%3A8180/aprovar/horario/" in antes   # o da tela, como antes
+    with env_commit(cid) as env:
+        set_values(env, {"geral.url_publica": "https://erp.loja.com.br"})
+    r = web.get(f"/servicos/agendamentos/{aid}/mensagens", follow_redirects=False)
+    assert r.status_code == 200
+    depois = r.text
+    assert "https://erp.loja.com.br/aprovar/horario/" in depois or "https%3A//erp.loja.com.br/aprovar/horario/" in depois
+    assert "localhost:8180/aprovar" not in depois and "localhost%3A8180/aprovar" not in depois

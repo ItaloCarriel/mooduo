@@ -183,10 +183,14 @@ def _botoes_todos(rec) -> list[dict]:
                     "confirm_title": "Cancelar esta OS?"})
     elif rec.estado == "fechada":
         if rec.movimento_id and rec.tem_servico:
-            out.append({"url": f"/fiscal/fatura/{rec.movimento_id}/emitir-nfse", "label": "Emitir NFS-e",
-                        "confirm": "Emite a NFS-e Nacional dos serviços desta OS. A empresa precisa estar habilitada na aba "
-                                   "Fiscal, com certificado válido. Em Produção a nota vale de verdade.",
-                        "confirm_title": "Emitir a NFS-e?"})
+            from .fiscal_nfse_web import botoes_nfse
+
+            # com NFS-e autorizada vira "Ver NFS-e" (e "Cancelar NFS-e"); rejeitada, "Tentar de novo a NFS-e"
+            out.extend(botoes_nfse(rec.env, rec.movimento_id, {
+                "url": f"/fiscal/fatura/{rec.movimento_id}/emitir-nfse", "label": "Emitir NFS-e",
+                "confirm": "Emite a NFS-e Nacional dos serviços desta OS. A empresa precisa estar habilitada na aba "
+                           "Fiscal, com certificado válido. Em Produção a nota vale de verdade.",
+                "confirm_title": "Emitir a NFS-e?"}))
         from mooduo.addons.mooduo_settings.justificativa import pede_justificativa
 
         pede_est = pede_justificativa(rec.env, "servicos.exigir_justificativa", "financeiro.exigir_justificativa")
@@ -599,3 +603,14 @@ def _ligar_ramo_atendimento() -> None:
 
 
 _ligar_ramo_atendimento()
+
+
+def _ligar_conversa() -> None:
+    """As rotas da conversa da O.S. (módulo Mensagens) entram por este roteador enquanto ``ROTAS_SOB_DEMANDA`` não as lista (M1b).
+    As rotas respondem 404 sozinhas quando o módulo não está instalado."""
+    from .conversa_web import router as conversa_router
+
+    router.include_router(conversa_router)
+
+
+_ligar_conversa()

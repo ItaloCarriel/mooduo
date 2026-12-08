@@ -92,7 +92,7 @@ def test_aplicativo_do_salao_esta_registrado_com_icone_e_menus():
     assert app["module"] == "mooduo_salao" and app["name"] == "Salão de beleza"
     assert app["href"] == "/salao"                                # abre o painel do salão (não o Serviços)
     rotulos = [m[0] for m in app["menus"]]
-    assert {"Agenda", "Atendimentos", "Clientes", "Relatórios"} <= set(rotulos)
+    assert {"Agenda", "Atendimentos", "Clientes"} <= set(rotulos) and "Relatórios" not in rotulos
     prontos = {a["key"]: a["ready"] for a in A.apps_for({"mooduo_salao", "mooduo_service"})}
     assert prontos["salao"] is True
     assert {a["key"]: a["ready"] for a in A.apps_for({"mooduo_service"})}["salao"] is False   # sem instalar, não abre
@@ -100,7 +100,7 @@ def test_aplicativo_do_salao_esta_registrado_com_icone_e_menus():
     com_app = A._menus_no_app(app)
     assert ("Agenda", "/servicos/agenda?app=salao") in com_app
     ui = (__import__("pathlib").Path(A.__file__).parent / "templates" / "_ui.html").read_text(encoding="utf-8")
-    assert "'salao': (" in ui                                     # ícone próprio (não cai no genérico de Apps)
+    assert "'salao': 'salao_beleza'" in ui                                     # ícone próprio (não cai no genérico de Apps)
 
 
 @pytest.fixture(scope="module")

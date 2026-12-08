@@ -57,8 +57,6 @@ def preparar(env, arvore: list) -> dict:
 
 def fonte_css(tema: dict) -> str:
     fonte = (tema or {}).get("fonte") or "Inter"
-    if fonte == "Georgia":
-        return "Georgia, 'Times New Roman', serif"
     if fonte == "system-ui":
         return "system-ui, sans-serif"
     return "Inter, system-ui, sans-serif"

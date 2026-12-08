@@ -31,3 +31,22 @@ if "aviso_sincronizacao" not in Venda._fields:
     Venda._add_field("aviso_sincronizacao", fields.Text(
         "Aviso da sincronização",
         help="Preenchido quando uma venda feita offline chega com diferença em relação ao cadastro (ex.: preço mudou)."))
+
+for _campo, _def in (
+    ("vendida_em", fields.Datetime(
+        "Vendida em (no caixa)",
+        help="Hora em que o caixa fez a venda sem conexão. É o dhEmi da NFC-e de contingência, não a hora do envio.")),
+    ("recuperada_de_sessao_id", fields.Many2one(
+        "fin.sessao_caixa", "Recuperada da sessão",
+        help="A venda offline chegou depois que esta sessão foi fechada. Fica nela, para o gerente conciliar.")),
+    ("recuperada_em", fields.Datetime("Recuperada em")),
+    ("conciliacao", fields.Selection([("pendente", "Pendente"), ("conciliada", "Conciliada")], "Conciliação")),
+    ("conciliada_por", fields.Many2one("core.user", "Conciliada por")),
+    ("conciliada_em", fields.Datetime("Conciliada em")),
+    ("conciliacao_nota", fields.Text("Nota da conciliação")),
+    ("pendencia_fiscal", fields.Text(
+        "Pendência fiscal",
+        help="Por que a NFC-e desta venda não saiu sozinha (ex.: relógio do caixa errado, cadastro incompleto).")),
+):
+    if _campo not in Venda._fields:
+        Venda._add_field(_campo, _def)

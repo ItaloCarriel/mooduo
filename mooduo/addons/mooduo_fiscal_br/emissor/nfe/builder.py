@@ -180,6 +180,7 @@ class NotaFiscal:
     transporte: dict | None = None  # {transporta, veiculo, volume} quando modFrete 0 ou 3
     responsavel_tecnico: dict | None = None  # {cnpj, contato, email, fone}
     troco: Decimal = Decimal("0")            # vTroco: quanto o cliente recebeu de volta (pagamento em dinheiro acima do total)
+    fuso: dt.tzinfo | None = None            # fuso fiscal da empresa emitente: dhEmi e dhCont saem com este offset
 
 
 # --------------------------------------------------------------------------- XML
@@ -486,11 +487,18 @@ def _transporte(transp, nf: NotaFiscal):
             _el(o, "pesoB", f"{d(vol['peso_bruto']):.3f}")
 
 
+def _no_fuso(quando: dt.datetime, fuso: dt.tzinfo | None) -> dt.datetime:
+    """Data/hora com o offset do fuso fiscal da empresa (AM/RO/MT -04:00, AC -05:00, PA -03:00).
+
+    Sem ``fuso`` (chamadas antigas), valor sem fuso é lido no fuso do processo e valor com fuso fica como está."""
+    if quando.tzinfo is None:
+        quando = quando.replace(tzinfo=fuso) if fuso is not None else quando.astimezone()
+    return quando.astimezone(fuso) if fuso is not None else quando
+
+
 def montar(nf: NotaFiscal) -> tuple[etree._Element, str]:
     """Devolve ``(elemento NFe sem assinatura, chave de acesso)``."""
-    emissao = nf.emissao or dt.datetime.now().astimezone()
-    if emissao.tzinfo is None:
-        emissao = emissao.astimezone()
+    emissao = _no_fuso(nf.emissao or dt.datetime.now().astimezone(), nf.fuso)
     cnf = nf.codigo_numerico if nf.codigo_numerico is not None else random.SystemRandom().randrange(1, 99999999)
     chave = chave_acesso(nf.emitente.endereco.uf, emissao, nf.emitente.cnpj, nf.modelo, nf.serie, nf.numero,
                          nf.tp_emis, cnf)
@@ -522,8 +530,10 @@ def montar(nf: NotaFiscal) -> tuple[etree._Element, str]:
     if nf.tp_emis != 1:
         if not (nf.contingencia_em and nf.contingencia_motivo):
             raise ValueError("emissão em contingência exige a data/hora e a justificativa (15 a 256 caracteres)")
-        _el(ide, "dhCont", nf.contingencia_em.replace(microsecond=0).isoformat())
-        _el(ide, "xJust", nf.contingencia_motivo)
+        if not 15 <= len(nf.contingencia_motivo.strip()) <= 256:
+            raise ValueError("a justificativa da contingência (xJust) precisa ter de 15 a 256 caracteres")
+        _el(ide, "dhCont", _no_fuso(nf.contingencia_em, nf.fuso).replace(microsecond=0).isoformat())
+        _el(ide, "xJust", nf.contingencia_motivo.strip())
     for ref_chave in nf.chaves_referenciadas or []:
         ch = "".join(c for c in str(ref_chave) if c.isalnum())
         if len(ch) == 44:

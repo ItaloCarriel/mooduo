@@ -153,7 +153,8 @@ def test_pdv_com_matriz_quebrada_mostra_mensagem_e_a_venda_fica_pendente(make_en
         assert chamadas == []                                            # nada foi à SEFAZ (nem à falsa)
         v = env["pos.venda"].browse([venda.id])
         assert v.estado == "paga" and not v.documento_fiscal_id         # venda segue paga, sem nota: pendente
-        assert N.dados_fiscais(env, v)["estado"] == "nenhuma"            # o cupom oferece emitir de novo
+        d = N.dados_fiscais(env, v)                                       # #205: a pendencia_fiscal fica visivel
+        assert d["estado"] == "rejeitada" and "matriz de versões" in d["motivo"]   # e o cupom oferece tentar de novo
 
 
 def test_botao_do_cupom_nunca_devolve_500(monkeypatch):

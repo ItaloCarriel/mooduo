@@ -561,6 +561,38 @@ def _restringir_vendas_da_loja(conn, user_id, apps: list[dict]) -> None:
         apps[i] = {**apps[i], "menus": [m for m in apps[i].get("menus", []) if m[1] not in fora]}   # cópia: APPS é global
 
 
+def _entregas_assume_carrinhos(apps: list[dict], conn, ctx: dict) -> list[dict]:
+    """App Entregas instalado e ligado para a empresa: Entregas e Recebimentos saem dos menus de Vendas e Compras (nos
+    pedidos fica o botão do topo) e a lista de carrinhos (``/carrinhos``) passa a abrir dentro do app Entregas.
+
+    Quem não tem acesso ao app também não vê os itens em Vendas e Compras; a lista continua no contexto de Vendas para
+    essa pessoa (o botão do pedido abre o carrinho com ``?app=vendas``). "Notas em conferência" só aparece com a Entrada
+    de mercadoria instalada, com a conferência ligada e para quem vê a Entrada (a lista e a regra são as dela)."""
+    import types
+
+    from ..orm.acesso import Acesso
+
+    tem_entregas = any(a["key"] == "entregas" for a in apps)
+
+    def sem_carrinhos(menus):
+        return [m for m in menus if not (isinstance(m[1], str) and m[1].partition("?")[0] == "/carrinhos")]
+
+    saida = []
+    for a in apps:
+        if a["key"] in ("vendas", "compras"):
+            a = {**a, "menus": sem_carrinhos(a.get("menus", []))}
+            if tem_entregas:
+                a["prefixes"] = tuple(p for p in a.get("prefixes", ()) if p != "/carrinhos")
+        elif a["key"] == "entregas":
+            conferencia = ("mooduo_entrada" in installed_modules(conn)
+                           and company_setting(ctx, "entrada.habilitar_conferencia") is not False
+                           and Acesso(types.SimpleNamespace(conn=conn, user_id=ctx["user"]["id"])).app_visivel("entrada"))
+            menus = [m for m in a.get("menus", []) if conferencia or not str(m[1]).startswith("/entrada/")]
+            a = {**a, "menus": menus, "prefixes": tuple(a.get("prefixes", ())) + ("/carrinhos",)}
+        saida.append(a)
+    return saida
+
+
 def _apps_dentro_de_outro(apps: list[dict]) -> list[dict]:
     """App com ``dentro_de`` (o Estoque dentro do Catálogo; Notas recebidas e Entrada de mercadoria dentro de Compras)
     não ganha ícone na grade: os menus dele passam para o app de destino, num submenu com o nome dele, e os endereços
@@ -637,6 +669,8 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
                 data["apps"] = [x for x in data["apps"] if x["key"] != "servicos"]
             data["apps"] = _restringir_apps(conn, ctx["user"]["id"], data["apps"])
             _restringir_vendas_da_loja(conn, ctx["user"]["id"], data["apps"])
+            if "mooduo_entregas" in installed_modules(conn) and "mooduo_entregas" not in _fora:
+                data["apps"] = _entregas_assume_carrinhos(data["apps"], conn, ctx)
         if company_setting(ctx, "entrada.habilitar_conferencia") is False:
             for a in data["apps"]:
                 if a["key"] == "entrada":
@@ -1215,6 +1249,12 @@ APPS: list[dict] = [
      "prefixes": ("/compras", "/devolucao-compra"), "menus": [("Pedidos de compra", "/compras"),
                                         ("Recebimentos", "/carrinhos?f=recebimento&app=compras"),
                                         ("Devoluções de compra", "/financeiro/movimentos?f=devolucoes_compra&app=compras")]},
+    # Entregas (opcional, por empresa): com o app ligado, /carrinhos passa a ser dele e Entregas/Recebimentos saem de
+    # Vendas e Compras (_entregas_assume_carrinhos). O prefixo /carrinhos não entra aqui: sem o app, a guarda de módulo
+    # (que lê APPS) e o menu continuam tratando a lista como de Vendas.
+    {"key": "entregas", "name": "Entregas", "href": "/entregas", "module": "mooduo_entregas", "prefixes": ("/entregas",),
+     "menus": [("Painel", "/entregas"), ("Entregas", "/carrinhos?f=entrega"), ("Recebimentos", "/carrinhos?f=recebimento"),
+               ("Todos", "/carrinhos"), ("Notas em conferência", "/entrada/conferencias/lista?f=est_aberta")]},
     {"key": "catalogo", "name": "Catálogo", "href": "/produtos", "module": "mooduo_core",
      "prefixes": ("/produtos", "/catalogo"), "menus": [
          ("Produtos", "/produtos"), ("Cadastrar vários", "/produtos/lote"),
@@ -2150,6 +2190,7 @@ ROTAS_SOB_DEMANDA = {
     "mooduo_petshop": ["petshop_web"],                       # telas de pacotes: as genéricas (records); o guarda vale pelo prefixo /petshop
     "mooduo_website": ["site_web"],
     "mooduo_loja_roupas": ["loja_web"],                     # guarda de instalação; a da empresa é o ramo (guarda_modulos)
+    "mooduo_entregas": ["entregas_web"],                    # painel (/entregas) e registro por item
 }
 _rotas_carregadas: set[str] = set()
 _modulos_ativos: set[str] | None = None            # None: sem banco para consultar, tudo vale (ferramentas, documentação)

@@ -98,8 +98,8 @@ def test_ordem_da_lista_e_studio_antes_de_apps(monkeypatch):
     assert chaves.index("oficina") < chaves.index("servicos")             # /servicos/veiculos é da oficina
     for ramo in ("restaurante", "petshop", "salao", "barbearia", "oficina", "refrigeracao", "loja_roupas"):
         assert chaves.index(ramo) < chaves.index("servicos") < chaves.index("pdv")
-    assert chaves[chaves.index("pdv"):chaves.index("pdv") + 11] == [
-        "pdv", "vendas", "compras", "catalogo", "contatos", "financeiro", "fiscal", "frete", "site", "apps",
+    assert chaves[chaves.index("pdv"):chaves.index("pdv") + 12] == [
+        "pdv", "vendas", "compras", "entregas", "catalogo", "contatos", "financeiro", "fiscal", "frete", "site", "apps",
         "configuracoes"]
     monkeypatch.setattr(A, "custom_apps", lambda conn: [{"key": "x_meu", "name": "Meu app", "href": "/x/meu",
                                                          "module": "x_meu", "ready": True, "menus": []}])

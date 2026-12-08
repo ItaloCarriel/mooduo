@@ -172,16 +172,28 @@ CONFIG["compra.pedido"]["antes_form"] = _garantir_pagamentos
 def botoes_carrinho(rec) -> list[dict]:
     if not rec or not rec.id:
         return []
+    from ..addons.mooduo_entregas import acesso as entregas
+
     base = f"/carrinhos/{rec.id}"
     out = []
+    # App Entregas ligado: registrar e concluir é de quem tem o app; cancelar e reabrir, só do Administrador dele.
+    env = getattr(rec, "env", None)
+    app = env is not None and entregas.ligado_no_env(env)
+    registra = not app or entregas.pode_registrar(env)
+    cancela = not app or entregas.pode_cancelar(env)
     if rec.estado in ("pendente", "parcial"):
         feito = "entregue" if rec.tipo == "entrega" else "recebido"
         coisa = "a entrega" if rec.tipo == "entrega" else "o recebimento"
-        out.append({"url": base + "/concluir", "label": "Marcar tudo como " + feito, "primary": True,
-                    "confirm": f"Todos os itens ficam {feito}s. Não gera lançamento contábil.", "confirm_title": f"Concluir {coisa}?"})
-        out.append({"url": base + "/cancelar", "label": "Cancelar", "confirm": f"{coisa.capitalize()} sai do controle. Dá para reabrir.",
-                    "confirm_title": f"Cancelar {coisa}?"})
-    elif rec.estado == "cancelado":
+        if app and registra:
+            out.append({"url": f"/entregas/carrinhos/{rec.id}/registrar", "method": "get", "modal": "entregas", "primary": True,
+                        "label": "Registrar entrega" if rec.tipo == "entrega" else "Registrar recebimento"})
+        if registra:
+            out.append({"url": base + "/concluir", "label": "Marcar tudo como " + feito, "primary": not app,
+                        "confirm": f"Todos os itens ficam {feito}s. Não gera lançamento contábil.", "confirm_title": f"Concluir {coisa}?"})
+        if cancela:
+            out.append({"url": base + "/cancelar", "label": "Cancelar", "confirm": f"{coisa.capitalize()} sai do controle. Dá para reabrir.",
+                        "confirm_title": f"Cancelar {coisa}?"})
+    elif rec.estado == "cancelado" and cancela:
         out.append({"url": base + "/reabrir", "label": "Reabrir", "primary": True})
     if rec.venda_id:
         out.append({"url": f"/vendas/{rec.venda_id}", "label": "Abrir o pedido", "method": "get"})
@@ -502,21 +514,35 @@ def boleto_pdf(request: Request, pid: uuid.UUID):
 def carrinho_concluir(request: Request, rid: uuid.UUID):
     from ..addons.mooduo_fatura.servico import concluir_carrinho
 
-    return _acao(request, "ped.carrinho", rid, lambda env, rec: concluir_carrinho(env, rec), lambda r: "Entrega concluída." if r.tipo == "entrega" else "Recebimento concluído.")
+    return _acao(request, "ped.carrinho", rid, _com_acesso_de_entregas("concluir", concluir_carrinho),
+                 lambda r: "Entrega concluída." if r.tipo == "entrega" else "Recebimento concluído.")
 
 
 @router.post("/carrinhos/{rid}/cancelar")
 def carrinho_cancelar(request: Request, rid: uuid.UUID):
     from ..addons.mooduo_fatura.servico import cancelar_carrinho
 
-    return _acao(request, "ped.carrinho", rid, lambda env, rec: cancelar_carrinho(env, rec), lambda r: "Entrega cancelada." if r.tipo == "entrega" else "Recebimento cancelado.")
+    return _acao(request, "ped.carrinho", rid, _com_acesso_de_entregas("cancelar", cancelar_carrinho),
+                 lambda r: "Entrega cancelada." if r.tipo == "entrega" else "Recebimento cancelado.")
 
 
 @router.post("/carrinhos/{rid}/reabrir")
 def carrinho_reabrir(request: Request, rid: uuid.UUID):
     from ..addons.mooduo_fatura.servico import reabrir_carrinho
 
-    return _acao(request, "ped.carrinho", rid, lambda env, rec: reabrir_carrinho(env, rec), lambda r: "Entrega reaberta." if r.tipo == "entrega" else "Recebimento reaberto.")
+    return _acao(request, "ped.carrinho", rid, _com_acesso_de_entregas("reabrir", reabrir_carrinho),
+                 lambda r: "Entrega reaberta." if r.tipo == "entrega" else "Recebimento reaberto.")
+
+
+def _com_acesso_de_entregas(acao: str, fn):
+    """Com o app Entregas ligado, a ação passa pelo grupo dele (cancelar e reabrir só o Administrador); sem o app, igual."""
+    from ..addons.mooduo_entregas import acesso as entregas
+
+    def rodar(env, rec):
+        entregas.conferir(env, acao)
+        return fn(env, rec)
+
+    return rodar
 
 
 def _abrir_carrinho(request: Request, modelo: str, campo: str, rid: uuid.UUID, app: str):

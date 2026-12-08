@@ -167,14 +167,30 @@ def registrar(sub) -> None:
 # da Entrada ligadas ao título. Fica no fim do arquivo para não disputar linha com as etapas do plano contábil.
 def _titulos(env, cid, a) -> dict:
     from ..mooduo_fatura.rastro_titulos import corrigir
+    from ..mooduo_fatura.servico import permitir_valor_de_parcela_lancada
 
-    return corrigir(env, cid, a)
+    with permitir_valor_de_parcela_lancada():          # a correção com rastro é a única que muda o valor da parcela lançada
+        return corrigir(env, cid, a)
 
 
 def _titulos_reverter(env, cid, a) -> dict:
     from ..mooduo_fatura.rastro_titulos import reverter
+    from ..mooduo_fatura.servico import permitir_valor_de_parcela_lancada
 
-    return reverter(env, cid, a)
+    with permitir_valor_de_parcela_lancada():
+        return reverter(env, cid, a)
 
 
 ACOES.update({"titulos": _titulos, "titulos-reverter": _titulos_reverter})
+
+
+# Conciliação card × razão (seção 9.5 do parecer do Contador): só leitura, a transação fica em modo read only.
+def _conciliacao(env, cid, a) -> dict:
+    from ..mooduo_fatura.conciliacao_card_razao import conciliar
+
+    env.conn.execute("SET LOCAL transaction_read_only = on")
+    return conciliar(env, cid, a)
+
+
+ACOES["conciliacao"] = _conciliacao
+SO_LEITURA.add("conciliacao")

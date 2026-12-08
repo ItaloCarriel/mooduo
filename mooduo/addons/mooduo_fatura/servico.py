@@ -9,6 +9,8 @@ adiada, a fatura ligada a esse pedido.
 from __future__ import annotations
 
 from mooduo import clock
+import contextlib
+import contextvars
 import datetime as dt
 import uuid
 from decimal import ROUND_HALF_UP, Decimal
@@ -261,6 +263,42 @@ def _gerar_parcelas(env, mov, pedido) -> None:
                "data_vencimento": ps[0]["vencimento"]})
 
 
+# Parcela de fatura lançada não muda de valor pela tela (seção 9.3, D2, do parecer do Contador): editar o valor deixa a
+# situação e o ``pago`` incoerentes e tira a parcela do card sem baixa. Só a correção com rastro (``contabil titulos``,
+# que grava antes e depois em ``fin_mig_0034_bkp``) muda o valor, dentro de ``permitir_valor_de_parcela_lancada()``.
+_VALOR_LANCADO_LIVRE = contextvars.ContextVar("mooduo_valor_parcela_lancada", default=False)
+
+
+@contextlib.contextmanager
+def permitir_valor_de_parcela_lancada():
+    """Libera a troca do valor de parcela de fatura lançada só dentro do bloco (correção com rastro e a reversão dela)."""
+    token = _VALOR_LANCADO_LIVRE.set(True)
+    try:
+        yield
+    finally:
+        _VALOR_LANCADO_LIVRE.reset(token)
+
+
+def _conferir_parcela(mov, vals, rec, situacao, valor, pago) -> None:
+    """Recusa a gravação que deixa a parcela incoerente: ``paga`` com ``valor − pago > 0`` ou ``aberta`` já quitada, e
+    a troca do valor de parcela de fatura lançada. Só confere quando a gravação mexe em valor, pago ou situação: a
+    parcela antiga já incoerente não trava outras edições e não é corrigida sem o rito do Contador."""
+    if rec is not None and not any(k in vals for k in ("valor", "pago", "situacao")):
+        return
+    if (rec is not None and "valor" in vals and _d(vals["valor"]) != _d(rec.valor) and mov and mov.estado == "lancado"
+            and not _VALOR_LANCADO_LIVRE.get()):
+        raise FaturaErro(f"A parcela {rec.numero or ''} é de fatura lançada: o valor não pode ser alterado. Para corrigir, "
+                         "estorne a fatura e lance de novo, ou peça a correção com rastro ao Contador.")
+    if situacao == "cancelada":
+        return
+    resta = valor - pago
+    if situacao == "paga" and resta > 0:
+        raise FaturaErro(f"Parcela marcada como paga com R$ {resta:,.2f} ainda em aberto (valor − pago). Registre o "
+                         "pagamento pela baixa, que grava o pago e o rastro.".replace(",", "X").replace(".", ",").replace("X", "."))
+    if situacao == "aberta" and valor > 0 and resta <= 0:
+        raise FaturaErro("Parcela aberta já quitada (pago igual ou maior que o valor): a situação deve ser paga.")
+
+
 def _parcela_hook(model, vals, rec):
     """A parcela guarda a conta do parceiro (a receber ou a pagar) e o saldo: o valor enquanto está aberta, zero depois."""
     env = model.env
@@ -275,6 +313,7 @@ def _parcela_hook(model, vals, rec):
     valor = vals["valor"] if "valor" in vals else (rec.valor if rec else 0)
     pago = _d(vals["pago"]) if "pago" in vals else (_d(rec.pago) if rec else ZERO)
     vals["saldo"] = max(_d(valor) - pago, ZERO) if situacao == "aberta" else ZERO     # valor menos o já pago
+    _conferir_parcela(mov, vals, rec, situacao, _d(valor), pago)
     return vals
 
 
@@ -1058,6 +1097,22 @@ def cancelar(env, mov, justificativa: str | None = None):
     return mov
 
 
+def _sinalizar_pagamentos_sem_baixa(env, mov) -> str:
+    """Recebimento ou pagamento em vigor da fatura sem ``fin.parcela_baixa`` (antigo, do PDV ou do extrato): o estorno
+    não o acha nem o estorna. Não gera lançamento (a correção depende da decisão do Contador e do Italo, D4): só avisa
+    no log e devolve o texto que vai na narração do documento de estorno."""
+    from .conciliacao_card_razao import aviso_pagamentos_sem_baixa, pagamentos_sem_baixa
+
+    pags = pagamentos_sem_baixa(env, mov)
+    if not pags:
+        return ""
+    import logging
+
+    logging.getLogger(__name__).warning("estorno de %s: pagamento sem baixa não estornado: %s", mov.nome,
+                                        ", ".join(p.nome or str(p.id) for p in pags))
+    return "\n" + aviso_pagamentos_sem_baixa(pags)
+
+
 def estornar_movimento(env, mov, justificativa: str | None = None):
     """Rascunho é cancelado. Lançado ganha um documento invertido e fica marcado como estornado.
 
@@ -1095,7 +1150,7 @@ def estornar_movimento(env, mov, justificativa: str | None = None):
         })
     if not linhas:
         raise FaturaErro("Não há partidas para estornar.")
-    nota = f"Estorno de {mov.nome}" + (f"\n{texto}" if texto else "")
+    nota = f"Estorno de {mov.nome}" + (f"\n{texto}" if texto else "") + _sinalizar_pagamentos_sem_baixa(env, mov)
     rev = env["fin.movimento"].create({
         "tipo": ESTORNO.get(mov.tipo, "lancamento"), "parceiro_id": mov.parceiro_id,
         "diario_id": mov.diario_id, "data": _hoje(env), "ref": mov.nome, "origem": mov.nome,

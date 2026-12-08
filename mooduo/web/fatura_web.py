@@ -204,10 +204,11 @@ def _origem(request, model: str, rid, nome) -> None:
     request.session["crumb_origem"] = [[cfg["title"], cfg["base"]], [nome or "", f"{cfg['base']}/{rid}"]]
 
 
-def _acao(request, model: str, rid: uuid.UUID, fn, ok: str, *, destino=None):
+def _acao(request, model: str, rid: uuid.UUID, fn, ok: str, *, destino=None, aviso=None):
     ctx = load_context(request)
     base = CONFIG[model]["base"]
     volta = f"{base}/{rid}"
+    alerta = None
     try:
         with env_of(ctx) as env:
             rec = env[model].browse([rid])
@@ -216,6 +217,7 @@ def _acao(request, model: str, rid: uuid.UUID, fn, ok: str, *, destino=None):
             nome_ped = rec.nome
             ok = ok(rec) if callable(ok) else ok
             res = fn(env, rec)
+            alerta = aviso(env, rec) if aviso else None
             if destino and res:
                 novo = destino(res)
                 if novo:
@@ -225,7 +227,10 @@ def _acao(request, model: str, rid: uuid.UUID, fn, ok: str, *, destino=None):
     except Exception as exc:  # noqa: BLE001
         toast(request, "error", str(exc) if isinstance(exc, FaturaErro) else friendly_error(exc))
     else:
-        toast(request, "success", ok)
+        if alerta:
+            toast(request, "warning", f"{ok} {alerta}")
+        else:
+            toast(request, "success", ok)
     return RedirectResponse(volta, status_code=303)
 
 
@@ -646,4 +651,14 @@ async def movimento_estornar(request: Request, rid: uuid.UUID):
     texto = str(form.get("justificativa") or "")
     return _acao(request, "fin.movimento", rid,
                  lambda env, rec: _estornar(env, rec, texto), "Estorno lançado.",
-                 destino=lambda mov: f"/financeiro/movimentos/{mov.id}" if mov else None)
+                 destino=lambda mov: f"/financeiro/movimentos/{mov.id}" if mov else None, aviso=_aviso_sem_baixa)
+
+
+def _aviso_sem_baixa(env, rec) -> str | None:
+    """Depois do estorno: recebimento ou pagamento da fatura sem baixa ficou em vigor (não é estornado nem lançado)."""
+    from ..addons.mooduo_fatura.conciliacao_card_razao import aviso_pagamentos_sem_baixa, pagamentos_sem_baixa
+
+    mov = env["fin.movimento"].browse([rec.id])
+    if not mov or not mov.estornado:
+        return None
+    return aviso_pagamentos_sem_baixa(pagamentos_sem_baixa(env, mov)) or None

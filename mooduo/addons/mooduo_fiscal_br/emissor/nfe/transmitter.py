@@ -16,7 +16,9 @@ Regras de segurança:
 Pacote XSD: o vigente no MOMENTO DA TRANSMISSÃO (``em``; o serviço passa ``matriz.momento_transmissao(env)``, no
 fuso da empresa), nunca o do dhEmi. Contingência transmitida depois valida no pacote da transmissão; se ele recusar,
 a nota fica pendente (situação mantida, motivo explícito), sem alterar o dhEmi nem remontar o XML. Na janela de
-virada o XML é validado nos dois pacotes (``validator.validar_transmissao``).
+virada (fuso da empresa ou de Brasília) o XML é validado também no outro pacote (``validator.validar_transmissao``):
+recusa bloqueia só se a virada é estrita (``janela_estrita``); senão vira tentativa ``aviso_virada``. Recusa
+estrita na emissão normal grava a nota como ``rejeitada`` (cStat 0, motivo explícito) e a tentativa ``validacao``.
 """
 
 from __future__ import annotations
@@ -30,7 +32,7 @@ from lxml import etree
 
 from ..nucleo import assinatura, roteamento, xsd
 from ..nucleo import matriz as _matriz
-from ..nucleo.erros import ErroConfiguracao, ErroRejeicao, ErroSchema
+from ..nucleo.erros import ErroConfiguracao, ErroJanelaVirada, ErroRejeicao, ErroSchema
 from ..nucleo.matriz import pacote_vigente
 from ..nucleo.transporte import ClienteSoap
 from . import builder, validator
@@ -140,6 +142,16 @@ def _interpretar_protocolo(prot, chave: str):
     return cstat, motivo, _q(prot, "nProt") or ""
 
 
+def _quando(em) -> str:
+    return em.strftime("%d/%m/%Y %H:%M") if isinstance(em, dt.datetime) else f"{em:%d/%m/%Y}"
+
+
+def _registrar_avisos(repo: Repositorio, chave: str, avisos: list[str]) -> None:
+    """Aviso da janela de virada não estrita: a nota seguiu, mas fica a tentativa com o motivo (para a Fiscal ver)."""
+    for aviso in avisos:
+        repo.registrar_tentativa(chave, "aviso_virada", cstat=0, motivo=aviso[:255], http=0)
+
+
 def emitir(nf: builder.NotaFiscal, assinador: assinatura.Assinador, soap: ClienteSoap, repo: Repositorio, *,
            permitir_producao: bool = False, id_lote: str | None = None, autorizador: str | None = None,
            em: dt.date | dt.datetime | None = None, csc: str = "", id_token: str = "", url_qr: str = "",
@@ -159,9 +171,20 @@ def emitir(nf: builder.NotaFiscal, assinador: assinatura.Assinador, soap: Client
                          anterior.get("xml_autorizado", b""), adotado_da_consulta=True)
     assinar_nfe(nfe, assinador, modelo=nf.modelo, em=em)
     envi = montar_envio(nfe, id_lote=id_lote or dt.datetime.now().strftime("%Y%m%d%H%M%S"))
-    pacote = validator.validar_transmissao(envi, modelo=nf.modelo, em=em)  # sem rede se o XSD recusar
+    avisos: list[str] = []
+    try:
+        pacote = validator.validar_transmissao(envi, modelo=nf.modelo, em=em, avisos=avisos)  # sem rede se recusar
+    except ErroJanelaVirada as exc:
+        # recusa na janela de virada (estrita): nada foi à SEFAZ; fica registrado o motivo e a tentativa
+        motivo = f"Recusada na validação local, não enviada à SEFAZ ({_quando(em)}). {exc}"
+        repo.gravar(chave, situacao="rejeitada", cstat=0, motivo=motivo[:255], xml_assinado=etree.tostring(nfe),
+                    ambiente=nf.ambiente, modelo=nf.modelo, serie=nf.serie, numero=nf.numero, tp_emis=nf.tp_emis,
+                    pacote_xsd=pacote_vigente(doc, em).id)
+        repo.registrar_tentativa(chave, "validacao", cstat=0, motivo=motivo[:255], http=0)
+        raise
     repo.gravar(chave, situacao="assinada", xml_assinado=etree.tostring(nfe), ambiente=nf.ambiente, modelo=nf.modelo,
                 serie=nf.serie, numero=nf.numero, tp_emis=nf.tp_emis, pacote_xsd=pacote.id)
+    _registrar_avisos(repo, chave, avisos)
 
     resp = _chamar(soap, doc, nf.emitente.endereco.uf, "autorizacao", nf.ambiente, envi, autorizador=autorizador)
     return _concluir(nfe, chave, resp, repo, soap, nf, autorizador=autorizador, em=em)
@@ -224,16 +247,17 @@ def autorizar_xml(xml, soap: ClienteSoap, repo: Repositorio, *, uf: str, ambient
     em = em if em is not None else _matriz.agora()      # momento da transmissão (escolhe o pacote XSD)
     doc = "nfce" if modelo == 65 else "nfe"
     envi = montar_envio(nfe, id_lote=id_lote or dt.datetime.now().strftime("%Y%m%d%H%M%S"))
+    avisos: list[str] = []
     try:
-        pacote = validator.validar_transmissao(envi, modelo=modelo, em=em)
+        pacote = validator.validar_transmissao(envi, modelo=modelo, em=em, avisos=avisos)
     except ErroSchema as exc:
-        quando = em.strftime("%d/%m/%Y %H:%M") if isinstance(em, dt.datetime) else f"{em:%d/%m/%Y}"
         motivo = (f"Pendente: o XML assinado não passou no pacote {pacote_vigente(doc, em).id}, vigente na "
-                  f"transmissão ({quando}). Não foi enviado; dhEmi e XML não foram alterados. {exc}")
+                  f"transmissão ({_quando(em)}). Não foi enviado; dhEmi e XML não foram alterados. {exc}")
         repo.gravar(chave, situacao=(anterior or {}).get("situacao") or "contingencia", motivo=motivo[:255])
         repo.registrar_tentativa(chave, "validacao", cstat=0, motivo=motivo[:255], http=0)
-        raise ErroSchema(motivo, exc.erros) from exc
+        raise type(exc)(motivo, exc.erros) from exc        # ErroJanelaVirada continua ErroJanelaVirada
     repo.gravar(chave, pacote_xsd=pacote.id)          # rastreio: o pacote é o da transmissão
+    _registrar_avisos(repo, chave, avisos)
     resp = _chamar(soap, doc, uf, "autorizacao", ambiente, envi)
     from types import SimpleNamespace
 

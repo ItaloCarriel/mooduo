@@ -102,7 +102,8 @@ def test_momento_transmissao_no_fuso_da_empresa(monkeypatch):
 
 
 @pytest.mark.parametrize("hora, minuto, dia, esperado", [
-    (21, 59, VESPERA, None), (22, 0, VESPERA, "PL_010i"), (23, 59, VESPERA, "PL_010i"),
+    (20, 59, VESPERA, None), (21, 0, VESPERA, "PL_010i"),        # 21:00 em Manaus = 22:00 de Brasília (rodada 2)
+    (22, 0, VESPERA, "PL_010i"), (23, 59, VESPERA, "PL_010i"),
     (0, 0, VIRADA, "PL_010h"), (1, 59, VIRADA, "PL_010h"), (2, 0, VIRADA, None)])
 def test_janela_de_virada(hora, minuto, dia, esperado):
     for doc in ("nfe", "nfce"):

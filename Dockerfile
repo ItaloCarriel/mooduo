@@ -26,6 +26,9 @@ COPY --chown=mooduo:mooduo . .
 # /app/data: chave gerada e o que mais o nó guardar entre restarts (volume mooduo_data no compose)
 RUN mkdir -p /app/data && chown mooduo:mooduo /app/data
 USER mooduo
+# Fiscal: a matriz de versões e os XSD oficiais precisam carregar. Se não, o BUILD falha e o container antigo segue
+# no ar, em vez de o caixa descobrir na hora da nota (emissor/checagem.py; sem banco nem rede).
+RUN python -m mooduo.addons.mooduo_fiscal_br.emissor.checagem
 
 EXPOSE 8080
 HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=5 \

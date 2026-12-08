@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 from decimal import Decimal as D
 
 import pytest
 from fastapi.testclient import TestClient
 from starlette.requests import Request
 
-from mooduo.addons.mooduo_fatura import servico as F
 from mooduo.addons.mooduo_service import servico as S
 from mooduo.orm import Filter
 
@@ -166,7 +166,7 @@ def web():
 
 
 def test_consulta_abre_a_ficha_e_o_periodo(web):
-    web.post("/login", data={"login": "admin", "senha": "19980618"})
+    web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
     page = web.get("/servicos/novo")
     assert page.status_code == 200, page.text[:500]
     for texto in ("Defeito reclamado", "Orçamento", "Recebimento", "Checklist", "Serviço em campo", "Equipamento"):

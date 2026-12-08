@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}{{ redir.caminho_antigo if redir else 'Novo redirecionamento' }} · Redirecionamentos{% endblock %}
+{% block content %}
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Site', '/site'), ('Redirecionamentos', base), (redir.caminho_antigo if redir else 'Novo', None)]) }}</div>
+</div>
+<div class="o-content o-form-view">
+  <div class="o-form-renderer">
+    <div class="o-form-sheet">
+      <div class="o-title"><h1>{{ 'Redirecionamento' if redir else 'Novo redirecionamento' }}</h1></div>
+      {% if redir and not redir.manual %}
+      <p class="o-muted">Criado sozinho quando o endereço da página{% if pagina_nome %} “{{ pagina_nome }}”{% endif %} mudou.</p>
+      {% endif %}
+      <form method="post" action="{{ base }}/{{ redir.id if redir else 'novo' }}" id="form-redirecionamento">
+        <div class="o-group">
+          <div class="o-field">
+            <label for="redir-origem">Endereço antigo</label>
+            <div class="o-field-widget">
+              <input id="redir-origem" name="origem" class="mono" required maxlength="300" placeholder="/promocao-antiga" value="{{ redir.caminho_antigo if redir else '' }}" aria-describedby="redir-origem-ajuda">
+              <p id="redir-origem-ajuda" class="o-field-help">Caminho dentro do site, começando com /.</p>
+            </div>
+          </div>
+          <div class="o-field">
+            <label for="redir-destino">Endereço novo</label>
+            <div class="o-field-widget">
+              <input id="redir-destino" name="destino" class="mono" required maxlength="300" placeholder="/promocao ou https://…" value="{{ redir.caminho_novo if redir else '' }}" aria-describedby="redir-destino-ajuda">
+              <p id="redir-destino-ajuda" class="o-field-help">Um caminho do site (/contato) ou um endereço completo (https://…).</p>
+            </div>
+          </div>
+          <div class="o-field">
+            <span class="o-label">Tipo</span>
+            <div class="o-field-widget" style="display:flex;flex-direction:column;gap:6px">
+              {% set tipo = redir.tipo if redir else '301' %}
+              <label><input type="radio" name="tipo" value="301" {% if tipo == '301' %}checked{% endif %}> Permanente (301): o endereço mudou de vez; os buscadores passam a mostrar o novo.</label>
+              <label><input type="radio" name="tipo" value="302" {% if tipo != '301' %}checked{% endif %}> Temporário (302): só por um tempo; os buscadores continuam com o antigo.</label>
+            </div>
+          </div>
+          {% if redir %}
+          <div class="o-field">
+            <span class="o-label">Ativo</span>
+            <div class="o-field-widget">
+              <label class="o-switch">
+                <input type="checkbox" name="ativo" value="1" {% if redir.ativo %}checked{% endif %}>
+                <span class="o-switch-ui" aria-hidden="true"></span><span class="o-muted">Desligado, o endereço antigo deixa de levar ao novo.</span>
+              </label>
+            </div>
+          </div>
+          {% endif %}
+        </div>
+        <div class="o-form-buttons">
+          <button class="o-btn o-btn-primary" type="submit">{{ 'Salvar' if redir else 'Criar redirecionamento' }}</button>
+          <a class="o-btn o-btn-secondary" href="{{ base }}">Voltar</a>
+        </div>
+      </form>
+      {% if redir %}
+      <form method="post" action="{{ base }}/{{ redir.id }}/excluir" data-confirm="Excluir este redirecionamento? O endereço antigo deixa de levar ao novo." class="o-form-buttons" style="margin-top:12px">
+        <button class="o-btn o-btn-danger" type="submit">Excluir</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

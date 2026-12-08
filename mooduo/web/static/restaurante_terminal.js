@@ -3,7 +3,9 @@
 (function () {
   var raiz = document.getElementById("tm");
   if (!raiz) return;
-  var K_DADOS = "mooduoTerminalDados", K_FILA = "mooduoTerminalFila", K_CARRINHO = "mooduoTerminalCarrinho";
+  // a cópia no aparelho é por empresa: quem troca de empresa não vê as mesas e os pratos da outra (nem pede as fotos dela)
+  var EMPRESA = raiz.getAttribute("data-empresa") || "";
+  var K_DADOS = "mooduoTerminalDados:" + EMPRESA, K_FILA = "mooduoTerminalFila:" + EMPRESA, K_CARRINHO = "mooduoTerminalCarrinho:" + EMPRESA;
   var el = function (id) { return document.getElementById(id); };
   var estado = { dados: null, mesaId: null, carrinho: [], fila: [], enviando: false, online: true };
 
@@ -36,7 +38,7 @@
 
   // ---------------------------------------------------------------- dados (mesas e cardápio)
   function carregarDados() {
-    return fetch("/restaurante/terminal/dados", { credentials: "same-origin" })
+    return fetch("/restaurante/terminal/dados?empresa=" + encodeURIComponent(EMPRESA), { credentials: "same-origin" })   // o SW guarda uma cópia por empresa
       .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
       .then(function (d) { estado.dados = d; gravar(K_DADOS, d); estado.online = true; })
       .catch(function () { estado.online = false; if (!estado.dados) estado.dados = ler(K_DADOS, null); })
@@ -55,20 +57,42 @@
     el("tm-busca").focus();
   }
 
+  // kanban das mesas: uma coluna por situação (a busca de mesa filtra as colunas)
+  var COLUNAS_MESA = [["livre", "Livre"], ["consumindo", "Consumindo"], ["cliente", "Pedido do cliente"], ["chamado", "Chamando"]];
+  function situacaoDaMesa(m) {
+    return m.chamado ? "chamado" : m.esperando ? "cliente" : m.ocupada ? "consumindo" : "livre";
+  }
+  function textoDaMesa(m, situacao) {
+    if (situacao === "chamado") return "Chamando o garçom";
+    if (situacao === "cliente") return m.esperando + (m.esperando === 1 ? " pedido do cliente" : " pedidos do cliente");
+    if (situacao === "consumindo") return brl(m.total || 0);
+    return "Livre";
+  }
   function pintarMesas() {
     var box = el("tm-mesas");
     box.textContent = "";
     var d = estado.dados;
     if (!d || !d.mesas.length) { box.appendChild(nó("p", "o-muted", d ? "Nenhuma mesa cadastrada." : "Sem dados guardados: conecte uma vez para carregar.")); return; }
     var vis = mesasVisiveis();
-    if (!vis.length) box.appendChild(nó("p", "o-muted", "Nenhuma mesa com esse nome."));
-    vis.forEach(function (m) {
-      var b = nó("button", "o-btn tm-mesa " + (estado.mesaId === m.id ? "o-btn-primary" : "o-btn-secondary"), m.nome + (m.ocupada ? " •" : ""));
-      b.type = "button";
-      b.setAttribute("aria-pressed", estado.mesaId === m.id ? "true" : "false");
-      b.addEventListener("click", function () { escolherMesa(m.id); });
-      box.appendChild(b);
+    COLUNAS_MESA.forEach(function (c) {
+      var da = vis.filter(function (m) { return situacaoDaMesa(m) === c[0]; });
+      var col = nó("section", "tm-coluna tm-coluna-" + c[0]);
+      var titulo = nó("h4", "tm-coluna-titulo", c[1]);
+      titulo.appendChild(nó("span", "tm-coluna-n", String(da.length)));
+      col.appendChild(titulo);
+      da.forEach(function (m) {
+        var b = nó("button", "tm-mesa tm-mesa-" + c[0] + (estado.mesaId === m.id ? " tm-mesa-escolhida" : ""), "");
+        b.type = "button";
+        b.setAttribute("aria-pressed", estado.mesaId === m.id ? "true" : "false");
+        b.appendChild(nó("span", "tm-mesa-nome", m.nome));
+        b.appendChild(nó("span", "tm-mesa-valor", textoDaMesa(m, c[0])));
+        b.addEventListener("click", function () { escolherMesa(m.id); });
+        col.appendChild(b);
+      });
+      if (!da.length) col.appendChild(nó("p", "tm-vazia", "—"));
+      box.appendChild(col);
     });
+    if (!vis.length) box.appendChild(nó("p", "o-muted", "Nenhuma mesa com esse nome."));
   }
 
   function pintarCardapio() {
@@ -277,6 +301,15 @@
   }
 
   // ---------------------------------------------------------------- início
+  // cópia antiga, sem empresa: o cardápio sai (volta do servidor já da empresa certa); fila e carrinho passam para a empresa atual
+  [["mooduoTerminalFila", K_FILA], ["mooduoTerminalCarrinho", K_CARRINHO], ["mooduoTerminalDados", null]].forEach(function (par) {
+    try {
+      var antigo = localStorage.getItem(par[0]);
+      if (antigo == null) return;
+      if (par[1] && localStorage.getItem(par[1]) == null) localStorage.setItem(par[1], antigo);
+      localStorage.removeItem(par[0]);
+    } catch (e) { /* sem localStorage: segue só na memória */ }
+  });
   estado.fila = ler(K_FILA, []);
   estado.carrinho = ler(K_CARRINHO, []);
   estado.dados = ler(K_DADOS, null);

@@ -96,6 +96,12 @@ class Item:
     ibs: Decimal = Decimal("0")
     cbs: Decimal = Decimal("0")
     imposto_seletivo: Decimal = Decimal("0")
+    # EFD Contribuições: preenchidos pela coleta a partir do cadastro e da Entrada, nunca do XML do fornecedor
+    nat_rec: str = ""                       # natureza da receita (tabelas 4.3.10+) da saída sem contribuição
+    cst_pis_entrada: str = ""               # CST de entrada do adquirente (50–99), não o CST do fornecedor
+    cst_cofins_entrada: str = ""
+    credito_pis: Decimal = Decimal("0")     # crédito gravado pela Entrada (ICMS fora da base)
+    credito_cofins: Decimal = Decimal("0")
 
 
 @dataclass

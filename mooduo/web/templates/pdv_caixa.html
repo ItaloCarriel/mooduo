@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ d.caixa.codigo }} {{ d.caixa.nome }} · PDV{% endblock %}
 {% block body_class %}pc-tela-cheia{% endblock %}
+{% block head_extra %}{% include "_pdv_pwa.html" %}{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="/static/pdv_caixa.css">
 {% set cid = d.caixa.id %}
@@ -30,7 +31,7 @@
       <span id="pdv-conexao" class="pc-conexao" role="status" aria-live="polite">
         <span class="pc-bolinha" aria-hidden="true"></span><span id="pdv-conexao-texto">Sincronizado</span>
       </span>
-      <a class="pc-fechar" href="/pdv" title="Voltar à lista de caixas" aria-label="Voltar à lista de caixas">✕</a>
+      <a class="pc-fechar" id="pdv-btn-fechar" href="/pdv/?lista=1" data-spa="off" title="Voltar à lista de caixas (o caixa continua aberto)" aria-label="Voltar à lista de caixas">✕</a>
     </div>
   </header>
 
@@ -58,7 +59,7 @@
   {% include "pdv_caixa_painel.html" %}
   {# ================================================ pagamento (F4): 3 passos #}
   <dialog id="dlg-pagamento" class="o-modal pdv-dlg-pagamento" aria-labelledby="h-pagamento">
-    <form method="post" action="/pdv/caixa/{{ cid }}/finalizar" class="o-form-sheet" id="form-finalizar">
+    <form method="post" action="/pdv/caixa/{{ cid }}/finalizar" class="o-form-sheet" id="form-finalizar" data-nfce="{{ '1' if d.emite_nfce else '0' }}">
       <h2 id="h-pagamento">1. Forma de pagamento</h2>
       <p class="pdv-ajuda">Total a pagar: <b id="pagto-total-texto">{{ total|brl }}</b></p>
       <div class="pdv-formas" role="radiogroup" aria-label="Forma de pagamento">
@@ -67,16 +68,22 @@
                 data-forma-id="{{ f.id }}" data-forma-tipo="{{ f.tipo }}">{{ f.nome }}</button>
         {% endfor %}
       </div>
-      <input type="hidden" name="forma_1" id="pagto-forma" value="">
+      <input type="hidden" id="pagto-forma" value="">
       <h3>2. Valor recebido</h3>
-      <label class="o-field">Valor a cobrar (R$)
-        <input name="valor_1" id="pagto-valor" inputmode="decimal" class="num" value="{{ '%.2f' % total|float }}">
+      <label class="o-field">Valor desta forma (R$)
+        <input id="pagto-valor" inputmode="decimal" class="num" value="{{ '%.2f' % total|float }}">
       </label>
       <label class="o-field">Recebido (R$)
-        <input name="recebido_1" id="pagto-recebido" inputmode="decimal" class="num" value="">
+        <input id="pagto-recebido" inputmode="decimal" class="num" value="">
       </label>
       <p class="pdv-troco" id="pagto-troco" aria-live="polite"></p>
+      <div class="o-modal-acoes">
+        <button class="o-btn o-btn-secondary" type="button" id="pagto-adicionar" disabled>Adicionar esta forma</button>
+      </div>
+      <p class="pdv-ajuda" id="pagto-restante" aria-live="polite"></p>
+      <ul class="pdv-pagtos" id="pagto-lista"></ul>
       <p class="pdv-erro" id="pagto-erro" hidden></p>
+      <div id="pagto-ocultos"></div>
       <h3>3. Confirmar</h3>
       <div class="o-modal-acoes">
         <button class="o-btn o-btn-secondary" type="button" data-fechar>Voltar</button>
@@ -153,7 +160,7 @@
         tmp.innerHTML = r.html.trim();
         var novo = tmp.firstElementChild;
         if (!r.ok || !novo || novo.hasAttribute('data-erro') || !atual) {
-          window.location.href = '/pdv';      // caixa fechado ou sessão acabou: volta à lista de caixas
+          window.location.href = '/pdv/?lista=1';      // caixa fechado ou sessão acabou: volta à lista de caixas
           return;
         }
         atual.replaceWith(novo);
@@ -280,50 +287,198 @@
     }
   }
 
-  /* ---------- pagamento guiado (F4): fica fora do painel, então não é trocado ---------- */
+  /* ---------- pagamento guiado (F4): uma ou mais formas; fica fora do painel, então não é trocado ---------- */
+  var EPS = 0.005, MAX_FORMAS = 4;
   var formaId = el('pagto-forma');
   var valor = el('pagto-valor');
   var recebido = el('pagto-recebido');
   var troco = el('pagto-troco');
   var confirmar = el('pagto-confirmar');
+  var adicionar = el('pagto-adicionar');
+  var restanteTexto = el('pagto-restante');
+  var lista = el('pagto-lista');
+  var ocultos = el('pagto-ocultos');
   var erroPag = el('pagto-erro');
-  var tipoAtual = '';
-  function atualizaPagamento() {
+  var formaNome = '', tipoAtual = '', totalAtual = 0, linhas = [];
+  function arred(x) { return Math.round(x * 100) / 100; }
+  function falta() { var pago = linhas.reduce(function (a, l) { return a + l.valor; }, 0); return Math.max(0, arred(totalAtual - pago)); }
+  function escolhaValida() {
     var v = numero(valor.value), r = numero(recebido.value);
+    return !!formaId.value && v > EPS && v <= falta() + EPS && (tipoAtual !== 'dinheiro' || r + EPS >= v);
+  }
+  function linhaAtual() {
+    var v = numero(valor.value);
+    return { id: formaId.value, nome: formaNome, tipo: tipoAtual, valor: arred(v),
+             recebido: tipoAtual === 'dinheiro' ? arred(numero(recebido.value)) : arred(v) };
+  }
+  function resetaEscolha() {
+    formaId.value = ''; formaNome = ''; tipoAtual = ''; recebido.value = '';
+    document.querySelectorAll('.pdv-forma').forEach(function (x) { x.classList.remove('is-on'); x.setAttribute('aria-checked', 'false'); });
+  }
+  function valorPadrao() { valor.value = falta().toFixed(2).replace('.', ','); recebido.value = ''; }
+  function renderLinhas() {
+    lista.innerHTML = '';
+    linhas.forEach(function (l, i) {
+      var li = document.createElement('li');
+      li.textContent = l.nome + ' · ' + formatar(l.valor) + (l.tipo === 'dinheiro' && l.recebido > l.valor ? ' (recebido ' + formatar(l.recebido) + ')' : '') + ' ';
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'o-btn o-btn-secondary'; b.textContent = 'Remover';
+      b.addEventListener('click', function () { linhas.splice(i, 1); renderLinhas(); resetaEscolha(); valorPadrao(); atualizaPagamento(); });
+      li.appendChild(b); lista.appendChild(li);
+    });
+  }
+  function atualizaPagamento() {
+    var f = falta(), v = numero(valor.value), r = numero(recebido.value);
+    restanteTexto.textContent = linhas.length ? (f > EPS ? 'Falta cobrar ' + formatar(f) : 'Total coberto.') : '';
     if (tipoAtual === 'dinheiro') {
-      troco.textContent = r >= v && v > 0 ? 'Troco: ' + formatar(r - v) : (r > 0 ? 'Faltam ' + formatar(v - r) : 'Digite o valor recebido.');
+      troco.textContent = r + EPS >= v && v > 0 ? 'Troco: ' + formatar(r - v) : (r > 0 ? 'Faltam ' + formatar(v - r) : 'Digite o valor recebido.');
     } else {
       troco.textContent = tipoAtual ? 'Sem troco nesta forma.' : '';
       if (tipoAtual && !recebido.value) recebido.value = valor.value;
     }
-    confirmar.disabled = !(formaId.value && v > 0 && (tipoAtual !== 'dinheiro' || r >= v));
+    var ok = escolhaValida();
+    adicionar.disabled = !(ok && linhas.length < MAX_FORMAS && v < f - EPS);
+    confirmar.disabled = !((linhas.length > 0 && f <= EPS) || (ok && v + EPS >= f));
   }
   function preparaPagamento() {
-    var total = numero(el('pdv-painel').getAttribute('data-total'));
-    el('pagto-total-texto').textContent = formatar(total);
-    valor.value = total.toFixed(2).replace('.', ',');
-    recebido.value = ''; formaId.value = ''; tipoAtual = '';
-    document.querySelectorAll('.pdv-forma').forEach(function (x) { x.classList.remove('is-on'); x.setAttribute('aria-checked', 'false'); });
+    totalAtual = numero(el('pdv-painel').getAttribute('data-total'));
+    el('pagto-total-texto').textContent = formatar(totalAtual);
+    linhas = []; resetaEscolha(); valorPadrao(); renderLinhas(); erroPag.hidden = true;
     atualizaPagamento();
   }
   document.querySelectorAll('.pdv-forma').forEach(function (b) {
     b.addEventListener('click', function () {
       document.querySelectorAll('.pdv-forma').forEach(function (x) { x.setAttribute('aria-checked', 'false'); x.classList.remove('is-on'); });
       b.setAttribute('aria-checked', 'true'); b.classList.add('is-on');
-      formaId.value = b.dataset.formaId; tipoAtual = b.dataset.formaTipo;
+      formaId.value = b.dataset.formaId; formaNome = b.textContent.trim(); tipoAtual = b.dataset.formaTipo;
       if (!recebido.value) recebido.value = valor.value;
       atualizaPagamento(); recebido.focus();
     });
   });
+  adicionar.addEventListener('click', function () {
+    if (!escolhaValida()) return;
+    var l = linhaAtual(); l.nome = formaNome;
+    linhas.push(l); renderLinhas(); resetaEscolha(); valorPadrao(); atualizaPagamento();
+  });
   valor.addEventListener('input', atualizaPagamento);
   recebido.addEventListener('input', atualizaPagamento);
   el('form-finalizar').addEventListener('submit', function (e) {
-    if (confirmar.disabled) { e.preventDefault(); erroPag.hidden = false; erroPag.textContent = 'Escolha a forma e informe um valor que cubra a venda.'; }
+    // Se a escolha atual cobre o restante, ela entra como última forma.
+    if (!linhas.length || falta() > EPS) {
+      if (escolhaValida() && numero(valor.value) + EPS >= falta()) { linhas.push(linhaAtual()); }
+    }
+    var cobre = linhas.length > 0 && falta() <= EPS;
+    if (!cobre) {
+      e.preventDefault(); erroPag.hidden = false;
+      erroPag.textContent = 'Escolha a forma e informe valores que cubram a venda.';
+      return;
+    }
+    ocultos.innerHTML = '';
+    linhas.forEach(function (l, i) {
+      [['forma_', l.id], ['valor_', l.valor.toFixed(2)], ['recebido_', l.recebido.toFixed(2)]].forEach(function (par) {
+        var inp = document.createElement('input');
+        inp.type = 'hidden'; inp.name = par[0] + (i + 1); inp.value = par[1];
+        ocultos.appendChild(inp);
+      });
+    });
+    e.preventDefault();
+    finalizarComEspera(this);
   });
+
+  /* ---------- finalizar com tela de espera ----------
+     A venda é gravada sem recarregar; a tela de espera fica no centro até o cupom abrir. O cupom é que pede a
+     NFC-e à SEFAZ, então "Autorizando a NFC-e…" fica na tela até a resposta. Um envio só: duplo clique, Enter
+     repetido ou atalho não mandam a venda de novo (o segundo envio dava "Não há venda em andamento" e o
+     navegador largava o cupom da venda boa, que ficava sem NFC-e). */
+  var finalizando = false;
+  function telaEspera(titulo, detalhe) {
+    var t = document.querySelector('[data-pdv-espera]');
+    if (!t) {
+      t = document.createElement('div');
+      t.className = 'o-emitindo pdv-espera';
+      t.setAttribute('data-pdv-espera', '');
+      t.setAttribute('role', 'alertdialog');
+      t.setAttribute('aria-modal', 'true');
+      t.setAttribute('aria-busy', 'true');
+      t.setAttribute('aria-live', 'assertive');
+      t.innerHTML = '<div class="o-emitindo-card"><span class="o-emitindo-giro" aria-hidden="true"></span>'
+        + '<p class="pdv-espera-titulo"></p><p class="pdv-espera-detalhe"></p></div>';
+      document.body.appendChild(t);
+    }
+    t.querySelector('.pdv-espera-titulo').textContent = titulo;
+    var d = t.querySelector('.pdv-espera-detalhe');
+    d.textContent = detalhe || ''; d.hidden = !detalhe;
+    return t;
+  }
+  function tirarEspera() { var t = document.querySelector('[data-pdv-espera]'); if (t) t.remove(); }
+  window.addEventListener('pageshow', function () { finalizando = false; tirarEspera(); confirmar.disabled = false; atualizaPagamento(); });
+  function falhouFinalizar(aviso) {
+    finalizando = false; tirarEspera();
+    return atualizarPainel(aviso).then(function () {
+      var p = el('pdv-painel');
+      if (p && parseInt(p.getAttribute('data-itens') || '0', 10) > 0) {   // a venda continua aberta: volta ao pagamento
+        preparaPagamento(); el('dlg-pagamento').showModal();
+        erroPag.hidden = false; erroPag.textContent = aviso;
+      }
+    });
+  }
+  function finalizarComEspera(f) {
+    if (finalizando) return;                          // já está enviando: ignora o segundo clique
+    finalizando = true;
+    confirmar.disabled = true;
+    var nfce = f.getAttribute('data-nfce') === '1';
+    var corpo = new FormData(f);
+    var dlg = el('dlg-pagamento');
+    if (dlg.open) dlg.close();                        // o diálogo fica por cima de tudo: fecha para a espera aparecer
+    telaEspera('Finalizando a venda…', 'Aguarde. Não feche esta tela.');
+    fetch(f.action, { method: 'POST', body: corpo, credentials: 'same-origin', headers: { 'X-PDV-Ajax': '1' } })
+      .then(function (r) {
+        if ((r.headers.get('content-type') || '').indexOf('application/json') < 0) throw new Error('resposta inesperada');
+        return r.json();
+      })
+      .then(function (res) {
+        if (res.ok && res.url) {
+          if (nfce) telaEspera('Autorizando a NFC-e…', (res.aviso ? res.aviso + ' ' : '') + 'Aguardando a resposta da SEFAZ. Não feche esta tela.');
+          else telaEspera('Abrindo o cupom…', res.aviso || '');
+          window.location.assign(res.url);            // a espera fica até o cupom chegar com o resultado da nota
+          return;
+        }
+        falhouFinalizar(res.aviso || 'Não consegui finalizar a venda. Confira e tente de novo.');
+      })
+      .catch(function () {
+        falhouFinalizar('Sem resposta do caixa. Se a venda sumiu da tela, ela foi finalizada: abra o cupom pela lista de vendas antes de cobrar de novo.');
+      });
+  }
+
+  /* ---------- sair da tela (X do topo e Esc), sem fechar o caixa ----------
+     /pdv sozinho reabre a venda deste computador; a lista só aparece com ?lista=1.
+     Se a tela veio de window.open, tenta fechar a janela; se o navegador bloquear, cai na lista. */
+  var VOLTA_LISTA = '/pdv/?lista=1';
+  function vendaEmAndamento() {
+    var p = el('pdv-painel');
+    return !!(p && parseInt(p.getAttribute('data-itens') || '0', 10) > 0);
+  }
+  function irParaLista() { window.location.href = VOLTA_LISTA; }
+  function fecharJanelaOuLista() {
+    if (window.opener && !window.opener.closed) {
+      try { window.close(); } catch (e) { /* o navegador pode recusar */ }
+      setTimeout(function () { irParaLista(); }, 200);
+      return;
+    }
+    irParaLista();
+  }
+  function sairDaTela() {
+    if (vendaEmAndamento() && !window.confirm('Há uma venda em andamento. Sair da tela não fecha o caixa e os itens ficam no cupom. Sair mesmo assim?')) {
+      return;
+    }
+    fecharJanelaOuLista();
+  }
 
   /* ---------- eventos da tela (delegados: valem para o painel novo depois de cada ação) ---------- */
   document.addEventListener('click', function (e) {
     var t = e.target;
+    var sair = t.closest('#pdv-btn-fechar, a.pc-fechar');
+    if (sair) { e.preventDefault(); sairDaTela(); return; }
     var confirma = t.closest('[data-confirm]');
     if (confirma && !window.confirm(confirma.getAttribute('data-confirm'))) { e.preventDefault(); e.stopImmediatePropagation(); return; }
     var passo = t.closest('[data-passo]');
@@ -346,7 +501,7 @@
       return;
     }
     var fechar = t.closest('[data-fechar]');
-    if (fechar) { var dlg = fechar.closest('dialog'); if (dlg) dlg.close(); }
+    if (fechar) { e.preventDefault(); var dlg = fechar.closest('dialog'); if (dlg) dlg.close(); }
   });
 
   document.addEventListener('submit', function (e) {
@@ -361,9 +516,16 @@
 
   /* ---------- atalhos de teclado ---------- */
   document.addEventListener('keydown', function (e) {
+    if (finalizando) { e.preventDefault(); e.stopPropagation(); return; }   // tela de espera: nenhuma tecla age
     var k = e.key;
     var aberto = document.querySelector('dialog[open]');
-    if (k === 'Escape') { if (aberto) aberto.close(); return; }
+    if (k === 'Escape') {
+      if (aberto) { e.preventDefault(); aberto.close(); return; }
+      if (document.fullscreenElement) return;   // o navegador sai da tela cheia; o próximo Esc fecha a janela
+      e.preventDefault();
+      sairDaTela();
+      return;
+    }
     if (aberto) return;
     if (k === 'F2' || k === 'F5') { e.preventDefault(); busca().focus(); busca().select(); }
     else if (k === 'F3') { e.preventDefault(); btnConsulta.click(); }
@@ -371,10 +533,12 @@
     else if (k === 'F4') { var f4 = document.querySelector('[data-abrir="dlg-pagamento"]'); if (f4 && !f4.disabled) { e.preventDefault(); f4.click(); } }
     else if (k === 'F8') { var f8 = document.querySelector('.pdv-cancelar'); if (f8 && !f8.disabled) { e.preventDefault(); f8.click(); } }
     else if (k === 'F9') { var f9 = document.querySelector('[data-abrir="dlg-desconto-venda"]'); if (f9 && !f9.disabled) { e.preventDefault(); f9.click(); } }
+    else if (k === 'F10') { var f10 = document.querySelector('.pdv-suspender'); if (f10 && !f10.disabled) { e.preventDefault(); f10.click(); } }
     else if (k === 'F12') { e.preventDefault(); window.location.href = '/pdv/caixa/' + CID + '/fechamento'; }
   });
 
   busca().focus();
 })();
 </script>
+<script src="/static/pdv_impressao.js" defer></script>
 {% endblock %}

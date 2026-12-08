@@ -41,34 +41,68 @@ def botoes_venda(rec) -> list[dict]:
     if mov:
         out.append({"url": f"/financeiro/movimentos/{mov.id}", "label": "Abrir fatura", "method": "get",
                     "primary": rec.estado != "rascunho"})
+        if mov.estado == "lancado" and not mov.estornado:
+            out.append({"url": base + "/devolucao", "label": "Devolução de Venda", "method": "get"})
     out.append({"url": base + "/pdf", "label": "Imprimir", "method": "get"})
     return out
 
 
 def _botoes_nfe(rec) -> list[dict]:
-    """"Emitir NF-e" na fatura de cliente: só com o Fiscal instalado, a empresa habilitada e a fatura em rascunho ou
-    lançada (não estornada nem cancelada)."""
+    """Abre NF-e e/ou cupom (NFC-e) no Fiscal para conferir; a emissão é lá. Empresa habilitada, fatura de
+    cliente em rascunho ou lançada."""
     from .app import installed_modules
 
     env = rec.env
-    if (rec.tipo != "venda" or rec.estado not in ("rascunho", "lancado") or rec.estornado or rec.estorno_de
+    if (rec.tipo not in ("venda", "devolucao_venda", "devolucao_compra")
+            or rec.estado not in ("rascunho", "lancado") or rec.estornado or rec.estorno_de
             or "mooduo_fiscal_br" not in installed_modules(env.conn)):
         return []
     from ..addons.mooduo_fiscal_br import servico as fiscal
 
-    if not fiscal.habilitado(env, "nfe"):
+    out, lancado = [], rec.estado == "lancado"
+    docs = (("nfe", "Abrir NF-e", "Ver NF-e", "DANFE"),)
+    if rec.tipo == "venda":
+        docs = (("nfe", "Abrir NF-e", "Ver NF-e", "DANFE"),
+                ("nfce", "Abrir cupom", "Ver cupom", "DANFE NFC-e"))
+    for doc, abrir, ver, pdf in docs:
+        if not fiscal.habilitado(env, doc):
+            continue
+        emitida = env["fiscal.emitido"].search(Filter.and_(
+            Filter.eq("origem_modelo", "fin.movimento"), Filter.eq("origem_id", str(rec.id)),
+            Filter.eq("documento", doc), Filter.eq("situacao", "autorizada")), limit=1)
+        if emitida:
+            rid = emitida.id
+            out.append({"url": f"/fiscal/{rid}", "label": ver, "method": "get", "primary": lancado and not out})
+            out.append({"url": f"/fiscal/{rid}/danfe", "label": pdf, "method": "get", "target": "_blank"})
+        else:
+            qs = "" if doc == "nfe" else "?documento=nfce"
+            label = abrir
+            if rec.tipo in ("devolucao_venda", "devolucao_compra") and doc == "nfe":
+                label = "Gerar/Emitir NF-e de devolu\u00e7\u00e3o"
+            out.append({"url": f"/fiscal/fatura/{rec.id}{qs}", "label": label, "method": "get",
+                        "primary": lancado and not out})
+    out.extend(_botoes_nfse(rec, fiscal, lancado))
+    return out
+
+
+def _botoes_nfse(rec, fiscal, lancado: bool) -> list[dict]:
+    """NFS-e Nacional: só aparece se a fatura tem linha de serviço e a empresa está habilitada para NFS-e."""
+    env = rec.env
+    if not fiscal.habilitado(env, "nfse_nacional"):
         return []
-    emitida = env["fiscal.emitido"].search(Filter.and_(
-        Filter.eq("origem_modelo", "fin.movimento"), Filter.eq("origem_id", str(rec.id)),
-        Filter.eq("situacao", "autorizada")), limit=1)
-    if emitida:
-        return [{"url": f"/fiscal?aba=documentos&q={emitida._records[0]['chave']}", "label": "Ver NF-e", "method": "get"}]
+    from ..addons.mooduo_fiscal_br import faturamento
+
+    from .fiscal_nfse_web import botoes_nfse
+
+    tem_servico = bool(faturamento._linhas_da_fatura(env, rec.id, servicos=True))
     producao = fiscal.ambiente_configurado(env) == 1
-    texto = ("Será emitida a NF-e desta fatura em PRODUÇÃO, com valor fiscal. Depois de autorizada, só se desfaz "
-             "cancelando a nota." if producao else
-             "Será emitida a NF-e desta fatura em HOMOLOGAÇÃO (teste, sem valor fiscal).")
-    return [{"url": f"/financeiro/movimentos/{rec.id}/emitir-nfe", "label": "Emitir NF-e",
-             "primary": rec.estado == "lancado", "confirm": texto, "confirm_title": "Emitir a NF-e?"}]
+    texto = ("Será emitida a NFS-e desta fatura em PRODUÇÃO, com valor fiscal." if producao else
+             "Será emitida a NFS-e desta fatura em HOMOLOGAÇÃO (teste, sem valor fiscal).")
+    emitir = ({"url": f"/fiscal/fatura/{rec.id}/emitir-nfse", "label": "Emitir NFS-e", "primary": lancado,
+               "confirm": texto + " Soma as linhas de serviço da fatura.", "confirm_title": "Emitir a NFS-e?"}
+              if tem_servico else None)
+    # com NFS-e autorizada: "Ver NFS-e" (e "Cancelar NFS-e" para gerente/administrador); rejeitada: "Tentar de novo"
+    return botoes_nfse(env, rec.id, emitir)
 
 
 def botoes_compra(rec) -> list[dict]:
@@ -82,23 +116,45 @@ def botoes_compra(rec) -> list[dict]:
     if mov:
         out.append({"url": f"/financeiro/movimentos/{mov.id}", "label": "Abrir fatura", "method": "get",
                     "primary": True})
+        if mov.estado == "lancado" and not mov.estornado:
+            out.append({"url": base + "/devolucao", "label": "Devolução de Compra", "method": "get"})
     out.append({"url": base + "/pdf", "label": "Imprimir", "method": "get"})
     return out
 
 
+def _pede_justificativa_financeiro(rec) -> bool:
+    from mooduo.addons.mooduo_settings.justificativa import pede_justificativa
+
+    return pede_justificativa(rec.env, "financeiro.exigir_justificativa")
+
+
+def _botoes_devolucao(rec) -> list[dict]:
+    """Devolução de Venda/Compra a partir da fatura lançada; na própria devolução, link para a fatura original."""
+    if rec.devolucao_de_id:
+        return [{"url": f"/financeiro/movimentos/{rec.devolucao_de_id}", "label": "Ver fatura original", "method": "get"}]
+    if rec.tipo in ("venda", "compra"):
+        slug, nome = ("devolucao-venda", "Devolução de Venda") if rec.tipo == "venda" else ("devolucao-compra", "Devolução de Compra")
+        return [{"url": f"/{slug}/nova/{rec.id}", "label": nome, "method": "get"}]
+    return []
+
+
 def botoes_movimento(rec) -> list[dict]:
     base = f"/financeiro/movimentos/{rec.id}"
+    pede = _pede_justificativa_financeiro(rec)
     if rec.estado == "rascunho":
         return [
             {"url": base + "/lancar", "label": "Lançar", "primary": True},
             *_botoes_nfe(rec),
-            {"url": base + "/cancelar", "label": "Cancelar",
+            {"url": base + "/cancelar", "label": "Cancelar", "justificativa": pede,
              "confirm": "O rascunho será cancelado.", "confirm_title": "Cancelar este lançamento?"},
         ]
     if rec.estado == "lancado" and not rec.estornado and not rec.estorno_de:
-        return [*_botoes_nfe(rec),
-                {"url": base + "/estornar", "label": "Estornar",
-                 "confirm": "Será criado um lançamento invertido. O original permanece no histórico.",
+        aviso = ("Será criado um lançamento invertido. Se esta fatura já foi paga, o pagamento também é estornado "
+                 "e a parcela volta ao estado anterior." if rec.tipo != "lancamento" else
+                 "O lançamento invertido devolve o valor à parcela. A fatura volta a ficar em aberto.")
+        return [*_botoes_nfe(rec), *_botoes_devolucao(rec),
+                {"url": base + "/estornar", "label": "Estornar", "justificativa": pede,
+                 "confirm": aviso + " O original permanece no histórico.",
                  "confirm_title": "Estornar o lançamento?"}]
     if rec.estorno_de:
         return [{"url": f"/financeiro/movimentos/{rec.estorno_de}", "label": "Ver original", "method": "get"}]
@@ -116,15 +172,28 @@ CONFIG["compra.pedido"]["antes_form"] = _garantir_pagamentos
 def botoes_carrinho(rec) -> list[dict]:
     if not rec or not rec.id:
         return []
+    from ..addons.mooduo_entregas import acesso as entregas
+
     base = f"/carrinhos/{rec.id}"
     out = []
+    # App Entregas ligado: registrar e concluir é de quem tem o app; cancelar e reabrir, só do Administrador dele.
+    env = getattr(rec, "env", None)
+    app = env is not None and entregas.ligado_no_env(env)
+    registra = not app or entregas.pode_registrar(env)
+    cancela = not app or entregas.pode_cancelar(env)
     if rec.estado in ("pendente", "parcial"):
         feito = "entregue" if rec.tipo == "entrega" else "recebido"
-        out.append({"url": base + "/concluir", "label": "Marcar tudo como " + feito, "primary": True,
-                    "confirm": f"Todos os itens ficam {feito}s. Não gera lançamento contábil.", "confirm_title": "Concluir o carrinho?"})
-        out.append({"url": base + "/cancelar", "label": "Cancelar", "confirm": "O carrinho sai do controle. Dá para reabrir.",
-                    "confirm_title": "Cancelar o carrinho?"})
-    elif rec.estado == "cancelado":
+        coisa = "a entrega" if rec.tipo == "entrega" else "o recebimento"
+        if app and registra:
+            out.append({"url": f"/entregas/carrinhos/{rec.id}/registrar", "method": "get", "modal": "entregas", "primary": True,
+                        "label": "Registrar entrega" if rec.tipo == "entrega" else "Registrar recebimento"})
+        if registra:
+            out.append({"url": base + "/concluir", "label": "Marcar tudo como " + feito, "primary": not app,
+                        "confirm": f"Todos os itens ficam {feito}s. Não gera lançamento contábil.", "confirm_title": f"Concluir {coisa}?"})
+        if cancela:
+            out.append({"url": base + "/cancelar", "label": "Cancelar", "confirm": f"{coisa.capitalize()} sai do controle. Dá para reabrir.",
+                        "confirm_title": f"Cancelar {coisa}?"})
+    elif rec.estado == "cancelado" and cancela:
         out.append({"url": base + "/reabrir", "label": "Reabrir", "primary": True})
     if rec.venda_id:
         out.append({"url": f"/vendas/{rec.venda_id}", "label": "Abrir o pedido", "method": "get"})
@@ -147,17 +216,20 @@ def _origem(request, model: str, rid, nome) -> None:
     request.session["crumb_origem"] = [[cfg["title"], cfg["base"]], [nome or "", f"{cfg['base']}/{rid}"]]
 
 
-def _acao(request, model: str, rid: uuid.UUID, fn, ok: str, *, destino=None):
+def _acao(request, model: str, rid: uuid.UUID, fn, ok: str, *, destino=None, aviso=None):
     ctx = load_context(request)
     base = CONFIG[model]["base"]
     volta = f"{base}/{rid}"
+    alerta = None
     try:
         with env_of(ctx) as env:
             rec = env[model].browse([rid])
             if not rec:
                 raise FaturaErro("Registro não encontrado nesta empresa.")
             nome_ped = rec.nome
+            ok = ok(rec) if callable(ok) else ok
             res = fn(env, rec)
+            alerta = aviso(env, rec) if aviso else None
             if destino and res:
                 novo = destino(res)
                 if novo:
@@ -167,7 +239,10 @@ def _acao(request, model: str, rid: uuid.UUID, fn, ok: str, *, destino=None):
     except Exception as exc:  # noqa: BLE001
         toast(request, "error", str(exc) if isinstance(exc, FaturaErro) else friendly_error(exc))
     else:
-        toast(request, "success", ok)
+        if alerta:
+            toast(request, "warning", f"{ok} {alerta}")
+        else:
+            toast(request, "success", ok)
     return RedirectResponse(volta, status_code=303)
 
 
@@ -178,32 +253,13 @@ def venda_confirmar(request: Request, rid: uuid.UUID):
 
 @router.post("/financeiro/movimentos/{rid}/emitir-nfe")
 def fatura_emitir_nfe(request: Request, rid: uuid.UUID):
-    """Emite a NF-e da fatura de cliente. A confirmação do botão é a decisão explícita do responsável (inclusive em produção).
+    """O botão antigo emitia na hora. Agora a fatura só abre a NF-e no Fiscal, para alterar antes de autorizar."""
+    return RedirectResponse(f"/fiscal/fatura/{rid}", status_code=303)
 
-    O erro é capturado DENTRO da transação: assim a rejeição, a tentativa e o XML assinado ficam gravados."""
-    from ..addons.mooduo_fiscal_br import faturamento
-    from ..addons.mooduo_fiscal_br import servico as fiscal
-    from ..addons.mooduo_fiscal_br.emissor.nucleo.erros import ErroFiscal
-    from ..addons.mooduo_dfe.sefaz.certificado import ErroCertificado
 
-    ctx = load_context(request)
-    resultado = erro = None
-    with env_of(ctx) as env:
-        if not env["fin.movimento"].browse([rid]):
-            erro = "Registro não encontrado nesta empresa."
-        else:
-            try:
-                producao = fiscal.ambiente_configurado(env) == 1
-                resultado = faturamento.emitir_fatura(env, rid, permitir_producao=producao)
-            except (ErroFiscal, ErroCertificado, NotImplementedError) as exc:
-                codigo = getattr(exc, "cstat", None)
-                erro = f"NF-e não emitida{f' (rejeição {codigo})' if codigo else ''}: {getattr(exc, 'motivo', None) or exc}"
-    if erro:
-        toast(request, "error", erro)
-    else:
-        toast(request, "success", f"NF-e autorizada ({resultado.protocolo})." if resultado.situacao == "autorizada"
-              else f"NF-e {resultado.situacao}.")
-    return RedirectResponse(f"/financeiro/movimentos/{rid}", status_code=303)
+@router.post("/financeiro/movimentos/{rid}/emitir-nfce")
+def fatura_emitir_nfce(request: Request, rid: uuid.UUID):
+    return RedirectResponse(f"/fiscal/fatura/{rid}?documento=nfce", status_code=303)
 
 
 @router.post("/vendas/{rid}/confirmar-faturar")
@@ -295,7 +351,7 @@ def _pagamento_ctx(env, rid, **extra):
     if not ln or ln.tipo_linha != "contrapartida":
         return None
     mov = env["fin.movimento"].browse([ln.movimento_id])
-    receber = acao_da_linha(mov.tipo) == "receber"
+    receber = acao_da_linha(mov.tipo, ln) == "receber"
     conta = env["fin.conta"].browse([ln.conta_id]) if ln.conta_id else None
     parceiro = env["core.parceiro"].browse([ln.parceiro_id]) if ln.parceiro_id else None
     parcela = env["fin.parcela"].browse([ln.parcela_id]) if ln.parcela_id else None
@@ -463,21 +519,35 @@ def boleto_pdf(request: Request, pid: uuid.UUID):
 def carrinho_concluir(request: Request, rid: uuid.UUID):
     from ..addons.mooduo_fatura.servico import concluir_carrinho
 
-    return _acao(request, "ped.carrinho", rid, lambda env, rec: concluir_carrinho(env, rec), "Carrinho concluído.")
+    return _acao(request, "ped.carrinho", rid, _com_acesso_de_entregas("concluir", concluir_carrinho),
+                 lambda r: "Entrega concluída." if r.tipo == "entrega" else "Recebimento concluído.")
 
 
 @router.post("/carrinhos/{rid}/cancelar")
 def carrinho_cancelar(request: Request, rid: uuid.UUID):
     from ..addons.mooduo_fatura.servico import cancelar_carrinho
 
-    return _acao(request, "ped.carrinho", rid, lambda env, rec: cancelar_carrinho(env, rec), "Carrinho cancelado.")
+    return _acao(request, "ped.carrinho", rid, _com_acesso_de_entregas("cancelar", cancelar_carrinho),
+                 lambda r: "Entrega cancelada." if r.tipo == "entrega" else "Recebimento cancelado.")
 
 
 @router.post("/carrinhos/{rid}/reabrir")
 def carrinho_reabrir(request: Request, rid: uuid.UUID):
     from ..addons.mooduo_fatura.servico import reabrir_carrinho
 
-    return _acao(request, "ped.carrinho", rid, lambda env, rec: reabrir_carrinho(env, rec), "Carrinho reaberto.")
+    return _acao(request, "ped.carrinho", rid, _com_acesso_de_entregas("reabrir", reabrir_carrinho),
+                 lambda r: "Entrega reaberta." if r.tipo == "entrega" else "Recebimento reaberto.")
+
+
+def _com_acesso_de_entregas(acao: str, fn):
+    """Com o app Entregas ligado, a ação passa pelo grupo dele (cancelar e reabrir só o Administrador); sem o app, igual."""
+    from ..addons.mooduo_entregas import acesso as entregas
+
+    def rodar(env, rec):
+        entregas.conferir(env, acao)
+        return fn(env, rec)
+
+    return rodar
 
 
 def _abrir_carrinho(request: Request, modelo: str, campo: str, rid: uuid.UUID, app: str):
@@ -585,11 +655,36 @@ def movimento_lancar(request: Request, rid: uuid.UUID):
 
 
 @router.post("/financeiro/movimentos/{rid}/cancelar")
-def movimento_cancelar(request: Request, rid: uuid.UUID):
-    return _acao(request, "fin.movimento", rid, cancelar, "Rascunho cancelado.")
+async def movimento_cancelar(request: Request, rid: uuid.UUID):
+    form = await request.form()
+    texto = str(form.get("justificativa") or "")
+    return _acao(request, "fin.movimento", rid, lambda env, rec: cancelar(env, rec, justificativa=texto),
+                 "Rascunho cancelado.")
+
+
+def _estornar(env, rec, justificativa: str | None = None):
+    """A devolução de venda/compra desfaz também o estoque e o financeiro dela; os demais lançamentos só se invertem."""
+    if rec.devolucao_de_id and not rec.estorno_de:
+        from ..addons.mooduo_fatura.devolucao import estornar_devolucao
+
+        return estornar_devolucao(env, rec.id, justificativa)
+    return estornar_movimento(env, rec, **({"justificativa": justificativa} if justificativa else {}))
 
 
 @router.post("/financeiro/movimentos/{rid}/estornar")
-def movimento_estornar(request: Request, rid: uuid.UUID):
-    return _acao(request, "fin.movimento", rid, estornar_movimento, "Estorno lançado.",
-                 destino=lambda mov: f"/financeiro/movimentos/{mov.id}" if mov else None)
+async def movimento_estornar(request: Request, rid: uuid.UUID):
+    form = await request.form()
+    texto = str(form.get("justificativa") or "")
+    return _acao(request, "fin.movimento", rid,
+                 lambda env, rec: _estornar(env, rec, texto), "Estorno lançado.",
+                 destino=lambda mov: f"/financeiro/movimentos/{mov.id}" if mov else None, aviso=_aviso_sem_baixa)
+
+
+def _aviso_sem_baixa(env, rec) -> str | None:
+    """Depois do estorno: recebimento ou pagamento da fatura sem baixa ficou em vigor (não é estornado nem lançado)."""
+    from ..addons.mooduo_fatura.conciliacao_card_razao import aviso_pagamentos_sem_baixa, pagamentos_sem_baixa
+
+    mov = env["fin.movimento"].browse([rec.id])
+    if not mov or not mov.estornado:
+        return None
+    return aviso_pagamentos_sem_baixa(pagamentos_sem_baixa(env, mov)) or None

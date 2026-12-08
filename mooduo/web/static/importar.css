@@ -1,0 +1,58 @@
+/* Importar planilha: passos, zona de arquivo, conferência de colunas e resultado. */
+.imp-fundo { background: var(--mooduo-bg); min-height: calc(100vh - 110px); }
+.imp { max-width: 860px; margin: 0 auto; padding: 24px 16px 48px; }
+.imp-passos { display: flex; gap: 8px; list-style: none; margin: 0 0 16px; padding: 0; font-size: 13px; color: var(--mooduo-text-muted); }
+.imp-passos li { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border-radius: 18px; }
+.imp-passos li + li::before { content: ""; width: 24px; height: 1px; background: var(--mooduo-border-strong); margin-right: 8px; }
+.imp-passos b { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--mooduo-surface); border: 1px solid var(--mooduo-border-strong); font-size: 12px; }
+.imp-passos .o-icon { width: 14px; height: 14px; }
+.imp-passos li.on { color: var(--mooduo-text); font-weight: 600; }
+.imp-passos li.on b { background: var(--mooduo-primary); border-color: var(--mooduo-primary); color: #fff; }
+.imp-passos li.feito b { background: var(--mooduo-primary-tint); border-color: var(--mooduo-primary); color: var(--mooduo-primary); }
+
+.imp-card { background: var(--mooduo-surface); border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-lg);
+  box-shadow: none; padding: 24px; }
+.imp-card h1 { font-size: 1.25rem; margin: 0 0 4px; }
+.imp-sub { margin: 0 0 18px; color: var(--mooduo-text-muted); font-size: 14px; }
+
+.imp-zona { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 36px 16px; text-align: center;
+  border: 2px dashed var(--mooduo-border-strong); border-radius: var(--mooduo-radius-lg); background: var(--mooduo-bg); cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease; }
+.imp-zona:hover, .imp-zona.sobre { border-color: var(--mooduo-primary); background: var(--mooduo-primary-tint); }
+.imp-zona.tem { border-style: solid; border-color: var(--mooduo-primary); }
+.imp-zona input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+.imp-zona-ico .o-icon { width: 32px; height: 32px; color: var(--mooduo-primary); }
+.imp-zona strong { font-size: 15px; }
+.imp-zona-ajuda { color: var(--mooduo-text-muted); font-size: 13px; }
+.imp-zona-nome { margin-top: 6px; font-weight: 600; color: var(--mooduo-primary); }
+.imp-dicas { margin: 14px 0 0; padding-left: 18px; color: var(--mooduo-text-muted); font-size: 13px; display: grid; gap: 2px; }
+.imp-acoes { display: flex; gap: 10px; margin-top: 20px; }
+.imp-acoes .o-btn[disabled] { opacity: .5; cursor: not-allowed; }
+
+.imp-tabela-caixa { border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md); overflow: hidden; }
+.imp-tabela { width: 100%; border-collapse: collapse; font-size: 14px; }
+.imp-tabela th { text-align: left; font-size: 12px; font-weight: 600; color: var(--mooduo-text-muted); padding: 8px 12px; background: var(--mooduo-bg);
+  border-bottom: 1px solid var(--mooduo-border); }
+.imp-tabela td { padding: 8px 12px; border-bottom: 1px solid var(--mooduo-border); vertical-align: middle; }
+.imp-tabela tbody tr:last-child td { border-bottom: 0; }
+.imp-tabela select { width: 100%; min-width: 200px; height: 32px; padding: 0 8px; font-size: 13px; background: var(--mooduo-surface);
+  border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md); }
+.imp-ponto { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 10px; background: var(--mooduo-border-strong); }
+.imp-tabela tr.ok .imp-ponto { background: var(--mooduo-primary); }
+.imp-tabela tr.vazio td:first-child { color: var(--mooduo-text-muted); }
+.imp-exemplo { color: var(--mooduo-text-muted); font-size: 13px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.imp-cartoes { display: flex; flex-wrap: wrap; gap: 12px; margin: 4px 0 18px; }
+.imp-cartao { min-width: 130px; padding: 14px 18px; border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md); background: var(--mooduo-bg); }
+.imp-cartao b { display: block; font-size: 1.6rem; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.imp-cartao span { color: var(--mooduo-text-muted); font-size: 13px; }
+.imp-cartao.ok { background: var(--mooduo-primary-tint); border-color: var(--mooduo-primary); }
+.imp-cartao.erro b { color: var(--mooduo-danger, #b42318); }
+.imp-erros { margin: 6px 0 0; padding-left: 18px; }
+@media (max-width: 640px) {
+  .imp-passos li + li::before { width: 10px; }
+  .imp-card { padding: 16px; }
+  .imp-tabela .imp-exemplo { display: none; }
+  .imp-tabela th:last-child { display: none; }
+}

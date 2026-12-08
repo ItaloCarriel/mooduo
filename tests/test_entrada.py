@@ -28,9 +28,9 @@ def nfe_xml(chave=CHAVE, gtin="7891000100103", frete="30.00", extra_item=True) -
     )
     if extra_item:
         itens += (
-            f'<det nItem="2"><prod><cProd>SAL1</cProd><cEAN>SEM GTIN</cEAN><xProd>Sal mineral</xProd><NCM>25010020</NCM>'
-            f'<CFOP>5102</CFOP><uCom>KG</uCom><qCom>20.0000</qCom><vUnCom>5.0000</vUnCom><vProd>100.00</vProd></prod>'
-            f'<imposto><ICMS><ICMS00><orig>0</orig><CST>00</CST><vICMS>12.00</vICMS></ICMS00></ICMS></imposto></det>'
+            '<det nItem="2"><prod><cProd>SAL1</cProd><cEAN>SEM GTIN</cEAN><xProd>Sal mineral</xProd><NCM>25010020</NCM>'
+            '<CFOP>5102</CFOP><uCom>KG</uCom><qCom>20.0000</qCom><vUnCom>5.0000</vUnCom><vProd>100.00</vProd></prod>'
+            '<imposto><ICMS><ICMS00><orig>0</orig><CST>00</CST><vICMS>12.00</vICMS></ICMS00></ICMS></imposto></det>'
         )
     return (
         f'<nfeProc xmlns="{NS}" versao="4.00"><NFe><infNFe Id="NFe{chave}" versao="4.00"><ide><natOp>Venda de mercadoria</natOp>'
@@ -146,7 +146,7 @@ def test_chave_ja_lancada_e_recusada_e_rascunho_e_reaberto(make_env):
 def test_conversao_de_unidade_e_custo_com_ipi_e_rateio(make_env):
     with make_env("A") as env:
         _fornecedor(env)
-        prod = _produto(env, "CONV-1", gtin="7891000100103")
+        _produto(env, "CONV-1", gtin="7891000100103")
         nota = I.abrir_de_xml(env, nfe_xml())
         i1 = _itens(env, nota)[1]
         # sem conversão: (1000 − 50 + IPI 47,50 + frete rateado) ÷ 10 un
@@ -468,6 +468,16 @@ def _config(env, **vals):
     SM.set_values(env, {k.replace("__", "."): SM.definition(k.replace("__", ".")).parse(v) for k, v in vals.items()})
 
 
+def _ncms_sem_federais(env, ncms=("23099090", "25010020")):
+    """Tira o PIS/COFINS/IPI que a carga da TIPI traz no NCM (o 2309.90.90 vem com IPI 51): sem nada cadastrado."""
+    from mooduo.addons.mooduo_catalogo.models import FEDERAIS
+
+    for cod in ncms:
+        ncm = env["fiscal.ncm"].search(Filter.eq("codigo", cod), limit=1)
+        if ncm:
+            ncm.write(dict.fromkeys(FEDERAIS))
+
+
 def _grupo_dos_ncms(env, nome="Tributação do teste", ncms=("23099090", "25010020"), **vals):
     """Cadastra os NCMs com tributação no estado da empresa: sem imposto cadastrado a entrada não calcula nada."""
     empresa = env["core.company"].browse([env.company_id])
@@ -501,7 +511,7 @@ def test_credito_de_icms_reduz_o_custo_so_no_regime_normal_com_a_opcao_ligada(ma
 
 
 def test_credito_vai_para_icms_a_recuperar_e_dados_fiscais_ficam_na_linha_da_fatura(make_env):
-    from mooduo.addons.mooduo_fatura import servico as F
+    from mooduo.addons.mooduo_fatura import servico as F  # noqa: F401 — registra os modelos
 
     with make_env("A") as env:
         _fornecedor(env)
@@ -547,6 +557,7 @@ def test_credito_de_pis_e_cofins_reduz_o_custo_e_vai_para_a_recuperar(make_env):
     with make_env("A") as env:
         _fornecedor(env)
         _regime(env, "normal")
+        _ncms_sem_federais(env)                       # o grupo do produto vale quando o NCM não tem tributação própria
         grupo = env["fiscal.grupo_tributacao"].create({"nome": "Grupo com crédito", "pis_cst_entrada": "50", "cofins_cst_entrada": "50",
                                                        "pis_percentual_entrada": D("1.65"), "cofins_percentual_entrada": D("7.60")})
         nota = I.abrir_de_xml(env, nfe_xml())
@@ -574,6 +585,7 @@ def test_credito_de_pis_e_cofins_reduz_o_custo_e_vai_para_a_recuperar(make_env):
 def test_antecipacao_so_nasce_quando_o_produto_e_tributado_no_estado(make_env):
     with make_env("A") as env:
         _fornecedor(env)
+        _regime(env, "normal")                        # a empresa A nasce no Simples: lá o CST 00 vira CSOSN 102
         _grupo_dos_ncms(env, mva_percentual=D("40"))
         _config(env, entrada__apurar_antecipacao="1")
         nota = I.abrir_de_xml(env, nfe_xml().replace("<CFOP>5102</CFOP>", "<CFOP>6102</CFOP>"))   # compra de outro estado
@@ -606,6 +618,7 @@ def test_estados_recebem_as_aliquotas_de_icms_do_odoo(make_env):
 def test_sem_imposto_cadastrado_para_o_ncm_nada_e_calculado(make_env):
     with make_env("A") as env:
         _regime(env, "normal")
+        _ncms_sem_federais(env)
         _config(env, entrada__aproveitar_credito_icms="1")
         nota = I.abrir_de_xml(env, nfe_xml())
         I.recalcular_nota(env, nota)

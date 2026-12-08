@@ -4,6 +4,7 @@ O ADN aqui é um dublê (o contrato vem do swagger oficial do ADN Contribuinte):
 
 from __future__ import annotations
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import base64
 import gzip
 from types import SimpleNamespace
@@ -15,7 +16,7 @@ from mooduo.orm import Filter
 
 from .test_fiscal_faturamento import _fatura_com_servico
 
-CNPJ_TOMADOR = "98765432000110"
+CNPJ_TOMADOR = "98765432000198"
 
 
 def _xml(chave: str, prestador: str, tomador: str = CNPJ_TOMADOR, numero: int = 7, valor: str = "80.00") -> bytes:
@@ -70,7 +71,7 @@ def _preparar(env, monkeypatch, itens):
 def test_importa_nfse_do_portal_cancela_e_nao_repete(make_env, monkeypatch):
     with make_env("A") as env:
         cnpj = "".join(ch for ch in env.company.cnpj if ch.isalnum())
-        c1, c2, ev = "A" * 50, "B" * 50, "C" * 50
+        c1, c2 = "A" * 50, "B" * 50
         itens = [
             _item(5, c1, "NFSE", _xml(c1, cnpj)),
             _item(6, c2, "NFSE", _xml(c2, "99888777000166")),               # empresa é a tomadora: não é emissão dela
@@ -104,7 +105,7 @@ def test_rejeicao_do_adn_vira_erro_claro(make_env, monkeypatch):
 
 def test_liga_a_nfse_do_portal_a_fatura_de_servico(make_env, monkeypatch):
     with make_env("A") as env:
-        ped, fat = _fatura_com_servico(env)                                   # cliente 98765432000110, serviço de R$ 80
+        ped, fat = _fatura_com_servico(env)                                   # cliente 98765432000198, serviço de R$ 80
         cnpj = "".join(ch for ch in env.company.cnpj if ch.isalnum())
         chave = "E" * 50
         _preparar(env, monkeypatch, [_item(1, chave, "NFSE", _xml(chave, cnpj, valor="80.00"))])
@@ -129,7 +130,7 @@ def test_tela_do_portal_responde():
     from mooduo.web.app import app
 
     with TestClient(app) as c:
-        c.post("/login", data={"login": "admin", "senha": "19980618"})
+        c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         assert c.get("/fiscal/nfse-portal").status_code == 200
 
 

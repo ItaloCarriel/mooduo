@@ -11,7 +11,6 @@ import pytest
 from mooduo.addons.mooduo_dfe import impressao
 from mooduo.addons.mooduo_fiscal_br.emissor.cte import transmitter as TC
 from mooduo.addons.mooduo_fiscal_br.emissor.mdfe import transmitter as TM
-from mooduo.addons.mooduo_fiscal_br.emissor.nfse_nacional import builder as BN
 from mooduo.addons.mooduo_fiscal_br.emissor.nfse_nacional import transmitter as TN
 from mooduo.addons.mooduo_fiscal_br.emissor.nucleo import xsd
 
@@ -24,7 +23,7 @@ from .test_fiscal_mdfe import _ret as ret_mdfe
 from .test_fiscal_mdfe import _soap as soap_mdfe
 from .test_fiscal_mdfe import mdfe
 from .test_fiscal_mdfe import sefaz as sefaz_mdfe
-from .test_fiscal_nfse import adn, dps, nfse_de
+from .test_fiscal_nfse import adn, dps
 
 
 @pytest.fixture(scope="module", autouse=True)

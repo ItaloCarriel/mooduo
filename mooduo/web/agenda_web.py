@@ -9,8 +9,10 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from ..addons.mooduo_service import agenda as AG
-from ..addons.mooduo_service.servico import OsErro
+from ..addons.mooduo_service import lembrete as LB
+from ..addons.mooduo_service.servico import OsErro, termos_do_ramo
 from ..orm import Filter
+from ..views import ramo_do_env
 from .records import CONFIG
 
 router = APIRouter()
@@ -27,10 +29,13 @@ def _web():
 
 
 def _data(v: str | None, padrao: dt.date) -> dt.date:
+    """Dia pedido na URL. Fora de 2000–2100 (ou ilegível) volta ao padrão: ``?dia=9999-12-31`` estourava a conta do
+    dia seguinte e dava erro 500."""
     try:
-        return dt.date.fromisoformat(v) if v else padrao
+        dia = dt.date.fromisoformat(v) if v else padrao
     except ValueError:
         return padrao
+    return dia if AG.ANO_MIN <= dia.year <= AG.ANO_MAX else padrao
 
 
 def _faixas(itens: list[dict]) -> None:
@@ -64,11 +69,13 @@ def _faixas(itens: list[dict]) -> None:
     fechar()
 
 
-def _bloco(a, recursos: dict, tecnicos: dict) -> dict:
+def _bloco(a, recursos: dict, tecnicos: dict, clientes: dict | None = None, servicos: dict | None = None) -> dict:
     ini, fim = AG._sem_tz(a.inicio), AG._sem_tz(a.fim)
+    clientes, servicos = clientes or {}, servicos or {}
     return {"id": a.id, "titulo": a.titulo or "Agendamento", "estado": a.estado, "ini": ini, "fim": fim,
             "recurso": recursos.get(a.recurso_id, ""), "tecnico": tecnicos.get(a.tecnico_id, ""),
-            "hora": f"{ini:%H:%M}–{fim:%H:%M}"}
+            "cliente": clientes.get(a.cliente_id, ""), "servico": servicos.get(a.tipo_id, ""),
+            "observacao": (a.observacao or "").strip(), "hora": f"{ini:%H:%M}–{fim:%H:%M}"}
 
 
 def _posicao(e: dict, dia: dt.date) -> None:
@@ -94,7 +101,8 @@ def agenda(request: Request):
             recurso_id, recurso_sel = None, ""
         recursos_ativos = list(env["svc.recurso"].search(Filter.eq("ativo", True), order="nome", limit=50))
         nomes_rec = {r.id: r.nome for r in env["svc.recurso"].search(Filter.TRUE, limit=200)}
-        nomes_tec = {p.id: p.display_name for p in env["core.parceiro"].search(
+        # na agenda vai só o nome: o display_name leva o CPF/CNPJ, que poluía o bloco e aparecia para a equipe toda
+        nomes_tec = {p.id: LB._nome_curto(p) for p in env["core.parceiro"].search(
             Filter.and_(Filter.eq("ativo", True), Filter.eq("eh_funcionario", True)), limit=200)}
         if modo == "semana":
             inicio = dia - dt.timedelta(days=dia.weekday())
@@ -108,7 +116,11 @@ def agenda(request: Request):
         papel, tecnico_logado = papel_do_env(env)
         if papel == "tecnico":                                   # o técnico só enxerga os horários dele
             ags = [a for a in ags if a.tecnico_id == tecnico_logado]
-        blocos = [_bloco(a, nomes_rec, nomes_tec) for a in ags]
+        ids_cli = list({a.cliente_id for a in ags if a.cliente_id})
+        nomes_cli = {p.id: LB._nome_curto(p) for p in env["core.parceiro"].search(
+            Filter.in_("id", ids_cli), limit=max(len(ids_cli), 1))} if ids_cli else {}
+        nomes_srv = {t.id: t.nome for t in env["svc.tipo"].search(Filter.TRUE, limit=200)}
+        blocos = [_bloco(a, nomes_rec, nomes_tec, nomes_cli, nomes_srv) for a in ags]
 
     colunas = []
     if modo == "semana":
@@ -145,8 +157,10 @@ def _acao(request: Request, rid: uuid.UUID, fn, ok: str, destino=None):
     env_of, friendly_error, load_context, _render, toast, _u = _web()
     ctx = load_context(request)
     volta = f"/servicos/agendamentos/{rid}"
+    ramo_atual = ""
     try:
         with env_of(ctx) as env:
+            ramo_atual = ramo_do_env(env)
             ag = env["svc.agendamento"].browse([rid])
             if not ag:
                 raise OsErro("Agendamento não encontrado nesta empresa.")
@@ -154,9 +168,9 @@ def _acao(request: Request, rid: uuid.UUID, fn, ok: str, destino=None):
             if destino and res:
                 volta = destino(res)
     except Exception as exc:  # noqa: BLE001
-        toast(request, "error", str(exc) if isinstance(exc, OsErro) else friendly_error(exc))
+        toast(request, "error", termos_do_ramo(str(exc) if isinstance(exc, OsErro) else friendly_error(exc), ramo_atual))
         return RedirectResponse(volta, status_code=303)
-    toast(request, "success", ok)
+    toast(request, "success", termos_do_ramo(ok, ramo_atual))      # salão: "Atendimento aberto…", não "OS aberta…"
     return RedirectResponse(volta, status_code=303)
 
 
@@ -189,6 +203,26 @@ def botoes(rec) -> list[dict]:
                     "confirm": "O horário fica livre. Dá para marcar outro depois.", "confirm_title": "Cancelar o agendamento?"})
     if rec.ordem_id:
         out.append({"url": f"/servicos/{rec.ordem_id}", "label": "Abrir OS", "method": "get"})
+    from ..addons.mooduo_service.servico import RAMOS_ATENDIMENTO
+
+    ramo_atual = ramo_do_env(rec.env)
+    if ramo_atual in RAMOS_ATENDIMENTO and rec.cliente_id:     # lembrete e confirmação do horário (só enfileiram)
+        if rec.estado == "agendado":
+            out.append({"url": base + "/mensagem/confirmacao", "label": "Pedir confirmação"})
+            out.append({"url": base + "/mensagem/lembrete", "label": "Enviar lembrete"})
+        out.append({"url": base + "/mensagens", "label": "Mensagens", "method": "get"})
+    if ramo_atual in RAMOS_ATENDIMENTO and rec.estado in ("agendado", "chegou"):
+        # salão e barbearia: um clique inicia (chegou + comanda) e outro finaliza e cobra, no lugar de Gerar/Chegou/Concluir
+        fluxo = {"/gerar-os", "/estado/chegou", "/estado/concluido"}
+        out = [b for b in out if not any(b["url"].endswith(x) for x in fluxo)]
+        if rec.estado == "agendado" or not rec.ordem_id:
+            out.insert(0, {"url": base + "/iniciar", "label": "Iniciar atendimento",
+                           "primary": rec.estado == "agendado"})
+        if rec.estado == "chegou" and rec.cliente_id:
+            out.insert(0, {"url": base + "/finalizar", "label": "Finalizar e cobrar", "primary": True})
+    if ramo_atual in RAMOS_ATENDIMENTO:                     # salão: "Gerar atendimento", não "Gerar OS"
+        for b in out:
+            b["label"] = termos_do_ramo(b["label"], ramo_atual)
     return out
 
 

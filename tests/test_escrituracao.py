@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 from datetime import date
 
 import pytest
@@ -141,6 +142,11 @@ def test_contribuicoes_006_e_2027(make_env):
         _conferir_arquivo(ger.txt)
         assert _blocos(ger.txt) == ["0", "A", "C", "D", "F", "I", "M", "P", "1", "9"]
         assert "|0000|006|0|" in ger.txt and "|0110|2|||9|" in ger.txt and "|M210|51|" in ger.txt
+        # Presumido: 0,65% e 3,00% da tabela de vigência sobre a base do item (o XML de teste destaca 1,65/7,60)
+        assert "|M210|51|10,00|10,00|0,00|0,00|10,00|0,6500|||0,07|" in ger.txt
+        assert "|M610|51|10,00|10,00|0,00|0,00|10,00|3,0000|||0,30|" in ger.txt
+        assert "|M100|" not in ger.txt and "|M205|12|810902|0,07|" in ger.txt
+        assert any("difere do destacado" in a for a in ger.relatorio["avisos"])
         assert "5,00" not in ger.txt and CHAVE_REFORMA not in ger.txt
         assert "|A001|1|" in ger.txt and "|F001|1|" in ger.txt and "|P001|1|" in ger.txt
         _emitir(env, CHAVE_2027, _nfe(CHAVE_2027, dia="2027-02-10"), date(2027, 2, 10))
@@ -197,7 +203,7 @@ def test_telas_do_sped_e_download_respondem():
     from mooduo.web.app import app
 
     with TestClient(app) as c:
-        c.post("/login", data={"login": "admin", "senha": "19980618"})
+        c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         for url in ("/fiscal/sped", "/fiscal/sped/geracoes", "/fiscal/sped/geracoes?view=kanban",
                     "/fiscal/sped/contabilistas", "/fiscal/sped/contabilistas/novo"):
             assert c.get(url).status_code == 200, url

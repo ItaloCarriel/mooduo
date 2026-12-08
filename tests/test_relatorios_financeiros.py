@@ -30,6 +30,18 @@ def test_relatorios_seguem_o_plano_e_ignoram_rascunho(make_env):
             "codigo": "1.1.01.001.099", "nome": "CAIXA DO RELATÓRIO", "tipo": "asset_cash",
         })
         receita = F.conta(env, "receita")
+        hoje = dt.date.today()
+        de, ate = R.periodo(dt.date(hoje.year, 1, 1), hoje)
+        # a empresa A pode ter lançamentos gravados por outros testes: o DRE é conferido pela diferença
+        dre0 = R.montar_dre(env, de, ate)
+        base = {n: _valor(dre0, n) for n in ("Receita operacional bruta", "(−) Deduções da receita",
+                                             "Receita operacional líquida", "Resultado do exercício")}
+        try:
+            receita0 = _conta(dre0, receita.codigo)
+        except AssertionError:
+            receita0 = D("0.00")
+        razao0 = R.montar_razao(env, de, ate, receita.id)                 # a receita pode já ter lançamentos de outros testes
+        final0 = razao0["livros"][0]["final"] if razao0["livros"] else D("0.00")
         deducao = env["fin.conta"].create({
             "codigo": "3.2.01.001.099", "nome": "DEVOLUÇÃO DO RELATÓRIO", "tipo": "income",
         })
@@ -48,14 +60,12 @@ def test_relatorios_seguem_o_plano_e_ignoram_rascunho(make_env):
             ("create", {"conta_id": receita.id, "nome": "Não entra", "credito": D("50.00")}),
         ]})
 
-        hoje = dt.date.today()
-        de, ate = R.periodo(dt.date(hoje.year, 1, 1), hoje)
         dre = R.montar_dre(env, de, ate)
-        assert _valor(dre, "Receita operacional bruta") == D("100.00")
-        assert _valor(dre, "(−) Deduções da receita") == D("20.00")
-        assert _valor(dre, "Receita operacional líquida") == D("80.00")
-        assert _valor(dre, "Resultado do exercício") == D("80.00")
-        assert _conta(dre, receita.codigo) == D("100.00")
+        assert _valor(dre, "Receita operacional bruta") - base["Receita operacional bruta"] == D("100.00")
+        assert _valor(dre, "(−) Deduções da receita") - base["(−) Deduções da receita"] == D("20.00")
+        assert _valor(dre, "Receita operacional líquida") - base["Receita operacional líquida"] == D("80.00")
+        assert _valor(dre, "Resultado do exercício") - base["Resultado do exercício"] == D("80.00")
+        assert _conta(dre, receita.codigo) - receita0 == D("100.00")
 
         balanco = R.montar_balanco(env, de, ate)
         assert _valor(balanco, "Ativo") == _valor(balanco, "Total do passivo e do patrimônio líquido")
@@ -100,6 +110,6 @@ def test_relatorios_seguem_o_plano_e_ignoram_rascunho(make_env):
 
         razao = R.montar_razao(env, de, ate, receita.id)
         assert len(razao["livros"]) == 1
-        assert razao["livros"][0]["final"] == D("100.00")
-        assert razao["livros"][0]["linhas"][0]["credito"] == D("100.00")
+        assert razao["livros"][0]["final"] - final0 == D("100.00")
+        assert any(ln["credito"] == D("100.00") for ln in razao["livros"][0]["linhas"])
         assert razao["conta"]["id"] == receita.id

@@ -68,12 +68,50 @@ PADRAO: dict[str, list[str]] = {
 }
 
 
+# Pet shop: o checklist de recebimento e entrega do pet (sem veículo, quilometragem, equipamento).
+PADRAO_PET: dict[str, list[str]] = {
+    "Recebimento": [
+        "Tutor informou como o pet está",
+        "Vacinas e carteirinha conferidas",
+        "Pertences do pet anotados",
+        "Fotos da entrada registradas",
+        "Atendimento autorizado pelo tutor",
+    ],
+    "Estado geral": [
+        "Pelagem sem nós ou sujeira excessiva",
+        "Pele sem feridas ou alterações",
+        "Ouvidos e olhos sem alterações",
+        "Unhas e patas sem lesões",
+        "Presença de pulgas ou carrapatos",
+        "Peso anotado",
+    ],
+    "Entrega": [
+        "Serviço executado conforme o atendimento",
+        "Pet entregue limpo e seco",
+        "Pertences devolvidos ao tutor",
+        "Tutor orientado sobre cuidados e retorno",
+    ],
+}
+
+# Descrições do checklist padrão da oficina: o ramo pet shop não as oferece nem as abre num atendimento.
+PADRAO_OFICINA: frozenset[str] = (frozenset(d for itens in PADRAO.values() for d in itens)
+                                  - frozenset(d for itens in PADRAO_PET.values() for d in itens))
+
+# Ramo com checklist próprio (sem os itens de veículo da oficina). Os módulos de ramo acrescentam o seu
+# (ex.: mooduo_refrigeracao); ramo fora daqui usa o PADRAO.
+PADROES_DO_RAMO: dict[str, dict[str, list[str]]] = {"petshop": PADRAO_PET}
+
+
 def garantir_padroes(env) -> int:
-    """Cria os itens padrão da empresa ativa se ela ainda não tem nenhum. Devolve quantos criou."""
+    """Cria os itens padrão da empresa ativa se ela ainda não tem nenhum. Devolve quantos criou (ramo com checklist
+    próprio, como o pet shop: o do ramo)."""
     if env.company_id is None:
         return 0
     C = env["svc.checklist"]
     if C.search_count(Filter.TRUE) > 0:
         return 0
-    C.create_batch([{"descricao": d, "grupo": g, "ativo": True} for g, itens in PADRAO.items() for d in itens])
-    return sum(len(v) for v in PADRAO.values())
+    from .servico import ramo
+
+    padrao = PADROES_DO_RAMO.get(ramo(env), PADRAO)
+    C.create_batch([{"descricao": d, "grupo": g, "ativo": True} for g, itens in padrao.items() for d in itens])
+    return sum(len(v) for v in padrao.values())

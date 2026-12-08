@@ -5,7 +5,7 @@
 {% set n_itens = d.itens|length %}
 {% set ultimo = d.itens[-1] if d.itens else None %}
 {% set formas_venda = d.formas|rejectattr('tipo', 'equalto', 'crediario')|list %}
-<div id="pdv-painel" class="pc-painel" data-total="{{ '%.2f' % (total|float) }}">
+<div id="pdv-painel" class="pc-painel" data-total="{{ '%.2f' % (total|float) }}" data-itens="{{ n_itens }}">
   {# ---------------------------------------------- último item lido #}
   <div class="pc-faixa" aria-live="polite">
     {% if ultimo %}{{ ultimo.quantidade|round(3) }} × {{ ultimo.descricao }}{% else %}Caixa livre · leia o código de barras{% endif %}
@@ -28,6 +28,10 @@
         <span class="pc-rotulo">Aviso</span>
         <span id="pdv-msg" role="status" aria-live="polite"></span>
       </div>
+      {% if d.alerta_fila and d.alerta_fila.nivel != 'info' %}
+      <p class="o-alert {{ 'o-alert-danger' if d.alerta_fila.nivel in ('vencida', 'parada') else 'o-alert-warning' }} o-strong"
+         role="alert" data-alerta-fila="{{ d.alerta_fila.nivel }}">{{ d.alerta_fila.texto }}</p>
+      {% endif %}
     </section>
 
     {# ---------------------------------------------- campos de entrada e cupom #}
@@ -124,7 +128,7 @@
     <button class="o-btn pc-acao pc-acao-ok pdv-finalizar" type="button" data-abrir="dlg-pagamento" {% if not d.itens %}disabled{% endif %}>F4 Finalizar</button>
     <button class="o-btn o-btn-secondary pc-acao" type="button" data-abrir="dlg-desconto-venda" {% if not d.itens %}disabled{% endif %}>F9 Aplicar desconto</button>
     <form method="post" action="/pdv/caixa/{{ cid }}/suspender" class="pc-inline">
-      <button class="o-btn o-btn-secondary pc-acao" type="submit" {% if not d.itens %}disabled{% endif %}>F10 Suspender</button>
+      <button class="o-btn o-btn-secondary pc-acao pdv-suspender" type="submit" {% if not d.itens %}disabled{% endif %}>F10 Suspender</button>
     </form>
     <form method="post" action="/pdv/caixa/{{ cid }}/descartar" class="pc-inline" data-ajax>
       <button class="o-btn o-btn-secondary pc-acao pc-acao-perigo pdv-cancelar" type="submit" data-confirm="Cancelar a venda em andamento? Os itens somem e não há como desfazer." {% if not d.itens %}disabled{% endif %}>F8 Cancelar venda</button>

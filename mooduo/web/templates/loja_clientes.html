@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% import "_vazio.html" as vz %}
+{% block title %}Clientes da loja{% endblock %}
+{% block content %}
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Loja de roupas', '/loja-roupas/modelos'), ('Clientes', None)]) }}</div>
+  <div class="o-cp-center">
+    <div class="o-searchview">
+      <form class="o-search-input" method="get" action="{{ base }}" role="search">
+        {{ ui.icon('search', 'o-search-ico') }}
+        <input type="search" name="q" value="{{ q }}" placeholder="Buscar cliente por nome ou CPF/CNPJ…" aria-label="Buscar cliente" autocomplete="off">
+      </form>
+    </div>
+  </div>
+  <div class="o-cp-right"></div>
+</div>
+
+<div class="o-content">
+  <p class="o-intro">Clientes com compras em <b data-empresa>{{ empresa }}</b>. Vendas canceladas ou estornadas não entram.</p>
+{% if itens %}
+  <table class="o-list" data-clientes>
+    <thead><tr>
+      <th>Cliente</th><th>CPF/CNPJ</th><th class="num">Compras</th><th class="num">Total comprado</th><th>Última compra</th>
+    </tr></thead>
+    <tbody>
+    {% for c in itens %}
+      <tr>
+        <td data-label="Cliente"><a class="o-row-link" href="{{ base }}/{{ c.id }}/compras">{{ c.nome }}</a></td>
+        <td data-label="CPF/CNPJ" class="mono">{{ c.cpf_cnpj or '—' }}</td>
+        <td class="num" data-label="Compras">{{ c.vendas }}</td>
+        <td class="num" data-label="Total comprado">{{ c.total|brl }}</td>
+        <td data-label="Última compra">{{ c.ultima|dt }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  {% if q %}
+  {{ vz.vazio('Nenhum cliente encontrado.', 'Tente outro nome ou documento.', app='loja_roupas') }}
+  {% else %}
+  {{ vz.vazio('Nenhuma venda com cliente nesta empresa.',
+              'As vendas do caixa e as faturas de venda aparecem aqui, agrupadas por cliente.', app='loja_roupas') }}
+  {% endif %}
+{% endif %}
+</div>
+{% endblock %}

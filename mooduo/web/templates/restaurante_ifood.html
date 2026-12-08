@@ -1,10 +1,11 @@
 {% extends "base.html" %}
+{% import "_vazio.html" as vz %}
 {% block title %}Delivery{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="/static/restaurante.css?v=28">
+<link rel="stylesheet" href="/static/restaurante.css?v=38">
 <div class="o-control-panel">
   <div class="o-cp-left">
-    {{ ui.breadcrumbs([('Comandas', '/restaurante'), ('Delivery', None)]) }}
+    {{ ui.breadcrumbs([('Restaurante', '/restaurante/painel'), ('Delivery', None)]) }}
   </div>
   <div class="o-cp-right">
     {% if ligado %}
@@ -46,7 +47,7 @@
       {% if p.obs %}<p class="kds-obs">Obs.: {{ p.obs }}</p>{% endif %}
       <p>Itens {{ p.itens|brl }} · Entrega {{ p.taxa|brl }} · <b>Total {{ p.total|brl }}</b></p>
       <p class="o-muted">Pago no aplicativo {{ p.online|brl }}{% if p.cobrar and p.cobrar|float > 0 %} · <b>Cobrar na entrega {{ p.cobrar|brl }}</b>{% endif %}</p>
-      {% if p.sem_codigo %}<p class="o-field-error">{{ p.sem_codigo }} item(ns) sem código no cardápio: entraram só pelo nome do iFood. Preencha o "Código no iFood" nos itens.</p>{% endif %}
+      {% if p.sem_codigo %}<p class="o-field-error">{{ plural(p.sem_codigo, 'item', 'itens') }} sem código no cardápio: entraram só pelo nome do iFood. Preencha o "Código no iFood" nos itens.</p>{% endif %}
       {% if p.erro %}<p class="o-field-error">{{ p.erro }}</p>{% endif %}
       <footer class="kds-acoes">
         {% if p.estado == 'PLACED' %}<form method="post" action="/restaurante/ifood/{{ p.id }}/aceitar"><button class="o-btn o-btn-primary" type="submit">Confirmar e enviar à cozinha</button></form>{% endif %}
@@ -63,7 +64,7 @@
       </footer>
     </article>
     {% else %}
-    <p class="o-muted">Nenhum pedido do iFood ainda.</p>
+    {{ vz.vazio('Nenhum pedido de delivery ainda.', 'Os pedidos do iFood e da Delivery Much aparecem aqui assim que chegam.', app='restaurante') }}
     {% endfor %}
   </div>
 </div>

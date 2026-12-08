@@ -42,12 +42,12 @@ _SEM_CONTA = (
 _CONTAS_BRUTAS: list[tuple[str, str, str, bool]] = [
     ("1.1.02.003.001", "DEVOLUÇÕES DE MERCADORIAS", "asset_current", True),
     ("1.1.02.004.001", "ADIANTAMENTO À FORNECEDORES DE MERCADORIAS", "asset_current", True),
-    ("1.1.02.004.002", "ADIANTAMENTO À FORNECEDORES DE SERVIÇOS - CUSTO", "asset_cash", True),
-    ("1.1.02.004.003", "ADIANTAMENTO DE COMISSÃO VENDAS", "asset_cash", True),
-    ("1.1.02.004.004", "ADIANTAMENTO DE COMISSÃO COMPRAS", "asset_cash", True),
-    ("1.1.02.004.005", "ADIANTAMENTO À FUNCIONÁRIOS - SALÁRIOS", "asset_cash", True),
-    ("1.1.02.004.006", "ADIANTAMENTO DE TAXA DE ADESÃO", "asset_cash", True),
-    ("1.1.02.004.007", "ADIANTAMENTO PARA SÓCIO - RETIRADA DE LUCRO", "asset_cash", False),
+    ("1.1.02.004.002", "ADIANTAMENTO À FORNECEDORES DE SERVIÇOS - CUSTO", "asset_current", True),
+    ("1.1.02.004.003", "ADIANTAMENTO DE COMISSÃO VENDAS", "asset_current", True),
+    ("1.1.02.004.004", "ADIANTAMENTO DE COMISSÃO COMPRAS", "asset_current", True),
+    ("1.1.02.004.005", "ADIANTAMENTO À FUNCIONÁRIOS - SALÁRIOS", "asset_current", True),
+    ("1.1.02.004.006", "ADIANTAMENTO DE TAXA DE ADESÃO", "asset_current", True),
+    ("1.1.02.004.007", "ADIANTAMENTO PARA SÓCIO - RETIRADA DE LUCRO", "asset_current", False),
     ("1.1.02.005.001", "TÍTULOS DE CAPITALIZAÇÃO", "asset_current", True),
     ("1.1.02.005.002", "OUTROS CRÉDITOS À RECEBER", "asset_current", True),
     ("1.1.02.005.003", "EMPRÉSTIMO À TERCEIROS", "asset_current", True),
@@ -93,20 +93,20 @@ _CONTAS_BRUTAS: list[tuple[str, str, str, bool]] = [
     ("1.2.01.003.009", "INSTALAÇÕES PERMANENTES", "asset_non_current", False),
     ("1.2.01.005.001", "SOFTWARE", "asset_non_current", False),
     ("1.2.01.006.001", "(-) AMORTIZAÇÃO DE SOFTWARE", "asset_non_current", False),
-    ("1.2.1.004.001", "(-) DEPRECIAÇÃO DE VEÍCULOS", "asset_non_current", False),
-    ("1.2.1.004.002", "(-) DEPRECIAÇÃO DE MÓVEIS E UTENSÍLIOS", "asset_non_current", False),
-    ("1.2.1.004.003", "(-) DEPRECIAÇÃO DE MÁQUINAS E EQUIPAMENTOS", "asset_non_current", False),
-    ("1.2.1.004.004", "(-) DEPRECIAÇÃO DE IMÓVEIS", "asset_non_current", False),
-    ("1.2.1.004.005", "(-) DEPRECIAÇÃO DE COMPUTADORES E PERIFÉRIOS", "asset_non_current", False),
-    ("1.2.1.004.006", "(-) DEPRECIAÇÃO DE INSTALAÇÕES", "asset_non_current", False),
-    ("1.2.1.004.007", "(-) PLACAS FOTOVOLTAICAS", "asset_non_current", False),
+    ("1.2.1.004.001", "(-) DEPRECIAÇÃO DE VEÍCULOS", "asset_fixed", False),
+    ("1.2.1.004.002", "(-) DEPRECIAÇÃO DE MÓVEIS E UTENSÍLIOS", "asset_fixed", False),
+    ("1.2.1.004.003", "(-) DEPRECIAÇÃO DE MÁQUINAS E EQUIPAMENTOS", "asset_fixed", False),
+    ("1.2.1.004.004", "(-) DEPRECIAÇÃO DE IMÓVEIS", "asset_fixed", False),
+    ("1.2.1.004.005", "(-) DEPRECIAÇÃO DE COMPUTADORES E PERIFÉRIOS", "asset_fixed", False),
+    ("1.2.1.004.006", "(-) DEPRECIAÇÃO DE INSTALAÇÕES", "asset_fixed", False),
+    ("1.2.1.004.007", "(-) PLACAS FOTOVOLTAICAS", "asset_fixed", False),
     ("1.3.01.001.001", "TRANSITÓRIA TRABALHISTA", "asset_non_current", False),
     ("1.3.01.001.002", "TRANSFERÊNCIA ENTRE FILIAL", "asset_non_current", False),
     ("1.3.01.001.003", "TRANSITÓRIA DE EXTRATO BANCÁRIO", "asset_non_current", True),
     ("1.3.01.001.004", "DEPÓSITOS DE TERCEIROS INDEVIDOS", "asset_non_current", False),
     ("1.4.01.001.001", "PROVISÕES ATIVAS", "asset_non_current", False),
-    ("1.5.01.001.001", "REMESSA DE MERCADORIA OU BEM PARA CONSERTO OU REPARO", "asset_current", False),
-    ("2.1.01.002.001", "ADIANTAMENTO DE CLIENTES", "asset_cash", False),
+    ("1.5.01.001.001", "REMESSA DE MERCADORIA OU BEM PARA CONSERTO OU REPARO", "off_balance", False),
+    ("2.1.01.002.001", "ADIANTAMENTO DE CLIENTES", "liability_current", False),
     ("2.1.01.002.002", "ALUGUEL A PAGAR", "liability_payable", True),
     ("2.1.01.002.003", "DUPLICATA A PAGAR", "liability_payable", True),
     ("2.1.01.002.004", "AGUA A PAGAR", "liability_payable", True),
@@ -187,7 +187,8 @@ _CONTAS_BRUTAS: list[tuple[str, str, str, bool]] = [
     ("2.5.03.001.003", "APURAÇÃO DO RESULTADO DO EXERCÍCIO", "liability_current", False),
     ("2.5.03.001.004", "LUCRO DO EXERCÍCIO", "liability_current", False),
     ("2.5.03.001.005", "(-) PREJUÍZO DO EXERCÍCIO", "liability_current", False),
-    ("2.6.01.001.001", "RETORNO DE MERCADORIA OU BEM REMETIDO PARA CONSERTO OU REPARO", "liability_current", False),
+    ("2.6.01.001.001", "RETORNO DE MERCADORIA OU BEM REMETIDO PARA CONSERTO OU REPARO", "off_balance",
+     False),
     ("2.7.01.001.001", "SALDO DE ABERTURA DE CAPITAL", "equity", False),
     ("3.1.01.001.001", "RECEITA COM VENDAS DE MERCADORIAS", "income", False),
     ("3.1.01.001.002", "RECEITA DE PRESTAÇÃO DE SERVIÇOS", "income", False),
@@ -339,9 +340,11 @@ _CONTAS_BRUTAS: list[tuple[str, str, str, bool]] = [
     ("5.1.05.001.003", "MULTA DE TRÂNSITO", "expense", False),
 ]
 
-# prefixo, nome. Os de 4 e 5 e alguns de 3 não tinham xml id; o nome do pai
-# repete o do filho, como o resto deste plano faz (1.3, 1.3.01, 1.3.01.001).
-_GRUPOS_BRUTOS: list[tuple[str, str]] = [
+# prefixo, nome e, opcional, o prefixo final (intervalo). Os de 4 e 5 e alguns de 3 não tinham xml id;
+# o nome do pai repete o do filho, como o resto deste plano faz (1.3, 1.3.01, 1.3.01.001).
+# O RLP (1.2.01) vai só de 1.2.01.00 a 1.2.01.002: imobilizado, depreciação e intangível ficam direto
+# no ANC (Etapa 4 do plano contábil, E3; a migração 0006 faz o mesmo nos bancos que já existem).
+_GRUPOS_BRUTOS: list[tuple] = [
     ("1", "ATIVO"),
     ("1.1", "ATIVO CIRCULANTE"),
     ("1.1.01", "DISPONIBILIDADES"),
@@ -361,13 +364,14 @@ _GRUPOS_BRUTOS: list[tuple[str, str]] = [
     ("1.1.02.008", "ESTOQUES"),
     ("1.1.02.009", "DESPESAS ANTECIPADAS"),
     ("1.2", "ATIVO NÃO CIRCULANTE"),
-    ("1.2.01", "ATIVO REALIZÁVEL A LONGO PRAZO"),
+    ("1.2.01.00", "ATIVO REALIZÁVEL A LONGO PRAZO", "1.2.01.002"),
     ("1.2.01.001", "OUTROS CRÉDITOS - LONGO PRAZO"),
     ("1.2.01.002", "ESTOQUES LONGO PRAZO"),
     ("1.2.01.003", "IMOBILIZADO"),
     ("1.2.01.004", "(-) DEPRECIAÇÃO"),
     ("1.2.01.005", "BEM INCORPÓREO"),
     ("1.2.01.006", "(-) AMORTIZAÇÃO BEM INCORPÓREO"),
+    ("1.2.1.004", "(-) DEPRECIAÇÃO ACUMULADA"),
     ("1.3", "CONTAS TRANSITÓRIAS"),
     ("1.3.01", "CONTAS TRANSITÓRIAS"),
     ("1.3.01.001", "CONTAS TRANSITÓRIAS"),
@@ -485,7 +489,9 @@ def tipo_da_conta(codigo: str, tipo: str) -> str:
     return tipo
 
 
-GRUPOS: list[tuple[str, str]] = [(_espaco(p), _espaco(n)) for p, n in _GRUPOS_BRUTOS]
+GRUPOS: list[tuple[str, str, str]] = [
+    (_espaco(g[0]), _espaco(g[1]), _espaco(g[2]) if len(g) > 2 else _espaco(g[0])) for g in _GRUPOS_BRUTOS
+]
 CONTAS: list[tuple[str, str, str, bool]] = [
     (c, _espaco(n), tipo_da_conta(c, t), conc)
     for c, n, t, conc in _CONTAS_BRUTAS
@@ -500,8 +506,8 @@ def aplicar(env) -> None:
     models._reclassificando = True
     try:
         env["fin.grupo_conta"].create_batch([
-            {"shared": True, "nome": nome, "prefixo_inicial": prefixo}
-            for prefixo, nome in GRUPOS
+            {"shared": True, "nome": nome, "prefixo_inicial": prefixo, "prefixo_final": final}
+            for prefixo, nome, final in GRUPOS
         ])
         env["fin.conta"].create_batch([
             {"shared": True, "codigo": codigo, "nome": nome, "tipo": tipo, "conciliavel": conc}
@@ -522,3 +528,6 @@ def garantir(conn) -> None:
     with env_transaction(conn, user_id=None, company_id=ids[0], company_ids=ids) as env:
         aplicar(env)
     log.info("plano de contas padrão conferido")
+    from . import regras_contabeis
+
+    regras_contabeis.garantir(conn)                 # contas que faltam, regra de cada empresa e contas dos tipos

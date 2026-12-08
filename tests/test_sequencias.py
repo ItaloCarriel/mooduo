@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import datetime as dt
 
 import pytest
@@ -38,7 +39,7 @@ def test_tela_de_sequencias_do_administrador():
     from mooduo.web.app import app
 
     with TestClient(app) as web:
-        web.post("/login", data={"login": "admin", "senha": "mooduo"})
+        web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         r = web.get("/configuracoes/sequencias")
         assert r.status_code == 200 and "Sequências" in r.text
         assert "Sequências" in web.get("/configuracoes").text

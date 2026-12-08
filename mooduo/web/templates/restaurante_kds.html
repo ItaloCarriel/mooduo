@@ -1,10 +1,11 @@
 {% extends "base.html" %}
-{% block title %}Tela da cozinha{% endblock %}
+{% import "_vazio.html" as vz %}
+{% block title %}Cozinha{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="/static/restaurante.css?v=28">
+<link rel="stylesheet" href="/static/restaurante.css?v=38">
 <div class="o-control-panel">
   <div class="o-cp-left">
-    {{ ui.breadcrumbs([('Comandas', '/restaurante'), ('Tela da cozinha', None)]) }}
+    {{ ui.breadcrumbs([('Restaurante', '/restaurante/painel'), ('Cozinha', None)]) }}
   </div>
   <div class="o-cp-center">
     <nav class="kds-estacoes" aria-label="Estação">
@@ -18,7 +19,7 @@
 
 <div class="o-content rest-pagina">
   <div class="kds-quadro" id="kds-quadro" data-estacao="{{ estacao }}" aria-live="polite"></div>
-  <p class="o-muted kds-vazio" id="kds-vazio" hidden>Nenhum pedido na cozinha agora.</p>
+  {{ vz.vazio('Nenhum pedido na cozinha agora.', 'Os pedidos lançados aparecem aqui.', app='restaurante', id='kds-vazio', hidden=True) }}
 </div>
 <dialog class="o-dialog kds-receita" id="kds-receita" aria-label="Receita do prato">
   <form method="dialog">

@@ -20,7 +20,17 @@
     </form>
   </view>
   <view id="mooduo_settings.forma_pgto_search" model="pgto.forma" type="search" priority="10">
-    <search string="Buscar forma de pagamento…"><field name="nome"/></search>
+    <search string="Buscar forma de pagamento…">
+      <field name="nome"/>
+      <filter name="tipo_dinheiro" string="Dinheiro" domain='[["tipo","=","dinheiro"]]'/>
+      <filter name="tipo_pix" string="PIX" domain='[["tipo","=","pix"]]'/>
+      <filter name="tipo_cartao_credito" string="Cartão de crédito" domain='[["tipo","=","cartao_credito"]]'/>
+      <filter name="tipo_cartao_debito" string="Cartão de débito" domain='[["tipo","=","cartao_debito"]]'/>
+      <filter name="tipo_boleto" string="Boleto" domain='[["tipo","=","boleto"]]'/>
+      <separator/>
+      <filter name="arquivados" string="Inativas" domain='[["ativo","=",false]]'/>
+      <filter name="group_tipo" string="Tipo" group_by="tipo"/>
+    </search>
   </view>
 
   <view id="mooduo_settings.condicao_pgto_list" model="pgto.condicao" type="list" priority="10">
@@ -48,6 +58,9 @@
     </form>
   </view>
   <view id="mooduo_settings.condicao_pgto_search" model="pgto.condicao" type="search" priority="10">
-    <search string="Buscar condição…"><field name="nome"/></search>
+    <search string="Buscar condição…">
+      <field name="nome"/>
+      <filter name="arquivados" string="Inativas" domain='[["ativo","=",false]]'/>
+    </search>
   </view>
 </mooduo>

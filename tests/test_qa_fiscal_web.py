@@ -7,6 +7,7 @@ docs/qa/fiscal_br.md.
 
 from __future__ import annotations
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import datetime as dt
 import uuid
 from decimal import Decimal as D
@@ -81,7 +82,7 @@ def test_lista_mostra_so_documentos_da_empresa_ativa(web_qa):
     from mooduo.web.app import app
 
     with TestClient(app) as admin:
-        admin.post("/login", data={"login": "admin", "senha": "19980618"})
+        admin.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         assert CH_NFE not in admin.get("/fiscal").text           # outra empresa: isolamento por RLS
 
 
@@ -155,7 +156,7 @@ def test_ficha_de_documento_de_outra_empresa_e_negada(web_qa):
     from mooduo.web.app import app
 
     with TestClient(app) as admin:
-        admin.post("/login", data={"login": "admin", "senha": "19980618"})
+        admin.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         for rota in (f"/fiscal/{rid}", f"/fiscal/{rid}/danfe", f"/fiscal/{rid}/xml"):
             r = admin.get(rota, follow_redirects=False)
             assert r.status_code in (303, 404), rota
@@ -282,7 +283,7 @@ def test_preparar_fatura_de_outra_empresa_nao_e_encontrada(web_qa):
     from mooduo.web.app import app
 
     with TestClient(app) as admin:
-        admin.post("/login", data={"login": "admin", "senha": "19980618"})
+        admin.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         r = admin.get(f"/fiscal/fatura/{mid}", follow_redirects=False)
         assert r.status_code == 303 and r.headers["location"] == "/fiscal"
 
@@ -320,7 +321,10 @@ def test_emitir_fatura_ok_leva_para_a_ficha_do_documento(web_qa, monkeypatch):
     kw = chamadas[0][1]
     assert kw["permitir_producao"] is False and kw["documento"] == "nfe"
     assert kw["ajustes"]["natureza"] == "VENDA" and kw["ajustes"]["informacao"] == "obs"
-    assert kw["ajustes"]["itens"] == [{"descricao": "Item A", "cfop": "5102"}, {"descricao": "Item B", "cfop": "5405"}]
+    # os itens agora levam também os campos de tributação editáveis (vazios quando não mexidos)
+    assert [{k: i[k] for k in ("descricao", "cfop")} for i in kw["ajustes"]["itens"]] == [
+        {"descricao": "Item A", "cfop": "5102"}, {"descricao": "Item B", "cfop": "5405"}]
+    assert all(v == "" for i in kw["ajustes"]["itens"] for k, v in i.items() if k not in ("descricao", "cfop"))
     assert "NF-e autorizada (123)" in web_qa.get(r.headers["location"]).text
 
 

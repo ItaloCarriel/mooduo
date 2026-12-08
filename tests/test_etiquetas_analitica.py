@@ -84,3 +84,18 @@ def test_etiqueta_cria_na_hora_e_tem_cor_indice(make_env):
         assert tag.nome == "Urgente" and tag.ativo is True
         assert 0 <= tag.cor <= 11
         assert tag.company_id == env.company_id
+
+
+def test_partida_do_lancamento_contabil_aceita_etiquetas(make_env):
+    from mooduo.addons.mooduo_fatura import servico as FS
+
+    with make_env("A") as env:
+        estoque, receita = FS.conta(env, "estoque"), FS.conta(env, "receita")
+        mov = env["fin.movimento"].create({"tipo": "lancamento", "ref": "Ajuste etiquetado", "linha_ids": [
+            ("create", {"conta_id": estoque.id, "nome": "Entra", "debito": D("15.00")}),
+            ("create", {"conta_id": receita.id, "nome": "Sai", "credito": D("15.00")}),
+        ]})
+        partida = list(env["fin.movimento_linha"].search(Filter.eq("movimento_id", mov.id), order="sequencia"))[0]
+        tag = _etiqueta(env, "Obra X")
+        env["fin.movimento_linha"].browse([partida.id]).write({"etiqueta_ids": [tag.id]})
+        assert set(env["fin.movimento_linha"].browse([partida.id]).etiqueta_ids) == {tag.id}

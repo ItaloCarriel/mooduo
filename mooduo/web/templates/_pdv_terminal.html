@@ -1,0 +1,22 @@
+{# Situação deste computador no PDV. O vínculo se faz no cadastro do caixa (PDV › Caixas › Vincular este computador). #}
+{% if terminal.caixa_id %}
+<section class="o-alert o-alert-info" role="status"><div>
+  <p style="margin:0">Este computador opera o <b>{{ terminal.caixa }}</b>{% if terminal.serie %} · NFC-e série {{ terminal.serie }}{% endif %}.</p>
+  {% if terminal.aviso_ip %}<p class="o-muted" style="margin:4px 0 0">{{ terminal.aviso_ip }}</p>{% endif %}
+</div></section>
+{% elif terminal.estado == 'bloqueado' %}
+<section class="o-alert o-alert-warning" role="status"><div>
+  <p style="margin:0">Este computador está bloqueado no PDV. Peça a um administrador.</p>
+</div></section>
+{% elif terminal.ativo %}
+<section class="o-alert o-alert-warning" role="status"><div>
+  <p style="margin:0">Este computador não está vinculado a um caixa, por isso não abre nenhum.
+    {% if terminal.admin %}Para vincular, abra o caixa em <a href="/pdv/caixas">PDV › Caixas</a> neste computador e clique em <b>Vincular este computador</b>.
+    {% else %}Peça a um administrador vincular: PDV › Caixas › Vincular este computador.{% endif %}</p>
+</div></section>
+{% elif terminal.admin %}
+<section class="o-alert o-alert-info" role="status"><div>
+  <p style="margin:0" class="o-muted">Nenhum caixa tem computador vinculado ainda, então qualquer computador abre qualquer caixa.
+    Para ligar este computador a um caixa, abra o caixa em <a href="/pdv/caixas">PDV › Caixas</a> e clique em <b>Vincular este computador</b>.</p>
+</div></section>
+{% endif %}

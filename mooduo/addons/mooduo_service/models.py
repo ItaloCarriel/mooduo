@@ -1,5 +1,7 @@
-"""Ordem de serviço da oficina.
+"""Ordem de serviço: agenda, OS (comanda), orçamento, comissão e recebimento, comum a todos os ramos.
 
+O que é de um ramo fica no módulo dele: veículo, placa cadastrada, quilometragem, selo e Inmetro são do
+``mooduo_oficina``; pet, vacinas e termos do ``mooduo_petshop``; salão e barbearia nos deles.
 A consulta é o centro. Dali se abre a OS, monta o orçamento de peças e mão de
 obra e fecha o recebimento na fatura de cliente. Vidraçaria e ordem de produção
 ficam de fora: são módulos à parte.
@@ -7,17 +9,20 @@ ficam de fora: são módulos à parte.
 
 from __future__ import annotations
 
-import re
 from decimal import ROUND_HALF_UP, Decimal
 
 from mooduo.orm import Filter, Model, computed, fields, post_write_hooks
 
 FASES = [("aberta", "Aberta"), ("fechada", "Fechada"), ("cancelada", "Cancelada")]
 TIPOS_OS = [("servico", "Serviço"), ("orcamento", "Orçamento"), ("garantia", "Garantia")]
-ATENDE = [("veiculo", "Veículo"), ("equipamento", "Equipamento"), ("ativo", "Ativo do cliente"),
-          ("nenhum", "Sem ativo")]
+# "veiculo" (OS do veículo) entra pelo módulo da oficina (mooduo_oficina), que acrescenta a opção ao instalar.
+ATENDE = [("equipamento", "Equipamento"), ("ativo", "Ativo do cliente"), ("nenhum", "Sem ativo")]
+# Ramo → o que a OS atende por padrão. A oficina registra "veiculo" aqui; sem ela, a OS nasce "sem ativo".
+ATENDE_PADRAO_RAMO: dict[str, str] = {"assistencia": "equipamento"}
 ESTADOS_AGENDA = [("agendado", "Agendado"), ("chegou", "Chegou"), ("concluido", "Concluído"), ("cancelado", "Cancelado"),
                   ("faltou", "Faltou")]
+CONFIRMACOES_AGENDA = [("pendente", "Aguardando resposta"), ("confirmado", "Confirmado"),
+                       ("cancelado", "Cancelado pelo cliente")]
 TIPOS_ANEXO = [("foto", "Foto"), ("documento", "Documento"), ("assinatura", "Assinatura")]
 PAPEIS_SERVICO = [("atendente", "Atendente"), ("tecnico", "Técnico"), ("gerente", "Gerente")]
 CANAIS_NOTIFICACAO = [("whatsapp", "WhatsApp"), ("email", "E-mail")]
@@ -37,11 +42,6 @@ _COPIA_EQUIPAMENTO = (
     ("renavam", "renavam"), ("marca", "marca"), ("fabricante", "fabricante"), ("ano", "ano"),
     ("observacao", "dados_adicionais"),
 )
-_COPIA_VEICULO = (
-    ("nome", "equipamento"), ("modelo", "modelo"), ("numero_serie", "numero_serie"), ("placa", "placa"),
-    ("renavam", "renavam"), ("marca", "marca"), ("fabricante", "fabricante"), ("ano", "ano"),
-    ("revenda", "revenda"), ("selo", "selo"), ("inmetro", "inmetro"), ("observacao", "dados_adicionais"),
-)
 
 
 class _Empresa(Model):
@@ -49,7 +49,30 @@ class _Empresa(Model):
     company_id = fields.Many2one("core.company", "Empresa", required=True)
 
 
-class Situacao(_Empresa):
+class _EmpresaSync(_Empresa):
+    """Empresa + colunas de sincronização. Só publica eventos para empresas de ramos registrados em
+    ``sincronizacao.ATIVIDADES_QUE_SINCRONIZAM`` (salão e barbearia); para as demais nada é publicado."""
+
+    _sync_columns = True
+    _sync_publish = True
+
+    origin_node_id = fields.UUID(readonly=True)
+    version = fields.Integer(readonly=True)
+    cloud_version = fields.Integer(readonly=True)
+    hlc = fields.Char(readonly=True)
+    sync_status = fields.Char(readonly=True)
+    local_created_at = fields.Datetime("Cadastrado em", readonly=True)
+    local_updated_at = fields.Datetime("Última alteração", readonly=True)
+    cloud_synced_at = fields.Datetime(readonly=True)
+
+    @classmethod
+    def _sync_publica_para(cls, env, company_id) -> bool:
+        from .sincronizacao import empresa_sincroniza
+
+        return empresa_sincroniza(env, company_id)
+
+
+class Situacao(_EmpresaSync):
     """Cadastro da situação da OS, com a cor da consulta e a fase que o filtro usa."""
 
     _name = "svc.situacao"
@@ -82,6 +105,7 @@ class Transicao(_Empresa):
     _name = "svc.transicao"
     _description = "Transição de situação"
     _embedded = True
+    _sync_pai = ('svc.situacao', 'origem_id')                # a linha viaja no evento do pai
 
     origem_id = fields.Many2one("svc.situacao", "Situação de origem", required=True)
     destino_id = fields.Many2one("svc.situacao", "Pode ir para", required=True, check_company=True,
@@ -108,173 +132,6 @@ class Equipamento(_Empresa):
     observacao = fields.Text("Observação")
     produto_id = fields.Many2one("core.produto", "Produto no estoque", check_company=True)
     ativo = fields.Boolean("Ativo", default=True)
-
-
-class VeiculoFabricante(_Empresa):
-    """Quem fabrica o veículo (ex.: Volkswagen, Fiat, Toyota)."""
-
-    _name = "svc.veiculo_fabricante"
-    _description = "Fabricante de veículo"
-    _order = "nome"
-    _rec_name = "nome"
-
-    nome = fields.Char("Fabricante", required=True)
-    ativo = fields.Boolean("Ativo", default=True)
-
-
-class VeiculoMarca(_Empresa):
-    """Marca do veículo; sabe o fabricante, e o veículo preenche o fabricante sozinho."""
-
-    _name = "svc.veiculo_marca"
-    _description = "Marca de veículo"
-    _order = "nome"
-    _rec_name = "nome"
-
-    nome = fields.Char("Marca", required=True)
-    fabricante_id = fields.Many2one("svc.veiculo_fabricante", "Fabricante", check_company=True)
-    ativo = fields.Boolean("Ativo", default=True)
-
-
-class VeiculoModelo(_Empresa):
-    """Modelo do veículo; sabe a marca (e o fabricante)."""
-
-    _name = "svc.veiculo_modelo"
-    _description = "Modelo de veículo"
-    _order = "nome"
-    _rec_name = "nome"
-
-    nome = fields.Char("Modelo", required=True)
-    marca_id = fields.Many2one("svc.veiculo_marca", "Marca", check_company=True)
-    fabricante_id = fields.Many2one("svc.veiculo_fabricante", "Fabricante", check_company=True)
-    ativo = fields.Boolean("Ativo", default=True)
-
-
-def _modelo_hook(model, vals, rec):
-    """Escolheu a marca e não o fabricante: o fabricante da marca entra sozinho."""
-    cur = dict(rec._records[0]) if rec else {}
-    m = {**cur, **vals}
-    if m.get("marca_id") and not m.get("fabricante_id"):
-        marca = model.env["svc.veiculo_marca"].browse([m["marca_id"]])
-        if marca and marca.fabricante_id:
-            vals["fabricante_id"] = marca.fabricante_id
-    return vals
-
-
-VeiculoModelo._vals_hooks.append(_modelo_hook)
-
-
-# Placa antiga (AAA-9999) e Mercosul (AAA9A99). Guardada em maiúsculas e sem hífen.
-PLACA_ANTIGA = re.compile(r"^[A-Z]{3}[0-9]{4}$")
-PLACA_MERCOSUL = re.compile(r"^[A-Z]{3}[0-9][A-Z][0-9]{2}$")
-
-
-def normalizar_placa(valor) -> str | None:
-    """Placa em maiúsculas, sem hífen nem espaço. Devolve None se vazia; levanta ValueError se não for placa."""
-    bruta = "".join(ch for ch in str(valor or "") if ch.isalnum()).upper()
-    if not bruta:
-        return None
-    if not (PLACA_ANTIGA.match(bruta) or PLACA_MERCOSUL.match(bruta)):
-        raise ValueError("Placa inválida. Use o formato antigo (ABC-1234) ou o Mercosul (ABC1D23).")
-    return bruta
-
-
-def formatar_placa(placa: str | None) -> str:
-    """Mostra a placa antiga com hífen (ABC-1234); a Mercosul fica como está (ABC1D23)."""
-    p = placa or ""
-    return f"{p[:3]}-{p[3:]}" if PLACA_ANTIGA.match(p) else p
-
-
-class Veiculo(_Empresa):
-    """Veículo da oficina. A quilometragem não fica aqui: cada visita gera uma linha no histórico."""
-
-    _name = "svc.veiculo"
-    _description = "Veículo"
-    _order = "nome"
-    _rec_name = "nome"
-
-    cliente_id = fields.Many2one("core.parceiro", "Cliente", check_company=True)
-    nome = fields.Char("Veículo", required=True)
-    modelo_id = fields.Many2one("svc.veiculo_modelo", "Modelo", check_company=True)
-    marca_id = fields.Many2one("svc.veiculo_marca", "Marca", check_company=True)
-    fabricante_id = fields.Many2one("svc.veiculo_fabricante", "Fabricante", check_company=True)
-    modelo = fields.Char("Modelo (texto)", help="Nome do modelo, copiado para a OS.")
-    marca = fields.Char("Marca (texto)")
-    fabricante = fields.Char("Fabricante (texto)")
-    numero_serie = fields.Char("Número de série")
-    placa = fields.Char("Placa", help="Antiga (ABC-1234) ou Mercosul (ABC1D23).")
-    renavam = fields.Char("Renavam")
-    ano = fields.Integer("Ano")
-    revenda = fields.Char("Revenda")
-    selo = fields.Char("Selo")
-    inmetro = fields.Char("Inmetro")
-    observacao = fields.Text("Dados adicionais")
-    ativo = fields.Boolean("Ativo", default=True)
-    km_ids = fields.One2many("svc.veiculo_km", "veiculo_id", "Quilometragem", editable=True)
-
-    @computed("nome", "placa")
-    def _compute_display_name(self):
-        for r in self:
-            r.display_name = " · ".join(x for x in (r.nome, formatar_placa(r.placa)) if x) or "Veículo"
-
-
-def _veiculo_hook(model, vals, rec):
-    """Modelo → marca → fabricante vêm um do outro; o texto acompanha (a OS copia esses nomes); a placa é conferida."""
-    env = model.env
-    cur = dict(rec._records[0]) if rec else {}
-    if "placa" in vals:
-        vals["placa"] = normalizar_placa(vals["placa"])
-        if vals["placa"]:
-            outro = env["svc.veiculo"].search(Filter.and_(Filter.eq("placa", vals["placa"])), limit=3)
-            if any(not rec or o.id != rec.id for o in outro):
-                raise ValueError(f"Já existe um veículo com a placa {formatar_placa(vals['placa'])}.")
-    m = {**cur, **vals}
-    if vals.get("modelo_id") and str(vals["modelo_id"]) != str(cur.get("modelo_id") or ""):
-        mod = env["svc.veiculo_modelo"].browse([vals["modelo_id"]])
-        if mod:
-            if mod.marca_id and "marca_id" not in vals:
-                vals["marca_id"] = mod.marca_id
-            if mod.fabricante_id and "fabricante_id" not in vals:
-                vals["fabricante_id"] = mod.fabricante_id
-    m = {**cur, **vals}
-    if vals.get("marca_id") and not m.get("fabricante_id"):
-        marca = env["svc.veiculo_marca"].browse([vals["marca_id"]])
-        if marca and marca.fabricante_id:
-            vals["fabricante_id"] = marca.fabricante_id
-    m = {**cur, **vals}
-    for campo, modelo_, texto in (("modelo_id", "svc.veiculo_modelo", "modelo"), ("marca_id", "svc.veiculo_marca", "marca"),
-                                  ("fabricante_id", "svc.veiculo_fabricante", "fabricante")):
-        if m.get(campo):
-            ref = env[modelo_].browse([m[campo]])
-            if ref:
-                vals[texto] = ref.nome
-        elif campo in vals:                                    # limpou a escolha: limpa o texto junto
-            vals[texto] = None
-    # o nome é automático: Marca + Modelo + Placa
-    m = {**cur, **vals}
-    partes = [m.get("marca"), m.get("modelo"), formatar_placa(m.get("placa"))]
-    nome = " ".join(str(p).strip() for p in partes if p and str(p).strip())
-    if nome:
-        vals["nome"] = nome
-    elif not m.get("nome"):
-        vals["nome"] = "Veículo"
-    return vals
-
-
-Veiculo._vals_hooks.append(_veiculo_hook)
-
-
-class VeiculoKm(_Empresa):
-    """Uma passagem do veículo. Não é obrigatória, e a próxima visita não apaga a anterior."""
-
-    _name = "svc.veiculo_km"
-    _description = "Quilometragem do veículo"
-    _order = "data desc, id desc"
-    _embedded = True
-
-    veiculo_id = fields.Many2one("svc.veiculo", "Veículo", required=True)
-    ordem_id = fields.Many2one("svc.ordem", "Ordem de serviço", check_company=True)
-    data = fields.Date("Data")
-    quilometragem = fields.Integer("Quilometragem", required=True)
 
 
 class _Padrao(Model):
@@ -343,7 +200,7 @@ class Ativo(_Empresa):
         return definicoes_do_tipo(env, values.get("tipo_id"))
 
 
-class Tipo(_Empresa):
+class Tipo(_EmpresaSync):
     """Tipo de atendimento: o perfil do negócio (oficina, assistência técnica, banho e tosa…) e o que ele liga."""
 
     _name = "svc.tipo"
@@ -367,6 +224,10 @@ class Tipo(_Empresa):
     prazo_dias = fields.Integer("Prazo padrão (dias)", help="Vazio: vale o prazo da configuração de Serviços.")
     usa_agenda = fields.Boolean("Usa agenda", help="Este tipo de atendimento é marcado por horário.")
     duracao_min = fields.Integer("Duração padrão (min)", help="Sugere o fim do agendamento a partir do início.")
+    preco = fields.Monetary("Preço padrão", default=0,
+                            help="Salão e barbearia: a comanda do atendimento já nasce com esta linha de serviço.")
+    comissao_percentual = fields.Numeric("Comissão do profissional (%)", digits=(8, 4), default=0,
+                                         help="Vazio: vale a comissão do cadastro do profissional.")
     multi_tecnico = fields.Boolean("Vários técnicos por OS", help="Desligado: a OS aceita um técnico só.")
     usa_apontamento = fields.Boolean("Apontamento de horas", help="O técnico inicia e para o tempo na OS.")
     exige_assinatura = fields.Boolean("Assinatura do cliente obrigatória", help="Para receber, a OS precisa ter a assinatura.")
@@ -384,7 +245,9 @@ class Aprovacao(_Empresa):
     _name = "svc.aprovacao"
     _description = "Aprovação do orçamento"
     _order = "criada_em desc, id"
+    _sync_segredos = ("token",)                           # código do link do cliente: não sobe no sync
     _embedded = True
+    _sync_pai = ('svc.ordem', 'ordem_id')                # a linha viaja no evento do pai
 
     ordem_id = fields.Many2one("svc.ordem", "OS", required=True)
     token = fields.Char("Código do link", required=True)
@@ -414,7 +277,7 @@ class Evento(_Empresa):
     usuario = fields.Char("Quem")
 
 
-class Recurso(_Empresa):
+class Recurso(_EmpresaSync):
     """O que o horário ocupa: um box, uma bancada, o banhista…"""
 
     _name = "svc.recurso"
@@ -428,13 +291,14 @@ class Recurso(_Empresa):
     ativo = fields.Boolean("Ativo", default=True)
 
 
-class Agendamento(_Empresa):
+class Agendamento(_EmpresaSync):
     """Um horário reservado. Sem choque no mesmo recurso nem no mesmo técnico."""
 
     _name = "svc.agendamento"
     _description = "Agendamento"
     _order = "inicio, id"
     _rec_name = "titulo"
+    _sync_segredos = ("token_confirmacao",)   # código do link de confirmação: não sobe no sync
 
     titulo = fields.Char("Título", help="Vazio: nasce do ativo e do cliente.")
     cliente_id = fields.Many2one("core.parceiro", "Cliente", check_company=True)
@@ -447,6 +311,12 @@ class Agendamento(_Empresa):
     estado = fields.Selection(ESTADOS_AGENDA, "Situação", required=True, default="agendado")
     ordem_id = fields.Many2one("svc.ordem", "OS", check_company=True)
     observacao = fields.Text("Observação")
+    preco_previsto = fields.Monetary("Valor previsto", readonly=True, compute=lambda rec: _preco_do_tipo(rec),
+                                     depends=("tipo_id",), help="Preço padrão do serviço escolhido.")
+    token_confirmacao = fields.Char("Código do link de confirmação")
+    confirmacao = fields.Selection(CONFIRMACOES_AGENDA, "Confirmação do cliente",
+                                   help="Resposta do cliente ao link enviado por mensagem.")
+    confirmacao_em = fields.Datetime("Respondeu em")
 
 
 class OrdemTecnico(_Empresa):
@@ -455,6 +325,7 @@ class OrdemTecnico(_Empresa):
     _name = "svc.ordem_tecnico"
     _description = "Técnico da OS"
     _embedded = True
+    _sync_pai = ('svc.ordem', 'ordem_id')                # a linha viaja no evento do pai
 
     ordem_id = fields.Many2one("svc.ordem", "OS", required=True)
     tecnico_id = fields.Many2one("core.parceiro", "Técnico", required=True, check_company=True, domain=DOMINIO_FUNCIONARIO)
@@ -467,6 +338,7 @@ class Apontamento(_Empresa):
     _description = "Apontamento de horas"
     _order = "inicio desc, id"
     _embedded = True
+    _sync_pai = ('svc.ordem', 'ordem_id')                # a linha viaja no evento do pai
 
     ordem_id = fields.Many2one("svc.ordem", "OS", required=True)
     tecnico_id = fields.Many2one("core.parceiro", "Técnico", check_company=True, domain=DOMINIO_FUNCIONARIO)
@@ -518,7 +390,9 @@ class Notificacao(_Empresa):
     _order = "criada_em desc, id"
     _embedded = True
 
-    ordem_id = fields.Many2one("svc.ordem", "OS", required=True)
+    ordem_id = fields.Many2one("svc.ordem", "OS")
+    agendamento_id = fields.Many2one("svc.agendamento", "Agendamento",
+                                     help="Mensagem do horário (lembrete e confirmação): sem OS ainda.")
     situacao_id = fields.Many2one("svc.situacao", "Situação")
     canal = fields.Selection(CANAIS_NOTIFICACAO, "Canal", required=True, default="whatsapp")
     destino = fields.Char("Telefone ou e-mail")
@@ -546,13 +420,14 @@ class Checklist(_Empresa):
     ativo = fields.Boolean("Ativo", default=True)
 
 
-class Ordem(_Empresa):
+class Ordem(_EmpresaSync):
     """svc.ordem — a OS. O recebimento gera o pedido e a fatura de cliente."""
 
     _name = "svc.ordem"
     _description = "Ordem de serviço"
     _order = "data_entrada desc, nome"
     _rec_name = "nome"
+    _mensagens = True              # chatter, atividades e planos (módulo mooduo_mensagens, se instalado)
 
     nome = fields.Char("Número")
     parceiro_id = fields.Many2one("core.parceiro", "Cliente", check_company=True)
@@ -563,10 +438,8 @@ class Ordem(_Empresa):
         help="Ativo e com a marca de funcionário.")
     tipo = fields.Selection(TIPOS_OS, "Tipo", required=True, default="servico")
     atende = fields.Selection(
-        ATENDE, "OS de", required=True, default="veiculo",
-        help="Na oficina a OS é do veículo. Equipamento fica para aparelho.")
-    veiculo_id = fields.Many2one(
-        "svc.veiculo", "Veículo cadastrado", check_company=True, domain=[["ativo", "=", True]])
+        ATENDE, "OS de", required=True, default=lambda env: _atende_padrao(env),
+        help="O que a OS atende: equipamento, ativo do cliente ou nada. A oficina acrescenta o veículo.")
     tipo_id = fields.Many2one("svc.tipo", "Tipo de atendimento", check_company=True, domain=[["ativo", "=", True]])
     ativo_id = fields.Many2one("svc.ativo", "Ativo do cliente", check_company=True, domain=[["ativo", "=", True]])
     etiqueta_ids = fields.Many2many(
@@ -601,12 +474,10 @@ class Ordem(_Empresa):
     modelo = fields.Char("Modelo")
     placa = fields.Char("Placa")
     renavam = fields.Char("Renavam")
-    selo = fields.Char("Selo")
-    inmetro = fields.Char("Inmetro")
-    quilometragem = fields.Integer("Quilometragem")
     horas = fields.Numeric("Horas", digits=(16, 4))
     tempo_gasto = fields.Char("Tempo gasto")
     laudo = fields.Text("Laudo técnico")
+    solucao = fields.Text("Solução aplicada", help="O que foi feito para resolver o defeito. Sai na impressão da OS.")
     item_ids = fields.One2many("svc.item", "ordem_id", "Itens", editable=True)
     check_ids = fields.One2many("svc.ordem_check", "ordem_id", "Checklist", editable=True)
     aprovacao_ids = fields.One2many("svc.aprovacao", "ordem_id", "Aprovações", editable=True)
@@ -667,6 +538,7 @@ class Item(_Empresa):
     _order = "sequencia, id"
     _rec_name = "descricao"
     _embedded = True
+    _sync_pai = ('svc.ordem', 'ordem_id')                # a linha viaja no evento do pai
 
     ordem_id = fields.Many2one("svc.ordem", "OS", required=True)
     sequencia = fields.Integer("Ordem", default=10)
@@ -703,6 +575,7 @@ class OrdemCheck(_Empresa):
     _order = "grupo, descricao"
     _rec_name = "descricao"
     _embedded = True
+    _sync_pai = ('svc.ordem', 'ordem_id')                # a linha viaja no evento do pai
 
     ordem_id = fields.Many2one("svc.ordem", "OS", required=True)
     checklist_id = fields.Many2one("svc.checklist", "Item do checklist", check_company=True)
@@ -735,20 +608,38 @@ def _totais(rec) -> dict:
     }
 
 
-def _credito(rec, campo: str):
+def _credito_do_cliente(rec) -> dict | None:
+    """Limite, crédito restante e situação do cliente da OS, lidos uma vez só por cliente.
+
+    Os três campos de crédito são calculados para cada OS da lista; sem guardar, cada OS abria o cadastro do cliente
+    três vezes (e o cadastro calcula as duplicatas em aberto), o que deixava a lista de atendimentos com segundos de
+    espera. A memória vive no ``env`` da requisição: um ``env`` novo (outra tela) lê de novo.
+    """
     if not rec.parceiro_id:
+        return None
+    memoria = getattr(rec.env, "_svc_credito_cliente", None)
+    if memoria is None:
+        memoria = {}
+        rec.env._svc_credito_cliente = memoria
+    chave = rec.parceiro_id
+    if chave not in memoria:
+        pessoa = rec.env["core.parceiro"].browse([rec.parceiro_id])
+        memoria[chave] = ({"limite_credito": getattr(pessoa, "limite_credito", None),
+                           "credito_restante": getattr(pessoa, "credito_restante", None),
+                           "situacao_credito": getattr(pessoa, "situacao_credito", None)} if pessoa else None)
+    return memoria[chave]
+
+
+def _credito(rec, campo: str):
+    dados = _credito_do_cliente(rec)
+    if not dados:
         return Decimal("0.00")
-    pessoa = rec.env["core.parceiro"].browse([rec.parceiro_id])
-    if not pessoa:
-        return Decimal("0.00")
-    return _dinheiro(getattr(pessoa, campo, None))
+    return _dinheiro(dados.get(campo))
 
 
 def _situacao_credito(rec) -> str:
-    if not rec.parceiro_id:
-        return ""
-    pessoa = rec.env["core.parceiro"].browse([rec.parceiro_id])
-    return (getattr(pessoa, "situacao_credito", None) or "") if pessoa else ""
+    dados = _credito_do_cliente(rec)
+    return (dados.get("situacao_credito") or "") if dados else ""
 
 
 def marcar_movimento(env, ordem_id) -> None:
@@ -771,12 +662,12 @@ def _ramo_da_empresa(env) -> str:
     return ramo(env)
 
 
-def _km_hook(model, vals, rec):
-    if not vals.get("data") and not (rec and rec.data):
-        import datetime as dt
-
-        vals["data"] = dt.date.today()
-    return vals
+def _atende_padrao(env) -> str:
+    """O que a OS nova atende quando a tela não diz: o do ramo (oficina → veículo, assistência → equipamento) ou nada."""
+    try:
+        return ATENDE_PADRAO_RAMO.get(_ramo_da_empresa(env)) or "nenhum"
+    except Exception:  # noqa: BLE001 — sem empresa ou configuração: sem ativo
+        return "nenhum"
 
 
 def _ordem_hook(model, vals, rec):
@@ -828,7 +719,94 @@ Apontamento._vals_hooks.append(_apontamento_hook)
 Agendamento._vals_hooks.append(_agenda_hook)
 Ativo._vals_hooks.append(_ativo_hook)
 Item._vals_hooks.append(_item_hook)
-VeiculoKm._vals_hooks.append(_km_hook)
+
+
+def _preco_do_tipo(rec):
+    from decimal import Decimal
+
+    if not getattr(rec, "tipo_id", None):
+        return Decimal("0")
+    tipo = rec.env["svc.tipo"].browse([rec.tipo_id])
+    return (tipo.preco if tipo else None) or Decimal("0")
+
+
+def _apos_criar_atendimento(records, action) -> None:
+    """Salão e barbearia: a comanda nova nasce com a linha do serviço (preço e comissão padrão do cadastro)."""
+    if action != "criado" or not records or records._name != "svc.ordem":
+        return
+    from .servico import item_padrao_do_servico
+
+    for o in records:
+        item_padrao_do_servico(records.env, o)
+
+
+if _apos_criar_atendimento not in post_write_hooks:
+    post_write_hooks.append(_apos_criar_atendimento)
+
+
+def _tipo_comissao_hook(model, vals, rec):
+    """Comissão padrão do serviço: no salão e na barbearia só o gerente ou o administrador altera."""
+    from .acesso import conferir_comissao
+
+    if "comissao_percentual" in vals:
+        conferir_comissao(model.env, vals, rec, ("comissao_percentual",))
+    return vals
+
+
+Tipo._vals_hooks.append(_tipo_comissao_hook)
+
+
+def _parceiro_comissao_hook(model, vals, rec):
+    """Comissão do funcionário (cadastro): no salão e na barbearia só o gerente ou o administrador altera."""
+    from .acesso import CAMPOS_COMISSAO_PARCEIRO, conferir_comissao
+
+    if any(c in vals for c in CAMPOS_COMISSAO_PARCEIRO):
+        conferir_comissao(model.env, vals, rec, CAMPOS_COMISSAO_PARCEIRO)
+    return vals
+
+
+def _ligar_hook_parceiro() -> None:
+    from mooduo.orm import registry
+
+    try:
+        Parceiro = registry.get("core.parceiro")
+    except KeyError:                       # Serviços sem o cadastro de pessoas: nada a travar
+        return
+    if _parceiro_comissao_hook not in Parceiro._vals_hooks:
+        Parceiro._vals_hooks.append(_parceiro_comissao_hook)
+
+
+_ligar_hook_parceiro()
+
+
+def _atendimentos_do_cliente(rec) -> int:
+    """Quantos atendimentos (comandas ou OS) a pessoa já teve; o botão da ficha da cliente."""
+    if not rec.id or "svc.ordem" not in rec.env:
+        return 0
+    return rec.env["svc.ordem"].search_count(Filter.eq("parceiro_id", rec.id))
+
+
+def _campos_ficha_do_parceiro() -> None:
+    """Ficha da cliente do salão e da barbearia, no cadastro de pessoas: anamnese, alergias e preferências."""
+    from mooduo.orm import registry
+
+    try:
+        Parceiro = registry.get("core.parceiro")
+    except KeyError:
+        return
+    novos = {
+        "salao_anamnese": fields.Text("Anamnese", help="Histórico de saúde e do cabelo/pele: o que a cliente já contou."),
+        "salao_alergias": fields.Text("Alergias e cuidados", help="Alergias, sensibilidades e o que evitar."),
+        "salao_preferencias": fields.Text("Preferências", help="Como gosta de ser atendida, produtos e profissional."),
+        "atendimentos_qtd": fields.Integer("Atendimentos", readonly=True,
+                                           compute=lambda rec: _atendimentos_do_cliente(rec)),
+    }
+    for nome, fld in novos.items():
+        if nome not in Parceiro._fields:
+            Parceiro._add_field(nome, fld)
+
+
+_campos_ficha_do_parceiro()
 
 _marcando = False
 
@@ -843,22 +821,13 @@ def _apos_gravar(records, action) -> None:
         ids = set(records.ids)
     else:
         ids = set()
-    km_ids = []
-    if records._name == "svc.ordem" and (
-            action == "criado" or {"quilometragem", "veiculo_id", "data_entrada"} & set(getattr(records, "_touched", ()))):
-        km_ids = list(records.ids)
-    if not ids and not km_ids:
+    if not ids:
         return
     _marcando = True
     try:
-        from .servico import registrar_km
-
         for pid in ids:
             if pid:
                 marcar_movimento(records.env, pid)
-        for pid in km_ids:
-            if pid:
-                registrar_km(records.env, pid)
     finally:
         _marcando = False
 
@@ -871,14 +840,17 @@ def _apos_eventos(records, action) -> None:
     """Linha do tempo: a abertura e cada troca de situação da OS."""
     if not records or records._name != "svc.ordem":
         return
-    from .servico import registrar_evento
+    from .servico import ramo, registrar_evento
 
     mudou = "situacao_id" in getattr(records, "_touched", ())
     if action != "criado" and not mudou:
         return
+    atendimento = action == "criado" and ramo(records.env) in ("petshop", "salao", "barbearia")
     for r in records:
-        if action == "criado":
-            registrar_evento(records.env, r.id, "abertura", f"OS {r.nome or ''} aberta".replace("  ", " "))
+        if action == "criado":                       # pet shop, salão e barbearia falam em "atendimento" (masculino)
+            texto = (f"Atendimento {r.nome or ''} aberto".replace("  ", " ") if atendimento
+                     else f"{r.nome or 'OS'} aberta")
+            registrar_evento(records.env, r.id, "abertura", texto)
         if mudou or (action == "criado" and r.situacao_id):
             sit = records.env["svc.situacao"].browse([r.situacao_id]) if r.situacao_id else None
             if sit:
@@ -907,3 +879,11 @@ if _apos_apontamento not in post_write_hooks:
 
 if _apos_eventos not in post_write_hooks:
     post_write_hooks.append(_apos_eventos)
+
+
+# Funcionário da OS e técnico do apontamento nascem com o usuário logado (pessoa ligada, ativa e funcionária).
+# O agendamento fica de fora: o técnico ali é quem executa, e a regra de choque de horário não pode pegar a recepção.
+from mooduo.addons.mooduo_core.usuario_padrao import usar_usuario_logado  # noqa: E402
+
+usar_usuario_logado(Ordem, "funcionario_id", "funcionario")
+usar_usuario_logado(Apontamento, "tecnico_id", "funcionario")

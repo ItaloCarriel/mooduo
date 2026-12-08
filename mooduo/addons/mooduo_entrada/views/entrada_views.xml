@@ -36,18 +36,24 @@
       <separator/>
       <filter name="entradas" string="Entradas" domain='[["grupo","in",["1","2","3"]]]'/>
       <filter name="saidas" string="Saídas" domain='[["grupo","in",["5","6","7"]]]'/>
+      <separator/>
+      <filter name="arquivados" string="Inativos" domain='[["ativo","=",false]]'/>
+      <filter name="group_grupo" string="Grupo" group_by="grupo"/>
+      <filter name="group_ambito" string="Âmbito" group_by="ambito"/>
     </search>
   </view>
   <view id="mooduo_entrada.cfop_regra_list" model="entrada.cfop_regra" type="list" priority="10">
-    <list string="CFOP de entrada">
+    <list string="Padronização de CFOP">
       <field name="cfop_saida" widget="link"/>
       <field name="cfop_entrada"/>
+      <field name="cfop_devolucao_venda"/>
+      <field name="cfop_devolucao_compra"/>
       <field name="nome"/>
       <field name="company_id" string="Empresa" widget="company_label"/>
     </list>
   </view>
   <view id="mooduo_entrada.cfop_regra_form" model="entrada.cfop_regra" type="form" priority="10">
-    <form string="CFOP de entrada">
+    <form string="Padronização de CFOP">
       <sheet>
         <div class="oe_title" name="title">
           <h1><field name="nome" placeholder="Compra para comercialização"/></h1>
@@ -56,6 +62,8 @@
           <group name="dados" string="De-para">
             <field name="cfop_saida_id"/>
             <field name="cfop_entrada_id"/>
+            <field name="cfop_devolucao_venda_id"/>
+            <field name="cfop_devolucao_compra_id"/>
             <field name="ativo"/>
           </group>
         </group>
@@ -73,6 +81,8 @@
       <field name="cfop_saida" digits="1"/>
       <field name="cfop_entrada" digits="1"/>
       <field name="nome"/>
+      <filter name="arquivados" string="Inativas" domain='[["ativo","=",false]]'/>
+      <filter name="group_cfop_saida_id" string="CFOP de saída" group_by="cfop_saida_id"/>
     </search>
   </view>
 </mooduo>

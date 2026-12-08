@@ -9,7 +9,17 @@
       <a class="o-btn {{ 'o-btn-primary' if loop.first else 'o-btn-secondary' }}" href="{{ href }}">{{ label }}</a>
       {% endfor %}
     {% else %}
-    <a class="o-btn o-btn-primary" href="{{ cfg.base }}/novo{% if f %}?filtro={{ f[0] }}{% endif %}">Novo</a>
+    {% if not cfg.no_new %}<a class="o-btn o-btn-primary" href="{{ cfg.base }}/novo{% if f %}?filtro={{ f[0] }}{% endif %}">Novo</a>{% endif %}
+    {% endif %}
+    {% with parte='menu' %}{% include "_io.html" %}{% endwith %}
+    {% if report_options and records %}{# Imprimir: com linhas marcadas, as marcadas; sem marcação, o que a lista mostra (filtro, busca, período) #}
+    <details class="o-dropdown o-action-menu o-imprimir-menu" data-imprimir-filtro>
+      <summary class="o-btn o-btn-secondary">Imprimir</summary>
+      <div class="o-dropdown-menu">
+        {% for url, rotulo in report_options %}<button type="submit" form="{{ 'imprimir-filtro' if view == 'kanban' else 'bulk-form' }}" formaction="{{ url }}{% if request.url.query %}?{{ request.url.query }}{% endif %}" class="o-dropdown-item" data-no-confirm>{{ rotulo }}</button>{% endfor %}
+      </div>
+    </details>
+    <form id="imprimir-filtro" method="post" hidden><input type="hidden" name="back" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}"></form>
     {% endif %}
     {{ ui.breadcrumbs([(cfg.title, None)]) }}
   </div>
@@ -23,6 +33,14 @@
         <summary class="o-btn o-btn-secondary">{{ ui.icon('settings') }} Ação</summary>
         <div class="o-dropdown-menu">
           {% for a in bound_actions %}<button type="submit" form="bulk-form" formaction="/acoes/{{ a.id }}/executar" class="o-dropdown-item" data-no-confirm>{{ a.name }}</button>{% endfor %}
+        </div>
+      </details>
+      {% endif %}
+      {% if report_options %}
+      <details class="o-dropdown o-action-menu o-imprimir-menu">
+        <summary class="o-btn o-btn-secondary">Imprimir</summary>
+        <div class="o-dropdown-menu">
+          {% for url, rotulo in report_options %}<button type="submit" form="bulk-form" formaction="{{ url }}" class="o-dropdown-item" data-no-confirm>{{ rotulo }}</button>{% endfor %}
         </div>
       </details>
       {% endif %}
@@ -58,22 +76,24 @@
       <thead><tr>
         {% if not cfg.no_archive or cfg.select %}<th class="o-list-select"><input type="checkbox" data-select-all aria-label="Selecionar todos"></th>{% endif %}
         {% for c in cols %}<th class="{% if L.is_num(c) %}num{% endif %}">{{ L.label(c) }}</th>{% endfor %}
+        {% if model == 'fin.banco' %}<th>Integração no sistema</th><th>Conexão da empresa</th>{% endif %}
         {% if extra is not none %}<th class="num">Residual</th><th class="o-grid-act"><span class="sr-only">Pagar ou receber</span></th>{% endif %}
       </tr></thead>
       {% macro row(r) %}{% set d = r._records[0] %}{% set x = extra.get(r.id|string) if extra is not none else none %}
         <tr data-href="{{ cfg.base }}/{{ r.id }}">
           {% if not cfg.no_archive or cfg.select %}<td class="o-list-select"><input type="checkbox" name="ids" value="{{ r.id }}" aria-label="Selecionar {{ r.display_name }}"></td>{% endif %}
           {% for c in cols %}<td class="{% if L.is_num(c) %}num{% endif %}" data-label="{{ L.label(c) }}"{% if extra is not none and L.is_num(c) %} style="white-space: nowrap"{% endif %}>{% if extra is not none and c.get('name') == 'parceiro_id' and not x %}{% else %}{{ arch.cell(c, d, L) }}{% endif %}</td>{% endfor %}
+          {% if model == 'fin.banco' %}{% set integ = integracoes_bancos.get(r.id|string, {}) %}<td data-label="Integração no sistema"><span class="o-badge o-badge-{{ integ.sistema_tone or 'muted' }}" title="Desenvolvimento do adapter bancário no Mooduo">{{ integ.sistema or 'Não implementada' }}</span></td><td data-label="Conexão da empresa"><span class="o-badge o-badge-{{ integ.tone or 'muted' }}" title="{{ integ.provedores or 'Nenhuma conexão bancária cadastrada' }}">{{ integ.status or 'Não configurada' }}</span>{% if integ.provedores %}<small class="o-muted"> {{ integ.provedores }}</small>{% endif %}</td>{% endif %}
           {% if extra is not none %}
           <td class="num" style="white-space: nowrap">{% if x %}{{ x.residual }}{% endif %}</td>
-          <td class="o-grid-act" style="white-space: nowrap">{% if x and x.parcela %}<a class="o-boleto-link{% if x.boleto %} tem{% endif %}" data-pay-modal href="{{ cfg.base }}/{{ r.id }}/boleto" title="Boleto: código de barras e PDF">Boleto</a> {% endif %}{% if x %}{% if x.aberto %}<a class="o-btn o-btn-primary o-btn-sm o-pay-btn" data-pay-modal href="{{ cfg.base }}/{{ r.id }}/pagamento">{{ x.acao }}</a>{% elif x.pagamento_id %}<a class="o-badge o-badge-ok" href="/financeiro/movimentos/{{ x.pagamento_id }}">{{ 'Recebido' if x.acao == 'Receber' else 'Pago' }}</a>{% endif %}{% endif %}</td>
+          <td class="o-grid-act" style="white-space: nowrap">{% if x and x.parcela %}<a class="o-boleto-link{% if x.boleto %} tem{% endif %}" data-pay-modal href="{{ cfg.base }}/{{ r.id }}/boleto" title="Boleto: código de barras e PDF">Boleto</a> {% endif %}{% if x %}{% if x.aberto %}<a class="o-btn o-btn-primary o-btn-sm o-pay-btn" data-pay-modal href="{{ cfg.base }}/{{ r.id }}/pagamento">{{ ui.icon('credit-card' if x.acao == 'Receber' else 'banknote') }} {{ x.acao }}</a>{% elif x.pagamento_id %}<a class="o-badge o-badge-ok" href="/financeiro/movimentos/{{ x.pagamento_id }}">{{ 'Recebido' if x.acao == 'Receber' else 'Pago' }}</a>{% endif %}{% endif %}</td>
           {% endif %}
         </tr>
       {% endmacro %}
       {% if groups %}
         {% for label, recs in groups %}
         <tbody class="o-list-group" data-group>
-          <tr class="o-group-header" data-group-toggle><th colspan="{{ cols|length + (3 if extra is not none else 1) }}">{{ ui.icon('chev-down', 'o-group-caret') }} {{ label }} <span class="o-count">{{ recs|length }}</span></th></tr>
+          <tr class="o-group-header" data-group-toggle><th colspan="{{ cols|length + (2 if model == 'fin.banco' else 0) + (3 if extra is not none else 1) }}">{{ ui.icon('chev-down', 'o-group-caret') }} {{ label }} <span class="o-count">{{ recs|length }}</span></th></tr>
           {% for r in recs %}{{ row(r) }}{% endfor %}
         </tbody>
         {% endfor %}
@@ -86,12 +106,13 @@
 {% else %}
   <div class="o-nocontent">
     {{ app_icon_html }}
-    <p class="o-nocontent-title">{% if q or f or facets %}Nenhum {{ cfg.one }} encontrado{% if q %} para “{{ q }}”{% endif %}.{% else %}{{ cfg.empty_title }}{% endif %}</p>
+    <p class="o-nocontent-title">{% if q or f or facets %}{% set fem = cfg.female or (cfg.empty_title or '').startswith('Nenhuma') %}Nenhum{{ 'a' if fem }} {{ cfg.one }} encontrad{{ 'a' if fem else 'o' }}{% if q %} para “{{ q }}”{% endif %}.{% else %}{{ cfg.empty_title }}{% endif %}</p>
     <p>{% if q or f or facets %}Tente outra palavra ou remova os filtros da busca.{% else %}{{ cfg.empty_text }}{% endif %}</p>
-    <a class="o-btn o-btn-primary o-btn-lg" href="{{ cfg.base }}/novo{% if f %}?filtro={{ f[0] }}{% endif %}">{{ cfg.new_label }}</a>
+    {% if not cfg.no_new %}<a class="o-btn o-btn-primary o-btn-lg" href="{{ cfg.base }}/novo{% if f %}?filtro={{ f[0] }}{% endif %}">{{ cfg.new_label }}</a>{% endif %}
   </div>
 {% endif %}
 </div>
+{% with parte='dialogo' %}{% include "_io.html" %}{% endwith %}
 {% if extra is not none %}<dialog class="o-modal o-pay-dialog" id="pay-modal" aria-label="Pagamento"><div data-pay-body></div></dialog>
 <link rel="stylesheet" href="/static/pagamento.css?v={{ version }}">
 <script src="/static/pagamento.js?v={{ version }}" defer></script>{% endif %}

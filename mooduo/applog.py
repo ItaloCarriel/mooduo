@@ -20,7 +20,6 @@ import logging.handlers
 import os
 import re
 import sys
-import traceback as tb
 from pathlib import Path
 
 log = logging.getLogger("mooduo.erros")
@@ -177,8 +176,11 @@ def record_error(*, origem: str = "server", nivel: str = "error", mensagem: str,
                  caminho: str | None = None, metodo: str | None = None, http_status: int | None = None,
                  request_id: str | None = None, user_id: str | None = None, user_login: str | None = None,
                  company_id: str | None = None, detalhe: dict | None = None, exc_type: str | None = None,
-                 conn=None) -> int | None:
-    """Grava (ou soma) o erro na tabela. Nunca levanta: erro ao gravar erro só vai para o log."""
+                 situacao: str = "nova", conn=None) -> int | None:
+    """Grava (ou soma) o erro na tabela. Nunca levanta: erro ao gravar erro só vai para o log.
+
+    ``situacao="ignorado"``: entra já como ignorado (4xx de endereço digitado, dado inválido recusado...).
+    Erro igual a um já ignorado (mesma impressão digital) soma no ignorado em vez de abrir um novo."""
     from psycopg.types.json import Jsonb
 
     fp = fingerprint(origem, mensagem, caminho, traceback, exc_type)
@@ -201,19 +203,48 @@ def record_error(*, origem: str = "server", nivel: str = "error", mensagem: str,
              request_id = EXCLUDED.request_id, user_id = EXCLUDED.user_id, user_login = EXCLUDED.user_login,
              company_id = EXCLUDED.company_id, detalhe = EXCLUDED.detalhe
            RETURNING id"""
+    params["situacao"] = "ignorado" if situacao == "ignorado" else "nova"
+
+    def gravar(c):
+        # trava a impressão digital: duas ocorrências ao mesmo tempo não abrem dois registros ignorados
+        c.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", ("mooduo_log_erro:" + fp,))
+        row = c.execute(_SOMA_IGNORADO, params).fetchone()
+        if row:
+            return row[0]
+        if params["situacao"] == "ignorado":
+            return c.execute(_NOVO_IGNORADO, params).fetchone()[0]
+        return c.execute(q, params).fetchone()[0]
+
     try:
         if conn is not None:
             with conn.transaction():
-                return conn.execute(q, params).fetchone()[0]
+                return gravar(conn)
         from . import db
 
         with db.init_pool().connection() as c:
-            row = c.execute(q, params).fetchone()
-            c.commit()
-            return row[0]
+            with c.transaction():
+                return gravar(c)
     except Exception:  # noqa: BLE001
         logging.getLogger("mooduo.erros").warning("não consegui gravar o erro no banco", exc_info=True)
         return None
+
+
+_SOMA_IGNORADO = """UPDATE mooduo_log_erro SET ocorrencias = ocorrencias + 1, ultima_vez = now(),
+         metodo = %(metodo)s, caminho = %(caminho)s, http_status = %(http_status)s, mensagem = %(mensagem)s,
+         request_id = %(request_id)s, user_id = %(user_id)s, user_login = COALESCE(%(user_login)s, user_login),
+         company_id = %(company_id)s, detalhe = %(detalhe)s
+       WHERE id = (SELECT id FROM mooduo_log_erro WHERE fingerprint = %(fp)s AND situacao = 'ignorado'
+                    ORDER BY id DESC LIMIT 1)
+       RETURNING id"""
+_NOVO_IGNORADO = """INSERT INTO mooduo_log_erro (fingerprint, nivel, origem, metodo, caminho, http_status, mensagem,
+         traceback, request_id, user_id, user_login, company_id, detalhe, situacao, corrigida_em, corrigida_por)
+       VALUES (%(fp)s, %(nivel)s, %(origem)s, %(metodo)s, %(caminho)s, %(http_status)s, %(mensagem)s,
+         %(traceback)s, %(request_id)s, %(user_id)s,
+         COALESCE(%(user_login)s, (SELECT login FROM core_user WHERE id = %(user_id)s::uuid)),
+         %(company_id)s, %(detalhe)s, 'ignorado', now(), 'automático')
+       RETURNING id"""
+
+SITUACOES = ("nova", "corrigida", "ignorado")
 
 
 # ---------------------------------------------------------------------------
@@ -223,7 +254,9 @@ _SINCE = re.compile(r"^\s*(\d+)\s*([smhdw]?)\s*$", re.I)
 
 
 def parse_since(s: str) -> dt.datetime:
-    """``6h``, ``30m``, ``2d``, ``1w`` ou data/hora ISO (``2026-11-17T08:00``; sem fuso = fuso do servidor)."""
+    """``6h``, ``30m``, ``2d``, ``1w``, ``tudo`` ou data/hora ISO (``2026-11-17T08:00``; sem fuso = fuso do servidor)."""
+    if (s or "").strip().lower() in ("tudo", "all"):
+        return dt.datetime(2000, 1, 1, tzinfo=dt.timezone.utc)
     m = _SINCE.match(s or "")
     if m:
         n, unit = int(m.group(1)), (m.group(2) or "h").lower()
@@ -233,7 +266,7 @@ def parse_since(s: str) -> dt.datetime:
     try:
         t = dt.datetime.fromisoformat(s.strip())
     except ValueError as exc:
-        raise ValueError(f"--since inválido: {s!r} (use 6h, 30m, 2d ou 2026-11-17T08:00)") from exc
+        raise ValueError(f"--since inválido: {s!r} (use 6h, 30m, 2d, tudo ou 2026-11-17T08:00)") from exc
     return t if t.tzinfo else t.astimezone()
 
 
@@ -260,6 +293,18 @@ def recent_errors(conn, since: dt.datetime, *, situacao: str | None = "nova", ni
         d["company_id"] = str(d["company_id"]) if d["company_id"] else None
         out.append(d)
     return out
+
+
+def pending_summary(conn, since: dt.datetime) -> dict:
+    """Fila de revisão inteira (o número do filtro "Novos" da tela), não só o que aconteceu na janela.
+
+    ``--since`` filtra pela última ocorrência: um erro novo que parou de acontecer sai da janela e continua
+    pendente. Sem este resumo a revisão por hora via "nada" com 53 novos na tela (27/11/2026)."""
+    total, fora, antiga = conn.execute(
+        "SELECT count(*), count(*) FILTER (WHERE ultima_vez < %s), min(ultima_vez) FROM mooduo_log_erro "
+        "WHERE situacao = 'nova'", (since,)).fetchone()
+    return {"novas_total": total, "novas_fora_da_janela": fora,
+            "mais_antiga": antiga.astimezone().isoformat(timespec="seconds") if antiga else None}
 
 
 def file_entries(since: dt.datetime, directory: Path | None = None, *, min_level: str = "WARNING") -> list[dict]:

@@ -36,12 +36,12 @@
             <group name="sync">
               <group name="sync_left">
                 <field name="sync_status" widget="cloud_state" string="Situação"/>
-                <field name="version" string="Versão"/>
+                <field name="version" string="Versão" groups="base.group_no_one"/>
                 <field name="local_updated_at" string="Última alteração"/>
               </group>
               <group name="sync_right">
                 <field name="cloud_synced_at" string="Enviado à nuvem"/>
-                <field name="hlc" string="Relógio (HLC)" class="mono small"/>
+                <field name="hlc" string="Relógio (HLC)" class="mono small" groups="base.group_no_one"/>
               </group>
             </group>
           </page>
@@ -119,12 +119,12 @@
             <group name="sync">
               <group name="sync_left">
                 <field name="sync_status" widget="cloud_state" string="Situação"/>
-                <field name="version" string="Versão"/>
+                <field name="version" string="Versão" groups="base.group_no_one"/>
                 <field name="local_updated_at" string="Última alteração"/>
               </group>
               <group name="sync_right">
                 <field name="cloud_synced_at" string="Enviado à nuvem"/>
-                <field name="hlc" string="Relógio (HLC)" class="mono small"/>
+                <field name="hlc" string="Relógio (HLC)" class="mono small" groups="base.group_no_one"/>
               </group>
             </group>
           </page>
@@ -148,7 +148,7 @@
     <kanban class="o-kanban-contact">
       <templates>
         <t t-name="card">
-          <field name="nome" widget="avatar"/>
+          <field name="nome" widget="avatar" foto="foto"/>
           <field name="nome" class="o-k-title"/>
           <field name="cpf_cnpj" widget="document" class="o-k-sub mono"/>
           <field name="telefone" widget="phone" class="o-k-line"/>
@@ -176,6 +176,8 @@
         <filter name="empresa" string="Empresa" group_by="empresa"/>
         <filter name="nuvem" string="Situação na nuvem" group_by="nuvem"/>
       </group>
+      <separator/>
+      <filter name="meus" string="Minha carteira" domain='[["vendedor_id","=","$meu_parceiro"]]'/>
     </search>
   </view>
 </mooduo>

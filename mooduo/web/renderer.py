@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import logging
 import uuid
 import xml.etree.ElementTree as ET
 from decimal import Decimal, InvalidOperation
@@ -19,7 +20,35 @@ from ..orm import Filter, fields as F
 from ..orm.safe_api import parse_domain
 from ..orm.safe_eval import _PLAIN, SandboxError, safe_eval
 
+log = logging.getLogger("mooduo.web.renderer")
+
 SYNC_FIELDS = {"sync_status", "version", "local_updated_at", "cloud_synced_at", "hlc", "local_created_at"}
+
+# Cor da etiqueta de uma seleção (widget badge / many2many_tags num campo de situação).
+_BADGE_TONE = {
+    "rascunho": "wait", "pendente": "wait", "aberta": "wait", "aberto": "wait",
+    "confirmado": "info", "confirmada": "info",
+    "faturado": "ok", "faturada": "ok", "pago": "ok", "paga": "ok", "lancado": "ok",
+    "autorizada": "ok", "concluido": "ok", "concluida": "ok",
+    "cancelado": "err", "cancelada": "err", "denegada": "err", "erro": "err",
+    # situações das listas de escrituração, MDF-e/CT-e, comanda e agenda
+    "validando": "wait", "gerado": "ok", "invalido": "err",
+    "emitido": "ok", "emitida": "ok", "encerrada": "muted",
+    "fechada": "ok", "agendado": "info", "chegou": "wait", "faltou": "err",
+    # fila de e-mails
+    "fila": "wait", "enviando": "info", "enviado": "ok",
+}
+
+
+def _form_list(form, key) -> list:
+    """Todos os valores de um campo repetido (várias etiquetas com o mesmo name)."""
+    getlist = getattr(form, "getlist", None)
+    if callable(getlist):
+        return [x for x in getlist(key) if x not in (None, "")]
+    v = form.get(key)
+    if isinstance(v, list):
+        return [x for x in v if x not in (None, "")]
+    return [v] if v not in (None, "") else []
 
 
 def _id_ok(v) -> bool:
@@ -57,6 +86,20 @@ def parse_money(s) -> Decimal | None:
     if d < 0:
         raise ValueError("O valor não pode ser negativo.")
     return d.quantize(Decimal("0.01"))
+
+
+# Data e hora digitadas na tela e guardadas como "hora de parede" (10:00 digitado = 10:00 guardado, sem conversão de fuso):
+# a agenda do Serviços. Os demais Datetime são instantes reais (UTC no banco) e aparecem no fuso da empresa.
+HORA_DE_PAREDE = {("svc.agendamento", "inicio"), ("svc.agendamento", "fim")}
+
+
+def fmt_datetime(modelo: str, campo: str, v) -> str:
+    """Data e hora para leitura: agenda como foi digitada; o resto no fuso da empresa (Configurações › Geral)."""
+    if isinstance(v, dt.datetime) and (modelo, campo) in HORA_DE_PAREDE:
+        return v.strftime("%d/%m/%Y %H:%M")
+    from .app import fmt_dt
+
+    return fmt_dt(v)
 
 
 def fmt_input(f, v) -> str:
@@ -132,6 +175,97 @@ def eval_attr(el: ET.Element, attr: str, values: dict) -> bool:
         return False
 
 
+# --------------------------------------------------------------------------- grupos (quem vê cada elemento)
+# Como o ``groups=`` do Odoo: o elemento só existe para quem é do grupo. Vale em form, lista, kanban e busca, e
+# o campo que sai da tela também não é gravado pelo formulário (o valor do banco fica como está).
+#   groups="base.group_system" (ou "admin"): só administradores;
+#   groups="base.group_no_one" (ou "dev"): só no modo desenvolvedor (a baratinha), para campos técnicos;
+#   groups="mooduo_financeiro.group_contabilidade" (ou "contabil"): só o grupo de acesso Financeiro › Contabilidade
+#   (e o administrador), para a parte contábil: contas contábeis, diário e a aba Contabilizações.
+# Vários grupos separados por vírgula: basta ser de um deles.
+GRUPOS_ADMIN = frozenset({"admin", "base.group_system", "base.group_erp_manager"})
+GRUPOS_DEV = frozenset({"dev", "base.group_no_one"})
+GRUPOS_CONTABIL = frozenset({"contabil", "mooduo_financeiro.group_contabilidade"})
+# groups="comissao": quem grava a comissão (salão e barbearia: administrador ou gerente; nos outros ramos, todos).
+# groups="sem_comissao": o contrário, para mostrar o mesmo campo só para leitura a quem não grava.
+GRUPO_COMISSAO, GRUPO_SEM_COMISSAO = "comissao", "sem_comissao"
+
+
+def _e_contabil(env) -> bool:
+    from ..addons.mooduo_settings.acesso_padrao import GRUPO_CONTABILIDADE
+
+    try:
+        return bool(env.acesso.tem_grupo(*GRUPO_CONTABILIDADE))
+    except Exception:  # noqa: BLE001 — sem a conferência de acesso (banco antigo): a tela fica como era
+        log.warning("grupo contábil não conferido", exc_info=True)
+        return True
+
+
+def _pode_comissao(env) -> bool:
+    try:
+        from ..addons.mooduo_service.acesso import pode_mexer_comissao
+
+        return bool(pode_mexer_comissao(env))
+    except Exception:  # noqa: BLE001 — sem o módulo Serviços: a tela fica como era
+        return True
+
+
+def perfil_do_env(env) -> dict:
+    """{"admin", "dev", "contabil", "comissao"} de quem usa a tela. Sem usuário (sistema, testes): vê tudo."""
+    cache = getattr(env, "_perfil_visao", None)
+    if cache is not None:
+        return cache
+    if getattr(env, "user_id", None) is None:
+        perfil = {"admin": True, "dev": True, "contabil": True, "comissao": True}
+    else:
+        r = env.conn.execute("SELECT is_admin, is_developer AND developer_mode FROM core_user WHERE id = %s",
+                             (env.user_id,)).fetchone()
+        admin = bool(r and r[0])
+        perfil = {"admin": admin, "dev": bool(r and r[1]), "contabil": admin or _e_contabil(env),
+                  "comissao": admin or _pode_comissao(env)}
+    try:
+        env._perfil_visao = perfil
+    except AttributeError:          # env sem atributos livres: só não guarda
+        pass
+    return perfil
+
+
+def tem_grupos(spec: str | None, perfil: dict) -> bool:
+    nomes = [t.strip() for t in (spec or "").split(",") if t.strip()]
+    if not nomes:
+        return True
+    return any((n in GRUPOS_ADMIN and perfil.get("admin")) or (n in GRUPOS_DEV and perfil.get("dev"))
+               or (n in GRUPOS_CONTABIL and perfil.get("contabil"))
+               or (n == GRUPO_COMISSAO and perfil.get("comissao", True))
+               or (n == GRUPO_SEM_COMISSAO and not perfil.get("comissao", True)) for n in nomes)
+
+
+def podar_grupos(root: ET.Element, perfil: dict) -> ET.Element:
+    """Tira da arquitetura os elementos cujo ``groups`` a pessoa não tem (no lugar; ``resolve`` devolve uma cópia nova)."""
+    for pai in list(root.iter()):
+        for filho in list(pai):
+            if isinstance(filho.tag, str) and filho.get("groups") and not tem_grupos(filho.get("groups"), perfil):
+                pai.remove(filho)
+    return root
+
+
+# Widgets que só dizem "de qual empresa é". Quem trabalha com uma empresa só não precisa da coluna.
+WIDGETS_EMPRESA = frozenset({"company_label", "company_tag"})
+
+
+def filtro_empresa(f, comodel_cls, company_id, env):
+    """Campo com check_company: só oferece o que a gravação aceita (compartilhado ou da empresa do registro).
+
+    Vendo várias empresas no seletor do topo, a lista trazia cadastros das outras e o salvar recusava com
+    "registro de outra empresa" (log de 18/11). Igual ao domínio de check_company do Odoo."""
+    if not getattr(f, "check_company", False) or "company_id" not in comodel_cls._fields:
+        return Filter.TRUE
+    cid = company_id or getattr(env, "company_id", None)
+    if not cid:
+        return Filter.TRUE
+    return Filter.or_(Filter.is_null("company_id"), Filter.eq("company_id", cid))
+
+
 class FieldMeta(dict):
     __getattr__ = dict.get
 
@@ -143,6 +277,55 @@ def field_meta(cls, name: str) -> FieldMeta:
     return FieldMeta(name=name, string=f.string, ttype=f.ttype, readonly=f.readonly, required=f.required,
                      help=f.help, selection=getattr(f, "selection", None), comodel=getattr(f, "comodel", None),
                      company_dependent=f.company_dependent, computed=f.compute is not None, column=f.column)
+
+
+# Cadastros que um ramo de serviços não oferece nas listas de escolha dos formulários: (modelo, ramo) → função
+# (env) → filtro. Ex.: no pet shop o tipo de atendimento não oferece "Oficina" nem "Assistência técnica".
+DOMINIO_OPCOES_RAMO: dict[tuple[str, str], object] = {}
+
+
+def dominio_do_ramo(env, modelo: str):
+    """Filtro extra para as opções de um campo que aponta para ``modelo``, conforme o ramo da empresa (ou TRUE)."""
+    from .. import views as _V
+
+    ramo = _V.ramo_do_env(env)
+    fn = DOMINIO_OPCOES_RAMO.get((modelo, ramo)) if ramo else None
+    return fn(env) if fn else Filter.TRUE
+
+
+def aplicar_opcoes(selection, spec: str | None, atual=None) -> list:
+    """Rótulos das opções de um campo de lista de opções, como a visão do ramo pede.
+
+    ``opcoes="peca:Produto;garantia:"``: ``chave:Rótulo`` troca o rótulo; ``chave:`` (sem rótulo) tira a opção da
+    tela, menos quando é o valor que o registro já tem (o dado antigo não some). As demais opções ficam como estão."""
+    if not selection or not spec:
+        return list(selection or [])
+    novos: dict[str, str] = {}
+    for par in spec.split(";"):
+        chave, _, rotulo = par.partition(":")
+        if chave.strip():
+            novos[chave.strip()] = rotulo.strip()
+    out = []
+    for k, rotulo in selection:
+        if k in novos:
+            if not novos[k] and k != atual:
+                continue
+            out.append((k, novos[k] or rotulo))
+        else:
+            out.append((k, rotulo))
+    return out
+
+
+def meta_da_visao(meta: FieldMeta, el, atual=None) -> FieldMeta:
+    """Ajustes que a própria visão faz no campo: ``dica`` (texto de ajuda) e ``opcoes`` (rótulos da lista de opções)."""
+    if el is None:
+        return meta
+    out = FieldMeta(meta)
+    if el.get("dica") is not None:
+        out["help"] = el.get("dica")
+    if el.get("opcoes") and meta.get("selection"):
+        out["selection"] = aplicar_opcoes(meta["selection"], el.get("opcoes"), atual)
+    return out
 
 
 def image_type(data: bytes) -> str | None:
@@ -166,8 +349,16 @@ class ViewHelper:
         self._opts: dict[str, list] = {}
         self._labels: dict[tuple, str] = {}
 
+    def badge_tone(self, value) -> str:
+        """Tom da etiqueta: ok, info, wait, err ou muted."""
+        return _BADGE_TONE.get(str(value or ""), "muted")
+
     def f(self, name: str) -> FieldMeta:
-        return field_meta(self.cls, name)
+        m = field_meta(self.cls, name)
+        over = getattr(self, "_over", None)
+        if over and name in over:
+            return meta_da_visao(m, over[name], (getattr(self, "values", None) or {}).get(name))
+        return m
 
     def company_label(self, row: dict | None) -> str:
         if not row or not row.get("id"):
@@ -179,6 +370,9 @@ class ViewHelper:
     def options(self, name: str) -> list[tuple]:
         if name not in self._opts:
             f = self.cls._fields[name]
+            if f.comodel not in self.env:
+                self._opts[name] = []
+                return []
             co = self.env[f.comodel]
             extra = Filter.TRUE
             if getattr(f, "domain", None):
@@ -188,7 +382,9 @@ class ViewHelper:
                 base = Filter.eq(act, True)  # arquivados não aparecem para escolher
             else:
                 base = Filter.TRUE
-            recs = co.search(Filter.and_(base, extra), limit=300)
+            emp = filtro_empresa(f, type(co), (getattr(self, "values", None) or {}).get("company_id"), self.env)
+            extra = Filter.and_(extra, dominio_do_ramo(self.env, f.comodel))
+            recs = co.search(Filter.and_(base, extra, emp), limit=300)
             opts = [(r.id, r.display_name) for r in recs]
             cur = (getattr(self, "values", None) or {}).get(name)
             for rid in (cur if isinstance(cur, list) else [cur] if cur else []):
@@ -202,6 +398,11 @@ class ViewHelper:
             return ""
         key = (comodel, rid)
         if key not in self._labels:
+            if comodel not in self.env:
+                # cadastro sem modelo registrado (ex.: core.company_group, só tabela): mostra vazio em vez de 500
+                # (log de 21/11 em Configurações › Empresas)
+                self._labels[key] = ""
+                return ""
             rec = self.env[comodel].browse([rid])
             self._labels[key] = rec.display_name if rec else "(sem acesso)"
         return self._labels[key]
@@ -215,6 +416,15 @@ class ViewHelper:
             return None
         rec = self.env[comodel].browse([rid])
         return rec.cor if rec else None
+
+    def tag_pairs(self, row: dict | None, name: str, limit: int = 12) -> tuple[list[tuple], int]:
+        """(id, rótulo, cor) das etiquetas de um many2many, e quantas ficaram de fora. Cor é None sem campo cor."""
+        f = self.cls._fields.get(name)
+        ids = (row or {}).get(name)
+        if f is None or not isinstance(f, F.Many2many) or not isinstance(ids, list) or not ids:
+            return [], 0
+        shown = ids[:limit]
+        return [(i, self.ref_label(f.comodel, i), self.ref_cor(f.comodel, i)) for i in shown], len(ids) - len(shown)
 
     def display(self, row: dict, name: str, widget: str | None = None) -> str:
         """Texto para leitura (lista, kanban, campo somente leitura)."""
@@ -243,15 +453,16 @@ class ViewHelper:
             return txt + (" %" if name.endswith("percentual") or "percentual_" in name or name.startswith("margem")
                           or name.endswith("_aliquota") or name.startswith("aliquota") else "")
         if isinstance(f, F.Selection):
+            over = getattr(self, "_over", None)
+            if over and name in over and over[name].get("opcoes"):
+                return dict(aplicar_opcoes(f.selection, over[name].get("opcoes"), v)).get(v, v)
             return dict(f.selection).get(v, v)
         if isinstance(f, F.Many2one):
             return self.ref_label(f.comodel, v)
         if isinstance(f, (F.One2many, F.Many2many)):
             return ", ".join(self.ref_label(f.comodel, x) for x in v[:20])
         if isinstance(f, F.Datetime) and isinstance(v, dt.datetime):
-            from .app import fmt_dt
-
-            return fmt_dt(v)
+            return fmt_datetime(self.cls._name, name, v)
         if isinstance(f, F.Date) and isinstance(v, dt.date):
             return v.strftime("%d/%m/%Y")
         if isinstance(f, F.Binary):
@@ -269,6 +480,9 @@ class FormHelper(ViewHelper):
         self.extra: dict = {}  # dados de widgets próprios de um módulo (ex.: a ficha da nota em mooduo_dfe)
         self.values = dict(self.row)
         self.multipart = any(isinstance(cls._fields.get(el.get("name")), F.Binary) for el in root.iter("field"))
+        dentro = nested_fields(root)
+        self._over = {el.get("name"): el for el in root.iter("field")
+                      if el not in dentro and el.get("name") and (el.get("opcoes") or el.get("dica") is not None)}
 
     # expressões
     def hidden(self, el) -> bool:
@@ -466,7 +680,10 @@ class FormHelper(ViewHelper):
                 raw = form.get(name)
                 raw = raw.strip() if isinstance(raw, str) else raw
                 if raw in (None, ""):
-                    vals[name] = None
+                    padrao = getattr(f, "default", None)
+                    # select com valor padrão (ex.: farmaco = nenhum, atividade na EFD = 1) nunca fica vazio: a coluna é
+                    # NOT NULL e o formulário parcial (ou o select que a tela não mostrou) gravaria NULL
+                    vals[name] = padrao if isinstance(f, F.Selection) and padrao not in (None, "") and not callable(padrao) else None
                 elif isinstance(f, F.Monetary) or (isinstance(f, F.Numeric) and name.startswith("preco")):
                     vals[name] = parse_money(raw)
                 elif isinstance(f, F.Many2one):
@@ -515,13 +732,15 @@ class GridHelper:
         return name
 
     def meta(self, c) -> FieldMeta:
-        return field_meta(self.child, c.get("name"))
+        return meta_da_visao(field_meta(self.child, c.get("name")), c)
 
     def options(self, c) -> list[tuple]:
         n = c.get("name")
         if n not in self._opts:
             f = self.child._fields[n]
-            self._opts[n] = [(r.id, r.display_name) for r in self.R.env[f.comodel].search(limit=300)]
+            co = self.R.env[f.comodel]
+            emp = filtro_empresa(f, type(co), (getattr(self.R, "values", None) or {}).get("company_id"), self.R.env)
+            self._opts[n] = [(r.id, r.display_name) for r in co.search(emp, limit=300)]
         return self._opts[n]
 
     def db_options(self, c) -> list[tuple]:
@@ -546,6 +765,17 @@ class GridHelper:
             self._opts[key] = out
         return self._opts[key]
 
+    def rel_pairs(self, c, row) -> list[tuple]:
+        """(id, rótulo) do many2many desta célula: o que foi enviado ou o que está gravado."""
+        if not row:
+            return []
+        f = self.child._fields[c.get("name")]
+        ids = (row.get("values") or {}).get(c.get("name"))
+        if not isinstance(ids, list):
+            raw = (row.get("raw") or {}).get(c.get("name"))
+            ids = raw if isinstance(raw, list) else ([ids] if ids else [])
+        return [(i, self.R.ref_label(f.comodel, i), self.R.ref_cor(f.comodel, i)) for i in ids if _id_ok(i)]
+
     def lines(self) -> list[dict]:
         if self._lines is None:
             ids = self.R.values.get(self.name) or []
@@ -564,8 +794,15 @@ class GridHelper:
             out = []
             for i in self._indexes(sub):
                 p = f"{self.name}.{i}."
+                vals = {}
+                for c in self.columns:
+                    cn = c.get("name")
+                    if isinstance(self.child._fields[cn], F.Many2many):
+                        vals[cn] = [str(x) for x in _form_list(sub, p + cn)]
+                    else:
+                        vals[cn] = sub.get(p + cn, "")
                 out.append({"idx": i, "id": sub.get(p + "id") or "", "deleted": bool(sub.get(p + "__del")),
-                            "values": {c.get("name"): sub.get(p + c.get("name"), "") for c in self.columns}})
+                            "values": vals})
             return out
         out = []
         for i, ln in enumerate(self.lines()):
@@ -573,8 +810,12 @@ class GridHelper:
             for c in self.columns:
                 f = self.child._fields[c.get("name")]
                 v = ln.get(c.get("name"))
-                vals[c.get("name")] = v if isinstance(f, F.Boolean) else (
-                    str(v) if isinstance(f, F.Many2one) and v else fmt_input(f, v))
+                if isinstance(f, F.Many2many):
+                    vals[c.get("name")] = [str(x) for x in (v or [])]
+                elif isinstance(f, F.Boolean):
+                    vals[c.get("name")] = v
+                else:
+                    vals[c.get("name")] = str(v) if isinstance(f, F.Many2one) and v else fmt_input(f, v)
             out.append({"idx": i, "id": str(ln["id"]), "deleted": False, "values": vals, "raw": ln})
         return out
 
@@ -584,9 +825,14 @@ class GridHelper:
         if isinstance(f, F.Boolean):
             return "Sim" if v else "Não"
         if isinstance(f, F.Selection):
+            if c.get("opcoes"):
+                return dict(aplicar_opcoes(f.selection, c.get("opcoes"), v)).get(v, v or "")
             return dict(f.selection).get(v, v or "")
         if isinstance(f, F.Many2one):
             return self.R.ref_label(f.comodel, v) if v else ""
+        if isinstance(f, F.Many2many):
+            ids = v if isinstance(v, list) else []
+            return ", ".join(self.R.ref_label(f.comodel, x) for x in ids[:20])
         if isinstance(f, F.Monetary) and v not in (None, ""):
             return "R$ " + str(v)
         if c.get("widget") == "percent" and v not in (None, ""):          # 2 → "2,00 %"
@@ -599,6 +845,10 @@ class GridHelper:
                 return dt.date.fromisoformat(str(v)).strftime("%d/%m/%Y")
             except ValueError:
                 return str(v)
+        if isinstance(f, F.Datetime) and v:                    # linha do tempo, mensagens, anexos: no fuso da empresa
+            bruto = (row.get("raw") or {}).get(c.get("name"))
+            if isinstance(bruto, dt.datetime):
+                return fmt_datetime(self.child._name, c.get("name"), bruto)
         return v or ""
 
     def next_index(self) -> int:
@@ -632,16 +882,25 @@ class GridHelper:
             vals = {}
             for c in self.editable_columns:
                 cn = c.get("name")
-                vals[cn] = parse_input(self.child._fields[cn], form.get(p + cn))
+                f = self.child._fields[cn]
+                if isinstance(f, F.Many2many):
+                    ids = []
+                    for raw in _form_list(form, p + cn):
+                        if not _id_ok(raw):
+                            raise ValueError(f"{self.label(c)}: escolha uma opção da lista.")
+                        ids.append(uuid.UUID(str(raw)))
+                    vals[cn] = ids
+                else:
+                    vals[cn] = parse_input(f, form.get(p + cn))
             if rid and form.get(p + "__link") and rid not in current:      # escolheu um registro que já existe
                 cmds.append(("link", rid, {k: v for k, v in vals.items() if v is not None}))
                 continue
-            if not rid and all(v in (None, False, "") for v in vals.values()):
+            if not rid and all(v in (None, False, "", []) for v in vals.values()):
                 continue  # linha nova deixada em branco
             n += 1
             for c in self.editable_columns:
                 f = self.child._fields[c.get("name")]
-                if f.required and vals.get(c.get("name")) in (None, ""):
+                if f.required and vals.get(c.get("name")) in (None, "", []):
                     raise ValueError(f"{self.field.string}, linha {n}: preencha {self.label(c)}.")
             if not rid:
                 cmds.append(("create", {k: v for k, v in vals.items() if v is not None}))
@@ -656,6 +915,10 @@ class GridHelper:
 
 
 def _same_value(old, new) -> bool:
+    if isinstance(old, list) or isinstance(new, list):
+        def norm(v):
+            return sorted(str(x) for x in v) if isinstance(v, list) else []
+        return norm(old) == norm(new)
     if isinstance(old, Decimal) or isinstance(new, Decimal):
         try:
             return Decimal(str(old if old is not None else 0)) == Decimal(str(new if new is not None else 0)) \
@@ -675,8 +938,15 @@ class ListHelper(ViewHelper):
     parents: set = set()
     depth: dict = {}  # nível de cada registro na árvore (empresas: matriz › filiais)
 
+    def uma_empresa(self) -> bool:
+        """A pessoa só tem acesso a uma empresa e o modelo não é compartilhável entre empresas: "Empresa" na lista
+        e no cartão não diz nada a ela. Em produto e parceiro (compartilháveis) a coluna fica."""
+        return len(self.names or {}) <= 1 and not getattr(self.cls, "_company_shareable", False)
+
     def columns(self, root: ET.Element) -> list[ET.Element]:
-        return [c for c in root if c.tag == "field" and c.get("invisible") not in ("1", "True")]
+        mono = self.uma_empresa()
+        return [c for c in root if c.tag == "field" and c.get("invisible") not in ("1", "True")
+                and not (mono and c.get("widget") in WIDGETS_EMPRESA)]
 
     def label(self, el) -> str:
         return el.get("string") or self.f(el.get("name")).string
@@ -688,6 +958,12 @@ class ListHelper(ViewHelper):
     def card(self, root: ET.Element) -> list[ET.Element]:
         t = root.find("./templates/t")
         base = t if t is not None else root
+        if self.uma_empresa():
+            for foot in base.iter("footer"):
+                for c in list(foot):
+                    if c.get("widget") in WIDGETS_EMPRESA:
+                        foot.remove(c)
+            return [c for c in base if c.get("widget") not in WIDGETS_EMPRESA]
         return [c for c in base]
 
     def has_avatar(self, root) -> bool:
@@ -734,6 +1010,11 @@ class SearchSpec:
                     if g.tag == "filter" and g.get("group_by"):
                         self.groups[g.get("group_by")] = g.get("string") or g.get("group_by")
 
+    def sem_empresa(self) -> None:
+        """Com uma empresa só, agrupar por empresa não separa nada. "Desta empresa"/"Compartilhados" ficam:
+        registros sem empresa (compartilhados) continuam aparecendo para quem tem uma empresa só."""
+        self.groups.pop("empresa", None)
+
     def text_domain(self, q: str):
         if not q or not self.text_fields:
             return None
@@ -749,4 +1030,3 @@ class SearchSpec:
                 groups.setdefault(g, []).append(parse_domain(dom, env, self.cls))
         nodes = [Filter.or_(*items) if len(items) > 1 else items[0] for items in groups.values()]
         return Filter.and_(*nodes) if nodes else Filter.TRUE
-

@@ -1,11 +1,11 @@
 name: mooduo_service
 display_name: "Serviços"
-version: "0.1.1"
+version: "0.2.0"
 mooduo_api: ">=0.1,<1.0"
 license: "Proprietary"
 author: "Mooduo"
 category: "Serviços"
-summary: "Ordem de serviço da oficina: consulta, orçamento de peças e mão de obra, e recebimento pela fatura de cliente."
+summary: "Ordem de serviço: agenda, consulta, orçamento de peças e mão de obra, e recebimento pela fatura de cliente. Base dos apps de ramo (oficina, salão, barbearia, pet shop)."
 application: true
 countries: [br]
 runtime: both
@@ -29,18 +29,31 @@ models:
   - svc.papel
   - svc.notificacao
   - svc.equipamento
-  - svc.veiculo
-  - svc.veiculo_km
-  - svc.veiculo_fabricante
-  - svc.veiculo_marca
-  - svc.veiculo_modelo
   - svc.checklist
   - svc.ordem
   - svc.item
   - svc.ordem_check
 multi_company:
-  transactional_models: [svc.notificacao, svc.papel, svc.ordem_tecnico, svc.apontamento, svc.anexo, svc.recurso, svc.agendamento, svc.transicao, svc.aprovacao, svc.evento, svc.ativo_tipo, svc.ativo_atributo, svc.ativo, svc.tipo, svc.situacao, svc.equipamento, svc.veiculo, svc.veiculo_km, svc.veiculo_fabricante, svc.veiculo_marca, svc.veiculo_modelo, svc.checklist, svc.ordem, svc.item, svc.ordem_check]
+  transactional_models: [svc.notificacao, svc.papel, svc.ordem_tecnico, svc.apontamento, svc.anexo, svc.recurso, svc.agendamento, svc.transicao, svc.aprovacao, svc.evento, svc.ativo_tipo, svc.ativo_atributo, svc.ativo, svc.tipo, svc.situacao, svc.equipamento, svc.checklist, svc.ordem, svc.item, svc.ordem_check]
   company_field: company_id
 sync:
   contract_version: 1
-  publish: []
+  # Publicado só pelas empresas de salão e barbearia (mooduo_service/sincronizacao.py); oficina e pet shop não publicam.
+  publish:
+    - svc.tipo.criado@v1
+    - svc.tipo.alterado@v1
+    - svc.situacao.criado@v1
+    - svc.situacao.alterado@v1
+    - svc.recurso.criado@v1
+    - svc.recurso.alterado@v1
+    - svc.agendamento.criado@v1
+    - svc.agendamento.alterado@v1
+    - svc.ordem.criado@v1
+    - svc.ordem.alterado@v1
+    # itens, checklist, técnicos, apontamentos e aprovações da OS e as transições da situação vão dentro do evento do pai
+  conflict_policy:
+    svc.tipo: cloud_wins_audited
+    svc.situacao: cloud_wins_audited
+    svc.recurso: cloud_wins_audited
+    svc.agendamento: local_wins
+    svc.ordem: local_wins

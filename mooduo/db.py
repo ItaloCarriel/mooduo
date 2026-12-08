@@ -51,6 +51,64 @@ def bootstrap(cfg: Settings = settings) -> None:
             c.execute(sql.SQL("CREATE DATABASE {} OWNER {} ENCODING 'UTF8' TEMPLATE template0").format(
                 sql.Identifier(cfg.db_name), sql.Identifier(cfg.db_user)))
             log.info("banco %s criado", cfg.db_name)
+    with psycopg.connect(admin_dsn_for(cfg, cfg.db_name), autocommit=True) as c:
+        repair_ownership(c, cfg.db_user)
+
+
+def admin_dsn_for(cfg: Settings, dbname: str) -> str:
+    """A URL de superusuário apontando para outro banco (troca só o nome do banco, mantém usuário/senha/host)."""
+    from psycopg.conninfo import make_conninfo
+
+    return make_conninfo(cfg.admin_database_url, dbname=dbname)
+
+
+# Objetos do usuário (fora dos esquemas do sistema e que não pertencem a extensões): tabela, partição, visão,
+# visão materializada, tabela externa e sequência.
+_OBJETOS_DE_OUTRO_DONO = """
+SELECT c.oid, c.relkind, n.nspname, c.relname
+  FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+ WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S')
+   AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg\\_%%'
+   AND c.relowner <> (SELECT oid FROM pg_roles WHERE rolname = %s)
+   AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e')
+ ORDER BY (c.relkind = 'S'), n.nspname, c.relname
+"""
+_ALTER = {"r": "TABLE", "p": "TABLE", "f": "FOREIGN TABLE", "v": "VIEW", "m": "MATERIALIZED VIEW", "S": "SEQUENCE"}
+
+
+def repair_ownership(conn: psycopg.Connection, app_role: str) -> list[str]:
+    """Garante que tudo o que o sistema usa no banco pertence ao papel da aplicação.
+
+    O Mooduo inteiro roda como ``mooduo_app`` (dono das tabelas). Uma tabela criada pela conexão de superusuário —
+    por exemplo um script de suporte que roda ``CREATE TABLE IF NOT EXISTS`` como ``postgres`` antes da migração, ou
+    um ``psql -U postgres`` manual — fica com dono ``postgres`` e sem permissão para o app, e a tela quebra com
+    ``permission denied for table ...`` (log 269). Aqui (a cada ``migrate``, com a conexão de superusuário):
+
+    * passa para o papel da aplicação a posse de tabelas/visões/sequências de outro dono (as sequências das colunas
+      vão junto com a tabela);
+    * deixa privilégio padrão para o que o superusuário criar daqui em diante no esquema ``public``.
+
+    Devolve a lista de objetos corrigidos (``"TABLE public.x"``).
+    """
+    me = conn.execute("SELECT current_user").fetchone()[0]
+    if me == app_role:
+        return []
+    corrigidos: list[str] = []
+    for oid, kind, schema, name in conn.execute(_OBJETOS_DE_OUTRO_DONO, (app_role,)).fetchall():
+        tipo = _ALTER[kind]
+        # sequência ligada a uma coluna já trocou de dono junto com a tabela
+        owner = conn.execute("SELECT pg_get_userbyid(relowner) FROM pg_class WHERE oid = %s", (oid,)).fetchone()
+        if owner and owner[0] == app_role:
+            continue
+        conn.execute(sql.SQL("ALTER {} {}.{} OWNER TO {}").format(
+            sql.SQL(tipo), sql.Identifier(schema), sql.Identifier(name), sql.Identifier(app_role)))
+        corrigidos.append(f"{tipo} {schema}.{name}")
+    if corrigidos:
+        log.warning("posse corrigida para %s: %s", app_role, ", ".join(corrigidos))
+    for alvo in ("TABLES", "SEQUENCES"):
+        conn.execute(sql.SQL("ALTER DEFAULT PRIVILEGES FOR ROLE {} IN SCHEMA public GRANT ALL ON {} TO {}").format(
+            sql.Identifier(me), sql.SQL(alvo), sql.Identifier(app_role)))
+    return corrigidos
 
 
 # Sem prepared statements no servidor: o Estúdio e a instalação de módulos alteram tabelas com o sistema no ar, e
@@ -75,6 +133,35 @@ def close_pool() -> None:
         _pool.close()
         _pool = None
     _node = None
+    _codigo.clear()
+
+
+BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+_codigo: list = []          # cache do código de numeração do nó ([] = não lido)
+
+
+def codigo_do_id(node_id: uuid.UUID) -> str:
+    """Código de numeração padrão do nó: os últimos 20 bits do id (uuid7, parte aleatória) em base32.
+
+    É o mesmo cálculo da migração mooduo_core/0017_no_codigo_numeracao.sql."""
+    v = int(uuid.UUID(str(node_id)).hex[-5:], 16)
+    return "".join(BASE32[(v >> s) & 31] for s in (15, 10, 5, 0))
+
+
+def codigo_numeracao(conn: psycopg.Connection) -> str | None:
+    """Código de 4 letras deste nó no número dos lançamentos (LCT/{no}/{ano}/…). ``None`` se o nó não tem."""
+    if not _codigo:
+        try:
+            with conn.transaction():
+                row = conn.execute("SELECT codigo_numeracao FROM core_node ORDER BY criado_em LIMIT 1").fetchone()
+        except psycopg.errors.UndefinedColumn:
+            row = None                                      # banco antes da migração 0017
+        _codigo.append(row[0] if row else None)
+    return _codigo[0]
+
+
+def esquecer_codigo_numeracao() -> None:
+    _codigo.clear()
 
 
 def node_identity(conn: psycopg.Connection) -> tuple[uuid.UUID, str]:

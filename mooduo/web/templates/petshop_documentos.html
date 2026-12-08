@@ -1,32 +1,28 @@
 {% extends "base.html" %}
-{% block title %}Documentos{% endblock %}
+{% import "_vazio.html" as vz %}
+{% block title %}Documentos emitidos{% endblock %}
 {% block content %}
 <div class="o-control-panel">
-  <div class="o-cp-left">{{ ui.breadcrumbs([('Documentos ao tutor', None)]) }}</div>
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Pet shop', '/petshop/pets'), ('Documentos emitidos', None)]) }}</div>
   <div class="o-cp-center"></div>
-  <div class="o-cp-right"><a class="o-btn o-btn-secondary" href="/petshop/termos">Termos</a></div>
+  <div class="o-cp-right"><a class="o-btn o-btn-secondary" href="/petshop/termos">Modelos de termo</a></div>
 </div>
 <div class="o-content">
-  <form method="post" action="/petshop/documentos/emitir" class="o-form-sheet">
-    <h2>Emitir para assinatura</h2>
-    <label>Termo <select name="termo_id" required>{% for t in termos %}<option value="{{ t.id }}">{{ t.nome }}</option>{% else %}<option value="">Cadastre um termo primeiro</option>{% endfor %}</select></label>
-    <label>Tutor <select name="tutor_id" required>{% for p in tutores %}<option value="{{ p.id }}">{{ p.nome }}</option>{% endfor %}</select></label>
-    <label>Pet (opcional) <select name="pet_id"><option value="">—</option>{% for a in pets %}<option value="{{ a.id }}">{{ a.nome }}</option>{% endfor %}</select></label>
-    <button class="o-btn o-btn-primary" type="submit">Emitir documento</button>
-  </form>
+  <p class="o-muted">Consulta geral. Para emitir um termo e enviar ao tutor, abra o pet ou o atendimento (consulta, banho e tosa) e use <b>Emitir termo</b>.</p>
   <table class="o-list">
-    <thead><tr><th>Documento</th><th>Tutor</th><th>Situação</th><th>Assinado em</th><th>Link para o tutor</th></tr></thead>
+    <thead><tr><th>Documento</th><th>Tutor</th><th>Pet</th><th>Situação</th><th>Emitido em</th><th>Assinado em</th></tr></thead>
     <tbody>
     {% for d in linhas %}
       <tr>
-        <td>{{ d.nome }}{% if not d.integro %} <span class="o-badge o-badge-err">texto alterado</span>{% endif %}</td>
-        <td>{{ d.tutor }}</td>
-        <td>{{ 'Assinado' if d.estado == 'assinado' else 'Aguardando' }}</td>
-        <td class="mono">{{ d.assinado.strftime('%d/%m/%Y %H:%M') if d.assinado else '—' }}</td>
-        <td>{% if d.link %}<span class="mono">{{ d.link }}</span>{% endif %}</td>
+        <td><a class="o-row-link" href="/petshop/documentos/{{ d.id }}">{{ d.nome }}</a>{% if not d.integro %} <span class="o-badge o-badge-err">texto alterado</span>{% endif %}</td>
+        <td>{{ d.tutor or '—' }}</td>
+        <td>{{ d.pet or '—' }}</td>
+        <td><span class="o-badge o-badge-{{ 'ok' if d.estado == 'assinado' else ('muted' if d.estado == 'cancelado' else 'warn') }}">{{ 'Assinado' if d.estado == 'assinado' else ('Cancelado' if d.estado == 'cancelado' else 'Aguardando assinatura') }}</span></td>
+        <td class="mono">{{ (d.criado|dt)[:10] if d.criado else '—' }}</td>
+        <td class="mono">{{ d.assinado|dt if d.assinado else '—' }}</td>
       </tr>
     {% else %}
-      <tr><td colspan="5" class="o-muted">Nenhum documento emitido.</td></tr>
+      {{ vz.linha(6, 'Nenhum documento emitido.') }}
     {% endfor %}
     </tbody>
   </table>

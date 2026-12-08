@@ -120,6 +120,17 @@ def foto_da_categoria(env, categoria_id, miniatura: bool = True) -> bytes | None
         return None
 
 
+def versoes_das_fotos(env, item_ids) -> dict:
+    """Versão das fotos de cada prato (quando foram trocadas), para o endereço da foto mudar junto.
+
+    O terminal guarda as fotos pelo endereço; sem a versão, a foto trocada nunca aparecia no aparelho."""
+    ids = list(dict.fromkeys(item_ids))
+    if not ids:
+        return {}
+    return {m.item_id: m.atualizado_em.strftime("%Y%m%d%H%M%S%f")
+            for m in env["rest.item_midia"].search(Filter.in_("item_id", ids), limit=len(ids)) if m.atualizado_em}
+
+
 def fotos_do_item(env, item_id) -> dict[str, bool]:
     m = _linha(env, item_id, False)
     tem = {s: bool(m and getattr(m, s)) for s in SLOTS}

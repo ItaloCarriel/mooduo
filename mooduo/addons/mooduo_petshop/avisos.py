@@ -63,7 +63,7 @@ def _aniversario(atributos: dict | None, hoje: date, dias: int) -> date | None:
 
 def avisos(env, dias: int = 30) -> list[dict]:
     """Lista ordenada por data: o que a recepção deve avisar nos próximos ``dias``."""
-    hoje = clock.now().date()
+    hoje = clock.hoje(env)
     out = []
 
     for v in env["petshop.vacina"].search(Filter.and_(Filter.eq("ativo", True), Filter.not_null("proxima_em"),

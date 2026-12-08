@@ -3,13 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="csrf-token" content="{{ csrf_token() if csrf_token is defined else '' }}">
+<script src="/static/csrf.js"></script>
 <title>Conferência {{ d.comanda }}</title>
 <style>
   :root { color-scheme: light; }
   * { box-sizing: border-box; }
   body { margin: 0; background: #eef0f2; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #111; }
   .barra { position: sticky; top: 0; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 10px 16px; background: #fff; border-bottom: 1px solid #d1d5db; }
-  .barra a, .barra button { min-height: 44px; padding: 8px 16px; border-radius: 8px; border: 1px solid #8c9097; background: #fff; color: #111; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; display: inline-flex; align-items: center; }
+  .barra a, .barra button { min-height: 44px; padding: 8px 16px; border-radius: 4px; border: 1px solid #8c9097; background: #fff; color: #111; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; display: inline-flex; align-items: center; }
   .barra .principal { background: #0b6b57; border-color: #0b6b57; color: #fff; }
   .barra a:focus-visible, .barra button:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
   .barra .sel { background: #e2f0ec; border-color: #0b6b57; }
@@ -17,7 +19,7 @@
   .barra a kbd { margin-left: 8px; }
   .barra .dica { margin-left: auto; color: #4b5563; font-size: 13px; }
   kbd { padding: 1px 6px; display: inline-block; border: 1px solid #9ca3af; border-bottom-width: 2px; border-radius: 5px; background: #f3f4f6; font: 600 12px ui-monospace, Consolas, monospace; }
-  .folha { background: #fff; margin: 16px auto; padding: 16px; box-shadow: 0 1px 6px rgba(0, 0, 0, .15); }
+  .folha { background: #fff; margin: 16px auto; padding: 16px; border: 1px solid #E1E1E6; box-shadow: none; }
   .termica .folha { width: 80mm; font-size: 12px; font-family: ui-monospace, "Courier New", monospace; }
   .a4 .folha { width: 210mm; max-width: 100%; padding: 18mm; font-size: 14px; }
   h1 { font-size: 1.15em; margin: 0 0 2px; text-align: center; }

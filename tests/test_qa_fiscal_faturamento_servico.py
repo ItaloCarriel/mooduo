@@ -113,9 +113,16 @@ def test_pis_cofins_tributado_calcula_valor(cst):
     assert r == {"cst": cst, "base": D("200"), "aliquota": D("1.65"), "valor": D("3.30")}
 
 
-@pytest.mark.parametrize("cst", ["04", "05", "06", "07", "08", "09", "03"])
+@pytest.mark.parametrize("cst", ["04", "05", "06", "07", "08", "09"])
 def test_pis_cofins_nao_tributado_devolve_so_o_cst(cst):
     assert FT._pis_cofins({"nome": "P", "cofins_cst_saida": cst}, D("200"), "cofins") == {"cst": cst}
+
+
+@pytest.mark.parametrize("tributo", ["pis", "cofins"])
+def test_pis_cofins_cst_03_e_barrado_com_mensagem_clara(tributo):
+    """CST 03 (por unidade) precisa do grupo PISQtde/COFINSQtde, que o emissor ainda não monta: a emissão para antes."""
+    with pytest.raises(FT.DadoFiscalAusente, match="CST 03"):
+        FT._pis_cofins({"nome": "P", f"{tributo}_cst_saida": "03"}, D("200"), tributo)
 
 
 def test_pis_cofins_sem_cst_e_barrado_com_o_nome_do_tributo():
@@ -220,7 +227,7 @@ def test_numero_da_origem_recusa_quando_ja_ha_autorizada(make_env):
 
 # =========================================================================== destinatário e cidade do cliente
 def _cliente(env, **kw):
-    base = {"nome": "Cliente QA", "cpf_cnpj": "98765432000110", "tipo_pessoa": "juridica", "inscricao_estadual": "123456", "estado": "RO",
+    base = {"nome": "Cliente QA", "cpf_cnpj": "98765432000198", "tipo_pessoa": "juridica", "inscricao_estadual": "123456", "estado": "RO",
             "municipio_ibge": "1100205", "logradouro": "RUA B", "numero": "5", "bairro": "CENTRO", "cidade": "Porto Velho", "cep": "76800000"}
     base.update(kw)
     return env["core.parceiro"].create(base)
@@ -267,7 +274,8 @@ def test_cadastro_do_cliente_incompleto_e_explicado(make_env, campo, valor, falt
 @pytest.mark.parametrize("doc", ["123", "1234567890123", None])
 def test_cliente_sem_cpf_cnpj_valido_e_barrado_na_nfe(make_env, doc):
     with make_env("A") as env:
-        with pytest.raises(FT.DadoFiscalAusente, match="CPF ou CNPJ válido"):
+        # documento de tamanho errado já é recusado no cadastro (ValueError); sem documento, a NF-e barra
+        with pytest.raises((FT.DadoFiscalAusente, ValueError), match="CPF"):
             FT._destinatario(env, _reg(env, _cliente(env, cpf_cnpj=doc)), "RO")
 
 
@@ -470,7 +478,7 @@ def test_dps_tomador_sem_endereco_completo_leva_so_documento_e_nome(make_env, mo
         ped, fat = _fatura_com_servico(env)
         env.conn.execute("UPDATE core_parceiro SET logradouro=NULL WHERE id=%s", (ped.parceiro_id,))
         dps = FT.montar_dps_da_fatura(env, fat.id, emissao=EMISSAO)
-        assert dps.tomador.documento == "98765432000110" and dps.tomador.logradouro == "" and dps.tomador.cod_municipio == ""
+        assert dps.tomador.documento == "98765432000198" and dps.tomador.logradouro == "" and dps.tomador.cod_municipio == ""
 
 
 def test_dps_tomador_sem_documento_vai_sem_tomador(make_env, monkeypatch):
@@ -537,7 +545,8 @@ def test_ambiente_configurado_padrao_e_homologacao_e_producao_so_com_o_valor_cer
             assert FS.ambiente_configurado(env) == 2, outro
 
 
-@pytest.mark.parametrize("ie, esperado", [("ISENTO", ""), ("isento", ""), ("123.456-7", "1234567"), ("", ""), (None, "")])
+# o banco só guarda dígitos ou ISENTO (core_company_inscricao_estadual_check); a máscara sai no cadastro
+@pytest.mark.parametrize("ie, esperado", [("ISENTO", ""), ("1234567", "1234567"), (None, "")])
 def test_emitente_trata_inscricao_estadual(make_env, ie, esperado):
     with make_env("A") as env:
         env.conn.execute("UPDATE core_company SET inscricao_estadual=%s WHERE id=%s", (ie, env.company_id))
@@ -546,14 +555,14 @@ def test_emitente_trata_inscricao_estadual(make_env, ie, esperado):
 
 def test_emitente_limpa_cep_e_usa_snnumero_quando_sem_numero(make_env):
     with make_env("A") as env:
-        env.conn.execute("UPDATE core_company SET cep='76.800-000', numero=NULL, crt=NULL WHERE id=%s", (env.company_id,))
+        env.conn.execute("UPDATE core_company SET cep='76800000', numero=NULL WHERE id=%s", (env.company_id,))
         e = FS.emitente_da_empresa(env)
         assert e.endereco.cep == "76800000" and e.endereco.numero == "S/N" and e.crt in (1, 3)
 
 
 def test_prestador_da_nfse_leva_so_digitos_nos_documentos(make_env):
     with make_env("A") as env:
-        env.conn.execute("UPDATE core_company SET cnpj='12.345.678/0001-95', cep='76.800-000', telefone='(69) 9999-9999' WHERE id=%s", (env.company_id,))
+        env.conn.execute("UPDATE core_company SET cnpj='12345678000195', cep='76800000', telefone='(69) 9999-9999' WHERE id=%s", (env.company_id,))
         p = FS.prestador_da_empresa(env)
         assert p.documento == "12345678000195" and p.cep == "76800000" and p.fone == "6999999999"
 

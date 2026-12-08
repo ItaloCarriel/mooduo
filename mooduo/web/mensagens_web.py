@@ -14,7 +14,12 @@ from ..addons.mooduo_service.servico import OsErro
 from ..addons.mooduo_settings.relatorio import _brl
 from ..orm import Filter
 
+# Webhook da WhatsApp Cloud API (módulo opcional mooduo_whatsapp): entra por aqui para não mexer no app.py.
+from ..addons.mooduo_whatsapp.webhook_web import router as _whatsapp_webhook_router
+
 router = APIRouter()
+
+router.include_router(_whatsapp_webhook_router)
 
 
 def _web():
@@ -29,6 +34,13 @@ def _so_balcao(env):
 
     if papel_do_env(env)[0] == "tecnico":
         raise OsErro("Mensagens e relatórios são do atendente ou do gerente.")
+
+
+def _fila_de(n) -> str:
+    """Volta para a fila da OS, ou para a do agendamento quando a mensagem é do horário."""
+    if n.ordem_id:
+        return f"/servicos/{n.ordem_id}/mensagens"
+    return f"/servicos/agendamentos/{n.agendamento_id}/mensagens"
 
 
 @router.get("/servicos/{rid}/mensagens", response_class=HTMLResponse)
@@ -48,12 +60,17 @@ def mensagens_pagina(request: Request, rid: uuid.UUID):
         from ..addons.mooduo_service.envio import canais_ligados
 
         ligados = canais_ligados(env)
+        from ..addons.mooduo_service.envio import base_publica
+
+        base = base_publica(env, base)          # o link da cliente nunca sai com localhost quando há endereço público
         itens = [{"id": n.id, "canal": n.canal, "destino": n.destino or "", "assunto": n.assunto or "",
                   "texto": MS.texto_final(n, base), "estado": n.estado, "quando": n.criada_em, "enviada": n.enviada_em,
                   "url": MS.url_de_envio(n, base), "erro": n.erro, "automatico": n.canal in ligados}
                  for n in env["svc.notificacao"].search(Filter.eq("ordem_id", rid), order="criada_em desc, id", limit=200)]
         info = {"id": ordem.id, "nome": ordem.nome, "cliente": ordem.cliente_nome or ""}
-    return render(request, "servicos_mensagens.html", ctx, os=info, mensagens=itens)
+        from ..views import ramo_do_env
+        pet = ramo_do_env(env) == "petshop"
+    return render(request, "servicos_mensagens.html", ctx, os=info, mensagens=itens, pet=pet)
 
 
 def _acao(request: Request, fn, ok: str, volta: str):
@@ -78,7 +95,7 @@ def mensagem_estado(request: Request, nid: uuid.UUID, novo: str):
         if not n:
             raise OsErro("Mensagem não encontrada.")
         MS.marcar(env, n, novo)
-        return f"/servicos/{n.ordem_id}/mensagens"
+        return _fila_de(n)
 
     return _acao(request, mudar, "Mensagem atualizada.", "/servicos")
 
@@ -96,10 +113,10 @@ def mensagem_enviar(request: Request, nid: uuid.UUID):
             raise OsErro("Mensagem não encontrada.")
         if n.estado == "enviada":
             raise OsErro("Esta mensagem já foi enviada.")
-        base_url = (EV._cfg(env, "url_publica") or base).strip()
+        base_url = EV.base_publica(env, base)
         if not EV.enviar_uma(env, n, base_url):
             raise OsErro(env["svc.notificacao"].browse([nid]).erro or "Não foi possível enviar.")
-        return f"/servicos/{n.ordem_id}/mensagens"
+        return _fila_de(n)
 
     return _acao(request, enviar, "Mensagem enviada.", "/servicos")
 
@@ -151,5 +168,11 @@ def relatorios(request: Request):
         except ValueError:
             tipo_id = None
         dados = RL.resumo(env, de, ate, tipo_id)
-        tipos = [(t.id, t.nome) for t in env["svc.tipo"].search(Filter.TRUE, order="nome", limit=100)]
-    return render(request, "servicos_relatorios.html", ctx, d=dados, tipos=tipos, tipo_sel=str(tipo_id or ""), brl=_brl)
+        from ..views import ramo_do_env
+        from .renderer import dominio_do_ramo
+
+        pet = ramo_do_env(env) == "petshop"               # no pet shop: "atendimentos" e "profissionais", só os tipos dele
+        tipos = [(t.id, t.nome) for t in env["svc.tipo"].search(
+            Filter.and_(Filter.TRUE, dominio_do_ramo(env, "svc.tipo")), order="nome", limit=100)]
+    return render(request, "servicos_relatorios.html", ctx, d=dados, tipos=tipos, tipo_sel=str(tipo_id or ""), brl=_brl,
+                  pet=pet)

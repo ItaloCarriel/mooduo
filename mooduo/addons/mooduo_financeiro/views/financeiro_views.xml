@@ -45,6 +45,7 @@
       <field name="nome"/>
       <field name="prefixo_inicial"/>
       <filter name="minha" string="Desta empresa" domain='[["company_id", "=", "$empresa"]]'/>
+      <filter name="group_grupo_pai_id" string="Grupo pai" group_by="grupo_pai_id"/>
     </search>
   </view>
 
@@ -103,7 +104,67 @@
       <filter name="patrimonio" string="Patrimônio" domain='[["grupo_interno", "=", "patrimonio"]]'/>
       <filter name="receita" string="Receita" domain='[["grupo_interno", "=", "receita"]]'/>
       <filter name="despesa" string="Despesa" domain='[["grupo_interno", "=", "despesa"]]'/>
+      <separator/>
       <filter name="minha" string="Desta empresa" domain='[["company_id", "=", "$empresa"]]'/>
+      <group>
+        <filter name="g_grupo_interno" string="Natureza" group_by="grupo_interno"/>
+        <filter name="g_tipo" string="Tipo" group_by="tipo"/>
+        <filter name="g_grupo" string="Grupo de contas" group_by="grupo_id"/>
+      </group>
+    </search>
+  </view>
+
+  <view id="mooduo_financeiro.regra_contabil_list" model="fin.regra_contabil" type="list" priority="10">
+    <list string="Regras contábeis">
+      <field name="grupo"/>
+      <field name="nome" widget="link"/>
+      <field name="regime"/>
+      <field name="conta_debito_id" string="Débito"/>
+      <field name="conta_credito_id" string="Crédito"/>
+      <field name="lancamento" string="Situação"/>
+      <field name="ativo"/>
+    </list>
+  </view>
+  <view id="mooduo_financeiro.regra_contabil_form" model="fin.regra_contabil" type="form" priority="10">
+    <form string="Regra contábil">
+      <sheet>
+        <div class="oe_title" name="title">
+          <h1><field name="nome" string="Movimentação" readonly="1"/></h1>
+        </div>
+        <group name="main">
+          <group name="contas" string="Contas do lançamento">
+            <field name="conta_debito_id" string="Débito"/>
+            <field name="conta_credito_id" string="Crédito"/>
+            <field name="ativo"/>
+          </group>
+          <group name="origem" string="Onde vale">
+            <field name="grupo" readonly="1"/>
+            <field name="regime" readonly="1"/>
+            <field name="lancamento" string="Situação" readonly="1"/>
+            <field name="codigo" class="mono" readonly="1"/>
+          </group>
+        </group>
+        <group name="porque" string="Por que estas contas">
+          <group name="porque_a"><field name="justificativa" nolabel="1" readonly="1"/></group>
+        </group>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_financeiro.regra_contabil_search" model="fin.regra_contabil" type="search" priority="10">
+    <search string="Buscar movimentação…">
+      <field name="nome"/>
+      <field name="codigo"/>
+      <field name="grupo"/>
+      <filter name="lanca" string="Já lança" domain='[["lancamento", "=", "automatico"]]'/>
+      <filter name="configurada" string="Só configurada" domain='[["lancamento", "=", "configurada"]]'/>
+      <separator/>
+      <filter name="simples" string="Simples Nacional" domain='[["regime", "=", "simples"]]'/>
+      <filter name="normal" string="Presumido / Real" domain='[["regime", "=", "normal"]]'/>
+      <group>
+        <filter name="g_grupo" string="Grupo" group_by="grupo"/>
+        <filter name="g_regime" string="Regime" group_by="regime"/>
+        <filter name="g_lancamento" string="Situação" group_by="lancamento"/>
+      </group>
     </search>
   </view>
 </mooduo>

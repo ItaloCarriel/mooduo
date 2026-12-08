@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% import "_vazio.html" as vz %}
+{% block title %}Mensagens do horário{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/static/mensagens.css">
+<link rel="stylesheet" href="/static/salao.css">
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Agenda', '/servicos/agenda'), (ag.titulo, '/servicos/agendamentos/' ~ ag.id), ('Mensagens ao cliente', None)]) }}
+  </div>
+</div>
+
+<div class="o-content sal-pagina">
+  <p class="o-muted">Cada mensagem fica pronta para enviar: abra no WhatsApp ou no e-mail, confira e envie. Depois marque como enviada. A cliente confirma ou cancela pelo link que vai no texto.</p>
+  <p>Resposta da cliente:
+    {% if ag.confirmacao == 'confirmado' %}<span class="o-badge o-badge-ok">Confirmado</span>
+    {% elif ag.confirmacao == 'cancelado' %}<span class="o-badge o-badge-muted">Cancelou pelo link</span>
+    {% else %}<span class="o-badge o-badge-warn">Aguardando resposta</span>{% endif %}
+  </p>
+  <div class="msg-lista">
+    {% for m in mensagens %}
+    <article class="msg msg-{{ m.estado }}">
+      <header>
+        <b>{{ ui.icon('message-circle' if m.canal == 'whatsapp' else 'mail') }} {{ 'WhatsApp' if m.canal == 'whatsapp' else 'E-mail' }}</b>
+        <span>{{ m.destino or 'sem telefone ou e-mail da cliente' }}</span>
+        <span class="o-badge o-badge-{{ {'pendente': 'warn', 'enviada': 'ok', 'descartada': 'muted'}[m.estado] }}">{{ {'pendente': 'Para enviar', 'enviada': 'Enviada', 'descartada': 'Descartada'}[m.estado] }}</span>
+        <small class="o-muted">{{ m.quando|dt }}{% if m.enviada %} · enviada {{ m.enviada|dt }}{% endif %}</small>
+      </header>
+      {% if m.assunto %}<p class="msg-assunto">{{ m.assunto }}</p>{% endif %}
+      <textarea readonly rows="3" data-msg-texto>{{ m.texto }}</textarea>
+      {% if m.erro %}<p class="o-field-error">Último erro de envio: {{ m.erro }}</p>{% endif %}
+      <footer>
+        {% if m.url %}<a class="o-btn o-btn-primary" href="{{ m.url }}" target="_blank" rel="noopener">{{ ui.icon('message-circle' if m.canal == 'whatsapp' else 'mail') }} {{ 'Abrir no WhatsApp' if m.canal == 'whatsapp' else 'Abrir no e-mail' }}</a>{% endif %}
+        <button type="button" class="o-btn o-btn-secondary" data-msg-copiar>Copiar texto</button>
+        {% if m.estado == 'pendente' and m.automatico %}
+        <form method="post" action="/servicos/mensagens/{{ m.id }}/enviar"><button class="o-btn o-btn-secondary" type="submit">{{ ui.icon('send') }} Enviar agora</button></form>
+        {% endif %}
+        {% if m.estado == 'pendente' %}
+        <form method="post" action="/servicos/mensagens/{{ m.id }}/estado/enviada"><button class="o-btn o-btn-secondary" type="submit">{{ ui.icon('check') }} Marcar como enviada</button></form>
+        <form method="post" action="/servicos/mensagens/{{ m.id }}/estado/descartada"><button class="o-btn o-btn-link" type="submit">Descartar</button></form>
+        {% else %}
+        <form method="post" action="/servicos/mensagens/{{ m.id }}/estado/pendente"><button class="o-btn o-btn-link" type="submit">Voltar para enviar</button></form>
+        {% endif %}
+      </footer>
+    </article>
+    {% else %}
+    {% call vz.vazio('Nenhuma mensagem ainda.', compacto=True) %}Use os botões abaixo para deixar o pedido de confirmação ou o lembrete pronto.{% endcall %}
+    {% endfor %}
+  </div>
+
+  {% if ag.estado == 'agendado' %}
+  <div class="msg-nova">
+    <h3>Nova mensagem para {{ ag.cliente }}</h3>
+    {% for chave, m in modelos.items() %}
+    <form method="post" action="/servicos/agendamentos/{{ ag.id }}/mensagem/{{ chave }}">
+      <button class="o-btn {{ 'o-btn-primary' if loop.first else 'o-btn-secondary' }}" type="submit">{{ m.rotulo }}</button>
+    </form>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+<script src="/static/mensagens.js" defer></script>
+{% endblock %}

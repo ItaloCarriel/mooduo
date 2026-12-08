@@ -1,0 +1,31 @@
+name: mooduo_website
+display_name: "Site"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
+license: "Proprietary"
+author: "Mooduo"
+category: "Site"
+summary: "O cliente monta o site da empresa sem código: modelo por segmento, blocos, rascunho, publicação e endereço."
+application: true
+runtime: both
+depends: [mooduo_core, mooduo_sync, mooduo_settings]
+auto_install: false
+on_demand: true
+models:
+  - site.site
+  - site.pagina
+  - site.menu
+  - site.versao
+  - site.redirecionamento
+  - site.midia
+  - site.envio
+multi_company:
+  transactional_models: [site.site, site.pagina, site.menu, site.versao, site.redirecionamento, site.midia, site.envio]
+  company_field: company_id
+sync:
+  contract_version: 1
+  publish:
+    - site.pagina.publicada@v1
+  conflict_policy:
+    site.site: local_wins
+    site.pagina: local_wins

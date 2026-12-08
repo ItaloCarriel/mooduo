@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import pytest
 from fastapi.testclient import TestClient
 
@@ -107,7 +108,7 @@ def test_tela_do_modelo_define_e_restaura_a_ordem(conn):
 
     try:
         with TestClient(app) as web:
-            web.post("/login", data={"login": "admin", "senha": "19980618"})
+            web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
             base = "/configuracoes/tecnico/modelos/core.produto"
             page = web.get(base).text
             assert "Ordenação padrão das listas" in page and 'name="campo1"' in page and "Mais recentes primeiro" in page

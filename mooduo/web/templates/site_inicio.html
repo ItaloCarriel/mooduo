@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% import "_arch.html" as arch %}
+{% import "_site_config.html" as cfg with context %}
+{% block title %}Site{% endblock %}
+{% block content %}
+{% macro galeria_modelos(acao, botao, atual) %}
+<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px;margin-top:8px">
+  {% for m in galeria %}
+  <article style="display:flex;flex-direction:column;border:1px solid var(--mooduo-border,#dcdfdd);border-radius:12px;overflow:hidden;background:var(--mooduo-surface,#fff){% if atual == m.codigo %};outline:2px solid var(--mooduo-primary,#0b6b57);outline-offset:-1px{% endif %}">
+    <a href="/site/modelos/{{ m.codigo }}/previa" target="_blank" rel="noopener" title="Abrir a prévia em tela cheia"
+       style="display:block;position:relative;height:210px;overflow:hidden;background:#f3f5f4;border-bottom:1px solid var(--mooduo-border,#dcdfdd)">
+      <iframe src="/site/modelos/{{ m.codigo }}/previa" title="Prévia do modelo {{ m.rotulo }}" loading="lazy" tabindex="-1" aria-hidden="true"
+              style="width:1280px;height:940px;border:0;transform:scale(.25);transform-origin:0 0;pointer-events:none;position:absolute;left:0;top:0"></iframe>
+    </a>
+    <div style="display:flex;flex-direction:column;gap:8px;padding:14px 16px 16px;flex:1">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <strong style="font-size:15px">{{ m.rotulo }}</strong>
+        {% if m.b2b %}<span class="o-badge">Para empresas</span>{% endif %}
+        {% if atual == m.codigo %}<span class="o-badge o-badge-ok">Em uso</span>{% endif %}
+      </div>
+      <p class="o-muted" style="margin:0;font-size:13px">{{ m.frase }}</p>
+      <p class="o-muted" style="margin:0;font-size:12px">{{ m.paginas|join(' · ') }}</p>
+      <div class="o-form-buttons" style="margin-top:auto;padding-top:6px">
+        <form method="post" action="{{ acao }}" style="display:inline"
+              {% if acao == '/site/modelo' %}data-confirm="Trocar o modelo substitui o rascunho das páginas do modelo atual. As páginas que você criou continuam."{% endif %}>
+          <button class="o-btn {{ 'o-btn-secondary' if atual == m.codigo else 'o-btn-primary' }}" name="modelo" value="{{ m.codigo }}">{{ 'Aplicar de novo' if atual == m.codigo else botao }}</button>
+        </form>
+        <a class="o-btn o-btn-secondary" href="/site/modelos/{{ m.codigo }}/previa" target="_blank" rel="noopener">Ver prévia</a>
+      </div>
+    </div>
+  </article>
+  {% endfor %}
+</div>
+{% endmacro %}
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Site', None)]) }}
+    {% if site %}
+    <div class="o-form-buttons">
+      <form method="post" action="/site/no-ar" style="display:inline">
+        <button class="o-btn {{ 'o-btn-secondary' if site.no_ar else 'o-btn-primary' }}" name="ligado" value="{{ '0' if site.no_ar else '1' }}">{{ 'Tirar do ar' if site.no_ar else 'Colocar no ar' }}</button>
+      </form>
+      <form method="post" action="/site/publicar" style="display:inline" data-confirm-title="Publicar o site?"
+            data-confirm="Publica o rascunho salvo de todas as páginas. Se o site estiver fora do ar, ele volta ao ar."
+            data-confirm-ok="Publicar todas"><button class="o-btn o-btn-secondary" type="submit">Publicar todas as páginas</button></form>
+    </div>
+    {% endif %}
+  </div>
+  {% if site %}
+  <nav class="o-cp-right o-form-buttons" aria-label="Telas do site">
+    <a class="o-btn o-btn-secondary" href="/site/conteudo/paginas">Páginas</a>
+    <a class="o-btn o-btn-secondary" href="/site/menu">Editor de menu</a>
+    <a class="o-btn o-btn-secondary" href="/site/redirecionamentos">Redirecionamentos</a>
+    <a class="o-btn o-btn-secondary" href="/site/envios">Mensagens</a>
+    <a class="o-btn o-btn-secondary" href="/site/definicoes">Definições</a>
+  </nav>
+  {% endif %}
+</div>
+<div class="o-content o-form-view">
+  <div class="o-form-renderer">
+    <div class="o-form-sheet">
+      {% if not site %}
+      <div class="o-title"><h1>Criar o site</h1></div>
+      <p class="o-muted">O modelo segue o segmento da empresa. Dá para trocar depois. As cores do site são as da empresa (<a href="/configuracoes/layout">Layout de documentos</a>).</p>
+      <div class="o-group">
+        <div class="o-group-title">Escolha um modelo</div>
+        {{ galeria_modelos('/site/criar', 'Criar site com este modelo', None) }}
+      </div>
+      {% else %}
+      <div class="o-title">
+        <h1>{{ site.nome }}</h1>
+        {% if site.no_ar %}<span class="o-badge o-badge-ok">No ar</span>{% else %}<span class="o-badge o-badge-wait">Rascunho</span>{% endif %}
+      </div>
+      <p class="o-muted">Endereço público:
+        {% if site.no_ar %}<a href="/s/{{ site.subdominio }}/">/s/{{ site.subdominio }}/</a>
+        {% else %}<span class="mono">/s/{{ site.subdominio }}/</span> (só abre depois de colocar o site no ar){% endif %}</p>
+
+      {{ cfg.endereco() }}
+
+      {{ cfg.visual() }}
+
+      <div class="o-group">
+        <div class="o-group-title">Modelos</div>
+        <p class="o-muted" style="margin:0">As prévias usam o nome, as cores, os produtos e os contatos da empresa. Trocar o modelo substitui o rascunho das páginas que ele criou; as páginas que você adicionou continuam. Depois de aplicar, publique.</p>
+        {{ galeria_modelos('/site/modelo', 'Usar este modelo', site.modelo_codigo) }}
+      </div>
+
+      <div class="o-group">
+        <div class="o-group-title">Páginas</div>
+        <p class="o-muted" style="margin:0 0 8px">Para pesquisar, filtrar e salvar buscas favoritas, abra a <a href="/site/conteudo/paginas">lista de páginas</a>.</p>
+        <table class="o-list">
+          <thead><tr><th>Página</th><th>Endereço</th><th>Dentro de</th><th></th></tr></thead>
+          <tbody>
+          {% for p in paginas %}
+            <tr>
+              <td>{{ p.nome }}</td>
+              <td class="mono">{{ p.caminho }}</td>
+              <td>{{ pais.get(p.parent_id|string, '—') }}</td>
+              <td class="o-form-buttons">
+                <a class="o-btn o-btn-secondary" href="/site/paginas/{{ p.id }}">Editar</a>
+                {% if not p.eh_inicio %}
+                <form method="post" action="/site/paginas/{{ p.id }}/arquivar" style="display:inline" data-confirm="Excluir esta página?">
+                  <button class="o-btn o-btn-danger" type="submit">Excluir</button>
+                </form>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <form method="post" action="/site/paginas" class="o-group" id="nova-pagina">
+        <div class="o-group-title">Nova página</div>
+        <div class="o-field">
+          <label for="nome_pagina">Nome</label>
+          <div class="o-field-widget"><input id="nome_pagina" name="nome" required></div>
+        </div>
+        <div class="o-field">
+          <label for="parent_id">Dentro de</label>
+          <div class="o-field-widget">
+            {# busca relacional (digitar filtra, Pesquisar mais); vazio = dentro da página inicial #}
+            {{ arch.rel_box(rel_r, 'many2one', 'site.pagina', 'site.pagina', 'parent_id', 'parent_id', [], false, '', 'parent_id', 'Página inicial', 'Dentro de') }}
+          </div>
+        </div>
+        <div class="o-form-buttons">
+          <button class="o-btn o-btn-primary" type="submit">Criar página</button>
+        </div>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

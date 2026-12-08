@@ -51,11 +51,31 @@ def tipo_do_campo(f) -> str | None:
     return None
 
 
-def campos_filtro(cls) -> list[dict]:
+# Ramo → modelo → campos que o ramo não usa, registrados pelo módulo do ramo (ex.: a refrigeração não tem placa na OS).
+CAMPOS_FORA_RAMO: dict[str, dict[str, frozenset]] = {}
+
+
+def campos_fora_do_ramo(model: str, ramo: str) -> frozenset:
+    """Campos que o ramo não usa e que não devem aparecer nas escolhas (agrupar, filtrar, exportar). Salão e barbearia
+    não têm veículo, equipamento nem pet na OS; a placa e a série também saem do cadastro de clientes. Os módulos de
+    ramo acrescentam os deles em ``CAMPOS_FORA_RAMO``."""
+    from ..addons.mooduo_service.servico import CAMPOS_FORA_ATENDIMENTO, RAMOS_ATENDIMENTO
+
+    extra = frozenset(CAMPOS_FORA_RAMO.get(ramo or "", {}).get(model, ()))
+    if ramo not in RAMOS_ATENDIMENTO:
+        return extra
+    if model == "svc.ordem":
+        return CAMPOS_FORA_ATENDIMENTO | extra
+    if model in ("core.parceiro", "svc.agendamento"):
+        return frozenset({"placa", "numero_serie", "ativo_id"}) | extra
+    return extra
+
+
+def campos_filtro(cls, ocultar=frozenset()) -> list[dict]:
     """Campos que o filtro personalizado oferece: guardados no banco, de tipo simples."""
     out = []
     for nome, f in cls._fields.items():
-        if nome in _TECNICOS or not getattr(f, "column", False) or getattr(f, "generated", False):
+        if nome in ocultar or nome in _TECNICOS or not getattr(f, "column", False) or getattr(f, "generated", False):
             continue
         tipo = tipo_do_campo(f)
         if not tipo:
@@ -68,9 +88,9 @@ def campos_filtro(cls) -> list[dict]:
     return sorted(out, key=lambda c: c["l"].lower())
 
 
-def dados_filtro(cls) -> str:
+def dados_filtro(cls, ocultar=frozenset()) -> str:
     """JSON para a tela: campos e os operadores de cada tipo."""
-    return json.dumps({"campos": campos_filtro(cls), "ops": {k: [list(o) for o in v] for k, v in OPERADORES.items()}},
+    return json.dumps({"campos": campos_filtro(cls, ocultar), "ops": {k: [list(o) for o in v] for k, v in OPERADORES.items()}},
                       ensure_ascii=False)
 
 
@@ -109,16 +129,19 @@ def completar_campos(env, spec, model: str) -> None:
     ja = {n for n, _l, _d in spec.campos}
     colunas, rotulos = [], {}
     try:
-        raiz, _v, _e = V.resolve(env.conn, model, "list")
+        raiz, _v, _e = V.resolve(env.conn, model, "list", ramo=V.ramo_do_env(env))
         for el in raiz:
             if el.tag == "field" and el.get("name"):
                 colunas.append(el.get("name"))
                 rotulos[el.get("name")] = el.get("string")
     except Exception:  # noqa: BLE001 — modelo sem lista
         pass
+    ramo = V.ramo_do_env(env)
+    so_oficina = {"placa"} if ramo == "petshop" else set()    # pet shop não busca por placa
+    so_oficina |= set(campos_fora_do_ramo(model, ramo)) | ({"placa", "numero_serie"} if ramo in ("salao", "barbearia") else set())
     for n in colunas + list(CONHECIDOS):
         f = cls._fields.get(n)
-        if n in ja or n in _TECNICOS or f is None or not getattr(f, "column", False) or tipo_do_campo(f) != "texto":
+        if n in so_oficina or n in ja or n in _TECNICOS or f is None or not getattr(f, "column", False) or tipo_do_campo(f) != "texto":
             continue
         spec.campos.append((n, rotulos.get(n) or f.string or n, False))
         ja.add(n)

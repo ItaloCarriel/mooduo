@@ -12,6 +12,8 @@ from functools import lru_cache
 
 import yaml
 
+from mooduo.config import MENSAGEM_TRAVA_FISCAL, ambiente_fiscal_travado
+
 from .erros import ErroConfiguracao
 from .matriz import PASTA_CONFIG
 
@@ -49,6 +51,8 @@ def destino(documento: str, uf: str, servico: str, ambiente: int, *, autorizador
     """URL do ``servico`` (autorizacao, retautorizacao, consulta, status, evento, inutilizacao...)."""
     if ambiente not in (PRODUCAO, HOMOLOGACAO):
         raise ErroConfiguracao(f"ambiente inválido: {ambiente!r} (1 = produção, 2 = homologação)")
+    if ambiente == PRODUCAO and ambiente_fiscal_travado():
+        raise ErroConfiguracao(MENSAGEM_TRAVA_FISCAL)
     uf_ok = True
     if autorizador is None:
         autorizador, uf_ok = autorizador_da_uf(documento, uf)
@@ -78,6 +82,8 @@ def urls_qrcode(documento: str, uf: str, ambiente: int) -> UrlsQrcode:
     """URL do QR Code e da consulta por chave da NFC-e, por autorizador da UF (MOC / portal da SEFAZ)."""
     if ambiente not in (PRODUCAO, HOMOLOGACAO):
         raise ErroConfiguracao(f"ambiente inválido: {ambiente!r} (1 = produção, 2 = homologação)")
+    if ambiente == PRODUCAO and ambiente_fiscal_travado():
+        raise ErroConfiguracao(MENSAGEM_TRAVA_FISCAL)
     autorizador, uf_ok = autorizador_da_uf(documento, uf)
     bloco = ((tabela().get("autorizadores") or {}).get(autorizador) or {}).get(documento) or {}
     # a SEFAZ confere o endereço do QR Code com o que a UF cadastrou (rejeição 395): o da UF vale mais que o do autorizador
@@ -101,6 +107,8 @@ def base_rest(documento: str, ambiente: int) -> Destino:
     """URL-base da API REST do documento (NFS-e Nacional). Produção só com URL conferida."""
     if ambiente not in (PRODUCAO, HOMOLOGACAO):
         raise ErroConfiguracao(f"ambiente inválido: {ambiente!r} (1 = produção, 2 = homologação)")
+    if ambiente == PRODUCAO and ambiente_fiscal_travado():
+        raise ErroConfiguracao(MENSAGEM_TRAVA_FISCAL)
     e = ((tabela().get("rest") or {}).get(documento) or {}).get(ambiente)
     if not e:
         raise ErroConfiguracao(f"{documento}: sem URL REST configurada para o ambiente {ambiente}")

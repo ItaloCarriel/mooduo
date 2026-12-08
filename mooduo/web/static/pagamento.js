@@ -34,7 +34,10 @@
         Array.prototype.forEach.call(botoes, function (b) { b.disabled = true; });
         fetch(form.getAttribute("action"), { method: "POST", body: fd, credentials: "same-origin" })
           .then(function (r) {
-            if (r.ok) { window.__mooduoLeaving = true; window.location.reload(); return; }
+            if (r.ok) {
+              if (window.mooduoRecarregar) { dlg.close(); window.mooduoRecarregar(); return; }   // recarrega só o conteúdo
+              window.__mooduoLeaving = true; window.location.reload(); return;
+            }
             return r.text().then(function (html) {
               var corpo = dlg.querySelector("[data-pay-body]");
               corpo.innerHTML = html;

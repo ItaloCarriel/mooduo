@@ -22,7 +22,7 @@ def _login(c: TestClient, user: str) -> None:
 
 
 def _produtos(env, prefixo="BUSCAV"):
-    a = env["core.produto"].create({"sku": f"{prefixo}-A", "nome": "Azeite avançado", "gtin": "7891110000011", "uom": "un",
+    a = env["core.produto"].create({"sku": f"{prefixo}-A", "nome": "Azeite avançado", "gtin": "7891110000010", "uom": "un",
                                     "preco_base": D("25.00")})
     b = env["core.produto"].create({"sku": f"{prefixo}-B", "nome": "Café avançado", "uom": "kg", "preco_base": D("5.00")})
     return a, b

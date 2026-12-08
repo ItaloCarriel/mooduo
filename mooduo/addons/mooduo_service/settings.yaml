@@ -16,32 +16,30 @@ sections:
             options:
               - ["", "Não definido (mostra tudo)"]
               - [oficina, "Oficina mecânica"]
+              - [refrigeracao, "Refrigeração (geladeira, freezer, ar-condicionado)"]
               - [assistencia, "Assistência técnica (celular e eletrônicos)"]
               - [petshop, "Banho e tosa (petshop)"]
-      - key: envio_whatsapp
-        label: Envio automático por WhatsApp
+              - [salao, "Salão de beleza"]
+              - [barbearia, "Barbearia"]
+      - key: whatsapp_evolution_antigo
+        label: WhatsApp pela Evolution API (descontinuado)
         settings:
-          - key: servicos.envio_whatsapp
-            label: Enviar mensagens por WhatsApp sozinho
-            help: "Desligado: as mensagens ficam prontas e você envia com um clique. Ligado: o sistema envia (Evolution API)."
-            type: bool
-            scope: company
-            default: false
           - key: servicos.wa_url
-            label: Endereço da Evolution API
-            help: "Ex.: http://evolution:8080"
+            label: Endereço da Evolution API (descontinuado)
+            help: "Não é mais usado. O WhatsApp automático agora usa a API oficial da Meta, no módulo WhatsApp. O valor antigo fica guardado aqui só para consulta."
             type: str
             scope: company
             max_length: 200
           - key: servicos.wa_instancia
-            label: Instância do WhatsApp
+            label: Instância do WhatsApp na Evolution API (descontinuado)
+            help: "Não é mais usado. Guardado só para consulta."
             type: str
             scope: company
             max_length: 80
           - key: servicos.wa_chave
-            label: Chave da API (apikey)
-            help: Fica só nesta empresa; use uma chave exclusiva para o Mooduo.
-            type: str
+            label: Chave da Evolution API (descontinuado)
+            help: "Não é mais usada. Guardada só para consulta; pode ser limpa quando quiser."
+            type: secret
             scope: company
             max_length: 200
       - key: envio_email
@@ -54,6 +52,7 @@ sections:
             default: false
           - key: servicos.smtp_host
             label: Servidor de e-mail (SMTP)
+            help: "Em branco (recomendado): usa o servidor de Configurações › E-mail, com fila, novas tentativas e senha cifrada."
             type: str
             scope: company
             max_length: 120
@@ -83,7 +82,7 @@ sections:
         settings:
           - key: servicos.smtp_senha
             label: Senha do e-mail
-            type: str
+            type: secret
             scope: company
             max_length: 200
           - key: servicos.smtp_remetente
@@ -146,3 +145,12 @@ sections:
             default: 100
             min: 0
             max: 100
+      - key: justificativa
+        label: Cancelamento e estorno
+        settings:
+          - key: servicos.exigir_justificativa
+            label: Exigir justificativa ao cancelar e ao estornar
+            help: Com isto ligado, cancelar ou estornar a ordem de serviço pede um texto. Ele fica no histórico da OS.
+            type: bool
+            scope: company
+            default: false

@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Importar extrato{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Financeiro', '/financeiro/painel'), ('Extrato bancário', '/financeiro/extratos-bancarios'), ('Importar', None)]) }}</div>
+</div>
+<div class="o-content o-form-view">
+  <form class="o-form-renderer" method="post" action="/financeiro/extratos-bancarios/novo" enctype="multipart/form-data">
+    <div class="o-form-statusbar">
+      <div class="o-statusbar-buttons">
+        <button class="o-btn o-btn-primary" type="submit" {% if not tem_conta %}disabled{% endif %}>Importar</button>
+        <a class="o-btn o-btn-secondary" href="/financeiro/extratos-bancarios">Voltar</a>
+      </div>
+    </div>
+    <div class="o-form-sheet">
+      <div class="o-title"><h1>Importar extrato</h1></div>
+      <p class="o-muted">OFX e QFX são o arquivo que o banco entrega. CSV vale com colunas de data e valor, ou data, débito e crédito. O mesmo lançamento não entra duas vezes na mesma conta.</p>
+      {% if not tem_conta %}
+      <p>Cadastre uma <a href="/financeiro/contas-bancarias/novo">conta bancária</a> antes de importar.</p>
+      {% endif %}
+      <div class="o-inner-group">
+        <div class="o-field">
+          <label class="o-label" for="f-conta">Conta bancária</label>
+          <div class="o-field-widget">
+            <div class="o-rel" data-rel="many2one" data-model="fin.conta_bancaria" data-source="" data-field="conta_bancaria_id" data-input-name="conta_bancaria_id" data-title="Conta bancária">
+              <div class="o-rel-control">
+                <input type="text" class="o-rel-input" id="f-conta" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" placeholder="Digite o nome da conta" aria-label="Conta bancária" {% if not tem_conta %}disabled{% endif %}>
+                <input type="hidden" name="conta_bancaria_id" value="">
+                <button type="button" class="o-rel-caret" tabindex="-1" aria-label="Abrir a lista">{{ ui.icon('chev-down') }}</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="o-field">
+          <label class="o-label" for="f-arquivo">Arquivo</label>
+          <div class="o-field-widget"><input class="o-input" id="f-arquivo" name="arquivo" type="file" accept=".ofx,.qfx,.csv,.txt,text/csv" required {% if not tem_conta %}disabled{% endif %}></div>
+        </div>
+      </div>
+    </div>
+  </form>
+</div>
+{% endblock %}

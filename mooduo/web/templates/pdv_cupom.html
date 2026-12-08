@@ -1,14 +1,15 @@
 {% extends "base.html" %}
 {% block title %}Cupom {{ v.numero or '' }}{% endblock %}
+{% block head_extra %}{% include "_pdv_pwa.html" %}{% endblock %}
 {% block content %}
 <div class="o-control-panel o-no-print">
   <div class="o-cp-left">{{ ui.breadcrumbs([('PDV Varejo', '/pdv'), ('Cupom ' ~ (v.numero or ''), None)]) }}</div>
   <div class="o-cp-right o-pdv-acoes">
-    <button class="o-btn o-btn-primary" type="button" onclick="window.print()">Imprimir</button>
+    <button class="o-btn o-btn-primary" type="button" data-imprimir-cupom>Imprimir</button>
     {% if v.nfce and v.nfce.doc_id %}<a class="o-btn o-btn-secondary" href="/fiscal/{{ v.nfce.doc_id }}/danfe" target="_blank" rel="noopener" data-spa="off">DANFE NFC-e (PDF)</a>{% endif %}
     {% if v.estado == 'paga' and v.nfce and v.nfce.estado in ('nenhuma', 'rejeitada') %}
-    <form method="post" action="/pdv/venda/{{ v.venda_id }}/emitir-nfce" style="display:inline">
-      <button class="o-btn o-btn-secondary" type="submit">{{ 'Tentar emitir a NFC-e de novo' if v.nfce.estado == 'rejeitada' else 'Emitir NFC-e' }}</button>
+    <form method="post" action="/pdv/venda/{{ v.venda_id }}/emitir-nfce" style="display:inline" data-emitindo="Autorizando a NFC-e… Aguardando a resposta da SEFAZ.">
+      <button class="o-btn {{ 'o-btn-primary' if v.nfce_pelo_cupom and v.nfce.estado == 'nenhuma' else 'o-btn-secondary' }}" type="submit" data-emitir-nfce>{{ 'Tentar emitir a NFC-e de novo' if v.nfce.estado == 'rejeitada' else 'Emitir NFC-e' }}</button>
     </form>
     {% endif %}
     <a class="o-btn o-btn-secondary" href="/pdv/caixa/{{ v.caixa_id }}">Nova venda</a>
@@ -18,7 +19,15 @@
   </div>
 </div>
 {% if v.nfce and v.nfce.estado == 'rejeitada' %}
-<p class="o-strong o-no-print" style="margin:8px 16px">NFC-e não emitida: {{ v.nfce.motivo }} A venda continua paga.</p>
+<p class="o-alert o-alert-danger o-strong o-no-print" role="alert" data-nfce-resultado="rejeitada" style="margin:8px 16px">NFC-e não emitida: {{ v.nfce.motivo }} A venda continua paga.</p>
+{% elif v.nfce and v.nfce.estado == 'autorizada' %}
+<p class="o-alert o-alert-info o-strong o-no-print" role="status" data-nfce-resultado="autorizada" style="margin:8px 16px">NFC-e nº {{ v.nfce.numero }} autorizada pela SEFAZ{% if v.nfce.homologacao %} (homologação, sem valor fiscal){% endif %}.</p>
+{% elif v.nfce and v.nfce.estado == 'contingencia' %}
+<p class="o-alert o-alert-warning o-strong o-no-print" role="status" data-nfce-resultado="contingencia" style="margin:8px 16px">NFC-e nº {{ v.nfce.numero }} emitida em contingência. Será autorizada quando a SEFAZ voltar.</p>
+{% elif v.nfce and v.nfce.estado == 'nenhuma' and v.estado == 'paga' and v.nfce_pelo_cupom %}
+<p class="o-alert o-alert-info o-strong o-no-print" role="status" data-nfce-resultado="nenhuma" style="margin:8px 16px">Venda finalizada sem NFC-e (este caixa emite pelo cupom). Clique em Emitir NFC-e quando quiser.</p>
+{% elif v.nfce and v.nfce.estado == 'pendente' %}
+<p class="o-alert o-alert-warning o-strong o-no-print" role="status" data-nfce-resultado="pendente" style="margin:8px 16px">NFC-e aguardando a resposta da SEFAZ. Recarregue esta tela em instantes.</p>
 {% endif %}
 
 <article class="o-cupom">
@@ -49,12 +58,15 @@
   <div class="o-cupom-linha"><span>{{ p.forma }}</span><span>{{ p.valor|brl }}</span></div>
   {% if p.troco %}<div class="o-cupom-linha"><span>Troco</span><span>{{ p.troco|brl }}</span></div>{% endif %}
   {% endfor %}
-  {% if v.nfce and v.nfce.estado in ('autorizada', 'cancelada') %}
+  {% if v.nfce and v.nfce.estado in ('autorizada', 'cancelada', 'contingencia') %}
   <div class="o-cupom-fiscal">
-    <div><b>NFC-e nº {{ v.nfce.numero }} · Série {{ v.nfce.serie }}</b></div>
+    {# Manual do DANFE NFC-e v5.0, 3.1.8: em contingência, as 2 linhas abaixo do cabeçalho e abaixo da identificação #}
+    {% if v.nfce.estado == 'contingencia' %}<div><b>EMITIDA EM CONTINGÊNCIA</b><br>Pendente de autorização</div>{% endif %}
+    <div><b>NFC-e nº {{ v.nfce.numero }} · Série {{ v.nfce.serie }}</b>{% if v.nfce.emissao %} · {{ v.nfce.emissao }}{% endif %}{% if v.nfce.estado == 'contingencia' %} · Via Consumidor{% endif %}</div>
     {% if v.nfce.homologacao %}<div><b>EMITIDA EM HOMOLOGAÇÃO - SEM VALOR FISCAL</b></div>{% endif %}
+    {% if v.nfce.estado == 'contingencia' %}<div><b>EMITIDA EM CONTINGÊNCIA</b><br>Pendente de autorização</div>{% endif %}
     {% if v.nfce.estado == 'cancelada' %}<div><b>NFC-e CANCELADA</b></div>{% endif %}
-    <div>Protocolo {{ v.nfce.protocolo }}</div>
+    {% if v.nfce.protocolo %}<div>Protocolo {{ v.nfce.protocolo }}</div>{% endif %}
     <div class="o-cupom-chave">{{ v.nfce.chave }}</div>
     {% if v.nfce.qr %}<img src="{{ v.nfce.qr }}" alt="QR Code da NFC-e" width="140" height="140">{% endif %}
     {% if v.nfce.consulta %}<div>Consulta pela chave: {{ v.nfce.consulta }}</div>{% endif %}
@@ -68,7 +80,7 @@
   <form method="post" action="/pdv/venda/{{ v.venda_id }}/cancelar" class="o-form-sheet">
     <input type="hidden" name="caixa_id" value="{{ v.caixa_id }}">
     <h2>Cancelar venda {{ v.numero }}</h2>
-    <p class="o-muted">Estorna o estoque e os pagamentos. A justificativa é obrigatória: de 15 a 255 caracteres.</p>
+    <p class="o-muted">Estorna o estoque, os pagamentos e a fatura, e cancela a NFC-e na SEFAZ. A justificativa é obrigatória: de 15 a 255 caracteres.</p>
     <label>Justificativa<textarea name="justificativa" minlength="15" maxlength="255" rows="3" required></textarea></label>
     <div class="o-modal-acoes">
       <button class="o-btn o-btn-secondary" type="button" data-fechar>Manter a venda</button>
@@ -97,9 +109,22 @@
     @page { size: 80mm auto; margin: 2mm; }
   }
 </style>
+<p class="o-alert o-no-print" data-impressao-aviso hidden style="margin:8px 16px"></p>
+<script src="/static/pdv_impressao.js"></script>
 <script>
-  // venda paga: o cupom sai sozinho na impressora padrão do PC (Chrome em modo de impressão direta)
-  if (new URLSearchParams(location.search).get('imprimir') === '1') { window.addEventListener('load', function () { window.print(); }); }
+  // Cupom/DANFE NFC-e na impressora do caixa (PDV › Caixas › Impressoras) pelo programa local de impressão;
+  // sem impressora configurada ou sem o programa, sai pelo navegador (padrão do Windows, --kiosk-printing).
+  var tipoCupom = '{{ 'nfce' if v.nfce and v.nfce.estado in ('autorizada', 'cancelada', 'contingencia') else 'comprovante' }}';
+  function imprimirCupom(manual) {
+    // N1 (Fiscal): sem impressora térmica, a NFC-e sai pela página de impressão do servidor
+    // (/pdv/impressao/nfce/<id>/pagina), que traz o texto do DANFE com o emitente e, em contingência, as duas vias
+    // (consumidor e estabelecimento) separadas por quebra de página. O comprovante sem nota continua nesta tela.
+    var opcoes = { manual: manual };
+    if (tipoCupom !== 'nfce') { opcoes.navegador = function () { window.print(); }; }
+    MooduoImpressao.imprimir(tipoCupom, '{{ v.venda_id }}', opcoes);
+  }
+  document.querySelectorAll('[data-imprimir-cupom]').forEach(function (b) { b.addEventListener('click', function () { imprimirCupom(true); }); });
+  if (new URLSearchParams(location.search).get('imprimir') === '1') { window.addEventListener('load', function () { imprimirCupom(false); }); }
   document.querySelectorAll('[data-abrir]').forEach(function (b) {
     b.addEventListener('click', function () { var d = document.getElementById(b.dataset.abrir); if (d) d.showModal(); });
   });

@@ -1,72 +1,26 @@
 {% extends "base.html" %}
+{% import "_vazio.html" as vz %}
 {% import "_ui.html" as ui with context %}
 {% import "_fin_filtros.html" as filtros with context %}
+{% import "_fin_folha.html" as folha with context %}
 {% block title %}{{ doc.titulo }}{% endblock %}
 {% block content %}
-<div class="o-control-panel">
-  <div class="o-cp-left">
-    <a class="o-btn o-btn-primary" href="{{ pdf }}">Imprimir</a>
-    {{ ui.breadcrumbs([('Financeiro', '/financeiro/painel'), (doc.titulo, None)]) }}
-  </div>
-</div>
 <link rel="stylesheet" href="/static/financeiro-rel.css?v={{ version }}">
+<div class="o-control-panel fin-cp">
+  <div class="o-cp-left">
+    <a class="o-btn o-btn-primary" href="{{ pdf }}">PDF</a>
+    {{ ui.breadcrumbs([('Financeiro', '/financeiro/painel'), (doc.titulo, None)]) }}
+    {{ filtros.botao_filtro(doc, f) }}
+  </div>
+  <div class="o-cp-center fin-cp-opcoes">{{ filtros.barra(doc, f) }}</div>
+  <div class="o-cp-right fin-cp-busca">{{ filtros.busca(doc) }}</div>
+</div>
+<p class="fin-nota-faixa">{{ doc.nota }} Valores em reais, {% if doc.chave == 'balanco' %}posição em {{ doc.ate.strftime('%d/%m/%Y') }}{% else %}de {{ doc.de.strftime('%d/%m/%Y') }} a {{ doc.ate.strftime('%d/%m/%Y') }}{% endif %}{% if f.rascunho %}, com lançamentos em rascunho{% endif %}.</p>
 <div class="o-content fin-rel">
-  {{ filtros.barra(doc, f) }}
-  <p class="fin-rel-nota">{{ doc.nota }} Valores em reais, {% if doc.chave == 'balanco' %}posição em {{ doc.ate.strftime('%d/%m/%Y') }}{% else %}de {{ doc.de.strftime('%d/%m/%Y') }} a {{ doc.ate.strftime('%d/%m/%Y') }}{% endif %}{% if f.rascunho %}, com lançamentos em rascunho{% endif %}.</p>
-  {% if doc.linhas %}
-  <table class="o-list fin-rel-tabela">
-    <thead>
-      <tr>
-        <th>Conta</th>
-        {% for col in doc.colunas %}<th class="num">{{ col }}</th>{% endfor %}
-      </tr>
-    </thead>
-    <tbody>
-      {% for ln in doc.linhas %}
-      <tr class="fin-{{ ln.classe }}">
-        <td style="padding-left: {{ 12 + ln.nivel * 16 }}px">{% if ln.codigo %}<span class="fin-cod">{{ ln.codigo }}</span> {% endif %}{{ ln.nome }}</td>
-        {% for v in ln.valores %}<td class="num">{{ filtros.celula(doc, f, ln, v, loop.index0) }}</td>{% endfor %}
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  {% endif %}
-  {% for livro in doc.livros %}
-  <section class="fin-livro">
-    <h2><span class="fin-cod">{{ livro.codigo }}</span> {{ livro.nome }}</h2>
-    {% if livro.grupo %}<p class="fin-rel-nota">Grupo {{ livro.grupo }}</p>{% endif %}
-    <table class="o-list fin-rel-tabela">
-      <thead>
-        <tr>
-          <th>Data</th><th>Documento</th><th>Histórico</th>
-          <th class="num">Débito</th><th class="num">Crédito</th><th class="num">Saldo</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr class="fin-total">
-          <td colspan="3">Saldo anterior</td>
-          <td class="num"></td><td class="num"></td><td class="num">{{ livro.anterior|brl_cont }}</td>
-        </tr>
-        {% for ln in livro.linhas %}
-        <tr>
-          <td>{{ ln.data.strftime('%d/%m/%Y') if ln.data else '' }}</td>
-          <td>{% if ln.movimento_id %}<a href="/financeiro/movimentos/{{ ln.movimento_id }}">{{ ln.documento or 'Lançamento' }}</a>{% else %}{{ ln.documento }}{% endif %}</td>
-          <td>{{ ln.historico }}</td>
-          <td class="num">{{ ln.debito|brl_cont }}</td>
-          <td class="num">{{ ln.credito|brl_cont }}</td>
-          <td class="num">{{ ln.saldo|brl_cont }}</td>
-        </tr>
-        {% endfor %}
-        <tr class="fin-total">
-          <td colspan="3">Saldo final</td>
-          <td class="num"></td><td class="num"></td><td class="num">{{ livro.final|brl_cont }}</td>
-        </tr>
-      </tbody>
-    </table>
-  </section>
-  {% endfor %}
+  {% if doc.linhas %}{{ folha.arvore(doc, f, ctx.active_company) }}{% endif %}
+  {% if doc.livros %}{{ folha.livros(doc, f, ctx.active_company) }}{% endif %}
   {% if not doc.linhas and not doc.livros %}
-  <p class="o-intro">Nenhum lançamento confirmado neste período.</p>
+  {{ vz.vazio('Nenhum lançamento confirmado neste período.', 'Escolha outro período ou confirme os lançamentos.', compacto=True) }}
   {% endif %}
 </div>
 <script src="/static/financeiro-rel.js?v={{ version }}" defer></script>

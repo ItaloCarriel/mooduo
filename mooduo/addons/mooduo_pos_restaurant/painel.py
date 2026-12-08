@@ -100,7 +100,6 @@ def resumo_caixa(env, inicio: dt.datetime) -> dict:
 # ------------------------------------------------------------------ gerente
 def indicadores(env, dias: int = 1) -> dict:
     inicio = inicio_do_periodo(dias)
-    mesas = _mesas(env)
     agora = clock.now()
     fechadas = list(env["rest.comanda"].search(Filter.and_(Filter.eq("estado", "fechada"), Filter.ge("fechada_em", inicio)), limit=5000))
     canceladas = list(env["rest.comanda"].search(Filter.and_(Filter.eq("estado", "cancelada"), Filter.ge("aberta_em", inicio)), limit=5000))

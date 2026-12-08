@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% import "_arch.html" as arch %}
+{% block title %}Editor de menu · Site{% endblock %}
+{% block content %}
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Site', '/site'), ('Editor de menu', None)]) }}</div>
+  <div class="o-cp-right"><a class="o-btn o-btn-secondary" href="/s/{{ site.subdominio }}/" target="_blank" rel="noopener">Ver o site</a></div>
+</div>
+<div class="o-content o-form-view">
+  <div class="o-form-renderer">
+    <div class="o-form-sheet">
+      <div class="o-title"><h1>Editor de menu</h1></div>
+      <p class="o-muted">O menu tem dois níveis. Use as setas para mudar a ordem; a seta para a direita põe o item dentro do item de cima (submenu) e a seta para a esquerda o devolve ao primeiro nível. Itens de página seguem o endereço da página; página não publicada não aparece no site.</p>
+
+      <div class="o-group">
+        <div class="o-group-title">Itens do menu</div>
+        {% if itens %}
+        <table class="o-list">
+          <thead><tr><th>Item</th><th>Endereço</th><th>Mostrar no menu</th><th></th><th></th></tr></thead>
+          <tbody>
+          {% for linha in itens %}{% set i = linha.item %}
+            <tr>
+              <td data-label="Item">
+                <form id="menu-{{ i.id }}" method="post" action="/site/menu/{{ i.id }}" style="display:flex;align-items:center;gap:6px{% if linha.nivel %};padding-left:24px{% endif %}">
+                  {% if linha.nivel %}<span class="o-muted" aria-hidden="true">↳</span>{% endif %}
+                  <input name="rotulo" value="{{ i.rotulo }}" required maxlength="80" aria-label="Nome do item">
+                </form>
+              </td>
+              <td data-label="Endereço">
+                {% if linha.pagina %}<span class="mono">{{ i.url }}</span>{% if not linha.publicada %} <span class="o-badge o-badge-wait">Não publicada</span>{% endif %}
+                {% else %}<input form="menu-{{ i.id }}" name="url" value="{{ i.url }}" required maxlength="300" class="mono" aria-label="Endereço do item">{% endif %}
+              </td>
+              <td data-label="Mostrar no menu">
+                <label class="o-switch">
+                  <input form="menu-{{ i.id }}" type="checkbox" name="ativo" value="1" {% if i.ativo %}checked{% endif %}>
+                  <span class="o-switch-ui" aria-hidden="true"></span><span class="o-muted">{{ 'Sim' if i.ativo else 'Não' }}</span>
+                </label>
+              </td>
+              <td>
+                <form method="post" action="/site/menu/{{ i.id }}/mover" class="o-form-buttons" style="display:inline-flex;gap:4px">
+                  <button class="o-btn o-btn-secondary" name="acao" value="subir" title="Subir" aria-label="Subir {{ i.rotulo }}">↑</button>
+                  <button class="o-btn o-btn-secondary" name="acao" value="descer" title="Descer" aria-label="Descer {{ i.rotulo }}">↓</button>
+                  {% if linha.nivel %}<button class="o-btn o-btn-secondary" name="acao" value="fora" title="Voltar ao primeiro nível" aria-label="Tirar {{ i.rotulo }} do submenu">←</button>
+                  {% else %}<button class="o-btn o-btn-secondary" name="acao" value="dentro" title="Pôr dentro do item de cima" aria-label="Pôr {{ i.rotulo }} dentro do item de cima">→</button>{% endif %}
+                </form>
+              </td>
+              <td class="o-form-buttons">
+                <button class="o-btn o-btn-primary" type="submit" form="menu-{{ i.id }}">Salvar</button>
+                {% if not linha.pagina %}
+                <form method="post" action="/site/menu/{{ i.id }}/excluir" style="display:inline" data-confirm="Excluir este item do menu?">
+                  <button class="o-btn o-btn-danger" type="submit">Excluir</button>
+                </form>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+        <p class="o-muted">O menu ainda não tem itens.</p>
+        {% endif %}
+      </div>
+
+      <form method="post" action="/site/menu" class="o-group" id="novo-item">
+        <div class="o-group-title">Adicionar um item de menu</div>
+        <div class="o-field">
+          <label for="menu-rotulo">Nome</label>
+          <div class="o-field-widget"><input id="menu-rotulo" name="rotulo" required maxlength="80"></div>
+        </div>
+        <div class="o-field">
+          <span class="o-label">Leva para</span>
+          <div class="o-field-widget" style="display:flex;gap:16px;flex-wrap:wrap">
+            <label><input type="radio" name="tipo" value="pagina" checked> Uma página do site</label>
+            <label><input type="radio" name="tipo" value="externo"> Um endereço</label>
+          </div>
+        </div>
+        <div class="o-field">
+          <label for="menu-pagina">Página</label>
+          <div class="o-field-widget">{{ arch.rel_box(rel_r, 'many2one', 'site.pagina', 'site.menu', 'pagina_id', 'pagina_id', [], false, '', 'menu-pagina', 'Escolha a página', 'Página') }}</div>
+        </div>
+        <div class="o-field">
+          <label for="menu-url">Endereço</label>
+          <div class="o-field-widget">
+            <input id="menu-url" name="url" maxlength="300" class="mono" placeholder="https://loja.com.br ou /contato" aria-describedby="menu-url-ajuda">
+            <p id="menu-url-ajuda" class="o-field-help">Para "Um endereço": comece com https://, mailto:, tel: ou um caminho do site como /contato.</p>
+          </div>
+        </div>
+        <div class="o-form-buttons"><button class="o-btn o-btn-primary" type="submit">Adicionar ao menu</button></div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

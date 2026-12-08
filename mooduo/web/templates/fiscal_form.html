@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "_vazio.html" as vz %}
 {% import "_dfe_parts.html" as dfe %}
 {% block title %}{{ (rotulo_doc.get(d.documento, d.documento) ~ ' ' ~ d.serie ~ '/' ~ d.numero) if d.numero else 'Documento fiscal' }}{% endblock %}
 {% block content %}
@@ -21,6 +22,7 @@
         <a class="o-btn o-btn-primary" href="/fiscal/{{ d.id }}/danfe" target="_blank" rel="noopener" data-spa="off">Imprimir {{ rotulo_pdf }}</a>
         <a class="o-btn o-btn-secondary" href="/fiscal/{{ d.id }}/danfe?baixar=1" data-spa="off">Baixar {{ rotulo_pdf }} (PDF)</a>{% endif %}
         {% if xml %}<a class="o-btn o-btn-secondary" href="/fiscal/{{ d.id }}/xml" data-spa="off">Baixar XML</a>{% endif %}
+        {% if pode_cancelar_nfse %}<a class="o-btn o-btn-secondary" href="/fiscal/nfse/{{ d.id }}/cancelar">Cancelar NFS-e</a>{% endif %}
         {% if d.origem_modelo == 'fin.movimento' and d.origem_id %}<a class="o-btn o-btn-secondary" href="/financeiro/movimentos/{{ d.origem_id }}">Abrir fatura</a>{% endif %}
       </div>
       {{ ui.statusbar(etapas, etapa) }}
@@ -94,7 +96,7 @@
               {% for e in eventos %}<tr><td class="o-muted">{{ e.momento|dt }}</td><td>Evento {{ e.tp_evento }} (seq. {{ e.n_seq }})</td><td>{% if e.cstat %}{{ e.cstat }} · {% endif %}{{ e.motivo or '' }}</td><td></td></tr>{% endfor %}
             </tbody>
           </table>
-          {% else %}<p class="o-muted">Nenhuma comunicação registrada.</p>{% endif %}
+          {% else %}{{ vz.vazio('Nenhuma comunicação registrada.', compacto=True) }}{% endif %}
         </div>
         {% if xml %}
         <div class="o-notebook-page" data-tab-page="xml" role="tabpanel">

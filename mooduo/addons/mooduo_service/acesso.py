@@ -13,6 +13,8 @@ import hashlib
 import secrets
 import uuid
 
+import psycopg
+
 from mooduo.orm import Filter
 
 PAPEIS = ("atendente", "tecnico", "gerente")
@@ -25,10 +27,18 @@ def papel_do_usuario(conn, user_id, company_id, is_admin: bool = False):
     """(papel, tecnico_id). O administrador do sistema é gerente."""
     if is_admin:
         return "gerente", None
+    if not company_id:
+        return "atendente", None
+    sql_papel = "SELECT papel, tecnico_id FROM svc_papel WHERE user_id = %s AND company_id = %s AND ativo"
     try:
-        linha = conn.execute(
-            "SELECT papel, tecnico_id FROM svc_papel WHERE user_id = %s AND company_id = %s AND ativo",
-            (user_id, company_id)).fetchone()
+        if conn.info.transaction_status == psycopg.pq.TransactionStatus.IDLE:
+            # Conexão solta (login, menu, token do app): svc_papel tem RLS, então a consulta precisa da empresa
+            # na transação. Dentro de um env (transação aberta) o contexto de empresas já está aplicado.
+            with conn.transaction():
+                conn.execute("SELECT set_config('mooduo.allowed_company_ids', %s, true)", ("{%s}" % company_id,))
+                linha = conn.execute(sql_papel, (user_id, company_id)).fetchone()
+        else:
+            linha = conn.execute(sql_papel, (user_id, company_id)).fetchone()
     except Exception:  # noqa: BLE001 — módulo ainda sem a tabela
         return "atendente", None
     return (linha[0], linha[1]) if linha else ("atendente", None)
@@ -129,3 +139,99 @@ def preparar_papel(model, vals, rec):
     if any(not rec or o.id != rec.id for o in outros):
         raise OsErro("Este usuário já tem acesso cadastrado nesta empresa.")
     return vals
+
+
+# ------------------------------------------------------------------------------------------------ comissão (salão)
+# Salão e barbearia: só o administrador, o gerente (papel do Serviços) ou o grupo Administrador/Gerente do ramo gravam
+# o % de comissão. Recepção e Profissional só leem. Nos outros ramos nada muda.
+CAMPOS_COMISSAO_PARCEIRO = ("comissao_extra_servico", "comissao_extra_venda", "meta_comissao", "comissionado")
+CAMPOS_COMISSAO_ITEM = ("comissao_percentual", "comissao_valor")
+
+
+def pode_mexer_comissao(env) -> bool:
+    """True para quem grava a comissão. Vale só no salão e na barbearia; sem usuário (sistema, seed) pode."""
+    if getattr(env, "_comissao_sistema", False) or getattr(env, "user_id", None) is None:
+        return True
+    cache = getattr(env, "_pode_comissao", None)
+    if cache is not None:
+        return cache
+    from .servico import RAMOS_ATENDIMENTO, ramo
+
+    pode = True
+    if ramo(env) in RAMOS_ATENDIMENTO:
+        from mooduo.addons.mooduo_core.models import is_admin
+
+        pode = bool(is_admin(env))
+        if not pode:
+            pode = papel_do_usuario(env.conn, env.user_id, env.company_id, False)[0] == "gerente"
+        if not pode:
+            try:
+                pode = any(env.acesso.tem_grupo(cat, nome)
+                           for cat, nome in (("servicos", "Administrador"), ("salao", "Gerente"), ("barbearia", "Gerente")))
+            except Exception:  # noqa: BLE001 — sem a conferência de acesso: não libera
+                pode = False
+    try:
+        env._pode_comissao = pode
+    except AttributeError:
+        pass
+    return pode
+
+
+def pode_receber_pagamento(env) -> bool:
+    """Quem recebe o pagamento da comanda. No salão e na barbearia: a recepção e o gerente (o profissional não
+    mexe no caixa). Nos outros ramos: todo mundo, menos o técnico. Sem usuário (sistema, seed) pode."""
+    if getattr(env, "user_id", None) is None:
+        return True
+    from mooduo.addons.mooduo_core.models import is_admin
+
+    if is_admin(env):
+        return True
+    papel = papel_do_usuario(env.conn, env.user_id, env.company_id, False)[0]
+    if papel == "tecnico":
+        return False
+    from .servico import RAMOS_ATENDIMENTO, ramo
+
+    if ramo(env) not in RAMOS_ATENDIMENTO or papel == "gerente":
+        return True
+    try:
+        return any(env.acesso.tem_grupo(cat, nome)
+                   for cat, nome in (("servicos", "Administrador"), ("salao", "Gerente"), ("salao", "Recepção"),
+                                     ("barbearia", "Gerente"), ("barbearia", "Recepção")))
+    except Exception:  # noqa: BLE001 — sem a conferência de acesso: não libera
+        return False
+
+
+class comissao_do_sistema:
+    """Gravações da própria regra (copiar a comissão do cadastro para as linhas) não passam pela trava da tela."""
+
+    def __init__(self, env):
+        self.env = env
+
+    def __enter__(self):
+        self._antes = getattr(self.env, "_comissao_sistema", False)
+        self.env._comissao_sistema = True
+        return self
+
+    def __exit__(self, *exc):
+        self.env._comissao_sistema = self._antes
+        return False
+
+
+def _igual(a, b) -> bool:
+    from decimal import Decimal, InvalidOperation
+
+    try:
+        return Decimal(str(a or 0)) == Decimal(str(b or 0))
+    except (InvalidOperation, ValueError):
+        return str(a) == str(b)
+
+
+def conferir_comissao(env, vals: dict, rec, campos) -> None:
+    """Recusa a mudança de comissão de quem só lê. Valor igual ao que já está gravado (a tela reenviou) passa."""
+    from .servico import OsErro
+
+    if pode_mexer_comissao(env):
+        return
+    for campo in campos:
+        if campo in vals and not _igual(vals[campo], getattr(rec, campo, 0) if rec else 0):
+            raise OsErro("Só o gerente ou o administrador altera a comissão.")

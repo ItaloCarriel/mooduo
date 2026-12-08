@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "_vazio.html" as vz %}
 {% import "_tecnico.html" as tk with context %}
 {% block title %}{{ info.label }} · Modelos{% endblock %}
 {% block content %}
@@ -162,7 +163,7 @@
             <thead><tr><th>Nome</th><th>Tipo</th><th>ID externo</th><th>Herda de</th><th>Origem</th></tr></thead>
             <tbody>{% for v in views %}<tr data-href="/studio/visoes/{{ v.xml_id }}"><td class="o-strong">{{ v.name or v.xml_id }}</td><td>{{ VIEW_TYPES.get(v.vtype, v.vtype) }}</td><td class="mono o-muted">{{ v.xml_id }}</td><td class="mono o-muted">{{ v.inherit or '' }}</td><td>{{ 'Studio' if v.source == 'studio' else 'Arquivo do módulo' }}</td></tr>{% endfor %}</tbody>
           </table>
-          {% else %}<p class="o-muted">Nenhuma visão própria: as telas usam a visão padrão gerada a partir dos campos.</p>{% endif %}
+          {% else %}{{ vz.vazio('Nenhuma visão própria.', 'As telas usam a visão padrão gerada a partir dos campos.', compacto=True) }}{% endif %}
           <a class="o-btn o-btn-link" href="/studio/visoes/nova?model={{ info.model }}">{{ ui.icon('plus') }} Nova visão</a>
         </div>
       </div>

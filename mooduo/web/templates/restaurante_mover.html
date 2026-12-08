@@ -1,9 +1,10 @@
 {% extends "base.html" %}
+{% import "_vazio.html" as vz %}
 {% block title %}Mover {{ origem.nome }}{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="/static/restaurante.css?v=28">
+<link rel="stylesheet" href="/static/restaurante.css?v=38">
 <div class="o-control-panel">
-  <div class="o-cp-left">{{ ui.breadcrumbs([('Comandas', '/restaurante'), ('Mapa do salão', '/restaurante/mapa'), ('Mover ' ~ origem.nome, None)]) }}</div>
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Restaurante', '/restaurante/painel'), ('Salão', '/restaurante/mapa'), ('Mover ' ~ origem.nome, None)]) }}</div>
   <div class="o-cp-right"><a class="o-btn o-btn-secondary" href="/restaurante/mapa">Cancelar</a></div>
 </div>
 <div class="o-content rest-pagina">
@@ -18,7 +19,7 @@
         {% for i in itens %}
         <label class="mv-item"><input type="checkbox" name="item" value="{{ i.id }}" data-mv-item>
           <span>{{ i.quantidade|int if i.quantidade == i.quantidade|int else i.quantidade }}× {{ i.descricao }}</span><b>{{ i.subtotal|brl }}</b></label>
-        {% else %}<p class="o-muted">Nenhum item lançado ainda.</p>{% endfor %}
+        {% else %}{{ vz.vazio('Nenhum item lançado ainda.', compacto=True) }}{% endfor %}
       </details>
       {% else %}
       <p class="o-muted">Mesa livre. Aqui dá para trocar a mesa de lugar no mapa com outra.</p>

@@ -1,131 +1,128 @@
 {% extends "base.html" %}
-{% block title %}PDV Varejo{% endblock %}
+{% import "_vazio.html" as vz %}
+{% block title %}Caixas · PDV Varejo{% endblock %}
+{% block head_extra %}{% include "_pdv_pwa.html" %}{% endblock %}
 {% block content %}
-<div class="o-control-panel">
-  <div class="o-cp-left">{{ ui.breadcrumbs([('PDV Varejo', None)]) }}</div>
+{# Caixas desta loja no padrão de lista: busca com filtros e agrupar por, Novo, situação com etiqueta e a linha
+   abre o cadastro do caixa (PDV › Cadastros › Caixas). Vender e Abrir caixa ficam como botão na linha. #}
+{% set pode_cadastrar = (not sem_empresa) and terminal and terminal.admin %}
+{% set novo_rapido = (not sem_empresa) and not (terminal and terminal.ativo) %}
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">
+    {% if novo_rapido %}<button class="o-btn o-btn-primary" type="button" data-abrir-dlg="dlg-novo-caixa">Novo</button>
+    {% elif pode_cadastrar %}<a class="o-btn o-btn-primary" href="/pdv/caixas/novo">Novo</a>{% endif %}
+    {{ ui.breadcrumbs([('PDV Varejo', None), ('Caixas desta loja', None)]) }}
+  </div>
+  {% if not sem_empresa %}
+  <div class="o-cp-center">
+    {{ ui.searchview('/pdv/', q, facets, filter_options, f, group_options, g, {'lista': '1', 'f': f, 'g': g}, 'Buscar caixa, código ou computador…') }}
+  </div>
+  {% endif %}
+  <div class="o-cp-right" id="pdv-acoes-pwa">{% if not sem_empresa %}<span class="o-pager-value">{{ plural(caixas|length, 'caixa', 'caixas') }}</span>{% endif %}</div>
 </div>
 <div class="o-content">
   {% if sem_empresa %}
-  <p class="o-banner o-banner-warn">Escolha a loja no topo. O caixa vende por uma empresa.</p>
+  {{ vz.vazio('Escolha a loja no topo.', 'O caixa vende por uma empresa.', app='pdv') }}
   {% else %}
+  {% if terminal %}{% include "_pdv_terminal.html" %}{% endif %}
+
+  {% macro linha(c) %}
+    <tr{% if pode_cadastrar %} data-href="/pdv/caixas/{{ c.id }}"{% endif %}>
+      <td class="mono" data-label="Código">{{ c.codigo }}</td>
+      <td data-label="Nome do caixa">{% if pode_cadastrar %}<a href="/pdv/caixas/{{ c.id }}">{{ c.nome }}</a>{% else %}{{ c.nome }}{% endif %}</td>
+      <td data-label="Situação">{% if c.aberta %}<span class="o-badge o-badge-ok">Aberto · fundo {{ c.fundo|brl }}</span>{% else %}<span class="o-badge o-badge-muted">Fechado</span>{% endif %}</td>
+      <td data-label="Computador">{{ c.computador or '—' }}</td>
+      <td class="o-grid-act" style="white-space: nowrap">{% if c.aberta %}<a class="o-btn o-btn-primary o-btn-sm" href="/pdv/caixa/{{ c.id }}">Vender</a>{% else %}<button class="o-btn o-btn-secondary o-btn-sm" type="button" data-abrir-caixa="{{ c.id }}" data-nome="{{ c.nome }}">Abrir caixa</button>{% endif %}</td>
+    </tr>
+  {% endmacro %}
 
   {% if caixas %}
-  <h1>Caixas desta loja</h1>
-  <div class="o-list-wrap">
-    <table class="o-list">
-      <thead>
-        <tr>
-          <th>Código</th><th>Nome do caixa</th><th>Situação</th><th>Computador</th>
-          <th>IP local</th><th>MAC</th><th>Terminal</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for c in caixas %}
-        <tr>
-          <td class="mono">{{ c.codigo }}</td>
-          <td>{{ c.nome }}</td>
-          <td>{% if c.aberta %}<span class="o-badge o-badge-ok">Aberto · fundo R$ {{ c.fundo }}</span>{% else %}<span class="o-badge">Fechado</span>{% endif %}</td>
-          <td>{{ c.nome_computador or '—' }}</td>
-          <td class="mono">{{ c.ip_local or '—' }}</td>
-          <td class="mono">{{ c.mac or '—' }}</td>
-          <td class="mono">{{ c.identificador_terminal or '—' }}</td>
-        </tr>
-        {% endfor %}
+  <table class="o-list">
+    <thead><tr><th>Código</th><th>Nome do caixa</th><th>Situação</th><th>Computador</th><th class="o-grid-act"><span class="sr-only">Ação</span></th></tr></thead>
+    {% if groups %}
+      {% for label, itens in groups %}
+      <tbody class="o-list-group" data-group>
+        <tr class="o-group-header" data-group-toggle><th colspan="5">{{ ui.icon('chev-down', 'o-group-caret') }} {{ label }} <span class="o-count">{{ itens|length }}</span></th></tr>
+        {% for c in itens %}{{ linha(c) }}{% endfor %}
       </tbody>
-    </table>
-  </div>
-
-  {% for c in caixas %}
-  <details class="o-detalhes" id="caixa-{{ c.id }}">
-    <summary>{{ c.codigo }} · {{ c.nome }}: abrir, editar e balança</summary>
-
-    {% if not c.aberta %}
-    <form method="post" action="/pdv/abrir" class="o-form-sheet">
-      <input type="hidden" name="caixa_id" value="{{ c.id }}">
-      <h2>Abrir caixa</h2>
-      <label class="o-field">Fundo de troco (R$)
-        <input name="fundo" value="0,00" inputmode="decimal" required>
-      </label>
-      <div class="o-modal-acoes"><button class="o-btn o-btn-primary" type="submit">Abrir caixa</button></div>
-    </form>
+      {% endfor %}
+    {% else %}
+      <tbody>{% for c in caixas %}{{ linha(c) }}{% endfor %}</tbody>
     {% endif %}
-
-    <form method="post" action="/pdv/caixa/{{ c.id }}/editar" class="o-form-sheet">
-      <h2>Editar caixa</h2>
-      <div class="o-group-title">Caixa</div>
-      <div class="o-group">
-        <label class="o-field">Código
-          <input name="codigo" value="{{ c.codigo }}" required maxlength="12">
-        </label>
-        <label class="o-field">Nome do caixa
-          <input name="nome" value="{{ c.nome }}" required maxlength="40">
-        </label>
-      </div>
-      <div class="o-group-title">Máquina</div>
-      <div class="o-group">
-        <label class="o-field">Nome do computador
-          <input name="nome_computador" value="{{ c.nome_computador }}" maxlength="80">
-        </label>
-        <label class="o-field">IP local
-          <input name="ip_local" value="{{ c.ip_local }}" maxlength="45" placeholder="192.168.0.20">
-        </label>
-        <label class="o-field">MAC da placa de rede
-          <input name="mac" value="{{ c.mac }}" maxlength="17" placeholder="00:1A:2B:3C:4D:5E">
-        </label>
-        <label class="o-field">Identificador do dispositivo
-          <input name="identificador_dispositivo" value="{{ c.identificador_dispositivo }}" maxlength="120">
-        </label>
-        <label class="o-field">Identificador do terminal (não muda)
-          <input value="{{ c.identificador_terminal or 'ainda não gerado' }}" readonly>
-        </label>
-      </div>
-      <div class="o-modal-acoes"><button class="o-btn o-btn-primary" type="submit">Salvar caixa</button></div>
-    </form>
-
-    <form method="post" action="/pdv/caixa/{{ c.id }}/balanca" class="o-form-sheet">
-      <h2>Balança e impressão</h2>
-      <p class="o-muted">A impressora é a padrão do Windows deste PC. Para o cupom sair sem diálogo, abra o Chrome com <code>--kiosk-printing</code>.</p>
-      <div class="o-group">
-        <label class="o-field o-field-check"><input type="checkbox" name="balanca" value="1" {{ 'checked' if c.balanca }}> Balança de checkout ligada</label>
-        <label class="o-field">Protocolo
-          <select name="protocolo">
-            {% for valor, rotulo in [('manual', 'Sem balança (peso digitado)'), ('toledo', 'Toledo'), ('filizola', 'Filizola'), ('urano', 'Urano'), ('etiqueta', 'Etiqueta de balança')] %}
-            <option value="{{ valor }}" {{ 'selected' if valor == c.balanca_protocolo }}>{{ rotulo }}</option>
-            {% endfor %}
-          </select>
-        </label>
-        <label class="o-field">Porta (ex.: COM3)
-          <input name="porta" value="{{ c.balanca_porta }}" maxlength="20">
-        </label>
-        <label class="o-field">Velocidade
-          <input name="velocidade" value="{{ c.balanca_velocidade }}" inputmode="numeric">
-        </label>
-      </div>
-      <div class="o-modal-acoes"><button class="o-btn o-btn-secondary" type="submit">Salvar balança</button></div>
-    </form>
-  </details>
-  {% endfor %}
+  </table>
+  {% elif q or f %}
+  {{ vz.vazio('Nenhum caixa encontrado' ~ (' para “' ~ q ~ '”' if q else '') ~ '.', 'Tente outra palavra ou remova os filtros da busca.', app='pdv') }}
+  {% elif novo_rapido %}
+  <div class="o-nocontent">
+    {{ ui.app_icon('pdv', 64) }}
+    <p class="o-nocontent-title">Nenhum caixa nesta loja.</p>
+    <p>O caixa é o terminal desta loja. Quem entrar depois opera este mesmo caixa.</p>
+    <button class="o-btn o-btn-primary o-btn-lg" type="button" data-abrir-dlg="dlg-novo-caixa">Abrir o primeiro caixa</button>
+  </div>
   {% else %}
-  <h1>Abrir o primeiro caixa</h1>
-  <p class="o-muted">O caixa é o terminal desta loja. Quem entrar depois opera este mesmo caixa.</p>
+  {{ vz.vazio('Nenhum caixa para este computador.', 'Peça a um administrador abrir o caixa em PDV › Caixas neste computador e clicar em Vincular este computador.', app='pdv') }}
   {% endif %}
+  {% endif %}
+</div>
 
+{% if not sem_empresa %}
+{% if caixas|rejectattr('aberta')|list %}
+<dialog id="dlg-abrir-caixa" class="o-modal" aria-labelledby="h-abrir-caixa">
+  <form method="post" action="/pdv/abrir" class="o-form-sheet">
+    <input type="hidden" name="caixa_id" value="">
+    <h2 id="h-abrir-caixa">Abrir caixa</h2>
+    <label class="o-field">Fundo de troco (R$) <span class="o-req" aria-hidden="true">*</span>
+      <input name="fundo" value="0,00" inputmode="decimal" required>
+    </label>
+    <div class="o-modal-acoes">
+      <button class="o-btn o-btn-secondary" type="button" data-fechar-dlg>Cancelar</button>
+      <button class="o-btn o-btn-primary" type="submit">Abrir caixa</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
+{% if novo_rapido %}
+<dialog id="dlg-novo-caixa" class="o-modal" aria-labelledby="h-novo-caixa">
   <form method="post" action="/pdv/caixa" class="o-form-sheet">
-    <h2>{{ 'Novo caixa' if caixas else 'Abrir caixa' }}</h2>
-    <p class="o-muted">Nome do computador, IP local, MAC e identificadores são capturados desta máquina ao criar o caixa. Dá para corrigir depois, em Editar.</p>
+    <h2 id="h-novo-caixa">{{ 'Novo caixa' if caixas_total else 'Abrir caixa' }}</h2>
+    <p class="o-muted">Nome do computador, IP local, MAC e identificadores são capturados desta máquina ao criar o caixa. Dá para corrigir depois, no cadastro do caixa.</p>
     <div class="o-group">
-      <label class="o-field">Código
-        <input name="codigo" value="{{ proximo_codigo or 'CX01' }}" required maxlength="12" {{ 'autofocus' if not caixas }}>
+      <label class="o-field">Código <span class="o-req" aria-hidden="true">*</span>
+        <input name="codigo" value="{{ proximo_codigo or 'CX01' }}" required maxlength="12">
       </label>
-      <label class="o-field">Nome
+      <label class="o-field">Nome <span class="o-req" aria-hidden="true">*</span>
         <input name="nome" value="{{ proximo_nome or 'Caixa 1' }}" required maxlength="40">
       </label>
-      <label class="o-field">Fundo de troco (R$)
+      <label class="o-field">Fundo de troco (R$) <span class="o-req" aria-hidden="true">*</span>
         <input name="fundo" value="0,00" inputmode="decimal" required>
       </label>
     </div>
-    <div class="o-modal-acoes"><button class="o-btn o-btn-primary" type="submit">{{ 'Criar e abrir caixa' if caixas else 'Abrir caixa' }}</button></div>
+    <div class="o-modal-acoes">
+      <button class="o-btn o-btn-secondary" type="button" data-fechar-dlg>Cancelar</button>
+      <button class="o-btn o-btn-primary" type="submit">{{ 'Criar e abrir caixa' if caixas_total else 'Abrir caixa' }}</button>
+    </div>
   </form>
-  {% endif %}
-</div>
+</dialog>
+{% endif %}
+<script>
+(function () {
+  function abrir(id) { var d = document.getElementById(id); if (d && d.showModal) { d.showModal(); var i = d.querySelector('input:not([type=hidden])'); if (i) i.select(); } }
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    var cx = t.closest('[data-abrir-caixa]');
+    if (cx) {
+      var d = document.getElementById('dlg-abrir-caixa');
+      d.querySelector('input[name=caixa_id]').value = cx.getAttribute('data-abrir-caixa');
+      d.querySelector('h2').textContent = 'Abrir ' + (cx.getAttribute('data-nome') || 'caixa');
+      abrir('dlg-abrir-caixa'); return;
+    }
+    var b = t.closest('[data-abrir-dlg]');
+    if (b) { abrir(b.getAttribute('data-abrir-dlg')); return; }
+    var f = t.closest('[data-fechar-dlg]');
+    if (f) { var dl = f.closest('dialog'); if (dl) dl.close(); }
+  });
+})();
+</script>
+{% endif %}
+<script src="/static/pdv_impressao.js"></script>
 {% endblock %}

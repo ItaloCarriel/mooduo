@@ -19,8 +19,8 @@ import httpx
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from mooduo import clock
-from mooduo.orm import AccessError, Model, fields, post_write_hooks
+from mooduo import clock, segredos
+from mooduo.orm import AccessError, Model, fields, post_write_hooks, registry
 from mooduo.uuid7 import uuid7
 
 log = logging.getLogger("mooduo.sync")
@@ -40,8 +40,21 @@ def canonical_json(obj: Any) -> str:
     return json.dumps(obj, default=_json_default, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
-def idempotency_key(aggregate_type: str, aggregate_id: uuid.UUID, version: int) -> str:
+def idempotency_key(aggregate_type: str, aggregate_id: uuid.UUID, version: int, geracao: int | None = None) -> str:
+    """``tipo:id:v<versão>``; com a geração do banco (F5, Etapa 11b), ``tipo:id:g<geração>:v<versão>``.
+
+    Geração ausente ou zero = a chave de sempre: quem já recebeu os eventos não vê chave nova."""
+    if geracao:
+        return f"{aggregate_type}:{aggregate_id}:g{int(geracao)}:v{version}"
     return f"{aggregate_type}:{aggregate_id}:v{version}"
+
+
+def fonte(node_id, codigo_numeracao: str | None = None, geracao: int | None = None) -> dict:
+    """``source`` do envelope: o nó, o código de numeração dele (Etapa 11a) e, opcional, a geração do banco."""
+    src = {"node_id": str(node_id) if node_id else None, "codigo_numeracao": codigo_numeracao}
+    if geracao:
+        src["geracao"] = int(geracao)
+    return src
 
 
 class Outbox(Model):
@@ -80,7 +93,8 @@ class Outbox(Model):
         for e in self:
             e.display_name = f"#{e.seq} {e.event_type}"
 
-    def envelope(self, group_id: uuid.UUID | None, node_id: uuid.UUID | None) -> dict:
+    def envelope(self, group_id: uuid.UUID | None, node_id: uuid.UUID | None,
+                 codigo_numeracao: str | None = None, geracao: int | None = None) -> dict:
         e = self._records[0]
         return {
             "envelope_version": ENVELOPE_VERSION,
@@ -90,7 +104,7 @@ class Outbox(Model):
             "schema_version": e["schema_version"],
             "company_id": str(e["company_id"]),
             "group_id": str(group_id) if group_id else None,
-            "source": {"node_id": str(node_id) if node_id else None},
+            "source": fonte(node_id, codigo_numeracao, geracao),
             "aggregate": {"type": e["aggregate_type"], "id": str(e["aggregate_id"]),
                           "version": e["aggregate_version"]},
             "hlc": e["hlc"],
@@ -104,17 +118,59 @@ class Outbox(Model):
 Outbox._fields.pop("id", None)
 
 
+def _publica_para(modelo, env, company_id) -> bool:
+    """O modelo pode limitar a publicação por empresa (``_sync_publica_para``): ex.: só empresas de certos ramos."""
+    pode = getattr(modelo, "_sync_publica_para", None)
+    return True if pode is None else bool(pode(env, company_id))
+
+
+def _republicar_pai(records: Model, destino: tuple) -> None:
+    """Linha embutida mudou (``_sync_pai = (modelo_pai, campo)``): o evento do pai leva as linhas, então o pai é regravado
+    (versão + 1) e publica de novo. Só para as empresas em que o pai publica."""
+    modelo_pai, campo = destino
+    pai = registry.get(modelo_pai)
+    if pai is None or not getattr(pai, "_sync_publish", False):
+        return
+    env = records.env
+    ids: list = []
+    for rec in records:
+        r = rec._records[0]
+        pid = r.get(campo)
+        cid = r.get("company_id") or env.company_id
+        if pid and pid not in ids and _publica_para(pai, env, cid):
+            ids.append(pid)
+    if ids:
+        env[modelo_pai].browse(ids).write({})
+
+
+def _settings_local(records: Model, rec) -> bool:
+    """Configuração ``type: secret`` (em qualquer settings.yaml, ex.: CSC da NFC-e, token do WhatsApp) nunca é
+    publicada para a central: o evento inteiro fica de fora. Substitui a antiga lista manual SETTINGS_LOCAIS."""
+    if records._name != "settings.value":
+        return False
+    return segredos.chave_e_segredo(rec._records[0].get("key") or "")
+
+
 def _outbox_hook(records: Model, action: str) -> None:
+    destino = getattr(records, "_sync_pai", None)
+    if destino and records:
+        _republicar_pai(records, destino)
+        return
     if not getattr(records, "_sync_publish", False) or not records:
         return
     env = records.env
     rows = []
     for rec in records:
+        if _settings_local(records, rec):
+            continue                                 # configuração secreta (type: secret): nunca publicada
         payload = json.loads(canonical_json(rec._sync_payload()))
+        payload, _n = segredos.limpar_payload(records._name, payload)   # segredo nunca entra no envelope
         r = rec._records[0]
         cid = r.get("company_id") or env.company_id  # cadastro global: empresa que originou
         if cid is None:
             raise AccessError("evento de sincronização sem empresa ativa")
+        if not _publica_para(records, env, cid):
+            continue                                 # empresa de um ramo que não sincroniza (ex.: oficina)
         version = r.get("version") or 1
         rows.append({
             "event_id": uuid7(),
@@ -129,7 +185,8 @@ def _outbox_hook(records: Model, action: str) -> None:
             "payload": payload,
             "payload_sha256": hashlib.sha256(canonical_json(payload).encode()).digest(),
         })
-    env["sync.outbox"].create_batch(rows)
+    if rows:
+        env["sync.outbox"].create_batch(rows)
 
 
 if _outbox_hook not in post_write_hooks:
@@ -149,9 +206,10 @@ def relay_once(conn, cloud_url: str, *, batch_size: int = 500, timeout: float = 
     Roda com ``allowed_company_ids`` = empresas assinadas pelo nó. Lotes são
     separados por empresa (o relay nunca mistura company_id num mesmo POST).
     """
-    from mooduo.db import node_identity
+    from mooduo.db import codigo_numeracao, node_identity
 
     node_id, _tag = node_identity(conn)
+    codigo_no = codigo_numeracao(conn)
     cids = node_company_ids(conn)
     summary = {"enviados": 0, "acked": 0, "duplicate": 0, "rejected": 0, "erro": None}
     if not cids:
@@ -169,6 +227,13 @@ def relay_once(conn, cloud_url: str, *, batch_size: int = 500, timeout: float = 
             rows = cur.fetchall()
         if not rows:
             return summary
+        for r in rows:                       # evento gravado por versão antiga do nó: segredo não sai
+            limpo, n = segredos.limpar_payload(r["aggregate_type"], r["payload"])
+            if n:
+                r["payload"] = limpo
+                r["payload_sha256"] = hashlib.sha256(canonical_json(limpo).encode()).digest()
+                conn.execute("UPDATE sync_outbox SET payload = %s, payload_sha256 = %s WHERE seq = %s",
+                             (Jsonb(limpo), r["payload_sha256"], r["seq"]))
         by_company: dict[uuid.UUID, list[dict]] = {}
         for r in rows:
             by_company.setdefault(r["company_id"], []).append(r)
@@ -178,7 +243,7 @@ def relay_once(conn, cloud_url: str, *, batch_size: int = 500, timeout: float = 
                 group_id = r.pop("group_id")
                 rec = Outbox.__new__(Outbox)
                 object.__setattr__(rec, "_records", [r])
-                envelopes.append(Outbox.envelope(rec, group_id, node_id))
+                envelopes.append(Outbox.envelope(rec, group_id, node_id, codigo_no))
             try:
                 resp = httpx.post(
                     f"{cloud_url.rstrip('/')}/sync/v1/events:batch",

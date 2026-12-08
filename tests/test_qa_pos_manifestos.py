@@ -66,7 +66,7 @@ def test_restaurante_e_aplicativo_e_nao_depende_da_base_do_pdv(manifestos):
 def test_modelos_transacionais_da_base_cobrem_caixa_e_venda(manifestos):
     base = manifestos["mooduo_pos_base"].multi_company["transactional_models"]
     assert base == ["fin.caixa", "fin.sessao_caixa", "fin.movimento_caixa", "fin.sessao_forma",
-                    "pos.venda", "pos.venda_item", "pos.pagamento", "pos.log"]
+                    "pos.venda", "pos.venda_item", "pos.pagamento", "pos.log", "pos.terminal", "pos.caixa_impressora"]
     assert manifestos["mooduo_pos_retail"].multi_company.get("transactional_models", []) == []
 
 
@@ -125,7 +125,9 @@ def test_a_tela_do_caixa_importa_o_pdv_de_varejo():
         texto = arq.read_text(encoding="utf-8", errors="ignore")
         if any(f"addons.{nome}" in texto for nome in ("mooduo_pos_base", "mooduo_pos_retail")):
             donos.append(arq.name)
-    assert donos == ["pdv_web.py"]
+    # a tela do caixa, o controle de caixa, as telas do cadastro de caixas/computadores e o balcão do salão/barbearia
+    # (recebe a comanda no caixa aberto, SM-43) — as únicas que conhecem o PDV
+    assert sorted(donos) == ["balcao.py", "caixa_controle_web.py", "pdv_caixas_web.py", "pdv_terminal.py", "pdv_web.py"]
 
 
 # --------------------------------------------------------------------------- estado no banco e no menu
@@ -144,7 +146,7 @@ def test_tela_de_modulos_lista_o_pdv_de_varejo_como_instalavel(conn):
     assert linhas["mooduo_pos_retail"]["depth"] > linhas["mooduo_pos_base"]["depth"]
     assert linhas["mooduo_pos_base"]["transactional_models"] == [
         "fin.caixa", "fin.sessao_caixa", "fin.movimento_caixa", "fin.sessao_forma",
-        "pos.venda", "pos.venda_item", "pos.pagamento", "pos.log"]
+        "pos.venda", "pos.venda_item", "pos.pagamento", "pos.log", "pos.terminal", "pos.caixa_impressora"]
 
 
 def test_menu_do_varejo_abre_o_caixa_quando_o_modulo_esta_instalado(conn):
@@ -156,7 +158,7 @@ def test_menu_do_varejo_abre_o_caixa_quando_o_modulo_esta_instalado(conn):
     pdv = next(a for a in APPS if a["key"] == "pdv")
     rest = next(a for a in APPS if a["key"] == "restaurante")
     assert pdv["module"] == "mooduo_pos_retail" and pdv["href"] == "/pdv"
-    assert rest["href"] == "/restaurante"
+    assert rest["href"] == "/restaurante/painel"
 
 
 # --------------------------------------------------------------------------- settings.yaml
@@ -172,9 +174,9 @@ def test_varejo_declara_as_configuracoes_do_caixa():
     (sec,) = _secoes("mooduo_pos_retail")
     assert sec.key == "pdv" and sec.order == 50 and sec.module == "mooduo_pos_retail"
     defs = {d.key: d for g in sec.groups for d in g.settings}
-    assert set(defs) == {"pdv.venda_offline", "pdv.pedir_cpf", "pdv.bloquear_sem_estoque", "pdv.limite_desconto",
-                         "pdv.exigir_justificativa"}
-    assert defs["pdv.bloquear_sem_estoque"].type == "bool" and defs["pdv.bloquear_sem_estoque"].default is False
+    assert set(defs) - {"pdv.emitir_nfce"} == {"pdv.venda_offline", "pdv.pedir_cpf", "pdv.estoque_negativo",
+                                               "pdv.limite_desconto", "pdv.exigir_justificativa", "pdv.controle_terminal"}
+    assert defs["pdv.estoque_negativo"].type == "select" and defs["pdv.estoque_negativo"].default == "permitir"
     assert defs["pdv.limite_desconto"].type == "int" and defs["pdv.limite_desconto"].default == 10
     assert defs["pdv.venda_offline"].default is True and defs["pdv.pedir_cpf"].default is True
 
@@ -215,7 +217,7 @@ def test_chaves_do_pdv_nao_colidem_com_as_de_outros_modulos():
     registro = SM.load_registry(RAIZ)
     chaves = [d.key for s in registro for g in s.groups for d in g.settings]
     assert len(chaves) == len(set(chaves))
-    assert {"pdv.venda_offline", "pdv.pedir_cpf", "pdv.bloquear_sem_estoque", "pdv.limite_desconto",
+    assert {"pdv.venda_offline", "pdv.pedir_cpf", "pdv.estoque_negativo", "pdv.limite_desconto",
             "restaurante.taxa_servico", "restaurante.dividir_conta"} <= set(chaves)
 
 

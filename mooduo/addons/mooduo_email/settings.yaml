@@ -1,0 +1,15 @@
+sections:
+  - key: email
+    label: E-mail
+    icon: email
+    order: 75
+    groups:
+      - key: email_endereco
+        label: Envio de e-mail
+        settings:
+          - key: email.url_publica
+            label: Endereço público do sistema
+            help: "Vai nos links dos e-mails (descadastro, confirmação). Ex.: https://erp.minhaempresa.com.br. Servidor, modelos e e-mails enviados ficam em Configurações › E-mail."
+            type: str
+            scope: company
+            max_length: 200

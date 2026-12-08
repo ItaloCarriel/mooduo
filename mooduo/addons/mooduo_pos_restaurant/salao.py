@@ -13,6 +13,7 @@ from decimal import Decimal
 from mooduo import clock
 from mooduo.orm import Filter
 
+from .pizza import tamanhos_do_item
 from .servico import (
     RestauranteErro,
     _d,
@@ -39,10 +40,12 @@ def _cfg(env, chave: str):
 def cardapio_disponivel(env) -> list[tuple[str, list[dict]]]:
     """Itens que podem ser pedidos agora, por categoria, com os grupos de modificadores e as opções ativas."""
     cats = {c.id: c.nome for c in env["rest.categoria"].search(Filter.eq("ativo", True), order="sequencia, nome", limit=200)}
+    from .midia import versoes_das_fotos
+
     itens = []
-    for it in env["rest.item"].search(Filter.eq("ativo", True), order="nome", limit=500):
-        if not item_disponivel_agora(it):
-            continue
+    agora = [it for it in env["rest.item"].search(Filter.eq("ativo", True), order="nome", limit=500) if item_disponivel_agora(it)]
+    versoes = versoes_das_fotos(env, [it.id for it in agora if it.tem_foto])
+    for it in agora:
         grupos = []
         for lig in env["rest.item_grupo"].search(Filter.eq("item_id", it.id), order="sequencia, id", limit=50):
             g = env["rest.grupo_mod"].browse([lig.grupo_id])
@@ -55,9 +58,11 @@ def cardapio_disponivel(env) -> list[tuple[str, list[dict]]]:
         et = etiquetas_do_item(it)
         itens.append({"id": it.id, "nome": it.nome, "preco": it.preco, "descricao": it.descricao or "",
                       "categoria": cats.get(it.categoria_id, "Sem categoria"), "grupos": grupos,
-                      "foto": bool(it.tem_foto), "n_fotos": it.n_fotos or 0, "v": str(getattr(it, "version", "") or ""),
+                      "foto": bool(it.tem_foto), "n_fotos": it.n_fotos or 0, "v": versoes.get(it.id, ""),
                       "tempo": it.tempo_preparo or None, "porcao": it.porcao or "", "calorias": it.calorias or None,
-                      "ingredientes": it.ingredientes or "", "contem": et["contem"], "dieta": et["dieta"], "alcool": et["alcool"]})
+                      "ingredientes": it.ingredientes or "", "contem": et["contem"], "dieta": et["dieta"], "alcool": et["alcool"],
+                      "pizza": bool(it.pizza), "meio_a_meio": bool(it.meio_a_meio and it.pizza),
+                      "tamanhos": tamanhos_do_item(it) if it.pizza else []})
     ordem = list(dict.fromkeys(list(cats.values()) + ["Sem categoria"]))
     por_cat = [(c, [i for i in itens if i["categoria"] == c]) for c in ordem]
     return [(c, lista) for c, lista in por_cat if lista]
@@ -185,7 +190,9 @@ def mesa_por_codigo(env, codigo: str):
 
 
 def url_da_mesa(env, mesa, base: str = "") -> str:
-    raiz = (_cfg(env, "url_publica") or base or "").strip().rstrip("/")
+    from ..mooduo_settings.models import endereco_publico
+
+    raiz = endereco_publico(env, "restaurante.url_publica", base=base)[0]
     return f"{raiz}/m/{env.company_id}/{mesa.token}"
 
 

@@ -1,8 +1,12 @@
 """Pet shop (Fase 1): vacinas, peso e foto do pet, sobre o módulo de Serviços."""
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import io
 
 import pytest
+
+from mooduo.addons.mooduo_petshop import models as PS
+from mooduo.orm import Filter
 
 
 def _cpf_novo() -> str:
@@ -23,8 +27,6 @@ def _cpf_novo() -> str:
 CPF_TESTE = _cpf_novo()
 CPF_FMT = f"{CPF_TESTE[:3]}.{CPF_TESTE[3:6]}.{CPF_TESTE[6:9]}-{CPF_TESTE[9:]}"
 
-from mooduo.orm import Filter
-from mooduo.addons.mooduo_petshop import models as PS
 
 
 def _pet(env, nome="Mel"):
@@ -85,7 +87,7 @@ def test_vacinas_a_vencer(make_env):
 
     with make_env("A") as env:
         pet = _pet(env, "Venc")
-        hoje = clock.now().date()
+        hoje = clock.hoje()
         env["petshop.vacina"].create({"ativo_id": pet.id, "nome": "Vence", "proxima_em": hoje})
         env["petshop.vacina"].create({"ativo_id": pet.id, "nome": "Longe", "proxima_em": hoje.replace(year=hoje.year + 2)})
         nomes = {v.nome for v in PS.vacinas_vencendo(env, 30)}
@@ -136,7 +138,7 @@ def test_venda_de_pacote_traz_sessoes_preco_e_validade(make_env):
         v = env["petshop.pacote_venda"].create({"pacote_id": p.id, "ativo_id": pet.id})
         v = env["petshop.pacote_venda"].browse([v.id])
         assert v.sessoes == 4 and float(v.preco) == 120.0
-        assert v.validade_ate == clock.now().date() + timedelta(days=30)
+        assert v.validade_ate == clock.hoje() + timedelta(days=30)
         assert v.saldo == 4 and v.situacao == "Ativo"
         with pytest.raises(ValueError, match="uma sessão"):
             _pacote(env, sessoes=0)
@@ -184,7 +186,7 @@ def test_avisos_do_dia_vacina_pacote_e_aniversario(make_env):
 
     with make_env("A") as env:
         pet = _pet(env, "Aviso")
-        hoje = clock.now().date()
+        hoje = clock.hoje()
         env["petshop.vacina"].create({"ativo_id": pet.id, "nome": "V8", "proxima_em": hoje + timedelta(days=5)})
         p = _pacote(env, sessoes=1)
         env["petshop.pacote_venda"].create({"pacote_id": p.id, "ativo_id": pet.id})
@@ -202,7 +204,7 @@ def test_tela_de_avisos_abre(make_env):
     from mooduo.web.app import app
 
     with TestClient(app) as c:
-        c.post("/login", data={"login": "admin", "senha": "19980618"})
+        c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         r = c.get("/petshop/avisos")
         assert r.status_code == 200 and "Avisos do dia" in r.text
 
@@ -220,7 +222,7 @@ def test_grade_sem_tile_servicos_quando_ramo_e_petshop(monkeypatch):
 
     monkeypatch.setattr(W, "company_setting", ramo)
     with TestClient(W.app) as c:
-        c.post("/login", data={"login": "admin", "senha": "19980618"})
+        c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         home = c.get("/").text
         assert "Pet shop" in home
         assert 'href="/servicos"' not in home                        # o tile de oficina some na grade (o seletor de empresas pode citar o segmento)
@@ -327,7 +329,7 @@ def test_formularios_de_termo_e_emissao(make_env):
     with make_env("A") as env:
         tutor = _tutor(env)
         with TestClient(app) as c:
-            c.post("/login", data={"login": "admin", "senha": "19980618"})
+            c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
             r = c.post("/petshop/termos", data={"nome": "Termo teste form", "categoria": "termo",
                                                 "texto": "Eu, {cliente}, autorizo."}, follow_redirects=False)
             assert r.status_code == 303
@@ -448,7 +450,7 @@ def test_botoes_de_registro_na_ficha_do_pet():
 
     assert RC.CONFIG["svc.ativo"]["flow_buttons"] is PW._botoes_pet
     botoes = PW._botoes_pet(type("R", (), {"id": "abc"})())
-    assert [b["label"] for b in botoes] == ["Registrar consulta", "Registrar banho e tosa"]
+    assert [b["label"] for b in botoes] == ["Registrar consulta", "Registrar banho e tosa", "Emitir termo"]
 
 
 def test_prontuario_da_consulta_e_retorno_no_aviso(make_env):
@@ -465,7 +467,7 @@ def test_prontuario_da_consulta_e_retorno_no_aviso(make_env):
         o = env["svc.ordem"].browse([ordem.id])
         assert o.tipo_codigo == "consulta"
         o.write({"queixa": "Coceira", "diagnostico": "Dermatite", "peso_consulta": "4.2",
-                 "retorno_em": clock.now().date() + timedelta(days=7)})
+                 "retorno_em": clock.hoje() + timedelta(days=7)})
         o = env["svc.ordem"].browse([ordem.id])
         assert o.queixa == "Coceira" and o.diagnostico == "Dermatite"
         retornos = [a for a in AV.avisos(env, 30) if a["tipo"] == "retorno" and a["pet"] == "Prontuario"]
@@ -480,7 +482,7 @@ def test_formulario_da_os_tem_o_bloco_de_consulta():
         root, _p, _e = resolve(conn, "svc.ordem", "form")
     grupos = {g.get("name"): g for g in root.iter("group")}
     assert "pet_consulta" in grupos
-    assert grupos["pet_consulta"].get("invisible") == "ramo in ('oficina', 'assistencia') or tipo_codigo != 'consulta'"
+    assert grupos["pet_consulta"].get("invisible") == "ramo in ('oficina', 'assistencia', 'salao', 'barbearia') or tipo_codigo != 'consulta'"
 
 
 def test_historico_vira_linha_do_tempo_recente_primeiro(make_env):
@@ -514,13 +516,13 @@ def test_ordem_nova_de_oficina_nao_mostra_o_bloco_do_pet():
     from mooduo.web.renderer import eval_attr
     import xml.etree.ElementTree as ET
 
-    el = ET.fromstring("""<group name="pet_obs" invisible="ramo in ('oficina', 'assistencia')"/>""")
+    el = ET.fromstring("""<group name="pet_obs" invisible="ramo in ('oficina', 'assistencia', 'salao', 'barbearia')"/>""")
     assert eval_attr(el, "invisible", {"ramo": "assistencia"}) and eval_attr(el, "invisible", {"ramo": "oficina"})
     assert not eval_attr(el, "invisible", {"ramo": "petshop"}) and not eval_attr(el, "invisible", {"ramo": ""})
     xml = open("mooduo/addons/mooduo_petshop/views/petshop_views.xml", encoding="utf-8").read()
-    assert """name="pet_obs" string="Pet" class="o-span" invisible="ramo in ('oficina', 'assistencia')\"""" in xml
+    assert """name="pet_obs" string="Pet" class="o-span" invisible="ramo in ('oficina', 'assistencia', 'salao', 'barbearia')\"""" in xml
 
 
 def test_ordem_de_oficina_tambem_esconde_a_consulta_veterinaria():
     xml = open("mooduo/addons/mooduo_petshop/views/petshop_views.xml", encoding="utf-8").read()
-    assert """name="pet_consulta" string="Consulta" class="o-span" invisible="ramo in ('oficina', 'assistencia') or tipo_codigo != 'consulta'\"""" in xml
+    assert """name="pet_consulta" string="Consulta" class="o-span" invisible="ramo in ('oficina', 'assistencia', 'salao', 'barbearia') or tipo_codigo != 'consulta'\"""" in xml

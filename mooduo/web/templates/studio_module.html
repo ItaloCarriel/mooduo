@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "_vazio.html" as vz %}
 {% block title %}{{ m.display_name }}{% endblock %}
 {% block content %}
 {% set installed = m.state == 'installed' %}
@@ -36,44 +37,44 @@
         {% if installed %}<p><a class="o-btn o-btn-primary" href="/studio/modelos/novo?module={{ m.name }}">Novo modelo</a></p>{% endif %}
         <table class="o-list"><thead><tr><th>Modelo</th><th>Nome técnico</th><th>Empresas</th></tr></thead><tbody>
         {% for r in models %}<tr data-href="/studio/modelos/{{ r.model }}"><td class="o-strong">{{ r.label }}</td><td class="mono">{{ r.model }}</td><td>{{ 'Só da empresa' if r.scope == 'empresa' else 'Compartilhável' }}</td></tr>
-        {% else %}<tr><td colspan="3" class="o-muted">Nenhum modelo. Um módulo também pode só adicionar campos a Produtos ou Clientes.</td></tr>{% endfor %}
+        {% else %}{{ vz.linha(3, 'Nenhum modelo.', 'Um módulo também pode só adicionar campos a Produtos ou Clientes.') }}{% endfor %}
         </tbody></table>
       </div>
       <div class="o-notebook-page" data-tab-page="campos" {% if tab != 'campos' %}hidden{% endif %}>
         <table class="o-list"><thead><tr><th>Campo</th><th>Nome técnico</th><th>Em</th><th>Tipo</th><th>Cálculo</th></tr></thead><tbody>
         {% for f in flds %}<tr data-href="/studio/modelos/{{ f.model }}"><td class="o-strong">{{ f.label }}</td><td class="mono">{{ f.name }}</td><td class="mono">{{ f.model }}</td><td>{{ FIELD_TYPES.get(f.ttype, f.ttype) }}</td>
           <td class="mono small">{% if f.related %}= {{ f.related }}{% elif f.compute %}{{ f.compute|truncate(40) }}{% else %}—{% endif %}</td></tr>
-        {% else %}<tr><td colspan="5" class="o-muted">Nenhum campo ainda.</td></tr>{% endfor %}
+        {% else %}{{ vz.linha(5, 'Nenhum campo ainda.') }}{% endfor %}
         </tbody></table>
       </div>
       <div class="o-notebook-page" data-tab-page="visoes" {% if tab != 'visoes' %}hidden{% endif %}>
         <table class="o-list"><thead><tr><th>Visão</th><th>Modelo</th><th>Tipo</th><th>Herda de</th></tr></thead><tbody>
         {% for v in vws %}<tr data-href="/studio/visoes/{{ v.xml_id }}"><td class="o-strong">{{ v.name }}<br><small class="mono o-muted">{{ v.xml_id }}</small></td><td class="mono">{{ v.model }}</td><td>{{ VIEW_TYPES.get(v.vtype) }}</td><td class="mono small">{{ v.inherit_xml_id or '—' }}</td></tr>
-        {% else %}<tr><td colspan="4" class="o-muted">Nenhuma visão ainda.</td></tr>{% endfor %}
+        {% else %}{{ vz.linha(4, 'Nenhuma visão ainda.') }}{% endfor %}
         </tbody></table>
       </div>
       <div class="o-notebook-page" data-tab-page="acoes" {% if tab != 'acoes' %}hidden{% endif %}>
         <div class="o-group-title">Ações do servidor</div>
         <table class="o-list"><thead><tr><th>Ação</th><th>Modelo</th><th>Tipo de ação</th><th>Ativa</th></tr></thead><tbody>
         {% for a in acts %}<tr data-href="/studio/acoes/{{ a.id }}"><td class="o-strong">{{ a.name }}</td><td class="mono">{{ a.model }}</td><td>{{ KINDS.get(a.kind) }}</td><td>{{ 'Sim' if a.active else 'Não' }}</td></tr>
-        {% else %}<tr><td colspan="4" class="o-muted">Nenhuma ação ainda.</td></tr>{% endfor %}
+        {% else %}{{ vz.linha(4, 'Nenhuma ação ainda.') }}{% endfor %}
         </tbody></table>
         <div class="o-group-title">Regras de automação</div>
         <table class="o-list"><thead><tr><th>Regra</th><th>Modelo</th><th>Gatilho</th><th>Ativa</th></tr></thead><tbody>
         {% for r in regras %}<tr data-href="/studio/automacoes/{{ r.id }}"><td class="o-strong">{{ r.name }}</td><td class="mono">{{ r.model }}</td><td>{{ TRIGGERS.get(r.trigger) }}</td><td>{{ 'Sim' if r.active else 'Não' }}</td></tr>
-        {% else %}<tr><td colspan="4" class="o-muted">Nenhuma regra ainda.</td></tr>{% endfor %}
+        {% else %}{{ vz.linha(4, 'Nenhuma regra ainda.') }}{% endfor %}
         </tbody></table>
         <div class="o-group-title">Ações programadas</div>
         <table class="o-list"><thead><tr><th>Nome</th><th>Repete a cada</th><th>Ativa</th></tr></thead><tbody>
         {% for c in progs %}<tr data-href="/studio/agendadas/{{ c.id }}"><td class="o-strong">{{ c.name }}</td><td>{{ c.interval_number }} {{ c.interval_type }}</td><td>{{ 'Sim' if c.active else 'Não' }}</td></tr>
-        {% else %}<tr><td colspan="3" class="o-muted">Nenhuma ação programada ainda.</td></tr>{% endfor %}
+        {% else %}{{ vz.linha(3, 'Nenhuma ação programada ainda.') }}{% endfor %}
         </tbody></table>
       </div>
       <div class="o-notebook-page" data-tab-page="migracoes" {% if tab != 'migracoes' %}hidden{% endif %}>
         <p class="o-muted">Mudanças reais no banco feitas por este módulo (as 30 mais recentes).</p>
         <table class="o-list"><thead><tr><th>Quando</th><th>O quê</th><th>SQL</th></tr></thead><tbody>
         {% for g in migs %}<tr><td class="small">{{ g.applied_at|dt }}</td><td>{{ g.description }} {% if g.direction == 'down' %}<span class="o-badge o-badge-muted">desfeita</span>{% endif %}</td><td><code class="o-sql">{{ g.up_sql|truncate(140) }}</code></td></tr>
-        {% else %}<tr><td colspan="3" class="o-muted">Nada ainda.</td></tr>{% endfor %}
+        {% else %}{{ vz.linha(3, 'Nada ainda.') }}{% endfor %}
         </tbody></table>
       </div>
       <div class="o-notebook-page" data-tab-page="editar" {% if tab != 'editar' %}hidden{% endif %}>

@@ -94,9 +94,10 @@ def _validate(conn, row: dict) -> None:
     if row["kind"] not in KINDS:
         raise StudioError("Escolha o que a ação faz.")
     cls = registry.get(row["model"])
-    target = registry.get(row["target_model"]) if row["kind"] == "criar" else cls
+    # primeiro a validação: registry.get de um modelo vazio/desconhecido levanta KeyError, não a mensagem clara
     if row["kind"] == "criar" and not _allowed_model(row["target_model"] or ""):
         raise StudioError("Escolha em qual cadastro o registro será criado.")
+    target = registry.get(row["target_model"]) if row["kind"] == "criar" else cls
     if row["kind"] in ("atualizar", "criar"):
         if not row["assignments"]:
             raise StudioError("Diga quais campos recebem quais valores (um por linha: campo = valor).")

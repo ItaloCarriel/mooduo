@@ -16,7 +16,7 @@
         <td data-label="Item">{{ m.item }}</td>
         <td data-label="Tipo">{% if m.quantidade > 0 %}<span class="o-badge o-badge-ok">Entrada</span>{% else %}<span class="o-badge o-badge-wait">Saída</span>{% endif %}</td>
         <td class="num" data-label="Quantidade">{{ '%+g'|format(m.quantidade|float) }}</td>
-        <td data-label="Motivo">{{ {'compra': 'Compra', 'devolucao': 'Devolução', 'ajuste': 'Ajuste de inventário', 'entrega': 'Entrega', 'perda': 'Perda ou quebra'}.get(m.motivo, m.motivo or m.origem) }}</td>
+        <td data-label="Motivo">{{ {'compra': 'Compra', 'devolucao': 'Devolução', 'ajuste': 'Ajuste de inventário', 'entrega': 'Entrega', 'perda': 'Perda ou quebra', 'venda': 'Venda'}.get(m.motivo) or {'nfe_entrada': 'Entrada por nota fiscal', 'pos.venda': 'Venda no caixa', 'pos.venda.estorno': 'Estorno de venda no caixa', 'ordem_servico': 'Ordem de serviço', 'fatura_venda': 'Venda', 'fatura_compra': 'Compra', 'devolucao_compra': 'Devolução de compra', 'manual': 'Lançamento manual'}.get(m.origem) or ((m.motivo or m.origem or '—')|replace('_', ' ')|replace('.', ' ')|capitalize) }}{% if m.motivo_ajuste %} · {{ {'erro_contagem': 'erro de contagem', 'perda_quebra': 'perda ou quebra', 'vencimento': 'vencimento ou deterioração', 'roubo_furto': 'roubo ou furto', 'consumo_interno': 'consumo interno', 'sobra': 'sobra'}.get(m.motivo_ajuste, m.motivo_ajuste) }}{% endif %}</td>
         <td data-label="Para quem / de quem">{{ m.parceiro or '—' }}</td>
         <td data-label="Lançado por">{{ m.usuario or '—' }}</td>
       </tr>

@@ -1,7 +1,7 @@
 """Fatura e NFC-e da comanda fechada.
 
-A comanda fechada vira pedido de venda e fatura de cliente (consumidor final, com CPF/CNPJ opcional) e a NFC-e sai
-dessa fatura pelo emissor fiscal que o sistema já tem. A taxa de serviço não entra na fatura nem na nota (fica
+A comanda ou a mesa fechada vira pedido de venda e fatura de cliente (consumidor final, com CPF/CNPJ opcional) e a
+NFC-e sai na hora, dessa fatura, pelo emissor fiscal que o sistema já tem. A taxa de serviço não entra na fatura nem na nota (fica
 registrada na narração). O recebimento já feito na conta (dinheiro, cartão, Pix) não baixa as parcelas: a baixa
 continua no Financeiro, como nas ordens de serviço.
 """
@@ -11,18 +11,10 @@ from __future__ import annotations
 import re
 
 from mooduo.orm import Filter
+from mooduo.formato import reais
 
 from ..mooduo_fatura.servico import FaturaErro, _hoje, confirmar_venda, faturar_venda, lancar
 from .servico import RestauranteErro
-
-
-def _cfg(env, chave: str):
-    from ..mooduo_settings.models import get_value
-
-    try:
-        return get_value(env, "restaurante." + chave)
-    except Exception:  # noqa: BLE001
-        return None
 
 
 def consumidor_final(env, cpf_cnpj: str | None = None):
@@ -67,7 +59,7 @@ def faturar_comanda(env, comanda_id):
     from .conta import conta
 
     c = conta(env, comanda.id)
-    nota = f"Comanda {comanda.nome}" + (f". Taxa de serviço de R$ {c['taxa']} cobrada à parte." if c["taxa"] > 0 else "")
+    nota = f"Comanda {comanda.nome}" + (f". Taxa de serviço de {reais(c['taxa'])} cobrada à parte." if c["taxa"] > 0 else "")
     try:
         with env.conn.transaction():          # ponto de retorno: se algo falhar, pedido e fatura pela metade não ficam
             pedido = env["venda.pedido"].create({
@@ -106,12 +98,19 @@ def emitir_nfce(env, comanda_id, *, levantar: bool = True) -> str | None:
 
 
 def ao_fechar(env, comanda_id) -> None:
-    """Pelas configurações da empresa: gera a fatura e, se ligado, a NFC-e. Falha fica anotada; a comanda já está fechada."""
-    if not _cfg(env, "faturar_ao_fechar"):
-        return
+    """Comanda ou mesa fechada vira fatura e a NFC-e sai na hora.
+
+    Falha fica anotada; a comanda já está fechada. NFC-e em contingência é autorizada quando a SEFAZ responde.
+    """
+    try:
+        from ..mooduo_fiscal_br import servico as FS
+
+        FS.autorizar_contingencias(env)
+    except Exception:  # noqa: BLE001 — autorizar a fila não pode desfazer a comanda
+        pass
     try:
         faturar_comanda(env, comanda_id)
-        if _cfg(env, "nfce_automatica"):
-            emitir_nfce(env, comanda_id)
     except RestauranteErro as exc:
         env["rest.comanda"].browse([comanda_id]).write({"fiscal_obs": f"Faturamento automático não feito: {exc}"[:500]})
+        return
+    emitir_nfce(env, comanda_id, levantar=False)

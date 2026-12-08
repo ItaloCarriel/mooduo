@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PDV › Caixas: número, série da NFC-e, computador, impressoras e balança. Só administradores. -->
+<mooduo>
+  <view id="mooduo_pos_base.caixa_list" model="fin.caixa" type="list" priority="10">
+    <list string="Caixas">
+      <field name="numero"/>
+      <field name="nome" widget="link"/>
+      <field name="tipo"/>
+      <field name="codigo"/>
+      <field name="serie_nfce"/>
+      <field name="terminal_id"/>
+      <field name="ativo"/>
+    </list>
+  </view>
+  <view id="mooduo_pos_base.caixa_form" model="fin.caixa" type="form" priority="10">
+    <form string="Caixa">
+      <sheet>
+        <div class="oe_title" name="title">
+          <h1><field name="nome" placeholder="Ex.: Caixa 1" required="1"/></h1>
+        </div>
+        <group name="ident">
+          <group name="ident_a" string="Caixa">
+            <field name="tipo"/>
+            <field name="codigo"/>
+            <field name="numero"/>
+            <field name="ativo"/>
+          </group>
+          <group name="ident_b" string="NFC-e">
+            <field name="emitir_nfce"/>
+            <field name="serie_nfce"/>
+          </group>
+          <group name="ident_c" string="Computador do caixa">
+            <field name="terminal_id" readonly="1"/>
+            <field name="nome_computador"/>
+            <field name="ip_local"/>
+            <field name="identificador_dispositivo" readonly="1"/>
+            <p class="o-muted" invisible="terminal_id">Para vincular, abra este caixa no computador que vai operá-lo e clique em Vincular este computador. O sistema guarda aqui o nome, o IP e o identificador dele.</p>
+            <p class="o-muted" invisible="not terminal_id">O IP deve ser fixo (reserva no roteador ou IP manual no Windows), senão o aviso de IP diferente aparece no PDV. Quem reconhece o computador é o identificador guardado no navegador, não o IP.</p>
+          </group>
+        </group>
+        <notebook>
+          <page name="nfce" string="NFC-e">
+            <group name="nfce_g">
+              <group name="nfce_a" string="Numeração da NFC-e">
+                <field name="nfce_numero_inicial"/>
+              </group>
+            </group>
+          </page>
+          <page name="impressoras" string="Impressoras">
+            <field name="impressora_ids" widget="grid" nolabel="1">
+              <list>
+                <field name="tipo"/>
+                <field name="impressora"/>
+                <field name="papel"/>
+                <field name="copias"/>
+                <field name="automatico"/>
+              </list>
+            </field>
+          </page>
+          <page name="balanca" string="Balança">
+            <group name="bal">
+              <group name="bal_a" string="Balança de checkout">
+                <field name="balanca_ativa"/>
+                <field name="balanca_protocolo"/>
+                <field name="balanca_porta"/>
+                <field name="balanca_velocidade"/>
+                <field name="etiqueta_prefixo"/>
+              </group>
+            </group>
+          </page>
+          <page name="outros" string="Outras informações">
+            <group name="maquina" string="Dados avançados da máquina" collapsible="1" collapsed="1">
+              <group name="maquina_a">
+                <field name="mac"/>
+              </group>
+              <group name="maquina_b">
+                <field name="identificador_terminal" readonly="1"/>
+              </group>
+            </group>
+          </page>
+        </notebook>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_pos_base.caixa_search" model="fin.caixa" type="search" priority="10">
+    <search string="Buscar caixa…">
+      <field name="nome"/>
+      <field name="codigo"/>
+      <filter name="tipo_pdv" string="PDV" domain='[["tipo","=","pdv"]]'/>
+      <filter name="tipo_balcao" string="Balcão" domain='[["tipo","=","balcao"]]'/>
+      <filter name="tipo_recebimento" string="Recebimento" domain='[["tipo","=","recebimento"]]'/>
+      <filter name="tipo_comandas" string="Comandas" domain='[["tipo","=","comandas"]]'/>
+      <filter name="arquivados" string="Inativos" domain='[["ativo","=",false]]'/>
+      <filter name="group_tipo" string="Tipo" group_by="tipo"/>
+      <filter name="group_ponto_estoque_id" string="Ponto de estoque" group_by="ponto_estoque_id"/>
+    </search>
+  </view>
+</mooduo>

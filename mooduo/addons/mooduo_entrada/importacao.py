@@ -13,6 +13,7 @@ import uuid
 from decimal import ROUND_HALF_UP, Decimal
 
 from mooduo import clock
+from mooduo.addons.mooduo_core.documentos import gtin_valido
 from mooduo.orm import Filter
 
 from . import xml_entrada
@@ -92,7 +93,13 @@ def criar_fornecedor(env, nota):
             "telefone": dados["fone"], "cep": dados["cep"], "logradouro": dados["logradouro"], "numero": dados["numero"],
             "bairro": dados["bairro"], "cidade": dados["cidade"], "estado": dados["uf"]}
     vals = {k: v for k, v in vals.items() if v and k in P._fields}
-    forn = P.create(vals)
+    from mooduo.addons.mooduo_clientes.models import DOCUMENTO_DE_FONTE_FISCAL
+
+    token = DOCUMENTO_DE_FONTE_FISCAL.set(True)      # o CNPJ veio da nota fiscal: a importação não trava por ele
+    try:
+        forn = P.create(vals)
+    finally:
+        DOCUMENTO_DE_FONTE_FISCAL.reset(token)
     return vincular_fornecedor(env, nota, forn.id)
 
 
@@ -168,7 +175,7 @@ def sincronizar_cadastro(env, nota, item, prod) -> None:
     * o código de barras: vira o do produto se ele não tem; se tem outro, entra como código de barras semelhante;
     * o código do fornecedor: vira a referência do produto naquele fornecedor, com a conversão da embalagem."""
     gtin = "".join(c for c in (item.gtin or "") if c.isdigit())
-    if len(gtin) in (8, 12, 13, 14):
+    if gtin_valido(gtin):                       # GTIN com dígito errado na nota não vai para o cadastro
         if not prod.gtin:
             prod.write({"gtin": gtin})
         elif prod.gtin != gtin and "catalogo.produto_semelhante" in env:
@@ -240,7 +247,7 @@ def cadastrar_produto_do_item(env, nota, item, *, sku: str | None = None):
     # o SKU não é o código do fornecedor: nasce provisório e vira o código interno (a nossa sequência) logo abaixo;
     # o código do fornecedor fica na referência do produto naquele fornecedor
     vals = {"sku": (sku or f"TMP-{uuid.uuid4().hex[:10]}").strip().upper(),
-            "nome": (item.descricao or "").strip() or f"Item {item.n}", "gtin": item.gtin or None}
+            "nome": (item.descricao or "").strip() or f"Item {item.n}", "gtin": item.gtin if gtin_valido(item.gtin) else None}
     un = (item.unidade or "").strip().lower()
     if un and _tem(P, "uom") and un in {k for k, _ in P._fields["uom"].selection}:
         vals["uom"] = un
@@ -265,7 +272,6 @@ def cadastrar_produto_do_item(env, nota, item, *, sku: str | None = None):
 def cadastrar_todos_os_produtos(env, nota) -> dict:
     """Cadastra de uma vez todos os itens sem produto. Devolve {criados, vinculados, erros}."""
     _so_rascunho(nota)
-    P = env["core.produto"]
     res = {"criados": 0, "vinculados": 0, "erros": []}
     for it in list(env["entrada.item"].search(Filter.eq("nota_id", nota.id), order="n")):
         if it.produto_id:
@@ -304,7 +310,7 @@ def converter_unidade(env, nota, item, *, qtd_embalagem: Decimal | None):
 
 
 CST_CREDITO = ("00", "10", "20", "70")      # CST em que o ICMS próprio destacado gera crédito
-CST_CREDITO_PIS_COFINS = ("50", "51", "52", "53", "56", "60")      # CST de entrada de PIS/COFINS com direito a crédito
+CST_CREDITO_PIS_COFINS = ("50", "51", "52", "53", "54", "55", "56", "60", "61", "62", "63", "64", "65", "66")  # CST de entrada com crédito
 # alíquota interna de ICMS por UF (modelo geral; a da tabela Estados, quando preenchida, vale mais)
 ALIQUOTA_INTERNA_PADRAO = {
     "AC": 19, "AL": 19, "AM": 20, "AP": 18, "BA": 20.5, "CE": 20, "DF": 20, "ES": 17, "GO": 19, "MA": 22, "MG": 18,
@@ -468,11 +474,13 @@ def fiscal_do_item(env, nota, item, prod) -> dict:
     if not grupo:
         calc["motivo"] = "Sem imposto cadastrado para o NCM/CEST deste item: nada é calculado."
         return out
+    from mooduo.addons.mooduo_financeiro import regras_contabeis as regras
+
     empresa = env["core.company"].browse([env.company_id]) if env.company_id else None
-    regime = getattr(empresa, "regime_tributario", "simples") if empresa else "simples"
-    if get_value(env, "entrada.aproveitar_credito_icms") and regime == "normal" and cst in CST_CREDITO and proprio > 0:
+    # ICMS: Lucro Presumido e Real aproveitam; PIS/COFINS: só o não cumulativo (Lucro Real), o Presumido é cumulativo
+    if get_value(env, "entrada.aproveitar_credito_icms") and regras.tem_credito_icms(env) and cst in CST_CREDITO and proprio > 0:
         out["icms_credito"] = proprio
-    if get_value(env, "entrada.aproveitar_credito_pis_cofins") and regime == "normal":
+    if get_value(env, "entrada.aproveitar_credito_pis_cofins") and regras.tem_credito_pis_cofins(env):
         liquido = _d(item.valor_total) - _d(item.desconto) - proprio            # sem o ICMS destacado na base
         if liquido > 0:
             if str(getattr(grupo, "pis_cst_entrada", "") or "") in CST_CREDITO_PIS_COFINS:
@@ -644,22 +652,9 @@ def _cfop4(v) -> str | None:
 
 
 def cfop_de_entrada(env, cfop_xml) -> str | None:
-    """CFOP de entrada do CFOP do fornecedor: a regra cadastrada, ou 5→1, 6→2, 7→3."""
-    codigo = _cfop4(cfop_xml)
-    if not codigo:
-        return None
-    if "entrada.cfop_regra" in env:
-        regras = [r for r in env["entrada.cfop_regra"].search(Filter.and_(
-            Filter.eq("cfop_saida", codigo), Filter.eq("ativo", True))) if r.cfop_entrada]
-        propria = next((r for r in regras if r.company_id == env.company_id), None)
-        compartilhada = next((r for r in regras if r.company_id is None), None)
-        escolha = propria or compartilhada
-        if escolha:
-            return _cfop4(escolha.cfop_entrada)
-    troca = {"5": "1", "6": "2", "7": "3"}
-    if codigo[0] in troca:
-        return troca[codigo[0]] + codigo[1:]
-    return None
+    """CFOP de entrada do CFOP do fornecedor: a tabela de padronização, ou 5→1, 6→2, 7→3."""
+    from .cfop_padrao import USO_ENTRADA, cfop_destino
+    return cfop_destino(env, cfop_xml, USO_ENTRADA)
 
 
 def _preencher_cfop_item(env, item) -> None:
@@ -699,6 +694,27 @@ def aplicar_cfop(env, nota) -> None:
         Filter.eq("nota_id", nota.id), order="n") if it.cfop_entrada), None)
     if primeiro:
         nota.write({"cfop_entrada": primeiro})
+
+
+def formar_precos_todos(env, nota) -> dict:
+    """Formação em massa: cada item com produto e custo recebe a margem padrão da empresa (varejo e atacado).
+
+    Itens sem produto ou sem custo ficam de fora e são contados. Só na nota em rascunho.
+    """
+    _so_rascunho(nota)
+    margem_v = margem_padrao(env, "varejo")
+    margem_a = margem_padrao(env, "atacado")
+    if not margem_v and not margem_a:
+        raise EntradaErro("Não há margem padrão de formação de preço. Cadastre em Configurações › Entrada de NF-e.")
+    formados, pulados = 0, 0
+    for it in env["entrada.item"].search(Filter.eq("nota_id", nota.id), order="n", limit=5000):
+        if not it.produto_id or it.custo_unitario is None:
+            pulados += 1
+            continue
+        formar_preco(env, nota, it, margem_varejo=str(margem_v) if margem_v else None,
+                     margem_atacado=str(margem_a) if margem_a else None)
+        formados += 1
+    return {"formados": formados, "pulados": pulados}
 
 
 def formar_preco(env, nota, item, **dados):
@@ -1065,20 +1081,36 @@ def _gravar_vinculo_fornecedor(env, nota, it) -> None:
 
 # --------------------------------------------------------------------------- contas a pagar
 def gerar_parcelas(env, nota) -> list:
-    """Duplicatas do XML viram parcelas ligadas à chave. Se a chave já tem parcela, devolve a existente."""
+    """Duplicatas do XML viram parcelas ligadas à nota (e à chave). Se a nota já tem parcelas, devolve as existentes.
+
+    A chave e o número são únicos por empresa, então:
+    * a parcela *cancelada* de uma nota estornada com a mesma chave é reaproveitada pela nova nota (senão ela
+      ficaria sem contas a pagar);
+    * número repetido no XML (alguns fornecedores usam o número da nota em todas as parcelas) ganha sufixo
+      ``/2``, ``/3``… e cada duplicata continua sendo uma parcela."""
     P = env["entrada.parcela"]
-    out = []
+    ja = list(P.search(Filter.eq("nota_id", nota.id), order="vencimento, numero"))
+    if ja:
+        return ja
+    out, usados = [], set()
     for dup in nota.duplicatas or []:
-        numero = (dup.get("numero") or "").strip() or str(len(out) + 1)
-        ja = P.search(Filter.and_(Filter.eq("chave", nota.chave), Filter.eq("numero", numero)), limit=1)
-        if ja:
-            out.append(ja)
-            continue
-        out.append(P.create({"nota_id": nota.id, "chave": nota.chave, "numero": numero,
-                             "vencimento": _date(dup.get("vencimento")), "valor": _d(dup.get("valor")),
-                             "fornecedor_id": nota.fornecedor_id, "grupo_despesa": nota.grupo_despesa,
-                             "subgrupo_despesa": nota.subgrupo_despesa, "tipo_conta": nota.tipo_conta,
-                             "criado_em": clock.now()}))
+        base = (dup.get("numero") or "").strip() or str(len(out) + 1)
+        numero, k = base, 2
+        while True:
+            velha = P.search(Filter.and_(Filter.eq("chave", nota.chave), Filter.eq("numero", numero)), limit=1)
+            if numero not in usados and (not velha or velha.situacao == "cancelada"):
+                break
+            numero, k = f"{base}/{k}", k + 1
+        usados.add(numero)
+        vals = {"nota_id": nota.id, "chave": nota.chave, "numero": numero,
+                "vencimento": _date(dup.get("vencimento")), "valor": _d(dup.get("valor")),
+                "fornecedor_id": nota.fornecedor_id, "grupo_despesa": nota.grupo_despesa,
+                "subgrupo_despesa": nota.subgrupo_despesa, "tipo_conta": nota.tipo_conta, "criado_em": clock.now()}
+        if velha:
+            velha.write({**vals, "situacao": "aberta"})
+            out.append(P.browse([velha.id]))
+        else:
+            out.append(P.create(vals))
     return out
 
 
@@ -1095,10 +1127,16 @@ def gerar_fatura_adiada(env, nota):
 
 
 # --------------------------------------------------------------------------- estorno (desfaz estoque e parcelas)
-def estornar(env, nota):
+def estornar(env, nota, justificativa: str | None = None):
     nota = env["entrada.nota"].browse([nota.id])
     if nota.estado != "confirmada":
         raise EntradaErro("Só uma nota confirmada pode ser estornada.")
+    from mooduo.addons.mooduo_settings.justificativa import conferir_justificativa, registrar_justificativa
+
+    try:
+        texto = conferir_justificativa(env, ("entrada.exigir_justificativa", "financeiro.exigir_justificativa"), justificativa)
+    except ValueError as exc:
+        raise EntradaErro(str(exc)) from None
     agora = clock.now()
     originais = env["estoque.movimento"].search(Filter.and_(Filter.eq("origem_id", nota.id), Filter.eq("tipo", "entrada")),
                                                 limit=10000)
@@ -1111,7 +1149,12 @@ def estornar(env, nota):
         {"situacao": "cancelada"})
     from mooduo.addons.mooduo_fatura.servico import desfazer_entrada
 
-    desfazer_entrada(env, nota)
+    desfazer_entrada(env, nota, justificativa=texto)
+    if texto:
+        registrar_justificativa(env, modelo="entrada.nota", registro_id=nota.id, acao="estornar", texto=texto)
+    if nota.movimento_id:                                  # a dívida deixou de existir: parcelas abertas não podem ser pagas
+        env["fin.parcela"].search(Filter.and_(Filter.eq("movimento_id", nota.movimento_id),
+                                              Filter.eq("situacao", "aberta")), limit=1000).write({"situacao": "cancelada"})
     nota.write({"estado": "estornada"})
     from . import conferencia
 

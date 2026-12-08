@@ -15,6 +15,9 @@ from ...orm import fields as F
 from . import tabelas as T
 
 
+DEPRECIADO = "Depreciado: a conta bancária fica na grade Contas bancárias da ficha."
+
+
 def P(s, **kw):
     return F.Numeric(s, digits=(9, 4), **kw)
 
@@ -192,12 +195,15 @@ CAMPOS: list[tuple] = [
     ("Exigir placa na venda", "exigir_placa_venda", B("Exigir placa do veículo na venda"), "Movimento", "Outros dados"),
     ("Solicitar autorização na venda", "solicitar_autorizacao_venda", B("Solicitar autorização na venda"),
      "Movimento", "Outros dados"),
-    ("Banco", "banco", C("Banco"), "Movimento", "Outros dados"),
-    ("Agência", "agencia", C("Agência"), "Movimento", "Outros dados"),
-    ("Conta", "conta", C("Conta"), "Movimento", "Outros dados"),
-    ("Dígitos", "digitos", C("Dígitos", help="Dígito da agência e da conta, se houver."), "Movimento", "Outros dados"),
-    ("Documento do favorecido", "documento_favorecido", C("CPF ou CNPJ do favorecido"), "Movimento", "Outros dados"),
-    ("Favorecido é a própria pessoa", "favorecido_proprio", B("O favorecido é a própria pessoa"), "Movimento", "Outros dados"),
+    # Conta bancária solta: DEPRECADA. A ficha usa só a grade "Contas bancárias" (contas_bancarias_ids); a migração
+    # 0010_conta_bancaria_na_grade copiou estes valores para a grade. As colunas ficam no banco, fora das telas.
+    ("Banco", "banco", C("Banco (depreciado)", help=DEPRECIADO), None, None),
+    ("Agência", "agencia", C("Agência (depreciado)", help=DEPRECIADO), None, None),
+    ("Conta", "conta", C("Conta (depreciado)", help=DEPRECIADO), None, None),
+    ("Dígitos", "digitos", C("Dígitos (depreciado)", help=DEPRECIADO), None, None),
+    ("Documento do favorecido", "documento_favorecido", C("CPF ou CNPJ do favorecido (depreciado)", help=DEPRECIADO), None, None),
+    ("Favorecido é a própria pessoa", "favorecido_proprio", B("O favorecido é a própria pessoa (depreciado)", help=DEPRECIADO),
+     None, None),
     # ---------------------------------------------------------------- Avalista
     ("Nome do avalista", "avalista_nome", C("Nome do avalista"), "Avalista", None),
     ("Pai do avalista", "avalista_pai", C("Pai do avalista"), "Avalista", None),
@@ -229,7 +235,7 @@ CAMPOS: list[tuple] = [
     ("Envio de e-mail", "emails_ids", grid("clientes.email_envio", "E-mails"), "Ligações", "Ligações"),
     ("Referência com colaborador", "referencias_colaborador_ids",
      grid("clientes.referencia_colaborador", "Referências com colaborador"), "Ligações", "Ligações"),
-    ("Conta bancária", "contas_bancarias_ids", grid("clientes.conta_bancaria", "Outras contas bancárias"), "Ligações", "Ligações"),
+    ("Conta bancária", "contas_bancarias_ids", grid("clientes.conta_bancaria", "Contas bancárias"), "Ligações", "Ligações"),
     ("Tanque de leite", "tanques_leite_ids", grid("clientes.tanque_leite", "Tanques de leite"), "Ligações", "Ligações"),
 ]
 

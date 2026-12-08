@@ -30,7 +30,7 @@ def _mesa(env, mesa_id):
 
 
 def _anotar(comanda, texto: str) -> None:
-    hora = clock.now().strftime("%d/%m %H:%M")
+    hora = clock.local(clock.now(), comanda.env).strftime("%d/%m %H:%M")
     antiga = (comanda.observacao or "").strip()
     comanda.write({"observacao": (antiga + "\n" if antiga else "") + f"[{hora}] {texto}"})
 

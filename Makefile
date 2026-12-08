@@ -1,6 +1,5 @@
 # Atalhos (Linux/macOS/WSL). No Windows PowerShell use scripts\test.ps1.
 COMPOSE ?= docker compose
-TEST_URL = postgresql://postgres:postgres@db:5432/postgres
 
 .PHONY: up down logs test test-local reset
 
@@ -15,12 +14,14 @@ logs:
 	$(COMPOSE) logs -f app cloud
 
 test:
-	$(COMPOSE) up -d db
-	$(COMPOSE) run --rm --no-deps -e MOODUO_TEST_ADMIN_DATABASE_URL=$(TEST_URL) app python -m pytest -q
+	. scripts/_papel_teste.sh && $(COMPOSE) up -d db && \
+		$(COMPOSE) run --rm --no-deps -e MOODUO_TEST_DB_USER -e MOODUO_TEST_DB_PASSWORD \
+		app sh -c 'MOODUO_TEST_ADMIN_DATABASE_URL="$$MOODUO_ADMIN_DATABASE_URL" exec python -m pytest -q'
 
-# Sem Docker: usa MOODUO_TEST_ADMIN_DATABASE_URL ou o pacote pgserver (Postgres embutido)
+# Sem Docker: usa MOODUO_TEST_ADMIN_DATABASE_URL ou o pacote pgserver (Postgres embutido).
+# O papel de teste (MOODUO_TEST_DB_USER/MOODUO_TEST_DB_PASSWORD) vem do ambiente ou do .env.
 test-local:
-	python -m pytest -q
+	. scripts/_papel_teste.sh && python -m pytest -q
 
 reset:
 	$(COMPOSE) down -v

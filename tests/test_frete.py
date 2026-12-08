@@ -3,11 +3,11 @@ ambiente), com SEFAZ simulada. Empresa A é ajustada para Porto Velho/RO dentro 
 
 from __future__ import annotations
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import datetime as dt
 from decimal import Decimal as D
 
 import pytest
-from lxml import etree
 
 from mooduo.addons.mooduo_fiscal_br import servico as FS
 from mooduo.addons.mooduo_fiscal_br.emissor.mdfe import builder as B
@@ -75,9 +75,9 @@ def test_mdfe_da_viagem_carga_propria_passa_no_xsd_oficial(make_env, assinador):
 
 def test_prestador_leva_ciot_pedagio_pagamento_e_seguro_e_passa_no_xsd(make_env, assinador):
     with make_env("A") as env:
-        contratado = env["core.parceiro"].create({"nome": "Autônomo Teste", "cpf_cnpj": "98765432000110",
+        contratado = env["core.parceiro"].create({"nome": "Autônomo Teste", "cpf_cnpj": "98765432000198",
                                                   "tipo_pessoa": "juridica", "estado": "RO"})
-        contratante = env["core.parceiro"].create({"nome": "Contratante SA", "cpf_cnpj": "55666777000199",
+        contratante = env["core.parceiro"].create({"nome": "Contratante SA", "cpf_cnpj": "55666777000181",
                                                    "tipo_pessoa": "juridica", "estado": "RO"})
         v, _ = preparar(env, tp_emit="1", tp_transp="1", rntrc="12345678", ciot="123456789012",
                         vale_fornecedor="11222333000181", vale_valor=D("80"), vale_numero="987654", vale_tipo="01",
@@ -115,7 +115,7 @@ def test_veiculo_de_terceiro_exige_proprietario_e_rntrc(make_env):
         tracao.write({"proprio": False})
         with pytest.raises(FR.FreteErro, match="proprietário"):
             FR.montar_mdfe(env, v.id)
-        dono = env["core.parceiro"].create({"nome": "Dono Terceiro", "cpf_cnpj": "98765432000110", "tipo_pessoa": "juridica",
+        dono = env["core.parceiro"].create({"nome": "Dono Terceiro", "cpf_cnpj": "98765432000198", "tipo_pessoa": "juridica",
                                             "estado": "RO"})
         tracao.write({"prop_parceiro_id": dono.id, "prop_rntrc": "87654321", "prop_tipo": "1"})
         m = FR.montar_mdfe(env, v.id)
@@ -123,7 +123,7 @@ def test_veiculo_de_terceiro_exige_proprietario_e_rntrc(make_env):
 
 
 def test_documento_do_fiscal_preenche_chave_valor_peso_e_municipio(make_env):
-    xml = (f'<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe"><NFe><infNFe><dest><enderDest><cMun>1200401</cMun>'
+    xml = ('<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe"><NFe><infNFe><dest><enderDest><cMun>1200401</cMun>'
            '<xMun>Rio Branco</xMun></enderDest></dest><total><ICMSTot><vNF>321.50</vNF></ICMSTot></total>'
            '<transp><vol><pesoB>10.5</pesoB></vol><vol><pesoB>4.5</pesoB></vol></transp></infNFe></NFe></nfeProc>')
     with make_env("A") as env:
@@ -277,7 +277,7 @@ def test_telas_do_frete_respondem():
     from mooduo.web.app import app
 
     with TestClient(app) as c:
-        c.post("/login", data={"login": "admin", "senha": "19980618"})
+        c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         for url in ("/frete/conhecimentos", "/frete/conhecimentos/novo", "/frete/viagens", "/frete/veiculos", "/frete/condutores", "/frete/viagens/novo", "/frete/veiculos/novo"):
             assert c.get(url).status_code == 200, url
 
@@ -293,7 +293,6 @@ def _ficha_pronta(env):
 
     ped, fat = _fatura(env)
     env.conn.execute("UPDATE core_company SET fiscal_emite_cte=true WHERE id=%s", (env.company_id,))
-    ac = env["clientes.cidade"].search(Filter.eq("codigo_ibge", "1200401"), limit=1)
     dest = env["core.parceiro"].create({
         "nome": "Destinatario AC", "cpf_cnpj": "11222333000181", "tipo_pessoa": "juridica", "inscricao_estadual": "123456",
         "estado": "AC", "municipio_ibge": "1200401", "logradouro": "RUA C", "numero": "9", "bairro": "CENTRO",
@@ -340,7 +339,7 @@ def test_ficha_incompleta_vira_mensagem(make_env, campo, valor, trecho):
 def test_destinatario_sem_endereco_e_barrado(make_env):
     with make_env("A") as env:
         _, ficha = _ficha_pronta(env)
-        pobre = env["core.parceiro"].create({"nome": "Sem endereco", "cpf_cnpj": "55666777000199", "tipo_pessoa": "juridica"})
+        pobre = env["core.parceiro"].create({"nome": "Sem endereco", "cpf_cnpj": "55666777000181", "tipo_pessoa": "juridica"})
         ficha.write({"destinatario_id": pobre.id})
         with pytest.raises(FR.FreteErro, match="incompleto"):
             FR.montar_cte(env, ficha.id)

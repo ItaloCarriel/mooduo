@@ -1,0 +1,252 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Configurações › E-mail: servidor SMTP da empresa, e-mails (fila e enviados), modelos e descadastros (LGPD). -->
+<mooduo>
+  <!-- ============================================================ Servidor de e-mail -->
+  <view id="mooduo_email.servidor_list" model="email.servidor" type="list" priority="10">
+    <list string="Servidores de e-mail">
+      <field name="nome" widget="link"/>
+      <field name="provedor"/>
+      <field name="host"/>
+      <field name="porta"/>
+      <field name="remetente_email"/>
+      <field name="ultimo_teste"/>
+    </list>
+  </view>
+  <view id="mooduo_email.servidor_search" model="email.servidor" type="search" priority="10">
+    <search string="Buscar servidor…">
+      <field name="nome"/>
+      <field name="host"/>
+      <field name="remetente_email"/>
+      <filter name="arquivados" string="Inativos" domain='[["ativo","=",false]]'/>
+    </search>
+  </view>
+  <view id="mooduo_email.servidor_form" model="email.servidor" type="form" priority="10">
+    <form string="Servidor de e-mail">
+      <sheet>
+        <div class="oe_title" name="title">
+          <h1><field name="nome" string="Nome" placeholder="ex.: Gmail da loja" required="1"/></h1>
+        </div>
+        <group name="main">
+          <group name="servidor" string="Servidor (SMTP)">
+            <field name="provedor"/>
+            <field name="host" placeholder="Em branco: o sistema preenche pelo provedor"/>
+            <field name="porta"/>
+            <field name="seguranca"/>
+          </group>
+          <group name="acesso" string="Acesso">
+            <field name="usuario"/>
+            <field name="senha" widget="secret" placeholder="Em branco: mantém a senha guardada"/>
+            <field name="tem_senha" readonly="1"/>
+          </group>
+        </group>
+        <notebook>
+          <page name="remetente" string="Remetente">
+            <group name="remetente_g">
+              <group name="remetente_a" string="Quem envia">
+                <field name="remetente_email" required="1"/>
+                <field name="remetente_nome"/>
+                <field name="responder_para"/>
+              </group>
+            </group>
+          </page>
+          <page name="outros" string="Outras informações">
+            <group name="outros_g">
+              <group name="teste" string="Último teste">
+                <field name="ultimo_teste_em" readonly="1"/>
+                <field name="ultimo_teste" readonly="1"/>
+              </group>
+              <group name="avancado" string="Avançado">
+                <field name="limite_por_minuto"/>
+                <field name="verificar_tls"/>
+                <field name="senha_remover"/>
+              </group>
+            </group>
+          </page>
+        </notebook>
+      </sheet>
+    </form>
+  </view>
+
+  <!-- ============================================================ E-mails (fila e enviados) -->
+  <view id="mooduo_email.mensagem_list" model="email.mensagem" type="list" priority="10">
+    <list string="E-mails">
+      <field name="criado_em" string="Criado em"/>
+      <field name="para"/>
+      <field name="assunto" widget="link"/>
+      <field name="categoria"/>
+      <field name="estado" widget="badge"/>
+      <field name="tentativas"/>
+      <field name="enviado_em"/>
+      <field name="ultimo_erro"/>
+    </list>
+  </view>
+  <view id="mooduo_email.mensagem_search" model="email.mensagem" type="search" priority="10">
+    <search string="Buscar por destinatário ou assunto…">
+      <field name="para"/>
+      <field name="assunto"/>
+      <field name="modelo_codigo"/>
+      <filter name="fila" string="Na fila" domain='[["estado","=","fila"]]'/>
+      <filter name="enviados" string="Enviados" domain='[["estado","=","enviado"]]'/>
+      <filter name="erros" string="Com erro" domain='[["estado","=","erro"]]'/>
+      <filter name="rascunhos" string="Rascunhos" domain='[["estado","=","rascunho"]]'/>
+      <filter name="cancelados" string="Cancelados" domain='[["estado","=","cancelado"]]'/>
+      <separator/>
+      <filter name="marketing" string="Marketing" domain='[["marketing","=",true]]'/>
+      <group>
+        <filter name="por_estado" string="Situação" group_by="estado"/>
+        <filter name="por_categoria" string="Tipo" group_by="categoria"/>
+        <filter name="por_modelo" string="Modelo" group_by="modelo_codigo"/>
+      </group>
+      <separator/>
+      <filter name="hoje" string="De hoje" domain='[["criado_em",">=","$hoje"],["criado_em","&lt;","$amanha"]]'/>
+      <filter name="este_mes" string="Este mês" domain='[["criado_em",">=","$inicio_mes"]]'/>
+    </search>
+  </view>
+  <view id="mooduo_email.mensagem_form" model="email.mensagem" type="form" priority="10">
+    <form string="E-mail">
+      <sheet>
+        <div class="oe_title" name="title">
+          <h1><field name="assunto" string="Assunto" placeholder="Assunto do e-mail" required="1"/></h1>
+        </div>
+        <group name="main">
+          <group name="quem" string="Destinatários">
+            <field name="para" required="1" placeholder="cliente@exemplo.com"/>
+            <field name="cc"/>
+            <field name="bcc"/>
+            <field name="responder_para"/>
+          </group>
+          <group name="situacao" string="Envio">
+            <field name="categoria"/>
+            <field name="enviado_em" readonly="1"/>
+            <field name="tentativas" readonly="1"/>
+            <field name="proxima_tentativa" readonly="1"/>
+            <field name="ultimo_erro" readonly="1"/>
+          </group>
+        </group>
+        <notebook>
+          <page name="mensagem" string="Mensagem">
+            <field name="corpo_texto" nolabel="1" placeholder="Texto do e-mail"/>
+          </page>
+          <page name="html" string="HTML">
+            <field name="corpo_html" nolabel="1"/>
+          </page>
+          <page name="anexos" string="Anexos" invisible="not id">
+            <field name="anexo_ids" widget="grid" nolabel="1" readonly="1">
+              <list>
+                <field name="nome"/>
+                <field name="mimetype"/>
+                <field name="tamanho"/>
+              </list>
+            </field>
+          </page>
+          <page name="historico" string="Histórico" invisible="not id">
+            <field name="log_ids" widget="grid" nolabel="1" readonly="1">
+              <list>
+                <field name="momento"/>
+                <field name="evento"/>
+                <field name="detalhe"/>
+              </list>
+            </field>
+          </page>
+          <page name="outros" string="Outras informações">
+            <group name="outros_g">
+              <group name="origem" string="Origem">
+                <field name="modelo_codigo" readonly="1"/>
+                <field name="origem_modelo" readonly="1"/>
+                <field name="usuario" readonly="1"/>
+                <field name="criado_em" readonly="1"/>
+              </group>
+              <group name="tecnico" string="Técnico">
+                <field name="servidor_usado" readonly="1"/>
+                <field name="message_id" readonly="1"/>
+                <field name="marketing" readonly="1"/>
+              </group>
+            </group>
+          </page>
+        </notebook>
+      </sheet>
+    </form>
+  </view>
+
+  <!-- ============================================================ Modelos de e-mail -->
+  <view id="mooduo_email.modelo_list" model="email.modelo" type="list" priority="10">
+    <list string="Modelos de e-mail">
+      <field name="nome" widget="link"/>
+      <field name="codigo"/>
+      <field name="categoria"/>
+      <field name="assunto"/>
+      <field name="marketing"/>
+    </list>
+  </view>
+  <view id="mooduo_email.modelo_search" model="email.modelo" type="search" priority="10">
+    <search string="Buscar modelo…">
+      <field name="nome"/>
+      <field name="codigo"/>
+      <filter name="marketing" string="Marketing" domain='[["marketing","=",true]]'/>
+      <filter name="arquivados" string="Inativos" domain='[["ativo","=",false]]'/>
+      <group><filter name="por_categoria" string="Tipo" group_by="categoria"/></group>
+    </search>
+  </view>
+  <view id="mooduo_email.modelo_form" model="email.modelo" type="form" priority="10">
+    <form string="Modelo de e-mail">
+      <sheet>
+        <div class="oe_title" name="title">
+          <h1><field name="nome" string="Nome" placeholder="ex.: Lembrete do horário" required="1"/></h1>
+        </div>
+        <group name="main">
+          <group name="identificacao" string="Modelo">
+            <field name="codigo" required="1"/>
+            <field name="categoria"/>
+            <field name="marketing"/>
+          </group>
+          <group name="ajuda" string="Variáveis">
+            <field name="variaveis" readonly="1"/>
+          </group>
+        </group>
+        <notebook>
+          <page name="conteudo" string="Conteúdo">
+            <group name="conteudo_g" string="Assunto e mensagem">
+              <field name="assunto" required="1"/>
+              <field name="corpo_html"/>
+            </group>
+          </page>
+          <page name="outros" string="Outras informações">
+            <group name="texto" string="Texto simples (opcional)"><field name="corpo_texto" nolabel="1"/></group>
+          </page>
+        </notebook>
+      </sheet>
+    </form>
+  </view>
+
+  <!-- ============================================================ Descadastros (LGPD) -->
+  <view id="mooduo_email.descadastro_list" model="email.descadastro" type="list" priority="10">
+    <list string="Descadastros">
+      <field name="email" widget="link"/>
+      <field name="origem"/>
+      <field name="motivo"/>
+      <field name="criado_em"/>
+    </list>
+  </view>
+  <view id="mooduo_email.descadastro_search" model="email.descadastro" type="search" priority="10">
+    <search string="Buscar e-mail…">
+      <field name="email"/>
+      <filter name="arquivados" string="Reativados" domain='[["ativo","=",false]]'/>
+    </search>
+  </view>
+  <view id="mooduo_email.descadastro_form" model="email.descadastro" type="form" priority="10">
+    <form string="Descadastro">
+      <sheet>
+        <div class="oe_title" name="title">
+          <h1><field name="email" string="E-mail" placeholder="cliente@exemplo.com" required="1"/></h1>
+        </div>
+        <group name="main">
+          <group name="quem" string="Pedido">
+            <field name="origem"/>
+            <field name="motivo"/>
+            <field name="criado_em" readonly="1"/>
+          </group>
+        </group>
+      </sheet>
+    </form>
+  </view>
+</mooduo>

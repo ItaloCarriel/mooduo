@@ -24,12 +24,12 @@ import base64
 import contextlib
 import datetime as dt
 import logging
-import os
 import time
 from dataclasses import dataclass
 from typing import Callable, ContextManager
 
 from mooduo import clock
+from mooduo.config import ambiente_fiscal_travado
 from mooduo.addons.mooduo_settings.models import get_values
 from mooduo.orm import AccessError, Filter
 
@@ -79,7 +79,8 @@ class Resumo:
 # --------------------------------------------------------------------------- configuração
 def configuracao(env) -> dict:
     v = get_values(env, list(CHAVES))
-    return {"ambiente": int(v["dfe.ambiente"] or 1), "intervalo": max(ESPERA_MINIMA, int(v["dfe.intervalo"] or 70) * 60),
+    ambiente = 2 if ambiente_fiscal_travado() else int(v["dfe.ambiente"] or 1)       # trava da instalação (demo)
+    return {"ambiente": ambiente, "intervalo": max(ESPERA_MINIMA, int(v["dfe.intervalo"] or 70) * 60),
             "ciencia_automatica": bool(v["dfe.ciencia_automatica"])}
 
 
@@ -247,7 +248,7 @@ def sincronizar(abrir: Abrir, sessao, servico: str = "nfe", *, forcar: bool = Fa
             registrar_erro(env, "consulta", resumo.ignorada)
             return resumo
         ult_nsu = ponteiro(env, servico).ult_nsu or ZERO
-    url = distribuicao.URL_DISTRIBUICAO[servico][cfg["ambiente"]]
+    url = distribuicao.url_distribuicao(servico, cfg["ambiente"])
 
     while resumo.lotes < MAX_LOTES_POR_EXECUCAO:
         # Se o processo cair depois de a SEFAZ receber o pedido, o reinício não pode repetir o mesmo NSU na hora.
@@ -349,7 +350,7 @@ def buscar_chave(abrir: Abrir, sessao, servico: str, chave: str) -> int:
         cnpj, uf = env.company.cnpj, env.company.uf
         cfg = configuracao(env)
     cuf = distribuicao.CODIGO_UF.get(uf or "", 0)
-    url = distribuicao.URL_DISTRIBUICAO[servico][cfg["ambiente"]]
+    url = distribuicao.url_distribuicao(servico, cfg["ambiente"])
     try:
         retorno = resposta.analisar(distribuicao.consultar_chave(
             sessao, url, cfg["ambiente"], cuf, cnpj, chave, nome_servico=servico, timeout=TIMEOUT))
@@ -406,7 +407,7 @@ def manifestar_documento(abrir: Abrir, sessao, certificado, documento_id, tipo: 
                 f"esta nota já foi manifestada como {manifestacao.TIPOS[doc.manifestacao]['rotulo']} e isso não se desfaz")
         cnpj, chave, cfg = env.company.cnpj, doc.chave, configuracao(env)
     aceita, cstat, motivo = manifestacao.manifestar(
-        sessao, distribuicao.URL_RECEPCAO_EVENTO[cfg["ambiente"]], cfg["ambiente"], cnpj, chave, certificado,
+        sessao, distribuicao.url_recepcao_evento(cfg["ambiente"]), cfg["ambiente"], cnpj, chave, certificado,
         tipo=tipo, justificativa=justificativa, timeout=TIMEOUT)
     with abrir() as env:
         if aceita:
@@ -461,8 +462,7 @@ def executar(conn, *, empresas=None, sessao_para=None) -> list[Resumo]:
             return db.env_transaction(conn, user_id=None, company_id=cid, company_ids=[cid])
 
         with abrir() as env:
-            cfg = configuracao(env)
-            cnpj, nome = env.company.cnpj, env.company.nome_fantasia or env.company.razao_social
+            nome = env.company.nome_fantasia or env.company.razao_social
             if not tem_certificado(env):
                 continue
         try:

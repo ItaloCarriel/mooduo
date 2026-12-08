@@ -7,6 +7,7 @@ desconto é trocada por monkeypatch: o ambiente de teste não tem um operador co
 
 from __future__ import annotations
 
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 import uuid
 from decimal import Decimal
 
@@ -204,7 +205,7 @@ def test_dois_caixas_operam_ao_mesmo_tempo_e_segundo_caixa_no_terminal_e_recusad
 
 def test_caixa_fechado_nao_vende(make_env):
     with make_env("A") as env:
-        arroz = _produto(env)
+        _produto(env)
         caixa = env["fin.caixa"].create({"codigo": "CXF", "nome": "Fechado"})
         with pytest.raises(ValueError, match="fechado"):
             S.venda_do_caixa(env, caixa.id)
@@ -274,6 +275,7 @@ def test_cancelar_estorna_estoque_pagamento_e_grava_log(make_env, monkeypatch):
         _estoque(env, arroz, ponto, 5)
         venda = _venda_com_itens(env, caixa, (arroz, 2))
         S.finalizar(env, venda.id, [{"forma_id": dinheiro.id, "valor": "20.00"}])
+        assert env["pos.venda"].browse([venda.id]).movimento_id          # fechar a venda registra a fatura
         assert _saldo(env, arroz, ponto) == Decimal("3")
         _liberar(monkeypatch)
         S.cancelar(env, venda.id, "Cliente desistiu da compra, sem problema.")
@@ -334,7 +336,7 @@ def test_fechamento_por_forma_registra_diferenca(make_env):
 def test_fechamento_sem_diferenca_e_caixa_fechado_nao_recebe_venda(make_env):
     with make_env("A") as env:
         dinheiro = _forma(env, "dinheiro", "Dinheiro")
-        arroz = _produto(env)
+        _produto(env)
         caixa, sessao, _p = _loja(env)
         S.fechar_sessao(env, sessao.id, {dinheiro.id: Decimal("100.00")})
         assert env["fin.sessao_caixa"].browse([sessao.id]).estado == "fechada"
@@ -349,7 +351,7 @@ def test_tela_do_caixa_e_fechamento_abrem(make_env, monkeypatch):
     from mooduo.web.app import app
 
     with TestClient(app) as c:
-        c.post("/login", data={"login": "admin", "senha": "19980618"})
+        c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         r = c.get("/pdv")
         assert r.status_code == 200 and "PDV Varejo" in r.text
         r = c.get(f"/pdv/caixa/{uuid.uuid4()}")

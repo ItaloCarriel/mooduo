@@ -6,19 +6,60 @@ os serviços já usam. Aqui só se acrescenta; corrigir um lançamento é lança
 
 from __future__ import annotations
 
+import datetime as dt
 from decimal import Decimal, InvalidOperation
 
 from mooduo import clock
 
 ZERO = Decimal("0")
 MOTIVOS = {
-    "entrada": [("compra", "Compra"), ("devolucao", "Devolução"), ("ajuste", "Ajuste de inventário")],
-    "saida": [("entrega", "Entrega"), ("perda", "Perda ou quebra"), ("ajuste", "Ajuste de inventário")],
+    "entrada": [("compra", "Compra"), ("ajuste", "Ajuste de inventário")],
+    "saida": [("entrega", "Entrega"), ("ajuste", "Ajuste de inventário")],
+}
+# Motivo do ajuste (obrigatório quando o lançamento é um ajuste) e o sentido em que cada um vale.
+MOTIVOS_AJUSTE = {
+    "entrada": [("sobra", "Sobra"), ("erro_contagem", "Erro de contagem")],
+    "saida": [("erro_contagem", "Erro de contagem"), ("perda_quebra", "Perda ou quebra"),
+              ("vencimento", "Vencimento ou deterioração"), ("roubo_furto", "Roubo ou furto"),
+              ("consumo_interno", "Consumo interno")],
 }
 
 
 class EstoqueErro(ValueError):
     pass
+
+
+DEVOLUCAO_FORA = ("A devolução não se lança no Estoque. Use Devolução de Compra (em Compras, a partir do pedido ou da fatura) "
+                  "ou Devolução de Venda (em Vendas): lá o estoque, a contabilidade e o financeiro andam juntos.")
+
+
+def vencimento_informado(texto) -> dt.date | None:
+    """Vencimento do título da compra (31/12/2026 ou 2026-12-31). Vazio é ``None``: vale o prazo padrão."""
+    s = str(texto or "").strip()
+    if not s:
+        return None
+    for formato in ("%d/%m/%Y", "%Y-%m-%d"):
+        try:
+            return dt.datetime.strptime(s, formato).date()
+        except ValueError:
+            continue
+    raise EstoqueErro("Vencimento inválido. Use a data no formato dia/mês/ano, por exemplo 31/12/2026.")
+
+
+def custo_informado(texto) -> Decimal | None:
+    """Custo unitário digitado (10, 2,5, 1.250,75). Vazio é ``None``; zero ou negativo é erro."""
+    s = str(texto or "").strip().replace(" ", "")
+    if not s:
+        return None
+    if "," in s:
+        s = s.replace(".", "").replace(",", ".")
+    try:
+        v = Decimal(s)
+    except InvalidOperation:
+        raise EstoqueErro("Custo unitário inválido. Use números, por exemplo 4,50.") from None
+    if not v.is_finite() or v <= ZERO or v != v.quantize(Decimal("0.000001")):
+        raise EstoqueErro("O custo unitário precisa ser maior que zero (até 6 casas decimais).")
+    return v
 
 
 def quantidade(texto) -> Decimal:
@@ -35,9 +76,51 @@ def quantidade(texto) -> Decimal:
     return q
 
 
+def qtd_texto(valor) -> str:
+    """Quantidade para ler: 9 (e não 9.0000), 2,5 (vírgula). Vale para as mensagens ao usuário."""
+    try:
+        return f"{Decimal(str(valor)).normalize():f}".replace(".", ",")
+    except (InvalidOperation, ValueError):
+        return str(valor)
+
+
 def saldo(env, produto_id) -> Decimal:
     r = env.conn.execute("SELECT coalesce(sum(quantidade), 0) FROM estoque_movimento WHERE company_id=%s AND produto_id=%s",
                          (env.company_id, produto_id)).fetchone()
+    return Decimal(r[0])
+
+
+# De onde vêm o "Comprado" e o "Vendido" do cadastro do produto. Tudo sai do mesmo livro (``estoque.movimento``) e é
+# líquido: o estorno e a devolução do documento entram com o sinal contrário e abatem a quantidade.
+#   comprado = NF-e de entrada + fatura de fornecedor avulsa + entrada manual por compra, menos devolução de compra
+#   vendido  = fatura de venda + venda do PDV + peças da ordem de serviço, menos devolução de venda
+# Ajuste de inventário e saída manual (entrega, perda) não são compra nem venda e ficam de fora.
+ORIGENS_COMPRADO = ("nfe_entrada", "fatura_compra", "devolucao_compra")
+ORIGENS_VENDIDO = ("fatura_venda", "devolucao_venda", "pos.venda", "ordem_servico")
+SUFIXOS_ESTORNO = ("_estorno", ".estorno")
+
+
+def _com_estorno(origens) -> list[str]:
+    return [*origens, *(o + suf for o in origens for suf in SUFIXOS_ESTORNO)]
+
+
+def comprado(env, produto_id) -> Decimal:
+    """Quantidade comprada (líquida de estorno e de devolução de compra): NF-e de entrada, fatura de fornecedor avulsa e
+    entrada manual por compra."""
+    r = env.conn.execute(
+        """SELECT coalesce(sum(quantidade), 0) FROM estoque_movimento
+            WHERE company_id = %s AND produto_id = %s
+              AND (origem = ANY(%s) OR (origem = 'manual' AND tipo = 'entrada' AND motivo = 'compra'))""",
+        (env.company_id, produto_id, _com_estorno(ORIGENS_COMPRADO))).fetchone()
+    return Decimal(r[0])
+
+
+def vendido(env, produto_id) -> Decimal:
+    """Quantidade vendida (líquida de estorno e de devolução de venda): fatura de venda, PDV e peças da ordem de serviço."""
+    r = env.conn.execute(
+        """SELECT coalesce(-sum(quantidade), 0) FROM estoque_movimento
+            WHERE company_id = %s AND produto_id = %s AND origem = ANY(%s)""",
+        (env.company_id, produto_id, _com_estorno(ORIGENS_VENDIDO))).fetchone()
     return Decimal(r[0])
 
 
@@ -73,12 +156,42 @@ def contar_baixos(env) -> int:
 
 
 def lancar(env, *, produto_id, tipo: str, quantidade_: Decimal, parceiro_id=None, motivo: str | None = None,
-           observacao: str | None = None) -> dict:
-    """Entrada ou saída manual. Devolve o saldo novo e se o item ficou com estoque baixo."""
+           observacao: str | None = None, motivo_ajuste: str | None = None, custo_unitario: Decimal | None = None,
+           vencimento: dt.date | None = None) -> dict:
+    """Entrada ou saída manual. Devolve o saldo novo e se o item ficou com estoque baixo.
+
+    Na entrada por compra, ``custo_unitario`` é o preço pago (sem ele vale o custo médio do item): a contabilidade lança
+    estoque contra fornecedores por esse valor. Com fornecedor, nasce a fatura de fornecedor com o título a pagar, vencendo
+    em ``vencimento`` (ou no prazo padrão de 30 dias).
+
+    O motivo é obrigatório. No ajuste de inventário, o motivo do ajuste também (erro de contagem, perda ou quebra,
+    vencimento, roubo ou furto, consumo interno, sobra): é ele que decide a conta do lançamento contábil."""
     from mooduo.addons.mooduo_entrada.importacao import ponto_padrao
+    from mooduo.addons.mooduo_financeiro.custo import custo_medio
 
     if tipo not in ("entrada", "saida"):
         raise EstoqueErro("Tipo de lançamento inválido.")
+    if motivo == "perda" and tipo == "saida":          # nome antigo do motivo: virou ajuste por perda ou quebra
+        motivo, motivo_ajuste = "ajuste", motivo_ajuste or "perda_quebra"
+    if not motivo:
+        raise EstoqueErro("Informe o motivo do lançamento.")
+    if motivo == "devolucao":
+        raise EstoqueErro(DEVOLUCAO_FORA)
+    if motivo not in {k for k, _ in MOTIVOS[tipo]}:
+        raise EstoqueErro("Motivo inválido.")
+    if motivo == "ajuste":
+        if not motivo_ajuste:
+            raise EstoqueErro("Informe o motivo do ajuste: erro de contagem, perda, vencimento, roubo, consumo interno ou sobra.")
+        if motivo_ajuste not in {k for k, _ in MOTIVOS_AJUSTE[tipo]}:
+            raise EstoqueErro("Este motivo de ajuste não vale para " + ("entrada." if tipo == "entrada" else "saída."))
+    else:
+        motivo_ajuste = None
+    if custo_unitario is not None and not (tipo == "entrada" and motivo == "compra"):
+        raise EstoqueErro("O custo unitário só se informa na entrada por compra.")
+    if vencimento is not None and not (tipo == "entrada" and motivo == "compra"):
+        raise EstoqueErro("O vencimento só se informa na entrada por compra.")
+    if vencimento is not None and not parceiro_id:
+        raise EstoqueErro("Para gerar o título a pagar, informe o fornecedor (De quem).")
     row = env.conn.execute("SELECT nome, coalesce(estoque_minimo, 0), controla_lote, ativo FROM core_produto WHERE id=%s",
                            (produto_id,)).fetchone()
     if not row or not row[3]:
@@ -88,16 +201,18 @@ def lancar(env, *, produto_id, tipo: str, quantidade_: Decimal, parceiro_id=None
         raise EstoqueErro(f"{nome} controla lote e validade: a entrada vem pela NF-e e a saída escolhe o lote sozinha.")
     atual = saldo(env, produto_id)
     if tipo == "saida" and quantidade_ > atual:
-        raise EstoqueErro(f"Saldo insuficiente: {nome} tem {atual:f} e a saída pede {quantidade_:f}.")
+        raise EstoqueErro(f"Saldo insuficiente: {nome} tem {qtd_texto(atual)} e a saída pede {qtd_texto(quantidade_)}.")
     if parceiro_id and not env["core.parceiro"].browse([parceiro_id]):
         raise EstoqueErro("Pessoa ou empresa não encontrada.")
-    if motivo and motivo not in {k for k, _ in MOTIVOS[tipo]}:
-        raise EstoqueErro("Motivo inválido.")
+    custo = custo_medio(env, produto_id)               # o ajuste vale pelo custo médio do momento
+    if custo_unitario is not None:
+        custo = Decimal(custo_unitario)                # preço pago na compra manual
     env["estoque.movimento"].create({
         "ponto_id": ponto_padrao(env).id, "produto_id": produto_id, "tipo": tipo,
         "quantidade": quantidade_ if tipo == "entrada" else -quantidade_, "origem": "manual",
-        "usuario_id": env.user_id, "parceiro_id": parceiro_id or None, "motivo": motivo or None,
-        "observacao": (observacao or "").strip() or None, "criado_em": clock.now()})
+        "usuario_id": env.user_id, "parceiro_id": parceiro_id or None, "motivo": motivo,
+        "motivo_ajuste": motivo_ajuste, "custo_unitario": custo if custo > 0 else None,
+        "observacao": (observacao or "").strip() or None, "vencimento": vencimento, "criado_em": clock.now()})
     novo = atual + (quantidade_ if tipo == "entrada" else -quantidade_)
     return {"produto": nome, "saldo": novo, "minimo": Decimal(minimo), "baixo": _baixo(novo, Decimal(minimo))}
 
@@ -108,11 +223,11 @@ def movimentos(env, produto_id=None, limit: int = 200) -> list[dict]:
         cond += " AND m.produto_id = %s"
         params.append(produto_id)
     rows = env.conn.execute(
-        f"""SELECT m.criado_em, p.nome, m.tipo, m.quantidade, m.motivo, m.origem, pa.nome, u.nome, m.observacao
+        f"""SELECT m.criado_em, p.nome, m.tipo, m.quantidade, m.motivo, m.origem, pa.nome, u.nome, m.observacao, m.motivo_ajuste
               FROM estoque_movimento m
               JOIN core_produto p ON p.id = m.produto_id
               LEFT JOIN core_parceiro pa ON pa.id = m.parceiro_id
               LEFT JOIN core_user u ON u.id = m.usuario_id
              WHERE {cond} ORDER BY m.criado_em DESC LIMIT %s""", [*params, limit]).fetchall()
     return [{"quando": r[0], "item": r[1], "tipo": r[2], "quantidade": Decimal(r[3]), "motivo": r[4], "origem": r[5],
-             "parceiro": r[6], "usuario": r[7], "obs": r[8]} for r in rows]
+             "parceiro": r[6], "usuario": r[7], "obs": r[8], "motivo_ajuste": r[9]} for r in rows]

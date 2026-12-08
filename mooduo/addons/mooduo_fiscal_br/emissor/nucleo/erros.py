@@ -25,6 +25,12 @@ class ErroSchema(ErroFiscal):
         self.erros = erros
 
 
+class ErroJanelaVirada(ErroSchema):
+    """Na janela de virada de uma virada ESTRITA (``janela_estrita``), o XML passa no pacote vigente mas não no outro:
+    não é transmitido. Fora disso a recusa no outro pacote é só aviso."""
+    codigo = "janela_virada"
+
+
 class ErroAssinatura(ErroFiscal):
     codigo = "assinatura"
 

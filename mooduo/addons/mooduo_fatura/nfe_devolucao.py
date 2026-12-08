@@ -697,7 +697,7 @@ def preparar_rascunho(env, dev_id):
     """Gera o documento fiscal em rascunho, validado no XSD, sem enviar à SEFAZ. Devolve o fiscal.emitido."""
     from mooduo.addons.mooduo_fiscal_br import faturamento as FT
     from mooduo.addons.mooduo_fiscal_br.emissor.nfe import builder as B, validator as V
-    from mooduo.addons.mooduo_fiscal_br.emissor.nucleo.matriz import pacote_vigente
+    from mooduo.addons.mooduo_fiscal_br.emissor.nucleo.matriz import momento_transmissao, pacote_vigente
     from mooduo.addons.mooduo_fiscal_br.servico import ambiente_configurado
 
     dev = env["fin.movimento"].browse([dev_id])
@@ -709,11 +709,12 @@ def preparar_rascunho(env, dev_id):
     nf = montar_nota_da_devolucao(env, dev.id, serie=serie, modelo=55, numero=numero)
     nf.ambiente = ambiente_configurado(env)
     nfe, chave = B.montar(nf)
-    # pacote da matriz na data de emissão (o mesmo cálculo do transmitter.py), nunca um nome fixo
-    pacote = pacote_vigente("nfe", nf.emissao.date() if nf.emissao else None).id
+    # pacote da matriz no momento de agora, no fuso da empresa (não o dhEmi), nunca um nome fixo. É rascunho: na
+    # emissão o transmissor valida e regrava o pacote vigente no momento da TRANSMISSÃO.
+    pacote = pacote_vigente("nfe", momento_transmissao(env)).id
     # valida contra o XSD oficial (a mesma trava do emissor); se o pacote não estiver no ambiente, segue o XML montado
     try:
-        V.validar_nfe(nfe, modelo=55, em=(nf.emissao.date() if nf.emissao else None), pacote=pacote)
+        V.validar_nfe(nfe, modelo=55, pacote=pacote)
     except FileNotFoundError:
         pass
     except Exception as exc:  # noqa: BLE001

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Entregas (Fase 1): a busca do carrinho ganha "Atrasados" (previsão vencida) e o agrupamento por transportadora.
+     O carrinho, a lista e o formulário continuam os de mooduo_fatura (ped.carrinho). Só vale com o módulo instalado. -->
+<mooduo>
+  <view id="mooduo_entregas.carrinho_search" model="ped.carrinho" type="search" priority="20" inherit="mooduo_fatura.carrinho_search"
+        name="Entregas: atrasados e agrupar por transportadora">
+    <data>
+      <filter name="pendente" position="after">
+        <filter name="atrasados" string="Atrasados" domain='[["estado","in",["pendente","parcial"]],["frete_previsao","&lt;","$hoje"]]'/>
+      </filter>
+      <filter name="group_parceiro" position="after">
+        <filter name="group_transportadora" string="Transportadora" group_by="transportadora_id"/>
+      </filter>
+    </data>
+  </view>
+</mooduo>

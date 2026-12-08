@@ -17,8 +17,9 @@ from typing import Any
 
 import httpx
 from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
 
-from mooduo import clock
+from mooduo import clock, segredos
 from mooduo.orm import AccessError, Model, fields, post_write_hooks, registry
 from mooduo.uuid7 import uuid7
 
@@ -142,6 +143,14 @@ def _republicar_pai(records: Model, destino: tuple) -> None:
         env[modelo_pai].browse(ids).write({})
 
 
+def _settings_local(records: Model, rec) -> bool:
+    """Configuração ``type: secret`` (em qualquer settings.yaml, ex.: CSC da NFC-e, token do WhatsApp) nunca é
+    publicada para a central: o evento inteiro fica de fora. Substitui a antiga lista manual SETTINGS_LOCAIS."""
+    if records._name != "settings.value":
+        return False
+    return segredos.chave_e_segredo(rec._records[0].get("key") or "")
+
+
 def _outbox_hook(records: Model, action: str) -> None:
     destino = getattr(records, "_sync_pai", None)
     if destino and records:
@@ -152,7 +161,10 @@ def _outbox_hook(records: Model, action: str) -> None:
     env = records.env
     rows = []
     for rec in records:
+        if _settings_local(records, rec):
+            continue                                 # configuração secreta (type: secret): nunca publicada
         payload = json.loads(canonical_json(rec._sync_payload()))
+        payload, _n = segredos.limpar_payload(records._name, payload)   # segredo nunca entra no envelope
         r = rec._records[0]
         cid = r.get("company_id") or env.company_id  # cadastro global: empresa que originou
         if cid is None:
@@ -215,6 +227,13 @@ def relay_once(conn, cloud_url: str, *, batch_size: int = 500, timeout: float = 
             rows = cur.fetchall()
         if not rows:
             return summary
+        for r in rows:                       # evento gravado por versão antiga do nó: segredo não sai
+            limpo, n = segredos.limpar_payload(r["aggregate_type"], r["payload"])
+            if n:
+                r["payload"] = limpo
+                r["payload_sha256"] = hashlib.sha256(canonical_json(limpo).encode()).digest()
+                conn.execute("UPDATE sync_outbox SET payload = %s, payload_sha256 = %s WHERE seq = %s",
+                             (Jsonb(limpo), r["payload_sha256"], r["seq"]))
         by_company: dict[uuid.UUID, list[dict]] = {}
         for r in rows:
             by_company.setdefault(r["company_id"], []).append(r)

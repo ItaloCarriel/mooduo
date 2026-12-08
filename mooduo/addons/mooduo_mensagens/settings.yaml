@@ -1,0 +1,30 @@
+sections:
+  - key: mensagens
+    label: Mensagens e atividades
+    icon: servicos
+    order: 75
+    groups:
+      - key: chatter
+        label: Mensagens nos registros
+        settings:
+          - key: mensagens.nota_por_leitor
+            label: Quem só vê o registro pode escrever nota interna
+            help: "Ligado (recomendado): o técnico escreve nota na OS dele, mesmo sem poder alterar a OS. Desligado: só quem altera o registro escreve nota."
+            type: bool
+            scope: company
+            default: true
+          - key: mensagens.limite_anexo_mb
+            label: Tamanho máximo de cada anexo (MB)
+            help: "Vale para os anexos do chatter. O máximo é 20 MB, o mesmo da saída de e-mail."
+            type: int
+            scope: company
+            default: 20
+      - key: planos
+        label: Planos de atividades
+        settings:
+          - key: mensagens.planos_por_situacao
+            label: Iniciar os planos sozinhos quando a OS muda de situação
+            help: "Ligado: um plano ligado a uma situação começa quando a OS entra nela (uma vez por OS enquanto o plano tiver atividade aberta)."
+            type: bool
+            scope: company
+            default: true

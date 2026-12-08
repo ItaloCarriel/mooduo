@@ -188,14 +188,14 @@ def test_nota_de_reclassificacao_e_totais(make_env):
         assert totais(depois) == totais(antes)
         assert_balanco_fecha(depois)
         for doc in (depois, REL.montar_balanco(env, dt.date(2027, 1, 1), dt.date(2027, 12, 31))):
-            assert doc["nota_reclassificacao"] and "CPC 26, §41" in doc["nota_reclassificacao"]
+            assert doc["nota_reclassificacao"] and "CPC 26 (R1), §41" in doc["nota_reclassificacao"]
         tela = W.templates.env.from_string('{% import "_fin_folha.html" as folha with context %}'
                                            '{{ folha.arvore(doc, f, "EXEMPLO") }}').render(
             doc=depois, f=SimpleNamespace(rascunho=False, diarios=[]))
-        assert "Reclassificação de apresentação" in tela
+        assert "Reclassificação para fins de comparação" in tela
         pdf = W.templates.get_template("financeiro_relatorio_pdf.html").render(
             doc=depois, cor="#336699", tinta="#ffffff", empresa="EXEMPLO")
-        assert "Reclassificação de apresentação" in pdf
+        assert "Reclassificação para fins de comparação" in pdf
 
 
 def test_migracao_idempotente_e_reversivel(make_env):

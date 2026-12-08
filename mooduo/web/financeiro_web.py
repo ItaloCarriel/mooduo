@@ -170,7 +170,7 @@ def _balanco_visual(linhas: list[dict]) -> list[dict]:
             saida.append({**ln, "tipo": "final", "id": "t:final", "pai": None})
         elif classe == "total" and nome == "Diferença de balanço":
             saida.append({**ln, "tipo": "diferenca", "id": "t:diferenca", "pai": None})
-        elif classe == "total":                                  # Resultado nas contas de receita, custo e despesa
+        elif classe == "total":                                  # resultados anteriores não encerrados e o corrente
             bloco.append({**ln, "tipo": "conta", "classe": "conta"})
         else:
             bloco.append({**ln, "tipo": classe})
@@ -189,8 +189,9 @@ def _balancete_visual(linhas: list[dict]) -> list[dict]:
                 quadro.append({**ln, "tipo": "subtotal", "id": "t:comp", "pai": None})
             else:
                 quadro.append({**ln, "tipo": ln["classe"]})
-        elif ln["classe"] == "total":
-            saida.append({**ln, "tipo": "final", "id": "t:total", "pai": None})
+        elif ln["classe"] == "total":                           # Total do período e os totais dos saldos (D e C)
+            ident = "t:total" if ln["nome"] == "Total do período" else f"t:saldos:{len(saida)}"
+            saida.append({**ln, "tipo": "final", "id": ident, "pai": None})
         else:
             saida.append({**ln, "tipo": ln["classe"]})
     arvore = [ln for ln in saida if ln["tipo"] != "final"]

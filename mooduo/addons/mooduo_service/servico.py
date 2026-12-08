@@ -943,13 +943,11 @@ def _ponto_existente(env):
 
 
 def _garantir_estoque(env):
-    try:
-        from ..mooduo_entrada.importacao import ponto_padrao
-        from ..mooduo_entrada import models as _modelos  # noqa: F401
-    except Exception:  # noqa: BLE001 — entrada não instalada
-        return None
+    # O código da Entrada está sempre no disco (o import nunca falha): quem diz se ela existe neste banco é o ``env``.
     if "estoque.ponto" not in env:
         return None
+    from ..mooduo_entrada.importacao import ponto_padrao
+
     return ponto_padrao(env)
 
 

@@ -21,6 +21,8 @@ from mooduo_console.equipe import EquipeEnv
 from mooduo_console.exemplo import FonteExemplo
 from mooduo_console.fonte_mooduo import FonteMooduo
 from mooduo_console.identidade import Identidade
+from tests.qa_helpers import empresa_isolada  # noqa: F401  (fixture)
+from tests.qa_helpers import env_commit
 
 CFG = ConfigAccess("mooduo.cloudflareaccess.com", "aud-do-console")
 _CHAVE = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -229,11 +231,14 @@ def _url_teste() -> str:
     return f"postgresql://{e['MOODUO_DB_USER']}:{e['MOODUO_DB_PASSWORD']}@{e['MOODUO_DB_HOST']}:{e['MOODUO_DB_PORT']}/{e['MOODUO_DB_NAME']}"
 
 
-def test_fonte_mooduo_le_os_do_erp_e_e_somente_leitura(make_env, companies):
-    with make_env("A", rollback=False) as env:
+def test_fonte_mooduo_le_os_do_erp_e_e_somente_leitura(empresa_isolada):
+    # A FonteMooduo lê por outra conexão, então a OS precisa estar confirmada. Fica numa empresa só do teste
+    # (apagada no fim) para não sobrar uma OS aberta na Empresa A, que o painel e o relatório do salão contam.
+    cid = empresa_isolada.id
+    with env_commit(cid) as env:
         cli = env["core.parceiro"].create({"nome": "Cliente Console Teste", "tipo_pessoa": "fisica", "eh_cliente": True})
         env["svc.ordem"].create({"parceiro_id": cli.id, "defeito": "Não liga", "atende": "equipamento"})
-    f = FonteMooduo(_url_teste(), str(companies["A"]))
+    f = FonteMooduo(_url_teste(), str(cid))
     fila = f.bloco("fila", None)
     assert fila and any(i["cliente"] == "Cliente Console Teste" for i in fila["itens"])
     assert f.bloco("situacao", None)["fatias"] and f.bloco("agenda", None) == []
@@ -282,3 +287,187 @@ def test_tecnico_so_ve_chamados_de_campo_e_sem_demos():
 def test_saude_no_celular_so_mostra_rejeitadas_maior_que_zero():
     t = get(cliente(FonteExemplo()), "/", jwt("carla@mooduo.test")).text
     assert "9 NF-e rejeitadas (7 d)" in t and "0 NF-e rejeitadas" not in t and "— NF-e rejeitadas" not in t
+
+
+# ---------------------------------------------------------------- telas da lateral (montagem do Design, D1 a D9)
+EQUIPE_TELAS = (
+    "marina@mooduo.test|Marina Souza|vendedor;rafael@mooduo.test|Rafael Lima|implantador;paulo@mooduo.test|Paulo Reis|tecnico;"
+    "carla@mooduo.test|Carla Mendes|suporte;ana@mooduo.test|Ana Admin|admin"
+)
+MARINA, RAFAEL, PAULO, CARLA, ANA = (jwt(e) for e in ("marina@mooduo.test", "rafael@mooduo.test", "paulo@mooduo.test", "carla@mooduo.test", "ana@mooduo.test"))
+
+
+def cliente_telas(fonte=None) -> TestClient:
+    ident = Identidade(ChavesEstaticas({"k1": _CHAVE.public_key()}), CFG, EquipeEnv(EQUIPE_TELAS))
+    return TestClient(criar_app(fonte or FonteExemplo(), ident))
+
+
+def post(c, caminho, token=None, **kw):
+    return c.post(caminho, headers={"Cf-Access-Jwt-Assertion": token} if token else {}, follow_redirects=False, **kw)
+
+
+TELAS = ["/clientes", "/vendas", "/implantacao", "/suporte", "/agenda", "/demos", "/configuracoes"]
+
+
+@pytest.mark.parametrize("rota", TELAS)
+def test_telas_exigem_jwt(rota):
+    assert get(cliente_telas(), rota).status_code == 401
+
+
+@pytest.mark.parametrize(
+    "token,permitidas",
+    [
+        (MARINA, {"/clientes", "/vendas", "/implantacao", "/agenda", "/demos"}),
+        (RAFAEL, {"/clientes", "/implantacao", "/suporte", "/agenda", "/demos"}),
+        (PAULO, {"/clientes", "/implantacao", "/suporte", "/agenda", "/demos"}),
+        (CARLA, {"/clientes", "/implantacao", "/suporte", "/agenda", "/demos"}),
+        (ANA, set(TELAS)),
+    ],
+)
+def test_papel_por_tela(token, permitidas):
+    c = cliente_telas()
+    for rota in TELAS:
+        r = get(c, rota, token)
+        assert r.status_code == (200 if rota in permitidas else 403), (rota, r.status_code)
+
+
+def test_d8_configuracoes_so_gerente_e_link_escondido_na_lateral():
+    c = cliente_telas()
+    for t in (MARINA, RAFAEL, PAULO, CARLA):
+        assert get(c, "/configuracoes", t).status_code == 403
+        assert 'href="/configuracoes"' not in get(c, "/clientes", t).text
+        assert "Configurações" not in get(c, "/clientes", t).text  # o item some da lateral, não só o link
+        assert "Configurações" not in get(c, "/", t).text
+    r = get(c, "/configuracoes", ANA)
+    assert r.status_code == 200 and 'href="/configuracoes"' in r.text
+    # D9: planos, SLA e metas no estado vazio, sem valores inventados
+    assert "Nenhum SLA definido" in r.text and "Nenhuma meta definida" in r.text
+
+
+def test_d7_tecnico_e_suporte_nao_veem_mensalidade():
+    c = cliente_telas()
+    for t in (MARINA, RAFAEL, ANA):
+        h = get(c, "/clientes", t).text
+        assert "Mensalidade" in h and "R$ 149,00" in h
+    for t in (PAULO, CARLA):
+        h = get(c, "/clientes", t).text
+        assert "Mensalidade" not in h and "R$ 149,00" not in h
+        assert ">Plano<" not in h
+
+
+def test_d1_vistas_padrao():
+    c = cliente_telas()
+    assert 'aria-label="Vista kanban" aria-current="true"' in get(c, "/vendas", MARINA).text
+    assert 'aria-label="Vista lista" aria-current="true"' in get(c, "/suporte", CARLA).text
+    assert 'aria-label="Vista lista" aria-current="true"' in get(c, "/implantacao", RAFAEL).text
+    assert 'aria-label="Vista kanban" aria-current="true"' in get(c, "/suporte?vista=kanban", CARLA).text
+    assert "cd-demos" in get(c, "/demos", MARINA).text
+
+
+def test_d4_so_demos_compartilhadas():
+    h = get(cliente_telas(), "/demos", MARINA).text
+    assert "Demo Varejo" in h and "Demo Restaurante" in h and "Demo Serviços" in h
+    assert "Tempero Caboclo" not in h and "Reservada" not in h
+
+
+def test_d6_cinco_etapas_da_implantacao():
+    h = get(cliente_telas(), "/configuracoes", ANA).text
+    for e in ("Certificado A1", "Importação", "Homologação", "Treinamento", "Produção"):
+        assert e in h
+    assert "Contrato" not in h.split("Etapas da implantação")[1].split("</section>")[0]
+
+
+def test_parcial_devolve_so_a_area():
+    r = get(cliente_telas(), "/clientes?parcial=1", ANA)
+    assert r.status_code == 200 and 'id="cd-area"' in r.text and "cd-lat" not in r.text and "<html" not in r.text
+
+
+def test_vazios_e_fonte_nao_ligada():
+    c = cliente_telas(FonteVazia())
+    assert "Nenhum cliente ainda" in get(c, "/clientes", ANA).text
+    assert "Fila zerada" in get(c, "/suporte", ANA).text
+    assert "Semana livre" in get(c, "/agenda", ANA).text
+    for rota in ("/vendas", "/implantacao", "/demos"):
+        h = get(c, rota, ANA).text
+        assert "Ainda sem dados" in h and "quando a fonte for ligada" in h, rota
+
+
+def test_fonte_mooduo_sem_conexao_da_fonte_nao_ligada():
+    f = FonteMooduo(url="", empresa_id="")
+    assert f.clientes(None) is None and f.chamados(None) is None and f.funil(None) is None
+
+
+def test_tecnico_ve_so_chamados_de_campo_na_fila():
+    c = cliente_telas()
+    tec, sup = get(c, "/suporte", PAULO).text, get(c, "/suporte", CARLA).text
+    assert "#1042" in tec and "#1036" not in tec  # 1036 não é de campo
+    assert "#1036" in sup
+
+
+def test_acesso_303_para_o_login_e_registra_quem_e_quando(caplog):
+    c = cliente_telas()
+    with caplog.at_level("INFO", logger="mooduo.console.acesso"):
+        r = post(c, "/acesso/1", ANA)
+    assert r.status_code == 303 and r.headers["location"] == "https://navalhafina.mooduo.com.br/login"
+    linhas = [x for x in caplog.records if x.name == "mooduo.console.acesso"]
+    assert len(linhas) == 1
+    reg = json.loads(linhas[0].getMessage().split(" ", 1)[1])
+    assert reg["quem_email"] == "ana@mooduo.test" and reg["alvo"] == "1" and reg["tipo"] == "cliente" and reg["quando"]
+
+
+def test_acesso_vendedor_nao_abre_base_de_cliente_mas_abre_demo(caplog):
+    c = cliente_telas()
+    with caplog.at_level("INFO", logger="mooduo.console.acesso"):
+        assert post(c, "/acesso/1", MARINA).status_code == 403
+        r = post(c, "/acesso/demo-varejo", MARINA)
+    assert r.status_code == 303 and r.headers["location"] == "https://demo-varejo.mooduo.com.br/login"
+    assert len([x for x in caplog.records if x.name == "mooduo.console.acesso"]) == 1  # só a demo foi registrada
+    assert post(c, "/acesso/1").status_code == 401
+    assert post(c, "/acesso/nao-existe", ANA).status_code == 404
+
+
+def test_d2_d3_caixa_de_acesso_na_ficha():
+    c = cliente_telas()
+    liberado = get(c, "/clientes/1", ANA).text
+    assert "Acesso de suporte liberado até 17:41" in liberado and 'action="/acesso/1"' in liberado
+    sem = get(c, "/clientes/2", ANA).text  # D2: sem fonte, sem "liberado até"
+    assert "liberado até" not in sem
+    assert 'action="/acesso/2"' in sem and "cd-acesso aviso" in sem  # D3: botão clicável, aviso âmbar
+    vend = get(c, "/clientes/1", MARINA).text  # vendedor: sem botão em base de cliente
+    assert 'action="/acesso/1"' not in vend and "Seu papel abre só as demos" in vend
+
+
+def test_d5_conversa_do_chamado_so_registro():
+    h = get(cliente_telas(), "/suporte/1042", CARLA).text
+    assert "só registro" in h and "Nota interna" in h
+    assert "Responder ao cliente" not in h and ">Enviar<" not in h
+
+
+def test_acabamento_revisao_pr196():
+    c = cliente_telas()
+    # A3: Clientes sem alternador de vista (só lista)
+    assert 'aria-label="Vista kanban"' not in get(c, "/clientes", ANA).text
+    # A1 mantido: implantador vê plano e mensalidade
+    h = get(c, "/clientes", RAFAEL).text
+    assert "Mensalidade" in h and "R$ 149,00" in h
+    # A6: estados vazios das fichas com ícone
+    for caminho, tok in (("/clientes/1", ANA), ("/suporte/1042", CARLA), ("/demos/demo-varejo", MARINA)):
+        h = get(c, caminho, tok).text
+        assert 'class="cd-vz neutro mini"><span class="ico">' in h, caminho
+    # A7: ficha da implantação sem "Plano —"
+    assert ">Plano<" not in get(c, "/implantacao/i3", RAFAEL).text
+    # A8: Reiniciar desligado
+    for caminho in ("/demos", "/demos/demo-varejo"):
+        h = get(c, caminho, MARINA).text
+        assert 'aria-disabled="true" title="Ainda não ligado"' in h
+    # S2: sem alças de arrastar nas etapas
+    assert "⋮⋮" not in get(c, "/configuracoes", ANA).text
+    # A5: painel sem mensalidade no contrato e plano coerente com a ficha
+    p = get(c, "/", ANA).text
+    assert "R$ 790,00" not in p and "plano Varejo" not in p
+
+def test_etapas_de_configuracoes_sem_coluna_da_alca():
+    css = (Path(mooduo_console.__file__).parent / "static" / "console.css").read_text(encoding="utf-8")
+    assert ".cd-ord li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;" in css
+    assert ".cd-ord li{grid-template-columns:24px minmax(0,1fr) auto}" in css
+    assert "16px 24px minmax(0,1fr)" not in css and "28px minmax(0,1fr) auto auto" not in css

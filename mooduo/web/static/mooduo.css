@@ -864,7 +864,7 @@ pre.o-code { padding: 12px; border: 1px solid var(--mooduo-border); border-radiu
 .o-checks { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; }
 .o-check-opt { display: flex; align-items: center; gap: 8px; font-weight: 500; }
 .o-icon-grid { display: flex; flex-wrap: wrap; gap: 8px; }
-.o-icon-opt, .o-swatch { position: relative; cursor: pointer; border-radius: 12px; padding: 3px; border: 2px solid transparent; line-height: 0; }
+.o-icon-opt, .o-swatch { position: relative; cursor: pointer; border-radius: 8px; padding: 3px; border: 2px solid transparent; line-height: 0; }
 .o-icon-opt input, .o-swatch input { position: absolute; opacity: 0; }
 .o-icon-opt:has(input:checked), .o-swatch:has(input:checked) { border-color: var(--mooduo-primary); }
 .o-icon-opt:has(input:focus-visible), .o-swatch:has(input:focus-visible) { outline: 2px solid var(--mooduo-focus); }
@@ -1251,7 +1251,7 @@ dialog.o-modal:not([open]) { display: none !important; }
 .o-colpick:hover { color: var(--mooduo-primary); background: var(--mooduo-primary-soft); }
 .o-colpick svg { width: 16px; height: 16px; }
 .o-colpick-panel { position: fixed; z-index: 1500; min-width: 190px; max-height: 60vh; overflow: auto; padding: 6px 0; background: var(--mooduo-surface);
-  border: 1px solid var(--mooduo-border); border-radius: 6px; box-shadow: 0 6px 24px rgba(0,0,0,.16); font-size: 13px; }
+  border: 1px solid var(--mooduo-border); border-radius: 6px; box-shadow: var(--mooduo-shadow-pop); font-size: 13px; }
 .o-colpick-panel label { display: flex; align-items: center; gap: 8px; padding: 6px 14px; cursor: pointer; white-space: nowrap; }
 .o-colpick-panel label:hover { background: var(--mooduo-primary-tint); }
 
@@ -1411,7 +1411,7 @@ dialog.o-modal.o-export[open] {
 .o-import-erros { padding-left: 18px; }
 
 /* foto no cartão do kanban (produto, categoria) */
-.o-kanban-record .o-k-foto { width: 100%; height: 120px; object-fit: cover; border-radius: 10px; margin-bottom: 8px; background: var(--mooduo-bg); }
+.o-kanban-record .o-k-foto { width: 100%; height: 120px; object-fit: cover; border-radius: 8px; margin-bottom: 8px; background: var(--mooduo-bg); }
 
 /* produtos: cartão com foto, código em destaque e preço */
 .o-kanban-record.o-kanban-produto { display: grid; grid-template-columns: 84px 1fr; column-gap: 14px; row-gap: 2px; align-items: start; padding: 12px; }

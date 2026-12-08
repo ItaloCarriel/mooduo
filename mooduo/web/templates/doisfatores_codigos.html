@@ -27,7 +27,7 @@
   cp.onclick=function(){if(navigator.clipboard)navigator.clipboard.writeText(t).then(function(){cp.textContent='Copiados';setTimeout(function(){cp.textContent='Copiar'},2000)})};
   document.getElementById('cod-baixar').onclick=function(){var a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['Mooduo - códigos de recuperação\n'+t+'\n'],{type:'text/plain'}));a.download='mooduo-codigos-recuperacao.txt';a.click();};})();</script>
 <style>
-  .o-content > .o-form-sheet.o-2fa-cod { max-width: 640px; margin-left: auto; margin-right: auto; }
+  .o-content > .o-form-sheet.o-2fa-cod { max-width:none; margin-left:max(var(--o-gutter), calc((100% - 640px) / 2)); margin-right:max(var(--o-gutter), calc((100% - 640px) / 2)); }
   .o-2fa-cod .o-alert { margin: 12px 0 0; }
   .o-2fa-lista { list-style: none; padding: 0; margin: 12px 0 16px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
   .o-2fa-lista code { display: block; padding: 8px 10px; border: 1px solid var(--mooduo-border); border-radius: 4px; font-family: var(--mooduo-font-mono); font-size: 14px; letter-spacing: .06em; font-variant-numeric: tabular-nums; user-select: all; }

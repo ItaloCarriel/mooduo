@@ -6,7 +6,7 @@ import datetime as dt
 import logging
 
 from ..nucleo import matriz, xsd
-from ..nucleo.erros import ErroArtefatoAusente, ErroSchema
+from ..nucleo.erros import ErroArtefatoAusente, ErroJanelaVirada, ErroSchema
 from ..nucleo.matriz import Pacote
 
 log = logging.getLogger("mooduo.fiscal")
@@ -25,23 +25,35 @@ def validar_envio(envi, *, modelo: int = 55, em: dt.date | None = None, pacote: 
     return xsd.validar(envi, _doc(modelo), "envio", em=em, pacote=pacote)
 
 
-def validar_transmissao(envi, *, modelo: int = 55, em: dt.date | dt.datetime | None = None) -> Pacote:
+def validar_transmissao(envi, *, modelo: int = 55, em: dt.date | dt.datetime | None = None,
+                        avisos: list[str] | None = None) -> Pacote:
     """Validação local imediatamente antes de transmitir. ``em`` é o MOMENTO DA TRANSMISSÃO (fuso da empresa): o
-    pacote vigente nele é o que vale, não o do dhEmi. Na janela de virada (``matriz.pacote_da_janela``) valida também
-    no outro pacote; recusa em qualquer um dos dois = :class:`ErroSchema` e nada vai à rede."""
+    pacote vigente nele é o que vale, não o do dhEmi; recusa nele = :class:`ErroSchema` e nada vai à rede.
+
+    Na janela de virada (``matriz.janela_virada``: fuso da empresa ou de Brasília) valida também no outro pacote. Se
+    a virada é estrita (``janela_estrita: true`` no pacote novo), recusa no outro = :class:`ErroJanelaVirada` e nada
+    vai à rede. Sem a marca, a recusa vira AVISO (log + ``avisos``, que o transmissor grava como tentativa) e a nota
+    segue no pacote vigente."""
     em = em if em is not None else matriz.agora()
     p = validar_envio(envi, modelo=modelo, em=em)
-    outro = matriz.pacote_da_janela(_doc(modelo), em)
-    if outro is not None and outro.id != p.id:
+    j = matriz.janela_virada(_doc(modelo), em)
+    if j is not None and j.outro.id != p.id:
         try:
-            validar_envio(envi, modelo=modelo, pacote=outro.id)
+            validar_envio(envi, modelo=modelo, pacote=j.outro.id)
         except (ErroArtefatoAusente, FileNotFoundError) as exc:
-            log.warning("janela de virada %s/%s: XSD do %s ausente, validado só no vigente (%s)", p.id, outro.id,
-                        outro.id, exc)
+            aviso = f"Janela de virada {p.id}/{j.outro.id}: XSD do {j.outro.id} ausente, validado só no {p.id} ({exc})"
+            log.warning(aviso)
+            if avisos is not None:
+                avisos.append(aviso)
         except ErroSchema as exc:
-            raise ErroSchema(
-                f"Janela de virada {p.id}/{outro.id} ({matriz.dia_de(em):%d/%m/%Y}): o XML passa no {p.id}, vigente "
-                f"na transmissão, mas não no {outro.id}. Não foi transmitido. {exc}", exc.erros) from exc
+            base = (f"Janela de virada {p.id}/{j.outro.id} ({matriz.dia_de(em):%d/%m/%Y}, janela no fuso {j.fuso}): o "
+                    f"XML passa no {p.id}, vigente na transmissão, mas não no {j.outro.id}.")
+            if j.estrita:
+                raise ErroJanelaVirada(f"{base} Virada estrita: não foi transmitido. {exc}", exc.erros) from exc
+            aviso = f"{base} Virada não estrita: segue no {p.id}; aviso registrado. {exc}"
+            log.warning(aviso)
+            if avisos is not None:
+                avisos.append(aviso)
     return p
 
 

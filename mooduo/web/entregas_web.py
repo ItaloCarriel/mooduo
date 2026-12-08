@@ -41,6 +41,9 @@ def _numero(txt) -> Decimal | None:
     if not re.fullmatch(r"-?[\d.]*,?\d*", t) or not re.search(r"\d", t):
         raise FaturaErro(f"Quantidade inválida: {txt}.")
     if "," in t:
+        # Com vírgula, o ponto só pode ser separador de milhar (1.000,5); "1.2,5" e "1.2.3,4" são erro de digitação.
+        if not re.fullmatch(r"-?(\d{1,3}(\.\d{3})+|\d*),\d+", t):
+            raise FaturaErro(f"Quantidade inválida: {txt}. Use vírgula só para decimais (1,5) e ponto só para milhar (1.000,5).")
         t = t.replace(".", "").replace(",", ".")
     elif re.fullmatch(r"-?\d{1,3}(\.\d{3})+", t):
         raise FaturaErro(f"Quantidade ambígua: {txt}. Use vírgula para decimais (1,5) e escreva mil sem ponto (1000).")

@@ -369,7 +369,8 @@ def test_quantidade_em_pt_br():
 
     assert _numero("1,5") == D("1.5") and _numero("1.5") == D("1.5") and _numero("1000") == D("1000")
     assert _numero("1.000,25") == D("1000.25") and _numero(" ") is None
-    for ruim in ("1.500", "nan", "Infinity", "1e3", "abc"):
+    assert _numero(",5") == D("0.5") and _numero("-1.000,5") == D("-1000.5")
+    for ruim in ("1.2,5", "1.2.3,4", "1,2,3", "1.00,5", "1.500", "nan", "Infinity", "1e3", "abc"):
         with pytest.raises(FaturaErro):
             _numero(ruim)
 

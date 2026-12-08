@@ -116,3 +116,6 @@ def test_tela_de_mensagens_do_horario_mostra_o_link_publico(web, make_env):
     finally:
         with make_env("A", rollback=False) as env:
             env.conn.execute("DELETE FROM settings_value WHERE key IN ('geral.url_publica', 'servicos.tipo_padrao')")
+            # os presets e o horário gravados acima são commitados: se ficarem, garantir_tipos não recria os tipos da empresa A
+            for tabela in ("svc_notificacao", "svc_agendamento", "svc_transicao", "svc_situacao", "svc_tipo"):
+                env.conn.execute(f"DELETE FROM {tabela} WHERE company_id = %s", (env.company_id,))

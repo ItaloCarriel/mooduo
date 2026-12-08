@@ -142,6 +142,17 @@ def _republicar_pai(records: Model, destino: tuple) -> None:
         env[modelo_pai].browse(ids).write({})
 
 
+# Chaves de settings_value que nunca saem pela sincronização (segredos guardados em tabela própria, fora da sync).
+# Só estas chaves: o comportamento das demais configurações não muda.
+SETTINGS_LOCAIS = frozenset({"servicos.wa_token", "servicos.wa_chave"})
+
+
+def _settings_local(records: Model, rec) -> bool:
+    if records._name != "settings.value":
+        return False
+    return rec._records[0].get("key") in SETTINGS_LOCAIS
+
+
 def _outbox_hook(records: Model, action: str) -> None:
     destino = getattr(records, "_sync_pai", None)
     if destino and records:
@@ -152,6 +163,8 @@ def _outbox_hook(records: Model, action: str) -> None:
     env = records.env
     rows = []
     for rec in records:
+        if _settings_local(records, rec):
+            continue                                 # segredo local (ex.: token do WhatsApp): nunca publicado
         payload = json.loads(canonical_json(rec._sync_payload()))
         r = rec._records[0]
         cid = r.get("company_id") or env.company_id  # cadastro global: empresa que originou

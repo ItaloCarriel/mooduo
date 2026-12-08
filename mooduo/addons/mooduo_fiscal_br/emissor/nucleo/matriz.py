@@ -13,8 +13,14 @@ tiverem vigências (ou níveis) diferentes: a NFC-e usa o leiaute da NF-e e a vi
 Data que escolhe o pacote: a da TRANSMISSÃO/VALIDAÇÃO, no fuso da empresa (``momento_transmissao(env)``), e não o
 dhEmi. ``pacote_vigente`` aceita ``date`` ou ``datetime`` com fuso (vale a data no fuso do próprio valor); sem data,
 usa ``agora()`` no fuso padrão (``mooduo.clock``: TZ do processo ou America/Manaus), nunca ``date.today()``. Perto da
-meia-noite em que um pacote começa (``pacote_da_janela``: 22h da véspera às 2h do dia), o XML é validado nos dois
-pacotes antes de transmitir (``validator.validar_transmissao``). Ver docs/fiscal/ETAPA1_PL010I.md.
+meia-noite em que um pacote começa (``janela_virada``: 22h da véspera às 2h do dia, no fuso da empresa OU no horário
+de Brasília, que é o da SEFAZ), o XML é validado também no outro pacote (``validator.validar_transmissao``). Se o
+pacote novo tem ``janela_estrita: true``, recusa no outro pacote bloqueia a transmissão; sem a marca, vira aviso
+registrado. Ver docs/fiscal/ETAPA1_PL010I.md.
+
+Raio de um erro de carga: erro de nível/vigência em ``nfe``/``nfce`` bloqueia só esses dois documentos (CT-e, MDF-e e
+NFS-e continuam). ``emissor/checagem.py`` (``python -m mooduo checar-fiscal``) carrega a matriz e confere os XSD no
+build da imagem e antes do deploy: quem falha é o deploy, não o caixa.
 """
 
 from __future__ import annotations
@@ -38,6 +44,8 @@ NIVEL_RTC_IBSCBS = 1
 # Janela de virada: das 22h da véspera às 2h do dia em que um pacote começa (no fuso do momento da transmissão).
 JANELA_VIRADA_ANTES = dt.timedelta(hours=2)
 JANELA_VIRADA_DEPOIS = dt.timedelta(hours=2)
+# A SEFAZ vira no horário de Brasília: a janela vale também nesse fuso (no AC, UTC-5, 00:00 BRT = 22:00 local).
+FUSO_SEFAZ = ZoneInfo("America/Sao_Paulo")
 PASTA_XSD = Path(os.getenv("MOODUO_FISCAL_XSD", str(Path(__file__).resolve().parent.parent / "xsd")))
 
 
@@ -58,6 +66,7 @@ class Pacote:
     pasta_documento: str = ""
     normalizar_regex: bool = False
     nivel_rtc: int | None = None      # só nfe/nfce (obrigatório lá); None nos demais documentos
+    janela_estrita: bool = False      # virada que COMEÇA neste pacote: recusa no outro pacote, na janela, bloqueia
     extra: dict = field(default_factory=dict)
 
     @property
@@ -106,26 +115,84 @@ def _validar_vigencias(doc: str, pacotes: list[Pacote], caminho: str) -> None:
                                    f"para {b.id} ({b.nivel_rtc}); um pacote novo não pode desligar o IBS/CBS")
 
 
+def _janela_estrita(doc: str, p: dict, caminho: str) -> bool:
+    v = p.get("janela_estrita", False)
+    if not isinstance(v, bool):
+        raise ErroConfiguracao(f"matriz de versões {caminho}: {doc}/{p.get('id')} com 'janela_estrita' inválido: {v!r} "
+                               "(true ou false)")
+    return v
+
+
+# Matriz com estrutura errada (pacote sem ``id``, documento sem ``versao_leiaute``, data inválida, seção que não é
+# mapa/lista): vira ErroConfiguracao, nunca KeyError/TypeError solto. Na tela do PDV isso é mensagem e a venda paga
+# fica sem documento fiscal, pendente (nunca erro 500).
+ERROS_DE_ESTRUTURA = (KeyError, TypeError, ValueError, AttributeError)
+
+
+def _estrutura_invalida(onde: str, exc: Exception) -> ErroConfiguracao:
+    o_que = f"falta o campo {exc.args[0]!r}" if isinstance(exc, KeyError) and exc.args else f"{type(exc).__name__}: {exc}"
+    return ErroConfiguracao(f"matriz de versões {onde} com estrutura inválida ({o_que})")
+
+
+def _pacotes_do_documento(doc: str, d: dict, caminho: str) -> list[Pacote]:
+    try:
+        return _montar_pacotes(doc, d, caminho)
+    except ErroConfiguracao:
+        raise
+    except ERROS_DE_ESTRUTURA as exc:
+        raise _estrutura_invalida(f"{caminho}: {doc}", exc) from exc
+
+
+def _montar_pacotes(doc: str, d: dict, caminho: str) -> list[Pacote]:
+    pacotes = [Pacote(documento=doc, id=p["id"], nt=str(p.get("nt", "")), vigencia_inicio=_data(p.get("vigencia_inicio")),
+                      vigencia_fim=_data(p.get("vigencia_fim")), xsd=p.get("xsd") or {},
+                      verificar=bool(p.get("verificar")), versao_leiaute=str(d["versao_leiaute"]),
+                      algoritmo_assinatura=d["algoritmo_assinatura"], elemento_assinado=d["elemento_assinado"],
+                      namespace=d["namespace"], rotulo=d.get("rotulo", doc),
+                      pasta_documento=d.get("pasta_documento", ""),
+                      normalizar_regex=bool(d.get("normalizar_regex")), nivel_rtc=_nivel_rtc(doc, p, caminho),
+                      janela_estrita=_janela_estrita(doc, p, caminho))
+               for p in d.get("pacotes") or []]
+    if doc in DOCUMENTOS_RTC:
+        _validar_vigencias(doc, pacotes, caminho)
+    # mais recente primeiro: a vigência com início mais tarde que já começou é a que vale
+    return sorted(pacotes, key=lambda p: p.vigencia_inicio or dt.date.min, reverse=True)
+
+
 @lru_cache(maxsize=4)
-def _carregar(caminho: str) -> dict[str, list[Pacote]]:
-    with open(caminho, encoding="utf-8") as f:
-        bruto = yaml.safe_load(f) or {}
+def _carregar(caminho: str) -> tuple[dict[str, list[Pacote]], dict[str, str]]:
+    """(pacotes por documento, erro de carga por documento). Erro de nível/vigência em ``nfe``/``nfce`` (ou nfe e
+    nfce diferentes) fica registrado para OS DOIS e é levantado só quando alguém pede um deles: CT-e, MDF-e e NFS-e
+    continuam emitindo. Erro em outro documento ou no arquivo (ausente, ilegível, sem ``documentos``) continua derrubando
+    a carga inteira, sempre como ErroConfiguracao (ErroFiscal): quem chama mostra a mensagem, não estoura."""
+    try:
+        with open(caminho, encoding="utf-8") as f:
+            bruto = yaml.safe_load(f) or {}
+    except (OSError, UnicodeError, yaml.YAMLError) as exc:
+        raise ErroConfiguracao(f"matriz de versões {caminho} não pôde ser lida ({type(exc).__name__}: {exc})") from exc
+    documentos = bruto.get("documentos") if isinstance(bruto, dict) else None
+    if not isinstance(documentos, dict) or not documentos:
+        raise ErroConfiguracao(f"matriz de versões {caminho} sem a seção 'documentos' (mapa documento -> pacotes)")
     saida: dict[str, list[Pacote]] = {}
-    for doc, d in (bruto.get("documentos") or {}).items():
-        pacotes = [Pacote(documento=doc, id=p["id"], nt=str(p.get("nt", "")), vigencia_inicio=_data(p.get("vigencia_inicio")),
-                          vigencia_fim=_data(p.get("vigencia_fim")), xsd=p.get("xsd") or {},
-                          verificar=bool(p.get("verificar")), versao_leiaute=str(d["versao_leiaute"]),
-                          algoritmo_assinatura=d["algoritmo_assinatura"], elemento_assinado=d["elemento_assinado"],
-                          namespace=d["namespace"], rotulo=d.get("rotulo", doc),
-                          pasta_documento=d.get("pasta_documento", ""),
-                          normalizar_regex=bool(d.get("normalizar_regex")), nivel_rtc=_nivel_rtc(doc, p, caminho))
-                   for p in d.get("pacotes") or []]
-        if doc in DOCUMENTOS_RTC:
-            _validar_vigencias(doc, pacotes, caminho)
-        # mais recente primeiro: a vigência com início mais tarde que já começou é a que vale
-        saida[doc] = sorted(pacotes, key=lambda p: p.vigencia_inicio or dt.date.min, reverse=True)
-    _validar_nfe_nfce_iguais(saida, caminho)
-    return saida
+    erros: dict[str, str] = {}
+    for doc, d in documentos.items():
+        try:
+            saida[doc] = _pacotes_do_documento(doc, d, caminho)
+        except ErroConfiguracao as exc:
+            if doc not in DOCUMENTOS_RTC:
+                raise
+            saida[doc], erros[doc] = [], str(exc)
+    if not erros:
+        try:
+            _validar_nfe_nfce_iguais(saida, caminho)
+        except ErroConfiguracao as exc:
+            erros = {doc: str(exc) for doc in DOCUMENTOS_RTC}
+    if erros:                                   # erro num dos dois bloqueia os dois (viram juntos)
+        primeiro = next(iter(erros.values()))
+        for doc in DOCUMENTOS_RTC:
+            if doc in saida:
+                erros.setdefault(doc, primeiro)
+    return saida, erros
 
 
 def _validar_nfe_nfce_iguais(saida: dict[str, list[Pacote]], caminho: str) -> None:
@@ -137,12 +204,13 @@ def _validar_nfe_nfce_iguais(saida: dict[str, list[Pacote]], caminho: str) -> No
     def _f(d):
         return d.isoformat() if d else "-"
 
-    linhas = {doc: [(p.vigencia_inicio, p.vigencia_fim, p.nivel_rtc)
+    linhas = {doc: [(p.vigencia_inicio, p.vigencia_fim, p.nivel_rtc, p.janela_estrita)
                     for p in sorted(saida[doc], key=lambda p: p.vigencia_inicio or dt.date.min)]
               for doc in DOCUMENTOS_RTC}
     a, b = (linhas[d] for d in DOCUMENTOS_RTC)
     if a != b:
-        txt = {d: ", ".join(f"{_f(i)}..{_f(f)} (nivel {n})" for i, f, n in linhas[d]) for d in DOCUMENTOS_RTC}
+        txt = {d: ", ".join(f"{_f(i)}..{_f(f)} (nivel {n}{', janela estrita' if e else ''})" for i, f, n, e in linhas[d])
+               for d in DOCUMENTOS_RTC}
         raise ErroConfiguracao(f"matriz de versões {caminho}: nfe e nfce com vigências diferentes; a NFC-e usa o "
                                f"leiaute da NF-e e as duas viram no mesmo dia. nfe: {txt['nfe']} | nfce: {txt['nfce']}")
 
@@ -187,9 +255,18 @@ def dia_de(em=None) -> dt.date:
     return em
 
 
-def matriz() -> dict[str, list[Pacote]]:
+def caminho_matriz() -> str:
     # vazio = a matriz do repositório (o docker-compose repassa a variável mesmo quando não definida)
-    return _carregar(os.getenv("MOODUO_FISCAL_MATRIZ") or str(PASTA_CONFIG / "matriz_versoes.yaml"))
+    return os.getenv("MOODUO_FISCAL_MATRIZ") or str(PASTA_CONFIG / "matriz_versoes.yaml")
+
+
+def matriz() -> dict[str, list[Pacote]]:
+    return _carregar(caminho_matriz())[0]
+
+
+def erros_de_carga() -> dict[str, str]:
+    """Documentos bloqueados por erro de configuração na matriz (só nfe/nfce): documento -> mensagem."""
+    return dict(_carregar(caminho_matriz())[1])
 
 
 def documentos() -> list[str]:
@@ -197,8 +274,11 @@ def documentos() -> list[str]:
 
 
 def pacotes(documento: str) -> list[Pacote]:
+    saida, erros = _carregar(caminho_matriz())
+    if documento in erros:
+        raise ErroConfiguracao(erros[documento])
     try:
-        return matriz()[documento]
+        return saida[documento]
     except KeyError:
         raise ErroConfiguracao(f"documento fiscal sem entrada na matriz de versões: {documento!r}") from None
 
@@ -219,10 +299,25 @@ def pacote_vigente(documento: str, em: dt.date | dt.datetime | None = None, *, f
     raise ErroConfiguracao(f"{documento}: nenhum pacote vigente em {dia:%d/%m/%Y}")
 
 
-def pacote_da_janela(documento: str, momento) -> Pacote | None:
-    """Na janela de virada (das 22h da véspera às 2h do dia em que um pacote começa, no fuso do ``momento``), o OUTRO
-    pacote: o que está para entrar (antes da meia-noite) ou o que acabou de sair (depois). Fora da janela, ou com
-    ``momento`` sem hora/fuso, ``None``."""
+@dataclass(frozen=True)
+class Janela:
+    """Momento dentro da janela de uma virada. ``vigente`` é o pacote do dia no fuso do momento (o que vale);
+    ``outro`` é o do outro lado da virada; ``novo`` é o que começa nela, e ``estrita`` vem dele."""
+    vigente: Pacote
+    outro: Pacote
+    novo: Pacote
+    estrita: bool
+    fuso: str
+
+
+def _na_janela(inicio: dt.date, momento: dt.datetime, fuso) -> bool:
+    virada = dt.datetime.combine(inicio, dt.time(0), fuso)
+    return virada - JANELA_VIRADA_ANTES <= momento < virada + JANELA_VIRADA_DEPOIS
+
+
+def janela_virada(documento: str, momento) -> Janela | None:
+    """Janela de virada: das 22h da véspera às 2h do dia em que um pacote começa, no fuso do ``momento`` (o da
+    empresa) OU no horário de Brasília (``FUSO_SEFAZ``). Fora dela, ou com ``momento`` sem hora/fuso, ``None``."""
     if not isinstance(momento, dt.datetime) or momento.tzinfo is None:
         return None
     lista = pacotes(documento)
@@ -230,14 +325,27 @@ def pacote_da_janela(documento: str, momento) -> Pacote | None:
     for p in lista:
         if p.vigencia_inicio is None:
             continue
-        virada = dt.datetime.combine(p.vigencia_inicio, dt.time(0), momento.tzinfo)
-        if not (virada - JANELA_VIRADA_ANTES <= momento < virada + JANELA_VIRADA_DEPOIS):
+        fuso = next((f for f in (momento.tzinfo, FUSO_SEFAZ) if _na_janela(p.vigencia_inicio, momento, f)), None)
+        if fuso is None:
             continue
-        if p is not vigente:
-            return p
         vespera = p.vigencia_inicio - dt.timedelta(days=1)
-        return next((q for q in lista if q is not p and q.vigente_em(vespera)), None)
+        anterior = next((q for q in lista if q is not p and q.vigente_em(vespera)), None)
+        if anterior is None:
+            continue
+        if vigente is p:
+            outro = anterior
+        elif vigente is anterior:
+            outro = p
+        else:
+            continue
+        return Janela(vigente, outro, p, p.janela_estrita, str(getattr(fuso, "key", fuso)))
     return None
+
+
+def pacote_da_janela(documento: str, momento) -> Pacote | None:
+    """O OUTRO pacote quando ``momento`` está na janela de virada (ver :func:`janela_virada`); senão ``None``."""
+    j = janela_virada(documento, momento)
+    return j.outro if j else None
 
 
 def inicio_ibscbs(documento: str = "nfe") -> dt.date | None:

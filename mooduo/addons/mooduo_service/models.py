@@ -840,14 +840,17 @@ def _apos_eventos(records, action) -> None:
     """Linha do tempo: a abertura e cada troca de situação da OS."""
     if not records or records._name != "svc.ordem":
         return
-    from .servico import registrar_evento
+    from .servico import ramo, registrar_evento
 
     mudou = "situacao_id" in getattr(records, "_touched", ())
     if action != "criado" and not mudou:
         return
+    atendimento = action == "criado" and ramo(records.env) in ("petshop", "salao", "barbearia")
     for r in records:
-        if action == "criado":
-            registrar_evento(records.env, r.id, "abertura", f"{r.nome or 'OS'} aberta")
+        if action == "criado":                       # pet shop, salão e barbearia falam em "atendimento" (masculino)
+            texto = (f"Atendimento {r.nome or ''} aberto".replace("  ", " ") if atendimento
+                     else f"{r.nome or 'OS'} aberta")
+            registrar_evento(records.env, r.id, "abertura", texto)
         if mudou or (action == "criado" and r.situacao_id):
             sit = records.env["svc.situacao"].browse([r.situacao_id]) if r.situacao_id else None
             if sit:

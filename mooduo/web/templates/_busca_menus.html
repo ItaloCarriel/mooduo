@@ -1,0 +1,36 @@
+{# Caixa de busca de apps e menus (paleta do Odoo). Embutida na home (home.html) e servida em /busca/menus para as
+   outras telas; o comportamento fica no home_busca.js (carregado no base.html). Lista: busca_menus.itens_busca #}
+{% import "_ui.html" as ui with context %}
+<div id="o-busca-menus">
+<style>
+  .o-modal.o-cmd { width: min(640px, calc(100vw - 32px)); max-height: min(600px, calc(100vh - 96px)); margin-top: 10vh;
+    display: flex; flex-direction: column; overflow: hidden; background: var(--mooduo-surface); }
+  .o-cmd-head { display: flex; align-items: center; gap: 10px; flex: none; padding: 14px 20px; border-bottom: 1px solid var(--mooduo-border); }
+  .o-cmd-head input { flex: 1; min-width: 0; height: 30px; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; font-size: 1rem; }
+  .o-cmd-head .o-icon { width: 18px; height: 18px; flex: none; color: var(--mooduo-text-muted); }
+  .o-cmd-lista { flex: 1; min-height: 0; overflow: auto; padding: 4px 0 8px; }
+  .o-cmd-grupo { padding: 12px 20px 6px; font: 600 11px/1 var(--mooduo-font-body); letter-spacing: .06em; text-transform: uppercase; color: var(--mooduo-text-muted); }
+  .o-cmd-grupo ~ .o-cmd-grupo { margin-top: 4px; border-top: 1px solid var(--mooduo-border); }
+  .o-cmd-item { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 6px 20px; color: var(--mooduo-text); text-decoration: none; cursor: pointer; }
+  .o-cmd-item.is-active { background: var(--mooduo-primary-tint); }
+  .o-cmd-item .o-app-icon { flex: none; }
+  .o-cmd-txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .o-cmd-dica { display: none; flex: none; font-size: 12px; color: var(--mooduo-text-muted); }
+  .o-cmd-item.is-active .o-cmd-dica { display: inline; }
+  .o-modal.o-cmd .o-cmd-vazio { margin: 0; padding: 20px; color: var(--mooduo-text-muted); }
+  .o-modal.o-cmd > footer { flex: none; padding: 10px 20px; font-size: 13px; color: var(--mooduo-text-muted); }
+  .o-modal.o-cmd kbd { padding: 1px 5px; border: 1px solid var(--mooduo-border); border-radius: 4px; font: 600 11px/1.4 var(--mooduo-font-body); background: var(--mooduo-surface); }
+  @media (max-width: 700px) { .o-modal.o-cmd { margin-top: 16px; } .o-cmd-dica { display: none !important; } }
+</style>
+<dialog id="o-home-busca" class="o-modal o-cmd" aria-label="Pesquisar apps e menus">
+  <div class="o-cmd-head">
+    <input type="text" data-cmd-q placeholder="Pesquisar apps e menus…" aria-label="Pesquisar apps e menus" autocomplete="off" spellcheck="false"
+           role="combobox" aria-expanded="true" aria-controls="o-home-busca-lista" aria-autocomplete="list">
+    {{ ui.icon('search') }}
+  </div>
+  <div class="o-cmd-lista" id="o-home-busca-lista" data-cmd-lista role="listbox" aria-label="Resultados"></div>
+  <footer><span><b>Dica</b>: comece a digitar em qualquer tela para abrir · <kbd>↑</kbd> <kbd>↓</kbd> navegar · <kbd>Enter</kbd> abrir · <kbd>Esc</kbd> fechar</span></footer>
+  {% for a in apps if a.ready and a.href %}<template data-cmd-icone="{{ a.key }}">{% if a.custom %}{{ ui.custom_icon(a.icon, a.color, 24) }}{% else %}{{ ui.app_icon(a.key, 24) }}{% endif %}</template>{% endfor %}
+</dialog>
+<script type="application/json" id="o-home-busca-dados">{{ itens_busca(ctx, apps)|tojson }}</script>
+</div>

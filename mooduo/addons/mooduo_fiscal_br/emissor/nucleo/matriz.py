@@ -123,7 +123,27 @@ def _janela_estrita(doc: str, p: dict, caminho: str) -> bool:
     return v
 
 
+# Matriz com estrutura errada (pacote sem ``id``, documento sem ``versao_leiaute``, data inválida, seção que não é
+# mapa/lista): vira ErroConfiguracao, nunca KeyError/TypeError solto. Na tela do PDV isso é mensagem e a venda paga
+# fica sem documento fiscal, pendente (nunca erro 500).
+ERROS_DE_ESTRUTURA = (KeyError, TypeError, ValueError, AttributeError)
+
+
+def _estrutura_invalida(onde: str, exc: Exception) -> ErroConfiguracao:
+    o_que = f"falta o campo {exc.args[0]!r}" if isinstance(exc, KeyError) and exc.args else f"{type(exc).__name__}: {exc}"
+    return ErroConfiguracao(f"matriz de versões {onde} com estrutura inválida ({o_que})")
+
+
 def _pacotes_do_documento(doc: str, d: dict, caminho: str) -> list[Pacote]:
+    try:
+        return _montar_pacotes(doc, d, caminho)
+    except ErroConfiguracao:
+        raise
+    except ERROS_DE_ESTRUTURA as exc:
+        raise _estrutura_invalida(f"{caminho}: {doc}", exc) from exc
+
+
+def _montar_pacotes(doc: str, d: dict, caminho: str) -> list[Pacote]:
     pacotes = [Pacote(documento=doc, id=p["id"], nt=str(p.get("nt", "")), vigencia_inicio=_data(p.get("vigencia_inicio")),
                       vigencia_fim=_data(p.get("vigencia_fim")), xsd=p.get("xsd") or {},
                       verificar=bool(p.get("verificar")), versao_leiaute=str(d["versao_leiaute"]),
@@ -143,12 +163,19 @@ def _pacotes_do_documento(doc: str, d: dict, caminho: str) -> list[Pacote]:
 def _carregar(caminho: str) -> tuple[dict[str, list[Pacote]], dict[str, str]]:
     """(pacotes por documento, erro de carga por documento). Erro de nível/vigência em ``nfe``/``nfce`` (ou nfe e
     nfce diferentes) fica registrado para OS DOIS e é levantado só quando alguém pede um deles: CT-e, MDF-e e NFS-e
-    continuam emitindo. Erro em outro documento (arquivo malformado) continua derrubando a carga inteira."""
-    with open(caminho, encoding="utf-8") as f:
-        bruto = yaml.safe_load(f) or {}
+    continuam emitindo. Erro em outro documento ou no arquivo (ausente, ilegível, sem ``documentos``) continua derrubando
+    a carga inteira, sempre como ErroConfiguracao (ErroFiscal): quem chama mostra a mensagem, não estoura."""
+    try:
+        with open(caminho, encoding="utf-8") as f:
+            bruto = yaml.safe_load(f) or {}
+    except (OSError, UnicodeError, yaml.YAMLError) as exc:
+        raise ErroConfiguracao(f"matriz de versões {caminho} não pôde ser lida ({type(exc).__name__}: {exc})") from exc
+    documentos = bruto.get("documentos") if isinstance(bruto, dict) else None
+    if not isinstance(documentos, dict) or not documentos:
+        raise ErroConfiguracao(f"matriz de versões {caminho} sem a seção 'documentos' (mapa documento -> pacotes)")
     saida: dict[str, list[Pacote]] = {}
     erros: dict[str, str] = {}
-    for doc, d in (bruto.get("documentos") or {}).items():
+    for doc, d in documentos.items():
         try:
             saida[doc] = _pacotes_do_documento(doc, d, caminho)
         except ErroConfiguracao as exc:

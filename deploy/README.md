@@ -11,11 +11,24 @@ Arquivo: `deploy/compose.cloud.yml` (não mexe no `docker-compose.yml` de desenv
 - Imagens do Site em `/app/data/site-media`, dentro do volume `mooduo_data`: sobrevivem a recriar o container.
 - `/tmp` do app em tmpfs (o PEM temporário do certificado não fica em disco).
 
+## Antes de cada deploy: checar-fiscal (obrigatório)
+Depois do build/pull da imagem nova e antes de subir o app, confira a matriz de versões fiscal e os XSD oficiais no
+ambiente real: imagem nova + `.env`, inclusive `MOODUO_FISCAL_MATRIZ`, se definido. **Se não terminar com 0, o deploy
+não acontece**: não suba o app (o container antigo segue no ar) e chame o Fiscal. Sem banco, sem rede, sem SEFAZ.
+- Instalação local: `scripts\checar_fiscal_antes_do_deploy.ps1`, que roda o comando abaixo e sai com o mesmo código.
+  ```
+  docker compose --env-file C:\PROJETOS\mooduo\.env run --rm --no-deps -T app python -m mooduo checar-fiscal
+  ```
+- Nuvem: no bloco abaixo, o `&&` impede o `up -d` quando a checagem falha.
+
+Detalhes: `docs/fiscal/ETAPA1_PL010I.md`, seções "Rodada 2" e "Rodada 3".
+
 ## Uso (no servidor, depois de criado)
 ```
 cp deploy/env.cloud.example .env.cloud      # preencher só no servidor
 docker compose -f deploy/compose.cloud.yml --env-file .env.cloud config    # confere: nenhum "ports:"
-docker compose -f deploy/compose.cloud.yml --env-file .env.cloud up -d
+docker compose -f deploy/compose.cloud.yml --env-file .env.cloud run --rm --no-deps -T app python -m mooduo checar-fiscal \
+  && docker compose -f deploy/compose.cloud.yml --env-file .env.cloud up -d
 ```
 Segredos (senhas, `MOODUO_SECRET_KEY`, `TUNNEL_TOKEN`) só no `.env.cloud` do servidor, nunca no repositório.
 

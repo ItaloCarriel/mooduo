@@ -666,7 +666,7 @@ body.cd-pagina{margin:0;background:var(--cd-fundo);color:var(--cd-texto);font:40
 .cd-conf>header p{margin:0 0 8px;color:var(--cd-muted);line-height:1.45}
 .cd-conf .cont{min-width:0}
 .cd-ord{list-style:none;margin:0;padding:0;border:1px solid var(--cd-borda);border-radius:var(--cd-r-ctl)}
-.cd-ord li{display:grid;grid-template-columns:28px minmax(0,1fr) auto auto;gap:10px;align-items:center;min-height:40px;padding:0 10px;border-top:1px solid var(--cd-borda)}
+.cd-ord li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center;min-height:40px;padding:0 10px;border-top:1px solid var(--cd-borda)}
 .cd-ord li:first-child{border-top:0}
 .cd-ord .n{width:24px;height:24px;border-radius:var(--cd-r-ctl);background:var(--cd-tint);color:var(--cd-verde);font-weight:600;display:grid;place-items:center;font-size:12px}
 .cd-ord small{color:var(--cd-muted);font-size:12px}
@@ -804,7 +804,7 @@ body.cd-pagina{margin:0;background:var(--cd-fundo);color:var(--cd-texto);font:40
   .cd-demos{grid-template-columns:minmax(0,1fr)}
   .cd-demo .bts .cd-bt{height:36px}
   .cd-estados{grid-template-columns:minmax(0,1fr)}
-  .cd-ord li{grid-template-columns:16px 24px minmax(0,1fr) auto}
+  .cd-ord li{grid-template-columns:24px minmax(0,1fr) auto}
   .cd-ord li>.x{display:none}
   .cd-conf{padding:14px}
 }

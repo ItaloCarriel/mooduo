@@ -11,6 +11,6 @@
 .anx-bloco { border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md); padding: 16px; background: var(--mooduo-surface);
   display: flex; flex-direction: column; gap: 8px; }
 .anx-bloco h3 { margin: 0 0 4px; font-size: 1rem; }
-.anx-pad { width: 100%; height: 200px; border: 1px dashed var(--mooduo-border-strong); border-radius: 12px; background: #fff;
+.anx-pad { width: 100%; height: 200px; border: 1px dashed var(--mooduo-border-strong); border-radius: 8px; background: #fff;
   touch-action: none; cursor: crosshair; }
 .anx-acoes { display: flex; gap: 8px; justify-content: flex-end; }

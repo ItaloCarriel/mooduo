@@ -845,7 +845,7 @@ def _apos_eventos(records, action) -> None:
         return
     for r in records:
         if action == "criado":
-            registrar_evento(records.env, r.id, "abertura", f"OS {r.nome or ''} aberta".replace("  ", " "))
+            registrar_evento(records.env, r.id, "abertura", f"{r.nome or 'OS'} aberta")
         if mudou or (action == "criado" and r.situacao_id):
             sit = records.env["svc.situacao"].browse([r.situacao_id]) if r.situacao_id else None
             if sit:

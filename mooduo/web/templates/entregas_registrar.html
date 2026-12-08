@@ -1,0 +1,52 @@
+{% extends "_fragment.html" if fragment else "base.html" %}
+{% block title %}{{ titulo }}{% endblock %}
+{% block content %}
+{% if not fragment %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Carrinhos', '/carrinhos'), (car.nome, voltar), (titulo, None)]) }}
+    <div class="o-form-buttons">
+      <button type="submit" form="entregas-registrar-form" class="o-btn o-btn-primary">Registrar</button>
+      <a class="o-btn o-btn-secondary" href="{{ voltar }}">Descartar</a>
+    </div>
+  </div>
+</div>
+<div class="o-content o-form-view">
+  <div class="o-form-renderer">
+{% else %}<div class="o-item-modal">
+  <header class="o-field-editor-head"><h2>{{ titulo }} · {{ car.nome }}</h2><button type="button" class="o-btn o-btn-secondary" data-dialog-close>Fechar</button></header>
+{% endif %}
+    {% if error %}<div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }}<div><b>Não foi registrado.</b> {{ error }}</div></div>{% endif %}
+    <form id="entregas-registrar-form" class="{{ '' if fragment else 'o-form-sheet' }}" method="post" action="{{ action }}"
+          data-entregas-registrar {% if fragment %}data-modal="1"{% endif %}>
+      {% if not fragment %}<div class="o-title"><h1>{{ titulo }}</h1></div>{% endif %}
+      <p class="o-muted">{{ car.nome }}{% if car.parceiro %} · {{ car.parceiro }}{% endif %}. Informe quanto {{ 'saiu' if car.entrega else 'chegou' }} agora em cada item; o que ficar vazio não muda. Não move estoque.</p>
+      <div class="o-grid"><table class="o-grid-table">
+        <thead><tr><th>Item</th><th class="num">Pedido</th><th class="num">{{ feito }}</th><th class="num">Falta</th><th class="num">Agora</th></tr></thead>
+        <tbody>
+          {% for i in itens %}
+          <tr{% if not i.aberto %} class="o-muted"{% endif %}>
+            <td>{{ i.descricao }}</td>
+            <td class="num">{{ i.quantidade }}</td>
+            <td class="num">{{ i.feita }}</td>
+            <td class="num">{{ i.pendente }}</td>
+            <td class="num"><input class="o-input num" name="q_{{ i.id }}" inputmode="decimal" autocomplete="off" size="8"
+                   value="{{ valores.get(i.id, '') }}" placeholder="{{ i.pendente if i.aberto else '' }}" aria-label="{{ feito }} agora: {{ i.descricao }}"></td>
+          </tr>
+          {% else %}
+          <tr><td colspan="5" class="o-muted">Este carrinho não tem itens.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table></div>
+      {% if fragment %}
+      <footer>
+        <button type="submit" class="o-btn o-btn-primary" data-loading-text="Registrando…">Registrar</button>
+        <button type="button" class="o-btn o-btn-secondary" data-dialog-close>Descartar</button>
+      </footer>
+      {% endif %}
+    </form>
+{% if not fragment %}
+  </div>
+</div>
+{% else %}</div>{% endif %}
+{% endblock %}

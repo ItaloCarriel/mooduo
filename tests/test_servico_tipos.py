@@ -132,6 +132,22 @@ def test_os_do_tipo_comeca_na_primeira_situacao_e_so_segue_as_transicoes(make_en
         assert textos[0].endswith(" aberta") and not textos[0].startswith("OS OS") and "Situação: Orçamento" in textos and "Situação: Aguardando aprovação" in textos
 
 
+@pytest.mark.parametrize("ramo, esperado", [("", "{nome} aberta"), ("petshop", "Atendimento {nome} aberto"),
+                                            ("salao", "Atendimento {nome} aberto"),
+                                            ("barbearia", "Atendimento {nome} aberto")])
+def test_evento_de_abertura_respeita_o_termo_do_ramo(make_env, ramo, esperado):
+    from mooduo.addons.mooduo_settings.models import set_values
+
+    with make_env("A") as env:
+        set_values(env, {"servicos.tipo_padrao": ramo})
+        assert S.ramo(env) == ramo
+        t, cli = _tipo(env, "petshop"), _cliente(env, "Cliente abertura")
+        t.write({"exige_ativo": False})
+        os_ = _os_com_item(env, t, cli)
+        [abertura] = env["svc.evento"].search(Filter.and_(Filter.eq("ordem_id", os_.id), Filter.eq("tipo", "abertura")))
+        assert os_.nome.startswith("OS/") and abertura.descricao == esperado.format(nome=os_.nome)
+
+
 def test_aprovacao_do_cliente_libera_o_recebimento(make_env):
     with make_env("A") as env:
         t, cli = _tipo(env, "oficina"), _cliente(env, "Cliente aprova")

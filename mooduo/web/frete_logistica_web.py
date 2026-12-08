@@ -20,9 +20,10 @@ router = APIRouter()
 
 CONFIG["frete.tabela"] = _fin(
     "/frete/tabelas", "Tabelas de frete", "tabela", "tabelas", "Nova tabela", female=True, app="frete",
+    active_field="ativo",
     empty_text="Valor fixo, R$ por kg e R$ por km por origem e destino. Uma tabela geral ou uma por cliente.")
 CONFIG["frete.trecho"] = _fin(
-    "/frete/trechos", "Trechos", "trecho", "trechos", "Cadastrar trecho", app="frete",
+    "/frete/trechos", "Trechos", "trecho", "trechos", "Cadastrar trecho", app="frete", no_archive=True,
     empty_text="Distância e tempo entre duas cidades. A roteirização ordena as paradas com estes trechos.")
 CONFIG["frete.praca"] = _fin(
     "/frete/pracas", "Praças de pedágio", "praça", "praças", "Cadastrar praça", female=True, app="frete",
@@ -84,6 +85,8 @@ async def rastreio_api(request: Request):
         corpo = await request.json()
     except Exception:  # noqa: BLE001
         return _json_erro(400, "Envie o corpo em JSON.")
+    if not isinstance(corpo, dict):
+        return _json_erro(400, "Envie um objeto JSON.")
     cm = _env_do_token(request)
     if cm is None:
         return _json_erro(401, "Token inválido ou vencido.")
@@ -148,7 +151,7 @@ def api_cotar(request: Request, tabela: uuid.UUID, peso: str = "0", origem: uuid
                 raise L.LogisticaErro("Nenhuma linha da tabela atende esta origem e este destino.")
             distancia = km
             if distancia is None and origem and destino:
-                trecho = L.trechos_da_empresa(env).get((str(origem), str(destino)))
+                trecho = L._trecho(L.trechos_da_empresa(env), str(origem), str(destino))   # vale nos dois sentidos
                 distancia = str(trecho[0]) if trecho else None
             if distancia is None:
                 raise L.LogisticaErro("Informe a distância (km) ou cadastre o trecho.")

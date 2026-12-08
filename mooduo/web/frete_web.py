@@ -94,7 +94,7 @@ def botoes_com_logistica(rec) -> list[dict]:
     if rec.env["frete.viagem_praca"].search_count(Filter.eq("viagem_id", rec.id)):
         out.append({"url": base + "/calcular-pedagio", "label": "Calcular pedágio", "method": "post"})
         vale = rec.env["frete.vale_pedagio"].search(Filter.eq("viagem_id", rec.id), limit=1)
-        if vale and vale.situacao != "comprado":
+        if vale and vale.situacao != "comprado" and rec.estado == "rascunho":   # depois do MDF-e o vale não grava
             out.append({"url": base + "/comprar-vale-pedagio", "label": "Comprar vale-pedágio",
                         "confirm": "Compra o vale-pedágio na operadora configurada (cobrança real). Confira praças e valor.",
                         "confirm_title": "Comprar o vale-pedágio desta viagem?"})

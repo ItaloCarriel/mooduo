@@ -44,7 +44,10 @@ def _q(v: Decimal) -> Decimal:
 def _dec(v) -> Decimal:
     if v in (None, ""):
         return ZERO
-    return Decimal(str(v))
+    try:
+        return Decimal(str(v))
+    except ArithmeticError:   # InvalidOperation: texto que não é número
+        raise LogisticaErro(f"Valor numérico inválido: {v!r}.") from None
 
 
 # --------------------------------------------------------------------------- roteirização
@@ -327,8 +330,10 @@ def comprar_vale(env, viagem_id, codigo_operadora: str) -> dict:
         raise LogisticaErro("Calcule o pedágio antes de comprar o vale.")
     if registro.situacao == "comprado":
         raise LogisticaErro("Este vale já foi comprado.")
-    adaptador = operadora(codigo_operadora)
     viagem = env["frete.viagem"].browse([viagem_id])
+    if not viagem or viagem.estado != "rascunho":   # depois do MDF-e emitido os campos do vale não podem mais ser gravados
+        raise LogisticaErro("O vale-pedágio só pode ser comprado com a viagem em rascunho (antes do MDF-e).")
+    adaptador = operadora(codigo_operadora)
     nomes = [p.nome for p in pracas_da_viagem(env, viagem_id)]
     try:
         compra = adaptador.comprar(viagem={"id": str(viagem_id), "nome": viagem.nome}, valor=_dec(registro.valor_estimado),

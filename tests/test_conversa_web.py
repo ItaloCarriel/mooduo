@@ -46,6 +46,8 @@ def test_nota_anexo_atividade_e_botao(web_qa):
     assert r.status_code == 303
     pagina = web_qa.get(f"/servicos/{rid}/conversa").text
     assert "Cliente pediu orçamento por escrito" in pagina and "Nota interna" in pagina
+    assert 'class="cv-dia"' in pagina and "Registrar nota interna" in pagina                    # separador por dia
+    assert re.search(r"OS/\d{4}/\d+ aberta", pagina) and "OS OS/" not in pagina               # abertura sem "OS" dobrado
     aid = re.search(r"/servicos/conversa/anexos/([0-9a-f-]{36})", pagina).group(1)
     arq = web_qa.get(f"/servicos/conversa/anexos/{aid}")
     assert arq.status_code == 200 and arq.headers["content-type"] == "image/png"
@@ -135,7 +137,8 @@ def test_configuracao_so_admin_e_plano_pela_tela(web_qa):
     adm = _admin()
     adm.execute("UPDATE core_user SET is_admin = true WHERE id = %s", (web_qa.empresa.user_id,))
     try:
-        assert web_qa.get("/servicos/atividades/planos").status_code == 200
+        vazio = web_qa.get("/servicos/atividades/planos")
+        assert vazio.status_code == 200 and "Nenhum plano ainda." in vazio.text and "o-app-icon" in vazio.text
         assert "Novo plano" in web_qa.get("/servicos/atividades/planos?editar=novo").text
         r = web_qa.post("/servicos/atividades/planos", data={
             "nome": "Plano da tela", "novo": "1", "linhas": "2", "p0_tipo_id": _tipo(cid, "ligar"), "p0_resumo": "Passo A",
@@ -145,7 +148,8 @@ def test_configuracao_so_admin_e_plano_pela_tela(web_qa):
         assert "Plano da tela" in web_qa.get("/servicos/atividades/planos").text
         r = web_qa.post("/servicos/atividades/tipos", data={"nome": "Conferir peça", "prazo_qtd": "2",
                                                              "prazo_unidade": "dias_uteis", "encadeamento": "sugerir"})
-        assert "Conferir peça" in web_qa.get("/servicos/atividades/tipos").text
+        tipos = web_qa.get("/servicos/atividades/tipos").text
+        assert "Conferir peça" in tipos and "Prazo 0 = vence no mesmo dia" in tipos                 # dica do formulário
         rid = _os(cid)
         pagina = web_qa.get(f"/servicos/{rid}/conversa").text
         pid = re.search(r'<option value="([0-9a-f-]{36})">Plano da tela', pagina).group(1)
@@ -168,3 +172,12 @@ def test_modulo_desinstalado_responde_404(web_qa):
     finally:
         adm.execute("UPDATE mooduo_module_state SET state = 'installed' WHERE name = 'mooduo_mensagens'")
         adm.close()
+
+
+def test_telefone_do_destino_formatado():
+    from mooduo.web.conversa_web import _telefone_fmt
+
+    assert _telefone_fmt("69988887777") == "(69) 98888-7777"
+    assert _telefone_fmt("+55 (92) 3234-5678") == "(92) 3234-5678"
+    assert _telefone_fmt("cliente@exemplo.com") == "cliente@exemplo.com"
+    assert _telefone_fmt("") == ""

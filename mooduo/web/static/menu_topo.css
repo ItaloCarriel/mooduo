@@ -7,6 +7,20 @@
 .o-systray { flex: none; position: relative; z-index: 1; background: var(--mooduo-surface); }
 /* Home: a barra é transparente (mooduo.css) e não tem menu de app, então a área da direita fica com o fundo da página. */
 body.o-home .o-systray { background: transparent; }
+/* Home rolada (menu_topo.js liga .is-scrolled no body passando de 8 px): a barra ganha o fundo da página translúcido,
+   para os ícones dos apps não aparecerem por trás da sincronização, da empresa e do avatar. No topo segue transparente.
+   --mooduo-bg já é a cor escura no tema escuro (data-theme e prefers-color-scheme), então não vira caixa. */
+body.o-home .o-navbar { transition: background-color .2s ease, border-color .2s ease; }
+body.o-home.is-scrolled .o-navbar { background: var(--mooduo-bg); border-bottom-color: var(--hairline, var(--mooduo-border)); }
+@supports (background: color-mix(in srgb, red 50%, transparent)) {
+  body.o-home.is-scrolled .o-navbar { background: color-mix(in srgb, var(--mooduo-bg) 88%, transparent); }
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) and (background: color-mix(in srgb, red 50%, transparent)) {
+  body.o-home.is-scrolled .o-navbar {
+    background: color-mix(in srgb, var(--mooduo-bg) 72%, transparent);
+    -webkit-backdrop-filter: saturate(180%) blur(12px); backdrop-filter: saturate(180%) blur(12px);
+  }
+}
 
 /* Itens que foram para o "Mais" (só na barra larga; na gaveta aparecem todos). */
 @media (min-width: 901px) {

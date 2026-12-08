@@ -110,6 +110,11 @@ def test_relay_nao_envia_segredo_de_evento_antigo(make_env, monkeypatch):
     monkeypatch.setattr(httpx, "post", _post)
     with make_env("A") as env:
         seq = _inserir_evento_antigo(env, "fiscal.nfce_csc", CSC + "-ANTIGO")
+        # na suíte inteira há centenas de pendentes: só o evento do teste entra no lote (a transação é desfeita no fim)
+        env.conn.execute("SELECT set_config('mooduo.allowed_company_ids', "
+                         "(SELECT '{' || string_agg(id::text, ',') || '}' FROM core_company), true)")
+        env.conn.execute("UPDATE sync_outbox SET next_attempt_at = now() + interval '1 day' "
+                         "WHERE status = 'pending' AND seq <> %s", (seq,))
         Y.relay_once(env.conn, "http://cloud:8090")
         assert enviados, "o relay deve ter enviado o lote"
         assert all((CSC + "-ANTIGO") not in c for c in enviados)

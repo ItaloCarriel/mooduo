@@ -28,9 +28,7 @@ def test_csc_nao_vai_no_payload_do_outbox(make_env):
         ev = env.conn.execute(
             "SELECT payload FROM sync_outbox WHERE aggregate_type='settings.value' AND payload->>'key'='fiscal.nfce_csc'"
         ).fetchall()
-        assert ev, "o evento da configuração deve existir (só sem o valor)"
-        for (payload,) in ev:
-            assert "value" not in payload and payload["valor_protegido"] is True
+        assert ev == [], "configuração secreta (CSC) não é publicada para a central"
         _fora_do_outbox(env, CSC)
         assert S.get_value(env, "fiscal.nfce_csc") == CSC          # o nó continua usando o CSC localmente
 
@@ -225,9 +223,7 @@ def test_todo_campo_de_configuracao_secreto_declarado_fica_fora_do_outbox(make_e
         for k in sorted(declaradas):
             ev = env.conn.execute(
                 "SELECT payload FROM sync_outbox WHERE aggregate_type='settings.value' AND payload->>'key'=%s", (k,)).fetchall()
-            assert ev, f"evento da configuração {k} deve existir (só sem o valor)"
-            for (payload,) in ev:
-                assert "value" not in payload and payload.get("valor_protegido") is True, k
+            assert ev == [], f"configuração secreta {k} não pode ser publicada para a central"
             _fora_do_outbox(env, f"SEGREDO-DECL-{k}-q7")
 
 
@@ -268,3 +264,11 @@ def test_central_recusa_e_limpa_todo_segredo_declarado(cloud):
             for tabela in ("cloud_inbox", "cloud_aggregate_state"):
                 n = c.execute(f"SELECT count(*) FROM {tabela} WHERE payload::text LIKE %s", (f"%ANTIGO-{k}-c3%",)).fetchone()[0]
                 assert n == 0, (tabela, k)
+
+
+def test_lista_manual_settings_locais_foi_substituida_pela_regra():
+    from mooduo.addons.mooduo_sync import models as SY
+
+    assert not hasattr(SY, "SETTINGS_LOCAIS")
+    for k in _secretas_declaradas_nos_yaml():
+        assert segredos.chave_e_segredo(k), k

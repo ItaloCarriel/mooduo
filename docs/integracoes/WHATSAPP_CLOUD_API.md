@@ -106,7 +106,8 @@ não fica mais em `settings_value`:
   da `wa_credencial`.
 * **Valores antigos**: `migrar_segredos_antigos` copia, cifrado, `servicos.wa_token` para `wa_credencial` e
   `servicos.wa_chave` para `wa_credencial_arquivo`, e só depois esvazia o valor em `settings_value` (`value = NULL`; a
-  linha fica). Roda quando a tela de Configurações lê essas chaves (idempotente). O SQL não cifra com Fernet, por isso
+  linha fica). Roda na primeira volta do agendador (`tick_envio`, uma vez por processo, de novo na volta
+  seguinte se falhar) e também quando a tela de Configurações lê essas chaves (idempotente). O SQL não cifra com Fernet, por isso
   a migração 0002 só cria as tabelas.
 * **Sincronização**: `mooduo_sync/models.py` pula só as chaves `servicos.wa_token` e `servicos.wa_chave` ao publicar
   `settings.value` (`SETTINGS_LOCAIS`). As demais configurações seguem iguais. Eventos antigos já gravados na

@@ -185,11 +185,41 @@ def enviar_pendentes(env, *, limite: int = LOTE, abrir=urllib.request.urlopen, s
     return res
 
 
+_wa_segredos_migrados = False
+
+
+def migrar_segredos_whatsapp(conn) -> dict | None:
+    """Tira os tokens antigos do WhatsApp de settings_value na primeira volta do agendador (revisão do #222, R-b).
+
+    O instalador só roda migrações .sql, e a migração Python (``credenciais.migrar_segredos_antigos``) antes só rodava
+    quando alguém abria Configurações. Aqui ela roda uma vez por processo, logo na primeira volta; é idempotente, então
+    vários processos ao mesmo tempo não atrapalham. Sem o módulo ``mooduo_whatsapp`` instalado, não faz nada. Se falhar,
+    tenta de novo na volta seguinte. Devolve o resumo (só contagens) ou None quando não rodou.
+    """
+    global _wa_segredos_migrados
+    if _wa_segredos_migrados:
+        return None
+    from ..mooduo_whatsapp import credenciais as CR
+    from ..mooduo_whatsapp import envio_wa as WA
+
+    if not WA.modulo_instalado(conn) or not CR.disponivel(conn):
+        _wa_segredos_migrados = True
+        return None
+    with conn.transaction():
+        resumo = CR.migrar_segredos_antigos(conn)
+    _wa_segredos_migrados = True
+    return resumo
+
+
 def tick_envio() -> None:
     """Chamado pelo agendador do servidor: percorre as empresas e envia as mensagens pendentes."""
     from mooduo import db
 
     with db.init_pool().connection() as conn:
+        try:
+            migrar_segredos_whatsapp(conn)
+        except Exception:  # noqa: BLE001 — a migração nunca derruba o envio; tenta de novo na próxima volta
+            log.exception("migração dos tokens antigos do WhatsApp falhou")
         empresas = [r[0] for r in conn.execute("SELECT id FROM core_company").fetchall()]
     for cid in empresas:
         try:

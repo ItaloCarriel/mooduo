@@ -249,6 +249,15 @@ def processar(env, *, permitir_producao: bool | None = None, em=None, agora: dt.
             log.warning("NFC-e %s rejeitada na transmissão da contingência (cStat %s): %s", item.chave, cstat, motivo)
             continue
         except ErroSchema as exc:
+            if _e_janela_virada(exc):
+                # #232 (NT 2026.005 rodada 2): na janela de uma virada estrita o XML passa no pacote vigente mas não no
+                # outro. É passageiro: a nota e o item voltam para a contingência e a próxima tentativa fica para
+                # depois do fim da janela (não é rejeição). dhEmi e XML não mudam.
+                fim = _fim_da_janela_de_virada(em)
+                _voltar_para_contingencia(item, str(exc), agora, nao_antes=fim)
+                log.warning("NFC-e %s em contingência parada na janela de virada estrita; nova tentativa depois de %s",
+                            item.chave, fim)
+                continue
             # NT 2026.005 (main #197): o pacote XSD é o do momento da TRANSMISSÃO (``em``, fuso da empresa). Uma
             # contingência transmitida depois valida no pacote dessa hora; se ele recusar, nada foi à rede: a nota e o
             # item da fila continuam pendentes (contingencia), com o erro no motivo, e o dhEmi e o XML ficam como
@@ -274,10 +283,46 @@ def processar(env, *, permitir_producao: bool | None = None, em=None, agora: dt.
     return feitos
 
 
-def _voltar_para_contingencia(item, erro: str, agora: dt.datetime, *, cstat: int | None = None) -> None:
+def _voltar_para_contingencia(item, erro: str, agora: dt.datetime, *, cstat: int | None = None,
+                             nao_antes: dt.datetime | None = None) -> None:
+    proxima = agora + _espera(item.tentativas or 1)
+    if nao_antes is not None and nao_antes > proxima:
+        proxima = nao_antes
     item.write({"estado": "contingencia", "ultimo_erro": erro[:255], "ultimo_cstat": cstat,
-                "proxima_tentativa_em": agora + _espera(item.tentativas or 1), "transmitindo_desde": None,
+                "proxima_tentativa_em": proxima, "transmitindo_desde": None,
                 "atualizado_em": agora})
+
+
+def _e_janela_virada(exc: BaseException) -> bool:
+    """``ErroJanelaVirada`` (#232) sem depender dele: é o ``ErroSchema`` com ``codigo == "janela_virada"``."""
+    return getattr(exc, "codigo", "") == "janela_virada"
+
+
+def _fim_da_janela_de_virada(em) -> dt.datetime | None:
+    """Fim da janela de virada em que ``em`` (momento da transmissão, fuso da empresa) está, mais 1 minuto.
+
+    A janela vai das 22h da véspera às 2h do dia em que um pacote novo de NFC-e começa, no fuso do próprio ``em`` (o
+    da empresa) ou no de Brasília (``matriz.FUSO_SEFAZ``, #232). Se os dois fusos põem ``em`` na janela, vale o fim
+    mais tarde. ``None`` se ``em`` não está em janela nenhuma. Não depende de ``matriz.janela_virada`` (só existe a
+    partir do #232)."""
+    from zoneinfo import ZoneInfo
+
+    from .emissor.nucleo import matriz
+
+    if not isinstance(em, dt.datetime) or em.tzinfo is None:
+        return None
+    fusos = [em.tzinfo, getattr(matriz, "FUSO_SEFAZ", None) or ZoneInfo("America/Sao_Paulo")]
+    fins = []
+    for p in matriz.pacotes("nfce"):
+        if p.vigencia_inicio is None:
+            continue
+        for fuso in fusos:
+            virada = dt.datetime.combine(p.vigencia_inicio, dt.time(0), fuso)
+            if virada - matriz.JANELA_VIRADA_ANTES <= em < virada + matriz.JANELA_VIRADA_DEPOIS:
+                fins.append(virada + matriz.JANELA_VIRADA_DEPOIS)
+    if not fins:
+        return None
+    return max(fins) + dt.timedelta(minutes=1)
 
 
 def alerta(env, agora: dt.datetime | None = None) -> dict | None:

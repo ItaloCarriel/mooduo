@@ -832,3 +832,45 @@ def test_nt2026005_contingencia_recusada_pelo_pacote_da_transmissao_fica_pendent
             assert "15/12/2026 09:00" in texto
         assert doc.xml_assinado == xml and _tag(doc.xml_assinado, "dhEmi") == dh_emi
         assert item.proxima_tentativa_em                                       # espera antes de revalidar
+
+
+def test_janela_virada_estrita_volta_para_contingencia_e_tenta_depois_da_janela(make_env, monkeypatch, sefaz_sim):
+    """Fiscal (#205, depois do #232): o ErroJanelaVirada é passageiro. Na janela de uma virada estrita a contingência
+    não é rejeitada: a nota e o item voltam para contingencia, com o erro no motivo, e a próxima tentativa fica para
+    depois do fim da janela (02:00 de 14/12 em Manaus + 1 min). dhEmi e XML não mudam."""
+    from mooduo.addons.mooduo_fiscal_br.emissor.nfe import transmitter as T
+    from mooduo.addons.mooduo_fiscal_br.emissor.nucleo.erros import ErroSchema
+
+    class ErroJanelaVirada(ErroSchema):          # igual ao do #232 (codigo "janela_virada")
+        codigo = "janela_virada"
+
+    with make_env("A") as env:
+        _habilitar(env)
+        _ped, prod = preparar(env)
+        caixa, _s, _p = _loja(env)
+        (doc,) = _em_contingencia(env, prod, caixa, sefaz_sim)
+        xml, dh_emi = doc.xml_assinado, _tag(doc.xml_assinado, "dhEmi")
+
+        def recusa_na_janela(*a, **k):
+            raise ErroJanelaVirada("Janela de virada PL_010h/PL_010i: Virada estrita: não foi transmitido.",
+                                   [(7, "elemento inesperado")])
+
+        monkeypatch.setattr(T, "autorizar_xml", recusa_na_janela)
+        _transmissao_em(monkeypatch, dt.datetime(2026, 12, 14, 4, 30, tzinfo=dt.timezone.utc))   # 14/12 00:30 Manaus
+        assert FS.autorizar_contingencias(env) == []
+        assert sefaz_sim.enviadas() == []
+        doc = env["fiscal.emitido"].browse([doc.id])
+        item = _item(env, doc.chave)
+        assert doc.situacao == "contingencia" and item.estado == "contingencia"
+        assert "Virada estrita" in (item.ultimo_erro or "")
+        assert item.proxima_tentativa_em == dt.datetime(2026, 12, 14, 2, 1, tzinfo=MANAUS)
+        assert doc.xml_assinado == xml and _tag(doc.xml_assinado, "dhEmi") == dh_emi
+
+
+def test_fim_da_janela_de_virada_considera_o_fuso_da_empresa_e_o_de_brasilia():
+    acre = ZoneInfo("America/Rio_Branco")
+    # 21:30 de 13/12 no Acre = 23:30 BRT: dentro da janela pelo horário de Brasília; fim 02:00 BRT = 00:00 no Acre
+    assert FILA._fim_da_janela_de_virada(dt.datetime(2026, 12, 13, 21, 30, tzinfo=acre)) == \
+        dt.datetime(2026, 12, 14, 0, 1, tzinfo=acre)
+    assert FILA._fim_da_janela_de_virada(dt.datetime(2026, 12, 15, 12, 0, tzinfo=MANAUS)) is None
+    assert FILA._fim_da_janela_de_virada(dt.date(2026, 12, 14)) is None

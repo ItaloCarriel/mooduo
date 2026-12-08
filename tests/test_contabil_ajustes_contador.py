@@ -50,12 +50,15 @@ def _render(doc):
 
 
 def _base_dois_exercicios(env):
-    """Capital 1.000; receita de 10.000 em 2026 (exercício anterior) e de 500 em fev/2027 (corrente)."""
+    """Capital 1.000; receita de 10.000 em 2001 (exercício anterior) e de 500 em fev/2002 (corrente).
+
+    Anos antigos de propósito: na suíte inteira, outros testes deixam lançamentos gravados (com commit) na Empresa A
+    em 2026; nenhum relatório até 2002 os enxerga."""
     plano_padrao.aplicar(env)
     banco, receita = F.conta(env, "banco"), R.conta_por_codigo(env, RECEITA)
-    _lancar(env, dt.date(2026, 1, 5), (banco, "1000", "0"), (R.conta_por_codigo(env, CAPITAL), "0", "1000"))
-    _lancar(env, dt.date(2026, 5, 10), (banco, "10000", "0"), (receita, "0", "10000"))
-    _lancar(env, dt.date(2027, 2, 3), (banco, "500", "0"), (receita, "0", "500"))
+    _lancar(env, dt.date(2001, 1, 5), (banco, "1000", "0"), (R.conta_por_codigo(env, CAPITAL), "0", "1000"))
+    _lancar(env, dt.date(2001, 5, 10), (banco, "10000", "0"), (receita, "0", "10000"))
+    _lancar(env, dt.date(2002, 2, 3), (banco, "500", "0"), (receita, "0", "500"))
     return banco, receita
 
 
@@ -88,7 +91,7 @@ def test_nota_de_reclassificacao_com_natureza_valores_e_motivo(make_env):
 def test_sintetica_fica_no_grupo_do_pl_e_soma_no_total_dele(make_env):
     with make_env("A") as env:
         _base_dois_exercicios(env)
-        doc = REL.montar_balancete(env, dt.date(2027, 1, 1), dt.date(2027, 3, 31))
+        doc = REL.montar_balancete(env, dt.date(2002, 1, 1), dt.date(2002, 3, 31))
         linhas = doc["linhas"]
         i = next(k for k, ln in enumerate(linhas) if ln["nome"] == REL.SINTETICA_RESULTADO)
         sint = linhas[i]
@@ -113,16 +116,16 @@ def test_sintetica_fica_no_grupo_do_pl_e_soma_no_total_dele(make_env):
 def test_balanco_separa_resultado_anterior_e_corrente(make_env):
     with make_env("A") as env:
         _base_dois_exercicios(env)
-        doc = REL.montar_balanco(env, dt.date(2027, 1, 1), dt.date(2027, 3, 31))
+        doc = REL.montar_balanco(env, dt.date(2002, 1, 1), dt.date(2002, 3, 31))
         nomes = [ln["nome"] for ln in doc["linhas"]]
         assert "Resultado nas contas de receita, custo e despesa" not in nomes
         assert _por_nome(doc, REL.SINTETICA_RESULTADO)["valores"] == [D("10000.00")]
         assert _por_nome(doc, REL.RESULTADO_CORRENTE)["valores"] == [D("500.00")]
         assert _por_nome(doc, "Total do patrimônio líquido")["valores"] == [D("11500.00")]
         assert nomes.index(REL.SINTETICA_RESULTADO) < nomes.index("Total do patrimônio líquido")
-        assert doc["exercicio_inicio"] == dt.date(2027, 1, 1)
+        assert doc["exercicio_inicio"] == dt.date(2002, 1, 1)
         assert_balanco_fecha(doc)
-        balancete = REL.montar_balancete(env, dt.date(2027, 1, 1), dt.date(2027, 3, 31))
+        balancete = REL.montar_balancete(env, dt.date(2002, 1, 1), dt.date(2002, 3, 31))
         assert -_por_nome(balancete, REL.SINTETICA_RESULTADO)["valores"][3] == D("10000.00")    # mesma regra de ini
         visual, tela, pdf = _render(doc)
         assert REL.SINTETICA_RESULTADO in tela and REL.RESULTADO_CORRENTE in pdf
@@ -134,8 +137,8 @@ def test_balanco_com_exercicio_de_abril(make_env):
     with make_env("A") as env:
         _base_dois_exercicios(env)
         _gravar_exercicio(env, env.company_id, "04-01")
-        doc = REL.montar_balanco(env, dt.date(2027, 1, 1), dt.date(2027, 3, 31))     # exercício 01/04/2026–31/03/2027
-        assert doc["exercicio_inicio"] == dt.date(2026, 4, 1)
+        doc = REL.montar_balanco(env, dt.date(2002, 1, 1), dt.date(2002, 3, 31))     # exercício 01/04/2001–31/03/2002
+        assert doc["exercicio_inicio"] == dt.date(2001, 4, 1)
         assert _por_nome(doc, REL.SINTETICA_RESULTADO)["valores"] == [D("0.00")]
         assert _por_nome(doc, REL.RESULTADO_CORRENTE)["valores"] == [D("10500.00")]
         assert_balanco_fecha(doc)
@@ -146,7 +149,7 @@ def test_balanco_com_exercicio_de_abril(make_env):
 def test_balancete_mostra_totais_dos_saldos_na_tela_e_no_pdf(make_env):
     with make_env("A") as env:
         _base_dois_exercicios(env)
-        doc = REL.montar_balancete(env, dt.date(2027, 1, 1), dt.date(2027, 3, 31))
+        doc = REL.montar_balancete(env, dt.date(2002, 1, 1), dt.date(2002, 3, 31))
         deb, cred = _por_nome(doc, "Total dos saldos devedores"), _por_nome(doc, "Total dos saldos credores")
         assert deb["valores"][0] == cred["valores"][0] == D("11000.00")
         assert deb["valores"][3] == cred["valores"][3] == D("11500.00")
@@ -161,13 +164,13 @@ def test_balancete_mostra_totais_dos_saldos_na_tela_e_no_pdf(make_env):
 def test_razao_nao_zera_as_contas_de_resultado(make_env):
     with make_env("A") as env:
         _banco, receita = _base_dois_exercicios(env)
-        livros = REL.montar_razao(env, dt.date(2027, 1, 1), dt.date(2027, 3, 31))["livros"]
+        livros = REL.montar_razao(env, dt.date(2002, 1, 1), dt.date(2002, 3, 31))["livros"]
         lv = next(x for x in livros if x["conta_id"] == receita.id)
         assert (lv["anterior_dc"], lv["anterior_ind"]) == (D("10000.00"), "C")       # saldo contábil real
         assert (lv["final_dc"], lv["final_ind"]) == (D("10500.00"), "C")
         soma = sum((x["anterior"] if x["natureza"] == "devedora" else -x["anterior"] for x in livros), D("0"))
         assert soma == D("0.00"), "o Razão fecha: Σ dos saldos anteriores com sinal = 0"
-        assert "encerramento" in REL.montar_razao(env, dt.date(2027, 1, 1), dt.date(2027, 3, 31))["nota"]
+        assert "encerramento" in REL.montar_razao(env, dt.date(2002, 1, 1), dt.date(2002, 3, 31))["nota"]
 
 
 # ---------------------------------------------------------------- 6. exercício pela herança e sem falha calada
@@ -222,10 +225,13 @@ def test_diagnostico_usa_o_exercicio_da_empresa(make_env):
         mov = _lancar(env, dt.date(2026, 3, 20), (banco, "70", "0"), (receita, "0", "70"))
         env.conn.execute("UPDATE fin_movimento SET local_created_at=%s WHERE id=%s",
                          (dt.datetime(2026, 5, 2, 10, 0, tzinfo=dt.timezone.utc), mov.id))
-        assert G.item6_extemporaneos(env, env.company_id)["total"] == 0               # 01-01: exercício até 31/12/2026
+        def meu(item):                       # só este lançamento (a suíte pode deixar outros na Empresa A)
+            return [x for x in item["itens"] if x["movimento_id"] == str(mov.id)]
+
+        assert meu(G.item6_extemporaneos(env, env.company_id)) == []                   # 01-01: exercício até 31/12/2026
         _gravar_exercicio(env, env.company_id, "04-01")
-        item = G.item6_extemporaneos(env, env.company_id)                              # 04-01: exercício até 31/03/2026
-        assert item["total"] == 1 and item["itens"][0]["fim_do_exercicio"] == "2026-03-31"
+        achados = meu(G.item6_extemporaneos(env, env.company_id))                      # 04-01: exercício até 31/03/2026
+        assert len(achados) == 1 and achados[0]["fim_do_exercicio"] == "2026-03-31"
 
 
 # ---------------------------------------------------------------- 6.4 do parecer: o JSON diz o que foi examinado

@@ -21,6 +21,8 @@ from mooduo_console.equipe import EquipeEnv
 from mooduo_console.exemplo import FonteExemplo
 from mooduo_console.fonte_mooduo import FonteMooduo
 from mooduo_console.identidade import Identidade
+from tests.qa_helpers import empresa_isolada  # noqa: F401  (fixture)
+from tests.qa_helpers import env_commit
 
 CFG = ConfigAccess("mooduo.cloudflareaccess.com", "aud-do-console")
 _CHAVE = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -229,11 +231,14 @@ def _url_teste() -> str:
     return f"postgresql://{e['MOODUO_DB_USER']}:{e['MOODUO_DB_PASSWORD']}@{e['MOODUO_DB_HOST']}:{e['MOODUO_DB_PORT']}/{e['MOODUO_DB_NAME']}"
 
 
-def test_fonte_mooduo_le_os_do_erp_e_e_somente_leitura(make_env, companies):
-    with make_env("A", rollback=False) as env:
+def test_fonte_mooduo_le_os_do_erp_e_e_somente_leitura(empresa_isolada):
+    # A FonteMooduo lê por outra conexão, então a OS precisa estar confirmada. Fica numa empresa só do teste
+    # (apagada no fim) para não sobrar uma OS aberta na Empresa A, que o painel do ramo e o relatório do salão contam.
+    cid = empresa_isolada.id
+    with env_commit(cid) as env:
         cli = env["core.parceiro"].create({"nome": "Cliente Console Teste", "tipo_pessoa": "fisica", "eh_cliente": True})
         env["svc.ordem"].create({"parceiro_id": cli.id, "defeito": "Não liga", "atende": "equipamento"})
-    f = FonteMooduo(_url_teste(), str(companies["A"]))
+    f = FonteMooduo(_url_teste(), str(cid))
     fila = f.bloco("fila", None)
     assert fila and any(i["cliente"] == "Cliente Console Teste" for i in fila["itens"])
     assert f.bloco("situacao", None)["fatias"] and f.bloco("agenda", None) == []
@@ -289,7 +294,13 @@ EQUIPE_TELAS = (
     "marina@mooduo.test|Marina Souza|vendedor;rafael@mooduo.test|Rafael Lima|implantador;paulo@mooduo.test|Paulo Reis|tecnico;"
     "carla@mooduo.test|Carla Mendes|suporte;ana@mooduo.test|Ana Admin|admin"
 )
-MARINA, RAFAEL, PAULO, CARLA, ANA = (jwt(e) for e in ("marina@mooduo.test", "rafael@mooduo.test", "paulo@mooduo.test", "carla@mooduo.test", "ana@mooduo.test"))
+# O pytest importa todos os módulos de teste na coleta, no início da sessão. Um JWT gerado aqui com a validade
+# padrão (10 min) já chega vencido quando estes testes rodam depois de outros arquivos na suíte inteira (401).
+# Por isso estes tokens valem 1 dia; o teste de token expirado passa um ``exp`` no passado.
+_UM_DIA = 24 * 3600
+MARINA, RAFAEL, PAULO, CARLA, ANA = (jwt(e, exp=int(time.time()) + _UM_DIA)
+                                    for e in ("marina@mooduo.test", "rafael@mooduo.test", "paulo@mooduo.test",
+                                              "carla@mooduo.test", "ana@mooduo.test"))
 
 
 def cliente_telas(fonte=None) -> TestClient:

@@ -94,6 +94,7 @@ IMPORTS_DE_VAREJO_REVISADOS = {
     ("mooduo_fatura/devolucao.py", "cfop_devolucao", "mooduo_entrada"),
     ("mooduo_fatura/estoque.py", "_lotes_fefo", "mooduo_entrada"),
     ("mooduo_fatura/estoque.py", "_criar", "mooduo_entrada"),
+    ("mooduo_fatura/rastro_titulos.py", "_duplicatas_entrada", "mooduo_entrada"),   # guarda: "entrada.parcela" in env
     ("mooduo_service/balcao.py", "_caixa", "mooduo_pos_base"),
     ("mooduo_service/servico.py", "_garantir_estoque", "mooduo_entrada"),
 }

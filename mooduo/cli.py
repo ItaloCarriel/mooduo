@@ -344,6 +344,23 @@ def no_codigo_cmd(a) -> int:
     return 0
 
 
+def avisar_fiscal_na_partida() -> bool:
+    """Na partida a checagem fiscal (matriz de versões + XSD) só vai para o log e o servidor sobe: quem barra uma
+    matriz quebrada é o build da imagem e o ``checar-fiscal`` antes do deploy, não o caixa."""
+    log = logging.getLogger("mooduo.fiscal")
+    try:
+        from .addons.mooduo_fiscal_br.emissor.checagem import checar
+
+        problemas, _ = checar()
+    except Exception as exc:  # noqa: BLE001 — a partida nunca para por causa desta checagem
+        problemas = [f"checagem fiscal falhou: {exc}"]
+    if problemas:
+        log.error("FISCAL: matriz de versões ou XSD com problema (rode `python -m mooduo checar-fiscal`): %s",
+                  "; ".join(problemas))
+        return False
+    return True
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="mooduo")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -389,10 +406,15 @@ def main(argv: list[str] | None = None) -> int:
     lg.add_argument("--arquivos", action="store_true", help="inclui as linhas WARNING+ dos arquivos de log")
     lg.add_argument("--nivel-arquivo", default="WARNING", choices=["INFO", "WARNING", "ERROR"])
     lg.add_argument("--limite", type=int, default=500)
+    sub.add_parser("checar-fiscal", help="confere a matriz de versões fiscal e os XSD oficiais (antes do deploy; sem banco)")
     a = p.parse_args(argv)
     if a.cmd == "logs":
         logging.basicConfig(level=logging.WARNING)
         return logs_cmd(a)
+    if a.cmd == "checar-fiscal":
+        from .addons.mooduo_fiscal_br.emissor.checagem import main as checar_fiscal
+
+        return checar_fiscal([])
     from .applog import setup_logging
 
     setup_logging("relay" if a.cmd == "relay" else "app")
@@ -448,6 +470,7 @@ def main(argv: list[str] | None = None) -> int:
     elif a.cmd == "serve":
         import uvicorn
 
+        avisar_fiscal_na_partida()      # só log: o servidor sobe mesmo com a matriz fiscal com problema
         migrate()
         uvicorn.run("mooduo.web.app:app", host=a.host, port=a.port, proxy_headers=True)
     return 0

@@ -60,3 +60,28 @@ def test_diagnostico_lista_lancamento_de_nota_baixada_localmente(make_env):
         item = G.item_lancamento_de_cancelada_local(env, env.company_id)
         assert item["total"] == 1 and item["itens"][0]["chave"] == CHAVE
         assert item["origem_confirmada"]["total"] == 0
+
+
+def test_diagnostico_lista_a_fatura_da_venda_do_pdv_com_nfce_baixada_localmente(make_env):
+    import pytest
+
+    from mooduo.addons.mooduo_pos_retail import servico as S
+    from tests.test_pdv_fluxo import _forma, _loja, _venda_com_itens
+    from tests.test_pdv_fluxo import _produto as _produto_pdv
+
+    with make_env("A") as env:
+        if "movimento_id" not in env["pos.venda"]._fields:
+            pytest.skip("venda do PDV ainda não vira fatura nesta versão")
+        pix = _forma(env, "pix", "PIX")
+        caixa, _s, _p = _loja(env)
+        venda = _venda_com_itens(env, caixa, (_produto_pdv(env), 2))
+        S.finalizar(env, venda.id, [{"forma_id": pix.id, "valor": "20.00"}], ignorar_bloqueio=True)
+        fatura_id = env["pos.venda"].browse([venda.id]).movimento_id
+        assert fatura_id
+        _nfe(env, documento="nfce", situacao="cancelada", data_cancelamento=AGORA, data_cancelamento_origem="local",
+             origem_modelo="pos.venda", origem_id=str(venda.id))
+        item = G.item_lancamento_de_cancelada_local(env, env.company_id)
+        assert item["total"] == 0                                          # nenhum imposto lançado
+        assert item["origem_confirmada"]["total"] == 1                     # mas a venda segue confirmada: Contador decide
+        linha = item["origem_confirmada"]["itens"][0]
+        assert (linha["movimento_id"], linha["documento"], linha["chave"]) == (str(fatura_id), "nfce", CHAVE)

@@ -299,6 +299,12 @@ def item_cancelamento_estimado(env, cid) -> dict:
             "nota": "Data estimada pelo momento local do evento: a conferir pelo Contador antes do estorno."}
 
 
+def _venda_pdv_tem_fatura(env) -> bool:
+    return bool(env.conn.execute(
+        "SELECT 1 FROM information_schema.columns WHERE table_name = 'pos_venda' AND column_name = 'movimento_id'"
+    ).fetchone())
+
+
 def item_lancamento_de_cancelada_local(env, cid) -> dict:
     """Etapa 6a: nota baixada localmente (origem ``local``) nunca teve efeito fiscal e não pode ter lançamento de
     imposto (``auto:impostos_venda|st_ipi_venda|das_venda:<chave>``). Lista os que existirem, e à parte o lançamento
@@ -319,6 +325,16 @@ def item_lancamento_de_cancelada_local(env, cid) -> dict:
             WHERE e.company_id = %s AND e.data_cancelamento_origem = 'local' AND e.origem_modelo = 'fin.movimento'
               AND m.estado = 'lancado'
             ORDER BY m.data, m.nome""", (cid,)).fetchall()
+    if _venda_pdv_tem_fatura(env):
+        # NFC-e do PDV (a contingência baixada é o caso típico): a origem é a venda, e a fatura é pos_venda.movimento_id
+        origem += env.conn.execute(
+            """SELECT m.id, m.nome, m.data, e.documento, e.chave
+                 FROM fiscal_emitido e
+                 JOIN pos_venda v ON v.company_id = e.company_id AND v.id::text = e.origem_id::text
+                 JOIN fin_movimento m ON m.company_id = e.company_id AND m.id = v.movimento_id
+                WHERE e.company_id = %s AND e.data_cancelamento_origem = 'local' AND e.origem_modelo = 'pos.venda'
+                  AND m.estado = 'lancado'
+                ORDER BY m.data, m.nome""", (cid,)).fetchall()
     return {**_lista([{"movimento_id": str(r[0]), "nome": r[1], "ref": r[2], "data": str(r[3]), "documento": r[4],
                        "chave": r[5]} for r in impostos]),
             "origem_confirmada": _lista([{"movimento_id": str(r[0]), "nome": r[1], "data": str(r[2]),

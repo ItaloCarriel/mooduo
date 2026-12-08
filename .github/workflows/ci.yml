@@ -1,6 +1,10 @@
 # CI do Mooduo (docs/PADROES.md › Fluxo de trabalho). Roda em todo push e PR para o main.
 # lint: ruff com as regras do ruff.toml (erros reais, sem formatação).
-# testes: a suíte inteira num PostgreSQL 16 do próprio GitHub, com as bibliotecas do PDF (weasyprint) e fontes.
+# testes: num PostgreSQL 16 do próprio GitHub, com as bibliotecas do PDF (weasyprint) e fontes, dividida em grupos
+#   paralelos (scripts/ci_testes_afetados.py). Push para o main e execução manual rodam a suíte inteira; PR roda só
+#   os testes afetados pelo diff (base comum como conftest, db, orm, seed, dependências ou .github roda tudo).
+#   Cada grupo é um job com o seu runner, o seu Postgres e o seu banco (mooduo_test_g<N>). O job "testes" junta
+#   os relatórios JUnit num resumo só e fica vermelho se algum grupo falhar.
 #
 # Por enquanto o CI é informativo (docs/PADROES.md, decisão de 24/11/2026): o main ainda tem falhas herdadas.
 # Nada é escondido: o job fica vermelho enquanto houver falha, e o resumo da execução lista cada erro de lint
@@ -45,9 +49,35 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           exit ${status:-0}
 
-  testes:
+  planejar:
     runs-on: ubuntu-latest
-    timeout-minutes: 60  # a suíte leva ~25-31 min no runner; 40 ficava perto demais do limite
+    timeout-minutes: 5
+    outputs:
+      grupos: ${{ steps.plano.outputs.grupos }}
+      arquivos: ${{ steps.plano.outputs.arquivos }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2  # na PR o checkout é o commit de merge: HEAD^1 é o main, o diff é HEAD^1...HEAD
+      - name: Arquivos de teste e grupos
+        id: plano
+        env:
+          EVENTO: ${{ github.event_name }}
+        run: |
+          if [ "$EVENTO" = pull_request ]; then args="--base HEAD^1"; else args="--tudo"; fi
+          python3 scripts/ci_testes_afetados.py $args --grupos 4 --github-output >> "$GITHUB_OUTPUT"
+
+  testes_grupo:
+    needs: planejar
+    name: testes ${{ matrix.grupo }}/${{ matrix.total }}
+    runs-on: ubuntu-latest
+    # O job único levava ~45 min no pytest (60 de limite). Em 4 grupos a conta dá ~12-15 min cada, mais a migração
+    # do banco em cada grupo; o limite fica folgado até medir os tempos reais.
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.planejar.outputs.grupos) }}
     services:
       postgres:
         image: postgres:16-alpine
@@ -61,42 +91,98 @@ jobs:
           --health-cmd "pg_isready -U postgres" --health-interval 3s --health-timeout 3s --health-retries 30
     env:
       MOODUO_TEST_ADMIN_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      # Cada grupo tem o seu runner e o seu Postgres; o nome próprio do banco deixa isso explícito nos logs.
+      MOODUO_TEST_DB_NAME: mooduo_test_g${{ matrix.grupo }}
       # Papel só de teste (o conftest recusa mooduo_app); criado pelo bootstrap no Postgres descartável do runner.
       # A senha é gerada no passo "Papel de teste", a cada execução.
       MOODUO_TEST_DB_USER: mooduo_test
       MOODUO_SECRET_KEY: chave-so-do-ci-nao-use-em-producao
       TZ: America/Manaus
       PGTZ: UTC
+      ARQUIVOS: ${{ matrix.arquivos }}
     steps:
+      - name: Nenhum teste afetado
+        if: matrix.arquivos == ''
+        run: echo "::warning::Nenhum arquivo de teste afetado pelo diff desta PR; os testes não rodaram (o push para o main roda a suíte inteira)."
       - uses: actions/checkout@v5
+        if: matrix.arquivos != ''
       - uses: actions/setup-python@v6
+        if: matrix.arquivos != ''
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: requirements*.txt
       - name: Bibliotecas do PDF e fontes
+        if: matrix.arquivos != ''
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b \
             shared-mime-info fonts-liberation
-      - run: pip install -r requirements-dev.txt
+      - if: matrix.arquivos != ''
+        run: pip install -r requirements-dev.txt
       - name: Papel de teste
+        if: matrix.arquivos != ''
         run: |
           senha=$(openssl rand -hex 16)
           echo "::add-mask::$senha"
           echo "MOODUO_TEST_DB_PASSWORD=$senha" >> "$GITHUB_ENV"
       - name: Banco de teste responde
+        if: matrix.arquivos != ''
         run: python -c "import os, psycopg; psycopg.connect(os.environ['MOODUO_TEST_ADMIN_DATABASE_URL']).close(); print('PostgreSQL ok')"
       - name: pytest
-        run: python -m pytest -q -p no:cacheprovider -rfE --junitxml=pytest-junit.xml
-      - name: Resumo dos testes
-        if: always()
-        run: python scripts/ci_resumo_pytest.py pytest-junit.xml >> "$GITHUB_STEP_SUMMARY"
+        if: matrix.arquivos != ''
+        run: |
+          echo "Grupo ${{ matrix.grupo }}/${{ matrix.total }}: $(echo $ARQUIVOS | wc -w) arquivo(s) de teste"
+          status=0
+          # $ARQUIVOS sem aspas de propósito: lista de caminhos tests/test_*.py separados por espaço
+          python -m pytest -q -p no:cacheprovider -rfE --junitxml=pytest-junit.xml $ARQUIVOS || status=$?
+          if [ "$status" -eq 5 ]; then
+            echo "::warning::Nenhum teste coletado neste grupo."
+            status=0
+          fi
+          exit $status
       - name: Relatório JUnit
-        if: always()
+        if: always() && matrix.arquivos != ''
         uses: actions/upload-artifact@v5
         with:
-          name: pytest-junit
+          name: pytest-junit-g${{ matrix.grupo }}
           path: pytest-junit.xml
           if-no-files-found: ignore
           retention-days: 14
+
+  # Junta os grupos: um resumo só e um status "testes" (o mesmo nome de antes da divisão).
+  testes:
+    needs: [planejar, testes_grupo]
+    if: ${{ !cancelled() }}  # roda mesmo com grupo vermelho; execução cancelada (push novo) não vira check vermelho
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        continue-on-error: true  # PR sem teste afetado não gera relatório
+        with:
+          pattern: pytest-junit-g*
+          path: junit
+      - name: Resumo dos testes
+        env:
+          ARQUIVOS: ${{ needs.planejar.outputs.arquivos }}
+          GRUPOS: ${{ needs.planejar.outputs.grupos }}
+        run: |
+          if [ -z "$GRUPOS" ]; then
+            printf '## Testes (pytest)\n\nO job **planejar** falhou (escolha dos testes): nenhum grupo rodou. Veja o log dele.\n' >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$ARQUIVOS" = 0 ]; then
+            printf '## Testes (pytest)\n\nNenhum arquivo de teste afetado pelo diff desta PR; nada rodou.\n' >> "$GITHUB_STEP_SUMMARY"
+          else
+            # Um relatório esperado por grupo: o que faltar aparece no resumo como grupo que não rodou.
+            n=$(python3 -c 'import json, os; print(len(json.loads(os.environ["GRUPOS"] or "[]")))')
+            relatorios=()
+            for g in $(seq 1 "$n"); do relatorios+=("junit/pytest-junit-g$g/pytest-junit.xml"); done
+            python3 scripts/ci_resumo_pytest.py "${relatorios[@]}" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Resultado dos grupos
+        env:
+          PLANEJAR: ${{ needs.planejar.result }}
+          GRUPOS: ${{ needs.testes_grupo.result }}
+        run: |
+          echo "planejar: $PLANEJAR, grupos: $GRUPOS"
+          test "$PLANEJAR" = success && test "$GRUPOS" = success

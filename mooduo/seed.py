@@ -7,6 +7,7 @@ na outbox, como aconteceria numa loja de verdade.
 from __future__ import annotations
 
 import datetime as dt
+import json
 import logging
 import os
 import secrets
@@ -16,14 +17,16 @@ from decimal import Decimal
 import psycopg
 
 from . import db
-from .config import settings
+from .config import em_producao, settings
 from .orm import Filter
 from .security import hash_password, verify_password
 from .uuid7 import uuid7
 
 log = logging.getLogger("mooduo.seed")
 
-DEMO_PASSWORD = "mooduo"
+# Senha pública que sempre esteve no repositório (README, tela de login). Só vale no desenvolvimento local; em produção
+# ou demonstração publicada o seed nunca a usa (veja ``_senha_demo``). Aqui ela só serve para reconhecer bancos antigos.
+SENHA_PUBLICA_ANTIGA = "mooduo"
 ADMIN_LOGIN = "admin"
 ADMIN_NOME = "Administrador"
 
@@ -40,6 +43,88 @@ def _senha_admin() -> tuple[str, bool]:
 
 
 ADMIN_PASSWORD, ADMIN_PASSWORD_GERADA = _senha_admin()
+
+
+def _senha_demo() -> tuple[str, bool]:
+    """Senha de ana, bruno e carla (usuários de demonstração).
+
+    * ``MOODUO_DEMO_PASSWORD`` definida: é ela (o jeito de uma demo publicada deixar clientes entrarem).
+    * Sem ela e fora de produção (desenvolvimento local): a senha pública de sempre, para o README continuar valendo.
+    * Sem ela e com ``MOODUO_AMBIENTE=producao``: uma senha aleatória, que ninguém conhece e nunca é impressa; esses
+      três usuários só entram depois que o Administrador definir a senha deles.
+
+    Devolve ``(senha, aleatoria)``.
+    """
+    senha = os.environ.get("MOODUO_DEMO_PASSWORD", "").strip()
+    if senha:
+        return senha, False
+    if em_producao():
+        return secrets.token_urlsafe(18), True
+    return SENHA_PUBLICA_ANTIGA, False
+
+
+DEMO_PASSWORD, DEMO_PASSWORD_ALEATORIA = _senha_demo()
+LOGINS_DEMO = ("ana", "bruno", "carla")
+
+
+def dica_de_login() -> str:
+    """O que a tela de login diz sobre os usuários de demonstração: ``publica`` (desenvolvimento, senha do README),
+    ``variavel`` (demonstração com senha definida na instalação) ou vazio (nada a mostrar)."""
+    if not settings.seed_demo:
+        return ""
+    if DEMO_PASSWORD_ALEATORIA:
+        return ""
+    return "publica" if DEMO_PASSWORD == SENHA_PUBLICA_ANTIGA else "variavel"
+
+
+def avisar_senhas_publicas(conn: psycopg.Connection) -> None:
+    """Produção com ana/bruno/carla ainda na senha pública do repositório: avisa no log (sem mexer: pode ser uso real)."""
+    if not em_producao():
+        return
+    try:
+        linhas = conn.execute("SELECT login, password_hash FROM core_user WHERE login = ANY(%s) AND ativo",
+                              (list(LOGINS_DEMO),)).fetchall()
+    except psycopg.Error:
+        return
+    abertos = [login for login, ph in linhas if ph and verify_password(SENHA_PUBLICA_ANTIGA, ph)]
+    if abertos:
+        log.warning("MOODUO_AMBIENTE=producao e os usuários %s ainda usam a senha pública de demonstração do "
+                    "repositório. Troque a senha deles (ou desative-os) em Configurações › Usuários.", ", ".join(abertos))
+
+
+def desativar_usuarios_demo_com_senha_publica(conn: psycopg.Connection) -> list[str]:
+    """Produção: desativa (``ativo = false``, nunca apaga) ana, bruno e carla que ainda entram com a senha pública do
+    repositório. Só esses três logins e só se a senha conferir com a pública: quem já trocou a senha não é mexido.
+    Fica registrado em ``studio_audit`` (sem senha). Fora de produção não faz nada. Devolve os logins desativados."""
+    if not em_producao():
+        return []
+    desativados: list[str] = []
+    try:
+        with conn.transaction():
+            linhas = conn.execute("SELECT id, login, password_hash FROM core_user WHERE login = ANY(%s) AND ativo",
+                                  (list(LOGINS_DEMO),)).fetchall()
+            for uid, login, ph in linhas:
+                if ph and verify_password(SENHA_PUBLICA_ANTIGA, ph):
+                    conn.execute("UPDATE core_user SET ativo = false WHERE id = %s", (uid,))
+                    desativados.append(login)
+            if desativados:
+                try:
+                    with conn.transaction():
+                        conn.execute(
+                            """INSERT INTO studio_audit (user_name, action, target, detail)
+                               VALUES (%s, %s, %s, %s::jsonb)""",
+                            ("instalação", "desativar", "core.user",
+                             json.dumps({"logins": desativados, "motivo": "senha pública de demonstração em produção"})))
+                except psycopg.Error:
+                    pass                          # banco sem o Studio: o log abaixo basta
+    except psycopg.Error:
+        log.warning("não consegui conferir os usuários de demonstração", exc_info=True)
+        return []
+    if desativados:
+        log.warning("MOODUO_AMBIENTE=producao: desativei os usuários de demonstração %s, que ainda usavam a senha "
+                    "pública do repositório (nada foi apagado; para reativar, defina antes uma senha nova em "
+                    "Configurações › Usuários).", ", ".join(desativados))
+    return desativados
 
 
 def _avisar_senha_gerada() -> None:
@@ -94,7 +179,7 @@ def garantir_administrador(conn: psycopg.Connection) -> None:
     uid, nome, ph = row
     novo_nome = ADMIN_NOME if nome in ("admin", "Admin", "Administrador do Grupo") else None
     nova_senha = None
-    if ph and verify_password(DEMO_PASSWORD, ph):
+    if ph and verify_password(SENHA_PUBLICA_ANTIGA, ph):
         if ADMIN_PASSWORD_GERADA:
             log.warning("O admin ainda usa a senha de demonstração. Defina MOODUO_ADMIN_PASSWORD no .env "
                         "para trocá-la no próximo início.")
@@ -114,8 +199,9 @@ def garantir_administrador(conn: psycopg.Connection) -> None:
 def ensure_node(conn: psycopg.Connection) -> None:
     with conn.transaction():
         if not conn.execute("SELECT 1 FROM core_node").fetchone():
-            conn.execute("INSERT INTO core_node (id, nome, tag) VALUES (%s, %s, 'n1')",
-                         (uuid7(), settings.node_name))
+            nid = uuid7()
+            conn.execute("INSERT INTO core_node (id, nome, tag, codigo_numeracao) VALUES (%s, %s, 'n1', %s)",
+                         (nid, settings.node_name, db.codigo_do_id(nid)))
 
 
 def seed(conn: psycopg.Connection) -> bool:
@@ -153,6 +239,9 @@ def seed(conn: psycopg.Connection) -> bool:
         conn.execute("UPDATE core_user SET is_admin = (login = %s)", (ADMIN_LOGIN,))
     if ADMIN_PASSWORD_GERADA:
         _avisar_senha_gerada()
+    if DEMO_PASSWORD_ALEATORIA:
+        log.warning("MOODUO_AMBIENTE=producao sem MOODUO_DEMO_PASSWORD: ana, bruno e carla foram criados com senha "
+                    "aleatória (ninguém a conhece). Defina MOODUO_DEMO_PASSWORD para usá-los na demonstração.")
 
     def env_for(k):
         return db.env_transaction(conn, user_id=None, company_id=ids[k], company_ids=list(ids.values()))
@@ -189,7 +278,9 @@ def seed(conn: psycopg.Connection) -> bool:
         )
         env["core.parceiro"].create_batch([
             {"shared": True, "nome": "Consumidor final"},
-            {"nome": "Maria Souza", "cpf_cnpj": "52998224725", "email": "maria@example.com", "telefone": "(92) 99111-2233"},
+            # CPF fictício: base 000000001 com os dígitos de controle calculados só para passar no validador (o antigo,
+            # 529.982.247-25, é o exemplo de tutorial e é um número válido que pode ser de alguém).
+            {"nome": "Maria Souza", "cpf_cnpj": "00000000191", "email": "maria@example.com", "telefone": "(92) 99111-2233"},
             {"nome": "José Lima", "cpf_cnpj": "11144477735", "telefone": "(92) 98444-5566"},
         ])
     with env_for("B") as env:

@@ -1,7 +1,7 @@
 sections:
   - key: frete
     label: Frete
-    icon: fiscal
+    icon: frete
     order: 85
     groups:
       - key: ciot
@@ -14,6 +14,16 @@ sections:
             scope: company
             default: ""
             max_length: 80
+      - key: vale
+        label: Vale-pedágio
+        settings:
+          - key: frete.vale_operadora
+            label: Operadora de vale-pedágio
+            help: Código de uma operadora integrada neste servidor. Vazio significa compra desligada. A integração depende de contrato e credenciais com a operadora.
+            type: str
+            scope: company
+            default: ""
+            max_length: 40
       - key: justificativa
         label: Cancelamento e estorno
         settings:

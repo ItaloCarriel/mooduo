@@ -1,0 +1,71 @@
+/* Mooduo — menu do topo com "Mais ▾" (menu_topo.js). Carregado depois de mooduo.css, tokens.css e apple.css. */
+
+/* Rede de segurança: mesmo antes do script, a barra nunca cria rolagem lateral na página. */
+.o-navbar { overflow-x: clip; }
+.o-menu-sections { flex: 0 1 auto; min-width: 0; }
+/* A área da direita nunca encolhe nem fica por baixo do menu. */
+.o-systray { flex: none; position: relative; z-index: 1; background: var(--mooduo-surface); }
+/* Home: a barra é transparente (mooduo.css) e não tem menu de app, então a área da direita fica com o fundo da página. */
+body.o-home .o-systray { background: transparent; }
+/* Home rolada (menu_topo.js liga .is-scrolled no body passando de 8 px): a barra ganha o fundo da página translúcido,
+   para os ícones dos apps não aparecerem por trás da sincronização, da empresa e do avatar. No topo segue transparente.
+   --mooduo-bg já é a cor escura no tema escuro (data-theme e prefers-color-scheme), então não vira caixa. */
+body.o-home .o-navbar { transition: background-color .2s ease, border-color .2s ease; }
+body.o-home.is-scrolled .o-navbar { background: var(--mooduo-bg); border-bottom-color: var(--hairline, var(--mooduo-border)); }
+@supports (background: color-mix(in srgb, red 50%, transparent)) {
+  body.o-home.is-scrolled .o-navbar { background: color-mix(in srgb, var(--mooduo-bg) 88%, transparent); }
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) and (background: color-mix(in srgb, red 50%, transparent)) {
+  body.o-home.is-scrolled .o-navbar {
+    background: color-mix(in srgb, var(--mooduo-bg) 72%, transparent);
+    -webkit-backdrop-filter: saturate(180%) blur(12px); backdrop-filter: saturate(180%) blur(12px);
+  }
+}
+
+/* Itens que foram para o "Mais" (só na barra larga; na gaveta aparecem todos). */
+@media (min-width: 901px) {
+  .o-menu-sections > [data-no-mais] { display: none !important; }
+}
+.o-menu-mais[hidden] { display: none !important; }
+.o-menu-mais > summary { font-weight: 500; }
+.o-menu-mais > summary:focus-visible { outline: 2px solid var(--mooduo-primary); outline-offset: -2px; }
+.o-menu-mais .o-dropdown-menu {
+  left: 0; right: auto; top: 100%; min-width: 220px; width: max-content; max-width: min(320px, calc(100vw - 16px));
+  max-height: calc(100vh - var(--o-navbar-h) - 16px); overflow-y: auto;
+  margin: 0; padding: 4px 0; border: 1px solid var(--mooduo-border); border-radius: 4px;
+  background: var(--mooduo-surface); box-shadow: var(--mooduo-shadow-pop, 0 4px 12px rgba(0, 0, 0, .12)); animation: none;
+}
+.o-menu-mais .o-dropdown-menu .o-dropdown-item {
+  display: flex; align-items: center; min-height: 32px; padding: 0 16px; border-radius: 0;
+  color: var(--mooduo-text); font-size: var(--o-fs); font-weight: 400; white-space: nowrap;
+}
+.o-menu-mais .o-dropdown-menu .o-dropdown-item:hover,
+.o-menu-mais .o-dropdown-menu .o-dropdown-item:focus-visible { background: var(--mooduo-bg); text-decoration: none; outline: none; }
+.o-menu-mais .o-dropdown-menu .o-dropdown-item.active { color: var(--mooduo-primary); font-weight: 600; box-shadow: inset 2px 0 0 var(--mooduo-primary); }
+.o-menu-mais .o-dropdown-menu .o-mais-sub { padding-left: 28px; }
+.o-menu-mais .o-dropdown-header {
+  padding: 10px 16px 4px; font-size: var(--o-fs-sm); font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--mooduo-text-muted);
+}
+.o-menu-mais .o-dropdown-header:not(:first-child) { border-top: 1px solid var(--mooduo-border); margin-top: 4px; }
+@media (max-width: 900px) { .o-menu-mais { display: none !important; } }
+/* Entre 701 e 900 px o botão "Menu" (gaveta) encosta no nome do app, em vez de ficar no meio da barra. */
+@media (min-width: 701px) and (max-width: 900px) { .o-menu-burger { margin-left: 8px; border-radius: 4px; } }
+
+/* Celular: ponto do estado da sincronização na barra (a pílula completa fica no menu do usuário). */
+.o-sync-ponto { display: none; }
+@media (max-width: 700px) {
+  .o-sync-ponto { display: inline-grid; place-items: center; width: 32px; height: 40px; }
+  .o-sync-ponto::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
+  .o-sync-ponto:focus-visible { outline: 2px solid var(--mooduo-primary); outline-offset: -2px; border-radius: 4px; }
+  .o-sync-ponto-ok { color: var(--mooduo-success); }
+  .o-sync-ponto-syncing { color: var(--mooduo-syncing, var(--mooduo-primary)); }
+  .o-sync-ponto-local { color: var(--mooduo-offline, #8A5300); }
+  .o-sync-ponto-error { color: var(--mooduo-danger); }
+}
+
+/* Avatar do usuário na barra: quadrado com canto de 4 px, o padrão (antes saía arredondado em 12 px). */
+.o-navbar .o-avatar { border-radius: 4px; }
+
+/* /modulos: o rodapé do cartão quebra linha, para "Desinstalar" não vazar do cartão nem criar rolagem lateral. */
+.o-kanban-record.o-module .o-k-foot { flex-wrap: wrap; row-gap: 4px; min-width: 0; }
+.o-kanban-record.o-module .o-k-main { min-width: 0; }

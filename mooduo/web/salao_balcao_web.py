@@ -121,7 +121,12 @@ def pagamento_receber(request: Request, rid: uuid.UUID, forma_1: str = Form(""),
 
     def aviso(st):
         troco = st["troco"] if st else 0
-        return "Pagamento recebido." + (f" Troco: {_reais(troco)}." if troco > 0 else "")
+        texto = "Pagamento recebido." + (f" Troco: {_reais(troco)}." if troco > 0 else "")
+        nfse = (st or {}).get("nfse")                      # NFS-e automática (opcional), tentada depois da baixa
+        if nfse:
+            texto += f" {nfse}." if "não emitida" not in nfse else \
+                f" {nfse}. O pagamento ficou registrado: abra a comanda e emita a NFS-e de novo pelo botão dela."
+        return texto
 
     return _acao(request, receber, aviso, f"/servicos/{rid}/pagamento")
 

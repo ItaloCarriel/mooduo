@@ -7,7 +7,17 @@
   {% if not indexar %}<meta name="robots" content="noindex">{% endif %}
   {% if descricao %}<meta name="description" content="{{ descricao }}">{% endif %}
   {% if palavras %}<meta name="keywords" content="{{ palavras }}">{% endif %}
+  {% if canonical %}<link rel="canonical" href="{{ canonical }}">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="{{ og_url }}">
+  <meta property="og:title" content="{{ titulo }}">
+  {% if og_site %}<meta property="og:site_name" content="{{ og_site }}">{% endif %}
+  {% if descricao %}<meta property="og:description" content="{{ descricao }}">{% endif %}
+  {% if og_image %}<meta property="og:image" content="{{ og_image }}">
+  <meta name="twitter:card" content="summary_large_image">{% endif %}
+  {% endif %}
   <meta name="theme-color" content="{{ css.primaria }}">
+  {% if favicon %}<link rel="icon" href="{{ favicon }}">{% endif %}
   {% if css.fonte_nome == 'Inter' %}
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

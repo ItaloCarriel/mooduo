@@ -1,0 +1,12 @@
+name: mooduo_sync_receptor
+display_name: "Receptor de sincronização"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
+license: "Proprietary"
+author: "Mooduo"
+category: "Técnico"
+summary: "Entrada única dos eventos dos nós na instalação central (nuvem do cliente ou, até ela existir, o PC principal): idempotente, com a rede de segurança do número do lançamento."
+runtime: both
+depends: [mooduo_core]
+auto_install: false
+on_demand: true

@@ -310,7 +310,7 @@ def converter_unidade(env, nota, item, *, qtd_embalagem: Decimal | None):
 
 
 CST_CREDITO = ("00", "10", "20", "70")      # CST em que o ICMS próprio destacado gera crédito
-CST_CREDITO_PIS_COFINS = ("50", "51", "52", "53", "56", "60")      # CST de entrada de PIS/COFINS com direito a crédito
+CST_CREDITO_PIS_COFINS = ("50", "51", "52", "53", "54", "55", "56", "60", "61", "62", "63", "64", "65", "66")  # CST de entrada com crédito
 # alíquota interna de ICMS por UF (modelo geral; a da tabela Estados, quando preenchida, vale mais)
 ALIQUOTA_INTERNA_PADRAO = {
     "AC": 19, "AL": 19, "AM": 20, "AP": 18, "BA": 20.5, "CE": 20, "DF": 20, "ES": 17, "GO": 19, "MA": 22, "MG": 18,

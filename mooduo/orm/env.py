@@ -70,7 +70,15 @@ class Environment:
         return cls(self, [])
 
     def __contains__(self, model_name: str) -> bool:
-        return model_name in registry
+        """O modelo existe para este banco: está registrado e, numa instalação com perfil, não é de módulo proibido.
+
+        Importar um arquivo de módulo registra os modelos dele mesmo sem o módulo instalado (o código está no disco).
+        Banco sem perfil: só o registro conta, como sempre."""
+        if model_name not in registry:
+            return False
+        from ..addons.mooduo_core.segmentos import modelo_fora_do_perfil
+
+        return not modelo_fora_do_perfil(self.conn, registry[model_name])
 
     @property
     def company(self) -> "Model":

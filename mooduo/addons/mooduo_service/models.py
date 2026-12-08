@@ -245,6 +245,7 @@ class Aprovacao(_Empresa):
     _name = "svc.aprovacao"
     _description = "Aprovação do orçamento"
     _order = "criada_em desc, id"
+    _sync_segredos = ("token",)                           # código do link do cliente: não sobe no sync
     _embedded = True
     _sync_pai = ('svc.ordem', 'ordem_id')                # a linha viaja no evento do pai
 
@@ -297,6 +298,7 @@ class Agendamento(_EmpresaSync):
     _description = "Agendamento"
     _order = "inicio, id"
     _rec_name = "titulo"
+    _sync_segredos = ("token_confirmacao",)   # código do link de confirmação: não sobe no sync
 
     titulo = fields.Char("Título", help="Vazio: nasce do ativo e do cliente.")
     cliente_id = fields.Many2one("core.parceiro", "Cliente", check_company=True)
@@ -425,6 +427,7 @@ class Ordem(_EmpresaSync):
     _description = "Ordem de serviço"
     _order = "data_entrada desc, nome"
     _rec_name = "nome"
+    _mensagens = True              # chatter, atividades e planos (módulo mooduo_mensagens, se instalado)
 
     nome = fields.Char("Número")
     parceiro_id = fields.Many2one("core.parceiro", "Cliente", check_company=True)
@@ -837,14 +840,17 @@ def _apos_eventos(records, action) -> None:
     """Linha do tempo: a abertura e cada troca de situação da OS."""
     if not records or records._name != "svc.ordem":
         return
-    from .servico import registrar_evento
+    from .servico import ramo, registrar_evento
 
     mudou = "situacao_id" in getattr(records, "_touched", ())
     if action != "criado" and not mudou:
         return
+    atendimento = action == "criado" and ramo(records.env) in ("petshop", "salao", "barbearia")
     for r in records:
-        if action == "criado":
-            registrar_evento(records.env, r.id, "abertura", f"OS {r.nome or ''} aberta".replace("  ", " "))
+        if action == "criado":                       # pet shop, salão e barbearia falam em "atendimento" (masculino)
+            texto = (f"Atendimento {r.nome or ''} aberto".replace("  ", " ") if atendimento
+                     else f"{r.nome or 'OS'} aberta")
+            registrar_evento(records.env, r.id, "abertura", texto)
         if mudou or (action == "criado" and r.situacao_id):
             sit = records.env["svc.situacao"].browse([r.situacao_id]) if r.situacao_id else None
             if sit:

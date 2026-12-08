@@ -60,6 +60,8 @@ class Model:
     _sync_columns: bool = False
     # Escritas geram eventos na outbox (se mooduo_sync estiver instalado).
     _sync_publish: bool = False
+    # Campos que são segredo (senha, token): nunca entram no payload do evento de sync (ver mooduo/segredos.py).
+    _sync_segredos: tuple = ()
     # Linhas de grade (one2many editável): apagadas de verdade e enviadas dentro do
     # evento do registro pai (não têm evento próprio).
     _embedded: bool = False
@@ -749,6 +751,8 @@ class Model:
                     lines = self.env[f.comodel].search(Filter.eq(f.inverse, r["id"]), order="id")
                     out[k] = [{kk: vv for kk, vv in ln._sync_payload().items() if kk != f.inverse} for ln in lines]
                 continue
+            if k in self._sync_segredos:
+                continue  # segredo não viaja no evento
             if k not in r or (f.compute is not None and not f.store) or isinstance(f, F.Binary):
                 continue  # arquivo/foto não viaja no evento: sem chave, o outro lado não apaga o que tem
             v = raw.get(k, r.get(k))

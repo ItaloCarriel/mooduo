@@ -943,13 +943,11 @@ def _ponto_existente(env):
 
 
 def _garantir_estoque(env):
-    try:
-        from ..mooduo_entrada.importacao import ponto_padrao
-        from ..mooduo_entrada import models as _modelos  # noqa: F401
-    except Exception:  # noqa: BLE001 — entrada não instalada
-        return None
+    # O código da Entrada está sempre no disco (o import nunca falha): quem diz se ela existe neste banco é o ``env``.
     if "estoque.ponto" not in env:
         return None
+    from ..mooduo_entrada.importacao import ponto_padrao
+
     return ponto_padrao(env)
 
 
@@ -1037,8 +1035,11 @@ def falta_para_receber(env, ordem) -> dict | None:
     return None
 
 
-def receber(env, ordem):
-    """Gera o pedido, a fatura de cliente e lança. Peça e serviço saem em contas diferentes."""
+def receber(env, ordem, *, emitir_nfse: bool = True):
+    """Gera o pedido, a fatura de cliente e lança. Peça e serviço saem em contas diferentes.
+
+    ``emitir_nfse=False``: não tenta a NFS-e automática aqui; quem chamou emite depois (o balcão, só depois da baixa
+    no caixa)."""
     ordem = env["svc.ordem"].browse([ordem.id])
     _exigir_aberta(ordem)
     if not ordem.parceiro_id:
@@ -1100,23 +1101,35 @@ def receber(env, ordem):
         "venda_id": pedido.id, "movimento_id": mov.id, "orcamento_enviado": True,
     })
     registrar_evento(env, ordem.id, "recebimento", f"Recebimento lançado na fatura {getattr(mov, 'nome', '') or ''}".strip())
-    emitir_nfse_automatica(env, env["svc.ordem"].browse([ordem.id]), mov)
+    if emitir_nfse:
+        emitir_nfse_automatica(env, env["svc.ordem"].browse([ordem.id]), mov)
     return env["fin.movimento"].browse([mov.id])
 
 
 def emitir_nfse_automatica(env, ordem, mov) -> str | None:
-    """Se o tipo manda e a OS tem serviço, emite a NFS-e Nacional da fatura. Falha vira evento, nunca derruba o recebimento."""
+    """Se o tipo manda e a OS tem serviço, emite a NFS-e Nacional da fatura. Falha vira evento, nunca derruba o recebimento.
+
+    A emissão automática é opcional (``svc.tipo.emite_nfse_automatica``, desligada por padrão). Roda num savepoint: um
+    erro de banco no meio da emissão desfaz só a emissão, não a fatura nem a baixa no caixa. Rejeição e erro fiscal são
+    tratados DENTRO do savepoint, para a tentativa rejeitada ficar gravada."""
     tipo = _tipo_da_ordem(env, ordem)
     if not tipo or not tipo.emite_nfse_automatica or not ordem.tem_servico:
         return None
     try:
         from ..mooduo_fiscal_br import faturamento
         from ..mooduo_fiscal_br import servico as fiscal
+        from ..mooduo_fiscal_br.emissor.nucleo.erros import ErroFiscal
 
-        resultado = faturamento.emitir_fatura(env, mov.id, documento="nfse_nacional",
-                                              permitir_producao=fiscal.ambiente_configurado(env) == 1)
-        msg = f"NFS-e {getattr(resultado, 'situacao', 'enviada')}"
-    except Exception as exc:  # noqa: BLE001 — erro fiscal, certificado ou módulo ausente: a OS já está recebida
+        with env.conn.transaction():                       # savepoint
+            try:
+                resultado = faturamento.emitir_fatura(env, mov.id, documento="nfse_nacional",
+                                                      permitir_producao=fiscal.ambiente_configurado(env) == 1)
+                msg = f"NFS-e {getattr(resultado, 'situacao', 'enviada')}"
+            except (ErroFiscal, NotImplementedError) as exc:   # rejeição/configuração: a tentativa fica gravada
+                codigo = getattr(exc, "cstat", None)
+                msg = (f"NFS-e automática não emitida{f' ({codigo})' if codigo else ''}: "
+                       f"{getattr(exc, 'motivo', None) or exc}")[:300]
+    except Exception as exc:  # noqa: BLE001 — certificado, banco ou módulo ausente: a OS já está recebida
         msg = f"NFS-e automática não emitida: {getattr(exc, 'motivo', None) or exc}"[:300]
     registrar_evento(env, ordem.id, "nfse", msg)
     return msg

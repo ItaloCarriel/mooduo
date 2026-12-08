@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Tipos de atividade{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/static/conversa.css">
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Serviços', '/servicos'), ('Minhas atividades', '/servicos/atividades'), ('Tipos de atividade', None)]) }}</div>
+  <div class="o-cp-right cv-links"><a class="o-btn o-btn-link" href="/servicos/atividades/planos">Planos</a></div>
+</div>
+<div class="o-content cv-pagina">
+  {% set t = atual or {} %}
+  <form class="cv-grupo" method="post" action="/servicos/atividades/tipos{% if atual %}/{{ atual.id }}{% endif %}" data-loading>
+    <h2>{{ 'Editar ' ~ atual.nome if atual else 'Novo tipo de atividade' }}</h2>
+    <div class="cv-form-linha">
+      <label>Nome<input name="nome" maxlength="80" required value="{{ t.nome or '' }}"></label>
+      <label>Resumo padrão<input name="resumo_padrao" maxlength="200" value="{{ t.resumo_padrao or '' }}"></label>
+      <label>Prazo padrão<input type="number" name="prazo_qtd" min="0" max="365" value="{{ t.prazo_qtd or 0 }}"></label>
+      <label>Unidade<select name="prazo_unidade">{% for v, r in unidades %}<option value="{{ v }}"{% if t.prazo_unidade == v %} selected{% endif %}>{{ r }}</option>{% endfor %}</select></label>
+    </div>
+    <div class="cv-form-linha">
+      <label>Ao concluir<select name="encadeamento">{% for v, r in encadeamentos %}<option value="{{ v }}"{% if t.encadeamento == v %} selected{% endif %}>{{ r }}</option>{% endfor %}</select></label>
+      <label>Próximo tipo<select name="proximo_tipo_id"><option value="">—</option>{% for o in tipos if o.ativo and o.id != t.id %}<option value="{{ o.id }}"{% if t.proximo_tipo_id == o.id %} selected{% endif %}>{{ o.nome }}</option>{% endfor %}</select></label>
+      <label>Responsável padrão<select name="responsavel_padrao_id"><option value="">Quem agenda</option>{% for u in usuarios %}<option value="{{ u.id }}"{% if t.responsavel_padrao_id == u.id %} selected{% endif %}>{{ u.nome }}</option>{% endfor %}</select></label>
+      {% if atual %}<label class="o-field-check"><span><input type="checkbox" name="ativo" value="1"{% if t.ativo %} checked{% endif %}> Ativo</span></label>{% endif %}
+    </div>
+    <small class="o-muted cv-dica">Prazo 0 = vence no mesmo dia em que a atividade é agendada. "Ao concluir" só vale com um próximo tipo: "Sugerir a próxima" oferece o próximo para você agendar; "Criar a próxima sozinho" já agenda o próximo na mesma O.S., para o mesmo responsável.</small>
+    <div class="cv-links">
+      <button class="o-btn o-btn-primary" type="submit">{{ 'Salvar' if atual else 'Criar tipo' }}</button>
+      {% if atual %}<a class="o-btn o-btn-link" href="/servicos/atividades/tipos">Novo tipo</a>{% endif %}
+    </div>
+  </form>
+  <section class="cv-grupo">
+    <h2>Tipos</h2>
+    <table class="o-list">
+      <thead><tr><th>Nome</th><th>Prazo</th><th>Ao concluir</th><th>Origem</th><th></th></tr></thead>
+      <tbody>
+      {% for o in tipos %}
+      <tr{% if not o.ativo %} class="o-muted"{% endif %}>
+        <td>{{ o.nome }}{% if not o.ativo %} <span class="o-tag">inativo</span>{% endif %}</td>
+        <td>{{ o.prazo_qtd }} {{ nomes_unidade.get(o.prazo_unidade, '') }}</td>
+        <td>{{ nomes_encad.get(o.encadeamento, '') }}{% if o.proximo %}: {{ o.proximo }}{% endif %}</td>
+        <td>{% if o.padrao %}<span class="o-tag">padrão</span>{% else %}empresa{% endif %}</td>
+        <td>{% if not o.padrao %}<a href="?editar={{ o.id }}">Editar</a>{% endif %}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <small class="o-muted">Os tipos padrão valem para todas as empresas e não se alteram aqui; crie um tipo da empresa para outro prazo.</small>
+  </section>
+</div>
+{% endblock %}

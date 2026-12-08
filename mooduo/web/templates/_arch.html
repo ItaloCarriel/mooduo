@@ -158,7 +158,7 @@
 {% macro pay_cell(G, row) -%}
 {%- if row and row.raw and row.raw.tipo_linha == 'contrapartida' and G.R.values.estado == 'lancado' -%}
   {%- if row.raw.pagamento_id -%}<a class="o-badge o-badge-ok" href="/financeiro/movimentos/{{ row.raw.pagamento_id }}">Pago</a>
-  {%- else -%}<a class="o-btn o-btn-primary o-btn-sm o-pay-btn" href="/financeiro/lancamentos/{{ row.id }}/pagamento">{{ 'Receber' if G.R.values.tipo in ('venda', 'devolucao_compra') else 'Pagar' }}</a>{%- endif -%}
+  {%- else -%}<a class="o-btn o-btn-primary o-btn-sm o-pay-btn" href="/financeiro/lancamentos/{{ row.id }}/pagamento">{% set _rec = G.R.values.tipo in ('venda', 'devolucao_compra') %}{{ ui.icon('credit-card' if _rec else 'banknote') }} {{ 'Receber' if _rec else 'Pagar' }}</a>{%- endif -%}
 {%- endif -%}
 {%- endmacro %}
 
@@ -334,7 +334,7 @@
 {% macro kanban_card(root, row, L, href) -%}
 {% set items = L.card(root) %}{% set avatar = L.has_avatar(root) %}
 <a class="o-kanban-record {{ root.get('class') or '' }}" href="{{ href }}">
-  {% for c in items if c.get('widget') == 'avatar' %}<span class="o-avatar o-avatar-xl o-avatar-tone-{{ ((row[c.get('name')] or '')|length) % 4 }}">{{ (row[c.get('name')] or '?')|initials }}</span>{% endfor %}
+  {% for c in items if c.get('widget') == 'avatar' %}{% set fp = c.get('foto') %}{% if fp and row.get(fp) %}<img class="o-avatar o-avatar-xl o-avatar-img" loading="lazy" alt="" src="/imagem/{{ L.cls._name }}/{{ row.id }}/{{ fp }}">{% else %}<span class="o-avatar o-avatar-xl o-avatar-tone-{{ ((row[c.get('name')] or '')|length) % 4 }}">{{ (row[c.get('name')] or '?')|initials }}</span>{% endif %}{% endfor %}
   {% if avatar %}<div class="o-k-main">{% endif %}
   {% for c in items if c.get('widget') != 'avatar' %}{{ kanban_el(c, row, L) }}{% endfor %}
   {% if avatar %}</div>{% endif %}

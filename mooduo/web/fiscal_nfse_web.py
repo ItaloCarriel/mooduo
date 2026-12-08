@@ -245,3 +245,36 @@ def cancelar_nfse(request: Request, rid: uuid.UUID, cod_motivo: str = Form(""), 
         return RedirectResponse(destino, status_code=303)
     toast(request, "success", "NFS-e cancelada (evento 101101). Agora dá para estornar a comanda ou a fatura.")
     return RedirectResponse(f"/fiscal/{rid}", status_code=303)
+
+
+# --------------------------------------------------------------------------- "Pronto para emitir?" (sem rede)
+@router.get("/fiscal/nfse/conferencia", response_class=HTMLResponse)
+def conferencia_nfse(request: Request):
+    from ..addons.mooduo_fiscal_br import prontidao as P
+    from .app import render
+
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        itens = P.prontidao_nfse(env)
+        tipos = [{"nome": t.nome, "codigo": t.codigo, "ligada": bool(t.emite_nfse_automatica), "ativo": bool(t.ativo)}
+                 for t in P.servicos_barbearia(env)]
+        gerente = pode_cancelar_nfse(env)
+    return render(request, "fiscal_nfse_conferencia.html", ctx, itens=itens, pronto=P.pronto(itens), tipos=tipos,
+                  gerente=gerente)
+
+
+@router.post("/fiscal/nfse/conferencia/automatica")
+def conferencia_automatica(request: Request, ligar: str = Form("")):
+    """Liga ou desliga a NFS-e automática só nos serviços da barbearia (``barbearia_*``). Opcional: nada liga sozinho."""
+    from ..addons.mooduo_fiscal_br import prontidao as P
+
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        if not pode_cancelar_nfse(env):
+            msg, tom = "Só o gerente ou o administrador liga a NFS-e automática.", "error"
+        else:
+            n = P.ligar_automatica(env, ligar == "1")
+            estado = "ligada" if ligar == "1" else "desligada"
+            msg, tom = f"NFS-e automática {estado} em {n} serviço(s) da barbearia.", "success"
+    toast(request, tom, msg)
+    return RedirectResponse("/fiscal/nfse/conferencia", status_code=303)

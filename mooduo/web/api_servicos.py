@@ -21,6 +21,7 @@ from ..addons.mooduo_service import execucao as EX
 from ..addons.mooduo_service import servico as S
 from ..orm import Filter
 from ..security import verify_password
+from . import limite_login as _lim
 
 router = APIRouter(prefix="/api/v1/servicos")
 
@@ -125,11 +126,18 @@ async def login(request: Request):
     except Exception:  # noqa: BLE001
         corpo = {}
     login_, senha = str(corpo.get("login") or "").strip().lower(), str(corpo.get("senha") or "")
+    ip = _lim.ip_do_cliente(request)
+    espera = _lim.segundos_bloqueado(ip, login_)
+    if espera:
+        return JSONResponse({"ok": False, "erro": _lim.mensagem(espera)}, status_code=429,
+                            headers={"Retry-After": str(espera)})
     with db.init_pool().connection() as conn:
         linha = conn.execute("SELECT id, password_hash, company_id, is_admin FROM core_user WHERE login = %s AND ativo",
                              (login_,)).fetchone()
         if not linha or not verify_password(senha, linha[1]):
+            _lim.registrar_falha(ip, login_)
             return _erro(401, "Usuário ou senha incorretos.")
+        _lim.registrar_sucesso(login_)
         papel, tecnico_id = AC.papel_do_usuario(conn, linha[0], linha[2], bool(linha[3]))
         token, expira = AC.criar_token(conn, linha[0], linha[2], str(corpo.get("dispositivo") or ""))
     return JSONResponse({"ok": True, "token": token, "expira_em": expira, "papel": papel,

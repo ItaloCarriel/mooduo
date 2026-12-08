@@ -13,8 +13,9 @@
     <xpath expr="//sheet" position="replace">
       <sheet>
         <div class="oe_button_box" name="button_box" invisible="not id">
-          <field name="estoque_atual" widget="statinfo" string="Quantidade disponível" icon="box" suffix="uom" href="/estoque/movimentos?item={id}" />
-          <field name="saidas_periodo" widget="statinfo" string="Saídas no período" icon="trend" />
+          <field name="estoque_atual" widget="statinfo" string="Disponível" icon="box" suffix="uom" href="/estoque/movimentos?item={id}" />
+          <field name="qtd_comprada" widget="statinfo" string="Comprado" icon="wallet" suffix="uom" href="/estoque/movimentos?item={id}" />
+          <field name="qtd_vendida" widget="statinfo" string="Vendido" icon="trend" suffix="uom" href="/estoque/movimentos?item={id}" />
           <field name="preco_venda_atual" widget="statinfo" string="Preço hoje" icon="tag" />
         </div>
         <div class="oe_title" name="title">
@@ -248,6 +249,11 @@
                 <field name="dias_periodo" />
                 <field name="dias_validade_balanca" />
                 <field name="quantidade_producao" />
+              </group>
+            </group>
+            <group name="outros_periodo" string="Saídas do período (valor importado)" collapsible="1" collapsed="1">
+              <group name="outros_periodo_a">
+                <field name="saidas_periodo" />
               </group>
             </group>
             <group name="cadastro_embalagem" string="Embalagem e peso" collapsible="1" collapsed="1">

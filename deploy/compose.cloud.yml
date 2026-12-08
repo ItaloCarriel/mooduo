@@ -1,0 +1,122 @@
+# Mooduo — pilha de produção/demonstração na nuvem (Etapa 1 do plano do cloud).
+# Arquivo NOVO: não mexe no docker-compose.yml de desenvolvimento.
+#
+#   docker compose -f deploy/compose.cloud.yml --env-file <arquivo .env do servidor> config
+#   docker compose -f deploy/compose.cloud.yml --env-file <arquivo .env do servidor> up -d
+#
+# Nenhum serviço publica porta no host: o tráfego entra só pelo Cloudflare Tunnel (cloudflared), que abre apenas
+# conexões de saída. Os segredos ficam só no .env do servidor (fora do git); veja deploy/env.cloud.example.
+name: ${MOODUO_CLOUD_PROJETO:-mooduo-cloud}
+
+x-log: &log
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "5"
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    logging: *log
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env do servidor}
+      POSTGRES_DB: postgres
+      TZ: America/Manaus
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [interna]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  app:
+    # Na nuvem: imagem publicada (ghcr.io/italocarriel/mooduo@sha256:<digest>). Sem MOODUO_IMAGEM, constrói daqui.
+    image: ${MOODUO_IMAGEM:-mooduo:cloud}
+    build:
+      context: ..
+      args:
+        MOODUO_INSTALL_DEV: "0"
+    restart: unless-stopped
+    logging: *log
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      MOODUO_ADMIN_DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env do servidor}@db:5432/postgres
+      MOODUO_DB_HOST: db
+      MOODUO_DB_PORT: "5432"
+      MOODUO_DB_NAME: ${MOODUO_DB_NAME:-mooduo}
+      MOODUO_DB_USER: ${MOODUO_DB_USER:-mooduo_app}
+      MOODUO_DB_PASSWORD: ${MOODUO_DB_PASSWORD:?defina MOODUO_DB_PASSWORD no .env do servidor}
+      MOODUO_SECRET_KEY: ${MOODUO_SECRET_KEY:?defina MOODUO_SECRET_KEY no .env do servidor}
+      MOODUO_AMBIENTE: producao
+      # Demo: dados de demonstração explícitos. Os usuários ana/bruno/carla nascem com MOODUO_DEMO_PASSWORD ou com senha aleatória.
+      MOODUO_SEED_DEMO: ${MOODUO_SEED_DEMO:-1}
+      MOODUO_DEMO_PASSWORD: ${MOODUO_DEMO_PASSWORD:-}
+      MOODUO_ADMIN_PASSWORD: ${MOODUO_ADMIN_PASSWORD:?defina MOODUO_ADMIN_PASSWORD no .env do servidor}
+      # Trava fiscal: a demo nunca fala com a SEFAZ/ADN de produção.
+      MOODUO_AMBIENTE_FISCAL: homologacao
+      MOODUO_CSRF: bloquear
+      # O túnel entrega em http dentro da rede Docker: o cookie precisa de Secure sempre.
+      MOODUO_COOKIE_SECURE: "1"
+      MOODUO_2FA_OBRIGATORIO_ADMIN: ${MOODUO_2FA_OBRIGATORIO_ADMIN:-1}
+      # Só o cloudflared pode dizer quem é o cliente (CF-Connecting-IP).
+      MOODUO_PROXIES_CONFIAVEIS: ${MOODUO_PROXIES_CONFIAVEIS:-172.31.250.0/28}
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-172.31.250.0/28}
+      MOODUO_URL_PUBLICA: ${MOODUO_URL_PUBLICA:-}
+      MOODUO_NODE_NAME: ${MOODUO_NODE_NAME:-Nuvem (demo)}
+      # O nó de nuvem não reenvia para si mesmo.
+      MOODUO_RELAY_INTERVAL_SECONDS: "0"
+      # Imagens do Site num volume (sobrevivem a recriar o container).
+      MOODUO_SITE_MEDIA_DIR: /app/data/site-media
+      MOODUO_LOG_DIR: /app/logs
+      # E-mail: sem envio real até a Etapa 7b.
+      MOODUO_EMAIL_ENVIO_REAL: "0"
+    volumes:
+      - mooduo_data:/app/data
+      - logs:/app/logs
+    # A chave privada do certificado sai em PEM sem cifra para um arquivo temporário: só em memória.
+    tmpfs:
+      - /tmp:mode=1777
+    networks:
+      interna:
+      borda:
+        ipv4_address: 172.31.250.10
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2).status == 200 else 1)"]
+      interval: 15s
+      timeout: 3s
+      start_period: 40s
+      retries: 5
+
+  cloudflared:
+    image: cloudflare/cloudflared:2025.11.1
+    restart: unless-stopped
+    logging: *log
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      # Token do túnel: só no .env do servidor.
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?defina TUNNEL_TOKEN no .env do servidor}
+    depends_on:
+      app:
+        condition: service_healthy
+    networks:
+      borda:
+        ipv4_address: 172.31.250.2
+
+networks:
+  interna:
+    internal: true
+  borda:
+    ipam:
+      config:
+        - subnet: 172.31.250.0/28
+
+volumes:
+  pgdata:
+  mooduo_data:
+  logs:

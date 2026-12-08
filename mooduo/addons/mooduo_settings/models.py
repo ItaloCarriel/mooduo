@@ -302,6 +302,18 @@ def for_company(env, company_id):
         env.apply_db_context()
 
 
+# Chaves cujo valor a INSTALAÇÃO impõe por variável de ambiente (valem mais que o banco e a empresa; a tela mostra
+# "travado" e não grava). Só há a do ambiente fiscal (MOODUO_AMBIENTE_FISCAL=homologacao).
+def travada_pela_instalacao(key: str) -> bool:
+    from mooduo.config import ambiente_fiscal_travado
+
+    return key in ("fiscal.ambiente", "dfe.ambiente") and ambiente_fiscal_travado()
+
+
+def _valor_travado(key: str):
+    return "homologacao" if key == "fiscal.ambiente" else "2"
+
+
 def get_values_info(env, keys: list[str]) -> dict[str, dict]:
     """Valor efetivo de cada chave e de onde ele vem.
 
@@ -346,6 +358,8 @@ def get_values_info(env, keys: list[str]) -> dict[str, dict]:
             out[k] = {"value": inherited[k][0], "source": "herdado", "from": inherited[k][1]}
         else:
             out[k] = {"value": d.default_value(), "source": "padrao", "from": None}
+        if travada_pela_instalacao(k):
+            out[k] = {"value": _valor_travado(k), "source": "instalacao", "from": None}
     return out
 
 
@@ -401,6 +415,8 @@ def set_values(env, values: dict[str, Any]) -> list[str]:
         d = definition(key)
         if val is MANTER:
             continue         # campo secreto em branco: o valor gravado fica como está
+        if travada_pela_instalacao(key):
+            continue         # a instalação manda (MOODUO_AMBIENTE_FISCAL): nada é gravado
         if current[key] == val or (current[key] in (None, "") and val in (None, "")):
             continue         # texto vazio e "sem valor" são a mesma coisa: salvar sem mexer em nada não conta como alteração
         rec = Model_.search(Filter.and_(Filter.eq("key", key), _scope_filter(env, d)))
@@ -502,7 +518,8 @@ class Sequencia(Model):
     codigo = fields.Char("Documento", required=True,
                          help="Identifica o documento que usa esta sequência. Ex.: venda.pedido.")
     nome = fields.Char("Nome", required=True)
-    prefixo = fields.Char("Prefixo", help="Aceita {ano}, {ano2}, {mes} e {dia}. Ex.: PED/{ano}/")
+    prefixo = fields.Char("Prefixo", help="Aceita {ano}, {ano2}, {mes}, {dia} e {no} (código deste computador). "
+                                          "Ex.: PED/{ano}/. Lançamentos levam {no}: LCT/{no}/{ano}/")
     sufixo = fields.Char("Sufixo", help="Aceita as mesmas variáveis do prefixo.")
     digitos = fields.Integer("Dígitos", default=5, help="Quantos dígitos tem o número, com zeros à esquerda.")
     proximo = fields.Integer("Próximo número", default=1)
@@ -529,11 +546,18 @@ def _sequencia_hook(model, vals, rec):
     for k, rotulo in (("prefixo", "Prefixo"), ("sufixo", "Sufixo")):
         texto = vals.get(k)
         if isinstance(texto, str):
-            sobra = re.sub(r"\{(ano|ano2|mes|dia)\}", "", texto)
+            sobra = re.sub(r"\{(ano|ano2|mes|dia|no)\}", "", texto)
             if "{" in sobra or "}" in sobra:
-                raise ValueError(f"{rotulo}: só aceita {{ano}}, {{ano2}}, {{mes}} e {{dia}} entre chaves.")
+                raise ValueError(f"{rotulo}: só aceita {{ano}}, {{ano2}}, {{mes}}, {{dia}} e {{no}} entre chaves.")
     if vals.get("codigo"):
         vals["codigo"] = str(vals["codigo"]).strip().lower()
+    codigo = vals.get("codigo") or (rec.codigo if rec else "")
+    if _seq.exige_no(codigo) and ({"prefixo", "sufixo", "codigo"} & set(vals)):
+        prefixo = vals["prefixo"] if "prefixo" in vals else (rec.prefixo if rec else "")
+        sufixo = vals["sufixo"] if "sufixo" in vals else (rec.sufixo if rec else "")
+        if "{no}" not in (prefixo or "") + (sufixo or ""):
+            raise ValueError("Lançamentos precisam de {no} no prefixo ou no sufixo (ex.: LCT/{no}/{ano}/): "
+                             "assim o número não se repete entre os computadores que lançam offline.")
     return vals
 
 

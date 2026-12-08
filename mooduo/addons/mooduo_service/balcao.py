@@ -1,8 +1,9 @@
 """Pagamento e baixa no balcão, dentro da comanda (salão e barbearia).
 
 Reaproveita o que já existe: ``servico.receber`` (fatura da comanda), as formas de pagamento (``pgto.forma``) e o caixa
-(``mooduo_pos_base.caixa``: sessão aberta, ``receber_titulo`` baixa a parcela e registra o movimento do caixa). Nada
-aqui emite nota fiscal nem manda mensagem.
+(``mooduo_pos_base.caixa``: sessão aberta, ``receber_titulo`` baixa a parcela e registra o movimento do caixa). Não
+manda mensagem. A NFS-e automática (opcional, desligada por padrão no serviço) sai só DEPOIS da baixa no caixa
+(``servico.emitir_nfse_automatica``): falha da nota vira aviso na comanda e não desfaz o pagamento.
 """
 
 from __future__ import annotations
@@ -20,11 +21,15 @@ ZERO = Decimal("0.00")
 CENT = Decimal("0.01")
 
 
-def _caixa():
-    try:
-        from mooduo.addons.mooduo_pos_base import caixa as C
-    except ImportError:  # pragma: no cover — módulo de caixa fora da instalação
-        raise OsErro("O módulo de Caixa não está instalado nesta empresa.") from None
+def _caixa(env, obrigatorio: bool = True):
+    """O serviço de caixa (``mooduo_pos_base``). O código está sempre no disco: quem diz se o módulo existe neste banco
+    é o ``env`` (instalação com perfil sem PDV, ex.: ``mooduo_interno``)."""
+    if "fin.caixa" not in env:
+        if not obrigatorio:
+            return None
+        raise OsErro("O módulo de Caixa não está instalado nesta empresa.")
+    from mooduo.addons.mooduo_pos_base import caixa as C
+
     return C
 
 
@@ -43,7 +48,7 @@ def formas_de_balcao(env) -> list:
 
 def caixas_para_abrir(env) -> list:
     """Caixas ativos de balcão ou de recebimento (os que recebem título)."""
-    C = _caixa()
+    C = _caixa(env)
     return [c for c in env["fin.caixa"].search(Filter.eq("ativo", True), order="codigo", limit=50)
             if C.tipo_do_caixa(c) in C.TIPOS_DO_ATALHO]
 
@@ -53,14 +58,14 @@ def garantir_caixa(env):
     achados = caixas_para_abrir(env)
     if achados:
         return achados[0]
-    C = _caixa()
+    C = _caixa(env)
     tipo = "recebimento" if "recebimento" in C.tipos_da_empresa(env) else "balcao"
     return env["fin.caixa"].create({"codigo": "BALCAO", "nome": "Caixa do balcão", "tipo": tipo})
 
 
 def abrir_caixa(env, usuario_id, fundo=0, caixa_id=None):
     """Abre o turno do usuário no caixa escolhido (ou no do balcão). Já tendo turno aberto, devolve o dele."""
-    C = _caixa()
+    C = _caixa(env)
     atual = C.sessao_para_receber(env, usuario_id)
     if atual is not None:
         return atual
@@ -107,7 +112,7 @@ def pagamentos_da_ordem(env, ordem) -> list[dict]:
 
 def situacao(env, ordem, usuario_id=None) -> dict:
     """Total, pago, saldo e o turno do usuário: o que a tela de pagamento da comanda mostra."""
-    C = _caixa()
+    C = _caixa(env, obrigatorio=False)
     parcelas = _parcelas(env, ordem)
     if parcelas:
         total = sum((_din(p.valor) for p in parcelas), ZERO)
@@ -115,7 +120,7 @@ def situacao(env, ordem, usuario_id=None) -> dict:
     else:
         total = _din(getattr(ordem, "total", 0))
         saldo = total
-    sessao = C.sessao_para_receber(env, usuario_id)
+    sessao = C.sessao_para_receber(env, usuario_id) if C else None
     return {"total": total, "saldo": saldo, "pago": total - saldo, "lancada": bool(parcelas),
             "sessao": sessao, "pagamentos": pagamentos_da_ordem(env, ordem)}
 
@@ -157,7 +162,7 @@ def receber_no_balcao(env, ordem_id, pagamentos, usuario_id, chave: str = "", re
     """Recebe a comanda no balcão: lança a fatura (se ainda não foi), baixa as parcelas com as formas escolhidas e
     registra os movimentos no caixa do usuário. ``pagamentos`` é uma lista de ``(forma_id, valor)``; mais de uma forma
     divide o pagamento. Valor menor que o saldo deixa o resto em aberto na fatura. Devolve a situação nova."""
-    C = _caixa()
+    C = _caixa(env)
     ordem = env["svc.ordem"].browse([ordem_id])
     if not ordem:
         raise OsErro("Comanda não encontrada nesta empresa.")
@@ -172,13 +177,14 @@ def receber_no_balcao(env, ordem_id, pagamentos, usuario_id, chave: str = "", re
     if sessao is None:
         raise OsErro("Abra o caixa antes de receber: sem turno aberto o pagamento não entra no fechamento do dia.")
     troco = _troco(env, itens, recebido)
-    if ordem.estado == "aberta":
+    faturou_agora = ordem.estado == "aberta"
+    if faturou_agora:
         if SV.ramo(env) in SV.RAMOS_ATENDIMENTO:         # a comissão do cadastro entra nas linhas antes de faturar
             try:
                 SV.lancar_comissao(env, ordem)
             except OsErro:
                 pass                                       # sem comissão no cadastro ou sem profissional: segue sem
-        SV.receber(env, ordem)
+        SV.receber(env, ordem, emitir_nfse=False)        # a NFS-e automática sai depois da baixa no caixa
         ordem = env["svc.ordem"].browse([ordem_id])
     ordem = env["svc.ordem"].browse([ordem_id])
     parcelas = [p for p in _parcelas(env, ordem) if p.situacao == "aberta" and _din(p.saldo) > 0]
@@ -212,7 +218,25 @@ def receber_no_balcao(env, ordem_id, pagamentos, usuario_id, chave: str = "", re
     if st["saldo"] <= 0:
         concluir_horario(env, ordem_id)
     st["troco"] = troco
+    # só quando este pagamento lançou a fatura: comanda já faturada pelo «Receber» já tentou a nota lá
+    st["nfse"] = _nfse_depois_da_baixa(env, ordem_id) if faturou_agora else None
     return st
+
+
+def _nfse_depois_da_baixa(env, ordem_id) -> str | None:
+    """NFS-e automática da comanda, depois do pagamento já baixado no caixa. Só tenta se o serviço manda (opção
+    desligada por padrão) e se a fatura ainda não tem NFS-e autorizada; nunca levanta erro."""
+    ordem = env["svc.ordem"].browse([ordem_id])
+    if not ordem or not ordem.movimento_id:
+        return None
+    try:
+        if "fiscal.emitido" in env and env["fiscal.emitido"].search(Filter.and_(
+                Filter.eq("origem_modelo", "fin.movimento"), Filter.eq("origem_id", str(ordem.movimento_id)),
+                Filter.eq("documento", "nfse_nacional"), Filter.eq("situacao", "autorizada")), limit=1):
+            return None                                     # já emitida (segundo pagamento da mesma comanda)
+        return SV.emitir_nfse_automatica(env, ordem, env["fin.movimento"].browse([ordem.movimento_id]))
+    except Exception as exc:  # noqa: BLE001 — a nota nunca derruba o pagamento
+        return f"NFS-e automática não emitida: {exc}"[:300]
 
 
 def recibo(env, ordem) -> dict:
@@ -233,7 +257,7 @@ def recibo(env, ordem) -> dict:
 
 def turno_para_fechar(env, usuario_id) -> dict:
     """O turno aberto do usuário e o que o sistema espera em cada forma (fundo de troco entra no dinheiro)."""
-    C = _caixa()
+    C = _caixa(env)
     sessao = C.sessao_para_receber(env, usuario_id)
     if not sessao:
         raise OsErro("Você não tem caixa aberto para fechar.")
@@ -249,4 +273,4 @@ def fechar_turno(env, usuario_id, contagens: dict) -> list[dict]:
     faltam = [l["nome"] for l in t["linhas"] if l["forma_id"] not in contagens]
     if faltam:
         raise OsErro("Informe o valor contado em: " + ", ".join(faltam) + ".")
-    return _caixa().fechar_sessao(env, t["sessao"].id, contagens, usuario_id)
+    return _caixa(env).fechar_sessao(env, t["sessao"].id, contagens, usuario_id)

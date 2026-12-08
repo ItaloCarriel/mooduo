@@ -133,6 +133,14 @@ def test_app_oficina_antes_de_servicos_e_servicos_sem_veiculos():
     assert A.RAMOS_DOS_MODULOS["mooduo_oficina"] == ("varejo.oficina", "oficina")
 
 
+def test_menu_da_oficina_sem_relatorios():
+    from mooduo.web import app as A
+
+    app = next(a for a in A.APPS if a["key"] == "oficina")
+    assert "Relatórios" not in [m[0] for m in app["menus"]]
+    assert [m[0] for m in app["menus"]][-2:] == ["Clientes", "Cadastros"]
+
+
 def test_veiculos_respondem_404_sem_o_app_da_oficina():
     from mooduo.web import guarda_modulos as G
     from mooduo.web import app as A

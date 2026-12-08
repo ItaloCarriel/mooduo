@@ -14,7 +14,12 @@ from ..addons.mooduo_service.servico import OsErro
 from ..addons.mooduo_settings.relatorio import _brl
 from ..orm import Filter
 
+# Webhook da WhatsApp Cloud API (módulo opcional mooduo_whatsapp): entra por aqui para não mexer no app.py.
+from ..addons.mooduo_whatsapp.webhook_web import router as _whatsapp_webhook_router
+
 router = APIRouter()
+
+router.include_router(_whatsapp_webhook_router)
 
 
 def _web():

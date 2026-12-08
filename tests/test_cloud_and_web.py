@@ -138,8 +138,9 @@ def _ids_from(html: str, prefix: str) -> list[str]:
 def test_grade_de_apps_e_navbar(web):
     web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
     home = web.get("/").text
-    for app_name in ["Catálogo", "Clientes", "Sincronização", "Apps", "PDV Varejo", "Restaurante", "Serviços"]:
+    for app_name in ["Catálogo", "Clientes", "Apps", "PDV Varejo", "Restaurante", "Serviços"]:
         assert app_name in home, app_name
+    assert 'data-app="sincronizacao"' not in home        # Sincronização fica em Configurações (e na pílula do cabeçalho)
     assert 'href="/pdv"' in home and 'class="o-app" href="/pdv"' in home
     caixa = web.get("/pdv")
     assert caixa.status_code == 200 and "Abrir" in caixa.text

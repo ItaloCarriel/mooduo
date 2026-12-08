@@ -136,6 +136,74 @@
       }
     ]
   },
+  "nfe/PL_010i": {
+    "instalado_em": "2026-12-07T15:41:14",
+    "zips": [
+      {
+        "nome": "PL_009g_V4_00_NT_2020_005_v120.zip",
+        "origem": "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=5YV2ASx7f0A=",
+        "subpasta": "",
+        "sha256": "2a16fb8250b7453810391f15ebeb41122e91ca13a4a2ae6ce2d5e28312b3d17e",
+        "xsd": 19
+      },
+      {
+        "nome": "Evento_Generico_PL_v1.01.zip",
+        "origem": "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=zHyCKC788y8=",
+        "subpasta": "evento",
+        "sha256": "df3b0ea9b11c93c0738c1331a0f74811063582bbf12581fdd28c7400b70752bc",
+        "xsd": 6
+      },
+      {
+        "nome": "Evento_Canc_PL_v1.01_NT_2018_004.zip",
+        "origem": "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=0Yynu2Ck%20bM=",
+        "subpasta": "evento_cancelamento",
+        "sha256": "71ccd5fcc48f9604a2a8965146df45e3b73e96e87942ab3391be0d55cc0df718",
+        "xsd": 8
+      },
+      {
+        "nome": "Evento_CCe_PL_v1.01.zip",
+        "origem": "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=%200MSTVshMl8=",
+        "subpasta": "evento_cce",
+        "sha256": "c300695ae3344dcb0c000ec806559e7392c54f7be99599274965050112771f77",
+        "xsd": 8
+      },
+      {
+        "nome": "Evento_EPEC_PL_v1.01.zip",
+        "origem": "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=OPt9hJUGOv0=",
+        "subpasta": "evento_epec",
+        "sha256": "b41ad266c9ea8d590519565c950851e7e1d995ea7f0b15615cba1605242148da",
+        "xsd": 8
+      },
+      {
+        "nome": "PL_010i_v1.02.zip",
+        "origem": "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=DPdtd5rxWgs=",
+        "subpasta": "",
+        "sha256": "47816c411efac8b585e98d2f7526e9ccf30c96aa4824599f3684270adaf5f25b",
+        "xsd": 5
+      },
+      {
+        "nome": "Eventos_RTC.zip",
+        "origem": "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=kp0SXLu%20ZdI=",
+        "subpasta": "evento_rtc",
+        "sha256": "a4c57ce95b225cd8852f90bd6c39ca28ae551636ff3f67eb2602b9fa847129b2",
+        "xsd": 17
+      },
+      {
+        "nome": "PL_010h_v1.03.zip",
+        "origem": "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=YhWikFoTxUo=",
+        "subpasta": "evento_rtc",
+        "sha256": "bcbf6b277f79a6983d69016dfe0430f09b8a191997a4706a24938acddc18dc81",
+        "xsd": 4
+      },
+      {
+        "nome": "PL_010i_v1.02.zip",
+        "origem": "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=DPdtd5rxWgs=",
+        "subpasta": "evento_rtc",
+        "sha256": "47816c411efac8b585e98d2f7526e9ccf30c96aa4824599f3684270adaf5f25b",
+        "xsd": 21
+      }
+    ]
+  },
   "nfse_abrasf/ABRASF_2.02": {
     "instalado_em": "2026-12-04T16:20:00",
     "zips": [

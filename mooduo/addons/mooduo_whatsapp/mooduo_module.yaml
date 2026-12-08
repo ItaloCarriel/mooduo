@@ -1,0 +1,23 @@
+name: mooduo_whatsapp
+display_name: "WhatsApp (Cloud API oficial da Meta)"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
+license: "Proprietary"
+author: "Mooduo"
+category: "Integrações"
+summary: "Envio automático das mensagens ao cliente pelo WhatsApp usando a API oficial da Meta (Cloud API), com modelos aprovados, confirmação de entrega e leitura e respostas pelo webhook. Opcional: sem ele, as mensagens continuam prontas para envio manual pelo link wa.me."
+application: false
+runtime: cloud_only        # envia só da central (nuvem); o caixa local só cria a mensagem, que sobe pela sincronização
+depends: [mooduo_core, mooduo_settings, mooduo_service]
+auto_install: false
+on_demand: true
+models:
+  - wa.modelo
+  - wa.janela
+  - wa.evento_entrada
+multi_company:
+  transactional_models: [wa.modelo, wa.janela, wa.evento_entrada]
+  company_field: company_id
+sync:
+  contract_version: 1
+  publish: []              # nada daqui viaja: token, eventos e janela ficam na central

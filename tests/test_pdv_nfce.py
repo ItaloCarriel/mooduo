@@ -171,7 +171,9 @@ def test_sefaz_fora_emite_em_contingencia_e_autoriza_ao_voltar(make_env, monkeyp
         try:
             venda, _total, _prod = _venda_paga(env)
             r = FT.emitir_venda_pdv(env, venda.id, em=dt.date(2026, 11, 19))
-            assert r.situacao == "contingencia" and chamadas == [1]
+            # B2: o envio normal caiu; antes de gerar a contingência o servidor consulta a chave da normal (2 chamadas,
+            # as duas sem rede). A consulta sem resposta marca a normal "retorno desconhecido".
+            assert r.situacao == "contingencia" and chamadas == [1, 1]
             doc = env["fiscal.emitido"].browse([env["pos.venda"].browse([venda.id]).documento_fiscal_id])
             assert doc.situacao == "contingencia" and doc.tp_emis == 9 and doc.chave[34] == "9"
             assert "dhCont" in (doc.xml_assinado or "")

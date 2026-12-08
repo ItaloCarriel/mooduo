@@ -841,8 +841,9 @@ def test_janela_virada_estrita_volta_para_contingencia_e_tenta_depois_da_janela(
     from mooduo.addons.mooduo_fiscal_br.emissor.nfe import transmitter as T
     from mooduo.addons.mooduo_fiscal_br.emissor.nucleo.erros import ErroSchema
 
-    class ErroJanelaVirada(ErroSchema):          # igual ao do #232 (codigo "janela_virada")
-        codigo = "janela_virada"
+    from mooduo.addons.mooduo_fiscal_br.emissor.nucleo.erros import ErroJanelaVirada   # #232
+
+    assert issubclass(ErroJanelaVirada, ErroSchema) and ErroJanelaVirada.codigo == "janela_virada"
 
     with make_env("A") as env:
         _habilitar(env)

@@ -218,6 +218,17 @@ def processar(env, *, permitir_producao: bool | None = None, em=None, agora: dt.
             item.write({"estado": "ocorrencia", "ultimo_erro": "Documento sem XML assinado: confira com o Fiscal.",
                         "atualizado_em": agora})
             continue
+        if _tem_coluna_normal(env) and item.normal_conferencia == "pendente":
+            # R2-1 (Fiscal, rodada 2 do #205; AS 19/16 cl. 11 §2º I e II e §3º): a NFC-e normal desta venda ficou sem
+            # retorno. Ela é consultada ANTES de transmitir a contingência: se já estiver autorizada, a contingência não
+            # vai à SEFAZ (voltaria 539) e o item vai para a conciliação do gerente; sem rede, nada sai nesta passagem.
+            try:
+                if _normal_impede_envio(env, item, doc, soap, repo, uf=uf, em=em, agora=agora):
+                    continue
+            except ErroTransporte as exc:
+                _voltar_para_contingencia(item, f"Sem conexão com a SEFAZ para conferir a NFC-e normal: {exc}", agora)
+                servico._abrir_janela(env.company_id)
+                break
         ambiente = int(doc.ambiente)
         item.write({"estado": "transmitindo", "tentativas": (item.tentativas or 0) + 1, "transmitindo_desde": agora,
                     "atualizado_em": agora})
@@ -392,6 +403,35 @@ def _situacao_na_sefaz(xml, soap, repo, *, uf, ambiente, em) -> str:
     if pcst in nfe_transmitter.DENEGADA:
         return "denegada"
     return "nao_consta"
+
+
+def _normal_impede_envio(env, item, cont, soap, repo, *, uf, em, agora: dt.datetime) -> bool:
+    """R2-1: confere a NFC-e normal sem retorno antes de transmitir a contingência da mesma venda.
+
+    ``True`` quando a normal já está autorizada, denegada ou cancelada na SEFAZ: o número já foi usado, a contingência
+    NÃO é transmitida e o item vai para ``ocorrencia`` (``normal_conferencia = so_normal``), para a conciliação do
+    gerente. ``False`` quando a normal não consta: a contingência segue para a SEFAZ e a conferência das duas chaves
+    termina em :func:`conferir_normais_desconhecidas`. Sem rede, ``ErroTransporte`` sobe: nada é transmitido."""
+    normal = env["fiscal.emitido"].browse([item.normal_emitido_id]) if item.normal_emitido_id else None
+    if not normal or not normal.xml_assinado:
+        return False
+    s_normal = _situacao_na_sefaz(normal.xml_assinado, soap, repo, uf=uf, ambiente=int(normal.ambiente or 2), em=em)
+    if s_normal not in ("autorizada", "denegada", "cancelada"):
+        return False
+    if normal.situacao == "retorno_desconhecido":
+        normal.write({"situacao": s_normal})
+    # a tpEmis 9 só nasce na venda presencial, com o DANFE em contingência impresso no caixa (B1: a venda recuperada
+    # nunca vira contingência). Não há registro de impressão por documento: o DANFE impresso é presumido.
+    impressa = "o DANFE em contingência foi impresso na venda" if cont.situacao == "contingencia" else \
+        f"contingência em '{cont.situacao}'"
+    item.write({"estado": "ocorrencia", "normal_conferencia": "so_normal", "normal_conferida_em": agora,
+                "transmitindo_desde": None, "atualizado_em": agora,
+                "ultimo_erro": (f"A NFC-e normal {normal.serie}/{normal.numero} desta venda está {s_normal} na SEFAZ: a "
+                                f"contingência {cont.serie}/{cont.numero} não foi transmitida ({impressa}). "
+                                f"Conciliação do gerente.")[:255]})
+    log.error("NFC-e %s não transmitida: a normal %s já está %s na SEFAZ (conciliação do gerente)", item.chave,
+              normal.chave, s_normal)
+    return True
 
 
 def conferir_normais_desconhecidas(env, soap, repo, *, uf, em=None, agora: dt.datetime | None = None) -> None:

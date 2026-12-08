@@ -620,6 +620,11 @@ def emitir_venda_pdv(env, venda_id, *, permitir_producao: bool = False, em=None,
     """
     from . import servico
 
+    venda_atual = env["pos.venda"].browse([venda_id])
+    if venda_atual and venda_atual.estado == "cancelada":
+        # N4 (Fiscal, #205): venda cancelada não emite NFC-e nem "corrige e transmite" uma contingência rejeitada
+        raise ErroFiscal("A venda está cancelada: a NFC-e não é emitida nem transmitida de novo. Conciliação do "
+                         "gerente.")
     origem = ("pos.venda", str(venda_id))
     emissao: dt.datetime | None = None
     contingencia_desde: dt.datetime | None = None

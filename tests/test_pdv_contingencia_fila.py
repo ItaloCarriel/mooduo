@@ -81,6 +81,9 @@ class Sefaz:
                 f'<retEnviNFe xmlns="{NS_NFE}" versao="4.00"><tpAmb>2</tpAmb><verAplic>SVRS</verAplic>'
                 f'<cStat>{cstat}</cStat><xMotivo>Servico Paralisado Momentaneamente</xMotivo><cUF>11</cUF>'
                 f'<dhRecbto>2026-11-19T10:00:05-04:00</dhRecbto></retEnviNFe>')
+        if not cstat and chave not in self.autorizadas and any(
+                a[6:34] == chave[6:34] for a in self.autorizadas):
+            cstat = 539                       # R2-1: mesma série/nº (mesmo CNPJ e modelo) já autorizada com outra chave
         if cstat:
             return resposta_soap(lote(chave, cstat, "Rejeicao: Duplicidade de NF-e com diferenca na Chave de Acesso"))
         self.autorizadas.add(chave)
@@ -695,6 +698,7 @@ def _voltar_a_rede(env, sim):
 
 
 def test_b2_quando_a_rede_volta_as_duas_autorizadas_vao_para_a_conciliacao(make_env, sefaz_sim):
+    """As duas chaves autorizadas (a contingência saiu por outro caminho antes da conferência): 110112."""
     with make_env("A") as env:
         _habilitar(env)
         _ped, prod = preparar(env)
@@ -702,11 +706,70 @@ def test_b2_quando_a_rede_volta_as_duas_autorizadas_vao_para_a_conciliacao(make_
         venda, r = _venda_online_interrompida(env, prod, caixa, sefaz_sim, queda="depois", consulta_responde=False)
         assert r.situacao == "contingencia" and _item(env, r.chave).normal_conferencia == "pendente"
         _voltar_a_rede(env, sefaz_sim)
-        FS.autorizar_contingencias(env, em=EM)             # transmite a contingência e confere a normal
+        sefaz_sim.autorizadas.add(r.chave)
+        env["fiscal.emitido"].browse([_item(env, r.chave).emitido_id]).write({"situacao": "autorizada"})
+        FS.autorizar_contingencias(env, em=EM)
         item = _item(env, r.chave)
         assert item.estado == "autorizada" and item.normal_conferencia == "conciliacao"
         assert "110112" in item.ultimo_erro
         assert _normal(env, venda)[0].situacao == "autorizada"
+        assert r.chave not in sefaz_sim.enviadas()
+
+
+def test_r2_1_normal_autorizada_com_resposta_perdida_nao_deixa_a_contingencia_ir_a_sefaz(make_env, sefaz_sim):
+    """Caso do Fiscal (rodada 2): a normal foi autorizada e a resposta se perdeu; a consulta também ficou sem rede.
+    Quando a rede volta, a normal é consultada ANTES do envio: a contingência não é transmitida (não há 539)."""
+    with make_env("A") as env:
+        _habilitar(env)
+        _ped, prod = preparar(env)
+        caixa, _s, _p = _loja(env)
+        venda, r = _venda_online_interrompida(env, prod, caixa, sefaz_sim, queda="depois", consulta_responde=False)
+        normal = _normal(env, venda)[0]
+        assert normal.situacao == "retorno_desconhecido" and r.chave[34] == "9"
+        assert normal.chave[22:34] == r.chave[22:34]          # mesma série e número, outra chave
+        _voltar_a_rede(env, sefaz_sim)
+        sefaz_sim.chamadas.clear()
+        assert FS.autorizar_contingencias(env, em=EM) == []
+        assert r.chave not in sefaz_sim.enviadas()
+        assert sefaz_sim.chamadas[0] == ("consulta", normal.chave)
+        item = _item(env, r.chave)
+        assert item.estado == "ocorrencia" and item.normal_conferencia == "so_normal"
+        assert "não foi transmitida" in item.ultimo_erro and "impresso" in item.ultimo_erro
+        assert "gerente" in item.ultimo_erro and item.ultimo_cstat != 539
+        assert _normal(env, venda)[0].situacao == "autorizada"
+        assert env["fiscal.emitido"].browse([item.emitido_id]).situacao == "contingencia"   # nada rejeitado
+
+
+def test_r2_1_simulador_rejeita_539_para_a_mesma_serie_e_numero_com_outra_chave(make_env, sefaz_sim):
+    """Sem a guarda, a contingência iria à SEFAZ e voltaria 539 (o simulador agora aplica a duplicidade por número)."""
+    with make_env("A") as env:
+        _habilitar(env)
+        _ped, prod = preparar(env)
+        caixa, _s, _p = _loja(env)
+        venda, r = _venda_online_interrompida(env, prod, caixa, sefaz_sim, queda="depois", consulta_responde=False)
+        _voltar_a_rede(env, sefaz_sim)
+        env.conn.execute("UPDATE fiscal_fila_nfce SET normal_conferencia = 'nenhuma'")   # desliga a conferência
+        FS.autorizar_contingencias(env, em=EM)
+        item = _item(env, r.chave)
+        assert r.chave in sefaz_sim.enviadas()
+        assert item.estado == "ocorrencia" and item.ultimo_cstat == 539
+
+
+def test_r2_1_sem_rede_para_consultar_a_normal_a_contingencia_nao_sai_nesta_passagem(make_env, sefaz_sim):
+    with make_env("A") as env:
+        _habilitar(env)
+        _ped, prod = preparar(env)
+        caixa, _s, _p = _loja(env)
+        venda, r = _venda_online_interrompida(env, prod, caixa, sefaz_sim, queda="depois", consulta_responde=False)
+        _voltar_a_rede(env, sefaz_sim)
+        sefaz_sim.consulta_fora = True                      # a autorização responderia, a consulta não
+        sefaz_sim.chamadas.clear()
+        assert FS.autorizar_contingencias(env, em=EM) == []
+        assert sefaz_sim.enviadas() == []
+        item = _item(env, r.chave)
+        assert item.estado == "contingencia" and item.normal_conferencia == "pendente"
+        assert item.proxima_tentativa_em is not None and "NFC-e normal" in item.ultimo_erro
+        assert _normal(env, venda)[0].situacao == "retorno_desconhecido"
 
 
 def test_b2_so_a_normal_autorizada_tira_a_contingencia_da_fila(make_env, sefaz_sim):
@@ -875,3 +938,18 @@ def test_fim_da_janela_de_virada_considera_o_fuso_da_empresa_e_o_de_brasilia():
         dt.datetime(2026, 12, 14, 0, 1, tzinfo=acre)
     assert FILA._fim_da_janela_de_virada(dt.datetime(2026, 12, 15, 12, 0, tzinfo=MANAUS)) is None
     assert FILA._fim_da_janela_de_virada(dt.date(2026, 12, 14)) is None
+
+
+def test_n4_venda_cancelada_nao_emite_nem_retransmite_nfce(make_env, sefaz_sim):
+    from mooduo.addons.mooduo_fiscal_br.emissor.nucleo.erros import ErroFiscal
+
+    with make_env("A") as env:
+        _habilitar(env)
+        _ped, prod = preparar(env)
+        caixa, _s, _p = _loja(env)
+        env["core.produto"].browse([prod.id]).write({"preco_base": D("50")})
+        venda = _venda_paga(env, prod, caixa)
+        venda.write({"estado": "cancelada"})
+        with pytest.raises(ErroFiscal, match="cancelada"):
+            FT.emitir_venda_pdv(env, venda.id)
+        assert sefaz_sim.enviadas() == [] and not _docs_da_venda(env, venda)

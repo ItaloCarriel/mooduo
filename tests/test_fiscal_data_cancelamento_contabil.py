@@ -1,0 +1,62 @@
+"""Etapa 6a, parecer do Contador 6.5: origem ``estimada`` no diagnóstico e nota baixada localmente sem lançamento.
+Valores de EXEMPLO."""
+
+from __future__ import annotations
+
+import datetime as dt
+from decimal import Decimal as D
+
+from mooduo.addons.mooduo_fatura import servico as F
+from mooduo.addons.mooduo_financeiro import diagnostico as G
+from mooduo.addons.mooduo_financeiro import lancamentos_auto as LA
+from mooduo.addons.mooduo_financeiro import plano_padrao
+from mooduo.addons.mooduo_financeiro import regras_contabeis as R
+
+from .test_fiscal_data_cancelamento import AGORA, CHAVE, XML_AUT, _nfe
+
+
+def test_diagnostico_lista_a_data_estimada_para_o_contador(make_env):
+    with make_env("A") as env:
+        _nfe(env, situacao="cancelada", data_cancelamento=AGORA, data_cancelamento_origem="estimada")
+        _nfe(env, situacao="cancelada", chave=CHAVE[:-1] + "9", data_cancelamento=AGORA,
+             data_cancelamento_origem="retorno")
+        item = G.item_cancelamento_estimado(env, env.company_id)
+        assert item["total"] == 1
+        linha = item["itens"][0]
+        assert (linha["chave"], linha["origem"], linha["situacao_da_data"]) == (CHAVE, "estimada",
+                                                                                 "a conferir pelo Contador")
+        assert linha["data_local"] == "2026-12-02"
+        assert "11_cancelamento_data_estimada" in G.diagnosticar(env, env.company_id, hoje=dt.date(2026, 12, 7))
+
+
+def test_nota_baixada_localmente_nao_gera_lancamento_de_imposto(make_env, monkeypatch):
+    def nao_le(*_a, **_k):
+        raise AssertionError("nota com baixa local não pode chegar ao lançamento de imposto")
+
+    with make_env("A") as env:
+        plano_padrao.aplicar(env)
+        doc = _nfe(env, situacao="cancelada", ambiente=1, data_cancelamento=AGORA, data_cancelamento_origem="local")
+        monkeypatch.setattr(LA, "valores_do_xml", nao_le)
+        monkeypatch.setattr(LA, "estornar", nao_le)
+        LA.lancar_impostos_venda(env, env["fiscal.emitido"].browse([doc.id]))              # não lê, não estorna
+        env.conn.execute("UPDATE fiscal_emitido SET situacao='autorizada', xml_autorizado=%s WHERE id=%s",
+                         (XML_AUT, doc.id))                                                # mesmo se a situação mudar
+        LA.lancar_impostos_venda(env, env["fiscal.emitido"].browse([doc.id]))
+        assert not env.conn.execute("SELECT 1 FROM fin_movimento WHERE ref LIKE %s", (f"%:{CHAVE}",)).fetchone()
+        assert G.item_lancamento_de_cancelada_local(env, env.company_id)["total"] == 0
+
+
+def test_diagnostico_lista_lancamento_de_nota_baixada_localmente(make_env):
+    with make_env("A") as env:
+        plano_padrao.aplicar(env)
+        _nfe(env, situacao="cancelada", data_cancelamento=AGORA, data_cancelamento_origem="local")
+        assert G.item_lancamento_de_cancelada_local(env, env.company_id)["total"] == 0
+        banco, receita = F.conta(env, "banco"), R.conta_por_codigo(env, "3.1.01.001.001")
+        mov = env["fin.movimento"].create({"tipo": "lancamento", "ref": f"auto:impostos_venda:{CHAVE}",
+                                           "data": dt.date(2026, 11, 30), "linha_ids": [
+            ("create", {"conta_id": banco.id, "nome": "EXEMPLO", "debito": D("10"), "credito": D("0")}),
+            ("create", {"conta_id": receita.id, "nome": "EXEMPLO", "debito": D("0"), "credito": D("10")})]})
+        F.lancar(env, mov)
+        item = G.item_lancamento_de_cancelada_local(env, env.company_id)
+        assert item["total"] == 1 and item["itens"][0]["chave"] == CHAVE
+        assert item["origem_confirmada"]["total"] == 0

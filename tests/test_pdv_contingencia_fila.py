@@ -949,7 +949,7 @@ def test_n4_venda_cancelada_nao_emite_nem_retransmite_nfce(make_env, sefaz_sim):
         caixa, _s, _p = _loja(env)
         env["core.produto"].browse([prod.id]).write({"preco_base": D("50")})
         venda = _venda_paga(env, prod, caixa)
-        venda.write({"estado": "cancelada"})
+        venda.write({"estado": "cancelada", "justificativa": "Cliente desistiu logo depois de pagar."})
         with pytest.raises(ErroFiscal, match="cancelada"):
             FT.emitir_venda_pdv(env, venda.id)
         assert sefaz_sim.enviadas() == [] and not _docs_da_venda(env, venda)

@@ -85,3 +85,54 @@ def test_diagnostico_lista_a_fatura_da_venda_do_pdv_com_nfce_baixada_localmente(
         assert item["origem_confirmada"]["total"] == 1                     # mas a venda segue confirmada: Contador decide
         linha = item["origem_confirmada"]["itens"][0]
         assert (linha["movimento_id"], linha["documento"], linha["chave"]) == (str(fatura_id), "nfce", CHAVE)
+        assert linha["venda_estado"] == "paga"                             # a venda continua paga
+        receb = env.conn.execute("SELECT id FROM fin_movimento WHERE ref = %s AND estado = 'lancado'",
+                                 (f"auto:pdv_recebimento:{venda.id}",)).fetchone()
+        assert linha["recebimento_pdv"] == ({"movimento_id": str(receb[0]),
+                                             "nome": env["fin.movimento"].browse([receb[0]]).nome} if receb else None)
+
+
+def _imposto_lancado(env, chave):
+    banco, despesa = F.conta(env, "banco"), R.conta_por_codigo(env, "3.1.01.001.001")
+    mov = env["fin.movimento"].create({"tipo": "lancamento", "ref": f"auto:impostos_venda:{chave}", "origem": LA.ORIGEM,
+                                       "data": dt.date(2026, 11, 30), "linha_ids": [
+        ("create", {"conta_id": despesa.id, "nome": "EXEMPLO", "debito": D("10"), "credito": D("0")}),
+        ("create", {"conta_id": banco.id, "nome": "EXEMPLO", "debito": D("0"), "credito": D("10")})]})
+    F.lancar(env, mov)
+    return mov
+
+
+def _estornos(env, mov):
+    return env.conn.execute("SELECT count(*) FROM fin_movimento WHERE estorno_de = %s", (mov.id,)).fetchone()[0]
+
+
+def test_data_estimada_nunca_gera_estorno_de_imposto_sozinha(make_env):
+    """Parecer do Contador 7.5: origem ``estimada`` não estorna o imposto sozinha; fica listada (item 11) para o
+    Contador. Origem ``retorno`` continua estornando. Origem ``local`` não estorna (nota nunca teve efeito fiscal)."""
+    with make_env("A") as env:
+        plano_padrao.aplicar(env)
+        # estimada: o imposto lançado continua em vigor
+        doc = _nfe(env, situacao="autorizada", ambiente=1)
+        imp = _imposto_lancado(env, CHAVE)
+        doc.write({"situacao": "cancelada", "data_cancelamento": AGORA, "data_cancelamento_origem": "estimada"})
+        LA.lancar_impostos_venda(env, env["fiscal.emitido"].browse([doc.id]))          # reprocessar também não estorna
+        imp = env["fin.movimento"].browse([imp.id])
+        assert not imp.estornado and _estornos(env, imp) == 0
+        item11 = G.item_cancelamento_estimado(env, env.company_id)
+        assert item11["total"] == 1 and item11["itens"][0]["situacao_da_data"] == "a conferir pelo Contador"
+
+        # retorno: o cancelamento com data oficial estorna o imposto (uma vez)
+        chave2 = CHAVE[:-1] + "9"
+        doc2 = _nfe(env, situacao="autorizada", ambiente=1, chave=chave2)
+        imp2 = _imposto_lancado(env, chave2)
+        doc2.write({"situacao": "cancelada", "data_cancelamento": AGORA, "data_cancelamento_origem": "retorno"})
+        imp2 = env["fin.movimento"].browse([imp2.id])
+        assert imp2.estornado and _estornos(env, imp2) == 1
+
+        # local: sem estorno de imposto
+        chave3 = CHAVE[:-1] + "8"
+        doc3 = _nfe(env, situacao="autorizada", ambiente=1, chave=chave3)
+        imp3 = _imposto_lancado(env, chave3)
+        doc3.write({"situacao": "cancelada", "data_cancelamento": AGORA, "data_cancelamento_origem": "local"})
+        imp3 = env["fin.movimento"].browse([imp3.id])
+        assert not imp3.estornado and _estornos(env, imp3) == 0

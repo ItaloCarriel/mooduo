@@ -326,19 +326,28 @@ def item_lancamento_de_cancelada_local(env, cid) -> dict:
               AND m.estado = 'lancado'
             ORDER BY m.data, m.nome""", (cid,)).fetchall()
     if _venda_pdv_tem_fatura(env):
-        # NFC-e do PDV (a contingência baixada é o caso típico): a origem é a venda, e a fatura é pos_venda.movimento_id
+        # NFC-e do PDV (a contingência baixada é o caso típico): a origem é a venda, e a fatura é pos_venda.movimento_id.
+        # Traz também o estado da venda e o recebimento próprio do PDV (auto:pdv_recebimento:<venda>), que é um
+        # movimento separado da fatura (parecer do Contador 7.2, ajuste 1). O CMV está dentro da fatura.
         origem += env.conn.execute(
-            """SELECT m.id, m.nome, m.data, e.documento, e.chave
+            """SELECT m.id, m.nome, m.data, e.documento, e.chave, v.estado, r.id, r.nome
                  FROM fiscal_emitido e
                  JOIN pos_venda v ON v.company_id = e.company_id AND v.id::text = e.origem_id::text
                  JOIN fin_movimento m ON m.company_id = e.company_id AND m.id = v.movimento_id
+                 LEFT JOIN fin_movimento r ON r.company_id = e.company_id AND r.estado = 'lancado'
+                                          AND NOT COALESCE(r.estornado, false) AND r.estorno_de IS NULL
+                                          AND r.ref = 'auto:pdv_recebimento:' || v.id::text
                 WHERE e.company_id = %s AND e.data_cancelamento_origem = 'local' AND e.origem_modelo = 'pos.venda'
                   AND m.estado = 'lancado'
                 ORDER BY m.data, m.nome""", (cid,)).fetchall()
     return {**_lista([{"movimento_id": str(r[0]), "nome": r[1], "ref": r[2], "data": str(r[3]), "documento": r[4],
                        "chave": r[5]} for r in impostos]),
             "origem_confirmada": _lista([{"movimento_id": str(r[0]), "nome": r[1], "data": str(r[2]),
-                                          "documento": r[3], "chave": r[4]} for r in origem]),
+                                          "documento": r[3], "chave": r[4],
+                                          **({"venda_estado": r[5],
+                                              "recebimento_pdv": ({"movimento_id": str(r[6]), "nome": r[7]}
+                                                                  if r[6] else None)} if len(r) > 5 else {})}
+                                         for r in origem]),
             "nota": "Esperado zero: o lançamento automático de imposto só nasce na autorização em produção."}
 
 

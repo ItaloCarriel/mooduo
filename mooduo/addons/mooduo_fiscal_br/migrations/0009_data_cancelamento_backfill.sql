@@ -1,4 +1,6 @@
 -- mooduo_fiscal_br 0009 — backfill da data de cancelamento (etapa 6a; spec do Fiscal §6). Idempotente.
+-- CHECK 'cancelada <=> data preenchida' (spec do Fiscal, 0009 da spec): NAO entra aqui. A 0009 virou o backfill; o CHECK
+-- vai numa migracao de NUMERO A DEFINIR, depois do backfill com relatorio zerado (parecer do Contador 7.1, ressalva 2).
 -- Alvo: SOMENTE fiscal_emitido com situacao = 'cancelada' AND data_cancelamento IS NULL.
 -- Nunca apaga nada; documento autorizado, denegado etc. não é tocado; nenhuma outra coluna muda (nem atualizado_em).
 -- Antes de gravar, guarda o valor antigo (nulo) em fiscal_mig_0009_bkp, que o reverso usa.

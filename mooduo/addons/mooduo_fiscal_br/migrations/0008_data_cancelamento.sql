@@ -1,4 +1,6 @@
 -- mooduo_fiscal_br — data e hora OFICIAIS do cancelamento (etapa 6a do plano contábil; spec do Fiscal §3).
+-- CHECK 'cancelada <=> data preenchida' (spec do Fiscal, 0009 da spec): NAO entra aqui. A 0009 virou o backfill; o CHECK
+-- vai numa migracao de NUMERO A DEFINIR, depois do backfill com relatorio zerado (parecer do Contador 7.1, ressalva 2).
 -- data_cancelamento é o INSTANTE do autorizador (dhRegEvento na NF-e/NFC-e/CT-e/MDF-e, dhProc na NFS-e), nunca o
 -- dhEvento do pedido. A data contábil é esse instante no fuso da empresa (clock.local). Só estrutura: idempotente.
 -- Reverso: migrations_reverso/0008_reverso.sql.

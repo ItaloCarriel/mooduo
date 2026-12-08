@@ -224,7 +224,7 @@
 .site-bib button, .site-bloco { cursor: grab; }
 .site-bib button { display: block; width: 100%; text-align: left; margin: 0 0 6px; }
 .site-canvas { min-height: 240px; display: grid; gap: 8px; }
-.site-bloco { background: #fff; border: 1px solid #d7d7d7; border-radius: 10px; padding: 8px; }
+.site-bloco { background: #fff; border: 1px solid #d7d7d7; border-radius: 8px; padding: 8px; }
 .site-bloco.selecionado { border-color: var(--mooduo-primary, #0B6B57); }
 .site-bloco header { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: #555; }
 .site-drop { min-height: 28px; border: 1px dashed #c8c8c8; border-radius: 8px; margin-top: 6px; padding: 4px; }

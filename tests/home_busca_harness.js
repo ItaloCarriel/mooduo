@@ -1,10 +1,15 @@
 // Harness do teste tests/test_home_busca.py: roda o home_busca.js num DOM mínimo (sem navegador).
 // Uso: node home_busca_harness.js <home_busca.js> <cenario.json>
-// cenario.json = {"itens": [...lista do servidor...], "passos": [...]}; cada passo:
+// cenario.json = {"itens": [...], "passos": [...], "tela": "home"|"interna"|"pdv"|"publica", "falha": false}
+//   falha: /busca/menus responde com o redirecionamento para o login (sessão expirada)
+//   home: a caixa vem embutida; interna: a caixa vem de /busca/menus (fetch); pdv: tela com teclado próprio;
+//   publica: sem a barra do topo (login). Cada passo:
 //   {"tecla": "f", "ctrl": false, "meta": false, "alt": false, "alvo": "body"|"q"|"campo"}  (keydown)
 //   {"digitar": "texto"}  (troca o valor do campo e dispara "input")
 //   {"estado": true}      (anota o estado atual na saída)
-// Saída (JSON): {"estados": [...], "navegou": [...], "novaAba": [...]}
+//   {"esperar": true}     (deixa a resposta de /busca/menus chegar)
+//   {"modal": true|false} (abre/fecha outro modal da tela)
+// Saída (JSON): {"estados": [...], "navegou": [...], "novaAba": [...], "pedidos": [...]}
 const fs = require('fs');
 const vm = require('vm');
 const [SRC, CEN] = process.argv.slice(2);
@@ -56,34 +61,58 @@ dlg.close = () => { dlg.open = false; doc.activeElement = body; };
 dlg.querySelector = sel => sel === '[data-cmd-q]' ? q : sel === '[data-cmd-lista]' ? lista : null;
 const dados = new El('script'); dados.textContent = JSON.stringify(cen.itens);
 
+const tela = cen.tela || 'home';
+let naTela = tela === 'home';          // a caixa (e a lista) já está no documento?
+let outroModal = false;
 const docOuv = {};
 const doc = {
   body, activeElement: body,
-  getElementById: id => ({ 'o-home-busca': dlg, 'o-home-busca-dados': dados }[id] || null),
+  getElementById: id => (naTela ? { 'o-home-busca': dlg, 'o-home-busca-dados': dados }[id] || null : null),
   createElement: t => new El(t),
-  querySelector: sel => (sel === 'dialog[open]' && dlg.open ? dlg : null),
+  querySelector: sel => {
+    if (sel === 'dialog[open]') return (naTela && dlg.open) || outroModal ? {} : null;
+    if (sel === '.o-navbar') return tela === 'publica' ? null : {};
+    if (sel.indexOf('/static/pdv_') >= 0) return tela === 'pdv' ? {} : null;
+    return null;
+  },
+  importNode: n => n,
   addEventListener: (t, fn) => { (docOuv[t] = docOuv[t] || []).push(fn); },
 };
-const navegou = [], novaAba = [];
-const win = { mooduoIr: u => navegou.push(u), open: (u, alvo) => novaAba.push([u, alvo]), location: {} };
+body.appendChild = c => { if (c && c.bloco) naTela = true; return c; };   // o trecho de /busca/menus entra no <body>
+const navegou = [], novaAba = [], pedidos = [], engolidas = [];
+const location = { href: 'http://x/produtos' };
+const fetch = (url, init) => {
+  pedidos.push(url);
+  if (cen.falha) return Promise.resolve({ ok: true, redirected: true, text: () => Promise.resolve('<html>login</html>') });
+  return Promise.resolve({ ok: true, redirected: false, text: () => Promise.resolve('<div id="o-busca-menus">…</div>') });
+};
+class DOMParser { parseFromString() { return { getElementById: id => (id === 'o-busca-menus' ? { bloco: true } : id === 'o-home-busca' ? dlg : null) }; } }
+const win = { mooduoIr: u => navegou.push(u), open: (u, alvo) => novaAba.push([u, alvo]), location, fetch, DOMParser };
 win.window = win; win.document = doc;
-vm.runInNewContext(fs.readFileSync(SRC, 'utf8'), { window: win, document: doc, console });
+win.addEventListener = doc.addEventListener;            // o ouvinte de teclas fica na window
+vm.runInNewContext(fs.readFileSync(SRC, 'utf8'), { window: win, document: doc, console, location, fetch, DOMParser, setTimeout, clearTimeout });
 
 function evento(p) {
   return {
-    key: p.tecla, ctrlKey: !!p.ctrl, metaKey: !!p.meta, altKey: !!p.alt, shiftKey: !!p.shift, isComposing: false,
+    type: 'keydown', key: p.tecla, ctrlKey: !!p.ctrl, metaKey: !!p.meta, altKey: !!p.alt, shiftKey: !!p.shift, isComposing: false,
     defaultPrevented: false, preventDefault() { this.defaultPrevented = true; },
   };
 }
 
+(async () => {
 const estados = [];
 for (const p of cen.passos) {
-  if (p.tecla !== undefined) {
+  if (p.esperar) {
+    for (let i = 0; i < 10; i++) await new Promise(r => setImmediate(r));
+  } else if (p.modal !== undefined) {
+    outroModal = !!p.modal;
+  } else if (p.tecla !== undefined) {
     if (p.alvo === 'campo') campo.focus();
     else if (p.alvo === 'body') doc.activeElement = body;
     const ev = evento(p);
     if (doc.activeElement === q) q.disparar('keydown', ev);
     (docOuv.keydown || []).forEach(fn => fn(ev));
+    if (ev.defaultPrevented && doc.activeElement === campo) engolidas.push(p.tecla);   // letra que não chegou ao campo
   } else if (p.digitar !== undefined) {
     q.value = p.digitar; q.disparar('input', {});
   } else if (p.estado) {
@@ -93,8 +122,9 @@ for (const p of cen.passos) {
       else if (c.classList.contains('o-cmd-item')) linhas.push({ grupo, texto: c.children.find(x => x.classList.contains('o-cmd-txt')).textContent,
         href: c.getAttribute('href'), ativo: c.classList.contains('is-active') });
     });
-    estados.push({ aberto: dlg.open, valor: q.value, foco: doc.activeElement === q ? 'q' : doc.activeElement === campo ? 'campo' : 'body',
+    estados.push({ aberto: naTela && dlg.open, valor: q.value, foco: doc.activeElement === q ? 'q' : doc.activeElement === campo ? 'campo' : 'body',
       vazio: !!lista.querySelector('.o-cmd-vazio'), linhas });
   }
 }
-process.stdout.write(JSON.stringify({ estados, navegou, novaAba }));
+process.stdout.write(JSON.stringify({ estados, navegou, novaAba, pedidos, engolidas }));
+})();

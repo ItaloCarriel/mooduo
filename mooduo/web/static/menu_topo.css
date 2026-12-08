@@ -5,6 +5,8 @@
 .o-menu-sections { flex: 0 1 auto; min-width: 0; }
 /* A área da direita nunca encolhe nem fica por baixo do menu. */
 .o-systray { flex: none; position: relative; z-index: 1; background: var(--mooduo-surface); }
+/* Home: a barra é transparente (mooduo.css) e não tem menu de app, então a área da direita fica com o fundo da página. */
+body.o-home .o-systray { background: transparent; }
 
 /* Itens que foram para o "Mais" (só na barra larga; na gaveta aparecem todos). */
 @media (min-width: 901px) {

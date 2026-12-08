@@ -287,3 +287,112 @@ def _conhecimento_hook(model, vals, rec):
 
 Conhecimento._vals_hooks.append(_conhecimento_hook)
 ConhecimentoDoc._vals_hooks.append(_doc_hook)
+
+
+# --------------------------------------------------------------------------- logística (mooduo_frete 0.7.0)
+class Tabela(_Empresa):
+    _name = "frete.tabela"
+    _description = "Tabela de frete"
+    _order = "nome"
+    _rec_name = "nome"
+
+    nome = fields.Char("Tabela de frete", required=True)
+    contratante_id = fields.Many2one("core.parceiro", "Cliente da tabela", check_company=True,
+                                     help="Em branco: tabela geral, usada para qualquer cliente.")
+    vigencia_ini = fields.Date("Vigente desde")
+    vigencia_fim = fields.Date("Vigente até")
+    ativo = fields.Boolean("Ativa", default=True)
+    observacao = fields.Text("Observações")
+    linha_ids = fields.One2many("frete.tabela_linha", "tabela_id", "Linhas da tabela", editable=True)
+
+
+class TabelaLinha(_Empresa):
+    _name = "frete.tabela_linha"
+    _description = "Linha da tabela de frete"
+    _order = "id"
+    _rec_name = "origem_cidade_id"
+
+    tabela_id = fields.Many2one("frete.tabela", "Tabela", required=True, check_company=True)
+    origem_cidade_id = fields.Many2one("clientes.cidade", "Origem", check_company=True,
+                                       help="Em branco: qualquer origem.")
+    destino_cidade_id = fields.Many2one("clientes.cidade", "Destino (cidade)", check_company=True,
+                                        help="Em branco: qualquer cidade do destino (use a UF).")
+    destino_uf = fields.Selection(UFS, "Destino (UF)", help="Usada quando a cidade de destino está em branco.")
+    valor_fixo = fields.Numeric("Valor fixo (R$)", digits=(16, 2), default=0)
+    valor_kg = fields.Numeric("R$ por kg", digits=(16, 4), default=0)
+    valor_km = fields.Numeric("R$ por km", digits=(16, 4), default=0)
+    minimo = fields.Numeric("Frete mínimo (R$)", digits=(16, 2), default=0)
+
+
+class Trecho(_Empresa):
+    _name = "frete.trecho"
+    _description = "Trecho (distância entre cidades)"
+    _order = "id"
+    _rec_name = "origem_cidade_id"
+
+    origem_cidade_id = fields.Many2one("clientes.cidade", "Origem", required=True, check_company=True)
+    destino_cidade_id = fields.Many2one("clientes.cidade", "Destino", required=True, check_company=True)
+    km = fields.Numeric("Distância (km)", digits=(10, 1), required=True)
+    horas = fields.Numeric("Tempo estimado (h)", digits=(6, 2), default=0)
+
+
+class Praca(_Empresa):
+    _name = "frete.praca"
+    _description = "Praça de pedágio"
+    _order = "rodovia, nome"
+    _rec_name = "nome"
+
+    nome = fields.Char("Praça", required=True)
+    rodovia = fields.Char("Rodovia")
+    uf = fields.Selection(UFS, "UF")
+    tarifa_2_eixos = fields.Numeric("Tarifa 2 eixos (R$)", digits=(16, 2), default=0,
+                                    help="Copie da tabela oficial vigente da praça.")
+    tarifa_eixo_extra = fields.Numeric("Acréscimo por eixo extra (R$)", digits=(16, 2), default=0)
+    ativo = fields.Boolean("Ativa", default=True)
+
+
+class ViagemPraca(_Empresa):
+    _name = "frete.viagem_praca"
+    _description = "Praça da rota da viagem"
+    _order = "sequencia, id"
+    _rec_name = "praca_id"
+
+    viagem_id = fields.Many2one("frete.viagem", "Viagem", required=True, check_company=True)
+    praca_id = fields.Many2one("frete.praca", "Praça", required=True, check_company=True)
+    sequencia = fields.Integer("Ordem", default=10)
+
+
+class Posicao(_Empresa):
+    _name = "frete.posicao"
+    _description = "Posição e evento da viagem"
+    _order = "momento desc"
+    _rec_name = "momento"
+
+    viagem_id = fields.Many2one("frete.viagem", "Viagem", required=True, check_company=True)
+    momento = fields.Datetime("Data e hora", required=True)
+    latitude = fields.Numeric("Latitude", digits=(9, 6), required=True)
+    longitude = fields.Numeric("Longitude", digits=(9, 6), required=True)
+    velocidade = fields.Numeric("Velocidade (km/h)", digits=(6, 1))
+    evento = fields.Selection([("posicao", "Posição"), ("saida", "Saída"), ("parada", "Parada"),
+                               ("chegada", "Chegada"), ("entrega", "Entrega"), ("incidente", "Incidente")],
+                              "Evento", default="posicao")
+    descricao = fields.Char("Descrição")
+    origem = fields.Char("Origem do dado", default="app", help="App, rastreador (API) ou manual.")
+
+
+class ValePedagio(_Empresa):
+    _name = "frete.vale_pedagio"
+    _description = "Vale-pedágio da viagem"
+    _order = "id desc"
+    _rec_name = "viagem_id"
+
+    viagem_id = fields.Many2one("frete.viagem", "Viagem", required=True, check_company=True)
+    eixos = fields.Integer("Eixos da combinação")
+    valor_estimado = fields.Numeric("Valor estimado (R$)", digits=(16, 2))
+    situacao = fields.Selection([("estimado", "Estimado"), ("comprado", "Comprado"), ("erro", "Erro na compra")],
+                                "Situação", default="estimado")
+    operadora = fields.Char("Operadora")
+    numero = fields.Char("Número do vale")
+    fornecedor_cnpj = fields.Char("CNPJ da fornecedora")
+    valor_comprado = fields.Numeric("Valor comprado (R$)", digits=(16, 2))
+    erro = fields.Char("Motivo do erro")

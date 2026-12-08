@@ -158,7 +158,7 @@
 {% macro pay_cell(G, row) -%}
 {%- if row and row.raw and row.raw.tipo_linha == 'contrapartida' and G.R.values.estado == 'lancado' -%}
   {%- if row.raw.pagamento_id -%}<a class="o-badge o-badge-ok" href="/financeiro/movimentos/{{ row.raw.pagamento_id }}">Pago</a>
-  {%- else -%}<a class="o-btn o-btn-primary o-btn-sm o-pay-btn" href="/financeiro/lancamentos/{{ row.id }}/pagamento">{{ 'Receber' if G.R.values.tipo in ('venda', 'devolucao_compra') else 'Pagar' }}</a>{%- endif -%}
+  {%- else -%}<a class="o-btn o-btn-primary o-btn-sm o-pay-btn" href="/financeiro/lancamentos/{{ row.id }}/pagamento">{% set _rec = G.R.values.tipo in ('venda', 'devolucao_compra') %}{{ ui.icon('credit-card' if _rec else 'banknote') }} {{ 'Receber' if _rec else 'Pagar' }}</a>{%- endif -%}
 {%- endif -%}
 {%- endmacro %}
 

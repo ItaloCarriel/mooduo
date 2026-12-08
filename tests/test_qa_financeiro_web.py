@@ -318,6 +318,13 @@ def test_imprimir_e_pdf_do_pedido_devem_responder(web_qa):
 
 
 def test_carrinho_pelas_rotas_conclui_cancela_e_reabre(web_qa):
+    # com o app Entregas instalado (nos testes vem tudo instalado), cancelar e reabrir são do Administrador dele
+    from mooduo import db
+
+    with db.init_pool().connection() as conn, conn.transaction():
+        conn.execute("""INSERT INTO acesso_usuario_grupo (grupo_id, user_id)
+                        SELECT id, %s FROM acesso_grupo WHERE categoria = 'entregas' AND nome = 'Administrador'
+                        ON CONFLICT DO NOTHING""", (web_qa.empresa.user_id,))
     pid = _pedido_rascunho(web_qa.empresa.id, "W-CAR")
     web_qa.post(f"/vendas/{pid}/confirmar")
     with env_commit(web_qa.empresa.id) as env:

@@ -159,7 +159,7 @@ def _crediario_pdv(env, aplicar, motivo, detalhes) -> dict:
 
 
 def _descontos_de_comissao(env, aplicar, motivo, detalhes) -> dict:
-    feitas = []
+    feitas, conferir = [], []
     faturas = [m for m in env["fin.movimento"].search(Filter.eq("origem", ORIGEM_COMISSAO), order="data, nome", limit=100000)
                if m.estado in ("rascunho", "lancado") and not m.estornado and not m.estorno_de]
     for fc in faturas:
@@ -176,10 +176,17 @@ def _descontos_de_comissao(env, aplicar, motivo, detalhes) -> dict:
             if uso <= 0:
                 continue
             debito = env["fin.movimento"].browse([p.movimento_id])
+            if fc.estado == "rascunho":
+                # G2: rascunho não sustenta baixa; o pago já descontado por rascunho antigo fica para conferência
+                conferir.append({"fatura_comissao": fc.nome or str(fc.id), "fatura_comissao_id": str(fc.id),
+                                 "debito": debito.nome, "parcela_id": str(p.id), "valor": str(uso),
+                                 "motivo": "fatura de comissão em rascunho com o débito já descontado no pago"})
+                continue
             _criar_baixa(env, aplicar, p, fc.id, _linha_da_parcela(env, debito, p), uso, motivo, detalhes,
                          "desconto_de_comissao")
             feitas.append({"fatura_comissao": fc.nome or str(fc.id), "debito": debito.nome, "valor": str(uso)})
-    return {"faturas_de_comissao_examinadas": len(faturas), "descontos_de_comissao": feitas}
+    return {"faturas_de_comissao_examinadas": len(faturas), "descontos_de_comissao": feitas,
+            "descontos_de_comissao_para_conferir": conferir}
 
 
 def _parcelas_de_estorno(env, aplicar, motivo) -> dict:

@@ -41,6 +41,8 @@ OPCIONAIS: dict[str, dict] = {
     "mooduo_loja_roupas": {"rotulo": "Loja de roupas", "descricao": "Grade de cores e tamanhos e variações com SKU e estoque próprios."},
     "mooduo_frete": {"rotulo": "Frete", "descricao": "Frota, condutores, MDF-e e CT-e (transporte de carga)."},
     "mooduo_website": {"rotulo": "Site", "descricao": "Site da empresa sem código, com modelo por ramo."},
+    "mooduo_entregas": {"rotulo": "Entregas", "descricao": "Entregas ao cliente e recebimentos do fornecedor: painel, "
+                                                           "atrasados, transportadora e registro por item."},
     "mooduo_barbearia": {"rotulo": "Barbearia", "descricao": "Serviços de barbearia (corte, barba, navalha) com agenda por barbeiro.",
                          "depende": ["mooduo_service"]},
     "mooduo_salao": {"rotulo": "Salão de beleza", "descricao": "Serviços de salão (cabelo, unhas, estética) com agenda por profissional.",

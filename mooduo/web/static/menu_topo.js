@@ -7,6 +7,18 @@
   var navbar = document.querySelector(".o-navbar");
   var nav = navbar && navbar.querySelector("nav.o-menu-sections");
   if (window.__moMenuTopo) { window.__moMenuTopo.disconnect(); window.__moMenuTopo = null; }   // barra da tela anterior
+
+  // Página rolada: .is-scrolled no body (o CSS da home dá fundo translúcido à barra). Ouvinte passivo; o spa.js
+  // solta os ouvintes do window a cada troca de tela e roda este arquivo de novo, então não acumula.
+  var ROLOU = 8, rolada = null;
+  function marcarRolagem() {
+    var agora = (window.scrollY || window.pageYOffset || 0) > ROLOU;
+    if (agora !== rolada) { rolada = agora; document.body.classList.toggle("is-scrolled", agora); }
+  }
+  marcarRolagem();
+  window.addEventListener("scroll", marcarRolagem, { passive: true });
+  document.addEventListener("mooduo:tela", marcarRolagem);   // o spa.js só leva a página ao topo depois de rodar este arquivo
+
   if (!nav) return;
 
   var FOLGA = 16;                                           // espaço mínimo entre o último item e a sincronização

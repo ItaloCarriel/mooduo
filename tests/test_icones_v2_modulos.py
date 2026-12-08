@@ -18,7 +18,7 @@ def test_mod_icon_so_usa_chaves_que_existem():
     ui = (TPL / "_ui.html").read_text(encoding="utf-8")
     chaves = set(_mapa(ui, "APP_SVG")) | set(_mapa(ui, "APP_LINHA"))
     mod = _mapa((TPL / "modulos.html").read_text(encoding="utf-8"), "MOD_ICON")
-    assert len(mod) == 22
+    assert len(mod) == 23
     assert {v for v in mod.values() if v not in chaves} == set()
 
 

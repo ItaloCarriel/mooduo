@@ -19,7 +19,7 @@ from ..orm import Filter
 from .app import env_of, load_context, toast
 
 router = APIRouter()
-log = logging.getLogger("mooduo.pdv.nfce")
+log = logging.getLogger(__name__)
 
 
 def escolha_do_caixa(env, caixa_id) -> str:
@@ -190,7 +190,12 @@ def dados_fiscais(env, venda) -> dict:
 @router.post("/pdv/venda/{venda_id}/emitir-nfce")
 def emitir_nfce(request: Request, venda_id: uuid.UUID):
     ctx = load_context(request)
-    ok, msg = emitir_da_venda(ctx, venda_id, automatico=False)
+    try:
+        ok, msg = emitir_da_venda(ctx, venda_id, automatico=False)
+    except Exception:  # noqa: BLE001 — a venda já está paga: volta ao cupom com a mensagem, nunca erro 500
+        log.exception("NFC-e da venda %s: erro inesperado ao emitir pelo cupom", venda_id)
+        ok, msg = False, ("NFC-e não emitida por um erro interno. A venda está paga e a nota fica pendente: "
+                          "tente de novo pelo cupom ou avise o suporte.")
     if ok is not None:
         toast(request, "success" if ok else "error", msg)
     return RedirectResponse(f"/pdv/venda/{venda_id}/cupom", status_code=303)

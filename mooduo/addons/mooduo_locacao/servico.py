@@ -17,7 +17,7 @@ from mooduo import clock
 from mooduo.addons.mooduo_estoque import servico as E
 from mooduo.orm import Filter
 
-from .models import SITUACOES_BEM
+from .models import SITUACOES_BEM, preco_do_bem
 
 LIMITE_FOTO = 5 * 1024 * 1024
 VARIAVEIS = ("cliente", "bem", "inicio", "fim", "numero")
@@ -163,7 +163,8 @@ def clausulas_do_modelo(env, modelo_id) -> list[tuple[str, str, str]]:
 
 
 def assinar(env, contrato) -> None:
-    """Rascunho → assinado: copia as cláusulas do modelo (já com as variáveis) e reserva os bens nas datas.
+    """Rascunho → assinado: copia as cláusulas do modelo (já com as variáveis), fixa quantidade, valor e periodicidade
+    de cada bem (se a linha ficou sem valor, pega o da tabela agora) e reserva os bens nas datas.
 
     Antes de gravar, confere tudo (modelo, período, bens livres, datas dentro do contrato). Se a trava do banco recusar
     mesmo assim (outro usuário reservou ao mesmo tempo), a mensagem vem dela e nada do contrato é gravado."""
@@ -211,7 +212,12 @@ def assinar(env, contrato) -> None:
                     "texto": renderizar(texto, variaveis)})
             for it in itens:
                 bem = _bem(env, it.bem_id)
-                env["loc.contrato_item"].browse([it.id]).write({"travado": True, "produto_id": bem.produto_id})
+                snap = {"travado": True, "produto_id": bem.produto_id}
+                if it.valor_unitario is None:
+                    preco = preco_do_bem(env, it.bem_id, it.periodicidade)
+                    if preco:
+                        snap.update(valor_unitario=preco[0], periodicidade=it.periodicidade or preco[1])
+                env["loc.contrato_item"].browse([it.id]).write(snap)
     except psycopg.errors.CheckViolation as exc:
         raise LocacaoErro(exc.diag.message_primary or "Bem reservado nessas datas.") from exc
     c.write({"estado": "assinado", "assinado_em": clock.now()})

@@ -19,12 +19,13 @@ models:
   - loc.secao_clausula
   - loc.modelo
   - loc.modelo_secao
+  - loc.preco
   - loc.contrato
   - loc.contrato_item
   - loc.contrato_clausula
   - loc.foto
 multi_company:
-  transactional_models: [loc.bem, loc.secao, loc.clausula, loc.secao_clausula, loc.modelo, loc.modelo_secao, loc.contrato, loc.contrato_item, loc.contrato_clausula, loc.foto]
+  transactional_models: [loc.bem, loc.secao, loc.clausula, loc.secao_clausula, loc.modelo, loc.modelo_secao, loc.preco, loc.contrato, loc.contrato_item, loc.contrato_clausula, loc.foto]
   company_field: company_id
 sync:
   contract_version: 1

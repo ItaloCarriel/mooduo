@@ -50,10 +50,13 @@ def _modelo(env):
 
 
 def _contrato(env, cliente, modelo, bens, inicio=INI, fim=FIM):
-    c = env["loc.contrato"].create({"cliente_id": cliente.id, "modelo_id": modelo.id, "inicio": inicio, "fim": fim})
-    for bem in bens:
-        env["loc.contrato_item"].create({"contrato_id": c.id, "bem_id": bem.id, "inicio": inicio, "fim": fim})
-    return c
+    """Contrato com os bens na mesma chamada, como a tela manda: a linha de bem só traz o bem, sem datas."""
+    return env["loc.contrato"].create({"cliente_id": cliente.id, "modelo_id": modelo.id, "inicio": inicio, "fim": fim,
+                                       "item_ids": [{"bem_id": bem.id} for bem in bens]})
+
+
+def _itens(env, contrato):
+    return list(env["loc.contrato_item"].search(Filter.eq("contrato_id", contrato.id), order="id"))
 
 
 def _estoque(env, produto, qtd="1"):
@@ -123,6 +126,206 @@ def test_disponibilidade_mostra_reserva_e_cancelar_libera(make_env):
         LS.cancelar(env, env["loc.contrato"].browse([c.id]))
         linha = [x for x in LS.disponibilidade(env, dt.date(2027, 1, 12), dt.date(2027, 1, 14)) if x["id"] == bem.id][0]
         assert linha["livre"]
+
+
+# --------------------------------------------------------------------------- datas do cabeçalho
+def test_contrato_novo_salva_sem_datas_nos_bens_e_os_bens_herdam_o_cabecalho(make_env):
+    with make_env("A") as env:
+        m, _ = _modelo(env)
+        bem = _bem(env, _produto(env, "LOC-DAT-1"), "BRN-DAT-1")
+        c = _contrato(env, _cliente(env, "Juca Datas"), m, [bem])
+        (item,) = _itens(env, c)
+        assert (item.inicio, item.fim) == (INI, FIM)
+        # Uma data mandada na linha não vale: o servidor copia a do cabeçalho.
+        env["loc.contrato_item"].browse([item.id]).write({"inicio": dt.date(2030, 1, 1), "fim": dt.date(2030, 1, 2)})
+        item = env["loc.contrato_item"].browse([item.id])
+        assert (item.inicio, item.fim) == (INI, FIM)
+
+
+def test_mudar_o_cabecalho_em_rascunho_leva_as_datas_a_todos_os_bens(make_env):
+    with make_env("A") as env:
+        m, _ = _modelo(env)
+        b1 = _bem(env, _produto(env, "LOC-DAT-2"), "BRN-DAT-2")
+        b2 = _bem(env, _produto(env, "LOC-DAT-3"), "BRN-DAT-3")
+        c = _contrato(env, _cliente(env, "Lia Datas"), m, [b1, b2])
+        novo_ini, novo_fim = dt.date(2027, 3, 1), dt.date(2027, 3, 31)
+        env["loc.contrato"].browse([c.id]).write({"inicio": novo_ini, "fim": novo_fim})
+        itens = _itens(env, c)
+        assert len(itens) == 2
+        assert all((i.inicio, i.fim) == (novo_ini, novo_fim) for i in itens)
+
+
+def test_cabecalho_sem_inicio_ou_fim_ou_com_fim_antes_do_inicio_recusa_no_cabecalho(make_env):
+    with make_env("A") as env:
+        m, _ = _modelo(env)
+        bem = _bem(env, _produto(env, "LOC-DAT-4"), "BRN-DAT-4")
+        cli = _cliente(env, "Mara Datas")
+        with pytest.raises(ValueError, match="Preencha o início e o fim do contrato"):
+            env["loc.contrato"].create({"cliente_id": cli.id, "modelo_id": m.id, "inicio": None, "fim": FIM,
+                                        "item_ids": [{"bem_id": bem.id}]})
+        c = _contrato(env, cli, m, [bem])
+        with pytest.raises(ValueError, match="Preencha o início e o fim do contrato"):
+            env["loc.contrato"].browse([c.id]).write({"fim": ""})
+        with pytest.raises(ValueError, match="fim do contrato tem de ser igual ou depois do início"):
+            env["loc.contrato"].browse([c.id]).write({"inicio": dt.date(2027, 2, 1)})
+        c_banco = env["loc.contrato"].browse([c.id])
+        assert (c_banco.inicio, c_banco.fim) == (INI, FIM)                 # nada foi gravado
+        (item,) = _itens(env, c)
+        assert (item.inicio, item.fim) == (INI, FIM)
+
+
+def test_assinado_nao_muda_o_periodo_e_os_bens_seguem_reservados(make_env):
+    with make_env("A") as env:
+        m, _ = _modelo(env)
+        bem = _bem(env, _produto(env, "LOC-DAT-5"), "BRN-DAT-5")
+        c = _contrato(env, _cliente(env, "Nuno Datas"), m, [bem])
+        LS.assinar(env, c)
+        with pytest.raises(ValueError, match="Contrato assinado"):
+            env["loc.contrato"].browse([c.id]).write({"fim": dt.date(2027, 2, 28)})
+        c_banco = env["loc.contrato"].browse([c.id])
+        assert (c_banco.inicio, c_banco.fim) == (INI, FIM)
+        (item,) = _itens(env, c)
+        assert (item.inicio, item.fim) == (INI, FIM) and item.travado
+        # O formulário reenvia o período travado com o mesmo valor: isso não é alteração e passa.
+        env["loc.contrato"].browse([c.id]).write({"inicio": INI, "fim": FIM})
+        linha = [x for x in LS.disponibilidade(env, dt.date(2027, 1, 12), dt.date(2027, 1, 14)) if x["id"] == bem.id][0]
+        assert not linha["livre"]
+        assert LS.conflito(env, bem.id, dt.date(2027, 2, 1), dt.date(2027, 2, 5)) is None
+
+
+def test_reserva_dupla_pelas_datas_do_cabecalho_e_recusada(make_env):
+    """Dois contratos em rascunho, sem datas nos bens: o período do cabeçalho é o que reserva o bem."""
+    with make_env("A") as env:
+        m, _ = _modelo(env)
+        bem = _bem(env, _produto(env, "LOC-DAT-6"), "BRN-DAT-6")
+        c1 = _contrato(env, _cliente(env, "Olga Datas"), m, [bem])
+        c2 = _contrato(env, _cliente(env, "Paulo Datas"), m, [bem])     # mesmo período do c1
+        LS.assinar(env, c1)
+        with pytest.raises(LS.LocacaoErro, match="já está reservado no contrato LOC-"):
+            LS.assinar(env, c2)
+        # Ao mudar o cabeçalho do c2 para um período livre, os bens acompanham e o contrato assina.
+        env["loc.contrato"].browse([c2.id]).write({"inicio": dt.date(2027, 2, 1), "fim": dt.date(2027, 2, 5)})
+        LS.assinar(env, c2)
+        assert env["loc.contrato"].browse([c2.id]).estado == "assinado"
+
+
+def test_lista_de_bens_do_contrato_so_tem_bem_situacao_e_observacao():
+    """A aba "Bens e datas" não mostra Início e Fim (as datas vêm do cabeçalho) e mostra quantidade, valor e total."""
+    import xml.etree.ElementTree as ET
+    from pathlib import Path
+
+    raiz = ET.parse(Path(LS.__file__).resolve().parent / "views" / "locacao_views.xml").getroot()
+    form = [v for v in raiz.iter("view") if v.get("id") == "mooduo_locacao.contrato_form"][0]
+    grade = [f for f in form.iter("field") if f.get("name") == "item_ids"][0]
+    colunas = [f.get("name") for f in grade.find("list").findall("field")]
+    assert colunas == ["bem_id", "quantidade", "valor_unitario", "total", "estado", "observacao"]
+
+
+# --------------------------------------------------------------------------- tabela de preços, valores e total
+def _preco(env, valor="150", bem=None, tipo=None, periodicidade="mensal"):
+    row = {"periodicidade": periodicidade, "valor": D(valor)}
+    if bem is not None:
+        row["bem_id"] = bem.id
+    if tipo is not None:
+        row["tipo"] = tipo
+    return env["loc.preco"].create(row)
+
+
+def test_valor_vem_da_tabela_e_total_por_linha_e_do_contrato(make_env):
+    with make_env("A") as env:
+        m, _ = _modelo(env)
+        bem = _bem(env, _produto(env, "LOC-VAL-1"), "BRN-VAL-1")
+        _preco(env, "150", bem=bem)
+        c = _contrato(env, _cliente(env, "Vera Valor"), m, [bem])
+        (item,) = _itens(env, c)
+        assert item.valor_unitario == D("150") and item.periodicidade == "mensal"
+        assert item.quantidade == D("1") and item.total == D("150.00")
+        assert env["loc.contrato"].browse([c.id]).total == D("150.00")
+
+
+def test_valor_editado_na_linha_recalcula_o_total(make_env):
+    with make_env("A") as env:
+        m, _ = _modelo(env)
+        bem = _bem(env, _produto(env, "LOC-VAL-2"), "BRN-VAL-2")
+        _preco(env, "150", bem=bem)
+        c = _contrato(env, _cliente(env, "Wagner Valor"), m, [bem])
+        (item,) = _itens(env, c)
+        env["loc.contrato_item"].browse([item.id]).write({"valor_unitario": D("200"), "quantidade": D("3")})
+        item = env["loc.contrato_item"].browse([item.id])
+        assert item.valor_unitario == D("200") and item.total == D("600.00")       # editado, não o da tabela
+        assert env["loc.contrato"].browse([c.id]).total == D("600.00")
+
+
+def test_preco_do_tipo_vale_quando_o_bem_nao_tem_preco_proprio(make_env):
+    with make_env("A") as env:
+        m, _ = _modelo(env)
+        bem = _bem(env, _produto(env, "LOC-VAL-3"), "BRN-VAL-3", tipo="impressora")
+        _preco(env, "80", tipo="impressora")
+        c = _contrato(env, _cliente(env, "Xana Valor"), m, [bem])
+        (item,) = _itens(env, c)
+        assert item.valor_unitario == D("80") and item.total == D("80.00")
+
+
+def test_sem_preco_o_valor_fica_em_branco_e_o_total_nao_calcula(make_env):
+    with make_env("A") as env:
+        m, _ = _modelo(env)
+        bem = _bem(env, _produto(env, "LOC-VAL-4"), "BRN-VAL-4")
+        c = _contrato(env, _cliente(env, "Yuri Valor"), m, [bem])
+        (item,) = _itens(env, c)
+        assert item.valor_unitario is None and item.total is None
+        assert env["loc.contrato"].browse([c.id]).total == D("0")
+
+
+def test_total_do_contrato_soma_as_linhas_e_acompanha_a_remocao(make_env):
+    with make_env("A") as env:
+        m, _ = _modelo(env)
+        b1 = _bem(env, _produto(env, "LOC-VAL-5"), "BRN-VAL-5")
+        b2 = _bem(env, _produto(env, "LOC-VAL-6"), "BRN-VAL-6", tipo="veiculo")
+        _preco(env, "150", bem=b1)
+        _preco(env, "80", tipo="veiculo")
+        c = _contrato(env, _cliente(env, "Zelia Valor"), m, [b1, b2])
+        assert env["loc.contrato"].browse([c.id]).total == D("230.00")
+        item_b2 = [i for i in _itens(env, c) if i.bem_id == b2.id][0]
+        item_b2.unlink()
+        assert env["loc.contrato"].browse([c.id]).total == D("150.00")
+
+
+def test_assinar_grava_o_valor_e_mudar_a_tabela_depois_nao_altera_o_contrato(make_env):
+    with make_env("A") as env:
+        m, _ = _modelo(env)
+        bem = _bem(env, _produto(env, "LOC-SNAP-V1"), "BRN-SNAP-V1")
+        preco = _preco(env, "150", bem=bem)
+        c = _contrato(env, _cliente(env, "Bruno Snap"), m, [bem])
+        LS.assinar(env, c)
+        env["loc.preco"].browse([preco.id]).write({"valor": D("999")})            # a tabela muda depois de assinar
+        (item,) = _itens(env, c)
+        assert item.valor_unitario == D("150") and item.total == D("150.00")
+        assert env["loc.contrato"].browse([c.id]).total == D("150.00")
+        with pytest.raises(ValueError, match="quantidade e valor não mudam"):
+            env["loc.contrato_item"].browse([item.id]).write({"valor_unitario": D("1")})
+        with pytest.raises(psycopg.errors.CheckViolation, match="não mudam"):     # e o banco recusa também
+            with env.conn.transaction():
+                env.conn.execute("UPDATE loc_contrato_item SET quantidade = 2 WHERE id = %s", (item.id,))
+
+
+def test_assinar_pega_o_valor_da_tabela_quando_a_linha_ficou_sem_valor(make_env):
+    with make_env("A") as env:
+        m, _ = _modelo(env)
+        bem = _bem(env, _produto(env, "LOC-SNAP-V2"), "BRN-SNAP-V2")
+        c = _contrato(env, _cliente(env, "Carla Snap"), m, [bem])          # sem preço na hora de criar
+        (item,) = _itens(env, c)
+        assert item.valor_unitario is None
+        _preco(env, "120", bem=bem)                                        # o preço entra antes de assinar
+        LS.assinar(env, c)
+        (item,) = _itens(env, c)
+        assert item.valor_unitario == D("120") and item.periodicidade == "mensal" and item.total == D("120.00")
+        assert env["loc.contrato"].browse([c.id]).total == D("120.00")
+
+
+def test_preco_exige_bem_ou_tipo(make_env):
+    with make_env("A") as env:
+        with pytest.raises(ValueError, match="Escolha o bem ou o tipo"):
+            env["loc.preco"].create({"periodicidade": "mensal", "valor": D("10")})
 
 
 # --------------------------------------------------------------------------- cláusulas e snapshot
@@ -273,5 +476,8 @@ def test_modulo_oculto_quando_nao_ligado_e_aberto_quando_ligado():
         r = _entrar_admin().get("/locacao/contratos")
         assert r.status_code == 404
     with _locacao_ligada(True):
-        r = _entrar_admin().get("/locacao/contratos")
-        assert r.status_code == 200
+        c = _entrar_admin()
+        assert c.get("/locacao/contratos").status_code == 200
+        assert c.get("/locacao/contratos/novo").status_code == 200
+        assert c.get("/locacao/precos").status_code == 200
+        assert c.get("/locacao/precos/novo").status_code == 200

@@ -111,6 +111,43 @@
     </search>
   </view>
 
+  <!-- ============================================================ Tabela de preços -->
+  <view id="mooduo_locacao.preco_list" model="loc.preco" type="list" priority="10">
+    <list string="Tabela de preços">
+      <field name="bem_id" widget="link"/>
+      <field name="tipo"/>
+      <field name="periodicidade"/>
+      <field name="valor"/>
+      <field name="ativo"/>
+    </list>
+  </view>
+  <view id="mooduo_locacao.preco_form" model="loc.preco" type="form" priority="10">
+    <form string="Preço de locação">
+      <sheet>
+        <group name="main">
+          <group name="alvo" string="Vale para">
+            <field name="bem_id"/>
+            <field name="tipo" help="Usado quando o bem não tem preço próprio."/>
+          </group>
+          <group name="valor" string="Valor">
+            <field name="periodicidade" required="1"/>
+            <field name="valor" required="1"/>
+            <field name="franquia" help="Só para impressora."/>
+            <field name="valor_excedente" help="Só para impressora: valor de cada página além da franquia."/>
+            <field name="ativo"/>
+          </group>
+        </group>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_locacao.preco_search" model="loc.preco" type="search" priority="10">
+    <search string="Buscar preços…">
+      <field name="bem_id"/>
+      <field name="tipo"/>
+      <filter name="group_periodicidade" string="Periodicidade" group_by="periodicidade"/>
+    </search>
+  </view>
+
   <!-- ============================================================ Modelos de contrato -->
   <view id="mooduo_locacao.modelo_list" model="loc.modelo" type="list" priority="10">
     <list string="Modelos de contrato">
@@ -170,6 +207,7 @@
             <field name="modelo_id" readonly="estado != 'rascunho'"/>
             <field name="inicio" readonly="estado != 'rascunho'" required="1"/>
             <field name="fim" readonly="estado != 'rascunho'" required="1"/>
+            <field name="total" readonly="1"/>
           </group>
           <group name="assinatura" string="Assinatura">
             <field name="assinado_em" readonly="1"/>
@@ -181,8 +219,9 @@
             <field name="item_ids" widget="grid" nolabel="1">
               <list>
                 <field name="bem_id"/>
-                <field name="inicio"/>
-                <field name="fim"/>
+                <field name="quantidade"/>
+                <field name="valor_unitario"/>
+                <field name="total" readonly="1"/>
                 <field name="estado" readonly="1"/>
                 <field name="observacao"/>
               </list>

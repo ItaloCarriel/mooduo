@@ -20,9 +20,9 @@ class Config(Model):
                 'SELECT 1 FROM core_user WHERE id=%s AND is_admin AND ativo', (self.env.user_id,)).fetchone():
             raise AccessError('Somente administradores podem configurar a conta InfinitePay.')
 
-    def create(self, vals):
+    def create_batch(self, vals):
         self._administrador()
-        return super().create(vals)
+        return super().create_batch(vals)
 
     def write(self, vals):
         self._administrador()
@@ -46,7 +46,7 @@ class Cobranca(Model):
     pagamento_id = fields.Many2one("fin.movimento", "Baixa financeira", check_company=True, readonly=True)
     detalhe = fields.Text("Conferência financeira", readonly=True)
 
-    def create(self, vals):
+    def create_batch(self, vals):
         raise AccessError('Cobranças só podem ser criadas pelo fluxo InfinitePay.')
 
     def write(self, vals):

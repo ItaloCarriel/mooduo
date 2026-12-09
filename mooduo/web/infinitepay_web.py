@@ -25,7 +25,8 @@ def _ctx(request):
 
 @router.get(BASE, response_class=HTMLResponse)
 def painel(request: Request, movimento: uuid.UUID | None = None):
-    from .app import env_of, render
+    from decimal import Decimal
+    from .app import brl, env_of, render
     ctx = _ctx(request)
     with env_of(ctx) as env:
         with env.conn.cursor(row_factory=S.dict_row) as cur:
@@ -38,6 +39,10 @@ def painel(request: Request, movimento: uuid.UUID | None = None):
                                   "AND l.tipo_linha='contrapartida' AND p.saldo>=1 "
                                   "AND (%s::uuid IS NULL OR m.id=%s) ORDER BY p.vencimento LIMIT 100",
                                   (env.company_id, movimento, movimento)).fetchall()
+    for c in cobrancas:
+        c['valor_formatado'] = brl(Decimal(c['valor_centavos']) / 100)
+    for t in titulos:
+        t['saldo_formatado'] = brl(t['saldo'])
     return render(request, 'infinitepay.html', ctx, cobrancas=cobrancas, titulos=titulos)
 
 

@@ -6,6 +6,11 @@ a administradores. Configurar a API Key no ambiente do **processo app** com nome
 `MOODUO_INFINITEPAY_<IDENTIFICADOR>`; cadastrar apenas o nome da variável na tela.
 Reiniciar o processo para carregar alterações do ambiente. Não preencher a chave no banco.
 
+No Docker Compose, o `.env` apenas fornece valores para interpolação: variáveis novas
+não chegam automaticamente ao app. Mapear cada nome no `environment` de um override
+de implantação, por exemplo `MOODUO_INFINITEPAY_EMPRESA: ${MOODUO_INFINITEPAY_EMPRESA}`.
+O valor continua exclusivamente no `.env` fora do Git; não copiar a chave para o YAML.
+
 O diário deve representar o recebível/conta InfinitePay da mesma empresa. O valor
 bruto baixa o título; o repasse líquido e a tarifa são conciliados posteriormente
 pelo fluxo de extrato. O checkout não registra automaticamente taxas estimadas.

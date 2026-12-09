@@ -565,7 +565,7 @@ Sequencia._vals_hooks.append(_sequencia_hook)
 
 
 # ---------------------------------------------------------------------------
-# Pagamentos (Configurações › Pagamentos): formas e condições (parcelas)
+# Pagamentos (Configurações › Operação): formas e condições (parcelas)
 # ---------------------------------------------------------------------------
 class FormaPagamento(Model):
     _name = "pgto.forma"

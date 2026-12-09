@@ -1,5 +1,5 @@
-"""Sincronização sai da home e vira o submenu "Sincronização" de Configurações, entre Balanças e Técnico. A pílula do
-cabeçalho continua sendo a entrada do dia a dia, para qualquer pessoa."""
+"""Sincronização sai da home e entra no fim do grupo "Operação" de Configurações (``no_grupo``). A pílula do cabeçalho
+continua sendo a entrada do dia a dia, para qualquer pessoa."""
 
 from __future__ import annotations
 
@@ -19,15 +19,15 @@ def _web():
     return A
 
 
-def test_sincronizacao_entra_em_configuracoes_antes_do_tecnico():
+def test_sincronizacao_entra_no_fim_do_grupo_operacao():
     A = _web()
     novos = A._apps_dentro_de_outro(A.apps_for(TODOS))
     assert "sincronizacao" not in [a["key"] for a in novos]
     conf = next(a for a in novos if a["key"] == "configuracoes")
     rotulos = [m[0] for m in conf["menus"]]
-    assert rotulos.index("Balanças") + 1 == rotulos.index("Sincronização") == rotulos.index("Técnico") - 1
-    assert dict(conf["menus"])["Sincronização"] == [("Aguardando envio", "/sincronizacao?ver=pendentes"),
-                                                     ("Histórico", "/sincronizacao?ver=todos")]
+    assert "Sincronização" not in rotulos
+    assert dict(conf["menus"])["Operação"][-2:] == [("Sincronização pendente", "/sincronizacao?ver=pendentes"),
+                                                    ("Histórico de sincronização", "/sincronizacao?ver=todos")]
     assert A.current_app("/sincronizacao", novos)["key"] == "configuracoes"
 
 
@@ -58,4 +58,4 @@ def test_tela_abre_em_configuracoes_para_qualquer_um(login):
             nav = _menu(r.text)
             assert "/sincronizacao?ver=pendentes" in nav and "/sincronizacao?ver=todos" in nav
         nav = _menu(c.get("/sincronizacao?ver=todos").text)
-        assert re.search(r'o-menu-drop active"[^>]*>\s*<summary>Sincronização', nav)
+        assert re.search(r'o-menu-drop active"[^>]*>\s*<summary>Operação', nav)

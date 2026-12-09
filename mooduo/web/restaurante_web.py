@@ -540,7 +540,7 @@ _ORDEM_FORMA = {k: i for i, (k, _n) in enumerate(_FORMAS_PADRAO)}
 
 
 def _formas_salao(env, pix_ligado: bool) -> list[dict]:
-    """Formas de Configurações › Pagamentos que a conta do restaurante sabe receber (dinheiro, cartão e Pix).
+    """Formas de Configurações › Operação que a conta do restaurante sabe receber (dinheiro, cartão e Pix).
 
     O pagamento continua gravado pelo tipo (registrar_pagamento); o cadastro decide quais aparecem e com que nome.
     Sem nenhuma cadastrada, ficam as 4 de sempre."""

@@ -599,8 +599,11 @@ def _apps_dentro_de_outro(apps: list[dict]) -> list[dict]:
     dele (``prefixes``) passam a valer como os do destino.
 
     O submenu entra antes do item ``antes_de`` (rótulo no destino) ou, sem ele, antes do primeiro submenu próprio do
-    destino (as Tabelas do Catálogo). A navbar só desenha um nível de submenu: um submenu do app que entra (as Tabelas
-    da Entrada) vai para o grupo "Configuração" do destino, no fim, em vez de virar submenu dentro de submenu.
+    destino (as Tabelas do Catálogo). Com ``no_grupo`` (rótulo de um submenu do destino), os itens entram no fim desse
+    submenu em vez de criar um novo (a Sincronização em Configurações › Operação); se a pessoa não vê esse submenu, ele
+    é criado só com os itens, na posição de ``antes_de``. A navbar só desenha um nível de submenu: um submenu do app que
+    entra (as Tabelas da Entrada) vai para o grupo "Configuração" do destino, no fim, em vez de virar submenu dentro de
+    submenu.
 
     Só entram os menus de quem está pronto e que a pessoa pode ver (``apps`` já vem filtrado por módulo, ramo e acesso).
     Sem o app de destino na lista, nada muda. O módulo continua existindo: a guarda de módulo instalado olha ``APPS``."""
@@ -619,6 +622,11 @@ def _apps_dentro_de_outro(apps: list[dict]) -> list[dict]:
             (config if isinstance(href, (list, tuple)) else itens).extend(href if isinstance(href, (list, tuple))
                                                                           else [(label, href)])
         ja = entrou.setdefault(alvo_key, set())
+        grupo = next((n for n, m in enumerate(menus) if a.get("no_grupo") and m[0] == a["no_grupo"]
+                      and isinstance(m[1], (list, tuple))), None)
+        if grupo is not None and itens:          # ``no_grupo``: os itens entram no fim de um submenu que já existe
+            menus[grupo] = (menus[grupo][0], list(menus[grupo][1]) + itens)
+            itens = []
         pos = next((n for n, m in enumerate(menus) if m[0] == a.get("antes_de")), None)
         if pos is None:
             pos = next((n for n, m in enumerate(menus) if isinstance(m[1], (list, tuple)) and m[0] not in ja
@@ -626,8 +634,9 @@ def _apps_dentro_de_outro(apps: list[dict]) -> list[dict]:
         if pos is None:
             pos = next((n for n, m in enumerate(menus) if m[0] == "Configuração"), len(menus))
         if itens:
-            menus.insert(pos, (a["name"], itens))
-            ja.add(a["name"])
+            nome = a.get("no_grupo") or a["name"]    # sem o submenu de ``no_grupo`` à vista, ele nasce com estes itens
+            menus.insert(pos, (nome, itens))
+            ja.add(nome)
         if config:
             n = next((n for n, m in enumerate(menus) if m[0] == "Configuração" and isinstance(m[1], (list, tuple))), None)
             if n is None:
@@ -1324,22 +1333,23 @@ APPS: list[dict] = [
      "menus": [("Canais", "/chat"), ("Novo canal", "/chat/novo")]},
     {"key": "apps", "name": "Apps", "href": "/modulos", "module": "mooduo_core",
      "prefixes": ("/modulos",), "menus": [("Módulos", "/modulos")]},   # Técnico fica em Configurações
-    # Como Definições do Odoo: poucos itens na barra; o resto abre em lista sob o item.
+    # Como Definições do Odoo: poucos itens na barra; o resto abre em lista sob o item. A barra só desenha um
+    # nível de submenu, então Operação junta Pagamentos, Balanças e Sincronização numa lista só. Minha segurança
+    # fica na página Configurações Gerais (bloco "Minha conta").
     {"key": "configuracoes", "name": "Configurações", "href": "/configuracoes", "module": "mooduo_settings",
      "prefixes": ("/configuracoes", "/studio"), "menus": [
          ("Configurações Gerais", "/configuracoes"),
-         ("Minha segurança", "/conta/seguranca"),
          ("Usuários e Empresas", [("Usuários", "/configuracoes/usuarios"), ("Grupos de acesso", "/configuracoes/grupos"), ("Empresas", "/configuracoes/empresas"),
                                   ("Módulos por empresa", "/configuracoes/modulos-empresa")]),
-         ("Pagamentos", [("Formas de pagamento", "/configuracoes/formas-pagamento"),
-                         ("Condições de pagamento", "/configuracoes/condicoes-pagamento")]),
-         ("E-mail", [("Painel de e-mail", "/configuracoes/email"),
-                     ("Servidor de e-mail", "/configuracoes/email/servidores"),
-                     ("E-mails enviados", "/configuracoes/email/mensagens"),
-                     ("Modelos de e-mail", "/configuracoes/email/modelos"),
-                     ("Descadastros (LGPD)", "/configuracoes/email/descadastros")]),
-         ("Balanças", [("Balanças", "/configuracoes/balancas"),
-                       ("Log de testes", "/configuracoes/balancas/log")]),
+         ("Operação", [("Formas de pagamento", "/configuracoes/formas-pagamento"),
+                       ("Condições de pagamento", "/configuracoes/condicoes-pagamento"),
+                       ("Balanças", "/configuracoes/balancas"),
+                       ("Log de testes das balanças", "/configuracoes/balancas/log")]),
+         ("Comunicação", [("Painel de e-mail", "/configuracoes/email"),
+                          ("Servidor de e-mail", "/configuracoes/email/servidores"),
+                          ("E-mails enviados", "/configuracoes/email/mensagens"),
+                          ("Modelos de e-mail", "/configuracoes/email/modelos"),
+                          ("Descadastros (LGPD)", "/configuracoes/email/descadastros")]),
          ("Técnico", [("Sequências", "/configuracoes/sequencias"),
                       ("Layout de documentos", "/configuracoes/layout"),
                       ("Modelos", "/configuracoes/tecnico/modelos"),
@@ -1352,11 +1362,13 @@ APPS: list[dict] = [
                       ("Regras de automação", "/studio/automacoes"),
                       ("Auditoria", "/studio/auditoria"),
                       ("Logs de erro", "/configuracoes/tecnico/logs")])]},
-    # Sincronização: sem ícone na grade; o submenu fica em Configurações, antes do Técnico (a pílula do cabeçalho
-    # continua sendo a entrada do dia a dia)
+    # Sincronização: sem ícone na grade; os itens entram no fim do grupo Operação de Configurações (``no_grupo``;
+    # sem Operação à vista, ela nasce antes de Comunicação). A pílula do cabeçalho continua sendo a entrada do dia a dia.
     {"key": "sincronizacao", "name": "Sincronização", "href": "/sincronizacao", "module": "mooduo_sync",
-     "prefixes": ("/sincronizacao",), "dentro_de": "configuracoes", "antes_de": "Técnico",
-     "menus": [("Aguardando envio", "/sincronizacao?ver=pendentes"), ("Histórico", "/sincronizacao?ver=todos")]},
+     "prefixes": ("/sincronizacao",), "dentro_de": "configuracoes", "no_grupo": "Operação",
+     "antes_de": "Comunicação",
+     "menus": [("Sincronização pendente", "/sincronizacao?ver=pendentes"),
+               ("Histórico de sincronização", "/sincronizacao?ver=todos")]},
     # Notas recebidas e Entrada de mercadoria: sem ícone na grade; os menus aparecem em Compras (``dentro_de``)
     {"key": "dfe", "name": "Notas recebidas", "href": "/dfe", "module": "mooduo_dfe", "prefixes": ("/dfe",),
      "dentro_de": "compras", "antes_de": "Devoluções de compra",
@@ -1374,7 +1386,7 @@ APPS: list[dict] = [
      "menus": [("Saldo", "/estoque"), ("Movimentos", "/estoque/movimentos")]},
 ]
 # Menus que só administradores veem (as telas também recusam quem não é).
-ADMIN_MENUS = {"Usuários e Empresas", "E-mail"}
+ADMIN_MENUS = {"Usuários e Empresas", "Comunicação"}
 # Módulos técnicos: só quem o administrador marcou como desenvolvedor.
 DEV_MENUS = {"Técnico"}
 MODULE_APP = {a["module"]: a["key"] for a in APPS if not a.get("href")}

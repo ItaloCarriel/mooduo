@@ -5,7 +5,7 @@ mooduo_api: ">=0.1,<1.0"
 license: "Proprietary"
 author: "Mooduo"
 category: "Produtividade"
-summary: "Chatter dos registros (mensagens, notas internas, anexos e seguidores), atividades com prazo e responsável e planos de atividades disparados pelo processo. Começa pela ordem de serviço."
+summary: "Chatter dos registros (mensagens, notas internas, anexos e seguidores), atividades com prazo e responsável, planos de atividades disparados pelo processo e o chat interno da equipe (canais, ligado por empresa). Começa pela ordem de serviço."
 application: false
 runtime: node_only        # sincronização das mensagens é uma etapa à parte (depois do relay com credencial e https)
 depends: [mooduo_core, mooduo_settings, mooduo_sync, mooduo_email]
@@ -24,8 +24,9 @@ models:
   - msg.plano
   - msg.plano_passo
   - msg.plano_execucao
+  - msg.canal
 multi_company:
-  transactional_models: [msg.fio, msg.mensagem, msg.seguidor, msg.notificacao, msg.arquivo, msg.anexo, msg.atividade, msg.plano, msg.plano_passo, msg.plano_execucao]
+  transactional_models: [msg.fio, msg.mensagem, msg.seguidor, msg.notificacao, msg.arquivo, msg.anexo, msg.atividade, msg.plano, msg.plano_passo, msg.plano_execucao, msg.canal]
   company_field: company_id
 sync:
   contract_version: 1

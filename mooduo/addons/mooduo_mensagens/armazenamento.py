@@ -30,6 +30,11 @@ TIPOS_ACEITOS = {
     "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     "application/msword", "application/vnd.ms-excel",
 }
+# Áudio e vídeo: só onde o chamador pede (o chat interno). O chatter da OS continua com a lista acima.
+TIPOS_MIDIA = {
+    "audio/webm", "audio/ogg", "audio/mpeg", "audio/mp4", "audio/wav", "audio/aac",
+    "video/webm", "video/mp4", "video/quicktime", "video/ogg",
+}
 
 
 def modo() -> str:
@@ -71,6 +76,9 @@ def detectar(dados: bytes, nome: str = "") -> str | None:
         return "image/gif"
     if dados[:5] == b"%PDF-":
         return "application/pdf"
+    midia = _midia(dados, nome)
+    if midia:
+        return midia
     if dados[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1":          # Office antigo (OLE)
         return "application/vnd.ms-excel" if nome.lower().endswith(".xls") else "application/msword"
     if dados[:4] == b"PK\x03\x04":
@@ -100,21 +108,60 @@ def detectar(dados: bytes, nome: str = "") -> str | None:
     return "text/csv" if nome.lower().endswith(".csv") else "text/plain"
 
 
+_MARCAS_IMAGEM = {b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"mif1", b"msf1", b"avif", b"avis"}
+
+
+def _midia(dados: bytes, nome: str = "") -> str | None:
+    """Áudio e vídeo pelo cabeçalho. WebM e Ogg dizem se têm imagem pela trilha; o resto, pela marca do contêiner."""
+    if dados[:4] == b"\x1a\x45\xdf\xa3":                          # EBML: WebM (o MediaRecorder do navegador grava assim)
+        if b"webm" not in dados[:64]:
+            return None                                            # Matroska (.mkv) fica de fora
+        cluster = dados.find(b"\x1f\x43\xb6\x75", 0, 65536)       # as trilhas vêm antes do 1º Cluster (os dados)
+        cab = dados[:cluster] if cluster > 0 else dados[:4096]
+        return "video/webm" if b"\x83\x81\x01" in cab else "audio/webm"   # TrackType 1 = vídeo
+    if dados[:4] == b"OggS":
+        return "video/ogg" if b"theora" in dados[:4096] else "audio/ogg"
+    if dados[:4] == b"RIFF" and dados[8:12] == b"WAVE":
+        return "audio/wav"
+    if dados[4:8] == b"ftyp":
+        tam = int.from_bytes(dados[:4], "big")
+        marcas = {dados[i:i + 4] for i in range(8, min(max(tam, 12), 64), 4)}
+        if marcas & _MARCAS_IMAGEM:
+            return None                                            # HEIC/AVIF (foto do iPhone): não é vídeo
+        cab = dados[:65536]
+        # áudio: marca M4A, nome .m4a (gravador do celular, com o índice no fim) ou só trilha de som no começo
+        if (dados[8:12] in (b"M4A ", b"M4B ") or nome.lower().endswith((".m4a", ".m4b"))
+                or (b"soun" in cab and b"vide" not in cab)):
+            return "audio/mp4"
+        if dados[8:12] == b"qt  ":
+            return "video/quicktime"
+        return "video/mp4"
+    id3 = dados[:3] == b"ID3" and dados[3:4] in (b"\x02", b"\x03", b"\x04") and dados[4:5] == b"\x00"   # versão de verdade
+    if id3 or dados[:2] in (b"\xff\xfb", b"\xff\xf3", b"\xff\xf2"):
+        return "audio/mpeg"
+    if dados[:2] in (b"\xff\xf1", b"\xff\xf9"):
+        return "audio/aac"
+    return None
+
+
 def sha256(dados: bytes) -> str:
     return hashlib.sha256(dados).hexdigest()
 
 
-def guardar(env, company_id, dados: bytes, nome: str = "") -> tuple:
+def guardar(env, company_id, dados: bytes, nome: str = "", *, midia: bool = False) -> tuple:
     """Guarda (ou reaproveita) o conteúdo e devolve ``(arquivo_id, sha256, mime, tamanho)``.
 
-    Recusa vazio, grande demais ou tipo não aceito (``MensagensErro``)."""
+    Recusa vazio, grande demais ou tipo não aceito (``MensagensErro``). ``midia=True`` aceita também áudio e vídeo."""
     if not dados:
         raise MensagensErro("Escolha um arquivo.")
     limite = limite_bytes(env)
     if len(dados) > limite:
         raise MensagensErro(f"Arquivo grande demais (máximo {limite // (1024 * 1024)} MB).")
     mime = detectar(dados, nome)
-    if mime not in TIPOS_ACEITOS:
+    if mime not in TIPOS_ACEITOS and not (midia and mime in TIPOS_MIDIA):
+        if midia:
+            raise MensagensErro("Tipo de arquivo não aceito. Envie imagem, vídeo, áudio, PDF, texto, planilha ou "
+                                "documento do Office.")
         raise MensagensErro("Tipo de arquivo não aceito. Envie imagem, PDF, texto, planilha ou documento do Office.")
     h = sha256(dados)
     linha = env.conn.execute("SELECT id FROM msg_arquivo WHERE company_id = %s AND sha256 = %s",

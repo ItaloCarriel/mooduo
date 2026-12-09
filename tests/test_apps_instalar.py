@@ -23,7 +23,7 @@ def test_modulos_sob_demanda_estao_marcados():
 def test_instalar_traz_dependencias_e_desinstalar_guarda_os_dados(conn, monkeypatch):
     monkeypatch.setattr(IN, "import_models", lambda nomes: None)
     with conn.transaction(force_rollback=True):
-        for n in ("mooduo_pos_restaurant", "mooduo_service", "mooduo_frete"):          # começa do zero
+        for n in ("mooduo_food99", "mooduo_pos_restaurant", "mooduo_service", "mooduo_frete"):  # começa do zero
             conn.execute("UPDATE mooduo_module_state SET state = 'uninstalled' WHERE name = %s", (n,))
         # o que o clique em Instalar traria: só o módulo (a base já está instalada)
         assert IN.a_instalar(conn, settings.addons_path, "mooduo_pos_restaurant") == ["mooduo_pos_restaurant"]
@@ -37,6 +37,22 @@ def test_instalar_traz_dependencias_e_desinstalar_guarda_os_dados(conn, monkeypa
         assert IN.desinstalar_modulo(conn, settings.addons_path, "mooduo_pos_restaurant") == ["mooduo_pos_restaurant"]
         assert _estado(conn, "mooduo_pos_restaurant") == "uninstalled"
         assert conn.execute("SELECT to_regclass('rest_mesa') IS NOT NULL").fetchone()[0] == existe_antes
+
+
+def test_99food_depende_do_restaurante_e_sai_antes_dele(conn, monkeypatch):
+    monkeypatch.setattr(IN, "import_models", lambda nomes: None)
+    restaurante, food99 = "mooduo_pos_restaurant", "mooduo_food99"
+    with conn.transaction(force_rollback=True):
+        conn.execute("UPDATE mooduo_module_state SET state = 'uninstalled' WHERE name IN (%s, %s)", (food99, restaurante))
+        assert IN.a_instalar(conn, settings.addons_path, food99) == [restaurante, food99]
+        assert IN.instalar_modulo(conn, settings.addons_path, food99) == [restaurante, food99]
+        assert _estado(conn, restaurante) == _estado(conn, food99) == "installed"
+
+        assert IN.a_desinstalar(conn, settings.addons_path, food99) == [food99]
+        assert IN.a_desinstalar(conn, settings.addons_path, restaurante) == [food99, restaurante]
+        assert IN.desinstalar_modulo(conn, settings.addons_path, restaurante) == [food99, restaurante]
+        assert _estado(conn, restaurante) == _estado(conn, food99) == "uninstalled"
+        assert conn.execute("SELECT to_regclass('rest_mesa') IS NOT NULL").fetchone()[0]
 
 
 def test_base_do_sistema_nao_se_desinstala(conn):

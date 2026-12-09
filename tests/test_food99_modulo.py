@@ -14,10 +14,9 @@ def _chaves(arquivo: Path) -> dict[str, dict]:
     return {s["key"]: s for sec in dados["sections"] for g in sec["groups"] for s in g["settings"]}
 
 
-def test_manifesto_do_food99_instala_sob_demanda_sem_depender_do_restaurante():
-    # Sem dependência do restaurante: desinstalar o PDV não derruba a configuração da 99Food.
+def test_manifesto_do_food99_instala_sob_demanda_sobre_o_restaurante():
     m = load_manifests(ADDONS)["mooduo_food99"]
-    assert m.depends == ["mooduo_core"]
+    assert m.depends == ["mooduo_core", "mooduo_pos_restaurant"]
     assert m.on_demand is True and m.auto_install is False
 
 

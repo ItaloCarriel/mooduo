@@ -1,6 +1,6 @@
--- mooduo_locacao 0.2.0: tabela de preços por bem (ou tipo de bem), e na linha do bem do contrato: quantidade, valor
+-- mooduo_locacao 0.2.0 (0003): tabela de preços por bem (ou tipo de bem), e na linha do bem do contrato: quantidade, valor
 -- unitário, periodicidade e total. Total do contrato no cabeçalho. Só acrescenta colunas e uma tabela: nenhum dado
--- existente muda (as colunas novas têm padrão). Reverso em migrations_reverso/0002_reverso.sql.
+-- existente muda (as colunas novas têm padrão). Reverso em migrations_reverso/0003_reverso.sql.
 
 CREATE TABLE loc_preco (
   id               uuid PRIMARY KEY,

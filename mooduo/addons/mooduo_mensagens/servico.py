@@ -113,14 +113,17 @@ def criar_mensagem(env, fio_rec, *, tipo: str, corpo: str, interno: bool = True,
     return m
 
 
-def _anexar(env, fio_rec, arquivos, *, mensagem_id=None, atividade_id=None, tipo: str = "documento", legenda: str = ""):
-    """Guarda os arquivos e liga ao fio (e à mensagem ou atividade). ``arquivos``: [(nome, bytes)]."""
+def _anexar(env, fio_rec, arquivos, *, mensagem_id=None, atividade_id=None, tipo: str = "documento", legenda: str = "",
+            midia: bool = False):
+    """Guarda os arquivos e liga ao fio (e à mensagem ou atividade). ``arquivos``: [(nome, bytes)].
+
+    ``midia=True`` (chat interno): aceita também áudio e vídeo, e a imagem vira ``foto`` sozinha."""
     if tipo not in TIPOS_ARQUIVO:
         raise MensagensErro("Tipo de anexo inválido.")
     out = []
     for nome, dados in arquivos or ():
-        arq_id, _h, mime, tamanho = ARM.guardar(env, fio_rec.company_id, dados, nome or "")
-        tipo_final = tipo
+        arq_id, _h, mime, tamanho = ARM.guardar(env, fio_rec.company_id, dados, nome or "", midia=midia)
+        tipo_final = "foto" if midia and tipo == "documento" and (mime or "").startswith("image/") else tipo
         if tipo == "foto" and not (mime or "").startswith("image/"):
             raise MensagensErro("Foto: envie uma imagem PNG, JPG, WEBP ou GIF.")
         with env.acesso.sistema():
@@ -301,6 +304,9 @@ def anexo_para_baixar(env, anexo_id) -> tuple[bytes, str, str] | None:
         f = env["msg.fio"].browse([a.fio_id]) if a else None
     if not a or not f:
         return None
+    if a.mensagem_id and env.conn.execute(
+            "SELECT 1 FROM msg_mensagem WHERE id = %s AND apagada_em IS NOT NULL", (a.mensagem_id,)).fetchone():
+        return None                                            # a mensagem foi apagada: o anexo dela também sai
     from mooduo.orm import AccessError
 
     try:

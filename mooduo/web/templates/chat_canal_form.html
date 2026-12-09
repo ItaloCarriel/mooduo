@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}{{ canal.nome or 'Novo canal' }}{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/static/chat.css?v={{ version }}">
+{% set volta = '/chat/' ~ canal.id if canal.id else '/chat' %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Chat', '/chat')] + ([(canal.nome, volta)] if canal.id else []) + [('Editar canal' if canal.id else 'Novo canal', None)]) }}
+    <div class="o-form-buttons">
+      <button type="submit" form="canal-form" class="o-btn o-btn-primary" data-loading-text="Gravando…">Salvar</button>
+      <a class="o-btn o-btn-secondary" href="{{ volta }}">Descartar</a>
+    </div>
+  </div>
+</div>
+<div class="o-content o-form-view">
+  <div class="o-form-renderer">
+    <form id="canal-form" class="o-form-sheet" method="post" action="{{ '/chat/' ~ canal.id ~ '/editar' if canal.id else '/chat/novo' }}" data-loading>
+      <div class="o-title">
+        <label class="o-label" for="canal-nome">Nome do canal</label>
+        <h1><input id="canal-nome" name="nome" value="{{ canal.nome }}" maxlength="80" required placeholder="ex.: vendas, oficina, financeiro" autofocus></h1>
+      </div>
+      <div class="o-group">
+        <div class="o-field">
+          <label for="canal-descricao">Descrição</label>
+          <div class="o-field-widget"><textarea id="canal-descricao" name="descricao" rows="2" maxlength="1000" placeholder="Para que serve o canal">{{ canal.descricao }}</textarea></div>
+        </div>
+        <div class="o-field">
+          <label for="canal-privado">Privado</label>
+          <div class="o-field-widget">
+            <input id="canal-privado" type="checkbox" name="privado" value="1"{% if canal.privado %} checked{% endif %}>
+            <small class="o-field-help">Privado: só os membros veem o canal e as mensagens. Público: qualquer pessoa da empresa vê e pode entrar.</small>
+          </div>
+        </div>
+      </div>
+      <h2 class="o-label">Membros</h2>
+      <ul class="ch-membros">
+        {% for u in usuarios %}
+        {% set fixo = (canal.id and u.id == canal.criado_por) or (not canal.id and u.id == eu) %}
+        <li><label><input type="checkbox" name="membro" value="{{ u.id }}"{% if u.id in escolhidos or fixo %} checked{% endif %}{% if fixo %} disabled{% endif %}>
+          {{ u.nome }}{% if fixo %} <small class="o-muted">({{ 'criou o canal' if canal.id else 'você' }})</small>{% endif %}</label>
+          {% if fixo %}<input type="hidden" name="membro" value="{{ u.id }}">{% endif %}</li>
+        {% endfor %}
+      </ul>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -1319,14 +1319,17 @@ APPS: list[dict] = [
                             ("Diários", "/financeiro/diarios"),
                             ("Plano de Contas", "/financeiro/contas"),
                             ("Regras contábeis", "/financeiro/regras-contabeis")])]},
-    # A Pagar e A Receber: atalhos para as contas em aberto do Financeiro (os cards do painel). Sem tela, sem prefixo e
-    # sem menu: a página é a do Financeiro. ``module``: o Financeiro (módulo base, instalado em toda empresa), então os
-    # tiles não dependem de nenhum opcional. ``acesso_de``: quem não vê o Financeiro não vê os tiles. ``custom``: ícone
-    # de cor com pictograma (o de app do Studio), porque _ui.html não tem ícone de app para contas a pagar/receber.
-    {"key": "a_pagar", "name": "A Pagar", "href": "/financeiro/lancamentos?f=contas_pagar", "module": "mooduo_financeiro",
-     "acesso_de": "financeiro", "menus": [], "custom": True, "icon": "banknote", "color": "#6D4AE0"},
-    {"key": "a_receber", "name": "A Receber", "href": "/financeiro/lancamentos?f=contas_receber", "module": "mooduo_financeiro",
-     "acesso_de": "financeiro", "menus": [], "custom": True, "icon": "wallet", "color": "#6D4AE0"},
+    # A Pagar e A Receber: telas próprias do app de contas (mooduo/web/contas_web.py), separadas do Financeiro, que
+    # tem a ação de pagar e o boleto. ``module``: o Financeiro (módulo base, instalado em toda empresa), então os tiles e
+    # as telas não dependem de nenhum opcional. ``acesso_de``: quem não vê o Financeiro não vê os tiles nem as telas.
+    # ``prefixes``: a própria tela (não a do Financeiro), para o item ativo do menu. ``custom``: ícone de cor com
+    # pictograma (o de app do Studio), porque _ui.html não tem ícone de app para contas a pagar/receber.
+    {"key": "a_pagar", "name": "A Pagar", "href": "/contas/pagar", "module": "mooduo_financeiro",
+     "prefixes": ("/contas/pagar",), "acesso_de": "financeiro", "menus": [], "custom": True, "icon": "banknote",
+     "color": "#6D4AE0"},
+    {"key": "a_receber", "name": "A Receber", "href": "/contas/receber", "module": "mooduo_financeiro",
+     "prefixes": ("/contas/receber",), "acesso_de": "financeiro", "menus": [], "custom": True, "icon": "wallet",
+     "color": "#6D4AE0"},
     {"key": "fiscal", "name": "Fiscal", "href": "/fiscal", "module": "mooduo_fiscal_br", "prefixes": ("/fiscal",),
      "menus": [("Documentos emitidos", "/fiscal?aba=documentos"), ("Eventos", "/fiscal?aba=eventos"),
                ("Tentativas e rejeições", "/fiscal?aba=tentativas"),
@@ -2195,6 +2198,7 @@ from .entrada_web import router as _entrada_router  # noqa: E402
 from .fatura_web import router as _fatura_router  # noqa: E402
 from .devolucao_web import router as _devolucao_router  # noqa: E402
 from .financeiro_web import router as _financeiro_router  # noqa: E402
+from .contas_web import router as _contas_router  # noqa: E402
 from .extrato_web import router as _extrato_router  # noqa: E402
 from .grupos_web import router as _grupos_router  # noqa: E402
 from .automacao_web import router as _automacao_router  # noqa: E402
@@ -2225,6 +2229,7 @@ app.include_router(_entrada_router)
 app.include_router(_fatura_router)
 app.include_router(_devolucao_router)
 app.include_router(_financeiro_router)
+app.include_router(_contas_router)
 app.include_router(_extrato_router)
 app.include_router(_logs_router)
 app.include_router(_modulos_empresa_router)

@@ -531,7 +531,7 @@ def _restringir_apps(conn, user_id, apps: list[dict]) -> list[dict]:
 
     saida = []
     for a in apps:
-        if not ac.app_visivel(a["key"]):
+        if not ac.app_visivel(a.get("acesso_de", a["key"])):     # acesso_de: o tile segue o grupo do app de origem
             continue
         menus = []
         fonte = restaurante_menus(restaurante_papeis(ac)) if a["key"] == "restaurante" else a.get("menus", [])   # só o que o papel usa
@@ -657,6 +657,9 @@ def apps_visiveis(ctx: dict) -> list:
         _fora = _desligados(conn, ctx["company_id"])       # módulos que o ramo da empresa não usa: somem da grade
         if _fora:
             apps = [x for x in apps if x.get("module") not in _fora]
+        _instalados = installed_modules(conn)
+        # tile que exige outros módulos (A Pagar e A Receber): sem eles instalados, nem aparece (não vira "Em breve")
+        apps = [x for x in apps if all(m in _instalados for m in x.get("exige", ()))]
         if "mooduo_petshop" in installed_modules(conn) and company_setting(ctx, "servicos.tipo_padrao") == "petshop":
             # pet shop: o tile Serviços (oficina) não aparece; o módulo continua existindo por trás do pet shop
             apps = [x for x in apps if x["key"] != "servicos"]
@@ -1312,6 +1315,16 @@ APPS: list[dict] = [
                             ("Diários", "/financeiro/diarios"),
                             ("Plano de Contas", "/financeiro/contas"),
                             ("Regras contábeis", "/financeiro/regras-contabeis")])]},
+    # A Pagar e A Receber (mooduo_contas, opcional): atalhos para as contas em aberto do Financeiro (os cards do painel).
+    # Sem tela, sem prefixo e sem menu: a página é a do Financeiro. ``exige``: o tile só aparece com estes módulos
+    # instalados (sem eles nem vira "Em breve"); ``acesso_de``: quem não vê o Financeiro não vê os tiles. ``custom``:
+    # ícone de cor com pictograma (o de app do Studio), porque _ui.html não tem ícone de app para contas a pagar/receber.
+    {"key": "a_pagar", "name": "A Pagar", "href": "/financeiro/lancamentos?f=contas_pagar", "module": "mooduo_contas",
+     "exige": ("mooduo_contas", "mooduo_financeiro"), "acesso_de": "financeiro", "menus": [],
+     "custom": True, "icon": "banknote", "color": "#6D4AE0"},
+    {"key": "a_receber", "name": "A Receber", "href": "/financeiro/lancamentos?f=contas_receber", "module": "mooduo_contas",
+     "exige": ("mooduo_contas", "mooduo_financeiro"), "acesso_de": "financeiro", "menus": [],
+     "custom": True, "icon": "wallet", "color": "#6D4AE0"},
     {"key": "fiscal", "name": "Fiscal", "href": "/fiscal", "module": "mooduo_fiscal_br", "prefixes": ("/fiscal",),
      "menus": [("Documentos emitidos", "/fiscal?aba=documentos"), ("Eventos", "/fiscal?aba=eventos"),
                ("Tentativas e rejeições", "/fiscal?aba=tentativas"),

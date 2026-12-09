@@ -43,6 +43,11 @@ OPCIONAIS: dict[str, dict] = {
     "mooduo_website": {"rotulo": "Site", "descricao": "Site da empresa sem código, com modelo por ramo."},
     "mooduo_entregas": {"rotulo": "Entregas", "descricao": "Entregas ao cliente e recebimentos do fornecedor: painel, "
                                                            "atrasados, transportadora e registro por item."},
+    # A Pagar e A Receber: dois tiles na tela inicial que levam às contas em aberto do Financeiro. ``so_a_mao``: só a
+    # empresa que liga em Módulos por empresa os vê (empresa ainda não configurada não ganha os tiles por padrão).
+    "mooduo_contas": {"rotulo": "A Pagar e A Receber",
+                      "descricao": "Atalhos na tela inicial para as contas a pagar e a receber em aberto do Financeiro.",
+                      "so_a_mao": True},
     "mooduo_barbearia": {"rotulo": "Barbearia", "descricao": "Serviços de barbearia (corte, barba, navalha) com agenda por barbeiro.",
                          "depende": ["mooduo_service"]},
     "mooduo_salao": {"rotulo": "Salão de beleza", "descricao": "Serviços de salão (cabelo, unhas, estética) com agenda por profissional.",

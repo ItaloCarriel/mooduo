@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% import '_vazio.html' as vazio %}
 {% block title %}InfinitePay{% endblock %}
 {% block content %}
 <div class="o-control-panel"><h1>InfinitePay</h1><a class="o-btn o-btn-secondary" href="/infinitepay/contas">Configurar conta</a></div>
@@ -9,7 +10,7 @@
   <table class="o-list-table"><thead><tr><th>Fatura</th><th>Parcela</th><th>Saldo</th><th>Ação</th></tr></thead><tbody>
   {% for t in titulos %}<tr><td>{{ t.nome }}</td><td>{{ t.numero }}</td><td>{{ t.saldo_formatado }}</td><td>
     <form method="post" action="/infinitepay/gerar/{{ t.id }}">{{ csrf_campo() }}<button class="o-btn o-btn-primary">Gerar link InfinitePay</button></form>
-  </td></tr>{% else %}<tr><td colspan="4">Nenhum título a receber elegível.</td></tr>{% endfor %}
+  </td></tr>{% else %}{{ vazio.linha(4, 'Nenhum título a receber elegível.') }}{% endfor %}
   </tbody></table>
   <h2>Histórico de cobranças</h2>
   <table class="o-list-table"><thead><tr><th>Referência</th><th>Valor</th><th>Situação</th><th>Link</th><th>Conferência</th></tr></thead><tbody>
@@ -18,7 +19,7 @@
     <td>{{ c.detalhe or '' }}{% if c.pagamento_id %} <a href="/financeiro/movimentos/{{ c.pagamento_id }}">Ver baixa</a>{% endif %}
       <form method="post" action="/infinitepay/reconsultar/{{ c.id }}">{{ csrf_campo() }}<button class="o-btn o-btn-secondary">Reconsultar pagamentos pendentes</button></form>
     </td></tr>
-  {% else %}<tr><td colspan="5">Nenhuma cobrança gerada.</td></tr>{% endfor %}
+  {% else %}{{ vazio.linha(5, 'Nenhuma cobrança gerada.') }}{% endfor %}
   </tbody></table>
 </div>
 {% endblock %}

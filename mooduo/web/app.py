@@ -1200,8 +1200,6 @@ def switch_company(request: Request, company_id: str = Form(""), show_all: str |
 # Configurações. Os apps de ramo ficam antes de Serviços (o primeiro prefixo que confere vale). No fim, os que não têm
 # ícone e aparecem dentro de outro app (``dentro_de``). Decisão do Italo em 04/12 (plano-menus-home, D1).
 APPS: list[dict] = [
-    {"key": "infinitepay", "name": "InfinitePay", "href": "/infinitepay", "module": "mooduo_infinitepay",
-     "prefixes": ("/infinitepay",), "menus": [("Cobranças", "/infinitepay"), ("Conta recebedora", "/infinitepay/contas")]},
     {"key": "restaurante", "name": "Restaurante", "href": "/restaurante/painel", "module": "mooduo_pos_restaurant",
      "prefixes": ("/restaurante",), "menus": restaurante_menus()},
     {"key": "petshop", "name": "Pet shop", "href": "/petshop/pets", "module": "mooduo_petshop", "prefixes": ("/petshop",),
@@ -1301,7 +1299,7 @@ APPS: list[dict] = [
          ("Consulta na venda", "/clientes/consulta"),
          ("Atalhos", [("Pagamento à vista", "/clientes/a-vista"), ("Clientes avulsos", "/clientes/avulsos")])]},
     {"key": "financeiro", "name": "Financeiro", "href": "/financeiro/painel", "module": "mooduo_financeiro",
-     "prefixes": ("/financeiro",), "menus": [
+     "prefixes": ("/financeiro", "/infinitepay"), "menus": [
          ("Painel", "/financeiro/painel"),
          ("Operação", [("Faturas de cliente", "/financeiro/movimentos?f=vendas"),
                        ("Faturas de fornecedor", "/financeiro/movimentos?f=compras"),
@@ -1443,6 +1441,9 @@ def apps_for(installed: set[str], conn=None) -> list[dict]:
     out = []
     for a in APPS:
         ready = bool(a.get("href")) and a["module"] in installed
+        if a['key'] == 'financeiro' and 'mooduo_infinitepay' in installed:
+            a = {**a, 'menus': [*a['menus'], ('InfinitePay', [('Cobranças', '/infinitepay'),
+                                                            ('Conta recebedora', '/infinitepay/contas')])]}
         out.append({**a, "ready": ready})
     if conn is not None:
         custom = custom_apps(conn)

@@ -1,7 +1,7 @@
 # InfinitePay — módulo instalável
 
 Implementação inicial em `mooduo_infinitepay`, dependente de `mooduo_fatura`.
-Instalar em Apps, abrir InfinitePay e cadastrar a conta por empresa. Piloto restrito
+Instalar em Apps, abrir Financeiro > InfinitePay e cadastrar a conta por empresa. Piloto restrito
 a administradores. Configurar a API Key no ambiente do **processo app** com nome
 `MOODUO_INFINITEPAY_<IDENTIFICADOR>`; cadastrar apenas o nome da variável na tela.
 Reiniciar o processo para carregar alterações do ambiente. Não preencher a chave no banco.

@@ -216,6 +216,7 @@ def _make_model(r: dict) -> type:
         "__module__": __name__, "_name": r["model"], "_table": r["model"], "_description": r["label"],
         "_order": "x_name", "_rec_name": "x_name", "_company_scoped": empresa,
         "_company_shareable": not empresa, "_sync_columns": True, "_sync_publish": True,
+        "_mensagens": bool(r.get("chatter")),          # thread de mensagens (chatter) ligada em Studio › Modelos
         "company_id": F.Many2one("core.company", "Empresa", required=empresa),
         "x_name": F.Char("Nome", required=True),
         "origin_node_id": F.UUID(readonly=True), "version": F.Integer(readonly=True),
@@ -630,6 +631,50 @@ def create_model(env, *, module: str, label: str, model: str = "", scope: str = 
     _bump(conn)
     load(conn)
     return model
+
+
+# --------------------------------------------------------------------------- opções do modelo (ficha do modelo)
+OPCOES_MODELO = ("chatter", "atividades", "email", "lista_bloqueio_email")
+
+
+def model_options(conn, model: str) -> dict | None:
+    """Opções de um modelo criado no Studio (thread, atividades, e-mail, lista de bloqueio). ``None`` para os demais."""
+    rows = _rows(conn, "SELECT model, label, " + ", ".join(OPCOES_MODELO) + " FROM studio_model WHERE model=%s", (model,))
+    return rows[0] if rows else None
+
+
+def sincronizar_chatter(conn, model: str, label: str, ligado: bool) -> None:
+    """Liga/desliga o chatter do modelo no módulo Mensagens (``msg_modelo``, que o fio exige). Sem o módulo instalado,
+    não faz nada: a opção fica gravada e vale quando ele for instalado (o acesso ao fio confere de novo)."""
+    if conn.execute("SELECT to_regclass('msg_modelo')").fetchone()[0] is None:
+        return
+    conn.execute(
+        """INSERT INTO msg_modelo (modelo, rotulo, ativo) VALUES (%s, %s, %s)
+           ON CONFLICT (modelo) DO UPDATE SET ativo = EXCLUDED.ativo, rotulo = EXCLUDED.rotulo""",
+        (model, label, bool(ligado)))
+
+
+def set_model_options(env, model: str, *, chatter: bool = False, atividades: bool = False, email: bool = False,
+                      lista_bloqueio_email: bool = False) -> dict:
+    """Grava as opções da ficha de um modelo do Studio. Só administradores; os modelos do sistema não entram aqui."""
+    require_admin(env)
+    conn = env.conn
+    row = model_options(conn, model)
+    if row is None:
+        raise StudioError("Só os modelos criados no Studio têm estas opções.")
+    if atividades and not chatter:
+        raise StudioError("Atividades ficam no chatter: marque também Thread de mensagens.")
+    if lista_bloqueio_email and not email:
+        raise StudioError("A lista de bloqueio é do e-mail: marque também E-mail.")
+    novo = {"chatter": bool(chatter), "atividades": bool(atividades), "email": bool(email),
+            "lista_bloqueio_email": bool(lista_bloqueio_email)}
+    conn.execute("UPDATE studio_model SET chatter=%(chatter)s, atividades=%(atividades)s, email=%(email)s, "
+                 "lista_bloqueio_email=%(lista_bloqueio_email)s WHERE model=%(model)s", {**novo, "model": model})
+    sincronizar_chatter(conn, model, row["label"], novo["chatter"])
+    audit(env, "opções alteradas", model, novo)
+    _bump(conn)
+    load(conn)
+    return novo
 
 
 def editable_models(conn) -> list[dict]:

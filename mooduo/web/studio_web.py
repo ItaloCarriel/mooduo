@@ -353,10 +353,34 @@ def modelo_abrir(request: Request, model: str):
         views = [v for v in V.all_views(conn) if v.model == model]
         acts = [a for a in _A().actions(conn) if a["model"] == model]
         mods = _modules_for(conn, model)
+        opcoes = S.model_options(conn, model)                      # só os modelos criados no Studio
+        instalados = S.installed_set(conn)
     from .records import config_for
 
     return render(request, "studio_model.html", ctx, model=model, info=items.get(model, {"label": model}), flds=flds,
-                  views=views, acts=acts, mods=mods, base=config_for(model)["base"], VIEW_TYPES=V.VIEW_TYPES)
+                  views=views, acts=acts, mods=mods, base=config_for(model)["base"], VIEW_TYPES=V.VIEW_TYPES,
+                  opcoes=opcoes, chatter_instalado="mooduo_mensagens" in instalados,
+                  email_instalado="mooduo_email" in instalados)
+
+
+@router.post("/studio/modelos/{model}/opcoes")
+async def modelo_opcoes(request: Request, model: str):
+    """Opções da ficha do modelo (thread, atividades, e-mail, lista de bloqueio). Só para os modelos criados no Studio."""
+    try:
+        ctx = admin_ctx(request)
+    except NotAdmin:
+        return _deny()
+    S = _S()
+    form = await request.form()
+    marcadas = {k: str(form.get(k) or "") == "1" for k in S.OPCOES_MODELO}
+    try:
+        with env_of(ctx) as env:
+            S.set_model_options(env, model, **marcadas)
+    except Exception as exc:  # noqa: BLE001
+        toast(request, "error", friendly_error(exc))
+    else:
+        toast(request, "success", "Opções do modelo salvas.")
+    return RedirectResponse(f"/studio/modelos/{model}", status_code=303)
 
 
 @router.get("/studio/campos/novo", response_class=HTMLResponse)

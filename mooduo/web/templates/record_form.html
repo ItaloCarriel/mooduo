@@ -68,7 +68,7 @@
     <nav class="o-chatter-head" role="tablist" aria-label="Painel do registro">
       <button type="button" class="o-tag cv-ativo" role="tab" id="chatter-t-conversa" aria-selected="true" aria-controls="chatter-p-conversa" data-chatter-tab="conversa">{{ ui.icon('history') }} Conversa e atividades</button>
       <button type="button" class="o-tag" role="tab" id="chatter-t-historico" aria-selected="false" aria-controls="chatter-p-historico" tabindex="-1" data-chatter-tab="historico">Histórico</button>
-      <a class="o-tag o-chatter-tela" href="{{ url_tela }}" title="Abrir a conversa em tela cheia">Tela cheia</a>
+      {% if url_tela %}<a class="o-tag o-chatter-tela" href="{{ url_tela }}" title="Abrir a conversa em tela cheia">Tela cheia</a>{% endif %}
     </nav>
     <div id="chatter-p-conversa" class="cv-painel" role="tabpanel" aria-labelledby="chatter-t-conversa" data-chatter-panel="conversa">
       {% include "_conversa_principal.html" %}

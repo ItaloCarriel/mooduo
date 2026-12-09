@@ -9,7 +9,8 @@
 <div class="cv-acoes" role="toolbar" aria-label="Ações da conversa">
   {% if pode_escrever %}<button type="button" class="cv-acao cv-ativo" data-cv-modo="mensagem" aria-pressed="true">Enviar mensagem</button>{% endif %}
   {% if pode_nota %}<button type="button" class="cv-acao{% if not pode_escrever %} cv-ativo{% endif %}" data-cv-modo="nota" aria-pressed="{{ 'false' if pode_escrever else 'true' }}">Notas internas</button>{% endif %}
-  {% if pode_escrever %}<button type="button" class="cv-acao" data-cv-atividade aria-haspopup="dialog">Atividades</button>{% endif %}
+  {% if pode_email %}<button type="button" class="cv-acao" data-cv-modo="email" aria-pressed="false">E-mail</button>{% endif %}
+  {% if pode_atividade %}<button type="button" class="cv-acao" data-cv-atividade aria-haspopup="dialog">Atividades</button>{% endif %}
   <span class="cv-espaco"></span>
   <button type="button" class="cv-icone" data-cv-lupa aria-expanded="false" aria-controls="cv-busca" aria-label="Buscar na conversa" title="Buscar na conversa">
     <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
@@ -28,7 +29,7 @@
 </div>
 
 {% if pode_escrever %}
-<form class="cv-composer" data-cv-composer="mensagem" method="post" action="/servicos/{{ os.id }}/conversa/mensagem" enctype="multipart/form-data" data-loading>
+<form class="cv-composer" data-cv-composer="mensagem" method="post" action="{{ conv_base }}/conversa/mensagem" enctype="multipart/form-data" data-loading>
   <input type="hidden" name="volta" value="{{ volta }}">
   <div class="cv-para">
     <span class="o-muted">Para:</span>
@@ -46,12 +47,13 @@
     <span class="cv-espaco"></span>
     <button class="o-btn o-btn-primary" type="submit" data-loading-text="Enviando…">Enviar</button>
   </div>
-  <small class="o-muted">Mensagem ao cliente: {% if os.destino %}iria para {{ os.destino_fmt or os.destino }}{% else %}o cliente não tem e-mail nem telefone{% endif %} — por enquanto fica registrada no canal simulado (sem envio).</small>
+  {% if conv_studio %}<small class="o-muted">A mensagem fica registrada no fio, sem envio (canal simulado).</small>
+  {% else %}<small class="o-muted">Mensagem ao cliente: {% if os.destino %}iria para {{ os.destino_fmt or os.destino }}{% else %}o cliente não tem e-mail nem telefone{% endif %} — por enquanto fica registrada no canal simulado (sem envio).</small>{% endif %}
 </form>
 {% endif %}
 
 {% if pode_nota %}
-<form class="cv-composer" data-cv-composer="nota" method="post" action="/servicos/{{ os.id }}/conversa/nota" enctype="multipart/form-data" data-loading{% if pode_escrever %} hidden{% endif %}>
+<form class="cv-composer" data-cv-composer="nota" method="post" action="{{ conv_base }}/conversa/nota" enctype="multipart/form-data" data-loading{% if pode_escrever %} hidden{% endif %}>
   <input type="hidden" name="volta" value="{{ volta }}">
   <textarea name="corpo" rows="3" maxlength="20000" aria-label="Nota interna" placeholder="Registrar uma nota interna..."></textarea>
   <div class="cv-composer-pe">
@@ -64,6 +66,23 @@
     <button class="o-btn o-btn-primary" type="submit" data-loading-text="Gravando…">Registro</button>
   </div>
   <small class="o-muted">Nota interna: o cliente não vê.</small>
+</form>
+{% endif %}
+
+{% if pode_email %}
+<form class="cv-composer" data-cv-composer="email" method="post" action="{{ conv_base }}/conversa/email" enctype="multipart/form-data" data-loading hidden>
+  <input type="hidden" name="volta" value="{{ volta }}">
+  <div class="cv-para">
+    <span class="o-muted">Para:</span>
+    <input type="email" name="para" maxlength="320" required aria-label="Destinatário do e-mail" placeholder="nome@exemplo.com">
+  </div>
+  <input type="text" name="assunto" maxlength="200" aria-label="Assunto do e-mail" placeholder="Assunto">
+  <textarea name="corpo" rows="4" maxlength="20000" required aria-label="Texto do e-mail" placeholder="Escreva o e-mail..."></textarea>
+  <div class="cv-composer-pe">
+    <span class="cv-espaco"></span>
+    <button class="o-btn o-btn-primary" type="submit" data-loading-text="Enviando…">Enviar e-mail</button>
+  </div>
+  <small class="o-muted">O e-mail entra na fila do módulo E-mail e sai pelo servidor da empresa.</small>
 </form>
 {% endif %}
 
@@ -124,9 +143,9 @@
 {{ vz.vazio('Nenhuma mensagem ainda.', 'Notas internas, mensagens, anexos e o histórico da OS aparecem nesta linha do tempo.', compacto=True) }}
 {% endif %}
 
-{% if pode_escrever %}
+{% if pode_atividade %}
 <dialog class="o-modal cv-dlg" id="cv-dlg-atividade" aria-labelledby="cv-dlg-titulo">
-  <form class="cv-dlg-form" method="post" action="/servicos/{{ os.id }}/conversa/atividade" data-loading>
+  <form class="cv-dlg-form" method="post" action="{{ conv_base }}/conversa/atividade" data-loading>
     <input type="hidden" name="volta" value="{{ volta }}">
     <header class="cv-dlg-head"><h2 id="cv-dlg-titulo">Agendar atividade</h2></header>
     <div class="cv-dlg-corpo">
@@ -138,8 +157,10 @@
       {% endif %}
       <label class="o-label" for="cv-at-resumo">Resumo</label>
       <input id="cv-at-resumo" name="resumo" maxlength="200">
+      {% if not conv_studio %}
       <label class="o-label" for="cv-at-status">Status</label>
       <input id="cv-at-status" value="{{ os.situacao or 'Sem situação' }}" readonly aria-readonly="true">
+      {% endif %}
       <label class="o-label" for="cv-at-prazo">Data de vencimento</label>
       <input id="cv-at-prazo" type="date" name="prazo" value="{{ tipos[0].prazo_padrao if tipos else hoje.isoformat() }}" min="{{ hoje.isoformat() }}">
       <label class="o-label" for="cv-at-resp">Atribuído a</label>

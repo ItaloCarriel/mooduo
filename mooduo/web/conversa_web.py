@@ -59,7 +59,7 @@ def _erro(friendly_error, exc) -> str:
 def _volta(form, padrao: str) -> str:
     """Só volta para dentro dos Serviços (nada de redirecionar para fora)."""
     v = str(form.get("volta") or "") if form is not None else ""
-    return v if v.startswith("/servicos") and "//" not in v and "\\" not in v else padrao
+    return v if v.startswith(("/servicos", "/x/")) and "//" not in v and "\\" not in v else padrao
 
 
 _MAX_ARQUIVOS = 10
@@ -150,13 +150,13 @@ def _telefone_fmt(destino: str) -> str:
     return destino
 
 
-def _alteracoes(env, rid) -> list[dict]:
-    """Histórico de alterações da O.S. que já existe (``record_log``, lido da outbox), no mesmo formato das mensagens."""
+def _alteracoes(env, rid, modelo: str = MODELO) -> list[dict]:
+    """Histórico de alterações do registro que já existe (``record_log``, lido da outbox), no formato das mensagens."""
     from .app import record_log
 
     nomes = dict(env.conn.execute("SELECT id, nome_fantasia FROM core_company").fetchall())
     out = []
-    for e in record_log(env, MODELO, rid, nomes):
+    for e in record_log(env, modelo, rid, nomes):
         out.append({"id": None, "classe": "alteracao", "tipo": "alteracao", "interno": True, "autor": "", "corpo": e["title"],
                     "quando": e["when"], "anexos": [], "changes": e["changes"], "migrada": False, "direcao": "interna",
                     "canal": None, "status_entrega": None, "destino": None})
@@ -194,38 +194,71 @@ def _rotulos_quando(quando, env, hoje: dt.date) -> tuple[str, str]:
     return _dia_extenso(dia), hora
 
 
-def dados_conversa(env, rid, filtro: str = "tudo", *, embutido: bool = False) -> dict:
-    """Tudo o que a conversa da O.S. mostra (página própria e aba do formulário). Não confere o módulo: quem chama confere.
+def opcoes_studio(env, modelo: str) -> dict | None:
+    """As opções da ficha (Studio › Modelos) de um modelo criado no Studio, se o chatter estiver ligado; senão ``None``.
+    Garante a linha do módulo Mensagens (``msg_modelo``) que o fio exige: a opção pode ter sido gravada antes de instalá-lo."""
+    from ..addons.mooduo_studio import models as S
+
+    op = S.model_options(env.conn, modelo)
+    if not op or not op["chatter"]:
+        return None
+    ativo = env.conn.execute("SELECT ativo FROM msg_modelo WHERE modelo = %s", (modelo,)).fetchone()
+    if not ativo or not ativo[0]:
+        S.sincronizar_chatter(env.conn, modelo, op["label"], True)
+    return op
+
+
+def _modulo_instalado(env, nome: str) -> bool:
+    linha = env.conn.execute("SELECT state FROM mooduo_module_state WHERE name = %s", (nome,)).fetchone()
+    return bool(linha and linha[0] == "installed")
+
+
+def dados_conversa(env, rid, filtro: str = "tudo", *, embutido: bool = False, modelo: str = MODELO) -> dict:
+    """Tudo o que a conversa do registro mostra (página própria da O.S. e aba do formulário). Não confere o módulo:
+    quem chama confere. ``modelo``: a O.S. (padrão) ou um modelo do Studio com o chatter ligado (``opcoes_studio``).
     ``embutido``: a conversa está no painel lateral da ficha; sem a barra de filtros e voltando para a ficha."""
     AC, SV, AT, PL = _mods()
+    studio = modelo != MODELO
+    opcoes = opcoes_studio(env, modelo) if studio else None
+    if studio and opcoes is None:
+        raise AccessError("Este cadastro não tem conversa.")
     filtro = filtro if filtro in dict(FILTROS) else "tudo"
-    ordem = AC.registro(env, MODELO, rid, "read")                  # 403 sem acesso; técnico só nas dele
-    SV.garantir_legado(env, MODELO, rid)                            # histórico antigo (svc.evento/svc.anexo) no fio
-    msgs = [] if filtro == "alteracoes" else SV.mensagens(env, MODELO, rid, filtro=filtro)
+    ordem = AC.registro(env, modelo, rid, "read")                  # 403 sem acesso; técnico só nas dele
+    if not studio:
+        SV.garantir_legado(env, MODELO, rid)                        # histórico antigo (svc.evento/svc.anexo) no fio
+    msgs = [] if filtro == "alteracoes" else SV.mensagens(env, modelo, rid, filtro=filtro)
     hoje = clock.hoje(env)
     for m in msgs:
         m["classe"] = _tipo_msg(m)
         m["dia"], m["hora"] = _rotulos_quando(m["quando"], env, hoje)
-    alteracoes = _alteracoes(env, rid)                              # vazio se o cadastro não publica na outbox
+    alteracoes = _alteracoes(env, rid, modelo)                      # vazio se o cadastro não publica na outbox
     if filtro in ("tudo", "alteracoes"):
         msgs = sorted(msgs + alteracoes, key=lambda m: m["quando"] or _MUITO_ANTES, reverse=True)
     filtros = [f for f in FILTROS if f[0] != "alteracoes" or alteracoes or filtro == "alteracoes"]
-    pode_escrever = AC.pode(env, MODELO, rid, "write")
-    pode_nota = AC.pode(env, MODELO, rid, AC.perm_nota(env))
-    segs = SV.seguidores(env, MODELO, rid)
-    atividades = AT.do_registro(env, MODELO, rid)
-    info = {"id": ordem.id, "nome": ordem.nome or "", "cliente": getattr(ordem, "cliente_nome", "") or "",
-            "destino": SV.destino_do_registro(env, ordem) or ""}
-    info["destino_fmt"] = _telefone_fmt(info["destino"])
-    sid = getattr(ordem, "situacao_id", None)
-    with env.acesso.interno():                                      # só o nome da situação (Status do agendamento)
-        sit = env["svc.situacao"].browse([getattr(sid, "id", sid)]) if sid else None
-    info["situacao"] = sit.nome if sit else ""
+    pode_escrever = AC.pode(env, modelo, rid, "write")
+    pode_nota = AC.pode(env, modelo, rid, AC.perm_nota(env))
+    # atividades: sempre na O.S.; no modelo do Studio, só com a opção "Atividades" ligada
+    pode_atividade = pode_escrever and (not studio or bool(opcoes["atividades"]))
+    # e-mail: só no modelo do Studio com a opção ligada e o módulo E-mail instalado
+    pode_email = studio and bool(opcoes["email"]) and pode_escrever and _modulo_instalado(env, "mooduo_email")
+    segs = SV.seguidores(env, modelo, rid)
+    atividades = AT.do_registro(env, modelo, rid) if (not studio or opcoes["atividades"]) else []
+    if studio:
+        info = {"id": ordem.id, "nome": ordem.display_name or "", "cliente": "", "destino": "", "destino_fmt": "",
+                "situacao": ""}
+    else:
+        info = {"id": ordem.id, "nome": ordem.nome or "", "cliente": getattr(ordem, "cliente_nome", "") or "",
+                "destino": SV.destino_do_registro(env, ordem) or ""}
+        info["destino_fmt"] = _telefone_fmt(info["destino"])
+        sid = getattr(ordem, "situacao_id", None)
+        with env.acesso.interno():                                  # só o nome da situação (Status do agendamento)
+            sit = env["svc.situacao"].browse([getattr(sid, "id", sid)]) if sid else None
+        info["situacao"] = sit.nome if sit else ""
     from ..views import ramo_do_env
     from ..addons.mooduo_mensagens import armazenamento as ARM
 
     pet = ramo_do_env(env) in ("petshop", "salao", "barbearia")
-    tipos = AT.tipos(env, MODELO) if pode_escrever else []
+    tipos = AT.tipos(env, modelo) if pode_atividade else []
     return dict(
         os=info, msgs=msgs, filtro=filtro, filtros=filtros, seguidores=segs,
         eu_sigo=any(s["usuario_id"] == env.user_id for s in segs), atividades=atividades,
@@ -234,23 +267,31 @@ def dados_conversa(env, rid, filtro: str = "tudo", *, embutido: bool = False) ->
                 "prazo_padrao": AT.somar_prazo(hoje, t.prazo_qtd or 0, t.prazo_unidade or "dias").isoformat()}
                for t in tipos],
         usuarios=usuarios(env) if pode_escrever else [],
-        planos=[{"id": p.id, "nome": p.nome} for p in PL.planos_do_modelo(env, MODELO)] if pode_escrever else [],
+        planos=([{"id": p.id, "nome": p.nome} for p in PL.planos_do_modelo(env, MODELO)]
+                if pode_escrever and not studio else []),
         pode_escrever=pode_escrever, pode_nota=pode_nota, pode_configurar=AC.pode_configurar(env),
+        pode_atividade=pode_atividade, pode_email=pode_email, conv_studio=studio,
         eu=env.user_id, limite_mb=ARM.limite_bytes(env) // (1024 * 1024), hoje=hoje, pet=pet,
-        embutido=embutido, volta=(f"/servicos/{rid}" if embutido else f"/servicos/{rid}/conversa"),
-        url_tela=f"/servicos/{rid}/conversa")
+        embutido=embutido,
+        # onde os formulários postam e para onde voltam: a O.S. ou o registro do Studio
+        conv_base=f"/x/{modelo}/{rid}" if studio else f"/servicos/{rid}",
+        volta=(f"/x/{modelo}/{rid}" if studio else f"/servicos/{rid}") if embutido or studio
+        else f"/servicos/{rid}/conversa",
+        url_tela=None if studio else f"/servicos/{rid}/conversa")
 
 
 def aba_do_formulario(env, modelo: str, rid) -> dict | None:
-    """A aba "Conversa e atividades" do painel lateral da ficha (``record_form.html``): só para o modelo com conversa
-    (``MODELO``), com o módulo instalado e com acesso de leitura ao registro. Sem isso, ``None`` (a ficha mostra só o
-    histórico). Quem não pode ver o registro não recebe nem os dados da conversa."""
-    if modelo != MODELO or not _instalado_ou_falso(env):
+    """A aba "Conversa e atividades" do painel lateral da ficha (``record_form.html``): para a O.S. (``MODELO``) e para os
+    modelos do Studio com o chatter ligado, com o módulo instalado e com acesso de leitura ao registro. Sem isso, ``None``
+    (a ficha mostra só o histórico). Quem não pode ver o registro não recebe nem os dados da conversa."""
+    if not _instalado_ou_falso(env):
+        return None
+    if modelo != MODELO and opcoes_studio(env, modelo) is None:
         return None
     AC = _mods()[0]
-    if not AC.pode(env, MODELO, rid, "read"):
+    if not AC.pode(env, modelo, rid, "read"):
         return None
-    dados = dados_conversa(env, rid, embutido=True)
+    dados = dados_conversa(env, rid, embutido=True, modelo=modelo)
     dados["conversa_ativa"] = True
     return dados
 
@@ -596,3 +637,132 @@ async def plano_salvar(request: Request, pid: uuid.UUID):
     dados, passos = _form_plano(form)
     return _acao(request, f"/servicos/atividades/planos?editar={pid}",
                  lambda env: PL.salvar_plano(env, dados, passos, plano_id=pid), "Plano salvo.")
+
+
+# ------------------------------------------------------------------ registro do Studio (modelo com o chatter ligado)
+# Mesmo fio e mesmas regras da O.S.: quem não lê o registro recebe 403 (AccessError); quem não altera não envia.
+# Sem o chatter ligado no modelo (Studio › Modelos), a resposta é o aviso "Este cadastro não tem conversa.".
+def _cadastro_com_conversa(env, modelo: str) -> dict:
+    from ..addons.mooduo_mensagens.acesso import MensagensErro
+    op = opcoes_studio(env, modelo)
+    if op is None:
+        raise MensagensErro("Este cadastro não tem conversa.")
+    return op
+
+
+@router.post("/x/{model}/{rid}/conversa/mensagem")
+async def studio_mensagem(request: Request, model: str, rid: uuid.UUID):
+    form = await request.form()
+    volta = _volta(form, f"/x/{model}/{rid}")
+    arquivos, erro = await _ler_arquivos(request, form, volta)
+    if erro:
+        return erro
+    corpo = str(form.get("corpo") or "")
+    _AC, SV, _AT, _PL = _mods()
+
+    def fazer(env):
+        _cadastro_com_conversa(env, model)
+        return SV.postar(env, model, rid, corpo, anexos=arquivos)
+
+    return _acao(request, volta, fazer, "Mensagem registrada.")
+
+
+@router.post("/x/{model}/{rid}/conversa/nota")
+async def studio_nota(request: Request, model: str, rid: uuid.UUID):
+    form = await request.form()
+    volta = _volta(form, f"/x/{model}/{rid}")
+    arquivos, erro = await _ler_arquivos(request, form, volta)
+    if erro:
+        return erro
+    corpo = str(form.get("corpo") or "")
+    _AC, SV, _AT, _PL = _mods()
+
+    def fazer(env):
+        _cadastro_com_conversa(env, model)
+        return SV.nota(env, model, rid, corpo, anexos=arquivos)
+
+    return _acao(request, volta, fazer, "Nota registrada.")
+
+
+@router.post("/x/{model}/{rid}/conversa/seguir")
+async def studio_seguir(request: Request, model: str, rid: uuid.UUID):
+    form = await request.form()
+    ids = [u for u in (_uuid(x) for x in form.getlist("usuario_id")) if u] or None
+    _AC, SV, _AT, _PL = _mods()
+
+    def fazer(env):
+        _cadastro_com_conversa(env, model)
+        return SV.seguir(env, model, rid, ids)
+
+    return _acao(request, _volta(form, f"/x/{model}/{rid}"), fazer,
+                 lambda n: "Seguidor incluído." if ids else "Agora você segue este registro.")
+
+
+@router.post("/x/{model}/{rid}/conversa/deixar")
+async def studio_deixar(request: Request, model: str, rid: uuid.UUID):
+    form = await request.form()
+    uid = _uuid(form.get("usuario_id"))
+    _AC, SV, _AT, _PL = _mods()
+
+    def fazer(env):
+        _cadastro_com_conversa(env, model)
+        return SV.deixar_de_seguir(env, model, rid, uid)
+
+    return _acao(request, _volta(form, f"/x/{model}/{rid}"), fazer, "Seguidor removido.")
+
+
+@router.post("/x/{model}/{rid}/conversa/atividade")
+async def studio_atividade(request: Request, model: str, rid: uuid.UUID):
+    form = await request.form()
+    _AC, _SV, AT, _PL = _mods()
+    concluir = str(form.get("acao") or "") == "concluir"            # "Agendar e marcar como concluído"
+
+    def fazer(env):
+        from ..addons.mooduo_mensagens.acesso import MensagensErro
+        if not _cadastro_com_conversa(env, model)["atividades"]:
+            raise MensagensErro("Este cadastro não usa atividades (Studio › Modelos › Atividades).")
+        tipo = _uuid(form.get("tipo_id"))
+        if not tipo:
+            raise MensagensErro("Escolha o tipo de atividade.")
+        atividade = AT.agendar(env, model, rid, tipo, prazo=_data(form.get("prazo")),
+                               responsavel_id=_uuid(form.get("responsavel_id")), resumo=str(form.get("resumo") or ""),
+                               nota=str(form.get("nota") or ""))
+        if concluir:
+            AT.concluir(env, atividade.id, str(form.get("nota") or ""))
+        return atividade
+
+    return _acao(request, _volta(form, f"/x/{model}/{rid}"), fazer,
+                 lambda _res: "Atividade agendada e marcada como concluída." if concluir else "Atividade agendada.")
+
+
+@router.post("/x/{model}/{rid}/conversa/email")
+async def studio_email(request: Request, model: str, rid: uuid.UUID):
+    """E-mail ao destinatário digitado, pela fila do módulo E-mail (``mooduo_email``). Fica registrado no fio."""
+    form = await request.form()
+    _AC, SV, _AT, _PL = _mods()
+
+    def fazer(env):
+        from ..addons.mooduo_mensagens.acesso import MensagensErro
+        op = _cadastro_com_conversa(env, model)
+        if not op["email"]:
+            raise MensagensErro("O e-mail não está ligado neste cadastro (Studio › Modelos › E-mail).")
+        if not _modulo_instalado(env, "mooduo_email"):
+            raise MensagensErro("O módulo E-mail não está instalado.")
+        _AC.registro(env, model, rid, "write")                     # quem não altera o registro não envia
+        para = str(form.get("para") or "").strip()
+        assunto = str(form.get("assunto") or "").strip()[:200] or "(sem assunto)"
+        corpo = str(form.get("corpo") or "").strip()
+        if not para:
+            raise MensagensErro("Informe o e-mail do destinatário.")
+        if not corpo:
+            raise MensagensErro("Escreva o texto do e-mail.")
+        from ..addons.mooduo_email import servico as EM
+
+        try:
+            EM.enviar_email(env, para, assunto=assunto, texto=corpo, origem=(model, str(rid)))
+        except EM.EmailErro as exc:
+            raise MensagensErro(str(exc)) from None
+        SV.registrar_sistema(env, model, rid, f"E-mail para {para} entrou na fila: {assunto}")
+        return None
+
+    return _acao(request, _volta(form, f"/x/{model}/{rid}"), fazer, "E-mail entrou na fila de envio.")

@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Retiradas e devoluções · {{ c.numero }}{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Contratos', '/locacao/contratos'), (c.numero, '/locacao/contratos/' ~ c.id), ('Retiradas e devoluções', None)]) }}
+  </div>
+</div>
+<div class="o-content o-form-view">
+  <div class="o-form-renderer">
+    <div class="o-form-sheet">
+      <div class="o-title"><h1>Retiradas e devoluções</h1></div>
+      <p class="o-muted">{{ c.numero }} · {{ c.cliente }} · {{ c.periodo }} · {{ c.estado }}</p>
+      <p class="o-muted">A retirada tira o bem do estoque (saída) e a devolução põe de volta (entrada). O bem não é vendido nem baixado.</p>
+      <div class="o-grid"><table class="o-grid-table">
+        <thead><tr><th>Bem</th><th>Período</th><th>Situação</th><th>Retirado em</th><th>Devolvido em</th><th>Medidor</th><th>Fotos</th><th></th></tr></thead>
+        <tbody>
+          {% for l in linhas %}
+          <tr>
+            <td>{{ l.bem }}<div class="o-muted">{{ l.tipo }}</div></td>
+            <td>{{ l.periodo }}</td>
+            <td>{{ l.estado }}</td>
+            <td>{{ l.retirado_em }}</td>
+            <td>{{ l.devolvido_em }}</td>
+            <td>{{ l.leitura }}</td>
+            <td>{% for f in l.fotos %}<a href="/locacao/fotos/{{ f.id }}" target="_blank" rel="noopener">{{ f.tipo }}</a> {% endfor %}</td>
+            <td>
+              {% if l.pode_retirar %}<a class="o-btn o-btn-primary" href="/locacao/itens/{{ l.id }}/retirar">Retirar</a>{% endif %}
+              {% if l.pode_devolver %}<a class="o-btn o-btn-primary" href="/locacao/itens/{{ l.id }}/devolver">Devolver</a>{% endif %}
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="8" class="o-muted">{% if c.assinado %}Este contrato não tem bens.{% else %}Assine o contrato para liberar a retirada.{% endif %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table></div>
+    </div>
+  </div>
+</div>
+{% endblock %}

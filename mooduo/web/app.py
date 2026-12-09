@@ -201,6 +201,13 @@ def _scheduler_loop(interval: int, stop: threading.Event) -> None:
                 tick_email()
         except Exception:  # noqa: BLE001
             log.exception("fila de e-mail falhou")
+        try:
+            if _modulos_ativos is not None and "mooduo_infinitepay" in _modulos_ativos:
+                from ..addons.mooduo_infinitepay.servico import tick as tick_infinitepay
+
+                tick_infinitepay()
+        except Exception:  # noqa: BLE001
+            log.error("Fila InfinitePay pendente de processamento")
         try:                                   # restaurante: busca os pedidos do iFood (a cada 30 s por empresa)
             if _modulos_ativos is None or "mooduo_pos_restaurant" in _modulos_ativos:
                 from ..addons.mooduo_pos_restaurant.ifood import tick_ifood
@@ -1193,6 +1200,8 @@ def switch_company(request: Request, company_id: str = Form(""), show_all: str |
 # Configurações. Os apps de ramo ficam antes de Serviços (o primeiro prefixo que confere vale). No fim, os que não têm
 # ícone e aparecem dentro de outro app (``dentro_de``). Decisão do Italo em 04/12 (plano-menus-home, D1).
 APPS: list[dict] = [
+    {"key": "infinitepay", "name": "InfinitePay", "href": "/infinitepay", "module": "mooduo_infinitepay",
+     "prefixes": ("/infinitepay",), "menus": [("Cobranças", "/infinitepay"), ("Conta recebedora", "/infinitepay/contas")]},
     {"key": "restaurante", "name": "Restaurante", "href": "/restaurante/painel", "module": "mooduo_pos_restaurant",
      "prefixes": ("/restaurante",), "menus": restaurante_menus()},
     {"key": "petshop", "name": "Pet shop", "href": "/petshop/pets", "module": "mooduo_petshop", "prefixes": ("/petshop",),
@@ -2228,6 +2237,7 @@ app.include_router(_balancas_router)
 # Módulos sob demanda (como o Odoo): só existem para quem clicou em Instalar em Apps. Sem instalar, o código nem é carregado.
 # ---------------------------------------------------------------------------
 ROTAS_SOB_DEMANDA = {
+    "mooduo_infinitepay": ["infinitepay_web"],
     "mooduo_service": ["servico_web", "aprovacao_web", "agenda_web", "execucao_web", "api_servicos", "mensagens_web", "acesso_web", "salao_balcao_web", "salao_horario_web", "salao_ficha_web"],
     "mooduo_pos_restaurant": ["restaurante_web"],
     "mooduo_pos_retail": ["pdv_web", "pdv_caixas_web", "caixa_controle_web"],

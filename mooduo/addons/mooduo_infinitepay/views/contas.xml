@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<mooduo>
+  <view id="infinitepay.config_list" model="infinitepay.config" type="list" priority="10">
+    <list string="Contas InfinitePay"><field name="nome" widget="link"/><field name="handle"/><field name="diario_id"/><field name="ativo"/></list>
+  </view>
+  <view id="infinitepay.config_form" model="infinitepay.config" type="form" priority="10">
+    <form string="Conta InfinitePay"><sheet>
+      <div class="oe_title"><h1><field name="nome" required="1"/></h1></div>
+      <group><group string="Recebedor"><field name="handle"/><field name="diario_id"/><field name="ativo"/></group>
+      <group string="Integração"><field name="segredo_ref" placeholder="MOODUO_INFINITEPAY_EMPRESA"/><field name="url_publica"/></group></group>
+    </sheet></form>
+  </view>
+</mooduo>

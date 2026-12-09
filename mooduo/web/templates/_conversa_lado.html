@@ -32,23 +32,7 @@
   {% endfor %}
 
   {% if pode_escrever %}
-  <details class="cv-form"{% if not atividades %} open{% endif %}>
-    <summary>Agendar atividade</summary>
-    <form method="post" action="/servicos/{{ os.id }}/conversa/atividade" data-loading>
-      <input type="hidden" name="volta" value="{{ volta }}">
-      <label class="o-label" for="at-tipo">Tipo</label>
-      <select id="at-tipo" name="tipo_id" required>{% for t in tipos %}<option value="{{ t.id }}">{{ t.nome }}</option>{% endfor %}</select>
-      <label class="o-label" for="at-resumo">Resumo</label>
-      <input id="at-resumo" name="resumo" maxlength="200" placeholder="Ex.: ligar para confirmar a peça">
-      <label class="o-label" for="at-prazo">Prazo (vazio: o padrão do tipo)</label>
-      <input id="at-prazo" type="date" name="prazo" min="{{ hoje.isoformat() }}">
-      <label class="o-label" for="at-resp">Responsável</label>
-      <select id="at-resp" name="responsavel_id">{% for u in usuarios %}<option value="{{ u.id }}"{% if u.id == eu %} selected{% endif %}>{{ u.nome }}</option>{% endfor %}</select>
-      <label class="o-label" for="at-nota">Nota (opcional)</label>
-      <textarea id="at-nota" name="nota" rows="2" maxlength="5000"></textarea>
-      <button class="o-btn o-btn-primary" type="submit">Agendar</button>
-    </form>
-  </details>
+  <button type="button" class="o-btn o-btn-link cv-agendar" data-cv-atividade>Agendar atividade</button>
   {% if planos %}
   <details class="cv-form">
     <summary>Iniciar plano de atividades</summary>
@@ -65,8 +49,8 @@
   {% endif %}
 </section>
 
-<section class="cv-bloco">
-  <h2>Seguidores {% if seguidores %}<span class="o-count">{{ seguidores|length }}</span>{% endif %}</h2>
+<section class="cv-bloco" id="cv-seguidores">
+  <h2>Seguidores{% if seguidores %}<span class="o-count">{{ seguidores|length }}</span>{% endif %}</h2>
   <ul class="cv-seguidores">
     {% for s in seguidores %}
     <li><span>{{ s.nome }}</span>

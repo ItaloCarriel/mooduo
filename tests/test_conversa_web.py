@@ -40,13 +40,13 @@ def test_nota_anexo_atividade_e_botao(web_qa):
     r = web_qa.get(f"/servicos/{rid}")
     assert r.status_code == 200 and f"/servicos/{rid}/conversa" in r.text           # botão na ficha da OS
     r = web_qa.get(f"/servicos/{rid}/conversa")
-    assert r.status_code == 200 and "Conversa e atividades" in r.text and "Registrar nota interna" in r.text
+    assert r.status_code == 200 and "Conversa e atividades" in r.text and ">Registro</button>" in r.text
     r = web_qa.post(f"/servicos/{rid}/conversa/nota", data={"corpo": "Cliente pediu orçamento por escrito"},
                     files=[("arquivo", ("porta.png", png(b"web"), "image/png"))], follow_redirects=False)
     assert r.status_code == 303
     pagina = web_qa.get(f"/servicos/{rid}/conversa").text
     assert "Cliente pediu orçamento por escrito" in pagina and "Nota interna" in pagina
-    assert 'class="cv-dia"' in pagina and "Registrar nota interna" in pagina                    # separador por dia
+    assert 'class="cv-dia"' in pagina and ">Registro</button>" in pagina                        # separador por dia
     assert re.search(r"OS/\d{4}/\d+ aberta", pagina) and "OS OS/" not in pagina               # abertura sem "OS" dobrado
     aid = re.search(r"/servicos/conversa/anexos/([0-9a-f-]{36})", pagina).group(1)
     arq = web_qa.get(f"/servicos/conversa/anexos/{aid}")
@@ -72,6 +72,59 @@ def test_nota_anexo_atividade_e_botao(web_qa):
     r = web_qa.post(f"/servicos/atividades/{atv}/concluir", data={"volta": "https://fora.example/x"},
                     follow_redirects=False)
     assert r.headers["location"] == "/servicos/atividades"                                       # sem redirecionar para fora
+
+
+def test_barra_de_acoes_e_campos_como_no_odoo(web_qa):
+    rid = _os(web_qa.empresa.id)
+    pagina = web_qa.get(f"/servicos/{rid}/conversa").text
+    for rotulo in ("Enviar mensagem", "Notas internas", "Atividades"):                          # botões da barra de ações
+        assert f">{rotulo}</button>" in pagina
+    assert 'class="cv-acao cv-ativo" data-cv-modo="mensagem" aria-pressed="true"' in pagina    # o ativo fica destacado
+    for marca in ("data-cv-lupa", "data-cv-anexos", "data-cv-seguidores"):                       # lupa, clipe, seguidores
+        assert marca in pagina
+    assert "Para:" in pagina and 'placeholder="Envie uma mensagem para os seguidores..."' in pagina
+    assert ">Enviar</button>" in pagina                                                          # envio de mensagem
+    assert 'placeholder="Registrar uma nota interna..."' in pagina and ">Registro</button>" in pagina
+    assert re.search(r'data-cv-composer="nota"[^>]*\shidden>', pagina)                          # nota espera a vez
+    assert "/static/conversa.js" in pagina
+
+
+def test_modal_agendar_atividade_com_campos_e_botoes(web_qa):
+    rid = _os(web_qa.empresa.id)
+    pagina = web_qa.get(f"/servicos/{rid}/conversa").text
+    dlg = re.search(r'<dialog class="o-modal cv-dlg" id="cv-dlg-atividade".*?</dialog>', pagina, re.S)
+    assert dlg, "o modal Agendar atividade tem de estar na página"
+    modal = dlg.group(0)
+    assert "Agendar atividade" in modal
+    for rotulo in ("Tipo de atividade", "Resumo", "Status", "Data de vencimento", "Atribuído a", "Registrar uma nota"):
+        assert f">{rotulo}</label>" in modal
+    assert 'id="cv-at-status" value="' in modal and "readonly" in modal                          # status só leitura
+    assert "data-prazo=" in modal                                                                 # prazo padrão do tipo
+    for botao in ("Agendar", "Agendar e marcar como concluído", "Cancelar"):
+        assert f">{botao}</button>" in modal
+    assert 'name="acao" value="concluir"' in modal
+    assert "Concluir e agendar próxima" not in pagina                                             # sem equivalente no Mooduo
+    assert f'action="/servicos/{rid}/conversa/atividade"' in modal
+
+
+def test_agendar_e_marcar_como_concluido_mostra_executado_por(web_qa):
+    cid = web_qa.empresa.id
+    rid = _os(cid)
+    r = web_qa.post(f"/servicos/{rid}/conversa/atividade", data={
+        "tipo_id": _tipo(cid, "ligar"), "resumo": "Ligar para aprovar", "responsavel_id": str(_uid(web_qa)),
+        "acao": "concluir", "nota": "Aprovado por telefone"}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].endswith(f"/servicos/{rid}/conversa")
+    pagina = web_qa.get(f"/servicos/{rid}/conversa?filtro=atividades").text
+    assert "Atividade concluída" in pagina and "Aprovado por telefone" in pagina
+    assert re.search(r"Executado por: <b>[^<]+</b>", pagina)                                      # quem executou
+
+
+def test_linha_do_tempo_com_separador_de_dia_e_hora_relativa(web_qa):
+    rid = _os(web_qa.empresa.id)
+    web_qa.post(f"/servicos/{rid}/conversa/nota", data={"corpo": "Primeira nota do dia"}, follow_redirects=False)
+    pagina = web_qa.get(f"/servicos/{rid}/conversa").text
+    assert re.search(r'<li class="cv-dia" role="separator"><span>\d{1,2} de [a-zç]{3}\. de \d{4}</span>', pagina)
+    assert re.search(r"Hoje às \d{2}:\d{2}", pagina)                                              # nota de agora
 
 
 def _tipo(cid, codigo):

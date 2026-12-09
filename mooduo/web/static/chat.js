@@ -121,3 +121,62 @@
     if (gravando()) { var g = atual; g.gravador.onstop = null; g.gravador.stop(); soltar(g); atual = null; }
   });
 })();
+
+// Emoji no campo de envio: insere no cursor do texto.
+(function () {
+  "use strict";
+  var campo = document.getElementById("ch-corpo");
+  var botoes = document.querySelectorAll("[data-ch-emoji]");
+  if (!campo || !botoes.length) return;
+  Array.prototype.forEach.call(botoes, function (b) {
+    b.addEventListener("click", function () {
+      var e = b.getAttribute("data-ch-emoji");
+      var ini = campo.selectionStart == null ? campo.value.length : campo.selectionStart;
+      var fim = campo.selectionEnd == null ? ini : campo.selectionEnd;
+      campo.value = campo.value.slice(0, ini) + e + campo.value.slice(fim);
+      campo.focus();
+      campo.selectionStart = campo.selectionEnd = ini + e.length;
+      var painel = b.closest("details");
+      if (painel) painel.removeAttribute("open");
+    });
+  });
+})();
+
+// Copiar o texto da mensagem (a área de transferência do navegador; sem ela, o botão só avisa).
+(function () {
+  "use strict";
+  Array.prototype.forEach.call(document.querySelectorAll("[data-ch-copiar]"), function (b) {
+    b.addEventListener("click", function (ev) {
+      ev.preventDefault();
+      var texto = b.getAttribute("data-ch-copiar") || "";
+      var original = b.textContent;
+      var marcar = function (t) { b.textContent = t; setTimeout(function () { b.textContent = original; }, 1500); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(texto).then(function () { marcar("Copiado"); }, function () { marcar("Não copiou"); });
+      } else {
+        marcar("Não copiou");
+      }
+    });
+  });
+})();
+
+// Presença: avisa o servidor a cada minuto e acende o ponto verde de quem está online.
+(function () {
+  "use strict";
+  var pontos = document.querySelectorAll("[data-ch-online]");
+  if (!pontos.length || !window.fetch) return;
+  function atualizar() {
+    fetch("/chat/presenca", { credentials: "same-origin", headers: { Accept: "application/json" } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (dados) {
+        if (!dados || !dados.online) return;
+        Array.prototype.forEach.call(document.querySelectorAll("[data-ch-online]"), function (p) {
+          var on = dados.online.indexOf(p.getAttribute("data-ch-online")) >= 0;
+          p.classList.toggle("ch-online", on);
+          p.setAttribute("title", on ? "Online" : "Offline");
+        });
+      })
+      .catch(function () { /* sem rede: tenta de novo no próximo ciclo */ });
+  }
+  setInterval(atualizar, 60000);
+})();

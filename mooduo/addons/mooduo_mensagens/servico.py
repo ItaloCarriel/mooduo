@@ -95,8 +95,10 @@ def _notificar(env, mensagem, fio_rec, *, excluir=()) -> int:
 
 def criar_mensagem(env, fio_rec, *, tipo: str, corpo: str, interno: bool = True, direcao: str = "interna",
                    canal: str | None = None, autor_id=None, atividade_tipo_id=None, notificar: bool = True,
-                   status_entrega: str | None = None, id_externo: str | None = None, destino: str | None = None):
-    """Grava a mensagem no fio (sem conferir acesso: use as funções públicas abaixo)."""
+                   status_entrega: str | None = None, id_externo: str | None = None, destino: str | None = None,
+                   pai_id=None):
+    """Grava a mensagem no fio (sem conferir acesso: use as funções públicas abaixo). ``pai_id``: a mensagem que ela
+    responde (a citação no chat)."""
     autor = autor_id if autor_id is not None else env.user_id
     codigo_sub = {"comentario": "comentario", "nota": "nota", "sistema": "sistema",
                   "atividade_concluida": "atividade", "alteracao": "alteracao"}.get(tipo, "comentario")
@@ -106,7 +108,7 @@ def criar_mensagem(env, fio_rec, *, tipo: str, corpo: str, interno: bool = True,
             "interno": interno, "direcao": direcao, "canal": canal, "autor_usuario_id": autor,
             "autor_nome": nome_usuario(env, autor) if autor else ("Sistema" if tipo == "sistema" else None),
             "corpo": corpo, "atividade_tipo_id": atividade_tipo_id, "criada_em": clock.now(),
-            "status_entrega": status_entrega, "id_externo": id_externo, "destino": destino})
+            "status_entrega": status_entrega, "id_externo": id_externo, "destino": destino, "pai_id": pai_id})
         _contar(env, fio_rec)
         if notificar:
             _notificar(env, m, fio_rec, excluir=[autor])

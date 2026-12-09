@@ -562,3 +562,214 @@ def test_rotas_de_anexo_admin_e_arquivo(web_qa):
         assert web_qa.get(url).status_code == 200
     finally:
         _limpar_usuarios([adm])
+
+
+# ------------------------------------------------------------------ ações do chat (mensagem direta, reações, fixar,
+# responder, favoritar, silenciar, buscar, convidar, renomear, presença)
+def _dupla(env):
+    ana = usuario(env, "acoes.ana", env.company_id)
+    bia = usuario(env, "acoes.bia", env.company_id)
+    env.conn.execute("UPDATE core_user SET nome = 'Ana Acoes' WHERE id = %s", (ana,))
+    env.conn.execute("UPDATE core_user SET nome = 'Bia Acoes' WHERE id = %s", (bia,))
+    return ana, bia
+
+
+def test_mensagem_direta_so_para_os_dois(make_env):
+    with make_env("A") as env:
+        _ligar(env)
+        ana, bia = _dupla(env)
+        carla = usuario(env, "acoes.carla", env.company_id)
+        adm = usuario(env, "acoes.adm", env.company_id, admin=True)
+        a = como(env, ana)
+        dm = CH.abrir_direto(a, bia)
+        assert CH.abrir_direto(como(env, bia), ana) == dm                       # a mesma conversa nos dois sentidos
+        CH.postar(a, dm, "Oi Bia, sobre a O.S. 12")
+        assert CH.mensagens(como(env, bia), dm)["mensagens"][0]["corpo"] == "Oi Bia, sobre a O.S. 12"
+        assert [d["outro_id"] for d in CH.diretos(como(env, bia))] == [ana]
+        assert CH.diretos(como(env, carla)) == [] and CH.diretos(como(env, adm)) == []
+        assert [c["nome"] for c in CH.listar(como(env, carla))] == []           # DM não aparece como canal
+        for quem in (carla, adm):
+            with pytest.raises(AccessError):                                     # não-membro e administrador: não existe
+                CH.mensagens(como(env, quem), dm)
+            with pytest.raises(AccessError):
+                CH.postar(como(env, quem), dm, "invasão")
+        with pytest.raises(AccessError, match="não se altera"):
+            CH.salvar_canal(a, dm, nome="Nome novo")
+        with pytest.raises(MensagensErro, match="não tem nome"):
+            CH.renomear(a, dm, "Outro")
+        with pytest.raises(MensagensErro, match="só entre as duas"):
+            CH.convidar(a, dm, [carla])
+        with pytest.raises(MensagensErro):
+            CH.sair(a, dm)
+        with pytest.raises(MensagensErro, match="outra pessoa"):
+            CH.abrir_direto(a, ana)
+        voltar(env)
+
+
+def test_reacao_por_usuario_e_contagem(make_env):
+    with make_env("A") as env:
+        _ligar(env)
+        ana, bia = _dupla(env)
+        a, b = como(env, ana), como(env, bia)
+        canal = CH.criar_canal(a, "Reacoes", membros=[bia])
+        m = CH.postar(a, canal.id, "Pronto")
+        assert CH.reagir(b, canal.id, m.id, "👍") is True
+        assert CH.reagir(a, canal.id, m.id, "👍") is True
+        reacoes = CH.mensagens(a, canal.id)["mensagens"][0]["reacoes"]
+        assert reacoes == [{"emoji": "👍", "qtd": 2, "eu": True}]
+        assert CH.mensagens(b, canal.id)["mensagens"][0]["reacoes"] == [{"emoji": "👍", "qtd": 2, "eu": True}]
+        assert CH.reagir(b, canal.id, m.id, "👍") is False                        # tirar a própria reação
+        assert CH.mensagens(b, canal.id)["mensagens"][0]["reacoes"] == [{"emoji": "👍", "qtd": 1, "eu": False}]
+        with pytest.raises(MensagensErro, match="não está disponível"):
+            CH.reagir(a, canal.id, m.id, "💩")
+        fora = usuario(env, "acoes.fora", env.company_id)
+        with pytest.raises(MensagensErro, match="Entre no canal"):
+            CH.reagir(como(env, fora), canal.id, m.id, "👍")
+        voltar(env)
+
+
+def test_fixar_e_listar_fixadas(make_env):
+    with make_env("A") as env:
+        _ligar(env)
+        ana, bia = _dupla(env)
+        a = como(env, ana)
+        canal = CH.criar_canal(a, "Fixadas", membros=[bia])
+        m1 = CH.postar(a, canal.id, "Combinado do balcão")
+        m2 = CH.postar(a, canal.id, "Reunião sexta")
+        CH.fixar(como(env, bia), canal.id, m1.id, True)                           # o membro (não só quem postou) fixa
+        fixadas = CH.fixadas(a, canal.id)
+        assert [x["corpo"] for x in fixadas] == ["Combinado do balcão"] and fixadas[0]["fixada"]
+        assert CH.mensagens(a, canal.id)["mensagens"][1]["fixada"] is False      # a não fixada segue igual
+        CH.fixar(a, canal.id, m1.id, False)
+        assert CH.fixadas(a, canal.id) == []
+        outro = CH.criar_canal(a, "Outro fixar")
+        with pytest.raises(AccessError):                                          # mensagem de outro canal não serve
+            CH.fixar(a, outro.id, m2.id, True)
+        voltar(env)
+
+
+def test_responder_mostra_citacao(make_env):
+    with make_env("A") as env:
+        _ligar(env)
+        ana, bia = _dupla(env)
+        a = como(env, ana)
+        canal = CH.criar_canal(a, "Respostas", membros=[bia])
+        pergunta = CH.postar(a, canal.id, "Quem fecha o caixa hoje?")
+        CH.postar(como(env, bia), canal.id, "Eu fecho", responde_a=pergunta.id)
+        resposta = CH.mensagens(a, canal.id)["mensagens"][1]
+        assert resposta["responde_a"] == {"id": pergunta.id, "autor": "Ana Acoes", "corpo": "Quem fecha o caixa hoje?",
+                                          "apagada": False}
+        outro = CH.criar_canal(a, "Respostas outro")
+        with pytest.raises(MensagensErro, match="não está mais"):                 # responder a algo de outro canal
+            CH.postar(a, outro.id, "x", responde_a=pergunta.id)
+        CH.apagar_mensagem(a, pergunta.id)                                        # a citação não mostra o texto apagado
+        assert CH.mensagens(a, canal.id)["mensagens"][1]["responde_a"]["apagada"] is True
+        assert CH.mensagens(a, canal.id)["mensagens"][1]["responde_a"]["corpo"] == ""
+        voltar(env)
+
+
+def test_favoritar_por_usuario(make_env):
+    with make_env("A") as env:
+        _ligar(env)
+        ana, bia = _dupla(env)
+        a, b = como(env, ana), como(env, bia)
+        canal = CH.criar_canal(a, "Favoritas", membros=[bia])
+        m = CH.postar(a, canal.id, "Guardar isto")
+        CH.favoritar(b, canal.id, m.id, True)
+        lista = CH.favoritas(b)
+        assert [x["corpo"] for x in lista] == ["Guardar isto"] and lista[0]["canal_nome"] == "Favoritas"
+        assert CH.favoritas(a) == []                                              # cada um vê as suas
+        assert CH.mensagens(b, canal.id)["mensagens"][0]["favorita"] is True
+        CH.favoritar(b, canal.id, m.id, False)
+        assert CH.favoritas(b) == []
+        voltar(env)
+
+
+def test_silenciar_zera_nao_lidas_e_avisos(make_env):
+    with make_env("A") as env:
+        _ligar(env)
+        ana, bia = _dupla(env)
+        a, b = como(env, ana), como(env, bia)
+        canal = CH.criar_canal(a, "Silencio", membros=[bia])
+        CH.silenciar(b, canal.id, True)
+        m = CH.postar(a, canal.id, "@Bia Acoes olha isto")
+        assert CH.listar(b)[0]["nao_lidas"] == 0 and CH.listar(b)[0]["silenciado"] is True
+        avisos = env.conn.execute("SELECT count(*) FROM msg_notificacao WHERE mensagem_id = %s AND usuario_id = %s",
+                                  (m.id, bia)).fetchone()[0]
+        assert avisos == 0                                                        # menção não avisa quem silenciou
+        assert CH.mensagens(b, canal.id)["mensagens"][0]["eu_mencionado"]         # mas a marca aparece na conversa
+        CH.silenciar(b, canal.id, False)
+        assert CH.listar(b)[0]["nao_lidas"] == 1 and CH.listar(b)[0]["silenciado"] is False
+        voltar(env)
+
+
+def test_buscar_so_no_canal(make_env):
+    with make_env("A") as env:
+        _ligar(env)
+        ana, bia = _dupla(env)
+        a = como(env, ana)
+        um = CH.criar_canal(a, "Busca um", membros=[bia])
+        dois = CH.criar_canal(a, "Busca dois", membros=[bia])
+        CH.postar(a, um.id, "Pedido 100% pronto")
+        apagavel = CH.postar(a, um.id, "Pedido sem nada")
+        CH.postar(a, dois.id, "Pedido em outro canal")
+        achados = CH.buscar(como(env, bia), um.id, "pedido")
+        assert [x["corpo"] for x in achados] == ["Pedido sem nada", "Pedido 100% pronto"]
+        assert [x["corpo"] for x in CH.buscar(a, um.id, "100%")] == ["Pedido 100% pronto"]   # % não é curinga
+        assert CH.buscar(a, um.id, "outro canal") == []
+        CH.apagar_mensagem(a, apagavel.id)
+        assert [x["corpo"] for x in CH.buscar(a, um.id, "pedido")] == ["Pedido 100% pronto"]
+        voltar(env)
+
+
+def test_convidar_renomear_e_presenca(make_env):
+    with make_env("A") as env:
+        _ligar(env)
+        ana, bia = _dupla(env)
+        carla = usuario(env, "acoes.carla2", env.company_id)
+        a, b = como(env, ana), como(env, bia)
+        canal = CH.criar_canal(a, "Convites")
+        assert CH.convidar(a, canal.id, [carla]) == 1
+        assert CH.convidar(a, canal.id, [carla]) == 0                            # já estava
+        CH.renomear(como(env, carla), canal.id, "Convites da equipe")            # membro que não criou também renomeia
+        assert CH.listar(a)[0]["nome"] == "Convites da equipe"
+        with pytest.raises(MensagensErro, match="Entre no canal"):
+            CH.convidar(b, canal.id, [bia])                                      # bia não é membro: não convida
+        CH.marcar_presenca(a)
+        assert ana in CH.online(b, [ana, bia]) and bia not in CH.online(b, [bia])
+        voltar(env)
+
+
+def test_rotas_mensagem_direta_e_reacao(web_qa):
+    cid = web_qa.empresa.id
+    _ligar_http(cid)
+    with env_commit(cid) as env:
+        outro = usuario(env, f"dm{uuid.uuid4().hex[:6]}", cid)
+        login_outro = env.conn.execute("SELECT login FROM core_user WHERE id = %s", (outro,)).fetchone()[0]
+        adm = usuario(env, f"dmadm{uuid.uuid4().hex[:6]}", cid, admin=True)
+        login_adm = env.conn.execute("SELECT login FROM core_user WHERE id = %s", (adm,)).fetchone()[0]
+    try:
+        r = web_qa.post("/chat/direto", data={"usuario": str(outro)}, follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"].startswith("/chat/")
+        url = r.headers["location"]
+        r = web_qa.post(f"{url}/mensagens", data={"corpo": "Oi, tudo bem? segredo-dm"}, follow_redirects=False)
+        assert r.status_code == 303
+        with env_commit(cid) as env:
+            mensagem = env.conn.execute("SELECT id FROM msg_mensagem WHERE corpo = 'Oi, tudo bem? segredo-dm'").fetchone()[0]
+        r = web_qa.post(f"{url}/mensagens/{mensagem}/reagir", data={"emoji": "👍"}, follow_redirects=False)
+        assert r.status_code == 303 and "👍 1" in web_qa.get(url).text
+        c = _logar(login_outro)
+        try:
+            assert c.get(url).status_code == 200 and "segredo-dm" in c.get(url).text
+        finally:
+            c.__exit__(None, None, None)
+        c = _logar(login_adm)
+        try:
+            assert c.get(url).status_code == 404                                 # administrador não lê a direta alheia
+            assert "segredo-dm" not in c.get("/chat").text
+            assert c.post(f"{url}/mensagens/{mensagem}/reagir", data={"emoji": "👍"},
+                          follow_redirects=False).status_code == 404
+        finally:
+            c.__exit__(None, None, None)
+    finally:
+        _limpar_usuarios([outro, adm])

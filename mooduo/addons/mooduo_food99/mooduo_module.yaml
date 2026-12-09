@@ -9,7 +9,7 @@ summary: "Integração com a 99Food para restaurantes: cadastro das credenciais 
 application: true
 countries: [br]
 runtime: both
-depends: [mooduo_pos_restaurant]
+depends: []
 auto_install: false
 on_demand: true
 models: []

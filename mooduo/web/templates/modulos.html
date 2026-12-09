@@ -28,7 +28,7 @@
   'mooduo_oficina': 'oficina', 'mooduo_petshop': 'petshop', 'mooduo_refrigeracao': 'refrigeracao', 'mooduo_salao': 'salao',
   'mooduo_estoque': 'estoque', 'mooduo_frete': 'frete', 'mooduo_loja_roupas': 'loja_roupas', 'mooduo_website': 'site',
   'mooduo_sync_receptor': 'sincronizacao', 'mooduo_entrada': 'entrada', 'mooduo_studio': 'configuracoes',
-  'mooduo_entregas': 'entregas'
+  'mooduo_entregas': 'entregas', 'mooduo_food99': 'restaurante'
 } %}
   {% for m in mods %}
     <article class="o-kanban-record o-module {% if m.state != 'installed' %}is-soon{% endif %}" {% if m.data and ctx.user.is_developer %}data-href="/studio/modulos/{{ m.name }}"{% endif %}>

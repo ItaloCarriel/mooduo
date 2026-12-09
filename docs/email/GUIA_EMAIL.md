@@ -8,7 +8,7 @@ NF-e/NFS-e com DANFE e XML, recibo, orçamento, marketing e avisos.
 ```python
 from mooduo.addons.mooduo_email import enviar_email
 
-# com modelo (o texto fica em Configurações › E-mail › Modelos de e-mail, editável por empresa)
+# com modelo (o texto fica em Configurações › Comunicação › Modelos de e-mail, editável por empresa)
 enviar_email(env, cliente.email, "nfe",
              {"cliente": "Maria", "numero": "123", "serie": "1", "chave": chave, "valor": "R$ 150,00"},
              anexos=[("NFe123.xml", xml_bytes, "application/xml"), ("DANFE123.pdf", pdf_bytes, "application/pdf")],
@@ -40,14 +40,14 @@ Erro de dado (e-mail inválido, modelo inexistente, anexo grande) levanta `Email
 1, 5, 15, 60 e 240 minutos; na 6ª falha, ou numa recusa definitiva (destinatário inexistente), fica em `erro`.
 O agendador do servidor (`tick_email`, a cada `MOODUO_SCHEDULER_INTERVAL_SECONDS`, 30 s) envia o que venceu,
 respeitando o limite por minuto do servidor. Cada passo fica no histórico (`email.log`).
-Em Configurações › E-mail › E-mails enviados dá para reenviar (um ou vários) e cancelar.
+Em Configurações › Comunicação › E-mails enviados dá para reenviar (um ou vários) e cancelar.
 
 ## Por onde sai
 
 1. `MOODUO_EMAIL_ENVIO_REAL` diferente de `1` (padrão): **tudo** sai pelo servidor padrão da instalação
    (o servidor próprio, serviço `mail` do compose), que em modo de teste entrega só na caixa de teste (Mailpit,
    http://localhost:8025). Nenhum cliente recebe.
-2. Envio real ligado: o servidor ativo da empresa (Configurações › E-mail › Servidor de e-mail: Gmail/Workspace,
+2. Envio real ligado: o servidor ativo da empresa (Configurações › Comunicação › Servidor de e-mail: Gmail/Workspace,
    Outlook/M365, Amazon SES, Brevo, Locaweb ou outro SMTP); sem ele, o servidor próprio do Mooduo.
 
 A senha do SMTP da empresa fica cifrada (Fernet, chave derivada de `MOODUO_SECRET_KEY`) e nunca aparece em tela,
@@ -60,6 +60,6 @@ em branco (recomendado). O SMTP antigo preenchido lá continua funcionando, mas 
 
 ## LGPD
 
-E-mail de marketing exige o endereço público (Configurações › E-mail ou `MOODUO_URL_PUBLICA`) e leva no rodapé e no
+E-mail de marketing exige o endereço público (Configurações › Comunicação ou `MOODUO_URL_PUBLICA`) e leva no rodapé e no
 cabeçalho `List-Unsubscribe` um link assinado `/email/sair/<token>`. Quem confirma entra em Descadastros e não
 recebe mais marketing daquela empresa; avisos do atendimento (horário, nota, cobrança) continuam.

@@ -223,7 +223,8 @@ def test_desligado_recusa(make_env):
         env.conn.execute("DELETE FROM core_company_module WHERE company_id = %s", (env.company_id,))
         segmentos.limpar_cache()
         assert segmentos.estado(env.conn, env.company_id) is None and CH.chat_ligado(env) is False
-        assert segmentos.desligados(env.conn, env.company_id) == {CH.MODULO}
+        # empresa não configurada também não vê os tiles de contas (mooduo_contas tem so_a_mao)
+        assert segmentos.desligados(env.conn, env.company_id) == {CH.MODULO, "mooduo_contas"}
         segmentos.limpar_cache()
 
 

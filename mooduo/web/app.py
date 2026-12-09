@@ -672,8 +672,6 @@ def apps_visiveis(ctx: dict) -> list:
         _restringir_vendas_da_loja(conn, ctx["user"]["id"], apps)
         if "mooduo_entregas" in installed_modules(conn) and "mooduo_entregas" not in _fora:
             apps = _entregas_assume_carrinhos(apps, conn, ctx)
-    if any(a["key"] == "chat" for a in apps) and company_setting(ctx, "mensagens.chat_canais") is not True:
-        apps = [a for a in apps if a["key"] != "chat"]          # chat interno: desligado por padrão em cada empresa
     if company_setting(ctx, "entrada.habilitar_conferencia") is False:
         for a in apps:
             if a["key"] == "entrada":
@@ -1328,7 +1326,7 @@ APPS: list[dict] = [
                ("Frete recebido (CT-e)", "/dfe?aba=cte"), ("Documentos fiscais emitidos", "/fiscal?aba=documentos")]},
     {"key": "site", "name": "Site", "href": "/site", "module": "mooduo_website",
      "prefixes": ("/site", "/s/"), "menus": [("Meu site", "/site"), ("Mensagens", "/site/envios")]},
-    # Chat interno da equipe (mooduo_mensagens): só aparece com mensagens.chat_canais ligado na empresa (apps_visiveis).
+    # Chat interno da equipe (mooduo_mensagens): liga por empresa em Módulos por empresa ("Chat interno", segmentos.py).
     {"key": "chat", "name": "Chat", "href": "/chat", "module": "mooduo_mensagens", "prefixes": ("/chat",),
      "menus": [("Canais", "/chat"), ("Novo canal", "/chat/novo")]},
     {"key": "apps", "name": "Apps", "href": "/modulos", "module": "mooduo_core",
@@ -2230,7 +2228,7 @@ ROTAS_SOB_DEMANDA = {
     "mooduo_website": ["site_web"],
     "mooduo_loja_roupas": ["loja_web"],                     # guarda de instalação; a da empresa é o ramo (guarda_modulos)
     "mooduo_entregas": ["entregas_web"],                    # painel (/entregas) e registro por item
-    "mooduo_mensagens": ["chat_web"],                       # app Chat (canais); a rota também confere mensagens.chat_canais
+    "mooduo_mensagens": ["chat_web"],                       # app Chat (canais); desligado na empresa: guarda_modulos dá 404
 }
 _rotas_carregadas: set[str] = set()
 _modulos_ativos: set[str] | None = None            # None: sem banco para consultar, tudo vale (ferramentas, documentação)

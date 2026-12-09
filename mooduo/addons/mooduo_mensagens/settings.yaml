@@ -19,15 +19,6 @@ sections:
             type: int
             scope: company
             default: 20
-      - key: chat
-        label: Chat interno
-        settings:
-          - key: mensagens.chat_canais
-            label: Ligar o chat da equipe (canais)
-            help: "Ligado: o app Chat aparece na tela inicial, com canais públicos e privados entre as equipes da empresa. Desligado (padrão): o app some e os endereços do chat respondem 404. As mensagens já gravadas ficam guardadas."
-            type: bool
-            scope: company
-            default: false
       - key: planos
         label: Planos de atividades
         settings:

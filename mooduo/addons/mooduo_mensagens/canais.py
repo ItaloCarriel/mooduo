@@ -4,8 +4,10 @@
 * Mensagem do canal = ``msg_mensagem`` com ``tipo='chat'``; membros = seguidores do fio (``msg_seguidor``).
 * O acesso vem do registro pai (``acesso.registro``), com o verificador deste arquivo: canal privado só para membros
   (a regra de registro do modelo já esconde o canal), alterar o canal só quem criou ou o administrador.
-* Liga por empresa em Configurações › Mensagens e atividades › Chat interno (``mensagens.chat_canais``, desligado por
-  padrão). Desligado, toda função daqui recusa e as telas respondem 404.
+* Liga por empresa em Configurações › Módulos por empresa › "Chat interno" (opcional ``mooduo_mensagens`` em
+  ``segmentos.py``; nenhum ramo liga sozinho). Desligado, toda função daqui recusa e as telas respondem 404.
+* Não lidas: ``msg_seguidor.lido_ate`` de cada membro (abrir o canal marca até a última mensagem).
+* Anexos: os do chatter (``msg_anexo`` + ``armazenamento.py``), aceitando também áudio e vídeo no canal.
 
 Editar e apagar mensagem e as menções (``@nome``) são genéricos pelo fio: valem também para as notas do chatter dos
 formulários (fase 2), sem mudar nada aqui.
@@ -24,8 +26,9 @@ from . import servico as SV
 from .acesso import MensagensErro
 
 MODELO = "msg.canal"
-CHAVE = "mensagens.chat_canais"
+MODULO = "mooduo_mensagens"               # o opcional de Módulos por empresa que liga o chat
 POR_PAGINA = 50
+MAX_ANEXOS = 10
 MAX_NOME = 80
 MAX_DESCRICAO = 1000
 EDITAVEIS = ("chat", "nota")              # mensagem que só existe no sistema; e-mail e WhatsApp já saíram, não se editam
@@ -36,10 +39,10 @@ def chat_ligado(env) -> bool:
     if not AC.instalado(env):
         return False
     try:
-        from mooduo.addons.mooduo_settings.models import get_value
+        from mooduo.addons.mooduo_core import segmentos
 
-        return get_value(env, CHAVE) is True
-    except Exception:  # noqa: BLE001 — banco sem as configurações: fica desligado
+        return MODULO not in segmentos.desligados(env.conn, env.company_id)
+    except Exception:  # noqa: BLE001 — sem como saber: fica desligado
         return False
 
 
@@ -221,6 +224,51 @@ def sair(env, canal_id) -> int:
     return env.conn.execute("DELETE FROM msg_seguidor WHERE fio_id = %s AND usuario_id = %s", (fid, env.user_id)).rowcount
 
 
+def arquivar(env, canal_id):
+    """Arquiva o canal (quem criou ou o administrador). Some da lista e fica fechado; as mensagens ficam guardadas."""
+    rec = AC.registro(env, MODELO, canal_id, "write")
+    rec.write({"ativo": False})
+    return rec
+
+
+def arquivados(env) -> list[dict]:
+    """Canais arquivados que a pessoa pode reabrir (criou ou é administrador; privado só se ainda é membro)."""
+    exigir_chat(env)
+    canais = env[MODELO].search(Filter.and_(Filter.eq("ativo", False), Filter.eq("company_id", env.company_id)),
+                                order="nome", limit=500)
+    pode = env.acesso.e_super()
+    return [{"id": c.id, "nome": c.nome, "privado": bool(c.privado)} for c in canais
+            if pode or (env.user_id and c.criado_por == env.user_id)]
+
+
+def desarquivar(env, canal_id):
+    """Reabre o canal arquivado (quem criou ou o administrador). O nome não pode estar em uso por outro canal ativo."""
+    exigir_chat(env)
+    cid = _uuid(canal_id)
+    achado = env[MODELO].search(Filter.and_(Filter.eq("id", cid), Filter.eq("ativo", False),
+                                            Filter.eq("company_id", env.company_id)), limit=1) if cid else None
+    if not achado:
+        raise AccessError("Registro não encontrado ou sem acesso.")
+    if env.user_id is not None and achado.criado_por != env.user_id and not env.acesso.e_super():
+        raise AccessError("Só quem criou o canal ou o administrador altera o canal e os membros.")
+    _nome_livre(env, achado.company_id, achado.nome, exceto=achado.id)
+    achado.write({"ativo": True})
+    return achado
+
+
+def marcar_lido(env, canal, ate=None) -> None:
+    """O membro leu o canal até ``ate`` (a hora da mensagem mais nova que a tela mostrou; sem ``ate``, até a última do
+    canal). Nunca volta para trás."""
+    if not env.user_id:
+        return
+    env.conn.execute(
+        """UPDATE msg_seguidor s SET lido_ate = GREATEST(COALESCE(s.lido_ate, '-infinity'), COALESCE(%s::timestamptz,
+                  (SELECT max(m.criada_em) FROM msg_mensagem m WHERE m.fio_id = s.fio_id), s.criado_em))
+            FROM msg_fio f
+           WHERE s.fio_id = f.id AND f.company_id = %s AND f.modelo = %s AND f.registro_id = %s AND s.usuario_id = %s""",
+        (ate, canal.company_id, MODELO, canal.id, env.user_id))
+
+
 def listar(env, q: str = "") -> list[dict]:
     """Canais que a pessoa vê (os públicos da empresa e os privados de que é membro), com ``membro`` e números.
     ``q``: busca pelo nome."""
@@ -232,16 +280,23 @@ def listar(env, q: str = "") -> list[dict]:
     canais = env[MODELO].search(Filter.and_(*cond), order="nome", limit=500)
     if not canais:
         return []
-    info = {r[0]: (bool(r[1]), int(r[2] or 0), r[3]) for r in env.conn.execute(
-        """SELECT f.registro_id, EXISTS (SELECT 1 FROM msg_seguidor s WHERE s.fio_id = f.id AND s.usuario_id = %s),
-                  f.qtd, f.ultima_mensagem_em
-             FROM msg_fio f WHERE f.modelo = %s AND f.registro_id = ANY(%s)""",
-        (env.user_id, MODELO, list(canais.ids))).fetchall()}
+    # não lidas: mensagens dos outros depois do lido_ate do membro (quem nunca abriu conta a partir de quando entrou)
+    info = {r[0]: (bool(r[1]), int(r[2] or 0), r[3], int(r[4] or 0)) for r in env.conn.execute(
+        """SELECT f.registro_id, s.id IS NOT NULL, f.qtd, f.ultima_mensagem_em,
+                  CASE WHEN s.id IS NULL THEN 0 ELSE (
+                      SELECT count(*) FROM msg_mensagem m
+                       WHERE m.fio_id = f.id AND m.tipo = 'chat' AND m.apagada_em IS NULL
+                         AND m.autor_usuario_id IS DISTINCT FROM s.usuario_id
+                         AND m.criada_em > COALESCE(s.lido_ate, s.criado_em)) END
+             FROM msg_fio f LEFT JOIN msg_seguidor s ON s.fio_id = f.id AND s.usuario_id = %s
+            WHERE f.company_id = %s AND f.modelo = %s AND f.registro_id = ANY(%s)""",
+        (env.user_id, env.company_id, MODELO, list(canais.ids))).fetchall()}
     out = []
     for c in canais:
-        membro, qtd, ultima = info.get(c.id, (False, 0, None))
+        membro, qtd, ultima, nao_lidas = info.get(c.id, (False, 0, None, 0))
         out.append({"id": c.id, "nome": c.nome, "descricao": c.descricao or "", "privado": bool(c.privado),
-                    "membro": membro, "qtd": qtd, "ultima": ultima, "criado_por": c.criado_por})
+                    "membro": membro, "qtd": qtd, "ultima": ultima, "criado_por": c.criado_por,
+                    "nao_lidas": nao_lidas})
     return out
 
 
@@ -293,18 +348,55 @@ def _gravar_mencoes(env, mensagem_id, company_id, novos, antigos=(), autor=None)
 
 
 # ------------------------------------------------------------------ mensagens do canal
-def postar(env, canal_id, corpo: str):
-    """Mensagem no canal (só membro escreve; no público, entre primeiro). Avisa no sistema só quem foi mencionado."""
+def postar(env, canal_id, corpo: str, *, anexos=()):
+    """Mensagem no canal (só membro escreve; no público, entre primeiro). Avisa no sistema só quem foi mencionado.
+
+    ``anexos``: [(nome, bytes)] — imagem, vídeo, áudio ou documento, no limite de tamanho do chatter
+    (``mensagens.limite_anexo_mb``). Texto ou anexo: um dos dois basta."""
     rec = AC.registro(env, MODELO, canal_id, "read")
     if not eh_membro(env, rec):
         raise MensagensErro("Entre no canal para escrever.")
     corpo = SV._texto(corpo)
-    if not corpo:
-        raise MensagensErro("Escreva a mensagem.")
+    anexos = [(n, d) for n, d in (anexos or ()) if d]
+    if not corpo and not anexos:
+        raise MensagensErro("Escreva a mensagem ou anexe um arquivo.")
+    if len(anexos) > MAX_ANEXOS:
+        raise MensagensErro(f"Envie no máximo {MAX_ANEXOS} arquivos de uma vez.")
     f = SV.fio(env, rec)
     m = SV.criar_mensagem(env, f, tipo="chat", corpo=corpo, interno=True, notificar=False)
+    SV._anexar(env, f, anexos, mensagem_id=m.id, midia=True)
     _gravar_mencoes(env, m.id, f.company_id, resolver_mencoes(corpo, _candidatos(env, f, rec)), autor=env.user_id)
     return m
+
+
+def tipo_de_midia(mime: str | None) -> str:
+    """Como a conversa mostra o anexo: imagem, video e audio tocam na tela; o resto é arquivo para baixar."""
+    m = (mime or "").lower()
+    for prefixo, tipo in (("image/", "imagem"), ("video/", "video"), ("audio/", "audio")):
+        if m.startswith(prefixo):
+            return tipo
+    return "arquivo"
+
+
+def anexo_do_canal(env, canal_id, anexo_id) -> tuple[bytes, str, str] | None:
+    """(conteúdo, mime, nome) do anexo de uma mensagem viva deste canal, se a pessoa vê o canal. Senão ``None``."""
+    rec = AC.registro(env, MODELO, canal_id, "read")
+    aid = _uuid(anexo_id)
+    fid = _fio_id(env, rec)
+    if not aid or not fid:
+        return None
+    linha = env.conn.execute(
+        """SELECT a.arquivo_id, a.mime, a.nome FROM msg_anexo a JOIN msg_mensagem m ON m.id = a.mensagem_id
+            WHERE a.id = %s AND a.fio_id = %s AND m.apagada_em IS NULL""", (aid, fid)).fetchone()
+    if not linha:
+        return None
+    from . import armazenamento as ARM
+
+    lido = ARM.ler(env, linha[0])
+    if not lido:
+        return None
+    dados, mime = lido
+    return dados, (linha[1] or mime or "application/octet-stream"), (linha[2] or "anexo")
 
 
 def mensagens(env, canal_id, *, pagina: int = 0, por_pagina: int = POR_PAGINA) -> dict:
@@ -318,20 +410,33 @@ def mensagens(env, canal_id, *, pagina: int = 0, por_pagina: int = POR_PAGINA) -
     if not fid:
         return {"mensagens": [], "tem_anteriores": False, "pagina": pagina}
     linhas = env.conn.execute(
-        """SELECT m.id, m.autor_usuario_id, COALESCE(m.autor_nome, ''), m.corpo, m.criada_em, m.editada_em, m.mencionados
+        """SELECT m.id, m.autor_usuario_id, COALESCE(m.autor_nome, ''), m.corpo, m.criada_em, m.editada_em, m.mencionados,
+                  m.apagada_em IS NOT NULL
              FROM msg_mensagem m
-            WHERE m.fio_id = %s AND m.apagada_em IS NULL AND m.tipo = 'chat'
+            WHERE m.fio_id = %s AND m.tipo = 'chat'
             ORDER BY m.criada_em DESC, m.id DESC LIMIT %s OFFSET %s""",
         (fid, por_pagina + 1, pagina * por_pagina)).fetchall()
     tem_anteriores = len(linhas) > por_pagina
     linhas = list(reversed(linhas[:por_pagina]))
-    ids = {u for ln in linhas for u in (ln[6] or [])}
+    # apagada: fica no lugar como "Mensagem apagada" (autor e hora), sem texto, menções nem anexos
+    vivas = [ln[0] for ln in linhas if not ln[7]]
+    ids = {u for ln in linhas if not ln[7] for u in (ln[6] or [])}
     nomes = dict(env.conn.execute(
         "SELECT id, COALESCE(NULLIF(btrim(nome), ''), login) FROM core_user WHERE id = ANY(%s)", (list(ids),)).fetchall()) if ids else {}
-    out = [{"id": i, "autor_id": a, "autor": n or "", "corpo": c or "", "quando": q, "editada_em": e,
-            "mencionados": [nomes[u] for u in (mm or []) if u in nomes], "eu_mencionado": env.user_id in (mm or []),
-            "meu": bool(env.user_id) and a == env.user_id}
-           for i, a, n, c, q, e, mm in linhas]
+    anexos: dict = {}
+    if vivas:
+        for aid, mid, nome, mime, tamanho in env.conn.execute(
+                """SELECT id, mensagem_id, COALESCE(nome, 'anexo'), mime, tamanho FROM msg_anexo
+                    WHERE fio_id = %s AND mensagem_id = ANY(%s) ORDER BY criado_em, id""", (fid, vivas)).fetchall():
+            anexos.setdefault(mid, []).append({"id": aid, "nome": nome, "mime": mime or "", "tamanho": int(tamanho or 0),
+                                               "tipo": tipo_de_midia(mime)})
+    out = []
+    for i, a, n, c, q, e, mm, apagada in linhas:
+        mm = [] if apagada else (mm or [])
+        out.append({"id": i, "autor_id": a, "autor": n or "", "corpo": "" if apagada else (c or ""), "quando": q,
+                    "editada_em": None if apagada else e, "apagada": bool(apagada),
+                    "mencionados": [nomes[u] for u in mm if u in nomes], "eu_mencionado": env.user_id in mm,
+                    "meu": bool(env.user_id) and a == env.user_id and not apagada, "anexos": anexos.get(i, [])})
     return {"mensagens": out, "tem_anteriores": tem_anteriores, "pagina": pagina}
 
 
@@ -364,7 +469,7 @@ def editar_mensagem(env, mensagem_id, corpo: str, *, canal_id=None):
     """O autor corrige o texto (fica marcada como editada). As menções novas recebem aviso; as antigas, não de novo."""
     m, f, rec = _minha_mensagem(env, mensagem_id, canal_id)
     corpo = SV._texto(corpo)
-    if not corpo:
+    if not corpo and not env.conn.execute("SELECT 1 FROM msg_anexo WHERE mensagem_id = %s LIMIT 1", (m.id,)).fetchone():
         raise MensagensErro("A mensagem não pode ficar vazia. Para tirar, use Apagar.")
     antigos = env.conn.execute("SELECT mencionados FROM msg_mensagem WHERE id = %s", (m.id,)).fetchone()[0] or []
     with env.acesso.sistema():
@@ -374,7 +479,8 @@ def editar_mensagem(env, mensagem_id, corpo: str, *, canal_id=None):
 
 
 def apagar_mensagem(env, mensagem_id, *, canal_id=None) -> None:
-    """O autor apaga: só marca ``apagada_em`` (a mensagem fica no banco e some da conversa)."""
+    """O autor apaga: só marca ``apagada_em`` (a mensagem fica no banco; na conversa vira "Mensagem apagada", com autor
+    e hora, sem o texto nem os anexos, que também deixam de ser baixados)."""
     m, f, _rec = _minha_mensagem(env, mensagem_id, canal_id)
     with env.acesso.sistema():
         m.write({"apagada_em": clock.now()})

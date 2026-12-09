@@ -1,5 +1,7 @@
-"""Chat interno, fase 1 (canais da equipe no módulo Mensagens): criação, privado só para membros (no serviço e na rota),
-mensagem com menção, editar e apagar só pelo autor, isolamento entre empresas e o app que some com o chat desligado."""
+"""Chat interno, fase 1 (canais da equipe no módulo Mensagens): criação, privado só para membros (no serviço e na rota,
+inclusive para o administrador), mensagem com menção, editar e apagar só pelo autor ("Mensagem apagada" no lugar),
+não lidas, arquivar, anexos (imagem, vídeo, áudio, documento), isolamento entre empresas e o app que some com o
+"Chat interno" desligado em Módulos por empresa."""
 
 from __future__ import annotations
 
@@ -16,9 +18,21 @@ from tests.qa_helpers import web_qa as _web_qa  # noqa: F401
 
 
 def _ligar(env, valor=True):
-    from mooduo.addons.mooduo_settings.models import set_company_values
+    """Liga ou desliga o "Chat interno" da empresa ativa em Módulos por empresa (core_company_module)."""
+    from mooduo.addons.mooduo_core import segmentos
 
-    set_company_values(env, env.company_id, {CH.CHAVE: valor})
+    segmentos._gravar(env.conn, env.company_id, CH.MODULO, valor, "manual")
+    segmentos.limpar_cache()
+
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+# WebM de áudio como o MediaRecorder grava: cabeçalho EBML com DocType "webm", trilha de áudio (TrackType 2) e o 1º
+# Cluster; os bytes "de vídeo" depois do Cluster são dados do áudio e não podem enganar a detecção
+WEBM_AUDIO = (b"\x1a\x45\xdf\xa3\x9f\x42\x86\x81\x01\x42\x82\x84webm" + b"\x16\x54\xae\x6b\xae\x83\x81\x02"
+              + b"\x1f\x43\xb6\x75" + b"\x83\x81\x01" * 8)
+WEBM_VIDEO = b"\x1a\x45\xdf\xa3\x9f\x42\x82\x84webm" + b"\x16\x54\xae\x6b\xae\x83\x81\x01" + b"\x1f\x43\xb6\x75" + b"\x00" * 16
+MP4_VIDEO = b"\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isomiso2" + b"\x00\x00\x00\x08moov" + b"hdlrvide" + b"\x00" * 16
+PDF = b"%PDF-1.4\n%teste\n"
 
 
 # ------------------------------------------------------------------ serviço
@@ -134,7 +148,9 @@ def test_editar_e_apagar_so_pelo_autor(make_env):
         CH.editar_mensagem(a, m.id, "Peça chegou, @Outro Colega!")
 
         CH.apagar_mensagem(a, m.id)
-        assert CH.mensagens(a, canal.id)["mensagens"] == []
+        x = CH.mensagens(o, canal.id)["mensagens"][0]                                    # fica no lugar, para todos
+        assert x["apagada"] and x["corpo"] == "" and x["autor"] and x["quando"] and x["mencionados"] == []
+        assert x["anexos"] == [] and not x["meu"] and not CH.mensagens(a, canal.id)["mensagens"][0]["meu"]
         apagada, corpo = env.conn.execute("SELECT apagada_em, corpo FROM msg_mensagem WHERE id = %s", (m.id,)).fetchone()
         assert apagada is not None and corpo == "Peça chegou, @Outro Colega!"             # marcada, não apagada do banco
         with pytest.raises(MensagensErro, match="já foi apagada"):
@@ -184,12 +200,206 @@ def test_isolamento_entre_empresas(make_env, companies):
 
 
 def test_desligado_recusa(make_env):
+    from mooduo.addons.mooduo_core import segmentos
+
+    assert segmentos.validar_mapa() == []
+    assert CH.MODULO in segmentos.OPCIONAIS and CH.MODULO not in segmentos.BASE
+    assert all(CH.MODULO not in mods for _c, _r, mods, _s in segmentos.ATIVIDADES)     # nenhum ramo liga sozinho
     with make_env("A") as env:
-        assert CH.chat_ligado(env) is False                                               # desligado por padrão
+        _ligar(env)
+        canal = CH.criar_canal(env, "Antes de desligar")
+        _ligar(env, False)
+        assert CH.chat_ligado(env) is False
         with pytest.raises(AccessError, match="não está ligado"):
             CH.criar_canal(env, "Qualquer")
         with pytest.raises(AccessError, match="não está ligado"):
             CH.listar(env)
+        with pytest.raises(AccessError, match="não está ligado"):
+            CH.mensagens(env, canal.id)
+        assert segmentos.tem_dados(env.conn, env.company_id, CH.MODULO)                   # o canal conta como uso
+        _ligar(env)
+        assert CH.chat_ligado(env) is True and [c["nome"] for c in CH.listar(env)] == ["Antes de desligar"]
+        # empresa ainda não configurada vê os opcionais instalados, menos o chat (só o administrador liga)
+        env.conn.execute("DELETE FROM core_company_module WHERE company_id = %s", (env.company_id,))
+        segmentos.limpar_cache()
+        assert segmentos.estado(env.conn, env.company_id) is None and CH.chat_ligado(env) is False
+        assert segmentos.desligados(env.conn, env.company_id) == {CH.MODULO}
+        segmentos.limpar_cache()
+
+
+def test_admin_nao_ve_canal_privado_de_que_nao_e_membro(make_env):
+    with make_env("A") as env:
+        _ligar(env)
+        dono = usuario(env, "chat.dono.adm", env.company_id)
+        adm = usuario(env, "chat.adm", env.company_id, admin=True)
+        d, ad = como(env, dono), como(env, adm)
+        assert ad.acesso.e_super()                                                        # é mesmo administrador
+        privado = CH.criar_canal(d, "Conversa reservada", privado=True)
+        m = CH.postar(d, privado.id, "Só eu leio", anexos=[("nota.pdf", PDF)])
+        aid = env.conn.execute("SELECT id FROM msg_anexo WHERE mensagem_id = %s", (m.id,)).fetchone()[0]
+        ad = como(env, adm)
+        assert all(c["id"] != privado.id for c in CH.listar(ad))
+        assert CH.arquivados(ad) == []
+        assert not ad["msg.canal"].browse([privado.id])
+        for fn in (lambda: CH.mensagens(ad, privado.id), lambda: CH.membros(ad, privado.id),
+                   lambda: CH.entrar(ad, privado.id), lambda: CH.postar(ad, privado.id, "oi"),
+                   lambda: CH.salvar_canal(ad, privado.id, nome="Tomado"), lambda: CH.arquivar(ad, privado.id),
+                   lambda: CH.anexo_do_canal(ad, privado.id, aid), lambda: CH.desarquivar(ad, privado.id)):
+            with pytest.raises(AccessError):
+                fn()
+        from mooduo.addons.mooduo_mensagens import servico as SV
+
+        assert SV.anexo_para_baixar(ad, aid) is None                                      # nem pela rota do chatter
+        voltar(env)
+
+
+def test_canal_publico_nao_vaza_para_outra_empresa(make_env, companies):
+    with make_env("A", allowed="AB") as env:
+        _ligar(env)
+        ua = usuario(env, "chat.vaza.a", env.company_id)
+        ub = usuario(env, "chat.vaza.b", companies["B"])                                  # só tem acesso à B
+        a = como(env, ua)
+        publico = CH.criar_canal(a, "Mural da A")
+        m = CH.postar(a, publico.id, "Recado da A", anexos=[("foto.png", PNG)])
+        aid = env.conn.execute("SELECT id FROM msg_anexo WHERE mensagem_id = %s", (m.id,)).fetchone()[0]
+        assert ub not in {u["id"] for u in CH.usuarios_da_empresa(a)}                     # nem como membro ou menção
+        with pytest.raises(MensagensErro, match="não tem acesso"):
+            CH.salvar_canal(a, publico.id, nome="Mural da A", membros=[ub])
+        b = como(env, ub, [companies["B"]])
+        _ligar(b)
+        assert all(c["id"] != publico.id for c in CH.listar(b))
+        for fn in (lambda: CH.mensagens(b, publico.id), lambda: CH.entrar(b, publico.id),
+                   lambda: CH.anexo_do_canal(b, publico.id, aid)):
+            with pytest.raises(AccessError):
+                fn()
+        assert b.conn.execute("SELECT count(*) FROM msg_mensagem WHERE corpo = 'Recado da A'").fetchone()[0] == 0
+        assert b.conn.execute("SELECT count(*) FROM msg_anexo WHERE id = %s", (aid,)).fetchone()[0] == 0
+        voltar(env)
+
+
+def test_nao_lidas_por_canal(make_env):
+    with make_env("A") as env:
+        _ligar(env)
+        ana = usuario(env, "chat.lida.ana", env.company_id)
+        bia = usuario(env, "chat.lida.bia", env.company_id)
+        canal = CH.criar_canal(como(env, ana), "Recados", membros=[bia])
+        outro = CH.criar_canal(como(env, ana), "Sem membro bia")
+        # quem entrou agora não herda o histórico como não lido; para o teste, entrou há uma hora
+        env.conn.execute("UPDATE msg_seguidor SET criado_em = criado_em - interval '1 hour'")
+
+        def nao_lidas(uid):
+            return {c["nome"]: c["nao_lidas"] for c in CH.listar(como(env, uid))}
+
+        m1 = CH.postar(como(env, ana), canal.id, "um")
+        CH.postar(como(env, ana), canal.id, "dois")
+        CH.postar(como(env, ana), outro.id, "fora")
+        assert nao_lidas(bia) == {"Recados": 2, "Sem membro bia": 0}                     # não membro: sem contador
+        assert nao_lidas(ana)["Recados"] == 0                                             # as próprias não contam
+        CH.apagar_mensagem(como(env, ana), m1.id)
+        assert nao_lidas(bia)["Recados"] == 1                                             # apagada não conta
+        b = como(env, bia)
+        CH.marcar_lido(b, b["msg.canal"].browse([canal.id]))
+        assert nao_lidas(bia)["Recados"] == 0
+        m3 = CH.postar(como(env, ana), canal.id, "três")
+        env.conn.execute("UPDATE msg_mensagem SET criada_em = criada_em + interval '1 second' WHERE id = %s", (m3.id,))
+        assert nao_lidas(bia)["Recados"] == 1
+        voltar(env)
+
+
+def test_arquivar_canal(make_env):
+    with make_env("A") as env:
+        _ligar(env)
+        dono = usuario(env, "chat.arq.dono", env.company_id)
+        membro = usuario(env, "chat.arq.membro", env.company_id)
+        canal = CH.criar_canal(como(env, dono), "Projeto X", membros=[membro])
+        CH.postar(como(env, dono), canal.id, "histórico")
+        with pytest.raises(AccessError, match="Só quem criou"):
+            CH.arquivar(como(env, membro), canal.id)
+        CH.arquivar(como(env, dono), canal.id)
+        for uid in (dono, membro):
+            assert all(c["id"] != canal.id for c in CH.listar(como(env, uid)))
+        for fn in (lambda: CH.mensagens(como(env, membro), canal.id), lambda: CH.postar(como(env, dono), canal.id, "x")):
+            with pytest.raises(AccessError, match="arquivado"):
+                fn()
+        assert [c["id"] for c in CH.arquivados(como(env, dono))] == [canal.id]
+        assert CH.arquivados(como(env, membro)) == []
+        with pytest.raises(AccessError, match="Só quem criou"):
+            CH.desarquivar(como(env, membro), canal.id)
+        novo = CH.criar_canal(como(env, dono), "projeto x")                               # o nome ficou livre
+        with pytest.raises(MensagensErro, match="Já existe"):
+            CH.desarquivar(como(env, dono), canal.id)
+        CH.salvar_canal(como(env, dono), novo.id, nome="Projeto Y")
+        CH.desarquivar(como(env, dono), canal.id)
+        assert [x["corpo"] for x in CH.mensagens(como(env, membro), canal.id)["mensagens"]] == ["histórico"]
+        voltar(env)
+
+
+def test_deteccao_de_audio_e_video():
+    from mooduo.addons.mooduo_mensagens import armazenamento as ARM
+
+    assert ARM.detectar(WEBM_AUDIO) == "audio/webm"
+    assert ARM.detectar(WEBM_VIDEO) == "video/webm"
+    assert ARM.detectar(b"OggS\x00\x02" + b"\x00" * 20 + b"OpusHead") == "audio/ogg"
+    assert ARM.detectar(b"ID3\x04\x00" + b"\x00" * 20) == "audio/mpeg"
+    assert ARM.detectar(b"RIFF\x24\x00\x00\x00WAVEfmt ") == "audio/wav"
+    assert ARM.detectar(MP4_VIDEO) == "video/mp4"
+    assert ARM.detectar(MP4_VIDEO[:24], "gravacao.m4a") == "audio/mp4"                   # voz do celular (índice no fim)
+    assert ARM.detectar(b"\x00\x00\x00\x18ftypM4A \x00\x00\x00\x00" + b"hdlrsoun") == "audio/mp4"
+    assert ARM.detectar(b"\x1a\x45\xdf\xa3\x9f\x42\x82\x88matroska" + b"\x00" * 8) is None          # .mkv não
+    heic = b"\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1heic" + b"\x00" * 8
+    assert ARM.detectar(heic) is None                                                     # foto HEIC não vira vídeo
+    assert ARM.detectar(b"ID3;Cliente;Valor\n1;Ana;10\n", "lista.csv") == "text/csv"      # CSV que começa com ID3
+    assert ARM.detectar(b"MZ\x90\x00\x03\x00\x00\x00") is None                          # executável não
+
+
+def test_anexos_no_canal(make_env):
+    from mooduo.addons.mooduo_mensagens import armazenamento as ARM
+
+    with make_env("A") as env:
+        _ligar(env)
+        ana = usuario(env, "chat.anx.ana", env.company_id)
+        fora = usuario(env, "chat.anx.fora", env.company_id)
+        a = como(env, ana)
+        canal = CH.criar_canal(a, "Fotos da obra", privado=True)
+        m = CH.postar(a, canal.id, "", anexos=[("obra.png", PNG), ("recado.webm", WEBM_AUDIO), ("visita.mp4", MP4_VIDEO),
+                                              ("orcamento.pdf", PDF)])
+        x = CH.mensagens(a, canal.id)["mensagens"][0]
+        assert x["corpo"] == "" and {n["nome"]: n["tipo"] for n in x["anexos"]} == {
+            "obra.png": "imagem", "recado.webm": "audio", "visita.mp4": "video", "orcamento.pdf": "arquivo"}
+        tipos = dict(env.conn.execute("SELECT nome, tipo FROM msg_anexo WHERE mensagem_id = %s", (m.id,)).fetchall())
+        assert tipos["obra.png"] == "foto" and tipos["recado.webm"] == "documento"        # tabela de anexos de sempre
+        audio = next(n for n in x["anexos"] if n["tipo"] == "audio")
+        dados, mime, nome = CH.anexo_do_canal(a, canal.id, audio["id"])
+        assert dados == WEBM_AUDIO and mime == "audio/webm" and nome == "recado.webm"
+        with pytest.raises(AccessError):                                                  # privado: não membro não baixa
+            CH.anexo_do_canal(como(env, fora), canal.id, audio["id"])
+        outro = CH.criar_canal(a, "Outro")
+        assert CH.anexo_do_canal(a, outro.id, audio["id"]) is None                       # o anexo é deste canal
+        CH.editar_mensagem(a, m.id, "")                                                   # só anexo: pode ficar sem texto
+
+        a = como(env, ana)
+        with pytest.raises(MensagensErro, match="Escreva a mensagem ou anexe"):
+            CH.postar(a, canal.id, "  ")
+        with pytest.raises(MensagensErro, match="Tipo de arquivo não aceito"):
+            CH.postar(a, canal.id, "programa", anexos=[("virus.exe", b"MZ\x90\x00\x03\x00\x00\x00")])
+        with pytest.raises(MensagensErro, match="no máximo"):
+            CH.postar(a, canal.id, "muitos", anexos=[(f"f{i}.pdf", PDF) for i in range(CH.MAX_ANEXOS + 1)])
+        from mooduo.addons.mooduo_settings.models import set_company_values
+
+        set_company_values(env, env.company_id, {"mensagens.limite_anexo_mb": 1})
+        a = como(env, ana)
+        with pytest.raises(MensagensErro, match="grande demais"):
+            CH.postar(a, canal.id, "grande", anexos=[("grande.webm", WEBM_AUDIO + b"\x00" * (1024 * 1024))])
+        with pytest.raises(MensagensErro, match="Tipo de arquivo não aceito"):           # o chatter da OS segue sem mídia
+            ARM.guardar(a, env.company_id, WEBM_AUDIO, "recado.webm")
+
+        CH.apagar_mensagem(a, m.id)                                                       # apagada: anexo sai junto
+        assert CH.mensagens(a, canal.id)["mensagens"][0]["anexos"] == []
+        assert CH.anexo_do_canal(a, canal.id, audio["id"]) is None
+        from mooduo.addons.mooduo_mensagens import servico as SV
+
+        assert SV.anexo_para_baixar(a, audio["id"]) is None
+        voltar(env)
 
 
 # ------------------------------------------------------------------ telas (HTTP)
@@ -231,11 +441,29 @@ def _limpar_usuarios(ids):
 
 
 def test_app_some_com_chat_desligado(web_qa):
+    from mooduo.addons.mooduo_core import segmentos
+
     cid = web_qa.empresa.id
-    assert 'href="/chat"' not in web_qa.get("/").text
-    assert web_qa.get("/chat").status_code == 404
-    assert web_qa.get("/chat/novo").status_code == 404
-    _ligar_http(cid)
+    with env_commit(cid) as env:                                                         # empresa ainda não configurada:
+        assert segmentos.estado(env.conn, cid) is None                                    # vê os opcionais instalados,
+        adm = usuario(env, f"admmod{uuid.uuid4().hex[:6]}", cid, admin=True)              # mas não o chat (so_a_mao)
+        login_adm = env.conn.execute("SELECT login FROM core_user WHERE id = %s", (adm,)).fetchone()[0]
+    try:
+        assert 'href="/chat"' not in web_qa.get("/").text
+        assert web_qa.get("/chat").status_code == 404
+        assert web_qa.get("/chat/novo").status_code == 404
+        c = _logar(login_adm)                                         # o administrador liga em Módulos por empresa
+        try:
+            tela = c.get(f"/configuracoes/modulos-empresa?empresa={cid}")
+            assert tela.status_code == 200 and "Chat interno" in tela.text
+            r = c.post("/configuracoes/modulos-empresa", data={"empresa": str(cid), "acao": "salvar",
+                                                                "ligado": [CH.MODULO]}, follow_redirects=False)
+            assert r.status_code == 303
+        finally:
+            c.__exit__(None, None, None)
+    finally:
+        _limpar_usuarios([adm])
+    segmentos.limpar_cache()
     assert 'href="/chat"' in web_qa.get("/").text
     r = web_qa.get("/chat")
     assert r.status_code == 200 and "Novo canal" in r.text
@@ -265,7 +493,7 @@ def test_rota_do_canal_privado_so_para_membros(web_qa):
             assert r.status_code == 404 and "segredo" not in r.text                      # não-membro: rota não existe
             assert "Gerência" not in c.get("/chat").text
             r = c.post(f"{url}/mensagens", data={"corpo": "invasão"}, follow_redirects=False)
-            assert r.status_code == 303
+            assert r.status_code == 404                                                   # não-membro: como se não existisse
             assert c.post(f"{url}/entrar", follow_redirects=False).status_code == 303
             assert c.get(f"{url}/editar").status_code == 404
             with env_commit(cid) as env:
@@ -276,3 +504,61 @@ def test_rota_do_canal_privado_so_para_membros(web_qa):
         assert "Gerência" in web_qa.get("/chat?q=ger").text and "Gerência" not in web_qa.get("/chat?q=xyz").text
     finally:
         _limpar_usuarios([fora])
+
+
+def test_rotas_de_anexo_admin_e_arquivo(web_qa):
+    """Anexo pela tela (multipart), download com Range, administrador fora do privado = 404, arquivar e reabrir."""
+    cid = web_qa.empresa.id
+    _ligar_http(cid)
+    with env_commit(cid) as env:
+        adm = usuario(env, f"adm{uuid.uuid4().hex[:6]}", cid, admin=True)
+        login_adm = env.conn.execute("SELECT login FROM core_user WHERE id = %s", (adm,)).fetchone()[0]
+    try:
+        r = web_qa.post("/chat/novo", data={"nome": f"Privado {uuid.uuid4().hex[:6]}", "privado": "1"},
+                        follow_redirects=False)
+        url = r.headers["location"]
+        r = web_qa.post(f"{url}/mensagens", data={"corpo": "segue o áudio"},
+                        files=[("arquivo", ("recado.webm", WEBM_AUDIO, "audio/webm")), ("arquivo", ("obra.png", PNG, "image/png")),
+                               ("arquivo", ("Orçamento – março 📎.pdf", PDF, "application/pdf"))],
+                        follow_redirects=False)
+        assert r.status_code == 303
+        pagina = web_qa.get(url).text
+        assert "<audio" in pagina and "<img" in pagina and "segue o áudio" in pagina
+        canal_id = url.removeprefix("/chat/")
+        with env_commit(cid) as env:
+            aid = env.conn.execute(
+                """SELECT a.id FROM msg_anexo a JOIN msg_fio f ON f.id = a.fio_id
+                    WHERE f.registro_id = %s AND a.nome = 'recado.webm'""", (canal_id,)).fetchone()[0]
+        r = web_qa.get(f"{url}/anexos/{aid}")
+        assert r.status_code == 200 and r.content == WEBM_AUDIO and r.headers["content-type"].startswith("audio/webm")
+        assert r.headers["x-content-type-options"] == "nosniff" and "sandbox" in r.headers["content-security-policy"]
+        assert r.headers["content-disposition"].startswith("inline")
+        r = web_qa.get(f"{url}/anexos/{aid}", headers={"Range": "bytes=0-3"})
+        assert r.status_code == 206 and r.content == WEBM_AUDIO[:4]
+        assert r.headers["content-range"] == f"bytes 0-3/{len(WEBM_AUDIO)}"
+        assert web_qa.get(f"{url}/anexos/{aid}", headers={"Range": "bytes=999999-"}).status_code == 416
+        assert web_qa.get(f"{url}/anexos/{uuid.uuid4()}").status_code == 404
+        with env_commit(cid) as env:                                     # nome com acento, travessão e emoji: não quebra
+            pdf = env.conn.execute("SELECT id FROM msg_anexo WHERE nome LIKE 'Or%%.pdf' AND fio_id IN "
+                                   "(SELECT id FROM msg_fio WHERE registro_id = %s)", (canal_id,)).fetchone()[0]
+        r = web_qa.get(f"{url}/anexos/{pdf}?baixar=1")
+        assert r.status_code == 200 and r.content == PDF and r.headers["content-disposition"].startswith("attachment")
+        assert "filename*=UTF-8''Or%C3%A7amento" in r.headers["content-disposition"]
+
+        c = _logar(login_adm)                                                             # administrador, não membro
+        try:
+            assert c.get(url).status_code == 404
+            assert c.get(f"{url}/anexos/{aid}").status_code == 404
+            assert c.get(f"/servicos/conversa/anexos/{aid}").status_code == 404
+            assert c.post(f"{url}/arquivar", follow_redirects=False).status_code == 303
+        finally:
+            c.__exit__(None, None, None)
+        assert web_qa.get(url).status_code == 200                                         # o admin não arquivou
+
+        r = web_qa.post(f"{url}/arquivar", follow_redirects=False)
+        assert r.status_code == 303 and web_qa.get(url).status_code == 404
+        assert canal_id in web_qa.get("/chat?arquivados=1").text
+        assert web_qa.post(f"{url}/desarquivar", follow_redirects=False).status_code == 303
+        assert web_qa.get(url).status_code == 200
+    finally:
+        _limpar_usuarios([adm])

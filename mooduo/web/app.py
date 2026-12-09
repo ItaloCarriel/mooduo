@@ -663,6 +663,8 @@ def apps_visiveis(ctx: dict) -> list:
         _restringir_vendas_da_loja(conn, ctx["user"]["id"], apps)
         if "mooduo_entregas" in installed_modules(conn) and "mooduo_entregas" not in _fora:
             apps = _entregas_assume_carrinhos(apps, conn, ctx)
+    if any(a["key"] == "chat" for a in apps) and company_setting(ctx, "mensagens.chat_canais") is not True:
+        apps = [a for a in apps if a["key"] != "chat"]          # chat interno: desligado por padrão em cada empresa
     if company_setting(ctx, "entrada.habilitar_conferencia") is False:
         for a in apps:
             if a["key"] == "entrada":
@@ -1177,7 +1179,7 @@ def switch_company(request: Request, company_id: str = Form(""), show_all: str |
 # Cada app tem: chave, nome, rota inicial, módulo que o habilita e menus próprios.
 # Apps de módulos ainda não instalados aparecem na grade como "Em breve".
 # A ordem da lista é a ordem da tela inicial (como o ``sequence`` do Odoo 19): primeiro o app do ramo, depois PDV,
-# Vendas, Compras, Catálogo, Clientes, Financeiro, Fiscal, Frete, Site, os apps do Studio (apps_for), Apps e
+# Vendas, Compras, Catálogo, Clientes, Financeiro, Fiscal, Frete, Site, Chat, os apps do Studio (apps_for), Apps e
 # Configurações. Os apps de ramo ficam antes de Serviços (o primeiro prefixo que confere vale). No fim, os que não têm
 # ícone e aparecem dentro de outro app (``dentro_de``). Decisão do Italo em 04/12 (plano-menus-home, D1).
 APPS: list[dict] = [
@@ -1317,6 +1319,9 @@ APPS: list[dict] = [
                ("Frete recebido (CT-e)", "/dfe?aba=cte"), ("Documentos fiscais emitidos", "/fiscal?aba=documentos")]},
     {"key": "site", "name": "Site", "href": "/site", "module": "mooduo_website",
      "prefixes": ("/site", "/s/"), "menus": [("Meu site", "/site"), ("Mensagens", "/site/envios")]},
+    # Chat interno da equipe (mooduo_mensagens): só aparece com mensagens.chat_canais ligado na empresa (apps_visiveis).
+    {"key": "chat", "name": "Chat", "href": "/chat", "module": "mooduo_mensagens", "prefixes": ("/chat",),
+     "menus": [("Canais", "/chat"), ("Novo canal", "/chat/novo")]},
     {"key": "apps", "name": "Apps", "href": "/modulos", "module": "mooduo_core",
      "prefixes": ("/modulos",), "menus": [("Módulos", "/modulos")]},   # Técnico fica em Configurações
     # Como Definições do Odoo: poucos itens na barra; o resto abre em lista sob o item.
@@ -2213,6 +2218,7 @@ ROTAS_SOB_DEMANDA = {
     "mooduo_website": ["site_web"],
     "mooduo_loja_roupas": ["loja_web"],                     # guarda de instalação; a da empresa é o ramo (guarda_modulos)
     "mooduo_entregas": ["entregas_web"],                    # painel (/entregas) e registro por item
+    "mooduo_mensagens": ["chat_web"],                       # app Chat (canais); a rota também confere mensagens.chat_canais
 }
 _rotas_carregadas: set[str] = set()
 _modulos_ativos: set[str] | None = None            # None: sem banco para consultar, tudo vale (ferramentas, documentação)

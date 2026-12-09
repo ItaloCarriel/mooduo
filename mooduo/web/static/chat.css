@@ -1,0 +1,37 @@
+/* App Chat (canais da equipe, módulo Mensagens). Duas colunas como o Discuss do Odoo: canais à esquerda, conversa à
+   direita. Reaproveita .o-thread/.o-message e o visual da conversa da OS (conversa.css). */
+.ch-grade { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 20px; align-items: start; }
+.ch-lista { border: 1px solid var(--mooduo-border); border-radius: var(--radius-sheet); background: var(--mooduo-surface);
+  padding: 8px 0; position: sticky; top: 8px; max-height: calc(100vh - 160px); overflow-y: auto; }
+.ch-lista h2 { margin: 10px 16px 4px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--mooduo-text-muted); }
+.ch-lista ul { list-style: none; margin: 0; padding: 0; }
+.ch-lista a { display: flex; gap: 8px; align-items: center; padding: 6px 16px; color: var(--mooduo-text); text-decoration: none; }
+.ch-lista a:hover { background: var(--mooduo-primary-tint); }
+.ch-lista a[aria-current] { background: var(--mooduo-primary-soft); color: var(--mooduo-primary); font-weight: 600; }
+.ch-lista .ch-nome { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-lista .ch-vazio { padding: 4px 16px; font-size: var(--o-fs-sm); color: var(--mooduo-text-muted); }
+.ch-cab { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap;
+  border: 1px solid var(--mooduo-border); border-radius: var(--radius-sheet); background: var(--mooduo-surface);
+  padding: 12px 16px; margin-bottom: 12px; }
+.ch-cab h1 { margin: 0; font-size: 1.125rem; display: flex; gap: 8px; align-items: center; }
+.ch-cab p { margin: 4px 0 0; color: var(--mooduo-text-muted); font-size: var(--o-fs-sm); white-space: pre-wrap; }
+.ch-acoes { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.ch-acoes form { margin: 0; }
+.ch-anteriores { display: block; text-align: center; padding: 8px; font-size: var(--o-fs-sm); }
+.ch-mencoes { margin-top: 4px; font-size: var(--o-fs-sm); color: var(--mooduo-text-muted); }
+.ch-eu-mencionado { background: var(--mooduo-primary-tint); }
+.ch-msg-acoes { display: flex; gap: 2px 6px; flex-wrap: wrap; align-items: flex-start; margin-top: 4px; }
+.ch-msg-acoes form { margin: 0; }
+.ch-msg-acoes details[open] { flex-basis: 100%; }
+.ch-msg-acoes summary { cursor: pointer; list-style: none; }
+.ch-msg-acoes details form { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.ch-msg-acoes textarea { width: 100%; min-height: 60px; resize: vertical; padding: 6px 8px; font: inherit;
+  border: 1px solid var(--mooduo-border); border-radius: 4px; background: var(--mooduo-surface); color: var(--mooduo-text); }
+.ch-composer { margin-top: 12px; margin-bottom: 0; }
+.ch-membros { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px 16px; }
+.ch-membros label { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+@media (max-width: 900px) {
+  .ch-grade { grid-template-columns: 1fr; }
+  .ch-lista { position: static; max-height: none; }
+}

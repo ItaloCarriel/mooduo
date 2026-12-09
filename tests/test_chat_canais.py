@@ -1,7 +1,6 @@
 """Chat interno, fase 1 (canais da equipe no módulo Mensagens): criação, privado só para membros (no serviço e na rota,
 inclusive para o administrador), mensagem com menção, editar e apagar só pelo autor ("Mensagem apagada" no lugar),
-não lidas, arquivar, anexos (imagem, vídeo, áudio, documento), isolamento entre empresas e o app que some com o
-"Chat interno" desligado em Módulos por empresa."""
+não lidas, arquivar, anexos (imagem, vídeo, áudio, documento) e isolamento entre empresas."""
 
 from __future__ import annotations
 
@@ -17,14 +16,6 @@ from tests.qa_helpers import _admin, empresa_isolada, env_commit  # noqa: F401 �
 from tests.qa_helpers import web_qa as _web_qa  # noqa: F401
 
 
-def _ligar(env, valor=True):
-    """Liga ou desliga o "Chat interno" da empresa ativa em Módulos por empresa (core_company_module)."""
-    from mooduo.addons.mooduo_core import segmentos
-
-    segmentos._gravar(env.conn, env.company_id, CH.MODULO, valor, "manual")
-    segmentos.limpar_cache()
-
-
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
 # WebM de áudio como o MediaRecorder grava: cabeçalho EBML com DocType "webm", trilha de áudio (TrackType 2) e o 1º
 # Cluster; os bytes "de vídeo" depois do Cluster são dados do áudio e não podem enganar a detecção
@@ -38,7 +29,6 @@ PDF = b"%PDF-1.4\n%teste\n"
 # ------------------------------------------------------------------ serviço
 def test_criar_canal_e_mensagem_com_mencao(make_env):
     with make_env("A") as env:
-        _ligar(env)
         ana = usuario(env, "chat.ana", env.company_id)
         bia = usuario(env, "chat.bia", env.company_id)
         env.conn.execute("UPDATE core_user SET nome = 'Ana Souza' WHERE id = %s", (ana,))
@@ -77,7 +67,6 @@ def test_criar_canal_e_mensagem_com_mencao(make_env):
 
 def test_privado_so_membro_ve(make_env):
     with make_env("A") as env:
-        _ligar(env)
         dono = usuario(env, "chat.dono", env.company_id)
         membro = usuario(env, "chat.membro", env.company_id)
         fora = usuario(env, "chat.fora", env.company_id)
@@ -119,7 +108,6 @@ def test_privado_so_membro_ve(make_env):
 
 def test_editar_e_apagar_so_pelo_autor(make_env):
     with make_env("A") as env:
-        _ligar(env)
         autor = usuario(env, "chat.autor", env.company_id)
         outro = usuario(env, "chat.outro", env.company_id)
         env.conn.execute("UPDATE core_user SET nome = 'Outro Colega' WHERE id = %s", (outro,))
@@ -179,12 +167,10 @@ def test_mencao_com_pontuacao_e_nomes_iguais():
 
 def test_isolamento_entre_empresas(make_env, companies):
     with make_env("A", allowed="AB") as env:
-        _ligar(env)
         uid_a = usuario(env, "chat.emp.a", env.company_id)
         canal = CH.criar_canal(como(env, uid_a), "Só da A")
         CH.postar(como(env, uid_a), canal.id, "Assunto da A")
         b = como(env, None, [companies["B"]])                                             # só a empresa B
-        _ligar(b)
         assert all(c["nome"] != "Só da A" for c in CH.listar(b))
         with pytest.raises(AccessError):
             CH.mensagens(b, canal.id)
@@ -199,37 +185,22 @@ def test_isolamento_entre_empresas(make_env, companies):
         voltar(env)
 
 
-def test_desligado_recusa(make_env):
+def test_chat_nativo_ignora_preferencia_antiga(make_env):
     from mooduo.addons.mooduo_core import segmentos
 
     assert segmentos.validar_mapa() == []
-    assert CH.MODULO in segmentos.OPCIONAIS and CH.MODULO not in segmentos.BASE
-    assert all(CH.MODULO not in mods for _c, _r, mods, _s in segmentos.ATIVIDADES)     # nenhum ramo liga sozinho
+    assert CH.MODULO in segmentos.BASE and CH.MODULO not in segmentos.OPCIONAIS
     with make_env("A") as env:
-        _ligar(env)
-        canal = CH.criar_canal(env, "Antes de desligar")
-        _ligar(env, False)
-        assert CH.chat_ligado(env) is False
-        with pytest.raises(AccessError, match="não está ligado"):
-            CH.criar_canal(env, "Qualquer")
-        with pytest.raises(AccessError, match="não está ligado"):
-            CH.listar(env)
-        with pytest.raises(AccessError, match="não está ligado"):
-            CH.mensagens(env, canal.id)
-        assert segmentos.tem_dados(env.conn, env.company_id, CH.MODULO)                   # o canal conta como uso
-        _ligar(env)
-        assert CH.chat_ligado(env) is True and [c["nome"] for c in CH.listar(env)] == ["Antes de desligar"]
-        # empresa ainda não configurada vê os opcionais instalados, menos o chat (só o administrador liga)
-        env.conn.execute("DELETE FROM core_company_module WHERE company_id = %s", (env.company_id,))
+        assert CH.chat_ligado(env)
+        canal = CH.criar_canal(env, "Histórico preservado")
+        segmentos._gravar(env.conn, env.company_id, CH.MODULO, False, "manual")
         segmentos.limpar_cache()
-        assert segmentos.estado(env.conn, env.company_id) is None and CH.chat_ligado(env) is False
-        assert segmentos.desligados(env.conn, env.company_id) == {CH.MODULO}
-        segmentos.limpar_cache()
+        assert CH.chat_ligado(env)
+        assert canal.id in [c["id"] for c in CH.listar(env)]
 
 
 def test_admin_nao_ve_canal_privado_de_que_nao_e_membro(make_env):
     with make_env("A") as env:
-        _ligar(env)
         dono = usuario(env, "chat.dono.adm", env.company_id)
         adm = usuario(env, "chat.adm", env.company_id, admin=True)
         d, ad = como(env, dono), como(env, adm)
@@ -255,7 +226,6 @@ def test_admin_nao_ve_canal_privado_de_que_nao_e_membro(make_env):
 
 def test_canal_publico_nao_vaza_para_outra_empresa(make_env, companies):
     with make_env("A", allowed="AB") as env:
-        _ligar(env)
         ua = usuario(env, "chat.vaza.a", env.company_id)
         ub = usuario(env, "chat.vaza.b", companies["B"])                                  # só tem acesso à B
         a = como(env, ua)
@@ -266,7 +236,6 @@ def test_canal_publico_nao_vaza_para_outra_empresa(make_env, companies):
         with pytest.raises(MensagensErro, match="não tem acesso"):
             CH.salvar_canal(a, publico.id, nome="Mural da A", membros=[ub])
         b = como(env, ub, [companies["B"]])
-        _ligar(b)
         assert all(c["id"] != publico.id for c in CH.listar(b))
         for fn in (lambda: CH.mensagens(b, publico.id), lambda: CH.entrar(b, publico.id),
                    lambda: CH.anexo_do_canal(b, publico.id, aid)):
@@ -279,7 +248,6 @@ def test_canal_publico_nao_vaza_para_outra_empresa(make_env, companies):
 
 def test_nao_lidas_por_canal(make_env):
     with make_env("A") as env:
-        _ligar(env)
         ana = usuario(env, "chat.lida.ana", env.company_id)
         bia = usuario(env, "chat.lida.bia", env.company_id)
         canal = CH.criar_canal(como(env, ana), "Recados", membros=[bia])
@@ -308,7 +276,6 @@ def test_nao_lidas_por_canal(make_env):
 
 def test_arquivar_canal(make_env):
     with make_env("A") as env:
-        _ligar(env)
         dono = usuario(env, "chat.arq.dono", env.company_id)
         membro = usuario(env, "chat.arq.membro", env.company_id)
         canal = CH.criar_canal(como(env, dono), "Projeto X", membros=[membro])
@@ -356,7 +323,6 @@ def test_anexos_no_canal(make_env):
     from mooduo.addons.mooduo_mensagens import armazenamento as ARM
 
     with make_env("A") as env:
-        _ligar(env)
         ana = usuario(env, "chat.anx.ana", env.company_id)
         fora = usuario(env, "chat.anx.fora", env.company_id)
         a = como(env, ana)
@@ -415,11 +381,6 @@ def web_qa(_web_qa):
     return _web_qa
 
 
-def _ligar_http(cid, valor=True):
-    with env_commit(cid) as env:
-        _ligar(env, valor)
-
-
 def _logar(login):
     from fastapi.testclient import TestClient
 
@@ -440,40 +401,16 @@ def _limpar_usuarios(ids):
         adm.close()
 
 
-def test_app_some_com_chat_desligado(web_qa):
-    from mooduo.addons.mooduo_core import segmentos
-
-    cid = web_qa.empresa.id
-    with env_commit(cid) as env:                                                         # empresa ainda não configurada:
-        assert segmentos.estado(env.conn, cid) is None                                    # vê os opcionais instalados,
-        adm = usuario(env, f"admmod{uuid.uuid4().hex[:6]}", cid, admin=True)              # mas não o chat (so_a_mao)
-        login_adm = env.conn.execute("SELECT login FROM core_user WHERE id = %s", (adm,)).fetchone()[0]
-    try:
-        assert 'href="/chat"' not in web_qa.get("/").text
-        assert web_qa.get("/chat").status_code == 404
-        assert web_qa.get("/chat/novo").status_code == 404
-        c = _logar(login_adm)                                         # o administrador liga em Módulos por empresa
-        try:
-            tela = c.get(f"/configuracoes/modulos-empresa?empresa={cid}")
-            assert tela.status_code == 200 and "Chat interno" in tela.text
-            r = c.post("/configuracoes/modulos-empresa", data={"empresa": str(cid), "acao": "salvar",
-                                                                "ligado": [CH.MODULO]}, follow_redirects=False)
-            assert r.status_code == 303
-        finally:
-            c.__exit__(None, None, None)
-    finally:
-        _limpar_usuarios([adm])
-    segmentos.limpar_cache()
+def test_chat_e_atividades_abrem_sem_instalar_nem_ligar(web_qa):
     assert 'href="/chat"' in web_qa.get("/").text
     r = web_qa.get("/chat")
     assert r.status_code == 200 and "Novo canal" in r.text
-    _ligar_http(cid, False)
-    assert web_qa.get("/chat").status_code == 404 and 'href="/chat"' not in web_qa.get("/").text
+    assert web_qa.get("/chat/novo").status_code == 200
+    assert web_qa.get("/chat/atividades").status_code == 200
 
 
 def test_rota_do_canal_privado_so_para_membros(web_qa):
     cid = web_qa.empresa.id
-    _ligar_http(cid)
     with env_commit(cid) as env:
         fora = usuario(env, f"fora{uuid.uuid4().hex[:6]}", cid)
         login_fora = env.conn.execute("SELECT login FROM core_user WHERE id = %s", (fora,)).fetchone()[0]
@@ -509,7 +446,6 @@ def test_rota_do_canal_privado_so_para_membros(web_qa):
 def test_rotas_de_anexo_admin_e_arquivo(web_qa):
     """Anexo pela tela (multipart), download com Range, administrador fora do privado = 404, arquivar e reabrir."""
     cid = web_qa.empresa.id
-    _ligar_http(cid)
     with env_commit(cid) as env:
         adm = usuario(env, f"adm{uuid.uuid4().hex[:6]}", cid, admin=True)
         login_adm = env.conn.execute("SELECT login FROM core_user WHERE id = %s", (adm,)).fetchone()[0]
@@ -576,7 +512,6 @@ def _dupla(env):
 
 def test_mensagem_direta_so_para_os_dois(make_env):
     with make_env("A") as env:
-        _ligar(env)
         ana, bia = _dupla(env)
         carla = usuario(env, "acoes.carla", env.company_id)
         adm = usuario(env, "acoes.adm", env.company_id, admin=True)
@@ -608,7 +543,6 @@ def test_mensagem_direta_so_para_os_dois(make_env):
 
 def test_reacao_por_usuario_e_contagem(make_env):
     with make_env("A") as env:
-        _ligar(env)
         ana, bia = _dupla(env)
         a, b = como(env, ana), como(env, bia)
         canal = CH.criar_canal(a, "Reacoes", membros=[bia])
@@ -630,7 +564,6 @@ def test_reacao_por_usuario_e_contagem(make_env):
 
 def test_fixar_e_listar_fixadas(make_env):
     with make_env("A") as env:
-        _ligar(env)
         ana, bia = _dupla(env)
         a = como(env, ana)
         canal = CH.criar_canal(a, "Fixadas", membros=[bia])
@@ -650,7 +583,6 @@ def test_fixar_e_listar_fixadas(make_env):
 
 def test_responder_mostra_citacao(make_env):
     with make_env("A") as env:
-        _ligar(env)
         ana, bia = _dupla(env)
         a = como(env, ana)
         canal = CH.criar_canal(a, "Respostas", membros=[bia])
@@ -670,7 +602,6 @@ def test_responder_mostra_citacao(make_env):
 
 def test_favoritar_por_usuario(make_env):
     with make_env("A") as env:
-        _ligar(env)
         ana, bia = _dupla(env)
         a, b = como(env, ana), como(env, bia)
         canal = CH.criar_canal(a, "Favoritas", membros=[bia])
@@ -687,7 +618,6 @@ def test_favoritar_por_usuario(make_env):
 
 def test_silenciar_zera_nao_lidas_e_avisos(make_env):
     with make_env("A") as env:
-        _ligar(env)
         ana, bia = _dupla(env)
         a, b = como(env, ana), como(env, bia)
         canal = CH.criar_canal(a, "Silencio", membros=[bia])
@@ -705,7 +635,6 @@ def test_silenciar_zera_nao_lidas_e_avisos(make_env):
 
 def test_buscar_so_no_canal(make_env):
     with make_env("A") as env:
-        _ligar(env)
         ana, bia = _dupla(env)
         a = como(env, ana)
         um = CH.criar_canal(a, "Busca um", membros=[bia])
@@ -724,7 +653,6 @@ def test_buscar_so_no_canal(make_env):
 
 def test_convidar_renomear_e_presenca(make_env):
     with make_env("A") as env:
-        _ligar(env)
         ana, bia = _dupla(env)
         carla = usuario(env, "acoes.carla2", env.company_id)
         a, b = como(env, ana), como(env, bia)
@@ -742,7 +670,6 @@ def test_convidar_renomear_e_presenca(make_env):
 
 def test_rotas_mensagem_direta_e_reacao(web_qa):
     cid = web_qa.empresa.id
-    _ligar_http(cid)
     with env_commit(cid) as env:
         outro = usuario(env, f"dm{uuid.uuid4().hex[:6]}", cid)
         login_outro = env.conn.execute("SELECT login FROM core_user WHERE id = %s", (outro,)).fetchone()[0]

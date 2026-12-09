@@ -5,8 +5,7 @@
 * Mensagem direta = canal com ``tipo='direto'``: exatamente 2 membros, sem nome, sempre privado.
 * O acesso vem do registro pai (``acesso.registro``), com o verificador deste arquivo: canal privado só para membros
   (a regra de registro do modelo já esconde o canal), alterar o canal só quem criou ou o administrador.
-* Liga por empresa em Configurações › Módulos por empresa › "Chat interno" (opcional ``mooduo_mensagens`` em
-  ``segmentos.py``; nenhum ramo liga sozinho). Desligado, toda função daqui recusa e as telas respondem 404.
+* Mensagens é nativo; cada canal continua isolado na empresa ativa.
 * Não lidas: ``msg_seguidor.lido_ate`` de cada membro (abrir o canal marca até a última mensagem). Silenciado
   (``msg_seguidor.silenciado``): sem contador e sem aviso de menção.
 * Reações (``msg_reacao``), favoritas (``msg_favorita``), fixadas (``msg_mensagem.fixada_em``), resposta
@@ -32,7 +31,7 @@ from . import servico as SV
 from .acesso import MensagensErro
 
 MODELO = "msg.canal"
-MODULO = "mooduo_mensagens"               # o opcional de Módulos por empresa que liga o chat
+MODULO = AC.MODULO
 POR_PAGINA = 50
 MAX_ANEXOS = 10
 MAX_NOME = 80
@@ -51,19 +50,12 @@ _COLUNAS = """m.id, m.autor_usuario_id, COALESCE(m.autor_nome, ''), m.corpo, m.c
 
 # ------------------------------------------------------------------ ligado por empresa
 def chat_ligado(env) -> bool:
-    if not AC.instalado(env):
-        return False
-    try:
-        from mooduo.addons.mooduo_core import segmentos
-
-        return MODULO not in segmentos.desligados(env.conn, env.company_id)
-    except Exception:  # noqa: BLE001 — sem como saber: fica desligado
-        return False
+    return env.company_id is not None and AC.instalado(env)
 
 
 def exigir_chat(env) -> None:
     if not chat_ligado(env):
-        raise AccessError("O chat interno não está ligado nesta empresa.")
+        raise AccessError("Mensagens não está disponível nesta empresa.")
 
 
 def _uuid(valor) -> uuid.UUID | None:
@@ -126,7 +118,7 @@ def membros(env, canal_id) -> list[dict]:
 # ------------------------------------------------------------------ verificador do registro pai
 def _verificar_canal(env, rec, perm: str):
     if not chat_ligado(env):
-        return "O chat interno não está ligado nesta empresa."
+        return "Mensagens não está disponível nesta empresa."
     if not rec.ativo:
         return "Este canal foi arquivado."
     if env.company_id and rec.company_id != env.company_id:  # o chat é da empresa ativa (a configuração também é)

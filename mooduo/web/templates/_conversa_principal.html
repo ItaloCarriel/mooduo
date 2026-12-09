@@ -28,11 +28,11 @@
 </div>
 
 {% if pode_escrever %}
-<form class="cv-composer" data-cv-composer="mensagem" method="post" action="/servicos/{{ os.id }}/conversa/mensagem" enctype="multipart/form-data" data-loading>
+<form class="cv-composer" data-cv-composer="mensagem" method="post" action="{{ conv_base }}/mensagem" enctype="multipart/form-data" data-loading>
   <input type="hidden" name="volta" value="{{ volta }}">
   <div class="cv-para">
     <span class="o-muted">Para:</span>
-    <span class="cv-para-nomes">{% if seguidores %}{{ seguidores|map(attribute='nome')|join(', ') }}{% else %}ninguém segue esta OS{% endif %}</span>
+    <span class="cv-para-nomes">{% if seguidores %}{{ seguidores|map(attribute='nome')|join(', ') }}{% else %}ninguém segue este registro{% endif %}</span>
     {% if seguidores|length > 1 %}<button type="button" class="cv-expandir-para" data-cv-para aria-expanded="false" aria-controls="cv-para-lista" aria-label="Ver os destinatários">{{ seta_baixo|safe }}</button>{% endif %}
   </div>
   <ul class="cv-para-lista" id="cv-para-lista" hidden>{% for s in seguidores %}<li>{{ s.nome }}</li>{% endfor %}</ul>
@@ -46,12 +46,12 @@
     <span class="cv-espaco"></span>
     <button class="o-btn o-btn-primary" type="submit" data-loading-text="Enviando…">Enviar</button>
   </div>
-  <small class="o-muted">Mensagem ao cliente: {% if os.destino %}iria para {{ os.destino_fmt or os.destino }}{% else %}o cliente não tem e-mail nem telefone{% endif %} — por enquanto fica registrada no canal simulado (sem envio).</small>
+  {% if conv_os %}<small class="o-muted">Mensagem ao cliente: {% if os.destino %}iria para {{ os.destino_fmt or os.destino }}{% else %}o cliente não tem e-mail nem telefone{% endif %} — por enquanto fica registrada no canal simulado (sem envio).</small>{% else %}<small class="o-muted">Mensagem para os seguidores internos. Não envia e-mail.</small>{% endif %}
 </form>
 {% endif %}
 
 {% if pode_nota %}
-<form class="cv-composer" data-cv-composer="nota" method="post" action="/servicos/{{ os.id }}/conversa/nota" enctype="multipart/form-data" data-loading{% if pode_escrever %} hidden{% endif %}>
+<form class="cv-composer" data-cv-composer="nota" method="post" action="{{ conv_base }}/nota" enctype="multipart/form-data" data-loading{% if pode_escrever %} hidden{% endif %}>
   <input type="hidden" name="volta" value="{{ volta }}">
   <textarea name="corpo" rows="3" maxlength="20000" aria-label="Nota interna" placeholder="Registrar uma nota interna..."></textarea>
   <div class="cv-composer-pe">
@@ -105,10 +105,10 @@
         {% for a in m.anexos %}
         <li class="{% if a.removido %}cv-removido{% endif %}">
           {% if a.mime.startswith('image/') %}
-          <a href="/servicos/conversa/anexos/{{ a.id }}" target="_blank" rel="noopener"><img src="/servicos/conversa/anexos/{{ a.id }}" alt="{{ a.legenda or a.nome }}" loading="lazy"></a>
+          <a href="{{ anexo_base }}/{{ a.id }}" target="_blank" rel="noopener"><img src="{{ anexo_base }}/{{ a.id }}" alt="{{ a.legenda or a.nome }}" loading="lazy"></a>
           <small class="o-muted cv-anexo-nome" title="{{ a.nome }}">{{ a.nome }}</small>
           {% else %}
-          <a class="cv-doc" href="/servicos/conversa/anexos/{{ a.id }}?baixar=1">{{ a.nome }}</a>
+          <a class="cv-doc" href="{{ anexo_base }}/{{ a.id }}?baixar=1">{{ a.nome }}</a>
           {% endif %}
           {% if a.removido %}<small class="o-muted">removido da OS (cópia guardada)</small>{% endif %}
         </li>
@@ -121,12 +121,12 @@
   {% endfor %}
 </ol>
 {% else %}
-{{ vz.vazio('Nenhuma mensagem ainda.', 'Notas internas, mensagens, anexos e o histórico da OS aparecem nesta linha do tempo.', compacto=True) }}
+{{ vz.vazio('Nenhuma mensagem ainda.', 'Notas internas, mensagens, anexos e o histórico do registro aparecem nesta linha do tempo.', compacto=True) }}
 {% endif %}
 
 {% if pode_escrever %}
 <dialog class="o-modal cv-dlg" id="cv-dlg-atividade" aria-labelledby="cv-dlg-titulo">
-  <form class="cv-dlg-form" method="post" action="/servicos/{{ os.id }}/conversa/atividade" data-loading>
+  <form class="cv-dlg-form" method="post" action="{{ conv_base }}/atividade" data-loading>
     <input type="hidden" name="volta" value="{{ volta }}">
     <header class="cv-dlg-head"><h2 id="cv-dlg-titulo">Agendar atividade</h2></header>
     <div class="cv-dlg-corpo">
@@ -134,12 +134,12 @@
       <label class="o-label" for="cv-at-tipo">Tipo de atividade</label>
       <select id="cv-at-tipo" name="tipo_id" required>{% for t in tipos %}<option value="{{ t.id }}" data-prazo="{{ t.prazo_padrao }}">{{ t.nome }}</option>{% endfor %}</select>
       {% else %}
-      {% call vz.vazio('Nenhum tipo de atividade ativo.', compacto=True) %}{% if pode_configurar %}Cadastre em <a href="/servicos/atividades/tipos">Tipos de atividade</a>.{% endif %}{% endcall %}
+      {% call vz.vazio('Nenhum tipo de atividade ativo.', compacto=True) %}{% if pode_configurar %}Cadastre em <a href="{{ atividade_base }}/tipos">Tipos de atividade</a>.{% endif %}{% endcall %}
       {% endif %}
       <label class="o-label" for="cv-at-resumo">Resumo</label>
       <input id="cv-at-resumo" name="resumo" maxlength="200">
-      <label class="o-label" for="cv-at-status">Status</label>
-      <input id="cv-at-status" value="{{ os.situacao or 'Sem situação' }}" readonly aria-readonly="true">
+      {% if conv_os %}<label class="o-label" for="cv-at-status">Status</label>
+      <input id="cv-at-status" value="{{ os.situacao or 'Sem situação' }}" readonly aria-readonly="true">{% endif %}
       <label class="o-label" for="cv-at-prazo">Data de vencimento</label>
       <input id="cv-at-prazo" type="date" name="prazo" value="{{ tipos[0].prazo_padrao if tipos else hoje.isoformat() }}" min="{{ hoje.isoformat() }}">
       <label class="o-label" for="cv-at-resp">Atribuído a</label>

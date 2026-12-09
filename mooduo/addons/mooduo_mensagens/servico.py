@@ -164,6 +164,19 @@ def nota(env, modelo: str, registro_id, corpo: str, *, anexos=(), tipo_anexo: st
     return m
 
 
+def comentario_interno(env, modelo: str, registro_id, corpo: str, *, anexos=()):
+    """Comunica aos seguidores internos sem enviar e-mail ou simular envio externo."""
+    rec = registro(env, modelo, registro_id, "write")
+    corpo = _texto(corpo)
+    if not corpo and not anexos:
+        raise MensagensErro("Escreva a mensagem ou anexe um arquivo.")
+    f = fio(env, rec)
+    m = criar_mensagem(env, f, tipo="comentario", corpo=corpo, interno=True, direcao="interna")
+    _anexar(env, f, anexos, mensagem_id=m.id)
+    _seguir_autor(env, f)
+    return m
+
+
 def postar(env, modelo: str, registro_id, corpo: str, *, anexos=(), canal: str = "simulado", destino: str | None = None):
     """Mensagem ao cliente. Nesta etapa só pelo canal **simulado** (nada sai do sistema). Exige poder alterar o registro."""
     from .adaptadores import adaptador
@@ -305,6 +318,9 @@ def anexo_para_baixar(env, anexo_id) -> tuple[bytes, str, str] | None:
         a = env["msg.anexo"].browse([aid])
         f = env["msg.fio"].browse([a.fio_id]) if a else None
     if not a or not f:
+        return None
+    from .acesso import FICHAS_NATIVAS
+    if f.modelo in FICHAS_NATIVAS and f.company_id != env.company_id:
         return None
     if a.mensagem_id and env.conn.execute(
             "SELECT 1 FROM msg_mensagem WHERE id = %s AND apagada_em IS NOT NULL", (a.mensagem_id,)).fetchone():

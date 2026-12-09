@@ -159,6 +159,10 @@ def _com_acesso(env, atividade_id):
         return a, None
     with env.acesso.interno():
         f = env["msg.fio"].browse([a.fio_id])
+    from .acesso import FICHAS_NATIVAS
+
+    if f.modelo in FICHAS_NATIVAS and f.company_id != env.company_id:
+        raise AccessError("Atividade não encontrada.")
     perm = "read" if a.responsavel_id == env.user_id else "write"
     rec = registro(env, f.modelo, f.registro_id, perm)
     return a, (f, rec)
@@ -287,10 +291,12 @@ def do_registro(env, modelo: str, registro_id, *, abertas: bool = True) -> list[
             for a in env["msg.atividade"].search(Filter.and_(*cond), order="prazo, id", limit=500)]
 
 
-def minhas(env, *, usuario_id=None, incluir_concluidas: bool = False, limite: int = 500) -> list[dict]:
+def minhas(env, *, usuario_id=None, incluir_concluidas: bool = False, limite: int = 500, so_empresa_ativa: bool = False) -> list[dict]:
     """Atividades do responsável (padrão: quem está logado) nas empresas permitidas, as atrasadas primeiro."""
     uid = usuario_id or env.user_id
     cond = [Filter.eq("responsavel_id", uid)]
+    if so_empresa_ativa:
+        cond.append(Filter.eq("company_id", env.company_id))
     if not incluir_concluidas:
         cond.append(Filter.eq("ativo", True))
     ativs = env["msg.atividade"].search(Filter.and_(*cond), order="prazo, id", limit=limite)

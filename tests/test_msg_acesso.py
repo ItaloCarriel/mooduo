@@ -46,7 +46,7 @@ def test_modelo_sem_chatter_e_registro_inexistente(make_env):
 
     with make_env("A") as env:
         with pytest.raises(AccessError, match="não tem mensagens"):
-            M.nota(env, "core.produto", uuid.uuid4(), "x")
+            M.nota(env, "core.user", uuid.uuid4(), "x")
         with pytest.raises(AccessError, match="não encontrado"):
             M.nota(env, "svc.ordem", uuid.uuid4(), "x")
 

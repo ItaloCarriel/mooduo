@@ -13,7 +13,7 @@
     <div class="cv-ativ-acoes">
       <details class="cv-concluir">
         <summary class="o-btn o-btn-link">Concluir…</summary>
-        <form method="post" action="/servicos/atividades/{{ a.id }}/concluir" enctype="multipart/form-data" data-loading>
+        <form method="post" action="{{ atividade_base }}/{{ a.id }}/concluir" enctype="multipart/form-data" data-loading>
           <input type="hidden" name="volta" value="{{ volta }}">
           <label class="o-label" for="ret-{{ a.id }}">Retorno (opcional)</label>
           <textarea id="ret-{{ a.id }}" name="retorno" rows="2" maxlength="5000"></textarea>
@@ -21,9 +21,9 @@
           <button class="o-btn o-btn-primary" type="submit">Marcar como concluída</button>
         </form>
       </details>
-      <form method="post" action="/servicos/atividades/{{ a.id }}/adiar"><input type="hidden" name="volta" value="{{ volta }}"><input type="hidden" name="dias" value="1"><button class="o-btn o-btn-link" type="submit">+1 dia</button></form>
-      <form method="post" action="/servicos/atividades/{{ a.id }}/adiar"><input type="hidden" name="volta" value="{{ volta }}"><input type="hidden" name="dias" value="7"><button class="o-btn o-btn-link" type="submit">+1 semana</button></form>
-      <form method="post" action="/servicos/atividades/{{ a.id }}/cancelar" data-confirm="Cancelar esta atividade?"><input type="hidden" name="volta" value="{{ volta }}"><button class="o-btn o-btn-link" type="submit">Cancelar</button></form>
+      <form method="post" action="{{ atividade_base }}/{{ a.id }}/adiar"><input type="hidden" name="volta" value="{{ volta }}"><input type="hidden" name="dias" value="1"><button class="o-btn o-btn-link" type="submit">+1 dia</button></form>
+      <form method="post" action="{{ atividade_base }}/{{ a.id }}/adiar"><input type="hidden" name="volta" value="{{ volta }}"><input type="hidden" name="dias" value="7"><button class="o-btn o-btn-link" type="submit">+1 semana</button></form>
+      <form method="post" action="{{ atividade_base }}/{{ a.id }}/cancelar" data-confirm="Cancelar esta atividade?"><input type="hidden" name="volta" value="{{ volta }}"><button class="o-btn o-btn-link" type="submit">Cancelar</button></form>
     </div>
     {% endif %}
   </article>
@@ -36,7 +36,7 @@
   {% if planos %}
   <details class="cv-form">
     <summary>Iniciar plano de atividades</summary>
-    <form method="post" action="/servicos/{{ os.id }}/conversa/plano" data-loading>
+    <form method="post" action="{{ conv_base }}/plano" data-loading>
       <input type="hidden" name="volta" value="{{ volta }}">
       <label class="o-label" for="pl-plano">Plano</label>
       <select id="pl-plano" name="plano_id" required>{% for p in planos %}<option value="{{ p.id }}">{{ p.nome }}</option>{% endfor %}</select>
@@ -55,18 +55,18 @@
     {% for s in seguidores %}
     <li><span>{{ s.nome }}</span>
       {% if s.usuario_id == eu or pode_escrever %}
-      <form method="post" action="/servicos/{{ os.id }}/conversa/deixar"><input type="hidden" name="volta" value="{{ volta }}"><input type="hidden" name="usuario_id" value="{{ s.usuario_id }}"><button class="o-btn o-btn-link" type="submit" aria-label="Remover {{ s.nome }}">Remover</button></form>
+      <form method="post" action="{{ conv_base }}/deixar"><input type="hidden" name="volta" value="{{ volta }}"><input type="hidden" name="usuario_id" value="{{ s.usuario_id }}"><button class="o-btn o-btn-link" type="submit" aria-label="Remover {{ s.nome }}">Remover</button></form>
       {% endif %}
     </li>
     {% else %}
-    <li class="o-chatter-empty">Ninguém segue esta OS.</li>
+    <li class="o-chatter-empty">Ninguém segue este registro.</li>
     {% endfor %}
   </ul>
   {% if not eu_sigo %}
-  <form method="post" action="/servicos/{{ os.id }}/conversa/seguir"><input type="hidden" name="volta" value="{{ volta }}"><button class="o-btn o-btn-secondary" type="submit">Seguir esta OS</button></form>
+  <form method="post" action="{{ conv_base }}/seguir"><input type="hidden" name="volta" value="{{ volta }}"><button class="o-btn o-btn-secondary" type="submit">Seguir este registro</button></form>
   {% endif %}
   {% if pode_escrever %}
-  <form class="cv-add-seg" method="post" action="/servicos/{{ os.id }}/conversa/seguir">
+  <form class="cv-add-seg" method="post" action="{{ conv_base }}/seguir">
     <input type="hidden" name="volta" value="{{ volta }}">
     <select name="usuario_id" aria-label="Incluir seguidor">{% for u in usuarios %}<option value="{{ u.id }}">{{ u.nome }}</option>{% endfor %}</select>
     <button class="o-btn o-btn-link" type="submit">Incluir</button>

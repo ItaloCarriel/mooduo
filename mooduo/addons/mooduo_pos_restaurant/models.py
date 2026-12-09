@@ -319,7 +319,7 @@ class IfoodPedido(_Empresa):
     _order = "recebido_em desc"
     _rec_name = "display_id"
 
-    canal = fields.Selection([("ifood", "iFood"), ("dmuch", "Delivery Much")], "Canal", required=True, default="ifood")
+    canal = fields.Selection([("ifood", "iFood"), ("dmuch", "Delivery Much"), ("food99", "99Food")], "Canal", required=True, default="ifood")
     ifood_id = fields.Char("Código do pedido", required=True, help="Do iFood: o código do pedido. Da Delivery Much: dm: e o código interno.")
     display_id = fields.Char("Número", help="O número curto que a loja e o cliente veem.")
     comanda_id = fields.Many2one("rest.comanda", "Comanda", check_company=True)

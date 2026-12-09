@@ -1,0 +1,27 @@
+sections:
+  - key: food99
+    label: 99Food
+    icon: restaurante
+    order: 61
+    groups:
+      - key: food99_acesso
+        label: Aplicativo e loja
+        settings:
+          - key: food99.client_id
+            label: Client ID do aplicativo
+            help: Fornecido pela 99Food quando o acesso de parceiro for liberado.
+            type: str
+            scope: company
+            max_length: 120
+          - key: food99.client_secret
+            label: Client Secret do aplicativo
+            help: Fica só nesta empresa.
+            type: secret
+            scope: company
+            max_length: 200
+          - key: food99.loja_id
+            label: Código da loja na 99Food
+            help: Só os pedidos dessa loja entram.
+            type: str
+            scope: company
+            max_length: 80

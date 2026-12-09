@@ -1,0 +1,18 @@
+name: mooduo_food99
+display_name: "99Food"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
+license: "Proprietary"
+author: "Mooduo"
+category: "Vendas/Delivery"
+summary: "Integração com a 99Food para restaurantes: cadastro das credenciais do aplicativo e da loja. O recebimento de pedidos ainda não está ligado."
+application: true
+countries: [br]
+runtime: both
+depends: [mooduo_pos_restaurant]
+auto_install: false
+on_demand: true
+models: []
+sync:
+  contract_version: 1
+  publish: []

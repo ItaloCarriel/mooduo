@@ -1,0 +1,21 @@
+/* Contas a pagar e a receber (mooduo/web/templates/contas_lista.html). Só o que é desta tela: o resto é do mooduo.css. */
+.contas-resumo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0 0 12px;
+  color: var(--mooduo-muted, #5b6472);
+}
+.contas-resumo b {
+  color: inherit;
+  font-weight: 600;
+}
+.contas-lista td.num,
+.contas-lista th.num {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.contas-abrir {
+  white-space: nowrap;
+}

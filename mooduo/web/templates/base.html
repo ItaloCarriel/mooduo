@@ -68,8 +68,8 @@
 
   <div class="o-systray">
     {% if apps|selectattr('key', 'equalto', 'chat')|list %}
-    <a class="o-debug-btn" href="/chat" title="Mensagens" aria-label="Mensagens">{{ ui.icon('users') }}</a>
-    <a class="o-debug-btn" href="/chat/atividades" title="Minhas atividades" aria-label="Minhas atividades">{{ ui.icon('clock') }}</a>
+    <a class="o-btn o-btn-link" href="/chat" title="Mensagens" aria-label="Mensagens">{{ ui.icon('users') }}</a>
+    <a class="o-btn o-btn-link" href="/chat/atividades" title="Minhas atividades" aria-label="Minhas atividades">{{ ui.icon('clock') }}</a>
     {% endif %}
     {% if debug %}
     <details class="o-dropdown o-debug" data-dropdown>

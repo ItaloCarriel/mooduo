@@ -106,7 +106,7 @@ def config_envio(env) -> dict:
             return padrao
     elif padrao:
         return {**padrao, "teste": True}
-    raise T.TransporteErro("Nenhum servidor de e-mail configurado. Cadastre um em Configurações › E-mail › "
+    raise T.TransporteErro("Nenhum servidor de e-mail configurado. Cadastre um em Configurações › Comunicação › "
                            "Servidor de e-mail (ou defina MOODUO_SMTP_HOST na instalação).")
 
 
@@ -292,7 +292,7 @@ def enviar_email(env, para, modelo: str | None = None, contexto: dict | None = N
     arquivos = _normalizar_anexos(anexos)
     if eh_marketing and not url_publica(env):
         raise EmailErro("E-mail de marketing precisa do link de descadastro (LGPD): informe o endereço público do "
-                        "sistema em Configurações › E-mail.")
+                        "sistema em Configurações › Comunicação.")
     grupos = [[d] for d in destinos] if eh_marketing and len(destinos) > 1 else [destinos]
     criados = []
     for grupo in grupos:

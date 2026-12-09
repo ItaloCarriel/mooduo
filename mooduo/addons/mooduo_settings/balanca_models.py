@@ -1,4 +1,4 @@
-"""Balanças (Configurações › Balanças): cadastro, log de testes e envios, e agendamento de envio.
+"""Balanças (Configurações › Operação › Balanças): cadastro, log de testes e envios, e agendamento de envio.
 
 A balança é cadastrada com IP e porta TCP. O adaptador (``balancas/adaptadores.py``) é escolhido pela marca.
 O modelo do equipamento e o modelo de etiqueta são listas. O agendamento guarda quando enviar a carga de

@@ -21,7 +21,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-BASE = "https://openapi.didi-food.com"
+BASE = "https://openapi.99food.com"   # domínio atual; o antigo openapi.didi-food.com foi desativado em 29/05/2026
 MOTIVOS_RECUSA = {1010, 1020, 1030, 1040, 1050, 1060, 1080}   # reason_id aceitos pela API ao cancelar
 TOKEN_EXPIRADO = 10102
 

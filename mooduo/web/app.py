@@ -201,6 +201,13 @@ def _scheduler_loop(interval: int, stop: threading.Event) -> None:
                 tick_email()
         except Exception:  # noqa: BLE001
             log.exception("fila de e-mail falhou")
+        try:
+            if _modulos_ativos is not None and "mooduo_infinitepay" in _modulos_ativos:
+                from ..addons.mooduo_infinitepay.servico import tick as tick_infinitepay
+
+                tick_infinitepay()
+        except Exception:  # noqa: BLE001
+            log.error("Fila InfinitePay pendente de processamento")
         try:                                   # restaurante: busca os pedidos do iFood (a cada 30 s por empresa)
             if _modulos_ativos is None or "mooduo_pos_restaurant" in _modulos_ativos:
                 from ..addons.mooduo_pos_restaurant.ifood import tick_ifood
@@ -1289,7 +1296,7 @@ APPS: list[dict] = [
          ("Consulta na venda", "/clientes/consulta"),
          ("Atalhos", [("Pagamento à vista", "/clientes/a-vista"), ("Clientes avulsos", "/clientes/avulsos")])]},
     {"key": "financeiro", "name": "Financeiro", "href": "/financeiro/painel", "module": "mooduo_financeiro",
-     "prefixes": ("/financeiro",), "menus": [
+     "prefixes": ("/financeiro", "/infinitepay"), "menus": [
          ("Painel", "/financeiro/painel"),
          ("Operação", [("Faturas de cliente", "/financeiro/movimentos?f=vendas"),
                        ("Faturas de fornecedor", "/financeiro/movimentos?f=compras"),
@@ -1435,6 +1442,9 @@ def apps_for(installed: set[str], conn=None) -> list[dict]:
     out = []
     for a in APPS:
         ready = bool(a.get("href")) and a["module"] in installed
+        if a['key'] == 'financeiro' and 'mooduo_infinitepay' in installed:
+            a = {**a, 'menus': [*a['menus'], ('InfinitePay', [('Cobranças', '/infinitepay'),
+                                                            ('Conta recebedora', '/infinitepay/contas')])]}
         out.append({**a, "ready": ready})
     if conn is not None:
         custom = custom_apps(conn)
@@ -2229,6 +2239,7 @@ app.include_router(_balancas_router)
 # Módulos sob demanda (como o Odoo): só existem para quem clicou em Instalar em Apps. Sem instalar, o código nem é carregado.
 # ---------------------------------------------------------------------------
 ROTAS_SOB_DEMANDA = {
+    "mooduo_infinitepay": ["infinitepay_web"],
     "mooduo_service": ["servico_web", "aprovacao_web", "agenda_web", "execucao_web", "api_servicos", "mensagens_web", "acesso_web", "salao_balcao_web", "salao_horario_web", "salao_ficha_web"],
     "mooduo_pos_restaurant": ["restaurante_web"],
     "mooduo_pos_retail": ["pdv_web", "pdv_caixas_web", "caixa_controle_web"],

@@ -134,7 +134,7 @@
       <label class="o-label" for="cv-at-tipo">Tipo de atividade</label>
       <select id="cv-at-tipo" name="tipo_id" required>{% for t in tipos %}<option value="{{ t.id }}" data-prazo="{{ t.prazo_padrao }}">{{ t.nome }}</option>{% endfor %}</select>
       {% else %}
-      <p class="o-muted">Nenhum tipo de atividade ativo.{% if pode_configurar %} Cadastre em <a href="/servicos/atividades/tipos">Tipos de atividade</a>.{% endif %}</p>
+      {% call vz.vazio('Nenhum tipo de atividade ativo.', compacto=True) %}{% if pode_configurar %}Cadastre em <a href="/servicos/atividades/tipos">Tipos de atividade</a>.{% endif %}{% endcall %}
       {% endif %}
       <label class="o-label" for="cv-at-resumo">Resumo</label>
       <input id="cv-at-resumo" name="resumo" maxlength="200">

@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Conexão WhatsApp · Meta{% endblock %}
+{% block content %}
+{% set mensagens = {
+  'fora_central': 'A consulta é feita somente na central do Mooduo.',
+  'incompleto': 'Confira o ID da conta, a versão da API e o token salvo nesta empresa.',
+  'recusado': 'A Meta recusou a consulta. Confira o ID da conta e as permissões do token.',
+  'indisponivel': 'Não foi possível consultar a Meta agora. Tente novamente mais tarde.',
+  'inconclusivo': 'A resposta da Meta não confirmou a conta solicitada.',
+  'restricao': 'A Meta localizou a conta e sinalizou restrições para envio. Veja os detalhes no WhatsApp Manager.',
+  'conta_localizada': 'A Meta reconheceu a conta; não informou se ela está disponível para envio.',
+  'conta_disponivel': 'A Meta informou que a conta está disponível para envio. Nenhuma mensagem foi enviada.'
+} %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Configurações', '/configuracoes#sec-whatsapp'), ('Conexão WhatsApp', None)]) }}</div>
+</div>
+<div class="o-content">
+  <div class="o-form-sheet">
+    <h1>Conexão oficial com a Meta</h1>
+    <p>Confira a configuração da empresa ativa sem enviar mensagens ou alterar o número.</p>
+    <dl>
+      <dt>Ambiente</dt><dd>{{ 'Central' if wa.central else 'Instalação local' }}</dd>
+      <dt>Conta WhatsApp Business</dt><dd>{{ 'ID preenchido' if wa.tem_waba else 'Falta um ID numérico' }}</dd>
+      <dt>Número de telefone</dt><dd>{{ 'ID preenchido, ainda não validado' if wa.tem_numero else 'Falta um ID numérico' }}</dd>
+      <dt>Credencial da empresa</dt><dd>{{ 'Token guardado' if wa.tem_token else 'Token não configurado' }}</dd>
+      <dt>Graph API</dt><dd>{{ wa.versao or 'Versão inválida' }}</dd>
+      <dt>Webhook</dt><dd>{{ 'Chaves na central; confira a assinatura na Meta' if wa.webhook_configurado and wa.central else 'Falta configurar na central' }}</dd>
+      <dt>Envio real</dt><dd>{{ 'Liberado nas configurações' if wa.central and wa.envio_empresa and wa.envio_real else 'Não liberado nesta instalação ou empresa' }}</dd>
+    </dl>
+    {% if resultado %}<p role="status"><strong>{{ mensagens[resultado] }}</strong></p>{% endif %}
+    <form method="post" action="/configuracoes/whatsapp/conexao" data-loading>
+      <button class="o-btn o-btn-primary" type="submit"{% if not (wa.central and wa.tem_waba and wa.tem_token and wa.versao) %} disabled{% endif %}>Verificar conta na Meta</button>
+    </form>
+    <h2>Usar o número atual em coexistência</h2>
+    <ol>
+      <li>Confirme que o app do provedor está habilitado pela Meta para Cadastro Incorporado e coexistência.</li>
+      <li>No fluxo oficial, escolha a empresa e o número que já usa no WhatsApp Business. Confirme o vínculo no celular quando a Meta solicitar.</li>
+      <li>Confira a forma de pagamento e a aprovação dos modelos no WhatsApp Manager antes de enviar.</li>
+    </ol>
+    <p>O cadastro automático ainda não está disponível no Mooduo. Esta tela não confirma vínculo do número, inscrição do webhook, pagamento ou aprovação de modelos.</p>
+    <a href="https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/" rel="noopener noreferrer" target="_blank">Guia oficial da Meta</a>
+  </div>
+</div>
+{% endblock %}

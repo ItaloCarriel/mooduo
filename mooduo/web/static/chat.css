@@ -48,3 +48,47 @@
   .ch-grade { grid-template-columns: 1fr; }
   .ch-lista { position: static; max-height: none; }
 }
+/* ações do chat: citação, reações, fixada, presença, abas, busca e configurações da conversa */
+.ch-citacao { margin: 4px 0 6px; padding: 4px 10px; border-left: 3px solid var(--mooduo-border); font-size: var(--o-fs-sm);
+  color: var(--mooduo-text-muted); background: var(--mooduo-surface); }
+.ch-citacao span { white-space: pre-wrap; }
+.ch-citacao a { margin-left: 8px; }
+.ch-fixada { border-left: 3px solid var(--mooduo-primary); }
+.ch-reacoes { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+.ch-reacoes form { margin: 0; }
+.ch-reacao { border: 1px solid var(--mooduo-border); border-radius: 12px; padding: 0 8px; background: var(--mooduo-surface);
+  color: var(--mooduo-text); font: inherit; font-size: var(--o-fs-sm); cursor: pointer; }
+.ch-reacao-eu { border-color: var(--mooduo-primary); background: var(--mooduo-primary-tint); }
+.ch-emojis-painel { display: flex; flex-wrap: wrap; gap: 2px; padding: 4px 0; }
+.ch-emojis-painel form { margin: 0; }
+.ch-emoji { border: 0; background: none; font-size: 1.1rem; cursor: pointer; padding: 2px 4px; border-radius: 4px; }
+.ch-emoji:hover { background: var(--mooduo-primary-tint); }
+.ch-reagir, .ch-emojis, .ch-editar-msg { display: inline-block; }
+.ch-reagir[open], .ch-emojis[open], .ch-editar-msg[open] { display: block; }
+.ch-msg-acoes > form { display: inline; }
+.ch-ponto { display: inline-block; width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--mooduo-text-muted);
+  flex: none; }
+.ch-ponto.ch-online { background: #2e9e5b; border-color: #2e9e5b; }
+.ch-lista .ch-silenciado { font-size: 11px; }
+.ch-direto-novo { display: flex; flex-direction: column; gap: 6px; padding: 8px 16px; }
+.ch-direto-novo select { font: inherit; padding: 4px 6px; border: 1px solid var(--mooduo-border); border-radius: 4px; }
+.ch-direto-novo .o-btn { align-self: flex-start; }
+.ch-abas { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; border-bottom: 1px solid var(--mooduo-border);
+  margin-bottom: 12px; padding-bottom: 6px; }
+.ch-abas a { color: var(--mooduo-text); text-decoration: none; padding: 4px 2px; }
+.ch-abas a[aria-current] { color: var(--mooduo-primary); font-weight: 600; border-bottom: 2px solid var(--mooduo-primary); }
+.ch-buscar { display: flex; gap: 6px; margin-left: auto; }
+.ch-buscar input[type="search"] { font: inherit; padding: 4px 8px; border: 1px solid var(--mooduo-border); border-radius: 4px; min-width: 200px; }
+.ch-titulo-aba { font-size: 1rem; margin: 0 0 8px; }
+.ch-config { margin-bottom: 12px; border: 1px solid var(--mooduo-border); border-radius: var(--radius-sheet); padding: 8px 16px;
+  background: var(--mooduo-surface); }
+.ch-config summary { cursor: pointer; list-style: none; }
+.ch-config-form { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.ch-config-form input, .ch-config-form select { font: inherit; padding: 4px 6px; border: 1px solid var(--mooduo-border); border-radius: 4px; }
+.ch-resposta-faixa { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 6px 10px; margin-bottom: 6px;
+  background: var(--mooduo-primary-tint); border-radius: 4px; font-size: var(--o-fs-sm); }
+.ch-resposta-faixa span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-lista-anexos { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.ch-lista-anexos li { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.ch-de-canal { margin-top: 10px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+@media (max-width: 900px) { .ch-buscar { margin-left: 0; } }

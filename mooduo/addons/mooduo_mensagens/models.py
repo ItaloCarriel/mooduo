@@ -115,7 +115,8 @@ class Canal(_Empresa):
     _description = "Canal de equipe"
     _order = "nome"
 
-    nome = fields.Char("Nome", required=True)
+    nome = fields.Char("Nome")                 # vazio só na mensagem direta (tipo 'direto'): o nome é o da outra pessoa
+    tipo = fields.Char("Tipo", default="canal")  # 'canal' ou 'direto' (mensagem direta: 2 membros, sem nome)
     descricao = fields.Text("Descrição")
     privado = fields.Boolean("Privado", default=False)
     criado_por = fields.Many2one("core.user", "Criado por", readonly=True)

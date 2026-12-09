@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+{% import "_vazio.html" as vz %}
+{% block title %}{{ atual.nome if atual else 'Chat' }}{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/static/conversa.css?v={{ version }}">
+<link rel="stylesheet" href="/static/chat.css?v={{ version }}">
+{% set facetas = ([{'kind': 'field', 'label': 'Canal: ' ~ q, 'remove': url_with(request, q=None)}] if q else []) %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Chat', '/chat')] + ([(atual.nome, None)] if atual else [])) }}
+    <div class="o-form-buttons"><a class="o-btn o-btn-primary" href="/chat/novo">Novo canal</a></div>
+  </div>
+  <div class="o-cp-center">{{ ui.searchview(request.url.path, q, facetas, placeholder='Buscar canal pelo nome…', custom_filters='<div class="o-search-col"><p class="o-muted">Busque o canal pelo nome.</p></div>'|safe) }}</div>
+  <div class="o-cp-right">
+    {% if atual %}<a class="o-btn o-btn-secondary" href="/chat/{{ atual.id }}{% if q %}?q={{ q|urlencode }}{% endif %}" title="Recarregar a conversa">Atualizar</a>{% endif %}
+  </div>
+</div>
+
+<div class="o-content ch-grade">
+  <nav class="ch-lista" aria-label="Canais">
+    <h2>Meus canais</h2>
+    <ul>
+      {% for c in canais %}
+      <li><a href="/chat/{{ c.id }}{% if q %}?q={{ q|urlencode }}{% endif %}"{% if atual and atual.id == c.id %} aria-current="page"{% endif %}>
+        <span class="ch-nome{% if c.nao_lidas %} ch-tem-nao-lidas{% endif %}"># {{ c.nome }}</span>{% if c.privado %}<span class="o-tag" title="Canal privado">privado</span>{% endif %}
+        {%- if c.nao_lidas %}<span class="o-badge o-badge-info ch-nao-lidas" title="{{ c.nao_lidas }} mensage{{ 'ns' if c.nao_lidas != 1 else 'm' }} não lida{{ 's' if c.nao_lidas != 1 }}">{{ c.nao_lidas if c.nao_lidas < 100 else '99+' }}</span>{% endif %}</a></li>
+      {% else %}
+      <li class="ch-vazio">{{ 'Nenhum canal com este nome.' if q else 'Você ainda não está em nenhum canal.' }}</li>
+      {% endfor %}
+    </ul>
+    {% if outros %}
+    <h2>Canais públicos</h2>
+    <ul>
+      {% for c in outros %}
+      <li><a href="/chat/{{ c.id }}{% if q %}?q={{ q|urlencode }}{% endif %}"{% if atual and atual.id == c.id %} aria-current="page"{% endif %}>
+        <span class="ch-nome"># {{ c.nome }}</span></a></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% if arquivados is not none %}
+    <h2>Arquivados</h2>
+    <ul>
+      {% for c in arquivados %}
+      <li class="ch-arquivado"><span class="ch-nome"># {{ c.nome }}</span>
+        <form method="post" action="/chat/{{ c.id }}/desarquivar"><button class="o-btn o-btn-link" type="submit">Reabrir</button></form></li>
+      {% else %}
+      <li class="ch-vazio">Nenhum canal arquivado que você possa reabrir.</li>
+      {% endfor %}
+    </ul>
+    <p class="ch-rodape"><a href="/chat">Esconder arquivados</a></p>
+    {% else %}
+    <p class="ch-rodape"><a href="/chat?arquivados=1">Canais arquivados</a></p>
+    {% endif %}
+  </nav>
+
+  <section aria-label="Conversa">
+    {% if not atual %}
+    {{ vz.vazio('Escolha um canal.', 'Os canais da equipe ficam à esquerda. Crie um canal público para todos da empresa ou um privado só para os membros.', compacto=True) }}
+    {% else %}
+    <header class="ch-cab">
+      <div>
+        <h1># {{ atual.nome }} <span class="o-badge {{ 'o-badge-wait' if atual.privado else 'o-badge-info' }}">{{ 'Privado' if atual.privado else 'Público' }}</span></h1>
+        {% if atual.descricao %}<p>{{ atual.descricao }}</p>{% endif %}
+        <p title="{{ membros|map(attribute='nome')|join(', ') }}">{{ membros|length }} membro{{ 's' if membros|length != 1 }}: {{ membros|map(attribute='nome')|join(', ') }}</p>
+      </div>
+      <div class="ch-acoes">
+        {% if atual.pode_alterar %}<a class="o-btn o-btn-secondary" href="/chat/{{ atual.id }}/editar">Editar canal</a>
+        <form method="post" action="/chat/{{ atual.id }}/arquivar" data-confirm="O canal some da lista e ninguém escreve mais nele. As mensagens ficam guardadas e quem criou ou o administrador pode reabri-lo em Canais arquivados." data-confirm-title="Arquivar o canal?" data-confirm-ok="Arquivar">
+          <button class="o-btn o-btn-link" type="submit">Arquivar</button></form>{% endif %}
+        {% if atual.membro %}
+        <form method="post" action="/chat/{{ atual.id }}/sair" data-confirm="{{ 'Para voltar a um canal privado, alguém precisa incluir você de novo.' if atual.privado else 'Você pode entrar de novo quando quiser.' }}" data-confirm-title="Sair do canal?" data-confirm-ok="Sair">
+          <button class="o-btn o-btn-link" type="submit">Sair do canal</button></form>
+        {% else %}
+        <form method="post" action="/chat/{{ atual.id }}/entrar"><button class="o-btn o-btn-primary" type="submit">Entrar no canal</button></form>
+        {% endif %}
+      </div>
+    </header>
+
+    {% if conversa.mensagens %}
+    <ol class="o-thread cv-thread">
+      {% if conversa.tem_anteriores %}<li><a class="ch-anteriores" href="?pagina={{ conversa.pagina + 1 }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}">Mensagens anteriores</a></li>{% endif %}
+      {% for m in conversa.mensagens %}
+      {% set dia = (m.quando|dt)[:10] %}{% if loop.changed(dia) %}<li class="cv-dia" role="separator"><span>{{ dia }}</span></li>{% endif %}
+      <li class="o-message{% if m.eu_mencionado %} ch-eu-mencionado{% endif %}" id="m-{{ m.id }}">
+        <span class="o-msg-avatar cv-avatar" aria-hidden="true">{{ (m.autor or '?')|initials }}</span>
+        <div class="o-msg-body">
+          <div class="o-msg-head">
+            <span><b>{{ m.autor }}</b>{% if m.editada_em %} <small class="o-muted" title="{{ m.editada_em|dt }}">(editada)</small>{% endif %}</span>
+            <time datetime="{{ m.quando }}" title="{{ m.quando|dt }}">{{ (m.quando|dt)[11:] or (m.quando|dt) }}</time>
+          </div>
+          {% if m.apagada %}
+          <div class="cv-corpo ch-apagada">Mensagem apagada</div>
+          {% else %}
+          {% if m.corpo %}<div class="cv-corpo">{{ m.corpo }}</div>{% endif %}
+          {% if m.anexos %}
+          <ul class="ch-anexos">
+            {% for a in m.anexos %}{% set url = '/chat/' ~ atual.id ~ '/anexos/' ~ a.id %}
+            <li class="ch-anexo ch-anexo-{{ a.tipo }}">
+              {% if a.tipo == 'imagem' %}<a href="{{ url }}" target="_blank" rel="noopener"><img src="{{ url }}" alt="{{ a.nome }}" loading="lazy"></a>
+              {% elif a.tipo == 'video' %}<video controls preload="metadata" src="{{ url }}">Seu navegador não toca este vídeo.</video>
+              {% elif a.tipo == 'audio' %}<audio controls preload="metadata" src="{{ url }}">Seu navegador não toca este áudio.</audio>
+              {% endif %}
+              <a class="ch-anexo-nome" href="{{ url }}?baixar=1" download>{{ a.nome }}</a>
+              <small class="o-muted">{{ '%.1f MB'|format(a.tamanho / 1048576) if a.tamanho >= 1048576 else '%d KB'|format(((a.tamanho + 1023) // 1024)) }}</small>
+            </li>
+            {% endfor %}
+          </ul>
+          {% endif %}
+          {% endif %}
+          {% if m.mencionados %}<div class="ch-mencoes">Mencionou: {{ m.mencionados|join(', ') }}</div>{% endif %}
+          {% if m.meu %}
+          <div class="ch-msg-acoes">
+            <details>
+              <summary class="o-btn o-btn-link">Editar</summary>
+              <form method="post" action="/chat/{{ atual.id }}/mensagens/{{ m.id }}/editar" data-loading>
+                <label class="o-label" for="ed-{{ m.id }}">Corrigir a mensagem</label>
+                <textarea id="ed-{{ m.id }}" name="corpo" maxlength="20000"{% if not m.anexos %} required{% endif %}>{{ m.corpo }}</textarea>
+                <div><button class="o-btn o-btn-primary" type="submit">Salvar</button></div>
+              </form>
+            </details>
+            <form method="post" action="/chat/{{ atual.id }}/mensagens/{{ m.id }}/apagar" data-confirm="No lugar dela fica &quot;Mensagem apagada&quot;, com seu nome e a hora. O texto e os anexos saem para todos." data-confirm-title="Apagar a mensagem?" data-confirm-ok="Apagar">
+              <button class="o-btn o-btn-link" type="submit">Apagar</button></form>
+          </div>
+          {% endif %}
+        </div>
+      </li>
+      {% endfor %}
+      {% if conversa.pagina > 0 %}<li><a class="ch-anteriores" href="?pagina={{ conversa.pagina - 1 }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}">Mensagens mais novas</a></li>{% endif %}
+    </ol>
+    {% else %}
+    {{ vz.vazio('Nenhuma mensagem ainda.', 'Escreva a primeira mensagem do canal. Use @nome para chamar alguém.', compacto=True) }}
+    {% endif %}
+
+    <span id="fim"></span>
+    {% if atual.membro %}
+    <form class="cv-composer ch-composer" method="post" action="/chat/{{ atual.id }}/mensagens" enctype="multipart/form-data" data-loading data-ch-composer>
+      <label class="o-label" for="ch-corpo">Mensagem para # {{ atual.nome }}</label>
+      <textarea id="ch-corpo" name="corpo" rows="3" maxlength="20000" placeholder="Escreva aqui. Use @nome para mencionar alguém do canal."></textarea>
+      <div class="ch-anexar">
+        <input type="file" name="arquivo" multiple aria-label="Anexar arquivos (imagem, vídeo, áudio ou documento)"
+               accept="image/*,video/*,audio/*,application/pdf,.txt,.csv,.zip,.xml,.doc,.docx,.xls,.xlsx,.pptx">
+        <button class="o-btn o-btn-secondary" type="button" data-ch-gravar hidden>Gravar áudio</button>
+        <span class="o-muted ch-gravando" data-ch-estado role="status" aria-live="polite"></span>
+        <input type="file" name="arquivo" data-ch-audio hidden tabindex="-1" aria-hidden="true">
+        <small class="o-muted" data-ch-sem-gravador hidden>Seu navegador não grava áudio aqui: anexe um arquivo de áudio.</small>
+      </div>
+      <div class="cv-composer-pe">
+        <small class="o-muted">Até {{ max_anexos }} arquivos, {{ limite_mb }} MB cada. A conversa atualiza ao enviar ou no botão Atualizar.</small>
+        <span class="cv-espaco"></span>
+        <button class="o-btn o-btn-primary" type="submit" data-loading-text="Enviando…">Enviar</button>
+      </div>
+    </form>
+    {% else %}
+    <div class="o-alert o-alert-info ch-composer" role="status">{{ ui.icon('alert') }}<div>Entre no canal para escrever.</div></div>
+    {% endif %}
+    {% endif %}
+  </section>
+</div>
+<script src="/static/chat.js?v={{ version }}" defer></script>
+{% endblock %}

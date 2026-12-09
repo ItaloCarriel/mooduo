@@ -7,6 +7,7 @@ pessoa enxerga o **registro pai** fica no serviço (``acesso.py``): a RLS só ga
 from __future__ import annotations
 
 from mooduo.orm import Filter, Model, fields
+from mooduo.orm.domain import Raw
 
 TIPOS_MENSAGEM = [
     ("comentario", "Mensagem"), ("nota", "Nota interna"), ("sistema", "Sistema"), ("alteracao", "Alteração"),
@@ -101,6 +102,34 @@ class Mensagem(_Empresa):
     anonimizada_em = fields.Datetime("Anonimizada em")
     origem_modelo = fields.Char("Origem (modelo)", readonly=True)
     origem_id = fields.UUID("Origem (registro)", readonly=True)
+
+
+class Canal(_Empresa):
+    """Canal de equipe do chat interno (o ``discuss.channel`` do Odoo). As mensagens ficam no fio do canal
+    (``msg.fio`` com ``modelo = 'msg.canal'``) e os membros são os seguidores desse fio: ver ``canais.py``.
+
+    Regra de registro: canal privado só aparece para quem é membro (vale também para o administrador; só o sistema,
+    sem usuário, vê todos). O canal público aparece para todos da empresa."""
+
+    _name = "msg.canal"
+    _description = "Canal de equipe"
+    _order = "nome"
+
+    nome = fields.Char("Nome", required=True)
+    descricao = fields.Text("Descrição")
+    privado = fields.Boolean("Privado", default=False)
+    criado_por = fields.Many2one("core.user", "Criado por", readonly=True)
+    criado_em = fields.Datetime("Criado em", readonly=True)
+    ativo = fields.Boolean("Ativo", default=True)
+
+    def _rule_domain(self):
+        base = super()._rule_domain()
+        if self.env.user_id is None:
+            return base
+        return Filter.and_(base, Raw(
+            "(NOT t.privado OR EXISTS (SELECT 1 FROM msg_fio f JOIN msg_seguidor s ON s.fio_id = f.id"
+            " WHERE f.modelo = 'msg.canal' AND f.registro_id = t.id AND f.company_id = t.company_id"
+            " AND s.usuario_id = %s))", (self.env.user_id,)))
 
 
 class Seguidor(_Empresa):

@@ -6,7 +6,6 @@ Entra pelo roteador de ``servico_web`` (o registro de rotas sob demanda em ``app
 from __future__ import annotations
 
 import datetime as dt
-import html
 import uuid
 from urllib.parse import quote
 
@@ -304,10 +303,12 @@ def conversa_anexo(request: Request, aid: uuid.UUID, baixar: int = 0):
     inline = mime.startswith("image/") or mime == "application/pdf"
     disp = "attachment" if baixar or not inline else "inline"
     seguro = nome.replace("\\", "_").replace("/", "_").replace('"', "")
+    # o cabeçalho vai em latin-1: o filename= leva só ASCII; o nome de verdade (acentos, emoji) vai no filename*
+    ascii_ = "".join(ch if 32 <= ord(ch) < 127 else "_" for ch in seguro) or "anexo"
     return Response(dados, media_type=mime, headers={
         "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
-        "Content-Disposition": f"{disp}; filename=\"{html.escape(seguro, quote=True)}\"; filename*=UTF-8''{quote(seguro)}"})
+        "Content-Disposition": f"{disp}; filename=\"{ascii_}\"; filename*=UTF-8''{quote(seguro)}"})
 
 
 # ------------------------------------------------------------------ ações na atividade

@@ -173,6 +173,27 @@ def _tipo_msg(m: dict) -> str:
     return "mensagem"
 
 
+_MESES = ("jan.", "fev.", "mar.", "abr.", "mai.", "jun.", "jul.", "ago.", "set.", "out.", "nov.", "dez.")
+
+
+def _dia_extenso(dia: dt.date) -> str:
+    """"8 de dez. de 2026": o separador por dia da linha do tempo."""
+    return f"{dia.day} de {_MESES[dia.month - 1]} de {dia.year}"
+
+
+def _rotulos_quando(quando, env, hoje: dt.date) -> tuple[str, str]:
+    """(separador do dia, hora): "Hoje às 09:10", "Ontem às 11:36" ou só a hora. Vazio se a data não for datetime."""
+    local = clock.local(quando, env)                               # no fuso da empresa
+    if not isinstance(local, dt.datetime):
+        return "", ""
+    dia, hora = local.date(), local.strftime("%H:%M")
+    if dia == hoje:
+        return _dia_extenso(dia), f"Hoje às {hora}"
+    if dia == hoje - dt.timedelta(days=1):
+        return _dia_extenso(dia), f"Ontem às {hora}"
+    return _dia_extenso(dia), hora
+
+
 def dados_conversa(env, rid, filtro: str = "tudo", *, embutido: bool = False) -> dict:
     """Tudo o que a conversa da O.S. mostra (página própria e aba do formulário). Não confere o módulo: quem chama confere.
     ``embutido``: a conversa está no painel lateral da ficha; sem a barra de filtros e voltando para a ficha."""
@@ -181,8 +202,10 @@ def dados_conversa(env, rid, filtro: str = "tudo", *, embutido: bool = False) ->
     ordem = AC.registro(env, MODELO, rid, "read")                  # 403 sem acesso; técnico só nas dele
     SV.garantir_legado(env, MODELO, rid)                            # histórico antigo (svc.evento/svc.anexo) no fio
     msgs = [] if filtro == "alteracoes" else SV.mensagens(env, MODELO, rid, filtro=filtro)
+    hoje = clock.hoje(env)
     for m in msgs:
         m["classe"] = _tipo_msg(m)
+        m["dia"], m["hora"] = _rotulos_quando(m["quando"], env, hoje)
     alteracoes = _alteracoes(env, rid)                              # vazio se o cadastro não publica na outbox
     if filtro in ("tudo", "alteracoes"):
         msgs = sorted(msgs + alteracoes, key=lambda m: m["quando"] or _MUITO_ANTES, reverse=True)
@@ -194,18 +217,26 @@ def dados_conversa(env, rid, filtro: str = "tudo", *, embutido: bool = False) ->
     info = {"id": ordem.id, "nome": ordem.nome or "", "cliente": getattr(ordem, "cliente_nome", "") or "",
             "destino": SV.destino_do_registro(env, ordem) or ""}
     info["destino_fmt"] = _telefone_fmt(info["destino"])
+    sid = getattr(ordem, "situacao_id", None)
+    with env.acesso.interno():                                      # só o nome da situação (Status do agendamento)
+        sit = env["svc.situacao"].browse([getattr(sid, "id", sid)]) if sid else None
+    info["situacao"] = sit.nome if sit else ""
     from ..views import ramo_do_env
     from ..addons.mooduo_mensagens import armazenamento as ARM
 
     pet = ramo_do_env(env) in ("petshop", "salao", "barbearia")
+    tipos = AT.tipos(env, MODELO) if pode_escrever else []
     return dict(
         os=info, msgs=msgs, filtro=filtro, filtros=filtros, seguidores=segs,
         eu_sigo=any(s["usuario_id"] == env.user_id for s in segs), atividades=atividades,
-        tipos=[{"id": t.id, "nome": t.nome} for t in AT.tipos(env, MODELO)] if pode_escrever else [],
+        # prazo_padrao: a data de vencimento que o modal sugere (hoje + prazo do tipo), igual ao agendar sem data
+        tipos=[{"id": t.id, "nome": t.nome,
+                "prazo_padrao": AT.somar_prazo(hoje, t.prazo_qtd or 0, t.prazo_unidade or "dias").isoformat()}
+               for t in tipos],
         usuarios=usuarios(env) if pode_escrever else [],
         planos=[{"id": p.id, "nome": p.nome} for p in PL.planos_do_modelo(env, MODELO)] if pode_escrever else [],
         pode_escrever=pode_escrever, pode_nota=pode_nota, pode_configurar=AC.pode_configurar(env),
-        eu=env.user_id, limite_mb=ARM.limite_bytes(env) // (1024 * 1024), hoje=clock.hoje(env), pet=pet,
+        eu=env.user_id, limite_mb=ARM.limite_bytes(env) // (1024 * 1024), hoje=hoje, pet=pet,
         embutido=embutido, volta=(f"/servicos/{rid}" if embutido else f"/servicos/{rid}/conversa"),
         url_tela=f"/servicos/{rid}/conversa")
 
@@ -290,6 +321,7 @@ async def conversa_deixar(request: Request, rid: uuid.UUID):
 async def conversa_atividade(request: Request, rid: uuid.UUID):
     form = await request.form()
     _AC, _SV, AT, _PL = _mods()
+    concluir = str(form.get("acao") or "") == "concluir"            # "Agendar e marcar como concluído"
 
     def fazer(env):
         tipo = _uuid(form.get("tipo_id"))
@@ -297,11 +329,15 @@ async def conversa_atividade(request: Request, rid: uuid.UUID):
             from ..addons.mooduo_mensagens.acesso import MensagensErro
 
             raise MensagensErro("Escolha o tipo de atividade.")
-        return AT.agendar(env, MODELO, rid, tipo, prazo=_data(form.get("prazo")),
-                          responsavel_id=_uuid(form.get("responsavel_id")), resumo=str(form.get("resumo") or ""),
-                          nota=str(form.get("nota") or ""))
+        atividade = AT.agendar(env, MODELO, rid, tipo, prazo=_data(form.get("prazo")),
+                               responsavel_id=_uuid(form.get("responsavel_id")), resumo=str(form.get("resumo") or ""),
+                               nota=str(form.get("nota") or ""))
+        if concluir:                                                # a nota vira o retorno no fio, como no concluir
+            AT.concluir(env, atividade.id, str(form.get("nota") or ""))
+        return atividade
 
-    return _acao(request, _volta(form, f"/servicos/{rid}/conversa"), fazer, "Atividade agendada.")
+    return _acao(request, _volta(form, f"/servicos/{rid}/conversa"), fazer,
+                 lambda _res: "Atividade agendada e marcada como concluída." if concluir else "Atividade agendada.")
 
 
 @router.post("/servicos/{rid}/conversa/plano")

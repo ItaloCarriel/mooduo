@@ -45,6 +45,8 @@ def test_os_salva_mostra_conversa_no_painel_com_a_mensagem(web_qa):
     depois = web_qa.get(f"/servicos/{rid}").text
     assert "Cliente pediu orçamento por escrito" in depois and "Nota interna" in depois
     assert 'data-chatter-abas' in depois                                                        # a aba segue no formulário
+    assert 'data-cv-atividade' in depois and 'id="cv-dlg-atividade"' in depois                  # barra e modal no painel
+    assert "/static/conversa.js" in depois and 'data-cv-modo="nota"' in depois                  # nota e mensagem no painel
 
 
 def test_botao_inteligente_abre_a_aba_e_nao_vai_para_outra_tela(web_qa):

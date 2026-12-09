@@ -8,6 +8,8 @@ não enxerga o contrato, nem os bens, cláusulas e fotos dele.
 
 from __future__ import annotations
 
+from decimal import Decimal
+
 from mooduo import clock
 from mooduo.orm import Filter, Model, computed, fields
 from mooduo.orm.domain import Raw, compile_domain
@@ -18,6 +20,24 @@ ESTADOS_CONTRATO = [("rascunho", "Rascunho"), ("assinado", "Assinado"), ("em_and
                     ("encerrado", "Encerrado"), ("cancelado", "Cancelado")]
 ESTADOS_ITEM = [("pendente", "Pendente"), ("retirado", "Retirado"), ("devolvido", "Devolvido"), ("cancelado", "Cancelado")]
 TIPOS_FOTO = [("retirada", "Retirada"), ("devolucao", "Devolução")]
+PERIODICIDADES = [("impressao", "Por impressão"), ("diaria", "Diária"), ("semanal", "Semanal"), ("mensal", "Mensal"),
+                  ("anual", "Anual"), ("fixo", "Fixo")]
+CAMPOS_DE_VALOR = ("quantidade", "valor_unitario", "periodicidade")
+
+
+def preco_do_bem(env, bem_id, periodicidade=None):
+    """(valor, periodicidade) da tabela para o bem: preço do próprio bem antes do preço do tipo de bem. ``None`` se não
+    há preço. Com ``periodicidade``, só essa; sem ela, a primeira que houver."""
+    row = env.conn.execute(
+        """SELECT p.valor, p.periodicidade
+             FROM loc_preco p JOIN loc_bem b ON b.id = %(bem)s
+            WHERE p.company_id = %(cid)s AND p.ativo
+              AND (p.bem_id = b.id OR (p.bem_id IS NULL AND p.tipo = b.tipo))
+              AND (%(per)s::text IS NULL OR p.periodicidade = %(per)s::text)
+            ORDER BY (p.bem_id IS NULL), p.id
+            LIMIT 1""",
+        {"bem": bem_id, "cid": env.company_id, "per": periodicidade or None}).fetchone()
+    return (row[0], row[1]) if row else None
 
 
 def _cliente_sql(env, coluna: str) -> Raw:
@@ -67,22 +87,71 @@ def _contrato_so_em_rascunho(model, vals, rec):
     return vals
 
 
-def _padroes_item(model, vals, rec):
-    """Ao acrescentar um bem na grade: produto do bem e período do contrato, se não vierem preenchidos."""
-    if rec is not None:
+def _data_do_campo(model, vals, rec, campo: str):
+    """Valor do campo no que vai ser gravado: o que veio em ``vals`` (convertido) ou o que o registro já tem."""
+    if campo in vals:
+        return model._fields[campo].convert(vals[campo])
+    return getattr(rec, campo) if rec is not None else None
+
+
+def _datas_do_contrato(model, vals, rec):
+    """Início e fim são do cabeçalho e valem para todos os bens. Sem uma delas, ou com o fim antes do início, recusa
+    com a mensagem da tela do contrato (não a da linha de bem)."""
+    if rec is not None and not ({"inicio", "fim"} & set(vals)):
+        return vals
+    inicio = _data_do_campo(model, vals, rec, "inicio")
+    fim = _data_do_campo(model, vals, rec, "fim")
+    if not inicio or not fim:
+        raise ValueError("Preencha o início e o fim do contrato: as datas valem para todos os bens.")
+    if fim < inicio:
+        raise ValueError("O fim do contrato tem de ser igual ou depois do início.")
+    return vals
+
+
+def _datas_do_bem(model, vals, rec):
+    """Cada bem do contrato tem as datas do cabeçalho, na criação e em qualquer alteração (o servidor copia; a tela
+    não manda data nenhuma). Assim a reserva e a disponibilidade sempre seguem o período do contrato."""
+    contrato_id = vals["contrato_id"] if "contrato_id" in vals else (rec.contrato_id if rec is not None else None)
+    if not contrato_id:
         return vals
     env = model.env
     vals = dict(vals)
-    if vals.get("bem_id") and not vals.get("produto_id"):
+    if vals.get("bem_id") and not vals.get("produto_id") and rec is None:
         bem = env["loc.bem"].browse([vals["bem_id"]])
         if bem:
             vals["produto_id"] = bem.produto_id
-    if vals.get("contrato_id") and not (vals.get("inicio") and vals.get("fim")):
-        contrato = env["loc.contrato"].browse([vals["contrato_id"]])
-        if contrato:
-            vals["inicio"] = vals.get("inicio") or contrato.inicio
-            vals["fim"] = vals.get("fim") or contrato.fim
+    contrato = env["loc.contrato"].browse([contrato_id])
+    if contrato:
+        vals["inicio"] = contrato.inicio
+        vals["fim"] = contrato.fim
     return vals
+
+
+def _valores_do_bem(model, vals, rec):
+    """Quantidade, valor unitário, periodicidade e total da linha. Ao escolher o bem, o valor vem da tabela de preços
+    (se o usuário não mandou um valor). Depois de assinado, nada disso muda (o banco também recusa)."""
+    env = model.env
+    if rec is not None and rec.travado:
+        for campo in CAMPOS_DE_VALOR:
+            if campo in vals and not _igual(model, campo, vals[campo], getattr(rec, campo)):
+                raise ValueError("Bem reservado por contrato assinado: quantidade e valor não mudam. "
+                                 "Cancele o contrato e faça outro.")
+        return vals
+    vals = dict(vals)
+    if "quantidade" not in vals and (rec is None or rec.quantidade is None):
+        vals["quantidade"] = 1
+    bem_id = vals["bem_id"] if "bem_id" in vals else (rec.bem_id if rec is not None else None)
+    if bem_id and "valor_unitario" not in vals and (rec is None or "bem_id" in vals):
+        preco = preco_do_bem(env, bem_id, vals.get("periodicidade"))
+        if preco:
+            vals["valor_unitario"] = preco[0]
+            vals.setdefault("periodicidade", preco[1])
+    qtd = _data_do_campo(model, vals, rec, "quantidade")
+    valor = _data_do_campo(model, vals, rec, "valor_unitario")
+    vals["total"] = (qtd * valor).quantize(Decimal("0.01")) if qtd is not None and valor is not None else None
+    return vals
+
+
 
 
 class _Empresa(Model):
@@ -165,18 +234,46 @@ class ModeloSecao(_Empresa):
     ordem = fields.Integer("Ordem", default=1)
 
 
+def _preco_exige_bem_ou_tipo(model, vals, rec):
+    bem = vals["bem_id"] if "bem_id" in vals else (rec.bem_id if rec is not None else None)
+    tipo = vals["tipo"] if "tipo" in vals else (rec.tipo if rec is not None else None)
+    if not bem and not tipo:
+        raise ValueError("Escolha o bem ou o tipo de bem deste preço.")
+    return vals
+
+
+class Preco(_Empresa):
+    """Tabela de preços: o valor de um bem (ou de todos os bens de um tipo) por periodicidade. Ao escolher o bem no
+    contrato, o valor unitário vem daqui. Franquia e excedente da impressora ficam aqui para a cobrança (fase 2)."""
+
+    _name = "loc.preco"
+    _description = "Preço de locação"
+    _order = "bem_id, tipo, periodicidade"
+    _rec_name = "periodicidade"
+    _vals_hooks = [_preco_exige_bem_ou_tipo]
+
+    bem_id = fields.Many2one("loc.bem", "Bem", help="Preço deste bem. Vazio: vale o tipo de bem abaixo.")
+    tipo = fields.Selection(TIPOS_BEM, "Tipo de bem", help="Vale para os bens deste tipo que não têm preço próprio.")
+    periodicidade = fields.Selection(PERIODICIDADES, "Periodicidade", required=True, default="mensal")
+    valor = fields.Numeric("Valor", digits=(16, 2), required=True)
+    franquia = fields.Integer("Franquia de páginas", help="Só para impressora: páginas incluídas no valor.")
+    valor_excedente = fields.Numeric("Valor do excedente por página", digits=(16, 2), help="Só para impressora.")
+    ativo = fields.Boolean("Ativo", default=True)
+
+
 class Contrato(_Empresa):
     _name = "loc.contrato"
     _description = "Contrato de locação"
     _order = "numero desc"
     _rec_name = "numero"
-    _vals_hooks = [_numerar_contrato, _contrato_so_em_rascunho]
+    _vals_hooks = [_numerar_contrato, _contrato_so_em_rascunho, _datas_do_contrato]
 
     numero = fields.Integer("Número", help="Gerado ao criar, por empresa.")
     cliente_id = fields.Many2one("core.parceiro", "Cliente", required=True)
     modelo_id = fields.Many2one("loc.modelo", "Modelo de contrato")
     inicio = fields.Date("Início", required=True)
     fim = fields.Date("Fim", required=True)
+    total = fields.Numeric("Total", digits=(16, 2), help="Soma dos totais dos bens. Calculado ao gravar os bens.")
     estado = fields.Selection(ESTADOS_CONTRATO, "Situação", default="rascunho")
     assinado_em = fields.Datetime("Assinado em")
     observacao = fields.Text("Observação")
@@ -192,22 +289,42 @@ class Contrato(_Empresa):
     def _rule_domain(self):
         return Filter.and_(super()._rule_domain(), _cliente_sql(self.env, "t.cliente_id"))
 
+    def write(self, vals):
+        """Em rascunho, trocar Início ou Fim do cabeçalho leva as datas a todos os bens. Depois de gravar o cabeçalho,
+        porque cada bem lê as datas do contrato no banco."""
+        res = super().write(vals)
+        if {"inicio", "fim"} & set(vals):
+            with self.env.acesso.sistema():
+                for c in self:
+                    if c.estado != "rascunho":
+                        continue
+                    itens = self.env["loc.contrato_item"].search(Filter.eq("contrato_id", c.id))
+                    if itens:
+                        itens.write({"inicio": c.inicio, "fim": c.fim})
+        return res
+
 
 class ContratoItem(_Empresa):
-    """Um bem do contrato, com as datas dele. Reservado (``travado``) a partir da assinatura."""
+    """Um bem do contrato. As datas são sempre as do cabeçalho do contrato (copiadas pelo servidor). Reservado
+    (``travado``) a partir da assinatura."""
 
     _name = "loc.contrato_item"
     _description = "Bem do contrato"
     _order = "id"
     _rec_name = "estado"
     _embedded = True
-    _vals_hooks = [_padroes_item]
+    _vals_hooks = [_datas_do_bem, _valores_do_bem]
 
     contrato_id = fields.Many2one("loc.contrato", "Contrato", required=True)
     bem_id = fields.Many2one("loc.bem", "Bem", required=True)
     produto_id = fields.Many2one("core.produto", "Produto")
-    inicio = fields.Date("Início", required=True)
-    fim = fields.Date("Fim", required=True)
+    quantidade = fields.Numeric("Quantidade", digits=(16, 4), default=1)
+    valor_unitario = fields.Numeric("Valor unitário", digits=(16, 2),
+                                    help="Vem da tabela de preços ao escolher o bem; pode ser alterado na linha.")
+    periodicidade = fields.Selection(PERIODICIDADES, "Periodicidade", help="Da tabela de preços do bem.")
+    total = fields.Numeric("Total", digits=(16, 2), help="Quantidade × valor unitário.")
+    inicio = fields.Date("Início", required=True, help="Igual ao início do contrato.")
+    fim = fields.Date("Fim", required=True, help="Igual ao fim do contrato.")
     estado = fields.Selection(ESTADOS_ITEM, "Situação", default="pendente")
     travado = fields.Boolean("Reserva o bem", default=False)
     retirada_em = fields.Datetime("Retirado em")
@@ -222,6 +339,30 @@ class ContratoItem(_Empresa):
 
     def _rule_domain(self):
         return Filter.and_(super()._rule_domain(), _contrato_sql(self.env, "t.contrato_id"))
+
+    def _recalcular_total(self, contrato_ids) -> None:
+        """Total do cabeçalho = soma dos totais dos bens. Conta interna: roda com a visão do sistema."""
+        with self.env.acesso.sistema():
+            for cid in {c for c in contrato_ids if c}:
+                itens = self.env["loc.contrato_item"].search(Filter.eq("contrato_id", cid))
+                total = sum((i.total or Decimal("0") for i in itens), Decimal("0"))
+                self.env["loc.contrato"].browse([cid]).write({"total": total})
+
+    def create_batch(self, rows):
+        rs = super().create_batch(rows)
+        self._recalcular_total([r.contrato_id for r in rs])
+        return rs
+
+    def write(self, vals):
+        antes = [r.contrato_id for r in self]
+        res = super().write(vals)
+        self._recalcular_total(antes + [r.contrato_id for r in self])
+        return res
+
+    def unlink(self):
+        ids = [r.contrato_id for r in self]
+        super().unlink()
+        self._recalcular_total(ids)
 
 
 class ContratoClausula(_Empresa):

@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Disponibilidade de locação{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Locação', '/locacao/contratos'), ('Disponibilidade', None)]) }}
+  </div>
+</div>
+<div class="o-content o-form-view">
+  <div class="o-form-renderer">
+    {% if erro %}<div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }}<div><b>Não foi possível consultar.</b> {{ erro }}</div></div>{% endif %}
+    <form class="o-form-sheet" method="get" action="/locacao/disponibilidade">
+      <div class="o-title"><h1>Disponibilidade por período</h1></div>
+      <p class="o-muted">Um bem aparece como livre quando nenhum contrato assinado o reserva nas datas. Em manutenção não entra.</p>
+      <div class="o-grid">
+        <label>Início <input class="o-input" type="date" name="inicio" value="{{ inicio }}" required></label>
+        <label>Fim <input class="o-input" type="date" name="fim" value="{{ fim }}" required></label>
+        <label>Tipo
+          <select class="o-input" name="tipo">
+            <option value="">Todos</option>
+            {% for valor, rotulo in tipos %}<option value="{{ valor }}"{% if tipo == valor %} selected{% endif %}>{{ rotulo }}</option>{% endfor %}
+          </select>
+        </label>
+      </div>
+      <div class="o-form-buttons"><button type="submit" class="o-btn o-btn-primary">Consultar</button></div>
+    </form>
+
+    {% if linhas is not none %}
+    <div class="o-form-sheet">
+      <div class="o-grid"><table class="o-grid-table">
+        <thead><tr><th>Bem</th><th>Tipo</th><th>Produto</th><th>Situação no período</th></tr></thead>
+        <tbody>
+          {% for l in linhas %}
+          <tr{% if not l.livre %} class="o-muted"{% endif %}>
+            <td>{{ l.identificacao }}</td>
+            <td>{{ l.tipo }}</td>
+            <td>{{ l.produto }}</td>
+            <td>{{ l.situacao }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="4" class="o-muted">Nenhum bem cadastrado para este filtro.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table></div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

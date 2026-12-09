@@ -1,0 +1,264 @@
+"""Locação (Fase 1): bens, seções e cláusulas, modelos de contrato, contratos, retirada e devolução.
+
+O que o banco garante fica em ``migrations/0001_locacao.sql``: a reserva do bem nas datas (trigger com trava por bem), o
+item que não se apaga nem muda de bem ou de datas depois de reservado, e a cláusula copiada que não se altera. Aqui ficam
+os modelos, a numeração do contrato e a regra de acesso ao cliente: quem não enxerga o cliente no cadastro de clientes
+não enxerga o contrato, nem os bens, cláusulas e fotos dele.
+"""
+
+from __future__ import annotations
+
+from mooduo import clock
+from mooduo.orm import Filter, Model, computed, fields
+from mooduo.orm.domain import Raw, compile_domain
+
+TIPOS_BEM = [("impressora", "Impressora"), ("veiculo", "Veículo"), ("equipamento", "Equipamento")]
+SITUACOES_BEM = [("disponivel", "Disponível"), ("locado", "Locado"), ("manutencao", "Em manutenção")]
+ESTADOS_CONTRATO = [("rascunho", "Rascunho"), ("assinado", "Assinado"), ("em_andamento", "Em andamento"),
+                    ("encerrado", "Encerrado"), ("cancelado", "Cancelado")]
+ESTADOS_ITEM = [("pendente", "Pendente"), ("retirado", "Retirado"), ("devolvido", "Devolvido"), ("cancelado", "Cancelado")]
+TIPOS_FOTO = [("retirada", "Retirada"), ("devolucao", "Devolução")]
+
+
+def _cliente_sql(env, coluna: str) -> Raw:
+    """Só os clientes que a pessoa enxerga, pelas mesmas regras do cadastro de clientes (empresa e ``acesso_regra``)."""
+    cli = env["core.parceiro"]
+    no_do_cliente = Filter.and_(cli._rule_domain(), env.acesso.dominio(cli, "read"))
+    sql_, params = compile_domain(no_do_cliente, cli._column_types(), alias="p")
+    return Raw(f"{coluna} IN (SELECT p.id FROM core_parceiro p WHERE {sql_})", tuple(params))
+
+
+def _contrato_sql(env, coluna: str) -> Raw:
+    """Contratos cujo cliente a pessoa enxerga (vale para o item, a cláusula e a foto, que seguem o contrato)."""
+    cliente = _cliente_sql(env, "c.cliente_id")
+    return Raw(f"{coluna} IN (SELECT c.id FROM loc_contrato c WHERE {cliente.sql})", cliente.params)
+
+
+def _numerar_contrato(model, vals, rec):
+    """Número do contrato por empresa (LOC-000001…), na criação. A trava por empresa evita dois números iguais."""
+    if rec is not None:
+        return vals
+    env = model.env
+    vals = dict(vals)
+    cid = vals.get("company_id") or env.company_id
+    vals.setdefault("criado_em", clock.now())
+    if not vals.get("numero"):
+        env.conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"loc_contrato:{str(cid).lower()}",))
+        n = env.conn.execute("SELECT coalesce(max(numero), 0) + 1 FROM loc_contrato WHERE company_id = %s", (cid,)).fetchone()[0]
+        vals["numero"] = n
+    return vals
+
+
+def _igual(model, campo: str, novo, atual) -> bool:
+    try:
+        novo = model._fields[campo].convert(novo)
+    except (ValueError, TypeError):
+        return False
+    return (novo or None) == (atual or None)
+
+
+def _contrato_so_em_rascunho(model, vals, rec):
+    """Assinado, o contrato não troca cliente, modelo nem período: quem muda é o cancelamento, pelo serviço."""
+    if rec is None or rec.estado == "rascunho":
+        return vals
+    for campo in ("cliente_id", "modelo_id", "inicio", "fim"):
+        if campo in vals and not _igual(model, campo, vals[campo], getattr(rec, campo)):
+            raise ValueError("Contrato assinado não muda de cliente, modelo nem período. Cancele e faça outro.")
+    return vals
+
+
+def _padroes_item(model, vals, rec):
+    """Ao acrescentar um bem na grade: produto do bem e período do contrato, se não vierem preenchidos."""
+    if rec is not None:
+        return vals
+    env = model.env
+    vals = dict(vals)
+    if vals.get("bem_id") and not vals.get("produto_id"):
+        bem = env["loc.bem"].browse([vals["bem_id"]])
+        if bem:
+            vals["produto_id"] = bem.produto_id
+    if vals.get("contrato_id") and not (vals.get("inicio") and vals.get("fim")):
+        contrato = env["loc.contrato"].browse([vals["contrato_id"]])
+        if contrato:
+            vals["inicio"] = vals.get("inicio") or contrato.inicio
+            vals["fim"] = vals.get("fim") or contrato.fim
+    return vals
+
+
+class _Empresa(Model):
+    _company_scoped = True
+    company_id = fields.Many2one("core.company", "Empresa", required=True)
+
+
+class Bem(_Empresa):
+    _name = "loc.bem"
+    _description = "Bem locável"
+    _order = "identificacao"
+    _rec_name = "identificacao"
+
+    produto_id = fields.Many2one("core.produto", "Produto (catálogo)", required=True,
+                                 help="Produto do estoque. Cada unidade alugada é um bem, com o próprio número de série ou placa.")
+    tipo = fields.Selection(TIPOS_BEM, "Tipo", required=True, default="equipamento")
+    identificacao = fields.Char("Número de série ou placa", required=True)
+    situacao = fields.Selection(SITUACOES_BEM, "Situação", default="disponivel")
+    medidor = fields.Integer("Última leitura do medidor", help="Só para impressora: a leitura da última retirada ou devolução.")
+    observacao = fields.Text("Observação")
+    ativo = fields.Boolean("Ativo", default=True)
+
+
+class Secao(_Empresa):
+    _name = "loc.secao"
+    _description = "Seção de cláusulas"
+    _order = "nome"
+    _rec_name = "nome"
+
+    nome = fields.Char("Nome", required=True, help="Ex.: Objeto, Pagamento, Responsabilidades.")
+    ativo = fields.Boolean("Ativo", default=True)
+    clausula_ids = fields.One2many("loc.secao_clausula", "secao_id", "Cláusulas desta seção", editable=True)
+
+
+class Clausula(_Empresa):
+    _name = "loc.clausula"
+    _description = "Cláusula"
+    _order = "titulo"
+    _rec_name = "titulo"
+
+    titulo = fields.Char("Título", required=True)
+    texto = fields.Text("Texto", required=True,
+                        help="Variáveis que o contrato preenche: {cliente}, {bem}, {inicio}, {fim} e {numero}.")
+    ativo = fields.Boolean("Ativo", default=True)
+
+
+class SecaoClausula(_Empresa):
+    """Cláusula dentro de uma seção, na ordem da seção. A mesma cláusula serve a várias seções."""
+
+    _name = "loc.secao_clausula"
+    _description = "Cláusula da seção"
+    _order = "ordem, id"
+    _rec_name = "ordem"
+
+    secao_id = fields.Many2one("loc.secao", "Seção", required=True)
+    clausula_id = fields.Many2one("loc.clausula", "Cláusula", required=True)
+    ordem = fields.Integer("Ordem", default=1)
+
+
+class Modelo(_Empresa):
+    _name = "loc.modelo"
+    _description = "Modelo de contrato"
+    _order = "nome"
+    _rec_name = "nome"
+
+    nome = fields.Char("Nome", required=True)
+    observacao = fields.Text("Observação")
+    ativo = fields.Boolean("Ativo", default=True)
+    secao_ids = fields.One2many("loc.modelo_secao", "modelo_id", "Seções, em ordem", editable=True)
+
+
+class ModeloSecao(_Empresa):
+    _name = "loc.modelo_secao"
+    _description = "Seção do modelo"
+    _order = "ordem, id"
+    _rec_name = "ordem"
+
+    modelo_id = fields.Many2one("loc.modelo", "Modelo", required=True)
+    secao_id = fields.Many2one("loc.secao", "Seção", required=True)
+    ordem = fields.Integer("Ordem", default=1)
+
+
+class Contrato(_Empresa):
+    _name = "loc.contrato"
+    _description = "Contrato de locação"
+    _order = "numero desc"
+    _rec_name = "numero"
+    _vals_hooks = [_numerar_contrato, _contrato_so_em_rascunho]
+
+    numero = fields.Integer("Número", help="Gerado ao criar, por empresa.")
+    cliente_id = fields.Many2one("core.parceiro", "Cliente", required=True)
+    modelo_id = fields.Many2one("loc.modelo", "Modelo de contrato")
+    inicio = fields.Date("Início", required=True)
+    fim = fields.Date("Fim", required=True)
+    estado = fields.Selection(ESTADOS_CONTRATO, "Situação", default="rascunho")
+    assinado_em = fields.Datetime("Assinado em")
+    observacao = fields.Text("Observação")
+    criado_em = fields.Datetime("Criado em")
+    item_ids = fields.One2many("loc.contrato_item", "contrato_id", "Bens do contrato", editable=True)
+    clausula_ids = fields.One2many("loc.contrato_clausula", "contrato_id", "Cláusulas assinadas")
+
+    @computed("numero")
+    def _compute_display_name(self):
+        for c in self:
+            c.display_name = f"LOC-{int(c.numero or 0):06d}"
+
+    def _rule_domain(self):
+        return Filter.and_(super()._rule_domain(), _cliente_sql(self.env, "t.cliente_id"))
+
+
+class ContratoItem(_Empresa):
+    """Um bem do contrato, com as datas dele. Reservado (``travado``) a partir da assinatura."""
+
+    _name = "loc.contrato_item"
+    _description = "Bem do contrato"
+    _order = "id"
+    _rec_name = "estado"
+    _embedded = True
+    _vals_hooks = [_padroes_item]
+
+    contrato_id = fields.Many2one("loc.contrato", "Contrato", required=True)
+    bem_id = fields.Many2one("loc.bem", "Bem", required=True)
+    produto_id = fields.Many2one("core.produto", "Produto")
+    inicio = fields.Date("Início", required=True)
+    fim = fields.Date("Fim", required=True)
+    estado = fields.Selection(ESTADOS_ITEM, "Situação", default="pendente")
+    travado = fields.Boolean("Reserva o bem", default=False)
+    retirada_em = fields.Datetime("Retirado em")
+    retirada_por = fields.Many2one("core.user", "Retirada por")
+    leitura_inicial = fields.Integer("Medidor na retirada")
+    checklist_retirada = fields.Json("Checklist da retirada")
+    devolucao_em = fields.Datetime("Devolvido em")
+    devolucao_por = fields.Many2one("core.user", "Devolução por")
+    leitura_final = fields.Integer("Medidor na devolução")
+    checklist_devolucao = fields.Json("Checklist da devolução")
+    observacao = fields.Text("Observação")
+
+    def _rule_domain(self):
+        return Filter.and_(super()._rule_domain(), _contrato_sql(self.env, "t.contrato_id"))
+
+
+class ContratoClausula(_Empresa):
+    """Cláusula copiada no assinar: o texto já com as variáveis preenchidas. Não muda depois (trigger no banco)."""
+
+    _name = "loc.contrato_clausula"
+    _description = "Cláusula do contrato"
+    _order = "ordem, id"
+    _rec_name = "titulo"
+
+    contrato_id = fields.Many2one("loc.contrato", "Contrato", required=True)
+    ordem = fields.Integer("Ordem", default=1)
+    secao_nome = fields.Char("Seção")
+    titulo = fields.Char("Título", required=True)
+    texto = fields.Text("Texto", required=True)
+
+    def _rule_domain(self):
+        return Filter.and_(super()._rule_domain(), _contrato_sql(self.env, "t.contrato_id"))
+
+
+class Foto(_Empresa):
+    """Foto da retirada ou da devolução, guardada no banco (até 5 MB, JPG, PNG, WEBP ou GIF)."""
+
+    _name = "loc.foto"
+    _description = "Foto do bem"
+    _order = "criado_em, id"
+    _rec_name = "nome"
+
+    item_id = fields.Many2one("loc.contrato_item", "Bem do contrato", required=True)
+    tipo = fields.Selection(TIPOS_FOTO, "Momento", required=True)
+    nome = fields.Char("Arquivo")
+    mime = fields.Char("Tipo")
+    tamanho = fields.Integer("Tamanho (bytes)")
+    dados = fields.Binary("Conteúdo")
+    criado_em = fields.Datetime("Enviada em")
+
+    def _rule_domain(self):
+        contrato = _contrato_sql(self.env, "i.contrato_id")
+        return Filter.and_(super()._rule_domain(),
+                           Raw(f"t.item_id IN (SELECT i.id FROM loc_contrato_item i WHERE {contrato.sql})", contrato.params))

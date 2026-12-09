@@ -1,0 +1,216 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Locação (Fase 1): listas, formulários e buscas dos cadastros e do contrato. Só vale com o módulo instalado.
+     O contrato é editável em rascunho: assinado, cliente, modelo, período e bens ficam travados (a tela e o banco). -->
+<mooduo>
+
+  <!-- ============================================================ Bens locáveis -->
+  <view id="mooduo_locacao.bem_list" model="loc.bem" type="list" priority="10">
+    <list string="Bens locáveis">
+      <field name="identificacao" widget="link"/>
+      <field name="produto_id"/>
+      <field name="tipo"/>
+      <field name="situacao"/>
+      <field name="medidor"/>
+    </list>
+  </view>
+  <view id="mooduo_locacao.bem_form" model="loc.bem" type="form" priority="10">
+    <form string="Bem locável">
+      <sheet>
+        <div class="oe_title" name="title">
+          <h1><field name="identificacao" string="Número de série ou placa" placeholder="Ex.: BRN123456 ou ABC-1D23" required="1"/></h1>
+        </div>
+        <group name="main">
+          <group name="dados" string="Dados do bem">
+            <field name="produto_id" required="1"/>
+            <field name="tipo" required="1"/>
+            <field name="situacao" readonly="1"/>
+            <field name="medidor" readonly="1" invisible="tipo != 'impressora'"/>
+          </group>
+          <group name="obs" string="Observação">
+            <field name="observacao" nolabel="1"/>
+            <field name="ativo"/>
+          </group>
+        </group>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_locacao.bem_search" model="loc.bem" type="search" priority="10">
+    <search string="Buscar bens…">
+      <field name="identificacao"/>
+      <field name="produto_id"/>
+      <filter name="disponiveis" string="Disponíveis" domain='[["situacao", "=", "disponivel"]]'/>
+      <filter name="locados" string="Locados" domain='[["situacao", "=", "locado"]]'/>
+      <filter name="manutencao" string="Em manutenção" domain='[["situacao", "=", "manutencao"]]'/>
+      <filter name="group_tipo" string="Tipo" group_by="tipo"/>
+      <filter name="group_situacao" string="Situação" group_by="situacao"/>
+    </search>
+  </view>
+
+  <!-- ============================================================ Seções e cláusulas -->
+  <view id="mooduo_locacao.secao_list" model="loc.secao" type="list" priority="10">
+    <list string="Seções de cláusulas">
+      <field name="nome" widget="link"/>
+      <field name="ativo"/>
+    </list>
+  </view>
+  <view id="mooduo_locacao.secao_form" model="loc.secao" type="form" priority="10">
+    <form string="Seção de cláusulas">
+      <sheet>
+        <div class="oe_title" name="title">
+          <h1><field name="nome" string="Nome da seção" placeholder="Ex.: Objeto, Pagamento, Responsabilidades" required="1"/></h1>
+        </div>
+        <group name="main">
+          <group name="dados" string="Dados">
+            <field name="ativo"/>
+          </group>
+        </group>
+        <group name="cl_grade" string="Cláusulas desta seção, na ordem">
+          <field name="clausula_ids" widget="grid" nolabel="1">
+            <list>
+              <field name="ordem"/>
+              <field name="clausula_id"/>
+            </list>
+          </field>
+        </group>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_locacao.secao_search" model="loc.secao" type="search" priority="10">
+    <search string="Buscar seções…">
+      <field name="nome"/>
+    </search>
+  </view>
+
+  <view id="mooduo_locacao.clausula_list" model="loc.clausula" type="list" priority="10">
+    <list string="Cláusulas">
+      <field name="titulo" widget="link"/>
+      <field name="ativo"/>
+    </list>
+  </view>
+  <view id="mooduo_locacao.clausula_form" model="loc.clausula" type="form" priority="10">
+    <form string="Cláusula">
+      <sheet>
+        <div class="oe_title" name="title">
+          <h1><field name="titulo" string="Título da cláusula" placeholder="Ex.: Uso e conservação" required="1"/></h1>
+        </div>
+        <group name="main">
+          <group name="dados" string="Texto">
+            <field name="texto" nolabel="1" required="1"/>
+          </group>
+          <group name="dados_b" string="Dados">
+            <field name="ativo"/>
+          </group>
+        </group>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_locacao.clausula_search" model="loc.clausula" type="search" priority="10">
+    <search string="Buscar cláusulas…">
+      <field name="titulo"/>
+      <field name="texto"/>
+    </search>
+  </view>
+
+  <!-- ============================================================ Modelos de contrato -->
+  <view id="mooduo_locacao.modelo_list" model="loc.modelo" type="list" priority="10">
+    <list string="Modelos de contrato">
+      <field name="nome" widget="link"/>
+      <field name="ativo"/>
+    </list>
+  </view>
+  <view id="mooduo_locacao.modelo_form" model="loc.modelo" type="form" priority="10">
+    <form string="Modelo de contrato">
+      <sheet>
+        <div class="oe_title" name="title">
+          <h1><field name="nome" string="Nome do modelo" placeholder="Ex.: Locação de impressora" required="1"/></h1>
+        </div>
+        <group name="main">
+          <group name="dados" string="Dados">
+            <field name="observacao"/>
+            <field name="ativo"/>
+          </group>
+        </group>
+        <group name="secoes_grade" string="Seções, na ordem do contrato">
+          <field name="secao_ids" widget="grid" nolabel="1">
+            <list>
+              <field name="ordem"/>
+              <field name="secao_id"/>
+            </list>
+          </field>
+        </group>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_locacao.modelo_search" model="loc.modelo" type="search" priority="10">
+    <search string="Buscar modelos…">
+      <field name="nome"/>
+    </search>
+  </view>
+
+  <!-- ============================================================ Contrato -->
+  <view id="mooduo_locacao.contrato_list" model="loc.contrato" type="list" priority="10">
+    <list string="Contratos de locação">
+      <field name="numero" widget="link"/>
+      <field name="cliente_id"/>
+      <field name="inicio"/>
+      <field name="fim"/>
+      <field name="estado"/>
+    </list>
+  </view>
+  <view id="mooduo_locacao.contrato_form" model="loc.contrato" type="form" priority="10">
+    <form string="Contrato de locação">
+      <sheet>
+        <div class="oe_title" name="title">
+          <h1><field name="numero" string="Número" readonly="1"/></h1>
+          <p><field name="estado" readonly="1"/></p>
+        </div>
+        <group name="main">
+          <group name="cabeca" string="Contrato">
+            <field name="cliente_id" readonly="estado != 'rascunho'" required="1"/>
+            <field name="modelo_id" readonly="estado != 'rascunho'"/>
+            <field name="inicio" readonly="estado != 'rascunho'" required="1"/>
+            <field name="fim" readonly="estado != 'rascunho'" required="1"/>
+          </group>
+          <group name="assinatura" string="Assinatura">
+            <field name="assinado_em" readonly="1"/>
+            <field name="observacao"/>
+          </group>
+        </group>
+        <notebook>
+          <page name="bens" string="Bens e datas">
+            <field name="item_ids" widget="grid" nolabel="1">
+              <list>
+                <field name="bem_id"/>
+                <field name="inicio"/>
+                <field name="fim"/>
+                <field name="estado" readonly="1"/>
+                <field name="observacao"/>
+              </list>
+            </field>
+          </page>
+          <page name="clausulas" string="Cláusulas assinadas" invisible="estado == 'rascunho'">
+            <field name="clausula_ids" widget="grid" nolabel="1">
+              <list>
+                <field name="ordem"/>
+                <field name="secao_nome"/>
+                <field name="titulo"/>
+                <field name="texto"/>
+              </list>
+            </field>
+          </page>
+        </notebook>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_locacao.contrato_search" model="loc.contrato" type="search" priority="10">
+    <search string="Buscar contratos…">
+      <field name="cliente_id"/>
+      <field name="numero"/>
+      <filter name="rascunhos" string="Rascunhos" domain='[["estado", "=", "rascunho"]]'/>
+      <filter name="em_andamento" string="Em andamento" domain='[["estado", "=", "em_andamento"]]'/>
+      <filter name="encerrados" string="Encerrados" domain='[["estado", "=", "encerrado"]]'/>
+      <filter name="group_estado" string="Situação" group_by="estado"/>
+    </search>
+  </view>
+
+</mooduo>

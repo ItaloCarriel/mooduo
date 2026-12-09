@@ -182,6 +182,7 @@ class Secao(_Empresa):
     _rec_name = "nome"
 
     nome = fields.Char("Nome", required=True, help="Ex.: Objeto, Pagamento, Responsabilidades.")
+    codigo = fields.Char("Código do modelo pronto", help="Só nas seções que vêm com o módulo: a garantia não as duplica.")
     ativo = fields.Boolean("Ativo", default=True)
     clausula_ids = fields.One2many("loc.secao_clausula", "secao_id", "Cláusulas desta seção", editable=True)
 
@@ -195,6 +196,7 @@ class Clausula(_Empresa):
     titulo = fields.Char("Título", required=True)
     texto = fields.Text("Texto", required=True,
                         help="Variáveis que o contrato preenche: {cliente}, {bem}, {inicio}, {fim} e {numero}.")
+    codigo = fields.Char("Código do modelo pronto", help="Só nas cláusulas que vêm com o módulo: a garantia não as duplica.")
     ativo = fields.Boolean("Ativo", default=True)
 
 
@@ -219,6 +221,7 @@ class Modelo(_Empresa):
 
     nome = fields.Char("Nome", required=True)
     observacao = fields.Text("Observação")
+    codigo = fields.Char("Código do modelo pronto", help="Só nos modelos que vêm com o módulo: a garantia não os duplica.")
     ativo = fields.Boolean("Ativo", default=True)
     secao_ids = fields.One2many("loc.modelo_secao", "modelo_id", "Seções, em ordem", editable=True)
 

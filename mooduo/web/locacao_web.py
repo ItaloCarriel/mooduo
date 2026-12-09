@@ -16,9 +16,10 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from .. import clock
 from ..addons.mooduo_estoque.servico import EstoqueErro
+from ..addons.mooduo_locacao import modelos_prontos as MP
 from ..addons.mooduo_locacao import servico as LS
 from ..addons.mooduo_locacao.models import ESTADOS_CONTRATO, ESTADOS_ITEM, TIPOS_BEM
-from ..orm import Filter
+from ..orm import AccessError, Filter
 from .app import env_of, friendly_error, load_context, render, toast
 from .records import CONFIG, _aux, bulk_archive, form_create, form_new, form_open, form_save, list_page
 
@@ -91,8 +92,9 @@ CONFIG.update({
 })
 
 
-def _rotas_de(model: str, base: str) -> None:
-    """As mesmas rotas de cadastro do ``records`` (lista, novo, criar, abrir, salvar, arquivar), neste roteador."""
+def _rotas_de(model: str, base: str, *, com_tela_propria: bool = False) -> None:
+    """As mesmas rotas de cadastro do ``records`` (lista, novo, criar, abrir, salvar, arquivar), neste roteador.
+    ``com_tela_propria``: a lista e a ficha (GET) têm tela própria, registrada depois por quem chama."""
 
     async def lista(request: Request, q: str = "", f: list[str] = Query(default=[]), g: str = "",
                     view: str | None = None, offset: int = 0):
@@ -117,17 +119,85 @@ def _rotas_de(model: str, base: str) -> None:
     async def arquivar(request: Request, rid: uuid.UUID):
         return bulk_archive(request, model, [str(rid)], base)
 
-    router.add_api_route(base, lista, methods=["GET"], response_class=HTMLResponse)
+    if not com_tela_propria:
+        router.add_api_route(base, lista, methods=["GET"], response_class=HTMLResponse)
+        router.add_api_route(base + "/{rid:uuid}", abrir, methods=["GET"], response_class=HTMLResponse)
     router.add_api_route(base + "/novo", novo, methods=["GET"], response_class=HTMLResponse)
     router.add_api_route(base, criar, methods=["POST"])
     router.add_api_route(base + "/arquivar", arquivar_lote, methods=["POST"])
-    router.add_api_route(base + "/{rid:uuid}", abrir, methods=["GET"], response_class=HTMLResponse)
     router.add_api_route(base + "/{rid:uuid}", salvar, methods=["POST"])
     router.add_api_route(base + "/{rid:uuid}/arquivar", arquivar, methods=["POST"])
 
 
-for _modelo in ("loc.bem", "loc.secao", "loc.clausula", "loc.preco", "loc.modelo", "loc.contrato"):
+for _modelo in ("loc.bem", "loc.secao", "loc.clausula", "loc.preco", "loc.contrato"):
     _rotas_de(_modelo, CONFIG[_modelo]["base"])
+_rotas_de("loc.modelo", CONFIG["loc.modelo"]["base"], com_tela_propria=True)
+
+
+# --------------------------------------------------------------------------- modelos de contrato: lista e detalhe lado a lado
+EXEMPLO_PREVIA = {"cliente": "Nome do cliente", "bem": "Impressora (número de série)", "inicio": "01/01/2027",
+                  "fim": "31/12/2027", "numero": "LOC-000001"}
+
+
+def _detalhe_modelo(env, modelo) -> dict:
+    """Seções na ordem do modelo, com as cláusulas de cada uma, e a prévia do texto (com dados de exemplo)."""
+    secoes = []
+    for ms in env["loc.modelo_secao"].search(Filter.eq("modelo_id", modelo.id), order="ordem, id"):
+        secao = env["loc.secao"].browse([ms.secao_id])
+        clausulas = []
+        for sc in env["loc.secao_clausula"].search(Filter.eq("secao_id", secao.id), order="ordem, id"):
+            cl = env["loc.clausula"].browse([sc.clausula_id])
+            clausulas.append({"titulo": cl.titulo, "ativo": cl.ativo})
+        secoes.append({"nome": secao.nome, "ativo": secao.ativo, "clausulas": clausulas})
+    previa: list[dict] = []
+    for nome_secao, titulo, texto in LS.clausulas_do_modelo(env, modelo.id):
+        if not previa or previa[-1]["nome"] != nome_secao:
+            previa.append({"nome": nome_secao, "clausulas": []})
+        previa[-1]["clausulas"].append({"titulo": titulo, "texto": LS.renderizar(texto, EXEMPLO_PREVIA)})
+    return {"id": str(modelo.id), "nome": modelo.nome, "observacao": modelo.observacao or "", "ativo": modelo.ativo,
+            "secoes": secoes, "previa": previa}
+
+
+def _tela_modelos(request: Request, rid: uuid.UUID | None, q: str):
+    """Lista de modelos à esquerda e o modelo escolhido à direita. Abrir a tela garante os modelos prontos da empresa."""
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        try:
+            MP.garantir_modelos(env)
+        except AccessError:                    # sem permissão de criar seções ou cláusulas: a tela mostra o que há
+            pass
+        termo = q.strip().lower()
+        todos = list(env["loc.modelo"].search(Filter.TRUE, order="nome", limit=500))
+        visiveis = [m for m in todos if not termo or termo in (m.nome or "").lower()]
+        alvo = None
+        if rid is not None:
+            alvo = env["loc.modelo"].browse([rid])
+            if not alvo:
+                toast(request, "error", "Modelo não encontrado nesta empresa.")
+                return RedirectResponse("/locacao/modelos", status_code=303)
+        elif visiveis:
+            alvo = visiveis[0]
+        lista = [{"id": str(m.id), "nome": m.nome, "ativo": m.ativo,
+                  "n_secoes": env["loc.modelo_secao"].search_count(Filter.eq("modelo_id", m.id))}
+                 for m in visiveis]
+        detalhe = _detalhe_modelo(env, alvo) if alvo else None
+    return render(request, "locacao_modelos.html", ctx, lista=lista, sel_id=str(alvo.id) if alvo else "",
+                  d=detalhe, q=q.strip())
+
+
+@router.get("/locacao/modelos", response_class=HTMLResponse)
+def modelos_lista(request: Request, q: str = ""):
+    return _tela_modelos(request, None, q)
+
+
+@router.get("/locacao/modelos/{rid:uuid}", response_class=HTMLResponse)
+def modelos_abrir(request: Request, rid: uuid.UUID):
+    return _tela_modelos(request, rid, "")
+
+
+@router.get("/locacao/modelos/{rid:uuid}/editar", response_class=HTMLResponse)
+def modelos_editar(request: Request, rid: uuid.UUID):
+    return form_open(request, "loc.modelo", rid)
 
 
 # --------------------------------------------------------------------------- contrato: assinar, cancelar, itens

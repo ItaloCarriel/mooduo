@@ -201,6 +201,13 @@ def _scheduler_loop(interval: int, stop: threading.Event) -> None:
                 tick_email()
         except Exception:  # noqa: BLE001
             log.exception("fila de e-mail falhou")
+        try:
+            if _modulos_ativos is not None and "mooduo_infinitepay" in _modulos_ativos:
+                from ..addons.mooduo_infinitepay.servico import tick as tick_infinitepay
+
+                tick_infinitepay()
+        except Exception:  # noqa: BLE001
+            log.error("Fila InfinitePay pendente de processamento")
         try:                                   # restaurante: busca os pedidos do iFood (a cada 30 s por empresa)
             if _modulos_ativos is None or "mooduo_pos_restaurant" in _modulos_ativos:
                 from ..addons.mooduo_pos_restaurant.ifood import tick_ifood
@@ -657,9 +664,6 @@ def apps_visiveis(ctx: dict) -> list:
         _fora = _desligados(conn, ctx["company_id"])       # módulos que o ramo da empresa não usa: somem da grade
         if _fora:
             apps = [x for x in apps if x.get("module") not in _fora]
-        _instalados = installed_modules(conn)
-        # tile que exige outros módulos (A Pagar e A Receber): sem eles instalados, nem aparece (não vira "Em breve")
-        apps = [x for x in apps if all(m in _instalados for m in x.get("exige", ()))]
         if "mooduo_petshop" in installed_modules(conn) and company_setting(ctx, "servicos.tipo_padrao") == "petshop":
             # pet shop: o tile Serviços (oficina) não aparece; o módulo continua existindo por trás do pet shop
             apps = [x for x in apps if x["key"] != "servicos"]
@@ -1292,7 +1296,7 @@ APPS: list[dict] = [
          ("Consulta na venda", "/clientes/consulta"),
          ("Atalhos", [("Pagamento à vista", "/clientes/a-vista"), ("Clientes avulsos", "/clientes/avulsos")])]},
     {"key": "financeiro", "name": "Financeiro", "href": "/financeiro/painel", "module": "mooduo_financeiro",
-     "prefixes": ("/financeiro",), "menus": [
+     "prefixes": ("/financeiro", "/infinitepay"), "menus": [
          ("Painel", "/financeiro/painel"),
          ("Operação", [("Faturas de cliente", "/financeiro/movimentos?f=vendas"),
                        ("Faturas de fornecedor", "/financeiro/movimentos?f=compras"),
@@ -1315,16 +1319,14 @@ APPS: list[dict] = [
                             ("Diários", "/financeiro/diarios"),
                             ("Plano de Contas", "/financeiro/contas"),
                             ("Regras contábeis", "/financeiro/regras-contabeis")])]},
-    # A Pagar e A Receber (mooduo_contas, opcional): atalhos para as contas em aberto do Financeiro (os cards do painel).
-    # Sem tela, sem prefixo e sem menu: a página é a do Financeiro. ``exige``: o tile só aparece com estes módulos
-    # instalados (sem eles nem vira "Em breve"); ``acesso_de``: quem não vê o Financeiro não vê os tiles. ``custom``:
-    # ícone de cor com pictograma (o de app do Studio), porque _ui.html não tem ícone de app para contas a pagar/receber.
-    {"key": "a_pagar", "name": "A Pagar", "href": "/financeiro/lancamentos?f=contas_pagar", "module": "mooduo_contas",
-     "exige": ("mooduo_contas", "mooduo_financeiro"), "acesso_de": "financeiro", "menus": [],
-     "custom": True, "icon": "banknote", "color": "#6D4AE0"},
-    {"key": "a_receber", "name": "A Receber", "href": "/financeiro/lancamentos?f=contas_receber", "module": "mooduo_contas",
-     "exige": ("mooduo_contas", "mooduo_financeiro"), "acesso_de": "financeiro", "menus": [],
-     "custom": True, "icon": "wallet", "color": "#6D4AE0"},
+    # A Pagar e A Receber: atalhos para as contas em aberto do Financeiro (os cards do painel). Sem tela, sem prefixo e
+    # sem menu: a página é a do Financeiro. ``module``: o Financeiro (módulo base, instalado em toda empresa), então os
+    # tiles não dependem de nenhum opcional. ``acesso_de``: quem não vê o Financeiro não vê os tiles. ``custom``: ícone
+    # de cor com pictograma (o de app do Studio), porque _ui.html não tem ícone de app para contas a pagar/receber.
+    {"key": "a_pagar", "name": "A Pagar", "href": "/financeiro/lancamentos?f=contas_pagar", "module": "mooduo_financeiro",
+     "acesso_de": "financeiro", "menus": [], "custom": True, "icon": "banknote", "color": "#6D4AE0"},
+    {"key": "a_receber", "name": "A Receber", "href": "/financeiro/lancamentos?f=contas_receber", "module": "mooduo_financeiro",
+     "acesso_de": "financeiro", "menus": [], "custom": True, "icon": "wallet", "color": "#6D4AE0"},
     {"key": "fiscal", "name": "Fiscal", "href": "/fiscal", "module": "mooduo_fiscal_br", "prefixes": ("/fiscal",),
      "menus": [("Documentos emitidos", "/fiscal?aba=documentos"), ("Eventos", "/fiscal?aba=eventos"),
                ("Tentativas e rejeições", "/fiscal?aba=tentativas"),
@@ -1440,6 +1442,9 @@ def apps_for(installed: set[str], conn=None) -> list[dict]:
     out = []
     for a in APPS:
         ready = bool(a.get("href")) and a["module"] in installed
+        if a['key'] == 'financeiro' and 'mooduo_infinitepay' in installed:
+            a = {**a, 'menus': [*a['menus'], ('InfinitePay', [('Cobranças', '/infinitepay'),
+                                                            ('Conta recebedora', '/infinitepay/contas')])]}
         out.append({**a, "ready": ready})
     if conn is not None:
         custom = custom_apps(conn)
@@ -2234,6 +2239,7 @@ app.include_router(_balancas_router)
 # Módulos sob demanda (como o Odoo): só existem para quem clicou em Instalar em Apps. Sem instalar, o código nem é carregado.
 # ---------------------------------------------------------------------------
 ROTAS_SOB_DEMANDA = {
+    "mooduo_infinitepay": ["infinitepay_web"],
     "mooduo_service": ["servico_web", "aprovacao_web", "agenda_web", "execucao_web", "api_servicos", "mensagens_web", "acesso_web", "salao_balcao_web", "salao_horario_web", "salao_ficha_web"],
     "mooduo_pos_restaurant": ["restaurante_web"],
     "mooduo_pos_retail": ["pdv_web", "pdv_caixas_web", "caixa_controle_web"],

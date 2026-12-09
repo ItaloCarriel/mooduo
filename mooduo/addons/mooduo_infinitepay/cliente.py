@@ -1,0 +1,77 @@
+"""Contrato público: https://www.infinitepay.io/checkout-documentacao."""
+import os
+import re
+from urllib.parse import urlsplit
+
+import httpx
+
+
+class InfinitePayErro(ValueError):
+    pass
+
+
+def chave(ref):
+    if not re.fullmatch(r"MOODUO_INFINITEPAY_[A-Z0-9_]+", ref or ""):
+        raise InfinitePayErro("Use uma variável MOODUO_INFINITEPAY_* para a chave no servidor.")
+    valor = os.environ.get(ref)
+    if not valor:
+        raise InfinitePayErro("API Key não configurada no ambiente do servidor.")
+    return valor
+
+
+def url_https(valor):
+    p = urlsplit(valor or "")
+    if p.scheme != "https" or not p.hostname or p.username or p.password or p.query or p.fragment:
+        raise InfinitePayErro("Informe uma URL pública HTTPS válida, sem credenciais ou parâmetros.")
+    return valor.rstrip("/")
+
+
+class Cliente:
+    def __init__(self, segredo_ref, client=None):
+        self.ref = segredo_ref
+        self.client = client
+
+    def _post(self, path, body):
+        try:
+            with httpx.Client(timeout=15, follow_redirects=False) if self.client is None else _emprestado(self.client) as c:
+                r = c.post("https://api.checkout.infinitepay.io" + path, json=body,
+                           headers={"X-Api-Key": chave(self.ref)})
+                r.raise_for_status()
+                data = r.json()
+                if not isinstance(data, dict):
+                    raise ValueError()
+                return data
+        except (httpx.HTTPError, ValueError) as exc:
+            # Nunca incluir corpo, cabeçalhos ou a chave na mensagem/log.
+            raise InfinitePayErro("Falha na comunicação com a InfinitePay; aguarde conferência.") from exc
+
+    def criar(self, body):
+        data = self._post("/links", body)
+        url = data.get("url")
+        p = urlsplit(url or "")
+        if p.scheme != "https" or p.hostname != "buy.infinitepay.io" or p.username or p.password:
+            raise InfinitePayErro("A InfinitePay não retornou um link de checkout válido.")
+        return url
+
+    def consultar(self, handle, referencia, nsu, slug):
+        return self._post("/payment_check", {"handle": handle, "order_nsu": referencia,
+                                           "transaction_nsu": nsu, "slug": slug})
+
+
+class _emprestado:
+    def __init__(self, client):
+        self.client = client
+
+    def __enter__(self):
+        return self.client
+
+    def __exit__(self, *args):
+        return False
+
+
+def pagamento_valido(data, centavos):
+    return (data.get("success") is True and data.get("paid") is True
+            and type(data.get("amount")) is int and data["amount"] == centavos
+            and type(data.get("paid_amount")) is int and data["paid_amount"] >= centavos
+            and type(data.get("installments")) is int and 1 <= data["installments"] <= 12
+            and data.get("capture_method") in ("pix", "credit_card"))

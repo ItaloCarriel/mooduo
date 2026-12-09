@@ -20,6 +20,7 @@ def test_mod_icon_so_usa_chaves_que_existem():
     mod = _mapa((TPL / "modulos.html").read_text(encoding="utf-8"), "MOD_ICON")
     assert len(mod) == 26
     assert mod["mooduo_food99"] == "entregas"
+    assert mod["mooduo_infinitepay"] == "financeiro"
     assert {v for v in mod.values() if v not in chaves} == set()
 
 

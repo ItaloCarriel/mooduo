@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Modelos de contrato{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/locacao.css?v={{ version }}">{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Locação', '/locacao/contratos'), ('Modelos de contrato', None)]) }}
+  </div>
+  <div class="o-cp-right">
+    <a class="o-btn o-btn-primary" href="/locacao/modelos/novo">Novo modelo</a>
+  </div>
+</div>
+<div class="o-content o-form-view lm-tela">
+  <aside class="lm-lista" aria-label="Lista de modelos de contrato">
+    <form method="get" action="/locacao/modelos" class="lm-busca" role="search">
+      <input type="search" name="q" value="{{ q }}" placeholder="Buscar modelo…" aria-label="Buscar modelo">
+    </form>
+    <ul class="lm-itens">
+      {% for m in lista %}
+      <li>
+        <a class="lm-item{% if m.id == sel_id %} lm-ativo{% endif %}" href="/locacao/modelos/{{ m.id }}"{% if m.id == sel_id %} aria-current="true"{% endif %}>
+          <span class="lm-nome">{{ m.nome }}</span>
+          <span class="lm-sub">{{ m.n_secoes }} seç{{ 'ão' if m.n_secoes == 1 else 'ões' }}{% if not m.ativo %} · arquivado{% endif %}</span>
+        </a>
+      </li>
+      {% else %}
+      <li class="lm-vazio">{% if q %}Nenhum modelo com “{{ q }}”.{% else %}Nenhum modelo ainda.{% endif %}</li>
+      {% endfor %}
+    </ul>
+  </aside>
+
+  <div class="o-form-renderer lm-detalhe">
+    {% if d %}
+    <div class="o-form-sheet lm-folha">
+      <div class="o-title"><h1>{{ d.nome }}</h1></div>
+      <div class="o-alert o-alert-warning" role="note">{{ ui.icon('alert') }}<div>{{ d.observacao }}</div></div>
+      <div class="lm-acoes">
+        <a class="o-btn o-btn-primary" href="/locacao/modelos/{{ d.id }}/editar">Editar</a>
+        {% if d.ativo %}
+        <form method="post" action="/locacao/modelos/{{ d.id }}/arquivar" data-confirm="{{ d.nome }} deixa de aparecer nas escolhas; os contratos que já usam este modelo continuam iguais." data-confirm-title="Arquivar este modelo?" data-confirm-ok="Arquivar">
+          <button class="o-btn o-btn-secondary" type="submit">{{ ui.icon('archive') }} Arquivar</button>
+        </form>
+        {% else %}
+        <span class="o-badge">Arquivado</span>
+        {% endif %}
+      </div>
+
+      <h2 class="lm-titulo">Seções, na ordem do contrato</h2>
+      <ol class="lm-secoes">
+        {% for s in d.secoes %}
+        <li class="lm-secao">
+          <h3>{{ s.nome }}{% if not s.ativo %} <span class="o-badge">seção arquivada</span>{% endif %}</h3>
+          <ul>
+            {% for c in s.clausulas %}
+            <li>{{ c.titulo }}{% if not c.ativo %} <span class="o-muted">(cláusula arquivada)</span>{% endif %}</li>
+            {% else %}
+            <li class="o-muted">Sem cláusulas. Esta seção não entra no contrato.</li>
+            {% endfor %}
+          </ul>
+        </li>
+        {% else %}
+        <li class="o-muted">Nenhuma seção. Use Editar para incluir as seções na ordem.</li>
+        {% endfor %}
+      </ol>
+
+      <h2 class="lm-titulo">Valores do texto</h2>
+      <p class="o-muted">O contrato troca estas variáveis pelos dados reais ao ser assinado:
+        <code>{cliente}</code> cliente, <code>{bem}</code> bem, <code>{inicio}</code> e <code>{fim}</code> período,
+        <code>{numero}</code> número do contrato. Os valores (______) você preenche ao editar a cláusula.</p>
+
+      <h2 class="lm-titulo">Prévia do contrato</h2>
+      <p class="o-muted">Com dados de exemplo. É como o texto fica, seção por seção, depois de assinado.</p>
+      <div class="lm-previa">
+        {% for s in d.previa %}
+        <h4>{{ s.nome }}</h4>
+        {% for c in s.clausulas %}
+        <p><b>{{ c.titulo }}.</b> {{ c.texto }}</p>
+        {% endfor %}
+        {% else %}
+        <p class="o-muted">Nenhuma cláusula ativa para mostrar.</p>
+        {% endfor %}
+      </div>
+    </div>
+    {% else %}
+    <div class="o-form-sheet lm-folha">
+      <p class="o-muted">Escolha um modelo na lista para ver as seções, as cláusulas e a prévia do contrato.</p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

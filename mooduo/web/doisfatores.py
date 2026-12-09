@@ -1,6 +1,6 @@
 """Verificação em duas etapas (TOTP): regra, armazenamento e telas.
 
-* Opcional por usuário (Configurações › Minha segurança). Com ``MOODUO_2FA_OBRIGATORIO_ADMIN=1`` o administrador
+* Opcional por usuário (Configurações Gerais › Minha segurança). Com ``MOODUO_2FA_OBRIGATORIO_ADMIN=1`` o administrador
   só entra depois de ativar: logo após a senha ele cai na tela de ativação (QR + código de conferência).
 * Segredo cifrado no banco (Fernet, chave derivada de ``MOODUO_SECRET_KEY``). Se a chave do servidor mudar, o segredo
   não abre mais: só os códigos de recuperação entram (e ``python -m mooduo reset-2fa <usuário>`` zera).

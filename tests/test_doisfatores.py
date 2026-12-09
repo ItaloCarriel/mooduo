@@ -209,7 +209,7 @@ def test_pagina_minha_seguranca(app_cliente, empresa_isolada):
     _ativar(c, ctx)
     pag = c.get("/conta/seguranca").text
     assert 'o-badge-ok">Ativa' in pag and "Zona de risco" in pag and "o-btn-perigo" in pag and "window.confirm" in pag
-    assert "Minha segurança" in c.get("/configuracoes").text                        # entrada no menu Configurações
+    assert "Minha segurança" in c.get("/configuracoes").text                        # link na página Configurações Gerais
 
 
 # ------------------------------------------------------------------ obrigatório para admin

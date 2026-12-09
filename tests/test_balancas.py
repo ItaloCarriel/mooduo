@@ -1,4 +1,4 @@
-"""Balanças (Configurações › Balanças): adaptadores TCP/IP, teste de conexão, log e telas.
+"""Balanças (Configurações › Operação › Balanças): adaptadores TCP/IP, teste de conexão, log e telas.
 
 O teste de conexão roda contra um servidor TCP falso (socket local) e contra uma porta fechada. Nenhum teste
 envia cadastro de produtos a balança: Toledo e Filizola respondem "protocolo não confirmado".

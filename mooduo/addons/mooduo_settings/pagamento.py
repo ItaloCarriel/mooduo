@@ -1,4 +1,4 @@
-"""Formas e condições de pagamento (Configurações › Pagamentos).
+"""Formas e condições de pagamento (Configurações › Operação).
 
 * **Forma de pagamento**: como o dinheiro chega ou sai (dinheiro, PIX, cartão, boleto…).
 * **Condição de pagamento**: como o valor se divide no tempo — uma linha por parcela, com os dias a contar da data

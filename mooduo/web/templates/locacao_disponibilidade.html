@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "_vazio.html" as vz %}
 {% block title %}Disponibilidade de locação{% endblock %}
 {% block content %}
 <div class="o-control-panel">
@@ -38,7 +39,7 @@
             <td>{{ l.situacao }}</td>
           </tr>
           {% else %}
-          <tr><td colspan="4" class="o-muted">Nenhum bem cadastrado para este filtro.</td></tr>
+          <tr><td colspan="4">{{ vz.vazio('Nenhum bem cadastrado para este filtro.', compacto=True) }}</td></tr>
           {% endfor %}
         </tbody>
       </table></div>

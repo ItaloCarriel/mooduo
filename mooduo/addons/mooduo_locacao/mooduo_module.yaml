@@ -1,0 +1,31 @@
+name: mooduo_locacao
+display_name: "Locação"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
+license: "Proprietary"
+author: "Mooduo"
+category: "Locação"
+summary: "Locação de bens (impressoras, veículos e equipamentos): bens com número de série ou placa, cláusulas e modelos de contrato, contrato com datas por bem, retirada e devolução com estoque, medidor e fotos. Fase 1: sem cobrança."
+application: true
+countries: [br]
+runtime: node_only        # retirada e devolução mexem no estoque deste balcão
+depends: [mooduo_core, mooduo_settings, mooduo_clientes, mooduo_catalogo, mooduo_entrada, mooduo_estoque]
+auto_install: false
+on_demand: true
+models:
+  - loc.bem
+  - loc.secao
+  - loc.clausula
+  - loc.secao_clausula
+  - loc.modelo
+  - loc.modelo_secao
+  - loc.contrato
+  - loc.contrato_item
+  - loc.contrato_clausula
+  - loc.foto
+multi_company:
+  transactional_models: [loc.bem, loc.secao, loc.clausula, loc.secao_clausula, loc.modelo, loc.modelo_secao, loc.contrato, loc.contrato_item, loc.contrato_clausula, loc.foto]
+  company_field: company_id
+sync:
+  contract_version: 1
+  publish: []

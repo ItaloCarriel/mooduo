@@ -1,0 +1,277 @@
+"""Locação, fase 1 (mooduo_locacao): reserva por período (com a trava do banco), cópia das cláusulas ao assinar, medidor
+que não volta, retirada e devolução no estoque, módulo oculto quando desligado e acesso ao cliente.
+
+Os testes de serviço rodam no make_env (transação desfeita no fim). O teste de módulo liga e desliga o app de verdade
+(core_company_module), como o de Entregas, e desfaz no fim."""
+
+from __future__ import annotations
+
+import contextlib
+import datetime as dt
+from decimal import Decimal as D
+
+import psycopg
+import pytest
+from fastapi.testclient import TestClient
+
+from mooduo.addons.mooduo_core import segmentos as SEG
+from mooduo.addons.mooduo_estoque import servico as E
+from mooduo.addons.mooduo_locacao import servico as LS
+from mooduo.orm import AccessError, Environment, Filter
+from mooduo import db
+from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
+
+MODULO = "mooduo_locacao"
+INI, FIM = dt.date(2027, 1, 10), dt.date(2027, 1, 20)
+
+
+# --------------------------------------------------------------------------- fábricas
+def _produto(env, sku):
+    return env["core.produto"].create({"sku": sku, "nome": f"Produto {sku}", "preco_base": D("100")})
+
+
+def _bem(env, produto, ident, tipo="impressora"):
+    return env["loc.bem"].create({"produto_id": produto.id, "tipo": tipo, "identificacao": ident})
+
+
+def _cliente(env, nome):
+    return env["core.parceiro"].create({"nome": nome, "tipo_pessoa": "fisica"})
+
+
+def _modelo(env):
+    """Um modelo com uma seção e uma cláusula que usa todas as variáveis. Devolve (modelo, cláusula)."""
+    cl = env["loc.clausula"].create({"titulo": "Objeto",
+                                     "texto": "{cliente} recebe {bem} de {inicio} a {fim}. Contrato {numero}."})
+    s = env["loc.secao"].create({"nome": "Objeto"})
+    env["loc.secao_clausula"].create({"secao_id": s.id, "clausula_id": cl.id, "ordem": 1})
+    m = env["loc.modelo"].create({"nome": "Locação de impressora"})
+    env["loc.modelo_secao"].create({"modelo_id": m.id, "secao_id": s.id, "ordem": 1})
+    return m, cl
+
+
+def _contrato(env, cliente, modelo, bens, inicio=INI, fim=FIM):
+    c = env["loc.contrato"].create({"cliente_id": cliente.id, "modelo_id": modelo.id, "inicio": inicio, "fim": fim})
+    for bem in bens:
+        env["loc.contrato_item"].create({"contrato_id": c.id, "bem_id": bem.id, "inicio": inicio, "fim": fim})
+    return c
+
+
+def _estoque(env, produto, qtd="1"):
+    E.lancar(env, produto_id=produto.id, tipo="entrada", quantidade_=D(qtd), motivo="compra")
+
+
+def _usuario(env, login):
+    return env["core.user"].create({"login": login, "nome": login.title(), "company_ids": [env.company_id],
+                                    "company_id": env.company_id, "is_admin": False, "nova_senha": "senha123"})
+
+
+def _grupo(env, nome):
+    return env["acesso.grupo"].create({"nome": nome, "categoria": "locacao_teste"})
+
+
+def _perm(env, grupo, modelo, r=0, w=0, c=0, u=0):
+    return env["acesso.permissao"].create({"grupo_id": grupo.id, "model": modelo, "perm_read": bool(r), "perm_write": bool(w),
+                                           "perm_create": bool(c), "perm_unlink": bool(u)})
+
+
+def _como(env, usuario):
+    node_id, tag = db.node_identity(env.conn)
+    e = Environment(env.conn, user_id=usuario.id, company_id=env.company_id, company_ids=list(env.company_ids),
+                    node_id=node_id, node_tag=tag)
+    e.apply_db_context()
+    return e
+
+
+# --------------------------------------------------------------------------- reserva
+def test_reserva_dupla_e_recusada_e_periodo_livre_passa(make_env):
+    with make_env("A") as env:
+        m, _ = _modelo(env)
+        bem = _bem(env, _produto(env, "LOC-RES-1"), "BRN-RES-1")
+        c1 = _contrato(env, _cliente(env, "Ana Reserva"), m, [bem])
+        c2 = _contrato(env, _cliente(env, "Bia Reserva"), m, [bem], inicio=dt.date(2027, 1, 15), fim=dt.date(2027, 1, 25))
+        LS.assinar(env, c1)
+        with pytest.raises(LS.LocacaoErro, match="já está reservado no contrato LOC-"):
+            LS.assinar(env, c2)
+        assert env["loc.contrato"].browse([c2.id]).estado == "rascunho"      # nada foi gravado no segundo contrato
+
+        c3 = _contrato(env, _cliente(env, "Caio Reserva"), m, [bem], inicio=dt.date(2027, 2, 1), fim=dt.date(2027, 2, 5))
+        LS.assinar(env, c3)                                                  # período sem sobreposição: passa
+        assert env["loc.contrato"].browse([c3.id]).estado == "assinado"
+
+
+def test_trava_do_banco_recusa_reserva_mesmo_fora_do_servico(make_env):
+    """A trava fica no banco: um UPDATE direto que tentasse reservar o mesmo bem nas mesmas datas é recusado."""
+    with make_env("A") as env:
+        m, _ = _modelo(env)
+        bem = _bem(env, _produto(env, "LOC-RES-2"), "BRN-RES-2")
+        LS.assinar(env, _contrato(env, _cliente(env, "Dani Trava"), m, [bem]))
+        c2 = _contrato(env, _cliente(env, "Eva Trava"), m, [bem])
+        item2 = list(env["loc.contrato_item"].search(Filter.eq("contrato_id", c2.id)))[0]
+        with pytest.raises(psycopg.errors.CheckViolation, match="já reservado"):
+            with env.conn.transaction():                                     # savepoint: o erro desfaz só este UPDATE
+                env.conn.execute("UPDATE loc_contrato_item SET travado = true WHERE id = %s", (item2.id,))
+
+
+def test_disponibilidade_mostra_reserva_e_cancelar_libera(make_env):
+    with make_env("A") as env:
+        m, _ = _modelo(env)
+        bem = _bem(env, _produto(env, "LOC-DISP-1"), "BRN-DISP-1")
+        c = _contrato(env, _cliente(env, "Fabi Disp"), m, [bem])
+        LS.assinar(env, c)
+        linha = [x for x in LS.disponibilidade(env, dt.date(2027, 1, 12), dt.date(2027, 1, 14)) if x["id"] == bem.id][0]
+        assert not linha["livre"] and linha["situacao"].startswith("Reservado (LOC-")
+        LS.cancelar(env, env["loc.contrato"].browse([c.id]))
+        linha = [x for x in LS.disponibilidade(env, dt.date(2027, 1, 12), dt.date(2027, 1, 14)) if x["id"] == bem.id][0]
+        assert linha["livre"]
+
+
+# --------------------------------------------------------------------------- cláusulas e snapshot
+def test_contrato_assinado_copia_clausulas_e_nao_muda_com_o_modelo(make_env):
+    with make_env("A") as env:
+        m, cl = _modelo(env)
+        bem = _bem(env, _produto(env, "LOC-SNAP-1"), "BRN-SNAP-1")
+        c = _contrato(env, _cliente(env, "Gil Snapshot"), m, [bem])
+        LS.assinar(env, c)
+        linhas = list(env["loc.contrato_clausula"].search(Filter.eq("contrato_id", c.id)))
+        assert len(linhas) == 1
+        texto = linhas[0].texto
+        assert "Gil Snapshot" in texto and "10/01/2027" in texto and "20/01/2027" in texto
+        assert "LOC-" in texto and "{" not in texto                          # variáveis trocadas no momento da assinatura
+
+        env["loc.clausula"].browse([cl.id]).write({"texto": "Texto totalmente novo."})
+        assert env["loc.contrato_clausula"].browse([linhas[0].id]).texto == texto   # o contrato assinado não muda
+
+        with pytest.raises(ValueError, match="Contrato assinado"):
+            env["loc.contrato"].browse([c.id]).write({"modelo_id": None})
+
+
+# --------------------------------------------------------------------------- medidor
+def test_leitura_menor_que_a_anterior_e_recusada(make_env):
+    with make_env("A") as env:
+        with pytest.raises(LS.LocacaoErro, match="não volta"):
+            LS.validar_leitura(100, 99, "última leitura registrada no bem")
+        LS.validar_leitura(100, 100, "última leitura registrada no bem")     # igual é aceito
+        LS.validar_leitura(None, 5, "última leitura registrada no bem")      # primeira leitura
+
+        m, _ = _modelo(env)
+        p = _produto(env, "LOC-MED-1")
+        _estoque(env, p)
+        bem = _bem(env, p, "BRN-MED-1")
+        c = _contrato(env, _cliente(env, "Hugo Medidor"), m, [bem])
+        LS.assinar(env, c)
+        item = LS.itens_do_contrato(env, c)[0]
+        LS.retirar(env, item, leitura=500)
+        item = env["loc.contrato_item"].browse([item.id])
+        with pytest.raises(LS.LocacaoErro, match="menor que a leitura da retirada"):
+            LS.devolver(env, item, leitura=400)
+        assert env["loc.contrato_item"].browse([item.id]).estado == "retirado"   # a recusa não muda nada
+        LS.devolver(env, item, leitura=650)
+        assert env["loc.bem"].browse([bem.id]).medidor == 650
+
+
+# --------------------------------------------------------------------------- estoque
+def test_retirada_saida_e_devolucao_entrada_no_estoque(make_env):
+    with make_env("A") as env:
+        m, _ = _modelo(env)
+        p = _produto(env, "LOC-EST-1")
+        _estoque(env, p)
+        bem = _bem(env, p, "VEI-EST-1", tipo="veiculo")
+        c = _contrato(env, _cliente(env, "Iara Estoque"), m, [bem])
+        LS.assinar(env, c)
+        assert E.saldo(env, p.id) == 1
+
+        LS.retirar(env, LS.itens_do_contrato(env, c)[0], checklist=[{"item": "Documentos", "ok": True}])
+        assert E.saldo(env, p.id) == 0
+        assert env["loc.bem"].browse([bem.id]).situacao == "locado"
+        saidas = env.conn.execute("SELECT tipo, motivo FROM estoque_movimento WHERE produto_id = %s AND origem = 'locacao'",
+                                  (p.id,)).fetchall()
+        assert saidas == [("saida", "locacao")]
+
+        item = LS.itens_do_contrato(env, c)[0]
+        LS.devolver(env, item)
+        assert E.saldo(env, p.id) == 1
+        assert env["loc.bem"].browse([bem.id]).situacao == "disponivel"
+        movs = sorted(env.conn.execute("SELECT tipo, motivo FROM estoque_movimento WHERE produto_id = %s AND origem = 'locacao'",
+                                       (p.id,)).fetchall())
+        assert movs == [("entrada", "devolucao_locacao"), ("saida", "locacao")]
+        assert env["loc.contrato"].browse([c.id]).estado == "encerrado"
+        assert env["loc.contrato_item"].browse([item.id]).estado == "devolvido"
+
+
+def test_motivo_de_locacao_nao_entra_por_lancamento_manual(make_env):
+    with make_env("A") as env:
+        p = _produto(env, "LOC-EST-2")
+        _estoque(env, p)
+        with pytest.raises(E.EstoqueErro):
+            E.lancar(env, produto_id=p.id, tipo="saida", quantidade_=D("1"), motivo="locacao")
+
+
+def test_validar_fotos_aceita_imagem_e_recusa_o_resto():
+    png = b"\x89PNG\r\n\x1a\n" + b"0" * 32
+    assert LS.validar_fotos([("foto.png", png)])[0][2] == "image/png"
+    with pytest.raises(LS.LocacaoErro, match="não é foto"):
+        LS.validar_fotos([("virus.jpg", b"MZ" + b"0" * 32)])          # extensão enganosa: vale o conteúdo
+    with pytest.raises(LS.LocacaoErro, match="grande demais"):
+        LS.validar_fotos([("grande.jpg", b"\xff\xd8\xff" + b"0" * LS.LIMITE_FOTO)])
+
+
+# --------------------------------------------------------------------------- acesso
+def test_usuario_sem_acesso_ao_cliente_nao_ve_o_contrato(make_env):
+    with make_env("A") as env:
+        m, _ = _modelo(env)
+        visivel = _cliente(env, "Cliente Visivel Loc")
+        oculto = _cliente(env, "Cliente Oculto Loc")
+        c_vis = _contrato(env, visivel, m, [_bem(env, _produto(env, "LOC-ACE-1"), "ACE-1")])
+        c_oc = _contrato(env, oculto, m, [_bem(env, _produto(env, "LOC-ACE-2"), "ACE-2")])
+        g = _grupo(env, "Leitor de locação")
+        _perm(env, g, "core.parceiro", r=1)
+        _perm(env, g, "loc.contrato", r=1)
+        _perm(env, g, "loc.contrato_item", r=1)
+        env["acesso.regra"].create({"nome": "so cliente visivel", "model": "core.parceiro", "grupo_id": g.id,
+                                    "dominio": '[["nome", "=", "Cliente Visivel Loc"]]', "perm_write": False,
+                                    "perm_create": False, "perm_unlink": False})
+        ana = _usuario(env, "ana.loc")
+        env.conn.execute("DELETE FROM acesso_usuario_grupo WHERE user_id = %s", (ana.id,))
+        g.write({"usuario_ids": [ana.id]})
+        e_ana = _como(env, ana)
+        ids = {r.id for r in e_ana["loc.contrato"].search(Filter.TRUE)}
+        assert c_vis.id in ids
+        assert c_oc.id not in ids
+        with pytest.raises(AccessError):
+            e_ana["loc.contrato"].create({"cliente_id": oculto.id, "modelo_id": m.id, "inicio": INI, "fim": FIM})
+
+
+# --------------------------------------------------------------------------- módulo ligado e desligado
+@contextlib.contextmanager
+def _locacao_ligada(ligado: bool):
+    with db.init_pool().connection() as conn:
+        with conn.transaction():
+            for (cid,) in conn.execute("SELECT id FROM core_company").fetchall():
+                conn.execute("""INSERT INTO core_company_module (company_id, module, ativo, origem) VALUES (%s,%s,%s,'manual')
+                                ON CONFLICT (company_id, module) DO UPDATE SET ativo = EXCLUDED.ativo""", (cid, MODULO, ligado))
+    SEG.limpar_cache()
+    try:
+        yield
+    finally:
+        with db.init_pool().connection() as conn:
+            with conn.transaction():
+                conn.execute("DELETE FROM core_company_module WHERE module = %s", (MODULO,))
+        SEG.limpar_cache()
+
+
+def _entrar_admin() -> TestClient:
+    import mooduo.web.app as A
+
+    c = TestClient(A.app)
+    c.__enter__()
+    assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
+    return c
+
+
+def test_modulo_oculto_quando_nao_ligado_e_aberto_quando_ligado():
+    with _locacao_ligada(False):
+        r = _entrar_admin().get("/locacao/contratos")
+        assert r.status_code == 404
+    with _locacao_ligada(True):
+        r = _entrar_admin().get("/locacao/contratos")
+        assert r.status_code == 200

@@ -43,6 +43,12 @@ OPCIONAIS: dict[str, dict] = {
     "mooduo_website": {"rotulo": "Site", "descricao": "Site da empresa sem código, com modelo por ramo."},
     "mooduo_entregas": {"rotulo": "Entregas", "descricao": "Entregas ao cliente e recebimentos do fornecedor: painel, "
                                                            "atrasados, transportadora e registro por item."},
+    # Locação (fase 1, sem cobrança): contrato com bens e datas, retirada e devolução com estoque. ``dados``: as tabelas
+    # do contrato dizem que a empresa usa o módulo (desligar com contrato lançado pede confirmação).
+    "mooduo_locacao": {"rotulo": "Locação",
+                       "descricao": "Locação de bens (impressoras, veículos e equipamentos): contrato com cláusulas e datas, "
+                                    "retirada e devolução com estoque, medidor de páginas e fotos.",
+                       "dados": ["loc_contrato"]},
     # A Pagar e A Receber: dois tiles na tela inicial que levam às contas em aberto do Financeiro. ``so_a_mao``: só a
     # empresa que liga em Módulos por empresa os vê (empresa ainda não configurada não ganha os tiles por padrão).
     "mooduo_contas": {"rotulo": "A Pagar e A Receber",

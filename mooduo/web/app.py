@@ -1369,7 +1369,9 @@ APPS: list[dict] = [
                       ("Auditoria", "/studio/auditoria"),
                       ("Logs de erro", "/configuracoes/tecnico/logs")])]},
     # Locação (opcional, por empresa): contratos, retirada e devolução com estoque; os cadastros de bens e cláusulas.
+    # ``custom``: ícone de cor com pictograma (o de app do Studio), porque _ui.html não tem ícone de app para locação.
     {"key": "locacao", "name": "Locação", "href": "/locacao/contratos", "module": "mooduo_locacao", "prefixes": ("/locacao",),
+     "custom": True, "icon": "file-text", "color": "#B45309",
      "menus": [("Contratos", "/locacao/contratos"), ("Disponibilidade", "/locacao/disponibilidade"),
                ("Bens locáveis", "/locacao/bens"),
                ("Cadastros", [("Cláusulas", "/locacao/clausulas"), ("Seções de cláusulas", "/locacao/secoes"),

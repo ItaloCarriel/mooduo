@@ -88,6 +88,15 @@ def test_oficina_sem_custom():
     assert not of.get("custom") and "icon" not in of and "color" not in of
 
 
+def test_locacao_tem_icone_proprio_existente_em_icons():
+    loc = next(a for a in _A().APPS if a["key"] == "locacao")
+    assert loc.get("custom") is True and loc["color"] == "#B45309"
+    assert loc["icon"] == "file-text"
+    assert loc["icon"] in _ui_module().ICONS
+    s = str(_ui_module().custom_icon(loc["icon"], loc["color"], 72))
+    assert 'fill="#B45309"' in s
+
+
 def test_frete_usa_icone_de_frete():
     root = WEB.parent
     cfg = yaml.safe_load((root / "addons" / "mooduo_frete" / "settings.yaml").read_text(encoding="utf-8"))

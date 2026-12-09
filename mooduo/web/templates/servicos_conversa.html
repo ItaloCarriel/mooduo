@@ -1,9 +1,7 @@
 {% extends "base.html" %}
-{% import "_vazio.html" as vz %}
 {% block title %}Conversa da {{ os.nome }}{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="/static/conversa.css">
-{% set rotulos_estado = {'atrasada': ('Atrasada', 'o-badge-err'), 'hoje': ('Hoje', 'o-badge-wait'), 'planejada': ('Planejada', 'o-badge-info')} %}
 <div class="o-control-panel">
   <div class="o-cp-left">
     {{ ui.breadcrumbs([('Atendimentos' if pet else 'Ordens de serviço', '/servicos'), (os.nome, '/servicos/' ~ os.id), ('Conversa e atividades', None)]) }}
@@ -19,169 +17,11 @@
 
 <div class="o-content cv-grade">
   <section class="cv-principal" aria-label="Conversa">
-    {% if pode_nota or pode_escrever %}
-    <form class="cv-composer" method="post" action="/servicos/{{ os.id }}/conversa/nota" enctype="multipart/form-data" data-loading>
-      <label class="o-label" for="cv-corpo">Escrever</label>
-      <textarea id="cv-corpo" name="corpo" rows="3" maxlength="20000" placeholder="Nota interna para a equipe (o cliente não vê)…"></textarea>
-      <div class="cv-composer-pe">
-        <input type="file" name="arquivo" multiple aria-label="Anexar arquivos" accept="image/*,application/pdf,.txt,.csv,.xlsx,.docx,.zip,.xml">
-        <small class="o-muted">Até {{ limite_mb }} MB por arquivo.</small>
-        <span class="cv-espaco"></span>
-        {% if pode_nota %}<button class="o-btn o-btn-primary" type="submit" data-loading-text="Gravando…">Registrar nota interna</button>{% endif %}
-        {% if pode_escrever %}
-        <button class="o-btn o-btn-secondary" type="submit" formaction="/servicos/{{ os.id }}/conversa/mensagem"
-                title="Canal simulado até o M2 (e-mail/WhatsApp)">Mensagem ao cliente</button>
-        {% endif %}
-      </div>
-      {% if pode_escrever %}
-      <small class="o-muted">Mensagem ao cliente: {% if os.destino %}iria para {{ os.destino_fmt or os.destino }}{% else %}o cliente não tem e-mail nem telefone{% endif %} — por enquanto fica registrada no canal simulado (sem envio).</small>
-      {% endif %}
-    </form>
-    {% endif %}
-
-    <nav class="cv-filtros" aria-label="Filtrar a conversa">
-      {% for chave, rotulo in filtros %}
-      <a class="o-tag{% if chave == filtro %} cv-ativo{% endif %}" href="?filtro={{ chave }}"{% if chave == filtro %} aria-current="true"{% endif %}>{{ rotulo }}</a>
-      {% endfor %}
-    </nav>
-
-    {% if msgs %}
-    <ol class="o-thread cv-thread">
-      {% for m in msgs %}
-      {% set dia = (m.quando|dt)[:10] %}{% if loop.changed(dia) %}<li class="cv-dia" role="separator"><span>{{ dia }}</span></li>{% endif %}
-      <li class="o-message cv-{{ m.classe }}">
-        <span class="o-msg-avatar cv-avatar" aria-hidden="true">{{ (m.autor or 'Sistema')|initials }}</span>
-        <div class="o-msg-body">
-          <div class="o-msg-head">
-            <span><b>{{ m.autor or 'Sistema' }}</b>
-              {% if m.classe == 'nota' %}<span class="o-badge o-badge-wait">Nota interna</span>
-              {% elif m.classe == 'mensagem' %}<span class="o-badge o-badge-info">{{ 'Para o cliente' if m.direcao == 'saida' else 'Mensagem' }}{% if m.canal == 'simulado' %} · simulado{% endif %}</span>
-              {% elif m.classe == 'atividade' %}<span class="o-badge o-badge-ok">Atividade concluída</span>
-              {% elif m.classe == 'alteracao' %}<span class="o-badge o-badge-muted">Alteração</span>
-              {% endif %}
-              {% if m.migrada and not (loop.previtem and loop.previtem.migrada) %}<span class="o-tag" title="Copiado do histórico antigo da OS">histórico</span>{% endif %}
-            </span>
-            <time datetime="{{ m.quando }}" title="{{ m.quando|dt }}">{{ (m.quando|dt)[11:] or (m.quando|dt) }}</time>
-          </div>
-          {% if m.corpo %}<div class="cv-corpo">{{ m.corpo }}</div>{% endif %}
-          {% if m.changes %}
-          <ul class="o-tracking">
-            {% for c in m.changes %}<li><span class="o-track-old">{{ c.old }}</span> → <span class="o-track-new">{{ c.new }}</span> <small>({{ c.label }})</small></li>{% endfor %}
-          </ul>
-          {% endif %}
-          {% if m.anexos %}
-          <ul class="cv-anexos">
-            {% for a in m.anexos %}
-            <li class="{% if a.removido %}cv-removido{% endif %}">
-              {% if a.mime.startswith('image/') %}
-              <a href="/servicos/conversa/anexos/{{ a.id }}" target="_blank" rel="noopener"><img src="/servicos/conversa/anexos/{{ a.id }}" alt="{{ a.legenda or a.nome }}" loading="lazy"></a>
-              <small class="o-muted cv-anexo-nome" title="{{ a.nome }}">{{ a.nome }}</small>
-              {% else %}
-              <a class="cv-doc" href="/servicos/conversa/anexos/{{ a.id }}?baixar=1">{{ a.nome }}</a>
-              {% endif %}
-              {% if a.removido %}<small class="o-muted">removido da OS (cópia guardada)</small>{% endif %}
-            </li>
-            {% endfor %}
-          </ul>
-          {% endif %}
-          {% if m.status_entrega and m.direcao == 'saida' %}<div class="o-msg-foot"><small class="o-muted">{{ {'enfileirado': 'Na fila', 'enviado': 'Enviado', 'entregue': 'Entregue', 'lido': 'Lido', 'falhou': 'Falhou'}.get(m.status_entrega, m.status_entrega) }}{% if m.destino %} · {{ m.destino }}{% endif %}</small></div>{% endif %}
-        </div>
-      </li>
-      {% endfor %}
-    </ol>
-    {% else %}
-    {{ vz.vazio('Nada por aqui ainda.', 'Notas internas, mensagens, anexos e o histórico da OS aparecem nesta linha do tempo.', compacto=True) }}
-    {% endif %}
+    {% include "_conversa_principal.html" %}
   </section>
 
   <aside class="cv-lado" aria-label="Atividades e seguidores">
-    <section class="cv-bloco">
-      <h2>Atividades {% if atividades %}<span class="o-count">{{ atividades|length }}</span>{% endif %}</h2>
-      {% for a in atividades %}
-      {% set est = rotulos_estado.get(a.estado, ('', 'o-badge-muted')) %}
-      <article class="cv-ativ">
-        <div class="cv-ativ-topo"><span class="o-badge {{ est[1] }}">{{ est[0] }}</span> <b>{{ a.tipo }}</b>
-          <small class="cv-prazo{% if a.estado == 'atrasada' %} cv-atrasada{% endif %}">{{ a.prazo.strftime('%d/%m/%Y') if a.prazo else '' }}</small></div>
-        {% if a.resumo %}<p>{{ a.resumo }}</p>{% endif %}
-        <small class="o-muted">{{ a.responsavel }}{% if a.plano %} · plano{% endif %}{% if a.automatica %} · automática{% endif %}</small>
-        {% if a.responsavel_id == eu or pode_escrever %}
-        <div class="cv-ativ-acoes">
-          <details class="cv-concluir">
-            <summary class="o-btn o-btn-link">Concluir…</summary>
-            <form method="post" action="/servicos/atividades/{{ a.id }}/concluir" enctype="multipart/form-data" data-loading>
-              <input type="hidden" name="volta" value="/servicos/{{ os.id }}/conversa">
-              <label class="o-label" for="ret-{{ a.id }}">Retorno (opcional)</label>
-              <textarea id="ret-{{ a.id }}" name="retorno" rows="2" maxlength="5000"></textarea>
-              <input type="file" name="arquivo" multiple aria-label="Anexar ao concluir">
-              <button class="o-btn o-btn-primary" type="submit">Marcar como concluída</button>
-            </form>
-          </details>
-          <form method="post" action="/servicos/atividades/{{ a.id }}/adiar"><input type="hidden" name="volta" value="/servicos/{{ os.id }}/conversa"><input type="hidden" name="dias" value="1"><button class="o-btn o-btn-link" type="submit">+1 dia</button></form>
-          <form method="post" action="/servicos/atividades/{{ a.id }}/adiar"><input type="hidden" name="volta" value="/servicos/{{ os.id }}/conversa"><input type="hidden" name="dias" value="7"><button class="o-btn o-btn-link" type="submit">+1 semana</button></form>
-          <form method="post" action="/servicos/atividades/{{ a.id }}/cancelar" data-confirm="Cancelar esta atividade?"><input type="hidden" name="volta" value="/servicos/{{ os.id }}/conversa"><button class="o-btn o-btn-link" type="submit">Cancelar</button></form>
-        </div>
-        {% endif %}
-      </article>
-      {% else %}
-      <p class="o-chatter-empty">Nenhuma atividade aberta.</p>
-      {% endfor %}
-
-      {% if pode_escrever %}
-      <details class="cv-form"{% if not atividades %} open{% endif %}>
-        <summary>Agendar atividade</summary>
-        <form method="post" action="/servicos/{{ os.id }}/conversa/atividade" data-loading>
-          <label class="o-label" for="at-tipo">Tipo</label>
-          <select id="at-tipo" name="tipo_id" required>{% for t in tipos %}<option value="{{ t.id }}">{{ t.nome }}</option>{% endfor %}</select>
-          <label class="o-label" for="at-resumo">Resumo</label>
-          <input id="at-resumo" name="resumo" maxlength="200" placeholder="Ex.: ligar para confirmar a peça">
-          <label class="o-label" for="at-prazo">Prazo (vazio: o padrão do tipo)</label>
-          <input id="at-prazo" type="date" name="prazo" min="{{ hoje.isoformat() }}">
-          <label class="o-label" for="at-resp">Responsável</label>
-          <select id="at-resp" name="responsavel_id">{% for u in usuarios %}<option value="{{ u.id }}"{% if u.id == eu %} selected{% endif %}>{{ u.nome }}</option>{% endfor %}</select>
-          <label class="o-label" for="at-nota">Nota (opcional)</label>
-          <textarea id="at-nota" name="nota" rows="2" maxlength="5000"></textarea>
-          <button class="o-btn o-btn-primary" type="submit">Agendar</button>
-        </form>
-      </details>
-      {% if planos %}
-      <details class="cv-form">
-        <summary>Iniciar plano de atividades</summary>
-        <form method="post" action="/servicos/{{ os.id }}/conversa/plano" data-loading>
-          <label class="o-label" for="pl-plano">Plano</label>
-          <select id="pl-plano" name="plano_id" required>{% for p in planos %}<option value="{{ p.id }}">{{ p.nome }}</option>{% endfor %}</select>
-          <label class="o-label" for="pl-resp">Responsável dos passos "escolhido ao iniciar"</label>
-          <select id="pl-resp" name="responsavel_id">{% for u in usuarios %}<option value="{{ u.id }}"{% if u.id == eu %} selected{% endif %}>{{ u.nome }}</option>{% endfor %}</select>
-          <button class="o-btn o-btn-primary" type="submit">Iniciar plano</button>
-        </form>
-      </details>
-      {% endif %}
-      {% endif %}
-    </section>
-
-    <section class="cv-bloco">
-      <h2>Seguidores {% if seguidores %}<span class="o-count">{{ seguidores|length }}</span>{% endif %}</h2>
-      <ul class="cv-seguidores">
-        {% for s in seguidores %}
-        <li><span>{{ s.nome }}</span>
-          {% if s.usuario_id == eu or pode_escrever %}
-          <form method="post" action="/servicos/{{ os.id }}/conversa/deixar"><input type="hidden" name="usuario_id" value="{{ s.usuario_id }}"><button class="o-btn o-btn-link" type="submit" aria-label="Remover {{ s.nome }}">Remover</button></form>
-          {% endif %}
-        </li>
-        {% else %}
-        <li class="o-chatter-empty">Ninguém segue esta OS.</li>
-        {% endfor %}
-      </ul>
-      {% if not eu_sigo %}
-      <form method="post" action="/servicos/{{ os.id }}/conversa/seguir"><button class="o-btn o-btn-secondary" type="submit">Seguir esta OS</button></form>
-      {% endif %}
-      {% if pode_escrever %}
-      <form class="cv-add-seg" method="post" action="/servicos/{{ os.id }}/conversa/seguir">
-        <select name="usuario_id" aria-label="Incluir seguidor">{% for u in usuarios %}<option value="{{ u.id }}">{{ u.nome }}</option>{% endfor %}</select>
-        <button class="o-btn o-btn-link" type="submit">Incluir</button>
-      </form>
-      {% endif %}
-      <small class="o-muted">Seguidores recebem aviso de novas mensagens e notas.</small>
-    </section>
+    {% include "_conversa_lado.html" %}
   </aside>
 </div>
 {% endblock %}

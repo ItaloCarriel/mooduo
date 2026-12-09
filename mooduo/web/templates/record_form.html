@@ -62,7 +62,45 @@
       {{ arch.form_children(form_arch, R) }}
     </form>
   </div>
+  {% if conversa_ativa %}
+  <link rel="stylesheet" href="/static/conversa.css">
+  <aside class="o-chatter o-chatter-abas" aria-label="Conversa e histórico" data-chatter-abas>
+    <nav class="o-chatter-head" role="tablist" aria-label="Painel do registro">
+      <button type="button" class="o-tag cv-ativo" role="tab" id="chatter-t-conversa" aria-selected="true" aria-controls="chatter-p-conversa" data-chatter-tab="conversa">{{ ui.icon('history') }} Conversa e atividades</button>
+      <button type="button" class="o-tag" role="tab" id="chatter-t-historico" aria-selected="false" aria-controls="chatter-p-historico" tabindex="-1" data-chatter-tab="historico">Histórico</button>
+      <a class="o-tag o-chatter-tela" href="{{ url_tela }}" title="Abrir a conversa em tela cheia">Tela cheia</a>
+    </nav>
+    <div id="chatter-p-conversa" class="cv-painel" role="tabpanel" aria-labelledby="chatter-t-conversa" data-chatter-panel="conversa">
+      {% include "_conversa_principal.html" %}
+      {% include "_conversa_lado.html" %}
+    </div>
+    <div id="chatter-p-historico" role="tabpanel" aria-labelledby="chatter-t-historico" data-chatter-panel="historico" hidden>
+      {% if log %}
+      <ol class="o-thread">
+        {% for m in log %}
+        <li class="o-message">
+          <span class="o-msg-avatar o-msg-{{ m.action }}" aria-hidden="true"><svg viewBox="0 0 56 24"><rect x="2" y="3" width="18" height="18" rx="3" fill="currentColor"/><rect x="33" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="3"/></svg></span>
+          <div class="o-msg-body">
+            <div class="o-msg-head"><b>{{ m.title }}</b><time>{{ m.when|dt }}</time></div>
+            {% if m.changes %}
+            <ul class="o-tracking">
+              {% for c in m.changes %}<li><span class="o-track-old">{{ c.old }}</span> → <span class="o-track-new">{{ c.new }}</span> <small>({{ c.label }})</small></li>{% endfor %}
+            </ul>
+            {% endif %}
+            <div class="o-msg-foot">{{ ui.cloud_state(m.status) }} <small class="o-muted">versão {{ m.version }}</small></div>
+          </div>
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}
+      <p class="o-chatter-empty">O histórico aparece aqui depois que você salvar.</p>
+      {% endif %}
+    </div>
+  </aside>
+  <script src="/static/chatter_formulario.js?v={{ version }}" defer></script>
+  {% else %}
   {{ ui.chatter(log, 'O histórico aparece aqui depois que você salvar.') }}
+  {% endif %}
 </div>
 {% if not is_new and cfg.base == '/catalogo/grupos-tributacao' %}
 <dialog class="o-modal o-modal-wide" id="affect-modal" aria-label="Produtos que serão alterados">

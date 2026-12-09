@@ -172,6 +172,16 @@ def test_conciliacao_lista_parcela_incoerente(make_env):
 
 
 # --------------------------------------------------------------------------- 3. estorno com recebimento sem baixa
+def test_aviso_sem_baixa_preserva_referencia_e_formata_so_o_valor():
+    pags = [
+        types.SimpleNamespace(nome="LCT/XVD5/2026/00001", valor_total=D("1234.56")),
+        types.SimpleNamespace(nome="LCT/A.B/2026/00002", valor_total=D("10.01")),
+    ]
+    aviso = CR.aviso_pagamentos_sem_baixa(pags)
+    assert "LCT/XVD5/2026/00001 (R$ 1.234,56), LCT/A.B/2026/00002 (R$ 10,01)" in aviso
+    assert "Nenhum lançamento automático" in aviso
+
+
 def test_estorno_com_recebimento_sem_baixa_so_sinaliza(make_env):
     with make_env("A") as env:
         fat, _p, _c = _venda(env)

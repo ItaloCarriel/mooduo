@@ -246,8 +246,8 @@ def aviso_pagamentos_sem_baixa(pags) -> str:
     """Texto do aviso do estorno (e da narração do documento de estorno)."""
     if not pags:
         return ""
-    itens = ", ".join(f"{p.nome} (R$ {_d(p.valor_total):,.2f})".replace(",", "X").replace(".", ",").replace("X", ".")
-                      for p in pags)
+    separadores = str.maketrans(",.", ".,")
+    itens = ", ".join(f"{p.nome} (R$ {format(_d(p.valor_total), ',.2f').translate(separadores)})" for p in pags)
     return (f"Atenção: {itens} sem baixa na parcela não foi estornado junto. Nenhum lançamento automático foi feito: "
             "o tratamento (crédito do cliente ou devolução do dinheiro) depende da decisão do Contador/Italo.")
 

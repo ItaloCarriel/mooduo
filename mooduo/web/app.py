@@ -675,6 +675,8 @@ def apps_visiveis(ctx: dict) -> list:
             # salão, barbearia, oficina e refrigeração: o tile Serviços não aparece; o módulo continua por trás do
             # aplicativo do ramo
             apps = [x for x in apps if x["key"] != "servicos"]
+        if not ctx["user"]["is_admin"]:
+            apps = [x for x in apps if x["key"] != "whatsapp"]
         apps = _restringir_apps(conn, ctx["user"]["id"], apps)
         _restringir_vendas_da_loja(conn, ctx["user"]["id"], apps)
         if "mooduo_entregas" in installed_modules(conn) and "mooduo_entregas" not in _fora:
@@ -1347,6 +1349,10 @@ APPS: list[dict] = [
     # Chat interno da equipe (mooduo_mensagens): liga por empresa em Módulos por empresa ("Chat interno", segmentos.py).
     {"key": "chat", "name": "Chat", "href": "/chat", "module": "mooduo_mensagens", "prefixes": ("/chat",),
      "menus": [("Canais", "/chat"), ("Novo canal", "/chat/novo")]},
+    {"key": "whatsapp", "name": "WhatsApp", "href": "/whatsapp", "module": "mooduo_whatsapp",
+     "prefixes": ("/whatsapp",),
+     "menus": [("Modelos", "/whatsapp/modelos"), ("Mensagens", "/whatsapp/mensagens"),
+               ("Configuração", "/whatsapp/contas")]},
     {"key": "apps", "name": "Apps", "href": "/modulos", "module": "mooduo_core",
      "prefixes": ("/modulos",), "menus": [("Módulos", "/modulos")]},   # Técnico fica em Configurações
     # Como Definições do Odoo: poucos itens na barra; o resto abre em lista sob o item. A barra só desenha um
@@ -1415,7 +1421,7 @@ ADMIN_MENUS = {"Usuários e Empresas", "Comunicação"}
 DEV_MENUS = {"Técnico"}
 MODULE_APP = {a["module"]: a["key"] for a in APPS if not a.get("href")}
 MODULE_APP.update({"mooduo_core": "catalogo", "mooduo_sync": "sincronizacao", "mooduo_pos_base": "pdv",
-                   "mooduo_pos_retail": "pdv", "mooduo_settings": "configuracoes"})
+                   "mooduo_pos_retail": "pdv", "mooduo_settings": "configuracoes", "mooduo_whatsapp": "whatsapp"})
 
 
 def installed_modules(conn) -> set[str]:
@@ -1446,6 +1452,8 @@ def custom_apps(conn) -> list[dict]:
 def apps_for(installed: set[str], conn=None) -> list[dict]:
     out = []
     for a in APPS:
+        if a["key"] == "whatsapp" and a["module"] not in installed:
+            continue
         ready = bool(a.get("href")) and a["module"] in installed
         if a['key'] == 'financeiro' and 'mooduo_infinitepay' in installed:
             a = {**a, 'menus': [*a['menus'], ('InfinitePay', [('Cobranças', '/infinitepay'),
@@ -2247,6 +2255,7 @@ app.include_router(_balancas_router)
 # ---------------------------------------------------------------------------
 ROTAS_SOB_DEMANDA = {
     "mooduo_infinitepay": ["infinitepay_web"],
+    "mooduo_whatsapp": ["whatsapp_web"],
     "mooduo_service": ["servico_web", "aprovacao_web", "agenda_web", "execucao_web", "api_servicos", "mensagens_web", "acesso_web", "salao_balcao_web", "salao_horario_web", "salao_ficha_web"],
     "mooduo_pos_restaurant": ["restaurante_web"],
     "mooduo_pos_retail": ["pdv_web", "pdv_caixas_web", "caixa_controle_web"],

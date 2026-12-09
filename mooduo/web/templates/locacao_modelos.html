@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "_vazio.html" as vz %}
 {% block title %}Modelos de contrato{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="/static/locacao.css?v={{ version }}">{% endblock %}
 {% block content %}
@@ -59,7 +60,7 @@
           </ul>
         </li>
         {% else %}
-        <li class="o-muted">Nenhuma seção. Use Editar para incluir as seções na ordem.</li>
+        <li>{{ vz.vazio('Nenhuma seção.', 'Use Editar para incluir as seções na ordem.', compacto=True) }}</li>
         {% endfor %}
       </ol>
 
@@ -77,7 +78,7 @@
         <p><b>{{ c.titulo }}.</b> {{ c.texto }}</p>
         {% endfor %}
         {% else %}
-        <p class="o-muted">Nenhuma cláusula ativa para mostrar.</p>
+        {{ vz.vazio('Nenhuma cláusula ativa para mostrar.', compacto=True) }}
         {% endfor %}
       </div>
     </div>

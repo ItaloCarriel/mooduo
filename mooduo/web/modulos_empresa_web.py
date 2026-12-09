@@ -99,7 +99,7 @@ def tela(request: Request, empresa: str = ""):
             for m, d in S.OPCIONAIS.items():
                 if m not in existentes:
                     continue
-                ligado = (m in instalados) if est is None else est.get(m, False)
+                ligado = S.ligado_sem_configuracao(m, instalados) if est is None else est.get(m, False)
                 linhas.append({"modulo": m, "rotulo": d["rotulo"], "descricao": d["descricao"], "ligado": ligado,
                                "do_ramo": m in do_ramo, "instalado": m in instalados,
                                "dados": S.tem_dados(conn, alvo["id"], m) if m in instalados else False,

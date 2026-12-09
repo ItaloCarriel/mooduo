@@ -52,6 +52,13 @@ OPCIONAIS: dict[str, dict] = {
     "mooduo_refrigeracao": {"rotulo": "Refrigeração",
                             "descricao": "Equipamento do cliente (geladeira, freezer, ar-condicionado), checklist do conserto e grupos de peças na ordem de serviço.",
                             "depende": ["mooduo_service"]},
+    # Chat interno: o módulo Mensagens vem em toda instalação (chatter da OS, atividades); por empresa só liga ou
+    # desliga o app Chat (canais). Nenhum ramo liga sozinho e ``so_a_mao`` o deixa desligado até na empresa ainda não
+    # configurada: só o administrador liga. O uso é medido só pelos canais (``dados``), não pelas notas da OS.
+    "mooduo_mensagens": {"rotulo": "Chat interno",
+                         "descricao": "Canais de conversa da equipe, com anexos, áudio e menções. A conversa e as atividades "
+                                      "da ordem de serviço continuam valendo com o chat desligado.",
+                         "dados": ["msg_canal"], "so_a_mao": True},
 }
 
 # Ramos de atividade: código, rótulo, módulos opcionais que o ramo liga, ramo do app Serviços (servicos.tipo_padrao).
@@ -295,6 +302,11 @@ _cache: dict = {}
 _TTL = 3.0
 
 
+def ligado_sem_configuracao(modulo: str, instalados) -> bool:
+    """Empresa ainda não configurada vê o que está instalado, menos o opcional ``so_a_mao`` (só o administrador liga)."""
+    return modulo in instalados and not OPCIONAIS.get(modulo, {}).get("so_a_mao")
+
+
 def limpar_cache() -> None:
     _cache.clear()
     _perfil_cache.clear()
@@ -324,12 +336,17 @@ def desligados(conn, company_id) -> set[str]:
     except Exception:  # noqa: BLE001 — banco sem a tabela (antes da migração): nada fica escondido
         log.debug("estado dos módulos da empresa indisponível", exc_info=True)
         est = None
-    out = set() if est is None else {m for m, ligado in est.items() if not ligado}
+    if est is None:
+        out = {m for m, d in OPCIONAIS.items() if d.get("so_a_mao")}
+    else:
+        out = {m for m, ligado in est.items() if not ligado}
     _cache[company_id] = (agora, out)
     return out
 
 
 def _tabelas_de_uso(modulo: str) -> list[str]:
+    if OPCIONAIS.get(modulo, {}).get("dados"):            # tabelas escolhidas à mão (o módulo faz mais do que o opcional)
+        return list(OPCIONAIS[modulo]["dados"])
     from mooduo.config import settings
     from mooduo.modules.manifest import load_manifests
 
@@ -396,7 +413,7 @@ def aplicar_ramo(conn, company_id, *, origem: str = "segmento", manter_manuais: 
     instalados = {r[0] for r in conn.execute("SELECT name FROM mooduo_module_state WHERE state = 'installed'")}
     res = {"ligados": [], "desligados": [], "mantidos": [], "instalar": []}
     for m in OPCIONAIS:
-        ligado, orig = rows.get(m, (nova and m in instalados, None))
+        ligado, orig = rows.get(m, (nova and ligado_sem_configuracao(m, instalados), None))
         if m in querer:
             if not ligado or m not in rows:
                 _gravar(conn, company_id, m, True, origem)
@@ -430,7 +447,7 @@ def ajustar(conn, company_id, ligados: set[str]) -> dict:
     instalados = {r[0] for r in conn.execute("SELECT name FROM mooduo_module_state WHERE state = 'installed'")}
     atual = estado(conn, company_id)
     if atual is None:
-        atual = {m: m in instalados for m in OPCIONAIS}
+        atual = {m: ligado_sem_configuracao(m, instalados) for m in OPCIONAIS}
     res = {"ligados": [], "desligados": [], "com_dados": [], "instalar": []}
     for m in OPCIONAIS:
         quer = m in ligados

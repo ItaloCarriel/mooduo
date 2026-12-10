@@ -17,7 +17,7 @@ e **Cadastro de Produto**; não é instalado junto com o Site por padrão.
      [o guia de configuração](ECOMMERCE_MERCADO_PAGO.md).
    * As formas manuais continuam disponíveis, se cadastradas. Não significam pagamento confirmado.
 5. O menu público **Loja** abre catálogo, ficha com foto, seletor de quantidade e carrinho.
-   O assinante seleciona entrega, pagamento e confirma. O servidor recalcula preço e frete.
+   O comprador seleciona entrega, pagamento e confirma. O servidor recalcula preço e frete.
    A confirmação cria um pedido `WEB-…`; a página mostra o link assim que o provedor o gerar.
    Pix/QR Code e os dados de cartão são apresentados **no ambiente hospedado pelo provedor**.
 6. O aviso assíncrono inicia uma consulta aos dados do provedor. Só conta correta, referência correta

@@ -113,7 +113,7 @@ def test_checkout_guarda_frete_autoritativo_e_rejeita_valor_adulterado(make_env,
 
     monkeypatch.setattr(P, "reservar", registrar)
     browser = TestClient(app.app)
-    token = _token(browser.get(loja))
+    token = _token(browser.get(loja + "/produto/" + str(produto)))
     rota = loja + "/acao"
     assert browser.post(rota, data={"acao": "adicionar", "produto": str(produto), "quantidade": "1",
                                      "loja_token": token}).status_code == 200

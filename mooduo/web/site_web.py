@@ -780,6 +780,13 @@ async def loja_post(request: Request, chave: str):
     return await acao_publica(request, chave)
 
 
+@router.post("/s/{chave}/loja-online/produto/{pid:uuid}/avaliacao")
+async def loja_avaliacao(request: Request, chave: str, pid: uuid.UUID):
+    from .ecommerce_avaliacoes_web import enviar_publica
+
+    return await enviar_publica(request,chave,pid)
+
+
 @router.get("/s/{chave}", response_class=HTMLResponse)
 def publico_raiz(request: Request, chave: str):
     return _publico(request, chave, "/")

@@ -86,6 +86,19 @@ def atributos_publicos(env, produto_ids) -> dict:
     return saida
 
 
+def faixas_publicas(env, produto_ids) -> dict:
+    """Uma faixa visual por SKU explicitamente publicado, nunca CSS cadastrado pelo usuário."""
+    ids = list(produto_ids)
+    if not ids:
+        return {}
+    return {r.pop("produto_id"): r for r in _linhas(env, """
+        SELECT v.produto_id,f.rotulo,f.cor
+        FROM ecommerce_faixa_vinculo v
+        JOIN ecommerce_faixa_produto f ON f.company_id=v.company_id AND f.id=v.faixa_id
+        WHERE v.company_id=%s AND v.ativo AND f.ativo AND v.produto_id=ANY(%s::uuid[])
+    """, (_empresa(env), ids))}
+
+
 def opcoes_publicas(env, produto_ids) -> dict:
     ids = list(produto_ids)
     if not ids:
@@ -104,6 +117,12 @@ def validar_quantidades(env, quantidades: dict) -> None:
             raise ConfiguracaoErro(f"Quantidade fora da faixa de {faixa['minimo']} a {faixa['maximo']} unidades.")
 
 
+PALETA_FAIXAS = {
+    "verde": "Verde", "azul": "Azul", "amarelo": "Amarelo",
+    "vermelho": "Vermelho", "roxo": "Roxo", "cinza": "Cinza",
+}
+
+
 # Metadados estáticos das telas. Não se aceita nome de tabela ou coluna vindo da requisição.
 SECOES = {
     "entregas": ("ecommerce_metodo_entrega", "Métodos de entrega", (
@@ -115,7 +134,12 @@ SECOES = {
     "valores": ("ecommerce_atributo_valor", "Valores de atributos por produto", (
         ("atributo_id", "Atributo", "atributo"), ("produto_id", "SKU do produto", "sku"),
         ("valor", "Valor do atributo", "texto"))),
-    "opcoes": ("ecommerce_opcao_faixa", "Faixas de opções de produtos", (
+    "faixas-produtos": ("ecommerce_faixa_produto", "Faixas de produtos", (
+        ("nome", "Nome interno", "texto"), ("rotulo", "Texto na vitrine", "faixa-texto"),
+        ("cor", "Cor", "faixa-cor"))),
+    "faixas-vinculos": ("ecommerce_faixa_vinculo", "Faixas por produto", (
+        ("faixa_id", "Faixa", "faixa"), ("produto_id", "SKU do produto", "sku"))),
+    "opcoes": ("ecommerce_opcao_faixa", "Limites de quantidade", (
         ("produto_id", "SKU do produto", "sku"), ("minimo", "Quantidade mínima", "inteiro"),
         ("maximo", "Quantidade máxima", "inteiro"))),
     "listas": ("ecommerce_lista_preco", "Listas de preços", (
@@ -124,7 +148,10 @@ SECOES = {
         ("lista_id", "Lista", "lista"), ("produto_id", "SKU do produto", "sku"),
         ("valor", "Preço (R$)", "moeda"))),
 }
-OPCOES_REL = {"metodo": "ecommerce_metodo_entrega", "atributo": "ecommerce_atributo", "lista": "ecommerce_lista_preco"}
+OPCOES_REL = {
+    "metodo": "ecommerce_metodo_entrega", "atributo": "ecommerce_atributo",
+    "lista": "ecommerce_lista_preco", "faixa": "ecommerce_faixa_produto",
+}
 
 
 def _tabela(nome):
@@ -173,6 +200,13 @@ def _dados(env, secao, form):
         v = form.get(nome)
         if tipo == "texto":
             v = _texto(v)
+        elif tipo == "faixa-texto":
+            v = _texto(v)
+            if len(v) > 40:
+                raise ConfiguracaoErro("O texto da faixa deve ter até 40 caracteres.")
+        elif tipo == "faixa-cor":
+            if v not in PALETA_FAIXAS:
+                raise ConfiguracaoErro("Escolha uma cor da paleta de faixas.")
         elif tipo == "moeda":
             v = _moeda(v)
         elif tipo == "cep":
@@ -244,7 +278,7 @@ def listar_configuracoes(env, secao, busca="", pagina=1, *, rid=None):
         if tipo == "sku":
             joins.append(sql.SQL(" LEFT JOIN core_produto p ON p.id=t.produto_id AND p.company_id=t.company_id"))
             exp.append(sql.SQL("p.sku AS produto_id_label"))
-    busca_cols = ["t." + c[0] for c in campos if c[2] in {"texto", "cep"}]
+    busca_cols = ["t." + c[0] for c in campos if c[2] in {"texto", "cep", "faixa-texto"}]
     busca_cols += ["r_" + c[0] + ".nome" for c in campos if c[2] in OPCOES_REL]
     if any(c[2] == "sku" for c in campos):
         busca_cols += ["p.sku", "p.nome"]

@@ -107,3 +107,23 @@ def test_ficha_e_tokens_na_retaguarda(make_env, monkeypatch):
     with make_env("A", rollback=False) as env:
         env.conn.execute("DELETE FROM ecommerce_forma_pagamento WHERE company_id=%s AND nome='Config teste HTTP'",
                          (env.company_id,))
+
+
+def test_faixa_visual_por_sku_empresa_e_paleta(make_env):
+    with make_env("A", allowed="AB") as env:
+        p = _produto(env, "ECOMMERCE-FAIXA-TESTE")
+        faixa = _salvar(env, "faixas-produtos", nome="Semana do Cliente", rotulo="Oferta", cor="verde")
+        _salvar(env, "faixas-vinculos", faixa_id=faixa, produto_id="ECOMMERCE-FAIXA-TESTE")
+        assert cfg.faixas_publicas(env, [p]) == {p: {"rotulo": "Oferta", "cor": "verde"}}
+        assert cfg.listar_configuracoes(env, "faixas-produtos", "oferta")[0]["id"] == faixa
+        assert cfg.listar_configuracoes(env, "faixas-vinculos", "semana")[0]["faixa_id_label"] == "Semana do Cliente"
+        with pytest.raises(cfg.ConfiguracaoErro):
+            _salvar(env, "faixas-produtos", nome="CSS indevido", rotulo="Oferta", cor="#00ffaa")
+        with pytest.raises(cfg.ConfiguracaoErro):
+            _salvar(env, "faixas-produtos", nome="Texto enorme", rotulo="a"*41, cor="azul")
+        with make_env("B", allowed="AB") as outro:
+            assert cfg.faixas_publicas(outro, [p]) == {}
+            with pytest.raises(cfg.ConfiguracaoErro):
+                _salvar(outro, "faixas-vinculos", faixa_id=faixa, produto_id="ECOMMERCE-FAIXA-TESTE")
+        _salvar(env, "faixas-produtos", faixa, nome="Semana do Cliente", rotulo="Oferta", cor="verde", ativo="0")
+        assert cfg.faixas_publicas(env, [p]) == {}

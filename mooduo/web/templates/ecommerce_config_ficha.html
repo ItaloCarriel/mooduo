@@ -18,12 +18,16 @@
         <div class="o-field-widget">
         {% if tipo == 'check' %}
           <input type="checkbox" id="ec-{{ chave }}" name="{{ chave }}" value="1" {% if registro.get(chave) %}checked{% endif %}>
-        {% elif tipo in ('metodo','atributo','lista','entrega') %}
+        {% elif tipo in ('metodo','atributo','lista','faixa','entrega','faixa-cor') %}
           <select id="ec-{{ chave }}" name="{{ chave }}" required>
             <option value="">Selecione</option>
             {% if tipo == 'entrega' %}
               <option value="retirada" {% if registro.get(chave) == 'retirada' %}selected{% endif %}>Retirada</option>
               <option value="entrega" {% if registro.get(chave) == 'entrega' %}selected{% endif %}>Entrega</option>
+            {% elif tipo == 'faixa-cor' %}
+              {% for cor, nome in cores.items() %}
+              <option value="{{ cor }}" {% if registro.get(chave) == cor %}selected{% endif %}>{{ nome }}</option>
+              {% endfor %}
             {% else %}
               {% for opcao in escolhas[chave] %}
               <option value="{{ opcao.id }}" {% if registro.get(chave) == opcao.id %}selected{% endif %}>{{ opcao.nome }}{{ ' (inativo)' if not opcao.ativo else '' }}</option>
@@ -38,7 +42,7 @@
           <input id="ec-{{ chave }}" name="{{ chave }}" inputmode="numeric" maxlength="8" pattern="[0-9]{1,8}" value="{{ registro.get(chave) or '' }}" required>
         {% else %}
           <input id="ec-{{ chave }}" name="{{ chave }}" value="{{ registro.get(chave) or ('0' if tipo == 'moeda' else '') }}"
-                 {% if tipo == 'moeda' %}inputmode="decimal" maxlength="11"{% else %}maxlength="120"{% endif %} required>
+                 {% if tipo == 'moeda' %}inputmode="decimal" maxlength="11"{% elif tipo == 'faixa-texto' %}maxlength="40"{% else %}maxlength="120"{% endif %} required>
         {% endif %}
         </div>
       </div>

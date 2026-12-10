@@ -12,7 +12,7 @@ from ..addons.mooduo_ecommerce.servico import instalada
 
 router = APIRouter()
 BASE = "/site/ecommerce/config"
-TELAS = ("entregas", "cep", "pagamentos", "tokens", "atributos", "opcoes", "listas")
+TELAS = ("entregas", "cep", "pagamentos", "tokens", "atributos", "faixas-produtos", "opcoes", "listas")
 AJUDAS = {
     "entregas": "Retirada é sempre gratuita. Para entrega, informe o valor e, se necessário, cadastre prefixos de CEP.",
     "cep": "Na entrega, o CEP precisa começar com um prefixo ativo quando o método tem regras. "
@@ -21,13 +21,15 @@ AJUDAS = {
     "tokens": "O e-commerce não tem provedor de tokenização conectado. Não é possível guardar cartão pelo Mooduo.",
     "atributos": "Crie atributos como Cor e Tamanho e vincule os valores a produtos do catálogo.",
     "valores": "Vincule um valor a um SKU. Para vender variantes, publique cada SKU separadamente.",
+    "faixas-produtos": "Crie faixas como Novidade ou Oferta para destacar produtos na vitrine.",
+    "faixas-vinculos": "Vincule uma faixa por SKU. Somente faixas e vínculos ativos aparecem na vitrine.",
     "opcoes": "Defina a quantidade mínima e máxima permitida por produto no carrinho.",
     "listas": "A lista ativa marcada como padrão define os preços da loja. Sem regra para um SKU, vale seu preço de varejo.",
     "precos": "Defina o preço de um SKU para uma lista de preços.",
 }
 RELACIONADOS = {
     "entregas": ("Prefixos de CEP", "cep"), "atributos": ("Valores por produto", "valores"),
-    "listas": ("Preços por produto", "precos"),
+    "listas": ("Preços por produto", "precos"), "faixas-produtos": ("Faixas por SKU", "faixas-vinculos"),
 }
 
 
@@ -76,7 +78,7 @@ def lista(request: Request, secao: str, q: str = Query("", max_length=120),
         linhas = [] if secao == "tokens" else config.listar_configuracoes(env, secao, q.strip(), pagina)
     return render(request, "ecommerce_config_lista.html", ctx, titulo=titulo, campos=campos, linhas=linhas[:50],
                   mais=len(linhas) > 50, q=q, pagina=pagina, root=BASE, secao=secao, ajuda=AJUDAS[secao],
-                  relacionados=RELACIONADOS.get(secao), secoes=menus_config())
+                  relacionados=RELACIONADOS.get(secao), secoes=menus_config(), cores=config.PALETA_FAIXAS)
 
 
 def _ficha(request, secao, rid=None):
@@ -92,7 +94,7 @@ def _ficha(request, secao, rid=None):
         escolhas = {nome: config.escolhas_relacionadas(env, tipo)
                     for nome, _rotulo, tipo in campos if tipo in config.OPCOES_REL}
     return render(request, "ecommerce_config_ficha.html", ctx, titulo=titulo, campos=campos, registro=registro,
-                  escolhas=escolhas, rid=rid, root=BASE, secao=secao, ajuda=AJUDAS[secao])
+                  escolhas=escolhas, rid=rid, root=BASE, secao=secao, ajuda=AJUDAS[secao], cores=config.PALETA_FAIXAS)
 
 
 @router.get(BASE + "/{secao}/novo", response_class=HTMLResponse)

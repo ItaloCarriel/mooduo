@@ -29,7 +29,8 @@
       {% for chave, rotulo, tipo in campos %}
         {% if tipo == 'check' %}{% set valor = 'Sim' if linha[chave] else 'Não' %}
         {% elif tipo == 'entrega' %}{% set valor = 'Retirada' if linha[chave] == 'retirada' else 'Entrega' %}
-        {% elif tipo in ('metodo','atributo','lista','sku') %}{% set valor = linha[chave ~ '_label'] or 'Indisponível' %}
+        {% elif tipo == 'faixa-cor' %}{% set valor = cores.get(linha[chave], '') %}
+        {% elif tipo in ('metodo','atributo','lista','faixa','sku') %}{% set valor = linha[chave ~ '_label'] or 'Indisponível' %}
         {% else %}{% set valor = linha[chave] %}{% endif %}
         <td>{% if loop.first %}<a href="{{ root }}/{{ secao }}/{{ linha.id }}">{{ valor }}</a>{% else %}{{ valor }}{% endif %}</td>
       {% endfor %}

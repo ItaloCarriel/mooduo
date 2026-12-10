@@ -146,7 +146,7 @@
         name="Produto: tipo na clínica">
     <data>
       <xpath expr="//group[@name='op_tipo_a']" position="inside">
-        <field name="farmaco"/>
+        <field name="farmaco" produto_modulos="mooduo_petshop"/>
       </xpath>
     </data>
   </view>

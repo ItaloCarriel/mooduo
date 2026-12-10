@@ -841,7 +841,12 @@ def _app_icon(cfg: dict, model: str) -> Markup:
 def _visao(env, model: str, vtype: str, **kw):
     """``views.resolve`` já sem o que a pessoa não deve ver (``groups=``: administrador, modo desenvolvedor)."""
     root, prim, exts = V.resolve(env.conn, model, vtype, ramo=V.ramo_do_env(env), **kw)
-    return podar_grupos(root, perfil_do_env(env)), prim, exts
+    root = podar_grupos(root, perfil_do_env(env))
+    if model == "core.produto" and vtype == "form":
+        from .visibilidade_produto import adequar
+
+        adequar(env, root)
+    return root, prim, exts
 
 LISTAS_POR_APP: dict = {}
 

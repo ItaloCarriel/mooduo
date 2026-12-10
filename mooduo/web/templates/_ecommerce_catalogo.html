@@ -1,0 +1,130 @@
+{# Visual da loja. Não escreve dados: as ações continuam em /loja/acao. #}
+{% macro faixa(f) -%}
+  {% if f %}<span class="shop-badge shop-badge-{{ f.cor }}">{{ f.rotulo }}</span>{% endif %}
+{%- endmacro %}
+
+{% macro foto(p, principal=false) -%}
+  {% set src = p.imagem_url|default('', true) %}
+  <div class="shop-catalogo__foto">
+    {% if src %}
+    <img src="{{ src }}" alt="{{ p.nome }}" width="640" height="640"
+         {% if principal %}fetchpriority="high"{% else %}loading="lazy"{% endif %} decoding="async">
+    {% else %}
+    <div class="shop-catalogo__sem-foto">
+      <svg viewBox="0 0 40 40" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.5"
+           stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+        <rect x="5" y="8" width="30" height="24" rx="3"/>
+        <circle cx="15" cy="16" r="2.5"/>
+        <path d="m6 27 8-6 5 4 7-8 8 9"/>
+      </svg>
+      <span>Sem foto</span>
+    </div>
+    {% endif %}
+  </div>
+{%- endmacro %}
+
+{% macro grade(loja) -%}
+  <div class="shop-catalogo shop-catalogo--grade">
+    <form class="shop-catalogo__filtros" method="get" action="{{ loja.url }}" role="search" aria-label="Buscar na loja">
+      <label for="catalogo-q">Buscar produtos
+        <input id="catalogo-q" type="search" name="q" value="{{ loja.q }}" maxlength="120" placeholder="Nome ou código">
+      </label>
+      <label for="catalogo-categoria">Categoria
+        <select id="catalogo-categoria" name="categoria">
+          <option value="">Todas as categorias</option>
+          {% for c in loja.categorias %}
+          <option value="{{ c.id }}"{% if c.id|string == loja.cat %} selected{% endif %}>{{ c.nome }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <button class="site-botao" type="submit">Buscar</button>
+    </form>
+    {% if loja.q or loja.cat %}
+    <div class="shop-catalogo__resultados">
+      <p>{% if loja.q %}Resultados para “{{ loja.q }}”{% else %}Produtos da categoria selecionada{% endif %}</p>
+      <a href="{{ loja.url }}">Limpar filtros</a>
+    </div>
+    {% endif %}
+    {% if loja.produtos %}
+    <ul class="shop-catalogo__grid" aria-label="Produtos da loja" role="list">
+      {% for p in loja.produtos %}
+      <li>
+        <article class="shop-catalogo__card">
+          <a href="{{ loja.url }}/produto/{{ p.id }}" aria-labelledby="catalogo-nome-{{ p.id }} catalogo-preco-{{ p.id }}">
+            {{ foto(p) }}
+            <div class="shop-catalogo__card-texto">
+              {{ faixa(loja.faixas.get(p.id)) }}
+              {% if p.categoria %}<small>{{ p.categoria }}</small>{% endif %}
+              <h2 id="catalogo-nome-{{ p.id }}">{{ p.nome }}</h2>
+              <strong id="catalogo-preco-{{ p.id }}" class="shop-catalogo__preco">{{ p.preco_base|brl }}</strong>
+              <span class="shop-catalogo__detalhe" aria-hidden="true">Ver detalhes <span>→</span></span>
+            </div>
+          </a>
+        </article>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <div class="shop-catalogo__vazio">
+      <h2>Nenhum produto encontrado</h2>
+      <p>{% if loja.q or loja.cat %}Tente outro nome, código ou categoria.{% else %}Ainda não há produtos publicados nesta loja.{% endif %}</p>
+    </div>
+    {% endif %}
+    {% if loja.anterior is not none or loja.proxima is not none %}
+    <nav class="shop-catalogo__paginas" aria-label="Paginação dos produtos">
+      {% if loja.anterior is not none %}<a rel="prev" href="{{ loja.url }}?p={{ loja.anterior }}&amp;q={{ loja.q|urlencode }}&amp;categoria={{ loja.cat|urlencode }}">← Anterior</a>{% endif %}
+      {% if loja.proxima is not none %}<a rel="next" href="{{ loja.url }}?p={{ loja.proxima }}&amp;q={{ loja.q|urlencode }}&amp;categoria={{ loja.cat|urlencode }}">Próxima →</a>{% endif %}
+    </nav>
+    {% endif %}
+  </div>
+{%- endmacro %}
+
+{% macro ficha(loja, titulo) -%}
+  {% set p = loja.produto %}
+  {% set minimo = (loja.faixa.minimo|default(1, true)) if loja.faixa else 1 %}
+  {% set maximo = [(loja.faixa.maximo|default(999, true)) if loja.faixa else 999, 999]|min %}
+  <div class="shop-catalogo shop-catalogo--ficha">
+    <nav class="shop-catalogo__caminho" aria-label="Caminho do produto">
+      <a href="{{ loja.url }}">Todos os produtos</a>
+      {% if p.categoria %}<span aria-hidden="true">›</span><span>{{ p.categoria }}</span>{% endif %}
+    </nav>
+    <div class="shop-catalogo__principal">
+      <div class="shop-catalogo__galeria">{{ foto(p, principal=true) }}</div>
+      <div class="shop-catalogo__compra">
+        {{ faixa(loja.faixa_visual) }}
+        {% if p.sku %}<p class="shop-catalogo__codigo">Código {{ p.sku }}</p>{% endif %}
+        <h1 id="shop-titulo">{{ titulo or p.nome }}</h1>
+        <p class="shop-catalogo__valor"><strong class="shop-catalogo__preco">{{ p.preco_base|brl }}</strong><span>por unidade</span></p>
+        <form class="shop-catalogo__adicionar" method="post" action="{{ loja.url }}/acao">
+          <input type="hidden" name="loja_token" value="{{ loja.token }}">
+          <input type="hidden" name="acao" value="adicionar">
+          <input type="hidden" name="produto" value="{{ p.id }}">
+          <div class="shop-catalogo__quantidade">
+            <label for="catalogo-quantidade">Quantidade</label>
+            <input id="catalogo-quantidade" name="quantidade" type="number" inputmode="numeric" min="{{ minimo }}"
+                   max="{{ maximo }}" step="1" value="{{ minimo }}" required
+                   {% if minimo > 1 or maximo < 999 %}aria-describedby="catalogo-limite"{% endif %}>
+          </div>
+          {% if minimo > 1 or maximo < 999 %}
+          <p class="shop-catalogo__ajuda" id="catalogo-limite">Quantidade permitida: {{ minimo }} a {{ maximo }}.</p>
+          {% endif %}
+          <button class="site-botao" type="submit">Adicionar ao carrinho</button>
+          <p class="shop-catalogo__ajuda">Confira a entrega e o pagamento no carrinho antes de fechar o pedido.</p>
+        </form>
+      </div>
+    </div>
+    {% if p.descricao or loja.atributos %}
+    <section class="shop-catalogo__informacoes" aria-labelledby="catalogo-informacoes">
+      <h2 id="catalogo-informacoes">Sobre este produto</h2>
+      {% if p.descricao %}<p class="shop-catalogo__descricao">{{ p.descricao }}</p>{% endif %}
+      {% if loja.atributos %}
+      <dl class="shop-catalogo__especificacoes">
+        {% for a in loja.atributos %}
+        <div><dt>{{ a.nome }}</dt><dd>{{ a.valor }}</dd></div>
+        {% endfor %}
+      </dl>
+      {% endif %}
+    </section>
+    {% endif %}
+  </div>
+{%- endmacro %}

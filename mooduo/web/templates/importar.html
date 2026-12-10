@@ -49,7 +49,10 @@
     <section class="imp-card">
       <h1>Confira as colunas</h1>
       <p class="imp-sub"><b>{{ arquivo }}</b> · {{ plural(total, 'linha', 'linhas') }} · {{ reconhecidas }} de {{ colunas|length }} colunas reconhecidas. Ajuste o que precisar; o que ficar em “Não importar” é ignorado.</p>
-      <form method="post">
+      {% if model == "core.produto" %}
+      <p class="imp-sub">Quando você mapear Marca ou Linha, o Mooduo reaproveita o cadastro existente ou cria o que faltar na empresa ativa, se você tiver permissão. Essa etapa não movimenta estoque.</p>
+    {% endif %}
+    <form method="post">
         <input type="hidden" name="token" value="{{ token }}">
         <div class="imp-tabela-caixa">
           <table class="imp-tabela">

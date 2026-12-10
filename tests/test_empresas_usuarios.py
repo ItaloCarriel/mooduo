@@ -233,7 +233,7 @@ def test_telas_de_empresas_e_usuarios(web, companies):
     # O parceiro é obrigatório e precisa pertencer à empresa padrão (ou ser compartilhado).
     from tests.qa_helpers import env_commit
 
-    with env_commit(wid) as e:
+    with env_commit(uuid.UUID(wid)) as e:
         parceiro = e["core.parceiro"].create({"nome": "Eva Web", "tipo_pessoa": "fisica", "eh_funcionario": True})
         parceiro_id = str(parceiro.id)
     web.post("/empresa", data={"company_id": str(companies["A"]), "modo": "filiais", "next": "/"})

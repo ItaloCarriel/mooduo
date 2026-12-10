@@ -79,7 +79,7 @@ def limpar_fatura_cliente(env, vals, rec=None):
 
 
 def limpar_usuario_interno(env, vals, rec=None):
-    if "parceiro_id" not in registry.get("core.user")._fields:
+    if "core.parceiro" not in env or "parceiro_id" not in registry.get("core.user")._fields:
         return vals
     pid = _valor(vals, rec, "parceiro_id")
     if not pid:

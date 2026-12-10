@@ -34,6 +34,22 @@
       {% elif c.estado == 'enviando' %}<p>Aguarde a resposta da InfinitePay e atualize a situação. Não gere outro link.</p>
       {% elif c.estado == 'aberta' and not c.saldo_compativel %}<p>O saldo da fatura mudou. Não use o link anterior sem conferir.</p>
       {% endif %}
+      {% if email.status %}
+        <p>E-mail da cobrança: <strong>{{ email.status }}</strong>. Acompanhe a entrega na fila de e-mails.</p>
+      {% elif email.destino %}
+        <details class="o-field">
+          <summary>Enviar link por e-mail</summary>
+          <p><strong>Para:</strong> {{ email.destino }}<br><strong>Assunto:</strong> {{ email.assunto }}</p>
+          <p style="white-space: pre-wrap">{{ email.texto }}</p>
+          <form method="post" action="/infinitepay/cobrancas/{{ c.id }}/email">
+            {{ csrf_campo() }}
+            <input type="hidden" name="destino_confirmado" value="{{ email.destino }}">
+            <button class="o-btn o-btn-primary" type="submit">Confirmar envio por e-mail</button>
+          </form>
+        </details>
+      {% elif c.link and email.aviso %}
+        <p>{{ email.aviso }}</p>
+      {% endif %}
       {% if c.detalhe %}<p>{{ c.detalhe }}</p>{% endif %}
       {% if c.estado in ('fila', 'enviando', 'aberta') %}
         <a class="o-btn o-btn-secondary" href="/infinitepay/cobrancas/{{ c.id }}">Atualizar situação</a>

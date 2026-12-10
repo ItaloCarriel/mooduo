@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import httpx
 
-from mooduo.addons.mooduo_infinitepay.cliente import Cliente, InfinitePayErro, chave, pagamento_valido, url_https
+from mooduo.addons.mooduo_infinitepay.cliente import Cliente, InfinitePayErro, chave, checkout_url, pagamento_valido, url_https
 from mooduo.addons.mooduo_fatura.pagamentos_api import exigir_provedor_homologado
 
 
@@ -54,6 +54,22 @@ class CheckoutContrato(unittest.TestCase):
             with httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, json={'url': 'https://fraude.com'}))) as c:
                 with self.assertRaises(InfinitePayErro):
                     Cliente('MOODUO_INFINITEPAY_TEST', c).criar({})
+
+    def test_aceita_dois_dominios_de_checkout_mas_nao_painel_ou_link_vazio(self):
+        for host in ('buy.infinitepay.io', 'checkout.infinitepay.com.br'):
+            url = f'https://{host}/loja/compra-ficticia'
+            with httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, json={'url': url}))) as c:
+                self.assertEqual(Cliente(client=c, chave_api='simulada').criar({}), url)
+        for url in ('https://app.infinitepay.io/external-checkout',
+                    'https://checkout.infinitepay.com.br/', 'https://checkout.infinitepay.com.br.exemplo.org/pagar'):
+            self.assertIsNone(checkout_url(url))
+
+    def test_indica_checkout_desligado_sem_expor_resposta(self):
+        resposta = {'code': 'external_checkout_not_enabled', 'message': 'nunca exiba este conteúdo'}
+        with httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(403, json=resposta))) as c:
+            with self.assertRaisesRegex(InfinitePayErro, 'Ative o Checkout Integrado') as exc:
+                Cliente(client=c, chave_api='simulada').criar({})
+            self.assertNotIn(resposta['message'], str(exc.exception))
 
     def test_erro_de_rede_nao_expoe_resposta(self):
         with patch.dict(os.environ, {'MOODUO_INFINITEPAY_TEST': 'valor-simulado-sem-credencial'}):

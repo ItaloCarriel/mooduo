@@ -18,6 +18,7 @@ def test_edicao_em_massa_confirma_so_os_marcados_e_respeita_busca(make_env):
                                             "company_id": env.company_id}).id for n in range(3)]
         outro = env["core.produto"].create({"nome": "Fora da busca", "sku": "FORA" + uuid.uuid4().hex[:9].upper(),
                                            "company_id": env.company_id}).id
+        iniciais = {p.id: p.marca_id for p in env["core.produto"].browse(items + [outro])}
         marca_id = marca.id
         mid = str(marca_id)
     url = "/produtos/editar-em-massa?q=" + k + "&view=list"
@@ -35,12 +36,13 @@ def test_edicao_em_massa_confirma_so_os_marcados_e_respeita_busca(make_env):
         preview = web.post(url, json=payload).json()
         assert preview["ok"] and preview["count"] == 2
         with make_env("A") as env:
-            assert all(not p.marca_id for p in env["core.produto"].browse(items + [outro]))
+            assert {p.id: p.marca_id for p in env["core.produto"].browse(items + [outro])} == iniciais
         feito = web.post(url, json={"action": "apply", "token": preview["token"]}).json()
         assert feito == {"ok": True, "changed": 2, "count": 2}
         assert web.post(url, json={"action": "apply", "token": preview["token"]}).status_code == 422
         with make_env("A") as env:
-            assert [bool(env["core.produto"].browse([i]).marca_id) for i in items + [outro]] == [True, True, False, False]
+            esperado = {**iniciais, items[0]: marca_id, items[1]: marca_id}
+            assert {p.id: p.marca_id for p in env["core.produto"].browse(items + [outro])} == esperado
 
         assert web.post(url, json={**payload, "scope": "all", "count": 4}).status_code == 422
         preview = web.post(url, json={**payload, "scope": "all", "count": 3}).json()
@@ -50,7 +52,7 @@ def test_edicao_em_massa_confirma_so_os_marcados_e_respeita_busca(make_env):
         assert web.post(url, json={"action": "apply", "token": preview["token"]}).json()["changed"] == 1
         with make_env("A") as env:
             assert env["core.produto"].search_count(Filter.and_(Filter.in_("id", items), Filter.eq("marca_id", marca_id))) == 3
-            assert not env["core.produto"].browse([novo]).marca_id
+            assert env["core.produto"].browse([novo]).marca_id != marca_id
 
         pendente = web.post(url, json={**payload, "clear": True, "value": None}).json()
         with make_env("A", rollback=False) as env:

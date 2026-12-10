@@ -117,6 +117,9 @@ def test_checkout_guarda_frete_autoritativo_e_rejeita_valor_adulterado(make_env,
     rota = loja + "/acao"
     assert browser.post(rota, data={"acao": "adicionar", "produto": str(produto), "quantidade": "1",
                                      "loja_token": token}).status_code == 200
+    from tests.test_ecommerce_site import _criar_conta
+
+    token = _token(_criar_conta(browser, loja, email))
     resposta = browser.post(rota, data={"acao": "cotar_frete", "loja_token": token, **DESTINO})
     assert resposta.status_code == 200
     assert "99 Entrega" in resposta.text and "R$ 53,30" in resposta.text

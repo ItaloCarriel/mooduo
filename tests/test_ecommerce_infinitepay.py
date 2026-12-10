@@ -45,6 +45,7 @@ def test_pedido_loja_link_pagamento_confirmado_e_repeticao(make_env,request,monk
     def limpar():
         with make_env("A",rollback=False) as env:
             env.conn.execute("DELETE FROM ecommerce_pedido WHERE company_id=%s AND email='online@example.invalid'",(env.company_id,))
+            env.conn.execute("DELETE FROM ecommerce_cliente WHERE company_id=%s AND email='online@example.invalid'",(env.company_id,))
             env.conn.execute("DELETE FROM ecommerce_infinitepay_config WHERE company_id=%s",(env.company_id,))
             env.conn.execute("DELETE FROM infinitepay_config WHERE id=%s",(cfg,))
             if dados.get("diario"):
@@ -82,6 +83,11 @@ def test_pedido_loja_link_pagamento_confirmado_e_repeticao(make_env,request,monk
     t = re.search(r'name="loja_token" value="([^"]+)"',ficha.text).group(1)
     rota = lista + "/acao"
     resp = visitante.post(rota,data={"loja_token":t,"acao":"adicionar","produto":str(produto.id),"quantidade":"1"})
+    assert "Entre para finalizar" in resp.text
+    from tests.test_ecommerce_site import _criar_conta, _token
+
+    resp = _criar_conta(visitante, lista, "online@example.invalid", "Cliente de teste")
+    t = _token(resp)
     assert O.ROTULO in resp.text
     checkout = {"loja_token":t,"acao":"fechar","entrega":str(dados["entrega"]),"pagamento":str(O.OPCAO),
                 "nome":"Cliente de teste","email":"online@example.invalid","subtotal":"25.90",

@@ -12,7 +12,29 @@
     {{ catalogo.grade(loja) }}
   {% elif loja.tela == "produto" %}
     {{ catalogo.ficha(loja, titulo) }}
+  {% elif loja.tela == "conta" %}
+    <p>Entre na sua conta da loja para finalizar o pedido. Seu carrinho será mantido.</p>
+    <form class="shop-form shop-checkout" method="post" action="{{ loja.url }}/acao">
+      {{ acao("entrar") }}
+      <h2>Já tenho conta</h2>
+      <label>E-mail<input name="email" type="email" autocomplete="username" maxlength="254" required value="{{ loja.dados.email or '' }}"></label>
+      <label>Senha<input name="senha" type="password" autocomplete="current-password" maxlength="128" required></label>
+      <button type="submit" class="site-botao">Entrar</button>
+    </form>
+    <form class="shop-form shop-checkout" method="post" action="{{ loja.url }}/acao">
+      {{ acao("cadastrar") }}
+      <h2>Criar conta</h2>
+      <label>Nome<input name="nome" autocomplete="name" maxlength="120" minlength="2" required value="{{ loja.dados.nome or '' }}"></label>
+      <label>E-mail<input name="email" type="email" autocomplete="email" maxlength="254" required value="{{ loja.dados.email or '' }}"></label>
+      <label>Senha (12 caracteres ou mais)<input name="senha" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+      <label>Confirme a senha<input name="confirmacao" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+      <button type="submit" class="site-botao">Criar conta</button>
+    </form>
   {% elif loja.tela == "carrinho" %}
+    {% if loja.cliente %}
+      <p>Conta da loja: <strong>{{ loja.cliente.nome }}</strong></p>
+      <form class="shop-inline shop-form" method="post" action="{{ loja.url }}/acao">{{ acao("sair") }}<button type="submit">Sair</button></form>
+    {% endif %}
     {% if loja.indisponivel %}
     <p role="status">Alguns produtos saíram da loja. Remova-os antes de enviar o pedido.</p>
     {% for pid in loja.removidos %}<form method="post" action="{{ loja.url }}/acao">{{ acao("remover") }}<input type="hidden" name="produto" value="{{ pid }}"><button>Remover item indisponível</button></form>{% endfor %}
@@ -54,7 +76,8 @@
     {% endif %}
     {% if not loja.entregas %}<p>Nenhuma entrega disponível para o CEP informado. Consulte outro CEP ou fale com a loja.</p>{% endif %}
     {% if not loja.pagamentos %}<p>A loja ainda não oferece uma forma de pagamento para finalizar o pedido.</p>{% endif %}
-    {% if loja.entregas and loja.pagamentos and not loja.indisponivel %}
+    {% if not loja.cliente %}<p><a class="site-botao" href="{{ loja.url }}/conta">Entre para finalizar</a></p>{% endif %}
+    {% if loja.cliente and loja.entregas and loja.pagamentos and not loja.indisponivel %}
     <form class="shop-form shop-checkout" method="post" action="{{ loja.url }}/acao">
       {{ acao("fechar") }}
       <input type="hidden" name="subtotal" value="{{ loja.subtotal }}">
@@ -71,8 +94,7 @@
       <input type="hidden" name="frete_{{ d.id }}" value="{{ d.valor }}">
       {% endfor %}</fieldset>
       <label>Forma de pagamento<select name="pagamento" required>{% for p in loja.pagamentos %}<option value="{{ p.id }}">{{ p.nome }}</option>{% endfor %}</select></label>
-      <label>Seu nome<input name="nome" autocomplete="name" maxlength="120" minlength="2" required value="{{ loja.dados.nome or '' }}"></label>
-      <label>E-mail<input name="email" type="email" autocomplete="email" maxlength="254" required value="{{ loja.dados.email or '' }}"></label>
+      <p>Pedido em nome de <strong>{{ loja.cliente.nome }}</strong> ({{ loja.cliente.email }}).</p>
       <label>Telefone (opcional)<input name="telefone" type="tel" autocomplete="tel" maxlength="25" value="{{ loja.dados.telefone or '' }}"></label>
       <label>Endereço completo (se for entrega)<textarea name="endereco" autocomplete="street-address" maxlength="240">{{ loja.dados.endereco or '' }}</textarea></label>
       <p>Seus dados ficam com a loja para processar este pedido. Se escolher pagamento online, o provedor abre uma página própria e confirma o pagamento à loja. Nunca informe dados de cartão no Mooduo.</p>

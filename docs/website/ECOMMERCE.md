@@ -37,8 +37,9 @@ chargebacks, devoluções e documentos fiscais seguem o fluxo administrativo e d
 
 Primeiro teste catálogo, publicação, carrinho, frete e o valor final em uma empresa descartável.
 O teste automatizado simula as respostas e os avisos dos provedores; isso não movimenta dinheiro.
-Para executar um teste financeiro de ponta a ponta, use conta e credenciais de teste do Mercado
-Pago com usuário comprador de teste. A InfinitePay documenta que não tem sandbox público: uma
+Para homologação financeira real, use um ambiente isolado e o procedimento do provedor.
+O fluxo operacional do Mooduo recusa transações de teste do Mercado Pago; a prévia local simula aprovações.
+A InfinitePay documenta que não tem sandbox público: uma
 verificação pelo serviço real precisa de autorização específica e valor controlado.
 Nunca use cartões reais em um ambiente de teste.
 

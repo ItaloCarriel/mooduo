@@ -12,22 +12,16 @@ salva, a tela mostra "Chave cadastrada em <data>" e os botões Alterar e Remover
 log ou erro mostra a chave ou parte dela. Cada cadastrar, alterar ou remover entra em
 `infinitepay_credencial_historico` com quem fez e quando, sem valor.
 
-A cifra é Fernet (AES com HMAC, autenticada). A chave de cifra não está no banco: é a variável
-`MOODUO_CHAVE_CIFRA_INFINITEPAY` do processo app (chave-mestra), com pelo menos 32 caracteres.
-Gere uma vez, por exemplo com `python -c "import secrets; print(secrets.token_urlsafe(48))"`, coloque no
-`.env` do servidor e reinicie o app. O servidor só precisa dessa chave-mestra, uma única vez: cada nova
-empresa ou cliente cadastra a própria API Key pela tela, sem mexer em código nem no servidor.
+A cifra é Fernet (AES com HMAC, autenticada). Basta inserir a chave da API na tela:
+o Mooduo cria automaticamente a chave de proteção da instalação no primeiro cadastro,
+sem alteração no `.env` ou reinício. No Docker, a chave fica em `/app/data/infinitepay_master_key`
+no volume persistente `mooduo_data`, separada do banco. Preserve o volume ao recriar o
+container. Backups que precisem restaurar a integração devem proteger também esse arquivo,
+separadamente do dump. Réplicas do mesmo ambiente devem usar o mesmo armazenamento persistente para a chave.
 
-- Sem a chave-mestra, a tela recusa salvar a chave com mensagem clara e o envio de cobranças falha
-  fechado: nada é enviado e nenhum outro caminho é tentado.
-- Com a chave-mestra errada, a chave guardada não abre e o envio falha fechado, sem revelar nada.
-- Trocar a chave-mestra torna guardadas as chaves cifradas com a antiga; é preciso cadastrar a API Key
-  de novo em cada empresa. Não há rotação automática.
-- Com chave cadastrada na empresa, só ela é usada. A variável de ambiente abaixo nunca é consultada nesse caso.
-
-No Docker Compose, o `.env` apenas fornece valores para interpolação. A variável
-`MOODUO_CHAVE_CIFRA_INFINITEPAY` já está mapeada no serviço `app` de `docker-compose.yml`
-(`${MOODUO_CHAVE_CIFRA_INFINITEPAY:-}`), então basta defini-la no `.env` do servidor. Não copie o valor para o YAML.
+Credenciais já salvas com `MOODUO_CHAVE_CIFRA_INFINITEPAY` continuam usando o segredo
+antigo. Mantenha-o nesses ambientes. O sistema não substitui chaves ilegíveis automaticamente.
+Com uma credencial cadastrada, falhas de leitura não usam a variável de fallback do piloto.
 
 ## Variável de ambiente do piloto (legado)
 

@@ -49,7 +49,7 @@ services:
       # com MOODUO_AMBIENTE=producao, o servidor não sobe sem uma chave própria.
       MOODUO_SECRET_KEY: ${MOODUO_SECRET_KEY:-}
       # InfinitePay (mooduo_infinitepay/credenciais.py): chave-mestra que cifra a API Key de cada empresa.
-      # Vem do .env, uma vez; vazia = salvar a chave e enviar cobranças são recusados (falha fechada).
+      # Opcional/legado; vazia = o app gera sua chave persistente no volume mooduo_data.
       MOODUO_CHAVE_CIFRA_INFINITEPAY: ${MOODUO_CHAVE_CIFRA_INFINITEPAY:-}
       MOODUO_AMBIENTE: ${MOODUO_AMBIENTE:-desenvolvimento}
       # CSRF (mooduo/web/csrf.py): bloquear | registrar (só avisa no log, para diagnóstico) | desligado

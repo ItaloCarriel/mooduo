@@ -2,7 +2,9 @@
 
 Sem banco: python -m pytest tests/test_infinitepay_chave.py -k "cifra or cliente". Com banco: a suíte inteira do arquivo.
 """
+import os
 import re
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import httpx
@@ -40,13 +42,43 @@ def test_cifra_ida_e_volta_e_texto_cifrado_nao_contem_a_chave(mestra):
     assert K.decifrar(token) == VALOR
 
 
-def test_sem_mestra_ou_mestra_curta_recusa_cifrar(monkeypatch):
+@pytest.fixture
+def mestra_automatica(monkeypatch, tmp_path):
     monkeypatch.delenv(K.VARIAVEL_MESTRA, raising=False)
-    with pytest.raises(K.ChaveIndisponivel, match="chave-mestra"):
+    monkeypatch.setenv("MOODUO_DATA_DIR", str(tmp_path))
+    return tmp_path / K.ARQUIVO_MESTRA
+
+
+def test_sem_mestra_configurada_cifra_e_rele_do_disco(mestra_automatica):
+    assert not mestra_automatica.exists()
+    token = K.cifrar(VALOR)
+    assert mestra_automatica.is_file()
+    assert VALOR.encode() not in mestra_automatica.read_bytes()
+    if os.name == "posix":
+        assert mestra_automatica.stat().st_mode & 0o777 == 0o600
+    assert K.decifrar(token) == VALOR
+
+
+def test_cifra_primeiro_uso_concorrente_usa_uma_so_chave(mestra_automatica):
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        tokens = list(pool.map(K.cifrar, [VALOR] * 16))
+    assert all(K.decifrar(token) == VALOR for token in tokens)
+    assert list(mestra_automatica.parent.iterdir()) == [mestra_automatica]
+
+
+def test_cifra_nao_substitui_arquivo_invalido(mestra_automatica):
+    mestra_automatica.write_bytes(b"invalid")
+    mestra_automatica.chmod(0o600)
+    with pytest.raises(K.ChaveIndisponivel, match="proteção"):
         K.cifrar(VALOR)
+    assert mestra_automatica.read_bytes() == b"invalid"
+
+
+def test_mestra_legada_curta_recusa_cifrar(monkeypatch, mestra_automatica):
     monkeypatch.setenv(K.VARIAVEL_MESTRA, "curta")
     with pytest.raises(K.ChaveIndisponivel):
         K.conferir_cifra(VALOR)
+    assert not mestra_automatica.exists()
 
 
 def test_mestra_errada_nao_decifra_e_nao_vaza_nada(monkeypatch, mestra):
@@ -133,8 +165,8 @@ def test_historico_registra_quem_e_quando_sem_valor(make_env, mestra):
         assert all(VALOR not in t[0] for t in todas)
 
 
-def test_sem_mestra_o_salvar_e_recusado(make_env, monkeypatch):
-    monkeypatch.delenv(K.VARIAVEL_MESTRA, raising=False)
+def test_armazenamento_invalido_recusa_o_salvar(make_env, mestra_automatica):
+    mestra_automatica.mkdir()
     with make_env("A") as env:
         cid = env.company_id
         with pytest.raises(K.ChaveIndisponivel):
@@ -192,8 +224,8 @@ def test_modelo_cadastra_a_chave_sem_gravar_o_campo(make_env, mestra):
         assert K.chave_da_empresa(env, env.company_id, None) == VALOR
 
 
-def test_modelo_sem_mestra_recusa_a_criacao(make_env, monkeypatch):
-    monkeypatch.delenv(K.VARIAVEL_MESTRA, raising=False)
+def test_modelo_protecao_indisponivel_recusa_a_criacao(make_env, mestra_automatica):
+    mestra_automatica.mkdir()
     with make_env("A") as env:
         diario = _conta_e_diario(env, "INFK2")
         with pytest.raises(ValueError):
@@ -314,8 +346,8 @@ def test_telas_da_chave_nao_mostram_o_valor_e_so_admin_altera(monkeypatch, conta
         assert VALOR not in pagina.text
         assert "Chave cadastrada em" in pagina.text
         assert VALOR not in adm.get(f"/infinitepay/contas/{rid}/chave").text
-        # sem mestra, a troca é recusada e a chave antiga continua
-        monkeypatch.delenv(K.VARIAVEL_MESTRA)
+        # configuração legada inválida: a troca é recusada e a chave antiga continua
+        monkeypatch.setenv(K.VARIAVEL_MESTRA, "curta")
         adm.post(f"/infinitepay/contas/{rid}/chave", data={"chave_api": VALOR + "-nova"}, headers=cab)
         monkeypatch.setenv(K.VARIAVEL_MESTRA, MESTRA)
         seguinte = adm.get(f"/infinitepay/contas/{rid}")
@@ -346,25 +378,30 @@ def test_comum_recebe_403_nas_rotas_da_chave(conta_committed):
         assert c.post(f"/infinitepay/contas/{rid}/chave/remover").status_code == 403
 
 
-def test_criar_conta_sem_mestra_nao_ecoa_a_chave(monkeypatch, conta_committed, caplog):
-    """Caminho do formulário genérico (form_create): erro tratado, sem chave-mestra, não mostra nem loga o valor."""
+def test_criar_conta_sem_mestra_cadastra_chave_na_tela(mestra_automatica, monkeypatch, conta_committed, caplog):
+    """O formulário real cifra a credencial sem configuração adicional nem eco do valor."""
     from fastapi.testclient import TestClient
 
     from mooduo.web.app import app
 
     rid, cid = conta_committed
     with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
-        diario_id = env.conn.execute("SELECT diario_id FROM infinitepay_config WHERE id=%s", (rid,)).fetchone()[0]
-    monkeypatch.delenv(K.VARIAVEL_MESTRA, raising=False)
+        diario_id = env.conn.execute("UPDATE infinitepay_config SET ativo=false WHERE id=%s RETURNING diario_id",
+                                     (rid,)).fetchone()[0]
     caplog.set_level("DEBUG")
     with TestClient(app) as adm:
         adm.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         cab = _csrf(adm)
         r = adm.post("/infinitepay/contas", headers=cab, data={
-            "nome": "Conta sem mestra", "handle": "semmestra", "diario_id": str(diario_id),
-            "url_publica": "https://erp.exemplo.com", "ativo": "1", "chave_api": VALOR})
-        assert r.status_code == 200 and "Não foi salvo" in r.text
-        assert "chave-mestra" in r.text
+            "nome": "Conta automática", "handle": "automaticatest", "diario_id": str(diario_id),
+            "url_publica": "https://erp.exemplo.com", "ativo": "1", "chave_api": VALOR}, follow_redirects=False)
+        assert r.status_code == 303
+        assert mestra_automatica.exists()
         assert VALOR not in r.text and VALOR not in caplog.text
     with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
-        assert env.conn.execute("SELECT count(*) FROM infinitepay_config WHERE nome='Conta sem mestra'").fetchone()[0] == 0
+        kid = env.conn.execute("SELECT kid FROM infinitepay_credencial WHERE company_id=%s", (cid,)).fetchone()[0]
+        assert kid == K.KID_LOCAL
+        # Um segredo legado passado depois não interfere na leitura da credencial automática.
+        monkeypatch.setenv(K.VARIAVEL_MESTRA, OUTRA_MESTRA)
+        assert K.chave_da_empresa(env, cid, None) == VALOR
+        env.conn.execute("DELETE FROM infinitepay_config WHERE nome='Conta automática' AND company_id=%s", (cid,))

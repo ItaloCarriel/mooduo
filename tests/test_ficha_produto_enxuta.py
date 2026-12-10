@@ -62,3 +62,57 @@ def test_produto_na_ficha_ignora_post_de_opcao_oculta_sem_apagar_valor(make_env,
     finally:
         with make_env("A", rollback=False) as env:
             env["core.produto"].browse([com["pid"]]).unlink()
+
+def test_compartilhamento_e_rotulo_do_caixa_respeitam_contexto(conn, monkeypatch):
+    env = SimpleNamespace(conn=conn, company_id=uuid.uuid4())
+    monkeypatch.setattr(vis, "instalados", lambda _conn: {"mooduo_catalogo", "mooduo_pos_retail"})
+    empresas = [env.company_id, uuid.uuid4()]
+    casos = [(False, empresas, False), (True, empresas[:1], False), (True, empresas, True)]
+    for admin, ids, mostrar in casos:
+        raiz, *_ = V.resolve(conn, "core.produto", "form")
+        ctx = {"user": {"is_admin": admin}, "all_company_ids": ids}
+        monkeypatch.setattr(segmentos, "desligados", lambda _conn, _cid: {"mooduo_pos_retail"} if not mostrar else set())
+        vis.adequar(env, raiz, ctx)
+        assert ("shared" in _campos(raiz)) == mostrar
+        ativo = raiz.find(".//field[@name='ativo']")
+        assert ativo.get("string") == ("Ativo (aparece no caixa)" if mostrar else "Ativo")
+
+
+def test_aba_ecommerce_usa_a_publicacao_da_empresa_ativa(make_env, monkeypatch):
+    import pytest
+
+    # A ficha também funciona na instalação sem o pacote de loja.
+    loja = pytest.importorskip("mooduo.addons.mooduo_ecommerce.servico")
+    from mooduo.addons.mooduo_website.servico import criar_site, site_da_empresa
+
+    with make_env("A") as env:
+        p = env["core.produto"].create({"nome": "Produto da loja", "sku": uuid.uuid4().hex, "preco_base": Decimal("25")})
+        site = site_da_empresa(env) or criar_site(env)
+        ctx = {"user": {"is_admin": True}}
+        monkeypatch.setattr(segmentos, "desligados", lambda _conn, _cid: set())
+        assert loja.instalada(env)
+        loja.publicar_produto(env, site, p.id, ativo=True, categoria=None, descricao="Descrição real da loja")
+        config = vis.loja_do_produto(env, ctx, p)
+        assert config["url"] == f"/site/ecommerce/produtos/{p.id}" and config["marcado"]
+        assert vis.loja_do_produto(env, {"user": {"is_admin": False}}, p) is None
+        monkeypatch.setattr(segmentos, "desligados", lambda _conn, _cid: {"mooduo_website"})
+        assert vis.loja_do_produto(env, ctx, p) is None
+
+
+def test_ficha_mostra_aba_e_abre_editor_do_produto(monkeypatch):
+    from mooduo.seed import ADMIN_PASSWORD
+    from mooduo.web import app as W
+
+    item = {"url": "/site/ecommerce/produtos/123", "categoria": "Categoria de teste",
+            "publicado": True, "marcado": True, "com_foto": True}
+
+    def estado_sintetico(_env, _ctx, rec):
+        return item if not rec else None
+
+    monkeypatch.setattr(vis, "loja_do_produto", estado_sintetico)
+    c = TestClient(W.app)
+    c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
+    r = c.get("/produtos/novo")
+    assert r.status_code == 200
+    assert 'data-tab-page="ecommerce"' in r.text and "Categoria de teste" in r.text
+    assert 'href="/site/ecommerce/produtos/123"' in r.text

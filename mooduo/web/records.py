@@ -838,14 +838,14 @@ def _app_icon(cfg: dict, model: str) -> Markup:
 # --------------------------------------------------------------------------- lista
 # app -> modelo -> ajustes da lista padrão (título, botão Novo e domínio). O pet shop usa a lista padrão com ?app=petshop.
 
-def _visao(env, model: str, vtype: str, **kw):
+def _visao(env, model: str, vtype: str, *, ctx=None, **kw):
     """``views.resolve`` já sem o que a pessoa não deve ver (``groups=``: administrador, modo desenvolvedor)."""
     root, prim, exts = V.resolve(env.conn, model, vtype, ramo=V.ramo_do_env(env), **kw)
     root = podar_grupos(root, perfil_do_env(env))
     if model == "core.produto" and vtype == "form":
         from .visibilidade_produto import adequar
 
-        adequar(env, root)
+        adequar(env, root, ctx)
     return root, prim, exts
 
 LISTAS_POR_APP: dict = {}
@@ -1117,7 +1117,14 @@ def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None
     cfg = cfg_do_ramo(env, config_for(model), model)
     cls = registry.get(model)
     names = {c["id"]: c["nome"] for c in ctx["companies"]}
-    root, _p, _e = _visao(env, model, "form", xml_id=xml_id)
+    root, _p, _e = _visao(env, model, "form", xml_id=xml_id, ctx=ctx)
+    configuracao_loja = None
+    if model == "core.produto":
+        from .visibilidade_produto import adicionar_pagina_loja, loja_do_produto
+
+        configuracao_loja = loja_do_produto(env, ctx, rec)
+        if configuracao_loja:
+            adicionar_pagina_loja(root)
     if form_action is None:
         form_action = (cfg["base"] if rec is None else f"{cfg['base']}/{rec.id}") + app_qs
     row = dict(rec._records[0]) if rec else dict(defaults or {})
@@ -1127,6 +1134,8 @@ def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None
         row.update(estoque_do_produto(env, rec.id))             # disponível, comprado e vendido de verdade
     R = FormHelper(env, cls, root, row=row, submitted=submitted, names=names, active_company=ctx["active_company"],
                    tab=tab or _tab_for_error(error, root, cls), error=error)
+    if configuracao_loja:
+        R.extra["produto_ecommerce"] = configuracao_loja
     # pré-carrega opções e rótulos (a transação fecha antes de desenhar)
     nested = nested_fields(root)
     for el in root.iter("field"):
@@ -1312,7 +1321,7 @@ async def form_create(request: Request, model: str):
         files = await _files(form)
         xml_id, tipo, action = _pessoa_tela(request, model)
         with env_of(ctx) as env:
-            root, _p, _e = _visao(env, model, "form", xml_id=xml_id)
+            root, _p, _e = _visao(env, model, "form", xml_id=xml_id, ctx=ctx)
             R = FormHelper(env, registry.get(model), root, row={}, submitted=None, names={}, active_company="")
             vals = R.parse(form, files)
             if tipo:
@@ -1391,7 +1400,7 @@ async def form_save(request: Request, model: str, rid: uuid.UUID):
             if not rec:
                 raise AccessError(f"{cfg['one']} inacessível")
             xml_id, _tipo, action = _pessoa_tela(request, model, rec)
-            root, _p, _e = _visao(env, model, "form", xml_id=xml_id)
+            root, _p, _e = _visao(env, model, "form", xml_id=xml_id, ctx=ctx)
             R = FormHelper(env, registry.get(model), root, row=dict(rec._records[0]), submitted=None, names={},
                            active_company="")
             vals = R.parse(form, files)

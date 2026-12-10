@@ -73,6 +73,20 @@
 {% elif el.tag == 'field' %}{{ field_row(el, R) }}
 {% elif el.tag == 'separator' %}<div class="o-group-title">{{ el.get('string') or '' }}</div>
 {% elif el.tag == 'button' %}
+{% elif el.tag == 'div' and el.get('widget') == 'produto_ecommerce' %}
+  {% set loja = R.extra.get('produto_ecommerce') %}
+  {% if loja and loja.url %}
+    <div class="o-inner-group">
+      <div class="o-group">
+        <div class="o-group-title">Publicação na loja</div>
+        <p>Situação: <strong>{{ 'Publicado' if loja.publicado else ('Marcado para publicação' if loja.marcado else 'Fora da loja') }}</strong></p>
+        <p>Categoria: {{ loja.categoria or 'Sem categoria' }}</p>
+        <p>Foto principal: {{ 'Cadastrada' if loja.com_foto else 'Não cadastrada' }}</p>
+        <a class="o-btn o-btn-secondary" href="{{ loja.url }}">Configurar publicação</a>
+        <p>Abra o editor para alterar publicação, categoria, descrição e imagens da loja.</p>
+      </div>
+    </div>
+  {% elif loja %}<p class="o-muted">{{ loja.orientacao }}</p>{% endif %}
 {% elif el.tag in ('div', 'p', 'span', 'b', 'small', 'h2', 'label') %}<{{ el.tag }}{% if cls %} class="{{ cls }}"{% endif %}>{{ el.text or '' }}{{ form_children(el, R) }}</{{ el.tag }}>{{ el.tail or '' }}
 {% endif %}
 {% endif %}

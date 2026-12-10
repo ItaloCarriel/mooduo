@@ -36,7 +36,7 @@
             <field name="categoria" />
             <field name="ativo" string="Ativo" />
             <field name="company_id" widget="company_label" string="Pertence a" />
-            <field name="shared" widget="share_toggle" string="Todas as empresas" help="Ideal para itens vendidos em todas as lojas." />
+            <field name="shared" widget="share_toggle" produto_compartilhamento="1" string="Todas as empresas" help="Ideal para itens vendidos em todas as lojas." />
           </group>
         </group>
         <notebook>

@@ -82,6 +82,8 @@ CONFIG.update({
                       empty_text="Objeto, pagamento, responsabilidades… Cada seção leva as cláusulas dela."),
     "loc.clausula": _cfg("/locacao/clausulas", "Cláusulas", "cláusula", "cláusulas", "Nova cláusula", female=True,
                          empty_text="Use {cliente}, {bem}, {inicio}, {fim} e {numero} no texto: o contrato preenche."),
+    "loc.preco": _cfg("/locacao/precos", "Tabela de preços", "preço", "preços", "Novo preço",
+                      empty_text="Valor do bem, ou do tipo de bem, por periodicidade. Ao escolher o bem no contrato, o valor vem daqui."),
     "loc.modelo": _cfg("/locacao/modelos", "Modelos de contrato", "modelo", "modelos", "Novo modelo",
                        empty_text="Um modelo reúne as seções na ordem do contrato."),
     "loc.contrato": _cfg("/locacao/contratos", "Contratos de locação", "contrato", "contratos", "Novo contrato",
@@ -127,7 +129,7 @@ def _rotas_de(model: str, base: str, *, com_tela_propria: bool = False) -> None:
     router.add_api_route(base + "/{rid:uuid}/arquivar", arquivar, methods=["POST"])
 
 
-for _modelo in ("loc.bem", "loc.secao", "loc.clausula", "loc.contrato"):
+for _modelo in ("loc.bem", "loc.secao", "loc.clausula", "loc.preco", "loc.contrato"):
     _rotas_de(_modelo, CONFIG[_modelo]["base"])
 _rotas_de("loc.modelo", CONFIG["loc.modelo"]["base"], com_tela_propria=True)
 

@@ -51,6 +51,12 @@ def test_token_da_loja_manda_credenciais_na_query_e_le_o_token():
     assert consulta == {"app_id": [str(APP_ID)], "app_secret": [SECRET], "app_shop_id": ["loja-1"]}
 
 
+def test_chamadas_usam_o_dominio_atual_da_99food():
+    f = Falso(_ok({"auth_token": "t"}))
+    Cliente(APP_ID, SECRET, abrir=f).token_da_loja("loja-1")
+    assert f.enviadas[0].full_url.startswith("https://openapi.99food.com/")
+
+
 def test_pedido_preserva_id_de_64_bits_na_consulta():
     f = Falso(_ok({"order_id": ORDER_ID, "status": 200}))
     pedido = Cliente(APP_ID, SECRET, abrir=f).pedido("tok", ORDER_ID)

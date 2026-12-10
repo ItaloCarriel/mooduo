@@ -61,7 +61,7 @@ def test_produto_na_ficha_ignora_post_de_opcao_oculta_sem_apagar_valor(make_env,
             assert p.preco_caixa == Decimal("22.00") and p.nao_desconta_ordem_servico
     finally:
         with make_env("A", rollback=False) as env:
-            env["core.produto"].browse([com["pid"]]).unlink()
+            env["core.produto"].browse([com["pid"]]).write({"ativo": False})
 
 def test_compartilhamento_e_rotulo_do_caixa_respeitam_contexto(conn, monkeypatch):
     env = SimpleNamespace(conn=conn, company_id=uuid.uuid4())

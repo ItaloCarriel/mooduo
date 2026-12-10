@@ -11,7 +11,6 @@ from fastapi.testclient import TestClient
 from mooduo.addons.mooduo_ecommerce import configuracao as C, online as O, servico as S
 from mooduo.addons.mooduo_website.servico import criar_site, publicar_site, remover_site, site_da_empresa
 from mooduo.config import settings
-from mooduo.addons.mooduo_fatura import servico as F
 
 
 class Provedor:
@@ -48,6 +47,8 @@ def test_pedido_loja_link_pagamento_confirmado_e_repeticao(make_env,request,monk
             env.conn.execute("DELETE FROM ecommerce_pedido WHERE company_id=%s AND email='online@example.invalid'",(env.company_id,))
             env.conn.execute("DELETE FROM ecommerce_infinitepay_config WHERE company_id=%s",(env.company_id,))
             env.conn.execute("DELETE FROM infinitepay_config WHERE id=%s",(cfg,))
+            if dados.get("diario"):
+                env.conn.execute("DELETE FROM fin_diario WHERE id=%s",(dados["diario"],))
             if dados.get("entrega"):
                 env.conn.execute("DELETE FROM ecommerce_metodo_entrega WHERE id=%s",(dados["entrega"],))
             if criado:
@@ -56,9 +57,8 @@ def test_pedido_loja_link_pagamento_confirmado_e_repeticao(make_env,request,monk
     request.addfinalizer(limpar)
     with make_env("A",rollback=False) as env:
         cid = env.company_id
-        conta = F.conta(env,"estoque")
-        diario = env["fin.diario"].create({"nome":"Diário de checkout de teste","codigo":"CWEB","tipo":"banco",
-                                           "conta_padrao_id":conta.id})
+        diario = env["fin.diario"].create({"nome":"Diário de checkout de teste","codigo":"CWEB","tipo":"banco"})
+        dados["diario"] = diario.id
         site = site_da_empresa(env)
         if not site:
             site = criar_site(env)

@@ -12,7 +12,6 @@ import pytest
 
 from mooduo.addons.mooduo_ecommerce import mercadopago as M
 from mooduo.addons.mooduo_website.servico import criar_site, publicar_site, site_da_empresa
-from mooduo.orm import Filter
 
 
 TOKEN = "APP_USR-sintetico-sem-uso"
@@ -113,7 +112,7 @@ def test_checkout_mercado_pago_isola_empresa_e_confere_pagamento(make_env,monkey
         assert env.conn.execute("SELECT estado FROM ecommerce_pedido WHERE id=%s",(pedido,)).fetchone()[0]=="pago"
         assert not M.confirmar_um(env)
         assert M.tentar_baixa(env,pedido) is None  # não há diário nem pedido de venda
-        diario = env["fin.diario"].search(Filter.eq("company_id",env.company_id),limit=1)
+        diario = env["fin.diario"].create({"company_id":env.company_id,"codigo":"MP-TESTE","nome":"Diário teste MP","tipo":"banco"})
         venda = env["venda.pedido"].create({"company_id":env.company_id,"nome":"Rascunho teste MP"})
         env.conn.execute("UPDATE ecommerce_pedido SET venda_id=%s WHERE id=%s",(venda.id,pedido))
         env.conn.execute("UPDATE ecommerce_mp_checkout SET diario_id=%s WHERE id=%s",(diario.id,ch))

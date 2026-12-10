@@ -1,5 +1,6 @@
 {% import "_ui.html" as ui with context %}
-{% if parte == 'menu' %}
+{% if cfg.no_io %}
+{% elif parte == 'menu' %}
 <details class="o-dropdown o-io-menu" data-dropdown>
   <summary class="o-btn-icon" title="Importar ou exportar" aria-label="Importar ou exportar">{{ ui.icon('settings') }}</summary>
   <div class="o-dropdown-menu" role="menu">

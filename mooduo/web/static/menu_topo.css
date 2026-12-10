@@ -52,17 +52,6 @@ body.o-home.is-scrolled .o-navbar { background: var(--mooduo-bg); border-bottom-
 @media (min-width: 701px) and (max-width: 900px) { .o-menu-burger { margin-left: 8px; border-radius: 4px; } }
 
 /* Celular: ponto do estado da sincronização na barra (a pílula completa fica no menu do usuário). */
-.o-sync-ponto { display: none; }
-@media (max-width: 700px) {
-  .o-sync-ponto { display: inline-grid; place-items: center; width: 32px; height: 40px; }
-  .o-sync-ponto::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
-  .o-sync-ponto:focus-visible { outline: 2px solid var(--mooduo-primary); outline-offset: -2px; border-radius: 4px; }
-  .o-sync-ponto-ok { color: var(--mooduo-success); }
-  .o-sync-ponto-syncing { color: var(--mooduo-syncing, var(--mooduo-primary)); }
-  .o-sync-ponto-local { color: var(--mooduo-offline, #8A5300); }
-  .o-sync-ponto-error { color: var(--mooduo-danger); }
-}
-
 /* Avatar do usuário na barra: quadrado com canto de 4 px, o padrão (antes saía arredondado em 12 px). */
 .o-navbar .o-avatar { border-radius: 4px; }
 

@@ -139,7 +139,18 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .o-company > summary:hover, .o-company[open] > summary { background: var(--mooduo-bg); }
 .o-company-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .o-company-more { font-size: 11px; font-weight: 600; color: var(--mooduo-primary); background: var(--mooduo-primary-soft); border-radius: var(--mooduo-radius-pill); padding: 1px 6px; }
-.o-user > summary { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: var(--mooduo-radius-md); }
+.o-user > summary { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 6px; border-radius: var(--mooduo-radius-md); }
+.o-topbar-user-name { max-width: 150px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--o-fs-sm); font-weight: 600; }
+.o-user .o-avatar { flex: none; }
+.o-user .o-avatar-img { object-fit: cover; }
+.o-topbar-icon { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: var(--mooduo-radius-md); color: inherit; }
+.o-topbar-icon:hover, .o-topbar-notify[open] > summary { background: var(--mooduo-primary-tint); }
+.o-topbar-icon:focus-visible { outline: 2px solid var(--mooduo-primary); outline-offset: -2px; }
+.o-topbar-notify .o-sync { margin: 4px; max-width: calc(100% - 8px); }
+.o-topbar-notify .sync-text { overflow: hidden; text-overflow: ellipsis; }
+.o-topbar-notify:has(.o-sync-error) > summary { color: var(--mooduo-danger); }
+.o-topbar-notify:has(.o-sync-syncing) > summary { color: var(--mooduo-syncing); }
+.o-topbar-notify > .o-dropdown-menu { min-width: 0; width: min(270px, 78vw); }
 .o-user > summary:hover, .o-user[open] > summary { background: var(--mooduo-bg); }
 .o-dropdown-menu {
   position: absolute; top: calc(100% + 6px); min-width: 260px; padding: 6px; z-index: 300;
@@ -784,9 +795,8 @@ body.o-login-page::before {
 }
 .o-user-cel { display: none; }
 @media (max-width: 700px) {
-  /* menu do app, empresa e sincronização ficam atrás do botão do usuário */
+  /* No celular, o menu do app fica atrás do botão do usuário. */
   .o-menu-burger { display: none; }
-  #o-sync-slot-hide, .o-navbar .o-systray > .o-sync, .o-navbar .o-systray > .o-company { display: none; }
   .o-user-cel { display: block; border-bottom: 1px solid var(--mooduo-border); padding-bottom: 6px; margin-bottom: 4px; }
   /* o menu do app abre aqui mesmo, dentro do menu do usuário */
   .o-user-appmenu > summary { list-style: none; cursor: pointer; justify-content: space-between; }
@@ -809,7 +819,14 @@ body.o-login-page::before {
   .o-menu-brand { padding: 0 6px 0 2px; max-width: 34vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .o-menu-burger { margin-left: 0; padding: 0 10px; }
   .o-menu-burger span { display: none; }
-  .o-company-name, .o-company-more { display: none; }
+  .o-company-name { max-width: 17vw; }
+  .o-company-more { display: none; }
+  .o-company > summary { padding-inline: 3px; }
+  .o-company > summary > .o-icon { display: none; }
+  .o-user > summary { padding-inline: 3px; gap: 3px; }
+  .o-topbar-user-name { max-width: 16vw; }
+  .o-topbar-icon { width: 30px; }
+  .o-topbar-notify > .o-dropdown-menu, .o-company > .o-dropdown-menu { position: fixed; top: var(--o-navbar-h); right: 6px; }
   .o-systray { gap: 2px; min-width: 0; }
 }
 @media (max-width: 700px) {

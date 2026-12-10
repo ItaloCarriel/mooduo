@@ -463,6 +463,44 @@ def env_of(ctx: dict):
     return db.pooled_env(user_id=ctx["user"]["id"], company_id=ctx["company_id"], company_ids=ctx["company_ids"])
 
 
+def _foto_da_conta(ctx: dict, *, apenas_existe: bool = False):
+    """Usa só a foto do parceiro ligado à sessão, sob o mesmo escopo de empresas da tela."""
+    with env_of(ctx) as env:
+        if "mooduo_clientes" not in installed_modules(env.conn):
+            return None
+        if "core.parceiro" not in env or "foto" not in env["core.parceiro"]._fields:
+            return None
+        campos = "substring(p.foto from 1 for 12)" if apenas_existe else "p.foto"
+        linha = env.conn.execute(
+            f"""SELECT {campos} FROM core_user u JOIN core_parceiro p ON p.id = u.parceiro_id
+                  WHERE u.id=%s AND u.ativo AND p.ativo AND octet_length(p.foto)>0
+                    AND (p.company_id IS NULL OR p.company_id = ANY(%s))""",
+            (ctx["user"]["id"], ctx["company_ids"]),
+        ).fetchone()
+        if not linha:
+            return None
+        if apenas_existe:
+            from .renderer import image_type
+
+            return bool(image_type(bytes(linha[0])))
+        return linha[0]
+
+
+@app.get("/conta/foto")
+def foto_da_conta(request: Request):
+    from fastapi.responses import Response
+
+    from .renderer import image_type
+
+    data = bytes(_foto_da_conta(load_context(request)) or b"")
+    tipo = image_type(data)
+    if not tipo:
+        return Response(status_code=404)
+    return Response(data, media_type=tipo, headers={
+        "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+    })
+
+
 def sync_status(ctx: dict) -> dict:
     """Texto calmo para o indicador de sincronização (sempre visível)."""
     with db.init_pool().connection() as conn:
@@ -719,6 +757,7 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
         data["debug"] = devtools.ligado(request, ctx)
         data["debug_value"] = request.session.get("debug") or ("1" if ctx["user"].get("developer_mode") else "")
         data["sync"] = sync_status(ctx)
+        data["tem_foto_usuario"] = _foto_da_conta(ctx, apenas_existe=True)
         _tz.set(company_setting(ctx, "geral.fuso") or "America/Manaus")
         data["apps"] = apps_visiveis(ctx)
         data["current_app"] = current_app(request.url.path, data["apps"])

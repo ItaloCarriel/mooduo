@@ -2,7 +2,7 @@
 
 Os itens do menu do app que não cabem na barra saem do fim e vão para "Mais", na mesma ordem. A área da direita
 (sincronização, empresa, usuário) nunca é coberta e a página nunca rola para o lado. Em até 900 px a gaveta mostra
-tudo; em até 700 px um ponto colorido mostra o estado da sincronização. O comportamento do script é conferido com
+tudo; em até 700 px o estado da sincronização continua sob o sino. O comportamento do script é conferido com
 node num DOM mínimo com barra de largura simulada (tests/menu_topo_harness.js)."""
 
 from __future__ import annotations
@@ -126,8 +126,8 @@ def test_recalcula_no_resize(R):
     _confere_corte(R["voltou1440"]); _confere_corte(R["resize1024"])
 
 
-def test_recalcula_quando_o_texto_da_sincronizacao_cresce(R):
-    antes, depois = R["sincAntes"], R["sincDepois"]
+def test_recalcula_quando_o_nome_de_empresa_ou_usuario_cresce(R):
+    antes, depois = R["bandejaAntes"], R["bandejaDepois"]
     assert len(depois["naBarra"]) < len(antes["naBarra"])
     _confere_corte(depois)
 
@@ -141,12 +141,9 @@ def test_teclado_setas_home_end_e_esc(R):
     assert k["enterAbre"] and k["cliqueForaFecha"] and k["outroMenuFecha"]
 
 
-def test_ponto_da_sincronizacao_no_celular(R):
-    c = R["celular"]
-    assert c["ponto"] and c["primeiroDaArea"] and c["href"] == "/sincronizacao"
-    assert c["classe"] == "o-sync-ponto o-sync-ponto-ok" and c["aria"] == "Sincronização: Tudo sincronizado"
-    assert c["classeErro"] == "o-sync-ponto o-sync-ponto-error" and c["ariaErro"].endswith("Erro na sincronização")
+def test_sincronizacao_no_menu_de_notificacoes(R):
+    assert R["celular"] == {"underBell": True, "href": "/sincronizacao"}
 
 
 def test_troca_de_tela_solta_observadores_e_nao_duplica(R):
-    assert R["spa"] == {"desligou": True, "mais": 1, "pontos": 1}
+    assert R["spa"] == {"desligou": True, "mais": 1, "sinos": 1}

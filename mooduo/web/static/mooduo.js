@@ -152,21 +152,6 @@
         abrir(!document.body.classList.contains("o-menu-open"));
       });
     });
-    // Celular: a pílula de sincronização e a empresa passam para dentro do menu do usuário; na tela larga voltam.
-    var slot = document.getElementById("o-user-cel-slot"), tray = document.querySelector(".o-navbar .o-systray");
-    var sync = document.getElementById("sync-pill"), emp = document.querySelector(".o-systray > .o-company");
-    var mq = window.matchMedia ? window.matchMedia("(max-width: 700px)") : null;
-    function mover() {
-      if (!slot || !tray || !mq) return;
-      if (mq.matches) { if (sync) slot.appendChild(sync); if (emp) slot.appendChild(emp); }
-      else {
-        var user = tray.querySelector(".o-user");
-        if (emp) tray.insertBefore(emp, user);
-        if (sync) tray.insertBefore(sync, emp || user);
-      }
-    }
-    mover();
-    if (mq) (mq.addEventListener ? mq.addEventListener.bind(mq, "change") : mq.addListener.bind(mq))(mover);
     document.addEventListener("keydown", function (ev) { if (ev.key === "Escape") abrir(false); });
     var nav = document.getElementById("o-menu-sections");
     if (nav) nav.addEventListener("click", function (ev) { if (ev.target.closest("a")) abrir(false); });

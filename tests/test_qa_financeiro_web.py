@@ -305,7 +305,10 @@ def test_lancar_fatura_de_cliente_exige_condicao_sem_alterar_rascunho(web_qa):
         assert fat.estado == "rascunho"
         cond = env["pgto.condicao"].search(Filter.eq("company_id", cid), limit=1)
         fat.write({"condicao_id": cond.id})
-    web_qa.post(f"/financeiro/movimentos/{fid}/lancar")
+        # A baixa também consulta OS para não movimentar estoque duas vezes.
+        env.conn.execute("UPDATE core_user SET is_admin = TRUE WHERE id = %s", (uid,))
+    r = web_qa.post(f"/financeiro/movimentos/{fid}/lancar", follow_redirects=True)
+    assert "Lançamento confirmado" in r.text
     with env_commit(cid) as env:
         assert env["fin.movimento"].browse([fid]).estado == "lancado"
 

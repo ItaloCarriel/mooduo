@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}{{ titulo }} | E-commerce{% endblock %}
+{% block content %}
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Site', '/site'), ('E-commerce', root), (titulo, root ~ '/' ~ secao), ('Editar' if rid else 'Novo', None)]) }}
+  </div>
+</div>
+<div class="o-content o-form-view">
+  <div class="o-form-renderer"><div class="o-form-sheet">
+    <h1 class="o-title">{{ titulo }}</h1>
+    <p class="o-muted">{{ ajuda }}</p>
+    <form class="o-group" method="post" action="{{ root }}/{{ secao }}{% if rid %}/{{ rid }}{% endif %}">
+      {{ csrf_campo() }}
+      {% for chave, rotulo, tipo in campos %}
+      <div class="o-field">
+        <label for="ec-{{ chave }}">{{ rotulo }}</label>
+        <div class="o-field-widget">
+        {% if tipo == 'check' %}
+          <input type="checkbox" id="ec-{{ chave }}" name="{{ chave }}" value="1" {% if registro.get(chave) %}checked{% endif %}>
+        {% elif tipo in ('metodo','atributo','lista','faixa','entrega','faixa-cor') %}
+          <select id="ec-{{ chave }}" name="{{ chave }}" required>
+            <option value="">Selecione</option>
+            {% if tipo == 'entrega' %}
+              <option value="retirada" {% if registro.get(chave) == 'retirada' %}selected{% endif %}>Retirada</option>
+              <option value="entrega" {% if registro.get(chave) == 'entrega' %}selected{% endif %}>Entrega</option>
+            {% elif tipo == 'faixa-cor' %}
+              {% for cor, nome in cores.items() %}
+              <option value="{{ cor }}" {% if registro.get(chave) == cor %}selected{% endif %}>{{ nome }}</option>
+              {% endfor %}
+            {% else %}
+              {% for opcao in escolhas[chave] %}
+              <option value="{{ opcao.id }}" {% if registro.get(chave) == opcao.id %}selected{% endif %}>{{ opcao.nome }}{{ ' (inativo)' if not opcao.ativo else '' }}</option>
+              {% endfor %}
+            {% endif %}
+          </select>
+        {% elif tipo == 'sku' %}
+          <input id="ec-{{ chave }}" name="{{ chave }}" value="{{ registro.get(chave ~ '_label') or '' }}" maxlength="120" required>
+        {% elif tipo == 'inteiro' %}
+          <input id="ec-{{ chave }}" name="{{ chave }}" type="number" min="1" max="999" value="{{ registro.get(chave) }}" required>
+        {% elif tipo == 'cep' %}
+          <input id="ec-{{ chave }}" name="{{ chave }}" inputmode="numeric" maxlength="8" pattern="[0-9]{1,8}" value="{{ registro.get(chave) or '' }}" required>
+        {% else %}
+          <input id="ec-{{ chave }}" name="{{ chave }}" value="{{ registro.get(chave) or ('0' if tipo == 'moeda' else '') }}"
+                 {% if tipo == 'moeda' %}inputmode="decimal" maxlength="11"{% elif tipo == 'faixa-texto' %}maxlength="40"{% else %}maxlength="120"{% endif %} required>
+        {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+      <div class="o-field">
+        <label for="ec-ativo">Ativo</label>
+        <div class="o-field-widget"><input type="checkbox" id="ec-ativo" name="ativo" value="1" {% if registro.ativo %}checked{% endif %}></div>
+      </div>
+      <div class="o-form-buttons">
+        <button class="o-btn o-btn-primary">Salvar</button>
+        <a class="o-btn o-btn-secondary" href="{{ root }}/{{ secao }}">Voltar</a>
+      </div>
+    </form>
+  </div></div>
+</div>
+{% endblock %}

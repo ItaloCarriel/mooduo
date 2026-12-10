@@ -208,6 +208,16 @@ def _scheduler_loop(interval: int, stop: threading.Event) -> None:
                 tick_infinitepay()
         except Exception:  # noqa: BLE001
             log.error("Fila InfinitePay pendente de processamento")
+        try:
+            if _modulos_ativos is not None and "mooduo_ecommerce" in _modulos_ativos:
+                from ..addons.mooduo_ecommerce.online import tick as tick_checkout
+                from ..addons.mooduo_ecommerce.mercadopago import tick as tick_mercado_pago
+
+                if "mooduo_infinitepay" in _modulos_ativos:
+                    tick_checkout()
+                tick_mercado_pago()
+        except Exception:  # noqa: BLE001
+            log.error("Fila de checkout da loja pendente de processamento")
         try:                                   # restaurante: busca os pedidos do iFood (a cada 30 s por empresa)
             if _modulos_ativos is None or "mooduo_pos_restaurant" in _modulos_ativos:
                 from ..addons.mooduo_pos_restaurant.ifood import tick_ifood
@@ -675,6 +685,20 @@ def apps_visiveis(ctx: dict) -> list:
             # salão, barbearia, oficina e refrigeração: o tile Serviços não aparece; o módulo continua por trás do
             # aplicativo do ramo
             apps = [x for x in apps if x["key"] != "servicos"]
+        if ctx["user"].get("is_admin") and ctx.get("company_id") and "mooduo_ecommerce" in installed_modules(conn):
+            from .ecommerce_web import CONFIG
+
+            _base_ecommerce = "/site/ecommerce"
+            _loja_menus = [
+                ("E-commerce", [
+                    ("Pedidos", _base_ecommerce + "/pedidos"),
+                    ("Pedidos não pagos", _base_ecommerce + "/pedidos-nao-pagos"),
+                    ("Produtos", _base_ecommerce + "/produtos"),
+                    ("Categorias do e-commerce", _base_ecommerce + "/categorias")]),
+                ("Relatórios", [("E-commerce", _base_ecommerce + "/relatorios")]),
+                ("Configuração", [(rotulo, _base_ecommerce + "/config/" + slug) for rotulo, slug in CONFIG]),
+            ]
+            apps = [{**a, "menus": a["menus"] + _loja_menus} if a["key"] == "site" else a for a in apps]
         apps = _restringir_apps(conn, ctx["user"]["id"], apps)
         _restringir_vendas_da_loja(conn, ctx["user"]["id"], apps)
         if "mooduo_entregas" in installed_modules(conn) and "mooduo_entregas" not in _fora:
@@ -1342,8 +1366,8 @@ APPS: list[dict] = [
                ("Tabelas de frete", "/frete/tabelas"), ("Trechos (roteirização)", "/frete/trechos"),
                ("Praças de pedágio", "/frete/pracas"),
                ("Frete recebido (CT-e)", "/dfe?aba=cte"), ("Documentos fiscais emitidos", "/fiscal?aba=documentos")]},
-    {"key": "site", "name": "Site", "href": "/site", "module": "mooduo_website",
-     "prefixes": ("/site", "/s/"), "menus": [("Meu site", "/site"), ("Mensagens", "/site/envios")]},
+    {"key": "site", "name": "Site", "href": "/site/sites", "module": "mooduo_website",
+     "prefixes": ("/site", "/s/"), "menus": [("Sites", "/site/sites"), ("Meu site", "/site"), ("Mensagens", "/site/envios")]},
     # Chat interno da equipe (mooduo_mensagens): liga por empresa em Módulos por empresa ("Chat interno", segmentos.py).
     {"key": "chat", "name": "Chat", "href": "/chat", "module": "mooduo_mensagens", "prefixes": ("/chat",),
      "menus": [("Canais", "/chat"), ("Novo canal", "/chat/novo")]},
@@ -2258,6 +2282,7 @@ ROTAS_SOB_DEMANDA = {
     "mooduo_refrigeracao": ["refrigeracao_web"],            # painel inicial da refrigeração (/refrigeracao)
     "mooduo_petshop": ["petshop_web"],                       # telas de pacotes: as genéricas (records); o guarda vale pelo prefixo /petshop
     "mooduo_website": ["site_web"],
+    "mooduo_ecommerce": ["ecommerce_web", "ecommerce_pagamentos_web", "ecommerce_mercadopago_web", "ecommerce_config_web"],
     "mooduo_loja_roupas": ["loja_web"],                     # guarda de instalação; a da empresa é o ramo (guarda_modulos)
     "mooduo_entregas": ["entregas_web"],                    # painel (/entregas) e registro por item
     "mooduo_locacao": ["locacao_web"],                      # contratos, retirada e devolução, disponibilidade (/locacao)

@@ -42,6 +42,22 @@
       --site-raio: {{ css.raio }};
     }
   </style>
+{% if loja %}
+{% if loja.tela == "sucesso" and loja.checkout and loja.checkout.estado in ("fila","enviando","preparando","pendente_criacao") %}<meta http-equiv="refresh" content="5">{% endif %}
+<link rel="stylesheet" href="/static/ecommerce_catalogo.css">
+<style>
+.shop-wrap{padding-block:2rem 4rem}.shop-nav,.shop-filtros,.shop-inline{display:flex;flex-wrap:wrap;gap:1rem;align-items:end;margin-block:1rem}
+.shop-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:1rem;margin-block:1.5rem}
+.shop-badge{display:inline-block;margin:0 .4rem .4rem 0;padding:.15rem .5rem;border-radius:.3rem;background:#e5e7eb;color:#18232b;font-size:.85rem;font-weight:700}
+.shop-badge-verde{background:#c6ecd8;color:#124b30}.shop-badge-azul{background:#dbeafe;color:#173f75}.shop-badge-amarelo{background:#fef0be;color:#614000}
+.shop-badge-vermelho{background:#fce2e4;color:#801e30}.shop-badge-roxo{background:#ece1ff;color:#4b2479}
+.shop-card h2{font-size:1.25rem}.shop-description{white-space:pre-line}.shop-form label{display:grid;gap:.25rem}
+.shop-form :is(input:not([type=radio]),select,textarea){font:inherit;padding:.5rem;border:1px solid #737c78;border-radius:.35rem;max-width:100%}
+.shop-form label.shop-radio{display:flex;align-items:center;gap:.6rem;margin-block:.5rem}.shop-checkout{display:grid;gap:1rem;max-width:44rem}
+.shop-line{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;border-bottom:1px solid #96a39d;padding-block:.65rem}
+.shop-inline input[type=number]{width:5rem}.shop-error{font-weight:600;border-inline-start:.25rem solid currentColor;padding:.7rem}
+</style>
+{% endif %}
 </head>
 <body class="site-pagina">
 {% macro link(u) %}{% if links and u in links %}{{ links[u] }}{% elif u and u.startswith('/') %}{{ base }}{{ u }}{% else %}{{ u or '#' }}{% endif %}{% endmacro %}
@@ -251,9 +267,11 @@
   </div>
 </header>
 <main>
+  {% if loja %}{% include "_ecommerce_publico.html" %}{% else %}
   {% for n in cabecalho %}{{ bloco(n) }}{% endfor %}
   {% for n in arvore %}{{ bloco(n) }}{% endfor %}
   {% for n in rodape %}{{ bloco(n) }}{% endfor %}
+  {% endif %}
 </main>
 <footer class="site-rodape">
   <div class="site-miolo site-rodape-miolo">

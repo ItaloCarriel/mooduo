@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}{{ titulo }} | E-commerce{% endblock %}
+{% block content %}
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">
+    {% if secao != 'tokens' %}<a class="o-btn o-btn-primary" href="{{ root }}/{{ secao }}/novo">Novo</a>{% endif %}
+    {{ ui.breadcrumbs([('Site', '/site'), ('E-commerce', root), (titulo, None)]) }}
+  </div>
+  {% if secao != 'tokens' %}
+  <form class="o-cp-search" method="get" action="{{ root }}/{{ secao }}" role="search">
+    <label for="config-busca" class="o-visually-hidden">Buscar registros</label>
+    <input id="config-busca" name="q" value="{{ q }}" maxlength="120" placeholder="Buscar…">
+    <button class="o-btn o-btn-secondary">Buscar</button>
+  </form>
+  {% endif %}
+</div>
+<div class="o-content o-list-view">
+  <nav aria-label="Configurações de e-commerce" class="o-form-buttons">
+    {% for nome, href in secoes %}<a class="o-btn o-btn-secondary" href="{{ href }}" {% if href == root ~ '/' ~ secao %}aria-current="page"{% endif %}>{{ nome }}</a>{% endfor %}
+    {% if relacionados %}<a class="o-btn o-btn-secondary" href="{{ root }}/{{ relacionados[1] }}">{{ relacionados[0] }}</a>{% endif %}
+  </nav>
+  <p class="o-muted">{{ ajuda }}</p>
+  {% if linhas %}
+  <table class="o-list-table">
+    <thead><tr>{% for chave, rotulo, tipo in campos %}<th scope="col">{{ rotulo }}</th>{% endfor %}<th scope="col">Situação</th></tr></thead>
+    <tbody>
+    {% for linha in linhas %}
+      <tr>
+      {% for chave, rotulo, tipo in campos %}
+        {% if tipo == 'check' %}{% set valor = 'Sim' if linha[chave] else 'Não' %}
+        {% elif tipo == 'entrega' %}{% set valor = 'Retirada' if linha[chave] == 'retirada' else 'Entrega' %}
+        {% elif tipo == 'faixa-cor' %}{% set valor = cores.get(linha[chave], '') %}
+        {% elif tipo in ('metodo','atributo','lista','faixa','sku') %}{% set valor = linha[chave ~ '_label'] or 'Indisponível' %}
+        {% else %}{% set valor = linha[chave] %}{% endif %}
+        <td>{% if loop.first %}<a href="{{ root }}/{{ secao }}/{{ linha.id }}">{{ valor }}</a>{% else %}{{ valor }}{% endif %}</td>
+      {% endfor %}
+      <td><span class="o-badge {{ 'o-badge-ok' if linha.ativo else 'o-badge-wait' }}">{{ 'Ativo' if linha.ativo else 'Inativo' }}</span></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% elif secao != 'tokens' %}<p>Nenhum registro encontrado.</p>{% endif %}
+  {% if pagina > 1 or mais %}
+  <nav class="o-form-buttons" aria-label="Paginação">
+    {% if pagina > 1 %}<a class="o-btn o-btn-secondary" href="?q={{ q|urlencode }}&pagina={{ pagina - 1 }}">Anterior</a>{% endif %}
+    <span>Página {{ pagina }}</span>
+    {% if mais %}<a class="o-btn o-btn-secondary" href="?q={{ q|urlencode }}&pagina={{ pagina + 1 }}">Próxima</a>{% endif %}
+  </nav>
+  {% endif %}
+</div>
+{% endblock %}

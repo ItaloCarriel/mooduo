@@ -44,7 +44,7 @@ SEM_SESSAO = ("/static/", "/design/", "/health", "/favicon", "/apple-touch", "/s
 ISENTOS_TOKEN = ("/api/v1/servicos/", "/email/sair/", "/aprovar/", "/m/", "/petshop/assinar/", "/t/", "/s/", "/api/log/client",
                  "/login", "/logout", "/pdv/api/sincronizar", "/restaurante/terminal/lote")
 # Dispensam também a checagem de origem: chamadas de servidor para servidor e o site público em domínio próprio.
-ISENTOS_TOTAL = ("/api/infinitepay/aviso/", "/api/restaurante/pix/aviso/", "/s/", "/email/sair/")
+ISENTOS_TOTAL = ("/api/infinitepay/aviso/", "/api/ecommerce/infinitepay/", "/api/ecommerce/mercado-pago/", "/api/restaurante/pix/aviso/", "/s/", "/email/sair/")
 LIMITE_LEITURA = 8 * 1024 * 1024        # até onde o corpo multipart é lido à procura do campo
 
 

@@ -10,7 +10,7 @@ from __future__ import annotations
 import datetime as dt
 import uuid
 
-from fastapi import APIRouter, Form, Query, Request
+from fastapi import APIRouter, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from ..orm import Filter
@@ -18,6 +18,7 @@ from .records import CONFIG, form_open, list_page
 
 router = APIRouter()
 
+SITES = "/site/sites"
 PAGINAS = "/site/conteudo/paginas"
 MENSAGENS = "/site/envios"                   # o mesmo endereço do menu do app (Site > Mensagens)
 REDIRECIONAMENTOS = "/site/redirecionamentos"
@@ -55,8 +56,45 @@ def _so_leitura(volta: str, base: str, *, abrir: bool = False):
     return bloqueio
 
 
+def _site_da_empresa_ativa(_request: Request, env):
+    return Filter.eq("company_id", env.company_id) if env.company_id else Filter.in_("id", [])
+
+
+def _bloqueio_sites(request: Request, _ctx: dict):
+    if request.method == "GET" and request.url.path.rstrip("/") == SITES:
+        return None
+    return RedirectResponse(SITES, status_code=303)
+
+
+CONFIG["site.site"] = _cfg(
+    SITES, "Sites", "site", "sites", "", female=False, default_view="kanban",
+    active_field=None, no_new=True, no_io=True, somente_leitura=True,
+    create_choices=[("Gerenciar site", "/site")], extra_domain=_site_da_empresa_ativa,
+    empty_title="Nenhum site nesta empresa.",
+    empty_text="Em Gerenciar site, escolha um modelo e crie o site desta empresa.",
+    bloqueio=_bloqueio_sites)
+
+
+@router.get(SITES, response_class=HTMLResponse)
+def _lista_sites(request: Request, q: str = "", f: list[str] = Query(default=[]), g: str = "",
+                 view: str | None = None, offset: int = 0):
+    return list_page(request, "site.site", q, f, g, view, offset)
+
+
+@router.get(SITES + "/{rid:uuid}")
+def _abrir_site(request: Request, rid: uuid.UUID):
+    from .site_web import _web
+
+    env_of, load_context, _render, _toast = _web()
+    with env_of(load_context(request)) as env:
+        if not env["site.site"].search(
+                Filter.and_(Filter.eq("id", rid), _site_da_empresa_ativa(request, env)), limit=1):
+            raise HTTPException(status_code=404)
+    return RedirectResponse("/site", status_code=303)
+
+
 CONFIG["site.pagina"] = _cfg(
-    PAGINAS, "Páginas do site", "página", "páginas", "Nova página", active_field="ativo",
+    PAGINAS, "Páginas do site", "página", "páginas", "Nova página", active_field="ativo", default_view="kanban",
     empty_title="Nenhuma página nesta empresa.",
     empty_text="As páginas nascem do modelo do site ou em Site > Nova página.",
     bloqueio=_so_leitura("/site", PAGINAS))

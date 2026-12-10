@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from mooduo.addons.mooduo_ecommerce import configuracao as C, online as O, servico as S
 from mooduo.addons.mooduo_website.servico import criar_site, publicar_site, remover_site, site_da_empresa
 from mooduo.config import settings
-from mooduo.orm import Filter
+from mooduo.addons.mooduo_fatura import servico as F
 
 
 class Provedor:
@@ -56,9 +56,9 @@ def test_pedido_loja_link_pagamento_confirmado_e_repeticao(make_env,request,monk
     request.addfinalizer(limpar)
     with make_env("A",rollback=False) as env:
         cid = env.company_id
-        diario = env["fin.diario"].search(Filter.and_(Filter.eq("company_id",cid),
-                 Filter.in_("tipo",["banco","caixa"])),limit=1)
-        assert diario
+        conta = F.conta(env,"estoque")
+        diario = env["fin.diario"].create({"nome":"Diário de checkout de teste","codigo":"CWEB","tipo":"banco",
+                                           "conta_padrao_id":conta.id})
         site = site_da_empresa(env)
         if not site:
             site = criar_site(env)

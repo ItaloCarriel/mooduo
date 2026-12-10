@@ -331,6 +331,7 @@ def test_confirmar_e_faturar_deve_abrir_a_fatura_em_rascunho(web_qa):
     with env_commit(web_qa.empresa.id) as env:
         fat = list(env["fin.movimento"].search(Filter.eq("venda_id", pid)))[0]
         assert fat.estado == "rascunho" and fat.valor_total == D("60.00")
+        assert fat.forma_pagamento_id == env["venda.pedido"].browse([pid]).forma_pagamento_id
 
 
 def test_confirmar_e_faturar_pedido_inexistente_deve_voltar_com_erro(web_qa):

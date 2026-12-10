@@ -1359,6 +1359,7 @@ def faturar_venda(env, pedido):
         "ref": pedido.ref, "origem": pedido.nome, "venda_id": pedido.id, "valor_total": total, "analitica_id": aid,
         "desconto_percentual": pedido.desconto_percentual or 0,
         "vendedor_id": pedido.vendedor_id, "comissao_percentual": pedido.comissao_percentual or 0,
+        "forma_pagamento_id": pedido.forma_pagamento_id,
     })
     mov.write({"linha_ids": [("create", ln) for ln in linhas]})
     mov = env["fin.movimento"].browse([mov.id])

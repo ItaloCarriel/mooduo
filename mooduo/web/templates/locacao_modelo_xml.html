@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Relatório do modelo de contrato{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/relatorio.css?v={{ version }}">{% endblock %}
+{% block content %}
+<div class="o-control-panel"><div class="o-cp-left">
+  {{ ui.breadcrumbs([('Locação', '/locacao/contratos'), ('Modelos de contrato', '/locacao/modelos'), ('Relatório XML', None)]) }}
+</div></div>
+<div class="o-content o-form-view">
+  <div class="o-form-sheet">
+    <h1>Informações do relatório</h1>
+    {% if erro %}<div class="o-alert o-alert-danger" role="alert">{{ erro }}</div>{% endif %}
+    <form method="post" action="{{ action }}">
+      {{ csrf_campo() }}
+      <label for="loc-modelo-nome">Nome do modelo</label>
+      <input id="loc-modelo-nome" name="nome" value="{{ nome }}" maxlength="160" required>
+      <label for="loc-modelo-observacao">Observação interna, não impressa</label>
+      <textarea id="loc-modelo-observacao" name="observacao" rows="2">{{ observacao }}</textarea>
+      <label><input type="checkbox" name="ativo" value="1" {% if ativo %}checked{% endif %}> Modelo ativo</label>
+      <h2>XML do relatório</h2>
+      <p>Edite o texto e as cláusulas no XML. A raiz é <code>&lt;report&gt;</code>. Para inserir o cliente, use <code>&lt;field name="cliente"/&gt;</code>.</p>
+      <p class="o-muted">Campos do contrato: {% for c in campos %}<code>{{ c }}</code>{{ ', ' if not loop.last else '.' }}{% endfor %}
+         Dentro de <code>item_ids</code>: {% for c in linha %}<code>{{ c }}</code>{{ ', ' if not loop.last else '.' }}{% endfor %}</p>
+      <textarea name="arch" class="mono o-code o-arch-editor" data-xml-editor rows="20" spellcheck="false" aria-label="XML do contrato">{{ arch }}</textarea>
+      <div class="o-wizard-foot">
+        <button type="button" class="o-btn o-btn-secondary" data-xml-format>Formatar</button>
+        <button type="submit" name="acao" value="validar" class="o-btn o-btn-secondary" formnovalidate>Validar e ver prévia</button>
+        <button type="submit" name="acao" value="salvar" class="o-btn o-btn-primary">Salvar modelo</button>
+      </div>
+    </form>
+    {% if previa %}
+      <h2>Prévia com dados de exemplo</h2>
+      {{ previa.html|safe }}
+    {% endif %}
+  </div>
+</div>
+<script src="/static/xml-editor.js?v={{ version }}" defer></script>
+{% endblock %}

@@ -1155,9 +1155,90 @@
   $$("[data-field-modal]").forEach(function (a) {
     a.addEventListener("click", function (ev) { ev.preventDefault(); ev.stopPropagation(); openField(a.getAttribute("href")); });
   });
+  // Locação: sugere a tarifa do bem sem salvar o contrato. O servidor continua validando e calculando no POST.
+  $$("[data-child-model='loc.contrato_item']").forEach(function (grid) {
+    var form = grid.closest("form");
+    if (!form || !$("template[data-grid-template]", grid)) return;
+    var linhas = new WeakMap();
+    var get = function (row, nome) { return $("[name$='." + nome + "']", row); };
+    var numero = function (v) {
+      var s = String(v || "").trim();
+      return Number(s.indexOf(",") < 0 ? s : s.replace(/\./g, "").replace(",", "."));
+    };
+    var moeda = function (n) { return n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }); };
+    function estado(row) {
+      var e = linhas.get(row);
+      if (e) return e;
+      var bem = get(row, "bem_id"), valor = get(row, "valor_unitario"), per = get(row, "periodicidade");
+      var qtd = get(row, "quantidade");
+      if (!bem || !valor || !per || !qtd) return null;
+      e = { bem: bem.value, seq: 0, manualValor: !!valor.value, manualPer: !!per.value, manualQtd: !!qtd.value };
+      linhas.set(row, e);
+      return e;
+    }
+    function calcular() {
+      var soma = 0;
+      $$("tbody tr", grid).forEach(function (row) {
+        var bem = get(row, "bem_id"), qtd = get(row, "quantidade"), valor = get(row, "valor_unitario");
+        if (!bem || !qtd || !valor) return;
+        var total = $("[data-grid-ro='total']", row);
+        var valido = bem.value && qtd.value.trim() && valor.value.trim() && !row.classList.contains("is-deleted");
+        var n = valido ? numero(qtd.value) * numero(valor.value) : NaN;
+        var centavos = Math.round(n * 100);
+        if (Number.isFinite(centavos)) soma += centavos;
+        if (total) total.textContent = Number.isFinite(centavos) ? moeda(centavos / 100) : "";
+      });
+      var total = $("[data-field-name='total']", form);
+      if (total) total.textContent = moeda(soma / 100);
+    }
+    function atualizar(row, e) {
+      var bem = get(row, "bem_id"), per = get(row, "periodicidade"), valor = get(row, "valor_unitario");
+      var qtd = get(row, "quantidade"), seq = ++e.seq, id = bem.value;
+      if (!e.manualValor) valor.value = "";
+      if (!e.manualPer) per.value = "";
+      if (id && !e.manualQtd && !qtd.value) qtd.value = "1";
+      if (!id && !e.manualQtd) qtd.value = "";
+      calcular();
+      if (!id || !window.fetch) return;
+      var url = "/locacao/bens/" + encodeURIComponent(id) + "/preenchimento";
+      if (per.value) url += "?periodicidade=" + encodeURIComponent(per.value);
+      fetch(url, { credentials: "same-origin", headers: { Accept: "application/json" } })
+        .then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
+        .then(function (d) {
+          if (e.seq !== seq || bem.value !== id || !row.isConnected) return;
+          if (!e.manualValor && d.valor_unitario != null) valor.value = String(d.valor_unitario).replace(".", ",");
+          if (!e.manualPer && d.periodicidade) per.value = d.periodicidade;
+          calcular();
+        }).catch(function () { /* Sem prévia, permanecem a edição manual e a validação ao salvar. */ });
+    }
+    $$("tbody tr", grid).forEach(estado); // dados gravados contam como valores que não devemos sobrescrever
+    grid.addEventListener("input", function (ev) {
+      var row = ev.target.closest("tr"), nome = ev.target.name || "", e = row && estado(row);
+      if (!e) return;
+      if (nome.endsWith(".valor_unitario")) e.manualValor = true;
+      if (nome.endsWith(".quantidade")) e.manualQtd = true;
+      calcular();
+    });
+    form.addEventListener("change", function (ev) {
+      $$("tbody tr", grid).forEach(function (row) {
+        var bem = get(row, "bem_id");
+        if (!bem) return;
+        var e = linhas.get(row);
+        if (!e) { e = estado(row); if (!e) return; e.bem = ""; }
+        var per = get(row, "periodicidade");
+        var mudouPer = ev.target === per;
+        if (mudouPer) e.manualPer = !!per.value;
+        if (e.bem !== bem.value || mudouPer) {
+          e.bem = bem.value;
+          atualizar(row, e);
+        }
+      });
+      calcular();
+    });
+  });
   // Pedidos: subtotal da linha e totais (subtotal, desconto, valor final) recalculados enquanto digita.
   $$("form").forEach(function (f) {
-    var grid = f.querySelector("[data-grid='item_ids']");
+    var grid = f.querySelector("[data-grid='item_ids']:not([data-child-model='loc.contrato_item'])");
     if (!grid || !grid.querySelector("[data-grid-ro='subtotal']") && !f.querySelector("[data-field-name='total']")) return;
     var num = function (v) { var n = parseFloat(String(v || "0").replace(/\./g, "").replace(",", ".")); return isNaN(n) ? 0 : n; };
     var brl = function (n) { return n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }); };

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Assinatura do cliente{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Locação', '/locacao/contratos'), ('Contrato', '/locacao/contratos/' ~ rid), ('Assinatura do cliente', None)]) }}</div>
+</div>
+<div class="o-content">
+  <section class="o-form-sheet">
+    <h1>Assinatura do cliente</h1>
+    {% if link %}
+      <p>Link disponível até {{ vence.strftime('%d/%m/%Y %H:%M %Z') }}. Envie-o somente ao cliente correto. Nada foi enviado automaticamente.</p>
+      <p>O link é exibido só nesta tela e será substituído se você gerar outro.</p>
+      <label for="link-assinatura">Link para assinatura</label>
+      <input id="link-assinatura" value="{{ link }}" readonly type="text" size="75">
+      <p><a href="{{ link }}" target="_blank" rel="noopener noreferrer">Abrir página do cliente</a></p>
+    {% elif prova and prova.assinado_em %}
+      <p>Assinado em {{ prova.assinado_em.strftime('%d/%m/%Y %H:%M %Z') }} por {{ prova.nome }} (CPF final {{ prova.cpf_final }}).</p>
+      <p>{{ prova.aceite }}</p>
+      <p>Comprovante: <code>{{ prova.prova_hash }}</code></p>
+      <p>SHA-256 do texto: <code>{{ prova.texto_hash }}</code></p>
+      <details><summary>Ver texto aceito</summary><p style="white-space: pre-wrap">{{ prova.texto }}</p></details>
+    {% elif prova and prova.expirado %}
+      <p>O último convite expirou. Gere outro pelo contrato, se necessário.</p>
+    {% elif prova %}
+      <p>Aguardando o cliente. O convite expira em {{ prova.expira_em.strftime('%d/%m/%Y %H:%M %Z') }}.</p>
+    {% else %}
+      <p>Este contrato ainda não tem registro de assinatura eletrônica do cliente.</p>
+    {% endif %}
+    <p><a href="/locacao/contratos/{{ rid }}">Voltar ao contrato</a></p>
+  </section>
+</div>
+{% endblock %}

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% import "_vazio.html" as vz %}
 {% block title %}Modelos de contrato{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="/static/locacao.css?v={{ version }}">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/locacao.css?v={{ version }}"><link rel="stylesheet" href="/static/relatorio.css?v={{ version }}">{% endblock %}
 {% block content %}
 <div class="o-control-panel">
   <div class="o-cp-left">
@@ -21,7 +21,7 @@
       <li>
         <a class="lm-item{% if m.id == sel_id %} lm-ativo{% endif %}" href="/locacao/modelos/{{ m.id }}"{% if m.id == sel_id %} aria-current="true"{% endif %}>
           <span class="lm-nome">{{ m.nome }}</span>
-          <span class="lm-sub">{{ m.n_secoes }} seç{{ 'ão' if m.n_secoes == 1 else 'ões' }}{% if not m.ativo %} · arquivado{% endif %}</span>
+          <span class="lm-sub">{% if m.usa_xml %}Relatório XML{% else %}{{ m.n_secoes }} seç{{ 'ão' if m.n_secoes == 1 else 'ões' }}{% endif %}{% if not m.ativo %} · arquivado{% endif %}</span>
         </a>
       </li>
       {% else %}
@@ -36,7 +36,7 @@
       <div class="o-title"><h1>{{ d.nome }}</h1></div>
       <div class="o-alert o-alert-warning" role="note">{{ ui.icon('alert') }}<div>{{ d.observacao }}</div></div>
       <div class="lm-acoes">
-        <a class="o-btn o-btn-primary" href="/locacao/modelos/{{ d.id }}/editar">Editar</a>
+        <a class="o-btn o-btn-primary" href="/locacao/modelos/{{ d.id }}/editar">Editar relatório XML</a>
         {% if d.ativo %}
         <form method="post" action="/locacao/modelos/{{ d.id }}/arquivar" data-confirm="{{ d.nome }} deixa de aparecer nas escolhas; os contratos que já usam este modelo continuam iguais." data-confirm-title="Arquivar este modelo?" data-confirm-ok="Arquivar">
           <button class="o-btn o-btn-secondary" type="submit">{{ ui.icon('archive') }} Arquivar</button>
@@ -46,6 +46,11 @@
         {% endif %}
       </div>
 
+      <h2 class="lm-titulo">Prévia do relatório</h2>
+      <p class="o-muted">Dados de exemplo. Edite as cláusulas e os campos em Editar relatório XML.</p>
+      <div class="lm-previa">{{ d.previa_xml.html|safe }}</div>
+      {% if not d.usa_xml and d.secoes %}
+      <details><summary>Ver seções e cláusulas legadas</summary>
       <h2 class="lm-titulo">Seções, na ordem do contrato</h2>
       <ol class="lm-secoes">
         {% for s in d.secoes %}
@@ -81,6 +86,8 @@
         {{ vz.vazio('Nenhuma cláusula ativa para mostrar.', compacto=True) }}
         {% endfor %}
       </div>
+      </details>
+      {% endif %}
     </div>
     {% else %}
     <div class="o-form-sheet lm-folha">

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 
+from ...config import settings
 from . import configuracao, online
 
 
@@ -14,7 +15,10 @@ def _mercado():
 
 
 def opcoes(env,total):
-    return configuracao.pagamentos_disponiveis(env) + online.opcoes(env,total) + _mercado().opcoes(env,total)
+    metodos = configuracao.pagamentos_disponiveis(env)
+    if settings.scheduler_interval_seconds:
+        metodos += online.opcoes(env,total) + _mercado().opcoes(env,total)
+    return metodos
 
 
 def reservar(env,pid,total,forma):

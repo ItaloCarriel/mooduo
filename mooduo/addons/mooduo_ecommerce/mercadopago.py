@@ -249,7 +249,7 @@ def gerar_um(cid):
             JOIN ecommerce_mp_config g ON g.company_id=c.company_id AND g.id=c.config_id
             JOIN site_site s ON s.company_id=p.company_id AND s.id=p.site_id
             WHERE c.company_id=%s AND c.estado='fila' AND c.expira_em>now()+interval '1 minute'
-            AND p.estado='pendente' AND g.ativo AND s.no_ar
+            AND p.estado IN ('pendente','recebido') AND g.ativo AND s.no_ar
             ORDER BY c.criado_em LIMIT 1 FOR UPDATE OF c SKIP LOCKED""",(cid,))
         if not ch:
             return False

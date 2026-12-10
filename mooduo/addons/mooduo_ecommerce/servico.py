@@ -169,10 +169,11 @@ def fechar(env, site, *, chave, quantidades, dados, entrega_id, pagamento_id, to
               "preco":str(p["preco_base"]), "total":str(p["total"])} for p in linhas]
     env.conn.execute(
         """INSERT INTO ecommerce_pedido
-           (id,company_id,site_id,chave,numero,nome,email,telefone,cep,endereco,itens,subtotal,frete,entrega,pagamento)
-           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+           (id,company_id,site_id,chave,numero,nome,email,telefone,cep,endereco,itens,subtotal,frete,entrega,pagamento,online_provedor)
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
         (pedido, env.company_id, site.id, chave, numero, nome, email, telefone, cep, endereco, Jsonb(itens),
-         subtotal, frete, entrega["nome"], pagamento["nome"]),
+         subtotal, frete, entrega["nome"], pagamento["nome"],
+         pagamento["tipo"] if pagamento["tipo"] in {"infinitepay","mercado_pago"} else None),
     )
     reservar(env,pedido,total,pagamento)
     return numero

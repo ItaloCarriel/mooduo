@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import ipaddress
 import logging
 import re
 import uuid
@@ -63,8 +64,15 @@ def _conta(env, *, validar=True, cfg_id=None, handle=None):
         try:
             base = url_https(row["url_publica"])
             host = urlsplit(base).hostname or ""
-            if urlsplit(base).path or host in {"localhost","127.0.0.1","::1"} or "." not in host:
+            if urlsplit(base).path or "." not in host or host.endswith((".local",".internal",".localhost")):
                 return None
+            try:
+                ip = ipaddress.ip_address(host)
+            except ValueError:
+                pass
+            else:
+                if not ip.is_global:
+                    return None
             diario = env["fin.diario"].browse([row["diario_id"]])
             if not diario or diario.company_id != env.company_id or diario.tipo not in {"banco","caixa"}:
                 return None
@@ -141,8 +149,8 @@ def para_visitante(env, site, numero, chave):
     ch = para_pedido(env,pedido["id"])
     if not ch:
         return None
-    if ch["estado"] == "enviando" and ch["expira_em"] <= datetime.now(timezone.utc):
-        ch["estado"] = "incerto"
+    if ch["estado"] in {"fila","enviando"} and ch["expira_em"] <= datetime.now(timezone.utc):
+        ch["estado"] = "expirado"
     ch["url"] = (checkout_url(ch["url"]) if ch["estado"] == "aberto"
                  and ch["expira_em"] > datetime.now(timezone.utc) else None)
     if not ch["url"] and ch["estado"] == "aberto":
@@ -177,12 +185,12 @@ def avisar(env, ref, assinatura, payload):
 
 def gerar_um(cid):
     with db.pooled_env(user_id=None,company_id=cid,company_ids=[cid]) as env:
-        if not _selecionada(env):
+        if not S.instalada(env) or not _selecionada(env):
             return False
         ch = _one(env,"""SELECT c.*,p.numero,s.subdominio FROM ecommerce_infinitepay_checkout c
               JOIN ecommerce_pedido p ON p.id=c.pedido_id AND p.company_id=c.company_id
               JOIN site_site s ON s.id=p.site_id AND s.company_id=c.company_id
-              WHERE c.company_id=%s AND c.estado='fila' AND c.expira_em>now() AND p.estado='pendente'
+              WHERE c.company_id=%s AND c.estado='fila' AND c.expira_em>now() AND p.estado IN ('pendente','recebido') AND s.no_ar
               ORDER BY c.criado_em LIMIT 1 FOR UPDATE OF c SKIP LOCKED""",(cid,))
         if not ch:
             return False

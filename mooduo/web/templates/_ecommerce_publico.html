@@ -1,50 +1,17 @@
 {% macro moeda(v) %}R$ {{ ("%.2f"|format(v|float))|replace(".",",") }}{% endmacro %}
-{% macro faixa(f) %}{% if f %}<span class="shop-badge shop-badge-{{ f.cor }}">{{ f.rotulo }}</span>{% endif %}{% endmacro %}
+{% import '_ecommerce_catalogo.html' as catalogo %}
 {% macro acao(tipo) %}<input type="hidden" name="loja_token" value="{{ loja.token }}"><input type="hidden" name="acao" value="{{ tipo }}">{% endmacro %}
 <section class="site-miolo shop-wrap" aria-labelledby="shop-titulo">
   <nav class="shop-nav" aria-label="Loja">
     <a href="{{ loja.url }}">Catálogo</a>
     <a href="{{ loja.url }}/carrinho">Carrinho ({{ loja.qtd }})</a>
   </nav>
-  <h1 id="shop-titulo">{{ titulo }}</h1>
+  {% if loja.tela != "produto" %}<h1 id="shop-titulo">{{ titulo }}</h1>{% endif %}
   {% if loja.erro %}<p class="shop-error" role="alert">{{ loja.erro }}</p>{% endif %}
   {% if loja.tela == "catalogo" %}
-    <form class="shop-form shop-filtros" method="get" action="{{ loja.url }}">
-      <label>Buscar produtos<input type="search" name="q" value="{{ loja.q }}" maxlength="120" placeholder="Nome ou código"></label>
-      <label>Categoria<select name="categoria"><option value="">Todas as categorias</option>
-      {% for c in loja.categorias %}<option value="{{ c.id }}" {% if c.id|string == loja.cat %}selected{% endif %}>{{ c.nome }}</option>{% endfor %}
-      </select></label>
-      <button class="site-botao" type="submit">Buscar</button>
-    </form>
-    {% if loja.produtos %}
-    <div class="shop-cards">
-      {% for p in loja.produtos %}
-      <article class="site-card shop-card">
-        {{ faixa(loja.faixas.get(p.id)) }}
-        <small>{{ p.categoria or p.sku }}</small>
-        <h2><a href="{{ loja.url }}/produto/{{ p.id }}">{{ p.nome }}</a></h2>
-        {% if p.descricao %}<p>{{ p.descricao|truncate(105) }}</p>{% endif %}
-        <strong>{{ moeda(p.preco_base) }}</strong>
-        <p><a href="{{ loja.url }}/produto/{{ p.id }}">Ver produto</a></p>
-      </article>
-      {% endfor %}
-    </div>
-    {% else %}<p>Nenhum produto publicado para esta busca.</p>{% endif %}
-    <nav class="shop-nav" aria-label="Páginas">
-      {% if loja.anterior is not none %}<a href="?p={{ loja.anterior }}&amp;q={{ loja.q|urlencode }}&amp;categoria={{ loja.cat }}">Anterior</a>{% endif %}
-      {% if loja.proxima is not none %}<a href="?p={{ loja.proxima }}&amp;q={{ loja.q|urlencode }}&amp;categoria={{ loja.cat }}">Próxima</a>{% endif %}
-    </nav>
+    {{ catalogo.grade(loja) }}
   {% elif loja.tela == "produto" %}
-    {{ faixa(loja.faixa_visual) }}
-    <p>{{ loja.produto.categoria or "" }}{% if loja.produto.sku %} · Código {{ loja.produto.sku }}{% endif %}</p>
-    <p class="shop-description">{{ loja.produto.descricao }}</p>
-    {% if loja.atributos %}<dl>{% for a in loja.atributos %}<dt>{{ a.nome }}</dt><dd>{{ a.valor }}</dd>{% endfor %}</dl>{% endif %}
-    <p><strong>{{ moeda(loja.produto.preco_base) }}</strong></p>
-    <form class="shop-form shop-filtros" method="post" action="{{ loja.url }}/acao">
-      {{ acao("adicionar") }}<input type="hidden" name="produto" value="{{ loja.produto.id }}">
-      <label>Quantidade<input name="quantidade" type="number" min="{{ loja.faixa.minimo or 1 }}" max="{{ [loja.faixa.maximo or 999,999]|min }}" value="{{ loja.faixa.minimo or 1 }}" required></label>
-      <button class="site-botao">Adicionar ao carrinho</button>
-    </form>
+    {{ catalogo.ficha(loja, titulo) }}
   {% elif loja.tela == "carrinho" %}
     {% if loja.indisponivel %}
     <p role="status">Alguns produtos saíram da loja. Remova-os antes de enviar o pedido.</p>

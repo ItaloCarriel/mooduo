@@ -20,6 +20,54 @@ def _one(env, sql, args=()):
         return cur.execute(sql, args).fetchone()
 
 
+def _checkout_da_loja(env, mov) -> bool:
+    """Pedido on-line vinculado cuida do pagamento; módulos opcionais podem não ter essa coluna."""
+    if not mov.venda_id:
+        return False
+    tem_colunas = env.conn.execute("""
+        SELECT count(*) = 2 FROM pg_catalog.pg_attribute
+        WHERE attrelid=to_regclass('ecommerce_pedido') AND NOT attisdropped
+          AND attname IN ('venda_id','online_provedor')
+    """).fetchone()[0]
+    if not tem_colunas:
+        return False
+    return bool(env.conn.execute("""
+        SELECT 1 FROM ecommerce_pedido
+        WHERE company_id=%s AND venda_id=%s AND online_provedor IS NOT NULL LIMIT 1
+    """, (env.company_id, mov.venda_id)).fetchone())
+
+
+def configuracao_para_fatura(env, mov):
+    """Nova cobrança só para fatura lançada, no diário ativo do provedor e da empresa ativa."""
+    if (not mov or not env.company_id or mov.company_id != env.company_id or not mov.diario_id
+            or mov.tipo != 'venda' or mov.estado != 'lancado' or mov.estornado or mov.estorno_de):
+        return None
+    cfg = _one(env, """
+        SELECT c.* FROM infinitepay_config c
+        JOIN fin_diario d ON d.id=c.diario_id AND d.company_id=c.company_id
+        WHERE c.company_id=%s AND c.diario_id=%s AND c.ativo AND d.tipo IN ('banco','caixa')
+    """, (env.company_id, mov.diario_id))
+    return cfg if cfg and not _checkout_da_loja(env, mov) else None
+
+
+def parcelas_para_checkout(env, mov):
+    """Projeção de parcelas da fatura (não consulta nem dispara a API)."""
+    if not configuracao_para_fatura(env, mov):
+        return []
+    with env.conn.cursor(row_factory=dict_row) as cur:
+        return cur.execute("""
+            SELECT l.id,p.numero,p.saldo,p.vencimento,c.id AS cobranca_id
+            FROM fin_movimento_linha l
+            JOIN fin_parcela p ON p.id=l.parcela_id AND p.company_id=l.company_id AND p.movimento_id=l.movimento_id
+            LEFT JOIN infinitepay_cobranca c ON c.linha_id=l.id AND c.company_id=l.company_id
+                AND c.estado IN ('fila','enviando','incerta','aberta','divergencia')
+            WHERE l.company_id=%s AND l.movimento_id=%s AND l.tipo_linha='contrapartida'
+              AND l.debito >= l.credito AND p.situacao='aberta' AND p.saldo>=1
+            ORDER BY p.numero,p.vencimento,l.id
+            LIMIT 100
+        """, (env.company_id, mov.id)).fetchall()
+
+
 def titulo(env, linha_id):
     env.acesso.exigir('fin.movimento_linha', 'write')
     env.acesso.exigir('fin.movimento', 'create')
@@ -27,17 +75,28 @@ def titulo(env, linha_id):
     if not ln or ln.company_id != env.company_id or ln.tipo_linha != 'contrapartida' or not ln.parcela_id:
         raise InfinitePayErro('Escolha uma parcela a receber da empresa ativa.')
     mov = env['fin.movimento'].browse([ln.movimento_id])
-    if (mov.tipo != 'venda' or mov.estado != 'lancado' or mov.estornado or mov.estorno_de
+    if (not mov or mov.company_id != env.company_id or mov.tipo != 'venda' or mov.estado != 'lancado'
+            or mov.estornado or mov.estorno_de
             or acao_da_linha(mov.tipo, ln) != 'receber'):
         raise InfinitePayErro('O título precisa estar lançado e ser de recebimento.')
     return ln, mov
 
 
-def reservar(env, linha_id):
+def reservar(env, linha_id, *, movimento_id=None):
     """Somente reserva: o chamador deve confirmar esta transação antes de chamar o provedor."""
     ln, mov = titulo(env, linha_id)
     env.conn.execute('SELECT id FROM fin_movimento_linha WHERE id=%s FOR UPDATE', (ln.id,))
     ln, mov = titulo(env, linha_id)
+    if movimento_id is not None and mov.id != movimento_id:
+        raise InfinitePayErro('A parcela não pertence à fatura informada.')
+    cfg = configuracao_para_fatura(env, mov)
+    if not cfg:
+        if _checkout_da_loja(env, mov):
+            raise InfinitePayErro('O pagamento desta venda é tratado no pedido da loja. Não gere outro link.')
+        raise InfinitePayErro('Selecione na fatura o diário da conta InfinitePay ativa desta empresa antes de lançar.')
+    parcela = env['fin.parcela'].browse([ln.parcela_id])
+    if not parcela or parcela.company_id != env.company_id or parcela.movimento_id != mov.id:
+        raise InfinitePayErro('Parcela a receber inválida nesta fatura.')
     saldo = residual_da_linha(env, ln, mov)
     centavos = int((saldo * 100).quantize(Decimal('1')))
     if centavos < 100:
@@ -49,15 +108,9 @@ def reservar(env, linha_id):
         if anterior['valor_centavos'] != centavos or anterior['expira_em'] <= dt.datetime.now(dt.timezone.utc):
             raise InfinitePayErro('Há uma cobrança anterior pendente de conferência. Não gere outro link.')
         return anterior['id']
-    cfg = _one(env, 'SELECT * FROM infinitepay_config WHERE company_id=%s AND ativo', (env.company_id,))
-    if not cfg:
-        raise InfinitePayErro('Cadastre a conta InfinitePay da empresa antes de gerar links.')
     if not re.fullmatch(r'[a-zA-Z0-9_.-]+', cfg['handle']):
         raise InfinitePayErro('Informe a InfiniteTag sem $ e sem espaços.')
     credenciais.chave_da_empresa(env, env.company_id, cfg['segredo_ref'])   # só confere: o valor não é guardado
-    diario = env['fin.diario'].browse([cfg['diario_id']])
-    if not diario or diario.company_id != env.company_id or diario.tipo not in ('banco', 'caixa'):
-        raise InfinitePayErro('Escolha um diário bancário da empresa ativa.')
     ref = uuid.uuid4().hex
     rid = uuid.uuid4()
     expira = dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=1)
@@ -199,23 +252,26 @@ def _enviar_uma(db, cid, *, rid=None) -> bool:
                    'ORDER BY criado_em LIMIT 1 FOR UPDATE SKIP LOCKED', (cid, rid, rid))
         if not cob:
             return False
-        try:
-            chave_api = credenciais.chave_da_empresa(env, cid, cob['segredo_ref'])
-        except InfinitePayErro:
-            # Fail closed: sem chave utilizável a cobrança fica na fila até a configuração ser corrigida.
-            log.error('Fila InfinitePay parada na empresa %s: chave da API indisponível; nada foi enviado.', cid)
-            return False
         env.conn.execute('SELECT id FROM fin_movimento_linha WHERE id=%s FOR UPDATE', (cob['linha_id'],))
         try:
             ln, mov = titulo(env, cob['linha_id'])
-            elegivel = residual_da_linha(env, ln, mov) == Decimal(cob['valor_centavos']) / 100
+            cfg = configuracao_para_fatura(env, mov)
+            elegivel = (bool(cfg) and cfg['id'] == cob['config_id'] and cfg['diario_id'] == cob['diario_id']
+                        and cfg['handle'] == cob['handle']
+                        and residual_da_linha(env, ln, mov) == Decimal(cob['valor_centavos']) / 100)
         except InfinitePayErro:
             elegivel = False
         if not elegivel:
             env.conn.execute("UPDATE infinitepay_cobranca SET estado='divergencia', "
-                             "detalhe='Título ou saldo mudou antes do envio; nenhum link foi gerado.' "
+                             "detalhe='Diário, conta ou saldo mudou antes do envio; nenhum link foi gerado.' "
                              "WHERE id=%s AND company_id=%s", (cob['id'], cid))
             return True
+        try:
+            chave_api = credenciais.chave_da_empresa(env, cid, cob['segredo_ref'])
+        except InfinitePayErro:
+            # Falta de credencial não marca ou envia uma cobrança que ainda é elegível.
+            log.error('Fila InfinitePay parada na empresa %s: chave da API indisponível; nada foi enviado.', cid)
+            return False
         env.conn.execute("UPDATE infinitepay_cobranca SET estado='enviando',detalhe='Envio iniciado; "
                          "se interrompido, conferir no painel antes de qualquer nova cobrança.' WHERE id=%s", (cob['id'],))
     try:

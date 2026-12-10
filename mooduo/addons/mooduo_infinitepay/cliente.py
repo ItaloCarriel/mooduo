@@ -35,7 +35,8 @@ def checkout_url(valor):
         return None
     try:
         p = urlsplit(valor)
-        if p.scheme == "https" and p.hostname in {"buy.infinitepay.io", "checkout.infinitepay.com.br"} and p.port in (None, 443):
+        hosts = {"buy.infinitepay.io", "checkout.infinitepay.com.br", "checkout.infinitepay.io"}
+        if p.scheme == "https" and p.hostname in hosts and p.port in (None, 443):
             if p.path.strip("/") and not p.username and not p.password and "@" not in p.netloc:
                 return valor
     except ValueError:

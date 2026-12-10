@@ -55,12 +55,15 @@ class CheckoutContrato(unittest.TestCase):
                 with self.assertRaises(InfinitePayErro):
                     Cliente('MOODUO_INFINITEPAY_TEST', c).criar({})
 
-    def test_aceita_dois_dominios_de_checkout_mas_nao_painel_ou_link_vazio(self):
-        for host in ('buy.infinitepay.io', 'checkout.infinitepay.com.br'):
+    def test_aceita_dominios_oficiais_de_checkout_mas_nao_painel_ou_link_vazio(self):
+        for host in ('buy.infinitepay.io', 'checkout.infinitepay.com.br', 'checkout.infinitepay.io'):
             url = f'https://{host}/loja/compra-ficticia'
             with httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, json={'url': url}))) as c:
                 self.assertEqual(Cliente(client=c, chave_api='simulada').criar({}), url)
         for url in ('https://app.infinitepay.io/external-checkout',
+                    'http://checkout.infinitepay.io/pagar', 'https://checkout.infinitepay.io/',
+                    'https://checkout.infinitepay.io.exemplo.org/pagar',
+                    'https://checkout.infinitepay.io:8443/pagar', 'https://a@checkout.infinitepay.io/pagar',
                     'https://checkout.infinitepay.com.br/', 'https://checkout.infinitepay.com.br.exemplo.org/pagar'):
             self.assertIsNone(checkout_url(url))
 

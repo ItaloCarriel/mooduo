@@ -35,7 +35,12 @@ def _botoes_infinitepay(rec) -> list[dict]:
     if uid and not rec.env.conn.execute(
             "SELECT 1 FROM core_user WHERE id=%s AND is_admin AND ativo", (uid,)).fetchone():
         return []
-    return [{"url": f"/infinitepay?movimento={rec.id}", "label": "Link de pagamento InfinitePay", "method": "get"}]
+    from ..addons.mooduo_infinitepay.servico import parcelas_para_checkout
+
+    if not parcelas_para_checkout(rec.env, rec):
+        return []
+    return [{"url": f"/infinitepay/novo?movimento={rec.id}",
+             "label": "Link de pagamento InfinitePay", "method": "get"}]
 
 
 def botoes_venda(rec) -> list[dict]:
@@ -55,7 +60,6 @@ def botoes_venda(rec) -> list[dict]:
         out.append({"url": f"/financeiro/movimentos/{mov.id}", "label": "Abrir fatura", "method": "get",
                     "primary": rec.estado != "rascunho"})
         if mov.estado == "lancado" and not mov.estornado:
-            out.extend(_botoes_infinitepay(mov))
             out.append({"url": base + "/devolucao", "label": "Devolução de Venda", "method": "get"})
     out.append({"url": base + "/pdf", "label": "Imprimir", "method": "get"})
     return out

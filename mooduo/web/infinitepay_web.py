@@ -133,29 +133,22 @@ def painel(request: Request, movimento: uuid.UUID | None = None, q: str = '', es
 
 
 @router.get(BASE + '/novo', response_class=HTMLResponse)
-def novo(request: Request, movimento: uuid.UUID | None = None, q: str = ''):
+def novo(request: Request, movimento: uuid.UUID | None = None):
     from .app import brl, env_of, render
 
     ctx = _ctx(request)
-    q = q.strip()[:100]
-    with env_of(ctx) as env, env.conn.cursor(row_factory=S.dict_row) as cur:
-        titulos = cur.execute(
-            """SELECT l.id,m.nome,p.numero,p.saldo,p.vencimento,c.id AS cobranca_id
-               FROM fin_movimento_linha l
-               JOIN fin_movimento m ON m.id=l.movimento_id AND m.company_id=l.company_id
-               JOIN fin_parcela p ON p.id=l.parcela_id
-               LEFT JOIN infinitepay_cobranca c ON c.linha_id=l.id AND c.company_id=l.company_id
-                   AND c.estado IN ('fila','enviando','incerta','aberta','divergencia')
-               WHERE l.company_id=%s AND m.tipo='venda' AND m.estado='lancado'
-               AND NOT coalesce(m.estornado,false) AND m.estorno_de IS NULL
-               AND l.tipo_linha='contrapartida' AND p.saldo>=1
-               AND (%s::uuid IS NULL OR m.id=%s) AND (%s='' OR m.nome ILIKE %s)
-               ORDER BY p.vencimento,l.id LIMIT 100""",
-            (env.company_id, movimento, movimento, q, '%' + q + '%')).fetchall()
+    if movimento is None:
+        return RedirectResponse(BASE, status_code=303)
+    with env_of(ctx) as env:
+        fat = env['fin.movimento'].browse([movimento])
+        if not S.configuracao_para_fatura(env, fat):
+            raise HTTPException(404, 'Fatura não disponível para geração de link InfinitePay.')
+        nome_fatura = fat.nome
+        titulos = S.parcelas_para_checkout(env, fat)
     for t in titulos:
         t['saldo_formatado'] = brl(t['saldo'])
-    return render(request, 'infinitepay_novo.html', ctx, titulos=titulos, q=q, movimento=movimento,
-                  lista=_url_lista(movimento))
+    return render(request, 'infinitepay_novo.html', ctx, titulos=titulos,
+                  movimento=movimento, nome_fatura=nome_fatura, lista=_url_lista(movimento))
 
 
 @router.get(BASE + '/cobrancas/{rid}', response_class=HTMLResponse)
@@ -193,9 +186,12 @@ def gerar(request: Request, linha_id: uuid.UUID, movimento: uuid.UUID | None = N
     from .app import env_of, toast
 
     ctx = _ctx(request)
+    if movimento is None:
+        toast(request, 'error', 'Abra a fatura para gerar seu link de pagamento.')
+        return RedirectResponse(BASE, status_code=303)
     try:
         with env_of(ctx) as env:
-            rid = S.reservar(env, linha_id)
+            rid = S.reservar(env, linha_id, movimento_id=movimento)
     except InfinitePayErro as exc:
         toast(request, 'error', str(exc))
         return RedirectResponse(BASE + '/novo' + ('?movimento=' + str(movimento) if movimento else ''),

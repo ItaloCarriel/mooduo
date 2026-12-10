@@ -8,7 +8,7 @@ import uuid
 from decimal import InvalidOperation
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import RedirectResponse, Response
 
 from .. import db
 from ..addons.mooduo_ecommerce import configuracao as C, online, pagamentos as P, servico as S

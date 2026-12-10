@@ -8,7 +8,7 @@ import ipaddress
 import logging
 import re
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
 from psycopg.errors import UniqueViolation

@@ -101,7 +101,7 @@ def test_checkout_mercado_pago_isola_empresa_e_confere_pagamento(make_env,monkey
     with make_env("B",allowed="AB") as env:
         assert M.para_pedido(env,pedido) is None
         assert not M.avisar(env,ch,assinatura,"pedido-123","12345")
-    with make_env("A",rollback=False) as env:
+    with make_env("A") as env:
         assert M.para_pedido(env,pedido)["url"].startswith("https://www.mercadopago.com.br/checkout/")
         assert not M.avisar(env,ch,"ruim","pedido-123","12345")
         assert M.avisar(env,ch,assinatura,"pedido-123","12345")
@@ -133,6 +133,8 @@ def test_checkout_mercado_pago_isola_empresa_e_confere_pagamento(make_env,monkey
         assert M.confirmar_um(env)
         assert M.para_pedido(env,pedido)["estado"] == "divergencia"
         assert env.conn.execute("SELECT estado FROM ecommerce_pedido WHERE id=%s",(pedido,)).fetchone()[0]=="pago"
+    # Preserve o pedido da etapa do worker até a limpeza, sem gravar o diário de teste.
+    with make_env("A",rollback=False) as env:
         env.conn.execute("DELETE FROM ecommerce_pedido WHERE id=%s",(pedido,))
         env.conn.execute("DELETE FROM ecommerce_mp_config WHERE id=%s",(cfg["id"],))
         from mooduo.addons.mooduo_website.servico import remover_site

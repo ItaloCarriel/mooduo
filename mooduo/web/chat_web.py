@@ -1,8 +1,6 @@
 """App Chat (chat interno da equipe): canais e mensagens diretas à esquerda, a conversa à direita, como o Discuss do Odoo.
 
-Rotas sob demanda do ``mooduo_mensagens`` (``ROTAS_SOB_DEMANDA`` em ``app.py``). Toda rota responde 404 quando o módulo
-não está instalado ou o "Chat interno" está desligado em Módulos por empresa (a guarda ``guarda_modulos`` também barra
-o prefixo ``/chat``). Canal privado (e mensagem direta) de que a pessoa não é membro, mesmo o administrador: 404, como
+Canal privado (e mensagem direta) de que a pessoa não é membro, mesmo o administrador: 404, como
 se não existisse (a regra de registro do ``msg.canal`` já o esconde). A conversa atualiza ao recarregar a página; a
 presença ("online") é atualizada por um aviso periódico da própria tela (sem websocket nesta fase)."""
 
@@ -44,7 +42,7 @@ def _ch():
 
 
 def _exigir_chat(env) -> None:
-    """404 sem o módulo ou com o chat desligado na empresa (o app não existe para ela)."""
+    """404 se o sistema não estiver disponível na empresa ativa."""
     if not _ch().chat_ligado(env):
         raise HTTPException(404, "Chat não ligado")
 

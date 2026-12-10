@@ -1344,9 +1344,9 @@ APPS: list[dict] = [
                ("Frete recebido (CT-e)", "/dfe?aba=cte"), ("Documentos fiscais emitidos", "/fiscal?aba=documentos")]},
     {"key": "site", "name": "Site", "href": "/site", "module": "mooduo_website",
      "prefixes": ("/site", "/s/"), "menus": [("Meu site", "/site"), ("Mensagens", "/site/envios")]},
-    # Chat interno da equipe (mooduo_mensagens): liga por empresa em Módulos por empresa ("Chat interno", segmentos.py).
-    {"key": "chat", "name": "Chat", "href": "/chat", "module": "mooduo_mensagens", "prefixes": ("/chat",),
-     "menus": [("Canais", "/chat"), ("Novo canal", "/chat/novo")]},
+    # Mensagens é nativo; canais e atividades usam a empresa ativa.
+    {"key": "chat", "name": "Mensagens", "href": "/chat", "module": "mooduo_mensagens", "prefixes": ("/chat",),
+     "menus": [("Canais", "/chat"), ("Novo canal", "/chat/novo"), ("Minhas atividades", "/chat/atividades")]},
     {"key": "apps", "name": "Apps", "href": "/modulos", "module": "mooduo_core",
      "prefixes": ("/modulos",), "menus": [("Módulos", "/modulos")]},   # Técnico fica em Configurações
     # Como Definições do Odoo: poucos itens na barra; o resto abre em lista sob o item. A barra só desenha um
@@ -2183,6 +2183,8 @@ def api_modulos(request: Request):
 # ---------------------------------------------------------------------------
 # Telas genéricas (Produtos, Clientes, modelos do Studio) e o Studio
 # ---------------------------------------------------------------------------
+from .chat_web import router as _chat_router  # noqa: E402
+from .conversa_web import native_router as _mensagens_router  # noqa: E402
 from .records import router as _records_router  # noqa: E402
 from .studio_web import router as _studio_router  # noqa: E402
 from .pdv_api import router as _pdv_router  # noqa: E402
@@ -2215,6 +2217,8 @@ from .balancas_web import router as _balancas_router  # noqa: E402
 app.include_router(_clientes_router)
 app.include_router(_2fa_router)
 app.include_router(_grupos_router)
+app.include_router(_mensagens_router)
+app.include_router(_chat_router)
 app.include_router(_records_router)
 app.include_router(_studio_router)
 app.include_router(_automacao_router)
@@ -2261,7 +2265,6 @@ ROTAS_SOB_DEMANDA = {
     "mooduo_loja_roupas": ["loja_web"],                     # guarda de instalação; a da empresa é o ramo (guarda_modulos)
     "mooduo_entregas": ["entregas_web"],                    # painel (/entregas) e registro por item
     "mooduo_locacao": ["locacao_web"],                      # contratos, retirada e devolução, disponibilidade (/locacao)
-    "mooduo_mensagens": ["chat_web"],                       # app Chat (canais); desligado na empresa: guarda_modulos dá 404
 }
 _rotas_carregadas: set[str] = set()
 _modulos_ativos: set[str] | None = None            # None: sem banco para consultar, tudo vale (ferramentas, documentação)

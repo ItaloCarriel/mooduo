@@ -138,13 +138,14 @@ def disponibilidade(env, inicio: dt.date, fim: dt.date, tipo: str | None = None,
     out = []
     for bem_id, ident, tp, sit, produto, sku, reservado in rows:
         if sit == "manutencao":
-            situacao = "Em manutenção"
+            status, situacao = "manutencao", "Em manutenção"
         elif reservado:
-            situacao = f"Reservado ({reservado})"
+            status, situacao = "reservado", f"Reservado ({reservado})"
         else:
-            situacao = "Livre"
+            status, situacao = "livre", "Livre"
         out.append({"id": bem_id, "identificacao": ident, "tipo": tp, "produto": produto, "sku": sku,
-                    "livre": situacao == "Livre", "situacao": situacao, "sit_bem": dict(SITUACOES_BEM).get(sit, sit)})
+                    "livre": status == "livre", "status": status, "situacao": situacao,
+                    "sit_bem": dict(SITUACOES_BEM).get(sit, sit)})
     return out
 
 

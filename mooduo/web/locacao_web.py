@@ -9,7 +9,9 @@ contrato: a regra está no ORM (``mooduo_locacao.models``), não aqui.
 from __future__ import annotations
 
 import datetime as dt
+import unicodedata
 import uuid
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
@@ -383,21 +385,67 @@ async def devolver_salvar(request: Request, iid: uuid.UUID):
 
 
 # --------------------------------------------------------------------------- disponibilidade e fotos
-@router.get("/locacao/disponibilidade", response_class=HTMLResponse)
-def disponibilidade(request: Request, inicio: str = "", fim: str = "", tipo: str = ""):
+_DISP = "/locacao/disponibilidade"
+_SITUACOES_DISP = {"livre": ("Livres", "ok"), "reservado": ("Reservados", "wait"),
+                   "manutencao": ("Em manutenção", "err")}
+
+
+def _busca_disponibilidade(texto: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFKD", texto.casefold()) if not unicodedata.combining(c))
+
+
+@router.get(_DISP, response_class=HTMLResponse)
+def disponibilidade(request: Request, inicio: str = "", fim: str = "", tipo: str = "", q: str = "",
+                    situacao: str = "", view: str = "list", offset: int = 0):
     ctx = load_context(request)
-    linhas, erro = None, None
-    if inicio or fim:
+    tipo = tipo if tipo in dict(TIPOS_BEM) else ""
+    situacao = situacao if situacao in _SITUACOES_DISP else ""
+    view, q = ("kanban" if view == "kanban" else "list"), q.strip()[:120]
+    linhas, erro = [], None
+    with env_of(ctx) as env:
+        if not env.acesso.pode("loc.bem", "read"):
+            raise HTTPException(403, "Sem permissão para consultar bens locáveis.")
+        pode_criar = env.acesso.pode("loc.bem", "create")
+        if not inicio and not fim:
+            inicio = fim = clock.hoje(env).isoformat()
         try:
             ini, fi = _data(inicio), _data(fim)
             if ini is None or fi is None:
                 raise LS.LocacaoErro("Informe o início e o fim do período.")
-            with env_of(ctx) as env:
-                linhas = LS.disponibilidade(env, ini, fi, tipo or None)
-        except Exception as exc:  # noqa: BLE001
-            erro = _mensagem(exc)
-    return render(request, "locacao_disponibilidade.html", ctx, inicio=inicio, fim=fim, tipo=tipo,
-                  tipos=TIPOS_BEM, linhas=linhas, erro=erro)
+            inicio, fim = ini.isoformat(), fi.isoformat()
+            linhas = LS.disponibilidade(env, ini, fi, tipo or None)
+        except LS.LocacaoErro as exc:
+            erro = str(exc)
+    termos = _busca_disponibilidade(q).split()
+    todos = []
+    for l in linhas:
+        descricao = _busca_disponibilidade(" ".join(str(l[k] or "") for k in ("identificacao", "produto", "sku")))
+        if all(t in descricao for t in termos):
+            todos.append(l)
+    contagem = {st: sum(l["status"] == st for l in todos) for st in _SITUACOES_DISP}
+    filtradas = [l for l in todos if not situacao or l["status"] == situacao]
+    total, limit = len(filtradas), 40
+    offset = min(max(0, offset // limit), max(0, (total - 1) // limit)) * limit
+    pagina = filtradas[offset:offset + limit]
+    filtros = {"inicio": inicio, "fim": fim, "tipo": tipo, "situacao": situacao, "view": view, "q": q}
+
+    def url(**alteracoes):
+        return _DISP + "?" + urlencode({k: v for k, v in (filtros | alteracoes).items() if v})
+
+    facetas = []
+    if q:
+        facetas.append({"kind": "search", "label": q, "remove": url(q="")})
+    if tipo:
+        facetas.append({"kind": "filter", "label": dict(TIPOS_BEM)[tipo], "remove": url(tipo="")})
+    if situacao:
+        facetas.append({"kind": "filter", "label": _SITUACOES_DISP[situacao][0], "remove": url(situacao="")})
+    return render(request, "locacao_disponibilidade.html", ctx, inicio=inicio, fim=fim, tipo=tipo, q=q,
+                  situacao=situacao, tipos=TIPOS_BEM, tipo_rotulos=dict(TIPOS_BEM), linhas=pagina, erro=erro, view=view, offset=offset,
+                  limit=limit, total=total, pode_criar=pode_criar, facetas=facetas,
+                  busca_oculta={k: v for k, v in filtros.items() if k != "q"},
+                  situacoes=_SITUACOES_DISP, contagem=contagem,
+                  grupos={st: [l for l in pagina if l["status"] == st] for st in _SITUACOES_DISP},
+                  limpar=url(q="", tipo="", situacao=""))
 
 
 @router.get("/locacao/fotos/{fid}")

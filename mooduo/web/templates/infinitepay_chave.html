@@ -1,0 +1,14 @@
+{% extends 'base.html' %}
+{% block title %}Alterar chave da API InfinitePay{% endblock %}
+{% block content %}
+<div class="o-control-panel"><h1>Alterar chave da API · {{ nome }}</h1><a class="o-btn o-btn-secondary" href="/infinitepay/contas/{{ rid }}">Voltar à conta</a></div>
+<div class="o-content">
+  <div class="o-alert">A chave fica cifrada no banco e não é mostrada depois de salva. Digite a nova chave para substituir a atual.</div>
+  <form method="post" action="/infinitepay/contas/{{ rid }}/chave">{{ csrf_campo() }}
+    <div class="o-field"><label for="f-chave_api">Nova chave da API</label>
+      <div class="o-field-widget"><input id="f-chave_api" name="chave_api" type="password" autocomplete="new-password" required placeholder="Cole a chave da API InfinitePay"></div>
+    </div>
+    <button class="o-btn o-btn-primary" type="submit">Salvar chave</button>
+  </form>
+</div>
+{% endblock %}

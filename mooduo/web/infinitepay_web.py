@@ -5,14 +5,39 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from mooduo import db
+from mooduo.addons.mooduo_infinitepay import credenciais as K
 from mooduo.addons.mooduo_infinitepay import servico as S
 from mooduo.addons.mooduo_infinitepay.cliente import InfinitePayErro
 from .records import CONFIG, _admin_cfg, form_create, form_new, form_open, form_save, list_page
 
 router = APIRouter()
 BASE = '/infinitepay'
+
+
+def _chave_da_conta(env, rec):
+    """Indicadores da tela da conta. O valor da chave nunca entra na linha do formulário."""
+    cadastrado = K.situacao(env, rec._records[0]['company_id']) if rec else None
+    if not cadastrado:
+        return {'chave_definida': False, 'chave_ausente': True, 'chave_status': ''}
+    from .app import fmt_dt
+    return {'chave_definida': True, 'chave_ausente': False,
+            'chave_status': f'Chave cadastrada em {fmt_dt(cadastrado)}'}
+
+
+def _botoes_chave(rec) -> list[dict]:
+    if not rec or not rec.id or not K.situacao(rec.env, rec.company_id):
+        return []
+    return [
+        {'url': f'{BASE}/contas/{rec.id}/chave', 'label': 'Alterar chave', 'method': 'get'},
+        {'url': f'{BASE}/contas/{rec.id}/chave/remover', 'label': 'Remover chave', 'method': 'post',
+         'confirm': 'A chave da API desta empresa será apagada. Enquanto não houver outra, nenhum link é gerado.',
+         'confirm_title': 'Remover a chave da API?'},
+    ]
+
+
 CONFIG['infinitepay.config'] = _admin_cfg(
-    BASE + '/contas', 'Contas InfinitePay', 'conta InfinitePay', 'contas InfinitePay', 'Cadastrar conta')
+    BASE + '/contas', 'Contas InfinitePay', 'conta InfinitePay', 'contas InfinitePay', 'Cadastrar conta',
+    row_extra=_chave_da_conta, flow_buttons=_botoes_chave)
 
 
 def _ctx(request):
@@ -74,6 +99,58 @@ def reconsultar(request: Request, rid: uuid.UUID):
                          "WHERE cobranca_id=%s AND company_id=%s AND estado='divergencia' AND pagamento_id IS NULL",
                          (rid, env.company_id))
     return RedirectResponse(BASE, status_code=303)
+
+
+def _conta_da_empresa(env, rid):
+    rec = env['infinitepay.config'].browse([rid])
+    if not rec:
+        raise InfinitePayErro('Conta InfinitePay inacessível nesta empresa.')
+    return rec
+
+
+@router.get(BASE + '/contas/{rid}/chave', response_class=HTMLResponse)
+def alterar_chave(request: Request, rid: uuid.UUID):
+    from .app import env_of, render, toast
+    ctx = _ctx(request)
+    with env_of(ctx) as env:
+        try:
+            nome = _conta_da_empresa(env, rid).display_name
+        except InfinitePayErro as exc:
+            toast(request, 'error', str(exc))
+            return RedirectResponse(BASE + '/contas', status_code=303)
+    return render(request, 'infinitepay_chave.html', ctx, rid=rid, nome=nome)
+
+
+@router.post(BASE + '/contas/{rid}/chave')
+async def gravar_chave(request: Request, rid: uuid.UUID):
+    from .app import env_of, toast
+    ctx = _ctx(request)
+    form = await request.form()
+    valor = form.get('chave_api') or ''
+    try:
+        with env_of(ctx) as env:
+            rec = _conta_da_empresa(env, rid)
+            acao = K.definir(env, rec._records[0]['company_id'], valor)
+        toast(request, 'success', 'Chave da API ' + ('alterada.' if acao == 'alterar' else 'cadastrada.'))
+    except InfinitePayErro as exc:      # mensagens do módulo nunca trazem o valor digitado
+        toast(request, 'error', str(exc))
+        return RedirectResponse(f'{BASE}/contas/{rid}/chave', status_code=303)
+    return RedirectResponse(f'{BASE}/contas/{rid}', status_code=303)
+
+
+@router.post(BASE + '/contas/{rid}/chave/remover')
+def remover_chave(request: Request, rid: uuid.UUID):
+    from .app import env_of, toast
+    ctx = _ctx(request)
+    try:
+        with env_of(ctx) as env:
+            rec = _conta_da_empresa(env, rid)
+            apagou = K.remover(env, rec._records[0]['company_id'])
+        toast(request, 'success' if apagou else 'error',
+              'Chave da API removida.' if apagou else 'Esta empresa não tinha chave cadastrada.')
+    except InfinitePayErro as exc:
+        toast(request, 'error', str(exc))
+    return RedirectResponse(f'{BASE}/contas/{rid}', status_code=303)
 
 
 @router.get(BASE + '/contas/novo')

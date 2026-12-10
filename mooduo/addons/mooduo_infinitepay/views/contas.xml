@@ -7,7 +7,9 @@
     <form string="Conta InfinitePay"><sheet>
       <div class="oe_title"><h1><field name="nome" required="1"/></h1></div>
       <group><group string="Recebedor"><field name="handle"/><field name="diario_id"/><field name="ativo"/></group>
-      <group string="Integração"><field name="segredo_ref" placeholder="MOODUO_INFINITEPAY_EMPRESA"/><field name="url_publica"/></group></group>
+      <group string="Integração"><field name="url_publica"/>
+        <field name="chave_status" string="Chave da API" readonly="1" invisible="chave_ausente"/>
+        <field name="chave_api" widget="password" string="Chave da API" placeholder="Cole a chave da API InfinitePay" invisible="chave_definida"/></group></group>
     </sheet></form>
   </view>
 </mooduo>

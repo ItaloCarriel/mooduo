@@ -316,7 +316,7 @@ def pdf_de_conteudo(doc: dict, nome: str) -> bytes:
     """Imprime o conteúdo de um relatório já renderizado, inclusive snapshots."""
     from weasyprint import HTML
 
-    css = (_CSS_RELATORIO.read_text(encoding="utf-8")
+    css = ((doc.get("css_base") or _CSS_RELATORIO.read_text(encoding="utf-8"))
            + "\n" + doc["css"]
            + "\nbody{margin:0}.r-sheet{padding:0}")
     pagina = (f'<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">'

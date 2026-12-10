@@ -177,6 +177,11 @@ def _tela_modelos(request: Request, rid: uuid.UUID | None, q: str):
     ctx = load_context(request)
     with env_of(ctx) as env:
         try:
+            with env.conn.transaction():
+                CR.garantir_padrao_xml(env)
+        except AccessError:
+            pass
+        try:
             MP.garantir_modelos(env)
         except AccessError:                    # sem permissão de criar seções ou cláusulas: a tela mostra o que há
             pass

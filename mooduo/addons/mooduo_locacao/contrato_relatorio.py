@@ -94,6 +94,21 @@ def validar_modelo(model, vals, rec):
     return vals
 
 
+def garantir_padrao_xml(env):
+    cid = env.company_id
+    if not cid:
+        return
+    cls = env["loc.modelo"]
+    codigo = "locacao_xml_padrao"
+    dom = R.Filter.and_(R.Filter.eq("company_id", cid), R.Filter.eq("codigo", codigo))
+    if cls.search_count(dom):
+        return
+    env.conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"loc_modelo_xml:{cid}",))
+    if not cls.search_count(dom):
+        cls.create({"company_id": cid, "codigo": codigo, "nome": "Contrato padrão (XML)", "xml_relatorio": PADRAO,
+                    "observacao": "Modelo inicial editável. Revise as cláusulas antes de usar com o cliente."})
+
+
 def _p_com_campos(p, texto):
     resto = texto or ""
     p.text = ""
@@ -186,6 +201,10 @@ def _legado_assinado(env, contrato):
         p.text = f"{cla.titulo}. {cla.texto}"
         folha.insert(len(folha) - 2, p)
     return raiz
+
+
+def congelar(doc):
+    return {**doc, "css_base": R._CSS_RELATORIO.read_text(encoding="utf-8")}
 
 
 def documento(env, contrato):

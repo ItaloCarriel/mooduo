@@ -224,7 +224,7 @@ def assinar(env, contrato) -> None:
             from .models import CONGELAR_RELATORIO
 
             c = _contrato(env, c.id)
-            doc = CR.documento(env, c)
+            doc = CR.congelar(CR.documento(env, c))
             token = CONGELAR_RELATORIO.set(True)
             try:
                 c.write({"estado": "assinado", "assinado_em": clock.now(), "relatorio_congelado": doc})

@@ -95,6 +95,7 @@ def test_checkout_mercado_pago_isola_empresa_e_confere_pagamento(make_env,monkey
     [payload] = observados
     assert payload["items"][0]["unit_price"] == 27.5
     assert payload["items"][0]["currency_id"] == "BRL"
+    assert payload["expires"] and payload["expiration_date_from"] < payload["expiration_date_to"]
     assert payload["payment_methods"]["default_payment_method_id"] == "pix"
     assert {"id":"outro"} in payload["payment_methods"]["excluded_payment_methods"]
     assinatura = _assinar("12345","pedido-123")

@@ -256,7 +256,9 @@ def _preferencia(ch,cliente):
             "payment_methods":_filtros(ch["metodo"],data),
             "external_reference":str(ch["id"]),"notification_url":aviso,
             "back_urls":{"success":volta,"failure":volta,"pending":volta},"auto_return":"approved",
-            "binary_mode":True,"expires":True,"expiration_date_to":ch["expira_em"].isoformat()}
+            "binary_mode":True,"expires":True,
+            "expiration_date_from":ch["criado_em"].isoformat(timespec="milliseconds"),
+            "expiration_date_to":ch["expira_em"].isoformat(timespec="milliseconds")}
 
 
 def gerar_um(cid):
@@ -358,6 +360,12 @@ def confirmar_um(env):
         data = None
     if not isinstance(data,dict):
         _evento(env,e,"fila" if e["tentativas"]<7 else "divergencia")
+        return True
+    # O MAC do provedor autentica o ID, não o endereço que recebeu o aviso.
+    # Um aviso válido entregue no checkout errado não deve alterar o outro pedido.
+    if (str(data.get("id")) != e["pagamento_id"] or data.get("external_reference") != str(ch["id"])
+            or str(data.get("collector_id")) != ch["vendedor"]):
+        _evento(env,e,"divergencia")
         return True
     st = data.get("status")
     mesmo = ch["pagamento_id"]==e["pagamento_id"]

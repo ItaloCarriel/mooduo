@@ -2,14 +2,41 @@
 
 Implementação inicial em `mooduo_infinitepay`, dependente de `mooduo_fatura`.
 Instalar em Apps, abrir Financeiro > InfinitePay e cadastrar a conta por empresa. Piloto restrito
-a administradores. Configurar a API Key no ambiente do **processo app** com nome
-`MOODUO_INFINITEPAY_<IDENTIFICADOR>`; cadastrar apenas o nome da variável na tela.
-Reiniciar o processo para carregar alterações do ambiente. Não preencher a chave no banco.
+a administradores.
 
-No Docker Compose, o `.env` apenas fornece valores para interpolação: variáveis novas
-não chegam automaticamente ao app. Mapear cada nome no `environment` de um override
-de implantação, por exemplo `MOODUO_INFINITEPAY_EMPRESA: ${MOODUO_INFINITEPAY_EMPRESA}`.
-O valor continua exclusivamente no `.env` fora do Git; não copiar a chave para o YAML.
+## Chave da API por empresa
+
+A API Key é cadastrada na tela da conta, no campo "Chave da API" (senha). Ao salvar, o servidor
+cifra a chave e guarda só o texto cifrado, por empresa, em `infinitepay_credencial`. Depois de
+salva, a tela mostra "Chave cadastrada em <data>" e os botões Alterar e Remover. Nenhuma tela, resposta,
+log ou erro mostra a chave ou parte dela. Cada cadastrar, alterar ou remover entra em
+`infinitepay_credencial_historico` com quem fez e quando, sem valor.
+
+A cifra é Fernet (AES com HMAC, autenticada). A chave de cifra não está no banco: é a variável
+`MOODUO_CHAVE_CIFRA_INFINITEPAY` do processo app (chave-mestra), com pelo menos 32 caracteres.
+Gere uma vez, por exemplo com `python -c "import secrets; print(secrets.token_urlsafe(48))"`, coloque no
+`.env` do servidor e reinicie o app. O servidor só precisa dessa chave-mestra, uma única vez: cada nova
+empresa ou cliente cadastra a própria API Key pela tela, sem mexer em código nem no servidor.
+
+- Sem a chave-mestra, a tela recusa salvar a chave com mensagem clara e o envio de cobranças falha
+  fechado: nada é enviado e nenhum outro caminho é tentado.
+- Com a chave-mestra errada, a chave guardada não abre e o envio falha fechado, sem revelar nada.
+- Trocar a chave-mestra torna guardadas as chaves cifradas com a antiga; é preciso cadastrar a API Key
+  de novo em cada empresa. Não há rotação automática.
+- Com chave cadastrada na empresa, só ela é usada. A variável de ambiente abaixo nunca é consultada nesse caso.
+
+No Docker Compose, o `.env` apenas fornece valores para interpolação. A variável
+`MOODUO_CHAVE_CIFRA_INFINITEPAY` já está mapeada no serviço `app` de `docker-compose.yml`
+(`${MOODUO_CHAVE_CIFRA_INFINITEPAY:-}`), então basta defini-la no `.env` do servidor. Não copie o valor para o YAML.
+
+## Variável de ambiente do piloto (legado)
+
+Contas criadas antes desta versão usam a variável `MOODUO_INFINITEPAY_<IDENTIFICADOR>` do processo app,
+guardada no campo de conta `segredo_ref`. Esse fallback continua valendo apenas para empresas que não têm
+chave cadastrada. Para essas contas, o `.env` só fornece a variável por interpolação, então ela precisa ser
+mapeada no `environment` de um override de implantação, por exemplo
+`MOODUO_INFINITEPAY_EMPRESA: ${MOODUO_INFINITEPAY_EMPRESA}`. Reiniciar o processo para carregar alterações.
+Cadastrar a chave pela tela é o caminho recomendado; ao cadastrar, o fallback deixa de ser usado.
 
 O diário deve representar o recebível/conta InfinitePay da mesma empresa. O valor
 bruto baixa o título; o repasse líquido e a tarifa são conciliados posteriormente
@@ -47,6 +74,7 @@ sozinho nunca autoriza um débito.
 ## Validação e ativação
 
 - Contrato sem rede: `python -m unittest tests.test_infinitepay_cliente`.
+- Chave da API (cifra, banco, modelo, migração e reverso, acesso e telas): `python -m pytest tests/test_infinitepay_chave.py`.
 - Fluxo com banco: `MOODUO_TEST_DB_NAME=mooduo_test_codex`, executar
   `python -m pytest tests/test_infinitepay_fluxo.py` com credenciais do papel de testes.
 - Homologar Pix, cartão e estorno com conta de piloto e HTTPS; a InfinitePay não tem sandbox.

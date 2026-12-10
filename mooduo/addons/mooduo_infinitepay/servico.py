@@ -9,7 +9,8 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from mooduo.addons.mooduo_fatura.servico import acao_da_linha, pagar_ou_receber, residual_da_linha
-from .cliente import Cliente, InfinitePayErro, chave, pagamento_valido, url_https
+from . import credenciais
+from .cliente import Cliente, InfinitePayErro, pagamento_valido, url_https
 
 log = logging.getLogger(__name__)
 
@@ -52,7 +53,7 @@ def reservar(env, linha_id):
         raise InfinitePayErro('Cadastre a conta InfinitePay da empresa antes de gerar links.')
     if not re.fullmatch(r'[a-zA-Z0-9_.-]+', cfg['handle']):
         raise InfinitePayErro('Informe a InfiniteTag sem $ e sem espaços.')
-    chave(cfg['segredo_ref'])
+    credenciais.chave_da_empresa(env, env.company_id, cfg['segredo_ref'])   # só confere: o valor não é guardado
     diario = env['fin.diario'].browse([cfg['diario_id']])
     if not diario or diario.company_id != env.company_id or diario.tipo not in ('banco', 'caixa'):
         raise InfinitePayErro('Escolha um diário bancário da empresa ativa.')
@@ -106,8 +107,8 @@ def processar_evento(env, evento_id, cliente=None):
                          (ev['id'],))
         return
     try:
-        data = (cliente or Cliente(cob['segredo_ref'])).consultar(cob['handle'], cob['referencia'],
-                                                               ev['transaction_nsu'], ev['slug'])
+        data = (cliente or _cliente(env, cob)).consultar(cob['handle'], cob['referencia'],
+                                                      ev['transaction_nsu'], ev['slug'])
     except InfinitePayErro:
         _adiar(env, ev)
         return
@@ -133,6 +134,10 @@ def processar_evento(env, evento_id, cliente=None):
     env.conn.execute("UPDATE infinitepay_evento SET estado='concluido',pagamento_id=%s WHERE id=%s", (pag.id, ev['id']))
     env.conn.execute("UPDATE infinitepay_cobranca SET estado='baixada',pagamento_id=%s,detalhe=%s WHERE id=%s",
                      (pag.id, 'Pagamento confirmado e título baixado. Repasse ainda não conciliado.', cob['id']))
+
+
+def _cliente(env, cob):
+    return Cliente(cob['segredo_ref'], chave_api=credenciais.chave_da_empresa(env, cob['company_id'], cob['segredo_ref']))
 
 
 def _divergencia(env, ev, cob, detalhe):
@@ -167,22 +172,8 @@ def tick():
 
 def _tick_empresa(db, cid):
     for _ in range(10):
-        with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
-            cob = _one(env, "SELECT * FROM infinitepay_cobranca WHERE company_id=%s AND estado='fila' "
-                       'ORDER BY criado_em LIMIT 1 FOR UPDATE SKIP LOCKED', (cid,))
-            if cob:
-                env.conn.execute("UPDATE infinitepay_cobranca SET estado='enviando',detalhe='Envio iniciado; "
-                                 "se interrompido, conferir no painel antes de qualquer nova cobrança.' WHERE id=%s", (cob['id'],))
-        if not cob:
+        if not _enviar_uma(db, cid):
             break
-        try:
-            url = Cliente(cob['segredo_ref']).criar(cob['corpo'])
-            estado, detalhe = 'aberta', 'Aguardando pagamento. Repasse não conciliado.'
-        except InfinitePayErro:
-            url, estado, detalhe = None, 'incerta', 'Criação sem confirmação. Conferir no painel InfinitePay.'
-        with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
-            env.conn.execute("UPDATE infinitepay_cobranca SET url=%s,estado=CASE WHEN estado='enviando' THEN %s "
-                             'ELSE estado END,detalhe=%s WHERE id=%s', (url, estado, detalhe, cob['id']))
     for _ in range(20):
         with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
             ev = _one(env, "SELECT id FROM infinitepay_evento WHERE company_id=%s AND estado='fila' AND proxima_em<=now() "
@@ -190,3 +181,29 @@ def _tick_empresa(db, cid):
             if not ev:
                 break
             processar_evento(env, ev['id'])
+
+
+def _enviar_uma(db, cid) -> bool:
+    """Envia uma cobrança da fila. False: fila vazia ou chave indisponível (nada foi enviado, nada é marcado)."""
+    with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
+        cob = _one(env, "SELECT * FROM infinitepay_cobranca WHERE company_id=%s AND estado='fila' "
+                   'ORDER BY criado_em LIMIT 1 FOR UPDATE SKIP LOCKED', (cid,))
+        if not cob:
+            return False
+        try:
+            chave_api = credenciais.chave_da_empresa(env, cid, cob['segredo_ref'])
+        except InfinitePayErro:
+            # Fail closed: sem chave utilizável a cobrança fica na fila até a configuração ser corrigida.
+            log.error('Fila InfinitePay parada na empresa %s: chave da API indisponível; nada foi enviado.', cid)
+            return False
+        env.conn.execute("UPDATE infinitepay_cobranca SET estado='enviando',detalhe='Envio iniciado; "
+                         "se interrompido, conferir no painel antes de qualquer nova cobrança.' WHERE id=%s", (cob['id'],))
+    try:
+        url = Cliente(cob['segredo_ref'], chave_api=chave_api).criar(cob['corpo'])
+        estado, detalhe = 'aberta', 'Aguardando pagamento. Repasse não conciliado.'
+    except InfinitePayErro:
+        url, estado, detalhe = None, 'incerta', 'Criação sem confirmação. Conferir no painel InfinitePay.'
+    with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
+        env.conn.execute("UPDATE infinitepay_cobranca SET url=%s,estado=CASE WHEN estado='enviando' THEN %s "
+                         'ELSE estado END,detalhe=%s WHERE id=%s', (url, estado, detalhe, cob['id']))
+    return True

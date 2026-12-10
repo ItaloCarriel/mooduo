@@ -27,15 +27,20 @@ def url_https(valor):
 
 
 class Cliente:
-    def __init__(self, segredo_ref, client=None):
+    """chave_api: valor já resolvido pela empresa (credenciais.chave_da_empresa). Sem ele, usa a variável do servidor."""
+
+    def __init__(self, segredo_ref=None, client=None, *, chave_api=None):
         self.ref = segredo_ref
+        self.chave_api = chave_api
         self.client = client
 
     def _post(self, path, body):
+        # A chave é resolvida antes da rede: erro de configuração não vira "falha de comunicação".
+        valor = self.chave_api or chave(self.ref)
         try:
             with httpx.Client(timeout=15, follow_redirects=False) if self.client is None else _emprestado(self.client) as c:
                 r = c.post("https://api.checkout.infinitepay.io" + path, json=body,
-                           headers={"X-Api-Key": chave(self.ref)})
+                           headers={"X-Api-Key": valor})
                 r.raise_for_status()
                 data = r.json()
                 if not isinstance(data, dict):

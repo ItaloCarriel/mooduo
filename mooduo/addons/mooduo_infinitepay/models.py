@@ -1,6 +1,8 @@
 """Configuração por empresa e histórico local (sem sincronizar credenciais)."""
 from mooduo.orm import AccessError, Model, fields
 
+from . import credenciais
+
 
 class Config(Model):
     _name = "infinitepay.config"
@@ -10,7 +12,12 @@ class Config(Model):
     company_id = fields.Many2one("core.company", "Empresa", required=True)
     nome = fields.Char("Nome", required=True)
     handle = fields.Char("InfiniteTag sem $", required=True)
-    segredo_ref = fields.Char("Variável de ambiente da API Key", required=True)
+    chave_status = fields.Char("Chave da API", store=False, readonly=True,
+                               help="Só para leitura: quando a chave foi cadastrada.")
+    chave_api = fields.Char("Chave da API", store=False,
+                            help="Guardada cifrada no servidor ao salvar. Depois de salva, a tela não mostra a chave.")
+    segredo_ref = fields.Char("Variável de ambiente (piloto)",
+                              help="Só contas do piloto. Sem chave cadastrada na conta, o envio usa esta variável.")
     diario_id = fields.Many2one("fin.diario", "Diário do recebível InfinitePay", required=True, check_company=True)
     url_publica = fields.Char("URL pública HTTPS do Mooduo", required=True)
     ativo = fields.Boolean("Ativo", default=True)
@@ -22,11 +29,35 @@ class Config(Model):
 
     def create_batch(self, vals):
         self._administrador()
-        return super().create_batch(vals)
+        if isinstance(vals, dict):
+            return super().create_batch(vals)          # o ORM recusa dict com a mensagem própria
+        if len(vals) > 1 and any(r.get("chave_api") for r in vals):
+            raise ValueError("Cadastre uma conta InfinitePay por vez quando informar a chave da API.")
+        vals = [dict(r) for r in vals]
+        chaves = [r.pop("chave_api", None) or None for r in vals]
+        chave = chaves[0] if chaves else None
+        if chave:
+            credenciais.conferir_cifra(chave)          # recusa antes de criar a conta sem chave-mestra
+        rs = super().create_batch(vals)
+        if chave:
+            credenciais.definir(self.env, rs._records[0]["company_id"], chave)
+        return rs
 
     def write(self, vals):
         self._administrador()
-        return super().write(vals)
+        vals = dict(vals)
+        chave = vals.pop("chave_api", None) or None
+        if chave:
+            if len(self._records) != 1:
+                raise ValueError("Informe a chave da API para uma conta por vez.")
+            credenciais.conferir_cifra(chave)
+        if vals:
+            super().write(vals)
+        if chave:
+            company_id = self.env.conn.execute("SELECT company_id FROM infinitepay_config WHERE id=%s",
+                                               (self._records[0]["id"],)).fetchone()[0]
+            credenciais.definir(self.env, company_id, chave)
+        return self
 
 
 class Cobranca(Model):

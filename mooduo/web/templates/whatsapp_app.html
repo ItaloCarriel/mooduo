@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% import "_vazio.html" as vz %}
+{% set titulo = {'mensagens': 'Mensagens', 'modelos': 'Modelos', 'conta': 'Conta WhatsApp'}[aba] %}
+{% block title %}{{ titulo }} · WhatsApp{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('WhatsApp', '/whatsapp'), (titulo, None)]) }}</div>
+</div>
+<div class="o-content">
+{% if aba == 'mensagens' %}
+  {% if dados %}
+  <div class="o-list-wrap">
+    <table class="o-list" aria-label="Mensagens do WhatsApp da empresa ativa">
+      <thead><tr><th>Data e hora</th><th>Direção</th><th>Final do telefone</th><th>Situação</th></tr></thead>
+      <tbody>{% for m in dados %}<tr><td>{{ (m.quando|dt) if m.quando else '—' }}</td><td>{{ m.direcao }}</td>
+        <td>{{ ('•••• ' ~ m.extremo) if m.extremo else '—' }}</td><td><span class="o-badge o-badge-{{ m.estado[1] }}">{{ m.estado[0] }}</span></td></tr>{% endfor %}</tbody>
+    </table>
+  </div>
+  {% else %}{{ vz.vazio('Nenhuma mensagem do WhatsApp registrada.', 'As entradas do webhook e os envios desta empresa aparecem aqui.') }}{% endif %}
+{% elif aba == 'modelos' %}
+  {% if dados %}
+  <div class="o-list-wrap">
+    <table class="o-list" aria-label="Modelos do WhatsApp da empresa ativa">
+      <thead><tr><th>Modelo na Meta</th><th>Aplicado a</th><th>Idioma</th><th>Situação</th></tr></thead>
+      <tbody>{% for m in dados %}<tr><td>{{ m.nome }}</td><td>{{ m.uso }}</td><td>{{ m.idioma }}</td>
+        <td><span class="o-badge o-badge-{{ 'ok' if m.ativo and m.aprovado else 'muted' }}">{{ m.status if m.ativo else 'Inativo no Mooduo' }}</span></td></tr>{% endfor %}</tbody>
+    </table>
+  </div>
+  {% else %}{{ vz.vazio('Nenhum modelo do WhatsApp vinculado.', 'Aqui aparecem os modelos cadastrados para a empresa ativa.') }}{% endif %}
+{% else %}
+  <section class="o-form-sheet">
+    <h1>Conta desta empresa</h1>
+    <dl>
+      <dt>Empresa permitida</dt><dd>{{ ctx.active_company }}</dd>
+      <dt>ID do número</dt><dd>{{ dados.numero or 'Não configurado' }}</dd>
+      <dt>ID da conta (WABA)</dt><dd>{{ dados.conta or 'Não configurado' }}</dd>
+      <dt>Token da Meta</dt><dd>{{ 'Configurado' if dados.token_configurado else 'Não configurado' }}</dd>
+    </dl>
+    <a class="o-btn o-btn-primary" href="/configuracoes#sec-whatsapp">Abrir configurações</a>
+  </section>
+{% endif %}
+</div>
+{% endblock %}

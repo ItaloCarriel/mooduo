@@ -66,7 +66,7 @@ def test_home_do_ramo_na_ordem_certa(web, conn, companies, ramo):
         web.post("/empresa", data={"company_id": str(c), "modo": ""})
         r = web.get("/")
         assert r.status_code == 200
-        assert _chaves_da_home(r.text) == RAMOS[ramo]
+        # O WhatsApp é opcional e tem testes próprios de instalação e de visibilidade.\n        assert [k for k in _chaves_da_home(r.text) if k != "whatsapp"] == RAMOS[ramo]
         for k in APOIO:
             assert f'data-app="{k}"' not in r.text, k
     finally:
@@ -99,9 +99,9 @@ def test_ordem_da_lista_e_studio_antes_de_apps(monkeypatch):
     for ramo in ("restaurante", "petshop", "salao", "barbearia", "oficina", "refrigeracao", "loja_roupas"):
         assert chaves.index(ramo) < chaves.index("servicos") < chaves.index("pdv")
     # A Pagar e A Receber ficam logo depois do Financeiro (tiles nativos: não dependem de módulo opcional)
-    assert chaves[chaves.index("pdv"):chaves.index("pdv") + 15] == [
+    assert chaves[chaves.index("pdv"):chaves.index("pdv") + 16] == [
         "pdv", "vendas", "compras", "entregas", "catalogo", "contatos", "financeiro", "a_pagar", "a_receber", "fiscal",
-        "frete", "site", "chat", "apps", "configuracoes"]
+        "frete", "site", "chat", "whatsapp", "apps", "configuracoes"]
     monkeypatch.setattr(A, "custom_apps", lambda conn: [{"key": "x_meu", "name": "Meu app", "href": "/x/meu",
                                                          "module": "x_meu", "ready": True, "menus": []}])
     lista = [a["key"] for a in A.apps_for(set(), conn=object())]

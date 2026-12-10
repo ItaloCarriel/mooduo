@@ -7,6 +7,11 @@ habilita Pix e/ou cartão de crédito em **Site → E-commerce → Configuraçã
 As credenciais ficam cifradas e não aparecem na ficha. A versão da credencial é preservada
 nos pedidos abertos para verificar avisos durante substituições de configuração.
 
+Para baixa automática, selecione também um diário bancário ou caixa da empresa e
+ative a opção. A baixa só é registrada após validar o pagamento e localizar uma
+fatura de venda já lançada, no mesmo diário e com saldo integral igual ao pedido.
+O checkout não emite fatura, não baixa rascunhos e não concilia o repasse ou as taxas.
+
 O checkout é hospedado pelo provedor: nenhum campo de cartão é enviado ao Mooduo e nenhum
 token de cartão é cadastrado pelo ERP. O dinheiro só altera a situação do pedido após a
 notificação assinada e consulta autenticada à API compararem pedido, conta, valor, código,

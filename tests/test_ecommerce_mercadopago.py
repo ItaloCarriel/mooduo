@@ -2,14 +2,17 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import sys
 import time
 import uuid
+from types import SimpleNamespace
 from decimal import Decimal
 
 import pytest
 
 from mooduo.addons.mooduo_ecommerce import mercadopago as M
 from mooduo.addons.mooduo_website.servico import criar_site, publicar_site, site_da_empresa
+from mooduo.orm import Filter
 
 
 TOKEN = "APP_USR-sintetico-sem-uso"
@@ -107,6 +110,23 @@ def test_checkout_mercado_pago_isola_empresa_e_confere_pagamento(make_env,monkey
         assert M.para_pedido(env,pedido)["estado"] == "pago"
         assert env.conn.execute("SELECT estado FROM ecommerce_pedido WHERE id=%s",(pedido,)).fetchone()[0]=="pago"
         assert not M.confirmar_um(env)
+        assert M.tentar_baixa(env,pedido) is None  # não há diário nem pedido de venda
+        diario = env["fin.diario"].search(Filter.eq("company_id",env.company_id),limit=1)
+        venda = env["venda.pedido"].create({"company_id":env.company_id,"nome":"Rascunho teste MP"})
+        env.conn.execute("UPDATE ecommerce_pedido SET venda_id=%s WHERE id=%s",(venda.id,pedido))
+        env.conn.execute("UPDATE ecommerce_mp_checkout SET diario_id=%s WHERE id=%s",(diario.id,ch))
+        chamadas = []
+
+        def baixar(env_pag,ch_pag):
+            chamadas.append((env_pag.company_id,ch_pag["diario_id"],ch_pag["centavos"]))
+            return "baixada",["pagamento-simulado"]
+
+        monkeypatch.setitem(sys.modules,"mooduo.addons.mooduo_ecommerce.online",SimpleNamespace(_baixa=baixar))
+        assert M.tentar_baixa(env) is None  # não há adesão a baixa automática
+        assert M.tentar_baixa(env,pedido) == "baixada"
+        assert M.tentar_baixa(env,pedido) is None
+        assert chamadas == [(env.company_id,diario.id,2750)]
+        assert M.para_pedido(env,pedido)["financeiro"] == "baixada"
         status["status"] = "refunded"
         assert M.avisar(env,ch,_assinar("12345","estorno-123"),"estorno-123","12345")
         assert M.confirmar_um(env)

@@ -13,6 +13,11 @@
    <p><label>Origem pública do Mooduo <input name="origem" type="url" value="{{ config.origem }}" placeholder="https://app.exemplo.com.br" maxlength="255"></label></p>
    <p><label>Access Token de produção <input name="acesso" type="password" autocomplete="new-password" maxlength="500" {% if config.ativo %}placeholder="Em branco mantém o atual"{% endif %}></label></p>
    <p><label>Assinatura secreta de Webhooks <input name="assinatura" type="password" autocomplete="new-password" maxlength="500" {% if config.ativo %}placeholder="Em branco mantém a atual"{% endif %}></label></p>
+   <p><label>Diário de recebimento <select name="diario_id"><option value="">Não registrar baixa</option>
+      {% for d in diarios %}<option value="{{ d.id }}" {% if d.id == config.diario_id %}selected{% endif %}>{{ d.nome }}</option>{% endfor %}
+   </select></label></p>
+   <p><label><input name="baixar" type="checkbox" value="true" {% if config.baixa_automatica %}checked{% endif %}> Dar baixa automaticamente quando a fatura estiver lançada neste diário</label></p>
+   <p>A baixa depende de fatura lançada, diário correspondente e saldo integral igual ao valor confirmado.</p>
    <p>Na aplicação Mercado Pago, habilite Webhooks de Pagamentos e gere a assinatura. O endereço por pedido é enviado na criação da preferência.</p>
    <button type="submit" class="o-btn o-btn-primary">Salvar</button>
  </form>

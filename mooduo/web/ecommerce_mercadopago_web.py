@@ -32,21 +32,27 @@ def definicoes(request: Request):
         if not S.instalada(env):
             raise HTTPException(404)
         config = M.definicoes(env)
-    return render(request,"ecommerce_mercadopago.html",ctx,config=config,base=BASE)
+        diarios = [{"id":d.id,"nome":d.display_name} for d in M.diarios(env)]
+    return render(request,"ecommerce_mercadopago.html",ctx,config=config,diarios=diarios,base=BASE)
 
 
 @router.post(BASE)
 def salvar(request: Request, ativo: bool = Form(False), pix: bool = Form(False), cartao: bool = Form(False),
-           origem: str = Form(""), acesso: str = Form(""), assinatura: str = Form("")):
+           origem: str = Form(""), acesso: str = Form(""), assinatura: str = Form(""),
+           diario_id: str = Form(""), baixar: bool = Form(False)):
     from .app import env_of, toast
 
     ctx = _admin(request)
     try:
+        try:
+            diario = uuid.UUID(diario_id) if diario_id else None
+        except ValueError as exc:
+            raise M.ErroMercadoPago("Diário inválido.") from exc
         with env_of(ctx) as env:
             if not S.instalada(env):
                 raise HTTPException(404)
             M.configurar(env,ativo=ativo,pix=pix,cartao=cartao,origem=origem,acesso=acesso.strip(),
-                        assinatura=assinatura.strip())
+                        assinatura=assinatura.strip(),diario_id=diario,baixar=baixar)
         toast(request,"success","Mercado Pago configurado." if ativo else "Mercado Pago desativado para novos pedidos.")
     except M.ErroMercadoPago as exc:
         toast(request,"error",str(exc))

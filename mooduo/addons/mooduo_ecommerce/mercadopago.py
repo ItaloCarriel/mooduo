@@ -19,9 +19,11 @@ from cryptography.fernet import Fernet, InvalidToken
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from psycopg.errors import UniqueViolation
+from psycopg.types.json import Jsonb
 
 from ... import db
 from ...config import settings
+from ...orm import Filter
 from . import servico as S
 
 log = logging.getLogger(__name__)
@@ -31,8 +33,8 @@ IDS = {PIX: "pix", CARTAO: "cartao"}
 ROTULOS = {"pix": "Mercado Pago · Pix", "cartao": "Mercado Pago · Cartão de crédito"}
 CHECKOUT_HOSTS = {"www.mercadopago.com.br", "mercadopago.com.br"}
 API = "https://api.mercadopago.com"
-TIPOS = {"credit_card", "debit_card", "prepaid_card", "ticket", "atm", "bank_transfer", "digital_currency",
-         "digital_wallet", "account_money", "voucher", "consumer_credits", "crypto_transfer", "wallet"}
+TIPOS = {"credit_card", "debit_card", "prepaid_card", "ticket", "bank_transfer", "digital_currency",
+         "account_money", "voucher_card", "crypto_transfer"}
 ID_PAGAMENTO = re.compile(r"[0-9]{1,24}", re.ASCII)
 ID_PROVEDOR = re.compile(r"[A-Za-z0-9_.-]{1,120}", re.ASCII)
 
@@ -144,11 +146,16 @@ def _ativa(env):
 def definicoes(env):
     row = _ativa(env)
     if row:
-        return {k:row[k] for k in ("ativo","pix","cartao","origem","vendedor")}
-    return {"ativo":False,"pix":False,"cartao":False,"origem":"","vendedor":""}
+        return {k:row[k] for k in ("ativo","pix","cartao","origem","vendedor","diario_id","baixa_automatica")}
+    return {"ativo":False,"pix":False,"cartao":False,"origem":"","vendedor":"","diario_id":None,"baixa_automatica":False}
 
 
-def configurar(env, *, ativo, pix, cartao, origem, acesso, assinatura):
+def diarios(env):
+    return env["fin.diario"].search(Filter.and_(Filter.eq("company_id",env.company_id),
+                                                Filter.in_("tipo",["banco","caixa"])),order="nome")
+
+
+def configurar(env, *, ativo, pix, cartao, origem, acesso, assinatura, diario_id=None, baixar=False):
     if not env.company_id:
         raise ErroMercadoPago("Selecione a empresa da loja.")
     if not ativo:
@@ -159,6 +166,14 @@ def configurar(env, *, ativo, pix, cartao, origem, acesso, assinatura):
     if not settings.scheduler_interval_seconds:
         raise ErroMercadoPago("Ative o agendador antes de receber pelo Mercado Pago.")
     base = origem_publica(origem)
+    if baixar and not diario_id:
+        raise ErroMercadoPago("Escolha o diário para a baixa automática.")
+    if diario_id:
+        diario = env["fin.diario"].browse([diario_id])
+        if not diario or diario.company_id!=env.company_id or diario.tipo not in {"banco","caixa"}:
+            raise ErroMercadoPago("Selecione um diário bancário ou caixa desta empresa.")
+        if not (diario.conta_padrao_id or diario.conta_bancaria_id):
+            raise ErroMercadoPago("O diário precisa ter uma conta bancária ou conta padrão.")
     env.conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))",("ecommerce-mp:"+str(env.company_id),))
     anterior = _ativa(env)
     acesso = _segredo(acesso or (_abrir(anterior["acesso_cifrado"]) if anterior else ""))
@@ -174,9 +189,9 @@ def configurar(env, *, ativo, pix, cartao, origem, acesso, assinatura):
             _filtros(metodo,disponiveis)
     env.conn.execute("UPDATE ecommerce_mp_config SET ativo=false WHERE company_id=%s AND ativo",(env.company_id,))
     env.conn.execute("""INSERT INTO ecommerce_mp_config
-        (id,company_id,ativo,pix,cartao,origem,vendedor,acesso_cifrado,assinatura_cifrada)
-        VALUES (%s,%s,true,%s,%s,%s,%s,%s,%s)""",
-        (uuid.uuid4(),env.company_id,pix,cartao,base,vendedor,_cifrar(acesso),_cifrar(assinatura)))
+        (id,company_id,ativo,pix,cartao,origem,vendedor,acesso_cifrado,assinatura_cifrada,diario_id,baixa_automatica)
+        VALUES (%s,%s,true,%s,%s,%s,%s,%s,%s,%s,%s)""",
+        (uuid.uuid4(),env.company_id,pix,cartao,base,vendedor,_cifrar(acesso),_cifrar(assinatura),diario_id,baixar))
 
 
 def _centavos(total):
@@ -198,19 +213,18 @@ def reservar(env,pid,total,pagamento_id):
     if not cfg or not metodo or not cfg[metodo] or not settings.scheduler_interval_seconds or not 100<=centavos<=999999999:
         raise ErroMercadoPago("O meio Mercado Pago não está disponível para este pedido.")
     env.conn.execute("""INSERT INTO ecommerce_mp_checkout
-        (id,company_id,pedido_id,config_id,metodo,centavos,expira_em)
-        VALUES (%s,%s,%s,%s,%s,%s,now()+interval '1 hour')""",
-        (uuid.uuid4(),env.company_id,pid,cfg["id"],metodo,centavos))
+        (id,company_id,pedido_id,config_id,metodo,centavos,expira_em,diario_id,baixa_automatica)
+        VALUES (%s,%s,%s,%s,%s,%s,now()+interval '1 hour',%s,%s)""",
+        (uuid.uuid4(),env.company_id,pid,cfg["id"],metodo,centavos,cfg["diario_id"],cfg["baixa_automatica"]))
 
 
 def para_pedido(env,pid):
-    ch = _one(env,"""SELECT id,estado,url,expira_em,pago_em,metodo,pagamento_id
+    ch = _one(env,"""SELECT id,estado,url,expira_em,pago_em,metodo,pagamento_id,financeiro,diario_id
         FROM ecommerce_mp_checkout WHERE company_id=%s AND pedido_id=%s""",(env.company_id,pid))
     if ch is not None:
         if ch["estado"] in {"fila","aberto"} and ch["expira_em"] <= datetime.now(timezone.utc):
             ch["estado"] = "expirado"
         ch["url"] = url_checkout(ch["url"]) if ch["estado"] == "aberto" else None
-        ch["financeiro"] = "pendente"
         ch["provedor"] = "Mercado Pago"
     return ch
 
@@ -234,6 +248,8 @@ def _preferencia(ch,cliente):
     data = cliente.meios()
     aviso = f'{ch["origem"]}/api/ecommerce/mercado-pago/{ch["company_id"]}/{ch["id"]}?source_news=webhooks'
     volta = f'{ch["origem"]}/s/{ch["subdominio"]}{S.LOJA}/pedido-recebido'
+    if ch["dominio_status"] == "verificado" and ch["dominio_personalizado"]:
+        volta = origem_publica("https://"+ch["dominio_personalizado"])+S.LOJA+"/pedido-recebido"
     return {"items":[{"id":ch["numero"],"title":"Pedido "+ch["numero"],"currency_id":"BRL","quantity":1,
                       "unit_price":float(Decimal(ch["centavos"])/100)}],
             "payment_methods":_filtros(ch["metodo"],data),
@@ -244,7 +260,7 @@ def _preferencia(ch,cliente):
 
 def gerar_um(cid):
     with db.pooled_env(user_id=None,company_id=cid,company_ids=[cid]) as env:
-        ch = _one(env,"""SELECT c.*,p.numero,s.subdominio,g.origem,g.vendedor,g.acesso_cifrado
+        ch = _one(env,"""SELECT c.*,p.numero,s.subdominio,s.dominio_status,s.dominio_personalizado,g.origem,g.vendedor,g.acesso_cifrado
             FROM ecommerce_mp_checkout c JOIN ecommerce_pedido p ON p.company_id=c.company_id AND p.id=c.pedido_id
             JOIN ecommerce_mp_config g ON g.company_id=c.company_id AND g.id=c.config_id
             JOIN site_site s ON s.company_id=p.company_id AND s.id=p.site_id
@@ -374,6 +390,34 @@ def confirmar_um(env):
     return True
 
 
+def tentar_baixa(env,pid=None):
+    """Aplicar ao contas a receber é idempotente e separado da confirmação do gateway."""
+    if pid is None:
+        cfg = _ativa(env)
+        if not cfg or not cfg["baixa_automatica"]:
+            return None
+    ch = _one(env,"""SELECT c.* FROM ecommerce_mp_checkout c
+       JOIN ecommerce_pedido p ON p.id=c.pedido_id AND p.company_id=c.company_id
+       WHERE c.company_id=%s AND c.estado='pago' AND c.diario_id IS NOT NULL
+         AND c.financeiro!='baixada' AND p.venda_id IS NOT NULL
+         AND ((%s::uuid IS NOT NULL AND p.id=%s) OR (%s::uuid IS NULL AND c.baixa_automatica
+              AND c.financeiro='pendente'
+              AND (c.financeiro_tentado_em IS NULL OR c.financeiro_tentado_em<now()-interval '2 minutes')))
+       ORDER BY c.pago_em LIMIT 1 FOR UPDATE OF c SKIP LOCKED""",(env.company_id,pid,pid,pid))
+    if not ch:
+        return None
+    from .online import _baixa
+
+    try:
+        with env.conn.transaction():
+            estado,ids = _baixa(env,ch)
+    except ValueError:
+        estado,ids = "divergencia",None
+    env.conn.execute("""UPDATE ecommerce_mp_checkout SET financeiro=%s,baixa_ids=%s,financeiro_tentado_em=now()
+                      WHERE company_id=%s AND id=%s""",(estado,Jsonb(ids) if ids is not None else None,env.company_id,ch["id"]))
+    return estado
+
+
 def tick():
     with db.init_pool().connection() as conn:
         empresas = [r[0] for r in conn.execute("SELECT id FROM core_company")]
@@ -389,5 +433,7 @@ def tick():
                 with db.pooled_env(user_id=None,company_id=cid,company_ids=[cid]) as env:
                     if not confirmar_um(env):
                         break
+            with db.pooled_env(user_id=None,company_id=cid,company_ids=[cid]) as env:
+                tentar_baixa(env)
         except Exception:  # noqa: BLE001 - nunca registra URL assinada, token ou resposta do provedor
             log.error("Fila Mercado Pago da loja aguarda conferência.")

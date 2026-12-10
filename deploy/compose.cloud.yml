@@ -56,6 +56,7 @@ services:
       MOODUO_AMBIENTE: producao
       # Demo: dados de demonstração explícitos. Os usuários ana/bruno/carla nascem com MOODUO_DEMO_PASSWORD ou com senha aleatória.
       MOODUO_SEED_DEMO: ${MOODUO_SEED_DEMO:-1}
+      MOODUO_ECOMMERCE_FRETE_JSON: ${MOODUO_ECOMMERCE_FRETE_JSON:-}
       MOODUO_DEMO_PASSWORD: ${MOODUO_DEMO_PASSWORD:-}
       MOODUO_ADMIN_PASSWORD: ${MOODUO_ADMIN_PASSWORD:?defina MOODUO_ADMIN_PASSWORD no .env do servidor}
       # Trava fiscal: a demo nunca fala com a SEFAZ/ADN de produção.

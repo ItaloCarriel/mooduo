@@ -36,6 +36,22 @@
       <label>CEP para calcular a entrega<input name="cep" value="{{ loja.cep }}" inputmode="numeric" autocomplete="postal-code" maxlength="9" pattern="[0-9]{5}-?[0-9]{3}"></label>
       <button class="site-botao" type="submit">Consultar entrega</button>
     </form>
+    {% if loja.frete_online %}
+    <form class="shop-form shop-filtros" method="post" action="{{ loja.url }}/acao">
+      {{ acao("cotar_frete") }}
+      <fieldset><legend>Cotar entrega pelo endereço</legend>
+        <p>Ao consultar, a loja envia somente o endereço de entrega às transportadoras habilitadas para calcular preço e prazo.</p>
+        <label>CEP<input name="cep" value="{{ loja.cep }}" autocomplete="postal-code" inputmode="numeric" maxlength="9" pattern="[0-9]{5}-?[0-9]{3}" required></label>
+        <label>Rua<input name="logradouro" value="{{ loja.dados.logradouro or '' }}" autocomplete="address-line1" maxlength="85" required></label>
+        <label>Número<input name="numero" value="{{ loja.dados.numero or '' }}" maxlength="12" required></label>
+        <label>Complemento<input name="complemento" value="{{ loja.dados.complemento or '' }}" autocomplete="address-line2" maxlength="25"></label>
+        <label>Bairro<input name="bairro" value="{{ loja.dados.bairro or '' }}" maxlength="35" required></label>
+        <label>Cidade<input name="cidade" value="{{ loja.dados.cidade or '' }}" autocomplete="address-level2" maxlength="35" required></label>
+        <label>UF<input name="uf" value="{{ loja.dados.uf or '' }}" autocomplete="address-level1" pattern="[A-Za-z]{2}" maxlength="2" required></label>
+        <button class="site-botao" type="submit">Cotar frete online</button>
+      </fieldset>
+    </form>
+    {% endif %}
     {% if not loja.entregas %}<p>Nenhuma entrega disponível para o CEP informado. Consulte outro CEP ou fale com a loja.</p>{% endif %}
     {% if not loja.pagamentos %}<p>A loja ainda não oferece uma forma de pagamento para finalizar o pedido.</p>{% endif %}
     {% if loja.entregas and loja.pagamentos and not loja.indisponivel %}
@@ -43,10 +59,15 @@
       {{ acao("fechar") }}
       <input type="hidden" name="subtotal" value="{{ loja.subtotal }}">
       <input type="hidden" name="cep" value="{{ loja.cep }}">
+      {% if loja.endereco_cotado %}
+      {% for k in ('logradouro','numero','complemento','bairro','cidade','uf') %}
+      <input type="hidden" name="{{ k }}" value="{{ loja.endereco_cotado|attr(k) }}">
+      {% endfor %}
+      {% endif %}
       <fieldset><legend>Entrega</legend>
       {% for d in loja.entregas %}
       <label class="shop-radio"><input type="radio" name="entrega" value="{{ d.id }}" required {% if loop.first %}checked{% endif %}>
-        {{ d.nome }} · {{ moeda(d.valor) }} · Total {{ moeda(d.total) }}</label>
+        {{ d.nome }} · {{ moeda(d.valor) }} · Total {{ moeda(d.total) }}{% if d.minutos %} · Aproximadamente {{ d.minutos }} min{% endif %}</label>
       <input type="hidden" name="frete_{{ d.id }}" value="{{ d.valor }}">
       {% endfor %}</fieldset>
       <label>Forma de pagamento<select name="pagamento" required>{% for p in loja.pagamentos %}<option value="{{ p.id }}">{{ p.nome }}</option>{% endfor %}</select></label>

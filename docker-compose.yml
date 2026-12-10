@@ -74,6 +74,7 @@ services:
       MOODUO_CLOUD_URL: http://cloud:8090
       MOODUO_RELAY_INTERVAL_SECONDS: ${MOODUO_RELAY_INTERVAL_SECONDS:-20}
       MOODUO_SEED_DEMO: ${MOODUO_SEED_DEMO:-1}
+      MOODUO_ECOMMERCE_FRETE_JSON: ${MOODUO_ECOMMERCE_FRETE_JSON:-}
       # Senha inicial do admin (seed). Só no .env; vazia, o seed gera uma aleatória.
       MOODUO_ADMIN_PASSWORD: ${MOODUO_ADMIN_PASSWORD:-}
       MOODUO_LOG_DIR: /app/logs

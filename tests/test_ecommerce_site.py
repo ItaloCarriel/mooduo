@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import re
 import uuid
+from io import BytesIO
 from decimal import Decimal
 
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from mooduo.addons.mooduo_ecommerce import configuracao as C, servico as S
+from mooduo.addons.mooduo_website.midia import guardar
 from mooduo.addons.mooduo_website.servico import criar_site, publicar_site, remover_site, site_da_empresa
 
 
@@ -20,8 +23,10 @@ def _produto(env, nome, preco=10):
     return env["core.produto"].create({"company_id":env.company_id,"sku":uuid.uuid4().hex,"nome":nome,"preco_base":preco})
 
 
-def test_checkout_http_sem_cobranca_e_isolamento(make_env, conn, request):
+def test_checkout_http_sem_cobranca_e_isolamento(make_env, conn, request, tmp_path, monkeypatch):
     from mooduo.web import app as A
+
+    monkeypatch.setenv("MOODUO_SITE_MEDIA_DIR",str(tmp_path))
 
     def limpar():
         with make_env("A",rollback=False) as env:
@@ -44,7 +49,10 @@ def test_checkout_http_sem_cobranca_e_isolamento(make_env, conn, request):
         loja = portal + S.LOJA
         publicado = _produto(env,"Caneca da loja A",20).id
         oculto = _produto(env,"Oculto na loja A",25).id
-        S.publicar_produto(env,site_a,publicado,ativo=True,categoria=None,descricao="Caneca de teste")
+        arquivo = BytesIO()
+        Image.new("RGB",(32,32),"white").save(arquivo,format="PNG")
+        foto = guardar(env,site_a,"foto-teste.png",arquivo.getvalue())
+        S.publicar_produto(env,site_a,publicado,ativo=True,categoria=None,descricao="Caneca de teste",imagem_id=foto.id)
         entrega = C.salvar_configuracao(env,"entregas",{"nome":"Retirada teste","tipo":"retirada","valor":"0","ativo":"1"})
         pagamento = C.salvar_configuracao(env,"pagamentos",{"nome":"Pagamento na retirada teste","ativo":"1"})
     with make_env("B",rollback=False) as env:
@@ -61,6 +69,10 @@ def test_checkout_http_sem_cobranca_e_isolamento(make_env, conn, request):
     resp = browser.get(loja)
     assert resp.status_code == 200 and "Caneca da loja A" in resp.text
     assert "Oculto na loja A" not in resp.text
+    imagem = browser.get(f"{loja}/imagem/{publicado}")
+    assert imagem.status_code==200 and imagem.headers["Content-Type"]=="image/jpeg"
+    assert browser.get(f"{loja_b}/imagem/{publicado}").status_code==404
+    assert browser.get(f"{loja}/imagem/{oculto}").status_code==404
     assert browser.get(f"{loja}/produto/{oculto}").status_code == 404
     assert browser.get(f"{loja_b}/produto/{publicado}").status_code == 404
     ficha = browser.get(f"{loja}/produto/{publicado}")

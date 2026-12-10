@@ -213,11 +213,14 @@ def encaminhar(env, site, pedido):
     venda = env["venda.pedido"].create({"company_id":env.company_id, "parceiro_id":cliente.id,
         "data":date.today(), "ref":base["numero"],
         "observacao":f'Pedido da loja. Entrega: {base["entrega"]} - {base["cep"]} {base["endereco"]}. '
-                    f'Frete cotado: R$ {base["frete"]:.2f} (revisar e lançar). Pagamento: {base["pagamento"]}.'})
+                    f'Frete cotado: R$ {base["frete"]:.2f}. Pagamento: {base["pagamento"]}.'})
     for item in base["itens"]:
         env["venda.item"].create({"company_id":env.company_id, "pedido_id":venda.id,
             "produto_id":uuid.UUID(item["id"]), "descricao":item["nome"], "quantidade":item["quantidade"],
             "preco_unitario":Decimal(item["preco"])})
+    if base["frete"] > 0:
+        env["venda.item"].create({"company_id":env.company_id,"pedido_id":venda.id,
+            "descricao":"Entrega: " + base["entrega"],"quantidade":1,"preco_unitario":base["frete"],"sequencia":990})
     env.conn.execute("""UPDATE ecommerce_pedido SET venda_id=%s,
         estado=CASE WHEN estado='pendente' THEN 'recebido' ELSE estado END
         WHERE company_id=%s AND site_id=%s AND id=%s""", (venda.id,env.company_id,site.id,pedido))

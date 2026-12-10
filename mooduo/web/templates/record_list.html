@@ -28,6 +28,7 @@
     <div class="o-cp-selection" hidden data-selection-bar>
       <span class="o-selection-count"><b data-selection-count>0</b> selecionado(s)</span>
       <button type="button" class="o-btn o-btn-link" data-selection-clear>Limpar seleção</button>
+      {% if edicao_lote %}<button type="button" class="o-btn o-btn-secondary" data-bulk-open>Editar em massa</button>{% endif %}
       {% if bound_actions %}
       <details class="o-dropdown o-action-menu">
         <summary class="o-btn o-btn-secondary">{{ ui.icon('settings') }} Ação</summary>
@@ -74,15 +75,15 @@
     <input type="hidden" name="back" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}">
     <table class="o-list">
       <thead><tr>
-        {% if not cfg.no_archive or cfg.select %}<th class="o-list-select"><input type="checkbox" data-select-all aria-label="Selecionar todos"></th>{% endif %}
+        {% if not cfg.no_archive or cfg.select or edicao_lote %}<th class="o-list-select"><input type="checkbox" data-select-all aria-label="Selecionar registros desta página"></th>{% endif %}
         {% for c in cols %}<th class="{% if L.is_num(c) %}num{% endif %}">{{ L.label(c) }}</th>{% endfor %}
         {% if model == 'fin.banco' %}<th>Integração no sistema</th><th>Conexão da empresa</th>{% endif %}
         {% if extra is not none %}<th class="num">Residual</th><th class="o-grid-act"><span class="sr-only">Pagar ou receber</span></th>{% endif %}
       </tr></thead>
       {% macro row(r) %}{% set d = r._records[0] %}{% set x = extra.get(r.id|string) if extra is not none else none %}
         <tr data-href="{{ cfg.base }}/{{ r.id }}">
-          {% if not cfg.no_archive or cfg.select %}<td class="o-list-select"><input type="checkbox" name="ids" value="{{ r.id }}" aria-label="Selecionar {{ r.display_name }}"></td>{% endif %}
-          {% for c in cols %}<td class="{% if L.is_num(c) %}num{% endif %}" data-label="{{ L.label(c) }}"{% if extra is not none and L.is_num(c) %} style="white-space: nowrap"{% endif %}>{% if extra is not none and c.get('name') == 'parceiro_id' and not x %}{% else %}{{ arch.cell(c, d, L) }}{% endif %}</td>{% endfor %}
+          {% if not cfg.no_archive or cfg.select or edicao_lote %}<td class="o-list-select"><input type="checkbox" name="ids" value="{{ r.id }}" aria-label="Selecionar {{ r.display_name }}"></td>{% endif %}
+          {% for c in cols %}<td class="{% if L.is_num(c) %}num{% endif %}" data-label="{{ L.label(c) }}"{% if extra is not none and L.is_num(c) %} style="white-space: nowrap"{% endif %}>{% if extra is not none and c.get('name') == 'parceiro_id' and not x %}{% else %}{{ arch.cell(c, d, L) }}{% endif %}{% if edicao_lote and c.get('name') in edicao_lote %} <button type="button" class="o-btn o-btn-link o-bulk-cell" data-bulk-cell="{{ c.get('name') }}" aria-label="Alterar {{ L.label(c) }} nos registros marcados">Editar</button>{% endif %}</td>{% endfor %}
           {% if model == 'fin.banco' %}{% set integ = integracoes_bancos.get(r.id|string, {}) %}<td data-label="Integração no sistema"><span class="o-badge o-badge-{{ integ.sistema_tone or 'muted' }}" title="Desenvolvimento do adapter bancário no Mooduo">{{ integ.sistema or 'Não implementada' }}</span></td><td data-label="Conexão da empresa"><span class="o-badge o-badge-{{ integ.tone or 'muted' }}" title="{{ integ.provedores or 'Nenhuma conexão bancária cadastrada' }}">{{ integ.status or 'Não configurada' }}</span>{% if integ.provedores %}<small class="o-muted"> {{ integ.provedores }}</small>{% endif %}</td>{% endif %}
           {% if extra is not none %}
           <td class="num" style="white-space: nowrap">{% if x %}{{ x.residual }}{% endif %}</td>
@@ -112,6 +113,7 @@
   </div>
 {% endif %}
 </div>
+{% if edicao_lote %}{% include "_edicao_lote.html" %}{% endif %}
 {% with parte='dialogo' %}{% include "_io.html" %}{% endwith %}
 {% if extra is not none %}<dialog class="o-modal o-pay-dialog" id="pay-modal" aria-label="Pagamento"><div data-pay-body></div></dialog>
 <link rel="stylesheet" href="/static/pagamento.css?v={{ version }}">

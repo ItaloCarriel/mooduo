@@ -303,26 +303,51 @@ def criar_categoria(request: Request, nome: str = Form(...)):
     return _salvar(request,"/site/ecommerce/categorias",lambda env,site:S.criar_categoria(env,site,nome))
 
 
+TONS_PEDIDOS = {"pendente": "o-badge-wait", "recebido": "o-badge-info",
+                "pago": "o-badge-ok", "cancelado": "o-badge-muted"}
+
+
 @router.get("/pedidos")
 @router.get("/pedidos-nao-pagos")
-def pedidos(request: Request, q: str = "", p: int = Query(0,ge=0,le=1000)):
-    env_of,_,_,_ = _web()
+def pedidos(request: Request, q: str = "", f: list[str] = Query(default=[]),
+            offset: int = Query(0, ge=0), p: int = Query(0, ge=0, le=1000)):
+    from .app import url_with
+
+    env_of, _, render, _ = _web()
     ctx = contexto_admin(request)
     nao_pagos = request.url.path.endswith("/pedidos-nao-pagos")
+    estados = ("pendente", "recebido") if nao_pagos else tuple(ROTULOS)
+    f = [e for e in estados if e in f]
+    q = q[:120].strip()
+    facets = ([{"kind": "search", "label": q, "remove": url_with(request, q=None, p=None)}] if q else [])
+    facets += [{"kind": "filter", "label": ROTULOS[e],
+                "remove": url_with(request, f=[x for x in f if x != e], p=None)} for e in f]
+    limite = 30
+    if p and "offset" not in request.query_params:
+        return RedirectResponse(url_with(request, offset=p * limite, p=None), status_code=303)
     with env_of(ctx) as env:
-        rows = S.pedidos(env,_site(env),q=q,nao_pagos=nao_pagos,offset=p*30)
-        return _render_admin(request,"pedidos",ctx,rows=rows[:30],q=q,p=p,proxima=len(rows)>30,nao_pagos=nao_pagos)
+        site = _site(env)
+        filtros = {"q": q, "nao_pagos": nao_pagos, "estados": f}
+        total = S.contar_pedidos(env, site, **filtros)
+        offset = min(offset // limite, max(0, total - 1) // limite) * limite
+        rows = S.pedidos(env, site, offset=offset, **filtros)[:limite]
+    return render(request, "ecommerce_pedidos.html", ctx, rows=rows, q=q, f=f, facets=facets,
+                  base=request.url.path, offset=offset, limite=limite, total=total, nao_pagos=nao_pagos,
+                  titulo="Pedidos não pagos" if nao_pagos else "Pedidos",
+                  filtros=[(e, "situacao", ROTULOS[e]) for e in estados], rotulos=ROTULOS, tons=TONS_PEDIDOS)
 
 
 @router.get("/pedidos/{pid:uuid}")
 def ficha(request: Request, pid: uuid.UUID):
-    env_of,_,_,_ = _web()
+    env_of, _, render, _ = _web()
     ctx = contexto_admin(request)
     with env_of(ctx) as env:
-        item = S.ficha(env,_site(env),pid)
+        item = S.ficha(env, _site(env), pid)
         if not item:
             raise HTTPException(404)
-        return _render_admin(request,"pedido",ctx,item=item,checkout=P.situacao(env,pid))
+        checkout = P.situacao(env, pid)
+    return render(request, "ecommerce_pedido_ficha.html", ctx, item=item, checkout=checkout,
+                  rotulos=ROTULOS, tons=TONS_PEDIDOS)
 
 
 @router.post("/pedidos/{pid:uuid}/encaminhar")

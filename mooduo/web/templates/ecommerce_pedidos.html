@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}{{ titulo }} | E-commerce{% endblock %}
+{% block content %}
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Site', '/site/sites'), ('E-commerce', '/site/ecommerce'), (titulo, none)]) }}</div>
+  <div class="o-cp-center">
+    {{ ui.searchview(base, q, facets, filtros, f, hidden={'f': f}, placeholder='Buscar pedido, cliente ou e-mail…') }}
+  </div>
+  <div class="o-cp-right">{{ ui.pager(offset, limite, total) }}{{ ui.view_switcher('list', ('list',)) }}</div>
+</div>
+<div class="o-content">
+  {% if rows %}
+  <table class="o-list" aria-label="{{ titulo }}">
+    <thead><tr><th scope="col">Pedido</th><th scope="col">Cliente</th><th scope="col">Data</th><th scope="col" class="num">Total</th><th scope="col">Situação</th></tr></thead>
+    <tbody>{% for r in rows %}
+      {% set href = '/site/ecommerce/pedidos/' ~ r.id %}
+      <tr data-href="{{ href }}">
+        <td data-label="Pedido"><a href="{{ href }}">{{ r.numero }}</a></td>
+        <td data-label="Cliente">{{ r.nome }}</td>
+        <td data-label="Data">{{ r.criado_em.strftime('%d/%m/%Y') }}</td>
+        <td data-label="Total" class="num">{{ r.total|brl }}</td>
+        <td data-label="Situação"><span class="o-badge {{ tons[r.estado] }}">{{ rotulos[r.estado] }}</span></td>
+      </tr>
+    {% endfor %}</tbody>
+  </table>
+  {% else %}
+  <div class="o-nocontent">
+    {{ ui.app_icon('vendas', 64) }}
+    <p class="o-nocontent-title">{{ 'Nenhum pedido encontrado' if q or f else ('Nenhum pedido não pago' if nao_pagos else 'Nenhum pedido da loja') }}</p>
+    <p>{% if q or f %}Tente outra palavra ou limpe os filtros da busca.{% elif nao_pagos %}Os pedidos sem confirmação de pagamento aparecem aqui.{% else %}Os pedidos aparecem aqui quando o cliente finaliza a compra no site.{% endif %}</p>
+    {% if q or f %}<a class="o-btn o-btn-secondary" href="{{ base }}">Limpar busca e filtros</a>{% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

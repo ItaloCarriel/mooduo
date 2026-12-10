@@ -23,6 +23,7 @@ from .app import (PAGE_SIZE, company_label, company_setting, eh_celular, env_of,
                   neighbours, only_digits, pick_view, plural, record_log, render, templates, toast, url_with)
 from .renderer import FormHelper, ListHelper, SearchSpec, image_type, nested_fields, perfil_do_env, podar_grupos
 from . import busca_avancada as BUSCA
+from . import regras_venda as REGRAS_VENDA
 
 router = APIRouter()
 
@@ -173,6 +174,7 @@ CONFIG.update({
                                empty_text="A conta de débito e a de crédito de cada movimentação do sistema, por regime."),
     "venda.pedido": _fin("/vendas", "Pedidos de venda", "pedido de venda", "pedidos de venda",
                          "Novo pedido", empty_text="Confirme o pedido e depois gere a fatura de cliente.",
+                         clean=REGRAS_VENDA.limpar_pedido_venda,
                          no_archive=True, select=True, app="vendas",
                          stages=[("rascunho", "Rascunho"), ("confirmado", "Confirmado"), ("faturado", "Faturado")]),
     "compra.pedido": _fin("/compras", "Pedidos de compra", "pedido de compra", "pedidos de compra",
@@ -182,7 +184,8 @@ CONFIG.update({
     "fin.movimento": _fin("/financeiro/movimentos", "Faturas e lançamentos", "lançamento", "lançamentos",
                           "Novo lançamento",
                           empty_text="Fatura de cliente, fatura de fornecedor ou lançamento de débito e crédito.",
-                          no_archive=True, select=True, stages=[("rascunho", "Rascunho"), ("lancado", "Lançado")]),
+                          no_archive=True, select=True, clean=REGRAS_VENDA.limpar_fatura_cliente,
+                          stages=[("rascunho", "Rascunho"), ("lancado", "Lançado")]),
     "ped.carrinho": _fin("/carrinhos", "Carrinhos", "carrinho", "carrinhos", "Novo carrinho", no_archive=True, app="vendas",
                          empty_text="O carrinho nasce quando um pedido de venda ou de compra é confirmado.",
                          stages=[("pendente", "Pendente"), ("parcial", "Parcial"), ("concluido", "Concluído")]),
@@ -376,7 +379,7 @@ CONFIG.update({
         archive_one="sai do seletor de empresas e das listas; os dados dela continuam guardados.",
         archive_many="As empresas selecionadas saem do seletor e das listas; os dados continuam guardados."),
     "core.user": _admin_cfg(
-        "/configuracoes/usuarios", "Usuários", "usuário", "usuários", "Cadastrar usuário",
+        "/configuracoes/usuarios", "Usuários", "usuário", "usuários", "Cadastrar usuário", clean=REGRAS_VENDA.limpar_usuario_interno,
         archive_one="não consegue mais entrar; o histórico do que ele fez continua salvo.",
         archive_many="Os usuários selecionados não conseguem mais entrar; o histórico continua salvo."),
 })
@@ -1155,13 +1158,19 @@ def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None
     from . import devtools
 
     flow = cfg["flow_buttons"](rec) if rec and cfg.get("flow_buttons") else []
+    smart = cfg["smart_buttons"](rec) if rec and cfg.get("smart_buttons") else []
+    smart_links = {link["href"] for b in smart for link in b["links"]}
+    if smart_links:
+        # A ficha fiscal já é acessada pelo contador do topo. DANFE e ações de emissão ficam na tarja.
+        flow = [b for b in flow if b.get("method") != "get" or b.get("url") not in smart_links]
     if rec:                                                    # Imprimir do registro (ficha e relatórios do modelo)
         from .relatorios_listas import botao_imprimir_registro
 
         flow = botao_imprimir_registro(model, rec, flow)
     avisos = cfg["flow_avisos"](rec) if rec and cfg.get("flow_avisos") else []   # ex.: NFS-e rejeitada
     data = {"cfg": cfg, "R": R, "form_arch": root, "record": rec, "error": error, "header_buttons": header,
-            "flow_buttons": flow, "flow_avisos": avisos, "bound_actions": _bound(env, model), "has_sync": "sync_status" in cls._fields, "log": [],
+            "flow_buttons": flow, "smart_buttons": smart, "flow_avisos": avisos, "bound_actions": _bound(env, model),
+            "has_sync": "sync_status" in cls._fields, "log": [],
             "form_action": form_action,
             "app_qs": app_qs,
             "devtools": devtools.contexto(model, rec=rec, view=_p, vtype="form", exts=_e, conn=env.conn)}
@@ -1271,6 +1280,11 @@ def form_open(request: Request, model: str, rid: uuid.UUID):
         if request.query_params.get("embed") == "1":     # aberto pela seta de um campo: só o formulário, numa janela
             data["form_action"] = _com_embed(data["form_action"], True)
             return render(request, "rel_embed.html", ctx, **data)
+        imprimir = request.session.get("nfce_imprimir")
+        if model == "fin.movimento" and imprimir and imprimir["fatura"] == str(rec.id):
+            request.session.pop("nfce_imprimir")
+            if rec.company_id == env.company_id:
+                data["nfce_danfe_url"] = f"/fiscal/{imprimir['documento']}/danfe"
         return render(request, "record_form.html", ctx, **data)
 
 

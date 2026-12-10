@@ -776,10 +776,18 @@ def aplicar_tributos(nf: B.NotaFiscal, ajustes: dict | None) -> None:
                 item.ibscbs["c_class_trib"] = _so_digitos(t["ibs_classe"], 6, 6, f"A classe tributária do {rotulo.lower()}")
 
 
+def travar_emissao_nfce(env, origem: tuple[str, str]) -> None:
+    """Serializa a emissão pelo documento de origem antes de consultar notas autorizadas."""
+    env.conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                     (f"fiscal:nfce:{env.company_id}:{origem[0]}:{origem[1]}",))
+
+
 def _emitir(env, documento: str, origem: tuple[str, str], montar, emitir, *, permitir_producao: bool):
     from . import servico
 
     servico.exigir_habilitado(env, documento)
+    if documento == "nfce":
+        travar_emissao_nfce(env, origem)
     existente = env["fiscal.emitido"].search(Filter.and_(
         Filter.eq("documento", documento), Filter.eq("origem_modelo", origem[0]), Filter.eq("origem_id", origem[1]),
         Filter.eq("situacao", "autorizada")), limit=1)

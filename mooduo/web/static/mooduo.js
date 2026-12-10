@@ -1489,6 +1489,13 @@
     });
   });
 
+  var nfcePrint = $("[data-nfce-print]");
+  if (nfcePrint) {
+    nfcePrint.querySelector("[data-nfce-print-no]").addEventListener("click", function () { nfcePrint.close(); });
+    nfcePrint.querySelector("a").addEventListener("click", function () { nfcePrint.close(); });
+    nfcePrint.showModal();
+  }
+
   // Configurações: busca instantânea e destaque da seção visível na barra lateral.
   var sSearch = $("[data-settings-search]");
   if (sSearch) {

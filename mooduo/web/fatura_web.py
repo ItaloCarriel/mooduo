@@ -14,7 +14,9 @@ from ..addons.mooduo_fatura.servico import (FaturaErro, cancelar, confirmar_comp
 from ..addons.mooduo_fatura.servico import aviso_de_credito, confirmar_e_faturar_venda
 from ..orm import Filter
 from .app import brl, env_of, friendly_error, load_context, render, toast
+from .fatura_smart import botoes_fiscais_fatura
 from .records import CONFIG
+from .regras_venda import limpar_fatura_cliente, validar_confirmacao_venda
 
 router = APIRouter()
 
@@ -65,9 +67,18 @@ def botoes_venda(rec) -> list[dict]:
     return out
 
 
+_NFCE_AGUARDANDO = ("assinada", "retorno_desconhecido", "contingencia")
+
+
+def _cupom_aguardando(env, movimento_id):
+    return env["fiscal.emitido"].search(Filter.and_(
+        Filter.eq("company_id", env.company_id), Filter.eq("documento", "nfce"),
+        Filter.eq("origem_modelo", "fin.movimento"), Filter.eq("origem_id", str(movimento_id)),
+        Filter.in_("situacao", list(_NFCE_AGUARDANDO))), order="criado_em desc", limit=1)
+
+
 def _botoes_nfe(rec) -> list[dict]:
-    """Abre NF-e e/ou cupom (NFC-e) no Fiscal para conferir; a emissão é lá. Empresa habilitada, fatura de
-    cliente em rascunho ou lançada."""
+    """NF-e abre para conferência; NFC-e da fatura lançada pode ser emitida aqui."""
     from .app import installed_modules
 
     env = rec.env
@@ -81,17 +92,26 @@ def _botoes_nfe(rec) -> list[dict]:
     docs = (("nfe", "Abrir NF-e", "Ver NF-e", "DANFE"),)
     if rec.tipo == "venda":
         docs = (("nfe", "Abrir NF-e", "Ver NF-e", "DANFE"),
-                ("nfce", "Abrir cupom", "Ver cupom", "DANFE NFC-e"))
+                ("nfce", "Conferir cupom", "Ver cupom", "Imprimir cupom"))
     for doc, abrir, ver, pdf in docs:
-        if not fiscal.habilitado(env, doc):
+        if (doc == "nfce" and rec.company_id != env.company_id) or not fiscal.habilitado(env, doc):
             continue
         emitida = env["fiscal.emitido"].search(Filter.and_(
-            Filter.eq("origem_modelo", "fin.movimento"), Filter.eq("origem_id", str(rec.id)),
+            Filter.eq("company_id", rec.company_id), Filter.eq("origem_modelo", "fin.movimento"), Filter.eq("origem_id", str(rec.id)),
             Filter.eq("documento", doc), Filter.eq("situacao", "autorizada")), limit=1)
         if emitida:
             rid = emitida.id
             out.append({"url": f"/fiscal/{rid}", "label": ver, "method": "get", "primary": lancado and not out})
-            out.append({"url": f"/fiscal/{rid}/danfe", "label": pdf, "method": "get", "target": "_blank"})
+            if doc != "nfce" or emitida.xml_autorizado:
+                out.append({"url": f"/fiscal/{rid}/danfe", "label": pdf, "method": "get", "target": "_blank"})
+        elif doc == "nfce" and lancado:
+            pendente = _cupom_aguardando(env, rec.id)
+            if pendente:
+                out.append({"url": f"/fiscal/{pendente.id}", "label": "Consultar cupom", "method": "get"})
+                continue
+            out.append({"url": f"/financeiro/movimentos/{rec.id}/emitir-nfce", "label": "Emitir cupom",
+                        "method": "post", "primary": not out,
+                        "emitindo": "Emitindo o cupom fiscal. Aguardando a resposta da SEFAZ…"})
         else:
             qs = "" if doc == "nfe" else "?documento=nfce"
             label = abrir
@@ -187,6 +207,7 @@ def _garantir_pagamentos(env):
 
 CONFIG["venda.pedido"]["antes_form"] = _garantir_pagamentos
 CONFIG["compra.pedido"]["antes_form"] = _garantir_pagamentos
+CONFIG["fin.movimento"]["antes_form"] = _garantir_pagamentos
 def botoes_carrinho(rec) -> list[dict]:
     if not rec or not rec.id:
         return []
@@ -224,6 +245,7 @@ CONFIG["ped.carrinho"]["flow_buttons"] = botoes_carrinho
 CONFIG["venda.pedido"]["flow_buttons"] = botoes_venda
 CONFIG["compra.pedido"]["flow_buttons"] = botoes_compra
 CONFIG["fin.movimento"]["flow_buttons"] = botoes_movimento
+CONFIG["fin.movimento"]["smart_buttons"] = botoes_fiscais_fatura
 
 
 def _origem(request, model: str, rid, nome) -> None:
@@ -266,7 +288,11 @@ def _acao(request, model: str, rid: uuid.UUID, fn, ok: str, *, destino=None, avi
 
 @router.post("/vendas/{rid}/confirmar")
 def venda_confirmar(request: Request, rid: uuid.UUID):
-    return _acao(request, "venda.pedido", rid, confirmar_venda, "Pedido confirmado.")
+    def confirmar(env, rec):
+        validar_confirmacao_venda(env, rec)
+        return confirmar_venda(env, rec)
+
+    return _acao(request, "venda.pedido", rid, confirmar, "Pedido confirmado.")
 
 
 @router.post("/financeiro/movimentos/{rid}/emitir-nfe")
@@ -277,7 +303,59 @@ def fatura_emitir_nfe(request: Request, rid: uuid.UUID):
 
 @router.post("/financeiro/movimentos/{rid}/emitir-nfce")
 def fatura_emitir_nfce(request: Request, rid: uuid.UUID):
-    return RedirectResponse(f"/fiscal/fatura/{rid}?documento=nfce", status_code=303)
+    from ..addons.mooduo_dfe.sefaz.certificado import ErroCertificado
+    from ..addons.mooduo_fiscal_br import faturamento, servico as fiscal
+    from ..addons.mooduo_fiscal_br.emissor.nucleo.erros import ErroFiscal
+    from .app import installed_modules
+
+    destino = f"/financeiro/movimentos/{rid}"
+    ctx = load_context(request)
+    request.session.pop("nfce_imprimir", None)
+    aviso = impressao = None
+    kind = "error"
+    with env_of(ctx) as env:
+        mov = env["fin.movimento"].browse([rid])
+        if not mov or mov.company_id != env.company_id:
+            aviso = "Fatura não encontrada na empresa ativa."
+        elif mov.tipo != "venda" or mov.estado != "lancado" or mov.estornado or mov.estorno_de:
+            aviso = "O cupom fiscal só pode ser emitido para uma fatura de venda lançada e não estornada."
+        elif "mooduo_fiscal_br" not in installed_modules(env.conn) or not fiscal.habilitado(env, "nfce"):
+            aviso = "A emissão de NFC-e não está habilitada nesta empresa."
+        else:
+            origem = ("fin.movimento", str(rid))
+            faturamento.travar_emissao_nfce(env, origem)
+            filtro = Filter.and_(Filter.eq("company_id", env.company_id), Filter.eq("documento", "nfce"),
+                                 Filter.eq("origem_modelo", origem[0]), Filter.eq("origem_id", origem[1]))
+            autorizada = Filter.and_(filtro, Filter.eq("situacao", "autorizada"))
+            documentos = env["fiscal.emitido"]
+            existente = documentos.search(autorizada, limit=1)
+            em_andamento = _cupom_aguardando(env, rid)
+            if existente:
+                kind, aviso = "warning", "Já existe um cupom autorizado para esta fatura. Não foi emitido outro."
+            elif em_andamento:
+                kind, aviso = "warning", ("Já existe um cupom sem autorização confirmada. "
+                                          "Confira a situação no Fiscal antes de tentar nova emissão.")
+            else:
+                try:
+                    resultado = faturamento.emitir_fatura(
+                        env, rid, documento="nfce", permitir_producao=fiscal.ambiente_configurado(env) == 1)
+                except (ErroFiscal, ErroCertificado, NotImplementedError) as exc:
+                    codigo = getattr(exc, "cstat", None)
+                    detalhe = getattr(exc, "motivo", None) or str(exc)
+                    aviso = f"Cupom sem autorização confirmada{f' ({codigo})' if codigo else ''}: {detalhe}"
+                else:
+                    doc = documentos.search(Filter.and_(autorizada, Filter.eq("chave", resultado.chave)), limit=1)
+                    if resultado.situacao == "autorizada" and doc and doc.xml_autorizado:
+                        # Só publicamos o prompt depois que a transação foi confirmada.
+                        impressao = str(doc.id)
+                    else:
+                        kind, aviso = "warning", ("A autorização e o XML do cupom ainda não foram confirmados. "
+                                                  "Confira a situação no Fiscal.")
+    if aviso:
+        toast(request, kind, aviso)
+    elif impressao:
+        request.session["nfce_imprimir"] = {"fatura": str(rid), "documento": impressao}
+    return RedirectResponse(destino, status_code=303)
 
 
 @router.post("/vendas/{rid}/confirmar-faturar")
@@ -288,6 +366,7 @@ def venda_confirmar_faturar(request: Request, rid: uuid.UUID):
             ped = env["venda.pedido"].browse([rid])
             if not ped:
                 raise FaturaErro("Registro não encontrado nesta empresa.")
+            validar_confirmacao_venda(env, ped)
             aviso = aviso_de_credito(env, ped)
             mov = confirmar_e_faturar_venda(env, ped)
             nome_ped = ped.nome
@@ -669,7 +748,11 @@ def compra_confirmar(request: Request, rid: uuid.UUID):
 
 @router.post("/financeiro/movimentos/{rid}/lancar")
 def movimento_lancar(request: Request, rid: uuid.UUID):
-    return _acao(request, "fin.movimento", rid, lancar, "Lançamento confirmado.")
+    def lancar_pela_interface(env, rec):
+        limpar_fatura_cliente(env, {}, rec)
+        return lancar(env, rec)
+
+    return _acao(request, "fin.movimento", rid, lancar_pela_interface, "Lançamento confirmado.")
 
 
 @router.post("/financeiro/movimentos/{rid}/cancelar")

@@ -12,13 +12,13 @@
         <group name="main">
           <group name="quem" string="Cliente">
             <field name="parceiro_id" string="Cliente" readonly="estado and estado != 'rascunho'"/>
-            <field name="vendedor_id" readonly="estado and estado != 'rascunho'"/>
+            <field name="vendedor_id" required="not estado or estado == 'rascunho'" readonly="estado and estado != 'rascunho'"/>
             <field name="ref" string="Referência" readonly="estado and estado != 'rascunho'"/>
           </group>
           <group name="quando" string="Data e pagamento">
             <field name="data" readonly="estado and estado != 'rascunho'"/>
             <field name="condicao_id" readonly="estado and estado != 'rascunho'"/>
-            <field name="forma_pagamento_id" readonly="estado and estado != 'rascunho'"/>
+            <field name="forma_pagamento_id" required="not estado or estado == 'rascunho'" readonly="estado and estado != 'rascunho'"/>
           </group>
         </group>
         <notebook>
@@ -33,7 +33,7 @@
                 <field name="subtotal" readonly="1"/>
               </list>
             </field>
-            <group name="totais" class="o-totais">
+            <group name="totais" class="o-totais o-totais-compactos">
               <group name="totais_a">
                 <field name="subtotal" readonly="1"/>
                 <field name="desconto_percentual" readonly="estado and estado != 'rascunho'"/>
@@ -237,7 +237,7 @@
           <group name="quando" string="Datas e pagamento">
             <field name="data" readonly="estado and estado != 'rascunho'"/>
             <field name="data_vencimento" readonly="estado and estado != 'rascunho'"/>
-            <field name="condicao_id" readonly="estado and estado != 'rascunho'"/>
+            <field name="condicao_id" required="tipo == 'venda' and (not estado or estado == 'rascunho')" readonly="estado and estado != 'rascunho'"/>
             <field name="forma_pagamento_id" readonly="estado and estado != 'rascunho'"/>
             <field name="frete_modalidade" invisible="tipo not in ('devolucao_venda', 'devolucao_compra')"
                    readonly="estado == 'cancelado'"/>
@@ -257,7 +257,7 @@
                 <field name="total" readonly="1"/>
               </list>
             </field>
-            <group name="totais" class="o-span">
+            <group name="totais" class="o-totais o-totais-compactos">
               <field name="subtotal_itens" readonly="1"/>
               <field name="desconto_percentual" readonly="1"/>
               <field name="valor_desconto_itens" readonly="1"/>

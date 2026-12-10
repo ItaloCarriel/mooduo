@@ -1104,6 +1104,34 @@ a.o-smart:hover { background: var(--mooduo-primary-tint); }
 .o-smart-text b { font-size: 15px; font-weight: 600; white-space: nowrap; }
 .o-smart-text b small { font-size: 11px; font-weight: 500; color: var(--mooduo-text-muted); text-transform: uppercase; }
 .o-smart-text > span { font-size: 12px; color: var(--mooduo-text-muted); white-space: nowrap; }
+/* Atalhos fiscais ficam no control panel; os smart buttons dentro de outras fichas não mudam. */
+.o-smart-header { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; min-width: 0; }
+.o-smart-header .o-smart { min-width: 0; min-height: 44px; gap: 7px; padding: 4px 8px; box-sizing: border-box;
+  border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md); }
+.o-smart-header .o-smart:hover { background: var(--mooduo-primary-tint); }
+.o-smart-header .o-smart:focus-visible, .o-smart-fiscal-links a:focus-visible {
+  outline: 2px solid var(--mooduo-primary); outline-offset: 2px;
+}
+.o-smart-header .o-smart-ico .o-icon { width: 18px; height: 18px; }
+.o-smart-chevron .o-icon { width: 13px; height: 13px; }
+.o-smart-dropdown { position: relative; }
+.o-smart-dropdown > summary { cursor: pointer; list-style: none; }
+.o-smart-dropdown > summary::-webkit-details-marker { display: none; }
+.o-smart-fiscal-links { position: absolute; inset: calc(100% + 4px) 0 auto auto; z-index: 1; padding: 4px;
+  margin: 0; width: min(230px, calc(100vw - 28px)); max-height: 260px; overflow: auto; box-sizing: border-box;
+  list-style: none; background: var(--mooduo-surface); border: 1px solid var(--mooduo-border);
+  box-shadow: var(--mooduo-shadow-md, 0 6px 20px #0002); border-radius: var(--mooduo-radius-md); }
+.o-smart-fiscal-links a { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px;
+  min-height: 32px; text-decoration: none; border-radius: 5px; color: var(--mooduo-text); }
+.o-smart-fiscal-links a:hover { background: var(--mooduo-primary-tint); }
+.o-smart-fiscal-links small { color: var(--mooduo-text-muted); }
+@media (max-width: 760px) {
+  .o-control-panel.o-control-panel-smart:not(:has(.o-cp-center)) { grid-template-columns: minmax(0, 1fr); }
+  .o-control-panel-smart > .o-cp-right { flex-wrap: wrap; }
+  /* Menus do primeiro botão também precisam caber no viewport estreito. */
+  .o-smart-dropdown { position: static; }
+  .o-smart-fiscal-links { top: auto; right: var(--o-gutter); left: auto; }
+}
 .o-title-sub { margin-top: 6px; display: flex; gap: 8px; align-items: center; }
 .o-section-title { margin-top: 8px; }
 /* foto/imagem do registro: miniatura que vira botão de envio */
@@ -1151,6 +1179,10 @@ a.o-smart:hover { background: var(--mooduo-primary-tint); }
 .o-totais .o-field:last-child { border-top: 1px solid var(--mooduo-border); font-weight: 600; }
 .o-totais .o-field:last-child .o-readonly { font-size: 1.125rem; color: var(--mooduo-primary); }
 .o-totais .o-readonly { text-align: right; width: 100%; display: block; }
+.o-inner-group.o-totais.o-totais-compactos { display: block; width: min(100%, 350px); margin-inline-start: auto; }
+.o-totais-compactos .o-field { grid-template-columns: minmax(0, 1fr) minmax(105px, max-content); column-gap: 12px; }
+.o-totais-compactos .o-field > label { text-align: right; overflow-wrap: anywhere; }
+.o-totais-compactos .o-field input.num { text-align: right; }
 .o-grid-ro { display: inline-block; min-width: 80px; text-align: right; }
 
 /* seta que abre o registro do campo (many2one), como a seta do Odoo */

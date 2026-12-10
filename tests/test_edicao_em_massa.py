@@ -16,7 +16,7 @@ def test_edicao_em_massa_confirma_so_os_marcados_e_respeita_busca(make_env):
         marca = env["catalogo.marca"].create({"nome": "Marca " + k, "company_id": env.company_id})
         items = [env["core.produto"].create({"nome": f"Item {k} {n}", "sku": k + str(n),
                                             "company_id": env.company_id}).id for n in range(3)]
-        outro = env["core.produto"].create({"nome": "Fora da busca", "sku": "FORA" + k,
+        outro = env["core.produto"].create({"nome": "Fora da busca", "sku": "FORA" + uuid.uuid4().hex[:9].upper(),
                                            "company_id": env.company_id}).id
         marca_id = marca.id
         mid = str(marca_id)

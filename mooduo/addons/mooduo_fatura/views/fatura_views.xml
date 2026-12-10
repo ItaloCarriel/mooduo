@@ -680,6 +680,26 @@
     </search>
   </view>
 
+  <!-- Cartões dos itens de diário: os mesmos campos da lista (Documento, Conta, Parceiro, Descrição, Débito, Crédito,
+       Saldo). Sem agrupamento, paginado. Usado pelo Financeiro e pelas telas Contas a pagar e Contas a receber. -->
+  <view id="mooduo_fatura.linha_kanban" model="fin.movimento_linha" type="kanban" priority="10">
+    <kanban>
+      <templates>
+        <t t-name="card">
+          <field name="movimento_id" class="o-k-title"/>
+          <field name="nome" class="o-k-sub"/>
+          <field name="parceiro_id" class="o-k-sub"/>
+          <footer>
+            <field name="conta_id" groups="mooduo_financeiro.group_contabilidade"/>
+            <field name="debito"/>
+            <field name="credito"/>
+            <field name="saldo"/>
+          </footer>
+        </t>
+      </templates>
+    </kanban>
+  </view>
+
   <view id="mooduo_fatura.parcela_list" model="fin.parcela" type="list" priority="10">
     <list string="Parcelas">
       <field name="movimento_id"/>

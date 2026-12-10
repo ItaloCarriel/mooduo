@@ -897,7 +897,11 @@ def consulta_da_lista(request: Request, env, model: str, q: str, f: list[str]):
     return dom, _spec
 
 
-def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: str | None, offset: int):
+def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: str | None, offset: int, *,
+              base_lista: str | None = None):
+    """Lista do modelo. ``base_lista`` é o endereço da própria tela quando ela não é a do modelo (ex.: Contas a pagar
+    mostra os itens de diário): a busca, a troca lista/kanban e as voltas ficam nela. Linha, Boleto e Pagar seguem o
+    cadastro do modelo (o Financeiro)."""
     ctx = load_context(request)
     cfg = config_for(model)
     app_lista = request.query_params.get("app") or ""
@@ -914,16 +918,17 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
             cfg = {**cfg, **ajuste["cfg"]}
         if cfg.get("antes_lista"):
             cfg["antes_lista"](env)
+        destino = base_lista or cfg["base"]
         if not request.query_params and request.method == "GET":     # sem parâmetro algum: abre na busca favorita padrão
             padrao = BUSCA.favorito_padrao(env, ctx["user"]["id"], model)
             if padrao:
-                return RedirectResponse(f"{cfg['base']}?{padrao}&pd=1", status_code=303)
+                return RedirectResponse(f"{destino}?{padrao}&pd=1", status_code=303)
         cls = registry.get(model)
         if request.method == "GET" and not any(k in request.query_params for k in ("f", "q", "s", "c", "g", "pd")):
             raiz_busca, _bp, _be = _visao(env, model, "search")
             padroes = SearchSpec(raiz_busca, cls).padroes
             if padroes:                                            # filtro padrão da visão de busca (default="1")
-                return RedirectResponse(f"{cfg['base']}?" + "&".join(f"f={k}" for k in padroes) + "&pd=1", status_code=303)
+                return RedirectResponse(f"{destino}?" + "&".join(f"f={k}" for k in padroes) + "&pd=1", status_code=303)
         dom, spec = _dominio_da_lista(request, env, ctx, model, cfg, cls, q, f, ajuste)
         M = env[model]
         total = M.search_count(dom)
@@ -1044,7 +1049,7 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
             iod = None
         from .relatorios_listas import opcoes_lista
 
-        return render(request, "record_list.html", ctx, **busca_ctx, cfg=cfg, model=model, report_options=opcoes_lista(model, V.ramo_do_env(env)), records=recs, groups=groups, total=total, offset=offset, iod=iod,
+        return render(request, "record_list.html", ctx, **busca_ctx, cfg=cfg, model=model, report_options=opcoes_lista(model, V.ramo_do_env(env)), records=recs, groups=groups, total=total, offset=offset, iod=iod, lista_base=destino,
                       extra=extra, limit=PAGE_SIZE, names=names, facets=facets, q=q, f=f, g=g, L=L, list_arch=list_root,
                       integracoes_bancos=integracoes_bancos,
                       kanban_arch=kanban_root, bound_actions=bound, search_placeholder=spec.placeholder,

@@ -1271,6 +1271,11 @@ def form_open(request: Request, model: str, rid: uuid.UUID):
         if request.query_params.get("embed") == "1":     # aberto pela seta de um campo: só o formulário, numa janela
             data["form_action"] = _com_embed(data["form_action"], True)
             return render(request, "rel_embed.html", ctx, **data)
+        imprimir = request.session.get("nfce_imprimir")
+        if model == "fin.movimento" and imprimir and imprimir["fatura"] == str(rec.id):
+            request.session.pop("nfce_imprimir")
+            if rec.company_id == env.company_id:
+                data["nfce_danfe_url"] = f"/fiscal/{imprimir['documento']}/danfe"
         return render(request, "record_form.html", ctx, **data)
 
 

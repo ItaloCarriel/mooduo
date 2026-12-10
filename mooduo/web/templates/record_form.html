@@ -3,6 +3,16 @@
 {% block title %}{{ cfg.new_title if R.is_new else record.display_name }}{% endblock %}
 {% block content %}
 {% set is_new = R.is_new %}
+{% if nfce_danfe_url %}
+<dialog class="o-modal" data-nfce-print aria-labelledby="nfce-print-title">
+  <header><h2 id="nfce-print-title">Deseja imprimir?</h2></header>
+  <p>O cupom fiscal foi autorizado pela SEFAZ.</p>
+  <footer>
+    <button type="button" class="o-btn o-btn-secondary" data-nfce-print-no autofocus>Não</button>
+    <a href="{{ nfce_danfe_url }}" target="_blank" rel="noopener" class="o-btn o-btn-primary">Sim</a>
+  </footer>
+</dialog>
+{% endif %}
 <div class="o-control-panel">
   <div class="o-cp-left">
     {{ ui.breadcrumbs((crumb_origem if crumb_origem and cfg.base == '/financeiro/movimentos' else [(cfg.title, cfg.base ~ app_qs)]) + [('Novo' if is_new else record.display_name, None)]) }}

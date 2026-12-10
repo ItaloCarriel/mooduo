@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Mercado Pago · Pagamentos da loja{% endblock %}
+{% block content %}
+<div class="o-control-panel"><div class="o-cp-left">{{ ui.breadcrumbs([('Site','/site/sites'),('E-commerce','/site/ecommerce'),('Mercado Pago',None)]) }}</div></div>
+<div class="o-form-sheet">
+ <h1>Mercado Pago</h1>
+ <p>O comprador paga no Checkout Pro. O Mooduo não recebe número de cartão, código de segurança nem cria token de cartão.</p>
+ {% if config.ativo %}<p role="status">Ativo. Conta verificada: {{ config.vendedor }}.</p>{% endif %}
+ <form method="post" action="{{ base }}" class="o-group">{{ csrf_campo() }}
+   <p><label><input name="ativo" type="checkbox" value="true" {% if config.ativo %}checked{% endif %}> Ativar Mercado Pago na loja</label></p>
+   <p><label><input name="pix" type="checkbox" value="true" {% if config.pix %}checked{% endif %}> Pix</label></p>
+   <p><label><input name="cartao" type="checkbox" value="true" {% if config.cartao %}checked{% endif %}> Cartão de crédito</label></p>
+   <p><label>Origem pública do Mooduo <input name="origem" type="url" value="{{ config.origem }}" placeholder="https://app.exemplo.com.br" maxlength="255"></label></p>
+   <p><label>Access Token de produção <input name="acesso" type="password" autocomplete="new-password" maxlength="500" {% if config.ativo %}placeholder="Em branco mantém o atual"{% endif %}></label></p>
+   <p><label>Assinatura secreta de Webhooks <input name="assinatura" type="password" autocomplete="new-password" maxlength="500" {% if config.ativo %}placeholder="Em branco mantém a atual"{% endif %}></label></p>
+   <p>Na aplicação Mercado Pago, habilite Webhooks de Pagamentos e gere a assinatura. O endereço por pedido é enviado na criação da preferência.</p>
+   <button type="submit" class="o-btn o-btn-primary">Salvar</button>
+ </form>
+</div>
+{% endblock %}

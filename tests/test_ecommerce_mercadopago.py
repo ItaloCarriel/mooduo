@@ -1,0 +1,131 @@
+from __future__ import annotations
+
+import hashlib
+import hmac
+import time
+import uuid
+from decimal import Decimal
+
+import pytest
+
+from mooduo.addons.mooduo_ecommerce import mercadopago as M
+from mooduo.addons.mooduo_website.servico import criar_site, publicar_site, site_da_empresa
+
+
+TOKEN = "APP_USR-sintetico-sem-uso"
+SECRETO = "assinatura-teste-mercado-pago"
+MEIOS = [{"id":"pix","payment_type_id":"bank_transfer","status":"active"},
+         {"id":"outro","payment_type_id":"bank_transfer","status":"active"},
+         {"id":"master","payment_type_id":"credit_card","status":"active"}]
+
+
+def _assinar(pid,req,segredo=SECRETO):
+    ts = str(int(time.time()))
+    mac = hmac.new(segredo.encode(),f"id:{pid};request-id:{req};ts:{ts};".encode(),hashlib.sha256).hexdigest()
+    return f"ts={ts},v1={mac}"
+
+
+def test_assinatura_e_hosts():
+    mac = _assinar("12345","request-id")
+    assert M.assinatura_valida(SECRETO,mac,"request-id","12345")
+    assert not M.assinatura_valida(SECRETO,mac,"request-id","12346")
+    assert not M.assinatura_valida(SECRETO,mac,"request-id","12345",agora=0)
+    assert not M.assinatura_valida(SECRETO,mac+",ts=123","request-id","12345")
+    assert M.url_checkout("https://www.mercadopago.com.br/checkout/v1/redirect?pref_id=teste")
+    for u in ("https://www.mercadopago.com.br.evil.invalid/checkout/teste", "https://mercadopago.com.br@evil.invalid/checkout/teste",
+              "http://mercadopago.com.br/checkout/teste","https://mercadopago.com.br/outro"):
+        assert M.url_checkout(u) is None
+    for u in ("https://127.0.0.1","http://loja.exemplo.com","https://x.local","https://exemplo.com/qualquer"):
+        with pytest.raises(M.ErroMercadoPago):
+            M.origem_publica(u)
+
+
+def test_checkout_mercado_pago_isola_empresa_e_confere_pagamento(make_env,monkeypatch):
+    classe = M.ClienteMP
+    observados = []
+    status = {"status":"approved","status_detail":"accredited","live_mode":True,"currency_id":"BRL",
+              "collector_id":7777,"transaction_amount":"27.50","payment_method_id":"pix","payment_type_id":"bank_transfer",
+              "id":12345}
+
+    class Fake:
+        def __init__(self, acesso):
+            assert acesso == TOKEN
+
+        def vendedor(self):
+            return "7777"
+
+        def meios(self):
+            return MEIOS
+
+        def criar(self, dados):
+            observados.append(dados)
+            return {"id":"pref-mock","external_reference":dados["external_reference"],"collector_id":7777,
+                    "init_point":"https://www.mercadopago.com.br/checkout/v1/redirect?pref_id=pref-mock"}
+
+        def consultar(self, pid):
+            assert pid == "12345"
+            return status.copy()
+
+    monkeypatch.setattr(M,"ClienteMP",Fake)
+    monkeypatch.setattr(M.settings,"scheduler_interval_seconds",30)
+    pedido = uuid.uuid4()
+    with make_env("A",rollback=False) as env:
+        cid = env.company_id
+        site = site_da_empresa(env) or criar_site(env)
+        publicar_site(env)
+        M.configurar(env,ativo=True,pix=True,cartao=False,origem="https://app.exemplo.com.br",acesso=TOKEN,assinatura=SECRETO)
+        cfg = M._ativa(env)
+        assert TOKEN not in cfg["acesso_cifrado"] and SECRETO not in cfg["assinatura_cifrada"]
+        env.conn.execute("""INSERT INTO ecommerce_pedido
+            (id,company_id,site_id,chave,numero,nome,email,itens,subtotal,frete,entrega,pagamento)
+            VALUES (%s,%s,%s,%s,'WEB-MP-TESTE','Cliente fictício','teste@example.invalid','[]',25,2.50,'Motoboy','Mercado Pago')""",
+            (pedido,cid,site.id,uuid.uuid4()))
+        assert [x["id"] for x in M.opcoes(env,Decimal("27.50"))] == [M.PIX]
+        with pytest.raises(M.ErroMercadoPago):
+            M.reservar(env,pedido,Decimal("27.50"),M.CARTAO)
+        M.reservar(env,pedido,Decimal("27.50"),M.PIX)
+        ch = M.para_pedido(env,pedido)["id"]
+        status["external_reference"] = str(ch)
+    assert M.gerar_um(cid)
+    assert not M.gerar_um(cid)
+    [payload] = observados
+    assert payload["items"][0]["unit_price"] == 27.5
+    assert payload["items"][0]["currency_id"] == "BRL"
+    assert payload["payment_methods"]["default_payment_method_id"] == "pix"
+    assert {"id":"outro"} in payload["payment_methods"]["excluded_payment_methods"]
+    assinatura = _assinar("12345","pedido-123")
+    with make_env("B",allowed="AB") as env:
+        assert M.para_pedido(env,pedido) is None
+        assert not M.avisar(env,ch,assinatura,"pedido-123","12345")
+    with make_env("A",rollback=False) as env:
+        assert M.para_pedido(env,pedido)["url"].startswith("https://www.mercadopago.com.br/checkout/")
+        assert not M.avisar(env,ch,"ruim","pedido-123","12345")
+        assert M.avisar(env,ch,assinatura,"pedido-123","12345")
+        assert M.avisar(env,ch,assinatura,"pedido-123","12345")
+        assert env.conn.execute("SELECT count(*) FROM ecommerce_mp_evento WHERE checkout_id=%s",(ch,)).fetchone()[0]==1
+        assert M.confirmar_um(env)
+        assert M.para_pedido(env,pedido)["estado"] == "pago"
+        assert env.conn.execute("SELECT estado FROM ecommerce_pedido WHERE id=%s",(pedido,)).fetchone()[0]=="pago"
+        assert not M.confirmar_um(env)
+        status["status"] = "refunded"
+        assert M.avisar(env,ch,_assinar("12345","estorno-123"),"estorno-123","12345")
+        assert M.confirmar_um(env)
+        assert M.para_pedido(env,pedido)["estado"] == "divergencia"
+        assert env.conn.execute("SELECT estado FROM ecommerce_pedido WHERE id=%s",(pedido,)).fetchone()[0]=="pago"
+        env.conn.execute("DELETE FROM ecommerce_pedido WHERE id=%s",(pedido,))
+        env.conn.execute("DELETE FROM ecommerce_mp_config WHERE id=%s",(cfg["id"],))
+        from mooduo.addons.mooduo_website.servico import remover_site
+        remover_site(env)
+    monkeypatch.setattr(M,"ClienteMP",classe)
+
+
+def test_verificacao_nao_trata_retorno_ou_valor_diferente_como_pagamento():
+    ref = uuid.uuid4()
+    ch = {"id":ref,"vendedor":"7","centavos":100,"metodo":"cartao"}
+    data = {"id":1,"external_reference":str(ref),"collector_id":7,"live_mode":True,"currency_id":"BRL",
+            "transaction_amount":"1.00","payment_type_id":"credit_card"}
+    assert M._valida_pagamento(data,ch,"1")
+    for campo,valor in (("transaction_amount","1.01"),("currency_id","USD"),("collector_id",8),
+                        ("external_reference","outro"),("live_mode",False),("id",2),
+                        ("payment_type_id","debit_card"),("transaction_amount_refunded","0.01")):
+        assert not M._valida_pagamento({**data,campo:valor},ch,"1")

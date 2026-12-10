@@ -60,6 +60,37 @@ def test_pagina_fora_do_menu_continua_no_ar_mas_sai_do_menu_publico(cliente, sit
     assert "Fora Lista TESTE" not in inicio.text
 
 
+def test_sites_abrem_no_kanban_nativo_com_busca_e_filtros(cliente, make_env):
+    base = "/site/sites"
+    with make_env("A") as env:
+        site = site_da_empresa(env)
+        site_id, nome, sub, token = site.id, site.nome, site.subdominio, site.dominio_token
+
+    # Primeira entrada em Kanban; o cartão abre o gestor (a ficha), não a página pública.
+    tela = cliente.get(base)
+    assert tela.status_code == 200
+    assert 'class="o-kanban-record' in tela.text and f'href="{base}/{site_id}"' in tela.text
+    assert "Gerenciar site" in tela.text and nome in tela.text and sub in tela.text
+    assert token and token not in tela.text
+    assert f'{base}/exportar' not in tela.text
+    abertura = cliente.get(f"{base}/{site_id}", follow_redirects=False)
+    assert abertura.status_code == 303 and abertura.headers["location"] == "/site"
+    assert cliente.get(f"{base}/00000000-0000-0000-0000-000000000001").status_code == 404
+
+    lista = cliente.get(base, params={"view": "list", "q": sub, "f": "no_ar"})
+    assert lista.status_code == 200 and 'class="o-list' in lista.text
+    assert f'href="{base}/{site_id}"' in lista.text
+    filtrada = cliente.get(base, params={"view": "kanban", "f": "fora_do_ar"})
+    assert filtrada.status_code == 200 and f'{base}/{site_id}' not in filtrada.text
+
+
+def test_paginas_abrem_no_kanban_e_cartao_leva_ao_editor(cliente, site_a):
+    tela = cliente.get(BASE)
+    assert tela.status_code == 200 and 'class="o-kanban-record' in tela.text
+    assert f'href="{BASE}/{site_a["fora"]}"' in tela.text
+    assert "Fora Lista TESTE" in tela.text
+
+
 def test_lista_de_paginas_com_barra_filtros_e_agrupar(cliente, site_a):
     r = cliente.get(BASE + "?view=list")
     assert r.status_code == 200

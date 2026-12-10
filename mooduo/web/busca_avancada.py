@@ -18,7 +18,7 @@ from urllib.parse import parse_qsl, urlencode
 from ..orm import Filter, fields as F
 
 _TECNICOS = {"id", "version", "cloud_version", "hlc", "sync_status", "origin_node_id", "cloud_synced_at", "deleted_at",
-             "company_id", "shared", "password_hash", "pdf", "xml"}
+             "company_id", "shared", "password_hash", "dominio_token", "pdf", "xml"}
 
 OPERADORES = {
     "texto": [("contem", "contém"), ("nao_contem", "não contém"), ("igual", "é igual a"), ("diferente", "é diferente de"),

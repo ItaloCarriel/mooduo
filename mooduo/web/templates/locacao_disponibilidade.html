@@ -2,49 +2,94 @@
 {% import "_vazio.html" as vz %}
 {% block title %}Disponibilidade de locação{% endblock %}
 {% block content %}
-<div class="o-control-panel">
+{% set filtros %}
+<div class="o-search-col">
+  <h3>{{ ui.icon('filter') }} Filtros</h3>
+  <form method="get" action="/locacao/disponibilidade" class="o-search-period">
+    <input type="hidden" name="view" value="{{ view }}">
+    {% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}
+    <label>Início <input type="date" name="inicio" value="{{ inicio }}" required></label>
+    <label>Fim <input type="date" name="fim" value="{{ fim }}" required></label>
+    <label>Tipo
+      <select name="tipo">
+        <option value="">Todos</option>
+        {% for chave, nome in tipos %}<option value="{{ chave }}"{% if tipo == chave %} selected{% endif %}>{{ nome }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Situação
+      <select name="situacao">
+        <option value="">Todas</option>
+        {% for chave, info in situacoes.items() %}
+          <option value="{{ chave }}"{% if situacao == chave %} selected{% endif %}>{{ info[0] }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit" class="o-btn o-btn-secondary">Aplicar filtros</button>
+  </form>
+</div>
+{% endset %}
+<div class="o-control-panel" data-control-panel>
   <div class="o-cp-left">
-    {{ ui.breadcrumbs([('Locação', '/locacao/contratos'), ('Disponibilidade', None)]) }}
+    {% if pode_criar %}<a class="o-btn o-btn-primary" href="/locacao/bens/novo">Novo</a>{% endif %}
+    {{ ui.breadcrumbs([('Locação', '/locacao/contratos'), ('Disponibilidade', none)]) }}
+  </div>
+  <div class="o-cp-center">
+    {{ ui.searchview('/locacao/disponibilidade', q, facetas, hidden=busca_oculta,
+                     placeholder='Buscar bem, produto ou código', custom_filters=filtros) }}
+  </div>
+  <div class="o-cp-right">
+    {{ ui.pager(offset, limit, total) }}
+    {{ ui.view_switcher(view) }}
   </div>
 </div>
-<div class="o-content o-form-view">
-  <div class="o-form-renderer">
-    {% if erro %}<div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }}<div><b>Não foi possível consultar.</b> {{ erro }}</div></div>{% endif %}
-    <form class="o-form-sheet" method="get" action="/locacao/disponibilidade">
-      <div class="o-title"><h1>Disponibilidade por período</h1></div>
-      <p class="o-muted">Um bem aparece como livre quando nenhum contrato assinado o reserva nas datas. Em manutenção não entra.</p>
-      <div class="o-grid">
-        <label>Início <input class="o-input" type="date" name="inicio" value="{{ inicio }}" required></label>
-        <label>Fim <input class="o-input" type="date" name="fim" value="{{ fim }}" required></label>
-        <label>Tipo
-          <select class="o-input" name="tipo">
-            <option value="">Todos</option>
-            {% for valor, rotulo in tipos %}<option value="{{ valor }}"{% if tipo == valor %} selected{% endif %}>{{ rotulo }}</option>{% endfor %}
-          </select>
-        </label>
+<div class="o-content">
+  {% if erro %}
+    <div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }}<div><b>Não foi possível consultar.</b> {{ erro }}</div></div>
+  {% else %}
+    <div class="o-alert" aria-label="Período consultado">
+      <span><b>Período:</b> <time datetime="{{ inicio }}">{{ inicio.split('-')|reverse|join('/') }}</time>
+      a <time datetime="{{ fim }}">{{ fim.split('-')|reverse|join('/') }}</time></span>
+      {% for chave, info in situacoes.items() %}
+        <span class="o-badge o-badge-{{ info[1] }}">{{ info[0] }}: {{ contagem[chave] }}</span>
+      {% endfor %}
+      {% if q or tipo or situacao %}<a href="{{ limpar }}">Limpar filtros</a>{% endif %}
+    </div>
+    {% if view == 'kanban' and linhas %}
+      <div class="o-kanban-grouped">
+        {% for chave, info in situacoes.items() %}
+          {% if not situacao or chave == situacao %}
+            <section class="o-kanban-group" aria-label="{{ info[0] }}">
+              <header><b>{{ info[0] }}</b> <span class="o-count">{{ contagem[chave] }}</span></header>
+              {% for l in grupos[chave] %}
+                <article class="o-kanban-record" data-href="/locacao/bens/{{ l.id }}">
+                  <a href="/locacao/bens/{{ l.id }}"><b>{{ l.identificacao }}</b></a>
+                  <div>{{ l.produto }}{% if l.sku %} · {{ l.sku }}{% endif %}</div>
+                  <small class="o-muted">{{ tipo_rotulos.get(l.tipo, l.tipo) }}</small>
+                  <p><span class="o-badge o-badge-{{ info[1] }}">{{ l.situacao }}</span></p>
+                </article>
+              {% endfor %}
+            </section>
+          {% endif %}
+        {% endfor %}
       </div>
-      <div class="o-form-buttons"><button type="submit" class="o-btn o-btn-primary">Consultar</button></div>
-    </form>
-
-    {% if linhas is not none %}
-    <div class="o-form-sheet">
-      <div class="o-grid"><table class="o-grid-table">
-        <thead><tr><th>Bem</th><th>Tipo</th><th>Produto</th><th>Situação no período</th></tr></thead>
+    {% else %}
+      <table class="o-list">
+        <thead><tr><th>Bem</th><th>Tipo</th><th>Produto</th><th>Código</th><th>Situação no período</th></tr></thead>
         <tbody>
           {% for l in linhas %}
-          <tr{% if not l.livre %} class="o-muted"{% endif %}>
-            <td>{{ l.identificacao }}</td>
-            <td>{{ l.tipo }}</td>
-            <td>{{ l.produto }}</td>
-            <td>{{ l.situacao }}</td>
-          </tr>
+            <tr data-href="/locacao/bens/{{ l.id }}">
+              <td data-label="Bem"><a href="/locacao/bens/{{ l.id }}">{{ l.identificacao }}</a></td>
+              <td data-label="Tipo">{{ dict(tipos).get(l.tipo, l.tipo) }}</td>
+              <td data-label="Produto">{{ l.produto }}</td>
+              <td data-label="Código">{{ l.sku or '—' }}</td>
+              <td data-label="Situação"><span class="o-badge o-badge-{{ situacoes[l.status][1] }}">{{ l.situacao }}</span></td>
+            </tr>
           {% else %}
-          <tr><td colspan="4">{{ vz.vazio('Nenhum bem cadastrado para este filtro.', compacto=True) }}</td></tr>
+            {{ vz.linha(5, 'Nenhum bem encontrado para este período e filtros.') }}
           {% endfor %}
         </tbody>
-      </table></div>
-    </div>
+      </table>
     {% endif %}
-  </div>
+  {% endif %}
 </div>
 {% endblock %}

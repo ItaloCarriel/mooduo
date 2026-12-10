@@ -307,16 +307,22 @@ def nome_arquivo_pdf(rec) -> str:
 
 def pdf_do_relatorio(env, model: str, rec, *, xml_id: str | None = None) -> tuple[bytes, str]:
     """O mesmo HTML do relatório, em PDF, para o botão Imprimir baixar o arquivo."""
+    doc = conteudo_do_relatorio(env, model, rec, xml_id=xml_id)
+    nome = nome_arquivo_pdf(rec)
+    return pdf_de_conteudo(doc, nome), nome
+
+
+def pdf_de_conteudo(doc: dict, nome: str) -> bytes:
+    """Imprime o conteúdo de um relatório já renderizado, inclusive snapshots."""
     from weasyprint import HTML
 
-    doc = conteudo_do_relatorio(env, model, rec, xml_id=xml_id)
     css = (_CSS_RELATORIO.read_text(encoding="utf-8")
            + "\n" + doc["css"]
            + "\nbody{margin:0}.r-sheet{padding:0}")
     pagina = (f'<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">'
-              f'<title>{html.escape(nome_arquivo_pdf(rec))}</title><style>{css}</style></head>'
+              f'<title>{html.escape(nome)}</title><style>{css}</style></head>'
               f'<body class="r-standalone">{doc["html"]}</body></html>')
-    return HTML(string=pagina).write_pdf(), nome_arquivo_pdf(rec)
+    return HTML(string=pagina).write_pdf()
 
 
 def _el(el, rec, env, cls) -> str:

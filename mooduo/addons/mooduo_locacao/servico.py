@@ -200,9 +200,10 @@ def assinar(env, contrato) -> None:
         outro = conflito(env, it.bem_id, it.inicio, it.fim, excluir=ids)
         if outro:
             raise LocacaoErro(f"{txt} já está reservado no contrato {outro} nessas datas.")
-    linhas = clausulas_do_modelo(env, c.modelo_id)
-    if not linhas:
-        raise LocacaoErro("O modelo de contrato não tem cláusulas. Inclua seções com cláusulas ativas no modelo.")
+    modelo = env["loc.modelo"].browse([c.modelo_id])
+    if not modelo:
+        raise LocacaoErro("O modelo de contrato não está disponível nesta empresa.")
+    linhas = [] if modelo.xml_relatorio else clausulas_do_modelo(env, c.modelo_id)
     variaveis = {"cliente": cliente.nome, "bem": "; ".join(bens_txt), "inicio": data_txt(c.inicio),
                  "fim": data_txt(c.fim), "numero": numero_txt(c.numero)}
     try:
@@ -219,9 +220,18 @@ def assinar(env, contrato) -> None:
                     if preco:
                         snap.update(valor_unitario=preco[0], periodicidade=it.periodicidade or preco[1])
                 env["loc.contrato_item"].browse([it.id]).write(snap)
+            from . import contrato_relatorio as CR
+            from .models import CONGELAR_RELATORIO
+
+            c = _contrato(env, c.id)
+            doc = CR.documento(env, c)
+            token = CONGELAR_RELATORIO.set(True)
+            try:
+                c.write({"estado": "assinado", "assinado_em": clock.now(), "relatorio_congelado": doc})
+            finally:
+                CONGELAR_RELATORIO.reset(token)
     except psycopg.errors.CheckViolation as exc:
         raise LocacaoErro(exc.diag.message_primary or "Bem reservado nessas datas.") from exc
-    c.write({"estado": "assinado", "assinado_em": clock.now()})
 
 
 def cancelar(env, contrato) -> None:

@@ -1384,8 +1384,7 @@ APPS: list[dict] = [
      "custom": True, "icon": "file-text", "color": "#B45309",
      "menus": [("Contratos", "/locacao/contratos"), ("Disponibilidade", "/locacao/disponibilidade"),
                ("Bens locáveis", "/locacao/bens"),
-               ("Cadastros", [("Cláusulas", "/locacao/clausulas"), ("Seções de cláusulas", "/locacao/secoes"),
-                              ("Tabela de preços", "/locacao/precos"), ("Modelos de contrato", "/locacao/modelos")])]},
+               ("Cadastros", [("Tabela de preços", "/locacao/precos"), ("Modelos de contrato", "/locacao/modelos")])]},
     # Sincronização: sem ícone na grade; os itens entram no fim do grupo Operação de Configurações (``no_grupo``;
     # sem Operação à vista, ela nasce antes de Comunicação). A pílula do cabeçalho continua sendo a entrada do dia a dia.
     {"key": "sincronizacao", "name": "Sincronização", "href": "/sincronizacao", "module": "mooduo_sync",

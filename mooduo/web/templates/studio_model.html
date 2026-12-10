@@ -10,6 +10,27 @@
 </div>
 <div class="o-content">
   <p class="o-muted o-intro"><span class="mono">{{ model }}</span>{% if info.module %} · módulo <span class="mono">{{ info.module }}</span>{% endif %}. Campo novo só aparece na tela depois de entrar numa visão (use “Colocar na tela”).</p>
+{% if opcoes %}
+  <h3 class="o-section-title">Opções da ficha</h3>
+  <form method="post" action="/studio/modelos/{{ model }}/opcoes" data-loading>
+    <div class="o-inner-group">
+      <div>
+        <label class="o-switch"><input type="checkbox" name="chatter" value="1"{% if opcoes.chatter %} checked{% endif %}><span class="o-switch-ui" aria-hidden="true"></span>
+          <span>Thread de mensagens (chatter)<small>Mensagens, notas internas, anexos e seguidores em cada registro.{% if not chatter_instalado %} O módulo Mensagens não está instalado: a opção fica guardada.{% endif %}</small></span></label>
+        <label class="o-switch"><input type="checkbox" name="atividades" value="1"{% if opcoes.atividades %} checked{% endif %}><span class="o-switch-ui" aria-hidden="true"></span>
+          <span>Atividades<small>Libera o botão Atividades e o agendamento. Precisa do chatter.</small></span></label>
+      </div>
+      <div>
+        <label class="o-switch"><input type="checkbox" name="email" value="1"{% if opcoes.email %} checked{% endif %}><span class="o-switch-ui" aria-hidden="true"></span>
+          <span>E-mail<small>Envio de e-mail pelo chatter de cada registro.{% if not email_instalado %} O módulo E-mail não está instalado: a opção só fica gravada.{% endif %}</small></span></label>
+        <label class="o-switch"><input type="checkbox" name="lista_bloqueio_email" value="1"{% if opcoes.lista_bloqueio_email %} checked{% endif %}><span class="o-switch-ui" aria-hidden="true"></span>
+          <span>Lista de bloqueio de e-mail<small>Marca o modelo na lista de bloqueio de e-mail. Precisa do e-mail.</small></span></label>
+      </div>
+    </div>
+    <button class="o-btn o-btn-secondary" type="submit">Salvar opções</button>
+  </form>
+{% endif %}
+
   <table class="o-list">
     <thead><tr><th>Campo</th><th>Nome técnico</th><th>Tipo</th><th>Regras</th><th>Cálculo</th><th></th></tr></thead>
     <tbody>

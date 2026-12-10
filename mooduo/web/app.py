@@ -2260,7 +2260,7 @@ ROTAS_SOB_DEMANDA = {
     "mooduo_website": ["site_web"],
     "mooduo_loja_roupas": ["loja_web"],                     # guarda de instalação; a da empresa é o ramo (guarda_modulos)
     "mooduo_entregas": ["entregas_web"],                    # painel (/entregas) e registro por item
-    "mooduo_locacao": ["locacao_web"],                      # contratos, retirada e devolução, disponibilidade (/locacao)
+    "mooduo_locacao": ["locacao_web", "locacao_assinatura_web"],                      # contratos, retirada e devolução, disponibilidade (/locacao)
     "mooduo_mensagens": ["chat_web"],                       # app Chat (canais); desligado na empresa: guarda_modulos dá 404
 }
 _rotas_carregadas: set[str] = set()

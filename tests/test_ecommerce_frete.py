@@ -79,12 +79,13 @@ def test_checkout_guarda_frete_autoritativo_e_rejeita_valor_adulterado(make_env,
         with make_env("A", rollback=False) as env:
             env.conn.execute("DELETE FROM ecommerce_pedido WHERE company_id=%s AND email=%s", (env.company_id, email))
             env.conn.execute("DELETE FROM ecommerce_forma_pagamento WHERE company_id=%s AND id=%s", (env.company_id, pg))
+            env.conn.execute("DELETE FROM ecommerce_publicacao WHERE company_id=%s AND produto_id=%s", (env.company_id, produto))
             if criado:
                 remover_site(env)
 
     with make_env("A", rollback=False) as env:
         site = site_da_empresa(env)
-        if site is None:
+        if not site:
             site = criar_site(env)
             criado = True
         publicar_site(env)

@@ -8,11 +8,14 @@ não enxerga o contrato, nem os bens, cláusulas e fotos dele.
 
 from __future__ import annotations
 
+from contextvars import ContextVar
 from decimal import Decimal
 
 from mooduo import clock
 from mooduo.orm import Filter, Model, computed, fields
 from mooduo.orm.domain import Raw, compile_domain
+
+from .contrato_relatorio import validar_modelo
 
 TIPOS_BEM = [("impressora", "Impressora"), ("veiculo", "Veículo"), ("equipamento", "Equipamento")]
 SITUACOES_BEM = [("disponivel", "Disponível"), ("locado", "Locado"), ("manutencao", "Em manutenção")]
@@ -23,6 +26,7 @@ TIPOS_FOTO = [("retirada", "Retirada"), ("devolucao", "Devolução")]
 PERIODICIDADES = [("impressao", "Por impressão"), ("diaria", "Diária"), ("semanal", "Semanal"), ("mensal", "Mensal"),
                   ("anual", "Anual"), ("fixo", "Fixo")]
 CAMPOS_DE_VALOR = ("quantidade", "valor_unitario", "periodicidade")
+CONGELAR_RELATORIO = ContextVar("locacao_congelar_relatorio", default=False)
 
 
 def preco_do_bem(env, bem_id, periodicidade=None):
@@ -79,6 +83,8 @@ def _igual(model, campo: str, novo, atual) -> bool:
 
 def _contrato_so_em_rascunho(model, vals, rec):
     """Assinado, o contrato não troca cliente, modelo nem período: quem muda é o cancelamento, pelo serviço."""
+    if "relatorio_congelado" in vals and not CONGELAR_RELATORIO.get():
+        raise ValueError("O relatório congelado só pode ser gravado no momento da assinatura.")
     if rec is None or rec.estado == "rascunho":
         return vals
     for campo in ("cliente_id", "modelo_id", "inicio", "fim"):
@@ -218,9 +224,11 @@ class Modelo(_Empresa):
     _description = "Modelo de contrato"
     _order = "nome"
     _rec_name = "nome"
+    _vals_hooks = [validar_modelo]
 
     nome = fields.Char("Nome", required=True)
     observacao = fields.Text("Observação")
+    xml_relatorio = fields.Text("XML do relatório")
     codigo = fields.Char("Código do modelo pronto", help="Só nos modelos que vêm com o módulo: a garantia não os duplica.")
     ativo = fields.Boolean("Ativo", default=True)
     secao_ids = fields.One2many("loc.modelo_secao", "modelo_id", "Seções, em ordem", editable=True)
@@ -279,6 +287,7 @@ class Contrato(_Empresa):
     total = fields.Numeric("Total", digits=(16, 2), help="Soma dos totais dos bens. Calculado ao gravar os bens.")
     estado = fields.Selection(ESTADOS_CONTRATO, "Situação", default="rascunho")
     assinado_em = fields.Datetime("Assinado em")
+    relatorio_congelado = fields.Json("Relatório emitido")
     observacao = fields.Text("Observação")
     criado_em = fields.Datetime("Criado em")
     item_ids = fields.One2many("loc.contrato_item", "contrato_id", "Bens do contrato", editable=True)

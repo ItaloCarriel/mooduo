@@ -37,7 +37,7 @@ class Config(Model):
         chaves = [r.pop("chave_api", None) or None for r in vals]
         chave = chaves[0] if chaves else None
         if chave:
-            credenciais.conferir_cifra(chave)          # recusa antes de criar a conta sem chave-mestra
+            credenciais.conferir_cifra(chave)  # valida antes de gravar a conta
         rs = super().create_batch(vals)
         if chave:
             credenciais.definir(self.env, rs._records[0]["company_id"], chave)

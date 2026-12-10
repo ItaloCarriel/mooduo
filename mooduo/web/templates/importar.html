@@ -50,10 +50,18 @@
       <h1>Confira as colunas</h1>
       <p class="imp-sub"><b>{{ arquivo }}</b> · {{ plural(total, 'linha', 'linhas') }} · {{ reconhecidas }} de {{ colunas|length }} colunas reconhecidas. Ajuste o que precisar; o que ficar em “Não importar” é ignorado.</p>
       {% if model == "core.produto" %}
-      <p class="imp-sub">Quando você mapear Marca ou Linha, o Mooduo reaproveita o cadastro existente ou cria o que faltar na empresa ativa, se você tiver permissão. Essa etapa não movimenta estoque.</p>
+      <p class="imp-sub">Quando você mapear Marca ou Linha, o Mooduo reaproveita o cadastro existente ou cria o que faltar na empresa ativa, se você tiver permissão. Estoque só é lançado se você marcar a opção abaixo.</p>
     {% endif %}
     <form method="post">
         <input type="hidden" name="token" value="{{ token }}">
+        {% if estoque_disponivel %}
+        <fieldset>
+          <legend>Saldo inicial e depósitos</legend>
+          <label><input type="checkbox" name="importar_estoque" value="1"> Importar saldo inicial e cadastrar os depósitos que faltam</label>
+          <p>Confira se «Localização» é de fato o nome do depósito. Saldo inicial só entra onde ainda não houve movimento. A importação não gera compra nem lançamento contábil.</p>
+          <label>Depósito padrão para linhas sem depósito <input name="deposito_padrao" maxlength="150" placeholder="Nome ou ID do depósito"></label>
+        </fieldset>
+        {% endif %}
         <div class="imp-tabela-caixa">
           <table class="imp-tabela">
             <thead><tr><th>Coluna na planilha</th><th>Vira o campo</th><th>Exemplo</th></tr></thead>
@@ -92,6 +100,9 @@
         {% if resultado.ignoradas %}<div class="imp-cartao" title="{{ plural(resultado.ignoradas, 'linha em branco ignorada', 'linhas em branco ignoradas') }}"><b>{{ resultado.ignoradas }}</b><span>em branco {{ 'ignorada' if resultado.ignoradas == 1 else 'ignoradas' }}</span></div>{% endif %}
         {% if resultado.erros %}<div class="imp-cartao erro"><b>{{ resultado.erros|length + (resultado.extras or 0) }}</b><span>{{ 'não entrou' if resultado.erros|length + (resultado.extras or 0) == 1 else 'não entraram' }}</span></div>{% endif %}
       </div>
+      {% if resultado.estoque %}
+      <p>Depósitos criados: {{ resultado.estoque.depositos_criados }} · Saldos lançados: {{ resultado.estoque.saldos_lancados }} · Saldos já importados: {{ resultado.estoque.saldos_repetidos }}</p>
+      {% endif %}
       {% if resultado.erros %}
       <div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }}
         <div><b>Linhas que não entraram</b>

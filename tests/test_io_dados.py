@@ -290,3 +290,48 @@ def test_produtos_cadastram_marcas_e_linhas_sem_duplicar(web):
     cab, *linhas = _csv(comp)
     assert len(linhas) == 2
     assert all(row[cab.index("marca_id")] == marca and row[cab.index("linha_id")] == linha for row in linhas)
+
+
+
+def test_saldo_inicial_por_deposito_so_com_opcao_e_sem_repetir(web):
+    tag = uuid_curto()
+    produto = f"Saldo #{tag}"
+    ponto = f"Depósito {tag}"
+    url = "/produtos/importar"
+    cab = ["Código", "Descrição", "Unidade", "Estoque", "Localização", "Preço de custo"]
+    mapa = ["sku", "nome", "uom", "_saldo_inicial", "_saldo_deposito", "_saldo_custo"]
+
+    def importar(registros, *, estoque=False, padrao=""):
+        arquivo = io.StringIO()
+        csv.writer(arquivo).writerows([cab, *registros])
+        passo = web.post(url, files={"arquivo": ("saldo.csv", arquivo.getvalue().encode(), "text/csv")})
+        assert _escolhidos(passo.text) == mapa
+        assert 'name="importar_estoque"' in passo.text
+        dados = {"token": _token(passo.text), "campo": mapa, "deposito_padrao": padrao}
+        if estoque:
+            dados["importar_estoque"] = "1"
+        return web.post(url, data=dados).text
+
+    linha = [tag, produto, "UN", "3,125", ponto, "10,25"]
+    assert "1 registro criado" in importar([linha])
+    assert produto not in web.get("/estoque/movimentos").text
+    primeira = importar([linha], estoque=True)
+    assert "Depósitos criados: 1" in primeira and "Saldos lançados: 1" in primeira
+    assert produto in web.get("/estoque/movimentos").text
+    repetida = importar([[*linha[:4], ponto.upper(), linha[5]]], estoque=True)
+    assert "Depósitos criados: 0" in repetida and "Saldos já importados: 1" in repetida
+    assert "Saldos lançados: 0" in repetida
+    assert web.get("/estoque/movimentos").text.count(produto) == 1
+
+    divergente = importar([[tag, "Nome que não deve sobrescrever", "UN", "8", ponto, "10,25"]], estoque=True)
+    assert "Já existe saldo inicial diferente" in divergente
+    assert produto in web.get(f"/produtos?q={tag}").text
+    assert "Nome que não deve sobrescrever" not in web.get(f"/produtos?q={tag}").text
+
+    com_padrao = importar([[tag + "B", f"Outro {tag}", "PC", "5", "", ""]], estoque=True, padrao=ponto)
+    assert "Depósitos criados: 0" in com_padrao and "Saldos lançados: 1" in com_padrao
+    sem_ponto = importar([[tag + "C", f"Sem depósito {tag}", "PC", "5", "", ""]], estoque=True)
+    assert "Informe o depósito da linha" in sem_ponto
+    assert f"Sem depósito {tag}" not in web.get(f"/produtos?q={tag}").text
+    invalido = importar([[tag + "D", f"Inválido {tag}", "PC", "1.2,5", f"Outro depósito {tag}", ""]], estoque=True)
+    assert "Saldo inicial:" in invalido and "Depósitos criados: 0" in invalido

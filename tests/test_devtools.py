@@ -63,7 +63,8 @@ def test_menu_da_lista_e_do_formulario_mostra_modelo_visao_e_registro():
 def _ficha_usuario(html: str) -> dict:
     empresa = re.search(r'name="company_id" value="([0-9a-f-]{36})"', html).group(1)
     empresas = re.findall(r'name="company_ids" value="([0-9a-f-]{36})"[^>]*checked', html)
-    return {"company_id": empresa, "company_ids": empresas or [empresa]}
+    parceiro = re.search(r'name="parceiro_id" value="([0-9a-f-]{36})"', html).group(1)
+    return {"company_id": empresa, "company_ids": empresas or [empresa], "parceiro_id": parceiro}
 
 
 def test_so_desenvolvedor_ve_a_baratinha_e_o_tecnico():

@@ -258,27 +258,74 @@ def test_gerar_comissao_valida_deve_criar_fatura_em_rascunho_e_abri_la(web_qa):
 
 
 # ------------------------------------------------------------------ pedidos e carrinho
-def _pedido_rascunho(cid, sku):
+def _pedido_rascunho(cid, sku, uid=None, *, informar_forma=True):
+    from mooduo.addons.mooduo_settings.pagamento import garantir_padroes
+
     with env_commit(cid) as env:
         cli = env["core.parceiro"].create({"nome": f"Cli {sku}", "tipo_pessoa": "fisica", "eh_cliente": True})
-        ped = env["venda.pedido"].create({"parceiro_id": cli.id, "item_ids": [("create", {
+        if uid:
+            v = env["core.parceiro"].create({"nome": f"Vendedor {sku}", "tipo_pessoa": "fisica",
+                                              "eh_funcionario": True, "eh_vendedor": True})
+            env.conn.execute("UPDATE core_user SET parceiro_id = %s WHERE id = %s", (v.id, uid))
+        garantir_padroes(env)
+        forma = env["pgto.forma"].search(Filter.eq("company_id", cid), limit=1)
+        ped = env["venda.pedido"].create({"parceiro_id": cli.id,
+                                         "forma_pagamento_id": forma.id if informar_forma else None,
+                                         "item_ids": [("create", {
             "descricao": "Serviço", "quantidade": D("2"), "preco_unitario": D("30")})]})
         return ped.id
 
 
+def test_confirmar_pedido_exige_parceiro_do_operador_e_forma_de_pagamento(web_qa):
+    cid, uid = web_qa.empresa.id, web_qa.empresa.user_id
+    with env_commit(cid) as env:
+        env.conn.execute("UPDATE core_user SET parceiro_id = NULL WHERE id = %s", (uid,))
+    sem_operador = _pedido_rascunho(cid, "W-SEM-OPERADOR")
+    r = web_qa.post(f"/vendas/{sem_operador}/confirmar", follow_redirects=True)
+    assert "vinculado a um parceiro" in r.text
+    sem_forma = _pedido_rascunho(cid, "W-SEM-FORMA", uid, informar_forma=False)
+    r = web_qa.post(f"/vendas/{sem_forma}/confirmar-faturar", follow_redirects=True)
+    assert "Informe a forma de pagamento" in r.text
+    with env_commit(cid) as env:
+        assert env["venda.pedido"].browse([sem_operador]).estado == "rascunho"
+        assert env["venda.pedido"].browse([sem_forma]).estado == "rascunho"
+
+
+def test_lancar_fatura_de_cliente_exige_condicao_sem_alterar_rascunho(web_qa):
+    cid, uid = web_qa.empresa.id, web_qa.empresa.user_id
+    pid = _pedido_rascunho(cid, "W-SEM-CONDICAO", uid)
+    with env_commit(cid) as env:
+        fat = F.faturar_venda(env, F.confirmar_venda(env, env["venda.pedido"].browse([pid])))
+        fid, = fat.ids
+        assert not fat.condicao_id
+    r = web_qa.post(f"/financeiro/movimentos/{fid}/lancar", follow_redirects=True)
+    assert "Informe a condição de pagamento" in r.text
+    with env_commit(cid) as env:
+        fat = env["fin.movimento"].browse([fid])
+        assert fat.estado == "rascunho"
+        cond = env["pgto.condicao"].search(Filter.eq("company_id", cid), limit=1)
+        fat.write({"condicao_id": cond.id})
+    web_qa.post(f"/financeiro/movimentos/{fid}/lancar")
+    with env_commit(cid) as env:
+        assert env["fin.movimento"].browse([fid]).estado == "lancado"
+
+
 def test_confirmar_pedido_pela_rota_deve_mudar_o_estado_e_gerar_carrinho(web_qa):
-    pid = _pedido_rascunho(web_qa.empresa.id, "W-PED1")
+    pid = _pedido_rascunho(web_qa.empresa.id, "W-PED1", web_qa.empresa.user_id)
     r = web_qa.post(f"/vendas/{pid}/confirmar", follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == f"/vendas/{pid}"
     with env_commit(web_qa.empresa.id) as env:
-        assert env["venda.pedido"].browse([pid]).estado == "confirmado"
+        ped = env["venda.pedido"].browse([pid])
+        assert ped.estado == "confirmado"
+        assert ped.vendedor_id == env.conn.execute(
+            "SELECT parceiro_id FROM core_user WHERE id = %s", (web_qa.empresa.user_id,)).fetchone()[0]
         assert env["ped.carrinho"].search_count(Filter.eq("venda_id", pid)) == 1
     r2 = web_qa.post(f"/vendas/{pid}/confirmar", follow_redirects=True)
     assert "em rascunho" in r2.text                                            # segunda confirmação mostra o erro
 
 
 def test_confirmar_e_faturar_deve_abrir_a_fatura_em_rascunho(web_qa):
-    pid = _pedido_rascunho(web_qa.empresa.id, "W-PED2")
+    pid = _pedido_rascunho(web_qa.empresa.id, "W-PED2", web_qa.empresa.user_id)
     r = web_qa.post(f"/vendas/{pid}/confirmar-faturar", follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"].startswith("/financeiro/movimentos/")
     with env_commit(web_qa.empresa.id) as env:
@@ -294,7 +341,7 @@ def test_confirmar_e_faturar_pedido_inexistente_deve_voltar_com_erro(web_qa):
 
 
 def test_botao_faturas_do_pedido_sem_fatura_avisa_e_com_uma_abre_direto(web_qa):
-    pid = _pedido_rascunho(web_qa.empresa.id, "W-PED3")
+    pid = _pedido_rascunho(web_qa.empresa.id, "W-PED3", web_qa.empresa.user_id)
     r = web_qa.get(f"/vendas/{pid}/faturas", follow_redirects=True)  # em rascunho ainda não há fatura
     assert "ainda não tem fatura" in r.text
     web_qa.post(f"/vendas/{pid}/confirmar")                             # a venda confirmada já nasce com a fatura em rascunho
@@ -302,14 +349,14 @@ def test_botao_faturas_do_pedido_sem_fatura_avisa_e_com_uma_abre_direto(web_qa):
     assert r.status_code == 303 and r.headers["location"].startswith("/financeiro/movimentos/")
     web_qa.post(f"/vendas/{pid}/confirmar-faturar")                    # já confirmado: a rota recusa e não cria outra fatura
     assert web_qa.get(f"/vendas/{pid}/faturas", follow_redirects=False).headers["location"] == r.headers["location"]
-    outro = _pedido_rascunho(web_qa.empresa.id, "W-PED3B")
+    outro = _pedido_rascunho(web_qa.empresa.id, "W-PED3B", web_qa.empresa.user_id)
     web_qa.post(f"/vendas/{outro}/confirmar-faturar")
     r = web_qa.get(f"/vendas/{outro}/faturas", follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"].startswith("/financeiro/movimentos/")
 
 
 def test_imprimir_e_pdf_do_pedido_devem_responder(web_qa):
-    pid = _pedido_rascunho(web_qa.empresa.id, "W-PED4")
+    pid = _pedido_rascunho(web_qa.empresa.id, "W-PED4", web_qa.empresa.user_id)
     web_qa.post(f"/vendas/{pid}/confirmar")
     imp = web_qa.get(f"/vendas/{pid}/imprimir")
     assert imp.status_code == 200 and "60,00" in imp.text
@@ -325,7 +372,7 @@ def test_carrinho_pelas_rotas_conclui_cancela_e_reabre(web_qa):
         conn.execute("""INSERT INTO acesso_usuario_grupo (grupo_id, user_id)
                         SELECT id, %s FROM acesso_grupo WHERE categoria = 'entregas' AND nome = 'Administrador'
                         ON CONFLICT DO NOTHING""", (web_qa.empresa.user_id,))
-    pid = _pedido_rascunho(web_qa.empresa.id, "W-CAR")
+    pid = _pedido_rascunho(web_qa.empresa.id, "W-CAR", web_qa.empresa.user_id)
     web_qa.post(f"/vendas/{pid}/confirmar")
     with env_commit(web_qa.empresa.id) as env:
         cid = list(env["ped.carrinho"].search(Filter.eq("venda_id", pid)))[0].id

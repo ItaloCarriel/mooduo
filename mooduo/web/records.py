@@ -23,6 +23,7 @@ from .app import (PAGE_SIZE, company_label, company_setting, eh_celular, env_of,
                   neighbours, only_digits, pick_view, plural, record_log, render, templates, toast, url_with)
 from .renderer import FormHelper, ListHelper, SearchSpec, image_type, nested_fields, perfil_do_env, podar_grupos
 from . import busca_avancada as BUSCA
+from . import regras_venda as REGRAS_VENDA
 
 router = APIRouter()
 
@@ -173,6 +174,7 @@ CONFIG.update({
                                empty_text="A conta de débito e a de crédito de cada movimentação do sistema, por regime."),
     "venda.pedido": _fin("/vendas", "Pedidos de venda", "pedido de venda", "pedidos de venda",
                          "Novo pedido", empty_text="Confirme o pedido e depois gere a fatura de cliente.",
+                         clean=REGRAS_VENDA.limpar_pedido_venda,
                          no_archive=True, select=True, app="vendas",
                          stages=[("rascunho", "Rascunho"), ("confirmado", "Confirmado"), ("faturado", "Faturado")]),
     "compra.pedido": _fin("/compras", "Pedidos de compra", "pedido de compra", "pedidos de compra",
@@ -182,7 +184,8 @@ CONFIG.update({
     "fin.movimento": _fin("/financeiro/movimentos", "Faturas e lançamentos", "lançamento", "lançamentos",
                           "Novo lançamento",
                           empty_text="Fatura de cliente, fatura de fornecedor ou lançamento de débito e crédito.",
-                          no_archive=True, select=True, stages=[("rascunho", "Rascunho"), ("lancado", "Lançado")]),
+                          no_archive=True, select=True, clean=REGRAS_VENDA.limpar_fatura_cliente,
+                          stages=[("rascunho", "Rascunho"), ("lancado", "Lançado")]),
     "ped.carrinho": _fin("/carrinhos", "Carrinhos", "carrinho", "carrinhos", "Novo carrinho", no_archive=True, app="vendas",
                          empty_text="O carrinho nasce quando um pedido de venda ou de compra é confirmado.",
                          stages=[("pendente", "Pendente"), ("parcial", "Parcial"), ("concluido", "Concluído")]),
@@ -376,7 +379,7 @@ CONFIG.update({
         archive_one="sai do seletor de empresas e das listas; os dados dela continuam guardados.",
         archive_many="As empresas selecionadas saem do seletor e das listas; os dados continuam guardados."),
     "core.user": _admin_cfg(
-        "/configuracoes/usuarios", "Usuários", "usuário", "usuários", "Cadastrar usuário",
+        "/configuracoes/usuarios", "Usuários", "usuário", "usuários", "Cadastrar usuário", clean=REGRAS_VENDA.limpar_usuario_interno,
         archive_one="não consegue mais entrar; o histórico do que ele fez continua salvo.",
         archive_many="Os usuários selecionados não conseguem mais entrar; o histórico continua salvo."),
 })

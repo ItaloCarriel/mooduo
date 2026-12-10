@@ -16,6 +16,7 @@ from ..orm import Filter
 from .app import brl, env_of, friendly_error, load_context, render, toast
 from .fatura_smart import botoes_fiscais_fatura
 from .records import CONFIG
+from .regras_venda import limpar_fatura_cliente, validar_confirmacao_venda
 
 router = APIRouter()
 
@@ -206,6 +207,7 @@ def _garantir_pagamentos(env):
 
 CONFIG["venda.pedido"]["antes_form"] = _garantir_pagamentos
 CONFIG["compra.pedido"]["antes_form"] = _garantir_pagamentos
+CONFIG["fin.movimento"]["antes_form"] = _garantir_pagamentos
 def botoes_carrinho(rec) -> list[dict]:
     if not rec or not rec.id:
         return []
@@ -286,7 +288,11 @@ def _acao(request, model: str, rid: uuid.UUID, fn, ok: str, *, destino=None, avi
 
 @router.post("/vendas/{rid}/confirmar")
 def venda_confirmar(request: Request, rid: uuid.UUID):
-    return _acao(request, "venda.pedido", rid, confirmar_venda, "Pedido confirmado.")
+    def confirmar(env, rec):
+        validar_confirmacao_venda(env, rec)
+        return confirmar_venda(env, rec)
+
+    return _acao(request, "venda.pedido", rid, confirmar, "Pedido confirmado.")
 
 
 @router.post("/financeiro/movimentos/{rid}/emitir-nfe")
@@ -360,6 +366,7 @@ def venda_confirmar_faturar(request: Request, rid: uuid.UUID):
             ped = env["venda.pedido"].browse([rid])
             if not ped:
                 raise FaturaErro("Registro não encontrado nesta empresa.")
+            validar_confirmacao_venda(env, ped)
             aviso = aviso_de_credito(env, ped)
             mov = confirmar_e_faturar_venda(env, ped)
             nome_ped = ped.nome
@@ -741,7 +748,11 @@ def compra_confirmar(request: Request, rid: uuid.UUID):
 
 @router.post("/financeiro/movimentos/{rid}/lancar")
 def movimento_lancar(request: Request, rid: uuid.UUID):
-    return _acao(request, "fin.movimento", rid, lancar, "Lançamento confirmado.")
+    def lancar_pela_interface(env, rec):
+        limpar_fatura_cliente(env, {}, rec)
+        return lancar(env, rec)
+
+    return _acao(request, "fin.movimento", rid, lancar_pela_interface, "Lançamento confirmado.")
 
 
 @router.post("/financeiro/movimentos/{rid}/cancelar")

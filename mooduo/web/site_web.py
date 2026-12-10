@@ -205,6 +205,13 @@ def _publico(request: Request, chave: str, caminho: str):
         from ..addons.mooduo_ecommerce.servico import LOJA, instalada
 
         normalizado = "/" + caminho.strip("/")
+        if normalizado == LOJA + "/conta/google/retorno":
+            # O callback nunca renderiza conteúdo editável do site com parâmetros OAuth.
+            if not site.no_ar or not instalada(env):
+                return HTMLResponse("Esta página não está no ar.", status_code=404)
+            from .ecommerce_web import render_loja
+
+            return render_loja(request,chave,env,site,normalizado)
         if (not resolvido and site.no_ar and (normalizado == LOJA or normalizado.startswith(LOJA + "/"))
                 and instalada(env)):
             from .ecommerce_web import render_loja

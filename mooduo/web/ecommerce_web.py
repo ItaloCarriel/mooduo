@@ -16,7 +16,7 @@ from ..addons.mooduo_ecommerce import configuracao as C, frete as F, online, pag
 from ..addons.mooduo_website.servico import achar_endereco, resolver_publico
 from .csrf import novo_token
 from .limite_login import ip_do_cliente
-from ..addons.mooduo_ecommerce import conta as A, ficha_publica as D
+from ..addons.mooduo_ecommerce import conta as A, ficha_publica as D, login_externo as L
 
 router = APIRouter(prefix="/site/ecommerce")
 SESSAO = "ecommerce_carrinho"
@@ -67,7 +67,21 @@ def _base(request, chave):
     return S.LOJA if chave_do_host(request.url.hostname or "") == chave else f"/s/{chave}{S.LOJA}"
 
 
+def _callback_google(request, chave):
+    return str(request.url.replace(path=_base(request,chave) + "/conta/google/retorno", query="", fragment=""))
+
+
+def _login_ok(env, site, request, sessao, nova):
+    A.sair(env, site, sessao.get("cliente_token"))
+    sessao["cliente_token"] = nova
+    for k in ("fretes", "ultimo", "ultimo_chave", "ultimo_cliente", "sms_desafio"):
+        sessao.pop(k, None)
+    sessao.update(token=novo_token(), chave=str(uuid.uuid4()))
+    request.session[SESSAO] = sessao
+
+
 def _no_cache(response):
+    response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Cache-Control"] = "private, no-store"
     return response
 
@@ -185,10 +199,37 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
                     pagamentos=P.opcoes(env,max((d["total"] for d in entregas),default=subtotal)),indisponivel=len(itens)!=len(quantidades),
                     removidos=[p for p in quantidades if p not in {i["id"] for i in itens}])
         titulo = "Carrinho"
+    elif caminho == raiz + "/conta/google/retorno":
+        cfg = L.configuracao(env.company_id,site.id).get("google")
+        from urllib.parse import parse_qs
+
+        try:
+            query = getattr(request.state,"loja_google_query",b"")
+            if len(query) > 4096:
+                raise A.ContaErro(L.DADOS_INVALIDOS)
+            params = parse_qs(query.decode("ascii"),max_num_fields=12)
+            state, code = params.get("state",[]), params.get("code",[])
+            if not cfg or not sessao or params.get("error") or len(state) != 1 or len(code) != 1:
+                raise A.ContaErro(L.DADOS_INVALIDOS)
+            nova = L.validar_google(env,site,sessao["token"],cfg,_callback_google(request,chave),state[0],code[0],
+                                   ip_do_cliente(request))
+            _login_ok(env,site,request,sessao,nova)
+            destino = prefixo + "/carrinho"
+        except (A.ContaErro, ValueError, UnicodeError):
+            sessao["google_erro"] = True
+            request.session[SESSAO] = sessao
+            destino = prefixo + "/conta"
+        return _no_cache(RedirectResponse(destino,status_code=303))
     elif caminho == raiz + "/conta":
         if loja["cliente"]:
             return _no_cache(RedirectResponse(prefixo + "/carrinho", status_code=303))
-        loja["tela"] = "conta"
+        cfg_login = L.configuracao(env.company_id,site.id)
+        loja.update(tela="conta", google_visivel=(cfg_login.get("google",{}).get("redirect_uri") ==
+                                                  _callback_google(request,chave)),
+                    sms_visivel="sms" in cfg_login, sms_desafio=bool(sessao.get("sms_desafio")))
+        if sessao.pop("google_erro", False):
+            loja["erro"] = L.DADOS_INVALIDOS
+            request.session[SESSAO] = sessao
         titulo = "Acesse sua conta"
     elif caminho == raiz + "/pedido-recebido" and not loja["cliente"] and sessao.get("ultimo_cliente"):
         return _no_cache(RedirectResponse(prefixo + "/conta", status_code=303))
@@ -239,6 +280,30 @@ async def acao_publica(request, chave):
         destino = _base(request,chave)+"/carrinho"
         try:
             acao,pid = form.get("acao"),_id(form.get("produto"))
+            if acao in {"google_iniciar", "sms_iniciar", "sms_confirmar"}:
+                try:
+                    cfg_login = L.configuracao(env.company_id,site.id)
+                    ip = ip_do_cliente(request)
+                    if acao == "google_iniciar":
+                        if "google" not in cfg_login:
+                            raise A.ContaErro(L.DADOS_INVALIDOS)
+                        url = L.iniciar_google(env,site,sessao["token"],cfg_login["google"],
+                                               _callback_google(request,chave),ip)
+                        return _no_cache(RedirectResponse(url,status_code=303))
+                    if "sms" not in cfg_login:
+                        raise A.ContaErro(L.DADOS_INVALIDOS)
+                    if acao == "sms_iniciar":
+                        sessao["sms_desafio"] = await run_in_threadpool(
+                            L.iniciar_sms,env,site,sessao["token"],cfg_login["sms"],form.get("telefone",""),ip)
+                        request.session[SESSAO] = sessao
+                        return _no_cache(RedirectResponse(_base(request,chave) + "/conta",status_code=303))
+                    nova = await run_in_threadpool(
+                        L.validar_sms,env,site,sessao["token"],cfg_login["sms"],sessao.get("sms_desafio"),
+                        form.get("codigo",""),ip)
+                    _login_ok(env,site,request,sessao,nova)
+                    return _no_cache(RedirectResponse(destino,status_code=303))
+                except A.ContaErro as exc:
+                    return render_loja(request,chave,env,site,S.LOJA + "/conta",erro=str(exc),codigo=422)
             if acao in {"entrar", "cadastrar", "sair"}:
                 try:
                     if acao == "sair":
@@ -257,7 +322,7 @@ async def acao_publica(request, chave):
                 except A.ContaErro as exc:
                     return render_loja(request, chave, env, site, S.LOJA + "/conta", erro=str(exc), codigo=422,
                                        dados={"email":form.get("email", "")[:254],"nome":form.get("nome", "")[:120]})
-                for k in ("fretes", "ultimo", "ultimo_chave", "ultimo_cliente"):
+                for k in ("fretes", "ultimo", "ultimo_chave", "ultimo_cliente", "sms_desafio"):
                     sessao.pop(k, None)
                 sessao.update(token=novo_token(), chave=str(uuid.uuid4()))
                 request.session[SESSAO] = sessao

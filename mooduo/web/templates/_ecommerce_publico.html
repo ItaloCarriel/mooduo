@@ -16,6 +16,28 @@
     {% include "_ecommerce_avaliacoes.html" %}
   {% elif loja.tela == "conta" %}
     <p>Entre na sua conta da loja para finalizar o pedido. Seu carrinho será mantido.</p>
+    {% if loja.google_visivel %}
+    <form class="shop-form" method="post" action="{{ loja.url }}/acao">
+      {{ acao("google_iniciar") }}
+      <button type="submit" class="site-botao">Entrar com Google</button>
+    </form>
+    {% endif %}
+    {% if loja.sms_visivel %}
+    <form class="shop-form shop-checkout" method="post" action="{{ loja.url }}/acao">
+      {{ acao("sms_iniciar") }}
+      <h2>Entrar com celular</h2>
+      <p>O número será enviado ao provedor de verificação para enviar um código de acesso.</p>
+      <label>Celular com código do país<input type="tel" name="telefone" autocomplete="tel" maxlength="32" placeholder="+55..." required></label>
+      <button type="submit" class="site-botao">Enviar código por SMS</button>
+    </form>
+    {% if loja.sms_desafio %}
+    <form class="shop-form shop-checkout" method="post" action="{{ loja.url }}/acao">
+      {{ acao("sms_confirmar") }}
+      <label>Código recebido<input name="codigo" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{4,10}" maxlength="10" required></label>
+      <button type="submit" class="site-botao">Confirmar código</button>
+    </form>
+    {% endif %}
+    {% endif %}
     <form class="shop-form shop-checkout" method="post" action="{{ loja.url }}/acao">
       {{ acao("entrar") }}
       <h2>Já tenho conta</h2>
@@ -97,7 +119,11 @@
       <input type="hidden" name="frete_{{ d.id }}" value="{{ d.valor }}">
       {% endfor %}</fieldset>
       <label>Forma de pagamento<select name="pagamento" required>{% for p in loja.pagamentos %}<option value="{{ p.id }}">{{ p.nome }}</option>{% endfor %}</select></label>
-      <p>Pedido em nome de <strong>{{ loja.cliente.nome }}</strong> ({{ loja.cliente.email }}).</p>
+      <p>Pedido em nome de <strong>{{ loja.cliente.nome }}</strong>{% if loja.cliente.email %} ({{ loja.cliente.email }}){% endif %}.</p>
+      {% if not loja.cliente.email %}
+      <label>Nome para este pedido<input name="nome" autocomplete="name" minlength="2" maxlength="120" value="{{ loja.dados.nome or '' }}" required></label>
+      <label>E-mail de contato para este pedido<input type="email" name="email" autocomplete="email" maxlength="254" value="{{ loja.dados.email or '' }}" required></label>
+      {% endif %}
       <label>Telefone (opcional)<input name="telefone" type="tel" autocomplete="tel" maxlength="25" value="{{ loja.dados.telefone or '' }}"></label>
       <label>Endereço completo (se for entrega)<textarea name="endereco" autocomplete="street-address" maxlength="240">{{ loja.dados.endereco or '' }}</textarea></label>
       <p>Seus dados ficam com a loja para processar este pedido. Se escolher pagamento online, o provedor abre uma página própria e confirma o pagamento à loja. Nunca informe dados de cartão no Mooduo.</p>

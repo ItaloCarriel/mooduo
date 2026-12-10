@@ -13,7 +13,7 @@ from tests.test_entrada import _produto
 from tests.test_fatura import _cliente
 
 
-def preparar(env, monkeypatch):
+def preparar(env, monkeypatch, *, reservar=True):
     monkeypatch.setenv('MOODUO_INFINITEPAY_PILOTO', 'valor-simulado-sem-credencial')
     cli = _cliente(env)
     prod = _produto(env, 'INFINITEPAY-PILOTO', valor_compra=Decimal('1'))
@@ -28,9 +28,9 @@ def preparar(env, monkeypatch):
     env['infinitepay.config'].create({'nome': 'Piloto', 'handle': 'lojapiloto', 'diario_id': diario.id,
                                      'segredo_ref': 'MOODUO_INFINITEPAY_PILOTO',
                                      'url_publica': 'https://erp.exemplo.com'})
-    rid = S.reservar(env, linha.id)
-    cob = S._one(env, 'SELECT * FROM infinitepay_cobranca WHERE id=%s', (rid,))
-    return SimpleNamespace(linha=linha, diario=diario, rid=rid, cob=cob)
+    rid = S.reservar(env, linha.id) if reservar else None
+    cob = S._one(env, 'SELECT * FROM infinitepay_cobranca WHERE id=%s', (rid,)) if rid else None
+    return SimpleNamespace(linha=linha, diario=diario, rid=rid, cob=cob, fat=fat, ped=ped)
 
 
 def evento(env, cob, nsu='nsu-piloto'):
@@ -58,6 +58,14 @@ def test_webhook_e_retorno_repetidos_baixam_uma_vez(make_env, monkeypatch):
         cob = S._one(env, 'SELECT * FROM infinitepay_cobranca WHERE id=%s', (t.rid,))
         assert cob['estado'] == 'baixada' and cob['pagamento_id']
         assert env['fin.parcela_baixa'].search(Filter.eq('pagamento_id', cob['pagamento_id'])).ids
+        pagamento = env['fin.movimento'].browse([cob['pagamento_id']])
+        assert pagamento.estado == 'lancado' and pagamento.diario_id == t.diario.id
+        lancamentos = env.conn.execute(
+            'SELECT conta_id,debito,credito FROM fin_movimento_linha WHERE movimento_id=%s',
+            (pagamento.id,)).fetchall()
+        assert (t.linha.conta_id, Decimal('0'), Decimal('150')) in lancamentos
+        assert (t.diario.conta_padrao_id, Decimal('150'), Decimal('0')) in lancamentos
+        assert F.residual_da_linha(env, t.linha, t.fat) == 0
 
 
 @pytest.mark.parametrize('alteracao', [{'amount': 14999}, {'amount': '15000'}, {'paid_amount': 14999}])
@@ -116,3 +124,81 @@ def test_falha_de_rede_preserva_evento_para_reprocessar(make_env, monkeypatch):
         S.processar_evento(env, ev['id'], client)
         ev = S._one(env, 'SELECT * FROM infinitepay_evento WHERE id=%s', (ev['id'],))
         assert ev['estado'] == 'fila' and ev['tentativas'] == 1 and not ev['pagamento_id']
+
+
+def test_lista_ficha_e_botao_da_venda_geram_so_um_checkout(make_env, monkeypatch):
+    from contextlib import nullcontext
+
+    from fastapi.testclient import TestClient
+
+    from mooduo.seed import ADMIN_PASSWORD
+    from mooduo.web import app as W
+    from mooduo.web import fatura_web, infinitepay_web
+
+    link = 'https://buy.infinitepay.io/lojapiloto/teste'
+    provedor = Mock(return_value=link)
+    with make_env('A') as env:
+        t = preparar(env, monkeypatch, reservar=False)
+        ctx_original = infinitepay_web._ctx
+
+        def contexto(request):
+            ctx = ctx_original(request)
+            return {**ctx, 'company_id': env.company_id, 'company_ids': [env.company_id]}
+
+        # Só para as transações da cobrança: registros sintéticos ficam dentro da transação descartável.
+        monkeypatch.setattr(W, 'env_of', lambda ctx: nullcontext(env))
+        monkeypatch.setattr(infinitepay_web, '_ctx', contexto)
+        fake_db = SimpleNamespace(pooled_env=lambda **kw: nullcontext(env))
+        monkeypatch.setattr(S, 'enviar_cobranca', lambda cid, rid: S._enviar_uma(fake_db, cid, rid=rid))
+        monkeypatch.setattr(S.Cliente, 'criar', provedor)
+        assert any(f'/infinitepay?movimento={t.fat.id}' == b['url'] for b in fatura_web.botoes_venda(t.ped))
+        with TestClient(W.app) as client:
+            client.post('/login', data={'login': 'admin', 'senha': ADMIN_PASSWORD})
+            lista = client.get(f'/infinitepay?movimento={t.fat.id}')
+            assert lista.status_code == 200 and '<table class="o-list">' in lista.text and 'Filtros e agrupamentos' in lista.text
+            novo = client.get(f'/infinitepay/novo?movimento={t.fat.id}')
+            assert novo.status_code == 200 and f'/infinitepay/gerar/{t.linha.id}' in novo.text
+            pr = client.post(f'/infinitepay/gerar/{t.linha.id}', follow_redirects=False)
+            assert pr.status_code == 303 and pr.headers['location'].startswith('/infinitepay/cobrancas/')
+            ficha = client.get(pr.headers['location'])
+            assert ficha.status_code == 200 and link in ficha.text and 'Copiar link' in ficha.text
+            repetida = client.post(f'/infinitepay/gerar/{t.linha.id}', follow_redirects=False)
+            assert repetida.headers['location'] == pr.headers['location']
+            lista = client.get(f'/infinitepay?movimento={t.fat.id}&estado=aberta')
+            assert link in lista.text and 'Abrir link de pagamento' in lista.text
+            assert link not in client.get(f'/infinitepay?movimento={t.fat.id}&estado=baixada').text
+        assert provedor.call_count == 1
+        assert F.residual_da_linha(env, t.linha, t.fat) == Decimal('150')
+
+
+def test_agendador_enxerga_infinitepay_instalado_sem_reinicio(monkeypatch, conn):
+    from contextlib import nullcontext
+
+    from mooduo.addons.mooduo_studio import automacao
+    from mooduo.web import app as W
+
+    mudanca = iter([set(), {'mooduo_infinitepay'}])
+    voltas = iter([False, False, True])
+    tick = Mock()
+    monkeypatch.setattr(W, '_modulos_ativos', set())
+    monkeypatch.setattr(W.db, 'init_pool', lambda: SimpleNamespace(connection=lambda: nullcontext(conn)))
+    monkeypatch.setattr(W, 'installed_modules', lambda c: next(mudanca))
+    monkeypatch.setattr(automacao, 'tick', lambda c: None)
+    monkeypatch.setattr(S, 'tick', tick)
+    W._scheduler_loop(1, SimpleNamespace(wait=lambda interval: next(voltas)))
+    tick.assert_called_once_with()
+
+
+def test_nao_envia_link_em_fila_se_a_parcela_ja_foi_baixada(make_env, monkeypatch):
+    from contextlib import nullcontext
+
+    provedor = Mock()
+    monkeypatch.setattr(S.Cliente, 'criar', provedor)
+    with make_env('A') as env:
+        t = preparar(env, monkeypatch)
+        F.pagar_ou_receber(env, t.linha.id, t.diario.id)
+        fake_db = SimpleNamespace(pooled_env=lambda **kw: nullcontext(env))
+        assert S._enviar_uma(fake_db, env.company_id, rid=t.rid) is True
+        cob = S._one(env, 'SELECT estado,url FROM infinitepay_cobranca WHERE id=%s', (t.rid,))
+        assert cob['estado'] == 'divergencia' and cob['url'] is None
+    provedor.assert_not_called()

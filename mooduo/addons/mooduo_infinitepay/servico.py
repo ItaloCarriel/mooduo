@@ -27,7 +27,8 @@ def titulo(env, linha_id):
     if not ln or ln.company_id != env.company_id or ln.tipo_linha != 'contrapartida' or not ln.parcela_id:
         raise InfinitePayErro('Escolha uma parcela a receber da empresa ativa.')
     mov = env['fin.movimento'].browse([ln.movimento_id])
-    if mov.estado != 'lancado' or mov.estornado or mov.estorno_de or acao_da_linha(mov.tipo, ln) != 'receber':
+    if (mov.tipo != 'venda' or mov.estado != 'lancado' or mov.estornado or mov.estorno_de
+            or acao_da_linha(mov.tipo, ln) != 'receber'):
         raise InfinitePayErro('O título precisa estar lançado e ser de recebimento.')
     return ln, mov
 
@@ -183,11 +184,19 @@ def _tick_empresa(db, cid):
             processar_evento(env, ev['id'])
 
 
-def _enviar_uma(db, cid) -> bool:
+def enviar_cobranca(cid, rid) -> bool:
+    """Processa só a cobrança escolhida e já confirmada, sem consumir a fila inteira."""
+    from mooduo import db
+
+    return _enviar_uma(db, cid, rid=rid)
+
+
+def _enviar_uma(db, cid, *, rid=None) -> bool:
     """Envia uma cobrança da fila. False: fila vazia ou chave indisponível (nada foi enviado, nada é marcado)."""
     with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
         cob = _one(env, "SELECT * FROM infinitepay_cobranca WHERE company_id=%s AND estado='fila' "
-                   'ORDER BY criado_em LIMIT 1 FOR UPDATE SKIP LOCKED', (cid,))
+                   "AND expira_em>now() AND (%s::uuid IS NULL OR id=%s) "
+                   'ORDER BY criado_em LIMIT 1 FOR UPDATE SKIP LOCKED', (cid, rid, rid))
         if not cob:
             return False
         try:
@@ -196,6 +205,17 @@ def _enviar_uma(db, cid) -> bool:
             # Fail closed: sem chave utilizável a cobrança fica na fila até a configuração ser corrigida.
             log.error('Fila InfinitePay parada na empresa %s: chave da API indisponível; nada foi enviado.', cid)
             return False
+        env.conn.execute('SELECT id FROM fin_movimento_linha WHERE id=%s FOR UPDATE', (cob['linha_id'],))
+        try:
+            ln, mov = titulo(env, cob['linha_id'])
+            elegivel = residual_da_linha(env, ln, mov) == Decimal(cob['valor_centavos']) / 100
+        except InfinitePayErro:
+            elegivel = False
+        if not elegivel:
+            env.conn.execute("UPDATE infinitepay_cobranca SET estado='divergencia', "
+                             "detalhe='Título ou saldo mudou antes do envio; nenhum link foi gerado.' "
+                             "WHERE id=%s AND company_id=%s", (cob['id'], cid))
+            return True
         env.conn.execute("UPDATE infinitepay_cobranca SET estado='enviando',detalhe='Envio iniciado; "
                          "se interrompido, conferir no painel antes de qualquer nova cobrança.' WHERE id=%s", (cob['id'],))
     try:
@@ -205,5 +225,6 @@ def _enviar_uma(db, cid) -> bool:
         url, estado, detalhe = None, 'incerta', 'Criação sem confirmação. Conferir no painel InfinitePay.'
     with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
         env.conn.execute("UPDATE infinitepay_cobranca SET url=%s,estado=CASE WHEN estado='enviando' THEN %s "
-                         'ELSE estado END,detalhe=%s WHERE id=%s', (url, estado, detalhe, cob['id']))
+                         "ELSE estado END,detalhe=CASE WHEN estado='enviando' THEN %s ELSE detalhe END "
+                         'WHERE id=%s AND company_id=%s', (url, estado, detalhe, cob['id'], cid))
     return True

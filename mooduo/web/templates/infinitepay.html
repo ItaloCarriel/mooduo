@@ -1,25 +1,54 @@
 {% extends 'base.html' %}
 {% import '_vazio.html' as vazio %}
-{% block title %}InfinitePay{% endblock %}
+{% block title %}Cobranças InfinitePay{% endblock %}
 {% block content %}
-<div class="o-control-panel"><h1>InfinitePay</h1><a class="o-btn o-btn-secondary" href="/infinitepay/contas">Configurar conta</a></div>
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">
+    <a class="o-btn o-btn-primary" href="/infinitepay/novo{% if movimento %}?movimento={{ movimento }}{% endif %}">Novo</a>
+    <a class="o-btn o-btn-secondary" href="/infinitepay/contas">Configurar conta</a>
+    {{ ui.breadcrumbs([('Cobranças InfinitePay', none)]) }}
+  </div>
+  {% set menu_filtros %}
+  <div class="o-search-col">
+    <h3>{{ ui.icon('filter') }} Filtros</h3>
+    {% for valor, rotulo, href in filtros %}
+      <a class="o-search-opt{% if estado == valor %} on{% endif %}" href="{{ href }}">
+        <span class="o-check">{% if estado == valor %}{{ ui.icon('check') }}{% endif %}</span>{{ rotulo }}
+      </a>
+    {% endfor %}
+  </div>
+  {% endset %}
+  <div class="o-cp-center">
+    {{ ui.searchview('/infinitepay', q, facetas, hidden=busca_oculta,
+                     placeholder='Fatura ou referência', custom_filters=menu_filtros) }}
+  </div>
+  <div class="o-cp-right">
+    <span class="o-muted">{{ primeiro }}–{{ ultimo }} / {{ total }}</span>
+    {% if anterior %}<a class="o-btn o-btn-secondary" href="{{ anterior }}" aria-label="Página anterior">‹</a>{% endif %}
+    {% if proxima %}<a class="o-btn o-btn-secondary" href="{{ proxima }}" aria-label="Próxima página">›</a>{% endif %}
+  </div>
+</div>
 <div class="o-content">
-  <div class="o-alert">Recebimentos por Pix e cartão. A aprovação e a baixa do título aparecem no histórico; o repasse precisa ser conciliado no extrato.</div>
-  <div class="o-alert">Contas a pagar e DDA: aguardando definição do banco. A API pública da InfinitePay não executa essas operações.</div>
-  <h2>Títulos a receber</h2>
-  <table class="o-list-table"><thead><tr><th>Fatura</th><th>Parcela</th><th>Saldo</th><th>Ação</th></tr></thead><tbody>
-  {% for t in titulos %}<tr><td>{{ t.nome }}</td><td>{{ t.numero }}</td><td>{{ t.saldo_formatado }}</td><td>
-    <form method="post" action="/infinitepay/gerar/{{ t.id }}">{{ csrf_campo() }}<button class="o-btn o-btn-primary">Gerar link InfinitePay</button></form>
-  </td></tr>{% else %}{{ vazio.linha(4, 'Nenhum título a receber elegível.') }}{% endfor %}
-  </tbody></table>
-  <h2>Histórico de cobranças</h2>
-  <table class="o-list-table"><thead><tr><th>Referência</th><th>Valor</th><th>Situação</th><th>Link</th><th>Conferência</th></tr></thead><tbody>
-  {% for c in cobrancas %}<tr><td>{{ c.referencia }}</td><td>{{ c.valor_formatado }}</td><td>{{ c.estado }}</td>
-    <td>{% if c.url %}<a href="{{ c.url }}" target="_blank" rel="noopener noreferrer">Abrir checkout</a><br>{{ c.url }}{% endif %}</td>
-    <td>{{ c.detalhe or '' }}{% if c.pagamento_id %} <a href="/financeiro/movimentos/{{ c.pagamento_id }}">Ver baixa</a>{% endif %}
-      <form method="post" action="/infinitepay/reconsultar/{{ c.id }}">{{ csrf_campo() }}<button class="o-btn o-btn-secondary">Reconsultar pagamentos pendentes</button></form>
-    </td></tr>
-  {% else %}{{ vazio.linha(5, 'Nenhuma cobrança gerada.') }}{% endfor %}
-  </tbody></table>
+  {% if movimento %}
+    <div class="o-alert">Cobranças desta fatura. <a href="/infinitepay/novo?movimento={{ movimento }}">Escolher parcela para gerar link</a> · <a href="/infinitepay">Ver todas</a></div>
+  {% endif %}
+  <table class="o-list">
+    <thead><tr><th>Fatura</th><th>Parcela</th><th>Criado em</th><th class="num">Valor</th><th>Situação</th><th>Pagamento</th></tr></thead>
+    <tbody>
+    {% for c in cobrancas %}
+      <tr data-href="/infinitepay/cobrancas/{{ c.id }}">
+        <td data-label="Fatura"><a href="/infinitepay/cobrancas/{{ c.id }}">{{ c.nome or c.referencia }}</a></td>
+        <td data-label="Parcela">{{ c.numero or '—' }}</td><td data-label="Criado em">{{ c.criado_em|dt }}</td>
+        <td data-label="Valor" class="num">{{ c.valor_formatado }}</td>
+        <td data-label="Situação"><span class="o-badge o-badge-{{ c.tom }}">{{ c.rotulo }}</span></td>
+        <td data-label="Pagamento">
+          {% if c.link %}<a class="o-btn o-btn-primary o-btn-sm" href="{{ c.link }}" target="_blank" rel="noopener noreferrer">Abrir link de pagamento</a>
+          {% elif c.pagamento_id %}<a class="o-btn o-btn-link" href="/financeiro/movimentos/{{ c.pagamento_id }}">Ver baixa</a>
+          {% else %}<a class="o-btn o-btn-link" href="/infinitepay/cobrancas/{{ c.id }}">Ver cobrança</a>{% endif %}
+        </td>
+      </tr>
+    {% else %}{{ vazio.linha(6, 'Nenhuma cobrança encontrada. Use Novo para escolher uma parcela a receber.') }}{% endfor %}
+    </tbody>
+  </table>
 </div>
 {% endblock %}

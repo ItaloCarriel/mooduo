@@ -1,5 +1,7 @@
 """Telas administrativas e recepção pública de avisos sem confiar no aviso para dar baixa."""
 import uuid
+from decimal import Decimal
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
@@ -7,7 +9,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from mooduo import db
 from mooduo.addons.mooduo_infinitepay import credenciais as K
 from mooduo.addons.mooduo_infinitepay import servico as S
-from mooduo.addons.mooduo_infinitepay.cliente import InfinitePayErro
+from mooduo.addons.mooduo_infinitepay.cliente import InfinitePayErro, checkout_url
 from .records import CONFIG, _admin_cfg, form_create, form_new, form_open, form_save, list_page
 
 router = APIRouter()
@@ -48,40 +50,141 @@ def _ctx(request):
     return ctx
 
 
+ESTADOS = {
+    'fila': ('Na fila', 'muted'),
+    'enviando': ('Gerando link', 'wait'),
+    'incerta': ('Envio a conferir', 'wait'),
+    'aberta': ('Aguardando pagamento', 'info'),
+    'baixada': ('Baixada', 'ok'),
+    'divergencia': ('Em conferência', 'wait'),
+}
+
+_COBRANCAS = """ FROM infinitepay_cobranca c
+    JOIN fin_movimento_linha l ON l.id=c.linha_id AND l.company_id=c.company_id
+    JOIN fin_movimento m ON m.id=l.movimento_id AND m.company_id=c.company_id
+    LEFT JOIN fin_parcela p ON p.id=l.parcela_id
+    WHERE c.company_id=%s"""
+_COLUNAS = """SELECT c.id,c.referencia,c.estado,c.url,c.valor_centavos,c.criado_em,c.detalhe,c.pagamento_id,
+    c.expira_em<=now() AS expirado, m.id AS movimento_id,m.nome,p.numero,p.vencimento,
+    (m.estado='lancado' AND NOT coalesce(m.estornado,false) AND m.estorno_de IS NULL
+     AND p.saldo*100=c.valor_centavos) AS saldo_compativel,
+    EXISTS (SELECT 1 FROM infinitepay_evento e WHERE e.cobranca_id=c.id AND e.company_id=c.company_id
+            AND e.estado='divergencia' AND e.pagamento_id IS NULL) AS pode_reconsultar"""
+
+
+def _apresentar(c):
+    from .app import brl
+
+    c['valor_formatado'] = brl(Decimal(c['valor_centavos']) / 100)
+    c['rotulo'], c['tom'] = ESTADOS[c['estado']]
+    c['link'] = None
+    if c['estado'] == 'aberta':
+        if c['expirado']:
+            c['rotulo'], c['tom'] = 'Link vencido', 'wait'
+        elif not c['saldo_compativel']:
+            c['rotulo'], c['tom'] = 'Saldo alterado', 'wait'
+        else:
+            c['link'] = checkout_url(c['url'])
+
+
+def _url_lista(movimento=None, **kwargs):
+    params = {k: v for k, v in kwargs.items() if v}
+    if movimento:
+        params['movimento'] = str(movimento)
+    return BASE + ('?' + urlencode(params) if params else '')
+
+
 @router.get(BASE, response_class=HTMLResponse)
-def painel(request: Request, movimento: uuid.UUID | None = None):
-    from decimal import Decimal
-    from .app import brl, env_of, render
+def painel(request: Request, movimento: uuid.UUID | None = None, q: str = '', estado: str = '', pagina: int = 1):
+    from .app import env_of, render
+
     ctx = _ctx(request)
-    with env_of(ctx) as env:
-        with env.conn.cursor(row_factory=S.dict_row) as cur:
-            cobrancas = cur.execute('SELECT * FROM infinitepay_cobranca WHERE company_id=%s ORDER BY criado_em DESC LIMIT 100',
-                                    (env.company_id,)).fetchall()
-            titulos = cur.execute("SELECT l.id,m.nome,p.numero,p.saldo FROM fin_movimento_linha l "
-                                  "JOIN fin_movimento m ON m.id=l.movimento_id JOIN fin_parcela p ON p.id=l.parcela_id "
-                                  "WHERE l.company_id=%s AND m.tipo='venda' AND m.estado='lancado' "
-                                  "AND NOT coalesce(m.estornado,false) AND m.estorno_de IS NULL "
-                                  "AND l.tipo_linha='contrapartida' AND p.saldo>=1 "
-                                  "AND (%s::uuid IS NULL OR m.id=%s) ORDER BY p.vencimento LIMIT 100",
-                                  (env.company_id, movimento, movimento)).fetchall()
+    q, estado = q.strip()[:100], estado if estado in ESTADOS else ''
+    busca = '%' + q + '%'
+    condicao = (" AND (%s::uuid IS NULL OR m.id=%s) AND (%s='' OR c.estado=%s) "
+                "AND (%s='' OR m.nome ILIKE %s OR c.referencia ILIKE %s)")
+    with env_of(ctx) as env, env.conn.cursor(row_factory=S.dict_row) as cur:
+        args = (env.company_id, movimento, movimento, estado, estado, q, busca, busca)
+        total = cur.execute('SELECT count(*) AS n' + _COBRANCAS + condicao, args).fetchone()['n']
+        limite = 30
+        pagina = min(max(1, pagina), max(1, (total + limite - 1) // limite))
+        inicio = (pagina - 1) * limite
+        cobrancas = cur.execute(
+            _COLUNAS + _COBRANCAS + condicao + ' ORDER BY c.criado_em DESC, c.id DESC LIMIT %s OFFSET %s',
+            (*args, limite, inicio)).fetchall()
     for c in cobrancas:
-        c['valor_formatado'] = brl(Decimal(c['valor_centavos']) / 100)
+        _apresentar(c)
+    facetas = []
+    if q:
+        facetas.append({'kind': 'search', 'label': q, 'remove': _url_lista(movimento, estado=estado)})
+    if estado:
+        facetas.append({'kind': 'filter', 'label': ESTADOS[estado][0], 'remove': _url_lista(movimento, q=q)})
+    filtros = [(valor, info[0], _url_lista(movimento, q=q, estado=valor if valor != estado else ''))
+               for valor, info in ESTADOS.items()]
+    return render(request, 'infinitepay.html', ctx, cobrancas=cobrancas, facetas=facetas, filtros=filtros,
+                  busca_oculta={'movimento': str(movimento) if movimento else '', 'estado': estado},
+                  q=q, estado=estado,
+                  movimento=movimento, lista=_url_lista(movimento), total=total,
+                  primeiro=inicio + 1 if total else 0, ultimo=min(inicio + limite, total),
+                  anterior=_url_lista(movimento, q=q, estado=estado, pagina=pagina - 1) if pagina > 1 else None,
+                  proxima=_url_lista(movimento, q=q, estado=estado, pagina=pagina + 1)
+                  if inicio + limite < total else None)
+
+
+@router.get(BASE + '/novo', response_class=HTMLResponse)
+def novo(request: Request, movimento: uuid.UUID | None = None, q: str = ''):
+    from .app import brl, env_of, render
+
+    ctx = _ctx(request)
+    q = q.strip()[:100]
+    with env_of(ctx) as env, env.conn.cursor(row_factory=S.dict_row) as cur:
+        titulos = cur.execute(
+            """SELECT l.id,m.nome,p.numero,p.saldo,p.vencimento,c.id AS cobranca_id
+               FROM fin_movimento_linha l
+               JOIN fin_movimento m ON m.id=l.movimento_id AND m.company_id=l.company_id
+               JOIN fin_parcela p ON p.id=l.parcela_id
+               LEFT JOIN infinitepay_cobranca c ON c.linha_id=l.id AND c.company_id=l.company_id
+                   AND c.estado IN ('fila','enviando','incerta','aberta','divergencia')
+               WHERE l.company_id=%s AND m.tipo='venda' AND m.estado='lancado'
+               AND NOT coalesce(m.estornado,false) AND m.estorno_de IS NULL
+               AND l.tipo_linha='contrapartida' AND p.saldo>=1
+               AND (%s::uuid IS NULL OR m.id=%s) AND (%s='' OR m.nome ILIKE %s)
+               ORDER BY p.vencimento,l.id LIMIT 100""",
+            (env.company_id, movimento, movimento, q, '%' + q + '%')).fetchall()
     for t in titulos:
         t['saldo_formatado'] = brl(t['saldo'])
-    return render(request, 'infinitepay.html', ctx, cobrancas=cobrancas, titulos=titulos)
+    return render(request, 'infinitepay_novo.html', ctx, titulos=titulos, q=q, movimento=movimento,
+                  lista=_url_lista(movimento))
+
+
+@router.get(BASE + '/cobrancas/{rid}', response_class=HTMLResponse)
+def ficha(request: Request, rid: uuid.UUID):
+    from .app import env_of, render
+
+    ctx = _ctx(request)
+    with env_of(ctx) as env, env.conn.cursor(row_factory=S.dict_row) as cur:
+        c = cur.execute(_COLUNAS + _COBRANCAS + ' AND c.id=%s', (env.company_id, rid)).fetchone()
+    if not c:
+        raise HTTPException(404, 'Cobrança não encontrada na empresa ativa.')
+    _apresentar(c)
+    return render(request, 'infinitepay_ficha.html', ctx, c=c, lista=_url_lista(c['movimento_id']))
 
 
 @router.post(BASE + '/gerar/{linha_id}')
-def gerar(request: Request, linha_id: uuid.UUID):
+def gerar(request: Request, linha_id: uuid.UUID, movimento: uuid.UUID | None = None):
     from .app import env_of, toast
+
     ctx = _ctx(request)
     try:
         with env_of(ctx) as env:
-            S.reservar(env, linha_id)
-        toast(request, 'success', 'Cobrança na fila. O link aparecerá após a geração pelo agendador.')
+            rid = S.reservar(env, linha_id)
     except InfinitePayErro as exc:
         toast(request, 'error', str(exc))
-    return RedirectResponse(BASE, status_code=303)
+        return RedirectResponse(BASE + '/novo' + ('?movimento=' + str(movimento) if movimento else ''),
+                                status_code=303)
+    # A intenção foi confirmada. O mesmo lock protege o botão, outro clique e o agendador.
+    S.enviar_cobranca(ctx['company_id'], rid)
+    return RedirectResponse(f'{BASE}/cobrancas/{rid}', status_code=303)
 
 
 @router.get(BASE + '/contas')
@@ -98,7 +201,7 @@ def reconsultar(request: Request, rid: uuid.UUID):
         env.conn.execute("UPDATE infinitepay_evento SET estado='fila',tentativas=0,proxima_em=now() "
                          "WHERE cobranca_id=%s AND company_id=%s AND estado='divergencia' AND pagamento_id IS NULL",
                          (rid, env.company_id))
-    return RedirectResponse(BASE, status_code=303)
+    return RedirectResponse(f'{BASE}/cobrancas/{rid}', status_code=303)
 
 
 def _conta_da_empresa(env, rid):

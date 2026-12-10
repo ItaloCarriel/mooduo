@@ -1,8 +1,7 @@
 """Chave da API InfinitePay por empresa, cifrada no banco (Fernet, autenticada).
 
-* Chave-mestra: variável de ambiente ``MOODUO_CHAVE_CIFRA_INFINITEPAY`` do processo (no .env do servidor, uma vez).
-  Não é gravada no banco nem no código. Sem ela (ou com menos de 32 caracteres) nada é cifrado nem decifrado:
-  o salvar é recusado e o envio falha fechado.
+* O Mooduo provisiona uma chave local persistente no primeiro cadastro, sem ajuste de ambiente.
+* Credenciais antigas continuam usando a chave-mestra fornecida pelo servidor.
 * O banco guarda só o texto cifrado, a data e quem cadastrou. O histórico (cadastrar/alterar/remover) não guarda valor.
 * Nenhuma mensagem, exceção ou log traz a chave ou o texto cifrado.
 """
@@ -11,12 +10,16 @@ from __future__ import annotations
 
 import base64
 import os
+import secrets
+import stat
+import tempfile
 import uuid
 
 from cryptography.fernet import Fernet, InvalidToken
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
+from mooduo.config import _diretorio_de_dados
 from mooduo.orm import AccessError
 
 from .cliente import InfinitePayErro, chave as chave_do_ambiente
@@ -24,6 +27,8 @@ from .cliente import InfinitePayErro, chave as chave_do_ambiente
 VARIAVEL_MESTRA = "MOODUO_CHAVE_CIFRA_INFINITEPAY"
 TAMANHO_MINIMO_MESTRA = 32
 KID = "infinitepay-v1"
+KID_LOCAL = "infinitepay-local-v1"
+ARQUIVO_MESTRA = "infinitepay_master_key"
 TAMANHO_MAXIMO_CHAVE = 500
 
 
@@ -31,12 +36,51 @@ class ChaveIndisponivel(InfinitePayErro):
     """Mensagem segura para a tela e o log: nunca traz valor de chave ou texto cifrado."""
 
 
-def _fernet() -> Fernet:
-    mestra = os.environ.get(VARIAVEL_MESTRA, "")
-    if len(mestra) < TAMANHO_MINIMO_MESTRA:
-        raise ChaveIndisponivel(
-            f"O servidor não tem a chave-mestra de cifra ({VARIAVEL_MESTRA}, com pelo menos "
-            f"{TAMANHO_MINIMO_MESTRA} caracteres). Peça à equipe técnica para configurá-la no .env e reiniciar o servidor.")
+def _mestra_local(*, criar: bool) -> str:
+    arquivo = _diretorio_de_dados() / ARQUIVO_MESTRA
+    indisponivel = "A proteção da chave da API está indisponível neste servidor. Nenhuma chave foi salva."
+    try:
+        if criar and not arquivo.exists():
+            arquivo.parent.mkdir(parents=True, exist_ok=True)
+            # Publicação atômica sem sobrescrever: processos concorrentes leem a mesma chave.
+            with tempfile.NamedTemporaryFile(dir=arquivo.parent, prefix=".infinitepay-", delete=False) as temp:
+                provisoria = arquivo.parent / os.path.basename(temp.name)
+                try:
+                    temp.write(secrets.token_urlsafe(48).encode("ascii"))
+                    temp.flush()
+                    os.fsync(temp.fileno())
+                    temp.close()
+                    try:
+                        os.link(provisoria, arquivo)
+                    except FileExistsError:
+                        pass
+                finally:
+                    provisoria.unlink()
+        dados = arquivo.lstat()
+        if not stat.S_ISREG(dados.st_mode) or (os.name == "posix" and dados.st_mode & 0o077):
+            raise ChaveIndisponivel(indisponivel)
+        mestra = arquivo.read_text(encoding="ascii")
+        if len(mestra) != 64 or not all(c.isalnum() or c in "-_" for c in mestra):
+            raise ChaveIndisponivel(indisponivel)
+    except (OSError, UnicodeError):
+        raise ChaveIndisponivel(indisponivel) from None
+    return mestra
+
+
+def _kid_para_gravar() -> str:
+    return KID if os.environ.get(VARIAVEL_MESTRA) else KID_LOCAL
+
+
+def _fernet(kid: str, *, criar: bool = False) -> Fernet:
+    if kid == KID_LOCAL:
+        mestra = _mestra_local(criar=criar)
+    elif kid == KID:
+        mestra = os.environ.get(VARIAVEL_MESTRA, "")
+        if len(mestra) < TAMANHO_MINIMO_MESTRA:
+            raise ChaveIndisponivel(
+                "A proteção de uma credencial antiga está indisponível. Peça suporte antes de substituir a chave.")
+    else:
+        raise ChaveIndisponivel("O formato da credencial guardada não é reconhecido.")
     derivada = HKDF(algorithm=hashes.SHA256(), length=32, salt=None,
                     info=b"mooduo-infinitepay-api-key").derive(mestra.encode("utf-8"))
     return Fernet(base64.urlsafe_b64encode(derivada))
@@ -52,21 +96,21 @@ def _valor_valido(valor) -> str:
 def conferir_cifra(valor: str) -> None:
     """Valida o valor e a chave-mestra sem gravar nada. Usado antes do INSERT/UPDATE da conta."""
     _valor_valido(valor)
-    _fernet()
+    _fernet(_kid_para_gravar(), criar=True)
 
 
-def cifrar(valor: str) -> str:
-    return _fernet().encrypt(_valor_valido(valor).encode("utf-8")).decode("ascii")
+def cifrar(valor: str, kid: str | None = None) -> str:
+    texto = _valor_valido(valor).encode("utf-8")
+    return _fernet(kid or _kid_para_gravar(), criar=True).encrypt(texto).decode("ascii")
 
 
-def decifrar(token: str) -> str:
-    fernet = _fernet()
+def decifrar(token: str, kid: str | None = None) -> str:
+    fernet = _fernet(kid or _kid_para_gravar())
     try:
         return fernet.decrypt(token.encode("ascii")).decode("utf-8")
     except (InvalidToken, ValueError, UnicodeError):
         raise ChaveIndisponivel(
-            "A chave da API guardada não pôde ser aberta. Confira a chave-mestra do servidor "
-            f"({VARIAVEL_MESTRA}) ou cadastre a chave de novo.") from None
+            "A chave da API guardada não pôde ser aberta. Peça suporte antes de substituir a chave.") from None
 
 
 def exigir_administrador(env) -> None:
@@ -88,10 +132,10 @@ def chave_da_empresa(env, company_id, segredo_ref) -> str:
     Com chave cadastrada, usa só ela: se não abrir, falha, sem cair na variável de ambiente.
     Sem cadastro, usa a variável MOODUO_INFINITEPAY_* da conta (comportamento do piloto), se houver.
     """
-    row = env.conn.execute("SELECT segredo_enc FROM infinitepay_credencial WHERE company_id=%s",
+    row = env.conn.execute("SELECT segredo_enc, kid FROM infinitepay_credencial WHERE company_id=%s",
                            (company_id,)).fetchone()
     if row:
-        return decifrar(row[0])
+        return decifrar(row[0], row[1])
     if segredo_ref:
         return chave_do_ambiente(segredo_ref)
     raise InfinitePayErro("Cadastre a chave da API InfinitePay na conta da empresa antes de gerar links.")
@@ -105,7 +149,8 @@ def _auditar(env, company_id, acao: str) -> None:
 def definir(env, company_id, valor: str) -> str:
     """Cadastra ou altera a chave da empresa (cifrada). Devolve 'cadastrar' ou 'alterar'."""
     exigir_administrador(env)
-    cifrado = cifrar(valor)                      # falha antes de qualquer gravação se não houver chave-mestra
+    kid = _kid_para_gravar()
+    cifrado = cifrar(valor, kid)
     antes = env.conn.execute("SELECT 1 FROM infinitepay_credencial WHERE company_id=%s", (company_id,)).fetchone()
     acao = "alterar" if antes else "cadastrar"
     env.conn.execute(
@@ -113,7 +158,7 @@ def definir(env, company_id, valor: str) -> str:
         "VALUES (%s, %s, %s, now(), %s) ON CONFLICT (company_id) DO UPDATE SET "
         "segredo_enc = EXCLUDED.segredo_enc, kid = EXCLUDED.kid, cadastrado_em = now(), "
         "cadastrado_por = EXCLUDED.cadastrado_por",
-        (company_id, cifrado, KID, env.user_id))
+        (company_id, cifrado, kid, env.user_id))
     _auditar(env, company_id, acao)
     return acao
 

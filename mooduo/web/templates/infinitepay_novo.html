@@ -1,0 +1,34 @@
+{% extends 'base.html' %}
+{% import '_vazio.html' as vazio %}
+{% block title %}Nova cobrança InfinitePay{% endblock %}
+{% block content %}
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Cobranças InfinitePay', lista), ('Novo', none)]) }}</div>
+  <form class="o-cp-center" action="/infinitepay/novo" method="get" aria-label="Buscar títulos a receber">
+    {% if movimento %}<input type="hidden" name="movimento" value="{{ movimento }}">{% endif %}
+    <input type="search" name="q" maxlength="100" value="{{ q }}" aria-label="Fatura" placeholder="Pesquisar fatura">
+    <button type="submit" class="o-btn o-btn-secondary">Filtrar</button>
+  </form>
+</div>
+<div class="o-content">
+  <div class="o-alert">Selecione a parcela de uma fatura lançada. O link cobra apenas o saldo dessa parcela.</div>
+  <table class="o-list">
+    <thead><tr><th>Fatura</th><th>Parcela</th><th>Vencimento</th><th class="num">Saldo</th><th>Ação</th></tr></thead>
+    <tbody>
+    {% for t in titulos %}
+      <tr><td data-label="Fatura">{{ t.nome }}</td><td data-label="Parcela">{{ t.numero }}</td>
+        <td data-label="Vencimento">{{ t.vencimento.strftime('%d/%m/%Y') if t.vencimento else '—' }}</td><td data-label="Saldo" class="num">{{ t.saldo_formatado }}</td>
+        <td data-label="Ação">
+          {% if t.cobranca_id %}<a class="o-btn o-btn-secondary" href="/infinitepay/cobrancas/{{ t.cobranca_id }}">Ver cobrança existente</a>
+          {% else %}
+            <form method="post" action="/infinitepay/gerar/{{ t.id }}{% if movimento %}?movimento={{ movimento }}{% endif %}" data-loading>
+              {{ csrf_campo() }}<button type="submit" class="o-btn o-btn-primary">Gerar link de pagamento</button>
+            </form>
+          {% endif %}
+        </td>
+      </tr>
+    {% else %}{{ vazio.linha(5, 'Nenhuma parcela a receber elegível.') }}{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

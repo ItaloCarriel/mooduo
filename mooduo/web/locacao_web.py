@@ -68,7 +68,7 @@ def botoes_contrato(rec) -> list[dict]:
                     "confirm": "Confirme apenas se o cliente já assinou em papel. O relatório será preservado "
                                "e os bens ficam reservados para as datas do contrato.",
                     "confirm_title": "Registrar o contrato assinado?"})
-    elif rec.assinado_em and assinatura_cliente:
+    if assinatura_cliente and (rec.estado == "rascunho" or rec.assinado_em):
         out.append({"url": base + "/assinatura-cliente", "label": "Assinatura do cliente", "method": "get"})
     if rec.estado in ("assinado", "em_andamento"):
         out.append({"url": base + "/itens", "label": "Retiradas e devoluções", "method": "get", "primary": True})

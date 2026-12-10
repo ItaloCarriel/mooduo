@@ -153,6 +153,11 @@ def test_web_emitir_abre_aceita_e_exibe_prova(make_env):
         assert aceitar.json()["prova"] in prova.text
         assert CPF_TESTE not in prova.text
         assert url.fragment not in prova.text
+        if _TEXTO_REAL is not None:
+            impressao = interno.get(f"/locacao/contratos/{rid}/imprimir")
+            assert impressao.status_code == 200
+            assert aceitar.json()["prova"] in impressao.text
+            assert CPF_TESTE not in impressao.text and url.fragment not in impressao.text
 
 
 def test_integracao_render_xml_e_snapshot_definitivo(make_env, monkeypatch):

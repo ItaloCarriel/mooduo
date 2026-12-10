@@ -542,6 +542,11 @@ def importar_linhas(env, model: str, cab: list[str], linhas: list[list[str]], ma
         if i >= len(cab):
             break
         if campo in permitidos:
+            if (model == "core.produto" and campo in _CADASTRO_AUTOMATICO_PRODUTO
+                    and any(c == campo for _, c in pares)):
+                return {"criados": 0, "atualizados": 0, "ignoradas": 0, "extras": 0,
+                        "erros": [{"linha": 0, "mensagem":
+                                   f"Selecione uma única coluna para {cls._fields[campo].string}."}]}
             pares.append((i, campo))
     if not pares:
         return {"criados": 0, "atualizados": 0, "erros": [{"linha": 0, "mensagem": "Ligue ao menos uma coluna a um campo."}],
@@ -569,19 +574,28 @@ def importar_linhas(env, model: str, cab: list[str], linhas: list[list[str]], ma
     return {"criados": criados, "atualizados": atualizados, "ignoradas": ignoradas, "erros": mostrados, "extras": extras}
 
 
+_CADASTRO_AUTOMATICO_PRODUTO = {"marca_id": "catalogo.marca", "linha_id": "catalogo.linha"}
+
+
 def _aplicar_linha(env, model, cls, linha, pares, cache) -> str:
     from .records import config_for
 
     vals: dict = {}
+    cadastros = []
     rid = ""
     for i, campo in pares:
         bruto = linha[i] if i < len(linha) else ""
         if campo == "id":
             rid = str(bruto or "").strip()
             continue
+        fld = cls._fields[campo]
+        if (model == "core.produto" and isinstance(fld, F.Many2one)
+                and _CADASTRO_AUTOMATICO_PRODUTO.get(campo) == fld.comodel and str(bruto or "").strip()):
+            cadastros.append((campo, fld, str(bruto).strip()))
+            continue
         unidade = model == "core.produto" and campo == "uom"
-        vals[campo] = _parsear(env, cls._fields[campo], bruto, cache, produto_unidade=unidade)
-    if not rid and all(v in (None, "", []) for v in vals.values()):
+        vals[campo] = _parsear(env, fld, bruto, cache, produto_unidade=unidade)
+    if not cadastros and not rid and all(v in (None, "", []) for v in vals.values()):
         return "ignorada"
     cfg = config_for(model)
     rec = None
@@ -592,6 +606,13 @@ def _aplicar_linha(env, model, cls, linha, pares, cache) -> str:
             raise ValueError("O id da linha não é válido.")
         achado = env[model].browse([uid])
         rec = achado if achado else None
+    if cadastros:
+        destino = vals.get("company_id", rec._records[0].get("company_id") if rec else env.company_id)
+        for campo, fld, bruto in cadastros:
+            if env.company_id is not None and destino == env.company_id and not _uuid(bruto):
+                vals[campo] = _vincular_catalogo_produto(env, fld, bruto)
+            else:
+                vals[campo] = _parsear(env, fld, bruto, cache)
     if rec:
         if cfg.get("clean"):
             vals = cfg["clean"](env, dict(vals), rec)
@@ -605,6 +626,36 @@ def _aplicar_linha(env, model, cls, linha, pares, cache) -> str:
         vals["id"] = uid
     env[model].create(vals)
     return "criado"
+
+
+def _vincular_catalogo_produto(env, fld, bruto):
+    nome = " ".join(bruto.split())
+    if not nome:
+        return None
+    if len(nome) > 250:
+        raise ValueError(f"{fld.string}: use um nome de até 250 caracteres.")
+    co = env[fld.comodel]
+    # A mesma empresa serializa importações concorrentes; o savepoint da linha
+    # reverte também o cadastro novo se a gravação do produto falhar.
+    env.conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                     (f"mooduo:importar-catalogo:{env.company_id}",))
+
+    def esc(valor):
+        return re.sub(r"([%_\\])", r"\\\1", valor)
+
+    filtro_nome = Filter.ilike("nome", "%".join(esc(p) for p in nome.split()))
+    filtro_empresa = Filter.or_(Filter.eq("company_id", env.company_id), Filter.is_null("company_id"))
+    achados = co.search(Filter.and_(filtro_empresa, filtro_nome), limit=501)
+    if len(achados) > 500:
+        raise ValueError(f"{fld.string}: muitos resultados para {nome!r}. Informe o ID do cadastro.")
+    iguais = [r for r in achados if " ".join(r.nome.split()).casefold() == nome.casefold()]
+    locais = [r for r in iguais if r._records[0].get("company_id") == env.company_id]
+    opcoes = locais or iguais
+    if len(opcoes) == 1:
+        return opcoes[0].id
+    if len(opcoes) > 1:
+        raise ValueError(f"{fld.string}: mais de um cadastro para {nome!r}. Informe o ID correto.")
+    return co.create({"nome": nome, "company_id": env.company_id}).id
 
 
 def _parsear(env, fld: F.Field, bruto, cache, *, produto_unidade=False):

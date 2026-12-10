@@ -260,3 +260,33 @@ def test_importacao_relacoes_e_opcoes_preservam_identidade(monkeypatch):
         assert io_dados._buscar_relacionado({modelo: SimpleNamespace(search=buscar)}, classe, valor) == [77]
         esperado = "39169010" if modelo == "fiscal.ncm" else "1000500"
         assert filtros == [io_dados.Filter.eq("codigo", esperado)]
+
+
+
+def test_produtos_cadastram_marcas_e_linhas_sem_duplicar(web):
+    tag = uuid_curto()
+    url = "/produtos/importar"
+    colunas = ["sku", "nome", "marca_id", "linha_id", "uom"]
+    marca, linha = f"Marca {tag}", f"Linha {tag}"
+    orfa = f"Sem produto {tag}"
+    arquivo = io.StringIO()
+    csv.writer(arquivo).writerows([
+        colunas,
+        [f"{tag}A", "Produto A", marca, linha, "Unidade"],
+        [f"{tag}B", "Produto B", marca.upper().replace(" ", "   "), linha.lower(), "Peça"],
+        [f"{tag}C", "", orfa, linha, "un"],
+    ])
+    passo = web.post(url, files={"arquivo": ("produtos.csv", arquivo.getvalue().encode(), "text/csv")})
+    assert _escolhidos(passo.text) == colunas
+    fim = web.post(url, data={"token": _token(passo.text), "campo": colunas})
+    assert "2 registros criados" in fim.text
+    assert "Preencha o nome e o código do produto." in fim.text
+    for recurso, esperado in (("marcas", marca), ("linhas", linha)):
+        exp = web.post(f"/catalogo/{recurso}/exportar?q={tag}", data={"formato": "csv", "campos": "nome"})
+        assert _csv(exp)[1:] == [[esperado]]
+    comp = web.post(f"/produtos/exportar?q={tag}", data={
+        "formato": "csv", "compativel": "1", "campos": ["sku", "marca_id", "linha_id"],
+    })
+    cab, *linhas = _csv(comp)
+    assert len(linhas) == 2
+    assert all(row[cab.index("marca_id")] == marca and row[cab.index("linha_id")] == linha for row in linhas)

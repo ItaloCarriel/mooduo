@@ -38,7 +38,7 @@ def definicoes(request: Request):
 
 @router.post(BASE)
 def salvar(request: Request, ativo: bool = Form(False), pix: bool = Form(False), cartao: bool = Form(False),
-           origem: str = Form(""), acesso: str = Form(""), assinatura: str = Form(""),
+           origem: str = Form(""), access_token: str = Form(""), webhook_secret: str = Form(""),
            diario_id: str = Form(""), baixar: bool = Form(False)):
     from .app import env_of, toast
 
@@ -51,8 +51,8 @@ def salvar(request: Request, ativo: bool = Form(False), pix: bool = Form(False),
         with env_of(ctx) as env:
             if not S.instalada(env):
                 raise HTTPException(404)
-            M.configurar(env,ativo=ativo,pix=pix,cartao=cartao,origem=origem,acesso=acesso.strip(),
-                        assinatura=assinatura.strip(),diario_id=diario,baixar=baixar)
+            M.configurar(env,ativo=ativo,pix=pix,cartao=cartao,origem=origem,acesso=access_token.strip(),
+                        assinatura=webhook_secret.strip(),diario_id=diario,baixar=baixar)
         toast(request,"success","Mercado Pago configurado." if ativo else "Mercado Pago desativado para novos pedidos.")
     except M.ErroMercadoPago as exc:
         toast(request,"error",str(exc))

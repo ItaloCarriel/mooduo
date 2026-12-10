@@ -179,16 +179,27 @@ def fechar(env, site, *, chave, quantidades, dados, entrega_id, pagamento_id, to
     return numero
 
 
-def pedidos(env, site, *, q="", nao_pagos=False, offset=0):
-    return _rows(env, """
-       SELECT id,numero,nome,email,criado_em,subtotal+frete total,estado,venda_id FROM ecommerce_pedido
-       WHERE company_id=%s AND site_id=%s AND (NOT %s OR estado IN ('pendente','recebido'))
-       AND strpos(lower(numero || ' ' || nome || ' ' || email),lower(%s))>0
-       ORDER BY criado_em DESC,id LIMIT 31 OFFSET %s""",
-       (env.company_id, site.id, nao_pagos, q[:120], offset)) if q else _rows(env, """
-       SELECT id,numero,nome,email,criado_em,subtotal+frete total,estado,venda_id FROM ecommerce_pedido
-       WHERE company_id=%s AND site_id=%s AND (NOT %s OR estado IN ('pendente','recebido'))
-       ORDER BY criado_em DESC,id LIMIT 31 OFFSET %s""", (env.company_id,site.id,nao_pagos,offset))
+def _filtro_pedidos(env, site, *, q="", nao_pagos=False, estados=()):
+    where = "WHERE company_id=%s AND site_id=%s AND (NOT %s OR estado IN ('pendente','recebido'))"
+    args = [env.company_id, site.id, nao_pagos]
+    if q:
+        where += " AND strpos(lower(numero || ' ' || nome || ' ' || email),lower(%s))>0"
+        args.append(q[:120])
+    if estados:
+        where += " AND estado=ANY(%s::text[])"
+        args.append(list(estados))
+    return where, args
+
+
+def contar_pedidos(env, site, **filtros):
+    where, args = _filtro_pedidos(env, site, **filtros)
+    return env.conn.execute("SELECT count(*) FROM ecommerce_pedido " + where, args).fetchone()[0]
+
+
+def pedidos(env, site, *, offset=0, **filtros):
+    where, args = _filtro_pedidos(env, site, **filtros)
+    return _rows(env, "SELECT id,numero,nome,email,criado_em,subtotal+frete total,estado,venda_id FROM ecommerce_pedido "
+                 + where + " ORDER BY criado_em DESC,id LIMIT 31 OFFSET %s", (*args, offset))
 
 
 def ficha(env, site, pid, *, bloquear=False):

@@ -479,13 +479,26 @@ async def pagina_importar(request: Request, model: str):
         return render(request, "importar.html", ctx, **base)
     token = _guardar_upload(model, up.filename, cab, linhas)
     base.update(etapa="mapa", token=token, arquivo=up.filename, total=len(linhas),
-                colunas=_colunas(cab, linhas, campos))
+                colunas=_colunas(cab, linhas, campos, model=model))
     return render(request, "importar.html", ctx, **base)
 
 
-def _colunas(cab, linhas, campos) -> list[dict]:
+_COLUNAS_PRODUTO_EXTERNO = {
+    "codigo": "sku", "descricao": "nome", "preco": "preco_base",
+    "gtin/ean": "gtin", "ncm": "ncm_id", "cest": "cest_id", "origem": "origem_mercadoria",
+}
+
+
+def _import_key(value: str) -> str:
+    normal = unicodedata.normalize("NFD", value.casefold())
+    return " ".join("".join(c for c in normal if not unicodedata.combining(c)).split())
+
+
+def _colunas(cab, linhas, campos, *, model="") -> list[dict]:
     nomes = {c["name"] for c in campos}
     por_rotulo = {c["label"].casefold(): c["name"] for c in campos}
+    externos = model == "core.produto" and {"codigo", "descricao", "unidade"}.issubset(
+        _import_key(h) for h in cab)
     saida = []
     for i, nome in enumerate(cab):
         exemplos = []
@@ -495,7 +508,18 @@ def _colunas(cab, linhas, campos) -> list[dict]:
                 exemplos.append(valor[:40])
             if len(exemplos) == 3:
                 break
-        saida.append({"nome": nome, "sugestao": _sugerir(nome, nomes, por_rotulo), "exemplo": " · ".join(exemplos)})
+        sugestao = _sugerir(nome, nomes, por_rotulo)
+        if externos:
+            chave = _import_key(nome)
+            alias = _COLUNAS_PRODUTO_EXTERNO.get(chave)
+            if alias in nomes:
+                sugestao = alias
+            if chave == "id" and any(
+                not _uuid(valor) for linha in linhas if i < len(linha) and (valor := linha[i].strip())
+            ):
+                # ID numérico é do sistema de origem, nunca ID de um registro Mooduo.
+                sugestao = ""
+        saida.append({"nome": nome, "sugestao": sugestao, "exemplo": " · ".join(exemplos)})
     return saida
 
 
@@ -555,7 +579,8 @@ def _aplicar_linha(env, model, cls, linha, pares, cache) -> str:
         if campo == "id":
             rid = str(bruto or "").strip()
             continue
-        vals[campo] = _parsear(env, cls._fields[campo], bruto, cache)
+        unidade = model == "core.produto" and campo == "uom"
+        vals[campo] = _parsear(env, cls._fields[campo], bruto, cache, produto_unidade=unidade)
     if not rid and all(v in (None, "", []) for v in vals.values()):
         return "ignorada"
     cfg = config_for(model)
@@ -582,7 +607,7 @@ def _aplicar_linha(env, model, cls, linha, pares, cache) -> str:
     return "criado"
 
 
-def _parsear(env, fld: F.Field, bruto, cache):
+def _parsear(env, fld: F.Field, bruto, cache, *, produto_unidade=False):
     texto = bruto.strip() if isinstance(bruto, str) else ("" if bruto is None else str(bruto).strip())
     if texto == "":
         if isinstance(fld, F.Boolean):
@@ -593,8 +618,9 @@ def _parsear(env, fld: F.Field, bruto, cache):
     if isinstance(fld, F.Many2one):
         return _resolver(env, fld.comodel, texto, cache, fld.string)
     if isinstance(fld, F.Many2many):
-        partes = [p.strip() for p in re.split(r"[,;|]", texto) if p.strip()]
-        return [_resolver(env, fld.comodel, p, cache, fld.string) for p in partes]
+        divisor = r"\|" if "|" in texto else r"[,;]"
+        partes = [p.strip() for p in re.split(divisor, texto) if p.strip()]
+        return list(dict.fromkeys(_resolver(env, fld.comodel, p, cache, fld.string) for p in partes))
     if isinstance(fld, F.Boolean):
         s = texto.casefold()
         if s in {"1", "true", "sim", "s", "yes", "y", "x"}:
@@ -609,7 +635,28 @@ def _parsear(env, fld: F.Field, bruto, cache):
         por_rotulo = {str(rot).casefold(): k for k, rot in fld.selection}
         if texto.casefold() in por_rotulo:
             return por_rotulo[texto.casefold()]
-        raise ValueError(f"{fld.string}: {texto!r} não é uma das opções.")
+        busca = _import_key(texto)
+        opcoes = {}
+        for k, rot in fld.selection:
+            valores = [str(k), str(rot)]
+            if produto_unidade:
+                # Nos rótulos nativos, "Peça (pç)" equivale a "Peça", "pç" ou "pc".
+                m = re.fullmatch(r"(.+?)\s*\(([^()]+)\)", str(rot))
+                if m:
+                    valores.extend(m.groups())
+                if k == "un":
+                    valores.append("UNI")
+            for valor in valores:
+                opcoes.setdefault(_import_key(valor), set()).add(k)
+        chaves_possiveis = opcoes.get(busca, set())
+        if len(chaves_possiveis) == 1:
+            return next(iter(chaves_possiveis))
+        if len(chaves_possiveis) > 1:
+            raise ValueError(f"{fld.string}: {texto!r} é ambíguo. Informe o código da opção.")
+        opcoes_texto = ", ".join(f"{rot} [{k}]" for k, rot in fld.selection[:8])
+        if len(fld.selection) > 8:
+            opcoes_texto += ", …"
+        raise ValueError(f"{fld.string}: {texto!r} não é uma das opções. Use, por exemplo: {opcoes_texto}.")
     if isinstance(fld, (F.Date, F.Datetime)):
         return _parsear_data(fld, texto)
     if isinstance(fld, (F.Integer, F.Float, F.Numeric, F.Monetary)):
@@ -683,6 +730,13 @@ def _resolver(env, comodel: str, texto: str, cache: dict, rotulo: str):
 
 
 def _buscar_relacionado(env, cls, texto: str):
+    if cls._name in {"fiscal.ncm", "fiscal.cest"}:
+        # Aceita código puro, formatado ou rótulo do próprio exportador.
+        prefixo = texto.split(" — ", 1)[0]
+        padrao = (r"(?:[0-9]{8}|[0-9]{4}\.[0-9]{2}\.[0-9]{2})" if cls._name == "fiscal.ncm"
+                  else r"(?:[0-9]{7}|[0-9]{2}\.[0-9]{3}\.[0-9]{2})")
+        if re.fullmatch(padrao, prefixo):
+            texto = prefixo.replace(".", "")
     nome = getattr(cls, "_rec_name", "nome")
     if nome not in cls._fields or not cls._fields[nome].column:
         nome = ""

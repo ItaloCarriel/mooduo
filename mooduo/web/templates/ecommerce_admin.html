@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}E-commerce · Site{% endblock %}
+{% block content %}
+{% macro moeda(v) %}R$ {{ ("%.2f"|format(v|float))|replace(".",",") }}{% endmacro %}
+{% set base='/site/ecommerce' %}
+{% set tela={'produtos':'Produtos','produto':'Produto','categorias':'Categorias do e-commerce','pedidos':'Pedidos','pedido':'Pedido','relatorios':'Relatórios'}[modo] %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Site','/site/sites'),('E-commerce',base), (tela,None)]) }}</div>
+  <div class="o-cp-right">
+    {% if modo in ('produtos','pedidos') %}<form method="get" class="o-search-form">
+      <input type="search" name="q" value="{{ q }}" maxlength="120" aria-label="Buscar {{ tela|lower }}" placeholder="Buscar {{ tela|lower }}"><button class="o-btn" type="submit">Buscar</button>
+    </form>{% endif %}
+    {% if modo == 'produtos' %}<a class="o-btn o-btn-secondary" href="/s/{{ site }}/loja-online">Ver loja</a>{% endif %}
+  </div>
+</div>
+<div class="o-form-sheet">
+  <h1>{{ tela }}</h1>
+  <nav class="o-form-buttons" aria-label="E-commerce">
+    <a class="o-btn" href="{{ base }}/produtos">Produtos</a>
+    <a class="o-btn" href="{{ base }}/categorias">Categorias</a>
+    <a class="o-btn" href="{{ base }}/pedidos">Pedidos</a>
+    <a class="o-btn" href="{{ base }}/pedidos-nao-pagos">Pedidos não pagos</a>
+    <a class="o-btn" href="{{ base }}/relatorios">Relatórios</a>
+  </nav>
+  <nav class="o-form-buttons" aria-label="Configuração do e-commerce">
+    {% for label, path in configuracoes %}<a class="o-btn" href="{{ base }}/config/{{ path }}">{{ label }}</a>{% endfor %}
+  </nav>
+  {% if modo == "produtos" %}
+  <p>Abra um produto e marque <strong>Publicado na loja</strong> para disponibilizá-lo aos clientes deste site.</p>
+  <table class="o-list-table"><thead><tr><th>Produto</th><th>Código</th><th>Preço base</th><th>Categoria</th><th>Publicação</th></tr></thead>
+  <tbody>{% for r in rows %}<tr><td><a href="{{ base }}/produtos/{{ r.id }}">{{ r.nome }}</a></td><td>{{ r.sku }}</td><td>{{ moeda(r.preco_base or 0) }}</td><td>{{ r.categoria or '—' }}</td><td>{{ 'Publicado' if r.publicado and r.ativo else 'Fora da loja' }}</td></tr>{% else %}<tr><td colspan="5">Nenhum produto encontrado.</td></tr>{% endfor %}</tbody></table>
+  {% elif modo == "produto" %}
+  <h2>{{ item.nome }}</h2>
+  <form method="post" class="o-group">{{ csrf_campo() }}
+    <p><label><input name="publicado" type="checkbox" value="true" {% if item.publicado %}checked{% endif %}> Publicado na loja</label></p>
+    <p><label>Categoria <select name="categoria"><option value="">Sem categoria</option>{% for c in categorias %}<option value="{{ c.id }}" {% if c.id == item.categoria_id %}selected{% endif %}>{{ c.nome }}</option>{% endfor %}</select></label></p>
+    <p><label>Descrição da loja <textarea name="descricao" maxlength="2000">{{ item.descricao }}</textarea></label></p>
+    <button class="o-btn o-btn-primary">Salvar</button>
+  </form>
+  {% elif modo == "categorias" %}
+  <form method="post" class="o-form-buttons">{{ csrf_campo() }}<label>Nome da categoria <input name="nome" maxlength="100" required></label><button class="o-btn o-btn-primary">Nova categoria</button></form>
+  <table class="o-list-table"><thead><tr><th>Categoria</th></tr></thead><tbody>{% for r in rows %}<tr><td>{{ r.nome }}</td></tr>{% else %}<tr><td>Nenhuma categoria cadastrada.</td></tr>{% endfor %}</tbody></table>
+  {% elif modo == "pedidos" %}
+  {% if nao_pagos %}<p>Pedidos sem pagamento informado, em atendimento ou pendentes.</p>{% endif %}
+  <table class="o-list-table"><thead><tr><th>Pedido</th><th>Cliente</th><th>Data</th><th>Total</th><th>Situação</th></tr></thead>
+  <tbody>{% for r in rows %}<tr><td><a href="{{ base }}/pedidos/{{ r.id }}">{{ r.numero }}</a></td><td>{{ r.nome }}</td><td>{{ r.criado_em.strftime('%d/%m/%Y') }}</td><td>{{ moeda(r.total) }}</td><td>{{ rotulos[r.estado] }}</td></tr>{% else %}<tr><td colspan="5">Nenhum pedido encontrado.</td></tr>{% endfor %}</tbody></table>
+  {% elif modo == "pedido" %}
+  <h2>{{ item.numero }} · {{ rotulos[item.estado] }}</h2>
+  <p><strong>{{ item.nome }}</strong> · {{ item.email }}{% if item.telefone %} · {{ item.telefone }}{% endif %}</p>
+  <p>{{ item.entrega }}{% if item.cep %} · {{ item.cep }} · {{ item.endereco }}{% endif %} · {{ item.pagamento }}</p>
+  <table class="o-list-table"><thead><tr><th>Produto</th><th>Quantidade</th><th>Preço</th><th>Total</th></tr></thead>
+  <tbody>{% for r in item.itens %}<tr><td>{{ r.nome }}</td><td>{{ r.quantidade }}</td><td>{{ moeda(r.preco) }}</td><td>{{ moeda(r.total) }}</td></tr>{% endfor %}</tbody></table>
+  <p>Subtotal {{ moeda(item.subtotal) }} · Entrega {{ moeda(item.frete) }} · <strong>Total {{ moeda(item.subtotal + item.frete) }}</strong></p>
+  <div class="o-form-buttons">
+  {% if item.venda_id %}<a class="o-btn" href="/vendas/{{ item.venda_id }}">Abrir pedido em Vendas</a>
+  {% elif item.estado != "cancelado" %}<form action="{{ base }}/pedidos/{{ item.id }}/encaminhar" method="post">{{ csrf_campo() }}<button class="o-btn o-btn-primary">Criar rascunho em Vendas</button></form>{% endif %}
+  {% if item.estado in ("pendente","recebido") %}<form action="{{ base }}/pedidos/{{ item.id }}/situacao" method="post">{{ csrf_campo() }}
+  <button class="o-btn" name="estado" value="pago">Marcar pagamento já conferido</button><button class="o-btn" name="estado" value="cancelado">Cancelar na loja</button></form>{% endif %}
+  </div>
+  <p class="o-muted">A situação da loja é operacional. Ela não dá baixa, emite fatura ou cancela um pedido de Vendas.</p>
+  {% elif modo == "relatorios" %}
+  <p>Pedidos recebidos por situação. Os totais não substituem o relatório financeiro.</p>
+  <table class="o-list-table"><thead><tr><th>Situação</th><th>Pedidos</th><th>Total</th></tr></thead>
+  <tbody>{% for r in rows %}<tr><td>{{ rotulos[r.estado] }}</td><td>{{ r.quantidade }}</td><td>{{ moeda(r.total) }}</td></tr>{% else %}<tr><td colspan="3">Ainda não há pedidos.</td></tr>{% endfor %}</tbody></table>
+  {% endif %}
+  {% if modo in ("produtos","pedidos") %}<nav class="o-form-buttons" aria-label="Páginas">{% if p > 0 %}<a class="o-btn" href="?p={{ p-1 }}&amp;q={{ q|urlencode }}">Anterior</a>{% endif %}{% if proxima %}<a class="o-btn" href="?p={{ p+1 }}&amp;q={{ q|urlencode }}">Próxima</a>{% endif %}</nav>{% endif %}
+</div>
+{% endblock %}

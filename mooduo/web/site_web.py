@@ -100,7 +100,14 @@ def _menu(env, site, base: str, previews: dict | None = None) -> list:
             saida.append({"rotulo": item.rotulo, "url": url, "filhos": ramo(item.id, vistos | {item.id})})
         return saida
 
-    return ramo(None)
+    saida = ramo(None)
+    if previews is None:
+        from ..addons.mooduo_ecommerce.servico import LOJA, instalada
+
+        url = base + LOJA
+        if instalada(env) and all(item["url"] != url for item in saida):
+            saida.append({"rotulo": "Loja", "url": url, "filhos": []})
+    return saida
 
 
 def _url_do_item(base: str, url: str | None) -> str:
@@ -194,6 +201,15 @@ def _publico(request: Request, chave: str, caminho: str):
         if not site:
             return HTMLResponse("Este site não existe.", status_code=404)
         resolvido = resolver_publico(env, site, caminho)
+        # Uma página já publicada pelo cliente sempre conserva seu endereço.
+        from ..addons.mooduo_ecommerce.servico import LOJA, instalada
+
+        normalizado = "/" + caminho.strip("/")
+        if (not resolvido and site.no_ar and (normalizado == LOJA or normalizado.startswith(LOJA + "/"))
+                and instalada(env)):
+            from .ecommerce_web import render_loja
+
+            return render_loja(request, chave, env, site, normalizado)
         if not resolvido:
             return HTMLResponse("Esta página não está no ar.", status_code=404)
         if resolvido["redireciona"]:
@@ -755,6 +771,13 @@ def robots(chave: str):
         else:
             corpo = f"User-agent: *\nAllow: /\n\nSitemap: {origem_publica(site)}/sitemap.xml\n"
     return Response(corpo, media_type="text/plain", headers={"Cache-Control": "public, max-age=300"})
+
+
+@router.post("/s/{chave}/loja-online/acao")
+async def loja_post(request: Request, chave: str):
+    from .ecommerce_web import acao_publica
+
+    return await acao_publica(request, chave)
 
 
 @router.get("/s/{chave}", response_class=HTMLResponse)

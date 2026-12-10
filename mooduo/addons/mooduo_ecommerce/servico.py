@@ -1,0 +1,221 @@
+"""Vitrine publicada e pedido visitante: nenhuma baixa ou pagamento implícito."""
+
+from __future__ import annotations
+
+import re
+import uuid
+from decimal import ROUND_HALF_UP, Decimal
+from datetime import date
+
+from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
+
+MODULE = "mooduo_ecommerce"
+LOJA = "/loja-online"
+MAX_ITENS = 30
+MAX_QUANTIDADE = 99
+
+
+class LojaErro(ValueError):
+    pass
+
+
+def _rows(env, sql, params=()):
+    with env.conn.cursor(row_factory=dict_row) as cursor:
+        cursor.execute(sql, params)
+        return cursor.fetchall()
+
+
+def instalada(env):
+    from ..mooduo_core.segmentos import desligados
+
+    return bool(env.company_id and not {"mooduo_website", MODULE}.intersection(desligados(env.conn, env.company_id))
+                and env.conn.execute(
+        "SELECT count(*)=2 FROM mooduo_module_state WHERE name IN (%s,'mooduo_website') AND state='installed'",
+        (MODULE,),
+    ).fetchone()[0])
+
+
+def categorias(env, site):
+    return _rows(env, "SELECT id,nome FROM ecommerce_categoria WHERE company_id=%s AND site_id=%s ORDER BY nome",
+                 (env.company_id, site.id))
+
+
+def criar_categoria(env, site, nome):
+    nome = nome.strip()
+    if not 1 <= len(nome) <= 100:
+        raise LojaErro("Informe um nome de categoria de até 100 caracteres.")
+    row = env.conn.execute(
+        """INSERT INTO ecommerce_categoria (id,company_id,site_id,nome) VALUES (%s,%s,%s,%s)
+           ON CONFLICT DO NOTHING RETURNING id""", (uuid.uuid4(), env.company_id, site.id, nome)).fetchone()
+    if row is None:
+        raise LojaErro("Essa categoria já existe neste site.")
+
+
+def catalogo(env, site, *, publicar=False, q="", categoria=None, produtos=None, offset=0, limite=31):
+    sql = """
+      SELECT p.id,p.nome,p.sku,p.preco_base,p.ativo,
+             coalesce(l.publicado,false) publicado,coalesce(l.descricao,'') descricao,
+             l.categoria_id,c.nome categoria
+      FROM core_produto p
+      LEFT JOIN ecommerce_publicacao l ON l.produto_id=p.id AND l.company_id=p.company_id AND l.site_id=%s
+      LEFT JOIN ecommerce_categoria c ON c.id=l.categoria_id AND c.company_id=l.company_id AND c.site_id=l.site_id
+      WHERE p.company_id=%s AND p.deleted_at IS NULL
+    """
+    args = [site.id, env.company_id]
+    if publicar:
+        sql += " AND l.publicado AND p.ativo AND p.preco_base>0"
+    if q:
+        # strpos usa texto literal, não permite que a busca introduza curingas.
+        sql += " AND strpos(lower(p.nome || ' ' || coalesce(p.sku,'')),lower(%s))>0"
+        args.append(q[:120])
+    if categoria is not None:
+        sql += " AND l.categoria_id=%s"
+        args.append(categoria)
+    if produtos is not None:
+        sql += " AND p.id=ANY(%s::uuid[])"
+        args.append(list(produtos))
+    linhas = _rows(env, sql + " ORDER BY p.nome,p.id LIMIT %s OFFSET %s", (*args, limite, offset))
+    if publicar:
+        from .configuracao import precos_por_produto
+        valores = precos_por_produto(env, {i["id"]: i["preco_base"] for i in linhas})
+        for linha in linhas:
+            linha["preco_base"] = moeda(valores.get(linha["id"], linha["preco_base"]))
+        linhas = [linha for linha in linhas if linha["preco_base"] > 0]
+    return linhas
+
+
+def publicar_produto(env, site, pid, *, ativo, categoria, descricao):
+    produto = catalogo(env, site, produtos=[pid], limite=1)
+    if not produto or (ativo and (not produto[0]["ativo"] or not produto[0]["preco_base"] or produto[0]["preco_base"] <= 0)):
+        raise LojaErro("Para publicar, use um produto ativo, desta empresa e com preço positivo.")
+    if categoria and categoria not in {c["id"] for c in categorias(env, site)}:
+        raise LojaErro("Categoria deste site não encontrada.")
+    env.conn.execute(
+        """INSERT INTO ecommerce_publicacao (id,company_id,site_id,produto_id,categoria_id,descricao,publicado)
+           VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (site_id,produto_id) DO UPDATE
+           SET categoria_id=excluded.categoria_id,descricao=excluded.descricao,publicado=excluded.publicado""",
+        (uuid.uuid4(), env.company_id, site.id, pid, categoria, descricao[:2000], ativo),
+    )
+
+
+def moeda(valor):
+    return Decimal(valor or 0).quantize(Decimal("0.01"), ROUND_HALF_UP)
+
+
+def carrinho(env, site, quantidades):
+    """Reconstroi itens com preços reais e apenas produtos publicados no site atual."""
+    achou = catalogo(env, site, publicar=True, produtos=quantidades, limite=MAX_ITENS)
+    linhas = [{**p, "quantidade": quantidades[p["id"]], "total": moeda(p["preco_base"] * quantidades[p["id"]])}
+              for p in achou]
+    return linhas, sum((i["total"] for i in linhas), Decimal("0.00"))
+
+
+def cep_valido(valor):
+    return re.sub(r"[- ]", "", valor) if re.fullmatch(r"[0-9]{5}[- ]?[0-9]{3}", valor or "") else ""
+
+
+def fechar(env, site, *, chave, quantidades, dados, entrega_id, pagamento_id, total_exibido):
+    from .configuracao import entregas_disponiveis, pagamentos_disponiveis, validar_quantidades
+
+    # Serializa o mesmo clique/chave sem gravar um segundo pedido.
+    env.conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (str(site.id) + str(chave),))
+    anterior = env.conn.execute("SELECT numero FROM ecommerce_pedido WHERE site_id=%s AND company_id=%s AND chave=%s",
+                                (site.id, env.company_id, chave)).fetchone()
+    if anterior:
+        return anterior[0]
+    linhas, subtotal = carrinho(env, site, quantidades)
+    if not linhas or len(linhas) != len(quantidades):
+        raise LojaErro("O carrinho mudou. Confira os produtos disponíveis antes de enviar.")
+    validar_quantidades(env, quantidades)
+    nome = dados["nome"].strip()
+    email = dados["email"].strip()
+    telefone = dados["telefone"].strip()
+    if not 2 <= len(nome) <= 120 or len(email) > 254 or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
+        raise LojaErro("Informe nome e e-mail válidos.")
+    if len(telefone) > 25:
+        raise LojaErro("Telefone inválido.")
+    cep = cep_valido(dados["cep"].strip())
+    entrega = next((x for x in entregas_disponiveis(env, cep) if x["id"] == entrega_id), None)
+    pagamento = next((x for x in pagamentos_disponiveis(env) if x["id"] == pagamento_id), None)
+    if not entrega or not pagamento:
+        raise LojaErro("Selecione uma entrega e um pagamento disponíveis.")
+    endereco = dados["endereco"].strip()
+    if entrega["tipo"] != "retirada" and (not cep or not 5 <= len(endereco) <= 240):
+        raise LojaErro("Informe o CEP e o endereço completo para a entrega.")
+    if entrega["tipo"] == "retirada":
+        cep = endereco = ""
+    frete = moeda(entrega["valor"])
+    if moeda(subtotal + frete) != total_exibido:
+        raise LojaErro("O total mudou. Atualize o carrinho e confira os valores.")
+    pedido = uuid.uuid4()
+    numero = "WEB-" + pedido.hex[:12].upper()
+    itens = [{"id":str(p["id"]), "nome":p["nome"], "sku":p["sku"], "quantidade":p["quantidade"],
+              "preco":str(p["preco_base"]), "total":str(p["total"])} for p in linhas]
+    env.conn.execute(
+        """INSERT INTO ecommerce_pedido
+           (id,company_id,site_id,chave,numero,nome,email,telefone,cep,endereco,itens,subtotal,frete,entrega,pagamento)
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+        (pedido, env.company_id, site.id, chave, numero, nome, email, telefone, cep, endereco, Jsonb(itens),
+         subtotal, frete, entrega["nome"], pagamento["nome"]),
+    )
+    return numero
+
+
+def pedidos(env, site, *, q="", nao_pagos=False, offset=0):
+    return _rows(env, """
+       SELECT id,numero,nome,email,criado_em,subtotal+frete total,estado,venda_id FROM ecommerce_pedido
+       WHERE company_id=%s AND site_id=%s AND (NOT %s OR estado IN ('pendente','recebido'))
+       AND strpos(lower(numero || ' ' || nome || ' ' || email),lower(%s))>0
+       ORDER BY criado_em DESC,id LIMIT 31 OFFSET %s""",
+       (env.company_id, site.id, nao_pagos, q[:120], offset)) if q else _rows(env, """
+       SELECT id,numero,nome,email,criado_em,subtotal+frete total,estado,venda_id FROM ecommerce_pedido
+       WHERE company_id=%s AND site_id=%s AND (NOT %s OR estado IN ('pendente','recebido'))
+       ORDER BY criado_em DESC,id LIMIT 31 OFFSET %s""", (env.company_id,site.id,nao_pagos,offset))
+
+
+def ficha(env, site, pid, *, bloquear=False):
+    rows = _rows(env, """SELECT * FROM ecommerce_pedido WHERE company_id=%s AND site_id=%s AND id=%s"""
+                 + (" FOR UPDATE" if bloquear else ""), (env.company_id, site.id, pid))
+    return rows[0] if rows else None
+
+
+def encaminhar(env, site, pedido):
+    """Só um operador, após leitura do pedido; não confirma, baixa ou fatura."""
+    base = ficha(env, site, pedido, bloquear=True)
+    if not base or base["estado"] == "cancelado":
+        raise LojaErro("Pedido não disponível.")
+    if base["venda_id"]:
+        return base["venda_id"]
+    for item in base["itens"]:
+        if not catalogo(env, site, produtos=[uuid.UUID(item["id"])], limite=1):
+            raise LojaErro("Um produto foi excluído; confira o pedido antes de encaminhar.")
+    # Não associa automaticamente o e-mail fornecido pelo visitante a um cadastro preexistente.
+    cliente = env["core.parceiro"].create({"company_id":env.company_id, "nome":base["nome"],
+        "email":base["email"], "telefone":base["telefone"]})
+    venda = env["venda.pedido"].create({"company_id":env.company_id, "parceiro_id":cliente.id,
+        "data":date.today(), "ref":base["numero"],
+        "observacao":f'Pedido da loja. Entrega: {base["entrega"]} - {base["cep"]} {base["endereco"]}. '
+                    f'Frete cotado: R$ {base["frete"]:.2f} (revisar e lançar). Pagamento: {base["pagamento"]}.'})
+    for item in base["itens"]:
+        env["venda.item"].create({"company_id":env.company_id, "pedido_id":venda.id,
+            "produto_id":uuid.UUID(item["id"]), "descricao":item["nome"], "quantidade":item["quantidade"],
+            "preco_unitario":Decimal(item["preco"])})
+    env.conn.execute("""UPDATE ecommerce_pedido SET venda_id=%s,
+        estado=CASE WHEN estado='pendente' THEN 'recebido' ELSE estado END
+        WHERE company_id=%s AND site_id=%s AND id=%s""", (venda.id,env.company_id,site.id,pedido))
+    return venda.id
+
+
+def situacao(env, site, pedido, estado):
+    p = ficha(env, site, pedido, bloquear=True)
+    if not p or p["estado"] not in {"pendente","recebido"} or estado not in {"pago","cancelado"}:
+        raise LojaErro("Não é possível alterar a situação deste pedido.")
+    env.conn.execute("UPDATE ecommerce_pedido SET estado=%s WHERE id=%s AND company_id=%s AND site_id=%s",
+                     (estado,pedido,env.company_id,site.id))
+
+
+def relatorio(env, site):
+    return _rows(env, """SELECT estado,count(*) quantidade,sum(subtotal+frete) total FROM ecommerce_pedido
+                       WHERE company_id=%s AND site_id=%s GROUP BY estado ORDER BY estado""",
+                 (env.company_id, site.id))

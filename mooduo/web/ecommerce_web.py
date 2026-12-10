@@ -1,0 +1,305 @@
+"""Loja visitante e retaguarda do Site."""
+
+from __future__ import annotations
+
+import hmac
+import re
+import uuid
+from decimal import InvalidOperation
+
+from fastapi import APIRouter, Form, HTTPException, Query, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+
+from .. import db
+from ..addons.mooduo_ecommerce import configuracao as C, servico as S
+from ..addons.mooduo_website.servico import achar_endereco, resolver_publico
+from .csrf import novo_token
+
+router = APIRouter(prefix="/site/ecommerce")
+SESSAO = "ecommerce_carrinho"
+ROTULOS = {"pendente":"Aguardando pagamento","recebido":"Em atendimento","pago":"Pagamento informado","cancelado":"Cancelado"}
+CONFIG = (
+    ("Atributos", "atributos"), ("Faixas de opções de produtos", "opcoes"), ("Listas de preços", "listas"),
+    ("Métodos de entrega", "entregas"), ("Prefixo do CEP", "cep"), ("Formas de pagamento", "pagamentos"),
+    ("Tokens de pagamentos", "tokens"),
+)
+
+
+def _web():
+    from .app import env_of, load_context, render, toast
+
+    return env_of, load_context, render, toast
+
+
+def _id(valor):
+    try:
+        return uuid.UUID(str(valor))
+    except (TypeError, ValueError, AttributeError):
+        return None
+
+
+def _subsessao(request, site, *, criar=True):
+    dados = request.session.get(SESSAO)
+    if not dados or dados.get("site") != str(site.id):
+        if not criar:
+            return {}
+        dados = {"site":str(site.id),"token":novo_token(),"chave":str(uuid.uuid4()),"itens":{}}
+        request.session[SESSAO] = dados
+    return dados
+
+
+def _quantidades(dados):
+    return {uuid.UUID(k): v for k,v in dados.get("itens",{}).items()}
+
+
+def _base(request, chave):
+    from .site_web import chave_do_host
+
+    return S.LOJA if chave_do_host(request.url.hostname or "") == chave else f"/s/{chave}{S.LOJA}"
+
+
+def _no_cache(response):
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
+
+
+def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dados=None):
+    from .site_web import _contexto
+
+    home = resolver_publico(env, site, "/")
+    if not home or not home.get("versao"):
+        raise HTTPException(404)
+    versao = home["versao"]
+    prefixo = _base(request,chave)
+    base = prefixo[:-len(S.LOJA)]
+    sessao = _subsessao(request,site)
+    quantidades = _quantidades(sessao)
+    loja = {"url":prefixo,"token":sessao["token"],"qtd":sum(quantidades.values()),"erro":erro,
+            "dados":dados or {}}
+    raiz = S.LOJA
+    titulo = "Loja"
+    if caminho == raiz:
+        q = request.query_params.get("q","")[:120].strip()
+        categoria = _id(request.query_params.get("categoria"))
+        try:
+            pag = min(1000,max(0,int(request.query_params.get("p","0")[:5])))
+        except ValueError:
+            pag = 0
+        produtos = S.catalogo(env,site,publicar=True,q=q,categoria=categoria,offset=pag*24,limite=25)
+        loja.update(tela="catalogo",produtos=produtos[:24],q=q,cat=str(categoria or ""),
+                    categorias=S.categorias(env,site),anterior=pag-1 if pag else None,
+                    proxima=pag+1 if len(produtos)>24 else None)
+    elif caminho.startswith(raiz + "/produto/"):
+        pid = _id(caminho.rsplit("/",1)[-1])
+        produtos = S.catalogo(env,site,publicar=True,produtos=[pid],limite=1) if pid else []
+        if not produtos:
+            raise HTTPException(404)
+        produto = produtos[0]
+        loja.update(tela="produto",produto=produto,atributos=C.atributos_publicos(env,[pid]).get(pid,[]),
+                    faixa=C.opcoes_publicas(env,[pid]).get(pid,{}))
+        titulo = produto["nome"]
+    elif caminho == raiz + "/carrinho":
+        itens,subtotal = S.carrinho(env,site,quantidades)
+        cep = S.cep_valido((dados or {}).get("cep") or request.query_params.get("cep","")[:15])
+        entregas = [{**d,"total":S.moeda(subtotal+d["valor"])} for d in C.entregas_disponiveis(env,cep)]
+        loja.update(tela="carrinho",itens=itens,subtotal=subtotal,cep=cep,entregas=entregas,
+                    pagamentos=C.pagamentos_disponiveis(env),indisponivel=len(itens)!=len(quantidades),
+                    removidos=[p for p in quantidades if p not in {i["id"] for i in itens}])
+        titulo = "Carrinho"
+    elif caminho == raiz + "/pedido-recebido" and sessao.get("ultimo"):
+        loja.update(tela="sucesso", numero=sessao["ultimo"])
+        titulo = "Pedido recebido"
+    else:
+        raise HTTPException(404)
+    contexto = _contexto(env,site,[],versao.tema,[],[],base=base,midia_base=f"{base}/midia",
+                         titulo=titulo,descricao="",palavras="",indexar=loja["tela"]=="catalogo",preview=False)
+    _,_,render,_ = _web()
+    resposta = render(request,"site_publico.html",None,**contexto,loja=loja,dinheiro=S.moeda)
+    resposta.status_code = codigo
+    return _no_cache(resposta)
+
+
+async def acao_publica(request, chave):
+    """Valida a sessão específica do site também quando /s/ está isento do CSRF geral."""
+    if request.headers.get("content-type","").split(";",1)[0] != "application/x-www-form-urlencoded":
+        raise HTTPException(415)
+    from urllib.parse import parse_qs
+
+    parte = bytearray()
+    async for pedaco in request.stream():
+        if len(parte)+len(pedaco)>4096:
+            raise HTTPException(413)
+        parte.extend(pedaco)
+    try:
+        valores = parse_qs(parte.decode("utf-8"),max_num_fields=100)
+    except (ValueError,UnicodeError) as exc:
+        raise HTTPException(422) from exc
+    form = {k: v[-1] for k,v in valores.items()}
+    with db.init_pool().connection() as conn:
+        achou = achar_endereco(conn,chave)
+    if not achou:
+        raise HTTPException(404)
+    with db.pooled_env(user_id=None,company_id=achou[0],company_ids=[achou[0]]) as env:
+        site = env["site.site"].browse([achou[1]])
+        if not site or not site.no_ar or not S.instalada(env) or not resolver_publico(env,site,"/"):
+            raise HTTPException(404)
+        sessao = _subsessao(request,site,criar=False)
+        token = form.get("loja_token","")
+        if not sessao or not token or not hmac.compare_digest(sessao["token"].encode(),token.encode()):
+            raise HTTPException(403, "Atualize a página da loja e tente novamente.")
+        quantidades = _quantidades(sessao)
+        destino = _base(request,chave)+"/carrinho"
+        try:
+            acao,pid = form.get("acao"),_id(form.get("produto"))
+            if acao == "remover" and pid:
+                quantidades.pop(pid,None)
+            elif acao in {"adicionar","atualizar"} and pid:
+                q = form.get("quantidade","")
+                if not re.fullmatch(r"[0-9]{1,2}",q) or not 1<=int(q)<=S.MAX_QUANTIDADE:
+                    raise S.LojaErro("Informe uma quantidade válida (até 99).")
+                if not S.catalogo(env,site,publicar=True,produtos=[pid],limite=1):
+                    raise S.LojaErro("Esse produto não está disponível.")
+                total = int(q)+(quantidades.get(pid,0) if acao=="adicionar" else 0)
+                if total>S.MAX_QUANTIDADE or (pid not in quantidades and len(quantidades)>=S.MAX_ITENS):
+                    raise S.LojaErro("Limite do carrinho atingido.")
+                C.validar_quantidades(env,{pid:total})
+                quantidades[pid]=total
+            elif acao == "fechar":
+                entrega = _id(form.get("entrega"))
+                subtotal = S.moeda(form.get("subtotal",""))
+                frete = S.moeda(form.get(f"frete_{entrega}",""))
+                dados = {k:form.get(k,"") for k in ("nome","email","telefone","cep","endereco")}
+                numero = S.fechar(env,site,chave=uuid.UUID(sessao["chave"]),quantidades=quantidades,dados=dados,
+                                  entrega_id=entrega,pagamento_id=_id(form.get("pagamento")),total_exibido=subtotal+frete)
+                sessao.update(itens={},ultimo=numero,chave=str(uuid.uuid4()),token=novo_token())
+                return _no_cache(RedirectResponse(_base(request,chave)+"/pedido-recebido",status_code=303))
+            else:
+                raise HTTPException(422)
+        except (ValueError,InvalidOperation) as exc:
+            msg = str(exc) if isinstance(exc,ValueError) else "Atualize o carrinho e tente novamente."
+            dados = {k:form.get(k,"")[:254] for k in ("nome","email","telefone","cep","endereco")}
+            return render_loja(request,chave,env,site,S.LOJA+"/carrinho",erro=msg,codigo=422,dados=dados)
+        sessao["itens"] = {str(k):v for k,v in quantidades.items()}
+        sessao["chave"] = str(uuid.uuid4())
+        return _no_cache(RedirectResponse(destino,status_code=303))
+
+
+def contexto_admin(request):
+    _,load_context,_,_ = _web()
+    ctx = load_context(request)
+    if not ctx["user"]["is_admin"]:
+        raise HTTPException(403)
+    return ctx
+
+
+def _site(env):
+    from ..addons.mooduo_website.servico import site_da_empresa
+
+    if not S.instalada(env):
+        raise HTTPException(404)
+    site = site_da_empresa(env)
+    if not site:
+        raise HTTPException(409,"Crie o site da empresa antes de configurar a loja.")
+    return site
+
+
+def _render_admin(request, modo, ctx, **kw):
+    _,_,render,_ = _web()
+    return render(request,"ecommerce_admin.html",ctx,modo=modo,configuracoes=CONFIG,rotulos=ROTULOS,**kw)
+
+
+@router.get("")
+@router.get("/produtos")
+def produtos(request: Request, q: str = "", p: int = Query(0,ge=0,le=1000)):
+    env_of,_,_,_ = _web()
+    ctx = contexto_admin(request)
+    with env_of(ctx) as env:
+        site = _site(env)
+        rs = S.catalogo(env,site,q=q,offset=p*30)
+        return _render_admin(request,"produtos",ctx,rows=rs[:30],proxima=len(rs)>30,p=p,q=q,site=site.subdominio)
+
+
+@router.get("/produtos/{pid:uuid}")
+def produto(request: Request, pid: uuid.UUID):
+    env_of,_,_,_ = _web()
+    ctx = contexto_admin(request)
+    with env_of(ctx) as env:
+        site = _site(env)
+        rs = S.catalogo(env,site,produtos=[pid],limite=1)
+        if not rs:
+            raise HTTPException(404)
+        return _render_admin(request,"produto",ctx,item=rs[0],categorias=S.categorias(env,site))
+
+
+def _salvar(request, destino, fn):
+    env_of,_,_,toast = _web()
+    ctx = contexto_admin(request)
+    try:
+        with env_of(ctx) as env:
+            fn(env,_site(env))
+    except S.LojaErro as exc:
+        toast(request,"error",str(exc))
+    else:
+        toast(request,"success","Alteração salva.")
+    return RedirectResponse(destino,status_code=303)
+
+
+@router.post("/produtos/{pid:uuid}")
+def publicar(request: Request, pid: uuid.UUID, publicado: bool = Form(False), categoria: str = Form(""),
+             descricao: str = Form("")):
+    return _salvar(request,f"/site/ecommerce/produtos/{pid}",
+                   lambda env,site:S.publicar_produto(env,site,pid,ativo=publicado,categoria=_id(categoria),
+                                                       descricao=descricao))
+
+
+@router.get("/categorias")
+def categorias(request: Request):
+    env_of,_,_,_ = _web()
+    ctx = contexto_admin(request)
+    with env_of(ctx) as env:
+        return _render_admin(request,"categorias",ctx,rows=S.categorias(env,_site(env)))
+
+
+@router.post("/categorias")
+def criar_categoria(request: Request, nome: str = Form(...)):
+    return _salvar(request,"/site/ecommerce/categorias",lambda env,site:S.criar_categoria(env,site,nome))
+
+
+@router.get("/pedidos")
+@router.get("/pedidos-nao-pagos")
+def pedidos(request: Request, q: str = "", p: int = Query(0,ge=0,le=1000)):
+    env_of,_,_,_ = _web()
+    ctx = contexto_admin(request)
+    nao_pagos = request.url.path.endswith("/pedidos-nao-pagos")
+    with env_of(ctx) as env:
+        rows = S.pedidos(env,_site(env),q=q,nao_pagos=nao_pagos,offset=p*30)
+        return _render_admin(request,"pedidos",ctx,rows=rows[:30],q=q,p=p,proxima=len(rows)>30,nao_pagos=nao_pagos)
+
+
+@router.get("/pedidos/{pid:uuid}")
+def ficha(request: Request, pid: uuid.UUID):
+    env_of,_,_,_ = _web()
+    ctx = contexto_admin(request)
+    with env_of(ctx) as env:
+        item = S.ficha(env,_site(env),pid)
+        if not item:
+            raise HTTPException(404)
+        return _render_admin(request,"pedido",ctx,item=item)
+
+
+@router.post("/pedidos/{pid:uuid}/encaminhar")
+def encaminhar(request: Request, pid: uuid.UUID):
+    return _salvar(request,f"/site/ecommerce/pedidos/{pid}",lambda env,site:S.encaminhar(env,site,pid))
+
+
+@router.post("/pedidos/{pid:uuid}/situacao")
+def situacao(request: Request, pid: uuid.UUID, estado: str = Form(...)):
+    return _salvar(request,f"/site/ecommerce/pedidos/{pid}",lambda env,site:S.situacao(env,site,pid,estado))
+
+
+@router.get("/relatorios")
+def relatorios(request: Request):
+    env_of,_,_,_ = _web()
+    ctx = contexto_admin(request)
+    with env_of(ctx) as env:
+        return _render_admin(request,"relatorios",ctx,rows=S.relatorio(env,_site(env)))

@@ -1,0 +1,95 @@
+{% macro moeda(v) %}R$ {{ ("%.2f"|format(v|float))|replace(".",",") }}{% endmacro %}
+{% macro acao(tipo) %}<input type="hidden" name="loja_token" value="{{ loja.token }}"><input type="hidden" name="acao" value="{{ tipo }}">{% endmacro %}
+<section class="site-miolo shop-wrap" aria-labelledby="shop-titulo">
+  <nav class="shop-nav" aria-label="Loja">
+    <a href="{{ loja.url }}">Catálogo</a>
+    <a href="{{ loja.url }}/carrinho">Carrinho ({{ loja.qtd }})</a>
+  </nav>
+  <h1 id="shop-titulo">{{ titulo }}</h1>
+  {% if loja.erro %}<p class="shop-error" role="alert">{{ loja.erro }}</p>{% endif %}
+  {% if loja.tela == "catalogo" %}
+    <form class="shop-form shop-filtros" method="get" action="{{ loja.url }}">
+      <label>Buscar produtos<input type="search" name="q" value="{{ loja.q }}" maxlength="120" placeholder="Nome ou código"></label>
+      <label>Categoria<select name="categoria"><option value="">Todas as categorias</option>
+      {% for c in loja.categorias %}<option value="{{ c.id }}" {% if c.id|string == loja.cat %}selected{% endif %}>{{ c.nome }}</option>{% endfor %}
+      </select></label>
+      <button class="site-botao" type="submit">Buscar</button>
+    </form>
+    {% if loja.produtos %}
+    <div class="shop-cards">
+      {% for p in loja.produtos %}
+      <article class="site-card shop-card">
+        <small>{{ p.categoria or p.sku }}</small>
+        <h2><a href="{{ loja.url }}/produto/{{ p.id }}">{{ p.nome }}</a></h2>
+        {% if p.descricao %}<p>{{ p.descricao|truncate(105) }}</p>{% endif %}
+        <strong>{{ moeda(p.preco_base) }}</strong>
+        <p><a href="{{ loja.url }}/produto/{{ p.id }}">Ver produto</a></p>
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}<p>Nenhum produto publicado para esta busca.</p>{% endif %}
+    <nav class="shop-nav" aria-label="Páginas">
+      {% if loja.anterior is not none %}<a href="?p={{ loja.anterior }}&amp;q={{ loja.q|urlencode }}&amp;categoria={{ loja.cat }}">Anterior</a>{% endif %}
+      {% if loja.proxima is not none %}<a href="?p={{ loja.proxima }}&amp;q={{ loja.q|urlencode }}&amp;categoria={{ loja.cat }}">Próxima</a>{% endif %}
+    </nav>
+  {% elif loja.tela == "produto" %}
+    <p>{{ loja.produto.categoria or "" }}{% if loja.produto.sku %} · Código {{ loja.produto.sku }}{% endif %}</p>
+    <p class="shop-description">{{ loja.produto.descricao }}</p>
+    {% if loja.atributos %}<dl>{% for a in loja.atributos %}<dt>{{ a.nome }}</dt><dd>{{ a.valor }}</dd>{% endfor %}</dl>{% endif %}
+    <p><strong>{{ moeda(loja.produto.preco_base) }}</strong></p>
+    <form class="shop-form shop-filtros" method="post" action="{{ loja.url }}/acao">
+      {{ acao("adicionar") }}<input type="hidden" name="produto" value="{{ loja.produto.id }}">
+      <label>Quantidade<input name="quantidade" type="number" min="{{ loja.faixa.minimo or 1 }}" max="{{ [loja.faixa.maximo or 99,99]|min }}" value="{{ loja.faixa.minimo or 1 }}" required></label>
+      <button class="site-botao">Adicionar ao carrinho</button>
+    </form>
+  {% elif loja.tela == "carrinho" %}
+    {% if loja.indisponivel %}
+    <p role="status">Alguns produtos saíram da loja. Remova-os antes de enviar o pedido.</p>
+    {% for pid in loja.removidos %}<form method="post" action="{{ loja.url }}/acao">{{ acao("remover") }}<input type="hidden" name="produto" value="{{ pid }}"><button>Remover item indisponível</button></form>{% endfor %}
+    {% endif %}
+    {% if not loja.itens %}<p>Seu carrinho está vazio.</p>{% endif %}
+    {% for i in loja.itens %}
+    <article class="shop-line">
+      <div><strong>{{ i.nome }}</strong><br>{{ moeda(i.preco_base) }} por unidade</div>
+      <form class="shop-inline shop-form" method="post" action="{{ loja.url }}/acao">
+        <input type="hidden" name="loja_token" value="{{ loja.token }}"><input type="hidden" name="produto" value="{{ i.id }}">
+        <label for="q-{{ i.id }}">Quantidade<input id="q-{{ i.id }}" type="number" min="1" max="99" value="{{ i.quantidade }}" name="quantidade" required></label>
+        <button type="submit" name="acao" value="atualizar">Atualizar</button>
+        <button type="submit" name="acao" value="remover" formnovalidate>Remover</button>
+      </form>
+      <strong>{{ moeda(i.total) }}</strong>
+    </article>
+    {% endfor %}
+    {% if loja.itens %}
+    <p><strong>Subtotal: {{ moeda(loja.subtotal) }}</strong></p>
+    <form class="shop-form shop-filtros" method="get" action="{{ loja.url }}/carrinho">
+      <label>CEP para calcular a entrega<input name="cep" value="{{ loja.cep }}" inputmode="numeric" autocomplete="postal-code" maxlength="9" pattern="[0-9]{5}-?[0-9]{3}"></label>
+      <button class="site-botao" type="submit">Consultar entrega</button>
+    </form>
+    {% if not loja.entregas %}<p>Nenhuma entrega disponível para o CEP informado. Consulte outro CEP ou fale com a loja.</p>{% endif %}
+    {% if not loja.pagamentos %}<p>A loja ainda não oferece uma forma de pagamento para finalizar o pedido.</p>{% endif %}
+    {% if loja.entregas and loja.pagamentos and not loja.indisponivel %}
+    <form class="shop-form shop-checkout" method="post" action="{{ loja.url }}/acao">
+      {{ acao("fechar") }}
+      <input type="hidden" name="subtotal" value="{{ loja.subtotal }}">
+      <input type="hidden" name="cep" value="{{ loja.cep }}">
+      <fieldset><legend>Entrega</legend>
+      {% for d in loja.entregas %}
+      <label class="shop-radio"><input type="radio" name="entrega" value="{{ d.id }}" required {% if loop.first %}checked{% endif %}>
+        {{ d.nome }} · {{ moeda(d.valor) }} · Total {{ moeda(d.total) }}</label>
+      <input type="hidden" name="frete_{{ d.id }}" value="{{ d.valor }}">
+      {% endfor %}</fieldset>
+      <label>Forma de pagamento<select name="pagamento" required>{% for p in loja.pagamentos %}<option value="{{ p.id }}">{{ p.nome }}</option>{% endfor %}</select></label>
+      <label>Seu nome<input name="nome" autocomplete="name" maxlength="120" minlength="2" required value="{{ loja.dados.nome or '' }}"></label>
+      <label>E-mail<input name="email" type="email" autocomplete="email" maxlength="254" required value="{{ loja.dados.email or '' }}"></label>
+      <label>Telefone (opcional)<input name="telefone" type="tel" autocomplete="tel" maxlength="25" value="{{ loja.dados.telefone or '' }}"></label>
+      <label>Endereço completo (se for entrega)<textarea name="endereco" autocomplete="street-address" maxlength="240">{{ loja.dados.endereco or '' }}</textarea></label>
+      <p>Seus dados ficam com a loja para processar este pedido. Não informe dados de cartão neste formulário.</p>
+      <button type="submit" class="site-botao">Enviar pedido</button>
+    </form>
+    {% endif %}{% endif %}
+  {% elif loja.tela == "sucesso" %}
+    <p role="status">Seu pedido <strong>{{ loja.numero }}</strong> foi recebido pela loja. Nenhum pagamento foi feito nesta página.</p>
+    <a class="site-botao" href="{{ loja.url }}">Voltar ao catálogo</a>
+  {% endif %}
+</section>

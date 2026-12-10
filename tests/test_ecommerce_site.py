@@ -1,0 +1,82 @@
+"""Loja publica: a empresa vem do site, nao do navegador."""
+
+from __future__ import annotations
+
+import re
+import uuid
+from decimal import Decimal
+
+from fastapi.testclient import TestClient
+
+from mooduo.addons.mooduo_ecommerce import configuracao as C, servico as S
+from mooduo.addons.mooduo_website.servico import criar_site, publicar_site, site_da_empresa
+
+
+def _token(resp):
+    return re.search(r'name="loja_token" value="([^"]+)"', resp.text).group(1)
+
+
+def _produto(env, nome, preco=10):
+    return env["core.produto"].create({"company_id":env.company_id,"sku":uuid.uuid4().hex,"nome":nome,"preco_base":preco})
+
+
+def test_checkout_http_sem_cobranca_e_isolamento(make_env, conn):
+    from mooduo.web import app as A
+
+    with make_env("A", rollback=False) as env:
+        site_a = site_da_empresa(env) or criar_site(env)
+        publicar_site(env)
+        portal = f"/s/{site_a.subdominio}"
+        loja = portal + S.LOJA
+        publicado = _produto(env,"Caneca da loja A",20).id
+        oculto = _produto(env,"Oculto na loja A",25).id
+        S.publicar_produto(env,site_a,publicado,ativo=True,categoria=None,descricao="Caneca de teste")
+        entrega = C.salvar_configuracao(env,"entregas",{"nome":"Retirada teste","tipo":"retirada","valor":"0","ativo":"1"})
+        pagamento = C.salvar_configuracao(env,"pagamentos",{"nome":"Pagamento na retirada teste","ativo":"1"})
+    with make_env("B",rollback=False) as env:
+        site_b = site_da_empresa(env) or criar_site(env)
+        publicar_site(env)
+        loja_b = f"/s/{site_b.subdominio}{S.LOJA}"
+
+    # Sem lifespan: o conftest já criou o ambiente de teste; a navegação passa pelo ASGI real.
+    browser = TestClient(A.app)
+    assert 'href="' + loja + '"' in browser.get(portal + "/").text
+    resp = browser.get(loja)
+    assert resp.status_code == 200 and "Caneca da loja A" in resp.text
+    assert "Oculto na loja A" not in resp.text
+    assert browser.get(f"{loja}/produto/{oculto}").status_code == 404
+    assert browser.get(f"{loja_b}/produto/{publicado}").status_code == 404
+    ficha = browser.get(f"{loja}/produto/{publicado}")
+    t = _token(ficha)
+    rota = loja + "/acao"
+    form = {"acao":"adicionar","produto":str(publicado),"quantidade":"2"}
+    assert browser.post(rota,data=form).status_code == 403
+    assert browser.post(rota,data={**form,"loja_token":t},follow_redirects=False).status_code == 303
+    resp = browser.get(loja + "/carrinho")
+    assert "R$ 40,00" in resp.text and "no-store" in resp.headers["Cache-Control"]
+    checkout = {"acao":"fechar","loja_token":t,"entrega":str(entrega),"pagamento":str(pagamento),
+                "nome":"Comprador teste loja","email":"teste@example.invalid","subtotal":"40.00",
+                f"frete_{entrega}":"0.00"}
+    assert browser.post(rota,data={**checkout,"subtotal":"0.01"}).status_code == 422
+    result = browser.post(rota,data=checkout)
+    assert result.status_code == 200 and "Nenhum pagamento foi feito" in result.text
+    pedido = re.search(r"WEB-[0-9A-F]{12}",result.text).group()
+    assert browser.post(rota,data=checkout).status_code == 403  # o token é rotacionado depois do pedido
+    with make_env("A",allowed="AB") as env:
+        rows = S.pedidos(env,site_da_empresa(env),q=pedido,nao_pagos=True)
+        assert len(rows) == 1 and rows[0]["total"] == Decimal("40.00")
+        assert rows[0]["venda_id"] is None
+        venda = S.encaminhar(env,site_da_empresa(env),rows[0]["id"])
+        assert S.encaminhar(env,site_da_empresa(env),rows[0]["id"]) == venda
+        assert env["venda.pedido"].browse([venda]).estado == "rascunho"
+    with make_env("B",allowed="AB") as env:
+        assert not S.pedidos(env,site_da_empresa(env),q=pedido)
+
+    conn.execute("UPDATE mooduo_module_state SET state='uninstalled' WHERE name=%s",(S.MODULE,))
+    try:
+        assert 'href="' + loja + '"' not in browser.get(portal + "/").text
+        assert browser.get(loja).status_code == 404
+        assert browser.post(rota,data=checkout).status_code == 404
+    finally:
+        conn.execute("UPDATE mooduo_module_state SET state='installed' WHERE name=%s",(S.MODULE,))
+        A.atualizar_modulos_ativos()

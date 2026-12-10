@@ -1150,7 +1150,7 @@ def _cancelar_notas_fiscais(env, mov, texto: str) -> None:
         Filter.in_("situacao", ["autorizada", "contingencia"])), limit=10))
     if not docs:
         return
-    nfse = [d for d in docs if d.documento == "nfse_nacional" and d.situacao == "autorizada"]
+    nfse = [d for d in docs if d.documento in ("nfse_nacional", "nfse_municipal") and d.situacao == "autorizada"]
     if nfse:
         # A NFS-e pede motivo (1, 2 ou 9) e é irreversível: cancela-se pela tela da nota, não de carona no estorno.
         d = nfse[0]

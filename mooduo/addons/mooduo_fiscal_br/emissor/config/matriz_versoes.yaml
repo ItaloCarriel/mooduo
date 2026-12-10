@@ -175,3 +175,20 @@ documentos:
           nfse: NFSe_v1.01.xsd
           evento: pedRegEvento_v1.01.xsd
         verificar: true
+
+  nfse_abrasf:
+    rotulo: NFS-e municipal ABRASF 2.02 (WebISS Vilhena/RO)
+    namespace: http://www.abrasf.org.br/nfse.xsd
+    versao_leiaute: "2.02"
+    algoritmo_assinatura: sha1            # Manual de Integração ABRASF 2.02, item 3.2.3 (RSA-SHA1, digest SHA-1)
+    elemento_assinado: InfDeclaracaoPrestacaoServico
+    pacotes:
+      - id: ABRASF_2.02
+        nt: "Schema ABRASF NFS-e 2.02 (nfse v2 02.xsd, 07/11/2012)"
+        vigencia_inicio: null
+        xsd:
+          gerar: nfse v2 02.xsd
+          cancelar: nfse v2 02.xsd
+          consulta_rps: nfse v2 02.xsd
+          cabecalho: nfse v2 02.xsd
+        verificar: true

@@ -142,9 +142,12 @@ def _ibs_cbs_do_produto(env, prod: dict) -> dict:
 
 def proximo_numero(env, documento: str, serie: int) -> int:
     """Próximo número da série (sob trava, para duas emissões simultâneas não pegarem o mesmo)."""
-    env.conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"fiscal:{env.company_id}:{documento}:{serie}",))
-    row = env.conn.execute("SELECT COALESCE(MAX(numero), 0) FROM fiscal_emitido WHERE company_id=%s AND documento=%s "
-                           "AND serie=%s", (env.company_id, documento, serie)).fetchone()
+    # NFS-e Nacional e municipal dividem a série: a DPS de Porto Velho usa o mesmo Id (município+CNPJ+série+número)
+    docs = ["nfse_nacional", "nfse_municipal"] if documento in ("nfse_nacional", "nfse_municipal") else [documento]
+    trava = "nfse_nacional" if len(docs) == 2 else documento
+    env.conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"fiscal:{env.company_id}:{trava}:{serie}",))
+    row = env.conn.execute("SELECT COALESCE(MAX(numero), 0) FROM fiscal_emitido WHERE company_id=%s AND documento = ANY(%s) "
+                           "AND serie=%s", (env.company_id, docs, serie)).fetchone()
     proximo = int(row[0]) + 1
     inicial = _SERIE_DO_PDV["numero_inicial"]
     if documento == "nfce" and inicial is not None:         # o caixa dono da série pode ter começado em outro número
@@ -816,7 +819,13 @@ def emitir_fatura(env, movimento_id, *, documento: str = "nfe", serie: int | Non
         _ligar_emitido(env, movimento_id)
         return res
     if documento == "nfse_nacional":
+        from . import nfse_municipal
+
         env = env_do_documento(env, movimento_id)        # número, prestador e certificado: os da empresa da fatura
+        nfse_municipal.exigir_sem_nfse_autorizada(env, origem)            # nunca nacional + municipal na mesma fatura
+        if nfse_municipal.canal_da_empresa(env) == "municipal":          # Vilhena/Porto Velho, escolhido na empresa
+            return nfse_municipal.emitir_fatura(env, movimento_id, serie=serie, permitir_producao=permitir_producao,
+                                                em=em)
         return _emitir(env, documento, origem,
                        lambda e: montar_dps_da_fatura(e, movimento_id, serie=serie, emissao=emissao),
                        lambda e, dps, origem, permitir_producao: servico.emitir_nfse(
@@ -858,8 +867,10 @@ def regime_da_dps(regime: str | None, reg_ap_trib_sn=None) -> tuple[int, int | N
     return 1, None
 
 
-def montar_dps_da_fatura(env, movimento_id, *, serie: int | None = None, emissao: dt.datetime | None = None):
-    """DPS da NFS-e Nacional a partir das linhas de SERVIÇO da fatura (a soma vira um só serviço da nota)."""
+def montar_dps_da_fatura(env, movimento_id, *, serie: int | None = None, emissao: dt.datetime | None = None,
+                         documento: str = "nfse_nacional"):
+    """DPS da NFS-e Nacional a partir das linhas de SERVIÇO da fatura (a soma vira um só serviço da nota).
+    ``documento="nfse_municipal"``: a mesma DPS serve de base para o emissor municipal (Vilhena/Porto Velho)."""
     from .emissor.nfse_nacional import builder as N
     from .servico import prestador_da_empresa
 
@@ -900,7 +911,7 @@ def montar_dps_da_fatura(env, movimento_id, *, serie: int | None = None, emissao
     aliquota = None if op_simp_nac == 2 else _d(cfg["fiscal.nfse_aliquota_iss"], None)
     serie_dps = int(serie or cfg["fiscal.nfse_serie"] or 1)
     # a rejeição (ou o 403 do servidor) reaproveita o número já reservado desta fatura em vez de gastar outro
-    numero_dps, serie_dps = numero_da_origem(env, ("fin.movimento", str(movimento_id)), "nfse_nacional", serie_dps)
+    numero_dps, serie_dps = numero_da_origem(env, ("fin.movimento", str(movimento_id)), documento, serie_dps)
     return N.DPS(prestador=prestador_da_empresa(env), servico=N.Servico(ctrib, descricao, total, c.municipio_ibge),
                  numero=numero_dps, serie=serie_dps, tomador=tomador,
                  emissao=emissao, op_simp_nac=op_simp_nac, reg_ap_trib_sn=reg_ap_trib_sn, aliquota_issqn=aliquota)

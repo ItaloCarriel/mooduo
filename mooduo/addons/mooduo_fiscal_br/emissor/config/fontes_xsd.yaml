@@ -67,3 +67,8 @@ pacotes:
     descricao: "NFS-e Nacional — esquemas XSD v1.01 (20260209); só a pasta Schemas/1.01 é usada"
     fontes:
       - {nome: nfse-esquemas_xsd-v1-01-20260209.zip, somente_pasta: "Schemas/1.01/", url: "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual/nfse-esquemas_xsd-v1-01-20260209.zip"}
+
+  nfse_abrasf/ABRASF_2.02:
+    descricao: "ABRASF NFS-e 2.02 — nfse v2 02.xsd + xmldsig-core-schema20020212.xsd (zip do site da ABRASF, Biblioteca › Arquivos públicos › NFS-e › Versão 2.02). Usado pelo WebISS de Vilhena/RO; o XSD WebISS com IBS/CBS não foi obtido (página respondeu 404)."
+    fontes:
+      - {nome: nfse-v2-02-schema.zip, url: "https://abrasf.org.br/biblioteca/arquivos-publicos/nfs-e/versao-2-02"}

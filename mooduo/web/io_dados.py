@@ -452,7 +452,10 @@ async def pagina_importar(request: Request, model: str):
         with env_of(ctx) as env:
             if cfg.get("antes_lista"):
                 cfg["antes_lista"](env)
-            resultado = importar_linhas(env, model, guardado["cab"], guardado["linhas"], mapa)
+            importar_estoque = model == "core.produto" and form.get("importar_estoque") == "1"
+            deposito_padrao = str(form.get("deposito_padrao") or "").strip()
+            resultado = importar_linhas(env, model, guardado["cab"], guardado["linhas"], mapa,
+                                        importar_estoque=importar_estoque, deposito_padrao=deposito_padrao)
         _soltar_upload(token)
         base["etapa"] = "resultado"
         base["resultado"] = resultado
@@ -478,10 +481,23 @@ async def pagina_importar(request: Request, model: str):
         base["erro"] = "A planilha só tem o cabeçalho. Inclua ao menos uma linha."
         return render(request, "importar.html", ctx, **base)
     token = _guardar_upload(model, up.filename, cab, linhas)
+    estoque = False
+    if model == "core.produto":
+        from ..addons.mooduo_estoque import saldo_importacao
+        with env_of(ctx) as env:
+            estoque = saldo_importacao.disponivel(env)
+        if estoque:
+            campos += [{"name": k, "label": v} for k, v in _CAMPOS_ESTOQUE.items()]
     base.update(etapa="mapa", token=token, arquivo=up.filename, total=len(linhas),
-                colunas=_colunas(cab, linhas, campos, model=model))
+                estoque_disponivel=estoque, colunas=_colunas(cab, linhas, campos, model=model))
     return render(request, "importar.html", ctx, **base)
 
+
+_CAMPOS_ESTOQUE = {"_saldo_inicial": "Saldo inicial", "_saldo_deposito": "Depósito do saldo",
+                  "_saldo_custo": "Custo unitário do saldo"}
+_COLUNAS_ESTOQUE = {"estoque": "_saldo_inicial", "saldo inicial": "_saldo_inicial",
+                    "deposito": "_saldo_deposito", "localizacao": "_saldo_deposito",
+                    "ponto de estoque": "_saldo_deposito", "preco de custo": "_saldo_custo"}
 
 _COLUNAS_PRODUTO_EXTERNO = {
     "codigo": "sku", "descricao": "nome", "preco": "preco_base",
@@ -509,8 +525,10 @@ def _colunas(cab, linhas, campos, *, model="") -> list[dict]:
             if len(exemplos) == 3:
                 break
         sugestao = _sugerir(nome, nomes, por_rotulo)
+        chave = _import_key(nome)
+        if model == "core.produto" and _COLUNAS_ESTOQUE.get(chave) in nomes:
+            sugestao = _COLUNAS_ESTOQUE[chave]
         if externos:
-            chave = _import_key(nome)
             alias = _COLUNAS_PRODUTO_EXTERNO.get(chave)
             if alias in nomes:
                 sugestao = alias
@@ -534,30 +552,46 @@ def _sugerir(cabecalho: str, nomes: set[str], por_rotulo: dict[str, str]) -> str
     return por_rotulo.get(h.casefold(), "")
 
 
-def importar_linhas(env, model: str, cab: list[str], linhas: list[list[str]], mapa: list[str]) -> dict:
+def importar_linhas(env, model: str, cab: list[str], linhas: list[list[str]], mapa: list[str], *,
+                    importar_estoque=False, deposito_padrao="") -> dict:
     cls = registry.get(model)
     permitidos = {c["name"] for c in campos_importaveis(cls)}
+    estoque = model == "core.produto" and importar_estoque
+    if estoque:
+        from ..addons.mooduo_estoque import saldo_importacao
+        if not saldo_importacao.disponivel(env):
+            return {"criados": 0, "atualizados": 0, "ignoradas": 0, "extras": 0,
+                    "erros": [{"linha": 0, "mensagem": "O estoque não está habilitado ou você não tem permissão."}]}
+        permitidos.update(_CAMPOS_ESTOQUE)
     pares = []
     for i, campo in enumerate(mapa):
         if i >= len(cab):
             break
         if campo in permitidos:
-            if (model == "core.produto" and campo in _CADASTRO_AUTOMATICO_PRODUTO
+            if (model == "core.produto" and (campo in _CADASTRO_AUTOMATICO_PRODUTO or campo in _CAMPOS_ESTOQUE)
                     and any(c == campo for _, c in pares)):
+                rotulo = _CAMPOS_ESTOQUE.get(campo) or cls._fields[campo].string
                 return {"criados": 0, "atualizados": 0, "ignoradas": 0, "extras": 0,
-                        "erros": [{"linha": 0, "mensagem":
-                                   f"Selecione uma única coluna para {cls._fields[campo].string}."}]}
+                        "erros": [{"linha": 0, "mensagem": f"Selecione uma única coluna para {rotulo}."}]}
             pares.append((i, campo))
     if not pares:
         return {"criados": 0, "atualizados": 0, "erros": [{"linha": 0, "mensagem": "Ligue ao menos uma coluna a um campo."}],
                 "ignoradas": 0}
+    estoque = estoque and any(campo in _CAMPOS_ESTOQUE for _, campo in pares)
+    if estoque:
+        _travar_catalogo_importacao(env)
     criados = atualizados = ignoradas = 0
     erros = []
     cache: dict = {}
+    totais_estoque = {"depositos_criados": 0, "saldos_lancados": 0, "saldos_repetidos": 0}
     for n, linha in enumerate(linhas, start=2):
         try:
+            efeitos = {}
             with env.conn.transaction():
-                acao = _aplicar_linha(env, model, cls, linha, pares, cache)
+                acao = _aplicar_linha(env, model, cls, linha, pares, cache, estoque=estoque,
+                                      deposito_padrao=deposito_padrao, efeitos=efeitos)
+            for k, v in efeitos.items():
+                totais_estoque[k] += v
             if acao == "criado":
                 criados += 1
             elif acao == "atualizado":
@@ -571,22 +605,27 @@ def importar_linhas(env, model: str, cab: list[str], linhas: list[list[str]], ma
                 erros.append({"linha": n, "mensagem": ""})
     mostrados = [e for e in erros if e["mensagem"]]
     extras = len(erros) - len(mostrados)
-    return {"criados": criados, "atualizados": atualizados, "ignoradas": ignoradas, "erros": mostrados, "extras": extras}
+    return {"criados": criados, "atualizados": atualizados, "ignoradas": ignoradas, "erros": mostrados,
+            "extras": extras, "estoque": totais_estoque if estoque else None}
 
 
 _CADASTRO_AUTOMATICO_PRODUTO = {"marca_id": "catalogo.marca", "linha_id": "catalogo.linha"}
 
 
-def _aplicar_linha(env, model, cls, linha, pares, cache) -> str:
+def _aplicar_linha(env, model, cls, linha, pares, cache, *, estoque=False, deposito_padrao="", efeitos=None) -> str:
     from .records import config_for
 
     vals: dict = {}
     cadastros = []
+    dados_estoque = {}
     rid = ""
     for i, campo in pares:
         bruto = linha[i] if i < len(linha) else ""
         if campo == "id":
             rid = str(bruto or "").strip()
+            continue
+        if estoque and campo in _CAMPOS_ESTOQUE:
+            dados_estoque[campo] = str(bruto if bruto is not None else "").strip()
             continue
         fld = cls._fields[campo]
         if (model == "core.produto" and isinstance(fld, F.Many2one)
@@ -595,7 +634,8 @@ def _aplicar_linha(env, model, cls, linha, pares, cache) -> str:
             continue
         unidade = model == "core.produto" and campo == "uom"
         vals[campo] = _parsear(env, fld, bruto, cache, produto_unidade=unidade)
-    if not cadastros and not rid and all(v in (None, "", []) for v in vals.values()):
+    tem_estoque = estoque and any(dados_estoque.values())
+    if not tem_estoque and not cadastros and not rid and all(v in (None, "", []) for v in vals.values()):
         return "ignorada"
     cfg = config_for(model)
     rec = None
@@ -606,6 +646,21 @@ def _aplicar_linha(env, model, cls, linha, pares, cache) -> str:
             raise ValueError("O id da linha não é válido.")
         achado = env[model].browse([uid])
         rec = achado if achado else None
+    if tem_estoque:
+        from ..addons.mooduo_estoque import saldo_importacao
+        empresa_produto = vals.get("company_id", rec._records[0].get("company_id") if rec else env.company_id)
+        if empresa_produto not in (None, env.company_id):
+            raise ValueError("O estoque da importação pertence à empresa ativa.")
+        if uid is None:
+            rec = saldo_importacao.produto_por_codigo(env, vals.get("sku"))
+        if rec and rec._records[0].get("company_id") not in (None, env.company_id):
+            raise ValueError("O produto não pertence à empresa ativa nem é compartilhado.")
+        if not rec and empresa_produto != env.company_id:
+            raise ValueError("Para importar estoque, cadastre o produto novo na empresa ativa.")
+        if rec and rec._records[0].get("company_id") is None:
+            # O saldo é local, mas o cadastro compartilhado não deve ser sobrescrito nesta carga.
+            efeitos.update(saldo_importacao.aplicar(env, rec, _com_deposito(dados_estoque, deposito_padrao)))
+            return "atualizado"
     if cadastros:
         destino = vals.get("company_id", rec._records[0].get("company_id") if rec else env.company_id)
         for campo, fld, bruto in cadastros:
@@ -619,13 +674,28 @@ def _aplicar_linha(env, model, cls, linha, pares, cache) -> str:
         vals.pop("id", None)
         if vals:
             rec.write(vals)
+        if tem_estoque:
+            efeitos.update(saldo_importacao.aplicar(env, rec, _com_deposito(dados_estoque, deposito_padrao)))
         return "atualizado"
     if cfg.get("clean"):
         vals = cfg["clean"](env, dict(vals), None)
     if uid:
         vals["id"] = uid
-    env[model].create(vals)
+    novo = env[model].create(vals)
+    if tem_estoque:
+        efeitos.update(saldo_importacao.aplicar(env, novo, _com_deposito(dados_estoque, deposito_padrao)))
     return "criado"
+
+
+def _com_deposito(dados, padrao):
+    if not dados.get("_saldo_deposito") and dados.get("_saldo_inicial"):
+        return {**dados, "_saldo_deposito": padrao}
+    return dados
+
+
+def _travar_catalogo_importacao(env):
+    env.conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                     (f"mooduo:importar-catalogo:{env.company_id}",))
 
 
 def _vincular_catalogo_produto(env, fld, bruto):
@@ -637,8 +707,7 @@ def _vincular_catalogo_produto(env, fld, bruto):
     co = env[fld.comodel]
     # A mesma empresa serializa importações concorrentes; o savepoint da linha
     # reverte também o cadastro novo se a gravação do produto falhar.
-    env.conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
-                     (f"mooduo:importar-catalogo:{env.company_id}",))
+    _travar_catalogo_importacao(env)
 
     def esc(valor):
         return re.sub(r"([%_\\])", r"\\\1", valor)

@@ -10,6 +10,10 @@ class InfinitePayErro(ValueError):
     pass
 
 
+class CheckoutDiagnostico(InfinitePayErro):
+    """Mensagem controlada e segura para a ficha; nunca contém a resposta do provedor."""
+
+
 def chave(ref):
     if not re.fullmatch(r"MOODUO_INFINITEPAY_[A-Z0-9_]+", ref or ""):
         raise InfinitePayErro("Use uma variável MOODUO_INFINITEPAY_* para a chave no servidor.")
@@ -31,8 +35,8 @@ def checkout_url(valor):
         return None
     try:
         p = urlsplit(valor)
-        if p.scheme == "https" and p.hostname == "buy.infinitepay.io" and p.port in (None, 443):
-            if not p.username and not p.password and "@" not in p.netloc:
+        if p.scheme == "https" and p.hostname in {"buy.infinitepay.io", "checkout.infinitepay.com.br"} and p.port in (None, 443):
+            if p.path.strip("/") and not p.username and not p.password and "@" not in p.netloc:
                 return valor
     except ValueError:
         pass
@@ -54,11 +58,24 @@ class Cliente:
             with httpx.Client(timeout=15, follow_redirects=False) if self.client is None else _emprestado(self.client) as c:
                 r = c.post("https://api.checkout.infinitepay.io" + path, json=body,
                            headers={"X-Api-Key": valor})
+                if path == "/links" and r.status_code in (400, 401, 403, 422):
+                    try:
+                        erro = r.json()
+                    except ValueError:
+                        erro = {}
+                    codigo = erro.get("code") if isinstance(erro, dict) else None
+                    if codigo == "external_checkout_not_enabled":
+                        raise CheckoutDiagnostico("Ative o Checkout Integrado na mesma conta da InfiniteTag e da chave.")
+                    if r.status_code in (401, 403):
+                        raise CheckoutDiagnostico("Confira se a InfiniteTag e a chave pertencem à mesma conta InfinitePay.")
+                    raise CheckoutDiagnostico("A InfinitePay recusou os dados. Confira a conta e os dados da cobrança.")
                 r.raise_for_status()
                 data = r.json()
                 if not isinstance(data, dict):
                     raise ValueError()
                 return data
+        except CheckoutDiagnostico:
+            raise
         except (httpx.HTTPError, ValueError) as exc:
             # Nunca incluir corpo, cabeçalhos ou a chave na mensagem/log.
             raise InfinitePayErro("Falha na comunicação com a InfinitePay; aguarde conferência.") from exc
@@ -67,7 +84,7 @@ class Cliente:
         data = self._post("/links", body)
         url = checkout_url(data.get("url"))
         if not url:
-            raise InfinitePayErro("A InfinitePay não retornou um link de checkout válido.")
+            raise CheckoutDiagnostico("A InfinitePay respondeu sem um link utilizável. Confira a cobrança no painel antes de tentar novamente.")
         return url
 
     def consultar(self, handle, referencia, nsu, slug):

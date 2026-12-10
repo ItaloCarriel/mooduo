@@ -8,6 +8,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from mooduo import db
 from mooduo.addons.mooduo_infinitepay import credenciais as K
+from mooduo.addons.mooduo_infinitepay import email_cobranca as E
 from mooduo.addons.mooduo_infinitepay import servico as S
 from mooduo.addons.mooduo_infinitepay.cliente import InfinitePayErro, checkout_url
 from .records import CONFIG, _admin_cfg, form_create, form_new, form_open, form_save, list_page
@@ -65,7 +66,7 @@ _COBRANCAS = """ FROM infinitepay_cobranca c
     LEFT JOIN fin_parcela p ON p.id=l.parcela_id
     WHERE c.company_id=%s"""
 _COLUNAS = """SELECT c.id,c.referencia,c.estado,c.url,c.valor_centavos,c.criado_em,c.detalhe,c.pagamento_id,
-    c.expira_em<=now() AS expirado, m.id AS movimento_id,m.nome,p.numero,p.vencimento,
+    c.expira_em<=now() AS expirado, m.id AS movimento_id,m.nome,m.parceiro_id,p.numero,p.vencimento,
     (m.estado='lancado' AND NOT coalesce(m.estornado,false) AND m.estorno_de IS NULL
      AND p.saldo*100=c.valor_centavos) AS saldo_compativel,
     EXISTS (SELECT 1 FROM infinitepay_evento e WHERE e.cobranca_id=c.id AND e.company_id=c.company_id
@@ -159,15 +160,32 @@ def novo(request: Request, movimento: uuid.UUID | None = None, q: str = ''):
 
 @router.get(BASE + '/cobrancas/{rid}', response_class=HTMLResponse)
 def ficha(request: Request, rid: uuid.UUID):
-    from .app import env_of, render
+    from .app import brl, env_of, installed_modules, render
 
     ctx = _ctx(request)
     with env_of(ctx) as env, env.conn.cursor(row_factory=S.dict_row) as cur:
         c = cur.execute(_COLUNAS + _COBRANCAS + ' AND c.id=%s', (env.company_id, rid)).fetchone()
-    if not c:
-        raise HTTPException(404, 'Cobrança não encontrada na empresa ativa.')
-    _apresentar(c)
-    return render(request, 'infinitepay_ficha.html', ctx, c=c, lista=_url_lista(c['movimento_id']))
+        if not c:
+            raise HTTPException(404, 'Cobrança não encontrada na empresa ativa.')
+        _apresentar(c)
+        email = E.preparar(env, c, formula_brl=brl, instalado='mooduo_email' in installed_modules(env.conn))
+    return render(request, 'infinitepay_ficha.html', ctx, c=c, email=email, lista=_url_lista(c['movimento_id']))
+
+
+@router.post(BASE + '/cobrancas/{rid}/email')
+async def enviar_email(request: Request, rid: uuid.UUID):
+    from .app import brl, env_of, installed_modules, toast
+
+    ctx = _ctx(request)
+    form = await request.form()
+    try:
+        with env_of(ctx) as env:
+            novo_email = E.enfileirar(env, rid, form.get('destino_confirmado'), formula_brl=brl,
+                                      instalado='mooduo_email' in installed_modules(env.conn))
+        toast(request, 'success', 'E-mail colocado na fila.' if novo_email else 'O e-mail desta cobrança já foi registrado.')
+    except InfinitePayErro as exc:
+        toast(request, 'error', str(exc))
+    return RedirectResponse(f'{BASE}/cobrancas/{rid}', status_code=303)
 
 
 @router.post(BASE + '/gerar/{linha_id}')

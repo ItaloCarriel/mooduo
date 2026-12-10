@@ -10,7 +10,7 @@ from psycopg.types.json import Jsonb
 
 from mooduo.addons.mooduo_fatura.servico import acao_da_linha, pagar_ou_receber, residual_da_linha
 from . import credenciais
-from .cliente import Cliente, InfinitePayErro, pagamento_valido, url_https
+from .cliente import CheckoutDiagnostico, Cliente, InfinitePayErro, pagamento_valido, url_https
 
 log = logging.getLogger(__name__)
 
@@ -221,6 +221,8 @@ def _enviar_uma(db, cid, *, rid=None) -> bool:
     try:
         url = Cliente(cob['segredo_ref'], chave_api=chave_api).criar(cob['corpo'])
         estado, detalhe = 'aberta', 'Aguardando pagamento. Repasse não conciliado.'
+    except CheckoutDiagnostico as exc:
+        url, estado, detalhe = None, 'incerta', str(exc)
     except InfinitePayErro:
         url, estado, detalhe = None, 'incerta', 'Criação sem confirmação. Conferir no painel InfinitePay.'
     with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:

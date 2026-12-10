@@ -6,7 +6,7 @@ from unittest.mock import Mock
 import pytest
 
 from mooduo.addons.mooduo_fatura import servico as F
-from mooduo.addons.mooduo_infinitepay import servico as S
+from mooduo.addons.mooduo_infinitepay import email_cobranca as E, servico as S
 from mooduo.addons.mooduo_infinitepay.cliente import InfinitePayErro
 from mooduo.orm import Filter
 from tests.test_entrada import _produto
@@ -139,6 +139,11 @@ def test_lista_ficha_e_botao_da_venda_geram_so_um_checkout(make_env, monkeypatch
     provedor = Mock(return_value=link)
     with make_env('A') as env:
         t = preparar(env, monkeypatch, reservar=False)
+        cliente = env['core.parceiro'].browse([t.fat.parceiro_id])
+        cliente.write({'email': 'cliente-ficticio@example.org'})
+        monkeypatch.setattr(E.smtp, 'envio_real', lambda: True)
+        monkeypatch.setattr(E.mail, 'servidor_ativo', lambda _env: object())
+        monkeypatch.setattr(E.mail, 'config_envio', lambda _env: {'origem': 'empresa'})
         ctx_original = infinitepay_web._ctx
 
         def contexto(request):
@@ -152,7 +157,8 @@ def test_lista_ficha_e_botao_da_venda_geram_so_um_checkout(make_env, monkeypatch
         monkeypatch.setattr(S, 'enviar_cobranca', lambda cid, rid: S._enviar_uma(fake_db, cid, rid=rid))
         monkeypatch.setattr(S.Cliente, 'criar', provedor)
         assert any(f'/infinitepay?movimento={t.fat.id}' == b['url'] for b in fatura_web.botoes_venda(t.ped))
-        with TestClient(W.app) as client:
+        # Não rode o seed do lifespan enquanto a transação sintética da venda está em aberto.
+        with nullcontext(TestClient(W.app)) as client:
             client.post('/login', data={'login': 'admin', 'senha': ADMIN_PASSWORD})
             lista = client.get(f'/infinitepay?movimento={t.fat.id}')
             assert lista.status_code == 200 and '<table class="o-list">' in lista.text and 'Filtros e agrupamentos' in lista.text
@@ -162,6 +168,27 @@ def test_lista_ficha_e_botao_da_venda_geram_so_um_checkout(make_env, monkeypatch
             assert pr.status_code == 303 and pr.headers['location'].startswith('/infinitepay/cobrancas/')
             ficha = client.get(pr.headers['location'])
             assert ficha.status_code == 200 and link in ficha.text and 'Copiar link' in ficha.text
+            assert 'cliente-ficticio@example.org' in ficha.text
+            email_url = pr.headers['location'] + '/email'
+            with monkeypatch.context() as restrito:
+                restrito.setattr(E.smtp, 'envio_real', lambda: False)
+                assert 'modo de teste' in client.get(pr.headers['location']).text
+                client.post(email_url, data={'destino_confirmado': 'cliente-ficticio@example.org'})
+            with monkeypatch.context() as restrito:
+                restrito.setattr(E.mail, 'servidor_ativo', lambda _env: None)
+                assert 'servidor SMTP ativo' in client.get(pr.headers['location']).text
+                client.post(email_url, data={'destino_confirmado': 'cliente-ficticio@example.org'})
+            assert client.post(email_url, data={'destino_confirmado': 'outro@example.org'},
+                               follow_redirects=False).status_code == 303
+            origem = Filter.eq('origem_modelo', E.ORIGEM)
+            assert env['email.mensagem'].search_count(origem) == 0
+            for _ in range(2):
+                assert client.post(email_url, data={'destino_confirmado': 'cliente-ficticio@example.org'},
+                                   follow_redirects=False).status_code == 303
+            mensagens = env['email.mensagem'].search(origem)
+            assert len(mensagens.ids) == 1 and mensagens.estado == 'fila'
+            assert mensagens.para == 'cliente-ficticio@example.org' and link in mensagens.corpo_texto
+            assert 'Na fila' in client.get(pr.headers['location']).text
             repetida = client.post(f'/infinitepay/gerar/{t.linha.id}', follow_redirects=False)
             assert repetida.headers['location'] == pr.headers['location']
             lista = client.get(f'/infinitepay?movimento={t.fat.id}&estado=aberta')

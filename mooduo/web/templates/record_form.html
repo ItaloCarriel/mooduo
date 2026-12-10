@@ -13,7 +13,7 @@
   </footer>
 </dialog>
 {% endif %}
-<div class="o-control-panel">
+<div class="o-control-panel{% if smart_buttons %} o-control-panel-smart{% endif %}">
   <div class="o-cp-left">
     {{ ui.breadcrumbs((crumb_origem if crumb_origem and cfg.base == '/financeiro/movimentos' else [(cfg.title, cfg.base ~ app_qs)]) + [('Novo' if is_new else record.display_name, None)]) }}
     <div class="o-form-buttons" data-form-buttons>
@@ -31,7 +31,10 @@
     </details>
     {% endif %}
   </div>
-  <div class="o-cp-right">{% if not is_new %}{{ ui.record_pager(nav, cfg.base) }}{% endif %}</div>
+  <div class="o-cp-right">
+    {% if not is_new and smart_buttons %}{% include "_fatura_smart.html" %}{% endif %}
+    {% if not is_new %}{{ ui.record_pager(nav, cfg.base) }}{% endif %}
+  </div>
 </div>
 
 <div class="o-content o-form-view">

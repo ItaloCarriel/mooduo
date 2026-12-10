@@ -14,6 +14,7 @@ from ..addons.mooduo_fatura.servico import (FaturaErro, cancelar, confirmar_comp
 from ..addons.mooduo_fatura.servico import aviso_de_credito, confirmar_e_faturar_venda
 from ..orm import Filter
 from .app import brl, env_of, friendly_error, load_context, render, toast
+from .fatura_smart import botoes_fiscais_fatura
 from .records import CONFIG
 
 router = APIRouter()
@@ -242,6 +243,7 @@ CONFIG["ped.carrinho"]["flow_buttons"] = botoes_carrinho
 CONFIG["venda.pedido"]["flow_buttons"] = botoes_venda
 CONFIG["compra.pedido"]["flow_buttons"] = botoes_compra
 CONFIG["fin.movimento"]["flow_buttons"] = botoes_movimento
+CONFIG["fin.movimento"]["smart_buttons"] = botoes_fiscais_fatura
 
 
 def _origem(request, model: str, rid, nome) -> None:

@@ -33,7 +33,7 @@
                 <field name="subtotal" readonly="1"/>
               </list>
             </field>
-            <group name="totais" class="o-totais">
+            <group name="totais" class="o-totais o-totais-compactos">
               <group name="totais_a">
                 <field name="subtotal" readonly="1"/>
                 <field name="desconto_percentual" readonly="estado and estado != 'rascunho'"/>
@@ -257,7 +257,7 @@
                 <field name="total" readonly="1"/>
               </list>
             </field>
-            <group name="totais" class="o-span">
+            <group name="totais" class="o-totais o-totais-compactos">
               <field name="subtotal_itens" readonly="1"/>
               <field name="desconto_percentual" readonly="1"/>
               <field name="valor_desconto_itens" readonly="1"/>

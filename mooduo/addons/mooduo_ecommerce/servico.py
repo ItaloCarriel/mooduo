@@ -55,7 +55,7 @@ def criar_categoria(env, site, nome):
 
 def catalogo(env, site, *, publicar=False, q="", categoria=None, produtos=None, offset=0, limite=31):
     sql = """
-      SELECT p.id,p.nome,p.sku,p.preco_base,p.ativo,
+      SELECT p.id,p.nome,p.sku,p.preco_base,p.ativo,l.imagem_id,
              coalesce(l.publicado,false) publicado,coalesce(l.descricao,'') descricao,
              l.categoria_id,c.nome categoria
       FROM core_produto p
@@ -86,17 +86,20 @@ def catalogo(env, site, *, publicar=False, q="", categoria=None, produtos=None, 
     return linhas
 
 
-def publicar_produto(env, site, pid, *, ativo, categoria, descricao):
+def publicar_produto(env, site, pid, *, ativo, categoria, descricao, imagem_id=None):
     produto = catalogo(env, site, produtos=[pid], limite=1)
     if not produto or (ativo and (not produto[0]["ativo"] or not produto[0]["preco_base"] or produto[0]["preco_base"] <= 0)):
         raise LojaErro("Para publicar, use um produto ativo, desta empresa e com preço positivo.")
     if categoria and categoria not in {c["id"] for c in categorias(env, site)}:
         raise LojaErro("Categoria deste site não encontrada.")
+    if imagem_id and not env.conn.execute("SELECT 1 FROM site_midia WHERE id=%s AND company_id=%s AND site_id=%s",
+                                          (imagem_id,env.company_id,site.id)).fetchone():
+        raise LojaErro("A imagem não pertence a este site.")
     env.conn.execute(
-        """INSERT INTO ecommerce_publicacao (id,company_id,site_id,produto_id,categoria_id,descricao,publicado)
-           VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (site_id,produto_id) DO UPDATE
-           SET categoria_id=excluded.categoria_id,descricao=excluded.descricao,publicado=excluded.publicado""",
-        (uuid.uuid4(), env.company_id, site.id, pid, categoria, descricao[:2000], ativo),
+        """INSERT INTO ecommerce_publicacao (id,company_id,site_id,produto_id,categoria_id,descricao,publicado,imagem_id)
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (site_id,produto_id) DO UPDATE
+           SET categoria_id=excluded.categoria_id,descricao=excluded.descricao,publicado=excluded.publicado,imagem_id=excluded.imagem_id""",
+        (uuid.uuid4(), env.company_id, site.id, pid, categoria, descricao[:2000], ativo, imagem_id),
     )
 
 
@@ -117,7 +120,8 @@ def cep_valido(valor):
 
 
 def fechar(env, site, *, chave, quantidades, dados, entrega_id, pagamento_id, total_exibido):
-    from .configuracao import entregas_disponiveis, pagamentos_disponiveis, validar_quantidades
+    from .configuracao import entregas_disponiveis, validar_quantidades
+    from .pagamentos import opcoes, reservar
 
     # Serializa o mesmo clique/chave sem gravar um segundo pedido.
     env.conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (str(site.id) + str(chave),))
@@ -138,16 +142,19 @@ def fechar(env, site, *, chave, quantidades, dados, entrega_id, pagamento_id, to
         raise LojaErro("Telefone inválido.")
     cep = cep_valido(dados["cep"].strip())
     entrega = next((x for x in entregas_disponiveis(env, cep) if x["id"] == entrega_id), None)
-    pagamento = next((x for x in pagamentos_disponiveis(env) if x["id"] == pagamento_id), None)
-    if not entrega or not pagamento:
-        raise LojaErro("Selecione uma entrega e um pagamento disponíveis.")
+    if not entrega:
+        raise LojaErro("Selecione uma entrega disponível.")
     endereco = dados["endereco"].strip()
     if entrega["tipo"] != "retirada" and (not cep or not 5 <= len(endereco) <= 240):
         raise LojaErro("Informe o CEP e o endereço completo para a entrega.")
     if entrega["tipo"] == "retirada":
         cep = endereco = ""
     frete = moeda(entrega["valor"])
-    if moeda(subtotal + frete) != total_exibido:
+    total = moeda(subtotal + frete)
+    pagamento = next((x for x in opcoes(env,total) if x["id"] == pagamento_id),None)
+    if not pagamento:
+        raise LojaErro("Selecione uma forma de pagamento disponível.")
+    if total != total_exibido:
         raise LojaErro("O total mudou. Atualize o carrinho e confira os valores.")
     # Não dispare e-mail a um endereço não verificado. Limite pedidos duplicados no mesmo endereço por curto prazo.
     env.conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (str(site.id) + "|email|" + email,))
@@ -167,6 +174,7 @@ def fechar(env, site, *, chave, quantidades, dados, entrega_id, pagamento_id, to
         (pedido, env.company_id, site.id, chave, numero, nome, email, telefone, cep, endereco, Jsonb(itens),
          subtotal, frete, entrega["nome"], pagamento["nome"]),
     )
+    reservar(env,pedido,total,pagamento)
     return numero
 
 

@@ -87,12 +87,25 @@
       <label>E-mail<input name="email" type="email" autocomplete="email" maxlength="254" required value="{{ loja.dados.email or '' }}"></label>
       <label>Telefone (opcional)<input name="telefone" type="tel" autocomplete="tel" maxlength="25" value="{{ loja.dados.telefone or '' }}"></label>
       <label>Endereço completo (se for entrega)<textarea name="endereco" autocomplete="street-address" maxlength="240">{{ loja.dados.endereco or '' }}</textarea></label>
-      <p>Seus dados ficam com a loja para processar este pedido. Não informe dados de cartão neste formulário.</p>
+      <p>Seus dados ficam com a loja para processar este pedido. Se escolher pagamento online, o provedor abre uma página própria e confirma o pagamento à loja. Nunca informe dados de cartão no Mooduo.</p>
       <button type="submit" class="site-botao">Enviar pedido</button>
     </form>
     {% endif %}{% endif %}
   {% elif loja.tela == "sucesso" %}
-    <p role="status">Seu pedido <strong>{{ loja.numero }}</strong> foi recebido pela loja. Nenhum pagamento foi feito nesta página.</p>
-    <a class="site-botao" href="{{ loja.url }}">Voltar ao catálogo</a>
+    {% set c=loja.checkout %}
+    {% if not c %}
+      <p role="status">Seu pedido <strong>{{ loja.numero }}</strong> foi recebido pela loja. Nenhum pagamento foi feito nesta página.</p>
+    {% elif c.pago_em %}
+      <p role="status"><strong>Pagamento confirmado.</strong> A loja recebeu o pedido {{ loja.numero }}.</p>
+    {% elif c.url %}
+      <p>Seu pedido <strong>{{ loja.numero }}</strong> está aguardando pagamento. A próxima página é segura e pertence a {{ c.provedor }}.</p>
+      <p><a class="site-botao" href="{{ c.url }}" target="_blank" rel="noopener noreferrer">Pagar com {{ c.provedor }} (abre outra aba)</a></p>
+    {% elif c.estado in ("fila","enviando","preparando","pendente_criacao") %}
+      <p role="status">Estamos preparando o pagamento do pedido <strong>{{ loja.numero }}</strong>.</p>
+    {% else %}
+      <p role="status">O pagamento do pedido <strong>{{ loja.numero }}</strong> está em conferência. Não pague novamente; procure a loja se precisar de ajuda.</p>
+    {% endif %}
+    {% if c and not c.pago_em %}<p><a href="{{ loja.url }}/pedido-recebido">Atualizar situação do pagamento</a></p>{% endif %}
+    <a class="site-botao site-botao-2" href="{{ loja.url }}">Voltar ao catálogo</a>
   {% endif %}
 </section>

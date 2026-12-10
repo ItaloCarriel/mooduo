@@ -7,11 +7,11 @@ import re
 import uuid
 from decimal import InvalidOperation
 
-from fastapi import APIRouter, Form, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from .. import db
-from ..addons.mooduo_ecommerce import configuracao as C, servico as S
+from ..addons.mooduo_ecommerce import configuracao as C, online, pagamentos as P, servico as S
 from ..addons.mooduo_website.servico import achar_endereco, resolver_publico
 from .csrf import novo_token
 
@@ -22,6 +22,7 @@ CONFIG = (
     ("Atributos", "atributos"), ("Faixas de produtos", "faixas-produtos"),
     ("Limites de quantidade", "opcoes"), ("Listas de preços", "listas"),
     ("Métodos de entrega", "entregas"), ("Prefixo do CEP", "cep"), ("Formas de pagamento", "pagamentos"),
+    ("InfinitePay", "infinitepay"), ("Mercado Pago", "mercado-pago"),
     ("Tokens de pagamentos", "tokens"),
 )
 
@@ -78,6 +79,20 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
     loja = {"url":prefixo,"token":sessao["token"],"qtd":sum(quantidades.values()),"erro":erro,
             "dados":dados or {}}
     raiz = S.LOJA
+    if caminho.startswith(raiz + "/imagem/"):
+        from ..addons.mooduo_website.midia import ler
+        from ..addons.mooduo_website.servico_erro import SiteErro
+
+        pid = _id(caminho.rsplit("/",1)[-1])
+        ps = S.catalogo(env,site,publicar=True,produtos=[pid],limite=1) if pid else []
+        mid = env["site.midia"].browse([ps[0]["imagem_id"]]) if ps and ps[0]["imagem_id"] else None
+        if not mid or mid.company_id != env.company_id or mid.site_id != site.id:
+            raise HTTPException(404)
+        try:
+            corpo,mime = ler(mid)
+        except SiteErro as exc:
+            raise HTTPException(404) from exc
+        return Response(corpo,media_type=mime,headers={"Cache-Control":"public, max-age=60","X-Content-Type-Options":"nosniff"})
     titulo = "Loja"
     if caminho == raiz:
         q = request.query_params.get("q","")[:120].strip()
@@ -87,6 +102,8 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
         except ValueError:
             pag = 0
         produtos = S.catalogo(env,site,publicar=True,q=q,categoria=categoria,offset=pag*24,limite=25)
+        for p in produtos:
+            p["imagem_url"] = f'{prefixo}/imagem/{p["id"]}' if p["imagem_id"] else ""
         faixas = C.faixas_publicas(env,[p["id"] for p in produtos[:24]])
         loja.update(tela="catalogo",produtos=produtos[:24],faixas=faixas,q=q,cat=str(categoria or ""),
                     categorias=S.categorias(env,site),anterior=pag-1 if pag else None,
@@ -97,6 +114,7 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
         if not produtos:
             raise HTTPException(404)
         produto = produtos[0]
+        produto["imagem_url"] = f"{prefixo}/imagem/{pid}" if produto["imagem_id"] else ""
         loja.update(tela="produto",produto=produto,faixa_visual=C.faixas_publicas(env,[pid]).get(pid),
                     atributos=C.atributos_publicos(env,[pid]).get(pid,[]),
                     faixa=C.opcoes_publicas(env,[pid]).get(pid,{}))
@@ -106,11 +124,12 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
         cep = S.cep_valido((dados or {}).get("cep") or request.query_params.get("cep","")[:15])
         entregas = [{**d,"total":S.moeda(subtotal+d["valor"])} for d in C.entregas_disponiveis(env,cep)]
         loja.update(tela="carrinho",itens=itens,subtotal=subtotal,cep=cep,entregas=entregas,
-                    pagamentos=C.pagamentos_disponiveis(env),indisponivel=len(itens)!=len(quantidades),
+                    pagamentos=P.opcoes(env,max((d["total"] for d in entregas),default=subtotal)),indisponivel=len(itens)!=len(quantidades),
                     removidos=[p for p in quantidades if p not in {i["id"] for i in itens}])
         titulo = "Carrinho"
     elif caminho == raiz + "/pedido-recebido" and sessao.get("ultimo"):
-        loja.update(tela="sucesso", numero=sessao["ultimo"])
+        loja.update(tela="sucesso", numero=sessao["ultimo"],
+                    checkout=P.visitante(env,site,sessao["ultimo"],sessao.get("ultimo_chave")))
         titulo = "Pedido recebido"
     else:
         raise HTTPException(404)
@@ -174,7 +193,7 @@ async def acao_publica(request, chave):
                 dados = {k:form.get(k,"") for k in ("nome","email","telefone","cep","endereco")}
                 numero = S.fechar(env,site,chave=uuid.UUID(sessao["chave"]),quantidades=quantidades,dados=dados,
                                   entrega_id=entrega,pagamento_id=_id(form.get("pagamento")),total_exibido=subtotal+frete)
-                sessao.update(itens={},ultimo=numero,chave=str(uuid.uuid4()),token=novo_token())
+                sessao.update(itens={},ultimo=numero,ultimo_chave=sessao["chave"],chave=str(uuid.uuid4()),token=novo_token())
                 request.session[SESSAO] = sessao
                 return _no_cache(RedirectResponse(_base(request,chave)+"/pedido-recebido",status_code=303))
             else:
@@ -251,10 +270,24 @@ def _salvar(request, destino, fn):
 
 @router.post("/produtos/{pid:uuid}")
 def publicar(request: Request, pid: uuid.UUID, publicado: bool = Form(False), categoria: str = Form(""),
-             descricao: str = Form("")):
-    return _salvar(request,f"/site/ecommerce/produtos/{pid}",
-                   lambda env,site:S.publicar_produto(env,site,pid,ativo=publicado,categoria=_id(categoria),
-                                                       descricao=descricao))
+             descricao: str = Form(""), foto: UploadFile | None = File(None), remover_foto: bool = Form(False)):
+    from ..addons.mooduo_website.midia import MAX_ENVIO, guardar
+    from ..addons.mooduo_website.servico_erro import SiteErro
+
+    def salvar(env,site):
+        produtos = S.catalogo(env,site,produtos=[pid],limite=1)
+        if not produtos:
+            raise HTTPException(404)
+        imagem = None if remover_foto else produtos[0]["imagem_id"]
+        if foto and foto.filename:
+            dados = foto.file.read(MAX_ENVIO+1)
+            try:
+                imagem = guardar(env,site,foto.filename,dados).id
+            except SiteErro as exc:
+                raise S.LojaErro(str(exc)) from exc
+        S.publicar_produto(env,site,pid,ativo=publicado,categoria=_id(categoria),descricao=descricao,imagem_id=imagem)
+
+    return _salvar(request,f"/site/ecommerce/produtos/{pid}",salvar)
 
 
 @router.get("/categorias")
@@ -289,7 +322,7 @@ def ficha(request: Request, pid: uuid.UUID):
         item = S.ficha(env,_site(env),pid)
         if not item:
             raise HTTPException(404)
-        return _render_admin(request,"pedido",ctx,item=item)
+        return _render_admin(request,"pedido",ctx,item=item,checkout=P.situacao(env,pid))
 
 
 @router.post("/pedidos/{pid:uuid}/encaminhar")
@@ -299,7 +332,29 @@ def encaminhar(request: Request, pid: uuid.UUID):
 
 @router.post("/pedidos/{pid:uuid}/situacao")
 def situacao(request: Request, pid: uuid.UUID, estado: str = Form(...)):
-    return _salvar(request,f"/site/ecommerce/pedidos/{pid}",lambda env,site:S.situacao(env,site,pid,estado))
+    def salvar(env,site):
+        if P.situacao(env,pid):
+            raise S.LojaErro("Pedido online: o estado de pagamento é confirmado pelo provedor.")
+        S.situacao(env,site,pid,estado)
+
+    return _salvar(request,f"/site/ecommerce/pedidos/{pid}",salvar)
+
+
+@router.get("/config/infinitepay")
+def config_online(request: Request):
+    env_of,_,render,_ = _web()
+    ctx = contexto_admin(request)
+    with env_of(ctx) as env:
+        _site(env)
+        dados = online.definicoes(env)
+    return render(request,"ecommerce_infinitepay.html",ctx,dados=dados)
+
+
+@router.post("/config/infinitepay")
+def salvar_online(request: Request, ativo: bool = Form(False), pix: bool = Form(False),
+                  baixa: bool = Form(False)):
+    return _salvar(request,"/site/ecommerce/config/infinitepay",
+                   lambda env,site:online.configurar(env,ativo=ativo,pix=pix,baixar=baixa))
 
 
 @router.get("/relatorios")

@@ -208,6 +208,16 @@ def _scheduler_loop(interval: int, stop: threading.Event) -> None:
                 tick_infinitepay()
         except Exception:  # noqa: BLE001
             log.error("Fila InfinitePay pendente de processamento")
+        try:
+            if _modulos_ativos is not None and "mooduo_ecommerce" in _modulos_ativos:
+                from ..addons.mooduo_ecommerce.online import tick as tick_checkout
+                from ..addons.mooduo_ecommerce.mercadopago import tick as tick_mercado_pago
+
+                if "mooduo_infinitepay" in _modulos_ativos:
+                    tick_checkout()
+                tick_mercado_pago()
+        except Exception:  # noqa: BLE001
+            log.error("Fila de checkout da loja pendente de processamento")
         try:                                   # restaurante: busca os pedidos do iFood (a cada 30 s por empresa)
             if _modulos_ativos is None or "mooduo_pos_restaurant" in _modulos_ativos:
                 from ..addons.mooduo_pos_restaurant.ifood import tick_ifood
@@ -2272,7 +2282,7 @@ ROTAS_SOB_DEMANDA = {
     "mooduo_refrigeracao": ["refrigeracao_web"],            # painel inicial da refrigeração (/refrigeracao)
     "mooduo_petshop": ["petshop_web"],                       # telas de pacotes: as genéricas (records); o guarda vale pelo prefixo /petshop
     "mooduo_website": ["site_web"],
-    "mooduo_ecommerce": ["ecommerce_web", "ecommerce_config_web"],
+    "mooduo_ecommerce": ["ecommerce_web", "ecommerce_pagamentos_web", "ecommerce_mercadopago_web", "ecommerce_config_web"],
     "mooduo_loja_roupas": ["loja_web"],                     # guarda de instalação; a da empresa é o ramo (guarda_modulos)
     "mooduo_entregas": ["entregas_web"],                    # painel (/entregas) e registro por item
     "mooduo_locacao": ["locacao_web"],                      # contratos, retirada e devolução, disponibilidade (/locacao)

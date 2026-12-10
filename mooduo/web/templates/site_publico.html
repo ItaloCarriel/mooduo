@@ -43,6 +43,8 @@
     }
   </style>
 {% if loja %}
+{% if loja.tela == "sucesso" and loja.checkout and loja.checkout.estado in ("fila","enviando","preparando","pendente_criacao") %}<meta http-equiv="refresh" content="5">{% endif %}
+<link rel="stylesheet" href="/static/ecommerce_catalogo.css">
 <style>
 .shop-wrap{padding-block:2rem 4rem}.shop-nav,.shop-filtros,.shop-inline{display:flex;flex-wrap:wrap;gap:1rem;align-items:end;margin-block:1rem}
 .shop-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:1rem;margin-block:1.5rem}

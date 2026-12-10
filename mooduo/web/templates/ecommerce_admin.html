@@ -31,10 +31,13 @@
   <tbody>{% for r in rows %}<tr><td><a href="{{ base }}/produtos/{{ r.id }}">{{ r.nome }}</a></td><td>{{ r.sku }}</td><td>{{ moeda(r.preco_base or 0) }}</td><td>{{ r.categoria or '—' }}</td><td>{{ 'Publicado' if r.publicado and r.ativo else 'Fora da loja' }}</td></tr>{% else %}<tr><td colspan="5">Nenhum produto encontrado.</td></tr>{% endfor %}</tbody></table>
   {% elif modo == "produto" %}
   <h2>{{ item.nome }}</h2>
-  <form method="post" class="o-group">{{ csrf_campo() }}
+  <form method="post" enctype="multipart/form-data" class="o-group">{{ csrf_campo() }}
     <p><label><input name="publicado" type="checkbox" value="true" {% if item.publicado %}checked{% endif %}> Publicado na loja</label></p>
     <p><label>Categoria <select name="categoria"><option value="">Sem categoria</option>{% for c in categorias %}<option value="{{ c.id }}" {% if c.id == item.categoria_id %}selected{% endif %}>{{ c.nome }}</option>{% endfor %}</select></label></p>
     <p><label>Descrição da loja <textarea name="descricao" maxlength="2000">{{ item.descricao }}</textarea></label></p>
+    {% if item.imagem_id %}<p><img src="/site/midia/{{ item.imagem_id }}" alt="Foto atual de {{ item.nome }}" width="128" loading="lazy"></p>
+    <p><label><input type="checkbox" name="remover_foto" value="true"> Remover foto da loja</label></p>{% endif %}
+    <p><label>Foto do produto (JPG, PNG ou WEBP)<input type="file" name="foto" accept="image/jpeg,image/png,image/webp"></label></p>
     <button class="o-btn o-btn-primary">Salvar</button>
   </form>
   {% elif modo == "categorias" %}
@@ -54,10 +57,13 @@
   <div class="o-form-buttons">
   {% if item.venda_id %}<a class="o-btn" href="/vendas/{{ item.venda_id }}">Abrir pedido em Vendas</a>
   {% elif item.estado != "cancelado" %}<form action="{{ base }}/pedidos/{{ item.id }}/encaminhar" method="post">{{ csrf_campo() }}<button class="o-btn o-btn-primary">Criar rascunho em Vendas</button></form>{% endif %}
-  {% if item.estado in ("pendente","recebido") %}<form action="{{ base }}/pedidos/{{ item.id }}/situacao" method="post">{{ csrf_campo() }}
+  {% if not checkout and item.estado in ("pendente","recebido") %}<form action="{{ base }}/pedidos/{{ item.id }}/situacao" method="post">{{ csrf_campo() }}
   <button class="o-btn" name="estado" value="pago">Marcar pagamento já conferido</button><button class="o-btn" name="estado" value="cancelado">Cancelar na loja</button></form>{% endif %}
   </div>
-  <p class="o-muted">A situação da loja é operacional. Ela não dá baixa, emite fatura ou cancela um pedido de Vendas.</p>
+  {% if checkout %}<p>Pagamento online: {{ checkout.provedor }}.
+    {% if checkout.pago_em %}<strong>Confirmado pelo provedor.</strong>{% elif checkout.estado in ('incerto','divergencia','expirado') %}<strong>Conferir no provedor.</strong>{% else %}Aguardando pagamento.{% endif %}
+    {% if checkout.financeiro == 'baixada' %} Recebimento registrado na fatura.{% elif checkout.financeiro == 'divergencia' %} Divergência no diário ou no saldo: confira a fatura.{% elif checkout.pago_em %} Conciliação financeira pendente.{% endif %}</p>{% endif %}
+  <p class="o-muted">A situação da loja não emite fatura nem cancela um pedido de Vendas. Nenhum link é gerado nesta ficha administrativa.</p>
   {% elif modo == "relatorios" %}
   <p>Pedidos recebidos por situação. Os totais não substituem o relatório financeiro.</p>
   <table class="o-list-table"><thead><tr><th>Situação</th><th>Pedidos</th><th>Total</th></tr></thead>

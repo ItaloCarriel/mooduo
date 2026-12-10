@@ -414,6 +414,10 @@ def disponibilidade(request: Request, inicio: str = "", fim: str = "", tipo: str
                 raise LS.LocacaoErro("Informe o início e o fim do período.")
             inicio, fim = ini.isoformat(), fi.isoformat()
             linhas = LS.disponibilidade(env, ini, fi, tipo or None)
+            if linhas:
+                ids = [l["id"] for l in linhas]
+                visiveis = set(env["loc.bem"].search(Filter.in_("id", ids), limit=len(ids)).ids)
+                linhas = [l for l in linhas if l["id"] in visiveis]
         except LS.LocacaoErro as exc:
             erro = str(exc)
     termos = _busca_disponibilidade(q).split()

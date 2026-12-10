@@ -17,6 +17,15 @@ from typing import Callable
 from mooduo.orm import AccessError, Filter, registry
 
 MODULO = "mooduo_mensagens"
+# Modelos de negócio ligados ao chatter nativo; não expõe tabelas técnicas nem registros de segurança.
+FICHAS_NATIVAS = {
+    "core.parceiro": "/clientes",
+    "core.produto": "/produtos",
+    "venda.pedido": "/vendas",
+    "compra.pedido": "/compras",
+    "fin.movimento": "/financeiro/movimentos",
+    "loc.contrato": "/locacao/contratos",
+}
 
 
 class MensagensErro(ValueError):
@@ -67,6 +76,17 @@ def registro(env, modelo: str, registro_id, perm: str = "read"):
     rec = env[modelo].browse([rid])                       # regra de registro (ORM) + RLS (banco)
     if not rec:
         _negar()
+    if modelo in FICHAS_NATIVAS:
+        from mooduo.addons.mooduo_core import segmentos
+
+        url = FICHAS_NATIVAS[modelo]
+        if any(url == p or url.startswith(p + "/") for p in segmentos.prefixos_ocultos(env.conn)):
+            _negar()
+        if modelo == "loc.contrato" and "mooduo_locacao" in segmentos.desligados(env.conn, env.company_id):
+            _negar()
+        cid = rec._records[0].get("company_id")
+        if not env.company_id or (cid and cid != env.company_id):
+            _negar()
     if perm == "write":
         env.acesso.exigir(modelo, "write")
         cls = registry.get(modelo)

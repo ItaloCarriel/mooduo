@@ -80,10 +80,34 @@ def test_sem_acesso_ao_registro_nao_ve_a_conversa(web_qa, companies):
         _apagar_os_confirmada(rid_a)
 
 
-def test_cadastro_sem_mensagens_mantem_so_o_historico(web_qa):
-    r = web_qa.post("/clientes?tipo=fisica", data={"nome": "Cliente Sem Chat", "cpf": "12345678909"})
-    cid = str(r.url).rsplit("/", 1)[-1]
-    pagina = web_qa.get(f"/clientes/{cid}").text
-    assert "data-chatter-abas" not in pagina and "Conversa e atividades" not in pagina
-    assert "Histórico" in pagina                                                               # painel de histórico como antes
-    assert "chatter_formulario.js" not in pagina
+def test_cliente_tem_chatter_nativo_com_mensagem_anexo_e_atividade(web_qa):
+    from tests.msg_helpers import png
+
+    r = web_qa.post("/clientes?tipo=fisica", data={"nome": "Cliente com Mensagens", "cpf": "12345678909"})
+    ficha = str(r.url).split("testserver", 1)[-1]
+    cid = ficha.rsplit("/", 1)[-1]
+    base = f"/chat/registros/core.parceiro/{cid}"
+    pagina = web_qa.get(ficha).text
+    assert "Conversa e atividades" in pagina and f'action="{base}/nota"' in pagina
+    assert "Histórico" in pagina and "Nota interna" in pagina
+
+    r = web_qa.post(base + "/mensagem", data={"corpo": "Mensagem para a equipe"}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == ficha
+    r = web_qa.post(base + "/nota", data={"corpo": "Nota com comprovante"},
+                    files={"arquivo": ("comprovante.png", png(b"chatter"))}, follow_redirects=False)
+    assert r.status_code == 303
+    with env_commit(web_qa.empresa.id) as env:
+        tipo = env.conn.execute("SELECT id FROM msg_atividade_tipo WHERE company_id IS NULL AND modelo IS NULL LIMIT 1").fetchone()[0]
+        ficou_interna = env.conn.execute("SELECT interno FROM msg_mensagem WHERE corpo='Mensagem para a equipe'").fetchone()
+        assert ficou_interna == (True,)
+    r = web_qa.post(base + "/atividade", data={"tipo_id": str(tipo), "resumo": "Revisar a ficha"}, follow_redirects=False)
+    assert r.status_code == 303
+    pagina = web_qa.get(ficha).text
+    assert "Mensagem para a equipe" in pagina and "Nota com comprovante" in pagina and "Revisar a ficha" in pagina
+    import re
+
+    link = re.search(r'href="(/chat/anexos/[^"]+)"', pagina)
+    assert link and web_qa.get(link[1]).status_code == 200
+    assert web_qa.get("/chat/atividades").status_code == 200
+    assert web_qa.post(base.replace("core.parceiro", "core.user") + "/nota",
+                       data={"corpo": "Não deve gravar"}, follow_redirects=False).status_code == 404

@@ -1,5 +1,5 @@
 """Home por ramo: ordem dos apps (ramo → PDV → Vendas → Compras → Catálogo → Clientes → Financeiro → A Pagar → A Receber
-→ Fiscal → Frete → Site → Apps → Configurações), sem as telas de apoio (Notas recebidas, Entrada de mercadoria, Estoque e
+→ Fiscal → Frete → Site → Mensagens → Apps → Configurações), sem as telas de apoio (Notas recebidas, Entrada de mercadoria, Estoque e
 Sincronização ficam dentro do app dono) e com Apps só para o administrador."""
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from mooduo.seed import ADMIN_PASSWORD, DEMO_PASSWORD  # senhas descartáveis dos testes (tests/conftest.py)
 
-COMUNS = ["vendas", "compras", "catalogo", "contatos", "financeiro", "a_pagar", "a_receber", "fiscal", "apps", "configuracoes"]
+COMUNS = ["vendas", "compras", "catalogo", "contatos", "financeiro", "a_pagar", "a_receber", "fiscal", "chat", "apps", "configuracoes"]
 # ramo (core_company.atividade) → ícones esperados na home do administrador, em ordem (sem Site: não é de nenhum ramo)
 RAMOS = {
     "servicos.barbearia": ["barbearia", *COMUNS],

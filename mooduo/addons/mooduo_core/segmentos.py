@@ -24,7 +24,7 @@ log = logging.getLogger("mooduo.segmentos")
 BASE = (
     "mooduo_core", "mooduo_sync", "mooduo_settings", "mooduo_studio", "mooduo_catalogo", "mooduo_clientes",
     "mooduo_financeiro", "mooduo_fatura", "mooduo_fiscal_br", "mooduo_dfe", "mooduo_entrada", "mooduo_estoque",
-    "mooduo_escrituracao", "mooduo_pos_base",
+    "mooduo_escrituracao", "mooduo_pos_base", "mooduo_mensagens",
 )
 
 # Módulos opcionais: ligados por ramo ou à mão. ``depende``: outros opcionais que precisam estar ligados junto.
@@ -58,13 +58,6 @@ OPCIONAIS: dict[str, dict] = {
     "mooduo_refrigeracao": {"rotulo": "Refrigeração",
                             "descricao": "Equipamento do cliente (geladeira, freezer, ar-condicionado), checklist do conserto e grupos de peças na ordem de serviço.",
                             "depende": ["mooduo_service"]},
-    # Chat interno: o módulo Mensagens vem em toda instalação (chatter da OS, atividades); por empresa só liga ou
-    # desliga o app Chat (canais). Nenhum ramo liga sozinho e ``so_a_mao`` o deixa desligado até na empresa ainda não
-    # configurada: só o administrador liga. O uso é medido só pelos canais (``dados``), não pelas notas da OS.
-    "mooduo_mensagens": {"rotulo": "Chat interno",
-                         "descricao": "Canais de conversa da equipe, com anexos, áudio e menções. A conversa e as atividades "
-                                      "da ordem de serviço continuam valendo com o chat desligado.",
-                         "dados": ["msg_canal"], "so_a_mao": True},
 }
 
 # Ramos de atividade: código, rótulo, módulos opcionais que o ramo liga, ramo do app Serviços (servicos.tipo_padrao).

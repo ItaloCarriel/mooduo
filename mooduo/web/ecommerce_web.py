@@ -19,7 +19,8 @@ router = APIRouter(prefix="/site/ecommerce")
 SESSAO = "ecommerce_carrinho"
 ROTULOS = {"pendente":"Aguardando pagamento","recebido":"Em atendimento","pago":"Pagamento informado","cancelado":"Cancelado"}
 CONFIG = (
-    ("Atributos", "atributos"), ("Faixas de opções de produtos", "opcoes"), ("Listas de preços", "listas"),
+    ("Atributos", "atributos"), ("Faixas de produtos", "faixas-produtos"),
+    ("Limites de quantidade", "opcoes"), ("Listas de preços", "listas"),
     ("Métodos de entrega", "entregas"), ("Prefixo do CEP", "cep"), ("Formas de pagamento", "pagamentos"),
     ("Tokens de pagamentos", "tokens"),
 )
@@ -86,7 +87,8 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
         except ValueError:
             pag = 0
         produtos = S.catalogo(env,site,publicar=True,q=q,categoria=categoria,offset=pag*24,limite=25)
-        loja.update(tela="catalogo",produtos=produtos[:24],q=q,cat=str(categoria or ""),
+        faixas = C.faixas_publicas(env,[p["id"] for p in produtos[:24]])
+        loja.update(tela="catalogo",produtos=produtos[:24],faixas=faixas,q=q,cat=str(categoria or ""),
                     categorias=S.categorias(env,site),anterior=pag-1 if pag else None,
                     proxima=pag+1 if len(produtos)>24 else None)
     elif caminho.startswith(raiz + "/produto/"):
@@ -95,7 +97,8 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
         if not produtos:
             raise HTTPException(404)
         produto = produtos[0]
-        loja.update(tela="produto",produto=produto,atributos=C.atributos_publicos(env,[pid]).get(pid,[]),
+        loja.update(tela="produto",produto=produto,faixa_visual=C.faixas_publicas(env,[pid]).get(pid),
+                    atributos=C.atributos_publicos(env,[pid]).get(pid,[]),
                     faixa=C.opcoes_publicas(env,[pid]).get(pid,{}))
         titulo = produto["nome"]
     elif caminho == raiz + "/carrinho":

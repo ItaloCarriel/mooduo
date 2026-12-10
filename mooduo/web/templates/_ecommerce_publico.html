@@ -1,4 +1,5 @@
 {% macro moeda(v) %}R$ {{ ("%.2f"|format(v|float))|replace(".",",") }}{% endmacro %}
+{% macro faixa(f) %}{% if f %}<span class="shop-badge shop-badge-{{ f.cor }}">{{ f.rotulo }}</span>{% endif %}{% endmacro %}
 {% macro acao(tipo) %}<input type="hidden" name="loja_token" value="{{ loja.token }}"><input type="hidden" name="acao" value="{{ tipo }}">{% endmacro %}
 <section class="site-miolo shop-wrap" aria-labelledby="shop-titulo">
   <nav class="shop-nav" aria-label="Loja">
@@ -19,6 +20,7 @@
     <div class="shop-cards">
       {% for p in loja.produtos %}
       <article class="site-card shop-card">
+        {{ faixa(loja.faixas.get(p.id)) }}
         <small>{{ p.categoria or p.sku }}</small>
         <h2><a href="{{ loja.url }}/produto/{{ p.id }}">{{ p.nome }}</a></h2>
         {% if p.descricao %}<p>{{ p.descricao|truncate(105) }}</p>{% endif %}
@@ -33,6 +35,7 @@
       {% if loja.proxima is not none %}<a href="?p={{ loja.proxima }}&amp;q={{ loja.q|urlencode }}&amp;categoria={{ loja.cat }}">Próxima</a>{% endif %}
     </nav>
   {% elif loja.tela == "produto" %}
+    {{ faixa(loja.faixa_visual) }}
     <p>{{ loja.produto.categoria or "" }}{% if loja.produto.sku %} · Código {{ loja.produto.sku }}{% endif %}</p>
     <p class="shop-description">{{ loja.produto.descricao }}</p>
     {% if loja.atributos %}<dl>{% for a in loja.atributos %}<dt>{{ a.nome }}</dt><dd>{{ a.valor }}</dd>{% endfor %}</dl>{% endif %}

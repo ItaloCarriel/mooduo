@@ -7,7 +7,8 @@ e **Cadastro de Produto**; não é instalado junto com o Site por padrão.
 2. Crie e publique o site. Em **Site → E-commerce → Produtos**, abra um produto ativo da empresa,
    cadastre uma descrição/categoria se desejar e marque **Publicado na loja**.
 3. Configure entrega e pagamento. As opções **Métodos de entrega**, **Prefixo do CEP**, **Formas de
-   pagamento**, **Tokens de pagamentos**, **Atributos**, **Faixas de opções de produtos** e **Listas
+   pagamento**, **Tokens de pagamentos**, **Atributos**, **Faixas de produtos** (selos da vitrine),
+   **Limites de quantidade** e **Listas
    de preços** ficam no menu do Site, acessíveis de acordo com o acesso administrativo.
 4. O menu público **Loja** abre catálogo, ficha, carrinho, consulta de entrega e finalização.
    A loja só existe para site no ar com o módulo instalado; desinstalar não apaga os pedidos.

@@ -4,7 +4,6 @@
 {% block content %}
 <div class="o-control-panel" data-control-panel>
   <div class="o-cp-left">
-    <a class="o-btn o-btn-primary" href="/infinitepay/novo{% if movimento %}?movimento={{ movimento }}{% endif %}">Novo</a>
     <a class="o-btn o-btn-secondary" href="/infinitepay/contas">Configurar conta</a>
     {{ ui.breadcrumbs([('Cobranças InfinitePay', none)]) }}
   </div>
@@ -30,7 +29,7 @@
 </div>
 <div class="o-content">
   {% if movimento %}
-    <div class="o-alert">Cobranças desta fatura. <a href="/infinitepay/novo?movimento={{ movimento }}">Escolher parcela para gerar link</a> · <a href="/infinitepay">Ver todas</a></div>
+    <div class="o-alert">Cobranças desta fatura. <a href="/financeiro/movimentos/{{ movimento }}">Abrir fatura</a> · <a href="/infinitepay">Ver todas</a></div>
   {% endif %}
   <table class="o-list">
     <thead><tr><th>Fatura</th><th>Parcela</th><th>Criado em</th><th class="num">Valor</th><th>Situação</th><th>Pagamento</th></tr></thead>
@@ -47,7 +46,7 @@
           {% else %}<a class="o-btn o-btn-link" href="/infinitepay/cobrancas/{{ c.id }}">Ver cobrança</a>{% endif %}
         </td>
       </tr>
-    {% else %}{{ vazio.linha(6, 'Nenhuma cobrança encontrada. Use Novo para escolher uma parcela a receber.') }}{% endfor %}
+    {% else %}{{ vazio.linha(6, 'Nenhuma cobrança encontrada. Para gerar um link, abra a fatura lançada no diário InfinitePay.') }}{% endfor %}
     </tbody>
   </table>
 </div>

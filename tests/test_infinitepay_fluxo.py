@@ -1,4 +1,5 @@
 """Fluxo transacional: somente no banco isolado do conftest, com API simulada."""
+import uuid
 from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -13,24 +14,27 @@ from tests.test_entrada import _produto
 from tests.test_fatura import _cliente
 
 
-def preparar(env, monkeypatch, *, reservar=True):
+def preparar(env, monkeypatch, *, reservar=True, diario_correto=True):
     monkeypatch.setenv('MOODUO_INFINITEPAY_PILOTO', 'valor-simulado-sem-credencial')
     cli = _cliente(env)
     prod = _produto(env, 'INFINITEPAY-PILOTO', valor_compra=Decimal('1'))
     ped = env['venda.pedido'].create({'parceiro_id': cli.id, 'item_ids': [('create', {
         'produto_id': prod.id, 'descricao': 'Piloto', 'quantidade': 1, 'preco_unitario': 150})]})
-    fat = F.lancar(env, F.faturar_venda(env, F.confirmar_venda(env, ped)))
-    linha = env['fin.movimento_linha'].search(Filter.and_(Filter.eq('movimento_id', fat.id),
-                                                        Filter.eq('tipo_linha', 'contrapartida')), limit=1)
     conta = F.conta(env, 'estoque')  # Conta descartável de teste, sem conta bancária real.
     diario = env['fin.diario'].create({'nome': 'Recebível piloto', 'codigo': 'INFP', 'tipo': 'banco',
                                       'conta_padrao_id': conta.id})
-    env['infinitepay.config'].create({'nome': 'Piloto', 'handle': 'lojapiloto', 'diario_id': diario.id,
-                                     'segredo_ref': 'MOODUO_INFINITEPAY_PILOTO',
-                                     'url_publica': 'https://erp.exemplo.com'})
+    cfg = env['infinitepay.config'].create({'nome': 'Piloto', 'handle': 'lojapiloto', 'diario_id': diario.id,
+                                          'segredo_ref': 'MOODUO_INFINITEPAY_PILOTO',
+                                          'url_publica': 'https://erp.exemplo.com'})
+    fat = F.faturar_venda(env, F.confirmar_venda(env, ped))
+    if diario_correto:
+        fat.write({'diario_id': diario.id})
+    fat = F.lancar(env, fat)
+    linha = env['fin.movimento_linha'].search(Filter.and_(Filter.eq('movimento_id', fat.id),
+                                                        Filter.eq('tipo_linha', 'contrapartida')), limit=1)
     rid = S.reservar(env, linha.id) if reservar else None
     cob = S._one(env, 'SELECT * FROM infinitepay_cobranca WHERE id=%s', (rid,)) if rid else None
-    return SimpleNamespace(linha=linha, diario=diario, rid=rid, cob=cob, fat=fat, ped=ped)
+    return SimpleNamespace(linha=linha, diario=diario, rid=rid, cob=cob, fat=fat, ped=ped, cfg=cfg)
 
 
 def evento(env, cob, nsu='nsu-piloto'):
@@ -126,7 +130,7 @@ def test_falha_de_rede_preserva_evento_para_reprocessar(make_env, monkeypatch):
         assert ev['estado'] == 'fila' and ev['tentativas'] == 1 and not ev['pagamento_id']
 
 
-def test_lista_ficha_e_botao_da_venda_geram_so_um_checkout(make_env, monkeypatch):
+def test_lista_ficha_e_botao_exclusivo_da_fatura_geram_so_um_checkout(make_env, monkeypatch):
     from contextlib import nullcontext
 
     from fastapi.testclient import TestClient
@@ -156,15 +160,25 @@ def test_lista_ficha_e_botao_da_venda_geram_so_um_checkout(make_env, monkeypatch
         fake_db = SimpleNamespace(pooled_env=lambda **kw: nullcontext(env))
         monkeypatch.setattr(S, 'enviar_cobranca', lambda cid, rid: S._enviar_uma(fake_db, cid, rid=rid))
         monkeypatch.setattr(S.Cliente, 'criar', provedor)
-        assert any(f'/infinitepay?movimento={t.fat.id}' == b['url'] for b in fatura_web.botoes_venda(t.ped))
+        wizard = f'/infinitepay/novo?movimento={t.fat.id}'
+        gerar_url = f'/infinitepay/gerar/{t.linha.id}?movimento={t.fat.id}'
+        assert any(wizard == b['url'] for b in fatura_web.botoes_movimento(t.fat))
+        assert not any('/infinitepay' in b['url'] for b in fatura_web.botoes_venda(t.ped))
         # Não rode o seed do lifespan enquanto a transação sintética da venda está em aberto.
         with nullcontext(TestClient(W.app)) as client:
             client.post('/login', data={'login': 'admin', 'senha': ADMIN_PASSWORD})
             lista = client.get(f'/infinitepay?movimento={t.fat.id}')
             assert lista.status_code == 200 and '<table class="o-list">' in lista.text and 'Filtros e agrupamentos' in lista.text
-            novo = client.get(f'/infinitepay/novo?movimento={t.fat.id}')
-            assert novo.status_code == 200 and f'/infinitepay/gerar/{t.linha.id}' in novo.text
-            pr = client.post(f'/infinitepay/gerar/{t.linha.id}', follow_redirects=False)
+            assert wizard not in lista.text
+            assert client.get('/infinitepay/novo', follow_redirects=False).headers['location'] == '/infinitepay'
+            novo = client.get(wizard)
+            assert novo.status_code == 200 and gerar_url in novo.text
+            response = client.post(f'/infinitepay/gerar/{t.linha.id}', follow_redirects=False)
+            assert response.headers['location'] == '/infinitepay'
+            response = client.post(f'/infinitepay/gerar/{t.linha.id}?movimento={uuid.uuid4()}', follow_redirects=False)
+            assert '/novo?movimento=' in response.headers['location']
+            provedor.assert_not_called()
+            pr = client.post(gerar_url, follow_redirects=False)
             assert pr.status_code == 303 and pr.headers['location'].startswith('/infinitepay/cobrancas/')
             ficha = client.get(pr.headers['location'])
             assert ficha.status_code == 200 and link in ficha.text and 'Copiar link' in ficha.text
@@ -189,7 +203,7 @@ def test_lista_ficha_e_botao_da_venda_geram_so_um_checkout(make_env, monkeypatch
             assert len(mensagens.ids) == 1 and mensagens.estado == 'fila'
             assert mensagens.para == 'cliente-ficticio@example.org' and link in mensagens.corpo_texto
             assert 'Na fila' in client.get(pr.headers['location']).text
-            repetida = client.post(f'/infinitepay/gerar/{t.linha.id}', follow_redirects=False)
+            repetida = client.post(gerar_url, follow_redirects=False)
             assert repetida.headers['location'] == pr.headers['location']
             lista = client.get(f'/infinitepay?movimento={t.fat.id}&estado=aberta')
             assert link in lista.text and 'Abrir link de pagamento' in lista.text
@@ -229,3 +243,74 @@ def test_nao_envia_link_em_fila_se_a_parcela_ja_foi_baixada(make_env, monkeypatc
         cob = S._one(env, 'SELECT estado,url FROM infinitepay_cobranca WHERE id=%s', (t.rid,))
         assert cob['estado'] == 'divergencia' and cob['url'] is None
     provedor.assert_not_called()
+
+
+def test_diario_diferente_nao_aparece_e_post_nao_cria_checkout(make_env, monkeypatch):
+    from contextlib import nullcontext
+
+    from fastapi.testclient import TestClient
+
+    from mooduo.seed import ADMIN_PASSWORD
+    from mooduo.web import app as W
+    from mooduo.web import fatura_web
+
+    with make_env('A') as env:
+        t = preparar(env, monkeypatch, reservar=False, diario_correto=False)
+        prod_post = Mock()
+        monkeypatch.setattr(S, 'enviar_cobranca', prod_post)
+        monkeypatch.setattr(W, 'env_of', lambda ctx: nullcontext(env))
+        assert not fatura_web._botoes_infinitepay(t.fat)
+        assert S.parcelas_para_checkout(env, t.fat) == []
+        with pytest.raises(InfinitePayErro, match='diário da conta InfinitePay'):
+            S.reservar(env, t.linha.id)
+        with nullcontext(TestClient(W.app)) as cli:
+            cli.post('/login', data={'login': 'admin', 'senha': ADMIN_PASSWORD})
+            wizard = f'/infinitepay/novo?movimento={t.fat.id}'
+            assert cli.get(wizard).status_code == 404
+            ret = cli.post(f'/infinitepay/gerar/{t.linha.id}?movimento={t.fat.id}', follow_redirects=False)
+            assert ret.status_code == 303 and ret.headers['location'] == wizard
+        assert S._one(env, 'SELECT id FROM infinitepay_cobranca WHERE linha_id=%s', (t.linha.id,)) is None
+        prod_post.assert_not_called()
+
+
+def test_configuracao_inativa_e_outra_empresa_nao_liberam_nova_cobranca(make_env, monkeypatch, companies):
+    from mooduo.orm import Environment
+
+    with make_env('A', allowed='AB') as env:
+        t = preparar(env, monkeypatch, reservar=False)
+        outra = Environment(env.conn, user_id=None, company_id=companies['B'],
+                            company_ids=[env.company_id, companies['B']])
+        assert not S.configuracao_para_fatura(outra, t.fat)
+        t.cfg.write({'ativo': False})
+        assert not S.configuracao_para_fatura(env, t.fat)
+        with pytest.raises(InfinitePayErro, match='diário da conta InfinitePay'):
+            S.reservar(env, t.linha.id)
+
+
+def test_cobranca_em_fila_nao_envia_se_a_conta_foi_desativada(make_env, monkeypatch):
+    from contextlib import nullcontext
+
+    provedor = Mock()
+    monkeypatch.setattr(S.Cliente, 'criar', provedor)
+    with make_env('A') as env:
+        t = preparar(env, monkeypatch)
+        t.cfg.write({'ativo': False})
+        fake_db = SimpleNamespace(pooled_env=lambda **kw: nullcontext(env))
+        assert S._enviar_uma(fake_db, env.company_id, rid=t.rid)
+        cob = S._one(env, 'SELECT estado,url FROM infinitepay_cobranca WHERE id=%s', (t.rid,))
+        assert cob['estado'] == 'divergencia' and cob['url'] is None
+    provedor.assert_not_called()
+
+
+def test_journal_antigo_nao_descarta_pagamento_ja_enviado(make_env, monkeypatch):
+    with make_env('A') as env:
+        t = preparar(env, monkeypatch)
+        # Representa uma cobrança da versão anterior, emitida com diário fiscal diferente da conta do provedor.
+        anterior = F.diario(env, 'venda')
+        env.conn.execute('UPDATE fin_movimento SET diario_id=%s WHERE id=%s', (anterior.id, t.fat.id))
+        env.conn.execute("UPDATE infinitepay_cobranca SET estado='aberta' WHERE id=%s", (t.rid,))
+        cliente = Mock()
+        cliente.consultar.return_value = resposta()
+        S.processar_evento(env, evento(env, t.cob)['id'], cliente)
+        cob = S._one(env, 'SELECT estado,pagamento_id FROM infinitepay_cobranca WHERE id=%s', (t.rid,))
+        assert cob['estado'] == 'baixada' and cob['pagamento_id']

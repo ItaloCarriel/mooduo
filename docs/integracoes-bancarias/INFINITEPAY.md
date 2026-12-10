@@ -36,6 +36,16 @@ O diário deve representar o recebível/conta InfinitePay da mesma empresa. O va
 bruto baixa o título; o repasse líquido e a tarifa são conciliados posteriormente
 pelo fluxo de extrato. O checkout não registra automaticamente taxas estimadas.
 
+## Gerar link na fatura
+
+Selecione no rascunho da fatura de cliente o mesmo diário bancário ou de caixa
+configurado na conta InfinitePay ativa desta empresa, e então lance a fatura.
+O botão **Link de pagamento InfinitePay** aparece na fatura lançada enquanto
+houver uma parcela a receber elegível. O pedido de venda não oferece criação de
+link. O painel **Financeiro → InfinitePay** continua disponível para consultar
+cobranças, inclusive as emitidas antes da regra de diário.
+
+
 O servidor precisa ter HTTPS público e agendador habilitado. A reserva do envio é
 confirmada antes da chamada externa. O worker envia até dez links e confere até vinte
 avisos por empresa por ciclo. A API Key habilita pagamento único e expiração em 24h.

@@ -25,9 +25,22 @@ PERIODICIDADES = [("impressao", "Por impressão"), ("diaria", "Diária"), ("sema
 CAMPOS_DE_VALOR = ("quantidade", "valor_unitario", "periodicidade")
 
 
-def preco_do_bem(env, bem_id, periodicidade=None):
+def preco_do_bem(env, bem_id, periodicidade=None, *, somente_visiveis=False):
     """(valor, periodicidade) da tabela para o bem: preço do próprio bem antes do preço do tipo de bem. ``None`` se não
-    há preço. Com ``periodicidade``, só essa; sem ela, a primeira que houver."""
+    há preço. Com periodicidade, só essa; sem ela, a primeira que houver.
+    A prévia do formulário respeita também as permissões de leitura da tabela de preços."""
+    if somente_visiveis:
+        bem = env["loc.bem"].browse(bem_id)
+        if not bem or not bem.ativo or bem.company_id != env.company_id:
+            return None
+        tabela = env["loc.preco"]
+        base = Filter.and_(Filter.eq("company_id", env.company_id), Filter.eq("ativo", True),
+                           Filter.eq("periodicidade", periodicidade) if periodicidade else Filter.TRUE)
+        preco = tabela.search(Filter.and_(base, Filter.eq("bem_id", bem.id)), order="id", limit=1)
+        if not preco:
+            preco = tabela.search(Filter.and_(base, Filter.is_null("bem_id"), Filter.eq("tipo", bem.tipo)),
+                                  order="id", limit=1)
+        return (preco.valor, preco.periodicidade) if preco else None
     row = env.conn.execute(
         """SELECT p.valor, p.periodicidade
              FROM loc_preco p JOIN loc_bem b ON b.id = %(bem)s
@@ -116,7 +129,8 @@ def _datas_do_bem(model, vals, rec):
         return vals
     env = model.env
     vals = dict(vals)
-    if vals.get("bem_id") and not vals.get("produto_id") and rec is None:
+    if (vals.get("bem_id") and "produto_id" not in vals
+            and (rec is None or not _igual(model, "bem_id", vals["bem_id"], rec.bem_id))):
         bem = env["loc.bem"].browse([vals["bem_id"]])
         if bem:
             vals["produto_id"] = bem.produto_id

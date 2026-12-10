@@ -218,7 +218,7 @@ def test_lista_de_bens_do_contrato_so_tem_bem_situacao_e_observacao():
     form = [v for v in raiz.iter("view") if v.get("id") == "mooduo_locacao.contrato_form"][0]
     grade = [f for f in form.iter("field") if f.get("name") == "item_ids"][0]
     colunas = [f.get("name") for f in grade.find("list").findall("field")]
-    assert colunas == ["bem_id", "quantidade", "valor_unitario", "total", "estado", "observacao"]
+    assert colunas == ["bem_id", "quantidade", "periodicidade", "valor_unitario", "total", "estado", "observacao"]
 
 
 # --------------------------------------------------------------------------- tabela de preços, valores e total
@@ -346,6 +346,81 @@ def test_contrato_assinado_copia_clausulas_e_nao_muda_com_o_modelo(make_env):
 
         with pytest.raises(ValueError, match="Contrato assinado"):
             env["loc.contrato"].browse([c.id]).write({"modelo_id": None})
+
+
+def test_previa_bem_respeita_preco_periodicidade_e_nao_grava(make_env, companies, monkeypatch):
+    from fastapi import FastAPI
+    from mooduo.web import app as app_web
+
+    app_web.carregar_rotas(MODULO)  # registra as rotas antes de importar o plugin diretamente
+    from mooduo.web import locacao_web as web
+
+    app = FastAPI()
+    app.include_router(web.router)
+
+    with make_env("A", allowed="AB") as env:
+        bem = _bem(env, _produto(env, "LOC-PREVIA-1"), "LOC-PREVIA-1")
+        _preco(env, "80", tipo="impressora", periodicidade="diaria")
+        _preco(env, "143.50", bem=bem)
+        bem_sem_preco = _bem(env, _produto(env, "LOC-PREVIA-2"), "LOC-PREVIA-2", tipo="veiculo")
+        monkeypatch.setattr(web, "env_of", lambda _: contextlib.nullcontext(env))
+        monkeypatch.setattr(web, "load_context", lambda _: {})
+        base = f"/locacao/bens/{bem.id}/preenchimento"
+        prod_fora = env["core.produto"].create({"sku": "LOC-PREVIA-B", "nome": "Empresa B", "company_id": companies["B"]})
+        bem_fora = env["loc.bem"].create({"produto_id": prod_fora.id, "tipo": "impressora",
+                                          "identificacao": "LOC-PREVIA-B", "company_id": companies["B"]})
+        assert env["loc.bem"].browse(bem_fora.id)
+        antes = env["loc.contrato_item"].search_count()
+        with TestClient(app) as c:
+            assert c.get(base).json() == {"quantidade": 1, "valor_unitario": "143.50", "periodicidade": "mensal"}
+            assert c.get(base, params={"periodicidade": "diaria"}).json()["valor_unitario"] == "80.00"
+            assert c.get(base, params={"periodicidade": "fora-da-lista"}).status_code == 422
+            assert c.get(f"/locacao/bens/{bem_fora.id}/preenchimento").status_code == 404
+            assert c.get(f"/locacao/bens/{bem_sem_preco.id}/preenchimento").json() == {
+                "quantidade": 1, "valor_unitario": None, "periodicidade": None,
+            }
+            bem_sem_preco.write({"ativo": False})
+            assert c.get(f"/locacao/bens/{bem_sem_preco.id}/preenchimento").status_code == 404
+        assert env["loc.contrato_item"].search_count() == antes
+
+
+def test_previa_bem_respeita_permissao_da_tabela_de_precos(make_env, monkeypatch):
+    from fastapi import FastAPI
+    from mooduo.web import app as app_web
+
+    app_web.carregar_rotas(MODULO)  # registra as rotas antes de importar o plugin diretamente
+    from mooduo.web import locacao_web as web
+
+    app = FastAPI()
+    app.include_router(web.router)
+
+    with make_env("A") as env:
+        bem = _bem(env, _produto(env, "LOC-PREVIA-ACL"), "LOC-PREVIA-ACL")
+        _preco(env, "100", bem=bem)
+        g = _grupo(env, "Leitura de contratos sem precos")
+        _perm(env, g, "loc.contrato", r=1)
+        _perm(env, g, "loc.bem", r=1)
+        _perm(env, _grupo(env, "Gestor de precos de locacao"), "loc.preco", r=1)
+        usuario = _usuario(env, "test.locacao.precos")
+        env.conn.execute("DELETE FROM acesso_usuario_grupo WHERE user_id = %s", (usuario.id,))
+        g.write({"usuario_ids": [usuario.id]})
+        monkeypatch.setattr(web, "env_of", lambda _: contextlib.nullcontext(_como(env, usuario)))
+        monkeypatch.setattr(web, "load_context", lambda _: {})
+        with TestClient(app) as c:
+            assert c.get(f"/locacao/bens/{bem.id}/preenchimento").status_code == 403
+
+
+def test_trocar_bem_em_rascunho_atualiza_produto_sem_alterar_valor_manual(make_env):
+    with make_env("A") as env:
+        m, _ = _modelo(env)
+        bem = _bem(env, _produto(env, "LOC-TROCA-1"), "LOC-TROCA-1")
+        outro = _bem(env, _produto(env, "LOC-TROCA-2"), "LOC-TROCA-2")
+        contrato = _contrato(env, _cliente(env, "Teste Troca"), m, [bem])
+        (linha,) = _itens(env, contrato)
+        linha.write({"bem_id": outro.id, "valor_unitario": D("45.50"), "periodicidade": "diaria"})
+        (linha,) = _itens(env, contrato)
+        assert linha.produto_id == outro.produto_id
+        assert linha.total == D("45.50") and linha.periodicidade == "diaria"
 
 
 # --------------------------------------------------------------------------- medidor

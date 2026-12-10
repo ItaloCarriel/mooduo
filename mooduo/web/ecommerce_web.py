@@ -82,6 +82,11 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
     prefixo = _base(request,chave)
     base = prefixo[:-len(S.LOJA)]
     raiz = S.LOJA
+    if caminho.startswith(raiz + "/foto-avaliacao/"):
+        from ..addons.mooduo_ecommerce import avaliacoes as R
+        from .ecommerce_avaliacoes_web import foto_response
+        fid = _id(caminho.rsplit("/", 1)[-1])
+        return foto_response(R.foto(env,site,fid,publica=True) if fid else None)
     if caminho.startswith(raiz + "/imagem/"):
         from ..addons.mooduo_website.midia import ler
         from ..addons.mooduo_website.servico_erro import SiteErro
@@ -154,6 +159,14 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
                     relacionados=rel,outros=outros,variantes=variantes,pagamentos_produto=P.opcoes(env,S.moeda(produto["preco_base"] * minimo)),
                     favorito=pid in _favoritos(sessao), adicionado=request.query_params.get("adicionado") == "1")
         titulo = produto["nome"]
+        from ..addons.mooduo_ecommerce import avaliacoes as R
+        comprador = A.cliente_atual(env,site,sessao.get("cliente_token"))
+        nota = request.query_params.get("nota_av","0")[:1]
+        pag = request.query_params.get("pagina_av","1")[:4]
+        loja["avaliacoes"] = R.publicas(env,site,pid,cliente=comprador["id"] if comprador else None,
+                                       nota=int(nota) if nota in "12345" and nota else 0,
+                                       ordem=request.query_params.get("ordem_av","recentes")[:16],
+                                       pagina=max(1,min(1000,int(pag))) if re.fullmatch("[0-9]+",pag) else 1)
     elif caminho == raiz + "/carrinho":
         itens,subtotal = S.carrinho(env,site,quantidades)
         cep = S.cep_valido((dados or {}).get("cep") or request.query_params.get("cep","")[:15])

@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Avaliações de produtos{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+   <div class="o-control-panel-main"><h1 class="o-title">Avaliações de produtos</h1></div>
+</div>
+<div class="o-view-content">
+  <nav aria-label="Situação das avaliações">
+    {% for id,r in (('pendente','Pendentes'),('publicada','Publicadas'),('oculta','Ocultas')) %}
+    <a class="o-btn {{ 'o-btn-primary' if id==estado else '' }}" href="?estado={{ id }}"{% if id==estado %} aria-current="page"{% endif %}>{{ r }}</a>
+    {% endfor %}
+  </nav>
+  <table class="o-list">
+    <thead><tr><th>Produto</th><th>Nota</th><th>Comentário</th><th>Foto</th><th>Ações</th></tr></thead>
+    <tbody>{% for a in rows %}<tr>
+      <td>{{ a.produto }}</td><td>{{ a.nota }} de 5</td><td>{{ a.comentario or '—' }}</td>
+      <td>{% if a.tem_foto %}<a href="/site/ecommerce/avaliacoes/{{ a.id }}/foto" target="_blank" rel="noopener">Ver foto</a>{% else %}—{% endif %}</td>
+      <td><form action="/site/ecommerce/avaliacoes/{{ a.id }}" method="post">{{ csrf_campo() }}
+        {% if estado != 'publicada' %}<button class="o-btn o-btn-primary" name="decisao" value="publicada">Publicar</button>{% endif %}
+        {% if estado != 'oculta' %}<button class="o-btn" name="decisao" value="oculta">Ocultar</button>{% endif %}
+      </form></td>
+    </tr>{% else %}<tr><td colspan="5">Nenhuma avaliação nesta situação.</td></tr>{% endfor %}</tbody>
+  </table>
+  {% if pagina>1 %}<a href="?estado={{ estado }}&amp;pagina={{ pagina-1 }}">Anterior</a>{% endif %}
+  {% if mais %}<a href="?estado={{ estado }}&amp;pagina={{ pagina+1 }}">Próxima</a>{% endif %}
+</div>
+{% endblock %}

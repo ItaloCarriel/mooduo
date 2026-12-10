@@ -1,29 +1,30 @@
 """Tiles A Pagar e A Receber e as telas de contas (``/contas/pagar`` e ``/contas/receber``), nativas, sem módulo opcional.
 
-Os tiles levam às telas do app de contas, que mostram só os títulos em aberto (a regra é a de ``titulos_em_aberto``, a
-mesma do Financeiro). Aparecem para quem tem acesso ao Financeiro (grupo do Financeiro) e para ninguém mais; quem não
-tem acesso recebe 403 nas telas. Dependem só do ``mooduo_financeiro``, que é módulo base: não há módulo para instalar."""
+As telas mostram as linhas do diário (Itens de diário) do Financeiro: a mesma lista, o mesmo kanban, os mesmos filtros e
+a mesma busca, com o filtro "Contas a pagar" (ou "Contas a receber") já aplicado. Os tiles aparecem para quem tem acesso
+ao Financeiro (grupo do Financeiro) e para ninguém mais; quem não tem acesso recebe 403 nas telas. Dependem só do
+``mooduo_financeiro``, que é módulo base: não há módulo para instalar."""
 
 from __future__ import annotations
 
 import contextlib
 import importlib.util
 import re
-from datetime import timedelta
 from decimal import Decimal as D
 
 import pytest
 from fastapi.testclient import TestClient
 
-from mooduo import clock
+from mooduo import views as V
 from mooduo.addons.mooduo_core import segmentos as SEG
-from mooduo.addons.mooduo_fatura import contas_abertas as CA
-from mooduo.addons.mooduo_fatura import servico as F
-from mooduo.orm import Filter
 from mooduo.seed import ADMIN_PASSWORD, DEMO_PASSWORD  # senhas descartáveis dos testes (tests/conftest.py)
 
 TILES = {"a_pagar": "/contas/pagar", "a_receber": "/contas/receber"}
 TELAS = {"pagar": "/contas/pagar", "receber": "/contas/receber"}
+FILTRO = {"pagar": "contas_pagar", "receber": "contas_receber"}
+TITULO = {"pagar": "Contas a pagar", "receber": "Contas a receber"}
+RE_LINHA_LISTA = re.compile(r'<tr data-href="/financeiro/lancamentos/([0-9a-f-]{36})"')
+RE_LINHA_KANBAN = re.compile(r'<a class="o-kanban-record[^"]*" href="/financeiro/lancamentos/([0-9a-f-]{36})"')
 
 
 def _web():
@@ -40,6 +41,14 @@ def _chaves_da_home(html: str) -> list[str]:
 def _href_do_tile(html: str, chave: str) -> str | None:
     m = re.search(r'<a class="o-app[^"]*" href="([^"]+)" data-app="%s"' % chave, html)
     return m.group(1) if m else None
+
+
+def _ids_lista(html: str) -> list[str]:
+    return RE_LINHA_LISTA.findall(html)
+
+
+def _ids_kanban(html: str) -> list[str]:
+    return RE_LINHA_KANBAN.findall(html)
 
 
 @pytest.fixture(scope="module")
@@ -104,6 +113,7 @@ def _receber(env, codigo, preco="150"):
 
 def _pagar(env, codigo, qtd="2", preco="5"):
     """Compra confirmada e lançada: uma parcela a pagar ao fornecedor."""
+    from mooduo.addons.mooduo_fatura import servico as F
     from tests.test_entrada import _produto
 
     forn = env["core.parceiro"].create({"nome": f"Fornecedor {codigo}", "tipo_pessoa": "fisica", "eh_fornecedor": True})
@@ -115,11 +125,32 @@ def _pagar(env, codigo, qtd="2", preco="5"):
 
 
 def _parcela(env, movimento_id):
+    from mooduo.orm import Filter
+
     return list(env["fin.parcela"].search(Filter.eq("movimento_id", movimento_id), limit=10))[0]
 
 
-def _ids(lista: dict) -> set[str]:
-    return {linha["parcela_id"] for linha in lista["linhas"]}
+def _contrapartida(env, parcela):
+    """A linha do diário (contrapartida) ligada ao título: é ela que a lista de contas mostra."""
+    from mooduo.addons.mooduo_fatura import servico as F
+
+    mov = env["fin.movimento"].browse([parcela.movimento_id])
+    return next(ln for ln in F._linhas(env, mov) if ln.tipo_linha == "contrapartida")
+
+
+def _linhas_da_lista(env, filtro: str) -> set[str]:
+    """Ids que a lista de itens de diário devolve para o filtro, pela mesma função que as telas de contas usam
+    (``records._dominio_da_lista``, chamada por ``list_page``)."""
+    from starlette.requests import Request
+
+    from mooduo.web import records as R
+
+    pedido = Request({"type": "http", "method": "GET", "path": "/contas/pagar", "headers": [],
+                      "query_string": f"f={filtro}".encode()})
+    cfg = R.cfg_do_ramo(env, R.config_for("fin.movimento_linha"), "fin.movimento_linha")
+    dom, _spec = R._dominio_da_lista(pedido, env, {"companies": []}, "fin.movimento_linha", cfg,
+                                     R.registry.get("fin.movimento_linha"), "", [filtro], None)
+    return {str(x.id) for x in env["fin.movimento_linha"].search(dom, limit=5000)}
 
 
 # --------------------------------------------------------------------------- tiles e acesso
@@ -148,8 +179,8 @@ def test_tiles_aparecem_com_o_financeiro_e_levam_as_telas_de_contas(web):
     chaves = _chaves_da_home(html)
     i = chaves.index("financeiro")
     assert chaves[i + 1:i + 3] == ["a_pagar", "a_receber"]          # logo depois do Financeiro
-    assert web.get(TILES["a_pagar"]).status_code == 200              # a tela existe
-    assert web.get(TILES["a_receber"]).status_code == 200
+    assert web.get(TILES["a_pagar"], follow_redirects=True).status_code == 200   # a tela existe
+    assert web.get(TILES["a_receber"], follow_redirects=True).status_code == 200
 
 
 def test_tiles_nao_dependem_de_modulo_opcional(web):
@@ -176,87 +207,117 @@ def test_usuario_sem_acesso_ao_financeiro_nao_ve_os_tiles_nem_as_telas(financeir
         financeiro_da_ana(True)
         com = ana.get("/").text
         assert _href_do_tile(com, "a_pagar") == TILES["a_pagar"] and _href_do_tile(com, "a_receber") == TILES["a_receber"]
-        assert ana.get(TELAS["pagar"]).status_code == 200 and ana.get(TELAS["receber"]).status_code == 200
+        for papel, url in TELAS.items():
+            assert ana.get(f"{url}?f={FILTRO[papel]}&pd=1").status_code == 200
+            assert ana.get(f"{url}?f={FILTRO[papel]}&pd=1&view=kanban").status_code == 200    # lista e kanban
         financeiro_da_ana(False)
         sem = ana.get("/").text
         assert 'data-app="financeiro"' not in sem
         assert 'data-app="a_pagar"' not in sem and 'data-app="a_receber"' not in sem
-        for url in TELAS.values():
-            assert ana.get(url).status_code == 403, url                  # sem o Financeiro, a tela não abre
+        for papel, url in TELAS.items():
+            for alvo in (url, f"{url}?f={FILTRO[papel]}&pd=1", f"{url}?f={FILTRO[papel]}&pd=1&view=kanban"):
+                assert ana.get(alvo).status_code == 403, alvo         # sem o Financeiro, nem o redirecionamento abre
 
 
 # --------------------------------------------------------------------------- telas (web)
-def test_telas_de_contas_carregam_com_o_em_aberto_e_aceitam_os_filtros(web):
+def test_abrir_a_tela_sem_filtro_leva_ao_filtro_padrao(web):
     assert web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
     for papel, url in TELAS.items():
-        html = web.get(url).text
-        assert ("Contas a pagar" if papel == "pagar" else "Contas a receber") in html
-        if "Nenhuma conta em aberto" not in html:                  # com títulos, o link leva ao Financeiro
-            assert "Abrir no Financeiro" in html and f"/financeiro/lancamentos?f=contas_{papel}" in html
-        for filtro in ("?venc=vencidas", "?venc=hoje", "?venc=7dias", "?venc=xyz", "?sit=sem_baixa", "?sit=com_baixa",
-                       "?parceiro=nao-existe", "?q=cliente%20da%20venda", "?q=acentua%C3%A7%C3%A3o", "?offset=abc",
-                       "?offset=50"):
-            assert web.get(url + filtro).status_code == 200, url + filtro
+        r = web.get(url, follow_redirects=False)
+        assert r.status_code == 303, url
+        assert r.headers["location"] == f"{url}?f={FILTRO[papel]}&pd=1", r.headers["location"]
 
 
-def test_filtro_padrao_e_o_em_aberto_do_lado_pedido(make_env):
-    """A tela carrega só o em aberto do lado da tela: a pagar não traz a receber e vice-versa; título pago sai."""
+def test_lista_e_kanban_carregam_com_o_filtro_padrao_e_a_propria_rota(web):
+    assert web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
+    for papel, url in TELAS.items():
+        lista = web.get(f"{url}?f={FILTRO[papel]}&pd=1&view=list")
+        assert lista.status_code == 200
+        assert TITULO[papel] in lista.text
+        assert f'action="{url}"' in lista.text                   # a busca volta para a própria tela, não para o Financeiro
+        assert 'aria-label="Ver como lista" aria-pressed="true"' in lista.text
+        kanban = web.get(f"{url}?f={FILTRO[papel]}&pd=1&view=kanban")
+        assert kanban.status_code == 200
+        assert 'aria-label="Ver como kanban" aria-pressed="true"' in kanban.text   # a troca marca o kanban
+        assert f'action="{url}"' in kanban.text
+        assert "<tr data-href=" not in kanban.text                # kanban: cartões, não tabela
+
+
+def test_ids_da_tela_batem_com_a_consulta_do_financeiro(web):
+    """A tela de contas e o Financeiro com o mesmo filtro mostram as mesmas linhas, na lista e no kanban."""
+    assert web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
+    ids_por_papel = {}
+    for papel, url in TELAS.items():
+        filtro = f"f={FILTRO[papel]}&pd=1"
+        lista = web.get(f"{url}?{filtro}&view=list")
+        fin_lista = web.get(f"/financeiro/lancamentos?{filtro}&view=list")
+        assert fin_lista.status_code == 200
+        ids = _ids_lista(lista.text)
+        assert ids == _ids_lista(fin_lista.text), papel          # mesma consulta, mesma ordem e mesma página
+        kanban = _ids_kanban(web.get(f"{url}?{filtro}&view=kanban").text)
+        assert kanban == ids, papel                              # o kanban mostra as mesmas linhas da lista
+        ids_por_papel[papel] = set(ids)
+    assert ids_por_papel["pagar"].isdisjoint(ids_por_papel["receber"])   # uma linha é a pagar ou a receber, nunca as duas
+
+
+def test_filtro_contas_separa_a_pagar_da_receber_e_segue_a_regra_do_financeiro(make_env):
+    """Os filtros "Contas a pagar" e "Contas a receber" da lista de itens de diário (a lista que as telas usam) trazem só
+    a contrapartida do título em aberto do lado pedido; o que é quitado sai. Títulos criados na transação."""
+    from mooduo.addons.mooduo_fatura import servico as F
+
     with make_env("A") as env:
-        hoje = clock.hoje(env)
         receber = _receber(env, "CTA-R1")
         pagar = _pagar(env, "CTA-P1")
-        a_receber = CA.consultar(env, "receber", hoje=hoje)
-        a_pagar = CA.consultar(env, "pagar", hoje=hoje)
-        assert str(receber.id) in _ids(a_receber) and str(pagar.id) not in _ids(a_receber)
-        assert str(pagar.id) in _ids(a_pagar) and str(receber.id) not in _ids(a_pagar)
-        assert all(linha["saldo"] > 0 for linha in a_receber["linhas"] + a_pagar["linhas"])
+        c_receber = str(_contrapartida(env, receber).id)
+        c_pagar = str(_contrapartida(env, pagar).id)
 
-        mov = env["fin.movimento"].browse([receber.movimento_id])
-        contra = next(ln for ln in F._linhas(env, mov) if ln.tipo_linha == "contrapartida")
-        F.pagar_ou_receber(env, contra.id, F.diarios_de_pagamento(env)[0].id)      # recebe tudo
-        depois = CA.consultar(env, "receber", hoje=hoje)
-        assert str(receber.id) not in _ids(depois)                                  # quitado sai da lista
+        a_pagar = _linhas_da_lista(env, "contas_pagar")
+        a_receber = _linhas_da_lista(env, "contas_receber")
+        assert c_pagar in a_pagar and c_receber not in a_pagar
+        assert c_receber in a_receber and c_pagar not in a_receber
+        assert a_pagar == set(F.linhas_em_aberto(env, "pagar"))       # mesma regra do Financeiro, linha a linha
+        assert a_receber == set(F.linhas_em_aberto(env, "receber"))
 
-
-def test_filtros_de_vencimento_situacao_parceiro_busca_e_paginacao(make_env):
-    with make_env("A") as env:
-        hoje = clock.hoje(env)
-        vencida = _receber(env, "CTA-V1", "100")
-        hoje_ = _receber(env, "CTA-V2", "110")
-        proximos = _receber(env, "CTA-V3", "120")
-        a_vencer = _receber(env, "CTA-V4", "130")
-        for parcela, dias in ((vencida, -3), (hoje_, 0), (proximos, 3), (a_vencer, 30)):
-            env.conn.execute("UPDATE fin_parcela SET vencimento = %s WHERE id = %s", (hoje + timedelta(days=dias), parcela.id))
-        env.conn.execute("UPDATE fin_parcela SET pago = %s WHERE id = %s", (D("10"), proximos.id))   # baixa parcial
-
-        def lista(**kw):                                                      # lista inteira, salvo o que a chamada pede
-            return CA.consultar(env, "receber", hoje=hoje, **{"limite": 100000, **kw})
-
-        # o banco de teste pode ter outros títulos: as contas são sempre sobre os quatro criados aqui
-        nossos = {str(x.id) for x in (vencida, hoje_, proximos, a_vencer)}
-        todas = lista()
-        ordem = [linha["parcela_id"] for linha in todas["linhas"] if linha["parcela_id"] in nossos]
-        assert ordem == [str(x.id) for x in (vencida, hoje_, proximos, a_vencer)]    # por vencimento, o mais atrasado antes
-        assert todas["total"] == len(todas["linhas"]) >= 4 and todas["em_aberto"] == todas["total"]
-        assert _ids(lista(venc="vencidas")) & nossos == {str(vencida.id)}
-        assert _ids(lista(venc="hoje")) & nossos == {str(hoje_.id)}
-        assert _ids(lista(venc="7dias")) & nossos == {str(proximos.id)}
-        assert _ids(lista(sit="com_baixa")) & nossos == {str(proximos.id)}
-        assert _ids(lista(sit="sem_baixa")) & nossos == {str(vencida.id), str(hoje_.id), str(a_vencer.id)}
-        assert _ids(lista(parceiro=str(vencida.parceiro_id))) == {str(vencida.id)}
-        assert _ids(lista(venc="vencidas", sit="com_baixa")) & nossos == set()     # os filtros se combinam
-        assert nossos <= _ids(lista(q="cliente da venda"))                        # busca sem caixa nem acento
-        assert lista(q="nao-existe-xyz")["total"] == 0
-        pagina = lista(offset=2, limite=2)
-        assert pagina["total"] == todas["total"] and len(pagina["linhas"]) == 2
-        assert [linha["parcela_id"] for linha in pagina["linhas"]] == [linha["parcela_id"] for linha in todas["linhas"][2:4]]
-        assert todas["saldo"] == sum((linha["saldo"] for linha in todas["linhas"]), D("0"))   # total do em aberto inteiro
+        contra = _contrapartida(env, receber)
+        F.pagar_ou_receber(env, contra.id, F.diarios_de_pagamento(env)[0].id)   # recebe tudo
+        assert c_receber not in _linhas_da_lista(env, "contas_receber")        # quitado sai da lista
 
 
-def test_faixas_de_vencimento_sao_disjuntas_e_cobrem_o_calendario():
-    hoje = clock.hoje()
-    assert CA.estado_do_vencimento(hoje - timedelta(days=1), hoje) == "vencida"
-    assert CA.estado_do_vencimento(hoje, hoje) == "hoje"
-    assert CA.estado_do_vencimento(hoje + timedelta(days=1), hoje) == "proximos"
-    assert CA.estado_do_vencimento(hoje + timedelta(days=CA.JANELA_DIAS), hoje) == "proximos"
-    assert CA.estado_do_vencimento(hoje + timedelta(days=CA.JANELA_DIAS + 1), hoje) == "a_vencer"
+def test_busca_paginacao_e_troca_para_kanban(web):
+    assert web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
+    from mooduo.web.app import PAGE_SIZE
+
+    for papel, url in TELAS.items():
+        base = f"{url}?f={FILTRO[papel]}&pd=1"
+        pagina1 = _ids_lista(web.get(f"{base}&view=list").text)
+        # busca sem resultado esvazia a lista e a tela continua no filtro
+        vazia = web.get(f"{base}&view=list&q=nao-existe-xyz-000")
+        assert vazia.status_code == 200 and _ids_lista(vazia.text) == [], papel
+        assert f"f={FILTRO[papel]}" in vazia.text                # a busca mantém o filtro de contas
+        # busca com acento e caixa diferentes não quebra
+        assert web.get(f"{base}&view=list&q=Acentua%C3%A7%C3%A3o").status_code == 200
+        # paginação: a segunda página não repete a primeira
+        pagina2 = web.get(f"{base}&view=list&offset={PAGE_SIZE}")
+        assert pagina2.status_code == 200
+        assert set(_ids_lista(pagina2.text)).isdisjoint(pagina1), papel
+        assert web.get(f"{base}&view=list&offset=abc").status_code == 200
+        # troca para kanban mantém o filtro, a busca e a página
+        troca = web.get(f"{base}&view=kanban&q=nao-existe-xyz-000")
+        assert troca.status_code == 200 and _ids_kanban(troca.text) == []
+        assert f"f={FILTRO[papel]}" in troca.text
+
+
+def test_kanban_e_lista_usam_os_mesmos_campos(conn):
+    """O kanban de itens de diário mostra os mesmos campos da lista (Documento, Conta, Parceiro, Descrição, Débito,
+    Crédito e Saldo)."""
+    lista, _p, _e = V.resolve(conn, "fin.movimento_linha", "list")
+    kanban, _p2, _e2 = V.resolve(conn, "fin.movimento_linha", "kanban")
+    campos_lista = {f.get("name") for f in lista.iter("field")}
+    campos_kanban = {f.get("name") for f in kanban.iter("field")}
+    assert campos_kanban == campos_lista == {"movimento_id", "conta_id", "parceiro_id", "nome", "debito", "credito", "saldo"}
+
+
+def test_financeiro_itens_de_diario_tem_o_kanban_da_tela_de_contas(web):
+    assert web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
+    assert web.get("/financeiro/lancamentos?view=kanban").status_code == 200
+    assert web.get("/financeiro/lancamentos?view=list").status_code == 200

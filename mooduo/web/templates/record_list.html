@@ -24,7 +24,7 @@
     {{ ui.breadcrumbs([(cfg.title, None)]) }}
   </div>
   <div class="o-cp-center">
-    {{ ui.searchview(cfg.base, q, facets, filter_options, f, group_options, g, search_hidden, search_placeholder, period=({'qual': qual, 'de': de, 'ate': ate} if cfg.periodo else none), links=(cfg.list_links or none)) }}
+    {{ ui.searchview(lista_base or cfg.base, q, facets, filter_options, f, group_options, g, search_hidden, search_placeholder, period=({'qual': qual, 'de': de, 'ate': ate} if cfg.periodo else none), links=(cfg.list_links or none)) }}
     <div class="o-cp-selection" hidden data-selection-bar>
       <span class="o-selection-count"><b data-selection-count>0</b> selecionado(s)</span>
       <button type="button" class="o-btn o-btn-link" data-selection-clear>Limpar seleção</button>

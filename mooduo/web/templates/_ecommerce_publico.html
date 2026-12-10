@@ -39,7 +39,7 @@
     <p><strong>{{ moeda(loja.produto.preco_base) }}</strong></p>
     <form class="shop-form shop-filtros" method="post" action="{{ loja.url }}/acao">
       {{ acao("adicionar") }}<input type="hidden" name="produto" value="{{ loja.produto.id }}">
-      <label>Quantidade<input name="quantidade" type="number" min="{{ loja.faixa.minimo or 1 }}" max="{{ [loja.faixa.maximo or 99,99]|min }}" value="{{ loja.faixa.minimo or 1 }}" required></label>
+      <label>Quantidade<input name="quantidade" type="number" min="{{ loja.faixa.minimo or 1 }}" max="{{ [loja.faixa.maximo or 999,999]|min }}" value="{{ loja.faixa.minimo or 1 }}" required></label>
       <button class="site-botao">Adicionar ao carrinho</button>
     </form>
   {% elif loja.tela == "carrinho" %}
@@ -53,7 +53,7 @@
       <div><strong>{{ i.nome }}</strong><br>{{ moeda(i.preco_base) }} por unidade</div>
       <form class="shop-inline shop-form" method="post" action="{{ loja.url }}/acao">
         <input type="hidden" name="loja_token" value="{{ loja.token }}"><input type="hidden" name="produto" value="{{ i.id }}">
-        <label for="q-{{ i.id }}">Quantidade<input id="q-{{ i.id }}" type="number" min="1" max="99" value="{{ i.quantidade }}" name="quantidade" required></label>
+        <label for="q-{{ i.id }}">Quantidade<input id="q-{{ i.id }}" type="number" min="1" max="999" value="{{ i.quantidade }}" name="quantidade" required></label>
         <button type="submit" name="acao" value="atualizar">Atualizar</button>
         <button type="submit" name="acao" value="remover" formnovalidate>Remover</button>
       </form>

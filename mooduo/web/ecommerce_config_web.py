@@ -8,7 +8,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from psycopg.errors import UniqueViolation
 
 from ..addons.mooduo_ecommerce import configuracao as config
-from ..modules.installer import instalados
+from ..addons.mooduo_ecommerce.servico import instalada
 
 router = APIRouter()
 BASE = "/site/ecommerce/config"
@@ -44,7 +44,7 @@ def _web():
 def _guard(env, ctx):
     if not env.company_id:
         raise HTTPException(403, "Selecione a empresa ativa da loja.")
-    if not {"mooduo_ecommerce", "mooduo_website"} <= instalados(env.conn):
+    if not instalada(env):
         raise HTTPException(404, "E-commerce não instalado.")
     if not ctx["user"]["is_admin"]:
         raise HTTPException(403, "Apenas administradores configuram a loja.")

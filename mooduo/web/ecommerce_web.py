@@ -114,7 +114,7 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
     contexto = _contexto(env,site,[],versao.tema,[],[],base=base,midia_base=f"{base}/midia",
                          titulo=titulo,descricao="",palavras="",indexar=loja["tela"]=="catalogo",preview=False)
     _,_,render,_ = _web()
-    resposta = render(request,"site_publico.html",None,**contexto,loja=loja,dinheiro=S.moeda)
+    resposta = render(request,"site_publico.html",None,**contexto,loja=loja)
     resposta.status_code = codigo
     return _no_cache(resposta)
 
@@ -155,8 +155,8 @@ async def acao_publica(request, chave):
                 quantidades.pop(pid,None)
             elif acao in {"adicionar","atualizar"} and pid:
                 q = form.get("quantidade","")
-                if not re.fullmatch(r"[0-9]{1,2}",q) or not 1<=int(q)<=S.MAX_QUANTIDADE:
-                    raise S.LojaErro("Informe uma quantidade válida (até 99).")
+                if not re.fullmatch(r"[0-9]{1,3}",q) or not 1<=int(q)<=S.MAX_QUANTIDADE:
+                    raise S.LojaErro("Informe uma quantidade válida (até 999).")
                 if not S.catalogo(env,site,publicar=True,produtos=[pid],limite=1):
                     raise S.LojaErro("Esse produto não está disponível.")
                 total = int(q)+(quantidades.get(pid,0) if acao=="adicionar" else 0)
@@ -172,6 +172,7 @@ async def acao_publica(request, chave):
                 numero = S.fechar(env,site,chave=uuid.UUID(sessao["chave"]),quantidades=quantidades,dados=dados,
                                   entrega_id=entrega,pagamento_id=_id(form.get("pagamento")),total_exibido=subtotal+frete)
                 sessao.update(itens={},ultimo=numero,chave=str(uuid.uuid4()),token=novo_token())
+                request.session[SESSAO] = sessao
                 return _no_cache(RedirectResponse(_base(request,chave)+"/pedido-recebido",status_code=303))
             else:
                 raise HTTPException(422)
@@ -181,6 +182,7 @@ async def acao_publica(request, chave):
             return render_loja(request,chave,env,site,S.LOJA+"/carrinho",erro=msg,codigo=422,dados=dados)
         sessao["itens"] = {str(k):v for k,v in quantidades.items()}
         sessao["chave"] = str(uuid.uuid4())
+        request.session[SESSAO] = sessao
         return _no_cache(RedirectResponse(destino,status_code=303))
 
 
@@ -193,11 +195,11 @@ def contexto_admin(request):
 
 
 def _site(env):
-    from ..addons.mooduo_website.servico import site_da_empresa
+    from ..orm import Filter
 
     if not S.instalada(env):
         raise HTTPException(404)
-    site = site_da_empresa(env)
+    site = env["site.site"].search(Filter.eq("company_id",env.company_id),limit=1)
     if not site:
         raise HTTPException(409,"Crie o site da empresa antes de configurar a loja.")
     return site

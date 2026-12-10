@@ -13,7 +13,7 @@ from psycopg.types.json import Jsonb
 MODULE = "mooduo_ecommerce"
 LOJA = "/loja-online"
 MAX_ITENS = 30
-MAX_QUANTIDADE = 99
+MAX_QUANTIDADE = 999
 
 
 class LojaErro(ValueError):
@@ -29,11 +29,12 @@ def _rows(env, sql, params=()):
 def instalada(env):
     from ..mooduo_core.segmentos import desligados
 
-    return bool(env.company_id and not {"mooduo_website", MODULE}.intersection(desligados(env.conn, env.company_id))
-                and env.conn.execute(
+    if env.company_id is None or "mooduo_website" in desligados(env.conn, env.company_id):
+        return False
+    return env.conn.execute(
         "SELECT count(*)=2 FROM mooduo_module_state WHERE name IN (%s,'mooduo_website') AND state='installed'",
         (MODULE,),
-    ).fetchone()[0])
+    ).fetchone()[0]
 
 
 def categorias(env, site):
@@ -129,7 +130,7 @@ def fechar(env, site, *, chave, quantidades, dados, entrega_id, pagamento_id, to
         raise LojaErro("O carrinho mudou. Confira os produtos disponíveis antes de enviar.")
     validar_quantidades(env, quantidades)
     nome = dados["nome"].strip()
-    email = dados["email"].strip()
+    email = dados["email"].strip().lower()
     telefone = dados["telefone"].strip()
     if not 2 <= len(nome) <= 120 or len(email) > 254 or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
         raise LojaErro("Informe nome e e-mail válidos.")
@@ -148,6 +149,13 @@ def fechar(env, site, *, chave, quantidades, dados, entrega_id, pagamento_id, to
     frete = moeda(entrega["valor"])
     if moeda(subtotal + frete) != total_exibido:
         raise LojaErro("O total mudou. Atualize o carrinho e confira os valores.")
+    # Não dispare e-mail a um endereço não verificado. Limite pedidos duplicados no mesmo endereço por curto prazo.
+    env.conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (str(site.id) + "|email|" + email,))
+    recentes = env.conn.execute("""SELECT count(*) FROM ecommerce_pedido
+        WHERE company_id=%s AND site_id=%s AND email=%s AND criado_em>now()-interval '10 minutes'""",
+        (env.company_id,site.id,email)).fetchone()[0]
+    if recentes >= 5:
+        raise LojaErro("Há vários pedidos recentes para este e-mail. Aguarde alguns minutos ou fale com a loja.")
     pedido = uuid.uuid4()
     numero = "WEB-" + pedido.hex[:12].upper()
     itens = [{"id":str(p["id"]), "nome":p["nome"], "sku":p["sku"], "quantidade":p["quantidade"],

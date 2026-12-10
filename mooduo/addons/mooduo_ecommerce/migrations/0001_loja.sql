@@ -1,13 +1,16 @@
+CREATE UNIQUE INDEX ecommerce_site_empresa_id ON site_site (company_id,id);
 CREATE TABLE ecommerce_categoria (
   id uuid PRIMARY KEY, company_id uuid NOT NULL REFERENCES core_company(id),
-  site_id uuid NOT NULL REFERENCES site_site(id) ON DELETE CASCADE,
+  site_id uuid NOT NULL,
+  FOREIGN KEY (company_id,site_id) REFERENCES site_site(company_id,id) ON DELETE CASCADE,
   nome text NOT NULL CHECK (length(nome) BETWEEN 1 AND 100),
   UNIQUE (company_id,site_id,id)
 );
 CREATE UNIQUE INDEX ecommerce_categoria_nome ON ecommerce_categoria (site_id,lower(nome));
 CREATE TABLE ecommerce_publicacao (
   id uuid PRIMARY KEY, company_id uuid NOT NULL REFERENCES core_company(id),
-  site_id uuid NOT NULL REFERENCES site_site(id) ON DELETE CASCADE,
+  site_id uuid NOT NULL,
+  FOREIGN KEY (company_id,site_id) REFERENCES site_site(company_id,id) ON DELETE CASCADE,
   produto_id uuid NOT NULL REFERENCES core_produto(id),
   categoria_id uuid,
   descricao text NOT NULL DEFAULT '' CHECK (length(descricao)<=2000),
@@ -17,7 +20,8 @@ CREATE TABLE ecommerce_publicacao (
 );
 CREATE TABLE ecommerce_pedido (
   id uuid PRIMARY KEY, company_id uuid NOT NULL REFERENCES core_company(id),
-  site_id uuid NOT NULL REFERENCES site_site(id) ON DELETE RESTRICT,
+  site_id uuid NOT NULL,
+  FOREIGN KEY (company_id,site_id) REFERENCES site_site(company_id,id) ON DELETE RESTRICT,
   chave uuid NOT NULL, numero text NOT NULL UNIQUE,
   criado_em timestamptz NOT NULL DEFAULT now(),
   nome text NOT NULL, email text NOT NULL, telefone text NOT NULL DEFAULT '',

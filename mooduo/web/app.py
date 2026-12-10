@@ -681,13 +681,12 @@ def apps_visiveis(ctx: dict) -> list:
             _base_ecommerce = "/site/ecommerce"
             _loja_menus = [
                 ("E-commerce", [
-                    ("Pedidos", [("Pedidos", _base_ecommerce + "/pedidos"),
-                                 ("Pedidos não pagos", _base_ecommerce + "/pedidos-nao-pagos")]),
-                    ("Produtos", [("Produtos", _base_ecommerce + "/produtos"),
-                                  ("Categorias do e-commerce", _base_ecommerce + "/categorias")])]),
+                    ("Pedidos", _base_ecommerce + "/pedidos"),
+                    ("Pedidos não pagos", _base_ecommerce + "/pedidos-nao-pagos"),
+                    ("Produtos", _base_ecommerce + "/produtos"),
+                    ("Categorias do e-commerce", _base_ecommerce + "/categorias")]),
                 ("Relatórios", [("E-commerce", _base_ecommerce + "/relatorios")]),
-                ("Configuração", [("E-commerce", [(rotulo, _base_ecommerce + "/config/" + slug)
-                                                  for rotulo, slug in CONFIG])]),
+                ("Configuração", [(rotulo, _base_ecommerce + "/config/" + slug) for rotulo, slug in CONFIG]),
             ]
             apps = [{**a, "menus": a["menus"] + _loja_menus} if a["key"] == "site" else a for a in apps]
         apps = _restringir_apps(conn, ctx["user"]["id"], apps)

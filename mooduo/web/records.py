@@ -1048,8 +1048,10 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
         except Exception:  # noqa: BLE001 — sem o módulo de importação, a lista abre do mesmo jeito
             iod = None
         from .relatorios_listas import opcoes_lista
+        from .bulk_edit import campos_lista
 
-        return render(request, "record_list.html", ctx, **busca_ctx, cfg=cfg, model=model, report_options=opcoes_lista(model, V.ramo_do_env(env)), records=recs, groups=groups, total=total, offset=offset, iod=iod, lista_base=destino,
+        edicao_lote = campos_lista(env, model) if vista == "list" and recs else {}
+        return render(request, "record_list.html", ctx, edicao_lote=edicao_lote, **busca_ctx, cfg=cfg, model=model, report_options=opcoes_lista(model, V.ramo_do_env(env)), records=recs, groups=groups, total=total, offset=offset, iod=iod, lista_base=destino,
                       extra=extra, limit=PAGE_SIZE, names=names, facets=facets, q=q, f=f, g=g, L=L, list_arch=list_root,
                       integracoes_bancos=integracoes_bancos,
                       kanban_arch=kanban_root, bound_actions=bound, search_placeholder=spec.placeholder,
@@ -1484,7 +1486,12 @@ def _routes(model: str, base: str):
     router.add_api_route(base, lista, methods=["GET"], response_class=HTMLResponse)
     router.add_api_route(base + "/novo", novo, methods=["GET"], response_class=HTMLResponse)
     router.add_api_route(base, criar, methods=["POST"])
+    async def editar_lote(request: Request):
+        from .bulk_edit import editar
+        return await editar(request, model)
+
     router.add_api_route(base + "/arquivar", arquivar_lote, methods=["POST"])
+    router.add_api_route(base + "/editar-em-massa", editar_lote, methods=["POST"])
     router.add_api_route(base + "/{rid:uuid}", abrir, methods=["GET"], response_class=HTMLResponse)
     router.add_api_route(base + "/{rid:uuid}", salvar, methods=["POST"])
     router.add_api_route(base + "/{rid:uuid}/arquivar", arquivar, methods=["POST"])
@@ -1637,6 +1644,13 @@ async def x_arquivar_lote(request: Request, model: str):
         return r
     form = await request.form()
     return bulk_archive(request, model, form.getlist("ids"), form.get("back") or f"/x/{model}")
+
+
+@router.post("/x/{model}/editar-em-massa")
+async def x_editar_lote(request: Request, model: str):
+    from .bulk_edit import editar
+    load_context(request)
+    return _guard(request, model) or await editar(request, model)
 
 
 @router.get("/x/{model}/{rid:uuid}", response_class=HTMLResponse)

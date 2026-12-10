@@ -35,6 +35,7 @@ def test_assinatura_e_hosts():
     assert not M.assinatura_valida(SECRETO,mac,"request-id","12345",agora=0)
     assert not M.assinatura_valida(SECRETO,mac+",ts=123","request-id","12345")
     assert M.url_checkout("https://www.mercadopago.com.br/checkout/v1/redirect?pref_id=teste")
+    assert M.url_checkout("https://www.mercadopago.com/mlb/checkout/start?pref_id=teste")
     for u in ("https://www.mercadopago.com.br.evil.invalid/checkout/teste", "https://mercadopago.com.br@evil.invalid/checkout/teste",
               "http://mercadopago.com.br/checkout/teste","https://mercadopago.com.br/outro"):
         assert M.url_checkout(u) is None

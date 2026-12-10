@@ -31,7 +31,7 @@ PIX = uuid.UUID("4e82f262-6250-4128-8031-0c1343475fa1")
 CARTAO = uuid.UUID("94a611b3-67db-4d89-8fc3-42d701b9a3c7")
 IDS = {PIX: "pix", CARTAO: "cartao"}
 ROTULOS = {"pix": "Mercado Pago · Pix", "cartao": "Mercado Pago · Cartão de crédito"}
-CHECKOUT_HOSTS = {"www.mercadopago.com.br", "mercadopago.com.br"}
+CHECKOUT_HOSTS = {"www.mercadopago.com.br", "mercadopago.com.br", "www.mercadopago.com", "mercadopago.com"}
 API = "https://api.mercadopago.com"
 TIPOS = {"credit_card", "debit_card", "prepaid_card", "ticket", "bank_transfer", "digital_currency",
          "account_money", "voucher_card", "crypto_transfer"}
@@ -95,7 +95,8 @@ def url_checkout(valor):
     try:
         p = urlsplit(valor)
         if (p.scheme == "https" and p.hostname in CHECKOUT_HOSTS and p.port in (443,None)
-                and p.username is None and p.password is None and p.path.startswith("/checkout/") and not p.fragment):
+                and p.username is None and p.password is None
+                and p.path.startswith(("/checkout/","/mlb/checkout/")) and not p.fragment):
             return valor
     except ValueError:
         pass

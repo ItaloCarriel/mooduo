@@ -387,9 +387,10 @@ def test_carrinho_pelas_rotas_conclui_cancela_e_reabre(web_qa):
     assert web_qa.get(f"/vendas/{pid}/carrinho", follow_redirects=False).status_code == 303
 
 
-def test_emitir_nfe_e_nfce_da_fatura_redirecionam_para_o_fiscal(web_qa):
+def test_nfe_abre_fiscal_mas_cupom_sem_habilitacao_volta_para_fatura(web_qa):
     d = _fatura(web_qa.empresa.id, "150", "W-NFE")
     r = web_qa.post(f"/financeiro/movimentos/{d['mov']}/emitir-nfe", follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == f"/fiscal/fatura/{d['mov']}"
     r = web_qa.post(f"/financeiro/movimentos/{d['mov']}/emitir-nfce", follow_redirects=False)
-    assert r.headers["location"] == f"/fiscal/fatura/{d['mov']}?documento=nfce"
+    assert r.status_code == 303 and r.headers["location"] == f"/financeiro/movimentos/{d['mov']}"
+    assert "A emissão de NFC-e não está habilitada" in web_qa.get(r.headers["location"]).text

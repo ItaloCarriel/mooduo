@@ -9,9 +9,10 @@ from decimal import InvalidOperation
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import RedirectResponse, Response
+from starlette.concurrency import run_in_threadpool
 
 from .. import db
-from ..addons.mooduo_ecommerce import configuracao as C, online, pagamentos as P, servico as S
+from ..addons.mooduo_ecommerce import configuracao as C, frete as F, online, pagamentos as P, servico as S
 from ..addons.mooduo_website.servico import achar_endereco, resolver_publico
 from .csrf import novo_token
 
@@ -122,8 +123,18 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
     elif caminho == raiz + "/carrinho":
         itens,subtotal = S.carrinho(env,site,quantidades)
         cep = S.cep_valido((dados or {}).get("cep") or request.query_params.get("cep","")[:15])
-        entregas = [{**d,"total":S.moeda(subtotal+d["valor"])} for d in C.entregas_disponiveis(env,cep)]
+        dados = dados or {}
+        fretes = []
+        try:
+            endereco_cotado = F.Endereco.ler(dados)
+        except S.LojaErro:
+            endereco_cotado = None
+        if endereco_cotado:
+            fretes = F.opcoes(env.company_id, site.id, sessao, quantidades, endereco_cotado)
+        entregas = [{**d,"total":S.moeda(subtotal+d["valor"])}
+                    for d in [*C.entregas_disponiveis(env,cep), *fretes]]
         loja.update(tela="carrinho",itens=itens,subtotal=subtotal,cep=cep,entregas=entregas,
+                    frete_online=bool(F.configuracao(env.company_id)), endereco_cotado=endereco_cotado,
                     pagamentos=P.opcoes(env,max((d["total"] for d in entregas),default=subtotal)),indisponivel=len(itens)!=len(quantidades),
                     removidos=[p for p in quantidades if p not in {i["id"] for i in itens}])
         titulo = "Carrinho"
@@ -186,13 +197,36 @@ async def acao_publica(request, chave):
                     raise S.LojaErro("Limite do carrinho atingido.")
                 C.validar_quantidades(env,{pid:total})
                 quantidades[pid]=total
+            elif acao == "cotar_frete":
+                itens, _ = S.carrinho(env,site,quantidades)
+                if not itens or len(itens) != len(quantidades) or not F.configuracao(env.company_id):
+                    raise S.LojaErro("Não há itens disponíveis para calcular o frete online.")
+                dados = {k: form.get(k,"")[:254] for k in F.CAMPOS}
+                endereco = F.Endereco.ler(dados)
+                sessao.pop("fretes",None)
+                sessao["fretes"] = await run_in_threadpool(
+                    F.cotar, env.company_id, site.id, sessao, quantidades, endereco)
+                request.session[SESSAO] = sessao
+                dados["endereco"] = endereco.texto()
+                msg = "" if sessao["fretes"] else "Nenhuma transportadora respondeu para este endereço. Confira os dados ou escolha outra opção."
+                return render_loja(request,chave,env,site,S.LOJA+"/carrinho",erro=msg,dados=dados)
             elif acao == "fechar":
                 entrega = _id(form.get("entrega"))
                 subtotal = S.moeda(form.get("subtotal",""))
                 frete = S.moeda(form.get(f"frete_{entrega}",""))
                 dados = {k:form.get(k,"") for k in ("nome","email","telefone","cep","endereco")}
+                cotada = None
+                if entrega in F.IDS.values():
+                    endereco = F.Endereco.ler({k:form.get(k,"") for k in F.CAMPOS})
+                    if dados["endereco"] != endereco.texto():
+                        raise S.LojaErro("O endereço mudou. Calcule o frete de novo.")
+                    cotada = next((x for x in F.opcoes(env.company_id,site.id,sessao,quantidades,endereco) if x["id"] == entrega), None)
+                    if cotada is None:
+                        raise S.LojaErro("A cotação venceu ou o carrinho mudou. Calcule o frete de novo.")
                 numero = S.fechar(env,site,chave=uuid.UUID(sessao["chave"]),quantidades=quantidades,dados=dados,
-                                  entrega_id=entrega,pagamento_id=_id(form.get("pagamento")),total_exibido=subtotal+frete)
+                                  entrega_id=entrega,pagamento_id=_id(form.get("pagamento")),
+                                  total_exibido=subtotal+frete, entrega_cotada=cotada)
+                sessao.pop("fretes",None)
                 sessao.update(itens={},ultimo=numero,ultimo_chave=sessao["chave"],chave=str(uuid.uuid4()),token=novo_token())
                 request.session[SESSAO] = sessao
                 return _no_cache(RedirectResponse(_base(request,chave)+"/pedido-recebido",status_code=303))
@@ -200,8 +234,9 @@ async def acao_publica(request, chave):
                 raise HTTPException(422)
         except (ValueError,InvalidOperation) as exc:
             msg = str(exc) if isinstance(exc,ValueError) else "Atualize o carrinho e tente novamente."
-            dados = {k:form.get(k,"")[:254] for k in ("nome","email","telefone","cep","endereco")}
+            dados = {k:form.get(k,"")[:254] for k in ("nome","email","telefone","endereco",*F.CAMPOS)}
             return render_loja(request,chave,env,site,S.LOJA+"/carrinho",erro=msg,codigo=422,dados=dados)
+        sessao.pop("fretes",None)
         sessao["itens"] = {str(k):v for k,v in quantidades.items()}
         sessao["chave"] = str(uuid.uuid4())
         request.session[SESSAO] = sessao

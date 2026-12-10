@@ -21,7 +21,7 @@ from ..addons.mooduo_estoque.servico import EstoqueErro
 from ..addons.mooduo_locacao import contrato_relatorio as CR
 from ..addons.mooduo_locacao import modelos_prontos as MP
 from ..addons.mooduo_locacao import servico as LS
-from ..addons.mooduo_locacao.models import ESTADOS_CONTRATO, ESTADOS_ITEM, TIPOS_BEM
+from ..addons.mooduo_locacao.models import ESTADOS_CONTRATO, ESTADOS_ITEM, PERIODICIDADES, TIPOS_BEM, preco_do_bem
 from ..orm import AccessError, Filter
 from ..views import ViewError
 from .app import env_of, friendly_error, load_context, render, toast
@@ -145,6 +145,26 @@ def _rotas_de(model: str, base: str, *, com_tela_propria: bool = False) -> None:
 for _modelo in ("loc.bem", "loc.secao", "loc.clausula", "loc.preco", "loc.contrato"):
     _rotas_de(_modelo, CONFIG[_modelo]["base"])
 _rotas_de("loc.modelo", CONFIG["loc.modelo"]["base"], com_tela_propria=True)
+
+
+@router.get("/locacao/bens/{bem_id:uuid}/preenchimento")
+def preenchimento_bem(request: Request, bem_id: uuid.UUID, periodicidade: str | None = None):
+    """Sugestão para a linha ainda não gravada; sem criar reservas ou alterar valores."""
+    ctx = load_context(request)
+    if periodicidade and periodicidade not in dict(PERIODICIDADES):
+        raise HTTPException(422, "Periodicidade inválida.")
+    with env_of(ctx) as env:
+        try:
+            env.acesso.exigir("loc.contrato", "read")
+            bem = env["loc.bem"].search(Filter.and_(Filter.eq("id", bem_id), Filter.eq("ativo", True),
+                                                    Filter.eq("company_id", env.company_id)))
+            if not bem:
+                raise HTTPException(404, "Bem não encontrado nesta empresa.")
+            preco = preco_do_bem(env, bem.id, periodicidade, somente_visiveis=True)
+        except AccessError:
+            raise HTTPException(403, "Sem acesso aos dados da locação.") from None
+    return {"quantidade": 1, "valor_unitario": str(preco[0]) if preco else None,
+            "periodicidade": preco[1] if preco else None}
 
 
 # --------------------------------------------------------------------------- modelos de contrato: lista e detalhe lado a lado

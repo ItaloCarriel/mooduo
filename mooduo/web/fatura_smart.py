@@ -31,8 +31,10 @@ def botoes_fiscais_fatura(rec) -> list[dict]:
         rotulo = tipos[doc.documento]
         if doc.numero:
             rotulo += f" · {doc.serie}/{doc.numero}" if doc.serie else f" · {doc.numero}"
+        pendente = doc.documento == "nfce" and doc.situacao in {"assinada", "retorno_desconhecido", "contingencia"}
         grupos[doc.documento].append({
             "href": base, "label": rotulo, "status": situacoes.get(doc.situacao, doc.situacao),
+            "acao": "Consultar cupom" if pendente else "",
         })
         if doc.situacao == "autorizada" and (doc.xml_autorizado or "").strip():
             grupos["xml"].append({"href": base + "/xml", "label": rotulo})

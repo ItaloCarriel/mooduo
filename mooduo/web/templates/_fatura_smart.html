@@ -1,7 +1,7 @@
 {% import "_ui.html" as ui %}
 {% macro conteudo(b) -%}
   <span class="o-smart-ico" aria-hidden="true">{{ ui.icon('download' if b.download else 'file-text') }}</span>
-  <span class="o-smart-text"><b>{{ b.links|length }}</b><span>{{ b.label }}</span></span>
+  <span class="o-smart-text"><b>{{ b.links|length }}</b><span>{{ b.label }}</span>{% if b.links|length == 1 and b.links[0].acao %}<small>{{ b.links[0].acao }}</small>{% endif %}</span>
   {% if b.links|length > 1 %}<span class="o-smart-chevron" aria-hidden="true">{{ ui.icon('chev-down') }}</span>{% endif %}
 {%- endmacro %}
 <nav class="o-smart-header" aria-label="Documentos fiscais da fatura">
@@ -14,7 +14,7 @@
     <ul class="o-smart-fiscal-links" aria-label="{{ b.label }}">
       {% for link in b.links %}
       <li><a href="{{ link.href }}"{% if b.download %} download data-spa="off"{% endif %}>
-        {{ link.label }}{% if link.status %}<small>{{ link.status }}</small>{% endif %}
+        {{ link.label }}{% if link.acao %} · {{ link.acao }}{% endif %}{% if link.status %}<small>{{ link.status }}</small>{% endif %}
       </a></li>
       {% endfor %}
     </ul>

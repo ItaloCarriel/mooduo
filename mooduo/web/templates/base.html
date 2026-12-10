@@ -112,10 +112,21 @@
       </div>
     </details>
     {% endif %}
-    <a class="o-sync o-sync-{{ sync.kind }}" href="/sincronizacao" id="sync-pill" title="{{ sync.detail }}" aria-live="polite">
-      <span class="o-sync-ico" aria-hidden="true">{{ ui.icon({'ok': 'cloud-check', 'syncing': 'refresh-cw', 'local': 'cloud-off'}.get(sync.kind, 'alert')) }}</span>
-      <span class="sync-text">{{ sync.title }}</span>
-    </a>
+    {% set chat_app = apps|selectattr('key', 'equalto', 'chat')|first %}
+    {% if chat_app %}<a class="o-topbar-icon o-topbar-chat" href="{{ chat_app.href }}" title="Chat" aria-label="Chat">{{ ui.icon('message-circle') }}</a>{% endif %}
+    <details class="o-dropdown o-topbar-notify" data-dropdown>
+      <summary class="o-topbar-icon" aria-label="Notificações" title="Notificações">{{ ui.icon('bell') }}</summary>
+      <div class="o-dropdown-menu o-dropdown-end" role="menu">
+        <div class="o-dropdown-header">Notificações</div>
+        {% if apps|selectattr('key', 'in', ('servicos','salao','barbearia','oficina','refrigeracao'))|list %}
+        <a class="o-dropdown-item" href="/servicos/atividades" role="menuitem">{{ ui.icon('clock') }} Minhas atividades</a>
+        {% endif %}
+        <a class="o-sync o-sync-{{ sync.kind }}" href="/sincronizacao" id="sync-pill" title="{{ sync.detail }}" aria-live="polite">
+          <span class="o-sync-ico" aria-hidden="true">{{ ui.icon({'ok': 'cloud-check', 'syncing': 'refresh-cw', 'local': 'cloud-off'}.get(sync.kind, 'alert')) }}</span>
+          <span class="sync-text">{{ sync.title }}</span>
+        </a>
+      </div>
+    </details>
 
     <details class="o-dropdown o-company" data-dropdown>
       <summary title="Empresa ativa: é nela que os cadastros novos são criados">
@@ -171,10 +182,13 @@
     </details>
 
     <details class="o-dropdown o-user" data-dropdown>
-      <summary aria-label="Conta de {{ ctx.user.nome }}"><span class="o-avatar">{{ ctx.user.nome|initials }}</span></summary>
+      <summary aria-label="Conta de {{ ctx.user.nome }}" title="{{ ctx.user.nome }}">
+        {% if tem_foto_usuario %}<img class="o-avatar o-avatar-img" src="/conta/foto" alt="" width="30" height="30">{% else %}<span class="o-avatar" aria-hidden="true">{{ ctx.user.nome|initials }}</span>{% endif %}
+        <span class="o-topbar-user-name">{{ ctx.user.nome }}</span>
+      </summary>
       <div class="o-dropdown-menu o-dropdown-end" role="menu">
         <div class="o-user-card">
-          <span class="o-avatar o-avatar-lg">{{ ctx.user.nome|initials }}</span>
+          {% if tem_foto_usuario %}<img class="o-avatar o-avatar-lg o-avatar-img" src="/conta/foto" alt="" width="40" height="40">{% else %}<span class="o-avatar o-avatar-lg" aria-hidden="true">{{ ctx.user.nome|initials }}</span>{% endif %}
           <div><b>{{ ctx.user.nome }}</b><small>{{ ctx.user.login }}</small></div>
         </div>
         <div class="o-user-cel" id="o-user-cel">
@@ -192,7 +206,6 @@
             </div>
           </details>
           {% endif %}
-          <div id="o-user-cel-slot"></div>
         </div>
         <hr>
         <a class="o-dropdown-item" href="/conta/menus{% if current_app %}?app={{ current_app.key }}{% endif %}" role="menuitem">{{ ui.icon('menu') }}<span>Personalizar menus</span></a>

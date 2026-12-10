@@ -203,3 +203,60 @@ def test_importa_xlsx_e_grava_modelo(web):
 def uuid_curto() -> str:
     import uuid
     return uuid.uuid4().hex[:8]
+
+
+
+def test_importa_produtos_com_codigos_e_nomes_de_unidades(web):
+    tag = uuid_curto()
+    url = "/produtos/importar"
+    arquivo = ("ID,Código,Descrição,Unidade,Preço\n"
+               f"123,{tag}A,Item um,Unidade,\"84,9\"\n"
+               f"124,{tag}B,Item dois,Peça,10\n"
+               f"125,{tag}C,Item três,UNI,20\n"
+               f"126,{tag}D,Item quatro,PC,30\n"
+               f"127,{tag}E,Item inválido,Balde,40\n")
+    passo = web.post(url, files={"arquivo": ("produtos.csv", arquivo.encode(), "text/csv")})
+    mapa = _escolhidos(passo.text)
+    assert mapa == ["", "sku", "nome", "uom", "preco_base"]
+    fim = web.post(url, data={"token": _token(passo.text), "campo": mapa})
+    assert "4 registros criados" in fim.text
+    assert "Balde" in fim.text and "Peça (pç)" not in fim.text
+    comp = web.post("/produtos/exportar?q=" + tag, data={
+        "formato": "csv", "compativel": "1", "campos": ["sku", "uom", "preco_base"],
+    })
+    cab, *linhas = _csv(comp)
+    indices = [cab.index(campo) for campo in ("sku", "uom", "preco_base")]
+    registros = {row[indices[0]]: (row[indices[1]], Decimal(row[indices[2]])) for row in linhas}
+    assert registros == {f"{tag.upper()}{k}": (un, Decimal(v)) for k, un, v in (
+        ("A", "un", "84.9"), ("B", "pc", "10"), ("C", "un", "20"), ("D", "pc", "30"),
+    )}
+
+
+
+def test_importacao_relacoes_e_opcoes_preservam_identidade(monkeypatch):
+    from types import SimpleNamespace
+
+    from mooduo.orm import fields
+    from mooduo.web import io_dados
+
+    escolhas = fields.Selection([("a", "São José"), ("b", "Sao  Jose")], "Opção")
+    assert io_dados._parsear(None, escolhas, "SÃO JOSÉ", {}) == "a"
+    with pytest.raises(ValueError, match="ambíguo"):
+        io_dados._parsear(None, escolhas, "sao jose", {})
+
+    ids = {"Fábrica, Norte": 1, "Loja Sul": 2}
+    monkeypatch.setattr(io_dados, "_resolver", lambda _env, _model, valor, _cache, _rotulo: ids[valor])
+    tags = fields.Many2many("etiqueta.gerencial", "rel", "Etiquetas")
+    assert io_dados._parsear(None, tags, "Fábrica, Norte | Loja Sul | Loja Sul", {}) == [1, 2]
+
+    for modelo, valor in (("fiscal.ncm", "3916.90.10 — Descrição"),
+                          ("fiscal.cest", "10.005.00")):
+        filtros = []
+        def buscar(filtro, limit):
+            filtros.append(filtro)
+            return SimpleNamespace(ids=[77])
+        classe = SimpleNamespace(_name=modelo, _rec_name="codigo", _fields={"codigo": SimpleNamespace(column=True)})
+
+        assert io_dados._buscar_relacionado({modelo: SimpleNamespace(search=buscar)}, classe, valor) == [77]
+        esperado = "39169010" if modelo == "fiscal.ncm" else "1000500"
+        assert filtros == [io_dados.Filter.eq("codigo", esperado)]

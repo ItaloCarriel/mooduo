@@ -8,16 +8,20 @@
     <a class="o-btn o-btn-secondary" href="/infinitepay/contas">Configurar conta</a>
     {{ ui.breadcrumbs([('Cobranças InfinitePay', none)]) }}
   </div>
-  <form class="o-cp-center" action="/infinitepay" method="get" aria-label="Filtrar cobranças">
-    {% if movimento %}<input type="hidden" name="movimento" value="{{ movimento }}">{% endif %}
-    <input type="search" name="q" maxlength="100" value="{{ q }}" aria-label="Fatura ou referência" placeholder="Fatura ou referência">
-    <select name="estado" aria-label="Situação">
-      <option value="">Todas as situações</option>
-      {% for valor, info in estados.items() %}<option value="{{ valor }}"{% if estado == valor %} selected{% endif %}>{{ info[0] }}</option>{% endfor %}
-    </select>
-    <button class="o-btn o-btn-secondary" type="submit">Filtrar</button>
-    {% if q or estado %}<a class="o-btn o-btn-link" href="{{ lista }}">Limpar</a>{% endif %}
-  </form>
+  {% set menu_filtros %}
+  <div class="o-search-col">
+    <h3>{{ ui.icon('filter') }} Filtros</h3>
+    {% for valor, rotulo, href in filtros %}
+      <a class="o-search-opt{% if estado == valor %} on{% endif %}" href="{{ href }}">
+        <span class="o-check">{% if estado == valor %}{{ ui.icon('check') }}{% endif %}</span>{{ rotulo }}
+      </a>
+    {% endfor %}
+  </div>
+  {% endset %}
+  <div class="o-cp-center">
+    {{ ui.searchview('/infinitepay', q, facetas, hidden=busca_oculta,
+                     placeholder='Fatura ou referência', custom_filters=menu_filtros) }}
+  </div>
   <div class="o-cp-right">
     <span class="o-muted">{{ primeiro }}–{{ ultimo }} / {{ total }}</span>
     {% if anterior %}<a class="o-btn o-btn-secondary" href="{{ anterior }}" aria-label="Página anterior">‹</a>{% endif %}

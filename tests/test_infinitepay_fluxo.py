@@ -155,7 +155,7 @@ def test_lista_ficha_e_botao_da_venda_geram_so_um_checkout(make_env, monkeypatch
         with TestClient(W.app) as client:
             client.post('/login', data={'login': 'admin', 'senha': ADMIN_PASSWORD})
             lista = client.get(f'/infinitepay?movimento={t.fat.id}')
-            assert lista.status_code == 200 and '<table class="o-list">' in lista.text and 'Filtrar' in lista.text
+            assert lista.status_code == 200 and '<table class="o-list">' in lista.text and 'Filtros e agrupamentos' in lista.text
             novo = client.get(f'/infinitepay/novo?movimento={t.fat.id}')
             assert novo.status_code == 200 and f'/infinitepay/gerar/{t.linha.id}' in novo.text
             pr = client.post(f'/infinitepay/gerar/{t.linha.id}', follow_redirects=False)
@@ -187,3 +187,18 @@ def test_agendador_enxerga_infinitepay_instalado_sem_reinicio(monkeypatch, conn)
     monkeypatch.setattr(S, 'tick', tick)
     W._scheduler_loop(1, SimpleNamespace(wait=lambda interval: next(voltas)))
     tick.assert_called_once_with()
+
+
+def test_nao_envia_link_em_fila_se_a_parcela_ja_foi_baixada(make_env, monkeypatch):
+    from contextlib import nullcontext
+
+    provedor = Mock()
+    monkeypatch.setattr(S.Cliente, 'criar', provedor)
+    with make_env('A') as env:
+        t = preparar(env, monkeypatch)
+        F.pagar_ou_receber(env, t.linha.id, t.diario.id)
+        fake_db = SimpleNamespace(pooled_env=lambda **kw: nullcontext(env))
+        assert S._enviar_uma(fake_db, env.company_id, rid=t.rid) is True
+        cob = S._one(env, 'SELECT estado,url FROM infinitepay_cobranca WHERE id=%s', (t.rid,))
+        assert cob['estado'] == 'divergencia' and cob['url'] is None
+    provedor.assert_not_called()

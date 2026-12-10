@@ -205,6 +205,17 @@ def _enviar_uma(db, cid, *, rid=None) -> bool:
             # Fail closed: sem chave utilizável a cobrança fica na fila até a configuração ser corrigida.
             log.error('Fila InfinitePay parada na empresa %s: chave da API indisponível; nada foi enviado.', cid)
             return False
+        env.conn.execute('SELECT id FROM fin_movimento_linha WHERE id=%s FOR UPDATE', (cob['linha_id'],))
+        try:
+            ln, mov = titulo(env, cob['linha_id'])
+            elegivel = residual_da_linha(env, ln, mov) == Decimal(cob['valor_centavos']) / 100
+        except InfinitePayErro:
+            elegivel = False
+        if not elegivel:
+            env.conn.execute("UPDATE infinitepay_cobranca SET estado='divergencia', "
+                             "detalhe='Título ou saldo mudou antes do envio; nenhum link foi gerado.' "
+                             "WHERE id=%s AND company_id=%s", (cob['id'], cid))
+            return True
         env.conn.execute("UPDATE infinitepay_cobranca SET estado='enviando',detalhe='Envio iniciado; "
                          "se interrompido, conferir no painel antes de qualquer nova cobrança.' WHERE id=%s", (cob['id'],))
     try:

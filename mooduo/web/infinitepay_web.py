@@ -52,11 +52,11 @@ def _ctx(request):
 
 ESTADOS = {
     'fila': ('Na fila', 'muted'),
-    'enviando': ('Gerando link', 'warn'),
-    'incerta': ('Envio a conferir', 'warn'),
+    'enviando': ('Gerando link', 'wait'),
+    'incerta': ('Envio a conferir', 'wait'),
     'aberta': ('Aguardando pagamento', 'info'),
     'baixada': ('Baixada', 'ok'),
-    'divergencia': ('Em conferência', 'warn'),
+    'divergencia': ('Em conferência', 'wait'),
 }
 
 _COBRANCAS = """ FROM infinitepay_cobranca c
@@ -80,9 +80,9 @@ def _apresentar(c):
     c['link'] = None
     if c['estado'] == 'aberta':
         if c['expirado']:
-            c['rotulo'], c['tom'] = 'Link vencido', 'warn'
+            c['rotulo'], c['tom'] = 'Link vencido', 'wait'
         elif not c['saldo_compativel']:
-            c['rotulo'], c['tom'] = 'Saldo alterado', 'warn'
+            c['rotulo'], c['tom'] = 'Saldo alterado', 'wait'
         else:
             c['link'] = checkout_url(c['url'])
 
@@ -114,7 +114,16 @@ def painel(request: Request, movimento: uuid.UUID | None = None, q: str = '', es
             (*args, limite, inicio)).fetchall()
     for c in cobrancas:
         _apresentar(c)
-    return render(request, 'infinitepay.html', ctx, cobrancas=cobrancas, estados=ESTADOS, q=q, estado=estado,
+    facetas = []
+    if q:
+        facetas.append({'kind': 'search', 'label': q, 'remove': _url_lista(movimento, estado=estado)})
+    if estado:
+        facetas.append({'kind': 'filter', 'label': ESTADOS[estado][0], 'remove': _url_lista(movimento, q=q)})
+    filtros = [(valor, info[0], _url_lista(movimento, q=q, estado=valor if valor != estado else ''))
+               for valor, info in ESTADOS.items()]
+    return render(request, 'infinitepay.html', ctx, cobrancas=cobrancas, facetas=facetas, filtros=filtros,
+                  busca_oculta={'movimento': str(movimento) if movimento else '', 'estado': estado},
+                  q=q, estado=estado,
                   movimento=movimento, lista=_url_lista(movimento), total=total,
                   primeiro=inicio + 1 if total else 0, ultimo=min(inicio + limite, total),
                   anterior=_url_lista(movimento, q=q, estado=estado, pagina=pagina - 1) if pagina > 1 else None,

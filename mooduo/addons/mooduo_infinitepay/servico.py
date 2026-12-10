@@ -20,16 +20,34 @@ def _one(env, sql, args=()):
         return cur.execute(sql, args).fetchone()
 
 
+def _checkout_da_loja(env, mov) -> bool:
+    """Pedido on-line vinculado cuida do pagamento; módulos opcionais podem não ter essa coluna."""
+    if not mov.venda_id:
+        return False
+    tem_colunas = env.conn.execute("""
+        SELECT count(*) = 2 FROM pg_catalog.pg_attribute
+        WHERE attrelid=to_regclass('ecommerce_pedido') AND NOT attisdropped
+          AND attname IN ('venda_id','online_provedor')
+    """).fetchone()[0]
+    if not tem_colunas:
+        return False
+    return bool(env.conn.execute("""
+        SELECT 1 FROM ecommerce_pedido
+        WHERE company_id=%s AND venda_id=%s AND online_provedor IS NOT NULL LIMIT 1
+    """, (env.company_id, mov.venda_id)).fetchone())
+
+
 def configuracao_para_fatura(env, mov):
     """Nova cobrança só para fatura lançada, no diário ativo do provedor e da empresa ativa."""
     if (not mov or not env.company_id or mov.company_id != env.company_id or not mov.diario_id
             or mov.tipo != 'venda' or mov.estado != 'lancado' or mov.estornado or mov.estorno_de):
         return None
-    return _one(env, """
+    cfg = _one(env, """
         SELECT c.* FROM infinitepay_config c
         JOIN fin_diario d ON d.id=c.diario_id AND d.company_id=c.company_id
         WHERE c.company_id=%s AND c.diario_id=%s AND c.ativo AND d.tipo IN ('banco','caixa')
     """, (env.company_id, mov.diario_id))
+    return cfg if cfg and not _checkout_da_loja(env, mov) else None
 
 
 def parcelas_para_checkout(env, mov):
@@ -73,6 +91,8 @@ def reservar(env, linha_id, *, movimento_id=None):
         raise InfinitePayErro('A parcela não pertence à fatura informada.')
     cfg = configuracao_para_fatura(env, mov)
     if not cfg:
+        if _checkout_da_loja(env, mov):
+            raise InfinitePayErro('O pagamento desta venda é tratado no pedido da loja. Não gere outro link.')
         raise InfinitePayErro('Selecione na fatura o diário da conta InfinitePay ativa desta empresa antes de lançar.')
     parcela = env['fin.parcela'].browse([ln.parcela_id])
     if not parcela or parcela.company_id != env.company_id or parcela.movimento_id != mov.id:

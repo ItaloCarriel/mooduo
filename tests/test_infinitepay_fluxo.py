@@ -314,3 +314,31 @@ def test_journal_antigo_nao_descarta_pagamento_ja_enviado(make_env, monkeypatch)
         S.processar_evento(env, evento(env, t.cob)['id'], cliente)
         cob = S._one(env, 'SELECT estado,pagamento_id FROM infinitepay_cobranca WHERE id=%s', (t.rid,))
         assert cob['estado'] == 'baixada' and cob['pagamento_id']
+
+
+
+
+def test_pedido_pago_na_loja_bloqueia_link_nativo_sem_criar_dependencia(make_env, monkeypatch, companies):
+    from contextlib import nullcontext
+
+    provedor = Mock()
+    monkeypatch.setattr(S.Cliente, 'criar', provedor)
+    with make_env('A', allowed='AB') as env:
+        t = preparar(env, monkeypatch)
+        assert S.configuracao_para_fatura(env, t.fat)
+        env.conn.execute("""CREATE TEMP TABLE ecommerce_pedido
+            (company_id uuid, venda_id uuid, online_provedor text) ON COMMIT DROP""")
+        env.conn.execute("INSERT INTO ecommerce_pedido VALUES (%s,%s,%s),(%s,%s,NULL)",
+                         (companies['B'], t.ped.id, 'infinitepay', env.company_id, t.ped.id))
+        assert S.configuracao_para_fatura(env, t.fat)
+        env.conn.execute("UPDATE ecommerce_pedido SET online_provedor='mercado_pago' WHERE company_id=%s",
+                         (env.company_id,))
+        assert not S.configuracao_para_fatura(env, t.fat)
+        assert S.parcelas_para_checkout(env, t.fat) == []
+        with pytest.raises(InfinitePayErro, match='pedido da loja'):
+            S.reservar(env, t.linha.id)
+        fake_db = SimpleNamespace(pooled_env=lambda **kw: nullcontext(env))
+        assert S._enviar_uma(fake_db, env.company_id, rid=t.rid)
+        cob = S._one(env, 'SELECT estado,url FROM infinitepay_cobranca WHERE id=%s', (t.rid,))
+        assert cob['estado'] == 'divergencia' and cob['url'] is None
+    provedor.assert_not_called()

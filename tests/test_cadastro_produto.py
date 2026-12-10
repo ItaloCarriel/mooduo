@@ -417,8 +417,8 @@ def test_cadastro_pela_tela_com_grades(web):
         "especies_pagamento_ids.5.id": "", "especies_pagamento_ids.5.especie": "17"})
     assert "salvo" in r.text
     assert 'value="Caixa com 12"' in r.text and 'name="reducoes_uf_ids.0.id"' not in r.text
-    assert 'value="17" selected' in r.text
-    assert "Formas de pagamento aceitas" in r.text and "1 linha" in r.text  # histórico mostra a grade
+    assert "Formas de pagamento aceitas" not in r.text
+    assert 'name="especies_pagamento_ids.5.especie"' not in r.text
     # linha obrigatória incompleta: erro claro, abre a aba da grade, nada salvo
     r = web.post(f"/produtos/{pid}", data={**base, "semelhantes_ids.0.id": lid,
         "semelhantes_ids.0.codigo_barras": "7899990000011", "semelhantes_ids.0.descricao": "Caixa com 12",

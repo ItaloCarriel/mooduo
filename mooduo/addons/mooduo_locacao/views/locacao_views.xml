@@ -9,7 +9,7 @@
       <field name="identificacao" widget="link"/>
       <field name="produto_id"/>
       <field name="tipo"/>
-      <field name="situacao"/>
+      <field name="situacao" widget="badge"/>
       <field name="medidor"/>
     </list>
   </view>
@@ -191,7 +191,7 @@
       <field name="cliente_id"/>
       <field name="inicio"/>
       <field name="fim"/>
-      <field name="estado"/>
+      <field name="estado" widget="badge"/>
     </list>
   </view>
   <view id="mooduo_locacao.contrato_form" model="loc.contrato" type="form" priority="10">

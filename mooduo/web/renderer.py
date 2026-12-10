@@ -35,6 +35,9 @@ _BADGE_TONE = {
     "validando": "wait", "gerado": "ok", "invalido": "err",
     "emitido": "ok", "emitida": "ok", "encerrada": "muted",
     "fechada": "ok", "agendado": "info", "chegou": "wait", "faltou": "err",
+    # bens e contratos de locação
+    "disponivel": "ok", "locado": "info", "manutencao": "wait",
+    "assinado": "info", "em_andamento": "info", "encerrado": "muted",
     # fila de e-mails
     "fila": "wait", "enviando": "info", "enviado": "ok",
 }

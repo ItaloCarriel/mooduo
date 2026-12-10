@@ -26,6 +26,19 @@ def url_https(valor):
     return valor.rstrip("/")
 
 
+def checkout_url(valor):
+    if not isinstance(valor, str) or not valor or any(c.isspace() for c in valor):
+        return None
+    try:
+        p = urlsplit(valor)
+        if p.scheme == "https" and p.hostname == "buy.infinitepay.io" and p.port in (None, 443):
+            if not p.username and not p.password and "@" not in p.netloc:
+                return valor
+    except ValueError:
+        pass
+    return None
+
+
 class Cliente:
     """chave_api: valor já resolvido pela empresa (credenciais.chave_da_empresa). Sem ele, usa a variável do servidor."""
 
@@ -52,9 +65,8 @@ class Cliente:
 
     def criar(self, body):
         data = self._post("/links", body)
-        url = data.get("url")
-        p = urlsplit(url or "")
-        if p.scheme != "https" or p.hostname != "buy.infinitepay.io" or p.username or p.password:
+        url = checkout_url(data.get("url"))
+        if not url:
             raise InfinitePayErro("A InfinitePay não retornou um link de checkout válido.")
         return url
 

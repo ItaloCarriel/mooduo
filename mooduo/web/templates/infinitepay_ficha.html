@@ -1,0 +1,49 @@
+{% extends 'base.html' %}
+{% block title %}Cobrança InfinitePay{% endblock %}
+{% block content %}
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Cobranças InfinitePay', lista), (c.nome or c.referencia, none)]) }}</div>
+  <div class="o-cp-right">
+    {% if c.link %}
+      <a class="o-btn o-btn-primary" href="{{ c.link }}" target="_blank" rel="noopener noreferrer">Abrir link de pagamento</a>
+      <button class="o-btn o-btn-secondary" type="button" data-inf-copy>Copiar link</button>
+    {% endif %}
+    {% if c.pagamento_id %}<a class="o-btn o-btn-secondary" href="/financeiro/movimentos/{{ c.pagamento_id }}">Ver baixa contábil</a>{% endif %}
+  </div>
+</div>
+<div class="o-content">
+  <section class="o-form-sheet" aria-labelledby="checkout-titulo">
+    <div class="o-form-body">
+      <h1 id="checkout-titulo">Cobrança InfinitePay</h1>
+      <p><span class="o-badge o-badge-{{ c.tom }}">{{ c.rotulo }}</span></p>
+      <div class="o-group">
+        <div class="o-field"><span>Fatura</span> <a href="/financeiro/movimentos/{{ c.movimento_id }}">{{ c.nome }}</a></div>
+        <div class="o-field"><span>Parcela</span> <b>{{ c.numero or '—' }}</b></div>
+        <div class="o-field"><span>Valor</span> <b>{{ c.valor_formatado }}</b></div>
+        <div class="o-field"><span>Referência</span> <code>{{ c.referencia }}</code></div>
+      </div>
+      {% if c.link %}
+        <div class="o-field"><label for="inf-link">Link para enviar ao cliente</label>
+          <input id="inf-link" class="o-input" type="url" value="{{ c.link }}" readonly>
+          <small role="status" data-inf-feedback></small>
+        </div>
+        <script src="/static/infinitepay.js?v={{ version }}" defer></script>
+      {% endif %}
+      {% if c.expirado and c.estado != 'baixada' %}<p>O link venceu. Confira na InfinitePay antes de emitir outra cobrança.</p>
+      {% elif c.estado == 'fila' %}<p>A cobrança ainda não foi enviada. Confira a conta InfinitePay se continuar na fila.</p>
+      {% elif c.estado == 'enviando' %}<p>Aguarde a resposta da InfinitePay e atualize a situação. Não gere outro link.</p>
+      {% elif c.estado == 'aberta' and not c.saldo_compativel %}<p>O saldo da fatura mudou. Não use o link anterior sem conferir.</p>
+      {% endif %}
+      {% if c.detalhe %}<p>{{ c.detalhe }}</p>{% endif %}
+      {% if c.estado in ('fila', 'enviando', 'aberta') %}
+        <a class="o-btn o-btn-secondary" href="/infinitepay/cobrancas/{{ c.id }}">Atualizar situação</a>
+      {% endif %}
+      {% if c.pode_reconsultar %}
+        <form method="post" action="/infinitepay/reconsultar/{{ c.id }}">
+          {{ csrf_campo() }}<button class="o-btn o-btn-secondary" type="submit">Reconsultar pagamento</button>
+        </form>
+      {% endif %}
+    </div>
+  </section>
+</div>
+{% endblock %}

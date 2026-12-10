@@ -202,7 +202,10 @@ def _scheduler_loop(interval: int, stop: threading.Event) -> None:
         except Exception:  # noqa: BLE001
             log.exception("fila de e-mail falhou")
         try:
-            if _modulos_ativos is not None and "mooduo_infinitepay" in _modulos_ativos:
+            # A instalação do módulo pode acontecer depois da partida do agendador.
+            with db.init_pool().connection() as conn:
+                infinitepay_ativo = "mooduo_infinitepay" in installed_modules(conn)
+            if infinitepay_ativo:
                 from ..addons.mooduo_infinitepay.servico import tick as tick_infinitepay
 
                 tick_infinitepay()

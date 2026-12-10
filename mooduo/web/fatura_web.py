@@ -25,6 +25,19 @@ def _aberta(rec, campo: str):
     return mov or None
 
 
+def _botoes_infinitepay(rec) -> list[dict]:
+    from .app import installed_modules
+
+    if (rec.tipo != "venda" or rec.estado != "lancado" or rec.estornado or rec.estorno_de
+            or "mooduo_infinitepay" not in installed_modules(rec.env.conn)):
+        return []
+    uid = rec.env.user_id
+    if uid and not rec.env.conn.execute(
+            "SELECT 1 FROM core_user WHERE id=%s AND is_admin AND ativo", (uid,)).fetchone():
+        return []
+    return [{"url": f"/infinitepay?movimento={rec.id}", "label": "Link de pagamento InfinitePay", "method": "get"}]
+
+
 def botoes_venda(rec) -> list[dict]:
     base = f"/vendas/{rec.id}"
     out = []
@@ -42,6 +55,7 @@ def botoes_venda(rec) -> list[dict]:
         out.append({"url": f"/financeiro/movimentos/{mov.id}", "label": "Abrir fatura", "method": "get",
                     "primary": rec.estado != "rascunho"})
         if mov.estado == "lancado" and not mov.estornado:
+            out.extend(_botoes_infinitepay(mov))
             out.append({"url": base + "/devolucao", "label": "Devolução de Venda", "method": "get"})
     out.append({"url": base + "/pdf", "label": "Imprimir", "method": "get"})
     return out
@@ -152,11 +166,7 @@ def botoes_movimento(rec) -> list[dict]:
         aviso = ("Será criado um lançamento invertido. Se esta fatura já foi paga, o pagamento também é estornado "
                  "e a parcela volta ao estado anterior." if rec.tipo != "lancamento" else
                  "O lançamento invertido devolve o valor à parcela. A fatura volta a ficar em aberto.")
-        infinitepay = []
-        from .app import installed_modules
-        if rec.tipo == 'venda' and 'mooduo_infinitepay' in installed_modules(rec.env.conn):
-            infinitepay = [{'url': f'/infinitepay?movimento={rec.id}', 'label': 'Cobrar com InfinitePay', 'method': 'get'}]
-        return [*infinitepay, *_botoes_nfe(rec), *_botoes_devolucao(rec),
+        return [*_botoes_infinitepay(rec), *_botoes_nfe(rec), *_botoes_devolucao(rec),
                 {"url": base + "/estornar", "label": "Estornar", "justificativa": pede,
                  "confirm": aviso + " O original permanece no histórico.",
                  "confirm_title": "Estornar o lançamento?"}]

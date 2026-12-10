@@ -4,6 +4,7 @@
 <section class="site-miolo shop-wrap" aria-labelledby="shop-titulo">
   <nav class="shop-nav" aria-label="Loja">
     <a href="{{ loja.url }}">Catálogo</a>
+    <a href="{{ loja.url }}?favoritos=1">Favoritos</a>
     <a href="{{ loja.url }}/carrinho">Carrinho ({{ loja.qtd }})</a>
   </nav>
   {% if loja.tela != "produto" %}<h1 id="shop-titulo">{{ titulo }}</h1>{% endif %}
@@ -11,7 +12,7 @@
   {% if loja.tela == "catalogo" %}
     {{ catalogo.grade(loja) }}
   {% elif loja.tela == "produto" %}
-    {{ catalogo.ficha(loja, titulo) }}
+    {{ catalogo.ficha(loja, titulo, empresa) }}
   {% elif loja.tela == "conta" %}
     <p>Entre na sua conta da loja para finalizar o pedido. Seu carrinho será mantido.</p>
     <form class="shop-form shop-checkout" method="post" action="{{ loja.url }}/acao">
@@ -79,6 +80,7 @@
     {% if not loja.cliente %}<p><a class="site-botao" href="{{ loja.url }}/conta">Entre para finalizar</a></p>{% endif %}
     {% if loja.cliente and loja.entregas and loja.pagamentos and not loja.indisponivel %}
     <form class="shop-form shop-checkout" method="post" action="{{ loja.url }}/acao">
+      <span id="checkout"></span>
       {{ acao("fechar") }}
       <input type="hidden" name="subtotal" value="{{ loja.subtotal }}">
       <input type="hidden" name="cep" value="{{ loja.cep }}">

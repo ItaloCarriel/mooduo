@@ -57,7 +57,9 @@ def catalogo(env, site, *, publicar=False, q="", categoria=None, produtos=None, 
     sql = """
       SELECT p.id,p.nome,p.sku,p.preco_base,p.ativo,l.imagem_id,
              coalesce(l.publicado,false) publicado,coalesce(l.descricao,'') descricao,
-             l.categoria_id,c.nome categoria
+             l.categoria_id,c.nome categoria,l.id IS NOT NULL AS tem_publicacao,
+             coalesce(l.video_url,'') video_url,coalesce(l.garantia,'') garantia,
+             coalesce(l.grupo_variante,'') grupo_variante,coalesce(l.rotulo_variante,'') rotulo_variante
       FROM core_produto p
       LEFT JOIN ecommerce_publicacao l ON l.produto_id=p.id AND l.company_id=p.company_id AND l.site_id=%s
       LEFT JOIN ecommerce_categoria c ON c.id=l.categoria_id AND c.company_id=l.company_id AND c.site_id=l.site_id

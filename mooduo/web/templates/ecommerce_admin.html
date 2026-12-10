@@ -38,8 +38,14 @@
     {% if item.imagem_id %}<p><img src="/site/midia/{{ item.imagem_id }}" alt="Foto atual de {{ item.nome }}" width="128" loading="lazy"></p>
     <p><label><input type="checkbox" name="remover_foto" value="true"> Remover foto da loja</label></p>{% endif %}
     <p><label>Foto do produto (JPG, PNG ou WEBP)<input type="file" name="foto" accept="image/jpeg,image/png,image/webp"></label></p>
+    <p><label>Vídeo do produto (YouTube ou Vimeo)<input type="url" name="video_url" maxlength="400" value="{{ item.video_url }}"></label></p>
+    <p><label>Garantia e cobertura<textarea name="garantia" maxlength="240">{{ item.garantia }}</textarea></label></p>
+    <p><label>Grupo de variantes<input name="grupo_variante" maxlength="80" value="{{ item.grupo_variante }}"></label></p>
+    <p><label>Nome da opção<input name="rotulo_variante" maxlength="50" value="{{ item.rotulo_variante }}"></label></p>
+    <p>Use o mesmo grupo nas opções do mesmo produto. Cada opção é um produto com preço, fotos e publicação próprios.</p>
     <button class="o-btn o-btn-primary">Salvar</button>
   </form>
+  {% include "_ecommerce_produto_midias.html" %}
   {% elif modo == "categorias" %}
   <form method="post" class="o-form-buttons">{{ csrf_campo() }}<label>Nome da categoria <input name="nome" maxlength="100" required></label><button class="o-btn o-btn-primary">Nova categoria</button></form>
   <table class="o-list-table"><thead><tr><th>Categoria</th></tr></thead><tbody>{% for r in rows %}<tr><td>{{ r.nome }}</td></tr>{% else %}<tr><td>Nenhuma categoria cadastrada.</td></tr>{% endfor %}</tbody></table>

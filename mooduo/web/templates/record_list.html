@@ -50,8 +50,8 @@
   </div>
   <div class="o-cp-right">
     {% if not groups %}{{ ui.pager(offset, limit, total) }}{% endif %}
-    {{ ui.view_switcher(view) }}
-    {% if painel_url %}<a class="o-btn o-btn-icon o-btn-secondary" href="{{ painel_url }}" aria-label="Painel" title="Painel do módulo"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3v18h18M8 16v-5m5 5V7m5 9V9"/></svg></a>{% endif %}
+    {% if painel_url %}{{ ui.view_switcher(view, ('list', 'kanban', 'painel'), {'painel': painel_url}) }}
+    {% else %}{{ ui.view_switcher(view) }}{% endif %}
   </div>
 </div>
 

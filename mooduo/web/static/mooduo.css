@@ -814,6 +814,8 @@ body.o-login-page::before {
 }
 @media (max-width: 700px) {
   .o-switch-view { display: none; }                                  /* no celular só há kanban */
+  .o-switch-view.has-panel { display: flex; }
+  .o-switch-view.has-panel .o-btn-icon { width: 40px; height: 44px; }
   /* lista sem kanban: cada linha vira um cartão (rótulo da coluna acima do valor) */
   .o-list, .o-list tbody, .o-list tr, .o-list td { display: block; width: 100%; }
   .o-list thead { display: none; }

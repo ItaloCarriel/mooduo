@@ -219,10 +219,12 @@
 {% endif %}
 {%- endmacro %}
 
-{% macro view_switcher(current, views=('list', 'kanban')) -%}
-<div class="o-switch-view" role="group" aria-label="Visão">
+{% macro view_switcher(current, views=('list', 'kanban'), urls=none) -%}
+{% set labels = {'list': 'Lista', 'kanban': 'Kanban', 'painel': 'Painel'} %}
+<div class="o-switch-view{% if 'painel' in views %} has-panel{% endif %}" role="group" aria-label="Visão">
   {% for v in views %}
-  <a class="o-btn-icon {% if v == current %}active{% endif %}" href="{{ url_with(request, view=v) }}" title="{{ 'Lista' if v == 'list' else 'Kanban' }}" aria-label="Ver como {{ 'lista' if v == 'list' else 'kanban' }}" {% if v == current %}aria-pressed="true"{% endif %}>{{ icon(v) }}</a>
+  {% set destino = urls.get(v) if urls else none %}
+  <a class="o-btn-icon {% if v == current %}active{% endif %}" href="{{ destino or url_with(request, view=v) }}" title="{{ labels[v] }}" aria-label="Ver como {{ labels[v]|lower }}" {% if v == current %}{% if 'painel' in views %}aria-current="page"{% else %}aria-pressed="true"{% endif %}{% endif %}{% if destino %} data-spa="off"{% endif %}>{% if v == 'painel' %}<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3v18h18M8 16v-5m5 5V7m5 9V9"/></svg>{% else %}{{ icon(v) }}{% endif %}</a>
   {% endfor %}
 </div>
 {%- endmacro %}

@@ -87,6 +87,7 @@ def _no_cache(response):
 
 
 def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dados=None):
+    from .site_portal_layout import atualizar_nav
     from .site_web import _contexto
 
     home = resolver_publico(env, site, "/")
@@ -243,6 +244,7 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
     contexto = _contexto(env,site,[],versao.tema,[],[],base=base,midia_base=f"{base}/midia",
                          titulo=titulo,descricao="",palavras="",indexar=loja["tela"]=="catalogo",preview=False)
     _,_,render,_ = _web()
+    atualizar_nav(request, env, site, contexto)
     resposta = render(request,"site_publico.html",None,**contexto,loja=loja)
     resposta.status_code = codigo
     return _no_cache(resposta)

@@ -1,0 +1,36 @@
+{% macro acoes(links) -%}
+  {% for chave, link in (links or {}).items() %}
+    {% if chave != 'equipe' %}<a href="{{ link.url }}">{{ link.rotulo }}</a>{% endif %}
+  {% endfor %}
+  {% if links and links.equipe %}<a href="{{ links.equipe.url }}">{{ links.equipe.rotulo }}</a>{% endif %}
+{%- endmacro %}
+<section class="site-miolo site-portal" aria-labelledby="titulo-conta">
+  {% if portal.tela in ('inicio', 'secao') %}
+  <h1 id="titulo-conta">{{ titulo }}</h1>
+  {% if portal.subtitulo %}<p>{{ portal.subtitulo }}</p>{% endif %}
+  {% if portal.links %}<nav class="site-portal-links" aria-label="Páginas da conta">{{ acoes(portal.links) }}</nav>{% endif %}
+  {% include "_site_portal_documentos.html" %}
+  {% else %}
+  <div class="site-portal-cartao">
+    <h1 id="titulo-conta">{{ titulo }}</h1>
+    {% if portal.subtitulo %}<p>{{ portal.subtitulo }}</p>{% endif %}
+    {% if portal.erro %}<p class="site-portal-erro" role="alert">{{ portal.erro }}</p>{% endif %}
+    {% if portal.tela in ('login', 'convite', 'redefinir') %}
+    <form class="site-portal-form" action="{{ portal.acao_url or portal_nav.conta_url }}" method="post">
+      <input type="hidden" name="csrf" value="{{ portal.csrf }}">
+      {% if portal.tela == 'login' %}
+      <label>E-mail <input type="email" name="email" autocomplete="username" inputmode="email" maxlength="254" required></label>
+      <label>Senha <input type="password" name="senha" autocomplete="current-password" required></label>
+      <div><button class="site-botao" type="submit">Entrar</button></div>
+      {% else %}
+      <input type="hidden" name="token" value="{{ portal.token }}">
+      <label>Nova senha <input type="password" name="senha" autocomplete="new-password" required></label>
+      <div><button class="site-botao" type="submit">Definir senha</button></div>
+      {% endif %}
+    </form>
+    {% endif %}
+    {% if portal.links %}<nav class="site-portal-links" aria-label="Ajuda com a conta">{{ acoes(portal.links) }}</nav>{% endif %}
+    {% if portal.suporte_url %}<p><a href="{{ portal.suporte_url }}">Fale com a empresa</a></p>{% endif %}
+  </div>
+  {% endif %}
+</section>

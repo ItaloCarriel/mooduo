@@ -226,16 +226,17 @@ def _publico(request: Request, chave: str, caminho: str):
             return RedirectResponse(destino, status_code=resolvido.get("tipo") or 302)
         versao = resolvido["versao"]
         pagina = resolvido["pagina"]
-        base = f"/s/{chave}"
+        from .site_portal_layout import atualizar_nav, base_publica, sem_cache
+
+        base = base_publica(request, chave)
         ctx = _contexto(
             env, site, versao.arvore, versao.tema, versao.cabecalho, versao.rodape, base=base,
             midia_base=f"{base}/midia", titulo=versao.titulo_seo or pagina.nome,
             descricao=versao.descricao_seo or "", palavras=versao.palavras_chave or "", indexar=bool(pagina.indexar),
             preview=False)
         ctx.update(_seo_publico(site, pagina, versao))
-    resposta = render(request, "site_publico.html", None, **ctx)
-    resposta.headers["Cache-Control"] = "public, max-age=60"
-    return resposta
+        atualizar_nav(request, env, site, ctx)
+    return sem_cache(render(request, "site_publico.html", None, **ctx))
 
 
 @router.get("/site", response_class=HTMLResponse)

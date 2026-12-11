@@ -264,11 +264,24 @@
         {% endfor %}
       </nav>
     </details>
+    {% if portal_nav %}
+    <nav class="site-conta-nav" aria-label="Área do Cliente">
+      {% if portal_nav.autenticado %}
+      <a href="{{ portal_nav.conta_url }}">Minha Conta</a>
+      <form action="{{ portal_nav.sair_url }}" method="post">
+        <input type="hidden" name="csrf" value="{{ portal_nav.csrf }}">
+        <button type="submit">Sair</button>
+      </form>
+      {% else %}
+      <a href="{{ portal_nav.conta_url }}">Entrar</a>
+      {% endif %}
+    </nav>
+    {% endif %}
     {% if whatsapp_url %}<a class="site-botao site-topo-cta" href="{{ whatsapp_url }}" target="_blank" rel="noopener">WhatsApp</a>{% endif %}
   </div>
 </header>
 <main>
-  {% if loja %}{% include "_ecommerce_publico.html" %}{% else %}
+  {% if portal %}{% include "_site_portal_conteudo.html" %}{% elif loja %}{% include "_ecommerce_publico.html" %}{% else %}
   {% for n in cabecalho %}{{ bloco(n) }}{% endfor %}
   {% for n in arvore %}{{ bloco(n) }}{% endfor %}
   {% for n in rodape %}{{ bloco(n) }}{% endfor %}

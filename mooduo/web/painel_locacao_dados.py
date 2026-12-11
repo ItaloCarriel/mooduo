@@ -18,6 +18,7 @@ def _serie(contagens):
 
 def dados(env, model, recorte, link):
     """Agrega por ORM, preservando filtros, regras de registros e empresas do usuário."""
+    model = env[model] if isinstance(model, str) else model
     por_estado = {
         estado: model.search_count(Filter.and_(recorte, Filter.eq("estado", estado)))
         for estado, _ in ESTADOS_CONTRATO

@@ -92,16 +92,16 @@ def dados(env, model, recorte, link):
     cards = [
         _cartao("Pedidos no recorte", quantidade, "Inclui todos os estados selecionados.", link(), "info"),
         _cartao("Em rascunho", estados["rascunho"], "Pedidos ainda não confirmados.",
-                link(estado="rascunho") if estados["rascunho"] else None, "muted"),
+                link(estado="rascunho"), "muted"),
         _cartao("Valor dos confirmados", valores["confirmado"],
                 f'{estados["confirmado"]} pedido(s), pelo valor final com descontos. Não representa caixa.',
-                link(estado="confirmado") if estados["confirmado"] else None, "info", formato="brl"),
+                link(estado="confirmado"), "info", formato="brl"),
         _cartao("Valor dos faturados", valores["faturado"],
                 f'{estados["faturado"]} pedido(s), pelo valor final com descontos. Não é o total das faturas.',
-                link(estado="faturado") if estados["faturado"] else None, "ok", formato="brl"),
+                link(estado="faturado"), "ok", formato="brl"),
     ]
     por_estado = [
-        {**_ponto(rotulo, estados[estado], quantidade, link(estado=estado) if estados[estado] else None),
+        {**_ponto(rotulo, estados[estado], quantidade, link(estado=estado)),
          "tom": _TONS[estado]} for estado, rotulo in ESTADOS_PEDIDO
     ]
     recentes = sorted(dias)[-14:]

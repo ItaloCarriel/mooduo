@@ -233,8 +233,16 @@ def _publico(request: Request, chave: str, caminho: str):
             descricao=versao.descricao_seo or "", palavras=versao.palavras_chave or "", indexar=bool(pagina.indexar),
             preview=False)
         ctx.update(_seo_publico(site, pagina, versao))
+        if site.no_ar and instalada(env):
+            from .ecommerce_web import carrinho_do_cabecalho
+
+            ctx["carrinho_header"] = carrinho_do_cabecalho(request, chave, env, site)
     resposta = render(request, "site_publico.html", None, **ctx)
-    resposta.headers["Cache-Control"] = "public, max-age=60"
+    if ctx.get("carrinho_header"):
+        resposta.headers["Cache-Control"] = "private, no-store"
+        resposta.headers.add_vary_header("Cookie")
+    else:
+        resposta.headers["Cache-Control"] = "public, max-age=60"
     return resposta
 
 

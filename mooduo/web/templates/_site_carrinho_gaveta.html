@@ -1,0 +1,32 @@
+<dialog id="site-carrinho-gaveta" class="site-carrinho-gaveta" aria-labelledby="site-carrinho-titulo"
+        {% if carrinho_header.abrir %}data-abrir{% endif %}>
+  <div class="site-carrinho-gaveta-topo">
+    <h2 id="site-carrinho-titulo">Seu carrinho</h2>
+    <form method="dialog"><button type="submit" autofocus aria-label="Fechar carrinho">×</button></form>
+  </div>
+  <div class="site-carrinho-gaveta-corpo">
+    {% if carrinho_header.indisponivel %}<p>Há itens indisponíveis. Revise o carrinho antes de continuar.</p>{% endif %}
+    {% if not carrinho_header.itens %}<p>Nenhum item disponível no carrinho.</p>{% endif %}
+    <ul>
+    {% for item in carrinho_header.itens %}
+      <li>
+        <strong>{{ item.nome }}</strong>
+        <span>{{ item.total }}</span>
+        <form action="{{ carrinho_header.acao_url }}" method="post">
+          <input type="hidden" name="loja_token" value="{{ carrinho_header.token }}">
+          <input type="hidden" name="produto" value="{{ item.id }}">
+          <input type="hidden" name="gaveta" value="1">
+          <label>Quantidade <input name="quantidade" type="number" min="1" max="999" required value="{{ item.quantidade }}"></label>
+          <button type="submit" name="acao" value="atualizar">Atualizar</button>
+          <button type="submit" name="acao" value="remover" formnovalidate>Remover</button>
+        </form>
+      </li>
+    {% endfor %}
+    </ul>
+  </div>
+  <div class="site-carrinho-gaveta-rodape">
+    <p>Subtotal <strong>{{ carrinho_header.subtotal }}</strong></p>
+    {% if carrinho_header.url %}<a class="site-botao" href="{{ carrinho_header.url }}">{% if carrinho_header.itens and not carrinho_header.indisponivel %}Continuar para finalizar{% else %}Ver carrinho{% endif %}</a>{% endif %}
+  </div>
+</dialog>
+<script src="/static/site-carrinho.js" defer></script>

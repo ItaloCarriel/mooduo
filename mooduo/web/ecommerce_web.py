@@ -81,10 +81,6 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
     versao = home["versao"]
     prefixo = _base(request,chave)
     base = prefixo[:-len(S.LOJA)]
-    sessao = _subsessao(request,site)
-    quantidades = _quantidades(sessao)
-    loja = {"url":prefixo,"token":sessao["token"],"qtd":sum(quantidades.values()),"erro":erro,
-            "dados":dados or {}}
     raiz = S.LOJA
     if caminho.startswith(raiz + "/imagem/"):
         from ..addons.mooduo_website.midia import ler
@@ -107,6 +103,10 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
         except SiteErro as exc:
             raise HTTPException(404) from exc
         return Response(corpo,media_type=mime,headers={"Cache-Control":"public, max-age=60","X-Content-Type-Options":"nosniff"})
+    sessao = _subsessao(request,site)
+    quantidades = _quantidades(sessao)
+    loja = {"url":prefixo,"token":sessao["token"],"qtd":sum(quantidades.values()),"erro":erro,
+            "dados":dados or {}}
     titulo = "Loja"
     if caminho in (raiz + "/carrinho", raiz + "/conta", raiz + "/pedido-recebido"):
         loja["cliente"] = A.cliente_atual(env, site, sessao.get("cliente_token"))

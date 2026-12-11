@@ -30,7 +30,7 @@ def test_painel_produtos_respeita_recorte_situacao_preco_e_empresa(make_env):
             _criar(a,prefixo,preco=0)
             _criar(a,"Fora da busca",preco=50)
             excluido = _criar(a,prefixo,preco=60)
-            excluido.unlink()
+            excluido.archive()
 
             painel = dados(a,"core.produto",recorte,_link)
             cards = painel["cards"]
@@ -54,4 +54,4 @@ def test_painel_produtos_respeita_recorte_situacao_preco_e_empresa(make_env):
             assert vazio["graficos"][1]["itens"] == []
     finally:
         with make_env("B",rollback=False) as b:
-            b["core.produto"].browse(outro).unlink()
+            b["core.produto"].browse(outro).archive()

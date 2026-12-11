@@ -12,6 +12,7 @@
     {{ catalogo.grade(loja) }}
   {% elif loja.tela == "produto" %}
     {{ catalogo.ficha(loja, titulo) }}
+    {% include "_ecommerce_avaliacoes.html" %}
   {% elif loja.tela == "conta" %}
     <p>Entre na sua conta da loja para finalizar o pedido. Seu carrinho será mantido.</p>
     <form class="shop-form shop-checkout" method="post" action="{{ loja.url }}/acao">

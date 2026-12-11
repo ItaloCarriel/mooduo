@@ -1,0 +1,44 @@
+{% set av = loja.avaliacoes %}
+{% if av and (av.total or av.pode_enviar or av.minha) %}
+<section class="shop-wrap" id="avaliacoes" aria-labelledby="shop-review-title">
+  <h2 id="shop-review-title">Opiniões do produto</h2>
+  {% if av.total %}
+  <p><strong>{{ "%.1f"|format(av.media)|replace(".",",") }} de 5</strong> · {{ av.total }} {{ 'avaliação' if av.total == 1 else 'avaliações' }}</p>
+  <dl aria-label="Distribuição das notas">{% for n,c in av.distribuicao %}
+    <dt>{{ n }} {{ 'estrela' if n == 1 else 'estrelas' }}</dt><dd><meter min="0" max="{{ av.total }}" value="{{ c }}" aria-label="{{ c }} avaliações com nota {{ n }}">{{ c }}</meter> {{ c }}</dd>
+  {% endfor %}</dl>
+  {% if av.fotos %}<h3>Opiniões com fotos</h3>
+    <div class="shop-nav">{% for foto in av.fotos %}
+      <a href="{{ loja.url }}/foto-avaliacao/{{ foto.id }}"><img src="{{ loja.url }}/foto-avaliacao/{{ foto.id }}" alt="Foto de uma avaliação com nota {{ foto.nota }} de 5" loading="lazy" width="100" height="100"></a>
+    {% endfor %}</div>
+  {% endif %}
+  <form action="{{ loja.url }}/produto/{{ loja.produto.id }}#avaliacoes" method="get" class="shop-form">
+     <label>Ordenar <select name="ordem_av">{% for id,r in (('recentes','Mais recentes'),('maiores','Maior nota'),('menores','Menor nota')) %}<option value="{{ id }}"{% if id == av.ordem %} selected{% endif %}>{{ r }}</option>{% endfor %}</select></label>
+     <label>Qualificação <select name="nota_av"><option value="0">Todas</option>{% for n in range(5,0,-1) %}<option value="{{ n }}"{% if n == av.nota %} selected{% endif %}>{{ n }} {{ 'estrela' if n == 1 else 'estrelas' }}</option>{% endfor %}</select></label>
+     <button type="submit" class="site-botao site-botao-2">Aplicar</button>
+  </form>
+  <ul>{% for r in av.linhas %}
+    <li><strong>{{ r.nota }} de 5 estrelas</strong> · Compra confirmada · <time datetime="{{ r.criado_em.isoformat() }}">{{ r.criado_em.strftime("%d/%m/%Y") }}</time>
+      {% if r.comentario %}<p>{{ r.comentario }}</p>{% endif %}
+      {% if r.tem_foto %}<a href="{{ loja.url }}/foto-avaliacao/{{ r.id }}"><img src="{{ loja.url }}/foto-avaliacao/{{ r.id }}" alt="Foto enviada com esta avaliação" loading="lazy" width="100" height="100"></a>{% endif %}
+    </li>
+  {% else %}<li>Nenhuma avaliação com esse filtro.</li>{% endfor %}</ul>
+  {% if av.pagina > 1 or av.mais %}<nav aria-label="Páginas de avaliações">
+    {% if av.pagina > 1 %}<a href="?nota_av={{ av.nota }}&amp;ordem_av={{ av.ordem }}&amp;pagina_av={{ av.pagina - 1 }}#avaliacoes">Anterior</a>{% endif %}
+    {% if av.mais %}<a href="?nota_av={{ av.nota }}&amp;ordem_av={{ av.ordem }}&amp;pagina_av={{ av.pagina + 1 }}#avaliacoes">Próxima</a>{% endif %}
+  </nav>{% endif %}
+  {% endif %}
+  {% if av.pode_enviar %}
+    <form class="shop-form shop-checkout" action="{{ loja.url }}/produto/{{ loja.produto.id }}/avaliacao" method="post" enctype="multipart/form-data">
+      <h3>Avalie sua compra</h3>
+      <input type="hidden" name="loja_token" value="{{ loja.token }}">
+      <label>Nota de 1 a 5<select name="nota" required><option value="">Selecione</option>{% for n in range(5,0,-1) %}<option value="{{ n }}">{{ n }} {{ 'estrela' if n == 1 else 'estrelas' }}</option>{% endfor %}</select></label>
+      <label>Comentário<textarea name="comentario" maxlength="1500"></textarea></label>
+      <label>Foto (opcional, até 2 MB)<input type="file" name="foto" accept="image/jpeg,image/png,image/webp"></label>
+      <p>Seu comentário e foto passam por moderação. Evite publicar informações pessoais.</p>
+      <button class="site-botao" type="submit">Enviar avaliação</button>
+    </form>
+  {% elif av.minha == 'pendente' %}<p role="status">Sua avaliação aguarda moderação.</p>
+  {% elif av.minha %}<p>Você já avaliou este produto.</p>{% endif %}
+</section>
+{% endif %}

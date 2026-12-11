@@ -694,6 +694,7 @@ def apps_visiveis(ctx: dict) -> list:
                     ("Pedidos", _base_ecommerce + "/pedidos"),
                     ("Pedidos não pagos", _base_ecommerce + "/pedidos-nao-pagos"),
                     ("Produtos", _base_ecommerce + "/produtos"),
+                    ("Avaliações", _base_ecommerce + "/avaliacoes"),
                     ("Categorias do e-commerce", _base_ecommerce + "/categorias")]),
                 ("Relatórios", [("E-commerce", _base_ecommerce + "/relatorios")]),
                 ("Configuração", [(rotulo, _base_ecommerce + "/config/" + slug) for rotulo, slug in CONFIG]),
@@ -2282,7 +2283,7 @@ ROTAS_SOB_DEMANDA = {
     "mooduo_refrigeracao": ["refrigeracao_web"],            # painel inicial da refrigeração (/refrigeracao)
     "mooduo_petshop": ["petshop_web"],                       # telas de pacotes: as genéricas (records); o guarda vale pelo prefixo /petshop
     "mooduo_website": ["site_web"],
-    "mooduo_ecommerce": ["ecommerce_web", "ecommerce_pagamentos_web", "ecommerce_mercadopago_web", "ecommerce_config_web"],
+    "mooduo_ecommerce": ["ecommerce_web", "ecommerce_pagamentos_web", "ecommerce_mercadopago_web", "ecommerce_config_web", "ecommerce_avaliacoes_web"],
     "mooduo_loja_roupas": ["loja_web"],                     # guarda de instalação; a da empresa é o ramo (guarda_modulos)
     "mooduo_entregas": ["entregas_web"],                    # painel (/entregas) e registro por item
     "mooduo_locacao": ["locacao_web"],                      # contratos, retirada e devolução, disponibilidade (/locacao)

@@ -1,0 +1,26 @@
+{% import "_ui.html" as ui with context %}
+{% macro cabecalho(trilha, voltar) -%}
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs(trilha) }}
+    <div class="o-form-buttons" data-form-buttons>
+      <button type="submit" form="record-form" class="o-btn o-btn-primary" data-loading-text="Salvando.">Salvar</button>
+      <a class="o-btn o-btn-secondary" href="{{ voltar }}" data-descartar>Descartar</a>
+    </div>
+  </div>
+</div>
+{%- endmacro %}
+
+{% macro campo(id, rotulo) -%}
+<div class="o-field">
+  <label for="{{ id }}">{{ rotulo }}</label>
+  <div class="o-field-widget">{{ caller() }}</div>
+</div>
+{%- endmacro %}
+
+{% macro chave(nome, rotulo, ativo, id=None) -%}
+  {% set id = id or 'ec-' ~ nome %}
+  {% call campo(id, rotulo) %}
+    <input id="{{ id }}" name="{{ nome }}" type="checkbox" value="true" {% if ativo %}checked{% endif %}>
+  {% endcall %}
+{%- endmacro %}

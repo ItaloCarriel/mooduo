@@ -50,7 +50,7 @@ def emitir(env, nome, user_id, dias):
 
 def listar(env, busca="", estado="", offset=0, limite=40, *, referencia=None):
     linhas = env.conn.execute("""WITH filtradas AS (
-      SELECT k.id,k.nome,u.nome AS responsavel,k.expira_em,k.criado_em,
+      SELECT k.id,k.nome,u.nome AS responsavel,k.expira_em,k.criado_em,k.ultimo_uso,k.usos,
         CASE WHEN k.revogado_em IS NOT NULL THEN 'Revogada'
              WHEN k.expira_em<=now() THEN 'Expirada'
              WHEN NOT u.ativo OR uc.user_id IS NULL THEN 'Sem acesso'
@@ -58,12 +58,12 @@ def listar(env, busca="", estado="", offset=0, limite=40, *, referencia=None):
         FROM mcp_conexao k JOIN core_user u ON u.id=k.user_id
         LEFT JOIN core_user_company uc ON uc.user_id=k.user_id AND uc.company_id=k.company_id
         WHERE k.company_id=%s AND (%s::uuid IS NULL OR k.id=%s)
-      ) SELECT id,nome,responsavel,expira_em,situacao,count(*) OVER ()
+      ) SELECT id,nome,responsavel,expira_em,situacao,ultimo_uso,usos,count(*) OVER ()
         FROM filtradas WHERE (%s='' OR strpos(lower(nome || ' ' || responsavel), lower(%s))>0)
           AND (%s='' OR situacao=%s)
         ORDER BY criado_em DESC,id LIMIT %s OFFSET %s""",
         (env.company_id,referencia,referencia,busca,busca,estado,estado,limite,offset)).fetchall()
-    return [r[:5] for r in linhas], (linhas[0][5] if linhas else 0)
+    return [r[:7] for r in linhas], (linhas[0][7] if linhas else 0)
 
 
 def principal_exportacao(env, referencia):
@@ -95,4 +95,24 @@ def autenticar(env, token):
         JOIN core_company c ON c.id=k.company_id AND c.ativo
         JOIN core_user_company uc ON uc.user_id=u.id AND uc.company_id=c.id
         WHERE k.company_id=%s AND k.segredo_digest=%s AND k.revogado_em IS NULL AND k.expira_em>now()
-        FOR SHARE OF k""", (env.company_id,_digest(token))).fetchone()
+        FOR NO KEY UPDATE OF k""", (env.company_id,_digest(token))).fetchone()
+
+
+def registrar_uso(env, conexao, metodo, resultado):
+    """No audit body, arbitrary request string, IP or secret is retained."""
+    metodo = metodo if metodo in ("initialize","ping","tools/list","tools/call") else "outro"
+    total = env.conn.execute("""UPDATE mcp_conexao SET ultimo_uso=now(),usos=usos+1
+       WHERE company_id=%s AND id=%s RETURNING usos""", (env.company_id,conexao)).fetchone()[0]
+    env.conn.execute("""INSERT INTO mcp_requisicao(company_id,conexao_id,metodo,resultado)
+       VALUES (%s,%s,%s,%s)""", (env.company_id,conexao,metodo,resultado))
+    if (total % 100) == 1:
+        env.conn.execute("""DELETE FROM mcp_requisicao
+          WHERE company_id=%s AND criado_em<now()-interval '30 days'""",(env.company_id,))
+
+
+def requisicoes(env, offset, limite=40):
+    linhas = env.conn.execute("""SELECT c.nome,r.metodo,r.resultado,r.criado_em,count(*) OVER ()
+       FROM mcp_requisicao r JOIN mcp_conexao c ON c.id=r.conexao_id AND c.company_id=r.company_id
+       WHERE r.company_id=%s AND r.criado_em >= now()-interval '30 days'
+       ORDER BY r.id DESC LIMIT %s OFFSET %s""", (env.company_id,limite,offset)).fetchall()
+    return [linha[:4] for linha in linhas], linhas[0][4] if linhas else 0

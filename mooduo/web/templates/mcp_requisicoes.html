@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Requisições MCP{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Conexões MCP','/integracoes/mcp'),('Requisições',None)]) }}</div>
+  <div class="o-cp-right">{{ ui.pager(offset,40,total) }}</div>
+</div>
+<div class="o-content">
+  {% if linhas %}
+  <table class="o-list"><thead><tr><th>Conexão</th><th>Método</th><th>Resultado</th><th>Data</th></tr></thead>
+    <tbody>{% for nome,metodo,resultado,data in linhas %}<tr>
+      <td data-label="Conexão">{{ nome }}</td><td data-label="Método">{{ metodo }}</td>
+      <td data-label="Resultado">{{ {'ok':'Sucesso','erro':'Erro','notificacao':'Notificação'}[resultado] }}</td>
+      <td data-label="Data">{{ data.strftime('%d/%m/%Y %H:%M') }}</td>
+    </tr>{% endfor %}</tbody>
+  </table>
+  {% else %}<p class="o-muted o-intro">Nenhuma requisição registrada nos últimos 30 dias.</p>{% endif %}
+</div>
+{% endblock %}

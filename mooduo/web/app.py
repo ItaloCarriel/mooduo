@@ -1410,7 +1410,11 @@ APPS: list[dict] = [
      "menus": [("Saldo", "/estoque"), ("Movimentos", "/estoque/movimentos")]},
     {"key": "mcp", "name": "Conexões MCP", "href": "/integracoes/mcp", "module": "mooduo_mcp",
      "prefixes": ("/integracoes/mcp",),
-     "menus": [("Conexões", "/integracoes/mcp")]},
+     "menus": [("Operação", [("Conexões", "/integracoes/mcp"),
+                              ("Emitir token", "/integracoes/mcp/novo"),
+                              ("Testar conexão", "/integracoes/mcp/testar"),
+                              ("Requisições", "/integracoes/mcp/requisicoes")]),
+               ("Configuração", [("Servidor", "/integracoes/mcp/servidor")])]},
 ]
 # Menus que só administradores veem (as telas também recusam quem não é).
 ADMIN_MENUS = {"Usuários e Empresas", "Comunicação"}

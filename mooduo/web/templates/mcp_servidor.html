@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Servidor MCP{% endblock %}
+{% block content %}
+<div class="o-control-panel"><div class="o-cp-left">{{ ui.breadcrumbs([('Conexões MCP','/integracoes/mcp'),('Servidor',None)]) }}</div></div>
+<div class="o-content o-form-view"><div class="o-form-renderer"><div class="o-form-sheet">
+  <div class="o-title"><h1>Servidor MCP</h1></div>
+  <div class="o-group">
+    <div class="o-field"><span class="o-label">Situação</span><div class="o-field-widget">Habilitado nesta empresa</div></div>
+    <div class="o-field"><span class="o-label">Endpoint</span><div class="o-field-widget"><code>/mcp</code><small class="o-field-help">Use o domínio HTTPS oficial da empresa seguido deste caminho.</small></div></div>
+    <div class="o-field"><span class="o-label">Transporte</span><div class="o-field-widget">Streamable HTTP</div></div>
+    <div class="o-field"><span class="o-label">Autenticação</span><div class="o-field-widget">Chave por conexão (Bearer)</div></div>
+    <div class="o-field"><span class="o-label">Protocolos</span><div class="o-field-widget">{{ versoes|join(', ') }}</div></div>
+  </div>
+  <a class="o-btn o-btn-secondary" href="/configuracoes/modulos-empresa">Módulos por empresa</a>
+</div></div></div>
+{% endblock %}

@@ -1,4 +1,5 @@
 """MCP instalado sob demanda: transporte, opt-in, ACL e isolamento com dados sintéticos."""
+import re
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -95,6 +96,19 @@ def test_mcp_routing_and_revocation(make_env, monkeypatch):
             painel.post("/empresa",data={"company_id":str(bcid)})
             assert painel.get(f"/integracoes/mcp/{chave}/ferramentas.json").status_code == 404
             painel.post("/empresa",data={"company_id":str(cid)})
+            assert "Streamable HTTP" in painel.get("/integracoes/mcp/servidor").text
+            assert "Usos" in lista.text and "Último uso" in lista.text
+            tela_teste = painel.get("/integracoes/mcp/testar")
+            csrf = re.search(r'name="mcp_csrf" value="([^"]+)"',tela_teste.text)[1]
+            verificada = painel.post("/integracoes/mcp/testar",data={"chave":token,"mcp_csrf":csrf})
+            assert verificada.status_code == 200 and "Chave válida" in verificada.text and token not in verificada.text
+            assert "buscar_produtos" in verificada.text
+            painel.post("/empresa",data={"company_id":str(bcid)})
+            assert painel.get("/integracoes/mcp/requisicoes").status_code == 404
+            painel.post("/empresa",data={"company_id":str(cid)})
+            auditoria = painel.get("/integracoes/mcp/requisicoes")
+            assert auditoria.status_code == 200 and "tools/list" in auditoria.text and "tools/call" in auditoria.text
+            assert token not in auditoria.text and nome not in auditoria.text
             permissao_original = Acesso.pode
 
             def sem_leitura(acesso, modelo, operacao):

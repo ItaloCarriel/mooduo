@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Requisições MCP{% endblock %}
+{% from '_vazio.html' import vazio as estado_vazio %}
 {% block content %}
 <div class="o-control-panel">
   <div class="o-cp-left">{{ ui.breadcrumbs([('Conexões MCP','/integracoes/mcp'),('Requisições',None)]) }}</div>
@@ -14,6 +15,6 @@
       <td data-label="Data">{{ data.strftime('%d/%m/%Y %H:%M') }}</td>
     </tr>{% endfor %}</tbody>
   </table>
-  {% else %}<p class="o-muted o-intro">Nenhuma requisição registrada nos últimos 30 dias.</p>{% endif %}
+  {% else %}{{ estado_vazio('Nenhuma requisição registrada', 'O histórico exibe as requisições dos últimos 30 dias.') }}{% endif %}
 </div>
 {% endblock %}

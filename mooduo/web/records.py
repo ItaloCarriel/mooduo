@@ -1182,6 +1182,12 @@ def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None
     if rec:
         data["log"] = record_log(env, model, rec.id, names)
         data["nav"] = neighbours(env, model, rec.id)
+        if (model == "core.parceiro" and ctx["user"].get("is_admin") and "site.site" in env
+                and rec.company_id == env.company_id):
+            from ..addons.mooduo_website.servico import site_da_empresa
+
+            if site_da_empresa(env):
+                data["portal_cliente_url"] = f"/site/portal/{rec.id}"
         from .conversa_web import aba_do_formulario     # aba "Conversa e atividades" do painel (só com acesso ao registro)
         data.update(aba_do_formulario(env, model, rec.id) or {})
     return data

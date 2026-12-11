@@ -205,6 +205,10 @@ def _publico(request: Request, chave: str, caminho: str):
         from ..addons.mooduo_ecommerce.servico import LOJA, instalada
 
         normalizado = "/" + caminho.strip("/")
+        if site.no_ar and (normalizado == "/conta" or normalizado.startswith("/conta/")):
+            from .portal_web import renderiza
+
+            return renderiza(request, chave, env, site, normalizado)
         if normalizado == LOJA + "/conta/google/retorno":
             # O callback nunca renderiza conteúdo editável do site com parâmetros OAuth.
             if not site.no_ar or not instalada(env):
@@ -807,5 +811,7 @@ def publico_caminho(request: Request, chave: str, caminho: str):
 
 # Listas com a barra padrão (Páginas, Mensagens, Redirecionamentos): só leitura, em site_listas.py
 from .site_listas import router as _listas_router  # noqa: E402
+from .portal_web import router as _portal_router  # noqa: E402
 
 router.include_router(_listas_router)
+router.include_router(_portal_router)

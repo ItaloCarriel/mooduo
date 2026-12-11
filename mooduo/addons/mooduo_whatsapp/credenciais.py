@@ -1,7 +1,7 @@
 """Credenciais do WhatsApp fora de settings_value (revisão do PR #222, B1).
 
 * Token de acesso da Cloud API: ``wa_credencial`` (uma linha por empresa), cifrado.
-* Chave antiga da Evolution (``servicos.wa_chave``): ``wa_credencial_arquivo``, cifrada. Só arquivo; nada é apagado.
+* Chave antiga da Evolution (``servicos.wa_chave``): ``wa_credencial_arquivo``, cifrada. Com o módulo Evolution instalado, pode ser substituída ou limpa.
 * Cifra: a mesma do mooduo_email (``mooduo_email/cripto.py``, Fernet com chave derivada de MOODUO_SECRET_KEY).
   Nenhuma criptografia nova. O ``kid`` diz qual derivação foi usada.
 * As duas tabelas não têm modelo que publique: a sincronização só publica pelo ORM (``_sync_publish``), então elas
@@ -203,9 +203,13 @@ def instalar_ganchos() -> None:
         desviados = []
         if (CHAVE_TOKEN in values or CHAVE_EVOLUTION in values) and not S.is_admin(env):
             raise S.AccessError("Só administradores podem alterar as configurações.")
-        if disponivel(env.conn) and env.company_id:
+        if env.company_id:
             for chave in (CHAVE_TOKEN, CHAVE_EVOLUTION):
                 if chave not in values:
+                    continue
+                if chave == CHAVE_TOKEN and not disponivel(env.conn):
+                    continue
+                if chave == CHAVE_EVOLUTION and not _tabela_existe(env.conn, "wa_credencial_arquivo"):
                     continue
                 val = values.pop(chave)
                 if val is S.MANTER:
@@ -213,9 +217,17 @@ def instalar_ganchos() -> None:
                 texto = _texto(val)
                 if chave == CHAVE_TOKEN:
                     gravar_token(env, texto or None)
-                elif texto:
-                    _arquivar_evolution(env.conn, env.company_id, texto)
-                # "Limpar" na chave da Evolution: o arquivo fica (nada é apagado).
+                else:
+                    from ..mooduo_whatsapp_evolution.envio import modulo_instalado
+
+                    if modulo_instalado(env.conn):
+                        env.conn.execute("DELETE FROM wa_credencial_arquivo WHERE company_id = %s AND origem = %s",
+                                         (env.company_id, CHAVE_EVOLUTION))
+                    if texto:
+                        _arquivar_evolution(env.conn, env.company_id, texto)
+                    env.conn.execute("UPDATE settings_value SET value = NULL WHERE key = %s AND company_id = %s",
+                                     (CHAVE_EVOLUTION, env.company_id))
+                # Sem o módulo Evolution instalado, preserva o arquivo legado.
                 desviados.append(chave)
             if CHAVE_TOKEN in desviados:
                 # esvazia o que ainda estiver em settings_value para esta empresa
@@ -228,7 +240,7 @@ def instalar_ganchos() -> None:
 
     def get_values_info(env, keys: list[str]):
         out = original_info(env, keys)
-        if not disponivel(env.conn):
+        if not _tabela_existe(env.conn, "wa_credencial_arquivo"):
             return out
         migrar_segredos_antigos(env.conn)
         for chave in (CHAVE_TOKEN, CHAVE_EVOLUTION):

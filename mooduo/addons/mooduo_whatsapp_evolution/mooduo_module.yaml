@@ -1,0 +1,18 @@
+name: mooduo_whatsapp_evolution
+display_name: "WhatsApp (Evolution API)"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
+license: Proprietary
+author: Mooduo
+category: Integrações
+summary: "Envio automático de mensagens pela instância existente da Evolution API. Configuração por empresa, independente do módulo da Meta."
+application: false
+runtime: both
+depends: [mooduo_core, mooduo_settings, mooduo_service]
+auto_install: false
+on_demand: true
+models: []
+sync:
+  contract_version: 1
+  publish: []
+

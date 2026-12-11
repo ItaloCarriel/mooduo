@@ -1,4 +1,4 @@
-"""Envio automático das mensagens ao cliente: WhatsApp (Cloud API oficial da Meta, módulo opcional ``mooduo_whatsapp``)
+"""Envio automático das mensagens ao cliente: WhatsApp (Meta ou Evolution, módulos opcionais)
 e e-mail (SMTP).
 
 Nada sai sem a empresa ligar o canal nas Configurações e preencher o acesso. O agendador do servidor chama
@@ -43,8 +43,11 @@ def base_publica(env, base: str = "") -> str:
 
 
 def whatsapp_automatico_disponivel(env) -> bool:
-    """O WhatsApp automático pode sair desta instalação? Precisa do módulo ``mooduo_whatsapp`` instalado, de esta
-    instalação ser a central (``MOODUO_WA_CENTRAL=1``) e da empresa ter ligado e preenchido ID do número e token."""
+    """Evolution selecionada: exige seu módulo e configuração. Meta: exige também a central."""
+    from ..mooduo_whatsapp_evolution import envio as EVO
+
+    if _cfg(env, "usar_evolution", False):
+        return EVO.modulo_instalado(env.conn) and EVO.configurado(env)
     from ..mooduo_whatsapp import envio_wa as WA
     from ..mooduo_whatsapp.cloud_api import eh_central
 
@@ -66,11 +69,15 @@ def canais_ligados(env) -> set[str]:
 
 # ------------------------------------------------------------------ transporte
 def enviar_whatsapp(env, n, texto: str, *, abrir=None) -> dict:
-    """WhatsApp pela Cloud API oficial da Meta (módulo ``mooduo_whatsapp``). A Evolution API saiu (decisão de 07/12/2026)."""
+    """WhatsApp pela Cloud API oficial da Meta (módulo ``mooduo_whatsapp``). Ou Evolution, quando selecionada pela empresa."""
     from ..mooduo_whatsapp import envio_wa as WA
     from ..mooduo_whatsapp.cloud_api import WhatsAppErro
 
     try:
+        if _cfg(env, "usar_evolution", False):
+            from ..mooduo_whatsapp_evolution import envio as EVO
+
+            return EVO.enviar_notificacao(env, n, texto, abrir=abrir)
         return WA.enviar_notificacao(env, n, texto, abrir=abrir)
     except WhatsAppErro as exc:
         erro = EnvioErro(str(exc))

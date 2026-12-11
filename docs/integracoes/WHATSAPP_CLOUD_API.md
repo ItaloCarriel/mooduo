@@ -1,6 +1,6 @@
 # WhatsApp pela Cloud API oficial da Meta (módulo `mooduo_whatsapp`)
 
-Decisão do Italo em 07/12/2026: o WhatsApp automático usa a **API oficial da Meta (Cloud API)**. A Evolution API saiu.
+Decisão do Italo em 07/12/2026: o WhatsApp automático usa a **API oficial da Meta (Cloud API)**. A Evolution voltou como módulo opcional independente em 11/12/2026; veja [WhatsApp pela Evolution](WHATSAPP_EVOLUTION.md).
 O WhatsApp é um **módulo opcional** (`mooduo_whatsapp`, instalado em Apps). A fila continua sendo a `svc.notificacao` do
 módulo de Serviços. Sem o módulo, a mensagem de WhatsApp fica pendente e é enviada à mão pelo link `wa.me`.
 

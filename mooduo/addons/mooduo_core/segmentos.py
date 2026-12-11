@@ -65,6 +65,9 @@ OPCIONAIS: dict[str, dict] = {
                          "descricao": "Canais de conversa da equipe, com anexos, áudio e menções. A conversa e as atividades "
                                       "da ordem de serviço continuam valendo com o chat desligado.",
                          "dados": ["msg_canal"], "so_a_mao": True},
+    "mooduo_mcp": {"rotulo": "Conexões MCP",
+                   "descricao": "Conexões de IA somente leitura, autorizadas nesta empresa.",
+                   "so_a_mao": True},
 }
 
 # Ramos de atividade: código, rótulo, módulos opcionais que o ramo liga, ramo do app Serviços (servicos.tipo_padrao).

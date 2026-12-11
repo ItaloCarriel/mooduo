@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}{{ conexao[1] if conexao else 'Conexões MCP' }}{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Conexões MCP', '/integracoes/mcp'), (conexao[1] if conexao else ('Chave criada' if chave_mcp else 'Novo'), None)]) }}
+    <div class="o-form-buttons">
+    {% if conexao and conexao[4] == 'Válida' %}<a class="o-btn o-btn-secondary" href="/integracoes/mcp/{{ conexao[0] }}/ferramentas.json">Exportar ferramentas</a>{% endif %}
+    {% if not conexao and not chave_mcp %}<button class="o-btn o-btn-primary" type="submit" form="mcp-form">Emitir chave</button>{% endif %}
+    <a class="o-btn o-btn-secondary" href="/integracoes/mcp">{{ 'Voltar à lista' if conexao or chave_mcp else 'Descartar' }}</a>
+    </div>
+  </div>
+</div>
+<div class="o-content o-form-view"><div class="o-form-renderer"><div class="o-form-sheet">
+  {% if erro_mcp %}<p role="alert" class="o-alert o-alert-danger">{{ erro_mcp }}</p>{% endif %}
+  {% if chave_mcp %}
+  <div class="o-title"><h1>Chave criada</h1></div>
+  <p>Copie a chave agora. Ela não será exibida novamente.</p>
+  <div class="o-group"><div class="o-field">
+    <label for="mcp-chave">Chave</label>
+    <div class="o-field-widget"><input id="mcp-chave" type="text" readonly value="{{ chave_mcp }}" autocomplete="off" spellcheck="false"></div>
+  </div></div>
+  {% elif conexao %}
+  <div class="o-title"><h1>{{ conexao[1] }}</h1></div>
+  <div class="o-group">
+    <div class="o-field"><span class="o-label">Responsável</span><div class="o-field-widget">{{ conexao[2] }}</div></div>
+    <div class="o-field"><span class="o-label">Validade</span><div class="o-field-widget">{{ conexao[3].strftime('%d/%m/%Y') }}</div></div>
+    <div class="o-field"><span class="o-label">Situação</span><div class="o-field-widget">{{ conexao[4] }}</div></div>
+  </div>
+  {% if conexao[4] != 'Revogada' %}
+  <form method="post" action="/integracoes/mcp/{{ conexao[0] }}/revogar" data-confirm="A chave deixa de funcionar imediatamente." data-confirm-title="Revogar conexão?" data-confirm-ok="Revogar">
+    {{ csrf_campo() }}<input type="hidden" name="mcp_csrf" value="{{ csrf_token() }}">
+    <button type="submit" class="o-btn o-btn-secondary">Revogar</button>
+  </form>
+  {% endif %}
+  {% else %}
+  <div class="o-title"><h1>Nova conexão</h1></div>
+  <form id="mcp-form" method="post" action="/integracoes/mcp" autocomplete="off">
+    {{ csrf_campo() }}<input type="hidden" name="mcp_csrf" value="{{ csrf_token() }}">
+    <div class="o-group">
+      <div class="o-field"><label for="mcp-nome">Nome</label>
+        <div class="o-field-widget"><input id="mcp-nome" name="nome" required minlength="2" maxlength="80" placeholder="Ex.: Assistente de catálogo"></div>
+      </div>
+      <div class="o-field"><label for="mcp-usuario">Usuário responsável</label>
+        <div class="o-field-widget"><select id="mcp-usuario" name="usuario" required>
+          <option value="">Selecione</option>{% for id,nome in usuarios %}<option value="{{ id }}">{{ nome }}</option>{% endfor %}
+        </select></div>
+      </div>
+      <div class="o-field"><label for="mcp-validade">Validade</label>
+        <div class="o-field-widget"><select id="mcp-validade" name="validade"><option value="7">7 dias</option><option selected value="30">30 dias</option><option value="90">90 dias</option></select></div>
+      </div>
+    </div>
+  </form>
+  {% endif %}
+  <p class="o-muted">Escopo: consultar nome e SKU de produtos ativos da empresa, respeitando o acesso do responsável.</p>
+  <p class="o-muted">Use HTTPS e MCP Streamable HTTP em <code>/mcp</code>, com <code>Authorization: Bearer &lt;chave&gt;</code>.</p>
+</div></div></div>
+{% endblock %}

@@ -1,0 +1,292 @@
+"""MCP stateless Streamable HTTP (respostas JSON), sem OAuth ou escrita."""
+from __future__ import annotations
+
+import json
+from collections import deque
+from hmac import compare_digest
+from threading import Lock
+from time import monotonic
+from urllib.parse import urlencode
+from uuid import UUID
+
+from fastapi import APIRouter, Form, HTTPException, Request
+from fastapi.responses import JSONResponse, RedirectResponse, Response
+from starlette.concurrency import run_in_threadpool
+
+from .. import db
+from ..addons.mooduo_mcp import conexoes as C
+from ..orm import Filter
+from ..orm.env import AccessError, Environment
+from .limite_login import ip_do_cliente
+
+router = APIRouter()
+LIMIT = 32768
+VERSOES = ("2025-11-25", "2025-06-18", "2025-03-26")
+MODELO = "core.produto"
+NOME = "buscar_produtos"
+BASE = "/integracoes/mcp"
+STATUS = ("Válida","Expirada","Revogada","Sem acesso")
+FERRAMENTA = {
+    "name": NOME,
+    "description": "Busca produtos ativos por nome ou SKU na empresa da conexão. Somente leitura.",
+    "inputSchema": {"type":"object","properties":{
+        "busca":{"type":"string","minLength":2,"maxLength":120},
+        "limite":{"type":"integer","minimum":1,"maximum":30},
+    },"required":["busca"],"additionalProperties":False},
+    "annotations":{"readOnlyHint":True,"destructiveHint":False,"idempotentHint":True,"openWorldHint":False},
+}
+HEADERS = {"Cache-Control":"no-store", "X-Content-Type-Options":"nosniff"}
+_LOCK = Lock()
+_JANELAS = {}
+
+
+def _permitir(chave, limite):
+    agora = monotonic()
+    with _LOCK:
+        if len(_JANELAS) >= 4096:
+            for antiga, q in tuple(_JANELAS.items()):
+                if not q or q[-1] <= agora - 60:
+                    _JANELAS.pop(antiga,None)
+        if chave not in _JANELAS and len(_JANELAS) >= 4096:
+            return False
+        q = _JANELAS.setdefault(chave,deque())
+        while q and q[0] <= agora - 60:
+            q.popleft()
+        if len(q) >= limite:
+            return False
+        q.append(agora)
+    return True
+
+
+def _limite():
+    return Response(status_code=429,headers={**HEADERS,"Retry-After":"60"})
+
+
+def _resposta(ident, *, result=None, erro=None):
+    return JSONResponse({"jsonrpc":"2.0","id":ident,**({"error":erro} if erro else {"result":result})},
+                        headers=HEADERS)
+
+
+def _erro(ident, codigo, mensagem):
+    return _resposta(ident, erro={"code":codigo,"message":mensagem})
+
+
+def _texto(objeto, *, falha=False):
+    return {"content":[{"type":"text","text":json.dumps(objeto,ensure_ascii=False)}],"isError":falha}
+
+
+def _disponivel(env, escopo):
+    return escopo == "produtos.ler" and MODELO in env and env.acesso.pode(MODELO,"read")
+
+
+def _catalogo(env, escopo):
+    return {"tools": [FERRAMENTA] if _disponivel(env,escopo) else []}
+
+
+def _chamar(env, parametros):
+    if parametros.get("name") != NOME:
+        raise ValueError()
+    args = parametros.get("arguments",{})
+    if not isinstance(args,dict) or set(args)-{"busca","limite"}:
+        raise ValueError()
+    busca = args.get("busca")
+    limite = args.get("limite",20)
+    if not isinstance(busca,str) or not 2 <= len(busca.strip()) <= 120 or type(limite) is not int or not 1 <= limite <= 30:
+        raise ValueError()
+    busca = busca.strip()
+    filtro = Filter.and_(Filter.eq("company_id",env.company_id), Filter.eq("ativo",True),
+                         Filter.or_(Filter.ilike("nome",busca),Filter.ilike("sku",busca)))
+    produtos = env[MODELO].search(filtro, limit=limite)
+    return _texto({"produtos":[{"sku":p.sku,"nome":p.nome} for p in produtos],"quantidade":len(produtos)})
+
+
+def _processar(token, corpo, versao):
+    empresa = C.empresa_do_token(token)
+    if not empresa:
+        return _sem_chave()
+    with db.pooled_env(user_id=None,company_id=empresa,company_ids=[empresa]) as anonimo:
+        principal = C.autenticar(anonimo,token)
+        if not principal:
+            return _sem_chave()
+        conexao, usuario, escopo = principal
+        if not _permitir(("conexao",conexao), 90):
+            return _limite()
+        env = Environment(anonimo.conn,user_id=usuario,company_id=empresa,company_ids=[empresa],
+                          node_id=anonimo.node_id,node_tag=anonimo.node_tag)
+        env.apply_db_context()
+        if versao and versao not in VERSOES:
+            return JSONResponse({"erro":"Versão MCP não suportada."},status_code=400,headers=HEADERS)
+        try:
+            req = json.loads(corpo)
+        except (ValueError,RecursionError):
+            return _erro(None,-32700,"JSON inválido.")
+        if not isinstance(req,dict) or req.get("jsonrpc") != "2.0" or not isinstance(req.get("method"),str):
+            return _erro(None,-32600,"Requisição inválida.")
+        metodo, ident, params = req["method"], req.get("id"), req.get("params",{})
+        if "id" in req and ident is not None and type(ident) not in (int,str):
+            return _erro(None,-32600,"Identificador inválido.")
+        if "id" not in req:
+            return Response(status_code=202,headers=HEADERS)
+        if not isinstance(params,dict):
+            return _erro(ident,-32602,"Parâmetros inválidos.")
+        if metodo == "initialize":
+            pedido = params.get("protocolVersion")
+            return _resposta(ident,result={"protocolVersion":pedido if pedido in VERSOES else VERSOES[0],
+                "serverInfo":{"name":"Mooduo","version":"0.1.0"},"capabilities":{"tools":{"listChanged":False}}})
+        if metodo == "ping":
+            return _resposta(ident,result={})
+        if metodo == "tools/list":
+            return _resposta(ident,result=_catalogo(env,escopo))
+        if metodo == "tools/call":
+            if not _disponivel(env,escopo):
+                return _resposta(ident,result=_texto({"erro":"Ferramenta indisponível."},falha=True))
+            try:
+                with anonimo.conn.transaction():
+                    return _resposta(ident,result=_chamar(env,params))
+            except ValueError:
+                return _erro(ident,-32602,"Ferramenta ou parâmetros inválidos.")
+            except AccessError:
+                return _resposta(ident,result=_texto({"erro":"Ferramenta indisponível."},falha=True))
+        return _erro(ident,-32601,"Método não encontrado.")
+
+
+def _sem_chave():
+    return JSONResponse({"erro":"Credencial inválida ou expirada."},status_code=401,
+                        headers={**HEADERS,"WWW-Authenticate":"Bearer"})
+
+
+@router.post("/mcp")
+async def mcp(request: Request):
+    # Credenciais privadas não são destinadas a JavaScript de outras origens.
+    if "origin" in request.headers:
+        return Response(status_code=403,headers=HEADERS)
+    if not _permitir(("ip",ip_do_cliente(request)), 240):
+        return _limite()
+    auth = request.headers.get("authorization","")
+    tipo, sep, token = auth.partition(" ")
+    if not sep or tipo.lower() != "bearer" or not C.empresa_do_token(token):
+        return _sem_chave()
+    if request.headers.get("content-type","").split(";",1)[0].strip().lower() != "application/json":
+        return Response(status_code=415,headers=HEADERS)
+    corpo = bytearray()
+    async for bloco in request.stream():
+        if len(corpo)+len(bloco)>LIMIT:
+            return Response(status_code=413,headers=HEADERS)
+        corpo.extend(bloco)
+    return await run_in_threadpool(_processar,token,corpo,request.headers.get("mcp-protocol-version"))
+
+
+@router.api_route("/mcp", methods=["GET","DELETE"], include_in_schema=False)
+def sem_stream():
+    return Response(status_code=405,headers={**HEADERS,"Allow":"POST"})
+
+
+def _contexto(request):
+    from .app import load_context
+
+    ctx = load_context(request)
+    if not ctx["user"].get("is_admin"):
+        raise HTTPException(403)
+    return ctx
+
+
+def _csrf_admin(request, fornecido):
+    esperado = request.session.get("csrf","")
+    if not esperado or not compare_digest(esperado.encode(), fornecido[:128].encode()):
+        raise HTTPException(403)
+
+
+def _pagina(request,ctx,template,**contexto):
+    from .app import render
+
+    r = render(request,template,ctx,**contexto)
+    r.headers.update(HEADERS)
+    r.headers["Referrer-Policy"] = "no-referrer"
+    return r
+
+
+def _admin_env(ctx):
+    return db.pooled_env(user_id=ctx["user"]["id"],company_id=ctx["company_id"],company_ids=[ctx["company_id"]])
+
+
+def _exigir(env):
+    if not C.habilitado(env):
+        raise HTTPException(404)
+
+
+@router.get(BASE)
+def painel(request: Request, q: str="", f: str="", offset: int=0):
+    ctx = _contexto(request)
+    q, f, offset = q.strip()[:120], f if f in STATUS else "", max(0, min(offset, 100000))
+    with _admin_env(ctx) as env:
+        if not C.habilitado(env):
+            return _pagina(request,ctx,"mcp_conexoes.html",mcp_desligado=True)
+        conexoes,total = C.listar(env,q,f,offset,40)
+    facets = []
+    if q:
+        facets.append({"kind":"search","label":q,"remove":BASE + ("?"+urlencode({"f":f}) if f else "")})
+    if f:
+        facets.append({"kind":"filter","label":f,"remove":BASE + ("?"+urlencode({"q":q}) if q else "")})
+    return _pagina(request,ctx,"mcp_conexoes.html",conexoes=conexoes,statuses=STATUS,
+                   q=q,f=f,facets=facets,offset=offset,total=total)
+
+
+@router.get(BASE+"/novo")
+def novo(request: Request):
+    ctx = _contexto(request)
+    with _admin_env(ctx) as env:
+        _exigir(env)
+        return _pagina(request,ctx,"mcp_conexao_form.html",usuarios=C.membros(env))
+
+
+@router.get(BASE+"/{conexao:uuid}")
+def detalhe(request: Request, conexao: UUID):
+    ctx = _contexto(request)
+    with _admin_env(ctx) as env:
+        _exigir(env)
+        linhas,_ = C.listar(env,referencia=conexao,limite=1)
+        if not linhas:
+            raise HTTPException(404)
+    return _pagina(request,ctx,"mcp_conexao_form.html",conexao=linhas[0])
+
+
+@router.get(BASE+"/{conexao:uuid}/ferramentas.json")
+def exportar_ferramentas(request: Request, conexao: UUID):
+    ctx = _contexto(request)
+    with _admin_env(ctx) as env:
+        _exigir(env)
+        principal = C.principal_exportacao(env,conexao)
+        if not principal:
+            raise HTTPException(404)
+        usuario, escopo = principal
+        destino = Environment(env.conn,user_id=usuario,company_id=env.company_id,
+                              company_ids=[env.company_id],node_id=env.node_id,node_tag=env.node_tag)
+        destino.apply_db_context()
+        resultado = _catalogo(destino,escopo)
+    return JSONResponse(resultado,headers={**HEADERS,
+        "Content-Disposition": 'attachment; filename="mooduo-mcp-ferramentas.json"'})
+
+
+@router.post("/integracoes/mcp")
+def emitir(request: Request, nome: str=Form(...), usuario: UUID=Form(...), validade: int=Form(30),
+           mcp_csrf: str=Form("")):
+    ctx = _contexto(request)
+    _csrf_admin(request,mcp_csrf)
+    with _admin_env(ctx) as env:
+        _exigir(env)
+        try:
+            chave = C.emitir(env,nome,usuario,validade)
+        except C.ConexaoErro as exc:
+            return _pagina(request,ctx,"mcp_conexao_form.html",usuarios=C.membros(env),erro_mcp=str(exc))
+    return _pagina(request,ctx,"mcp_conexao_form.html",chave_mcp=chave)
+
+
+@router.post("/integracoes/mcp/{conexao:uuid}/revogar")
+def revogar(request: Request, conexao: UUID, mcp_csrf: str=Form("")):
+    ctx = _contexto(request)
+    _csrf_admin(request,mcp_csrf)
+    with _admin_env(ctx) as env:
+        _exigir(env)
+        if not C.revogar(env,conexao):
+            raise HTTPException(404)
+    return RedirectResponse("/integracoes/mcp",status_code=303,headers=HEADERS)

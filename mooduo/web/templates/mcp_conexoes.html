@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Conexões MCP{% endblock %}
+{% block content %}
+{% if mcp_desligado %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Conexões MCP', None)]) }}</div>
+</div>
+<div class="o-content">
+  <p class="o-muted o-intro">As Conexões MCP estão desativadas nesta empresa.</p>
+  <a class="o-btn o-btn-primary" href="/configuracoes/modulos-empresa">Módulos por empresa</a>
+</div>
+{% else %}
+{% set filtro %}
+<div class="o-search-col"><h3>{{ ui.icon('filter') }} Situação</h3>
+  {% for situacao in statuses %}
+  <a class="o-search-opt {% if f == situacao %}on{% endif %}" href="{{ url_with(request, f=None if f == situacao else situacao, offset=None) }}">
+    <span class="o-check">{% if f == situacao %}{{ ui.icon('check') }}{% endif %}</span>{{ situacao }}
+  </a>
+  {% endfor %}
+</div>
+{% endset %}
+<div class="o-control-panel">
+  <div class="o-cp-left"><a class="o-btn o-btn-primary" href="/integracoes/mcp/novo">Novo</a>{{ ui.breadcrumbs([('Conexões MCP', None)]) }}</div>
+  <div class="o-cp-center">{{ ui.searchview('/integracoes/mcp', q, facets, hidden={'f': f}, placeholder='Buscar por conexão ou responsável', custom_filters=filtro) }}</div>
+  <div class="o-cp-right">{{ ui.pager(offset, 40, total) }}</div>
+</div>
+<div class="o-content">
+  {% if conexoes %}
+  <table class="o-list"><thead><tr><th>Conexão</th><th>Responsável</th><th>Validade</th><th>Situação</th></tr></thead>
+  <tbody>{% for id,nome,usuario,validade,situacao in conexoes %}<tr data-href="/integracoes/mcp/{{ id }}">
+    <td data-label="Conexão"><a href="/integracoes/mcp/{{ id }}">{{ nome }}</a></td>
+    <td data-label="Responsável">{{ usuario }}</td><td data-label="Validade">{{ validade.strftime('%d/%m/%Y') }}</td>
+    <td data-label="Situação"><span class="o-badge o-badge-{{ 'ok' if situacao == 'Válida' else ('err' if situacao == 'Revogada' else 'muted') }}">{{ situacao }}</span></td>
+  </tr>{% endfor %}</tbody></table>
+  {% else %}<p class="o-muted o-intro">{{ 'Nenhuma conexão encontrada para esse filtro.' if q or f else 'Nenhuma conexão. Crie uma para autorizar um cliente de IA nesta empresa.' }}</p>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

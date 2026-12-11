@@ -1,0 +1,13 @@
+name: mooduo_mcp
+display_name: "Conexões MCP"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
+license: "Proprietary"
+author: "Mooduo"
+category: "Integrações"
+summary: "Conecta clientes de IA compatíveis com MCP por credenciais revogáveis e acesso restrito."
+application: true
+runtime: node_only
+depends: [mooduo_core, mooduo_settings]
+auto_install: false
+on_demand: true

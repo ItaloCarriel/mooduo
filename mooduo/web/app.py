@@ -1408,6 +1408,9 @@ APPS: list[dict] = [
     {"key": "estoque", "name": "Estoque", "href": "/estoque", "module": "mooduo_estoque", "prefixes": ("/estoque",),
      "dentro_de": "catalogo",
      "menus": [("Saldo", "/estoque"), ("Movimentos", "/estoque/movimentos")]},
+    {"key": "mcp", "name": "Conexões MCP", "href": "/integracoes/mcp", "module": "mooduo_mcp",
+     "prefixes": ("/integracoes/mcp",),
+     "menus": [("Conexões", "/integracoes/mcp")]},
 ]
 # Menus que só administradores veem (as telas também recusam quem não é).
 ADMIN_MENUS = {"Usuários e Empresas", "Comunicação"}
@@ -1415,7 +1418,7 @@ ADMIN_MENUS = {"Usuários e Empresas", "Comunicação"}
 DEV_MENUS = {"Técnico"}
 MODULE_APP = {a["module"]: a["key"] for a in APPS if not a.get("href")}
 MODULE_APP.update({"mooduo_core": "catalogo", "mooduo_sync": "sincronizacao", "mooduo_pos_base": "pdv",
-                   "mooduo_pos_retail": "pdv", "mooduo_settings": "configuracoes"})
+                   "mooduo_pos_retail": "pdv", "mooduo_settings": "configuracoes", "mooduo_mcp": "mcp"})
 
 
 def installed_modules(conn) -> set[str]:
@@ -2262,6 +2265,7 @@ ROTAS_SOB_DEMANDA = {
     "mooduo_entregas": ["entregas_web"],                    # painel (/entregas) e registro por item
     "mooduo_locacao": ["locacao_web"],                      # contratos, retirada e devolução, disponibilidade (/locacao)
     "mooduo_mensagens": ["chat_web"],                       # app Chat (canais); desligado na empresa: guarda_modulos dá 404
+    "mooduo_mcp": ["mcp_web"],
 }
 _rotas_carregadas: set[str] = set()
 _modulos_ativos: set[str] | None = None            # None: sem banco para consultar, tudo vale (ferramentas, documentação)

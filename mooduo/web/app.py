@@ -1452,6 +1452,8 @@ def apps_for(installed: set[str], conn=None) -> list[dict]:
     out = []
     for a in APPS:
         ready = bool(a.get("href")) and a["module"] in installed
+        if a["key"] == "whatsapp_evolution" and not ready:
+            continue
         if a['key'] == 'financeiro' and 'mooduo_infinitepay' in installed:
             a = {**a, 'menus': [*a['menus'], ('InfinitePay', [('Cobranças', '/infinitepay'),
                                                             ('Conta recebedora', '/infinitepay/contas')])]}

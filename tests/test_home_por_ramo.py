@@ -11,7 +11,8 @@ from fastapi.testclient import TestClient
 
 from mooduo.seed import ADMIN_PASSWORD, DEMO_PASSWORD  # senhas descartáveis dos testes (tests/conftest.py)
 
-COMUNS = ["vendas", "compras", "catalogo", "contatos", "financeiro", "a_pagar", "a_receber", "fiscal", "apps", "configuracoes"]
+COMUNS = ["vendas", "compras", "catalogo", "contatos", "financeiro", "a_pagar", "a_receber", "fiscal",
+          "whatsapp_evolution", "apps", "configuracoes"]
 # ramo (core_company.atividade) → ícones esperados na home do administrador, em ordem (sem Site: não é de nenhum ramo)
 RAMOS = {
     "servicos.barbearia": ["barbearia", *COMUNS],
@@ -99,13 +100,21 @@ def test_ordem_da_lista_e_studio_antes_de_apps(monkeypatch):
     for ramo in ("restaurante", "petshop", "salao", "barbearia", "oficina", "refrigeracao", "loja_roupas"):
         assert chaves.index(ramo) < chaves.index("servicos") < chaves.index("pdv")
     # A Pagar e A Receber ficam logo depois do Financeiro (tiles nativos: não dependem de módulo opcional)
-    assert chaves[chaves.index("pdv"):chaves.index("pdv") + 15] == [
+    assert chaves[chaves.index("pdv"):chaves.index("pdv") + 16] == [
         "pdv", "vendas", "compras", "entregas", "catalogo", "contatos", "financeiro", "a_pagar", "a_receber", "fiscal",
-        "frete", "site", "chat", "apps", "configuracoes"]
+        "frete", "site", "chat", "whatsapp_evolution", "apps", "configuracoes"]
     monkeypatch.setattr(A, "custom_apps", lambda conn: [{"key": "x_meu", "name": "Meu app", "href": "/x/meu",
                                                          "module": "x_meu", "ready": True, "menus": []}])
     lista = [a["key"] for a in A.apps_for(set(), conn=object())]
     assert lista.index("x_meu") == lista.index("apps") - 1
+
+
+def test_evolution_aparece_apenas_depois_de_instalar():
+    A = _web()
+    key = "whatsapp_evolution"
+    assert all(a["key"] != key for a in A.apps_for(set()))
+    tile = next(a for a in A.apps_for({"mooduo_whatsapp_evolution"}) if a["key"] == key)
+    assert tile["ready"] and tile["href"] == "/whatsapp-evolution"
 
 
 def test_app_apps_sem_o_tecnico_repetido():

@@ -7,7 +7,7 @@ import secrets
 from uuid import UUID, uuid4
 
 MODULO = "mooduo_mcp"
-TOKEN = re.compile(r"mooduo_mcp\.([0-9a-f]{32})\.([0-9a-f]{64})")
+TOKEN = re.compile(r"(?:mooduo_mcp|mooduo_oauth)\.([0-9a-f]{32})\.([0-9a-f]{64})")
 
 
 class ConexaoErro(ValueError):

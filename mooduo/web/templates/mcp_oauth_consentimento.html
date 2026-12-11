@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Autorizar conexão MCP{% endblock %}
+{% block content %}
+<div class="o-control-panel"><div class="o-cp-left">
+  {{ ui.breadcrumbs([('Conexões MCP','/integracoes/mcp'),('Autorizar conexão',None)]) }}
+  <div class="o-form-buttons">
+    <button class="o-btn o-btn-primary" type="submit" form="mcp-consent" name="decisao" value="aceitar">Autorizar leitura</button>
+    <button class="o-btn o-btn-secondary" type="submit" form="mcp-consent" name="decisao" value="negar">Cancelar</button>
+  </div>
+</div></div>
+<div class="o-content o-form-view"><div class="o-form-renderer">
+  <form id="mcp-consent" class="o-form-sheet" method="post" action="/mcp/oauth/consent">
+    {{ csrf_campo() }}
+    <input type="hidden" name="mcp_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="rid" value="{{ rid }}">
+    <div class="o-title"><h1>Autorizar conexão MCP</h1></div>
+    <p><strong>{{ destino }}</strong> poderá consultar nomes e códigos de produtos ativos da empresa <strong>{{ empresa_nome }}</strong>, conforme suas permissões.</p>
+    <p>A conexão não pode criar, editar ou excluir registros. Você pode revogá-la em Conexões MCP.</p>
+  </form>
+</div></div>
+{% endblock %}

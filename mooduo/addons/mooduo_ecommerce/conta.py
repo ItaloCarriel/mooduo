@@ -85,7 +85,8 @@ def entrar(env, site, *, email, senha, ip):
     _validar_tentativa(site.id, ip, email, "entrar")
     cliente = env.conn.execute("""SELECT id,senha_hash FROM ecommerce_cliente
         WHERE company_id=%s AND site_id=%s AND email=%s AND ativo""", (env.company_id, site.id, email)).fetchone()
-    if not verify_password(senha, cliente[1] if cliente else _DUMMY) or not cliente:
+    hash_senha = cliente[1] if cliente else None
+    if not verify_password(senha, hash_senha or _DUMMY) or not hash_senha:
         raise ContaErro("E-mail ou senha incorretos.")
     return _sessao(env, site, cliente[0])
 

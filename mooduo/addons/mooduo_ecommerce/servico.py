@@ -139,8 +139,9 @@ def fechar(env, site, *, chave, quantidades, dados, entrega_id, pagamento_id, to
     if not linhas or len(linhas) != len(quantidades):
         raise LojaErro("O carrinho mudou. Confira os produtos disponíveis antes de enviar.")
     validar_quantidades(env, quantidades)
-    nome = cliente["nome"]
-    email = cliente["email"]
+    nome = cliente["nome"] if cliente["email"] else " ".join(dados["nome"].split())
+    # Contas SMS podem indicar somente um e-mail de contato do pedido, sem vincular identidades.
+    email = cliente["email"] or dados["email"].strip().lower()
     telefone = dados["telefone"].strip()
     if not 2 <= len(nome) <= 120 or len(email) > 254 or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
         raise LojaErro("Informe nome e e-mail válidos.")

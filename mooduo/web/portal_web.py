@@ -51,6 +51,20 @@ def _guardar_sessao(request, site, dados=None):
         request.session.pop(SESSAO, None)
 
 
+def revogar_sessao(request, env, site):
+    contas.sair(env, site, _sessao(request, site).get("token"))
+    _guardar_sessao(request, site)
+
+
+def _encerrar_loja(request, env, site):
+    if loja_servico.instalada(env):
+        from .ecommerce_web import _logout_loja, _subsessao
+
+        loja = _subsessao(request, site, criar=False)
+        if loja:
+            _logout_loja(env, site, request, loja)
+
+
 def csrf_atual(request, site, *, criar=False):
     return _sessao(request, site, criar).get("csrf", "")
 
@@ -144,9 +158,9 @@ def _dados_documentos(request, chave, env, site, cliente):
     return [{**doc, "url": prefixo + doc["referencia"]} for doc in docs.listar(env, site, parceiro)]
 
 
-def _documentos_loja(request, chave, env, site):
-    loja = _loja_atual(request, env, site)
-    if not loja:
+def _documentos_loja(env, site, identidade):
+    conta_id = identidade.get("id_loja")
+    if not conta_id:
         return []
     from .ecommerce_web import ROTULOS
 
@@ -154,7 +168,7 @@ def _documentos_loja(request, chave, env, site):
              "data": data.date(), "estado": ROTULOS.get(estado, "Recebido"), "total": total}
             for codigo, data, estado, total in env.conn.execute("""SELECT numero, criado_em, estado, subtotal+frete
                 FROM ecommerce_pedido WHERE company_id=%s AND site_id=%s AND cliente_loja_id=%s
-                ORDER BY criado_em DESC LIMIT 100""", (env.company_id, site.id, loja["id"]))]
+                ORDER BY criado_em DESC LIMIT 100""", (env.company_id, site.id, conta_id))]
 
 
 def renderiza(request, chave, env, site, caminho):
@@ -167,7 +181,7 @@ def renderiza(request, chave, env, site, caminho):
         return _pintar(request, chave, env, site, "inicio", "Minha conta", identidade=identidade,
                        subtitulo=f"Olá, {identidade['nome']}.",
                        documentos=_dados_documentos(request, chave, env, site, identidade)
-                       + _documentos_loja(request, chave, env, site))
+                       + _documentos_loja(env, site, identidade))
     if caminho == "/conta/esqueci":
         return _pintar(request, chave, env, site, "esqueci", "Redefinir senha", acao_url=base + caminho)
     if caminho in ("/conta/convite", "/conta/redefinir"):
@@ -204,7 +218,8 @@ def entrar(request: Request, chave: str, csrf: str = Form(""), email: str = Form
                 token_loja = loja_conta.entrar(env, site, email, senha, ip_do_cliente(request))
                 _login_ok(env, site, request, _subsessao(request, site), token_loja)
             else:
-                contas.sair(env, site, _sessao(request, site).get("token"))
+                _encerrar_loja(request, env, site)
+                revogar_sessao(request, env, site)
                 _guardar_sessao(request, site, {"csrf": novo_token(), "token": token})
         except (contas.PortalErro, loja_conta.ContaErro):
             return _pintar(request, chave, env, site, "login", "Área do cliente", erro=contas.FALHA, status=400)
@@ -215,17 +230,8 @@ def entrar(request: Request, chave: str, csrf: str = Form(""), email: str = Form
 def sair(request: Request, chave: str, csrf: str = Form("")):
     with _ambiente(chave) as (env, site):
         _csrf(request, site, csrf)
-        contas.sair(env, site, _sessao(request, site).get("token"))
-        _guardar_sessao(request, site)
-        if loja_servico.instalada(env):
-            from .ecommerce_web import SESSAO as CHAVE_LOJA, _subsessao
-            loja = _subsessao(request, site, criar=False)
-            if loja:
-                loja_conta.sair(env, site, loja.pop("cliente_token", None))
-                for k in ("fretes", "ultimo", "ultimo_chave", "ultimo_cliente", "sms_desafio"):
-                    loja.pop(k, None)
-                loja.update(token=novo_token())
-                request.session[CHAVE_LOJA] = loja
+        revogar_sessao(request, env, site)
+        _encerrar_loja(request, env, site)
         return _ir(base_publica(request, chave) + "/")
 
 
@@ -271,6 +277,9 @@ def aceitar(request: Request, chave: str, finalidade: str, csrf: str = Form(""),
             if vincular and not loja:
                 raise contas.PortalErro(contas.LINK_INVALIDO)
             sessao = contas.aceitar(env, site, token=token, finalidade=finalidade, senha=senha, conta_loja=loja)
+            if not vincular:
+                _encerrar_loja(request, env, site)
+            revogar_sessao(request, env, site)
             _guardar_sessao(request, site, {"csrf": novo_token(), "token": sessao})
         except (contas.PortalErro, loja_conta.ContaErro):
             return _pintar(request, chave, env, site, "erro", "Acesso ao portal",

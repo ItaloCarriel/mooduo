@@ -145,7 +145,7 @@ def entrar(env, site, email, senha):
     row = env.conn.execute("""SELECT c.id,c.senha_hash FROM site_portal_conta c JOIN core_parceiro p
         ON p.id=c.parceiro_id AND p.company_id=c.company_id
         WHERE c.company_id=%s AND site_id=%s AND c.email=%s AND c.ativa AND c.aceita_em IS NOT NULL
-          AND p.deleted_at IS NULL AND lower(trim(p.email))=c.email""", (*_chave(env, site), e)).fetchone()
+          AND p.deleted_at IS NULL AND lower(trim(p.email))=c.email FOR UPDATE OF c""", (*_chave(env, site), e)).fetchone()
     senha_hash = row[1] if row else None
     if not 1 <= len(senha) <= 128 or not verify_password(senha, senha_hash or _SIMULADO) or not senha_hash:
         raise PortalErro(FALHA)
@@ -169,7 +169,7 @@ def identidade(env, site, *, token=None, conta_loja=None):
         row = env.conn.execute(consulta + " WHERE " + regra + " AND c.cliente_loja_id=%s AND c.email=%s",
                                (*chave, conta_loja["id"], email_norm(conta_loja.get("email")))).fetchone()
         if row:
-            return {"parceiro_id": row[0], "nome": row[1], "tipo": "portal"}
+            return {"parceiro_id": row[0], "nome": row[1], "tipo": "portal", "id_loja": conta_loja["id"]}
     return None
 
 

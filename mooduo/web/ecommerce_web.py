@@ -71,13 +71,20 @@ def _callback_google(request, chave):
     return str(request.url.replace(path=_base(request,chave) + "/conta/google/retorno", query="", fragment=""))
 
 
-def _login_ok(env, site, request, sessao, nova):
-    A.sair(env, site, sessao.get("cliente_token"))
-    sessao["cliente_token"] = nova
+def _logout_loja(env, site, request, sessao):
+    A.sair(env, site, sessao.pop("cliente_token", None))
     for k in ("fretes", "ultimo", "ultimo_chave", "ultimo_cliente", "sms_desafio"):
         sessao.pop(k, None)
     sessao.update(token=novo_token(), chave=str(uuid.uuid4()))
     request.session[SESSAO] = sessao
+
+
+def _login_ok(env, site, request, sessao, nova):
+    from .portal_web import revogar_sessao
+
+    revogar_sessao(request, env, site)
+    _logout_loja(env, site, request, sessao)
+    sessao["cliente_token"] = nova
 
 
 def _no_cache(response):
@@ -309,7 +316,10 @@ async def acao_publica(request, chave):
             if acao in {"entrar", "cadastrar", "sair"}:
                 try:
                     if acao == "sair":
-                        A.sair(env, site, sessao.pop("cliente_token", None))
+                        from .portal_web import revogar_sessao
+
+                        revogar_sessao(request, env, site)
+                        _logout_loja(env, site, request, sessao)
                     else:
                         ip = ip_do_cliente(request)
                         identidade = {"email": form.get("email", ""), "senha": form.get("senha", ""), "ip": ip}
@@ -319,15 +329,10 @@ async def acao_publica(request, chave):
                             nova = await run_in_threadpool(A.cadastrar, env, site, nome=form.get("nome", ""), **identidade)
                         else:
                             nova = await run_in_threadpool(A.entrar, env, site, **identidade)
-                        A.sair(env, site, sessao.get("cliente_token"))
-                        sessao["cliente_token"] = nova
+                        _login_ok(env, site, request, sessao, nova)
                 except A.ContaErro as exc:
                     return render_loja(request, chave, env, site, S.LOJA + "/conta", erro=str(exc), codigo=422,
                                        dados={"email":form.get("email", "")[:254],"nome":form.get("nome", "")[:120]})
-                for k in ("fretes", "ultimo", "ultimo_chave", "ultimo_cliente", "sms_desafio"):
-                    sessao.pop(k, None)
-                sessao.update(token=novo_token(), chave=str(uuid.uuid4()))
-                request.session[SESSAO] = sessao
                 return _no_cache(RedirectResponse(destino, status_code=303))
             if acao == "remover" and pid:
                 quantidades.pop(pid,None)

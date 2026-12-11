@@ -205,6 +205,10 @@ def _publico(request: Request, chave: str, caminho: str):
         from ..addons.mooduo_ecommerce.servico import LOJA, instalada
 
         normalizado = "/" + caminho.strip("/")
+        if site.no_ar and (normalizado == "/conta" or normalizado.startswith("/conta/")):
+            from .portal_web import renderiza
+
+            return renderiza(request, chave, env, site, normalizado)
         if normalizado == LOJA + "/conta/google/retorno":
             # O callback nunca renderiza conteúdo editável do site com parâmetros OAuth.
             if not site.no_ar or not instalada(env):
@@ -226,16 +230,17 @@ def _publico(request: Request, chave: str, caminho: str):
             return RedirectResponse(destino, status_code=resolvido.get("tipo") or 302)
         versao = resolvido["versao"]
         pagina = resolvido["pagina"]
-        base = f"/s/{chave}"
+        from .site_portal_layout import atualizar_nav, base_publica, sem_cache
+
+        base = base_publica(request, chave)
         ctx = _contexto(
             env, site, versao.arvore, versao.tema, versao.cabecalho, versao.rodape, base=base,
             midia_base=f"{base}/midia", titulo=versao.titulo_seo or pagina.nome,
             descricao=versao.descricao_seo or "", palavras=versao.palavras_chave or "", indexar=bool(pagina.indexar),
             preview=False)
         ctx.update(_seo_publico(site, pagina, versao))
-    resposta = render(request, "site_publico.html", None, **ctx)
-    resposta.headers["Cache-Control"] = "public, max-age=60"
-    return resposta
+        atualizar_nav(request, env, site, ctx)
+    return sem_cache(render(request, "site_publico.html", None, **ctx))
 
 
 @router.get("/site", response_class=HTMLResponse)
@@ -806,5 +811,7 @@ def publico_caminho(request: Request, chave: str, caminho: str):
 
 # Listas com a barra padrão (Páginas, Mensagens, Redirecionamentos): só leitura, em site_listas.py
 from .site_listas import router as _listas_router  # noqa: E402
+from .portal_web import router as _portal_router  # noqa: E402
 
 router.include_router(_listas_router)
+router.include_router(_portal_router)

@@ -10,13 +10,16 @@
       {% if not cfg.somente_leitura %}<button type="submit" form="record-form" class="o-btn o-btn-primary" data-loading-text="Salvando…">Salvar</button>{% endif %}
       <a class="o-btn o-btn-secondary" href="{{ cfg.base ~ app_qs }}" data-descartar>Descartar</a>
     </div>
-    {% if not is_new and bound_actions %}
+    {% if not is_new and (bound_actions or portal_cliente_url) %}
     <details class="o-dropdown o-action-menu">
       <summary class="o-btn o-btn-secondary">{{ ui.icon('settings') }} Ação</summary>
       <div class="o-dropdown-menu">
         {% for a in bound_actions %}
         <form method="post" action="/acoes/{{ a.id }}/executar"><input type="hidden" name="ids" value="{{ record.id }}"><input type="hidden" name="back" value="{{ cfg.base }}/{{ record.id }}"><button class="o-dropdown-item" type="submit">{{ a.name }}</button></form>
         {% endfor %}
+        {% if portal_cliente_url %}
+        <a class="o-dropdown-item" href="{{ portal_cliente_url }}">Portal do Cliente</a>
+        {% endif %}
       </div>
     </details>
     {% endif %}

@@ -237,3 +237,36 @@
   .site-editor { grid-template-columns: 1fr; }
   .site-bib { order: 2; }
 }
+
+/* Acesso nativo à conta: as variantes de site herdam a mesma barra. */
+.site-conta-nav { display:flex; flex:0 0 auto; gap:.45rem; align-items:center; white-space:nowrap; }
+.site-conta-nav form { display:inline; margin:0; }
+.site-conta-nav a,.site-conta-nav button { display:inline-flex; align-items:center; min-height:44px;
+  box-sizing:border-box; border:1px solid var(--site-linha); border-radius:var(--site-raio);
+  background:var(--site-fundo); color:var(--site-texto) !important; padding:.35rem .65rem;
+  font:inherit; font-size:.9rem; font-weight:650; text-decoration:none; cursor:pointer; }
+.site-conta-nav :is(a,button):hover { text-decoration:underline; }
+.site-conta-nav :is(a,button):focus-visible,.site-portal :is(a,button,input):focus-visible {
+  outline:2px solid currentColor; outline-offset:3px; }
+.site-portal { padding-block:clamp(1.5rem,5vw,3.5rem); }
+.site-portal-cartao { max-width:34rem; margin-inline:auto; padding:clamp(1rem,4vw,2rem);
+  border:1px solid var(--site-linha); border-radius:var(--site-raio); background:var(--site-fundo); }
+.site-portal-form { display:grid; gap:.85rem; }
+.site-portal-form label { display:grid; gap:.3rem; font-weight:600; }
+.site-portal-form input { width:100%; min-height:44px; box-sizing:border-box; background:var(--site-fundo);
+  color:var(--site-texto); border:1px solid currentColor; border-radius:var(--site-raio);
+  padding:.55rem .65rem; font:inherit; }
+.site-portal-erro { padding:.7rem; border:1px solid currentColor; border-radius:var(--site-raio); }
+@media (max-width:1080px) {
+  .site-topo-miolo { gap:.6rem; flex-wrap:wrap; padding-block:.45rem; }
+  .site-marca { flex:1 1 auto; min-width:0; white-space:normal; overflow-wrap:anywhere; }
+  .site-marca img { max-width:min(100%,135px); object-fit:contain; }
+}
+
+.site-portal-links { display:flex; flex-wrap:wrap; gap:.6rem 1.15rem; margin-block:1rem; }
+.site-portal-documentos { list-style:none; margin:1.5rem 0 0; padding:0; display:grid; gap:.75rem; }
+.site-portal-documentos li { border:1px solid var(--site-linha); border-radius:var(--site-raio); padding:1rem; }
+.site-portal-documentos h2 { margin:0 0 .45rem; font-size:1.1rem; }
+.site-portal-documentos dl { display:flex; flex-wrap:wrap; gap:.45rem 1.2rem; margin:0; }
+.site-portal-documentos :is(dt,dd) { margin:0; overflow-wrap:anywhere; }
+.site-portal-documentos dt { font-weight:600; }

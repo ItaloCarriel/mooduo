@@ -30,7 +30,7 @@ def test_mcp_manifest_opt_in():
     assert segmentos.OPCIONAIS["mooduo_mcp"]["so_a_mao"] is True
     assert all("mooduo_mcp" not in mods for _c, _r, mods, _s in segmentos.ATIVIDADES)
     assert W.MODULE_APP["mooduo_mcp"] == "mcp"
-    assert "mcp" not in [a["key"] for a in W.apps_for({"mooduo_core"})]
+    assert not next(a for a in W.apps_for({"mooduo_core"}) if a["key"] == "mcp")["ready"]
 
 
 

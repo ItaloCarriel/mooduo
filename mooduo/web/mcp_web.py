@@ -14,7 +14,10 @@ from fastapi.responses import JSONResponse, RedirectResponse, Response
 from starlette.concurrency import run_in_threadpool
 
 from .. import db
+from ..addons.mooduo_core import segmentos
 from ..addons.mooduo_mcp import catalogo as K, conexoes as C
+from ..config import settings
+from ..modules.manifest import load_manifests
 from ..orm import Filter
 from ..orm.env import AccessError, Environment
 from . import mcp_oauth as oauth
@@ -326,14 +329,39 @@ def revogar(request: Request, conexao: UUID, mcp_csrf: str=Form("")):
     return RedirectResponse("/integracoes/mcp",status_code=303,headers=HEADERS)
 
 
+def _opcoes_modulos(env, geraveis):
+    """Inventário do seletor, não concede acesso nem registra ferramentas."""
+    manifestos = load_manifests(settings.addons_path)
+    instalados = {linha[0] for linha in env.conn.execute(
+        "SELECT name FROM mooduo_module_state WHERE state='installed'").fetchall()}
+    estado = segmentos.estado(env.conn, env.company_id)
+    disponiveis = {codigo: nome for codigo, nome, _ in geraveis}
+    opcoes = []
+    for codigo, manifesto in manifestos.items():
+        nome = disponiveis.get(codigo) or manifesto.display_name or codigo
+        if codigo not in instalados:
+            motivo = "não instalado"
+        elif codigo in segmentos.OPCIONAIS and not (
+            segmentos.ligado_sem_configuracao(codigo, instalados) if estado is None else estado[codigo]
+        ):
+            motivo = "desligado nesta empresa"
+        elif codigo not in disponiveis:
+            motivo = "sem ferramentas MCP"
+        else:
+            motivo = ""
+        opcoes.append((codigo, nome, motivo))
+    return sorted(opcoes, key=lambda opcao: (bool(opcao[2]), opcao[1].casefold(), opcao[0]))
+
+
 @router.get(BASE+"/servidor")
 def servidor(request: Request, gerado: bool=False):
     ctx = _contexto(request)
     with _admin_env(ctx) as env:
         _exigir(env)
         modulos = K.modulos_geraveis(env)
+        opcoes = _opcoes_modulos(env, modulos)
     return _pagina(request,ctx,"mcp_servidor.html",versoes=VERSOES,recurso_oauth=oauth._recurso(),
-                   modulos=modulos,gerado=gerado)
+                   modulos=modulos,opcoes=opcoes,gerado=gerado)
 
 
 @router.post(BASE+"/servidor/gerar-ferramentas")
@@ -344,6 +372,9 @@ def gerar_ferramentas(request: Request, modulo: str=Form(""), modo: str=Form("")
     with _admin_env(ctx) as env:
         _exigir(env)
         try:
+            opcoes = _opcoes_modulos(env, K.modulos_geraveis(env))
+            if not any(codigo == modulo and not motivo for codigo, _, motivo in opcoes):
+                raise ValueError("Este módulo não está disponível para gerar ferramentas MCP nesta empresa.")
             K.gerar(env,modulo,modo)
         except ValueError as exc:
             raise HTTPException(400,str(exc)) from exc

@@ -26,14 +26,29 @@ _MODELOS = {"cotacao": "venda.pedido", "venda": "venda.pedido", "fatura": "fin.m
 
 
 def _sessao(request, site, criar=False):
-    dados = request.session.get(SESSAO)
-    if isinstance(dados, dict) and dados.get("site") == str(site.id):
+    todas = request.session.get(SESSAO, {})
+    dados = todas.get(str(site.id))
+    if isinstance(dados, dict):
         return dados
     if not criar:
         return {}
-    dados = {"site": str(site.id), "csrf": novo_token()}
-    request.session[SESSAO] = dados
+    dados = {"csrf": novo_token()}
+    _guardar_sessao(request, site, dados)
     return dados
+
+
+def _guardar_sessao(request, site, dados=None):
+    todas = dict(request.session.get(SESSAO, {}))
+    chave = str(site.id)
+    todas.pop(chave, None)
+    if dados:
+        todas[chave] = dados
+    # A sessão assinada também contém os dados do carrinho; limite o espaço
+    # extra sem desconectar A quando o navegador apenas visitar B.
+    if todas:
+        request.session[SESSAO] = dict(list(todas.items())[-6:])
+    else:
+        request.session.pop(SESSAO, None)
 
 
 def csrf_atual(request, site, *, criar=False):
@@ -190,7 +205,7 @@ def entrar(request: Request, chave: str, csrf: str = Form(""), email: str = Form
                 _login_ok(env, site, request, _subsessao(request, site), token_loja)
             else:
                 contas.sair(env, site, _sessao(request, site).get("token"))
-                request.session[SESSAO] = {"site": str(site.id), "csrf": novo_token(), "token": token}
+                _guardar_sessao(request, site, {"csrf": novo_token(), "token": token})
         except (contas.PortalErro, loja_conta.ContaErro):
             return _pintar(request, chave, env, site, "login", "Área do cliente", erro=contas.FALHA, status=400)
         return _ir(base_publica(request, chave) + "/conta")
@@ -201,7 +216,7 @@ def sair(request: Request, chave: str, csrf: str = Form("")):
     with _ambiente(chave) as (env, site):
         _csrf(request, site, csrf)
         contas.sair(env, site, _sessao(request, site).get("token"))
-        request.session.pop(SESSAO, None)
+        _guardar_sessao(request, site)
         if loja_servico.instalada(env):
             from .ecommerce_web import SESSAO as CHAVE_LOJA, _subsessao
             loja = _subsessao(request, site, criar=False)
@@ -256,7 +271,7 @@ def aceitar(request: Request, chave: str, finalidade: str, csrf: str = Form(""),
             if vincular and not loja:
                 raise contas.PortalErro(contas.LINK_INVALIDO)
             sessao = contas.aceitar(env, site, token=token, finalidade=finalidade, senha=senha, conta_loja=loja)
-            request.session[SESSAO] = {"site": str(site.id), "csrf": novo_token(), "token": sessao}
+            _guardar_sessao(request, site, {"csrf": novo_token(), "token": sessao})
         except (contas.PortalErro, loja_conta.ContaErro):
             return _pintar(request, chave, env, site, "erro", "Acesso ao portal",
                            erro=contas.LINK_INVALIDO, status=400)

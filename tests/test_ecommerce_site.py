@@ -98,7 +98,7 @@ def test_checkout_http_sem_cobranca_e_isolamento(make_env, conn, request, tmp_pa
                 "nome":"Comprador teste loja","email":"teste@example.invalid","subtotal":"40.00",
                 f"frete_{entrega}":"0.00"}
     bloqueado = browser.post(rota, data=checkout, follow_redirects=False)
-    assert bloqueado.status_code == 303 and bloqueado.headers["Location"].endswith("/loja/conta")
+    assert bloqueado.status_code == 303 and bloqueado.headers["Location"] == loja + "/conta"
     with make_env("A") as env:
         assert not env.conn.execute("SELECT 1 FROM ecommerce_pedido WHERE email='teste@example.invalid'").fetchone()
     autenticado = _criar_conta(browser, loja, "teste@example.invalid")

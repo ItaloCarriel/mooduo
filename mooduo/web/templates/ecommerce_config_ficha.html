@@ -1,17 +1,16 @@
 {% extends "base.html" %}
+{% import "_ecommerce_config_form_ui.html" as ficha %}
 {% block title %}{{ titulo }} | E-commerce{% endblock %}
 {% block content %}
-<div class="o-control-panel" data-control-panel>
-  <div class="o-cp-left">
-    {{ ui.breadcrumbs([('Site', '/site'), ('E-commerce', root), (titulo, root ~ '/' ~ secao), ('Editar' if rid else 'Novo', None)]) }}
-  </div>
-</div>
+{% set caminho = root ~ '/' ~ secao %}
+{{ ficha.cabecalho([('Site', '/site/sites'), ('E-commerce', '/site/ecommerce'), (titulo, caminho), ('Editar' if rid else 'Novo', None)], caminho) }}
 <div class="o-content o-form-view">
-  <div class="o-form-renderer"><div class="o-form-sheet">
-    <h1 class="o-title">{{ titulo }}</h1>
-    <p class="o-muted">{{ ajuda }}</p>
-    <form class="o-group" method="post" action="{{ root }}/{{ secao }}{% if rid %}/{{ rid }}{% endif %}">
+  <div class="o-form-renderer o-form-wide">
+    <form id="record-form" class="o-form-sheet" method="post" action="{{ caminho }}{% if rid %}/{{ rid }}{% endif %}" data-loading data-dirty-track>
       {{ csrf_campo() }}
+      <h1 class="o-title">{{ titulo }}</h1>
+      <p class="o-muted">{{ ajuda }}</p>
+      <div class="o-group">
       {% for chave, rotulo, tipo in campos %}
       <div class="o-field">
         <label for="ec-{{ chave }}">{{ rotulo }}</label>
@@ -51,11 +50,8 @@
         <label for="ec-ativo">Ativo</label>
         <div class="o-field-widget"><input type="checkbox" id="ec-ativo" name="ativo" value="1" {% if registro.ativo %}checked{% endif %}></div>
       </div>
-      <div class="o-form-buttons">
-        <button class="o-btn o-btn-primary">Salvar</button>
-        <a class="o-btn o-btn-secondary" href="{{ root }}/{{ secao }}">Voltar</a>
       </div>
     </form>
-  </div></div>
+  </div>
 </div>
 {% endblock %}

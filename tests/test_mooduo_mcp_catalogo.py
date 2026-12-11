@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
+from mooduo.addons.mooduo_core import segmentos
 from mooduo.addons.mooduo_mcp import catalogo as K, conexoes as C
 from mooduo.seed import ADMIN_PASSWORD
 from mooduo.web import app as W
@@ -25,6 +26,8 @@ def _formulario(html):
 
 def test_catalogo_operacoes_aprovacao_e_isolamento(make_env,monkeypatch):
     monkeypatch.setattr(M,"_JANELAS",{})
+    monkeypatch.setattr(segmentos, "_cache", {})
+    monkeypatch.setattr(segmentos, "_perfil_cache", [])
     sku = "oauth-p-"+uuid4().hex
     sku_new=sku+"-novo"
     with make_env("A",rollback=False) as a:
@@ -49,9 +52,9 @@ def test_catalogo_operacoes_aprovacao_e_isolamento(make_env,monkeypatch):
             navegador.post("/login",data={"login":"admin","senha":ADMIN_PASSWORD})
             navegador.post("/empresa",data={"company_id":str(empresa)})
             servidor=navegador.get("/integracoes/mcp/servidor")
+            assert servidor.status_code == 200
             assert 'data-dialog-open="mcp-gerar-ferramentas"' in servidor.text
             assert 'value="mooduo_catalogo">Produtos (Catálogo)' in servidor.text
-            assert servidor.status_code == 200
             assert set(re.findall(r'<option value="(mooduo_[^"]+)"', servidor.text)) == set(
                 M.load_manifests(M.settings.addons_path)
             )

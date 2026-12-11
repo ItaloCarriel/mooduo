@@ -80,18 +80,18 @@
       <div class="o-group">
         <div class="o-group-title">Publicação na loja</div>
         <p>Situação: <strong>{{ 'Publicado' if loja.publicado else ('Marcado para publicação' if loja.marcado else 'Fora da loja') }}</strong></p>
-        <div class="o-field-row">
+        <div class="o-field">
           <label for="produto-publicado">Publicar no site</label>
           <input id="produto-publicado" type="checkbox" name="publicado" value="true" form="produto-publicacao-inline"{% if loja.marcado %} checked{% endif %}>
         </div>
-        <div class="o-field-row">
+        <div class="o-field">
           <label for="produto-categoria">Categoria da loja</label>
           <select id="produto-categoria" class="o-input" name="categoria" form="produto-publicacao-inline">
             <option value="">Sem categoria</option>
             {% for categoria in loja.categorias %}<option value="{{ categoria.id }}"{% if categoria.id == loja.categoria_id %} selected{% endif %}>{{ categoria.nome }}</option>{% endfor %}
           </select>
         </div>
-        <div class="o-field-row">
+        <div class="o-field">
           <label for="produto-descricao-loja">Descrição na loja</label>
           <textarea id="produto-descricao-loja" class="o-input" name="descricao" rows="4" maxlength="2000" form="produto-publicacao-inline">{{ loja.descricao }}</textarea>
         </div>

@@ -264,6 +264,18 @@
         {% endfor %}
       </nav>
     </details>
+    {% if carrinho_header %}
+    <a class="site-carrinho-topo" href="{{ carrinho_header.url }}"
+       aria-label="Carrinho: {{ carrinho_header.qtd }} {{ 'item' if carrinho_header.qtd == 1 else 'itens' }}, subtotal {{ carrinho_header.subtotal }}">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+           stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+        <path d="M2 3h3l2.3 11.5a2 2 0 0 0 2 1.5h8.4a2 2 0 0 0 2-1.5L22 7H6"/>
+        <circle cx="10" cy="21" r="1"/><circle cx="18" cy="21" r="1"/>
+      </svg>
+      <span class="site-carrinho-qtd" aria-hidden="true">{{ carrinho_header.qtd }}</span>
+      <span class="site-carrinho-subtotal" aria-hidden="true">{{ carrinho_header.subtotal }}</span>
+    </a>
+    {% endif %}
     {% if whatsapp_url %}<a class="site-botao site-topo-cta" href="{{ whatsapp_url }}" target="_blank" rel="noopener">WhatsApp</a>{% endif %}
   </div>
 </header>
@@ -291,5 +303,6 @@
   </div>
 </footer>
 {% if whatsapp_url %}<a class="site-whats-flutuante" href="{{ whatsapp_url }}" target="_blank" rel="noopener" aria-label="Conversar no WhatsApp">WhatsApp</a>{% endif %}
+{% if carrinho_header %}{% include "_site_carrinho_gaveta.html" %}{% endif %}
 </body>
 </html>

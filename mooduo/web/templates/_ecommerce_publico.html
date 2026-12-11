@@ -5,7 +5,6 @@
   <nav class="shop-nav" aria-label="Loja">
     <a href="{{ loja.url }}">Catálogo</a>
     <a href="{{ loja.url }}?favoritos=1">Favoritos</a>
-    <a href="{{ loja.url }}/carrinho">Carrinho ({{ loja.qtd }})</a>
   </nav>
   {% if loja.tela != "produto" %}<h1 id="shop-titulo">{{ titulo }}</h1>{% endif %}
   {% if loja.erro %}<p class="shop-error" role="alert">{{ loja.erro }}</p>{% endif %}

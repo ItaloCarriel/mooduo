@@ -67,6 +67,27 @@ def _base(request, chave):
     return S.LOJA if chave_do_host(request.url.hostname or "") == chave else f"/s/{chave}{S.LOJA}"
 
 
+def carrinho_do_cabecalho(request, chave, env, site, *, sessao=None, linhas=None):
+    """Mostra o carrinho do site atual, sem iniciar nem substituir a sessão do visitante."""
+    from .app import brl
+
+    sessao = sessao if sessao is not None else _subsessao(request, site, criar=False)
+    quantidades = _quantidades(sessao)
+    itens, subtotal = linhas if linhas is not None else (
+        S.carrinho(env, site, quantidades) if quantidades else ([], 0)
+    )
+    prefixo = _base(request, chave)
+    return {
+        "url": prefixo + "/carrinho", "acao_url": prefixo + "/acao",
+        "qtd": sum(quantidades.values()), "subtotal": brl(subtotal), "token": sessao.get("token"),
+        "itens": [{
+            "id": item["id"], "nome": item["nome"], "quantidade": item["quantidade"], "total": brl(item["total"]),
+        } for item in itens],
+        "indisponivel": len(itens) != len(quantidades),
+        "abrir": request.query_params.get("abrir_carrinho") == "1",
+    }
+
+
 def _callback_google(request, chave):
     return str(request.url.replace(path=_base(request,chave) + "/conta/google/retorno", query="", fragment=""))
 
@@ -83,6 +104,7 @@ def _login_ok(env, site, request, sessao, nova):
 def _no_cache(response):
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Cache-Control"] = "private, no-store"
+    response.headers.add_vary_header("Cookie")
     return response
 
 
@@ -127,6 +149,7 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
     loja = {"url":prefixo,"token":sessao["token"],"qtd":sum(quantidades.values()),"erro":erro,
             "dados":dados or {}}
     titulo = "Loja"
+    linhas_carrinho = None
     if caminho in (raiz + "/carrinho", raiz + "/conta", raiz + "/pedido-recebido"):
         loja["cliente"] = A.cliente_atual(env, site, sessao.get("cliente_token"))
     if caminho == raiz:
@@ -182,7 +205,7 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
                                        ordem=request.query_params.get("ordem_av","recentes")[:16],
                                        pagina=max(1,min(1000,int(pag))) if re.fullmatch("[0-9]+",pag) else 1)
     elif caminho == raiz + "/carrinho":
-        itens,subtotal = S.carrinho(env,site,quantidades)
+        linhas_carrinho = itens, subtotal = S.carrinho(env, site, quantidades)
         cep = S.cep_valido((dados or {}).get("cep") or request.query_params.get("cep","")[:15])
         dados = dados or {}
         fretes = []
@@ -243,7 +266,8 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
     contexto = _contexto(env,site,[],versao.tema,[],[],base=base,midia_base=f"{base}/midia",
                          titulo=titulo,descricao="",palavras="",indexar=loja["tela"]=="catalogo",preview=False)
     _,_,render,_ = _web()
-    resposta = render(request,"site_publico.html",None,**contexto,loja=loja)
+    carrinho_header = carrinho_do_cabecalho(request, chave, env, site, sessao=sessao, linhas=linhas_carrinho)
+    resposta = render(request, "site_publico.html", None, **contexto, loja=loja, carrinho_header=carrinho_header)
     resposta.status_code = codigo
     return _no_cache(resposta)
 
@@ -404,6 +428,8 @@ async def acao_publica(request, chave):
         sessao["itens"] = {str(k):v for k,v in quantidades.items()}
         sessao["chave"] = str(uuid.uuid4())
         request.session[SESSAO] = sessao
+        if acao in {"atualizar", "remover"} and form.get("gaveta") == "1":
+            destino = _base(request, chave) + "/carrinho?abrir_carrinho=1"
         return _no_cache(RedirectResponse(destino,status_code=303))
 
 

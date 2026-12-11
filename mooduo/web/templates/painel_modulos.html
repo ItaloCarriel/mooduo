@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}Painel · {{ titulo }}{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/painel_modulos.css?v={{ version }}">{% endblock %}
+{% macro tom(t) -%}{{ {'pr-destaque':'destaque','pr-info':'info','pr-bom':'bom','pr-alerta':'alerta','pr-critico':'critico',
+                      'destaque':'destaque','info':'info','bom':'bom','alerta':'alerta','critico':'critico',
+                      'brand':'destaque','success':'bom','warning':'alerta','danger':'critico','principal':'destaque','sucesso':'bom','ok':'bom'}.get(t, '') }}{%- endmacro %}
+{% macro pt(i) -%}{{ [100,[0,i.pct|float]|max]|min|round(2) }}{%- endmacro %}
+{% macro rotulo(i) -%}{{ i.rotulo }}: {{ i.valor }}{%- endmacro %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([(titulo, lista_url), ('Painel', None)]) }}</div>
+  <div class="o-cp-right"><a class="o-btn o-btn-secondary" href="{{ lista_url }}" data-spa="off">{{ ui.icon('list') }} Ver lista</a></div>
+</div>
+<div class="o-content pm-pagina">
+  <section class="pm-titulo" aria-labelledby="pm-titulo">
+    <div><p>Painel</p><h1 id="pm-titulo">{{ titulo }}</h1></div>
+    {% if atalhos %}
+    <nav class="pm-atalhos" aria-label="Atalhos do painel">
+      {% for a in atalhos %}<a class="o-btn o-btn-secondary" href="{{ a.href }}" data-spa="off">{{ a.titulo }}</a>{% endfor %}
+    </nav>
+    {% endif %}
+  </section>
+  {% if filtros %}
+  <form class="pm-filtros" method="get" action="{{ painel_url }}" aria-label="Filtros do painel">
+    {% for f in filtros %}
+    <label for="pm-f-{{ loop.index }}">{{ f.rotulo }}
+      <select id="pm-f-{{ loop.index }}" name="{{ f.nome }}">
+        {% for valor, nome in f.opcoes %}<option value="{{ valor }}" {% if valor|string == f.valor|string %}selected{% endif %}>{{ nome }}</option>{% endfor %}
+      </select>
+    </label>
+    {% endfor %}
+    <button class="o-btn o-btn-primary" type="submit">Aplicar</button>
+    <a class="o-btn o-btn-secondary" href="{{ painel_url }}" data-spa="off">Limpar</a>
+  </form>
+  {% endif %}
+
+  {% if cards %}
+  <section class="pm-cards" aria-label="Indicadores">
+    {% for c in cards %}
+    <a class="pm-card pm-{{ tom(c.tom|default('')) }}" href="{{ c.href }}" data-spa="off">
+      <span>{{ c.titulo }}</span><strong>{{ c.valor|brl if c.formato == "brl" else c.valor }}</strong>{% if c.sub %}<small>{{ c.sub }}</small>{% endif %}
+    </a>
+    {% endfor %}
+  </section>
+  {% endif %}
+
+  {% if graficos %}
+  <div class="pm-grade">
+    {% for g in graficos %}
+    {% set id = 'pm-g-' ~ loop.index %}
+    <section class="pm-bloco" aria-labelledby="{{ id }}">
+      <h2 id="{{ id }}">{{ g.titulo }}</h2>
+      {% if not g.itens %}
+      <p class="pm-vazio">Nenhum dado para os filtros selecionados.</p>
+      {% elif g.tipo == 'linha' %}
+      {% set n = g.itens|length %}
+      <div class="pm-rolagem">
+        <div class="pm-serie" style="--pm-pontos:{{ n }}">
+          <div class="pm-linha" aria-hidden="true">
+            <svg viewBox="0 0 {{ n * 100 }} 100" preserveAspectRatio="none" focusable="false">
+              <polyline points="{% for i in g.itens %}{{ (loop.index0 * 100) + 50 }},{{ 100 - (pt(i)|float) }} {% endfor %}" />
+            </svg>
+          </div>
+          {% for i in g.itens %}
+          <a {% if i.href %}href="{{ i.href }}"{% endif %} class="pm-ponto" style="--pm-pct:{{ pt(i) }}%" aria-label="{{ rotulo(i) }}" data-spa="off">
+            <span class="pm-ponto-plot"><span></span></span>
+            <span class="pm-ponto-rotulo">{{ i.rotulo }}</span><strong>{{ i.valor }}</strong>
+          </a>
+          {% endfor %}
+        </div>
+      </div>
+      {% elif g.tipo == 'pizza' %}
+      {% set calc = namespace(total=0, acumulado=0) %}
+      {% for i in g.itens %}{% set calc.total = calc.total + [0,i.numero|float]|max %}{% endfor %}
+      <div class="pm-pizza">
+        <svg class="pm-rosca" viewBox="0 0 110 110" aria-hidden="true" focusable="false">
+          <circle class="pm-rosca-fundo" cx="55" cy="55" r="41" pathLength="100"/>
+          {% if calc.total > 0 %}
+            {% for i in g.itens %}
+              {% set frac = 100 * ([0,i.numero|float]|max) / calc.total %}
+              {% if frac > 0 %}
+              <a {% if i.href %}href="{{ i.href }}"{% endif %} data-spa="off" tabindex="-1">
+                <circle class="pm-faixa pm-cor-{{ loop.index0 % 6 }}" cx="55" cy="55" r="41" pathLength="100"
+                        stroke-dasharray="{{ frac|round(5) }} {{ (100 - frac)|round(5) }}"
+                        stroke-dashoffset="{{ (-calc.acumulado)|round(5) }}"/>
+              </a>
+              {% endif %}
+              {% set calc.acumulado = calc.acumulado + frac %}
+            {% endfor %}
+          {% endif %}
+        </svg>
+        <ul class="pm-legenda">
+          {% for i in g.itens %}
+          <li><a {% if i.href %}href="{{ i.href }}"{% endif %} data-spa="off"><i aria-hidden="true" class="pm-cor-{{ loop.index0 % 6 }}"></i><span>{{ i.rotulo }}</span><strong>{{ i.valor }}</strong></a></li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% else %}
+      <ul class="pm-barras">
+        {% for i in g.itens %}
+        <li><a {% if i.href %}href="{{ i.href }}"{% endif %} data-spa="off"><span>{{ i.rotulo }}</span><i aria-hidden="true"><span style="width:{{ pt(i) }}%"></span></i><strong>{{ i.valor }}</strong></a></li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    </section>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -39,7 +39,8 @@ def test_notas_e_entrada_saem_da_grade_e_viram_menus_de_compras():
     assert menus["Configuração"] == [("CFOP", "/entrada/tabelas/cfops"), ("CFOP de entrada", "/entrada/tabelas/cfop")]
     for _l, href in _compras(novos)["menus"]:
         assert isinstance(href, str) or all(isinstance(sh, str) for _sl, sh in href)
-    assert [m[0] for m in _compras(novos)["menus"]] == ["Pedidos de compra", "Recebimentos", "Notas recebidas",
+    assert menus["Painel"] == "/compras/painel"
+    assert [m[0] for m in _compras(novos)["menus"]] == ["Painel", "Pedidos de compra", "Recebimentos", "Notas recebidas",
                                                         "Entrada de mercadoria", "Devoluções de compra", "Configuração"]
 
 

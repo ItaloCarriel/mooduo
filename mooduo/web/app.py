@@ -1347,9 +1347,6 @@ APPS: list[dict] = [
     # Chat interno da equipe (mooduo_mensagens): liga por empresa em Módulos por empresa ("Chat interno", segmentos.py).
     {"key": "chat", "name": "Chat", "href": "/chat", "module": "mooduo_mensagens", "prefixes": ("/chat",),
      "menus": [("Canais", "/chat"), ("Novo canal", "/chat/novo")]},
-    {"key": "mcp", "name": "Conexões MCP", "href": "/integracoes/mcp", "module": "mooduo_mcp",
-     "prefixes": ("/integracoes/mcp",), "custom": True, "icon": "settings", "color": "#334155",
-     "menus": [("Conexões", "/integracoes/mcp")]},
     {"key": "apps", "name": "Apps", "href": "/modulos", "module": "mooduo_core",
      "prefixes": ("/modulos",), "menus": [("Módulos", "/modulos")]},   # Técnico fica em Configurações
     # Como Definições do Odoo: poucos itens na barra; o resto abre em lista sob o item. A barra só desenha um
@@ -1411,6 +1408,9 @@ APPS: list[dict] = [
     {"key": "estoque", "name": "Estoque", "href": "/estoque", "module": "mooduo_estoque", "prefixes": ("/estoque",),
      "dentro_de": "catalogo",
      "menus": [("Saldo", "/estoque"), ("Movimentos", "/estoque/movimentos")]},
+    {"key": "mcp", "name": "Conexões MCP", "href": "/integracoes/mcp", "module": "mooduo_mcp",
+     "prefixes": ("/integracoes/mcp",),
+     "menus": [("Conexões", "/integracoes/mcp")]},
 ]
 # Menus que só administradores veem (as telas também recusam quem não é).
 ADMIN_MENUS = {"Usuários e Empresas", "Comunicação"}
@@ -1418,7 +1418,7 @@ ADMIN_MENUS = {"Usuários e Empresas", "Comunicação"}
 DEV_MENUS = {"Técnico"}
 MODULE_APP = {a["module"]: a["key"] for a in APPS if not a.get("href")}
 MODULE_APP.update({"mooduo_core": "catalogo", "mooduo_sync": "sincronizacao", "mooduo_pos_base": "pdv",
-                   "mooduo_pos_retail": "pdv", "mooduo_settings": "configuracoes"})
+                   "mooduo_pos_retail": "pdv", "mooduo_settings": "configuracoes", "mooduo_mcp": "mcp"})
 
 
 def installed_modules(conn) -> set[str]:

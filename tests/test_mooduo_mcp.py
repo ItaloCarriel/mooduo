@@ -25,6 +25,13 @@ def test_mcp_manifest_opt_in():
     m = load_manifests(settings.addons_path)["mooduo_mcp"]
     assert m.application and m.on_demand and not m.auto_install
     assert W.ROTAS_SOB_DEMANDA["mooduo_mcp"] == ["mcp_web"]
+    from mooduo.addons.mooduo_core import segmentos
+
+    assert segmentos.OPCIONAIS["mooduo_mcp"]["so_a_mao"] is True
+    assert all("mooduo_mcp" not in mods for _c, _r, mods, _s in segmentos.ATIVIDADES)
+    assert W.MODULE_APP["mooduo_mcp"] == "mcp"
+    assert "mcp" not in [a["key"] for a in W.apps_for({"mooduo_core"})]
+
 
 
 def test_mcp_routing_and_revocation(make_env, monkeypatch):

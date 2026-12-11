@@ -36,7 +36,10 @@ def test_listas_configuracao_padrao_nativo_filtros_e_paginacao(make_env, monkeyp
             assert 'class="o-list"' in html and 'data-searchview' in html and 'class="o-pager"' in html
             assert 'data-label="Valor (R$)"' in html and "R$ 50,00" in html
             assert 'class="o-form-buttons"' not in html
-            assert html.count('>Prefixos de CEP<') == 1
+            menu = html.split('<nav class="o-menu-sections"', 1)[1].split("</nav>", 1)[0]
+            assert menu.count(f'href="{web.BASE}/cep"') == 1
+            for relacionada in ("valores", "faixas-vinculos", "precos"):
+                assert menu.count(f'href="{web.BASE}/{relacionada}"') == 1
             assert len(re.findall(r'<tr data-href="[^"]+/entregas/', html)) == 50
             assert str(ids[51]) not in html and str(ids[52]) not in html
             pagina_2 = cliente.get(url, params={"q": prefixo, "f": "ativo", "offset": 50})

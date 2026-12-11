@@ -6,7 +6,6 @@
   <div class="o-cp-left">
     {% if secao != 'tokens' %}<a class="o-btn o-btn-primary" href="{{ caminho }}/novo">Novo</a>{% endif %}
     {{ ui.breadcrumbs([('Site', '/site'), ('E-commerce', '/site/ecommerce')] + ([(pai[0], root ~ '/' ~ pai[1])] if pai else []) + [(titulo, None)]) }}
-    {% if relacionados %}<a class="o-btn o-btn-secondary" href="{{ root }}/{{ relacionados[1] }}">{{ relacionados[0] }}</a>{% endif %}
   </div>
   {% if secao != 'tokens' %}
   <div class="o-cp-center">
@@ -48,6 +47,7 @@
   </table>
   {% else %}
   <div class="o-nocontent">
+    {{ ui.app_icon('site', 64) }}
     {% if secao == 'tokens' %}
       <p class="o-nocontent-title">Nenhum token de pagamento disponível</p>
       <p>{{ ajuda }}</p>

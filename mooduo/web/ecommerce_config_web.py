@@ -26,11 +26,6 @@ AJUDAS = {
     "listas": "A lista ativa marcada como padrão define os preços da loja. Sem regra para um SKU, vale seu preço de varejo.",
     "precos": "Defina o preço de um SKU para uma lista de preços.",
 }
-RELACIONADOS = {
-    "atributos": ("Valores por produto", "valores"),
-    "listas": ("Preços por produto", "precos"), "faixas-produtos": ("Faixas por SKU", "faixas-vinculos"),
-}
-
 PAIS = {
     "valores": ("Atributos", "atributos"),
     "precos": ("Listas de preços", "listas"),
@@ -103,7 +98,7 @@ def lista(request: Request, secao: str, q: str = Query("", max_length=120),
     return render(request, "ecommerce_config_lista.html", ctx, titulo=titulo, campos=campos, linhas=linhas,
                   q=q, total=total, offset=offset, limite=limite, filtros=filtros, facets=facets,
                   filter_options=FILTROS, root=BASE, secao=secao, ajuda=AJUDAS[secao],
-                  relacionados=RELACIONADOS.get(secao), pai=PAIS.get(secao),
+                  pai=PAIS.get(secao),
                   cores=config.PALETA_FAIXAS)
 
 

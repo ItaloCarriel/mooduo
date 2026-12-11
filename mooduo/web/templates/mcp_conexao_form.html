@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}{{ conexao[1] if conexao else 'Conexões MCP' }}{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Conexões MCP', '/integracoes/mcp'), (conexao[1] if conexao else ('Chave criada' if chave_mcp else 'Novo'), None)]) }}
+    {% if not conexao and not chave_mcp %}<button class="o-btn o-btn-primary" type="submit" form="mcp-form">Emitir chave</button>{% endif %}
+    <a class="o-btn o-btn-secondary" href="/integracoes/mcp">{{ 'Voltar à lista' if conexao or chave_mcp else 'Descartar' }}</a>
+  </div>
+</div>
+<div class="o-content o-form-view"><div class="o-form-renderer o-form-wide">
+  {% if erro_mcp %}<p role="alert" class="o-alert o-alert-danger">{{ erro_mcp }}</p>{% endif %}
+  {% if chave_mcp %}
+  <h1>Chave criada</h1>
+  <p>Copie a chave agora. Ela não será exibida novamente.</p>
+  <label>Chave <input class="o-input" type="text" readonly value="{{ chave_mcp }}" autocomplete="off" spellcheck="false"></label>
+  {% elif conexao %}
+  <h1>{{ conexao[1] }}</h1>
+  <dl><dt>Responsável</dt><dd>{{ conexao[2] }}</dd><dt>Validade</dt><dd>{{ conexao[3].strftime('%d/%m/%Y') }}</dd><dt>Situação</dt><dd>{{ conexao[4] }}</dd></dl>
+  {% if conexao[4] != 'Revogada' %}
+  <form method="post" action="/integracoes/mcp/{{ conexao[0] }}/revogar" data-confirm="A chave deixa de funcionar imediatamente." data-confirm-title="Revogar conexão?" data-confirm-ok="Revogar">
+    {{ csrf_campo() }}<input type="hidden" name="mcp_csrf" value="{{ csrf_token() }}">
+    <button type="submit" class="o-btn o-btn-secondary">Revogar</button>
+  </form>
+  {% endif %}
+  {% else %}
+  <h1>Nova conexão</h1>
+  <form id="mcp-form" method="post" action="/integracoes/mcp" autocomplete="off">
+    {{ csrf_campo() }}<input type="hidden" name="mcp_csrf" value="{{ csrf_token() }}">
+    <div class="o-form-group">
+      <label>Nome <input class="o-input" name="nome" required minlength="2" maxlength="80" placeholder="Ex.: Assistente de catálogo"></label>
+      <label>Usuário responsável <select class="o-input" name="usuario" required>
+        <option value="">Selecione</option>{% for id,nome in usuarios %}<option value="{{ id }}">{{ nome }}</option>{% endfor %}
+      </select></label>
+      <label>Validade <select class="o-input" name="validade"><option value="7">7 dias</option><option selected value="30">30 dias</option><option value="90">90 dias</option></select></label>
+    </div>
+  </form>
+  {% endif %}
+  <p class="o-muted">Escopo: consultar nome e SKU de produtos ativos da empresa, respeitando o acesso do responsável.</p>
+  <p class="o-muted">Use HTTPS e MCP Streamable HTTP em <code>/mcp</code>, com <code>Authorization: Bearer &lt;chave&gt;</code>.</p>
+</div></div>
+{% endblock %}

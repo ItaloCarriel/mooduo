@@ -12,7 +12,6 @@ from ..addons.mooduo_ecommerce.servico import instalada
 
 router = APIRouter()
 BASE = "/site/ecommerce/config"
-TELAS = ("entregas", "cep", "pagamentos", "tokens", "atributos", "faixas-produtos", "opcoes", "listas")
 AJUDAS = {
     "entregas": "Retirada é sempre gratuita. Para entrega, informe o valor e, se necessário, cadastre prefixos de CEP.",
     "cep": "Na entrega, o CEP precisa começar com um prefixo ativo quando o método tem regras. "
@@ -27,14 +26,12 @@ AJUDAS = {
     "listas": "A lista ativa marcada como padrão define os preços da loja. Sem regra para um SKU, vale seu preço de varejo.",
     "precos": "Defina o preço de um SKU para uma lista de preços.",
 }
-RELACIONADOS = {
-    "entregas": ("Prefixos de CEP", "cep"), "atributos": ("Valores por produto", "valores"),
-    "listas": ("Preços por produto", "precos"), "faixas-produtos": ("Faixas por SKU", "faixas-vinculos"),
+PAIS = {
+    "valores": ("Atributos", "atributos"),
+    "precos": ("Listas de preços", "listas"),
+    "faixas-vinculos": ("Faixas de produtos", "faixas-produtos"),
 }
-
-
-def menus_config():
-    return [(config.SECOES[s][1] if s != "tokens" else "Tokens de pagamentos", f"{BASE}/{s}") for s in TELAS]
+FILTROS = [("ativo", "situacao", "Ativos"), ("inativo", "situacao", "Inativos")]
 
 
 def _web():
@@ -69,16 +66,40 @@ def configuracoes(request: Request):
 
 @router.get(BASE + "/{secao}", response_class=HTMLResponse)
 def lista(request: Request, secao: str, q: str = Query("", max_length=120),
-          pagina: int = Query(1, ge=1, le=10000)):
+          pagina: int | None = Query(None, ge=1, le=10000),
+          offset: int | None = Query(None, ge=0, le=500000),
+          f: list[str] = Query(default=[])):
+    from .app import url_with
+
     _, titulo, campos = _section(secao, tokens=True)
     env_of, load_context, render, _toast = _web()
     ctx = load_context(request)
+    q = q.strip()
+    limite = 50
+    filtros = [chave for chave, _, _ in FILTROS if chave in f]
+    ativo = filtros[0] == "ativo" if len(filtros) == 1 else None
+    facets = []
+    if q:
+        facets.append({"label": q, "kind": "search", "remove": url_with(request, q=None, pagina=None)})
+    facets.extend({"label": rotulo, "kind": "filter",
+                   "remove": url_with(request, f=[x for x in filtros if x != chave], pagina=None)}
+                  for chave, _, rotulo in FILTROS if chave in filtros)
     with env_of(ctx) as env:
         _guard(env, ctx)
-        linhas = [] if secao == "tokens" else config.listar_configuracoes(env, secao, q.strip(), pagina)
-    return render(request, "ecommerce_config_lista.html", ctx, titulo=titulo, campos=campos, linhas=linhas[:50],
-                  mais=len(linhas) > 50, q=q, pagina=pagina, root=BASE, secao=secao, ajuda=AJUDAS[secao],
-                  relacionados=RELACIONADOS.get(secao), secoes=menus_config(), cores=config.PALETA_FAIXAS)
+        if pagina and offset is None:
+            # Links antigos continuam funcionando e passam a usar a paginação nativa.
+            return RedirectResponse(url_with(request, pagina=None, offset=(pagina - 1) * limite), status_code=303)
+        if secao == "tokens":
+            linhas, total, offset = [], 0, 0
+        else:
+            total = config.listar_configuracoes(env, secao, q, ativo=ativo, contar=True)
+            offset = min((offset or 0) // limite, max(0, (total - 1) // limite)) * limite
+            linhas = config.listar_configuracoes(env, secao, q, offset // limite + 1, ativo=ativo)[:limite]
+    return render(request, "ecommerce_config_lista.html", ctx, titulo=titulo, campos=campos, linhas=linhas,
+                  q=q, total=total, offset=offset, limite=limite, filtros=filtros, facets=facets,
+                  filter_options=FILTROS, root=BASE, secao=secao, ajuda=AJUDAS[secao],
+                  pai=PAIS.get(secao),
+                  cores=config.PALETA_FAIXAS)
 
 
 def _ficha(request, secao, rid=None):

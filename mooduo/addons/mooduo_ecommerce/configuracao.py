@@ -127,7 +127,7 @@ PALETA_FAIXAS = {
 SECOES = {
     "entregas": ("ecommerce_metodo_entrega", "Métodos de entrega", (
         ("nome", "Nome", "texto"), ("tipo", "Tipo", "entrega"), ("valor", "Valor (R$)", "moeda"))),
-    "cep": ("ecommerce_prefixo_cep", "Prefixo do CEP", (
+    "cep": ("ecommerce_prefixo_cep", "Prefixos de CEP", (
         ("metodo_id", "Método de entrega", "metodo"), ("prefixo", "Prefixo (1 a 8 dígitos)", "cep"))),
     "pagamentos": ("ecommerce_forma_pagamento", "Formas de pagamento", (("nome", "Nome", "texto"),)),
     "atributos": ("ecommerce_atributo", "Atributos", (("nome", "Nome", "texto"),)),
@@ -265,7 +265,7 @@ def salvar_configuracao(env, secao, form, rid=None):
     return rid
 
 
-def listar_configuracoes(env, secao, busca="", pagina=1, *, rid=None):
+def listar_configuracoes(env, secao, busca="", pagina=1, *, rid=None, ativo=None, contar=False):
     tab, _titulo, campos = SECOES[secao]
     exp = []
     joins = []
@@ -283,17 +283,28 @@ def listar_configuracoes(env, secao, busca="", pagina=1, *, rid=None):
     if any(c[2] == "sku" for c in campos):
         busca_cols += ["p.sku", "p.nome"]
     exp_busca = sql.SQL("concat_ws(' ', {})").format(sql.SQL(",").join(sql.Identifier(*k.split(".")) for k in busca_cols))
-    q = sql.SQL("SELECT t.*{} FROM {} t{} WHERE t.company_id=%s").format(
-        sql.SQL(", ").join([sql.SQL(""), *exp]) if exp else sql.SQL(""),
+    campos_sql = sql.SQL("count(*)") if contar else sql.SQL("t.*")
+    if exp and not contar:
+        campos_sql += sql.SQL(", ") + sql.SQL(", ").join(exp)
+    q = sql.SQL("SELECT {} FROM {} t{} WHERE t.company_id=%s").format(
+        campos_sql,
         _tabela(tab), sql.SQL("").join(joins))
     params = [_empresa(env)]
     if rid is not None:
         q += sql.SQL(" AND t.id=%s")
         params.append(rid)
     else:
-        q += sql.SQL(" AND strpos(lower({}), lower(%s))>0 ORDER BY t.ativo DESC, {} NULLS LAST, t.id LIMIT 51 OFFSET %s").format(
-            exp_busca, exp_busca)
-        params.extend([busca or "", (pagina - 1) * 50])
+        if ativo is not None:
+            q += sql.SQL(" AND t.ativo=%s")
+            params.append(ativo)
+        if busca:
+            q += sql.SQL(" AND strpos(lower({}), lower(%s))>0").format(exp_busca)
+            params.append(busca)
+        if not contar:
+            q += sql.SQL(" ORDER BY t.ativo DESC, {} NULLS LAST, t.id LIMIT 51 OFFSET %s").format(exp_busca)
+            params.append((pagina - 1) * 50)
+    if contar:
+        return env.conn.execute(q, params).fetchone()[0]
     return _linhas(env, q, params)
 
 

@@ -22,9 +22,10 @@ router = APIRouter(prefix="/site/ecommerce")
 SESSAO = "ecommerce_carrinho"
 ROTULOS = {"pendente":"Aguardando pagamento","recebido":"Em atendimento","pago":"Pagamento informado","cancelado":"Cancelado"}
 CONFIG = (
-    ("Atributos", "atributos"), ("Faixas de produtos", "faixas-produtos"),
-    ("Limites de quantidade", "opcoes"), ("Listas de preços", "listas"),
-    ("Métodos de entrega", "entregas"), ("Prefixo do CEP", "cep"), ("Formas de pagamento", "pagamentos"),
+    ("Atributos", "atributos"), ("Valores de atributos por produto", "valores"),
+    ("Faixas de produtos", "faixas-produtos"), ("Faixas por produto", "faixas-vinculos"),
+    ("Limites de quantidade", "opcoes"), ("Listas de preços", "listas"), ("Preços por produto", "precos"),
+    ("Métodos de entrega", "entregas"), ("Prefixos de CEP", "cep"), ("Formas de pagamento", "pagamentos"),
     ("InfinitePay", "infinitepay"), ("Mercado Pago", "mercado-pago"),
     ("Tokens de pagamentos", "tokens"),
 )

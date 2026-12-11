@@ -48,6 +48,14 @@ def test_catalogo_operacoes_aprovacao_e_isolamento(make_env,monkeypatch):
             cl=registro.json()["client_id"]
             navegador.post("/login",data={"login":"admin","senha":ADMIN_PASSWORD})
             navegador.post("/empresa",data={"company_id":str(empresa)})
+            servidor=navegador.get("/integracoes/mcp/servidor")
+            assert 'data-dialog-open="mcp-gerar-ferramentas"' in servidor.text
+            assert "Produtos (Catálogo)" in servidor.text
+            gerador="/integracoes/mcp/servidor/gerar-ferramentas"
+            config={"modulo":"mooduo_catalogo","modo":"leitura","mcp_csrf":_formulario(servidor.text)}
+            assert navegador.post(gerador,data={**config,"modulo":"core_user"}).status_code==400
+            assert navegador.post(gerador,data={**config,"mcp_csrf":"incorreto"}).status_code==403
+            assert navegador.post(gerador,data=config).status_code==303
             verifier="f"*55
             params={"client_id":cl,"redirect_uri":O.RETORNO_CHATGPT,"response_type":"code",
                     "scope":O.ESCOPO+" "+K.SCOPE,"resource":O.ISSUER+"/mcp","state":"synthetic-catalogo",
@@ -62,7 +70,11 @@ def test_catalogo_operacoes_aprovacao_e_isolamento(make_env,monkeypatch):
                     "code_verifier":verifier,"redirect_uri":O.RETORNO_CHATGPT,"resource":O.ISSUER+"/mcp"}).json()
             assert K.SCOPE in tok["scope"]
             token=tok["access_token"]
+            bloqueadas = _rpc(app,token,"tools/list")["result"]["tools"]
+            assert {x["name"] for x in bloqueadas} == {K.NOMES["search"],K.NOMES["read"]}
+            assert navegador.post(gerador,data={**config,"modo":"todas"}).status_code==303
             assert {x["name"] for x in _rpc(app,token,"tools/list")["result"]["tools"]}==set(K.NOMES.values())
+            assert [x["name"] for x in _rpc(app,token_antigo,"tools/list")["result"]["tools"]]==[K.NOMES["search"]]
 
             def call(op,args,erro=False):
                 corpo=_rpc(app,token,"tools/call",{"name":K.NOMES[op],"arguments":args})
@@ -114,6 +126,8 @@ def test_catalogo_operacoes_aprovacao_e_isolamento(make_env,monkeypatch):
                 a.conn.execute("DELETE FROM mcp_oauth_codigo WHERE company_id=%s AND cliente=%s",(empresa,cl))
                 a.conn.execute("""DELETE FROM mcp_conexao WHERE company_id=%s AND id IN
                     (SELECT conexao_id FROM mcp_oauth_renovacao WHERE company_id=%s AND cliente=%s)""",(empresa,empresa,cl))
+            a.conn.execute("DELETE FROM mcp_modulo_ferramentas WHERE company_id=%s AND modulo=%s",
+                           (empresa,"mooduo_catalogo"))
             a.conn.execute("DELETE FROM mcp_conexao WHERE company_id=%s AND id=%s",(empresa,id_antigo))
             a.conn.execute("UPDATE core_produto SET ativo=false WHERE company_id=%s AND sku=ANY(%s)",
                            (empresa,[sku,sku_new]))

@@ -13,6 +13,10 @@ MODELO = "core.produto"
 NOMES = {"search":"buscar_produtos","read":"ler_produto","create":"propor_criacao_produto",
          "write":"propor_edicao_produto"}
 SCOPE = "produtos.catalogo"
+# A lista é ampliada a cada módulo que fornece um contrato de ferramentas revisado.
+# Não introspectar tabelas, campos nem métodos de módulos arbitrários.
+REGISTRO_MODULOS = {"mooduo_catalogo": ("Produtos (Catálogo)", MODELO, ("search","read","create","write"))}
+MODOS = {"leitura":("search","read"),"todas":("search","read","create","write")}
 REFS = {"categoria_id":"catalogo.categoria","marca_id":"catalogo.marca",
         "linha_id":"catalogo.linha","sublinha_id":"catalogo.sublinha"}
 TEXTOS = {"nome":160,"sku":64,"observacao":1800}
@@ -31,12 +35,34 @@ def normalizar_operacoes(ops):
     return [o for o in NOMES if o in ops]
 
 
+def modulos_geraveis(env):
+    linhas = env.conn.execute("""SELECT s.name, f.modo FROM mooduo_module_state s
+        LEFT JOIN mcp_modulo_ferramentas f ON f.modulo=s.name AND f.company_id=%s
+        WHERE s.state='installed' AND s.name=ANY(%s)""",(env.company_id,list(REGISTRO_MODULOS))).fetchall()
+    return [(codigo,REGISTRO_MODULOS[codigo][0],modo) for codigo,modo in linhas
+            if REGISTRO_MODULOS[codigo][1] in env]
+
+
+def gerar(env, modulo, modo):
+    if modo not in MODOS or modulo not in {m[0] for m in modulos_geraveis(env)}:
+        raise ValueError("Selecione um módulo disponível e um modo válido.")
+    env.conn.execute("""INSERT INTO mcp_modulo_ferramentas(company_id,modulo,modo,alterado_por)
+        VALUES (%s,%s,%s,%s) ON CONFLICT (company_id,modulo) DO UPDATE
+        SET modo=EXCLUDED.modo,alterado_por=EXCLUDED.alterado_por,alterado_em=now()""",
+        (env.company_id,modulo,modo,env.user_id))
+
+
+def politica(env):
+    modo = next((m[2] for m in modulos_geraveis(env) if m[0]=="mooduo_catalogo"),None)
+    return MODOS[modo] if modo in MODOS else ("search",)
+
+
 def permitidas(env, conexao):
     if not conexao:
         return ["search"]
     linha = env.conn.execute("SELECT operacoes FROM mcp_conexao WHERE id=%s AND company_id=%s",
                              (conexao,env.company_id)).fetchone()
-    return linha[0] if linha else []
+    return [op for op in politica(env) if linha and op in linha[0]]
 
 
 def disponivel(env, operacoes, operacao):
@@ -202,7 +228,8 @@ def decidir(env,pid,aprovar):
         executor=Environment(env.conn,user_id=k[0],company_id=env.company_id,company_ids=[env.company_id],
                              node_id=env.node_id,node_tag=env.node_tag)
         executor.apply_db_context()
-        if not disponivel(executor,k[1],p[1]) or not disponivel(env,k[1],p[1]):
+        efetivas = [op for op in politica(executor) if op in k[1]]
+        if not disponivel(executor,efetivas,p[1]) or not disponivel(env,efetivas,p[1]):
             raise AccessError("Permissão insuficiente para aplicar a proposta.")
         vals=_validar(executor,p[1],p[5])
         if p[1]=="write":

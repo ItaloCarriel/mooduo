@@ -327,11 +327,27 @@ def revogar(request: Request, conexao: UUID, mcp_csrf: str=Form("")):
 
 
 @router.get(BASE+"/servidor")
-def servidor(request: Request):
+def servidor(request: Request, gerado: bool=False):
     ctx = _contexto(request)
     with _admin_env(ctx) as env:
         _exigir(env)
-    return _pagina(request,ctx,"mcp_servidor.html",versoes=VERSOES,recurso_oauth=oauth._recurso())
+        modulos = K.modulos_geraveis(env)
+    return _pagina(request,ctx,"mcp_servidor.html",versoes=VERSOES,recurso_oauth=oauth._recurso(),
+                   modulos=modulos,gerado=gerado)
+
+
+@router.post(BASE+"/servidor/gerar-ferramentas")
+def gerar_ferramentas(request: Request, modulo: str=Form(""), modo: str=Form(""),
+                      mcp_csrf: str=Form("")):
+    ctx = _contexto(request)
+    _csrf_admin(request,mcp_csrf)
+    with _admin_env(ctx) as env:
+        _exigir(env)
+        try:
+            K.gerar(env,modulo,modo)
+        except ValueError as exc:
+            raise HTTPException(400,str(exc)) from exc
+    return RedirectResponse(BASE+"/servidor?gerado=1",status_code=303,headers=HEADERS)
 
 
 @router.get(BASE+"/requisicoes")

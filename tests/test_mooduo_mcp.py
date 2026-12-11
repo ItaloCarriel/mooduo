@@ -4,6 +4,7 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 
 from mooduo.addons.mooduo_mcp import conexoes as C
+from mooduo.orm.acesso import Acesso
 from mooduo.seed import ADMIN_PASSWORD
 from mooduo.web import app as W
 
@@ -74,6 +75,28 @@ def test_mcp_routing_and_revocation(make_env, monkeypatch):
             detalhe = painel.get(f"/integracoes/mcp/{chave}")
             assert detalhe.status_code == 200 and "Revogar" in detalhe.text and token not in detalhe.text
             assert painel.post(f"/integracoes/mcp/{chave}/revogar",headers={"Authorization":"Bearer invalido"}).status_code == 403
+            permissao_original = Acesso.pode
+
+            def sem_leitura(acesso, modelo, operacao):
+                if modelo == "core.produto" and operacao == "read":
+                    return False
+                return permissao_original(acesso,modelo,operacao)
+
+            with monkeypatch.context() as m:
+                m.setattr(Acesso,"pode",sem_leitura)
+                assert _rpc(cliente,token,"tools/list").json()["result"]["tools"] == []
+                negada = _rpc(cliente,token,"tools/call",args)
+                assert negada.json()["error"]["code"] == -32602
+                assert token not in negada.text and negada.headers["cache-control"] == "no-store"
+            with make_env("A",rollback=False) as a:
+                a.conn.execute("UPDATE core_company SET ativo=false WHERE id=%s",(cid,))
+            try:
+                inativa = _rpc(cliente,token,"tools/list")
+                assert inativa.status_code == 401 and token not in inativa.text
+                assert inativa.headers["cache-control"] == "no-store"
+            finally:
+                with make_env("A",rollback=False) as a:
+                    a.conn.execute("UPDATE core_company SET ativo=true WHERE id=%s",(cid,))
             with make_env("A",rollback=False) as a:
                 a.conn.execute("UPDATE core_company_module SET ativo=false WHERE company_id=%s AND module=%s",
                                (cid,C.MODULO))

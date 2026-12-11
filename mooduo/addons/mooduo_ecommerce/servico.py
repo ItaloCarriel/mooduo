@@ -119,22 +119,28 @@ def cep_valido(valor):
     return re.sub(r"[- ]", "", valor) if re.fullmatch(r"[0-9]{5}[- ]?[0-9]{3}", valor or "") else ""
 
 
-def fechar(env, site, *, chave, quantidades, dados, entrega_id, pagamento_id, total_exibido, entrega_cotada=None):
+def fechar(env, site, *, chave, quantidades, dados, entrega_id, pagamento_id, total_exibido,
+           entrega_cotada=None, cliente_token=None):
+    from .conta import cliente_atual
     from .configuracao import entregas_disponiveis, validar_quantidades
     from .pagamentos import opcoes, reservar
 
+    cliente = cliente_atual(env, site, cliente_token)
+    if not cliente:
+        raise LojaErro("Entre na sua conta para finalizar o pedido.")
     # Serializa o mesmo clique/chave sem gravar um segundo pedido.
     env.conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (str(site.id) + str(chave),))
-    anterior = env.conn.execute("SELECT numero FROM ecommerce_pedido WHERE site_id=%s AND company_id=%s AND chave=%s",
-                                (site.id, env.company_id, chave)).fetchone()
+    anterior = env.conn.execute("SELECT numero FROM ecommerce_pedido WHERE site_id=%s AND company_id=%s "
+                                "AND chave=%s AND cliente_loja_id=%s",
+                                (site.id, env.company_id, chave, cliente["id"])).fetchone()
     if anterior:
         return anterior[0]
     linhas, subtotal = carrinho(env, site, quantidades)
     if not linhas or len(linhas) != len(quantidades):
         raise LojaErro("O carrinho mudou. Confira os produtos disponíveis antes de enviar.")
     validar_quantidades(env, quantidades)
-    nome = dados["nome"].strip()
-    email = dados["email"].strip().lower()
+    nome = cliente["nome"]
+    email = cliente["email"]
     telefone = dados["telefone"].strip()
     if not 2 <= len(nome) <= 120 or len(email) > 254 or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
         raise LojaErro("Informe nome e e-mail válidos.")
@@ -170,12 +176,12 @@ def fechar(env, site, *, chave, quantidades, dados, entrega_id, pagamento_id, to
               "preco":str(p["preco_base"]), "total":str(p["total"])} for p in linhas]
     env.conn.execute(
         """INSERT INTO ecommerce_pedido
-           (id,company_id,site_id,chave,numero,nome,email,telefone,cep,endereco,itens,subtotal,frete,entrega,pagamento,online_provedor,frete_provedor,frete_referencia)
-           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+           (id,company_id,site_id,chave,numero,nome,email,telefone,cep,endereco,itens,subtotal,frete,entrega,pagamento,online_provedor,frete_provedor,frete_referencia,cliente_loja_id)
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
         (pedido, env.company_id, site.id, chave, numero, nome, email, telefone, cep, endereco, Jsonb(itens),
          subtotal, frete, entrega["nome"], pagamento["nome"],
          pagamento["tipo"] if pagamento["tipo"] in {"infinitepay","mercado_pago"} else None,
-         entrega.get("provedor"), entrega.get("ref")),
+         entrega.get("provedor"), entrega.get("ref"), cliente["id"]),
     )
     reservar(env,pedido,total,pagamento)
     return numero

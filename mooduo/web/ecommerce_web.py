@@ -15,6 +15,8 @@ from .. import db
 from ..addons.mooduo_ecommerce import configuracao as C, frete as F, online, pagamentos as P, servico as S
 from ..addons.mooduo_website.servico import achar_endereco, resolver_publico
 from .csrf import novo_token
+from .limite_login import ip_do_cliente
+from ..addons.mooduo_ecommerce import conta as A
 
 router = APIRouter(prefix="/site/ecommerce")
 SESSAO = "ecommerce_carrinho"
@@ -95,6 +97,8 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
             raise HTTPException(404) from exc
         return Response(corpo,media_type=mime,headers={"Cache-Control":"public, max-age=60","X-Content-Type-Options":"nosniff"})
     titulo = "Loja"
+    if caminho in (raiz + "/carrinho", raiz + "/conta", raiz + "/pedido-recebido"):
+        loja["cliente"] = A.cliente_atual(env, site, sessao.get("cliente_token"))
     if caminho == raiz:
         q = request.query_params.get("q","")[:120].strip()
         categoria = _id(request.query_params.get("categoria"))
@@ -138,7 +142,15 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
                     pagamentos=P.opcoes(env,max((d["total"] for d in entregas),default=subtotal)),indisponivel=len(itens)!=len(quantidades),
                     removidos=[p for p in quantidades if p not in {i["id"] for i in itens}])
         titulo = "Carrinho"
-    elif caminho == raiz + "/pedido-recebido" and sessao.get("ultimo"):
+    elif caminho == raiz + "/conta":
+        if loja["cliente"]:
+            return _no_cache(RedirectResponse(prefixo + "/carrinho", status_code=303))
+        loja["tela"] = "conta"
+        titulo = "Acesse sua conta"
+    elif caminho == raiz + "/pedido-recebido" and not loja["cliente"] and sessao.get("ultimo_cliente"):
+        return _no_cache(RedirectResponse(prefixo + "/conta", status_code=303))
+    elif caminho == raiz + "/pedido-recebido" and sessao.get("ultimo") and (
+            not sessao.get("ultimo_cliente") or str((loja["cliente"] or {}).get("id")) == sessao["ultimo_cliente"]):
         loja.update(tela="sucesso", numero=sessao["ultimo"],
                     checkout=P.visitante(env,site,sessao["ultimo"],sessao.get("ultimo_chave")))
         titulo = "Pedido recebido"
@@ -184,6 +196,29 @@ async def acao_publica(request, chave):
         destino = _base(request,chave)+"/carrinho"
         try:
             acao,pid = form.get("acao"),_id(form.get("produto"))
+            if acao in {"entrar", "cadastrar", "sair"}:
+                try:
+                    if acao == "sair":
+                        A.sair(env, site, sessao.pop("cliente_token", None))
+                    else:
+                        ip = ip_do_cliente(request)
+                        identidade = {"email": form.get("email", ""), "senha": form.get("senha", ""), "ip": ip}
+                        if acao == "cadastrar":
+                            if identidade["senha"] != form.get("confirmacao", ""):
+                                raise A.ContaErro("A confirmação deve ser igual à senha.")
+                            nova = await run_in_threadpool(A.cadastrar, env, site, nome=form.get("nome", ""), **identidade)
+                        else:
+                            nova = await run_in_threadpool(A.entrar, env, site, **identidade)
+                        A.sair(env, site, sessao.get("cliente_token"))
+                        sessao["cliente_token"] = nova
+                except A.ContaErro as exc:
+                    return render_loja(request, chave, env, site, S.LOJA + "/conta", erro=str(exc), codigo=422,
+                                       dados={"email":form.get("email", "")[:254],"nome":form.get("nome", "")[:120]})
+                for k in ("fretes", "ultimo", "ultimo_chave", "ultimo_cliente"):
+                    sessao.pop(k, None)
+                sessao.update(token=novo_token(), chave=str(uuid.uuid4()))
+                request.session[SESSAO] = sessao
+                return _no_cache(RedirectResponse(destino, status_code=303))
             if acao == "remover" and pid:
                 quantidades.pop(pid,None)
             elif acao in {"adicionar","atualizar"} and pid:
@@ -211,6 +246,9 @@ async def acao_publica(request, chave):
                 msg = "" if sessao["fretes"] else "Nenhuma transportadora respondeu para este endereço. Confira os dados ou escolha outra opção."
                 return render_loja(request,chave,env,site,S.LOJA+"/carrinho",erro=msg,dados=dados)
             elif acao == "fechar":
+                cliente = A.cliente_atual(env, site, sessao.get("cliente_token"))
+                if not cliente:
+                    return _no_cache(RedirectResponse(_base(request, chave) + "/conta", status_code=303))
                 entrega = _id(form.get("entrega"))
                 subtotal = S.moeda(form.get("subtotal",""))
                 frete = S.moeda(form.get(f"frete_{entrega}",""))
@@ -225,9 +263,11 @@ async def acao_publica(request, chave):
                         raise S.LojaErro("A cotação venceu ou o carrinho mudou. Calcule o frete de novo.")
                 numero = S.fechar(env,site,chave=uuid.UUID(sessao["chave"]),quantidades=quantidades,dados=dados,
                                   entrega_id=entrega,pagamento_id=_id(form.get("pagamento")),
-                                  total_exibido=subtotal+frete, entrega_cotada=cotada)
+                                  total_exibido=subtotal+frete, entrega_cotada=cotada,
+                                  cliente_token=sessao.get("cliente_token"))
                 sessao.pop("fretes",None)
-                sessao.update(itens={},ultimo=numero,ultimo_chave=sessao["chave"],chave=str(uuid.uuid4()),token=novo_token())
+                sessao.update(itens={},ultimo=numero,ultimo_chave=sessao["chave"],chave=str(uuid.uuid4()),
+                              token=novo_token(),ultimo_cliente=str(cliente["id"]))
                 request.session[SESSAO] = sessao
                 return _no_cache(RedirectResponse(_base(request,chave)+"/pedido-recebido",status_code=303))
             else:

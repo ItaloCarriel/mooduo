@@ -19,6 +19,16 @@ def _token(resp):
     return re.search(r'name="loja_token" value="([^"]+)"', resp.text).group(1)
 
 
+def _criar_conta(browser, loja, email, nome="Comprador teste"):
+    pagina = browser.get(loja + "/conta")
+    assert pagina.status_code == 200 and "Criar conta" in pagina.text
+    senha = "teste-sintetico-1234"
+    resp = browser.post(loja + "/acao", data={"acao": "cadastrar", "loja_token": _token(pagina),
+        "nome": nome, "email": email, "senha": senha, "confirmacao": senha})
+    assert resp.status_code == 200 and "Conta da loja" in resp.text, resp.text[-4000:]
+    return resp
+
+
 def _produto(env, nome, preco=10):
     return env["core.produto"].create({"company_id":env.company_id,"sku":uuid.uuid4().hex,"nome":nome,"preco_base":preco})
 
@@ -31,6 +41,7 @@ def test_checkout_http_sem_cobranca_e_isolamento(make_env, conn, request, tmp_pa
     def limpar():
         with make_env("A",rollback=False) as env:
             env.conn.execute("DELETE FROM ecommerce_pedido WHERE company_id=%s AND email='teste@example.invalid'", (env.company_id,))
+            env.conn.execute("DELETE FROM ecommerce_cliente WHERE company_id=%s AND email='teste@example.invalid'", (env.company_id,))
             env.conn.execute("DELETE FROM ecommerce_metodo_entrega WHERE company_id=%s AND nome='Retirada teste'", (env.company_id,))
             env.conn.execute("DELETE FROM ecommerce_forma_pagamento WHERE company_id=%s AND nome='Pagamento na retirada teste'", (env.company_id,))
         for sigla in criados:
@@ -86,11 +97,23 @@ def test_checkout_http_sem_cobranca_e_isolamento(make_env, conn, request, tmp_pa
     checkout = {"acao":"fechar","loja_token":t,"entrega":str(entrega),"pagamento":str(pagamento),
                 "nome":"Comprador teste loja","email":"teste@example.invalid","subtotal":"40.00",
                 f"frete_{entrega}":"0.00"}
+    bloqueado = browser.post(rota, data=checkout, follow_redirects=False)
+    assert bloqueado.status_code == 303 and bloqueado.headers["Location"] == loja + "/conta"
+    with make_env("A") as env:
+        assert not env.conn.execute("SELECT 1 FROM ecommerce_pedido WHERE email='teste@example.invalid'").fetchone()
+    autenticado = _criar_conta(browser, loja, "teste@example.invalid")
+    assert "R$ 40,00" in autenticado.text
+    checkout["loja_token"] = _token(autenticado)
+    checkout["email"] = "ignorado@example.invalid"  # orçamento segue vinculado à conta autenticada
     assert browser.post(rota,data={**checkout,"subtotal":"0.01"}).status_code == 422
     result = browser.post(rota,data=checkout)
     assert result.status_code == 200 and "Nenhum pagamento foi feito" in result.text
     pedido = re.search(r"WEB-[0-9A-F]{12}",result.text).group()
     assert browser.post(rota,data=checkout).status_code == 403  # o token é rotacionado depois do pedido
+    with make_env("A") as env:
+        assert env.conn.execute("""SELECT p.email,c.email FROM ecommerce_pedido p
+            JOIN ecommerce_cliente c ON (p.cliente_loja_id,p.site_id,p.company_id)=(c.id,c.site_id,c.company_id)
+            WHERE p.numero=%s""", (pedido,)).fetchone() == ("teste@example.invalid",)*2
     with make_env("A",allowed="AB") as env:
         rows = S.pedidos(env,env["site.site"].browse([site_a.id]),q=pedido,nao_pagos=True)
         assert len(rows) == 1 and rows[0]["total"] == Decimal("40.00")

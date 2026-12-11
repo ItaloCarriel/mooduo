@@ -73,6 +73,35 @@
 {% elif el.tag == 'field' %}{{ field_row(el, R) }}
 {% elif el.tag == 'separator' %}<div class="o-group-title">{{ el.get('string') or '' }}</div>
 {% elif el.tag == 'button' %}
+{% elif el.tag == 'div' and el.get('widget') == 'produto_ecommerce' %}
+  {% set loja = R.extra.get('produto_ecommerce') %}
+  {% if loja and loja.url %}
+    <div class="o-inner-group">
+      <div class="o-group">
+        <div class="o-group-title">Publicação na loja</div>
+        <p>Situação: <strong>{{ 'Publicado' if loja.publicado else ('Marcado para publicação' if loja.marcado else 'Fora da loja') }}</strong></p>
+        <div class="o-field">
+          <label for="produto-publicado">Publicar no site</label>
+          <input id="produto-publicado" type="checkbox" name="publicado" value="true" form="produto-publicacao-inline"{% if loja.marcado %} checked{% endif %}>
+        </div>
+        <div class="o-field">
+          <label for="produto-categoria">Categoria da loja</label>
+          <select id="produto-categoria" class="o-input" name="categoria" form="produto-publicacao-inline">
+            <option value="">Sem categoria</option>
+            {% for categoria in loja.categorias %}<option value="{{ categoria.id }}"{% if categoria.id == loja.categoria_id %} selected{% endif %}>{{ categoria.nome }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="o-field">
+          <label for="produto-descricao-loja">Descrição na loja</label>
+          <textarea id="produto-descricao-loja" class="o-input" name="descricao" rows="4" maxlength="2000" form="produto-publicacao-inline">{{ loja.descricao }}</textarea>
+        </div>
+        <p>Foto principal: {{ 'Cadastrada' if loja.com_foto else 'Não cadastrada' }}</p>
+        <button class="o-btn o-btn-primary" type="submit" form="produto-publicacao-inline">Salvar publicação</button>
+        <a class="o-btn o-btn-secondary" href="{{ loja.url }}">Editar fotos e detalhes da loja</a>
+        <p class="o-muted">O botão Salvar no topo é para os dados do cadastro. Salve essas alterações antes de editar a publicação.</p>
+      </div>
+    </div>
+  {% elif loja %}<p class="o-muted">{{ loja.orientacao }}</p>{% endif %}
 {% elif el.tag in ('div', 'p', 'span', 'b', 'small', 'h2', 'label') %}<{{ el.tag }}{% if cls %} class="{{ cls }}"{% endif %}>{{ el.text or '' }}{{ form_children(el, R) }}</{{ el.tag }}>{{ el.tail or '' }}
 {% endif %}
 {% endif %}

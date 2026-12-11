@@ -11,7 +11,7 @@ import json
 import uuid
 from decimal import Decimal
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from markupsafe import Markup
 
@@ -838,10 +838,15 @@ def _app_icon(cfg: dict, model: str) -> Markup:
 # --------------------------------------------------------------------------- lista
 # app -> modelo -> ajustes da lista padrão (título, botão Novo e domínio). O pet shop usa a lista padrão com ?app=petshop.
 
-def _visao(env, model: str, vtype: str, **kw):
+def _visao(env, model: str, vtype: str, *, ctx=None, **kw):
     """``views.resolve`` já sem o que a pessoa não deve ver (``groups=``: administrador, modo desenvolvedor)."""
     root, prim, exts = V.resolve(env.conn, model, vtype, ramo=V.ramo_do_env(env), **kw)
-    return podar_grupos(root, perfil_do_env(env)), prim, exts
+    root = podar_grupos(root, perfil_do_env(env))
+    if model == "core.produto" and vtype == "form":
+        from .visibilidade_produto import adequar
+
+        adequar(env, root, ctx)
+    return root, prim, exts
 
 LISTAS_POR_APP: dict = {}
 
@@ -1112,7 +1117,14 @@ def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None
     cfg = cfg_do_ramo(env, config_for(model), model)
     cls = registry.get(model)
     names = {c["id"]: c["nome"] for c in ctx["companies"]}
-    root, _p, _e = _visao(env, model, "form", xml_id=xml_id)
+    root, _p, _e = _visao(env, model, "form", xml_id=xml_id, ctx=ctx)
+    configuracao_loja = None
+    if model == "core.produto":
+        from .visibilidade_produto import adicionar_pagina_loja, loja_do_produto
+
+        configuracao_loja = loja_do_produto(env, ctx, rec)
+        if configuracao_loja:
+            adicionar_pagina_loja(root)
     if form_action is None:
         form_action = (cfg["base"] if rec is None else f"{cfg['base']}/{rec.id}") + app_qs
     row = dict(rec._records[0]) if rec else dict(defaults or {})
@@ -1122,6 +1134,8 @@ def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None
         row.update(estoque_do_produto(env, rec.id))             # disponível, comprado e vendido de verdade
     R = FormHelper(env, cls, root, row=row, submitted=submitted, names=names, active_company=ctx["active_company"],
                    tab=tab or _tab_for_error(error, root, cls), error=error)
+    if configuracao_loja:
+        R.extra["produto_ecommerce"] = configuracao_loja
     # pré-carrega opções e rótulos (a transação fecha antes de desenhar)
     nested = nested_fields(root)
     for el in root.iter("field"):
@@ -1270,6 +1284,11 @@ def form_open(request: Request, model: str, rid: uuid.UUID):
         data = _form_ctx(env, ctx, model, rec, tab=request.query_params.get("tab"), xml_id=xml_id, form_action=action, app_qs=_app_qs(request))
         if request.query_params.get("embed") == "1":     # aberto pela seta de um campo: só o formulário, numa janela
             data["form_action"] = _com_embed(data["form_action"], True)
+            if data["R"].extra.pop("produto_ecommerce", None):
+                notebook = data["form_arch"].find(".//notebook")
+                aba_loja = notebook.find("./page[@name='ecommerce']") if notebook is not None else None
+                if aba_loja is not None:
+                    notebook.remove(aba_loja)
             return render(request, "rel_embed.html", ctx, **data)
         return render(request, "record_form.html", ctx, **data)
 
@@ -1307,7 +1326,7 @@ async def form_create(request: Request, model: str):
         files = await _files(form)
         xml_id, tipo, action = _pessoa_tela(request, model)
         with env_of(ctx) as env:
-            root, _p, _e = _visao(env, model, "form", xml_id=xml_id)
+            root, _p, _e = _visao(env, model, "form", xml_id=xml_id, ctx=ctx)
             R = FormHelper(env, registry.get(model), root, row={}, submitted=None, names={}, active_company="")
             vals = R.parse(form, files)
             if tipo:
@@ -1386,7 +1405,7 @@ async def form_save(request: Request, model: str, rid: uuid.UUID):
             if not rec:
                 raise AccessError(f"{cfg['one']} inacessível")
             xml_id, _tipo, action = _pessoa_tela(request, model, rec)
-            root, _p, _e = _visao(env, model, "form", xml_id=xml_id)
+            root, _p, _e = _visao(env, model, "form", xml_id=xml_id, ctx=ctx)
             R = FormHelper(env, registry.get(model), root, row=dict(rec._records[0]), submitted=None, names={},
                            active_company="")
             vals = R.parse(form, files)
@@ -1457,6 +1476,39 @@ def bulk_archive(request: Request, model: str, ids: list[str], back: str):
 
 
 # --------------------------------------------------------------------------- rotas: Produtos e Clientes
+@router.post("/produtos/{rid:uuid}/publicacao-loja")
+def salvar_publicacao_do_produto(
+    request: Request, rid: uuid.UUID, publicado: bool = Form(False), categoria: str = Form(""),
+    descricao: str = Form(""),
+):
+    from . import visibilidade_produto
+
+    ctx = load_context(request)
+    if not ctx["user"].get("is_admin"):
+        raise HTTPException(403)
+    destino = f"/produtos/{rid}?tab=ecommerce"
+    with env_of(ctx) as env:
+        loja, site = visibilidade_produto._modulo_loja(env, ctx)
+        if loja is None or site is None:
+            raise HTTPException(404)
+        itens = loja.catalogo(env, site, produtos=[rid], limite=1)
+        if not itens:
+            raise HTTPException(404)
+        try:
+            categoria_id = uuid.UUID(categoria) if categoria else None
+        except ValueError:
+            toast(request, "error", "Categoria inválida para esta loja.")
+            return RedirectResponse(destino, status_code=303)
+        try:
+            loja.publicar_produto(env, site, rid, ativo=publicado, categoria=categoria_id,
+                                  descricao=descricao, imagem_id=itens[0]["imagem_id"])
+        except loja.LojaErro as exc:
+            toast(request, "error", str(exc))
+        else:
+            toast(request, "success", "Publicação atualizada.")
+    return RedirectResponse(destino, status_code=303)
+
+
 def _routes(model: str, base: str):
     async def lista(request: Request, q: str = "", f: list[str] = Query(default=[]), g: str = "",
                     view: str | None = None, offset: int = 0):

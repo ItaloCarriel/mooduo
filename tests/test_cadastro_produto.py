@@ -59,7 +59,7 @@ ESPEC = {
                         "Estoque atual", "Marca de enviado na replicação", "Data da última importação de estoque"],
 }
 # Ficha redesenhada: abas por tarefa (a especificação continua sendo a lista de itens acima).
-ABAS_FORM = ["Preços", "Fiscal", "Estoque e logística", "Classificação", "Grades", "Venda e PDV", "Outras informações"]
+ABAS_FORM = ["Preços", "Fiscal", "Estoque e logística", "Classificação", "Grades", "Operação", "Outras informações"]
 TOPO = {"nome", "imagem", "sku", "gtin", "preco_base", "valor_compra", "margem_varejo", "uom", "categoria_id", "ativo",
         "company_id", "shared", "estoque_atual", "qtd_comprada", "qtd_vendida", "preco_venda_atual"}
 # Fora da ficha de propósito (a coluna continua no banco): redundantes ou de controle interno.
@@ -417,8 +417,8 @@ def test_cadastro_pela_tela_com_grades(web):
         "especies_pagamento_ids.5.id": "", "especies_pagamento_ids.5.especie": "17"})
     assert "salvo" in r.text
     assert 'value="Caixa com 12"' in r.text and 'name="reducoes_uf_ids.0.id"' not in r.text
-    assert 'value="17" selected' in r.text
-    assert "Formas de pagamento aceitas" in r.text and "1 linha" in r.text  # histórico mostra a grade
+    assert "Formas de pagamento aceitas" not in r.text
+    assert 'name="especies_pagamento_ids.5.especie"' not in r.text
     # linha obrigatória incompleta: erro claro, abre a aba da grade, nada salvo
     r = web.post(f"/produtos/{pid}", data={**base, "semelhantes_ids.0.id": lid,
         "semelhantes_ids.0.codigo_barras": "7899990000011", "semelhantes_ids.0.descricao": "Caixa com 12",
@@ -428,9 +428,7 @@ def test_cadastro_pela_tela_com_grades(web):
     # salvar igual não gera evento
     r = web.post(f"/produtos/{pid}", data={**base, "semelhantes_ids.0.id": lid,
         "semelhantes_ids.0.codigo_barras": "7899990000011", "semelhantes_ids.0.descricao": "Caixa com 12",
-        "semelhantes_ids.0.quantidade": "12", "especies_pagamento_ids.0.id": re.search(
-            r'name="especies_pagamento_ids\.0\.id" value="([0-9a-f-]{36})"', web.get(f"/produtos/{pid}").text).group(1),
-        "especies_pagamento_ids.0.especie": "17"})
+        "semelhantes_ids.0.quantidade": "12"})
     assert "Nada mudou" in r.text
 
 

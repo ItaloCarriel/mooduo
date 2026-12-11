@@ -13,9 +13,9 @@
     <xpath expr="//sheet" position="replace">
       <sheet>
         <div class="oe_button_box" name="button_box" invisible="not id">
-          <field name="estoque_atual" widget="statinfo" string="Disponível" icon="box" suffix="uom" href="/estoque/movimentos?item={id}" />
-          <field name="qtd_comprada" widget="statinfo" string="Comprado" icon="wallet" suffix="uom" href="/estoque/movimentos?item={id}" />
-          <field name="qtd_vendida" widget="statinfo" string="Vendido" icon="trend" suffix="uom" href="/estoque/movimentos?item={id}" />
+          <field name="estoque_atual" produto_modulos="mooduo_estoque" widget="statinfo" string="Disponível" icon="box" suffix="uom" href="/estoque/movimentos?item={id}" />
+          <field name="qtd_comprada" produto_modulos="mooduo_estoque" widget="statinfo" string="Comprado" icon="wallet" suffix="uom" href="/estoque/movimentos?item={id}" />
+          <field name="qtd_vendida" produto_modulos="mooduo_estoque" widget="statinfo" string="Vendido" icon="trend" suffix="uom" href="/estoque/movimentos?item={id}" />
           <field name="preco_venda_atual" widget="statinfo" string="Preço hoje" icon="tag" />
         </div>
         <div class="oe_title" name="title">
@@ -34,9 +34,9 @@
           <group name="empresa" string="Controle">
             <field name="uom" string="Unidade" />
             <field name="categoria" />
-            <field name="ativo" string="Ativo (aparece no caixa)" />
+            <field name="ativo" string="Ativo" />
             <field name="company_id" widget="company_label" string="Pertence a" />
-            <field name="shared" widget="share_toggle" string="Todas as empresas" help="Ideal para itens vendidos em todas as lojas." />
+            <field name="shared" widget="share_toggle" produto_compartilhamento="1" string="Todas as empresas" help="Ideal para itens vendidos em todas as lojas." />
           </group>
         </group>
         <notebook>
@@ -70,7 +70,7 @@
                 <field name="promocao_vigente" />
               </group>
             </group>
-            <group name="preco_outros" string="Outros preços" collapsible="1" collapsed="1">
+            <group name="preco_outros" produto_legado="1" string="Outros preços" collapsible="1" collapsed="1">
               <group name="preco_precos">
                 <field name="preco_prazo" />
                 <field name="preco_caixa" />
@@ -102,7 +102,7 @@
                 <field name="comissao_geral_percentual" />
               </group>
             </group>
-            <group name="preco_extras" string="Preços extras" collapsible="1" collapsed="1">
+            <group name="preco_extras" produto_legado="1" string="Preços extras" collapsible="1" collapsed="1">
               <group name="preco_extras_varejo" string="Varejo">
                 <field name="preco_varejo_extra_1" />
                 <field name="preco_varejo_extra_2" />
@@ -209,7 +209,7 @@
                 </list>
               </field>
             </group>
-            <group name="trib_combustivel" string="Monofásico e combustível" collapsible="1" collapsed="1" invisible="not combustivel">
+            <group name="trib_combustivel" produto_modulos="mooduo_fiscal_br" string="Monofásico e combustível" collapsible="1" collapsed="1" invisible="not combustivel">
               <group name="trib_comb_a">
                 <field name="combustivel_ad_rem_icms_retido" />
                 <field name="biodiesel_percentual" />
@@ -234,7 +234,7 @@
               </group>
             </group>
           </page>
-          <page name="estoque" string="Estoque e logística">
+          <page name="estoque" produto_modulos="mooduo_estoque" string="Estoque e logística">
             <group name="estoque_main">
               <group name="outros_estoque_a" string="Estoque">
                 <field name="estoque_minimo" />
@@ -247,11 +247,11 @@
                 <field name="dias_venda" />
                 <field name="dias_reposicao" />
                 <field name="dias_periodo" />
-                <field name="dias_validade_balanca" />
-                <field name="quantidade_producao" />
+                <field name="dias_validade_balanca" produto_legado="1" />
+                <field name="quantidade_producao" produto_legado="1" />
               </group>
             </group>
-            <group name="outros_periodo" string="Saídas do período (valor importado)" collapsible="1" collapsed="1">
+            <group name="outros_periodo" produto_legado="1" string="Saídas do período (valor importado)" collapsible="1" collapsed="1">
               <group name="outros_periodo_a">
                 <field name="saidas_periodo" />
               </group>
@@ -276,10 +276,10 @@
                 <field name="linha_id" />
                 <field name="sublinha_id" />
               </group>
-              <group name="classif_classes" string="Classes">
+              <group name="classif_classes" string="Características">
                 <field name="cor" />
-                <field name="classe_desconto" />
-                <field name="classe_comissao" />
+                <field name="classe_desconto" produto_legado="1" />
+                <field name="classe_comissao" produto_legado="1" />
               </group>
             </group>
             <group name="cadastro_codigos" string="Códigos alternativos" collapsible="1" collapsed="1">
@@ -294,7 +294,7 @@
             </group>
           </page>
           <page name="grades" string="Grades">
-            <group name="grades_semelhantes" string="Semelhantes (outros códigos de barras)" collapsible="1" collapsed="0">
+            <group name="grades_semelhantes" produto_modulos="mooduo_entrada,mooduo_pos_retail,mooduo_pos_restaurant" string="Semelhantes (outros códigos de barras)" collapsible="1" collapsed="0">
               <field name="semelhantes_ids" widget="grid" nolabel="1">
                 <list>
                   <field name="codigo_barras" />
@@ -305,7 +305,7 @@
                 </list>
               </field>
             </group>
-            <group name="grades_filial" string="Replicação de preço por filial" collapsible="1" collapsed="0">
+            <group name="grades_filial" produto_legado="1" string="Replicação de preço por filial" collapsible="1" collapsed="0">
               <field name="precos_filial_ids" widget="grid" nolabel="1">
                 <list>
                   <field name="filial_id" />
@@ -328,9 +328,9 @@
               </field>
             </group>
           </page>
-          <page name="venda" string="Venda e PDV">
+          <page name="venda" string="Operação">
             <group name="op_main">
-              <group name="op_venda" string="No caixa">
+              <group name="op_venda" produto_legado="1" string="No caixa">
                 <field name="permite_alterar_descricao" />
                 <field name="nao_valida_estoque" />
                 <field name="nao_valida_gtin" />
@@ -338,24 +338,24 @@
                 <field name="codigo_barras_abatimento" />
               </group>
               <group name="op_tipo_a" string="Tipo">
-                <field name="mao_de_obra" />
-                <field name="combustivel" />
-                <field name="de_terceiros" />
-                <field name="diversos" />
+                <field name="mao_de_obra" produto_modulos="mooduo_service" />
+                <field name="combustivel" produto_modulos="mooduo_fiscal_br" />
+                <field name="de_terceiros" produto_legado="1" />
+                <field name="diversos" produto_legado="1" />
               </group>
             </group>
             <group name="op_tipo">
-              <group name="op_balanca" string="Balança">
+              <group name="op_balanca" produto_legado="1" string="Balança">
                 <field name="balanca" />
                 <field name="balanca_checkout" />
                 <field name="balanca_por_peso" />
                 <field name="fracionado" />
               </group>
-              <group name="venda_desconto" string="Desconto">
+              <group name="venda_desconto" produto_legado="1" string="Desconto">
                 <field name="desconto_maximo_percentual" />
               </group>
             </group>
-            <group name="op_comissao" string="Comissão" collapsible="1" collapsed="1">
+            <group name="op_comissao" produto_legado="1" string="Comissão" collapsible="1" collapsed="1">
               <group name="op_comissao_a">
                 <field name="nao_gera_comissao" />
                 <field name="nao_gera_comissao_promocao" />
@@ -366,14 +366,14 @@
                 <field name="usa_comissao_produto" />
               </group>
             </group>
-            <group name="op_paf" string="Caixa (PAF) e curva ABC" collapsible="1" collapsed="1">
+            <group name="op_paf" string="Curva ABC" collapsible="1" collapsed="1">
               <group name="op_paf_a">
-                <field name="ippt" groups="base.group_no_one" />
-                <field name="iat" groups="base.group_no_one" />
-                <field name="situacao_abc" />
+                <field name="ippt" produto_legado="1" groups="base.group_no_one" />
+                <field name="iat" produto_legado="1" groups="base.group_no_one" />
+                <field name="situacao_abc" produto_modulos="mooduo_loja_roupas" />
               </group>
             </group>
-            <group name="outros_especies" string="Formas de pagamento aceitas" collapsible="1" collapsed="1">
+            <group name="outros_especies" produto_legado="1" string="Formas de pagamento aceitas" collapsible="1" collapsed="1">
               <div class="o-help">
                 <p>Deixe vazio para aceitar todas.</p>
               </div>
@@ -390,24 +390,24 @@
                 <field name="observacao" nolabel="1" />
               </group>
             </group>
-            <group name="op_farmacia" string="Farmácia e controles" collapsible="1" collapsed="1">
-              <group name="op_farmacia_a" string="Farmácia">
+            <group name="op_farmacia" string="Controles operacionais" collapsible="1" collapsed="1">
+              <group name="op_farmacia_a" produto_legado="1" string="Farmácia">
                 <field name="controlado" />
                 <field name="antibiotico" />
                 <field name="farmacia_popular" />
                 <field name="codigo_guia_farmacia" />
               </group>
               <group name="op_controles" string="Controles">
-                <field name="controla_validade" />
-                <field name="controla_lote" />
-                <field name="controla_serie" />
-                <field name="agrotoxico" />
-                <field name="nao_desconta_ordem_servico" />
+                <field name="controla_validade" produto_legado="1" />
+                <field name="controla_lote" produto_modulos="mooduo_estoque,mooduo_entrada" />
+                <field name="controla_serie" produto_legado="1" />
+                <field name="agrotoxico" produto_legado="1" />
+                <field name="nao_desconta_ordem_servico" produto_modulos="mooduo_service" />
               </group>
             </group>
-            <group name="outros_anvisa" string="Anvisa, ANP e GLP" collapsible="1" collapsed="1">
+            <group name="outros_anvisa" produto_modulos="mooduo_fiscal_br" string="ANP e GLP" collapsible="1" collapsed="1" invisible="not combustivel">
               <group name="outros_anp_a">
-                <field name="registro_anvisa" />
+                <field name="registro_anvisa" produto_legado="1" />
                 <field name="anp_descricao" />
                 <field name="glp_valor_kg" />
               </group>

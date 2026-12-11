@@ -72,3 +72,14 @@ def test_painel_apresenta_somente_campos_publicos_e_estados_vazios():
     assert "id-privado" not in html and "anotação privada" not in html
     vazio = _render(base="", portal_nav=P.nav("", True, "x"), titulo="Minha conta", portal={"tela": "inicio"})
     assert "Nenhum documento disponível" in vazio
+
+def test_apenas_link_de_documento_gerado_no_portal():
+    html = _render(
+        base="/s/empresa", portal_nav=P.nav("/s/empresa", True, "x"), titulo="Faturas",
+        portal={"tela": "secao", "documentos": [
+            {"titulo": "Fatura válida", "referencia": "publica-1", "url": "/s/empresa/conta/documentos/publica-1"},
+            {"titulo": "Outro documento", "referencia": "publica-2", "url": "https://outro.invalid/publica-2"},
+        ]},
+    )
+    assert 'href="/s/empresa/conta/documentos/publica-1"' in html
+    assert "outro.invalid" not in html

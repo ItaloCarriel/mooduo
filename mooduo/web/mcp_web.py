@@ -15,7 +15,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .. import db
 from ..addons.mooduo_core import segmentos
-from ..addons.mooduo_mcp import catalogo as K, conexoes as C
+from ..addons.mooduo_mcp import catalogo as K, conexoes as C, consultas as Q
 from ..config import settings
 from ..modules.manifest import load_manifests
 from ..orm import Filter
@@ -87,10 +87,11 @@ def _disponivel(env, escopo):
 
 def _catalogo(env, escopo, conexao=None):
     ops = K.permitidas(env,conexao)
+    consulta = [Q.schema(nome, op, vista) for nome, (op, vista) in Q.liberadas(env, conexao).items()]
     if not _disponivel(env,escopo):
-        return {"tools":[]}
+        return {"tools": consulta}
     busca = [FERRAMENTA] if "search" in ops else []
-    return {"tools": busca+[K.definicao(op) for op in ("read","create","write") if K.disponivel(env,ops,op)]}
+    return {"tools": busca+[K.definicao(op) for op in ("read","create","write") if K.disponivel(env,ops,op)]+consulta}
 
 
 def _chamar(env, parametros):
@@ -152,6 +153,18 @@ def _processar(token, corpo, versao):
         if metodo == "tools/list":
             return audit(_resposta(ident,result=_catalogo(env,escopo,conexao)),metodo,"ok")
         if metodo == "tools/call":
+            nome = params.get("name")
+            if isinstance(nome, str) and nome in Q.TOOLS:
+                try:
+                    with anonimo.conn.transaction():
+                        acesso = Q.liberadas(env, conexao).get(nome)
+                        args = params.get("arguments", {})
+                        if acesso is None or not isinstance(args, dict):
+                            raise ValueError()
+                        resposta = _texto(Q.chamar(env, *acesso, args))
+                    return audit(_resposta(ident,result=resposta),metodo,"ok")
+                except (ValueError, AccessError):
+                    return audit(_erro(ident,-32602,"Ferramenta ou parâmetros inválidos."),metodo)
             if not _disponivel(env,escopo):
                 return audit(_resposta(ident,result=_texto({"erro":"Ferramenta indisponível."},falha=True)),metodo)
             try:
@@ -271,7 +284,7 @@ def novo(request: Request):
     ctx = _contexto(request)
     with _admin_env(ctx) as env:
         _exigir(env)
-        return _pagina(request,ctx,"mcp_conexao_form.html",usuarios=C.membros(env))
+        return _pagina(request,ctx,"mcp_conexao_form.html",usuarios=C.membros(env),consultas=_consultas_chave(env))
 
 
 @router.get(BASE+"/{conexao:uuid}")
@@ -303,18 +316,30 @@ def exportar_ferramentas(request: Request, conexao: UUID):
         "Content-Disposition": 'attachment; filename="mooduo-mcp-ferramentas.json"'})
 
 
+def _consultas_chave(env):
+    liberadas = K.modulos_consulta_ativos(env)
+    return [(cod, nome) for cod, nome, motivo in _opcoes_modulos(env, K.modulos_geraveis(env))
+            if cod in liberadas and not motivo]
+
+
 @router.post("/integracoes/mcp")
 def emitir(request: Request, nome: str=Form(...), usuario: UUID=Form(...), validade: int=Form(30),
-           mcp_csrf: str=Form(""), ler: bool=Form(False), criar: bool=Form(False), editar: bool=Form(False)):
+           mcp_csrf: str=Form(""), ler: bool=Form(False), criar: bool=Form(False), editar: bool=Form(False),
+           consultas: list[str] | None=Form(None)):
     ctx = _contexto(request)
     _csrf_admin(request,mcp_csrf)
     with _admin_env(ctx) as env:
         _exigir(env)
         try:
             ops = ["search"]+[op for op,on in (("read",ler),("create",criar),("write",editar)) if on]
-            chave = C.emitir(env,nome,usuario,validade,ops)
+            consultas = consultas or []
+            opcoes = _consultas_chave(env)
+            if len(consultas) > len(Q.VIEWS) or set(consultas) - {mod for mod, _ in opcoes}:
+                raise C.ConexaoErro("Selecione apenas módulos de consulta gerados nesta empresa.")
+            chave = C.emitir(env,nome,usuario,validade,ops,sorted(set(consultas)))
         except C.ConexaoErro as exc:
-            return _pagina(request,ctx,"mcp_conexao_form.html",usuarios=C.membros(env),erro_mcp=str(exc))
+            return _pagina(request,ctx,"mcp_conexao_form.html",usuarios=C.membros(env),
+                           consultas=_consultas_chave(env),erro_mcp=str(exc))
     return _pagina(request,ctx,"mcp_conexao_form.html",chave_mcp=chave)
 
 
@@ -361,7 +386,8 @@ def servidor(request: Request, gerado: bool=False):
         modulos = K.modulos_geraveis(env)
         opcoes = _opcoes_modulos(env, modulos)
     return _pagina(request,ctx,"mcp_servidor.html",versoes=VERSOES,recurso_oauth=oauth._recurso(),
-                   modulos=modulos,opcoes=opcoes,gerado=gerado)
+                   modulos=[(cod, nome, dict((c, m) for c, _, m in modulos).get(cod)) for cod, nome, _ in opcoes],
+                   opcoes=opcoes,gerado=gerado)
 
 
 @router.post(BASE+"/servidor/gerar-ferramentas")

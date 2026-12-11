@@ -66,6 +66,14 @@
       {% endfor %}
     </div>
     {% endif %}
+      {% if escrita_etiquetas %}
+      <div class="o-field">
+        <label for="mcp-escrita-etiquetas">Propor criação e edição de etiquetas gerenciais</label>
+        <div class="o-field-widget"><input id="mcp-escrita-etiquetas" type="checkbox" name="escrita_etiquetas" value="true"></div>
+      </div>
+      <p class="o-muted">Marque também a leitura do módulo Núcleo. Nenhuma alteração é gravada sem aprovação no ERP.</p>
+      {% endif %}
+
   </form>
   {% endif %}
   <p class="o-muted">O padrão é consultar nome e SKU. Outras operações dependem da liberação da conexão e das permissões do responsável.</p>

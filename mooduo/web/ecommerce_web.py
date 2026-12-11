@@ -16,7 +16,7 @@ from ..addons.mooduo_ecommerce import configuracao as C, frete as F, online, pag
 from ..addons.mooduo_website.servico import achar_endereco, resolver_publico
 from .csrf import novo_token
 from .limite_login import ip_do_cliente
-from ..addons.mooduo_ecommerce import conta as A
+from ..addons.mooduo_ecommerce import conta as A, ficha_publica as D
 
 router = APIRouter(prefix="/site/ecommerce")
 SESSAO = "ecommerce_carrinho"
@@ -57,6 +57,10 @@ def _quantidades(dados):
     return {uuid.UUID(k): v for k,v in dados.get("itens",{}).items()}
 
 
+def _favoritos(sessao):
+    return [uid for valor in sessao.get("favoritos", []) if (uid := _id(valor))]
+
+
 def _base(request, chave):
     from .site_web import chave_do_host
 
@@ -77,18 +81,21 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
     versao = home["versao"]
     prefixo = _base(request,chave)
     base = prefixo[:-len(S.LOJA)]
-    sessao = _subsessao(request,site)
-    quantidades = _quantidades(sessao)
-    loja = {"url":prefixo,"token":sessao["token"],"qtd":sum(quantidades.values()),"erro":erro,
-            "dados":dados or {}}
     raiz = S.LOJA
     if caminho.startswith(raiz + "/imagem/"):
         from ..addons.mooduo_website.midia import ler
         from ..addons.mooduo_website.servico_erro import SiteErro
 
-        pid = _id(caminho.rsplit("/",1)[-1])
+        partes = caminho[len(raiz + "/imagem/"):].split("/")
+        pid = _id(partes[0])
+        if len(partes) not in (1, 2) or (len(partes) == 2 and not _id(partes[1])):
+            raise HTTPException(404)
         ps = S.catalogo(env,site,publicar=True,produtos=[pid],limite=1) if pid else []
-        mid = env["site.midia"].browse([ps[0]["imagem_id"]]) if ps and ps[0]["imagem_id"] else None
+        alvo = ps[0]["imagem_id"] if ps else None
+        if ps and len(partes) == 2:
+            midia_id = _id(partes[1])
+            alvo = midia_id if any(f["midia_id"] == midia_id for f in D.fotos(env,site,pid)) else None
+        mid = env["site.midia"].browse([alvo]) if alvo else None
         if not mid or mid.company_id != env.company_id or mid.site_id != site.id:
             raise HTTPException(404)
         try:
@@ -96,6 +103,10 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
         except SiteErro as exc:
             raise HTTPException(404) from exc
         return Response(corpo,media_type=mime,headers={"Cache-Control":"public, max-age=60","X-Content-Type-Options":"nosniff"})
+    sessao = _subsessao(request,site)
+    quantidades = _quantidades(sessao)
+    loja = {"url":prefixo,"token":sessao["token"],"qtd":sum(quantidades.values()),"erro":erro,
+            "dados":dados or {}}
     titulo = "Loja"
     if caminho in (raiz + "/carrinho", raiz + "/conta", raiz + "/pedido-recebido"):
         loja["cliente"] = A.cliente_atual(env, site, sessao.get("cliente_token"))
@@ -106,12 +117,14 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
             pag = min(1000,max(0,int(request.query_params.get("p","0")[:5])))
         except ValueError:
             pag = 0
-        produtos = S.catalogo(env,site,publicar=True,q=q,categoria=categoria,offset=pag*24,limite=25)
+        apenas_favoritos = request.query_params.get("favoritos") == "1"
+        produtos = S.catalogo(env,site,publicar=True,q=q,categoria=categoria,
+                             produtos=_favoritos(sessao) if apenas_favoritos else None,offset=pag*24,limite=25)
         for p in produtos:
             p["imagem_url"] = f'{prefixo}/imagem/{p["id"]}' if p["imagem_id"] else ""
         faixas = C.faixas_publicas(env,[p["id"] for p in produtos[:24]])
         loja.update(tela="catalogo",produtos=produtos[:24],faixas=faixas,q=q,cat=str(categoria or ""),
-                    categorias=S.categorias(env,site),anterior=pag-1 if pag else None,
+                    categorias=S.categorias(env,site),apenas_favoritos=apenas_favoritos,anterior=pag-1 if pag else None,
                     proxima=pag+1 if len(produtos)>24 else None)
     elif caminho.startswith(raiz + "/produto/"):
         pid = _id(caminho.rsplit("/",1)[-1])
@@ -120,9 +133,26 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
             raise HTTPException(404)
         produto = produtos[0]
         produto["imagem_url"] = f"{prefixo}/imagem/{pid}" if produto["imagem_id"] else ""
+        fotos = ([produto["imagem_url"]] if produto["imagem_url"] else []) + [
+            f'{prefixo}/imagem/{pid}/{l["midia_id"]}' for l in D.fotos(env,site,pid)]
+        indice = request.query_params.get("foto", "0")
+        i = int(indice) if re.fullmatch(r"[0-8]", indice) and int(indice) < len(fotos) else 0
+        produto["imagem_url"] = fotos[i] if fotos else ""
+        rel = S.catalogo(env,site,publicar=True,categoria=produto["categoria_id"],limite=7) if produto["categoria_id"] else []
+        rel = [l for l in rel if l["id"] != pid][:6]
+        excluidos = {pid, *(l["id"] for l in rel)}
+        outros = [l for l in S.catalogo(env,site,publicar=True,limite=13) if l["id"] not in excluidos][:6]
+        for l in [*rel, *outros]:
+            l["imagem_url"] = f'{prefixo}/imagem/{l["id"]}' if l["imagem_id"] else ""
+        variantes = D.variantes(env,site,produto["grupo_variante"])
+        variantes = sorted(S.catalogo(env,site,publicar=True,produtos=variantes,limite=30),
+                           key=lambda v: v["rotulo_variante"].casefold()) if variantes else []
+        faixa = C.opcoes_publicas(env,[pid]).get(pid,{})
+        minimo = max(1, faixa.get("minimo", 1))
         loja.update(tela="produto",produto=produto,faixa_visual=C.faixas_publicas(env,[pid]).get(pid),
-                    atributos=C.atributos_publicos(env,[pid]).get(pid,[]),
-                    faixa=C.opcoes_publicas(env,[pid]).get(pid,{}))
+                    atributos=C.atributos_publicos(env,[pid]).get(pid,[]), faixa=faixa, fotos=fotos, foto_atual=i,
+                    relacionados=rel,outros=outros,variantes=variantes,pagamentos_produto=P.opcoes(env,S.moeda(produto["preco_base"] * minimo)),
+                    favorito=pid in _favoritos(sessao), adicionado=request.query_params.get("adicionado") == "1")
         titulo = produto["nome"]
     elif caminho == raiz + "/carrinho":
         itens,subtotal = S.carrinho(env,site,quantidades)
@@ -221,17 +251,33 @@ async def acao_publica(request, chave):
                 return _no_cache(RedirectResponse(destino, status_code=303))
             if acao == "remover" and pid:
                 quantidades.pop(pid,None)
-            elif acao in {"adicionar","atualizar"} and pid:
+            elif acao == "favorito" and pid:
+                if not S.catalogo(env,site,publicar=True,produtos=[pid],limite=1):
+                    raise HTTPException(404)
+                favoritos = _favoritos(sessao)
+                if pid in favoritos:
+                    favoritos.remove(pid)
+                else:
+                    favoritos = [*favoritos[-11:], pid]
+                sessao["favoritos"] = [p.hex for p in favoritos]
+                request.session[SESSAO] = sessao
+                return _no_cache(RedirectResponse(_base(request,chave)+f"/produto/{pid}",status_code=303))
+            elif acao in {"adicionar","guardar","comprar","atualizar"} and pid:
                 q = form.get("quantidade","")
                 if not re.fullmatch(r"[0-9]{1,3}",q) or not 1<=int(q)<=S.MAX_QUANTIDADE:
                     raise S.LojaErro("Informe uma quantidade válida (até 999).")
                 if not S.catalogo(env,site,publicar=True,produtos=[pid],limite=1):
                     raise S.LojaErro("Esse produto não está disponível.")
-                total = int(q)+(quantidades.get(pid,0) if acao=="adicionar" else 0)
+                total = int(q)+(quantidades.get(pid,0) if acao!="atualizar" else 0)
                 if total>S.MAX_QUANTIDADE or (pid not in quantidades and len(quantidades)>=S.MAX_ITENS):
                     raise S.LojaErro("Limite do carrinho atingido.")
                 C.validar_quantidades(env,{pid:total})
                 quantidades[pid]=total
+                if acao == "comprar":
+                    destino = (destino + "#checkout" if A.cliente_atual(env,site,sessao.get("cliente_token"))
+                               else _base(request,chave)+"/conta")
+                elif acao == "guardar":
+                    destino = _base(request,chave)+f"/produto/{pid}?adicionado=1"
             elif acao == "cotar_frete":
                 itens, _ = S.carrinho(env,site,quantidades)
                 if not itens or len(itens) != len(quantidades) or not F.configuracao(env.company_id):
@@ -327,7 +373,8 @@ def produto(request: Request, pid: uuid.UUID):
         rs = S.catalogo(env,site,produtos=[pid],limite=1)
         if not rs:
             raise HTTPException(404)
-        return _render_admin(request,"produto",ctx,item=rs[0],categorias=S.categorias(env,site))
+        return _render_admin(request,"produto",ctx,item=rs[0],categorias=S.categorias(env,site),
+                             fotos_produto=D.fotos(env,site,pid))
 
 
 def _salvar(request, destino, fn):
@@ -345,7 +392,9 @@ def _salvar(request, destino, fn):
 
 @router.post("/produtos/{pid:uuid}")
 def publicar(request: Request, pid: uuid.UUID, publicado: bool = Form(False), categoria: str = Form(""),
-             descricao: str = Form(""), foto: UploadFile | None = File(None), remover_foto: bool = Form(False)):
+             descricao: str = Form(""), foto: UploadFile | None = File(None), remover_foto: bool = Form(False),
+             video_url: str = Form(""), garantia: str = Form(""), grupo_variante: str = Form(""),
+             rotulo_variante: str = Form("")):
     from ..addons.mooduo_website.midia import MAX_ENVIO, guardar
     from ..addons.mooduo_website.servico_erro import SiteErro
 
@@ -353,6 +402,13 @@ def publicar(request: Request, pid: uuid.UUID, publicado: bool = Form(False), ca
         produtos = S.catalogo(env,site,produtos=[pid],limite=1)
         if not produtos:
             raise HTTPException(404)
+        video = D.normalizar_video(video_url)
+        if len(garantia.strip())>240:
+            raise S.LojaErro("Descreva a garantia em até 240 caracteres.")
+        grupo = " ".join(grupo_variante.split()).casefold()
+        rotulo = " ".join(rotulo_variante.split())
+        if len(grupo)>80 or len(rotulo)>50 or bool(grupo)!=bool(rotulo):
+            raise S.LojaErro("Preencha grupo e opção juntos (até 80 e 50 caracteres, respectivamente).")
         imagem = None if remover_foto else produtos[0]["imagem_id"]
         if foto and foto.filename:
             dados = foto.file.read(MAX_ENVIO+1)
@@ -361,8 +417,34 @@ def publicar(request: Request, pid: uuid.UUID, publicado: bool = Form(False), ca
             except SiteErro as exc:
                 raise S.LojaErro(str(exc)) from exc
         S.publicar_produto(env,site,pid,ativo=publicado,categoria=_id(categoria),descricao=descricao,imagem_id=imagem)
+        D.salvar_detalhes(env,site,pid,video,garantia.strip(),grupo,rotulo)
 
     return _salvar(request,f"/site/ecommerce/produtos/{pid}",salvar)
+
+
+@router.post("/produtos/{pid:uuid}/galeria")
+def adicionar_galeria(request: Request, pid: uuid.UUID, foto: UploadFile = File(...)):
+    from ..addons.mooduo_website.midia import MAX_ENVIO, guardar
+    from ..addons.mooduo_website.servico_erro import SiteErro
+
+    def salvar(env,site):
+        rs = S.catalogo(env,site,produtos=[pid],limite=1)
+        if not rs or not rs[0]["tem_publicacao"]:
+            raise HTTPException(404)
+        try:
+            posicao = D.posicao_livre(env,site,pid)
+            midia = guardar(env,site,foto.filename or "imagem",foto.file.read(MAX_ENVIO+1))
+            D.acrescentar_foto(env,site,pid,midia.id,posicao)
+        except SiteErro as exc:
+            raise S.LojaErro(str(exc)) from exc
+
+    return _salvar(request,f"/site/ecommerce/produtos/{pid}",salvar)
+
+
+@router.post("/produtos/{pid:uuid}/galeria/{midia_id:uuid}/remover")
+def remover_galeria(request: Request, pid: uuid.UUID, midia_id: uuid.UUID):
+    return _salvar(request,f"/site/ecommerce/produtos/{pid}",
+                   lambda env,site:D.remover_foto(env,site,pid,midia_id))
 
 
 @router.get("/categorias")

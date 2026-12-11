@@ -1,0 +1,21 @@
+<section class="o-group" aria-label="Galeria da loja">
+  <h2>Galeria de fotos</h2>
+  {% if not item.tem_publicacao %}
+    <p>Salve o produto uma vez para habilitar a galeria.</p>
+  {% else %}
+    <form method="post" action="{{ base }}/produtos/{{ item.id }}/galeria" enctype="multipart/form-data">
+      {{ csrf_campo() }}
+      <label>Foto adicional (JPG, PNG ou WEBP, até 8 MB)
+        <input type="file" name="foto" accept="image/jpeg,image/png,image/webp" required>
+      </label>
+      <button class="o-btn o-btn-primary">Adicionar à galeria</button>
+    </form>
+    {% for foto in fotos_produto %}
+      <form method="post" action="{{ base }}/produtos/{{ item.id }}/galeria/{{ foto.midia_id }}/remover">
+        {{ csrf_campo() }}
+        <img src="/site/midia/{{ foto.midia_id }}" alt="Foto extra {{ loop.index }} de {{ item.nome }}" width="96" loading="lazy">
+        <button class="o-btn" type="submit">Remover foto {{ loop.index }}</button>
+      </form>
+    {% else %}<p>Nenhuma foto adicional.</p>{% endfor %}
+  {% endif %}
+</section>

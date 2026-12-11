@@ -9,7 +9,11 @@
 {% block content %}
 <div class="o-control-panel">
   <div class="o-cp-left">{{ ui.breadcrumbs([(titulo, lista_url), ('Painel', None)]) }}</div>
-  <div class="o-cp-right"><a class="o-btn o-btn-secondary" href="{{ lista_url }}" data-spa="off">{{ ui.icon('list') }} Ver lista</a></div>
+  <div class="o-cp-right">
+    {% if kanban_url %}{{ ui.view_switcher('painel', ('list', 'kanban', 'painel'),
+                                          {'list': lista_url, 'kanban': kanban_url, 'painel': painel_url}) }}
+    {% else %}<a class="o-btn o-btn-secondary" href="{{ lista_url }}" data-spa="off">{{ ui.icon('list') }} Ver lista</a>{% endif %}
+  </div>
 </div>
 <div class="o-content pm-pagina">
   <section class="pm-titulo" aria-labelledby="pm-titulo">

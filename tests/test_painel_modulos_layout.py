@@ -1,9 +1,13 @@
 """Contrato visual dos painéis: template real, filtros e navegação sem JavaScript."""
 from pathlib import Path
+import re
 
+from fastapi.testclient import TestClient
 from jinja2 import Environment, FileSystemLoader
+import pytest
 
-from mooduo.web.app import templates
+from mooduo.seed import ADMIN_PASSWORD
+from mooduo.web.app import app, templates
 
 ARQUIVOS = Path(__file__).resolve().parents[1] / "mooduo" / "web"
 
@@ -48,3 +52,44 @@ def test_rotulo_escapado_e_estado_vazio_sem_grafico_inventado():
     assert "&lt;script&gt;não&lt;/script&gt;" in resp
     assert "Nenhum dado para os filtros selecionados." in resp
     assert '<div class="pm-serie"' not in resp
+
+
+@pytest.fixture(scope="module")
+def navegador(database):
+    with TestClient(app) as c:
+        c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
+        yield c
+
+
+@pytest.mark.parametrize(("base", "painel"), [
+    ("/produtos", "/produtos/painel"),
+    ("/vendas", "/vendas/painel"),
+    ("/compras", "/compras/painel"),
+    ("/locacao/contratos", "/locacao/painel"),
+])
+def test_seletor_nativo_nos_tres_modos(navegador, base, painel):
+    c = navegador
+    c.cookies.delete("o_cel")
+    assert f'class="o-app" href="{base}"' in c.get("/").text
+
+    def grupo(url, ativo):
+        r = c.get(url)
+        assert r.status_code == 200
+        s = re.search(r'<div class="o-switch-view has-panel"[^>]*>(.*?)</div>', r.text, re.S).group(1)
+        assert re.findall('aria-label="Ver como ([^"]+)"', s) == ["lista", "kanban", "painel"]
+        assert f'aria-label="Ver como {ativo}" aria-current="page"' in s
+        assert s.count('aria-current="page"') == 1
+        return s
+
+    assert f'href="{painel}"' in grupo(base, "lista")
+    grupo(base + "?view=kanban", "kanban")
+    s = grupo(painel + "?periodo=hoje", "painel")
+    assert f'href="{base}?view=list&amp;pd=1&amp;dp=1&amp;dp_periodo=hoje' in s
+    assert f'href="{base}?view=kanban&amp;pd=1&amp;dp=1&amp;dp_periodo=hoje' in s
+    grupo(base, "kanban")
+    grupo(base + "?view=list", "lista")
+    grupo(base, "lista")
+    c.cookies.set("o_cel", "1")
+    grupo(base, "kanban")
+    grupo(base + "?view=list", "lista")
+    grupo(base + "?view=kanban", "kanban")

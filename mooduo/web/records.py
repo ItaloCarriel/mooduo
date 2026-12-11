@@ -939,7 +939,14 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
         L.base = cfg["base"]
         groups = None
         kanban_root, _p, _e = _visao(env, model, "kanban")
+        from .painel_modulos import PARAMS, ROTA_POR_MODELO, facet_lista
+
+        painel_url = ROTA_POR_MODELO.get(model)
         vista = pick_view(request, view, cfg["view_key"], cfg["default_view"], kanban_ok=kanban_root is not None)
+        # O seletor do painel também aparece no celular: permita a Lista quando pedida
+        # explicitamente, sem alterar a preferência do desktop nem o Kanban padrão móvel.
+        if painel_url and view == "list" and eh_celular(request):
+            vista = "list"
         # Kanban com default_group_by (ex.: estado) abre agrupado no computador; o celular segue com cartões paginados.
         ga = g
         if not ga and vista == "kanban" and kanban_root is not None and not eh_celular(request):
@@ -991,8 +998,6 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
         de = ate = ""
         qual = "entrada"
         search_hidden = {"f": f, "g": g}
-        from .painel_modulos import PARAMS, ROTA_POR_MODELO, facet_lista
-
         painel_facet = facet_lista(env, model, request.query_params)
         if painel_facet:
             facets.append({"label": painel_facet, "kind": "filter",
@@ -1066,7 +1071,7 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
                       group_options=list(spec.groups.items()), app_icon_html=_app_icon(cfg, model),
                       view=vista, devtools=dev,
                       search_hidden=search_hidden, de=de, ate=ate, qual=qual,
-                      painel_url=ROTA_POR_MODELO.get(model))
+                      painel_url=painel_url)
 
 
 # --------------------------------------------------------------------------- formulário

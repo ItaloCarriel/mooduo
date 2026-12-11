@@ -144,9 +144,9 @@ def test_grade_de_apps_e_navbar(web):
     assert 'href="/pdv"' in home and 'class="o-app" href="/pdv"' in home
     caixa = web.get("/pdv")
     assert caixa.status_code == 200 and "Abrir" in caixa.text
-    assert 'class="o-app" href="/produtos/painel"' in home and "o-systray" in home and "Sair" in home
+    assert 'class="o-app" href="/produtos"' in home and "o-systray" in home and "Sair" in home
     painel = web.get("/produtos/painel")
-    assert painel.status_code == 200 and 'href="/produtos"' in painel.text
+    assert painel.status_code == 200 and 'aria-label="Ver como lista"' in painel.text
     lista = web.get("/produtos").text
     assert "o-menu-brand" in lista and "Catálogo" in lista and "Cadastrar vários" in lista
     assert "o-control-panel" in lista and "Novo" in lista and "o-switch-view" in lista

@@ -56,7 +56,9 @@ def test_checkout_paineis_carregam_e_abrem_lista_filtrada(monkeypatch):
             rr = browser.get(l)
             assert rr.status_code == 200 and "Painel" in rr.text, (l, rr.status_code)
         arranque = next(a for a in W.APPS if a["key"] == c.app)
-        assert arranque["href"] == c.rota
+        assert arranque["href"] == c.base
+        lista_inicial = browser.get(c.base)
+        assert f'href="{c.rota}"' in lista_inicial.text and 'aria-label="Ver como painel"' in lista_inicial.text
     protegido = TestClient(W.app).get("/vendas/painel", follow_redirects=False)
     assert protegido.status_code in (302, 303, 401, 403)
 

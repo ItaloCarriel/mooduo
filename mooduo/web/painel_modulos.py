@@ -146,13 +146,13 @@ def dominio(env, c, recorte):
     return Filter.and_(*lista) if lista else Filter.TRUE
 
 
-def _alvo(c, recorte, *, estado="", dia=None, responsavel="", metrica=""):
+def _alvo(c, recorte, *, estado="", dia=None, responsavel="", metrica="", visao="list"):
     responsavel = _id(responsavel)
     conflito = ((estado and recorte.estado and estado != recorte.estado) or
                 (responsavel and recorte.responsavel and responsavel != recorte.responsavel))
     mod = replace(recorte, estado=estado or recorte.estado, responsavel=responsavel or recorte.responsavel,
                   dia=_dia(dia) or recorte.dia, metrica=metrica, vazio=bool(conflito))
-    return c.base + "?" + urlencode({"view": "list", "pd": "1", **mod.params()})
+    return c.base + "?" + urlencode({"view": visao, "pd": "1", **mod.params()})
 
 
 def filtro_lista(env, model, p):
@@ -230,7 +230,7 @@ def _pagina(c):
             if opcoes:
                 filtros.append({"nome":"responsavel", "rotulo":c.rotulo_relacao, "valor":f.responsavel, "opcoes":opcoes})
         return render(request, "painel_modulos.html", ctx, titulo=c.titulo, painel_url=c.rota,
-                      lista_url=_alvo(c, f), filtros=filtros, **dados)
+                      lista_url=_alvo(c, f), kanban_url=_alvo(c, f, visao="kanban"), filtros=filtros, **dados)
 
     return handler
 

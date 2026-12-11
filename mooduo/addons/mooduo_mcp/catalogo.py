@@ -8,7 +8,7 @@ from psycopg.types.json import Jsonb
 from ...orm import Filter
 from ...orm.env import AccessError, Environment
 from ..mooduo_core import segmentos
-from . import conexoes as C, consultas as Q
+from . import conexoes as C, consultas as Q, escrita as E
 
 MODELO = "core.produto"
 NOMES = {"search":"buscar_produtos","read":"ler_produto","create":"propor_criacao_produto",
@@ -49,7 +49,7 @@ def modulos_geraveis(env):
 def modulos_consulta_ativos(env):
     estado = segmentos.estado(env.conn, env.company_id)
     geraveis = modulos_geraveis(env)
-    return {codigo for codigo, _, modo in geraveis if codigo in Q.TODAS_VISOES and modo == "leitura" and
+    return {codigo for codigo, _, modo in geraveis if codigo in Q.TODAS_VISOES and modo in MODOS and
             (codigo not in segmentos.OPCIONAIS or (estado.get(codigo, False) if estado is not None
              else segmentos.ligado_sem_configuracao(codigo, {codigo})))}
 
@@ -57,7 +57,7 @@ def modulos_consulta_ativos(env):
 def gerar(env, modulo, modo):
     if modo not in MODOS or modulo not in {m[0] for m in modulos_geraveis(env)}:
         raise ValueError("Selecione um módulo disponível e um modo válido.")
-    if modulo in Q.TODAS_VISOES and modo != "leitura":
+    if modulo in Q.TODAS_VISOES and modo != "leitura" and modulo != E.ETIQUETA.modulo:
         raise ValueError("Este módulo disponibiliza somente search e read no momento.")
     env.conn.execute("""INSERT INTO mcp_modulo_ferramentas(company_id,modulo,modo,alterado_por)
         VALUES (%s,%s,%s,%s) ON CONFLICT (company_id,modulo) DO UPDATE

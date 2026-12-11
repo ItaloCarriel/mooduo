@@ -11,11 +11,12 @@ from uuid import UUID
 
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
+from psycopg.errors import UniqueViolation
 from starlette.concurrency import run_in_threadpool
 
 from .. import db
 from ..addons.mooduo_core import segmentos
-from ..addons.mooduo_mcp import catalogo as K, conexoes as C, consultas as Q
+from ..addons.mooduo_mcp import catalogo as K, conexoes as C, consultas as Q, escrita as E
 from ..config import settings
 from ..modules.manifest import load_manifests
 from ..orm import Filter
@@ -88,6 +89,7 @@ def _disponivel(env, escopo):
 def _catalogo(env, escopo, conexao=None):
     ops = K.permitidas(env,conexao)
     consulta = [Q.schema(nome, op, vista) for nome, (op, vista) in Q.liberadas(env, conexao).items()]
+    consulta += [E.schema(nome, op) for nome, (_, op) in E.liberadas(env, conexao).items()]
     if not _disponivel(env,escopo):
         return {"tools": consulta}
     busca = [FERRAMENTA] if "search" in ops else []
@@ -154,6 +156,14 @@ def _processar(token, corpo, versao):
             return audit(_resposta(ident,result=_catalogo(env,escopo,conexao)),metodo,"ok")
         if metodo == "tools/call":
             nome = params.get("name")
+            if isinstance(nome, str) and nome in E.TOOLS:
+                try:
+                    with anonimo.conn.transaction():
+                        args = params.get("arguments", {})
+                        resposta = _texto(E.propor(env, conexao, *E.TOOLS[nome], args))
+                    return audit(_resposta(ident,result=resposta),metodo,"ok")
+                except (ValueError, AccessError):
+                    return audit(_erro(ident,-32602,"Ferramenta ou parâmetros inválidos."),metodo)
             if isinstance(nome, str) and nome in Q.TOOLS:
                 try:
                     with anonimo.conn.transaction():
@@ -284,7 +294,7 @@ def novo(request: Request):
     ctx = _contexto(request)
     with _admin_env(ctx) as env:
         _exigir(env)
-        return _pagina(request,ctx,"mcp_conexao_form.html",usuarios=C.membros(env),consultas=_consultas_chave(env))
+        return _pagina(request,ctx,"mcp_conexao_form.html",usuarios=C.membros(env),consultas=_consultas_chave(env),escrita_etiquetas=_escrita_etiquetas(env))
 
 
 @router.get(BASE+"/{conexao:uuid}")
@@ -322,10 +332,15 @@ def _consultas_chave(env):
             if cod in liberadas and not motivo]
 
 
+def _escrita_etiquetas(env):
+    return any(codigo == E.ETIQUETA.modulo and modo == "todas"
+               for codigo, _, modo in K.modulos_geraveis(env))
+
+
 @router.post("/integracoes/mcp")
 def emitir(request: Request, nome: str=Form(...), usuario: UUID=Form(...), validade: int=Form(30),
            mcp_csrf: str=Form(""), ler: bool=Form(False), criar: bool=Form(False), editar: bool=Form(False),
-           consultas: list[str] | None=Form(None)):
+           consultas: list[str] | None=Form(None), escrita_etiquetas: bool=Form(False)):
     ctx = _contexto(request)
     _csrf_admin(request,mcp_csrf)
     with _admin_env(ctx) as env:
@@ -336,10 +351,13 @@ def emitir(request: Request, nome: str=Form(...), usuario: UUID=Form(...), valid
             opcoes = _consultas_chave(env)
             if len(consultas) > len(Q.VIEWS) or set(consultas) - {mod for mod, _ in opcoes}:
                 raise C.ConexaoErro("Selecione apenas módulos de consulta gerados nesta empresa.")
-            chave = C.emitir(env,nome,usuario,validade,ops,sorted(set(consultas)))
+            if escrita_etiquetas and (not _escrita_etiquetas(env) or E.ETIQUETA.modulo not in set(consultas)):
+                raise C.ConexaoErro("Autorize a leitura de Etiquetas e gere as operações antes de liberar propostas.")
+            escrita = [E.ETIQUETA.modulo] if escrita_etiquetas else []
+            chave = C.emitir(env,nome,usuario,validade,ops,sorted(set(consultas)),escrita)
         except C.ConexaoErro as exc:
             return _pagina(request,ctx,"mcp_conexao_form.html",usuarios=C.membros(env),
-                           consultas=_consultas_chave(env),erro_mcp=str(exc))
+                           consultas=_consultas_chave(env),escrita_etiquetas=_escrita_etiquetas(env),erro_mcp=str(exc))
     return _pagina(request,ctx,"mcp_conexao_form.html",chave_mcp=chave)
 
 
@@ -474,3 +492,33 @@ def aprovar_proposta(request: Request, proposta: UUID, decisao: str=Form(""), mc
     except AccessError as exc:
         raise HTTPException(403) from exc
     return RedirectResponse(f"{BASE}/propostas/{proposta}",status_code=303,headers=HEADERS)
+
+
+@router.get(BASE+"/propostas-cadastro/{proposta:uuid}")
+def revisar_cadastro(request: Request, proposta: UUID):
+    ctx = _contexto(request)
+    with _admin_env(ctx) as env:
+        _exigir(env)
+        dados = E.obter(env, proposta)
+        if not dados:
+            raise HTTPException(404)
+    return _pagina(request, ctx, "mcp_proposta_cadastro.html", proposta=proposta, dados=dados)
+
+
+@router.post(BASE+"/propostas-cadastro/{proposta:uuid}")
+def aprovar_cadastro(request: Request, proposta: UUID, decisao: str=Form(""), mcp_csrf: str=Form("")):
+    ctx = _contexto(request)
+    _csrf_admin(request, mcp_csrf)
+    if decisao not in {"aprovar", "rejeitar"}:
+        raise HTTPException(400)
+    try:
+        with _admin_env(ctx) as env:
+            _exigir(env)
+            E.decidir(env, proposta, decisao == "aprovar")
+    except LookupError as exc:
+        raise HTTPException(404) from exc
+    except (ValueError, UniqueViolation) as exc:
+        raise HTTPException(409, "A etiqueta mudou, o nome já existe ou a proposta não está mais pendente.") from exc
+    except AccessError as exc:
+        raise HTTPException(403) from exc
+    return RedirectResponse(f"{BASE}/propostas-cadastro/{proposta}", status_code=303, headers=HEADERS)

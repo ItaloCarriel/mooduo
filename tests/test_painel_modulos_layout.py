@@ -54,15 +54,22 @@ def test_rotulo_escapado_e_estado_vazio_sem_grafico_inventado():
     assert '<div class="pm-serie"' not in resp
 
 
+@pytest.fixture(scope="module")
+def navegador(database):
+    with TestClient(app) as c:
+        c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
+        yield c
+
+
 @pytest.mark.parametrize(("base", "painel"), [
     ("/produtos", "/produtos/painel"),
     ("/vendas", "/vendas/painel"),
     ("/compras", "/compras/painel"),
     ("/locacao/contratos", "/locacao/painel"),
 ])
-def test_seletor_nativo_nos_tres_modos(conn, base, painel):
-    c = TestClient(app)
-    c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
+def test_seletor_nativo_nos_tres_modos(navegador, base, painel):
+    c = navegador
+    c.cookies.delete("o_cel")
     assert f'class="o-app" href="{base}"' in c.get("/").text
 
     def grupo(url, ativo):

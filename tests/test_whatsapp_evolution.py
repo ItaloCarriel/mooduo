@@ -132,7 +132,7 @@ def test_app_webhook_e_listas_nativas(make_env, monkeypatch):
     from mooduo.web import evolution_web as web
 
     monkeypatch.delenv("MOODUO_WHATSAPP_ENVIO_REAL", raising=False)
-    assert not next(a for a in W.apps_for(set()) if a["key"] == "whatsapp_evolution")["ready"]
+    assert all(a["key"] != "whatsapp_evolution" for a in W.apps_for(set()))
     assert next(a for a in W.apps_for({"mooduo_whatsapp_evolution"}) if a["key"] == "whatsapp_evolution")["ready"]
     with make_env("A", rollback=False) as a:
         cid = a.company_id

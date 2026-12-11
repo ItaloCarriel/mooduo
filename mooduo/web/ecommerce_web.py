@@ -24,7 +24,7 @@ ROTULOS = {"pendente":"Aguardando pagamento","recebido":"Em atendimento","pago":
 CONFIG = (
     ("Atributos", "atributos"), ("Faixas de produtos", "faixas-produtos"),
     ("Limites de quantidade", "opcoes"), ("Listas de preços", "listas"),
-    ("Métodos de entrega", "entregas"), ("Prefixo do CEP", "cep"), ("Formas de pagamento", "pagamentos"),
+    ("Métodos de entrega", "entregas"), ("Prefixos de CEP", "cep"), ("Formas de pagamento", "pagamentos"),
     ("InfinitePay", "infinitepay"), ("Mercado Pago", "mercado-pago"),
     ("Tokens de pagamentos", "tokens"),
 )

@@ -64,6 +64,10 @@
     {% set loja_produto = R.extra.get('produto_ecommerce') %}
     {% if loja_produto and loja_produto.url_salvar %}
     <form id="produto-publicacao-inline" method="post" action="{{ loja_produto.url_salvar }}" data-loading>{{ csrf_campo() }}</form>
+    {% for midia in loja_produto.slots|default([]) %}
+      <form id="produto-slot-envio-{{ loop.index0 }}" method="post" action="{{ loja_produto.url }}/slots/{{ loop.index0 }}" enctype="multipart/form-data">{{ csrf_campo() }}</form>
+      <form id="produto-slot-remover-{{ loop.index0 }}" method="post" action="{{ loja_produto.url }}/slots/{{ loop.index0 }}/remover">{{ csrf_campo() }}</form>
+    {% endfor %}
     {% endif %}
   </div>
   {% if conversa_ativa %}

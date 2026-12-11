@@ -8,7 +8,7 @@ import uuid
 from decimal import InvalidOperation
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile
-from fastapi.responses import RedirectResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from starlette.concurrency import run_in_threadpool
 
 from .. import db
@@ -16,7 +16,7 @@ from ..addons.mooduo_ecommerce import configuracao as C, frete as F, online, pag
 from ..addons.mooduo_website.servico import achar_endereco, resolver_publico
 from .csrf import novo_token
 from .limite_login import ip_do_cliente
-from ..addons.mooduo_ecommerce import conta as A, ficha_publica as D, login_externo as L
+from ..addons.mooduo_ecommerce import conta as A, ficha_publica as D, login_externo as L, midias_produto as M
 
 router = APIRouter(prefix="/site/ecommerce")
 SESSAO = "ecommerce_carrinho"
@@ -102,7 +102,7 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
         fid = _id(caminho.rsplit("/", 1)[-1])
         return foto_response(R.foto(env,site,fid,publica=True) if fid else None)
     if caminho.startswith(raiz + "/imagem/"):
-        from ..addons.mooduo_website.midia import ler
+        from ..addons.mooduo_website.midia import ler, pasta
         from ..addons.mooduo_website.servico_erro import SiteErro
 
         partes = caminho[len(raiz + "/imagem/"):].split("/")
@@ -113,15 +113,22 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
         alvo = ps[0]["imagem_id"] if ps else None
         if ps and len(partes) == 2:
             midia_id = _id(partes[1])
-            alvo = midia_id if any(f["midia_id"] == midia_id for f in D.fotos(env,site,pid)) else None
+            alvo = midia_id if any(f["midia_id"] == midia_id for f in M.slots(env,site,pid).values()) else None
         mid = env["site.midia"].browse([alvo]) if alvo else None
         if not mid or mid.company_id != env.company_id or mid.site_id != site.id:
             raise HTTPException(404)
+        cache = "no-store" if mid.chave.startswith(M.PREFIXO_PRIVADO) else "public, max-age=60"
+        headers = {"Cache-Control": cache, "X-Content-Type-Options": "nosniff"}
+        if mid.mime == M.MIME_VIDEO:
+            arquivo = pasta() / mid.chave
+            if not arquivo.is_file():
+                raise HTTPException(404)
+            return FileResponse(arquivo, media_type=M.MIME_VIDEO, headers=headers)
         try:
             corpo,mime = ler(mid)
         except SiteErro as exc:
             raise HTTPException(404) from exc
-        return Response(corpo,media_type=mime,headers={"Cache-Control":"public, max-age=60","X-Content-Type-Options":"nosniff"})
+        return Response(corpo,media_type=mime,headers=headers)
     sessao = _subsessao(request,site)
     quantidades = _quantidades(sessao)
     loja = {"url":prefixo,"token":sessao["token"],"qtd":sum(quantidades.values()),"erro":erro,
@@ -152,8 +159,12 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
             raise HTTPException(404)
         produto = produtos[0]
         produto["imagem_url"] = f"{prefixo}/imagem/{pid}" if produto["imagem_id"] else ""
+        midias = M.slots(env,site,pid)
         fotos = ([produto["imagem_url"]] if produto["imagem_url"] else []) + [
-            f'{prefixo}/imagem/{pid}/{l["midia_id"]}' for l in D.fotos(env,site,pid)]
+            f'{prefixo}/imagem/{pid}/{l["midia_id"]}' for pos,l in midias.items() if pos and l["mime"] != M.MIME_VIDEO]
+        videos = [{"url": f'{prefixo}/imagem/{pid}/{l["midia_id"]}', "posicao": pos,
+                   "poster": produto["imagem_url"] if pos == 0 else ""}
+                  for pos,l in midias.items() if l["mime"] == M.MIME_VIDEO]
         indice = request.query_params.get("foto", "0")
         i = int(indice) if re.fullmatch(r"[0-8]", indice) and int(indice) < len(fotos) else 0
         produto["imagem_url"] = fotos[i] if fotos else ""
@@ -169,7 +180,7 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
         faixa = C.opcoes_publicas(env,[pid]).get(pid,{})
         minimo = max(1, faixa.get("minimo", 1))
         loja.update(tela="produto",produto=produto,faixa_visual=C.faixas_publicas(env,[pid]).get(pid),
-                    atributos=C.atributos_publicos(env,[pid]).get(pid,[]), faixa=faixa, fotos=fotos, foto_atual=i,
+                    atributos=C.atributos_publicos(env,[pid]).get(pid,[]), faixa=faixa, fotos=fotos, foto_atual=i, videos=videos,
                     relacionados=rel,outros=outros,variantes=variantes,pagamentos_produto=P.opcoes(env,S.moeda(produto["preco_base"] * minimo)),
                     favorito=pid in _favoritos(sessao), adicionado=request.query_params.get("adicionado") == "1")
         titulo = produto["nome"]
@@ -452,7 +463,7 @@ def produto(request: Request, pid: uuid.UUID):
         if not rs:
             raise HTTPException(404)
         return _render_admin(request,"produto",ctx,item=rs[0],categorias=S.categorias(env,site),
-                             fotos_produto=D.fotos(env,site,pid))
+                             fotos_produto=[f for f in D.fotos(env,site,pid) if f['mime'] != M.MIME_VIDEO])
 
 
 def _salvar(request, destino, fn):
@@ -477,6 +488,7 @@ def publicar(request: Request, pid: uuid.UUID, publicado: bool = Form(False), ca
     from ..addons.mooduo_website.servico_erro import SiteErro
 
     def salvar(env,site):
+        M.bloquear(env,site,pid)
         produtos = S.catalogo(env,site,produtos=[pid],limite=1)
         if not produtos:
             raise HTTPException(404)
@@ -488,10 +500,12 @@ def publicar(request: Request, pid: uuid.UUID, publicado: bool = Form(False), ca
         if len(grupo)>80 or len(rotulo)>50 or bool(grupo)!=bool(rotulo):
             raise S.LojaErro("Preencha grupo e opção juntos (até 80 e 50 caracteres, respectivamente).")
         imagem = None if remover_foto else produtos[0]["imagem_id"]
+        if remover_foto or (foto and foto.filename):
+            M.limpar_video_da_capa(env,site,pid)
         if foto and foto.filename:
             dados = foto.file.read(MAX_ENVIO+1)
             try:
-                imagem = guardar(env,site,foto.filename,dados).id
+                imagem = guardar(env,site,foto.filename,dados,prefixo=M.PREFIXO_PRIVADO).id
             except SiteErro as exc:
                 raise S.LojaErro(str(exc)) from exc
         S.publicar_produto(env,site,pid,ativo=publicado,categoria=_id(categoria),descricao=descricao,imagem_id=imagem)
@@ -511,7 +525,8 @@ def adicionar_galeria(request: Request, pid: uuid.UUID, foto: UploadFile = File(
             raise HTTPException(404)
         try:
             posicao = D.posicao_livre(env,site,pid)
-            midia = guardar(env,site,foto.filename or "imagem",foto.file.read(MAX_ENVIO+1))
+            midia = guardar(env,site,foto.filename or "imagem",foto.file.read(MAX_ENVIO+1),
+                          prefixo=M.PREFIXO_PRIVADO)
             D.acrescentar_foto(env,site,pid,midia.id,posicao)
         except SiteErro as exc:
             raise S.LojaErro(str(exc)) from exc
@@ -523,6 +538,67 @@ def adicionar_galeria(request: Request, pid: uuid.UUID, foto: UploadFile = File(
 def remover_galeria(request: Request, pid: uuid.UUID, midia_id: uuid.UUID):
     return _salvar(request,f"/site/ecommerce/produtos/{pid}",
                    lambda env,site:D.remover_foto(env,site,pid,midia_id))
+
+
+def _slot_resultado(request, pid, posicao, fn):
+    from ..addons.mooduo_website.servico_erro import SiteErro
+
+    env_of,_,_,toast = _web()
+    ctx = contexto_admin(request)
+    ajax = request.headers.get("accept") == "application/json"
+    destino = f"/produtos/{pid}?tab=ecommerce"
+    try:
+        with env_of(ctx) as env:
+            site = _site(env)
+            if not 0 <= posicao < M.SLOTS or not S.catalogo(env,site,produtos=[pid],limite=1):
+                raise HTTPException(404)
+            fn(env, site)
+            slot = M.slots(env, site, pid).get(posicao)
+    except (S.LojaErro, SiteErro) as exc:
+        if ajax:
+            return JSONResponse({"erro": str(exc)}, status_code=422)
+        toast(request,"error",str(exc))
+    else:
+        if ajax:
+            return {"slot": {"tipo": "video" if slot["mime"] == M.MIME_VIDEO else "imagem",
+                             "url": f"/site/ecommerce/produtos/{pid}/slots/{posicao}/arquivo?v={slot['midia_id']}"}
+                    if slot else None}
+        toast(request,"success","Mídia da loja atualizada.")
+    return RedirectResponse(destino, status_code=303)
+
+
+@router.post("/produtos/{pid:uuid}/slots/{posicao:int}")
+def enviar_slot(request: Request, pid: uuid.UUID, posicao: int, arquivo: UploadFile = File(...)):
+    return _slot_resultado(request, pid, posicao, lambda env, site: M.vincular(
+        env, site, pid, posicao, arquivo.filename or "mídia", arquivo.file.read(M.MAX_VIDEO + 1)))
+
+
+@router.post("/produtos/{pid:uuid}/slots/{posicao:int}/remover")
+def apagar_slot(request: Request, pid: uuid.UUID, posicao: int):
+    return _slot_resultado(request, pid, posicao, lambda env, site: M.remover(env, site, pid, posicao))
+
+
+@router.get("/produtos/{pid:uuid}/slots/{posicao:int}/arquivo")
+def ver_slot(request: Request, pid: uuid.UUID, posicao: int, poster: bool = False):
+    from ..addons.mooduo_website.midia import pasta
+
+    env_of,_,_,_ = _web()
+    ctx = contexto_admin(request)
+    with env_of(ctx) as env:
+        site = _site(env)
+        cat = S.catalogo(env,site,produtos=[pid],limite=1)
+        if not 0 <= posicao <= 8 or not cat:
+            raise HTTPException(404)
+        slot = M.slots(env, site, pid).get(posicao)
+        ident = cat[0]["imagem_id"] if posicao == 0 and poster else slot["midia_id"] if slot else None
+        rec = env["site.midia"].browse([ident]) if ident else None
+        if not rec or rec.site_id != site.id or rec.company_id != env.company_id:
+            raise HTTPException(404)
+        caminho = pasta() / rec.chave
+        if not caminho.is_file():
+            raise HTTPException(404)
+        return FileResponse(caminho, media_type=rec.mime,
+                            headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
 
 
 @router.get("/categorias")

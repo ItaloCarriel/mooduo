@@ -127,7 +127,12 @@
         </nav>
         {% endif %}
         <div class="shop-catalogo__galeria-foto">
-          {% if p.imagem_url|default %}<a href="{{ p.imagem_url }}" class="shop-catalogo__ampliar" aria-label="Ampliar foto do produto">
+          {% set capa_video = (loja.videos|default([])|selectattr("posicao", "equalto", 0)|first) %}
+          {% if capa_video and loja.foto_atual == 0 %}
+            <video class="shop-catalogo__video-capa" controls playsinline preload="none" aria-label="Vídeo de capa do produto"{% if capa_video.poster %} poster="{{ capa_video.poster }}"{% endif %}>
+              <source src="{{ capa_video.url }}" type="video/mp4">
+            </video>
+          {% elif p.imagem_url|default %}<a href="{{ p.imagem_url }}" class="shop-catalogo__ampliar" aria-label="Ampliar foto do produto">
             {{ foto(p, principal=true) }}</a>{% else %}{{ foto(p, principal=true) }}{% endif %}
           {% if p.video_url|default %}<a class="shop-catalogo__video" href="{{ p.video_url }}" target="_blank" rel="noopener noreferrer">
             <span aria-hidden="true">▶</span> Assistir vídeo (nova aba)</a>{% endif %}
@@ -206,6 +211,18 @@
         </dl>
       </details>
       {% endif %}
+    </section>
+    {% endif %}
+    {% if loja.videos %}
+    <section class="shop-catalogo__informacoes" aria-labelledby="catalogo-videos">
+      <h2 id="catalogo-videos">Vídeos do produto</h2>
+      <div class="shop-catalogo__videos">
+      {% for video in loja.videos %}
+        <video controls playsinline preload="none" aria-label="{{ 'Vídeo de capa' if video.posicao == 0 else 'Vídeo do produto' }}"{% if video.poster %} poster="{{ video.poster }}"{% endif %}>
+          <source src="{{ video.url }}" type="video/mp4">
+        </video>
+      {% endfor %}
+      </div>
     </section>
     {% endif %}
     {% if fotos %}

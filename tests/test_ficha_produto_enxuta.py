@@ -121,7 +121,7 @@ def test_ficha_mostra_aba_e_abre_editor_do_produto(monkeypatch):
     assert '<option value="abc" selected>Categoria de teste</option>' in r.text
     for campo in ("publicado", "categoria", "descricao"):
         assert f'name="{campo}"' in r.text
-    assert 'name="descricao" rows="4" maxlength="2000" form="produto-publicacao-inline">Descrição preparada' in r.text
+    assert 'name="descricao" rows="2" maxlength="2000" form="produto-publicacao-inline" data-produto-loja-descricao>Descrição preparada' in r.text
     principal, separado = r.text.split('<form id="record-form"', 1)[1].split("</form>", 1)
     assert '<form' not in principal
     assert 'id="produto-publicacao-inline" method="post" action="/produtos/123/publicacao-loja"' in separado

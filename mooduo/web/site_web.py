@@ -570,7 +570,7 @@ def get_midia(request: Request, mid: uuid.UUID):
     ctx = load_context(request)
     with env_of(ctx) as env:
         rec = env["site.midia"].browse([mid])
-        if not rec:
+        if not rec or rec.chave.startswith("ecommerce/"):
             return HTMLResponse("Imagem não encontrada.", status_code=404)
         try:
             corpo, mime = ler(rec)
@@ -640,7 +640,7 @@ def midia_publica(chave: str, mid: uuid.UUID):
         return HTMLResponse("Este site não existe.", status_code=404)
     with db.pooled_env(user_id=None, company_id=achou[0], company_ids=[achou[0]]) as env:
         rec = env["site.midia"].browse([mid])
-        if not rec or rec.site_id != achou[1]:
+        if not rec or rec.site_id != achou[1] or rec.chave.startswith("ecommerce/"):
             return HTMLResponse("Imagem não encontrada.", status_code=404)
         try:
             corpo, mime = ler(rec)

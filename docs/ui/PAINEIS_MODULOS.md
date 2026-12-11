@@ -1,6 +1,6 @@
 # Painéis dos módulos
 
-Produtos, Vendas, Compras e Locação abrem na Lista. O seletor de visualizações agrupa Lista, Kanban e Painel (ícone de gráfico). O Painel é opcional, não altera a tela inicial e usa o mesmo seletor para voltar à Lista ou ao Kanban.
+Produtos, Vendas, Compras e Locação abrem na Lista por padrão no computador, respeitando a última escolha entre Lista e Kanban. No celular, o Kanban continua sendo o padrão, com a Lista disponível no seletor. O Painel (ícone de gráfico) é uma terceira opção do mesmo grupo, nunca vira a tela inicial e permite voltar à Lista ou ao Kanban.
 
 ## Como adicionar um módulo
 

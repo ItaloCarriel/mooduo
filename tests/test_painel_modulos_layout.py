@@ -86,7 +86,10 @@ def test_seletor_nativo_nos_tres_modos(navegador, base, painel):
     s = grupo(painel + "?periodo=hoje", "painel")
     assert f'href="{base}?view=list&amp;pd=1&amp;dp=1&amp;dp_periodo=hoje' in s
     assert f'href="{base}?view=kanban&amp;pd=1&amp;dp=1&amp;dp_periodo=hoje' in s
+    grupo(base, "kanban")
+    grupo(base + "?view=list", "lista")
     grupo(base, "lista")
     c.cookies.set("o_cel", "1")
-    grupo(base, "lista")
+    grupo(base, "kanban")
+    grupo(base + "?view=list", "lista")
     grupo(base + "?view=kanban", "kanban")

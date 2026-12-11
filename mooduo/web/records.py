@@ -942,12 +942,11 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
         from .painel_modulos import PARAMS, ROTA_POR_MODELO, facet_lista
 
         painel_url = ROTA_POR_MODELO.get(model)
-        if painel_url:
-            # A entrada limpa nunca herda a visualização usada anteriormente.
-            # O Kanban continua disponível por escolha explícita, inclusive no celular.
-            vista = "kanban" if view == "kanban" and kanban_root is not None else "list"
-        else:
-            vista = pick_view(request, view, cfg["view_key"], cfg["default_view"], kanban_ok=kanban_root is not None)
+        vista = pick_view(request, view, cfg["view_key"], cfg["default_view"], kanban_ok=kanban_root is not None)
+        # O seletor do painel também aparece no celular: permita a Lista quando pedida
+        # explicitamente, sem alterar a preferência do desktop nem o Kanban padrão móvel.
+        if painel_url and view == "list" and eh_celular(request):
+            vista = "list"
         # Kanban com default_group_by (ex.: estado) abre agrupado no computador; o celular segue com cartões paginados.
         ga = g
         if not ga and vista == "kanban" and kanban_root is not None and not eh_celular(request):

@@ -161,7 +161,7 @@ def _processar(token, corpo, versao):
                         args = params.get("arguments", {})
                         if acesso is None or not isinstance(args, dict):
                             raise ValueError()
-                        resposta = _texto(Q.chamar(env, *acesso, args))
+                        resposta = _texto(Q.chamar(env, *acesso, args, conexao=conexao))
                     return audit(_resposta(ident,result=resposta),metodo,"ok")
                 except (ValueError, AccessError):
                     return audit(_erro(ident,-32602,"Ferramenta ou parâmetros inválidos."),metodo)

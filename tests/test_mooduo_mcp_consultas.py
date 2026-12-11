@@ -1,6 +1,7 @@
 """Public MCP endpoint: explicit key grants, per-company datasets, no private fields."""
 import json
 import re
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
@@ -8,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from mooduo.addons.mooduo_core import segmentos
 from mooduo.addons.mooduo_mcp import conexoes as C, consultas as Q
+from mooduo.modules.manifest import load_manifests
 from mooduo.seed import ADMIN_PASSWORD
 from mooduo.web import app as W
 from mooduo.web import mcp_oauth as O, mcp_web as M
@@ -17,7 +19,10 @@ from tests.test_mooduo_mcp_catalogo import _formulario, _rpc
 def test_modulos_com_campos_revisados(make_env, monkeypatch):
     monkeypatch.setattr(segmentos, "_perfil_cache", [])
     with make_env("A") as env:
-        assert Q.definidas(env) == set(Q.VIEWS)
+        definidas = Q.definidas(env)
+        assert set(Q.VIEWS) <= definidas
+        assert {"mooduo_mcp", "mooduo_studio", "mooduo_sync_receptor"} <= definidas
+        assert set(load_manifests(Path(W.__file__).resolve().parents[1] / "addons")) <= set(Q.TODAS_VISOES) | {"mooduo_catalogo"}
 
 
 def test_gerar_clientes_e_usar_so_na_chave_explicita(make_env, monkeypatch):
@@ -47,15 +52,28 @@ def test_gerar_clientes_e_usar_so_na_chave_explicita(make_env, monkeypatch):
             d = {"modulo":mod, "modo":"todas", "mcp_csrf":_formulario(pagina.text)}
             assert client.post(url+"/gerar-ferramentas", data=d).status_code == 400
             assert client.post(url+"/gerar-ferramentas", data={**d, "modo":"leitura"}).status_code == 303
+            diag = {**d, "modulo": C.MODULO, "modo": "leitura"}
+            assert client.post(url+"/gerar-ferramentas", data=diag).status_code == 303
             form = client.get(M.BASE + "/novo")
             assert 'value="mooduo_clientes"' in form.text
             keypage = client.post(M.BASE, data={"nome":"Busca autorizada", "usuario":str(uid), "validade":7,
-                                                "consultas":mod, "mcp_csrf":_formulario(form.text)})
+                                                "consultas":[mod, C.MODULO], "mcp_csrf":_formulario(form.text)})
             token = re.search(r'value="(mooduo_mcp\.[^"]+)"', keypage.text)[1]
             assert {x["name"] for x in _rpc(client,token,"tools/list")["result"]["tools"]} == {
-                "buscar_produtos","buscar_clientes","ler_clientes"
+                "buscar_produtos","buscar_clientes","ler_clientes","buscar_conexao_mcp","ler_conexao_mcp"
             }
             assert [x["name"] for x in _rpc(client,antiga,"tools/list")["result"]["tools"]] == ["buscar_produtos"]
+            diag = _rpc(client,token,"tools/call",{"name":"buscar_conexao_mcp"})
+            dados = json.loads(diag["result"]["content"][0]["text"])
+            assert dados["quantidade"] == 1
+            assert set(dados["registros"][0]) == {"id","criado_em","expira_em"}
+            with make_env("A") as a:
+                from mooduo.orm.env import Environment
+
+                leitor = Environment(a.conn, user_id=uuid4(), company_id=a.company_id, company_ids=[a.company_id])
+                assert not Q.liberadas(leitor, dados["registros"][0]["id"]).keys() & {
+                    "buscar_conexao_mcp", "ler_conexao_mcp"
+                }
             for nome,args,total in [("buscar_clientes", {"busca":busca}, 1),
                                      ("ler_clientes", {"id":str(pid)}, 1),
                                      ("ler_clientes", {"id":str(estrangeiro)}, 0)]:
@@ -94,7 +112,7 @@ def test_gerar_clientes_e_usar_so_na_chave_explicita(make_env, monkeypatch):
         with make_env("A", rollback=False) as a:
             a.conn.execute("DELETE FROM mcp_conexao WHERE company_id=%s AND nome IN ('Chave anterior','Busca autorizada')",
                            (empresa,))
-            a.conn.execute("DELETE FROM mcp_modulo_ferramentas WHERE company_id=%s AND modulo=%s", (empresa, mod))
+            a.conn.execute("DELETE FROM mcp_modulo_ferramentas WHERE company_id=%s AND modulo=ANY(%s)", (empresa, [mod, C.MODULO]))
             a["core.parceiro"].browse([pid]).write({"ativo":False})
             if anterior is None:
                 a.conn.execute("DELETE FROM core_company_module WHERE company_id=%s AND module=%s",(empresa,C.MODULO))

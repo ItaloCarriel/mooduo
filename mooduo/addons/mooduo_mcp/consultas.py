@@ -3,7 +3,10 @@ from datetime import date
 from decimal import Decimal
 from uuid import UUID
 
+from psycopg import sql
+
 from ...orm import Filter
+from ...orm.env import AccessError
 
 # slug, resource label, model, searchable field, projected scalar fields
 VIEWS = {
@@ -43,8 +46,30 @@ VIEWS = {
     "mooduo_entregas": (("entregas_recebimentos", "entregas e recebimentos", "ped.carrinho", "nome", ("nome", "tipo", "estado", "data")),),
 }
 
+# Fixed projections, admin only. Never expose credentials, code, errors or payloads.
+TECNICAS = {
+    "mooduo_mcp": (("conexao_mcp", "estado da propria conexao MCP", "mcp_conexao", None,
+                   ("criado_em", "expira_em")),),
+    "mooduo_studio": (("agendamentos_studio", "estado das acoes programadas", "studio_cron", "name",
+                      ("name", "active", "last_run", "last_status", "next_run")),),
+    "mooduo_sync_receptor": (("eventos_receptor", "metadados de sincronizacao recebida", "receptor_inbox", "event_type",
+                             ("event_type", "status", "received_at")),),
+    "mooduo_whatsapp_evolution": (("eventos_evolution", "metadados de webhooks Evolution", "evo_webhook_evento", "tipo",
+                                  ("tipo", "origem", "recebido_em")),),
+}
+TECNICAS_POR_SLUG = {v[0]: v for vs in TECNICAS.values() for v in vs}
+TODAS_VISOES = VIEWS | TECNICAS
+
+
+def _admin(env):
+    if not env.user_id:
+        return False
+    row = env.conn.execute("SELECT is_admin FROM core_user WHERE id=%s AND ativo", (env.user_id,)).fetchone()
+    return bool(row and row[0])
+
+
 TOOLS = {f"{op}_{v[0]}": (mod, op, v)
-         for mod, views in VIEWS.items() for v in views for op in ("buscar", "ler")}
+         for mod, views in TODAS_VISOES.items() for v in views for op in ("buscar", "ler")}
 
 
 def visao_valida(env, v):
@@ -54,7 +79,9 @@ def visao_valida(env, v):
 
 
 def definidas(env):
-    return {mod for mod, views in VIEWS.items() if all(visao_valida(env, v) for v in views)}
+    tecnicas = {mod for mod, vistas in TECNICAS.items()
+                if env.conn.execute("SELECT to_regclass(%s) IS NOT NULL", (vistas[0][2],)).fetchone()[0]}
+    return tecnicas | {mod for mod, views in VIEWS.items() if all(visao_valida(env, v) for v in views)}
 
 
 def liberadas(env, conexao):
@@ -68,8 +95,9 @@ def liberadas(env, conexao):
         return {}
     geradas = K.modulos_consulta_ativos(env)
     aceitos = set(row[0]) & geradas
+    admin = _admin(env) if aceitos & TECNICAS.keys() else False
     return {name: (op, view) for name, (mod, op, view) in TOOLS.items()
-            if mod in aceitos and env.acesso.pode(view[2], "read")}
+            if mod in aceitos and (admin if mod in TECNICAS else env.acesso.pode(view[2], "read"))}
 
 
 def schema(nome, op, view):
@@ -96,8 +124,33 @@ def _normal(v):
     raise ValueError("Tipo não permitido.")
 
 
-def chamar(env, op, view, args):
+def _tecnica(env, conexao, vista, ident, busca, limite):
+    slug, _, table, search, fields = vista
+    if not _admin(env) or not conexao:
+        raise AccessError("Diagnostico tecnico exige uma conexao administrativa.")
+    pk = sql.Identifier("event_id" if slug == "eventos_receptor" else "id")
+    filtros = [sql.SQL("company_id=%s")]
+    params = [env.company_id]
+    if slug == "conexao_mcp":
+        filtros.append(sql.SQL("id=%s AND user_id=%s"))
+        params.extend((conexao, env.user_id))
+    if ident:
+        filtros.append(sql.SQL("{}=%s").format(pk))
+        params.append(ident)
+    if busca:
+        filtros.append(sql.SQL("{} ILIKE %s").format(sql.Identifier(search)))
+        params.append(f"%{busca}%")
+    campos = sql.SQL(", ").join([pk, *(sql.Identifier(f) for f in fields)])
+    query = sql.SQL("SELECT {} FROM {} WHERE {} ORDER BY {} LIMIT %s").format(
+        campos, sql.Identifier(table), sql.SQL(" AND ").join(filtros), pk,
+    )
+    rows = env.conn.execute(query, (*params, limite)).fetchall()
+    return [dict(zip(("id", *fields), map(_normal, row))) for row in rows]
+
+
+def chamar(env, op, view, args, conexao=None):
     slug, _, model, search, fields = view
+    ident = busca = None
     domain = Filter.eq("company_id", env.company_id)
     if slug == "pedidos_99food":
         domain = Filter.and_(domain, Filter.eq("canal", "food99"))
@@ -112,7 +165,8 @@ def chamar(env, op, view, args):
     if op == "ler":
         if set(args) != {"id"} or not isinstance(args["id"], str) or len(args["id"]) != 36:
             raise ValueError("Identificador inválido.")
-        domain = Filter.and_(domain, Filter.eq("id", UUID(args["id"])))
+        ident = UUID(args["id"])
+        domain = Filter.and_(domain, Filter.eq("id", ident))
         limite = 1
     else:
         if set(args) - ({"busca", "limite"} if search else {"limite"}):
@@ -124,7 +178,11 @@ def chamar(env, op, view, args):
             q = args["busca"]
             if not isinstance(q, str) or not 2 <= len(q.strip()) <= 120 or any(c in q for c in "%_" + chr(92)):
                 raise ValueError("Busca inválida.")
-            domain = Filter.and_(domain, Filter.ilike(search, q.strip()))
+            busca = q.strip()
+            domain = Filter.and_(domain, Filter.ilike(search, busca))
+    if slug in TECNICAS_POR_SLUG:
+        dados = _tecnica(env, conexao, TECNICAS_POR_SLUG[slug], ident, busca, limite)
+        return {"registros": dados, "quantidade": len(dados)}
     dados = [{"id": str(r.id), **{field: _normal(getattr(r, field)) for field in fields}}
              for r in env[model].search(domain, order="id", limit=limite)]
     return {"registros": dados, "quantidade": len(dados)}

@@ -39,7 +39,7 @@ def normalizar_operacoes(ops):
 def modulos_geraveis(env):
     linhas = env.conn.execute("""SELECT s.name, f.modo FROM mooduo_module_state s
         LEFT JOIN mcp_modulo_ferramentas f ON f.modulo=s.name AND f.company_id=%s
-        WHERE s.state='installed' AND s.name=ANY(%s)""",(env.company_id,list(REGISTRO_MODULOS | Q.VIEWS))).fetchall()
+        WHERE s.state='installed' AND s.name=ANY(%s)""",(env.company_id,list(REGISTRO_MODULOS | Q.TODAS_VISOES))).fetchall()
     consultas = Q.definidas(env)
     return [(codigo, REGISTRO_MODULOS[codigo][0] if codigo in REGISTRO_MODULOS else "", modo)
             for codigo, modo in linhas if codigo in consultas or
@@ -49,7 +49,7 @@ def modulos_geraveis(env):
 def modulos_consulta_ativos(env):
     estado = segmentos.estado(env.conn, env.company_id)
     geraveis = modulos_geraveis(env)
-    return {codigo for codigo, _, modo in geraveis if codigo in Q.VIEWS and modo == "leitura" and
+    return {codigo for codigo, _, modo in geraveis if codigo in Q.TODAS_VISOES and modo == "leitura" and
             (codigo not in segmentos.OPCIONAIS or (estado.get(codigo, False) if estado is not None
              else segmentos.ligado_sem_configuracao(codigo, {codigo})))}
 
@@ -57,7 +57,7 @@ def modulos_consulta_ativos(env):
 def gerar(env, modulo, modo):
     if modo not in MODOS or modulo not in {m[0] for m in modulos_geraveis(env)}:
         raise ValueError("Selecione um módulo disponível e um modo válido.")
-    if modulo in Q.VIEWS and modo != "leitura":
+    if modulo in Q.TODAS_VISOES and modo != "leitura":
         raise ValueError("Este módulo disponibiliza somente search e read no momento.")
     env.conn.execute("""INSERT INTO mcp_modulo_ferramentas(company_id,modulo,modo,alterado_por)
         VALUES (%s,%s,%s,%s) ON CONFLICT (company_id,modulo) DO UPDATE

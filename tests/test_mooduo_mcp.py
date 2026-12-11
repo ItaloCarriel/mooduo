@@ -86,7 +86,8 @@ def test_mcp_routing_and_revocation(make_env, monkeypatch):
                 m.setattr(Acesso,"pode",sem_leitura)
                 assert _rpc(cliente,token,"tools/list").json()["result"]["tools"] == []
                 negada = _rpc(cliente,token,"tools/call",args)
-                assert negada.json()["error"]["code"] == -32602
+                assert negada.json()["result"]["isError"] is True
+                assert "privado" not in negada.text and nome not in negada.text
                 assert token not in negada.text and negada.headers["cache-control"] == "no-store"
             with make_env("A",rollback=False) as a:
                 a.conn.execute("UPDATE core_company SET ativo=false WHERE id=%s",(cid,))

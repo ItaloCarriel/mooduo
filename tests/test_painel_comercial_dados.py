@@ -5,6 +5,7 @@ import uuid
 from decimal import Decimal
 
 import pytest
+from psycopg import sql
 
 from mooduo.orm import Filter
 from mooduo.web.painel_comercial_dados import dados
@@ -20,7 +21,11 @@ def test_dados_conferem_total_do_pedido_e_recorte(make_env, model, campo_resp):
         base = {"ref": ref, "data": dia, campo_resp: responsavel.id, "desconto_percentual": "7.5",
                 "item_ids": [("create", {"descricao": "Fictício", "quantidade": "1.005", "preco_unitario": "50.135",
                                          "desconto": "9.5"})]}
-        pedidos = {e: env[model].create({**base, "estado": e}) for e in ("rascunho", "confirmado", "faturado", "cancelado")}
+        pedidos = {e: env[model].create(base) for e in ("rascunho", "confirmado", "faturado", "cancelado")}
+        # Monte os estados sintéticos depois dos itens, sem gerar faturas ou movimentos.
+        for estado, r in pedidos.items():
+            env.conn.execute(sql.SQL("UPDATE {} SET estado=%s WHERE id=%s").format(sql.Identifier(r._table)),
+                             (estado, r.id))
         env[model].create({**base, "data": dia + dt.timedelta(days=1)})
         recorte = Filter.and_(Filter.eq("ref", ref), Filter.eq("data", dia), Filter.eq("company_id", env.company_id))
         r = dados(env, model, recorte, lambda **kw: kw)

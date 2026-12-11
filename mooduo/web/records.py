@@ -1491,6 +1491,9 @@ def salvar_publicacao_do_produto(
         loja, site = visibilidade_produto._modulo_loja(env, ctx)
         if loja is None or site is None:
             raise HTTPException(404)
+        from ..addons.mooduo_ecommerce.midias_produto import bloquear
+
+        bloquear(env, site, rid)
         itens = loja.catalogo(env, site, produtos=[rid], limite=1)
         if not itens:
             raise HTTPException(404)

@@ -35,7 +35,7 @@
     <p><label><input name="publicado" type="checkbox" value="true" {% if item.publicado %}checked{% endif %}> Publicado na loja</label></p>
     <p><label>Categoria <select name="categoria"><option value="">Sem categoria</option>{% for c in categorias %}<option value="{{ c.id }}" {% if c.id == item.categoria_id %}selected{% endif %}>{{ c.nome }}</option>{% endfor %}</select></label></p>
     <p><label>Descrição da loja <textarea name="descricao" maxlength="2000">{{ item.descricao }}</textarea></label></p>
-    {% if item.imagem_id %}<p><img src="/site/midia/{{ item.imagem_id }}" alt="Foto atual de {{ item.nome }}" width="128" loading="lazy"></p>
+    {% if item.imagem_id %}<p><img src="{{ base }}/produtos/{{ item.id }}/slots/0/arquivo?poster=1&v={{ item.imagem_id }}" alt="Foto atual de {{ item.nome }}" width="128" loading="lazy"></p>
     <p><label><input type="checkbox" name="remover_foto" value="true"> Remover foto da loja</label></p>{% endif %}
     <p><label>Foto do produto (JPG, PNG ou WEBP)<input type="file" name="foto" accept="image/jpeg,image/png,image/webp"></label></p>
     <p><label>Vídeo do produto (YouTube ou Vimeo)<input type="url" name="video_url" maxlength="400" value="{{ item.video_url }}"></label></p>

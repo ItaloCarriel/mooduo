@@ -1,0 +1,33 @@
+{% macro galeria_produto_loja(loja) %}
+<section class="produto-loja__midias" aria-labelledby="produto-midias-titulo">
+  <h3 id="produto-midias-titulo">Fotos e Vídeos do Produto</h3>
+  <p class="o-muted">Clique em uma posição para enviar ou trocar o arquivo. Imagens de até 8 MB (JPEG, PNG ou WebP) e vídeos MP4 de até 30 segundos e 16 MB.</p>
+  <div class="produto-loja__grid">
+    {% for midia in loja.slots %}
+      {% set i = loop.index0 %}
+      {% set rotulo = 'Foto Principal / Capa' if i == 0 else 'Mídia ' ~ loop.index %}
+      {% set url = loja.url ~ '/slots/' ~ i %}
+      <div class="produto-loja__slot{% if i == 0 %} produto-loja__slot--capa{% endif %}" data-produto-slot>
+        <input class="produto-loja__arquivo" id="produto-arquivo-{{ i }}" type="file" name="arquivo" accept="image/jpeg,image/png,image/webp,video/mp4,.mp4"
+               form="produto-slot-envio-{{ i }}" aria-label="Selecionar arquivo: {{ rotulo }}" data-produto-arquivo>
+        <label for="produto-arquivo-{{ i }}" class="produto-loja__tile" title="Adicionar ou trocar {{ rotulo }}">
+          <span class="produto-loja__preview" data-produto-preview>
+            {% if midia %}
+              {% if midia.mime == 'video/mp4' %}
+                <video src="{{ url }}/arquivo?v={{ midia.midia_id }}" muted playsinline preload="metadata" aria-label="{{ rotulo }}"></video>
+                <span class="produto-loja__video-badge" aria-hidden="true">▶</span>
+              {% else %}<img src="{{ url }}/arquivo?v={{ midia.midia_id }}" alt="" loading="lazy">{% endif %}
+            {% else %}<span aria-hidden="true" class="produto-loja__mais">+</span>{% endif %}
+          </span>
+        </label>
+        <button type="submit" class="produto-loja__remover" form="produto-slot-remover-{{ i }}"
+                aria-label="Remover {{ rotulo }}" title="Remover {{ rotulo }}" data-produto-remover{% if not midia %} hidden{% endif %}>×</button>
+        <span class="produto-loja__rotulo">{{ rotulo }}</span>
+        <button type="submit" class="o-btn o-btn-secondary produto-loja__enviar" form="produto-slot-envio-{{ i }}">Enviar arquivo</button>
+      </div>
+    {% endfor %}
+  </div>
+  <p class="produto-loja__aviso" role="status" aria-live="polite" data-produto-aviso></p>
+  <p class="o-muted">As mídias são salvas separadamente. Na loja, elas só ficam visíveis quando o produto está publicado.</p>
+</section>
+{% endmacro %}

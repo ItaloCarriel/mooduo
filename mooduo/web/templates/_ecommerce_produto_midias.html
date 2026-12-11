@@ -13,7 +13,7 @@
     {% for foto in fotos_produto %}
       <form method="post" action="{{ base }}/produtos/{{ item.id }}/galeria/{{ foto.midia_id }}/remover">
         {{ csrf_campo() }}
-        <img src="/site/midia/{{ foto.midia_id }}" alt="Foto extra {{ loop.index }} de {{ item.nome }}" width="96" loading="lazy">
+        <img src="{{ base }}/produtos/{{ item.id }}/slots/{{ foto.posicao }}/arquivo?v={{ foto.midia_id }}" alt="Foto extra {{ loop.index }} de {{ item.nome }}" width="96" loading="lazy">
         <button class="o-btn" type="submit">Remover foto {{ loop.index }}</button>
       </form>
     {% else %}<p>Nenhuma foto adicional.</p>{% endfor %}

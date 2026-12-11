@@ -38,17 +38,18 @@ def normalizar_video(valor: str) -> str:
 
 
 def fotos(env, site, pid):
-    return _rows(env, """SELECT midia_id,posicao FROM ecommerce_foto
-        WHERE company_id=%s AND site_id=%s AND produto_id=%s ORDER BY posicao""",
+    return _rows(env, """SELECT f.midia_id,f.posicao,m.mime FROM ecommerce_foto f
+        JOIN site_midia m ON m.company_id=f.company_id AND m.site_id=f.site_id AND m.id=f.midia_id
+        WHERE f.company_id=%s AND f.site_id=%s AND f.produto_id=%s ORDER BY f.posicao""",
         (env.company_id, site.id, pid))
 
 
 def posicao_livre(env, site, pid):
     env.conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (str(site.id) + str(pid),))
     usada = {r["posicao"] for r in fotos(env, site, pid)}
-    posicao = next((i for i in range(1, 9) if i not in usada), None)
+    posicao = next((i for i in range(1, 7) if i not in usada), None)
     if posicao is None:
-        raise LojaErro("A galeria aceita até oito fotos adicionais.")
+        raise LojaErro("A galeria aceita até seis posições adicionais.")
     return posicao
 
 

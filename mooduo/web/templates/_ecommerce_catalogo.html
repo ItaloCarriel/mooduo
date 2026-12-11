@@ -102,6 +102,7 @@
 {% macro ficha(loja, titulo, empresa={}) -%}
   {% set p = loja.produto %}
   {% set fotos = loja.fotos|default([]) %}
+  {% set videos = loja.videos|default([]) %}
   {% set minimo = (loja.faixa.minimo|default(1, true)) if loja.faixa else 1 %}
   {% set maximo = [(loja.faixa.maximo|default(999, true)) if loja.faixa else 999, 999]|min %}
   <div class="shop-catalogo shop-catalogo--ficha">
@@ -127,7 +128,12 @@
         </nav>
         {% endif %}
         <div class="shop-catalogo__galeria-foto">
-          {% if p.imagem_url|default %}<a href="{{ p.imagem_url }}" class="shop-catalogo__ampliar" aria-label="Ampliar foto do produto">
+          {% set capa_video = (videos|selectattr("posicao", "equalto", 0)|first|default(none)) %}
+          {% if capa_video and loja.foto_atual == 0 %}
+            <video class="shop-catalogo__video-capa" controls playsinline preload="none" aria-label="Vídeo de capa do produto"{% if capa_video.poster %} poster="{{ capa_video.poster }}"{% endif %}>
+              <source src="{{ capa_video.url }}" type="video/mp4">
+            </video>
+          {% elif p.imagem_url|default %}<a href="{{ p.imagem_url }}" class="shop-catalogo__ampliar" aria-label="Ampliar foto do produto">
             {{ foto(p, principal=true) }}</a>{% else %}{{ foto(p, principal=true) }}{% endif %}
           {% if p.video_url|default %}<a class="shop-catalogo__video" href="{{ p.video_url }}" target="_blank" rel="noopener noreferrer">
             <span aria-hidden="true">▶</span> Assistir vídeo (nova aba)</a>{% endif %}
@@ -206,6 +212,18 @@
         </dl>
       </details>
       {% endif %}
+    </section>
+    {% endif %}
+    {% if videos %}
+    <section class="shop-catalogo__informacoes" aria-labelledby="catalogo-videos">
+      <h2 id="catalogo-videos">Vídeos do produto</h2>
+      <div class="shop-catalogo__videos">
+      {% for video in videos %}
+        <video controls playsinline preload="none" aria-label="{{ 'Vídeo de capa' if video.posicao == 0 else 'Vídeo do produto' }}"{% if video.poster %} poster="{{ video.poster }}"{% endif %}>
+          <source src="{{ video.url }}" type="video/mp4">
+        </video>
+      {% endfor %}
+      </div>
     </section>
     {% endif %}
     {% if fotos %}

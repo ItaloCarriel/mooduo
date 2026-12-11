@@ -145,6 +145,7 @@ def test_admin_convida_e_revoga_sem_envio_externo(make_env, monkeypatch):
 @pytest.mark.parametrize("finalidade", ["convite", "redefinir"])
 def test_email_portal_grava_na_fila_real_sem_smtp(make_env, monkeypatch, finalidade):
     from mooduo.addons.mooduo_email import servico
+    from mooduo.orm import Filter
     from mooduo.web import portal_web, site_web
 
     monkeypatch.setattr(site_web, "origem_publica", lambda site: "https://portal.example.test")
@@ -152,6 +153,6 @@ def test_email_portal_grava_na_fila_real_sem_smtp(make_env, monkeypatch, finalid
     with make_env("A") as env:
         agora = "fila-portal-" + uuid4().hex + "@example.test"
         portal_web._email_link(env, None, {"email": agora, "token": "amostra"}, finalidade)
-        rec = env["email.mensagem"].search([("para", "=", agora)], limit=1)
+        rec = env["email.mensagem"].search(Filter.eq("para", agora), limit=1)
         assert rec and rec.estado == "fila" and rec.categoria == "aviso" and not rec.marketing
         assert f"https://portal.example.test/conta/{finalidade}#amostra" in rec.corpo_texto

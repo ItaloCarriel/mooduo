@@ -19,11 +19,14 @@ class TestCatalogoPublico(TestCase):
         self.tpl = env.get_template("_ecommerce_catalogo.html").module
         self.produto = {
             "id": "item-1", "nome": 'Café <especial>', "sku": "CAF-1", "descricao": "Puro & fresco",
-            "categoria": "Mercearia", "preco_base": Decimal("1379.90"),
+            "categoria": "Mercearia", "marca": "mercearia", "favorito": False, "preco_base": Decimal("1379.90"),
         }
         self.loja = {
             "url": "/s/loja-exemplo/loja", "q": "café & mel", "cat": "cat-1",
-            "categorias": [{"id": "cat-1", "nome": "Mercearia"}], "anterior": None, "proxima": 2,
+            "categorias": [{"id": "cat-1", "nome": "Mercearia"}], "anterior": None,
+            "proxima": "/s/loja-exemplo/loja?categoria=cat-1&p=2", "pagina": 1,
+            "facetas_marcas": [{"id": "marca-1", "nome": "Mercearia", "quantidade": 6, "selecionada": True}],
+            "marcas": ["marca-1"], "apenas_favoritos": False, "tem_filtro": True, "limpar_url": "/s/loja-exemplo/loja",
             "produtos": [self.produto], "faixas": {"item-1": {"rotulo": "Destaque", "cor": "ok"}},
             "produto": self.produto, "token": "teste", "faixa": {"minimo": 2, "maximo": 9},
             "faixa_visual": {"rotulo": "Destaque", "cor": "ok"}, "atributos": [{"nome": "Peso", "valor": "500 g"}],
@@ -35,6 +38,10 @@ class TestCatalogoPublico(TestCase):
         self.assertIn('value="cat-1" selected', html)
         self.assertIn('categoria=cat-1', html)
         self.assertIn('p=2', html)
+        self.assertIn('name="marca" value="marca-1" form="catalogo-filtros" checked', html)
+        self.assertIn('Cód: CAF-1', html)
+        self.assertIn('aria-pressed="false"', html)
+        self.assertEqual(1, html.count('<span>mercearia</span>'))
         self.assertIn('/s/loja-exemplo/loja/produto/item-1', html)
         self.assertIn('Café &lt;especial&gt;', html)
         self.assertIn('R$ 1.379,90', html)

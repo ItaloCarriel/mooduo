@@ -6,6 +6,7 @@ import hmac
 import re
 import uuid
 from decimal import InvalidOperation
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
@@ -13,6 +14,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .. import db
 from ..addons.mooduo_ecommerce import configuracao as C, frete as F, online, pagamentos as P, servico as S
+from ..addons.mooduo_ecommerce import vitrine
 from ..addons.mooduo_website.servico import achar_endereco, resolver_publico
 from .csrf import novo_token
 from .limite_login import ip_do_cliente
@@ -59,6 +61,29 @@ def _quantidades(dados):
 
 def _favoritos(sessao):
     return [uid for valor in sessao.get("favoritos", []) if (uid := _id(valor))]
+
+
+def _marcas(valores):
+    return list(dict.fromkeys(uid for v in valores[:30] if (uid := _id(v))))
+
+
+def _pagina(v):
+    try:
+        return min(1000, max(0, int(v[:5])))
+    except (ValueError, TypeError):
+        return 0
+
+
+def _url_catalogo(base, q, categoria, marcas, favoritos, pagina=0, *, ancora=""):
+    filtros = [("q", q[:120])] if q else []
+    if categoria:
+        filtros.append(("categoria", str(categoria)))
+    filtros.extend(("marca", str(m)) for m in marcas)
+    if favoritos:
+        filtros.append(("favoritos", "1"))
+    if pagina:
+        filtros.append(("p", pagina))
+    return base + ("?" + urlencode(filtros) if filtros else "") + ancora
 
 
 def _base(request, chave):
@@ -139,19 +164,25 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
     if caminho == raiz:
         q = request.query_params.get("q","")[:120].strip()
         categoria = _id(request.query_params.get("categoria"))
-        try:
-            pag = min(1000,max(0,int(request.query_params.get("p","0")[:5])))
-        except ValueError:
-            pag = 0
+        marcas = _marcas(request.query_params.getlist("marca"))
+        pag = _pagina(request.query_params.get("p", "0"))
         apenas_favoritos = request.query_params.get("favoritos") == "1"
-        produtos = S.catalogo(env,site,publicar=True,q=q,categoria=categoria,
-                             produtos=_favoritos(sessao) if apenas_favoritos else None,offset=pag*24,limite=25)
+        favoritos = _favoritos(sessao)
+        produtos, facetas, proxima = vitrine.listar(env,site,q=q,categoria=categoria,marcas=marcas,
+                                                   favoritos=favoritos if apenas_favoritos else None,pagina=pag)
+        for m in facetas:
+            m["selecionada"] = m["id"] in marcas
         for p in produtos:
             p["imagem_url"] = f'{prefixo}/imagem/{p["id"]}' if p["imagem_id"] else ""
-        faixas = C.faixas_publicas(env,[p["id"] for p in produtos[:24]])
-        loja.update(tela="catalogo",produtos=produtos[:24],faixas=faixas,q=q,cat=str(categoria or ""),
-                    categorias=S.categorias(env,site),apenas_favoritos=apenas_favoritos,anterior=pag-1 if pag else None,
-                    proxima=pag+1 if len(produtos)>24 else None)
+            p["favorito"] = p["id"] in favoritos
+        ids = [p["id"] for p in produtos]
+        def link(pagina):
+            return _url_catalogo(prefixo, q, categoria, marcas, apenas_favoritos, pagina)
+        loja.update(tela="catalogo",produtos=produtos,faixas=C.faixas_publicas(env,ids),q=q,cat=str(categoria or ""),
+                    categorias=S.categorias(env,site),apenas_favoritos=apenas_favoritos,facetas_marcas=facetas,
+                    marcas=[str(m) for m in marcas],pagina=pag,tem_filtro=bool(q or categoria or marcas),
+                    limpar_url=_url_catalogo(prefixo,"",None,(),apenas_favoritos),
+                    anterior=link(pag-1) if pag else None,proxima=link(pag+1) if proxima else None)
     elif caminho.startswith(raiz + "/produto/"):
         pid = _id(caminho.rsplit("/",1)[-1])
         produtos = S.catalogo(env,site,publicar=True,produtos=[pid],limite=1) if pid else []
@@ -350,6 +381,11 @@ async def acao_publica(request, chave):
                     favoritos = [*favoritos[-11:], pid]
                 sessao["favoritos"] = [p.hex for p in favoritos]
                 request.session[SESSAO] = sessao
+                if form.get("voltar_catalogo") == "1":
+                    volta = _url_catalogo(_base(request,chave), form.get("q",""), _id(form.get("categoria")),
+                                         _marcas(valores.get("marca", [])), form.get("favoritos") == "1",
+                                         _pagina(form.get("p","0")), ancora=f"#catalogo-produto-{pid}")
+                    return _no_cache(RedirectResponse(volta,status_code=303))
                 return _no_cache(RedirectResponse(_base(request,chave)+f"/produto/{pid}",status_code=303))
             elif acao in {"adicionar","guardar","comprar","atualizar"} and pid:
                 q = form.get("quantidade","")

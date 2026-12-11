@@ -24,44 +24,86 @@
 {%- endmacro %}
 
 {% macro grade(loja) -%}
-  <div class="shop-catalogo shop-catalogo--grade">
-    <form class="shop-catalogo__filtros" method="get" action="{{ loja.url }}" role="search" aria-label="Buscar na loja">
-      <label for="catalogo-q">Buscar produtos
-        <input id="catalogo-q" type="search" name="q" value="{{ loja.q }}" maxlength="120" placeholder="Nome ou código">
-      </label>
-      <label for="catalogo-categoria">Categoria
-        <select id="catalogo-categoria" name="categoria">
+  <div class="shop-catalogo shop-catalogo--grade vitrine">
+    <form class="vitrine__busca" id="catalogo-filtros" method="get" action="{{ loja.url }}" role="search" aria-label="Buscar na loja">
+      <input id="catalogo-q" type="search" name="q" value="{{ loja.q }}" maxlength="120"
+             aria-label="Buscar por nome ou código" placeholder="Buscar produto por nome ou código…">
+      {% if loja.apenas_favoritos %}<input type="hidden" name="favoritos" value="1">{% endif %}
+      <button class="site-botao" type="submit">Buscar</button>
+    </form>
+    <aside class="vitrine__lateral" aria-label="Filtros do catálogo">
+      <details open{% if loja.tem_filtro %} data-filtros-ativos{% endif %}>
+        <summary><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 4h18l-7 9v6l-4-2v-4z"/></svg> Filtros</summary>
+        <label class="vitrine__categoria" for="catalogo-categoria">Categoria
+        <select id="catalogo-categoria" name="categoria" form="catalogo-filtros">
           <option value="">Todas as categorias</option>
           {% for c in loja.categorias %}
           <option value="{{ c.id }}"{% if c.id|string == loja.cat %} selected{% endif %}>{{ c.nome }}</option>
           {% endfor %}
         </select>
-      </label>
-      {% if loja.apenas_favoritos|default(false) %}<input type="hidden" name="favoritos" value="1">{% endif %}
-      <button class="site-botao" type="submit">Buscar</button>
-    </form>
+        </label>
+        {% if loja.facetas_marcas %}
+        <fieldset class="vitrine__marcas"><legend>Marca</legend>
+          <div class="vitrine__opcoes">
+            {% for m in loja.facetas_marcas %}
+            <label class="vitrine__marca">
+              <input type="checkbox" name="marca" value="{{ m.id }}" form="catalogo-filtros"{% if m.selecionada %} checked{% endif %}>
+              <span>{{ m.nome }}</span><small title="{{ m.quantidade }} produtos">{{ m.quantidade }}</small>
+            </label>
+            {% endfor %}
+          </div>
+        </fieldset>
+        {% endif %}
+        <div class="vitrine__filtros-acoes">
+          <button class="site-botao" type="submit" form="catalogo-filtros">Aplicar filtros</button>
+          {% if loja.tem_filtro %}<a href="{{ loja.limpar_url }}">Limpar filtros</a>{% endif %}
+        </div>
+      </details>
+    </aside>
+    <div class="vitrine__resultados">
     {% if loja.apenas_favoritos|default(false) %}<h2>Seus favoritos neste navegador</h2>{% endif %}
-    {% if loja.q or loja.cat %}
+    {% if loja.tem_filtro %}
     <div class="shop-catalogo__resultados">
-      <p>{% if loja.q %}Resultados para “{{ loja.q }}”{% else %}Produtos da categoria selecionada{% endif %}</p>
-      <a href="{{ loja.url }}">Limpar filtros</a>
+      <p>{% if loja.q %}Resultados para "{{ loja.q }}"{% else %}Produtos dos filtros selecionados{% endif %}</p>
     </div>
     {% endif %}
     {% if loja.produtos %}
     <ul class="shop-catalogo__grid" aria-label="Produtos da loja" role="list">
       {% for p in loja.produtos %}
       <li>
-        <article class="shop-catalogo__card">
-          <a href="{{ loja.url }}/produto/{{ p.id }}" aria-labelledby="catalogo-nome-{{ p.id }} catalogo-preco-{{ p.id }}">
-            {{ foto(p) }}
-            <div class="shop-catalogo__card-texto">
-              {{ faixa(loja.faixas.get(p.id)) }}
-              {% if p.categoria %}<small>{{ p.categoria }}</small>{% endif %}
-              <h2 id="catalogo-nome-{{ p.id }}">{{ p.nome }}</h2>
-              <strong id="catalogo-preco-{{ p.id }}" class="shop-catalogo__preco">{{ p.preco_base|brl }}</strong>
-              <span class="shop-catalogo__detalhe" aria-hidden="true">Ver detalhes <span>→</span></span>
+        <article class="shop-catalogo__card vitrine__card" id="catalogo-produto-{{ p.id }}">
+          <div class="vitrine__icones">
+            <form method="post" action="{{ loja.url }}/acao">
+              <input type="hidden" name="loja_token" value="{{ loja.token }}">
+              <input type="hidden" name="acao" value="favorito">
+              <input type="hidden" name="produto" value="{{ p.id }}">
+              <input type="hidden" name="voltar_catalogo" value="1">
+              <input type="hidden" name="q" value="{{ loja.q }}">
+              <input type="hidden" name="categoria" value="{{ loja.cat }}">
+              <input type="hidden" name="p" value="{{ loja.pagina }}">
+              {% if loja.apenas_favoritos %}<input type="hidden" name="favoritos" value="1">{% endif %}
+              {% for m in loja.marcas %}<input type="hidden" name="marca" value="{{ m }}">{% endfor %}
+              <button class="vitrine__icone" type="submit" aria-label="Favorito: {{ p.nome }}" aria-pressed="{{ 'true' if p.favorito else 'false' }}" title="{{ 'Remover dos favoritos' if p.favorito else 'Adicionar aos favoritos' }}">
+                <svg viewBox="0 0 24 24" width="19" height="19" fill="{{ 'currentColor' if p.favorito else 'none' }}" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0l-1 1-1-1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z"/></svg>
+              </button>
+            </form>
+            <a class="vitrine__icone" href="{{ loja.url }}/produto/{{ p.id }}" aria-label="Detalhes: {{ p.nome }}" title="Ver detalhes">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v1"/></svg>
+            </a>
+          </div>
+          <a class="vitrine__imagem" href="{{ loja.url }}/produto/{{ p.id }}" aria-label="Ver produto: {{ p.nome }}">{{ foto(p) }}</a>
+          <div class="shop-catalogo__card-texto vitrine__texto">
+            <h2 id="catalogo-nome-{{ p.id }}">{{ p.nome }}</h2>
+            {% if p.sku %}<small class="vitrine__sku">Cód: {{ p.sku }}</small>{% endif %}
+            <div class="vitrine__tags">
+              {% if p.marca %}<span>{{ p.marca }}</span>{% endif %}
+              {% if p.categoria and p.categoria|lower != (p.marca or '')|lower %}<span>{{ p.categoria }}</span>{% endif %}
+              {% set f = loja.faixas.get(p.id) %}
+              {% if f and f.rotulo|lower not in [(p.marca or '')|lower,(p.categoria or '')|lower] %}{{ faixa(f) }}{% endif %}
             </div>
-          </a>
+            <strong id="catalogo-preco-{{ p.id }}" class="shop-catalogo__preco">{{ p.preco_base|brl }}</strong>
+            <a class="site-botao vitrine__cta" href="{{ loja.url }}/produto/{{ p.id }}" aria-describedby="catalogo-nome-{{ p.id }}">Ver detalhes <span aria-hidden="true">→</span></a>
+          </div>
         </article>
       </li>
       {% endfor %}
@@ -69,15 +111,16 @@
     {% else %}
     <div class="shop-catalogo__vazio">
       <h2>Nenhum produto encontrado</h2>
-      <p>{% if loja.q or loja.cat %}Tente outro nome, código ou categoria.{% else %}Ainda não há produtos publicados nesta loja.{% endif %}</p>
+      <p>{% if loja.tem_filtro %}Tente outro nome, código ou filtro.{% elif loja.apenas_favoritos %}Marque produtos com o coração para encontrá-los aqui.{% else %}Ainda não há produtos publicados nesta loja.{% endif %}</p>
     </div>
     {% endif %}
     {% if loja.anterior is not none or loja.proxima is not none %}
     <nav class="shop-catalogo__paginas" aria-label="Paginação dos produtos">
-      {% if loja.anterior is not none %}<a rel="prev" href="{{ loja.url }}?p={{ loja.anterior }}&amp;q={{ loja.q|urlencode }}&amp;categoria={{ loja.cat|urlencode }}{% if loja.apenas_favoritos|default(false) %}&amp;favoritos=1{% endif %}">← Anterior</a>{% endif %}
-      {% if loja.proxima is not none %}<a rel="next" href="{{ loja.url }}?p={{ loja.proxima }}&amp;q={{ loja.q|urlencode }}&amp;categoria={{ loja.cat|urlencode }}{% if loja.apenas_favoritos|default(false) %}&amp;favoritos=1{% endif %}">Próxima →</a>{% endif %}
+      {% if loja.anterior is not none %}<a rel="prev" href="{{ loja.anterior }}">← Anterior</a>{% endif %}
+      {% if loja.proxima is not none %}<a rel="next" href="{{ loja.proxima }}">Próxima →</a>{% endif %}
     </nav>
     {% endif %}
+    </div>
   </div>
 {%- endmacro %}
 

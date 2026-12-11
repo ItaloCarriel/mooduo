@@ -882,7 +882,9 @@ def _dominio_da_lista(request, env, ctx, model, cfg, cls, q, f, ajuste):
         recorte = recorte_do_relatorio(request)
         if recorte:
             dom = Filter.and_(dom, _dominio_do_recorte(recorte))
-    return dom, spec
+    from .painel_modulos import filtro_lista
+
+    return Filter.and_(dom, filtro_lista(env, model, request.query_params)), spec
 
 
 def consulta_da_lista(request: Request, env, model: str, q: str, f: list[str]):
@@ -924,7 +926,7 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
             if padrao:
                 return RedirectResponse(f"{destino}?{padrao}&pd=1", status_code=303)
         cls = registry.get(model)
-        if request.method == "GET" and not any(k in request.query_params for k in ("f", "q", "s", "c", "g", "pd")):
+        if request.method == "GET" and not any(k in request.query_params for k in ("f", "q", "s", "c", "g", "pd", "dp")):
             raiz_busca, _bp, _be = _visao(env, model, "search")
             padroes = SearchSpec(raiz_busca, cls).padroes
             if padroes:                                            # filtro padrão da visão de busca (default="1")
@@ -989,6 +991,13 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
         de = ate = ""
         qual = "entrada"
         search_hidden = {"f": f, "g": g}
+        from .painel_modulos import PARAMS, ROTA_POR_MODELO, facet_lista
+
+        painel_facet = facet_lista(env, model, request.query_params)
+        if painel_facet:
+            facets.append({"label": painel_facet, "kind": "filter",
+                           "remove": url_with(request, **dict.fromkeys(PARAMS))})
+            search_hidden.update({k: request.query_params[k] for k in PARAMS if k in request.query_params})
         if ajuste:
             search_hidden["app"] = app_lista
         pares_s = BUSCA.parse_s(request.query_params.getlist("s"), spec)
@@ -1056,7 +1065,8 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
                       filter_options=[(k, v[0], v[1]) for k, v in spec.filters.items()],
                       group_options=list(spec.groups.items()), app_icon_html=_app_icon(cfg, model),
                       view=vista, devtools=dev,
-                      search_hidden=search_hidden, de=de, ate=ate, qual=qual)
+                      search_hidden=search_hidden, de=de, ate=ate, qual=qual,
+                      painel_url=ROTA_POR_MODELO.get(model))
 
 
 # --------------------------------------------------------------------------- formulário

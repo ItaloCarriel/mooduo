@@ -1,7 +1,11 @@
 {% extends "base.html" %}
 {% block title %}Servidor MCP{% endblock %}
 {% block content %}
-<div class="o-control-panel"><div class="o-cp-left">{{ ui.breadcrumbs([('Conexões MCP','/integracoes/mcp'),('Servidor',None)]) }}</div></div>
+<div class="o-control-panel"><div class="o-cp-left">{{ ui.breadcrumbs([('Conexões MCP','/integracoes/mcp'),('Servidor',None)]) }}
+  <div class="o-form-buttons">
+    <button type="button" class="o-btn o-btn-primary" data-dialog-open="mcp-gerar-ferramentas"{% if not modulos %} disabled{% endif %}>Gerar ferramenta</button>
+  </div>
+</div></div>
 <div class="o-content o-form-view"><div class="o-form-renderer"><div class="o-form-sheet">
   <div class="o-title"><h1>Servidor MCP</h1></div>
   <div class="o-group">
@@ -12,6 +16,36 @@
     <div class="o-field"><span class="o-label">URL OAuth</span><div class="o-field-widget"><code>{{ recurso_oauth }}</code></div></div>
     <div class="o-field"><span class="o-label">Protocolos</span><div class="o-field-widget">{{ versoes|join(', ') }}</div></div>
   </div>
+  {% if gerado %}<p role="status">Ferramentas geradas para a empresa ativa. As permissões de cada conexão continuam valendo.</p>{% endif %}
+  {% for codigo,nome,modo in modulos if modo %}
+    <div class="o-field"><span class="o-label">{{ nome }}</span><div class="o-field-widget">{{ 'Somente leitura' if modo == 'leitura' else 'Todas' }}</div></div>
+  {% endfor %}
   <a class="o-btn o-btn-secondary" href="/configuracoes/modulos-empresa">Módulos por empresa</a>
 </div></div></div>
+<dialog id="mcp-gerar-ferramentas" class="o-modal" aria-labelledby="mcp-gerar-titulo">
+  <form action="/integracoes/mcp/servidor/gerar-ferramentas" method="post">
+    {{ csrf_campo() }}<input type="hidden" name="mcp_csrf" value="{{ csrf_token() }}">
+    <header><h2 id="mcp-gerar-titulo">Gerar ferramenta</h2></header>
+    <div class="o-modal-body">
+      <div class="o-field"><label for="mcp-modulo-gerar">Módulo</label>
+        <div class="o-field-widget"><select id="mcp-modulo-gerar" name="modulo" required>
+          <option value="">Selecione o módulo</option>
+          {% for codigo,nome,modo in modulos %}<option value="{{ codigo }}">{{ nome }}</option>{% endfor %}
+        </select></div>
+      </div>
+      <div class="o-field"><label for="mcp-modo-gerar">Operações</label>
+        <div class="o-field-widget"><select id="mcp-modo-gerar" name="modo" required>
+          <option value="leitura" selected>Somente leitura</option>
+          <option value="todas">Todas</option>
+        </select></div>
+      </div>
+      <p class="o-muted">Somente leitura: search e read. Todas: search, read, create e write, sem exclusão.</p>
+      <p class="o-muted">Apenas conexões autorizadas nesta empresa recebem as ferramentas. Criação e edição exigem aprovação.</p>
+    </div>
+    <footer>
+      <button type="submit" class="o-btn o-btn-primary">Gerar</button>
+      <button type="button" class="o-btn o-btn-secondary" data-dialog-close>Cancelar</button>
+    </footer>
+  </form>
+</dialog>
 {% endblock %}

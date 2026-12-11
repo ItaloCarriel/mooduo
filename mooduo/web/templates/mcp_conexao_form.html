@@ -26,6 +26,7 @@
     <div class="o-field"><span class="o-label">Responsável</span><div class="o-field-widget">{{ conexao[2] }}</div></div>
     <div class="o-field"><span class="o-label">Validade</span><div class="o-field-widget">{{ conexao[3].strftime('%d/%m/%Y') }}</div></div>
     <div class="o-field"><span class="o-label">Situação</span><div class="o-field-widget">{{ conexao[4] }}</div></div>
+    <div class="o-field"><span class="o-label">Operações liberadas</span><div class="o-field-widget"><code>{{ operacoes|join(', ') }}</code></div></div>
   </div>
   {% if conexao[4] != 'Revogada' %}
   <form method="post" action="/integracoes/mcp/{{ conexao[0] }}/revogar" data-confirm="A chave deixa de funcionar imediatamente." data-confirm-title="Revogar conexão?" data-confirm-ok="Revogar">
@@ -50,9 +51,14 @@
         <div class="o-field-widget"><select id="mcp-validade" name="validade"><option value="7">7 dias</option><option selected value="30">30 dias</option><option value="90">90 dias</option></select></div>
       </div>
     </div>
+    <div class="o-group">
+      <div class="o-field"><label for="mcp-manual-read">Ler ficha comercial</label><div class="o-field-widget"><input type="checkbox" name="ler" value="true" id="mcp-manual-read"></div></div>
+      <div class="o-field"><label for="mcp-manual-create">Propor criação</label><div class="o-field-widget"><input type="checkbox" name="criar" value="true" id="mcp-manual-create"></div></div>
+      <div class="o-field"><label for="mcp-manual-write">Propor edição</label><div class="o-field-widget"><input type="checkbox" name="editar" value="true" id="mcp-manual-write"></div></div>
+    </div>
   </form>
   {% endif %}
-  <p class="o-muted">Escopo: consultar nome e SKU de produtos ativos da empresa, respeitando o acesso do responsável.</p>
+  <p class="o-muted">O padrão é consultar nome e SKU. Outras operações dependem da liberação da conexão e das permissões do responsável.</p>
   <p class="o-muted">Use HTTPS e MCP Streamable HTTP em <code>/mcp</code>, com <code>Authorization: Bearer &lt;chave&gt;</code>.</p>
 </div></div></div>
 {% endblock %}

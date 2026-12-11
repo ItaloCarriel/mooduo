@@ -17,7 +17,7 @@ from itsdangerous import BadData, URLSafeSerializer
 from starlette.concurrency import run_in_threadpool
 
 from .. import db
-from ..addons.mooduo_mcp import conexoes as C
+from ..addons.mooduo_mcp import catalogo as K, conexoes as C
 from ..config import settings
 
 ISSUER = "https://app.mooduo.com.br"
@@ -31,6 +31,11 @@ TIPOS = ("authorization_code", "refresh_token")
 HEX = r"([0-9a-f]{32})\.([0-9a-f]{64})"
 CAB = {"Cache-Control":"no-store","Pragma":"no-cache","Referrer-Policy":"no-referrer",
        "X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY"}
+
+
+def _escopos(valor):
+    partes = valor.split() if isinstance(valor,str) else []
+    return set(partes) if partes and set(partes) <= {ESCOPO,K.SCOPE} and ESCOPO in partes else None
 
 
 def _recurso():
@@ -163,22 +168,23 @@ def _troca(dados):
                   AND a.desafio=%s AND a.usado_em IS NULL AND a.expira_em>now()
                   AND c.id=a.company_id AND c.ativo AND u.id=a.user_id AND u.ativo
                   AND uc.company_id=c.id AND uc.user_id=u.id
-                RETURNING a.user_id""",
+                RETURNING a.user_id,a.operacoes""",
                 (empresa,_hash(chave),cliente,retorno,recurso,_desafio(verifier))).fetchone()
             if not linha:
                 return _erro("invalid_grant")
             id_conexao = uuid4()
             conn.execute("""INSERT INTO mcp_conexao
-               (id,company_id,user_id,nome,segredo_digest,escopo,expira_em)
-               VALUES (%s,%s,%s,%s,%s,%s,now()+interval '1 hour')""",
-               (id_conexao,empresa,linha[0],"OAuth · "+urlsplit(retorno).hostname[:65],_hash(acesso),ESCOPO))
+               (id,company_id,user_id,nome,segredo_digest,escopo,expira_em,operacoes)
+               VALUES (%s,%s,%s,%s,%s,%s,now()+interval '1 hour',%s)""",
+               (id_conexao,empresa,linha[0],"OAuth · "+urlsplit(retorno).hostname[:65],_hash(acesso),ESCOPO,linha[1]))
+            operacoes=linha[1]
             conn.execute("""INSERT INTO mcp_oauth_renovacao(conexao_id,company_id,digest,cliente,recurso,expira_em)
                VALUES (%s,%s,%s,%s,%s,now()+interval '30 days')""",
                (id_conexao,empresa,_hash(refresh),cliente,recurso))
         else:
-            if dados.get("scope") not in (None,"",ESCOPO):
+            if dados.get("scope") and not _escopos(dados["scope"]):
                 return _erro("invalid_scope")
-            linha = conn.execute("""SELECT k.id FROM mcp_conexao k
+            linha = conn.execute("""SELECT k.id,k.operacoes FROM mcp_conexao k
                 JOIN mcp_oauth_renovacao t ON t.conexao_id=k.id AND t.company_id=k.company_id
                 JOIN core_company c ON c.id=k.company_id AND c.ativo
                 JOIN core_user u ON u.id=k.user_id AND u.ativo
@@ -188,11 +194,15 @@ def _troca(dados):
                 FOR UPDATE OF k,t""",(empresa,_hash(chave),cliente,recurso)).fetchone()
             if not linha:
                 return _erro("invalid_grant")
+            operacoes=linha[1]
+            if K.SCOPE in (_escopos(dados.get("scope")) or set()) and operacoes==["search"]:
+                return _erro("invalid_scope")
             conn.execute("""UPDATE mcp_oauth_renovacao SET digest=%s
                 WHERE company_id=%s AND conexao_id=%s""",(_hash(refresh),empresa,linha[0]))
             conn.execute("""UPDATE mcp_conexao SET segredo_digest=%s,expira_em=now()+interval '1 hour'
                 WHERE company_id=%s AND id=%s""",(_hash(acesso),empresa,linha[0]))
-    return _json({"access_token":acesso,"refresh_token":refresh,"token_type":"Bearer","expires_in":3600,"scope":ESCOPO})
+    escopo = ESCOPO if operacoes==["search"] else f"{ESCOPO} {K.SCOPE}"
+    return _json({"access_token":acesso,"refresh_token":refresh,"token_type":"Bearer","expires_in":3600,"scope":escopo})
 
 
 def _revogar(dados):
@@ -217,7 +227,7 @@ def instalar_rotas(router):
     def recurso(request: Request):
         _proteger_host(request)
         return _json({"resource":_recurso(),"authorization_servers":[ISSUER],
-                      "scopes_supported":[ESCOPO],"bearer_methods_supported":["header"]})
+                      "scopes_supported":[ESCOPO,K.SCOPE],"bearer_methods_supported":["header"]})
 
     @router.get("/.well-known/oauth-authorization-server",include_in_schema=False)
     def descoberta(request: Request):
@@ -228,7 +238,7 @@ def instalar_rotas(router):
                       "response_types_supported":["code"],"response_modes_supported":["query"],
                       "grant_types_supported":list(TIPOS),"token_endpoint_auth_methods_supported":["none"],
                       "revocation_endpoint_auth_methods_supported":["none"],
-                      "code_challenge_methods_supported":["S256"],"scopes_supported":[ESCOPO],
+                      "code_challenge_methods_supported":["S256"],"scopes_supported":[ESCOPO,K.SCOPE],
                       "authorization_response_iss_parameter_supported":True})
 
     @router.post(PREFIXO+"/register",include_in_schema=False)
@@ -244,7 +254,7 @@ def instalar_rotas(router):
             return _erro("invalid_redirect_uri")
         if (dados.get("token_endpoint_auth_method","none")!="none"
                 or dados.get("response_types",["code"])!=["code"]
-                or dados.get("scope","") not in ("",ESCOPO)):
+                or dados.get("scope","") and not _escopos(dados["scope"])):
             return _erro("invalid_client_metadata")
         return _json({"client_id":_serializador().dumps([uris[0],secrets.token_urlsafe(24)]),
                       "client_id_issued_at":int(time.time()),"redirect_uris":uris,
@@ -273,7 +283,8 @@ def instalar_rotas(router):
         dados = {"retorno":retorno,"state":estado}
         if q.get("resource") != _recurso():
             return _url_retorno(dados,error="invalid_target")
-        if q.get("scope","") not in ("",ESCOPO):
+        escopos=_escopos(q.get("scope") or ESCOPO)
+        if not escopos:
             return _url_retorno(dados,error="invalid_scope")
         if q.get("response_type")!="code":
             return _url_retorno(dados,error="unsupported_response_type")
@@ -291,10 +302,13 @@ def instalar_rotas(router):
         with _env(empresa,usuario) as env:
             if not C.habilitado(env) or not env.acesso.pode("core.produto","read"):
                 return _url_retorno(dados,error="access_denied")
-        request.session["mcp_consent"] = {**dados,"empresa":str(empresa),"usuario":str(usuario),"cliente":cl,
+        pode_escolher=bool(K.SCOPE in escopos and ctx["user"]["is_admin"])
+        if K.SCOPE in escopos and not pode_escolher:
+            return _url_retorno(dados,error="access_denied")
+        request.session["mcp_consent"] = {**dados,"catalogo":pode_escolher,"empresa":str(empresa),"usuario":str(usuario),"cliente":cl,
                                          "desafio":desafio,"rid":str(uuid4()),"ate":int(time.time())+300}
         return _pagina(request,ctx,"mcp_oauth_consentimento.html",destino=urlsplit(retorno).hostname,
-                       empresa_nome=ctx["active_company"],
+                       empresa_nome=ctx["active_company"],catalogo=pode_escolher,
                        rid=request.session["mcp_consent"]["rid"])
 
     @router.post(PREFIXO+"/consent",include_in_schema=False)
@@ -316,6 +330,12 @@ def instalar_rotas(router):
         if pend["empresa"]!=str(empresa) or pend["usuario"]!=str(usuario) or dados.get("decisao")!="aceitar":
             return _url_retorno(pend,error="access_denied")
 
+        if pend.get("catalogo") and not ctx["user"]["is_admin"]:
+            return _url_retorno(pend,error="access_denied")
+        ops=["search"]
+        if pend.get("catalogo"):
+            ops.extend(op for op in ("read","create","write") if dados.get(op)=="1")
+
         def gerar():
             with _env(empresa,usuario) as env:
                 if not C.habilitado(env) or not env.acesso.pode("core.produto","read"):
@@ -323,11 +343,11 @@ def instalar_rotas(router):
                 env.conn.execute("DELETE FROM mcp_oauth_codigo WHERE company_id=%s AND expira_em<now()",(empresa,))
                 codigo = _novo("mooduo_code",empresa)
                 linha = env.conn.execute("""INSERT INTO mcp_oauth_codigo
-                     (id,company_id,user_id,digest,cliente,retorno,recurso,desafio,expira_em)
-                     VALUES (%s,%s,%s,%s,%s,%s,%s,%s,now()+interval '5 minutes')
+                     (id,company_id,user_id,digest,cliente,retorno,recurso,desafio,expira_em,operacoes)
+                     VALUES (%s,%s,%s,%s,%s,%s,%s,%s,now()+interval '5 minutes',%s)
                      ON CONFLICT (id) DO NOTHING RETURNING id""",
                      (pend["rid"],empresa,usuario,_hash(codigo),pend["cliente"],
-                      pend["retorno"],_recurso(),pend["desafio"])).fetchone()
+                      pend["retorno"],_recurso(),pend["desafio"],ops)).fetchone()
                 return codigo if linha else None
 
         codigo = await run_in_threadpool(gerar)

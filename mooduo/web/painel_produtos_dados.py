@@ -51,7 +51,7 @@ def _categorias(env, produto, where, param, total, link):
 
 
 def dados(env, model, recorte, link):
-    """Calcula no banco, sem carregar produtos, fotos ou preços individuais na memória."""
+    """Calcula no banco, sem carregar produtos ou preços individuais na memória."""
     if model != MODELO:
         raise ValueError("Painel exclusivo do cadastro de produtos.")
     produto = env[model]

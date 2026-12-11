@@ -37,3 +37,13 @@ gerador por modelo, catálogo configurável, permissões por ferramenta,
 teste de conexão, auditoria, OAuth, recursos, prompts, dashboards, agentes,
 WhatsApp, documentos e conexões remotas. Essas funções não estão incluídas
 nesta mudança. O catálogo atual continua somente leitura para Produtos.
+
+## Operação e configuração
+
+O menu Operação reúne conexões, emissão de chaves, validação de chave e
+requisições. O teste valida a chave e o catálogo autorizado na empresa, sem
+chamar ferramentas. O histórico mostra método, desfecho e data, sem
+argumentos, respostas, IP ou credenciais. São exibidos até 30 dias; registros
+mais antigos são removidos durante a atividade da empresa.
+Em Configuração → Servidor, veja o caminho, transporte e versões suportadas.
+Esta versão usa Bearer por conexão, não clientes OAuth.

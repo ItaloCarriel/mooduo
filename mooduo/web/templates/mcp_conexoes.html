@@ -26,10 +26,11 @@
 </div>
 <div class="o-content">
   {% if conexoes %}
-  <table class="o-list"><thead><tr><th>Conexão</th><th>Responsável</th><th>Validade</th><th>Situação</th></tr></thead>
-  <tbody>{% for id,nome,usuario,validade,situacao in conexoes %}<tr data-href="/integracoes/mcp/{{ id }}">
+  <table class="o-list"><thead><tr><th>Conexão</th><th>Responsável</th><th>Validade</th><th>Último uso</th><th>Usos</th><th>Situação</th></tr></thead>
+  <tbody>{% for id,nome,usuario,validade,situacao,ultimo,usos in conexoes %}<tr data-href="/integracoes/mcp/{{ id }}">
     <td data-label="Conexão"><a href="/integracoes/mcp/{{ id }}">{{ nome }}</a></td>
     <td data-label="Responsável">{{ usuario }}</td><td data-label="Validade">{{ validade.strftime('%d/%m/%Y') }}</td>
+    <td data-label="Último uso">{{ ultimo.strftime('%d/%m/%Y %H:%M') if ultimo else "—" }}</td><td data-label="Usos">{{ usos }}</td>
     <td data-label="Situação"><span class="o-badge o-badge-{{ 'ok' if situacao == 'Válida' else ('err' if situacao == 'Revogada' else 'muted') }}">{{ situacao }}</span></td>
   </tr>{% endfor %}</tbody></table>
   {% else %}<p class="o-muted o-intro">{{ 'Nenhuma conexão encontrada para esse filtro.' if q or f else 'Nenhuma conexão. Crie uma para autorizar um cliente de IA nesta empresa.' }}</p>{% endif %}

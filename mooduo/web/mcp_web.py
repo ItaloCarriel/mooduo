@@ -114,40 +114,45 @@ def _processar(token, corpo, versao):
         env = Environment(anonimo.conn,user_id=usuario,company_id=empresa,company_ids=[empresa],
                           node_id=anonimo.node_id,node_tag=anonimo.node_tag)
         env.apply_db_context()
+        def audit(resposta, metodo=None, resultado="erro"):
+            C.registrar_uso(env,conexao,metodo,resultado)
+            return resposta
+
         if versao and versao not in VERSOES:
             return JSONResponse({"erro":"Versão MCP não suportada."},status_code=400,headers=HEADERS)
         try:
             req = json.loads(corpo)
         except (ValueError,RecursionError):
-            return _erro(None,-32700,"JSON inválido.")
+            return audit(_erro(None,-32700,"JSON inválido."))
         if not isinstance(req,dict) or req.get("jsonrpc") != "2.0" or not isinstance(req.get("method"),str):
-            return _erro(None,-32600,"Requisição inválida.")
+            return audit(_erro(None,-32600,"Requisição inválida."))
         metodo, ident, params = req["method"], req.get("id"), req.get("params",{})
         if "id" in req and ident is not None and type(ident) not in (int,str):
-            return _erro(None,-32600,"Identificador inválido.")
+            return audit(_erro(None,-32600,"Identificador inválido."),metodo)
         if "id" not in req:
-            return Response(status_code=202,headers=HEADERS)
+            return audit(Response(status_code=202,headers=HEADERS),metodo,"notificacao")
         if not isinstance(params,dict):
-            return _erro(ident,-32602,"Parâmetros inválidos.")
+            return audit(_erro(ident,-32602,"Parâmetros inválidos."),metodo)
         if metodo == "initialize":
             pedido = params.get("protocolVersion")
-            return _resposta(ident,result={"protocolVersion":pedido if pedido in VERSOES else VERSOES[0],
-                "serverInfo":{"name":"Mooduo","version":"0.1.0"},"capabilities":{"tools":{"listChanged":False}}})
+            return audit(_resposta(ident,result={"protocolVersion":pedido if pedido in VERSOES else VERSOES[0],
+                "serverInfo":{"name":"Mooduo","version":"0.1.0"},"capabilities":{"tools":{"listChanged":False}}}),metodo,"ok")
         if metodo == "ping":
-            return _resposta(ident,result={})
+            return audit(_resposta(ident,result={}),metodo,"ok")
         if metodo == "tools/list":
-            return _resposta(ident,result=_catalogo(env,escopo))
+            return audit(_resposta(ident,result=_catalogo(env,escopo)),metodo,"ok")
         if metodo == "tools/call":
             if not _disponivel(env,escopo):
-                return _resposta(ident,result=_texto({"erro":"Ferramenta indisponível."},falha=True))
+                return audit(_resposta(ident,result=_texto({"erro":"Ferramenta indisponível."},falha=True)),metodo)
             try:
                 with anonimo.conn.transaction():
-                    return _resposta(ident,result=_chamar(env,params))
+                    resposta = _chamar(env,params)
+                return audit(_resposta(ident,result=resposta),metodo,"ok")
             except ValueError:
-                return _erro(ident,-32602,"Ferramenta ou parâmetros inválidos.")
+                return audit(_erro(ident,-32602,"Ferramenta ou parâmetros inválidos."),metodo)
             except AccessError:
-                return _resposta(ident,result=_texto({"erro":"Ferramenta indisponível."},falha=True))
-        return _erro(ident,-32601,"Método não encontrado.")
+                return audit(_resposta(ident,result=_texto({"erro":"Ferramenta indisponível."},falha=True)),metodo)
+        return audit(_erro(ident,-32601,"Método não encontrado."),metodo)
 
 
 def _sem_chave():
@@ -290,3 +295,49 @@ def revogar(request: Request, conexao: UUID, mcp_csrf: str=Form("")):
         if not C.revogar(env,conexao):
             raise HTTPException(404)
     return RedirectResponse("/integracoes/mcp",status_code=303,headers=HEADERS)
+
+
+@router.get(BASE+"/servidor")
+def servidor(request: Request):
+    ctx = _contexto(request)
+    with _admin_env(ctx) as env:
+        _exigir(env)
+    return _pagina(request,ctx,"mcp_servidor.html",versoes=VERSOES)
+
+
+@router.get(BASE+"/requisicoes")
+def requisicoes(request: Request, offset: int=0):
+    ctx = _contexto(request)
+    offset = max(0,min(offset,100000))
+    with _admin_env(ctx) as env:
+        _exigir(env)
+        linhas,total = C.requisicoes(env,offset)
+    return _pagina(request,ctx,"mcp_requisicoes.html",linhas=linhas,offset=offset,total=total)
+
+
+@router.get(BASE+"/testar")
+def testar(request: Request):
+    ctx = _contexto(request)
+    with _admin_env(ctx) as env:
+        _exigir(env)
+    return _pagina(request,ctx,"mcp_testar.html")
+
+
+@router.post(BASE+"/testar")
+def testar_chave(request: Request, chave: str=Form(""), mcp_csrf: str=Form("")):
+    ctx = _contexto(request)
+    _csrf_admin(request,mcp_csrf)
+    with _admin_env(ctx) as env:
+        _exigir(env)
+        if C.empresa_do_token(chave) == env.company_id:
+            principal = C.autenticar(env,chave)
+        else:
+            principal = None
+        disponiveis = None
+        if principal:
+            _,usuario,escopo = principal
+            destino = Environment(env.conn,user_id=usuario,company_id=env.company_id,
+                                  company_ids=[env.company_id],node_id=env.node_id,node_tag=env.node_tag)
+            destino.apply_db_context()
+            disponiveis = _catalogo(destino,escopo)["tools"]
+    return _pagina(request,ctx,"mcp_testar.html",testado=True,disponiveis=disponiveis)

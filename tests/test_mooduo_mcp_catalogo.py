@@ -58,11 +58,11 @@ def test_catalogo_operacoes_aprovacao_e_isolamento(make_env,monkeypatch):
             assert set(re.findall(r'<option value="(mooduo_[^"]+)"', servidor.text)) == set(
                 M.load_manifests(M.settings.addons_path)
             )
-            assert 'value="mooduo_sync_receptor" disabled>' in servidor.text
+            assert 'value="mooduo_sync_receptor">' in servidor.text
             gerador="/integracoes/mcp/servidor/gerar-ferramentas"
             config={"modulo":"mooduo_catalogo","modo":"leitura","mcp_csrf":_formulario(servidor.text)}
             assert navegador.post(gerador,data={**config,"modulo":"core_user"}).status_code==400
-            assert navegador.post(gerador,data={**config,"modulo":"mooduo_sync_receptor"}).status_code==400
+            assert navegador.post(gerador,data={**config,"modulo":"mooduo_sync_receptor","modo":"todas"}).status_code==400
             assert [x["name"] for x in _rpc(app,token_antigo,"tools/list")["result"]["tools"]]==[
                 K.NOMES["search"]
             ]

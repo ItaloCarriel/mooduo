@@ -54,6 +54,8 @@ TECNICAS = {
                       ("name", "active", "last_run", "last_status", "next_run")),),
     "mooduo_sync_receptor": (("eventos_receptor", "metadados de sincronizacao recebida", "receptor_inbox", "event_type",
                              ("event_type", "status", "received_at")),),
+    "mooduo_ecommerce": (("categorias_vitrine", "categorias do catalogo da loja", "ecommerce_categoria", "nome",
+                          ("nome", "site_id")),),
     "mooduo_whatsapp_evolution": (("eventos_evolution", "metadados de webhooks Evolution", "evo_webhook_evento", "tipo",
                                   ("tipo", "origem", "recebido_em")),),
 }

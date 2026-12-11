@@ -1,10 +1,12 @@
 """Indicadores de Produtos não ampliam o recorte nem o acesso à lista."""
 from __future__ import annotations
 
-from urllib.parse import urlencode
+from functools import partial
+from urllib.parse import parse_qsl, urlencode, urlsplit
 from uuid import uuid4
 
 from mooduo.orm import Filter
+from mooduo.web.painel_modulos import CONFIGS, Recorte, _alvo, dominio, filtro_lista
 from mooduo.web.painel_produtos_dados import dados
 
 
@@ -47,7 +49,7 @@ def test_painel_produtos_respeita_recorte_situacao_preco_e_empresa(make_env):
 
             filtrado = dados(a,"core.produto",Filter.and_(recorte,Filter.eq("ativo",False)),_link)
             assert [c["valor"] for c in filtrado["cards"]] == [1,0,1,1]
-            assert filtrado["cards"][1]["href"] is None
+            assert filtrado["cards"][1]["href"] == "/produtos?estado=ativo"
 
             vazio = dados(a,"core.produto",Filter.eq("sku","inexistente-" + uuid4().hex),_link)
             assert [c["valor"] for c in vazio["cards"]] == [0,0,0,0]
@@ -55,3 +57,23 @@ def test_painel_produtos_respeita_recorte_situacao_preco_e_empresa(make_env):
     finally:
         with make_env("B",rollback=False) as b:
             b["core.produto"].browse(outro).archive()
+
+
+def test_indicadores_zerados_abrem_lista_vazia_sem_ampliar_recorte(make_env):
+    cfg = CONFIGS["core.produto"]
+    with make_env("A") as env:
+        categoria = env["catalogo.categoria"].create({"nome": "Vazia " + uuid4().hex})
+        recorte = Recorte("todos", None, None, estado="inativo", responsavel=str(categoria.id))
+        painel = dados(env, cfg.modelo, dominio(env, cfg, recorte), partial(_alvo, cfg, recorte))
+        assert [card["valor"] for card in painel["cards"]] == [0, 0, 0, 0]
+        for card in painel["cards"]:
+            url = urlsplit(card["href"])
+            assert url.path == "/produtos"
+            params = dict(parse_qsl(url.query))
+            assert params["dp_responsavel"] == str(categoria.id)
+            assert env[cfg.modelo].search_count(filtro_lista(env, cfg.modelo, params)) == 0
+        assert "dp_vazio=1" in painel["cards"][1]["href"]
+        assert "dp_metrica=sem_preco" in painel["cards"][3]["href"]
+        assert [i["href"] for i in painel["graficos"][0]["itens"]] == [
+            c["href"] for c in painel["cards"][1:3]
+        ]

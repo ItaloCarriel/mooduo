@@ -64,14 +64,14 @@ def dados(env, model, recorte, link):
         "count(*) FILTER(WHERE t.preco_base IS NULL OR t.preco_base<=0) "
         "FROM core_produto t WHERE " + where, param,
     ).fetchone()
-    href_ativos = link(estado="ativo") if ativos else None
-    href_inativos = link(estado="inativo") if inativos else None
+    href_ativos = link(estado="ativo")
+    href_inativos = link(estado="inativo")
     cards = [
         _card("Produtos no catálogo", total, "Produtos no recorte selecionado", link(), "azul"),
         _card("Ativos", ativos, "Marcados como ativos no catálogo", href_ativos, "verde"),
         _card("Inativos", inativos, "Desativados; não inclui registros excluídos", href_inativos, "cinza"),
         _card("Sem preço de varejo", sem_preco, "Preço vazio, zero ou negativo",
-              link(metrica="sem_preco") if sem_preco else None, "ambar"),
+              link(metrica="sem_preco"), "ambar"),
     ]
     graficos = [{"titulo": "Situação do catálogo", "tipo": "pizza", "itens": [
         _item("Ativos", ativos, total, href_ativos), _item("Inativos", inativos, total, href_inativos),

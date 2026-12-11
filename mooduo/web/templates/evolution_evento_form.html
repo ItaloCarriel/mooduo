@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Evento Evolution{% endblock %}
+{% block content %}
+<div class="o-control-panel"><div class="o-cp-left">
+  {{ ui.breadcrumbs([('Eventos recebidos',base ~ '/eventos'),('Evento',None)]) }}
+</div></div>
+<div class="o-content o-form-view"><div class="o-form-renderer"><div class="o-form-sheet">
+  <div class="o-title"><h1>{{ eventos[registro[1]] }}</h1></div>
+  <div class="o-group">
+    <div class="o-field"><span class="o-label">Empresa</span><div class="o-field-widget">{{ ctx.active_company }}</div></div>
+    <div class="o-field"><span class="o-label">Origem</span><div class="o-field-widget">{{ 'Evolution' if registro[2] == 'evolution' else 'Teste local' }}</div></div>
+    <div class="o-field"><span class="o-label">Recebido em</span><div class="o-field-widget">{{ registro[3]|dt }}</div></div>
+  </div>
+</div></div></div>
+{% endblock %}

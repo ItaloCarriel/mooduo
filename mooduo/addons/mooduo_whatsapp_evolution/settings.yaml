@@ -3,6 +3,7 @@ sections:
     label: WhatsApp (Evolution API)
     icon: configuracoes
     order: 73
+    visible_in_general: false
     groups:
       - key: ativacao_evolution
         label: Envio pela Evolution API

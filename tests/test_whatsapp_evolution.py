@@ -118,3 +118,73 @@ def test_desligado_por_padrao(make_env):
     with make_env("A") as env:
         assert not S.get_value(env, "servicos.usar_evolution")
         assert not EVO.configurado(env)
+
+
+
+def test_app_webhook_e_listas_nativas(make_env, monkeypatch):
+    import re
+    from uuid import UUID
+
+    from fastapi.testclient import TestClient
+
+    from mooduo.seed import ADMIN_PASSWORD
+    from mooduo.web import app as W
+    from mooduo.web import evolution_web as web
+
+    monkeypatch.delenv("MOODUO_WHATSAPP_ENVIO_REAL", raising=False)
+    assert not next(a for a in W.apps_for(set()) if a["key"] == "whatsapp_evolution")["ready"]
+    assert next(a for a in W.apps_for({"mooduo_whatsapp_evolution"}) if a["key"] == "whatsapp_evolution")["ready"]
+    with make_env("A", rollback=False) as a:
+        cid = a.company_id
+    with make_env("B", rollback=False) as b:
+        outra = b.company_id
+    with TestClient(W.app) as cliente:
+        cliente.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
+        cliente.post("/empresa", data={"company_id": str(cid)})
+        assert 'href="/whatsapp-evolution"' in cliente.get("/").text
+        assert "servicos.wa_chave" not in cliente.get("/configuracoes").text
+        lista = cliente.get(web.BASE)
+        assert lista.status_code == 200 and 'class="o-list"' in lista.text
+        assert "data-searchview" in lista.text and web.BASE + "/conexao" in lista.text
+        assert cliente.get(web.BASE + "/conexao").status_code == 200
+        dados = {"servicos.wa_url": "https://evolution.example", "servicos.wa_instancia": "Teste ArtLayer",
+                 "servicos.wa_chave": "segredo-evolution-teste"}
+        assert cliente.post(web.BASE + "/conexao", data=dados, follow_redirects=False).status_code == 303
+        assert "segredo-evolution-teste" not in cliente.get(web.BASE + "/conexao").text
+        assert "Teste ArtLayer" in cliente.get(web.BASE, params={"q":"ArtLayer"}).text
+        assert "Nenhuma conexão" in cliente.get(web.BASE, params={"q":"sem-correspondencia"}).text
+
+        alvo = web.HOOK + "/" + str(cid)
+        payload = {"instance":"Teste ArtLayer", "event":"messages.upsert",
+                   "data":{"key":{"id":"id-sintetico", "fromMe":False, "remoteJid":"1@s.whatsapp.net"},
+                           "message":{"conversation":"texto que não pode ir para o diagnóstico"}}}
+        with TestClient(W.app) as remetente:
+            assert remetente.post(alvo, json=payload).status_code == 404
+            gerado = cliente.post(web.BASE + "/webhooks", data={"acao":"gerar"}, follow_redirects=False)
+            assert gerado.status_code == 200 and gerado.headers["cache-control"] == "no-store"
+            token = re.findall(r"<code>([A-Za-z0-9_-]{43})</code>", gerado.text)[0]
+            hdr = {"X-Mooduo-Evolution-Token": token}
+            assert remetente.post(alvo, json=payload, headers=hdr).status_code == 404
+            assert token not in cliente.get(web.BASE + "/webhooks").text
+            assert cliente.post(web.BASE + "/webhooks", data={"acao":"ativar"}, follow_redirects=False).status_code == 303
+            assert remetente.post(web.HOOK + "/" + str(outra), json=payload, headers=hdr).status_code == 404
+            assert remetente.post(alvo, json={**payload,"instance":"outra"}, headers=hdr).status_code == 400
+            for _ in range(2):
+                assert remetente.post(alvo, json=payload, headers=hdr).status_code == 204
+            eventos = cliente.get(web.BASE + "/eventos", params={"f":"evolution", "q":"mensagem"})
+            assert eventos.status_code == 200 and "texto que não pode" not in eventos.text
+            ids = set(re.findall(r"/eventos/([0-9a-f-]{36})", eventos.text))
+            assert len(ids) == 1
+            registro = UUID(ids.pop())
+            assert cliente.get(f"{web.BASE}/eventos/{registro}").status_code == 200
+            cliente.post("/empresa", data={"company_id": str(outra)})
+            assert cliente.get(f"{web.BASE}/eventos/{registro}").status_code == 404
+            cliente.post("/empresa", data={"company_id": str(cid)})
+            assert cliente.post(web.BASE + "/webhooks", data={"acao":"desativar"},
+                                follow_redirects=False).status_code == 303
+            assert remetente.post(alvo, json=payload, headers=hdr).status_code == 404
+
+    with make_env("A", rollback=False) as a:
+        a.conn.execute("DELETE FROM evo_webhook_evento WHERE company_id=%s",(cid,))
+        a.conn.execute("DELETE FROM evo_webhook WHERE company_id=%s",(cid,))
+        S.set_values(a, {"servicos.wa_url": None, "servicos.wa_instancia": None, "servicos.wa_chave": None})

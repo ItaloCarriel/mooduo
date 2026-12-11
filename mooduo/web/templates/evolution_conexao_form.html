@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Configurar conexão Evolution{% endblock %}
+{% block content %}
+<form id="evolution-conexao" method="post" action="{{ base }}/conexao">
+{{ csrf_campo() }}
+<div class="o-control-panel"><div class="o-cp-left">
+  {{ ui.breadcrumbs([('Conexões', base),('Configurar conexão',None)]) }}
+  <div class="o-form-buttons"><button class="o-btn o-btn-primary" type="submit">Salvar</button>
+    <a class="o-btn o-btn-secondary" href="{{ base }}">Descartar</a></div>
+</div></div>
+<div class="o-content o-form-view"><div class="o-form-renderer"><div class="o-form-sheet">
+  <div class="o-title"><h1>Conexão Evolution</h1></div>
+  {% for erro in erros %}<p role="alert" class="o-muted">{{ erro }}</p>{% endfor %}
+  <div class="o-group">
+    <div class="o-field"><span class="o-label">Empresa</span><div class="o-field-widget">{{ ctx.active_company }}</div></div>
+    <div class="o-field"><label for="evolution-url">Endereço da API</label><div class="o-field-widget">
+      <input id="evolution-url" type="url" maxlength="200" name="servicos.wa_url" value="{{ valores['servicos.wa_url'] or '' }}"></div></div>
+    <div class="o-field"><label for="evolution-instancia">Instância</label><div class="o-field-widget">
+      <input id="evolution-instancia" maxlength="80" name="servicos.wa_instancia" value="{{ valores['servicos.wa_instancia'] or '' }}"></div></div>
+    <div class="o-field"><label for="evolution-chave">Chave da API</label><div class="o-field-widget">
+      <input id="evolution-chave" type="password" maxlength="200" name="servicos.wa_chave" autocomplete="new-password">
+      <small class="o-field-help">{{ 'Chave cadastrada. Deixe vazio para manter.' if chave_definida else 'Nenhuma chave cadastrada.' }}</small>
+      {% if chave_definida %}<label><input type="checkbox" name="limpar_chave" value="1"> Remover a chave armazenada</label>{% endif %}
+    </div></div>
+    <div class="o-field"><label for="evolution-envio">Usar para envio</label><div class="o-field-widget">
+      <input id="evolution-envio" type="checkbox" name="servicos.usar_evolution" value="1"{% if valores['servicos.usar_evolution'] %} checked{% endif %}>
+      <small class="o-field-help">A instalação do app não habilita envios. O envio real também depende da liberação no servidor.</small>
+    </div></div>
+  </div>
+</div></div></div>
+</form>
+{% endblock %}

@@ -172,6 +172,7 @@ class SectionDef:
     module: str
     groups: list[GroupDef]
     installed: bool = False
+    visible_in_general: bool = True
 
 
 def _parse_file(path: Path, module: str) -> list[SectionDef]:
@@ -199,7 +200,8 @@ def _parse_file(path: Path, module: str) -> list[SectionDef]:
                                     f"o máximo é {MAX_PER_GROUP} por bloco")
             groups.append(GroupDef(key=g["key"], label=g["label"], settings=sets))
         out.append(SectionDef(key=s["key"], label=s["label"], icon=s.get("icon", s["key"]),
-                              order=int(s.get("order", 100)), module=module, groups=groups))
+                              order=int(s.get("order", 100)), module=module, groups=groups,
+                              visible_in_general=s.get("visible_in_general", True)))
     return out
 
 

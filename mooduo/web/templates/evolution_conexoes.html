@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Conexões Evolution{% endblock %}
+{% block content %}
+{% set filtros %}<div class="o-search-col"><h3>{{ ui.icon('filter') }} Filtros</h3>
+{% for id, label in [('ativado','Envio habilitado'),('desativado','Envio desligado')] %}
+<a class="o-search-opt{% if f == id %} on{% endif %}" href="{{ url_with(request,f=None if f == id else id) }}">{{ label }}</a>
+{% endfor %}</div>{% endset %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('WhatsApp Evolution',base),('Conexões',None)]) }}
+    <a class="o-btn o-btn-primary" href="{{ base }}/conexao">Configurar</a></div>
+  <div class="o-cp-center">{{ ui.searchview(base,q,[],hidden={'f':f},placeholder='Buscar conexão…',custom_filters=filtros) }}</div>
+</div>
+<div class="o-content">
+  <table class="o-list"><thead><tr><th>Empresa</th><th>Instância</th><th>Configuração</th><th>Envio</th></tr></thead>
+    <tbody>{% if visivel %}<tr data-href="{{ base }}/conexao">
+      <td><a href="{{ base }}/conexao">{{ ctx.active_company }}</a></td><td>{{ instancia or 'Não informada' }}</td>
+      <td>{{ status }}</td><td>{{ 'Habilitado na empresa' if envio else 'Desligado' }}</td>
+    </tr>{% else %}<tr><td colspan="4">Nenhuma conexão corresponde à busca.</td></tr>{% endif %}</tbody>
+  </table>
+</div>
+{% endblock %}

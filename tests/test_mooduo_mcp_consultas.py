@@ -70,11 +70,11 @@ def test_gerar_clientes_e_usar_so_na_chave_explicita(make_env, monkeypatch):
             a.conn.execute("DELETE FROM mcp_conexao WHERE company_id=%s AND nome IN ('Chave anterior','Busca autorizada')",
                            (empresa,))
             a.conn.execute("DELETE FROM mcp_modulo_ferramentas WHERE company_id=%s AND modulo=%s", (empresa, mod))
-            a["core.parceiro"].browse([pid]).unlink()
+            a["core.parceiro"].browse([pid]).write({"ativo":False})
             if anterior is None:
                 a.conn.execute("DELETE FROM core_company_module WHERE company_id=%s AND module=%s",(empresa,C.MODULO))
             else:
                 a.conn.execute("UPDATE core_company_module SET ativo=%s WHERE company_id=%s AND module=%s",
                                (anterior[0],empresa,C.MODULO))
         with make_env("B", rollback=False) as b:
-            b["core.parceiro"].browse([estrangeiro]).unlink()
+            b["core.parceiro"].browse([estrangeiro]).write({"ativo":False})

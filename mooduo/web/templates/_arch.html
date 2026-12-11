@@ -80,10 +80,25 @@
       <div class="o-group">
         <div class="o-group-title">Publicação na loja</div>
         <p>Situação: <strong>{{ 'Publicado' if loja.publicado else ('Marcado para publicação' if loja.marcado else 'Fora da loja') }}</strong></p>
-        <p>Categoria: {{ loja.categoria or 'Sem categoria' }}</p>
+        <div class="o-field-row">
+          <label for="produto-publicado">Publicar no site</label>
+          <input id="produto-publicado" type="checkbox" name="publicado" value="true" form="produto-publicacao-inline"{% if loja.marcado %} checked{% endif %}>
+        </div>
+        <div class="o-field-row">
+          <label for="produto-categoria">Categoria da loja</label>
+          <select id="produto-categoria" class="o-input" name="categoria" form="produto-publicacao-inline">
+            <option value="">Sem categoria</option>
+            {% for categoria in loja.categorias %}<option value="{{ categoria.id }}"{% if categoria.id == loja.categoria_id %} selected{% endif %}>{{ categoria.nome }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="o-field-row">
+          <label for="produto-descricao-loja">Descrição na loja</label>
+          <textarea id="produto-descricao-loja" class="o-input" name="descricao" rows="4" maxlength="2000" form="produto-publicacao-inline">{{ loja.descricao }}</textarea>
+        </div>
         <p>Foto principal: {{ 'Cadastrada' if loja.com_foto else 'Não cadastrada' }}</p>
-        <a class="o-btn o-btn-secondary" href="{{ loja.url }}">Configurar publicação</a>
-        <p>Abra o editor para alterar publicação, categoria, descrição e imagens da loja.</p>
+        <button class="o-btn o-btn-primary" type="submit" form="produto-publicacao-inline">Salvar publicação</button>
+        <a class="o-btn o-btn-secondary" href="{{ loja.url }}">Editar fotos e detalhes da loja</a>
+        <p class="o-muted">O botão Salvar no topo é para os dados do cadastro. Salve essas alterações antes de editar a publicação.</p>
       </div>
     </div>
   {% elif loja %}<p class="o-muted">{{ loja.orientacao }}</p>{% endif %}

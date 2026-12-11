@@ -11,7 +11,7 @@ import json
 import uuid
 from decimal import Decimal
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from markupsafe import Markup
 
@@ -1284,6 +1284,11 @@ def form_open(request: Request, model: str, rid: uuid.UUID):
         data = _form_ctx(env, ctx, model, rec, tab=request.query_params.get("tab"), xml_id=xml_id, form_action=action, app_qs=_app_qs(request))
         if request.query_params.get("embed") == "1":     # aberto pela seta de um campo: só o formulário, numa janela
             data["form_action"] = _com_embed(data["form_action"], True)
+            if data["R"].extra.pop("produto_ecommerce", None):
+                notebook = data["form_arch"].find(".//notebook")
+                aba_loja = notebook.find("./page[@name='ecommerce']") if notebook is not None else None
+                if aba_loja is not None:
+                    notebook.remove(aba_loja)
             return render(request, "rel_embed.html", ctx, **data)
         return render(request, "record_form.html", ctx, **data)
 
@@ -1471,6 +1476,39 @@ def bulk_archive(request: Request, model: str, ids: list[str], back: str):
 
 
 # --------------------------------------------------------------------------- rotas: Produtos e Clientes
+@router.post("/produtos/{rid:uuid}/publicacao-loja")
+def salvar_publicacao_do_produto(
+    request: Request, rid: uuid.UUID, publicado: bool = Form(False), categoria: str = Form(""),
+    descricao: str = Form(""),
+):
+    from . import visibilidade_produto
+
+    ctx = load_context(request)
+    if not ctx["user"].get("is_admin"):
+        raise HTTPException(403)
+    destino = f"/produtos/{rid}?tab=ecommerce"
+    with env_of(ctx) as env:
+        loja, site = visibilidade_produto._modulo_loja(env, ctx)
+        if loja is None or site is None:
+            raise HTTPException(404)
+        itens = loja.catalogo(env, site, produtos=[rid], limite=1)
+        if not itens:
+            raise HTTPException(404)
+        try:
+            categoria_id = uuid.UUID(categoria) if categoria else None
+        except ValueError:
+            toast(request, "error", "Categoria inválida para esta loja.")
+            return RedirectResponse(destino, status_code=303)
+        try:
+            loja.publicar_produto(env, site, rid, ativo=publicado, categoria=categoria_id,
+                                  descricao=descricao, imagem_id=itens[0]["imagem_id"])
+        except loja.LojaErro as exc:
+            toast(request, "error", str(exc))
+        else:
+            toast(request, "success", "Publicação atualizada.")
+    return RedirectResponse(destino, status_code=303)
+
+
 def _routes(model: str, base: str):
     async def lista(request: Request, q: str = "", f: list[str] = Query(default=[]), g: str = "",
                     view: str | None = None, offset: int = 0):

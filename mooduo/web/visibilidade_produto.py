@@ -39,29 +39,35 @@ def adequar(env, root, ctx=None):
     return root
 
 
-def loja_do_produto(env, ctx, rec):
-    """Devolve só metadados da publicação editável, sob as mesmas regras do módulo Site."""
+def _modulo_loja(env, ctx):
     if not ctx["user"].get("is_admin") or not env.company_id:
-        return None
+        return None, None
     if not {"mooduo_website", "mooduo_ecommerce"} <= instalados(env.conn):
-        return None
+        return None, None
     from ..addons.mooduo_ecommerce import servico as loja
     from ..addons.mooduo_website.servico import site_da_empresa
 
-    if not loja.instalada(env):
+    return (loja, site_da_empresa(env)) if loja.instalada(env) else (None, None)
+
+
+def loja_do_produto(env, ctx, rec):
+    """Devolve só metadados da publicação editável, sob as mesmas regras do módulo Site."""
+    loja, site = _modulo_loja(env, ctx)
+    if loja is None:
         return None
     if not rec:
         return {"orientacao": "Salve o produto antes de configurar a publicação na loja."}
     if rec.company_id != env.company_id:
         return {"orientacao": "Somente produtos da empresa ativa podem ser publicados nesta loja."}
-    site = site_da_empresa(env)
     if not site:
         return {"orientacao": "Crie o site da empresa para publicar este produto."}
     itens = loja.catalogo(env, site, produtos=[rec.id], limite=1)
     if not itens:
         return None
     item = itens[0]
-    return {"url": f"/site/ecommerce/produtos/{rec.id}", "categoria": item["categoria"],
+    return {"url": f"/site/ecommerce/produtos/{rec.id}", "url_salvar": f"/produtos/{rec.id}/publicacao-loja",
+            "categorias": loja.categorias(env, site), "categoria_id": item["categoria_id"],
+            "descricao": item["descricao"],
             "publicado": bool(item["publicado"] and item["ativo"] and (item["preco_base"] or 0) > 0 and site.no_ar),
             "marcado": bool(item["publicado"]), "com_foto": bool(item["imagem_id"])}
 

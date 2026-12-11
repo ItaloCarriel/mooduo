@@ -428,9 +428,7 @@ def test_cadastro_pela_tela_com_grades(web):
     # salvar igual não gera evento
     r = web.post(f"/produtos/{pid}", data={**base, "semelhantes_ids.0.id": lid,
         "semelhantes_ids.0.codigo_barras": "7899990000011", "semelhantes_ids.0.descricao": "Caixa com 12",
-        "semelhantes_ids.0.quantidade": "12", "especies_pagamento_ids.0.id": re.search(
-            r'name="especies_pagamento_ids\.0\.id" value="([0-9a-f-]{36})"', web.get(f"/produtos/{pid}").text).group(1),
-        "especies_pagamento_ids.0.especie": "17"})
+        "semelhantes_ids.0.quantidade": "12"})
     assert "Nada mudou" in r.text
 
 

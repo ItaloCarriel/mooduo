@@ -12,3 +12,7 @@ O rótulo de Ativo só cita o caixa com um PDV disponível. O controle Todas as 
 Quando o E-commerce está instalado e o Site está disponível para a empresa, a ficha administrativa mostra a aba E-commerce. A aba consulta a publicação real e aponta para o editor do produto na loja (categoria, descrição, imagens e publicação). Não cria uma segunda ficha nem permite alterar publicação de outra empresa.
 
 A mesma seleção de campos é usada para desenhar a ficha e interpretar o formulário na gravação. Um campo oculto não é alterado por salvar outro campo da ficha.
+
+Na ficha completa, a aba E-commerce permite publicar/remover da loja, configurar a categoria
+e editar a descrição. O salvamento é separado dos campos internos de cadastro. Fotos, vídeo
+e outros detalhes utilizam o editor do mesmo produto no módulo Site.

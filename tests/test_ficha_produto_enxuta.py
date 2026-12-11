@@ -94,6 +94,7 @@ def test_aba_ecommerce_usa_a_publicacao_da_empresa_ativa(make_env, monkeypatch):
         loja.publicar_produto(env, site, p.id, ativo=True, categoria=None, descricao="Descrição real da loja")
         config = vis.loja_do_produto(env, ctx, p)
         assert config["url"] == f"/site/ecommerce/produtos/{p.id}" and config["marcado"]
+        assert config["descricao"] == "Descrição real da loja"
         assert vis.loja_do_produto(env, {"user": {"is_admin": False}}, p) is None
         monkeypatch.setattr(segmentos, "desligados", lambda _conn, _cid: {"mooduo_website"})
         assert vis.loja_do_produto(env, ctx, p) is None
@@ -103,8 +104,9 @@ def test_ficha_mostra_aba_e_abre_editor_do_produto(monkeypatch):
     from mooduo.seed import ADMIN_PASSWORD
     from mooduo.web import app as W
 
-    item = {"url": "/site/ecommerce/produtos/123", "categoria": "Categoria de teste",
-            "publicado": True, "marcado": True, "com_foto": True}
+    item = {"url": "/site/ecommerce/produtos/123", "url_salvar": "/produtos/123/publicacao-loja",
+            "categorias": [{"id": "abc", "nome": "Categoria de teste"}], "categoria_id": "abc",
+            "descricao": "Descrição preparada", "publicado": True, "marcado": True, "com_foto": True}
 
     def estado_sintetico(_env, _ctx, rec):
         return item if not rec else None
@@ -116,3 +118,56 @@ def test_ficha_mostra_aba_e_abre_editor_do_produto(monkeypatch):
     assert r.status_code == 200
     assert 'data-tab-page="ecommerce"' in r.text and "Categoria de teste" in r.text
     assert 'href="/site/ecommerce/produtos/123"' in r.text
+    assert '<option value="abc" selected>Categoria de teste</option>' in r.text
+    for campo in ("publicado", "categoria", "descricao"):
+        assert f'name="{campo}"' in r.text
+    assert 'name="descricao" rows="4" maxlength="2000" form="produto-publicacao-inline">Descrição preparada' in r.text
+    principal, separado = r.text.split('<form id="record-form"', 1)[1].split("</form>", 1)
+    assert '<form' not in principal
+    assert 'id="produto-publicacao-inline" method="post" action="/produtos/123/publicacao-loja"' in separado
+
+
+def test_salvar_aba_ecommerce_respeita_empresa_e_modulo(make_env, monkeypatch):
+    from contextlib import nullcontext
+
+    import pytest
+    from fastapi import HTTPException
+
+    loja = pytest.importorskip("mooduo.addons.mooduo_ecommerce.servico")
+    from mooduo.addons.mooduo_website.servico import criar_site, site_da_empresa
+    from mooduo.web import records
+
+    ctx = {"user": {"is_admin": True}}
+    with make_env("A") as env:
+        site = site_da_empresa(env) or criar_site(env)
+        p = env["core.produto"].create({"nome": "Testa publicar na loja", "sku": uuid.uuid4().hex,
+                                      "preco_base": Decimal("25")})
+        loja.criar_categoria(env, site, "Categoria da ficha")
+        cat = next(c["id"] for c in loja.categorias(env, site) if c["nome"] == "Categoria da ficha")
+        monkeypatch.setattr(records, "env_of", lambda _ctx: nullcontext(env))
+        monkeypatch.setattr(records, "load_context", lambda _req: ctx)
+        avisos = []
+        monkeypatch.setattr(records, "toast", lambda _req, tipo, msg: avisos.append((tipo, msg)))
+        monkeypatch.setattr(segmentos, "desligados", lambda _conn, _cid: set())
+        r = records.salvar_publicacao_do_produto(None, p.id, publicado=True, categoria=str(cat),
+                                                 descricao="Descrição que vai ao site")
+        assert r.status_code == 303 and r.headers["location"] == f"/produtos/{p.id}?tab=ecommerce"
+        assert avisos[-1][0] == "success"
+        publicada = loja.catalogo(env, site, produtos=[p.id])[0]
+        assert publicada["publicado"] and publicada["categoria_id"] == cat
+        assert publicada["descricao"] == "Descrição que vai ao site"
+        records.salvar_publicacao_do_produto(None, p.id, publicado=False, categoria="", descricao="")
+        assert not loja.catalogo(env, site, produtos=[p.id])[0]["publicado"]
+
+        with pytest.raises(HTTPException) as ausente:
+            records.salvar_publicacao_do_produto(None, uuid.uuid4(), False, "", "")
+        assert ausente.value.status_code == 404
+        ctx["user"]["is_admin"] = False
+        with pytest.raises(HTTPException) as sem_permissao:
+            records.salvar_publicacao_do_produto(None, p.id, True, "", "")
+        assert sem_permissao.value.status_code == 403
+        ctx["user"]["is_admin"] = True
+        monkeypatch.setattr(segmentos, "desligados", lambda _conn, _cid: {"mooduo_website"})
+        with pytest.raises(HTTPException) as desligada:
+            records.salvar_publicacao_do_produto(None, p.id, True, "", "")
+        assert desligada.value.status_code == 404

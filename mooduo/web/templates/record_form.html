@@ -61,6 +61,10 @@
       <input type="hidden" name="_tab" value="{{ R.tab or '' }}">
       {{ arch.form_children(form_arch, R) }}
     </form>
+    {% set loja_produto = R.extra.get('produto_ecommerce') %}
+    {% if loja_produto and loja_produto.url_salvar %}
+    <form id="produto-publicacao-inline" method="post" action="{{ loja_produto.url_salvar }}" data-loading>{{ csrf_campo() }}</form>
+    {% endif %}
   </div>
   {% if conversa_ativa %}
   <link rel="stylesheet" href="/static/conversa.css">

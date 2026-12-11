@@ -244,7 +244,7 @@ def _email_link(env, site, dados, finalidade):
     url = origem_publica(site) + "/conta/" + finalidade + "#" + dados["token"]
     titulo = "Convite para o Portal do Cliente" if finalidade == "convite" else "Redefinição da senha do portal"
     enviar_email(env, dados["email"], assunto=titulo, texto=f"{titulo}\n\nUse este link: {url}\n\n"
-                 "Se não esperava esta mensagem, pode ignorá-la.", categoria="transacional", marketing=False)
+                 "Se não esperava esta mensagem, pode ignorá-la.", categoria="aviso", marketing=False)
 
 
 @router.post("/s/{chave}/conta/esqueci")

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Eventos Evolution{% endblock %}
+{% block content %}
+{% set filtros %}<div class="o-search-col"><h3>{{ ui.icon('filter') }} Origem</h3>
+{% for id, label in [('evolution','Evolution'),('teste','Teste local')] %}
+<a class="o-search-opt{% if f == id %} on{% endif %}" href="{{ url_with(request,f=None if f == id else id) }}">{{ label }}</a>
+{% endfor %}</div>{% endset %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('WhatsApp Evolution',base),('Eventos recebidos',None)]) }}</div>
+  <div class="o-cp-center">{{ ui.searchview(base ~ '/eventos',q,[],hidden={'f':f},placeholder='Buscar por tipo de evento…',custom_filters=filtros) }}</div>
+  <div class="o-cp-right">
+    {% if offset %}<a class="o-btn o-btn-secondary" href="{{ url_with(request,offset=[0, offset-pagina]|max) }}">Anterior</a>{% endif %}
+    {% if proxima %}<a class="o-btn o-btn-secondary" href="{{ url_with(request,offset=offset+pagina) }}">Próxima</a>{% endif %}
+  </div>
+</div>
+<div class="o-content">
+  <table class="o-list"><thead><tr><th>Evento</th><th>Origem</th><th>Recebido em</th></tr></thead>
+  <tbody>{% for id, tipo, origem, quando in registros %}
+    <tr data-href="{{ base }}/eventos/{{ id }}"><td><a href="{{ base }}/eventos/{{ id }}">{{ eventos[tipo] }}</a></td>
+    <td>{{ 'Evolution' if origem == 'evolution' else 'Teste local' }}</td><td>{{ quando|dt }}</td></tr>
+  {% else %}<tr><td colspan="3">Nenhum evento encontrado.</td></tr>{% endfor %}</tbody></table>
+</div>
+{% endblock %}

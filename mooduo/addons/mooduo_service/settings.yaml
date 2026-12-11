@@ -21,27 +21,6 @@ sections:
               - [petshop, "Banho e tosa (petshop)"]
               - [salao, "Salão de beleza"]
               - [barbearia, "Barbearia"]
-      - key: whatsapp_evolution_antigo
-        label: WhatsApp pela Evolution API (descontinuado)
-        settings:
-          - key: servicos.wa_url
-            label: Endereço da Evolution API (descontinuado)
-            help: "Não é mais usado. O WhatsApp automático agora usa a API oficial da Meta, no módulo WhatsApp. O valor antigo fica guardado aqui só para consulta."
-            type: str
-            scope: company
-            max_length: 200
-          - key: servicos.wa_instancia
-            label: Instância do WhatsApp na Evolution API (descontinuado)
-            help: "Não é mais usado. Guardado só para consulta."
-            type: str
-            scope: company
-            max_length: 80
-          - key: servicos.wa_chave
-            label: Chave da Evolution API (descontinuado)
-            help: "Não é mais usada. Guardada só para consulta; pode ser limpa quando quiser."
-            type: secret
-            scope: company
-            max_length: 200
       - key: envio_email
         label: Envio automático por e-mail
         settings:

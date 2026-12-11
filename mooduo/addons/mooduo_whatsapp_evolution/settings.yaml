@@ -1,0 +1,37 @@
+sections:
+  - key: whatsapp_evolution
+    label: WhatsApp (Evolution API)
+    icon: configuracoes
+    order: 73
+    visible_in_general: false
+    groups:
+      - key: ativacao_evolution
+        label: Envio pela Evolution API
+        settings:
+          - key: servicos.usar_evolution
+            label: Usar a Evolution para enviar WhatsApp
+            help: "Ligado: esta empresa usa somente a Evolution, mesmo com a Meta instalada. Desligado: volta à configuração da Meta ou ao envio manual. A instalação do módulo não liga os envios."
+            type: bool
+            scope: company
+            default: false
+      - key: acesso_evolution
+        label: WhatsApp pela Evolution API
+        settings:
+          - key: servicos.wa_url
+            label: Endereço da Evolution API
+            help: "Endereço da Evolution API acessível pelo servidor do Mooduo."
+            type: str
+            scope: company
+            max_length: 200
+          - key: servicos.wa_instancia
+            label: Instância do WhatsApp na Evolution API
+            help: "Nome da instância já conectada ao WhatsApp na Evolution."
+            type: str
+            scope: company
+            max_length: 80
+          - key: servicos.wa_chave
+            label: Chave da Evolution API
+            help: "Chave cifrada por empresa. O valor antigo é reaproveitado; preencher substitui e limpar remove."
+            type: secret
+            scope: company
+            max_length: 200

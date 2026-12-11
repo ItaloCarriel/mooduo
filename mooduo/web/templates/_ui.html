@@ -65,7 +65,7 @@
 } %}
 
 {# Seções sem desenho no pacote: bloco do Sistema (#3F4A5A) com o pictograma de linha do ICONS, no mesmo tamanho (36 px em 68). #}
-{% set APP_LINHA = {'email': 'mail', 'entregas': 'box', 'chat': 'users'} %}
+{% set APP_LINHA = {'email': 'mail', 'entregas': 'box', 'chat': 'users', 'whatsapp_evolution': 'message-circle'} %}
 
 {% macro app_icon(key, size=64, cls='') -%}
 <svg class="o-app-icon {{ cls }}" width="{{ size }}" height="{{ size }}" viewBox="0 0 68 68" aria-hidden="true" focusable="false">{%- if key in APP_LINHA and key not in APP_SVG -%}<rect width="68" height="68" rx="16" fill="#3F4A5A"/><g transform="translate(16 16) scale(1.5)" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">{{ ICONS[APP_LINHA[key]]|safe }}</g>{%- else -%}{% include 'icones/apps/' ~ APP_SVG.get(key, 'apps') ~ '.svg' %}{%- endif -%}</svg>

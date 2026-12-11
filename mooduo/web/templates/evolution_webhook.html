@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Webhooks Evolution{% endblock %}
+{% block content %}
+<div class="o-control-panel"><div class="o-cp-left">
+  {{ ui.breadcrumbs([('WhatsApp Evolution',base),('Webhooks',None)]) }}
+  <div class="o-form-buttons"><a class="o-btn o-btn-secondary" href="{{ base }}/eventos">Eventos recebidos</a></div>
+</div></div>
+<div class="o-content o-form-view"><div class="o-form-renderer"><div class="o-form-sheet">
+  <div class="o-title"><h1>Webhook Evolution</h1></div>
+  <div class="o-group">
+    <div class="o-field"><span class="o-label">Empresa</span><div class="o-field-widget">{{ ctx.active_company }}</div></div>
+    <div class="o-field"><span class="o-label">Situação</span><div class="o-field-widget">{{ 'Habilitado' if habilitado else 'Desligado' }}</div></div>
+    <div class="o-field"><span class="o-label">Caminho HTTPS</span><div class="o-field-widget"><code>{{ caminho }}</code>
+      <small class="o-field-help">Use o domínio HTTPS oficial do Mooduo seguido desse caminho.</small></div></div>
+    <div class="o-field"><span class="o-label">Cabeçalho</span><div class="o-field-widget"><code>X-Mooduo-Evolution-Token</code>
+      <small class="o-field-help">Configure este cabeçalho na Evolution antes de habilitar o recebimento.</small></div></div>
+    <div class="o-field"><span class="o-label">Último evento</span><div class="o-field-widget">{{ ultimo|dt if ultimo else 'Nenhum evento' }}</div></div>
+    {% if chave %}<div class="o-field"><span class="o-label">Nova chave</span><div class="o-field-widget">
+      <code>{{ chave }}</code><small class="o-field-help">Copie agora. A chave não será mostrada novamente; o recebimento fica desligado até habilitar.</small>
+    </div></div>{% endif %}
+  </div>
+  <form method="post" action="{{ base }}/webhooks">
+    {{ csrf_campo() }}
+    <div class="o-form-buttons">
+      <button class="o-btn o-btn-primary" name="acao" value="gerar">{{ 'Girar chave' if criado else 'Gerar chave' }}</button>
+      {% if criado %}<button class="o-btn o-btn-secondary" name="acao" value="{{ 'desativar' if habilitado else 'ativar' }}">
+        {{ 'Desabilitar recebimento' if habilitado else 'Habilitar recebimento' }}</button>{% endif %}
+      <button class="o-btn o-btn-secondary" name="acao" value="testar">Registrar teste local</button>
+    </div>
+  </form>
+  <p class="o-muted">Esta etapa registra diagnósticos sem guardar a mensagem ou o telefone. Não dispara respostas nem aciona o Claude.</p>
+</div></div></div>
+{% endblock %}

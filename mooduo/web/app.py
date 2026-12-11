@@ -529,7 +529,7 @@ def _restringir_apps(conn, user_id, apps: list[dict]) -> list[dict]:
         return apps
     # Apps (instalar e desinstalar módulos) só para o administrador do sistema, como no Odoo 19 (base.group_system):
     # os grupos "Usuário" do app são dados a todos, então o filtro é explícito. Nenhum grupo é apagado.
-    apps = [a for a in apps if a["key"] != "apps"]
+    apps = [a for a in apps if a["key"] not in {"apps", "whatsapp_evolution"}]
     base = _hrefs_por_modelo()
 
     def pode(href) -> bool:
@@ -1347,6 +1347,10 @@ APPS: list[dict] = [
     # Chat interno da equipe (mooduo_mensagens): liga por empresa em Módulos por empresa ("Chat interno", segmentos.py).
     {"key": "chat", "name": "Chat", "href": "/chat", "module": "mooduo_mensagens", "prefixes": ("/chat",),
      "menus": [("Canais", "/chat"), ("Novo canal", "/chat/novo")]},
+    {"key": "whatsapp_evolution", "name": "WhatsApp Evolution", "href": "/whatsapp-evolution",
+     "module": "mooduo_whatsapp_evolution", "prefixes": ("/whatsapp-evolution",),
+     "menus": [("Conexões", "/whatsapp-evolution"), ("Configuração", [("Webhooks", "/whatsapp-evolution/webhooks")]),
+               ("Eventos recebidos", "/whatsapp-evolution/eventos")]},
     {"key": "apps", "name": "Apps", "href": "/modulos", "module": "mooduo_core",
      "prefixes": ("/modulos",), "menus": [("Módulos", "/modulos")]},   # Técnico fica em Configurações
     # Como Definições do Odoo: poucos itens na barra; o resto abre em lista sob o item. A barra só desenha um
@@ -1415,7 +1419,8 @@ ADMIN_MENUS = {"Usuários e Empresas", "Comunicação"}
 DEV_MENUS = {"Técnico"}
 MODULE_APP = {a["module"]: a["key"] for a in APPS if not a.get("href")}
 MODULE_APP.update({"mooduo_core": "catalogo", "mooduo_sync": "sincronizacao", "mooduo_pos_base": "pdv",
-                   "mooduo_pos_retail": "pdv", "mooduo_settings": "configuracoes"})
+                   "mooduo_pos_retail": "pdv", "mooduo_settings": "configuracoes",
+                   "mooduo_whatsapp_evolution": "whatsapp_evolution"})
 
 
 def installed_modules(conn) -> set[str]:
@@ -1447,6 +1452,8 @@ def apps_for(installed: set[str], conn=None) -> list[dict]:
     out = []
     for a in APPS:
         ready = bool(a.get("href")) and a["module"] in installed
+        if a["key"] == "whatsapp_evolution" and not ready:
+            continue
         if a['key'] == 'financeiro' and 'mooduo_infinitepay' in installed:
             a = {**a, 'menus': [*a['menus'], ('InfinitePay', [('Cobranças', '/infinitepay'),
                                                             ('Conta recebedora', '/infinitepay/contas')])]}
@@ -1946,7 +1953,7 @@ def _settings_page(request: Request, ctx: dict, submitted: dict | None = None, e
 
     with db.init_pool().connection() as conn:
         installed = installed_modules(conn)
-    sections = load_registry(settings.addons_path, installed)
+    sections = [s for s in load_registry(settings.addons_path, installed) if s.visible_in_general]
     keys = [d.key for s in sections if s.installed for g in s.groups for d in g.settings]
     with env_of(ctx) as env:
         info = get_values_info(env, keys)
@@ -2004,7 +2011,7 @@ async def configuracoes_salvar(request: Request):
     form = await request.form()
     with db.init_pool().connection() as conn:
         installed = installed_modules(conn)
-    defs = {d.key: d for s in load_registry(settings.addons_path, installed) if s.installed
+    defs = {d.key: d for s in load_registry(settings.addons_path, installed) if s.installed and s.visible_in_general
             for g in s.groups for d in g.settings}
     parsed, errors, raw = {}, {}, {}
     for key in form.getlist("__keys"):
@@ -2247,6 +2254,7 @@ app.include_router(_balancas_router)
 # ---------------------------------------------------------------------------
 ROTAS_SOB_DEMANDA = {
     "mooduo_infinitepay": ["infinitepay_web"],
+    "mooduo_whatsapp_evolution": ["evolution_web"],
     "mooduo_service": ["servico_web", "aprovacao_web", "agenda_web", "execucao_web", "api_servicos", "mensagens_web", "acesso_web", "salao_balcao_web", "salao_horario_web", "salao_ficha_web"],
     "mooduo_pos_restaurant": ["restaurante_web"],
     "mooduo_pos_retail": ["pdv_web", "pdv_caixas_web", "caixa_controle_web"],

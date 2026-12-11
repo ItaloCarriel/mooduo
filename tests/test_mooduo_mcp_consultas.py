@@ -1,6 +1,7 @@
 """Public MCP endpoint: explicit key grants, per-company datasets, no private fields."""
 import json
 import re
+from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -9,7 +10,7 @@ from mooduo.addons.mooduo_core import segmentos
 from mooduo.addons.mooduo_mcp import conexoes as C, consultas as Q
 from mooduo.seed import ADMIN_PASSWORD
 from mooduo.web import app as W
-from mooduo.web import mcp_web as M
+from mooduo.web import mcp_oauth as O, mcp_web as M
 from tests.test_mooduo_mcp_catalogo import _formulario, _rpc
 
 
@@ -65,6 +66,30 @@ def test_gerar_clientes_e_usar_so_na_chave_explicita(make_env, monkeypatch):
                     assert set(data["registros"][0]) == {"id","nome","ativo"}
             for chave,args in [(antiga,{"id":str(pid)}), (token,{"id":str(pid),"campos":["email"]})]:
                 assert "error" in _rpc(client,chave,"tools/call",{"name":"ler_clientes","arguments":args})
+
+        with TestClient(W.app, base_url=O.ISSUER, follow_redirects=False) as oauth:
+            oauth.post("/login", data={"login":"admin","senha":ADMIN_PASSWORD})
+            oauth.post("/empresa", data={"company_id":str(empresa)})
+            cid = oauth.post(O.PREFIXO+"/register",json={"redirect_uris":[O.RETORNO_CHATGPT]}).json()["client_id"]
+            verifier = "g"*55
+            params = {"client_id":cid,"redirect_uri":O.RETORNO_CHATGPT,"response_type":"code",
+                      "scope":O.ESCOPO+" "+O.ESCOPO_MODULOS,"resource":O.ISSUER+"/mcp","state":"mods-sinteticos",
+                      "code_challenge":O._desafio(verifier),"code_challenge_method":"S256"}
+            checkout = oauth.get(O.PREFIXO+"/authorize", params=params)
+            assert 'name="consulta_mooduo_clientes"' in checkout.text
+            consent = {"mcp_csrf":_formulario(checkout.text),"rid":re.search(r'name="rid" value="([^"]+)"',checkout.text)[1],
+                       "decisao":"aceitar","consulta_mooduo_clientes":"1"}
+            redirect = oauth.post(O.PREFIXO+"/consent", data=consent)
+            code = parse_qs(urlsplit(redirect.headers["location"]).query)["code"][0]
+            autenticado = oauth.post(O.PREFIXO+"/token",data={"grant_type":"authorization_code","code":code,"client_id":cid,
+                    "code_verifier":verifier,"redirect_uri":O.RETORNO_CHATGPT,"resource":O.ISSUER+"/mcp"}).json()
+            assert O.ESCOPO_MODULOS in autenticado["scope"].split()
+            assert "ler_clientes" in {x["name"] for x in _rpc(oauth,autenticado["access_token"],"tools/list")["result"]["tools"]}
+            refresh = {"grant_type":"refresh_token","refresh_token":autenticado["refresh_token"],"client_id":cid}
+            assert oauth.post(O.PREFIXO+"/token",data={**refresh,"scope":O.ESCOPO}).json()["error"] == "invalid_scope"
+            renovado = oauth.post(O.PREFIXO+"/token",data=refresh).json()
+            assert O.ESCOPO_MODULOS in renovado["scope"].split()
+            oauth.post(O.PREFIXO+"/revoke",data={"client_id":cid,"token":renovado["access_token"]})
     finally:
         with make_env("A", rollback=False) as a:
             a.conn.execute("DELETE FROM mcp_conexao WHERE company_id=%s AND nome IN ('Chave anterior','Busca autorizada')",

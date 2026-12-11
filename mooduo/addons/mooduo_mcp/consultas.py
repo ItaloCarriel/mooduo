@@ -20,6 +20,27 @@ VIEWS = {
     "mooduo_email": (("modelos_email", "modelos de e-mail (metadados)", "email.modelo", "nome", ("codigo", "nome", "categoria")),),
     "mooduo_frete": (("tabelas_frete", "tabelas de frete", "frete.tabela", "nome", ("nome", "vigencia_ini", "vigencia_fim", "ativo")),),
     "mooduo_pos_restaurant": (("categorias_cardapio", "categorias do cardápio", "rest.categoria", "nome", ("nome", "ativo")),),
+    "mooduo_core": (("etiquetas_gerenciais", "etiquetas gerenciais", "etiqueta.gerencial", "nome", ("nome", "ativo")),),
+    "mooduo_dfe": (("documentos_recebidos", "metadados de documentos fiscais recebidos", "dfe.documento", "nsu", ("nsu", "tipo", "data_documento")),),
+    "mooduo_entrada": (("notas_entrada", "notas de entrada", "entrada.nota", "numero", ("numero", "serie", "emissao")),),
+    "mooduo_escrituracao": (("geracoes_sped", "metadados de geracoes do SPED", "escrituracao.geracao", None, ("tipo", "dt_ini", "dt_fin")),),
+    "mooduo_fiscal_br": (("documentos_emitidos", "metadados de documentos fiscais emitidos", "fiscal.emitido", None, ("documento", "serie", "numero", "ambiente")),),
+    "mooduo_infinitepay": (("cobrancas_infinitepay", "situacao das cobrancas InfinitePay", "infinitepay.cobranca", "referencia", ("referencia", "estado", "valor_centavos")),),
+    "mooduo_loja_roupas": (("variacoes_roupas", "variacoes de roupas", "loja.variacao", "cor", ("cor", "tamanho")),),
+    "mooduo_mensagens": (("tipos_atividade", "tipos de atividade personalizados", "msg.atividade_tipo", "nome", ("codigo", "nome", "prazo_qtd", "prazo_unidade")),),
+    "mooduo_oficina": (("veiculos_oficina", "nomes e modelos de veiculos da oficina", "svc.veiculo", "nome", ("nome", "modelo", "marca")),),
+    "mooduo_petshop": (("pacotes_petshop", "pacotes de banho e tosa", "petshop.pacote", "nome", ("nome", "sessoes", "validade_dias", "preco", "ativo")),),
+    "mooduo_pos_base": (("vendas_pdv", "vendas de PDV", "pos.venda", "numero", ("numero", "estado", "modalidade")),),
+    "mooduo_pos_retail": (("vendas_varejo", "vendas no cadastro de PDV compartilhado pelo varejo", "pos.venda", "numero", ("numero", "estado", "modalidade")),),
+    "mooduo_service": (("ordens_servico", "ordens de servico", "svc.ordem", "nome", ("nome", "estado", "data_entrada")),),
+    "mooduo_sync": (("eventos_sincronizacao", "metadados da fila de sincronizacao", "sync.outbox", "event_type", ("seq", "event_type", "aggregate_type")),),
+    "mooduo_website": (("sites", "sites da empresa", "site.site", "nome", ("nome", "segmento", "subdominio", "dominio_status")),),
+    "mooduo_whatsapp": (("modelos_whatsapp", "modelos de WhatsApp aprovados ou em revisao", "wa.modelo", "nome_meta", ("nome_meta", "idioma", "status_meta", "ativo")),),
+    "mooduo_barbearia": (("servicos_barbearia", "servicos de barbearia", "svc.tipo", "nome", ("codigo", "nome", "duracao_min", "preco", "ativo")),),
+    "mooduo_salao": (("servicos_salao", "servicos de salao", "svc.tipo", "nome", ("codigo", "nome", "duracao_min", "preco", "ativo")),),
+    "mooduo_refrigeracao": (("servico_refrigeracao", "tipo de atendimento de refrigeracao", "svc.tipo", "nome", ("codigo", "nome", "ativo")),),
+    "mooduo_food99": (("pedidos_99food", "pedidos 99Food", "rest.ifood_pedido", "display_id", ("display_id", "estado", "tipo")),),
+    "mooduo_entregas": (("entregas_recebimentos", "entregas e recebimentos", "ped.carrinho", "nome", ("nome", "tipo", "estado", "data")),),
 }
 
 TOOLS = {f"{op}_{v[0]}": (mod, op, v)
@@ -76,8 +97,18 @@ def _normal(v):
 
 
 def chamar(env, op, view, args):
-    _, _, model, search, fields = view
+    slug, _, model, search, fields = view
     domain = Filter.eq("company_id", env.company_id)
+    if slug == "pedidos_99food":
+        domain = Filter.and_(domain, Filter.eq("canal", "food99"))
+    elif slug == "servico_refrigeracao":
+        domain = Filter.and_(domain, Filter.eq("codigo", "refrigeracao"))
+    elif slug in {"servicos_barbearia", "servicos_salao"}:
+        if slug == "servicos_barbearia":
+            from ..mooduo_barbearia.servicos import SERVICOS as presets
+        else:
+            from ..mooduo_salao.servicos import SERVICOS as presets
+        domain = Filter.and_(domain, Filter.in_("codigo", [c for c, _, _ in presets]))
     if op == "ler":
         if set(args) != {"id"} or not isinstance(args["id"], str) or len(args["id"]) != 36:
             raise ValueError("Identificador inválido.")

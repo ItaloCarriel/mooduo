@@ -385,8 +385,9 @@ def servidor(request: Request, gerado: bool=False):
         _exigir(env)
         modulos = K.modulos_geraveis(env)
         opcoes = _opcoes_modulos(env, modulos)
+    modos = {codigo: modo for codigo, _, modo in modulos}
     return _pagina(request,ctx,"mcp_servidor.html",versoes=VERSOES,recurso_oauth=oauth._recurso(),
-                   modulos=[(cod, nome, dict((c, m) for c, _, m in modulos).get(cod)) for cod, nome, _ in opcoes],
+                   modulos=[(cod, nome, modos.get(cod)) for cod, nome, _ in opcoes],
                    opcoes=opcoes,gerado=gerado)
 
 

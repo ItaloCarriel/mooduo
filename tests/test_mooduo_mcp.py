@@ -78,10 +78,23 @@ def test_mcp_routing_and_revocation(make_env, monkeypatch):
             lista = painel.get("/integracoes/mcp?q=Integra")
             assert lista.status_code == 200 and 'class="o-list"' in lista.text
             assert 'href="/integracoes/mcp/novo"' in lista.text
-            assert painel.get("/integracoes/mcp/novo").status_code == 200
+            formulario = painel.get("/integracoes/mcp/novo")
+            assert formulario.status_code == 200
+            assert 'class="o-form-sheet"' in formulario.text and 'class="o-field-widget"' in formulario.text
+            assert formulario.text.index('for="mcp-nome"') < formulario.text.index('for="mcp-usuario"') < formulario.text.index('for="mcp-validade"')
             detalhe = painel.get(f"/integracoes/mcp/{chave}")
             assert detalhe.status_code == 200 and "Revogar" in detalhe.text and token not in detalhe.text
             assert painel.post(f"/integracoes/mcp/{chave}/revogar",headers={"Authorization":"Bearer invalido"}).status_code == 403
+            exportacao = painel.get(f"/integracoes/mcp/{chave}/ferramentas.json")
+            assert exportacao.status_code == 200
+            assert exportacao.json() == {"tools":tools}
+            assert exportacao.headers["content-disposition"].startswith("attachment;")
+            assert exportacao.headers["cache-control"] == "no-store"
+            assert token not in exportacao.text
+            assert painel.get(f"/integracoes/mcp/{uuid4()}/ferramentas.json").status_code == 404
+            painel.post("/empresa",data={"company_id":str(bcid)})
+            assert painel.get(f"/integracoes/mcp/{chave}/ferramentas.json").status_code == 404
+            painel.post("/empresa",data={"company_id":str(cid)})
             permissao_original = Acesso.pode
 
             def sem_leitura(acesso, modelo, operacao):
@@ -92,6 +105,7 @@ def test_mcp_routing_and_revocation(make_env, monkeypatch):
             with monkeypatch.context() as m:
                 m.setattr(Acesso,"pode",sem_leitura)
                 assert _rpc(cliente,token,"tools/list").json()["result"]["tools"] == []
+                assert painel.get(f"/integracoes/mcp/{chave}/ferramentas.json").json() == {"tools":[]}
                 negada = _rpc(cliente,token,"tools/call",args)
                 assert negada.json()["result"]["isError"] is True
                 assert "privado" not in negada.text and nome not in negada.text
@@ -109,6 +123,9 @@ def test_mcp_routing_and_revocation(make_env, monkeypatch):
                 a.conn.execute("UPDATE core_company_module SET ativo=false WHERE company_id=%s AND module=%s",
                                (cid,C.MODULO))
             assert _rpc(cliente,token,"ping").status_code == 401
+            desligado = painel.get("/integracoes/mcp")
+            assert desligado.status_code == 200 and "/configuracoes/modulos-empresa" in desligado.text
+            assert painel.get(f"/integracoes/mcp/{chave}/ferramentas.json").status_code == 404
             with make_env("A",rollback=False) as a:
                 a.conn.execute("UPDATE core_company_module SET ativo=true WHERE company_id=%s AND module=%s",
                                (cid,C.MODULO))

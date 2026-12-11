@@ -1,6 +1,15 @@
 {% extends "base.html" %}
 {% block title %}Conexões MCP{% endblock %}
 {% block content %}
+{% if mcp_desligado %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Conexões MCP', None)]) }}</div>
+</div>
+<div class="o-content">
+  <p class="o-muted o-intro">As Conexões MCP estão desativadas nesta empresa.</p>
+  <a class="o-btn o-btn-primary" href="/configuracoes/modulos-empresa">Módulos por empresa</a>
+</div>
+{% else %}
 {% set filtro %}
 <div class="o-search-col"><h3>{{ ui.icon('filter') }} Situação</h3>
   {% for situacao in statuses %}
@@ -25,4 +34,5 @@
   </tr>{% endfor %}</tbody></table>
   {% else %}<p class="o-muted o-intro">{{ 'Nenhuma conexão encontrada para esse filtro.' if q or f else 'Nenhuma conexão. Crie uma para autorizar um cliente de IA nesta empresa.' }}</p>{% endif %}
 </div>
+{% endif %}
 {% endblock %}

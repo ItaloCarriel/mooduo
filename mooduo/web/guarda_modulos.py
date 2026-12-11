@@ -88,7 +88,8 @@ class ModulosDaEmpresaMiddleware:
             except Exception:  # noqa: BLE001 — na dúvida deixa passar (a rota tem as guardas dela)
                 log.debug("guarda de módulos por empresa indisponível", exc_info=True)
                 fora = False
-            if fora:
+            if fora and not (modulo == "mooduo_mcp" and path == "/integracoes/mcp"
+                             and scope.get("method") == "GET"):
                 from fastapi.responses import HTMLResponse
 
                 from .errors import error_page

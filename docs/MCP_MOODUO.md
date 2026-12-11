@@ -23,3 +23,17 @@ Exemplo de pedido HTTP depois de negociar a versão: cabeçalhos `Content-Type: 
 ```json
 {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"buscar_produtos","arguments":{"busca":"cabo","limite":10}}}
 ```
+
+## Exportação do catálogo
+
+Na ficha de uma conexão válida, **Exportar ferramentas** baixa o JSON das
+ferramentas que a conexão pode descobrir via tools/list, com as ACLs atuais
+do responsável. O arquivo não inclui chave ou registros da empresa. O
+painel orienta o administrador quando o módulo está instalado mas desligado
+na empresa. Nenhuma alteração de configuração é feita ao abrir o painel.
+
+A exportação não gera ferramentas novas. A referência SM Suporte também tem
+gerador por modelo, catálogo configurável, permissões por ferramenta,
+teste de conexão, auditoria, OAuth, recursos, prompts, dashboards, agentes,
+WhatsApp, documentos e conexões remotas. Essas funções não estão incluídas
+nesta mudança. O catálogo atual continua somente leitura para Produtos.

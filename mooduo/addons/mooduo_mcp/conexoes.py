@@ -66,6 +66,16 @@ def listar(env, busca="", estado="", offset=0, limite=40, *, referencia=None):
     return [r[:5] for r in linhas], (linhas[0][5] if linhas else 0)
 
 
+def principal_exportacao(env, referencia):
+    """Resolve only an active connection from the current company."""
+    return env.conn.execute("""SELECT k.user_id,k.escopo FROM mcp_conexao k
+        JOIN core_user u ON u.id=k.user_id AND u.ativo
+        JOIN core_company c ON c.id=k.company_id AND c.ativo
+        JOIN core_user_company uc ON uc.user_id=u.id AND uc.company_id=c.id
+        WHERE k.id=%s AND k.company_id=%s AND k.revogado_em IS NULL AND k.expira_em>now()
+        FOR SHARE OF k""", (referencia,env.company_id)).fetchone()
+
+
 def revogar(env, referencia):
     return bool(env.conn.execute("""UPDATE mcp_conexao SET revogado_em=now()
         WHERE id=%s AND company_id=%s AND revogado_em IS NULL RETURNING id""",

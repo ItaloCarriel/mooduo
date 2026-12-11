@@ -79,6 +79,10 @@ def _disponivel(env, escopo):
     return escopo == "produtos.ler" and MODELO in env and env.acesso.pode(MODELO,"read")
 
 
+def _catalogo(env, escopo):
+    return {"tools": [FERRAMENTA] if _disponivel(env,escopo) else []}
+
+
 def _chamar(env, parametros):
     if parametros.get("name") != NOME:
         raise ValueError()
@@ -132,7 +136,7 @@ def _processar(token, corpo, versao):
         if metodo == "ping":
             return _resposta(ident,result={})
         if metodo == "tools/list":
-            return _resposta(ident,result={"tools":[FERRAMENTA] if _disponivel(env,escopo) else []})
+            return _resposta(ident,result=_catalogo(env,escopo))
         if metodo == "tools/call":
             if not _disponivel(env,escopo):
                 return _resposta(ident,result=_texto({"erro":"Ferramenta indisponível."},falha=True))
@@ -215,7 +219,8 @@ def painel(request: Request, q: str="", f: str="", offset: int=0):
     ctx = _contexto(request)
     q, f, offset = q.strip()[:120], f if f in STATUS else "", max(0, min(offset, 100000))
     with _admin_env(ctx) as env:
-        _exigir(env)
+        if not C.habilitado(env):
+            return _pagina(request,ctx,"mcp_conexoes.html",mcp_desligado=True)
         conexoes,total = C.listar(env,q,f,offset,40)
     facets = []
     if q:
@@ -243,6 +248,23 @@ def detalhe(request: Request, conexao: UUID):
         if not linhas:
             raise HTTPException(404)
     return _pagina(request,ctx,"mcp_conexao_form.html",conexao=linhas[0])
+
+
+@router.get(BASE+"/{conexao:uuid}/ferramentas.json")
+def exportar_ferramentas(request: Request, conexao: UUID):
+    ctx = _contexto(request)
+    with _admin_env(ctx) as env:
+        _exigir(env)
+        principal = C.principal_exportacao(env,conexao)
+        if not principal:
+            raise HTTPException(404)
+        usuario, escopo = principal
+        destino = Environment(env.conn,user_id=usuario,company_id=env.company_id,
+                              company_ids=[env.company_id],node_id=env.node_id,node_tag=env.node_tag)
+        destino.apply_db_context()
+        resultado = _catalogo(destino,escopo)
+    return JSONResponse(resultado,headers={**HEADERS,
+        "Content-Disposition": 'attachment; filename="mooduo-mcp-ferramentas.json"'})
 
 
 @router.post("/integracoes/mcp")

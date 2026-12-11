@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse, RedirectResponse, Response
 from starlette.concurrency import run_in_threadpool
 
 from .. import db
-from ..addons.mooduo_mcp import conexoes as C
+from ..addons.mooduo_mcp import catalogo as K, conexoes as C
 from ..orm import Filter
 from ..orm.env import AccessError, Environment
 from . import mcp_oauth as oauth
@@ -82,8 +82,12 @@ def _disponivel(env, escopo):
     return escopo == "produtos.ler" and MODELO in env and env.acesso.pode(MODELO,"read")
 
 
-def _catalogo(env, escopo):
-    return {"tools": [FERRAMENTA] if _disponivel(env,escopo) else []}
+def _catalogo(env, escopo, conexao=None):
+    ops = K.permitidas(env,conexao)
+    if not _disponivel(env,escopo):
+        return {"tools":[]}
+    busca = [FERRAMENTA] if "search" in ops else []
+    return {"tools": busca+[K.definicao(op) for op in ("read","create","write") if K.disponivel(env,ops,op)]}
 
 
 def _chamar(env, parametros):
@@ -143,13 +147,30 @@ def _processar(token, corpo, versao):
         if metodo == "ping":
             return audit(_resposta(ident,result={}),metodo,"ok")
         if metodo == "tools/list":
-            return audit(_resposta(ident,result=_catalogo(env,escopo)),metodo,"ok")
+            return audit(_resposta(ident,result=_catalogo(env,escopo,conexao)),metodo,"ok")
         if metodo == "tools/call":
             if not _disponivel(env,escopo):
                 return audit(_resposta(ident,result=_texto({"erro":"Ferramenta indisponível."},falha=True)),metodo)
             try:
                 with anonimo.conn.transaction():
-                    resposta = _chamar(env,params)
+                    ops = K.permitidas(env,conexao)
+                    nome = params.get("name")
+                    op = next((o for o,n in K.NOMES.items() if n==nome),None)
+                    if not op or not K.disponivel(env,ops,op):
+                        raise ValueError()
+                    args = params.get("arguments",{})
+                    if not isinstance(args,dict):
+                        raise ValueError()
+                    if op=="search":
+                        resposta = _chamar(env,params)
+                    else:
+                        if op=="read":
+                            if set(args)!={"sku"}:
+                                raise ValueError()
+                            dados = K.ler(env,args["sku"])
+                        else:
+                            dados=K.propor(env,conexao,op,args)
+                        resposta=_texto(dados)
                 return audit(_resposta(ident,result=resposta),metodo,"ok")
             except ValueError:
                 return audit(_erro(ident,-32602,"Ferramenta ou parâmetros inválidos."),metodo)
@@ -258,7 +279,8 @@ def detalhe(request: Request, conexao: UUID):
         linhas,_ = C.listar(env,referencia=conexao,limite=1)
         if not linhas:
             raise HTTPException(404)
-    return _pagina(request,ctx,"mcp_conexao_form.html",conexao=linhas[0])
+        operacoes = K.permitidas(env,conexao)
+    return _pagina(request,ctx,"mcp_conexao_form.html",conexao=linhas[0],operacoes=operacoes)
 
 
 @router.get(BASE+"/{conexao:uuid}/ferramentas.json")
@@ -273,20 +295,21 @@ def exportar_ferramentas(request: Request, conexao: UUID):
         destino = Environment(env.conn,user_id=usuario,company_id=env.company_id,
                               company_ids=[env.company_id],node_id=env.node_id,node_tag=env.node_tag)
         destino.apply_db_context()
-        resultado = _catalogo(destino,escopo)
+        resultado = _catalogo(destino,escopo,conexao)
     return JSONResponse(resultado,headers={**HEADERS,
         "Content-Disposition": 'attachment; filename="mooduo-mcp-ferramentas.json"'})
 
 
 @router.post("/integracoes/mcp")
 def emitir(request: Request, nome: str=Form(...), usuario: UUID=Form(...), validade: int=Form(30),
-           mcp_csrf: str=Form("")):
+           mcp_csrf: str=Form(""), ler: bool=Form(False), criar: bool=Form(False), editar: bool=Form(False)):
     ctx = _contexto(request)
     _csrf_admin(request,mcp_csrf)
     with _admin_env(ctx) as env:
         _exigir(env)
         try:
-            chave = C.emitir(env,nome,usuario,validade)
+            ops = ["search"]+[op for op,on in (("read",ler),("create",criar),("write",editar)) if on]
+            chave = C.emitir(env,nome,usuario,validade,ops)
         except C.ConexaoErro as exc:
             return _pagina(request,ctx,"mcp_conexao_form.html",usuarios=C.membros(env),erro_mcp=str(exc))
     return _pagina(request,ctx,"mcp_conexao_form.html",chave_mcp=chave)
@@ -341,9 +364,39 @@ def testar_chave(request: Request, chave: str=Form(""), mcp_csrf: str=Form("")):
             principal = None
         disponiveis = None
         if principal:
-            _,usuario,escopo = principal
+            ident,usuario,escopo = principal
             destino = Environment(env.conn,user_id=usuario,company_id=env.company_id,
                                   company_ids=[env.company_id],node_id=env.node_id,node_tag=env.node_tag)
             destino.apply_db_context()
-            disponiveis = _catalogo(destino,escopo)["tools"]
+            disponiveis = _catalogo(destino,escopo,ident)["tools"]
     return _pagina(request,ctx,"mcp_testar.html",testado=True,disponiveis=disponiveis)
+
+
+@router.get(BASE+"/propostas/{proposta:uuid}")
+def revisar_proposta(request: Request, proposta: UUID):
+    ctx = _contexto(request)
+    with _admin_env(ctx) as env:
+        _exigir(env)
+        linha = K.obter(env,proposta)
+        if not linha:
+            raise HTTPException(404)
+    return _pagina(request,ctx,"mcp_proposta.html",proposta=proposta,dados=linha,rotulos=K.ROTULOS)
+
+
+@router.post(BASE+"/propostas/{proposta:uuid}")
+def aprovar_proposta(request: Request, proposta: UUID, decisao: str=Form(""), mcp_csrf: str=Form("")):
+    ctx = _contexto(request)
+    _csrf_admin(request,mcp_csrf)
+    if decisao not in {"aprovar","rejeitar"}:
+        raise HTTPException(400)
+    try:
+        with _admin_env(ctx) as env:
+            _exigir(env)
+            K.decidir(env,proposta,decisao=="aprovar")
+    except LookupError as exc:
+        raise HTTPException(404) from exc
+    except ValueError as exc:
+        raise HTTPException(409,"Proposta indisponível. Peça uma nova prévia.") from exc
+    except AccessError as exc:
+        raise HTTPException(403) from exc
+    return RedirectResponse(f"{BASE}/propostas/{proposta}",status_code=303,headers=HEADERS)

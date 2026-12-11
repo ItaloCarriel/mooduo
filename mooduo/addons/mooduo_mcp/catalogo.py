@@ -1,0 +1,224 @@
+"""Catálogo MCP: autorização por conexão e propostas de produto aprovadas no ERP."""
+from decimal import Decimal, InvalidOperation
+import re
+from uuid import UUID, uuid4
+
+from psycopg.types.json import Jsonb
+
+from ...orm import Filter
+from ...orm.env import AccessError, Environment
+from . import conexoes as C
+
+MODELO = "core.produto"
+NOMES = {"search":"buscar_produtos","read":"ler_produto","create":"propor_criacao_produto",
+         "write":"propor_edicao_produto"}
+SCOPE = "produtos.catalogo"
+REFS = {"categoria_id":"catalogo.categoria","marca_id":"catalogo.marca",
+        "linha_id":"catalogo.linha","sublinha_id":"catalogo.sublinha"}
+TEXTOS = {"nome":160,"sku":64,"observacao":1800}
+PRECOS = {"preco_base","valor_compra"}
+CAMPOS = frozenset(REFS)|frozenset(TEXTOS)|PRECOS
+ROTULOS = {"nome":"Nome","sku":"SKU","observacao":"Observação interna","preco_base":"Preço de venda",
+           "valor_compra":"Preço de compra","categoria_id":"Categoria","marca_id":"Marca",
+           "linha_id":"Linha","sublinha_id":"Sublinha"}
+
+
+def normalizar_operacoes(ops):
+    if not isinstance(ops,(tuple,list)) or any(x not in NOMES for x in ops):
+        raise ValueError("Operação MCP inválida.")
+    if not ops:
+        raise ValueError("Selecione pelo menos uma operação.")
+    return [o for o in NOMES if o in ops]
+
+
+def permitidas(env, conexao):
+    if not conexao:
+        return ["search"]
+    linha = env.conn.execute("SELECT operacoes FROM mcp_conexao WHERE id=%s AND company_id=%s",
+                             (conexao,env.company_id)).fetchone()
+    return linha[0] if linha else []
+
+
+def disponivel(env, operacoes, operacao):
+    return (operacao in operacoes and MODELO in env and env.acesso.pode(MODELO,"read")
+            and (operacao not in ("create","write") or env.acesso.pode(MODELO,operacao)))
+
+
+def _schema(props, requeridos):
+    return {"type":"object","properties":props,"required":requeridos,"additionalProperties":False}
+
+
+def definicao(op):
+    campos = {c:{"type":"string","maxLength":n} for c,n in TEXTOS.items() if c!="sku" or op=="create"}
+    campos.update({c:{"type":"string","format":"uuid"} for c in REFS})
+    campos.update({c:{"type":"string","pattern":r"^\d{1,8}(\.\d{1,2})?$"} for c in PRECOS})
+    sku = {"type":"string","minLength":1,"maxLength":64}
+    if op=="read":
+        props = {"sku":sku}
+        descricao = "Lê os campos comerciais permitidos de um SKU da empresa ativa."
+    elif op=="create":
+        props = {"valores":_schema(campos,["nome","sku"])}
+        descricao = "Cria uma prévia de cadastro. Não cria nem publica o produto sem aprovação humana."
+    else:
+        props = {"sku":sku,"valores":_schema(campos,[])}
+        descricao = "Cria uma prévia de edição. Não grava o produto sem aprovação humana."
+    return {"name":NOMES[op],"description":descricao,"inputSchema":_schema(props,list(props)),
+            "securitySchemes":[{"type":"oauth2","scopes":[SCOPE]}],
+            "annotations":{"readOnlyHint":op=="read","destructiveHint":False,
+                           "idempotentHint":op=="read","openWorldHint":False}}
+
+
+def _produto(env,sku):
+    if not isinstance(sku,str) or not 1<=len(sku.strip())<=64:
+        raise ValueError("SKU inválido.")
+    itens = env[MODELO].search(Filter.and_(Filter.eq("company_id",env.company_id),Filter.eq("sku",sku.strip())),limit=2)
+    if len(itens)!=1:
+        raise ValueError("SKU não encontrado ou ambíguo nesta empresa.")
+    return itens
+
+
+def _fora_da_loja(env,pid):
+    """A proposta interna não deve alterar uma ficha já visível ao público."""
+    tem_tabela=env.conn.execute("SELECT to_regclass('ecommerce_publicacao') IS NOT NULL").fetchone()[0]
+    if tem_tabela and env.conn.execute("""SELECT 1 FROM ecommerce_publicacao
+        WHERE company_id=%s AND produto_id=%s AND publicado LIMIT 1""",(env.company_id,pid)).fetchone():
+        raise ValueError("Este produto já está publicado. A revisão de catálogo aceita apenas produtos fora da loja.")
+
+
+def _texto(v):
+    return str(v) if isinstance(v,(Decimal,UUID)) else v
+
+
+def _mostrar(env,campo,v):
+    if v and campo in REFS and REFS[campo] in env and env.acesso.pode(REFS[campo],"read"):
+        r = env[REFS[campo]].browse(v)
+        if r:
+            return {"id":str(r.id),"nome":r.nome}
+    return _texto(v)
+
+
+def ler(env,sku):
+    p = _produto(env,sku)
+    linha = p.read()[0]
+    return {c:_mostrar(env,c,linha.get(c)) for c in sorted(CAMPOS)}
+
+
+def _validar(env,op,entrada):
+    if not isinstance(entrada,dict) or not entrada or set(entrada)-CAMPOS:
+        raise ValueError("Campos fora do catálogo permitido.")
+    if (op=="create" and not {"nome","sku"}<=set(entrada)) or (op=="write" and "sku" in entrada):
+        raise ValueError("A criação exige SKU e nome; a edição preserva o SKU.")
+    if set(entrada)&PRECOS and (op!="write" or set(entrada)-PRECOS):
+        raise ValueError("Preços exigem uma proposta de edição separada.")
+    vals={}
+    for campo,v in entrada.items():
+        if campo not in env[MODELO]._fields:
+            raise ValueError("Campo indisponível no módulo instalado.")
+        if campo in TEXTOS:
+            if (not isinstance(v,str) or not 1<=len(v.strip())<=TEXTOS[campo]
+                    or any(ord(ch)<32 and (campo!="observacao" or ch not in "\r\n\t") for ch in v)):
+                raise ValueError("Texto vazio ou muito longo.")
+            vals[campo]=v.strip()
+        elif campo in REFS:
+            if not isinstance(v,str) or REFS[campo] not in env:
+                raise ValueError("Classificação inválida.")
+            reg=env[REFS[campo]].browse(UUID(v))
+            if not reg:
+                raise ValueError("Classificação não disponível nesta empresa.")
+            vals[campo]=str(reg.id)
+        else:
+            if not isinstance(v,str) or not re.fullmatch(r"[0-9]{1,8}(?:\.[0-9]{1,2})?",v):
+                raise ValueError("Preço inválido.")
+            try:
+                decimal=Decimal(v)
+                if not decimal.is_finite() or decimal<0:
+                    raise ValueError("Preço inválido.")
+            except InvalidOperation as exc:
+                raise ValueError("Preço inválido.") from exc
+            vals[campo]=str(decimal)
+    return vals
+
+
+def propor(env,conexao,op,args):
+    esperado={"valores"} if op=="create" else {"sku","valores"}
+    if set(args)!=esperado:
+        raise ValueError("Parâmetros inválidos.")
+    vals=_validar(env,op,args["valores"])
+    registro=_produto(env,args["sku"]) if op=="write" else None
+    if registro:
+        _fora_da_loja(env,registro.id)
+    antes=registro.read()[0] if registro else {}
+    # Limit bounded queue disk usage per connection. Creation is idempotent while a preview is open.
+    conn=env.conn
+    conn.execute("""DELETE FROM mcp_produto_proposta WHERE company_id=%s
+        AND estado='pendente' AND expira_em<now()-interval '1 day'""",(env.company_id,))
+    dados={c:_mostrar(env,c,v) for c,v in vals.items()}
+    anterior={c:_mostrar(env,c,antes.get(c)) for c in vals} if registro else {}
+    snapshot={"sku":antes.get("sku",vals.get("sku")),"campos":anterior,"propostos":dados}
+    previo=conn.execute("""SELECT id FROM mcp_produto_proposta WHERE company_id=%s AND conexao_id=%s
+        AND operacao=%s AND produto_id IS NOT DISTINCT FROM %s AND valores=%s AND antes=%s
+        AND estado='pendente' AND expira_em>now() LIMIT 1""",
+        (env.company_id,conexao,op,registro.id if registro else None,Jsonb(vals),Jsonb(snapshot))).fetchone()
+    if previo:
+        return o_resultado(previo[0],snapshot)
+    if conn.execute("""SELECT count(*) FROM mcp_produto_proposta WHERE company_id=%s AND conexao_id=%s
+        AND estado='pendente' AND expira_em>now()""",(env.company_id,conexao)).fetchone()[0]>=30:
+        raise ValueError("Há muitas propostas pendentes nesta conexão.")
+    pid=uuid4()
+    conn.execute("""INSERT INTO mcp_produto_proposta
+        (id,company_id,conexao_id,operacao,produto_id,versao,antes,valores,categoria_preco)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+        (pid,env.company_id,conexao,op,registro.id if registro else None,antes.get("version"),
+         Jsonb(snapshot),Jsonb(vals),bool(set(vals)&PRECOS)))
+    return o_resultado(pid,snapshot)
+
+
+def o_resultado(pid,snapshot):
+    return {"estado":"pendente","id":str(pid),"previa":snapshot,
+            "revisar":f"https://app.mooduo.com.br/integracoes/mcp/propostas/{pid}"}
+
+
+def obter(env,pid,bloquear=False):
+    return env.conn.execute("""SELECT conexao_id,operacao,produto_id,versao,antes,valores,categoria_preco,
+                               estado,expira_em>now()
+        FROM mcp_produto_proposta WHERE company_id=%s AND id=%s"""+(" FOR UPDATE" if bloquear else ""),
+        (env.company_id,pid)).fetchone()
+
+
+def decidir(env,pid,aprovar):
+    primeiro=obter(env,pid)
+    if not primeiro:
+        raise LookupError()
+    # Same lock ordering as the MCP bearer path prevents a revocation/approval race.
+    k=env.conn.execute("""SELECT user_id,operacoes FROM mcp_conexao
+         WHERE id=%s AND company_id=%s AND revogado_em IS NULL AND expira_em>now() FOR UPDATE""",
+         (primeiro[0],env.company_id)).fetchone()
+    p=obter(env,pid,True)
+    if not p or p[7]!="pendente" or not p[8]:
+        raise ValueError("Proposta já decidida ou expirada.")
+    if aprovar:
+        if not k or not C.habilitado(env) or not any(k[0]==uid for uid,_ in C.membros(env)):
+            raise AccessError("A conexão já não tem acesso nesta empresa.")
+        executor=Environment(env.conn,user_id=k[0],company_id=env.company_id,company_ids=[env.company_id],
+                             node_id=env.node_id,node_tag=env.node_tag)
+        executor.apply_db_context()
+        if not disponivel(executor,k[1],p[1]) or not disponivel(env,k[1],p[1]):
+            raise AccessError("Permissão insuficiente para aplicar a proposta.")
+        vals=_validar(executor,p[1],p[5])
+        if p[1]=="write":
+            produto=_produto(executor,p[4]["sku"])
+            if produto.id!=p[2]:
+                raise ValueError("O SKU não corresponde mais ao registro original.")
+            rev=env.conn.execute("""SELECT version FROM core_produto WHERE id=%s AND company_id=%s FOR UPDATE""",
+                                 (p[2],env.company_id)).fetchone()
+            if not rev or rev[0]!=p[3]:
+                raise ValueError("O produto mudou após a prévia. Solicite uma nova proposta.")
+            _fora_da_loja(executor,produto.id)
+            produto.write(vals)
+        else:
+            executor[MODELO].create({**vals,"company_id":env.company_id,"ativo":False})
+        env.apply_db_context()
+    estado="aprovada" if aprovar else "rejeitada"
+    env.conn.execute("""UPDATE mcp_produto_proposta SET estado=%s,decidida_em=now(),decidida_por=%s
+       WHERE company_id=%s AND id=%s""",(estado,env.user_id,env.company_id,pid))
+    return estado

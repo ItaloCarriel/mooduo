@@ -34,7 +34,7 @@ def membros(env):
         (env.company_id,)).fetchall()
 
 
-def emitir(env, nome, user_id, dias):
+def emitir(env, nome, user_id, dias, operacoes=None):
     nome = " ".join(nome.split())
     if not 2 <= len(nome) <= 80 or dias not in {7, 30, 90}:
         raise ConexaoErro("Informe um nome de 2 a 80 caracteres e uma validade permitida.")
@@ -42,9 +42,9 @@ def emitir(env, nome, user_id, dias):
         raise ConexaoErro("Selecione um usuário ativo desta empresa.")
     segredo = f"mooduo_mcp.{UUID(str(env.company_id)).hex}.{secrets.token_hex(32)}"
     env.conn.execute("""INSERT INTO mcp_conexao
-      (id, company_id, user_id, nome, segredo_digest, escopo, expira_em)
-      VALUES (%s,%s,%s,%s,%s,'produtos.ler',now()+%s*interval '1 day')""",
-      (uuid4(),env.company_id,user_id,nome,_digest(segredo),dias))
+      (id, company_id, user_id, nome, segredo_digest, escopo, expira_em, operacoes)
+      VALUES (%s,%s,%s,%s,%s,'produtos.ler',now()+%s*interval '1 day',%s)""",
+      (uuid4(),env.company_id,user_id,nome,_digest(segredo),dias,operacoes or ["search"]))
     return segredo
 
 

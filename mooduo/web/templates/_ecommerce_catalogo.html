@@ -127,7 +127,7 @@
         </nav>
         {% endif %}
         <div class="shop-catalogo__galeria-foto">
-          {% set capa_video = (loja.videos|default([])|selectattr("posicao", "equalto", 0)|first) %}
+          {% set capa_video = (loja.videos|default([])|selectattr("posicao", "equalto", 0)|first|default(none)) %}
           {% if capa_video and loja.foto_atual == 0 %}
             <video class="shop-catalogo__video-capa" controls playsinline preload="none" aria-label="Vídeo de capa do produto"{% if capa_video.poster %} poster="{{ capa_video.poster }}"{% endif %}>
               <source src="{{ capa_video.url }}" type="video/mp4">

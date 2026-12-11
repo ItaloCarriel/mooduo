@@ -25,6 +25,16 @@
     {% else %}
     <p>A conexão não pode criar, editar ou excluir registros. Você pode revogá-la em Conexões MCP.</p>
     {% endif %}
+    {% if consultas %}
+    <div class="o-group">
+      <h2>Módulos adicionais · Somente leitura</h2>
+      {% for codigo,rotulo in consultas %}
+      <div class="o-field"><label for="oauth-{{ codigo }}">{{ rotulo }}</label><div class="o-field-widget">
+        <input id="oauth-{{ codigo }}" type="checkbox" name="consulta_{{ codigo }}" value="1">
+      </div></div>
+      {% endfor %}
+    </div>
+    {% endif %}
   </form>
 </div></div>
 {% endblock %}

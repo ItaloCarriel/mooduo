@@ -1,0 +1,123 @@
+"""Public MCP endpoint: explicit key grants, per-company datasets, no private fields."""
+import json
+import re
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+from uuid import uuid4
+
+from fastapi.testclient import TestClient
+
+from mooduo.addons.mooduo_core import segmentos
+from mooduo.addons.mooduo_mcp import conexoes as C, consultas as Q
+from mooduo.modules.manifest import load_manifests
+from mooduo.seed import ADMIN_PASSWORD
+from mooduo.web import app as W
+from mooduo.web import mcp_oauth as O, mcp_web as M
+from tests.test_mooduo_mcp_catalogo import _formulario, _rpc
+
+
+def test_modulos_com_campos_revisados(make_env, monkeypatch):
+    monkeypatch.setattr(segmentos, "_perfil_cache", [])
+    with make_env("A") as env:
+        definidas = Q.definidas(env)
+        assert set(Q.VIEWS) <= definidas
+        assert {"mooduo_mcp", "mooduo_studio", "mooduo_sync_receptor"} <= definidas
+        assert set(load_manifests(Path(W.__file__).resolve().parents[1] / "addons")) <= set(Q.TODAS_VISOES) | {"mooduo_catalogo"}
+
+
+def test_gerar_clientes_e_usar_so_na_chave_explicita(make_env, monkeypatch):
+    monkeypatch.setattr(M, "_JANELAS", {})
+    monkeypatch.setattr(segmentos, "_cache", {})
+    monkeypatch.setattr(segmentos, "_perfil_cache", [])
+    mod = "mooduo_clientes"
+    busca = "Cliente MCP " + uuid4().hex
+    with make_env("B", rollback=False) as b:
+        estrangeiro = b["core.parceiro"].create({"nome": busca, "email": "segredo@invalid.test"}).id
+    with make_env("A", rollback=False) as a:
+        empresa = a.company_id
+        pid = a["core.parceiro"].create({"nome": busca, "email": "privado@invalid.test"}).id
+        uid = a.conn.execute("SELECT id FROM core_user WHERE login='admin'").fetchone()[0]
+        anterior = a.conn.execute("SELECT ativo FROM core_company_module WHERE company_id=%s AND module=%s",
+                                 (empresa, C.MODULO)).fetchone()
+        a.conn.execute("""INSERT INTO core_company_module(company_id,module,ativo) VALUES (%s,%s,true)
+            ON CONFLICT (company_id,module) DO UPDATE SET ativo=true""",(empresa,C.MODULO))
+        antiga = C.emitir(a, "Chave anterior", uid, 7)
+    try:
+        with TestClient(W.app, follow_redirects=False) as client:
+            client.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
+            client.post("/empresa", data={"company_id": str(empresa)})
+            url = M.BASE + "/servidor"
+            pagina = client.get(url)
+            assert 'value="mooduo_clientes">' in pagina.text
+            d = {"modulo":mod, "modo":"todas", "mcp_csrf":_formulario(pagina.text)}
+            assert client.post(url+"/gerar-ferramentas", data=d).status_code == 400
+            assert client.post(url+"/gerar-ferramentas", data={**d, "modo":"leitura"}).status_code == 303
+            diag = {**d, "modulo": C.MODULO, "modo": "leitura"}
+            assert client.post(url+"/gerar-ferramentas", data=diag).status_code == 303
+            form = client.get(M.BASE + "/novo")
+            assert 'value="mooduo_clientes"' in form.text
+            keypage = client.post(M.BASE, data={"nome":"Busca autorizada", "usuario":str(uid), "validade":7,
+                                                "consultas":[mod, C.MODULO], "mcp_csrf":_formulario(form.text)})
+            token = re.search(r'value="(mooduo_mcp\.[^"]+)"', keypage.text)[1]
+            assert {x["name"] for x in _rpc(client,token,"tools/list")["result"]["tools"]} == {
+                "buscar_produtos","buscar_clientes","ler_clientes","buscar_conexao_mcp","ler_conexao_mcp"
+            }
+            assert [x["name"] for x in _rpc(client,antiga,"tools/list")["result"]["tools"]] == ["buscar_produtos"]
+            diag = _rpc(client,token,"tools/call",{"name":"buscar_conexao_mcp"})
+            dados = json.loads(diag["result"]["content"][0]["text"])
+            assert dados["quantidade"] == 1
+            assert set(dados["registros"][0]) == {"id","criado_em","expira_em"}
+            with make_env("A") as a:
+                from mooduo.orm.env import Environment
+
+                leitor = Environment(a.conn, user_id=uuid4(), company_id=a.company_id, company_ids=[a.company_id])
+                assert not Q.liberadas(leitor, dados["registros"][0]["id"]).keys() & {
+                    "buscar_conexao_mcp", "ler_conexao_mcp"
+                }
+            for nome,args,total in [("buscar_clientes", {"busca":busca}, 1),
+                                     ("ler_clientes", {"id":str(pid)}, 1),
+                                     ("ler_clientes", {"id":str(estrangeiro)}, 0)]:
+                r = _rpc(client,token,"tools/call",{"name":nome,"arguments":args})
+                data = json.loads(r["result"]["content"][0]["text"])
+                assert data["quantidade"] == total
+                if total:
+                    assert set(data["registros"][0]) == {"id","nome","ativo"}
+            for chave,args in [(antiga,{"id":str(pid)}), (token,{"id":str(pid),"campos":["email"]})]:
+                assert "error" in _rpc(client,chave,"tools/call",{"name":"ler_clientes","arguments":args})
+
+        with TestClient(W.app, base_url=O.ISSUER, follow_redirects=False) as oauth:
+            oauth.post("/login", data={"login":"admin","senha":ADMIN_PASSWORD})
+            oauth.post("/empresa", data={"company_id":str(empresa)})
+            cid = oauth.post(O.PREFIXO+"/register",json={"redirect_uris":[O.RETORNO_CHATGPT]}).json()["client_id"]
+            verifier = "g"*55
+            params = {"client_id":cid,"redirect_uri":O.RETORNO_CHATGPT,"response_type":"code",
+                      "scope":O.ESCOPO+" "+O.ESCOPO_MODULOS,"resource":O.ISSUER+"/mcp","state":"mods-sinteticos",
+                      "code_challenge":O._desafio(verifier),"code_challenge_method":"S256"}
+            checkout = oauth.get(O.PREFIXO+"/authorize", params=params)
+            assert 'name="consulta_mooduo_clientes"' in checkout.text
+            consent = {"mcp_csrf":_formulario(checkout.text),"rid":re.search(r'name="rid" value="([^"]+)"',checkout.text)[1],
+                       "decisao":"aceitar","consulta_mooduo_clientes":"1"}
+            redirect = oauth.post(O.PREFIXO+"/consent", data=consent)
+            code = parse_qs(urlsplit(redirect.headers["location"]).query)["code"][0]
+            autenticado = oauth.post(O.PREFIXO+"/token",data={"grant_type":"authorization_code","code":code,"client_id":cid,
+                    "code_verifier":verifier,"redirect_uri":O.RETORNO_CHATGPT,"resource":O.ISSUER+"/mcp"}).json()
+            assert O.ESCOPO_MODULOS in autenticado["scope"].split()
+            assert "ler_clientes" in {x["name"] for x in _rpc(oauth,autenticado["access_token"],"tools/list")["result"]["tools"]}
+            refresh = {"grant_type":"refresh_token","refresh_token":autenticado["refresh_token"],"client_id":cid}
+            assert oauth.post(O.PREFIXO+"/token",data={**refresh,"scope":O.ESCOPO}).json()["error"] == "invalid_scope"
+            renovado = oauth.post(O.PREFIXO+"/token",data=refresh).json()
+            assert O.ESCOPO_MODULOS in renovado["scope"].split()
+            oauth.post(O.PREFIXO+"/revoke",data={"client_id":cid,"token":renovado["access_token"]})
+    finally:
+        with make_env("A", rollback=False) as a:
+            a.conn.execute("DELETE FROM mcp_conexao WHERE company_id=%s AND nome IN ('Chave anterior','Busca autorizada')",
+                           (empresa,))
+            a.conn.execute("DELETE FROM mcp_modulo_ferramentas WHERE company_id=%s AND modulo=ANY(%s)", (empresa, [mod, C.MODULO]))
+            a["core.parceiro"].browse([pid]).write({"ativo":False})
+            if anterior is None:
+                a.conn.execute("DELETE FROM core_company_module WHERE company_id=%s AND module=%s",(empresa,C.MODULO))
+            else:
+                a.conn.execute("UPDATE core_company_module SET ativo=%s WHERE company_id=%s AND module=%s",
+                               (anterior[0],empresa,C.MODULO))
+        with make_env("B", rollback=False) as b:
+            b["core.parceiro"].browse([estrangeiro]).write({"ativo":False})

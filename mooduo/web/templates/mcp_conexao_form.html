@@ -56,6 +56,16 @@
       <div class="o-field"><label for="mcp-manual-create">Propor criação</label><div class="o-field-widget"><input type="checkbox" name="criar" value="true" id="mcp-manual-create"></div></div>
       <div class="o-field"><label for="mcp-manual-write">Propor edição</label><div class="o-field-widget"><input type="checkbox" name="editar" value="true" id="mcp-manual-write"></div></div>
     </div>
+    {% if consultas %}
+    <div class="o-group">
+      <h2>Módulos adicionais · Somente leitura</h2>
+      {% for codigo,rotulo in consultas %}
+      <div class="o-field"><label for="mcp-{{ codigo }}">{{ rotulo }}</label><div class="o-field-widget">
+        <input id="mcp-{{ codigo }}" type="checkbox" name="consultas" value="{{ codigo }}">
+      </div></div>
+      {% endfor %}
+    </div>
+    {% endif %}
   </form>
   {% endif %}
   <p class="o-muted">O padrão é consultar nome e SKU. Outras operações dependem da liberação da conexão e das permissões do responsável.</p>

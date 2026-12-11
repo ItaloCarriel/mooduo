@@ -14,9 +14,24 @@ def _conferir_ficha(html, destino, descarte):
     assert len(re.findall(r">Salvar</button>", html)) == 1
 
 
-def test_fichas_configuracao_e_gateways_preservam_contrato():
+def test_fichas_configuracao_e_gateways_preservam_contrato(make_env, request):
+    from mooduo.addons.mooduo_website.servico import criar_site, remover_site, site_da_empresa
     from mooduo.seed import ADMIN_PASSWORD
     from mooduo.web.app import app
+
+    # A rota existente da InfinitePay exige site, não credenciais configuradas.
+    with make_env("A", rollback=False) as env:
+        site = site_da_empresa(env)
+        if site is None:
+            site = criar_site(env)
+
+            def limpar():
+                with make_env("A", rollback=False) as env:
+                    atual = site_da_empresa(env)
+                    if atual and atual.id == site.id:
+                        remover_site(env)
+
+            request.addfinalizer(limpar)
 
     base = "/site/ecommerce/config"
     with TestClient(app) as cliente:

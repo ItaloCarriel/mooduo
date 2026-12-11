@@ -3,7 +3,7 @@
 {% block content %}
 <div class="o-control-panel"><div class="o-cp-left">{{ ui.breadcrumbs([('Conexões MCP','/integracoes/mcp'),('Servidor',None)]) }}
   <div class="o-form-buttons">
-    <button type="button" class="o-btn o-btn-primary" data-dialog-open="mcp-gerar-ferramentas"{% if not modulos %} disabled{% endif %}>Gerar ferramenta</button>
+    <button type="button" class="o-btn o-btn-primary" data-dialog-open="mcp-gerar-ferramentas"{% if not opcoes %} disabled{% endif %}>Gerar ferramenta</button>
   </div>
 </div></div>
 <div class="o-content o-form-view"><div class="o-form-renderer"><div class="o-form-sheet">
@@ -30,7 +30,9 @@
       <div class="o-field"><label for="mcp-modulo-gerar">Módulo</label>
         <div class="o-field-widget"><select id="mcp-modulo-gerar" name="modulo" required>
           <option value="">Selecione o módulo</option>
-          {% for codigo,nome,modo in modulos %}<option value="{{ codigo }}">{{ nome }}</option>{% endfor %}
+          {% for codigo,nome,motivo in opcoes %}
+          <option value="{{ codigo }}"{% if motivo %} disabled{% endif %}>{{ nome }}{% if motivo %} ({{ motivo }}){% endif %}</option>
+          {% endfor %}
         </select></div>
       </div>
       <div class="o-field"><label for="mcp-modo-gerar">Operações</label>
@@ -39,11 +41,12 @@
           <option value="todas">Todas</option>
         </select></div>
       </div>
+      <p class="o-muted">A lista mostra todos os módulos do Mooduo. Só é possível gerar ferramentas para módulos ativos nesta empresa e com suporte MCP.</p>
       <p class="o-muted">Somente leitura: search e read. Todas: search, read, create e write, sem exclusão.</p>
       <p class="o-muted">Apenas conexões autorizadas nesta empresa recebem as ferramentas. Criação e edição exigem aprovação.</p>
     </div>
     <footer>
-      <button type="submit" class="o-btn o-btn-primary">Gerar</button>
+      <button type="submit" class="o-btn o-btn-primary"{% if not (opcoes|rejectattr("2")|list) %} disabled{% endif %}>Gerar</button>
       <button type="button" class="o-btn o-btn-secondary" data-dialog-close>Cancelar</button>
     </footer>
   </form>

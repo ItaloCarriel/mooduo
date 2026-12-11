@@ -50,10 +50,19 @@ def test_catalogo_operacoes_aprovacao_e_isolamento(make_env,monkeypatch):
             navegador.post("/empresa",data={"company_id":str(empresa)})
             servidor=navegador.get("/integracoes/mcp/servidor")
             assert 'data-dialog-open="mcp-gerar-ferramentas"' in servidor.text
-            assert "Produtos (Catálogo)" in servidor.text
+            assert 'value="mooduo_catalogo">Produtos (Catálogo)' in servidor.text
+            assert servidor.status_code == 200
+            assert set(re.findall(r'<option value="(mooduo_[^"]+)"', servidor.text)) == set(
+                M.load_manifests(M.settings.addons_path)
+            )
+            assert 'value="mooduo_estoque" disabled>' in servidor.text
             gerador="/integracoes/mcp/servidor/gerar-ferramentas"
             config={"modulo":"mooduo_catalogo","modo":"leitura","mcp_csrf":_formulario(servidor.text)}
             assert navegador.post(gerador,data={**config,"modulo":"core_user"}).status_code==400
+            assert navegador.post(gerador,data={**config,"modulo":"mooduo_estoque"}).status_code==400
+            assert [x["name"] for x in _rpc(app,token_antigo,"tools/list")["result"]["tools"]]==[
+                K.NOMES["search"]
+            ]
             assert navegador.post(gerador,data={**config,"mcp_csrf":"incorreto"}).status_code==403
             assert navegador.post(gerador,data=config).status_code==303
             verifier="f"*55

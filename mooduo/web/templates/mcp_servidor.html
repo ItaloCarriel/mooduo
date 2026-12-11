@@ -8,7 +8,8 @@
     <div class="o-field"><span class="o-label">Situação</span><div class="o-field-widget">Habilitado nesta empresa</div></div>
     <div class="o-field"><span class="o-label">Endpoint</span><div class="o-field-widget"><code>/mcp</code><small class="o-field-help">Use o domínio HTTPS oficial da empresa seguido deste caminho.</small></div></div>
     <div class="o-field"><span class="o-label">Transporte</span><div class="o-field-widget">Streamable HTTP</div></div>
-    <div class="o-field"><span class="o-label">Autenticação</span><div class="o-field-widget">Chave por conexão (Bearer)</div></div>
+    <div class="o-field"><span class="o-label">Autenticação</span><div class="o-field-widget">Chave por conexão (Bearer) ou OAuth com PKCE</div></div>
+    <div class="o-field"><span class="o-label">URL OAuth</span><div class="o-field-widget"><code>{{ recurso_oauth }}</code></div></div>
     <div class="o-field"><span class="o-label">Protocolos</span><div class="o-field-widget">{{ versoes|join(', ') }}</div></div>
   </div>
   <a class="o-btn o-btn-secondary" href="/configuracoes/modulos-empresa">Módulos por empresa</a>

@@ -1,4 +1,4 @@
-"""MCP stateless Streamable HTTP (respostas JSON), sem OAuth ou escrita."""
+"""MCP stateless Streamable HTTP (respostas JSON), com autenticação e ferramentas de leitura."""
 from __future__ import annotations
 
 import json
@@ -17,9 +17,11 @@ from .. import db
 from ..addons.mooduo_mcp import conexoes as C
 from ..orm import Filter
 from ..orm.env import AccessError, Environment
+from . import mcp_oauth as oauth
 from .limite_login import ip_do_cliente
 
 router = APIRouter()
+oauth.instalar_rotas(router)
 LIMIT = 32768
 VERSOES = ("2025-11-25", "2025-06-18", "2025-03-26")
 MODELO = "core.produto"
@@ -33,6 +35,7 @@ FERRAMENTA = {
         "busca":{"type":"string","minLength":2,"maxLength":120},
         "limite":{"type":"integer","minimum":1,"maximum":30},
     },"required":["busca"],"additionalProperties":False},
+    "securitySchemes":[{"type":"oauth2","scopes":[oauth.ESCOPO]}],
     "annotations":{"readOnlyHint":True,"destructiveHint":False,"idempotentHint":True,"openWorldHint":False},
 }
 HEADERS = {"Cache-Control":"no-store", "X-Content-Type-Options":"nosniff"}
@@ -157,7 +160,8 @@ def _processar(token, corpo, versao):
 
 def _sem_chave():
     return JSONResponse({"erro":"Credencial inválida ou expirada."},status_code=401,
-                        headers={**HEADERS,"WWW-Authenticate":"Bearer"})
+                        headers={**HEADERS,"WWW-Authenticate":
+                            f'Bearer resource_metadata="{oauth.ISSUER}{oauth.METADATA}", scope="{oauth.ESCOPO}"'})
 
 
 @router.post("/mcp")
@@ -171,6 +175,8 @@ async def mcp(request: Request):
     tipo, sep, token = auth.partition(" ")
     if not sep or tipo.lower() != "bearer" or not C.empresa_do_token(token):
         return _sem_chave()
+    if token.startswith("mooduo_oauth."):
+        oauth._proteger_host(request)
     if request.headers.get("content-type","").split(";",1)[0].strip().lower() != "application/json":
         return Response(status_code=415,headers=HEADERS)
     corpo = bytearray()
@@ -302,7 +308,7 @@ def servidor(request: Request):
     ctx = _contexto(request)
     with _admin_env(ctx) as env:
         _exigir(env)
-    return _pagina(request,ctx,"mcp_servidor.html",versoes=VERSOES)
+    return _pagina(request,ctx,"mcp_servidor.html",versoes=VERSOES,recurso_oauth=oauth._recurso())
 
 
 @router.get(BASE+"/requisicoes")

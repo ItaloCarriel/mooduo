@@ -25,10 +25,10 @@ _COPY = {
     500: ("Erro 500 · Erro no servidor", "Eita! Nosso servidor tropeçou no próprio cabo.",
           "Já estamos consertando. Nada do que você fez causou isso, e seus dados estão salvos.", "tentar"),
     502: ("Erro 502 · Bad Gateway", "Ops! A ponte caiu no meio do caminho.",
-          "Nosso servidor não conseguiu falar com o de trás. Isso costuma se resolver sozinho em instantes.",
-          "tentar"),
+          "O Mooduo está reiniciando ou atualizando e já está voltando. "
+          "Isso costuma se resolver sozinho em instantes.", "tentar"),
     503: ("Erro 503 · Em manutenção", "Estamos trocando a lâmpada do servidor.",
-          "Voltamos logo, prometemos.", "tentar"),
+          "O Mooduo está voltando já. Voltamos logo, prometemos.", "tentar"),
     504: ("Erro 504 · Tempo esgotado", "A resposta demorou demais.",
           "Tenta de novo em um minutinho.", "tentar"),
 }
@@ -118,6 +118,15 @@ def error_page(rid: str, status: int = 500, motivo: str = "", tema: str | None =
     codigo = (f'<div class="codigo">Código: {html.escape(rid)}</div>'
               if rid and rid != "-" else "")
     aviso_suporte = ("Informe este código ao suporte." if rid and rid != "-" and status >= 500 else "")
+    # 502/503/504 costumam ser o app reiniciando (deploy): a página se recarrega sozinha até ele voltar.
+    # A mesma página, gerada sem código, fica em deploy/erro/ para o proxy servir com o app fora do ar.
+    recarrega = ""
+    if status in (502, 503, 504):
+        recarrega = ('<p class="suporte" id="recarrega">Recarregando automaticamente em '
+                     '<span id="segundos">10</span> segundos…</p>\n'
+                     '<script>(function(){var s=10,e=document.getElementById("segundos");'
+                     'var t=setInterval(function(){s-=1;if(s<=0){clearInterval(t);location.reload();}'
+                     'else if(e){e.textContent=s;}},1000);})();</script>')
     return f"""<!doctype html>
 <html lang="pt-BR"{tema_attr}>
 <head>
@@ -135,6 +144,7 @@ def error_page(rid: str, status: int = 500, motivo: str = "", tema: str | None =
   <div class="acoes">{botoes}</div>
   {codigo}
   <p class="suporte">{html.escape(_SUPORTE)} {html.escape(aviso_suporte)}</p>
+  {recarrega}
 </main>
 </body>
 </html>"""
